@@ -694,12 +694,10 @@ const core::TypeDescriptor& ParticleEffectComponent::DescribeType() {
             .Describe("Effect is emitting")
             .Field("EffectPath", &ParticleEffectComponent::EffectPath)
             .Describe("Content path of the .particle.json effect file")
-            .Field("Once", &ParticleEffectComponent::Once)
-            .Describe("Plays the effect once (a burst, then each emitter's duration) and despawns the entity")
-            .Field("Repeat", &ParticleEffectComponent::Repeat)
+            .EnumField("Playback", &ParticleEffectComponent::Playback)
             .Describe(
-                "With Once: plays the effect again, the same way, once its last particle has died, instead of "
-                "despawning the entity (previews)"
+                "Continuous: emits while enabled. Once: plays the effect once (a burst, then each emitter's duration) "
+                "and despawns the entity. Repeat: plays it once, then again after its last particle has died"
             )
             .Build();
     return Description;
@@ -708,10 +706,10 @@ const core::TypeDescriptor& ParticleEffectComponent::DescribeType() {
 const core::TypeDescriptor& ParticleEffectRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<ParticleEffectRuntimeComponent>(
-            "Fixed-tick time a Once particle effect has played (written by render_extract.particles_step)"
+            "Fixed-tick time a Once or Repeat particle effect has played (written by render_extract.particles_step)"
         )
             .Field("PlayedSec", &ParticleEffectRuntimeComponent::PlayedSec)
-            .Describe("Seconds the Once effect has played")
+            .Describe("Seconds the effect has played")
             .Build();
     return Description;
 }

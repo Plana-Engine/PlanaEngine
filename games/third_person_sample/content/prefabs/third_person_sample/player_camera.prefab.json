@@ -21,7 +21,6 @@
           "tag": "PlayerCamera"
         },
         "ThirdPersonCamera": {
-          "lock_mouse": true,
           "start_pitch_deg": -15.0
         }
       }

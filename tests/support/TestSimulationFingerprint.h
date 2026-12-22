@@ -36,7 +36,7 @@ namespace plana::test {
     }
     const core::Json State{
         {"entities", std::move(Entities)},
-        {"game_resources", SimWorld.SerializeGameResources()},
+        {"game_resources", SimWorld.SerializeGameResources(core::FieldFilter::All)},
     };
     return core::ToCompactJsonText(State);
 }

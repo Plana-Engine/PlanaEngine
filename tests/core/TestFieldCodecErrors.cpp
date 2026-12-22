@@ -173,17 +173,21 @@ TEST_CASE("Reflected patches refuse fields the context may not write", "[core][r
     CHECK(Probe.Transient == 0);
     CHECK(Probe.Tunable == 0);
 
-    CHECK(FailureMessage(Description.PatchFromJson(&Probe, Json::MakeArray())) == "FlagProbe: expected JSON object");
-    const plana::core::Result<void> NoTarget = Description.PatchFromJson(nullptr, {{"tunable", 1}});
+    CHECK(
+        FailureMessage(Description.PatchFromJson(&Probe, Json::MakeArray(), plana::core::FieldFilter::All)) ==
+        "FlagProbe: expected JSON object"
+    );
+    const plana::core::Result<void> NoTarget =
+        Description.PatchFromJson(nullptr, {{"tunable", 1}}, plana::core::FieldFilter::All);
     REQUIRE_FALSE(NoTarget);
     CHECK(NoTarget.error().Code == ErrorCode::Internal);
     CHECK(NoTarget.error().Message == "FlagProbe: null target instance");
 
     CHECK(
-        FailureMessage(Description.PatchFromJson(&Probe, {{"block_count", "many"}})) ==
+        FailureMessage(Description.PatchFromJson(&Probe, {{"block_count", "many"}}, plana::core::FieldFilter::All)) ==
         "FlagProbe.block_count: expected 32-bit signed integer"
     );
-    REQUIRE(Description.PatchFromJson(&Probe, {{"block_count", 5}}));
+    REQUIRE(Description.PatchFromJson(&Probe, {{"block_count", 5}}, plana::core::FieldFilter::All));
     CHECK(Probe.Block.Count == 5);
 }
 
@@ -211,10 +215,10 @@ TEST_CASE("Fields of a runtime-only type are transient and read-only", "[core][r
 TEST_CASE("A type that cannot be copied is patched in place", "[core][reflection]") {
     const plana::core::TypeDescriptor& Description = DescribeMoveOnlyProbe();
     MoveOnlyProbe Probe{};
-    REQUIRE(Description.PatchFromJson(&Probe, {{"value", 9}}));
+    REQUIRE(Description.PatchFromJson(&Probe, {{"value", 9}}, plana::core::FieldFilter::All));
     CHECK(Probe.Value == 9);
     CHECK(
-        FailureMessage(Description.PatchFromJson(&Probe, {{"value", "nine"}})) ==
+        FailureMessage(Description.PatchFromJson(&Probe, {{"value", "nine"}}, plana::core::FieldFilter::All)) ==
         "MoveOnlyProbe.value: expected 32-bit signed integer"
     );
     CHECK(Probe.Value == 9);
@@ -240,7 +244,10 @@ TEST_CASE("Nested, name-map and optional field codecs read, write and refuse who
     using plana::operator""_id;
 
     SECTION("a reflected struct is written through its own descriptor, its unnamed fields at their defaults") {
-        CHECK(FieldCodec<LimbProbe>::ToJson(LimbProbe{.LengthM = 2.0f}) == Json{{"length_m", 2.0f}});
+        CHECK(
+            FieldCodec<LimbProbe>::ToJson(LimbProbe{.LengthM = 2.0f}, plana::core::FieldFilter::Saved) ==
+            Json{{"length_m", 2.0f}}
+        );
         const plana::core::Result<LimbProbe> Read = FieldCodec<LimbProbe>::FromJson(Json::MakeObject());
         REQUIRE(Read);
         CHECK(Read->LengthM == 1.0f);
@@ -258,7 +265,10 @@ TEST_CASE("Nested, name-map and optional field codecs read, write and refuse who
         REQUIRE(Read->size() == 2u);
         CHECK(Read->at("arm"_id).LengthM == 0.5f);
         CHECK(Read->at("leg"_id).LengthM == 1.0f);
-        CHECK(FieldCodec<LimbMap>::ToJson(*Read) == Json{{"arm", {{"length_m", 0.5f}}}, {"leg", {{"length_m", 1.0f}}}});
+        CHECK(
+            FieldCodec<LimbMap>::ToJson(*Read, plana::core::FieldFilter::Saved) ==
+            Json{{"arm", {{"length_m", 0.5f}}}, {"leg", {{"length_m", 1.0f}}}}
+        );
         CHECK(FailureMessage(FieldCodec<LimbMap>::FromJson(Json::MakeArray())).find("object") != std::string::npos);
         CHECK(
             FailureMessage(
@@ -279,20 +289,35 @@ TEST_CASE("Nested, name-map and optional field codecs read, write and refuse who
         const plana::core::TypeDescriptor Description =
             plana::core::TypeBuilder<BodyProbe>("probe").Field("Limbs", &BodyProbe::Limbs).Build();
         BodyProbe Probe{};
-        REQUIRE(Description.PatchFromJson(&Probe, Json{{"limbs", {{"leg", {{"length_m", 2.0f}}}}}}));
+        REQUIRE(Description.PatchFromJson(
+            &Probe,
+            Json{{"limbs", {{"leg", {{"length_m", 2.0f}}}}}},
+            plana::core::FieldFilter::All
+        ));
         REQUIRE(Probe.Limbs.size() == 2u);
         CHECK(Probe.Limbs.at("arm"_id).LengthM == 0.5f);
         CHECK(Probe.Limbs.at("leg"_id).LengthM == 2.0f);
-        REQUIRE(Description.PatchFromJson(&Probe, Json{{"limbs", {{"arm", Json::MakeObject()}}}}));
+        REQUIRE(Description.PatchFromJson(
+            &Probe,
+            Json{{"limbs", {{"arm", Json::MakeObject()}}}},
+            plana::core::FieldFilter::All
+        ));
         CHECK(Probe.Limbs.at("arm"_id).LengthM == 1.0f);
-        CHECK_FALSE(Description.PatchFromJson(&Probe, Json{{"limbs", {{"tail", {{"length_m", -1.0f}}}}}}));
+        CHECK_FALSE(Description.PatchFromJson(
+            &Probe,
+            Json{{"limbs", {{"tail", {{"length_m", -1.0f}}}}}},
+            plana::core::FieldFilter::All
+        ));
         CHECK(Probe.Limbs.size() == 2u);
     }
 
     SECTION("an optional value is null when empty and its value otherwise") {
         using OptionalLimb = std::optional<LimbProbe>;
-        CHECK(FieldCodec<OptionalLimb>::ToJson(std::nullopt).IsNull());
-        CHECK(FieldCodec<OptionalLimb>::ToJson(LimbProbe{.LengthM = 3.0f}) == Json{{"length_m", 3.0f}});
+        CHECK(FieldCodec<OptionalLimb>::ToJson(std::nullopt, plana::core::FieldFilter::Saved).IsNull());
+        CHECK(
+            FieldCodec<OptionalLimb>::ToJson(LimbProbe{.LengthM = 3.0f}, plana::core::FieldFilter::Saved) ==
+            Json{{"length_m", 3.0f}}
+        );
         const plana::core::Result<OptionalLimb> Empty = FieldCodec<OptionalLimb>::FromJson(Json());
         REQUIRE(Empty);
         CHECK_FALSE(Empty->has_value());
@@ -342,7 +367,7 @@ TEST_CASE("A full read refuses a missing required field; a patch does not ask fo
     CHECK(Read->Count == 1);
 
     RequiredProbe Patched{.Path = "kept"};
-    REQUIRE(RequiredProbe::DescribeType().PatchFromJson(&Patched, Json{{"count", 3}}));
+    REQUIRE(RequiredProbe::DescribeType().PatchFromJson(&Patched, Json{{"count", 3}}, plana::core::FieldFilter::All));
     CHECK(Patched.Path == "kept");
     CHECK(Patched.Count == 3);
 

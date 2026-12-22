@@ -99,7 +99,7 @@ TEST_CASE("A World registers a game resource once and Clear resets it", "[gamepl
     Keys->Count = 3;
     Keys->AllFound = true;
 
-    const core::Json Serialized = TargetWorld.SerializeGameResources();
+    const core::Json Serialized = TargetWorld.SerializeGameResources(core::FieldFilter::All);
     CHECK(Serialized["KeysCollected"]["count"].AsU64() == 3u);
     CHECK(Serialized["KeysCollected"]["all_found"].AsBool() == true);
 
@@ -132,7 +132,10 @@ TEST_CASE("Game systems write and read a game resource; Inspect and the state ha
     CHECK(Seen->LastSeenCount == Keys->Count);
     CHECK(Engine.ComputeSimulationStateHash() != HashBefore);
 
-    CHECK(Engine.GetWorld().SerializeGameResources()["KeysCollected"]["count"].AsU64() == Keys->Count);
+    CHECK(
+        Engine.GetWorld().SerializeGameResources(core::FieldFilter::All)["KeysCollected"]["count"].AsU64() ==
+        Keys->Count
+    );
 
     Engine.ClearWorldScene();
     CHECK(Engine.GetWorld().TryGetResource<KeysCollectedResource>()->Count == 0u);

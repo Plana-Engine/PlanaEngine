@@ -176,7 +176,7 @@ void RestoreSaveGame(world::World& TargetWorld, const gameplay::SaveGameContents
         world::EntityId Entity = TargetWorld.FindEntityByUuid(Entry.Id);
         if (Entity.IsValid()) {
             std::vector<std::string> Dropped;
-            const core::Json Current = TargetWorld.SerializeEntity(Entity);
+            const core::Json Current = TargetWorld.SerializeEntity(Entity, core::FieldFilter::Saved);
             for (const auto& [Name, Fields] : Current["components"].Members()) {
                 if (!Entry.Components.Contains(Name) && TargetWorld.CheckComponentsRemovable(std::array{Name})) {
                     Dropped.push_back(Name);

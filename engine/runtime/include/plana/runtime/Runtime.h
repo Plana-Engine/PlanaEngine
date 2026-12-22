@@ -371,7 +371,7 @@ public:
     [[nodiscard]] core::Result<void> EditEntityComponents(
         world::EntityId Entity,
         const core::Json& Components,
-        core::FieldFilter Filter = core::FieldFilter::Editable
+        core::FieldFilter Filter
     );
 
 private:

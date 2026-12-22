@@ -332,7 +332,6 @@ TEST_CASE(
     REQUIRE(Look != nullptr);
     REQUIRE(MoveIntent != nullptr);
     CHECK(std::abs(Look->YawDeg.Value + 22.0f) < 0.01f);
-    CHECK(Rig->LockMouse);
     CHECK(gameplay::WantsMouseLock(World));
 
     const auto* CameraTransform = World.TryGet<world::TransformComponent>(Camera);

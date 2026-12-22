@@ -70,7 +70,7 @@ try {
     }
     # PC builds leave clang-tidy to scripts/check/pre_pr_check.ps1 (its tidy step) and precompile World.h for game code, so
     # an edit rebuilds in seconds; CI builds with neither (CMakeLists.txt).
-    cmake --preset $Preset -DPLANA_CLANG_TIDY_ON_COMPILE=OFF -DPLANA_PRECOMPILED_HEADERS=ON
+    cmake --preset $Preset -DPLANA_PRECOMPILED_HEADERS=ON
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
     if ($SkipTests) {
         cmake --build --preset $Preset | Write-BuildLine

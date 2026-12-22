@@ -126,7 +126,7 @@ struct CommandTestEditor {
         const world::World& World = Engine.GetWorld();
         core::Json Entities = core::Json::MakeObject();
         for (const world::EntityId Entity : World.GetAliveEntitiesSorted()) {
-            Entities[World.GetUuid(Entity).ToString()] = World.SerializeEntity(Entity);
+            Entities[World.GetUuid(Entity).ToString()] = World.SerializeEntity(Entity, core::FieldFilter::Saved);
         }
         core::Json Steps = core::Json::MakeArray();
         for (const agent::UndoStep& Step : Commands.GetUndoStack().GetSteps()) {

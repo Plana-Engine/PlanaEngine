@@ -252,7 +252,7 @@ core::Result<core::Json> BuildPrefabFromEntities(const World& Source, EntityId R
 
     core::Json Entries = core::Json::MakeArray();
     for (const EntityId Entity : Entities) {
-        const core::Json Full = Source.SerializeEntity(Entity);
+        const core::Json Full = Source.SerializeEntity(Entity, core::FieldFilter::Saved);
         const core::Json* const Components = Full.Find("components");
         core::Json Kept = Components != nullptr ? SceneSerializer::SceneComponentsOf(Source, Entity, *Components)
                                                 : core::Json::MakeObject();
