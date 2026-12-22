@@ -80,7 +80,8 @@ class SceneTest(unittest.TestCase):
         )
         self.assertEqual(entities["Stage"]["Prefab"]["path"], "engine://prefabs/particle_preview/day_stage.prefab.json")
         self.assertEqual(
-            entities["Effect"]["ParticleEffect"], {"effect_path": "game://particles/fire.particle.json", "once": True}
+            entities["Effect"]["ParticleEffect"],
+            {"effect_path": "game://particles/fire.particle.json", "playback": "Once"},
         )
         self.assertEqual(entities["Effect"]["Transform"]["rotation"], [90.0, 0.0, 0.0])
 
@@ -122,7 +123,7 @@ class SceneTest(unittest.TestCase):
                 scene = json.load(handle)
         self.assertEqual(
             scene["entities"][2]["components"]["ParticleEffect"],
-            {"effect_path": "game://spark.particle.json", "once": True, "repeat": True},
+            {"effect_path": "game://spark.particle.json", "playback": "Repeat"},
         )
 
 

@@ -407,7 +407,8 @@ void UndoStep::RestoreEntity(runtime::Runtime& TargetRuntime, const EntityBefore
             return;
         }
         if (!Components.IsNull()) {
-            if (const core::Result<void> Applied = TargetWorld.ApplyEntityComponentsJson(Entity, Components);
+            if (const core::Result<void> Applied =
+                    TargetWorld.ApplyEntityComponentsJson(Entity, Components, core::FieldFilter::All);
                 !Applied) {
                 Result.Problems.push_back(
                     std::format("Entity {} came back incomplete: {}", Name, Applied.error().Message)

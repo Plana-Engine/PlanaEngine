@@ -42,7 +42,7 @@ const TuningSlot* FindTuningByConfigPath(const World& Source, std::string_view L
 }
 
 core::Json TuningFileJson(const World& Source, std::string_view Name) {
-    core::Json Values = Source.TuningToJson(Name);
+    core::Json Values = Source.TuningToJson(Name, core::FieldFilter::Saved);
     if (const TuningSlot* const Slot = Source.FindTuning(Name); Slot != nullptr && Values.IsObject()) {
         std::vector<std::string> DefaultKeys;
         for (const auto& [Key, Value] : std::as_const(Values).Members()) {
@@ -117,7 +117,7 @@ core::Json InspectTuning(const World& Source, std::string_view Name) {
     const TuningSlot* const Found = Source.FindTuning(Name);
     return core::Json{
         {"revision", Found != nullptr ? Found->Revision : 0u},
-        {"values", Source.TuningToJson(Name)},
+        {"values", Source.TuningToJson(Name, core::FieldFilter::Saved)},
     };
 }
 

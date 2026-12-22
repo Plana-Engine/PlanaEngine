@@ -85,7 +85,7 @@ public:
         return SwapBuild.has_value();
     }
     // Lost: what the Editor knows the swap loses, reported with what the new code could not take over.
-    void SwapGameCode(std::vector<std::string> Lost);
+    [[nodiscard]] bool SwapGameCode(std::vector<std::string> Lost);
     // True once after a row was opened or closed: the conversation keeps its place then.
     [[nodiscard]] bool TakeRowToggled() noexcept {
         return std::exchange(RowToggled, false);

@@ -324,7 +324,7 @@ core::Json DescribeMaterialRuleFields(const MaterialBinaryDescription& Descripti
     const MaterialLook Look = ReadMaterialLook(Description);
     core::Json Out = core::Json::MakeObject();
     for (const core::FieldDescriptor& Field : MaterialLook::DescribeType().Fields) {
-        Out[Field.JsonKey] = Field.ReadJson(&Look);
+        Out[Field.JsonKey] = Field.ReadJson(&Look, core::FieldFilter::All);
     }
     if ((Description.ToonFlags & MaterialToonFlags::HasShadeColor) == 0u) {
         (void)Out.Erase("shade_color");

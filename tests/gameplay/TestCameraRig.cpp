@@ -41,15 +41,24 @@ TEST_CASE("A spring-arm rig sets the field of view and arm length of its own fie
 
     REQUIRE(World.ApplyEntityComponentsJson(
         Camera,
-        core::Json{{"ThirdPersonCamera", {{"fov_deg", 75.0}, {"arm_length_m", 5.0}}}}
+        core::Json{{"ThirdPersonCamera", {{"fov_deg", 75.0}, {"arm_length_m", 5.0}}}},
+        core::FieldFilter::All
     ));
     REQUIRE(Engine.StepFrame());
     CHECK(FovOf() == Catch::Approx(75.0f));
     REQUIRE(Engine.StepFrames(60) == 60);
     CHECK(ArmOf() == Catch::Approx(5.0f).margin(0.01f));
 
-    CHECK_FALSE(World.ApplyEntityComponentsJson(Camera, core::Json{{"ThirdPersonCamera", {{"pitch_min_deg", 10.0}}}}));
-    CHECK_FALSE(World.ApplyEntityComponentsJson(Camera, core::Json{{"ThirdPersonCamera", {{"pitch_max_deg", -5.0}}}}));
+    CHECK_FALSE(World.ApplyEntityComponentsJson(
+        Camera,
+        core::Json{{"ThirdPersonCamera", {{"pitch_min_deg", 10.0}}}},
+        core::FieldFilter::All
+    ));
+    CHECK_FALSE(World.ApplyEntityComponentsJson(
+        Camera,
+        core::Json{{"ThirdPersonCamera", {{"pitch_max_deg", -5.0}}}},
+        core::FieldFilter::All
+    ));
 }
 
 TEST_CASE("A first-person rig takes its field of view and pitch limits from its own fields", "[gameplay][camera]") {
@@ -90,7 +99,8 @@ TEST_CASE("A first-person rig takes its field of view and pitch limits from its 
 
     REQUIRE(World.ApplyEntityComponentsJson(
         Camera,
-        core::Json{{"FirstPersonCamera", {{"fov_deg", 50.0}, {"pitch_min_deg", -30.0}}}}
+        core::Json{{"FirstPersonCamera", {{"fov_deg", 50.0}, {"pitch_min_deg", -30.0}}}},
+        core::FieldFilter::All
     ));
     AimDown();
     REQUIRE(Engine.StepFrame());
@@ -212,7 +222,8 @@ TEST_CASE("A fixed-angle rig keeps its angle and distance to the target and igno
     SECTION("A side view looks level along its yaw and follows the target") {
         REQUIRE(World.ApplyEntityComponentsJson(
             Camera,
-            core::Json{{"FixedAngleCamera", {{"yaw_deg", 90.0}, {"pitch_deg", 0.0}}}}
+            core::Json{{"FixedAngleCamera", {{"yaw_deg", 90.0}, {"pitch_deg", 0.0}}}},
+            core::FieldFilter::All
         ));
         auto MovedTarget = World.Get<world::TransformComponent>(Target);
         MovedTarget.Position.X = 8.0;
@@ -226,5 +237,9 @@ TEST_CASE("A fixed-angle rig keeps its angle and distance to the target and igno
         CHECK(CameraTransform().Position.Z == Catch::Approx(3.0).margin(1e-4));
     }
 
-    CHECK_FALSE(World.ApplyEntityComponentsJson(Camera, core::Json{{"FixedAngleCamera", {{"pitch_deg", 95.0}}}}));
+    CHECK_FALSE(World.ApplyEntityComponentsJson(
+        Camera,
+        core::Json{{"FixedAngleCamera", {{"pitch_deg", 95.0}}}},
+        core::FieldFilter::All
+    ));
 }

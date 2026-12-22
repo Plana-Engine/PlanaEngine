@@ -159,7 +159,6 @@ struct LocomotionInputRuntimeComponent {
 };
 
 struct LookAtIkComponent {
-    bool Enabled = true;
     core::WorldPosition64 TargetWorld{0.0, 1.6, -5.0};
     f32 Weight = 0.0f;
     core::Degrees MaxYawDeg{75.0f};
@@ -169,7 +168,6 @@ struct LookAtIkComponent {
 };
 
 struct HandIkComponent {
-    bool Enabled = true;
     core::Vec3 LeftTargetModelM{-0.18f, 1.02f, -0.42f};
     core::Vec3 RightTargetModelM{0.18f, 1.02f, -0.42f};
     core::Vec3 LeftPoleModelDirection{-0.45f, -0.80f, 0.38f};

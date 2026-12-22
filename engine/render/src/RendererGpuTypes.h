@@ -31,6 +31,9 @@ static_assert(InvalidBindlessIndex == rhi::Device::InvalidBindlessIndex);
 constexpr u8 StencilRefHair = 1u;
 
 inline constexpr rhi::Format PrepassNormalRoughnessFormat = rhi::Format::RGBA16Float;
+// Caster maps hold a character id in one 8-bit channel; zero means no character.
+inline constexpr rhi::Format CasterMapFormat = rhi::Format::R8Unorm;
+inline constexpr u32 MaxShadowCharacterId = 255u;
 inline constexpr rhi::Format ScreenReflectionFormat = rhi::Format::RGBA16Float;
 
 inline constexpr std::array<u32, 3> LocalExposureGridSize{
@@ -41,7 +44,7 @@ inline constexpr std::array<u32, 3> LocalExposureGridSize{
 inline constexpr usize LocalExposureGridCells =
     static_cast<usize>(LocalExposureGridSize[0]) * LocalExposureGridSize[1] * (LocalExposureGridSize[2] + 1);
 
-static_assert(sizeof(GpuSceneGlobals) == 1248, "GpuSceneGlobals must be 1248 bytes");
+static_assert(sizeof(GpuSceneGlobals) == 1280, "GpuSceneGlobals must be 1280 bytes");
 static_assert(sizeof(GpuMaterialData) == 208, "GpuMaterialData must be 208 bytes");
 static_assert(sizeof(GpuGiVolume) == 48, "GpuGiVolume must be 48 bytes");
 static_assert(sizeof(GiPushConstants) == 64, "GiPushConstants must be 64 bytes");

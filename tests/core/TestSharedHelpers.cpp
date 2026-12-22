@@ -150,11 +150,12 @@ TEST_CASE("Toon look component and render settings share one set of shading defa
     render_extract::ToonComponent Edited{};
     REQUIRE(Descriptor.PatchFromJson(
         &Edited,
-        core::Json{{"shading_ambient_scale", 0.5}, {"ramp_skin_shadow_threshold_ratio", 0.4}}
+        core::Json{{"shading_ambient_scale", 0.5}, {"ramp_skin_shadow_threshold_ratio", 0.4}},
+        core::FieldFilter::All
     ));
     CHECK(Edited.Shading.AmbientScale == Approx(0.5f));
     CHECK(Edited.RampSkin.ShadowThresholdRatio == Approx(0.4f));
-    const core::Json Saved = Descriptor.ToJson(&Edited);
+    const core::Json Saved = Descriptor.ToJson(&Edited, core::FieldFilter::Saved);
     CHECK(test::ValueOf(Saved["shading_ambient_scale"].AsF32()) == Approx(0.5f));
     CHECK(test::ValueOf(Saved["ramp_skin_shadow_threshold_ratio"].AsF32()) == Approx(0.4f));
     CHECK(Saved.Contains("ramp_hair_deep_shadow_tint"));

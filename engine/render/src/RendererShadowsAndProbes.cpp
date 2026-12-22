@@ -161,6 +161,43 @@ bool Renderer::ImplState::EnsureShadowMapArray(u32 DesiredResolution) {
     return Shadows.ShadowArrayBindless != rhi::Device::InvalidBindlessIndex;
 }
 
+bool Renderer::ImplState::EnsureCasterMap(CasterMap& Map, u32 Resolution) {
+    if (Map.Resolution == Resolution) {
+        return true;
+    }
+    if (Map.Bindless != rhi::Device::InvalidBindlessIndex) {
+        RhiDevice.UnregisterBindlessTexture(Map.Bindless);
+    }
+    if (Map.Texture.IsValid()) {
+        RhiDevice.DestroyTexture(Map.Texture);
+    }
+    Map = {};
+    if (Resolution == 0u) {
+        return true;
+    }
+    Map.Texture = RhiDevice.CreateTexture(
+        rhi::TextureDescription{
+            .Width = Resolution,
+            .Height = Resolution,
+            .MipLevels = 1,
+            .PixelFormat = CasterMapFormat,
+            .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
+            .DebugName = "ShadowCasterMap",
+        }
+    );
+    if (!Map.Texture.IsValid()) {
+        return false;
+    }
+    Map.Bindless = RhiDevice.RegisterBindlessTexture(Map.Texture, LinearClampSampler);
+    Map.Resolution = Resolution;
+    return Map.Bindless != rhi::Device::InvalidBindlessIndex;
+}
+
+bool Renderer::ImplState::NeedsLocalCasterMap() const {
+    return Shadows.CascadeCasterMaps[0].Texture.IsValid() && !Shadows.LocalShadowViews.empty() &&
+        LightClusters.LastToonKeyLightIndex < LightClusters.CpuLocalLights.size();
+}
+
 void Renderer::ImplState::AddShadowPasses(FrameState& F) {
     u32& PbrInstanceCount = F.PbrInstanceCount;
     u32& RingSlot = F.RingSlot;
@@ -183,10 +220,16 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
     const u32 ShadowResolution = Shadows.ShadowMapResolution;
     for (u32 CascadeIndex = 0; CascadeIndex < ActiveCascadeCount; ++CascadeIndex) {
         const core::Mat4 CascadeMatrix = CascadeMatrices[CascadeIndex];
+        const RenderGraphTextureHandle CasterMapTarget = F.RenderGraphCascadeCasterMaps[CascadeIndex];
+        const rhi::GraphicsPipelineHandle Pipeline =
+            CasterMapTarget.IsValid() ? Pipelines.CsmShadowWithCasterPipeline : Pipelines.CsmShadowPipeline;
         Graph.AddPass(
             "CsmShadowPass_" + std::to_string(CascadeIndex),
             [&](RenderGraph::PassBuilder& Builder) {
                 Builder.WriteDepthSubresource(RenderGraphShadowArray, 0, CascadeIndex, true, 1.0f);
+                if (CasterMapTarget.IsValid()) {
+                    Builder.WriteColor(CasterMapTarget, true, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
+                }
                 Builder.ReadBuffer(RenderGraphInstances, rhi::ResourceState::ShaderRead);
                 Builder.ReadBuffer(RenderGraphMaterials, rhi::ResourceState::ShaderRead);
                 Builder.ReadBuffer(RenderGraphExtraVertex, rhi::ResourceState::ShaderRead);
@@ -197,14 +240,19 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
                 Builder.ReadBuffer(RenderGraphIndirect, rhi::ResourceState::IndirectArgument);
                 Builder.ReadBuffer(RenderGraphCounts, rhi::ResourceState::IndirectArgument);
             },
-            [this, RingSlot, CascadeIndex, CascadeMatrix, ShadowResolution, PbrInstanceCount, IndirectSliceCapacity](
-                rhi::CommandList& PassCommand
-            ) {
+            [this,
+             Pipeline,
+             RingSlot,
+             CascadeIndex,
+             CascadeMatrix,
+             ShadowResolution,
+             PbrInstanceCount,
+             IndirectSliceCapacity](rhi::CommandList& PassCommand) {
                 if (PbrInstanceCount == 0u) {
                     return;
                 }
                 PassCommand.SetViewportAndScissor(ShadowResolution, ShadowResolution, true);
-                PassCommand.BindGraphicsPipeline(Pipelines.CsmShadowPipeline);
+                PassCommand.BindGraphicsPipeline(Pipeline);
                 PassCommand.BindVertexBuffer(AssetCache.GetVertexBuffer());
                 PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer());
 
@@ -217,7 +265,7 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
                 Push.BonePaletteBufferBindless = FrameBuffers.BonePaletteBindless[RingSlot];
                 Push.MorphDeltaBufferBindless = AssetCache.GetMorphDeltaBindlessIndex();
                 Push.ActiveMorphBufferBindless = FrameBuffers.ActiveMorphBindless[RingSlot];
-                PassCommand.PushConstants(Pipelines.CsmShadowPipeline, &Push, sizeof(Push), 0);
+                PassCommand.PushConstants(Pipeline, &Push, sizeof(Push), 0);
 
                 const u64 CommandOffset =
                     static_cast<u64>(CascadeIndex) * IndirectSliceCapacity * sizeof(rhi::DrawIndexedIndirectCommand);
@@ -243,10 +291,16 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
             1u
         );
         LastStats.LocalShadowTiles = static_cast<u32>(FrameLocalShadowViews.size());
+        const rhi::GraphicsPipelineHandle Pipeline = F.RenderGraphLocalCasterMap.IsValid()
+            ? Pipelines.LocalShadowWithCasterPipeline
+            : Pipelines.LocalShadowPipeline;
         Graph.AddPass(
             "LocalShadowAtlasPass",
             [&](RenderGraph::PassBuilder& Builder) {
                 Builder.WriteDepthSubresource(RenderGraphLocalShadowAtlas, 0, 0, true, 1.0f);
+                if (F.RenderGraphLocalCasterMap.IsValid()) {
+                    Builder.WriteColor(F.RenderGraphLocalCasterMap, true, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
+                }
                 Builder.ReadBuffer(RenderGraphInstances, rhi::ResourceState::ShaderRead);
                 Builder.ReadBuffer(RenderGraphMaterials, rhi::ResourceState::ShaderRead);
                 Builder.ReadBuffer(RenderGraphExtraVertex, rhi::ResourceState::ShaderRead);
@@ -257,13 +311,13 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
                 Builder.ReadBuffer(RenderGraphIndirect, rhi::ResourceState::IndirectArgument);
                 Builder.ReadBuffer(RenderGraphCounts, rhi::ResourceState::IndirectArgument);
             },
-            [this, RingSlot, PbrInstanceCount, IndirectSliceCapacity, FrameLocalShadowViews](
+            [this, Pipeline, RingSlot, PbrInstanceCount, IndirectSliceCapacity, FrameLocalShadowViews](
                 rhi::CommandList& PassCommand
             ) {
                 if (PbrInstanceCount == 0u) {
                     return;
                 }
-                PassCommand.BindGraphicsPipeline(Pipelines.LocalShadowPipeline);
+                PassCommand.BindGraphicsPipeline(Pipeline);
                 PassCommand.BindVertexBuffer(AssetCache.GetVertexBuffer());
                 PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer());
                 for (u32 TileIndex = 0; TileIndex < static_cast<u32>(FrameLocalShadowViews.size()); ++TileIndex) {
@@ -284,7 +338,7 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
                     Push.BonePaletteBufferBindless = FrameBuffers.BonePaletteBindless[RingSlot];
                     Push.MorphDeltaBufferBindless = AssetCache.GetMorphDeltaBindlessIndex();
                     Push.ActiveMorphBufferBindless = FrameBuffers.ActiveMorphBindless[RingSlot];
-                    PassCommand.PushConstants(Pipelines.LocalShadowPipeline, &Push, sizeof(Push), 0);
+                    PassCommand.PushConstants(Pipeline, &Push, sizeof(Push), 0);
 
                     const u32 Slot = interop::IndirectViewLocalShadow0 + TileIndex;
                     const u64 CommandOffset =

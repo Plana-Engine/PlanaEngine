@@ -52,6 +52,10 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
     }
 
     Selection.ForgetDead(RuntimePtr->GetWorld());
+    const bool HasFocus = RuntimePtr->GetPlatform().HasWindowFocus();
+    if (const bool HadFocus = std::exchange(HadWindowFocus, HasFocus); HasFocus && !HadFocus) {
+        ReadPreferences();
+    }
     UpdateImports();
     for (const ui::UiRequestedAction& Action : std::exchange(PendingShellActions, {})) {
         if (!Shell.RunLayoutAction(Action) && !RunPanelAction(Action)) {
@@ -72,16 +76,18 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
 
     const platform::InputFrame Keys = std::exchange(FrameKeys, {});
     const bool Typing = IsTyping();
-    const bool Flying = Keys.IsKeyDown(platform::KeyCode::MouseRight);
     const bool GamePlaysWithInput = GameHasInput();
-    for (usize Index = 0; Index < EditorShortcuts.size(); ++Index) {
-        const EditorShortcut& Shortcut = EditorShortcuts[Index];
+    // While the right mouse button flies the viewer camera, the keys that move it are not shortcuts.
+    const bool Flying = !GamePlaysWithInput && Keys.IsKeyDown(platform::KeyCode::MouseRight);
+    const bool Capturing = TakeCapturedKey(Keys);
+    for (usize Row = 0; Row < EditorShortcuts.size(); ++Row) {
+        const EditorShortcut& Shortcut = EditorShortcuts[Row];
+        const KeyChord Chord = Preferences.Keys.GetChord(Row);
         const bool Blocked = Typing || Dialog != EditorDialog::None;
-        const bool Allowed = !Shortcut.Planned && (!Blocked || Shortcut.InTextInput) &&
-            (!GamePlaysWithInput || Shortcut.WhileGameHasInput) && !(Flying && Shortcut.FliesCamera);
-        const bool Fired = Shortcut.Repeat
-            ? ShortcutRepeats[Index].Fires(Keys, Shortcut.Chord, FrameContext.FrameDeltaSec)
-            : WasChordPressed(Keys, Shortcut.Chord);
+        const bool Allowed = !Capturing && (!Blocked || Shortcut.InTextInput) &&
+            (!GamePlaysWithInput || Shortcut.WhileGameHasInput) && !(Flying && IsPlainChord(Chord));
+        const bool Fired = Shortcut.Repeat ? ShortcutRepeats[Row].Fires(Keys, Chord, FrameContext.FrameDeltaSec)
+                                           : WasChordPressed(Keys, Chord);
         if (Allowed && Fired) {
             RunCommand(Shortcut.Command);
         }
@@ -93,9 +99,6 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
     }
     WasRunning = Running;
     RuntimePtr->SetViewerCameraEnabled(CurrentPlayState() == EditorPlayState::Editing);
-    if (!Typing && !GamePlaysWithInput) {
-        HandleViewHotkeys(*Commands, Keys);
-    }
 
     world::World& WorldRef = RuntimePtr->GetWorld();
     std::vector<u64> Outlined;
@@ -161,6 +164,11 @@ void EditorSession::ImplState::OnInputStage(const runtime::FrameContext& Frame) 
             PendingShellActions.push_back(ui::UiRequestedAction{.Action = "editor.dialog_confirm"_id});
         }
         MoveDialogPick(Frame.Input);
+    } else if (
+        OpenWindow != EditorWindow::None && !CapturingKey.has_value() && !GameHasInput() && !Shell.IsEditingText() &&
+        WasChordPressed(Frame.Input, KeyChord{.Key = platform::KeyCode::Escape})
+    ) {
+        PendingShellActions.push_back(ui::UiRequestedAction{.Action = "editor.window_close"_id});
     }
     if (!Immersive) {
         std::vector<ui::UiRequestedAction> Pressed = Shell.HandleInput(Frame.Input);
@@ -174,10 +182,13 @@ void EditorSession::ImplState::OnInputStage(const runtime::FrameContext& Frame) 
     UpdateViewportPointer(Frame.Input);
     // A chord the Editor takes over the game or the free camera must not also reach them (Ctrl+S flies back, Shift+F1
     // is the game's F1).
-    const bool EditorChordHeld = std::ranges::any_of(EditorShortcuts, [&](const EditorShortcut& Shortcut) {
-        return (Shortcut.WhileGameHasInput || (!GameHasInput() && Shortcut.Command == ShortcutCommand::SaveScene)) &&
-            IsChordHeld(Frame.Input, Shortcut.Chord);
-    });
+    bool EditorChordHeld = false;
+    for (usize Row = 0; Row < EditorShortcuts.size(); ++Row) {
+        const EditorShortcut& Shortcut = EditorShortcuts[Row];
+        const bool TakesKey =
+            Shortcut.WhileGameHasInput || (!GameHasInput() && Shortcut.Command == ShortcutCommand::SaveScene);
+        EditorChordHeld = EditorChordHeld || (TakesKey && IsChordHeld(Frame.Input, Preferences.Keys.GetChord(Row)));
+    }
     const bool SuppressSimInput = !ViewportFocused || IsTyping() || EditorChordHeld;
     RuntimePtr->SetSimulationInputSuppressed(SuppressSimInput);
     RuntimePtr->SetFreeCameraEnabled(!SuppressSimInput);
@@ -223,7 +234,9 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
     Impl->SavedOperationsCount = 0;
     Impl->FrameKeys = {};
     Impl->ShortcutRepeats = {};
-    Impl->ShowShortcuts = false;
+    Impl->OpenWindow = ImplState::EditorWindow::None;
+    Impl->PreferencesFile = platform::Utf8ToPath(Config.PreferencesFile);
+    Impl->ReadPreferences();
     Impl->DirtyTuningDomains.clear();
 
     Impl->ChatPanel = std::make_unique<AiChatPanel>(
@@ -407,15 +420,27 @@ bool EditorSession::IsImmersive() const noexcept {
     return Impl && Impl->Immersive;
 }
 
-bool EditorSession::IsShortcutsWindowOpen() const noexcept {
-    return Impl && Impl->ShowShortcuts;
+bool EditorSession::IsPreferencesOpen() const noexcept {
+    return Impl && Impl->OpenWindow == ImplState::EditorWindow::Preferences;
+}
+
+bool EditorSession::IsHelpOpen() const noexcept {
+    return Impl && Impl->OpenWindow == ImplState::EditorWindow::Help;
 }
 
 std::vector<ShortcutInfo> EditorSession::ListShortcuts() const {
-    if (!Impl || Impl->RuntimePtr == nullptr) {
-        return {};
+    std::vector<ShortcutInfo> Rows;
+    if (Impl) {
+        for (usize Row = 0; Row < EditorShortcuts.size(); ++Row) {
+            const EditorShortcut& Shortcut = EditorShortcuts[Row];
+            Rows.push_back(
+                {.Name = std::string(Shortcut.Name),
+                 .Keys = KeyChordLabel(Impl->Preferences.Keys.GetChord(Row)),
+                 .Action = Shortcut.Action}
+            );
+        }
     }
-    return CollectShortcuts(Impl->RuntimePtr->GetWorld().GetTuning<platform::InputBindingsParams>());
+    return Rows;
 }
 
 u64 EditorSession::GetBuiltFrames() const noexcept {

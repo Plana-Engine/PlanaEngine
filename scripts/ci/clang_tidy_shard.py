@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """CI only: prints the object files of one clang-tidy shard, one per line, for `cmake --build --target`.
 
-The CI build jobs compile with PLANA_CLANG_TIDY_ON_COMPILE=OFF; each clang-tidy job configures the same preset with
-it ON and builds only its shard's objects, so clang-tidy runs on every C++ file exactly once across the shards, with
-the same command (and result cache) as a local build. A file's shard comes from a hash of its path relative to the
-source directory, so it stays in the same shard (and its cache entry) from run to run.
+The CI build jobs compile without clang-tidy; each clang-tidy job configures the same preset with
+PLANA_CLANG_TIDY_ON_COMPILE=ON and builds only its shard's objects, so clang-tidy runs on every C++ file exactly once
+across the shards. A file's shard comes from a hash of its path relative to the source directory, so it stays in the
+same shard (and its cache entry) from run to run.
 
 Usage: clang_tidy_shard.py <build dir> <shard, 1-based> <shard count>
 """

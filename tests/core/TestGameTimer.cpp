@@ -5,6 +5,22 @@
 #include "plana/core/GameTimer.h"
 #include "plana/core/Json.h"
 
+namespace {
+
+struct RestartProbe {
+    plana::core::GameTimer RestartTimer{};
+
+    [[nodiscard]] static const plana::core::TypeDescriptor& DescribeType() {
+        static const plana::core::TypeDescriptor Descriptor =
+            plana::core::TypeBuilder<RestartProbe>("A component that holds a timer")
+                .Field("RestartTimer", &RestartProbe::RestartTimer)
+                .Build();
+        return Descriptor;
+    }
+};
+
+}  // namespace
+
 TEST_CASE("A one-shot GameTimer ends on the tick that reaches its duration and stays ended", "[core]") {
     plana::core::GameTimer Timer{.DurationSec = 2.0f};
     CHECK_FALSE(Timer.Tick(1.0f));
@@ -36,10 +52,21 @@ TEST_CASE("A repeating GameTimer ends once per run and keeps the time past each 
 TEST_CASE("A GameTimer is reflected as one object; scene files keep its settings, world_query its count", "[core]") {
     const plana::core::GameTimer Timer{.DurationSec = 8.0f, .Repeating = false, .ElapsedSec = 3.0f};
     const plana::core::TypeDescriptor& Type = plana::core::GameTimer::DescribeType();
-    const plana::core::Json Saved = Type.ToJson(&Timer);
+    const plana::core::Json Saved = Type.ToJson(&Timer, plana::core::FieldFilter::Saved);
     CHECK(Saved["duration_sec"].AsF32() == 8.0f);
     CHECK(Saved["repeating"].AsBool() == false);
     CHECK(Saved.Find("elapsed_sec") == nullptr);
     const plana::core::Json Inspected = Type.ToJson(&Timer, plana::core::FieldFilter::All);
     CHECK(Inspected["elapsed_sec"].AsF32() == 3.0f);
+}
+
+TEST_CASE("A GameTimer inside a component passes the same field filter as the component", "[core]") {
+    const RestartProbe Probe{.RestartTimer = {.DurationSec = 2.0f, .ElapsedSec = 1.5f}};
+    const plana::core::TypeDescriptor& Type = RestartProbe::DescribeType();
+    CHECK_FALSE(Type.ToJson(&Probe, plana::core::FieldFilter::Saved)["restart_timer"].Contains("elapsed_sec"));
+
+    const plana::core::Json Snapshot = Type.ToJson(&Probe, plana::core::FieldFilter::All);
+    RestartProbe Restored{};
+    REQUIRE(Type.PatchFromJson(&Restored, Snapshot, plana::core::FieldFilter::All));
+    CHECK(Restored.RestartTimer.ElapsedSec == 1.5f);
 }

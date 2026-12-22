@@ -29,6 +29,8 @@ struct EditorConfig {
     bool ConnectAiChatAtStart = false;
     bool StartPaused = false;
     std::string AiChatStateDirectory;
+    // Where this person's Editor Preferences are kept, outside any project; empty = they last for this session only.
+    std::string PreferencesFile;
     // The agent server's port, which a rebuild-and-restart keeps; 0 = none.
     u16 AgentPort = 0;
     std::string ProjectRegistryPath;
@@ -37,14 +39,18 @@ struct EditorConfig {
     runtime::GameLibrary* GameLibrary = nullptr;
 };
 
+// The preferences file in this person's own application data; empty when the system names no such folder.
+[[nodiscard]] std::string GetDefaultPreferencesFile();
+
 enum class EditorPlayState : u8 {
     Editing,
     Playing,
     Paused,
 };
 
+// One Editor key: its name in the preferences file, the key it has now ("" = none) and what it does.
 struct ShortcutInfo {
-    std::string Group;
+    std::string Name;
     std::string Keys;
     std::string Action;
 };
@@ -72,7 +78,8 @@ public:
     void SetScenePath(std::string_view LogicalOrPhysicalPath) noexcept;
     [[nodiscard]] std::string GetScenePath() const;
     [[nodiscard]] EditorPlayState GetPlayState() const noexcept;
-    [[nodiscard]] bool IsShortcutsWindowOpen() const noexcept;
+    [[nodiscard]] bool IsPreferencesOpen() const noexcept;
+    [[nodiscard]] bool IsHelpOpen() const noexcept;
     void FocusViewport() noexcept;
     [[nodiscard]] bool IsViewportFocused() const noexcept;
     [[nodiscard]] bool IsImmersive() const noexcept;
