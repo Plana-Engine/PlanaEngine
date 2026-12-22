@@ -42,9 +42,37 @@
           "parent": "escaped_root"
         },
         "Node": {
+          "align_items": "Center",
           "bottom": "40px",
+          "column_gap": "12px",
+          "flex_direction": "Row",
           "position_type": "Absolute",
           "right": "56px"
+        }
+      }
+    },
+    {
+      "name": "ending_skip_key",
+      "components": {
+        "ImageNode": {},
+        "ChildOf": {
+          "parent": "ending_skip"
+        },
+        "InputPrompt": {
+          "action": "ui_cancel"
+        },
+        "Node": {
+          "height": "44px",
+          "width": "44px"
+        }
+      }
+    },
+    {
+      "name": "ending_skip_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "ending_skip"
         },
         "Text": {
           "key": "screen.ending_skip",

@@ -22,7 +22,10 @@
           "parent": "hud_root"
         },
         "Node": {
+          "align_items": "Center",
           "border_radius_pixels": [6, 6, 6, 6],
+          "column_gap": "12px",
+          "flex_direction": "Row",
           "padding_bottom": "8px",
           "padding_left": "16px",
           "padding_right": "16px",
@@ -49,6 +52,22 @@
         },
         "Visibility": {
           "value": "Hidden"
+        }
+      }
+    },
+    {
+      "name": "prompt_key",
+      "components": {
+        "ImageNode": {},
+        "ChildOf": {
+          "parent": "prompt"
+        },
+        "InputPrompt": {
+          "action": "interact"
+        },
+        "Node": {
+          "height": "40px",
+          "width": "40px"
         }
       }
     },

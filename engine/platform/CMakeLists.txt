@@ -4,6 +4,7 @@ add_library(plana_platform STATIC
     src/FileUtility.cpp
     src/FileWatcher.cpp
     src/InputActionMap.cpp
+    src/InputPrompt.cpp
     src/PakFile.cpp
     src/Platform.cpp
     src/ChildProcess.cpp

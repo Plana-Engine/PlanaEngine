@@ -20,9 +20,11 @@
 #include "plana/core/ScopeExit.h"
 #include "plana/gameplay/CameraRig.h"
 #include "plana/gameplay/Player.h"
+#include "plana/platform/InputPrompt.h"
 #include "plana/render/GpuAssetCache.h"
 #include "plana/runtime/InputTickLog.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/world/InputPrompts.h"
 #include "plana/world/Time.h"
 #include "plana/world/World.h"
 
@@ -185,10 +187,38 @@ std::optional<FrameContext> Runtime::BeginFrame(const FrameClock& Clock, StageTi
     };
     RunFrameHooks(FrameHookPoint::BeforeTicks, Context);
     Self->Systems.RunFrameStartSyncPoint(Self->ActiveWorld);
+    UpdateInputPrompts(Context.Input);
     HandleUiInput(Context.Input);
     LatchFrameInput(Context.Input, Clock);
     Stages.Lap(world::SystemStage::Input);
     return Context;
+}
+
+void Runtime::UpdateInputPrompts(const platform::InputFrame& Input) {
+    Self->LastInputDevice = platform::ResolveInputDevice(Input, Self->LastInputDevice);
+    const platform::GamepadFamily Family = Self->PlatformLayer.GetGamepadFamily();
+    const u64 BindingsRevision = Self->ActiveWorld.GetResourceRevision<platform::InputBindingsParams>();
+    const u64 ImagesRevision = Self->ActiveWorld.GetResourceRevision<platform::InputPromptParams>();
+    if (const auto* Built = Self->ActiveWorld.TryGetResource<world::InputPrompts>(); Built != nullptr &&
+        Built->Device == Self->LastInputDevice && Built->Family == Family &&
+        Self->InputPromptBindingsRevision == BindingsRevision && Self->InputPromptImagesRevision == ImagesRevision) {
+        return;
+    }
+    Self->InputPromptBindingsRevision = BindingsRevision;
+    Self->InputPromptImagesRevision = ImagesRevision;
+    world::InputPrompts Prompts{
+        .Device = Self->LastInputDevice,
+        .Family = Family,
+    };
+    for (auto& [Action, Image] : platform::ResolveActionImages(
+             Self->ActiveWorld.GetTuning<platform::InputBindingsParams>(),
+             Self->ActiveWorld.GetTuning<platform::InputPromptParams>(),
+             Self->LastInputDevice,
+             Family
+         )) {
+        Prompts.ActionImages.emplace(Action, std::move(Image));
+    }
+    Self->ActiveWorld.SetResource(std::move(Prompts));
 }
 
 void Runtime::PollHotReloadIfDue() {

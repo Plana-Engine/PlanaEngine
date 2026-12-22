@@ -203,6 +203,14 @@ struct ImageNodeComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// Shows the image of an input action's key for the device the player used last (world::InputPrompts) in the entity's
+// ImageNode; empty when the action has no key with an image on that device.
+struct InputPromptComponent {
+    core::StringId Action;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 struct VideoNodeComponent {
     std::string Video;
     bool Loop = false;
