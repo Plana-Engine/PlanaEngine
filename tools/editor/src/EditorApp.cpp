@@ -119,7 +119,8 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
     const render::Renderer& Renderer = *RuntimePtr->TryGetRenderer();
     Shell.GetResource().Immersive = Immersive;
     // The conversation and the Output Log follow new rows while they are scrolled to their end.
-    const bool ChatAtEnd = Shell.IsScrolledToEnd("chat_rows");
+    const bool ChatRowToggled = ChatPanel != nullptr && ChatPanel->TakeRowToggled();
+    const bool ChatAtEnd = !ChatRowToggled && Shell.IsScrolledToEnd("chat_rows");
     const bool LogAtEnd = Shell.IsScrolledToEnd("output_log_rows");
     Shell.Update(FrameContext.FrameDeltaSec, Renderer.GetTargetWidth(), Renderer.GetTargetHeight());
     if (ChatAtEnd) {

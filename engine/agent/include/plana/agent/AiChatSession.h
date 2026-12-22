@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -64,6 +65,15 @@ struct AiChatEntry {
     std::vector<AiChatPermissionChoice> Choices;
     bool Answered = false;
     std::string AnswerName;
+    // The finished turn this entry was only a step of (tool calls, what the agent said between them); 0: worth showing
+    // by itself.
+    u32 StepOfTurn = 0;
+};
+
+// How full the agent's context window is.
+struct AiChatContextUse {
+    u64 UsedTokens = 0;
+    u64 WindowTokens = 0;
 };
 
 struct AiChatMode {
@@ -115,6 +125,8 @@ public:
     [[nodiscard]] const std::string& GetAgentTitle() const noexcept;
     [[nodiscard]] const std::vector<AiChatMode>& GetModes() const noexcept;
     [[nodiscard]] const std::string& GetCurrentModeId() const noexcept;
+    // Nothing until the agent reports it.
+    [[nodiscard]] std::optional<AiChatContextUse> TryGetContextUse() const noexcept;
     void ClearEntries() noexcept;
 
 private:
