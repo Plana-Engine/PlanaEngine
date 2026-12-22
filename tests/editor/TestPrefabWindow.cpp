@@ -176,6 +176,10 @@ TEST_CASE("The Editor shows an open prefab without its preview stage", "[editor]
     Test.SaveImage("editor_prefab_window_part");
     Test.Click(Test.PixelsOf(core::WorldPosition64{-1.5, -0.5, 0.5}));
     CHECK_FALSE(Test.Session.GetSelectedEntity().IsValid());
+
+    // The root starts open, so its parts are listed under it: rows are 22 px tall.
+    Test.Click(Test.Node("outliner_rows").MinPixels + core::Vec2{60.0f, 22.0f + 11.0f});
+    CHECK(Test.Session.GetSelectedEntity() == Lid);
 }
 
 #if !defined(_WIN32)

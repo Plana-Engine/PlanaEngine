@@ -225,7 +225,10 @@ void EditorSession::ImplState::EditComponent(
 void EditorSession::ImplState::UpdateHierarchyRows() {
     world::World& WorldRef = RuntimePtr->GetWorld();
     std::vector<world::EntityId> Entities = WorldRef.GetAliveEntitiesSorted();
-    if (RuntimePtr->FindOpenPrefabRoot().IsValid()) {
+    if (const world::EntityId Root = RuntimePtr->FindOpenPrefabRoot(); Root.IsValid()) {
+        if (!InitialSelectionDone) {
+            OpenEntities.insert(WorldRef.GetUuid(Root));
+        }
         std::erase_if(Entities, [&WorldRef](world::EntityId Entity) {
             return WorldRef.IsSpawnedAtRuntime(Entity);
         });
