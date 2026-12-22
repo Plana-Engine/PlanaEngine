@@ -222,6 +222,45 @@ TEST_CASE("Probe GI lights a room with bounced light and none leaks through its 
     TargetRenderer.Shutdown();
 }
 
+TEST_CASE("Probe GI lights toon surfaces with the light of their own room", "[render][gi][toon]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    render::Renderer TargetRenderer;
+    render::RendererConfig Config{};
+    Config.Width = 320;
+    Config.Height = 240;
+    Config.EnableValidation = true;
+    Config.EnableSwapchain = false;
+    Config.EnableReadback = true;
+    if (!TargetRenderer.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping toon probe GI test");
+    }
+    if (!TargetRenderer.GetDevice().GetProperties().SupportsRayQuery) {
+        TargetRenderer.Shutdown();
+        SKIP("The device has no ray queries, so probe GI is off");
+    }
+
+    const auto ToonCeilingLuma = [&](f64 CameraRoomX, bool GiEnabled) {
+        render::RenderScene Scene = MakeTwoRooms(CameraRoomX, GiEnabled);
+        for (render::RenderObject& Object : Scene.Objects) {
+            Object.ShadingOverride = render::RenderShadingModelOverride::Toon;
+        }
+        return plana::test::MeanLuma(RenderSettled(TargetRenderer, Scene), 0, 0, 320, 240);
+    };
+    const double LitRoomOff = ToonCeilingLuma(0.0, false);
+    const double LitRoomOn = ToonCeilingLuma(0.0, true);
+    const double DarkRoomOff = ToonCeilingLuma(6.2, false);
+    const double DarkRoomOn = ToonCeilingLuma(6.2, true);
+    INFO("lit room GI off=" << LitRoomOff << " on=" << LitRoomOn);
+    INFO("dark room GI off=" << DarkRoomOff << " on=" << DarkRoomOn);
+    CHECK(LitRoomOn > LitRoomOff + 0.05);
+    CHECK(std::abs(DarkRoomOn - DarkRoomOff) < 0.01);
+
+    const rhi::ValidationStats Validation = TargetRenderer.GetDevice().GetValidationStats();
+    CHECK(Validation.ErrorCount == 0u);
+    CHECK(Validation.WarningCount == 0u);
+    TargetRenderer.Shutdown();
+}
+
 TEST_CASE("Probe GI gives the same light with fewer or more rays per probe", "[render][gi]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     render::Renderer TargetRenderer;

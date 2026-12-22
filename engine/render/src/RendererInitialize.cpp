@@ -178,7 +178,20 @@ bool Renderer::ImplState::CreateAutoExposureBuffers() {
             .DebugName = "AutoExposureStateBuffer",
         }
     );
-    if (!AutoExposure.LuminanceHistogramBuffer.IsValid() || !AutoExposure.ExposureStateBuffer.IsValid()) {
+    const auto CreateExposureGrid = [&](const char* DebugName) {
+        return RhiDevice.CreateBuffer(
+            rhi::BufferDescription{
+                .SizeBytes = LocalExposureGridCells * sizeof(core::Vec2),
+                .Usage = rhi::BufferUsage::Storage | rhi::BufferUsage::ShaderDeviceAddress,
+                .Memory = rhi::MemoryUsage::GpuOnly,
+                .DebugName = DebugName,
+            }
+        );
+    };
+    AutoExposure.LuminanceGridBuffer = CreateExposureGrid("LuminanceGridBuffer");
+    AutoExposure.ExposureOffsetGridBuffer = CreateExposureGrid("ExposureOffsetGridBuffer");
+    if (!AutoExposure.LuminanceHistogramBuffer.IsValid() || !AutoExposure.ExposureStateBuffer.IsValid() ||
+        !AutoExposure.LuminanceGridBuffer.IsValid() || !AutoExposure.ExposureOffsetGridBuffer.IsValid()) {
         return false;
     }
 
@@ -189,6 +202,9 @@ bool Renderer::ImplState::CreateAutoExposureBuffers() {
     (void)RhiDevice.UploadBufferData(AutoExposure.ExposureStateBuffer, InitialExposure.data(), sizeof(InitialExposure));
     AutoExposure.HistogramBindless = RhiDevice.RegisterBindlessStorageBuffer(AutoExposure.LuminanceHistogramBuffer);
     AutoExposure.ExposureBindless = RhiDevice.RegisterBindlessStorageBuffer(AutoExposure.ExposureStateBuffer);
+    AutoExposure.LuminanceGridBindless = RhiDevice.RegisterBindlessStorageBuffer(AutoExposure.LuminanceGridBuffer);
+    AutoExposure.ExposureOffsetGridBindless =
+        RhiDevice.RegisterBindlessStorageBuffer(AutoExposure.ExposureOffsetGridBuffer);
     return true;
 }
 

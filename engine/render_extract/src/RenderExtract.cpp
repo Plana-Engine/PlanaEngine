@@ -1247,7 +1247,8 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
         .Resolve(From.Vfs, CameraPostProcess, From.HotReloadEventsApplied, Scene.PostProcess.ColorGrading);
     Scene.Volumetrics = Fog.ToRenderSettings();
 
-    render::MotionHistoryCache& Motion = Extractor.MotionHistory;
+    render::MotionHistoryCache NoHistory;
+    render::MotionHistoryCache& Motion = Options.HoldStill ? NoHistory : Extractor.MotionHistory;
     Motion.BeginExtraction(Options.CommitMotionHistory);
     Scene.Objects.reserve(Motion.PreviousObjectCount());
 

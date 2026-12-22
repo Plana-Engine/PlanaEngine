@@ -17,6 +17,9 @@ struct ExposurePushConstants {
     float MaxExposureScale;
     float MinMeteredLuminance;
     float MaxMeteredLuminance;
+    float MeteredLowFraction;
+    float MeteredHighFraction;
+    float CompensatedFraction;
 };
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
@@ -26,7 +29,6 @@ struct ExposurePushConstants {
 [[vk::push_constant]] ConstantBuffer<ExposurePushConstants> Push;
 
 groupshared uint SharedBins[256];
-groupshared float SharedWeighted[256];
 
 uint ColorToHistogramBin(float3 HdrColor) {
     if (any(isnan(HdrColor)) || any(isinf(HdrColor))) {
@@ -65,23 +67,33 @@ void BuildHistogram(uint3 DispatchThreadId : SV_DispatchThreadID, uint GroupInde
     }
 }
 
+float MeteredLogLuminance() {
+    float MeteredPixels = 0.0;
+    for (uint Bin = 1u; Bin < 256u; ++Bin) {
+        MeteredPixels += float(SharedBins[Bin]);
+    }
+    float PixelsBelowRange = MeteredPixels * Push.MeteredLowFraction;
+    float PixelsInRange = MeteredPixels * max(Push.MeteredHighFraction - Push.MeteredLowFraction, 0.0);
+
+    float WeightedBins = 0.0;
+    float CountedPixels = 0.0;
+    for (uint Bin = 1u; Bin < 256u; ++Bin) {
+        float Pixels = float(SharedBins[Bin]);
+        float Skipped = min(Pixels, PixelsBelowRange);
+        PixelsBelowRange -= Skipped;
+        float Counted = min(Pixels - Skipped, PixelsInRange - CountedPixels);
+        WeightedBins += Counted * float(Bin - 1u);
+        CountedPixels += Counted;
+    }
+    return WeightedBins / max(CountedPixels, 1.0) / 254.0 * Push.LogLumRange + Push.MinLogLum;
+}
+
 [shader("compute")]
 [numthreads(256, 1, 1)]
 void AdaptExposure(uint GroupIndex : SV_GroupIndex) {
-    uint CountForBin =
-        HistogramBuffers[NonUniformResourceIndex(Push.HistogramBufferBindless)][GroupIndex];
-    SharedBins[GroupIndex] = CountForBin;
-    SharedWeighted[GroupIndex] = float(CountForBin) * float(GroupIndex);
-
+    SharedBins[GroupIndex] = HistogramBuffers[NonUniformResourceIndex(Push.HistogramBufferBindless)][GroupIndex];
     HistogramBuffers[NonUniformResourceIndex(Push.HistogramBufferBindless)][GroupIndex] = 0u;
     GroupMemoryBarrierWithGroupSync();
-
-    for (uint Cutoff = 128u; Cutoff > 0u; Cutoff >>= 1u) {
-        if (GroupIndex < Cutoff) {
-            SharedWeighted[GroupIndex] += SharedWeighted[GroupIndex + Cutoff];
-        }
-        GroupMemoryBarrierWithGroupSync();
-    }
 
     if (GroupIndex == 0u) {
         if (Push.AutoExposureEnabled == 0u) {
@@ -90,14 +102,10 @@ void AdaptExposure(uint GroupIndex : SV_GroupIndex) {
             return;
         }
 
-        float TotalPixels = float(max(Push.Width * Push.Height, 1u));
-        float NonBlackPixels = max(TotalPixels - float(SharedBins[0]), 1.0);
-        float WeightedAverageBin = (SharedWeighted[0] / NonBlackPixels) - 1.0;
-        float AverageLogLuminance =
-            (clamp(WeightedAverageBin, 0.0, 254.0) / 254.0) * Push.LogLumRange + Push.MinLogLum;
-        float AverageLuminance = clamp(exp2(AverageLogLuminance), Push.MinMeteredLuminance, Push.MaxMeteredLuminance);
+        float AverageLuminance = clamp(exp2(MeteredLogLuminance()), Push.MinMeteredLuminance, Push.MaxMeteredLuminance);
         float TargetExposure =
-            clamp((0.18 / AverageLuminance) * Push.TargetExposureScale, Push.MinExposureScale, Push.MaxExposureScale);
+            clamp(pow(0.18 / AverageLuminance, Push.CompensatedFraction) * Push.TargetExposureScale,
+                  Push.MinExposureScale, Push.MaxExposureScale);
 
         float PreviousExposure =
             ExposureBuffers[NonUniformResourceIndex(Push.ExposureBufferBindless)][0];
