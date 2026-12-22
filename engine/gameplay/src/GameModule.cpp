@@ -124,14 +124,14 @@ core::Result<void> GameSystemRegistrar::CheckPlacement(
             std::format("game system '{}' must be named '{}<system>'", Placement.Name, NamePrefix)
         );
     }
-    if (!world::IsFixedTickStage(Placement.Stage)) {
+    if (!world::IsFixedTickStage(Placement.Stage.Value)) {
         return core::Fail(
             core::ErrorCode::InvalidData,
             std::format(
                 "game system '{}' is in the per-frame stage {}; game systems run in the fixed-tick stages "
                 "Input..StateTransition",
                 Placement.Name,
-                core::EnumName(Placement.Stage)
+                core::EnumName(Placement.Stage.Value)
             )
         );
     }
@@ -179,9 +179,6 @@ core::Result<void> GameSystemRegistrar::AddErased(
     EngineDescription.Stage = Placement.Stage;
     EngineDescription.After = std::move(Placement.After);
     EngineDescription.Before = std::move(Placement.Before);
-    if (EngineDescription.Stage == world::SystemStage::PrePhysics) {
-        EngineDescription.Before.emplace_back("world.apply_commands");
-    }
     EngineDescription.Reads = ReadNames;
     EngineDescription.Writes = std::move(WriteNames);
     EngineDescription.Sends = std::move(SendNames);

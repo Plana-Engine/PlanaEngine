@@ -531,7 +531,10 @@ const core::TypeDescriptor& ScrollPositionComponent::DescribeType() {
             .Field("OffsetPixels", &ScrollPositionComponent::OffsetPixels)
             .Describe("Right and down, in reference pixels")
             .Field("Bar", &ScrollPositionComponent::Bar)
-            .Describe("scroll_bar_styles name of the bar drawn while the content is taller than the box; empty = none")
+            .Describe(
+                "scroll_bar_styles name of the bar drawn while the content is taller than the box, its width kept free "
+                "on the right; empty = none"
+            )
             .Build();
     return Description;
 }
@@ -767,7 +770,9 @@ const core::TypeDescriptor& MenuRuntimeComponent::DescribeType() {
 
 const core::TypeDescriptor& TooltipComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<TooltipComponent>("Shown while the pointer is on its parent Button")
+        core::TypeBuilder<TooltipComponent>(
+            "Shown while the pointer is on its parent Button, moved to stay inside the display"
+        )
             .Requires<NodeComponent, GlobalZIndexComponent>()
             .Build();
     return Description;

@@ -4,9 +4,6 @@
 // SystemScheduler with the systems and the order the runtime uses, so a test sees what the game does.
 
 #include <catch2/catch_test_macros.hpp>
-#include <string>
-#include <utility>
-#include <vector>
 
 #include "plana/anim/AnimationEngine.h"
 #include "plana/anim/AnimationSystems.h"
@@ -20,16 +17,6 @@
 
 namespace plana::test {
 
-inline void SetAnimationSystemOrder(world::SystemScheduler& Systems) {
-    std::vector<std::string> Order;
-    Order.reserve(anim::AnimationStageOrder.size() + 1);
-    for (const anim::AnimationStageSystem& Stage : anim::AnimationStageOrder) {
-        Order.emplace_back(Stage.SystemName);
-    }
-    Order.emplace_back("world.sync_animated_transforms");
-    Systems.SetEngineOrder(std::move(Order));
-}
-
 inline void RunAnimationTick(
     anim::AnimationEngine& Animation,
     world::World& World,
@@ -42,7 +29,6 @@ inline void RunAnimationTick(
     world::SystemScheduler Systems;
     REQUIRE(world::AddWorldSystems(Systems));
     REQUIRE(anim::AddAnimationSystems(Systems, World, Animation));
-    SetAnimationSystemOrder(Systems);
     World.SetResource(world::FixedTime{.DeltaSec = DeltaSec, .Deterministic = true});
     world::SystemContext Context{.TargetWorld = &World, .Stage = world::SystemStage::Animation};
     REQUIRE(Systems.RunStage(world::SystemStage::Animation, Context));

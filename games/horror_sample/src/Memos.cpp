@@ -79,9 +79,7 @@ void RegisterMemoComponents(gameplay::GameComponentRegistrar& Components) {
 void RegisterMemoSystems(gameplay::GameSystemRegistrar& Systems) {
     Systems.AddInState(
         HorrorState::Playing,
-        {.Name = "horror_sample.read_memos",
-         .Stage = world::SystemStage::PostPhysics,
-         .After = {"gameplay.interaction"}},
+        {.Name = "horror_sample.read_memos", .Stage = world::SystemStage::Gameplay},
         ReadMemos
     );
 }

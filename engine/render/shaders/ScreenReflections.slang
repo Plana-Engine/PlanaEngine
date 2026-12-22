@@ -1,34 +1,5 @@
 import PbrCommon;
 
-struct ScreenReflectionPushConstants {
-    uint GlobalsBindless;
-    uint DepthBindless;
-    uint NormalRoughnessBindless;
-    uint HistoryBindless;
-    uint SourceBindless;
-    uint StepCount;
-    uint NoiseFrame;
-    float MaxRoughness;
-    float2 DepthInverseResolution;
-    float2 OutputInverseResolution;
-    float NearPlane;
-    float FarPlane;
-    float HalfSlopeX;
-    float HalfSlopeY;
-    float MaxDistanceM;
-    float ThicknessM;
-    float2 JitterNdc;
-    float4 CameraOriginDelta;
-    uint RefineStepCount;
-    float ScreenEdgeFade;
-    float ThicknessPerM;
-    uint Orthographic;
-    float HalfOffsetX;
-    float HalfOffsetY;
-    uint Reserved0;
-    uint Reserved1;
-};
-
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuSceneGlobals> SceneGlobalsBuffers[];
 

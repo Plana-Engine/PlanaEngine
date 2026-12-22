@@ -1,20 +1,5 @@
 import PbrCommon;
 
-struct SelectionOutlinePushConstants {
-    float4x4 Mvp;
-    float4 OutlineColor;
-    float2 InverseResolution;
-    float2 UvScale;
-    uint MaskTextureBindless;
-    uint MaterialBufferBindless;
-    uint MaterialIndex;
-    float ThicknessPixels;
-    uint GlobalsBufferBindless;
-    uint InstanceBufferBindless;
-    uint InstanceIndex;
-    uint Reserved0;
-};
-
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuSceneGlobals> SceneGlobalsBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuInstanceData> InstanceBuffers[];

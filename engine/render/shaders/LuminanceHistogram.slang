@@ -1,26 +1,4 @@
-struct ExposurePushConstants {
-    uint HdrTextureBindless;
-    uint HistogramBufferBindless;
-    uint ExposureBufferBindless;
-    uint Width;
-    uint Height;
-    float MinLogLum;
-    float InverseLogLumRange;
-    float LogLumRange;
-    float DeltaSec;
-    float AdaptationSpeed;
-    float TargetExposureScale;
-    uint AutoExposureEnabled;
-    float ManualExposureLinear;
-    uint ForceInstantAdapt;
-    float MinExposureScale;
-    float MaxExposureScale;
-    float MinMeteredLuminance;
-    float MaxMeteredLuminance;
-    float MeteredLowFraction;
-    float MeteredHighFraction;
-    float CompensatedFraction;
-};
+import GpuTypes;
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 [[vk::binding(1, 0)]] RWStructuredBuffer<uint> HistogramBuffers[];

@@ -14,10 +14,10 @@
         "Node": {
           "align_items": "Center",
           "flex_direction": "Column",
-          "height": "96px",
+          "height": "116px",
           "margin_bottom": "4px",
           "margin_right": "4px",
-          "width": "96px"
+          "width": "124px"
         },
         "Panel": {
           "style": "row"
@@ -103,22 +103,39 @@
       }
     },
     {
-      "name": "label",
+      "name": "label_box",
       "components": {
         "ChildOf": {
           "parent": "tile"
         },
         "Node": {
+          "align_items": "Center",
+          "flex_direction": "Column",
           "flex_shrink_factor": 0,
-          "max_width": "92px",
-          "overflow_x": "Clip"
+          "height": "36px",
+          "margin_top": "2px",
+          "overflow_x": "Clip",
+          "overflow_y": "Clip",
+          "width": "120px"
+        }
+      }
+    },
+    {
+      "name": "label",
+      "components": {
+        "ChildOf": {
+          "parent": "label_box"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "max_width": "120px"
         },
         "Text": {
           "key": "editor.text",
           "style": "editor_body"
         },
         "TextLayout": {
-          "line_break": "NoWrap"
+          "justify": "Center"
         },
         "UiBind": {
           "bindings": [
@@ -152,7 +169,7 @@
           "padding_right": "8px",
           "padding_top": "4px",
           "position_type": "Absolute",
-          "top": "96px"
+          "top": "116px"
         },
         "Panel": {
           "style": "editor_popup"

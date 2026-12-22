@@ -1,12 +1,5 @@
 import PbrCommon;
 
-struct SkyboxPushConstants {
-    uint GlobalsBufferBindless;
-    uint Reserved0;
-    uint Reserved1;
-    uint Reserved2;
-};
-
 [[vk::binding(1, 0)]] StructuredBuffer<GpuSceneGlobals> SceneGlobalsBuffers[];
 [[vk::binding(2, 0)]] SamplerCube BindlessCubemaps[];
 

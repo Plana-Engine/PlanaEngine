@@ -1381,7 +1381,7 @@ void StepInteraction(InteractionWorld& World) {
 core::Result<void> AddInteractionSystems(world::SystemScheduler& Systems) {
     if (core::Result<void> Added = Systems.AddSystem(
             world::MakeSystem(
-                {.Name = "gameplay.interaction_candidates", .Stage = world::SystemStage::PostPhysics},
+                {.Name = "gameplay.interaction_candidates", .Stage = world::SystemStage::Gameplay},
                 &StepInteractionCandidates,
                 GameplayWrite
             )
@@ -1391,7 +1391,9 @@ core::Result<void> AddInteractionSystems(world::SystemScheduler& Systems) {
     }
     return Systems.AddSystem(
         world::MakeSystem(
-            {.Name = "gameplay.interaction", .Stage = world::SystemStage::PostPhysics},
+            {.Name = "gameplay.interaction",
+             .Stage = world::SystemStage::Gameplay,
+             .After = {"gameplay.interaction_candidates"}},
             &StepInteraction,
             GameplayWrite
         )

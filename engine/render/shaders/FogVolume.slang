@@ -1,26 +1,3 @@
-struct GpuFogParams {
-    float4x4 ViewToCameraRelative;
-    float4x4 PreviousViewProjFromCurrent;
-    uint GridX;
-    uint GridY;
-    uint GridZ;
-    uint TilePixels;
-    float4 DepthParams;
-    float4 AlbedoAndDensity;
-    float4 HeightFog;
-    float4 LightScales;
-    float4 AmbientAndJitter;
-    uint BeamCount;
-    uint BeamSteps;
-    uint FrameIndex;
-    uint Flags;
-    float HistoryClampScale;
-    uint BeamShadowSegments;
-    uint BeamShadowTaps;
-    uint Reserved0;
-    uint4 BeamLightIndices[16];
-};
-
 uint FroxelIndex(GpuFogParams Fog, uint X, uint Y, uint Z) {
     return (Z * Fog.GridY + Y) * Fog.GridX + X;
 }

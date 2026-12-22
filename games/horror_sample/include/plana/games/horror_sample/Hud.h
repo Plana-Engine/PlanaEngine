@@ -50,9 +50,8 @@ struct HorrorHudResource {
 // The string-table key of the name of Key: "item.<Key>".
 [[nodiscard]] std::string KeyTextKey(core::StringId Key);
 
-// Registers HorrorHudResource, horror_sample.update_hud (PostPhysics, after the systems that use interactions, while
-// Playing) and, for each state, horror_sample.open_<state>_screen (OnEnter) and horror_sample.close_<state>_screen
-// (OnExit).
+// Registers HorrorHudResource, horror_sample.update_hud (Gameplay, while Playing) and, for each state,
+// horror_sample.open_<state>_screen (OnEnter) and horror_sample.close_<state>_screen (OnExit).
 void RegisterHudComponents(gameplay::GameComponentRegistrar& Components);
 void RegisterHudSystems(gameplay::GameSystemRegistrar& Systems);
 

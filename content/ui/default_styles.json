@@ -54,6 +54,42 @@
         "text": "editor_body"
       }
     },
+    "editor_header": {
+      "disabled": {
+        "panel": "editor_tab_row",
+        "text": "editor_muted"
+      },
+      "hovered": {
+        "panel": "editor_hover",
+        "text": "editor_body"
+      },
+      "normal": {
+        "panel": "editor_tab_row",
+        "text": "editor_body"
+      },
+      "pressed": {
+        "panel": "editor_page",
+        "text": "editor_body"
+      }
+    },
+    "editor_icon_tool": {
+      "disabled": {
+        "panel": "editor_tool",
+        "text": "editor_icon_disabled"
+      },
+      "hovered": {
+        "panel": "editor_hover",
+        "text": "editor_icon"
+      },
+      "normal": {
+        "panel": "editor_tool",
+        "text": "editor_icon"
+      },
+      "pressed": {
+        "panel": "editor_selected",
+        "text": "editor_icon"
+      }
+    },
     "editor_item": {
       "disabled": {
         "panel": "row",
@@ -132,15 +168,15 @@
         "text": "editor_muted"
       },
       "hovered": {
-        "panel": "editor_hover",
+        "panel": "editor_tool",
         "text": "editor_body"
       },
       "normal": {
         "panel": "editor_tab_row",
-        "text": "editor_body"
+        "text": "editor_muted"
       },
       "pressed": {
-        "panel": "editor_page",
+        "panel": "editor_hover",
         "text": "editor_body"
       }
     },
@@ -237,6 +273,7 @@
     "editor_question": [1.0, 0.8, 0.3, 1.0],
     "editor_selected": [0.16, 0.32, 0.55, 1.0],
     "editor_text": [0.88, 0.89, 0.91, 1.0],
+    "editor_text_disabled": [0.36, 0.37, 0.39, 1.0],
     "editor_text_muted": [0.56, 0.58, 0.62, 1.0],
     "editor_timeline_fill": [0.35, 0.6, 1.0, 0.12],
     "editor_timeline_span": [0.27, 0.48, 0.78, 1.0],
@@ -516,6 +553,11 @@
     },
     "editor_icon": {
       "color": "editor_text",
+      "font": "engine://fonts/lucide/LucideEditorIcons.ttf",
+      "size_pixels": 15
+    },
+    "editor_icon_disabled": {
+      "color": "editor_text_disabled",
       "font": "engine://fonts/lucide/LucideEditorIcons.ttf",
       "size_pixels": 15
     },

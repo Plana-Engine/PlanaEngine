@@ -126,7 +126,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 ### 3.2 `plana::rhi`, `plana::render`, `plana::particles`
 - **백엔드 하나**: 멀티 백엔드 추상화 없이 Vulkan 1.3만 쓰고, 셰이더는 Slang 하나입니다.
   C++과 셰이더가 함께 쓰는 상수는 `plana/render/ShaderInterop.h`에 두고 테스트가 셰이더 쪽과 대조합니다.
-  GPU 구조체는 C++과 `.slang`에 따로 적혀 있고 C++ 크기만 검사하므로, 필드를 바꾸면 양쪽 순서를 직접 맞춥니다.
+  GPU 구조체는 `engine/render/shaders/GpuTypes.slang`에 한 번만 적습니다: C++은 이 파일을 include하고 Slang은 import하므로 양쪽이 어긋날 수 없습니다.
   재질 바이너리는 끝에 필드를 덧붙여서만 늘립니다(이미 쿠킹한 에셋이 그대로 맞음).
 - **렌더러는 월드를 모름**: `render`는 `render_extract`가 `Extract` 단계에서 만든 읽기 전용 `RenderScene`만 그립니다.
   시뮬레이션과 렌더링을 다른 스레드로 겹치기 위한 전제입니다.
@@ -146,8 +146,12 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   월드를 모르는 모듈(`render`, `particles`, `audio`)이 스냅샷으로 받을 컴포넌트는 `world`에, 월드를 읽는 모듈의 컴포넌트는 그 모듈에 둡니다.
 - **시스템 순서**: 단계(`world::SystemStage`)는 고정이고 새 기능은 기존 단계 안의 시스템으로 들어갑니다.
   `StateTransition`까지는 고정 틱마다, 나머지는 프레임마다 돌고, 밀린 틱은 상한까지만 따라잡고 버립니다.
-  엔진 시스템의 순서는 `plana::runtime`의 표 하나(`SetEngineOrder`)가, 게임 시스템은 `After`/`Before`가 정합니다.
-  같은 단계의 두 시스템이 한쪽이라도 쓰는 데이터를 함께 쓰는데 순서가 없으면 스케줄이 만들어지지 않고, 오류가 두 시스템과 그 데이터를 말합니다.
+  게임 시스템은 `Input`(조작), `PrePhysics`(물리 전에 움직이기), `PostPhysics`(물리 결과를 카메라보다 먼저 고치기), `Gameplay`(게임 규칙)에 들어갑니다.
+  같은 단계에서는 선언한 접근이 순서를 정합니다.
+  쓰는 시스템이 먼저, 읽는 시스템이 나중이고, 엔진과 게임이 같은 규칙을 씁니다.
+  둘 다 쓰거나 서로가 쓰는 것을 읽어 접근만으로 정할 수 없으면 `After`·`Before`를 적고, 없으면 스케줄이 만들어지지 않으며 오류가 두 시스템과 그 데이터를 말합니다.
+  지난 틱의 값을 읽으려면 쓰는 시스템 앞이라고 `Before`를 적습니다.
+  실제 순서와 이유는 `subsystem_inspect`의 `systems`(`runs_after`)가 보여 주고, 바뀐 순서는 `tests/games/system_order/`의 파일 차이로 PR에 드러납니다.
   시스템 함수는 동사로 시작하고(`UseDoors`) 등록 이름은 `<모듈>.<snake_case>`(`horror_sample.use_doors`)입니다.
   `System`은 등록된 시스템에만 쓰고, 상태를 가진 서브시스템 객체는 `*Service`입니다(남은 `*Engine`은 그 파일을 고칠 때 바꿈).
   JSON 함수는 `ToJson`·`FromJson`·`PatchFromJson`이고 텍스트를 다루면 `Text`를 붙입니다.

@@ -79,9 +79,7 @@ void RegisterKeyComponents(gameplay::GameComponentRegistrar& Components) {
 void RegisterKeySystems(gameplay::GameSystemRegistrar& Systems) {
     Systems.AddInState(
         HorrorState::Playing,
-        {.Name = "horror_sample.pick_up_keys",
-         .Stage = world::SystemStage::PostPhysics,
-         .After = {"gameplay.interaction"}},
+        {.Name = "horror_sample.pick_up_keys", .Stage = world::SystemStage::Gameplay},
         PickUpKeys
     );
 }

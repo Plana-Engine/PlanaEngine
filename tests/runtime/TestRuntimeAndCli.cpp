@@ -253,8 +253,8 @@ TEST_CASE("Runtime executes explicit 8-stage pipeline deterministically in Headl
         SystemStage::Input,
         SystemStage::PrePhysics,
         SystemStage::Physics,
-        SystemStage::TransformSync,
         SystemStage::PostPhysics,
+        SystemStage::Gameplay,
         SystemStage::Animation,
         SystemStage::StateTransition,
         SystemStage::FrameUpdate,
@@ -309,8 +309,8 @@ TEST_CASE("Runtime executes explicit 8-stage pipeline deterministically in Headl
         "Input",
         "PrePhysics",
         "Physics",
-        "TransformSync",
         "PostPhysics",
+        "Gameplay",
         "Animation",
         "StateTransition",
         "BeforeRender",
@@ -562,9 +562,7 @@ public:
             ProbePrePhysics
         );
         Systems.Add(
-            {.Name = "stage_order_probe.post_physics",
-             .Stage = plana::world::SystemStage::PostPhysics,
-             .Before = {"gameplay.humanoid_post_physics"}},
+            {.Name = "stage_order_probe.post_physics", .Stage = plana::world::SystemStage::PostPhysics},
             ProbePostPhysics
         );
     }
@@ -666,11 +664,11 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     CHECK(
         Systems.GetStageOrder(SystemStage::Input) ==
         Names{
-            "audio.update",
             "world.sync_tick_start_transforms",
-            "runtime.record_tick_start_poses",
+            "audio.update",
             "gameplay.end_player_joins",
             "gameplay.ui_actions",
+            "runtime.record_tick_start_poses",
             "runtime.sequences",
             "stage_order_probe.input",
         }
@@ -678,24 +676,29 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     CHECK(
         Systems.GetStageOrder(SystemStage::PrePhysics) ==
         Names{
+            "navigation.follow_paths",
             "gameplay.root_motion_handoff",
             "stage_order_probe.pre_physics",
             "gameplay.ragdoll_activation",
             "gameplay.kinematic_mover",
-            "world.apply_commands",
-            "navigation.follow_paths",
-            "physics.sync_from_world",
-            "navigation.build_navmesh",
         }
     );
-    CHECK(Systems.GetStageOrder(SystemStage::Physics) == Names{"physics.step"});
-    CHECK(Systems.GetStageOrder(SystemStage::TransformSync) == Names{"physics.sync_to_world", "world.sync_transforms"});
     CHECK(
-        Systems.GetStageOrder(SystemStage::PostPhysics) ==
+        Systems.GetStageOrder(SystemStage::Physics) ==
         Names{
-            "stage_order_probe.post_physics",
+            "physics.sync_from_world",
+            "navigation.build_navmesh",
+            "physics.step",
+            "physics.sync_to_world",
+            "world.sync_transforms",
             "gameplay.humanoid_post_physics",
             "anim.ragdoll_pose",
+        }
+    );
+    CHECK(Systems.GetStageOrder(SystemStage::PostPhysics) == Names{"stage_order_probe.post_physics"});
+    CHECK(
+        Systems.GetStageOrder(SystemStage::Gameplay) ==
+        Names{
             "gameplay.camera_rig",
             "world.sync_camera_transforms",
             "gameplay.interaction_candidates",
@@ -716,9 +719,9 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "anim.spring_bone",
             "anim.finish",
             "world.sync_animated_transforms",
-            "render_extract.particles_step",
             "audio.footsteps",
-            "audio.play_sounds"
+            "audio.play_sounds",
+            "render_extract.particles_step"
         }
     );
     CHECK(
@@ -745,7 +748,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
             "gameplay.drawn_camera",
             "render_extract.view",
             "physics.debug_draw",
-            "anim.skeleton_debug_draw",
+            "gameplay.skeleton_debug_draw",
             "gameplay.locomotion_debug_draw",
             "gameplay.player_start_debug_draw",
             "render_extract.extract",
@@ -799,25 +802,24 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     CHECK(
         EngineRuntime.GetSystemScheduler().GetStageOrder(SystemStage::Input) ==
         Names{
-            "audio.update",
             "world.sync_tick_start_transforms",
-            "runtime.record_tick_start_poses",
+            "audio.update",
             "gameplay.end_player_joins",
             "gameplay.ui_actions",
+            "runtime.record_tick_start_poses",
             "runtime.sequences",
         }
     );
+    CHECK(EngineRuntime.GetSystemScheduler().GetStageOrder(SystemStage::PostPhysics).empty());
     CHECK(
-        EngineRuntime.GetSystemScheduler().GetStageOrder(SystemStage::PostPhysics) ==
+        EngineRuntime.GetSystemScheduler().GetStageOrder(SystemStage::Gameplay) ==
         Names{
-            "gameplay.humanoid_post_physics",
-            "anim.ragdoll_pose",
             "gameplay.camera_rig",
             "world.sync_camera_transforms",
             "gameplay.interaction_candidates",
             "gameplay.interaction",
             "ai.perceive",
-            "ai.run_behaviors"
+            "ai.run_behaviors",
         }
     );
     CHECK(EngineRuntime.StepFrame());

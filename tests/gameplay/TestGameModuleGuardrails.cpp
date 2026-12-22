@@ -88,10 +88,10 @@ TEST_CASE(
                 },
                 gameplay::ApplyPlayerCharacterInput
             );
-            world::SystemPlacement Description{};
-            Description.Name = "custom_input_module.read_actions";
-            Description.Stage = world::SystemStage::Input;
-            Systems.Add(std::move(Description), ReadDialogueActions);
+            Systems.Add(
+                {.Name = "custom_input_module.read_actions", .Stage = world::SystemStage::Input},
+                ReadDialogueActions
+            );
         }
     };
 

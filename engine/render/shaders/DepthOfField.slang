@@ -1,16 +1,4 @@
-struct DofPushConstants {
-    uint HdrTextureBindless;
-    uint DepthTextureBindless;
-    float2 InverseResolution;
-    float NearPlane;
-    float FarPlane;
-    float FocusDistance;
-    float CocPixelScale;
-    float MaxCocRadiusPixels;
-    float RadiusStepScale;
-    float Reserved0;
-    float Reserved1;
-};
+import GpuTypes;
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 
