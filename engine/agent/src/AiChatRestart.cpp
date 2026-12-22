@@ -176,6 +176,14 @@ std::string BuildAiChatBuildFailedMessage(const AiChatRebuildResult& Build) {
     );
 }
 
+std::string BuildAiChatSwapFailedMessage(std::string_view Reason) {
+    return std::format(
+        "The rebuild succeeded, but the running game could NOT take over the new game code: {}. The engine did not "
+        "stop: the game goes on with the code it had. Fix this, then call engine_rebuild_restart again.",
+        Reason
+    );
+}
+
 std::string BuildAiChatSwapMessage(
     const AiChatRebuildResult& Build,
     f64 SwapMs,

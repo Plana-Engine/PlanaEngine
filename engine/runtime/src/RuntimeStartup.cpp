@@ -247,13 +247,13 @@ core::Result<void> Runtime::PrepareWorld() {
     Active.SetResource(gameplay::DrawnCameraInput{.FreeFlyMovesPerFrame = FreeFlyMovesPerFrame()});
     Active.SetResource(gameplay::PlayerInputs{});
     Self->Animation.ResetState();
-    if (Self->Config.GameModule != nullptr) {
-        gameplay::GameComponentRegistrar Components(Active);
-        Self->Config.GameModule->OnRegisterComponents(Components);
+    if (core::Result<void> Registered = RegisterGameAndSystems(Active, Self->Systems, Self->Config.GameModule);
+        !Registered) {
+        return Registered;
     }
     LoadTuningConfigs();
     LoadPlayerSettings();
-    return RegisterEngineSystems();
+    return {};
 }
 
 core::Result<void> Runtime::StartGraphics() {

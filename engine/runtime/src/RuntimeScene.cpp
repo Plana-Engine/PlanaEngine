@@ -96,6 +96,29 @@ template <typename FormatTraits>
     };
 }
 
+struct SceneFile {
+    core::Json Root;
+    std::string Text;
+};
+
+[[nodiscard]] core::Result<SceneFile> ReadSceneFile(
+    const platform::VirtualFileSystem& Files,
+    std::string_view LogicalOrPhysicalPath
+) {
+    core::Result<std::string> Text = Files.ReadText(LogicalOrPhysicalPath);
+    if (!Text) {
+        return core::Fail(std::move(Text).error().WithContext("scene"));
+    }
+    std::optional<core::Json> Root = core::Json::Parse(*Text);
+    if (!Root.has_value()) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("invalid JSON syntax in scene file '{}'", LogicalOrPhysicalPath)
+        );
+    }
+    return SceneFile{.Root = *std::move(Root), .Text = *std::move(Text)};
+}
+
 template <typename RequestType, typename DescribeFunction>
 [[nodiscard]] std::optional<RequestType> TakeLastRequest(world::World& Source, DescribeFunction&& Describe) {
     std::vector<RequestType> Requests = Source.TakeRequests<RequestType>();
@@ -235,19 +258,11 @@ core::Result<void> Runtime::LoadSceneFile(
     std::string_view LogicalOrPhysicalPath,
     const gameplay::SaveGameContents* Save
 ) {
-    core::Result<std::string> Text = Self->Vfs.ReadText(LogicalOrPhysicalPath);
-    if (!Text) {
-        return core::Fail(Text.error().WithContext("scene"));
+    core::Result<SceneFile> File = ReadSceneFile(Self->Vfs, LogicalOrPhysicalPath);
+    if (!File) {
+        return core::Fail(std::move(File).error());
     }
-    std::optional<core::Json> ParsedRoot = core::Json::Parse(*Text);
-    if (!ParsedRoot.has_value()) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            std::format("invalid JSON syntax in scene file '{}'", LogicalOrPhysicalPath)
-        );
-    }
-    const core::Json& Root = *ParsedRoot;
-    return LoadSceneJson(LogicalOrPhysicalPath, Root, std::move(*Text), Save);
+    return LoadSceneJson(LogicalOrPhysicalPath, File->Root, std::move(File->Text), Save);
 }
 
 core::Result<void> Runtime::LoadSceneJson(
@@ -483,10 +498,33 @@ core::Result<std::vector<std::string>> Runtime::RebuildWorld() {
     return SwapGameModule(Self->Config.GameModule);
 }
 
+core::Result<void> Runtime::TryFastRestartInTrialWorld(gameplay::IGameModule* Module, core::Json Saved) {
+    world::World Trial(Self->Config.RandomSeed);
+    world::SystemScheduler TrialSystems;
+    RegisterEngineComponents(Trial);
+    Trial.GetPrefabs().SetFileSystem(&Self->Vfs);
+    if (core::Result<void> Registered = RegisterGameAndSystems(Trial, TrialSystems, Module); !Registered) {
+        return Registered;
+    }
+    core::Result<gameplay::SaveGameContents> Contents =
+        gameplay::SaveGameFromJson(std::move(Saved), Trial, gameplay::SaveScope::FastRestart);
+    if (!Contents) {
+        return core::Fail(std::move(Contents).error());
+    }
+    const core::Result<SceneFile> File = ReadSceneFile(Self->Vfs, Contents->Scene.GetPath());
+    if (!File) {
+        return core::Fail(File.error());
+    }
+    return world::SceneSerializer::FromJson(Trial, File->Root);
+}
+
 core::Result<std::vector<std::string>> Runtime::SwapGameModule(gameplay::IGameModule* Module) {
     core::Result<core::Json> Saved = SaveFastRestart();
     if (!Saved) {
         return core::Fail(std::move(Saved).error().WithContext("rebuild world"));
+    }
+    if (core::Result<void> Tried = TryFastRestartInTrialWorld(Module, *Saved); !Tried) {
+        return core::Fail(std::move(Tried).error().WithContext("rebuild world"));
     }
     (void)Self->Systems.RemoveSystemsWithPrefix("");
     std::destroy_at(&Self->ActiveWorld);
