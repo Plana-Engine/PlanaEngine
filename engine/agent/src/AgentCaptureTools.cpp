@@ -254,7 +254,7 @@ constexpr u32 MaxClipWaitFrames = 120;
         Pose.SetLookAt(View->LookAt);
         Rendered = TargetRuntime.RenderAndCaptureFromView(OutImage, Pose);
     } else {
-        Rendered = TargetRuntime.RenderAndCaptureOffscreen(OutImage);
+        Rendered = TargetRuntime.RenderAndCaptureSettled(OutImage);
     }
     if (!Rendered || !OutImage.IsValid()) {
         return core::Fail(core::ErrorCode::DeviceLost, "Failed to render and read back offscreen RGBA8 frame");

@@ -48,6 +48,7 @@ struct ParticleEffectInstance {
 
     [[nodiscard]] usize GetLiveParticleCount() const noexcept;
     [[nodiscard]] u64 GetSpawnedTotal() const noexcept;
+    [[nodiscard]] f32 GetLongestLifetimeSec() const noexcept;
 };
 
 struct ParticleLiveCount {
@@ -55,15 +56,30 @@ struct ParticleLiveCount {
     u32 LiveParticles = 0;
 };
 
+struct ParticleSpawn {
+    u64 RenderKey = 0;
+    u32 Count = 0;
+    u32 Seed = 0;
+    core::WorldPosition64 Origin{0.0, 0.0, 0.0};
+    core::Vec3 Axis = core::Axis::Forward;
+};
+
+struct ParticleStep {
+    f32 DeltaSec = 0.0f;
+    std::vector<ParticleSpawn> Spawns;
+};
+
 struct ParticleInstances {
     static constexpr std::string_view ResourceName = "ParticleInstances";
     using WriteKey = render_extract::RenderExtractWriteKey;
 
     std::map<core::Uuid, ParticleEffectInstance> EntityInstances;
-    f32 FrameDeltaSec = 0.0f;
-    u64 FrameSerial = 0;
+    // Every step of the frame being built, oldest first. A replay that catches up runs many ticks per drawn frame.
+    std::vector<ParticleStep> FrameSteps;
+    u64 Frame = 0;
 
     [[nodiscard]] usize GetLiveParticleCount() const noexcept;
+    [[nodiscard]] f32 GetLongestLifetimeSec() const noexcept;
 };
 
 struct ParticleSourceState {
@@ -93,11 +109,14 @@ public:
 
     void Step(ParticleInstances& Instances, std::span<ParticleSourceState> Sources, f32 TickSec, bool Paused);
 
-    static void AdvanceFrame(ParticleInstances& Instances, f32 FrameDeltaSec);
+    static void AdvanceFrame(ParticleInstances& Instances, f32 FrameDeltaSec, u64 Frame);
 
     static void SetLiveParticleCounts(ParticleInstances& Instances, std::span<const ParticleLiveCount> Counts);
 
     static void Clear(ParticleInstances& Instances);
+
+    // For instances put back from a snapshot: the particles on the GPU are from another moment, so none is kept.
+    void DropDrawnParticles(ParticleInstances& Instances);
 
     [[nodiscard]] core::Json Inspect(const ParticleInstances& Instances) const;
 

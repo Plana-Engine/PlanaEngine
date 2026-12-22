@@ -5,6 +5,7 @@ static const uint SortThreadCount = SortLocalSize / 2u;
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuParticleEmitter> EmitterBuffers[];
+[[vk::binding(1, 0)]] StructuredBuffer<GpuParticleSpawn> SpawnBuffers[];
 [[vk::binding(1, 0)]] RWStructuredBuffer<GpuParticleState> StateBuffers[];
 [[vk::binding(1, 0)]] RWStructuredBuffer<GpuParticle> DrawBuffers[];
 [[vk::binding(1, 0)]] RWStructuredBuffer<GpuParticleRibbonSegment> RibbonBuffers[];
@@ -97,16 +98,21 @@ float4 EvaluateColorGradient(GpuParticleEmitter Emitter, float LifeFraction) {
     return PreviousColor;
 }
 
-float FlipbookFrame(GpuParticleEmitter Emitter, float AgeSec, float LifeFraction, float Lifetime, uint Slot) {
+// The same particle keeps its random look wherever its emitter sits in the state buffer.
+uint ParticleRandom(GpuParticleState State, uint Salt) {
+    return HashUint(asuint(State.VelocityAndLifetime.w) ^ HashUint(asuint(State.SizeBlendAndRotation.y) + Salt));
+}
+
+float FlipbookFrame(GpuParticleEmitter Emitter, GpuParticleState State, float LifeFraction) {
     float FrameCount = float(max(Emitter.FlipbookColumns * Emitter.FlipbookRows, 1u));
     if (Emitter.Flipbook.x <= 0.0) {
         return LifeFraction * (FrameCount - 1.0);
     }
     float Start = 0.0;
     if (Emitter.Flipbook.y > 0.5) {
-        Start = floor(float(HashUint(asuint(Lifetime) ^ HashUint(Slot)) >> 8u) * (1.0 / 16777216.0) * FrameCount);
+        Start = floor(float(ParticleRandom(State, 0u) >> 8u) * (1.0 / 16777216.0) * FrameCount);
     }
-    float Frame = Start + AgeSec * Emitter.Flipbook.x;
+    float Frame = Start + State.OffsetAndAge.w * Emitter.Flipbook.x;
     return Frame - floor(Frame / FrameCount) * FrameCount;
 }
 
@@ -235,22 +241,21 @@ bool IsMeshEmitter(GpuParticleEmitter Emitter) {
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void SpawnMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
-    uint EmitterIndex = DispatchThreadId.y;
-    if (EmitterIndex >= Push.EmitterCount) {
-        return;
-    }
-    GpuParticleEmitter Emitter = EmitterBuffers[NonUniformResourceIndex(Push.EmitterBufferBindless)][EmitterIndex];
+    GpuParticleSpawn Spawn =
+        SpawnBuffers[NonUniformResourceIndex(Push.SpawnBufferBindless)][Push.FirstSpawn + DispatchThreadId.y];
+    GpuParticleEmitter Emitter =
+        EmitterBuffers[NonUniformResourceIndex(Push.EmitterBufferBindless)][Spawn.EmitterIndex];
     uint SpawnIndex = DispatchThreadId.x;
     uint Capacity = Emitter.Capacity;
-    if (SpawnIndex >= Emitter.SpawnCount || Capacity == 0u || IsMeshEmitter(Emitter) != (Push.MeshPass != 0u)) {
+    if (SpawnIndex >= Spawn.Count || Capacity == 0u || IsMeshEmitter(Emitter) != (Push.MeshPass != 0u)) {
         return;
     }
-    uint Random = HashUint(Emitter.SpawnSeed ^ HashUint(SpawnIndex));
-    float3 Direction = RandomConeDirection(Random, Emitter.AxisAndConeAngle.xyz, Emitter.AxisAndConeAngle.w);
+    uint Random = HashUint(Spawn.Seed ^ HashUint(SpawnIndex));
+    float3 Direction = RandomConeDirection(Random, Spawn.Axis.xyz, Emitter.ConeHalfAngleRadians);
     float3 Offset = float3(0.0, 0.0, 0.0);
-    if (Emitter.SpawnOffsetAndRadius.w > 0.0) {
+    if (Emitter.SpawnRadiusM > 0.0) {
         float3 SphereDirection = RandomConeDirection(Random, float3(0.0, 1.0, 0.0), Pi);
-        Offset = SphereDirection * (Emitter.SpawnOffsetAndRadius.w * pow(NextRandom01(Random), 1.0 / 3.0));
+        Offset = SphereDirection * (Emitter.SpawnRadiusM * pow(NextRandom01(Random), 1.0 / 3.0));
     }
     float Speed = max(RandomInRange(Random, Emitter.SpeedAndLifetime.xy), 0.0);
     float Lifetime = max(RandomInRange(Random, Emitter.SpeedAndLifetime.zw), 0.01);
@@ -259,18 +264,18 @@ void SpawnMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     float Angle = RandomInRange(Random, Emitter.Rotation.xy);
     float TurnRate = RandomInRange(Random, Emitter.Rotation.zw);
 
-    float3 Origin = Emitter.SpawnOffsetAndRadius.xyz;
+    float3 Origin = Spawn.Offset.xyz;
     float Age = 0.0;
     if ((Emitter.Flags & ParticleFlagRibbon) != 0u) {
-        float Along = float(SpawnIndex + 1u) / float(Emitter.SpawnCount);
-        Origin = lerp(Emitter.PreviousSpawnOffset.xyz, Origin, Along);
+        float Along = float(SpawnIndex + 1u) / float(Spawn.Count);
+        Origin = lerp(Spawn.PreviousOffset.xyz, Origin, Along);
         Age = (1.0 - Along) * Push.DeltaSec;
     }
     GpuParticleState State;
     State.OffsetAndAge = float4(Origin + Offset, Age);
     State.VelocityAndLifetime = float4(Direction * Speed, Lifetime);
     State.SizeBlendAndRotation = float4(Size, ColorBlend, Angle, TurnRate);
-    uint Slot = Emitter.SlotOffset + (Emitter.SpawnCursor + SpawnIndex) % Capacity;
+    uint Slot = Emitter.SlotOffset + (Spawn.FirstParticle + SpawnIndex) % Capacity;
     StateBuffers[NonUniformResourceIndex(Push.StateBufferBindless)][Slot] = State;
 }
 
@@ -306,7 +311,7 @@ void UpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     }
     State.VelocityAndLifetime.xyz = Velocity;
     StateBuffers[NonUniformResourceIndex(Push.StateBufferBindless)][Slot] = State;
-    if (State.OffsetAndAge.w >= Lifetime) {
+    if (State.OffsetAndAge.w >= Lifetime || Push.LastStep == 0u) {
         return;
     }
     CountLiveParticle(EmitterIndex);
@@ -336,11 +341,11 @@ void UpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     Particle.StretchAndRotation = float4(Velocity * Emitter.SizeAndEmissive.w, State.SizeBlendAndRotation.z);
     Particle.Sprite = uint4(Emitter.TextureBindless,
                             Emitter.FlipbookColumns | (Emitter.FlipbookRows << 16u),
-                            asuint(FlipbookFrame(Emitter, State.OffsetAndAge.w, LifeFraction, Lifetime, Slot)),
+                            asuint(FlipbookFrame(Emitter, State, LifeFraction)),
                             Flags);
     Particle.Material = float4(EvaluatePairCurve(Emitter.DissolveKeys, Emitter.DissolveKeyCount, 0.0, LifeFraction),
                                State.OffsetAndAge.w,
-                               float(HashUint(asuint(Lifetime) ^ HashUint(Slot + 7u)) >> 8u) * (1.0 / 16777216.0),
+                               float(ParticleRandom(State, 7u) >> 8u) * (1.0 / 16777216.0),
                                asfloat(EmitterIndex));
     DrawBuffers[NonUniformResourceIndex(Push.DrawBufferBindless)][DrawIndex] = Particle;
     SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][DrawIndex] =
@@ -393,6 +398,9 @@ void MeshUpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         StateBuffers[NonUniformResourceIndex(Push.StateBufferBindless)][Slot] = State;
         Alive = State.OffsetAndAge.w < Lifetime;
     }
+    if (Push.LastStep == 0u) {
+        return;
+    }
     if (Alive) {
         CountLiveParticle(EmitterIndex);
     }
@@ -408,7 +416,7 @@ void MeshUpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     }
     float4 Color = lerp(Emitter.ColorMin, Emitter.ColorMax, State.SizeBlendAndRotation.y) *
         EvaluateColorGradient(Emitter, LifeFraction);
-    uint AxisRandom = HashUint(asuint(Lifetime) ^ HashUint(Slot));
+    uint AxisRandom = ParticleRandom(State, 0u);
     float3 Axis = RandomConeDirection(AxisRandom, float3(0.0, 1.0, 0.0), Pi);
     float Angle = State.SizeBlendAndRotation.z;
     float3 Position = Emitter.AnchorAndDrag.xyz + State.OffsetAndAge.xyz;
@@ -446,7 +454,7 @@ GpuParticleState LoadRibbonState(GpuParticleEmitter Emitter, uint Local) {
 
 bool RibbonLinked(GpuParticleEmitter Emitter, uint Older) {
     uint Capacity = Emitter.Capacity;
-    uint Newest = (Emitter.SpawnCursor + Emitter.SpawnCount + Capacity - 1u) % Capacity;
+    uint Newest = (Emitter.NextParticle + Capacity - 1u) % Capacity;
     return Capacity > 1u && Older != Newest && IsAlive(LoadRibbonState(Emitter, Older)) &&
         IsAlive(LoadRibbonState(Emitter, (Older + 1u) % Capacity));
 }

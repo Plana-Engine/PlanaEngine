@@ -296,6 +296,9 @@ public:
     [[nodiscard]] render::RenderScene BuildWorldRenderScene(const render_extract::RenderExtractOptions& Options = {});
 
     [[nodiscard]] bool RenderAndCaptureOffscreen(render::ImageRgba8& OutImage, bool WaitForAssets = true);
+    // The same moment always gives the same image, whatever was drawn before. RenderAndCaptureOffscreen is the next
+    // frame of the live view instead.
+    [[nodiscard]] bool RenderAndCaptureSettled(render::ImageRgba8& OutImage);
     [[nodiscard]] bool RenderAndCaptureFromView(render::ImageRgba8& OutImage, const world::TransformComponent& View);
 
     [[nodiscard]] bool StepFrame();
@@ -429,11 +432,18 @@ private:
     void PollHotReloadIfDue();
     void LatchViewerFrameInput(platform::InputFrame& Input, const FrameClock& Clock);
     void LatchFrameInput(platform::InputFrame& Input, const FrameClock& Clock);
+    void RunCaptureHooksAndUi();
+    [[nodiscard]] bool CaptureSettled(
+        render::ImageRgba8& OutImage,
+        render::RenderScene Still,
+        render::RenderScene Shown
+    );
     [[nodiscard]] std::optional<FixedTicksResult> RunFixedTicks(
         FrameContext& Context,
         const FrameClock& Clock,
         StageTimes& Stages
     );
+    [[nodiscard]] bool RunUndrawnFrameUpdate(u64 FrameIndex, f64 TickSec);
     [[nodiscard]] std::optional<f64> RunFixedTick(
         FrameContext& Context,
         const FrameClock& Clock,

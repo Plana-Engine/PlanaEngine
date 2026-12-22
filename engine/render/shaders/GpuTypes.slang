@@ -475,8 +475,6 @@ struct GpuParticleRibbonSegment {
 
 struct GpuParticleEmitter {
     Vec4 AnchorAndDrag = {0.0f, 0.0f, 0.0f, 0.0f};
-    Vec4 SpawnOffsetAndRadius = {0.0f, 0.0f, 0.0f, 0.0f};
-    Vec4 AxisAndConeAngle = {0.0f, 0.0f, -1.0f, 0.0f};
     Vec4 SpeedAndLifetime = {0.0f, 0.0f, 1.0f, 1.0f};
     Vec4 SizeAndEmissive = {0.1f, 0.1f, 0.0f, 0.0f};
     Vec4 ColorMin = {1.0f, 1.0f, 1.0f, 1.0f};
@@ -484,9 +482,9 @@ struct GpuParticleEmitter {
     Vec4 Acceleration = {0.0f, 0.0f, 0.0f, 0.0f};
     u32 SlotOffset = 0u;
     u32 Capacity = 0u;
-    u32 SpawnCursor = 0u;
-    u32 SpawnCount = 0u;
-    u32 SpawnSeed = 0u;
+    u32 NextParticle = 0u;
+    f32 SpawnRadiusM = 0.0f;
+    f32 ConeHalfAngleRadians = 0.0f;
     u32 SizeKeyCount = 0u;
     u32 ColorKeyCount = 0u;
     u32 Flags = 0u;
@@ -499,7 +497,6 @@ struct GpuParticleEmitter {
     u32 FlipbookColumns = 1u;
     u32 FlipbookRows = 1u;
     u32 DrawRun = 0u;
-    Vec4 PreviousSpawnOffset = {0.0f, 0.0f, 0.0f, 0.0f};
     Vec4 DepthCollision = {0.0f, 0.0f, 0.0f, 0.0f};
     u32 FirstMeshInstance = 0u;
     u32 InstancesPerParticle = 0u;
@@ -513,6 +510,16 @@ struct GpuParticleEmitter {
     Vec4 DissolveEdge = {0.0f, 0.0f, 0.0f, 0.0f};
     Vec4 UvMotion = {0.0f, 0.0f, 0.0f, 0.0f};
     Vec4 Distortion = {0.0f, 0.0f, 0.0f, 0.0f};
+};
+
+struct GpuParticleSpawn {
+    Vec4 Offset = {0.0f, 0.0f, 0.0f, 0.0f};
+    Vec4 PreviousOffset = {0.0f, 0.0f, 0.0f, 0.0f};
+    Vec4 Axis = {0.0f, 0.0f, -1.0f, 0.0f};
+    u32 EmitterIndex = 0u;
+    u32 FirstParticle = 0u;
+    u32 Count = 0u;
+    u32 Seed = 0u;
 };
 
 struct GpuParticleState {
@@ -541,6 +548,9 @@ struct ParticleSimulatePushConstants {
     f32 CameraMoveX = 0.0f;
     f32 CameraMoveY = 0.0f;
     f32 CameraMoveZ = 0.0f;
+    u32 SpawnBufferBindless = InvalidBindlessIndex;
+    u32 FirstSpawn = 0;
+    u32 LastStep = 1;
 };
 
 struct ParticlePushConstants {

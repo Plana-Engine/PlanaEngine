@@ -57,6 +57,8 @@ void Runtime::CaptureKeyframeIfDue() {
     if (!World) {
         return;
     }
+    const auto* const Particles = std::as_const(Self->ActiveWorld).TryGetResource<particles::ParticleInstances>();
+    const f64 ParticleLifetimeSec = Particles != nullptr ? static_cast<f64>(Particles->GetLongestLifetimeSec()) : 0.0;
     Recording.Keyframes.push_back(
         std::make_shared<const Impl::Keyframe>(Impl::Keyframe{
             .Tick = Recording.Ticks.GetTickCount(),
@@ -70,6 +72,7 @@ void Runtime::CaptureKeyframeIfDue() {
             .SoundDraws = Self->Sounds.GetDrawCount(),
             .UiScreens = Self->Ui != nullptr ? Self->Ui->GetOpenScreens() : std::vector<std::string>{},
             .UiScreenChanges = Self->UiScreenChanges,
+            .ParticlesGoneAtSec = Recording.SimTimeSec + ParticleLifetimeSec,
         })
     );
     if (Recording.Keyframes.size() > MaxKeyframes) {
@@ -112,6 +115,14 @@ core::Result<void> Runtime::RestoreKeyframe(usize Index) {
     Self->Stepper.Reset();
     Self->Pacer.Reset();
     Self->Stats.SimTicksExecuted = Saved.SimTicksExecuted;
+    if (auto* const Particles = Self->ActiveWorld.TryGetResource<particles::ParticleInstances>()) {
+        Self->Particles.DropDrawnParticles(*Particles);
+    }
+    // The keyframe was taken before its tick's FrameUpdate stage ran.
+    const world::FixedTime& SavedTick = *std::as_const(Self->ActiveWorld).TryGetResource<world::FixedTime>();
+    if (!RunUndrawnFrameUpdate(Self->Stats.FramesExecuted, static_cast<f64>(SavedTick.DeltaSec))) {
+        return core::Fail(core::ErrorCode::Internal, "the FrameUpdate stage did not run");
+    }
     return {};
 }
 
@@ -119,8 +130,11 @@ core::Result<core::Json> Runtime::RewindFromKeyframe(f64 TargetSec) {
     Impl::RewindState& Rewind = Self->Rewind;
     const u64 EndTick = Rewind.Ticks.CountTicksForSimTime(TargetSec);
     usize Found = Rewind.Keyframes.size();
+    const f64 EndSec = Rewind.Ticks.GetSimTimeSec(EndTick);
     for (usize Index = 0; Index < Rewind.Keyframes.size() && Rewind.Keyframes[Index]->Tick <= EndTick; ++Index) {
-        Found = Index;
+        if (Rewind.Keyframes[Index]->ParticlesGoneAtSec <= EndSec) {
+            Found = Index;
+        }
     }
     if (Found == Rewind.Keyframes.size()) {
         return core::Fail(core::ErrorCode::NotFound, "no keyframe before that time");
