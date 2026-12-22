@@ -18,6 +18,7 @@
 #include "TestValueOf.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/ByteIo.h"
+#include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/render/GpuAssetCache.h"
@@ -209,15 +210,22 @@ TEST_CASE("A changed model and texture are cooked and swapped while the game run
 
     // A file the cooker refuses keeps the old asset, and a later good one is taken.
     RecookSession::WriteBytes(Session.Game.Path / "materials" / "paint.tga", std::vector<u8>{1, 2, 3});
+    const auto Failed = [&] {
+        core::Json State;
+        CHECK(Session.Engine.InspectEngineState("asset_recook", State));
+        return core::Json(State["failed"]);
+    };
     REQUIRE(Session.StepUntil([&] {
-        const core::Json Recook = Session.Engine.Inspect()["asset_recook"];
-        return Recook["failed"] == core::Json(1u);
+        return !Failed().IsEmpty();
     }));
+    CHECK(Failed()[0]["source"] == core::Json("materials/paint.tga"));
+    CHECK(core::ToCompactJsonText(Failed()[0]["error"]).contains("unknown image type"));
     CHECK(TopRed() == 90);
     Session.WritePaint(4, 30);
     REQUIRE(Session.StepUntil([&] {
         return TopRed() == 30;
     }));
+    CHECK(Failed().IsEmpty());
 }
 
 TEST_CASE("A swapped asset replaces its GPU copy", "[runtime][asset][cooker][gpu]") {

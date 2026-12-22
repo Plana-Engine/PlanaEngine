@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <map>
 #include <memory>
 #include <optional>
 #include <set>
@@ -42,7 +43,8 @@ private:
     std::string CookingSource;
     std::optional<CookProcess> Cooking;
     u64 CookedCount = 0;
-    u64 FailedCount = 0;
+    // Why each source still keeps its old cooked asset.
+    std::map<std::string, std::string> FailureBySource;
 };
 
 }  // namespace plana::runtime

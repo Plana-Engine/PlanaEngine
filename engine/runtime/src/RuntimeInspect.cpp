@@ -18,7 +18,7 @@ namespace plana::runtime {
 
 namespace {
 
-constexpr std::array<std::string_view, 16> EngineStateNames = {
+constexpr std::array<std::string_view, 17> EngineStateNames = {
     "world",
     "render",
     "rhi",
@@ -27,6 +27,7 @@ constexpr std::array<std::string_view, 16> EngineStateNames = {
     "vfs",
     "watcher",
     "asset",
+    "asset_recook",
     "physics",
     "anim",
     "input",
@@ -64,6 +65,8 @@ bool Runtime::InspectEngineState(std::string_view Name, core::Json& OutResult) c
         OutResult = Self->Watcher.Inspect();
     } else if (Name == "asset") {
         OutResult = Self->Assets.Inspect();
+    } else if (Name == "asset_recook") {
+        OutResult = Self->Recooker != nullptr ? Self->Recooker->Inspect() : core::Json();
     } else if (Name == "physics") {
         OutResult = Self->Physics.Inspect();
     } else if (Name == "anim") {

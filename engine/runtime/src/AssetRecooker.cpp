@@ -169,12 +169,13 @@ bool AssetRecooker::FinishCook() {
         return false;
     }
     ++CookedCount;
+    FailureBySource.erase(CookingSource);
     PLANA_LOG_INFO("Cooked the changed '{}'", CookingSource);
     return true;
 }
 
 void AssetRecooker::KeepOldAsset(const core::Error& Problem) {
-    ++FailedCount;
+    FailureBySource.insert_or_assign(CookingSource, Problem.Message);
     PLANA_LOG_WARN("'{}' changed but keeps its old cooked asset: {}", CookingSource, Problem.Message);
 }
 
@@ -195,11 +196,15 @@ void AssetRecooker::StartNextCook() {
 }
 
 core::Json AssetRecooker::Inspect() const {
+    core::Json Failed = core::Json::MakeArray();
+    for (const auto& [Source, Message] : FailureBySource) {
+        Failed.PushBack({{"source", Source}, {"error", Message}});
+    }
     return core::Json{
         {"cooking", Cooking.has_value() ? core::Json(CookingSource) : core::Json()},
         {"waiting", static_cast<u64>(Waiting.size())},
         {"cooked", CookedCount},
-        {"failed", FailedCount},
+        {"failed", std::move(Failed)},
     };
 }
 
