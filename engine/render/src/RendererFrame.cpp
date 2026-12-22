@@ -145,6 +145,8 @@ void Renderer::ImplState::StoreFinalResourceStates(const FrameState& F) {
     StoreIfUsed(F.RenderGraphToonHairDepth, Targets.ToonHairDepthState);
     for (u32 Index = 0; Index < 2u; ++Index) {
         StoreIfUsed(F.RenderGraphScreenOcclusion[Index], Targets.ScreenOcclusionStates[Index]);
+    }
+    for (u32 Index = 0; Index < ScreenReflectionTargetCount; ++Index) {
         StoreIfUsed(F.RenderGraphScreenReflection[Index], Targets.ScreenReflectionStates[Index]);
     }
     StoreIfUsed(F.RenderGraphPrepassNormalRoughness, Targets.PrepassNormalRoughnessState);

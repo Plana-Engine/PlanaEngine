@@ -83,7 +83,7 @@ float3 EvaluateDirectIrradiance(GpuSceneGlobals Globals, float3 P, float3 N) {
 
 float3 ShadeHit(GpuSceneGlobals Globals, float3 RayDirection, float TextureLod, uint InstanceIndex,
                 uint PrimitiveIndex, float2 Barycentrics, out bool OutBackFace) {
-    GpuInstanceData Instance = InstanceBuffers[NonUniformResourceIndex(Push.InstanceBufferBindless)][InstanceIndex];
+    GpuInstanceData Instance = InstanceBuffers[NonUniformResourceIndex(Globals.InstanceBufferBindless)][InstanceIndex];
     GpuMaterialData Material =
         MaterialBuffers[NonUniformResourceIndex(Globals.MaterialBufferBindless)][Instance.MaterialIndex];
 

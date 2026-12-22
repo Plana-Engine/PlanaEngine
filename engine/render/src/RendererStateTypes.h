@@ -7,6 +7,16 @@
 
 namespace plana::render {
 
+// Traced colour, traced hit distance, then two accumulated results that swap every frame.
+inline constexpr u32 TracedReflectionIndex = 0;
+inline constexpr u32 ReflectionHitDistanceIndex = 1;
+inline constexpr u32 FirstAccumulatedReflectionIndex = 2;
+inline constexpr u32 ScreenReflectionTargetCount = 4;
+
+[[nodiscard]] constexpr u32 AccumulatedReflectionIndex(u64 FrameIndex) noexcept {
+    return FirstAccumulatedReflectionIndex + static_cast<u32>(FrameIndex % 2ULL);
+}
+
 inline constexpr u32 FrameRingSlots = 2;
 inline constexpr u32 MaxShadowCascades = 4;
 inline constexpr u32 MaxBloomMips = 6;
@@ -253,14 +263,17 @@ struct RenderTargetState {
     rhi::TextureHandle PrepassNormalRoughness{};
     rhi::ResourceState PrepassNormalRoughnessState = rhi::ResourceState::Undefined;
     u32 PrepassNormalRoughnessBindless = rhi::Device::InvalidBindlessIndex;
-    std::array<rhi::TextureHandle, 2> ScreenReflection{};
-    std::array<rhi::ResourceState, 2> ScreenReflectionStates{};
-    std::array<u32, 2> ScreenReflectionBindless{
+    std::array<rhi::TextureHandle, ScreenReflectionTargetCount> ScreenReflection{};
+    std::array<rhi::ResourceState, ScreenReflectionTargetCount> ScreenReflectionStates{};
+    std::array<u32, ScreenReflectionTargetCount> ScreenReflectionBindless{
+        rhi::Device::InvalidBindlessIndex,
+        rhi::Device::InvalidBindlessIndex,
         rhi::Device::InvalidBindlessIndex,
         rhi::Device::InvalidBindlessIndex,
     };
     u32 ScreenReflectionWidth = 0;
     u32 ScreenReflectionHeight = 0;
+    std::optional<u64> ScreenReflectionAccumulatedFrame;
     u32 DofColorBindless = rhi::Device::InvalidBindlessIndex;
     u32 MotionBlurColorBindless = rhi::Device::InvalidBindlessIndex;
     u32 SceneDepthBindless = rhi::Device::InvalidBindlessIndex;
@@ -593,7 +606,7 @@ struct FrameState {
     RenderGraphTextureHandle RenderGraphToonHairDepth{};
     std::array<RenderGraphTextureHandle, 2> RenderGraphScreenOcclusion{};
     RenderGraphTextureHandle RenderGraphPrepassNormalRoughness{};
-    std::array<RenderGraphTextureHandle, 2> RenderGraphScreenReflection{};
+    std::array<RenderGraphTextureHandle, ScreenReflectionTargetCount> RenderGraphScreenReflection{};
     RenderGraphTextureHandle RenderGraphTaaPrevious{};
     RenderGraphTextureHandle RenderGraphDofColor{};
     RenderGraphTextureHandle RenderGraphMotionBlurColor{};

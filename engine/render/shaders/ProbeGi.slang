@@ -205,17 +205,17 @@ float3 BlendGiIrradiance(GpuSceneGlobals Globals, float3 P, float3 N, float3 V, 
 struct GiPushConstants {
     uint GlobalsBufferBindless;
     uint RayBufferBindless;
-    uint InstanceBufferBindless;
     uint TotalProbes;
     uint FirstProbe;
     uint ProbeCount;
     uint RaysPerProbe;
     uint Reserved0;
+    uint Reserved1;
     float4 RayRotation;
     float HistoryWeight;
     float FastHistoryWeight;
-    uint Reserved1;
     uint Reserved2;
+    uint Reserved3;
 };
 
 static const float GiMissDistance = 1.0e4;

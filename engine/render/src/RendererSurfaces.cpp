@@ -169,8 +169,11 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
             if (RenderGraphScreenOcclusion[1].IsValid()) {
                 Builder.ReadTexture(RenderGraphScreenOcclusion[1], rhi::ResourceState::ShaderRead);
             }
-            if (F.RenderGraphScreenReflection[1].IsValid()) {
-                Builder.ReadTexture(F.RenderGraphScreenReflection[1], rhi::ResourceState::ShaderRead);
+            if (F.RenderGraphScreenReflection[AccumulatedReflectionIndex(RenderedFrames)].IsValid()) {
+                Builder.ReadTexture(
+                    F.RenderGraphScreenReflection[AccumulatedReflectionIndex(RenderedFrames)],
+                    rhi::ResourceState::ShaderRead
+                );
             }
             Builder.ReadTexture(RenderGraphShadowArray, rhi::ResourceState::ShaderRead);
             if (RenderGraphLocalShadowAtlas.IsValid()) {

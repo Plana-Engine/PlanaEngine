@@ -848,6 +848,7 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
         Globals.CascadeCasterMapBindless[Index] = Shadows.CascadeCasterMaps[Index].Bindless;
     }
     Globals.StaticVertexBufferBindless = AssetCache.GetVertexBindlessIndex();
+    Globals.InstanceBufferBindless = FrameBuffers.InstanceBindless[RingSlot];
     Globals.StaticIndexBufferBindless = AssetCache.GetIndexBindlessIndex();
     Globals.ExtraVertexBufferBindless = AssetCache.GetExtraVertexBindlessIndex();
     Globals.MaterialBufferBindless = AssetCache.GetMaterialBindlessIndex();
@@ -882,8 +883,9 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
         F.RunScreenReflections = Targets.TaaHistoryValid && CameraHistory.HasPreviousCamera &&
             EnsureScreenReflectionTargets(ViewW / Shape.ResolutionDivisor, ViewH / Shape.ResolutionDivisor);
     }
-    Globals.ScreenReflectionBindless =
-        F.RunScreenReflections ? Targets.ScreenReflectionBindless[1] : rhi::Device::InvalidBindlessIndex;
+    Globals.ScreenReflectionBindless = F.RunScreenReflections
+        ? Targets.ScreenReflectionBindless[AccumulatedReflectionIndex(RenderedFrames)]
+        : rhi::Device::InvalidBindlessIndex;
     OrderTransparentRuns(F);
     if (!PrepareLocalLights(Camera, RingSlot, Globals) || !PrepareDecals(Camera, RingSlot, Globals) ||
         !PrepareVolumetrics(Camera, RingSlot, ViewW, ViewH) || !PrepareParticles(Camera, RingSlot)) {

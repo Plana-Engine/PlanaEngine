@@ -214,13 +214,15 @@ std::vector<PipelineRecipe> PostProcessPipelineRecipes() {
         "ScreenReflectionTracePipeline",
         &Pipes::ScreenReflectionTracePipeline,
         [](const Shaders& S) {
-            return FullscreenDescription(
+            rhi::GraphicsPipelineDescription Description = FullscreenDescription(
                 S.ScreenReflectionVs,
                 S.ScreenReflectionTraceFs,
                 ScreenReflectionFormat,
                 sizeof(ScreenReflectionPushConstants),
                 "ScreenReflectionTracePipeline"
             );
+            Description.ColorAttachmentFormats.push_back(ScreenReflectionHitDistanceFormat);
+            return Description;
         },
         false
     ));
@@ -228,13 +230,15 @@ std::vector<PipelineRecipe> PostProcessPipelineRecipes() {
         "ScreenReflectionTraceWithRaysPipeline",
         &Pipes::ScreenReflectionTraceWithRaysPipeline,
         [](const Shaders& S) {
-            return FullscreenDescription(
+            rhi::GraphicsPipelineDescription Description = FullscreenDescription(
                 S.ScreenReflectionVs,
                 S.ScreenReflectionTraceWithRaysFs,
                 ScreenReflectionFormat,
                 sizeof(ScreenReflectionPushConstants),
                 "ScreenReflectionTraceWithRaysPipeline"
             );
+            Description.ColorAttachmentFormats.push_back(ScreenReflectionHitDistanceFormat);
+            return Description;
         },
         false
     ));

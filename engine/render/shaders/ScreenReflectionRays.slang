@@ -16,7 +16,7 @@
 
 static const float ReflectionTextureLod = 2.0;
 
-float3 TraceSceneReflection(GpuSceneGlobals Globals, ReflectionRay Reflection) {
+ReflectionOutput TraceSceneReflection(GpuSceneGlobals Globals, ReflectionRay Reflection) {
     RayDesc Ray;
     Ray.Origin = CameraRelativeFromViewPosition(Globals, Reflection.Start);
     Ray.Direction = normalize(CameraRelativeFromViewPosition(Globals, Reflection.Direction));
@@ -27,21 +27,34 @@ float3 TraceSceneReflection(GpuSceneGlobals Globals, ReflectionRay Reflection) {
     while (Query.Proceed()) {
     }
     if (Query.CommittedStatus() != COMMITTED_TRIANGLE_HIT) {
-        return SampleSkyRadiance(Globals, Ray.Direction);
+        ReflectionOutput Sky;
+        Sky.Color = float4(SampleSkyRadiance(Globals, Ray.Direction), 1.0);
+        Sky.HitDistance = GiMissDistance;
+        return Sky;
     }
     bool BackFace;
-    return ShadeHit(Globals, Ray.Direction, ReflectionTextureLod, Query.CommittedInstanceID(),
+    ReflectionOutput Out;
+    Out.HitDistance = Query.CommittedRayT();
+    Out.Color.a = 1.0;
+    Out.Color.rgb = ShadeHit(Globals, Ray.Direction, ReflectionTextureLod, Query.CommittedInstanceID(),
                     Query.CommittedPrimitiveIndex(), Query.CommittedTriangleBarycentrics(), BackFace);
+    return Out;
 }
 
 [shader("fragment")]
-float4 TraceWithRaysMain(FullscreenOutput Input) : SV_Target0 {
+ReflectionOutput TraceWithRaysMain(FullscreenOutput Input) {
     GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBindless)][0];
     const ReflectionRay Ray = MakeReflectionRay(Globals, uint2(Input.Position.xy));
     if (!Ray.Valid) {
-        return float4(0.0, 0.0, 0.0, 0.0);
+        return NoReflection();
     }
-    const float4 Screen = SampleScreenHit(Globals, Ray);
-    const float3 Scene = (Screen.a < 1.0) ? TraceSceneReflection(Globals, Ray) : float3(0.0, 0.0, 0.0);
-    return float4(lerp(Scene, Screen.rgb, Screen.a), Ray.RoughnessFade);
+    const ReflectionOutput Screen = SampleScreenHit(Globals, Ray);
+    ReflectionOutput Out = Screen;
+    if (Screen.Color.a < 1.0) {
+        const ReflectionOutput Scene = TraceSceneReflection(Globals, Ray);
+        Out.Color.rgb = lerp(Scene.Color.rgb, Screen.Color.rgb, Screen.Color.a);
+        Out.HitDistance = lerp(Scene.HitDistance, Screen.HitDistance, Screen.Color.a);
+    }
+    Out.Color.a = Ray.RoughnessFade;
+    return Out;
 }
