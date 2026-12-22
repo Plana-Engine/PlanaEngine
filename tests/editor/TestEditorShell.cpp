@@ -1036,6 +1036,23 @@ TEST_CASE("plana::editor files dropped on the window open the Import dialog one 
     CHECK_FALSE(std::filesystem::exists(GameRoot.Path / "models"));
 }
 
+TEST_CASE("plana::editor Engine help window shows its text and closes with its button", "[editor][shell]") {
+    ShellTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+    test::PressKey(Test.Engine.GetPlatform(), platform::KeyCode::F1);
+    REQUIRE(Test.Engine.StepFrames(3) == 3);
+    REQUIRE(Test.Session.IsHelpOpen());
+    CHECK(Test.Node("help_lines").SizePixels.y > 100.0f);
+
+    Test.Click(ShellTestEditor::Center(Test.Node("help_close")));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    CHECK_FALSE(Test.Session.IsHelpOpen());
+    CHECK_FALSE(Test.Session.FindShellNode("help_window").has_value());
+}
+
 TEST_CASE("plana::editor Profiler graph fits recent bars to its width and picks recent frames", "[editor][shell]") {
     ShellTestEditor Test;
     if (!Test.Started) {
