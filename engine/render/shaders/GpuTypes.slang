@@ -271,7 +271,7 @@ struct GpuDecal {
     Vec4 RightAndTexture = {1.0f, 0.0f, 0.0f, 0.0f};
     Vec4 Up = {0.0f, 1.0f, 0.0f, 0.0f};
     Vec4 Forward = {0.0f, 0.0f, -1.0f, 0.0f};
-    Vec4 Center = {0.0f, 0.0f, 0.0f, 0.0f};
+    Vec4 CenterAndWetness = {0.0f, 0.0f, 0.0f, 0.0f};
     Vec4 ColorAndOpacity = {1.0f, 1.0f, 1.0f, 1.0f};
     Vec4 Params = {0.5f, 0.0f, 0.5f, 0.17f};
 };
