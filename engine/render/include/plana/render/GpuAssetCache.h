@@ -30,6 +30,7 @@ struct GpuSubmeshDrawSlice {
     u32 FirstIndex = 0;
     u32 IndexCount = 0;
     i32 BaseVertex = 0;
+    u32 VertexCount = 0;
     u32 ExtraVertexBase = 0;
     u32 SkinVertexBase = 0;
     u32 MorphDeltaBase = 0;
@@ -93,6 +94,10 @@ public:
 
     [[nodiscard]] rhi::BufferHandle GetVertexBuffer() const noexcept;
     [[nodiscard]] rhi::BufferHandle GetIndexBuffer() const noexcept;
+    // Reserves room in the vertex buffer for this frame's deformed vertices and returns its first vertex. The room is
+    // shared by all callers and moves when it grows. Empty when the vertex buffer cannot grow.
+    [[nodiscard]] std::optional<u32> ReserveDeformedVertices(u32 VertexCount);
+
     [[nodiscard]] rhi::BufferHandle GetExtraVertexBuffer() const noexcept;
     [[nodiscard]] rhi::BufferHandle GetSkinVertexBuffer() const noexcept;
     [[nodiscard]] rhi::BufferHandle GetMorphDeltaBuffer() const noexcept;

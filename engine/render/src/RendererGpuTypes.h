@@ -16,7 +16,7 @@ struct DebugLineGpuVertex {
 };
 
 static_assert(sizeof(GpuActiveMorphChannel) == 16, "GpuActiveMorphChannel must be 16 bytes");
-static_assert(sizeof(GpuInstanceData) == 288, "GpuInstanceData must be 288 bytes");
+static_assert(sizeof(GpuInstanceData) == 260, "GpuInstanceData must be 260 bytes");
 
 static_assert(
     (asset::MeshVertexFlags::HasExtraStream << interop::InstanceVertexFlagsShift) == interop::InstanceFlagHasExtra
@@ -46,8 +46,10 @@ inline constexpr std::array<u32, 3> LocalExposureGridSize{
 inline constexpr usize LocalExposureGridCells =
     static_cast<usize>(LocalExposureGridSize[0]) * LocalExposureGridSize[1] * (LocalExposureGridSize[2] + 1);
 
-static_assert(sizeof(GpuSceneGlobals) == 1280, "GpuSceneGlobals must be 1280 bytes");
+static_assert(sizeof(GpuSceneGlobals) == 1264, "GpuSceneGlobals must be 1264 bytes");
 static_assert(sizeof(GpuMaterialData) == 208, "GpuMaterialData must be 208 bytes");
+static_assert(sizeof(GpuDeformedVertex) == 16, "GpuDeformedVertex must be 16 bytes");
+static_assert(sizeof(DeformPushConstants) == 84, "DeformPushConstants must be 84 bytes");
 static_assert(sizeof(GpuGiVolume) == 48, "GpuGiVolume must be 48 bytes");
 static_assert(sizeof(GiPushConstants) == 64, "GiPushConstants must be 64 bytes");
 static_assert(sizeof(GpuReflectionProbe) == 48, "GpuReflectionProbe must be 48 bytes");
@@ -62,7 +64,7 @@ static_assert(sizeof(CullPushConstants) == 128, "CullPushConstants must be 128 b
 static_assert(sizeof(GpuOcclusionCullParams) == 272, "GpuOcclusionCullParams must be 272 bytes");
 static_assert(sizeof(OcclusionCullPushConstants) == 32, "OcclusionCullPushConstants must be 32 bytes");
 static_assert(sizeof(DepthPyramidBuildPushConstants) == 48, "DepthPyramidBuildPushConstants must be 48 bytes");
-static_assert(sizeof(ShadowPushConstants) == 96, "ShadowPushConstants must be 96 bytes");
+static_assert(sizeof(ShadowPushConstants) == 80, "ShadowPushConstants must be 80 bytes");
 static_assert(sizeof(IblBakePushConstants) == 96, "IblBakePushConstants must be 96 bytes");
 static_assert(sizeof(PbrPushConstants) == 32, "PbrPushConstants must be 32 bytes");
 static_assert(sizeof(GpuFogParams) == 512, "GpuFogParams must be 512 bytes");
@@ -85,7 +87,7 @@ static_assert(sizeof(BloomPushConstants) == 48, "BloomPushConstants must be 48 b
 static_assert(sizeof(ParticleRefractionPushConstants) == 16, "ParticleRefractionPushConstants must be 16 bytes");
 static_assert(sizeof(OverlayPushConstants) == 88, "OverlayPushConstants must match Overlay2D.slang");
 static_assert(
-    sizeof(SelectionOutlinePushConstants) == 128,
+    sizeof(SelectionOutlinePushConstants) == 112,
     "SelectionOutlinePushConstants must fit within 128-byte push constant limit"
 );
 

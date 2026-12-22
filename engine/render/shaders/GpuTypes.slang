@@ -14,6 +14,7 @@ using core::Mat4;
 using core::UVec2;
 using core::UVec4;
 using core::Vec2;
+using core::Vec3;
 using core::Vec4;
 template <typename ElementType, usize Count>
 using Array = std::array<ElementType, Count>;
@@ -25,6 +26,7 @@ typealias Mat4 = float4x4;
 typealias UVec2 = uint2;
 typealias UVec4 = uint4;
 typealias Vec2 = float2;
+typealias Vec3 = float3;
 typealias Vec4 = float4;
 #endif
 
@@ -96,14 +98,7 @@ struct GpuInstanceData {
     Vec2 UvScale = {1.0f, 1.0f};
     u32 Flags = 0;
     u32 ExtraVertexBase = 0;
-    u32 SkinVertexBase = 0;
-    u32 BonePaletteOffset = 0;
-    u32 PreviousBonePaletteOffset = 0;
-    u32 BoneCount = 0;
-    u32 MorphDeltaBase = 0;
-    u32 MorphVertexStride = 0;
-    u32 ActiveMorphOffset = 0;
-    u32 ActiveMorphCount = 0;
+    u32 DeformedVertexBase = 0;
     Vec4 FaceCenterAndRadius = {0.0f, 0.0f, 0.0f, 0.0f};
     Vec4 FaceForward = {0.0f, 0.0f, -1.0f, 0.0f}; // w: this frame's character id, 0 for none
     Vec4 FaceRight = {1.0f, 0.0f, 0.0f, 0.0f};
@@ -138,10 +133,6 @@ struct GpuSceneGlobals {
     f32 ShadowNormalBias = 0.025f;
     f32 ShadowPcfRadius = 1.0f / 1024.0f;
     u32 VisualizationMode = 0;
-    u32 SkinVertexBufferBindless = InvalidBindlessIndex;
-    u32 BonePaletteBufferBindless = InvalidBindlessIndex;
-    u32 MorphDeltaBufferBindless = InvalidBindlessIndex;
-    u32 ActiveMorphBufferBindless = InvalidBindlessIndex;
     u32 ScreenOcclusionBindless = InvalidBindlessIndex;
 
     Mat4 CameraRelativeView = Mat4(1.0f);
@@ -220,7 +211,7 @@ struct GpuSceneGlobals {
     u32 LocalCasterMapBindless = InvalidBindlessIndex;
     u32 GiIrradianceAtlasBindless = InvalidBindlessIndex;
     u32 GiDistanceAtlasBindless = InvalidBindlessIndex;
-    u32 Reserved0 = 0;
+    u32 DeformedVertexBufferBindless = InvalidBindlessIndex;
 
     Vec4 PatternOriginAndTime = {0.0f, 0.0f, 0.0f, 0.0f};
 };
@@ -343,11 +334,38 @@ struct ShadowPushConstants {
     u32 InstanceBufferBindless = 0;
     u32 MaterialBufferBindless = 0;
     u32 ExtraVertexBufferBindless = InvalidBindlessIndex;
+    u32 Reserved0 = 0;
+};
+
+// What later passes need of a deformed vertex besides the vertex itself.
+struct GpuDeformedVertex {
+    Vec3 PreviousPosition = {0.0f, 0.0f, 0.0f};
+    u32 OutlineNormal = 0;
+};
+
+// SourceVertexBase and OutputVertexBase index the global vertex buffer, DeformedVertexBase the GpuDeformedVertex buffer.
+struct DeformPushConstants {
+    u32 VertexBufferBindless = InvalidBindlessIndex;
+    u32 DeformedVertexBufferBindless = InvalidBindlessIndex;
+    u32 ExtraVertexBufferBindless = InvalidBindlessIndex;
     u32 SkinVertexBufferBindless = InvalidBindlessIndex;
     u32 BonePaletteBufferBindless = InvalidBindlessIndex;
     u32 MorphDeltaBufferBindless = InvalidBindlessIndex;
     u32 ActiveMorphBufferBindless = InvalidBindlessIndex;
-    u32 Reserved2 = 0;
+    u32 SourceVertexBase = 0;
+    u32 OutputVertexBase = 0;
+    u32 DeformedVertexBase = 0;
+    u32 VertexCount = 0;
+    u32 ExtraVertexBase = 0;
+    u32 HasOutlineNormal = 0;
+    u32 SkinVertexBase = 0;
+    u32 BonePaletteOffset = 0;
+    u32 PreviousBonePaletteOffset = 0;
+    u32 BoneCount = 0;
+    u32 MorphDeltaBase = 0;
+    u32 MorphVertexStride = 0;
+    u32 ActiveMorphOffset = 0;
+    u32 ActiveMorphCount = 0;
 };
 
 struct IblBakePushConstants {
@@ -746,10 +764,6 @@ struct SelectionOutlinePushConstants {
     u32 MaterialBufferBindless = InvalidBindlessIndex;
     u32 MaterialIndex = 0;
     f32 ThicknessPixels = 2.25f;
-    u32 GlobalsBufferBindless = InvalidBindlessIndex;
-    u32 InstanceBufferBindless = InvalidBindlessIndex;
-    u32 InstanceIndex = 0;
-    u32 Reserved0 = 0;
 };
 
 #ifdef __cplusplus

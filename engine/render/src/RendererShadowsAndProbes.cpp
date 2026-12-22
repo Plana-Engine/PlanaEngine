@@ -175,10 +175,6 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
     std::array<core::Mat4, 4>& CascadeMatrices = F.CascadeMatrices;
     RenderGraphBufferHandle& RenderGraphInstances = F.RenderGraphInstances;
     RenderGraphBufferHandle& RenderGraphMaterials = F.RenderGraphMaterials;
-    RenderGraphBufferHandle& RenderGraphSkinVertex = F.RenderGraphSkinVertex;
-    RenderGraphBufferHandle& RenderGraphBones = F.RenderGraphBones;
-    RenderGraphBufferHandle& RenderGraphMorphDeltas = F.RenderGraphMorphDeltas;
-    RenderGraphBufferHandle& RenderGraphActiveMorphs = F.RenderGraphActiveMorphs;
     RenderGraphBufferHandle& RenderGraphIndirect = F.RenderGraphIndirect;
     RenderGraphBufferHandle& RenderGraphCounts = F.RenderGraphCounts;
     RenderGraphBufferHandle& RenderGraphExtraVertex = F.RenderGraphExtraVertex;
@@ -201,10 +197,7 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
                 Builder.ReadBuffer(RenderGraphInstances, rhi::ResourceState::ShaderRead);
                 Builder.ReadBuffer(RenderGraphMaterials, rhi::ResourceState::ShaderRead);
                 Builder.ReadBuffer(RenderGraphExtraVertex, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(RenderGraphSkinVertex, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(RenderGraphBones, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(RenderGraphMorphDeltas, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(RenderGraphActiveMorphs, rhi::ResourceState::ShaderRead);
+                Builder.ReadBuffer(F.RenderGraphVertices, rhi::ResourceState::VertexAndIndexBuffer);
                 Builder.ReadBuffer(RenderGraphIndirect, rhi::ResourceState::IndirectArgument);
                 Builder.ReadBuffer(RenderGraphCounts, rhi::ResourceState::IndirectArgument);
             },
@@ -229,10 +222,6 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
                 Push.InstanceBufferBindless = FrameBuffers.InstanceBindless[RingSlot];
                 Push.MaterialBufferBindless = AssetCache.GetMaterialBindlessIndex();
                 Push.ExtraVertexBufferBindless = AssetCache.GetExtraVertexBindlessIndex();
-                Push.SkinVertexBufferBindless = AssetCache.GetSkinVertexBindlessIndex();
-                Push.BonePaletteBufferBindless = FrameBuffers.BonePaletteBindless[RingSlot];
-                Push.MorphDeltaBufferBindless = AssetCache.GetMorphDeltaBindlessIndex();
-                Push.ActiveMorphBufferBindless = FrameBuffers.ActiveMorphBindless[RingSlot];
                 PassCommand.PushConstants(Pipeline, &Push, sizeof(Push), 0);
 
                 const u64 CommandOffset =
@@ -266,10 +255,7 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
                 Builder.ReadBuffer(RenderGraphInstances, rhi::ResourceState::ShaderRead);
                 Builder.ReadBuffer(RenderGraphMaterials, rhi::ResourceState::ShaderRead);
                 Builder.ReadBuffer(RenderGraphExtraVertex, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(RenderGraphSkinVertex, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(RenderGraphBones, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(RenderGraphMorphDeltas, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(RenderGraphActiveMorphs, rhi::ResourceState::ShaderRead);
+                Builder.ReadBuffer(F.RenderGraphVertices, rhi::ResourceState::VertexAndIndexBuffer);
                 Builder.ReadBuffer(RenderGraphIndirect, rhi::ResourceState::IndirectArgument);
                 Builder.ReadBuffer(RenderGraphCounts, rhi::ResourceState::IndirectArgument);
             },
@@ -291,10 +277,6 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
                     Push.InstanceBufferBindless = FrameBuffers.InstanceBindless[RingSlot];
                     Push.MaterialBufferBindless = AssetCache.GetMaterialBindlessIndex();
                     Push.ExtraVertexBufferBindless = AssetCache.GetExtraVertexBindlessIndex();
-                    Push.SkinVertexBufferBindless = AssetCache.GetSkinVertexBindlessIndex();
-                    Push.BonePaletteBufferBindless = FrameBuffers.BonePaletteBindless[RingSlot];
-                    Push.MorphDeltaBufferBindless = AssetCache.GetMorphDeltaBindlessIndex();
-                    Push.ActiveMorphBufferBindless = FrameBuffers.ActiveMorphBindless[RingSlot];
                     PassCommand.PushConstants(Pipeline, &Push, sizeof(Push), 0);
 
                     const u32 Slot = interop::IndirectViewLocalShadow0 + TileIndex;

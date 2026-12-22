@@ -4,8 +4,8 @@ namespace plana::render {
 
 namespace {
 
-constexpr u32 GiSkippedInstanceFlags = interop::InstanceFlagHasSkinning | interop::InstanceFlagHasMorph |
-    interop::InstanceFlagAlphaBlend | interop::InstanceFlagParticle;
+constexpr u32 GiSkippedInstanceFlags =
+    interop::InstanceFlagDeformed | interop::InstanceFlagAlphaBlend | interop::InstanceFlagParticle;
 
 [[nodiscard]] std::array<f32, 12> ToRowMajor3x4(const core::Mat4& Model) {
     const core::Mat4 Rows = glm::transpose(Model);
@@ -305,6 +305,7 @@ void Renderer::ImplState::AddProbeGiPasses(FrameState& F) {
             Builder.ReadBuffer(F.RenderGraphGlobals, rhi::ResourceState::ShaderRead);
             Builder.ReadBuffer(F.RenderGraphInstances, rhi::ResourceState::ShaderRead);
             Builder.ReadBuffer(F.RenderGraphMaterials, rhi::ResourceState::ShaderRead);
+            Builder.ReadBuffer(F.RenderGraphVertices, rhi::ResourceState::ShaderRead);
             Builder.ReadBuffer(F.RenderGraphGiVolumes, rhi::ResourceState::ShaderRead);
             Builder.ReadTexture(ProbeGi.IrradianceAtlas.Texture);
             Builder.ReadTexture(ProbeGi.DistanceAtlas.Texture);

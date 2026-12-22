@@ -69,6 +69,7 @@ struct Renderer::ImplState {
 
     ProbeGiState ProbeGi{};
 
+    DeformState Deform{};
     AutoExposureState AutoExposure{};
 
     OverlayState Overlay{};
@@ -227,6 +228,15 @@ struct Renderer::ImplState {
         std::vector<GpuSubmeshDrawSlice>& SubmeshSlices
     );
     [[nodiscard]] bool ResolveObjectSlices(const RenderObject& Object, std::vector<GpuSubmeshDrawSlice>& SubmeshSlices);
+    void AppendDeformJob(
+        FrameState& F,
+        const RenderObject& Object,
+        const GpuSubmeshDrawSlice& Slice,
+        bool HasBones,
+        const ActiveMorphRange& Morphs
+    ) const;
+    [[nodiscard]] bool PlaceDeformedVertices(FrameState& F);
+    void AddDeformPass(FrameState& F);
     [[nodiscard]] ActiveMorphRange AppendObjectMorphChannels(
         FrameState& F,
         const RenderObject& Object,

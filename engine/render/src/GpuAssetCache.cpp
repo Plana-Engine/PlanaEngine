@@ -318,6 +318,7 @@ bool GpuAssetCache::Initialize(
     Impl->TotalUploadedBytes = 0;
 
     Impl->VertexArena.Reset(ImplState::InitialMaxVertices);
+    Impl->DeformedVertices = {};
     Impl->ExtraArena.Reset(ImplState::InitialMaxExtraVertices);
     Impl->SkinArena.Reset(ImplState::InitialMaxSkinVertices);
     Impl->MorphArena.Reset(ImplState::InitialMaxMorphDeltas);
