@@ -126,7 +126,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 ### 3.2 `plana::rhi`, `plana::render`, `plana::particles`
 - **백엔드 하나**: 멀티 백엔드 추상화 없이 Vulkan 1.3만 쓰고, 셰이더는 Slang 하나입니다.
   C++과 셰이더가 함께 쓰는 상수는 `plana/render/ShaderInterop.h`에 두고 테스트가 셰이더 쪽과 대조합니다.
-  GPU 구조체는 C++과 `.slang`에 따로 적혀 있고 C++ 크기만 검사하므로, 필드를 바꾸면 양쪽 순서를 직접 맞춥니다.
+  GPU 구조체는 `engine/render/shaders/GpuTypes.slang`에 한 번만 적습니다: C++은 이 파일을 include하고 Slang은 import하므로 양쪽이 어긋날 수 없습니다.
   재질 바이너리는 끝에 필드를 덧붙여서만 늘립니다(이미 쿠킹한 에셋이 그대로 맞음).
 - **렌더러는 월드를 모름**: `render`는 `render_extract`가 `Extract` 단계에서 만든 읽기 전용 `RenderScene`만 그립니다.
   시뮬레이션과 렌더링을 다른 스레드로 겹치기 위한 전제입니다.
@@ -212,7 +212,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   게임과 잇는 길은 둘입니다: `UiBind`가 화면 모델(`GameResource`)을 복사하고, 버튼은 `UiActionRequest`로 다음 틱에 갑니다.
   UI가 쓴 입력은 게임으로 가지 않습니다.
   문자열은 문자열 표 키, 색·글꼴은 이름 붙은 스타일로만 고릅니다(예외: `UiClip`의 색 키).
-  Editor UI도 같은 구조이고 `UiPurpose`로만 구분합니다.
+  Editor UI도 같은 구조이고 `UiPurpose`로만 구분하며, 게임이 Editor 모습을 바꾸지 못하게 `engine://` 파일만 읽습니다.
 - **오디오**: 장치 없이 믹싱하고 장치는 듣기만 하며, 게임은 `world::SoundPlayRequest`로만 소리를 냅니다.
   시뮬레이션은 소리의 상태를 읽지 않습니다.
 - **영상** (`VideoNode`): UI 노드가 보이는 동안 재생되고 그림이 소리의 커서를 따라갑니다.

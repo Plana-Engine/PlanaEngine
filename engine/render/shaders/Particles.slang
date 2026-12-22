@@ -1,36 +1,6 @@
 import PbrCommon;
 
-struct ParticlePushConstants {
-    uint GlobalsBufferBindless;
-    uint DrawBufferBindless;
-    uint DepthTextureBindless;
-    uint SlotCount;
-    uint SortKeyBufferBindless;
-    uint StatsBufferBindless;
-    uint RunCountWord;
-    uint RunFirstWord;
-    float4 CameraRight;
-    float4 CameraUp;
-    float4 CameraForward;
-    uint RibbonBufferBindless;
-    uint EmitterBufferBindless;
-};
-
-#include "ParticleTypes.slang"
-
-struct GpuParticleRibbonSegment {
-    float4 NewerAndCoordinate;
-    float4 OlderAndCoordinate;
-    float4 NewerSide;
-    float4 OlderSide;
-    float4 NewerRadianceAndOpacity;
-    float4 OlderRadianceAndOpacity;
-    uint4 Texture;
-};
-
-static const uint ParticleRibbonDrawBit = 0x80000000u;
 static const float NearFadeDistanceM = 0.25;
-static const uint NoTexture = 0xFFFFFFFFu;
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuSceneGlobals> SceneGlobalsBuffers[];
@@ -71,7 +41,7 @@ ParticleVertexOutput HiddenVertex() {
     Out.Corner = float2(0.0, 0.0);
     Out.RadianceAndOpacity = float4(0.0, 0.0, 0.0, 0.0);
     Out.DepthFadeAndBlend = float3(0.0, 1.0, 0.0);
-    Out.Sprite = uint4(NoTexture, 0u, 0u, 0u);
+    Out.Sprite = uint4(InvalidBindlessIndex, 0u, 0u, 0u);
     Out.Material = float4(0.0, 0.0, 0.0, 0.0);
     return Out;
 }
@@ -155,7 +125,7 @@ float2 FlipbookUv(float2 Uv, uint Frame, uint Columns, uint Rows) {
 }
 
 float4 SpriteShape(ParticleVertexOutput Input, float2 Uv) {
-    if (Input.Sprite.x == NoTexture) {
+    if (Input.Sprite.x == InvalidBindlessIndex) {
         if ((Input.Sprite.w & ParticleFlagRibbon) != 0u) {
             return float4(1.0, 1.0, 1.0, saturate(1.0 - Input.Corner.y * Input.Corner.y));
         }
@@ -199,16 +169,16 @@ SpriteMaterial ApplySpriteMaterial(ParticleVertexOutput Input, float2 Uv) {
     GpuParticleEmitter Emitter = SpriteEmitter(Input);
     float Age = Input.Material.y;
     float2 MaskUv = Uv + Input.Material.z * float2(0.37, 0.71);
-    if (Emitter.DistortionMaskBindless != NoTexture) {
+    if (Emitter.DistortionMaskBindless != InvalidBindlessIndex) {
         Sampler2D Mask = BindlessTextures[NonUniformResourceIndex(Emitter.DistortionMaskBindless)];
         float2 Shift = Mask.Sample(MaskUv + Emitter.UvMotion.zw * Age).rg;
         Out.Uv += (Shift - 0.5) * 2.0 * Emitter.Distortion.x;
     }
     Out.Uv += Emitter.UvMotion.xy * Age;
-    if (Emitter.AlphaMaskBindless != NoTexture) {
+    if (Emitter.AlphaMaskBindless != InvalidBindlessIndex) {
         Out.Visible = BindlessTextures[NonUniformResourceIndex(Emitter.AlphaMaskBindless)].Sample(Uv).a;
     }
-    if (Emitter.DissolveMaskBindless != NoTexture) {
+    if (Emitter.DissolveMaskBindless != InvalidBindlessIndex) {
         float Mask = BindlessTextures[NonUniformResourceIndex(Emitter.DissolveMaskBindless)].Sample(MaskUv).r;
         float Above = Mask - Input.Material.x;
         Out.Visible *= Input.Material.x <= 0.0 ? 1.0 : saturate(Above / 0.02);

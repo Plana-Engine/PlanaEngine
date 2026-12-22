@@ -83,15 +83,16 @@ constexpr u32 ParticleSortStepGroupSize = 256u;
 }
 
 struct ParticleMaskTextures {
-    u32 Dissolve = ParticleNoTexture;
-    u32 Distortion = ParticleNoTexture;
-    u32 Alpha = ParticleNoTexture;
+    u32 Dissolve = InvalidBindlessIndex;
+    u32 Distortion = InvalidBindlessIndex;
+    u32 Alpha = InvalidBindlessIndex;
 };
 
 void SetParticleMaterial(GpuParticleEmitter& Gpu, const RenderParticleEmitter& Emitter, ParticleMaskTextures Masks) {
-    const u32 DissolveKeyCount =
-        Masks.Dissolve == ParticleNoTexture ? 0u : std::min<u32>(Emitter.DissolveKeyCount, RenderParticleCurveMaxKeys);
-    Gpu.DissolveMaskBindless = DissolveKeyCount > 0u ? Masks.Dissolve : ParticleNoTexture;
+    const u32 DissolveKeyCount = Masks.Dissolve == InvalidBindlessIndex
+        ? 0u
+        : std::min<u32>(Emitter.DissolveKeyCount, RenderParticleCurveMaxKeys);
+    Gpu.DissolveMaskBindless = DissolveKeyCount > 0u ? Masks.Dissolve : InvalidBindlessIndex;
     Gpu.DistortionMaskBindless = Masks.Distortion;
     Gpu.DissolveKeyCount = DissolveKeyCount;
     Gpu.AlphaMaskBindless = Masks.Alpha;
@@ -108,8 +109,8 @@ void SetParticleMaterial(GpuParticleEmitter& Gpu, const RenderParticleEmitter& E
         0.0f,
         0.0f,
     };
-    const bool HasMaterial = Gpu.DissolveMaskBindless != ParticleNoTexture ||
-        Gpu.DistortionMaskBindless != ParticleNoTexture || Gpu.AlphaMaskBindless != ParticleNoTexture ||
+    const bool HasMaterial = Gpu.DissolveMaskBindless != InvalidBindlessIndex ||
+        Gpu.DistortionMaskBindless != InvalidBindlessIndex || Gpu.AlphaMaskBindless != InvalidBindlessIndex ||
         Emitter.UvScrollPerSec != core::Vec2{0.0f, 0.0f};
     if (HasMaterial) {
         Gpu.Flags |= ParticleFlagMaterial;
@@ -247,10 +248,9 @@ bool Renderer::ImplState::LayOutParticleSlots() {
 
 u32 Renderer::ImplState::ResolveParticleTexture(const std::string& TexturePath) {
     if (TexturePath.empty() || Assets == nullptr) {
-        return ParticleNoTexture;
+        return InvalidBindlessIndex;
     }
-    const u32 Bindless = AssetCache.ResolveTexture(*Assets, TexturePath, true);
-    return Bindless == rhi::Device::InvalidBindlessIndex ? ParticleNoTexture : Bindless;
+    return AssetCache.ResolveTexture(*Assets, TexturePath, true);
 }
 
 void Renderer::ImplState::BuildParticleEmitters(const CameraData& Camera, bool Simulate, u32 RingSlot) {

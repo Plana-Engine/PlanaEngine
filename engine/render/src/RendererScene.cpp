@@ -1012,13 +1012,14 @@ void Renderer::ImplState::MarkBeamLights(const CameraData& Camera) {
         }
     );
     const u32 MaxBeams =
-        std::min<u32>(Fog.BeamMaxLights, static_cast<u32>(VolumetricFog.CpuFogParams.BeamLightIndices.size()));
+        std::min<u32>(Fog.BeamMaxLights, 4u * static_cast<u32>(VolumetricFog.CpuFogParams.BeamLightIndices.size()));
     for (const LocalShadowCandidate& Candidate : VolumetricFog.BeamCandidates) {
         if (VolumetricFog.CpuFogParams.BeamCount >= MaxBeams) {
             break;
         }
         LightClusters.CpuLocalLights[Candidate.LightIndex].RadianceAndType.w = 2.0f;
-        VolumetricFog.CpuFogParams.BeamLightIndices[VolumetricFog.CpuFogParams.BeamCount++] = Candidate.LightIndex;
+        const u32 Beam = VolumetricFog.CpuFogParams.BeamCount++;
+        VolumetricFog.CpuFogParams.BeamLightIndices[Beam / 4u][static_cast<i32>(Beam % 4u)] = Candidate.LightIndex;
     }
 }
 

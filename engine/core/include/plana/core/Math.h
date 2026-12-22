@@ -23,6 +23,7 @@ using IVec2 = glm::ivec2;
 using IVec3 = glm::ivec3;
 using UVec2 = glm::uvec2;
 using UVec3 = glm::uvec3;
+using UVec4 = glm::uvec4;
 
 using Mat3 = glm::mat3;
 using Mat4 = glm::mat4;

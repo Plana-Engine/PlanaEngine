@@ -1,8 +1,4 @@
-struct ParticleRefractionPushConstants {
-    uint HdrTextureBindless;
-    uint ShiftTextureBindless;
-    float2 AspectScale;
-};
+import GpuTypes;
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 

@@ -1,22 +1,5 @@
 import PbrCommon;
 
-struct OverlayPushConstants {
-    float2 Scale;
-    float2 Translate;
-    float4 CornerRadii;
-    float2 RectMin;
-    float2 RectSize;
-    float2 GradientDirection;
-    uint BindlessTextureIndex;
-    uint ShapeKind;
-    float BorderWidth;
-    uint BorderColorRgba8;
-    uint GradientEndColorRgba8;
-    float RectRotationRadians;
-    uint ChromaBlueTextureIndex;
-    uint ChromaRedTextureIndex;
-};
-
 static const uint ShapeKindRect = 1u;
 static const uint ShapeKindSdfText = 2u;
 static const uint ShapeKindVideoRect = 3u;

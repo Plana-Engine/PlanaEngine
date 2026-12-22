@@ -1,8 +1,7 @@
 // The picture's exposed luminance in a coarse grid of screen cells and EV slices (a bilateral grid). Reading it at a
 // pixel's own EV keeps light from leaking across an edge.
-static const uint LocalExposureSlices = 32u;
 static const uint LocalExposureTotalSlice = LocalExposureSlices;
-static const uint3 LocalExposureGridSize = uint3(32u, 18u, LocalExposureSlices);
+static const uint3 LocalExposureGridSize = uint3(LocalExposureTilesX, LocalExposureTilesY, LocalExposureSlices);
 static const float LocalExposureMinEv = -14.0;
 static const float LocalExposureEvRange = 20.0;
 
