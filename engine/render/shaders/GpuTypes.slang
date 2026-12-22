@@ -1,0 +1,744 @@
+// Every struct the renderer hands to a shader, written once: C++ includes this file and Slang imports it as a module,
+// so the two sides cannot disagree. Shader buffers use scalar layout, which places these member types as C++ does.
+#ifdef __cplusplus
+#pragma once
+
+#include <array>
+
+#include "plana/core/Math.h"
+#include "plana/core/Types.h"
+
+namespace plana::render {
+
+using core::Mat4;
+using core::UVec2;
+using core::UVec4;
+using core::Vec2;
+using core::Vec4;
+template <typename ElementType, usize Count>
+using Array = std::array<ElementType, Count>;
+#else
+typealias u32 = uint;
+typealias i32 = int;
+typealias f32 = float;
+typealias Mat4 = float4x4;
+typealias UVec2 = uint2;
+typealias UVec4 = uint4;
+typealias Vec2 = float2;
+typealias Vec4 = float4;
+#endif
+
+static const u32 InvalidBindlessIndex = 0xFFFFFFFFu;
+
+static const u32 ParticleFlagLit = 1u;
+static const u32 ParticleFlagAdditive = 2u;
+static const u32 ParticleFlagRibbon = 4u;
+static const u32 ParticleFlagMesh = 8u;
+static const u32 ParticleFlagMaterial = 16u;
+static const u32 ParticleFlagRefraction = 32u;
+static const u32 ParticleRibbonDrawBit = 0x80000000u;
+
+static const u32 ScreenOcclusionFlagAo = 1u;
+static const u32 ScreenOcclusionFlagContact = 2u;
+
+static const u32 LocalExposureTilesX = 32u;
+static const u32 LocalExposureTilesY = 18u;
+static const u32 LocalExposureSlices = 32u;
+
+struct GpuMaterialData {
+    Vec4 BaseColorFactor = {1.0f, 1.0f, 1.0f, 1.0f};
+    Vec4 EmissiveAndNormalScale = {0.0f, 0.0f, 0.0f, 1.0f};
+    Vec4 PbrFactors = {0.0f, 0.85f, 1.0f, 0.5f};
+    u32 AlbedoBindlessIndex = 0;
+    u32 NormalBindlessIndex = 0;
+    u32 OrmBindlessIndex = 0;
+    u32 EmissiveBindlessIndex = 0;
+    u32 CustomBindlessIndex = 0;
+    u32 ShadingModel = 0;
+    u32 MaterialFlags = 0;
+    u32 PartRole = 0;
+    Vec4 CustomParams = {0.0f, 0.0f, 0.0f, 0.0f};
+    Vec4 ToonParams = {1.0f, 1.0f, 1.0f, 1.0f};
+    Vec4 ShadeColorFactor = {1.0f, 1.0f, 1.0f, 1.0f};
+    Vec4 OutlineColor = {0.0f, 0.0f, 0.0f, 0.0f};
+    u32 RampBindlessIndex = InvalidBindlessIndex;
+    u32 FaceSdfBindlessIndex = InvalidBindlessIndex;
+    u32 MatCapBindlessIndex = InvalidBindlessIndex;
+    u32 ToonFlags = 0;
+    Vec4 DielectricSpecular = {0.04f, 0.04f, 0.04f, 1.0f};
+    Vec4 ClearcoatParams = {0.0f, 0.0f, 0.0f, 0.0f};
+    u32 DetailNormalBindlessIndex = InvalidBindlessIndex;
+    f32 DetailUvScale = 8.0f;
+    f32 DetailNormalScale = 1.0f;
+    u32 ToonControlBindlessIndex = InvalidBindlessIndex;
+};
+
+struct LinePushConstants {
+    Mat4 CameraRelativeViewProj = Mat4(1.0f);
+};
+
+struct GpuActiveMorphChannel {
+    u32 TargetIndex = 0;
+    f32 Weight = 0.0f;
+    f32 PreviousWeight = 0.0f;
+    u32 Reserved = 0;
+};
+
+struct GpuInstanceData {
+    Mat4 CameraRelativeModel = Mat4(1.0f);
+    Mat4 PreviousCameraRelativeModel = Mat4(1.0f);
+    Vec4 BoundingSphere = {0.0f, 0.0f, 0.0f, 1.0f};
+    Vec4 TintColor = {1.0f, 1.0f, 1.0f, 1.0f};
+    u32 FirstIndex = 0;
+    u32 IndexCount = 0;
+    i32 BaseVertex = 0;
+    u32 MaterialIndex = 0;
+    Vec2 UvScale = {1.0f, 1.0f};
+    u32 Flags = 0;
+    u32 ExtraVertexBase = 0;
+    u32 SkinVertexBase = 0;
+    u32 BonePaletteOffset = 0;
+    u32 PreviousBonePaletteOffset = 0;
+    u32 BoneCount = 0;
+    u32 MorphDeltaBase = 0;
+    u32 MorphVertexStride = 0;
+    u32 ActiveMorphOffset = 0;
+    u32 ActiveMorphCount = 0;
+    Vec4 FaceCenterAndRadius = {0.0f, 0.0f, 0.0f, 0.0f};
+    Vec4 FaceForward = {0.0f, 0.0f, -1.0f, 0.0f};
+    Vec4 FaceRight = {1.0f, 0.0f, 0.0f, 0.0f};
+    Vec4 ShaderParams = {0.0f, 0.0f, 0.0f, 0.0f};
+};
+
+struct GpuSceneGlobals {
+    Mat4 CameraRelativeViewProj = Mat4(1.0f);
+    Mat4 UnjitteredViewProj = Mat4(1.0f);
+    Mat4 PreviousUnjitteredViewProj = Mat4(1.0f);
+    Mat4 InverseViewProj = Mat4(1.0f);
+    Array<Mat4, 4> CascadeViewProj = {
+        Mat4(1.0f),
+        Mat4(1.0f),
+        Mat4(1.0f),
+        Mat4(1.0f),
+    };
+    Vec4 CascadeSplitsViewZ = {12.0f, 28.0f, 55.0f, 85.0f};
+    Vec4 SunDirectionAndIntensity = {0.55f, 0.80f, 0.65f, 3.2f};
+    Vec4 SunColorAndIblIntensity = {1.0f, 0.96f, 0.90f, 1.0f};
+    Vec4 SkyHorizonColor = {0.58f, 0.74f, 0.94f, 1.0f};
+    Vec4 SkyZenithColor = {0.10f, 0.27f, 0.68f, 1.0f};
+    Vec4 GroundAlbedoColor = {0.14f, 0.13f, 0.12f, 1.0f};
+    u32 IrradianceCubeBindless = InvalidBindlessIndex;
+    u32 PrefilteredCubeBindless = InvalidBindlessIndex;
+    u32 SkyCubeBindless = InvalidBindlessIndex;
+    u32 BrdfLutBindless = InvalidBindlessIndex;
+    u32 ShadowArrayBindless = InvalidBindlessIndex;
+    u32 CascadeCount = 4;
+    u32 ExtraVertexBufferBindless = InvalidBindlessIndex;
+    u32 MaterialBufferBindless = InvalidBindlessIndex;
+    f32 ShadowNormalBias = 0.025f;
+    f32 ShadowPcfRadius = 1.0f / 1024.0f;
+    u32 VisualizationMode = 0;
+    u32 SkinVertexBufferBindless = InvalidBindlessIndex;
+    u32 BonePaletteBufferBindless = InvalidBindlessIndex;
+    u32 MorphDeltaBufferBindless = InvalidBindlessIndex;
+    u32 ActiveMorphBufferBindless = InvalidBindlessIndex;
+    u32 ScreenOcclusionBindless = InvalidBindlessIndex;
+
+    Mat4 CameraRelativeView = Mat4(1.0f);
+    Vec4 ViewportSizeAndInverse = {1280.0f, 720.0f, 1.0f / 1280.0f, 1.0f / 720.0f};
+    Vec4 CameraParams = {0.1f, 1000.0f, 0.52f, 16.0f / 9.0f};
+    Vec4 ToonLightParams = {1.0f, 1.0f, 0.75f, 0.0f};
+    Vec4 ToonSssTintAndStrength = {1.0f, 0.42f, 0.30f, 0.22f};
+    Vec4 ToonRimColorAndStrength = {1.0f, 1.0f, 1.0f, 0.0f};
+    Vec4 ToonRimParams = {0.0f, 0.06f, 0.35f, 0.0f};
+    Vec4 ToonFaceParams = {0.04f, 0.8f, 0.0f, 0.0f};
+    Vec4 ToonHairShadowParams = {0.0f, 0.0f, 0.12f, 0.0f};
+    Vec4 ToonHairSpecularParams = {0.20f, 220.0f, 0.12f, 0.0f};
+    Vec4 ToonHairSpecularParams2 = {0.06f, 40.0f, -0.18f, 0.0f};
+    Vec4 ToonEyeParams = {0.035f, 1.4f, 180.0f, 0.55f};
+    Vec4 ToonSpecularParams = {0.85f, 0.65f, 0.0f, 0.0f};
+    Vec4 ToonOutlineParams = {1.6f, 0.004f, 14.0f, 38.0f};
+    Vec4 ToonOutlineColorAndBias = {0.28f, 0.22f, 0.26f, 0.0006f};
+    u32 ToonRampAtlasBindless = InvalidBindlessIndex;
+    u32 ToonMatCapBindless = InvalidBindlessIndex;
+    u32 PrepassDepthBindless = InvalidBindlessIndex;
+    f32 ToonScreenAoStrength = 0.5f;
+
+    u32 LocalLightBufferBindless = InvalidBindlessIndex;
+    u32 ClusterGridBindless = InvalidBindlessIndex;
+    u32 ClusterLightIndexBindless = InvalidBindlessIndex;
+    u32 LocalLightCount = 0;
+    u32 ClusterTilesX = 1;
+    u32 ClusterTilesY = 1;
+    u32 ClusterSlices = 1;
+    u32 ToonKeyLightIndex = InvalidBindlessIndex;
+    Vec4 ClusterZParams = {0.0f, 0.0f, 0.0f, 0.0f};
+
+    u32 LocalShadowBufferBindless = InvalidBindlessIndex;
+    u32 LocalShadowAtlasBindless = InvalidBindlessIndex;
+    u32 LocalShadowCount = 0;
+    f32 LocalShadowAtlasTexel = 0.0f;
+
+    Vec4 ToonIndirectParams = {0.35f, 1.0f, 0.45f, 0.6f};
+    Vec4 ToonIndirectRangeAndSelfShadow = {0.6f, 1.25f, 0.5f, 0.6f};
+
+    Vec4 ToonLightLimitParams = {1.0f, 1.0f, 2.0f, 0.12f};
+    Vec4 ToonCoolTintAndBlend = {0.78f, 0.84f, 1.0f, 0.0f};
+    Vec4 ToonSeeThroughParams = {0.18f, 0.658f, 0.293f, 0.80f};
+    Vec4 ToonFabricParams = {0.35f, 0.25f, 0.0f, 0.0f};
+
+    u32 ReflectionProbeBufferBindless = InvalidBindlessIndex;
+    u32 ReflectionProbeCount = 0;
+    u32 ScreenReflectionBindless = InvalidBindlessIndex;
+    u32 ToonHairDepthBindless = InvalidBindlessIndex;
+    Vec4 ShadingEyePosition = {0.0f, 0.0f, 0.0f, 0.0f};
+
+    u32 FogParamsBindless = InvalidBindlessIndex;
+    u32 FogIntegratedBindless = InvalidBindlessIndex;
+    u32 CameraOrthographic = 0;
+    f32 CameraOrthographicHalfHeight = 0.0f;
+
+    u32 DecalBufferBindless = InvalidBindlessIndex;
+    u32 DecalClusterGridBindless = InvalidBindlessIndex;
+    u32 DecalClusterIndexBindless = InvalidBindlessIndex;
+    u32 DecalCount = 0;
+
+    u32 GiVolumeBufferBindless = InvalidBindlessIndex;
+    u32 GiVolumeCount = 0;
+    u32 GiIrradianceBindless = InvalidBindlessIndex;
+    u32 GiDistanceBindless = InvalidBindlessIndex;
+    u32 GiProbeStateBindless = InvalidBindlessIndex;
+    f32 GiSurfaceBias = 0.3f;
+    f32 LocalShadowFilterScale = 1.0f;
+    u32 GiReserved0 = 0;
+
+    Vec4 PatternOriginAndTime = {0.0f, 0.0f, 0.0f, 0.0f};
+};
+
+struct GpuGiVolume {
+    Vec4 Origin = {0.0f, 0.0f, 0.0f, 0.0f};
+    Vec4 Spacing = {1.0f, 1.0f, 1.0f, 0.0f};
+    UVec4 CountsAndFirst = {2u, 2u, 2u, 0u};
+};
+
+struct GiPushConstants {
+    u32 GlobalsBufferBindless = InvalidBindlessIndex;
+    u32 RayBufferBindless = InvalidBindlessIndex;
+    u32 InstanceBufferBindless = InvalidBindlessIndex;
+    u32 VertexBufferBindless = InvalidBindlessIndex;
+    u32 IndexBufferBindless = InvalidBindlessIndex;
+    u32 TotalProbes = 0;
+    u32 FirstProbe = 0;
+    u32 ProbeCount = 0;
+    Vec4 RayRotation = {0.0f, 0.0f, 0.0f, 1.0f};
+    f32 HistoryWeight = 0.95f;
+    f32 FastHistoryWeight = 0.8f;
+    u32 RaysPerProbe = 128;
+    u32 Reserved0 = 0;
+};
+
+struct GpuReflectionProbe {
+    Vec4 CenterAndBlendDistance = {0.0f, 0.0f, 0.0f, 1.0f};
+    Vec4 HalfExtentsAndIntensity = {1.0f, 1.0f, 1.0f, 1.0f};
+    u32 PrefilteredCubeBindless = InvalidBindlessIndex;
+    u32 IrradianceCubeBindless = InvalidBindlessIndex;
+    u32 Reserved0 = 0;
+    u32 Reserved1 = 0;
+};
+
+struct ReflectionProbeCapturePushConstants {
+    Mat4 FaceViewProj = Mat4(1.0f);
+    u32 Mode = 0;
+    u32 FaceIndex = 0;
+    u32 SourceBindless = 0;
+    u32 TargetDimension = 1;
+};
+
+struct GpuLocalLight {
+    Vec4 PositionAndRange = {0.0f, 0.0f, 0.0f, 1.0f};
+    Vec4 RadianceAndType = {0.0f, 0.0f, 0.0f, 0.0f};
+    Vec4 DirectionAndCosOuter = {0.0f, 0.0f, -1.0f, -1.0f};
+    Vec4 SpotParams = {1.0f, 1.0f, 1.0f, -1.0f};
+    Vec4 CookieRightAndTexture = {1.0f, 0.0f, 0.0f, 0.0f};
+    Vec4 IesProfile = {0.0f, 0.0f, 0.0f, 0.0f};
+};
+
+struct GpuDecal {
+    Vec4 RightAndTexture = {1.0f, 0.0f, 0.0f, 0.0f};
+    Vec4 Up = {0.0f, 1.0f, 0.0f, 0.0f};
+    Vec4 Forward = {0.0f, 0.0f, -1.0f, 0.0f};
+    Vec4 Center = {0.0f, 0.0f, 0.0f, 0.0f};
+    Vec4 ColorAndOpacity = {1.0f, 1.0f, 1.0f, 1.0f};
+    Vec4 Params = {0.5f, 0.0f, 0.5f, 0.17f};
+};
+
+struct GpuLocalShadow {
+    Mat4 CameraRelativeViewProj = Mat4(1.0f);
+    Vec4 AtlasRect = {0.0f, 0.0f, 1.0f, 1.0f};
+};
+
+struct CullPushConstants {
+    Array<Vec4, 6> FrustumPlanes = {};
+    u32 InstanceCount = 0;
+    u32 InstanceBufferBindless = 0;
+    u32 IndirectBufferBindless = 0;
+    u32 CountBufferBindless = 0;
+    u32 CountElementIndex = 0;
+    u32 IndirectBaseOffset = 0;
+    u32 FilterFlags = 0;
+    u32 CullingEnabled = 1;
+};
+
+struct GpuOcclusionCullParams {
+    Array<Vec4, 6> FrustumPlanes = {};
+    Mat4 ViewProj = Mat4(1.0f);
+    u32 InstanceCount = 0;
+    u32 IndirectSliceCapacity = 0;
+    u32 DepthPyramidLevelCount = 0;
+    u32 Reserved0 = 0;
+    Vec2 DepthSize = {1.0f, 1.0f};
+    UVec2 DepthPyramidBaseSize = {1u, 1u};
+    u32 FirstEarlyView = 0;
+    u32 FirstLateView = 0;
+    UVec2 Reserved1 = {0u, 0u};
+    Array<UVec4, 4> DepthPyramidLevelOffsets = {};
+};
+
+struct OcclusionCullPushConstants {
+    u32 ParamsBufferBindless = 0;
+    u32 InstanceBufferBindless = 0;
+    u32 IndirectBufferBindless = 0;
+    u32 CountBufferBindless = 0;
+    u32 VisibilityBufferBindless = 0;
+    u32 DepthPyramidBufferBindless = 0;
+    u32 StatsBufferBindless = 0;
+    u32 Phase = 0;
+};
+
+struct DepthPyramidBuildPushConstants {
+    u32 SourceDepthBindless = 0;
+    u32 DepthPyramidBufferBindless = 0;
+    u32 SourceOffset = 0;
+    u32 TargetOffset = 0;
+    UVec2 SourceSize = {1u, 1u};
+    UVec2 TargetSize = {1u, 1u};
+    u32 Mode = 0;
+    u32 Reserved0 = 0;
+    u32 Reserved1 = 0;
+    u32 Reserved2 = 0;
+};
+
+struct ShadowPushConstants {
+    Mat4 LightViewProj = Mat4(1.0f);
+    u32 InstanceBufferBindless = 0;
+    u32 MaterialBufferBindless = 0;
+    u32 ExtraVertexBufferBindless = InvalidBindlessIndex;
+    u32 SkinVertexBufferBindless = InvalidBindlessIndex;
+    u32 BonePaletteBufferBindless = InvalidBindlessIndex;
+    u32 MorphDeltaBufferBindless = InvalidBindlessIndex;
+    u32 ActiveMorphBufferBindless = InvalidBindlessIndex;
+    u32 Reserved2 = 0;
+};
+
+struct IblBakePushConstants {
+    Vec4 SunDirectionAndRoughness = {0.55f, 0.80f, 0.65f, 0.0f};
+    Vec4 ZenithColor = {0.10f, 0.27f, 0.68f, 1.0f};
+    Vec4 HorizonColor = {0.58f, 0.74f, 0.94f, 1.0f};
+    Vec4 GroundColor = {0.14f, 0.13f, 0.12f, 1.0f};
+    u32 Mode = 0;
+    u32 FaceIndex = 0;
+    u32 SourceCubeBindless = InvalidBindlessIndex;
+    u32 SampleCount = 64;
+    u32 SkyTextureBindless = InvalidBindlessIndex;
+    f32 SkyYawRadians = 0.0f;
+    u32 PanoramaCubeDimension = 0;
+    u32 Reserved0 = 0;
+};
+
+struct SkyboxPushConstants {
+    u32 GlobalsBufferBindless = 0;
+    u32 Reserved0 = 0;
+    u32 Reserved1 = 0;
+    u32 Reserved2 = 0;
+};
+
+struct PbrPushConstants {
+    u32 GlobalsBufferBindless = 0;
+    u32 InstanceBufferBindless = 0;
+    u32 ExplicitInstanceIndex = 0;
+    u32 UseExplicitInstance = 0;
+    u32 PassFlags = 0;
+    f32 PassAlphaScale = 1.0f;
+    u32 Reserved0 = 0;
+    u32 Reserved1 = 0;
+};
+
+struct ExposurePushConstants {
+    u32 HdrTextureBindless = 0;
+    u32 HistogramBufferBindless = 0;
+    u32 ExposureBufferBindless = 0;
+    u32 Width = 1;
+    u32 Height = 1;
+    f32 MinLogLum = -8.0f;
+    f32 InverseLogLumRange = 1.0f / 14.0f;
+    f32 LogLumRange = 14.0f;
+    f32 DeltaSec = 1.0f / 60.0f;
+    f32 AdaptationSpeed = 3.0f;
+    f32 TargetExposureScale = 1.0f;
+    u32 AutoExposureEnabled = 1;
+    f32 ManualExposureLinear = 1.0f;
+    u32 ForceInstantAdapt = 0;
+    f32 MinExposureScale = 0.15f;
+    f32 MaxExposureScale = 4.0f;
+    f32 MinMeteredLuminance = 0.04f;
+    f32 MaxMeteredLuminance = 16.0f;
+    f32 MeteredLowFraction = 0.1f;
+    f32 MeteredHighFraction = 0.9f;
+    f32 CompensatedFraction = 0.5f;
+};
+
+struct LocalExposurePushConstants {
+    u32 HdrTextureBindless = 0;
+    u32 ExposureBufferBindless = 0;
+    u32 LuminanceGridBindless = 0;
+    u32 OffsetGridBindless = 0;
+    f32 HighlightContrastScale = 1.0f;
+    f32 ShadowContrastScale = 1.0f;
+    f32 SurroundingsFraction = 0.0f;
+    f32 MinExposureEv = 0.0f;
+    f32 MaxExposureEv = 0.0f;
+};
+
+struct GpuFogParams {
+    Mat4 ViewToCameraRelative = Mat4(1.0f);
+    Mat4 PreviousViewProjFromCurrent = Mat4(1.0f);
+    u32 GridX = 1;
+    u32 GridY = 1;
+    u32 GridZ = 1;
+    u32 TilePixels = 16;
+    Vec4 DepthParams = {0.1f, 64.0f, 1.0f, 1.0f};
+    Vec4 AlbedoAndDensity = {1.0f, 1.0f, 1.0f, 0.0f};
+    Vec4 HeightFog = {0.0f, 0.0f, 0.5f, 0.3f};
+    Vec4 LightScales = {1.0f, 1.0f, 0.0f, 0.0f};
+    Vec4 AmbientAndJitter = {0.0f, 0.0f, 0.0f, 0.5f};
+    u32 BeamCount = 0;
+    u32 BeamSteps = 24;
+    u32 FrameIndex = 0;
+    u32 Flags = 0;
+    f32 HistoryClampScale = 1.25f;
+    u32 BeamShadowSegments = 8;
+    u32 BeamShadowTaps = 4;
+    u32 Reserved0 = 0;
+    Array<UVec4, 16> BeamLightIndices = {};
+};
+
+struct VolumetricPushConstants {
+    u32 GlobalsBufferBindless = 0;
+    u32 FogParamsBindless = 0;
+    u32 ScatterCurrentBindless = 0;
+    u32 ScatterPreviousBindless = 0;
+    u32 IntegratedBindless = 0;
+    u32 DepthTextureBindless = 0;
+    u32 RawBindless = 0;
+};
+
+struct GpuParticle {
+    Vec4 PositionAndSize = {0.0f, 0.0f, 0.0f, 0.1f};
+    Vec4 RadianceAndOpacity = {0.0f, 0.0f, 0.0f, 1.0f};
+    Vec4 StretchAndRotation = {0.0f, 0.0f, 0.0f, 0.0f};
+    UVec4 Sprite = {0u, 0u, 0u, 0u};
+    Vec4 Material = {0.0f, 0.0f, 0.0f, 0.0f};
+};
+
+struct GpuParticleRibbonSegment {
+    Vec4 NewerAndCoordinate = {0.0f, 0.0f, 0.0f, 0.0f};
+    Vec4 OlderAndCoordinate = {0.0f, 0.0f, 0.0f, 0.0f};
+    Vec4 NewerSide = {0.0f, 0.0f, 0.0f, 0.0f};
+    Vec4 OlderSide = {0.0f, 0.0f, 0.0f, 0.0f};
+    Vec4 NewerRadianceAndOpacity = {0.0f, 0.0f, 0.0f, 0.0f};
+    Vec4 OlderRadianceAndOpacity = {0.0f, 0.0f, 0.0f, 0.0f};
+    UVec4 Texture = {InvalidBindlessIndex, 0u, 0u, 0u};
+};
+
+struct GpuParticleEmitter {
+    Vec4 AnchorAndDrag = {0.0f, 0.0f, 0.0f, 0.0f};
+    Vec4 SpeedAndLifetime = {0.0f, 0.0f, 1.0f, 1.0f};
+    Vec4 SizeAndEmissive = {0.1f, 0.1f, 0.0f, 0.0f};
+    Vec4 ColorMin = {1.0f, 1.0f, 1.0f, 1.0f};
+    Vec4 ColorMax = {1.0f, 1.0f, 1.0f, 1.0f};
+    Vec4 Acceleration = {0.0f, 0.0f, 0.0f, 0.0f};
+    u32 SlotOffset = 0u;
+    u32 Capacity = 0u;
+    u32 NextParticle = 0u;
+    f32 SpawnRadiusM = 0.0f;
+    f32 ConeHalfAngleRadians = 0.0f;
+    u32 SizeKeyCount = 0u;
+    u32 ColorKeyCount = 0u;
+    u32 Flags = 0u;
+    Array<Vec4, 4> SizeKeys = {};
+    Array<Vec4, 2> ColorKeyLifeFractions = {};
+    Array<Vec4, 8> ColorKeys = {};
+    Vec4 Rotation = {0.0f, 0.0f, 0.0f, 0.0f};
+    Vec4 Flipbook = {0.0f, 0.0f, 0.0f, 0.0f};
+    u32 TextureBindless = InvalidBindlessIndex;
+    u32 FlipbookColumns = 1u;
+    u32 FlipbookRows = 1u;
+    u32 DrawRun = 0u;
+    Vec4 DepthCollision = {0.0f, 0.0f, 0.0f, 0.0f};
+    u32 FirstMeshInstance = 0u;
+    u32 InstancesPerParticle = 0u;
+    u32 Reserved0 = 0u;
+    u32 Reserved1 = 0u;
+    u32 DissolveMaskBindless = InvalidBindlessIndex;
+    u32 DistortionMaskBindless = InvalidBindlessIndex;
+    u32 DissolveKeyCount = 0u;
+    u32 AlphaMaskBindless = InvalidBindlessIndex;
+    Array<Vec4, 4> DissolveKeys = {};
+    Vec4 DissolveEdge = {0.0f, 0.0f, 0.0f, 0.0f};
+    Vec4 UvMotion = {0.0f, 0.0f, 0.0f, 0.0f};
+    Vec4 Distortion = {0.0f, 0.0f, 0.0f, 0.0f};
+};
+
+struct GpuParticleSpawn {
+    Vec4 Offset = {0.0f, 0.0f, 0.0f, 0.0f};
+    Vec4 PreviousOffset = {0.0f, 0.0f, 0.0f, 0.0f};
+    Vec4 Axis = {0.0f, 0.0f, -1.0f, 0.0f};
+    u32 EmitterIndex = 0u;
+    u32 FirstParticle = 0u;
+    u32 Count = 0u;
+    u32 Seed = 0u;
+};
+
+struct GpuParticleState {
+    Vec4 OffsetAndAge = {0.0f, 0.0f, 0.0f, 0.0f};
+    Vec4 VelocityAndLifetime = {0.0f, 0.0f, 0.0f, 0.0f};
+    Vec4 SizeBlendAndRotation = {0.0f, 0.0f, 0.0f, 0.0f};
+};
+
+struct ParticleSimulatePushConstants {
+    u32 EmitterBufferBindless = 0;
+    u32 StateBufferBindless = 0;
+    u32 DrawBufferBindless = 0;
+    u32 SortKeyBufferBindless = 0;
+    u32 StatsBufferBindless = 0;
+    u32 EmitterCount = 0;
+    u32 SortCount = 0;
+    u32 SortBlockSize = 0;
+    u32 SortCompareDistance = 0;
+    f32 DeltaSec = 0.0f;
+    u32 GlobalsBufferBindless = 0;
+    u32 RunCount = 0;
+    u32 RibbonBufferBindless = InvalidBindlessIndex;
+    u32 DepthTextureBindless = 0;
+    u32 InstanceBufferBindless = InvalidBindlessIndex;
+    u32 MeshPass = 0;
+    f32 CameraMoveX = 0.0f;
+    f32 CameraMoveY = 0.0f;
+    f32 CameraMoveZ = 0.0f;
+    u32 SpawnBufferBindless = InvalidBindlessIndex;
+    u32 FirstSpawn = 0;
+    u32 LastStep = 1;
+};
+
+struct ParticlePushConstants {
+    u32 GlobalsBufferBindless = 0;
+    u32 DrawBufferBindless = 0;
+    u32 DepthTextureBindless = 0;
+    u32 SlotCount = 0;
+    u32 SortKeyBufferBindless = 0;
+    u32 StatsBufferBindless = 0;
+    u32 RunCountWord = 0;
+    u32 RunFirstWord = 0;
+    Vec4 CameraRight = {1.0f, 0.0f, 0.0f, 0.0f};
+    Vec4 CameraUp = {0.0f, 1.0f, 0.0f, 0.0f};
+    Vec4 CameraForward = {0.0f, 0.0f, -1.0f, 0.0f};
+    u32 RibbonBufferBindless = InvalidBindlessIndex;
+    u32 EmitterBufferBindless = InvalidBindlessIndex;
+};
+
+struct TaaPushConstants {
+    u32 CurrentHdrBindless = 0;
+    u32 PreviousHistoryBindless = 0;
+    u32 VelocityBindless = 0;
+    u32 ResetHistory = 0;
+    Vec2 InverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
+    f32 BlendFactor = 0.10f;
+    u32 ReactiveBindless = InvalidBindlessIndex;
+    f32 ReactiveCurrentWeight = 0.75f;
+    f32 MotionCurrentWeight = 0.25f;
+    f32 HistoryClampScale = 1.25f;
+};
+
+struct ToneMapPushConstants {
+    u32 HdrTextureBindless = 0;
+    u32 ExposureBufferBindless = InvalidBindlessIndex;
+    u32 ToneMapOperator = 0;
+    u32 ToneCurveBufferBindless = InvalidBindlessIndex;
+    u32 LocalExposureGridBindless = InvalidBindlessIndex;
+    f32 BloomIntensity = 0.0f;
+    u32 BloomTextureBindless = InvalidBindlessIndex;
+    u32 LutTextureBindless = InvalidBindlessIndex;
+    Vec4 ShadowTintAndPivot = {1.0f, 1.0f, 1.0f, 0.25f};
+    Vec4 MidtoneTintAndPivot = {1.0f, 1.0f, 1.0f, 0.65f};
+    Vec4 HighlightTintAndSaturation = {1.0f, 1.0f, 1.0f, 1.0f};
+    f32 Contrast = 1.0f;
+    f32 LutStrength = 1.0f;
+    f32 LutSize = 0.0f;
+    u32 ColorGradingEnabled = 0;
+    u32 TonyLutBindless = InvalidBindlessIndex;
+    u32 DiffusionTextureBindless = InvalidBindlessIndex;
+    f32 DiffusionStrength = 0.0f;
+    f32 DiffusionGlowScale = 1.0f;
+    f32 VignetteStrength = 0.0f;
+    f32 VignetteStartFraction = 0.4f;
+    f32 FilmGrainStrength = 0.0f;
+    u32 FrameIndex = 0;
+};
+
+struct DofPushConstants {
+    u32 HdrTextureBindless = 0;
+    u32 DepthTextureBindless = 0;
+    Vec2 InverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
+    f32 NearPlane = 0.1f;
+    f32 FarPlane = 1000.0f;
+    f32 FocusDistance = 2.0f;
+    f32 CocPixelScale = 0.0f;
+    f32 MaxCocRadiusPixels = 12.0f;
+    f32 RadiusStepScale = 1.0f;
+    f32 Reserved0 = 0.0f;
+    f32 Reserved1 = 0.0f;
+};
+
+struct MotionBlurPushConstants {
+    u32 HdrTextureBindless = 0;
+    u32 VelocityBindless = 0;
+    u32 DepthTextureBindless = 0;
+    u32 SampleCount = 12;
+    Vec2 Resolution = {1280.0f, 720.0f};
+    Vec2 InverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
+    f32 NearPlane = 0.1f;
+    f32 FarPlane = 1000.0f;
+    f32 ShutterFraction = 0.5f;
+    f32 MaxRadiusPixels = 24.0f;
+    u32 FrameIndex = 0;
+    f32 SoftDepthExtentM = 0.15f;
+    u32 Orthographic = 0;
+    f32 Reserved1 = 0.0f;
+};
+
+struct ScreenOcclusionPushConstants {
+    u32 DepthBindless = 0;
+    u32 SourceBindless = 0;
+    u32 Flags = 0;
+    u32 NoiseFrame = 0;
+    Vec2 InverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
+    f32 NearPlane = 0.1f;
+    f32 FarPlane = 1000.0f;
+    f32 HalfSlopeX = 1.0f;
+    f32 HalfSlopeY = 1.0f;
+    f32 AoRadiusM = 0.75f;
+    f32 AoFalloffRange = 0.6f;
+    f32 AoPower = 1.6f;
+    u32 AoSliceCount = 2;
+    u32 AoStepsPerSlice = 4;
+    f32 ContactLengthM = 0.0f;
+    Vec4 SunDirectionView = {0.0f, 1.0f, 0.0f, 0.0f};
+    Vec2 JitterNdc = {0.0f, 0.0f};
+    f32 ContactThicknessM = 0.02f;
+    f32 ContactThicknessPerM = 0.008f;
+    u32 ContactStepCount = 24;
+    u32 Orthographic = 0;
+    f32 HalfOffsetX = 0.0f;
+    f32 HalfOffsetY = 0.0f;
+};
+
+struct ScreenReflectionPushConstants {
+    u32 GlobalsBindless = 0;
+    u32 DepthBindless = 0;
+    u32 NormalRoughnessBindless = 0;
+    u32 HistoryBindless = 0;
+    u32 SourceBindless = 0;
+    u32 StepCount = 32;
+    u32 NoiseFrame = 0;
+    f32 MaxRoughness = 0.5f;
+    Vec2 DepthInverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
+    Vec2 OutputInverseResolution = {1.0f / 640.0f, 1.0f / 360.0f};
+    f32 NearPlane = 0.1f;
+    f32 FarPlane = 1000.0f;
+    f32 HalfSlopeX = 1.0f;
+    f32 HalfSlopeY = 1.0f;
+    f32 MaxDistanceM = 30.0f;
+    f32 ThicknessM = 0.15f;
+    Vec2 JitterNdc = {0.0f, 0.0f};
+    Vec4 CameraOriginDelta = {0.0f, 0.0f, 0.0f, 0.0f};
+    u32 RefineStepCount = 5;
+    f32 ScreenEdgeFade = 0.08f;
+    f32 ThicknessPerM = 0.02f;
+    u32 Orthographic = 0;
+    f32 HalfOffsetX = 0.0f;
+    f32 HalfOffsetY = 0.0f;
+    u32 Reserved0 = 0;
+    u32 Reserved1 = 0;
+};
+
+struct BloomPushConstants {
+    u32 SourceTextureBindless = 0;
+    u32 AddTextureBindless = InvalidBindlessIndex;
+    u32 ExposureBufferBindless = InvalidBindlessIndex;
+    u32 Mode = 0;
+    Vec2 SourceTexelSize = {1.0f / 640.0f, 1.0f / 360.0f};
+    f32 Threshold = 1.0f;
+    f32 SoftKnee = 0.5f;
+    f32 Scatter = 0.7f;
+    f32 Reserved0 = 0.0f;
+    f32 Reserved1 = 0.0f;
+    f32 Reserved2 = 0.0f;
+};
+
+struct ParticleRefractionPushConstants {
+    u32 HdrTextureBindless = 0;
+    u32 ShiftTextureBindless = 0;
+    Vec2 AspectScale = {1.0f, 1.0f};
+};
+
+struct FxaaPushConstants {
+    u32 SourceTextureBindless = 0;
+    u32 Enabled = 1;
+    Vec2 InverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
+};
+
+struct OverlayPushConstants {
+    Vec2 Scale = {1.0f, 1.0f};
+    Vec2 Translate = {-1.0f, -1.0f};
+    Vec4 CornerRadii = {0.0f, 0.0f, 0.0f, 0.0f};
+    Vec2 RectMin = {0.0f, 0.0f};
+    Vec2 RectSize = {0.0f, 0.0f};
+    Vec2 GradientDirection = {0.0f, 0.0f};
+    u32 BindlessTextureIndex = InvalidBindlessIndex;
+    u32 ShapeKind = 0;
+    f32 BorderWidth = 0.0f;
+    u32 BorderColorRgba8 = 0;
+    u32 GradientEndColorRgba8 = 0;
+    f32 RectRotationRadians = 0.0f;
+    u32 ChromaBlueTextureIndex = InvalidBindlessIndex;
+    u32 ChromaRedTextureIndex = InvalidBindlessIndex;
+};
+
+struct SelectionOutlinePushConstants {
+    Mat4 Mvp = Mat4(1.0f);
+    Vec4 OutlineColor = {1.0f, 0.58f, 0.10f, 0.95f};
+    Vec2 InverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
+    Vec2 UvScale = {1.0f, 1.0f};
+    u32 MaskTextureBindless = InvalidBindlessIndex;
+    u32 MaterialBufferBindless = InvalidBindlessIndex;
+    u32 MaterialIndex = 0;
+    f32 ThicknessPixels = 2.25f;
+    u32 GlobalsBufferBindless = InvalidBindlessIndex;
+    u32 InstanceBufferBindless = InvalidBindlessIndex;
+    u32 InstanceIndex = 0;
+    u32 Reserved0 = 0;
+};
+
+#ifdef __cplusplus
+}  // namespace plana::render
+#endif

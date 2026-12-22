@@ -100,7 +100,6 @@ TEST_CASE("Slang GPU struct layouts match their C++ mirrors field by field", "[r
 
     const char* ProbeSource = R"(
         import PbrCommon;
-        #include "ParticleTypes.slang"
 
         [[vk::binding(1, 0)]] StructuredBuffer<GpuParticleEmitter> ParticleEmitterBuffers[];
 

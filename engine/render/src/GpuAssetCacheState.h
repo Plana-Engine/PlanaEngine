@@ -8,6 +8,7 @@
 #include <unordered_map>
 #include <vector>
 
+#include "../shaders/GpuTypes.slang"
 #include "plana/render/GpuAssetCache.h"
 
 namespace plana::render {

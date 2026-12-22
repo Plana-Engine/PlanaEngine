@@ -3,9 +3,9 @@
 worktrees (next to the repository, or in build/ for older ones), idle build folders and old scratch/ outputs are
 listed as leftovers; worktrees in use or with uncommitted changes, recent outputs, check_tools and unknown files
 are kept. Listing never deletes anything.
---remove-finished-worktrees removes only clean worktrees whose pushed branch is merged or whose upstream is gone,
-with their branches, and unlinks links inside without touching their targets; local-only, fresh, dirty and detached
-worktrees, build/ and scratch/ stay.
+--remove-finished-worktrees removes only clean, fully pushed worktrees whose branch is merged or whose upstream is
+gone, with their branches, and unlinks links inside without touching their targets; local-only, fresh, dirty and
+detached worktrees, worktrees with commits made after the last push, build/ and scratch/ stay.
 --remove-empty-dirs removes nested empty folders but never enters .git, git-ignored folders or nested repositories.
 Standard library and git only."""
 
@@ -143,7 +143,18 @@ class CleanBuildTest(unittest.TestCase):
             git(squashed, "add", ".")
             git(squashed, "commit", "-q", "-m", "work")
             git(squashed, "push", "-q", "-u", "origin", "squashed-work")
+            git(squashed, "push", "-q", "origin", "squashed-work:refs/pull/1/head")  # GitHub makes and keeps this ref
             git(repo, "push", "-q", "origin", "--delete", "squashed-work")
+            follow_up = add_tree("follow_up", "-b", "follow-up-work")
+            write(os.path.join(follow_up, "change.txt"))
+            git(follow_up, "add", ".")
+            git(follow_up, "commit", "-q", "-m", "work")
+            git(follow_up, "push", "-q", "-u", "origin", "follow-up-work")
+            git(follow_up, "push", "-q", "origin", "follow-up-work:refs/pull/2/head")
+            git(repo, "push", "-q", "origin", "--delete", "follow-up-work")
+            write(os.path.join(follow_up, "later.txt"))
+            git(follow_up, "add", ".")
+            git(follow_up, "commit", "-q", "-m", "never pushed")
             experiment = add_tree("experiment", "-b", "experiment-work")
             write(os.path.join(experiment, "idea.txt"))
             git(experiment, "add", ".")
@@ -179,13 +190,15 @@ class CleanBuildTest(unittest.TestCase):
                 self.assertFalse(os.path.exists(path), path)
                 self.assertIn(path, output.getvalue())
             self.assertIn("Freed", output.getvalue())
-            for path in (experiment, dirty, detached, fresh):
+            self.assertIn(f"Kept worktree {follow_up}: follow-up-work has 1 commits", output.getvalue())
+            for path in (experiment, dirty, detached, fresh, follow_up):
                 self.assertTrue(os.path.isdir(path), path)
             branches = subprocess.run(
                 ["git", "branch", "--format=%(refname:short)"], cwd=repo, capture_output=True, text=True
             ).stdout.split()
             self.assertNotIn("merged-work", branches)
             self.assertNotIn("squashed-work", branches)
+            self.assertIn("follow-up-work", branches)
             self.assertIn("experiment-work", branches)
             self.assertIn("dirty-work", branches)
             self.assertIn("fresh-work", branches)

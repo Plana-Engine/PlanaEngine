@@ -1,17 +1,5 @@
 import PbrCommon;
 
-struct ShadowPushConstants {
-    float4x4 LightViewProj;
-    uint InstanceBufferBindless;
-    uint MaterialBufferBindless;
-    uint ExtraVertexBufferBindless;
-    uint SkinVertexBufferBindless;
-    uint BonePaletteBufferBindless;
-    uint MorphDeltaBufferBindless;
-    uint ActiveMorphBufferBindless;
-    uint Reserved2;
-};
-
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuInstanceData> InstanceBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuMaterialData> MaterialBuffers[];

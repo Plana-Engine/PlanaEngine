@@ -1,30 +1,5 @@
+import GpuTypes;
 #include "LocalExposureGrid.slang"
-
-struct ToneMapPushConstants {
-    uint HdrTextureBindless;
-    uint ExposureBufferBindless;
-    uint ToneMapOperator;
-    uint ToneCurveBufferBindless;
-    uint LocalExposureGridBindless;
-    float BloomIntensity;
-    uint BloomTextureBindless;
-    uint LutTextureBindless;
-    float4 ShadowTintAndPivot;
-    float4 MidtoneTintAndPivot;
-    float4 HighlightTintAndSaturation;
-    float Contrast;
-    float LutStrength;
-    float LutSize;
-    uint ColorGradingEnabled;
-    uint TonyLutBindless;
-    uint DiffusionTextureBindless;
-    float DiffusionStrength;
-    float DiffusionGlowScale;
-    float VignetteStrength;
-    float VignetteStartFraction;
-    float FilmGrainStrength;
-    uint FrameIndex;
-};
 
 struct ToneCurveSettings {
     float NeutralCompressionStartRatio;

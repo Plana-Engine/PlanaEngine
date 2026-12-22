@@ -124,7 +124,7 @@ struct OcclusionCullState {
     RingStorageBuffer<FrameRingSlots> Stats;
     u32 LevelCount = 0;
     std::array<u32, MaxDepthPyramidLevels> LevelOffsets{};
-    std::array<std::array<u32, 2>, MaxDepthPyramidLevels> LevelSizes{};
+    std::array<core::UVec2, MaxDepthPyramidLevels> LevelSizes{};
     u32 LastOccluded = 0;
     u32 LastLateDrawn = 0;
 };
