@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
@@ -8,6 +9,7 @@
 #include "TestConsoleSilence.h"
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
+#include "plana/asset/AssetManager.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/Platform.h"
@@ -46,6 +48,20 @@ void FlyUp(runtime::Runtime& Engine) {
     Frame.SetKeyDown(platform::KeyCode::KeyE, true);
     Engine.GetPlatform().InjectInput(Frame);
     REQUIRE(Engine.StepFrame());
+}
+
+constexpr f32 PreviewMeshRadiusM = 0.35f;
+
+asset::MeshLease RegisterCameraPreviewMesh(runtime::Runtime& Engine) {
+    asset::MeshAssetData Mesh;
+    Mesh.Header.BoundingSphere = {0.0f, 0.0f, 0.0f, PreviewMeshRadiusM};
+    return Engine.GetAssetManager().RegisterMemoryMesh("engine://models/editor_camera/mesh_0", std::move(Mesh));
+}
+
+usize CountCameraPreviews(const render::RenderScene& Scene) {
+    return static_cast<usize>(std::ranges::count_if(Scene.Objects, [](const render::RenderObject& Object) {
+        return Object.CookedMeshPath.starts_with("engine://models/editor_camera");
+    }));
 }
 
 }  // namespace
@@ -181,20 +197,13 @@ TEST_CASE("Scene cameras emit a non-shadowing Camera preview mesh while editing"
     Engine.SetViewerCameraEnabled(true);
     REQUIRE(Engine.StepFrame());
 
-    const auto CountCameraPreviews = [](const render::RenderScene& Scene) {
-        usize Count = 0u;
-        for (const render::RenderObject& Object : Scene.Objects) {
-            if (Object.CookedMeshPath.starts_with("engine://models/editor_camera")) {
-                ++Count;
-            }
-        }
-        return Count;
-    };
+    const asset::MeshLease PreviewMesh = RegisterCameraPreviewMesh(Engine);
 
     // Off by default so headless captures and gameplay stay unchanged.
     CHECK(CountCameraPreviews(Engine.BuildWorldRenderScene()) == 0u);
 
     REQUIRE(Engine.PatchTuning("debug_draw", core::Json{{"cameras", true}}));
+    Engine.FocusViewerCamera(core::WorldPosition64{1.0, 2.0, 3.0}, 2.0f);
     const render::RenderScene Editing = Engine.BuildWorldRenderScene();
     REQUIRE(CountCameraPreviews(Editing) == 1u);
     const world::EntityId Camera = world::ActiveCameraOf(std::as_const(Engine.GetWorld()));
@@ -215,5 +224,53 @@ TEST_CASE("Scene cameras emit a non-shadowing Camera preview mesh while editing"
     Engine.GetWorld().AddOrReplace<world::MeshComponent>(Camera).MeshAssetPath =
         core::MeshPath("engine://primitives/box");
     CHECK(CountCameraPreviews(Engine.BuildWorldRenderScene()) == 0u);
+    Engine.Shutdown();
+}
+
+TEST_CASE(
+    "A Camera preview mesh hides while the view is inside it or too close to fit it",
+    "[runtime][camera][render]"
+) {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory Content("plana_camera_preview_overlap");
+    std::filesystem::create_directories(Content.Path / "scenes");
+
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-camera-preview-overlap");
+    Config.ContentRootDirectory = Content.Path.generic_string();
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    WriteCameraScene(Engine.GetVfs(), "engine://scenes/camera.scene.json", 2.0);
+    REQUIRE(Engine.LoadScene("engine://scenes/camera.scene.json"));
+    const asset::MeshLease PreviewMesh = RegisterCameraPreviewMesh(Engine);
+    Engine.SetSimulationPaused(true);
+    REQUIRE(Engine.PatchTuning("debug_draw", core::Json{{"cameras", true}}));
+    REQUIRE(Engine.StepFrame());
+
+    // The game camera never sees its own mesh.
+    CHECK(CountCameraPreviews(Engine.BuildWorldRenderScene()) == 0u);
+
+    // The viewer camera starts at the game camera's pose, so inside its mesh.
+    Engine.SetViewerCameraEnabled(true);
+    CHECK(CountCameraPreviews(Engine.BuildWorldRenderScene()) == 0u);
+
+    // Another camera is judged on its own distance.
+    const world::EntityId Other = Engine.GetWorld().Spawn("Other Camera");
+    Engine.GetWorld().AddOrReplace<world::TransformComponent>(
+        Other,
+        world::TransformComponent{.Position = core::WorldPosition64{1.0, 2.0, -7.0}}
+    );
+    Engine.GetWorld().AddOrReplace<world::CameraComponent>(Other).IsActive = false;
+    REQUIRE(Engine.StepFrame());
+    const render::RenderScene Opened = Engine.BuildWorldRenderScene();
+    REQUIRE(CountCameraPreviews(Opened) == 1u);
+    CHECK(Opened.Objects.front().EntityId == Other.Pack64());
+
+    // Out of the mesh but too close to see all of it, then at the distance that frames it.
+    const core::WorldPosition64 CameraPosition{1.0, 2.0, 3.0};
+    Engine.FocusViewerCamera(CameraPosition, 0.8f * PreviewMeshRadiusM);
+    CHECK(Engine.GetViewerCameraInfo().Position.DistanceTo(CameraPosition) > PreviewMeshRadiusM);
+    CHECK(CountCameraPreviews(Engine.BuildWorldRenderScene()) == 1u);
+    Engine.FocusViewerCamera(CameraPosition, PreviewMeshRadiusM);
+    CHECK(CountCameraPreviews(Engine.BuildWorldRenderScene()) == 2u);
     Engine.Shutdown();
 }
