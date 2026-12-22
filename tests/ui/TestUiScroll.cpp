@@ -154,7 +154,7 @@ TEST_CASE("A scrolling Node moves its children by its ScrollPosition, kept insid
 
 TEST_CASE("The wheel scrolls a list only when no button outside the list covers it", "[ui][scroll][focus]") {
     ScrollTestWorld Test;
-    std::optional<core::Json> Screen = core::Json::Parse(R"({
+    const std::optional<core::Json> Screen = core::Json::Parse(R"({
       "schema_version": 5,
       "screen": "covered",
       "input_mode": "menu",
@@ -175,7 +175,7 @@ TEST_CASE("The wheel scrolls a list only when no button outside the list covers 
       ]
     })");
     REQUIRE(Screen.has_value());
-    REQUIRE(Test.Ui.LoadScreen("game://ui/covered.ui.json", *Screen));
+    REQUIRE(Test.Ui.LoadScreen("game://ui/covered.ui.json", Screen.value_or(core::Json())));
     const ui::UiInput WheelDown{
         .PointerPresent = true,
         .PointerPixels = core::Vec2{50.0f, 50.0f},
