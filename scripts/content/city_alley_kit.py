@@ -173,7 +173,7 @@ def water():
 
 def cables():
     part = Part()
-    rng = random.Random(7)
+    generator = random.Random(7)
     for z0, z1, y0, y1, radius in (
         (7.5, 6.2, 6.4, 6.9, 0.012),
         (6.9, 6.3, 6.7, 6.8, 0.009),
@@ -182,7 +182,7 @@ def cables():
         (-4.1, -3.2, 6.5, 6.7, 0.008),
         (-9.0, -10.2, 6.9, 6.2, 0.012),
     ):
-        sag = rng.uniform(0.25, 0.6)
+        sag = generator.uniform(0.25, 0.6)
         points = []
         for step in range(25):
             t = step / 24
@@ -302,12 +302,12 @@ def draw_room(path):
             pixels[x, y] = tuple(round(channel * value) for channel in (235, 215, 185))
     draw = ImageDraw.Draw(image)
     draw.rectangle((330, 215, 470, 222), fill=(60, 45, 35))
-    rng = random.Random(3)
+    generator = random.Random(3)
     x = 336
     while x < 460:
-        width = rng.randint(6, 14)
-        color = rng.choice(((90, 50, 40), (50, 60, 80), (110, 95, 70), (40, 60, 45)))
-        draw.rectangle((x, 215 - rng.randint(28, 48), x + width, 215), fill=color)
+        width = generator.randint(6, 14)
+        color = generator.choice(((90, 50, 40), (50, 60, 80), (110, 95, 70), (40, 60, 45)))
+        draw.rectangle((x, 215 - generator.randint(28, 48), x + width, 215), fill=color)
         x += width + 1
     draw.rectangle((0, 400, size, size), fill=(70, 52, 40))
     draw.rounded_rectangle((90, 330, 290, 430), 18, fill=(74, 60, 58))
@@ -343,10 +343,10 @@ def draw_awning(path):
     image = Image.new("RGB", (256, 256), (176, 164, 140))
     ImageDraw.Draw(image).rectangle((0, 0, 127, 255), fill=(38, 74, 62))
     pixels = image.load()
-    rng = random.Random(5)
+    generator = random.Random(5)
     for y in range(256):
         for x in range(256):
-            stain = 0.86 + 0.1 * noise(x / 40, y / 23) + rng.uniform(-0.04, 0.04)
+            stain = 0.86 + 0.1 * noise(x / 40, y / 23) + generator.uniform(-0.04, 0.04)
             pixels[x, y] = tuple(min(255, round(channel * stain)) for channel in pixels[x, y])
     image.save(path)
 

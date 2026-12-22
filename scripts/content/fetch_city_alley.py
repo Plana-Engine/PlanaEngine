@@ -277,7 +277,7 @@ def bay_width(piece):
     return 2 * BAY_M if "garage" in piece else BAY_M
 
 
-def facade(level, asset, floors, position, yaw, rng, crown_height):
+def facade(level, asset, floors, position, yaw, generator, crown_height):
     """Stack rows of wall pieces. `floors[0]` is the ground floor; every row lists its pieces from the building's left
     to its right as seen from the street, and the first piece starts at `position`."""
     turn = rotation_matrix(0, yaw, 0)
@@ -300,8 +300,8 @@ def facade(level, asset, floors, position, yaw, rng, crown_height):
                 strip = f"dado_{piece}" if f"dado_{piece}" in parts else "dado_standard_standard_01"
                 put(strip, end, 0.0)
             if "window" in piece:
-                lit = level.night and rng.random() < 0.42
-                room = rng.choice(("room_warm", "room_warm", "room_cool")) if lit else "room_dark"
+                lit = level.night and generator.random() < 0.42
+                room = generator.choice(("room_warm", "room_warm", "room_cool")) if lit else "room_dark"
                 center = transform(turn, (-(end - width / 2), floor * FLOOR_M + 0.2, 0.55))
                 level.kit(room, [position[i] + center[i] for i in range(3)], yaw)
             for bay in range(round(width / BAY_M)):
@@ -328,7 +328,7 @@ FACTORY_WINDOWS = ("window_centered_large", "window_centered_medium", "window_ce
 
 
 def build_street(level):
-    rng = random.Random(11)
+    generator = random.Random(11)
     for part in ("road", "cross_streets", "sidewalks", "water", "cables"):
         level.kit(part)
 
@@ -348,7 +348,7 @@ def build_street(level):
         "window_centered_double_02",
     ]
     upper = [[f"{APARTMENT_WINDOWS[(bay * 3 + 1) % 4]}_{floor:02}" for bay in range(9)] for floor in (1, 2, 3)]
-    facade(level, "modular_urban_apartments_facade", [ground, *upper], (-half, curb, near), -90.0, rng, 0.0)
+    facade(level, "modular_urban_apartments_facade", [ground, *upper], (-half, curb, near), -90.0, generator, 0.0)
     # Right: a brick workshop that faces -X; its left end is the far end.
     ground = [
         "window_centered_large_02",
@@ -360,16 +360,16 @@ def build_street(level):
         "window_centered_large_02",
     ]
     upper = [[f"{FACTORY_WINDOWS[(bay * 3 + floor) % 4]}_{floor:02}" for bay in range(9)] for floor in (1, 2)]
-    facade(level, "modular_factory_facade", [ground, *upper], (half, curb, far), 90.0, rng, 0.0)
+    facade(level, "modular_factory_facade", [ground, *upper], (half, curb, far), 90.0, generator, 0.0)
     # Both ends look across a street at another house.
     ends = [["window_centered_large_02", "door_centered_large_01", "window_centered_double_02",
              "door_centered_small_01", "window_centered_large_02", "standard_standard_01"]]  # fmt: skip
     ends += [[f"{APARTMENT_WINDOWS[(bay + floor) % 4]}_{floor:02}" for bay in range(6)] for floor in (1, 2, 3)]
-    facade(level, "modular_urban_apartments_facade", ends, (-9.0, curb, -23.0), 180.0, rng, 0.0)
+    facade(level, "modular_urban_apartments_facade", ends, (-9.0, curb, -23.0), 180.0, generator, 0.0)
     ends = [["window_centered_large_02", "door_garage_centered_01", "door_recessed_small_01",
              "window_centered_double_02", "window_centered_large_02"]]  # fmt: skip
     ends += [[f"{FACTORY_WINDOWS[(bay + floor) % 4]}_{floor:02}" for bay in range(6)] for floor in (1, 2)]
-    facade(level, "modular_factory_facade", ends, (9.0, curb, 22.0), 0.0, rng, 0.0)
+    facade(level, "modular_factory_facade", ends, (9.0, curb, 22.0), 0.0, generator, 0.0)
     # The buildings' bodies behind the facades' rooms: they block light and carry the roofs.
     wall = (0.3, 0.28, 0.26)
     inside = 0.75
@@ -501,21 +501,21 @@ def build_props(level):
     level.place("covered_car", [-4.4, 0.0, 17.4], 90.0)
 
     # Weeds in the joint between the wall and the pavement, and between kerb and road.
-    rng = random.Random(23)
+    generator = random.Random(23)
     for index in range(46):
-        side = rng.choice((-1, 1))
-        z = rng.uniform(-12.0, 11.5)
-        at_wall = rng.random() < 0.55
+        side = generator.choice((-1, 1))
+        z = generator.uniform(-12.0, 11.5)
+        at_wall = generator.random() < 0.55
         x = side * (kit.HALF_ALLEY_M - 0.07 if at_wall else kit.HALF_ROAD_M - 0.02)
         y = curb if at_wall else kit.road_height(x, z) - 0.01
         asset = "weed_plant_02" if index % 3 else "nettle_plant"
-        part = rng.choice([name for name in level.parts[asset] if "small" not in name])
+        part = generator.choice([name for name in level.parts[asset] if "small" not in name])
         level.place(
             asset,
             [x, y, z],
-            rng.uniform(0, 360),
+            generator.uniform(0, 360),
             parts=[part],
-            scale=round(rng.uniform(1.1, 2.0), 2),
+            scale=round(generator.uniform(1.1, 2.0), 2),
             cast_shadows=False,
         )
 
@@ -523,7 +523,7 @@ def build_props(level):
 def build_decals(level):
     stain = "engine://textures/city_alley/damp_stain"
     grime = "engine://decals/grime_stain"
-    rng = random.Random(31)
+    generator = random.Random(31)
     for x, z, width, length in (
         (0.1, 7.2, 3.2, 4.2),
         (-0.6, 2.6, 3.0, 3.4),
@@ -535,7 +535,7 @@ def build_decals(level):
         level.decal(
             stain,
             [x, 0.0, z],
-            [-90.0, rng.uniform(0, 360), 0.0],
+            [-90.0, generator.uniform(0, 360), 0.0],
             [width, length, 0.12],
             [0.03, 0.03, 0.03],
             0.45,
