@@ -138,7 +138,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **파티클**: 저작 컴포넌트는 `world`에, 스폰과 수명은 `render_extract`에 있습니다.
   파티클 하나하나는 GPU에만 있는 표시용이라 저장·네트워크·결정성 대상이 아닙니다.
   한 번 터지는 효과도 엔티티입니다.
-  만드는 순서: [PARTICLE_EFFECTS.md](PARTICLE_EFFECTS.md).
+  만드는 순서는 `scripts/capture/particle_preview.py` 머리말에 있습니다.
 
 ### 3.3 `plana::world` (ECS)
 - **무엇이 ECS인가**: 씬에 저장되거나, 월드 좌표가 있거나, 많이 생기고 사라지는 게임 객체입니다.
@@ -185,7 +185,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **광원 물리 단위**: 방향광 lux, 점·스포트 루멘, 하늘 cd/m², 노출은 카메라 EV100입니다.
   장면이 어둡거나 밝으면 광원 값이 아니라 카메라 노출을 고칩니다.
   자동 노출(기본 켜짐)은 한도 안에서 `Exposure`의 EV100 변경을 상쇄하므로, 이때는 `PostProcess`의 노출 보정(`exposure_compensation_ev`)을 고칩니다.
-  전후 비교: [LOOKDEV.md](LOOKDEV.md).
+  룩을 바꾸면 `scripts/capture/lookdev_capture.py`로 전후를 비교합니다.
 - **에셋** (`plana::asset`): CPU 쪽 로딩만 하고 GPU 업로드는 `render`가 하므로, GPU 없는 서버도 같은 경로로 읽습니다.
 - **디버그 드로우**: 시뮬레이션 모듈은 `render`를 부르지 않고 `world::DebugDrawBuffer`를 채웁니다.
 - **월드 스트리밍** (예정 M26): 그리드 셀 단위 비동기 로드와 HLOD입니다.
@@ -233,6 +233,8 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   카메라 리그는 `Target`이 비어 있으면 자기 슬롯의 캐릭터를 따라가므로 리스폰 때 다시 잇지 않습니다.
 - **상호작용** (`plana/gameplay/Interaction.h`): 엔진이 후보, 거리·가림, 점유, 지속 시간을 검증하고, 게임은 `InteractorAffordances`로 조건을 얹고 `InteractionMessage`로 결과를 받습니다.
 - **키 바인딩**: 엔진은 자유 카메라(`FreeCamera`)와 UI(`Ui`) 키만 정하고, 게임 키는 게임이 `game://config/input_bindings.json`에 적습니다.
+  엔진 동작 이름은 `fly_`·`ui_`로 시작해 게임 동작 이름과 겹치지 않습니다.
+  Editor에서 플레이 중 게임 화면이 입력을 잡고 있으면 `Esc`와 `F1`~`F12`까지 모두 게임 키이고, Editor는 `Shortcuts.h`의 `WhileGameHasInput` 키만 받습니다.
   화면의 키 안내는 문구에 키 이름을 적지 않고 `InputPrompt` 노드(액션 이름)로 그립니다.
 - **플레이어 설정**: 설정 화면에서 고르는 값은 세이브·튜닝과 따로 `save://settings.json`에 있고 요청으로만 바꿉니다.
   그래픽 품질은 `render` 튜닝을 고치지 않고 그 위에 상한만 씌웁니다.
@@ -310,7 +312,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | 새 게임 | `scripts/dev/new_game.py <이름>` |
 | 성능 게이트 (`windows-release`) | `scripts/capture/benchmark.ps1` |
 | 시스템별 프레임 시간 (`windows-profile`) | Tracy 프로파일러를 실행 중인 `plana.exe`에 연결 |
-| 룩데브 전후 비교 | `scripts/capture/lookdev_capture.py`, `lookdev_compare.py` ([LOOKDEV.md](LOOKDEV.md)) |
+| 룩데브 전후 비교 | `scripts/capture/lookdev_capture.py`, `lookdev_compare.py` |
 | 파티클 미리보기 | `scripts/capture/particle_preview.py` |
 | 오프라인 영상 → MP4 | `plana --scene <씬> --write-movie <폴더> --frames <N>`, `scripts/capture/encode_movie.py <폴더>` |
 | 실시간 창 녹화 (소리 포함) | `scripts/capture/record_realtime.ps1` |

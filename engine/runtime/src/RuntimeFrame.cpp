@@ -280,14 +280,16 @@ void Runtime::LatchFrameInput(platform::InputFrame& Input, const FrameClock& Clo
 
     UpdateMouseLock(Input);
     const bool MouseLocked = Self->PlatformLayer.IsMouseLocked();
+    const world::EntityId Camera = UpdateActiveCamera();
     const bool FreeCameraLooking = Self->FreeCameraEnabled &&
+        Self->ActiveWorld.Has<world::FreeFlyCameraComponent>(Camera) &&
         platform::InputActionMap::IsContextActionDown(
                                        Self->ActiveWorld.GetTuning<platform::InputBindingsParams>(),
                                        platform::FreeCameraInputContext,
-                                       "look"_id,
+                                       "fly_look"_id,
                                        Input
         );
-    Self->Latch.Accumulate(Input, !InputSuppressed && (Input.Injected || MouseLocked || FreeCameraLooking));
+    Self->Latch.Accumulate(Input, !InputSuppressed && (Input.Injected || MouseLocked));
 
     if (FreeCameraLooking) {
         Self->AccumulatedLookDelta += Input.LookDelta;
@@ -297,7 +299,6 @@ void Runtime::LatchFrameInput(platform::InputFrame& Input, const FrameClock& Clo
         Self->RightMouseLooking = false;
     }
 
-    (void)UpdateActiveCamera();
     if (!Clock.Deterministic && Self->FreeCameraEnabled && !InputSuppressed) {
         platform::InputFrame CameraInput = Input;
         if (!Self->RightMouseLooking) {

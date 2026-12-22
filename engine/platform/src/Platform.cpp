@@ -648,12 +648,15 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
                 case SDL_EVENT_KEY_UP: {
                     const bool Down = (Event.type == SDL_EVENT_KEY_DOWN);
                     const bool Pressed = Down && !Event.key.repeat;
-                    if (Pressed &&
-                        (Event.key.scancode == SDL_SCANCODE_PRINTSCREEN || Event.key.scancode == SDL_SCANCODE_F12)) {
+                    if (Pressed && Event.key.scancode == SDL_SCANCODE_PRINTSCREEN) {
                         Impl->ScreenshotKeyPressed = true;
                     }
-                    if (Pressed && Event.key.scancode == SDL_SCANCODE_F11 && Impl->FullScreenKeyEnabled) {
-                        (void)SetWindowFullScreen(!IsWindowFullScreen());
+                    if (Down && Event.key.scancode == SDL_SCANCODE_RETURN && (Event.key.mod & SDL_KMOD_ALT) != 0 &&
+                        Impl->FullScreenKeyEnabled) {
+                        if (Pressed) {
+                            (void)SetWindowFullScreen(!IsWindowFullScreen());
+                        }
+                        break;
                     }
                     Impl->RecordKeyEvent(Event.key, Down, Frame);
                     break;

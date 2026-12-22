@@ -57,7 +57,7 @@ void Runtime::FocusViewerCamera(const core::WorldPosition64& Center, f32 RadiusM
 void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaSec) {
     const auto& Bindings = Self->ActiveWorld.GetTuning<platform::InputBindingsParams>();
     const bool RightMouseHeld =
-        platform::InputActionMap::IsContextActionDown(Bindings, platform::FreeCameraInputContext, "look"_id, Input);
+        platform::InputActionMap::IsContextActionDown(Bindings, platform::FreeCameraInputContext, "fly_look"_id, Input);
     const core::Vec2 MoveVector =
         platform::InputActionMap::EvaluateContextMoveVector(Bindings, platform::FreeCameraInputContext, Input);
     const bool AscendHeld = RightMouseHeld &&
@@ -84,7 +84,12 @@ void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaS
     auto Transform = *Current;
     const auto& Controls = *InputControls;
     f32 Speed = Controls.MoveSpeedMps;
-    if (platform::InputActionMap::IsContextActionDown(Bindings, platform::FreeCameraInputContext, "sprint"_id, Input)) {
+    if (platform::InputActionMap::IsContextActionDown(
+            Bindings,
+            platform::FreeCameraInputContext,
+            "fly_fast"_id,
+            Input
+        )) {
         Speed *= Controls.SprintMultiplier;
     }
 

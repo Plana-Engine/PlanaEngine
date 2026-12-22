@@ -119,12 +119,6 @@ TEST_CASE("Input bindings read move, actions and axes and reject malformed bindi
             PatchError(Bindings, R"({"contexts": {"Walk": {"actions": {"jump": ["Spacebar"]}}}})")
                 .find("unknown KeyCode \"Spacebar\"") != std::string::npos
         );
-        for (const char* Key : {"F1", "F5", "F12"}) {
-            INFO(Key);
-            const std::string Patch =
-                std::string(R"({"contexts": {"Walk": {"actions": {"menu": [")") + Key + R"("]}}}})";
-            CHECK(PatchError(Bindings, Patch).find("games do not bind function keys") != std::string::npos);
-        }
         CHECK(
             PatchError(Bindings, R"({"contexts": {"Walk": {"axes": {"zoom": {"min_value": 1.0}}}}})")
                 .find("min_value") != std::string::npos
@@ -171,7 +165,29 @@ TEST_CASE("Input bindings describe their nested values in the JSON schema", "[in
         HasF5 = HasF5 || Name == "F5";
     }
     CHECK(HasSpace);
-    CHECK_FALSE(HasF5);
+    CHECK(HasF5);
+}
+
+TEST_CASE("A game binds function keys like any other key", "[input]") {
+    using namespace plana;
+    platform::InputBindingsParams Bindings{};
+    REQUIRE(PatchError(Bindings, R"({"contexts": {"Default": {"actions": {"map": ["F1", "F12"]}}}})") == "<accepted>");
+    platform::InputFrame Frame{};
+    Frame.SetKeyDown(platform::KeyCode::F12, true);
+    platform::InputActionMap ActionMap;
+    CHECK(ActionMap.Evaluate(Bindings, 1, Frame).IsActionDown("map"_id));
+}
+
+TEST_CASE("Engine input actions have names of their own that no game action shares", "[input]") {
+    using namespace plana;
+    const platform::InputBindingsParams Bindings{};
+    for (const auto& [ContextName, Context] : Bindings.Contexts) {
+        for (const auto& [ActionName, Keys] : Context.Actions) {
+            INFO(ContextName.GetText() << "/" << ActionName.GetText() << " has " << Keys.Keys.size() << " keys");
+            const std::string_view Prefix = ContextName == platform::UiInputContext ? "ui_" : "fly_";
+            CHECK(ActionName.GetText().starts_with(Prefix));
+        }
+    }
 }
 
 TEST_CASE("InputActionMap synthetic axis input refuses values it cannot produce", "[input][agent]") {
