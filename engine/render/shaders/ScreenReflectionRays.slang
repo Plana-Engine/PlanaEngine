@@ -38,9 +38,7 @@ ReflectionOutput TraceSceneReflection(GpuSceneGlobals Globals, ReflectionRay Ref
     Ray.TMin = 0.0;
     Ray.TMax = GiMissDistance;
     RayQuery<RAY_FLAG_NONE> Query;
-    Query.TraceRayInline(SceneAccelerationStructure, RAY_FLAG_NONE, SceneRayMask, Ray);
-    while (Query.Proceed()) {
-    }
+    TraceScene(Globals, Ray, Query);
     if (Query.CommittedStatus() != COMMITTED_TRIANGLE_HIT) {
         ReflectionOutput Sky;
         Sky.Color = float4(SampleReflectedSky(Globals, Reflection, Ray.Direction), 1.0);
@@ -51,7 +49,8 @@ ReflectionOutput TraceSceneReflection(GpuSceneGlobals Globals, ReflectionRay Ref
     ReflectionOutput Out;
     Out.HitDistance = Query.CommittedRayT();
     Out.Color.a = 1.0;
-    Out.Color.rgb = ShadeHit(Globals, Ray.Direction, ReflectionTextureLod, Query.CommittedInstanceID() + Query.CommittedGeometryIndex(),
+    Out.Color.rgb = ShadeHit(Globals, Ray.Direction, ReflectionTextureLod,
+                             Query.CommittedInstanceID() + Query.CommittedGeometryIndex(),
                     Query.CommittedPrimitiveIndex(), Query.CommittedTriangleBarycentrics(), BackFace);
     return Out;
 }

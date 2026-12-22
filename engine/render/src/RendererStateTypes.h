@@ -370,6 +370,7 @@ struct RayMeshSlice {
     u32 FirstIndex = 0;
     u32 IndexCount = 0;
     i32 BaseVertex = 0;
+    bool AlphaMask = false;
 
     auto operator<=>(const RayMeshSlice&) const = default;
 };

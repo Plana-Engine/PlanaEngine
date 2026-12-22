@@ -49,13 +49,12 @@ void TraceMain(uint3 ThreadId : SV_DispatchThreadID) {
         Ray.Direction = Direction;
         Ray.TMin = 0.0;
         Ray.TMax = GiMissDistance;
-        Query.TraceRayInline(SceneAccelerationStructure, RAY_FLAG_NONE, SceneRayMask, Ray);
-        while (Query.Proceed()) {
-        }
+        TraceScene(Globals, Ray, Query);
         if (Query.CommittedStatus() == COMMITTED_TRIANGLE_HIT) {
             float HitDistance = Query.CommittedRayT();
             bool BackFace;
-            float3 Radiance = ShadeHit(Globals, Direction, GiTextureLod, Query.CommittedInstanceID() + Query.CommittedGeometryIndex(),
+            float3 Radiance = ShadeHit(Globals, Direction, GiTextureLod,
+                                       Query.CommittedInstanceID() + Query.CommittedGeometryIndex(),
                                        Query.CommittedPrimitiveIndex(), Query.CommittedTriangleBarycentrics(),
                                        BackFace);
             Result = BackFace ? float4(0.0, 0.0, 0.0, -0.2 * HitDistance) : float4(Radiance, HitDistance);

@@ -361,6 +361,8 @@ struct BottomLevelGeometry {
     u32 VertexCount = 0;
     u64 IndexOffsetBytes = 0;
     u32 IndexCount = 0;
+    // A ray stops at opaque triangles by itself; for the others the shader decides at each one it meets.
+    bool Opaque = true;
 };
 
 struct BottomLevelDescription {

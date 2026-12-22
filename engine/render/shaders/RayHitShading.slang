@@ -20,16 +20,44 @@ uint LoadIndex(GpuSceneGlobals Globals, uint Index) {
     return GiUintBuffers[NonUniformResourceIndex(Globals.IndexBufferBindless)][Index];
 }
 
-bool IsOccluded(float3 Origin, float3 Direction, float Distance) {
+// Whether a ray stops at a triangle of a cut-out material, by the same test as the rasterized passes.
+bool IsSolidAt(GpuSceneGlobals Globals, uint InstanceIndex, uint PrimitiveIndex, float2 Barycentrics) {
+    GpuInstanceData Instance = InstanceBuffers[NonUniformResourceIndex(Globals.InstanceBufferBindless)][InstanceIndex];
+    GpuMaterialData Material =
+        MaterialBuffers[NonUniformResourceIndex(Globals.MaterialBufferBindless)][Instance.MaterialIndex];
+    const uint FirstIndex = Instance.FirstIndex + PrimitiveIndex * 3u;
+    const uint3 Indices = uint3(LoadIndex(Globals, FirstIndex), LoadIndex(Globals, FirstIndex + 1u),
+                                LoadIndex(Globals, FirstIndex + 2u));
+    const uint3 Vertices = uint3(int3(Indices) + Instance.BaseVertex);
+    const float2 Uv = LoadVertexUv(Globals, Vertices.x) * (1.0 - Barycentrics.x - Barycentrics.y) +
+                      LoadVertexUv(Globals, Vertices.y) * Barycentrics.x +
+                      LoadVertexUv(Globals, Vertices.z) * Barycentrics.y;
+    const float Alpha = BindlessTextures[NonUniformResourceIndex(Material.AlbedoBindlessIndex)]
+                            .SampleLevel(Uv * Instance.UvScale, 0.0)
+                            .a *
+                        Material.BaseColorFactor.a * Instance.TintColor.a;
+    return Alpha >= Material.GetAlphaCutoff();
+}
+
+void TraceScene<let Flags : uint>(GpuSceneGlobals Globals, RayDesc Ray, inout RayQuery<Flags> Query) {
+    Query.TraceRayInline(SceneAccelerationStructure, RAY_FLAG_NONE, SceneRayMask, Ray);
+    while (Query.Proceed()) {
+        if (Query.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE &&
+            IsSolidAt(Globals, Query.CandidateInstanceID() + Query.CandidateGeometryIndex(),
+                      Query.CandidatePrimitiveIndex(), Query.CandidateTriangleBarycentrics())) {
+            Query.CommitNonOpaqueTriangleHit();
+        }
+    }
+}
+
+bool IsOccluded(GpuSceneGlobals Globals, float3 Origin, float3 Direction, float Distance) {
     RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> Query;
     RayDesc Ray;
     Ray.Origin = Origin;
     Ray.Direction = Direction;
     Ray.TMin = 0.0;
     Ray.TMax = Distance;
-    Query.TraceRayInline(SceneAccelerationStructure, RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH, SceneRayMask, Ray);
-    while (Query.Proceed()) {
-    }
+    TraceScene(Globals, Ray, Query);
     return Query.CommittedStatus() == COMMITTED_TRIANGLE_HIT;
 }
 
@@ -61,7 +89,8 @@ float3 EvaluateDirectIrradiance(GpuSceneGlobals Globals, float3 P, float3 N) {
     float3 Sum = float3(0.0, 0.0, 0.0);
     float3 SunL = normalize(Globals.SunDirectionAndIntensity.xyz);
     float SunNdotL = dot(N, SunL);
-    if (Globals.SunDirectionAndIntensity.w > 0.0 && SunNdotL > 0.0 && !IsOccluded(Origin, SunL, GiMissDistance)) {
+    if (Globals.SunDirectionAndIntensity.w > 0.0 && SunNdotL > 0.0 &&
+        !IsOccluded(Globals, Origin, SunL, GiMissDistance)) {
         Sum += Globals.SunColorAndIblIntensity.rgb * (Globals.SunDirectionAndIntensity.w * SunNdotL);
     }
     for (uint LightIndex = 0u; LightIndex < Globals.LocalLightCount; ++LightIndex) {
@@ -76,7 +105,7 @@ float3 EvaluateDirectIrradiance(GpuSceneGlobals Globals, float3 P, float3 N) {
             continue;
         }
         float LightDistance = length(Light.PositionAndRange.xyz - Origin);
-        if (!IsOccluded(Origin, L, max(LightDistance - ShadowRayBias, 0.0))) {
+        if (!IsOccluded(Globals, Origin, L, max(LightDistance - ShadowRayBias, 0.0))) {
             Sum += Radiance * NdotL;
         }
     }

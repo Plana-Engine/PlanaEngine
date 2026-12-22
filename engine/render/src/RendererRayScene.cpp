@@ -65,6 +65,7 @@ rhi::AccelerationStructureHandle Renderer::ImplState::FindOrBuildRayMesh(
                 .VertexCount = VertexCapacity - static_cast<u32>(Slice.BaseVertex),
                 .IndexOffsetBytes = static_cast<u64>(Slice.FirstIndex) * sizeof(u32),
                 .IndexCount = Slice.IndexCount,
+                .Opaque = !Slice.AlphaMask,
             }
         );
     }
@@ -129,7 +130,8 @@ bool Renderer::ImplState::PrepareRayScene(const FrameState& F) {
                 RayMeshSlice{
                     .FirstIndex = F.CpuInstances[Index].FirstIndex,
                     .IndexCount = F.CpuInstances[Index].IndexCount,
-                    .BaseVertex = F.CpuInstances[Index].BaseVertex
+                    .BaseVertex = F.CpuInstances[Index].BaseVertex,
+                    .AlphaMask = AssetCache.IsMaterialAlphaMask(F.CpuInstances[Index].MaterialIndex),
                 }
             );
         }

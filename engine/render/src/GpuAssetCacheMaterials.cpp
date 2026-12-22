@@ -228,6 +228,13 @@ bool GpuAssetCache::IsMaterialAlphaBlend(u32 MaterialIndex) const noexcept {
     return (Impl->MaterialCpuTable[MaterialIndex].MaterialFlags & interop::MaterialFlagAlphaBlend) != 0u;
 }
 
+bool GpuAssetCache::IsMaterialAlphaMask(u32 MaterialIndex) const noexcept {
+    if (!IsInitialized() || MaterialIndex >= Impl->MaterialCpuTable.size()) {
+        return false;
+    }
+    return (Impl->MaterialCpuTable[MaterialIndex].MaterialFlags & interop::MaterialFlagAlphaMask) != 0u;
+}
+
 void GpuAssetCache::SetMaterialOverrides(std::shared_ptr<const MaterialOverrideMap> Overrides) noexcept {
     Impl->MaterialOverrides = std::move(Overrides);
 }

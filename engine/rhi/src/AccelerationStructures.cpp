@@ -34,7 +34,7 @@ namespace {
     VkAccelerationStructureGeometryKHR Result{};
     Result.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_KHR;
     Result.geometryType = VK_GEOMETRY_TYPE_TRIANGLES_KHR;
-    Result.flags = VK_GEOMETRY_OPAQUE_BIT_KHR;
+    Result.flags = Geometry.Opaque ? VK_GEOMETRY_OPAQUE_BIT_KHR : 0;
     VkAccelerationStructureGeometryTrianglesDataKHR& Triangles = Result.geometry.triangles;
     Triangles.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_TRIANGLES_DATA_KHR;
     Triangles.vertexFormat = VK_FORMAT_R32G32B32_SFLOAT;
