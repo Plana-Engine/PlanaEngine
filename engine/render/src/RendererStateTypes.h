@@ -438,7 +438,16 @@ struct GiVolumeKey {
     bool operator==(const GiVolumeKey&) const = default;
 };
 
+struct ProbeGiAtlas {
+    rhi::TextureHandle Texture{};
+    u32 Bindless = rhi::Device::InvalidBindlessIndex;
+    rhi::ResourceState State = rhi::ResourceState::Undefined;
+    u32 Rows = 0;
+};
+
 struct ProbeGiState {
+    ProbeGiAtlas IrradianceAtlas{};
+    ProbeGiAtlas DistanceAtlas{};
     ProbeGiBuffer Irradiance{};
     ProbeGiBuffer Distance{};
     ProbeGiBuffer ProbeStates{};
@@ -618,6 +627,8 @@ struct FrameState {
     RenderGraphBufferHandle RenderGraphGiProbeStates{};
     RenderGraphBufferHandle RenderGraphGiRays{};
     RenderGraphBufferHandle RenderGraphGiVolumes{};
+    RenderGraphTextureHandle RenderGraphGiIrradianceAtlas{};
+    RenderGraphTextureHandle RenderGraphGiDistanceAtlas{};
 };
 
 struct ActiveMorphRange {

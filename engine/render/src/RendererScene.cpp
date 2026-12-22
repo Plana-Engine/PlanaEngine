@@ -1015,8 +1015,8 @@ void Renderer::ImplState::DeclarePbrGeometryReads(const FrameState& F, RenderGra
     }
     if (F.RenderGraphGiIrradiance.IsValid()) {
         Builder.ReadBuffer(F.RenderGraphGiVolumes, rhi::ResourceState::ShaderRead);
-        Builder.ReadBuffer(F.RenderGraphGiIrradiance, rhi::ResourceState::ShaderRead);
-        Builder.ReadBuffer(F.RenderGraphGiDistance, rhi::ResourceState::ShaderRead);
+        Builder.ReadTexture(F.RenderGraphGiIrradianceAtlas, rhi::ResourceState::ShaderRead);
+        Builder.ReadTexture(F.RenderGraphGiDistanceAtlas, rhi::ResourceState::ShaderRead);
         Builder.ReadBuffer(F.RenderGraphGiProbeStates, rhi::ResourceState::ShaderRead);
     }
 }

@@ -281,9 +281,9 @@ public struct GpuSceneGlobals {
     public uint ExposureBufferBindless;
     public uint CascadeCasterMapBindless[4];
     public uint LocalCasterMapBindless;
-    public uint CasterReserved0;
-    public uint CasterReserved1;
-    public uint CasterReserved2;
+    public uint GiIrradianceAtlasBindless;
+    public uint GiDistanceAtlasBindless;
+    public uint Reserved0;
 
     public float4 PatternOriginAndTime;
 

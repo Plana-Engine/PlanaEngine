@@ -85,6 +85,9 @@ struct RendererShaders {
     rhi::ShaderHandle GiIrradianceBlendCs{};
     rhi::ShaderHandle GiDistanceBlendCs{};
     rhi::ShaderHandle GiRelocateCs{};
+    rhi::ShaderHandle GiAtlasVs{};
+    rhi::ShaderHandle GiIrradianceAtlasFs{};
+    rhi::ShaderHandle GiDistanceAtlasFs{};
 };
 
 struct RendererPipelines {
@@ -153,6 +156,8 @@ struct RendererPipelines {
     rhi::ComputePipelineHandle GiIrradianceBlendPipeline{};
     rhi::ComputePipelineHandle GiDistanceBlendPipeline{};
     rhi::ComputePipelineHandle GiRelocatePipeline{};
+    rhi::GraphicsPipelineHandle GiIrradianceAtlasPipeline{};
+    rhi::GraphicsPipelineHandle GiDistanceAtlasPipeline{};
 };
 
 struct ShaderRecipe {

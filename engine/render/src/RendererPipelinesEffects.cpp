@@ -174,6 +174,30 @@ std::vector<ShaderRecipe> EffectsShaderRecipes() {
             &Shaders::GiDistanceBlendCs
         ),
         RayQueryStage("ProbeGiUpdate", "ProbeGiUpdate.slang", "RelocateMain", "GiRelocateCS", &Shaders::GiRelocateCs),
+        Stage(
+            "ProbeGiAtlas",
+            "ProbeGiAtlas.slang",
+            "VertexMain",
+            ShaderStage::Vertex,
+            "GiAtlasVS",
+            &Shaders::GiAtlasVs
+        ),
+        Stage(
+            "ProbeGiAtlas",
+            "ProbeGiAtlas.slang",
+            "IrradianceMain",
+            ShaderStage::Fragment,
+            "GiIrradianceAtlasFS",
+            &Shaders::GiIrradianceAtlasFs
+        ),
+        Stage(
+            "ProbeGiAtlas",
+            "ProbeGiAtlas.slang",
+            "DistanceMain",
+            ShaderStage::Fragment,
+            "GiDistanceAtlasFS",
+            &Shaders::GiDistanceAtlasFs
+        ),
     };
 }
 
@@ -298,6 +322,24 @@ std::vector<PipelineRecipe> EffectsPipelineRecipes() {
         RayQueryCompute("GiDistanceBlendPipeline", &Pipes::GiDistanceBlendPipeline, &Shaders::GiDistanceBlendCs)
     );
     Out.push_back(RayQueryCompute("GiRelocatePipeline", &Pipes::GiRelocatePipeline, &Shaders::GiRelocateCs));
+    Out.push_back(Graphics("GiIrradianceAtlasPipeline", &Pipes::GiIrradianceAtlasPipeline, [](const Shaders& S) {
+        return FullscreenDescription(
+            S.GiAtlasVs,
+            S.GiIrradianceAtlasFs,
+            GiIrradianceAtlasFormat,
+            sizeof(GiPushConstants),
+            "GiIrradianceAtlasPipeline"
+        );
+    }));
+    Out.push_back(Graphics("GiDistanceAtlasPipeline", &Pipes::GiDistanceAtlasPipeline, [](const Shaders& S) {
+        return FullscreenDescription(
+            S.GiAtlasVs,
+            S.GiDistanceAtlasFs,
+            GiDistanceAtlasFormat,
+            sizeof(GiPushConstants),
+            "GiDistanceAtlasPipeline"
+        );
+    }));
     return Out;
 }
 

@@ -1,5 +1,6 @@
 import PbrCommon;
 
+[[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuSceneGlobals> SceneGlobalsBuffers[];
 [[vk::binding(1, 0)]] RWStructuredBuffer<float4> GiFloat4WriteBuffers[];
 [[vk::binding(1, 0)]] RWStructuredBuffer<float2> GiFloat2WriteBuffers[];

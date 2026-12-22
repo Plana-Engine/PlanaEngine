@@ -132,6 +132,8 @@ void Renderer::ImplState::StoreFinalResourceStates(const FrameState& F) {
         StoreIfUsed(F.RenderGraphCascadeCasterMaps[Index], Shadows.CascadeCasterMaps[Index].State);
     }
     StoreIfUsed(F.RenderGraphLocalCasterMap, Shadows.LocalCasterMap.State);
+    StoreIfUsed(F.RenderGraphGiIrradianceAtlas, ProbeGi.IrradianceAtlas.State);
+    StoreIfUsed(F.RenderGraphGiDistanceAtlas, ProbeGi.DistanceAtlas.State);
     if (F.RenderGraphLdrTemporary != F.RenderGraphViewportColor) {
         StoreIfUsed(F.RenderGraphLdrTemporary, Targets.LdrTemporaryState);
     }

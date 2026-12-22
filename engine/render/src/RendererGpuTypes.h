@@ -70,6 +70,8 @@ inline constexpr rhi::Format PrepassNormalRoughnessFormat = rhi::Format::RGBA16F
 // Caster maps hold a character id in one 8-bit channel; zero means no character.
 inline constexpr rhi::Format CasterMapFormat = rhi::Format::R8Unorm;
 inline constexpr u32 MaxShadowCharacterId = 255u;
+inline constexpr rhi::Format GiIrradianceAtlasFormat = rhi::Format::RGBA16Float;
+inline constexpr rhi::Format GiDistanceAtlasFormat = rhi::Format::RG16Float;
 inline constexpr rhi::Format ScreenReflectionFormat = rhi::Format::RGBA16Float;
 
 struct GpuSceneGlobals {
@@ -180,9 +182,9 @@ struct GpuSceneGlobals {
         rhi::Device::InvalidBindlessIndex,
     };
     u32 LocalCasterMapBindless = rhi::Device::InvalidBindlessIndex;
-    u32 CasterReserved0 = 0;
-    u32 CasterReserved1 = 0;
-    u32 CasterReserved2 = 0;
+    u32 GiIrradianceAtlasBindless = rhi::Device::InvalidBindlessIndex;
+    u32 GiDistanceAtlasBindless = rhi::Device::InvalidBindlessIndex;
+    u32 Reserved0 = 0;
 
     core::Vec4 PatternOriginAndTime{0.0f, 0.0f, 0.0f, 0.0f};
 };

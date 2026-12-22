@@ -312,6 +312,13 @@ struct Renderer::ImplState {
     [[nodiscard]] bool EnsureProbeGiTopLevel(u32 InstanceCount);
     [[nodiscard]] rhi::AccelerationStructureHandle FindOrCreateGiBottomLevel(const GiMeshSlice& Slice);
     void ReleaseProbeGiBottomLevels();
+    [[nodiscard]] bool EnsureProbeGiAtlas(
+        ProbeGiAtlas& Atlas,
+        u32 Rows,
+        u32 TexelsPerProbe,
+        rhi::Format PixelFormat,
+        const char* Name
+    );
     void AddProbeGiPasses(FrameState& F);
     void AddOpaquePass(FrameState& F);
     void DrawIndirectView(
