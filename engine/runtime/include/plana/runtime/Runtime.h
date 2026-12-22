@@ -134,6 +134,7 @@ struct RuntimeConfig {
     std::string SaveDirectory;
     bool AllowPhysicalPaths = true;
     bool EnableHotReload = true;
+    bool KeepRewindKeyframes = true;
     std::optional<u32> HotReloadPollIntervalMs;
     std::optional<bool> EnableShaderHotReload{};
     std::string ShaderSearchDirectory{};

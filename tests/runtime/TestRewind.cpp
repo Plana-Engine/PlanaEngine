@@ -283,3 +283,24 @@ TEST_CASE(
     PlayFrames(Engine, 300, 300);
     CHECK(Engine.ComputeSimulationStateHash() == HashAt600);
 }
+
+TEST_CASE(
+    "Without keyframes rewind replays from the scene start and ends at the same state",
+    "[runtime][replay][rewind][snapshot][slow]"
+) {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const auto RewindAfterPlay = [](bool KeepRewindKeyframes) {
+        test::ThirdPersonSampleSession Session(test::SampleSessionStart::BeforeFirstTick, KeepRewindKeyframes);
+        REQUIRE(Session.Initialized);
+        runtime::Runtime& Engine = Session.Engine;
+        PlayFrames(Engine, 0, 240);
+        core::Result<core::Json> Started = Engine.RewindTo(200.0 * Engine.GetConfig().GetFixedTimestepSec());
+        REQUIRE(Started);
+        for (i32 Frame = 0; Frame < 1000 && Engine.GetRewindTimeline().Seeking; ++Frame) {
+            REQUIRE(Engine.StepFrames(1) == 1u);
+        }
+        CHECK(Started->Contains("from_keyframe_sec") == KeepRewindKeyframes);
+        return Engine.ComputeSimulationStateHash();
+    };
+    CHECK(RewindAfterPlay(false) == RewindAfterPlay(true));
+}
