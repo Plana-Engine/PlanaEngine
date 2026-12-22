@@ -469,7 +469,7 @@ TEST_CASE(
 ) {
     YardEditor Yard;
     const core::Json AsInFile = Yard.Capture();
-    std::vector<const char*> Picked;
+    const char* Picked = nullptr;
     SECTION("changed, added and removed fields and the name") {
         Yard.Move(LampUuid, 4.0, Yard.Chat);
         (void)Yard.Run(
@@ -480,15 +480,15 @@ TEST_CASE(
              {"remove_components", {"PointLight"}}},
             Yard.Chat
         );
-        Picked = {LampUuid};
+        Picked = LampUuid;
     }
     SECTION("a deleted parent returns with its children") {
         (void)Yard.Run("entity_despawn", {{"uuid", PostUuid}}, Yard.Person);
-        Picked = {PostUuid};
+        Picked = PostUuid;
     }
     SECTION("a deleted child returns with its parent") {
         (void)Yard.Run("entity_despawn", {{"uuid", PostUuid}}, Yard.Person);
-        Picked = {LampUuid};
+        Picked = LampUuid;
     }
     SECTION("a file entity moved under a new one goes back to its own parent") {
         constexpr const char* FenceUuid = "018f3a10-0000-4000-8000-0000000000d3";
@@ -498,14 +498,11 @@ TEST_CASE(
             {{"uuid", LampUuid}, {"components", {{"ChildOf", {{"parent", FenceUuid}}}}}},
             Yard.Person
         );
-        Picked = {FenceUuid};
+        Picked = FenceUuid;
     }
     const core::Json Edited = Yard.Capture();
-    core::Json Uuids = core::Json::MakeArray();
-    for (const char* const Uuid : Picked) {
-        Uuids.PushBack(Uuid);
-    }
-    (void)Yard.Run("scene_discard", {{"uuids", std::move(Uuids)}}, Yard.Person);
+    REQUIRE(Picked != nullptr);
+    (void)Yard.Run("scene_discard", {{"uuids", {Picked}}}, Yard.Person);
     CHECK(Yard.Capture() == AsInFile);
     CHECK(Yard.Engine.GetSceneEdits().IsEmpty());
     (void)Yard.Run("edit_undo", core::Json::MakeObject(), Yard.Person);
