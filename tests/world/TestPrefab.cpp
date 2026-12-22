@@ -161,8 +161,8 @@ TEST_CASE("Prefab: a broken prefab is refused as a whole with the reason", "[wor
     }
     SECTION("uuids") {
         plana::core::Json Prefab = MakeGunPrefab();
-        REQUIRE(Prefab["entities"][2].Erase("uuid"));
-        REQUIRE(Prefab["entities"][2].Erase("name"));  // a named entity's uuid comes from its name
+        Prefab["entities"][2].Erase("uuid");
+        Prefab["entities"][2].Erase("name");  // a named entity's uuid comes from its name
         CHECK_THAT(ReadError(Prefab), ContainsSubstring("uuid"));
         Prefab = MakeGunPrefab();
         Prefab["entities"][2]["uuid"] = "not-a-uuid";
@@ -173,7 +173,7 @@ TEST_CASE("Prefab: a broken prefab is refused as a whole with the reason", "[wor
     }
     SECTION("hierarchy") {
         plana::core::Json Prefab = MakeGunPrefab();
-        REQUIRE(Prefab["entities"][1]["components"].Erase("ChildOf"));
+        Prefab["entities"][1]["components"].Erase("ChildOf");
         CHECK_THAT(ReadError(Prefab), ContainsSubstring("exactly one root"));
         Prefab = MakeGunPrefab();
         Prefab["entities"][1]["components"]["ChildOf"]["parent"] = OutsideUuid;
@@ -257,7 +257,7 @@ TEST_CASE("Prefab: reading a file names the path in every error", "[world][prefa
         std::ofstream(Content.Path / "prefabs" / "gun.prefab.json") << plana::core::ToCompactJsonText(MakeGunPrefab());
         std::ofstream(Content.Path / "prefabs" / "broken.prefab.json") << "{ not json";
         plana::core::Json Unparented = MakeGunPrefab();
-        REQUIRE(Unparented["entities"][1]["components"].Erase("ChildOf"));
+        Unparented["entities"][1]["components"].Erase("ChildOf");
         std::ofstream(Content.Path / "prefabs" / "two_roots.prefab.json") << plana::core::ToCompactJsonText(Unparented);
     }
     plana::platform::VirtualFileSystem Vfs;

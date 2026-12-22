@@ -723,7 +723,7 @@ TEST_CASE("World generational Clear, transactional component patches, and custom
         WorldB.Set(LoadedHero, Edited);
     }
     plana::core::Json EditedScene = SavedScene;
-    REQUIRE(EditedScene["entities"][0]["components"]["QuestMarker"].Erase("trigger_radius"));
+    EditedScene["entities"][0]["components"]["QuestMarker"].Erase("trigger_radius");
     EditedScene["entities"][0]["components"]["QuestMarker"]["quest_stage"] = 7;
     REQUIRE(plana::world::SceneSerializer::HotReloadFromJson(WorldB, EditedScene, &SavedScene));
     REQUIRE(WorldB.Get<QuestMarkerComponent>(LoadedHero).QuestStage == 7);

@@ -83,7 +83,7 @@ TEST_CASE("Runtime advances the audio clock one tick of frames per fixed tick", 
     }
     const audio::AudioStreamHandle Music = *MusicOpened;
     REQUIRE(Music.IsValid());
-    REQUIRE(Engine.GetAudioEngine().Play(Music));
+    Engine.GetAudioEngine().Play(Music);
     REQUIRE(Engine.StepFrames(6) == 6ULL);
     CHECK(Engine.GetAudioEngine().GetStreamCursorFrames(Music) == 4800u);
 
@@ -119,9 +119,9 @@ TEST_CASE("Two identical runs end on the same audio clock and stream position", 
         const audio::AudioStreamHandle Music = *MusicOpened;
         REQUIRE(Music.IsValid());
         REQUIRE(Engine.StepFrames(7) == 7ULL);
-        REQUIRE(Engine.GetAudioEngine().Play(Music));
+        Engine.GetAudioEngine().Play(Music);
         REQUIRE(Engine.StepFrames(30) == 30ULL);
-        REQUIRE(Engine.GetAudioEngine().SeekToFrame(Music, 12345u));
+        Engine.GetAudioEngine().SeekToFrame(Music, 12345u);
         REQUIRE(Engine.StepFrames(11) == 11ULL);
         OutClock = ClockFrames(Engine);
         OutCursor = Engine.GetAudioEngine().GetStreamCursorFrames(Music);

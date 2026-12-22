@@ -1,3 +1,5 @@
+#include <ranges>
+
 #include "RendererState.h"
 
 namespace plana::render {
@@ -102,14 +104,13 @@ const CustomSurfacePipelineSet* Renderer::ImplState::ResolveCustomSurfacePipelin
         Set.Failed = true;
     }
 
-    auto [InsertedIt, Inserted] = CustomSurfacePipelines.emplace(std::string(CustomShaderPath), Set);
-    (void)Inserted;
-    return InsertedIt->second.Failed ? nullptr : &InsertedIt->second;
+    const CustomSurfacePipelineSet& Added =
+        CustomSurfacePipelines.emplace(std::string(CustomShaderPath), Set).first->second;
+    return Added.Failed ? nullptr : &Added;
 }
 
 void Renderer::ImplState::DestroyCustomSurfacePipelines() {
-    for (auto& [Path, Set] : CustomSurfacePipelines) {
-        (void)Path;
+    for (CustomSurfacePipelineSet& Set : CustomSurfacePipelines | std::views::values) {
         const auto DestroyPipe = [&](rhi::GraphicsPipelineHandle& Handle) {
             if (Handle.IsValid()) {
                 RhiDevice.DestroyGraphicsPipeline(Handle);

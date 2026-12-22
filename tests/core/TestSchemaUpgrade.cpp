@@ -17,7 +17,7 @@ core::Result<void> RenameNameToTitle(core::Json& Root) {
         return core::Fail(core::ErrorCode::InvalidData, "name: missing");
     }
     Root["title"] = *Name;
-    (void)Root.Erase("name");
+    Root.Erase("name");
     return {};
 }
 

@@ -319,7 +319,7 @@ TEST_CASE(
     NoThickness["surface_thickness_m"] = 0.0;
     CHECK(ParseError(WithUpdateModule(NoThickness)).starts_with("emitters[0].update[0].surface_thickness_m"));
     core::Json Missing = Collision;
-    REQUIRE(Missing.Erase("friction"));
+    Missing.Erase("friction");
     CHECK(ParseError(WithUpdateModule(Missing)).find(".friction: is required") != std::string::npos);
 }
 
@@ -1726,7 +1726,7 @@ TEST_CASE(
     CHECK(ParseError(WithRender(Dissolve, {{"type", "Ribbon"}}))
               .starts_with("emitters[0].update[0].type: Dissolve applies to a Sprite only"));
     core::Json NoTexture = Dissolve;
-    (void)NoTexture.Erase("texture");
+    NoTexture.Erase("texture");
     CHECK(ParseError(WithRender(NoTexture, {{"type", "Sprite"}}))
               .starts_with("emitters[0].update[0].texture: is required"));
     CHECK(ParseError(

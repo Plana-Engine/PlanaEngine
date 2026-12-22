@@ -227,7 +227,7 @@ TEST_CASE(
     for (i32 Frame = 0; Frame < 120 && Session.PlayerCharacter().IsGrounded; ++Frame) {
         Session.Step(1, true);
     }
-    (void)StepUntilGrounded(Session, 120, true);
+    CHECK(StepUntilGrounded(Session, 120, true) >= 0);
     Session.Step(3);
     Capture("drop_3m_landing");
 

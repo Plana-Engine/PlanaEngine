@@ -48,11 +48,7 @@ namespace {
     return Scene;
 }
 
-[[nodiscard]] render::ImageRgba8 RenderFloor(
-    render::Renderer& TargetRenderer,
-    const render::RenderScene& Scene,
-    u32 FrameCount
-) {
+render::ImageRgba8 RenderFloor(render::Renderer& TargetRenderer, const render::RenderScene& Scene, u32 FrameCount) {
     for (u32 Frame = 0; Frame < FrameCount; ++Frame) {
         TargetRenderer.SetRenderScene(Scene);
         REQUIRE(TargetRenderer.RenderFrame(true));
@@ -101,7 +97,7 @@ TEST_CASE("Screen-space reflections run only with TAA history and reflect the sc
     CHECK_FALSE(plana::test::GraphHasPass(TargetRenderer, "ScreenReflectionTracePass"));
     CHECK_FALSE(TargetRenderer.GetLastFrameStats().ScreenReflectionsRendered);
 
-    (void)RenderFloor(
+    RenderFloor(
         TargetRenderer,
         MakeFloorScene(render::AntiAliasingMode::Fxaa, render::ScreenReflectionQuality::Medium, Lit),
         3u
@@ -109,7 +105,7 @@ TEST_CASE("Screen-space reflections run only with TAA history and reflect the sc
     CHECK_FALSE(plana::test::GraphHasPass(TargetRenderer, "ScreenReflectionTracePass"));
     CHECK_FALSE(TargetRenderer.GetLastFrameStats().ScreenReflectionsRendered);
 
-    (void)RenderFloor(
+    RenderFloor(
         TargetRenderer,
         MakeFloorScene(render::AntiAliasingMode::Taa, render::ScreenReflectionQuality::Medium, Lit),
         1u
@@ -141,7 +137,7 @@ TEST_CASE("Screen-space reflections run only with TAA history and reflect the sc
     CHECK(HitShare > 0.01);
     CHECK(HitShare < 0.9);
 
-    (void)RenderFloor(
+    RenderFloor(
         TargetRenderer,
         MakeFloorScene(render::AntiAliasingMode::Taa, render::ScreenReflectionQuality::High, Lit),
         3u

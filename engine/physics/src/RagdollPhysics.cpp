@@ -390,8 +390,7 @@ namespace {
 [[nodiscard]] JPH::Ref<JPH::Skeleton> BuildRagdollSkeleton() {
     JPH::Ref<JPH::Skeleton> JoltSkeleton = new JPH::Skeleton();
     for (usize Index = 0; Index < RagdollLimbCount; ++Index) {
-        (void)
-            JoltSkeleton->AddJoint(RagdollPartDescriptions[Index].Name, RagdollPartDescriptions[Index].ParentPartIndex);
+        JoltSkeleton->AddJoint(RagdollPartDescriptions[Index].Name, RagdollPartDescriptions[Index].ParentPartIndex);
     }
     JoltSkeleton->CalculateParentJointIndices();
     return JoltSkeleton;

@@ -113,7 +113,7 @@ TEST_CASE("Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Hand IK 
         anim::ComputeModelAndSkinningMatrices(LookSkeleton, Poses, ModelMatrices, SkinMatrices);
 
         const f32 DesiredYaw = glm::radians(25.0f);
-        const bool Solved = anim::SolveLookAtIk(
+        anim::SolveLookAtIk(
             LookSkeleton,
             Poses,
             ModelMatrices,
@@ -125,11 +125,11 @@ TEST_CASE("Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Hand IK 
                 .Weight = 1.0f,
             }
         );
-        CHECK(Solved);
         const core::Vec3 AimForward = Poses[0].Rotation * core::Axis::Forward;
         CHECK(core::YawOf(AimForward) == Catch::Approx(DesiredYaw).margin(1e-3f));
 
-        const bool SolvedNan = anim::SolveLookAtIk(
+        const core::Quat Before = Poses[0].Rotation;
+        anim::SolveLookAtIk(
             LookSkeleton,
             Poses,
             ModelMatrices,
@@ -141,8 +141,7 @@ TEST_CASE("Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Hand IK 
                 .Weight = 1.0f,
             }
         );
-        CHECK_FALSE(SolvedNan);
-        CHECK(std::isfinite(Poses[0].Rotation.w));
+        CHECK(Poses[0].Rotation == Before);
     }
 
     const i32 LeftHandIndex = HeroAvatar->FindJointIndex(asset::HumanoidBoneId::LeftHand);

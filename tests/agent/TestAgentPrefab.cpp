@@ -521,7 +521,7 @@ TEST_CASE("scene_save writes edits made inside a prefab instance into the prefab
     }
     SECTION("a prefab file that cannot take the edits refuses the save") {
         plana::core::Json NoBulb = MakeLampPrefab();
-        REQUIRE(NoBulb["entities"].EraseElement(1));
+        NoBulb["entities"].EraseElement(1);
         for (const std::string& Text : {plana::core::ToCompactJsonText(NoBulb), std::string("{"), std::string()}) {
             if (Text.empty()) {
                 std::filesystem::remove(LampFile);

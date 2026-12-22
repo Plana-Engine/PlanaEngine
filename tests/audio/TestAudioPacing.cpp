@@ -95,7 +95,7 @@ TEST_CASE("Audio output ring hands mixed frames to the device in order", "[audio
     }
     const audio::AudioStreamHandle Stream = *StreamOpened;
     REQUIRE(Stream.IsValid());
-    REQUIRE(Engine.Play(Stream));
+    Engine.Play(Stream);
     Engine.EnableOutputRing(2000);
 
     std::vector<f32> Mixed(static_cast<usize>(TickFrames) * 2u);

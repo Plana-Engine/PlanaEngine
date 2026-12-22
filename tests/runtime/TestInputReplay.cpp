@@ -549,7 +549,7 @@ TEST_CASE("Replay reports changes it does not repeat and refuses files it cannot
     };
     CHECK(RefusalFor(core::Json::MakeArray()).find("JSON object") != std::string::npos);
     core::Json Broken = Recording;
-    REQUIRE(Broken.Erase("start_scene"));
+    Broken.Erase("start_scene");
     CHECK(RefusalFor(Broken).find("start_scene") != std::string::npos);
     Broken = Recording;
     Broken["schema_version"] = 99;
@@ -564,7 +564,7 @@ TEST_CASE("Replay reports changes it does not repeat and refuses files it cannot
     Broken["ticks"] = plana::test::ParseJsonText(R"([{"count": 0}])");
     CHECK(RefusalFor(Broken).find("ticks[0].count") != std::string::npos);
     Broken = Recording;
-    REQUIRE(Broken.Erase("start_instance_edits"));
+    Broken.Erase("start_instance_edits");
     CHECK(RefusalFor(Broken).find("start_instance_edits") != std::string::npos);
     Broken = Recording;
     Broken["start_instance_edits"] = core::Json{{"00000000-0000-4000-8000-0000000000ff", core::Json::MakeObject()}};

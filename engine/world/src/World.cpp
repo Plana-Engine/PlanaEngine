@@ -5,6 +5,7 @@
 #include <format>
 #include <functional>
 #include <optional>
+#include <ranges>
 #include <set>
 #include <span>
 #include <unordered_map>
@@ -1041,8 +1042,7 @@ std::string World::FindComponentRuleErrors(
 ) const {
     auto Held = GetComponentNames(Entity);
     if (AddedComponents.IsObject()) {
-        for (const auto& [ComponentName, Payload] : AddedComponents.Members()) {
-            (void)Payload;
+        for (const std::string& ComponentName : AddedComponents.Members() | std::views::keys) {
             Held.insert(ComponentName);
         }
     }

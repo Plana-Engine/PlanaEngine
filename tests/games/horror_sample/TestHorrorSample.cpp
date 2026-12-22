@@ -97,7 +97,7 @@ public:
     SampleSession(const SampleSession&) = delete;
     SampleSession& operator=(const SampleSession&) = delete;
 
-    [[nodiscard]] plana::core::Json Call(const char* Method, const plana::core::Json& Params) {
+    plana::core::Json Call(const char* Method, const plana::core::Json& Params) {
         if (!Dispatcher.has_value()) {
             return plana::core::Json::MakeObject();
         }
@@ -115,7 +115,7 @@ public:
     void Step(plana::i32 Frames, const plana::core::Json& Input = plana::core::Json::MakeObject()) {
         plana::core::Json Repeated = Input;
         Repeated["repeat"] = Frames;
-        (void)Call("sim_step", {{"frames", Frames}, {"inputs", plana::core::Json::MakeArray({Repeated})}});
+        Call("sim_step", {{"frames", Frames}, {"inputs", plana::core::Json::MakeArray({Repeated})}});
     }
 
     void StartRound() {
@@ -1024,7 +1024,7 @@ TEST_CASE(
     REQUIRE(RunTo(Session, -16.0, 0.0));
     REQUIRE(RunTo(Session, -16.0, 3.0));
     REQUIRE(UseAt(Session, Find("LoadingDockDoor"), -18.0, 1.2, 3.0));
-    (void)RunTo(Session, -20.0, 3.0);
+    CHECK_FALSE(RunTo(Session, -20.0, 3.0));  // Escaping ends play on the way.
 
     const core::Json End = Session.GameState();
     INFO("game state: " << core::ToCompactJsonText(End));

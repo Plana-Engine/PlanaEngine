@@ -171,7 +171,7 @@ public:
         , Recorder(MovieRecorder)
         , Camera(Sample) {
         HookId = Session.Engine.RegisterFrameBoundaryHook([this] {
-            (void)Recorder.CaptureNewFrames();
+            CHECK(Recorder.CaptureNewFrames());
             while (Timeline.FrameCount() < Recorder.GetFramesWritten()) {
                 Timeline.AddFrame(Session);
             }
@@ -185,10 +185,10 @@ public:
     ReviewRun& operator=(const ReviewRun&) = delete;
 
     void Start(const glm::dvec3& Position, f32 YawDeg, std::vector<std::string> Scenarios) {
-        (void)Recorder.CaptureNewFrames();
+        CHECK(Recorder.CaptureNewFrames());
         Recorder.SetPaused(true);
         StartScenario(Session, Position, YawDeg);
-        (void)Recorder.CaptureNewFrames();
+        CHECK(Recorder.CaptureNewFrames());
         Camera.Follow(true);
         Recorder.SetPaused(false);
         Timeline.BeginSegment(std::move(Scenarios), static_cast<usize>(Recorder.GetFramesWritten()));
@@ -279,7 +279,7 @@ void RecordVariant(const std::filesystem::path& Directory, const test::MotionVar
     {
         ReviewRun Run(Session, Recorder);
         PlayScenarios(Run);
-        (void)Recorder.CaptureNewFrames();
+        CHECK(Recorder.CaptureNewFrames());
         std::filesystem::path TimelinePath = Directory;
         TimelinePath.replace_extension(".timeline.json");
         Run.GetTimeline().Write(TimelinePath);

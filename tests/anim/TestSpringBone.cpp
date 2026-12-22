@@ -412,7 +412,7 @@ TEST_CASE(
         CHECK(Reloaded.SpringBones.Springs[0].Joints[2].Rigid);
 
         core::Json LegacyJson = Parsed;
-        REQUIRE(LegacyJson.Erase("spring_bones"));
+        LegacyJson.Erase("spring_bones");
         core::Result<asset::HumanoidAvatarData> LegacyAvatar =
             asset::HumanoidAvatarFromJsonText(core::ToCompactJsonText(LegacyJson), &Skeleton);
         REQUIRE(LegacyAvatar.has_value());

@@ -13,6 +13,7 @@
 
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
+#include "plana/core/Log.h"
 #include "plana/platform/ChildProcess.h"
 #include "plana/platform/Process.h"
 
@@ -331,7 +332,9 @@ struct AiChatSession::ImplState {
     }
 
     void Write(const core::Json& Message) {
-        (void)Process.WriteLine(core::ToCompactJsonText(Message));
+        if (!Process.WriteLine(core::ToCompactJsonText(Message))) {
+            PLANA_LOG_WARN("{} did not take a message: its process has ended", AgentName());
+        }
     }
 
     void SendRequest(const char* Method, core::Json Params, PendingRequest Request) {

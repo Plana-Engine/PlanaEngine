@@ -125,14 +125,16 @@ void Renderer::ImplState::EnsureToonMatCap() {
             Pixels[Base + 2] = Byte;
         }
     }
-    (void)ReplaceLutTexture(
-        LookTextures.ToonMatCapTexture,
-        LookTextures.ToonMatCapBindless,
-        ToonMatCapDimension,
-        ToonMatCapDimension,
-        Pixels,
-        "ToonProceduralMatCap"
-    );
+    if (!ReplaceLutTexture(
+            LookTextures.ToonMatCapTexture,
+            LookTextures.ToonMatCapBindless,
+            ToonMatCapDimension,
+            ToonMatCapDimension,
+            Pixels,
+            "ToonProceduralMatCap"
+        )) {
+        PLANA_LOG_ERROR("the toon matcap texture was not created");
+    }
 }
 
 void Renderer::ImplState::EnsureTonyLut() {

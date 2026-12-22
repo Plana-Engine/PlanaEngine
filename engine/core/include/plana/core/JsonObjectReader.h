@@ -148,6 +148,9 @@ public:
 
     [[nodiscard]] const Json* Find(std::string_view Key);
 
+    // Accepts a key that is read somewhere else, so Finish does not report it as unknown.
+    void Skip(std::string_view Key);
+
     void Fail(std::string_view Key, std::string_view Message);
 
     [[nodiscard]] std::string ChildPath(std::string_view Key) const;

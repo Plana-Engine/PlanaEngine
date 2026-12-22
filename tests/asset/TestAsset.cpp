@@ -1189,7 +1189,7 @@ TEST_CASE("AssetManager reads the cooked manifest and rejects a malformed one", 
     CHECK(RejectsManifest("/assets/engine:~1~1models~1kit~1mesh0/cooked_path", 7));
     CHECK(RejectsManifest("/assets/engine:~1~1models~1kit~1mesh2", plana::core::Json{{"kind", "Mesh"}}));
     plana::core::Json NoNodes = Manifest;
-    REQUIRE(NoNodes["models"]["engine://models/kit"].Erase("nodes"));
+    NoNodes["models"]["engine://models/kit"].Erase("nodes");
     REQUIRE(Vfs.WriteTextAtomic("cooked/broken_manifest.json", plana::core::ToCompactJsonText(NoNodes)));
     CHECK_FALSE(Assets.ReloadManifest("cooked/broken_manifest.json"));
     CHECK(Assets.ResolveCookedPath("engine://models/kit/mesh0") == "cooked/mesh0.passet");

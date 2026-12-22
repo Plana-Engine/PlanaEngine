@@ -477,7 +477,7 @@ void PlaceFoot(EvaluationWorkItem& Item, const FootPlacementLeg& Leg, f32 Pelvis
         TargetPosition = {AnimatedFoot.x, TargetPosition.y + ClipSwingLift, AnimatedFoot.z};
     }
     const f32 SwivelRad = core::ToRadians(Foot.KneeSwivelAngleDeg).Value;
-    (void)SolveTwoBoneIk(
+    SolveTwoBoneIk(
         *Item.Skeleton,
         Shown.LocalPoses,
         Shown.ModelSpaceMatrices,
@@ -587,7 +587,7 @@ void ApplyLookAtAndHandIk(EvaluationWorkItem& Item) {
         };
         const core::Vec3 TargetModel = (glm::inverse(Item.EntityWorldRotation) * RelativeWorld) * InverseScale;
 
-        (void)SolveLookAtIk(
+        SolveLookAtIk(
             Skeleton,
             Shown.LocalPoses,
             Shown.ModelSpaceMatrices,
@@ -619,7 +619,7 @@ void ApplyLookAtAndHandIk(EvaluationWorkItem& Item) {
                                                            : glm::normalize(HandIkComponent{}.RightPoleModelDirection);
 
         if (State.Joints.LeftUpperArm >= 0 && State.Joints.LeftLowerArm >= 0 && State.Joints.LeftHand >= 0) {
-            (void)SolveTwoBoneIk(
+            SolveTwoBoneIk(
                 Skeleton,
                 Shown.LocalPoses,
                 Shown.ModelSpaceMatrices,
@@ -637,7 +637,7 @@ void ApplyLookAtAndHandIk(EvaluationWorkItem& Item) {
             );
         }
         if (State.Joints.RightUpperArm >= 0 && State.Joints.RightLowerArm >= 0 && State.Joints.RightHand >= 0) {
-            (void)SolveTwoBoneIk(
+            SolveTwoBoneIk(
                 Skeleton,
                 Shown.LocalPoses,
                 Shown.ModelSpaceMatrices,

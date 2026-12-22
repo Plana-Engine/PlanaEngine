@@ -319,7 +319,9 @@ void ActivateRequestedRagdolls(RagdollActivationSystemWorld& ActiveWorld) {
         }
         const asset::HumanoidAvatarData* Avatar = anim::FindEntityAvatar(ActiveWorld, Entity);
         const auto ModelMatrices = anim::FindModelSpaceMatrices(ActiveWorld, Entity);
-        (void)Physics.ActivateRagdoll(ActiveWorld, Entity, Avatar, ModelMatrices, InheritedVelocity, ImpulseNs);
+        if (!Physics.ActivateRagdoll(ActiveWorld, Entity, Avatar, ModelMatrices, InheritedVelocity, ImpulseNs)) {
+            PLANA_LOG_ERROR("'{}' could not start its ragdoll", ActiveWorld.GetUuid(Entity).ToString());
+        }
     }
 }
 

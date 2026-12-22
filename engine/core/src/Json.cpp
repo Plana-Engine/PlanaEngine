@@ -284,13 +284,10 @@ Json* Json::Element(usize Index) noexcept {
     return (Array != nullptr && Index < Array->size()) ? &(*Array)[Index] : nullptr;
 }
 
-bool Json::EraseElement(usize Index) {
-    auto* Array = std::get_if<ArrayStorage>(&Storage);
-    if (Array == nullptr || Index >= Array->size()) {
-        return false;
+void Json::EraseElement(usize Index) {
+    if (auto* Array = std::get_if<ArrayStorage>(&Storage); Array != nullptr && Index < Array->size()) {
+        Array->erase(Array->begin() + static_cast<std::ptrdiff_t>(Index));
     }
-    Array->erase(Array->begin() + static_cast<std::ptrdiff_t>(Index));
-    return true;
 }
 
 std::span<const Json> Json::Elements() const& noexcept {
@@ -382,17 +379,12 @@ void Json::PushBack(Json Element) {
     EnsureArray().push_back(std::move(Element));
 }
 
-bool Json::Erase(std::string_view Key) {
-    auto* Object = std::get_if<ObjectStorage>(&Storage);
-    if (Object == nullptr) {
-        return false;
+void Json::Erase(std::string_view Key) {
+    if (auto* Object = std::get_if<ObjectStorage>(&Storage)) {
+        if (const auto Found = Object->find(Key); Found != Object->end()) {
+            Object->erase(Found);
+        }
     }
-    const auto Found = Object->find(Key);
-    if (Found == Object->end()) {
-        return false;
-    }
-    Object->erase(Found);
-    return true;
 }
 
 void Json::MergePatch(const Json& Patch) {
@@ -405,7 +397,7 @@ void Json::MergePatch(const Json& Patch) {
     }
     for (const auto& [Key, PatchValue] : Patch.Members()) {
         if (PatchValue.IsNull()) {
-            (void)Erase(Key);
+            Erase(Key);
         } else {
             (*this)[Key].MergePatch(PatchValue);
         }

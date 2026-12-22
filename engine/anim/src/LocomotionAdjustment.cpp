@@ -116,7 +116,7 @@ void SolveLegTo(
     std::vector<core::Mat4>& SkinningMatrices,
     std::vector<u8>& VisitState
 ) {
-    (void)SolveTwoBoneIk(
+    SolveTwoBoneIk(
         Skeleton,
         Pose,
         ModelMatrices,

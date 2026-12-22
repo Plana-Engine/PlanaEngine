@@ -56,10 +56,14 @@ TEST_CASE("Json builds objects and arrays and keeps members sorted", "[core]") {
     List.PushBack(1);
     List.PushBack("two");
     CHECK(List == Json{1, "two"});
-    CHECK(Built.Erase("a"));
-    CHECK_FALSE(Built.Erase("a"));
-    CHECK_FALSE(List.Erase("a"));
+    Built.Erase("other");
+    CHECK(Built.Contains("a"));
+    Built.Erase("a");
     CHECK(Built.IsEmpty());
+    Built.Erase("a");
+    CHECK(Built.IsEmpty());
+    List.Erase("a");
+    CHECK(List == Json{1, "two"});
 }
 
 TEST_CASE("Json readers check the type and never insert", "[core]") {
@@ -241,12 +245,13 @@ TEST_CASE("Json index operators, element erase and StringOr", "[core]") {
     *List.Element(1) = "b";
     CHECK(List == Json::MakeArray({"a", "b", "c"}));
     CHECK(List.Element(3) == nullptr);
-    CHECK(List.EraseElement(1));
-    CHECK_FALSE(List.EraseElement(5));
+    List.EraseElement(1);
+    List.EraseElement(5);
     CHECK(List == Json::MakeArray({"a", "c"}));
     Json Text("x");
     CHECK(Text.Element(0) == nullptr);
-    CHECK_FALSE(Text.EraseElement(0));
+    Text.EraseElement(0);
+    CHECK(Text == "x");
 }
 
 TEST_CASE("Json member references stay valid while other members are added", "[core]") {

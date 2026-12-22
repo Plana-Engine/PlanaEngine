@@ -206,13 +206,12 @@ namespace {
 
 [[nodiscard]] core::Result<void> AddSwapchainInstanceExtensions(
     const DeviceConfig& Config,
-    std::vector<const char*>& EnabledInstanceExtensions
+    [[maybe_unused]] std::vector<const char*>& EnabledInstanceExtensions
 ) {
     if (!Config.EnableSwapchain) {
         return {};
     }
 #if defined(PLANA_HEADLESS_ONLY)
-    (void)EnabledInstanceExtensions;
     return core::Fail(core::ErrorCode::Unsupported, "EnableSwapchain=true is unsupported when PLANA_HEADLESS_ONLY=ON");
 #else
     if (Config.TargetPlatform == nullptr || Config.TargetPlatform->GetNativeWindowHandle() == nullptr) {
@@ -795,11 +794,11 @@ void EnableOptionalCoreFeatures(
     return {};
 }
 
-[[nodiscard]] core::Result<void> CreateWindowSurface(DeviceImplState& State, const DeviceConfig& Config) {
-#if defined(PLANA_HEADLESS_ONLY)
-    (void)State;
-    (void)Config;
-#else
+[[nodiscard]] core::Result<void> CreateWindowSurface(
+    [[maybe_unused]] DeviceImplState& State,
+    [[maybe_unused]] const DeviceConfig& Config
+) {
+#if !defined(PLANA_HEADLESS_ONLY)
     auto* Window = static_cast<SDL_Window*>(Config.TargetPlatform->GetNativeWindowHandle());
     if (!SDL_Vulkan_CreateSurface(Window, State.Instance, nullptr, &State.Surface)) {
         return core::Fail(

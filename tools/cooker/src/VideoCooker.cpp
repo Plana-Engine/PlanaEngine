@@ -106,7 +106,7 @@ struct FfmpegRun {
     while (!Run.ExitCode) {
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
         std::ranges::move(Process.TakeErrorLines(), std::back_inserter(Run.ErrorLines));
-        (void)Process.TakeOutputLines();
+        Process.TakeOutputLines();
         Run.ExitCode = Process.GetExitCode();
     }
     std::ranges::move(Process.TakeErrorLines(), std::back_inserter(Run.ErrorLines));

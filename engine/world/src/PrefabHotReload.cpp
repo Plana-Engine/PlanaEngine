@@ -69,7 +69,7 @@ constexpr std::array<std::string_view, 3> RootPlacementKeys = {"position", "rota
             (OldFields != nullptr) ? ChangedFields(Target, ComponentName, *OldFields, NewFields) : NewFields;
         if (IsRoot && ComponentName == "Transform") {
             for (const std::string_view Key : RootPlacementKeys) {
-                (void)Changed.Erase(std::string(Key));
+                Changed.Erase(std::string(Key));
             }
         }
         if (!Changed.IsEmpty() || OldFields == nullptr) {

@@ -45,25 +45,20 @@ using UuidSet = std::unordered_set<core::Uuid, core::UuidHasher>;
     return Linked;
 }
 
-[[nodiscard]] bool ReadEntityEntry(core::JsonObjectReader& Entry, PrefabEntity& Out) {
+void ReadEntityEntry(core::JsonObjectReader& Entry, PrefabEntity& Out) {
     std::string UuidText;
     Entry.ReadRequired("uuid", UuidText);
     Entry.Read("name", Out.Name);
     if (const core::Json* Components = Entry.Find("components")) {
         if (!Components->IsObject()) {
             Entry.Fail("components", "must be an object");
-            return false;
+            return;
         }
         Out.Components = *Components;
     }
-    if (Entry.HasError()) {
-        return false;
-    }
-    if (!core::Uuid::TryParse(UuidText, Out.LocalUuid) || !Out.LocalUuid.IsValid()) {
+    if (!Entry.HasError() && (!core::Uuid::TryParse(UuidText, Out.LocalUuid) || !Out.LocalUuid.IsValid())) {
         Entry.Fail("uuid", "must be a valid uuid (every prefab entity keeps its own fixed uuid)");
-        return false;
     }
-    return true;
 }
 
 [[nodiscard]] core::Result<void> ReadEntities(
@@ -77,9 +72,7 @@ using UuidSet = std::unordered_set<core::Uuid, core::UuidHasher>;
     Root.ReadRequired("schema_version", SchemaVersion);
     Root.Read("scene_name", SceneName);
     Root.Read("required_game_module", OutRequiredGameModule);
-    Root.ReadArray("entities", OutEntities, [](core::JsonObjectReader& Entry, PrefabEntity& Out) {
-        (void)ReadEntityEntry(Entry, Out);
-    });
+    Root.ReadArray("entities", OutEntities, ReadEntityEntry);
     if (!Root.Has("entities")) {
         Root.Fail("entities", "is required (a prefab is a scene file with one root entity)");
     }
@@ -194,8 +187,7 @@ using UuidSet = std::unordered_set<core::Uuid, core::UuidHasher>;
         LocalUuids.insert(Entity.LocalUuid);
     }
     for (const PrefabEntity& Entity : Entities) {
-        for (const auto& [ComponentName, Payload] : Entity.Components.Members()) {
-            (void)Payload;
+        for (const std::string& ComponentName : Entity.Components.Members() | std::views::keys) {
             const IComponentPool* Pool = ComponentSource.FindPoolByName(ComponentName);
             if (Pool != nullptr && Pool->GetTypeDescriptor().RootOnly && Entity.LocalParentUuid.IsValid()) {
                 return core::Fail(
@@ -558,7 +550,7 @@ core::Json TakeSceneReferences(core::Json& Components) {
         }
     }
     for (const std::string& ComponentName : Moved) {
-        (void)Components.Erase(ComponentName);
+        Components.Erase(ComponentName);
     }
     return References;
 }
@@ -581,11 +573,11 @@ core::Result<void> ExpandPrefabInstance(World& Target, EntityId Root, const core
     const core::Json* const RootEntry = Entries.Element(0);
     const core::Json* const RootFound = RootEntry != nullptr ? RootEntry->Find("components") : nullptr;
     core::Json RootComponents = RootFound != nullptr ? *RootFound : core::Json::MakeObject();
-    (void)RootComponents.Erase("ChildOf");
+    RootComponents.Erase("ChildOf");
     if (core::Json* const Transform = RootComponents.Contains("Transform") ? &RootComponents["Transform"] : nullptr;
         Transform != nullptr && Transform->IsObject()) {
         for (const char* const Key : {"position", "rotation", "scale"}) {
-            (void)Transform->Erase(Key);
+            Transform->Erase(Key);
         }
     }
     if (const core::Result<void> Applied =

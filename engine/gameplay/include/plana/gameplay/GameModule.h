@@ -323,13 +323,9 @@ public:
 
     [[nodiscard]] virtual std::string_view GetName() const noexcept = 0;
 
-    virtual void OnRegisterComponents(GameComponentRegistrar& Components) {
-        (void)Components;
-    }
+    virtual void OnRegisterComponents(GameComponentRegistrar&) {}
 
-    virtual void OnRegisterSystems(GameSystemRegistrar& Systems) {
-        (void)Systems;
-    }
+    virtual void OnRegisterSystems(GameSystemRegistrar&) {}
 };
 
 }  // namespace plana::gameplay

@@ -399,12 +399,12 @@ TEST_CASE("SaveGameFromJson upgrades an old save schema version before checking 
             return core::Fail(core::ErrorCode::InvalidData, "level: missing");
         }
         Root["scene"] = *Level;
-        (void)Root.Erase("level");
+        Root.Erase("level");
         if (core::Json* const Resources = Root.Find("game_resources"); Resources != nullptr && Resources->IsObject()) {
             if (core::Json* const Progress = Resources->Find("Progress"); Progress != nullptr && Progress->IsObject()) {
                 if (const core::Json* const OldKeys = Progress->Find("keys"); OldKeys != nullptr) {
                     (*Progress)["keys_found"] = *OldKeys;
-                    (void)Progress->Erase("keys");
+                    Progress->Erase("keys");
                 }
             }
         }

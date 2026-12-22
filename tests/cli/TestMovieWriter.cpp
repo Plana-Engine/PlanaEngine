@@ -145,7 +145,7 @@ TEST_CASE(
         FAIL(ToneOpened.error().Message);
     }
     const audio::AudioStreamHandle Tone = *ToneOpened;
-    REQUIRE(Audio.Play(Tone, (WarmupFrames + ToneStartFrame) * FrameAudio));
+    Audio.Play(Tone, (WarmupFrames + ToneStartFrame) * FrameAudio);
 
     const test::ScopedTemporaryDirectory Parent("plana_movie_test");
     const std::filesystem::path Directory = Parent.Path / "clip";

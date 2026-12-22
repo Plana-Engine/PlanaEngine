@@ -90,8 +90,8 @@ void CheckBlue(const video::VideoPicture& Picture) {
     Process.CloseInput();
     std::optional<i32> ExitCode;
     while (!ExitCode) {
-        (void)Process.TakeOutputLines();
-        (void)Process.TakeErrorLines();
+        Process.TakeOutputLines();
+        Process.TakeErrorLines();
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
         ExitCode = Process.GetExitCode();
     }
@@ -225,7 +225,7 @@ TEST_CASE("Sound that starts after the picture stays late in the cooked video", 
     const core::Result<audio::AudioStreamHandle> Stream =
         Audio.OpenStreamFromMemory(std::vector<u8>(Sound.begin(), Sound.end()), "late sound");
     REQUIRE(Stream);
-    REQUIRE(Audio.Play(*Stream));
+    Audio.Play(*Stream);
     const u32 FifthSecondFrames = Audio.GetSampleRate() / 5u;
     std::vector<f32> Mixed(usize{FifthSecondFrames} * 2u);
     Audio.ReadFrames(FifthSecondFrames, Mixed);

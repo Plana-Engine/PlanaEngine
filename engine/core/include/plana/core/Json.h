@@ -120,8 +120,8 @@ public:
     [[nodiscard]] const Json& operator[](usize Index) const noexcept;
     Json& operator[](usize Index);
     void PushBack(Json Element);
-    [[nodiscard]] bool Erase(std::string_view Key);
-    [[nodiscard]] bool EraseElement(usize Index);
+    void Erase(std::string_view Key);
+    void EraseElement(usize Index);
     void MergePatch(const Json& Patch);
 
     [[nodiscard]] bool operator==(const Json& Other) const;

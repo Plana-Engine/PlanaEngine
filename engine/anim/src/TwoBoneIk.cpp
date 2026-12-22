@@ -264,7 +264,7 @@ void ComputeModelAndSkinningMatrices(
     ComputeModelAndSkinningMatrices(Skeleton, LocalPoses, OutModelMatrices, OutSkinningMatrices, LocalScratch);
 }
 
-bool SolveTwoBoneIk(
+void SolveTwoBoneIk(
     const asset::SkeletonAssetData& Skeleton,
     std::vector<JointLocalTransform>& InOutLocalPoses,
     std::vector<core::Mat4>& InOutModelMatrices,
@@ -276,13 +276,13 @@ bool SolveTwoBoneIk(
     if (!Target.Enabled || !std::isfinite(Target.Weight) || Target.Weight <= 1e-4f ||
         !core::IsFiniteVec3(Target.TargetModelPosition) || !core::IsFiniteVec3(Target.PoleVectorModelDirection) ||
         JointCount == 0 || InOutLocalPoses.size() < JointCount) {
-        return false;
+        return;
     }
     if (Target.RootJointIndex < 0 || Target.MidJointIndex < 0 || Target.EndJointIndex < 0 ||
         std::cmp_greater_equal(Target.RootJointIndex, JointCount) ||
         std::cmp_greater_equal(Target.MidJointIndex, JointCount) ||
         std::cmp_greater_equal(Target.EndJointIndex, JointCount)) {
-        return false;
+        return;
     }
 
     const auto RootIndex = static_cast<usize>(Target.RootJointIndex);
@@ -301,7 +301,7 @@ bool SolveTwoBoneIk(
     const core::Vec3 ToTarget = Target.TargetModelPosition - Root;
     const f32 TargetDistance = glm::length(ToTarget);
     if (LengthAb <= 1e-4f || LengthBc <= 1e-4f || LengthAc <= 1e-4f || TargetDistance <= 1e-4f) {
-        return false;
+        return;
     }
 
     const f32 MinReach = std::abs(LengthAb - LengthBc) + 1e-3f;
@@ -327,10 +327,9 @@ bool SolveTwoBoneIk(
     Pose.BlendLocalRotation(RootIndex, Pose.ToLocalRotation(RootIndex, RootRotation), Target.Weight);
 
     RotateEndJoint(Pose, Target, EndIndex, AnimatedEndRotation);
-    return true;
 }
 
-bool SolveLookAtIk(
+void SolveLookAtIk(
     const asset::SkeletonAssetData& Skeleton,
     std::vector<JointLocalTransform>& InOutLocalPoses,
     std::vector<core::Mat4>& InOutModelMatrices,
@@ -342,7 +341,7 @@ bool SolveLookAtIk(
     if (!Target.Enabled || !std::isfinite(Target.Weight) || Target.Weight <= 1e-4f ||
         !core::IsFiniteVec3(Target.TargetModelPosition) || Target.HeadJointIndex < 0 ||
         std::cmp_greater_equal(Target.HeadJointIndex, JointCount) || InOutLocalPoses.size() < JointCount) {
-        return false;
+        return;
     }
 
     std::vector<u8> OwnVisitScratch;
@@ -352,11 +351,11 @@ bool SolveLookAtIk(
     const core::Vec3 ToTarget = Target.TargetModelPosition - Pose.ModelPosition(HeadIndex);
     const f32 Distance = glm::length(ToTarget);
     if (!std::isfinite(Distance) || Distance <= 0.05f) {
-        return false;
+        return;
     }
     const LookAtAim Aim = FindLookAtAim(Target, ToTarget / Distance);
     if (Aim.Weight <= 1e-4f) {
-        return false;
+        return;
     }
 
     const core::Quat HeadTPose = Target.HasHeadTPoseModelRotation ? glm::normalize(Target.HeadTPoseModelRotation)
@@ -386,7 +385,6 @@ bool SolveLookAtIk(
             }
         }
     }
-    return true;
 }
 
 }  // namespace plana::anim

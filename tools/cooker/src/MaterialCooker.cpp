@@ -6,6 +6,7 @@
 #include <format>
 #include <fstream>
 #include <optional>
+#include <ranges>
 #include <set>
 #include <string>
 #include <string_view>
@@ -128,8 +129,7 @@ void ReadCustomShaderField(core::JsonObjectReader& Reader, std::string& OutPath)
     std::string_view ErrorPath,
     asset::MaterialAssetData& InOutMaterial
 ) {
-    for (const auto& [Key, Value] : Document.Members()) {
-        (void)Value;
+    for (const std::string& Key : Document.Members() | std::views::keys) {
         if (!IsKnownMaterialInstanceKey(Key)) {
             return core::Fail(core::ErrorCode::InvalidData, std::format("{}: unknown key '{}'", ErrorPath, Key));
         }

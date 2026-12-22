@@ -311,7 +311,7 @@ TEST_CASE("Prefab scenes: scene hot reload follows an entity to another prefab, 
     TurretContent Content;
     plana::world::World& World = Content.Target;
     plana::core::Json Plain = MakeInstanceEntry(FirstRootUuid, "Thing", 1.0);
-    REQUIRE(Plain["components"].Erase("Prefab"));
+    Plain["components"].Erase("Prefab");
     const plana::core::Json AsPlain = MakeScene({Plain});
     const plana::core::Json AsTurret = MakeScene({MakeInstanceEntry(FirstRootUuid, "Thing", 1.0)});
     const plana::core::Json AsSpotter = MakeScene({MakeSpotterEntry(nullptr)});

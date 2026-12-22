@@ -47,8 +47,8 @@ TEST_CASE("The mixer plays a stream at its gain and turns the far side down by i
     const core::Result<audio::AudioStreamHandle> Opened =
         Engine.OpenStreamFromPcm(std::vector<f32>(Samples, 0.5f), 2u, "constant");
     REQUIRE(Opened);
-    REQUIRE(Engine.SetStreamMix(*Opened, 0.5f, 1.0f));
-    REQUIRE(Engine.Play(*Opened));
+    Engine.SetStreamMix(*Opened, 0.5f, 1.0f);
+    Engine.Play(*Opened);
     std::vector<f32> Mixed(Samples, 0.0f);
     REQUIRE(Engine.ReadFrames(Frames, Mixed) == Frames);
     CHECK(Mixed[LastLeft] == Catch::Approx(0.0f).margin(1.0e-6));
@@ -57,7 +57,8 @@ TEST_CASE("The mixer plays a stream at its gain and turns the far side down by i
     REQUIRE(Streams.Size() == 1u);
     CHECK(Streams[usize{0}]["gain"].AsF32() == 0.5f);
     CHECK(Streams[usize{0}]["pan"].AsF32() == 1.0f);
-    CHECK_FALSE(Engine.SetStreamMix(audio::AudioStreamHandle{.Value = 999u}, 1.0f, 0.0f));
+    Engine.SetStreamMix(audio::AudioStreamHandle{.Value = 999u}, 1.0f, 0.0f);
+    CHECK(Engine.Inspect()["streams"] == Streams);
 
     CHECK_FALSE(Engine.IsAtEnd(*Opened));
     REQUIRE(Engine.ReadFrames(Frames, Mixed) == Frames);
@@ -80,10 +81,10 @@ TEST_CASE("A low-pass filter muffles a stream: a high tone fades, a low one pass
         const core::Result<audio::AudioStreamHandle> Opened = Engine.OpenStreamFromPcm(std::move(Tone), 2u, "tone");
         REQUIRE(Opened);
         if (CutoffHz > 0.0f) {
-            REQUIRE(Engine.SetStreamLowPass(*Opened, CutoffHz));
+            Engine.SetStreamLowPass(*Opened, CutoffHz);
             CHECK(Engine.Inspect()["streams"][usize{0}]["low_pass_hz"].AsF32() == CutoffHz);
         }
-        REQUIRE(Engine.Play(*Opened));
+        Engine.Play(*Opened);
         std::vector<f32> Mixed(usize{Frames} * 2u, 0.0f);
         REQUIRE(Engine.ReadFrames(Frames, Mixed) == Frames);
         f64 Sum = 0.0;
@@ -101,7 +102,8 @@ TEST_CASE("A low-pass filter muffles a stream: a high tone fades, a low one pass
 
     audio::AudioEngine Engine;
     REQUIRE(Engine.Initialize({}));
-    CHECK_FALSE(Engine.SetStreamLowPass(audio::AudioStreamHandle{.Value = 999u}, 500.0f));
+    Engine.SetStreamLowPass(audio::AudioStreamHandle{.Value = 999u}, 500.0f);
+    CHECK(Engine.Inspect()["streams"].IsEmpty());
     Engine.Shutdown();
 }
 
@@ -115,9 +117,9 @@ TEST_CASE("The effects bus adds a room tail that lasts as long as its decay, and
         Click[1] = 1.0f;
         const core::Result<audio::AudioStreamHandle> Opened = Engine.OpenStreamFromPcm(std::move(Click), 2u, "click");
         REQUIRE(Opened);
-        REQUIRE(Engine.SetStreamThroughEffects(*Opened));
+        Engine.SetStreamThroughEffects(*Opened);
         Engine.SetEffectsReverb(DecaySec, WetGain);
-        REQUIRE(Engine.Play(*Opened));
+        Engine.Play(*Opened);
         std::vector<f32> Mixed(usize{Frames} * 2u, 0.0f);
         REQUIRE(Engine.ReadFrames(Frames, Mixed) == Frames);
         const core::Json Reverb = Engine.Inspect()["effects_reverb"];

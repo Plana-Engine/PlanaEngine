@@ -474,7 +474,7 @@ TEST_CASE("Runtime::Initialize puts every tuning domain back to its code default
         plana::core::Json Values = plana::core::Json::MakeObject();
         for (const plana::world::TuningSlot& Slot : EngineRuntime.GetWorld().GetTunings()) {
             plana::core::Json Domain = plana::world::InspectTuning(EngineRuntime.GetWorld(), Slot.Name);
-            REQUIRE(Domain.Erase("revision"));
+            Domain.Erase("revision");
             Values[std::string(Slot.Name)] = std::move(Domain);
         }
         return Values;
