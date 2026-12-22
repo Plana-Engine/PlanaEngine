@@ -523,10 +523,8 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
                                 PositionDy);
         BaseColor.rgb = lerp(BaseColor.rgb, Decals.Color, Decals.Coverage);
         Roughness = lerp(Roughness, Decals.Roughness, Decals.RoughnessWeight);
-        const float WetnessWidth = fwidth(Decals.Wetness);
         if (Decals.Wetness > 0.0) {
-            const WetSurface Wet = WetTheSurface(N, Decals.WaterNormal, Roughness, Metallic, Decals.Wetness,
-                                                 WetnessWidth);
+            const WetSurface Wet = WetTheSurface(N, Decals.WaterNormal, Roughness, Metallic, Decals.Wetness);
             N = Wet.N;
             Roughness = Wet.Roughness;
             WetDarkening = Wet.Darkening;
@@ -851,13 +849,11 @@ float4 FragmentMainNormalRoughness(PbrVertexOutput Input, bool IsFrontFace : SV_
         DecalBlend Decals = EvaluateDecals(Globals, Input.Position.xy, Input.CameraRelativePosition, Frame.GeomN,
                                            PositionDx, PositionDy);
         Roughness = lerp(Roughness, Decals.Roughness, Decals.RoughnessWeight);
-        const float WetnessWidth = fwidth(Decals.Wetness);
         if (Decals.Wetness > 0.0) {
             const float Metallic = saturate(
                 BindlessTextures[NonUniformResourceIndex(Material.OrmBindlessIndex)].Sample(Input.Uv0).b *
                 Material.GetMetallicFactor());
-            const WetSurface Wet = WetTheSurface(N, Decals.WaterNormal, Roughness, Metallic, Decals.Wetness,
-                                                 WetnessWidth);
+            const WetSurface Wet = WetTheSurface(N, Decals.WaterNormal, Roughness, Metallic, Decals.Wetness);
             N = Wet.N;
             Roughness = Wet.Roughness;
         }

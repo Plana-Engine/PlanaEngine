@@ -16,7 +16,7 @@ struct WetSurface {
 
 // Wet surface model after S. Lagarde, "Water drop 3a and 3b: physically based wet surfaces" (2013). Water in the pores
 // darkens the surface before a film smooths it. A spot is under standing water or it is not: roughness values in
-// between would catch the sun as a bright rim, so the shore is one pixel wide.
+// between would catch the sun as a bright rim, so nothing blends across the shore.
 static const float DampWetness = 0.7;
 static const float StandingWaterWetness = 0.95;
 static const float PorousAlbedoShare = 0.2;
@@ -29,12 +29,11 @@ float EstimatePorosity(float Roughness, float Metallic) {
     return saturate((Roughness - 0.45) / 0.38) * (1.0 - Metallic);
 }
 
-WetSurface WetTheSurface(float3 N, float3 WaterNormal, float Roughness, float Metallic, float Wetness,
-                         float WetnessWidth) {
+WetSurface WetTheSurface(float3 N, float3 WaterNormal, float Roughness, float Metallic, float Wetness) {
     const float PorousShare = lerp(1.0, PorousAlbedoShare, EstimatePorosity(Roughness, Metallic));
     const float Film = smoothstep(DampWetness, StandingWaterWetness, Wetness);
     WetSurface Wet;
-    Wet.WaterCoverage = saturate((Wetness - StandingWaterWetness) / max(WetnessWidth, 1e-4) + 0.5);
+    Wet.WaterCoverage = step(StandingWaterWetness, Wetness);
     Wet.Darkening = lerp(1.0, PorousShare, saturate(Wetness / DampWetness));
     Wet.Roughness = lerp(Roughness * lerp(1.0, PorousShare, FilmRoughnessWeight * Film), WaterRoughness,
                          Wet.WaterCoverage);
