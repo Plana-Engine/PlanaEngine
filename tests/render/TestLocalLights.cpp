@@ -87,6 +87,34 @@ TEST_CASE("Local lights: clustered point / spot lights light the scene", "[rende
     Engine.Shutdown();
 }
 
+TEST_CASE("Local lights: a scene with 100+ lights submits them all", "[render][lights]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(MakeConfig())) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping many local lights test");
+    }
+    world::World& SimWorld = Engine.GetWorld();
+    for (u32 Index = 0; Index < 100u; ++Index) {
+        const world::EntityId Entity = SimWorld.Spawn("GridLight");
+        world::TransformComponent Transform{};
+        Transform.Position =
+            core::WorldPosition64{static_cast<f64>(Index % 10u) - 4.5, 1.0, static_cast<f64>(Index / 10u) - 4.5};
+        SimWorld.AddOrReplace<world::TransformComponent>(Entity, Transform);
+        SimWorld.AddOrReplace<world::PointLightComponent>(Entity);
+    }
+    REQUIRE(Engine.StepFrames(4) == 4ULL);
+
+    render::Renderer* TargetRenderer = Engine.TryGetRenderer();
+    REQUIRE(TargetRenderer != nullptr);
+    CHECK(TargetRenderer->GetLastFrameStats().LocalLights == 104u);
+    const rhi::ValidationStats Value = TargetRenderer->GetDevice().GetValidationStats();
+    CHECK(Value.ErrorCount == 0u);
+    CHECK(Value.WarningCount == 0u);
+
+    Engine.Shutdown();
+}
+
 TEST_CASE("A spot light cookie tints the light it casts", "[render][lights]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
