@@ -184,11 +184,15 @@ struct GpuSceneGlobals {
     u32 LocalCasterMapBindless = rhi::Device::InvalidBindlessIndex;
     u32 GiIrradianceAtlasBindless = rhi::Device::InvalidBindlessIndex;
     u32 GiDistanceAtlasBindless = rhi::Device::InvalidBindlessIndex;
+    u32 StaticVertexBufferBindless = rhi::Device::InvalidBindlessIndex;
+    u32 StaticIndexBufferBindless = rhi::Device::InvalidBindlessIndex;
     u32 Reserved0 = 0;
+    u32 Reserved1 = 0;
+    u32 Reserved2 = 0;
 
     core::Vec4 PatternOriginAndTime{0.0f, 0.0f, 0.0f, 0.0f};
 };
-static_assert(sizeof(GpuSceneGlobals) == 1280, "GpuSceneGlobals must be 1280 bytes");
+static_assert(sizeof(GpuSceneGlobals) == 1296, "GpuSceneGlobals must be 1296 bytes");
 
 struct GpuGiVolume {
     core::Vec4 Origin{0.0f, 0.0f, 0.0f, 0.0f};
@@ -201,16 +205,16 @@ struct GiPushConstants {
     u32 GlobalsBufferBindless = rhi::Device::InvalidBindlessIndex;
     u32 RayBufferBindless = rhi::Device::InvalidBindlessIndex;
     u32 InstanceBufferBindless = rhi::Device::InvalidBindlessIndex;
-    u32 VertexBufferBindless = rhi::Device::InvalidBindlessIndex;
-    u32 IndexBufferBindless = rhi::Device::InvalidBindlessIndex;
     u32 TotalProbes = 0;
     u32 FirstProbe = 0;
     u32 ProbeCount = 0;
+    u32 RaysPerProbe = 128;
+    u32 Reserved0 = 0;
     core::Vec4 RayRotation{0.0f, 0.0f, 0.0f, 1.0f};
     f32 HistoryWeight = 0.95f;
     f32 FastHistoryWeight = 0.8f;
-    u32 RaysPerProbe = 128;
-    u32 Reserved0 = 0;
+    u32 Reserved1 = 0;
+    u32 Reserved2 = 0;
 };
 static_assert(sizeof(GiPushConstants) == 64, "GiPushConstants must be 64 bytes");
 
@@ -690,8 +694,8 @@ struct ScreenReflectionPushConstants {
     u32 Orthographic = 0;
     f32 HalfOffsetX = 0.0f;
     f32 HalfOffsetY = 0.0f;
+    u32 InstanceBufferBindless = rhi::Device::InvalidBindlessIndex;
     u32 Reserved0 = 0;
-    u32 Reserved1 = 0;
 };
 static_assert(sizeof(ScreenReflectionPushConstants) == 128, "ScreenReflectionPushConstants must be 128 bytes");
 

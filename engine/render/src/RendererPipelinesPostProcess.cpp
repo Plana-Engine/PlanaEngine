@@ -74,6 +74,14 @@ std::vector<ShaderRecipe> PostProcessShaderRecipes() {
             "ScreenReflectionTraceFS",
             &Shaders::ScreenReflectionTraceFs
         ),
+        RayQueryStage(
+            "ScreenReflectionRays",
+            "ScreenReflectionRays.slang",
+            "TraceWithRaysMain",
+            ShaderStage::Fragment,
+            "ScreenReflectionTraceWithRaysFS",
+            &Shaders::ScreenReflectionTraceWithRaysFs
+        ),
         Stage(
             "ScreenReflections",
             "ScreenReflections.slang",
@@ -216,6 +224,21 @@ std::vector<PipelineRecipe> PostProcessPipelineRecipes() {
         },
         false
     ));
+    Out.push_back(Graphics(
+        "ScreenReflectionTraceWithRaysPipeline",
+        &Pipes::ScreenReflectionTraceWithRaysPipeline,
+        [](const Shaders& S) {
+            return FullscreenDescription(
+                S.ScreenReflectionVs,
+                S.ScreenReflectionTraceWithRaysFs,
+                ScreenReflectionFormat,
+                sizeof(ScreenReflectionPushConstants),
+                "ScreenReflectionTraceWithRaysPipeline"
+            );
+        },
+        false
+    ));
+    Out.back().NeedsRayQuery = true;
     Out.push_back(Graphics(
         "ScreenReflectionResolvePipeline",
         &Pipes::ScreenReflectionResolvePipeline,

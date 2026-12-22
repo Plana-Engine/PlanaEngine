@@ -25,8 +25,8 @@ struct ScreenReflectionPushConstants {
     uint Orthographic;
     float HalfOffsetX;
     float HalfOffsetY;
+    uint InstanceBufferBindless;
     uint Reserved0;
-    uint Reserved1;
 };
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
@@ -197,25 +197,36 @@ RayHit TraceScreenRay(float3 P, float3 R, float Noise) {
     return Result;
 }
 
-[shader("fragment")]
-float4 TraceMain(FullscreenOutput Input) : SV_Target0 {
-    GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBindless)][0];
-    uint2 Pixel = uint2(Input.Position.xy);
+struct ReflectionRay {
+    bool Valid;
+    float3 Start;
+    float3 Direction;
+    float Noise;
+    float RoughnessFade;
+};
+
+ReflectionRay MakeReflectionRay(GpuSceneGlobals Globals, uint2 Pixel) {
+    ReflectionRay Ray;
+    Ray.Valid = false;
+    Ray.Start = float3(0.0, 0.0, 0.0);
+    Ray.Direction = float3(0.0, 0.0, 1.0);
+    Ray.Noise = 0.0;
+    Ray.RoughnessFade = 0.0;
     float2 Uv = (float2(Pixel) + 0.5) * Push.OutputInverseResolution;
     float DeviceDepth = SampleDeviceDepth(Uv);
     if (DeviceDepth >= 1.0) {
-        return float4(0.0, 0.0, 0.0, 0.0);
+        return Ray;
     }
     float4 NormalRoughness = SampleNormalRoughness(Uv);
     float Roughness = NormalRoughness.a;
     if (Roughness >= Push.MaxRoughness) {
-        return float4(0.0, 0.0, 0.0, 0.0);
+        return Ray;
     }
     float3 P = ViewPositionFromUv(Uv, ViewDepthFromDevice(DeviceDepth));
     float3 N = ViewFromWorldDirection(Globals, normalize(NormalRoughness.xyz));
     float3 V = TowardEye(P);
     if (dot(N, V) <= 0.0) {
-        return float4(0.0, 0.0, 0.0, 0.0);
+        return Ray;
     }
 
     float2 Noise = SpatialNoise(Pixel);
@@ -224,8 +235,18 @@ float4 TraceMain(FullscreenOutput Input) : SV_Target0 {
     if (dot(R, N) <= 0.0) {
         R = reflect(-V, N);
     }
-    float3 Start = P + N * (0.002 * P.z);
-    RayHit Hit = TraceScreenRay(Start, R, frac(Noise.x + Noise.y));
+    Ray.Valid = true;
+    Ray.Start = P + N * (0.002 * P.z);
+    Ray.Direction = R;
+    Ray.Noise = frac(Noise.x + Noise.y);
+    Ray.RoughnessFade = 1.0 - smoothstep(Push.MaxRoughness * 0.75, Push.MaxRoughness, Roughness);
+    return Ray;
+}
+
+float4 SampleScreenHit(GpuSceneGlobals Globals, ReflectionRay Ray) {
+    const float3 Start = Ray.Start;
+    const float3 R = Ray.Direction;
+    RayHit Hit = TraceScreenRay(Start, R, Ray.Noise);
     if (!Hit.Hit) {
         return float4(0.0, 0.0, 0.0, 0.0);
     }
@@ -253,10 +274,19 @@ float4 TraceMain(FullscreenOutput Input) : SV_Target0 {
 
     float2 EdgeDistance = min(min(Hit.Uv, 1.0 - Hit.Uv), min(PreviousUv, 1.0 - PreviousUv));
     float EdgeFade = saturate(min(EdgeDistance.x, EdgeDistance.y) / Push.ScreenEdgeFade);
-    float RoughnessFade = 1.0 - smoothstep(Push.MaxRoughness * 0.75, Push.MaxRoughness, Roughness);
     float DistanceFade = 1.0 - smoothstep(0.7, 1.0, length(HitView - Start) / Push.MaxDistanceM);
-    float Confidence = EdgeFade * RoughnessFade * DistanceFade;
-    return float4(max(Color, float3(0.0, 0.0, 0.0)), Confidence);
+    return float4(max(Color, float3(0.0, 0.0, 0.0)), EdgeFade * DistanceFade);
+}
+
+[shader("fragment")]
+float4 TraceMain(FullscreenOutput Input) : SV_Target0 {
+    GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBindless)][0];
+    const ReflectionRay Ray = MakeReflectionRay(Globals, uint2(Input.Position.xy));
+    if (!Ray.Valid) {
+        return float4(0.0, 0.0, 0.0, 0.0);
+    }
+    const float4 Reflection = SampleScreenHit(Globals, Ray);
+    return float4(Reflection.rgb, Reflection.a * Ray.RoughnessFade);
 }
 
 [shader("fragment")]

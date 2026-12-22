@@ -117,6 +117,10 @@ void Renderer::ImplState::AddScreenReflectionPasses(FrameState& F) {
     Push.ScreenEdgeFade = std::max(Advanced.ScreenReflectionEdgeFadeFraction, 0.001f);
     Push.ThicknessPerM = Advanced.ScreenReflectionThicknessPerM;
 
+    Push.InstanceBufferBindless = FrameBuffers.InstanceBindless[F.RingSlot];
+    const rhi::GraphicsPipelineHandle TracePipeline =
+        ProbeGi.Active ? Pipelines.ScreenReflectionTraceWithRaysPipeline : Pipelines.ScreenReflectionTracePipeline;
+
     const RenderGraphTextureHandle RenderGraphRaw = F.RenderGraphScreenReflection[0];
     const RenderGraphTextureHandle RenderGraphResolved = F.RenderGraphScreenReflection[1];
     const RenderGraphTextureHandle RenderGraphHistory = F.RenderGraphTaaPrevious;
@@ -127,12 +131,20 @@ void Renderer::ImplState::AddScreenReflectionPasses(FrameState& F) {
             Builder.ReadTexture(F.RenderGraphPrepassNormalRoughness, rhi::ResourceState::ShaderRead);
             Builder.ReadTexture(RenderGraphHistory, rhi::ResourceState::ShaderRead);
             Builder.ReadBuffer(F.RenderGraphGlobals, rhi::ResourceState::ShaderRead);
+            if (ProbeGi.Active) {
+                Builder.ReadBuffer(F.RenderGraphInstances, rhi::ResourceState::ShaderRead);
+                Builder.ReadBuffer(F.RenderGraphMaterials, rhi::ResourceState::ShaderRead);
+                Builder.ReadBuffer(F.RenderGraphGiVolumes, rhi::ResourceState::ShaderRead);
+                Builder.ReadBuffer(F.RenderGraphGiProbeStates, rhi::ResourceState::ShaderRead);
+                Builder.ReadTexture(F.RenderGraphGiIrradianceAtlas, rhi::ResourceState::ShaderRead);
+                Builder.ReadTexture(F.RenderGraphGiDistanceAtlas, rhi::ResourceState::ShaderRead);
+            }
             Builder.WriteColor(RenderGraphRaw, false);
         },
-        [this, OutputW, OutputH, Push](rhi::CommandList& PassCommand) {
+        [this, OutputW, OutputH, Push, TracePipeline](rhi::CommandList& PassCommand) {
             PassCommand.SetViewportAndScissor(OutputW, OutputH, false);
-            PassCommand.BindGraphicsPipeline(Pipelines.ScreenReflectionTracePipeline);
-            PassCommand.PushConstants(Pipelines.ScreenReflectionTracePipeline, &Push, sizeof(Push), 0);
+            PassCommand.BindGraphicsPipeline(TracePipeline);
+            PassCommand.PushConstants(TracePipeline, &Push, sizeof(Push), 0);
             PassCommand.Draw(3, 1, 0, 0);
             ++LastStats.DrawCalls;
         }

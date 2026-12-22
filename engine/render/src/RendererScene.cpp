@@ -847,6 +847,8 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
     for (u32 Index = 0; Index < MaxShadowCascades; ++Index) {
         Globals.CascadeCasterMapBindless[Index] = Shadows.CascadeCasterMaps[Index].Bindless;
     }
+    Globals.StaticVertexBufferBindless = AssetCache.GetVertexBindlessIndex();
+    Globals.StaticIndexBufferBindless = AssetCache.GetIndexBindlessIndex();
     Globals.ExtraVertexBufferBindless = AssetCache.GetExtraVertexBindlessIndex();
     Globals.MaterialBufferBindless = AssetCache.GetMaterialBindlessIndex();
     Globals.ShadowNormalBias = ActiveScene.Environment.ShadowNormalBiasM;

@@ -273,8 +273,6 @@ void Renderer::ImplState::AddProbeGiPasses(FrameState& F) {
     Push.GlobalsBufferBindless = FrameBuffers.GlobalsBindless[F.RingSlot];
     Push.RayBufferBindless = ProbeGi.Rays.Bindless;
     Push.InstanceBufferBindless = FrameBuffers.InstanceBindless[F.RingSlot];
-    Push.VertexBufferBindless = AssetCache.GetVertexBindlessIndex();
-    Push.IndexBufferBindless = AssetCache.GetIndexBindlessIndex();
     Push.TotalProbes = ProbeGi.TotalProbes;
     Push.FirstProbe = ProbeGi.Update.FirstProbe;
     Push.ProbeCount = ProbeGi.Update.ProbeCount;

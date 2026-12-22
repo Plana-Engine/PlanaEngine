@@ -206,16 +206,16 @@ struct GiPushConstants {
     uint GlobalsBufferBindless;
     uint RayBufferBindless;
     uint InstanceBufferBindless;
-    uint VertexBufferBindless;
-    uint IndexBufferBindless;
     uint TotalProbes;
     uint FirstProbe;
     uint ProbeCount;
+    uint RaysPerProbe;
+    uint Reserved0;
     float4 RayRotation;
     float HistoryWeight;
     float FastHistoryWeight;
-    uint RaysPerProbe;
-    uint Reserved0;
+    uint Reserved1;
+    uint Reserved2;
 };
 
 static const float GiMissDistance = 1.0e4;
