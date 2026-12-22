@@ -441,12 +441,12 @@ struct ProbeGiBuffer {
     usize SizeBytes = 0;
 };
 
-struct GiMeshSlice {
+struct RayMeshSlice {
     u32 FirstIndex = 0;
     u32 IndexCount = 0;
     i32 BaseVertex = 0;
 
-    auto operator<=>(const GiMeshSlice&) const = default;
+    auto operator<=>(const RayMeshSlice&) const = default;
 };
 
 struct GiVolumeKey {
@@ -480,7 +480,12 @@ struct ProbeGiState {
     GiProbeUpdateRange Update{};
     u32 RaysPerProbe = 0;
     bool Active = false;
-    std::map<GiMeshSlice, rhi::AccelerationStructureHandle> BottomLevels;
+};
+
+// The meshes rays can hit. Probe GI and reflections trace it, and it is built when either of them runs.
+struct RaySceneState {
+    bool Active = false;
+    std::map<RayMeshSlice, rhi::AccelerationStructureHandle> BottomLevels;
     std::vector<rhi::AccelerationStructureHandle> PendingBottomLevelBuilds;
     u64 GeometryRevision = 0;
     rhi::AccelerationStructureHandle TopLevel{};

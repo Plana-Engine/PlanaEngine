@@ -4,16 +4,6 @@ namespace plana::render {
 
 namespace {
 
-constexpr u32 GiSkippedInstanceFlags = interop::InstanceFlagHasSkinning | interop::InstanceFlagHasMorph |
-    interop::InstanceFlagAlphaBlend | interop::InstanceFlagParticle;
-
-[[nodiscard]] std::array<f32, 12> ToRowMajor3x4(const core::Mat4& Model) {
-    const core::Mat4 Rows = glm::transpose(Model);
-    std::array<f32, 12> Result{};
-    std::memcpy(Result.data(), &Rows[0][0], sizeof(Result));
-    return Result;
-}
-
 [[nodiscard]] core::Vec4 GiRayRotation(u64 FrameIndex) {
     const auto Index = static_cast<u32>((FrameIndex % 4096ULL) + 1ULL);
     const f32 U1 = HaltonSequence(Index, 2u);
@@ -74,70 +64,19 @@ bool Renderer::ImplState::EnsureProbeGiAtlas(
     return Atlas.Bindless != rhi::Device::InvalidBindlessIndex;
 }
 
-bool Renderer::ImplState::EnsureProbeGiTopLevel(u32 InstanceCount) {
-    if (ProbeGi.TopLevel.IsValid() && InstanceCount <= ProbeGi.TopLevelCapacity) {
-        return true;
-    }
-    if (ProbeGi.TopLevel.IsValid()) {
-        RhiDevice.WaitIdle();
-        RhiDevice.DestroyAccelerationStructure(ProbeGi.TopLevel);
-    }
-    const u32 Capacity = std::max(InstanceCount * 2u, 256u);
-    ProbeGi.TopLevel = RhiDevice.CreateTopLevelAccelerationStructure(Capacity, "GiSceneTopLevel");
-    ProbeGi.TopLevelCapacity = ProbeGi.TopLevel.IsValid() ? Capacity : 0u;
-    if (!ProbeGi.TopLevel.IsValid()) {
-        return false;
-    }
-    RhiDevice.SetSceneAccelerationStructure(ProbeGi.TopLevel);
-    return true;
-}
-
-rhi::AccelerationStructureHandle Renderer::ImplState::FindOrCreateGiBottomLevel(const GiMeshSlice& Slice) {
-    if (const auto Found = ProbeGi.BottomLevels.find(Slice); Found != ProbeGi.BottomLevels.end()) {
-        return Found->second;
-    }
-    const u32 VertexCapacity = AssetCache.GetVertexCapacity();
-    if (Slice.BaseVertex < 0 || std::cmp_greater_equal(Slice.BaseVertex, VertexCapacity)) {
-        return {};
-    }
-    const rhi::AccelerationStructureHandle BottomLevel = RhiDevice.CreateBottomLevelAccelerationStructure(
-        rhi::BottomLevelGeometryDescription{
-            .VertexBuffer = AssetCache.GetVertexBuffer(),
-            .VertexOffsetBytes = static_cast<u64>(Slice.BaseVertex) * sizeof(asset::PbrStaticVertex),
-            .VertexStrideBytes = sizeof(asset::PbrStaticVertex),
-            .VertexCount = VertexCapacity - static_cast<u32>(Slice.BaseVertex),
-            .IndexBuffer = AssetCache.GetIndexBuffer(),
-            .IndexOffsetBytes = static_cast<u64>(Slice.FirstIndex) * sizeof(u32),
-            .IndexCount = Slice.IndexCount,
-            .DebugName = "GiMeshBottomLevel",
-        }
-    );
-    ProbeGi.BottomLevels.emplace(Slice, BottomLevel);
-    if (BottomLevel.IsValid()) {
-        ProbeGi.PendingBottomLevelBuilds.push_back(BottomLevel);
-    }
-    return BottomLevel;
-}
-
-void Renderer::ImplState::ReleaseProbeGiBottomLevels() {
-    for (const auto& [Slice, BottomLevel] : ProbeGi.BottomLevels) {
-        if (BottomLevel.IsValid()) {
-            RhiDevice.DestroyAccelerationStructure(BottomLevel);
-        }
-    }
-    ProbeGi.BottomLevels.clear();
-    ProbeGi.PendingBottomLevelBuilds.clear();
+bool Renderer::ImplState::WantsProbeGi(const FrameState& F) const {
+    return ActiveScene.PostProcess.Gi.Enabled && !ActiveScene.GiVolumes.empty() &&
+        Pipelines.GiTracePipeline.IsValid() && Pipelines.GiIrradianceBlendPipeline.IsValid() &&
+        Pipelines.GiDistanceBlendPipeline.IsValid() && Pipelines.GiRelocatePipeline.IsValid() &&
+        !F.RawVisualizationMode;
 }
 
 bool Renderer::ImplState::PrepareProbeGi(FrameState& F, GpuSceneGlobals& Globals) {
     ProbeGi.Active = false;
-    const RenderGiSettings& Settings = ActiveScene.PostProcess.Gi;
-    if (!Settings.Enabled || !RhiDevice.GetProperties().SupportsRayQuery || ActiveScene.GiVolumes.empty() ||
-        !Pipelines.GiTracePipeline.IsValid() || !Pipelines.GiIrradianceBlendPipeline.IsValid() ||
-        !Pipelines.GiDistanceBlendPipeline.IsValid() || !Pipelines.GiRelocatePipeline.IsValid() ||
-        F.RawVisualizationMode) {
+    if (!RayScene.Active || !WantsProbeGi(F)) {
         return true;
     }
+    const RenderGiSettings& Settings = ActiveScene.PostProcess.Gi;
     PLANA_PROFILE_SCOPE("Renderer::PrepareProbeGi");
 
     const std::vector<u32> Selected = SelectGiVolumes(ActiveScene.GiVolumes);
@@ -209,38 +148,6 @@ bool Renderer::ImplState::PrepareProbeGi(FrameState& F, GpuSceneGlobals& Globals
         ProbeGi.IrradianceAtlas.State == rhi::ResourceState::Undefined ||
         ProbeGi.DistanceAtlas.State == rhi::ResourceState::Undefined;
     ProbeGi.VolumeRing.Upload(RhiDevice, F.RingSlot, ProbeGi.CpuVolumes.data(), VolumeBytes);
-
-    if (AssetCache.GetGeometryRevision() != ProbeGi.GeometryRevision) {
-        ReleaseProbeGiBottomLevels();
-        ProbeGi.GeometryRevision = AssetCache.GetGeometryRevision();
-    }
-    ProbeGi.Instances.clear();
-    for (u32 InstanceIndex = 0; InstanceIndex < static_cast<u32>(F.CpuInstances.size()); ++InstanceIndex) {
-        const GpuInstanceData& Instance = F.CpuInstances[InstanceIndex];
-        if ((Instance.Flags & GiSkippedInstanceFlags) != 0u || Instance.IndexCount == 0u) {
-            continue;
-        }
-        const rhi::AccelerationStructureHandle BottomLevel = FindOrCreateGiBottomLevel(
-            GiMeshSlice{
-                .FirstIndex = Instance.FirstIndex,
-                .IndexCount = Instance.IndexCount,
-                .BaseVertex = Instance.BaseVertex
-            }
-        );
-        if (!BottomLevel.IsValid()) {
-            continue;
-        }
-        ProbeGi.Instances.push_back(
-            rhi::AccelerationStructureInstance{
-                .Transform = ToRowMajor3x4(Instance.CameraRelativeModel),
-                .CustomIndex = InstanceIndex,
-                .BottomLevel = BottomLevel,
-            }
-        );
-    }
-    if (!EnsureProbeGiTopLevel(static_cast<u32>(ProbeGi.Instances.size()))) {
-        return false;
-    }
 
     Globals.GiVolumeBufferBindless = ProbeGi.VolumeRing.Bindless[F.RingSlot];
     Globals.GiVolumeCount = static_cast<u32>(ProbeGi.CpuVolumes.size());
@@ -318,11 +225,6 @@ void Renderer::ImplState::AddProbeGiPasses(FrameState& F) {
             Builder.WriteBuffer(F.RenderGraphGiRays, rhi::ResourceState::StorageReadWrite);
         },
         [this, Push, ProbeCount](rhi::CommandList& PassCommand) {
-            for (const rhi::AccelerationStructureHandle BottomLevel : ProbeGi.PendingBottomLevelBuilds) {
-                PassCommand.BuildBottomLevelAccelerationStructure(BottomLevel);
-            }
-            ProbeGi.PendingBottomLevelBuilds.clear();
-            PassCommand.BuildTopLevelAccelerationStructure(ProbeGi.TopLevel, ProbeGi.Instances);
             PassCommand.BindComputePipeline(Pipelines.GiTracePipeline);
             PassCommand.PushComputeConstants(Pipelines.GiTracePipeline, &Push, sizeof(Push), 0);
             PassCommand.Dispatch(Push.RaysPerProbe / interop::GiRayGroupSize, ProbeCount);

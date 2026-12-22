@@ -138,7 +138,7 @@ void Renderer::ImplState::AddScreenReflectionPasses(FrameState& F) {
     Push.ThicknessPerM = Advanced.ScreenReflectionThicknessPerM;
 
     const rhi::GraphicsPipelineHandle TracePipeline =
-        ProbeGi.Active ? Pipelines.ScreenReflectionTraceWithRaysPipeline : Pipelines.ScreenReflectionTracePipeline;
+        RayScene.Active ? Pipelines.ScreenReflectionTraceWithRaysPipeline : Pipelines.ScreenReflectionTracePipeline;
 
     const RenderGraphTextureHandle RenderGraphRaw = F.RenderGraphScreenReflection[TracedReflectionIndex];
     const RenderGraphTextureHandle RenderGraphHitDistance = F.RenderGraphScreenReflection[ReflectionHitDistanceIndex];
@@ -152,13 +152,10 @@ void Renderer::ImplState::AddScreenReflectionPasses(FrameState& F) {
             Builder.ReadTexture(F.RenderGraphPrepassNormalRoughness, rhi::ResourceState::ShaderRead);
             Builder.ReadTexture(RenderGraphHistory, rhi::ResourceState::ShaderRead);
             Builder.ReadBuffer(F.RenderGraphGlobals, rhi::ResourceState::ShaderRead);
-            if (ProbeGi.Active) {
+            if (RayScene.Active) {
                 Builder.ReadBuffer(F.RenderGraphInstances, rhi::ResourceState::ShaderRead);
                 Builder.ReadBuffer(F.RenderGraphMaterials, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(F.RenderGraphGiVolumes, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(F.RenderGraphGiProbeStates, rhi::ResourceState::ShaderRead);
-                Builder.ReadTexture(F.RenderGraphGiIrradianceAtlas, rhi::ResourceState::ShaderRead);
-                Builder.ReadTexture(F.RenderGraphGiDistanceAtlas, rhi::ResourceState::ShaderRead);
+                ReadProbeGi(F, Builder);
             }
             Builder.WriteColor(RenderGraphRaw, false);
             Builder.WriteColor(RenderGraphHitDistance, false);

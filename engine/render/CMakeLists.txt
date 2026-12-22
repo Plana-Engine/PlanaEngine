@@ -30,6 +30,7 @@ add_library(plana_render STATIC
     src/RendererPipelinesSurfaces.cpp
     src/RendererPostProcess.cpp
     src/RendererProbeGi.cpp
+    src/RendererRayScene.cpp
     src/RendererResources.cpp
     src/RendererScene.cpp
     src/RendererScreenReflections.cpp

@@ -899,7 +899,7 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
         Globals.FogIntegratedBindless = VolumetricFog.FogIntegratedBindless;
     }
     PrepareReflectionProbes(Camera, RingSlot, SafeSun, Globals);
-    if (!PrepareProbeGi(F, Globals)) {
+    if (!PrepareRayScene(F) || !PrepareProbeGi(F, Globals)) {
         return false;
     }
     PrepareOcclusionCulling(F);
@@ -1017,6 +1017,10 @@ void Renderer::ImplState::DeclarePbrGeometryReads(const FrameState& F, RenderGra
     if (F.RenderGraphLocalCasterMap.IsValid()) {
         Builder.ReadTexture(F.RenderGraphLocalCasterMap, rhi::ResourceState::ShaderRead);
     }
+    ReadProbeGi(F, Builder);
+}
+
+void Renderer::ImplState::ReadProbeGi(const FrameState& F, RenderGraph::PassBuilder& Builder) const {
     if (F.RenderGraphGiIrradiance.IsValid()) {
         Builder.ReadBuffer(F.RenderGraphGiVolumes, rhi::ResourceState::ShaderRead);
         Builder.ReadTexture(F.RenderGraphGiIrradianceAtlas, rhi::ResourceState::ShaderRead);
