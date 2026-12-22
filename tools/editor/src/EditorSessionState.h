@@ -65,6 +65,11 @@ struct EditorSession::ImplState {
     // What the Outliner's and Details' search fields hold; empty shows everything.
     std::string OutlinerSearch;
     std::string DetailsSearch;
+    // The entities whose children the Outliner lists, by uuid so they stay open when Stop or a load replaces the
+    // entities. A search lists them all.
+    std::set<core::Uuid> OpenEntities;
+    // The active entity Outliner and Details last scrolled to.
+    world::EntityId RevealedEntity{};
     // Output Log: lines after this log sequence are shown (Clear moves it), and the last sequence shown.
     u64 OutputLogClearedAfter = 0;
     std::optional<u64> OutputLogShownSequence;
@@ -298,6 +303,10 @@ struct EditorSession::ImplState {
     // the edit is checked, saved and followed by physics the same way (AGENTS.md rule `shared-editor-commands`).
     void EditComponent(const core::Uuid& Entity, const std::string& ComponentName, core::Json Changed);
     void UpdateHierarchyRows();
+    // On a newly selected entity: opens the entities above it, scrolls the Outliner to its row and Details to the top.
+    void OpenAncestorsOfNewSelection();
+    void ScrollToNewSelection();
+    void ToggleChildren(const ui::UiRequestedAction& Action);
     void SelectOutlinerRow(usize Row, world::EntityId Picked);
     void UpdateInspectorRows();
     // The components the active selected entity does not have, for the Add Component dialog.

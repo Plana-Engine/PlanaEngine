@@ -78,10 +78,10 @@ using PlaySoundsWorld = world::SystemWorld<
 
 const std::vector<u8>& ReadSoundFile(SoundPlayer& Sounds, asset::AssetManager& Assets, const core::SoundPath& Sound) {
     const std::string& Path = Sound.GetPath();
-    if (const auto Found = Sounds.GetFiles().find(Path); Found != Sounds.GetFiles().end()) {
+    const std::string Cooked = Assets.ResolveCookedPath(Path);
+    if (const auto Found = Sounds.GetFiles().find(Cooked); Found != Sounds.GetFiles().end()) {
         return Found->second;
     }
-    const std::string Cooked = Assets.ResolveCookedPath(Path);
     core::Result<std::vector<u8>> Bytes =
         Cooked.empty() ? Sounds.GetVfs().ReadBytes(Path) : Sounds.GetVfs().ReadBytes(Cooked);
     if (!Bytes && !Cooked.empty()) {
@@ -89,9 +89,9 @@ const std::vector<u8>& ReadSoundFile(SoundPlayer& Sounds, asset::AssetManager& A
     }
     if (!Bytes) {
         PLANA_LOG_WARN("Sound did not load: {}", Bytes.error().Message);
-        return Sounds.GetFiles().emplace(Path, std::vector<u8>{}).first->second;
+        return Sounds.GetFiles().emplace(Cooked, std::vector<u8>{}).first->second;
     }
-    return Sounds.GetFiles().emplace(Path, std::move(*Bytes)).first->second;
+    return Sounds.GetFiles().emplace(Cooked, std::move(*Bytes)).first->second;
 }
 
 std::optional<audio::AudioStreamHandle> StartSound(

@@ -103,6 +103,7 @@ struct AnimationEngine::ImplState {
     };
     std::unordered_map<std::string, CachedMotionDatabase> MotionDatabases;
     std::vector<world::EntityId> RequiredPoseEntities;
+    u64 AssetManifestRevision = 0;
 
     core::WorldPosition64 ViewerWorldPosition{0.0, 0.0, 0.0};
     AnimationLodThrottleConfig ThrottleConfig{};
@@ -881,6 +882,10 @@ void AnimationEngine::Prepare(
     core::Timer StepTimer;
     Impl->StepDeltaSec = DeltaSec;
 
+    if (const u64 Revision = Assets.GetManifestRevision(); Revision != Impl->AssetManifestRevision) {
+        ResetCaches();
+        Impl->AssetManifestRevision = Revision;
+    }
     Impl->WorkItems.clear();
     Impl->CollectRequiredPoseEntities(TargetWorld);
     u32 ThrottledCount = 0;
@@ -1499,9 +1504,7 @@ core::Json AnimationEngine::InspectEntity(const world::World& TargetWorld, world
         {"foot_placement_active", FootActive},
         {"foot_ik_weight", FootActive ? FootRun->Weight : 0.0f},
         {"pelvis_height_offset_m", (FootRun != nullptr) ? FootRun->PelvisHeightOffsetM : 0.0f},
-        {"look_at_enabled", LookAtComponent != nullptr && LookAtComponent->Enabled},
         {"look_at_weight", (LookAtComponent != nullptr) ? LookAtComponent->Weight : 0.0f},
-        {"hand_ik_enabled", HandComponent != nullptr && HandComponent->Enabled},
         {"hand_ik_weight", (HandComponent != nullptr) ? HandComponent->Weight : 0.0f},
     };
 

@@ -23,7 +23,7 @@ namespace plana::render_extract {
 struct RenderTuningParams {
     static constexpr std::string_view TuningName = "render";
 
-    render::ToneMapOperator ToneMapper = render::ToneMapOperator::Neutral;
+    render::ToneMapOperator ToneMapper = render::ToneMapOperator::Gt7;
     render::AntiAliasingMode AntiAliasing = render::AntiAliasingMode::Taa;
     f32 TaaReactiveCurrentWeight = 0.75f;
 

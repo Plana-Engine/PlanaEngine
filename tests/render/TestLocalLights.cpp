@@ -125,7 +125,7 @@ TEST_CASE("A spot light cookie tints the light it casts", "[render][lights]") {
         )) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping spot cookie test");
     }
-    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}, {"tone_mapper", "Neutral"}}));
     REQUIRE(Engine.StepFrames(4) == 4ULL);
     render::ImageRgba8 Plain{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Plain, true));
@@ -181,7 +181,7 @@ TEST_CASE("An IES profile shapes the brightness of a spot light", "[render][ligh
         )) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping spot IES profile test");
     }
-    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}, {"tone_mapper", "Neutral"}}));
     REQUIRE(Engine.StepFrames(4) == 4ULL);
     render::ImageRgba8 Plain{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Plain, true));

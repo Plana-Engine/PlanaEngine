@@ -183,7 +183,9 @@ void SetFogProfile(runtime::Runtime& Engine, std::string_view Profile) {
         }
         REQUIRE(FogPresets().Contains(Profile));
         World.AddOrReplace<render_extract::FogComponent>(Entity);
-        REQUIRE(World.ApplyEntityComponentsJson(Entity, core::Json{{"Fog", FogPresets()[Profile]}}));
+        REQUIRE(
+            World.ApplyEntityComponentsJson(Entity, core::Json{{"Fog", FogPresets()[Profile]}}, core::FieldFilter::All)
+        );
     }
 }
 
@@ -274,7 +276,7 @@ TEST_CASE("The Fog component refuses out-of-range fog values", "[render][runtime
              core::Json{{"fog_temporal_blend", 1.0}},
          }) {
         render_extract::FogComponent Bad = Params;
-        CHECK_FALSE(Descriptor.PatchFromJson(&Bad, BadPatch));
+        CHECK_FALSE(Descriptor.PatchFromJson(&Bad, BadPatch, core::FieldFilter::All));
     }
 }
 

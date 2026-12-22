@@ -8,7 +8,6 @@
         "Animator": {},
         "CharacterController": {},
         "CharacterMoveInput": {},
-        "HandIk": {},
         "Ragdoll": {},
         "Transform": {},
         "AnimationGraphPlayer": {
@@ -26,6 +25,9 @@
           "ray_down_margin_m": 0.55,
           "ray_up_margin_m": 0.48,
           "sole_height_m": 0.045
+        },
+        "HandIk": {
+          "weight": 0.0
         },
         "LookAtIk": {
           "target_world": [0.0, 1.48, -1.55],

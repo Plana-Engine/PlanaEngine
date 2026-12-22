@@ -36,7 +36,7 @@ bool GpuAssetCache::ImplState::ComputeGrownArenaCapacity(
 }
 
 void GpuAssetCache::ImplState::RetireMeshRanges(const CachedGpuMesh& Mesh) {
-    if (!Mesh.Uploaded) {
+    if (!Mesh.UploadedFrom.IsValid()) {
         return;
     }
     const DeferredArenaFreeEntry Ranges{
@@ -137,7 +137,7 @@ std::span<const std::string> GpuAssetCache::FindMeshMorphTargetNames(std::string
         return {};
     }
     const auto Found = Impl->MeshesByPath.find(MeshLogicalPath);
-    if (Found != Impl->MeshesByPath.end() && Found->second.Uploaded) {
+    if (Found != Impl->MeshesByPath.end() && Found->second.UploadedFrom.IsValid()) {
         return Found->second.MorphTargetNames;
     }
     return {};
@@ -148,7 +148,7 @@ std::span<const f32> GpuAssetCache::FindMeshDefaultMorphWeights(std::string_view
         return {};
     }
     const auto Found = Impl->MeshesByPath.find(MeshLogicalPath);
-    if (Found != Impl->MeshesByPath.end() && Found->second.Uploaded) {
+    if (Found != Impl->MeshesByPath.end() && Found->second.UploadedFrom.IsValid()) {
         return Found->second.DefaultMorphWeights;
     }
     return {};
@@ -438,6 +438,7 @@ bool GpuAssetCache::ImplState::UploadCookedMesh(
     }
 
     UploadCommitted = true;
+    RetireMeshRanges(MeshEntry);
 
     MeshEntry.VertexOffset = VertexOffset;
     MeshEntry.VertexCount = NeedVertices;
@@ -454,7 +455,7 @@ bool GpuAssetCache::ImplState::UploadCookedMesh(
     MeshEntry.DefaultMorphWeights = CpuMesh.DefaultMorphWeights;
     MeshEntry.Submeshes = MakeSubmeshDrawSlices(CpuMesh, MeshEntry);
 
-    MeshEntry.Uploaded = true;
+    MeshEntry.UploadedFrom = MeshEntry.CpuLease.Get();
     FrameUploadedBytes += TotalMeshBytes;
     TotalUploadedBytes += TotalMeshBytes;
     return true;
@@ -484,12 +485,11 @@ bool GpuAssetCache::ResolveCookedMesh(
         Assets.Wait(MeshEntry.CpuLease.Get());
     }
 
-    if (!MeshEntry.Uploaded) {
+    if (!MeshEntry.UploadedFrom.IsValid() || MeshEntry.UploadedFrom != MeshEntry.CpuLease.Get()) {
         const asset::MeshAssetPtr CpuMesh = Assets.GetMesh(MeshEntry.CpuLease.Get());
-        if (!CpuMesh || CpuMesh->Vertices.empty() || CpuMesh->Indices.empty()) {
-            return false;
-        }
-        if (!Impl->UploadCookedMesh(MeshEntry, *CpuMesh, WaitIfLoading)) {
+        const bool Uploaded = CpuMesh != nullptr && !CpuMesh->Vertices.empty() && !CpuMesh->Indices.empty() &&
+            Impl->UploadCookedMesh(MeshEntry, *CpuMesh, WaitIfLoading);
+        if (!Uploaded && !MeshEntry.UploadedFrom.IsValid()) {
             return false;
         }
     }

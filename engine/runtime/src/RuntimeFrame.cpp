@@ -49,7 +49,7 @@ void CollectAssetPaths(const core::Json& Value, std::vector<std::string>& OutPat
 std::vector<std::string> CollectWorldAssetPaths(const world::World& SourceWorld) {
     std::vector<std::string> Paths;
     for (const world::EntityId Entity : SourceWorld.GetAliveEntitiesSorted()) {
-        CollectAssetPaths(SourceWorld.SerializeEntity(Entity), Paths);
+        CollectAssetPaths(SourceWorld.SerializeEntity(Entity, core::FieldFilter::Saved), Paths);
     }
     std::ranges::sort(Paths);
     const auto [First, Last] = std::ranges::unique(Paths);
@@ -230,6 +230,7 @@ void Runtime::PollHotReloadIfDue() {
         return;
     }
     Self->HotReloadPollTimer.Reset();
+    UpdateAssetRecook();
     const u32 Reloaded = PollHotReload() + PollShaderHotReload();
     if (!Self->FullReloadRequested) {
         return;

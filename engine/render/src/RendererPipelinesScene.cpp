@@ -50,6 +50,22 @@ std::vector<ShaderRecipe> SceneShaderRecipes() {
             "ShadowDepthFS",
             &Shaders::ShadowFs
         ),
+        Stage(
+            "ShadowDepth",
+            "ShadowDepth.slang",
+            "VertexMainWithCaster",
+            ShaderStage::Vertex,
+            "ShadowDepthWithCasterVS",
+            &Shaders::ShadowWithCasterVs
+        ),
+        Stage(
+            "ShadowDepth",
+            "ShadowDepth.slang",
+            "FragmentMainWithCaster",
+            ShaderStage::Fragment,
+            "ShadowDepthWithCasterFS",
+            &Shaders::ShadowWithCasterFs
+        ),
         Stage("IblBake", "IblBake.slang", "VertexMain", ShaderStage::Vertex, "IblBakeVS", &Shaders::IblBakeVs),
         Stage("IblBake", "IblBake.slang", "FragmentMain", ShaderStage::Fragment, "IblBakeFS", &Shaders::IblBakeFs),
         Stage(
@@ -124,6 +140,20 @@ std::vector<PipelineRecipe> ScenePipelineRecipes() {
     Out.push_back(Graphics("LocalShadowDepthPipeline", &Pipes::LocalShadowPipeline, [=](const Shaders& S) {
         return ShadowDepthDescription(S, false, "LocalShadowDepthPipeline");
     }));
+    const auto WithCaster = [](const Shaders& S, rhi::GraphicsPipelineDescription Description) {
+        Description.VertexShader = S.ShadowWithCasterVs;
+        Description.FragmentShader = S.ShadowWithCasterFs;
+        Description.ColorAttachmentFormats = {CasterMapFormat};
+        return Description;
+    };
+    Out.push_back(Graphics("CsmShadowWithCasterPipeline", &Pipes::CsmShadowWithCasterPipeline, [=](const Shaders& S) {
+        return WithCaster(S, ShadowDepthDescription(S, true, "CsmShadowWithCasterPipeline"));
+    }));
+    Out.push_back(
+        Graphics("LocalShadowWithCasterPipeline", &Pipes::LocalShadowWithCasterPipeline, [=](const Shaders& S) {
+            return WithCaster(S, ShadowDepthDescription(S, false, "LocalShadowWithCasterPipeline"));
+        })
+    );
     Out.push_back(Graphics("IblCubeBakePipeline", &Pipes::IblCubeBakePipeline, [](const Shaders& S) {
         return FullscreenDescription(
             S.IblBakeVs,

@@ -18,6 +18,12 @@ void EmitPlayerStartDebugDraw(PlayerStartDebugDrawWorld& World) {
                                                                     const PlayerStartComponent&,
                                                                     const world::TransformComponent& Start) {
         const core::WorldPosition64 Center = Start.Position.Translated(core::Axis::Up * (Radius + CylinderHalfHeight));
+        // Up close, or from inside, the lines only cross the view (a player's camera often stands at a start).
+        constexpr f32 MinViewDistanceRatio = 2.0f;
+        const f32 ViewDistanceM = glm::length(Center.ToCameraRelative(Debug.GetViewOrigin()));
+        if (ViewDistanceM < MinViewDistanceRatio * (Radius + CylinderHalfHeight)) {
+            return;
+        }
         const core::Vec3 Forward = Start.GetForward();
         Debug.AddWireCapsule(Center, Radius, CylinderHalfHeight, Start.Rotation, Color);
         const core::WorldPosition64 Front = Center.Translated(Forward * Radius);

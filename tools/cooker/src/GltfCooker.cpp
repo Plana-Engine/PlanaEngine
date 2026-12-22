@@ -83,7 +83,6 @@ core::Result<void> GltfCookJob::Run() {
     }
     ManifestFile = ManifestPathIn(OutputDirectory);
     Summary.ManifestPath = PathToUtf8(ManifestFile);
-    ManifestJson = LoadManifest(ManifestFile);
     if (core::Result<void> Step = LoadCookSidecar(); !Step) {
         return Step;
     }
@@ -129,7 +128,7 @@ core::Result<void> GltfCookJob::SaveCookedContainer(
         }
     );
 
-    ManifestJson["assets"][LogicalKey] = ManifestAssetEntry(ContentHash, Kind);
+    CookedEntries["assets"][LogicalKey] = ManifestAssetEntry(ContentHash, Kind);
     return {};
 }
 
@@ -194,8 +193,8 @@ core::Result<void> GltfCookJob::WriteModelEntryAndManifest() {
     // Alias primary mesh directly under Prefix if single-mesh model for convenient scene authoring.
     if (Summary.ModelPrefab.Nodes.size() == 1 && !Summary.ModelPrefab.Nodes[0].MeshLogicalPath.empty()) {
         const std::string& PrimaryMeshKey = Summary.ModelPrefab.Nodes[0].MeshLogicalPath;
-        if (ManifestJson["assets"].Contains(PrimaryMeshKey)) {
-            ManifestJson["assets"][Prefix] = ManifestJson["assets"][PrimaryMeshKey];
+        if (CookedEntries["assets"].Contains(PrimaryMeshKey)) {
+            CookedEntries["assets"][Prefix] = CookedEntries["assets"][PrimaryMeshKey];
         }
     }
 
@@ -229,9 +228,15 @@ core::Result<void> GltfCookJob::WriteModelEntryAndManifest() {
     if (!Summary.ModelPrefab.AnimationLogicalPaths.empty()) {
         ModelEntryJson["animations"] = Summary.ModelPrefab.AnimationLogicalPaths;
     }
-    ManifestJson["models"][Prefix] = std::move(ModelEntryJson);
+    CookedEntries["models"][Prefix] = std::move(ModelEntryJson);
 
-    if (core::Result<void> Written = WriteManifest(ManifestFile, ManifestJson); !Written) {
+    core::Json Manifest = LoadManifest(ManifestFile);
+    for (const std::string_view Section : {std::string_view("assets"), std::string_view("models")}) {
+        for (const auto& [Key, Entry] : CookedEntries[Section].Members()) {
+            Manifest[Section][Key] = Entry;
+        }
+    }
+    if (core::Result<void> Written = WriteManifest(ManifestFile, Manifest); !Written) {
         return core::Fail(Written.error().WithContext("Failed writing asset_manifest.json"));
     }
     return {};

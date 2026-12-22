@@ -94,9 +94,12 @@ public:
 
     [[nodiscard]] bool IsInitialized() const noexcept;
 
+    // An asset in use whose cooked file changed is swapped: its old leases read Unloaded and the new one is ready.
     [[nodiscard]] core::Result<void> ReloadManifest(
         std::string_view ManifestLogicalPath = "cooked/asset_manifest.json"
     );
+    // Moves with every ReloadManifest: what was worked out from assets before it can be out of date.
+    [[nodiscard]] u64 GetManifestRevision() const noexcept;
 
     core::JobHandle ReadChunkAsync(
         std::string_view LogicalOrPhysicalPath,
@@ -174,6 +177,9 @@ private:
     void Release(AnimationAssetHandle Handle);
     template <typename HandleType>
     [[nodiscard]] AssetLease<HandleType> Adopt(HandleType Handle) const noexcept;
+
+    struct MovedKeysInUse;
+    void LoadMoved(const MovedKeysInUse& InUse);
 
     struct ImplState;
     std::unique_ptr<ImplState> Impl;

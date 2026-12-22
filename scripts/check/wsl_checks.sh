@@ -99,7 +99,7 @@ linux_build_environment() {
 tidy() {
     local base="$1"
     linux_build_environment
-    if ! cmake --preset headless-debug -DPLANA_CLANG_TIDY_ON_COMPILE=OFF ||
+    if ! cmake --preset headless-debug ||
         ! cmake --build --preset headless-debug; then
         echo "wsl_checks: the Linux headless-debug build failed; clang-tidy did not run." >&2
         return 3
@@ -114,7 +114,7 @@ coverage() {
     if [ -d build/headless-debug ]; then
         find build/headless-debug -name '*.gcda' -delete
     fi
-    if ! cmake --preset headless-debug -DPLANA_CLANG_TIDY_ON_COMPILE=OFF ||
+    if ! cmake --preset headless-debug ||
         ! cmake --build --preset headless-debug ||
         ! ctest --preset headless-debug; then
         echo "wsl_checks: the Linux headless-debug build or its tests failed; changed-line coverage is not measured." >&2

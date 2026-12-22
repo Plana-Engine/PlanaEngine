@@ -169,17 +169,11 @@ core::Result<void> Runtime::StartFileServices(StartedServices& Started) {
         if (!Self->Vfs.Exists(Manifest)) {
             continue;
         }
-        if (const core::Result<void> Loaded = Self->Assets.ReloadManifest(Manifest); !Loaded) {
+        if (const core::Result<void> Loaded = LoadAssetManifest(Manifest); !Loaded) {
             PLANA_LOG_ERROR("{}; its cooked assets do not load", Loaded.error().Message);
         }
-        Self->WatchedManifestLogicalPaths.push_back(Manifest);
-        if (Self->Config.EnableHotReload) {
-            if (const std::string ManifestPhysicalPath = Self->Vfs.ResolveReadPath(Manifest);
-                !ManifestPhysicalPath.empty()) {
-                WatchForHotReload(Self->Watcher, Manifest, ManifestPhysicalPath);
-            }
-        }
     }
+    WatchAssetSources();
     return {};
 }
 
@@ -253,13 +247,13 @@ core::Result<void> Runtime::PrepareWorld() {
     Active.SetResource(gameplay::DrawnCameraInput{.FreeFlyMovesPerFrame = FreeFlyMovesPerFrame()});
     Active.SetResource(gameplay::PlayerInputs{});
     Self->Animation.ResetState();
-    if (Self->Config.GameModule != nullptr) {
-        gameplay::GameComponentRegistrar Components(Active);
-        Self->Config.GameModule->OnRegisterComponents(Components);
+    if (core::Result<void> Registered = RegisterGameAndSystems(Active, Self->Systems, Self->Config.GameModule);
+        !Registered) {
+        return Registered;
     }
     LoadTuningConfigs();
     LoadPlayerSettings();
-    return RegisterEngineSystems();
+    return {};
 }
 
 core::Result<void> Runtime::StartGraphics() {
@@ -431,6 +425,7 @@ void Runtime::TearDown(const StartedServices& Started) {
     if (Started.PhysicsUp) {
         Self->Physics.Shutdown();
     }
+    Self->Recooker.reset();
     if (Started.JobsUp) {
         Self->BackgroundJobs.Shutdown();
         Self->Jobs.Shutdown();

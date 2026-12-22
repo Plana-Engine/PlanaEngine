@@ -7,6 +7,7 @@
 #include <utility>
 #include <vector>
 
+#include "plana/asset/AssetManager.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/platform/FileSystem.h"
@@ -35,6 +36,10 @@ const core::TypeDescriptor& EditorEntityItem::DescribeType() {
         core::TypeBuilder<EditorEntityItem>("One row of the Editor's Outliner")
             .Field("Text", &EditorEntityItem::Text)
             .Field("Style", &EditorEntityItem::Style)
+            .Field("Indent", &EditorEntityItem::Indent)
+            .Field("HasChildren", &EditorEntityItem::HasChildren)
+            .Field("Arrow", &EditorEntityItem::Arrow)
+            .Field("KindIcon", &EditorEntityItem::KindIcon)
             .Field("VisibilityIcon", &EditorEntityItem::VisibilityIcon)
             .Build();
     return Descriptor;
@@ -248,6 +253,7 @@ const std::vector<core::StringId>& ShellActions() {
         "editor.timeline_to_end"_id,
         "editor.deselect"_id,
         "editor.select_entity"_id,
+        "editor.toggle_children"_id,
         "editor.field_header"_id,
         "editor.field_text"_id,
         "editor.field_bool"_id,
@@ -444,7 +450,12 @@ void EditorShell::Update(f64 DeltaSec, u32 Width, u32 Height) {
         Scale->ReferenceHeightPixels = static_cast<f32>(std::max(Height, 1u));
     }
     if (!Ui.Update(
-            ui::UiFrameOptions{.DeltaSec = DeltaSec, .DisplayWidthPixels = Width, .DisplayHeightPixels = Height}
+            ui::UiFrameOptions{
+                .DeltaSec = DeltaSec,
+                .DisplayWidthPixels = Width,
+                .DisplayHeightPixels = Height,
+                .ImageRevision = Self->Engine->GetAssetManager().GetManifestRevision()
+            }
         )) {
         return;
     }
@@ -518,6 +529,10 @@ void EditorShell::ScrollIntoView(std::string_view Name, f32 TopPixels, f32 Botto
         Scroll->OffsetPixels.y =
             std::min(std::max(Scroll->OffsetPixels.y, BottomPixels - Node->SizePixels.y), TopPixels);
     }
+}
+
+void EditorShell::ScrollToStart(std::string_view Name) {
+    ScrollIntoView(Name, 0.0f, 0.0f);
 }
 
 std::string EditorShell::DescribeMenuItem(const EditorMenuItem& Item) const {

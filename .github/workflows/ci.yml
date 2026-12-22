@@ -111,7 +111,7 @@ jobs:
               if [ -n "$changed" ] && ! echo "$changed" | grep -Ev '^docs/|\.md$' > /dev/null; then
                 code=false
               fi
-              motion_paths='^engine/anim/|^games/third_person_sample/|^content/motions/|^content/models/(ual_mannequin|mpfb2_human)/|^content/animation_graphs/|^scripts/content/(author_|retarget_|generate_ual_|generate_mpfb2_)|^scripts/capture/encode_movie\.py|^tools/cli/src/MovieWriter\.cpp|^tests/games/third_person_sample/'
+              motion_paths='^engine/anim/|^games/third_person_sample/|^content/models/(ual_mannequin|mpfb2_human)/|^content/animation_graphs/|^scripts/content/(author_|retarget_|generate_ual_|generate_mpfb2_)|^scripts/capture/encode_movie\.py|^tools/cli/src/MovieWriter\.cpp|^tests/games/third_person_sample/'
               if [ "$EVENT_NAME" = "pull_request" ] && echo "$changed" | grep -Eq "$motion_paths"; then
                 review_movies=true
               fi
@@ -277,7 +277,7 @@ jobs:
         env:
           PRESET: ${{ matrix.preset }}
         run: |
-          cmake --preset $env:PRESET -DPLANA_CLANG_TIDY_ON_COMPILE=OFF
+          cmake --preset $env:PRESET
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cmake --build --preset $env:PRESET
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -301,7 +301,7 @@ jobs:
         if: matrix.preset == 'windows-release' && matrix.name == 'build' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
         shell: pwsh
         run: |
-          cmake --preset windows-shipping -DPLANA_CLANG_TIDY_ON_COMPILE=OFF
+          cmake --preset windows-shipping
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           cmake --build --preset windows-shipping
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -344,7 +344,7 @@ jobs:
         env:
           PRESET: ${{ matrix.preset }}
         run: |
-          cmake --preset $env:PRESET
+          cmake --preset $env:PRESET -DPLANA_CLANG_TIDY_ON_COMPILE=ON
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           $objects = @(python scripts/ci/clang_tidy_shard.py "build/$env:PRESET" $env:TIDY_SHARD $env:SHARDS)
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
@@ -676,13 +676,13 @@ jobs:
         run: sudo sysctl vm.mmap_rnd_bits=28
 
       # The steps of `cmake --workflow --preset <preset>`, without clang-tidy (the clang-tidy jobs run it) and with this
-      # job's half of the tests on a sanitizer preset.
+      # job's shard of the tests on a sanitizer preset.
       - name: Configure, Build, and Test
         if: env.TIDY_SHARD == ''
         env:
           PRESET: ${{ matrix.preset }}
         run: |
-          cmake --preset "$PRESET" -DPLANA_CLANG_TIDY_ON_COMPILE=OFF
+          cmake --preset "$PRESET"
           cmake --build --preset "$PRESET"
           if [ "$RUN_TESTS" != true ]; then
             echo "A main push (the merge queue run tested this commit) or the shipping games job: no tests here."
@@ -705,7 +705,7 @@ jobs:
       - name: Build and run the shipping games
         if: matrix.name == 'shipping games'
         run: |
-          cmake --preset headless-shipping -DPLANA_CLANG_TIDY_ON_COMPILE=OFF
+          cmake --preset headless-shipping
           cmake --build --preset headless-shipping
           build/headless-release/bin/plana --cook-shaders build/headless-shipping/bin/shaders/cooked
           # Every game the build made (games/*/plana_project.json), from the build's own game registry.
@@ -752,7 +752,7 @@ jobs:
         env:
           PRESET: ${{ matrix.preset }}
         run: |
-          cmake --preset "$PRESET"
+          cmake --preset "$PRESET" -DPLANA_CLANG_TIDY_ON_COMPILE=ON
           objects=$(python3 scripts/ci/clang_tidy_shard.py "build/$PRESET" "$TIDY_SHARD" "$SHARDS")
           # shellcheck disable=SC2086 # one target per line
           cmake --build --preset "$PRESET" --target $objects
@@ -767,7 +767,7 @@ jobs:
         run: bash scripts/ci/coverage.sh build/headless-debug ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
 
       - name: Upload engine coverage numbers
-        if: ${{ !cancelled() && matrix.preset == 'headless-debug' && matrix.name == 'build' && (github.event_name == 'pull_request' || github.event_name == 'schedule') }}
+        if: ${{ !cancelled() && matrix.preset == 'headless-debug' && matrix.name == 'build' && github.event_name == 'schedule' }}
         uses: actions/upload-artifact@v7
         with:
           name: engine-coverage

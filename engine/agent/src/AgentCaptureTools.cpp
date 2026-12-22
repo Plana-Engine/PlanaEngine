@@ -92,7 +92,10 @@ private:
     static constexpr std::string_view ModeKey = "visualization_mode";
 
     [[nodiscard]] core::Json CurrentMode() const {
-        return Target.GetWorld().TuningToJson(render_extract::RenderTuningParams::TuningName)[ModeKey];
+        return Target.GetWorld().TuningToJson(
+            render_extract::RenderTuningParams::TuningName,
+            core::FieldFilter::Saved
+        )[ModeKey];
     }
 
     static std::string ListModeNames() {
@@ -395,7 +398,10 @@ core::Result<core::Json> EditorCommandRegistry::HandleRenderCapture(const Render
         {"mean_luminance", PixelCount > 0 ? (LumaSum / static_cast<f64>(PixelCount)) : 0.0},
         {"center_pixel_rgba", CenterRgba},
         {"visualization_mode",
-         TargetRuntime.GetWorld().TuningToJson(render_extract::RenderTuningParams::TuningName)["visualization_mode"]},
+         TargetRuntime.GetWorld().TuningToJson(
+             render_extract::RenderTuningParams::TuningName,
+             core::FieldFilter::Saved
+         )["visualization_mode"]},
     };
 
     if (!Params.GoldenPath.empty()) {

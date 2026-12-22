@@ -10,9 +10,10 @@ option(PLANA_ENABLE_TRACY "Enable Tracy CPU/GPU profiler instrumentation" OFF)
 option(PLANA_BUILD_TESTS "Build PlanaEngine automated test suite" ON)
 option(PLANA_SHIPPING "Build shipping game executables without agent, Editor, CLI and tests" OFF)
 # The Editor is a tool on top of the engine: turning it off still builds the windowed engine, games and every engine
-# test, so an Editor compile error never blocks them. It needs a window and no shipping, so those builds force it off.
+# test, so an Editor compile error never blocks them. Shipping builds force it off. It links
+# no window library, so headless builds have it too, and its tests run wherever the engine tests do.
 option(PLANA_BUILD_EDITOR "Build the Editor (tools/editor) into the CLI and the tests" ON)
-if(PLANA_HEADLESS_ONLY OR PLANA_SHIPPING)
+if(PLANA_SHIPPING)
     set(PLANA_BUILD_EDITOR OFF)
 endif()
 if(PLANA_SHIPPING AND PLANA_BUILD_TESTS)
@@ -27,10 +28,9 @@ if(PLANA_SHIPPING AND PLANA_GAME_MODULE_DLL)
 endif()
 option(PLANA_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" ON)
 option(PLANA_ENFORCE_STYLE "Enforce clang-tidy and clang-format coding style checks" ON)
-# OFF in CI's build jobs, whose separate clang-tidy jobs build the same objects with it in parallel
-# (.github/workflows/ci.yml, scripts/ci/clang_tidy_shard.py), and in PC builds (scripts/dev/build.ps1), where
-# scripts/check/pre_pr_check.ps1 runs clang-tidy on the changed files and the files a changed header reaches.
-option(PLANA_CLANG_TIDY_ON_COMPILE "Run clang-tidy on each C++ file as it compiles (needs PLANA_ENFORCE_STYLE)" ON)
+# ON only in CI's clang-tidy jobs (.github/workflows/ci.yml, scripts/ci/clang_tidy_shard.py); elsewhere
+# scripts/check/pre_pr_check.ps1 and scripts/check/check.sh run clang-tidy on the changed files.
+option(PLANA_CLANG_TIDY_ON_COMPILE "Run clang-tidy on each C++ file as it compiles (needs PLANA_ENFORCE_STYLE)" OFF)
 # PC builds only (scripts/dev/build.ps1): gameplay and game libraries precompile World.h, which nearly halves the rebuild
 # after a game .cpp edit. CI builds without it, so a missing #include still fails there; a compiler cache (sccache)
 # cannot cache precompiled-header compiles.
@@ -375,7 +375,7 @@ if(PLANA_ENABLE_COVERAGE)
 endif()
 
 # Mutation testing (Clang + Mull, CI only: scripts/ci/mutation_changed_lines.py). The Mull plugin plants mutants in
-# Plana's own code (not third-party code), on the lines the pull request changes (mull.yml gitDiffRef); clang's
+# Plana's own code (not third-party code), on the lines changed since a base commit (mull.yml gitDiffRef); clang's
 # profile coverage lets mull-runner skip mutants no test reaches.
 set(PLANA_MULL_PLUGIN "" CACHE FILEPATH "Mull IR frontend plugin; non-empty builds Plana targets for mutation testing")
 if(NOT PLANA_MULL_PLUGIN STREQUAL "")
@@ -573,7 +573,7 @@ plana_write_game_project_registry()
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/VerifyModuleDag.cmake")
 
 if(NOT PLANA_BUILD_EDITOR AND TARGET plana::editor)
-    message(FATAL_ERROR "Builds with PLANA_BUILD_EDITOR=OFF (headless and shipping included) must exclude the editor")
+    message(FATAL_ERROR "Builds with PLANA_BUILD_EDITOR=OFF (shipping included) must exclude the editor")
 endif()
 
 if(PLANA_BUILD_TESTS)

@@ -50,8 +50,7 @@ void StepParticlesWithSimulation(ViewType& TargetWorld, particles::ParticleSimul
                 .Origin = Transform.Position,
                 .Axis = Transform.GetForward(),
                 .Enabled = Component.Enabled,
-                .Once = Component.Once,
-                .Repeat = Component.Repeat,
+                .Playback = Component.Playback,
                 .RequestedBursts = RequestedBursts,
                 .PlayedSec = Runtime.PlayedSec,
             }

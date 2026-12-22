@@ -83,14 +83,14 @@ void LoadEffect(
 [[nodiscard]] world::EntityId AddEffectEntity(
     world::World& SimWorld,
     const char* Path = TestEffectPath,
-    bool Once = false,
+    core::ParticlePlayback Playback = core::ParticlePlayback::Continuous,
     world::TransformComponent Transform = {}
 ) {
     const world::EntityId Entity = SimWorld.Spawn("Effect");
     SimWorld.AddOrReplace<world::TransformComponent>(Entity, Transform);
     world::ParticleEffectComponent Component{};
     Component.EffectPath = core::ParticleEffectPath(Path);
-    Component.Once = Once;
+    Component.Playback = Playback;
     SimWorld.AddOrReplace<world::ParticleEffectComponent>(Entity, Component);
     return Entity;
 }
@@ -100,7 +100,7 @@ void LoadEffect(
     world::TransformComponent Transform = {},
     const char* Path = TestEffectPath
 ) {
-    return AddEffectEntity(SimWorld, Path, true, Transform);
+    return AddEffectEntity(SimWorld, Path, core::ParticlePlayback::Once, Transform);
 }
 
 [[nodiscard]] const particles::ParticleEffectInstance& OnlyInstance(world::World& SimWorld) {
@@ -800,16 +800,13 @@ TEST_CASE("Particles: an effect played again spawns the same particles", "[rende
     CHECK(PlaySpawns() == First);
 }
 
-TEST_CASE(
-    "Particles: a repeating Once effect plays again the same way after its last particle",
-    "[render][particles][world]"
-) {
+TEST_CASE("Particles: a Repeat effect plays again the same way after its last particle", "[render][particles][world]") {
     world::World SimWorld;
     SimWorld.SetResource(particles::ParticleInstances{});
     particles::ParticleSimulation Simulation;
     LoadEffect(Simulation, BurstOnlyEffect());
     const world::EntityId Entity = AddOnceEffectEntity(SimWorld);
-    SimWorld.Get<world::ParticleEffectComponent>(Entity).Repeat = true;
+    SimWorld.Get<world::ParticleEffectComponent>(Entity).Playback = core::ParticlePlayback::Repeat;
 
     StepFrames(Simulation, SimWorld, 1);
     REQUIRE(OnlyInstance(SimWorld).States[0].FrameSpawnCount == 12u);
@@ -1110,7 +1107,7 @@ TEST_CASE(
     for (const f64 AheadM : {140.0, 160.0}) {
         world::TransformComponent Placed{};
         Placed.Position = core::WorldPosition64{Camera.X + AheadM, Camera.Y, Camera.Z};
-        (void)AddEffectEntity(SimWorld, ImpactDebrisEffect, false, Placed);
+        (void)AddEffectEntity(SimWorld, ImpactDebrisEffect, core::ParticlePlayback::Continuous, Placed);
     }
     REQUIRE(Session.Step(1).Contains("result"));
     const render::RenderScene Scene = Session.Engine.BuildWorldRenderScene();

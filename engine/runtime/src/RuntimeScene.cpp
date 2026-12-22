@@ -9,6 +9,8 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <system_error>
 #include <thread>
 #include <unordered_set>
 #include <utility>
@@ -37,8 +39,10 @@
 #include "plana/navigation/Navigation.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsWorld.h"
+#include "plana/platform/FileUtility.h"
 #include "plana/platform/JsonFileLibrary.h"
 #include "plana/rhi/Device.h"
+#include "plana/runtime/AssetCooking.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiWorld.h"
 #include "plana/world/Components.h"
@@ -54,6 +58,8 @@
 namespace plana::runtime {
 
 namespace {
+
+constexpr std::string_view ShaderPathPrefix = "shader/";
 
 std::string NavigationPath(std::string_view Scene, const gameplay::IGameModule* Game) {
     const std::string_view Project = Game != nullptr ? Game->GetName() : std::string_view{};
@@ -88,6 +94,29 @@ template <typename FormatTraits>
                 return Library.FromJson(Path, Root);
             },
     };
+}
+
+struct SceneFile {
+    core::Json Root;
+    std::string Text;
+};
+
+[[nodiscard]] core::Result<SceneFile> ReadSceneFile(
+    const platform::VirtualFileSystem& Files,
+    std::string_view LogicalOrPhysicalPath
+) {
+    core::Result<std::string> Text = Files.ReadText(LogicalOrPhysicalPath);
+    if (!Text) {
+        return core::Fail(std::move(Text).error().WithContext("scene"));
+    }
+    std::optional<core::Json> Root = core::Json::Parse(*Text);
+    if (!Root.has_value()) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("invalid JSON syntax in scene file '{}'", LogicalOrPhysicalPath)
+        );
+    }
+    return SceneFile{.Root = *std::move(Root), .Text = *std::move(Text)};
 }
 
 template <typename RequestType, typename DescribeFunction>
@@ -147,7 +176,7 @@ void RestoreSaveGame(world::World& TargetWorld, const gameplay::SaveGameContents
         world::EntityId Entity = TargetWorld.FindEntityByUuid(Entry.Id);
         if (Entity.IsValid()) {
             std::vector<std::string> Dropped;
-            const core::Json Current = TargetWorld.SerializeEntity(Entity);
+            const core::Json Current = TargetWorld.SerializeEntity(Entity, core::FieldFilter::Saved);
             for (const auto& [Name, Fields] : Current["components"].Members()) {
                 if (!Entry.Components.Contains(Name) && TargetWorld.CheckComponentsRemovable(std::array{Name})) {
                     Dropped.push_back(Name);
@@ -229,19 +258,11 @@ core::Result<void> Runtime::LoadSceneFile(
     std::string_view LogicalOrPhysicalPath,
     const gameplay::SaveGameContents* Save
 ) {
-    core::Result<std::string> Text = Self->Vfs.ReadText(LogicalOrPhysicalPath);
-    if (!Text) {
-        return core::Fail(Text.error().WithContext("scene"));
+    core::Result<SceneFile> File = ReadSceneFile(Self->Vfs, LogicalOrPhysicalPath);
+    if (!File) {
+        return core::Fail(std::move(File).error());
     }
-    std::optional<core::Json> ParsedRoot = core::Json::Parse(*Text);
-    if (!ParsedRoot.has_value()) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            std::format("invalid JSON syntax in scene file '{}'", LogicalOrPhysicalPath)
-        );
-    }
-    const core::Json& Root = *ParsedRoot;
-    return LoadSceneJson(LogicalOrPhysicalPath, Root, std::move(*Text), Save);
+    return LoadSceneJson(LogicalOrPhysicalPath, File->Root, std::move(File->Text), Save);
 }
 
 core::Result<void> Runtime::LoadSceneJson(
@@ -477,10 +498,33 @@ core::Result<std::vector<std::string>> Runtime::RebuildWorld() {
     return SwapGameModule(Self->Config.GameModule);
 }
 
+core::Result<void> Runtime::TryFastRestartInTrialWorld(gameplay::IGameModule* Module, core::Json Saved) {
+    world::World Trial(Self->Config.RandomSeed);
+    world::SystemScheduler TrialSystems;
+    RegisterEngineComponents(Trial);
+    Trial.GetPrefabs().SetFileSystem(&Self->Vfs);
+    if (core::Result<void> Registered = RegisterGameAndSystems(Trial, TrialSystems, Module); !Registered) {
+        return Registered;
+    }
+    core::Result<gameplay::SaveGameContents> Contents =
+        gameplay::SaveGameFromJson(std::move(Saved), Trial, gameplay::SaveScope::FastRestart);
+    if (!Contents) {
+        return core::Fail(std::move(Contents).error());
+    }
+    const core::Result<SceneFile> File = ReadSceneFile(Self->Vfs, Contents->Scene.GetPath());
+    if (!File) {
+        return core::Fail(File.error());
+    }
+    return world::SceneSerializer::FromJson(Trial, File->Root);
+}
+
 core::Result<std::vector<std::string>> Runtime::SwapGameModule(gameplay::IGameModule* Module) {
     core::Result<core::Json> Saved = SaveFastRestart();
     if (!Saved) {
         return core::Fail(std::move(Saved).error().WithContext("rebuild world"));
+    }
+    if (core::Result<void> Tried = TryFastRestartInTrialWorld(Module, *Saved); !Tried) {
+        return core::Fail(std::move(Tried).error().WithContext("rebuild world"));
     }
     (void)Self->Systems.RemoveSystemsWithPrefix("");
     std::destroy_at(&Self->ActiveWorld);
@@ -802,7 +846,8 @@ void Runtime::WatchShaderSources() {
     }
     std::ranges::sort(Sources);
     for (const std::filesystem::path& Source : Sources) {
-        const std::string Logical = "shader/" + std::filesystem::relative(Source, ShaderDirectory, Ec).generic_string();
+        const std::string Logical =
+            std::string(ShaderPathPrefix) + std::filesystem::relative(Source, ShaderDirectory, Ec).generic_string();
         WatchForHotReload(Self->ShaderWatcher, Logical, Source.string());
     }
     PLANA_LOG_INFO("Watching {} shader sources in '{}'", Sources.size(), ShaderDirectory.generic_string());
@@ -818,17 +863,73 @@ u32 Runtime::PollShaderHotReload() {
         return 0;
     }
     const render::ShaderReloadResult Result = Self->RendererLayer->ReloadShaders();
+    // A reload compiles every shader, so its result replaces the last one.
+    std::erase_if(Self->ReloadFailures, [](const auto& Failure) {
+        return Failure.first.starts_with(ShaderPathPrefix);
+    });
     if (!Result.Success) {
-        PLANA_LOG_WARN(
-            "Shader reload after '{}' failed; previous shaders kept:\n{}",
+        ReportReload(
+            "shader",
             Events.front().LogicalPath,
-            Result.Diagnostics
+            core::Fail(core::ErrorCode::InvalidData, Result.Diagnostics)
         );
         return 0;
     }
     ++Self->Stats.ShaderHotReloadsApplied;
-    PLANA_LOG_INFO("Live-reloaded shaders after '{}' changed", Events.front().LogicalPath);
+    ReportReload("shader", Events.front().LogicalPath, {});
     return 1;
+}
+
+core::Result<void> Runtime::LoadAssetManifest(std::string_view LogicalPath) {
+    if (!std::ranges::contains(Self->WatchedManifestLogicalPaths, LogicalPath)) {
+        Self->WatchedManifestLogicalPaths.emplace_back(LogicalPath);
+    }
+    if (Self->Config.EnableHotReload) {
+        if (const std::string Physical = Self->Vfs.ResolveReadPath(LogicalPath); !Physical.empty()) {
+            WatchForHotReload(Self->Watcher, LogicalPath, Physical);
+        }
+    }
+    return Self->Assets.ReloadManifest(LogicalPath);
+}
+
+void Runtime::WatchAssetSources() {
+    Self->Recooker.reset();
+    const std::string Manifest = Self->Vfs.ResolveMountedWritePath(GameAssetManifestPath);
+    std::error_code Error;
+    if (!Self->Config.EnableHotReload ||
+        !Self->Config.EnableAssetRecook.value_or(Self->Config.Mode != RuntimeMode::Headless) || Manifest.empty() ||
+        !std::filesystem::is_regular_file(FindCooker(), Error)) {
+        return;
+    }
+    const std::filesystem::path Content = platform::Utf8ToPath(Manifest).parent_path().parent_path();
+    Self->Recooker = std::make_unique<AssetRecooker>(Content, Self->BackgroundJobs);
+    PLANA_LOG_INFO("Changed models, textures and sounds in '{}' are cooked and swapped", platform::PathToUtf8(Content));
+}
+
+void Runtime::UpdateAssetRecook() {
+    if (Self->Recooker == nullptr) {
+        return;
+    }
+    const std::optional<AssetRecooker::Outcome> Done = Self->Recooker->Update();
+    if (!Done.has_value()) {
+        return;
+    }
+    ReportReload("asset", "game://" + Done->Source, Done->Cooked);
+    if (!Done->Cooked || std::ranges::contains(Self->WatchedManifestLogicalPaths, GameAssetManifestPath)) {
+        return;
+    }
+    // The game's first cooked asset: no manifest was there to watch.
+    ReportReload("cooked asset manifest", std::string(GameAssetManifestPath), LoadAssetManifest(GameAssetManifestPath));
+}
+
+void Runtime::ReportReload(std::string_view Kind, const std::string& Path, const core::Result<void>& Loaded) {
+    if (Loaded) {
+        Self->ReloadFailures.erase(Path);
+        PLANA_LOG_INFO("Live-reloaded {} '{}'", Kind, Path);
+    } else {
+        Self->ReloadFailures.insert_or_assign(Path, Loaded.error().Message);
+        PLANA_LOG_WARN("{} '{}' reload failed, kept the old one: {}", Kind, Path, Loaded.error().Message);
+    }
 }
 
 core::Result<core::Json> Runtime::ReadUiScreenFile(std::string_view Path) {
@@ -921,19 +1022,17 @@ u32 Runtime::PollHotReload() {
     const bool ForceHash = (Self->Config.Mode == RuntimeMode::Headless) || Self->FullReloadRequested;
     const std::vector<platform::WatchedFileEvent> Events = Self->Watcher.PollChanges(ForceHash);
     u32 Reloaded = 0;
-    const auto Report = [&](std::string_view Kind, std::string_view Path, const core::Result<void>& Applied) {
+    const auto Report = [&](std::string_view Kind, const std::string& Path, const core::Result<void>& Applied) {
+        ReportReload(Kind, Path, Applied);
         if (Applied) {
             ++Reloaded;
             ++Self->Stats.HotReloadEventsApplied;
-            PLANA_LOG_INFO("Live-reloaded {} '{}'", Kind, Path);
-        } else {
-            PLANA_LOG_WARN("{} '{}' reload failed, kept the old one: {}", Kind, Path, Applied.error().Message);
         }
     };
     for (const platform::WatchedFileEvent& Event : Events) {
         std::optional<core::Json> ParsedText = core::Json::Parse(Event.Content);
         if (!ParsedText.has_value()) {
-            PLANA_LOG_WARN("Ignored malformed JSON in '{}'", Event.LogicalPath);
+            Report("JSON", Event.LogicalPath, core::Fail(core::ErrorCode::InvalidData, "malformed JSON"));
             continue;
         }
         const core::Json& Parsed = *ParsedText;

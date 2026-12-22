@@ -461,12 +461,9 @@ public:
 
     [[nodiscard]] core::Result<void> PatchTuning(std::string_view Name, const core::Json& Values);
     [[nodiscard]] core::Result<void> ReplaceTuning(std::string_view Name, const core::Json& Values);
-    [[nodiscard]] core::Json TuningToJson(
-        std::string_view Name,
-        core::FieldFilter Filter = core::FieldFilter::Saved
-    ) const;
+    [[nodiscard]] core::Json TuningToJson(std::string_view Name, core::FieldFilter Filter) const;
 
-    [[nodiscard]] core::Json SerializeGameResources(core::FieldFilter Filter = core::FieldFilter::All) const;
+    [[nodiscard]] core::Json SerializeGameResources(core::FieldFilter Filter) const;
     [[nodiscard]] core::Result<std::vector<GameResourceSetter>> ReadGameResources(
         const core::Json& Values,
         core::FieldFilter Filter
@@ -572,19 +569,16 @@ public:
     [[nodiscard]] std::vector<const IComponentPool*> GetEntityComponentPools(EntityId Entity) const;
     void CloneRegisteredComponentsTo(World& Target) const;
 
-    [[nodiscard]] core::Json SerializeEntity(
-        EntityId Entity,
-        core::FieldFilter Filter = core::FieldFilter::Saved
-    ) const;
+    [[nodiscard]] core::Json SerializeEntity(EntityId Entity, core::FieldFilter Filter) const;
     [[nodiscard]] core::Result<void> ValidateEntityComponentsJson(
         EntityId Entity,
         const core::Json& ComponentsJson,
-        core::FieldFilter Filter = core::FieldFilter::All
+        core::FieldFilter Filter
     ) const;
     [[nodiscard]] core::Result<void> ApplyEntityComponentsJson(
         EntityId Entity,
         const core::Json& ComponentsJson,
-        core::FieldFilter Filter = core::FieldFilter::All
+        core::FieldFilter Filter
     );
     [[nodiscard]] core::Result<void> RestoreEngineStateJson(
         const runtime::RuntimeWriteKey& Key,
@@ -643,7 +637,7 @@ private:
                 .Type = Key,
                 .Name = TuningType::TuningName,
                 .Descriptor = &TuningType::DescribeType(),
-                .Defaults = TuningType::DescribeType().ToJson(&DefaultValues),
+                .Defaults = TuningType::DescribeType().ToJson(&DefaultValues, core::FieldFilter::Saved),
                 .Find = [](const World& Source) -> const void* {
                     return Source.TryGetResource<TuningType>();
                 },
@@ -924,7 +918,8 @@ private:
         }
         [[nodiscard]] core::Result<void> PushJson(const core::Json& Fields) override {
             EventType Event{};
-            if (core::Result<void> Written = Descriptor->PatchFromJson(&Event, Fields); !Written) {
+            if (core::Result<void> Written = Descriptor->PatchFromJson(&Event, Fields, core::FieldFilter::All);
+                !Written) {
                 return Written;
             }
             Entries.push_back(std::move(Event));
@@ -933,7 +928,7 @@ private:
         [[nodiscard]] core::Json EntriesJson() const override {
             core::Json Array = core::Json::MakeArray();
             for (const EventType& Event : Entries) {
-                Array.PushBack(Descriptor->ToJson(&Event));
+                Array.PushBack(Descriptor->ToJson(&Event, core::FieldFilter::Saved));
             }
             return Array;
         }

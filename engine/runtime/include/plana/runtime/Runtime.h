@@ -2,6 +2,7 @@
 
 #include <array>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <span>
@@ -138,6 +139,7 @@ struct RuntimeConfig {
     bool KeepRewindKeyframes = true;
     std::optional<u32> HotReloadPollIntervalMs;
     std::optional<bool> EnableShaderHotReload{};
+    std::optional<bool> EnableAssetRecook{};
     std::string ShaderSearchDirectory{};
     bool EnableAgentIpc = false;
     u16 AgentIpcPort = 0;
@@ -260,6 +262,8 @@ public:
     void SetPlaySpeed(f64 Speed) noexcept;
     [[nodiscard]] f64 GetPlaySpeed() const noexcept;
     [[nodiscard]] const core::LogHistory& GetLogHistory() const noexcept;
+    // Why each changed file still keeps its old version, by path; a file leaves once it loads.
+    [[nodiscard]] const std::map<std::string, std::string>& GetReloadFailures() const noexcept;
 
     [[nodiscard]] core::Result<void> LoadScene(std::string_view LogicalOrPhysicalPath);
     [[nodiscard]] core::Result<void> SaveScene(
@@ -280,6 +284,8 @@ public:
 
     u32 PollHotReload();
     void RequestFullReload() noexcept;
+    // Loads a cooked asset manifest, swapping the assets it changes, and watches it from then on.
+    [[nodiscard]] core::Result<void> LoadAssetManifest(std::string_view LogicalPath);
     u32 PollShaderHotReload();
 
     [[nodiscard]] render::RenderScene BuildWorldRenderScene(const render_extract::RenderExtractOptions& Options = {});
@@ -368,7 +374,7 @@ public:
     [[nodiscard]] core::Result<void> EditEntityComponents(
         world::EntityId Entity,
         const core::Json& Components,
-        core::FieldFilter Filter = core::FieldFilter::Editable
+        core::FieldFilter Filter
     );
 
 private:
@@ -387,9 +393,14 @@ private:
     [[nodiscard]] core::Result<void> StartGraphics();
     [[nodiscard]] core::Result<void> StartUi();
     [[nodiscard]] core::Result<void> LoadInitialContent();
-    [[nodiscard]] core::Result<void> RegisterEngineSystems();
+    [[nodiscard]] core::Result<void> RegisterGameAndSystems(
+        world::World& TargetWorld,
+        world::SystemScheduler& Systems,
+        gameplay::IGameModule* Module
+    );
     [[nodiscard]] core::Result<void> PrepareWorld();
     [[nodiscard]] core::Result<core::Json> SaveFastRestart() const;
+    [[nodiscard]] core::Result<void> TryFastRestartInTrialWorld(gameplay::IGameModule* Module, core::Json Saved);
     [[nodiscard]] core::Result<std::vector<std::string>> RestoreFastRestart(core::Json Root, std::string_view Source);
     void HandleUiInput(platform::InputFrame& Input);
     void UpdateInputPrompts(const platform::InputFrame& Input);
@@ -398,6 +409,9 @@ private:
     void CheckSceneGameModuleRequirement();
     void RefreshWatchedSceneAfterWrite(std::string_view LogicalOrPhysicalPath);
     void WatchShaderSources();
+    void WatchAssetSources();
+    void UpdateAssetRecook();
+    void ReportReload(std::string_view Kind, const std::string& Path, const core::Result<void>& Loaded);
     void RunFrameHooks(FrameHookPoint Point, const FrameContext& Context);
 
     struct FrameClock;

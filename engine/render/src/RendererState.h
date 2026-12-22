@@ -270,6 +270,8 @@ struct Renderer::ImplState {
     [[nodiscard]] bool CreateSkyCubes(const SkyCubeSizes& Sizes);
     [[nodiscard]] bool CreateFrameRingBuffers();
     [[nodiscard]] bool CreateAutoExposureBuffers();
+    [[nodiscard]] bool EnsureCasterMap(CasterMap& Map, u32 Resolution);
+    [[nodiscard]] bool NeedsLocalCasterMap() const;
     [[nodiscard]] core::Result<void> LoadShadersAndPipelines();
 
     void ResizeSwapchainTargetsIfNeeded();

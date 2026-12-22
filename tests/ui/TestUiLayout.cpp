@@ -124,7 +124,7 @@ TEST_CASE("Node JSON keys come from the C++ names and lengths patch as UiLength 
     Patch["border_top_pixels"] = 2.0;
     Patch["flex_direction"] = std::string("Column");
     Patch["flex_grow_factor"] = 1.0;
-    REQUIRE(ui::NodeComponent::DescribeType().PatchFromJson(&Node, Patch));
+    REQUIRE(ui::NodeComponent::DescribeType().PatchFromJson(&Node, Patch, core::FieldFilter::All));
     CHECK(Node.Width == ui::UiLength::Percent(25.0f));
     CHECK(Node.Padding.Left == ui::UiLength::Px(8.0f));
     CHECK(Node.Border.TopPixels == 2.0f);
@@ -133,7 +133,7 @@ TEST_CASE("Node JSON keys come from the C++ names and lengths patch as UiLength 
 
     core::Json Negative = core::Json::MakeObject();
     Negative["flex_grow_factor"] = -1.0;
-    CHECK_FALSE(ui::NodeComponent::DescribeType().PatchFromJson(&Node, Negative));
+    CHECK_FALSE(ui::NodeComponent::DescribeType().PatchFromJson(&Node, Negative, core::FieldFilter::All));
 }
 
 TEST_CASE("UI layout: a padded column with a fixed child and a growing child", "[ui]") {

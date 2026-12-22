@@ -11,6 +11,7 @@
 #include "plana/core/AssetPath.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
+#include "plana/core/ParticlePlayback.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 #include "plana/particles/ParticleEffect.h"
@@ -42,7 +43,7 @@ struct ParticleEffectInstance {
     f32 DetachedAgeSec = 0.0f;
     u32 PendingBursts = 0;
     bool Enabled = true;
-    bool Once = false;
+    core::ParticlePlayback Playback = core::ParticlePlayback::Continuous;
     bool Detached = false;
 
     [[nodiscard]] usize GetLiveParticleCount() const noexcept;
@@ -87,8 +88,7 @@ struct ParticleSourceState {
     core::WorldPosition64 Origin{0.0, 0.0, 0.0};
     core::Vec3 Axis = core::Axis::Forward;
     bool Enabled = true;
-    bool Once = false;
-    bool Repeat = false;
+    core::ParticlePlayback Playback = core::ParticlePlayback::Continuous;
     u32 RequestedBursts = 0;
     f32 PlayedSec = 0.0f;
     bool Despawn = false;

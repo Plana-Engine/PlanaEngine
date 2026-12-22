@@ -4,6 +4,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -72,6 +73,9 @@ struct RenderObject {
     i32 ForcedLodLevel = -1;
     core::Mat4 LocalMatrix{1.0f};
     RenderShadingModelOverride ShadingOverride = RenderShadingModelOverride::FromMaterial;
+
+    // Objects with the same value are parts of one character; none means the object stands alone.
+    std::optional<u64> CharacterEntityId;
 
     bool HasFaceFrame = false;
     core::WorldPosition64 FaceCenterWorld{0.0, 0.0, 0.0};

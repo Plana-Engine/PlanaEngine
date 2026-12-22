@@ -153,7 +153,8 @@ TEST_CASE("The PostProcess component validates and applies bloom diffusion setti
             {"bloom_enabled", true},
             {"bloom_diffusion_strength", 0.4},
             {"bloom_diffusion_scatter_fraction", 0.6}
-        }
+        },
+        core::FieldFilter::All
     ));
 
     render::RenderPostProcessSettings Applied{};
@@ -162,6 +163,8 @@ TEST_CASE("The PostProcess component validates and applies bloom diffusion setti
     CHECK(Applied.Bloom.DiffusionStrength == 0.4f);
     CHECK(Applied.Bloom.DiffusionScatterFraction == 0.6f);
 
-    CHECK_FALSE(Descriptor.PatchFromJson(&Post, core::Json{{"bloom_diffusion_strength", 1.5}}));
-    CHECK_FALSE(Descriptor.PatchFromJson(&Post, core::Json{{"bloom_diffusion_scatter_fraction", -0.1}}));
+    CHECK_FALSE(Descriptor.PatchFromJson(&Post, core::Json{{"bloom_diffusion_strength", 1.5}}, core::FieldFilter::All));
+    CHECK_FALSE(
+        Descriptor.PatchFromJson(&Post, core::Json{{"bloom_diffusion_scatter_fraction", -0.1}}, core::FieldFilter::All)
+    );
 }

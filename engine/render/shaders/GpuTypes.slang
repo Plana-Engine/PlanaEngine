@@ -105,7 +105,7 @@ struct GpuInstanceData {
     u32 ActiveMorphOffset = 0;
     u32 ActiveMorphCount = 0;
     Vec4 FaceCenterAndRadius = {0.0f, 0.0f, 0.0f, 0.0f};
-    Vec4 FaceForward = {0.0f, 0.0f, -1.0f, 0.0f};
+    Vec4 FaceForward = {0.0f, 0.0f, -1.0f, 0.0f}; // w: this frame's character id, 0 for none
     Vec4 FaceRight = {1.0f, 0.0f, 0.0f, 0.0f};
     Vec4 ShaderParams = {0.0f, 0.0f, 0.0f, 0.0f};
 };
@@ -180,7 +180,7 @@ struct GpuSceneGlobals {
     f32 LocalShadowAtlasTexel = 0.0f;
 
     Vec4 ToonIndirectParams = {0.35f, 1.0f, 0.45f, 0.6f};
-    Vec4 ToonIndirectRangeAndSelfShadow = {0.6f, 1.25f, 0.5f, 0.6f};
+    Vec4 ToonIndirectRangeAndOutline = {0.6f, 1.25f, 0.5f, 0.6f};
 
     Vec4 ToonLightLimitParams = {1.0f, 1.0f, 2.0f, 0.12f};
     Vec4 ToonCoolTintAndBlend = {0.78f, 0.84f, 1.0f, 0.0f};
@@ -210,7 +210,17 @@ struct GpuSceneGlobals {
     u32 GiProbeStateBindless = InvalidBindlessIndex;
     f32 GiSurfaceBias = 0.3f;
     f32 LocalShadowFilterScale = 1.0f;
-    u32 GiReserved0 = 0;
+    u32 ExposureBufferBindless = InvalidBindlessIndex;
+    Array<u32, 4> CascadeCasterMapBindless = {
+        InvalidBindlessIndex,
+        InvalidBindlessIndex,
+        InvalidBindlessIndex,
+        InvalidBindlessIndex,
+    };
+    u32 LocalCasterMapBindless = InvalidBindlessIndex;
+    u32 CasterReserved0 = 0;
+    u32 CasterReserved1 = 0;
+    u32 CasterReserved2 = 0;
 
     Vec4 PatternOriginAndTime = {0.0f, 0.0f, 0.0f, 0.0f};
 };
@@ -395,6 +405,9 @@ struct ExposurePushConstants {
     f32 MeteredLowFraction = 0.1f;
     f32 MeteredHighFraction = 0.9f;
     f32 CompensatedFraction = 0.5f;
+    u32 ToneMapOperator = 0;
+    u32 ToneCurveBufferBindless = InvalidBindlessIndex;
+    u32 TonyLutBindless = InvalidBindlessIndex;
 };
 
 struct LocalExposurePushConstants {
