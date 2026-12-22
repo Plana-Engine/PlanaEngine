@@ -107,11 +107,11 @@ void Renderer::ImplState::AddScreenReflectionPasses(FrameState& F) {
             Push.NormalRoughnessBindless = Builder.ReadTexture(Targets.PrepassNormalRoughness);
             Push.HistoryBindless = Builder.ReadTexture(Targets.TaaHistory[PreviousIndex]);
             Builder.ReadBuffer(F.RenderGraphGlobals, rhi::ResourceState::ShaderRead);
-            Builder.WriteColor(Targets.ScreenReflection[0], false);
+            Builder.WriteOverColor(Targets.ScreenReflection[0]);
             return Push;
         },
         [this, OutputW, OutputH](rhi::CommandList& PassCommand, const ScreenReflectionPushConstants& Push) {
-            PassCommand.SetViewportAndScissor(OutputW, OutputH, false);
+            PassCommand.SetFullscreenViewport(OutputW, OutputH);
             PassCommand.BindGraphicsPipeline(Pipelines.ScreenReflectionTracePipeline);
             PassCommand.PushConstants(Pipelines.ScreenReflectionTracePipeline, &Push, sizeof(Push), 0);
             PassCommand.Draw(3, 1, 0, 0);
@@ -125,11 +125,11 @@ void Renderer::ImplState::AddScreenReflectionPasses(FrameState& F) {
             Push.DepthBindless = Builder.ReadTexture(*F.PrepassDepth);
             Push.NormalRoughnessBindless = Builder.ReadTexture(Targets.PrepassNormalRoughness);
             Push.SourceBindless = Builder.ReadTexture(Targets.ScreenReflection[0]);
-            Builder.WriteColor(Targets.ScreenReflection[1], false);
+            Builder.WriteOverColor(Targets.ScreenReflection[1]);
             return Push;
         },
         [this, OutputW, OutputH](rhi::CommandList& PassCommand, const ScreenReflectionPushConstants& Push) {
-            PassCommand.SetViewportAndScissor(OutputW, OutputH, false);
+            PassCommand.SetFullscreenViewport(OutputW, OutputH);
             PassCommand.BindGraphicsPipeline(Pipelines.ScreenReflectionResolvePipeline);
             PassCommand.PushConstants(Pipelines.ScreenReflectionResolvePipeline, &Push, sizeof(Push), 0);
             PassCommand.Draw(3, 1, 0, 0);

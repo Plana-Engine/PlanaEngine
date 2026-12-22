@@ -79,6 +79,10 @@ struct RenderGraphBufferHandle {
 };
 
 class RenderGraph {
+    struct TextureAccess;
+    struct ColorAttachmentBinding;
+    struct DepthAttachmentBinding;
+
 public:
     class PassBuilder {
     public:
@@ -86,27 +90,13 @@ public:
             : PassIndex(InPassIndex)
             , Graph(InGraph) {}
 
-        void WriteColor(
-            GraphTexture& Target,
-            bool LoadClear = true,
-            core::Vec4 ClearColor = core::Vec4{0.04f, 0.05f, 0.08f, 1.0f}
-        );
-        void WriteColorSubresource(
-            GraphTexture& Target,
-            u32 MipLevel,
-            u32 ArrayLayer,
-            bool LoadClear = true,
-            core::Vec4 ClearColor = core::Vec4{0.0f, 0.0f, 0.0f, 1.0f}
-        );
+        void WriteClearedColor(GraphTexture& Target, core::Vec4 ClearColor);
+        void WriteOverColor(GraphTexture& Target);
+        void WriteOverColorSubresource(GraphTexture& Target, u32 MipLevel, u32 ArrayLayer);
 
-        void WriteDepth(GraphTexture& Target, bool LoadClear = true, f32 ClearDepth = 1.0f);
-        void WriteDepthSubresource(
-            GraphTexture& Target,
-            u32 MipLevel,
-            u32 ArrayLayer,
-            bool LoadClear = true,
-            f32 ClearDepth = 1.0f
-        );
+        void WriteClearedDepth(GraphTexture& Target);
+        void WriteOverDepth(GraphTexture& Target);
+        void WriteClearedDepthSubresource(GraphTexture& Target, u32 MipLevel, u32 ArrayLayer);
 
         // Returns the index the shader samples the texture with.
         u32 ReadTexture(GraphTexture& Texture, rhi::ResourceState ReadState = rhi::ResourceState::ShaderRead);
@@ -118,6 +108,10 @@ public:
         void MarkSideEffect() noexcept;
 
     private:
+        void AddColorAttachment(GraphTexture& Target, const ColorAttachmentBinding& Binding);
+        void AddDepthAttachment(GraphTexture& Target, const DepthAttachmentBinding& Binding);
+        void AddAttachmentAccess(const GraphTexture& Target, const TextureAccess& Access);
+
         u32 PassIndex = 0;
         RenderGraph& Graph;
     };
@@ -189,7 +183,7 @@ private:
     struct ColorAttachmentBinding {
         rhi::TextureHandle Target{};
         bool LoadClear = true;
-        core::Vec4 ClearColor{0.04f, 0.05f, 0.08f, 1.0f};
+        core::Vec4 ClearColor{0.0f};
         bool UseSubresource = false;
         u32 MipLevel = 0;
         u32 ArrayLayer = 0;

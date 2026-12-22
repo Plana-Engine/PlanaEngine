@@ -107,114 +107,86 @@ void GraphTexture::ReleaseShaderIndex(rhi::Device& RhiDevice) {
     ShaderIndex = rhi::Device::InvalidBindlessIndex;
 }
 
-void RenderGraph::PassBuilder::WriteColor(GraphTexture& Target, bool LoadClear, core::Vec4 ClearColor) {
-    PassNode& Pass = Graph.Passes[PassIndex];
-    Pass.ColorAttachments.push_back(
+void RenderGraph::PassBuilder::WriteClearedColor(GraphTexture& Target, core::Vec4 ClearColor) {
+    AddColorAttachment(Target, ColorAttachmentBinding{.LoadClear = true, .ClearColor = ClearColor});
+}
+
+void RenderGraph::PassBuilder::WriteOverColor(GraphTexture& Target) {
+    AddColorAttachment(Target, ColorAttachmentBinding{.LoadClear = false});
+}
+
+void RenderGraph::PassBuilder::WriteOverColorSubresource(GraphTexture& Target, u32 MipLevel, u32 ArrayLayer) {
+    AddColorAttachment(
+        Target,
         ColorAttachmentBinding{
-            .Target = Target.Handle,
-            .LoadClear = LoadClear,
-            .ClearColor = ClearColor,
-            .UseSubresource = false,
-            .MipLevel = 0,
-            .ArrayLayer = 0,
+            .LoadClear = false,
+            .UseSubresource = true,
+            .MipLevel = MipLevel,
+            .ArrayLayer = ArrayLayer,
         }
     );
-    Pass.TextureAccesses.push_back(
+}
+
+void RenderGraph::PassBuilder::WriteClearedDepth(GraphTexture& Target) {
+    AddDepthAttachment(Target, DepthAttachmentBinding{.LoadClear = true});
+}
+
+void RenderGraph::PassBuilder::WriteOverDepth(GraphTexture& Target) {
+    AddDepthAttachment(Target, DepthAttachmentBinding{.LoadClear = false});
+}
+
+void RenderGraph::PassBuilder::WriteClearedDepthSubresource(GraphTexture& Target, u32 MipLevel, u32 ArrayLayer) {
+    AddDepthAttachment(
+        Target,
+        DepthAttachmentBinding{
+            .LoadClear = true,
+            .UseSubresource = true,
+            .MipLevel = MipLevel,
+            .ArrayLayer = ArrayLayer,
+        }
+    );
+}
+
+void RenderGraph::PassBuilder::AddColorAttachment(GraphTexture& Target, const ColorAttachmentBinding& Binding) {
+    Graph.Passes[PassIndex].ColorAttachments.push_back(Binding);
+    Graph.Passes[PassIndex].ColorAttachments.back().Target = Target.Handle;
+    AddAttachmentAccess(
+        Target,
         TextureAccess{
             .Texture = Graph.IndexOfTexture(Target),
             .State = rhi::ResourceState::ColorAttachment,
             .IsWrite = true,
+            .UseSubresource = Binding.UseSubresource,
+            .MipLevel = Binding.MipLevel,
+            .ArrayLayer = Binding.ArrayLayer,
         }
     );
 }
 
-void RenderGraph::PassBuilder::WriteColorSubresource(
-    GraphTexture& Target,
-    u32 MipLevel,
-    u32 ArrayLayer,
-    bool LoadClear,
-    core::Vec4 ClearColor
-) {
-    PLANA_ASSERT(
-        MipLevel < Target.MipLevels && ArrayLayer < Target.ArrayLayers,
-        "the texture has no such mip level or array layer"
-    );
-
-    PassNode& Pass = Graph.Passes[PassIndex];
-    Pass.ColorAttachments.push_back(
-        ColorAttachmentBinding{
-            .Target = Target.Handle,
-            .LoadClear = LoadClear,
-            .ClearColor = ClearColor,
-            .UseSubresource = true,
-            .MipLevel = MipLevel,
-            .ArrayLayer = ArrayLayer,
-        }
-    );
-    Pass.TextureAccesses.push_back(
-        TextureAccess{
-            .Texture = Graph.IndexOfTexture(Target),
-            .State = rhi::ResourceState::ColorAttachment,
-            .IsWrite = true,
-            .UseSubresource = true,
-            .MipLevel = MipLevel,
-            .ArrayLayer = ArrayLayer,
-        }
-    );
-}
-
-void RenderGraph::PassBuilder::WriteDepth(GraphTexture& Target, bool LoadClear, f32 ClearDepth) {
+void RenderGraph::PassBuilder::AddDepthAttachment(GraphTexture& Target, const DepthAttachmentBinding& Binding) {
     PassNode& Pass = Graph.Passes[PassIndex];
     Pass.HasDepthAttachment = true;
-    Pass.DepthAttachment = DepthAttachmentBinding{
-        .Target = Target.Handle,
-        .LoadClear = LoadClear,
-        .ClearDepth = ClearDepth,
-        .UseSubresource = false,
-        .MipLevel = 0,
-        .ArrayLayer = 0,
-    };
-    Pass.TextureAccesses.push_back(
+    Pass.DepthAttachment = Binding;
+    Pass.DepthAttachment.Target = Target.Handle;
+    AddAttachmentAccess(
+        Target,
         TextureAccess{
             .Texture = Graph.IndexOfTexture(Target),
             .State = rhi::ResourceState::DepthAttachmentWrite,
             .IsWrite = true,
+            .UseSubresource = Binding.UseSubresource,
+            .MipLevel = Binding.MipLevel,
+            .ArrayLayer = Binding.ArrayLayer,
         }
     );
 }
 
-void RenderGraph::PassBuilder::WriteDepthSubresource(
-    GraphTexture& Target,
-    u32 MipLevel,
-    u32 ArrayLayer,
-    bool LoadClear,
-    f32 ClearDepth
-) {
+void RenderGraph::PassBuilder::AddAttachmentAccess(const GraphTexture& Target, const TextureAccess& Access) {
     PLANA_ASSERT(
-        MipLevel < Target.MipLevels && ArrayLayer < Target.ArrayLayers,
+        Access.MipLevel < Target.MipLevels && Access.ArrayLayer < Target.ArrayLayers,
         "the texture has no such mip level or array layer"
     );
-
-    PassNode& Pass = Graph.Passes[PassIndex];
-    Pass.HasDepthAttachment = true;
-    Pass.DepthAttachment = DepthAttachmentBinding{
-        .Target = Target.Handle,
-        .LoadClear = LoadClear,
-        .ClearDepth = ClearDepth,
-        .UseSubresource = true,
-        .MipLevel = MipLevel,
-        .ArrayLayer = ArrayLayer,
-    };
-    Pass.TextureAccesses.push_back(
-        TextureAccess{
-            .Texture = Graph.IndexOfTexture(Target),
-            .State = rhi::ResourceState::DepthAttachmentWrite,
-            .IsWrite = true,
-            .UseSubresource = true,
-            .MipLevel = MipLevel,
-            .ArrayLayer = ArrayLayer,
-        }
-    );
+    Graph.Passes[PassIndex].TextureAccesses.push_back(Access);
 }
 
 u32 RenderGraph::PassBuilder::ReadTexture(GraphTexture& Texture, rhi::ResourceState ReadState) {
