@@ -545,7 +545,7 @@ template <typename MemberType>
 [[nodiscard]] Result<void> WriteFieldJson(MemberType& Target, const Json& Value) {
     Result<MemberType> Parsed = FieldCodec<MemberType>::FromJson(Value);
     if (!Parsed) {
-        return Fail(std::move(Parsed).error());
+        return Fail(Parsed.error());
     }
     Target = *std::move(Parsed);
     return {};
