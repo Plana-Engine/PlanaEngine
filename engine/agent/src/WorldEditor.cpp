@@ -392,7 +392,7 @@ core::Result<void> WorldEditor::RestoreSavedFields(
 ) {
     world::World& TargetWorld = MutableWorld();
     const world::EntityId InFile = Saved.FindEntityByUuid(TargetWorld.GetUuid(Entity));
-    const core::Json Whole = Saved.SerializeEntity(InFile);
+    const core::Json Whole = Saved.SerializeEntity(InFile, core::FieldFilter::Saved);
     const core::Json& SavedComponents = Whole["components"];
     core::Json Restored = core::Json::MakeObject();
     std::vector<std::string> Added;
@@ -477,10 +477,12 @@ core::Result<std::vector<core::Uuid>> WorldEditor::Discard(std::span<const core:
         (void)TargetWorld.Despawn(Entity);
     }
     for (const core::Uuid& Id : FromFile) {
-        const core::Json Whole = Saved.SerializeEntity(Saved.FindEntityByUuid(Id));
+        const core::Json Whole = Saved.SerializeEntity(Saved.FindEntityByUuid(Id), core::FieldFilter::Saved);
         const world::EntityId Entity = TargetWorld.SpawnWithUuid(Whole.StringOr("name"), Id);
         Step.BeforeEntitySpawned(Id);
-        if (core::Result<void> Applied = TargetWorld.ApplyEntityComponentsJson(Entity, Whole["components"]); !Applied) {
+        if (core::Result<void> Applied =
+                TargetWorld.ApplyEntityComponentsJson(Entity, Whole["components"], core::FieldFilter::All);
+            !Applied) {
             return core::Fail(std::move(Applied).error().WithContext(Id.ToString()));
         }
     }
