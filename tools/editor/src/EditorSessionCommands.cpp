@@ -306,7 +306,7 @@ void EditorSession::ImplState::FocusSelection() {
         return;
     }
     if (!RuntimePtr->GetWorld().IsAlive(SelectedEntity)) {
-        StatusBanner = "Focus: select an entity in Scene Hierarchy first";
+        StatusBanner = "Focus: select an entity in the Outliner first";
         return;
     }
     const std::optional<EntityBounds> Bounds = MeasureEntityBounds(*RuntimePtr, SelectedEntity);

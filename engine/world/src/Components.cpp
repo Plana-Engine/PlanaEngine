@@ -366,7 +366,7 @@ const core::TypeDescriptor& DirectionalLightComponent::DescribeType() {
             .Describe("Maximum view distance covered by CSM cascades in meters")
             .AtLeast(0.0)
             .Step(1.0)
-            .Field("ShadowNormalBias", &DirectionalLightComponent::ShadowNormalBias)
+            .Field("ShadowNormalBiasM", &DirectionalLightComponent::ShadowNormalBiasM)
             .Describe("World-space surface normal shadow bias in meters")
             .Field("ShadowCascadeCount", &DirectionalLightComponent::ShadowCascadeCount)
             .Describe("Active CSM cascade count (1..4)")
@@ -439,6 +439,7 @@ const core::TypeDescriptor& ReflectionProbeComponent::DescribeType() {
             .AtLeast(0.0)
             .Step(0.05)
             .Field("RecaptureSerial", &ReflectionProbeComponent::RecaptureSerial)
+            .Transient()
             .Describe("Bumped by MarkRecapture(); a change forces a recapture")
             .Build();
     return Description;

@@ -538,8 +538,8 @@ void Renderer::ImplState::AddPrepassAndOcclusionPasses(FrameState& F) {
         OcclusionPush.HalfOffsetY = View.HalfOffset.y;
         OcclusionPush.Orthographic = Camera.Orthographic ? 1u : 0u;
         OcclusionPush.AoRadiusM = AoConfig.RadiusM;
-        OcclusionPush.AoFalloffRange = AoConfig.FalloffRange;
-        OcclusionPush.AoPower = AoConfig.Power;
+        OcclusionPush.AoFalloffRange = AoConfig.FalloffRangeFraction;
+        OcclusionPush.AoPower = AoConfig.PowerExponent;
         OcclusionPush.AoSliceCount = std::clamp(AoConfig.SliceCount, 1u, 4u);
         OcclusionPush.AoStepsPerSlice = std::clamp(AoConfig.StepsPerSlice, 1u, 8u);
         OcclusionPush.ContactLengthM = ContactLengthM;

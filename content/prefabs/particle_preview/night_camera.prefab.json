@@ -12,7 +12,7 @@
         },
         "PostProcess": {
           "bloom_enabled": true,
-          "bloom_intensity": 0.08
+          "bloom_intensity_scale": 0.08
         },
         "Projection": {
           "far_plane_m": 300.0,

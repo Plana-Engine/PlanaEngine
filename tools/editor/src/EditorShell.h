@@ -2,11 +2,11 @@
 
 // The Editor's frame drawn with plana::ui: the menu bar, the Main Toolbar (save, undo, play controls), the fixed panel
 // regions (tab rows and splitters) and the status bar from engine://ui/editor/shell.ui.json. The 3D view fills the
-// center over the bottom panel (AI Chat, Content Browser, Output Log, Undo History, Activity, Timeline,
-// Profiler, Diagnostics), which can be hidden; the
-// right column stacks Outliner and Details / World Settings. It has its own UiWorld, which reads EditorShellResource
-// from a small world of its own (UiBind), and draws on the Tools layer. Every panel is one of its pages; the 3D view is
-// a TextureNode, and the dialogs and the Shortcuts window lie over the regions.
+// center over the bottom panel (AI Chat, Content Browser, Output Log, Activity, Timeline, Profiler), which
+// can be hidden (the status bar then shows the buttons that bring it back); the right column stacks Outliner and
+// Details / World Settings. It has its own UiWorld, which reads EditorShellResource from a small world of its own
+// (UiBind), and draws on the Tools layer. Every panel is one of its pages; the 3D view is a TextureNode, and the
+// dialogs and the Shortcuts window lie over the regions.
 
 #include <functional>
 #include <memory>
@@ -56,8 +56,8 @@ struct EditorEntityItem {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// One row of a report page (Diagnostics, Profiler). Template names its row file, empty for a line of text; a meter
-// row fills Fill (a length such as "40%") of its track, a columns row shows Label, Value, Third and Fourth.
+// One row of a report page (Profiler, Output Log, Shortcuts). Template names its row file, empty for a line of text; a
+// meter row fills Fill (a length such as "40%") of its track, a columns row shows Label, Value, Third and Fourth.
 struct EditorReportItem {
     std::string Template;
     std::string Label;
@@ -178,7 +178,6 @@ struct EditorShellResource {
     std::string InspectorNote;
     std::vector<EditorFieldItem> InspectorRows;
     std::vector<EditorFieldItem> WorldSettingsRows;
-    std::vector<EditorReportItem> DiagnosticsRows;
     std::vector<EditorBarItem> FrameBars;
     std::vector<EditorReportItem> PerformanceRows;
     // Output Log: the newest log lines (Label the line, Style its level) and the note beside Clear.
@@ -199,6 +198,7 @@ struct EditorShellResource {
     bool Immersive = false;
     // The bottom panel under the 3D view: its Hide button and the status bar's panel buttons take it out of the layout.
     bool BottomPanelShown = true;
+    bool StatusButtonsShown = false;
     std::vector<EditorContentItem> ContentTiles;
     // String key of the line shown when no prefab is listed.
     std::string ContentNote = "editor.field.empty";
@@ -211,7 +211,6 @@ struct EditorShellResource {
     std::string ChatMode;
     bool ChatShowMode = false;
     std::string ChatStatus = "editor.chat.not_connected";
-    std::string ChatStatusText;
     std::string ChatStatusStyle = "editor_question";
     std::string ChatButton = "editor.chat.connect";
     std::string ChatButtonTip = "editor.chat.connect_tip";

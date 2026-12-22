@@ -191,7 +191,7 @@ TEST_CASE("A sound behind a wall plays quieter and muffled, and clears when the 
     World.AddOrReplace<world::TransformComponent>(Wall, world::TransformComponent{.Position = {0.0, 1.0, -2.0}});
     auto& WallCollider = World.AddOrReplace<physics::ColliderComponent>(Wall);
     WallCollider.Shape = physics::ColliderShapeKind::Box;
-    WallCollider.HalfExtents = core::Vec3{3.0f, 3.0f, 0.1f};
+    WallCollider.HalfExtentsM = core::Vec3{3.0f, 3.0f, 0.1f};
     REQUIRE(Engine.StepFrames(1) == 1ULL);
 
     World.SendRequest(world::SoundPlayRequest{.Cue = core::SoundCuePath(Hum), .Emitter = World.MakeRef(Emitter)});

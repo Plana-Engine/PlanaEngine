@@ -254,7 +254,7 @@ void AdvanceAnimatorState(EvaluationWorkItem& Item) {
         Run.UpperBodyTimeSec = 0.0f;
     }
 
-    const f32 SafeSpeed = std::isfinite(Animation.PlaybackSpeed) ? Animation.PlaybackSpeed : 1.0f;
+    const f32 SafeSpeed = std::isfinite(Animation.PlaybackSpeedScale) ? Animation.PlaybackSpeedScale : 1.0f;
     const f32 SafeDeltaSec =
         (Animation.Playing && std::isfinite(DeltaSec) && DeltaSec > 0.0f) ? (DeltaSec * SafeSpeed) : 0.0f;
     const f32 PreviousGlobalTime = Run.CurrentTimeSec;
@@ -408,26 +408,28 @@ void EvaluateMorphsAndExpressions(EvaluationWorkItem& Item) {
             }
         }
 
-        const f32 FinalBlink = std::clamp(std::max(Expression.Blink, AutoBlinkWeight), 0.0f, 1.0f);
+        const f32 FinalBlink = std::clamp(std::max(Expression.BlinkWeight, AutoBlinkWeight), 0.0f, 1.0f);
         struct PresetSample {
             asset::ExpressionPresetId Id;
             const char* FallbackMorphName;
             f32 Weight;
         };
         const std::array<PresetSample, 11> PresetInputs = {{
-            {.Id = asset::ExpressionPresetId::Happy, .FallbackMorphName = "Happy", .Weight = Expression.Happy},
-            {.Id = asset::ExpressionPresetId::Angry, .FallbackMorphName = "Angry", .Weight = Expression.Angry},
-            {.Id = asset::ExpressionPresetId::Sad, .FallbackMorphName = "Sad", .Weight = Expression.Sad},
-            {.Id = asset::ExpressionPresetId::Relaxed, .FallbackMorphName = "Relaxed", .Weight = Expression.Relaxed},
+            {.Id = asset::ExpressionPresetId::Happy, .FallbackMorphName = "Happy", .Weight = Expression.HappyWeight},
+            {.Id = asset::ExpressionPresetId::Angry, .FallbackMorphName = "Angry", .Weight = Expression.AngryWeight},
+            {.Id = asset::ExpressionPresetId::Sad, .FallbackMorphName = "Sad", .Weight = Expression.SadWeight},
+            {.Id = asset::ExpressionPresetId::Relaxed,
+             .FallbackMorphName = "Relaxed",
+             .Weight = Expression.RelaxedWeight},
             {.Id = asset::ExpressionPresetId::Surprised,
              .FallbackMorphName = "Surprised",
-             .Weight = Expression.Surprised},
+             .Weight = Expression.SurprisedWeight},
             {.Id = asset::ExpressionPresetId::Blink, .FallbackMorphName = "Blink", .Weight = FinalBlink},
-            {.Id = asset::ExpressionPresetId::Aa, .FallbackMorphName = "Aa", .Weight = Expression.Aa},
-            {.Id = asset::ExpressionPresetId::Ih, .FallbackMorphName = "Ih", .Weight = Expression.Ih},
-            {.Id = asset::ExpressionPresetId::Ou, .FallbackMorphName = "Ou", .Weight = Expression.Ou},
-            {.Id = asset::ExpressionPresetId::Ee, .FallbackMorphName = "Ee", .Weight = Expression.Ee},
-            {.Id = asset::ExpressionPresetId::Oh, .FallbackMorphName = "Oh", .Weight = Expression.Oh},
+            {.Id = asset::ExpressionPresetId::Aa, .FallbackMorphName = "Aa", .Weight = Expression.AaWeight},
+            {.Id = asset::ExpressionPresetId::Ih, .FallbackMorphName = "Ih", .Weight = Expression.IhWeight},
+            {.Id = asset::ExpressionPresetId::Ou, .FallbackMorphName = "Ou", .Weight = Expression.OuWeight},
+            {.Id = asset::ExpressionPresetId::Ee, .FallbackMorphName = "Ee", .Weight = Expression.EeWeight},
+            {.Id = asset::ExpressionPresetId::Oh, .FallbackMorphName = "Oh", .Weight = Expression.OhWeight},
         }};
 
         for (const PresetSample& Sample : PresetInputs) {

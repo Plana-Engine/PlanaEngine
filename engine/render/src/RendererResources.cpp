@@ -60,16 +60,16 @@ void Renderer::ImplState::UpdateToonRampAtlas(const RenderToonSettings& Toon) {
     std::vector<u8> Pixels(static_cast<usize>(ToonRampAtlasWidth) * ToonRampAtlasHeight * 4ULL, 255u);
     for (u32 Row = 0; Row < ToonRampRowCount; ++Row) {
         const RenderToonRampRow& RampRow = Toon.RampRows[Row];
-        const f32 Soft = std::max(RampRow.ShadowSoftness, 1e-3f);
-        const f32 DeepSoft = std::max(RampRow.DeepShadowSoftness, 1e-3f);
+        const f32 Soft = std::max(RampRow.ShadowSoftnessRatio, 1e-3f);
+        const f32 DeepSoft = std::max(RampRow.DeepShadowSoftnessRatio, 1e-3f);
         const core::Vec3 ShadowTint = glm::mix(RampRow.ShadowTint, RampRow.ShadowTint * CoolTint, CoolBlend);
         const core::Vec3 DeepShadowTint =
             glm::mix(RampRow.DeepShadowTint, RampRow.DeepShadowTint * CoolTint, CoolBlend);
         for (u32 Px = 0; Px < ToonRampAtlasWidth; ++Px) {
             const f32 U = (static_cast<f32>(Px) + 0.5f) / static_cast<f32>(ToonRampAtlasWidth);
-            const f32 Lit = SmoothStep(RampRow.ShadowThreshold - Soft, RampRow.ShadowThreshold + Soft, U);
+            const f32 Lit = SmoothStep(RampRow.ShadowThresholdRatio - Soft, RampRow.ShadowThresholdRatio + Soft, U);
             const f32 Deep =
-                SmoothStep(RampRow.DeepShadowThreshold - DeepSoft, RampRow.DeepShadowThreshold + DeepSoft, U);
+                SmoothStep(RampRow.DeepShadowThresholdRatio - DeepSoft, RampRow.DeepShadowThresholdRatio + DeepSoft, U);
             const core::Vec3 PrimaryTint = glm::mix(ShadowTint, core::Vec3{1.0f, 1.0f, 1.0f}, Lit);
             const core::Vec3 ShadowBandTint = glm::mix(DeepShadowTint, ShadowTint, Deep);
 

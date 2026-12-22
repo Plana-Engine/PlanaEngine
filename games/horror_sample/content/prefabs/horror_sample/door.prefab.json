@@ -8,8 +8,8 @@
       "components": {
         "Transform": {},
         "Collider": {
-          "half_extents": [0.5, 1.05, 0.03],
-          "local_offset": [0.5, 1.05, 0.0],
+          "half_extents_m": [0.5, 1.05, 0.03],
+          "local_offset_m": [0.5, 1.05, 0.0],
           "surface": "Wood"
         },
         "Door": {

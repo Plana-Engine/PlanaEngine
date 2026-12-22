@@ -27,7 +27,7 @@ TEST_CASE("SidesOf gives each entity of a contact its own side, the normal point
         Floor,
         world::TransformComponent{.Position = core::WorldPosition64{0.0, -0.5, 0.0}}
     );
-    SimWorld.AddOrReplace<physics::ColliderComponent>(Floor).HalfExtents = core::Vec3{5.0f, 0.5f, 5.0f};
+    SimWorld.AddOrReplace<physics::ColliderComponent>(Floor).HalfExtentsM = core::Vec3{5.0f, 0.5f, 5.0f};
     const world::EntityId Crate = SimWorld.Spawn("Crate");
     SimWorld.AddOrReplace<world::TransformComponent>(
         Crate,

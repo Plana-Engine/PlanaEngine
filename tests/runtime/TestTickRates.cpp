@@ -32,7 +32,7 @@ using namespace plana;
         world::TransformComponent{.Position = core::WorldPosition64{0.0, 100.0, 0.0}}
     );
     auto& Body = World.AddOrReplace<physics::RigidBodyComponent>(Ball);
-    Body.LinearDamping = 0.0f;
+    Body.LinearDampingPerSec = 0.0f;
     Body.AllowSleeping = false;
     World.AddOrReplace<physics::ColliderComponent>(Ball).Shape = physics::ColliderShapeKind::Sphere;
     REQUIRE(Engine.StepFrames(TickHz) == TickHz);

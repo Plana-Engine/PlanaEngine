@@ -27,7 +27,7 @@ namespace {
     Scene.PostProcess.AntiAliasing = render::AntiAliasingMode::None;
     Scene.PostProcess.AutoExposureEnabled = false;
     Scene.PostProcess.Bloom.Enabled = true;
-    Scene.PostProcess.Bloom.Intensity = BloomIntensity;
+    Scene.PostProcess.Bloom.IntensityScale = BloomIntensity;
     Scene.PostProcess.Bloom.DiffusionStrength = DiffusionStrength;
 
     render::RenderObject Cube{};

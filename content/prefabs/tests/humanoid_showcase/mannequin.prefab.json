@@ -15,7 +15,7 @@
         },
         "FootPlacement": {
           "max_pelvis_drop_m": 0.4,
-          "pelvis_interp_speed": 22.0,
+          "pelvis_interp_per_sec": 22.0,
           "ray_down_margin_m": 0.65,
           "ray_up_margin_m": 0.52,
           "sole_height_m": 0.06
