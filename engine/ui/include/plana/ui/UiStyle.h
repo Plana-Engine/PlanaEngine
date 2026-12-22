@@ -21,7 +21,7 @@ inline constexpr std::array<std::string_view, 2> UiStyleFiles = {
     "game://ui/styles.json"
 };
 
-inline constexpr std::string_view DefaultUiFont = "engine://fonts/nanum_gothic/NanumGothic-Regular.ttf";
+inline constexpr std::string_view DefaultUiFont = "engine://fonts/pretendard/Pretendard-SemiBold.otf";
 
 struct UiTextStyle {
     std::string Font{DefaultUiFont};

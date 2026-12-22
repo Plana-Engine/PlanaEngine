@@ -3,7 +3,7 @@
 
 The engine draws its own icons instead of shipping a third-party pack. Run it again after changing a shape:
     python3 scripts/content/generate_input_prompt_icons.py
-Needs Pillow. Labels use the engine's own font (content/fonts/nanum_gothic). Every icon is 128x128 RGBA, drawn at 4x and
+Needs Pillow. Labels use the engine's own font (content/fonts/pretendard). Every icon is 128x128 RGBA, drawn at 4x and
 scaled down so edges stay smooth.
 """
 
@@ -17,7 +17,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 OUTPUT_FOLDER = REPO_ROOT / "content" / "ui" / "input_prompts"
-FONT_PATH = REPO_ROOT / "content" / "fonts" / "nanum_gothic" / "NanumGothic-Regular.ttf"
+FONT_PATH = REPO_ROOT / "content" / "fonts" / "pretendard" / "Pretendard-SemiBold.otf"
 
 SIZE = 128
 SCALE = 4
@@ -51,9 +51,7 @@ def px(value: float) -> int:
     return int(round(value * SCALE))
 
 
-def text_center(
-    draw: ImageDraw.ImageDraw, center: tuple[float, float], label: str, size: float, fill, bold=2.0
-) -> None:
+def text_center(draw: ImageDraw.ImageDraw, center: tuple[float, float], label: str, size: float, fill) -> None:
     face = font(size)
     while draw.textlength(label, font=face) > px(84) and size > 12:
         size -= 2
@@ -64,7 +62,7 @@ def text_center(
         font=face,
         fill=fill,
         anchor="mm",
-        stroke_width=px(bold),
+        stroke_width=px(1.0),
         stroke_fill=fill,
     )
 
@@ -256,7 +254,7 @@ def pill(label: str, icon: str | None = None) -> Image.Image:
     elif icon == "minus":
         draw.line((px(46), px(64), px(82), px(64)), fill=ACCENT, width=px(9))
     else:
-        text_center(draw, (64, 63), label, 26, ACCENT, bold=1.5)
+        text_center(draw, (64, 63), label, 26, ACCENT)
     return image
 
 

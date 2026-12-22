@@ -71,6 +71,10 @@
         "Node": {
           "width": "18px"
         },
+        "Text": {
+          "key": "editor.check",
+          "style": "editor_body"
+        },
         "UiBind": {
           "bindings": [
             {
@@ -81,19 +85,6 @@
         },
         "Visibility": {
           "value": "Hidden"
-        }
-      }
-    },
-    {
-      "name": "check_icon",
-      "components": {
-        "ChildOf": {
-          "parent": "check"
-        },
-        "Node": {},
-        "Text": {
-          "key": "editor.icon.check",
-          "style": "editor_icon"
         }
       }
     },
