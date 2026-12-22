@@ -1,10 +1,10 @@
-#include <array>
 #include <format>
 #include <string>
 #include <utility>
 #include <vector>
 
 #include "AgentToolParams.h"
+#include "WorldEditor.h"
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/core/Log.h"
 #include "plana/core/Math.h"
@@ -12,117 +12,9 @@
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/PrefabAuthoring.h"
-#include "plana/world/SceneEditSet.h"
 #include "plana/world/World.h"
 
 namespace plana::agent {
-
-namespace {
-
-void RecordPatchForUndo(
-    UndoStep& Step,
-    const world::World& SourceWorld,
-    world::EntityId Target,
-    bool ChangesName,
-    const core::Json* ComponentPatch,
-    const std::vector<std::string>& RemoveNames,
-    bool HasLookAt
-) {
-    if (ChangesName) {
-        Step.BeforeName(SourceWorld, Target);
-    }
-    if (ComponentPatch != nullptr) {
-        for (const auto& [ComponentName, ComponentPayload] : ComponentPatch->Members()) {
-            std::vector<std::string> Fields;
-            if (ComponentPayload.IsObject()) {
-                for (const auto& [FieldKey, FieldValue] : ComponentPayload.Members()) {
-                    (void)FieldValue;
-                    Fields.push_back(FieldKey);
-                }
-            }
-            Step.BeforeComponentFields(SourceWorld, Target, ComponentName, Fields);
-        }
-    }
-    for (const std::string& ComponentName : RemoveNames) {
-        Step.BeforeComponentRemoved(SourceWorld, Target, ComponentName);
-    }
-    if (HasLookAt) {
-        const std::array<std::string, 1> RotationField = {"rotation"};
-        Step.BeforeComponentFields(SourceWorld, Target, "Transform", RotationField);
-    }
-}
-
-core::Json LookAtRotationPatch(
-    const world::World& SourceWorld,
-    world::EntityId Entity,
-    const core::WorldPosition64& Point
-) {
-    const auto* const Current = SourceWorld.TryGet<world::TransformComponent>(Entity);
-    world::TransformComponent Turned = Current != nullptr ? *Current : world::TransformComponent{};
-    Turned.SetLookAt(Point);
-    const core::Json Fields = world::TransformComponent::DescribeType().ToJson(&Turned, core::FieldFilter::Editable);
-    return core::Json{{world::TransformComponent::DescribeType().Name, core::Json{{"rotation", Fields["rotation"]}}}};
-}
-
-core::Result<void> ValidateTransformParenting(
-    const world::World& TargetWorld,
-    world::EntityId Entity,
-    const core::Json* ComponentsJson,
-    bool HasLookAt
-) {
-    const core::Json* ChildOfJson = nullptr;
-    if (ComponentsJson != nullptr && ComponentsJson->IsObject() && ComponentsJson->Contains("ChildOf") &&
-        (*ComponentsJson)["ChildOf"].IsObject()) {
-        ChildOfJson = &(*ComponentsJson)["ChildOf"];
-    }
-    core::Uuid ParentId{};
-    if (ChildOfJson != nullptr && ChildOfJson->Contains("parent")) {
-        const core::Result<core::Uuid> Parsed = core::FieldCodec<core::Uuid>::FromJson((*ChildOfJson)["parent"]);
-        if (!Parsed) {
-            return {};
-        }
-        ParentId = *Parsed;
-    } else if (const auto* Current = TargetWorld.TryGet<world::ChildOfComponent>(Entity)) {
-        ParentId = Current->Parent.Id;
-    }
-    if (!ParentId.IsValid()) {
-        return {};
-    }
-
-    if (HasLookAt) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            "look_at cannot aim an entity with a ChildOf parent (its rotation is relative to the parent); set "
-            "Transform.rotation in the parent's space instead"
-        );
-    }
-
-    std::string RootOnly = Entity.IsValid() ? TargetWorld.FindRootOnlyComponent(Entity) : std::string{};
-    if (RootOnly.empty() && ComponentsJson != nullptr && ComponentsJson->IsObject()) {
-        for (const auto& [ComponentName, Payload] : ComponentsJson->Members()) {
-            const world::IComponentPool* Pool = TargetWorld.FindPoolByName(ComponentName);
-            if (Pool != nullptr && Pool->GetTypeDescriptor().RootOnly) {
-                RootOnly = ComponentName;
-                break;
-            }
-        }
-    }
-    if (!RootOnly.empty()) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            std::format(
-                "ChildOf is not allowed with the {} component: it only works on an entity without a parent",
-                RootOnly
-            )
-        );
-    }
-    if (core::Result<void> Valid = TargetWorld.ValidateParent(Entity, ParentId); !Valid) {
-        return core::Fail(core::ErrorCode::InvalidData, std::move(Valid).error().Message);
-    }
-    return {};
-}
-
-}  // namespace
 
 const core::TypeDescriptor& WorldQueryParams::DescribeType() {
     static const core::TypeDescriptor Descriptor = core::TypeBuilder<WorldQueryParams>()
@@ -398,222 +290,92 @@ core::Result<core::Json> EditorCommandRegistry::HandleEntityLocalToWorld(const E
     };
 }
 
-core::Result<core::Json> EditorCommandRegistry::HandleEntitySpawn(const EntitySpawnParams& Params) {
-    world::World& WorldRef = TargetRuntime.GetWorld();
-
-    core::Uuid ExplicitUuid{};
-    if (!Params.Uuid.empty() && (!core::Uuid::TryParse(Params.Uuid, ExplicitUuid) || !ExplicitUuid.IsValid())) {
+core::Result<core::Json> EditorCommandRegistry::HandleEntitySpawn(
+    WorldEditor& Editor,
+    const EntitySpawnParams& Params
+) {
+    core::Uuid Id = core::Uuid::NewRandom();
+    if (!Params.Uuid.empty() && (!core::Uuid::TryParse(Params.Uuid, Id) || !Id.IsValid())) {
         return core::Fail(core::ErrorCode::InvalidData, "invalid 'uuid' format (expected non-zero 8-4-4-4-12 hex)");
     }
-    const std::string& Name = Params.Name;
-    const core::Json* SpawnComponents = Params.Components.IsNull() ? nullptr : &Params.Components;
-
-    if (ExplicitUuid.IsValid() && WorldRef.FindEntityByUuid(ExplicitUuid).IsValid()) {
-        return core::Fail(
-            core::ErrorCode::Refused,
-            std::format("an entity with uuid {} already exists; use entity_patch to change it", ExplicitUuid.ToString())
-        );
+    const core::Result<world::EntityId> Created = Editor.Spawn(Id, Params.Name, Params.Components, Params.LookAt);
+    if (!Created) {
+        return core::Fail(Created.error());
     }
-
-    if (SpawnComponents != nullptr) {
-        if (core::Result<void> Valid =
-                WorldRef.ValidateEntityComponentsJson(world::EntityId{}, *SpawnComponents, core::FieldFilter::Editable);
-            !Valid) {
-            return core::Fail(core::ErrorCode::InvalidData, std::move(Valid).error().Message);
-        }
-    }
-
-    const bool HasLookAt = Params.LookAt.has_value();
-    if (core::Result<void> Parenting =
-            ValidateTransformParenting(WorldRef, world::EntityId{}, SpawnComponents, HasLookAt);
-        !Parenting) {
-        return core::Fail(std::move(Parenting).error());
-    }
-    if (std::string RuleErrors = WorldRef.FindComponentRuleErrors(
-            world::EntityId{},
-            SpawnComponents != nullptr ? core::Json(*SpawnComponents) : core::Json{}
-        );
-        !RuleErrors.empty()) {
-        return core::Fail(core::ErrorCode::Refused, std::move(RuleErrors));
-    }
-
-    const core::Uuid SpawnUuid = ExplicitUuid.IsValid() ? ExplicitUuid : core::Uuid::NewRandom();
-    const world::EntityId Created = WorldRef.SpawnWithUuid(Name, SpawnUuid);
-    if (!Created.IsValid()) {
-        return core::Fail(
-            core::ErrorCode::Refused,
-            std::format("an entity with uuid {} already exists; use entity_patch to change it", SpawnUuid.ToString())
-        );
-    }
-
-    if (SpawnComponents != nullptr) {
-        if (core::Result<void> Applied =
-                WorldRef.ApplyEntityComponentsJson(Created, *SpawnComponents, core::FieldFilter::Editable);
-            !Applied) {
-            return core::Fail(core::ErrorCode::InvalidData, std::move(Applied).error().Message);
-        }
-    }
-
-    if (HasLookAt) {
-        auto Transform = WorldRef.GetOrAdd<world::TransformComponent>(Created);
-        Transform.SetLookAt(*Params.LookAt);
-        WorldRef.Set(Created, Transform);
-    }
-
-    WorldRef.SyncTransforms();
-    RecordUndoStep().BeforeEntitySpawned(SpawnUuid);
-    TargetRuntime.GetSceneEdits().RecordSpawn(WorldRef, Created);
     PLANA_LOG_INFO(
         "Spawned entity '{}' (uuid={}, alive={})",
-        Name.empty() ? "<unnamed>" : Name,
-        WorldRef.GetUuid(Created).ToString(),
-        WorldRef.GetAliveEntityCount()
+        Params.Name.empty() ? "<unnamed>" : Params.Name,
+        Id.ToString(),
+        Editor.GetWorld().GetAliveEntityCount()
     );
-    return WorldRef.SerializeEntity(Created, core::FieldFilter::All);
+    return Editor.GetWorld().SerializeEntity(*Created, core::FieldFilter::All);
 }
 
-core::Result<core::Json> EditorCommandRegistry::HandleEntityDuplicate(const EntityTargetParams& Params) {
-    world::World& WorldRef = TargetRuntime.GetWorld();
+core::Result<core::Json> EditorCommandRegistry::HandleEntityDuplicate(
+    WorldEditor& Editor,
+    const EntityTargetParams& Params
+) {
+    const world::World& WorldRef = Editor.GetWorld();
     const core::Result<world::EntityId> Resolved = ResolveTargetEntity(WorldRef, Params.Uuid);
     if (!Resolved) {
         return core::Fail(Resolved.error());
     }
-    core::Result<std::vector<world::EntityId>> Copies = world::DuplicateEntity(WorldRef, *Resolved);
+    const core::Result<std::vector<world::EntityId>> Copies = Editor.Duplicate(*Resolved);
     if (!Copies) {
-        return core::Fail(std::move(Copies).error());
+        return core::Fail(Copies.error());
     }
-    UndoStep& Step = RecordUndoStep();
     core::Json EntityUuids = core::Json::MakeArray();
     for (const world::EntityId Copy : *Copies) {
-        Step.BeforeEntitySpawned(WorldRef.GetUuid(Copy));
         EntityUuids.PushBack(WorldRef.GetUuid(Copy).ToString());
-        if (!world::IsPrefabInstanceMember(WorldRef, Copy)) {
-            TargetRuntime.GetSceneEdits().RecordSpawn(WorldRef, Copy);
-        }
     }
     core::Json Response = WorldRef.SerializeEntity(Copies->front(), core::FieldFilter::All);
     Response["entity_uuids"] = std::move(EntityUuids);
     return Response;
 }
 
-core::Result<core::Json> EditorCommandRegistry::HandleEntityDespawn(const EntityTargetParams& Params) {
-    world::World& WorldRef = TargetRuntime.GetWorld();
-    const core::Result<world::EntityId> Resolved = ResolveTargetEntity(WorldRef, Params.Uuid);
+core::Result<core::Json> EditorCommandRegistry::HandleEntityDespawn(
+    WorldEditor& Editor,
+    const EntityTargetParams& Params
+) {
+    const core::Result<world::EntityId> Resolved = ResolveTargetEntity(Editor.GetWorld(), Params.Uuid);
     if (!Resolved) {
         return core::Fail(Resolved.error());
     }
-    const world::EntityId Target = *Resolved;
-    const std::string DespawnedUuid = WorldRef.GetUuid(Target).ToString();
+    const std::string DespawnedUuid = Editor.GetWorld().GetUuid(*Resolved).ToString();
+    const core::Result<std::vector<core::Uuid>> Removed = Editor.Despawn(*Resolved);
+    if (!Removed) {
+        return core::Fail(Removed.error());
+    }
     core::Json DespawnedUuids = core::Json::MakeArray();
-    const std::vector<world::EntityId> Members = WorldRef.CollectWithDescendants(Target);
-    for (const world::EntityId Member : Members) {
-        if (core::Result<void> Free = CheckNotHeld(Member); !Free) {
-            return core::Fail(std::move(Free).error());
-        }
+    for (const core::Uuid& Id : *Removed) {
+        DespawnedUuids.PushBack(Id.ToString());
     }
-    UndoStep& Step = RecordUndoStep();
-    for (const world::EntityId Member : Members) {
-        Step.BeforeEntityDestroyed(WorldRef, Member);
-        TargetRuntime.GetSceneEdits().RecordDestroyed(WorldRef.GetUuid(Member));
-        DespawnedUuids.PushBack(WorldRef.GetUuid(Member).ToString());
-    }
-    (void)WorldRef.Despawn(Target);
     return core::Json{
         {"uuid", DespawnedUuid},
         {"despawned_uuids", std::move(DespawnedUuids)},
     };
 }
 
-core::Result<core::Json> EditorCommandRegistry::HandleEntityPatch(const EntityPatchParams& Params) {
-    world::World& WorldRef = TargetRuntime.GetWorld();
+core::Result<core::Json> EditorCommandRegistry::HandleEntityPatch(
+    WorldEditor& Editor,
+    const EntityPatchParams& Params
+) {
+    const world::World& WorldRef = Editor.GetWorld();
     const core::Result<world::EntityId> Resolved = ResolveTargetEntity(WorldRef, Params.Uuid);
     if (!Resolved) {
         return core::Fail(Resolved.error());
     }
-    const world::EntityId Target = *Resolved;
-    if (core::Result<void> Free = CheckNotHeld(Target); !Free) {
-        return core::Fail(std::move(Free).error());
+    const EntityChanges Changes{
+        .Name = Params.SetName,
+        .Components = Params.Components,
+        .RemoveComponents = Params.RemoveComponents,
+        .LookAt = Params.LookAt,
+    };
+    if (core::Result<void> Changed = Editor.Change(*Resolved, Changes); !Changed) {
+        return core::Fail(std::move(Changed).error());
     }
-
-    const bool HasSetName = Params.SetName.has_value();
-    const core::Json* ComponentPatch = Params.Components.IsNull() ? nullptr : &Params.Components;
-    if (ComponentPatch != nullptr) {
-        if (core::Result<void> Valid =
-                WorldRef.ValidateEntityComponentsJson(Target, *ComponentPatch, core::FieldFilter::Editable);
-            !Valid) {
-            return core::Fail(core::ErrorCode::InvalidData, std::move(Valid).error().Message);
-        }
-    }
-
-    const std::vector<std::string>& RemoveNames = Params.RemoveComponents;
-    if (core::Result<void> Removable = WorldRef.CheckComponentsRemovable(RemoveNames); !Removable) {
-        return core::Fail(std::move(Removable).error());
-    }
-
-    const bool HasLookAt = Params.LookAt.has_value();
-
-    if (core::Result<void> Parenting = ValidateTransformParenting(WorldRef, Target, ComponentPatch, HasLookAt);
-        !Parenting) {
-        return core::Fail(std::move(Parenting).error());
-    }
-    if (std::string RuleErrors = WorldRef.FindComponentRuleErrors(
-            Target,
-            ComponentPatch != nullptr ? core::Json(*ComponentPatch) : core::Json{},
-            RemoveNames
-        );
-        !RuleErrors.empty()) {
-        return core::Fail(core::ErrorCode::Refused, std::move(RuleErrors));
-    }
-
-    RecordPatchForUndo(RecordUndoStep(), WorldRef, Target, HasSetName, ComponentPatch, RemoveNames, HasLookAt);
-    if (HasSetName) {
-        auto& NameEntry = WorldRef.GetOrAdd<world::NameComponent>(Target);
-        NameEntry.Name = *Params.SetName;
-    }
-
-    world::SceneEditSet& SceneEdits = TargetRuntime.GetSceneEdits();
-    const core::Uuid TargetUuid = WorldRef.GetUuid(Target);
-    if (HasSetName) {
-        SceneEdits.RecordName(WorldRef, Target);
-    }
-
-    if (ComponentPatch != nullptr) {
-        if (core::Result<void> Applied = TargetRuntime.EditEntityComponents(Target, *ComponentPatch); !Applied) {
-            return core::Fail(core::ErrorCode::InvalidData, std::move(Applied).error().Message);
-        }
-        for (const auto& [ComponentName, ComponentPayload] : ComponentPatch->Members()) {
-            std::vector<std::string> Fields;
-            if (ComponentPayload.IsObject()) {
-                for (const auto& [FieldKey, FieldValue] : ComponentPayload.Members()) {
-                    (void)FieldValue;
-                    Fields.push_back(FieldKey);
-                }
-            }
-            SceneEdits.RecordFields(WorldRef, Target, ComponentName, Fields);
-        }
-    }
-
-    if (!RemoveNames.empty()) {
-        if (core::Result<void> Removed = WorldRef.RemoveEntityComponentsByName(Target, RemoveNames); !Removed) {
-            return core::Fail(core::ErrorCode::Refused, std::move(Removed).error().Message);
-        }
-        for (const std::string& ComponentName : RemoveNames) {
-            SceneEdits.RecordComponentRemoved(TargetUuid, ComponentName);
-        }
-    }
-
-    if (HasLookAt) {
-        if (core::Result<void> Turned =
-                TargetRuntime.EditEntityComponents(Target, LookAtRotationPatch(WorldRef, Target, *Params.LookAt));
-            !Turned) {
-            return core::Fail(core::ErrorCode::InvalidData, std::move(Turned).error().Message);
-        }
-        const std::array<std::string, 1> LookAtFields = {"rotation"};
-        SceneEdits.RecordFields(WorldRef, Target, "Transform", LookAtFields);
-    }
-
-    core::Json Response = WorldRef.SerializeEntity(Target, core::FieldFilter::All);
-    if (world::PrefabInstanceInfo Instance; world::FindPrefabInstanceOf(WorldRef, Target, Instance)) {
+    core::Json Response = WorldRef.SerializeEntity(*Resolved, core::FieldFilter::All);
+    if (world::PrefabInstanceInfo Instance; world::FindPrefabInstanceOf(WorldRef, *Resolved, Instance)) {
         Response["prefab_instance"] = core::Json{
             {"root_uuid", WorldRef.GetUuid(Instance.Root).ToString()},
             {"prefab", Instance.Prefab.GetPath()},
