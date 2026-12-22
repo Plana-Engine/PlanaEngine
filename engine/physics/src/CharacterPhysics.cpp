@@ -981,8 +981,7 @@ void StepCharacters(
         return;
     }
 
-    const u32 CharacterCollideMask = (1u << CompiledPhysicsLayers::DefaultIndex);
-    const MaskedObjectLayerFilter ObjectFilter(CharacterCollideMask);
+    const MaskedObjectLayerFilter ObjectFilter(State.CompiledLayers.CharacterCollisionMask());
 
     for (const auto& [Entity, RecordPtr] : Sim.CharactersByEntity) {
         TrackedCharacterRecord& Record = *RecordPtr;

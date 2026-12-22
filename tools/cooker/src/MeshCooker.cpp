@@ -38,9 +38,6 @@
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 
-// CookMeshData and the inverted-hull outline normals, declared in GltfCooker.h: mesh optimization, LODs, bounds
-// and the Mesh .passet container, whatever the source format (the glTF mesh stage is GltfMeshCooker.cpp).
-
 namespace plana::cooker {
 
 namespace {
@@ -216,7 +213,6 @@ void ComputeSmoothedOutlineNormals(RawMeshCookInput& MeshIn) {
 
 namespace {
 
-// Which optional vertex streams the input carries in full (a stream of the wrong length is dropped).
 struct MeshStreamLayout {
     bool HasExtra = false;
     bool HasSkin = false;
@@ -263,8 +259,6 @@ struct MeshVertexStreams {
     std::vector<u32> OriginalIndex;
 };
 
-// Every vertex of the submesh, one per index (unindexed), so each submesh is self-contained for clean LOD
-// simplification and vertex fetch locality.
 [[nodiscard]] core::Result<MeshVertexStreams> GatherSubmeshVertices(
     const RawMeshCookInput& Input,
     const MeshStreamLayout& Layout,
@@ -303,7 +297,6 @@ struct MeshVertexStreams {
     return Streams;
 }
 
-// Fills Remap so vertices equal in every stream share one index; returns the number of unique vertices.
 [[nodiscard]] usize BuildUniqueVertexRemap(
     MeshVertexStreams& Streams,
     const MeshStreamLayout& Layout,
@@ -377,7 +370,6 @@ template <typename VertexType>
     return Remapped;
 }
 
-// The streams the cooked mesh keeps (all but MorphHash), each moved through Remap.
 [[nodiscard]] MeshVertexStreams RemapKeptStreams(
     const MeshVertexStreams& Source,
     const MeshStreamLayout& Layout,
@@ -398,14 +390,12 @@ template <typename VertexType>
     return Remapped;
 }
 
-// All submeshes cooked so far: their vertices and indices back to back, and the submesh table.
 struct MergedMesh {
     MeshVertexStreams Vertices;
     std::vector<u32> Indices;
     std::vector<asset::SubmeshBinaryDescription> Submeshes;
 };
 
-// Adds up to three simplified LODs (1/2, 1/4, 1/8 of the triangles) after LOD0, stopping when one fails to shrink.
 void AppendSimplifiedLods(
     const std::vector<u32>& Lod0Indices,
     const std::vector<asset::PbrStaticVertex>& Vertices,
@@ -451,7 +441,6 @@ void AppendSimplifiedLods(
     }
 }
 
-// Welds, optimizes (vertex cache, overdraw, vertex fetch) and LODs one submesh, then appends it to Merged.
 [[nodiscard]] core::Result<void> CookSubmesh(
     const RawMeshCookInput& Input,
     const MeshStreamLayout& Layout,
@@ -472,7 +461,6 @@ void AppendSimplifiedLods(
     meshopt_remapIndexBuffer(Lod0Indices.data(), nullptr, SubVertices.Base.size(), Remap.data());
     const MeshVertexStreams Unique = RemapKeptStreams(SubVertices, Layout, Remap, UniqueVertexCount);
 
-    // Optimize LOD0 for GPU vertex cache & overdraw, then reorder vertex fetch across streams.
     meshopt_optimizeVertexCache(Lod0Indices.data(), Lod0Indices.data(), Lod0Indices.size(), UniqueVertexCount);
     meshopt_optimizeOverdraw(
         Lod0Indices.data(),
@@ -527,7 +515,6 @@ void AppendSimplifiedLods(
     return {};
 }
 
-// The morph target table, names and deltas in the cooked target-major layout, and how far any delta moves a vertex.
 struct CookedMorphTargets {
     std::vector<asset::MorphTargetBinaryDescription> Table;
     std::string NameBlob;
@@ -605,7 +592,6 @@ void ComputeCookedBounds(
     }
 }
 
-// The container chunks in their fixed order; the payloads point into the arguments, which must outlive the chunks.
 [[nodiscard]] std::vector<asset::AssetChunkWriteInput> MakeMeshChunks(
     const CookedMesh& Result,
     const std::vector<asset::SubmeshBinaryDescription>& Submeshes,

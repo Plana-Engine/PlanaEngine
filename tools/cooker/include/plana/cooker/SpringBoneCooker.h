@@ -56,7 +56,6 @@ struct VrmRawSpring {
     bool ExpandDescendants = false;
 };
 
-// Raw (glTF node-index based) SpringBone description shared by VRM 1.0 and VRM 0.x sources.
 struct VrmRawSpringBoneData {
     bool FromVrm0 = false;
     std::vector<VrmRawSpringCollider> Colliders;

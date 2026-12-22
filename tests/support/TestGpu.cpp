@@ -16,6 +16,7 @@
 #include "plana/platform/Process.h"
 #include "plana/render/Renderer.h"
 #include "plana/render_extract/RenderLookTuning.h"
+#include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
 
 namespace plana::test {
@@ -76,9 +77,20 @@ private:
 
 CATCH_REGISTER_LISTENER(LogCaptureListener)
 
+namespace {
+
+bool HasUsableGpu() {
+    rhi::Device Probe;
+    const bool Usable = Probe.Initialize(rhi::DeviceConfig{.EnableValidation = false}).has_value();
+    Probe.Shutdown();
+    return Usable;
+}
+
+}  // namespace
+
 bool IsGpuRequired() {
     const std::string Value = platform::ReadEnvironmentVariable("PLANA_REQUIRE_GPU");
-    return !Value.empty() && Value != "0";
+    return (!Value.empty() && Value != "0") || HasUsableGpu();
 }
 
 bool IsGoldenCaptureRequested() {
@@ -196,7 +208,7 @@ bool IsTestImageDirectorySet() {
 }
 
 std::string DescribeRequiredGpuFailure(std::string_view Reason) {
-    std::string Result = "PLANA_REQUIRE_GPU is set but GPU initialization failed: ";
+    std::string Result = "This machine has a usable GPU, or PLANA_REQUIRE_GPU is set, but the test could not start: ";
     Result += Reason;
     Result += "\nRecent warnings/errors:\n";
     CapturedLog& Log = GetCapturedLog();

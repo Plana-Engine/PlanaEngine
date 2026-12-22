@@ -169,6 +169,39 @@ TEST_CASE("A navigation agent sent where it cannot reach stops at once", "[navig
     Engine.Shutdown();
 }
 
+TEST_CASE(
+    "A navigation agent in a scene without a navigation mesh is told it cannot get there",
+    "[navigation][runtime]"
+) {
+    const test::ScopedConsoleSilence Quiet;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-navigation-test")));
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Walker = SpawnWalker(World, {0.0, 0.05, 0.0});
+    World.SendRequest(
+        navigation::NavigationMoveRequest{.Agent = World.MakeRef(Walker), .Destination = {3.0, 0.0, 0.0}}
+    );
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    CHECK(AgentState(World, Walker).Status == navigation::NavigationAgentStatus::Unreachable);
+    Engine.Shutdown();
+}
+
+TEST_CASE("A navigation agent sent off before the first build waits for the mesh", "[navigation][runtime]") {
+    const test::ScopedConsoleSilence Quiet;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-navigation-test")));
+    world::World& World = Engine.GetWorld();
+    SpawnLevel(World, 3.0);
+    const world::EntityId Walker = SpawnWalker(World, {-3.0, 0.05, -3.0});
+    World.SendRequest(
+        navigation::NavigationMoveRequest{.Agent = World.MakeRef(Walker), .Destination = {3.0, 0.0, -3.0}}
+    );
+    REQUIRE(Engine.StepFrames(3) == 3ULL);
+    CHECK(AgentState(World, Walker).Status == navigation::NavigationAgentStatus::Moving);
+    CHECK_FALSE(AgentState(World, Walker).Corners.empty());
+    Engine.Shutdown();
+}
+
 TEST_CASE("The navigation service builds a mesh once and forgets it on reset", "[navigation][navmesh]") {
     const test::ScopedConsoleSilence Quiet;
     navigation::NavigationService Navigation;

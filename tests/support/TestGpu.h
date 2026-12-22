@@ -18,9 +18,8 @@ class Runtime;
 
 namespace plana::test {
 
-// True when the `PLANA_REQUIRE_GPU` environment variable is set to anything but empty or "0". CI sets it on
-// runners that have a Vulkan 1.3 ICD (Linux Lavapipe), so a GPU test that cannot initialize fails there instead
-// of being skipped.
+// A GPU test may skip only on a machine without a GPU: true when a device can be created here, or when CI says so with
+// `PLANA_REQUIRE_GPU`.
 [[nodiscard]] bool IsGpuRequired();
 
 [[nodiscard]] bool IsGoldenCaptureRequested();

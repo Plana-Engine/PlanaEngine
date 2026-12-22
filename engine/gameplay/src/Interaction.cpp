@@ -1098,7 +1098,8 @@ void BeginOrCompleteChosenInteraction(
         if (Focus.ActiveToggleMode) {
             if (!Focus.ActiveInputAction.IsEmpty() && PlayerInput.WasActionPressed(Focus.ActiveInputAction)) {
                 CancelActiveProgress(World, InteractorEntity, Focus, InteractionCancelReason::Canceled);
-                return false;
+                WriteFocusSummary(World, TargetEntity, LockedOptions, ActiveIndex, Focus);
+                return true;
             }
         } else if (Focus.ActiveInputAction.IsEmpty() || !PlayerInput.IsActionDown(Focus.ActiveInputAction)) {
             CancelActiveProgress(World, InteractorEntity, Focus, InteractionCancelReason::InputReleased);

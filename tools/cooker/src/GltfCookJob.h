@@ -1,10 +1,5 @@
 #pragma once
 
-// The state of one CookGltfFile call, shared by its stage files: GltfCooker.cpp runs the stages and writes the
-// model entry and manifest, GltfSkinCooker.cpp reads the node hierarchy and cooks the skeleton and avatar,
-// GltfMaterialCooker.cpp the materials and textures, GltfMeshCooker.cpp the meshes, GltfAnimationCooker.cpp the
-// animation clips. MeshCooker.cpp holds CookMeshData, which the mesh stage calls.
-
 #include "plana/cooker/CookSidecar.h"
 #include "plana/cooker/GltfCooker.h"
 #include "plana/cooker/HumanoidAutoMapper.h"
@@ -51,7 +46,6 @@
 
 namespace plana::cooker {
 
-// Splits an affine matrix into translation, rotation and (possibly mirrored on X) scale.
 void DecomposeTrs(const core::Mat4& Matrix, core::Vec3& OutT, core::Quat& OutR, core::Vec3& OutS);
 
 struct MeshCookWork;
@@ -82,7 +76,6 @@ private:
         const core::Uuid& ContentHash,
         std::span<const u8> ContainerBytes
     );
-    // Decodes a glTF texture's image on first use and caches the RGBA8 pixels.
     const DecodedImageRgba* TryGetDecodedGltfTextureImage(usize GltfTextureIndex);
     [[nodiscard]] core::Result<core::Uuid> CookAndSaveTexture(
         const DecodedImageRgba& Image,
@@ -112,7 +105,6 @@ private:
     // asset::ApplyMaterialRuleFields vocabulary; texture keys are cooked here.
     void ApplySidecarMaterialOverrides(std::string_view MaterialName, asset::MaterialAssetData& MaterialData);
 
-    // Step 1: every glTF material (+ a default material when there are none).
     [[nodiscard]] core::Result<void> CookMaterials();
     [[nodiscard]] core::Result<void> CookMaterial(usize MaterialIndex);
     void ApplyVrmMaterialHint(const VrmMaterialHint& Hint, asset::MaterialAssetData& MaterialData);
@@ -123,15 +115,12 @@ private:
     );
     [[nodiscard]] core::Result<std::string> EnsureDefaultMaterialPath();
 
-    // Step 2: every glTF mesh (keeping optional COLOR_0, TEXCOORD_1, JOINTS_0/WEIGHTS_0 and morph targets).
     [[nodiscard]] core::Result<void> CookMeshes();
     [[nodiscard]] core::Result<void> CookMesh(usize MeshIndex);
     void NameMorphTargets(usize MeshIndex, usize MorphTargetCount, RawMeshCookInput& Mesh) const;
-    // Appends one triangle primitive to the mesh (other primitive types are skipped).
     [[nodiscard]] core::Result<void> AppendPrimitive(const fastgltf::Primitive& Primitive, MeshCookWork& Work);
     [[nodiscard]] core::Result<u32> AddMaterialSlot(const fastgltf::Primitive& Primitive, MeshCookWork& Work);
 
-    // Step 3: unified character skeleton, humanoid avatar (.avatar.json) and animations.
     [[nodiscard]] core::Result<void> CookSkeletonAndAvatar();
     [[nodiscard]] core::Result<void> CookAnimations();
     [[nodiscard]] core::Result<void> CookAnimation(
@@ -143,7 +132,6 @@ private:
         const fastgltf::AnimationChannel& SourceChannel,
         asset::AnimationAssetData& AnimationData
     );
-    // Morph target weights channel (AnimationPath::Weights).
     void AppendMorphWeightChannel(
         usize TargetNode,
         const fastgltf::AnimationSampler& SourceSampler,
@@ -153,7 +141,6 @@ private:
         asset::AnimationAssetData& AnimationData
     );
 
-    // Step 4: scene hierarchy -> CookedModelEntry prefab metadata (with cycle guard), then the manifest.
     void BuildModelPrefab();
     [[nodiscard]] core::Result<void> WriteModelEntryAndManifest();
 

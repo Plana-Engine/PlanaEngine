@@ -223,8 +223,11 @@ const std::array<std::vector<std::string>, 2> EncoderArguments = {{
     std::string_view Key,
     const core::Uuid& SourceHash
 ) {
-    const core::Json Manifest = LoadManifest(ManifestPathIn(OutputDirectory));
-    const std::string* CookedPath = Manifest["assets"][std::string(Key)]["cooked_path"].AsString();
+    const core::Result<core::Json> Manifest = LoadManifest(ManifestPathIn(OutputDirectory));
+    if (!Manifest) {
+        return std::nullopt;
+    }
+    const std::string* CookedPath = (*Manifest)["assets"][std::string(Key)]["cooked_path"].AsString();
     if (CookedPath == nullptr) {
         return std::nullopt;
     }

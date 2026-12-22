@@ -219,7 +219,6 @@ struct PhysicsWorldConfig {
     u32 TemporaryAllocatorBytes = 16u * 1024u * 1024u;
     u32 VelocitySteps = 10;
     u32 PositionSteps = 2;
-    bool Deterministic = true;
 };
 
 }  // namespace plana::physics

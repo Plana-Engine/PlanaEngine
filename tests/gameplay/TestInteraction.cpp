@@ -552,6 +552,29 @@ TEST_CASE(
     CHECK(std::abs(static_cast<f64>(TicksAt60Hz) / 60.0 - 0.5) <= 1.0 / 60.0 + 1.0e-6);
     CHECK(std::abs(static_cast<f64>(TicksAt30Hz) / 30.0 - 0.5) <= 1.0 / 30.0 + 1.0e-6);
 
+    InteractionScene ToggleScene(60u);
+    world::World& ToggleWorld = ToggleScene.Engine.GetWorld();
+    ToggleWorld.Get<gameplay::InteractableComponent>(ToggleScene.Door).Actions = {
+        gameplay::InteractionActionItem{
+            .Action = "harvest"_id,
+            .Prompt = "prompt.harvest",
+            .DurationSec = 0.5f,
+            .InputMode = gameplay::InteractionInputMode::Toggle,
+        },
+    };
+    CHECK(ToggleScene.Step().empty());
+    ToggleScene.PressInteract();
+    CHECK(ToggleScene.Step().empty());
+    REQUIRE(ToggleScene.GetFocus().InProgress);
+    CHECK(ToggleScene.Step().empty());
+    REQUIRE(ToggleScene.GetFocus().InProgress);
+    ToggleScene.PressInteract();
+    CHECK(ToggleScene.Step().empty());
+    REQUIRE(ToggleScene.ReadCanceled().size() == 1u);
+    CHECK(ToggleScene.ReadCanceled().front().Reason == gameplay::InteractionCancelReason::Canceled);
+    CHECK_FALSE(ToggleScene.GetFocus().InProgress);
+    CHECK(ToggleWorld.Resolve(ToggleScene.GetFocus().Focused) == ToggleScene.Door);
+
     // Hold mode: releasing early cancels once; holding while looking away keeps target lock and completes; pause
     // freezes by default.
     InteractionScene HoldScene(60u);

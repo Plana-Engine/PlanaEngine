@@ -35,7 +35,6 @@ std::string SanitizeClipIdentifier(std::string_view RawName, usize FallbackIndex
     return Out;
 }
 
-// Index of Name in AnimationData.ChannelTargetNames (added when missing); 0xFFFF when empty or full.
 u16 RegisterTargetName(asset::AnimationAssetData& AnimationData, std::string_view Name) {
     if (Name.empty()) {
         return 0xFFFFu;

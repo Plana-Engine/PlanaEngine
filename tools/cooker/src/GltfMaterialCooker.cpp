@@ -535,8 +535,37 @@ void GltfCookJob::CookOrmTexture(
     MaterialData.Description.OrmTextureHash = {Hash->High, Hash->Low};
 }
 
+namespace {
+
+void WarnIfUvIsNotApplied(const fastgltf::TextureInfo& Texture, std::string_view Slot, std::string_view MaterialName) {
+    if (Texture.texCoordIndex != 0u || Texture.transform.has_value()) {
+        PLANA_LOG_WARN(
+            "Material '{}': the {} texture uses another UV set or KHR_texture_transform, which are not cooked; bake it "
+            "into the first UV set",
+            MaterialName,
+            Slot
+        );
+    }
+}
+
+void WarnAboutUvsNotApplied(const fastgltf::Material& Material) {
+    const auto Check = [&Material](const auto& Texture, std::string_view Slot) {
+        if (Texture.has_value()) {
+            WarnIfUvIsNotApplied(*Texture, Slot, Material.name);
+        }
+    };
+    Check(Material.pbrData.baseColorTexture, "base color");
+    Check(Material.pbrData.metallicRoughnessTexture, "metallic roughness");
+    Check(Material.normalTexture, "normal");
+    Check(Material.occlusionTexture, "occlusion");
+    Check(Material.emissiveTexture, "emissive");
+}
+
+}  // namespace
+
 core::Result<void> GltfCookJob::CookMaterial(usize MaterialIndex) {
     const fastgltf::Material& SourceMaterial = Gltf.materials[MaterialIndex];
+    WarnAboutUvsNotApplied(SourceMaterial);
     asset::MaterialAssetData MaterialData{};
     MaterialData.LogicalPath = std::format("{}/mat_{}", Prefix, MaterialIndex);
     MaterialData.SourceName = std::string(SourceMaterial.name);

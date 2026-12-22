@@ -10,6 +10,7 @@
 #include "PlayerInputGameModule.h"
 #include "TestConsoleSilence.h"
 #include "TestPaths.h"
+#include "TestPhysicsSync.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/asset/HumanoidTypes.h"
@@ -379,6 +380,10 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
     REQUIRE(RagdollRunOf(WorldRef, Hero).IsPhysicsActive());
     const core::WorldPosition64 LyingPosition = Physics.FindRagdollLimbPoses(Hero).front().WorldPosition;
     REQUIRE(LyingPosition.Y < FloorPosition.Y + 0.5);
+    const f32 SettledSec = RagdollRunOf(WorldRef, Hero).SettledTimerSec;
+    test::SyncPhysicsFromWorld(Physics, WorldRef, 0.0);
+    test::SyncPhysicsToWorld(Physics, WorldRef);
+    CHECK(RagdollRunOf(WorldRef, Hero).SettledTimerSec == SettledSec);
     const world::EntityId Table = WorldRef.Spawn("Table");
     WorldRef.AddOrReplace<world::TransformComponent>(
         Table,

@@ -131,7 +131,6 @@ i32 RunBatchCommands(agent::EditorCommandRegistry& Commands, const std::vector<s
     return 0;
 }
 
-// --capture and --golden: renders one offscreen frame, saves it and compares it with the golden image.
 void CaptureAndCompare(
     runtime::Runtime& EngineRuntime,
     const launch::LaunchOptions& Options,
