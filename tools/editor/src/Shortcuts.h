@@ -172,5 +172,8 @@ static_assert(ShortcutChordsAreUnique(), "two EditorShortcuts rows share a key")
 [[nodiscard]] std::string ShortcutLabel(ShortcutCommand Command);
 
 [[nodiscard]] std::vector<ShortcutInfo> CollectShortcuts(const platform::InputBindingsParams& Inputs);
+// The first key bound to a game input action (InputBindingsParams::ListActionKeys) as text: "Space", or
+// "KeyW KeyA KeyS KeyD" for move; empty when no context binds it.
+[[nodiscard]] std::string DescribeActionKeys(const platform::InputBindingsParams& Inputs, core::StringId Action);
 
 }  // namespace plana::editor

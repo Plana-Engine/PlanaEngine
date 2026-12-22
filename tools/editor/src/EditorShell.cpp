@@ -135,6 +135,8 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("TimelineMarks", &EditorShellResource::TimelineMarks)
             .Field("TimelineTracks", &EditorShellResource::TimelineTracks)
             .Field("TimelineItems", &EditorShellResource::TimelineItems)
+            .Field("TimelineScrollShown", &EditorShellResource::TimelineScrollShown)
+            .Field("TimelineScroll", &EditorShellResource::TimelineScroll)
             .Field("StepBackKeys", &EditorShellResource::StepBackKeys)
             .Field("PlayState", &EditorShellResource::PlayState)
             .Field("PlayStateStyle", &EditorShellResource::PlayStateStyle)
@@ -219,6 +221,7 @@ const std::vector<core::StringId>& ShellActions() {
         "editor.stop"_id,
         "editor.step"_id,
         "editor.timeline_scrub"_id,
+        "editor.timeline_scroll"_id,
         "editor.timeline_to_start"_id,
         "editor.timeline_step_back"_id,
         "editor.timeline_play"_id,

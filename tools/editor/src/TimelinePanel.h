@@ -28,11 +28,15 @@ struct TimelineTrack {
 };
 
 // What a timeline shows: how long it is, where its playhead is, and its tracks. Note is the string key of the line
-// beside the time (what the timeline is, or why it is empty).
+// beside the time (what the timeline is, or why it is empty). WindowSec is how much time one width of the tracks
+// shows (a longer timeline scrolls sideways), 0 for the whole length. Busy: the source is still moving to the last
+// request, so a drag's next seek waits.
 struct TimelineView {
     f64 LengthSec = 0.0;
     f64 TimeSec = 0.0;
+    f64 WindowSec = 0.0;
     bool Playing = false;
+    bool Busy = false;
     std::string Note;
     std::vector<TimelineTrack> Tracks;
 };
@@ -51,18 +55,28 @@ struct TimelineRequest {
 // its tracks and takes the requests the same way.
 class TimelinePanel {
 public:
-    // Writes the page's playhead, time, ruler and tracks; the tracks only when they changed.
+    // Writes the page's playhead, time, ruler, tracks and sideways scroll bar.
     void Update(const TimelineView& View, EditorShellResource& State);
-    // The editor.timeline_* actions; nothing for any other action. Dragging the ruler asks for nothing until the
-    // pointer lets go (FinishDrag), since a seek can replay a whole play.
+    // The editor.timeline_* actions; nothing for any other action, or while the ruler is dragged (TakeSeek).
     [[nodiscard]] std::optional<TimelineRequest> RunAction(const ui::UiRequestedAction& Action);
-    [[nodiscard]] std::optional<TimelineRequest> FinishDrag();
+    // While the ruler is dragged, a seek to where it is now, once the source is no longer Busy with the last one: the
+    // scene follows the pointer as fast as the source can move.
+    [[nodiscard]] std::optional<TimelineRequest> TakeSeek();
+    // The pointer let go of the ruler: the playhead shows the source's time again.
+    void EndDrag();
+    // Mouse wheel over the page: moves the shown window sideways, a few seconds a step.
+    void ScrollBy(f32 WheelSteps);
 
 private:
-    std::optional<f32> DraggedFraction;
-    f64 LengthSec = 0.0;
-    std::optional<f64> ShownLengthSec;
-    std::vector<TimelineTrack> ShownTracks;
+    [[nodiscard]] f64 GetWindowSec() const;
+    [[nodiscard]] f64 ClampStart(f64 StartSec) const;
+
+    std::optional<f64> DraggedSec;
+    std::optional<f64> PendingSeekSec;
+    bool Busy = false;
+    TimelineView Shown;
+    f64 ViewStartSec = 0.0;
+    std::optional<f64> RowsStartSec;
 };
 
 }  // namespace plana::editor

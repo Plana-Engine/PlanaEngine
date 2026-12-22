@@ -104,10 +104,14 @@ void EditorSession::ImplState::StepBackOneTick() {
 TimelineView EditorSession::ImplState::DescribeRewindTimeline() const {
     const runtime::RewindTimeline Rewind = RuntimePtr->GetRewindTimeline();
     const EditorPlayState Play = CurrentPlayState();
+    // One width of the tracks shows this much of the play; a longer play scrolls sideways.
+    constexpr f64 RewindWindowSec = 30.0;
     TimelineView View{
         .LengthSec = Rewind.LengthSec,
         .TimeSec = Rewind.CurrentSec,
+        .WindowSec = RewindWindowSec,
         .Playing = Play == EditorPlayState::Playing,
+        .Busy = Rewind.Seeking,
         .Note = Rewind.Seeking                 ? "editor.timeline.rewinding"
             : Rewind.LengthSec <= 0.0          ? "editor.timeline.empty"
             : Play == EditorPlayState::Playing ? "editor.timeline.recording"
@@ -116,15 +120,27 @@ TimelineView EditorSession::ImplState::DescribeRewindTimeline() const {
     if (Rewind.LengthSec <= 0.0) {
         return View;
     }
-    // One track per input action, in the order each was first used, then the changes made from outside.
+    // One track per input action, named with the keys bound to it, in the order each was first used, then the
+    // changes made from outside.
     const runtime::RecordedPlay Recorded = RuntimePtr->DescribeRecordedPlay();
+    const auto& Bindings = RuntimePtr->GetWorld().GetTuning<platform::InputBindingsParams>();
+    std::vector<core::StringId> TrackActions;
     for (const runtime::InputActionSpan& Span : Recorded.Inputs) {
-        const std::string_view Name = Span.Action.GetText();
-        auto Track = std::ranges::find(View.Tracks, Name, &TimelineTrack::Name);
-        if (Track == View.Tracks.end()) {
-            Track = View.Tracks.insert(View.Tracks.end(), TimelineTrack{.Name = std::string(Name)});
+        auto Found = std::ranges::find(TrackActions, Span.Action);
+        if (Found == TrackActions.end()) {
+            TrackActions.push_back(Span.Action);
+            const std::string Keys = DescribeActionKeys(Bindings, Span.Action);
+            View.Tracks.push_back(
+                TimelineTrack{
+                    .Name = Keys.empty() ? std::string(Span.Action.GetText())
+                                         : std::format("{} · {}", Span.Action.GetText(), Keys),
+                }
+            );
+            Found = TrackActions.end() - 1;
         }
-        Track->Items.push_back(TimelineItem{.StartSec = Span.StartSec, .EndSec = Span.EndSec});
+        View.Tracks[static_cast<usize>(Found - TrackActions.begin())].Items.push_back(
+            TimelineItem{.StartSec = Span.StartSec, .EndSec = Span.EndSec}
+        );
     }
     if (!Recorded.Changes.empty()) {
         TimelineTrack& Changes = View.Tracks.emplace_back(TimelineTrack{.Name = "changes"});
@@ -135,6 +151,18 @@ TimelineView EditorSession::ImplState::DescribeRewindTimeline() const {
         }
     }
     return View;
+}
+
+void EditorSession::ImplState::ScrollTimeline(const platform::InputFrame& Input) {
+    const std::optional<core::Vec2> Pointer = Shell.GetPointer();
+    const std::optional<ui::UiNodeRect> Page = Shell.FindNode("page_timeline");
+    if (Input.ScrollDelta == 0.0f || !Pointer.has_value() || !Page.has_value()) {
+        return;
+    }
+    const core::Vec2 Inside = *Pointer - Page->MinPixels;
+    if (Inside.x >= 0.0f && Inside.y >= 0.0f && Inside.x < Page->SizePixels.x && Inside.y < Page->SizePixels.y) {
+        Timeline.ScrollBy(Input.ScrollDelta);
+    }
 }
 
 void EditorSession::ImplState::RunTimelineRequest(const TimelineRequest& Request) {

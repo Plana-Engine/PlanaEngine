@@ -166,6 +166,10 @@ struct EditorShellResource {
     std::vector<EditorTimelineItem> TimelineMarks;
     std::vector<EditorTimelineItem> TimelineTracks;
     std::vector<EditorTimelineItem> TimelineItems;
+    // The sideways scroll bar under the tracks, shown when the timeline is longer than one width: where the shown
+    // window starts, 0 to 1.
+    bool TimelineScrollShown = false;
+    f32 TimelineScroll = 0.0f;
     std::string StepBackKeys;
     std::string PlayState = "editor.state.editing";
     std::string PlayStateStyle = "editor_muted";

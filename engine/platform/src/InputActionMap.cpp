@@ -298,6 +298,19 @@ std::vector<core::StringId> InputBindingsParams::ListContextNames() const {
     return Names;
 }
 
+std::vector<KeyCode> InputBindingsParams::ListActionKeys(core::StringId Action) const {
+    for (const core::StringId Name : ContextsInLookupOrder(*this)) {
+        const InputContextBindings* Context = FindContext(Name);
+        if (Context == nullptr) {
+            continue;
+        }
+        if (const auto Found = Context->Actions.find(Action); Found != Context->Actions.end()) {
+            return Found->second.Keys;
+        }
+    }
+    return {};
+}
+
 bool InputActionMap::IsContextActionDown(
     const InputBindingsParams& Bindings,
     core::StringId ContextName,

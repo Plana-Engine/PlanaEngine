@@ -162,4 +162,26 @@ std::vector<ShortcutInfo> CollectShortcuts(const platform::InputBindingsParams& 
     return Rows;
 }
 
+std::string DescribeActionKeys(const platform::InputBindingsParams& Inputs, core::StringId Action) {
+    // The first key of each binding, the one a keyboard player presses; the recording calls the move vector "move",
+    // whose keys are the active context's move binding.
+    if (Action == "move"_id) {
+        const platform::InputContextBindings* Active = Inputs.FindContext(Inputs.ActiveContext);
+        if (Active == nullptr || !Active->Move.has_value()) {
+            return {};
+        }
+        std::string Text;
+        for (const platform::InputKeyList* Direction :
+             {&Active->Move->Forward, &Active->Move->Left, &Active->Move->Backward, &Active->Move->Right}) {
+            if (!Direction->Keys.empty()) {
+                Text += Text.empty() ? "" : " ";
+                Text += core::EnumName(Direction->Keys.front());
+            }
+        }
+        return Text;
+    }
+    const std::vector<platform::KeyCode> Keys = Inputs.ListActionKeys(Action);
+    return Keys.empty() ? std::string() : std::string(core::EnumName(Keys.front()));
+}
+
 }  // namespace plana::editor

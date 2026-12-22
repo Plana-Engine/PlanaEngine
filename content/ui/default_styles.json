@@ -437,6 +437,14 @@
       "track": "editor_timeline_track",
       "track_thickness_pixels": 22
     },
+    "editor_timeline_scroll": {
+      "corner_radius_pixels": 4,
+      "fill": "editor_scroll_track",
+      "thumb": "editor_scroll_thumb",
+      "thumb_size_pixels": [48, 8],
+      "track": "editor_scroll_track",
+      "track_thickness_pixels": 8
+    },
     "slider": {
       "corner_radius_pixels": 12,
       "fill": "slider_fill",

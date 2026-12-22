@@ -211,60 +211,108 @@ TEST_CASE(
     CHECK_FALSE(Test.Session.FindShellNode("timeline_scrub").has_value());
     Test.Click(ShellTestEditor::Center(Test.Node("tab_timeline")));
     REQUIRE(Test.Session.FindShellNode("timeline_scrub").has_value());
+    CHECK_FALSE(Test.Session.FindShellNode("timeline_scroll").has_value());
 
+    // A play longer than the 30 s one width of the tracks shows.
+    constexpr f64 WindowSec = 30.0;
     const f64 TickSec = Test.Engine.GetConfig().GetFixedTimestepSec();
     Test.Click(ShellTestEditor::Center(Test.Node("timeline_play")));
     REQUIRE(Test.Session.GetPlayState() == editor::EditorPlayState::Playing);
-    for (u32 Frame = 0; Frame < 600 && Test.Engine.GetRewindTimeline().LengthSec < 20.0 * TickSec; ++Frame) {
+    for (u32 Frame = 0; Frame < 2600 && Test.Engine.GetRewindTimeline().LengthSec < 40.0; ++Frame) {
         REQUIRE(Test.Engine.StepFrames(1) == 1);
     }
     Test.Click(ShellTestEditor::Center(Test.Node("timeline_play")));
     REQUIRE(Test.Session.GetPlayState() == editor::EditorPlayState::Paused);
     REQUIRE(Test.Engine.StepFrames(1) == 1);
     const f64 PlayedSec = Test.Engine.GetRewindTimeline().LengthSec;
-    REQUIRE(PlayedSec >= 20.0 * TickSec);
+    REQUIRE(PlayedSec >= 40.0);
+    CHECK(Test.Session.FindShellNode("timeline_scroll").has_value());
+
     const auto SettleRewind = [&Test] {
         for (u32 Frame = 0; Frame < 60 && (Frame == 0 || Test.Engine.GetRewindTimeline().Seeking); ++Frame) {
             REQUIRE(Test.Engine.StepFrames(1) == 1);
         }
     };
-
+    const auto NowSec = [&Test] {
+        return Test.Engine.GetRewindTimeline().CurrentSec;
+    };
+    // A place on the ruler: its fraction of the shown window, between the half-thumb insets at both ends.
     const ui::UiNodeRect Ruler = Test.Node("timeline_scrub");
-    Test.Click(Ruler.MinPixels + core::Vec2{Ruler.SizePixels.x * 0.25f, Ruler.SizePixels.y * 0.5f});
+    const auto OnRuler = [&Ruler](f64 Fraction) {
+        return core::Vec2{
+            Ruler.MinPixels.x + 1.0f + (static_cast<f32>(Fraction) * (Ruler.SizePixels.x - 2.0f)),
+            Ruler.MinPixels.y + (Ruler.SizePixels.y * 0.5f)
+        };
+    };
+    const f64 PixelSec = WindowSec / static_cast<f64>(Ruler.SizePixels.x - 2.0f);
+
+    // The window followed the play to its end: the middle of the ruler is 15 s before the end.
+    f64 WindowStartSec = PlayedSec - WindowSec;
+    Test.Click(OnRuler(0.5));
     SettleRewind();
-    const runtime::RewindTimeline Rewound = Test.Engine.GetRewindTimeline();
-    CHECK(Rewound.LengthSec == PlayedSec);
-    CHECK(Rewound.CurrentSec > 0.0);
-    CHECK(Rewound.CurrentSec < PlayedSec * 0.5);
+    CHECK(NowSec() == Catch::Approx(WindowStartSec + 15.0).margin(PixelSec + TickSec));
+    CHECK(Test.Engine.GetRewindTimeline().LengthSec == PlayedSec);
     CHECK(Test.Session.GetPlayState() == editor::EditorPlayState::Paused);
     CHECK(Test.Engine.IsSimulationPaused());
     // The red line over the tracks stands where the ruler's playhead is.
     const ui::UiNodeRect Area = Test.Node("timeline_playhead_area");
     CHECK(Area.MinPixels.x == Catch::Approx(Ruler.MinPixels.x + 1.0f).margin(0.5));
     CHECK(Area.SizePixels.x == Catch::Approx(Ruler.SizePixels.x - 2.0f).margin(0.5));
-    const ui::UiNodeRect Playhead = Test.Node("timeline_playhead");
-    const f32 Fraction = static_cast<f32>(Rewound.CurrentSec / PlayedSec);
-    CHECK(Playhead.MinPixels.x + 1.0f == Catch::Approx(Area.MinPixels.x + (Area.SizePixels.x * Fraction)).margin(1.0));
+    const f32 Place = static_cast<f32>((NowSec() - WindowStartSec) / WindowSec);
+    CHECK(
+        Test.Node("timeline_playhead").MinPixels.x + 1.0f ==
+        Catch::Approx(Area.MinPixels.x + (Area.SizePixels.x * Place)).margin(1.0)
+    );
+
+    // The mouse wheel over the page moves the window 3 s a step toward the start.
+    platform::InputFrame Wheel{};
+    Wheel.PointerPosition = ShellTestEditor::Center(Test.Node("page_timeline"));
+    Wheel.ScrollDelta = 2.0f;
+    Test.Engine.GetPlatform().InjectInput(Wheel);
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    WindowStartSec -= 6.0;
+    Test.Click(OnRuler(0.5));
+    SettleRewind();
+    CHECK(NowSec() == Catch::Approx(WindowStartSec + 15.0).margin(PixelSec + TickSec));
+
+    // While the ruler is held, the scene already shows each moment the pointer passes, before it lets go.
+    Test.Pointer(OnRuler(0.25), true, true);
+    for (u32 Frame = 0; Frame < 10; ++Frame) {
+        Test.Pointer(OnRuler(0.25), true, false);
+    }
+    CHECK(NowSec() == Catch::Approx(WindowStartSec + 7.5).margin(PixelSec + TickSec));
+    for (u32 Frame = 0; Frame < 10; ++Frame) {
+        Test.Pointer(OnRuler(0.75), true, false);
+    }
+    CHECK(NowSec() == Catch::Approx(WindowStartSec + 22.5).margin(PixelSec + TickSec));
+    Test.Pointer(OnRuler(0.75), false, true);
+    SettleRewind();
+    const f64 Rewound = NowSec();
+    CHECK(Rewound == Catch::Approx(WindowStartSec + 22.5).margin(PixelSec + TickSec));
 
     test::PressKey(Test.Engine.GetPlatform(), platform::KeyCode::F7);
     SettleRewind();
-    CHECK(Test.Engine.GetRewindTimeline().CurrentSec == Catch::Approx(Rewound.CurrentSec - TickSec).margin(1.0e-6));
+    CHECK(NowSec() == Catch::Approx(Rewound - TickSec).margin(1.0e-6));
 
     Test.Click(ShellTestEditor::Center(Test.Node("timeline_step_forward")));
     SettleRewind();
-    CHECK(Test.Engine.GetRewindTimeline().CurrentSec == Catch::Approx(Rewound.CurrentSec).margin(1.0e-6));
+    CHECK(NowSec() == Catch::Approx(Rewound).margin(1.0e-6));
 
     Test.Click(ShellTestEditor::Center(Test.Node("timeline_step_back")));
     SettleRewind();
-    CHECK(Test.Engine.GetRewindTimeline().CurrentSec == Catch::Approx(Rewound.CurrentSec - TickSec).margin(1.0e-6));
+    CHECK(NowSec() == Catch::Approx(Rewound - TickSec).margin(1.0e-6));
 
+    // Going to the start brings the start into view: the ruler's middle is then 15 s.
     Test.Click(ShellTestEditor::Center(Test.Node("timeline_to_start")));
     SettleRewind();
-    CHECK(Test.Engine.GetRewindTimeline().CurrentSec == 0.0);
+    CHECK(NowSec() == 0.0);
+    Test.Click(OnRuler(0.5));
+    SettleRewind();
+    CHECK(NowSec() == Catch::Approx(15.0).margin(PixelSec + TickSec));
 
     Test.Click(ShellTestEditor::Center(Test.Node("timeline_to_end")));
     SettleRewind();
-    CHECK(Test.Engine.GetRewindTimeline().CurrentSec == Catch::Approx(PlayedSec).margin(1.0e-6));
+    CHECK(NowSec() == Catch::Approx(PlayedSec).margin(1.0e-6));
     CHECK(Test.Engine.GetRewindTimeline().LengthSec == PlayedSec);
     CHECK(Test.Engine.IsSimulationPaused());
 }

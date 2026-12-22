@@ -113,6 +113,9 @@ struct InputBindingsParams {
 
     [[nodiscard]] const InputContextBindings* FindContext(core::StringId Name) const;
     [[nodiscard]] std::vector<core::StringId> ListContextNames() const;
+    // The keys bound to an action in the active context, else in the first other context that binds it (Default
+    // first); empty when none does.
+    [[nodiscard]] std::vector<KeyCode> ListActionKeys(core::StringId Action) const;
 };
 
 struct InputNameCatalog {

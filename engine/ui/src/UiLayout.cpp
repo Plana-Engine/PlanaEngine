@@ -6,6 +6,7 @@
 #include <limits>
 #include <optional>
 #include <ranges>
+#include <unordered_map>
 #include <vector>
 
 #include "UiSystems.h"
@@ -413,6 +414,21 @@ bool IsUnselectedPage(LayoutWorld& World, world::EntityId Entity) {
     return Tabs != nullptr && Tabs->Selected != Page->Name;
 }
 
+// Storage order changes as entities despawn, so a list's rows follow the list's own item order instead.
+void PutRowsInListOrder(LayoutWorld& World, const UiListRuntimeComponent& Rows, std::vector<LayoutEntry*>& Children) {
+    std::unordered_map<u64, usize> Places;
+    for (usize Place = 0; Place < Rows.Items.size(); ++Place) {
+        if (const world::EntityId Row = World.Resolve(Rows.Items[Place]); Row.IsValid()) {
+            Places.emplace(Row.Pack64(), Place);
+        }
+    }
+    const auto PlaceOf = [&Places](const LayoutEntry* Child) {
+        const auto Found = Places.find(Child->Entity.Pack64());
+        return Found != Places.end() ? Found->second : Places.size();
+    };
+    std::ranges::stable_sort(Children, {}, PlaceOf);
+}
+
 void CollectTree(LayoutWorld& World, UiLayoutService& Layout, u64 Frame, f32 Factor) {
     for (LayoutEntry* Item : Layout.Nodes) {
         Item->Children.clear();
@@ -442,6 +458,11 @@ void CollectTree(LayoutWorld& World, UiLayoutService& Layout, u64 Frame, f32 Fac
             Layout.Roots.push_back(&Item);
         }
     });
+    for (LayoutEntry* Parent : Layout.Nodes) {
+        if (const auto* Rows = World.TryGet<UiListRuntimeComponent>(Parent->Entity); Rows != nullptr) {
+            PutRowsInListOrder(World, *Rows, Parent->Children);
+        }
+    }
 }
 
 void LinkChildren(const UiLayoutService& Layout) {

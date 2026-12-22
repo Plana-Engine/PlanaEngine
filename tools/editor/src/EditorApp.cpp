@@ -34,9 +34,7 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
     }
     if (!PointerDown) {
         EndSliderDrag();
-        if (const std::optional<TimelineRequest> Seek = Timeline.FinishDrag()) {
-            RunTimelineRequest(*Seek);
-        }
+        Timeline.EndDrag();
     }
     UpdateShellState();
     const bool BottomShown = Shell.GetResource().BottomPanelShown;
@@ -129,6 +127,7 @@ void EditorSession::ImplState::OnInputStage(const runtime::FrameContext& Frame) 
         PendingShellActions.insert(PendingShellActions.end(), Pressed.begin(), Pressed.end());
     }
     PointerDown = Frame.Input.IsKeyDown(platform::KeyCode::MouseLeft);
+    ScrollTimeline(Frame.Input);
     FrameKeys.KeysDownMask = Frame.Input.KeysDownMask;
     FrameKeys.AddKeyTransitions(Frame.Input);
     UpdateViewportFocus(Frame.Input);
