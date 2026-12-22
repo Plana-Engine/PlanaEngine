@@ -140,7 +140,8 @@ TEST_CASE("Prefab hot reload leaves removed parts removed and refuses a broken f
     const plana::core::Uuid ShadeInstance = Lamps.Target.GetUuid(Lamps.Part(Root, ShadeUuid));
 
     SECTION("a part gameplay removed is not brought back, nor are children under it") {
-        REQUIRE(Lamps.Target.Despawn(Lamps.Part(Root, ShadeUuid)));
+        REQUIRE(Lamps.Target.IsAlive(Lamps.Part(Root, ShadeUuid)));
+        Lamps.Target.Despawn(Lamps.Part(Root, ShadeUuid));
         plana::core::Json Version2 = MakeLampV1();
         Version2["entities"][1]["name"] = "Glass";
         Version2["entities"].PushBack(MakeEntity(

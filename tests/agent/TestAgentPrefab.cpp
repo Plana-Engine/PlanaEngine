@@ -303,7 +303,8 @@ TEST_CASE("prefab_thumbnail frames a prefab, saves a PNG and leaves the world as
         CHECK(WorldRef.GetAliveEntityCount() == AliveBefore);
     }
     SECTION("a scene without a camera is refused") {
-        REQUIRE(WorldRef.Despawn(Camera));
+        REQUIRE(WorldRef.IsAlive(Camera));
+        WorldRef.Despawn(Camera);
         const plana::core::Json NoCamera = CallThumbnail(
             Dispatcher,
             {{"prefab", "game://prefabs/lamp.prefab.json"}, {"output_path", "capture/thumbnails/lamp.png"}}
@@ -621,11 +622,10 @@ TEST_CASE("One prefab instance's edit is saved or discarded without the other in
     const plana::core::Json Lamp{{"prefab", "game://prefabs/lamp.prefab.json"}};
     const std::string FirstBulb = *Run("prefab_spawn", Lamp)["entity_uuids"][1].AsString();
     const std::string SecondBulb = *Run("prefab_spawn", Lamp)["entity_uuids"][1].AsString();
-    (void)Run("scene_save", {{"path", "game://scenes/lamps.scene.json"}});
+    Run("scene_save", {{"path", "game://scenes/lamps.scene.json"}});
     REQUIRE(Engine.LoadScene("game://scenes/lamps.scene.json"));
     const auto SetPosition = [&](const std::string& Bulb, f64 Height) {
-        (void)
-            Run("entity_patch", {{"uuid", Bulb}, {"components", {{"Transform", {{"position", {0.0, Height, 0.0}}}}}}});
+        Run("entity_patch", {{"uuid", Bulb}, {"components", {{"Transform", {{"position", {0.0, Height, 0.0}}}}}}});
     };
     const auto HeightOf = [&](const std::string& Bulb) {
         plana::core::Uuid Id;
@@ -641,16 +641,16 @@ TEST_CASE("One prefab instance's edit is saved or discarded without the other in
     CHECK(Listed["entities"][0]["prefab"] == "game://prefabs/lamp.prefab.json");
 
     SECTION("save") {
-        (void)Run("scene_save", {{"uuids", {FirstBulb}}});
+        Run("scene_save", {{"uuids", {FirstBulb}}});
         CHECK(HeightOf(FirstBulb) == 2.0);
         CHECK(HeightOf(SecondBulb) == 3.0);
         CHECK(Engine.GetSceneEdits().GetEntityCount() == 1u);
         // Discarded, the second takes what the first saved into their prefab.
-        (void)Run("scene_discard", {{"uuids", {SecondBulb}}});
+        Run("scene_discard", {{"uuids", {SecondBulb}}});
         CHECK(HeightOf(SecondBulb) == 2.0);
     }
     SECTION("discard") {
-        (void)Run("scene_discard", {{"uuids", {FirstBulb}}});
+        Run("scene_discard", {{"uuids", {FirstBulb}}});
         CHECK(HeightOf(FirstBulb) == 1.0);
         CHECK(HeightOf(SecondBulb) == 3.0);
         CHECK(Engine.GetSceneEdits().GetEntityCount() == 1u);

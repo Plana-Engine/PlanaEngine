@@ -42,7 +42,7 @@ using plana::agent::AiChatEntryKind;
 
 bool PollUntil(plana::agent::AiChatSession& Session, const std::function<bool()>& Condition) {
     for (plana::i32 Attempt = 0; Attempt < 1500; ++Attempt) {
-        (void)Session.Poll();
+        Session.Poll();
         if (Condition()) {
             return true;
         }
@@ -840,8 +840,8 @@ TEST_CASE("Rebuild and restart script builds, records the result and starts the 
     );
     std::optional<plana::i32> ExitCode;
     for (plana::i32 Attempt = 0; Attempt < 1500 && !ExitCode.has_value(); ++Attempt) {
-        (void)Script.TakeOutputLines();
-        (void)Script.TakeErrorLines();
+        Script.TakeOutputLines();
+        Script.TakeErrorLines();
         ExitCode = Script.GetExitCode();
         std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
@@ -899,8 +899,8 @@ void WriteText(const std::filesystem::path& Path, std::string_view Text) {
     }
     const auto Deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
     while (std::chrono::steady_clock::now() < Deadline) {
-        (void)Process.TakeOutputLines();
-        (void)Process.TakeErrorLines();
+        Process.TakeOutputLines();
+        Process.TakeErrorLines();
         const std::optional<plana::i32> ExitCode = Process.GetExitCode();
         if (ExitCode.has_value()) {
             return *ExitCode == 0;

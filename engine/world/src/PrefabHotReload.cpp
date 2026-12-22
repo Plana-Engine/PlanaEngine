@@ -167,7 +167,7 @@ constexpr std::array<std::string_view, 3> RootPlacementKeys = {"position", "rota
         const EntityId Entity =
             core::Uuid::TryParse(UuidText, EntityUuid) ? Target.FindEntityByUuid(EntityUuid) : EntityId{};
         if (Entity.IsValid()) {
-            (void)Target.Despawn(Entity);
+            Target.Despawn(Entity);
         }
     }
     return {};

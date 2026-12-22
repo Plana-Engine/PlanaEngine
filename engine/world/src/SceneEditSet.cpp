@@ -46,8 +46,8 @@ void CollectUuids(const core::Json& Value, std::set<core::Uuid>& Out) {
     const core::Json* const Components = FileEntry.Find("components");
     const core::Json* const ChildOf = Components != nullptr ? Components->Find("ChildOf") : nullptr;
     core::Uuid Parent{};
-    if (ChildOf != nullptr) {
-        (void)core::Uuid::TryParse(ChildOf->StringOr("parent"), Parent);
+    if (ChildOf == nullptr || !core::Uuid::TryParse(ChildOf->StringOr("parent"), Parent)) {
+        return {};
     }
     return Parent;
 }
@@ -122,7 +122,7 @@ void SceneEditSet::RecordComponentRemoved(const core::Uuid& EntityUuid, std::str
     Edits.ChangedFields.erase(ComponentName);
     if (Edits.Spawned && Edits.Header.Contains("components")) {
         core::Json& Components = Edits.Header["components"];
-        (void)Components.Erase(ComponentName);
+        Components.Erase(ComponentName);
         if (!Components.Contains("Prefab")) {
             return;
         }
@@ -239,7 +239,7 @@ void SceneEditSet::ApplyTo(core::Json& SceneRoot, std::vector<core::Uuid>& OutSk
         const bool InFile = Index < FileEntities.Size();
         if (Edits.Destroyed) {
             if (InFile) {
-                (void)FileEntities.EraseElement(Index);
+                FileEntities.EraseElement(Index);
             }
             continue;
         }
@@ -266,7 +266,7 @@ void SceneEditSet::ApplyTo(core::Json& SceneRoot, std::vector<core::Uuid>& OutSk
         }
         core::Json& Stored = Entry["components"];
         for (const std::string& Removed : Edits.RemovedComponents) {
-            (void)Stored.Erase(Removed);
+            Stored.Erase(Removed);
         }
         for (const auto& [Component, Fields] : Edits.ChangedFields) {
             if (!Stored.Contains(Component) || !Stored[Component].IsObject()) {
@@ -285,14 +285,12 @@ core::Json SceneEditSet::Inspect() const {
         core::Json Components = core::Json::MakeArray();
         if (const core::Json* SpawnedComponents = Edits.Header.Find("components");
             Edits.Spawned && SpawnedComponents != nullptr) {
-            for (const auto& [Component, Value] : SpawnedComponents->Members()) {
-                (void)Value;
+            for (const auto& [Component, _] : SpawnedComponents->Members()) {
                 Components.PushBack(Component);
             }
         }
         for (const auto& [Component, Fields] : Edits.ChangedFields) {
-            for (const auto& [Field, Value] : Fields.Members()) {
-                (void)Value;
+            for (const auto& [Field, _] : Fields.Members()) {
                 Components.PushBack(std::format("{}.{}", Component, Field));
             }
         }

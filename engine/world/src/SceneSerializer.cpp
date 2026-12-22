@@ -678,7 +678,7 @@ void DespawnEntitiesOfChangedPrefabs(
         const core::Json* const PreviousEntry = FindEntry(PreviousEntries, Entry.Id);
         const bool ChangedInFile = PreviousEntry == nullptr || PrefabPathOf((*PreviousEntry)["components"]) != NewPath;
         if (ChangedInFile && LivePath != NewPath) {
-            (void)Target.Despawn(Entity);
+            Target.Despawn(Entity);
         }
     }
 }
@@ -830,7 +830,7 @@ core::Result<void> SceneSerializer::HotReloadFromJson(
         const core::Uuid Id = TargetWorld.GetUuid(Entity);
         const bool WasFromSceneFile = PreviousFileJson == nullptr || PreviousEntries.contains(Id);
         if (WasFromSceneFile && !KeptUuids.contains(Id)) {
-            (void)TargetWorld.Despawn(Entity);
+            TargetWorld.Despawn(Entity);
         }
     }
 

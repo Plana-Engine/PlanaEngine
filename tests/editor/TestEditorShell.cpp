@@ -677,7 +677,8 @@ TEST_CASE("plana::editor hierarchy keeps the click target with a recycled row", 
     REQUIRE(First.Index < Old.Index);
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
-    REQUIRE(World.Despawn(Old));
+    REQUIRE(World.IsAlive(Old));
+    World.Despawn(Old);
     const auto Replacement = World.Spawn("second");
     REQUIRE(Replacement.Index == Old.Index);
     REQUIRE(Replacement.Generation != Old.Generation);

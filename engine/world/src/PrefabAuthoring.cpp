@@ -372,7 +372,7 @@ core::Result<std::vector<EntityId>> DuplicateEntity(World& Target, EntityId Root
                 Target.ApplyEntityComponentsJson(Copies.back(), Components, core::FieldFilter::Saved);
             !Applied) {
             for (const EntityId Copy : std::views::reverse(Copies)) {
-                (void)Target.Despawn(Copy);
+                Target.Despawn(Copy);
             }
             return core::Fail(std::move(Applied).error());
         }

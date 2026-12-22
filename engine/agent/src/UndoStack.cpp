@@ -397,7 +397,8 @@ void UndoStep::RestoreEntity(runtime::Runtime& TargetRuntime, const EntityBefore
     world::World& TargetWorld = TargetRuntime.GetWorld();
     world::EntityId Entity = TargetWorld.FindEntityByUuid(Before.Id);
     if (!Before.Existed) {
-        if (TargetWorld.IsAlive(Entity) && TargetWorld.Despawn(Entity)) {
+        if (TargetWorld.IsAlive(Entity)) {
+            TargetWorld.Despawn(Entity);
             ++Result.EntitiesRemoved;
         }
         return;
@@ -451,7 +452,7 @@ void UndoStep::RestoreEntities(runtime::Runtime& TargetRuntime, UndoResult& Resu
             Names.emplace(Before.Id, Name->Name);
         }
         if (Before.Existed && !Before.Destroyed.IsNull() && TargetWorld.IsAlive(Replacement)) {
-            (void)TargetWorld.Despawn(Replacement);
+            TargetWorld.Despawn(Replacement);
         }
     }
     for (const EntityBefore& Before : std::views::reverse(Entities)) {

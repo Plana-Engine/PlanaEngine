@@ -238,7 +238,7 @@ TEST_CASE("plana::editor keys duplicate, step and change the speed through comma
     CHECK(Test.Commands.GetUndoStack().GetSteps().size() == 2u);
 
     u32 AdvancedFrames = 0;  // frames whose tick moved time on: a paused simulation's ticks do not
-    (void)Test.Engine.RegisterFrameHook(runtime::FrameHookPoint::BeforeRender, [&](const runtime::FrameContext&) {
+    Test.Engine.RegisterFrameHook(runtime::FrameHookPoint::BeforeRender, [&](const runtime::FrameContext&) {
         AdvancedFrames += std::as_const(World).TryGetResource<world::FixedTime>()->IsPaused() ? 0u : 1u;
     });
     Test.Press(platform::KeyCode::F9);
@@ -428,9 +428,9 @@ struct UnsavedYard {
             Frame.SetKeyDown(platform::KeyCode::MouseLeft, Down);
             Frame.RecordKeyEvent(platform::KeyCode::MouseLeft, Down);
             Test.Engine.GetPlatform().InjectInput(Frame);
-            (void)Test.Engine.StepFrames(1);
+            Test.Engine.StepFrames(1);
         }
-        (void)Test.Engine.StepFrames(2);
+        Test.Engine.StepFrames(2);
     }
     // Closes the window as the person does; false when the engine quits.
     [[nodiscard]] bool CloseWindow() {

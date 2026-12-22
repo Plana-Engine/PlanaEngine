@@ -34,8 +34,10 @@ TEST_CASE("The grid material keeps its square size in meters whatever the floor'
     plana::test::TurnOffAntiAliasingForGolden(Engine);
 
     world::World& World = Engine.GetWorld();
-    REQUIRE(World.Despawn(World.FindEntityByName("CenterBox")));
-    REQUIRE(World.Despawn(World.FindEntityByName("HeroSphere")));
+    REQUIRE(World.IsAlive(World.FindEntityByName("CenterBox")));
+    World.Despawn(World.FindEntityByName("CenterBox"));
+    REQUIRE(World.IsAlive(World.FindEntityByName("HeroSphere")));
+    World.Despawn(World.FindEntityByName("HeroSphere"));
     const world::EntityId Floor = World.FindEntityByName("GroundPlane");
     const world::EntityId Camera = World.FindEntityByName("MainCamera");
     REQUIRE(Floor.IsValid());
@@ -102,8 +104,10 @@ TEST_CASE("The grid material looks the same 30 km from the world origin", "[rend
     plana::test::TurnOffAntiAliasingForGolden(Engine);
 
     world::World& World = Engine.GetWorld();
-    REQUIRE(World.Despawn(World.FindEntityByName("CenterBox")));
-    REQUIRE(World.Despawn(World.FindEntityByName("HeroSphere")));
+    REQUIRE(World.IsAlive(World.FindEntityByName("CenterBox")));
+    World.Despawn(World.FindEntityByName("CenterBox"));
+    REQUIRE(World.IsAlive(World.FindEntityByName("HeroSphere")));
+    World.Despawn(World.FindEntityByName("HeroSphere"));
     const world::EntityId Floor = World.FindEntityByName("GroundPlane");
     const world::EntityId Camera = World.FindEntityByName("MainCamera");
     REQUIRE(Floor.IsValid());

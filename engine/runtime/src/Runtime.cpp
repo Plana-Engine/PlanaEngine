@@ -346,7 +346,7 @@ void Runtime::UnregisterFrameBoundaryHook(u64 HookId) {
 
 render::RenderScene Runtime::BuildWorldRenderScene(const render_extract::RenderExtractOptions& Options) {
     Self->ActiveWorld.SyncTransforms();
-    (void)UpdateActiveCamera();
+    UpdateActiveCamera();
     const world::FrameTime FrameShown = *Self->ActiveWorld.TryGetResource<world::FrameTime>();
     world::FrameTime CaptureTime = FrameShown;
     CaptureTime.LatestTick = Self->Stats.SimTicksExecuted;

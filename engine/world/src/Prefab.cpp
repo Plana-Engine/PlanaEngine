@@ -446,7 +446,7 @@ namespace {
 void DespawnInReverse(World& Target, const std::vector<EntityId>& Created) {
     for (const EntityId Entity : std::ranges::reverse_view(Created)) {
         if (Target.IsAlive(Entity)) {
-            (void)Target.Despawn(Entity);
+            Target.Despawn(Entity);
         }
     }
 }

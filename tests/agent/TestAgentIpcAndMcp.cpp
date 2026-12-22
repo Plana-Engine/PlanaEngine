@@ -427,7 +427,7 @@ TEST_CASE("MCP stdio stops at a frame whose Content-Length is not a whole number
     const std::string PingBody = R"({"jsonrpc":"2.0","id":4,"method":"ping"})";
     std::istringstream Input("CONTENT-TYPE: x\r\nContent-Length: 10abc\r\n\r\n" + PingBody);
     std::ostringstream Output;
-    (void)Bridge.RunStreamLoop(Input, Output);
+    Bridge.RunStreamLoop(Input, Output);
     CHECK(Output.str().find(R"("id":4)") == std::string::npos);
 
     const plana::core::Json ParseError = plana::test::ParseJsonText(Dispatcher.ExecuteRequestText("{not json"));
@@ -752,7 +752,7 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
         plana::i32 ProbeCode = 0;
         std::string ProbeError;
         if (Specification.Name != "engine_quit" && Specification.Name != "scene_clear") {
-            (void)plana::test::InvokeTool(
+            const bool Answered = plana::test::InvokeTool(
                 Dispatcher,
                 Specification.Name,
                 plana::core::Json::MakeObject(),
@@ -760,7 +760,7 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
                 ProbeCode,
                 ProbeError
             );
-            CHECK(ProbeCode != -32601);
+            CHECK((Answered || ProbeCode != -32601));
         }
     }
     {
@@ -1042,12 +1042,12 @@ TEST_CASE("Agent IPC stops while another client stays connected and idle", "[age
     plana::agent::AgentIpcClient Idle;
     Idle.SetTokenDirectory(TokenDirectory.string());
     REQUIRE(Idle.Connect(Server.GetBoundPort()));
-    (void)RequireCall(Idle, "world_query", {{"name", "Nobody"}});
+    RequireCall(Idle, "world_query", {{"name", "Nobody"}});
 
     plana::agent::AgentIpcClient Quitter;
     Quitter.SetTokenDirectory(TokenDirectory.string());
     REQUIRE(Quitter.Connect(Server.GetBoundPort()));
-    (void)RequireCall(Quitter, "engine_quit", plana::core::Json::MakeObject());
+    RequireCall(Quitter, "engine_quit", plana::core::Json::MakeObject());
     OwnerPump.join();
 
     // The idle client never disconnects; Stop() used to wait on its thread until it did.
@@ -1192,7 +1192,7 @@ TEST_CASE("Agent scene_save writes authored changes, never simulated state", "[a
         return nullptr;
     };
 
-    (void)Invoke(
+    Invoke(
         "entity_spawn",
         {{"name", "Lamp"},
          {"uuid", "018f3a10-0000-4000-8000-000000000004"},
@@ -1201,16 +1201,16 @@ TEST_CASE("Agent scene_save writes authored changes, never simulated state", "[a
            {"RigidBody", DriftBody({0.0, 2.0, 0.0})},
            {"Collider", DriftCollider()}}}}
     );
-    (void)Invoke(
+    Invoke(
         "entity_patch",
         {{"uuid", plana::test::UuidOfNamed(Engine.GetWorld(), "Post")},
          {"components", {{"Transform", {{"position", {2.0, 0.0, 5.0}}}}}}}
     );
-    (void)Invoke(
+    Invoke(
         "entity_patch",
         {{"uuid", plana::test::UuidOfNamed(Engine.GetWorld(), "Crate")}, {"remove_components", {"Tag"}}}
     );
-    (void)Invoke("sim_step", {{"frames", 30}});
+    Invoke("sim_step", {{"frames", 30}});
 
     plana::world::World& LiveWorld = Engine.GetWorld();
     const auto* MoverTransform =
@@ -1233,15 +1233,15 @@ TEST_CASE("Agent scene_save writes authored changes, never simulated state", "[a
     CHECK_FALSE((*Crate)["components"].Contains("Tag"));
     CHECK((*Lamp)["components"]["Transform"]["position"] == plana::core::Json{3.0, 0.0, 0.0});
 
-    (void)Invoke("entity_despawn", {{"uuid", plana::test::UuidOfNamed(Engine.GetWorld(), "Lamp")}});
-    (void)Invoke("scene_save", {{"path", "engine://scenes/edits_copy.scene.json"}});
+    Invoke("entity_despawn", {{"uuid", plana::test::UuidOfNamed(Engine.GetWorld(), "Lamp")}});
+    Invoke("scene_save", {{"path", "engine://scenes/edits_copy.scene.json"}});
     CHECK_FALSE(Engine.GetSceneEdits().IsEmpty());
     CHECK(FindSaved(ReadSaved("edits_copy.scene.json"), "Lamp") == nullptr);
     CHECK(FindSaved(ReadSaved("edits.scene.json"), "Lamp") != nullptr);
 
     const plana::world::EntityId Unrecorded = LiveWorld.Spawn("SpawnedByGame");
-    (void)LiveWorld.AddOrReplace<plana::world::TransformComponent>(Unrecorded);
-    (void)Invoke(
+    LiveWorld.AddOrReplace<plana::world::TransformComponent>(Unrecorded);
+    Invoke(
         "entity_patch",
         {{"uuid", plana::test::UuidOfNamed(Engine.GetWorld(), "SpawnedByGame")},
          {"components", {{"Transform", {{"position", {1.0, 1.0, 1.0}}}}}}}
@@ -1543,7 +1543,7 @@ TEST_CASE("Agent edits after ticks save only the fields the agent changed", "[ag
             };
         std::string Error;
 
-        (void)TryInvoke("sim_step", {{"frames", 30}}, Error);
+        TryInvoke("sim_step", {{"frames", 30}}, Error);
 
         CHECK_FALSE(TryInvoke(
             "entity_spawn",
@@ -1563,7 +1563,7 @@ TEST_CASE("Agent edits after ticks save only the fields the agent changed", "[ag
                {"Collider", DriftCollider()}}}},
             Error
         ));
-        (void)TryInvoke("sim_step", {{"frames", 30}}, Error);
+        TryInvoke("sim_step", {{"frames", 30}}, Error);
         REQUIRE(TryInvoke(
             "entity_patch",
             {{"uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Lamp")},
@@ -1585,7 +1585,7 @@ TEST_CASE("Agent edits after ticks save only the fields the agent changed", "[ag
         GameAdded.GravityFactor = 0.0f;
         GameAdded.LinearDampingPerSec = 0.0f;
         GameAdded.InitialLinearVelocityMps = plana::core::Vec3{0.0f, 0.0f, 4.0f};
-        (void)TryInvoke("sim_step", {{"frames", 10}}, Error);
+        TryInvoke("sim_step", {{"frames", 10}}, Error);
         REQUIRE(TryInvoke(
             "entity_patch",
             {{"uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Post")},
@@ -1646,16 +1646,16 @@ TEST_CASE("Agent tool kinds: only edit tools record scene changes", "[agent][sce
             REQUIRE(plana::test::InvokeTool(Dispatcher, Method, Params, Result, ErrorCode, Error));
             return Result;
         };
-        (void)Invoke("world_query", plana::core::Json::MakeObject());
-        (void)Invoke("engine_state", {{"subsystem", "world"}});
-        (void)Invoke("perf_inspect", plana::core::Json::MakeObject());
-        (void)Invoke("world_query", {{"include_resources", true}, {"limit", 0}});
-        (void)Invoke("tuning_patch", {{"domain", "animation"}, {"patch", {{"lod_half_rate_distance_m", 28.0}}}});
-        (void)Invoke("debug_draw", {{"kind", "axes"}, {"origin", {0.0, 0.0, 0.0}}, {"length", 1.0}});
-        (void)Invoke("sim_step", {{"frames", 5}});
+        Invoke("world_query", plana::core::Json::MakeObject());
+        Invoke("engine_state", {{"subsystem", "world"}});
+        Invoke("perf_inspect", plana::core::Json::MakeObject());
+        Invoke("world_query", {{"include_resources", true}, {"limit", 0}});
+        Invoke("tuning_patch", {{"domain", "animation"}, {"patch", {{"lod_half_rate_distance_m", 28.0}}}});
+        Invoke("debug_draw", {{"kind", "axes"}, {"origin", {0.0, 0.0, 0.0}}, {"length", 1.0}});
+        Invoke("sim_step", {{"frames", 5}});
         CHECK(Fixture.Engine.GetSceneEdits().IsEmpty());
 
-        (void)Invoke(
+        Invoke(
             "entity_patch",
             {{"uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Post")},
              {"components", {{"Tag", {{"tag", "edited"}}}}}}
@@ -1929,22 +1929,22 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
         const plana::f32 LodDistanceBefore = LodDistance();
 
         plana::u64 Turn = Undo.BeginGroup(Session);
-        (void)Invoke(
+        Invoke(
             "entity_patch",
             {{"uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Post")},
              {"components", {{"Transform", {{"position", {1.0, 2.0, 3.0}}}}}}}
         );
-        (void)Invoke(
+        Invoke(
             "entity_patch",
             {{"uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Post")},
              {"components", {{"Tag", {{"tag", "edited"}}}}}}
         );
-        (void)Invoke("entity_spawn", {{"name", "Extra"}});
-        (void)Invoke(
+        Invoke("entity_spawn", {{"name", "Extra"}});
+        Invoke(
             "tuning_patch",
             {{"domain", "animation"}, {"patch", {{"lod_half_rate_distance_m", LodDistanceBefore + 5.0}}}}
         );
-        (void)Invoke("sim_step", {{"frames", 30}});
+        Invoke("sim_step", {{"frames", 30}});
         Undo.EndGroup(Session);
         CHECK(Undo.HasStepOf(Turn));
         const plana::agent::UndoSummary Summary = Undo.TryGetNextUndo()->Summarize(Fixture.Engine);
@@ -1969,8 +1969,8 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
         CHECK(Undo.GetSteps().empty());
 
         Turn = Undo.BeginGroup(Session);
-        (void)Invoke("entity_despawn", {{"uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Post")}});
-        (void)Invoke(
+        Invoke("entity_despawn", {{"uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Post")}});
+        Invoke(
             "entity_patch",
             {{"uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Mover")},
              {"remove_components", {"RigidBody"}}}
@@ -1990,7 +1990,7 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
         CHECK(Fixture.Engine.GetSceneEdits().IsEmpty());
 
         const plana::world::EntityId PostChild = LiveWorld.Spawn("PostLamp");
-        (void)LiveWorld.AddOrReplace<plana::world::TransformComponent>(PostChild);
+        LiveWorld.AddOrReplace<plana::world::TransformComponent>(PostChild);
         LiveWorld.AddOrReplace<plana::world::ChildOfComponent>(
             PostChild,
             plana::world::ChildOfComponent{.Parent = LiveWorld.MakeRef(RestoredPost)}
@@ -2015,17 +2015,17 @@ TEST_CASE("Undo journal takes back one AI turn of edits, not simulation progress
         CHECK(Fixture.Engine.GetSceneEdits().IsEmpty());
 
         Turn = Undo.BeginGroup(Session);
-        (void)Invoke("world_query", plana::core::Json::MakeObject());
+        Invoke("world_query", plana::core::Json::MakeObject());
         Undo.EndGroup(Session);
         CHECK_FALSE(Undo.HasStepOf(Turn));
 
         Turn = Undo.BeginGroup(Session);
-        (void)Invoke(
+        Invoke(
             "entity_patch",
             {{"uuid", plana::test::UuidOfNamed(Fixture.Engine.GetWorld(), "Post")},
              {"components", {{"Tag", {{"tag", "before reload"}}}}}}
         );
-        (void)Invoke("scene_reload", plana::core::Json::MakeObject());
+        Invoke("scene_reload", plana::core::Json::MakeObject());
         Undo.EndGroup(Session);
         CHECK(Undo.HasStepOf(Turn));
         CHECK(Undo.TryGetNextUndo()->Summarize(Fixture.Engine).SceneReplaced);

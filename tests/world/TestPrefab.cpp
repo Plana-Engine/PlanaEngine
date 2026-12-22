@@ -441,7 +441,8 @@ TEST_CASE("Prefab: a spawn with a parent attaches the root, or spawns nothing", 
         REQUIRE(ChildOf != nullptr);
         CHECK(ChildOf->Parent.Id == HolsterUuid);
         CHECK(World.Get<plana::world::TransformComponent>(RootEntity).Position.Y == 0.1);
-        REQUIRE(World.Despawn(World.FindEntityByUuid(HolsterUuid)));
+        REQUIRE(World.IsAlive(World.FindEntityByUuid(HolsterUuid)));
+        World.Despawn(World.FindEntityByUuid(HolsterUuid));
         CHECK(World.GetAliveEntityCount() == 0u);
     }
     SECTION("a parent that is not alive") {

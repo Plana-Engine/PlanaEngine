@@ -555,7 +555,8 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
     CHECK(Assets.CollectUnreferenced() == 0u);
     REQUIRE_FALSE(plana::anim::FindSkinningPalette(World, Npc).empty());
 
-    REQUIRE(World.Despawn(Npc));
+    REQUIRE(World.IsAlive(Npc));
+    World.Despawn(Npc);
     test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 1.0f / 60.0f);
     CHECK(Assets.CollectUnreferenced() >= 2u);
 }

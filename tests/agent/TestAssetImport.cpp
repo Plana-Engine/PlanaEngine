@@ -47,7 +47,7 @@ struct ImportFixture {
     ImportFixture(const ImportFixture&) = delete;
     ImportFixture& operator=(const ImportFixture&) = delete;
 
-    [[nodiscard]] std::filesystem::path Copy(const std::filesystem::path& ContentFile, const std::string& As) const {
+    std::filesystem::path Copy(const std::filesystem::path& ContentFile, const std::string& As) const {
         const std::filesystem::path Target = Sources.Path / As;
         std::filesystem::create_directories(Target.parent_path());
         std::filesystem::copy_file(plana::test::GetContentDirectory() / ContentFile, Target);
@@ -158,7 +158,7 @@ TEST_CASE("asset_import cooks a .gltf with its buffer and makes a prefab that sp
     ImportFixture Fixture;
     plana::agent::EditorCommandRegistry Commands(Fixture.Engine);
     const std::filesystem::path Gltf = Fixture.Copy("models/editor_camera/editor_camera.gltf", "cam/Camera.gltf");
-    (void)Fixture.Copy("models/editor_camera/editor_camera.bin", "cam/editor_camera.bin");
+    Fixture.Copy("models/editor_camera/editor_camera.bin", "cam/editor_camera.bin");
 
     const plana::core::Result<plana::core::Json> Imported = Import(Commands, Gltf, "game://models/props/camera");
     REQUIRE(Imported);
@@ -277,12 +277,10 @@ TEST_CASE("A model exported again changes its shape but not the scene's placemen
         const std::string* const RootText = Spawned["uuid"].AsString();
         REQUIRE(RootText != nullptr);
         REQUIRE(plana::core::Uuid::TryParse(*RootText, Rock));
-        (void)Run(
-            "entity_patch",
+        Run("entity_patch",
             {{"uuid", *RootText},
-             {"components", {{"Transform", {{"scale", {2.0, 3.0, 2.0}}}}, {"PointLight", {{"intensity_lm", 7.5}}}}}}
-        );
-        (void)Run("scene_save", {{"path", "game://scenes/yard.scene.json"}});
+             {"components", {{"Transform", {{"scale", {2.0, 3.0, 2.0}}}}, {"PointLight", {{"intensity_lm", 7.5}}}}}});
+        Run("scene_save", {{"path", "game://scenes/yard.scene.json"}});
     }
     const std::string SavedScene = ReadFile(SceneFile);
     const std::string SavedPrefab = ReadFile(PrefabFile);

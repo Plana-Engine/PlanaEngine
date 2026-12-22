@@ -253,7 +253,7 @@ void Runtime::PollHotReloadIfDue() {
 
 void Runtime::LatchViewerFrameInput(platform::InputFrame& Input, const FrameClock& Clock) {
     UpdateMouseLock(Input);
-    (void)UpdateActiveCamera();
+    UpdateActiveCamera();
     if (!Clock.Deterministic && Self->FreeCameraEnabled) {
         ApplyFreeCameraInput(Input, std::clamp(Clock.FrameDeltaSec, 0.0, 0.1));
     }
@@ -439,7 +439,7 @@ platform::ResolvedInputActions Runtime::ResolveTickInput(
         Input.ScrollDelta = 0.0f;
     }
 
-    (void)UpdateActiveCamera();
+    UpdateActiveCamera();
     if (Clock.Deterministic) {
         if (TickOffset == 0 && Self->RightMouseLooking) {
             Input.LookDelta = Self->AccumulatedLookDelta;
@@ -641,11 +641,11 @@ bool Runtime::RunFrameStages(const FrameContext& Context, StageTimes& Stages) {
                 particles::ParticleSimulation::SetLiveParticleCounts(*Instances, Counts);
             }
             if (ReleaseUnusedAssets) {
-                (void)Cache.ReleaseUnused(CollectWorldAssetPaths(Self->ActiveWorld));
+                Cache.ReleaseUnused(CollectWorldAssetPaths(Self->ActiveWorld));
             }
         }
         if (ReleaseUnusedAssets) {
-            (void)Self->Assets.CollectUnreferenced();
+            Self->Assets.CollectUnreferenced();
         }
     }
     Stages.Lap(world::SystemStage::Render);
