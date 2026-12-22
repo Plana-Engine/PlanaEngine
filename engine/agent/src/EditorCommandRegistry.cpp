@@ -35,6 +35,14 @@ namespace {
     return Schema;
 }
 
+[[nodiscard]] core::Json NamesSchema(const std::vector<const core::TypeDescriptor*>& Types) {
+    core::Json Names = core::Json::MakeArray();
+    for (const core::TypeDescriptor* Type : Types) {
+        Names.PushBack(Type->Name);
+    }
+    return core::Json{{"type", "string"}, {"enum", std::move(Names)}};
+}
+
 template <typename ParamsType, typename RunType>
 [[nodiscard]] core::Result<core::Json> RunTyped(const core::Json& Params, const RunType& Run) {
     core::Result<ParamsType> Typed = core::FieldCodec<ParamsType>::FromJson(Params);
@@ -98,8 +106,9 @@ void EditorCommandRegistry::AddWorldQueryCommands(std::vector<EditorCommand>& Ta
             "world_query",
             "The one way to read the World: alive entities and their component values (filters, "
             "limit/offset; limit 0 lists none), include_resources for every World resource (tunings "
-            "by tuning_patch domain, game resources by type name), include_schemas for the component, "
-            "request and message schemas. Engine internals outside the World are engine_state, one "
+            "by tuning_patch domain, game resources by type name), schemas [\"PointLight\"] for the "
+            "fields of component, request and message types. Pass components when you need only some: every "
+            "component of every entity is a very long answer. Engine internals outside the World are engine_state, one "
             "entity's engine internals entity_inspect, timings perf_inspect. world \"ui\" reads the UI "
             "world instead: the open screens' entities, NodeRuntime their boxes in display pixels, "
             "InteractionRuntime their button states (screens and focus: engine_state ui)",
@@ -110,7 +119,8 @@ void EditorCommandRegistry::AddWorldQueryCommands(std::vector<EditorCommand>& Ta
     Table.push_back(
         MakeCommand<EditorCommandKind::Query, EngineStateParams, &EditorCommandRegistry::HandleEngineState>(
             "engine_state",
-            "Engine internals that are not World data, by part ('all' = every part): GPU, assets, jobs, "
+            "Engine internals that are not World data, by part: 'runtime' (default) is the run itself (paused, "
+            "game_paused, play speed, rewind, frame counts), 'all' every part (very long); GPU, assets, jobs, "
             "physics and animation caches, the schedule ('systems'), the input resolved last frame, the "
             "audio device and clock, the World's storage counts ('world'). 'game' is the running game module, "
             "its scene match and the game state it is in; 'ui' the open UI screens (bottom first, input mode, "
@@ -156,8 +166,9 @@ void EditorCommandRegistry::AddWorldQueryCommands(std::vector<EditorCommand>& Ta
 void EditorCommandRegistry::AddWorldEditCommands(std::vector<EditorCommand>& Table, const world::World& SourceWorld) {
     core::Json ComponentProperties = core::Json::MakeObject();
     for (const core::TypeDescriptor* Description : SourceWorld.GetRegisteredComponents()) {
-        if (Description->Name != "Name") {
-            ComponentProperties[Description->Name] = Description->BuildJsonSchema();
+        const world::IComponentPool* const Pool = SourceWorld.FindPoolByName(Description->Name);
+        if (Description->Name != "Name" && !Pool->HasWriteOwner()) {
+            ComponentProperties[Description->Name] = core::Json{{"type", "object"}};
         }
     }
     const core::Json ComponentsMapSchema{
@@ -169,7 +180,8 @@ void EditorCommandRegistry::AddWorldEditCommands(std::vector<EditorCommand>& Tab
     Table.push_back(
         MakeCommand<EditorCommandKind::Edit, EntitySpawnParams, &EditorCommandRegistry::HandleEntitySpawn>(
             "entity_spawn",
-            "Spawn an ECS entity in WorldPosition64 coordinates with declarative components. Axes: "
+            "Spawn an ECS entity in WorldPosition64 coordinates with declarative components (their fields: "
+            "world_query schemas [\"PointLight\"]). Axes: "
             "right-handed, +Y up, meters; every entity (cameras too) faces local -Z, right is local "
             "+X. look_at turns local -Z toward the point. To place it relative to another entity, get "
             "the world position and rotation from entity_local_to_world",
@@ -231,7 +243,8 @@ void EditorCommandRegistry::AddWorldEditCommands(std::vector<EditorCommand>& Tab
         MakeCommand<EditorCommandKind::Edit, EntityPatchParams, &EditorCommandRegistry::HandleEntityPatch>(
             "entity_patch",
             "Modify an existing entity by uuid (partial field patch; world_query finds the uuid by "
-            "name). Removing an entity is entity_despawn. Axes: right-handed, +Y up, meters; "
+            "name, its schemas [\"PointLight\"] a component's fields). Removing an entity is entity_despawn. Axes: "
+            "right-handed, +Y up, meters; "
             "every entity (cameras too) faces local -Z, "
             "right is local +X. look_at turns local -Z toward the point",
             WithPropertySchema(EntityPatchParams::DescribeType(), "components", ComponentsMapSchema)
@@ -258,7 +271,7 @@ void EditorCommandRegistry::AddWorldEditCommands(std::vector<EditorCommand>& Tab
     );
 }
 
-void EditorCommandRegistry::AddSimulationCommands(std::vector<EditorCommand>& Table) {
+void EditorCommandRegistry::AddSimulationCommands(std::vector<EditorCommand>& Table, const world::World& SourceWorld) {
     Table.push_back(
         MakeCommand<EditorCommandKind::Control, SimStepParams, &EditorCommandRegistry::HandleSimStep>(
             "sim_step",
@@ -283,8 +296,12 @@ void EditorCommandRegistry::AddSimulationCommands(std::vector<EditorCommand>& Ta
             "Send a one-shot command to an engine system, the same request game code sends with "
             "World::SendRequest (start a roll: type AnimationActionRequest, fields {target: <uuid>, "
             "state_name: \"Rolling\"}). The next tick's consumer takes it; nothing is saved to the scene. "
-            "world_query include_schemas lists every request type and its fields under request_schemas",
-            WorldSendRequestParams::DescribeType().BuildJsonSchema()
+            "world_query schemas [<type>] describes a request's fields",
+            WithPropertySchema(
+                WorldSendRequestParams::DescribeType(),
+                "type",
+                NamesSchema(SourceWorld.GetRequestTypes())
+            )
         )
     );
     Table.push_back(
@@ -292,9 +309,13 @@ void EditorCommandRegistry::AddSimulationCommands(std::vector<EditorCommand>& Ta
             "world_read_messages",
             "Read what happened in the last tick: the messages of one type that engine and game systems wrote "
             "(type CollisionMessage: contacts and trigger overlaps; AnimationNotifyMessage: footsteps). Step "
-            "with sim_step, then read; each tick starts empty. world_query include_schemas lists every message "
-            "type and its fields under message_schemas",
-            WorldReadMessagesParams::DescribeType().BuildJsonSchema()
+            "with sim_step, then read; each tick starts empty. world_query schemas [<type>] describes a "
+            "message's fields",
+            WithPropertySchema(
+                WorldReadMessagesParams::DescribeType(),
+                "type",
+                NamesSchema(SourceWorld.GetMessageTypes())
+            )
         )
     );
 
@@ -323,7 +344,7 @@ void EditorCommandRegistry::AddSimulationCommands(std::vector<EditorCommand>& Ta
             "sim_rewind",
             "Rewind the simulation to an earlier moment of this scene's play, like the timeline slider of "
             "Editor's paused toolbar: time_sec is game seconds since the scene started running (engine_state "
-            "all: rewind.length_sec is the latest). The scene's start loads again and the recorded input "
+            "runtime: rewind.length_sec is the latest). The scene's start loads again and the recorded input "
             "replays up to that moment, then the simulation pauses; unsaved scene edits stay unsaved. Later "
             "moments stay reachable until a tick moves game time again (play or sim_step), which starts a new "
             "play from there. queue: true hands the replay to the running engine's next frames",
@@ -694,7 +715,7 @@ std::vector<EditorCommand> EditorCommandRegistry::BuildCommands(const world::Wor
     std::vector<EditorCommand> Table;
     AddWorldQueryCommands(Table);
     AddWorldEditCommands(Table, SourceWorld);
-    AddSimulationCommands(Table);
+    AddSimulationCommands(Table, SourceWorld);
     AddCaptureAndLogCommands(Table);
     AddSceneCommands(Table);
     AddEngineAndMaterialCommands(Table);
@@ -732,10 +753,11 @@ EditorCommandRegistry::EditorCommandRegistry(runtime::Runtime& InRuntime) noexce
 
 const std::vector<EditorCommand>& EditorCommandRegistry::ListCommands() {
     const world::World& SourceWorld = TargetRuntime.GetWorld();
-    const usize ComponentCount = SourceWorld.GetRegisteredComponents().size();
-    if (CachedCommands.empty() || CachedComponentCount != ComponentCount) {
+    const usize TypeCount = SourceWorld.GetRegisteredComponents().size() + SourceWorld.GetRequestTypes().size() +
+        SourceWorld.GetMessageTypes().size();
+    if (CachedCommands.empty() || CachedTypeCount != TypeCount) {
         CachedCommands = BuildCommands(SourceWorld);
-        CachedComponentCount = ComponentCount;
+        CachedTypeCount = TypeCount;
     }
     return CachedCommands;
 }

@@ -118,6 +118,22 @@ bool ReadNextMcpMessage(std::istream& Input, std::string& OutPayload, bool& OutU
     return false;
 }
 
+// The image block carries the picture, so the text beside it must not repeat it: some clients pass that text to the
+// model.
+[[nodiscard]] std::string TakeBase64Png(core::Json& ToolResult) {
+    core::Json* Capture = &ToolResult;
+    if (core::Json* const Observed = ToolResult.Find("observe")) {
+        Capture = Observed->Find("capture");
+    }
+    core::Json* const Png = Capture != nullptr ? Capture->Find("png_base64") : nullptr;
+    if (Png == nullptr || !Png->IsString()) {
+        return {};
+    }
+    std::string Base64Png = *Png->AsString();
+    (void)Capture->Erase("png_base64");
+    return Base64Png;
+}
+
 }  // namespace
 
 McpServerBridge::McpServerBridge(AgentDispatcher& InDispatcher)
@@ -312,10 +328,7 @@ core::Json McpServerBridge::HandleToolsCall(const core::Json& Id, const core::Js
 
     AddNewProblems(ToolResult);
     core::Json ContentBlocks = core::Json::MakeArray();
-    std::string Base64Png;
-    if (ToolResult.IsObject() && ToolResult.Contains("png_base64") && ToolResult["png_base64"].IsString()) {
-        Base64Png = *ToolResult["png_base64"].AsString();
-    }
+    const std::string Base64Png = TakeBase64Png(ToolResult);
 
     ContentBlocks.PushBack({
         {"type", "text"},

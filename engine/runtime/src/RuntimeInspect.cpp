@@ -18,7 +18,8 @@ namespace plana::runtime {
 
 namespace {
 
-constexpr std::array<std::string_view, 17> EngineStateNames = {
+constexpr std::array<std::string_view, 18> EngineStateNames = {
+    "runtime",
     "world",
     "render",
     "rhi",
@@ -45,7 +46,49 @@ std::span<const std::string_view> Runtime::GetEngineStateNames() noexcept {
 }
 
 bool Runtime::InspectEngineState(std::string_view Name, core::Json& OutResult) const {
-    if (Name == "world") {
+    if (Name == "runtime") {
+        OutResult = core::Json{
+            {"subsystem", "plana::runtime::Runtime"},
+            {"instance_name", Self->Config.InstanceName},
+            {"initialized", Self->Initialized},
+            {"mode", Self->Config.Mode == RuntimeMode::Headless ? "Headless" : "Window"},
+            {"graphics_active", IsGraphicsActive()},
+            {"fixed_tick_hz", Self->Config.Project.FixedTickHz},
+            {"fixed_timestep_sec", Self->Config.GetFixedTimestepSec()},
+            {"simulation_paused", Self->SimulationPaused},
+            {"play_started", Self->PlayStart.Started},
+            {"game_paused", IsGamePaused()},
+            {"play_speed", Self->PlaySpeed},
+            {"rewind",
+             {
+                 {"length_sec", GetRewindTimeline().LengthSec},
+                 {"time_sec", GetRewindTimeline().CurrentSec},
+                 {"seeking", GetRewindTimeline().Seeking},
+             }},
+            {"viewer_camera",
+             {
+                 {"enabled", Self->ViewerCamera.Enabled},
+                 {"placed", Self->ViewerCamera.Placed},
+                 {"position",
+                  core::Json::MakeArray(
+                      {Self->ViewerCamera.Pose.Position.X,
+                       Self->ViewerCamera.Pose.Position.Y,
+                       Self->ViewerCamera.Pose.Position.Z}
+                  )},
+             }},
+            {"random_seed", Self->Config.RandomSeed},
+            {"agent_ipc_port_configured", Self->Config.AgentIpcPort},
+            {"stats",
+             {
+                 {"frames_executed", Self->Stats.FramesExecuted},
+                 {"timing_warmup_frames", Self->Config.TimingWarmupFrames},
+                 {"sim_ticks_executed", Self->Stats.SimTicksExecuted},
+                 {"hot_reload_events_applied", Self->Stats.HotReloadEventsApplied},
+                 {"shader_hot_reloads_applied", Self->Stats.ShaderHotReloadsApplied},
+                 {"shader_files_watched", Self->ShaderWatcher.GetWatchedCount()},
+             }},
+        };
+    } else if (Name == "world") {
         OutResult = Self->ActiveWorld.Inspect();
     } else if (Name == "render") {
         OutResult = Self->RendererLayer != nullptr
@@ -342,66 +385,24 @@ core::Json Runtime::Inspect() const {
         (void)InspectEngineState(Name, Result);
         return Result;
     };
-    core::Json HotReload;
-    (void)InspectEngineState("hot_reload", HotReload);
-    core::Json Json{
-        {"subsystem", "plana::runtime::Runtime"},
-        {"instance_name", Self->Config.InstanceName},
-        {"initialized", Self->Initialized},
-        {"mode", Self->Config.Mode == RuntimeMode::Headless ? "Headless" : "Window"},
-        {"graphics_active", IsGraphicsActive()},
-        {"fixed_tick_hz", Self->Config.Project.FixedTickHz},
-        {"fixed_timestep_sec", Self->Config.GetFixedTimestepSec()},
-        {"simulation_paused", Self->SimulationPaused},
-        {"play_started", Self->PlayStart.Started},
-        {"game_paused", IsGamePaused()},
-        {"play_speed", Self->PlaySpeed},
-        {"rewind",
-         {
-             {"length_sec", GetRewindTimeline().LengthSec},
-             {"time_sec", GetRewindTimeline().CurrentSec},
-             {"seeking", GetRewindTimeline().Seeking},
-         }},
-        {"viewer_camera",
-         {
-             {"enabled", Self->ViewerCamera.Enabled},
-             {"placed", Self->ViewerCamera.Placed},
-             {"position",
-              core::Json::MakeArray(
-                  {Self->ViewerCamera.Pose.Position.X,
-                   Self->ViewerCamera.Pose.Position.Y,
-                   Self->ViewerCamera.Pose.Position.Z}
-              )},
-         }},
-        {"random_seed", Self->Config.RandomSeed},
-        {"agent_ipc_port_configured", Self->Config.AgentIpcPort},
-        {"stats",
-         {
-             {"frames_executed", Self->Stats.FramesExecuted},
-             {"timing_warmup_frames", Self->Config.TimingWarmupFrames},
-             {"sim_ticks_executed", Self->Stats.SimTicksExecuted},
-             {"hot_reload_events_applied", Self->Stats.HotReloadEventsApplied},
-             {"shader_hot_reloads_applied", Self->Stats.ShaderHotReloadsApplied},
-             {"shader_files_watched", Self->ShaderWatcher.GetWatchedCount()},
-         }},
-        {"hot_reload", std::move(HotReload)},
-        {"job_system", core::Json{{"frame", Self->Jobs.Inspect()}, {"background", Self->BackgroundJobs.Inspect()}}},
-        {"platform", Self->PlatformLayer.Inspect()},
-        {"vfs", Self->Vfs.Inspect()},
-        {"file_watcher", Self->Watcher.Inspect()},
-        {"asset_manager", Self->Assets.Inspect()},
-        {"input", Self->InputActions.InspectLastResolved()},
-        {"physics", Self->Physics.Inspect()},
-        {"animation", Self->Animation.Inspect()},
-        {"audio", InspectOne("audio")},
-        {"camera_rig", gameplay::InspectCameraRigs(Self->ActiveWorld)},
-        {"particles",
-         Self->Particles.Inspect(ParticleState != nullptr ? *ParticleState : particles::ParticleInstances{})},
-        {"color_lut", Self->Extractor.LookLutCache.Inspect()},
-        {"world", Self->ActiveWorld.Inspect()},
-        {"systems", Self->Systems.Inspect()},
-        {"game_module", InspectOne("game")},
-    };
+    core::Json Json = InspectOne("runtime");
+    Json["hot_reload"] = InspectOne("hot_reload");
+    Json["job_system"] = InspectOne("jobs");
+    Json["platform"] = Self->PlatformLayer.Inspect();
+    Json["vfs"] = Self->Vfs.Inspect();
+    Json["file_watcher"] = Self->Watcher.Inspect();
+    Json["asset_manager"] = Self->Assets.Inspect();
+    Json["input"] = Self->InputActions.InspectLastResolved();
+    Json["physics"] = Self->Physics.Inspect();
+    Json["animation"] = Self->Animation.Inspect();
+    Json["audio"] = InspectOne("audio");
+    Json["camera_rig"] = gameplay::InspectCameraRigs(Self->ActiveWorld);
+    Json["particles"] =
+        Self->Particles.Inspect(ParticleState != nullptr ? *ParticleState : particles::ParticleInstances{});
+    Json["color_lut"] = Self->Extractor.LookLutCache.Inspect();
+    Json["world"] = Self->ActiveWorld.Inspect();
+    Json["systems"] = Self->Systems.Inspect();
+    Json["game_module"] = InspectOne("game");
 
     if (Self->RendererLayer != nullptr) {
         Json["renderer"] = Self->RendererLayer->Inspect();
