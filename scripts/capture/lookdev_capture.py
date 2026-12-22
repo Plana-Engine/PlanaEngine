@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Captures every look-dev preset x shot (x visualization mode) in one headless engine run (docs/LOOKDEV.md).
+"""Captures every look-dev preset x shot (x visualization mode) in one headless engine run, to compare
+a shader, lighting, exposure or post-process change before and after under the same conditions.
 
     python scripts/capture/lookdev_capture.py --label before  # -> scratch/lookdev/before/*.png + manifest.json
     python scripts/capture/lookdev_capture.py --label after --views Lit,WorldNormal,ScreenOcclusion
@@ -9,6 +10,14 @@
 Images are named <preset>_<shot>.png (Lit) or <preset>_<shot>.<view>.png; scripts/capture/lookdev_compare.py turns two
 labels into a side-by-side / slider / diff page. The run is deterministic: each scene steps a fixed number of
 ticks, then every shot renders `--settle` frames on the paused pose (TAA / AO history) before it is saved.
+
+The scenes are content/scenes/lookdev_<preset>.scene.json, edited as JSON; every camera named Shot_* is a shot.
+- Light values are those of real equipment, so correct the brightness with the camera, not the lights. Only the night
+  moon (8 lux) is brighter than the real one, on purpose.
+- The directional light of day points along the sun in its HDR sky.
+- A model that must not be committed: copy the scenes to content/local/scenes/lookdev/, change the character's mesh,
+  avatar and skeleton paths and the camera heights there, and pass --scene-dir.
+Two levels with scanned CC0 content are built by scripts/content/fetch_material_samples.py and fetch_city_alley.py.
 """
 
 import argparse
@@ -105,7 +114,7 @@ def root_components(entity, content_root):
 
 
 def shot_cameras(path, content_root):
-    """{shot: uuid} from the scene's Shot_* camera instances (docs/LOOKDEV.md); a root keeps the scene's uuid."""
+    """{shot: uuid} from the scene's Shot_* camera instances; a root keeps the scene's uuid."""
     with open(path, encoding="utf-8") as handle:
         scene = json.load(handle)
     cameras = {}
@@ -128,7 +137,7 @@ def build_commands(args, content_root):
     for preset_index, preset in enumerate(args.presets):
         logical, physical = scene_file(content_root, args.scene_dir, preset)
         if not os.path.isfile(physical):
-            sys.exit(f"missing scene {physical} (copy a preset scene there, docs/LOOKDEV.md)")
+            sys.exit(f"missing scene {physical} (copy a preset scene there)")
         cameras = shot_cameras(physical, content_root)
         if preset_index > 0:
             rpc("scene_load", {"path": logical})
