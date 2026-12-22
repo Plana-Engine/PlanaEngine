@@ -3,19 +3,12 @@
 namespace plana::render {
 
 bool Renderer::ImplState::EnsureLocalShadowAtlas(u32 Resolution) {
-    if (Shadows.LocalShadowAtlasTexture.IsValid() && Shadows.LocalShadowAtlasResolution == Resolution) {
+    if (Shadows.LocalShadowAtlas.IsValid() && Shadows.LocalShadowAtlasResolution == Resolution) {
         return true;
     }
     PLANA_PROFILE_SCOPE("Renderer::EnsureLocalShadowAtlas");
-    if (Shadows.LocalShadowAtlasBindless != rhi::Device::InvalidBindlessIndex) {
-        RhiDevice.UnregisterBindlessShadowArray(Shadows.LocalShadowAtlasBindless);
-        Shadows.LocalShadowAtlasBindless = rhi::Device::InvalidBindlessIndex;
-    }
-    if (Shadows.LocalShadowAtlasTexture.IsValid()) {
-        RhiDevice.DestroyTexture(Shadows.LocalShadowAtlasTexture);
-        Shadows.LocalShadowAtlasTexture = {};
-    }
-    Shadows.LocalShadowAtlasTexture = RhiDevice.CreateTexture(
+    const bool Created = Shadows.LocalShadowAtlas.Create(
+        RhiDevice,
         rhi::TextureDescription{
             .Width = Resolution,
             .Height = Resolution,
@@ -25,17 +18,11 @@ bool Renderer::ImplState::EnsureLocalShadowAtlas(u32 Resolution) {
             .PixelFormat = rhi::Format::D32Float,
             .Usage = rhi::TextureUsage::DepthStencilAttachment | rhi::TextureUsage::Sampled,
             .DebugName = "LocalShadowAtlas",
-        }
+        },
+        ShadowCompareSampler
     );
-    if (!Shadows.LocalShadowAtlasTexture.IsValid()) {
-        Shadows.LocalShadowAtlasResolution = 0;
-        return false;
-    }
-    Shadows.LocalShadowAtlasBindless =
-        RhiDevice.RegisterBindlessShadowArray(Shadows.LocalShadowAtlasTexture, ShadowCompareSampler);
-    Shadows.LocalShadowAtlasResolution = Resolution;
-    Shadows.LocalShadowAtlasState = rhi::ResourceState::Undefined;
-    return Shadows.LocalShadowAtlasBindless != rhi::Device::InvalidBindlessIndex;
+    Shadows.LocalShadowAtlasResolution = Created ? Resolution : 0u;
+    return Created;
 }
 
 bool Renderer::ImplState::PrepareLocalShadows(const CameraData& Camera) {
@@ -124,58 +111,42 @@ core::Mat4 Renderer::ImplState::BuildLocalShadowViewProj(
 
 bool Renderer::ImplState::EnsureShadowMapArray(u32 DesiredResolution) {
     const u32 ClampedResolution = std::clamp(DesiredResolution, 256u, 4096u);
-    if (Shadows.ShadowArrayTexture.IsValid() && Shadows.ShadowMapResolution == ClampedResolution) {
+    if (Shadows.ShadowArray.IsValid() && Shadows.ShadowMapResolution == ClampedResolution) {
         return true;
     }
     PLANA_PROFILE_SCOPE("Renderer::EnsureShadowMapArray::Recreate");
 
-    if (Shadows.ShadowArrayBindless != rhi::Device::InvalidBindlessIndex) {
-        RhiDevice.UnregisterBindlessShadowArray(Shadows.ShadowArrayBindless);
-        Shadows.ShadowArrayBindless = rhi::Device::InvalidBindlessIndex;
-    }
-    if (Shadows.ShadowArrayTexture.IsValid()) {
-        RhiDevice.DestroyTexture(Shadows.ShadowArrayTexture);
-        Shadows.ShadowArrayTexture = {};
-    }
-
-    Shadows.ShadowArrayTexture = RhiDevice.CreateTexture(
+    const bool Created = Shadows.ShadowArray.Create(
+        RhiDevice,
         rhi::TextureDescription{
             .Width = ClampedResolution,
             .Height = ClampedResolution,
             .MipLevels = 1,
-            .ArrayLayers = 4,
+            .ArrayLayers = MaxShadowCascades,
             .Dimension = rhi::TextureDimension::Texture2DArray,
             .PixelFormat = rhi::Format::D32Float,
             .Usage = rhi::TextureUsage::DepthStencilAttachment | rhi::TextureUsage::Sampled,
             .DebugName = "CsmShadowDepthArray",
-        }
+        },
+        ShadowCompareSampler
     );
-    if (!Shadows.ShadowArrayTexture.IsValid()) {
-        return false;
+    if (Created) {
+        Shadows.ShadowMapResolution = ClampedResolution;
     }
-
-    Shadows.ShadowArrayBindless =
-        RhiDevice.RegisterBindlessShadowArray(Shadows.ShadowArrayTexture, ShadowCompareSampler);
-    Shadows.ShadowMapResolution = ClampedResolution;
-    Shadows.ShadowArrayState = rhi::ResourceState::Undefined;
-    return Shadows.ShadowArrayBindless != rhi::Device::InvalidBindlessIndex;
+    return Created;
 }
 
 bool Renderer::ImplState::EnsureCasterMap(CasterMap& Map, u32 Resolution) {
     if (Map.Resolution == Resolution) {
         return true;
     }
-    if (Map.Bindless != rhi::Device::InvalidBindlessIndex) {
-        RhiDevice.UnregisterBindlessTexture(Map.Bindless);
-    }
-    if (Map.Texture.IsValid()) {
-        RhiDevice.DestroyTexture(Map.Texture);
-    }
-    Map = {};
+    Map.Texture.Destroy(RhiDevice);
+    Map.Resolution = 0u;
     if (Resolution == 0u) {
         return true;
     }
-    Map.Texture = RhiDevice.CreateTexture(
+    const bool Created = Map.Texture.Create(
+        RhiDevice,
         rhi::TextureDescription{
             .Width = Resolution,
             .Height = Resolution,
@@ -183,14 +154,13 @@ bool Renderer::ImplState::EnsureCasterMap(CasterMap& Map, u32 Resolution) {
             .PixelFormat = CasterMapFormat,
             .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
             .DebugName = "ShadowCasterMap",
-        }
+        },
+        LinearClampSampler
     );
-    if (!Map.Texture.IsValid()) {
-        return false;
+    if (Created) {
+        Map.Resolution = Resolution;
     }
-    Map.Bindless = RhiDevice.RegisterBindlessTexture(Map.Texture, LinearClampSampler);
-    Map.Resolution = Resolution;
-    return Map.Bindless != rhi::Device::InvalidBindlessIndex;
+    return Created;
 }
 
 bool Renderer::ImplState::NeedsLocalCasterMap() const {
@@ -209,8 +179,6 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
     RenderGraphBufferHandle& RenderGraphBones = F.RenderGraphBones;
     RenderGraphBufferHandle& RenderGraphMorphDeltas = F.RenderGraphMorphDeltas;
     RenderGraphBufferHandle& RenderGraphActiveMorphs = F.RenderGraphActiveMorphs;
-    RenderGraphTextureHandle& RenderGraphShadowArray = F.RenderGraphShadowArray;
-    RenderGraphTextureHandle& RenderGraphLocalShadowAtlas = F.RenderGraphLocalShadowAtlas;
     RenderGraphBufferHandle& RenderGraphIndirect = F.RenderGraphIndirect;
     RenderGraphBufferHandle& RenderGraphCounts = F.RenderGraphCounts;
     RenderGraphBufferHandle& RenderGraphExtraVertex = F.RenderGraphExtraVertex;
@@ -220,13 +188,13 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
     const u32 ShadowResolution = Shadows.ShadowMapResolution;
     for (u32 CascadeIndex = 0; CascadeIndex < ActiveCascadeCount; ++CascadeIndex) {
         const core::Mat4 CascadeMatrix = CascadeMatrices[CascadeIndex];
-        const RenderGraphTextureHandle CasterMapTarget = F.RenderGraphCascadeCasterMaps[CascadeIndex];
+        GraphTexture& CasterMapTarget = Shadows.CascadeCasterMaps[CascadeIndex].Texture;
         const rhi::GraphicsPipelineHandle Pipeline =
             CasterMapTarget.IsValid() ? Pipelines.CsmShadowWithCasterPipeline : Pipelines.CsmShadowPipeline;
         Graph.AddPass(
             "CsmShadowPass_" + std::to_string(CascadeIndex),
             [&](RenderGraph::PassBuilder& Builder) {
-                Builder.WriteClearedDepthSubresource(RenderGraphShadowArray, 0, CascadeIndex);
+                Builder.WriteClearedDepthSubresource(Shadows.ShadowArray, 0, CascadeIndex);
                 if (CasterMapTarget.IsValid()) {
                     Builder.WriteClearedColor(CasterMapTarget, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
                 }
@@ -283,23 +251,17 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
     }
 
     if (!FrameLocalShadowViews.empty()) {
-        RenderGraphLocalShadowAtlas = Graph.ImportTexture(
-            "LocalShadowAtlas",
-            Shadows.LocalShadowAtlasTexture,
-            Shadows.LocalShadowAtlasState,
-            1u,
-            1u
-        );
+        F.LocalShadowAtlas = &Shadows.LocalShadowAtlas;
         LastStats.LocalShadowTiles = static_cast<u32>(FrameLocalShadowViews.size());
-        const rhi::GraphicsPipelineHandle Pipeline = F.RenderGraphLocalCasterMap.IsValid()
+        const rhi::GraphicsPipelineHandle Pipeline = Shadows.LocalCasterMap.Texture.IsValid()
             ? Pipelines.LocalShadowWithCasterPipeline
             : Pipelines.LocalShadowPipeline;
         Graph.AddPass(
             "LocalShadowAtlasPass",
             [&](RenderGraph::PassBuilder& Builder) {
-                Builder.WriteClearedDepthSubresource(RenderGraphLocalShadowAtlas, 0, 0);
-                if (F.RenderGraphLocalCasterMap.IsValid()) {
-                    Builder.WriteClearedColor(F.RenderGraphLocalCasterMap, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
+                Builder.WriteClearedDepthSubresource(Shadows.LocalShadowAtlas, 0, 0);
+                if (Shadows.LocalCasterMap.Texture.IsValid()) {
+                    Builder.WriteClearedColor(Shadows.LocalCasterMap.Texture, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
                 }
                 Builder.ReadBuffer(RenderGraphInstances, rhi::ResourceState::ShaderRead);
                 Builder.ReadBuffer(RenderGraphMaterials, rhi::ResourceState::ShaderRead);
@@ -555,25 +517,14 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(
 }
 
 void Renderer::ImplState::DestroyReflectionProbeTextures() {
-    const auto DestroyCube = [&](rhi::TextureHandle Cube, u32 Bindless) {
-        RhiDevice.UnregisterBindlessCubemap(Bindless);
-        RhiDevice.DestroyTexture(Cube);
-    };
-    UnregisterAndDestroyTexture(Probes.FaceColor, Probes.FaceColorBindless);
-    RhiDevice.DestroyTexture(Probes.FaceVelocity);
-    RhiDevice.DestroyTexture(Probes.FaceDepth);
-    DestroyCube(Probes.CaptureCube, Probes.CaptureCubeBindless);
-    DestroyCube(Probes.SourceCube, Probes.SourceCubeBindless);
-    Probes.FaceColorState = rhi::ResourceState::Undefined;
-    Probes.FaceVelocityState = rhi::ResourceState::Undefined;
-    Probes.FaceDepthState = rhi::ResourceState::Undefined;
-    Probes.CaptureCubeState = rhi::ResourceState::Undefined;
-    Probes.SourceCubeState = rhi::ResourceState::Undefined;
+    Probes.FaceColor.Destroy(RhiDevice);
+    Probes.FaceVelocity.Destroy(RhiDevice);
+    Probes.FaceDepth.Destroy(RhiDevice);
+    Probes.CaptureCube.Destroy(RhiDevice);
+    Probes.SourceCube.Destroy(RhiDevice);
     for (ReflectionProbeSlot& Slot : Probes.Slots) {
-        if (Slot.Irradiance.IsValid()) {
-            DestroyCube(Slot.Irradiance, Slot.IrradianceBindless);
-            DestroyCube(Slot.Prefiltered, Slot.PrefilteredBindless);
-        }
+        Slot.Irradiance.Destroy(RhiDevice);
+        Slot.Prefiltered.Destroy(RhiDevice);
         Slot = ReflectionProbeSlot{};
     }
 }
@@ -586,46 +537,46 @@ bool Renderer::ImplState::EnsureReflectionProbeTargets(u32 Resolution) {
         DestroyReflectionProbeTextures();
     }
     Probes.Resolution = Resolution;
-    const auto Create = [&](rhi::Format Format, rhi::TextureUsage Usage, bool Cube, u32 Mips, const char* Name) {
-        return RhiDevice.CreateTexture(
-            rhi::TextureDescription{
-                .Width = Probes.Resolution,
-                .Height = Probes.Resolution,
-                .MipLevels = Mips,
-                .ArrayLayers = Cube ? 6u : 1u,
-                .Dimension = Cube ? rhi::TextureDimension::TextureCube : rhi::TextureDimension::Texture2D,
-                .PixelFormat = Format,
-                .Usage = Usage,
-                .DebugName = Name,
-            }
-        );
-    };
-    const rhi::TextureUsage ColorSampled = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled;
-    Probes.FaceColor = Create(rhi::Format::RGBA16Float, ColorSampled, false, 1u, "ReflectionProbeFaceColor");
-    Probes.FaceVelocity =
-        Create(rhi::Format::RG16Float, rhi::TextureUsage::ColorAttachment, false, 1u, "ReflectionProbeFaceVelocity");
-    Probes.FaceDepth =
-        Create(rhi::Format::D32Float, rhi::TextureUsage::DepthStencilAttachment, false, 1u, "ReflectionProbeFaceDepth");
-    Probes.CaptureCube = Create(rhi::Format::RGBA16Float, ColorSampled, true, 1u, "ReflectionProbeCaptureCube");
-    Probes.SourceCube =
-        Create(rhi::Format::RGBA16Float, ColorSampled, true, ProbeSourceMips, "ReflectionProbeSourceCube");
-    if (!Probes.FaceColor.IsValid() || !Probes.FaceVelocity.IsValid() || !Probes.FaceDepth.IsValid() ||
-        !Probes.CaptureCube.IsValid() || !Probes.SourceCube.IsValid()) {
+    const auto Create =
+        [&](GraphTexture& Target, rhi::Format Format, rhi::TextureUsage Usage, bool Cube, u32 Mips, const char* Name) {
+            return Target.Create(
+                RhiDevice,
+                rhi::TextureDescription{
+                    .Width = Probes.Resolution,
+                    .Height = Probes.Resolution,
+                    .MipLevels = Mips,
+                    .ArrayLayers = Cube ? 6u : 1u,
+                    .Dimension = Cube ? rhi::TextureDimension::TextureCube : rhi::TextureDimension::Texture2D,
+                    .PixelFormat = Format,
+                    .Usage = Usage,
+                    .DebugName = Name,
+                },
+                LinearClampSampler
+            );
+        };
+    constexpr rhi::Format Hdr = rhi::Format::RGBA16Float;
+    constexpr rhi::TextureUsage Color = rhi::TextureUsage::ColorAttachment;
+    constexpr rhi::TextureUsage ColorSampled = Color | rhi::TextureUsage::Sampled;
+    constexpr rhi::TextureUsage Depth = rhi::TextureUsage::DepthStencilAttachment;
+    if (!Create(Probes.FaceColor, Hdr, ColorSampled, false, 1u, "ReflectionProbeFaceColor") ||
+        !Create(Probes.FaceVelocity, rhi::Format::RG16Float, Color, false, 1u, "ReflectionProbeFaceVelocity") ||
+        !Create(Probes.FaceDepth, rhi::Format::D32Float, Depth, false, 1u, "ReflectionProbeFaceDepth") ||
+        !Create(Probes.CaptureCube, Hdr, ColorSampled, true, 1u, "ReflectionProbeCaptureCube") ||
+        !Create(Probes.SourceCube, Hdr, ColorSampled, true, ProbeSourceMips, "ReflectionProbeSourceCube")) {
         PLANA_LOG_ERROR("Failed to create the reflection probe capture targets");
+        DestroyReflectionProbeTextures();
         return false;
     }
-    Probes.FaceColorBindless = RhiDevice.RegisterBindlessTexture(Probes.FaceColor, LinearClampSampler);
-    Probes.CaptureCubeBindless = RhiDevice.RegisterBindlessCubemap(Probes.CaptureCube, LinearClampSampler);
-    Probes.SourceCubeBindless = RhiDevice.RegisterBindlessCubemap(Probes.SourceCube, LinearClampSampler);
     return true;
 }
 
 bool Renderer::ImplState::EnsureReflectionProbeSlotTextures(ReflectionProbeSlot& Slot) {
-    if (Slot.Irradiance.IsValid()) {
+    if (Slot.Irradiance.IsValid() && Slot.Prefiltered.IsValid()) {
         return true;
     }
-    const auto CreateCube = [&](u32 Dimension, u32 Mips, const char* Name) {
-        return RhiDevice.CreateTexture(
+    const auto CreateCube = [&](GraphTexture& Target, u32 Dimension, u32 Mips, const char* Name) {
+        return Target.Create(
+            RhiDevice,
             rhi::TextureDescription{
                 .Width = Dimension,
                 .Height = Dimension,
@@ -635,17 +586,15 @@ bool Renderer::ImplState::EnsureReflectionProbeSlotTextures(ReflectionProbeSlot&
                 .PixelFormat = rhi::Format::RGBA16Float,
                 .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
                 .DebugName = Name,
-            }
+            },
+            LinearClampSampler
         );
     };
-    Slot.Irradiance = CreateCube(IrradianceCubeDimension, 1u, "ReflectionProbeIrradianceCube");
-    Slot.Prefiltered = CreateCube(Probes.Resolution / 2u, PrefilterCubeMips, "ReflectionProbePrefilteredCube");
-    if (!Slot.Irradiance.IsValid() || !Slot.Prefiltered.IsValid()) {
+    if (!CreateCube(Slot.Irradiance, IrradianceCubeDimension, 1u, "ReflectionProbeIrradianceCube") ||
+        !CreateCube(Slot.Prefiltered, Probes.Resolution / 2u, PrefilterCubeMips, "ReflectionProbePrefilteredCube")) {
         PLANA_LOG_ERROR("Failed to create reflection probe cubemaps");
         return false;
     }
-    Slot.IrradianceBindless = RhiDevice.RegisterBindlessCubemap(Slot.Irradiance, LinearClampSampler);
-    Slot.PrefilteredBindless = RhiDevice.RegisterBindlessCubemap(Slot.Prefiltered, LinearClampSampler);
     return true;
 }
 
@@ -725,8 +674,8 @@ void Renderer::ImplState::PrepareReflectionProbes(
             GpuReflectionProbe{
                 .CenterAndBlendDistance = core::Vec4{Center, std::max(Probe.BlendDistanceM, 0.01f)},
                 .HalfExtentsAndIntensity = core::Vec4{Probe.HalfExtentsM, InverseIblIntensity},
-                .PrefilteredCubeBindless = Slot.PrefilteredBindless,
-                .IrradianceCubeBindless = Slot.IrradianceBindless,
+                .PrefilteredCubeBindless = Slot.Prefiltered.GetIndexForGpuTable(),
+                .IrradianceCubeBindless = Slot.Irradiance.GetIndexForGpuTable(),
             }
         );
     }
@@ -805,14 +754,6 @@ void Renderer::ImplState::AddReflectionProbeCapturePasses(FrameState& F) {
     }
     LastStats.ReflectionProbeCaptured = true;
     LastStats.ReflectionProbeCaptures = Probes.CapturesDone;
-    F.RenderGraphProbeFaceColor =
-        Graph.ImportTexture("ReflectionProbeFaceColor", Probes.FaceColor, Probes.FaceColorState);
-    F.RenderGraphProbeFaceVelocity =
-        Graph.ImportTexture("ReflectionProbeFaceVelocity", Probes.FaceVelocity, Probes.FaceVelocityState);
-    F.RenderGraphProbeFaceDepth =
-        Graph.ImportTexture("ReflectionProbeFaceDepth", Probes.FaceDepth, Probes.FaceDepthState);
-    F.RenderGraphProbeCaptureCube =
-        Graph.ImportTexture("ReflectionProbeCaptureCube", Probes.CaptureCube, Probes.CaptureCubeState, 1u, 6u);
 
     const u32 RingSlot = F.RingSlot;
     const u32 PbrInstanceCount = F.PbrInstanceCount;
@@ -822,12 +763,12 @@ void Renderer::ImplState::AddReflectionProbeCapturePasses(FrameState& F) {
         Graph.AddPass(
             "ReflectionProbeFacePass_" + std::to_string(Face),
             [&](RenderGraph::PassBuilder& Builder) {
-                Builder.WriteClearedColor(F.RenderGraphProbeFaceColor, core::Vec4{0.0f, 0.0f, 0.0f, 1.0f});
-                Builder.WriteClearedColor(F.RenderGraphProbeFaceVelocity, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
-                Builder.WriteClearedDepth(F.RenderGraphProbeFaceDepth);
-                Builder.ReadTexture(F.RenderGraphShadowArray, rhi::ResourceState::ShaderRead);
-                if (F.RenderGraphLocalShadowAtlas.IsValid()) {
-                    Builder.ReadTexture(F.RenderGraphLocalShadowAtlas, rhi::ResourceState::ShaderRead);
+                Builder.WriteClearedColor(Probes.FaceColor, core::Vec4{0.0f, 0.0f, 0.0f, 1.0f});
+                Builder.WriteClearedColor(Probes.FaceVelocity, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
+                Builder.WriteClearedDepth(Probes.FaceDepth);
+                Builder.ReadTexture(Shadows.ShadowArray);
+                if (F.LocalShadowAtlas != nullptr) {
+                    Builder.ReadTexture(*F.LocalShadowAtlas);
                 }
                 DeclarePbrGeometryReads(F, Builder);
                 Builder.ReadBuffer(F.RenderGraphIndirect, rhi::ResourceState::IndirectArgument);
@@ -868,78 +809,49 @@ void Renderer::ImplState::AddReflectionProbeCapturePasses(FrameState& F) {
             }
         );
 
-        const core::Mat4 RotationViewProj = Probes.Capture.FaceRotationViewProj[Face];
         Graph.AddPass(
             "ReflectionProbeCopyPass_" + std::to_string(Face),
             [&](RenderGraph::PassBuilder& Builder) {
-                Builder.WriteOverColorSubresource(F.RenderGraphProbeCaptureCube, 0u, Face);
-                Builder.ReadTexture(F.RenderGraphProbeFaceColor, rhi::ResourceState::ShaderRead);
-            },
-            [this, Face, RotationViewProj](rhi::CommandList& PassCommand) {
-                PassCommand.SetFullscreenViewport(Probes.Resolution, Probes.Resolution);
-                PassCommand.BindGraphicsPipeline(Pipelines.ReflectionProbeCapturePipeline);
+                Builder.WriteOverColorSubresource(Probes.CaptureCube, 0u, Face);
                 ReflectionProbeCapturePushConstants Push{};
-                Push.FaceViewProj = RotationViewProj;
+                Push.FaceViewProj = Probes.Capture.FaceRotationViewProj[Face];
                 Push.Mode = 0u;
                 Push.FaceIndex = Face;
-                Push.SourceBindless = Probes.FaceColorBindless;
+                Push.SourceBindless = Builder.ReadTexture(Probes.FaceColor);
                 Push.TargetDimension = Probes.Resolution;
+                return Push;
+            },
+            [this](rhi::CommandList& PassCommand, const ReflectionProbeCapturePushConstants& Push) {
+                PassCommand.SetFullscreenViewport(Probes.Resolution, Probes.Resolution);
+                PassCommand.BindGraphicsPipeline(Pipelines.ReflectionProbeCapturePipeline);
                 PassCommand.PushConstants(Pipelines.ReflectionProbeCapturePipeline, &Push, sizeof(Push), 0);
                 PassCommand.Draw(3, 1, 0, 0);
             }
         );
     }
-    AddReflectionProbeFilterPasses(F);
+    AddReflectionProbeFilterPasses();
 }
 
-void Renderer::ImplState::AddReflectionProbeFilterPasses(FrameState& F) {
+void Renderer::ImplState::AddReflectionProbeFilterPasses() {
     ReflectionProbeSlot& Slot = Probes.Slots[Probes.Capture.SlotIndex];
-    F.RenderGraphProbeSourceCube =
-        Graph
-            .ImportTexture("ReflectionProbeSourceCube", Probes.SourceCube, Probes.SourceCubeState, ProbeSourceMips, 6u);
-    F.RenderGraphProbeIrradiance =
-        Graph.ImportTexture("ReflectionProbeIrradiance", Slot.Irradiance, Slot.IrradianceState, 1u, 6u);
-    F.RenderGraphProbePrefiltered = Graph.ImportTexture(
-        "ReflectionProbePrefiltered",
-        Slot.Prefiltered,
-        Slot.PrefilteredState,
-        PrefilterCubeMips,
-        6u
-    );
-
-    const auto AddCubeFacePass = [&](std::string Name,
-                                     RenderGraphTextureHandle Target,
-                                     RenderGraphTextureHandle Source,
-                                     u32 Mip,
-                                     u32 Face,
-                                     RenderGraphPassExecuteFunction Execute) {
-        Graph.AddPass(
-            std::move(Name),
-            [&](RenderGraph::PassBuilder& Builder) {
-                Builder.WriteOverColorSubresource(Target, Mip, Face);
-                Builder.ReadTexture(Source, rhi::ResourceState::ShaderRead);
-            },
-            std::move(Execute)
-        );
-    };
 
     for (u32 Mip = 0; Mip < ProbeSourceMips; ++Mip) {
         const u32 MipDimension = std::max(1u, Probes.Resolution >> Mip);
         for (u32 Face = 0; Face < ReflectionProbeFaceCount; ++Face) {
-            AddCubeFacePass(
+            Graph.AddPass(
                 "ReflectionProbeSourcePass_" + std::to_string(Mip) + "_" + std::to_string(Face),
-                F.RenderGraphProbeSourceCube,
-                F.RenderGraphProbeCaptureCube,
-                Mip,
-                Face,
-                [this, Face, MipDimension](rhi::CommandList& PassCommand) {
-                    PassCommand.SetFullscreenViewport(MipDimension, MipDimension);
-                    PassCommand.BindGraphicsPipeline(Pipelines.ReflectionProbeCapturePipeline);
+                [&](RenderGraph::PassBuilder& Builder) {
+                    Builder.WriteOverColorSubresource(Probes.SourceCube, Mip, Face);
                     ReflectionProbeCapturePushConstants Push{};
                     Push.Mode = 1u;
                     Push.FaceIndex = Face;
-                    Push.SourceBindless = Probes.CaptureCubeBindless;
+                    Push.SourceBindless = Builder.ReadTexture(Probes.CaptureCube);
                     Push.TargetDimension = MipDimension;
+                    return Push;
+                },
+                [this, MipDimension](rhi::CommandList& PassCommand, const ReflectionProbeCapturePushConstants& Push) {
+                    PassCommand.SetFullscreenViewport(MipDimension, MipDimension);
+                    PassCommand.BindGraphicsPipeline(Pipelines.ReflectionProbeCapturePipeline);
                     PassCommand.PushConstants(Pipelines.ReflectionProbeCapturePipeline, &Push, sizeof(Push), 0);
                     PassCommand.Draw(3, 1, 0, 0);
                 }
@@ -947,46 +859,58 @@ void Renderer::ImplState::AddReflectionProbeFilterPasses(FrameState& F) {
         }
     }
 
-    const u32 SourceBindless = Probes.SourceCubeBindless;
-    const auto BakeExecute = [this, SourceBindless](u32 Mode, u32 Face, u32 Dimension, f32 Roughness) {
-        return [this, SourceBindless, Mode, Face, Dimension, Roughness](rhi::CommandList& PassCommand) {
-            PassCommand.SetFullscreenViewport(Dimension, Dimension);
-            PassCommand.BindGraphicsPipeline(Pipelines.IblCubeBakePipeline);
-            IblBakePushConstants Push{};
-            Push.SunDirectionAndRoughness.w = Roughness;
-            Push.Mode = Mode;
-            Push.FaceIndex = Face;
-            Push.SourceCubeBindless = SourceBindless;
-            Push.SampleCount = ActiveScene.PostProcess.Advanced.SkyLightSampleCount;
-            if (Ibl.BakedSkyTexture != rhi::Device::InvalidBindlessIndex) {
-                Push.SampleCount *= 4u;
-                Push.PanoramaCubeDimension = Probes.Resolution;
+    const auto AddBakePass = [&](std::string Name,
+                                 GraphTexture& Target,
+                                 u32 Mip,
+                                 u32 Face,
+                                 u32 Dimension,
+                                 const IblBakePushConstants& Bake) {
+        Graph.AddPass(
+            std::move(Name),
+            [&](RenderGraph::PassBuilder& Builder) {
+                Builder.WriteOverColorSubresource(Target, Mip, Face);
+                IblBakePushConstants Push = Bake;
+                Push.FaceIndex = Face;
+                Push.SourceCubeBindless = Builder.ReadTexture(Probes.SourceCube);
+                Push.SampleCount = ActiveScene.PostProcess.Advanced.SkyLightSampleCount;
+                if (Ibl.BakedSkyTexture != rhi::Device::InvalidBindlessIndex) {
+                    Push.SampleCount *= 4u;
+                    Push.PanoramaCubeDimension = Probes.Resolution;
+                }
+                return Push;
+            },
+            [this, Dimension](rhi::CommandList& PassCommand, const IblBakePushConstants& Push) {
+                PassCommand.SetFullscreenViewport(Dimension, Dimension);
+                PassCommand.BindGraphicsPipeline(Pipelines.IblCubeBakePipeline);
+                PassCommand.PushConstants(Pipelines.IblCubeBakePipeline, &Push, sizeof(Push), 0);
+                PassCommand.Draw(3, 1, 0, 0);
             }
-            PassCommand.PushConstants(Pipelines.IblCubeBakePipeline, &Push, sizeof(Push), 0);
-            PassCommand.Draw(3, 1, 0, 0);
-        };
+        );
     };
+    IblBakePushConstants IrradianceBake{};
+    IrradianceBake.Mode = 1u;
     for (u32 Face = 0; Face < ReflectionProbeFaceCount; ++Face) {
-        AddCubeFacePass(
+        AddBakePass(
             "ReflectionProbeIrradiancePass_" + std::to_string(Face),
-            F.RenderGraphProbeIrradiance,
-            F.RenderGraphProbeSourceCube,
+            Slot.Irradiance,
             0u,
             Face,
-            BakeExecute(1u, Face, IrradianceCubeDimension, 0.0f)
+            IrradianceCubeDimension,
+            IrradianceBake
         );
     }
     for (u32 Mip = 0; Mip < PrefilterCubeMips; ++Mip) {
-        const u32 MipDimension = std::max(1u, (Probes.Resolution / 2u) >> Mip);
-        const f32 Roughness = static_cast<f32>(Mip) / static_cast<f32>(PrefilterCubeMips - 1u);
+        IblBakePushConstants PrefilterBake{};
+        PrefilterBake.Mode = 2u;
+        PrefilterBake.SunDirectionAndRoughness.w = static_cast<f32>(Mip) / static_cast<f32>(PrefilterCubeMips - 1u);
         for (u32 Face = 0; Face < ReflectionProbeFaceCount; ++Face) {
-            AddCubeFacePass(
+            AddBakePass(
                 "ReflectionProbePrefilterPass_" + std::to_string(Mip) + "_" + std::to_string(Face),
-                F.RenderGraphProbePrefiltered,
-                F.RenderGraphProbeSourceCube,
+                Slot.Prefiltered,
                 Mip,
                 Face,
-                BakeExecute(2u, Face, MipDimension, Roughness)
+                std::max(1u, (Probes.Resolution / 2u) >> Mip),
+                PrefilterBake
             );
         }
     }
@@ -994,30 +918,12 @@ void Renderer::ImplState::AddReflectionProbeFilterPasses(FrameState& F) {
     Graph.AddPass(
         "ReflectionProbeFinishPass",
         [&](RenderGraph::PassBuilder& Builder) {
-            Builder.ReadTexture(F.RenderGraphProbeIrradiance, rhi::ResourceState::ShaderRead);
-            Builder.ReadTexture(F.RenderGraphProbePrefiltered, rhi::ResourceState::ShaderRead);
+            Builder.ReadTexture(Slot.Irradiance);
+            Builder.ReadTexture(Slot.Prefiltered);
             Builder.MarkSideEffect();
         },
         [](rhi::CommandList&) {}
     );
-}
-
-void Renderer::ImplState::StoreReflectionProbeStates(const FrameState& F) {
-    const auto Store = [&](RenderGraphTextureHandle Handle, rhi::ResourceState& State) {
-        if (Handle.IsValid()) {
-            State = Graph.GetFinalTextureState(Handle);
-        }
-    };
-    Store(F.RenderGraphProbeFaceColor, Probes.FaceColorState);
-    Store(F.RenderGraphProbeFaceVelocity, Probes.FaceVelocityState);
-    Store(F.RenderGraphProbeFaceDepth, Probes.FaceDepthState);
-    Store(F.RenderGraphProbeCaptureCube, Probes.CaptureCubeState);
-    Store(F.RenderGraphProbeSourceCube, Probes.SourceCubeState);
-    if (Probes.Capture.Active) {
-        ReflectionProbeSlot& Slot = Probes.Slots[Probes.Capture.SlotIndex];
-        Store(F.RenderGraphProbeIrradiance, Slot.IrradianceState);
-        Store(F.RenderGraphProbePrefiltered, Slot.PrefilteredState);
-    }
 }
 
 }  // namespace plana::render

@@ -138,13 +138,6 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
     u32& RingSlot = F.RingSlot;
     u32& ViewW = F.ViewW;
     u32& ViewH = F.ViewH;
-    RenderGraphTextureHandle& RenderGraphViewportDepth = F.RenderGraphViewportDepth;
-    RenderGraphTextureHandle& RenderGraphHdrColor = F.RenderGraphHdrColor;
-    RenderGraphTextureHandle& RenderGraphVelocity = F.RenderGraphVelocity;
-    RenderGraphTextureHandle& RenderGraphShadowArray = F.RenderGraphShadowArray;
-    RenderGraphTextureHandle& RenderGraphLocalShadowAtlas = F.RenderGraphLocalShadowAtlas;
-    RenderGraphTextureHandle& RenderGraphPrepassDepth = F.RenderGraphPrepassDepth;
-    std::array<RenderGraphTextureHandle, 2>& RenderGraphScreenOcclusion = F.RenderGraphScreenOcclusion;
     RenderGraphBufferHandle& RenderGraphIndirect = F.RenderGraphIndirect;
     RenderGraphBufferHandle& RenderGraphCounts = F.RenderGraphCounts;
     u32& IndirectSliceCapacity = F.IndirectSliceCapacity;
@@ -157,28 +150,29 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
     Graph.AddPass(
         "HdrPbrAndSkyboxPass",
         [&](RenderGraph::PassBuilder& Builder) {
-            Builder.WriteClearedColor(RenderGraphHdrColor, core::Vec4{0.0f, 0.0f, 0.0f, 1.0f});
-            Builder.WriteClearedColor(RenderGraphVelocity, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
-            Builder.WriteClearedDepth(RenderGraphViewportDepth);
-            if (RenderGraphPrepassDepth.IsValid()) {
-                Builder.ReadTexture(RenderGraphPrepassDepth, rhi::ResourceState::ShaderRead);
+            Builder.WriteClearedColor(Targets.HdrSceneColor, core::Vec4{0.0f, 0.0f, 0.0f, 1.0f});
+            Builder.WriteClearedColor(Targets.Velocity, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
+            Builder.WriteClearedDepth(*F.ViewportDepth);
+            if (F.PrepassDepth != nullptr) {
+                Builder.ReadTexture(*F.PrepassDepth);
             }
-            if (F.RenderGraphToonHairDepth.IsValid()) {
-                Builder.ReadTexture(F.RenderGraphToonHairDepth, rhi::ResourceState::ShaderRead);
+            if (F.RunHairDepth) {
+                Builder.ReadTexture(Targets.ToonHairDepth);
             }
-            if (RenderGraphScreenOcclusion[1].IsValid()) {
-                Builder.ReadTexture(RenderGraphScreenOcclusion[1], rhi::ResourceState::ShaderRead);
+            if (F.RunScreenOcclusion) {
+                Builder.ReadTexture(Targets.ScreenOcclusion[1]);
             }
-            if (F.RenderGraphScreenReflection[1].IsValid()) {
-                Builder.ReadTexture(F.RenderGraphScreenReflection[1], rhi::ResourceState::ShaderRead);
+            if (F.RunScreenReflections) {
+                Builder.ReadTexture(Targets.ScreenReflection[1]);
             }
-            Builder.ReadTexture(RenderGraphShadowArray, rhi::ResourceState::ShaderRead);
-            if (RenderGraphLocalShadowAtlas.IsValid()) {
-                Builder.ReadTexture(RenderGraphLocalShadowAtlas, rhi::ResourceState::ShaderRead);
+            Builder.ReadTexture(Shadows.ShadowArray);
+            if (F.LocalShadowAtlas != nullptr) {
+                Builder.ReadTexture(*F.LocalShadowAtlas);
             }
-            if (F.RenderGraphProbeIrradiance.IsValid()) {
-                Builder.ReadTexture(F.RenderGraphProbeIrradiance, rhi::ResourceState::ShaderRead);
-                Builder.ReadTexture(F.RenderGraphProbePrefiltered, rhi::ResourceState::ShaderRead);
+            if (Probes.Capture.Active) {
+                ReflectionProbeSlot& Captured = Probes.Slots[Probes.Capture.SlotIndex];
+                Builder.ReadTexture(Captured.Irradiance);
+                Builder.ReadTexture(Captured.Prefiltered);
             }
             DeclarePbrGeometryReads(F, Builder);
             Builder.ReadBuffer(RenderGraphIndirect, rhi::ResourceState::IndirectArgument);
@@ -293,12 +287,6 @@ void Renderer::ImplState::AddOutlineAndSeeThroughPasses(FrameState& F) {
     u32& RingSlot = F.RingSlot;
     u32& ViewW = F.ViewW;
     u32& ViewH = F.ViewH;
-    RenderGraphTextureHandle& RenderGraphViewportDepth = F.RenderGraphViewportDepth;
-    RenderGraphTextureHandle& RenderGraphHdrColor = F.RenderGraphHdrColor;
-    RenderGraphTextureHandle& RenderGraphVelocity = F.RenderGraphVelocity;
-    RenderGraphTextureHandle& RenderGraphShadowArray = F.RenderGraphShadowArray;
-    RenderGraphTextureHandle& RenderGraphLocalShadowAtlas = F.RenderGraphLocalShadowAtlas;
-    RenderGraphTextureHandle& RenderGraphPrepassDepth = F.RenderGraphPrepassDepth;
     RenderGraphBufferHandle& RenderGraphIndirect = F.RenderGraphIndirect;
     RenderGraphBufferHandle& RenderGraphCounts = F.RenderGraphCounts;
     u32& IndirectSliceCapacity = F.IndirectSliceCapacity;
@@ -308,9 +296,9 @@ void Renderer::ImplState::AddOutlineAndSeeThroughPasses(FrameState& F) {
         Graph.AddPass(
             "CharacterOutlinePass",
             [&](RenderGraph::PassBuilder& Builder) {
-                Builder.WriteOverColor(RenderGraphHdrColor);
-                Builder.WriteOverColor(RenderGraphVelocity);
-                Builder.WriteOverDepth(RenderGraphViewportDepth);
+                Builder.WriteOverColor(Targets.HdrSceneColor);
+                Builder.WriteOverColor(Targets.Velocity);
+                Builder.WriteOverDepth(*F.ViewportDepth);
                 DeclarePbrGeometryReads(F, Builder);
                 Builder.ReadBuffer(RenderGraphIndirect, rhi::ResourceState::IndirectArgument);
                 Builder.ReadBuffer(RenderGraphCounts, rhi::ResourceState::IndirectArgument);
@@ -349,14 +337,14 @@ void Renderer::ImplState::AddOutlineAndSeeThroughPasses(FrameState& F) {
         Graph.AddPass(
             "ToonSeeThroughPass",
             [&](RenderGraph::PassBuilder& Builder) {
-                Builder.WriteOverColor(RenderGraphHdrColor);
-                Builder.WriteOverDepth(RenderGraphPrepassDepth);
-                if (F.RenderGraphToonHairDepth.IsValid()) {
-                    Builder.ReadTexture(F.RenderGraphToonHairDepth, rhi::ResourceState::ShaderRead);
+                Builder.WriteOverColor(Targets.HdrSceneColor);
+                Builder.WriteOverDepth(*F.PrepassDepth);
+                if (F.RunHairDepth) {
+                    Builder.ReadTexture(Targets.ToonHairDepth);
                 }
-                Builder.ReadTexture(RenderGraphShadowArray, rhi::ResourceState::ShaderRead);
-                if (RenderGraphLocalShadowAtlas.IsValid()) {
-                    Builder.ReadTexture(RenderGraphLocalShadowAtlas, rhi::ResourceState::ShaderRead);
+                Builder.ReadTexture(Shadows.ShadowArray);
+                if (F.LocalShadowAtlas != nullptr) {
+                    Builder.ReadTexture(*F.LocalShadowAtlas);
                 }
                 DeclarePbrGeometryReads(F, Builder);
             },
@@ -442,8 +430,7 @@ void Renderer::ImplState::AddTransparentAndParticlePasses(FrameState& F) {
     LastStats.Particles = 0;
     LastStats.ParticleEmitters = 0;
     ParticleGpuState& State = Particles;
-    const u32 DepthBindless = ViewportCompositionMode ? Targets.ViewportDepthBindless : Targets.SceneDepthBindless;
-    const bool DrawParticles = State.FrameEmitterCount > 0u && DepthBindless != rhi::Device::InvalidBindlessIndex;
+    const bool DrawParticles = State.FrameEmitterCount > 0u;
     if (State.FrameEmitterCount > 0u) {
         AddParticleSimulatePass(F);
         LastStats.Particles = State.FrameSlotCount;
@@ -482,17 +469,17 @@ void Renderer::ImplState::AddTransparentSurfacePass(FrameState& F, const std::ve
     Graph.AddPass(
         "HdrTransparentPbrPass",
         [&](RenderGraph::PassBuilder& Builder) {
-            Builder.WriteOverColor(F.RenderGraphHdrColor);
-            Builder.WriteOverDepth(F.RenderGraphViewportDepth);
-            if (F.RenderGraphPrepassDepth.IsValid()) {
-                Builder.ReadTexture(F.RenderGraphPrepassDepth, rhi::ResourceState::ShaderRead);
+            Builder.WriteOverColor(Targets.HdrSceneColor);
+            Builder.WriteOverDepth(*F.ViewportDepth);
+            if (F.PrepassDepth != nullptr) {
+                Builder.ReadTexture(*F.PrepassDepth);
             }
-            if (F.RenderGraphToonHairDepth.IsValid()) {
-                Builder.ReadTexture(F.RenderGraphToonHairDepth, rhi::ResourceState::ShaderRead);
+            if (F.RunHairDepth) {
+                Builder.ReadTexture(Targets.ToonHairDepth);
             }
-            Builder.ReadTexture(F.RenderGraphShadowArray, rhi::ResourceState::ShaderRead);
-            if (F.RenderGraphLocalShadowAtlas.IsValid()) {
-                Builder.ReadTexture(F.RenderGraphLocalShadowAtlas, rhi::ResourceState::ShaderRead);
+            Builder.ReadTexture(Shadows.ShadowArray);
+            if (F.LocalShadowAtlas != nullptr) {
+                Builder.ReadTexture(*F.LocalShadowAtlas);
             }
             DeclarePbrGeometryReads(F, Builder);
         },

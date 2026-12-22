@@ -842,7 +842,9 @@ TEST_CASE(
             {"jsonrpc", "2.0"},
             {"id", 2},
             {"method", "world_query"},
-            {"params", {{"name", "GuardrailTestActor"}, {"include_schemas", true}}},
+            {"params",
+             {{"name", "GuardrailTestActor"},
+              {"schemas", {"CharacterController", "CharacterControllerRuntime", "CharacterMoveInput"}}}},
         });
         REQUIRE(QueryResponse.Contains("result"));
         REQUIRE(QueryResponse["result"]["entities"].Size() == 1u);
@@ -852,7 +854,7 @@ TEST_CASE(
         CHECK(ActorComponents["CharacterControllerRuntime"].Contains("is_grounded"));
         CHECK(ActorComponents["CharacterMoveInput"].Contains("crouch"));
 
-        const plana::core::Json& Schemas = QueryResponse["result"]["component_schemas"];
+        const plana::core::Json& Schemas = QueryResponse["result"]["schemas"];
         CHECK(Schemas["CharacterControllerRuntime"]["properties"]["is_grounded"]["readOnly"] == true);
         CHECK(Schemas["CharacterMoveInput"]["properties"]["crouch"]["readOnly"] == false);
         CHECK(Schemas["CharacterController"]["properties"]["enabled"]["readOnly"] == false);

@@ -6,30 +6,15 @@
 #include "plana/rhi/Device.h"
 
 TEST_CASE("Render Graph v1 schedules passes, culls dead passes, and synthesizes Sync2 barriers", "[render][graph]") {
+    using plana::render::GraphTexture;
     using plana::render::RenderGraph;
     using plana::rhi::ResourceState;
 
     RenderGraph Graph;
-    const auto ColorTarget = Graph.ImportTexture(
-        "SceneColor",
-        plana::rhi::TextureHandle{.Index = 1, .Generation = 1},
-        ResourceState::Undefined
-    );
-    const auto DepthTarget = Graph.ImportTexture(
-        "SceneDepth",
-        plana::rhi::TextureHandle{.Index = 2, .Generation = 1},
-        ResourceState::Undefined
-    );
-    const auto PostColorTarget = Graph.ImportTexture(
-        "PostColor",
-        plana::rhi::TextureHandle{.Index = 4, .Generation = 1},
-        ResourceState::Undefined
-    );
-    const auto DeadTexture = Graph.ImportTexture(
-        "UnusedScratch",
-        plana::rhi::TextureHandle{.Index = 3, .Generation = 1},
-        ResourceState::Undefined
-    );
+    GraphTexture ColorTarget(plana::rhi::TextureHandle{.Index = 1, .Generation = 1});
+    GraphTexture DepthTarget(plana::rhi::TextureHandle{.Index = 2, .Generation = 1});
+    GraphTexture PostColorTarget(plana::rhi::TextureHandle{.Index = 4, .Generation = 1});
+    GraphTexture DeadTexture(plana::rhi::TextureHandle{.Index = 3, .Generation = 1});
     const auto ReadbackBuffer =
         Graph.ImportBuffer("Readback", plana::rhi::BufferHandle{.Index = 1, .Generation = 1}, ResourceState::Undefined);
 
@@ -86,16 +71,8 @@ TEST_CASE("Render Graph v1 schedules passes, culls dead passes, and synthesizes 
     REQUIRE(GraphJson["culled_passes"][0] == "DeadUnusedPass");
 
     RenderGraph CyclicGraph;
-    const auto TextureA = CyclicGraph.ImportTexture(
-        "TextureA",
-        plana::rhi::TextureHandle{.Index = 1, .Generation = 1},
-        ResourceState::Undefined
-    );
-    const auto TextureB = CyclicGraph.ImportTexture(
-        "TextureB",
-        plana::rhi::TextureHandle{.Index = 2, .Generation = 1},
-        ResourceState::Undefined
-    );
+    GraphTexture TextureA(plana::rhi::TextureHandle{.Index = 1, .Generation = 1});
+    GraphTexture TextureB(plana::rhi::TextureHandle{.Index = 2, .Generation = 1});
 
     CyclicGraph.AddPass(
         "PassA",
@@ -125,8 +102,7 @@ TEST_CASE("RenderGraph synthesizes disjoint subresource barriers and merges same
     const plana::rhi::TextureHandle DummyArrayTexture{.Index = 1, .Generation = 1};
     const plana::rhi::BufferHandle DummyBuffer{.Index = 2, .Generation = 1};
 
-    const auto RenderGraphArray =
-        Graph.ImportTexture("ShadowArray", DummyArrayTexture, plana::rhi::ResourceState::Undefined, 1u, 4u);
+    plana::render::GraphTexture RenderGraphArray(DummyArrayTexture, 1u, 4u);
     const auto RenderGraphBuffer =
         Graph.ImportBuffer("ScratchBuffer", DummyBuffer, plana::rhi::ResourceState::Undefined);
 
@@ -159,7 +135,7 @@ TEST_CASE("RenderGraph synthesizes disjoint subresource barriers and merges same
 
     REQUIRE(Graph.Compile());
     REQUIRE(Graph.GetCulledPassCount() == 0u);
-    REQUIRE(Graph.GetFinalTextureState(RenderGraphArray) == plana::rhi::ResourceState::ShaderRead);
+    REQUIRE(RenderGraphArray.GetState() == plana::rhi::ResourceState::ShaderRead);
 
     const plana::core::Json Inspected = Graph.Inspect();
     const auto& Scheduled = Inspected["scheduled_passes"];
