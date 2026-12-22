@@ -532,7 +532,9 @@ bool UndoStack::HasOpenGroup(const EditSource& Source) const {
 
 bool UndoStack::IsHeldByOther(const core::Uuid& Entity, const EditSource& Source) const {
     return std::ranges::any_of(OpenGroups, [&](const OpenGroup& Group) {
-        return Group.Source != Source && std::ranges::contains(Group.HeldEntities, Entity);
+        return Group.Source != Source && std::ranges::any_of(Group.HeldEntities, [&Entity](const core::Uuid& Held) {
+                   return Held == Entity;
+               });
     });
 }
 
