@@ -29,9 +29,10 @@ public:
     void BeginRendering(const RenderingInfo& Info);
     void EndRendering();
 
-    void SetViewportAndScissor(u32 Width, u32 Height, bool FlipViewportY = true);
+    void SetSceneViewport(u32 Width, u32 Height);
+    void SetSceneViewportRect(i32 OffsetX, i32 OffsetY, u32 Width, u32 Height);
+    void SetFullscreenViewport(u32 Width, u32 Height);
     void SetScissorRect(i32 OffsetX, i32 OffsetY, u32 Width, u32 Height);
-    void SetViewportRect(i32 OffsetX, i32 OffsetY, u32 Width, u32 Height, bool FlipViewportY = true);
 
     void BindGraphicsPipeline(GraphicsPipelineHandle Pipeline);
     void BindComputePipeline(ComputePipelineHandle Pipeline);

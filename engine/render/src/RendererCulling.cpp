@@ -391,9 +391,9 @@ void Renderer::ImplState::AddOcclusionCullLatePasses(FrameState& F) {
     Graph.AddPass(
         "DepthStencilPrepassLate",
         [&](RenderGraph::PassBuilder& Builder) {
-            Builder.WriteDepth(F.RenderGraphPrepassDepth, false, 1.0f);
+            Builder.WriteOverDepth(F.RenderGraphPrepassDepth);
             if (F.RenderGraphPrepassNormalRoughness.IsValid()) {
-                Builder.WriteColor(F.RenderGraphPrepassNormalRoughness, false);
+                Builder.WriteOverColor(F.RenderGraphPrepassNormalRoughness);
             }
             DeclarePbrGeometryReads(F, Builder);
             Builder.ReadBuffer(F.RenderGraphIndirect, rhi::ResourceState::IndirectArgument);
@@ -408,7 +408,7 @@ void Renderer::ImplState::AddOcclusionCullLatePasses(FrameState& F) {
          MainViewHasInstances,
          RunSeeThrough,
          PrepassPipelines](rhi::CommandList& PassCommand) {
-            PassCommand.SetViewportAndScissor(ViewW, ViewH, true);
+            PassCommand.SetSceneViewport(ViewW, ViewH);
             PassCommand.BindVertexBuffer(AssetCache.GetVertexBuffer());
             PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer());
             PbrPushConstants Push{};
@@ -475,9 +475,9 @@ void Renderer::ImplState::AddPrepassAndOcclusionPasses(FrameState& F) {
         Graph.AddPass(
             "DepthStencilPrepass",
             [&](RenderGraph::PassBuilder& Builder) {
-                Builder.WriteDepth(RenderGraphPrepassDepth, true, 1.0f);
+                Builder.WriteClearedDepth(RenderGraphPrepassDepth);
                 if (F.RenderGraphPrepassNormalRoughness.IsValid()) {
-                    Builder.WriteColor(F.RenderGraphPrepassNormalRoughness, true, core::Vec4{0.0f, 1.0f, 0.0f, 1.0f});
+                    Builder.WriteClearedColor(F.RenderGraphPrepassNormalRoughness, core::Vec4{0.0f, 1.0f, 0.0f, 1.0f});
                 }
                 DeclarePbrGeometryReads(F, Builder);
                 Builder.ReadBuffer(RenderGraphIndirect, rhi::ResourceState::IndirectArgument);
@@ -496,7 +496,7 @@ void Renderer::ImplState::AddPrepassAndOcclusionPasses(FrameState& F) {
                 if (PbrInstanceCount == 0u) {
                     return;
                 }
-                PassCommand.SetViewportAndScissor(ViewW, ViewH, true);
+                PassCommand.SetSceneViewport(ViewW, ViewH);
                 PassCommand.BindVertexBuffer(AssetCache.GetVertexBuffer());
                 PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer());
 
@@ -586,10 +586,10 @@ void Renderer::ImplState::AddPrepassAndOcclusionPasses(FrameState& F) {
             "ScreenOcclusionPass",
             [&](RenderGraph::PassBuilder& Builder) {
                 Builder.ReadTexture(RenderGraphPrepassDepth, rhi::ResourceState::ShaderRead);
-                Builder.WriteColor(RenderGraphOcclusionRaw, false);
+                Builder.WriteOverColor(RenderGraphOcclusionRaw);
             },
             [this, ViewW, ViewH, OcclusionPush](rhi::CommandList& PassCommand) {
-                PassCommand.SetViewportAndScissor(ViewW, ViewH, false);
+                PassCommand.SetFullscreenViewport(ViewW, ViewH);
                 PassCommand.BindGraphicsPipeline(Pipelines.ScreenOcclusionPipeline);
                 PassCommand.PushConstants(Pipelines.ScreenOcclusionPipeline, &OcclusionPush, sizeof(OcclusionPush), 0);
                 PassCommand.Draw(3, 1, 0, 0);
@@ -601,10 +601,10 @@ void Renderer::ImplState::AddPrepassAndOcclusionPasses(FrameState& F) {
             [&](RenderGraph::PassBuilder& Builder) {
                 Builder.ReadTexture(RenderGraphPrepassDepth, rhi::ResourceState::ShaderRead);
                 Builder.ReadTexture(RenderGraphOcclusionRaw, rhi::ResourceState::ShaderRead);
-                Builder.WriteColor(RenderGraphOcclusion, false);
+                Builder.WriteOverColor(RenderGraphOcclusion);
             },
             [this, ViewW, ViewH, OcclusionPush](rhi::CommandList& PassCommand) {
-                PassCommand.SetViewportAndScissor(ViewW, ViewH, false);
+                PassCommand.SetFullscreenViewport(ViewW, ViewH);
                 PassCommand.BindGraphicsPipeline(Pipelines.ScreenOcclusionDenoisePipeline);
                 PassCommand
                     .PushConstants(Pipelines.ScreenOcclusionDenoisePipeline, &OcclusionPush, sizeof(OcclusionPush), 0);
@@ -630,7 +630,7 @@ void Renderer::ImplState::AddToonHairDepthPass(FrameState& F) {
     Graph.AddPass(
         "ToonHairDepthPass",
         [&](RenderGraph::PassBuilder& Builder) {
-            Builder.WriteDepth(F.RenderGraphToonHairDepth, true, 1.0f);
+            Builder.WriteClearedDepth(F.RenderGraphToonHairDepth);
             DeclarePbrGeometryReads(F, Builder);
             Builder.ReadBuffer(F.RenderGraphIndirect, rhi::ResourceState::IndirectArgument);
             Builder.ReadBuffer(F.RenderGraphCounts, rhi::ResourceState::IndirectArgument);
@@ -639,7 +639,7 @@ void Renderer::ImplState::AddToonHairDepthPass(FrameState& F) {
             if (PbrInstanceCount == 0u) {
                 return;
             }
-            PassCommand.SetViewportAndScissor(ViewW, ViewH, true);
+            PassCommand.SetSceneViewport(ViewW, ViewH);
             PassCommand.BindVertexBuffer(AssetCache.GetVertexBuffer());
             PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer());
 

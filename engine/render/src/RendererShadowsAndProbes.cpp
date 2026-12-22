@@ -226,9 +226,9 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
         Graph.AddPass(
             "CsmShadowPass_" + std::to_string(CascadeIndex),
             [&](RenderGraph::PassBuilder& Builder) {
-                Builder.WriteDepthSubresource(RenderGraphShadowArray, 0, CascadeIndex, true, 1.0f);
+                Builder.WriteClearedDepthSubresource(RenderGraphShadowArray, 0, CascadeIndex);
                 if (CasterMapTarget.IsValid()) {
-                    Builder.WriteColor(CasterMapTarget, true, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
+                    Builder.WriteClearedColor(CasterMapTarget, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
                 }
                 Builder.ReadBuffer(RenderGraphInstances, rhi::ResourceState::ShaderRead);
                 Builder.ReadBuffer(RenderGraphMaterials, rhi::ResourceState::ShaderRead);
@@ -251,7 +251,7 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
                 if (PbrInstanceCount == 0u) {
                     return;
                 }
-                PassCommand.SetViewportAndScissor(ShadowResolution, ShadowResolution, true);
+                PassCommand.SetSceneViewport(ShadowResolution, ShadowResolution);
                 PassCommand.BindGraphicsPipeline(Pipeline);
                 PassCommand.BindVertexBuffer(AssetCache.GetVertexBuffer());
                 PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer());
@@ -297,9 +297,9 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
         Graph.AddPass(
             "LocalShadowAtlasPass",
             [&](RenderGraph::PassBuilder& Builder) {
-                Builder.WriteDepthSubresource(RenderGraphLocalShadowAtlas, 0, 0, true, 1.0f);
+                Builder.WriteClearedDepthSubresource(RenderGraphLocalShadowAtlas, 0, 0);
                 if (F.RenderGraphLocalCasterMap.IsValid()) {
-                    Builder.WriteColor(F.RenderGraphLocalCasterMap, true, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
+                    Builder.WriteClearedColor(F.RenderGraphLocalCasterMap, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
                 }
                 Builder.ReadBuffer(RenderGraphInstances, rhi::ResourceState::ShaderRead);
                 Builder.ReadBuffer(RenderGraphMaterials, rhi::ResourceState::ShaderRead);
@@ -322,13 +322,8 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
                 PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer());
                 for (u32 TileIndex = 0; TileIndex < static_cast<u32>(FrameLocalShadowViews.size()); ++TileIndex) {
                     const LocalShadowView& View = FrameLocalShadowViews[TileIndex];
-                    PassCommand.SetViewportRect(
-                        static_cast<i32>(View.X),
-                        static_cast<i32>(View.Y),
-                        View.Size,
-                        View.Size,
-                        true
-                    );
+                    PassCommand
+                        .SetSceneViewportRect(static_cast<i32>(View.X), static_cast<i32>(View.Y), View.Size, View.Size);
                     ShadowPushConstants Push{};
                     Push.LightViewProj = View.ViewProj;
                     Push.InstanceBufferBindless = FrameBuffers.InstanceBindless[RingSlot];
@@ -409,7 +404,7 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(
                     }
                 );
                 BakeCommand.BeginRendering(Info);
-                BakeCommand.SetViewportAndScissor(MipDimension, MipDimension, false);
+                BakeCommand.SetFullscreenViewport(MipDimension, MipDimension);
 
                 IblBakePushConstants Push{};
                 Push.SunDirectionAndRoughness = core::Vec4{SafeSunDirection, 0.0f};
@@ -452,7 +447,7 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(
                 }
             );
             BakeCommand.BeginRendering(Info);
-            BakeCommand.SetViewportAndScissor(IrradianceCubeDimension, IrradianceCubeDimension, false);
+            BakeCommand.SetFullscreenViewport(IrradianceCubeDimension, IrradianceCubeDimension);
 
             IblBakePushConstants Push{};
             Push.Mode = 1;
@@ -494,7 +489,7 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(
                     }
                 );
                 BakeCommand.BeginRendering(Info);
-                BakeCommand.SetViewportAndScissor(MipDimension, MipDimension, false);
+                BakeCommand.SetFullscreenViewport(MipDimension, MipDimension);
 
                 IblBakePushConstants Push{};
                 Push.SunDirectionAndRoughness = core::Vec4{SafeSunDirection, Roughness};
@@ -531,7 +526,7 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(
                 }
             );
             BakeCommand.BeginRendering(LutInfo);
-            BakeCommand.SetViewportAndScissor(BrdfLutDimension, BrdfLutDimension, false);
+            BakeCommand.SetFullscreenViewport(BrdfLutDimension, BrdfLutDimension);
             BakeCommand.BindGraphicsPipeline(Pipelines.IblBrdfLutPipeline);
 
             IblBakePushConstants Push{};
@@ -827,9 +822,9 @@ void Renderer::ImplState::AddReflectionProbeCapturePasses(FrameState& F) {
         Graph.AddPass(
             "ReflectionProbeFacePass_" + std::to_string(Face),
             [&](RenderGraph::PassBuilder& Builder) {
-                Builder.WriteColor(F.RenderGraphProbeFaceColor, true, core::Vec4{0.0f, 0.0f, 0.0f, 1.0f});
-                Builder.WriteColor(F.RenderGraphProbeFaceVelocity, true, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
-                Builder.WriteDepth(F.RenderGraphProbeFaceDepth, true, 1.0f);
+                Builder.WriteClearedColor(F.RenderGraphProbeFaceColor, core::Vec4{0.0f, 0.0f, 0.0f, 1.0f});
+                Builder.WriteClearedColor(F.RenderGraphProbeFaceVelocity, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
+                Builder.WriteClearedDepth(F.RenderGraphProbeFaceDepth);
                 Builder.ReadTexture(F.RenderGraphShadowArray, rhi::ResourceState::ShaderRead);
                 if (F.RenderGraphLocalShadowAtlas.IsValid()) {
                     Builder.ReadTexture(F.RenderGraphLocalShadowAtlas, rhi::ResourceState::ShaderRead);
@@ -841,7 +836,7 @@ void Renderer::ImplState::AddReflectionProbeCapturePasses(FrameState& F) {
             [this, RingSlot, Face, FaceGlobalsBindless, PbrInstanceCount, IndirectSliceCapacity](
                 rhi::CommandList& PassCommand
             ) {
-                PassCommand.SetViewportAndScissor(Probes.Resolution, Probes.Resolution, true);
+                PassCommand.SetSceneViewport(Probes.Resolution, Probes.Resolution);
                 if (PbrInstanceCount > 0u) {
                     PassCommand.BindVertexBuffer(AssetCache.GetVertexBuffer());
                     PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer());
@@ -863,7 +858,7 @@ void Renderer::ImplState::AddReflectionProbeCapturePasses(FrameState& F) {
                     ++LastStats.DrawCalls;
                     LastStats.IndirectDrawMaxCount += PbrInstanceCount;
                 }
-                PassCommand.SetViewportAndScissor(Probes.Resolution, Probes.Resolution, false);
+                PassCommand.SetFullscreenViewport(Probes.Resolution, Probes.Resolution);
                 PassCommand.BindGraphicsPipeline(Pipelines.SkyboxPipeline);
                 SkyboxPushConstants SkyPush{};
                 SkyPush.GlobalsBufferBindless = FaceGlobalsBindless;
@@ -877,11 +872,11 @@ void Renderer::ImplState::AddReflectionProbeCapturePasses(FrameState& F) {
         Graph.AddPass(
             "ReflectionProbeCopyPass_" + std::to_string(Face),
             [&](RenderGraph::PassBuilder& Builder) {
-                Builder.WriteColorSubresource(F.RenderGraphProbeCaptureCube, 0u, Face, false);
+                Builder.WriteOverColorSubresource(F.RenderGraphProbeCaptureCube, 0u, Face);
                 Builder.ReadTexture(F.RenderGraphProbeFaceColor, rhi::ResourceState::ShaderRead);
             },
             [this, Face, RotationViewProj](rhi::CommandList& PassCommand) {
-                PassCommand.SetViewportAndScissor(Probes.Resolution, Probes.Resolution, false);
+                PassCommand.SetFullscreenViewport(Probes.Resolution, Probes.Resolution);
                 PassCommand.BindGraphicsPipeline(Pipelines.ReflectionProbeCapturePipeline);
                 ReflectionProbeCapturePushConstants Push{};
                 Push.FaceViewProj = RotationViewProj;
@@ -921,7 +916,7 @@ void Renderer::ImplState::AddReflectionProbeFilterPasses(FrameState& F) {
         Graph.AddPass(
             std::move(Name),
             [&](RenderGraph::PassBuilder& Builder) {
-                Builder.WriteColorSubresource(Target, Mip, Face, false);
+                Builder.WriteOverColorSubresource(Target, Mip, Face);
                 Builder.ReadTexture(Source, rhi::ResourceState::ShaderRead);
             },
             std::move(Execute)
@@ -938,7 +933,7 @@ void Renderer::ImplState::AddReflectionProbeFilterPasses(FrameState& F) {
                 Mip,
                 Face,
                 [this, Face, MipDimension](rhi::CommandList& PassCommand) {
-                    PassCommand.SetViewportAndScissor(MipDimension, MipDimension, false);
+                    PassCommand.SetFullscreenViewport(MipDimension, MipDimension);
                     PassCommand.BindGraphicsPipeline(Pipelines.ReflectionProbeCapturePipeline);
                     ReflectionProbeCapturePushConstants Push{};
                     Push.Mode = 1u;
@@ -955,7 +950,7 @@ void Renderer::ImplState::AddReflectionProbeFilterPasses(FrameState& F) {
     const u32 SourceBindless = Probes.SourceCubeBindless;
     const auto BakeExecute = [this, SourceBindless](u32 Mode, u32 Face, u32 Dimension, f32 Roughness) {
         return [this, SourceBindless, Mode, Face, Dimension, Roughness](rhi::CommandList& PassCommand) {
-            PassCommand.SetViewportAndScissor(Dimension, Dimension, false);
+            PassCommand.SetFullscreenViewport(Dimension, Dimension);
             PassCommand.BindGraphicsPipeline(Pipelines.IblCubeBakePipeline);
             IblBakePushConstants Push{};
             Push.SunDirectionAndRoughness.w = Roughness;

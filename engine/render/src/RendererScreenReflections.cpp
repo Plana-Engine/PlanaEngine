@@ -127,10 +127,10 @@ void Renderer::ImplState::AddScreenReflectionPasses(FrameState& F) {
             Builder.ReadTexture(F.RenderGraphPrepassNormalRoughness, rhi::ResourceState::ShaderRead);
             Builder.ReadTexture(RenderGraphHistory, rhi::ResourceState::ShaderRead);
             Builder.ReadBuffer(F.RenderGraphGlobals, rhi::ResourceState::ShaderRead);
-            Builder.WriteColor(RenderGraphRaw, false);
+            Builder.WriteOverColor(RenderGraphRaw);
         },
         [this, OutputW, OutputH, Push](rhi::CommandList& PassCommand) {
-            PassCommand.SetViewportAndScissor(OutputW, OutputH, false);
+            PassCommand.SetFullscreenViewport(OutputW, OutputH);
             PassCommand.BindGraphicsPipeline(Pipelines.ScreenReflectionTracePipeline);
             PassCommand.PushConstants(Pipelines.ScreenReflectionTracePipeline, &Push, sizeof(Push), 0);
             PassCommand.Draw(3, 1, 0, 0);
@@ -143,10 +143,10 @@ void Renderer::ImplState::AddScreenReflectionPasses(FrameState& F) {
             Builder.ReadTexture(F.RenderGraphPrepassDepth, rhi::ResourceState::ShaderRead);
             Builder.ReadTexture(F.RenderGraphPrepassNormalRoughness, rhi::ResourceState::ShaderRead);
             Builder.ReadTexture(RenderGraphRaw, rhi::ResourceState::ShaderRead);
-            Builder.WriteColor(RenderGraphResolved, false);
+            Builder.WriteOverColor(RenderGraphResolved);
         },
         [this, OutputW, OutputH, Push](rhi::CommandList& PassCommand) {
-            PassCommand.SetViewportAndScissor(OutputW, OutputH, false);
+            PassCommand.SetFullscreenViewport(OutputW, OutputH);
             PassCommand.BindGraphicsPipeline(Pipelines.ScreenReflectionResolvePipeline);
             PassCommand.PushConstants(Pipelines.ScreenReflectionResolvePipeline, &Push, sizeof(Push), 0);
             PassCommand.Draw(3, 1, 0, 0);

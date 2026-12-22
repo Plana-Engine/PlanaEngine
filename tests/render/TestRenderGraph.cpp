@@ -36,7 +36,7 @@ TEST_CASE("Render Graph v1 schedules passes, culls dead passes, and synthesizes 
     Graph.AddPass(
         "DeadUnusedPass",
         [&](RenderGraph::PassBuilder& Builder) {
-            Builder.WriteColor(DeadTexture, true);
+            Builder.WriteClearedColor(DeadTexture, plana::core::Vec4{0.0f});
         },
         [](plana::rhi::CommandList&) {}
     );
@@ -44,8 +44,8 @@ TEST_CASE("Render Graph v1 schedules passes, culls dead passes, and synthesizes 
     Graph.AddPass(
         "BaseOpaquePass",
         [&](RenderGraph::PassBuilder& Builder) {
-            Builder.WriteColor(ColorTarget, true);
-            Builder.WriteDepth(DepthTarget, true);
+            Builder.WriteClearedColor(ColorTarget, plana::core::Vec4{0.0f});
+            Builder.WriteClearedDepth(DepthTarget);
         },
         [](plana::rhi::CommandList&) {}
     );
@@ -55,7 +55,7 @@ TEST_CASE("Render Graph v1 schedules passes, culls dead passes, and synthesizes 
         [&](RenderGraph::PassBuilder& Builder) {
             Builder.ReadTexture(ColorTarget, ResourceState::ShaderRead);
             Builder.ReadTexture(DepthTarget, ResourceState::DepthAttachmentRead);
-            Builder.WriteColor(PostColorTarget, true);
+            Builder.WriteClearedColor(PostColorTarget, plana::core::Vec4{0.0f});
         },
         [](plana::rhi::CommandList&) {}
     );
@@ -101,7 +101,7 @@ TEST_CASE("Render Graph v1 schedules passes, culls dead passes, and synthesizes 
         "PassA",
         [&](RenderGraph::PassBuilder& Builder) {
             Builder.ReadTexture(TextureB);
-            Builder.WriteColor(TextureA);
+            Builder.WriteClearedColor(TextureA, plana::core::Vec4{0.0f});
             Builder.MarkSideEffect();
         },
         [](plana::rhi::CommandList&) {}
@@ -111,7 +111,7 @@ TEST_CASE("Render Graph v1 schedules passes, culls dead passes, and synthesizes 
         "PassB",
         [&](RenderGraph::PassBuilder& Builder) {
             Builder.ReadTexture(TextureA);
-            Builder.WriteColor(TextureB);
+            Builder.WriteClearedColor(TextureB, plana::core::Vec4{0.0f});
             Builder.MarkSideEffect();
         },
         [](plana::rhi::CommandList&) {}
@@ -133,7 +133,7 @@ TEST_CASE("RenderGraph synthesizes disjoint subresource barriers and merges same
     Graph.AddPass(
         "WriteLayer0",
         [&](plana::render::RenderGraph::PassBuilder& Builder) {
-            Builder.WriteDepthSubresource(RenderGraphArray, 0u, 0u, true, 1.0f);
+            Builder.WriteClearedDepthSubresource(RenderGraphArray, 0u, 0u);
         },
         [](plana::rhi::CommandList&) {}
     );
@@ -141,7 +141,7 @@ TEST_CASE("RenderGraph synthesizes disjoint subresource barriers and merges same
     Graph.AddPass(
         "WriteLayer1",
         [&](plana::render::RenderGraph::PassBuilder& Builder) {
-            Builder.WriteDepthSubresource(RenderGraphArray, 0u, 1u, true, 1.0f);
+            Builder.WriteClearedDepthSubresource(RenderGraphArray, 0u, 1u);
         },
         [](plana::rhi::CommandList&) {}
     );

@@ -254,7 +254,7 @@ void Renderer::ImplState::AddVolumetricFogPasses(FrameState& F) {
         Graph.AddPass(
             "FogApplyPass",
             [&](RenderGraph::PassBuilder& Builder) {
-                Builder.WriteColor(RenderGraphHdrColor, false);
+                Builder.WriteOverColor(RenderGraphHdrColor);
                 Builder.ReadTexture(RenderGraphViewportDepth, rhi::ResourceState::ShaderRead);
                 Builder.ReadTexture(RenderGraphShadowArray, rhi::ResourceState::ShaderRead);
                 if (RenderGraphLocalShadowAtlas.IsValid()) {
@@ -265,7 +265,7 @@ void Renderer::ImplState::AddVolumetricFogPasses(FrameState& F) {
                 Builder.ReadBuffer(RenderGraphFogIntegrated, rhi::ResourceState::ShaderRead);
             },
             [this, FogPush, ViewW, ViewH](rhi::CommandList& PassCommand) {
-                PassCommand.SetViewportAndScissor(ViewW, ViewH, false);
+                PassCommand.SetFullscreenViewport(ViewW, ViewH);
                 PassCommand.BindGraphicsPipeline(Pipelines.FogApplyPipeline);
                 PassCommand.PushConstants(Pipelines.FogApplyPipeline, &FogPush, sizeof(FogPush), 0);
                 PassCommand.Draw(3, 1, 0, 0);

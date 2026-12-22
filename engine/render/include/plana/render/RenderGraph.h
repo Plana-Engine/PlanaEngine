@@ -33,6 +33,10 @@ struct RenderGraphBufferHandle {
 using RenderGraphPassExecuteFunction = std::function<void(rhi::CommandList&)>;
 
 class RenderGraph {
+    struct TextureAccess;
+    struct ColorAttachmentBinding;
+    struct DepthAttachmentBinding;
+
 public:
     class PassBuilder {
     public:
@@ -40,27 +44,13 @@ public:
             : PassIndex(InPassIndex)
             , Graph(InGraph) {}
 
-        void WriteColor(
-            RenderGraphTextureHandle Target,
-            bool LoadClear = true,
-            core::Vec4 ClearColor = core::Vec4{0.04f, 0.05f, 0.08f, 1.0f}
-        );
-        void WriteColorSubresource(
-            RenderGraphTextureHandle Target,
-            u32 MipLevel,
-            u32 ArrayLayer,
-            bool LoadClear = true,
-            core::Vec4 ClearColor = core::Vec4{0.0f, 0.0f, 0.0f, 1.0f}
-        );
+        void WriteClearedColor(RenderGraphTextureHandle Target, core::Vec4 ClearColor);
+        void WriteOverColor(RenderGraphTextureHandle Target);
+        void WriteOverColorSubresource(RenderGraphTextureHandle Target, u32 MipLevel, u32 ArrayLayer);
 
-        void WriteDepth(RenderGraphTextureHandle Target, bool LoadClear = true, f32 ClearDepth = 1.0f);
-        void WriteDepthSubresource(
-            RenderGraphTextureHandle Target,
-            u32 MipLevel,
-            u32 ArrayLayer,
-            bool LoadClear = true,
-            f32 ClearDepth = 1.0f
-        );
+        void WriteClearedDepth(RenderGraphTextureHandle Target);
+        void WriteOverDepth(RenderGraphTextureHandle Target);
+        void WriteClearedDepthSubresource(RenderGraphTextureHandle Target, u32 MipLevel, u32 ArrayLayer);
 
         void ReadTexture(
             RenderGraphTextureHandle Texture,
@@ -74,6 +64,10 @@ public:
         void MarkSideEffect() noexcept;
 
     private:
+        void AddColorAttachment(const ColorAttachmentBinding& Binding);
+        void AddDepthAttachment(const DepthAttachmentBinding& Binding);
+        void AddAttachmentAccess(const TextureAccess& Access);
+
         u32 PassIndex = 0;
         RenderGraph& Graph;
     };

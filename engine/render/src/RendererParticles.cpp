@@ -677,13 +677,14 @@ void Renderer::ImplState::AddParticleDrawPass(FrameState& F, u32 Run, bool First
     Graph.AddPass(
         "ParticlePass",
         [&](RenderGraph::PassBuilder& Builder) {
-            Builder.WriteColor(F.RenderGraphHdrColor, false);
-            Builder.WriteColor(F.RenderGraphParticleReactive, FirstParticlePass, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
-            Builder.WriteColor(
-                F.RenderGraphParticleRefractionShift,
-                FirstParticlePass,
-                core::Vec4{0.0f, 0.0f, 0.0f, 0.0f}
-            );
+            Builder.WriteOverColor(F.RenderGraphHdrColor);
+            if (FirstParticlePass) {
+                Builder.WriteClearedColor(F.RenderGraphParticleReactive, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
+                Builder.WriteClearedColor(F.RenderGraphParticleRefractionShift, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
+            } else {
+                Builder.WriteOverColor(F.RenderGraphParticleReactive);
+                Builder.WriteOverColor(F.RenderGraphParticleRefractionShift);
+            }
             Builder.ReadTexture(F.RenderGraphViewportDepth, rhi::ResourceState::ShaderRead);
             Builder.ReadBuffer(F.RenderGraphGlobals, rhi::ResourceState::ShaderRead);
             Builder.ReadBuffer(F.RenderGraphParticleSprites, rhi::ResourceState::ShaderRead);
@@ -695,7 +696,7 @@ void Renderer::ImplState::AddParticleDrawPass(FrameState& F, u32 Run, bool First
             }
         },
         [this, Push, ViewW, ViewH](rhi::CommandList& PassCommand) {
-            PassCommand.SetViewportAndScissor(ViewW, ViewH, true);
+            PassCommand.SetSceneViewport(ViewW, ViewH);
             PassCommand.BindGraphicsPipeline(Pipelines.ParticlePipeline);
             PassCommand.PushConstants(Pipelines.ParticlePipeline, &Push, sizeof(Push), 0);
             PassCommand.Draw(Push.SlotCount * 6u, 1, 0, 0);
@@ -718,10 +719,10 @@ void Renderer::ImplState::AddParticleRefractionPass(FrameState& F) {
         [&](RenderGraph::PassBuilder& Builder) {
             Builder.ReadTexture(F.RenderGraphHdrColor, rhi::ResourceState::ShaderRead);
             Builder.ReadTexture(F.RenderGraphParticleRefractionShift, rhi::ResourceState::ShaderRead);
-            Builder.WriteColor(F.RenderGraphRefractedHdr, false);
+            Builder.WriteOverColor(F.RenderGraphRefractedHdr);
         },
         [this, Push, ViewW, ViewH](rhi::CommandList& PassCommand) {
-            PassCommand.SetViewportAndScissor(ViewW, ViewH, false);
+            PassCommand.SetFullscreenViewport(ViewW, ViewH);
             PassCommand.BindGraphicsPipeline(Pipelines.ParticleRefractionPipeline);
             PassCommand.PushConstants(Pipelines.ParticleRefractionPipeline, &Push, sizeof(Push), 0);
             PassCommand.Draw(3, 1, 0, 0);
