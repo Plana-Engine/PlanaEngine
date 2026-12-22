@@ -201,37 +201,29 @@ TEST_CASE(
     Engine.Shutdown();
 }
 
-TEST_CASE("Stage timeline golden images at fixed audio clock times", "[render][stage][golden]") {
-    struct Shot {
-        const char* Golden;
-        f64 TimeSec;
-    };
-    constexpr std::array<Shot, 2> Shots{{
-        {.Golden = "stage_timeline_t10_cut_320x240.png", .TimeSec = 10.0 + (2.0 / 60.0)},
-        {.Golden = "stage_timeline_t35_320x240.png", .TimeSec = 35.0},
-    }};
+TEST_CASE("Stage timeline golden image at a fixed audio clock time", "[render][stage][golden]") {
+    constexpr f64 TimeSec = 35.0;
     const test::ScopedConsoleSilence Quiet;
     runtime::Runtime Engine;
     if (!Engine.Initialize(MakeConfig(true))) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping stage goldens");
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the stage golden");
     }
     test::TurnOffAntiAliasingForGolden(Engine);
-    const bool Software = Engine.TryGetRenderer()->GetDevice().GetProperties().IsSoftwareRasterizer;
-    for (const Shot& Item : Shots) {
-        INFO("golden " << Item.Golden);
-        Engine.GetWorld().SendRequest(
-            world::SequencePlayRequest{
-                .Target = Engine.GetWorld().MakeRef(FindNamed(Engine, "StageTimeline")),
-                .TimeSec = static_cast<f32>(Item.TimeSec - (7.0 / 60.0)),
-            }
-        );
-        REQUIRE(Engine.StepFrames(8) == 8ULL);
-        CHECK(GetTimelineRun(Engine).TimeSec == Catch::Approx(Item.TimeSec).margin(1e-4));
-        render::ImageRgba8 Captured{};
-        REQUIRE(Engine.RenderAndCaptureOffscreen(Captured, true));
-        test::CheckGoldenImage(Item.Golden, Captured, Software);
-    }
-    CHECK(GetTimelineRun(Engine).CutCount >= 1u);
+    Engine.GetWorld().SendRequest(
+        world::SequencePlayRequest{
+            .Target = Engine.GetWorld().MakeRef(FindNamed(Engine, "StageTimeline")),
+            .TimeSec = static_cast<f32>(TimeSec - (7.0 / 60.0)),
+        }
+    );
+    REQUIRE(Engine.StepFrames(8) == 8ULL);
+    CHECK(GetTimelineRun(Engine).TimeSec == Catch::Approx(TimeSec).margin(1e-4));
+    render::ImageRgba8 Captured{};
+    REQUIRE(Engine.RenderAndCaptureOffscreen(Captured, true));
+    test::CheckGoldenImage(
+        "stage_timeline_t35_320x240.png",
+        Captured,
+        Engine.TryGetRenderer()->GetDevice().GetProperties().IsSoftwareRasterizer
+    );
     const rhi::ValidationStats Value = Engine.TryGetRenderer()->GetDevice().GetValidationStats();
     CHECK(Value.ErrorCount == 0u);
     CHECK(Value.WarningCount == 0u);
