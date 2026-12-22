@@ -1182,8 +1182,8 @@ TEST_CASE("A tilted cylinder collider is drawn around its own axis", "[physics][
     );
     auto& Collider = SimWorld.AddOrReplace<physics::ColliderComponent>(Pipe);
     Collider.Shape = physics::ColliderShapeKind::Cylinder;
-    Collider.Radius = 0.5f;
-    Collider.HalfHeight = 1.0f;
+    Collider.RadiusM = 0.5f;
+    Collider.HalfHeightM = 1.0f;
     plana::test::SyncPhysicsFromWorld(Physics, SimWorld, 1.0 / 60.0);
 
     physics::PhysicsDebugDrawSettings DebugSettings{};
