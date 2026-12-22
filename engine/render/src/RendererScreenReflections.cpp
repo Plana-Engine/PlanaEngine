@@ -21,27 +21,26 @@ bool Renderer::ImplState::EnsureScreenReflectionTargets(u32 Width, u32 Height) {
     Width = std::max(1u, Width);
     Height = std::max(1u, Height);
     if (Targets.ScreenReflectionWidth == Width && Targets.ScreenReflectionHeight == Height &&
-        Targets.ScreenReflectionBindless[0] != rhi::Device::InvalidBindlessIndex &&
-        Targets.ScreenReflectionBindless[1] != rhi::Device::InvalidBindlessIndex) {
+        Targets.ScreenReflection[0].IsValid() && Targets.ScreenReflection[1].IsValid()) {
         return true;
     }
     DestroyScreenReflectionTargets();
     for (u32 Index = 0; Index < 2u; ++Index) {
-        Targets.ScreenReflection[Index] = RhiDevice.CreateTexture(
+        const bool Created = Targets.ScreenReflection[Index].Create(
+            RhiDevice,
             rhi::TextureDescription{
                 .Width = Width,
                 .Height = Height,
                 .PixelFormat = ScreenReflectionFormat,
                 .Usage = rhi::TextureUsage::ColorAttachment | rhi::TextureUsage::Sampled,
                 .DebugName = (Index == 0u) ? "ScreenReflectionRawTarget" : "ScreenReflectionTarget",
-            }
+            },
+            LinearClampSampler
         );
-        if (!Targets.ScreenReflection[Index].IsValid()) {
+        if (!Created) {
             DestroyScreenReflectionTargets();
             return false;
         }
-        Targets.ScreenReflectionBindless[Index] =
-            RhiDevice.RegisterBindlessTexture(Targets.ScreenReflection[Index], LinearClampSampler);
     }
     Targets.ScreenReflectionWidth = Width;
     Targets.ScreenReflectionHeight = Height;
@@ -49,9 +48,8 @@ bool Renderer::ImplState::EnsureScreenReflectionTargets(u32 Width, u32 Height) {
 }
 
 void Renderer::ImplState::DestroyScreenReflectionTargets() {
-    for (u32 Index = 0; Index < 2u; ++Index) {
-        UnregisterAndDestroyTexture(Targets.ScreenReflection[Index], Targets.ScreenReflectionBindless[Index]);
-        Targets.ScreenReflectionStates[Index] = rhi::ResourceState::Undefined;
+    for (GraphTexture& Target : Targets.ScreenReflection) {
+        Target.Destroy(RhiDevice);
     }
     Targets.ScreenReflectionWidth = 0;
     Targets.ScreenReflectionHeight = 0;
@@ -68,68 +66,51 @@ void Renderer::ImplState::AddScreenReflectionPasses(FrameState& F) {
     const CameraData& Camera = F.Camera;
 
     const u32 PreviousIndex = 1u - static_cast<u32>(RenderedFrames % 2ULL);
-    F.RenderGraphTaaPrevious = Graph.ImportTexture(
-        "TaaHistoryPrevious",
-        Targets.TaaHistory[PreviousIndex],
-        Targets.TaaHistoryStates[PreviousIndex]
-    );
-    for (u32 Index = 0; Index < 2u; ++Index) {
-        F.RenderGraphScreenReflection[Index] = Graph.ImportTexture(
-            (Index == 0u) ? "ScreenReflectionRaw" : "ScreenReflection",
-            Targets.ScreenReflection[Index],
-            Targets.ScreenReflectionStates[Index]
-        );
-    }
     LastStats.ScreenReflectionsRendered = true;
 
-    ScreenReflectionPushConstants Push{};
-    Push.GlobalsBindless = FrameBuffers.GlobalsBindless[F.RingSlot];
-    Push.DepthBindless = Targets.PrepassDepthBindless;
-    Push.NormalRoughnessBindless = Targets.PrepassNormalRoughnessBindless;
-    Push.HistoryBindless = Targets.TaaHistoryBindless[PreviousIndex];
-    Push.SourceBindless = Targets.ScreenReflectionBindless[0];
-    Push.StepCount = Shape.StepCount;
-    Push.NoiseFrame = static_cast<u32>(TemporalFrame() % 64ULL);
-    Push.MaxRoughness = std::clamp(ReflectionConfig.MaxRoughness, 0.0f, 1.0f);
-    Push.DepthInverseResolution =
+    ScreenReflectionPushConstants Shared{};
+    Shared.GlobalsBindless = FrameBuffers.GlobalsBindless[F.RingSlot];
+    Shared.StepCount = Shape.StepCount;
+    Shared.NoiseFrame = static_cast<u32>(TemporalFrame() % 64ULL);
+    Shared.MaxRoughness = std::clamp(ReflectionConfig.MaxRoughness, 0.0f, 1.0f);
+    Shared.DepthInverseResolution =
         core::Vec2{1.0f / static_cast<f32>(std::max(1u, F.ViewW)), 1.0f / static_cast<f32>(std::max(1u, F.ViewH))};
-    Push.OutputInverseResolution =
+    Shared.OutputInverseResolution =
         core::Vec2{1.0f / static_cast<f32>(std::max(1u, OutputW)), 1.0f / static_cast<f32>(std::max(1u, OutputH))};
-    Push.NearPlane = Camera.NearPlane;
-    Push.FarPlane = Camera.FarPlane;
+    Shared.NearPlane = Camera.NearPlane;
+    Shared.FarPlane = Camera.FarPlane;
     const ViewShape View = Camera.ComputeViewShape();
-    Push.HalfSlopeX = View.HalfSlope.x;
-    Push.HalfSlopeY = View.HalfSlope.y;
-    Push.HalfOffsetX = View.HalfOffset.x;
-    Push.HalfOffsetY = View.HalfOffset.y;
-    Push.Orthographic = Camera.Orthographic ? 1u : 0u;
-    Push.MaxDistanceM = std::max(ReflectionConfig.MaxDistanceM, 0.0f);
-    Push.ThicknessM = std::max(ReflectionConfig.ThicknessM, 0.0f);
-    Push.JitterNdc = F.ScreenJitterNdc;
-    Push.CameraOriginDelta = core::Vec4{
+    Shared.HalfSlopeX = View.HalfSlope.x;
+    Shared.HalfSlopeY = View.HalfSlope.y;
+    Shared.HalfOffsetX = View.HalfOffset.x;
+    Shared.HalfOffsetY = View.HalfOffset.y;
+    Shared.Orthographic = Camera.Orthographic ? 1u : 0u;
+    Shared.MaxDistanceM = std::max(ReflectionConfig.MaxDistanceM, 0.0f);
+    Shared.ThicknessM = std::max(ReflectionConfig.ThicknessM, 0.0f);
+    Shared.JitterNdc = F.ScreenJitterNdc;
+    Shared.CameraOriginDelta = core::Vec4{
         static_cast<f32>(Camera.WorldOrigin.X - CameraHistory.PreviousCameraOrigin.X),
         static_cast<f32>(Camera.WorldOrigin.Y - CameraHistory.PreviousCameraOrigin.Y),
         static_cast<f32>(Camera.WorldOrigin.Z - CameraHistory.PreviousCameraOrigin.Z),
         0.0f,
     };
     const RenderAdvancedSettings& Advanced = ActiveScene.PostProcess.Advanced;
-    Push.RefineStepCount = std::min(Advanced.ScreenReflectionRefineSteps, 16u);
-    Push.ScreenEdgeFade = std::max(Advanced.ScreenReflectionEdgeFadeFraction, 0.001f);
-    Push.ThicknessPerM = Advanced.ScreenReflectionThicknessPerM;
+    Shared.RefineStepCount = std::min(Advanced.ScreenReflectionRefineSteps, 16u);
+    Shared.ScreenEdgeFade = std::max(Advanced.ScreenReflectionEdgeFadeFraction, 0.001f);
+    Shared.ThicknessPerM = Advanced.ScreenReflectionThicknessPerM;
 
-    const RenderGraphTextureHandle RenderGraphRaw = F.RenderGraphScreenReflection[0];
-    const RenderGraphTextureHandle RenderGraphResolved = F.RenderGraphScreenReflection[1];
-    const RenderGraphTextureHandle RenderGraphHistory = F.RenderGraphTaaPrevious;
     Graph.AddPass(
         "ScreenReflectionTracePass",
         [&](RenderGraph::PassBuilder& Builder) {
-            Builder.ReadTexture(F.RenderGraphPrepassDepth, rhi::ResourceState::ShaderRead);
-            Builder.ReadTexture(F.RenderGraphPrepassNormalRoughness, rhi::ResourceState::ShaderRead);
-            Builder.ReadTexture(RenderGraphHistory, rhi::ResourceState::ShaderRead);
+            ScreenReflectionPushConstants Push = Shared;
+            Push.DepthBindless = Builder.ReadTexture(*F.PrepassDepth);
+            Push.NormalRoughnessBindless = Builder.ReadTexture(Targets.PrepassNormalRoughness);
+            Push.HistoryBindless = Builder.ReadTexture(Targets.TaaHistory[PreviousIndex]);
             Builder.ReadBuffer(F.RenderGraphGlobals, rhi::ResourceState::ShaderRead);
-            Builder.WriteColor(RenderGraphRaw, false);
+            Builder.WriteColor(Targets.ScreenReflection[0], false);
+            return Push;
         },
-        [this, OutputW, OutputH, Push](rhi::CommandList& PassCommand) {
+        [this, OutputW, OutputH](rhi::CommandList& PassCommand, const ScreenReflectionPushConstants& Push) {
             PassCommand.SetViewportAndScissor(OutputW, OutputH, false);
             PassCommand.BindGraphicsPipeline(Pipelines.ScreenReflectionTracePipeline);
             PassCommand.PushConstants(Pipelines.ScreenReflectionTracePipeline, &Push, sizeof(Push), 0);
@@ -140,12 +121,14 @@ void Renderer::ImplState::AddScreenReflectionPasses(FrameState& F) {
     Graph.AddPass(
         "ScreenReflectionResolvePass",
         [&](RenderGraph::PassBuilder& Builder) {
-            Builder.ReadTexture(F.RenderGraphPrepassDepth, rhi::ResourceState::ShaderRead);
-            Builder.ReadTexture(F.RenderGraphPrepassNormalRoughness, rhi::ResourceState::ShaderRead);
-            Builder.ReadTexture(RenderGraphRaw, rhi::ResourceState::ShaderRead);
-            Builder.WriteColor(RenderGraphResolved, false);
+            ScreenReflectionPushConstants Push = Shared;
+            Push.DepthBindless = Builder.ReadTexture(*F.PrepassDepth);
+            Push.NormalRoughnessBindless = Builder.ReadTexture(Targets.PrepassNormalRoughness);
+            Push.SourceBindless = Builder.ReadTexture(Targets.ScreenReflection[0]);
+            Builder.WriteColor(Targets.ScreenReflection[1], false);
+            return Push;
         },
-        [this, OutputW, OutputH, Push](rhi::CommandList& PassCommand) {
+        [this, OutputW, OutputH](rhi::CommandList& PassCommand, const ScreenReflectionPushConstants& Push) {
             PassCommand.SetViewportAndScissor(OutputW, OutputH, false);
             PassCommand.BindGraphicsPipeline(Pipelines.ScreenReflectionResolvePipeline);
             PassCommand.PushConstants(Pipelines.ScreenReflectionResolvePipeline, &Push, sizeof(Push), 0);

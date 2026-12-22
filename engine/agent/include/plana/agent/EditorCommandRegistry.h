@@ -190,7 +190,7 @@ private:
     [[nodiscard]] static std::vector<EditorCommand> BuildCommands(const world::World& SourceWorld);
     static void AddWorldQueryCommands(std::vector<EditorCommand>& Table);
     static void AddWorldEditCommands(std::vector<EditorCommand>& Table, const world::World& SourceWorld);
-    static void AddSimulationCommands(std::vector<EditorCommand>& Table);
+    static void AddSimulationCommands(std::vector<EditorCommand>& Table, const world::World& SourceWorld);
     static void AddCaptureAndLogCommands(std::vector<EditorCommand>& Table);
     static void AddSceneCommands(std::vector<EditorCommand>& Table);
     static void AddEngineAndMaterialCommands(std::vector<EditorCommand>& Table);
@@ -307,7 +307,7 @@ private:
     RebuildRestartSwitch RebuildRestart;
     AgentSessionClaim SessionClaim;
     std::vector<EditorCommand> CachedCommands;
-    usize CachedComponentCount = 0;
+    usize CachedTypeCount = 0;
 };
 
 }  // namespace plana::agent

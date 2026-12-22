@@ -98,69 +98,26 @@ void Renderer::Shutdown() {
     Impl->Graph.Reset();
     Impl->ShaderFiles.Shutdown();
     Impl->RhiDevice.Shutdown();
-    Impl->Targets.SceneColor = {};
-    Impl->Targets.SceneDepth = {};
-    Impl->Targets.ReadbackBuffer = {};
-    Impl->Targets.ViewportColor = {};
-    Impl->Targets.ViewportDepth = {};
-    Impl->Targets.HdrSceneColor = {};
-    Impl->Targets.VelocityTexture = {};
-    Impl->Targets.LdrPostTemporary = {};
-    Impl->Targets.SelectionMaskTexture = {};
-    Impl->Targets.ParticleReactiveTexture = {};
-    Impl->Targets.ParticleRefractionShift = {};
-    Impl->Targets.RefractedHdrColor = {};
-    Impl->Targets.TaaHistory = {};
-    Impl->Targets.PrepassDepth = {};
-    Impl->Targets.ToonHairDepth = {};
-    Impl->Targets.ToonHairDepthState = rhi::ResourceState::Undefined;
-    Impl->Targets.ScreenOcclusion = {};
-    Impl->Targets.ScreenOcclusionBindless.fill(rhi::Device::InvalidBindlessIndex);
-    Impl->Targets.PrepassNormalRoughness = {};
-    Impl->Targets.PrepassNormalRoughnessBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->Targets.ScreenReflection = {};
-    Impl->Targets.ScreenReflectionBindless.fill(rhi::Device::InvalidBindlessIndex);
-    Impl->Targets.ScreenReflectionWidth = 0;
-    Impl->Targets.ScreenReflectionHeight = 0;
-    Impl->Targets.DofColor = {};
-    Impl->Targets.MotionBlurColor = {};
-    Impl->Targets.BloomChain = {};
-    Impl->Targets.DiffusionChain = {};
+    Impl->Targets = RenderTargetState{};
     Impl->LookTextures.ToonRampAtlasTexture = {};
     Impl->LookTextures.ToonMatCapTexture = {};
     Impl->LookTextures.ColorLutTexture = {};
     Impl->LookTextures.TonyLutTexture = {};
     Impl->LookTextures.TonyLutBindless = rhi::Device::InvalidBindlessIndex;
     Impl->LookTextures.TonyLutAttempted = false;
-    Impl->Targets.PrepassDepthBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->Targets.ToonHairDepthBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->Targets.DofColorBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->Targets.MotionBlurColorBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->Targets.SceneDepthBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->Targets.ViewportDepthBindless = rhi::Device::InvalidBindlessIndex;
     Impl->LookTextures.ToonRampAtlasBindless = rhi::Device::InvalidBindlessIndex;
     Impl->LookTextures.ToonMatCapBindless = rhi::Device::InvalidBindlessIndex;
     Impl->LookTextures.ColorLutBindless = rhi::Device::InvalidBindlessIndex;
     Impl->LookTextures.ToonRampBakeCount = 0;
     Impl->LookTextures.UploadedLutRevision = 0;
     Impl->LookTextures.UploadedLutSize = 0;
-    Impl->Shadows.ShadowArrayTexture = {};
+    Impl->Shadows.ShadowArray = {};
     Impl->Shadows.CascadeCasterMaps = {};
     Impl->Shadows.LocalCasterMap = {};
     Impl->Ibl.SkyCubeTexture = {};
     Impl->Ibl.IrradianceCubeTexture = {};
     Impl->Ibl.PrefilteredCubeTexture = {};
     Impl->Ibl.BrdfLutTexture = {};
-    Impl->Targets.SceneColorBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->Targets.ViewportColorBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->Targets.HdrSceneBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->Targets.VelocityBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->Targets.LdrPostTemporaryBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->Targets.SelectionMaskBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->Targets.ParticleReactiveBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->Targets.ParticleRefractionShiftBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->Targets.RefractedHdrBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->Shadows.ShadowArrayBindless = rhi::Device::InvalidBindlessIndex;
     Impl->Ibl.SkyCubeBindless = rhi::Device::InvalidBindlessIndex;
     Impl->Ibl.IrradianceCubeBindless = rhi::Device::InvalidBindlessIndex;
     Impl->Ibl.PrefilteredCubeBindless = rhi::Device::InvalidBindlessIndex;
@@ -190,10 +147,8 @@ void Renderer::Shutdown() {
     Impl->FrameBuffers.ToneCurveRing.Reset();
     Impl->LightClusters.LocalLightRing.Reset();
     Impl->Shadows.LocalShadowRing.Reset();
-    Impl->Shadows.LocalShadowAtlasTexture = {};
-    Impl->Shadows.LocalShadowAtlasBindless = rhi::Device::InvalidBindlessIndex;
+    Impl->Shadows.LocalShadowAtlas = {};
     Impl->Shadows.LocalShadowAtlasResolution = 0;
-    Impl->Shadows.LocalShadowAtlasState = rhi::ResourceState::Undefined;
     Impl->Shadows.LocalShadowViews.clear();
     Impl->LightClusters.ClusterGridRing.Reset();
     Impl->LightClusters.ClusterIndexRing.Reset();
@@ -420,7 +375,8 @@ u32 Renderer::GetViewportBindlessTextureIndex() const noexcept {
     if (!Impl) {
         return rhi::Device::InvalidBindlessIndex;
     }
-    return Impl->ViewportCompositionMode ? Impl->Targets.ViewportColorBindless : Impl->Targets.SceneColorBindless;
+    const RenderTargetState& Targets = Impl->Targets;
+    return (Impl->ViewportCompositionMode ? Targets.ViewportColor : Targets.SceneColor).GetIndexForGpuTable();
 }
 
 void Renderer::SetSelectedEntityIds(std::vector<u64> EntityIds) {
@@ -476,7 +432,6 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
         return false;
     }
     Impl->Graph.Execute(Command, Impl->RhiDevice);
-    Impl->StoreFinalResourceStates(F);
 
     if (!Impl->RhiDevice.EndFrame(Command)) {
         return false;
