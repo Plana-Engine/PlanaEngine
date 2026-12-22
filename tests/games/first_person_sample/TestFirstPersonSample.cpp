@@ -543,8 +543,8 @@ TEST_CASE(
     REQUIRE(Engine.StepFrames(2) == 2u);
     CheckView(editor::EditorPlayState::Paused);
 
-    // Stop (Escape) reopens the scene in Editing with all runtime UI closed.
-    test::PressKey(Engine.GetPlatform(), platform::KeyCode::Escape);
+    // Stop (Shift+Escape) reopens the scene in Editing with all runtime UI closed.
+    test::PressKey(Engine.GetPlatform(), platform::KeyCode::Escape, {platform::KeyCode::LeftShift});
     REQUIRE(Engine.StepFrames(2) == 2u);
     CheckView(editor::EditorPlayState::Editing);
 
