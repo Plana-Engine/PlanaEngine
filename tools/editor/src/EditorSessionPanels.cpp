@@ -205,6 +205,7 @@ void EditorSession::ImplState::UpdateInspectorRows() {
     InspectorRows = FieldRows{};
     world::World& WorldRef = RuntimePtr->GetWorld();
     const world::EntityId SelectedEntity = Selection.GetActive();
+    State.InspectorCanAdd = WorldRef.IsAlive(SelectedEntity);
     if (!WorldRef.IsAlive(SelectedEntity)) {
         State.InspectorTitle = "Nothing selected";
         State.InspectorNote = "Select an entity in the Outliner or the viewport to see its components.";
@@ -233,6 +234,7 @@ void EditorSession::ImplState::UpdateInspectorRows() {
                 .OwnerKind = FieldOwnerKind::Component,
                 .Owner = Component.Name,
                 .Entity = WorldRef.GetUuid(SelectedEntity),
+                .Removable = true,
             },
             Component,
             Pool->GetRaw(SelectedEntity),
@@ -242,6 +244,34 @@ void EditorSession::ImplState::UpdateInspectorRows() {
     AddMaterialRows();
     InspectorRows.KeepMatching(DetailsSearch);
     State.InspectorRows = std::move(InspectorRows.Items);
+}
+
+std::vector<EditorSession::ImplState::DialogChoice> EditorSession::ImplState::ListAddableComponents() {
+    const world::World& World = RuntimePtr->GetWorld();
+    const world::EntityId Entity = Selection.GetActive();
+    if (!World.IsAlive(Entity)) {
+        return {};
+    }
+    const std::vector<const world::IComponentPool*> Present = World.GetEntityComponentPools(Entity);
+    const core::Uuid Id = World.GetUuid(Entity);
+    std::vector<DialogChoice> Choices;
+    for (const core::TypeDescriptor* const Component : World.GetRegisteredComponents()) {
+        const world::IComponentPool* const Pool = World.FindPoolByName(Component->Name);
+        if (Pool == nullptr || std::ranges::contains(Present, Pool) || !IsEditedByPeople(*Pool)) {
+            continue;
+        }
+        Choices.push_back(
+            DialogChoice{
+                .Label = Component->Name,
+                .Detail = Component->Description,
+                .Run = [this, Id, Name = Component->Name] {
+                    EditComponent(Id, Name, core::Json::MakeObject());
+                },
+            }
+        );
+    }
+    std::ranges::sort(Choices, {}, &DialogChoice::Label);
+    return Choices;
 }
 
 void EditorSession::ImplState::UpdateWorldSettingsRows() {
@@ -335,6 +365,15 @@ void EditorSession::ImplState::RunFieldRowAction(const ui::UiRequestedAction& Ac
     }
     const FieldRowSource* Row = (InWorldSettings ? WorldSettingsRows : InspectorRows).Find(Action);
     if (Row == nullptr) {
+        return;
+    }
+    if (Action.Action == "editor.field_remove"_id) {
+        if (Row->Entity.has_value()) {
+            const core::Json Params{{"uuid", Row->Entity->ToString()}, {"remove_components", {Row->Owner}}};
+            if (InvokeAsPerson("entity_patch", Params)) {
+                StatusBanner = std::format("Removed {}", Row->Owner);
+            }
+        }
         return;
     }
     if (Row->Kind == FieldRowKind::Header || Row->Kind == FieldRowKind::Group) {

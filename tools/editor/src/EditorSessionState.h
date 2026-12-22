@@ -10,6 +10,7 @@
 #include <array>
 #include <deque>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <set>
@@ -146,15 +147,35 @@ struct EditorSession::ImplState {
     bool MenuOpen = false;
     std::vector<ui::UiRequestedAction> PendingShellActions;
     // The modal dialog shown over the Editor (shell "dialog"), and the text of its field.
-    enum class EditorDialog : u8 { None, Handoff, LoadPath, SavePath, Rename, Import };
+    enum class EditorDialog : u8 {
+        None,
+        Handoff,
+        LoadPath,
+        SavePath,
+        Rename,
+        Import,
+        MakePrefab,
+        AddComponent,
+        SearchCommands
+    };
     EditorDialog Dialog = EditorDialog::None;
     std::string DialogText;
+    // A row of a search dialog: its text, the text beside it and what choosing it does.
+    struct DialogChoice {
+        std::string Label;
+        std::string Detail;
+        std::function<void()> Run;
+    };
+    // Every row, the rows (indices) that match DialogText, and which of those Enter chooses.
+    std::vector<DialogChoice> DialogChoices;
+    std::vector<usize> DialogMatches;
+    usize DialogPicked = 0;
     // Files dropped on the window or picked with File > Import..., imported one dialog at a time (front first).
     std::deque<std::string> ImportQueue;
     // The Import dialog was confirmed: it shows "Importing" for a frame, then asset_import runs (OnBeforeRender).
     bool ImportConfirmed = false;
-    // Why the last import of the front file failed; the dialog stays open to fix the target or cancel.
-    std::string ImportError;
+    // Why the confirmed import or prefab failed; the dialog stays open to fix the path or cancel.
+    std::string DialogError;
     std::unique_ptr<AiChatPanel> ChatPanel;
     std::unique_ptr<ContentBrowserPanel> ContentBrowser;
     PerformancePanel Performance;
@@ -246,13 +267,24 @@ struct EditorSession::ImplState {
     [[nodiscard]] std::vector<ShellMenuRow> ListWindowRows();
     [[nodiscard]] std::vector<ShellMenuRow> ListPlayOptionsRows();
     [[nodiscard]] std::vector<ShellMenuRow> ListSnapRows();
+    void ReadLoadableScenes();
     void UpdateMenus(EditorShellResource& State);
+    // Every row of every menu, for the command search.
+    [[nodiscard]] std::vector<DialogChoice> ListCommandChoices();
     void UpdateShellState();
     void RunShellAction(const ui::UiRequestedAction& Action);
     void UpdateShortcutRows();
 
     // The modal dialog (EditorSessionDialogs.cpp).
     void OpenDialog(EditorDialog Kind);
+    // Opens a dialog about the active selected entity, or says to select one.
+    void OpenForSelected(EditorDialog Kind);
+    // Shows the rows of a search dialog that match its field.
+    void UpdateDialogChoices(EditorShellResource& State);
+    // Up and Down in a search dialog.
+    void MoveDialogPick(const platform::InputFrame& Input);
+    void RunDialogChoice(usize Match);
+    void MakePrefabOfSelected();
     void UpdateDialog();
     void ConfirmDialog();
     void RunDialogAction(const ui::UiRequestedAction& Action);
@@ -268,6 +300,8 @@ struct EditorSession::ImplState {
     void UpdateHierarchyRows();
     void SelectOutlinerRow(usize Row, world::EntityId Picked);
     void UpdateInspectorRows();
+    // The components the active selected entity does not have, for the Add Component dialog.
+    [[nodiscard]] std::vector<DialogChoice> ListAddableComponents();
     void AddMaterialRows();
     void RunFieldButton(const FieldRowSource& Row);
     // World Settings: the Scene Look sections, then the tunings.

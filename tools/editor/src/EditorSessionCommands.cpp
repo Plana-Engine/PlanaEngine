@@ -238,6 +238,9 @@ void EditorSession::ImplState::RunCommand(ShortcutCommand Command) {
         case ShortcutCommand::GizmoScale:
             Handles.Mode = GizmoMode::Scale;
             return;
+        case ShortcutCommand::SearchCommands:
+            OpenDialog(EditorDialog::SearchCommands);
+            return;
         case ShortcutCommand::StepBackOneTick:
             StepBackOneTick();
             return;

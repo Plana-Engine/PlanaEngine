@@ -1,11 +1,17 @@
+#include <algorithm>
 #include <filesystem>
 #include <format>
+#include <functional>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
+#include <vector>
 
 #include "EditorSessionState.h"
 #include "plana/agent/AssetImport.h"
+#include "plana/core/AsciiText.h"
+#include "plana/core/AssetPath.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/platform/Platform.h"
 #include "plana/world/Components.h"
@@ -16,6 +22,19 @@ namespace {
 
 [[nodiscard]] std::optional<agent::AssetImportKind> FindImportKind(const std::string& SourcePath) {
     return agent::FindAssetImportKind(platform::PathToUtf8(platform::Utf8ToPath(SourcePath).extension()));
+}
+
+// The entity's name as a file name: lower case, with '_' for everything but letters and digits.
+[[nodiscard]] std::string MakeFileName(std::string_view Name) {
+    std::string File = core::ToLowerAscii(Name);
+    std::ranges::replace_if(
+        File,
+        [](char Letter) {
+            return Letter >= 0 && (Letter < '0' || Letter > '9') && (Letter < 'a' || Letter > 'z');
+        },
+        '_'
+    );
+    return File.empty() ? "prefab" : File;
 }
 
 }  // namespace
@@ -34,9 +53,104 @@ void EditorSession::ImplState::OpenDialog(EditorDialog Kind) {
         const std::optional<agent::AssetImportKind> ImportKind = FindImportKind(ImportQueue.front());
         DialogText =
             ImportKind.has_value() ? agent::MakeDefaultImportTarget(ImportQueue.front(), *ImportKind) : std::string();
-        ImportError.clear();
+        DialogError.clear();
         ImportConfirmed = false;
         Shell.EditText("dialog_field", DialogText);
+    } else if (Kind == EditorDialog::MakePrefab) {
+        const auto* const Name =
+            std::as_const(RuntimePtr->GetWorld()).TryGet<world::NameComponent>(Selection.GetActive());
+        DialogText = std::format(
+            "{}://prefabs/{}{}",
+            RuntimePtr->GetVfs().ResolveMountedWritePath("game://prefabs/").empty() ? "engine" : "game",
+            MakeFileName(Name != nullptr ? Name->Name : std::string()),
+            core::PrefabFileSuffix
+        );
+        DialogError.clear();
+        Shell.EditText("dialog_field", DialogText);
+    } else if (Kind == EditorDialog::AddComponent || Kind == EditorDialog::SearchCommands) {
+        DialogChoices = Kind == EditorDialog::AddComponent ? ListAddableComponents() : ListCommandChoices();
+        DialogPicked = 0;
+        DialogText.clear();
+        Shell.EditText("dialog_field", DialogText);
+    }
+    // Shown this frame even when a shortcut opens it: a hidden field loses the typing.
+    UpdateDialog();
+}
+
+void EditorSession::ImplState::OpenForSelected(EditorDialog Kind) {
+    if (RuntimePtr->GetWorld().IsAlive(Selection.GetActive())) {
+        OpenDialog(Kind);
+    } else {
+        StatusBanner = "Select an entity first";
+    }
+}
+
+void EditorSession::ImplState::UpdateDialogChoices(EditorShellResource& State) {
+    DialogMatches.clear();
+    for (usize Index = 0; Index < DialogChoices.size(); ++Index) {
+        if (MatchesSearch(DialogChoices[Index].Label, DialogText)) {
+            DialogMatches.push_back(Index);
+        }
+    }
+    DialogPicked = std::min(DialogPicked, DialogMatches.empty() ? 0u : DialogMatches.size() - 1u);
+    for (usize Match = 0; Match < DialogMatches.size(); ++Match) {
+        const DialogChoice& Choice = DialogChoices[DialogMatches[Match]];
+        State.DialogChoices.push_back(
+            EditorReportItem{
+                .Label = Choice.Label,
+                .Value = Choice.Detail,
+                .Style = Match == DialogPicked ? "editor_selected" : "row",
+            }
+        );
+    }
+}
+
+void EditorSession::ImplState::MoveDialogPick(const platform::InputFrame& Input) {
+    if (Dialog != EditorDialog::AddComponent && Dialog != EditorDialog::SearchCommands) {
+        return;
+    }
+    const bool Up = Input.WasKeyPressed(platform::KeyCode::Up);
+    if (!Up && !Input.WasKeyPressed(platform::KeyCode::Down)) {
+        return;
+    }
+    if (Up) {
+        DialogPicked -= DialogPicked > 0u ? 1u : 0u;
+    } else if (DialogPicked + 1u < DialogMatches.size()) {
+        ++DialogPicked;
+    }
+    constexpr f32 RowPixels = 24.0f;
+    const f32 Top = static_cast<f32>(DialogPicked) * RowPixels;
+    Shell.ScrollIntoView("dialog_choices", Top, Top + RowPixels);
+}
+
+void EditorSession::ImplState::RunDialogChoice(usize Match) {
+    if (Match >= DialogMatches.size()) {
+        return;
+    }
+    // The choice may open a dialog of its own.
+    const std::function<void()> Run = DialogChoices[DialogMatches[Match]].Run;
+    Dialog = EditorDialog::None;
+    DialogChoices.clear();
+    DialogMatches.clear();
+    Run();
+}
+
+void EditorSession::ImplState::MakePrefabOfSelected() {
+    const world::World& World = RuntimePtr->GetWorld();
+    if (!World.IsAlive(Selection.GetActive())) {
+        return;
+    }
+    const core::Uuid Id = World.GetUuid(Selection.GetActive());
+    const core::Json Params{{"uuid", Id.ToString()}, {"path", DialogText}};
+    if (const core::Result<core::Json> Made = InvokeAsPerson("prefab_create", Params); !Made) {
+        DialogError = Made.error().Message;
+        Dialog = EditorDialog::MakePrefab;
+        return;
+    }
+    Selection.Set(World.FindEntityByUuid(Id));
+    StatusBanner = std::format("Made {}", DialogText);
+    if (ContentBrowser != nullptr) {
+        ContentBrowser->Refresh();
     }
 }
 
@@ -61,7 +175,7 @@ void EditorSession::ImplState::UpdateImports() {
             agent::EditSource::Human()
         );
         if (!Imported) {
-            ImportError = Imported.error().Message;
+            DialogError = Imported.error().Message;
             return;
         }
         const core::Json* const Prefab = Imported->Find("prefab");
@@ -84,6 +198,9 @@ void EditorSession::ImplState::UpdateDialog() {
     EditorShellResource& State = Shell.GetResource();
     State.DialogShown = Dialog != EditorDialog::None;
     State.DialogLines.clear();
+    State.DialogChoices.clear();
+    State.DialogShowChoices = false;
+    State.DialogHint = "editor.dialog.path_hint";
     State.DialogShowField = false;
     State.DialogShowConfirm = true;
     State.DialogConfirmDisabled = false;
@@ -130,6 +247,27 @@ void EditorSession::ImplState::UpdateDialog() {
             State.DialogConfirmDisabled = DialogText.empty();
             break;
         }
+        case EditorDialog::AddComponent:
+        case EditorDialog::SearchCommands:
+            State.DialogTitle = Dialog == EditorDialog::AddComponent ? "Add component" : "Search commands";
+            State.DialogShowField = true;
+            State.DialogHint = "editor.dialog.search_hint";
+            State.DialogShowChoices = true;
+            UpdateDialogChoices(State);
+            State.DialogConfirm = Dialog == EditorDialog::AddComponent ? "Add" : "Run";
+            State.DialogConfirmDisabled = DialogMatches.empty();
+            break;
+        case EditorDialog::MakePrefab:
+            State.DialogTitle = "Make prefab";
+            Line("Save the entity and everything under it as:");
+            State.DialogShowField = true;
+            Line("It becomes an instance of the new prefab.", "editor_muted");
+            if (!DialogError.empty()) {
+                Line(DialogError, "editor_error");
+            }
+            State.DialogConfirm = "Make";
+            State.DialogConfirmDisabled = DialogText.empty();
+            break;
         case EditorDialog::Rename:
             State.DialogTitle = "Rename entity";
             Line("New name:");
@@ -161,8 +299,8 @@ void EditorSession::ImplState::UpdateDialog() {
                 }
                 if (ImportConfirmed) {
                     Line("Importing...", "editor_question");
-                } else if (!ImportError.empty()) {
-                    Line(ImportError, "editor_error");
+                } else if (!DialogError.empty()) {
+                    Line(DialogError, "editor_error");
                 }
                 State.DialogConfirm = "Import";
                 State.DialogConfirmDisabled = DialogText.empty() || ImportConfirmed;
@@ -184,10 +322,17 @@ void EditorSession::ImplState::ConfirmDialog() {
             // Stays open as "Importing" for one frame so the person sees it before the cook holds the Editor.
             Dialog = EditorDialog::Import;
             ImportConfirmed = true;
-            ImportError.clear();
+            DialogError.clear();
             break;
         case EditorDialog::Handoff:
             (void)RequestSceneHandoff(HandoffCandidateScene, HandoffCandidateModule);
+            break;
+        case EditorDialog::AddComponent:
+        case EditorDialog::SearchCommands:
+            RunDialogChoice(DialogPicked);
+            break;
+        case EditorDialog::MakePrefab:
+            MakePrefabOfSelected();
             break;
         case EditorDialog::SavePath:
             if (!DialogText.empty()) {
@@ -218,9 +363,12 @@ void EditorSession::ImplState::RunDialogAction(const ui::UiRequestedAction& Acti
     }
     const auto ConfirmIfAllowed = [this] {
         const bool NeedsText = Dialog == EditorDialog::LoadPath || Dialog == EditorDialog::SavePath ||
-            Dialog == EditorDialog::Rename || Dialog == EditorDialog::Import;
+            Dialog == EditorDialog::Rename || Dialog == EditorDialog::Import || Dialog == EditorDialog::MakePrefab;
         const bool CanImport =
             Dialog != EditorDialog::Import || (!ImportConfirmed && FindImportKind(ImportQueue.front()).has_value());
+        if ((Dialog == EditorDialog::AddComponent || Dialog == EditorDialog::SearchCommands) && DialogMatches.empty()) {
+            return;
+        }
         const bool CanConfirm = Dialog == EditorDialog::Handoff
             ? FindHandoffExecutable(HandoffCandidateModule).has_value()
             : !(NeedsText && DialogText.empty()) && CanImport;
@@ -237,11 +385,16 @@ void EditorSession::ImplState::RunDialogAction(const ui::UiRequestedAction& Acti
             Dialog = EditorDialog::None;
         }
     } else if (Action.Action == "editor.dialog_field"_id) {
+        if (DialogText != Action.Text) {
+            DialogPicked = 0;
+        }
         DialogText = Action.Text;
         // Enter in the field confirms; leaving it (Input 2) or typing (Input 0) does not.
         if (Action.Input == 1.0f) {
             ConfirmIfAllowed();
         }
+    } else if (Action.Action == "editor.dialog_choice"_id && Action.Item.has_value()) {
+        RunDialogChoice(*Action.Item);
     } else if (Action.Action == "editor.dialog_confirm"_id) {
         ConfirmIfAllowed();
     }

@@ -57,6 +57,7 @@ enum class ShortcutCommand : u8 {
     GizmoMove,
     GizmoRotate,
     GizmoScale,
+    SearchCommands,
 };
 
 struct EditorShortcut {
@@ -75,11 +76,14 @@ struct EditorShortcut {
 // Shortcuts window lists it. Add an Editor key here, never as a bare key check. Only rows marked
 // InTextInput work while a text box has focus, and only rows marked WhileGameHasInput while the game plays with the
 // input: every other key, function keys included, is then the game's.
-inline constexpr std::array<EditorShortcut, 27> EditorShortcuts = {{
+inline constexpr std::array<EditorShortcut, 28> EditorShortcuts = {{
     {.Command = ShortcutCommand::ShowShortcuts,
      .Chord = {.Key = platform::KeyCode::F1},
      .InTextInput = true,
      .Action = "Show / hide this window"},
+    {.Command = ShortcutCommand::SearchCommands,
+     .Chord = {.Key = platform::KeyCode::KeyP, .Ctrl = true},
+     .Action = "Search every menu command by name and run it"},
     {.Command = ShortcutCommand::RenameSelected,
      .Chord = {.Key = platform::KeyCode::F2},
      .Action = "Rename the selected entity"},

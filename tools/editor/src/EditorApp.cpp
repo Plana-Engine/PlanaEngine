@@ -159,6 +159,7 @@ void EditorSession::ImplState::OnInputStage(const runtime::FrameContext& Frame) 
         } else if (Frame.Input.WasKeyPressed(platform::KeyCode::Enter) && !Shell.IsEditingText()) {
             PendingShellActions.push_back(ui::UiRequestedAction{.Action = "editor.dialog_confirm"_id});
         }
+        MoveDialogPick(Frame.Input);
     }
     if (!Immersive) {
         std::vector<ui::UiRequestedAction> Pressed = Shell.HandleInput(Frame.Input);

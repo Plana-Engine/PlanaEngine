@@ -5623,13 +5623,27 @@
       }
     },
     {
-      "name": "inspector_title",
+      "name": "inspector_header",
       "components": {
         "ChildOf": {
           "parent": "page_details"
         },
         "Node": {
+          "align_items": "Center",
+          "flex_direction": "Row",
           "flex_shrink_factor": 0
+        }
+      }
+    },
+    {
+      "name": "inspector_title",
+      "components": {
+        "ChildOf": {
+          "parent": "inspector_header"
+        },
+        "Node": {
+          "flex_grow_factor": 1,
+          "flex_shrink_factor": 1
         },
         "Text": {
           "key": "editor.text",
@@ -5642,6 +5656,60 @@
               "to": "Text.args.text"
             }
           ]
+        }
+      }
+    },
+    {
+      "name": "add_component",
+      "components": {
+        "Button": {
+          "style": "editor_tool"
+        },
+        "ChildOf": {
+          "parent": "inspector_header"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "height": "20px",
+          "justify_content": "Center",
+          "margin_left": "6px",
+          "padding_left": "8px",
+          "padding_right": "8px"
+        },
+        "Panel": {
+          "style": "editor_tool"
+        },
+        "UiAction": {
+          "name": "editor.add_component"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorShell.inspector_can_add",
+              "to": "Visibility.value"
+            }
+          ]
+        },
+        "Visibility": {
+          "value": "Hidden"
+        }
+      }
+    },
+    {
+      "name": "add_component_text",
+      "components": {
+        "ChildOf": {
+          "parent": "add_component"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.details.add_component",
+          "style": "editor_body"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
         }
       }
     },
@@ -6394,6 +6462,50 @@
         },
         "TextLayout": {
           "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorShell.dialog_hint",
+              "to": "Text.key"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "dialog_choices",
+      "components": {
+        "ChildOf": {
+          "parent": "dialog_box"
+        },
+        "Node": {
+          "flex_direction": "Column",
+          "flex_shrink_factor": 0,
+          "height": "312px",
+          "margin_top": "6px",
+          "overflow_x": "Clip",
+          "overflow_y": "Scroll",
+          "width": "560px"
+        },
+        "ScrollPosition": {
+          "bar": "editor_scroll_bar"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorShell.dialog_show_choices",
+              "to": "Visibility.value"
+            }
+          ]
+        },
+        "UiList": {
+          "from": "EditorShell.dialog_choices",
+          "template": "engine://ui/editor/dialog_choice.ui.json",
+          "virtual": true
+        },
+        "Visibility": {
+          "value": "Hidden"
         }
       }
     },

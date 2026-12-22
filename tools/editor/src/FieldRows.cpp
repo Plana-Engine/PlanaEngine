@@ -298,7 +298,13 @@ bool FieldRows::AddSection(
     const void* Instance,
     const FieldSections& Sections
 ) {
-    if (!AddHeader(Section.Section, Section.Label, Sections)) {
+    const bool Open = AddHeader(Section.Section, Section.Label, Sections);
+    if (Section.Removable) {
+        Items.back().Checked = true;
+        Sources.back().OwnerKind = Section.OwnerKind;
+        Sources.back().Entity = Section.Entity;
+    }
+    if (!Open) {
         return false;
     }
     const auto AddGroupFields = [&](std::string_view Group) {
