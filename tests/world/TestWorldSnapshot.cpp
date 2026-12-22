@@ -8,6 +8,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/world/DebugDrawBuffer.h"
 #include "plana/world/Particles.h"
 #include "plana/world/World.h"
 
@@ -118,4 +119,22 @@ TEST_CASE("A World snapshot is refused across a component registration or with c
     REQUIRE(Saved.has_value());
     world::World Other;
     CHECK_FALSE(Other.RestoreSnapshot(*Saved).has_value());
+}
+
+TEST_CASE("A World snapshot tells a tuning's readers only when the restore changed it", "[world][snapshot]") {
+    world::World World;
+    World.RegisterTuning<world::DebugDrawParams>();
+    REQUIRE(World.PatchTuning(world::DebugDrawParams::TuningName, core::Json{{"cameras", true}}));
+    core::Result<world::World::Snapshot> Saved = World.CaptureSnapshot();
+    REQUIRE(Saved.has_value());
+    const u64 Kept = World.GetResourceRevision<world::DebugDrawParams>();
+
+    REQUIRE(World.RestoreSnapshot(*Saved));
+    CHECK(World.GetResourceRevision<world::DebugDrawParams>() == Kept);
+
+    REQUIRE(World.PatchTuning(world::DebugDrawParams::TuningName, core::Json{{"cameras", false}}));
+    const u64 Edited = World.GetResourceRevision<world::DebugDrawParams>();
+    REQUIRE(World.RestoreSnapshot(*Saved));
+    CHECK(World.GetTuning<world::DebugDrawParams>().Cameras);
+    CHECK(World.GetResourceRevision<world::DebugDrawParams>() > Edited);
 }

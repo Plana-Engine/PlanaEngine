@@ -308,6 +308,11 @@ core::Result<void> World::RestoreSnapshot(const Snapshot& Saved) {
             return core::Fail(core::ErrorCode::Refused, "the snapshot's component pools are in another order");
         }
     }
+    std::vector<core::Json> TuningsBefore;
+    TuningsBefore.reserve(Tunings.size());
+    for (const TuningSlot& Slot : Tunings) {
+        TuningsBefore.push_back(Slot.Descriptor->ToJson(Slot.Find(*this), core::FieldFilter::All));
+    }
     for (usize Index = 0; Index < Pools.size(); ++Index) {
         Pools[Index]->RestoreFrom(*Saved.Pools[Index]);
     }
@@ -336,8 +341,12 @@ core::Result<void> World::RestoreSnapshot(const Snapshot& Saved) {
             Queue->Clear();
         }
     }
-    for (TuningSlot& Slot : Tunings) {
-        ++Slot.Revision;
+    // Only a tuning the restore changed tells its readers to apply it again, as a tuning edit does.
+    for (usize Index = 0; Index < Tunings.size(); ++Index) {
+        TuningSlot& Slot = Tunings[Index];
+        if (Slot.Descriptor->ToJson(Slot.Find(*this), core::FieldFilter::All) != TuningsBefore[Index]) {
+            ++Slot.Revision;
+        }
     }
     PendingCommands.PendingPrefabSpawns.clear();
     PendingCommands.PendingComponentEdits.clear();
