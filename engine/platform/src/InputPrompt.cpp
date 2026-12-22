@@ -1,11 +1,11 @@
 #include "plana/platform/InputPrompt.h"
 
 #include <algorithm>
-#include <cctype>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "plana/core/AsciiText.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Math.h"
 
@@ -16,25 +16,29 @@ namespace {
 constexpr std::string_view EngineImageFolder = "engine://ui/input_prompts/";
 constexpr f32 AnalogUsedThreshold = 0.5f;
 
+[[nodiscard]] constexpr bool IsUpperAscii(char Character) noexcept {
+    return Character >= 'A' && Character <= 'Z';
+}
+
+[[nodiscard]] constexpr bool IsLowerAscii(char Character) noexcept {
+    return Character >= 'a' && Character <= 'z';
+}
+
 // "LeftShift" -> "left_shift", "Digit1" -> "digit1": the file stems scripts/content/generate_input_prompt_icons.py
 // writes.
 [[nodiscard]] std::string SnakeCase(std::string_view Name) {
     std::string Snake;
     for (usize Index = 0; Index < Name.size(); ++Index) {
         const char Letter = Name[Index];
-        if (std::isupper(static_cast<unsigned char>(Letter)) != 0) {
-            if (Index > 0 && std::islower(static_cast<unsigned char>(Name[Index - 1])) != 0) {
-                Snake += '_';
-            }
-            Snake += static_cast<char>(std::tolower(static_cast<unsigned char>(Letter)));
-        } else {
-            Snake += Letter;
+        if (IsUpperAscii(Letter) && Index > 0 && IsLowerAscii(Name[Index - 1])) {
+            Snake += '_';
         }
+        Snake += core::ToLowerAscii(Letter);
     }
     return Snake;
 }
 
-[[nodiscard]] std::string WithoutPrefix(std::string Text, std::string_view Prefix) {
+[[nodiscard]] std::string WithoutPrefix(const std::string& Text, std::string_view Prefix) {
     return Text.starts_with(Prefix) ? Text.substr(Prefix.size()) : Text;
 }
 
