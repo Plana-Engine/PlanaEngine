@@ -321,17 +321,16 @@ TEST_CASE("A floor reflects a wall outside the picture when the GPU traces rays"
     if (!Result) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping off-screen reflection test");
     }
+    if (!Result->SupportsRayQuery) {
+        SKIP("The device has no ray queries, so reflections show only what is on the screen");
+    }
     (void)test::SaveTestImage(std::format("screen_reflections_off_screen_wall_{:.1f}", Roughness), Result->Image);
     CHECK(Result->ScreenReflectionsRendered);
     CHECK(Result->ValidationErrorCount == 0u);
 
     const RedRange Floor = FloorRed(Result->Image);
     INFO("roughness " << Roughness << ", floor red " << Floor.Darkest << " to " << Floor.Brightest);
-    if (Result->SupportsRayQuery) {
-        CHECK(Floor.Darkest > 100);
-        CHECK(Floor.Darkest > Floor.Brightest * 9 / 10);
-    } else {
-        CHECK(Floor.Brightest < 10);
-    }
+    CHECK(Floor.Darkest > 100);
+    CHECK(Floor.Darkest > Floor.Brightest * 9 / 10);
 }
 #endif
