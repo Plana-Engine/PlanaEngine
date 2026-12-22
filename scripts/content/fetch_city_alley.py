@@ -5,8 +5,13 @@ the scene for judging the renderer on a picture close to a real game.
     python scripts/content/fetch_city_alley.py  # needs a built plana_cooker and Pillow (pip install pillow)
     python scripts/content/fetch_city_alley.py --scenes-only  # after a layout edit: writes only the two scenes
     python scripts/capture/lookdev_capture.py --label alley --presets day,night \\
-        --scene-dir engine://local/scenes/city_alley \\
-        --patch render '{"screen_reflection_quality":"High"}'  # reflections are a World tuning, not in the scene
+        --scene-dir engine://local/scenes/city_alley
+    .\\build\\windows-release\\bin\\plana.exe --editor --maximized \\
+        --scene engine://local/scenes/city_alley/lookdev_day.scene.json
+
+Its cameras are Shot_Wide (active in the scene), Shot_Behind, Shot_Medium, Shot_Wall and Shot_Ground. Puddles mirror the
+alley only with screen space reflections, which are off by default: add --patch render
+'{"screen_reflection_quality":"High"}' to the capture command.
 
 Output, all of it gitignored (AGENTS.md rule `local-only-content`):
   downloads/city_alley/              the downloaded files, checked against their sha256 and reused
