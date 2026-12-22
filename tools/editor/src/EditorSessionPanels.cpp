@@ -4,23 +4,31 @@
 #include <memory>
 #include <optional>
 #include <ranges>
+#include <span>
 #include <string>
 #include <string_view>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
 #include "EditorSessionState.h"
+#include "plana/anim/AnimationComponents.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/asset/MaterialRule.h"
 #include "plana/core/Log.h"
 #include "plana/core/LogHistory.h"
+#include "plana/gameplay/PlayerSpawn.h"
+#include "plana/physics/CharacterComponents.h"
 #include "plana/render/RenderScene.h"
 #include "plana/render/Renderer.h"
 #include "plana/render_extract/RenderLookTuning.h"
 #include "plana/rhi/Device.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/Components.h"
+#include "plana/world/Particles.h"
 #include "plana/world/PrefabAuthoring.h"
+#include "plana/world/Sound.h"
 #include "plana/world/TuningFile.h"
 
 namespace plana::editor {
@@ -123,6 +131,81 @@ world::EntityId FindSun(const world::World& WorldRef) {
     return Enabled.IsValid() ? Enabled : First;
 }
 
+// What the Outliner lists: the entities attached to nothing, and under each entity's index the ones attached to it.
+struct EntityTree {
+    std::vector<world::EntityId> Roots;
+    std::unordered_map<u32, std::vector<world::EntityId>> Children;
+    usize MatchCount = 0;
+};
+
+// The entities whose names match Search, with the ones they are attached to, so a match is found where it belongs.
+EntityTree BuildEntityTree(
+    const world::World& WorldRef,
+    std::span<const world::EntityId> Entities,
+    std::string_view Search
+) {
+    EntityTree Tree;
+    std::unordered_set<u32> Listed;
+    for (const world::EntityId Entity : Entities) {
+        if (!MatchesSearch(EntityLabel(WorldRef, Entity), Search)) {
+            continue;
+        }
+        ++Tree.MatchCount;
+        for (world::EntityId Above = Entity; WorldRef.IsAlive(Above) && Listed.insert(Above.Index).second;) {
+            Above = ParentOf(WorldRef, Above);
+        }
+    }
+    for (const world::EntityId Entity : Entities) {
+        if (Listed.contains(Entity.Index)) {
+            const world::EntityId Parent = ParentOf(WorldRef, Entity);
+            (WorldRef.IsAlive(Parent) ? Tree.Children[Parent.Index] : Tree.Roots).push_back(Entity);
+        }
+    }
+    return Tree;
+}
+
+// The string key of the icon for what the entity mainly is.
+std::string_view PickKindIcon(const world::World& WorldRef, world::EntityId Entity, bool HasChildren) {
+    if (WorldRef.Has<world::CameraComponent>(Entity)) {
+        return "editor.icon.entity_camera";
+    }
+    if (WorldRef.Has<world::DirectionalLightComponent>(Entity)) {
+        return "editor.icon.entity_sun";
+    }
+    if (WorldRef.Has<world::PointLightComponent>(Entity) || WorldRef.Has<world::SpotLightComponent>(Entity)) {
+        return "editor.icon.entity_light";
+    }
+    if (WorldRef.Has<gameplay::PlayerStartComponent>(Entity)) {
+        return "editor.icon.entity_player_start";
+    }
+    if (WorldRef.Has<anim::SkinnedMeshComponent>(Entity) ||
+        WorldRef.Has<physics::CharacterControllerComponent>(Entity)) {
+        return "editor.icon.entity_character";
+    }
+    if (WorldRef.Has<world::ParticleEffectComponent>(Entity)) {
+        return "editor.icon.entity_particles";
+    }
+    if (WorldRef.Has<world::AmbientSoundComponent>(Entity)) {
+        return "editor.icon.entity_sound";
+    }
+    if (WorldRef.Has<world::EnvironmentComponent>(Entity)) {
+        return "editor.icon.entity_environment";
+    }
+    if (WorldRef.Has<world::MeshComponent>(Entity)) {
+        return "editor.icon.entity_mesh";
+    }
+    return HasChildren ? "editor.icon.entity_group" : "editor.icon.entity";
+}
+
+// The entity's components as Details lists them: where it is first, then by name.
+std::vector<const world::IComponentPool*> ListDetailsPools(const world::World& WorldRef, world::EntityId Entity) {
+    std::vector<const world::IComponentPool*> Pools = WorldRef.GetEntityComponentPools(Entity);
+    std::ranges::stable_partition(Pools, [](const world::IComponentPool* Pool) {
+        return Pool->GetTypeDescriptor().Name == world::TransformComponent::DescribeType().Name;
+    });
+    return Pools;
+}
+
 }  // namespace
 
 void EditorSession::ImplState::EditComponent(
@@ -146,35 +229,103 @@ void EditorSession::ImplState::UpdateHierarchyRows() {
         Selection.Set(Entities.front());
         InitialSelectionDone = true;
     }
+    OpenAncestorsOfNewSelection();
+    const EntityTree Tree = BuildEntityTree(WorldRef, Entities, OutlinerSearch);
     EditorShellResource& State = Shell.GetResource();
     auto& Rows = State.Entities;
     usize Shown = 0;
-    for (const world::EntityId Entity : Entities) {
-        const auto* EntityName = WorldRef.TryGet<world::NameComponent>(Entity);
-        const std::string_view Name = EntityName != nullptr ? std::string_view(EntityName->Name) : std::string_view{};
-        if (!MatchesSearch(EntityLabel(WorldRef, Entity), OutlinerSearch)) {
-            continue;
+    // Depth first: an entity's children come right after it.
+    std::vector<std::pair<world::EntityId, u32>> Pending;
+    const auto PushAll = [&Pending](const std::vector<world::EntityId>& Listed, u32 Depth) {
+        for (const world::EntityId Entity : std::views::reverse(Listed)) {
+            Pending.emplace_back(Entity, Depth);
+        }
+    };
+    PushAll(Tree.Roots, 0u);
+    while (!Pending.empty()) {
+        const auto [Entity, Depth] = Pending.back();
+        Pending.pop_back();
+        const auto Children = Tree.Children.find(Entity.Index);
+        const bool HasChildren = Children != Tree.Children.end();
+        const bool Open = HasChildren && (!OutlinerSearch.empty() || OpenEntities.contains(WorldRef.GetUuid(Entity)));
+        if (Open) {
+            PushAll(Children->second, Depth + 1u);
         }
         if (Shown == Rows.size()) {
             Rows.emplace_back();
         }
         EditorEntityItem& Row = Rows[Shown++];
+        const auto* EntityName = WorldRef.TryGet<world::NameComponent>(Entity);
+        const std::string_view Name = EntityName != nullptr ? std::string_view(EntityName->Name) : std::string_view{};
         if (Row.Target.Entity != Entity || Row.Name != Name) {
             Row.Target = WorldRef.MakeRef(Entity);
             Row.Name = Name;
             Row.Text = EntityLabel(WorldRef, Entity);
         }
         Row.Style = Selection.Contains(Entity) ? "editor_selected" : "row";
+        constexpr u32 IndentPixels = 14;
+        Row.Indent = std::format("{}px", Depth * IndentPixels);
+        Row.HasChildren = HasChildren;
+        Row.Arrow = Open ? "editor.icon.open" : "editor.icon.closed";
+        Row.KindIcon = PickKindIcon(WorldRef, Entity, HasChildren);
         const auto* Visibility = WorldRef.TryGet<world::VisibilityComponent>(Entity);
         const bool Hidden = Visibility != nullptr && Visibility->Value == world::Visibility::Hidden;
         Row.VisibilityIcon = Hidden ? "editor.icon.eye_off" : "editor.icon.eye";
     }
     Rows.resize(Shown);
+    ScrollToNewSelection();
     const std::string& ScenePath = RuntimePtr->GetLoadedScenePath();
     const std::string_view Scene = ScenePath.empty() ? std::string_view("No scene") : FileName(ScenePath);
     State.OutlinerCount = OutlinerSearch.empty()
         ? std::format("{}  ·  {} entities", Scene, Entities.size())
-        : std::format("{}  ·  {} of {} entities", Scene, Shown, Entities.size());
+        : std::format("{}  ·  {} of {} entities", Scene, Tree.MatchCount, Entities.size());
+}
+
+void EditorSession::ImplState::OpenAncestorsOfNewSelection() {
+    const world::World& WorldRef = RuntimePtr->GetWorld();
+    const world::EntityId Active = Selection.GetActive();
+    if (Active == RevealedEntity || !WorldRef.IsAlive(Active)) {
+        return;
+    }
+    for (world::EntityId Above = ParentOf(WorldRef, Active); WorldRef.IsAlive(Above);
+         Above = ParentOf(WorldRef, Above)) {
+        OpenEntities.insert(WorldRef.GetUuid(Above));
+    }
+}
+
+void EditorSession::ImplState::ScrollToNewSelection() {
+    const world::EntityId Active = Selection.GetActive();
+    if (Active == RevealedEntity) {
+        return;
+    }
+    RevealedEntity = Active;
+    Shell.ScrollToStart("inspector_rows");
+    const auto& Rows = Shell.GetResource().Entities;
+    const auto Row = std::ranges::find_if(Rows, [Active](const EditorEntityItem& Item) {
+        return Item.Target.Entity == Active;
+    });
+    if (Row != Rows.end()) {
+        // The row file's height (engine://ui/editor/entity_row.ui.json).
+        constexpr f32 RowPixels = 22.0f;
+        const f32 Top = static_cast<f32>(Row - Rows.begin()) * RowPixels;
+        Shell.ScrollIntoView("outliner_rows", Top, Top + RowPixels);
+    }
+}
+
+void EditorSession::ImplState::ToggleChildren(const ui::UiRequestedAction& Action) {
+    const std::vector<EditorEntityItem>& Rows = Shell.GetResource().Entities;
+    // A search lists every match, so there is nothing to close until it is cleared.
+    if (!OutlinerSearch.empty() || !Action.Item.has_value() || *Action.Item >= Rows.size()) {
+        return;
+    }
+    const world::World& WorldRef = RuntimePtr->GetWorld();
+    const world::EntityId Entity = WorldRef.Resolve(Rows[*Action.Item].Target);
+    if (!WorldRef.IsAlive(Entity)) {
+        return;
+    }
+    if (const core::Uuid Id = WorldRef.GetUuid(Entity); OpenEntities.erase(Id) == 0u) {
+        OpenEntities.insert(Id);
+    }
 }
 
 void EditorSession::ImplState::SelectOutlinerRow(usize Row, world::EntityId Picked) {
@@ -222,7 +373,7 @@ void EditorSession::ImplState::UpdateInspectorRows() {
             ? std::format("{}  ·  edits change all {} instances", Prefab, Instance.LiveInstanceCount)
             : std::string(Prefab);
     }
-    for (const world::IComponentPool* Pool : WorldRef.GetEntityComponentPools(SelectedEntity)) {
+    for (const world::IComponentPool* Pool : ListDetailsPools(WorldRef, SelectedEntity)) {
         const core::TypeDescriptor& Component = Pool->GetTypeDescriptor();
         if (!IsEditedByPeople(*Pool)) {
             continue;
@@ -549,6 +700,8 @@ bool EditorSession::ImplState::RunPanelAction(const ui::UiRequestedAction& Actio
         ShownTuningRevisions.clear();
     } else if (Action.Action == "editor.toggle_visibility"_id) {
         ToggleVisibility(Action);
+    } else if (Action.Action == "editor.toggle_children"_id) {
+        ToggleChildren(Action);
     } else if (Activity.RunAction(Action, *Commands, StatusBanner)) {
         return true;
     } else if (const std::optional<TimelineRequest> Request = Timeline.RunAction(Action)) {

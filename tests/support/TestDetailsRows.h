@@ -7,6 +7,7 @@
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
 #include "plana/world/ComponentPool.h"
+#include "plana/world/Components.h"
 #include "plana/world/World.h"
 
 namespace plana::test {
@@ -19,7 +20,12 @@ namespace plana::test {
     std::string_view ComponentName
 ) {
     u32 Row = 0;
-    for (const world::IComponentPool* Pool : World.GetEntityComponentPools(Entity)) {
+    std::vector<const world::IComponentPool*> Pools = World.GetEntityComponentPools(Entity);
+    // Details lists Transform first, then the others by name.
+    std::ranges::stable_partition(Pools, [](const world::IComponentPool* Pool) {
+        return Pool->GetTypeDescriptor().Name == world::TransformComponent::DescribeType().Name;
+    });
+    for (const world::IComponentPool* Pool : Pools) {
         const core::TypeDescriptor& Component = Pool->GetTypeDescriptor();
         if (Component.Name == ComponentName) {
             break;
