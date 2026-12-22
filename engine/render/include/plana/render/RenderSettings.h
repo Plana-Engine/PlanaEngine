@@ -211,7 +211,7 @@ struct RenderToneCurveSettings {
 };
 
 struct RenderPostProcessSettings {
-    ToneMapOperator ToneMapper = ToneMapOperator::Neutral;
+    ToneMapOperator ToneMapper = ToneMapOperator::Gt7;
     AntiAliasingMode AntiAliasing = AntiAliasingMode::Taa;
     f32 TaaReactiveCurrentWeight = 0.75f;
     bool AutoExposureEnabled = true;
