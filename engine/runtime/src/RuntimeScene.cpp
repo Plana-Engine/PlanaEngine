@@ -599,10 +599,10 @@ core::Result<std::vector<std::string>> Runtime::SwapGameModule(gameplay::IGameMo
     if (core::Result<void> Tried = TryFastRestartInTrialWorld(Module, *Saved); !Tried) {
         return core::Fail(std::move(Tried).error().WithContext("rebuild world"));
     }
-    // Keyframes hold component pools of the old game code, which cannot outlive its DLL.
-    Self->Rewind = {};
-    Self->Recording = {};
     (void)Self->Systems.RemoveSystemsWithPrefix("");
+    // Keyframes hold copies of the game's component pools, whose code the old module takes with it.
+    Self->Recording.Keyframes.clear();
+    Self->Rewind.Keyframes.clear();
     std::destroy_at(&Self->ActiveWorld);
     std::construct_at(&Self->ActiveWorld);
     Self->Config.GameModule = Module;
