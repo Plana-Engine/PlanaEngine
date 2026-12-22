@@ -261,7 +261,7 @@ TEST_CASE("An AI cannot edit an entity while the person drags one of its values"
     YardEditor Yard;
     core::Uuid Lamp;
     REQUIRE(core::Uuid::TryParse(LampUuid, Lamp));
-    Yard.Undo.BeginGroup(Yard.Person, Lamp);
+    Yard.Undo.BeginGroup(Yard.Person, {Lamp});
     Yard.Move(LampUuid, 1.0, Yard.Person);
     Yard.Move(LampUuid, 2.0, Yard.Person);
 

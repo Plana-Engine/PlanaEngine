@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "EditorSessionState.h"
+#include "EntitySelection.h"
 #include "ViewportPicking.h"
 #include "plana/render/Renderer.h"
 #include "plana/world/Components.h"
@@ -74,10 +75,10 @@ std::optional<ViewportView> EditorSession::ImplState::FindViewportView() const {
 std::optional<GizmoPose> EditorSession::ImplState::FindGizmoPose() const {
     const world::World& World = RuntimePtr->GetWorld();
     if (Immersive || MenuOpen || Dialog != EditorDialog::None || CurrentPlayState() == EditorPlayState::Playing ||
-        !World.IsAlive(SelectedEntity)) {
+        !World.IsAlive(Selection.GetActive())) {
         return std::nullopt;
     }
-    const auto* const Pose = World.TryGet<world::GlobalTransformComponent>(SelectedEntity);
+    const auto* const Pose = World.TryGet<world::GlobalTransformComponent>(Selection.GetActive());
     if (Pose == nullptr) {
         return std::nullopt;
     }
@@ -89,7 +90,7 @@ void EditorSession::ImplState::UpdateViewportPointer(const platform::InputFrame&
     const std::optional<ViewportView> View = FindViewportView();
     const std::optional<GizmoPose> Pose = FindGizmoPose();
     HoveredHandle.reset();
-    if (!PointerDown || !Pose.has_value() || SelectedEntity != GizmoStart.Entity) {
+    if (!PointerDown || !Pose.has_value() || Selection.GetActive() != GizmoStart.Active) {
         EndGizmoDrag();
     }
     if (!Pointer.has_value() || !View.has_value()) {
@@ -99,7 +100,7 @@ void EditorSession::ImplState::UpdateViewportPointer(const platform::InputFrame&
         const bool Snapping = SnapOn !=
             (Input.IsKeyDown(platform::KeyCode::LeftControl) || Input.IsKeyDown(platform::KeyCode::RightControl));
         if (const std::optional<GizmoPose> Next = Gizmo.DragTo(*View, *Pointer, Snapping ? Snap : GizmoSnap{})) {
-            MoveSelectedTo(*Next);
+            DragSelectedTo(*Next);
         }
         return;
     }
@@ -118,7 +119,17 @@ void EditorSession::ImplState::UpdateViewportPointer(const platform::InputFrame&
         return;
     }
     world::World& World = RuntimePtr->GetWorld();
-    SelectedEntity = ChooseClicked(World, FindEntityAlongRay(*RuntimePtr, View->RayThrough(*Pointer)), SelectedEntity);
+    const world::EntityId Hit = FindEntityAlongRay(*RuntimePtr, View->RayThrough(*Pointer));
+    const SelectionChange Change = ReadSelectionChange(Input);
+    if (Change == SelectionChange::Replace) {
+        Selection.Set(ChooseClicked(World, Hit, Selection.GetActive()));
+    } else if (
+        const world::EntityId Clicked = ChooseClicked(World, Hit, world::EntityId{}); Change == SelectionChange::Toggle
+    ) {
+        Selection.Toggle(Clicked);
+    } else if (Clicked.IsValid()) {
+        Selection.Add(Clicked);
+    }
     InitialSelectionDone = true;
 }
 
@@ -129,16 +140,27 @@ void EditorSession::ImplState::BeginGizmoDrag(
     core::Vec2 Pointer
 ) {
     const world::World& World = RuntimePtr->GetWorld();
-    GizmoSent = core::Json{};
-    GizmoStart = GizmoDragStart{
-        .Entity = SelectedEntity,
-        .Mode = Handles.Mode,
-        .World = Pose,
-        .Local = World.Get<world::TransformComponent>(SelectedEntity),
-        .ParentSpace = FindParentSpace(World, SelectedEntity),
-    };
+    GizmoStart = GizmoDragStart{.Active = Selection.GetActive(), .Mode = Handles.Mode, .World = Pose, .Entities = {}};
+    std::vector<core::Uuid> Held;
+    for (const world::EntityId Entity : Selection.ListTopmost(World)) {
+        const auto* const Local = World.TryGet<world::TransformComponent>(Entity);
+        const auto* const Global = World.TryGet<world::GlobalTransformComponent>(Entity);
+        if (Local == nullptr || Global == nullptr) {
+            continue;
+        }
+        Held.push_back(World.GetUuid(Entity));
+        GizmoStart.Entities.push_back(
+            DraggedEntity{
+                .Entity = Entity,
+                .World = {.Position = Global->Position, .Rotation = Global->Rotation, .Scale = Global->Scale},
+                .Local = *Local,
+                .ParentSpace = FindParentSpace(World, Entity),
+                .Sent = {},
+            }
+        );
+    }
     Gizmo.BeginDrag(View, Pose, Handles, Handle, Pointer);
-    BeginPointerDrag(World.GetUuid(SelectedEntity));
+    BeginPointerDrag(std::move(Held));
 }
 
 void EditorSession::ImplState::EndGizmoDrag() {
@@ -148,41 +170,51 @@ void EditorSession::ImplState::EndGizmoDrag() {
     }
 }
 
-void EditorSession::ImplState::MoveSelectedTo(const GizmoPose& Pose) {
-    const world::TransformComponent& Start = GizmoStart.Local;
-    core::Json Changed = core::Json::MakeObject();
-    switch (GizmoStart.Mode) {
-        case GizmoMode::Move: {
-            if (glm::determinant(GizmoStart.ParentSpace) == 0.0f) {
-                return;
+void EditorSession::ImplState::DragSelectedTo(const GizmoPose& Pose) {
+    const GizmoPose& Pivot = GizmoStart.World;
+    const core::Quat Turned = glm::normalize(Pose.Rotation * glm::inverse(Pivot.Rotation));
+    for (DraggedEntity& Dragged : GizmoStart.Entities) {
+        const world::TransformComponent& Start = Dragged.Local;
+        core::Json Changed = core::Json::MakeObject();
+        core::DVec3 MovedM = Pose.Position.OffsetFrom(Pivot.Position);
+        switch (GizmoStart.Mode) {
+            case GizmoMode::Move:
+                break;
+            case GizmoMode::Rotate: {
+                // The others turn around the gizmo.
+                const core::DVec3 FromPivot = Dragged.World.Position.OffsetFrom(Pivot.Position);
+                MovedM = (glm::dquat{Turned} * FromPivot) - FromPivot;
+                const core::Quat ParentRotation = Dragged.World.Rotation * glm::inverse(Start.Rotation);
+                const core::Quat Rotation =
+                    glm::normalize(glm::inverse(ParentRotation) * Turned * Dragged.World.Rotation);
+                Changed["rotation"] = ToJsonArray(core::PitchYawRollDegOf(Rotation));
+                break;
             }
-            const core::DVec3 Moved =
-                glm::inverse(glm::dmat3{GizmoStart.ParentSpace}) * Pose.Position.OffsetFrom(GizmoStart.World.Position);
-            const core::WorldPosition64 Position = Start.Position.Translated(Moved);
+            case GizmoMode::Scale:
+                // The gizmo only multiplies, so its factor is the same in the parent's space.
+                MovedM = core::DVec3{0.0};
+                Changed["scale"] = ToJsonArray(Start.Scale * (Pose.Scale / Pivot.Scale));
+                break;
+        }
+        if (MovedM != core::DVec3{0.0} || GizmoStart.Mode == GizmoMode::Move) {
+            if (glm::determinant(Dragged.ParentSpace) == 0.0f) {
+                continue;
+            }
+            const core::WorldPosition64 Position =
+                Start.Position.Translated(glm::inverse(glm::dmat3{Dragged.ParentSpace}) * MovedM);
             Changed["position"] =
                 core::Json{RoundForSaving(Position.X), RoundForSaving(Position.Y), RoundForSaving(Position.Z)};
-            break;
         }
-        case GizmoMode::Rotate: {
-            const core::Quat ParentRotation = GizmoStart.World.Rotation * glm::inverse(Start.Rotation);
-            const core::Quat Rotation = glm::normalize(glm::inverse(ParentRotation) * Pose.Rotation);
-            Changed["rotation"] = ToJsonArray(core::PitchYawRollDegOf(Rotation));
-            break;
+        if (Changed == Dragged.Sent) {
+            continue;
         }
-        case GizmoMode::Scale:
-            // The gizmo only multiplies, so its factor is the same in the parent's space.
-            Changed["scale"] = ToJsonArray(Start.Scale * (Pose.Scale / GizmoStart.World.Scale));
-            break;
+        Dragged.Sent = Changed;
+        EditComponent(
+            RuntimePtr->GetWorld().GetUuid(Dragged.Entity),
+            world::TransformComponent::DescribeType().Name,
+            std::move(Changed)
+        );
     }
-    if (Changed == GizmoSent) {
-        return;
-    }
-    GizmoSent = Changed;
-    EditComponent(
-        RuntimePtr->GetWorld().GetUuid(SelectedEntity),
-        world::TransformComponent::DescribeType().Name,
-        std::move(Changed)
-    );
 }
 
 void EditorSession::ImplState::DrawGizmo(core::UiDrawList& Out) const {

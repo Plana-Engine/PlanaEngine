@@ -13,6 +13,7 @@ add_library(plana_editor_lib STATIC
     src/EditorSessionPanels.cpp
     src/EditorSessionScenes.cpp
     src/EditorSessionViewport.cpp
+    src/EntitySelection.cpp
     src/FocusSelection.cpp
     src/PerformancePanel.cpp
     src/Shortcuts.cpp

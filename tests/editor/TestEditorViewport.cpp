@@ -2,6 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #if defined(PLANA_BUILD_EDITOR)
+#include <cmath>
 #include <optional>
 #include <string_view>
 
@@ -89,9 +90,9 @@ struct ViewportTestEditor {
         REQUIRE(Engine.StepFrames(1) == 1);
     }
 
-    void Click(core::Vec2 At) {
-        Pointer(At, true, true);
-        Pointer(At, false, true);
+    void Click(core::Vec2 At, bool Ctrl = false) {
+        Pointer(At, true, true, Ctrl);
+        Pointer(At, false, true, Ctrl);
     }
 
     // A box in front of the camera, nearer than the scene.
@@ -229,5 +230,107 @@ TEST_CASE("plana::editor gizmo keys and toolbar buttons change what a drag does"
     REQUIRE(Test.Engine.StepFrames(1) == 1);
     DragCenter();
     CHECK(World.Get<world::TransformComponent>(Box).Position != Start.Position);
+}
+
+TEST_CASE("plana::editor several selected entities move, copy and go together", "[editor][viewport][undo]") {
+    ViewportTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor viewport test");
+    }
+    world::World& World = Test.Engine.GetWorld();
+    const world::EntityId Left = Test.SpawnBox("left", -0.4);
+    const world::EntityId Right = Test.SpawnBox("right", 0.4);
+    // Moves with Right, so a drag of all three must not move it twice.
+    const world::EntityId Child = World.Spawn("child");
+    World.AddOrReplace<world::TransformComponent>(Child, world::TransformComponent{});
+    World.AddOrReplace<world::ChildOfComponent>(Child, world::ChildOfComponent{.Parent = World.MakeRef(Right)});
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    const auto PlaceOf = [&World](world::EntityId Entity) {
+        return World.Get<world::GlobalTransformComponent>(Entity).Position;
+    };
+    const auto Press = [&Test](platform::KeyCode Key) {
+        test::PressKey(Test.Engine.GetPlatform(), Key, {platform::KeyCode::LeftControl});
+        REQUIRE(Test.Engine.StepFrames(1) == 1);
+    };
+
+    Test.Click(Test.PixelsOf(PlaceOf(Left)));
+    Test.Click(Test.PixelsOf(PlaceOf(Right)), true);
+    REQUIRE(Test.Session.GetSelectedEntities().size() == 2u);
+    CHECK(Test.Session.GetSelectedEntity() == Right);
+    const usize StepsBefore = Test.Commands.GetUndoStack().GetSteps().size();
+
+    const core::WorldPosition64 LeftStart = PlaceOf(Left);
+    const core::WorldPosition64 RightStart = PlaceOf(Right);
+    const core::Vec2 Center = Test.PixelsOf(RightStart);
+    Test.Pointer(Center, true, true);
+    Test.Pointer(Center + core::Vec2{0.0f, -40.0f}, true, false);
+    const core::Json Patch{{"uuid", World.GetUuid(Left).ToString()}, {"set_name", "mine"}};
+    CHECK_FALSE(Test.Commands.Invoke("entity_patch", Patch, agent::EditSource::Agent("mcp")).has_value());
+    Test.Pointer(Center + core::Vec2{0.0f, -40.0f}, false, true);
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    const core::DVec3 LeftMoved = PlaceOf(Left).OffsetFrom(LeftStart);
+    const core::DVec3 RightMoved = PlaceOf(Right).OffsetFrom(RightStart);
+    CHECK(glm::length(LeftMoved) > 0.05);
+    CHECK(glm::length(LeftMoved - RightMoved) < 1e-3);
+    CHECK(glm::length(PlaceOf(Child).OffsetFrom(PlaceOf(Right))) < 1e-3);
+    CHECK(Test.Commands.GetUndoStack().GetSteps().size() == StepsBefore + 1u);
+    Press(platform::KeyCode::KeyZ);
+    CHECK(glm::length(PlaceOf(Left).OffsetFrom(LeftStart)) < 1e-3);
+    CHECK(glm::length(PlaceOf(Right).OffsetFrom(RightStart)) < 1e-3);
+
+    const usize Before = World.GetAliveEntitiesSorted().size();
+    Press(platform::KeyCode::KeyD);
+    CHECK(World.GetAliveEntitiesSorted().size() == Before + 3u);
+    CHECK(Test.Session.GetSelectedEntities().size() == 2u);
+    CHECK_FALSE(Test.Session.GetSelectedEntity() == Right);
+    test::PressKey(Test.Engine.GetPlatform(), platform::KeyCode::Delete);
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK(World.GetAliveEntitiesSorted().size() == Before);
+    CHECK(Test.Session.GetSelectedEntities().empty());
+    Press(platform::KeyCode::KeyZ);
+    CHECK(World.GetAliveEntitiesSorted().size() == Before + 3u);
+    Press(platform::KeyCode::KeyZ);
+    CHECK(World.GetAliveEntitiesSorted().size() == Before);
+}
+
+TEST_CASE("plana::editor turning several selected entities turns them around the gizmo", "[editor][viewport]") {
+    ViewportTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor viewport test");
+    }
+    world::World& World = Test.Engine.GetWorld();
+    const world::EntityId Left = Test.SpawnBox("left", -0.4);
+    const world::EntityId Right = Test.SpawnBox("right", 0.0);
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    const world::GlobalTransformComponent LeftStart = World.Get<world::GlobalTransformComponent>(Left);
+    const world::GlobalTransformComponent RightStart = World.Get<world::GlobalTransformComponent>(Right);
+    Test.Click(Test.PixelsOf(LeftStart.Position));
+    Test.Click(Test.PixelsOf(RightStart.Position), true);
+    test::PressKey(Test.Engine.GetPlatform(), platform::KeyCode::KeyE);
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+
+    // The ring around the vertical axis, where it faces the camera.
+    const editor::ViewportView Seen = Test.View();
+    core::DVec3 ToCamera = Seen.Camera.WorldOrigin.OffsetFrom(RightStart.Position);
+    ToCamera.y = 0.0;
+    ToCamera = glm::normalize(ToCamera);
+    const core::Vec3 Side = glm::cross(core::Vec3{0.0f, 1.0f, 0.0f}, core::Vec3{ToCamera});
+    // Off the point where another ring crosses it.
+    const core::DVec3 OnRing = glm::normalize(ToCamera + (core::DVec3{Side} * 0.4));
+    const f64 RadiusM = static_cast<f64>(Seen.MetersPerPixelAt(RightStart.Position) * 90.0f);
+    const core::Vec2 Grab = Test.PixelsOf(RightStart.Position.Translated(OnRing * RadiusM));
+    Test.Pointer(Grab, true, true);
+    Test.Pointer(Grab + core::Vec2{30.0f, 0.0f}, true, false);
+    Test.Pointer(Grab + core::Vec2{30.0f, 0.0f}, false, true);
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    REQUIRE(Test.Session.GetSelectedEntities().size() == 2u);
+
+    const auto& LeftNow = World.Get<world::GlobalTransformComponent>(Left);
+    const auto& RightNow = World.Get<world::GlobalTransformComponent>(Right);
+    CHECK(std::abs(glm::dot(RightNow.Rotation, RightStart.Rotation)) < 0.999f);
+    CHECK(glm::length(RightNow.Position.OffsetFrom(RightStart.Position)) < 1e-3);
+    const glm::dquat Turned{RightNow.Rotation * glm::inverse(RightStart.Rotation)};
+    const core::DVec3 Expected = Turned * LeftStart.Position.OffsetFrom(RightStart.Position);
+    CHECK(glm::length(LeftNow.Position.OffsetFrom(RightNow.Position) - Expected) < 2e-3);
 }
 #endif

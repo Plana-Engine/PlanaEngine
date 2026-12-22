@@ -45,7 +45,7 @@ struct Renderer::ImplState {
     rhi::SamplerHandle NearestClampSampler{};
     rhi::SamplerHandle ShadowCompareSampler{};
 
-    u64 SelectedEntityId = 0;
+    std::vector<u64> SelectedEntityIds;
 
     OcclusionCullState Occlusion{};
 

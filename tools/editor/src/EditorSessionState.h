@@ -22,6 +22,7 @@
 #include "AiChatPanel.h"
 #include "ContentBrowser.h"
 #include "EditorShell.h"
+#include "EntitySelection.h"
 #include "FieldRows.h"
 #include "PerformancePanel.h"
 #include "Shortcuts.h"
@@ -58,7 +59,7 @@ struct EditorSession::ImplState {
 
     rhi::SamplerHandle UiLinearSampler{};
 
-    world::EntityId SelectedEntity{};
+    EntitySelection Selection;
     bool InitialSelectionDone = false;
     // What the Outliner's and Details' search fields hold; empty shows everything.
     std::string OutlinerSearch;
@@ -87,16 +88,22 @@ struct EditorSession::ImplState {
     std::optional<GizmoHandle> HoveredHandle;
     bool SnapOn = false;
     GizmoSnap Snap{.MoveM = 0.1f, .Rotate = core::Degrees{15.0f}, .Scale = 0.1f};
-    struct GizmoDragStart {
+    struct DraggedEntity {
         world::EntityId Entity{};
-        GizmoMode Mode = GizmoMode::Move;
         GizmoPose World{};
         world::TransformComponent Local{};
         core::Mat3 ParentSpace{1.0f};
+        // The fields the drag sent last, so holding still sends nothing.
+        core::Json Sent;
+    };
+    struct GizmoDragStart {
+        // The entity the gizmo stands on; the others move with it.
+        world::EntityId Active{};
+        GizmoMode Mode = GizmoMode::Move;
+        GizmoPose World{};
+        std::vector<DraggedEntity> Entities;
     };
     GizmoDragStart GizmoStart;
-    // The fields the drag sent last, so holding still sends nothing.
-    core::Json GizmoSent;
     bool WasRunning = true;
     world::DebugDrawParams HiddenDebugDraw;
     std::array<char, 256> ScenePathBuffer{};
@@ -218,7 +225,8 @@ struct EditorSession::ImplState {
     void ScrollTimeline(const platform::InputFrame& Input);
     void RunCommand(ShortcutCommand Command);
     void FocusSelection();
-    [[nodiscard]] core::Json SelectedEntityParams() const;
+    // Runs a command for each topmost selected entity as one undo step, and gives what each that worked returned.
+    [[nodiscard]] std::vector<core::Json> EditEachSelected(std::string_view CommandName);
     void DuplicateSelected();
     void DeleteSelected();
     // Create menu: spawns an entity with these components where the middle of the 3D view hits the scene, and
@@ -258,6 +266,7 @@ struct EditorSession::ImplState {
     // the edit is checked, saved and followed by physics the same way (AGENTS.md rule `shared-editor-commands`).
     void EditComponent(const core::Uuid& Entity, const std::string& ComponentName, core::Json Changed);
     void UpdateHierarchyRows();
+    void SelectOutlinerRow(usize Row, world::EntityId Picked);
     void UpdateInspectorRows();
     void AddMaterialRows();
     void RunFieldButton(const FieldRowSource& Row);
@@ -270,8 +279,8 @@ struct EditorSession::ImplState {
     // A row of the Inspector or Tuning list asked for its action: open or close a section, save a tuning, or edit a
     // field through the same command an agent uses.
     void RunFieldRowAction(const ui::UiRequestedAction& Action);
-    // A drag of a slider or the gizmo is one undo step, and agents cannot edit the entity until the pointer lets go.
-    void BeginPointerDrag(const std::optional<core::Uuid>& Entity);
+    // A drag of a slider or the gizmo is one undo step, and agents cannot edit the entities until the pointer lets go.
+    void BeginPointerDrag(std::vector<core::Uuid> Held);
     void EndPointerDrag();
     // The newest log lines while the Output Log page is shown.
     void UpdateOutputLogRows();
@@ -303,7 +312,7 @@ struct EditorSession::ImplState {
     [[nodiscard]] std::optional<GizmoPose> FindGizmoPose() const;
     void BeginGizmoDrag(const ViewportView& View, const GizmoPose& Pose, GizmoHandle Handle, core::Vec2 Pointer);
     void EndGizmoDrag();
-    void MoveSelectedTo(const GizmoPose& Pose);
+    void DragSelectedTo(const GizmoPose& Pose);
     void DrawGizmo(core::UiDrawList& Out) const;
     void UpdateGizmoTools(EditorShellResource& State) const;
 };

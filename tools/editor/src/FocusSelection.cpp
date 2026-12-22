@@ -59,33 +59,44 @@ WorldSphere Enclose(const WorldSphere& A, const WorldSphere& B) {
 
 }  // namespace
 
-std::optional<EntityBounds> MeasureEntityBounds(runtime::Runtime& Engine, world::EntityId Entity) {
+std::optional<EntityBounds> MeasureEntityBounds(runtime::Runtime& Engine, std::span<const world::EntityId> Entities) {
     const world::World& World = Engine.GetWorld();
-    const auto* const Transform = World.TryGet<world::GlobalTransformComponent>(Entity);
-    if (Transform == nullptr) {
-        return std::nullopt;
-    }
-    const core::WorldPosition64 Origin = Transform->Position;
     const render::RenderScene Scene = Engine.BuildWorldRenderScene();
     asset::AssetManager& Assets = Engine.GetAssetManager();
+    core::WorldPosition64 Origin{0.0, 0.0, 0.0};
     std::optional<WorldSphere> Bounds;
-    for (const render::RenderObject& Object : Scene.Objects) {
-        if (Object.EntityId != Entity.Pack64()) {
+    const auto Add = [&Bounds](const WorldSphere& Part) {
+        Bounds = Bounds.has_value() ? Enclose(*Bounds, Part) : Part;
+    };
+    for (const world::EntityId Entity : Entities) {
+        const auto* const Transform = World.TryGet<world::GlobalTransformComponent>(Entity);
+        if (Transform == nullptr) {
             continue;
         }
-        const LocalSphere Local = MeshSphereOf(Assets, Object);
-        const core::Mat4 Model = Object.BuildCameraRelativeModelMatrix(Origin);
-        const f32 MaxScale = std::max(
-            {glm::length(core::Vec3{Model[0]}), glm::length(core::Vec3{Model[1]}), glm::length(core::Vec3{Model[2]})}
-        );
-        const WorldSphere Part{
-            .Center = core::Vec3{Model * core::Vec4{Local.Center, 1.0f}},
-            .RadiusM = Local.RadiusM * MaxScale,
-        };
-        Bounds = Bounds.has_value() ? Enclose(*Bounds, Part) : Part;
+        if (!Bounds.has_value()) {
+            Origin = Transform->Position;
+        }
+        bool Drawn = false;
+        for (const render::RenderObject& Object : Scene.Objects) {
+            if (Object.EntityId != Entity.Pack64()) {
+                continue;
+            }
+            Drawn = true;
+            const LocalSphere Local = MeshSphereOf(Assets, Object);
+            const core::Mat4 Model = Object.BuildCameraRelativeModelMatrix(Origin);
+            const f32 MaxScale = std::max(
+                {glm::length(core::Vec3{Model[0]}),
+                 glm::length(core::Vec3{Model[1]}),
+                 glm::length(core::Vec3{Model[2]})}
+            );
+            Add({.Center = core::Vec3{Model * core::Vec4{Local.Center, 1.0f}}, .RadiusM = Local.RadiusM * MaxScale});
+        }
+        if (!Drawn) {
+            Add({.Center = core::Vec3{Transform->Position.OffsetFrom(Origin)}, .RadiusM = NoMeshRadiusM});
+        }
     }
     if (!Bounds.has_value()) {
-        return EntityBounds{.Center = Origin, .RadiusM = NoMeshRadiusM};
+        return std::nullopt;
     }
     return EntityBounds{.Center = Origin.Translated(Bounds->Center), .RadiusM = Bounds->RadiusM};
 }

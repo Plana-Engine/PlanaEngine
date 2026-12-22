@@ -26,7 +26,8 @@ void EditorSession::ImplState::OpenDialog(EditorDialog Kind) {
         DialogText = Kind == EditorDialog::SavePath ? std::string(ScenePathBuffer.data()) : std::string();
         Shell.EditText("dialog_field", DialogText);
     } else if (Kind == EditorDialog::Rename) {
-        const auto* const Name = std::as_const(RuntimePtr->GetWorld()).TryGet<world::NameComponent>(SelectedEntity);
+        const auto* const Name =
+            std::as_const(RuntimePtr->GetWorld()).TryGet<world::NameComponent>(Selection.GetActive());
         DialogText = Name != nullptr ? Name->Name : std::string();
         Shell.EditText("dialog_field", DialogText);
     } else if (Kind == EditorDialog::Import) {
@@ -202,7 +203,7 @@ void EditorSession::ImplState::ConfirmDialog() {
         case EditorDialog::Rename:
             if (!DialogText.empty()) {
                 EditComponent(
-                    RuntimePtr->GetWorld().GetUuid(SelectedEntity),
+                    RuntimePtr->GetWorld().GetUuid(Selection.GetActive()),
                     world::NameComponent::DescribeType().Name,
                     {{"name", DialogText}}
                 );

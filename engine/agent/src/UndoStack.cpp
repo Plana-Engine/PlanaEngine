@@ -514,9 +514,9 @@ UndoStep UndoStep::Restore(runtime::Runtime& TargetRuntime, UndoResult& Result) 
     return Inverse;
 }
 
-u64 UndoStack::BeginGroup(const EditSource& Source, std::optional<core::Uuid> HeldEntity) {
+u64 UndoStack::BeginGroup(const EditSource& Source, std::vector<core::Uuid> HeldEntities) {
     EndGroup(Source);
-    OpenGroups.push_back(OpenGroup{.Source = Source, .Id = ++LastGroup, .HeldEntity = HeldEntity});
+    OpenGroups.push_back(OpenGroup{.Source = Source, .Id = ++LastGroup, .HeldEntities = std::move(HeldEntities)});
     return LastGroup;
 }
 
@@ -532,7 +532,7 @@ bool UndoStack::HasOpenGroup(const EditSource& Source) const {
 
 bool UndoStack::IsHeldByOther(const core::Uuid& Entity, const EditSource& Source) const {
     return std::ranges::any_of(OpenGroups, [&](const OpenGroup& Group) {
-        return Group.HeldEntity == Entity && Group.Source != Source;
+        return Group.Source != Source && std::ranges::contains(Group.HeldEntities, Entity);
     });
 }
 

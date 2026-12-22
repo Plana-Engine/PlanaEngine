@@ -46,7 +46,7 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListFileRows() {
                     PauseIfEditorStart();
                     SetScenePathText("engine://scenes/untitled.scene.json");
                     StatusBanner = "Created new empty scene";
-                    SelectedEntity = {};
+                    Selection.Clear();
                     InitialSelectionDone = false;
                 },
         },
@@ -147,7 +147,7 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListEditRows() {
         ShellMenuRow{
             .Item = EditorMenuItem{.Label = "editor.item.deselect", .GroupStart = true},
             .Run = [this] {
-                SelectedEntity = {};
+                Selection.Clear();
                 InitialSelectionDone = true;
             },
         },
@@ -384,13 +384,13 @@ void EditorSession::ImplState::RunShellAction(const ui::UiRequestedAction& Actio
     }};
     const auto& Entities = Shell.GetResource().Entities;
     if (Action.Action == "editor.deselect"_id) {
-        SelectedEntity = {};
+        Selection.Clear();
         InitialSelectionDone = true;
     } else if (
         Action.Action == "editor.select_entity"_id && Action.Item.has_value() && *Action.Item < Entities.size()
     ) {
         const world::EntityId Picked = RuntimePtr->GetWorld().Resolve(Entities[*Action.Item].Target);
-        SelectedEntity = Picked == SelectedEntity ? world::EntityId{} : Picked;
+        SelectOutlinerRow(*Action.Item, Picked);
         InitialSelectionDone = true;
     } else if (Action.Item.has_value()) {
         RunFieldRowAction(Action);
