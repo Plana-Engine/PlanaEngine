@@ -1,0 +1,2 @@
+painted_arrow.png, grime_stain.png and splatter.png were made for PlanaEngine by its own code.
+They contain no third-party material and may be used like CC0 1.0 content.
