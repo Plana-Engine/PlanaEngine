@@ -575,7 +575,7 @@ def build_lighting(level):
                     "contact_shadow_length_m": 0.15,
                     "illuminance_lux": 94000.0,
                     "shadow_max_distance_m": 45.0,
-                    "shadow_normal_bias": 0.012,
+                    "shadow_normal_bias_m": 0.012,
                 },
                 "Environment": {
                     "sky_luminance_nits": 15000.0,
@@ -595,7 +595,7 @@ def build_lighting(level):
                     "contact_shadow_length_m": 0.15,
                     "illuminance_lux": 1.5,
                     "shadow_max_distance_m": 45.0,
-                    "shadow_normal_bias": 0.012,
+                    "shadow_normal_bias_m": 0.012,
                 },
                 "Environment": {
                     "ground_color": [0.05, 0.05, 0.06],
@@ -604,9 +604,9 @@ def build_lighting(level):
                     "sky_zenith_color": [0.02, 0.04, 0.12],
                 },
                 "Fog": {
-                    "fog_ambient_radiance": [0.01, 0.012, 0.018],
+                    "fog_ambient_radiance_nits": [0.01, 0.012, 0.018],
                     "fog_anisotropy": 0.5,
-                    "fog_density": 0.012,
+                    "fog_density_per_m": 0.012,
                     "fog_enabled": True,
                     "fog_max_distance_m": 45.0,
                 },
@@ -684,7 +684,7 @@ def build_shots(level):
         components = {
             "Camera": {} if index == 0 else {"is_active": False},
             "Exposure": {"ev100": NIGHT_EV100 if level.night else DAY_EV100.get(name, 14.2)},
-            "PostProcess": {"ao_enabled": True, "bloom_enabled": True, "bloom_intensity": 0.05},
+            "PostProcess": {"ao_enabled": True, "bloom_enabled": True, "bloom_intensity_scale": 0.05},
             "Projection": {"far_plane_m": 300.0, "fov_y_deg": fov_y_deg, "near_plane_m": 0.05},
             "Transform": {"position": position, "rotation": look_rotation(position, target)},
         }
