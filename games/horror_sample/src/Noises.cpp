@@ -61,7 +61,9 @@ void RegisterNoiseComponents(gameplay::GameComponentRegistrar& Components) {
 void RegisterNoiseSystems(gameplay::GameSystemRegistrar& Systems) {
     Systems.AddInState(
         HorrorState::Playing,
-        {.Name = "horror_sample.make_running_noise", .Stage = world::SystemStage::PostPhysics},
+        {.Name = "horror_sample.make_running_noise",
+         .Stage = world::SystemStage::PostPhysics,
+         .After = {"gameplay.camera_rig"}},
         MakeRunningNoise
     );
 }

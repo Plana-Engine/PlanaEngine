@@ -161,7 +161,7 @@ TEST_CASE(
     WalkerRef = World.MakeRef(Walker);
     REQUIRE(Engine.GetSystemScheduler().AddSystem(
         world::MakeSystem(
-            {.Name = "test.walker_footsteps", .Stage = world::SystemStage::Animation},
+            {.Name = "test.walker_footsteps", .Stage = world::SystemStage::Animation, .After = {"anim.finish"}},
             &WriteWalkerFootsteps
         )
     ));

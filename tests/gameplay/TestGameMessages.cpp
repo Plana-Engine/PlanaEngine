@@ -89,7 +89,12 @@ public:
     void OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) override {
         Systems.Add({.Name = "key_message_game.pick_up", .Stage = world::SystemStage::PrePhysics}, PickUpKey);
         Systems.Add({.Name = "key_message_game.sound", .Stage = world::SystemStage::PostPhysics}, HearKeyAsSound);
-        Systems.Add({.Name = "key_message_game.ui", .Stage = world::SystemStage::PostPhysics}, HearKeyOnUi);
+        Systems.Add(
+            {.Name = "key_message_game.ui",
+             .Stage = world::SystemStage::PostPhysics,
+             .After = {"key_message_game.sound"}},
+            HearKeyOnUi
+        );
     }
 };
 
