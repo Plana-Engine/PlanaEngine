@@ -26,6 +26,7 @@ namespace plana::editor {
 struct EditorFieldItem {
     std::string Template;
     std::string Label;
+    std::string LabelStyle = "editor_body";
     std::string Tip;
     std::string Value;
     std::string X;

@@ -57,6 +57,11 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
         ReadPreferences();
     }
     UpdateImports();
+    if (RuntimePtr->GetPlatform().TakeCloseRequest()) {
+        AskAboutUnsaved(true, [this] {
+            RuntimePtr->GetPlatform().RequestQuit();
+        });
+    }
     for (const ui::UiRequestedAction& Action : std::exchange(PendingShellActions, {})) {
         if (!Shell.RunLayoutAction(Action) && !RunPanelAction(Action)) {
             RunShellAction(Action);
@@ -72,6 +77,7 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
     if (BottomShown && BottomTab == "output_log"_id) {
         UpdateOutputLogRows();
     }
+    UnsavedChanges.Update(*Commands, Shell.GetResource(), BottomShown && BottomTab == "changes"_id);
     Activity.Update(*Commands, Shell.GetResource(), BottomShown && BottomTab == "activity"_id);
 
     const platform::InputFrame Keys = std::exchange(FrameKeys, {});
@@ -224,6 +230,7 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
     }
     Impl->Commands = &Commands;
     Impl->RuntimePtr = &TargetRuntime;
+    TargetRuntime.GetPlatform().SetCloseAsks(true);
     Impl->ShownTuningRevisions.clear();
     Impl->Config = Config;
     Impl->PauseIfEditorStart();
@@ -302,6 +309,7 @@ void EditorSession::Shutdown() {
     Impl->ContentBrowser.reset();
 
     if (Impl->RuntimePtr != nullptr) {
+        Impl->RuntimePtr->GetPlatform().SetCloseAsks(false);
         Impl->RuntimePtr->UnregisterFrameHook(Impl->InputCallbackId);
         Impl->RuntimePtr->UnregisterFrameHook(Impl->BeforeRenderCallbackId);
         Impl->RuntimePtr->UnregisterFrameBoundaryHook(Impl->BetweenFramesCallbackId);

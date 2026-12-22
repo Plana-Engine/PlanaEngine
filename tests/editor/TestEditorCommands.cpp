@@ -5,6 +5,7 @@
 
 #if defined(PLANA_BUILD_EDITOR)
 #include <filesystem>
+#include <fstream>
 #include <initializer_list>
 #include <optional>
 #include <string>
@@ -18,8 +19,10 @@
 #include "TestPaths.h"
 #include "TestTemporaryPath.h"
 #include "plana/agent/AgentDispatcher.h"
+#include "plana/agent/EditSource.h"
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/agent/UndoStack.h"
+#include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/Uuid.h"
@@ -367,6 +370,143 @@ TEST_CASE("plana::editor Make Prefab turns the selected entity into an instance"
     REQUIRE(Test.Engine.StepFrames(1) == 1);
     Test.Press(platform::KeyCode::KeyZ, {platform::KeyCode::LeftControl});
     CHECK_FALSE(std::filesystem::exists(File));
+}
+
+namespace {
+
+constexpr const char* YardPostUuid = "018f3a10-0000-4000-8000-0000000000e1";
+constexpr const char* YardLampUuid = "018f3a10-0000-4000-8000-0000000000e2";
+constexpr std::string_view YardPath = "game://scenes/yard.scene.json";
+
+// The Editor on a saved scene of its own, with the Post moved by the person and the Lamp by an AI.
+struct UnsavedYard {
+    test::ScopedTemporaryDirectory GameRoot{"plana_editor_unsaved"};
+    CommandTestEditor Test{GameRoot.Path};
+
+    void Open() {
+        const auto Entity = [](const char* Uuid, const char* Name) {
+            return core::Json{
+                {"uuid", Uuid},
+                {"name", Name},
+                {"components", {{"Transform", core::Json::MakeObject()}}}
+            };
+        };
+        const core::Json Scene{
+            {"schema_version", 5},
+            {"scene_name", "yard"},
+            {"entities", {Entity(YardPostUuid, "Post"), Entity(YardLampUuid, "Lamp")}},
+        };
+        std::filesystem::create_directories(GameRoot.Path / "scenes");
+        std::ofstream(GameRoot.Path / "scenes" / "yard.scene.json") << core::ToCanonicalJsonText(Scene);
+        REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+        REQUIRE(Test.Session.LoadScene(YardPath).has_value());
+        Move(YardPostUuid, agent::EditSource::Human());
+        Move(YardLampUuid, agent::EditSource::Agent("chat"));
+        REQUIRE(Test.Engine.StepFrames(2) == 2);
+    }
+    void Move(const char* Uuid, const agent::EditSource& Source) {
+        const core::Json Params{{"uuid", Uuid}, {"components", {{"Transform", {{"position", {1.0, 0.0, 0.0}}}}}}};
+        REQUIRE(Test.Commands.Invoke("entity_patch", Params, Source).has_value());
+    }
+    [[nodiscard]] f64 GetX(const char* Uuid) const {
+        core::Uuid Id;
+        REQUIRE(core::Uuid::TryParse(Uuid, Id));
+        const world::World& World = Test.Engine.GetWorld();
+        return World.Get<world::TransformComponent>(World.FindEntityByUuid(Id)).Position.X;
+    }
+    [[nodiscard]] bool IsUnsaved(const char* Uuid) const {
+        core::Uuid Id;
+        REQUIRE(core::Uuid::TryParse(Uuid, Id));
+        return Test.Engine.GetSceneEdits().FindEntityEdits(Id) != nullptr;
+    }
+    void ClickNode(std::string_view Name) {
+        const ui::UiNodeRect Rect = Test.Node(Name);
+        // The click may close the Editor, so not every frame has to run.
+        for (const bool Down : {true, false}) {
+            platform::InputFrame Frame{};
+            Frame.PointerPosition = Rect.MinPixels + (Rect.SizePixels * 0.5f);
+            Frame.SetKeyDown(platform::KeyCode::MouseLeft, Down);
+            Frame.RecordKeyEvent(platform::KeyCode::MouseLeft, Down);
+            Test.Engine.GetPlatform().InjectInput(Frame);
+            (void)Test.Engine.StepFrames(1);
+        }
+        (void)Test.Engine.StepFrames(2);
+    }
+    // Closes the window as the person does; false when the engine quits.
+    [[nodiscard]] bool CloseWindow() {
+        platform::InputFrame Close{};
+        Close.QuitRequested = true;
+        Test.Engine.GetPlatform().InjectInput(Close);
+        return Test.Engine.StepFrames(2) == 2;
+    }
+};
+
+}  // namespace
+
+TEST_CASE("plana::editor Changes saves and discards one entity's unsaved change", "[editor][shell][undo]") {
+    UnsavedYard Yard;
+    if (!Yard.Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    Yard.Open();
+    Yard.ClickNode("tab_changes");
+    // The rows come in uuid order: the Post, then the Lamp.
+    Yard.ClickNode("changes_save");
+    CHECK_FALSE(Yard.IsUnsaved(YardPostUuid));
+    CHECK(Yard.IsUnsaved(YardLampUuid));
+    Yard.ClickNode("changes_pick");
+    const auto* const Name =
+        std::as_const(Yard.Test.Engine.GetWorld()).TryGet<world::NameComponent>(Yard.Test.Session.GetSelectedEntity());
+    REQUIRE(Name != nullptr);
+    CHECK(Name->Name == "Lamp");
+    Yard.ClickNode("changes_discard");
+    CHECK(Yard.GetX(YardLampUuid) == 0.0);
+    CHECK(Yard.Test.Engine.GetSceneEdits().IsEmpty());
+    CHECK_FALSE(Yard.Test.Session.FindShellNode("changes_save").has_value());
+
+    Yard.Test.Press(platform::KeyCode::KeyZ, {platform::KeyCode::LeftControl});
+    REQUIRE(Yard.Test.Engine.StepFrames(1) == 1);
+    CHECK(Yard.GetX(YardLampUuid) == 1.0);
+    Yard.ClickNode("changes_discard_all");
+    CHECK(Yard.Test.Engine.GetSceneEdits().IsEmpty());
+    CHECK(Yard.GetX(YardPostUuid) == 1.0);
+}
+
+TEST_CASE("plana::editor asks about unsaved changes before it closes or opens another scene", "[editor][shell]") {
+    UnsavedYard Yard;
+    if (!Yard.Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    Yard.Open();
+
+    REQUIRE(Yard.CloseWindow());
+    REQUIRE(Yard.Test.Session.FindShellNode("dialog_discard").has_value());
+    Yard.ClickNode("dialog_cancel");
+    CHECK_FALSE(Yard.Test.Session.FindShellNode("dialog_box").has_value());
+    CHECK(Yard.Test.Engine.GetSceneEdits().GetEntityCount() == 2u);
+
+    SECTION("Don't Save closes") {
+        REQUIRE(Yard.CloseWindow());
+        Yard.ClickNode("dialog_discard");
+        CHECK(Yard.Test.Engine.GetPlatform().ShouldQuit());
+    }
+    SECTION("Save writes the scene, then closes") {
+        REQUIRE(Yard.CloseWindow());
+        Yard.ClickNode("dialog_confirm");
+        CHECK(Yard.Test.Engine.GetSceneEdits().IsEmpty());
+        CHECK(Yard.Test.Engine.GetPlatform().ShouldQuit());
+    }
+    SECTION("a new scene waits for the answer") {
+        Yard.Test.Press(platform::KeyCode::KeyP, {platform::KeyCode::LeftControl});
+        REQUIRE(Yard.Test.Engine.StepFrames(1) == 1);
+        Yard.Test.Engine.GetPlatform().InjectTextInput("empty scene");
+        REQUIRE(Yard.Test.Engine.StepFrames(2) == 2);
+        Yard.ClickNode("dialog_confirm");
+        CHECK(Yard.Test.Engine.GetLoadedScenePath() == YardPath);
+        Yard.ClickNode("dialog_discard");
+        CHECK(Yard.Test.Engine.GetLoadedScenePath().empty());
+        CHECK(Yard.CloseWindow() == false);
+    }
 }
 
 #endif

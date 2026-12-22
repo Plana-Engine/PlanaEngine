@@ -275,6 +275,8 @@ struct Platform::ImplState {
     PlatformConfig Config{};
     bool Initialized = false;
     bool QuitRequested = false;
+    bool CloseAsks = false;
+    bool CloseRequested = false;
     bool ScreenshotKeyPressed = false;
     bool MouseLocked = false;
     bool FullScreenKeyEnabled = true;
@@ -298,6 +300,10 @@ struct Platform::ImplState {
     std::string OpenDialogFilterName;
     std::string OpenDialogExtensions;
 
+    void CloseWindow() noexcept {
+        (CloseAsks ? CloseRequested : QuitRequested) = true;
+    }
+
     void AddOpenedFile(std::string_view Path) {
         std::scoped_lock Lock(OpenedFilesMutex);
         OpenedFiles.emplace_back(Path);
@@ -317,7 +323,8 @@ struct Platform::ImplState {
         PreviousKeysDownMask = Queued.KeysDownMask;
         CurrentKeysDownMask = Queued.KeysDownMask;
         if (Queued.QuitRequested) {
-            QuitRequested = true;
+            CloseWindow();
+            Queued.QuitRequested = QuitRequested;
         }
         return Queued;
     }
@@ -469,6 +476,8 @@ core::Result<void> Platform::Initialize(const PlatformConfig& Config) {
 
     Impl->Config = Config;
     Impl->QuitRequested = false;
+    Impl->CloseAsks = false;
+    Impl->CloseRequested = false;
     Impl->LastPolledTick = 0;
     Impl->KeyboardMouseKeysDownMask = {};
     Impl->GamepadKeysDownMask = {};
@@ -610,7 +619,7 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
             switch (Event.type) {
                 case SDL_EVENT_QUIT:
                 case SDL_EVENT_WINDOW_CLOSE_REQUESTED:
-                    Impl->QuitRequested = true;
+                    Impl->CloseWindow();
                     break;
 
                 case SDL_EVENT_WINDOW_MINIMIZED:
@@ -917,6 +926,14 @@ void Platform::SetFullScreenKeyEnabled(bool Enabled) noexcept {
     if (Impl) {
         Impl->FullScreenKeyEnabled = Enabled;
     }
+}
+
+void Platform::SetCloseAsks(bool Asks) noexcept {
+    Impl->CloseAsks = Asks;
+}
+
+bool Platform::TakeCloseRequest() noexcept {
+    return std::exchange(Impl->CloseRequested, false);
 }
 
 void Platform::RequestQuit() noexcept {

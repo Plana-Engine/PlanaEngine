@@ -221,6 +221,12 @@ struct EditorShellResource {
     // what, Value before, Third now.
     std::vector<EditorReportItem> ActivityRows;
     std::string ActivityNote;
+    // Changes: the tab's label with the count, and one row per entity not saved yet (Label its name, Value what
+    // changed, Third who did). None greys out Save All and Discard All.
+    std::string ChangesTab = "Changes";
+    std::vector<EditorReportItem> ChangesRows;
+    std::string ChangesNote;
+    bool ChangesNone = true;
     // The 3D Viewport: its hint's string key and text style, the frame's panel style (play state, input focus), and
     // the shortcut labels the hint names. Immersive shows the view over the whole window instead of the panels.
     std::string ViewportHint = "editor.viewport.viewer";
@@ -269,6 +275,8 @@ struct EditorShellResource {
     bool DialogShowConfirm = false;
     std::string DialogConfirm;
     bool DialogConfirmDisabled = false;
+    // The third button of the unsaved changes dialog.
+    bool DialogShowDiscard = false;
     // Editor Preferences: the key list and the line under it.
     bool PreferencesShown = false;
     std::vector<EditorKeyItem> KeyRows;
