@@ -491,7 +491,12 @@ private:
         std::string_view LogicalPath,
         const core::Json& Root,
         std::string Text,
-        const gameplay::SaveGameContents* Save = nullptr
+        const gameplay::SaveGameContents* Save = nullptr,
+        const core::Json& InstanceEdits = core::Json::MakeObject()
+    );
+    [[nodiscard]] core::Result<std::vector<core::Uuid>> LoadSceneWithUnsavedEdits(
+        std::string_view LogicalPath,
+        const gameplay::SaveGameContents* Save
     );
     void BeginInputRecording();
     [[nodiscard]] core::Result<core::Json> StartReplayOf(

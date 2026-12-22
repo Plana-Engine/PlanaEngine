@@ -6,7 +6,9 @@
 #include "ThirdPersonSampleSession.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/EditorCommandRegistry.h"
+#include "plana/core/AssetPath.h"
 #include "plana/core/Json.h"
+#include "plana/gameplay/GameState.h"
 #include "plana/platform/InputFrame.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
@@ -179,4 +181,58 @@ TEST_CASE("Rewind and Stop keep an unsaved move of an entity the scene file name
     CHECK(HeightOf("Riser1") == 3.0);
     CHECK(HeightOf("Riser2") == 4.0);
     CHECK(Engine.GetSceneEdits().GetEntityCount() == 2u);
+}
+
+TEST_CASE("Unsaved edits outlive the scenes the game loads while playing", "[runtime][agent][play_stop]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    test::ThirdPersonSampleSession Session(test::SampleSessionStart::BeforeFirstTick);
+    REQUIRE(Session.Initialized);
+    runtime::Runtime& Engine = Session.Engine;
+    agent::EditorCommandRegistry Commands(Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
+    const std::string StartScene = Engine.GetLoadedScenePath();
+    const core::ScenePath OtherScene("engine://scenes/default_sandbox.scene.json");
+    const auto LoadFromGame = [&Engine](const core::ScenePath& Scene) {
+        Engine.GetWorld().SendRequest(gameplay::SceneLoadRequest{.Path = Scene});
+        PlayFrames(Engine, 2);
+    };
+
+    Engine.SetSimulationPaused(true);
+    REQUIRE(Engine.StepFrames(2) == 2u);
+    const core::Vec4 EditedTint{0.8f, 0.4f, 0.2f, 1.0f};
+    TintCrate(Engine, Dispatcher, EditedTint);
+    const core::Json Edits = Engine.GetSceneEdits().ToJson();
+    Engine.SetSimulationPaused(false);
+    PlayFrames(Engine, 5);
+
+    SECTION("the game restarts its scene") {
+        LoadFromGame({});
+        CHECK(Engine.GetLoadedScenePath() == StartScene);
+        CHECK(CrateTint(Engine) == EditedTint);
+        CHECK(Engine.GetSceneEdits().ToJson() == Edits);
+    }
+    SECTION("the game goes to another scene") {
+        LoadFromGame(OtherScene);
+        CHECK(Engine.GetLoadedScenePath() == OtherScene.GetPath());
+        CHECK(Engine.GetSceneEdits().IsEmpty());
+    }
+    SECTION("the game comes back from another scene") {
+        LoadFromGame(OtherScene);
+        LoadFromGame(core::ScenePath(StartScene));
+        CHECK(CrateTint(Engine) == EditedTint);
+        CHECK(Engine.GetSceneEdits().ToJson() == Edits);
+    }
+    SECTION("the world is rebuilt in another scene") {
+        LoadFromGame(OtherScene);
+        REQUIRE(Engine.RebuildWorld());
+        CHECK(Engine.GetLoadedScenePath() == OtherScene.GetPath());
+    }
+
+    const core::Json Stopped = Invoke(Dispatcher, "sim_stop", core::Json::MakeObject());
+    CHECK(Stopped["stopped"] == true);
+    CHECK(Stopped["discarded_edited_entities"] == 0);
+    CHECK(Engine.GetLoadedScenePath() == StartScene);
+    CHECK(Engine.GetStats().SimTicksExecuted == 2u);
+    CHECK(CrateTint(Engine) == EditedTint);
+    CHECK(Engine.GetSceneEdits().ToJson() == Edits);
 }

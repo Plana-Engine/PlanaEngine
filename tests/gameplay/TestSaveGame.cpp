@@ -23,6 +23,7 @@
 #include "plana/gameplay/SaveGame.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
+#include "plana/world/SceneEditSet.h"
 #include "plana/world/World.h"
 
 using plana::operator""_id;
@@ -245,9 +246,14 @@ TEST_CASE(
     REQUIRE(Engine.StepFrame());
     REQUIRE(State->Current == "Title"_id);
     const world::EntityId Spill = LiveWorld.Spawn("Spill");
+    const world::EntityId Renamed = LiveWorld.FindEntityByName("Props");
+    LiveWorld.Get<world::NameComponent>(Renamed).Name = "Floor";
+    Engine.GetSceneEdits().RecordName(LiveWorld, Renamed);
     LiveWorld.SendRequest(gameplay::LoadGameRequest{.Slot = "checkpoint"_id});
     REQUIRE(Engine.StepFrame());
     CHECK_FALSE(LiveWorld.IsAlive(Spill));
+    CHECK(LiveWorld.FindEntityByName("Floor").IsValid());
+    CHECK(Engine.GetSceneEdits().GetEntityCount() == 1u);
     Progress = LiveWorld.TryGetResource<ProgressResource>();
     CHECK(Progress->KeysFound == 2u);
     CHECK(Progress->CellarDoorOpen);
