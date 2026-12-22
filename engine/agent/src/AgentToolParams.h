@@ -288,7 +288,8 @@ struct WorldQueryParams {
     std::string Tag;
     std::string Uuid;
     bool IncludeComponents = true;
-    bool IncludeSchemas = false;
+    std::vector<std::string> Components;
+    std::vector<std::string> Schemas;
     bool IncludeResources = false;
     u64 Limit = 10000;
     u64 Offset = 0;
@@ -297,7 +298,7 @@ struct WorldQueryParams {
 };
 
 struct EngineStateParams {
-    std::string Subsystem = "all";
+    std::string Subsystem = "runtime";
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

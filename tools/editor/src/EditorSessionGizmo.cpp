@@ -263,9 +263,9 @@ void EditorSession::ImplState::UpdateGizmoTools(EditorShellResource& State) cons
     State.GizmoMoveOn = Handles.Mode == GizmoMode::Move;
     State.GizmoRotateOn = Handles.Mode == GizmoMode::Rotate;
     State.GizmoScaleOn = Handles.Mode == GizmoMode::Scale;
-    State.GizmoMoveKeys = ShortcutLabel(ShortcutCommand::GizmoMove);
-    State.GizmoRotateKeys = ShortcutLabel(ShortcutCommand::GizmoRotate);
-    State.GizmoScaleKeys = ShortcutLabel(ShortcutCommand::GizmoScale);
+    State.GizmoMoveKeys = Preferences.Keys.DescribeFor(ShortcutCommand::GizmoMove);
+    State.GizmoRotateKeys = Preferences.Keys.DescribeFor(ShortcutCommand::GizmoRotate);
+    State.GizmoScaleKeys = Preferences.Keys.DescribeFor(ShortcutCommand::GizmoScale);
     State.GizmoAxesIcon = Handles.LocalAxes ? "editor.icon.axes_local" : "editor.icon.axes_world";
     State.GizmoAxesTip = Handles.LocalAxes ? "editor.tip.axes_local" : "editor.tip.axes_world";
     State.SnapOn = SnapOn;

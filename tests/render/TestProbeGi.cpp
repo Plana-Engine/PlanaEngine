@@ -6,6 +6,10 @@
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
+#include "TestTemporaryPath.h"
+#include "plana/asset/AssetManager.h"
+#include "plana/core/JobSystem.h"
+#include "plana/platform/FileSystem.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/ProbeGiPlan.h"
 #include "plana/render/RenderScene.h"
@@ -254,6 +258,77 @@ TEST_CASE("Probe GI lights toon surfaces with the light of their own room", "[re
     INFO("dark room GI off=" << DarkRoomOff << " on=" << DarkRoomOn);
     CHECK(LitRoomOn > LitRoomOff + 0.05);
     CHECK(std::abs(DarkRoomOn - DarkRoomOff) < 0.01);
+
+    const rhi::ValidationStats Validation = TargetRenderer.GetDevice().GetValidationStats();
+    CHECK(Validation.ErrorCount == 0u);
+    CHECK(Validation.WarningCount == 0u);
+    TargetRenderer.Shutdown();
+}
+
+TEST_CASE("Probe GI reads how metallic a surface is from its texture", "[render][gi]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    const plana::test::ScopedTemporaryDirectory Temporary("plana_gi_metallic_test");
+    platform::VirtualFileSystem Files;
+    REQUIRE(Files.Initialize(platform::VfsConfig{.CustomContentRoot = Temporary.Path.generic_string()}));
+    core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    asset::AssetManager Assets;
+    REQUIRE(Assets.Initialize(Files, Jobs));
+    render::Renderer TargetRenderer;
+    render::RendererConfig Config{};
+    Config.Width = 320;
+    Config.Height = 240;
+    Config.EnableValidation = true;
+    Config.EnableSwapchain = false;
+    Config.EnableReadback = true;
+    Config.Files = &Files;
+    Config.Assets = &Assets;
+    if (!TargetRenderer.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping metallic probe GI test");
+    }
+    if (!TargetRenderer.GetDevice().GetProperties().SupportsRayQuery) {
+        TargetRenderer.Shutdown();
+        SKIP("The device has no ray queries, so probe GI is off");
+    }
+
+    // Blue of the occlusion, roughness and metallic texture is the metallic part.
+    asset::TextureAssetData NotMetal{};
+    NotMetal.Header.Width = 1;
+    NotMetal.Header.Height = 1;
+    NotMetal.Header.PixelFormat = asset::CookedPixelFormat::RGBA8Unorm;
+    NotMetal.Mips.push_back(asset::TextureMipPayload{.Width = 1, .Height = 1, .Pixels = {255, 255, 0, 255}});
+    const asset::TextureLease Texture = Assets.RegisterMemoryTexture("engine://test/not_metal", std::move(NotMetal));
+    const auto RegisterMaterial = [&](const char* Key, f32 MetallicFactor, const char* OrmTexturePath) {
+        asset::MaterialAssetData Data{};
+        Data.Description.MetallicFactor = MetallicFactor;
+        Data.OrmTexturePath = OrmTexturePath;
+        return Assets.RegisterMemoryMaterial(Key, std::move(Data));
+    };
+    const asset::MaterialLease Plain = RegisterMaterial("engine://test/plain", 0.0f, "");
+    const asset::MaterialLease Textured = RegisterMaterial("engine://test/textured", 1.0f, "engine://test/not_metal");
+    const asset::MaterialLease Metal = RegisterMaterial("engine://test/metal", 1.0f, "");
+
+    // The ceiling the camera looks at stays plain, so only the light the other surfaces bounce at it can differ.
+    u64 NextVolumeId = 1;
+    const auto CeilingLuma = [&](const char* MaterialPath) {
+        render::RenderScene Scene = MakeTwoRooms(0.0, true);
+        for (usize Index = 0; Index < Scene.Objects.size(); ++Index) {
+            constexpr usize CeilingIndex = 1;
+            Scene.Objects[Index].MaterialOverridePath = Index == CeilingIndex ? "engine://test/plain" : MaterialPath;
+            Scene.Objects[Index].WaitForAssetLoad = true;
+        }
+        // New volumes start with dark probes, so no case begins with the light of the one before.
+        for (render::RenderGiVolume& Volume : Scene.GiVolumes) {
+            Volume.EntityId = NextVolumeId++;
+        }
+        return plana::test::MeanLuma(RenderSettled(TargetRenderer, Scene), 0, 0, 320, 240);
+    };
+    const double PlainLuma = CeilingLuma("engine://test/plain");
+    const double TexturedLuma = CeilingLuma("engine://test/textured");
+    const double MetalLuma = CeilingLuma("engine://test/metal");
+    INFO("ceiling luma plain=" << PlainLuma << " textured=" << TexturedLuma << " metal=" << MetalLuma);
+    CHECK(PlainLuma > MetalLuma + 0.05);
+    CHECK(std::abs(TexturedLuma - PlainLuma) < 0.01);
 
     const rhi::ValidationStats Validation = TargetRenderer.GetDevice().GetValidationStats();
     CHECK(Validation.ErrorCount == 0u);

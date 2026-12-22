@@ -4,11 +4,13 @@
 #include <array>
 #include <functional>
 #include <iterator>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
+#include "EditorKeymap.h"
 #include "EditorShell.h"
 #include "Shortcuts.h"
 #include "plana/agent/EditorCommandRegistry.h"
@@ -29,15 +31,15 @@ using render::VisualizationMode;
 
 struct VisualizationMenuEntry {
     VisualizationMode Mode = VisualizationMode::Lit;
-    platform::KeyCode Key = platform::KeyCode::Count;
+    std::optional<ShortcutCommand> Shortcut;
     bool StartsGroup = false;
 };
 
 constexpr std::array<VisualizationMenuEntry, 22> MenuEntries = {{
-    {.Mode = VisualizationMode::Lit, .Key = platform::KeyCode::Digit4},
-    {.Mode = VisualizationMode::Unlit, .Key = platform::KeyCode::Digit3},
-    {.Mode = VisualizationMode::DetailLighting, .Key = platform::KeyCode::Digit5},
-    {.Mode = VisualizationMode::LightingOnly, .Key = platform::KeyCode::Digit6},
+    {.Mode = VisualizationMode::Lit, .Shortcut = ShortcutCommand::ViewLit},
+    {.Mode = VisualizationMode::Unlit, .Shortcut = ShortcutCommand::ViewUnlit},
+    {.Mode = VisualizationMode::DetailLighting, .Shortcut = ShortcutCommand::ViewDetailLighting},
+    {.Mode = VisualizationMode::LightingOnly, .Shortcut = ShortcutCommand::ViewLightingOnly},
     {.Mode = VisualizationMode::CsmCascades},
     {.Mode = VisualizationMode::ScreenOcclusion},
     {.Mode = VisualizationMode::ScreenReflections},
@@ -47,20 +49,16 @@ constexpr std::array<VisualizationMenuEntry, 22> MenuEntries = {{
     {.Mode = VisualizationMode::Roughness},
     {.Mode = VisualizationMode::Metallic},
     {.Mode = VisualizationMode::ShadingModel},
-    {.Mode = VisualizationMode::Wireframe, .Key = platform::KeyCode::Digit2, .StartsGroup = true},
+    {.Mode = VisualizationMode::Wireframe, .Shortcut = ShortcutCommand::ViewWireframe, .StartsGroup = true},
     {.Mode = VisualizationMode::MeshLod},
     {.Mode = VisualizationMode::SceneDepth},
     {.Mode = VisualizationMode::MotionVectors},
-    {.Mode = VisualizationMode::LightComplexity, .Key = platform::KeyCode::Digit7, .StartsGroup = true},
+    {.Mode = VisualizationMode::LightComplexity, .Shortcut = ShortcutCommand::ViewLightComplexity, .StartsGroup = true},
     {.Mode = VisualizationMode::ToonRamp, .StartsGroup = true},
     {.Mode = VisualizationMode::ToonShadow},
     {.Mode = VisualizationMode::ToonFaceSdf},
     {.Mode = VisualizationMode::PartRole},
 }};
-
-KeyChord ModeChord(const VisualizationMenuEntry& Entry) {
-    return {.Key = Entry.Key, .Alt = true};
-}
 
 const render_extract::RenderTuningParams& RenderParams(const runtime::Runtime& Engine) {
     return Engine.GetWorld().GetTuning<render_extract::RenderTuningParams>();
@@ -176,14 +174,14 @@ ShellMenuRow ShowFlagRow(
 
 }  // namespace
 
-std::vector<ShellMenuRow> ListVisualizationRows(agent::EditorCommandRegistry& Commands) {
+std::vector<ShellMenuRow> ListVisualizationRows(agent::EditorCommandRegistry& Commands, const EditorKeymap& Keys) {
     std::vector<ShellMenuRow> Rows;
     Rows.reserve(MenuEntries.size());
     for (const VisualizationMenuEntry& Entry : MenuEntries) {
         Rows.push_back(ModeRow(
             Commands,
             Entry.Mode,
-            Entry.Key == platform::KeyCode::Count ? std::string{} : KeyChordLabel(ModeChord(Entry)),
+            Entry.Shortcut.has_value() ? Keys.LabelFor(*Entry.Shortcut) : std::string{},
             Entry.StartsGroup
         ));
     }
@@ -248,22 +246,10 @@ void CycleVisualizationMode(agent::EditorCommandRegistry& Commands) {
     SetMode(Commands, Last ? MenuEntries.front().Mode : std::next(Found)->Mode);
 }
 
-void HandleViewHotkeys(agent::EditorCommandRegistry& Commands, const platform::InputFrame& Input) {
+void RunVisualizationShortcut(agent::EditorCommandRegistry& Commands, ShortcutCommand Command) {
     for (const VisualizationMenuEntry& Entry : MenuEntries) {
-        if (Entry.Key != platform::KeyCode::Count && WasChordPressed(Input, ModeChord(Entry))) {
+        if (Entry.Shortcut == Command) {
             SetMode(Commands, Entry.Mode);
-        }
-    }
-}
-
-void AppendViewShortcuts(std::vector<ShortcutInfo>& Out) {
-    for (const VisualizationMenuEntry& Entry : MenuEntries) {
-        if (Entry.Key != platform::KeyCode::Count) {
-            Out.push_back(
-                {.Group = "View",
-                 .Keys = KeyChordLabel(ModeChord(Entry)),
-                 .Action = std::string("Visualization: ") + ModeName(Entry.Mode)}
-            );
         }
     }
 }

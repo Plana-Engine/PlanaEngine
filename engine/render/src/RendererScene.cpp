@@ -581,26 +581,21 @@ bool Renderer::ImplState::PreparePbrFrame(FrameState& F) {
     const bool WantsSeeThrough = ToonConfig.Shading.SeeThroughEnabled && HairStencilInstanceCount > 0u &&
         !SeeThroughDraws.empty() && Pipelines.PrepassHairStencilPipeline.IsValid() &&
         Pipelines.SeeThroughSingleSidedPipeline.IsValid() && Pipelines.SeeThroughDoubleSidedPipeline.IsValid();
-    const bool PrepassAvailable = Targets.PrepassDepth.IsValid() &&
-        Targets.PrepassDepthBindless != rhi::Device::InvalidBindlessIndex &&
+    const bool PrepassAvailable =
         Pipelines.PrepassSingleSidedPipeline.IsValid() && Pipelines.PrepassDoubleSidedPipeline.IsValid();
     const bool WantsScreenOcclusion = !CpuInstances.empty() &&
         (ActiveScene.PostProcess.AmbientOcclusion.Enabled || ActiveScene.Environment.ContactShadowLengthM > 0.0f) &&
-        Pipelines.ScreenOcclusionPipeline.IsValid() && Pipelines.ScreenOcclusionDenoisePipeline.IsValid() &&
-        Targets.ScreenOcclusionBindless[0] != rhi::Device::InvalidBindlessIndex &&
-        Targets.ScreenOcclusionBindless[1] != rhi::Device::InvalidBindlessIndex;
+        Pipelines.ScreenOcclusionPipeline.IsValid() && Pipelines.ScreenOcclusionDenoisePipeline.IsValid();
     const RenderScreenReflectionSettings& ReflectionConfig = ActiveScene.PostProcess.ScreenReflections;
     const bool WantsScreenReflections = !CpuInstances.empty() &&
         ReflectionConfig.Quality != ScreenReflectionQuality::Off && ReflectionConfig.MaxRoughness > 0.0f &&
         ActiveScene.PostProcess.AntiAliasing == AntiAliasingMode::Taa &&
-        Targets.PrepassNormalRoughnessBindless != rhi::Device::InvalidBindlessIndex &&
         Pipelines.PrepassNormalRoughnessSingleSidedPipeline.IsValid() &&
         Pipelines.PrepassNormalRoughnessDoubleSidedPipeline.IsValid() &&
         Pipelines.PrepassNormalRoughnessHairStencilPipeline.IsValid() &&
         Pipelines.ScreenReflectionTracePipeline.IsValid() && Pipelines.ScreenReflectionResolvePipeline.IsValid();
     const bool WantsHairDepth = ToonInstanceCount > 0u && HairStencilInstanceCount > 0u &&
-        (ToonConfig.Shading.HairShadowEnabled || WantsSeeThrough) && Targets.ToonHairDepth.IsValid() &&
-        Targets.ToonHairDepthBindless != rhi::Device::InvalidBindlessIndex && Pipelines.HairDepthOnlyPipeline.IsValid();
+        (ToonConfig.Shading.HairShadowEnabled || WantsSeeThrough) && Pipelines.HairDepthOnlyPipeline.IsValid();
     F.RunHairDepth = WantsHairDepth;
     RunDepthPrepass = PrepassAvailable &&
         ((ToonInstanceCount > 0u &&
@@ -773,10 +768,12 @@ void Renderer::ImplState::PopulateToonSceneGlobals(
         core::Vec4{ToonConfig.Shading.OutlineDarkTint, ToonConfig.Shading.OutlineDepthBiasNdc};
     Globals.ToonRampAtlasBindless = LookTextures.ToonRampAtlasBindless;
     Globals.ToonMatCapBindless = LookTextures.ToonMatCapBindless;
-    Globals.PrepassDepthBindless = F.RunDepthPrepass ? Targets.PrepassDepthBindless : rhi::Device::InvalidBindlessIndex;
-    Globals.ToonHairDepthBindless = F.RunHairDepth ? Targets.ToonHairDepthBindless : rhi::Device::InvalidBindlessIndex;
+    Globals.PrepassDepthBindless =
+        F.RunDepthPrepass ? Targets.PrepassDepth.GetIndexForGpuTable() : rhi::Device::InvalidBindlessIndex;
+    Globals.ToonHairDepthBindless =
+        F.RunHairDepth ? Targets.ToonHairDepth.GetIndexForGpuTable() : rhi::Device::InvalidBindlessIndex;
     Globals.ScreenOcclusionBindless =
-        F.RunScreenOcclusion ? Targets.ScreenOcclusionBindless[1] : rhi::Device::InvalidBindlessIndex;
+        F.RunScreenOcclusion ? Targets.ScreenOcclusion[1].GetIndexForGpuTable() : rhi::Device::InvalidBindlessIndex;
     Globals.ToonScreenAoStrength = ToonConfig.Shading.ScreenAoStrength;
 }
 
@@ -839,10 +836,10 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
     Globals.PrefilteredCubeBindless = Ibl.PrefilteredCubeBindless;
     Globals.SkyCubeBindless = Ibl.SkyCubeBindless;
     Globals.BrdfLutBindless = Ibl.BrdfLutBindless;
-    Globals.ShadowArrayBindless = Shadows.ShadowArrayBindless;
+    Globals.ShadowArrayBindless = Shadows.ShadowArray.GetIndexForGpuTable();
     Globals.CascadeCount = ActiveCascadeCount;
     for (u32 Index = 0; Index < MaxShadowCascades; ++Index) {
-        Globals.CascadeCasterMapBindless[Index] = Shadows.CascadeCasterMaps[Index].Bindless;
+        Globals.CascadeCasterMapBindless[Index] = Shadows.CascadeCasterMaps[Index].Texture.GetIndexForGpuTable();
     }
     Globals.ExtraVertexBufferBindless = AssetCache.GetExtraVertexBindlessIndex();
     Globals.MaterialBufferBindless = AssetCache.GetMaterialBindlessIndex();
@@ -878,7 +875,7 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
             EnsureScreenReflectionTargets(ViewW / Shape.ResolutionDivisor, ViewH / Shape.ResolutionDivisor);
     }
     Globals.ScreenReflectionBindless =
-        F.RunScreenReflections ? Targets.ScreenReflectionBindless[1] : rhi::Device::InvalidBindlessIndex;
+        F.RunScreenReflections ? Targets.ScreenReflection[1].GetIndexForGpuTable() : rhi::Device::InvalidBindlessIndex;
     OrderTransparentRuns(F);
     if (!PrepareLocalLights(Camera, RingSlot, Globals) || !PrepareDecals(Camera, RingSlot, Globals) ||
         !PrepareVolumetrics(Camera, RingSlot, ViewW, ViewH) || !PrepareParticles(Camera, RingSlot)) {
@@ -886,8 +883,7 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
     }
     HideIdleParticleMeshInstances(F);
     UploadInstanceBuffers(F);
-    const u32 FogDepthBindless = ViewportCompositionMode ? Targets.ViewportDepthBindless : Targets.SceneDepthBindless;
-    if (VolumetricFog.FogActive && FogDepthBindless != rhi::Device::InvalidBindlessIndex) {
+    if (VolumetricFog.FogActive) {
         Globals.FogParamsBindless = VolumetricFog.FogParamsRing.Bindless[RingSlot];
         Globals.FogIntegratedBindless = VolumetricFog.FogIntegratedBindless;
     }
@@ -918,35 +914,12 @@ void Renderer::ImplState::ImportPbrResources(FrameState& F) {
     RenderGraphBufferHandle& RenderGraphBones = F.RenderGraphBones;
     RenderGraphBufferHandle& RenderGraphMorphDeltas = F.RenderGraphMorphDeltas;
     RenderGraphBufferHandle& RenderGraphActiveMorphs = F.RenderGraphActiveMorphs;
-    RenderGraphTextureHandle& RenderGraphHdrColor = F.RenderGraphHdrColor;
-    RenderGraphTextureHandle& RenderGraphVelocity = F.RenderGraphVelocity;
-    RenderGraphTextureHandle& RenderGraphShadowArray = F.RenderGraphShadowArray;
     RenderGraphBufferHandle& RenderGraphIndirect = F.RenderGraphIndirect;
     RenderGraphBufferHandle& RenderGraphCounts = F.RenderGraphCounts;
     RenderGraphBufferHandle& RenderGraphExtraVertex = F.RenderGraphExtraVertex;
     RenderGraphBufferHandle& RenderGraphHistogram = F.RenderGraphHistogram;
     RenderGraphBufferHandle& RenderGraphExposure = F.RenderGraphExposure;
 
-    RenderGraphHdrColor = Graph.ImportTexture("HdrSceneColor", Targets.HdrSceneColor, Targets.HdrColorState);
-    RenderGraphVelocity = Graph.ImportTexture("VelocityBuffer", Targets.VelocityTexture, Targets.VelocityState);
-    RenderGraphShadowArray = Graph.ImportTexture(
-        "CsmShadowArray",
-        Shadows.ShadowArrayTexture,
-        Shadows.ShadowArrayState,
-        1u,
-        MaxShadowCascades
-    );
-    for (u32 Index = 0; Index < MaxShadowCascades; ++Index) {
-        const CasterMap& Map = Shadows.CascadeCasterMaps[Index];
-        if (Map.Texture.IsValid()) {
-            F.RenderGraphCascadeCasterMaps[Index] =
-                Graph.ImportTexture("CascadeCasterMap" + std::to_string(Index), Map.Texture, Map.State);
-        }
-    }
-    if (Shadows.LocalCasterMap.Texture.IsValid()) {
-        F.RenderGraphLocalCasterMap =
-            Graph.ImportTexture("LocalCasterMap", Shadows.LocalCasterMap.Texture, Shadows.LocalCasterMap.State);
-    }
     RenderGraphGlobals =
         Graph.ImportBuffer("PbrGlobals", FrameBuffers.GlobalsBuffers[RingSlot], rhi::ResourceState::ShaderRead);
     RenderGraphInstances =
@@ -992,7 +965,7 @@ void Renderer::ImplState::ImportPbrResources(FrameState& F) {
     LastStats.HairStencilInstances = HairStencilInstanceCount;
 }
 
-void Renderer::ImplState::DeclarePbrGeometryReads(const FrameState& F, RenderGraph::PassBuilder& Builder) const {
+void Renderer::ImplState::DeclarePbrGeometryReads(const FrameState& F, RenderGraph::PassBuilder& Builder) {
     Builder.ReadBuffer(F.RenderGraphGlobals, rhi::ResourceState::ShaderRead);
     Builder.ReadBuffer(F.RenderGraphInstances, rhi::ResourceState::ShaderRead);
     Builder.ReadBuffer(F.RenderGraphMaterials, rhi::ResourceState::ShaderRead);
@@ -1002,13 +975,13 @@ void Renderer::ImplState::DeclarePbrGeometryReads(const FrameState& F, RenderGra
     Builder.ReadBuffer(F.RenderGraphMorphDeltas, rhi::ResourceState::ShaderRead);
     Builder.ReadBuffer(F.RenderGraphActiveMorphs, rhi::ResourceState::ShaderRead);
     Builder.ReadBuffer(F.RenderGraphExposure, rhi::ResourceState::ShaderRead);
-    for (const RenderGraphTextureHandle CasterMap : F.RenderGraphCascadeCasterMaps) {
-        if (CasterMap.IsValid()) {
-            Builder.ReadTexture(CasterMap, rhi::ResourceState::ShaderRead);
+    for (CasterMap& Map : Shadows.CascadeCasterMaps) {
+        if (Map.Texture.IsValid()) {
+            Builder.ReadTexture(Map.Texture);
         }
     }
-    if (F.RenderGraphLocalCasterMap.IsValid()) {
-        Builder.ReadTexture(F.RenderGraphLocalCasterMap, rhi::ResourceState::ShaderRead);
+    if (Shadows.LocalCasterMap.Texture.IsValid()) {
+        Builder.ReadTexture(Shadows.LocalCasterMap.Texture);
     }
     if (F.RenderGraphGiIrradiance.IsValid()) {
         Builder.ReadBuffer(F.RenderGraphGiVolumes, rhi::ResourceState::ShaderRead);
@@ -1151,8 +1124,8 @@ bool Renderer::ImplState::PrepareLocalLights(const CameraData& Camera, u32 RingS
         }
         Shadows.LocalShadowRing.Upload(RhiDevice, RingSlot, Shadows.CpuLocalShadows.data(), ShadowBytes);
         Globals.LocalShadowBufferBindless = Shadows.LocalShadowRing.Bindless[RingSlot];
-        Globals.LocalShadowAtlasBindless = Shadows.LocalShadowAtlasBindless;
-        Globals.LocalCasterMapBindless = Shadows.LocalCasterMap.Bindless;
+        Globals.LocalShadowAtlasBindless = Shadows.LocalShadowAtlas.GetIndexForGpuTable();
+        Globals.LocalCasterMapBindless = Shadows.LocalCasterMap.Texture.GetIndexForGpuTable();
         Globals.LocalShadowCount = static_cast<u32>(Shadows.LocalShadowViews.size());
         Globals.LocalShadowAtlasTexel = 1.0f / static_cast<f32>(Shadows.LocalShadowAtlasResolution);
     }

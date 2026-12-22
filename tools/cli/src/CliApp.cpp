@@ -293,6 +293,7 @@ i32 RunCli(
         ToolsConfig.StartPaused = true;
         ToolsConfig.GameLibrary = Library;
         ToolsConfig.AiChatStateDirectory = Parsed->AiChatDirectory;
+        ToolsConfig.PreferencesFile = editor::GetDefaultPreferencesFile();
         ToolsConfig.AgentPort = IpcServer != nullptr ? IpcServer->GetBoundPort() : 0;
         if (!ActiveEditor->Initialize(Commands, ToolsConfig)) {
             if (IpcServer != nullptr) {

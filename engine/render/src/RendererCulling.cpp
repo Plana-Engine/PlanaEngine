@@ -329,24 +329,25 @@ void Renderer::ImplState::AddOcclusionCullEarlyPass(FrameState& F) {
 
 void Renderer::ImplState::AddOcclusionCullLatePasses(FrameState& F) {
     for (u32 Level = 0; Level < Occlusion.LevelCount; ++Level) {
-        DepthPyramidBuildPushConstants Push{};
-        Push.SourceDepthBindless = Targets.PrepassDepthBindless;
-        Push.DepthPyramidBufferBindless = Occlusion.DepthPyramidBindless;
-        Push.Mode = (Level == 0u) ? 0u : 1u;
-        Push.SourceOffset = (Level == 0u) ? 0u : Occlusion.LevelOffsets[Level - 1u];
-        Push.SourceSize = (Level == 0u) ? core::UVec2{std::max(1u, F.ViewW), std::max(1u, F.ViewH)}
-                                        : Occlusion.LevelSizes[Level - 1u];
-        Push.TargetOffset = Occlusion.LevelOffsets[Level];
-        Push.TargetSize = Occlusion.LevelSizes[Level];
+        DepthPyramidBuildPushConstants LevelPush{};
+        LevelPush.DepthPyramidBufferBindless = Occlusion.DepthPyramidBindless;
+        LevelPush.Mode = (Level == 0u) ? 0u : 1u;
+        LevelPush.SourceOffset = (Level == 0u) ? 0u : Occlusion.LevelOffsets[Level - 1u];
+        LevelPush.SourceSize = (Level == 0u) ? core::UVec2{std::max(1u, F.ViewW), std::max(1u, F.ViewH)}
+                                             : Occlusion.LevelSizes[Level - 1u];
+        LevelPush.TargetOffset = Occlusion.LevelOffsets[Level];
+        LevelPush.TargetSize = Occlusion.LevelSizes[Level];
         Graph.AddPass(
             "DepthPyramidBuildPass_" + std::to_string(Level),
             [&](RenderGraph::PassBuilder& Builder) {
+                DepthPyramidBuildPushConstants Push = LevelPush;
                 if (Level == 0u) {
-                    Builder.ReadTexture(F.RenderGraphPrepassDepth, rhi::ResourceState::ShaderRead);
+                    Push.SourceDepthBindless = Builder.ReadTexture(*F.PrepassDepth);
                 }
                 Builder.WriteBuffer(F.RenderGraphDepthPyramid, rhi::ResourceState::StorageReadWrite);
+                return Push;
             },
-            [this, Push](rhi::CommandList& PassCommand) {
+            [this](rhi::CommandList& PassCommand, const DepthPyramidBuildPushConstants& Push) {
                 PassCommand.BindComputePipeline(Pipelines.DepthPyramidBuildPipeline);
                 PassCommand.PushComputeConstants(Pipelines.DepthPyramidBuildPipeline, &Push, sizeof(Push), 0);
                 PassCommand.Dispatch((Push.TargetSize[0] + 7u) / 8u, (Push.TargetSize[1] + 7u) / 8u, 1);
@@ -391,9 +392,9 @@ void Renderer::ImplState::AddOcclusionCullLatePasses(FrameState& F) {
     Graph.AddPass(
         "DepthStencilPrepassLate",
         [&](RenderGraph::PassBuilder& Builder) {
-            Builder.WriteDepth(F.RenderGraphPrepassDepth, false, 1.0f);
-            if (F.RenderGraphPrepassNormalRoughness.IsValid()) {
-                Builder.WriteColor(F.RenderGraphPrepassNormalRoughness, false);
+            Builder.WriteDepth(*F.PrepassDepth, false, 1.0f);
+            if (F.RunScreenReflections) {
+                Builder.WriteColor(Targets.PrepassNormalRoughness, false);
             }
             DeclarePbrGeometryReads(F, Builder);
             Builder.ReadBuffer(F.RenderGraphIndirect, rhi::ResourceState::IndirectArgument);
@@ -453,31 +454,21 @@ void Renderer::ImplState::AddPrepassAndOcclusionPasses(FrameState& F) {
     u32& ViewW = F.ViewW;
     u32& ViewH = F.ViewH;
     CameraData& Camera = F.Camera;
-    RenderGraphTextureHandle& RenderGraphPrepassDepth = F.RenderGraphPrepassDepth;
-    std::array<RenderGraphTextureHandle, 2>& RenderGraphScreenOcclusion = F.RenderGraphScreenOcclusion;
     RenderGraphBufferHandle& RenderGraphIndirect = F.RenderGraphIndirect;
     RenderGraphBufferHandle& RenderGraphCounts = F.RenderGraphCounts;
     u32& IndirectSliceCapacity = F.IndirectSliceCapacity;
 
     const bool RunOcclusionCulling = F.RunOcclusionCulling;
     if (RunDepthPrepass || RunOcclusionCulling) {
-        RenderGraphPrepassDepth =
-            Graph.ImportTexture("DepthStencilPrepass", Targets.PrepassDepth, Targets.PrepassDepthState);
-        if (F.RunScreenReflections) {
-            F.RenderGraphPrepassNormalRoughness = Graph.ImportTexture(
-                "PrepassNormalRoughness",
-                Targets.PrepassNormalRoughness,
-                Targets.PrepassNormalRoughnessState
-            );
-        }
+        F.PrepassDepth = &Targets.PrepassDepth;
         LastStats.DepthPrepassRendered = true;
         const PrepassPipelineSet PrepassPipelines = SelectPrepassPipelines(F);
         Graph.AddPass(
             "DepthStencilPrepass",
             [&](RenderGraph::PassBuilder& Builder) {
-                Builder.WriteDepth(RenderGraphPrepassDepth, true, 1.0f);
-                if (F.RenderGraphPrepassNormalRoughness.IsValid()) {
-                    Builder.WriteColor(F.RenderGraphPrepassNormalRoughness, true, core::Vec4{0.0f, 1.0f, 0.0f, 1.0f});
+                Builder.WriteDepth(*F.PrepassDepth, true, 1.0f);
+                if (F.RunScreenReflections) {
+                    Builder.WriteColor(Targets.PrepassNormalRoughness, true, core::Vec4{0.0f, 1.0f, 0.0f, 1.0f});
                 }
                 DeclarePbrGeometryReads(F, Builder);
                 Builder.ReadBuffer(RenderGraphIndirect, rhi::ResourceState::IndirectArgument);
@@ -539,59 +530,50 @@ void Renderer::ImplState::AddPrepassAndOcclusionPasses(FrameState& F) {
     if (RunScreenOcclusion) {
         const RenderAmbientOcclusionSettings& AoConfig = ActiveScene.PostProcess.AmbientOcclusion;
         const f32 ContactLengthM = ActiveScene.Environment.ContactShadowLengthM;
-        for (u32 Index = 0; Index < 2u; ++Index) {
-            RenderGraphScreenOcclusion[Index] = Graph.ImportTexture(
-                (Index == 0u) ? "ScreenOcclusionRaw" : "ScreenOcclusion",
-                Targets.ScreenOcclusion[Index],
-                Targets.ScreenOcclusionStates[Index]
-            );
-        }
         LastStats.ScreenOcclusionRendered = true;
 
-        ScreenOcclusionPushConstants OcclusionPush{};
-        OcclusionPush.DepthBindless = Targets.PrepassDepthBindless;
-        OcclusionPush.SourceBindless = Targets.ScreenOcclusionBindless[0];
-        OcclusionPush.Flags =
+        ScreenOcclusionPushConstants Shared{};
+        Shared.Flags =
             (AoConfig.Enabled ? ScreenOcclusionFlagAo : 0u) | (ContactLengthM > 0.0f ? ScreenOcclusionFlagContact : 0u);
-        OcclusionPush.NoiseFrame = (ActiveScene.PostProcess.AntiAliasing == AntiAliasingMode::Taa)
+        Shared.NoiseFrame = (ActiveScene.PostProcess.AntiAliasing == AntiAliasingMode::Taa)
             ? static_cast<u32>(TemporalFrame() % 64ULL)
             : 0u;
-        OcclusionPush.InverseResolution =
+        Shared.InverseResolution =
             core::Vec2{1.0f / static_cast<f32>(std::max(1u, ViewW)), 1.0f / static_cast<f32>(std::max(1u, ViewH))};
-        OcclusionPush.NearPlane = Camera.NearPlane;
-        OcclusionPush.FarPlane = Camera.FarPlane;
+        Shared.NearPlane = Camera.NearPlane;
+        Shared.FarPlane = Camera.FarPlane;
         const ViewShape View = Camera.ComputeViewShape();
-        OcclusionPush.HalfSlopeX = View.HalfSlope.x;
-        OcclusionPush.HalfSlopeY = View.HalfSlope.y;
-        OcclusionPush.HalfOffsetX = View.HalfOffset.x;
-        OcclusionPush.HalfOffsetY = View.HalfOffset.y;
-        OcclusionPush.Orthographic = Camera.Orthographic ? 1u : 0u;
-        OcclusionPush.AoRadiusM = AoConfig.RadiusM;
-        OcclusionPush.AoFalloffRange = AoConfig.FalloffRangeFraction;
-        OcclusionPush.AoPower = AoConfig.PowerExponent;
-        OcclusionPush.AoSliceCount = std::clamp(AoConfig.SliceCount, 1u, 4u);
-        OcclusionPush.AoStepsPerSlice = std::clamp(AoConfig.StepsPerSlice, 1u, 8u);
-        OcclusionPush.ContactLengthM = ContactLengthM;
+        Shared.HalfSlopeX = View.HalfSlope.x;
+        Shared.HalfSlopeY = View.HalfSlope.y;
+        Shared.HalfOffsetX = View.HalfOffset.x;
+        Shared.HalfOffsetY = View.HalfOffset.y;
+        Shared.Orthographic = Camera.Orthographic ? 1u : 0u;
+        Shared.AoRadiusM = AoConfig.RadiusM;
+        Shared.AoFalloffRange = AoConfig.FalloffRangeFraction;
+        Shared.AoPower = AoConfig.PowerExponent;
+        Shared.AoSliceCount = std::clamp(AoConfig.SliceCount, 1u, 4u);
+        Shared.AoStepsPerSlice = std::clamp(AoConfig.StepsPerSlice, 1u, 8u);
+        Shared.ContactLengthM = ContactLengthM;
         const core::Vec3 SunView = core::Vec3{Camera.ComputeCameraRelativeView() * core::Vec4{SafeSun, 0.0f}};
-        OcclusionPush.SunDirectionView = core::Vec4{glm::normalize(core::Vec3{SunView.x, SunView.y, -SunView.z}), 0.0f};
-        OcclusionPush.JitterNdc = ScreenJitterNdc;
+        Shared.SunDirectionView = core::Vec4{glm::normalize(core::Vec3{SunView.x, SunView.y, -SunView.z}), 0.0f};
+        Shared.JitterNdc = ScreenJitterNdc;
         const RenderAdvancedSettings& Advanced = ActiveScene.PostProcess.Advanced;
-        OcclusionPush.ContactThicknessM = Advanced.ContactShadowThicknessM;
-        OcclusionPush.ContactThicknessPerM = Advanced.ContactShadowThicknessPerM;
-        OcclusionPush.ContactStepCount = std::clamp(Advanced.ContactShadowSteps, 1u, 128u);
+        Shared.ContactThicknessM = Advanced.ContactShadowThicknessM;
+        Shared.ContactThicknessPerM = Advanced.ContactShadowThicknessPerM;
+        Shared.ContactStepCount = std::clamp(Advanced.ContactShadowSteps, 1u, 128u);
 
-        const RenderGraphTextureHandle RenderGraphOcclusionRaw = RenderGraphScreenOcclusion[0];
-        const RenderGraphTextureHandle RenderGraphOcclusion = RenderGraphScreenOcclusion[1];
         Graph.AddPass(
             "ScreenOcclusionPass",
             [&](RenderGraph::PassBuilder& Builder) {
-                Builder.ReadTexture(RenderGraphPrepassDepth, rhi::ResourceState::ShaderRead);
-                Builder.WriteColor(RenderGraphOcclusionRaw, false);
+                ScreenOcclusionPushConstants Push = Shared;
+                Push.DepthBindless = Builder.ReadTexture(*F.PrepassDepth);
+                Builder.WriteColor(Targets.ScreenOcclusion[0], false);
+                return Push;
             },
-            [this, ViewW, ViewH, OcclusionPush](rhi::CommandList& PassCommand) {
+            [this, ViewW, ViewH](rhi::CommandList& PassCommand, const ScreenOcclusionPushConstants& Push) {
                 PassCommand.SetViewportAndScissor(ViewW, ViewH, false);
                 PassCommand.BindGraphicsPipeline(Pipelines.ScreenOcclusionPipeline);
-                PassCommand.PushConstants(Pipelines.ScreenOcclusionPipeline, &OcclusionPush, sizeof(OcclusionPush), 0);
+                PassCommand.PushConstants(Pipelines.ScreenOcclusionPipeline, &Push, sizeof(Push), 0);
                 PassCommand.Draw(3, 1, 0, 0);
                 ++LastStats.DrawCalls;
             }
@@ -599,15 +581,16 @@ void Renderer::ImplState::AddPrepassAndOcclusionPasses(FrameState& F) {
         Graph.AddPass(
             "ScreenOcclusionDenoisePass",
             [&](RenderGraph::PassBuilder& Builder) {
-                Builder.ReadTexture(RenderGraphPrepassDepth, rhi::ResourceState::ShaderRead);
-                Builder.ReadTexture(RenderGraphOcclusionRaw, rhi::ResourceState::ShaderRead);
-                Builder.WriteColor(RenderGraphOcclusion, false);
+                ScreenOcclusionPushConstants Push = Shared;
+                Push.DepthBindless = Builder.ReadTexture(*F.PrepassDepth);
+                Push.SourceBindless = Builder.ReadTexture(Targets.ScreenOcclusion[0]);
+                Builder.WriteColor(Targets.ScreenOcclusion[1], false);
+                return Push;
             },
-            [this, ViewW, ViewH, OcclusionPush](rhi::CommandList& PassCommand) {
+            [this, ViewW, ViewH](rhi::CommandList& PassCommand, const ScreenOcclusionPushConstants& Push) {
                 PassCommand.SetViewportAndScissor(ViewW, ViewH, false);
                 PassCommand.BindGraphicsPipeline(Pipelines.ScreenOcclusionDenoisePipeline);
-                PassCommand
-                    .PushConstants(Pipelines.ScreenOcclusionDenoisePipeline, &OcclusionPush, sizeof(OcclusionPush), 0);
+                PassCommand.PushConstants(Pipelines.ScreenOcclusionDenoisePipeline, &Push, sizeof(Push), 0);
                 PassCommand.Draw(3, 1, 0, 0);
                 ++LastStats.DrawCalls;
             }
@@ -619,8 +602,6 @@ void Renderer::ImplState::AddToonHairDepthPass(FrameState& F) {
     if (!F.RunHairDepth) {
         return;
     }
-    F.RenderGraphToonHairDepth =
-        Graph.ImportTexture("ToonHairDepth", Targets.ToonHairDepth, Targets.ToonHairDepthState);
     LastStats.HairDepthRendered = true;
     const u32 RingSlot = F.RingSlot;
     const u32 ViewW = F.ViewW;
@@ -630,7 +611,7 @@ void Renderer::ImplState::AddToonHairDepthPass(FrameState& F) {
     Graph.AddPass(
         "ToonHairDepthPass",
         [&](RenderGraph::PassBuilder& Builder) {
-            Builder.WriteDepth(F.RenderGraphToonHairDepth, true, 1.0f);
+            Builder.WriteDepth(Targets.ToonHairDepth, true, 1.0f);
             DeclarePbrGeometryReads(F, Builder);
             Builder.ReadBuffer(F.RenderGraphIndirect, rhi::ResourceState::IndirectArgument);
             Builder.ReadBuffer(F.RenderGraphCounts, rhi::ResourceState::IndirectArgument);

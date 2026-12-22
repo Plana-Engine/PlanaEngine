@@ -1,5 +1,7 @@
+#include <algorithm>
 #include <format>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -17,22 +19,27 @@
 namespace plana::agent {
 
 const core::TypeDescriptor& WorldQueryParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<WorldQueryParams>()
-                                                       .Field("World", &WorldQueryParams::World)
-                                                       .OneOf({"game", "ui"})
-                                                       .Field("WithComponents", &WorldQueryParams::WithComponents)
-                                                       .Field("WithoutComponents", &WorldQueryParams::WithoutComponents)
-                                                       .Field("Name", &WorldQueryParams::Name)
-                                                       .Field("NameContains", &WorldQueryParams::NameContains)
-                                                       .Field("Tag", &WorldQueryParams::Tag)
-                                                       .Describe("Only entities whose Tag component is this")
-                                                       .Field("Uuid", &WorldQueryParams::Uuid)
-                                                       .Field("IncludeComponents", &WorldQueryParams::IncludeComponents)
-                                                       .Field("IncludeSchemas", &WorldQueryParams::IncludeSchemas)
-                                                       .Field("IncludeResources", &WorldQueryParams::IncludeResources)
-                                                       .Field("Limit", &WorldQueryParams::Limit)
-                                                       .Field("Offset", &WorldQueryParams::Offset)
-                                                       .Build();
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<WorldQueryParams>()
+            .Field("World", &WorldQueryParams::World)
+            .OneOf({"game", "ui"})
+            .Field("WithComponents", &WorldQueryParams::WithComponents)
+            .Field("WithoutComponents", &WorldQueryParams::WithoutComponents)
+            .Field("Name", &WorldQueryParams::Name)
+            .Field("NameContains", &WorldQueryParams::NameContains)
+            .Field("Tag", &WorldQueryParams::Tag)
+            .Describe("Only entities whose Tag component is this")
+            .Field("Uuid", &WorldQueryParams::Uuid)
+            .Field("IncludeComponents", &WorldQueryParams::IncludeComponents)
+            .Describe("false shows only uuid, name and tag")
+            .Field("Components", &WorldQueryParams::Components)
+            .Describe("Show only these components of the matched entities (left out: all of them)")
+            .Field("Schemas", &WorldQueryParams::Schemas)
+            .Describe("Names of the component, request or message types whose fields to describe")
+            .Field("IncludeResources", &WorldQueryParams::IncludeResources)
+            .Field("Limit", &WorldQueryParams::Limit)
+            .Field("Offset", &WorldQueryParams::Offset)
+            .Build();
     return Descriptor;
 }
 
@@ -98,6 +105,32 @@ const core::TypeDescriptor& EntityPatchParams::DescribeType() {
     return Descriptor;
 }
 
+namespace {
+
+[[nodiscard]] const core::TypeDescriptor* FindWorldType(const world::World& Source, std::string_view Name) {
+    for (const std::vector<const core::TypeDescriptor*>& Types :
+         {Source.GetRegisteredComponents(), Source.GetRequestTypes(), Source.GetMessageTypes()}) {
+        const auto Found = std::ranges::find(Types, Name, &core::TypeDescriptor::Name);
+        if (Found != Types.end()) {
+            return *Found;
+        }
+    }
+    return nullptr;
+}
+
+[[nodiscard]] core::Json KeepComponents(core::Json Entity, const std::vector<std::string>& Names) {
+    core::Json Kept = core::Json::MakeObject();
+    for (const std::string& Name : Names) {
+        if (const core::Json* const Component = Entity["components"].Find(Name)) {
+            Kept[Name] = *Component;
+        }
+    }
+    Entity["components"] = std::move(Kept);
+    return Entity;
+}
+
+}  // namespace
+
 core::Result<core::Json> EditorCommandRegistry::HandleWorldQuery(const WorldQueryParams& Params) {
     const bool UiWorld = Params.World == "ui";
     const world::World* Target = UiWorld ? TargetRuntime.TryGetUiWorld() : &TargetRuntime.GetWorld();
@@ -112,11 +145,29 @@ core::Result<core::Json> EditorCommandRegistry::HandleWorldQuery(const WorldQuer
     const std::string& NameContains = Params.NameContains;
     const std::string& ExactTag = Params.Tag;
     const std::string& UuidFilter = Params.Uuid;
-    const bool IncludeComponents = Params.IncludeComponents;
-    const bool IncludeSchemas = Params.IncludeSchemas;
     const bool IncludeResources = Params.IncludeResources;
     const auto Limit = static_cast<usize>(Params.Limit);
     const auto Offset = static_cast<usize>(Params.Offset);
+
+    for (const std::string& ComponentName : Params.Components) {
+        if (WorldRef.FindPoolByName(ComponentName) == nullptr) {
+            return core::Fail(
+                core::ErrorCode::NotFound,
+                std::format("components: unknown component type '{}'", ComponentName)
+            );
+        }
+    }
+    core::Json Schemas = core::Json::MakeObject();
+    for (const std::string& TypeName : Params.Schemas) {
+        const core::TypeDescriptor* const Description = FindWorldType(WorldRef, TypeName);
+        if (Description == nullptr) {
+            return core::Fail(
+                core::ErrorCode::NotFound,
+                std::format("schemas: no component, request or message type '{}'", TypeName)
+            );
+        }
+        Schemas[TypeName] = Description->BuildJsonSchema();
+    }
 
     const std::vector<world::EntityId> AllAlive = WorldRef.GetAliveEntitiesSorted();
     core::Json MatchedEntities = core::Json::MakeArray();
@@ -167,8 +218,11 @@ core::Result<core::Json> EditorCommandRegistry::HandleWorldQuery(const WorldQuer
         }
 
         if (MatchIndex >= Offset && MatchedEntities.Size() < Limit) {
-            if (IncludeComponents) {
-                MatchedEntities.PushBack(WorldRef.SerializeEntity(Entity, core::FieldFilter::All));
+            if (Params.IncludeComponents) {
+                core::Json Shown = WorldRef.SerializeEntity(Entity, core::FieldFilter::All);
+                MatchedEntities.PushBack(
+                    Params.Components.empty() ? std::move(Shown) : KeepComponents(std::move(Shown), Params.Components)
+                );
             } else {
                 MatchedEntities.PushBack({
                     {"uuid", WorldRef.GetUuid(Entity).ToString()},
@@ -199,22 +253,8 @@ core::Result<core::Json> EditorCommandRegistry::HandleWorldQuery(const WorldQuer
         Response["resources"] = std::move(Resources);
     }
 
-    if (IncludeSchemas) {
-        core::Json Schemas = core::Json::MakeObject();
-        for (const core::TypeDescriptor* Description : WorldRef.GetRegisteredComponents()) {
-            Schemas[Description->Name] = Description->BuildJsonSchema();
-        }
-        Response["component_schemas"] = std::move(Schemas);
-        core::Json RequestSchemas = core::Json::MakeObject();
-        for (const core::TypeDescriptor* Description : WorldRef.GetRequestTypes()) {
-            RequestSchemas[Description->Name] = Description->BuildJsonSchema();
-        }
-        Response["request_schemas"] = std::move(RequestSchemas);
-        core::Json MessageSchemas = core::Json::MakeObject();
-        for (const core::TypeDescriptor* Description : WorldRef.GetMessageTypes()) {
-            MessageSchemas[Description->Name] = Description->BuildJsonSchema();
-        }
-        Response["message_schemas"] = std::move(MessageSchemas);
+    if (!Params.Schemas.empty()) {
+        Response["schemas"] = std::move(Schemas);
     }
 
     return Response;

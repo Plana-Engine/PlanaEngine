@@ -17,7 +17,6 @@ namespace {
 
 constexpr std::string_view EngineLocalScenePrefix = "engine://local/scenes/";
 constexpr std::string_view GameLocalScenePrefix = "game://local/scenes/";
-constexpr std::string_view KeysRow = "engine://ui/editor/report_rows/keys.ui.json";
 
 [[nodiscard]] bool IsLocalScenePath(std::string_view Path) noexcept {
     return Path.starts_with(EngineLocalScenePrefix) || Path.starts_with(GameLocalScenePrefix);
@@ -27,7 +26,7 @@ constexpr std::string_view KeysRow = "engine://ui/editor/report_rows/keys.ui.jso
 
 ShellMenuRow EditorSession::ImplState::CommandRow(const char* Label, ShortcutCommand Command, bool GroupStart) {
     return ShellMenuRow{
-        .Item = EditorMenuItem{.Label = Label, .Keys = ShortcutLabel(Command), .GroupStart = GroupStart},
+        .Item = EditorMenuItem{.Label = Label, .Keys = Preferences.Keys.LabelFor(Command), .GroupStart = GroupStart},
         .Run = [this, Command] {
             RunCommand(Command);
         },
@@ -161,10 +160,12 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListEditRows() {
         },
         ShellMenuRow{
             .Item = EditorMenuItem{.Label = "editor.item.make_prefab"},
-            .Run = [this] {
-                OpenForSelected(EditorDialog::MakePrefab);
-            },
+            .Run =
+                [this] {
+                    OpenForSelected(EditorDialog::MakePrefab);
+                },
         },
+        CommandRow("editor.item.preferences", ShortcutCommand::OpenPreferences, true),
     };
 }
 
@@ -297,11 +298,11 @@ void EditorSession::ImplState::UpdateMenus(EditorShellResource& State) {
     ShellMenus[static_cast<usize>(ShellMenu::Edit)] = ListEditRows();
     ShellMenus[static_cast<usize>(ShellMenu::Create)] = ListCreateRows();
     ShellMenus[static_cast<usize>(ShellMenu::View)] = ListViewRows();
-    ShellMenus[static_cast<usize>(ShellMenu::Visualization)] = ListVisualizationRows(*Commands);
+    ShellMenus[static_cast<usize>(ShellMenu::Visualization)] = ListVisualizationRows(*Commands, Preferences.Keys);
     ShellMenus[static_cast<usize>(ShellMenu::Show)] = ListShowRows(*Commands);
     ShellMenus[static_cast<usize>(ShellMenu::Window)] = ListWindowRows();
     ShellMenus[static_cast<usize>(ShellMenu::Help)] = {
-        CommandRow("editor.item.shortcuts", ShortcutCommand::ShowShortcuts),
+        CommandRow("editor.item.engine_help", ShortcutCommand::ShowHelp),
         CommandRow("editor.item.search_commands", ShortcutCommand::SearchCommands),
     };
     ShellMenus[static_cast<usize>(ShellMenu::PlayOptions)] = ListPlayOptionsRows();
@@ -366,20 +367,21 @@ void EditorSession::ImplState::UpdateShellState() {
         ChatPanel->Update(Shell.FindNode("page_ai_chat").has_value(), MakeChatContext(), Shell);
     }
     UpdateDialog();
-    UpdateShortcutRows();
+    UpdatePreferencesWindow();
+    UpdateHelpWindow();
     UpdateGizmoTools(State);
 
     const EditorPlayState Play = CurrentPlayState();
     const bool Running = Play == EditorPlayState::Playing;
     State.PlayIcon = Running ? "editor.icon.pause" : "editor.icon.play";
     State.PlayTip = Running ? "editor.tip.pause" : "editor.tip.play";
-    State.PlayKeys = ShortcutLabel(ShortcutCommand::TogglePause);
-    State.StopKeys = ShortcutLabel(ShortcutCommand::StopPlay);
-    State.StepKeys = ShortcutLabel(ShortcutCommand::StepOneTick);
-    State.StepBackKeys = ShortcutLabel(ShortcutCommand::StepBackOneTick);
-    State.SaveKeys = ShortcutLabel(ShortcutCommand::SaveScene);
-    State.UndoKeys = ShortcutLabel(ShortcutCommand::Undo);
-    State.RedoKeys = ShortcutLabel(ShortcutCommand::Redo);
+    State.PlayKeys = Preferences.Keys.DescribeFor(ShortcutCommand::TogglePause);
+    State.StopKeys = Preferences.Keys.DescribeFor(ShortcutCommand::StopPlay);
+    State.StepKeys = Preferences.Keys.DescribeFor(ShortcutCommand::StepOneTick);
+    State.StepBackKeys = Preferences.Keys.DescribeFor(ShortcutCommand::StepBackOneTick);
+    State.SaveKeys = Preferences.Keys.DescribeFor(ShortcutCommand::SaveScene);
+    State.UndoKeys = Preferences.Keys.DescribeFor(ShortcutCommand::Undo);
+    State.RedoKeys = Preferences.Keys.DescribeFor(ShortcutCommand::Redo);
     State.UndoDisabled = Commands->GetUndoStack().TryGetNextUndo() == nullptr;
     State.RedoDisabled = Commands->GetUndoStack().TryGetNextRedo() == nullptr;
     switch (Play) {
@@ -450,9 +452,9 @@ void EditorSession::ImplState::RunShellAction(const ui::UiRequestedAction& Actio
         ChatPanel->RunAction(Action, MakeChatContext(), Shell);
     }
     RunDialogAction(Action);
-    if (Action.Action == "editor.shortcuts_close"_id) {
-        ShowShortcuts = false;
-    } else if (Action.Action == "editor.add_component"_id) {
+    RunPreferencesAction(Action);
+    RunHelpAction(Action);
+    if (Action.Action == "editor.add_component"_id) {
         OpenForSelected(EditorDialog::AddComponent);
     } else if (Action.Action == "editor.gizmo_axes"_id) {
         Handles.LocalAxes = !Handles.LocalAxes;
@@ -486,26 +488,6 @@ void EditorSession::ImplState::RunShellAction(const ui::UiRequestedAction& Actio
         if (Action.Action == Name && Action.Item.has_value() && *Action.Item < Rows.size()) {
             Rows[*Action.Item].Run();
         }
-    }
-}
-
-void EditorSession::ImplState::UpdateShortcutRows() {
-    EditorShellResource& State = Shell.GetResource();
-    State.ShortcutsShown = ShowShortcuts;
-    State.ShortcutRows.clear();
-    if (!ShowShortcuts) {
-        return;
-    }
-    std::string_view Group;
-    for (const ShortcutInfo& Row :
-         CollectShortcuts(RuntimePtr->GetWorld().GetTuning<platform::InputBindingsParams>())) {
-        if (Row.Group != Group) {
-            Group = Row.Group;
-            State.ShortcutRows.push_back(EditorReportItem{.Label = Row.Group, .Style = "editor_heading"});
-        }
-        State.ShortcutRows.push_back(
-            EditorReportItem{.Template = std::string(KeysRow), .Label = Row.Keys, .Value = Row.Action}
-        );
     }
 }
 

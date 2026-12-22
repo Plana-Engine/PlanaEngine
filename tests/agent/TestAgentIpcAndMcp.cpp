@@ -656,7 +656,12 @@ TEST_CASE(
         {{"output_path", "capture/after_cam_move.png"}, {"include_base64", true}}
     );
     REQUIRE(CapAfterFirst["isError"] == false);
-    REQUIRE(CapAfterFirst["structuredContent"]["png_base64"].AsString()->size() > 256);
+    // The picture is sent once, as the image block; the text beside it does not repeat it.
+    REQUIRE_FALSE(CapAfterFirst["structuredContent"].Contains("png_base64"));
+    REQUIRE(CapAfterFirst["content"].Size() == 2u);
+    REQUIRE(CapAfterFirst["content"][0]["text"].AsString()->find("png_base64") == std::string::npos);
+    REQUIRE(CapAfterFirst["content"][1]["type"] == "image");
+    REQUIRE(CapAfterFirst["content"][1]["data"].AsString()->size() > 256);
 
     const plana::core::Result<plana::render::ImageRgba8> LoadedBefore = plana::render::LoadPng(BeforeCameraPng);
     const plana::core::Result<plana::render::ImageRgba8> LoadedAfter = plana::render::LoadPng(MovedCameraPng);
@@ -686,9 +691,9 @@ TEST_CASE(
     REQUIRE(GoldenVerify["structuredContent"]["golden_diff"]["passed"] == true);
 
     const auto QueryResult =
-        CallMcpTool(Mcp, 13, "world_query", {{"with_components", {"Transform", "Mesh"}}, {"include_schemas", true}});
+        CallMcpTool(Mcp, 13, "world_query", {{"with_components", {"Transform", "Mesh"}}, {"schemas", {"Mesh"}}});
     REQUIRE(QueryResult["structuredContent"]["matched_count"] == 3);
-    REQUIRE(QueryResult["structuredContent"]["component_schemas"].Contains("Mesh"));
+    REQUIRE(QueryResult["structuredContent"]["schemas"].Contains("Mesh"));
 
     const auto PerformanceResult = CallMcpTool(Mcp, 14, "perf_inspect", plana::core::Json::MakeObject());
     REQUIRE(PerformanceResult["isError"] == false);
@@ -814,11 +819,11 @@ TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete 
         {"jsonrpc", "2.0"},
         {"id", 1},
         {"method", "world_query"},
-        {"params", {{"include_resources", true}, {"include_schemas", true}, {"limit", 0}}},
+        {"params", {{"include_resources", true}, {"schemas", {"SequencePlayer"}}, {"limit", 0}}},
     });
     REQUIRE(WorldValues.Contains("result"));
     CHECK(WorldValues["result"]["resources"].Contains("animation"));
-    CHECK(WorldValues["result"]["component_schemas"].Contains("SequencePlayer"));
+    CHECK(WorldValues["result"]["schemas"].Contains("SequencePlayer"));
 
     const auto SpawnResponse = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},
@@ -2227,9 +2232,16 @@ TEST_CASE("world_send_request sends a reflected request by type name", "[agent][
         CHECK(LiveWorld.TakeRequests<plana::world::ParticleBurstRequest>().empty());
 
         REQUIRE(
-            plana::test::InvokeTool(Dispatcher, "world_query", {{"include_schemas", true}}, Result, ErrorCode, Error)
+            plana::test::InvokeTool(
+                Dispatcher,
+                "world_query",
+                {{"schemas", {"AnimationActionRequest"}}},
+                Result,
+                ErrorCode,
+                Error
+            )
         );
-        CHECK(Result["request_schemas"].Contains("AnimationActionRequest"));
+        CHECK(Result["schemas"].Contains("AnimationActionRequest"));
     }
 }
 
@@ -2273,9 +2285,63 @@ TEST_CASE("world_read_messages reads the messages systems wrote in the last tick
         CHECK(Error.find("AnimationNotifyMessage") != std::string::npos);
 
         REQUIRE(
-            plana::test::InvokeTool(Dispatcher, "world_query", {{"include_schemas", true}}, Result, ErrorCode, Error)
+            plana::test::InvokeTool(
+                Dispatcher,
+                "world_query",
+                {{"schemas", {"CollisionMessage"}}},
+                Result,
+                ErrorCode,
+                Error
+            )
         );
-        CHECK(Result["message_schemas"].Contains("CollisionMessage"));
+        CHECK(Result["schemas"].Contains("CollisionMessage"));
+    }
+}
+
+TEST_CASE("agent tools send only what was asked for", "[agent][world]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    {
+        AgentSceneFixture Fixture("plana_agent_short_answers");
+        REQUIRE(Fixture.Start());
+        plana::agent::EditorCommandRegistry Commands(Fixture.Engine);
+        plana::agent::AgentDispatcher Dispatcher(Commands, "test");
+        plana::core::Json Result;
+        plana::i32 ErrorCode = 0;
+        std::string Error;
+        const auto Query = [&](const plana::core::Json& Params) {
+            return plana::test::InvokeTool(Dispatcher, "world_query", Params, Result, ErrorCode, Error);
+        };
+
+        // Editing tools name the components a person or agent may set; world_query schemas describes their fields.
+        for (const std::string_view Tool : {"entity_spawn", "entity_patch"}) {
+            const plana::core::Json& Components =
+                Commands.FindCommand(Tool)->InputSchema["properties"]["components"]["properties"];
+            CHECK(Components["PointLight"] == plana::core::Json{{"type", "object"}});
+            CHECK_FALSE(Components.Contains("GlobalTransform"));
+        }
+
+        REQUIRE(Query({{"name", "Mover"}, {"components", {"Transform"}}}));
+        REQUIRE(Result["entities"].Size() == 1u);
+        CHECK(Result["entities"][0]["components"].Size() == 1u);
+        CHECK(Result["entities"][0]["components"]["Transform"].Contains("position"));
+        CHECK_FALSE(Result.Contains("schemas"));
+        CHECK_FALSE(Query({{"components", {"Transfrom"}}}));
+        CHECK(Error.find("Transfrom") != std::string::npos);
+        CHECK_FALSE(Query({{"schemas", {"NoSuchType"}}}));
+        CHECK(Error.find("NoSuchType") != std::string::npos);
+
+        REQUIRE(
+            plana::test::InvokeTool(
+                Dispatcher,
+                "engine_state",
+                plana::core::Json::MakeObject(),
+                Result,
+                ErrorCode,
+                Error
+            )
+        );
+        CHECK(Result["rewind"].Contains("length_sec"));
+        CHECK_FALSE(Result.Contains("systems"));
     }
 }
 

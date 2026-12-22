@@ -500,7 +500,6 @@ ParticleSimulatePushConstants Renderer::ImplState::MakeParticleSimulatePush(cons
     Push.GlobalsBufferBindless = FrameBuffers.GlobalsBindless[RingSlot];
     Push.RunCount = static_cast<u32>(State.RunSlotCounts.size());
     Push.RibbonBufferBindless = State.FrameHasRibbons ? State.RibbonBindless : rhi::Device::InvalidBindlessIndex;
-    Push.DepthTextureBindless = ViewportCompositionMode ? Targets.ViewportDepthBindless : Targets.SceneDepthBindless;
     Push.InstanceBufferBindless = FrameBuffers.InstanceBindless[RingSlot];
     Push.CameraMoveX = State.FrameCameraMove.x;
     Push.CameraMoveY = State.FrameCameraMove.y;
@@ -612,7 +611,6 @@ void Renderer::ImplState::AddParticleSimulatePass(FrameState& F) {
     const RenderGraphBufferHandle RenderGraphState = F.RenderGraphParticleState;
     const RenderGraphBufferHandle RenderGraphEmitters = F.RenderGraphParticleEmitters;
 
-    const ParticleSimulatePushConstants Push = MakeParticleSimulatePush(F);
     const u32 UpdateGroups = (State.FrameMaxCapacity + ParticleSimulateGroupSize - 1u) / ParticleSimulateGroupSize;
     Graph.AddPass(
         "ParticleSimulatePass",
@@ -620,10 +618,11 @@ void Renderer::ImplState::AddParticleSimulatePass(FrameState& F) {
             Builder.ReadBuffer(RenderGraphEmitters, rhi::ResourceState::ShaderRead);
             Builder.ReadBuffer(F.RenderGraphParticleSpawns, rhi::ResourceState::ShaderRead);
             Builder.ReadBuffer(F.RenderGraphGlobals, rhi::ResourceState::ShaderRead);
-            Builder.ReadTexture(F.RenderGraphViewportDepth, rhi::ResourceState::ShaderRead);
-            Builder.ReadTexture(F.RenderGraphShadowArray, rhi::ResourceState::ShaderRead);
-            if (F.RenderGraphLocalShadowAtlas.IsValid()) {
-                Builder.ReadTexture(F.RenderGraphLocalShadowAtlas, rhi::ResourceState::ShaderRead);
+            ParticleSimulatePushConstants Push = MakeParticleSimulatePush(F);
+            Push.DepthTextureBindless = Builder.ReadTexture(*F.ViewportDepth);
+            Builder.ReadTexture(Shadows.ShadowArray);
+            if (F.LocalShadowAtlas != nullptr) {
+                Builder.ReadTexture(*F.LocalShadowAtlas);
             }
             Builder.WriteBuffer(RenderGraphState, rhi::ResourceState::StorageReadWrite);
             Builder.WriteBuffer(F.RenderGraphParticleSprites, rhi::ResourceState::StorageReadWrite);
@@ -632,13 +631,14 @@ void Renderer::ImplState::AddParticleSimulatePass(FrameState& F) {
             if (F.RenderGraphParticleRibbons.IsValid()) {
                 Builder.WriteBuffer(F.RenderGraphParticleRibbons, rhi::ResourceState::StorageReadWrite);
             }
+            return Push;
         },
         [this,
-         Push,
          UpdateGroups,
          StateBuffer = State.StateBuffer,
          SortBuffer = State.SortKeyBuffer,
-         StatsBuffer = State.Stats.Buffers[RingSlot]](rhi::CommandList& PassCommand) {
+         StatsBuffer =
+             State.Stats.Buffers[RingSlot]](rhi::CommandList& PassCommand, const ParticleSimulatePushConstants& Push) {
             constexpr rhi::ResourceState ReadWrite = rhi::ResourceState::StorageReadWrite;
             RecordParticleSteps(PassCommand, Push, Pipelines.ParticleUpdatePipeline);
             PassCommand.BufferTransition(StatsBuffer, ReadWrite, ReadWrite);
@@ -698,41 +698,30 @@ void Renderer::ImplState::AddParticleDrawPass(FrameState& F, u32 Run, bool First
     const core::Vec3 Right = glm::normalize(glm::cross(Forward, F.Camera.Up));
     const core::Vec3 Up = glm::cross(Right, Forward);
     const u32 RunCount = static_cast<u32>(State.RunSlotCounts.size());
-    ParticlePushConstants Push{};
-    Push.GlobalsBufferBindless = FrameBuffers.GlobalsBindless[RingSlot];
-    Push.DrawBufferBindless = State.DrawBindless;
-    Push.DepthTextureBindless = ViewportCompositionMode ? Targets.ViewportDepthBindless : Targets.SceneDepthBindless;
-    Push.SlotCount = State.RunSlotCounts[Run];
-    Push.SortKeyBufferBindless = State.SortKeyBindless;
-    Push.StatsBufferBindless = State.Stats.Bindless[RingSlot];
-    Push.RunCountWord = 1u + State.FrameEmitterCount + Run;
-    Push.RunFirstWord = 1u + State.FrameEmitterCount + RunCount + Run;
-    Push.CameraRight = core::Vec4{Right, 0.0f};
-    Push.CameraUp = core::Vec4{Up, 0.0f};
-    Push.CameraForward = core::Vec4{Forward, 0.0f};
-    Push.RibbonBufferBindless = State.FrameHasRibbons ? State.RibbonBindless : rhi::Device::InvalidBindlessIndex;
-    Push.EmitterBufferBindless = State.Emitters.Bindless[RingSlot];
-
     if (FirstParticlePass) {
-        F.RenderGraphParticleReactive =
-            Graph.ImportTexture("ParticleReactive", Targets.ParticleReactiveTexture, Targets.ParticleReactiveState);
-        F.RenderGraphParticleRefractionShift = Graph.ImportTexture(
-            "ParticleRefractionShift",
-            Targets.ParticleRefractionShift,
-            Targets.ParticleRefractionShiftState
-        );
+        F.ParticleReactive = &Targets.ParticleReactive;
     }
     Graph.AddPass(
         "ParticlePass",
         [&](RenderGraph::PassBuilder& Builder) {
-            Builder.WriteColor(F.RenderGraphHdrColor, false);
-            Builder.WriteColor(F.RenderGraphParticleReactive, FirstParticlePass, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
-            Builder.WriteColor(
-                F.RenderGraphParticleRefractionShift,
-                FirstParticlePass,
-                core::Vec4{0.0f, 0.0f, 0.0f, 0.0f}
-            );
-            Builder.ReadTexture(F.RenderGraphViewportDepth, rhi::ResourceState::ShaderRead);
+            ParticlePushConstants Push{};
+            Push.GlobalsBufferBindless = FrameBuffers.GlobalsBindless[RingSlot];
+            Push.DrawBufferBindless = State.DrawBindless;
+            Push.SlotCount = State.RunSlotCounts[Run];
+            Push.SortKeyBufferBindless = State.SortKeyBindless;
+            Push.StatsBufferBindless = State.Stats.Bindless[RingSlot];
+            Push.RunCountWord = 1u + State.FrameEmitterCount + Run;
+            Push.RunFirstWord = 1u + State.FrameEmitterCount + RunCount + Run;
+            Push.CameraRight = core::Vec4{Right, 0.0f};
+            Push.CameraUp = core::Vec4{Up, 0.0f};
+            Push.CameraForward = core::Vec4{Forward, 0.0f};
+            Push.RibbonBufferBindless =
+                State.FrameHasRibbons ? State.RibbonBindless : rhi::Device::InvalidBindlessIndex;
+            Push.EmitterBufferBindless = State.Emitters.Bindless[RingSlot];
+            Builder.WriteColor(Targets.HdrSceneColor, false);
+            Builder.WriteColor(*F.ParticleReactive, FirstParticlePass, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
+            Builder.WriteColor(Targets.ParticleRefractionShift, FirstParticlePass, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
+            Push.DepthTextureBindless = Builder.ReadTexture(*F.ViewportDepth);
             Builder.ReadBuffer(F.RenderGraphGlobals, rhi::ResourceState::ShaderRead);
             Builder.ReadBuffer(F.RenderGraphParticleSprites, rhi::ResourceState::ShaderRead);
             Builder.ReadBuffer(F.RenderGraphParticleSortPairs, rhi::ResourceState::ShaderRead);
@@ -741,8 +730,9 @@ void Renderer::ImplState::AddParticleDrawPass(FrameState& F, u32 Run, bool First
             if (F.RenderGraphParticleRibbons.IsValid()) {
                 Builder.ReadBuffer(F.RenderGraphParticleRibbons, rhi::ResourceState::ShaderRead);
             }
+            return Push;
         },
-        [this, Push, ViewW, ViewH](rhi::CommandList& PassCommand) {
+        [this, ViewW, ViewH](rhi::CommandList& PassCommand, const ParticlePushConstants& Push) {
             PassCommand.SetViewportAndScissor(ViewW, ViewH, true);
             PassCommand.BindGraphicsPipeline(Pipelines.ParticlePipeline);
             PassCommand.PushConstants(Pipelines.ParticlePipeline, &Push, sizeof(Push), 0);
@@ -755,20 +745,17 @@ void Renderer::ImplState::AddParticleDrawPass(FrameState& F, u32 Run, bool First
 void Renderer::ImplState::AddParticleRefractionPass(FrameState& F) {
     const u32 ViewW = F.ViewW;
     const u32 ViewH = F.ViewH;
-    F.RenderGraphRefractedHdr =
-        Graph.ImportTexture("RefractedHdrColor", Targets.RefractedHdrColor, Targets.RefractedHdrColorState);
-    ParticleRefractionPushConstants Push{};
-    Push.HdrTextureBindless = Targets.HdrSceneBindless;
-    Push.ShiftTextureBindless = Targets.ParticleRefractionShiftBindless;
-    Push.AspectScale = core::Vec2{static_cast<f32>(ViewH) / static_cast<f32>(std::max(ViewW, 1u)), 1.0f};
     Graph.AddPass(
         "ParticleRefractionPass",
         [&](RenderGraph::PassBuilder& Builder) {
-            Builder.ReadTexture(F.RenderGraphHdrColor, rhi::ResourceState::ShaderRead);
-            Builder.ReadTexture(F.RenderGraphParticleRefractionShift, rhi::ResourceState::ShaderRead);
-            Builder.WriteColor(F.RenderGraphRefractedHdr, false);
+            ParticleRefractionPushConstants Push{};
+            Push.HdrTextureBindless = Builder.ReadTexture(Targets.HdrSceneColor);
+            Push.ShiftTextureBindless = Builder.ReadTexture(Targets.ParticleRefractionShift);
+            Push.AspectScale = core::Vec2{static_cast<f32>(ViewH) / static_cast<f32>(std::max(ViewW, 1u)), 1.0f};
+            Builder.WriteColor(Targets.RefractedHdrColor, false);
+            return Push;
         },
-        [this, Push, ViewW, ViewH](rhi::CommandList& PassCommand) {
+        [this, ViewW, ViewH](rhi::CommandList& PassCommand, const ParticleRefractionPushConstants& Push) {
             PassCommand.SetViewportAndScissor(ViewW, ViewH, false);
             PassCommand.BindGraphicsPipeline(Pipelines.ParticleRefractionPipeline);
             PassCommand.PushConstants(Pipelines.ParticleRefractionPipeline, &Push, sizeof(Push), 0);
@@ -776,6 +763,7 @@ void Renderer::ImplState::AddParticleRefractionPass(FrameState& F) {
             ++LastStats.DrawCalls;
         }
     );
+    F.ResolvedHdr = &Targets.RefractedHdrColor;
 }
 
 }  // namespace plana::render
