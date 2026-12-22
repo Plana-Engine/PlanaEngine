@@ -72,6 +72,7 @@ TEST_CASE("A reloaded game library takes over the running world", "[runtime][gam
     ));
     REQUIRE(Engine.StepFrame());
 
+    constexpr u64 FramesPastARewindKeyframe = 150;
     for (i32 Swap = 0; Swap < 3; ++Swap) {
         const core::Json DoorBefore = ReadDoor();
         REQUIRE(DoorBefore["open"] == true);
@@ -86,10 +87,10 @@ TEST_CASE("A reloaded game library takes over the running world", "[runtime][gam
         CHECK(CountLoadedCopies() == 1u);
         CHECK(ReadDoor() == DoorBefore);
         CHECK(Engine.GetStats().SimTicksExecuted == TickBefore);
-        for (i32 Frame = 0; Frame < 30; ++Frame) {
+        for (u64 Frame = 0; Frame < FramesPastARewindKeyframe; ++Frame) {
             REQUIRE(Engine.StepFrame());
         }
-        CHECK(Engine.GetStats().SimTicksExecuted == TickBefore + 30u);
+        CHECK(Engine.GetStats().SimTicksExecuted == TickBefore + FramesPastARewindKeyframe);
         CHECK(ReadDoor()["open"] == true);
     }
     Engine.Shutdown();
