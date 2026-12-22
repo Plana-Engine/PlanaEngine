@@ -1,5 +1,5 @@
-"""The parts of the city alley level that no CC0 library has in the needed size: ground, puddle water, kerbs, overhead
-cables, awning, sign and the rooms behind the windows. fetch_city_alley.py builds and cooks them.
+"""The parts of the city alley level that no CC0 library has in the needed size: ground, kerbs, overhead cables,
+awning, sign and the rooms behind the windows. fetch_city_alley.py builds and cooks them.
 
 Everything here is in the engine's axes (+Y up, an entity faces -Z, meters); write_kit() turns it to glTF's.
 """
@@ -111,6 +111,21 @@ def road_height(x, z):
     return max(fade, 0.0) * (gutter + dents)
 
 
+def road_wetness(x, z, after_rain):
+    """How wet the road is, for a decal: 1 is standing water in the dents, less is a film that thins out uphill. By day
+    only the shores of the puddles are damp; after rain the whole road is."""
+    height = road_height(x, z) - WATER_Y
+    if after_rain:
+        height += 0.0015 * noise(x * 4, z * 4) + 0.001 * noise(x * 14, z * 14) - 0.006
+    height += 0.0025 * noise(x * 7, z * 7) * min(1.0, max(0.0, height) / 0.004)
+    if height <= 0.0:
+        return 1.0
+    if not after_rain:
+        return 0.7 * max(0.0, 1.0 - height / 0.012)
+    patches = 0.1 * noise(x * 1.6 + 5, z * 1.6) + 0.05 * noise(x * 5, z * 5 + 3)
+    return min(0.94, max(0.45, 0.94 - 0.32 * min(1.0, max(0.0, height - 0.004) / 0.02) + patches))
+
+
 def road():
     part = Part()
     step = 0.1
@@ -161,13 +176,6 @@ def sidewalks():
         while z < ALLEY_NEAR_Z - 0.01:
             part.box("concrete", (kerb0, -0.08, z + 0.006), (kerb1, KERB_HEIGHT_M + 0.006, z + 0.894), 0.6)
             z += 0.9
-    return part
-
-
-def water():
-    """One level surface: puddles are where the road dips below it."""
-    part = Part()
-    flat(part, "water", (-HALF_ROAD_M, ALLEY_FAR_Z + 1.0), (HALF_ROAD_M, ALLEY_NEAR_Z - 1.0), WATER_Y, 1.0)
     return part
 
 
@@ -275,7 +283,6 @@ PARTS = {
     "road": road,
     "cross_streets": cross_streets,
     "sidewalks": sidewalks,
-    "water": water,
     "cables": cables,
     "awning": awning,
     "sign_board": lambda: sign_board("sign_face"),
@@ -391,7 +398,6 @@ def write_kit(directory, texture_sets):
             "normalTexture": texture(normal),
             "occlusionTexture": texture(orm),
         }
-    materials["water"] = plain((0.012, 0.012, 0.01), 0.03)
     materials["rubber"] = plain((0.015, 0.015, 0.016), 0.55)
     materials["steel"] = plain((0.09, 0.09, 0.1), 0.45, 1.0)
     materials["sign_case"] = plain((0.03, 0.03, 0.035), 0.4)
