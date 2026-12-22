@@ -195,9 +195,6 @@ core::Result<void> Runtime::StartSimulationServices(StartedServices& Started) {
     }
     Started.PhysicsUp = true;
 
-    // Mixing is offline (miniaudio noDevice) in every mode, so simulation never depends on the machine. Window mode
-    // also plays the mixed frames on the sound card (output ring) and lets its level pace the ticks. The clock
-    // resource starts at frame 0 with the engine.
     if (core::Result<void> AudioUp = Self->Audio.Initialize(audio::AudioEngineConfig{}); !AudioUp) {
         return core::Fail(std::move(AudioUp).error().WithContext("audio engine"));
     }
@@ -236,9 +233,6 @@ void Runtime::LoadTuningConfigs() {
     }
 }
 
-// Everything the active world holds for the running game, on a world that has only the engine components: the
-// fixed seed, the prefab library, the engine resources, the game module's types, tunings and every system. Initialize
-// runs it once; RebuildWorld runs it again on a fresh world.
 core::Result<void> Runtime::PrepareWorld() {
     world::World& Active = Self->ActiveWorld;
     Active.Clear();

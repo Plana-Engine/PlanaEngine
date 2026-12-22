@@ -1,5 +1,4 @@
 add_compile_definitions(PLANA_LOG_CATEGORY=Video)
-# dav1d (AV1 decoder, BSD-2-Clause) ships pkg-config files only; find it directly so Windows builds need no pkg-config.
 find_path(PLANA_DAV1D_INCLUDE_DIR NAMES dav1d/dav1d.h REQUIRED)
 find_library(PLANA_DAV1D_LIBRARY NAMES dav1d libdav1d REQUIRED)
 add_library(Dav1d::Dav1d UNKNOWN IMPORTED)

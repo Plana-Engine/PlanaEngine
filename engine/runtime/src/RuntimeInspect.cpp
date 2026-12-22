@@ -168,7 +168,6 @@ core::Json Runtime::BuildGpuTimingsJson() const {
     if (!IsGraphicsActive()) {
         return core::Json{{"graphics_active", false}};
     }
-    // The last frame whose GPU timestamps came back: one or two frames behind, read without waiting for the GPU.
     const rhi::Device& Device = Self->RendererLayer->GetDevice();
     const render::RenderFrameStats& RStats = Self->RendererLayer->GetLastFrameStats();
     core::Json PassesArray = core::Json::MakeArray();

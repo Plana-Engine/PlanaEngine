@@ -10,10 +10,6 @@
 
 namespace plana::core {
 
-// The one 2D draw list of a frame: everything drawn on top of the 3D image. The game UI and the Editor (both plana::ui)
-// build it, and the renderer's final overlay pass (Overlay2D.slang) draws it. It is plain data (display
-// pixels, packed colors, bindless texture indices) and lives in core so the UI modules never link plana::render.
-
 inline constexpr u32 UiNoTexture = 0xFFFFFFFFu;
 
 struct UiVertex {
@@ -24,11 +20,9 @@ struct UiVertex {
 static_assert(sizeof(UiVertex) == 20, "UiVertex must be 20 bytes");
 
 enum class UiShapeKind : u32 {
-    // Vertex color times the texture (nine-slice images).
     Triangles,
     Rect,
     SdfText,
-    // A Rect filled with a video picture: BindlessTextureIndex is the luma (Y) plane, UiVideoPlanes the chroma.
     VideoRect,
 };
 
@@ -129,10 +123,8 @@ struct UiDrawList {
         Commands.clear();
     }
 
-    // Other's commands after this list's, so they draw on top. Both lists must have the same display size.
     void Append(const UiDrawList& Other);
     void AddRect(const UiRectDrawOptions& Options);
-    // Options.BindlessTextureIndex is the picture's luma plane.
     void AddVideoRect(const UiRectDrawOptions& Options, UiVideoPlanes Chroma);
     void AddNineSlice(const UiNineSliceDrawOptions& Options);
     void AddSdfText(const UiSdfTextDrawOptions& Options);

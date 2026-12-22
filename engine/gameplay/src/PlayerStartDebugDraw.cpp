@@ -14,8 +14,8 @@ void EmitPlayerStartDebugDraw(PlayerStartDebugDrawWorld& World) {
     const f32 CylinderHalfHeight = Shape.StandingCapsuleHalfHeightM;
     const core::Vec4 Color{0.35f, 0.55f, 1.0f, 1.0f};
     world::DebugDrawBuffer& Debug = World.GetResource<world::DebugDrawBuffer>();
-    World.Each<PlayerStartComponent, world::TransformComponent>([&](world::EntityId /*Start*/,
-                                                                    const PlayerStartComponent& /*Marker*/,
+    World.Each<PlayerStartComponent, world::TransformComponent>([&](world::EntityId,
+                                                                    const PlayerStartComponent&,
                                                                     const world::TransformComponent& Start) {
         const core::WorldPosition64 Center = Start.Position.Translated(core::Axis::Up * (Radius + CylinderHalfHeight));
         const core::Vec3 Forward = Start.GetForward();

@@ -15,15 +15,8 @@
 
 namespace plana::anim {
 
-// Motion matching: instead of a hand-built blend tree, every tick-group the animation searches a database of
-// motion capture frames for the one whose pose and future path best match the character's, and plays on from
-// there (jumps fade with inertialization). Method: S. Clavet, "Motion Matching and The Road to Next-Gen Animation"
-// (GDC 2016); feature layout after D. Holden's Motion-Matching sample (MIT, theorangeduck.com). Pure functions:
-// the same database and query always give the same frame (brute-force search, ties to the lowest frame index).
-
 inline constexpr std::array<f32, 3> MotionTrajectoryTimesSec{0.333333f, 0.666667f, 1.0f};
-// Time back of the past trajectory points: where the character came from over the last 0.7 s (after O3DE's
-// MotionMatching Gem, Apache-2.0 OR MIT: 4 past samples over 0.7 s, the first being now).
+// Past trajectory sampling from O3DE MotionMatching Gem (Apache-2.0 OR MIT).
 inline constexpr std::array<f32, 3> MotionTrajectoryPastTimesSec{0.233333f, 0.466667f, 0.7f};
 
 inline constexpr usize MotionFeatureCount = 39;

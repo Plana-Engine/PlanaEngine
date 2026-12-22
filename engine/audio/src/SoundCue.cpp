@@ -50,7 +50,7 @@ SoundCueChoice ChooseSoundCuePlay(const SoundCueDescription& Cue, u32 Draw) {
     };
 }
 
-core::Result<SoundCueDescription> SoundCueFormat::Parse(const core::Json& Root, std::string_view /*Path*/) {
+core::Result<SoundCueDescription> SoundCueFormat::Parse(const core::Json& Root, std::string_view) {
     if (!Root.IsObject()) {
         return core::Fail(core::ErrorCode::InvalidData, "(root): expected an object");
     }

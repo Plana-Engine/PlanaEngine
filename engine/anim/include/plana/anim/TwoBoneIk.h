@@ -23,8 +23,6 @@ void ComputeModelAndSkinningMatrices(
     std::vector<u8>& ScratchVisitState
 );
 
-// Analytic deterministic 2-bone IK solver (law of cosines + pole-vector plane alignment + optional
-// ankle/hand end-joint orientation) for limb ground/hand placement.
 [[nodiscard]] bool SolveTwoBoneIk(
     const asset::SkeletonAssetData& Skeleton,
     std::vector<JointLocalTransform>& InOutLocalPoses,

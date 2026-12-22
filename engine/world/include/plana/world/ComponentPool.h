@@ -28,7 +28,6 @@ concept ReflectableComponent = std::is_class_v<ComponentType> && !std::is_const_
         { ComponentType::DescribeType() } -> std::same_as<const core::TypeDescriptor&>;
     };
 
-// Components with derived state expose only const storage. A value replacement is their write boundary.
 template <typename ComponentType>
 concept ValueComponent = requires { typename ComponentType::WriteByValue; };
 
@@ -55,9 +54,6 @@ concept ReflectableRequest = std::is_class_v<RequestType> && !std::is_const_v<Re
         { RequestType::DescribeType() } -> std::same_as<const core::TypeDescriptor&>;
     };
 
-// A component type's key in every World: its descriptor name as a StringId. The key is a value, not the address of
-// a per-type static, so code in a game DLL and the engine agree on it (Windows gives each DLL its own copy of a static
-// inside a header template). The static below is such a copy, but every copy holds the same value.
 template <ReflectableComponent ComponentType>
 [[nodiscard]] core::StringId ComponentNameId() noexcept {
     static const core::StringId Id = core::StringId::FromText(ComponentType::DescribeType().Name);
@@ -109,7 +105,6 @@ private:
 
     [[nodiscard]] virtual u64 GetMembershipRevision() const noexcept = 0;
 
-    // Multi-component edits defer writes until every field has passed validation.
     [[nodiscard]] virtual core::Result<void> PatchJson(
         EntityId Entity,
         const core::Json& Json,
@@ -118,7 +113,6 @@ private:
     ) = 0;
 };
 
-// Membership changes are the only way to invalidate the ordered view and its revision.
 class ComponentEntities {
 public:
     [[nodiscard]] std::span<const EntityId> Dense() const noexcept {

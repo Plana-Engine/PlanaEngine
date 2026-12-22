@@ -242,8 +242,6 @@ template <>
 struct FieldCodec<Quat> {
     static constexpr FieldKind Kind = FieldKind::Quaternion;
 
-    // Degrees [pitch, yaw, roll] (core::PitchYawRollDegOf), rounded to 1e-4 and -180 written as 180, so a save, load
-    // and save again writes the same text.
     [[nodiscard]] static Json ToJson(const Quat& Value);
 
     [[nodiscard]] static Result<Quat> FromJson(const Json& Value);
@@ -267,7 +265,6 @@ struct FieldCodec<Uuid> {
     [[nodiscard]] static Result<Uuid> FromJson(const Json& Value);
 };
 
-// An enum read and written by its enumerator name ("Physics"), for plain Field() members; EnumField() predates it.
 template <typename EnumType>
     requires std::is_enum_v<EnumType>
 struct FieldCodec<EnumType> {
@@ -307,8 +304,6 @@ private:
     }
 };
 
-// Raw JSON whose shape another descriptor checks later (request fields, world_query params); the schema allows any
-// value.
 template <>
 struct FieldCodec<Json> {
     static constexpr FieldKind Kind = FieldKind::Object;
@@ -444,8 +439,6 @@ struct FieldCodec<std::unordered_map<StringId, ValueType, StringIdHasher>> {
         return std::move(Parsed);
     }
 
-    // Writing a map field adds or replaces the named entries and keeps the rest (Bevy's Map apply), so a game file can
-    // add its own input context without restating the engine's.
     [[nodiscard]] static Result<void> MergeInto(MapType& Target, const Json& Value) {
         Result<MapType> Parsed = FromJson(Value);
         if (!Parsed) {
@@ -542,7 +535,6 @@ public:
         FieldFilter Filter = FieldFilter::All
     ) const;
 
-    // Fails naming the first Required() field the object lacks or sets to null.
     [[nodiscard]] Result<void> CheckRequiredFields(const Json& Object) const;
 
     [[nodiscard]] Json BuildJsonSchema() const;
@@ -565,8 +557,6 @@ template <typename MemberType>
 template <typename ClassType>
 class TypeBuilder {
 public:
-    // The name comes from the C++ type (plana/core/TypeName.h): NavigationAgentComponent is "NavigationAgent".
-    // A <Name>Runtime component (`using RuntimeOf = ...;`) is runtime-only without saying so.
     explicit TypeBuilder(std::string_view TypeDescription = {}) {
         Descriptor.Name = std::string(ReflectedName<ClassType>());
         Descriptor.Description = std::string(TypeDescription);
@@ -658,21 +648,18 @@ public:
         return *this;
     }
 
-    // Read-only fields are never saved either, so this also marks the field Transient.
     TypeBuilder& ReadOnly() {
         FieldDescriptor& Last = LastField();
         Last.Flags = Last.Flags | FieldFlags::Transient | FieldFlags::ReadOnly;
         return *this;
     }
 
-    // A full read (FieldCodec FromJson, agent tool params) fails when the key is missing; patches stay partial.
     TypeBuilder& Required() {
         FieldDescriptor& Last = LastField();
         Last.Flags = Last.Flags | FieldFlags::Required;
         return *this;
     }
 
-    // A string field that takes only these values; the schema lists them as its enum.
     TypeBuilder& OneOf(std::initializer_list<std::string_view> Values) {
         FieldDescriptor& Last = LastField();
         PLANA_ASSERT(
@@ -758,7 +745,6 @@ private:
         return *this;
     }
 
-    // Access(Instance) returns a reference to the enum member, for a const or a mutable instance.
     template <typename EnumType, typename AccessFunction>
     TypeBuilder& AddEnumField(std::string_view CppName, AccessFunction Access) {
         FieldDescriptor NewField{};
@@ -831,7 +817,7 @@ private:
         NewField.CppName = std::string(CppName);
         NewField.Kind = FieldCodec<MemberType>::Kind;
         if constexpr (requires { FieldCodec<MemberType>::ElementKind; }) {
-            NewField.ElementKind = FieldCodec<MemberType>::ElementKind;  // A list's or a name-keyed map's values.
+            NewField.ElementKind = FieldCodec<MemberType>::ElementKind;
         }
         if constexpr (HasFieldSchema<MemberType>) {
             NewField.ValueSchema = &FieldCodec<MemberType>::Schema;

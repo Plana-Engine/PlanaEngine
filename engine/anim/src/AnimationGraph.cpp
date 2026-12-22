@@ -364,7 +364,6 @@ core::Result<AnimationGraph> AnimationGraphFormat::Parse(const core::Json& Root,
 }
 
 void AnimationGraphFormat::Inspect(const Document& Graph, core::Json& Out) {
-    // Names sorted by text: the maps are keyed by hash, so their own order means nothing to a reader.
     const auto SortedNames = [](const auto& NamedMap) {
         std::vector<std::string_view> Names;
         Names.reserve(NamedMap.size());

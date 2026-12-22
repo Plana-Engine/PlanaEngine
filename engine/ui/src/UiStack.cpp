@@ -1,5 +1,3 @@
-// ui.stack: the draw order of every shown Node and the frame's draw list (UiDrawOutput).
-
 #include <algorithm>
 #include <cmath>
 #include <optional>
@@ -338,7 +336,6 @@ void DrawWidgetParts(
     }
 }
 
-// The selection, the IME's unfinished text and the caret of an edited TextInput, in pixels from its Text's corner.
 struct EditMarks {
     const UiTextInputStyle* Style = nullptr;
     f32 LineHeight = 0.0f;
@@ -362,7 +359,6 @@ std::optional<EditMarks> FindEditMarks(StackWorld& World, world::EntityId Entity
         return std::nullopt;
     }
     const auto Composition = static_cast<u32>(State->Composition.size());
-    // With nothing typed the Text shows its placeholder, and the caret stands at its start.
     const bool Typed = !Input->Text.empty() || Composition > 0;
     const auto At = [&](u32 Byte) {
         return Typed ? CaretX(Text.CaretStops, Byte) : 0.0f;
@@ -543,7 +539,6 @@ void DrawNode(
     }
 }
 
-// The scroll bar of a scrolling Node, drawn over its children.
 void DrawScrollBar(
     StackWorld& World,
     world::EntityId Entity,
@@ -602,7 +597,6 @@ struct StackWalk {
         struct PendingNode {
             const LayoutEntry* Node;
             DrawPlace Parent;
-            // Set on the entry that draws a Node's scroll bar after its children.
             bool BarOnly = false;
         };
         std::vector<PendingNode> Pending{PendingNode{.Node = Root, .Parent = RootParent}};
@@ -718,7 +712,6 @@ std::optional<ScrollBarPlace> PlaceScrollBar(
 ) {
     const f32 Visible = Placed.SizePixels.y - Placed.BorderPixels.y - Placed.BorderPixels.w;
     const f32 Reach = Placed.ContentSizePixels.y - Visible;
-    // Half a pixel of overhang is rounding, not content to scroll to.
     if (!(Visible > 0.0f) || Reach <= 0.5f) {
         return std::nullopt;
     }

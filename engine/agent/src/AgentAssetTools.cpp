@@ -1,6 +1,3 @@
-// asset_import: copies a model, image or sound file into the open game's content, cooks it with plana_cooker (the
-// same cook the game's build runs, so the keys match) and gives a model a prefab to place it.
-
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -44,7 +41,6 @@ constexpr std::array<std::string_view, 3> SoundExtensions = {".wav", ".mp3", ".f
 constexpr std::array<std::string_view, 1> ModelFolders = {"models"};
 constexpr std::array<std::string_view, 3> ImageFolders = {"materials", "ui", "particles"};
 constexpr std::array<std::string_view, 2> SoundFolders = {"audio", "music"};
-// A cook of one large model with 4K textures takes about a minute in a Debug build.
 constexpr std::chrono::minutes CookTimeLimit{10};
 
 [[nodiscard]] bool IsNameCharacter(char Character) noexcept {
@@ -52,7 +48,6 @@ constexpr std::chrono::minutes CookTimeLimit{10};
         Character == '-';
 }
 
-// "game://<folder>/<name>[/<name>...]" with lower-case name characters, the folder one this kind may go to.
 [[nodiscard]] core::Result<void> CheckImportTarget(std::string_view Target, AssetImportKind Kind) {
     const std::span<const std::string_view> Folders = ListAssetImportFolders(Kind);
     std::string FolderList;
@@ -108,7 +103,6 @@ constexpr std::chrono::minutes CookTimeLimit{10};
     return std::string(Slash == std::string_view::npos ? Path : Path.substr(Slash + 1u));
 }
 
-// %XX escapes in a glTF uri, decoded to bytes.
 [[nodiscard]] std::string DecodeUri(std::string_view Uri) {
     std::string Decoded;
     for (usize Index = 0; Index < Uri.size(); ++Index) {
@@ -127,7 +121,6 @@ constexpr std::chrono::minutes CookTimeLimit{10};
     return Decoded;
 }
 
-// The buffers and images a .gltf names by a relative uri, which must be copied beside it.
 [[nodiscard]] core::Result<std::vector<std::string>> ListGltfCompanions(
     const platform::VirtualFileSystem& Vfs,
     const std::filesystem::path& Source
@@ -187,7 +180,6 @@ constexpr std::chrono::minutes CookTimeLimit{10};
         platform::Utf8ToPath(CookerFileName);
 }
 
-// Runs plana_cooker on one source file and waits for it; the value is its --json report.
 [[nodiscard]] core::Result<core::Json> RunCooker(
     const std::filesystem::path& Source,
     const std::filesystem::path& CookedDirectory,
@@ -252,7 +244,6 @@ constexpr std::chrono::minutes CookTimeLimit{10};
     return Report.has_value() ? *std::move(Report) : core::Json::MakeObject();
 }
 
-// One entity that shows the cooked model: a skinned one also gets its skeleton (and a VRM its avatar) and an Animator.
 [[nodiscard]] core::Json MakeModelPrefab(std::string_view Name, std::string_view Key, bool Skinned, bool Vrm) {
     core::Json Components{
         {"Transform", core::Json::MakeObject()},
@@ -264,7 +255,6 @@ constexpr std::chrono::minutes CookTimeLimit{10};
             SkinnedMesh["avatar_asset_path"] = std::format("{}/avatar", Key);
         }
         Components["SkinnedMesh"] = std::move(SkinnedMesh);
-        // Poses the skeleton (its bind pose until a clip or graph plays); without it the mesh is drawn unskinned.
         Components["Animator"] = core::Json::MakeObject();
     }
     return core::Json{
@@ -274,7 +264,6 @@ constexpr std::chrono::minutes CookTimeLimit{10};
     };
 }
 
-// The files written so far, removed again when a later step fails.
 class ImportedFiles {
 public:
     ImportedFiles() = default;
@@ -403,7 +392,6 @@ namespace {
 
 constexpr std::string_view CookedManifestPath = "game://cooked/asset_manifest.json";
 
-// Where one import reads from and writes to, worked out before anything is written.
 struct AssetImportJob {
     std::string SourcePath;
     std::string Extension;
@@ -441,7 +429,6 @@ core::Result<AssetImportJob> PlanAssetImport(platform::VirtualFileSystem& Vfs, c
     }
     Job.Name = LastSegment(Target);
 
-    // A .gltf and the files it names go in a folder of their own; the build cooks it to the same key.
     const bool SplitGltf = Job.Extension == ".gltf";
     const std::string AssetFile = SplitGltf ? std::format("{}/{}{}", Target, Job.Name, Job.Extension)
                                             : std::format("{}{}", Target, Job.Extension);
@@ -583,7 +570,6 @@ core::Result<core::Json> EditorCommandRegistry::HandleAssetImport(const AssetImp
         }
         Result["prefab"] = Job.PrefabPath;
     }
-    // The cooker wrote the game's manifest, which the runtime watches only when it was there at start: read it now.
     if (core::Result<void> Reloaded = TargetRuntime.GetAssetManager().ReloadManifest(CookedManifestPath); !Reloaded) {
         return core::Fail(std::move(Reloaded).error().WithContext("the cooked asset does not load"));
     }

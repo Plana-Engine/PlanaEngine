@@ -252,8 +252,6 @@ BuiltinPrimitiveMesh BuildCone() {
 }
 
 BuiltinPrimitiveMesh BuildRamp() {
-    // Low edge along -Z at the bottom, high edge along +Z at the top (facing +Z like a glTF model: after the turn in
-    // BuildBuiltinPrimitiveMesh, walking forward goes uphill).
     constexpr f32 H = HalfSizeM;
     const core::Vec3 LowLeft{-H, -H, -H};
     const core::Vec3 LowRight{H, -H, -H};
@@ -325,8 +323,6 @@ BuiltinPrimitiveMesh BuildFacingPositiveZ(std::string_view MeshAssetPath) {
 }  // namespace
 
 BuiltinPrimitiveMesh BuildBuiltinPrimitiveMesh(std::string_view MeshAssetPath) {
-    // The shapes above are written facing +Z, as glTF models are; like every cooked model they turn 180 degrees about
-    // +Y to face the engine's forward (core::Axis::Forward, AGENTS.md rule `axis-convention`).
     BuiltinPrimitiveMesh Mesh = BuildFacingPositiveZ(MeshAssetPath);
     for (BuiltinPrimitiveVertex& Vertex : Mesh.Vertices) {
         Vertex.Position = core::Vec3{0.0f - Vertex.Position.x, Vertex.Position.y, 0.0f - Vertex.Position.z};

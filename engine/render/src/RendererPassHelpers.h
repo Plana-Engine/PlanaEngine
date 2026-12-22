@@ -157,7 +157,6 @@ inline f32 HaltonSequence(u32 Index, u32 Base) noexcept {
     return Result;
 }
 
-// Extracts 6 inward-pointing Vulkan ZO [0, 1] frustum planes from a column-major ViewProj matrix.
 inline std::array<core::Vec4, 6> ExtractFrustumPlanesZo(const core::Mat4& ViewProj) noexcept {
     const core::Vec4 Row0{ViewProj[0][0], ViewProj[1][0], ViewProj[2][0], ViewProj[3][0]};
     const core::Vec4 Row1{ViewProj[0][1], ViewProj[1][1], ViewProj[2][1], ViewProj[3][1]};
@@ -165,12 +164,12 @@ inline std::array<core::Vec4, 6> ExtractFrustumPlanesZo(const core::Mat4& ViewPr
     const core::Vec4 Row3{ViewProj[0][3], ViewProj[1][3], ViewProj[2][3], ViewProj[3][3]};
 
     std::array<core::Vec4, 6> Planes = {
-        Row3 + Row0,  // Left
-        Row3 - Row0,  // Right
-        Row3 + Row1,  // Bottom
-        Row3 - Row1,  // Top
-        Row2,  // Near (Vulkan [0, 1])
-        Row3 - Row2,  // Far
+        Row3 + Row0,
+        Row3 - Row0,
+        Row3 + Row1,
+        Row3 - Row1,
+        Row2,
+        Row3 - Row2,
     };
 
     for (core::Vec4& Plane : Planes) {

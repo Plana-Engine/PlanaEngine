@@ -1,15 +1,5 @@
 #pragma once
 
-// UI actions: what a UI button asks the game to do ("memo.close", "menu.resume"). The UI never changes the game; a
-// pressed button with a UiAction (plana::ui, its own world) becomes a request here:
-//   GameComponentRegistrar::RegisterUiAction   the game names each action it handles; a screen naming another is a
-//                                              load error
-//   UiActionRequest                            the runtime sends it to the game World when the button is pressed
-//   gameplay.ui_actions                        takes the requests on the next tick and writes a UiActionMessage each
-//   game system                                Reads<UiActionMessage> and acts on Action (and Input, Text
-//                                              or Item)
-// Agents and tests send UiActionRequest by name too, so a menu works without clicking it.
-
 #include <optional>
 #include <string>
 #include <string_view>

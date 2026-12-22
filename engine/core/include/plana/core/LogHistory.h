@@ -28,9 +28,6 @@ struct LogHistoryReadResult {
     u64 OmittedCount = 0;
 };
 
-// Keeps the newest log lines of this process in memory (a Logger sink) so tools such as the agent `log_read`
-// command can show recent warnings and errors. Thread-safe: any thread may log while another reads. Each instance
-// registers its own sink, so several Runtimes in one process each see every line (the Logger is process-global).
 class LogHistory {
 public:
     static constexpr usize DefaultCapacity = 2000;
@@ -51,8 +48,6 @@ public:
     [[nodiscard]] u64 GetLastSequence() const;
 
 private:
-    // Shared with the Logger sink, so a line logged on another thread while this object is destroyed never touches
-    // freed memory.
     struct SharedState;
     std::shared_ptr<SharedState> State;
     u64 SinkId = 0;

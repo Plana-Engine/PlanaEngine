@@ -910,7 +910,6 @@ void Renderer::ImplState::AddReflectionProbeFilterPasses(FrameState& F) {
             Push.SourceCubeBindless = SourceBindless;
             Push.SampleCount = ActiveScene.PostProcess.Advanced.SkyLightSampleCount;
             if (Ibl.BakedSkyTexture != rhi::Device::InvalidBindlessIndex) {
-                // The capture shows the panorama's small bright lights; its few mips need more samples to blur them.
                 Push.SampleCount *= 4u;
                 Push.PanoramaCubeDimension = Probes.Resolution;
             }
@@ -950,7 +949,7 @@ void Renderer::ImplState::AddReflectionProbeFilterPasses(FrameState& F) {
             Builder.ReadTexture(F.RenderGraphProbePrefiltered, rhi::ResourceState::ShaderRead);
             Builder.MarkSideEffect();
         },
-        [](rhi::CommandList& /*PassCommand*/) {}
+        [](rhi::CommandList&) {}
     );
 }
 

@@ -9,52 +9,23 @@
 #include <vector>
 
 #include "RuntimeImpl.h"
-#include "RuntimeWriteKey.h"
-#include "plana/ai/Behavior.h"
 #include "plana/ai/Perception.h"
-#include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
-#include "plana/anim/AnimatorRuntimeComponent.h"
-#include "plana/anim/SkinnedMeshRuntimeComponent.h"
 #include "plana/asset/AssetManager.h"
-#include "plana/audio/AudioPacer.h"
-#include "plana/core/Assert.h"
-#include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
-#include "plana/core/Log.h"
-#include "plana/core/Profiler.h"
-#include "plana/core/ScopeExit.h"
 #include "plana/gameplay/CameraRig.h"
 #include "plana/gameplay/GameModule.h"
-#include "plana/gameplay/GameState.h"
 #include "plana/gameplay/Interaction.h"
 #include "plana/gameplay/KinematicMover.h"
-#include "plana/gameplay/Player.h"
-#include "plana/gameplay/PlayerCharacterInput.h"
 #include "plana/gameplay/SaveGame.h"
-#include "plana/gameplay/UiAction.h"
-#include "plana/gameplay/UiScreen.h"
-#include "plana/navigation/Navigation.h"
-#include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsWorld.h"
-#include "plana/render/CameraData.h"
-#include "plana/world/ActiveCamera.h"
-#include "plana/world/Components.h"
-#include "plana/world/DebugDrawBuffer.h"
-#include "plana/world/DrawPose.h"
-#include "plana/world/SceneSerializer.h"
-#include "plana/world/Sound.h"
 #include "plana/world/SystemScheduler.h"
-#include "plana/world/SystemWorld.h"
-#include "plana/world/Time.h"
-#include "plana/world/TuningFile.h"
 #include "plana/world/World.h"
 
 namespace plana::runtime {
 
 void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
     render_extract::RenderExtractor::RegisterComponents(TargetWorld);
-    // Key bindings belong to the game: game://config/input_bindings.json adds or replaces named contexts.
     TargetWorld.RegisterGameTuning<platform::InputBindingsParams>();
     TargetWorld.RegisterTuning<world::DebugDrawParams>();
     physics::PhysicsWorld::RegisterComponents(TargetWorld);

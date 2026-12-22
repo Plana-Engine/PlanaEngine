@@ -165,13 +165,11 @@ struct BasicSystemDescription {
 };
 using SystemDescription = BasicSystemDescription<SystemStage>;
 
-// How long one system's Run took, measured by the scheduler on every run. perf_inspect is the one reader.
 struct SystemTiming {
     core::StringId Name{};
     u64 RunCount = 0;
     f64 LastMs = 0.0;
-    f64 FrameMs =
-        0.0;  // Summed over this frame's runs (FixedUpdate systems run once per tick); EndTimingFrame clears it.
+    f64 FrameMs = 0.0;
     f64 TotalMs = 0.0;
     f64 MaxMs = 0.0;
 };

@@ -1,8 +1,3 @@
-// Multi-level mip-chain Dual-Kawase bloom.
-//   Mode 0: soft-knee threshold prefilter + Dual-Kawase downsample (HDR -> Down[0], half res)
-//   Mode 1: Dual-Kawase downsample (Down[i] -> Down[i + 1])
-//   Mode 2: Dual-Kawase upsample + mip-chain accumulate (Up[i] = Down[i] + Scatter * Up[i + 1])
-
 struct BloomPushConstants {
     uint SourceTextureBindless;
     uint AddTextureBindless;

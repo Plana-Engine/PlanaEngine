@@ -1,5 +1,3 @@
-// Agent capture tools: render_capture, capture_read, capture_restore and perf_inspect.
-
 #include <algorithm>
 #include <cmath>
 #include <format>

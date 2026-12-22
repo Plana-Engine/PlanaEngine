@@ -222,7 +222,7 @@ Json FieldCodec<Quat>::ToJson(const Quat& Value) {
     const auto Rounded = [](f32 Angle) {
         const f32 Snapped = static_cast<f32>(std::round(static_cast<f64>(Angle) * 1e4) / 1e4);
         if (Snapped == -180.0f) {
-            return 180.0f;  // One text for a half turn, whichever side of zero the float math landed on.
+            return 180.0f;
         }
         return Snapped == 0.0f ? 0.0f : Snapped;
     };

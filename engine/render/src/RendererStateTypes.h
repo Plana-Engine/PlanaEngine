@@ -85,7 +85,7 @@ struct ReflectionProbeCapturePlan {
 };
 
 struct ReflectionProbeState {
-    u32 Resolution = 0;  // of a face of the capture cube; the prefiltered cubes have half of it
+    u32 Resolution = 0;
     std::array<ReflectionProbeSlot, MaxReflectionProbes> Slots{};
     std::array<u64, MaxReflectionProbes> SlotEntityIds{};
     rhi::TextureHandle FaceColor{};
@@ -602,7 +602,6 @@ struct FrameState {
     RenderGraphBufferHandle RenderGraphGiVolumes{};
 };
 
-// AppendObjectInstances's steps.
 struct ActiveMorphRange {
     u32 Offset = 0u;
     u32 Count = 0u;

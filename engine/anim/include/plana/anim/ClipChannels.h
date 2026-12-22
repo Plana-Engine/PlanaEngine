@@ -1,9 +1,5 @@
 #pragma once
 
-// Reads the non-joint channels of a cooked clip (CameraOrbit, EntityField, MorphWeights, IkEnabled) for the
-// timeline. Same segment rules as the pose sampler: clamped to the clip, linear unless the channel is Step, and at a
-// cut (two samples at one time) the time itself reads the later sample.
-
 #include <optional>
 #include <span>
 #include <string_view>
@@ -20,8 +16,6 @@ struct ClipKeySegment {
     f32 Alpha = 0.0f;
 };
 
-// Segment of one channel's sorted key times at Time: clamped to the first / last key, Alpha 0 for Step. Every clip
-// sampler (pose, morph weights, timeline channels, MMD IK on / off) uses it, so they agree on cuts and ends.
 [[nodiscard]] ClipKeySegment FindClipKeySegment(
     std::span<const f32> Times,
     f32 Time,

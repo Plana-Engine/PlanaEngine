@@ -39,10 +39,9 @@ struct TwoBoneIkTarget {
     core::Vec3 PoleVectorModelDirection = core::Axis::Forward;
     f32 Weight = 1.0f;
 
-    // Optional end-joint orientation alignment (e.g. ankle ground normal pitch/roll or hand grip).
     bool AlignEndNormal = false;
     core::Vec3 TargetEndModelNormal = core::Axis::Up;
-    f32 MaxEndTiltRad = 0.610865f;  // 35 deg
+    f32 MaxEndTiltRad = 0.610865f;
 
     bool OverrideEndModelRotation = false;
     core::Quat TargetEndModelRotation{1.0f, 0.0f, 0.0f, 0.0f};
@@ -58,8 +57,8 @@ struct LookAtIkTarget {
     i32 RightEyeJointIndex = -1;
     core::Vec3 TargetModelPosition{0.0f, 1.6f, -2.0f};
     f32 Weight = 1.0f;
-    f32 MaxYawRad = 1.308997f;  // 75 deg
-    f32 MaxPitchRad = 0.872665f;  // 50 deg
+    f32 MaxYawRad = 1.308997f;
+    f32 MaxPitchRad = 0.872665f;
     bool HasHeadTPoseModelRotation = false;
     core::Quat HeadTPoseModelRotation{1.0f, 0.0f, 0.0f, 0.0f};
 };
@@ -119,9 +118,6 @@ struct AnimationWorkerScratch {
     std::vector<f32> BlendWeights;
     std::vector<u8> VisitState;
     std::vector<u8> ExcludedMotionSources;
-    // Set by SampleClipRetargeted each time it retargets a clip from another skeleton. A retargeted pose writes only
-    // the humanoid bones and leaves an MMD rig's IK goal bones at bind, so the pose evaluation clears this before
-    // sampling an entity's pose and keeps that pose's MMD IK chains off when it was set.
     bool SampledRetargetedClip = false;
 };
 

@@ -162,8 +162,6 @@ using AnimationRagdollPoseWorld = world::SystemWorld<
     world::Reads<SkinnedMeshComponent, AnimatorComponent, world::TransformComponent>,
     world::Writes<AnimatorRuntimeComponent, SkinnedMeshRuntimeComponent>>;
 
-// Instance-owned CPU skeletal animation evaluator shared across Window, Headless, and Dedicated
-// Server modes (zero RHI/Vulkan/Physics dependency).
 class AnimationEngine {
 public:
     static constexpr std::string_view ServiceName = "AnimationEngine";

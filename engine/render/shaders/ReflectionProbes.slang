@@ -1,10 +1,3 @@
-// Local reflection / light probes for the PBR and Toon shading paths.
-//
-// Textually included by PbrLit.slang after its Bindless resource declarations (ReflectionProbeBuffers,
-// BindlessCubemaps). Each probe is an axis-aligned box captured from its center; inside a box its cubemaps replace the
-// sky IBL, fading out over the probe's blend distance at the box faces. Probes come sorted smallest box first, so a
-// small room probe wins over a large outdoor one and the sky takes what is left. At most two probes blend at a pixel.
-
 struct ProbeBlend {
     uint ProbeIndices[2];
     float ProbeWeights[2];

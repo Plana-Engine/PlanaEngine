@@ -88,8 +88,6 @@ float4 ShadeSdfText(OverlayVertexOutput Input, float Field) {
     return Color;
 }
 
-// Video pictures are 8-bit BT.709 limited range (tools/cooker VideoCooker); the result is display-encoded like UI
-// images, which are sampled as UNORM too.
 float4 VideoColor(float Luma, float ChromaBlue, float ChromaRed) {
     const float Brightness = (Luma * 255.0 - 16.0) / 219.0;
     const float BlueDifference = (ChromaBlue * 255.0 - 128.0) / 224.0;

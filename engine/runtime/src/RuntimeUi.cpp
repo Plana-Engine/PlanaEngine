@@ -35,7 +35,6 @@ constexpr std::array<EditKeyName, 12> EditKeyNames = {{
     {.Key = platform::KeyCode::Escape, .Edit = ui::UiEditKey::Cancel},
 }};
 
-// The UI's edit key for a text-editing key press, if it means one (Control+A/C/X/V, or the key alone).
 std::optional<ui::UiEditPress> ToEditPress(const platform::TextEditKeyPress& Press) {
     for (const EditKeyName& Named : EditKeyNames) {
         if (Named.Key == Press.Key && (!Named.Control || Press.Control)) {
@@ -61,8 +60,6 @@ void TakeUiTextInput(platform::Platform& Platform, ui::UiInput& Input) {
     }
 }
 
-// Leaves the platform's text input alone unless the game UI edits text or just stopped: a tool on the window (the
-// editor) may be editing its own field.
 void Runtime::SetUiTextInput(bool Editing, core::Vec2 AreaMinPixels, core::Vec2 AreaSizePixels) {
     if (Editing || Self->UiTextEditing) {
         Self->PlatformLayer.SetTextInput(Editing, AreaMinPixels, AreaSizePixels);

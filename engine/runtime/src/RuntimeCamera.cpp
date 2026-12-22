@@ -1,5 +1,3 @@
-// The active camera, the free fly camera and the viewer camera.
-
 #include <algorithm>
 #include <chrono>
 #include <cmath>

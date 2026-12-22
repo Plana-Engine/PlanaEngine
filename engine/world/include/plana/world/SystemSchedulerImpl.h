@@ -1,9 +1,5 @@
 #pragma once
 
-// The member definitions of world::BasicSystemScheduler (plana/world/SystemScheduler.h). Only the source file that
-// instantiates the scheduler for a stage enum includes this (`template class BasicSystemScheduler<StageType>;`):
-// world's SystemScheduler.cpp for SystemStage, the UI module for its own stages.
-
 #include <algorithm>
 #include <format>
 #include <string>

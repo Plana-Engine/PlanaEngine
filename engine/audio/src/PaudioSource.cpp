@@ -70,7 +70,6 @@ ma_result ReadSource(ma_data_source* DataSource, void* FramesOut, ma_uint64 Fram
             continue;
         }
         const u64 Take = std::min<u64>(Source.PendingCount, Wanted - Done);
-        // miniaudio may read with no output buffer to discard frames.
         if (Out != nullptr) {
             std::copy_n(
                 Source.Pending.begin() +

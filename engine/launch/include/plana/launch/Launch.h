@@ -31,47 +31,47 @@ struct LogLevelOverride {
 inline constexpr f64 DefaultMovieDurationSec = 15.0;
 
 struct LaunchOptions {
-    runtime::RuntimeMode Mode = runtime::RuntimeMode::Headless;  // --window (and --editor)
-    bool LaunchEditor = false;  // --editor
-    std::string AiChatDirectory;  // --ai-chat-dir; empty = the default
-    bool Render = false;  // --render (always on in a window)
-    bool EnableValidation = true;  // --no-validation
-    bool Maximized = false;  // --maximized
-    u32 Width = 1280;  // --width
-    u32 Height = 720;  // --height
+    runtime::RuntimeMode Mode = runtime::RuntimeMode::Headless;
+    bool LaunchEditor = false;
+    std::string AiChatDirectory;
+    bool Render = false;
+    bool EnableValidation = true;
+    bool Maximized = false;
+    u32 Width = 1280;
+    u32 Height = 720;
 
-    std::string SceneFilePath;  // --scene; empty = an empty world
-    std::string UiScreenPath;  // --ui-screen; empty = no screen
-    std::string ContentRootDirectory;  // --content-root
-    std::string GameContentRootDirectory;  // --game-content-root
-    std::string CaptureDirectory;  // --capture-dir
-    std::string SaveDirectory;  // --save-dir
-    bool EnableHotReload = true;  // --no-hot-reload
-    std::string UiLanguage;  // --language; empty = the project's default language
-    bool UiPseudoLocalized = false;  // --pseudo-localize
+    std::string SceneFilePath;
+    std::string UiScreenPath;
+    std::string ContentRootDirectory;
+    std::string GameContentRootDirectory;
+    std::string CaptureDirectory;
+    std::string SaveDirectory;
+    bool EnableHotReload = true;
+    std::string UiLanguage;
+    bool UiPseudoLocalized = false;
 
     std::optional<u64> Frames;
-    u64 WarmupFrames = 0;  // --warmup-frames
-    u32 FrameRateHz = 0;  // --frame-rate; 0 = the fixed tick rate (one tick per frame)
-    u32 TickRateHz = 0;  // --tick-rate; 0 = the game's fixed_tick_hz
-    u64 Seed = runtime::DefaultRandomSeed;  // --seed
-    u32 WorkerThreads = 0;  // --threads
-    std::string InstanceName = "plana-0";  // --instance
-    std::vector<LogLevelOverride> LogLevels;  // --log-level, in command-line order (later ones win)
+    u64 WarmupFrames = 0;
+    u32 FrameRateHz = 0;
+    u32 TickRateHz = 0;
+    u64 Seed = runtime::DefaultRandomSeed;
+    u32 WorkerThreads = 0;
+    std::string InstanceName = "plana-0";
+    std::vector<LogLevelOverride> LogLevels;
 
-    std::string CapturePath;  // --capture
-    std::string GoldenPath;  // --golden
-    std::string GoldenDiffPath;  // --golden-diff
-    std::string MovieDirectory;  // --write-movie
-    std::string ShaderCookDirectory;  // --cook-shaders
-    bool PrintInspectJson = false;  // --inspect
+    std::string CapturePath;
+    std::string GoldenPath;
+    std::string GoldenDiffPath;
+    std::string MovieDirectory;
+    std::string ShaderCookDirectory;
+    bool PrintInspectJson = false;
 
     std::optional<u16> AgentPort;
-    bool RunMcpStdio = false;  // --mcp
-    std::vector<std::string> InlineRpcCommands;  // --rpc
-    std::string RpcFilePath;  // --rpc-file
+    bool RunMcpStdio = false;
+    std::vector<std::string> InlineRpcCommands;
+    std::string RpcFilePath;
 
-    bool ShowHelp = false;  // -h, --help
+    bool ShowHelp = false;
 
     [[nodiscard]] u64 GetFrames() const noexcept {
         return Frames.value_or(0);
@@ -87,9 +87,9 @@ enum class LaunchFlagGroup : u8 {
 };
 
 struct LaunchFlag {
-    std::string_view Name;  // "--window"
-    std::string_view ValueName;  // "<PX>"; empty for a switch without a value
-    std::string_view Help;  // one or more lines, without the leading indent
+    std::string_view Name;
+    std::string_view ValueName;
+    std::string_view Help;
     LaunchFlagGroup Group = LaunchFlagGroup::WindowAndRendering;
     bool DevelopmentOnly = false;
     core::Result<void> (*Apply)(LaunchOptions& Options, std::string_view Value) = nullptr;

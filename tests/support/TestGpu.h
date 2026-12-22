@@ -29,7 +29,7 @@ namespace plana::test {
 
 void TurnOffAntiAliasingForGolden(runtime::Runtime& Engine);
 
-// Goldens are Lavapipe frames (CI's software rasterizer, Linux headless-release job). Lavapipe against them is the
+// Goldens are Lavapipe frames (CI's software rasterizer, Linux headless-debug build job). Lavapipe against them is the
 // same renderer drawing the same deterministic frame, so the thresholds are tight; a hardware GPU gets the relaxed
 // hardware <-> Lavapipe thresholds.
 [[nodiscard]] render::GoldenDiffThresholds GetGoldenThresholds(bool SoftwareRasterizer);

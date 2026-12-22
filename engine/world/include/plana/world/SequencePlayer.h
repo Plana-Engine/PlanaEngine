@@ -1,19 +1,5 @@
 #pragma once
 
-// Sequences: cutscenes and staged performances. A `.sequence.json` file (runtime::SequenceFormat) holds named tracks:
-// a camera shot, a character's clip, the sun, music. A SequencePlayerComponent on a scene entity names the file and
-// links each track name to a scene entity (Bindings). The `runtime.sequences` system (Input stage, before anim) plays
-// it against the audio clock: the time comes from world::AudioClock frames since playback started, never from adding
-// up tick durations, so music and pictures stay together.
-//
-// Playback is driven by one request: SequencePlayRequest moves a player to a time and plays from there (Paused: holds
-// there); without a time it pauses or resumes where the player is. A player with PlayOnStart starts by itself. When a
-// playing sequence reaches its end it stops there and sends SequenceFinishedMessage once. While a sequence runs
-// (started and not finished):
-//   - a Camera track's camera is the view: the system sets its CameraComponent::IsActive and puts the value back at the
-//     end, so give a cutscene camera IsActive false and a higher Order than the game's camera;
-//   - a sequence with lock_player_input clears every player's input (gameplay::PlayerInputs) each tick.
-
 #include <optional>
 #include <string_view>
 #include <type_traits>

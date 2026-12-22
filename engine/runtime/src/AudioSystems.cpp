@@ -40,7 +40,6 @@ void UpdateAudio(AudioUpdateWorld& World) {
         Audio.SetOutputSuspended(!Time.RealTime, audio::ComputeTargetBufferedFrames(Time.StepSec));
     }
     world::AudioClock& Clock = World.GetResource<world::AudioClock>();
-    // StepSec * Speed, not the f32 DeltaSec: the audio clock sums frames over hours and must not drift.
     u64 Frames = Clock.TakeTickFrames(Time.StepSec * Time.Speed);
     while (Frames > 0u) {
         const auto Chunk = static_cast<u32>(std::min<u64>(Frames, 1u << 16u));
@@ -253,9 +252,7 @@ const world::ReverbZoneComponent* FindReverbZone(PlaySoundsWorld& World, const c
     const world::ReverbZoneComponent* Found = nullptr;
     f32 FoundVolume = 0.0f;
     World.Each<world::ReverbZoneComponent, world::GlobalTransformComponent>(
-        [&](world::EntityId /*Entity*/,
-            const world::ReverbZoneComponent& Zone,
-            const world::GlobalTransformComponent& Place) {
+        [&](world::EntityId, const world::ReverbZoneComponent& Zone, const world::GlobalTransformComponent& Place) {
             const core::Vec3 Local =
                 (glm::inverse(Place.Rotation) * core::Vec3{Listener.OffsetFrom(Place.Position)}) / Place.Scale;
             const bool Inside = std::abs(Local.x) <= Zone.HalfExtentsM.x && std::abs(Local.y) <= Zone.HalfExtentsM.y &&

@@ -1,5 +1,3 @@
-// Agent debug tools: log_read, log_set_level and debug_draw.
-
 #include <cstddef>
 #include <format>
 #include <initializer_list>
@@ -177,7 +175,7 @@ core::Result<core::Json> EditorCommandRegistry::HandleDebugDraw(const DebugDrawP
         );
     } else if (Kind == "sphere") {
         Debug.AddWireSphere(Params.Center, Params.Radius, Params.Color, 16, Params.DepthTest, Params.DurationFrames);
-    } else {  // "axes": OneOf holds kind to the five names.
+    } else {
         Debug.AddWorldAxes(Params.Origin, Params.Length, Params.DepthTest, Params.DurationFrames);
     }
 

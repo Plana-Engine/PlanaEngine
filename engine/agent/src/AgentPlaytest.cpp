@@ -1,6 +1,3 @@
-// Agent playtest_run: plays a .playtest.json scenario through the agent tools and reports whether it reached its goal
-// (ARCHITECTURE 3.7, AI Playtest).
-
 #include <algorithm>
 #include <array>
 #include <charconv>
@@ -33,12 +30,12 @@ constexpr u32 PlaytestSchemaVersion = 1;
 constexpr f64 ResteerIntervalSec = 0.1;
 
 enum class PlaytestAction : u8 {
-    Step,  // Hold Input (and Press) for DurationSec.
-    MoveTo,  // Turn the view toward Position (or Entity) and hold Input until the character is within WithinM.
-    LookAt,  // Turn the view to look at Position (or Entity).
-    WaitUntil,  // Hold Input until Check is true.
-    Check,  // Fail unless Check is true now.
-    Call,  // Run one agent tool (Tool, Params): a request, a tuning patch, a capture.
+    Step,
+    MoveTo,
+    LookAt,
+    WaitUntil,
+    Check,
+    Call,
 };
 
 enum class CheckCompare : u8 {
@@ -66,7 +63,7 @@ struct PlaytestStep {
     std::string Entity;
     f32 WithinM = 0.3f;
     f64 MaxSec = 30.0;
-    PlaytestCheck Condition;  // WaitUntil and Check.
+    PlaytestCheck Condition;
     std::string Tool;
     core::Json Params = core::Json::MakeObject();
 };
@@ -229,7 +226,7 @@ void ReadStep(core::JsonObjectReader& Reader, PlaytestStep& Out, const std::vect
 [[nodiscard]] const core::Json* FindAtPointer(const core::Json& Root, std::string_view Pointer) {
     const core::Json* At = &Root;
     while (!Pointer.empty()) {
-        Pointer.remove_prefix(1);  // The '/'.
+        Pointer.remove_prefix(1);
         const usize End = std::min(Pointer.find('/'), Pointer.size());
         std::string Token;
         for (usize Index = 0; Index < End; ++Index) {

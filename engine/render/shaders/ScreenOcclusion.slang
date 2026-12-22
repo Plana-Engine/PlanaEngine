@@ -1,41 +1,30 @@
-// Screen-space occlusion from the depth prepass, written to one RG16F target that the forward pass samples at
-// each pixel's own position:
-//   r = ambient occlusion visibility (GTAO, Jimenez et al. 2016 "Practical Realtime Strategies for Accurate
-//       Indirect Occlusion"; the horizon search, falloff and integration follow Intel's XeGTAO, MIT license,
-//       https://github.com/GameTechDev/XeGTAO). Normals are reconstructed from depth, so no normal buffer is needed.
-//   g = sun contact shadow visibility (short screen-space ray toward the sun; pixel-uniform stepping and the
-//       thickness test follow Bend Studio's "Bend Screen Space Shadows" (Days Gone), Apache-2.0,
-//       https://www.bendstudio.com/blog/inside-bend-screen-space-shadows/; its wavefront dispatch is not used).
-// OcclusionMain writes the noisy raw result (4x4 interleaved sample pattern); DenoiseMain removes the pattern with a
-// depth-aware 4x4 blur.
-//
-// View space here is XeGTAO's: x right, y up, z = positive distance in front of the camera (the engine's view
-// space negated along z).
+// Intel XeGTAO (MIT), https://github.com/GameTechDev/XeGTAO
+// Bend Studio screen space shadows (Apache-2.0), https://www.bendstudio.com/blog/inside-bend-screen-space-shadows/
 
 import PbrCommon;
 
 struct ScreenOcclusionPushConstants {
-    uint DepthBindless;   // prepass depth (both passes)
-    uint SourceBindless;  // raw occlusion (DenoiseMain)
-    uint Flags;           // ScreenOcclusionFlag* bits
-    uint NoiseFrame;      // advances the sample pattern each frame (0 without TAA)
+    uint DepthBindless;
+    uint SourceBindless;
+    uint Flags;
+    uint NoiseFrame;
     float2 InverseResolution;
     float NearPlane;
     float FarPlane;
-    float HalfSlopeX;     // the view shape (render::ViewShape): visible half-size at depth z is
-    float HalfSlopeY;     // HalfSlope * z + HalfOffset
+    float HalfSlopeX;
+    float HalfSlopeY;
     float AoRadiusM;
-    float AoFalloffRange; // fraction of AoRadiusM
+    float AoFalloffRange;
     float AoPower;
     uint AoSliceCount;
     uint AoStepsPerSlice;
     float ContactLengthM;
-    float4 SunDirectionView;    // xyz = unit direction toward the sun in this file's view space
-    float2 JitterNdc;     // TAA projection jitter in NDC (subtracted before reconstruction)
-    float ContactThicknessM;    // how thick the contact shadow ray assumes every surface to be,
-    float ContactThicknessPerM; // plus this much per meter of view depth
+    float4 SunDirectionView;
+    float2 JitterNdc;
+    float ContactThicknessM;
+    float ContactThicknessPerM;
     uint ContactStepCount;
-    uint Orthographic;    // 1 = orthographic projection
+    uint Orthographic;
     float HalfOffsetX;
     float HalfOffsetY;
 };
@@ -68,7 +57,6 @@ float2 HalfExtentAt(float ViewZ) {
     return float2(Push.HalfSlopeX, Push.HalfSlopeY) * ViewZ + float2(Push.HalfOffsetX, Push.HalfOffsetY);
 }
 
-// Unit vector from a view-space point toward the eye: the same everywhere for an orthographic view.
 float3 TowardEye(float3 P) {
     return (Push.Orthographic != 0u) ? float3(0.0, 0.0, -1.0) : normalize(-P);
 }
@@ -106,7 +94,7 @@ float3 ReconstructViewNormal(float2 Uv, float3 P) {
         return TowardEye(P);
     }
     N *= rsqrt(LengthSquared);
-    return (dot(N, P) > 0.0) ? -N : N; // face the camera
+    return (dot(N, P) > 0.0) ? -N : N;
 }
 
 static const uint Bayer4x4[16] = { 0u, 8u, 2u, 10u, 12u, 4u, 14u, 6u, 3u, 11u, 1u, 9u, 15u, 7u, 13u, 5u };
@@ -141,7 +129,7 @@ float ComputeGtao(float2 Uv, float3 P, float3 N, float2 Noise) {
     for (uint Slice = 0u; Slice < SliceCount; ++Slice) {
         float Phi = (float(Slice) + Noise.x) * (Pi / float(SliceCount));
         float3 Direction = float3(cos(Phi), sin(Phi), 0.0);
-        float2 Omega = float2(Direction.x, -Direction.y) * ScreenRadiusPx; // screen space, y down
+        float2 Omega = float2(Direction.x, -Direction.y) * ScreenRadiusPx;
 
         float3 OrthogonalDirection = Direction - dot(Direction, V) * V;
         float3 Axis = normalize(cross(OrthogonalDirection, V));
@@ -192,7 +180,7 @@ float ComputeContactShadow(float3 P, float3 N, float Noise) {
     float3 L = Push.SunDirectionView.xyz;
     float NdotL = dot(N, L);
     if (NdotL <= 0.0) {
-        return 1.0; // facing away: the regular N.L shading already darkens it
+        return 1.0;
     }
     float3 RayEnd = P + L * Push.ContactLengthM;
     if (RayEnd.z <= Push.NearPlane) {
@@ -234,7 +222,7 @@ float4 OcclusionMain(FullscreenOutput Input) : SV_Target0 {
     float2 Uv = (float2(Pixel) + 0.5) * Push.InverseResolution;
     float DeviceDepth = SampleDeviceDepth(Uv);
     if (DeviceDepth >= 1.0) {
-        return float4(1.0, 1.0, 0.0, 0.0); // sky
+        return float4(1.0, 1.0, 0.0, 0.0);
     }
     float3 P = ViewPositionFromUv(Uv, ViewDepthFromDevice(DeviceDepth));
     float3 N = ReconstructViewNormal(Uv, P);

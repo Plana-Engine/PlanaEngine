@@ -17,7 +17,7 @@ template <typename SourceType>
     ActiveCameraChoice Choice{};
     i32 BestOrder = 0;
     Source.template Each<TransformComponent, CameraComponent>(
-        [&](EntityId Entity, const TransformComponent& /*Transform*/, const CameraComponent& Camera) {
+        [&](EntityId Entity, const TransformComponent&, const CameraComponent& Camera) {
             if (!Camera.IsActive) {
                 return;
             }

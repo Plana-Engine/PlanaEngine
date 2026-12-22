@@ -1,9 +1,5 @@
 #pragma once
 
-// Internal state of plana::render::Renderer, shared by the Renderer*.cpp files that implement it (one file per
-// group of passes: culling, shadows and probes, surfaces, volumetrics, particles, post-processing, debug and overlay).
-// Not part of the public render API.
-
 #include "RendererStateTypes.h"
 
 namespace plana::render {
@@ -15,7 +11,6 @@ struct Renderer::ImplState {
     }
     [[nodiscard]] static SkyCubeSizes PanoramaSkyCubes(u32 Resolution) {
         const u32 SkyDimension = std::clamp(Resolution, 256u, 2048u);
-        // The coarsest mip is always about 8 texels wide, so the baked ambient light keeps its brightness.
         const auto SkyMips = static_cast<u32>(std::bit_width(SkyDimension / 8u));
         return {.SkyDimension = SkyDimension, .SkyMips = SkyMips, .PrefilterDimension = SkyDimension / 4u};
     }
@@ -45,7 +40,7 @@ struct Renderer::ImplState {
 
     ReflectionProbeState Probes{};
 
-    std::array<rhi::SamplerHandle, 16> MaterialSamplers{};  // by max anisotropy - 1, made when first used
+    std::array<rhi::SamplerHandle, 16> MaterialSamplers{};
     rhi::SamplerHandle LinearClampSampler{};
     rhi::SamplerHandle NearestClampSampler{};
     rhi::SamplerHandle ShadowCompareSampler{};
@@ -350,7 +345,6 @@ struct Renderer::ImplState {
     void AddSelectionOutlinePass(FrameState& F);
     void AddDebugLinePass(FrameState& F);
     void MergeUiDrawLayers();
-    // The 2D draw lists: the game UI onto the game image, then the Editor over the window.
     void AddOverlayCompositionPass(FrameState& F);
     void DrawUiCommands(
         rhi::CommandList& PassCommand,

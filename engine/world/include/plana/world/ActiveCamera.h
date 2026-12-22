@@ -1,10 +1,5 @@
 #pragma once
 
-// The camera every system and the renderer look through this tick and frame, as a World resource
-// (World::SetResource). UpdateActiveCamera sets it from SelectActiveCamera before each tick's first stage, and the
-// world.select_active_camera system in FrameUpdate before the frame is drawn, so everyone agrees on one camera. Nothing
-// else picks a camera.
-
 #include <string_view>
 
 #include "plana/world/Entity.h"

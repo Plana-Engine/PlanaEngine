@@ -1,5 +1,3 @@
-// Device GPU resources: buffers, textures, samplers and shader modules (create, upload, read back, destroy).
-
 #include <algorithm>
 #include <cstring>
 #include <string>
@@ -432,7 +430,6 @@ bool Device::UploadTextureSubresources(
     if (GetFormatBlock(PixelFormat).BytesPerBlock == 0) {
         return false;
     }
-    // Satisfies both optimalBufferCopyOffsetAlignment (16B) and 12-byte RGB32Float texel alignment.
     constexpr u64 SliceAlignment = 48ULL;
     const auto AlignSliceOffset = [](u64 Offset) noexcept -> u64 {
         const u64 Remainder = Offset % SliceAlignment;

@@ -23,7 +23,7 @@ namespace plana::anim {
 
 struct BlendSpaceSample2D {
     core::AnimationClipPath ClipPath;
-    core::Vec2 VelocityLocal{0.0f, 0.0f};  // [x, z] in the character frame (forward is -Z, core::Axis)
+    core::Vec2 VelocityLocal{0.0f, 0.0f};
     f32 PlaybackScale = 1.0f;
 };
 

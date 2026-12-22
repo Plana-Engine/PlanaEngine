@@ -275,7 +275,7 @@ struct AiChatSession::ImplState {
     enum class PendingKind : u8 { Initialize, Authenticate, NewSession, LoadSession, ResumeSession, Prompt, SetMode };
     struct PendingRequest {
         PendingKind Kind = PendingKind::Initialize;
-        std::string ModeId;  // SetMode only
+        std::string ModeId;
     };
 
     platform::ChildProcess Process;
@@ -879,7 +879,7 @@ u32 AiChatSession::Poll() {
         ApplyOutputLine(Line);
         ++Handled;
         if (!Impl->Running) {
-            return Handled;  // the conversation could not be opened and the agent was stopped
+            return Handled;
         }
     }
     for (std::string& Line : Impl->Process.TakeErrorLines()) {
