@@ -6,6 +6,7 @@
 #include <string_view>
 #include <vector>
 
+#include "RendererGpuTypes.h"
 #include "TestGpu.h"
 #include "TestPaths.h"
 #include "plana/core/Json.h"

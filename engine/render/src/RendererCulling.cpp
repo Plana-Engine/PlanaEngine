@@ -41,7 +41,7 @@ void Renderer::ImplState::PrepareOcclusionCulling(FrameState& F) {
         State.VisibilityNeedsReset = true;
     }
 
-    std::array<u32, 2> Size{std::max(1u, (F.ViewW + 1u) / 2u), std::max(1u, (F.ViewH + 1u) / 2u)};
+    core::UVec2 Size{std::max(1u, (F.ViewW + 1u) / 2u), std::max(1u, (F.ViewH + 1u) / 2u)};
     usize TotalFloats = 0;
     State.LevelCount = 0;
     while (State.LevelCount < MaxDepthPyramidLevels) {
@@ -78,7 +78,9 @@ void Renderer::ImplState::PrepareOcclusionCulling(FrameState& F) {
     Params.DepthPyramidBaseSize = State.LevelSizes[0];
     Params.FirstEarlyView = interop::IndirectViewMain0;
     Params.FirstLateView = interop::IndirectViewMainLate0;
-    std::ranges::copy(State.LevelOffsets, Params.DepthPyramidLevelOffsets.begin());
+    for (u32 Level = 0; Level < State.LevelOffsets.size(); ++Level) {
+        Params.DepthPyramidLevelOffsets[Level / 4u][static_cast<i32>(Level % 4u)] = State.LevelOffsets[Level];
+    }
     State.Params.Upload(RhiDevice, F.RingSlot, &Params, sizeof(Params));
 }
 
@@ -332,7 +334,7 @@ void Renderer::ImplState::AddOcclusionCullLatePasses(FrameState& F) {
         Push.DepthPyramidBufferBindless = Occlusion.DepthPyramidBindless;
         Push.Mode = (Level == 0u) ? 0u : 1u;
         Push.SourceOffset = (Level == 0u) ? 0u : Occlusion.LevelOffsets[Level - 1u];
-        Push.SourceSize = (Level == 0u) ? std::array<u32, 2>{std::max(1u, F.ViewW), std::max(1u, F.ViewH)}
+        Push.SourceSize = (Level == 0u) ? core::UVec2{std::max(1u, F.ViewW), std::max(1u, F.ViewH)}
                                         : Occlusion.LevelSizes[Level - 1u];
         Push.TargetOffset = Occlusion.LevelOffsets[Level];
         Push.TargetSize = Occlusion.LevelSizes[Level];

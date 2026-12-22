@@ -1,8 +1,4 @@
-struct FxaaPushConstants {
-    uint SourceTextureBindless;
-    uint Enabled;
-    float2 InverseResolution;
-};
+import GpuTypes;
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 
