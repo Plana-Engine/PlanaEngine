@@ -68,7 +68,7 @@ struct ShellTestEditor {
     editor::EditorSession Session;
     bool Started = false;
 
-    explicit ShellTestEditor(const std::string& GameContentRoot = {}) {
+    explicit ShellTestEditor(const std::string& GameContentRoot = {}, u32 FixedTickHz = core::DefaultFixedTickHz) {
         runtime::RuntimeConfig Config{};
         Config.GameContentRootDirectory = GameContentRoot;
         Config.InstanceName = "plana-editor-shell-test";
@@ -78,6 +78,7 @@ struct ShellTestEditor {
         Config.InitialScenePath = "engine://scenes/lookdev_day.scene.json";
         Config.Window.Width = 1280;
         Config.Window.Height = 720;
+        Config.Project.FixedTickHz = FixedTickHz;
         Started = Engine.Initialize(Config).has_value();
     }
 
@@ -202,9 +203,10 @@ TEST_CASE("plana::editor shell play button plays and pauses, the stop button sto
 
 TEST_CASE(
     "plana::editor Timeline tab rewinds a paused play by its ruler, its step buttons and F7",
-    "[editor][shell][rewind]"
+    "[editor][shell][rewind][slow]"
 ) {
-    ShellTestEditor Test;
+    // Every frame draws one tick, so the fewest ticks a second play 40 s in the fewest drawn frames.
+    ShellTestEditor Test({}, runtime::MinFixedTickHz);
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
@@ -1053,7 +1055,10 @@ TEST_CASE("plana::editor Shortcuts window lists the keys and closes with its but
     CHECK_FALSE(Test.Session.FindShellNode("shortcuts_window").has_value());
 }
 
-TEST_CASE("plana::editor Profiler graph fits recent bars to its width and picks recent frames", "[editor][shell]") {
+TEST_CASE(
+    "plana::editor Profiler graph fits recent bars to its width and picks recent frames",
+    "[editor][shell][slow]"
+) {
     ShellTestEditor Test;
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");

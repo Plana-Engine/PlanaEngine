@@ -514,7 +514,7 @@ def check_repository(
             + "\nSpell out the full word that fits the variable's actual meaning and type; do not respell the short "
             "form (`Indx`). A name that belongs to a third-party API (Jolt, SDL, Slang, Vulkan, Win32, ...) must "
             "keep its spelling: add it to EXTERNAL_NAMES in scripts/check/check_style.py instead of renaming it, "
-            "because some of that code (Editor, Win32) only compiles on Windows.",
+            "because some of that code (Win32) only compiles on Windows.",
             file=sys.stderr,
         )
         return 1
