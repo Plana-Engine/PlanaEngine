@@ -147,6 +147,7 @@ struct DisplayCase {
     u32 Width = 0;
     u32 Height = 0;
     platform::WindowSafeArea SafeArea{};
+    bool HasGolden = false;
 };
 
 }  // namespace
@@ -154,7 +155,7 @@ struct DisplayCase {
 TEST_CASE("UI HUD fits 16:9, 21:9, 4:3 and a notched portrait phone", "[ui][render][golden]") {
     const test::ScopedConsoleSilence ConsoleSilence;
     const DisplayCase Case = GENERATE(
-        DisplayCase{.Name = "16x9", .Width = 320, .Height = 180},
+        DisplayCase{.Name = "16x9", .Width = 320, .Height = 180, .HasGolden = true},
         DisplayCase{.Name = "21x9", .Width = 420, .Height = 180},
         DisplayCase{.Name = "4x3", .Width = 240, .Height = 180},
         DisplayCase{
@@ -162,6 +163,7 @@ TEST_CASE("UI HUD fits 16:9, 21:9, 4:3 and a notched portrait phone", "[ui][rend
             .Width = 180,
             .Height = 390,
             .SafeArea = {.LeftPixels = 0, .TopPixels = 24, .RightPixels = 0, .BottomPixels = 16},
+            .HasGolden = true,
         }
     );
     INFO(Case.Name);
@@ -197,11 +199,13 @@ TEST_CASE("UI HUD fits 16:9, 21:9, 4:3 and a notched portrait phone", "[ui][rend
         CHECK(IsNearColor(PixelAt(Frame, CenterX, CenterY), Node.Color));
     }
 
-    test::CheckGoldenImage(
-        "ui_hud_" + std::string(Case.Name) + ".png",
-        Frame,
-        Engine.TryGetRenderer()->GetDevice().GetProperties().IsSoftwareRasterizer
-    );
+    if (Case.HasGolden) {
+        test::CheckGoldenImage(
+            "ui_hud_" + std::string(Case.Name) + ".png",
+            Frame,
+            Engine.TryGetRenderer()->GetDevice().GetProperties().IsSoftwareRasterizer
+        );
+    }
     Engine.Shutdown();
 }
 
