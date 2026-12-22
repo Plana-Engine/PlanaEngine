@@ -19,6 +19,7 @@
 #include "TestKeys.h"
 #include "TestPaths.h"
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "ViewportView.h"
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/core/CanonicalJson.h"
@@ -104,8 +105,7 @@ struct PrefabTestEditor {
     [[nodiscard]] ui::UiNodeRect Node(std::string_view Name) const {
         const std::optional<ui::UiNodeRect> Found = Session.FindShellNode(Name);
         INFO(Name);
-        REQUIRE(Found.has_value());
-        return Found.value_or(ui::UiNodeRect{});
+        return test::ValueOf(Found);
     }
 
     [[nodiscard]] core::Vec2 PixelsOf(const core::WorldPosition64& Point) const {
@@ -116,8 +116,7 @@ struct PrefabTestEditor {
             .SizePixels = Image.SizePixels,
         };
         const std::optional<core::Vec2> Pixels = View.ToPixels(Point);
-        REQUIRE(Pixels.has_value());
-        return Pixels.value_or(core::Vec2{0.0f, 0.0f});
+        return test::ValueOf(Pixels);
     }
 
     void SaveImage(std::string_view Name) {

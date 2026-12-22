@@ -12,6 +12,7 @@
 #include "TestGpu.h"
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/agent/UndoStack.h"
@@ -77,8 +78,7 @@ struct CrateGame {
         std::ifstream Stream(GameRoot.Path / "prefabs" / "crate.prefab.json");
         const std::string Text{std::istreambuf_iterator<char>(Stream), std::istreambuf_iterator<char>()};
         const std::optional<core::Json> Parsed = core::Json::Parse(Text);
-        REQUIRE(Parsed.has_value());
-        return Parsed.value_or(core::Json());
+        return test::ValueOf(Parsed);
     }
 
     core::Json Run(std::string_view Method, const core::Json& Params) {
@@ -149,7 +149,7 @@ TEST_CASE("scene_load opens a prefab by itself on a stage that scene_save leaves
         CHECK(Saved["entities"].Size() == 3u);
         const core::Json* const Lid = FindNamed(Saved, "Lid");
         REQUIRE(Lid != nullptr);
-        CHECK((*Lid)["components"]["Transform"]["position"][1].AsF64().value_or(0.0) == Approx(1.5));
+        CHECK(test::ValueOf((*Lid)["components"]["Transform"]["position"][1].AsF64()) == Approx(1.5));
         CHECK(FindNamed(Saved, "Handle") != nullptr);
         CHECK(Game.Engine.GetSceneEdits().IsEmpty());
     }
@@ -255,8 +255,8 @@ TEST_CASE("render_turnaround draws the open prefab from six sides into one PNG",
     const core::Json Sheet = Game.Run("render_turnaround", {{"output_path", "capture/crate.png"}});
     REQUIRE(Sheet["views"].Size() == 6u);
     CHECK(Sheet["views"][1].StringOr("name") == "front");
-    CHECK(Sheet["views"][1]["position"][2].AsF64().value_or(0.0) < -1.0);
-    CHECK(Sheet["bounds_max"][1].AsF64().value_or(0.0) == Approx(1.5));
+    CHECK(test::ValueOf(Sheet["views"][1]["position"][2].AsF64()) < -1.0);
+    CHECK(test::ValueOf(Sheet["bounds_max"][1].AsF64()) == Approx(1.5));
     const core::Result<render::ImageRgba8> Image = render::LoadPng(Sheet.StringOr("output_path"));
     REQUIRE(Image);
     CHECK(Image->Width == 384u);
