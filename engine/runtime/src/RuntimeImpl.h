@@ -171,6 +171,23 @@ struct Runtime::Impl {
     world::GraphicsQuality SettingsFileQuality = world::GraphicsQuality::High;
     PendingUiScreens UiScreenChanges;
 
+    // Everything the next tick reads, saved every few seconds of a recorded play so a rewind replays from the nearest
+    // one instead of the scene start.
+    struct Keyframe {
+        u64 Tick = 0;
+        f64 SimTimeSec = 0.0;
+        u64 SimTicksExecuted = 0;
+        usize RepeatedChanges = 0;
+        world::World::Snapshot World;
+        physics::PhysicsSnapshot Physics;
+        anim::AnimationSnapshot Animation;
+        navigation::NavigationSnapshot Navigation;
+        u32 SoundDraws = 0;
+        std::vector<std::string> UiScreens;
+        PendingUiScreens UiScreenChanges;
+    };
+    using KeyframeList = std::vector<std::shared_ptr<const Keyframe>>;
+
     struct InputRecordingState {
         bool StartPending = true;
         u64 StartTick = 0;
@@ -185,6 +202,9 @@ struct Runtime::Impl {
         core::Json UnrepeatedChanges = core::Json::MakeArray();
         core::Json RepeatedChanges = core::Json::MakeArray();
         InputTickLog Ticks;
+        f64 SimTimeSec = 0.0;
+        KeyframeList Keyframes;
+        f64 KeyframeEverySec = 2.0;
     };
     InputRecordingState Recording;
 
@@ -207,6 +227,8 @@ struct Runtime::Impl {
     struct RewindState {
         core::Json Timeline;
         InputTickLog Ticks;
+        KeyframeList Keyframes;
+        f64 KeyframeEverySec = 0.0;
         f64 LengthSec = 0.0;
         u64 SceneGeneration = 0;
     };

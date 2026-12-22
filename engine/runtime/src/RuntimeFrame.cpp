@@ -396,6 +396,7 @@ std::optional<f64> Runtime::RunFixedTick(
 
     Context.Input.ClearKeyTransitions();
     ++Self->Stats.SimTicksExecuted;
+    CaptureKeyframeIfDue();
     return Time.DeltaSec;
 }
 

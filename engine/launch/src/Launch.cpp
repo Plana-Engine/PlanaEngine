@@ -37,6 +37,8 @@ i32 RunShippingGame(
     ApplyLogLevels(*Parsed);
     LaunchOptions Options = *Parsed;
     Options.EnableValidation = false;
+    // Rewind is an Editor and agent tool, neither of which a shipped game has.
+    Options.KeepRewindKeyframes = false;
 
     runtime::Runtime EngineRuntime;
     if (!StartRuntime(EngineRuntime, Options, &GameModule, Project)) {

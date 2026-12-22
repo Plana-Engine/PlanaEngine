@@ -135,6 +135,7 @@ struct RuntimeConfig {
     std::string SaveDirectory;
     bool AllowPhysicalPaths = true;
     bool EnableHotReload = true;
+    bool KeepRewindKeyframes = true;
     std::optional<u32> HotReloadPollIntervalMs;
     std::optional<bool> EnableShaderHotReload{};
     std::string ShaderSearchDirectory{};
@@ -491,6 +492,9 @@ private:
     [[nodiscard]] bool IsReplayCatchingUp() const noexcept;
     void ReadReplayTick(platform::ResolvedInputActions& InOutActions, f64& OutSimDeltaSec);
     void FinishReplayIfDone();
+    void CaptureKeyframeIfDue();
+    [[nodiscard]] core::Result<void> RestoreKeyframe(usize Index);
+    [[nodiscard]] core::Result<core::Json> RewindFromKeyframe(f64 TargetSec);
 
     struct Impl;
     std::unique_ptr<Impl> Self;

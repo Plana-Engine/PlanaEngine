@@ -756,6 +756,39 @@ void AnimationEngine::ResetState() {
     }
 }
 
+struct AnimationSnapshot::Data {
+    std::map<world::EntityId, EntityAnimationCache> CachesByEntity;
+    SpringBoneTuningParams SpringTuningSnapshot{};
+    u64 SpringTuningRevision = 0;
+    f64 SpringSimTimeSec = 0.0;
+};
+
+AnimationSnapshot::AnimationSnapshot() = default;
+AnimationSnapshot::AnimationSnapshot(AnimationSnapshot&&) noexcept = default;
+AnimationSnapshot& AnimationSnapshot::operator=(AnimationSnapshot&&) noexcept = default;
+AnimationSnapshot::~AnimationSnapshot() = default;
+
+AnimationSnapshot AnimationEngine::CaptureSnapshot() const {
+    AnimationSnapshot Snapshot;
+    Snapshot.Saved = std::make_unique<AnimationSnapshot::Data>(AnimationSnapshot::Data{
+        .CachesByEntity = Impl->CachesByEntity,
+        .SpringTuningSnapshot = Impl->SpringTuningSnapshot,
+        .SpringTuningRevision = Impl->SpringTuningRevision,
+        .SpringSimTimeSec = Impl->SpringSimTimeSec,
+    });
+    return Snapshot;
+}
+
+void AnimationEngine::RestoreSnapshot(const AnimationSnapshot& Snapshot) {
+    const AnimationSnapshot::Data& Saved = *Snapshot.Saved;
+    Impl->CachesByEntity = Saved.CachesByEntity;
+    Impl->SpringTuningSnapshot = Saved.SpringTuningSnapshot;
+    Impl->SpringTuningRevision = Saved.SpringTuningRevision;
+    Impl->SpringSimTimeSec = Saved.SpringSimTimeSec;
+    Impl->WorkItems.clear();
+    Impl->RequiredPoseEntities.clear();
+}
+
 AnimationGraphLibrary& AnimationEngine::GetAnimationGraphs() noexcept {
     return Impl->Graphs;
 }
