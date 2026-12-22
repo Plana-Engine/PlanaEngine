@@ -94,8 +94,8 @@ struct EditorContentItem {
 };
 
 // One AI Chat row. Template names its row file: empty for a line of text, or a message (Title the speaker), a tool call
-// or error with details (detail, detail_open: Title shown, Text once opened) or a permission question (Title the
-// question, up to four answer buttons). Style is the text style of the line or Title.
+// or error with details or a finished reply's steps (detail, detail_open: Title shown, Text once opened) or a
+// permission question (Title the question, up to four answer buttons). Style is the text style of the line or Title.
 struct EditorChatItem {
     std::string Template;
     std::string Title;
@@ -225,7 +225,7 @@ struct EditorShellResource {
     std::string ContentStatus;
     bool ContentShowEngine = false;
     // AI Chat: the agent and mode buttons, the status (string key, its {text}, style), the Stop or Connect button,
-    // Undo, the new log errors and warnings, and the conversation rows.
+    // Undo, how full the agent's context is, the new log errors and warnings, and the conversation rows.
     std::string ChatAgent;
     bool ChatShowAgent = false;
     std::string ChatMode;
@@ -237,6 +237,8 @@ struct EditorShellResource {
     bool ChatShowButton = true;
     bool ChatUndoDisabled = true;
     std::string ChatUndoTip;
+    bool ChatShowContext = false;
+    u64 ChatContextPercent = 0;
     bool ChatShowLog = false;
     u64 ChatLogErrors = 0;
     u64 ChatLogWarnings = 0;

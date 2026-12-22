@@ -1014,6 +1014,12 @@ void Platform::InjectTextInput(std::string_view Typed) {
     }
 }
 
+void Platform::InjectTextEditKey(KeyCode Key) {
+    if (Impl->TextInputOn) {
+        Impl->Text.Presses.push_back(TextEditKeyPress{.Key = Key});
+    }
+}
+
 std::vector<std::string> Platform::TakeOpenedFiles() {
     std::scoped_lock Lock(Impl->OpenedFilesMutex);
     return std::exchange(Impl->OpenedFiles, {});

@@ -6,6 +6,7 @@
 #include <set>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "plana/agent/AgentIpcServer.h"
@@ -26,6 +27,7 @@ class Runtime;
 namespace plana::editor {
 
 class EditorShell;
+struct EditorChatItem;
 struct EditorShellResource;
 
 struct AiChatSelectedEntity {
@@ -59,7 +61,7 @@ struct ClaimedAiChatDirectory {
 
 class AiChatPanel {
 public:
-    static constexpr std::size_t MaxShownEntries = 120;
+    static constexpr std::size_t MaxShownRows = 120;
 
     AiChatPanel(
         agent::EditorCommandRegistry& InCommands,
@@ -84,6 +86,10 @@ public:
     }
     // Lost: what the Editor knows the swap loses, reported with what the new code could not take over.
     void SwapGameCode(std::vector<std::string> Lost);
+    // True once after a row was opened or closed: the conversation keeps its place then.
+    [[nodiscard]] bool TakeRowToggled() noexcept {
+        return std::exchange(RowToggled, false);
+    }
     void Shutdown();
     void StartNewChatAndFocus();
 
@@ -97,6 +103,15 @@ private:
     void SelectAgent(std::size_t Index);
     void SaveSessionIdIfChanged();
     void UpdateToolbar(EditorShellResource& State);
+    enum class ChatRowKind : u8 { Entry, Steps, Omitted };
+    // Index: of the chat entry; the finished turn whose steps the row stands for; how many rows are left out.
+    struct ChatRow {
+        ChatRowKind Kind = ChatRowKind::Entry;
+        std::size_t Index = 0;
+    };
+    [[nodiscard]] std::vector<ChatRow> ListRows() const;
+    [[nodiscard]] EditorChatItem MakeRow(const ChatRow& Source) const;
+    [[nodiscard]] static EditorChatItem MakeEntryRow(const agent::AiChatEntry& Entry, bool Open);
     void UpdateRows(EditorShellResource& State);
     void UpdateRebuildRestart();
     [[nodiscard]] bool StartRebuild();
@@ -159,8 +174,11 @@ private:
     std::string RebuildNotice;
     agent::AiChatReloadNotice ReloadNotice;
     std::optional<agent::AiChatRestartInfo> PendingRestartResult;
-    // Rows (entry indexes) whose tool details are opened.
+    // Entry indexes whose tool details are opened, and finished turns whose steps are.
     std::set<std::size_t> OpenDetails;
+    std::set<std::size_t> OpenTurns;
+    std::vector<ChatRow> ShownRows;
+    bool RowToggled = false;
     std::optional<u64> ShownEntriesRevision;
 };
 

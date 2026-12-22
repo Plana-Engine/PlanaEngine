@@ -3342,6 +3342,100 @@
       }
     },
     {
+      "name": "chat_context",
+      "components": {
+        "Button": {
+          "style": "editor_item"
+        },
+        "ChildOf": {
+          "parent": "chat_toolbar"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "height": "20px",
+          "justify_content": "Center",
+          "margin_bottom": "2px",
+          "margin_left": "4px",
+          "margin_top": "2px",
+          "padding_left": "10px",
+          "padding_right": "10px"
+        },
+        "Panel": {
+          "style": "row"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorShell.chat_show_context",
+              "to": "Visibility.value"
+            }
+          ]
+        },
+        "Visibility": {
+          "value": "Hidden"
+        }
+      }
+    },
+    {
+      "name": "chat_context_text",
+      "components": {
+        "ChildOf": {
+          "parent": "chat_context"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.chat.context",
+          "style": "editor_body"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorShell.chat_context_percent",
+              "to": "Text.args.percent"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "chat_context_tip",
+      "components": {
+        "Tooltip": {},
+        "ChildOf": {
+          "parent": "chat_context"
+        },
+        "GlobalZIndex": {
+          "value": 100
+        },
+        "Node": {
+          "border_bottom_pixels": 1,
+          "border_left_pixels": 1,
+          "border_right_pixels": 1,
+          "border_top_pixels": 1,
+          "left": "0px",
+          "max_width": "420px",
+          "padding_bottom": "4px",
+          "padding_left": "8px",
+          "padding_right": "8px",
+          "padding_top": "4px",
+          "position_type": "Absolute",
+          "top": "24px"
+        },
+        "Panel": {
+          "style": "editor_popup"
+        },
+        "Text": {
+          "key": "editor.chat.context_tip",
+          "style": "editor_body"
+        }
+      }
+    },
+    {
       "name": "chat_log",
       "components": {
         "Button": {

@@ -193,6 +193,8 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("ChatShowButton", &EditorShellResource::ChatShowButton)
             .Field("ChatUndoDisabled", &EditorShellResource::ChatUndoDisabled)
             .Field("ChatUndoTip", &EditorShellResource::ChatUndoTip)
+            .Field("ChatShowContext", &EditorShellResource::ChatShowContext)
+            .Field("ChatContextPercent", &EditorShellResource::ChatContextPercent)
             .Field("ChatShowLog", &EditorShellResource::ChatShowLog)
             .Field("ChatLogErrors", &EditorShellResource::ChatLogErrors)
             .Field("ChatLogWarnings", &EditorShellResource::ChatLogWarnings)
