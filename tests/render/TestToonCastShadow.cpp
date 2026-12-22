@@ -3,8 +3,10 @@
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
+#include "plana/core/EnumNames.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/RenderScene.h"
+#include "plana/render/RenderSettings.h"
 #include "plana/render/Renderer.h"
 #include "plana/rhi/Device.h"
 
@@ -72,7 +74,7 @@ struct BoxLumas {
 
 }  // namespace
 
-TEST_CASE("Toon light: a cast shadow removes the key light", "[render][toon]") {
+TEST_CASE("Toon light: a cast shadow removes the key light and the cap follows the exposure", "[render][toon]") {
     const test::ScopedConsoleSilence ConsoleSilence;
 
     render::Renderer TargetRenderer;
@@ -94,6 +96,34 @@ TEST_CASE("Toon light: a cast shadow removes the key light", "[render][toon]") {
         CHECK(Shaded.Pbr > 0.05);
         CHECK(Shaded.Toon < Sunlit.Toon * 0.8);
         CHECK(Shaded.Toon == Catch::Approx(Shaded.Pbr).epsilon(0.1));
+    }
+
+    SECTION("a longer exposure does not lift a sunlit toon surface over the light cap") {
+        render::RenderScene Scene = MakeTwoBoxScene(false);
+        Scene.Environment.SunIntensity = 20.0f;
+        const BoxLumas Normal = RenderBoxes(TargetRenderer, Scene);
+        Scene.PostProcess.ExposureCompensationEv = 1.5f;
+        const BoxLumas Brighter = RenderBoxes(TargetRenderer, Scene);
+        INFO("toon " << Normal.Toon << " -> " << Brighter.Toon);
+        CHECK(Normal.Toon > 0.5);
+        CHECK(Brighter.Toon == Catch::Approx(Normal.Toon).epsilon(0.02));
+    }
+
+    SECTION("the light cap shows a white toon surface just below the display limit with every tone mapper") {
+        render::RenderScene Scene = MakeTwoBoxScene(false);
+        Scene.Environment.SunIntensity = 2000.0f;
+        Scene.SunDirection = glm::normalize(core::Vec3{0.0f, 0.2f, 1.0f});
+        Scene.Environment.SunColor = core::Vec3{1.0f, 1.0f, 1.0f};
+        Scene.Objects.front().TintColor = core::Vec4{1.0f, 1.0f, 1.0f, 1.0f};
+        Scene.Toon.Shading.SpecularStrength = 0.0f;
+        Scene.Toon.Shading.RimStrength = 0.0f;
+        for (const render::ToneMapOperator ToneMapper : core::EnumValues<render::ToneMapOperator>) {
+            Scene.PostProcess.ToneMapper = ToneMapper;
+            const BoxLumas Capped = RenderBoxes(TargetRenderer, Scene);
+            INFO(core::EnumName(ToneMapper) << " toon " << Capped.Toon * 255.0 << " pbr " << Capped.Pbr * 255.0);
+            CHECK(Capped.Toon * 255.0 > 249.0);
+            CHECK(Capped.Toon * 255.0 < 254.6);
+        }
     }
 
     const rhi::ValidationStats Validation = TargetRenderer.GetDevice().GetValidationStats();

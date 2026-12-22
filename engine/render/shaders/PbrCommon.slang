@@ -276,7 +276,7 @@ public struct GpuSceneGlobals {
     public uint GiProbeStateBindless;
     public float GiSurfaceBias;
     public float LocalShadowFilterScale;
-    public uint GiReserved0;
+    public uint ExposureBufferBindless;
 
     public float4 PatternOriginAndTime;
 

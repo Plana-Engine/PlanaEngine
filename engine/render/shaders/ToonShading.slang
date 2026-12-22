@@ -194,6 +194,16 @@ float3 SampleToonIrradiance(GpuSceneGlobals Globals, ProbeBlend Probes, float3 P
     return BlendGiIrradiance(Globals, P, Direction, V, OutsideVolumes);
 }
 
+float SceneExposure(GpuSceneGlobals Globals) {
+    return max(ExposureBuffers[NonUniformResourceIndex(Globals.ExposureBufferBindless)][0], 1e-4);
+}
+
+// Element 1 is the exposed light the tone mapper shows as display white (ExposureAdaptationPass writes both).
+float ToonLightMax(GpuSceneGlobals Globals) {
+    const float DisplayWhiteLight = ExposureBuffers[NonUniformResourceIndex(Globals.ExposureBufferBindless)][1];
+    return Globals.ToonLightLimitParams.x * DisplayWhiteLight / SceneExposure(Globals);
+}
+
 float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, GpuMaterialData Material,
                            ToonSurface S, float CastShadow, out float3 DebugColor) {
     DebugColor = float3(0.0, 0.0, 0.0);
@@ -481,13 +491,13 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
 
     float3 TotalLight = DirectLight + AmbientLight;
     float TotalPeak = max(TotalLight.r, max(TotalLight.g, TotalLight.b));
-    const float LightMax = Globals.ToonLightLimitParams.x;
+    const float LightMax = ToonLightMax(Globals);
     if (TotalPeak > LightMax) {
         float Cap = LightMax / TotalPeak;
         DirectLight *= Cap;
         AmbientLight *= Cap;
     }
-    const float MinShadowLight = Globals.ToonLightParams.w;
+    const float MinShadowLight = Globals.ToonLightParams.w / SceneExposure(Globals);
     DirectLight = max(DirectLight, float3(MinShadowLight, MinShadowLight, MinShadowLight));
 
     float ScreenAo = IsFaceLike ? 1.0 : lerp(1.0, S.ScreenAo, saturate(Globals.ToonScreenAoStrength));

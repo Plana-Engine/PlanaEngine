@@ -169,7 +169,7 @@ struct GpuSceneGlobals {
     u32 GiProbeStateBindless = rhi::Device::InvalidBindlessIndex;
     f32 GiSurfaceBias = 0.3f;
     f32 LocalShadowFilterScale = 1.0f;
-    u32 GiReserved0 = 0;
+    u32 ExposureBufferBindless = rhi::Device::InvalidBindlessIndex;
 
     core::Vec4 PatternOriginAndTime{0.0f, 0.0f, 0.0f, 0.0f};
 };
@@ -372,6 +372,9 @@ struct ExposurePushConstants {
     f32 MeteredLowFraction = 0.1f;
     f32 MeteredHighFraction = 0.9f;
     f32 CompensatedFraction = 0.5f;
+    u32 ToneMapOperator = 0;
+    u32 ToneCurveBufferBindless = rhi::Device::InvalidBindlessIndex;
+    u32 TonyLutBindless = rhi::Device::InvalidBindlessIndex;
 };
 
 inline constexpr std::array<u32, 3> LocalExposureGridSize{32, 18, 32};

@@ -254,6 +254,7 @@ inline constexpr u32 ToonRampRowCount = 8;
 struct ToonShadingParams {
     f32 DirectLightScale = 1.0f;
     f32 AmbientScale = 1.0f;
+    // Most light a toon surface takes, as a share of the light the tone mapper shows as display white.
     f32 LightMaxRatio = 1.0f;
     f32 IblFlattenBlend = 0.75f;
     f32 MinShadowLightRatio = 0.0f;

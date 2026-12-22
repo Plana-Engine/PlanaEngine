@@ -164,7 +164,7 @@ float3 CombineToonLocalLight(float3 Accumulated, float3 Contribution, float Valu
 }
 
 float3 EvaluateLocalLightsToon(GpuSceneGlobals Globals, float2 FragmentCoordinate, float3 P, float3 N, float3 GeomN,
-                               float3 V, float3 BaseColor, uint SkipLightIndex) {
+                               float3 V, float3 BaseColor, uint SkipLightIndex, float LightMax) {
     float3 Accumulated = float3(0.0, 0.0, 0.0);
     float NdotV = saturate(dot(N, V));
     float RimShape = pow(1.0 - NdotV, 4.0);
@@ -184,8 +184,8 @@ float3 EvaluateLocalLightsToon(GpuSceneGlobals Globals, float2 FragmentCoordinat
         }
         Radiance *= EvaluateLocalShadow(Globals, Light, P, GeomN);
         float Peak = max(Radiance.r, max(Radiance.g, Radiance.b)) * DiffuseScale;
-        if (Peak > Globals.ToonLightLimitParams.x) {
-            Radiance *= Globals.ToonLightLimitParams.x / Peak;
+        if (Peak > LightMax) {
+            Radiance *= LightMax / Peak;
         }
         float HalfLambert = dot(N, L) * 0.5 + 0.5;
         float Band = smoothstep(0.45, 0.65, HalfLambert);

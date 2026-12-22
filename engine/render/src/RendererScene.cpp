@@ -649,6 +649,7 @@ void Renderer::ImplState::PopulateToonSceneGlobals(
     GpuSceneGlobals& Globals
 ) const {
     const RenderToonSettings& ToonConfig = F.ToonConfig;
+    Globals.ExposureBufferBindless = AutoExposure.ExposureBindless;
     Globals.ToonLightParams = core::Vec4{
         ToonConfig.Shading.DirectLightScale,
         ToonConfig.Shading.AmbientScale,
@@ -962,6 +963,7 @@ void Renderer::ImplState::DeclarePbrGeometryReads(const FrameState& F, RenderGra
     Builder.ReadBuffer(F.RenderGraphBones, rhi::ResourceState::ShaderRead);
     Builder.ReadBuffer(F.RenderGraphMorphDeltas, rhi::ResourceState::ShaderRead);
     Builder.ReadBuffer(F.RenderGraphActiveMorphs, rhi::ResourceState::ShaderRead);
+    Builder.ReadBuffer(F.RenderGraphExposure, rhi::ResourceState::ShaderRead);
     if (F.RenderGraphGiIrradiance.IsValid()) {
         Builder.ReadBuffer(F.RenderGraphGiVolumes, rhi::ResourceState::ShaderRead);
         Builder.ReadBuffer(F.RenderGraphGiIrradiance, rhi::ResourceState::ShaderRead);

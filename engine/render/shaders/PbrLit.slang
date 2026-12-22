@@ -35,6 +35,7 @@ static const uint PassFlagApplyFog = 16u;
 [[vk::binding(1, 0)]] StructuredBuffer<GpuDecal> DecalBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuReflectionProbe> ReflectionProbeBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<float4> FroxelReadBuffers[];
+[[vk::binding(1, 0)]] StructuredBuffer<float> ExposureBuffers[];
 #include "FogVolume.slang"
 [[vk::binding(1, 0)]] StructuredBuffer<GpuFogParams> FogParamsBuffers[];
 [[vk::binding(2, 0)]] SamplerCube BindlessCubemaps[];
@@ -674,7 +675,7 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
         FinalHdr = EvaluateToonShading(Globals, Instance, Material, Surface, Key.CastShadow, ToonDebugColor);
         if (Globals.LocalLightCount > 0u) {
             FinalHdr += EvaluateLocalLightsToon(Globals, Input.Position.xy, Input.CameraRelativePosition, N, GeomN, V,
-                                                BaseColor.rgb, Key.LightIndex);
+                                                BaseColor.rgb, Key.LightIndex, ToonLightMax(Globals));
         }
     } else {
         float NdotV = max(dot(N, V), 1e-4);

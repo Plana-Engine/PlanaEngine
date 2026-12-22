@@ -1,3 +1,5 @@
+#include "ToneCurves.slang"
+
 struct ExposurePushConstants {
     uint HdrTextureBindless;
     uint HistogramBufferBindless;
@@ -20,11 +22,15 @@ struct ExposurePushConstants {
     float MeteredLowFraction;
     float MeteredHighFraction;
     float CompensatedFraction;
+    uint ToneMapOperator;
+    uint ToneCurveBufferBindless;
+    uint TonyLutBindless;
 };
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 [[vk::binding(1, 0)]] RWStructuredBuffer<uint> HistogramBuffers[];
 [[vk::binding(1, 0)]] RWStructuredBuffer<float> ExposureBuffers[];
+[[vk::binding(1, 0)]] StructuredBuffer<ToneCurveSettings> ToneCurveBuffers[];
 
 [[vk::push_constant]] ConstantBuffer<ExposurePushConstants> Push;
 
@@ -96,6 +102,9 @@ void AdaptExposure(uint GroupIndex : SV_GroupIndex) {
     GroupMemoryBarrierWithGroupSync();
 
     if (GroupIndex == 0u) {
+        ExposureBuffers[NonUniformResourceIndex(Push.ExposureBufferBindless)][1] = DisplayWhiteLight(
+            Push.ToneMapOperator, ToneCurveBuffers[NonUniformResourceIndex(Push.ToneCurveBufferBindless)][0],
+            Push.TonyLutBindless);
         if (Push.AutoExposureEnabled == 0u) {
             ExposureBuffers[NonUniformResourceIndex(Push.ExposureBufferBindless)][0] =
                 Push.ManualExposureLinear;
