@@ -66,10 +66,21 @@
       }
     },
     {
-      "name": "keys",
+      "name": "keys_box",
       "components": {
         "ChildOf": {
           "parent": "change"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        }
+      }
+    },
+    {
+      "name": "keys",
+      "components": {
+        "ChildOf": {
+          "parent": "keys_box"
         },
         "Node": {
           "flex_shrink_factor": 0

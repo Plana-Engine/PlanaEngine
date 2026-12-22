@@ -144,7 +144,7 @@ inline constexpr std::array<EditorShortcut, 35> EditorShortcuts = {{
      .Name = "reload_all",
      .Group = ShortcutGroup::General,
      .Chord = {.Key = platform::KeyCode::F5},
-     .Action = "Reload all: re-read every watched file (when Hot Reload missed a change)"},
+     .Action = "Reload all: read every watched file again"},
     {.Command = ShortcutCommand::ReloadAll,
      .Name = "reload_all_second",
      .Group = ShortcutGroup::General,

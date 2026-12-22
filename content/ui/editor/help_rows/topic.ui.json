@@ -34,9 +34,9 @@
         },
         "Node": {
           "align_items": "Center",
+          "flex_grow_factor": 1,
           "flex_shrink_factor": 1,
           "justify_content": "FlexStart",
-          "flex_grow_factor": 1,
           "overflow_x": "Clip",
           "padding_left": "8px"
         },

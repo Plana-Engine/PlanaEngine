@@ -2,7 +2,6 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <utility>
 
 #include "EditorSessionState.h"
 #include "plana/core/AsciiText.h"
@@ -46,12 +45,12 @@ void EditorSession::ImplState::ReadPreferences() {
     if (PreferencesFile.empty()) {
         return;
     }
-    core::Result<EditorPreferences> Read = ReadEditorPreferences(PreferencesFile);
+    const core::Result<EditorPreferences> Read = ReadEditorPreferences(PreferencesFile);
     if (!Read) {
         PLANA_LOG_WARN("Editor preferences are not read: {}", Read.error().Message);
         return;
     }
-    Preferences = std::move(*Read);
+    Preferences = *Read;
 }
 
 void EditorSession::ImplState::SavePreferences() {
@@ -91,7 +90,8 @@ bool EditorSession::ImplState::TakeCapturedKey(const platform::InputFrame& Keys)
     if (!Pressed.has_value()) {
         return true;
     }
-    const usize Row = *std::exchange(CapturingKey, std::nullopt);
+    const usize Row = *CapturingKey;
+    CapturingKey.reset();
     // Escape alone cancels; it can be nobody's key.
     if (*Pressed != KeyChord{.Key = platform::KeyCode::Escape}) {
         ChangeKey(Row, *Pressed);
@@ -156,10 +156,12 @@ void EditorSession::ImplState::RunPreferencesAction(const ui::UiRequestedAction&
         PreferencesNote = "Every key is back to the one it starts with";
         SavePreferences();
     }
-    if (!Action.Item.has_value() || *Action.Item >= ShownKeyRows.size() || !ShownKeyRows[*Action.Item].has_value()) {
+    const std::optional<usize> Target =
+        Action.Item.has_value() && *Action.Item < ShownKeyRows.size() ? ShownKeyRows[*Action.Item] : std::nullopt;
+    if (!Target.has_value()) {
         return;
     }
-    const usize Row = *ShownKeyRows[*Action.Item];
+    const usize Row = *Target;
     if (Action.Action == "editor.key_change"_id) {
         // A second click on the waiting button gives up.
         CapturingKey = CapturingKey == Row ? std::nullopt : std::optional(Row);

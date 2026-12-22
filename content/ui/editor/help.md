@@ -16,8 +16,10 @@
 
 # 화면 구성
 
-- 3D Viewport: 가운데의 게임 화면입니다. 테두리가 초록색이면 재생 중, 주황색이면 일시정지입니다.
-- Outliner: 씬에 있는 엔티티 목록입니다. 눈 아이콘으로 숨기고 다시 보이게 합니다.
+- 3D Viewport: 가운데의 게임 화면입니다.
+  테두리가 초록색이면 재생 중, 주황색이면 일시정지입니다.
+- Outliner: 씬에 있는 엔티티 목록입니다.
+  눈 아이콘으로 숨기고 다시 보이게 합니다.
 - Details: 선택한 엔티티의 컴포넌트 값을 고칩니다.
 - World Settings: 렌더링, 물리, 게임 튜닝처럼 월드 전체에 걸리는 값입니다.
 - AI Chat: AI에게 일을 시킵니다.
@@ -34,11 +36,13 @@
 - 3D 화면에서 마우스 오른쪽 버튼을 누른 채 움직이면 둘러봅니다.
 - 오른쪽 버튼을 누른 채 W, A, S, D 키로 날아다닙니다.
 - {keys:focus_selection} 키는 선택한 엔티티 앞으로 카메라를 옮깁니다.
-- {keys:immersive} 키는 게임 화면만 전체 화면으로 보여 줍니다. 한 번 더 누르면 에디터로 돌아옵니다.
+- {keys:immersive} 키는 게임 화면만 전체 화면으로 보여 줍니다.
+  한 번 더 누르면 에디터로 돌아옵니다.
 
 ## 화면 보기 방식
 - {keys:view_lit} 기본 화면, {keys:view_wireframe} 와이어프레임, {keys:view_unlit} 조명 없는 색입니다.
-- {keys:next_visualization} 키로 다음 보기 방식으로 넘깁니다. 전체 목록은 View > Visualization Mode에 있습니다.
+- {keys:next_visualization} 키로 다음 보기 방식으로 넘깁니다.
+  전체 목록은 View > Visualization Mode에 있습니다.
 - {keys:toggle_debug_draw} 키로 충돌체와 뼈대 같은 디버그 그림을 켜고 끕니다.
 
 # 엔티티 편집
@@ -98,13 +102,16 @@
 - 게임 키는 게임마다 config/input_bindings.json에 있고, 에디터 단축키와 따로입니다.
 
 ## 에디터 단축키 바꾸기
-- Edit > Editor Preferences... 또는 {keys:open_preferences} 키로 엽니다.
-- 바꿀 키 버튼을 누르고 새 키를 누릅니다. Esc 키는 취소입니다.
+- Edit > Editor Preferences...
+  또는 {keys:open_preferences} 키로 엽니다.
+- 바꿀 키 버튼을 누르고 새 키를 누릅니다.
+  Esc 키는 취소입니다.
 - 다른 기능이 쓰던 키를 고르면 그 기능에서는 키가 빠지고, 창 아래에 알려 줍니다.
 - 개인설정은 이 컴퓨터의 내 계정에만 저장되고, 게임 프로젝트에는 들어가지 않습니다.
 
 # 문제가 생겼을 때
 
 - 키를 눌러도 에디터가 반응하지 않으면 게임이 입력을 받고 있는 것입니다. {keys:release_game_input} 키로 되찾습니다.
-- 오류는 Output Log에 빨간색으로 나옵니다. AI Chat에 물어보면 AI가 로그를 직접 읽습니다.
+- 오류는 Output Log에 빨간색으로 나옵니다.
+  AI Chat에 물어보면 AI가 로그를 직접 읽습니다.
 - PrintScreen 키는 화면을 captures 폴더와 클립보드에 저장합니다.
