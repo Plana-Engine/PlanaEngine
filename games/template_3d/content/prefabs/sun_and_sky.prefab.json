@@ -9,6 +9,7 @@
         "Transform": {},
         "DirectionalLight": {
           "color": [1.0, 0.94, 0.84],
+          "contact_shadow_length_m": 0.15,
           "illuminance_lux": 105000.0,
           "shadow_max_distance_m": 80.0,
           "shadow_normal_bias_m": 0.025
