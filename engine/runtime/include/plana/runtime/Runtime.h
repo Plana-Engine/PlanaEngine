@@ -136,6 +136,7 @@ struct RuntimeConfig {
     bool EnableHotReload = true;
     std::optional<u32> HotReloadPollIntervalMs;
     std::optional<bool> EnableShaderHotReload{};
+    std::optional<bool> EnableAssetRecook{};
     std::string ShaderSearchDirectory{};
     bool EnableAgentIpc = false;
     u16 AgentIpcPort = 0;
@@ -278,6 +279,8 @@ public:
 
     u32 PollHotReload();
     void RequestFullReload() noexcept;
+    // Loads a cooked asset manifest, swapping the assets it changes, and watches it from then on.
+    [[nodiscard]] core::Result<void> LoadAssetManifest(std::string_view LogicalPath);
     u32 PollShaderHotReload();
 
     [[nodiscard]] render::RenderScene BuildWorldRenderScene(const render_extract::RenderExtractOptions& Options = {});
@@ -392,6 +395,8 @@ private:
     void CheckSceneGameModuleRequirement();
     void RefreshWatchedSceneAfterWrite(std::string_view LogicalOrPhysicalPath);
     void WatchShaderSources();
+    void WatchAssetSources();
+    void UpdateAssetRecook();
     void RunFrameHooks(FrameHookPoint Point, const FrameContext& Context);
 
     struct FrameClock;

@@ -9,6 +9,8 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
+#include <system_error>
 #include <thread>
 #include <unordered_set>
 #include <utility>
@@ -37,8 +39,10 @@
 #include "plana/navigation/Navigation.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsWorld.h"
+#include "plana/platform/FileUtility.h"
 #include "plana/platform/JsonFileLibrary.h"
 #include "plana/rhi/Device.h"
+#include "plana/runtime/AssetCooking.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiWorld.h"
 #include "plana/world/Components.h"
@@ -831,6 +835,43 @@ u32 Runtime::PollShaderHotReload() {
     ++Self->Stats.ShaderHotReloadsApplied;
     PLANA_LOG_INFO("Live-reloaded shaders after '{}' changed", Events.front().LogicalPath);
     return 1;
+}
+
+core::Result<void> Runtime::LoadAssetManifest(std::string_view LogicalPath) {
+    if (!std::ranges::contains(Self->WatchedManifestLogicalPaths, LogicalPath)) {
+        Self->WatchedManifestLogicalPaths.emplace_back(LogicalPath);
+    }
+    if (Self->Config.EnableHotReload) {
+        if (const std::string Physical = Self->Vfs.ResolveReadPath(LogicalPath); !Physical.empty()) {
+            WatchForHotReload(Self->Watcher, LogicalPath, Physical);
+        }
+    }
+    return Self->Assets.ReloadManifest(LogicalPath);
+}
+
+void Runtime::WatchAssetSources() {
+    Self->Recooker.reset();
+    const std::string Manifest = Self->Vfs.ResolveMountedWritePath(GameAssetManifestPath);
+    std::error_code Error;
+    if (!Self->Config.EnableHotReload ||
+        !Self->Config.EnableAssetRecook.value_or(Self->Config.Mode != RuntimeMode::Headless) || Manifest.empty() ||
+        !std::filesystem::is_regular_file(FindCooker(), Error)) {
+        return;
+    }
+    const std::filesystem::path Content = platform::Utf8ToPath(Manifest).parent_path().parent_path();
+    Self->Recooker = std::make_unique<AssetRecooker>(Content, Self->BackgroundJobs);
+    PLANA_LOG_INFO("Changed models, textures and sounds in '{}' are cooked and swapped", platform::PathToUtf8(Content));
+}
+
+void Runtime::UpdateAssetRecook() {
+    if (Self->Recooker == nullptr || !Self->Recooker->Update() ||
+        std::ranges::contains(Self->WatchedManifestLogicalPaths, GameAssetManifestPath)) {
+        return;
+    }
+    // The game's first cooked asset: no manifest was there to watch.
+    if (const core::Result<void> Loaded = LoadAssetManifest(GameAssetManifestPath); !Loaded) {
+        PLANA_LOG_WARN("The game's cooked assets do not load: {}", Loaded.error().Message);
+    }
 }
 
 core::Result<core::Json> Runtime::ReadUiScreenFile(std::string_view Path) {

@@ -372,6 +372,7 @@ core::Json Runtime::Inspect() const {
              {"shader_hot_reloads_applied", Self->Stats.ShaderHotReloadsApplied},
              {"shader_files_watched", Self->ShaderWatcher.GetWatchedCount()},
          }},
+        {"asset_recook", Self->Recooker != nullptr ? Self->Recooker->Inspect() : core::Json()},
         {"job_system", core::Json{{"frame", Self->Jobs.Inspect()}, {"background", Self->BackgroundJobs.Inspect()}}},
         {"platform", Self->PlatformLayer.Inspect()},
         {"vfs", Self->Vfs.Inspect()},

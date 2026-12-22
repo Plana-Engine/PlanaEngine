@@ -75,8 +75,15 @@ namespace {
 }
 
 struct ColliderMeshGeometry {
+    asset::MeshLease Lease;
     std::vector<core::Vec3> Positions;
     std::vector<u32> Indices;
+};
+
+struct ColliderShape {
+    JPH::RefConst<JPH::Shape> Shape;
+    asset::MeshLease Mesh;
+    bool Ready = true;
 };
 
 [[nodiscard]] bool LoadColliderMeshGeometry(
@@ -99,8 +106,8 @@ struct ColliderMeshGeometry {
     if (Sim.Assets == nullptr) {
         return false;
     }
-    const asset::MeshLease Lease = Sim.Assets->LoadMeshSync(MeshAssetPath);
-    const asset::MeshAssetPtr MeshData = Sim.Assets->GetMesh(Lease.Get());
+    OutGeometry.Lease = Sim.Assets->LoadMeshSync(MeshAssetPath);
+    const asset::MeshAssetPtr MeshData = Sim.Assets->GetMesh(OutGeometry.Lease.Get());
     bool Loaded = false;
     if (MeshData != nullptr && !MeshData->Vertices.empty()) {
         Loaded = true;
@@ -119,19 +126,17 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
     }
 }
 
-[[nodiscard]] JPH::RefConst<JPH::Shape> BuildMeshColliderShape(
+[[nodiscard]] ColliderShape BuildMeshColliderShape(
     JoltSimulationState& Sim,
     const ColliderComponent& Collider,
     const core::Vec3& AbsoluteScale,
     BodyMotionKind MotionKind,
-    const SurfacePhysicsMaterial* MaterialPtr,
-    bool& OutMeshLoaded
+    const SurfacePhysicsMaterial* MaterialPtr
 ) {
     ColliderMeshGeometry Geometry;
-    OutMeshLoaded = LoadColliderMeshGeometry(Sim, Collider.MeshAssetPath.GetPath(), Geometry);
-    if (!OutMeshLoaded) {
+    if (!LoadColliderMeshGeometry(Sim, Collider.MeshAssetPath.GetPath(), Geometry)) {
         WarnColliderOnce(Sim, Collider.MeshAssetPath.GetPath(), "could not be loaded; using a box collider");
-        return {};
+        return ColliderShape{.Ready = !Collider.MeshAssetPath.IsSet()};
     }
     const bool WantsTriangleMesh = Collider.Shape == ColliderShapeKind::StaticTriangleMesh;
     if (WantsTriangleMesh && MotionKind != BodyMotionKind::Static) {
@@ -182,9 +187,9 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
                 Collider.MeshAssetPath.GetPath(),
                 std::format("failed as a triangle mesh ({}); using a box collider", Result.GetError().c_str())
             );
-            return {};
+            return ColliderShape{.Mesh = std::move(Geometry.Lease)};
         }
-        return Result.Get();
+        return ColliderShape{.Shape = Result.Get(), .Mesh = std::move(Geometry.Lease)};
     }
 
     JPH::Array<JPH::Vec3> HullPoints;
@@ -204,9 +209,9 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
             Collider.MeshAssetPath.GetPath(),
             std::format("failed as a convex hull ({}); using a box collider", Result.GetError().c_str())
         );
-        return {};
+        return ColliderShape{.Mesh = std::move(Geometry.Lease)};
     }
-    return Result.Get();
+    return ColliderShape{.Shape = Result.Get(), .Mesh = std::move(Geometry.Lease)};
 }
 
 [[nodiscard]] auto ShapeInputs(const ColliderComponent& Collider) {
@@ -222,16 +227,12 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
     );
 }
 
-[[nodiscard]] JPH::RefConst<JPH::Shape> BuildJoltShape(
+[[nodiscard]] ColliderShape BuildJoltShape(
     JoltSimulationState& Sim,
     const ColliderComponent& Collider,
     const core::Vec3& RawScale,
-    BodyMotionKind MotionKind,
-    bool* OutUsedMeshAsset = nullptr
+    BodyMotionKind MotionKind
 ) {
-    if (OutUsedMeshAsset != nullptr) {
-        *OutUsedMeshAsset = true;
-    }
     const core::Vec3 AbsoluteScale{
         std::max(0.001f, std::abs(RawScale.x)),
         std::max(0.001f, std::abs(RawScale.y)),
@@ -244,7 +245,7 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
         (RawSurfIndex < Sim.JoltMaterials.size()) ? RawSurfIndex : static_cast<usize>(SurfaceType::Default);
     const SurfacePhysicsMaterial* MaterialPtr = Sim.JoltMaterials[SurfIndex].GetPtr();
 
-    JPH::RefConst<JPH::Shape> BaseShape;
+    ColliderShape Built;
 
     switch (Collider.Shape) {
         case ColliderShapeKind::Sphere: {
@@ -252,7 +253,7 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
             JPH::SphereShapeSettings Settings(Radius, MaterialPtr);
             auto Result = Settings.Create();
             if (Result.IsValid()) {
-                BaseShape = Result.Get();
+                Built.Shape = Result.Get();
             }
             break;
         }
@@ -262,7 +263,7 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
             JPH::CapsuleShapeSettings Settings(HalfHeight, Radius, MaterialPtr);
             auto Result = Settings.Create();
             if (Result.IsValid()) {
-                BaseShape = Result.Get();
+                Built.Shape = Result.Get();
             }
             break;
         }
@@ -273,31 +274,27 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
             JPH::CylinderShapeSettings Settings(HalfHeight, Radius, ConvexRadius, MaterialPtr);
             auto Result = Settings.Create();
             if (Result.IsValid()) {
-                BaseShape = Result.Get();
+                Built.Shape = Result.Get();
             }
             break;
         }
         case ColliderShapeKind::ConvexHull:
         case ColliderShapeKind::StaticTriangleMesh: {
-            bool MeshLoaded = false;
-            BaseShape = BuildMeshColliderShape(Sim, Collider, AbsoluteScale, MotionKind, MaterialPtr, MeshLoaded);
-            if (!MeshLoaded && Collider.MeshAssetPath.IsSet() && OutUsedMeshAsset != nullptr) {
-                *OutUsedMeshAsset = false;
-            }
+            Built = BuildMeshColliderShape(Sim, Collider, AbsoluteScale, MotionKind, MaterialPtr);
             break;
         }
         case ColliderShapeKind::Box:
             break;
     }
 
-    if (BaseShape == nullptr) {
+    if (Built.Shape == nullptr) {
         const core::Vec3 ScaledHalf = glm::max(glm::abs(Collider.HalfExtentsM) * AbsoluteScale, core::Vec3{0.01f});
         const f32 MinAxis = std::min({ScaledHalf.x, ScaledHalf.y, ScaledHalf.z});
         const f32 ConvexRadius = std::min(0.05f, MinAxis * 0.45f);
         JPH::BoxShapeSettings BoxSettings(ToJoltVec3(ScaledHalf), ConvexRadius, MaterialPtr);
         auto Result = BoxSettings.Create();
         PLANA_VERIFY(Result.IsValid(), "Failed to create fallback Jolt BoxShape");
-        BaseShape = Result.Get();
+        Built.Shape = Result.Get();
     }
 
     const bool HasOffset = glm::dot(Collider.LocalOffsetM, Collider.LocalOffsetM) > 1e-8f;
@@ -307,14 +304,14 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
         JPH::RotatedTranslatedShapeSettings OffsetSettings(
             ToJoltVec3(ScaledOffset),
             ToJoltQuat(Collider.LocalRotation),
-            BaseShape
+            Built.Shape
         );
         auto OffsetResult = OffsetSettings.Create();
         if (OffsetResult.IsValid()) {
-            return OffsetResult.Get();
+            Built.Shape = OffsetResult.Get();
         }
     }
-    return BaseShape;
+    return Built;
 }
 
 }  // namespace
@@ -439,13 +436,12 @@ void DestroyStandaloneBody(PhysicsWorld::ImplState& State, world::EntityId Entit
 ) {
     JoltSimulationState& Sim = *State.Sim;
     const auto& RigidBody = Applied.Body;
-    bool UsedMesh = true;
-    JPH::RefConst<JPH::Shape> Shape = BuildJoltShape(Sim, Collider, Transform.Scale, RigidBody.MotionKind, &UsedMesh);
+    ColliderShape Built = BuildJoltShape(Sim, Collider, Transform.Scale, RigidBody.MotionKind);
     const auto BroadPhase =
         RigidBody.MotionKind == BodyMotionKind::Static ? BroadPhaseLayers::NonMoving : BroadPhaseLayers::Moving;
 
     JPH::BodyCreationSettings Settings(
-        Shape,
+        Built.Shape,
         ToJoltRVec3(Transform.Position),
         ToJoltQuat(Transform.Rotation),
         ToJoltMotionType(RigidBody.MotionKind),
@@ -486,7 +482,8 @@ void DestroyStandaloneBody(PhysicsWorld::ImplState& State, world::EntityId Entit
             .Surface = Collider.Surface,
             .IsSensor = IsSensor,
             .Owner = BodyOwnerKind::StandaloneCollider,
-            .ShapeReady = UsedMesh,
+            .ShapeReady = Built.Ready,
+            .ShapeMesh = std::move(Built.Mesh),
             .LastCollider = Collider,
             .LastSettings = Applied,
             .LastPosition = Transform.Position,
@@ -706,14 +703,15 @@ bool SyncStandaloneCollider(
 
     TrackedBodyRecord& Record = ExistingIt->second;
 
-    const bool ShapeChanged = !Record.ShapeReady || Record.LastScale != Transform.Scale ||
+    const bool MeshSwapped = Record.ShapeMesh.IsValid() &&
+        Sim.Assets->GetMeshState(Record.ShapeMesh.Get()) == asset::AssetLoadState::Unloaded;
+    const bool ShapeChanged = !Record.ShapeReady || MeshSwapped || Record.LastScale != Transform.Scale ||
         ShapeInputs(Record.LastCollider) != ShapeInputs(Collider);
     if (ShapeChanged) {
-        bool UsedMesh = true;
-        JPH::RefConst<JPH::Shape> UpdatedShape =
-            BuildJoltShape(Sim, Collider, Transform.Scale, Applied.Body.MotionKind, &UsedMesh);
-        BodyInterface.SetShape(Record.BodyId, UpdatedShape, false, JPH::EActivation::Activate);
-        Record.ShapeReady = UsedMesh;
+        ColliderShape Built = BuildJoltShape(Sim, Collider, Transform.Scale, Applied.Body.MotionKind);
+        BodyInterface.SetShape(Record.BodyId, Built.Shape, false, JPH::EActivation::Activate);
+        Record.ShapeReady = Built.Ready;
+        Record.ShapeMesh = std::move(Built.Mesh);
         Record.LastCollider = Collider;
         Record.LastScale = Transform.Scale;
         Record.Surface = Collider.Surface;

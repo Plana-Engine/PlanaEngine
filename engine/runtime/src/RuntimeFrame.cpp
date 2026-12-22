@@ -230,6 +230,7 @@ void Runtime::PollHotReloadIfDue() {
         return;
     }
     Self->HotReloadPollTimer.Reset();
+    UpdateAssetRecook();
     const u32 Reloaded = PollHotReload() + PollShaderHotReload();
     if (!Self->FullReloadRequested) {
         return;

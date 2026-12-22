@@ -294,6 +294,8 @@ struct UiFrameOptions {
     u32 DisplayHeightPixels = 0;
     UiSafeArea SafeArea{};
     UiWorldView WorldView{};
+    // Images are resolved again when this changes, because a swapped image has a new texture.
+    u64 ImageRevision = 0;
 };
 
 class UiWorld {

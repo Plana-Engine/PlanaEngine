@@ -134,7 +134,8 @@ struct CachedGpuTexture {
     rhi::TextureHandle GpuTexture{};
     u32 BindlessIndex = rhi::Device::InvalidBindlessIndex;
     bool IsCubemap = false;
-    bool Uploaded = false;
+    // The CPU asset the GPU copy came from; another one in CpuLease means the asset was swapped.
+    asset::TextureAssetHandle UploadedFrom{};
     u64 LastUseMark = 0;
     bool FailureLogged = false;
 };
@@ -201,7 +202,8 @@ struct CachedGpuMesh {
     std::vector<std::string> MaterialSlotPaths;
     std::vector<std::string> MorphTargetNames;
     std::vector<f32> DefaultMorphWeights;
-    bool Uploaded = false;
+    // The CPU asset the GPU copy came from; another one in CpuLease means the asset was swapped.
+    asset::MeshAssetHandle UploadedFrom{};
     u64 LastUseMark = 0;
 };
 
@@ -299,9 +301,6 @@ struct GpuAssetCache::ImplState {
     void RetireMaterialSlot(const CachedGpuMaterial& Material);
 
     void RetireTextureResources(const CachedGpuTexture& Texture);
-
-    template <typename MeshPredicate, typename MaterialPredicate, typename TexturePredicate>
-    u32 RetireWhere(MeshPredicate RetireMesh, MaterialPredicate RetireMaterial, TexturePredicate RetireTexture);
 
     void DrainCompletedArenaFrees();
 

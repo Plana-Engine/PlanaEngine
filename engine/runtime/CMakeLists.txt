@@ -1,5 +1,7 @@
 add_compile_definitions(PLANA_LOG_CATEGORY=Runtime)
 add_library(plana_runtime STATIC
+    src/AssetCooking.cpp
+    src/AssetRecooker.cpp
     src/AudioSystems.cpp
     src/FrameHistory.cpp
     src/GameLibrary.cpp

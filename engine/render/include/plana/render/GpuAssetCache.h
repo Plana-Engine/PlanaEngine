@@ -117,8 +117,6 @@ public:
 
     void SyncMaterialBuffer();
 
-    u32 EvictUnreferenced(const asset::AssetManager& Assets);
-
     void MarkAllUnused();
     u32 ReleaseUnused(std::span<const std::string> ReferencedPaths);
 

@@ -7,6 +7,7 @@
 #include <utility>
 #include <vector>
 
+#include "plana/asset/AssetManager.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/platform/FileSystem.h"
@@ -419,7 +420,12 @@ void EditorShell::Update(f64 DeltaSec, u32 Width, u32 Height) {
         Scale->ReferenceHeightPixels = static_cast<f32>(std::max(Height, 1u));
     }
     if (!Ui.Update(
-            ui::UiFrameOptions{.DeltaSec = DeltaSec, .DisplayWidthPixels = Width, .DisplayHeightPixels = Height}
+            ui::UiFrameOptions{
+                .DeltaSec = DeltaSec,
+                .DisplayWidthPixels = Width,
+                .DisplayHeightPixels = Height,
+                .ImageRevision = Self->Engine->GetAssetManager().GetManifestRevision()
+            }
         )) {
         return;
     }

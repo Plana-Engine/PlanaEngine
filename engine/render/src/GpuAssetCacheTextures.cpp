@@ -81,13 +81,14 @@ u32 GpuAssetCache::ImplState::ResolveTextureBindless(
         Assets.Wait(Entry.CpuLease.Get());
     }
 
-    if (Entry.Uploaded && Entry.BindlessIndex != rhi::Device::InvalidBindlessIndex) {
-        return Entry.BindlessIndex;
+    const u32 Current = Entry.UploadedFrom.IsValid() ? Entry.BindlessIndex : FallbackBindless;
+    if (Entry.UploadedFrom.IsValid() && Entry.UploadedFrom == Entry.CpuLease.Get()) {
+        return Current;
     }
 
     const asset::TextureAssetPtr CpuTexture = Assets.GetTexture(Entry.CpuLease.Get());
     if (!CpuTexture || CpuTexture->Mips.empty()) {
-        return FallbackBindless;
+        return Current;
     }
 
     usize TotalBytes = 0;
@@ -95,12 +96,12 @@ u32 GpuAssetCache::ImplState::ResolveTextureBindless(
         TotalBytes += Mip.Pixels.size();
     }
     if (!CanAffordUpload(TotalBytes, WaitIfLoading)) {
-        return FallbackBindless;
+        return Current;
     }
     const rhi::Format GpuFormat = ToRhiTextureFormat(CpuTexture->Header.PixelFormat);
     if (GpuFormat == rhi::Format::Undefined) {
         LogTextureFallback(Entry, Key, "its pixel format cannot be uploaded");
-        return FallbackBindless;
+        return Current;
     }
 
     const rhi::TextureHandle GpuTexture = Device->CreateTexture(
@@ -118,7 +119,7 @@ u32 GpuAssetCache::ImplState::ResolveTextureBindless(
     );
     if (!GpuTexture.IsValid()) {
         LogTextureFallback(Entry, Key, "creating the GPU texture failed");
-        return FallbackBindless;
+        return Current;
     }
 
     std::vector<rhi::TextureUploadSlice> Slices;
@@ -137,7 +138,7 @@ u32 GpuAssetCache::ImplState::ResolveTextureBindless(
     if (!Device->UploadTextureSubresources(GpuTexture, Slices, rhi::ResourceState::ShaderRead)) {
         Device->DestroyTexture(GpuTexture);
         LogTextureFallback(Entry, Key, "uploading its mips failed (size does not match the format?)");
-        return FallbackBindless;
+        return Current;
     }
 
     const bool IsCube = (CpuTexture->Header.IsCubemap != 0);
@@ -146,13 +147,14 @@ u32 GpuAssetCache::ImplState::ResolveTextureBindless(
     if (BoundSlot == rhi::Device::InvalidBindlessIndex) {
         Device->DestroyTexture(GpuTexture);
         LogTextureFallback(Entry, Key, "no free bindless texture slot");
-        return FallbackBindless;
+        return Current;
     }
 
+    RetireTextureResources(Entry);
     Entry.GpuTexture = GpuTexture;
     Entry.IsCubemap = IsCube;
     Entry.BindlessIndex = BoundSlot;
-    Entry.Uploaded = true;
+    Entry.UploadedFrom = Entry.CpuLease.Get();
     FrameUploadedBytes += TotalBytes;
     TotalUploadedBytes += TotalBytes;
     return Entry.BindlessIndex;

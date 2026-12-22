@@ -665,8 +665,8 @@ void EditorCommandRegistry::AddEngineAndMaterialCommands(std::vector<EditorComma
             .Description =
                 "Write a material's material_patch changes into the file it is cooked from: a model material "
                 "goes into the model's .cook.json as a rule matching its glTF name (placed last so it "
-                "wins), a material instance into its .material.json. The live look stays; the next build "
-                "cooks the file. Save only when the user asks",
+                "wins), a material instance into its .material.json. The live look stays; a game's "
+                "file is cooked again right away, an engine file by the next build. Save only when the user asks",
             .InputSchema = MaterialSaveParams::DescribeType().BuildJsonSchema(),
         }
     );
