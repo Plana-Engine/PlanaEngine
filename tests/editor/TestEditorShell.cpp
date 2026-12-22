@@ -417,42 +417,6 @@ TEST_CASE("plana::editor play options drop-down changes the play speed", "[edito
     CHECK(Test.Engine.GetPlaySpeed() > 1.0);
 }
 
-TEST_CASE("plana::editor Activity lists only the AI's edits and reverts one", "[editor][shell]") {
-    ShellTestEditor Test;
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
-    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
-    world::World& World = Test.Engine.GetWorld();
-    const world::EntityId Probe = World.Spawn("history_probe");
-    World.AddOrReplace<world::TransformComponent>(Probe);
-    const std::string Uuid = World.GetUuid(Probe).ToString();
-    const auto MoveTo = [&](f64 X, const agent::EditSource& Source) {
-        const core::Json Params{{"uuid", Uuid}, {"components", {{"Transform", {{"position", {X, 0.0, 0.0}}}}}}};
-        REQUIRE(Test.Commands.Invoke("entity_patch", Params, Source).has_value());
-    };
-    const auto X = [&] {
-        return World.Get<world::TransformComponent>(Probe).Position.X;
-    };
-    const agent::EditSource Chat = agent::EditSource::Agent("chat");
-    MoveTo(1.0, agent::EditSource::Human());
-    MoveTo(2.0, Chat);
-    MoveTo(3.0, agent::EditSource::Human());
-    REQUIRE(Test.Engine.StepFrames(2) == 2);
-
-    // Activity lists only the AI's step; Diff opens its changed field, Revert takes back only it.
-    Test.Click(ShellTestEditor::Center(Test.Node("tab_activity")));
-    REQUIRE(Test.Engine.StepFrames(2) == 2);
-    CHECK_FALSE(Test.Session.FindShellNode("change_what").has_value());
-    Test.Click(ShellTestEditor::Center(Test.Node("activity_diff")));
-    REQUIRE(Test.Engine.StepFrames(2) == 2);
-    CHECK(Test.Session.FindShellNode("change_what").has_value());
-    Test.Click(ShellTestEditor::Center(Test.Node("activity_revert")));
-    REQUIRE(Test.Engine.StepFrames(2) == 2);
-    CHECK(X() == 1.0);
-    CHECK(Test.Commands.GetUndoStack().GetSteps().back().GetSource() == agent::EditSource::Human());
-}
-
 TEST_CASE("plana::editor shell tabs switch pages and splitters resize regions", "[editor][shell]") {
     ShellTestEditor Test;
     if (!Test.Started) {
@@ -512,7 +476,7 @@ TEST_CASE("plana::editor bottom panel hides and the status bar buttons bring it 
     Test.Click(ShellTestEditor::Center(Test.Node("status_ai_chat")));
     REQUIRE(Test.Engine.StepFrames(1) == 1);
     CHECK(Test.Session.FindShellNode("page_ai_chat").has_value());
-    for (const std::string_view Page : {"activity", "timeline"}) {
+    for (const std::string_view Page : {"changes", "timeline"}) {
         Test.Click(ShellTestEditor::Center(Test.Node("bottom_hide")));
         REQUIRE(Test.Engine.StepFrames(1) == 1);
         Test.Click(ShellTestEditor::Center(Test.Node(std::format("status_{}", Page))));
