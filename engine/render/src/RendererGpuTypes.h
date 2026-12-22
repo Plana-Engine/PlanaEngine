@@ -269,7 +269,9 @@ struct GpuOcclusionCullParams {
     u32 Reserved0 = 0;
     core::Vec2 DepthSize{1.0f, 1.0f};
     std::array<u32, 2> DepthPyramidBaseSize{1u, 1u};
-    std::array<u32, 4> Slots{};
+    u32 FirstEarlyView = 0;
+    u32 FirstLateView = 0;
+    std::array<u32, 2> Reserved1{};
     std::array<u32, 16> DepthPyramidLevelOffsets{};
 };
 static_assert(sizeof(GpuOcclusionCullParams) == 272, "GpuOcclusionCullParams must be 272 bytes");
