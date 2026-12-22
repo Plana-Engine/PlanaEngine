@@ -483,8 +483,30 @@ void EditorCommandRegistry::AddSceneCommands(std::vector<EditorCommand>& Table) 
             "saves a copy. Edits inside a prefab "
             "instance (entity_patch shows 'prefab_instance') are saved into that prefab file instead, "
             "and every live instance takes them; 'prefabs' lists the files with their instance counts. "
+            "'uuids' saves only the changes of those entities (scene_changes lists them) and of the "
+            "entities the file needs with them; the rest stay unsaved. "
             "Save only when the user asks or at the end of a headless batch job",
             SceneSaveParams::DescribeType().BuildJsonSchema()
+        )
+    );
+
+    Table.push_back(
+        MakeCommand<EditorCommandKind::Query, SceneChangesParams, &EditorCommandRegistry::HandleSceneChanges>(
+            "scene_changes",
+            "List what scene_save would write: each new, deleted or changed entity, its changed "
+            "component.field names and who made each change last (person or agent; left out when that "
+            "edit is no longer in edit_history)",
+            SceneChangesParams::DescribeType().BuildJsonSchema()
+        )
+    );
+    Table.push_back(
+        MakeCommand<EditorCommandKind::Edit, SceneDiscardParams, &EditorCommandRegistry::HandleSceneDiscard>(
+            "scene_discard",
+            "Put entities back as the scene file has them and drop their unsaved changes: changed fields "
+            "go back, new entities go away, deleted ones return (with what was deleted with them). "
+            "scene_changes lists what can be discarded; edit_undo brings the changes back. Discard the "
+            "person's changes only when they ask",
+            SceneDiscardParams::DescribeType().BuildJsonSchema()
         )
     );
 

@@ -3,8 +3,10 @@
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
 #include <fstream>
+#include <map>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "TestConsoleSilence.h"
@@ -376,4 +378,146 @@ TEST_CASE("Taking an entity off its parent moves its world pose in the same edit
     CHECK(GlobalX() == 0.0);
     (void)Yard.Run("edit_undo", core::Json::MakeObject(), Yard.Person);
     CHECK(GlobalX() == 5.0);
+}
+
+TEST_CASE("scene_changes lists each unsaved change and who made it", "[agent][undo][scene_changes]") {
+    YardEditor Yard;
+    CHECK(Yard.Run("scene_changes", core::Json::MakeObject(), Yard.Person)["entities"].IsEmpty());
+    Yard.Move(PostUuid, 1.0, Yard.Person);
+    (void)Yard.Run("entity_patch", {{"uuid", PostUuid}, {"set_name", "Pole"}}, Yard.Chat);
+    (void)Yard.Run("entity_despawn", {{"uuid", LampUuid}}, Yard.Person);
+    const core::Json Fence = Yard.Run("entity_spawn", {{"name", "Fence"}}, Yard.Chat);
+
+    const core::Json Listed = Yard.Run("scene_changes", core::Json::MakeObject(), Yard.Chat);
+    CHECK(Listed["scene_path"] == ScenePath);
+    std::map<std::string, core::Json> ByName;
+    for (const core::Json& Entity : Listed["entities"].Elements()) {
+        ByName.emplace(Entity.StringOr("name"), Entity);
+    }
+    REQUIRE(ByName.size() == 3u);
+    CHECK(ByName.at("Pole")["state"] == "changed");
+    CHECK(
+        ByName.at("Pole")["changes"] ==
+        core::Json{{{"what", "name"}, {"by", "agent"}}, {{"what", "Transform.position"}, {"by", "person"}}}
+    );
+    CHECK(ByName.at("Lamp")["state"] == "deleted");
+    CHECK(ByName.at("Lamp")["changes"][0]["by"] == "person");
+    CHECK(ByName.at("Fence")["state"] == "new");
+    CHECK(ByName.at("Fence")["changes"][0]["by"] == "agent");
+}
+
+TEST_CASE("scene_save with uuids saves only those entities and what the file needs with them", "[agent][undo]") {
+    YardEditor Yard;
+    const auto Saved = [&Yard] {
+        std::map<std::string, core::Json> Entries;
+        const core::Json File = test::ReadJsonFile(Yard.GameRoot.Path / "scenes" / "yard.scene.json");
+        for (const core::Json& Entry : File["entities"].Elements()) {
+            Entries.emplace(Entry.StringOr("name"), Entry);
+        }
+        return Entries;
+    };
+    SECTION("the other changes stay unsaved") {
+        Yard.Move(PostUuid, 1.0, Yard.Person);
+        Yard.Move(LampUuid, 2.0, Yard.Person);
+        (void)Yard.Run("scene_save", {{"uuids", {PostUuid}}}, Yard.Person);
+        CHECK(Saved().at("Post")["components"]["Transform"]["position"] == core::Json{1.0, 0.0, 0.0});
+        CHECK(Saved().at("Lamp")["components"]["Transform"]["position"] == core::Json{0.0, 2.0, 0.0});
+        const core::Json Left = Yard.Run("scene_changes", core::Json::MakeObject(), Yard.Person);
+        REQUIRE(Left["entities"].Size() == 1u);
+        CHECK(Left["entities"][0]["uuid"] == LampUuid);
+        CHECK(Yard.GetX(LampUuid) == 2.0);
+
+        // Undoing the saved change makes it an unsaved one again and leaves the lamp's alone.
+        (void)Yard.Run("edit_undo", core::Json::MakeObject(), Yard.Person);
+        (void)Yard.Run("edit_undo", core::Json::MakeObject(), Yard.Person);
+        CHECK(Yard.GetX(PostUuid) == 0.0);
+        (void)Yard.Run("scene_save", core::Json::MakeObject(), Yard.Person);
+        // A field at its default is left out of the file.
+        CHECK_FALSE(Saved().at("Post")["components"]["Transform"].Contains("position"));
+    }
+    SECTION("a new entity takes the new entity it is under") {
+        const core::Json Fence = Yard.Run("entity_spawn", {{"name", "Fence"}}, Yard.Person);
+        const core::Json Hinge = Yard.Run(
+            "entity_spawn",
+            {{"name", "Hinge"}, {"components", {{"ChildOf", {{"parent", Fence["uuid"]}}}}}},
+            Yard.Person
+        );
+        const core::Json Gate = Yard.Run("entity_spawn", {{"name", "Gate"}}, Yard.Person);
+        const core::Json Done = Yard.Run("scene_save", {{"uuids", {Hinge["uuid"]}}}, Yard.Person);
+        CHECK(Done["edited_entities"] == 2u);
+        CHECK(Saved().contains("Fence"));
+        CHECK(Saved().contains("Hinge"));
+        CHECK_FALSE(Saved().contains("Gate"));
+    }
+    SECTION("a deleted entity takes what was deleted under it") {
+        (void)Yard.Run("entity_despawn", {{"uuid", PostUuid}}, Yard.Person);
+        (void)Yard.Run("scene_save", {{"uuids", {PostUuid}}}, Yard.Person);
+        CHECK(Saved().empty());
+        CHECK(Yard.Engine.GetSceneEdits().IsEmpty());
+    }
+    SECTION("an entity without a change, and uuids with a path, are refused") {
+        CHECK(Yard.RefusalOf("scene_save", {{"uuids", {PostUuid}}}, Yard.Person).contains("scene_changes"));
+        Yard.Move(PostUuid, 1.0, Yard.Person);
+        CHECK(Yard.RefusalOf("scene_save", {{"uuids", {PostUuid}}, {"path", ScenePath}}, Yard.Person)
+                  .contains("leave out"));
+    }
+}
+
+TEST_CASE(
+    "scene_discard puts entities back as the scene file has them, and undo brings the change back",
+    "[agent][undo]"
+) {
+    YardEditor Yard;
+    const core::Json AsInFile = Yard.Capture();
+    std::vector<const char*> Picked;
+    SECTION("changed, added and removed fields and the name") {
+        Yard.Move(LampUuid, 4.0, Yard.Chat);
+        (void)Yard.Run(
+            "entity_patch",
+            {{"uuid", LampUuid},
+             {"set_name", "Lantern"},
+             {"components", {{"Tag", {{"tag", "light"}}}}},
+             {"remove_components", {"PointLight"}}},
+            Yard.Chat
+        );
+        Picked = {LampUuid};
+    }
+    SECTION("a deleted parent returns with its children") {
+        (void)Yard.Run("entity_despawn", {{"uuid", PostUuid}}, Yard.Person);
+        Picked = {PostUuid};
+    }
+    SECTION("a deleted child returns with its parent") {
+        (void)Yard.Run("entity_despawn", {{"uuid", PostUuid}}, Yard.Person);
+        Picked = {LampUuid};
+    }
+    SECTION("a file entity moved under a new one goes back to its own parent") {
+        constexpr const char* FenceUuid = "018f3a10-0000-4000-8000-0000000000d3";
+        (void)Yard.Run("entity_spawn", {{"name", "Fence"}, {"uuid", FenceUuid}}, Yard.Person);
+        (void)Yard.Run(
+            "entity_patch",
+            {{"uuid", LampUuid}, {"components", {{"ChildOf", {{"parent", FenceUuid}}}}}},
+            Yard.Person
+        );
+        Picked = {FenceUuid};
+    }
+    const core::Json Edited = Yard.Capture();
+    core::Json Uuids = core::Json::MakeArray();
+    for (const char* const Uuid : Picked) {
+        Uuids.PushBack(Uuid);
+    }
+    (void)Yard.Run("scene_discard", {{"uuids", std::move(Uuids)}}, Yard.Person);
+    CHECK(Yard.Capture() == AsInFile);
+    CHECK(Yard.Engine.GetSceneEdits().IsEmpty());
+    (void)Yard.Run("edit_undo", core::Json::MakeObject(), Yard.Person);
+    CHECK(Yard.Capture() == Edited);
+}
+
+TEST_CASE("Discarding one entity keeps the changes of the others", "[agent][undo]") {
+    YardEditor Yard;
+    Yard.Move(PostUuid, 1.0, Yard.Person);
+    Yard.Move(LampUuid, 2.0, Yard.Person);
+    (void)Yard.Run("scene_discard", {{"uuids", {PostUuid}}}, Yard.Person);
+    CHECK(Yard.GetX(PostUuid) == 0.0);
+    CHECK(Yard.GetX(LampUuid) == 2.0);
+    CHECK(Yard.Engine.GetSceneEdits().GetEntityCount() == 1u);
 }

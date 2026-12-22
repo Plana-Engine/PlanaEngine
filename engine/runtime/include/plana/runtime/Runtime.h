@@ -263,8 +263,13 @@ public:
     [[nodiscard]] core::Result<void> SaveScene(
         std::string_view LogicalOrPhysicalPath,
         std::vector<core::Uuid>* OutSkipped = nullptr,
-        std::vector<world::PrefabPatchBack>* OutPrefabs = nullptr
+        std::vector<world::PrefabPatchBack>* OutPrefabs = nullptr,
+        std::span<const core::Uuid> OnlyEntities = {}
     );
+    // The scene as its file has it now, without the unsaved edits; empty when no file is loaded.
+    [[nodiscard]] core::Result<void> ReadSavedScene(world::World& Out) const;
+    // OnlyEntities and the edits SaveScene has to save with them.
+    [[nodiscard]] core::Result<std::vector<core::Uuid>> ListSavedWith(std::span<const core::Uuid> OnlyEntities) const;
     [[nodiscard]] world::SceneEditSet& GetSceneEdits() noexcept;
     [[nodiscard]] const world::SceneEditSet& GetSceneEdits() const noexcept;
     [[nodiscard]] u64 GetSceneGeneration() const noexcept;
@@ -385,6 +390,8 @@ private:
     [[nodiscard]] core::Result<void> RegisterEngineSystems();
     [[nodiscard]] core::Result<void> PrepareWorld();
     [[nodiscard]] core::Result<core::Json> SaveFastRestart() const;
+    [[nodiscard]] core::Result<core::Json> ReadLoadedSceneFile() const;
+    [[nodiscard]] core::Result<void> ReapplyInstanceEdits(const core::Json& InstanceEdits);
     [[nodiscard]] core::Result<std::vector<std::string>> RestoreFastRestart(core::Json Root, std::string_view Source);
     void HandleUiInput(platform::InputFrame& Input);
     void UpdateInputPrompts(const platform::InputFrame& Input);

@@ -1,5 +1,6 @@
 #include "WorldEditor.h"
 
+#include <algorithm>
 #include <array>
 #include <filesystem>
 #include <format>
@@ -114,6 +115,10 @@ const world::World& WorldEditor::GetWorld() const noexcept {
     return TargetRuntime.GetWorld();
 }
 
+const world::SceneEditSet& WorldEditor::GetSceneEdits() const noexcept {
+    return std::as_const(TargetRuntime).GetSceneEdits();
+}
+
 world::World& WorldEditor::MutableWorld() const noexcept {
     return TargetRuntime.GetWorld();
 }
@@ -173,7 +178,11 @@ void WorldEditor::RecordSpawned(UndoStep& Step, world::EntityId Entity) {
 
 void WorldEditor::RecordDestroyed(UndoStep& Step, world::EntityId Entity) {
     Step.BeforeEntityDestroyed(GetWorld(), Entity);
-    TargetRuntime.GetSceneEdits().RecordDestroyed(GetWorld().GetUuid(Entity));
+    const auto* const Name = GetWorld().TryGet<world::NameComponent>(Entity);
+    TargetRuntime.GetSceneEdits().RecordDestroyed(
+        GetWorld().GetUuid(Entity),
+        Name != nullptr ? std::string_view(Name->Name) : std::string_view{}
+    );
 }
 
 core::Result<world::EntityId> WorldEditor::Spawn(
@@ -322,6 +331,162 @@ core::Result<std::vector<core::Uuid>> WorldEditor::Despawn(world::EntityId Root)
     }
     (void)TargetWorld.Despawn(Root);
     return Removed;
+}
+
+std::vector<core::Uuid> WorldEditor::ListDiscardedWith(
+    const world::World& Saved,
+    std::span<const core::Uuid> Picked
+) const {
+    const world::World& SourceWorld = GetWorld();
+    const world::SceneEditSet& SceneEdits = TargetRuntime.GetSceneEdits();
+    std::vector<core::Uuid> Discarded;
+    const auto Add = [&](const core::Uuid& Id) {
+        const bool Listed = std::ranges::any_of(Discarded, [&Id](const core::Uuid& Other) {
+            return Other == Id;
+        });
+        if (!Listed && SceneEdits.FindEntityEdits(Id) != nullptr) {
+            Discarded.push_back(Id);
+        }
+    };
+    const auto AddIfDestroyed = [&](const core::Uuid& Id) {
+        if (const auto* const Edits = SceneEdits.FindEntityEdits(Id); Edits != nullptr && Edits->Destroyed) {
+            Add(Id);
+        }
+    };
+    for (const core::Uuid& Id : Picked) {
+        Add(Id);
+    }
+    usize Visited = 0;
+    while (Visited < Discarded.size()) {
+        const core::Uuid Id = Discarded[Visited];
+        ++Visited;
+        const world::SceneEditSet::EntityEdits& Edits = *SceneEdits.FindEntityEdits(Id);
+        if (const world::EntityId Entity = SourceWorld.FindEntityByUuid(Id); Edits.Spawned && Entity.IsValid()) {
+            for (const world::EntityId Member : SourceWorld.CollectWithDescendants(Entity)) {
+                Add(SourceWorld.GetUuid(Member));
+            }
+        }
+        const world::EntityId InFile = Saved.FindEntityByUuid(Id);
+        if (!InFile.IsValid()) {
+            continue;
+        }
+        if (const auto* const ChildOf = Saved.TryGet<world::ChildOfComponent>(InFile)) {
+            AddIfDestroyed(ChildOf->Parent.Id);
+        }
+        if (Edits.Destroyed || Edits.ReplacesFileEntry) {
+            for (const world::EntityId Member : Saved.CollectWithDescendants(InFile)) {
+                AddIfDestroyed(Saved.GetUuid(Member));
+            }
+        }
+    }
+    return Discarded;
+}
+
+core::Result<void> WorldEditor::RestoreSavedFields(
+    UndoStep& Step,
+    const world::World& Saved,
+    world::EntityId Entity,
+    const world::SceneEditSet::EntityEdits& Edits
+) {
+    world::World& TargetWorld = MutableWorld();
+    const world::EntityId InFile = Saved.FindEntityByUuid(TargetWorld.GetUuid(Entity));
+    const core::Json Whole = Saved.SerializeEntity(InFile);
+    const core::Json& SavedComponents = Whole["components"];
+    core::Json Restored = core::Json::MakeObject();
+    std::vector<std::string> Added;
+    for (const auto& [Component, Fields] : Edits.ChangedFields) {
+        const core::Json* const SavedFields = SavedComponents.Find(Component);
+        if (SavedFields == nullptr) {
+            Step.BeforeComponentRemoved(TargetWorld, Entity, Component);
+            Added.push_back(Component);
+            continue;
+        }
+        Step.BeforeComponentFields(TargetWorld, Entity, Component, KeysOf(Fields));
+        for (const std::string& Field : KeysOf(Fields)) {
+            if (const core::Json* const Value = SavedFields->Find(Field)) {
+                Restored[Component][Field] = *Value;
+            }
+        }
+    }
+    for (const std::string& Component : Edits.RemovedComponents) {
+        if (const core::Json* const SavedFields = SavedComponents.Find(Component)) {
+            Step.BeforeComponentFields(TargetWorld, Entity, Component, KeysOf(*SavedFields));
+            Restored[Component] = *SavedFields;
+        }
+    }
+    if (Edits.Header.Contains("name")) {
+        Step.BeforeName(TargetWorld, Entity);
+        TargetWorld.GetOrAdd<world::NameComponent>(Entity).Name = Whole.StringOr("name");
+    }
+    if (core::Result<void> Applied = TargetRuntime.EditEntityComponents(Entity, Restored, core::FieldFilter::All);
+        !Applied) {
+        return Applied;
+    }
+    return TargetWorld.RemoveEntityComponentsByName(Entity, Added);
+}
+
+core::Result<std::vector<core::Uuid>> WorldEditor::Discard(std::span<const core::Uuid> Picked) {
+    world::World& TargetWorld = MutableWorld();
+    world::World Saved(TargetWorld.GetDeterministicSeed());
+    if (core::Result<void> Read = TargetRuntime.ReadSavedScene(Saved); !Read) {
+        return core::Fail(std::move(Read).error());
+    }
+    world::SceneEditSet& SceneEdits = TargetRuntime.GetSceneEdits();
+    std::vector<core::Uuid> Discarded = ListDiscardedWith(Saved, Picked);
+    std::vector<core::Uuid> FromFile;
+    for (const core::Uuid& Id : Discarded) {
+        const world::SceneEditSet::EntityEdits& Edits = *SceneEdits.FindEntityEdits(Id);
+        const world::EntityId Entity = TargetWorld.FindEntityByUuid(Id);
+        if (Entity.IsValid()) {
+            if (core::Result<void> Free = CheckNotHeld(Entity); !Free) {
+                return core::Fail(std::move(Free).error());
+            }
+        }
+        const bool InFile = Saved.FindEntityByUuid(Id).IsValid();
+        if (InFile && (Edits.Destroyed || Edits.ReplacesFileEntry)) {
+            FromFile.push_back(Id);
+        } else if (!InFile && !Edits.Spawned && Entity.IsValid()) {
+            return core::Fail(
+                core::ErrorCode::NotFound,
+                std::format("the scene file has no entity {} to go back to; scene_reload loads it again", Id.ToString())
+            );
+        }
+    }
+
+    UndoStep& Step = RecordStep();
+    for (const core::Uuid& Id : Discarded) {
+        const world::SceneEditSet::EntityEdits& Edits = *SceneEdits.FindEntityEdits(Id);
+        const world::EntityId Entity = TargetWorld.FindEntityByUuid(Id);
+        if (Edits.Spawned || Edits.Destroyed || !Entity.IsValid()) {
+            continue;
+        }
+        if (core::Result<void> Restored = RestoreSavedFields(Step, Saved, Entity, Edits); !Restored) {
+            return core::Fail(std::move(Restored).error().WithContext(Id.ToString()));
+        }
+    }
+    for (const core::Uuid& Id : Discarded) {
+        const world::EntityId Entity = TargetWorld.FindEntityByUuid(Id);
+        if (!SceneEdits.FindEntityEdits(Id)->Spawned || !Entity.IsValid()) {
+            continue;
+        }
+        for (const world::EntityId Member : TargetWorld.CollectWithDescendants(Entity)) {
+            Step.BeforeEntityDestroyed(TargetWorld, Member);
+        }
+        (void)TargetWorld.Despawn(Entity);
+    }
+    for (const core::Uuid& Id : FromFile) {
+        const core::Json Whole = Saved.SerializeEntity(Saved.FindEntityByUuid(Id));
+        const world::EntityId Entity = TargetWorld.SpawnWithUuid(Whole.StringOr("name"), Id);
+        Step.BeforeEntitySpawned(Id);
+        if (core::Result<void> Applied = TargetWorld.ApplyEntityComponentsJson(Entity, Whole["components"]); !Applied) {
+            return core::Fail(std::move(Applied).error().WithContext(Id.ToString()));
+        }
+    }
+    for (const core::Uuid& Id : Discarded) {
+        SceneEdits.RecordDiscarded(Id);
+    }
+    TargetWorld.SyncTransforms();
+    return Discarded;
 }
 
 core::Result<world::EntityId> WorldEditor::SaveAsPrefab(world::EntityId Root, const core::PrefabPath& Path) {

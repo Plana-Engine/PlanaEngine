@@ -82,6 +82,8 @@ public:
         Entities.clear();
     }
 
+    [[nodiscard]] bool Changed(const core::Uuid& Entity, std::string_view Component, std::string_view Field) const;
+
     [[nodiscard]] UndoStep Restore(runtime::Runtime& TargetRuntime, UndoResult& Result) const;
 
 private:
@@ -111,7 +113,10 @@ private:
         const ComponentBefore& Before,
         UndoResult& Result
     );
-    void RecordRestoredAsSceneEdits(runtime::Runtime& TargetRuntime) const;
+    void RecordRestoredAsSceneEdits(
+        runtime::Runtime& TargetRuntime,
+        const std::map<core::Uuid, std::string>& Names
+    ) const;
 
     EditSource Source;
     u64 Group = 0;
@@ -147,6 +152,15 @@ public:
     [[nodiscard]] const std::vector<UndoStep>& GetUndone() const noexcept {
         return Undone;
     }
+
+    // Who last edited the entity's field (its name with no Component, the whole entity with no Field either); nothing
+    // when that step is no longer kept.
+    [[nodiscard]] const EditSource* FindLastEditor(
+        const runtime::Runtime& TargetRuntime,
+        const core::Uuid& Entity,
+        std::string_view Component = {},
+        std::string_view Field = {}
+    ) const;
 
     [[nodiscard]] bool HasStepOf(u64 Group) const;
 

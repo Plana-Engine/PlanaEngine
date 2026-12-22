@@ -19,6 +19,7 @@ const core::TypeDescriptor& EditorFieldItem::DescribeType() {
         core::TypeBuilder<EditorFieldItem>("One row of the Editor's Details or World Settings list")
             .Field("Template", &EditorFieldItem::Template)
             .Field("Label", &EditorFieldItem::Label)
+            .Field("LabelStyle", &EditorFieldItem::LabelStyle)
             .Field("Tip", &EditorFieldItem::Tip)
             .Field("Value", &EditorFieldItem::Value)
             .Field("X", &EditorFieldItem::X)

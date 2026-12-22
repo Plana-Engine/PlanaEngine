@@ -595,3 +595,65 @@ TEST_CASE("entity_duplicate makes another instance of a prefab and refuses a par
     CHECK(Engine.GetSceneEdits().GetEntityCount() == EditedBefore + 1u);
     Engine.Shutdown();
 }
+
+TEST_CASE("One prefab instance's edit is saved or discarded without the other instance's", "[agent][undo]") {
+    using namespace plana;
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory GameRoot("plana_agent_prefab_one_change");
+    std::filesystem::create_directories(GameRoot.Path / "prefabs");
+    std::filesystem::create_directories(GameRoot.Path / "scenes");
+    const std::filesystem::path LampFile = GameRoot.Path / "prefabs" / "lamp.prefab.json";
+    std::ofstream(LampFile) << plana::core::ToCanonicalJsonText(MakeLampPrefab());
+
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-agent-prefab-one-change");
+    Config.GameContentRootDirectory = GameRoot.Path.string();
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    Engine.ClearWorldScene("one_change");
+    agent::EditorCommandRegistry Commands(Engine);
+    const agent::EditSource Person = agent::EditSource::Human();
+    const auto Run = [&](const char* Name, const plana::core::Json& Params) {
+        plana::core::Result<plana::core::Json> Done = Commands.Invoke(Name, Params, Person);
+        INFO(Name << ": " << (Done ? "" : Done.error().Message));
+        REQUIRE(Done.has_value());
+        return *std::move(Done);
+    };
+    const plana::core::Json Lamp{{"prefab", "game://prefabs/lamp.prefab.json"}};
+    const std::string FirstBulb = *Run("prefab_spawn", Lamp)["entity_uuids"][1].AsString();
+    const std::string SecondBulb = *Run("prefab_spawn", Lamp)["entity_uuids"][1].AsString();
+    (void)Run("scene_save", {{"path", "game://scenes/lamps.scene.json"}});
+    REQUIRE(Engine.LoadScene("game://scenes/lamps.scene.json"));
+    const auto SetPosition = [&](const std::string& Bulb, f64 Height) {
+        (void)
+            Run("entity_patch", {{"uuid", Bulb}, {"components", {{"Transform", {{"position", {0.0, Height, 0.0}}}}}}});
+    };
+    const auto HeightOf = [&](const std::string& Bulb) {
+        plana::core::Uuid Id;
+        REQUIRE(plana::core::Uuid::TryParse(Bulb, Id));
+        const world::World& World = Engine.GetWorld();
+        return World.Get<world::TransformComponent>(World.FindEntityByUuid(Id)).Position.Y;
+    };
+    SetPosition(FirstBulb, 2.0);
+    SetPosition(SecondBulb, 3.0);
+
+    const plana::core::Json Listed = Run("scene_changes", plana::core::Json::MakeObject());
+    REQUIRE(Listed["entities"].Size() == 2u);
+    CHECK(Listed["entities"][0]["prefab"] == "game://prefabs/lamp.prefab.json");
+
+    SECTION("save") {
+        (void)Run("scene_save", {{"uuids", {FirstBulb}}});
+        CHECK(HeightOf(FirstBulb) == 2.0);
+        CHECK(HeightOf(SecondBulb) == 3.0);
+        CHECK(Engine.GetSceneEdits().GetEntityCount() == 1u);
+        // Discarded, the second takes what the first saved into their prefab.
+        (void)Run("scene_discard", {{"uuids", {SecondBulb}}});
+        CHECK(HeightOf(SecondBulb) == 2.0);
+    }
+    SECTION("discard") {
+        (void)Run("scene_discard", {{"uuids", {FirstBulb}}});
+        CHECK(HeightOf(FirstBulb) == 1.0);
+        CHECK(HeightOf(SecondBulb) == 3.0);
+        CHECK(Engine.GetSceneEdits().GetEntityCount() == 1u);
+    }
+    Engine.Shutdown();
+}

@@ -28,6 +28,8 @@ class EditorCommandRegistry;
 class WorldEditor;
 struct SceneLoadParams;
 struct SceneSaveParams;
+struct SceneChangesParams;
+struct SceneDiscardParams;
 struct NavigationBakeParams;
 struct SceneReloadParams;
 struct SceneClearParams;
@@ -258,6 +260,11 @@ private:
     [[nodiscard]] core::Result<core::Json> HandlePerformanceSnapshot(const PerformanceInspectParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleSceneLoad(const SceneLoadParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleSceneSave(const SceneSaveParams& Params);
+    [[nodiscard]] core::Result<core::Json> HandleSceneChanges(const SceneChangesParams& Params);
+    [[nodiscard]] static core::Result<core::Json> HandleSceneDiscard(
+        WorldEditor& Editor,
+        const SceneDiscardParams& Params
+    );
     [[nodiscard]] core::Result<core::Json> HandleNavigationBake(const NavigationBakeParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleSceneReload(const SceneReloadParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleSceneClear(const SceneClearParams& Params);

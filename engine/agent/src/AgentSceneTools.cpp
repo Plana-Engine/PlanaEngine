@@ -10,13 +10,45 @@
 #include "plana/agent/MaterialOverrides.h"
 #include "plana/core/Log.h"
 #include "plana/core/Types.h"
+#include "plana/core/Uuid.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/world/Components.h"
 #include "plana/world/PrefabAuthoring.h"
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/TuningFile.h"
 #include "plana/world/World.h"
 
 namespace plana::agent {
+
+namespace {
+
+[[nodiscard]] core::Result<std::vector<core::Uuid>> ReadChangedEntities(
+    const world::SceneEditSet& SceneEdits,
+    const std::vector<std::string>& Texts
+) {
+    std::vector<core::Uuid> Ids;
+    for (const std::string& Text : Texts) {
+        core::Uuid Id{};
+        if (!core::Uuid::TryParse(Text, Id) || SceneEdits.FindEntityEdits(Id) == nullptr) {
+            return core::Fail(
+                core::ErrorCode::NotFound,
+                std::format("entity '{}' has no unsaved change; scene_changes lists those that do", Text)
+            );
+        }
+        Ids.push_back(Id);
+    }
+    return Ids;
+}
+
+[[nodiscard]] core::Json ListUuids(const std::vector<core::Uuid>& Ids) {
+    core::Json List = core::Json::MakeArray();
+    for (const core::Uuid& Id : Ids) {
+        List.PushBack(Id.ToString());
+    }
+    return List;
+}
+
+}  // namespace
 
 const core::TypeDescriptor& SceneLoadParams::DescribeType() {
     static const core::TypeDescriptor Descriptor = core::TypeBuilder<SceneLoadParams>()
@@ -34,6 +66,22 @@ const core::TypeDescriptor& SceneSaveParams::DescribeType() {
                                                            "Logical VFS path inside a writable mount; empty "
                                                            "saves the loaded scene's own file"
                                                        )
+                                                       .Field("Uuids", &SceneSaveParams::Uuids)
+                                                       .Describe("Save only these entities' changes; not with path")
+                                                       .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& SceneChangesParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<SceneChangesParams>().Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& SceneDiscardParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<SceneDiscardParams>()
+                                                       .Field("Uuids", &SceneDiscardParams::Uuids)
+                                                       .Required()
+                                                       .Describe("The entities, by uuid from scene_changes")
                                                        .Build();
     return Descriptor;
 }
@@ -83,6 +131,12 @@ core::Result<core::Json> EditorCommandRegistry::HandleSceneLoad(const SceneLoadP
 
 core::Result<core::Json> EditorCommandRegistry::HandleSceneSave(const SceneSaveParams& Params) {
     const std::string Path = Params.Path.empty() ? TargetRuntime.GetLoadedScenePath() : Params.Path;
+    if (!Params.Path.empty() && !Params.Uuids.empty()) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            "'uuids' saves into the loaded scene file; leave out 'path', or leave out 'uuids' to save a whole copy"
+        );
+    }
     if (Path.empty()) {
         return core::Fail(core::ErrorCode::Refused, "no scene file is loaded; pass the 'path' to save it to");
     }
@@ -92,9 +146,19 @@ core::Result<core::Json> EditorCommandRegistry::HandleSceneSave(const SceneSaveP
     if (!PhysicalPath) {
         return core::Fail(std::move(PhysicalPath).error());
     }
-    const usize EditedEntities = TargetRuntime.GetSceneEdits().GetEntityCount();
+    core::Result<std::vector<core::Uuid>> Picked = ReadChangedEntities(TargetRuntime.GetSceneEdits(), Params.Uuids);
+    if (Picked && !Picked->empty()) {
+        Picked = TargetRuntime.ListSavedWith(*Picked);
+    }
+    if (!Picked) {
+        return core::Fail(std::move(Picked).error());
+    }
+    const usize EditedEntities = Picked->empty() ? TargetRuntime.GetSceneEdits().GetEntityCount() : Picked->size();
     if (UndoStep* const Step = Undo.TryGetOpenStep(*RunningSource)) {
-        world::SceneEditSet Preview = TargetRuntime.GetSceneEdits();
+        world::SceneEditSet Preview = Picked->empty() ? TargetRuntime.GetSceneEdits() : world::SceneEditSet{};
+        for (const core::Uuid& Id : *Picked) {
+            Preview.SetEntityEdits(Id, *TargetRuntime.GetSceneEdits().FindEntityEdits(Id));
+        }
         if (const core::Result<std::vector<world::PrefabPatchBack>> Planned =
                 world::TakePrefabPatchBacks(TargetRuntime.GetWorld(), TargetRuntime.GetVfs(), Preview)) {
             for (const world::PrefabPatchBack& Patch : *Planned) {
@@ -104,24 +168,86 @@ core::Result<core::Json> EditorCommandRegistry::HandleSceneSave(const SceneSaveP
     }
     std::vector<core::Uuid> Skipped;
     std::vector<world::PrefabPatchBack> Prefabs;
-    if (core::Result<void> Saved = TargetRuntime.SaveScene(Path, &Skipped, &Prefabs); !Saved) {
+    if (core::Result<void> Saved = TargetRuntime.SaveScene(Path, &Skipped, &Prefabs, *Picked); !Saved) {
         return core::Fail(core::ErrorCode::IoFailed, std::move(Saved).error().Message);
     }
     core::Json PrefabsJson = core::Json::MakeArray();
     for (const world::PrefabPatchBack& Patch : Prefabs) {
         PrefabsJson.PushBack(core::Json{{"path", Patch.Prefab.GetPath()}, {"live_instances", Patch.InstanceCount}});
     }
-    core::Json SkippedJson = core::Json::MakeArray();
-    for (const core::Uuid& Id : Skipped) {
-        SkippedJson.PushBack(Id.ToString());
-    }
     return core::Json{
         {"saved", true},
         {"path", *PhysicalPath},
         {"edited_entities", EditedEntities},
-        {"skipped_uuids", std::move(SkippedJson)},
+        {"skipped_uuids", ListUuids(Skipped)},
         {"prefabs", std::move(PrefabsJson)},
     };
+}
+
+core::Result<core::Json> EditorCommandRegistry::HandleSceneChanges(const SceneChangesParams&) {
+    const world::World& SourceWorld = TargetRuntime.GetWorld();
+    core::Json Entities = core::Json::MakeArray();
+    for (const auto& [Id, Edits] : TargetRuntime.GetSceneEdits().GetEntityEdits()) {
+        const auto Describe = [&](std::string What, std::string_view Component, std::string_view Field) {
+            core::Json Change{{"what", std::move(What)}};
+            if (const EditSource* const Editor = Undo.FindLastEditor(TargetRuntime, Id, Component, Field)) {
+                Change["by"] = Editor->GetKind() == EditSource::Kind::Agent ? "agent" : "person";
+            }
+            return Change;
+        };
+        core::Json Changes = core::Json::MakeArray();
+        if (Edits.Spawned) {
+            Changes.PushBack(Describe("new", {}, {}));
+        } else if (Edits.Destroyed) {
+            Changes.PushBack(Describe("deleted", {}, {}));
+        } else {
+            if (Edits.Header.Contains("name")) {
+                Changes.PushBack(Describe("name", {}, {}));
+            }
+            for (const auto& [Component, Fields] : Edits.ChangedFields) {
+                if (Fields.IsEmpty()) {
+                    Changes.PushBack(Describe(Component, Component, {}));
+                }
+                for (const auto& [Field, Value] : Fields.Members()) {
+                    Changes.PushBack(Describe(std::format("{}.{}", Component, Field), Component, Field));
+                }
+            }
+            for (const std::string& Component : Edits.RemovedComponents) {
+                Changes.PushBack(Describe(std::format("{} removed", Component), Component, {}));
+            }
+        }
+        const world::EntityId Entity = SourceWorld.FindEntityByUuid(Id);
+        const auto* const Name = SourceWorld.TryGet<world::NameComponent>(Entity);
+        core::Json Item{
+            {"uuid", Id.ToString()},
+            {"name", Name != nullptr ? Name->Name : Edits.Header.StringOr("name")},
+            {"state",
+             Edits.Spawned         ? "new"
+                 : Edits.Destroyed ? "deleted"
+                                   : "changed"},
+            {"changes", std::move(Changes)},
+        };
+        if (world::PrefabInstanceInfo Instance; world::FindPrefabInstanceOf(SourceWorld, Entity, Instance)) {
+            Item["prefab"] = Instance.Prefab.GetPath();
+        }
+        Entities.PushBack(std::move(Item));
+    }
+    return core::Json{{"scene_path", TargetRuntime.GetLoadedScenePath()}, {"entities", std::move(Entities)}};
+}
+
+core::Result<core::Json> EditorCommandRegistry::HandleSceneDiscard(
+    WorldEditor& Editor,
+    const SceneDiscardParams& Params
+) {
+    const core::Result<std::vector<core::Uuid>> Picked = ReadChangedEntities(Editor.GetSceneEdits(), Params.Uuids);
+    if (!Picked) {
+        return core::Fail(Picked.error());
+    }
+    const core::Result<std::vector<core::Uuid>> Discarded = Editor.Discard(*Picked);
+    if (!Discarded) {
+        return core::Fail(Discarded.error());
+    }
+    return core::Json{{"discarded_uuids", ListUuids(*Discarded)}};
 }
 
 core::Result<core::Json> EditorCommandRegistry::HandleSceneReload(const SceneReloadParams&) {
