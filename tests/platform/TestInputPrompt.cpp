@@ -37,6 +37,17 @@ namespace {
     return It != Found.end() ? It->second : std::string("<none>");
 }
 
+[[nodiscard]] platform::InputBindingsParams MakeGameBindings() {
+    platform::InputBindingsParams Bindings{};
+    Bindings.Contexts[platform::DefaultInputContext].Actions = {
+        {"interact"_id, {{KeyCode::KeyE, KeyCode::KeyF, KeyCode::GamepadWest}}},
+        {"jump"_id, {{KeyCode::Space, KeyCode::GamepadSouth}}},
+        {"primary_action"_id, {{KeyCode::MouseLeft}}},
+        {"sprint"_id, {{KeyCode::LeftShift}}},
+    };
+    return Bindings;
+}
+
 }  // namespace
 
 TEST_CASE("The last used device follows gamepad and keyboard or mouse use", "[input][input_prompt]") {
@@ -84,7 +95,7 @@ TEST_CASE("Every engine input prompt image is drawn in content/ui/input_prompts"
 }
 
 TEST_CASE("Each action shows its first bound key of the device in use", "[input][input_prompt]") {
-    const platform::InputBindingsParams Bindings{};
+    const platform::InputBindingsParams Bindings = MakeGameBindings();
     const platform::InputPromptParams Images{};
     const core::StringId Interact = "interact"_id;
 
@@ -110,7 +121,7 @@ TEST_CASE("Each action shows its first bound key of the device in use", "[input]
 }
 
 TEST_CASE("A game's prompt table picks engine and game images side by side", "[input][input_prompt]") {
-    const platform::InputBindingsParams Bindings{};
+    const platform::InputBindingsParams Bindings = MakeGameBindings();
     platform::InputPromptParams Images{};
     Images.KeyboardMouse = {
         {.Key = KeyCode::KeyE, .Image = core::TexturePath("game://ui/prompts/hand_e")},

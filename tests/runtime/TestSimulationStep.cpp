@@ -30,7 +30,7 @@ namespace {
     plana::runtime::RuntimeConfig Config = plana::test::MakeHeadlessConfig("plana-sim-step-test");
     Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
     Config.WorkerThreads = 2;
-    Config.GameModule = &plana::test::SharedPlayerInputGameModule();
+    plana::test::UsePlayerInputGame(Config);
     return Config;
 }
 

@@ -101,7 +101,7 @@ TEST_CASE(
     Config.Graphics = runtime::GraphicsMode::Disabled;
     Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
     Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
-    Config.GameModule = &plana::test::SharedPlayerInputGameModule();
+    plana::test::UsePlayerInputGame(Config);
     Config.DeterministicClock = true;
     Config.WorkerThreads = 2;
 
@@ -260,7 +260,7 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
     Config.Graphics = runtime::GraphicsMode::Disabled;
     Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
     Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
-    Config.GameModule = &plana::test::SharedPlayerInputGameModule();
+    plana::test::UsePlayerInputGame(Config);
     Config.DeterministicClock = true;
     Config.WorkerThreads = 2;
 
@@ -430,7 +430,7 @@ TEST_CASE(
         Config.Graphics = runtime::GraphicsMode::Disabled;
         Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
         Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
-        Config.GameModule = &plana::test::SharedPlayerInputGameModule();
+        plana::test::UsePlayerInputGame(Config);
         Config.RandomSeed = 0x504C414E415F4D35ULL;
         Config.DeterministicClock = true;
         Config.WorkerThreads = WorkerThreads;

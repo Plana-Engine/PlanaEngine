@@ -27,7 +27,7 @@ TEST_CASE("AgentDispatcher multi-domain live tuning, repeat inputs, and subsyste
     runtime::Runtime Engine;
     runtime::RuntimeConfig Config =
         plana::test::MakeHeadlessConfig("plana-agent-tuning", PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json");
-    Config.GameModule = &plana::test::SharedPlayerInputGameModule();
+    plana::test::UsePlayerInputGame(Config);
     REQUIRE(Engine.Initialize(Config));
     agent::EditorCommandRegistry Commands(Engine);
     agent::AgentDispatcher Dispatcher(Commands, "test");
@@ -168,7 +168,7 @@ TEST_CASE("AgentDispatcher AI direct gameplay: action-name inputs, game query, s
     const core::Json UnknownAction =
         Call("sim_step", {{"frames", 10}, {"inputs", core::Json::MakeArray({{{"actions", {"teleport"}}}})}});
     REQUIRE(UnknownAction.Contains("error"));
-    CHECK(UnknownAction["error"]["message"].AsString()->find("interact") != std::string::npos);
+    CHECK(UnknownAction["error"]["message"].AsString()->find("sprint") != std::string::npos);
     const core::Json BadObserve = Call("sim_step", {{"frames", 10}, {"observe", {{"score", true}}}});
     CHECK(BadObserve.Contains("error"));
     CHECK(Engine.GetStats().FramesExecuted == FramesBefore);

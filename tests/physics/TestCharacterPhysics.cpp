@@ -30,7 +30,7 @@ constexpr std::string_view ShowcaseScene = PLANA_TEST_SCENE_DIR "/humanoid_showc
 [[nodiscard]] plana::runtime::RuntimeConfig MakeHeadlessConfig(const char* InstanceName, std::string_view ScenePath) {
     plana::runtime::RuntimeConfig Config = plana::test::MakeHeadlessConfig(InstanceName, ScenePath);
     Config.WorkerThreads = 2;
-    Config.GameModule = &plana::test::SharedPlayerInputGameModule();
+    plana::test::UsePlayerInputGame(Config);
     return Config;
 }
 

@@ -117,6 +117,9 @@ TEST_CASE("A key pressed and released between two polls still shows its press", 
     runtime::Runtime EngineRuntime;
     REQUIRE(EngineRuntime.Initialize(Config));
     EngineRuntime.ClearWorldScene("quick_tap_test");
+    REQUIRE(
+        EngineRuntime.PatchTuning("input_bindings", {{"contexts", {{"Default", {{"actions", {{"jump", {"Space"}}}}}}}}})
+    );
     EngineRuntime.GetPlatform().InjectInput(Tap);
     REQUIRE(EngineRuntime.StepFrame());
     core::Json Input;

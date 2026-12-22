@@ -342,7 +342,8 @@ flowchart TD
   반사 타입이라 `world_query`·세이브·되감기가 이름으로 봅니다.
   게임 밸런스 값은 `RegisterTuning`으로 등록한 튜닝 리소스(`game://config/<이름>.json`)입니다.
 - **키 바인딩**: 입력 컨텍스트(`platform::InputBindingsParams`)는 게임 튜닝이라 게임이 `game://config/input_bindings.json`에 자기 액션과 키를 적습니다.
-  이름으로 된 맵 필드는 파일이 적은 항목만 더하거나 바꾸므로(Bevy `Map` apply), 게임이 `Default` 컨텍스트만 적어도 엔진의 `FreeCamera`·`Ui` 컨텍스트는 그대로 남습니다.
+  엔진은 자유 카메라(`FreeCamera`)와 UI(`Ui`) 키만 정하고, 점프·상호작용 같은 게임 키는 하나도 정하지 않습니다.
+  이름으로 된 맵 필드는 파일이 적은 항목만 더하거나 바꾸므로(Bevy `Map` apply), 게임이 `Default` 컨텍스트만 적으면 됩니다.
 - **입력 아이콘**: 화면의 키 안내는 문구에 키 이름을 적지 않고 UI `InputPrompt` 노드(액션 이름)로 그립니다.
   런타임이 플레이어가 마지막에 쓴 장치(키보드·마우스 또는 패드)와 패드 종류(`platform::Platform::GetGamepadFamily`)를 보고, 액션마다 그 장치의 첫 키 이미지를 `world::InputPrompts`에 둡니다.
   키마다 어느 이미지를 쓸지는 게임 튜닝 `platform::InputPromptParams`(`game://config/input_prompts.json`)이고, 항목마다 이미지 경로를 통째로 적으므로 게임은 엔진이 그린 `engine://ui/input_prompts/` 이미지와 자기 `game://` 이미지를 골라 섞어 씁니다(같은 경로를 덮어쓰는 층은 없습니다).
