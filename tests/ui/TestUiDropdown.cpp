@@ -1,6 +1,3 @@
-// Dropdown: a Button that opens its list of options (a Popup child, drawn over the screen with GlobalZIndex),
-// shows the chosen option's text and asks for its UiAction with the chosen index.
-
 #include <catch2/catch_test_macros.hpp>
 #include <optional>
 #include <string>
@@ -276,7 +273,6 @@ TEST_CASE("A dropdown loads only with one list child, and a list only under a dr
 
 namespace {
 
-// Settings rows, each a dropdown whose options are its own row's: a list in a list row lists its item's array field.
 struct SettingRow {
     std::string Name;
     std::vector<std::string> Options;
@@ -394,7 +390,6 @@ struct SettingsWorld {
         ));
     }
 
-    // The entity named Name under the Index-th row of the settings list.
     world::EntityId InRow(u32 Index, std::string_view Name) {
         const world::World& World = Ui.GetWorld();
         const auto& Rows = World.Get<ui::UiListRuntimeComponent>(World.FindEntityByName("rows"));
@@ -435,7 +430,7 @@ TEST_CASE("A dropdown in a list row lists its own row's options", "[ui][dropdown
     REQUIRE(Test.FaceName(1) != nullptr);
     CHECK(*Test.FaceName(1) == core::Json("ko"));
 
-    (void)Test.Ui.HandleInput(
+    Test.Ui.HandleInput(
         ui::UiInput{
             .PointerPresent = true,
             .PointerPixels = core::Vec2{200.0f, 20.0f},
@@ -445,8 +440,8 @@ TEST_CASE("A dropdown in a list row lists its own row's options", "[ui][dropdown
         }
     );
     Test.Update();
-    (void)Test.Ui.HandleInput(ui::UiInput{.DownPressed = true});
-    (void)Test.Ui.HandleInput(ui::UiInput{.DownPressed = true});
+    Test.Ui.HandleInput(ui::UiInput{.DownPressed = true});
+    Test.Ui.HandleInput(ui::UiInput{.DownPressed = true});
     const ui::UiInputUse Chosen = Test.Ui.HandleInput(ui::UiInput{.ConfirmPressed = true});
     CHECK(
         Chosen.Actions ==

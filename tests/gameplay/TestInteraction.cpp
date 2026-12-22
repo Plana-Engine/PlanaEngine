@@ -178,6 +178,16 @@ public:
     }
 };
 
+world::EntityId SpawnInteractingNpc(world::World& World, std::string_view Name, core::Uuid Id, f64 RightM) {
+    const world::EntityId Npc = World.SpawnWithUuid(Name, Id);
+    World.AddOrReplace<world::TransformComponent>(
+        Npc,
+        world::TransformComponent{.Position = core::WorldPosition64{RightM, 0.0, 1.5}}
+    );
+    World.AddOrReplace<gameplay::InteractorComponent>(Npc).ProbeMode = gameplay::InteractionProbeMode::Manual;
+    return Npc;
+}
+
 }  // namespace
 
 TEST_CASE(
@@ -278,18 +288,15 @@ TEST_CASE(
     CHECK(Scene.GetFocus().SelectedAction == "take"_id);
     CHECK(Scene.GetFocus().Prompt == "prompt.take");
 
-    // Secondary input triggers "inspect" directly in one press without also firing "take".
     Scene.PressInteract(1u, "interact_alternate"_id);
     std::vector<gameplay::InteractionMessage> Used = Scene.Step();
     REQUIRE(Used.size() == 1u);
     CHECK(Used.front().Action == "inspect"_id);
 
-    // Cycling switches the selected option back to "take" and then to "inspect".
     Scene.PressInteract(1u, "interact_next"_id);
     CHECK(Scene.Step().empty());
     CHECK(Scene.GetFocus().SelectedAction == "take"_id);
 
-    // Disabling "take" exposes its DisabledReason and prevents "interact" from executing it.
     gameplay::SetInteractionActionAvailability(Interactable, "take"_id, gameplay::InteractionAvailability::Disabled);
     gameplay::FindInteractionAction(Interactable, "take"_id)->DisabledReason = "prompt.bag_full";
     gameplay::SetInteractionActionAvailability(Interactable, "inspect"_id, gameplay::InteractionAvailability::Hidden);
@@ -311,7 +318,6 @@ TEST_CASE(
     InteractionScene Scene(core::DefaultFixedTickHz, &Module);
     world::World& WorldRef = Scene.Engine.GetWorld();
 
-    // Turn Scene.Camera into Player 1's rig, and add Player 2 with a second character, camera rig and target.
     WorldRef.AddOrReplace<gameplay::FirstPersonCameraComponent>(Scene.Camera).FollowPlayerSlot = 1u;
     WorldRef.AddOrReplace<KeyCardComponent>(Scene.Character).HasCard = false;
     WorldRef.AddOrReplace<gameplay::InteractorAffordancesComponent>(Scene.Character);
@@ -365,7 +371,6 @@ TEST_CASE(
     CHECK(Scene.GetFocus(CharacterTwo).SelectedAvailability == gameplay::InteractionAvailability::Available);
     CHECK(Scene.GetFocus(CharacterTwo).Prompt == "prompt.swipe_card");
 
-    // Both players press interact on the same tick: only Player 2 with the card completes "unlock".
     Scene.PressInteract(1u);
     Scene.PressInteract(2u);
     const std::vector<gameplay::InteractionMessage> Used = Scene.Step();
@@ -443,7 +448,6 @@ TEST_CASE(
     CHECK(Scene.Step().empty());
     CHECK(WorldRef.Resolve(Scene.GetFocus().Focused) == LowerUuidItem);
 
-    // Stepping clearly closer to HigherUuidItem switches focus cleanly.
     {
         auto Edited = WorldRef.Get<world::TransformComponent>(Scene.Character);
         Edited.Position = core::WorldPosition64{-0.85, 0.0, 0.0};
@@ -484,7 +488,6 @@ TEST_CASE("An NPC without a camera executes validated actions through InteractRe
         },
     };
 
-    // Requesting a Hidden action is rejected.
     WorldRef.SendRequest(
         gameplay::InteractRequest{
             .Interactor = WorldRef.MakeRef(Npc),
@@ -578,9 +581,13 @@ TEST_CASE(
     CHECK(ToggleScene.ReadCanceled().front().Reason == gameplay::InteractionCancelReason::Canceled);
     CHECK_FALSE(ToggleScene.GetFocus().InProgress);
     CHECK(ToggleWorld.Resolve(ToggleScene.GetFocus().Focused) == ToggleScene.Door);
+}
 
-    // Hold mode: releasing early cancels once; holding while looking away keeps target lock and completes; pause
-    // freezes by default.
+TEST_CASE(
+    "A hold interaction cancels on release, keeps its target while looking away and freezes in a pause",
+    "[gameplay]"
+) {
+    const test::ScopedConsoleSilence ConsoleSilence;
     InteractionScene HoldScene(60u);
     world::World& WorldRef = HoldScene.Engine.GetWorld();
     WorldRef.Get<gameplay::InteractableComponent>(HoldScene.Door).Actions = {
@@ -596,13 +603,11 @@ TEST_CASE(
     HoldScene.PressInteract();
     CHECK(HoldScene.Step().empty());
     CHECK(HoldScene.GetFocus().InProgress);
-    // Releasing on the next tick cancels with InputReleased.
     CHECK(HoldScene.Step().empty());
     REQUIRE(HoldScene.ReadCanceled().size() == 1u);
     CHECK(HoldScene.ReadCanceled().front().Reason == gameplay::InteractionCancelReason::InputReleased);
     CHECK_FALSE(HoldScene.GetFocus().InProgress);
 
-    // Start again, turn the camera away mid-hold, pause for two ticks (frozen), unpause and finish.
     HoldScene.PressInteract();
     CHECK(HoldScene.Step().empty());
     REQUIRE(HoldScene.GetFocus().InProgress);
@@ -634,32 +639,13 @@ TEST_CASE(
     CHECK(HoldScene.ReadCanceled().empty());
 }
 
-TEST_CASE(
-    "Same-tick contention for a one-taker action grants once and smart-object slots follow Free -> Claimed -> Occupied "
-    "-> Free",
-    "[gameplay]"
-) {
+TEST_CASE("The lower uuid takes a one-taker action when two ask on the same tick", "[gameplay]") {
     const test::ScopedConsoleSilence ConsoleSilence;
     InteractionScene Scene;
     world::World& WorldRef = Scene.Engine.GetWorld();
     WorldRef.Get<world::CameraComponent>(Scene.Camera).IsActive = false;
-
-    const world::EntityId FirstNpc = WorldRef.SpawnWithUuid("FirstNpc", core::Uuid{1, 10});
-    WorldRef.AddOrReplace<world::TransformComponent>(
-        FirstNpc,
-        world::TransformComponent{.Position = core::WorldPosition64{-0.5, 0.0, 1.5}}
-    );
-    WorldRef.AddOrReplace<gameplay::InteractorComponent>(FirstNpc).ProbeMode = gameplay::InteractionProbeMode::Manual;
-
-    const world::EntityId SecondNpc = WorldRef.SpawnWithUuid("SecondNpc", core::Uuid{1, 20});
-    WorldRef.AddOrReplace<world::TransformComponent>(
-        SecondNpc,
-        world::TransformComponent{.Position = core::WorldPosition64{0.5, 0.0, 1.5}}
-    );
-    WorldRef.AddOrReplace<gameplay::InteractorComponent>(SecondNpc).ProbeMode = gameplay::InteractionProbeMode::Manual;
-
-    // 1. Same-tick OneTakerPerTick contention on a key item: FirstNpc (lower Uuid) wins even when SecondNpc sends
-    // first.
+    const world::EntityId FirstNpc = SpawnInteractingNpc(WorldRef, "FirstNpc", core::Uuid{1, 10}, -0.5);
+    const world::EntityId SecondNpc = SpawnInteractingNpc(WorldRef, "SecondNpc", core::Uuid{1, 20}, 0.5);
     const world::EntityId KeyItem = WorldRef.Spawn("SingleKey");
     WorldRef.AddOrReplace<world::TransformComponent>(
         KeyItem,
@@ -692,8 +678,15 @@ TEST_CASE(
     const std::vector<gameplay::InteractionMessage> Taken = Scene.Step();
     REQUIRE(Taken.size() == 1u);
     CHECK(WorldRef.Resolve(Taken.front().Interactor) == FirstNpc);
+}
 
-    // 2. Smart-object Chair slot: Claim -> rival blocked -> Complete -> Occupied -> Occupant despawn -> Free.
+TEST_CASE("A seat is claimed, refuses a rival, is occupied, and is free again once its user is gone", "[gameplay]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    InteractionScene Scene;
+    world::World& WorldRef = Scene.Engine.GetWorld();
+    WorldRef.Get<world::CameraComponent>(Scene.Camera).IsActive = false;
+    const world::EntityId FirstNpc = SpawnInteractingNpc(WorldRef, "FirstNpc", core::Uuid{1, 10}, -0.5);
+    const world::EntityId SecondNpc = SpawnInteractingNpc(WorldRef, "SecondNpc", core::Uuid{1, 20}, 0.5);
     const world::EntityId Chair = WorldRef.Spawn("Chair");
     WorldRef.AddOrReplace<world::TransformComponent>(
         Chair,
@@ -739,7 +732,6 @@ TEST_CASE(
         Catch::Approx(1.0f)
     );
 
-    // FirstNpc claims the seat while approaching; SecondNpc's sit request is rejected while claimed.
     WorldRef.SendRequest(
         gameplay::InteractionClaimSlotRequest{
             .Interactor = WorldRef.MakeRef(FirstNpc),
@@ -758,7 +750,6 @@ TEST_CASE(
     CHECK(ReadSeat().Phase == gameplay::InteractionSlotPhase::Claimed);
     CHECK(WorldRef.Resolve(ReadSeat().User) == FirstNpc);
 
-    // FirstNpc completes sitting -> Occupied.
     WorldRef.SendRequest(
         gameplay::InteractRequest{
             .Interactor = WorldRef.MakeRef(FirstNpc),
@@ -771,7 +762,6 @@ TEST_CASE(
     CHECK(Sat.front().Slot == "seat"_id);
     CHECK(ReadSeat().Phase == gameplay::InteractionSlotPhase::Occupied);
 
-    // Despawning the occupant frees the slot automatically on the next tick, allowing SecondNpc to sit.
     REQUIRE(WorldRef.Despawn(FirstNpc));
     CHECK(Scene.Step().empty());
     CHECK(ReadSeat().Phase == gameplay::InteractionSlotPhase::Free);

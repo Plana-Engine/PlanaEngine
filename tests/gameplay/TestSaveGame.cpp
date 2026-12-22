@@ -1,6 +1,3 @@
-// Save files (plana/gameplay/SaveGame.h): the game's scene, flow state and game resources go into a save slot and
-// come back; a broken, newer or foreign save is refused before the running game is touched.
-
 #include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>

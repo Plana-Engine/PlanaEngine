@@ -50,8 +50,7 @@ struct SyntheticVrm0Bone {
     std::array<plana::f32, 3> LocalTranslation;
 };
 
-// Authored in VRM 0.x -Z forward space: character faces -Z, so character's left arm extends
-// along -X and character's right arm extends along +X!
+// VRM 0.x faces -Z, so the left arm extends along -X and the right arm along +X.
 constexpr std::array<SyntheticVrm0Bone, 17> SyntheticVrm0Bones = {{
     {.Vrm0BoneName = "hips", .NodeName = "J_Bip_C_Hips", .ParentIndex = -1, .LocalTranslation = {0.0f, 0.92f, 0.0f}},
     {.Vrm0BoneName = "spine", .NodeName = "J_Bip_C_Spine", .ParentIndex = 0, .LocalTranslation = {0.0f, 0.12f, 0.0f}},
@@ -341,11 +340,6 @@ struct GlbBufferSlice {
     return Glb;
 }
 
-// Builds a minimal binary GLB (.vrm) exercising VRM 0.x extensions.VRM:
-// - 17 humanoid bones authored facing -Z (VRM 0.x convention: LeftUpperArm on -X, nose -Z)
-// - VRM/MToon materialProperties
-// - blendShapeMaster with "Joy" preset bound to morph target 0 (sparse morph stream)
-// - animation "FaceSmilePulse" with a morph `weights` channel on the mesh node
 [[nodiscard]] std::vector<plana::u8> BuildSyntheticVrm0Glb() {
     using namespace plana;
     std::vector<u8> BinaryChunk;
@@ -478,14 +472,12 @@ TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A
         CHECK(BackModelPosition.z > 0.10f);
     }
 
-    // Verify VRM expressions mapped onto morph targets.
     const asset::ExpressionBindingDescription* HappyBind =
         VroidAvatar->FindExpressionPreset(asset::ExpressionPresetId::Happy);
     REQUIRE(HappyBind != nullptr);
     REQUIRE_FALSE(HappyBind->MorphBinds.empty());
     CHECK(HappyBind->MorphBinds[0].MorphTargetIndex >= 0);
 
-    // Verify VRM meshes carry skinning + morph deltas + MToon & AlphaBlend materials.
     bool SawSkinnedMorphedMesh = false;
     bool SawToonMaterial = false;
     bool SawAlphaBlendMaterial = false;
@@ -582,7 +574,6 @@ TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A
     CHECK(SawHumanoidChannel);
 
 #if defined(PLANA_HAS_COOKER)
-    // 4. Cook synthetic VRM 0.x (-Z facing, VRM/MToon, sparse morph, blendShapeMaster "joy")!
     plana::test::ScopedTemporaryDirectory Temporary("plana_vrm0_test");
     const std::filesystem::path Vrm0Path = Temporary.Path / "synthetic_vrm0.vrm";
     const std::filesystem::path CookedOutputDirectory = Temporary.Path / "cooked";
@@ -623,7 +614,6 @@ TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A
     REQUIRE(LeftArmJoint >= 0);
     CHECK(BindModelMatrices[static_cast<usize>(LeftArmJoint)][3].x < -0.10f);
 
-    // Verify VRM 0.x "joy" mapped to ExpressionPresetId::Happy and sparse morph target survived!
     const asset::ExpressionBindingDescription* Vrm0Happy =
         Vrm0Avatar->FindExpressionPreset(asset::ExpressionPresetId::Happy);
     REQUIRE(Vrm0Happy != nullptr);
@@ -635,8 +625,6 @@ TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A
     REQUIRE(Vrm0Material != nullptr);
     CHECK(Vrm0Material->Description.ShadingModel == asset::ShadingModelId::Toon);
 
-    // Verify a glTF morph `weights` animation channel cooks into a MorphWeights channel on the mesh, one value per
-    // morph target, keeping its keys.
     const asset::AnimationLease MorphClipLease =
         TemporaryAssets.LoadAnimationSync("engine://models/vrm0_unit/anim_FaceSmilePulse");
     const asset::AnimationAssetPtr MorphClip = TemporaryAssets.GetAnimation(MorphClipLease.Get());
@@ -752,7 +740,6 @@ TEST_CASE("Standard mannequin matches the standard humanoid spec", "[cooker][ass
 
     const auto CheckHumanoidBones = [](const asset::HumanoidAvatarData& Avatar, const char* Label) {
         CHECK(Avatar.HasRequiredHumanoidBones());
-        // Every VRM 1.0 bone but the eyes and jaw maps to the engine's humanoid.
         for (usize BoneIndex = 0; BoneIndex < asset::HumanoidBoneCount; ++BoneIndex) {
             const auto Bone = static_cast<asset::HumanoidBoneId>(BoneIndex);
             const bool ExpectedMissing = Bone == asset::HumanoidBoneId::LeftEye ||

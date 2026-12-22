@@ -245,7 +245,6 @@ TEST_CASE(
         CHECK(Last["ramp"] == "ramp_cloth.png");
         CHECK(Last["fabric_sheen"] == true);
         CHECK(Sidecar["outline_normals"] == true);
-        // The live look stays, so nothing on screen changes.
         CHECK(Engine.GetMaterialOverrides()->contains(Cloth));
     }
     SECTION("a material instance takes the changed keys") {

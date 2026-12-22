@@ -1,6 +1,3 @@
-// The fine quality values of the render tuning ("advanced_*", "tone_curve_*") change the picture of the running engine,
-// and the defaults bring the first picture back.
-
 #include <catch2/catch_test_macros.hpp>
 #include <string>
 #include <string_view>

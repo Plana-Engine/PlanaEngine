@@ -1,6 +1,3 @@
-// Spatial mixing of one-shot sounds: the distance and side math (plana/audio/SpatialMix.h) and what the mixer does
-// with the gain and pan it gives (AudioEngine::SetStreamMix), offline and sample-exact.
-
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>

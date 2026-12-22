@@ -7,7 +7,6 @@
 
 namespace plana::test {
 
-// The next frame's input: Key pressed with the Held keys (Ctrl, Shift, Alt) down, as a person types a shortcut.
 inline void PressKey(
     platform::Platform& Window,
     platform::KeyCode Key,

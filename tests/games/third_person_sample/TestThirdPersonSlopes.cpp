@@ -1,6 +1,3 @@
-// Third Person Sample slope station (game://scenes/third_person_sample.scene.json): the player
-// walks up each slope, and foot placement IK puts both feet on the sloped ground (ankle height and toe tilt).
-
 #include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>

@@ -1,6 +1,3 @@
-// The runtime side of VideoNode: a shown Node plays its video with its sound, the picture follows the sound's cursor,
-// a Node not shown in a frame stops its video, and a video that ends asks once for its FinishedAction.
-
 #include <catch2/catch_test_macros.hpp>
 #include <map>
 #include <memory>

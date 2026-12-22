@@ -129,7 +129,6 @@ TEST_CASE("Cooked .paudio plays back with clicks on the same frames", "[audio][c
     const std::vector<f32> Played = ReadTicks(Engine, static_cast<u32>(TwelveSec / TickFrames));
     CHECK(Engine.GetStreamCursorFrames(Music) == Track.Cooked->TotalFrames);
 
-    // Click onsets survive the Opus round trip on the exact frame.
     const u64 Clicks = (TwelveSec - FirstClick) / ClickSpacing;
     const std::vector<i64> Expected = FindClicks(Track.Source.Samples, Clicks);
     const std::vector<i64> Got = FindClicks(Played, Clicks);

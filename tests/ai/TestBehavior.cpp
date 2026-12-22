@@ -1,7 +1,3 @@
-// Behaviors in a running Runtime: ai.run_behaviors moves an AI controller between the states of its `.behavior.json`
-// on what the entity it steers perceives, on time and on the game's events; the file format refuses what it cannot
-// run.
-
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 #include <cmath>

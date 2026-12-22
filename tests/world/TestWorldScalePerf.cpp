@@ -1,7 +1,5 @@
-// ECS scale baseline: what spawning, despawning, going over and ticking 1k, 10k and 100k entities costs,
-// so the change-detection question (docs/research/BEVY_ECS_COMPARISON.md 2.4) is answered with numbers. Times are only
-// logged: scripts/capture/benchmark.ps1 -Benchmark World runs these in a Release build on the reference PC, since
-// hosted CI runners differ too much in speed.
+// Times are only logged, because hosted CI runners differ too much in speed; scripts/capture/benchmark.ps1
+// -Benchmark World runs these in a Release build on the reference PC.
 
 #include <algorithm>
 #include <array>
@@ -48,7 +46,6 @@ ScaleTimes MeasureScale(runtime::Runtime& Engine, u32 Count, u32 Runs) {
             std::min(Best.SpawnMs, MeasureMs([&] {
                          for (u32 Index = 0; Index < Count; ++Index) {
                              const world::EntityId Entity = World.Spawn();
-                             // The grid is about square at 100k.
                              const u32 Row = Index / GridWidth;
                              World.AddOrReplace<world::TransformComponent>(
                                  Entity,

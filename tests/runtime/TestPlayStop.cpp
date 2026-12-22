@@ -1,6 +1,3 @@
-// Play and Stop (ARCHITECTURE 3.7, Edit/Play split): Stop puts back the world play began in, keeping every unsaved
-// scene edit, those made while playing included.
-
 #include <catch2/catch_test_macros.hpp>
 #include <string>
 
@@ -69,7 +66,6 @@ TEST_CASE(
 ) {
     const test::ScopedConsoleSilence ConsoleSilence;
     const core::Vec4 EditedTint{0.8f, 0.4f, 0.2f, 1.0f};
-    // Opens the scene, edits it while paused (no game time passes, so play has not started) and leaves it at Play.
     const auto EditBeforePlay = [&EditedTint](runtime::Runtime& Engine, agent::AgentDispatcher& Dispatcher) {
         Engine.SetSimulationPaused(true);
         REQUIRE(Engine.StepFrames(2) == 2u);
@@ -80,7 +76,6 @@ TEST_CASE(
         REQUIRE_FALSE(HasPlayer(Engine));
     };
 
-    // The same scene and edits that never played, a few paused ticks on.
     std::string NeverPlayedHash;
     {
         test::ThirdPersonSampleSession Reference(test::SampleSessionStart::BeforeFirstTick);
@@ -101,7 +96,6 @@ TEST_CASE(
     const core::Json EditsBeforePlay = Engine.GetSceneEdits().ToJson();
     REQUIRE_FALSE(Engine.GetSceneEdits().IsEmpty());
 
-    // Play spawns the player's character and moves it.
     Engine.SetSimulationPaused(false);
     PlayFrames(Engine, 90);
     CHECK(Engine.HasPlayStarted());

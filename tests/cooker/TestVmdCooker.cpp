@@ -31,8 +31,6 @@
 #include "plana/cooker/VmdCooker.h"
 #endif
 
-// VMD motions baked at 60 Hz onto a converted PMX model (procedural VMD and model, no MMD assets).
-
 #if defined(PLANA_HAS_COOKER)
 
 namespace {

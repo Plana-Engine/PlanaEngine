@@ -195,7 +195,6 @@ TEST_CASE("A changed model and texture are cooked and swapped while the game run
     REQUIRE(Session.Engine.StepFrames(2) == 2);
     CHECK(Session.FloorHeightM() == Catch::Approx(1.0).margin(0.01));
 
-    // Only a file the .gltf reads and the image change.
     const std::filesystem::path Gltf = Session.Game.Path / "models" / "floor" / "floor.gltf";
     const auto GltfTime = std::filesystem::last_write_time(Gltf);
     Session.WriteFloor(3.0f);

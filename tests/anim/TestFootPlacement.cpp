@@ -51,7 +51,6 @@ TEST_CASE("Foot Placement drops the pelvis and the lower foot onto ground the ca
     const anim::FootPlacementComponent Foot{};
     anim::FootPlacementRuntimeComponent FootRun{};
 
-    // The left foot (-X) stands over a 0.1 m step down.
     SteppedGround Ground{.FloorY = 0.0, .LowY = -0.1};
     const anim::FootGroundProbe Probe = Ground.Probe();
     for (i32 Tick = 0; Tick < 120; ++Tick) {

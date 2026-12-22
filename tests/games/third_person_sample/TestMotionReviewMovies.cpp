@@ -1,12 +1,6 @@
-// Review movies of the Third Person Sample player for judging motion without a GPU PC: the same moves the motion
-// quality metrics drive (ThirdPersonMotionScenarios.h, TestMotionQuality.cpp), recorded with the offline movie
-// recorder (cli::MovieRecorder) once per animation graph profile, from a camera that follows the player from the
-// front-left side. Runs only when PLANA_REVIEW_MOVIE_DIR names a folder; CI sets it for pull requests that touch
-// animation, encodes the folders into side-by-side MP4s (scripts/capture/encode_movie.py) and uploads them. With
-// PLANA_MOTION_VARIANTS_DIR set, one more test records each variant file of that folder (tests/support/MotionVariant.h)
-// into PLANA_MOTION_RESULT_DIR/<id>.movie/ for scripts/capture/motion_variants.py. Beside each movie folder
-// <name>.movie (or <name>) a <name>.timeline.json holds one sample per saved frame (MovieTimeline) for the comparison
-// page's graph.
+// Runs only when PLANA_REVIEW_MOVIE_DIR names a folder; CI sets it for pull requests that touch animation and encodes
+// the folders with scripts/capture/encode_movie.py. PLANA_MOTION_VARIANTS_DIR also records each variant file of that
+// folder into PLANA_MOTION_RESULT_DIR/<id>.movie/ for scripts/capture/motion_variants.py.
 
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>

@@ -1,6 +1,3 @@
-// Third Person Sample movement test stations (game://scenes/third_person_sample.scene.json): ledges around
-// the step-up height, drop platforms and a slope steeper than the walkable limit.
-
 #include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>

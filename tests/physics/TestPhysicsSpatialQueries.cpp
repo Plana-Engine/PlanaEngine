@@ -90,7 +90,6 @@ TEST_CASE(
         }
     ));
 
-    // Static weakpoint on enemy_hitbox: does not block dynamic default props, but collides with projectile bodies.
     const plana::world::EntityId WeakPoint = Harness.World.Spawn("WeakPoint");
     Harness.World.AddOrReplace<plana::world::TransformComponent>(
         WeakPoint,
@@ -124,7 +123,6 @@ TEST_CASE(
     BulletCollider.RadiusM = 0.25f;
     BulletCollider.Layer = ProjectileLayer;
 
-    // Sensor keeps its own Collider.Layer ("interactable") instead of being overwritten, and can filter DetectLayers.
     const plana::world::EntityId ProjectileSensor = Harness.World.Spawn("ProjectileOnlySensor");
     Harness.World.AddOrReplace<plana::world::TransformComponent>(
         ProjectileSensor,
@@ -142,13 +140,11 @@ TEST_CASE(
     CHECK(Harness.World.Get<plana::world::TransformComponent>(Prop).Position.Y < 1.0);
     CHECK(Harness.World.Get<plana::world::TransformComponent>(Bullet).Position.Y > 2.5);
 
-    // Sensor only reported the projectile, ignoring the default prop and the static weakpoint.
     const auto* SensorRun = Harness.World.TryGet<plana::physics::SensorRuntimeComponent>(ProjectileSensor);
     REQUIRE(SensorRun != nullptr);
     REQUIRE(SensorRun->Inside.size() == 1u);
     CHECK(Harness.World.Resolve(SensorRun->Inside[0]) == Bullet);
 
-    // Querying "interactable" with IgnoreSensors = false finds the sensor with its preserved layer.
     const plana::gameplay::GamePhysics GamePhysicsView(Harness.Physics);
     const std::vector<plana::physics::OverlapHit> SensorHits = GamePhysicsView.OverlapSphere({
         .Center = {0.0, 2.0, 0.0},
@@ -226,7 +222,6 @@ TEST_CASE(
     const std::array IgnoredEntities{Ignored1, Ignored2, Ignored3};
     const u32 DefaultOnlyMask = GamePhysicsView.LayerBit(plana::physics::DefaultPhysicsLayer);
 
-    // OverlapSphere excludes all 3 ignored entities and HitboxOnly, deduplicates MeshWall, and sorts by EntityId.
     const std::vector<plana::physics::OverlapHit> SphereHits = GamePhysicsView.OverlapSphere({
         .Center = {0.0, 1.0, -5.0},
         .Radius = 4.0f,
@@ -241,8 +236,6 @@ TEST_CASE(
     CHECK(SphereHits[2].Entity == TargetB);
     CHECK(SphereHits[3].Entity == MeshWall);
 
-    // MotionMask filtering: StaticAndKinematicMotionMask excludes dynamic TargetB while keeping static/kinematic
-    // bodies.
     const std::vector<plana::physics::OverlapHit> NonDynamicBoxHits = GamePhysicsView.OverlapBox({
         .Center = {0.0, 1.0, -5.0},
         .HalfExtents = {2.0f, 2.0f, 4.0f},
@@ -257,7 +250,6 @@ TEST_CASE(
     CHECK(NonDynamicBoxHits[1].Entity == TargetA);
     CHECK(NonDynamicBoxHits[2].Entity == MeshWall);
 
-    // OverlapCapsule targeting only HitboxPhysicsLayer finds HitboxOnly alone.
     const std::vector<plana::physics::OverlapHit> CapsuleHitboxHits = GamePhysicsView.OverlapCapsule({
         .Center = {0.0, 1.0, -3.0},
         .HalfHeight = 1.0f,
@@ -268,7 +260,6 @@ TEST_CASE(
     CHECK(CapsuleHitboxHits[0].Entity == HitboxOnly);
     CHECK(CapsuleHitboxHits[0].Layer == plana::physics::HitboxPhysicsLayer);
 
-    // SweepSphereAll returns unique entities ordered by travel Fraction from z = 0 to z = -10.
     const std::vector<plana::physics::SweepHit> SweepHits = GamePhysicsView.SweepSphereAll({
         .Start = {0.0, 1.0, 0.0},
         .End = {0.0, 1.0, -10.0},

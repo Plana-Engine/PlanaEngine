@@ -141,8 +141,6 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     const f32 VroidHeadY = VroidModel[static_cast<usize>(VroidHead)][3].y;
     CHECK(MpfbHeadY > VroidHeadY + 0.12f);
 
-    // T-Pose rotational calibration keeps VRoid heroine's retargeted arm inclination consistent
-    // with MPFB2's despite MPFB2's A-pose bind rig vs VRM's T-pose bind rig!
     const auto ComputeArmSlope = [](const asset::HumanoidAvatarData& Avatar,
                                     std::span<const core::Mat4> ModelMatrices) {
         const i32 Shoulder = Avatar.FindJointIndex(asset::HumanoidBoneId::LeftUpperArm);
@@ -355,8 +353,8 @@ TEST_CASE("Retargeting builds one rig pair per target avatar on the same skeleto
     const char* TargetSkeletonPath = "engine://test_retarget_pair/target_skeleton";
     const char* ClipPath = "engine://test_retarget_pair/anim_Lean";
     const core::Quat Identity{1.0f, 0.0f, 0.0f, 0.0f};
-    (void)Assets.RegisterMemorySkeleton(SourceSkeletonPath, MakeHipsSkeleton(1u));
-    (void)Assets.RegisterMemorySkeleton(TargetSkeletonPath, MakeHipsSkeleton(2u));
+    Assets.RegisterMemorySkeleton(SourceSkeletonPath, MakeHipsSkeleton(1u));
+    Assets.RegisterMemorySkeleton(TargetSkeletonPath, MakeHipsSkeleton(2u));
     Assets.RegisterMemoryAvatar(
         "engine://test_retarget_pair/source_avatar",
         MakeHipsAvatar(SourceSkeletonPath, Identity)
@@ -387,7 +385,7 @@ TEST_CASE("Retargeting builds one rig pair per target avatar on the same skeleto
             .FirstValueIndex = 0u,
         }
     );
-    (void)Assets.RegisterMemoryAnimation(ClipPath, LeanClip);
+    Assets.RegisterMemoryAnimation(ClipPath, LeanClip);
 
     const auto SpawnRetargeted = [&](world::World& World, const char* AvatarPath) {
         const world::EntityId Entity = World.Spawn(AvatarPath);
@@ -436,7 +434,7 @@ TEST_CASE("Retargeting builds one rig pair per target avatar on the same skeleto
     );
     asset::AnimationAssetData WaitingClip = LeanClip;
     WaitingClip.SourceAvatarPath = "engine://test_retarget_pair/unloaded_source_avatar";
-    (void)Assets.RegisterMemoryAnimation("engine://test_retarget_pair/anim_LeanWaiting", WaitingClip);
+    Assets.RegisterMemoryAnimation("engine://test_retarget_pair/anim_LeanWaiting", WaitingClip);
     world::World WaitingWorld;
     anim::AnimationEngine::RegisterComponents(WaitingWorld);
     const world::EntityId Waiting = SpawnRetargeted(WaitingWorld, "engine://test_retarget_pair/plain_avatar");
@@ -597,7 +595,6 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
     CHECK(AnimationEntityInspect.Contains("active_morphs"));
     CHECK(AnimationEntityInspect.Contains("ik_state"));
 
-    // 3. Facial Expression & AutoBlink morph weights must remain active while Jolt Ragdoll is active!
     auto* HeroExpression = WorldRef.TryGet<anim::ExpressionComponent>(Hero);
     const auto* HeroRagdoll = WorldRef.TryGet<physics::RagdollComponent>(Hero);
     REQUIRE(HeroExpression != nullptr);
@@ -635,7 +632,7 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
                 .BindRotation = glm::angleAxis(glm::radians(90.0f), core::Vec3{1.0f, 0.0f, 0.0f}),
             }
         );
-        (void)Engine.GetAssetManager().RegisterMemorySkeleton("engine://test_scaled_rig/skeleton", ScaledRootSkeleton);
+        Engine.GetAssetManager().RegisterMemorySkeleton("engine://test_scaled_rig/skeleton", ScaledRootSkeleton);
 
         asset::HumanoidAvatarData ScaledAvatar{};
         ScaledAvatar.SkeletonLogicalPath = "engine://test_scaled_rig/skeleton";
@@ -677,7 +674,7 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
             RotationChannel.SampleCount = 2u;
             TurnClip.Channels.push_back(RotationChannel);
         }
-        (void)Engine.GetAssetManager().RegisterMemoryAnimation("engine://test_scaled_rig/anim_Turn90", TurnClip);
+        Engine.GetAssetManager().RegisterMemoryAnimation("engine://test_scaled_rig/anim_Turn90", TurnClip);
 
         const world::EntityId TurnEntity = WorldRef.Spawn("ScaledRootTurnEntity");
         WorldRef.AddOrReplace<world::TransformComponent>(TurnEntity);
@@ -738,7 +735,7 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
                 .BindTranslation = core::Vec3{0.0f, 0.94f, 0.0f},
             }
         );
-        (void)Engine.GetAssetManager().RegisterMemorySkeleton("engine://test_turn_walk_rig/skeleton", TurnWalkSkeleton);
+        Engine.GetAssetManager().RegisterMemorySkeleton("engine://test_turn_walk_rig/skeleton", TurnWalkSkeleton);
 
         asset::HumanoidAvatarData TurnWalkAvatar{};
         TurnWalkAvatar.SkeletonLogicalPath = "engine://test_turn_walk_rig/skeleton";
@@ -782,10 +779,7 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
             PositionChannel.SampleCount = 3u;
             TurnWalkClip.Channels.push_back(PositionChannel);
         }
-        (void)Engine.GetAssetManager().RegisterMemoryAnimation(
-            "engine://test_turn_walk_rig/anim_TurnThenWalk",
-            TurnWalkClip
-        );
+        Engine.GetAssetManager().RegisterMemoryAnimation("engine://test_turn_walk_rig/anim_TurnThenWalk", TurnWalkClip);
 
         const core::WorldPosition64 StartPosition{30.0, 0.0, 30.0};
         const world::EntityId WalkEntity = WorldRef.Spawn("TurnThenWalkEntity");
@@ -1033,8 +1027,8 @@ TEST_CASE(
 
     const char* SourceSkeletonPath = "engine://test_mmd_retarget/source_skeleton";
     const char* TargetSkeletonPath = "engine://test_mmd_retarget/target_skeleton";
-    (void)Assets.RegisterMemorySkeleton(SourceSkeletonPath, Source);
-    (void)Assets.RegisterMemorySkeleton(TargetSkeletonPath, Target);
+    Assets.RegisterMemorySkeleton(SourceSkeletonPath, Source);
+    Assets.RegisterMemorySkeleton(TargetSkeletonPath, Target);
     const auto MakeAvatar = [](const char* SkeletonPath, const asset::SkeletonAssetData& Skeleton, i32 Hips) {
         asset::HumanoidAvatarData Avatar{};
         Avatar.SkeletonLogicalPath = SkeletonPath;
@@ -1075,11 +1069,11 @@ TEST_CASE(
         );
         return Clip;
     };
-    (void)Assets.RegisterMemoryAnimation(
+    Assets.RegisterMemoryAnimation(
         "engine://test_mmd_retarget/anim_Retargeted",
         MakeKickClip(1u, "engine://test_mmd_retarget/source_avatar")
     );
-    (void)Assets.RegisterMemoryAnimation("engine://test_mmd_retarget/anim_Own", MakeKickClip(TargetThigh, {}));
+    Assets.RegisterMemoryAnimation("engine://test_mmd_retarget/anim_Own", MakeKickClip(TargetThigh, {}));
 
     const auto ThighRotationPlaying = [&](const char* ClipPath) {
         anim::AnimationEngine Engine;

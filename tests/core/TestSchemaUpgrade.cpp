@@ -1,5 +1,3 @@
-// Player files carry a schema_version and are brought up to date in C++ (plana/core/SchemaUpgrade.h).
-
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 

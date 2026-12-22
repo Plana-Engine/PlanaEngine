@@ -101,7 +101,6 @@ TEST_CASE("Ticks after a physics snapshot restore run as they did the first time
     core::Result<physics::PhysicsSnapshot> SavedPhysics = Physics.CaptureSnapshot();
     REQUIRE(SavedPhysics);
 
-    // A spawn, a despawn and a changed collider after the snapshot: the restore has to make and remove bodies.
     const auto PlayOn = [&] {
         Trace Out;
         for (i32 Index = 0; Index < 150; ++Index) {

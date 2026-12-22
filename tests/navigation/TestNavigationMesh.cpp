@@ -103,7 +103,6 @@ TEST_CASE("A straight path keeps no corner where it crosses the corner of four t
     const auto Mesh = plana::navigation::NavigationMesh::Build(Level, {});
     REQUIRE(Mesh.has_value());
     REQUIRE(Mesh->GetTileCount() == 4u);
-    // The tiles meet at the origin, and each line from From to To runs through it.
     const auto TopView = [](Vec3 Point) {
         return plana::core::Vec2{Point.x, Point.z};
     };

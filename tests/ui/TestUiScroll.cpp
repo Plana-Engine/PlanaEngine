@@ -1,6 +1,3 @@
-// Overflow, ScrollPosition, clipping and images: a scrolling list moves its children and draws only inside its box,
-// images come from the renderer's resolver, and panel style images draw as a 9-slice.
-
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <optional>

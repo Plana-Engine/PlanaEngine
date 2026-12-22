@@ -22,8 +22,6 @@
 #include "plana/cooker/TextureCooker.h"
 #endif
 
-// glTF and image cooking limits: cooked keys, skins past 1024 joints, and the skeleton joint cap.
-
 #if defined(PLANA_HAS_COOKER)
 namespace {
 

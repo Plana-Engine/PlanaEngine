@@ -1,7 +1,3 @@
-// Cooked video round trip: the cooker packs AV1 frames and fitted sound, VideoClip reads them back, and VideoDecoder
-// shows the frame due at a time as Y/U/V planes. The clip is 4 red then 4 blue 64x64 frames
-// (tests/support/TestTwoColorsIvf.h).
-
 #include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>

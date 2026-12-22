@@ -1,6 +1,3 @@
-// PlayerStart debug draw (gameplay.player_start_debug_draw, world::DebugDrawParams::PlayerStarts): where a player's
-// character starts and which way it faces.
-
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <limits>

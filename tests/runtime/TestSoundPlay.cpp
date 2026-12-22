@@ -1,7 +1,3 @@
-// One-shot sounds (plana/world/Sound.h): a SoundPlayRequest plays its cue at its emitter, placed around the active
-// camera every tick (or in 2D), and the stream closes when the sound ends; a FootstepSoundComponent plays
-// its cue on footstep notifies.
-
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 

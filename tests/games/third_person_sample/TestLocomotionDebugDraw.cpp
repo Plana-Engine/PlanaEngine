@@ -1,6 +1,3 @@
-// Locomotion debug draw (gameplay.locomotion_debug_draw, world::DebugDrawParams::Locomotion): the lines a person tunes
-// locomotion by.
-
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
 #include <optional>

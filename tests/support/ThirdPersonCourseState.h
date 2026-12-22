@@ -1,8 +1,5 @@
 #pragma once
 
-// The Third Person Sample's course as an agent reads it with world_query (TestThirdPersonSample.cpp,
-// TestAgentGameplay.cpp): the enabled runners with their results and the enabled goals.
-
 #include <algorithm>
 #include <functional>
 #include <string>

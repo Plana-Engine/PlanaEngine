@@ -1,9 +1,5 @@
 #pragma once
 
-// A running Third Person Sample for the station and motion quality tests (TestThirdPersonSlopes.cpp,
-// TestThirdPersonStations.cpp, TestMotionQuality.cpp, TestMotionReviewMovies.cpp): the sample scene with the player,
-// moved like game code moves it, plus bone and ground queries.
-
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
 #include <optional>

@@ -708,7 +708,7 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
         REQUIRE(Assets.ReloadManifest("cooked/asset_manifest.json"));
     };
 
-    // 1. Craft a malformed Texture .passet with MipLevel = 99 (>= 32 shift UB) -> must fail safely!
+    // 1u << MipLevel is undefined from 32 on.
     plana::asset::TextureHeaderBinaryDescription BadTextureHdr{};
     BadTextureHdr.Width = 4;
     BadTextureHdr.Height = 4;
@@ -803,7 +803,6 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
     REQUIRE(ForgedHandle.IsValid());
     REQUIRE(Assets.GetMeshState(ForgedHandle.Get()) == plana::asset::AssetLoadState::Failed);
 
-    // 2c. A skeleton whose MMD rig chunk is not rig JSON fails to load instead of dropping the rig.
     const plana::asset::SkeletonHeaderBinaryDescription RigSkeletonHdr{.JointCount = 1u};
     const plana::asset::SkeletonJointBinaryDescription RigRootJoint{};
     const std::string BrokenRigText = "not rig json";

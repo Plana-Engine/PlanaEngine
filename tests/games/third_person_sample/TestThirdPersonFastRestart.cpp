@@ -1,6 +1,3 @@
-// Fast Restart (Runtime::WriteFastRestart / LoadFastRestart, and Runtime::RebuildWorld inside one process) on the Third
-// Person Sample: the running game, written and loaded again, is the same game and goes on moving.
-
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <string>

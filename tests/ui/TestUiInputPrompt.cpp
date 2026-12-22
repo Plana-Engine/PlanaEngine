@@ -1,5 +1,3 @@
-// InputPrompt: a UI image showing the key of an input action for the device the player used last.
-
 #include <catch2/catch_test_macros.hpp>
 #include <optional>
 #include <string>

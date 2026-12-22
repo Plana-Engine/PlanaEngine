@@ -1,5 +1,3 @@
-// Sensors (physics::SensorComponent): a collider that blocks nothing and reports what comes in and goes out.
-
 #include <catch2/catch_test_macros.hpp>
 #include <vector>
 

@@ -1,6 +1,3 @@
-// world::SystemWorld, the one view every system body gets (AGENTS.md rule `scheduled-systems`): what it lets a system
-// touch, how a view narrows for a helper, engine services, MakeSystem and the engine stage table.
-
 #include <catch2/catch_test_macros.hpp>
 #include <string>
 #include <string_view>

@@ -1,6 +1,3 @@
-// navigation.build_navmesh builds from static colliders at scene start and refreshes on request.
-// navigation.follow_paths walks characters along it.
-
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 

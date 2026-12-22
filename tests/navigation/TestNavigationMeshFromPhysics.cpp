@@ -1,5 +1,3 @@
-// A navigation mesh built from the level's colliders (physics::PhysicsWorld::CollectNavigationGeometry).
-
 #include <algorithm>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
