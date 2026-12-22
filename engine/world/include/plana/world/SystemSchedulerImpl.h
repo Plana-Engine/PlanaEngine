@@ -447,9 +447,9 @@ std::string BasicSystemScheduler<StageType>::DescribeCycle(
         Path.push_back(&*Incoming);
         Current = Incoming->From;
     }
-    const auto Start = std::ranges::find(Visited, Current) - Visited.begin();
+    const auto Start = static_cast<usize>(std::ranges::find(Visited, Current) - Visited.begin());
     std::string Cycle = std::format("'{}'", Systems[Current].Description.Name);
-    for (usize Step = Path.size(); Step-- > static_cast<usize>(Start);) {
+    for (usize Step = Path.size(); Step-- > Start;) {
         Cycle += std::format(" -> '{}' ({})", Systems[Path[Step]->To].Description.Name, Path[Step]->Reason);
     }
     return std::format(

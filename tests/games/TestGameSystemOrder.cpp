@@ -43,6 +43,7 @@ using namespace plana;
         for (usize Index = 0; Index < Systems.Size(); ++Index) {
             const core::Json& RunsAfter = Systems[Index]["runs_after"];
             std::vector<std::string> Reasons;
+            Reasons.reserve(RunsAfter.Size());
             for (usize Reason = 0; Reason < RunsAfter.Size(); ++Reason) {
                 Reasons.push_back(
                     std::format("{} ({})", TextOf(RunsAfter[Reason]["system"]), TextOf(RunsAfter[Reason]["because"]))
