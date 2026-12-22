@@ -150,7 +150,10 @@ float3 ShadeHit(GpuSceneGlobals Globals, float3 RayDirection, float HitDistance,
     if (Material.ShadingModel == ShadingModelUnlit) {
         return BaseColor + Emissive;
     }
-    float3 DiffuseAlbedo = BaseColor * (1.0 - saturate(Material.GetMetallicFactor()));
+    const float MetallicTexture =
+        BindlessTextures[NonUniformResourceIndex(Material.OrmBindlessIndex)].SampleLevel(Uv, GiTextureLod).b;
+    const float Metallic = saturate(MetallicTexture * Material.GetMetallicFactor());
+    float3 DiffuseAlbedo = BaseColor * (1.0 - Metallic);
 
     float3 V = -RayDirection;
     float3 Direct = EvaluateDirectIrradiance(Globals, HitP, GeomN);
