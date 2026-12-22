@@ -1,0 +1,431 @@
+#include "WorldEditor.h"
+
+#include <array>
+#include <filesystem>
+#include <format>
+#include <utility>
+
+#include "plana/agent/MaterialOverrides.h"
+#include "plana/core/CanonicalJson.h"
+#include "plana/platform/FileUtility.h"
+#include "plana/runtime/Runtime.h"
+#include "plana/world/Components.h"
+#include "plana/world/PrefabAuthoring.h"
+#include "plana/world/SceneEditSet.h"
+#include "plana/world/SceneSerializer.h"
+#include "plana/world/TuningFile.h"
+#include "plana/world/World.h"
+
+namespace plana::agent {
+
+namespace {
+
+const std::array<std::string, 1> RotationField = {"rotation"};
+
+[[nodiscard]] std::vector<std::string> KeysOf(const core::Json& Payload) {
+    std::vector<std::string> Keys;
+    if (Payload.IsObject()) {
+        for (const auto& [Key, Value] : Payload.Members()) {
+            (void)Value;
+            Keys.push_back(Key);
+        }
+    }
+    return Keys;
+}
+
+void LookAt(world::World& TargetWorld, world::EntityId Entity, const core::WorldPosition64& Point) {
+    auto Transform = TargetWorld.GetOrAdd<world::TransformComponent>(Entity);
+    Transform.SetLookAt(Point);
+    TargetWorld.Set(Entity, Transform);
+}
+
+[[nodiscard]] core::Json LookAtRotationPatch(
+    const world::World& SourceWorld,
+    world::EntityId Entity,
+    const core::WorldPosition64& Point
+) {
+    const auto* const Current = SourceWorld.TryGet<world::TransformComponent>(Entity);
+    world::TransformComponent Turned = Current != nullptr ? *Current : world::TransformComponent{};
+    Turned.SetLookAt(Point);
+    const core::Json Fields = world::TransformComponent::DescribeType().ToJson(&Turned, core::FieldFilter::Editable);
+    return core::Json{{world::TransformComponent::DescribeType().Name, core::Json{{"rotation", Fields["rotation"]}}}};
+}
+
+[[nodiscard]] core::Result<void> ValidateTransformParenting(
+    const world::World& TargetWorld,
+    world::EntityId Entity,
+    const core::Json& ComponentsJson,
+    bool HasLookAt
+) {
+    const core::Json* ChildOfJson = nullptr;
+    if (ComponentsJson.IsObject() && ComponentsJson.Contains("ChildOf") && ComponentsJson["ChildOf"].IsObject()) {
+        ChildOfJson = &ComponentsJson["ChildOf"];
+    }
+    core::Uuid ParentId{};
+    if (ChildOfJson != nullptr && ChildOfJson->Contains("parent")) {
+        const core::Result<core::Uuid> Parsed = core::FieldCodec<core::Uuid>::FromJson((*ChildOfJson)["parent"]);
+        if (!Parsed) {
+            return {};
+        }
+        ParentId = *Parsed;
+    } else if (const auto* Current = TargetWorld.TryGet<world::ChildOfComponent>(Entity)) {
+        ParentId = Current->Parent.Id;
+    }
+    if (!ParentId.IsValid()) {
+        return {};
+    }
+
+    if (HasLookAt) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            "look_at cannot aim an entity with a ChildOf parent (its rotation is relative to the parent); set "
+            "Transform.rotation in the parent's space instead"
+        );
+    }
+
+    std::string RootOnly = Entity.IsValid() ? TargetWorld.FindRootOnlyComponent(Entity) : std::string{};
+    if (RootOnly.empty() && ComponentsJson.IsObject()) {
+        for (const auto& [ComponentName, Payload] : ComponentsJson.Members()) {
+            const world::IComponentPool* Pool = TargetWorld.FindPoolByName(ComponentName);
+            if (Pool != nullptr && Pool->GetTypeDescriptor().RootOnly) {
+                RootOnly = ComponentName;
+                break;
+            }
+        }
+    }
+    if (!RootOnly.empty()) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(
+                "ChildOf is not allowed with the {} component: it only works on an entity without a parent",
+                RootOnly
+            )
+        );
+    }
+    if (core::Result<void> Valid = TargetWorld.ValidateParent(Entity, ParentId); !Valid) {
+        return core::Fail(core::ErrorCode::InvalidData, std::move(Valid).error().Message);
+    }
+    return {};
+}
+
+}  // namespace
+
+const world::World& WorldEditor::GetWorld() const noexcept {
+    return TargetRuntime.GetWorld();
+}
+
+world::World& WorldEditor::MutableWorld() const noexcept {
+    return TargetRuntime.GetWorld();
+}
+
+UndoStep& WorldEditor::RecordStep() {
+    return Undo.RecordStep(Source, TargetRuntime);
+}
+
+core::Result<void> WorldEditor::CheckNotHeld(world::EntityId Entity) const {
+    const world::World& SourceWorld = GetWorld();
+    if (!Undo.IsHeldByOther(SourceWorld.GetUuid(Entity), Source)) {
+        return {};
+    }
+    const auto* const Name = SourceWorld.TryGet<world::NameComponent>(Entity);
+    return core::Fail(
+        core::ErrorCode::Refused,
+        std::format(
+            "the person is dragging a value of entity '{}' ({}) in the Editor right now, so nothing changed; try again "
+            "when they let go",
+            Name != nullptr ? Name->Name : std::string(),
+            SourceWorld.GetUuid(Entity).ToString()
+        )
+    );
+}
+
+core::Result<void> WorldEditor::CheckChanges(world::EntityId Entity, const EntityChanges& Changes) const {
+    const world::World& SourceWorld = GetWorld();
+    if (!Changes.Components.IsNull()) {
+        if (core::Result<void> Valid =
+                SourceWorld.ValidateEntityComponentsJson(Entity, Changes.Components, core::FieldFilter::Editable);
+            !Valid) {
+            return core::Fail(core::ErrorCode::InvalidData, std::move(Valid).error().Message);
+        }
+    }
+    if (core::Result<void> Removable = SourceWorld.CheckComponentsRemovable(Changes.RemoveComponents); !Removable) {
+        return Removable;
+    }
+    if (core::Result<void> Parenting =
+            ValidateTransformParenting(SourceWorld, Entity, Changes.Components, Changes.LookAt.has_value());
+        !Parenting) {
+        return Parenting;
+    }
+    if (std::string RuleErrors =
+            SourceWorld.FindComponentRuleErrors(Entity, Changes.Components, Changes.RemoveComponents);
+        !RuleErrors.empty()) {
+        return core::Fail(core::ErrorCode::Refused, std::move(RuleErrors));
+    }
+    return {};
+}
+
+void WorldEditor::RecordSpawned(UndoStep& Step, world::EntityId Entity) {
+    Step.BeforeEntitySpawned(GetWorld().GetUuid(Entity));
+    if (!world::IsPrefabInstanceMember(GetWorld(), Entity)) {
+        TargetRuntime.GetSceneEdits().RecordSpawn(GetWorld(), Entity);
+    }
+}
+
+void WorldEditor::RecordDestroyed(UndoStep& Step, world::EntityId Entity) {
+    Step.BeforeEntityDestroyed(GetWorld(), Entity);
+    TargetRuntime.GetSceneEdits().RecordDestroyed(GetWorld().GetUuid(Entity));
+}
+
+core::Result<world::EntityId> WorldEditor::Spawn(
+    const core::Uuid& Id,
+    const std::string& Name,
+    const core::Json& Components,
+    const std::optional<core::WorldPosition64>& LookAtPoint
+) {
+    world::World& TargetWorld = MutableWorld();
+    if (core::Result<void> Checked =
+            CheckChanges(world::EntityId{}, EntityChanges{.Components = Components, .LookAt = LookAtPoint});
+        !Checked) {
+        return core::Fail(std::move(Checked).error());
+    }
+    const world::EntityId Created = TargetWorld.SpawnWithUuid(Name, Id);
+    if (!Created.IsValid()) {
+        return core::Fail(
+            core::ErrorCode::Refused,
+            std::format("an entity with uuid {} already exists; use entity_patch to change it", Id.ToString())
+        );
+    }
+    if (!Components.IsNull()) {
+        if (core::Result<void> Applied =
+                TargetWorld.ApplyEntityComponentsJson(Created, Components, core::FieldFilter::Editable);
+            !Applied) {
+            (void)TargetWorld.Despawn(Created);
+            return core::Fail(core::ErrorCode::InvalidData, std::move(Applied).error().Message);
+        }
+    }
+    if (LookAtPoint.has_value()) {
+        LookAt(TargetWorld, Created, *LookAtPoint);
+    }
+    TargetWorld.SyncTransforms();
+    RecordSpawned(RecordStep(), Created);
+    return Created;
+}
+
+core::Result<world::EntityId> WorldEditor::SpawnPrefab(
+    const world::PendingPrefabSpawn& Spawn,
+    const std::optional<core::WorldPosition64>& LookAtPoint
+) {
+    world::World& TargetWorld = MutableWorld();
+    if (LookAtPoint.has_value() && Spawn.Options.Parent.IsSet()) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            "look_at cannot be combined with parent: the root's rotation is relative to its parent"
+        );
+    }
+    if (core::Result<void> Spawned = world::SpawnPrefabNow(TargetWorld, Spawn); !Spawned) {
+        return core::Fail(std::move(Spawned).error());
+    }
+    const world::EntityId Root = TargetWorld.FindEntityByUuid(Spawn.RootUuid);
+    if (LookAtPoint.has_value()) {
+        LookAt(TargetWorld, Root, *LookAtPoint);
+    }
+    TargetWorld.SyncTransforms();
+    RecordSpawned(RecordStep(), Root);
+    return Root;
+}
+
+core::Result<std::vector<world::EntityId>> WorldEditor::Duplicate(world::EntityId Root) {
+    core::Result<std::vector<world::EntityId>> Copies = world::DuplicateEntity(MutableWorld(), Root);
+    if (!Copies) {
+        return Copies;
+    }
+    UndoStep& Step = RecordStep();
+    for (const world::EntityId Copy : *Copies) {
+        RecordSpawned(Step, Copy);
+    }
+    return Copies;
+}
+
+core::Result<void> WorldEditor::ApplyFields(world::EntityId Entity, const core::Json& Components) {
+    if (core::Result<void> Applied = TargetRuntime.EditEntityComponents(Entity, Components); !Applied) {
+        return core::Fail(core::ErrorCode::InvalidData, std::move(Applied).error().Message);
+    }
+    for (const auto& [Component, Fields] : Components.Members()) {
+        TargetRuntime.GetSceneEdits().RecordFields(GetWorld(), Entity, Component, KeysOf(Fields));
+    }
+    return {};
+}
+
+core::Result<void> WorldEditor::Change(world::EntityId Entity, const EntityChanges& Changes) {
+    if (core::Result<void> Free = CheckNotHeld(Entity); !Free) {
+        return Free;
+    }
+    if (core::Result<void> Checked = CheckChanges(Entity, Changes); !Checked) {
+        return Checked;
+    }
+    world::World& TargetWorld = MutableWorld();
+    world::SceneEditSet& SceneEdits = TargetRuntime.GetSceneEdits();
+    UndoStep& Step = RecordStep();
+    if (Changes.Name.has_value()) {
+        Step.BeforeName(TargetWorld, Entity);
+    }
+    if (!Changes.Components.IsNull()) {
+        for (const auto& [Component, Fields] : Changes.Components.Members()) {
+            Step.BeforeComponentFields(TargetWorld, Entity, Component, KeysOf(Fields));
+        }
+    }
+    for (const std::string& Component : Changes.RemoveComponents) {
+        Step.BeforeComponentRemoved(TargetWorld, Entity, Component);
+    }
+    if (Changes.LookAt.has_value()) {
+        Step.BeforeComponentFields(TargetWorld, Entity, "Transform", RotationField);
+    }
+
+    if (Changes.Name.has_value()) {
+        TargetWorld.GetOrAdd<world::NameComponent>(Entity).Name = *Changes.Name;
+        SceneEdits.RecordName(TargetWorld, Entity);
+    }
+    if (!Changes.Components.IsNull()) {
+        if (core::Result<void> Applied = ApplyFields(Entity, Changes.Components); !Applied) {
+            return Applied;
+        }
+    }
+    if (!Changes.RemoveComponents.empty()) {
+        if (core::Result<void> Removed = TargetWorld.RemoveEntityComponentsByName(Entity, Changes.RemoveComponents);
+            !Removed) {
+            return core::Fail(core::ErrorCode::Refused, std::move(Removed).error().Message);
+        }
+        for (const std::string& Component : Changes.RemoveComponents) {
+            SceneEdits.RecordComponentRemoved(TargetWorld.GetUuid(Entity), Component);
+        }
+        TargetWorld.SyncTransforms();
+    }
+    if (Changes.LookAt.has_value()) {
+        return ApplyFields(Entity, LookAtRotationPatch(TargetWorld, Entity, *Changes.LookAt));
+    }
+    return {};
+}
+
+core::Result<std::vector<core::Uuid>> WorldEditor::Despawn(world::EntityId Root) {
+    world::World& TargetWorld = MutableWorld();
+    const std::vector<world::EntityId> Members = TargetWorld.CollectWithDescendants(Root);
+    for (const world::EntityId Member : Members) {
+        if (core::Result<void> Free = CheckNotHeld(Member); !Free) {
+            return core::Fail(std::move(Free).error());
+        }
+    }
+    UndoStep& Step = RecordStep();
+    std::vector<core::Uuid> Removed;
+    for (const world::EntityId Member : Members) {
+        RecordDestroyed(Step, Member);
+        Removed.push_back(TargetWorld.GetUuid(Member));
+    }
+    (void)TargetWorld.Despawn(Root);
+    return Removed;
+}
+
+core::Result<world::EntityId> WorldEditor::SaveAsPrefab(world::EntityId Root, const core::PrefabPath& Path) {
+    world::World& TargetWorld = MutableWorld();
+    const std::vector<world::EntityId> Selection = TargetWorld.CollectWithDescendants(Root);
+    for (const world::EntityId Entity : Selection) {
+        if (core::Result<void> Free = CheckNotHeld(Entity); !Free) {
+            return core::Fail(std::move(Free).error());
+        }
+    }
+    const std::string Physical = TargetRuntime.GetVfs().ResolveMountedWritePath(Path.GetPath());
+    if (Physical.empty()) {
+        return core::Fail(
+            core::ErrorCode::Refused,
+            std::format("'{}' is not inside a writable VFS mount", Path.GetPath())
+        );
+    }
+    std::error_code FileError;
+    if (std::filesystem::exists(platform::Utf8ToPath(Physical), FileError)) {
+        return core::Fail(
+            core::ErrorCode::Refused,
+            std::format(
+                "'{}' already exists; pick a new path (an existing prefab is edited through its instances)",
+                Path.GetPath()
+            )
+        );
+    }
+    core::Result<core::Json> Prefab = world::BuildPrefabFromEntities(TargetWorld, Root);
+    if (!Prefab) {
+        return core::Fail(std::move(Prefab).error());
+    }
+
+    world::PendingPrefabSpawn Spawn{.Prefab = Path, .RootUuid = TargetWorld.GetUuid(Root)};
+    if (const auto* const Placement = TargetWorld.TryGet<world::TransformComponent>(Root)) {
+        Spawn.Options.Position = Placement->Position;
+        Spawn.Options.Rotation = Placement->Rotation;
+        Spawn.Options.Scale = Placement->Scale;
+    }
+    if (const auto* const Parent = TargetWorld.TryGet<world::ChildOfComponent>(Root)) {
+        Spawn.Options.Parent = Parent->Parent;
+    }
+    if (const auto* const Name = TargetWorld.TryGet<world::NameComponent>(Root)) {
+        Spawn.Options.Name = Name->Name;
+    }
+
+    world::SceneSerializer::ToFileForm(TargetWorld, *Prefab);
+    UndoStep& Step = RecordStep();
+    Step.BeforePrefabFileWrite(Physical);
+    if (core::Result<void> Written =
+            TargetRuntime.GetVfs().WriteTextAtomic(Path.GetPath(), core::ToCanonicalJsonText(*Prefab));
+        !Written) {
+        return core::Fail(std::move(Written).error().WithContext("prefab"));
+    }
+    if (const auto ReadBack = TargetWorld.GetPrefabs().Get(TargetWorld, Path); !ReadBack) {
+        std::filesystem::remove(platform::Utf8ToPath(Physical), FileError);
+        return core::Fail(ReadBack.error().WithContext("the new prefab does not read back, so nothing changed"));
+    }
+
+    for (const world::EntityId Entity : Selection) {
+        RecordDestroyed(Step, Entity);
+    }
+    (void)TargetWorld.Despawn(Root);
+    if (core::Result<void> Spawned = world::SpawnPrefabNow(TargetWorld, Spawn); !Spawned) {
+        return core::Fail(
+            Spawned.error().Code,
+            std::format(
+                "'{}' was written but the instance could not replace the selection (undo to get it back): {}",
+                Path.GetPath(),
+                Spawned.error().Message
+            )
+        );
+    }
+    const world::EntityId Instance = TargetWorld.FindEntityByUuid(Spawn.RootUuid);
+    TargetWorld.SyncTransforms();
+    TargetRuntime.GetSceneEdits().RecordSpawn(TargetWorld, Instance);
+    return Instance;
+}
+
+core::Result<core::Json> WorldEditor::PatchTuning(std::string_view Domain, const core::Json& Patch) {
+    const core::Json Before = world::TuningFileJson(GetWorld(), Domain);
+    core::Result<core::Json> Patched = TargetRuntime.PatchTuning(Domain, Patch);
+    if (!Patched) {
+        return core::Fail(core::ErrorCode::InvalidData, std::move(Patched).error().Message);
+    }
+    RecordStep().AfterTuningPatch(Domain, Before);
+    return Patched;
+}
+
+core::Result<core::Json> WorldEditor::PatchMaterial(std::string_view Path, const core::Json& Fields) {
+    core::Json Before = CaptureMaterialOverrides(TargetRuntime);
+    core::Result<core::Json> Patched = agent::PatchMaterial(TargetRuntime, Path, Fields);
+    if (Patched) {
+        RecordStep().AfterMaterialChange(std::move(Before));
+    }
+    return Patched;
+}
+
+u32 WorldEditor::ResetMaterials(std::string_view Path) {
+    core::Json Before = CaptureMaterialOverrides(TargetRuntime);
+    const u32 ResetCount = ResetMaterialOverrides(TargetRuntime, Path);
+    if (ResetCount > 0u) {
+        RecordStep().AfterMaterialChange(std::move(Before));
+    }
+    return ResetCount;
+}
+
+}  // namespace plana::agent
