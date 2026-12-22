@@ -45,8 +45,7 @@ TEST_CASE("Engine module register functions pass a refused system up", "[runtime
 
     CheckEveryNameTaken(
         &world::AddWorldSystems,
-        {"world.apply_commands",
-         "world.sync_transforms",
+        {"world.sync_transforms",
          "world.sync_camera_transforms",
          "world.sync_frame_transforms",
          "world.select_active_camera",
@@ -63,7 +62,6 @@ TEST_CASE("Engine module register functions pass a refused system up", "[runtime
     for (const anim::AnimationStageSystem& Stage : anim::AnimationStageOrder) {
         AnimationNames.emplace_back(Stage.SystemName);
     }
-    AnimationNames.emplace_back("anim.skeleton_debug_draw");
     CheckEveryNameTaken(
         [&](world::SystemScheduler& Systems) {
             return anim::AddAnimationSystems(Systems, TargetWorld, Animation);
@@ -96,6 +94,7 @@ TEST_CASE("Engine module register functions pass a refused system up", "[runtime
         {"gameplay.root_motion_handoff",
          "gameplay.ragdoll_activation",
          "gameplay.humanoid_post_physics",
+         "gameplay.skeleton_debug_draw",
          "gameplay.locomotion_debug_draw"}
     );
 }

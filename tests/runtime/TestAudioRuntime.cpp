@@ -96,9 +96,9 @@ TEST_CASE("Runtime advances the audio clock one tick of frames per fixed tick", 
     REQUIRE(Audio["streams"].Size() == 1u);
 
     const core::Json& InputStage = Json["systems"]["stages"]["Input"];
-    REQUIRE_FALSE(InputStage.IsEmpty());
-    CHECK(InputStage[0]["name"] == "audio.update");
-    CHECK(plana::test::ValueOf(InputStage[0]["run_count"].AsU64()) > 0u);
+    REQUIRE(InputStage.Size() > 1u);
+    CHECK(InputStage[1]["name"] == "audio.update");
+    CHECK(plana::test::ValueOf(InputStage[1]["run_count"].AsU64()) > 0u);
 
     Engine.Shutdown();
     CHECK_FALSE(Engine.GetAudioEngine().IsInitialized());

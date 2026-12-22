@@ -5,7 +5,7 @@
 
 #include "plana/core/Math.h"
 
-namespace plana::anim {
+namespace plana::gameplay {
 
 void EmitSkeletonDebugDraw(SkeletonDebugDrawWorld& ActiveWorld) {
     if (!ActiveWorld.GetResource<world::DebugDrawParams>().HumanoidSkeleton) {
@@ -13,14 +13,14 @@ void EmitSkeletonDebugDraw(SkeletonDebugDrawWorld& ActiveWorld) {
     }
     world::DebugDrawBuffer& Debug = ActiveWorld.GetResource<world::DebugDrawBuffer>();
     asset::AssetManager& Assets = ActiveWorld.GetResource<asset::AssetManager>();
-    ActiveWorld.Each<world::GlobalTransformComponent, SkinnedMeshComponent>(
+    ActiveWorld.Each<world::GlobalTransformComponent, anim::SkinnedMeshComponent>(
         [&](world::EntityId Entity,
             const world::GlobalTransformComponent& Transform,
-            const SkinnedMeshComponent& SkeletonComponent) {
+            const anim::SkinnedMeshComponent& SkeletonComponent) {
             if (!world::IsShown(ActiveWorld, Entity)) {
                 return;
             }
-            const auto ModelMatrices = FindModelSpaceMatrices(ActiveWorld, Entity);
+            const auto ModelMatrices = anim::FindModelSpaceMatrices(ActiveWorld, Entity);
             if (ModelMatrices.empty()) {
                 return;
             }
@@ -44,7 +44,7 @@ void EmitSkeletonDebugDraw(SkeletonDebugDrawWorld& ActiveWorld) {
                 }
             }
 
-            if (const asset::HumanoidAvatarData* Avatar = FindEntityAvatar(ActiveWorld, Entity)) {
+            if (const asset::HumanoidAvatarData* Avatar = anim::FindEntityAvatar(ActiveWorld, Entity)) {
                 for (const asset::BoneSocketDescription& Socket : Avatar->Sockets) {
                     const i32 SocketJoint =
                         (Socket.JointIndex >= 0) ? Socket.JointIndex : Avatar->FindJointIndex(Socket.ParentBone);
@@ -58,7 +58,7 @@ void EmitSkeletonDebugDraw(SkeletonDebugDrawWorld& ActiveWorld) {
                 }
             }
 
-            if (const auto* FootComponent = ActiveWorld.TryGet<FootPlacementRuntimeComponent>(Entity);
+            if (const auto* FootComponent = ActiveWorld.TryGet<anim::FootPlacementRuntimeComponent>(Entity);
                 FootComponent != nullptr && FootComponent->Active && FootComponent->Weight > 1e-3f) {
                 const auto DrawFootTarget = [&](const core::Vec3& TargetModel, const core::Vec3& NormalModel) {
                     const core::WorldPosition64 TargetWorld = Transform.TransformPoint(TargetModel);
@@ -79,4 +79,4 @@ void EmitSkeletonDebugDraw(SkeletonDebugDrawWorld& ActiveWorld) {
     );
 }
 
-}  // namespace plana::anim
+}  // namespace plana::gameplay

@@ -6,7 +6,7 @@
       "name": "row",
       "components": {
         "Button": {
-          "style": "editor_tab"
+          "style": "editor_header"
         },
         "Node": {
           "align_items": "Center",

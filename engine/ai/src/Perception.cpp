@@ -288,7 +288,7 @@ void Perceive(PerceiveWorld& World) {
 
 core::Result<void> AddPerceptionSystems(world::SystemScheduler& Systems) {
     return Systems.AddSystem(
-        world::MakeSystem({.Name = "ai.perceive", .Stage = world::SystemStage::PostPhysics}, &Perceive, AiWrite)
+        world::MakeSystem({.Name = "ai.perceive", .Stage = world::SystemStage::Gameplay}, &Perceive, AiWrite)
     );
 }
 
