@@ -47,11 +47,12 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
     const platform::InputFrame Keys = std::exchange(FrameKeys, {});
     const bool Typing = IsTyping();
     const bool Flying = Keys.IsKeyDown(platform::KeyCode::MouseRight);
+    const bool GamePlaysWithInput = GameHasInput();
     for (usize Index = 0; Index < EditorShortcuts.size(); ++Index) {
         const EditorShortcut& Shortcut = EditorShortcuts[Index];
         const bool Blocked = Typing || Dialog != EditorDialog::None;
-        const bool Allowed =
-            !Shortcut.Planned && (!Blocked || Shortcut.InTextInput) && !(Flying && Shortcut.FliesCamera);
+        const bool Allowed = !Shortcut.Planned && (!Blocked || Shortcut.InTextInput) &&
+            (!GamePlaysWithInput || Shortcut.WhileGameHasInput) && !(Flying && Shortcut.FliesCamera);
         const bool Fired = Shortcut.Repeat
             ? ShortcutRepeats[Index].Fires(Keys, Shortcut.Chord, FrameContext.FrameDeltaSec)
             : WasChordPressed(Keys, Shortcut.Chord);
@@ -66,7 +67,7 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
     }
     WasRunning = Running;
     RuntimePtr->SetViewerCameraEnabled(CurrentPlayState() == EditorPlayState::Editing);
-    if (!Typing) {
+    if (!Typing && !GamePlaysWithInput) {
         HandleViewHotkeys(*Commands, Keys);
     }
 
@@ -136,8 +137,13 @@ void EditorSession::ImplState::OnInputStage(const runtime::FrameContext& Frame) 
     FrameKeys.AddKeyTransitions(Frame.Input);
     UpdateViewportFocus(Frame.Input);
     UpdateViewportPointer(Frame.Input);
-    const bool SaveChordHeld = IsChordHeld(Frame.Input, FindShortcut(ShortcutCommand::SaveScene).Chord);
-    const bool SuppressSimInput = !ViewportFocused || IsTyping() || SaveChordHeld;
+    // A chord the Editor takes over the game or the free camera must not also reach them (Ctrl+S flies back, Shift+F1
+    // is the game's F1).
+    const bool EditorChordHeld = std::ranges::any_of(EditorShortcuts, [&](const EditorShortcut& Shortcut) {
+        return (Shortcut.WhileGameHasInput || (!GameHasInput() && Shortcut.Command == ShortcutCommand::SaveScene)) &&
+            IsChordHeld(Frame.Input, Shortcut.Chord);
+    });
+    const bool SuppressSimInput = !ViewportFocused || IsTyping() || EditorChordHeld;
     RuntimePtr->SetSimulationInputSuppressed(SuppressSimInput);
     RuntimePtr->SetFreeCameraEnabled(!SuppressSimInput);
     RuntimePtr->SetViewerCameraEnabled(CurrentPlayState() == EditorPlayState::Editing);

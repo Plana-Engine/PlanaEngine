@@ -85,9 +85,6 @@ void EditorSession::ImplState::UpdateViewportFocus(const platform::InputFrame& I
         ViewportFocused = true;
         return;
     }
-    if (Input.WasKeyPressed(platform::KeyCode::Escape)) {
-        ViewportFocused = false;
-    }
     if (Clicked && !RuntimePtr->GetPlatform().IsMouseLocked()) {
         ViewportFocused = false;
     }
@@ -98,6 +95,10 @@ void EditorSession::ImplState::UpdateViewportFocus(const platform::InputFrame& I
 
 bool EditorSession::ImplState::IsTyping() const noexcept {
     return Shell.IsEditingText();
+}
+
+bool EditorSession::ImplState::GameHasInput() const {
+    return ViewportFocused && !IsTyping() && CurrentPlayState() == EditorPlayState::Playing;
 }
 
 }  // namespace plana::editor

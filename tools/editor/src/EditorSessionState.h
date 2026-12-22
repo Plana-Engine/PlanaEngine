@@ -293,6 +293,7 @@ struct EditorSession::ImplState {
     void UpdateViewportFocus(const platform::InputFrame& Input);
     // Keys type into a text field, so they are not shortcuts or game input.
     [[nodiscard]] bool IsTyping() const noexcept;
+    [[nodiscard]] bool GameHasInput() const;
 
     // Selecting and moving entities in the 3D view (EditorSessionGizmo.cpp).
     // A press of the left button drags the gizmo's handle under the pointer, or selects the entity there.
