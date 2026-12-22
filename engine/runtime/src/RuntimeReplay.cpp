@@ -142,6 +142,9 @@ void Runtime::BeginInputRecording() {
     Recording.UnrepeatedChanges = core::Json::MakeArray();
     const u64 MaxTicks = static_cast<u64>(std::ceil(MaxRecordingSec / Self->Config.GetFixedTimestepSec()));
     Recording.Ticks.Reset(MaxTicks);
+    Recording.SimTimeSec = 0.0;
+    Recording.Keyframes.clear();
+    Recording.KeyframeEverySec = Impl::InputRecordingState{}.KeyframeEverySec;
 }
 
 void Runtime::RecordTickInput(const platform::ResolvedInputActions& Actions, f64 SimDeltaSec) {
@@ -184,7 +187,9 @@ void Runtime::RecordTickInput(const platform::ResolvedInputActions& Actions, f64
             );
         }
     }
-    (void)Recording.Ticks.Append(Actions, SimDeltaSec);
+    if (Recording.Ticks.Append(Actions, SimDeltaSec)) {
+        Recording.SimTimeSec += SimDeltaSec;
+    }
 }
 
 void Runtime::RecordRepeatedChange(core::Json Change) {
@@ -501,6 +506,14 @@ void Runtime::FinishReplayIfDone() {
     Self->SimulationPaused = true;
     Self->PendingSimulationSteps = 0;
     if (Replay.Rewinding) {
+        Impl::InputRecordingState& Recording = Self->Recording;
+        for (const std::shared_ptr<const Impl::Keyframe>& Kept : Self->Rewind.Keyframes) {
+            if (Kept->Tick <= Replay.EndTick &&
+                (Recording.Keyframes.empty() || Recording.Keyframes.back()->Tick < Kept->Tick)) {
+                Recording.Keyframes.push_back(Kept);
+            }
+        }
+        Recording.KeyframeEverySec = Self->Rewind.KeyframeEverySec;
         Replay.Result = core::Json{{"end_tick", Self->Stats.SimTicksExecuted}};
         PLANA_LOG_INFO("Rewound to {:.2f} s of game time", Replay.Ticks.GetSimTimeSec(Replay.EndTick));
         return;
@@ -543,11 +556,17 @@ core::Result<core::Json> Runtime::RewindTo(f64 SimTimeSec) {
         Self->Rewind = Impl::RewindState{
             .Timeline = *std::move(Built),
             .Ticks = Recording.Ticks,
+            .Keyframes = Recording.Keyframes,
+            .KeyframeEverySec = Recording.KeyframeEverySec,
             .LengthSec = PlayedSec,
             .SceneGeneration = Self->SceneGeneration,
         };
     }
     const f64 TargetSec = std::clamp(SimTimeSec, 0.0, Self->Rewind.LengthSec);
+    if (core::Result<core::Json> FromKeyframe = RewindFromKeyframe(TargetSec); FromKeyframe) {
+        (*FromKeyframe)["length_sec"] = Self->Rewind.LengthSec;
+        return FromKeyframe;
+    }
     const core::Json Timeline = Self->Rewind.Timeline;
     core::Result<core::Json> Started = StartReplayOf(Timeline, 0.0, TargetSec);
     if (!Started) {

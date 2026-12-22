@@ -162,6 +162,23 @@ using AnimationRagdollPoseWorld = world::SystemWorld<
     world::Reads<SkinnedMeshComponent, AnimatorComponent, world::TransformComponent>,
     world::Writes<AnimatorRuntimeComponent, SkinnedMeshRuntimeComponent>>;
 
+// The animation state the next tick reads that is not on components (per-entity caches, spring time), for rewind
+// keyframes.
+class AnimationSnapshot {
+public:
+    AnimationSnapshot();
+    AnimationSnapshot(AnimationSnapshot&&) noexcept;
+    AnimationSnapshot& operator=(AnimationSnapshot&&) noexcept;
+    AnimationSnapshot(const AnimationSnapshot&) = delete;
+    AnimationSnapshot& operator=(const AnimationSnapshot&) = delete;
+    ~AnimationSnapshot();
+
+private:
+    friend class AnimationEngine;
+    struct Data;
+    std::unique_ptr<Data> Saved;
+};
+
 class AnimationEngine {
 public:
     static constexpr std::string_view ServiceName = "AnimationEngine";
@@ -176,6 +193,8 @@ public:
 
     void ResetCaches();
     void ResetState();
+    [[nodiscard]] AnimationSnapshot CaptureSnapshot() const;
+    void RestoreSnapshot(const AnimationSnapshot& Snapshot);
 
     [[nodiscard]] AnimationGraphLibrary& GetAnimationGraphs() noexcept;
     [[nodiscard]] const AnimationGraphLibrary& GetAnimationGraphs() const noexcept;

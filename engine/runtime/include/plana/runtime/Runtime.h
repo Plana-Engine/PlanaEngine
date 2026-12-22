@@ -489,6 +489,9 @@ private:
     [[nodiscard]] bool IsReplayCatchingUp() const noexcept;
     void ReadReplayTick(platform::ResolvedInputActions& InOutActions, f64& OutSimDeltaSec);
     void FinishReplayIfDone();
+    void CaptureKeyframeIfDue();
+    [[nodiscard]] core::Result<void> RestoreKeyframe(usize Index);
+    [[nodiscard]] core::Result<core::Json> RewindFromKeyframe(f64 TargetSec);
 
     struct Impl;
     std::unique_ptr<Impl> Self;

@@ -185,6 +185,28 @@ void NavigationService::Reset() noexcept {
     Built = false;
 }
 
+core::Result<NavigationSnapshot> NavigationService::CaptureSnapshot() const {
+    if (Pending) {
+        return core::Fail(core::ErrorCode::Refused, "a navigation rebuild is running");
+    }
+    return NavigationSnapshot{
+        .CookedTiles = CookedTiles,
+        .Mesh = Mesh,
+        .Origin = Origin,
+        .MeshVersion = MeshVersion,
+        .Built = Built,
+    };
+}
+
+void NavigationService::RestoreSnapshot(const NavigationSnapshot& Snapshot) {
+    Pending.reset();
+    CookedTiles = Snapshot.CookedTiles;
+    Mesh = Snapshot.Mesh;
+    Origin = Snapshot.Origin;
+    MeshVersion = Snapshot.MeshVersion;
+    Built = Snapshot.Built;
+}
+
 void RegisterNavigationTypes(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<NavigationSurfaceComponent>();
     TargetWorld.RegisterComponent<NavigationObstacleComponent>();
