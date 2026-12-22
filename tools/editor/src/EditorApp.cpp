@@ -2,6 +2,7 @@
 
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -20,12 +21,37 @@
 
 namespace plana::editor {
 
+namespace {
+
+// A box and axes where a selected entity draws no mesh to outline.
+void MarkUndrawnEntity(world::World& WorldRef, world::EntityId Entity) {
+    const bool HasRenderableMesh = WorldRef.TryGet<world::MeshComponent>(Entity) != nullptr ||
+        (WorldRef.TryGet<world::CameraComponent>(Entity) != nullptr &&
+         WorldRef.GetTuning<world::DebugDrawParams>().Cameras);
+    if (!HasRenderableMesh) {
+        if (const auto* Transform = WorldRef.TryGet<world::TransformComponent>(Entity); Transform != nullptr) {
+            WorldRef.GetDebugDraw().AddWireBox(
+                Transform->Position,
+                core::Vec3{0.35f, 0.35f, 0.35f},
+                Transform->Rotation,
+                core::Vec4{1.0f, 0.58f, 0.10f, 0.95f},
+                false,
+                1
+            );
+            WorldRef.GetDebugDraw().AddWorldAxes(Transform->Position, 0.65f, false, 1);
+        }
+    }
+}
+
+}  // namespace
+
 void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& FrameContext) {
     PLANA_PROFILE_SCOPE("EditorSession::OnBeforeRender");
     if (!Initialized || RuntimePtr == nullptr || RuntimePtr->TryGetRenderer() == nullptr) {
         return;
     }
 
+    Selection.ForgetDead(RuntimePtr->GetWorld());
     UpdateImports();
     for (const ui::UiRequestedAction& Action : std::exchange(PendingShellActions, {})) {
         if (!Shell.RunLayoutAction(Action) && !RunPanelAction(Action)) {
@@ -33,7 +59,7 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
         }
     }
     if (!PointerDown) {
-        EndSliderDrag();
+        EndPointerDrag();
         Timeline.EndDrag();
     }
     UpdateShellState();
@@ -46,12 +72,13 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
 
     const platform::InputFrame Keys = std::exchange(FrameKeys, {});
     const bool Typing = IsTyping();
+    const bool Flying = Keys.IsKeyDown(platform::KeyCode::MouseRight);
     const bool GamePlaysWithInput = GameHasInput();
     for (usize Index = 0; Index < EditorShortcuts.size(); ++Index) {
         const EditorShortcut& Shortcut = EditorShortcuts[Index];
         const bool Blocked = Typing || Dialog != EditorDialog::None;
         const bool Allowed = !Shortcut.Planned && (!Blocked || Shortcut.InTextInput) &&
-            (!GamePlaysWithInput || Shortcut.WhileGameHasInput);
+            (!GamePlaysWithInput || Shortcut.WhileGameHasInput) && !(Flying && Shortcut.FliesCamera);
         const bool Fired = Shortcut.Repeat
             ? ShortcutRepeats[Index].Fires(Keys, Shortcut.Chord, FrameContext.FrameDeltaSec)
             : WasChordPressed(Keys, Shortcut.Chord);
@@ -61,7 +88,7 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
     }
     const bool Running = !RuntimePtr->IsSimulationPaused();
     if (Running && !WasRunning) {
-        SelectedEntity = {};
+        Selection.Clear();
         InitialSelectionDone = true;
     }
     WasRunning = Running;
@@ -71,8 +98,13 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
     }
 
     world::World& WorldRef = RuntimePtr->GetWorld();
-    const u64 SelectedPacked = WorldRef.IsAlive(SelectedEntity) ? SelectedEntity.Pack64() : 0ULL;
-    RuntimePtr->TryGetRenderer()->SetSelectedEntityId(SelectedPacked);
+    std::vector<u64> Outlined;
+    for (const world::EntityId Entity : Selection.GetAll()) {
+        if (WorldRef.IsAlive(Entity)) {
+            Outlined.push_back(Entity.Pack64());
+        }
+    }
+    RuntimePtr->TryGetRenderer()->SetSelectedEntityIds(std::move(Outlined));
 
     // Immersive, the shell shows only the 3D view.
     const render::Renderer& Renderer = *RuntimePtr->TryGetRenderer();
@@ -88,7 +120,9 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
         Shell.ScrollToEnd("output_log_rows");
     }
     PlaceViewport();
-    RuntimePtr->TryGetRenderer()->SetUiDrawList(render::UiDrawLayer::Tools, Shell.GetDrawList());
+    core::UiDrawList DrawList = Shell.GetDrawList();
+    DrawGizmo(DrawList);
+    RuntimePtr->TryGetRenderer()->SetUiDrawList(render::UiDrawLayer::Tools, std::move(DrawList));
     ++BuiltFrames;
 }
 
@@ -100,10 +134,12 @@ AiChatContextInfo EditorSession::ImplState::MakeChatContext() const {
     Info.SimulationPaused = RuntimePtr->IsSimulationPaused();
     Info.PlaySpeed = RuntimePtr->GetPlaySpeed();
     const world::World& WorldRef = RuntimePtr->GetWorld();
-    if (WorldRef.IsAlive(SelectedEntity)) {
-        Info.SelectedUuid = WorldRef.GetUuid(SelectedEntity).ToString();
-        if (const auto* EntityName = WorldRef.TryGet<world::NameComponent>(SelectedEntity); EntityName != nullptr) {
-            Info.SelectedName = EntityName->Name;
+    for (const world::EntityId Entity : Selection.GetAll()) {
+        if (WorldRef.IsAlive(Entity)) {
+            const auto* const Name = WorldRef.TryGet<world::NameComponent>(Entity);
+            Info.Selected.push_back(
+                {.Name = Name != nullptr ? Name->Name : std::string(), .Uuid = WorldRef.GetUuid(Entity).ToString()}
+            );
         }
     }
     return Info;
@@ -123,6 +159,7 @@ void EditorSession::ImplState::OnInputStage(const runtime::FrameContext& Frame) 
         } else if (Frame.Input.WasKeyPressed(platform::KeyCode::Enter) && !Shell.IsEditingText()) {
             PendingShellActions.push_back(ui::UiRequestedAction{.Action = "editor.dialog_confirm"_id});
         }
+        MoveDialogPick(Frame.Input);
     }
     if (!Immersive) {
         std::vector<ui::UiRequestedAction> Pressed = Shell.HandleInput(Frame.Input);
@@ -133,6 +170,7 @@ void EditorSession::ImplState::OnInputStage(const runtime::FrameContext& Frame) 
     FrameKeys.KeysDownMask = Frame.Input.KeysDownMask;
     FrameKeys.AddKeyTransitions(Frame.Input);
     UpdateViewportFocus(Frame.Input);
+    UpdateViewportPointer(Frame.Input);
     // A chord the Editor takes over the game or the free camera must not also reach them (Ctrl+S flies back, Shift+F1
     // is the game's F1).
     const bool EditorChordHeld = std::ranges::any_of(EditorShortcuts, [&](const EditorShortcut& Shortcut) {
@@ -144,23 +182,9 @@ void EditorSession::ImplState::OnInputStage(const runtime::FrameContext& Frame) 
     RuntimePtr->SetFreeCameraEnabled(!SuppressSimInput);
     RuntimePtr->SetViewerCameraEnabled(CurrentPlayState() == EditorPlayState::Editing);
     world::World& WorldRef = RuntimePtr->GetWorld();
-    if (!WorldRef.IsAlive(SelectedEntity)) {
-        return;
-    }
-    const bool HasRenderableMesh = WorldRef.TryGet<world::MeshComponent>(SelectedEntity) != nullptr ||
-        (WorldRef.TryGet<world::CameraComponent>(SelectedEntity) != nullptr &&
-         WorldRef.GetTuning<world::DebugDrawParams>().Cameras);
-    if (!HasRenderableMesh) {
-        if (const auto* Transform = WorldRef.TryGet<world::TransformComponent>(SelectedEntity); Transform != nullptr) {
-            WorldRef.GetDebugDraw().AddWireBox(
-                Transform->Position,
-                core::Vec3{0.35f, 0.35f, 0.35f},
-                Transform->Rotation,
-                core::Vec4{1.0f, 0.58f, 0.10f, 0.95f},
-                false,
-                1
-            );
-            WorldRef.GetDebugDraw().AddWorldAxes(Transform->Position, 0.65f, false, 1);
+    for (const world::EntityId Entity : Selection.GetAll()) {
+        if (WorldRef.IsAlive(Entity)) {
+            MarkUndrawnEntity(WorldRef, Entity);
         }
     }
 }
@@ -257,7 +281,7 @@ void EditorSession::Shutdown() {
         return;
     }
 
-    Impl->EndSliderDrag();
+    Impl->EndPointerDrag();
     if (Impl->ChatPanel != nullptr) {
         Impl->ChatPanel->Shutdown();
         Impl->ChatPanel.reset();
@@ -279,7 +303,7 @@ void EditorSession::Shutdown() {
         Impl->RuntimePtr->SetSimulationInputSuppressed(false);
         Impl->RuntimePtr->SetSimulationPaused(false);
         if (Impl->RuntimePtr->TryGetRenderer() != nullptr && Impl->RuntimePtr->TryGetRenderer()->IsInitialized()) {
-            Impl->RuntimePtr->TryGetRenderer()->SetSelectedEntityId(0ULL);
+            Impl->RuntimePtr->TryGetRenderer()->SetSelectedEntityIds({});
             Impl->RuntimePtr->TryGetRenderer()->SetViewportCompositionMode(false);
             if (Impl->UiLinearSampler.IsValid()) {
                 Impl->RuntimePtr->TryGetRenderer()->GetDevice().DestroySampler(Impl->UiLinearSampler);
@@ -299,12 +323,16 @@ bool EditorSession::IsInitialized() const noexcept {
 
 void EditorSession::SelectEntity(world::EntityId Entity) noexcept {
     if (Impl) {
-        Impl->SelectedEntity = Entity;
+        Impl->Selection.Set(Entity);
     }
 }
 
 world::EntityId EditorSession::GetSelectedEntity() const noexcept {
-    return Impl ? Impl->SelectedEntity : world::EntityId{};
+    return Impl ? Impl->Selection.GetActive() : world::EntityId{};
+}
+
+std::span<const world::EntityId> EditorSession::GetSelectedEntities() const noexcept {
+    return Impl ? Impl->Selection.GetAll() : std::span<const world::EntityId>{};
 }
 
 void EditorSession::SetScenePath(std::string_view LogicalOrPhysicalPath) noexcept {
