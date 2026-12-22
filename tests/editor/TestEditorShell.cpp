@@ -600,6 +600,57 @@ TEST_CASE("plana::editor Outliner and Details search fields filter their rows", 
     CHECK(World.Get<world::VisibilityComponent>(Lamp).Value == world::Visibility::Hidden);
 }
 
+TEST_CASE("plana::editor Outliner lists children under their parent and shows a new selection", "[editor][shell]") {
+    ShellTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    Test.Engine.ClearWorldScene("empty");
+    world::World& World = Test.Engine.GetWorld();
+    const world::EntityId House = World.Spawn("house");
+    const world::EntityId Tree = World.Spawn("tree");
+    const world::EntityId Door = World.Spawn("door");
+    const world::EntityId Handle = World.Spawn("handle");
+    World.AddOrReplace<world::ChildOfComponent>(Door, world::ChildOfComponent{.Parent = World.MakeRef(House)});
+    World.AddOrReplace<world::ChildOfComponent>(Handle, world::ChildOfComponent{.Parent = World.MakeRef(Door)});
+    for (u32 Index = 0; Index < 60u; ++Index) {
+        (void)World.Spawn(std::format("fence_{}", Index));
+    }
+    const world::EntityId Last = World.Spawn("last");
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+
+    // Rows are 22 px tall; a row's arrow is the 18 px button at its left end.
+    const ui::UiNodeRect Rows = Test.Node("outliner_rows");
+    const auto ClickRow = [&](u32 Row, f32 X) {
+        Test.Click(Rows.MinPixels + core::Vec2{X, (22.0f * static_cast<f32>(Row)) + 11.0f});
+        REQUIRE(Test.Engine.StepFrames(1) == 1);
+    };
+    ClickRow(1u, 60.0f);
+    CHECK(Test.Session.GetSelectedEntity() == Tree);
+    ClickRow(0u, 9.0f);
+    CHECK(Test.Session.GetSelectedEntity() == Tree);
+    ClickRow(1u, 60.0f);
+    CHECK(Test.Session.GetSelectedEntity() == Door);
+    ClickRow(0u, 9.0f);
+    ClickRow(1u, 60.0f);
+    CHECK(Test.Session.GetSelectedEntity() == Tree);
+
+    // Selected elsewhere, an entity opens the ones above it: house, door, handle.
+    Test.Session.SelectEntity(Handle);
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    ClickRow(1u, 60.0f);
+    CHECK(Test.Session.GetSelectedEntity() == Door);
+    ClickRow(2u, 80.0f);
+    CHECK(Test.Session.GetSelectedEntity() == Handle);
+
+    // One far down the list scrolls into view, to the bottom row.
+    Test.Session.SelectEntity(Last);
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.Click(Rows.MinPixels + core::Vec2{60.0f, Rows.SizePixels.y - 11.0f});
+    CHECK_FALSE(Test.Session.GetSelectedEntity().IsValid());
+}
+
 TEST_CASE("plana::editor Outliner eye hides an entity and shows it again", "[editor][shell]") {
     ShellTestEditor Test;
     if (!Test.Started) {
@@ -756,7 +807,7 @@ TEST_CASE("plana::editor a slider drag is one undo step and keeps agents off the
     Test.Pointer(Grip - core::Vec2{0.0f, 80.0f}, false, true);
     REQUIRE(Test.Engine.StepFrames(1) == 1);
 
-    // The slider lies between the label (40% of the row) and the number field at its right end.
+    // The slider lies between the label (44% of the row) and the number field at its right end.
     const ui::UiNodeRect List = Test.Node("inspector_rows");
     const auto OnSlider = [&](f32 Part) {
         return List.MinPixels + core::Vec2{List.SizePixels.x * Part, (24.0f * static_cast<f32>(ExposureRow)) + 12.0f};
@@ -851,9 +902,9 @@ TEST_CASE("plana::editor World Settings opens a group of fields with its row", "
                                            }));
     const ui::UiNodeRect List = Test.Node("world_settings_rows");
     const core::Vec2 OnGroup = List.MinPixels + core::Vec2{60.0f, (24.0f * GroupRow) + 12.0f};
-    // The check box of the row under it starts right after the label (40% of the row).
+    // The check box of the row under it starts right after the label (44% of the row).
     const core::Vec2 OnEnabled =
-        List.MinPixels + core::Vec2{(List.SizePixels.x * 0.4f) + 12.0f, (24.0f * (GroupRow + 1.0f)) + 12.0f};
+        List.MinPixels + core::Vec2{(List.SizePixels.x * 0.44f) + 12.0f, (24.0f * (GroupRow + 1.0f)) + 12.0f};
     const auto MotionBlurEnabled = [&] {
         return World.Get<render_extract::PostProcessComponent>(Camera).MotionBlur.Enabled;
     };

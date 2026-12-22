@@ -375,7 +375,7 @@ if(PLANA_ENABLE_COVERAGE)
 endif()
 
 # Mutation testing (Clang + Mull, CI only: scripts/ci/mutation_changed_lines.py). The Mull plugin plants mutants in
-# Plana's own code (not third-party code), on the lines the pull request changes (mull.yml gitDiffRef); clang's
+# Plana's own code (not third-party code), on the lines changed since a base commit (mull.yml gitDiffRef); clang's
 # profile coverage lets mull-runner skip mutants no test reaches.
 set(PLANA_MULL_PLUGIN "" CACHE FILEPATH "Mull IR frontend plugin; non-empty builds Plana targets for mutation testing")
 if(NOT PLANA_MULL_PLUGIN STREQUAL "")
