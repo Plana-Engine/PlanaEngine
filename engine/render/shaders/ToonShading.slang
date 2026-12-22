@@ -236,7 +236,7 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
 
     float NdotL = dot(N, S.L);
     float BaseRampU = saturate(NdotL * 0.5 + 0.5 + Material.GetShadingShift() * 0.5);
-    if (Globals.VisualizationMode == VisualizationModeToonFaceSdf && Role == PartRoleFace) {
+    if (ActiveVisualizationMode(Globals) == VisualizationModeToonFaceSdf && Role == PartRoleFace) {
         DebugColor = float3(0.0, 0.0, BaseRampU);
     }
 
@@ -259,7 +259,7 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
             float Soft = max(Globals.GetFaceSdfSoftness(), 1e-3);
             float SdfLit = smoothstep(Threshold - Soft, Threshold + Soft, Sdf);
             BaseRampU = lerp(BaseRampU, SdfLit, saturate(LhLength * 1.5));
-            if (Globals.VisualizationMode == VisualizationModeToonFaceSdf) {
+            if (ActiveVisualizationMode(Globals) == VisualizationModeToonFaceSdf) {
                 DebugColor = float3(BaseRampU, BaseRampU, BaseRampU);
             }
         }
@@ -316,9 +316,9 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
     float PrimaryRampU = BaseRampU * EffectiveShadow * (1.0 - HairShadow) * PermanentShadow;
     float SecondaryRampU = BaseRampU * PermanentShadow;
 
-    if (Globals.VisualizationMode == VisualizationModeToonRamp) {
+    if (ActiveVisualizationMode(Globals) == VisualizationModeToonRamp) {
         DebugColor = float3(PrimaryRampU, PrimaryRampU, SecondaryRampU);
-    } else if (Globals.VisualizationMode == VisualizationModeToonShadow) {
+    } else if (ActiveVisualizationMode(Globals) == VisualizationModeToonShadow) {
         float BangsLit = Shadow * (1.0 - HairShadow);
         DebugColor = float3(KeyVisibility * Shadow, KeyVisibility * BangsLit, KeyVisibility * BangsLit);
     }

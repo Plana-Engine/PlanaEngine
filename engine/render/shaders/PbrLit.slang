@@ -29,6 +29,14 @@ static const uint PassFlagApplyFog = 16u;
 
 [[vk::push_constant]] ConstantBuffer<PbrPushConstants> Push;
 
+// The debug views have pipelines of their own, because the values they show would take registers in every lit pixel.
+[vk::constant_id(0)]
+const bool HasDebugViews = false;
+
+uint ActiveVisualizationMode(GpuSceneGlobals Globals) {
+    return HasDebugViews ? Globals.VisualizationMode : VisualizationModeLit;
+}
+
 #include "LocalLighting.slang"
 #include "Decals.slang"
 #include "ReflectionProbes.slang"
@@ -533,14 +541,14 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
         }
     }
 
-    bool NeutralMaterial = Globals.VisualizationMode == VisualizationModeLightingOnly ||
-                           Globals.VisualizationMode == VisualizationModeDetailLighting;
+    const uint Mode = ActiveVisualizationMode(Globals);
+    bool NeutralMaterial = Mode == VisualizationModeLightingOnly || Mode == VisualizationModeDetailLighting;
     float3 MaterialBaseColor = BaseColor.rgb;
     if (NeutralMaterial) {
         BaseColor.rgb = float3(0.5, 0.5, 0.5);
         Metallic = 0.0;
         Emissive = float3(0.0, 0.0, 0.0);
-        if (Globals.VisualizationMode == VisualizationModeLightingOnly) {
+        if (Mode == VisualizationModeLightingOnly) {
             N = GeomN;
         }
     }
@@ -692,7 +700,6 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
         Velocity = CurrentUv - PreviousUv;
     }
 
-    uint Mode = Globals.VisualizationMode;
     float VisualizationShape = 0.35 + 0.65 * saturate(dot(N, V));
     if (Mode == VisualizationModeWorldNormal) {
         FinalHdr = N * 0.5 + 0.5;
