@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -948,12 +949,25 @@ void ExtractSkinnedMeshes(
     });
 }
 
-void ExtractCameraPreviews(
-    RenderExtractContext& Context,
-    render::MotionHistoryCache& Motion,
-    bool ViewerCameraActive,
-    world::EntityId ActiveViewCamera
-) {
+// False while the mesh reaches past the view's edges, up to a view inside it. A mesh that is still loading has no size
+// yet and does not fit either.
+bool FitsInView(RenderExtractContext& Context, const render::RenderObject& Object) {
+    // Just under the distance Runtime::FocusViewerCamera backs off to, so a focused mesh always fits.
+    constexpr f32 FitDistanceRatio = 0.95f;
+    const asset::MeshLease Lease = Object.WaitForAssetLoad ? Context.Assets.LoadMeshSync(Object.CookedMeshPath)
+                                                           : Context.Assets.LoadMeshAsync(Object.CookedMeshPath);
+    const asset::MeshAssetPtr Mesh = Context.Assets.GetMesh(Lease.Get());
+    if (Mesh == nullptr) {
+        return false;
+    }
+    const render::CameraData& View = Context.Scene.Camera;
+    const std::array<f32, 4>& Sphere = Mesh->Header.BoundingSphere;
+    const core::Mat4 Model = Object.BuildCameraRelativeModelMatrix(View.WorldOrigin);
+    const f32 DistanceM = glm::length(core::Vec3{Model * core::Vec4{Sphere[0], Sphere[1], Sphere[2], 1.0f}});
+    return DistanceM >= FitDistanceRatio * Sphere[3] / std::sin(0.5f * View.FovYRadians);
+}
+
+void ExtractCameraPreviews(RenderExtractContext& Context, render::MotionHistoryCache& Motion, bool ViewerCameraActive) {
     if (!Context.ActiveWorld.GetResource<world::DebugDrawParams>().Cameras ||
         (Context.Time.SceneStarted && !ViewerCameraActive)) {
         return;
@@ -966,8 +980,7 @@ void ExtractCameraPreviews(
             const world::GlobalTransformComponent& TickTransform,
             const world::CameraComponent&,
             const world::GlobalVisibilityComponent& Visibility) {
-            if (!Visibility.Visible || (!ViewerCameraActive && Entity == ActiveViewCamera) ||
-                Context.ActiveWorld.Has<world::MeshComponent>(Entity) ||
+            if (!Visibility.Visible || Context.ActiveWorld.Has<world::MeshComponent>(Entity) ||
                 Context.ActiveWorld.Has<anim::SkinnedMeshComponent>(Entity)) {
                 return;
             }
@@ -981,26 +994,30 @@ void ExtractCameraPreviews(
             BaseObject.CastShadows = false;
             BaseObject.WaitForAssetLoad = Context.WaitForAssets;
 
+            std::vector<render::RenderObject> Parts;
             if (Prefab != nullptr && !Prefab->Nodes.empty()) {
-                u32 SubNodeIndex = 1u;
                 for (const asset::CookedModelNodeDescription& Node : Prefab->Nodes) {
                     if (Node.MeshLogicalPath.empty()) {
-                        ++SubNodeIndex;
                         continue;
                     }
-                    render::RenderObject NodeObject = BaseObject;
-                    NodeObject.CookedMeshPath = Node.MeshLogicalPath;
-                    NodeObject.HasLocalMatrix = true;
-                    NodeObject.LocalMatrix = Node.LocalToModel;
-                    Motion.TrackObject(NodeObject, SubNodeIndex++);
-                    Context.Scene.Objects.push_back(std::move(NodeObject));
+                    render::RenderObject& Part = Parts.emplace_back(BaseObject);
+                    Part.CookedMeshPath = Node.MeshLogicalPath;
+                    Part.HasLocalMatrix = true;
+                    Part.LocalMatrix = Node.LocalToModel;
                 }
-                return;
+            } else {
+                Parts.emplace_back(BaseObject).CookedMeshPath = std::string(EditorCameraFallbackMeshPath);
             }
 
-            BaseObject.CookedMeshPath = std::string(EditorCameraFallbackMeshPath);
-            Motion.TrackObject(BaseObject, 0u);
-            Context.Scene.Objects.push_back(std::move(BaseObject));
+            if (!std::ranges::all_of(Parts, [&](const render::RenderObject& Part) {
+                    return FitsInView(Context, Part);
+                })) {
+                return;
+            }
+            for (u32 PartIndex = 0; render::RenderObject& Part : Parts) {
+                Motion.TrackObject(Part, PartIndex++);
+                Context.Scene.Objects.push_back(std::move(Part));
+            }
         }
     );
 }
@@ -1236,7 +1253,7 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
 
     ExtractRigidMeshes(Context, Motion);
     ExtractSkinnedMeshes(Context, Motion, SceneToon);
-    ExtractCameraPreviews(Context, Motion, From.ViewerCamera.Enabled, CameraEntity);
+    ExtractCameraPreviews(Context, Motion, From.ViewerCamera.Enabled);
 
     Motion.Commit();
 
