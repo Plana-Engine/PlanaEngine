@@ -579,7 +579,7 @@ struct CharacterMoveDirection {
     return Move;
 }
 
-void UpdateJumpTimers(
+[[nodiscard]] bool UpdateJumpTimers(
     CharacterControllerRuntimeComponent& CharacterRun,
     const CharacterControllerComponent& Tuning,
     bool Pressed,
@@ -605,6 +605,7 @@ void UpdateJumpTimers(
     } else {
         CharacterRun.JumpBufferTimerSec = std::max(0.0f, CharacterRun.JumpBufferTimerSec - DeltaSec);
     }
+    return BufferJump || CharacterRun.JumpBufferTimerSec > 0.0f;
 }
 
 void UpdateCrouchShape(
@@ -697,6 +698,15 @@ void TurnTowardMove(
     Record.Character->SetRotation(ToJoltQuat(Record.LastRotation));
 }
 
+// Jolt keeps the velocity a character asked for even when a ceiling stopped it.
+void StopRiseAtCeiling(TrackedCharacterRecord& Record, const core::WorldPosition64& StartPosition, f32 DeltaSec) {
+    const JPH::Vec3 Velocity = Record.Character->GetLinearVelocity();
+    const f32 RiseMps = static_cast<f32>(Record.LastPosition.OffsetFrom(StartPosition).y) / DeltaSec;
+    if (Velocity.GetY() > 0.0f && RiseMps < Velocity.GetY()) {
+        Record.Character->SetLinearVelocity(JPH::Vec3(Velocity.GetX(), std::max(RiseMps, 0.0f), Velocity.GetZ()));
+    }
+}
+
 void StoreCharacterStepResults(
     TrackedCharacterRecord& Record,
     CharacterControllerRuntimeComponent& CharacterRun,
@@ -787,7 +797,7 @@ void MoveCharacter(
     } else {
         CharacterRun.CoyoteTimerSec = std::max(0.0f, CharacterRun.CoyoteTimerSec - DeltaSec);
     }
-    UpdateJumpTimers(
+    const bool WantsJump = UpdateJumpTimers(
         CharacterRun,
         Tuning,
         Requests.Jumps.contains(Entity) && !IsRecoveringRagdoll,
@@ -834,8 +844,7 @@ void MoveCharacter(
     const core::Vec3 EffectiveGravity = State.Config.Gravity * Tuning.GravityScale;
     f32 NextVerticalVelocity = OnSupportedGround ? GroundVelocity.y : PreviousVelocity.y;
     bool DidJump = false;
-    if (CharacterRun.JumpBufferTimerSec > 0.0f && CharacterRun.CoyoteTimerSec > 0.0f &&
-        !CharacterRun.UsingCrouchShape) {
+    if (WantsJump && (OnSupportedGround || CharacterRun.CoyoteTimerSec > 0.0f) && !CharacterRun.UsingCrouchShape) {
         NextVerticalVelocity = GroundVelocity.y + Tuning.JumpVelocityMps;
         CharacterRun.JumpBufferTimerSec = 0.0f;
         CharacterRun.CoyoteTimerSec = 0.0f;
@@ -876,6 +885,7 @@ void MoveCharacter(
         TurnTowardMove(Record, Tuning, MoveDirection, AnimationTurnRad, DeltaSec);
     }
     Record.LastPosition = FromJoltRVec3(Record.Character->GetPosition());
+    StopRiseAtCeiling(Record, StartPosition, DeltaSec);
     const bool PostGrounded = IsStandingOnGround(*Record.Character) &&
         !IsPerchedOnEdge(Sim, *Record.Character, Tuning, MoveDirection, ObjectFilter, BodyFilter);
     StoreCharacterStepResults(Record, CharacterRun, PostGrounded, DidJump, StartPosition, DeltaSec);

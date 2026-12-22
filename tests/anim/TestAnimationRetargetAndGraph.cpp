@@ -242,6 +242,8 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
 
     VroidAnimation->UpperBodyAction = "HitRecoil"_id;
     VroidAnimation->UpperBodyWeight = 1.0f;
+    test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 0.0f);
+    CHECK(World.Get<anim::AnimatorRuntimeComponent>(VroidEntity).UpperBodyTimeSec == 0.0f);
     World.Get<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, VroidEntity).UpperBodyTimeSec = 0.12f;
     test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 0.0f);
 

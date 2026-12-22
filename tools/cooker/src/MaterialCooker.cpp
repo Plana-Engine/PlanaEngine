@@ -227,7 +227,10 @@ void ReadCustomShaderField(core::JsonObjectReader& Reader, std::string& OutPath)
 
     const std::filesystem::path RelativePath = Utf8ToPath(ParentReference);
     if (RelativePath.is_absolute()) {
-        return core::Fail(core::ErrorCode::InvalidData, "parent must be a relative path or content:// path");
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            "parent must be a relative path or an engine:// or game:// path"
+        );
     }
     std::filesystem::path Candidate = ChildPath.parent_path() / RelativePath;
     if (!IsMaterialInstanceFileName(PathToUtf8(Candidate.filename()))) {

@@ -644,6 +644,44 @@ void ApplyActivationImpulse(
     Instance.AddImpulse(PerLimbImpulse);
 }
 
+[[nodiscard]] core::Vec3 PelvisForward(const TrackedRagdollRecord& Record) {
+    return SafeNormalizeQuat(Record.LimbPoses[0].WorldRotation * glm::inverse(Record.HipsTPoseModelRotation)) *
+        core::Axis::Forward;
+}
+
+[[nodiscard]] std::optional<f32> FindUprightYaw(const TrackedRagdollRecord& Record) {
+    const core::Vec3 Forward = PelvisForward(Record);
+    const core::DVec3 Spine = Record.LimbPoses[1].WorldPosition.OffsetFrom(Record.LimbPoses[0].WorldPosition);
+    core::Vec2 FacingXz{static_cast<f32>(Spine.x), static_cast<f32>(Spine.z)};
+    if (Forward.y >= 0.0f) {
+        FacingXz = -FacingXz;
+    }
+    if (glm::dot(FacingXz, FacingXz) <= 1e-4f) {
+        FacingXz = core::Vec2{Forward.x, Forward.z};
+    }
+    return glm::dot(FacingXz, FacingXz) > 1e-6f ? std::optional<f32>{core::YawOfXz(FacingXz)} : std::nullopt;
+}
+
+struct GroundBelowPelvis {
+    bool Found = false;
+    core::WorldPosition64 Position{};
+};
+
+[[nodiscard]] GroundBelowPelvis FindGroundBelowPelvis(const PhysicsWorld& Physics, const TrackedRagdollRecord& Record) {
+    constexpr f64 ReachM = 1.25;
+    const core::WorldPosition64 Pelvis = Record.LimbPoses[0].WorldPosition;
+    RaycastQuery Ray{};
+    Ray.Origin = Pelvis;
+    Ray.Direction = -core::Axis::Up;
+    Ray.MaxDistance = ReachM;
+    Ray.Filter.LayerMask = (1u << CompiledPhysicsLayers::DefaultIndex);
+    Ray.Filter.IgnoreEntities = std::span<const world::EntityId>(&Record.Entity, 1u);
+    if (const RaycastHit Hit = Physics.RaycastClosest(Ray); Hit.Hit) {
+        return {.Found = true, .Position = Hit.Position};
+    }
+    return {.Position = Pelvis.Translated(core::Vec3{0.0f, -Record.ActiveTuning.FallbackGroundOffsetM, 0.0f})};
+}
+
 }  // namespace
 
 bool PhysicsWorld::ActivateRagdoll(
@@ -672,9 +710,6 @@ bool PhysicsWorld::ActivateRagdoll(
     const RagdollComponent Tuning = Ragdoll != nullptr ? *Ragdoll : RagdollComponent{};
     const core::Quat EntityRotation = SafeNormalizeQuat(Transform->Rotation);
     const core::Vec3 AbsoluteScale = glm::max(glm::abs(Transform->Scale), core::Vec3{0.01f});
-
-    SetTrackedCharacterPresence(Sim, Entity, false);
-    Sim.StartedRagdolls.insert_or_assign(Entity, InheritedVelocity);
 
     auto Record = std::make_unique<TrackedRagdollRecord>();
     Record->Entity = Entity;
@@ -720,6 +755,8 @@ bool PhysicsWorld::ActivateRagdoll(
         return false;
     }
 
+    SetTrackedCharacterPresence(Sim, Entity, false);
+    Sim.StartedRagdolls.insert_or_assign(Entity, InheritedVelocity);
     Instance->AddToPhysicsSystem(JPH::EActivation::Activate);
     Instance->SetLinearAndAngularVelocity(ToJoltVec3(InheritedVelocity), JPH::Vec3::sZero());
     if (glm::dot(InitialImpulseNs, InitialImpulseNs) > 1e-6f) {
@@ -744,39 +781,10 @@ bool PhysicsWorld::DeactivateRagdollToRecovery(RagdollRecoveryWorld TargetWorld,
     }
 
     const TrackedRagdollRecord& Record = *Found->second;
-    const core::WorldPosition64 PelvisPosition = Record.LimbPoses[0].WorldPosition;
-    const core::Quat PelvisRotation = Record.LimbPoses[0].WorldRotation;
-    const core::WorldPosition64 ChestPosition = Record.LimbPoses[1].WorldPosition;
-
-    const core::Quat PelvisCanonicalRotation =
-        SafeNormalizeQuat(PelvisRotation * glm::inverse(Record.HipsTPoseModelRotation));
-    const core::Vec3 PelvisForwardWorld = PelvisCanonicalRotation * core::Axis::Forward;
-    const bool IsProneFaceDown = (PelvisForwardWorld.y < 0.0f);
-
-    const core::DVec3 SpineDelta = ChestPosition.OffsetFrom(PelvisPosition);
-    core::Vec2 FacingXz{static_cast<f32>(SpineDelta.x), static_cast<f32>(SpineDelta.z)};
-    if (!IsProneFaceDown) {
-        FacingXz = -FacingXz;
-    }
-    if (glm::dot(FacingXz, FacingXz) <= 1e-4f) {
-        FacingXz = core::Vec2{PelvisForwardWorld.x, PelvisForwardWorld.z};
-    }
-    const f32 UprightYaw = (glm::dot(FacingXz, FacingXz) > 1e-6f) ? core::YawOfXz(FacingXz) : 0.0f;
+    const bool IsProneFaceDown = PelvisForward(Record).y < 0.0f;
+    const f32 UprightYaw = FindUprightYaw(Record).value_or(0.0f);
     const core::Quat UprightRotation = glm::angleAxis(UprightYaw, core::Axis::Up);
-
-    const f64 GroundFallbackOffset = static_cast<f64>(Record.ActiveTuning.FallbackGroundOffsetM);
-    core::WorldPosition64 GroundOrigin{PelvisPosition.X, PelvisPosition.Y - GroundFallbackOffset, PelvisPosition.Z};
-    RaycastQuery FloorRay{};
-    FloorRay.Origin = PelvisPosition.Translated(core::Vec3{0.0f, 0.85f, 0.0f});
-    FloorRay.Direction = -core::Axis::Up;
-    FloorRay.MaxDistance = 2.60;
-    FloorRay.Filter.LayerMask = (1u << CompiledPhysicsLayers::DefaultIndex);
-    FloorRay.Filter.IgnoreEntities = std::span<const world::EntityId>(&Entity, 1u);
-    const RaycastHit FloorHit = RaycastClosest(FloorRay);
-    if (FloorHit.Hit) {
-        GroundOrigin = FloorHit.Position;
-    }
-
+    const core::WorldPosition64 GroundOrigin = FindGroundBelowPelvis(*this, Record).Position;
     const f32 GetUpDuration = Record.ActiveTuning.GetUpDurationSec;
 
     DestroyTrackedRagdoll(Sim, Entity);
@@ -989,45 +997,12 @@ void SyncRagdollsToWorld(
             MaxAngularSpeedSquared = std::max(MaxAngularSpeedSquared, glm::dot(AngularVelocity, AngularVelocity));
         }
 
-        const core::WorldPosition64 PelvisPosition = Record.LimbPoses[0].WorldPosition;
-        const core::WorldPosition64 ChestPosition = Record.LimbPoses[1].WorldPosition;
-
-        const f64 GroundFallbackOffset = static_cast<f64>(Record.ActiveTuning.FallbackGroundOffsetM);
-        core::WorldPosition64 GroundedOrigin{
-            PelvisPosition.X,
-            PelvisPosition.Y - GroundFallbackOffset,
-            PelvisPosition.Z
-        };
-        RaycastQuery FloorRay{};
-        FloorRay.Origin = PelvisPosition.Translated(core::Vec3{0.0f, 0.75f, 0.0f});
-        FloorRay.Direction = -core::Axis::Up;
-        FloorRay.MaxDistance = 2.00;
-        FloorRay.Filter.LayerMask = (1u << CompiledPhysicsLayers::DefaultIndex);
-        FloorRay.Filter.IgnoreEntities = std::span<const world::EntityId>(&Record.Entity, 1u);
-        const RaycastHit FloorHit = Physics.RaycastClosest(FloorRay);
-        if (FloorHit.Hit) {
-            GroundedOrigin = FloorHit.Position;
-        }
-
-        const core::Quat PelvisRotation = Record.LimbPoses[0].WorldRotation;
-        const core::Quat PelvisCanonicalRotation =
-            SafeNormalizeQuat(PelvisRotation * glm::inverse(Record.HipsTPoseModelRotation));
-        const core::Vec3 PelvisForward = PelvisCanonicalRotation * core::Axis::Forward;
-        const core::DVec3 SpineDelta = ChestPosition.OffsetFrom(PelvisPosition);
-        core::Vec2 FacingXz{static_cast<f32>(SpineDelta.x), static_cast<f32>(SpineDelta.z)};
-        if (PelvisForward.y >= 0.0f) {
-            FacingXz = -FacingXz;
-        }
-        if (glm::dot(FacingXz, FacingXz) <= 1e-4f) {
-            FacingXz = core::Vec2{PelvisForward.x, PelvisForward.z};
-        }
-
+        const GroundBelowPelvis Ground = FindGroundBelowPelvis(Physics, Record);
         if (const auto* CurrentTransform = TargetWorld.TryGet<world::TransformComponent>(Record.Entity)) {
             auto Transform = *CurrentTransform;
-            Transform.Position = GroundedOrigin;
-            if (glm::dot(FacingXz, FacingXz) > 1e-6f) {
-                const f32 Yaw = core::YawOfXz(FacingXz);
-                Transform.Rotation = glm::angleAxis(Yaw, core::Axis::Up);
+            Transform.Position = Ground.Position;
+            if (const std::optional<f32> Yaw = FindUprightYaw(Record)) {
+                Transform.Rotation = glm::angleAxis(*Yaw, core::Axis::Up);
             }
             TargetWorld.Set(Record.Entity, Transform);
         }
@@ -1038,7 +1013,7 @@ void SyncRagdollsToWorld(
         for (const RagdollLimbPose& Pose : Record.LimbPoses) {
             MaxLimbDistanceSquared = std::max(
                 MaxLimbDistanceSquared,
-                static_cast<f32>(Pose.WorldPosition.DistanceSquaredTo(GroundedOrigin))
+                static_cast<f32>(Pose.WorldPosition.DistanceSquaredTo(Ground.Position))
             );
         }
         const f32 DynamicBoundsRadius = std::sqrt(MaxLimbDistanceSquared) + LimbExtentPaddingM;
@@ -1051,7 +1026,7 @@ void SyncRagdollsToWorld(
                 ? core::Vec3{0.0f, 0.0f, 0.0f}
                 : FromJoltVec3(BodyInterface.GetLinearVelocity(PelvisBody));
             CharacterRun->HorizontalSpeedMps = 0.0f;
-            CharacterRun->IsGrounded = FloorHit.Hit;
+            CharacterRun->IsGrounded = Ground.Found;
         }
 
         const auto* Ragdoll = TargetWorld.TryGet<RagdollComponent>(Record.Entity);
@@ -1068,7 +1043,7 @@ void SyncRagdollsToWorld(
                 (MaxLinearSpeed <= SettleLinearThreshold && MaxAngularSpeed <= SettleAngularThreshold) ||
                 !Instance.IsActive();
 
-            if (BelowThreshold && FloorHit.Hit) {
+            if (BelowThreshold && Ground.Found) {
                 RagdollRun->SettledTimerSec += DeltaSec;
             } else {
                 RagdollRun->SettledTimerSec = 0.0f;

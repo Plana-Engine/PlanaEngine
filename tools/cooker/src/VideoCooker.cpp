@@ -187,6 +187,9 @@ const std::array<std::vector<std::string>, 2> EncoderArguments = {{
          "2",
          "-ar",
          std::to_string(core::AudioSampleRateHz),
+         // A WAV has no start time: silence fills the time before a sound that starts later than the file.
+         "-af",
+         "aresample=async=1:first_pts=0",
          "-c:a",
          "pcm_s16le",
          "-f",

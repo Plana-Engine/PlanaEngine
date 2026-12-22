@@ -2,6 +2,7 @@
 // shows the frame due at a time as Y/U/V planes. The clip is 4 red then 4 blue 64x64 frames
 // (tests/support/TestTwoColorsIvf.h).
 
+#include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <chrono>
@@ -77,14 +78,9 @@ void CheckBlue(const video::VideoPicture& Picture) {
     return Changed;
 }
 
-// Makes a short test-pattern clip with ffmpeg, as a person would export one.
-[[nodiscard]] bool MakeSourceVideo(const std::string& Ffmpeg, const std::filesystem::path& Path, bool WithSound) {
-    std::vector<std::string> Arguments =
-        {"-nostdin", "-v", "error", "-y", "-f", "lavfi", "-i", "testsrc2=size=96x64:rate=10:duration=0.5"};
-    if (WithSound) {
-        Arguments.insert(Arguments.end(), {"-f", "lavfi", "-i", "sine=frequency=440:duration=0.5", "-shortest"});
-    }
-    Arguments.insert(Arguments.end(), {"-pix_fmt", "yuv420p", Path.string()});
+[[nodiscard]] bool RunFfmpeg(const std::string& Ffmpeg, const std::vector<std::string>& InputsAndOutput) {
+    std::vector<std::string> Arguments = {"-nostdin", "-v", "error", "-y"};
+    Arguments.insert(Arguments.end(), InputsAndOutput.begin(), InputsAndOutput.end());
     platform::ChildProcess Process;
     if (!Process.Start(platform::ProcessLaunchRequest{.ExecutablePath = Ffmpeg, .Arguments = std::move(Arguments)}, "")
              .has_value()) {
@@ -99,6 +95,17 @@ void CheckBlue(const video::VideoPicture& Picture) {
         ExitCode = Process.GetExitCode();
     }
     return ExitCode == 0;
+}
+
+[[nodiscard]] bool MakeTestPatternVideo(
+    const std::string& Ffmpeg,
+    const std::filesystem::path& Path,
+    const std::vector<std::string>& SoundInput
+) {
+    std::vector<std::string> Arguments = {"-f", "lavfi", "-i", "testsrc2=size=96x64:rate=10:duration=0.5"};
+    Arguments.insert(Arguments.end(), SoundInput.begin(), SoundInput.end());
+    Arguments.insert(Arguments.end(), {"-pix_fmt", "yuv420p", Path.string()});
+    return RunFfmpeg(Ffmpeg, Arguments);
 }
 
 }  // namespace
@@ -153,8 +160,10 @@ TEST_CASE("The cooker turns an exported video into AV1 with ffmpeg and skips an 
     const test::ScopedTemporaryDirectory Temporary("plana_video_cook");
     const std::filesystem::path Source = Temporary.Path / "intro.mp4";
     const std::filesystem::path Silent = Temporary.Path / "silent.mp4";
-    REQUIRE(MakeSourceVideo(Ffmpeg, Source, true));
-    REQUIRE(MakeSourceVideo(Ffmpeg, Silent, false));
+    REQUIRE(
+        MakeTestPatternVideo(Ffmpeg, Source, {"-f", "lavfi", "-i", "sine=frequency=440:duration=0.5", "-shortest"})
+    );
+    REQUIRE(MakeTestPatternVideo(Ffmpeg, Silent, {}));
     const std::string Output = (Temporary.Path / "cooked").string();
 
     const core::Result<cooker::VideoCookSummary> First =
@@ -183,6 +192,46 @@ TEST_CASE("The cooker turns an exported video into AV1 with ffmpeg and skips an 
     const std::array<std::string_view, 4> Missing{"--input", MissingText, "--output", Output};
     CHECK(cooker::RunCookerCli(Missing) == 1);
     CHECK_FALSE(cooker::CookVideoFile(Source.string(), Output, cooker::VideoCookOptions{.LogicalKey = "videos/x"}));
+}
+
+TEST_CASE("Sound that starts after the picture stays late in the cooked video", "[video][cooker]") {
+    const std::string Ffmpeg = platform::FindExecutableOnPath("ffmpeg");
+    if (Ffmpeg.empty()) {
+        SKIP("ffmpeg is not on PATH; only cooking a video needs it");
+    }
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory Temporary("plana_video_late_sound");
+    const std::filesystem::path Source = Temporary.Path / "late.mkv";
+    REQUIRE(MakeTestPatternVideo(
+        Ffmpeg,
+        Source,
+        {"-itsoffset", "0.25", "-f", "lavfi", "-i", "sine=frequency=440:duration=0.25"}
+    ));
+    const core::Result<cooker::VideoCookSummary> Cooked = cooker::CookVideoFile(
+        Source.string(),
+        (Temporary.Path / "cooked").string(),
+        cooker::VideoCookOptions{.LogicalKey = "game://videos/late"}
+    );
+    REQUIRE(Cooked);
+    core::Result<std::vector<u8>> Bytes = platform::ReadFileBytes(Temporary.Path / Cooked->CookedRelativePath);
+    REQUIRE(Bytes);
+    const core::Result<video::VideoClip> Clip = video::VideoClip::Read(std::move(*Bytes));
+    REQUIRE(Clip);
+
+    audio::AudioEngine Audio;
+    REQUIRE(Audio.Initialize(audio::AudioEngineConfig{}));
+    const std::span<const u8> Sound = Clip->GetSoundBytes();
+    const core::Result<audio::AudioStreamHandle> Stream =
+        Audio.OpenStreamFromMemory(std::vector<u8>(Sound.begin(), Sound.end()), "late sound");
+    REQUIRE(Stream);
+    REQUIRE(Audio.Play(*Stream));
+    const u32 FifthSecondFrames = Audio.GetSampleRate() / 5u;
+    std::vector<f32> Mixed(usize{FifthSecondFrames} * 2u);
+    (void)Audio.ReadFrames(FifthSecondFrames, Mixed);
+    CHECK(std::ranges::max(Mixed) < 0.001f);
+    (void)Audio.ReadFrames(FifthSecondFrames, Mixed);
+    CHECK(std::ranges::max(Mixed) > 0.05f);
+    Audio.Shutdown();
 }
 
 TEST_CASE("A video whose picture size disagrees with its header or limit is refused", "[video]") {

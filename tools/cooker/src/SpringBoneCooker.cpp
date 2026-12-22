@@ -12,6 +12,7 @@
 #include "plana/cooker/SourceConventions.h"
 #include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
+#include "plana/core/Log.h"
 
 namespace plana::cooker {
 
@@ -363,20 +364,35 @@ asset::SpringBoneSetDescription BuildCookedSpringBones(
             for (usize Index = 0; Index < Source.Joints.size(); ++Index) {
                 const VrmRawSpringJoint& RawJoint = Source.Joints[Index];
                 const i32 JointIndex = FindJoint(RawJoint.NodeIndex);
-                if (JointIndex < 0) {
-                    if (Index + 1u == Source.Joints.size() && !Destination.Joints.empty()) {
-                        Destination.EndTailLocalOffset = RawJoint.NodeLocalTranslation;
+                if (JointIndex < 0 && Index + 1u == Source.Joints.size() && !Destination.Joints.empty()) {
+                    Destination.EndTailLocalOffset = RawJoint.NodeLocalTranslation;
+                    break;
+                }
+                const std::string_view CutReason = [&]() -> std::string_view {
+                    if (JointIndex < 0) {
+                        return "is not in the cooked skeleton";
                     }
+                    if (JointUsed[static_cast<usize>(JointIndex)] != 0u) {
+                        return "is already in another spring";
+                    }
+                    if (!Destination.Joints.empty() &&
+                        UnifiedSkeleton.Joints[static_cast<usize>(JointIndex)].ParentIndex !=
+                            Destination.Joints.back().JointIndex) {
+                        return "is not a child of the joint before it";
+                    }
+                    return {};
+                }();
+                if (!CutReason.empty()) {
+                    PLANA_LOG_WARN(
+                        "Spring '{}' ends before joint {}: node {} {}",
+                        Source.Name,
+                        Index,
+                        RawJoint.NodeIndex,
+                        CutReason
+                    );
                     break;
                 }
                 const auto JointU = static_cast<usize>(JointIndex);
-                if (JointUsed[JointU] != 0u) {
-                    break;
-                }
-                if (!Destination.Joints.empty() &&
-                    UnifiedSkeleton.Joints[JointU].ParentIndex != Destination.Joints.back().JointIndex) {
-                    break;
-                }
                 JointUsed[JointU] = 1u;
                 Destination.Joints.push_back(MakeJointDescription(
                     RawJoint,

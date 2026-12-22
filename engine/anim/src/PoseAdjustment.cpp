@@ -7,7 +7,7 @@ namespace plana::anim {
 
 void ExtractRootMotion(
     EvaluationWorkItem& Item,
-    f32 SafeDeltaSec,
+    f32 PlaybackDeltaSec,
     ResolvedClipRef& RootMotionClipRef,
     f32& RootPreviousEvaluationTime,
     f32& RootCurrentEvaluationTime,
@@ -37,7 +37,7 @@ void ExtractRootMotion(
 
     core::Vec3 TotalDelta{0.0f, 0.0f, 0.0f};
     f32 TotalYawDelta = 0.0f;
-    if (ClipDuration > 1e-4f && SafeDeltaSec > 0.0f) {
+    if (ClipDuration > 1e-4f && PlaybackDeltaSec > 0.0f) {
         if (RootLooping) {
             f32 T0 = std::fmod(RootPreviousEvaluationTime, ClipDuration);
             if (T0 < 0.0f) {
@@ -129,7 +129,7 @@ void ExtractRootMotion(
     }
 }
 
-void ApplyUpperBodyLayer(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
+void ApplyUpperBodyLayer(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
     AnimationWorkerScratch& Scratch = WorkerScratch();
     EntityAnimationCache& State = *Item.State;
     AnimatorRuntimeComponent& Run = *Item.Carried;
@@ -143,13 +143,13 @@ void ApplyUpperBodyLayer(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     } else if (Item.UpperLayerClip.Clip) {
         const f32 LayerDuration = std::max(0.0f, Item.UpperLayerClip.Clip->DurationSec);
         if (Action != Run.ActiveUpperBodyAction) {
-            if (!Item.UpperLayerLooping && LayerDuration > 1e-4f && Run.UpperBodyTimeSec >= LayerDuration) {
+            if (!Item.UpperLayerLooping) {
                 Run.UpperBodyTimeSec = 0.0f;
             }
             Run.ActiveUpperBodyAction = Action;
         }
         const f32 PreviousLayerTimeSec = Run.UpperBodyTimeSec;
-        Run.UpperBodyTimeSec += SafeDeltaSec;
+        Run.UpperBodyTimeSec += PlaybackDeltaSec;
         if (Item.UpperLayerLooping && std::abs(Run.UpperBodyTimeSec) > 86400.0f) {
             Run.UpperBodyTimeSec = std::fmod(Run.UpperBodyTimeSec, 3600.0f);
         }
@@ -183,7 +183,7 @@ void ApplyUpperBodyLayer(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
             Item.MeshRun->LocalPoses,
             AdditiveRef
         );
-        if (!Item.UpperLayerLooping && SafeDeltaSec > 0.0f && LayerDuration > 1e-4f &&
+        if (!Item.UpperLayerLooping && PlaybackDeltaSec > 0.0f && LayerDuration > 1e-4f &&
             Run.UpperBodyTimeSec >= LayerDuration && PreviousLayerTimeSec < LayerDuration) {
             State.LocalNotifies.push_back(
                 AnimationNotifyMessage{

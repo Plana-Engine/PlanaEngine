@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -67,7 +68,8 @@ void WriteTriangleGltf(
                                 {{"buffer": 0, "byteOffset": 36, "byteLength": 6}}],
                 "accessors": [{{"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3",
                                "min": [0, 0, 0], "max": [1, 1, 0]}},
-                              {{"bufferView": 1, "componentType": 5123, "count": 3, "type": "SCALAR"}}]}})",
+                              {{"bufferView": 1, "componentType": 5123, "count": 3, "type": "SCALAR"}},
+                              {{"bufferView": 0, "componentType": 5126, "count": 3, "type": "SCALAR"}}]}})",
             Extra,
             Primitives
         )
@@ -326,6 +328,31 @@ TEST_CASE("A glTF cook names a bad sidecar or bad mesh and skips primitives it c
 
     WriteTriangleGltf(Temporary.Path, R"([{"attributes": {"POSITION": 0}, "indices": 1}])", "", 7u);
     CheckFails(cooker::CookGltfFile(Source, Out, Options), core::ErrorCode::InvalidData, "out of vertex bounds");
+}
+
+TEST_CASE("Clips that share a name each keep their own cooked file", "[cooker][anim]") {
+    const test::ScopedTemporaryDirectory Temporary("plana_cooker_same_clip_names");
+    constexpr std::string_view Move =
+        R"("channels": [{"sampler": 0, "target": {"node": 0, "path": "translation"}}],
+           "samplers": [{"input": 2, "output": 0}])";
+    WriteTriangleGltf(
+        Temporary.Path,
+        R"([{"attributes": {"POSITION": 0}, "indices": 1}])",
+        std::format(
+            R"("skins": [{{"joints": [0]}}],
+               "animations": [{{"name": "walk", {0}}}, {{"name": "walk", {0}}}, {{"name": "walk_1", {0}}}],)",
+            Move
+        )
+    );
+    const core::Result<cooker::GltfCookSummary> Cooked = cooker::CookGltfFile(
+        (Temporary.Path / "triangle.gltf").string(),
+        (Temporary.Path / "cooked").string(),
+        cooker::GltfCookOptions{.GenerateLods = false, .GenerateMipmaps = false}
+    );
+    REQUIRE(Cooked);
+    REQUIRE(Cooked->AnimationsCooked == 3u);
+    const std::vector<std::string>& Paths = Cooked->ModelPrefab.AnimationLogicalPaths;
+    CHECK(std::set<std::string>(Paths.begin(), Paths.end()).size() == 3u);
 }
 
 TEST_CASE("Mesh, skeleton and animation cooking refuse empty data", "[cooker]") {

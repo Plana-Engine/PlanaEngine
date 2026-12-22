@@ -120,6 +120,7 @@ core::Result<void> WriteWavPcm16(
         const auto Quantized = static_cast<i16>(std::lround(Clamped * 32767.0f));
         WriteLittleEndian(Stream, static_cast<u32>(static_cast<u16>(Quantized)), 2);
     }
+    Stream.close();
     if (!Stream) {
         return core::Fail(core::ErrorCode::IoFailed, std::format("'{}': writing the audio failed", FilePath.string()));
     }
@@ -291,6 +292,7 @@ core::Result<MovieWriteSummary> MovieRecorder::Finish() {
     };
     std::ofstream DescriptionStream(Directory / "movie.json", std::ios::binary | std::ios::trunc);
     DescriptionStream << core::ToCanonicalJsonText(Description);
+    DescriptionStream.close();
     if (!DescriptionStream) {
         return core::Fail(core::ErrorCode::IoFailed, "Saving movie.json failed");
     }

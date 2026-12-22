@@ -18,16 +18,16 @@
 ## 사격장
 
 - 정면(-Z) 10m: 가로 6개 × 세로 4개 블럭 벽.
-- 앞 왼쪽: 4·3·2·1개로 쌓은 피라미드.
-  앞 오른쪽: 6개 탑.
-- 앞쪽 양옆 기둥 2개, 왼쪽에 경사로로 오르는 1.5m 발코니, 맨 뒤에 공을 막는 벽.
+- 앞 오른쪽: 4·3·2·1개로 쌓은 피라미드.
+  앞 왼쪽: 6개 탑.
+- 앞쪽 양옆 기둥 2개, 오른쪽에 경사로로 오르는 1.5m 발코니, 맨 뒤에 공을 막는 벽.
 
 ## 구성
 
 - 이동·시점·블럭 물리는 엔진 기능입니다: `CharacterController`, `FirstPersonCamera`(마우스 잠금 `lock_mouse`, 시점 한계·감도·화각도 이 컴포넌트 필드), `RigidBody`.
 - 플레이어는 보이지 않는 캐릭터 캡슐이고, 총은 카메라의 자식으로 놓인 프리팹 `games/first_person_sample/content/prefabs/first_person_gun.prefab.json`입니다.
   총 프리팹은 엔진 내장 도형(`engine://primitives/box`, `cylinder`) 부품, 총구 화염 이펙트, 공 발사기(`ProjectileLauncher`)를 함께 가집니다.
-  조준점은 UI라서 UI 기반을 만든 뒤 넣습니다.
+  조준점은 플레이어와 함께 열리는 UI `game://ui/crosshair.ui.json`입니다.
 - 게임 모듈(`FirstPersonSampleModule`)은 공 발사기(`ProjectileLauncher`: 속도·크기·무게·수명·연사 간격·최대 개수)와 공(`Projectile`: 남은 수명, 처음 맞힌 물체)만 담당하고, 에이전트는 두 컴포넌트를 `world_query`로 읽습니다.
   발사기는 부모 카메라(`FirstPersonCamera`)가 보는 방향으로 쏩니다.
   공은 프리팹 `games/first_person_sample/content/prefabs/projectile_ball.prefab.json`이고, 빠르게 날아도 얇은 블럭을 뚫지 않도록 연속 충돌 감지(CCD)를 켠 구 강체입니다.

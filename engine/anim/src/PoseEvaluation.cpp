@@ -53,7 +53,7 @@ void LeadTorsoTowardFacing(EvaluationWorkItem& Item, f32 YawLagRad) {
     }
 }
 
-void BlendStateTransition(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
+void BlendStateTransition(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
     AnimatorRuntimeComponent& Run = *Item.Carried;
     const AnimatorComponent& Animation = *Item.Animator;
 
@@ -69,7 +69,7 @@ void BlendStateTransition(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
             Scratch.TransitionSource,
             Scratch.TransitionSourcePrevious,
             Item.MeshRun->LocalPoses,
-            SafeDeltaSec,
+            PlaybackDeltaSec,
             Run.Inertialization,
             Scratch.PoseC
         );
@@ -81,7 +81,7 @@ void BlendStateTransition(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
             Run.FrozenTransitionPose,
             Run.PreviousLocalPoses,
             Item.MeshRun->LocalPoses,
-            SafeDeltaSec,
+            PlaybackDeltaSec,
             Run.Inertialization
         );
         Run.PreviousLocalPoses = Run.FrozenTransitionPose;
@@ -110,16 +110,11 @@ void BlendStateTransition(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
             Value = glm::mix(HalfLifeSec, Item.MotionSettings->UpperBodyJumpHalfLifeSec, Value);
         }
     }
-    StepPoseInertialization(Run.Inertialization, JointHalfLifeSec, HalfLifeSec, SafeDeltaSec);
+    StepPoseInertialization(Run.Inertialization, JointHalfLifeSec, HalfLifeSec, PlaybackDeltaSec);
     ApplyPoseInertialization(Run.Inertialization, Item.MeshRun->LocalPoses);
 }
 
-void EvaluateAnimatedPose(
-    EvaluationWorkItem& Item,
-    f32 SafeDeltaSec,
-    f32 PreviousGlobalTime,
-    f32 PreviousNormalizedPhase
-) {
+void EvaluateAnimatedPose(EvaluationWorkItem& Item, f32 PlaybackDeltaSec, f32 PreviousGlobalTime) {
     AnimationWorkerScratch& Scratch = WorkerScratch();
     EntityAnimationCache& State = *Item.State;
     AnimatorRuntimeComponent& Run = *Item.Carried;
@@ -164,8 +159,7 @@ void EvaluateAnimatedPose(
     } else if (Item.Graph != nullptr) {
         SampleAnimationGraphPose(
             Item,
-            SafeDeltaSec,
-            PreviousNormalizedPhase,
+            PlaybackDeltaSec,
             ExtractRootThisTick,
             RootMotionClipRef,
             RootPreviousEvaluationTime,
@@ -173,7 +167,7 @@ void EvaluateAnimatedPose(
             RootLooping,
             CheckActionFinish
         );
-        BlendLandPose(Item, SafeDeltaSec);
+        BlendLandPose(Item, PlaybackDeltaSec);
     } else {
         InitializeBindPose(Skeleton, Item.MeshRun->LocalPoses);
     }
@@ -181,7 +175,7 @@ void EvaluateAnimatedPose(
     if (ExtractRootThisTick && RootMotionClipRef.Clip) {
         ExtractRootMotion(
             Item,
-            SafeDeltaSec,
+            PlaybackDeltaSec,
             RootMotionClipRef,
             RootPreviousEvaluationTime,
             RootCurrentEvaluationTime,
@@ -189,7 +183,7 @@ void EvaluateAnimatedPose(
         );
     }
 
-    if (CheckActionFinish && Item.ActiveStateClip.Clip && SafeDeltaSec > 0.0f) {
+    if (CheckActionFinish && Item.ActiveStateClip.Clip && PlaybackDeltaSec > 0.0f) {
         const f32 ClipDuration = std::max(0.0f, Item.ActiveStateClip.Clip->DurationSec);
         if (ClipDuration > 1e-4f && Run.StateLocalTimeSec >= ClipDuration) {
             State.LocalNotifies.push_back(
@@ -205,7 +199,7 @@ void EvaluateAnimatedPose(
         }
     }
 
-    BlendStateTransition(Item, SafeDeltaSec);
+    BlendStateTransition(Item, PlaybackDeltaSec);
     Run.BasePoses = Item.MeshRun->LocalPoses;
     if (Item.HasRootOffset && State.Joints.Hips >= 0) {
         ComputeModelAndSkinningMatrices(
@@ -225,7 +219,7 @@ void EvaluateAnimatedPose(
         LeadTorsoTowardFacing(Item, Yaw);
     }
 
-    ApplyUpperBodyLayer(Item, SafeDeltaSec);
+    ApplyUpperBodyLayer(Item, PlaybackDeltaSec);
 
     if (!Skeleton.MmdRig.IsEmpty()) {
         if (Scratch.SampledRetargetedClip) {
@@ -255,10 +249,10 @@ void AdvanceAnimatorState(EvaluationWorkItem& Item) {
     }
 
     const f32 SafeSpeed = std::isfinite(Animation.PlaybackSpeedScale) ? Animation.PlaybackSpeedScale : 1.0f;
-    const f32 SafeDeltaSec =
+    const f32 PlaybackDeltaSec =
         (Animation.Playing && std::isfinite(DeltaSec) && DeltaSec > 0.0f) ? (DeltaSec * SafeSpeed) : 0.0f;
     const f32 PreviousGlobalTime = Run.CurrentTimeSec;
-    Run.CurrentTimeSec += SafeDeltaSec;
+    Run.CurrentTimeSec += PlaybackDeltaSec;
     if (std::abs(Run.CurrentTimeSec) > 86400.0f) {
         Run.CurrentTimeSec = std::fmod(Run.CurrentTimeSec, 3600.0f);
     }
@@ -267,7 +261,6 @@ void AdvanceAnimatorState(EvaluationWorkItem& Item) {
     if (Run.NormalizedPhase < 0.0f) {
         Run.NormalizedPhase += 1.0f;
     }
-    const f32 PreviousNormalizedPhase = Run.NormalizedPhase;
 
     if (!Run.StateInitialized) {
         Run.ActiveState = Run.TargetState;
@@ -285,18 +278,18 @@ void AdvanceAnimatorState(EvaluationWorkItem& Item) {
         const bool Landed = Run.ActiveState != LocomotionAnimationState::Grounded &&
             Run.TargetState == LocomotionAnimationState::Grounded;
         if (Landed && Run.StateMovingClip >= 0 && Run.PreviousLocalPoses.size() == Skeleton.Joints.size()) {
-            MatchPhaseToShownPose(Item, SafeDeltaSec);
+            MatchPhaseToShownPose(Item, PlaybackDeltaSec);
         }
         Run.LandingTimeSec = Landed && Item.LandClip.Clip ? Item.LandContactSec : -1.0f;
         Run.LandingMovingClip = Run.StateMovingClip;
         Run.LandingStateKey = GraphStateKey(Run.ActiveState, Run.ActiveCustomStateName);
         const f32 StartSec = StateStartSec(Item);
-        Run.StateMovingClip = ChooseMovingStateClip(Item, StartSec, SafeDeltaSec);
+        Run.StateMovingClip = ChooseMovingStateClip(Item, StartSec, PlaybackDeltaSec);
         Run.ActiveState = Run.TargetState;
         Run.ActiveCustomStateName = Run.TargetCustomStateName;
         Run.StateLocalTimeSec = StartSec;
     } else if (Animation.Playing && DeltaSec > 0.0f) {
-        Run.StateLocalTimeSec += SafeDeltaSec;
+        Run.StateLocalTimeSec += PlaybackDeltaSec;
     }
     if (Run.StateMovingClip >= 0 && std::cmp_less(Run.StateMovingClip, Item.MovingStateClips.size())) {
         Item.ActiveStateClip = Item.MovingStateClips[static_cast<usize>(Run.StateMovingClip)];
@@ -311,14 +304,13 @@ void AdvanceAnimatorState(EvaluationWorkItem& Item) {
         Run.Trajectory = LocomotionTrajectoryState{};
         Run.MotionMatching = MotionMatchingState{};
     }
-    UpdateGroundedSource(Item, SafeDeltaSec);
-    UpdateTurnAround(Item, SafeDeltaSec);
-    if (SafeDeltaSec > 0.0f && !Run.PendingInertialization) {
+    UpdateGroundedSource(Item, PlaybackDeltaSec);
+    UpdateTurnAround(Item, PlaybackDeltaSec);
+    if (PlaybackDeltaSec > 0.0f && !Run.PendingInertialization) {
         Run.PreviousLocalPoses = TransitionSourcePose(Run, *Item.MeshRun);
     }
-    Item.SafeDeltaSec = SafeDeltaSec;
+    Item.PlaybackDeltaSec = PlaybackDeltaSec;
     Item.PreviousGlobalTime = PreviousGlobalTime;
-    Item.PreviousNormalizedPhase = PreviousNormalizedPhase;
     Item.AnimatedPose = Run.ActiveState != LocomotionAnimationState::Ragdoll;
 }
 
@@ -488,7 +480,7 @@ void RunPoseStage(EvaluationWorkItem& Item) {
         return;
     }
     if (Item.AnimatedPose) {
-        EvaluateAnimatedPose(Item, Item.SafeDeltaSec, Item.PreviousGlobalTime, Item.PreviousNormalizedPhase);
+        EvaluateAnimatedPose(Item, Item.PlaybackDeltaSec, Item.PreviousGlobalTime);
         return;
     }
     SkinnedMeshRuntimeComponent& Shown = *Item.MeshRun;

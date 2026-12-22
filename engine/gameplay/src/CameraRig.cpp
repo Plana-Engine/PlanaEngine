@@ -251,6 +251,7 @@ const core::TypeDescriptor& ThirdPersonCameraRuntimeComponent::DescribeType() {
             .Field("CurrentArmLengthM", &ThirdPersonCameraRuntimeComponent::CurrentArmLengthM)
             .Field("WallOccluded", &ThirdPersonCameraRuntimeComponent::WallOccluded)
             .Field("Followed", &ThirdPersonCameraRuntimeComponent::Followed)
+            .Field("HasStarted", &ThirdPersonCameraRuntimeComponent::HasStarted)
             .Build();
     return Descriptor;
 }
@@ -285,13 +286,15 @@ const core::TypeDescriptor& FirstPersonCameraComponent::DescribeType() {
 }
 
 const core::TypeDescriptor& FirstPersonCameraRuntimeComponent::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<FirstPersonCameraRuntimeComponent>(
-                                                       "Look direction the first-person rig computed (runtime only)"
-    )
-                                                       .Field("YawDeg", &FirstPersonCameraRuntimeComponent::YawDeg)
-                                                       .Field("PitchDeg", &FirstPersonCameraRuntimeComponent::PitchDeg)
-                                                       .Field("Followed", &FirstPersonCameraRuntimeComponent::Followed)
-                                                       .Build();
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<FirstPersonCameraRuntimeComponent>(
+            "Look direction the first-person rig computed (runtime only)"
+        )
+            .Field("YawDeg", &FirstPersonCameraRuntimeComponent::YawDeg)
+            .Field("PitchDeg", &FirstPersonCameraRuntimeComponent::PitchDeg)
+            .Field("Followed", &FirstPersonCameraRuntimeComponent::Followed)
+            .Field("HasStarted", &FirstPersonCameraRuntimeComponent::HasStarted)
+            .Build();
     return Descriptor;
 }
 

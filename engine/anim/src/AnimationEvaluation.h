@@ -227,9 +227,8 @@ struct EvaluationWorkItem {
     bool HoldRagdollPose = false;
     bool AnimatedPose = false;
     bool MatricesCurrent = false;
-    f32 SafeDeltaSec = 0.0f;
+    f32 PlaybackDeltaSec = 0.0f;
     f32 PreviousGlobalTime = 0.0f;
-    f32 PreviousNormalizedPhase = 0.0f;
 };
 
 [[nodiscard]] inline const std::vector<JointLocalTransform>& TransitionSourcePose(
@@ -309,7 +308,7 @@ void StepPoseBack(
     std::vector<JointLocalTransform>& OutPrevious
 );
 
-void BlendAirPose(EvaluationWorkItem& Item, f32 SafeDeltaSec);
+void BlendAirPose(EvaluationWorkItem& Item);
 
 struct AirPoseSample {
     f32 Weight = 0.0f;
@@ -333,15 +332,15 @@ void ExcludeTurnClips(
 
 [[nodiscard]] bool TrajectoryTurns(const MotionTrajectoryQuery& Trajectory, f32 MinTurnDeg) noexcept;
 
-void BlendLandPose(EvaluationWorkItem& Item, f32 SafeDeltaSec);
+void BlendLandPose(EvaluationWorkItem& Item, f32 PlaybackDeltaSec);
 
-i32 ChooseMovingStateClip(const EvaluationWorkItem& Item, f32 StartSec, f32 SafeDeltaSec);
+i32 ChooseMovingStateClip(const EvaluationWorkItem& Item, f32 StartSec, f32 PlaybackDeltaSec);
 
-void MatchPhaseToShownPose(EvaluationWorkItem& Item, f32 SafeDeltaSec, bool Standing = false);
+void MatchPhaseToShownPose(EvaluationWorkItem& Item, f32 PlaybackDeltaSec, bool Standing = false);
 
-void UpdateTurnAround(EvaluationWorkItem& Item, f32 SafeDeltaSec);
+void UpdateTurnAround(EvaluationWorkItem& Item, f32 PlaybackDeltaSec);
 
-void UpdateGroundedSource(EvaluationWorkItem& Item, f32 SafeDeltaSec);
+void UpdateGroundedSource(EvaluationWorkItem& Item, f32 PlaybackDeltaSec);
 
 [[nodiscard]] bool UsesMotionMatching(const EvaluationWorkItem& Item) noexcept;
 
@@ -351,8 +350,7 @@ void SearchMotionMatching(EvaluationWorkItem& Item);
 
 void SampleAnimationGraphPose(
     EvaluationWorkItem& Item,
-    f32 SafeDeltaSec,
-    f32 PreviousNormalizedPhase,
+    f32 PlaybackDeltaSec,
     bool& ExtractRootThisTick,
     ResolvedClipRef& RootMotionClipRef,
     f32& RootPreviousEvaluationTime,
@@ -363,14 +361,14 @@ void SampleAnimationGraphPose(
 
 void ExtractRootMotion(
     EvaluationWorkItem& Item,
-    f32 SafeDeltaSec,
+    f32 PlaybackDeltaSec,
     ResolvedClipRef& RootMotionClipRef,
     f32& RootPreviousEvaluationTime,
     f32& RootCurrentEvaluationTime,
     bool& RootLooping
 );
 
-void ApplyUpperBodyLayer(EvaluationWorkItem& Item, f32 SafeDeltaSec);
+void ApplyUpperBodyLayer(EvaluationWorkItem& Item, f32 PlaybackDeltaSec);
 
 void ApplyLocomotionAdjustments(EvaluationWorkItem& Item);
 

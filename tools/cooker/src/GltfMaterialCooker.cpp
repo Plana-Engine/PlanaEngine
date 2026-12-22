@@ -199,10 +199,12 @@ const DecodedImageRgba* GltfCookJob::TryGetDecodedGltfTextureImage(usize GltfTex
     }
     std::vector<u8> Encoded;
     if (!ExtractEncodedImageBytes(Gltf, ImageIndex, BaseDirectory, Encoded)) {
+        PLANA_LOG_WARN("Image {} of '{}' is left out: its data cannot be read", ImageIndex, Prefix);
         return nullptr;
     }
     core::Result<DecodedImageRgba> Decoded = DecodeImageBytes(Encoded);
     if (!Decoded) {
+        PLANA_LOG_WARN("Image {} of '{}' is left out: {}", ImageIndex, Prefix, Decoded.error().Message);
         return nullptr;
     }
     auto [InsertedIt, Inserted] = DecodedImages.emplace(ImageIndex, std::move(Decoded).value());
@@ -300,7 +302,13 @@ bool GltfCookJob::CookSidecarTexture(
             Ch = '_';
         }
     }
-    const std::string LogicalTexture = std::format("{}/tex_side_{}_{}", Prefix, Sanitized, static_cast<u32>(Semantic));
+    const std::string LogicalTexture = std::format(
+        "{}/tex_side_{}_{:08x}_{}",
+        Prefix,
+        Sanitized,
+        static_cast<u32>(core::Uuid::FromName(RelativeFile).High >> 32u),
+        static_cast<u32>(Semantic)
+    );
     // LUT-style textures (ramps, SDF thresholds, MatCaps) are sampled at mip 0 only; surface-mapped textures (detail
     // normals, Toon control maps) use mips when mipmaps are enabled.
     const bool GenerateMips = Options.GenerateMipmaps && AllowMipmaps;
@@ -563,7 +571,9 @@ core::Result<void> GltfCookJob::CookMaterial(usize MaterialIndex) {
                 Options.GenerateMipmaps,
                 Options.CompressTextures
             );
-            if (OrmResult) {
+            if (!OrmResult) {
+                PLANA_LOG_WARN("Texture '{}' is left out: {}", OrmLogical, OrmResult.error().Message);
+            } else {
                 if (core::Result<void> Step = SaveCookedContainer(
                         OrmLogical,
                         asset::AssetKind::Texture,

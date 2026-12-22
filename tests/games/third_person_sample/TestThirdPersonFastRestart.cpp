@@ -12,6 +12,7 @@
 #include "TestTemporaryPath.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/Json.h"
+#include "plana/gameplay/CameraRig.h"
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
@@ -35,10 +36,10 @@ using namespace plana;
     return Config;
 }
 
-void WalkForward(runtime::Runtime& Engine, i32 Ticks) {
+void WalkForward(runtime::Runtime& Engine, i32 Ticks, core::Vec2 LookDelta = {}) {
     core::Json Inputs = core::Json::MakeArray();
     for (i32 Tick = 0; Tick < Ticks; ++Tick) {
-        Inputs.PushBack(core::Json{{"move_axis", {0.0f, 1.0f}}});
+        Inputs.PushBack(core::Json{{"move_axis", {0.0f, 1.0f}}, {"look_delta", {LookDelta.x, LookDelta.y}}});
     }
     agent::EditorCommandRegistry Commands(Engine);
     agent::AgentDispatcher Dispatcher(Commands, "test");
@@ -49,6 +50,15 @@ void WalkForward(runtime::Runtime& Engine, i32 Ticks) {
         {"params", {{"frames", Ticks}, {"inputs", std::move(Inputs)}}},
     });
     REQUIRE(Response.Contains("result"));
+}
+
+[[nodiscard]] core::Degrees CameraYaw(const runtime::Runtime& Engine) {
+    const world::World& Source = Engine.GetWorld();
+    for (const world::EntityId Camera : Source.View<gameplay::ThirdPersonCameraRuntimeComponent>()) {
+        return Source.Get<gameplay::ThirdPersonCameraRuntimeComponent>(Camera).OrbitYawDeg;
+    }
+    FAIL("the scene has no third-person camera");
+    return {};
 }
 
 [[nodiscard]] core::DVec3 PlayerPosition(const runtime::Runtime& Engine) {
@@ -81,7 +91,7 @@ TEST_CASE(
     REQUIRE(Original.Initialize(MakeSampleConfig(Module)));
     test::StepJoinTick(Original);
     WalkForward(Original, 30);
-    WalkForward(Original, 60);
+    WalkForward(Original, 60, core::Vec2{4.0f, 0.0f});
     const core::Json Written = ReadSnapshot(Original, Snapshot);
 
     games::third_person_sample::ThirdPersonSampleModule RestartedModule;
@@ -98,6 +108,8 @@ TEST_CASE(
     const core::DVec3 RestartedStart = PlayerPosition(Restarted);
     WalkForward(Original, 1);
     WalkForward(Restarted, 1);
+    CHECK(CameraYaw(Restarted).Value == CameraYaw(Original).Value);
+    CHECK(std::abs(CameraYaw(Original).Value) > 5.0f);
     const core::DVec3 OriginalStep = PlayerPosition(Original) - OriginalStart;
     const core::DVec3 RestartedStep = PlayerPosition(Restarted) - RestartedStart;
     const f64 OriginalLength = std::sqrt(glm::dot(OriginalStep, OriginalStep));

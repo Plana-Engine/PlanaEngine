@@ -29,19 +29,20 @@ void SampleMotionMatchingClip(
     RemoveMotionRoot(Skeleton, Hips, Root, Scratch.SourceModelMatrices, OutPose);
 }
 
-MotionTrajectoryQuery PredictEntityTrajectory(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
+MotionTrajectoryQuery PredictEntityTrajectory(EvaluationWorkItem& Item) {
+    const f32 DeltaSec = Item.EffectiveDeltaSec;
     LocomotionTrajectoryState& Motion = Item.Carried->Trajectory;
     const MotionMatchingDescription& Settings = *Item.MotionSettings;
     const core::Vec2 Velocity = Item.Input->LocalMoveVelocityMps;
     const core::Vec3 Forward = Item.EntityWorldRotation * core::Axis::Forward;
     const f32 YawRad = core::YawOf(Forward);
     core::Vec2 Acceleration{0.0f, 0.0f};
-    if (Motion.HasPrevious && SafeDeltaSec > 1e-5f) {
-        Acceleration = (Velocity - Motion.PreviousVelocityMps) / SafeDeltaSec;
-        const f32 MeasuredRate = core::WrapSignedRad(YawRad - Motion.PreviousYawRad) / SafeDeltaSec;
-        Motion.YawRateRadPerSec += (MeasuredRate - Motion.YawRateRadPerSec) * std::min(1.0f, SafeDeltaSec * 20.0f);
+    if (Motion.HasPrevious && DeltaSec > 1e-5f) {
+        Acceleration = (Velocity - Motion.PreviousVelocityMps) / DeltaSec;
+        const f32 MeasuredRate = core::WrapSignedRad(YawRad - Motion.PreviousYawRad) / DeltaSec;
+        Motion.YawRateRadPerSec += (MeasuredRate - Motion.YawRateRadPerSec) * std::min(1.0f, DeltaSec * 20.0f);
     }
-    if (SafeDeltaSec > 0.0f || !Motion.HasPrevious) {
+    if (DeltaSec > 0.0f || !Motion.HasPrevious) {
         Motion.PreviousVelocityMps = Velocity;
         Motion.PreviousYawRad = YawRad;
         Motion.HasPrevious = true;
@@ -71,7 +72,7 @@ MotionTrajectoryQuery PredictEntityTrajectory(EvaluationWorkItem& Item, f32 Safe
 void EmitMotionMatchingFootsteps(
     EvaluationWorkItem& Item,
     std::span<const core::Mat4> ModelMatrices,
-    f32 SafeDeltaSec
+    f32 PlaybackDeltaSec
 ) {
     MotionMatchingState& Motion = Item.Carried->MotionMatching;
     const f32 SwitchMarginM = Item.MotionSettings->FootstepMarginM;
@@ -95,7 +96,7 @@ void EmitMotionMatchingFootsteps(
         return;
     }
     Motion.LowerFoot = Lower;
-    if (SafeDeltaSec <= 0.0f || Item.Graph == nullptr) {
+    if (PlaybackDeltaSec <= 0.0f || Item.Graph == nullptr) {
         return;
     }
     const AnimationNotifyFoot Foot = Lower == 0 ? AnimationNotifyFoot::Left : AnimationNotifyFoot::Right;
@@ -130,7 +131,7 @@ core::Vec2 ClipTravelShown(const MotionRoot& From, const MotionRoot& To, f32 Sho
     return core::DVec2{Position.X, Position.Z};
 }
 
-void UpdateMotionRootFollow(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
+void UpdateMotionRootFollow(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
     MotionMatchingState& Motion = Item.Carried->MotionMatching;
     const MotionMatchingDescription& Settings = *Item.MotionSettings;
     const MotionDatabase& Database = *Item.MotionDatabasePtr;
@@ -146,9 +147,9 @@ void UpdateMotionRootFollow(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
         Motion.HasRootFollow = true;
         Motion.RootOffsetM = core::Vec2{0.0f, 0.0f};
         Motion.RootYawOffsetRad = 0.0f;
-    } else if (SafeDeltaSec > 0.0f) {
+    } else if (PlaybackDeltaSec > 0.0f) {
         const MotionDatabaseClip& Playing = Database.Clips[static_cast<usize>(Motion.ClipIndex)];
-        const f32 PreviousTimeSec = std::max(0.0f, Motion.ClipTimeSec - SafeDeltaSec * Playing.Variant.TimeScale);
+        const f32 PreviousTimeSec = std::max(0.0f, Motion.ClipTimeSec - PlaybackDeltaSec * Playing.Variant.TimeScale);
         const MotionRoot From = SampleMotionRoot(Database, Playing.SourceIndex, PreviousTimeSec);
         const MotionRoot To = SampleMotionRoot(Database, Playing.SourceIndex, Motion.ClipTimeSec);
         const core::Vec2 Step = ClipTravelShown(
@@ -162,21 +163,22 @@ void UpdateMotionRootFollow(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
             Motion.RootYawOffsetRad + core::WrapSignedRad(To.YawRad - From.YawRad) -
             core::WrapSignedRad(EntityYawRad - Motion.PreviousEntityYawRad)
         );
-        const core::Vec2 Pull = Motion.RootOffsetM * (1.0f - std::exp2(-SafeDeltaSec / Settings.RootFollowHalfLifeSec));
+        const core::Vec2 Pull =
+            Motion.RootOffsetM * (1.0f - std::exp2(-PlaybackDeltaSec / Settings.RootFollowHalfLifeSec));
         f32 YawPull = Motion.RootYawOffsetRad *
-            (1.0f - std::exp2(-SafeDeltaSec / std::max(1e-3f, Settings.RootYawFollowHalfLifeSec)));
+            (1.0f - std::exp2(-PlaybackDeltaSec / std::max(1e-3f, Settings.RootYawFollowHalfLifeSec)));
         core::Vec2 LimitedPull = Pull;
         if (Settings.RootPullRatio > 0.0f) {
             constexpr f32 StandingTravelM = 1e-5f;
             const bool CapsuleMoves = glm::length(MovedM) > StandingTravelM;
             const f32 MaxPullM = Settings.RootPullRatio * glm::length(Step) +
-                (CapsuleMoves ? Settings.IdlePullSpeedMps * SafeDeltaSec : 0.0f);
+                (CapsuleMoves ? Settings.IdlePullSpeedMps * PlaybackDeltaSec : 0.0f);
             const f32 PullLength = glm::length(Pull);
             if (PullLength > MaxPullM && PullLength > 1e-7f) {
                 LimitedPull = Pull * (MaxPullM / PullLength);
             }
             const f32 MaxYawPullRad = Settings.RootPullRatio * std::abs(core::WrapSignedRad(To.YawRad - From.YawRad)) +
-                glm::radians(Settings.IdleYawPullDegPerSec) * SafeDeltaSec;
+                glm::radians(Settings.IdleYawPullDegPerSec) * PlaybackDeltaSec;
             YawPull = std::clamp(YawPull, -MaxYawPullRad, MaxYawPullRad);
         }
         Motion.RootOffsetM -= LimitedPull;
@@ -196,15 +198,15 @@ void UpdateMotionRootFollow(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     Item.RootYawOffsetRad = Motion.RootYawOffsetRad;
 }
 
-void FadeMotionRootOffset(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
+void FadeMotionRootOffset(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
     constexpr f32 OnCapsule = 1e-3f;
     MotionMatchingState& Motion = Item.Carried->MotionMatching;
     if (!Motion.HasRootFollow || Item.MotionSettings == nullptr) {
         return;
     }
     const MotionMatchingDescription& Settings = *Item.MotionSettings;
-    Motion.RootOffsetM *= std::exp2(-SafeDeltaSec / std::max(1e-3f, Settings.RootFollowHalfLifeSec));
-    Motion.RootYawOffsetRad *= std::exp2(-SafeDeltaSec / std::max(1e-3f, Settings.RootYawFollowHalfLifeSec));
+    Motion.RootOffsetM *= std::exp2(-PlaybackDeltaSec / std::max(1e-3f, Settings.RootFollowHalfLifeSec));
+    Motion.RootYawOffsetRad *= std::exp2(-PlaybackDeltaSec / std::max(1e-3f, Settings.RootYawFollowHalfLifeSec));
     const core::Vec3 Forward = Item.EntityWorldRotation * core::Axis::Forward;
     Motion.PreviousEntityPositionM = GroundOf(Item.EntityWorldPosition);
     Motion.PreviousEntityYawRad = core::YawOf(Forward);
@@ -241,7 +243,7 @@ void RecordDebugPaths(EvaluationWorkItem& Item) {
     }
 }
 
-void RecordShownRoot(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
+void RecordShownRoot(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
     MotionMatchingState& Motion = Item.Carried->MotionMatching;
     const core::Vec3 Forward = Item.EntityWorldRotation * core::Axis::Forward;
     core::DVec2 PositionM = GroundOf(Item.EntityWorldPosition);
@@ -250,7 +252,7 @@ void RecordShownRoot(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
         PositionM += core::DVec2{Motion.RootOffsetM};
         YawRad += Motion.RootYawOffsetRad;
     }
-    RecordMotionRootHistory(Motion.History, PositionM, YawRad, SafeDeltaSec);
+    RecordMotionRootHistory(Motion.History, PositionM, YawRad, PlaybackDeltaSec);
 }
 
 void SeeTrajectoryFromShownRoot(const EvaluationWorkItem& Item, MotionTrajectoryQuery& Trajectory) {
@@ -276,14 +278,14 @@ void SeeTrajectoryFromShownRoot(const EvaluationWorkItem& Item, MotionTrajectory
     }
 }
 
-void ReportMotionTurn(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
+void ReportMotionTurn(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
     const MotionMatchingState& Motion = Item.Carried->MotionMatching;
     const MotionDatabase& Database = *Item.MotionDatabasePtr;
-    if (SafeDeltaSec <= 0.0f || Motion.ClipIndex < 0) {
+    if (PlaybackDeltaSec <= 0.0f || Motion.ClipIndex < 0) {
         return;
     }
     const MotionDatabaseClip& Playing = Database.Clips[static_cast<usize>(Motion.ClipIndex)];
-    const f32 PreviousTimeSec = std::max(0.0f, Motion.ClipTimeSec - SafeDeltaSec * Playing.Variant.TimeScale);
+    const f32 PreviousTimeSec = std::max(0.0f, Motion.ClipTimeSec - PlaybackDeltaSec * Playing.Variant.TimeScale);
     const MotionRoot From = SampleMotionRoot(Database, Playing.SourceIndex, PreviousTimeSec);
     const MotionRoot To = SampleMotionRoot(Database, Playing.SourceIndex, Motion.ClipTimeSec);
     RootMotionDelta& Pending = Item.Carried->PendingRootMotion;
@@ -313,7 +315,7 @@ void PredictLocomotionTrajectory(EvaluationWorkItem& Item) {
     LocomotionTrajectoryState& Trajectory = Item.Carried->Trajectory;
     Trajectory.Predicted = UsesMotionMatching(Item);
     if (Trajectory.Predicted) {
-        Trajectory.Path = PredictEntityTrajectory(Item, Item.SafeDeltaSec);
+        Trajectory.Path = PredictEntityTrajectory(Item);
     }
 }
 
@@ -394,7 +396,7 @@ void SearchMotionMatching(EvaluationWorkItem& Item) {
     if (!UsesMotionMatching(Item) || Item.Carried->MotionMatching.SteadyGaitBlend) {
         return;
     }
-    const f32 SafeDeltaSec = Item.SafeDeltaSec;
+    const f32 PlaybackDeltaSec = Item.PlaybackDeltaSec;
     AnimatorRuntimeComponent& Run = *Item.Carried;
     MotionMatchingState& Motion = Run.MotionMatching;
     const MotionDatabase& Database = *Item.MotionDatabasePtr;
@@ -416,8 +418,8 @@ void SearchMotionMatching(EvaluationWorkItem& Item) {
         Motion.Active && Motion.ClipIndex >= 0 && std::cmp_less(Motion.ClipIndex, Database.Clips.size());
     const f32 TimeScale = ClipValid ? Database.Clips[static_cast<usize>(Motion.ClipIndex)].Variant.TimeScale : 1.0f;
     if (ClipValid) {
-        Motion.ClipTimeSec += SafeDeltaSec * TimeScale;
-        Motion.SinceSearchSec += SafeDeltaSec;
+        Motion.ClipTimeSec += PlaybackDeltaSec * TimeScale;
+        Motion.SinceSearchSec += PlaybackDeltaSec;
     }
     i64 CurrentFrame =
         ClipValid ? FindMotionFrame(Database, static_cast<u32>(Motion.ClipIndex), Motion.ClipTimeSec) : i64{-1};
@@ -427,7 +429,7 @@ void SearchMotionMatching(EvaluationWorkItem& Item) {
     if (!ClipValid || OutOfFrames || Motion.SinceSearchSec >= Settings.SearchIntervalSec) {
         std::array<f32, MotionFeatureCount> Query{};
         const std::optional<MotionShownPose> Shown =
-            CurrentFrame >= 0 ? std::nullopt : MeasureShownMotionPose(Item, SafeDeltaSec);
+            CurrentFrame >= 0 ? std::nullopt : MeasureShownMotionPose(Item, PlaybackDeltaSec);
         BuildMotionQuery(
             Database,
             CurrentFrame >= 0 ? static_cast<usize>(CurrentFrame) : Database.Frames.size(),
@@ -491,13 +493,13 @@ void SearchMotionMatching(EvaluationWorkItem& Item) {
 
 namespace {
 
-void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
+void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
     AnimationWorkerScratch& Scratch = WorkerScratch();
     AnimatorRuntimeComponent& Run = *Item.Carried;
     MotionMatchingState& Motion = Run.MotionMatching;
     const MotionDatabase& Database = *Item.MotionDatabasePtr;
     if (Motion.JumpPending && Motion.JumpFromValid && Motion.ClipIndex >= 0 && !Item.MeshRun->LocalPoses.empty() &&
-        SafeDeltaSec > 0.0f) {
+        PlaybackDeltaSec > 0.0f) {
         const f32 FromTimeScale = Database.Clips[static_cast<usize>(Motion.JumpFromClipIndex)].Variant.TimeScale;
         const MotionDatabaseFrame Target{
             .ClipIndex = static_cast<u32>(Motion.ClipIndex),
@@ -513,7 +515,7 @@ void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
         SampleMotionMatchingClip(
             Item,
             static_cast<usize>(Motion.JumpFromClipIndex),
-            std::max(0.0f, Motion.JumpFromTimeSec - SafeDeltaSec * FromTimeScale),
+            std::max(0.0f, Motion.JumpFromTimeSec - PlaybackDeltaSec * FromTimeScale),
             Scratch.PoseB,
             Scratch
         );
@@ -524,7 +526,7 @@ void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
         SampleMotionMatchingClip(
             Item,
             Target.ClipIndex,
-            std::max(0.0f, Target.TimeSec - SafeDeltaSec * TargetTimeScale),
+            std::max(0.0f, Target.TimeSec - PlaybackDeltaSec * TargetTimeScale),
             Scratch.TransitionClipPrevious,
             Scratch
         );
@@ -543,10 +545,10 @@ void SampleMotionMatchingPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
         Item.MeshRun->LocalPoses,
         Scratch
     );
-    ReportMotionTurn(Item, SafeDeltaSec);
-    EmitMotionMatchingFootsteps(Item, Scratch.SourceModelMatrices, SafeDeltaSec);
-    UpdateMotionRootFollow(Item, SafeDeltaSec);
-    RecordShownRoot(Item, SafeDeltaSec);
+    ReportMotionTurn(Item, PlaybackDeltaSec);
+    EmitMotionMatchingFootsteps(Item, Scratch.SourceModelMatrices, PlaybackDeltaSec);
+    UpdateMotionRootFollow(Item, PlaybackDeltaSec);
+    RecordShownRoot(Item, PlaybackDeltaSec);
     RecordDebugPaths(Item);
     const MotionDatabaseClip& Playing = Database.Clips[static_cast<usize>(Motion.ClipIndex)];
     Item.State->LastActiveClipPath = Database.ClipPaths[Playing.SourceIndex];
@@ -603,12 +605,12 @@ f32 SampleTurnAroundClip(
     return ClipYawRad;
 }
 
-void StartTurnAround(EvaluationWorkItem& Item, f32 TurnRad, f32 SafeDeltaSec) {
+void StartTurnAround(EvaluationWorkItem& Item, f32 TurnRad, f32 PlaybackDeltaSec) {
     constexpr f32 EntryStepSec = 1.0f / 30.0f;
     AnimationWorkerScratch& Scratch = WorkerScratch();
     AnimatorRuntimeComponent& Run = *Item.Carried;
     const f32 Sign = TurnRad >= 0.0f ? 1.0f : -1.0f;
-    const FootPoseFeature Shown = MeasureShownFootPose(Item, SafeDeltaSec, Scratch);
+    const FootPoseFeature Shown = MeasureShownFootPose(Item, PlaybackDeltaSec, Scratch);
     f32 BestDistanceM = std::numeric_limits<f32>::infinity();
     TurnAroundState Best{};
     const TurnAroundDescription& Settings = Item.Graph->TurnAround;
@@ -710,16 +712,16 @@ bool TrajectoryTurns(const MotionTrajectoryQuery& Trajectory, f32 MinTurnDeg) no
     return Turning;
 }
 
-void BlendAirPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
+void BlendAirPose(EvaluationWorkItem& Item) {
     const AnimatorRuntimeComponent& Run = *Item.Carried;
     const LocomotionAdjustmentState& Motion = Item.Carried->Locomotion;
-    if (!Item.AirStateClip.Clip || !Motion.HasPreviousEntity || SafeDeltaSec <= 0.0f) {
+    if (!Item.AirStateClip.Clip || !Motion.HasPreviousEntity || Item.EffectiveDeltaSec <= 0.0f) {
         return;
     }
     const AirPoseSample Air = SampleAirPose(
         Run.StateLocalTimeSec - Item.AirStartSec,
         Item.AirBlendSec,
-        static_cast<f32>(Item.EntityWorldPosition.OffsetFrom(Motion.PreviousEntityWorld).y) / SafeDeltaSec,
+        static_cast<f32>(Item.EntityWorldPosition.OffsetFrom(Motion.PreviousEntityWorld).y) / Item.EffectiveDeltaSec,
         Item.AirRiseSpeedMps,
         Item.AirFallSpeedMps
     );
@@ -737,7 +739,7 @@ void BlendAirPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     Item.MeshRun->LocalPoses.swap(Scratch.PoseB);
 }
 
-void BlendLandPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
+void BlendLandPose(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
     AnimatorRuntimeComponent& Run = *Item.Carried;
     const ResolvedClipRef& Clip =
         Run.LandingMovingClip >= 0 && std::cmp_less(Run.LandingMovingClip, Item.MovingLandClips.size())
@@ -755,7 +757,7 @@ void BlendLandPose(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     AnimationWorkerScratch& Scratch = WorkerScratch();
     SampleResolvedClip(*Item.Skeleton, Clip, Run.LandingTimeSec, false, Scratch.PoseA, Scratch, nullptr);
     BlendLocalPoses(Item.MeshRun->LocalPoses, Scratch.PoseA, *Weight, Item.MeshRun->LocalPoses);
-    Run.LandingTimeSec += SafeDeltaSec;
+    Run.LandingTimeSec += PlaybackDeltaSec;
 }
 
 f32 StateStartSec(const EvaluationWorkItem& Item) {
@@ -765,7 +767,7 @@ f32 StateStartSec(const EvaluationWorkItem& Item) {
     return Falling ? Item.FallStartSec : 0.0f;
 }
 
-i32 ChooseMovingStateClip(const EvaluationWorkItem& Item, f32 StartSec, f32 SafeDeltaSec) {
+i32 ChooseMovingStateClip(const EvaluationWorkItem& Item, f32 StartSec, f32 PlaybackDeltaSec) {
     constexpr f32 StepSec = 1.0f / ClipProbeRateHz;
     const AnimatorRuntimeComponent& Run = *Item.Carried;
     const auto& Joints = Item.State->Joints;
@@ -776,7 +778,7 @@ i32 ChooseMovingStateClip(const EvaluationWorkItem& Item, f32 StartSec, f32 Safe
         return -1;
     }
     AnimationWorkerScratch& Scratch = WorkerScratch();
-    const FootPoseFeature Shown = MeasureShownFootPose(Item, SafeDeltaSec, Scratch);
+    const FootPoseFeature Shown = MeasureShownFootPose(Item, PlaybackDeltaSec, Scratch);
     i32 Best = -1;
     f32 BestDistanceM = std::numeric_limits<f32>::infinity();
     for (usize Index = 0; Index < Item.MovingStateClips.size(); ++Index) {
@@ -809,7 +811,7 @@ core::Vec2 BlendSpaceVelocity(const LocomotionInputRuntimeComponent& Input) {
 
 }  // namespace
 
-void MatchPhaseToShownPose(EvaluationWorkItem& Item, f32 SafeDeltaSec, bool Standing) {
+void MatchPhaseToShownPose(EvaluationWorkItem& Item, f32 PlaybackDeltaSec, bool Standing) {
     constexpr i32 PhaseSteps = 24;
     AnimationWorkerScratch& Scratch = WorkerScratch();
     AnimatorRuntimeComponent& Run = *Item.Carried;
@@ -835,7 +837,7 @@ void MatchPhaseToShownPose(EvaluationWorkItem& Item, f32 SafeDeltaSec, bool Stan
     if (Strongest == Item.GraphSamples2D.size()) {
         return;
     }
-    const FootPoseFeature Shown = MeasureShownFootPose(Item, SafeDeltaSec, Scratch);
+    const FootPoseFeature Shown = MeasureShownFootPose(Item, PlaybackDeltaSec, Scratch);
     const ResolvedClipRef Ref = Item.GraphSamples2D[Strongest].Ref;
     f32 BestDistanceM = std::numeric_limits<f32>::infinity();
     for (i32 Step = 0; Step < PhaseSteps; ++Step) {
@@ -845,13 +847,13 @@ void MatchPhaseToShownPose(EvaluationWorkItem& Item, f32 SafeDeltaSec, bool Stan
         SampleResolvedClip(
             *Item.Skeleton,
             Ref,
-            TimeSec + Ref.Clip->DurationSec - SafeDeltaSec,
+            TimeSec + Ref.Clip->DurationSec - PlaybackDeltaSec,
             true,
             Scratch.PoseB,
             Scratch,
             nullptr
         );
-        FootPoseFeature Candidate = MeasureFootPose(Item, Scratch.PoseA, Scratch.PoseB, SafeDeltaSec, Scratch);
+        FootPoseFeature Candidate = MeasureFootPose(Item, Scratch.PoseA, Scratch.PoseB, PlaybackDeltaSec, Scratch);
         if (Standing) {
             const core::Vec2& Intent = Item.Input->LocalMoveInput;
             const usize Outer = Intent.x < 0.0f ? 0u : 1u;
@@ -872,13 +874,13 @@ void MatchPhaseToShownPose(EvaluationWorkItem& Item, f32 SafeDeltaSec, bool Stan
 
 namespace {
 
-void MatchFirstStep(EvaluationWorkItem& Item, const core::Vec2& VelocityMps, f32 SafeDeltaSec) {
+void MatchFirstStep(EvaluationWorkItem& Item, const core::Vec2& VelocityMps, f32 PlaybackDeltaSec) {
     constexpr f32 StartSpeedMps = 0.05f;
     constexpr f32 StandingWeight = 0.001f;
     const AnimatorRuntimeComponent& Run = *Item.Carried;
     const auto& Joints = Item.State->Joints;
     const usize JointCount = Item.Skeleton->Joints.size();
-    if (SafeDeltaSec <= 0.0f || glm::length(VelocityMps) < StartSpeedMps ||
+    if (PlaybackDeltaSec <= 0.0f || glm::length(VelocityMps) < StartSpeedMps ||
         Run.BlendWeights.size() != Item.GraphSamples2D.size() || Joints.Hips < 0 || Joints.LeftFoot < 0 ||
         Joints.RightFoot < 0 || TransitionSourcePose(Run, *Item.MeshRun).size() != JointCount ||
         Run.PreviousLocalPoses.size() != JointCount) {
@@ -889,13 +891,13 @@ void MatchFirstStep(EvaluationWorkItem& Item, const core::Vec2& VelocityMps, f32
         MovingWeight += glm::length(Item.GraphSamples2D[Index].VelocityLocal) > 0.1f ? Run.BlendWeights[Index] : 0.0f;
     }
     if (MovingWeight < StandingWeight) {
-        MatchPhaseToShownPose(Item, SafeDeltaSec, true);
+        MatchPhaseToShownPose(Item, PlaybackDeltaSec, true);
     }
 }
 
 }  // namespace
 
-void UpdateGroundedSource(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
+void UpdateGroundedSource(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
     AnimatorRuntimeComponent& Run = *Item.Carried;
     MotionMatchingState& Motion = Run.MotionMatching;
     const usize JointCount = Item.Skeleton->Joints.size();
@@ -907,7 +909,7 @@ void UpdateGroundedSource(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
         Motion.SteadyGaitSec = 0.0f;
         return;
     }
-    if (SafeDeltaSec <= 0.0f || !Run.Trajectory.Predicted || Run.PendingInertialization) {
+    if (PlaybackDeltaSec <= 0.0f || !Run.Trajectory.Predicted || Run.PendingInertialization) {
         return;
     }
     const MotionMatchingDescription& Settings = *Item.MotionSettings;
@@ -916,7 +918,7 @@ void UpdateGroundedSource(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
          std::abs(Motion.RootYawOffsetRad) <= glm::radians(Settings.SteadyGaitTurnDeg) * 0.5f);
     const bool Steady =
         IsSteadyGait(Run.Trajectory.Path, glm::radians(Settings.SteadyGaitTurnDeg), Settings.Phases) && RootOnCapsule;
-    Motion.SteadyGaitSec = Steady ? Motion.SteadyGaitSec + SafeDeltaSec : 0.0f;
+    Motion.SteadyGaitSec = Steady ? Motion.SteadyGaitSec + PlaybackDeltaSec : 0.0f;
     const bool WantBlend = Motion.SteadyGaitBlend ? Steady : Motion.SteadyGaitSec >= Settings.SteadyGaitHoldSec;
     if (WantBlend == Motion.SteadyGaitBlend) {
         return;
@@ -930,11 +932,11 @@ void UpdateGroundedSource(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     Motion.History = MotionRootHistory{};
     if (WantBlend) {
         Run.BlendWeights.clear();
-        MatchPhaseToShownPose(Item, SafeDeltaSec);
+        MatchPhaseToShownPose(Item, PlaybackDeltaSec);
     }
 }
 
-void UpdateTurnAround(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
+void UpdateTurnAround(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
     AnimatorRuntimeComponent& Run = *Item.Carried;
     const auto& Joints = Item.State->Joints;
     const bool Usable = !Item.TurnAroundClips.empty() && Run.ActiveState == LocomotionAnimationState::Grounded &&
@@ -946,16 +948,16 @@ void UpdateTurnAround(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
         Run.TurnAround = TurnAroundState{};
         return;
     }
-    if (SafeDeltaSec <= 0.0f) {
+    if (PlaybackDeltaSec <= 0.0f) {
         return;
     }
     const TurnAroundDescription& Settings = Item.Graph->TurnAround;
     const core::Vec2 Intent = Item.Input->LocalMoveInput;
     const bool HasIntent = glm::length(Intent) > 0.05f;
     const f32 IntentTurnRad = RemainingTurnRad(Intent);
-    const bool WasActive = Run.TurnAround.Active;
-    Run.TurnAround.ElapsedSec += SafeDeltaSec;
-    if (WasActive) {
+    bool PoseJumps = false;
+    Run.TurnAround.ElapsedSec += PlaybackDeltaSec;
+    if (Run.TurnAround.Active) {
         const core::Vec3 Forward = Item.EntityWorldRotation * core::Axis::Forward;
         const f32 GoalErrorRad = core::WrapSignedRad(
             core::YawOf(Forward) + IntentTurnRad - Run.TurnAround.StartYawRad - Run.TurnAround.TurnYawRad
@@ -963,7 +965,8 @@ void UpdateTurnAround(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
         const bool Changed = !HasIntent || std::abs(GoalErrorRad) > core::ToRadians(Settings.CancelAngleDeg).Value;
         if (Changed || Run.TurnAround.ElapsedSec >= Settings.DurationSec) {
             Run.TurnAround = TurnAroundState{};
-            MatchPhaseToShownPose(Item, SafeDeltaSec);
+            MatchPhaseToShownPose(Item, PlaybackDeltaSec);
+            PoseJumps = true;
         }
     }
     const bool Opposed = glm::dot(Item.Input->LocalMoveVelocityMps, Intent) < 0.0f;
@@ -971,9 +974,10 @@ void UpdateTurnAround(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     if (!Run.TurnAround.Active && !Crouching && HasIntent && Opposed &&
         Item.Input->LocomotionSpeedMps >= Settings.MinSpeedMps &&
         std::abs(IntentTurnRad) >= glm::radians(Settings.MinAngleDeg.Value)) {
-        StartTurnAround(Item, IntentTurnRad, SafeDeltaSec);
+        StartTurnAround(Item, IntentTurnRad, PlaybackDeltaSec);
+        PoseJumps = PoseJumps || Run.TurnAround.Active;
     }
-    if (WasActive != Run.TurnAround.Active) {
+    if (PoseJumps) {
         Run.FrozenTransitionPose = TransitionSourcePose(Run, *Item.MeshRun);
         Run.PendingInertialization = true;
         Run.TurnAround.OwnsTransition = true;
@@ -1055,8 +1059,7 @@ void ApplyTurnAroundPose(EvaluationWorkItem& Item) {
 
 void SampleAnimationGraphPose(
     EvaluationWorkItem& Item,
-    f32 SafeDeltaSec,
-    f32 PreviousNormalizedPhase,
+    f32 PlaybackDeltaSec,
     bool& ExtractRootThisTick,
     ResolvedClipRef& RootMotionClipRef,
     f32& RootPreviousEvaluationTime,
@@ -1070,7 +1073,7 @@ void SampleAnimationGraphPose(
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
 
     if (Run.ActiveState != LocomotionAnimationState::Grounded) {
-        FadeMotionRootOffset(Item, SafeDeltaSec);
+        FadeMotionRootOffset(Item, PlaybackDeltaSec);
         Run.MotionMatching.Active = false;
         Run.MotionMatching.History = MotionRootHistory{};
         Run.BlendWeights.clear();
@@ -1078,17 +1081,17 @@ void SampleAnimationGraphPose(
         Item.MotionDatabasePtr && !Item.MotionDatabasePtr->IsEmpty() && Item.MotionSettings != nullptr &&
         !Run.MotionMatching.SteadyGaitBlend
     ) {
-        SampleMotionMatchingPose(Item, SafeDeltaSec);
+        SampleMotionMatchingPose(Item, PlaybackDeltaSec);
         return;
     }
     if (Run.ActiveState == LocomotionAnimationState::Grounded && !Item.GraphSamples2D.empty()) {
         if (Run.MotionMatching.SteadyGaitBlend) {
-            FadeMotionRootOffset(Item, SafeDeltaSec);
+            FadeMotionRootOffset(Item, PlaybackDeltaSec);
         }
         const core::Vec2 QueryVelocity = BlendSpaceVelocity(*Item.Input);
-        MatchFirstStep(Item, QueryVelocity, SafeDeltaSec);
+        MatchFirstStep(Item, QueryVelocity, PlaybackDeltaSec);
         EvaluateBlendSpace2DWeights(Item.Graph->LocomotionSamples2D, QueryVelocity, Scratch.BlendWeights);
-        SmoothBlendWeights(Item.Graph->BlendWeightHalfLifeSec, SafeDeltaSec, Run, Scratch.BlendWeights);
+        SmoothBlendWeights(Item.Graph->BlendWeightHalfLifeSec, PlaybackDeltaSec, Run, Scratch.BlendWeights);
         State.LastBlendWeights2D = Scratch.BlendWeights;
         State.LastBlendClips2D.reserve(Item.Graph->LocomotionSamples2D.size());
         for (const BlendSpaceSample2D& SampleDescription : Item.Graph->LocomotionSamples2D) {
@@ -1116,15 +1119,16 @@ void SampleAnimationGraphPose(
             }
         }
         const f32 EffectiveDuration = (MovingWeightSum > 1e-3f) ? (WeightedDuration / MovingWeightSum) : 1.0f;
-        if (EffectiveDuration > 1e-4f && std::abs(SafeDeltaSec) > 0.0f) {
-            Run.NormalizedPhase = std::fmod(Run.NormalizedPhase + (SafeDeltaSec / EffectiveDuration), 1.0f);
+        const f32 PreviousNormalizedPhase = Run.NormalizedPhase;
+        if (EffectiveDuration > 1e-4f && std::abs(PlaybackDeltaSec) > 0.0f) {
+            Run.NormalizedPhase = std::fmod(Run.NormalizedPhase + (PlaybackDeltaSec / EffectiveDuration), 1.0f);
             if (Run.NormalizedPhase < 0.0f) {
                 Run.NormalizedPhase += 1.0f;
             }
         }
 
         const f32 PlanarSpeed = std::max(Item.Input->LocomotionSpeedMps, glm::length(QueryVelocity));
-        if (SafeDeltaSec > 0.0f) {
+        if (PlaybackDeltaSec > 0.0f) {
             for (const AnimationNotifyTriggerDescription& Notify : Item.Graph->LocomotionNotifies) {
                 if (PlanarSpeed >= Notify.MinSpeedMps &&
                     DidPhaseCrossThreshold(PreviousNormalizedPhase, Run.NormalizedPhase, Notify.NormalizedPhase)) {
@@ -1178,7 +1182,7 @@ void SampleAnimationGraphPose(
         }
         ApplyTurnAroundPose(Item);
     } else {
-        const f32 PreviousStateTime = std::max(0.0f, Run.StateLocalTimeSec - SafeDeltaSec);
+        const f32 PreviousStateTime = std::max(0.0f, Run.StateLocalTimeSec - PlaybackDeltaSec);
         SampleResolvedClip(
             Skeleton,
             Item.ActiveStateClip,
@@ -1191,7 +1195,7 @@ void SampleAnimationGraphPose(
         if (Item.ActiveStateExtractsRootMotion) {
             ExtractRootThisTick = true;
         }
-        BlendAirPose(Item, SafeDeltaSec);
+        BlendAirPose(Item);
         RootMotionClipRef = Item.ActiveStateClip;
         RootPreviousEvaluationTime = PreviousStateTime;
         RootCurrentEvaluationTime = Run.StateLocalTimeSec;

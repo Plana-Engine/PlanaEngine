@@ -701,6 +701,65 @@ TEST_CASE("A jump with a takeoff delay leaves the ground once the push-off is ov
     Jobs.Shutdown();
 }
 
+TEST_CASE("A jump under a low ceiling falls at once instead of hanging on it", "[physics][character]") {
+    using namespace plana;
+
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    constexpr f64 DeltaSec = 1.0 / 60.0;
+    plana::core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    world::World SimWorld;
+    physics::PhysicsWorld::RegisterComponents(SimWorld);
+    physics::PhysicsWorld Physics;
+    REQUIRE(Physics.Initialize(Jobs));
+
+    for (const f64 CenterY : {-0.5, 2.9}) {
+        const world::EntityId Slab = SimWorld.Spawn(CenterY < 0.0 ? "Floor" : "Ceiling");
+        SimWorld.AddOrReplace<world::TransformComponent>(
+            Slab,
+            world::TransformComponent{.Position = plana::core::WorldPosition64{0.0, CenterY, 0.0}}
+        );
+        SimWorld.AddOrReplace<physics::ColliderComponent>(Slab).HalfExtentsM = plana::core::Vec3{50.0f, 0.5f, 50.0f};
+    }
+    const world::EntityId Walker = SimWorld.Spawn("Walker");
+    SimWorld.AddOrReplace<world::TransformComponent>(
+        Walker,
+        world::TransformComponent{.Position = plana::core::WorldPosition64{0.0, 0.05, 0.0}}
+    );
+    // Without grace periods a jump asked for on the ground still jumps.
+    auto& Character = SimWorld.AddOrReplace<physics::CharacterControllerComponent>(Walker);
+    Character.CoyoteTimeSec = 0.0f;
+    Character.JumpBufferTimeSec = 0.0f;
+    const auto StepTick = [&]() -> const physics::CharacterControllerRuntimeComponent& {
+        plana::test::SyncPhysicsFromWorld(Physics, SimWorld, DeltaSec);
+        plana::test::StepPhysics(Physics, SimWorld, DeltaSec);
+        plana::test::SyncPhysicsToWorld(Physics, SimWorld);
+        return SimWorld.Get<physics::CharacterControllerRuntimeComponent>(Walker);
+    };
+    for (plana::i32 Tick = 0; Tick < 20; ++Tick) {
+        (void)StepTick();
+    }
+    REQUIRE(StepTick().IsGrounded);
+
+    SimWorld.SendRequest(physics::CharacterJumpRequest{.Target = SimWorld.MakeRef(Walker)});
+    REQUIRE(StepTick().VelocityMps.y > 2.0f);
+    plana::i32 TicksAtCeiling = 0;
+    f64 PreviousY = SimWorld.Get<world::TransformComponent>(Walker).Position.Y;
+    plana::i32 AirTicks = 0;
+    while (!StepTick().IsGrounded && AirTicks < 120) {
+        const f64 PositionY = SimWorld.Get<world::TransformComponent>(Walker).Position.Y;
+        TicksAtCeiling += PositionY > 0.3 && std::abs(PositionY - PreviousY) < 1e-3 ? 1 : 0;
+        PreviousY = PositionY;
+        ++AirTicks;
+    }
+    INFO("in the air for " << AirTicks << " ticks, " << TicksAtCeiling << " of them at the ceiling");
+    CHECK(TicksAtCeiling <= 2);
+    CHECK(AirTicks < 40);
+
+    Physics.Shutdown();
+    Jobs.Shutdown();
+}
+
 TEST_CASE("A character's facing follows the animation's own turn as far as its tuning says", "[physics][character]") {
     using namespace plana;
 

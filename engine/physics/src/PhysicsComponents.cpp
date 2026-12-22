@@ -163,7 +163,7 @@ const core::TypeDescriptor& ColliderComponent::DescribeType() {
 
 const core::TypeDescriptor& CollisionMessage::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<CollisionMessage>("One contact or trigger overlap of a physics step")
+        core::TypeBuilder<CollisionMessage>("One contact of a physics step (a trigger overlap is a SensorMessage)")
             .Field("EntityA", &CollisionMessage::EntityA)
             .Describe("Entity with the lower id")
             .Field("EntityB", &CollisionMessage::EntityB)

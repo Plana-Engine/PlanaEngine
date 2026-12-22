@@ -157,10 +157,10 @@ core::Result<void> GltfCookJob::CookAnimations() {
 
 core::Result<void> GltfCookJob::CookAnimation(usize AnimationIndex, std::unordered_map<std::string, u32>& UsedClipIds) {
     const fastgltf::Animation& SourceAnimation = Gltf.animations[AnimationIndex];
-    std::string ClipId = SanitizeClipIdentifier(SourceAnimation.name, AnimationIndex);
-    const u32 CollisionIndex = UsedClipIds[ClipId]++;
-    if (CollisionIndex > 0u) {
-        ClipId = std::format("{}_{}", ClipId, CollisionIndex);
+    const std::string WantedClipId = SanitizeClipIdentifier(SourceAnimation.name, AnimationIndex);
+    std::string ClipId = WantedClipId;
+    while (!UsedClipIds.try_emplace(ClipId, 0u).second) {
+        ClipId = std::format("{}_{}", WantedClipId, ++UsedClipIds[WantedClipId]);
     }
 
     asset::AnimationAssetData AnimationData{};
