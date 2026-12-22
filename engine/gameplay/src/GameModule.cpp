@@ -185,6 +185,12 @@ core::Result<void> GameSystemRegistrar::AddErased(
     EngineDescription.Reads = ReadNames;
     EngineDescription.Writes = std::move(WriteNames);
     EngineDescription.Sends = std::move(SendNames);
+    if (InGameState) {
+        EngineDescription.OnlyIn = {
+            .Switch = core::StringId::FromText(core::EnumName(Condition.When)),
+            .Case = Condition.State,
+        };
+    }
     EngineDescription.Run = [Body = std::move(Run), Condition, InGameState](world::SystemContext& RunContext) {
         const world::World& Target = *RunContext.TargetWorld;
         const auto* const Time = Target.TryGetResource<world::FixedTime>();

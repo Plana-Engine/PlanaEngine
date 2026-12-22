@@ -94,6 +94,9 @@ public:
     ) const = 0;
     [[nodiscard]] virtual core::Json SerializeDefaultJson() const = 0;
     [[nodiscard]] virtual std::unique_ptr<IComponentPool> CloneEmpty() const = 0;
+    // A full copy (members, order, values) kept by a World snapshot, and putting such a copy back into this pool.
+    [[nodiscard]] virtual std::unique_ptr<IComponentPool> CloneFull() const = 0;
+    virtual void RestoreFrom(const IComponentPool& Saved) = 0;
     [[nodiscard]] virtual bool Remove(EntityId Entity) = 0;
     virtual void Clear() = 0;
 
@@ -147,6 +150,11 @@ public:
 
     void Clear() {
         Edit(true).clear();
+    }
+
+    // Puts back the members and their order as saved; the revision still moves on, so caches keyed on it refresh.
+    void RestoreFrom(const ComponentEntities& Saved) {
+        Edit(Saved.DenseIsOrdered) = Saved.Values;
     }
 
 private:
@@ -297,6 +305,28 @@ public:
 
     [[nodiscard]] std::unique_ptr<IComponentPool> CloneEmpty() const override {
         return std::make_unique<ComponentPool<ComponentType>>(Descriptor);
+    }
+
+    [[nodiscard]] std::unique_ptr<IComponentPool> CloneFull() const override {
+        auto Copy = std::make_unique<ComponentPool<ComponentType>>(Descriptor);
+        Copy->RestoreFrom(*this);
+        return Copy;
+    }
+
+    void RestoreFrom(const IComponentPool& Saved) override {
+        PLANA_ASSERT(Saved.GetCppType() == GetCppType(), "a pool is restored from a copy of the same component");
+        PLANA_ASSERT(ActiveIterationLocks == 0, "Cannot restore a ComponentPool while iterating it in World::Each");
+        const auto& Source = static_cast<const ComponentPool<ComponentType>&>(Saved);
+        Entities.RestoreFrom(Source.Entities);
+        DenseData = Source.DenseData;
+        SparsePages.clear();
+        SparsePages.resize(Source.SparsePages.size());
+        for (usize Page = 0; Page < Source.SparsePages.size(); ++Page) {
+            if (Source.SparsePages[Page] != nullptr) {
+                SparsePages[Page] = std::make_unique<SparsePage>(*Source.SparsePages[Page]);
+            }
+        }
+        ++ValueRevision;
     }
 
     [[nodiscard]] bool Remove(EntityId Entity) override {

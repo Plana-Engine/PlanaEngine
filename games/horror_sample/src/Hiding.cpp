@@ -121,7 +121,9 @@ void RegisterHidingComponents(gameplay::GameComponentRegistrar& Components) {
 void RegisterHidingSystems(gameplay::GameSystemRegistrar& Systems) {
     Systems.AddInState(
         HorrorState::Playing,
-        {.Name = "horror_sample.search_hiding_spots", .Stage = world::SystemStage::PrePhysics},
+        {.Name = "horror_sample.search_hiding_spots",
+         .Stage = world::SystemStage::PrePhysics,
+         .After = {"horror_sample.open_doors_for_chaser"}},
         SearchHidingSpots
     );
 }
