@@ -122,6 +122,11 @@ struct CustomOpaqueDrawItem {
     std::string CustomShaderPath;
 };
 
+[[nodiscard]] constexpr u32 MainViewOf(u32 InstanceFlags) noexcept {
+    return ((InstanceFlags & interop::InstanceFlagDoubleSided) != 0u ? interop::MainViewDoubleSidedBit : 0u) |
+        ((InstanceFlags & interop::InstanceFlagToon) != 0u ? interop::MainViewToonBit : 0u);
+}
+
 struct CustomSurfacePipelineSet {
     rhi::ShaderHandle OpaqueFs{};
     rhi::ShaderHandle TransparentFs{};

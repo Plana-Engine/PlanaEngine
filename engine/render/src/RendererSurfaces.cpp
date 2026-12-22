@@ -134,7 +134,7 @@ void Renderer::ImplState::DestroyCustomSurfacePipelines() {
 
 void Renderer::ImplState::AddOpaquePass(FrameState& F) {
     u32& PbrInstanceCount = F.PbrInstanceCount;
-    bool& HasDoubleSidedInstances = F.HasDoubleSidedInstances;
+    const std::array<bool, interop::MainViewCount> MainViewHasInstances = F.MainViewHasInstances;
     u32& RingSlot = F.RingSlot;
     u32& ViewW = F.ViewW;
     u32& ViewH = F.ViewH;
@@ -190,7 +190,7 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
          ViewH,
          PbrInstanceCount,
          IndirectSliceCapacity,
-         HasDoubleSidedInstances,
+         MainViewHasInstances,
          RunOcclusionCulling,
          DrawWireframe,
          CustomOpaqueDraws](rhi::CommandList& PassCommand) {
@@ -206,64 +206,50 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
                 PbrPush.ExplicitInstanceIndex = 0;
                 PbrPush.UseExplicitInstance = 0;
 
-                PassCommand.BindGraphicsPipeline(Pipelines.PbrSingleSidedPipeline);
-                PassCommand.PushConstants(Pipelines.PbrSingleSidedPipeline, &PbrPush, sizeof(PbrPush), 0);
-                const u64 SingleOffset = static_cast<u64>(interop::IndirectViewMainSingleSided) *
-                    IndirectSliceCapacity * sizeof(rhi::DrawIndexedIndirectCommand);
-                PassCommand.DrawIndexedIndirectCount(
-                    FrameBuffers.IndirectBuffers[RingSlot],
-                    SingleOffset,
-                    FrameBuffers.DrawCountBuffers[RingSlot],
-                    interop::IndirectViewMainSingleSided * sizeof(u32),
-                    PbrInstanceCount
-                );
-                ++LastStats.DrawCalls;
-                LastStats.IndirectDrawMaxCount += PbrInstanceCount;
-
-                if (HasDoubleSidedInstances) {
-                    PassCommand.BindGraphicsPipeline(Pipelines.PbrDoubleSidedPipeline);
-                    PassCommand.PushConstants(Pipelines.PbrDoubleSidedPipeline, &PbrPush, sizeof(PbrPush), 0);
-                    const u64 DoubleOffset = static_cast<u64>(interop::IndirectViewMainDoubleSided) *
-                        IndirectSliceCapacity * sizeof(rhi::DrawIndexedIndirectCommand);
-                    PassCommand.DrawIndexedIndirectCount(
-                        FrameBuffers.IndirectBuffers[RingSlot],
-                        DoubleOffset,
-                        FrameBuffers.DrawCountBuffers[RingSlot],
-                        interop::IndirectViewMainDoubleSided * sizeof(u32),
-                        PbrInstanceCount
-                    );
-                    ++LastStats.DrawCalls;
-                    LastStats.IndirectDrawMaxCount += PbrInstanceCount;
-                }
-
-                const auto DrawLate = [&](rhi::GraphicsPipelineHandle Pipeline, u32 ViewSlot) {
-                    PassCommand.BindGraphicsPipeline(Pipeline);
-                    PassCommand.PushConstants(Pipeline, &PbrPush, sizeof(PbrPush), 0);
-                    PassCommand.DrawIndexedIndirectCount(
-                        FrameBuffers.IndirectBuffers[RingSlot],
-                        static_cast<u64>(ViewSlot) * IndirectSliceCapacity * sizeof(rhi::DrawIndexedIndirectCommand),
-                        FrameBuffers.DrawCountBuffers[RingSlot],
-                        ViewSlot * sizeof(u32),
-                        PbrInstanceCount
-                    );
-                    ++LastStats.DrawCalls;
-                    LastStats.IndirectDrawMaxCount += PbrInstanceCount;
+                const IndirectViewDraws Draws{
+                    .RingSlot = RingSlot,
+                    .InstanceCount = PbrInstanceCount,
+                    .SliceCapacity = IndirectSliceCapacity,
                 };
+                const std::array<rhi::GraphicsPipelineHandle, interop::MainViewCount> MainViewPipelines{
+                    Pipelines.PbrWithoutToonSingleSidedPipeline,
+                    Pipelines.PbrWithoutToonDoubleSidedPipeline,
+                    Pipelines.PbrSingleSidedPipeline,
+                    Pipelines.PbrDoubleSidedPipeline,
+                };
+                std::vector<u32> FirstViews{interop::IndirectViewMain0};
                 if (RunOcclusionCulling) {
-                    DrawLate(Pipelines.PbrSingleSidedPipeline, interop::IndirectViewMainLateSingleSided);
-                    if (HasDoubleSidedInstances) {
-                        DrawLate(Pipelines.PbrDoubleSidedPipeline, interop::IndirectViewMainLateDoubleSided);
+                    FirstViews.push_back(interop::IndirectViewMainLate0);
+                }
+                for (const u32 FirstView : FirstViews) {
+                    for (u32 MainView = 0; MainView < interop::MainViewCount; ++MainView) {
+                        if (MainViewHasInstances[MainView]) {
+                            DrawIndirectView(
+                                PassCommand,
+                                Draws,
+                                MainViewPipelines[MainView],
+                                PbrPush,
+                                FirstView + MainView
+                            );
+                        }
                     }
                 }
                 if (DrawWireframe) {
-                    DrawWireframeOverlay(
-                        PassCommand,
-                        PbrPush,
-                        RingSlot,
-                        PbrInstanceCount,
-                        IndirectSliceCapacity,
-                        RunOcclusionCulling
-                    );
+                    PbrPushConstants WireframePush = PbrPush;
+                    WireframePush.PassFlags = interop::PassFlagWireframe;
+                    for (const u32 FirstView : FirstViews) {
+                        for (u32 MainView = 0; MainView < interop::MainViewCount; ++MainView) {
+                            if (MainViewHasInstances[MainView]) {
+                                DrawIndirectView(
+                                    PassCommand,
+                                    Draws,
+                                    Pipelines.PbrWireframePipeline,
+                                    WireframePush,
+                                    FirstView + MainView
+                                );
+                            }
+                        }
+                    }
                 }
                 if (!CustomOpaqueDraws.empty()) {
                     PbrPushConstants CustomPush = PbrPush;
@@ -296,38 +282,6 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
             ++LastStats.DrawCalls;
         }
     );
-}
-
-void Renderer::ImplState::DrawWireframeOverlay(
-    rhi::CommandList& PassCommand,
-    PbrPushConstants Push,
-    u32 RingSlot,
-    u32 PbrInstanceCount,
-    u32 IndirectSliceCapacity,
-    bool IncludeOcclusionLateViews
-) {
-    Push.PassFlags = interop::PassFlagWireframe;
-    PassCommand.BindGraphicsPipeline(Pipelines.PbrWireframePipeline);
-    PassCommand.PushConstants(Pipelines.PbrWireframePipeline, &Push, sizeof(Push), 0);
-    const u32 ViewCount = IncludeOcclusionLateViews ? 4u : 2u;
-    const std::array<u32, 4> Views{
-        interop::IndirectViewMainSingleSided,
-        interop::IndirectViewMainDoubleSided,
-        interop::IndirectViewMainLateSingleSided,
-        interop::IndirectViewMainLateDoubleSided,
-    };
-    for (u32 ViewIndex = 0u; ViewIndex < ViewCount; ++ViewIndex) {
-        const u32 View = Views[ViewIndex];
-        PassCommand.DrawIndexedIndirectCount(
-            FrameBuffers.IndirectBuffers[RingSlot],
-            static_cast<u64>(View) * IndirectSliceCapacity * sizeof(rhi::DrawIndexedIndirectCommand),
-            FrameBuffers.DrawCountBuffers[RingSlot],
-            View * sizeof(u32),
-            PbrInstanceCount
-        );
-        ++LastStats.DrawCalls;
-        LastStats.IndirectDrawMaxCount += PbrInstanceCount;
-    }
 }
 
 void Renderer::ImplState::AddOutlineAndSeeThroughPasses(FrameState& F) {

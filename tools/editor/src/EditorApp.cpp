@@ -185,8 +185,9 @@ void EditorSession::ImplState::OnInputStage(const runtime::FrameContext& Frame) 
     RuntimePtr->SetFreeCameraEnabled(!SuppressSimInput);
     RuntimePtr->SetViewerCameraEnabled(CurrentPlayState() == EditorPlayState::Editing);
     world::World& WorldRef = RuntimePtr->GetWorld();
+    const world::EntityId PrefabRoot = RuntimePtr->FindOpenPrefabRoot();
     for (const world::EntityId Entity : Selection.GetAll()) {
-        if (WorldRef.IsAlive(Entity)) {
+        if (WorldRef.IsAlive(Entity) && Entity != PrefabRoot) {
             MarkUndrawnEntity(WorldRef, Entity);
         }
     }
