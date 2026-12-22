@@ -93,17 +93,6 @@ float3 ImportanceSampleCosineHemisphere(float2 Xi, float3 N) {
     return normalize(Tangent * LocalDirection.x + Bitangent * LocalDirection.y + N * LocalDirection.z);
 }
 
-float GeometrySchlickIbl(float NdotV, float Roughness) {
-    float K = (Roughness * Roughness) * 0.5;
-    return NdotV / max(NdotV * (1.0 - K) + K, 1e-5);
-}
-
-float GeometrySmithIbl(float3 N, float3 V, float3 L, float Roughness) {
-    float NdotV = max(dot(N, V), 0.0);
-    float NdotL = max(dot(N, L), 0.0);
-    return GeometrySchlickIbl(NdotV, Roughness) * GeometrySchlickIbl(NdotL, Roughness);
-}
-
 float2 IntegrateBrdf(float NdotV, float Roughness, uint NumSamples) {
     NdotV = clamp(NdotV, 0.001, 1.0);
     float3 V = float3(sqrt(1.0 - NdotV * NdotV), 0.0, NdotV);
@@ -122,8 +111,8 @@ float2 IntegrateBrdf(float NdotV, float Roughness, uint NumSamples) {
         float VdotH = saturate(dot(V, H));
 
         if (NdotL > 0.0) {
-            float G = GeometrySmithIbl(N, V, L, Roughness);
-            float GVisibility = (G * VdotH) / max(NdotH * NdotV, 1e-5);
+            float Visibility = VisibilitySmithGgxCorrelated(NdotV, NdotL, Roughness);
+            float GVisibility = 4.0 * Visibility * NdotL * VdotH / max(NdotH, 1e-5);
             float Fc = pow(1.0 - VdotH, 5.0);
             Scale += (1.0 - Fc) * GVisibility;
             Bias += Fc * GVisibility;
