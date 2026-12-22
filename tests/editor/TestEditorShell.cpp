@@ -52,9 +52,9 @@ struct PanelProbeParams {
                             .Field("Amount", &PanelProbeParams::Amount)
                             .Build();
             auto& Read = Type.Fields.front().ReadJson;
-            Read = [Original = Read](const void* Instance) {
+            Read = [Original = Read](const void* Instance, core::FieldFilter Filter) {
                 ++static_cast<const PanelProbeParams*>(Instance)->Reads;
-                return Original(Instance);
+                return Original(Instance, Filter);
             };
             return Type;
         }();
