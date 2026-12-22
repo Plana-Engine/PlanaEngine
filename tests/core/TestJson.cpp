@@ -19,8 +19,7 @@ TEST_CASE("Json preserves comment delimiters inside strings while skipping surro
         /* asset */ "path": "engine://textures/stone",
         "pattern": "a/*b*/c" // literal delimiters
     })");
-    REQUIRE(Parsed.has_value());
-    CHECK(*Parsed == Json{{"path", "engine://textures/stone"}, {"pattern", "a/*b*/c"}});
+    CHECK(Parsed == Json{{"path", "engine://textures/stone"}, {"pattern", "a/*b*/c"}});
 }
 
 TEST_CASE("Json builds objects and arrays and keeps members sorted", "[core]") {
