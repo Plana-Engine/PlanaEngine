@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "AgentToolParams.h"
+#include "WorldEditor.h"
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/agent/MaterialOverrides.h"
 #include "plana/core/Log.h"
@@ -168,15 +169,11 @@ const core::TypeDescriptor& TuningPatchParams::DescribeType() {
     return Descriptor;
 }
 
-core::Result<core::Json> EditorCommandRegistry::HandleTuningPatch(const TuningPatchParams& Params) {
-    const std::string& Domain = Params.Domain;
-    const core::Json Before = world::TuningFileJson(TargetRuntime.GetWorld(), Domain);
-    core::Result<core::Json> Patched = TargetRuntime.PatchTuning(Domain, Params.Patch);
-    if (!Patched) {
-        return core::Fail(core::ErrorCode::InvalidData, std::move(Patched).error().Message);
-    }
-    RecordUndoStep().AfterTuningPatch(Domain, Before);
-    return Patched;
+core::Result<core::Json> EditorCommandRegistry::HandleTuningPatch(
+    WorldEditor& Editor,
+    const TuningPatchParams& Params
+) {
+    return Editor.PatchTuning(Params.Domain, Params.Patch);
 }
 
 const core::TypeDescriptor& TuningSaveParams::DescribeType() {
@@ -255,22 +252,18 @@ core::Result<core::Json> EditorCommandRegistry::HandleMaterialInspect(const Mate
     return InspectMaterials(TargetRuntime, Params.Target);
 }
 
-core::Result<core::Json> EditorCommandRegistry::HandleMaterialPatch(const MaterialPatchParams& Params) {
-    core::Json Before = CaptureMaterialOverrides(TargetRuntime);
-    core::Result<core::Json> Patched = PatchMaterial(TargetRuntime, Params.Path, Params.Fields);
-    if (Patched) {
-        RecordUndoStep().AfterMaterialChange(std::move(Before));
-    }
-    return Patched;
+core::Result<core::Json> EditorCommandRegistry::HandleMaterialPatch(
+    WorldEditor& Editor,
+    const MaterialPatchParams& Params
+) {
+    return Editor.PatchMaterial(Params.Path, Params.Fields);
 }
 
-core::Result<core::Json> EditorCommandRegistry::HandleMaterialReset(const MaterialResetParams& Params) {
-    core::Json Before = CaptureMaterialOverrides(TargetRuntime);
-    const u32 ResetCount = ResetMaterialOverrides(TargetRuntime, Params.Path);
-    if (ResetCount > 0u) {
-        RecordUndoStep().AfterMaterialChange(std::move(Before));
-    }
-    return core::Json{{"reset", ResetCount}};
+core::Result<core::Json> EditorCommandRegistry::HandleMaterialReset(
+    WorldEditor& Editor,
+    const MaterialResetParams& Params
+) {
+    return core::Json{{"reset", Editor.ResetMaterials(Params.Path)}};
 }
 
 core::Result<core::Json> EditorCommandRegistry::HandleMaterialSave(const MaterialSaveParams& Params) {
