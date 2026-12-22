@@ -192,6 +192,13 @@ struct EngineRebuildRestartParams {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+struct CaptureViewParams {
+    core::WorldPosition64 Position;
+    core::WorldPosition64 LookAt;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 struct RenderCaptureParams {
     std::string OutputPath;
     std::string GoldenPath;
@@ -200,6 +207,7 @@ struct RenderCaptureParams {
     std::optional<f64> MinSsim;
     bool IncludeBase64 = false;
     std::optional<std::string> VisualizationMode;
+    std::optional<CaptureViewParams> View;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

@@ -52,6 +52,85 @@ namespace {
     return Count;
 }
 
+void RegisterAdvancedExposure(core::TypeBuilder<RenderTuningParams>& Builder) {
+    using Self = RenderTuningParams;
+    Builder
+        .Field(
+            "Advanced.ExposureMinMeteredRatio",
+            &Self::Advanced,
+            &render::RenderAdvancedSettings::ExposureMinMeteredRatio
+        )
+        .Describe(
+            "Darkest average scene luminance auto exposure reacts to, where 1 is diffuse white (higher = dark scenes "
+            "stay darker)"
+        )
+        .Range(0.0005, 1.0)
+        .Field(
+            "Advanced.ExposureMaxMeteredRatio",
+            &Self::Advanced,
+            &render::RenderAdvancedSettings::ExposureMaxMeteredRatio
+        )
+        .Describe(
+            "Brightest average scene luminance auto exposure reacts to, where 1 is diffuse white (lower = bright "
+            "scenes stay brighter)"
+        )
+        .Range(1.0, 64.0)
+        .Field(
+            "Advanced.ExposureMeteredLowFraction",
+            &Self::Advanced,
+            &render::RenderAdvancedSettings::ExposureMeteredLowFraction
+        )
+        .Describe("Share of the darkest pixels auto exposure ignores when it averages the picture")
+        .Range(0.0, 1.0)
+        .Field(
+            "Advanced.ExposureMeteredHighFraction",
+            &Self::Advanced,
+            &render::RenderAdvancedSettings::ExposureMeteredHighFraction
+        )
+        .Describe("Share of the pixels, from the darkest up, auto exposure averages; the brighter rest is ignored")
+        .Range(0.0, 1.0)
+        .Field(
+            "Advanced.ExposureCompensatedFraction",
+            &Self::Advanced,
+            &render::RenderAdvancedSettings::ExposureCompensatedFraction
+        )
+        .Describe(
+            "Share of the EV difference from middle grey auto exposure makes up (0 = the camera's EV100 alone, 1 = "
+            "every picture averages middle grey)"
+        )
+        .Range(0.0, 1.0)
+        .Field(
+            "Advanced.LocalExposureHighlightContrastScale",
+            &Self::Advanced,
+            &render::RenderAdvancedSettings::LocalExposureHighlightContrastScale
+        )
+        .Describe(
+            "Contrast kept between areas brighter than middle grey and middle grey, with auto exposure on "
+            "(1 = unchanged, lower = bright areas come down)"
+        )
+        .Range(0.0, 1.0)
+        .Field(
+            "Advanced.LocalExposureShadowContrastScale",
+            &Self::Advanced,
+            &render::RenderAdvancedSettings::LocalExposureShadowContrastScale
+        )
+        .Describe(
+            "Contrast kept between areas darker than middle grey and middle grey, with auto exposure on "
+            "(1 = unchanged, lower = shade comes up)"
+        )
+        .Range(0.0, 1.0)
+        .Field(
+            "Advanced.LocalExposureSurroundingsFraction",
+            &Self::Advanced,
+            &render::RenderAdvancedSettings::LocalExposureSurroundingsFraction
+        )
+        .Describe(
+            "How much an area's brightness counts its surroundings instead of only pixels of like brightness (higher = "
+            "softer steps, more halo at edges)"
+        )
+        .Range(0.0, 1.0);
+}
+
 void RegisterAdvanced(core::TypeBuilder<RenderTuningParams>& Builder) {
     using Self = RenderTuningParams;
     Builder
@@ -129,26 +208,6 @@ void RegisterAdvanced(core::TypeBuilder<RenderTuningParams>& Builder) {
         )
         .Describe("Depth difference in meters over which motion blur treats one surface as behind another")
         .Range(0.01, 2.0)
-        .Field(
-            "Advanced.ExposureMinMeteredRatio",
-            &Self::Advanced,
-            &render::RenderAdvancedSettings::ExposureMinMeteredRatio
-        )
-        .Describe(
-            "Darkest average scene luminance auto exposure reacts to, where 1 is diffuse white (higher = dark scenes "
-            "stay darker)"
-        )
-        .Range(0.0005, 1.0)
-        .Field(
-            "Advanced.ExposureMaxMeteredRatio",
-            &Self::Advanced,
-            &render::RenderAdvancedSettings::ExposureMaxMeteredRatio
-        )
-        .Describe(
-            "Brightest average scene luminance auto exposure reacts to, where 1 is diffuse white (lower = bright "
-            "scenes stay brighter)"
-        )
-        .Range(1.0, 64.0)
         .Field("Advanced.FogHistoryClampScale", &Self::Advanced, &render::RenderAdvancedSettings::FogHistoryClampScale)
         .Describe(
             "How far fog history may differ from its neighborhood, in standard deviations (lower = less trailing, more "
@@ -289,6 +348,7 @@ void RegisterToneCurve(core::TypeBuilder<RenderTuningParams>& Builder) {
 }
 
 [[nodiscard]] core::TypeDescriptor BuildWithAdvancedFields(core::TypeBuilder<RenderTuningParams>& Builder) {
+    RegisterAdvancedExposure(Builder);
     RegisterAdvanced(Builder);
     RegisterToneCurve(Builder);
     return Builder.Build();
@@ -717,8 +777,8 @@ const core::TypeDescriptor& PostProcessComponent::DescribeType() {
             .Range(-16.0, 0.0)
             .Field("AutoExposureMaxCompensationEv", &Self::AutoExposureMaxCompensationEv)
             .Describe(
-                "Highest auto-exposure adjustment in stops relative to the camera's EV100 (brightest; near 0 keeps "
-                "dark rooms dark)"
+                "Highest auto-exposure adjustment in stops relative to the camera's EV100, local exposure of dark "
+                "areas included (brightest; near 0 keeps dark rooms dark)"
             )
             .Range(0.0, 16.0)
             .Field("DofMaxCocRadiusPixels", &Self::DofMaxCocRadiusPixels)

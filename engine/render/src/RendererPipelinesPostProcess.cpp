@@ -100,6 +100,22 @@ std::vector<ShaderRecipe> PostProcessShaderRecipes() {
             "AdaptExposureCS",
             &Shaders::ExposureAdaptCs
         ),
+        Stage(
+            "LocalExposure",
+            "LocalExposure.slang",
+            "BuildLuminanceGrid",
+            ShaderStage::Compute,
+            "LocalExposureBuildCS",
+            &Shaders::LocalExposureBuildCs
+        ),
+        Stage(
+            "LocalExposure",
+            "LocalExposure.slang",
+            "ResolveOffsets",
+            ShaderStage::Compute,
+            "LocalExposureResolveCS",
+            &Shaders::LocalExposureResolveCs
+        ),
         Stage("TaaResolve", "TaaResolve.slang", "VertexMain", ShaderStage::Vertex, "TaaResolveVS", &Shaders::TaaVs),
         Stage("TaaResolve", "TaaResolve.slang", "FragmentMain", ShaderStage::Fragment, "TaaResolveFS", &Shaders::TaaFs),
         Stage("ToneMap", "ToneMap.slang", "VertexMain", ShaderStage::Vertex, "ToneMapVS", &Shaders::ToneMapVs),
@@ -124,6 +140,20 @@ std::vector<PipelineRecipe> PostProcessPipelineRecipes() {
             .ComputeShader = S.ExposureAdaptCs,
             .PushConstantBytes = sizeof(ExposurePushConstants),
             .DebugName = "ExposureAdaptPipeline",
+        };
+    }));
+    Out.push_back(Compute("LocalExposureBuildPipeline", &Pipes::LocalExposureBuildPipeline, [](const Shaders& S) {
+        return rhi::ComputePipelineDescription{
+            .ComputeShader = S.LocalExposureBuildCs,
+            .PushConstantBytes = sizeof(LocalExposurePushConstants),
+            .DebugName = "LocalExposureBuildPipeline",
+        };
+    }));
+    Out.push_back(Compute("LocalExposureResolvePipeline", &Pipes::LocalExposureResolvePipeline, [](const Shaders& S) {
+        return rhi::ComputePipelineDescription{
+            .ComputeShader = S.LocalExposureResolveCs,
+            .PushConstantBytes = sizeof(LocalExposurePushConstants),
+            .DebugName = "LocalExposureResolvePipeline",
         };
     }));
     Out.push_back(Graphics("BokehDepthOfFieldPipeline", &Pipes::DofPipeline, [](const Shaders& S) {

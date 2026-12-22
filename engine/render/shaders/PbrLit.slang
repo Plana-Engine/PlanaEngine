@@ -708,12 +708,8 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
         float Ems = 1.0 - (EnvironmentBrdf.x + EnvironmentBrdf.y);
         float3 FresnelAverage = F0 + (1.0 - F0) / 21.0;
         float3 MultiScatter = SpecularWeight * FresnelAverage * Ems / (1.0 - Ems * FresnelAverage);
-        float GiCoverage = 0.0;
-        float3 DiffuseIrradiance = Irradiance * IblIntensity;
-        if (Globals.GiVolumeCount > 0u) {
-            float3 GiIrradiance = SampleGiIrradiance(Globals, Input.CameraRelativePosition, N, V, GiCoverage);
-            DiffuseIrradiance = GiIrradiance + DiffuseIrradiance * (1.0 - GiCoverage);
-        }
+        float3 DiffuseIrradiance =
+            BlendGiIrradiance(Globals, Input.CameraRelativePosition, N, V, Irradiance * IblIntensity);
         float3 AmbientDiffuse =
             (max(1.0 - SpecularWeight - MultiScatter, 0.0) * Surface.DiffuseAlbedo + MultiScatter) *
             DiffuseIrradiance;
@@ -944,15 +940,14 @@ PbrFragmentOutput OutlineFragmentMain(PbrVertexOutput Input) {
     float3 Tint = lerp(Globals.ToonOutlineColorAndBias.rgb, Material.OutlineColor.rgb,
                        saturate(Material.OutlineColor.a));
     float3 SunRadiance = Globals.SunColorAndIblIntensity.rgb * Globals.SunDirectionAndIntensity.w;
-    float3 Irradiance = Globals.SkyHorizonColor.rgb * 0.5;
-    if (Globals.IrradianceCubeBindless != 0xFFFFFFFFu) {
-        Irradiance =
-            BindlessCubemaps[NonUniformResourceIndex(Globals.IrradianceCubeBindless)]
-                .SampleLevel(float3(0.0, 1.0, 0.0), 0.0)
-                .rgb;
-    }
-    float3 Light = SunRadiance * (Globals.ToonLightParams.x / Pi) * 0.6 +
-                   Irradiance * (Globals.SunColorAndIblIntensity.w * Globals.ToonLightParams.y);
+    float3 V = (Globals.CameraOrthographic != 0u)
+        ? Globals.CameraRelativeView[2].xyz
+        : normalize(Globals.ShadingEyePosition.xyz - Input.CameraRelativePosition);
+    ProbeBlend Probes = ComputeProbeBlend(Globals, Input.CameraRelativePosition);
+    float3 Irradiance =
+        SampleToonIrradiance(Globals, Probes, Input.CameraRelativePosition, V, float3(0.0, 1.0, 0.0));
+    float3 Light =
+        SunRadiance * (Globals.ToonLightParams.x / Pi) * 0.6 + Irradiance * Globals.ToonLightParams.y;
 
     float2 Velocity = float2(2.0, 2.0);
     if (Input.CurrentUnjitteredClip.w > 1e-3 && Input.PreviousUnjitteredClip.w > 1e-3) {
