@@ -693,7 +693,9 @@ void AiChatPanel::FinishRebuild(agent::AiChatRebuildResult Build) {
         std::exchange(Rebuilding, std::nullopt).value_or(agent::RebuildRestartOptions{});
     if (Build.ExitCode != 0) {
         RebuildNotice = agent::BuildAiChatBuildFailedMessage(Build);
-    } else if (Library != nullptr && !Build.EngineChanged && !Options.Fresh) {
+    } else if (
+        Library != nullptr && !Build.EngineChanged && !Options.Fresh && !RuntimePtr->GetLoadedScenePath().empty()
+    ) {
         SwapBuild = std::move(Build);
     } else {
         RestartEngine(Options);
@@ -706,20 +708,14 @@ void AiChatPanel::RestartEngine(agent::RebuildRestartOptions Options) {
     }
 }
 
-void AiChatPanel::SwapGameCode(std::vector<std::string> Lost) {
+bool AiChatPanel::SwapGameCode(std::vector<std::string> Lost) {
     const agent::AiChatRebuildResult Build =
         std::exchange(SwapBuild, std::nullopt).value_or(agent::AiChatRebuildResult{});
-    const gameplay::IGameModule* const OldModule = RuntimePtr->TryGetGameModule();
     const auto Start = std::chrono::steady_clock::now();
     const core::Result<std::vector<std::string>> Dropped = Library->Reload(*RuntimePtr);
     if (!Dropped) {
-        Chat.AddNote(
-            agent::AiChatEntryKind::Error,
-            std::format("The new game code could not be swapped in, the engine restarts: {}", Dropped.error().Message)
-        );
-        // With the new module in place the old world is gone, so there is no state to go on with.
-        RestartEngine({.Fresh = RuntimePtr->TryGetGameModule() != OldModule});
-        return;
+        RebuildNotice = agent::BuildAiChatSwapFailedMessage(Dropped.error().Message);
+        return false;
     }
     const f64 SwapMs = std::chrono::duration<f64, std::milli>(std::chrono::steady_clock::now() - Start).count();
     Lost.insert(Lost.end(), Dropped->begin(), Dropped->end());
@@ -730,6 +726,7 @@ void AiChatPanel::SwapGameCode(std::vector<std::string> Lost) {
         Lost.size()
     );
     RebuildNotice = agent::BuildAiChatSwapMessage(Build, SwapMs, Lost);
+    return true;
 }
 
 void AiChatPanel::SendRebuildNotice(const AiChatContextInfo& Info) {

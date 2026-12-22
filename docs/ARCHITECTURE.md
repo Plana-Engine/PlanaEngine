@@ -244,6 +244,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   그래픽 품질은 `render` 튜닝을 고치지 않고 그 위에 상한만 씌웁니다.
 - **Hot Reload와 Fast Restart**: 데이터·셰이더·UI는 Hot Reload로 바로 반영합니다.
   C++는 켠 채로 빌드해 성공했을 때만 게임 DLL을 바꾸거나 프로세스를 다시 띄우고, 월드를 JSON으로 저장·복원해 이어 갑니다(`engine_rebuild_restart`).
+  새 게임 DLL은 시험용 `World`에서 등록과 씬 읽기까지 성공해야 넘겨받고, 실패하면 게임은 쓰던 코드로 그대로 이어지며 AI가 이유를 받습니다.
 - **런타임** (`plana::runtime`): CLI, Editor, 게임, 서버가 모두 같은 `Runtime`을 `RuntimeConfig`만 바꿔 돌리고, 한 프로세스에 여럿을 둘 수 있습니다.
   애니메이션과 물리를 잇는 일(루트 모션, 래그돌, 발 접지)은 `gameplay`가 맡아 두 모듈은 서로 모릅니다.
   (확정, 예정) 한 모듈 안에서 끝나는 시스템·컴포넌트·튜닝은 그 모듈의 등록 함수 하나가 등록하고 `runtime`은 순서대로 부르기만 합니다.

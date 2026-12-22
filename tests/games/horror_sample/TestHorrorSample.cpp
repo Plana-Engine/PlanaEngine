@@ -12,6 +12,7 @@
 #include "TestGpu.h"
 #include "TestPaths.h"
 #include "TestPlayerJoin.h"
+#include "TestResult.h"
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
 #include "TestValueOf.h"
@@ -490,6 +491,12 @@ TEST_CASE(
     REQUIRE((*OpenedBefore)["open"] == true);
     const u64 TickBefore = Session.Engine.GetStats().SimTicksExecuted;
     const u64 GenerationBefore = Session.Engine.GetSceneGeneration();
+
+    const gameplay::IGameModule* const Module = Session.Engine.TryGetGameModule();
+    CHECK(test::FailureMessage(Session.Engine.SwapGameModule(nullptr)).contains("rebuild world"));
+    CHECK(Session.Engine.TryGetGameModule() == Module);
+    CHECK(Session.Engine.GetSceneGeneration() == GenerationBefore);
+    CHECK(Session.GameState() == Before);
 
     const core::Result<std::vector<std::string>> Dropped = Session.Engine.RebuildWorld();
     REQUIRE(Dropped);
