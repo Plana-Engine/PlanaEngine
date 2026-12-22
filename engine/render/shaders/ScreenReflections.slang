@@ -151,8 +151,8 @@ RayHit TraceScreenRay(float3 P, float3 R, float Noise) {
 
     uint StepCount = max(Push.StepCount, 1u);
     float PreviousT = 0.0;
-    for (uint Step = 0u; Step < StepCount; ++Step) {
-        float Linear = (float(Step) + Noise) / float(StepCount);
+    for (uint Step = 0u; Step <= StepCount; ++Step) {
+        float Linear = min((float(Step) + Noise) / float(StepCount), 1.0);
         float T = Linear * Linear;
         if (T * RayPixels < 1.5) {
             PreviousT = T;
@@ -254,7 +254,7 @@ float4 TraceMain(FullscreenOutput Input) : SV_Target0 {
     float2 EdgeDistance = min(min(Hit.Uv, 1.0 - Hit.Uv), min(PreviousUv, 1.0 - PreviousUv));
     float EdgeFade = saturate(min(EdgeDistance.x, EdgeDistance.y) / Push.ScreenEdgeFade);
     float RoughnessFade = 1.0 - smoothstep(Push.MaxRoughness * 0.75, Push.MaxRoughness, Roughness);
-    float DistanceFade = 1.0 - smoothstep(0.7, 1.0, Hit.T);
+    float DistanceFade = 1.0 - smoothstep(0.7, 1.0, length(HitView - Start) / Push.MaxDistanceM);
     float Confidence = EdgeFade * RoughnessFade * DistanceFade;
     return float4(max(Color, float3(0.0, 0.0, 0.0)), Confidence);
 }
