@@ -8,6 +8,7 @@
 #if defined(PLANA_BUILD_EDITOR)
 #include <algorithm>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <optional>
 #include <string>
@@ -509,6 +510,13 @@ TEST_CASE("plana::editor bottom panel hides and the status bar buttons bring it 
     Test.Click(ShellTestEditor::Center(Test.Node("status_ai_chat")));
     REQUIRE(Test.Engine.StepFrames(1) == 1);
     CHECK(Test.Session.FindShellNode("page_ai_chat").has_value());
+    for (const std::string_view Page : {"activity", "timeline"}) {
+        Test.Click(ShellTestEditor::Center(Test.Node("bottom_hide")));
+        REQUIRE(Test.Engine.StepFrames(1) == 1);
+        Test.Click(ShellTestEditor::Center(Test.Node(std::format("status_{}", Page))));
+        REQUIRE(Test.Engine.StepFrames(1) == 1);
+        CHECK(Test.Session.FindShellNode(std::format("page_{}", Page)).has_value());
+    }
 
     // Bringing a bottom page to the front also shows the panel.
     Test.Session.BringContentBrowserToFront();
@@ -572,7 +580,7 @@ TEST_CASE("plana::editor Outliner and Details search fields filter their rows", 
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     const ui::UiNodeRect Fields = Test.Node("inspector_rows");
     // Rows are 24 px tall; the enum row's dropdown opens its options (Inherited, Visible, Hidden) under it, 22 px each.
-    const f32 ValueX = Fields.MinPixels.x + Fields.SizePixels.x - 16.0f;
+    const f32 ValueX = Fields.MinPixels.x + Fields.SizePixels.x - 40.0f;
     Test.Click(core::Vec2{ValueX, Fields.MinPixels.y + 24.0f + 12.0f});
     Test.Click(core::Vec2{ValueX, Fields.MinPixels.y + 24.0f + 12.0f + 10.0f + 3.0f + (22.0f * 2.0f) + 11.0f});
     REQUIRE(Test.Engine.StepFrames(1) == 1);
@@ -668,7 +676,7 @@ TEST_CASE("plana::editor Inspector rows edit a field and close a component", "[e
     const auto RowY = [&List](u32 Index) {
         return List.MinPixels.y + (24.0f * static_cast<f32>(Index)) + 12.0f;
     };
-    const f32 ValueX = List.MinPixels.x + List.SizePixels.x - 16.0f;
+    const f32 ValueX = List.MinPixels.x + List.SizePixels.x - 40.0f;
     const core::Vec2 Open{ValueX, RowY(HeaderRow + 1u)};
     const core::Vec2 VisibleOption{ValueX, Open.y + 10.0f + 3.0f + 22.0f + 11.0f};
 

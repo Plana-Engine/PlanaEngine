@@ -315,6 +315,14 @@ TEST_CASE("A tooltip shows only while the pointer is on its button", "[ui][toolt
     CHECK(Test.Interaction("play") == ui::UiInteraction::Hovered);
     CHECK(Test.Placed("play_tip").Shown);
     CHECK(Test.Placed("play_tip").PositionPixels == core::Vec2{1500.0f, 40.0f});
+
+    // On a button at the display's right edge (1920 px) the 200 px tooltip moves left to stay readable.
+    Test.Ui.GetWorld().Get<ui::NodeComponent>(Test.Find("play")).Left = ui::UiLength::Px(1820.0f);
+    Test.Update();
+    (void)Test.Point({1870.0f, 20.0f});
+    CHECK(Test.Placed("play_tip").Shown);
+    CHECK(Test.Placed("play_tip").PositionPixels == core::Vec2{1720.0f, 40.0f});
+
     (void)Test.Point(OnNothing);
     CHECK_FALSE(Test.Placed("play_tip").Shown);
 }
