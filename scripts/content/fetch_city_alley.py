@@ -609,7 +609,6 @@ def build_lighting(level):
                     "fog_density": 0.012,
                     "fog_enabled": True,
                     "fog_max_distance_m": 45.0,
-                    "fog_spot_beams_enabled": True,
                 },
                 "Transform": {"rotation": [-52.0, 28.0, 0.0]},
             },
