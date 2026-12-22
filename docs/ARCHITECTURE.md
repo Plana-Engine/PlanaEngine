@@ -81,31 +81,32 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 
 원본은 [cmake/VerifyModuleDag.cmake](../cmake/VerifyModuleDag.cmake)이고, 이 표와 실제 링크가 목록과 다르면 CMake 구성이 실패합니다.
 소스는 `engine/<모듈>`, 쿠커·Editor·CLI는 `tools/`에 있습니다.
+표의 칸은 영어로 적습니다(CMake가 한글이 든 줄을 읽지 못함).
 
-| Target | 맡는 일 | 직접 의존성 |
+| Target | Holds | Allowed Engine Dependencies |
 | --- | --- | --- |
-| `plana::core` | 잡, 리플렉션, `Result`, `Json`, `Uuid`, `StringId`, `AssetPath` | 없음 |
-| `plana::platform` | 입력, VFS, 파일 감시, SDL3(선택) | `core` |
-| `plana::asset` | CPU 전용 비동기 에셋 로딩 | `core`, `platform` |
-| `plana::rhi` | 얇은 Vulkan 1.3 + VMA + Slang | `core`, `platform` |
-| `plana::render` | RenderGraph, PBR/Toon; `RenderScene`만 그림 | `core`, `platform`, `asset`, `rhi` |
-| `plana::particles` | `.particle.json`, GPU 시뮬레이션 | `core`, `platform` |
-| `plana::world` | ECS, `SystemScheduler`, 씬, 튜닝 | `core`, `platform` |
-| `plana::physics` | Jolt, 캐릭터 컨트롤러, 래그돌 | `core`, `platform`, `asset`, `world` |
-| `plana::anim` | 휴머노이드 애니메이션, IK, `SpringBone` | `core`, `platform`, `asset`, `world` |
-| `plana::audio` | miniaudio 오프라인 믹싱 | `core`, `platform`, `asset` |
-| `plana::video` | AV1 읽기와 디코딩 | `core`, `asset` |
-| `plana::ui` | `UiWorld`, 배치, 글자 | `core`, `world` |
-| `plana::navigation` | NavMesh, 경로 추종 | `core`, `world`, `physics` |
-| `plana::ai` | 시야·소리 감지, 행동 상태 머신 | `core`, `platform`, `world`, `physics`, `navigation` |
-| `plana::gameplay` | 게임이 쓰는 API(`IGameModule`), 카메라 리그, 게임 상태 | `core`, `platform`, `asset`, `world`, `physics`, `anim`, `navigation`, `ai` |
-| `plana::render_extract` | 월드 → `RenderScene` | `core`, `platform`, `asset`, `render`, `particles`, `world`, `physics`, `anim` |
-| `plana::runtime` | Composition Root, 여러 모듈에 걸친 시스템 | `core`, `platform`, `asset`, `rhi`, `render`, `particles`, `world`, `physics`, `anim`, `audio`, `video`, `gameplay`, `render_extract`, `ui`, `navigation`, `ai`, `net` |
-| `plana::launch` | 실행 옵션 표, 출시 게임 진입점 | `core`, `runtime` |
-| `plana::agent` | 명령 등록부, JSON-RPC, MCP, AI 채팅 | `core`, `platform`, `render`, `world`, `render_extract`, `runtime` |
-| `plana::cooker_lib` | 오프라인 임포트·압축·패키징 | `core`, `platform`, `asset` |
-| `plana::editor` | Editor 패널과 단축키 (`PLANA_BUILD_EDITOR`) | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `physics`, `ui`, `gameplay`, `render_extract`, `runtime`, `agent` |
-| `plana::cli_lib` | 개발용 진입점 (`editor`는 `PLANA_BUILD_EDITOR`) | `core`, `platform`, `rhi`, `render`, `audio`, `runtime`, `launch`, `agent`, `editor` |
+| `plana::core` | Jobs, reflection, `Result`, `Json`, `Uuid`, `StringId`, `AssetPath` | *(none)* |
+| `plana::platform` | Input, VFS, file watching, optional SDL3 | `core` |
+| `plana::asset` | CPU-only async asset loading | `core`, `platform` |
+| `plana::rhi` | Thin Vulkan 1.3 + VMA + Slang | `core`, `platform` |
+| `plana::render` | RenderGraph, PBR/Toon; draws only a `RenderScene` | `core`, `platform`, `asset`, `rhi` |
+| `plana::particles` | `.particle.json`, GPU simulation | `core`, `platform` |
+| `plana::world` | ECS, `SystemScheduler`, scenes, tuning | `core`, `platform` |
+| `plana::physics` | Jolt, character controller, ragdoll | `core`, `platform`, `asset`, `world` |
+| `plana::anim` | Humanoid animation, IK, `SpringBone` | `core`, `platform`, `asset`, `world` |
+| `plana::audio` | miniaudio offline mixing | `core`, `platform`, `asset` |
+| `plana::video` | AV1 reading and decoding | `core`, `asset` |
+| `plana::ui` | `UiWorld`, layout, text | `core`, `world` |
+| `plana::navigation` | NavMesh, path following | `core`, `world`, `physics` |
+| `plana::ai` | Sight and hearing, behavior state machines | `core`, `platform`, `world`, `physics`, `navigation` |
+| `plana::gameplay` | API for games (`IGameModule`), camera rigs, game state | `core`, `platform`, `asset`, `world`, `physics`, `anim`, `navigation`, `ai` |
+| `plana::render_extract` | World to `RenderScene` | `core`, `platform`, `asset`, `render`, `particles`, `world`, `physics`, `anim` |
+| `plana::runtime` | Composition root, cross-module systems | `core`, `platform`, `asset`, `rhi`, `render`, `particles`, `world`, `physics`, `anim`, `audio`, `video`, `gameplay`, `render_extract`, `ui`, `navigation`, `ai`, `net` |
+| `plana::launch` | Command-line option table, shipping entry point | `core`, `runtime` |
+| `plana::agent` | Command registry, JSON-RPC, MCP, AI chat | `core`, `platform`, `render`, `world`, `render_extract`, `runtime` |
+| `plana::cooker_lib` | Offline import, compression, packaging | `core`, `platform`, `asset` |
+| `plana::editor` | Editor panels and shortcuts (`PLANA_BUILD_EDITOR`) | `core`, `platform`, `asset`, `rhi`, `render`, `world`, `physics`, `ui`, `gameplay`, `render_extract`, `runtime`, `agent` |
+| `plana::cli_lib` | Development entry point (`editor` only with `PLANA_BUILD_EDITOR`) | `core`, `platform`, `rhi`, `render`, `audio`, `runtime`, `launch`, `agent`, `editor` |
 
 게임(`games/*`)은 `gameplay`만, 게임 실행 파일은 여기에 `cli_lib`(출시 빌드는 `launch`)를 링크합니다.
 `net`은 아직 없는 모듈입니다(예정 M23).
