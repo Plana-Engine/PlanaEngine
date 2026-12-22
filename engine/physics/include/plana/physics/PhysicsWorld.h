@@ -160,7 +160,6 @@ public:
         const core::Vec3& InheritedVelocity,
         const core::Vec3& InitialImpulseNs = core::Vec3{0.0f, 0.0f, 0.0f}
     );
-    [[nodiscard]] bool DeactivateRagdollToRecovery(RagdollRecoveryWorld TargetWorld, world::EntityId Entity);
     [[nodiscard]] std::span<const RagdollLimbPose> FindRagdollLimbPoses(world::EntityId Entity) const noexcept;
 
     void SyncFromWorld(PhysicsSourceWorld TargetWorld, f32 FixedDeltaSec);

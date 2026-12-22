@@ -49,6 +49,132 @@ void DrawWireCircle(
     }
 }
 
+void DrawWireCylinder(
+    world::DebugDrawBuffer& OutDebug,
+    const core::WorldPosition64& Center,
+    const core::Quat& Rotation,
+    f32 Radius,
+    f32 HalfHeight,
+    const core::Vec4& Color
+) {
+    const core::Vec3 Up = Rotation * core::Axis::Up;
+    const core::Vec3 Right = Rotation * core::Axis::Right;
+    const core::Vec3 Forward = Rotation * core::Axis::Forward;
+    const core::WorldPosition64 Top = Center.Translated(Up * HalfHeight);
+    const core::WorldPosition64 Bottom = Center.Translated(-Up * HalfHeight);
+    DrawWireCircle(OutDebug, Top, Right, Forward, Radius, Color, 14);
+    DrawWireCircle(OutDebug, Bottom, Right, Forward, Radius, Color, 14);
+    for (const core::Vec3& Side : {Right, -Right, Forward, -Forward}) {
+        OutDebug.AddLine(Top.Translated(Side * Radius), Bottom.Translated(Side * Radius), Color);
+    }
+}
+
+struct PlacedCollider {
+    core::Vec3 Scale{1.0f};
+    core::WorldPosition64 Center;
+    core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
+};
+
+[[nodiscard]] PlacedCollider PlaceCollider(
+    const world::TransformComponent& Transform,
+    const ColliderComponent& Collider
+) {
+    const core::Vec3 Scale = glm::max(glm::abs(Transform.Scale), core::Vec3{0.001f});
+    return PlacedCollider{
+        .Scale = Scale,
+        .Center = Transform.Position.Translated(Transform.Rotation * (Collider.LocalOffsetM * Scale)),
+        .Rotation = glm::normalize(Transform.Rotation * Collider.LocalRotation),
+    };
+}
+
+[[nodiscard]] core::Vec4 ColliderColor(bool IsSensor, const RigidBodyComponent* RigidBody) {
+    if (IsSensor) {
+        return core::Vec4{0.95f, 0.78f, 0.20f, 1.0f};
+    }
+    switch (RigidBody != nullptr ? RigidBody->MotionKind : BodyMotionKind::Static) {
+        case BodyMotionKind::Dynamic:
+            return core::Vec4{0.20f, 0.80f, 1.0f, 1.0f};
+        case BodyMotionKind::Kinematic:
+            return core::Vec4{0.88f, 0.40f, 1.0f, 1.0f};
+        case BodyMotionKind::Static:
+            break;
+    }
+    return core::Vec4{0.25f, 0.90f, 0.45f, 1.0f};
+}
+
+void DrawCollider(
+    world::DebugDrawBuffer& OutDebug,
+    const ColliderComponent& Collider,
+    const PlacedCollider& Placed,
+    const core::Vec4& Color
+) {
+    const core::Vec3& Scale = Placed.Scale;
+    const f32 RoundRadius = Collider.RadiusM * std::max(Scale.x, Scale.z);
+    const f32 HalfHeight = Collider.HalfHeightM * Scale.y;
+    switch (Collider.Shape) {
+        case ColliderShapeKind::Sphere:
+            OutDebug.AddWireSphere(
+                Placed.Center,
+                Collider.RadiusM * std::max({Scale.x, Scale.y, Scale.z}),
+                Color,
+                16,
+                true,
+                1
+            );
+            return;
+        case ColliderShapeKind::Capsule:
+            OutDebug.AddWireCapsule(Placed.Center, RoundRadius, HalfHeight, Placed.Rotation, Color);
+            return;
+        case ColliderShapeKind::Cylinder:
+            DrawWireCylinder(OutDebug, Placed.Center, Placed.Rotation, RoundRadius, HalfHeight, Color);
+            return;
+        case ColliderShapeKind::Box:
+        case ColliderShapeKind::ConvexHull:
+        case ColliderShapeKind::StaticTriangleMesh:
+            OutDebug.AddWireBox(Placed.Center, Collider.HalfExtentsM * Scale, Placed.Rotation, Color, true, 1);
+            return;
+    }
+}
+
+void DrawVelocity(
+    world::DebugDrawBuffer& OutDebug,
+    const core::WorldPosition64& Start,
+    const RigidBodyRuntimeComponent& BodyRun
+) {
+    if (glm::dot(BodyRun.LinearVelocityMps, BodyRun.LinearVelocityMps) > 0.01f) {
+        const core::WorldPosition64 End = Start.Translated(BodyRun.LinearVelocityMps * 0.25f);
+        OutDebug.AddLine(Start, End, core::Vec4{1.0f, 0.35f, 0.20f, 1.0f}, true, 1);
+    }
+}
+
+void DrawContact(world::DebugDrawBuffer& OutDebug, const CollisionMessage& Contact) {
+    OutDebug.AddWireSphere(Contact.ContactPoint, 0.06f, core::Vec4{1.0f, 0.15f, 0.15f, 1.0f}, 8, false, 1);
+    OutDebug.AddLine(
+        Contact.ContactPoint,
+        Contact.ContactPoint.Translated(Contact.WorldNormal * 0.35f),
+        core::Vec4{1.0f, 0.90f, 0.15f, 1.0f},
+        false,
+        1
+    );
+}
+
+[[nodiscard]] std::vector<world::EntityId> ListColliders(
+    const JoltSimulationState& Sim,
+    const PhysicsDebugDrawWorld& TargetWorld
+) {
+    std::vector<world::EntityId> Entities;
+    TargetWorld.Each<ColliderComponent>([&](world::EntityId Entity, const ColliderComponent& Collider) {
+        const auto Body = Sim.BodiesByEntity.find(Entity);
+        const bool OwnedByCharacterOrRagdoll =
+            Body != Sim.BodiesByEntity.end() && Body->second.Owner != BodyOwnerKind::StandaloneCollider;
+        if (Collider.Enabled && !OwnedByCharacterOrRagdoll) {
+            Entities.push_back(Entity);
+        }
+    });
+    std::ranges::sort(Entities);
+    return Entities;
+}
+
 }  // namespace
 
 void PhysicsWorld::EmitDebugDraw(
@@ -61,125 +187,37 @@ void PhysicsWorld::EmitDebugDraw(
         return;
     }
     const JoltSimulationState& Sim = *Impl->Sim;
-    const f64 MaxDistanceSquared = Settings.MaxDistance * Settings.MaxDistance;
+    const auto IsNear = [&](const core::WorldPosition64& Position) {
+        return Position.DistanceSquaredTo(ViewOrigin) <= Settings.MaxDistance * Settings.MaxDistance;
+    };
 
     if (Settings.DrawColliders || Settings.DrawVelocities) {
-        std::vector<world::EntityId> Entities;
-        TargetWorld.Each<ColliderComponent>([&](world::EntityId Entity, const ColliderComponent&) {
-            Entities.push_back(Entity);
-        });
-        std::ranges::sort(Entities);
-        for (const world::EntityId Entity : Entities) {
-            if (const auto BodyIt = Sim.BodiesByEntity.find(Entity);
-                BodyIt != Sim.BodiesByEntity.end() && BodyIt->second.Owner != BodyOwnerKind::StandaloneCollider) {
-                continue;
-            }
+        for (const world::EntityId Entity : ListColliders(Sim, TargetWorld)) {
             const auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Entity);
             const auto* Collider = TargetWorld.TryGet<ColliderComponent>(Entity);
-            if (Transform == nullptr || Collider == nullptr || !Collider->Enabled) {
-                continue;
-            }
-            if (Transform->Position.DistanceSquaredTo(ViewOrigin) > MaxDistanceSquared) {
-                continue;
-            }
-
             const auto* RigidBody = TargetWorld.TryGet<RigidBodyComponent>(Entity);
-            if (RigidBody != nullptr && !RigidBody->Enabled) {
+            if (Transform == nullptr || Collider == nullptr || !IsNear(Transform->Position) ||
+                (RigidBody != nullptr && !RigidBody->Enabled)) {
                 continue;
             }
-
-            const core::Vec3 AbsoluteScale = glm::max(glm::abs(Transform->Scale), core::Vec3{0.001f});
-            const core::WorldPosition64 ShapeCenter =
-                Transform->Position.Translated(Transform->Rotation * (Collider->LocalOffsetM * AbsoluteScale));
-            const core::Quat ShapeRotation = glm::normalize(Transform->Rotation * Collider->LocalRotation);
-
+            const PlacedCollider Placed = PlaceCollider(*Transform, *Collider);
             if (Settings.DrawColliders) {
-                core::Vec4 WireColor{0.25f, 0.90f, 0.45f, 1.0f};
-                if (TargetWorld.TryGet<SensorComponent>(Entity) != nullptr) {
-                    WireColor = core::Vec4{0.95f, 0.78f, 0.20f, 1.0f};
-                } else if (RigidBody != nullptr && RigidBody->MotionKind == BodyMotionKind::Dynamic) {
-                    WireColor = core::Vec4{0.20f, 0.80f, 1.0f, 1.0f};
-                } else if (RigidBody != nullptr && RigidBody->MotionKind == BodyMotionKind::Kinematic) {
-                    WireColor = core::Vec4{0.88f, 0.40f, 1.0f, 1.0f};
-                }
-
-                switch (Collider->Shape) {
-                    case ColliderShapeKind::Sphere: {
-                        const f32 MaxS = std::max({AbsoluteScale.x, AbsoluteScale.y, AbsoluteScale.z});
-                        OutDebugDraw.AddWireSphere(ShapeCenter, Collider->RadiusM * MaxS, WireColor, 16, true, 1);
-                        break;
-                    }
-                    case ColliderShapeKind::Capsule:
-                    case ColliderShapeKind::Cylinder: {
-                        const f32 Rad = Collider->RadiusM * std::max(AbsoluteScale.x, AbsoluteScale.z);
-                        const f32 HalfH = Collider->HalfHeightM * AbsoluteScale.y;
-                        if (Collider->Shape == ColliderShapeKind::Capsule) {
-                            OutDebugDraw.AddWireCapsule(ShapeCenter, Rad, HalfH, ShapeRotation, WireColor);
-                            break;
-                        }
-                        const core::Vec3 UpAxis = ShapeRotation * core::Axis::Up;
-                        const core::Vec3 RightAxis = ShapeRotation * core::Axis::Right;
-                        const core::Vec3 ForwardAxis = ShapeRotation * core::Axis::Forward;
-                        const core::WorldPosition64 Top = ShapeCenter.Translated(UpAxis * HalfH);
-                        const core::WorldPosition64 Bot = ShapeCenter.Translated(-UpAxis * HalfH);
-                        DrawWireCircle(OutDebugDraw, Top, RightAxis, ForwardAxis, Rad, WireColor, 14);
-                        DrawWireCircle(OutDebugDraw, Bot, RightAxis, ForwardAxis, Rad, WireColor, 14);
-                        OutDebugDraw
-                            .AddLine(Top.Translated(RightAxis * Rad), Bot.Translated(RightAxis * Rad), WireColor);
-                        OutDebugDraw
-                            .AddLine(Top.Translated(-RightAxis * Rad), Bot.Translated(-RightAxis * Rad), WireColor);
-                        OutDebugDraw
-                            .AddLine(Top.Translated(ForwardAxis * Rad), Bot.Translated(ForwardAxis * Rad), WireColor);
-                        OutDebugDraw
-                            .AddLine(Top.Translated(-ForwardAxis * Rad), Bot.Translated(-ForwardAxis * Rad), WireColor);
-                        break;
-                    }
-                    case ColliderShapeKind::Box:
-                    case ColliderShapeKind::ConvexHull:
-                    case ColliderShapeKind::StaticTriangleMesh: {
-                        OutDebugDraw.AddWireBox(
-                            ShapeCenter,
-                            Collider->HalfExtentsM * AbsoluteScale,
-                            ShapeRotation,
-                            WireColor,
-                            true,
-                            1
-                        );
-                        break;
-                    }
-                }
+                const bool IsSensor = TargetWorld.TryGet<SensorComponent>(Entity) != nullptr;
+                DrawCollider(OutDebugDraw, *Collider, Placed, ColliderColor(IsSensor, RigidBody));
             }
-
-            const auto* BodyRun = TargetWorld.TryGet<RigidBodyRuntimeComponent>(Entity);
-            if (Settings.DrawVelocities && BodyRun != nullptr &&
-                glm::dot(BodyRun->LinearVelocityMps, BodyRun->LinearVelocityMps) > 0.01f) {
-                OutDebugDraw.AddLine(
-                    ShapeCenter,
-                    ShapeCenter.Translated(BodyRun->LinearVelocityMps * 0.25f),
-                    core::Vec4{1.0f, 0.35f, 0.20f, 1.0f},
-                    true,
-                    1
-                );
+            if (const auto* BodyRun = TargetWorld.TryGet<RigidBodyRuntimeComponent>(Entity);
+                Settings.DrawVelocities && BodyRun != nullptr) {
+                DrawVelocity(OutDebugDraw, Placed.Center, *BodyRun);
             }
         }
     }
-
     if (Settings.DrawContacts) {
-        for (const CollisionMessage& Ev : Sim.LastContacts) {
-            if (Ev.ContactPoint.DistanceSquaredTo(ViewOrigin) > MaxDistanceSquared) {
-                continue;
+        for (const CollisionMessage& Contact : Sim.LastContacts) {
+            if (IsNear(Contact.ContactPoint)) {
+                DrawContact(OutDebugDraw, Contact);
             }
-            OutDebugDraw.AddWireSphere(Ev.ContactPoint, 0.06f, core::Vec4{1.0f, 0.15f, 0.15f, 1.0f}, 8, false, 1);
-            OutDebugDraw.AddLine(
-                Ev.ContactPoint,
-                Ev.ContactPoint.Translated(Ev.WorldNormal * 0.35f),
-                core::Vec4{1.0f, 0.90f, 0.15f, 1.0f},
-                false,
-                1
-            );
         }
     }
-
     EmitCharacterDebugDraw(Sim, TargetWorld, OutDebugDraw, ViewOrigin, Settings);
     EmitRagdollDebugDraw(Sim, TargetWorld, OutDebugDraw, ViewOrigin, Settings);
 }

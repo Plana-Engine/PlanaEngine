@@ -5,6 +5,7 @@
 #include <format>
 #include <memory>
 #include <optional>
+#include <ranges>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -442,116 +443,115 @@ core::Vec2 InputActionMap::ResolveLookDelta(const InputBindingsParams& Bindings,
     return CombineLook(Bindings.Gamepad, *Context, Frame, ShapedRightStick);
 }
 
+namespace {
+
+[[nodiscard]] std::shared_ptr<const InputNameCatalog> MakeNameCatalog(const InputBindingsParams& Bindings) {
+    auto Catalog = std::make_shared<InputNameCatalog>();
+    for (const InputContextBindings& Context : Bindings.Contexts | std::views::values) {
+        for (const core::StringId ActionName : Context.Actions | std::views::keys) {
+            Catalog->Actions.insert(ActionName);
+        }
+        for (const core::StringId AxisName : Context.Axes | std::views::keys) {
+            Catalog->Axes.insert(AxisName);
+        }
+    }
+    return Catalog;
+}
+
+struct ShapedTriggers {
+    f32 Left = 0.0f;
+    f32 Right = 0.0f;
+};
+
+// Every source of an axis competes and the one pushed furthest wins.
+[[nodiscard]] f32 ResolveAxis(
+    const InputAxisBinding& Axis,
+    const GamepadCurveParams& Curve,
+    const InputFrame& Frame,
+    const ShapedTriggers& Triggers
+) {
+    f32 Value = 0.0f;
+    const auto Offer = [&](f32 Candidate) {
+        const f32 InRange = std::clamp(Candidate, Axis.MinValue, Axis.MaxValue);
+        if (std::abs(InRange) > std::abs(Value)) {
+            Value = InRange;
+        }
+    };
+    const auto ShapeStickAxis = [&](f32 Raw) {
+        const f32 Exponent = Axis.UseSignedAxisCurve ? Curve.SignedAxisResponseExponent : Curve.StickResponseExponent;
+        return InputActionMap::ApplyStickDeadzoneAndCurve(
+                   core::Vec2{Raw, 0.0f},
+                   Curve.RadialDeadzone,
+                   Curve.AxialDeadzone,
+                   Exponent
+        )
+            .x;
+    };
+    if (Axis.UseRightTrigger) {
+        Offer(std::max(Frame.RightTrigger, Triggers.Right));
+    }
+    if (Axis.UseLeftTrigger) {
+        Offer(std::max(Frame.LeftTrigger, Triggers.Left));
+    }
+    if (Axis.UseMoveAxisX) {
+        Offer(Frame.MoveAxis.x);
+    }
+    if (Axis.UseMoveAxisY) {
+        Offer(Frame.MoveAxis.y);
+    }
+    if (Axis.UseLeftStickX && Frame.HasGamepadAnalog) {
+        Offer(ShapeStickAxis(Frame.RawLeftStick.x));
+    }
+    if (Axis.UseLeftStickY && Frame.HasGamepadAnalog) {
+        Offer(ShapeStickAxis(Frame.RawLeftStick.y));
+    }
+    Offer((AnyKeyDown(Frame, Axis.PositiveKeys) ? 1.0f : 0.0f) - (AnyKeyDown(Frame, Axis.NegativeKeys) ? 1.0f : 0.0f));
+    return std::clamp(Value, Axis.MinValue, Axis.MaxValue);
+}
+
+}  // namespace
+
 ResolvedInputActions InputActionMap::Evaluate(
     const InputBindingsParams& Bindings,
     u64 BindingsRevision,
     const InputFrame& Frame
 ) {
     if (NameCatalog == nullptr || NameCatalogRevision != BindingsRevision) {
-        auto Catalog = std::make_shared<InputNameCatalog>();
-        for (const auto& [ContextName, Context] : Bindings.Contexts) {
-            (void)ContextName;
-            for (const auto& [ActionName, Keys] : Context.Actions) {
-                (void)Keys;
-                Catalog->Actions.insert(ActionName);
-            }
-            for (const auto& [AxisName, AxisDefinition] : Context.Axes) {
-                (void)AxisDefinition;
-                Catalog->Axes.insert(AxisName);
-            }
-        }
-        NameCatalog = std::move(Catalog);
+        NameCatalog = MakeNameCatalog(Bindings);
         NameCatalogRevision = BindingsRevision;
     }
 
     ResolvedInputActions Out{};
     Out.KnownNames = NameCatalog;
     Out.UiOverlayActive = Bindings.ActiveContext == UiInputContext;
-    core::StringId EffectiveContextName;
-    const InputContextBindings* ActiveBindings = FindActiveContext(Bindings, EffectiveContextName);
-    Out.ActiveContext = EffectiveContextName;
-    if (ActiveBindings == nullptr) {
+    core::StringId ContextName;
+    const InputContextBindings* Context = FindActiveContext(Bindings, ContextName);
+    Out.ActiveContext = ContextName;
+    if (Context == nullptr) {
         LastResolved = Out;
         return Out;
     }
 
-    core::Vec2 ShapedLeftStick{0.0f, 0.0f};
-    core::Vec2 ShapedRightStick{0.0f, 0.0f};
-    f32 ShapedLeftTrigger = 0.0f;
-    f32 ShapedRightTrigger = 0.0f;
-    const GamepadCurveParams& GamepadCurve = Bindings.Gamepad;
+    core::Vec2 LeftStick{0.0f, 0.0f};
+    core::Vec2 RightStick{0.0f, 0.0f};
+    ShapedTriggers Triggers;
+    const GamepadCurveParams& Curve = Bindings.Gamepad;
     if (Frame.HasGamepadAnalog) {
-        ShapedLeftStick = ShapeStick(GamepadCurve, Frame.RawLeftStick);
-        ShapedRightStick = ShapeStick(GamepadCurve, Frame.RawRightStick);
-        ShapedLeftTrigger = ApplyTriggerDeadzone(Frame.RawLeftTrigger, GamepadCurve.TriggerDeadzone);
-        ShapedRightTrigger = ApplyTriggerDeadzone(Frame.RawRightTrigger, GamepadCurve.TriggerDeadzone);
+        LeftStick = ShapeStick(Curve, Frame.RawLeftStick);
+        RightStick = ShapeStick(Curve, Frame.RawRightStick);
+        Triggers.Left = ApplyTriggerDeadzone(Frame.RawLeftTrigger, Curve.TriggerDeadzone);
+        Triggers.Right = ApplyTriggerDeadzone(Frame.RawRightTrigger, Curve.TriggerDeadzone);
     }
-
-    Out.LookDelta = CombineLook(GamepadCurve, *ActiveBindings, Frame, ShapedRightStick);
-
-    if (ActiveBindings->Move.has_value()) {
-        Out.MoveVector = CombineMoveVector(*ActiveBindings->Move, Frame, ShapedLeftStick);
+    Out.LookDelta = CombineLook(Curve, *Context, Frame, RightStick);
+    if (Context->Move.has_value()) {
+        Out.MoveVector = CombineMoveVector(*Context->Move, Frame, LeftStick);
     }
-
-    for (const auto& [ActionName, Keys] : ActiveBindings->Actions) {
+    for (const auto& [ActionName, Keys] : Context->Actions) {
         Out.ActionDown[ActionName] = AnyKeyDown(Frame, Keys);
         Out.ActionPressed[ActionName] = AnyKeyPressed(Frame, Keys);
     }
-
-    for (const auto& [AxisName, AxisDefinition] : ActiveBindings->Axes) {
-        f32 Value = 0.0f;
-        auto AccumulateMaxAbsolute = [&](f32 Candidate) {
-            const f32 InRange = std::clamp(Candidate, AxisDefinition.MinValue, AxisDefinition.MaxValue);
-            if (std::abs(InRange) > std::abs(Value)) {
-                Value = InRange;
-            }
-        };
-
-        if (AxisDefinition.UseRightTrigger) {
-            AccumulateMaxAbsolute(std::max(Frame.RightTrigger, ShapedRightTrigger));
-        }
-        if (AxisDefinition.UseLeftTrigger) {
-            AccumulateMaxAbsolute(std::max(Frame.LeftTrigger, ShapedLeftTrigger));
-        }
-        if (AxisDefinition.UseMoveAxisX) {
-            AccumulateMaxAbsolute(Frame.MoveAxis.x);
-        }
-        if (AxisDefinition.UseMoveAxisY) {
-            AccumulateMaxAbsolute(Frame.MoveAxis.y);
-        }
-        if (AxisDefinition.UseLeftStickX && Frame.HasGamepadAnalog && std::abs(Frame.RawLeftStick.x) > 1e-5f) {
-            const f32 Exponent = AxisDefinition.UseSignedAxisCurve ? GamepadCurve.SignedAxisResponseExponent
-                                                                   : GamepadCurve.StickResponseExponent;
-            const core::Vec2 Curved = ApplyStickDeadzoneAndCurve(
-                core::Vec2{Frame.RawLeftStick.x, 0.0f},
-                GamepadCurve.RadialDeadzone,
-                GamepadCurve.AxialDeadzone,
-                Exponent
-            );
-            AccumulateMaxAbsolute(Curved.x);
-        }
-        if (AxisDefinition.UseLeftStickY && Frame.HasGamepadAnalog && std::abs(Frame.RawLeftStick.y) > 1e-5f) {
-            const f32 Exponent = AxisDefinition.UseSignedAxisCurve ? GamepadCurve.SignedAxisResponseExponent
-                                                                   : GamepadCurve.StickResponseExponent;
-            const core::Vec2 Curved = ApplyStickDeadzoneAndCurve(
-                core::Vec2{0.0f, Frame.RawLeftStick.y},
-                GamepadCurve.RadialDeadzone,
-                GamepadCurve.AxialDeadzone,
-                Exponent
-            );
-            AccumulateMaxAbsolute(Curved.y);
-        }
-
-        f32 Digital = 0.0f;
-        if (AnyKeyDown(Frame, AxisDefinition.PositiveKeys)) {
-            Digital += 1.0f;
-        }
-        if (AnyKeyDown(Frame, AxisDefinition.NegativeKeys)) {
-            Digital -= 1.0f;
-        }
-        AccumulateMaxAbsolute(Digital);
-
-        Out.Axes[AxisName] = std::clamp(Value, AxisDefinition.MinValue, AxisDefinition.MaxValue);
+    for (const auto& [AxisName, Axis] : Context->Axes) {
+        Out.Axes[AxisName] = ResolveAxis(Axis, Curve, Frame, Triggers);
     }
 
     LastResolved = Out;

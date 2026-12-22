@@ -354,6 +354,119 @@ struct ProximityCandidateScore {
     return First.Uuid < Second.Uuid;
 }
 
+[[nodiscard]] std::vector<world::EntityId> ListNearbyEntities(
+    const InteractionCandidatesWorld& World,
+    world::EntityId InteractorEntity,
+    const InteractorComponent& Interactor
+) {
+    std::vector<world::EntityId> Nearby;
+    if (Interactor.ProximitySensor.IsSet() || World.Has<physics::SensorRuntimeComponent>(InteractorEntity)) {
+        const world::EntityId SensorEntity =
+            Interactor.ProximitySensor.IsSet() ? World.Resolve(Interactor.ProximitySensor) : InteractorEntity;
+        const auto* Sensor =
+            SensorEntity.IsValid() ? World.TryGet<physics::SensorRuntimeComponent>(SensorEntity) : nullptr;
+        if (Sensor != nullptr) {
+            for (const world::EntityRef& Inside : Sensor->Inside) {
+                Nearby.push_back(World.Resolve(Inside));
+            }
+        }
+    } else {
+        World.Each<InteractableComponent, world::GlobalTransformComponent>(
+            [&](world::EntityId Entity, const InteractableComponent&, const world::GlobalTransformComponent&) {
+                Nearby.push_back(Entity);
+            }
+        );
+    }
+    std::erase_if(Nearby, [&](world::EntityId Entity) {
+        return !Entity.IsValid() || Entity == InteractorEntity;
+    });
+    return Nearby;
+}
+
+struct ReachableActions {
+    bool Any = false;
+    bool Visible = false;
+    bool Available = false;
+    i32 BestPriority = std::numeric_limits<i32>::min();
+};
+
+template <typename SeesTargetFn>
+[[nodiscard]] ReachableActions FindReachableActions(
+    const InteractableComponent& Interactable,
+    const InteractableRuntimeComponent* Runtime,
+    const SeesTargetFn& SeesTarget
+) {
+    ReachableActions Reachable;
+    std::optional<bool> Sees;
+    for (const InteractionActionItem& Entry : Interactable.Actions) {
+        if (Entry.SingleUse && IsActionConsumed(Runtime, Entry.Action)) {
+            continue;
+        }
+        if (Entry.RequiresLineOfSight) {
+            Sees = Sees.has_value() ? *Sees : SeesTarget();
+            if (!*Sees) {
+                continue;
+            }
+        }
+        Reachable.Any = true;
+        if (Entry.Availability != InteractionAvailability::Hidden) {
+            Reachable.Visible = true;
+            Reachable.BestPriority = std::max(Reachable.BestPriority, Entry.Priority);
+        }
+        Reachable.Available = Reachable.Available || Entry.Availability == InteractionAvailability::Available;
+    }
+    return Reachable;
+}
+
+[[nodiscard]] f32 HorizontalAlignment(const core::Vec3& AimForward, const core::DVec3& ToTarget) {
+    const core::DVec3 Horizontal{ToTarget.x, 0.0, ToTarget.z};
+    const f64 Length = glm::length(Horizontal);
+    if (Length <= 1.0e-5) {
+        return 1.0f;
+    }
+    return glm::dot(glm::normalize(core::Vec3{AimForward.x, 0.0f, AimForward.z}), core::Vec3{Horizontal / Length});
+}
+
+[[nodiscard]] std::optional<ProximityCandidateScore> ScoreProximityCandidate(
+    const InteractionCandidatesWorld& World,
+    world::EntityId InteractorEntity,
+    const world::GlobalTransformComponent& InteractorTransform,
+    const InteractorComponent& Interactor,
+    const core::Vec3& AimForward,
+    world::EntityId Target
+) {
+    const auto* Interactable = World.TryGet<InteractableComponent>(Target);
+    const auto* Runtime = World.TryGet<InteractableRuntimeComponent>(Target);
+    const auto* Transform = World.TryGet<world::GlobalTransformComponent>(Target);
+    if (Interactable == nullptr || !Interactable->Enabled || Transform == nullptr ||
+        !HasUnconsumedAction(*Interactable, Runtime)) {
+        return std::nullopt;
+    }
+    const f64 ReachM = static_cast<f64>(std::min(Interactor.ReachM, Interactable->MaxDistanceM));
+    const auto* Collider = World.TryGet<physics::ColliderComponent>(Target);
+    const f64 DistanceM =
+        ClosestTargetPoint(*Transform, Collider, InteractorTransform.Position).DistanceTo(InteractorTransform.Position);
+    if (ReachM <= 0.0 || DistanceM > ReachM) {
+        return std::nullopt;
+    }
+    const ReachableActions Reachable = FindReachableActions(*Interactable, Runtime, [&] {
+        return HasLineOfSightToTarget(World, InteractorEntity, InteractorTransform, Interactor, Target, *Transform);
+    });
+    if (!Reachable.Any) {
+        return std::nullopt;
+    }
+    const core::DVec3 ToTarget = TargetCenterPoint(*Transform, Collider).OffsetFrom(InteractorTransform.Position);
+    const f32 DistanceScore = 1.0f - static_cast<f32>(DistanceM / ReachM);
+    return ProximityCandidateScore{
+        .Entity = Target,
+        .Uuid = World.GetUuid(Target),
+        .HasVisibleAction = Reachable.Visible,
+        .HasAvailableAction = Reachable.Available,
+        .BestPriority = Reachable.BestPriority,
+        .UtilityScore = DistanceScore + (0.5f * HorizontalAlignment(AimForward, ToTarget)),
+    };
+}
+
 [[nodiscard]] world::EntityId FindProximityCandidate(
     const InteractionCandidatesWorld& World,
     world::EntityId InteractorEntity,
@@ -362,121 +475,16 @@ struct ProximityCandidateScore {
     const core::Vec3& AimForward,
     world::EntityId PreviousFocused
 ) {
-    const bool UsesSensor =
-        Interactor.ProximitySensor.IsSet() || World.Has<physics::SensorRuntimeComponent>(InteractorEntity);
-    std::vector<world::EntityId> Candidates;
-    if (UsesSensor) {
-        const world::EntityId SensorEntity =
-            Interactor.ProximitySensor.IsSet() ? World.Resolve(Interactor.ProximitySensor) : InteractorEntity;
-        const auto* Sensor =
-            SensorEntity.IsValid() ? World.TryGet<physics::SensorRuntimeComponent>(SensorEntity) : nullptr;
-        if (Sensor == nullptr || Sensor->Inside.empty()) {
-            return {};
-        }
-        Candidates.reserve(Sensor->Inside.size());
-        for (const world::EntityRef& InsideRef : Sensor->Inside) {
-            const world::EntityId Resolved = World.Resolve(InsideRef);
-            if (Resolved.IsValid()) {
-                Candidates.push_back(Resolved);
-            }
-        }
-    } else {
-        World.Each<InteractableComponent, world::GlobalTransformComponent>(
-            [&](world::EntityId TargetEntity,
-                const InteractableComponent& Interactable,
-                const world::GlobalTransformComponent&) {
-                if (Interactable.Enabled && TargetEntity != InteractorEntity) {
-                    Candidates.push_back(TargetEntity);
-                }
-            }
-        );
-    }
-
     std::optional<ProximityCandidateScore> Best;
-    for (const world::EntityId TargetEntity : Candidates) {
-        if (!TargetEntity.IsValid() || TargetEntity == InteractorEntity) {
+    for (const world::EntityId Target : ListNearbyEntities(World, InteractorEntity, Interactor)) {
+        std::optional<ProximityCandidateScore> Score =
+            ScoreProximityCandidate(World, InteractorEntity, InteractorTransform, Interactor, AimForward, Target);
+        if (!Score.has_value()) {
             continue;
         }
-        const auto* Interactable = World.TryGet<InteractableComponent>(TargetEntity);
-        const auto* InteractableRuntime = World.TryGet<InteractableRuntimeComponent>(TargetEntity);
-        const auto* TargetTransform = World.TryGet<world::GlobalTransformComponent>(TargetEntity);
-        if (Interactable == nullptr || !Interactable->Enabled || TargetTransform == nullptr ||
-            !HasUnconsumedAction(*Interactable, InteractableRuntime)) {
-            continue;
-        }
-        const f64 AllowedReachM = static_cast<f64>(std::min(Interactor.ReachM, Interactable->MaxDistanceM));
-        if (AllowedReachM <= 0.0) {
-            continue;
-        }
-        const auto* Collider = World.TryGet<physics::ColliderComponent>(TargetEntity);
-        const core::WorldPosition64 ClosestPoint =
-            ClosestTargetPoint(*TargetTransform, Collider, InteractorTransform.Position);
-        const f64 DistanceM = ClosestPoint.DistanceTo(InteractorTransform.Position);
-        if (DistanceM > AllowedReachM) {
-            continue;
-        }
-
-        std::optional<bool> LineOfSightCached;
-        const auto CheckLineOfSight = [&]() {
-            if (!LineOfSightCached.has_value()) {
-                LineOfSightCached = HasLineOfSightToTarget(
-                    World,
-                    InteractorEntity,
-                    InteractorTransform,
-                    Interactor,
-                    TargetEntity,
-                    *TargetTransform
-                );
-            }
-            return *LineOfSightCached;
-        };
-
-        bool AnyReachableAction = false;
-        bool HasVisibleAction = false;
-        bool HasAvailableAction = false;
-        i32 BestPriority = std::numeric_limits<i32>::min();
-        for (const InteractionActionItem& Entry : Interactable->Actions) {
-            if (Entry.SingleUse && IsActionConsumed(InteractableRuntime, Entry.Action)) {
-                continue;
-            }
-            if (Entry.RequiresLineOfSight && !CheckLineOfSight()) {
-                continue;
-            }
-            AnyReachableAction = true;
-            if (Entry.Availability != InteractionAvailability::Hidden) {
-                HasVisibleAction = true;
-                BestPriority = std::max(BestPriority, Entry.Priority);
-                if (Entry.Availability == InteractionAvailability::Available) {
-                    HasAvailableAction = true;
-                }
-            }
-        }
-        if (!AnyReachableAction) {
-            continue;
-        }
-
-        const core::WorldPosition64 CenterPoint = TargetCenterPoint(*TargetTransform, Collider);
-        const core::DVec3 ToTarget = CenterPoint.OffsetFrom(InteractorTransform.Position);
-        const core::DVec3 HorizontalToTarget{ToTarget.x, 0.0, ToTarget.z};
-        const f64 HorizontalLength = glm::length(HorizontalToTarget);
-        const f32 AlignmentScore = HorizontalLength > 1.0e-5
-            ? glm::dot(
-                  glm::normalize(core::Vec3{AimForward.x, 0.0f, AimForward.z}),
-                  core::Vec3{HorizontalToTarget / HorizontalLength}
-              )
-            : 1.0f;
-        const f32 DistanceScore = 1.0f - static_cast<f32>(DistanceM / AllowedReachM);
-        const f32 StickinessScore = TargetEntity == PreviousFocused ? Interactor.FocusStickinessWeight : 0.0f;
-        const ProximityCandidateScore CandidateScore{
-            .Entity = TargetEntity,
-            .Uuid = World.GetUuid(TargetEntity),
-            .HasVisibleAction = HasVisibleAction,
-            .HasAvailableAction = HasAvailableAction,
-            .BestPriority = BestPriority,
-            .UtilityScore = DistanceScore + 0.5f * AlignmentScore + StickinessScore,
-        };
-        if (!Best.has_value() || IsBetterProximityCandidate(CandidateScore, *Best)) {
-            Best = CandidateScore;
+        Score->UtilityScore += Target == PreviousFocused ? Interactor.FocusStickinessWeight : 0.0f;
+        if (!Best.has_value() || IsBetterProximityCandidate(*Score, *Best)) {
+            Best = Score;
         }
     }
     return Best.has_value() ? Best->Entity : world::EntityId{};
@@ -1129,6 +1137,24 @@ void BeginOrCompleteChosenInteraction(
     return 0;
 }
 
+[[nodiscard]] std::optional<u32> FindRequestedOption(
+    const std::vector<EvaluatedActionEntry>& Evaluated,
+    const InteractRequest& Request
+) {
+    const auto IsAvailable = [](const EvaluatedActionEntry& Entry) {
+        return Entry.Option.Availability == InteractionAvailability::Available;
+    };
+    const auto Found = std::ranges::find_if(Evaluated, [&](const EvaluatedActionEntry& Entry) {
+        const bool ActionMatches =
+            Request.Action.IsEmpty() ? IsAvailable(Entry) : Entry.Option.Action == Request.Action;
+        return ActionMatches && (Request.Slot.IsEmpty() || Entry.Option.Slot == Request.Slot);
+    });
+    if (Found == Evaluated.end() || !IsAvailable(*Found)) {
+        return std::nullopt;
+    }
+    return static_cast<u32>(std::distance(Evaluated.begin(), Found));
+}
+
 [[nodiscard]] bool TryRunQueuedInteractRequest(
     InteractionWorld& World,
     const std::vector<InteractRequest>& QueuedRequests,
@@ -1139,48 +1165,21 @@ void BeginOrCompleteChosenInteraction(
     InteractorRuntimeComponent& Focus
 ) {
     for (const InteractRequest& Request : QueuedRequests) {
-        if (World.Resolve(Request.Interactor) != InteractorEntity) {
-            continue;
-        }
         const world::EntityId TargetEntity = World.Resolve(Request.Target);
-        if (!TargetEntity.IsValid()) {
+        if (World.Resolve(Request.Interactor) != InteractorEntity || !TargetEntity.IsValid()) {
             continue;
         }
         const std::vector<EvaluatedActionEntry> Evaluated =
             EvaluateTargetActions(World, InteractorEntity, Interactor, TargetEntity);
-        const EvaluatedActionEntry* Chosen = nullptr;
-        u32 ChosenIndex = 0;
-        if (Request.Action.IsEmpty()) {
-            for (usize Index = 0; Index < Evaluated.size(); ++Index) {
-                const EvaluatedActionEntry& Entry = Evaluated[Index];
-                if (Entry.Option.Availability == InteractionAvailability::Available &&
-                    (Request.Slot.IsEmpty() || Entry.Option.Slot == Request.Slot)) {
-                    Chosen = &Entry;
-                    ChosenIndex = static_cast<u32>(Index);
-                    break;
-                }
-            }
-        } else {
-            for (usize Index = 0; Index < Evaluated.size(); ++Index) {
-                const EvaluatedActionEntry& Entry = Evaluated[Index];
-                if (Entry.Option.Action == Request.Action &&
-                    (Request.Slot.IsEmpty() || Entry.Option.Slot == Request.Slot)) {
-                    Chosen = &Entry;
-                    ChosenIndex = static_cast<u32>(Index);
-                    break;
-                }
-            }
-        }
-        if (Chosen == nullptr || Chosen->Option.Availability != InteractionAvailability::Available) {
-            continue;
-        }
-        if (!IsTargetWithinReachAndSight(
+        const std::optional<u32> Chosen = FindRequestedOption(Evaluated, Request);
+        if (!Chosen.has_value() ||
+            !IsTargetWithinReachAndSight(
                 World,
                 InteractorEntity,
                 InteractorTransform,
                 Interactor,
                 TargetEntity,
-                Chosen->RequiresLineOfSight
+                Evaluated[*Chosen].RequiresLineOfSight
             )) {
             continue;
         }
@@ -1191,13 +1190,13 @@ void BeginOrCompleteChosenInteraction(
                 PlayerRef = World.MakeRef(Controlling);
             }
         }
-        WriteFocusSummary(World, TargetEntity, Evaluated, ChosenIndex, Focus);
+        WriteFocusSummary(World, TargetEntity, Evaluated, *Chosen, Focus);
         BeginOrCompleteChosenInteraction(
             World,
             PlayerRef,
             InteractorEntity,
             TargetEntity,
-            *Chosen,
+            Evaluated[*Chosen],
             {},
             FixedDeltaSec,
             Focus
@@ -1205,6 +1204,45 @@ void BeginOrCompleteChosenInteraction(
         return true;
     }
     return false;
+}
+
+// The selected option wins when several options answer to the pressed input.
+[[nodiscard]] std::optional<u32> FindPressedOption(
+    const std::vector<EvaluatedActionEntry>& Evaluated,
+    u32 SelectedIndex,
+    const platform::ResolvedInputActions& Input
+) {
+    const auto IsPressed = [&](const InteractionOptionItem& Option) {
+        return Option.Availability == InteractionAvailability::Available && !Option.InputAction.IsEmpty() &&
+            Input.WasActionPressed(Option.InputAction);
+    };
+    const InteractionOptionItem& Selected = Evaluated[SelectedIndex].Option;
+    if (IsPressed(Selected)) {
+        return SelectedIndex;
+    }
+    for (usize Index = 0; Index < Evaluated.size(); ++Index) {
+        const InteractionOptionItem& Option = Evaluated[Index].Option;
+        if (Option.InputAction != Selected.InputAction && IsPressed(Option)) {
+            return static_cast<u32>(Index);
+        }
+    }
+    return std::nullopt;
+}
+
+void RefreshFocusAfterInteraction(
+    InteractionWorld& World,
+    world::EntityId InteractorEntity,
+    const InteractorComponent& Interactor,
+    world::EntityId TargetEntity,
+    InteractorRuntimeComponent& Focus
+) {
+    if (Focus.InProgress || !TargetEntity.IsValid()) {
+        return;
+    }
+    const std::vector<EvaluatedActionEntry> Evaluated =
+        EvaluateTargetActions(World, InteractorEntity, Interactor, TargetEntity);
+    const u32 Index = ChooseSelectedOptionIndex(Evaluated, true, Focus.SelectedAction, Focus.SelectedSlot);
+    WriteFocusSummary(World, TargetEntity, Evaluated, Index, Focus);
 }
 
 void StepSingleInteractor(
@@ -1225,21 +1263,19 @@ void StepSingleInteractor(
     const world::EntityId PreviousFocused = World.Resolve(Focus->Focused);
     const core::StringId PreviousAction = Focus->SelectedAction;
     const core::StringId PreviousSlot = Focus->SelectedSlot;
-
     if (StepActiveProgress(World, InteractorEntity, *Interactor, *Transform, *Focus, Inputs, IsPaused, FixedDeltaSec)) {
         return;
     }
 
-    const world::EntityId CandidateEntity = World.Resolve(Focus->Candidate);
-    std::vector<EvaluatedActionEntry> Evaluated =
-        EvaluateTargetActions(World, InteractorEntity, *Interactor, CandidateEntity);
-
+    const world::EntityId Candidate = World.Resolve(Focus->Candidate);
+    const std::vector<EvaluatedActionEntry> Evaluated =
+        EvaluateTargetActions(World, InteractorEntity, *Interactor, Candidate);
     const world::EntityId PlayerEntity = FindControllingPlayer(World, InteractorEntity);
     const auto* Player = PlayerEntity.IsValid() ? World.TryGet<PlayerComponent>(PlayerEntity) : nullptr;
 
     u32 SelectedIndex = ChooseSelectedOptionIndex(
         Evaluated,
-        CandidateEntity.IsValid() && CandidateEntity == PreviousFocused,
+        Candidate.IsValid() && Candidate == PreviousFocused,
         PreviousAction,
         PreviousSlot
     );
@@ -1247,11 +1283,11 @@ void StepSingleInteractor(
         Inputs.ForPlayer(*Player).WasActionPressed(Interactor->CycleAction)) {
         SelectedIndex = (SelectedIndex + 1u) % static_cast<u32>(Evaluated.size());
     }
-    WriteFocusSummary(World, CandidateEntity, Evaluated, SelectedIndex, *Focus);
-
+    WriteFocusSummary(World, Candidate, Evaluated, SelectedIndex, *Focus);
     if (IsPaused) {
         return;
     }
+
     if (TryRunQueuedInteractRequest(
             World,
             QueuedRequests,
@@ -1261,76 +1297,38 @@ void StepSingleInteractor(
             FixedDeltaSec,
             *Focus
         )) {
-        if (!Focus->InProgress && CandidateEntity.IsValid()) {
-            const std::vector<EvaluatedActionEntry> Refreshed =
-                EvaluateTargetActions(World, InteractorEntity, *Interactor, CandidateEntity);
-            const u32 RefreshedIndex =
-                ChooseSelectedOptionIndex(Refreshed, true, Focus->SelectedAction, Focus->SelectedSlot);
-            WriteFocusSummary(World, CandidateEntity, Refreshed, RefreshedIndex, *Focus);
-        }
+        RefreshFocusAfterInteraction(World, InteractorEntity, *Interactor, Candidate, *Focus);
         return;
     }
-
-    if (Player == nullptr || !CandidateEntity.IsValid() || Evaluated.empty()) {
+    if (Player == nullptr || !Candidate.IsValid() || Evaluated.empty()) {
         return;
     }
-
-    const platform::ResolvedInputActions& PlayerInput = Inputs.ForPlayer(*Player);
-    const EvaluatedActionEntry* Triggered = nullptr;
-    u32 TriggeredIndex = SelectedIndex;
-    const EvaluatedActionEntry& CurrentChoice = Evaluated[SelectedIndex];
-    if (CurrentChoice.Option.Availability == InteractionAvailability::Available &&
-        !CurrentChoice.Option.InputAction.IsEmpty() && PlayerInput.WasActionPressed(CurrentChoice.Option.InputAction)) {
-        Triggered = &CurrentChoice;
-    } else {
-        for (usize Index = 0; Index < Evaluated.size(); ++Index) {
-            const EvaluatedActionEntry& Entry = Evaluated[Index];
-            if (Entry.Option.Availability != InteractionAvailability::Available || Entry.Option.InputAction.IsEmpty() ||
-                Entry.Option.InputAction == CurrentChoice.Option.InputAction) {
-                continue;
-            }
-            if (PlayerInput.WasActionPressed(Entry.Option.InputAction)) {
-                Triggered = &Entry;
-                TriggeredIndex = static_cast<u32>(Index);
-                break;
-            }
-        }
-    }
-
-    if (Triggered == nullptr) {
-        return;
-    }
-    if (!IsTargetWithinReachAndSight(
+    const std::optional<u32> Pressed = FindPressedOption(Evaluated, SelectedIndex, Inputs.ForPlayer(*Player));
+    if (!Pressed.has_value() ||
+        !IsTargetWithinReachAndSight(
             World,
             InteractorEntity,
             *Transform,
             *Interactor,
-            CandidateEntity,
-            Triggered->RequiresLineOfSight
+            Candidate,
+            Evaluated[*Pressed].RequiresLineOfSight
         )) {
         return;
     }
-
-    if (TriggeredIndex != SelectedIndex) {
-        WriteFocusSummary(World, CandidateEntity, Evaluated, TriggeredIndex, *Focus);
+    if (*Pressed != SelectedIndex) {
+        WriteFocusSummary(World, Candidate, Evaluated, *Pressed, *Focus);
     }
     BeginOrCompleteChosenInteraction(
         World,
         World.MakeRef(PlayerEntity),
         InteractorEntity,
-        CandidateEntity,
-        *Triggered,
-        Triggered->Option.InputAction,
+        Candidate,
+        Evaluated[*Pressed],
+        Evaluated[*Pressed].Option.InputAction,
         FixedDeltaSec,
         *Focus
     );
-    if (!Focus->InProgress) {
-        const std::vector<EvaluatedActionEntry> Refreshed =
-            EvaluateTargetActions(World, InteractorEntity, *Interactor, CandidateEntity);
-        const u32 RefreshedIndex =
-            ChooseSelectedOptionIndex(Refreshed, true, Focus->SelectedAction, Focus->SelectedSlot);
-        WriteFocusSummary(World, CandidateEntity, Refreshed, RefreshedIndex, *Focus);
-    }
+    RefreshFocusAfterInteraction(World, InteractorEntity, *Interactor, Candidate, *Focus);
 }
 
 void StepInteraction(InteractionWorld& World) {

@@ -770,53 +770,6 @@ bool PhysicsWorld::ActivateRagdoll(
     return true;
 }
 
-bool PhysicsWorld::DeactivateRagdollToRecovery(RagdollRecoveryWorld TargetWorld, world::EntityId Entity) {
-    if (!IsInitialized() || !TargetWorld.IsAlive(Entity)) {
-        return false;
-    }
-    JoltSimulationState& Sim = *Impl->Sim;
-    const auto Found = Sim.RagdollsByEntity.find(Entity);
-    if (Found == Sim.RagdollsByEntity.end() || Found->second == nullptr || Found->second->RagdollInstance == nullptr) {
-        return false;
-    }
-
-    const TrackedRagdollRecord& Record = *Found->second;
-    const bool IsProneFaceDown = PelvisForward(Record).y < 0.0f;
-    const f32 UprightYaw = FindUprightYaw(Record).value_or(0.0f);
-    const core::Quat UprightRotation = glm::angleAxis(UprightYaw, core::Axis::Up);
-    const core::WorldPosition64 GroundOrigin = FindGroundBelowPelvis(*this, Record).Position;
-    const f32 GetUpDuration = Record.ActiveTuning.GetUpDurationSec;
-
-    DestroyTrackedRagdoll(Sim, Entity);
-
-    if (const auto* CurrentTransform = TargetWorld.TryGet<world::TransformComponent>(Entity)) {
-        auto Transform = *CurrentTransform;
-        Transform.Position = GroundOrigin;
-        Transform.Rotation = UprightRotation;
-        TargetWorld.Set(Entity, Transform);
-    }
-
-    if (auto* RagdollRun = TargetWorld.RuntimeOf<RagdollRuntimeComponent>(Entity)) {
-        RagdollRun->State = IsProneFaceDown ? RagdollState::RecoveringFront : RagdollState::RecoveringBack;
-        RagdollRun->SettledTimerSec = 0.0f;
-        RagdollRun->RecoveryTimerSec = 0.0f;
-        RagdollRun->MaxLimbLinearSpeedMps = 0.0f;
-        RagdollRun->CurrentBoundsRadiusM = RagdollDefaultBoundsRadiusM;
-    }
-
-    if (auto* CharacterRun = TargetWorld.RuntimeOf<CharacterControllerRuntimeComponent>(Entity)) {
-        CharacterRun->State = CharacterMovementState::RecoveringFromRagdoll;
-        CharacterRun->StateTimerSec = 0.0f;
-        CharacterRun->RecoveryDurationSec = GetUpDuration;
-        CharacterRun->VelocityMps = core::Vec3{0.0f, 0.0f, 0.0f};
-        CharacterRun->HorizontalSpeedMps = 0.0f;
-        TeleportTrackedCharacter(Sim, Entity, GroundOrigin, UprightRotation);
-        SetTrackedCharacterPresence(Sim, Entity, true);
-    }
-
-    return true;
-}
-
 std::span<const RagdollLimbPose> PhysicsWorld::FindRagdollLimbPoses(world::EntityId Entity) const noexcept {
     if (!IsInitialized() || !Entity.IsValid()) {
         return {};
@@ -827,6 +780,202 @@ std::span<const RagdollLimbPose> PhysicsWorld::FindRagdollLimbPoses(world::Entit
     }
     return Found->second->LimbPoses;
 }
+
+namespace {
+
+void StartGettingUp(
+    PhysicsWorld& Physics,
+    JoltSimulationState& Sim,
+    RagdollRecoveryWorld TargetWorld,
+    world::EntityId Entity
+) {
+    const auto Found = Sim.RagdollsByEntity.find(Entity);
+    if (Found == Sim.RagdollsByEntity.end() || Found->second == nullptr || Found->second->RagdollInstance == nullptr) {
+        return;
+    }
+    const TrackedRagdollRecord& Record = *Found->second;
+    const bool FaceDown = PelvisForward(Record).y < 0.0f;
+    const core::Quat UprightRotation = glm::angleAxis(FindUprightYaw(Record).value_or(0.0f), core::Axis::Up);
+    const core::WorldPosition64 GroundOrigin = FindGroundBelowPelvis(Physics, Record).Position;
+    const f32 GetUpDurationSec = Record.ActiveTuning.GetUpDurationSec;
+    DestroyTrackedRagdoll(Sim, Entity);
+
+    if (const auto* CurrentTransform = TargetWorld.TryGet<world::TransformComponent>(Entity)) {
+        auto Transform = *CurrentTransform;
+        Transform.Position = GroundOrigin;
+        Transform.Rotation = UprightRotation;
+        TargetWorld.Set(Entity, Transform);
+    }
+    if (auto* RagdollRun = TargetWorld.RuntimeOf<RagdollRuntimeComponent>(Entity)) {
+        RagdollRun->State = FaceDown ? RagdollState::RecoveringFront : RagdollState::RecoveringBack;
+        RagdollRun->SettledTimerSec = 0.0f;
+        RagdollRun->RecoveryTimerSec = 0.0f;
+        RagdollRun->MaxLimbLinearSpeedMps = 0.0f;
+        RagdollRun->CurrentBoundsRadiusM = RagdollDefaultBoundsRadiusM;
+    }
+    if (auto* CharacterRun = TargetWorld.RuntimeOf<CharacterControllerRuntimeComponent>(Entity)) {
+        CharacterRun->State = CharacterMovementState::RecoveringFromRagdoll;
+        CharacterRun->StateTimerSec = 0.0f;
+        CharacterRun->RecoveryDurationSec = GetUpDurationSec;
+        CharacterRun->VelocityMps = core::Vec3{0.0f, 0.0f, 0.0f};
+        CharacterRun->HorizontalSpeedMps = 0.0f;
+        TeleportTrackedCharacter(Sim, Entity, GroundOrigin, UprightRotation);
+        SetTrackedCharacterPresence(Sim, Entity, true);
+    }
+}
+
+void FinishGettingUp(RagdollSourceWorld& TargetWorld, world::EntityId Entity, RagdollRuntimeComponent& RagdollRun) {
+    RagdollRun = RagdollRuntimeComponent{};
+    if (auto* CharacterRun = TargetWorld.RuntimeOf<CharacterControllerRuntimeComponent>(Entity);
+        CharacterRun != nullptr && CharacterRun->State == CharacterMovementState::RecoveringFromRagdoll) {
+        CharacterRun->State = CharacterMovementState::Grounded;
+        CharacterRun->StateTimerSec = 0.0f;
+    }
+}
+
+void ReturnBodyToCharacter(JoltSimulationState& Sim, RagdollSourceWorld& TargetWorld, world::EntityId Entity) {
+    if (auto* RagdollRun = TargetWorld.RuntimeOf<RagdollRuntimeComponent>(Entity)) {
+        *RagdollRun = RagdollRuntimeComponent{};
+    }
+    auto* CharacterRun = TargetWorld.RuntimeOf<CharacterControllerRuntimeComponent>(Entity);
+    if (CharacterRun == nullptr ||
+        (CharacterRun->State != CharacterMovementState::Ragdoll &&
+         CharacterRun->State != CharacterMovementState::RecoveringFromRagdoll)) {
+        return;
+    }
+    CharacterRun->State = CharacterMovementState::Grounded;
+    CharacterRun->StateTimerSec = 0.0f;
+    CharacterRun->VelocityMps = core::Vec3{0.0f, 0.0f, 0.0f};
+    CharacterRun->HorizontalSpeedMps = 0.0f;
+    if (const auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Entity)) {
+        TeleportTrackedCharacter(Sim, Entity, Transform->Position, SafeNormalizeQuat(Transform->Rotation));
+    }
+    SetTrackedCharacterPresence(Sim, Entity, true);
+}
+
+void DestroyStaleRagdolls(JoltSimulationState& Sim, RagdollSourceWorld& TargetWorld) {
+    std::vector<world::EntityId> Stale;
+    for (const auto& [Entity, _] : Sim.RagdollsByEntity) {
+        const auto* Ragdoll = TargetWorld.TryGet<RagdollComponent>(Entity);
+        if (!TargetWorld.IsAlive(Entity) || Ragdoll == nullptr || !Ragdoll->Enabled) {
+            Stale.push_back(Entity);
+        }
+    }
+    for (const world::EntityId Entity : Stale) {
+        DestroyTrackedRagdoll(Sim, Entity);
+        if (TargetWorld.IsAlive(Entity)) {
+            ReturnBodyToCharacter(Sim, TargetWorld, Entity);
+        }
+    }
+}
+
+void ApplyChangedTuning(JoltSimulationState& Sim, TrackedRagdollRecord& Record, const RagdollComponent& Tuning) {
+    Record.ActiveTuning = Tuning;
+    if (Record.RagdollInstance == nullptr) {
+        return;
+    }
+    JPH::Ragdoll& Instance = *Record.RagdollInstance;
+    for (usize Index = 0; Index < std::min(RagdollLimbCount, Instance.GetBodyCount()); ++Index) {
+        JPH::BodyLockWrite Lock(Sim.JoltSystem.GetBodyLockInterface(), Instance.GetBodyID(static_cast<i32>(Index)));
+        if (!Lock.Succeeded()) {
+            continue;
+        }
+        JPH::Body& Body = Lock.GetBody();
+        Body.SetFriction(Tuning.Friction);
+        Body.SetRestitution(Tuning.Restitution);
+        JPH::MotionProperties* Motion = Body.GetMotionProperties();
+        if (Motion == nullptr) {
+            continue;
+        }
+        Motion->SetLinearDamping(Tuning.LinearDampingPerSec);
+        Motion->SetAngularDamping(Tuning.AngularDampingPerSec);
+        if (Body.GetShape() != nullptr) {
+            JPH::MassProperties Mass = Body.GetShape()->GetMassProperties();
+            Mass.ScaleToMass(std::max(0.5f, Tuning.TotalMassKg * RagdollPartDescriptions[Index].MassFraction));
+            Motion->SetMassProperties(JPH::EAllowedDOFs::All, Mass);
+        }
+    }
+    Instance.Activate();
+}
+
+struct RagdollMotion {
+    f32 MaxLinearSpeedMps = 0.0f;
+    f32 MaxAngularSpeedRad = 0.0f;
+    core::Vec3 PelvisVelocityMps{0.0f, 0.0f, 0.0f};
+    bool Asleep = false;
+};
+
+[[nodiscard]] RagdollMotion ReadLimbs(const JoltSimulationState& Sim, TrackedRagdollRecord& Record) {
+    const JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
+    const JPH::Ragdoll& Instance = *Record.RagdollInstance;
+    RagdollMotion Motion;
+    Motion.Asleep = !Instance.IsActive();
+    for (usize Index = 0; Index < std::min(RagdollLimbCount, Instance.GetBodyCount()); ++Index) {
+        const JPH::BodyID BodyId = Instance.GetBodyID(static_cast<i32>(Index));
+        if (BodyId.IsInvalid()) {
+            continue;
+        }
+        JPH::RVec3 JoltPosition{};
+        JPH::Quat JoltRotation{};
+        BodyInterface.GetPositionAndRotation(BodyId, JoltPosition, JoltRotation);
+        Record.LimbPoses[Index].WorldPosition = FromJoltRVec3(JoltPosition);
+        Record.LimbPoses[Index].WorldRotation = FromJoltQuat(JoltRotation);
+
+        const core::Vec3 LinearVelocity = FromJoltVec3(BodyInterface.GetLinearVelocity(BodyId));
+        const core::Vec3 AngularVelocity = FromJoltVec3(BodyInterface.GetAngularVelocity(BodyId));
+        Motion.MaxLinearSpeedMps = std::max(Motion.MaxLinearSpeedMps, glm::length(LinearVelocity));
+        Motion.MaxAngularSpeedRad = std::max(Motion.MaxAngularSpeedRad, glm::length(AngularVelocity));
+        if (Index == 0) {
+            Motion.PelvisVelocityMps = LinearVelocity;
+        }
+    }
+    return Motion;
+}
+
+[[nodiscard]] f32 FindBoundsRadius(const TrackedRagdollRecord& Record, const core::WorldPosition64& Center) {
+    constexpr f32 MinLimbReachM = 1.2f;
+    constexpr f32 LimbExtentPaddingM = 0.45f;
+    f32 MaxDistanceSquared = MinLimbReachM * MinLimbReachM;
+    for (const RagdollLimbPose& Pose : Record.LimbPoses) {
+        MaxDistanceSquared =
+            std::max(MaxDistanceSquared, static_cast<f32>(Pose.WorldPosition.DistanceSquaredTo(Center)));
+    }
+    return std::sqrt(MaxDistanceSquared) + LimbExtentPaddingM;
+}
+
+void MoveEntityUnderPelvis(
+    RagdollRecoveryWorld& TargetWorld,
+    const TrackedRagdollRecord& Record,
+    const core::WorldPosition64& Position
+) {
+    if (const auto* CurrentTransform = TargetWorld.TryGet<world::TransformComponent>(Record.Entity)) {
+        auto Transform = *CurrentTransform;
+        Transform.Position = Position;
+        if (const std::optional<f32> Yaw = FindUprightYaw(Record)) {
+            Transform.Rotation = glm::angleAxis(*Yaw, core::Axis::Up);
+        }
+        TargetWorld.Set(Record.Entity, Transform);
+    }
+}
+
+// Returns true once the ragdoll has lain still for as long as its tuning asks.
+[[nodiscard]] bool AdvanceSettling(
+    const RagdollComponent& Tuning,
+    const RagdollMotion& Motion,
+    bool OnGround,
+    f32 DeltaSec,
+    RagdollRuntimeComponent& RagdollRun
+) {
+    RagdollRun.ActiveTimerSec += DeltaSec;
+    const bool Still = Motion.Asleep ||
+        (Motion.MaxLinearSpeedMps <= Tuning.SettleLinearSpeedMps &&
+         Motion.MaxAngularSpeedRad <= Tuning.SettleAngularSpeedRad);
+    RagdollRun.SettledTimerSec = Still && OnGround ? RagdollRun.SettledTimerSec + DeltaSec : 0.0f;
+    return RagdollRun.ActiveTimerSec >= Tuning.MinActiveDurationSec &&
+        RagdollRun.SettledTimerSec >= Tuning.SettleRequiredDurationSec;
+}
+
+}  // namespace
 
 void SyncRagdollsFromWorld(
     PhysicsWorld& Physics,
@@ -841,107 +990,32 @@ void SyncRagdollsFromWorld(
             Recovers.insert(TargetWorld.Resolve(Recover.Target));
         }
     }
-    std::vector<world::EntityId> Stale;
-    for (const auto& [Entity, _] : Sim.RagdollsByEntity) {
-        const auto* Ragdoll = TargetWorld.TryGet<RagdollComponent>(Entity);
-        if (!TargetWorld.IsAlive(Entity) || Ragdoll == nullptr || !Ragdoll->Enabled) {
-            Stale.push_back(Entity);
-        }
-    }
-    for (const world::EntityId Entity : Stale) {
-        DestroyTrackedRagdoll(Sim, Entity);
-        if (TargetWorld.IsAlive(Entity)) {
-            if (auto* RagdollRun = TargetWorld.RuntimeOf<RagdollRuntimeComponent>(Entity)) {
-                RagdollRun->State = RagdollState::Inactive;
-                RagdollRun->ActiveTimerSec = 0.0f;
-                RagdollRun->SettledTimerSec = 0.0f;
-                RagdollRun->RecoveryTimerSec = 0.0f;
-                RagdollRun->MaxLimbLinearSpeedMps = 0.0f;
-                RagdollRun->CurrentBoundsRadiusM = RagdollDefaultBoundsRadiusM;
-            }
-            if (auto* CharacterRun = TargetWorld.RuntimeOf<CharacterControllerRuntimeComponent>(Entity);
-                CharacterRun != nullptr &&
-                (CharacterRun->State == CharacterMovementState::Ragdoll ||
-                 CharacterRun->State == CharacterMovementState::RecoveringFromRagdoll)) {
-                CharacterRun->State = CharacterMovementState::Grounded;
-                CharacterRun->StateTimerSec = 0.0f;
-                CharacterRun->VelocityMps = core::Vec3{0.0f, 0.0f, 0.0f};
-                CharacterRun->HorizontalSpeedMps = 0.0f;
-                if (const auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Entity)) {
-                    TeleportTrackedCharacter(Sim, Entity, Transform->Position, SafeNormalizeQuat(Transform->Rotation));
-                }
-                SetTrackedCharacterPresence(Sim, Entity, true);
-            }
-        }
-    }
+    DestroyStaleRagdolls(Sim, TargetWorld);
 
-    TargetWorld.Each<RagdollComponent, RagdollRuntimeComponent>([&](world::EntityId Entity,
-                                                                    const RagdollComponent& Ragdoll,
-                                                                    RagdollRuntimeComponent& RagdollRun) {
-        if (!Ragdoll.Enabled) {
-            if (RagdollRun.State != RagdollState::Inactive) {
-                RagdollRun.State = RagdollState::Inactive;
-                RagdollRun.ActiveTimerSec = 0.0f;
-                RagdollRun.SettledTimerSec = 0.0f;
-                RagdollRun.RecoveryTimerSec = 0.0f;
-                if (auto* CharacterRun = TargetWorld.RuntimeOf<CharacterControllerRuntimeComponent>(Entity);
-                    CharacterRun != nullptr && CharacterRun->State == CharacterMovementState::RecoveringFromRagdoll) {
-                    CharacterRun->State = CharacterMovementState::Grounded;
-                    CharacterRun->StateTimerSec = 0.0f;
-                    SetTrackedCharacterPresence(Sim, Entity, true);
+    TargetWorld.Each<RagdollComponent, RagdollRuntimeComponent>(
+        [&](world::EntityId Entity, const RagdollComponent& Ragdoll, RagdollRuntimeComponent& RagdollRun) {
+            if (!Ragdoll.Enabled) {
+                if (RagdollRun.State != RagdollState::Inactive) {
+                    FinishGettingUp(TargetWorld, Entity, RagdollRun);
                 }
+                return;
             }
-            return;
-        }
-        const auto ActiveIt = Sim.RagdollsByEntity.find(Entity);
-        if (ActiveIt != Sim.RagdollsByEntity.end() && ActiveIt->second != nullptr) {
-            TrackedRagdollRecord& Record = *ActiveIt->second;
-            if (Record.ActiveTuning != Ragdoll) {
-                Record.ActiveTuning = Ragdoll;
-                if (Record.RagdollInstance != nullptr) {
-                    const RagdollComponent& T = Record.ActiveTuning;
-                    JPH::Ragdoll& Instance = *Record.RagdollInstance;
-                    for (usize Index = 0; Index < std::min(RagdollLimbCount, Instance.GetBodyCount()); ++Index) {
-                        const JPH::BodyID BodyId = Instance.GetBodyID(static_cast<i32>(Index));
-                        JPH::BodyLockWrite Lock(Sim.JoltSystem.GetBodyLockInterface(), BodyId);
-                        if (Lock.Succeeded()) {
-                            JPH::Body& Body = Lock.GetBody();
-                            Body.SetFriction(T.Friction);
-                            Body.SetRestitution(T.Restitution);
-                            if (JPH::MotionProperties* Mp = Body.GetMotionProperties()) {
-                                Mp->SetLinearDamping(T.LinearDampingPerSec);
-                                Mp->SetAngularDamping(T.AngularDampingPerSec);
-                                const f32 LimbMass =
-                                    std::max(0.5f, T.TotalMassKg * RagdollPartDescriptions[Index].MassFraction);
-                                if (Body.GetShape() != nullptr) {
-                                    JPH::MassProperties MassProps = Body.GetShape()->GetMassProperties();
-                                    MassProps.ScaleToMass(LimbMass);
-                                    Mp->SetMassProperties(JPH::EAllowedDOFs::All, MassProps);
-                                }
-                            }
-                        }
-                    }
-                    Instance.Activate();
+            const auto Active = Sim.RagdollsByEntity.find(Entity);
+            if (Active != Sim.RagdollsByEntity.end() && Active->second != nullptr) {
+                if (Active->second->ActiveTuning != Ragdoll) {
+                    ApplyChangedTuning(Sim, *Active->second, Ragdoll);
                 }
-            }
-            if (Recovers.contains(Entity)) {
-                (void)Physics.DeactivateRagdollToRecovery(TargetWorld, Entity);
-            }
-        } else if (RagdollRun.IsRecovering() && DeltaSec > 0.0f) {
-            RagdollRun.ActiveTimerSec = std::max(0.0f, RagdollRun.ActiveTimerSec - DeltaSec);
-            RagdollRun.RecoveryTimerSec += DeltaSec;
-            const f32 GetUpDuration = Ragdoll.GetUpDurationSec;
-            if (RagdollRun.RecoveryTimerSec >= GetUpDuration) {
-                RagdollRun.State = RagdollState::Inactive;
-                RagdollRun.RecoveryTimerSec = 0.0f;
-                if (auto* CharacterRun = TargetWorld.RuntimeOf<CharacterControllerRuntimeComponent>(Entity);
-                    CharacterRun != nullptr && CharacterRun->State == CharacterMovementState::RecoveringFromRagdoll) {
-                    CharacterRun->State = CharacterMovementState::Grounded;
-                    CharacterRun->StateTimerSec = 0.0f;
+                if (Recovers.contains(Entity)) {
+                    StartGettingUp(Physics, Sim, TargetWorld, Entity);
+                }
+            } else if (RagdollRun.IsRecovering() && DeltaSec > 0.0f) {
+                RagdollRun.RecoveryTimerSec += DeltaSec;
+                if (RagdollRun.RecoveryTimerSec >= Ragdoll.GetUpDurationSec) {
+                    FinishGettingUp(TargetWorld, Entity, RagdollRun);
                 }
             }
         }
-    });
+    );
 }
 
 void SyncRagdollsToWorld(
@@ -950,116 +1024,37 @@ void SyncRagdollsToWorld(
     RagdollRecoveryWorld TargetWorld,
     f32 FixedDeltaSec
 ) {
-    if (Sim.RagdollsByEntity.empty()) {
-        return;
-    }
-
     const f32 DeltaSec = std::max(0.0f, FixedDeltaSec);
-    const JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
-
-    std::vector<world::EntityId> SortedKeys;
-    SortedKeys.reserve(Sim.RagdollsByEntity.size());
-    for (const auto& [Key, _] : Sim.RagdollsByEntity) {
-        SortedKeys.push_back(Key);
-    }
-
-    std::vector<world::EntityId> PendingRecoveries;
-
-    for (const world::EntityId Key : SortedKeys) {
-        auto Found = Sim.RagdollsByEntity.find(Key);
-        if (Found == Sim.RagdollsByEntity.end() || Found->second == nullptr ||
-            Found->second->RagdollInstance == nullptr) {
+    std::vector<world::EntityId> Settled;
+    for (const auto& [Entity, RecordPtr] : Sim.RagdollsByEntity) {
+        if (RecordPtr == nullptr || RecordPtr->RagdollInstance == nullptr || !TargetWorld.IsAlive(Entity)) {
             continue;
         }
-        TrackedRagdollRecord& Record = *Found->second;
-        if (!TargetWorld.IsAlive(Record.Entity)) {
-            continue;
-        }
-
-        JPH::Ragdoll& Instance = *Record.RagdollInstance;
-        f32 MaxLinearSpeedSquared = 0.0f;
-        f32 MaxAngularSpeedSquared = 0.0f;
-
-        for (usize Index = 0; Index < std::min(RagdollLimbCount, Instance.GetBodyCount()); ++Index) {
-            const JPH::BodyID BodyId = Instance.GetBodyID(static_cast<i32>(Index));
-            if (BodyId.IsInvalid()) {
-                continue;
-            }
-            JPH::RVec3 JoltPosition{};
-            JPH::Quat JoltRotation{};
-            BodyInterface.GetPositionAndRotation(BodyId, JoltPosition, JoltRotation);
-            Record.LimbPoses[Index].WorldPosition = FromJoltRVec3(JoltPosition);
-            Record.LimbPoses[Index].WorldRotation = FromJoltQuat(JoltRotation);
-
-            const core::Vec3 LinearVelocity = FromJoltVec3(BodyInterface.GetLinearVelocity(BodyId));
-            const core::Vec3 AngularVelocity = FromJoltVec3(BodyInterface.GetAngularVelocity(BodyId));
-            MaxLinearSpeedSquared = std::max(MaxLinearSpeedSquared, glm::dot(LinearVelocity, LinearVelocity));
-            MaxAngularSpeedSquared = std::max(MaxAngularSpeedSquared, glm::dot(AngularVelocity, AngularVelocity));
-        }
-
+        TrackedRagdollRecord& Record = *RecordPtr;
+        const RagdollMotion Motion = ReadLimbs(Sim, Record);
         const GroundBelowPelvis Ground = FindGroundBelowPelvis(Physics, Record);
-        if (const auto* CurrentTransform = TargetWorld.TryGet<world::TransformComponent>(Record.Entity)) {
-            auto Transform = *CurrentTransform;
-            Transform.Position = Ground.Position;
-            if (const std::optional<f32> Yaw = FindUprightYaw(Record)) {
-                Transform.Rotation = glm::angleAxis(*Yaw, core::Axis::Up);
-            }
-            TargetWorld.Set(Record.Entity, Transform);
-        }
+        MoveEntityUnderPelvis(TargetWorld, Record, Ground.Position);
 
-        constexpr f32 MinLimbReachM = 1.2f;
-        constexpr f32 LimbExtentPaddingM = 0.45f;
-        f32 MaxLimbDistanceSquared = MinLimbReachM * MinLimbReachM;
-        for (const RagdollLimbPose& Pose : Record.LimbPoses) {
-            MaxLimbDistanceSquared = std::max(
-                MaxLimbDistanceSquared,
-                static_cast<f32>(Pose.WorldPosition.DistanceSquaredTo(Ground.Position))
-            );
-        }
-        const f32 DynamicBoundsRadius = std::sqrt(MaxLimbDistanceSquared) + LimbExtentPaddingM;
-        const f32 MaxLinearSpeed = std::sqrt(MaxLinearSpeedSquared);
-        const f32 MaxAngularSpeed = std::sqrt(MaxAngularSpeedSquared);
-
-        if (auto* CharacterRun = TargetWorld.RuntimeOf<CharacterControllerRuntimeComponent>(Record.Entity)) {
-            const JPH::BodyID PelvisBody = Instance.GetBodyID(0);
-            CharacterRun->VelocityMps = PelvisBody.IsInvalid()
-                ? core::Vec3{0.0f, 0.0f, 0.0f}
-                : FromJoltVec3(BodyInterface.GetLinearVelocity(PelvisBody));
+        if (auto* CharacterRun = TargetWorld.RuntimeOf<CharacterControllerRuntimeComponent>(Entity)) {
+            CharacterRun->VelocityMps = Motion.PelvisVelocityMps;
             CharacterRun->HorizontalSpeedMps = 0.0f;
             CharacterRun->IsGrounded = Ground.Found;
         }
-
-        const auto* Ragdoll = TargetWorld.TryGet<RagdollComponent>(Record.Entity);
-        auto* RagdollRun = TargetWorld.RuntimeOf<RagdollRuntimeComponent>(Record.Entity);
-        if (Ragdoll != nullptr && RagdollRun != nullptr) {
-            RagdollRun->State = RagdollState::ActivePhysics;
-            RagdollRun->ActiveTimerSec += DeltaSec;
-            RagdollRun->MaxLimbLinearSpeedMps = MaxLinearSpeed;
-            RagdollRun->CurrentBoundsRadiusM = DynamicBoundsRadius;
-
-            const f32 SettleLinearThreshold = Record.ActiveTuning.SettleLinearSpeedMps;
-            const f32 SettleAngularThreshold = Record.ActiveTuning.SettleAngularSpeedRad;
-            const bool BelowThreshold =
-                (MaxLinearSpeed <= SettleLinearThreshold && MaxAngularSpeed <= SettleAngularThreshold) ||
-                !Instance.IsActive();
-
-            if (BelowThreshold && Ground.Found) {
-                RagdollRun->SettledTimerSec += DeltaSec;
-            } else {
-                RagdollRun->SettledTimerSec = 0.0f;
-            }
-
-            const f32 MinActive = Record.ActiveTuning.MinActiveDurationSec;
-            const f32 SettleDuration = Record.ActiveTuning.SettleRequiredDurationSec;
-            if (Ragdoll->AutoRecoverWhenSettled && RagdollRun->ActiveTimerSec >= MinActive &&
-                RagdollRun->SettledTimerSec >= SettleDuration) {
-                PendingRecoveries.push_back(Record.Entity);
-            }
+        const auto* Ragdoll = TargetWorld.TryGet<RagdollComponent>(Entity);
+        auto* RagdollRun = TargetWorld.RuntimeOf<RagdollRuntimeComponent>(Entity);
+        if (Ragdoll == nullptr || RagdollRun == nullptr) {
+            continue;
+        }
+        RagdollRun->State = RagdollState::ActivePhysics;
+        RagdollRun->MaxLimbLinearSpeedMps = Motion.MaxLinearSpeedMps;
+        RagdollRun->CurrentBoundsRadiusM = FindBoundsRadius(Record, Ground.Position);
+        const bool HasSettled = AdvanceSettling(Record.ActiveTuning, Motion, Ground.Found, DeltaSec, *RagdollRun);
+        if (HasSettled && Ragdoll->AutoRecoverWhenSettled) {
+            Settled.push_back(Entity);
         }
     }
-
-    for (const world::EntityId Entity : PendingRecoveries) {
-        (void)Physics.DeactivateRagdollToRecovery(TargetWorld, Entity);
+    for (const world::EntityId Entity : Settled) {
+        StartGettingUp(Physics, Sim, TargetWorld, Entity);
     }
 }
 

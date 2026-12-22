@@ -310,6 +310,78 @@ struct VirtualFileSystem::ImplState {
         return {};
     }
 
+    void MountContentOfUnlocked(const std::filesystem::path& Root, i32 Priority) {
+        std::error_code Ec;
+        MountUnlocked("engine", PathToUtf8(Root / "content"), Priority, true);
+        const std::filesystem::path GameContent = Root / "games" / Utf8ToPath(Config.GameProjectName) / "content";
+        if (!Config.GameProjectName.empty() && std::filesystem::is_directory(GameContent, Ec)) {
+            MountUnlocked("game", PathToUtf8(GameContent), Priority, true);
+        }
+        MountUnlocked("cooked", PathToUtf8(Root / "content" / "cooked"), Priority, true);
+    }
+
+    void MountPackagesUnlocked() {
+        std::error_code Ec;
+        std::vector<std::filesystem::path> PakFiles;
+        for (const auto& Entry : std::filesystem::directory_iterator(ExecutableDirectory / PackageDataFolderName, Ec)) {
+            if (Entry.path().extension() == ".pak") {
+                PakFiles.push_back(Entry.path());
+            }
+        }
+        std::ranges::sort(PakFiles);
+        for (const std::filesystem::path& PakFile : PakFiles) {
+            if (core::Result<void> Mounted = MountPakUnlocked(PathToUtf8(PakFile), 55); !Mounted) {
+                PLANA_LOG_ERROR("{}", Mounted.error().Message);
+            }
+        }
+    }
+
+    // Mounts what the folders above the executable hold and returns the repository root when the game runs from one.
+    std::filesystem::path MountSourceFoldersUnlocked() {
+        constexpr i32 SearchedLevels = 4;
+        std::error_code Ec;
+        std::filesystem::path RepoRoot;
+        std::filesystem::path Folder = ExecutableDirectory;
+        for (i32 Level = 0; Level < SearchedLevels && !Folder.empty(); ++Level) {
+            const bool IsRepoRoot = std::filesystem::exists(Folder / "CMakeLists.txt", Ec);
+            const i32 Priority = IsRepoRoot ? 60 : 20;
+            if (std::filesystem::exists(Folder / "content", Ec)) {
+                MountContentOfUnlocked(Folder, Priority);
+                if (IsRepoRoot && RepoRoot.empty()) {
+                    RepoRoot = Folder;
+                }
+            }
+            const std::filesystem::path Shaders = Folder / "engine" / "render" / "shaders";
+            if (std::filesystem::exists(Shaders, Ec)) {
+                MountUnlocked("shader", PathToUtf8(Shaders), Priority, false);
+            }
+            if (Folder.parent_path() == Folder) {
+                break;
+            }
+            Folder = Folder.parent_path();
+        }
+        return RepoRoot;
+    }
+
+    [[nodiscard]] std::filesystem::path FindCaptureFolder(const std::filesystem::path& RepoRoot) const {
+        if (!Config.CaptureDirectory.empty()) {
+            return Utf8ToPath(Config.CaptureDirectory);
+        }
+        return RepoRoot.empty() ? ExecutableDirectory / "captures" : RepoRoot / "scratch" / "captures";
+    }
+
+    [[nodiscard]] std::filesystem::path FindSaveFolder(const std::filesystem::path& RepoRoot) const {
+        if (!Config.SaveDirectory.empty()) {
+            return Utf8ToPath(Config.SaveDirectory);
+        }
+        const std::string GameName = Config.GameProjectName.empty() ? std::string("plana") : Config.GameProjectName;
+        if (!RepoRoot.empty()) {
+            return RepoRoot / "scratch" / "saves" / Utf8ToPath(GameName);
+        }
+        const std::string UserData = GetUserDataDirectory(GameName);
+        return (UserData.empty() ? ExecutableDirectory / Utf8ToPath(GameName) : Utf8ToPath(UserData)) / "saves";
+    }
+
     void SortMountsUnlocked() {
         std::ranges::stable_sort(Mounts, [](const MountEntry& Lhs, const MountEntry& Rhs) {
             return Lhs.Priority > Rhs.Priority;
@@ -408,93 +480,23 @@ bool VirtualFileSystem::Initialize(const VfsConfig& Config) {
         Impl->ExecutableDirectory = std::filesystem::current_path(Ec);
     }
 
-    const auto MountEngineContent = [this](const std::filesystem::path& Root, i32 Priority) {
-        Impl->MountUnlocked("engine", PathToUtf8(Root), Priority, true);
-    };
-
-    const std::filesystem::path GameRelative = Config.GameProjectName.empty()
-        ? std::filesystem::path{}
-        : std::filesystem::path("games") / Utf8ToPath(Config.GameProjectName) / "content";
-    const auto MountGameContent = [this, &GameRelative, &Ec](const std::filesystem::path& Base, i32 Priority) {
-        if (!GameRelative.empty() && std::filesystem::is_directory(Base / GameRelative, Ec)) {
-            Impl->MountUnlocked("game", PathToUtf8(Base / GameRelative), Priority, true);
-        }
-    };
-
-    MountEngineContent(Impl->ExecutableDirectory / "content", 50);
-    MountGameContent(Impl->ExecutableDirectory, 50);
-    Impl->MountUnlocked("cooked", PathToUtf8(Impl->ExecutableDirectory / "content" / "cooked"), 50, true);
+    Impl->MountContentOfUnlocked(Impl->ExecutableDirectory, 50);
     Impl->MountUnlocked("shader", PathToUtf8(Impl->ExecutableDirectory / "shaders"), 50, false);
-    std::vector<std::filesystem::path> PakFiles;
-    for (const auto& Entry :
-         std::filesystem::directory_iterator(Impl->ExecutableDirectory / PackageDataFolderName, Ec)) {
-        if (Entry.path().extension() == ".pak") {
-            PakFiles.push_back(Entry.path());
-        }
-    }
-    std::ranges::sort(PakFiles);
-    for (const std::filesystem::path& PakFile : PakFiles) {
-        if (core::Result<void> Mounted = Impl->MountPakUnlocked(PathToUtf8(PakFile), 55); !Mounted) {
-            PLANA_LOG_ERROR("{}", Mounted.error().Message);
-        }
-    }
-
-    std::filesystem::path Probe = Impl->ExecutableDirectory;
-    std::filesystem::path SourceRepoRoot;
-    for (i32 Depth = 0; Depth < 4 && !Probe.empty(); ++Depth) {
-        const bool IsSourceRepoRoot = std::filesystem::exists(Probe / "CMakeLists.txt", Ec);
-        if (IsSourceRepoRoot && SourceRepoRoot.empty() && std::filesystem::exists(Probe / "content", Ec)) {
-            SourceRepoRoot = Probe;
-        }
-        const i32 SourceRootPriority = IsSourceRepoRoot ? 60 : 20;
-        if (std::filesystem::exists(Probe / "content", Ec)) {
-            MountEngineContent(Probe / "content", SourceRootPriority);
-            MountGameContent(Probe, SourceRootPriority);
-            Impl->MountUnlocked("cooked", PathToUtf8(Probe / "content" / "cooked"), SourceRootPriority, true);
-        }
-        if (std::filesystem::exists(Probe / "engine" / "render" / "shaders", Ec)) {
-            Impl->MountUnlocked(
-                "shader",
-                PathToUtf8(Probe / "engine" / "render" / "shaders"),
-                SourceRootPriority,
-                false
-            );
-        }
-        const std::filesystem::path Parent = Probe.parent_path();
-        if (Parent == Probe) {
-            break;
-        }
-        Probe = Parent;
-    }
+    Impl->MountPackagesUnlocked();
+    const std::filesystem::path RepoRoot = Impl->MountSourceFoldersUnlocked();
 
     if (!Config.CustomContentRoot.empty()) {
-        MountEngineContent(Utf8ToPath(Config.CustomContentRoot), 100);
-        const std::filesystem::path CustomCooked = Utf8ToPath(Config.CustomContentRoot) / "cooked";
-        Impl->MountUnlocked("cooked", PathToUtf8(CustomCooked), 100, true);
+        const std::filesystem::path Custom = Utf8ToPath(Config.CustomContentRoot);
+        Impl->MountUnlocked("engine", PathToUtf8(Custom), 100, true);
+        Impl->MountUnlocked("cooked", PathToUtf8(Custom / "cooked"), 100, true);
     }
     if (!Config.GameContentRoot.empty()) {
         Impl->MountUnlocked("game", Config.GameContentRoot, 100, true);
     }
-
-    std::filesystem::path CaptureRoot = Utf8ToPath(Config.CaptureDirectory);
-    if (CaptureRoot.empty()) {
-        CaptureRoot =
-            SourceRepoRoot.empty() ? Impl->ExecutableDirectory / "captures" : SourceRepoRoot / "scratch" / "captures";
-    }
-    Impl->MountUnlocked("capture", PathToUtf8(CaptureRoot), 100, true);
-    const std::string SaveFolderName = Config.GameProjectName.empty() ? std::string("plana") : Config.GameProjectName;
-    std::filesystem::path SaveRoot = Utf8ToPath(Config.SaveDirectory);
-    if (SaveRoot.empty()) {
-        std::filesystem::path UserData = Utf8ToPath(GetUserDataDirectory(SaveFolderName));
-        if (UserData.empty()) {
-            UserData = Impl->ExecutableDirectory / Utf8ToPath(SaveFolderName);
-        }
-        SaveRoot = SourceRepoRoot.empty() ? UserData / "saves"
-                                          : SourceRepoRoot / "scratch" / "saves" / Utf8ToPath(SaveFolderName);
-    }
-    Impl->MountUnlocked("save", PathToUtf8(SaveRoot), 100, true);
-    if (!SourceRepoRoot.empty()) {
-        Impl->MountUnlocked("golden", PathToUtf8(SourceRepoRoot / "tests" / "golden"), 60, false);
+    Impl->MountUnlocked("capture", PathToUtf8(Impl->FindCaptureFolder(RepoRoot)), 100, true);
+    Impl->MountUnlocked("save", PathToUtf8(Impl->FindSaveFolder(RepoRoot)), 100, true);
+    if (!RepoRoot.empty()) {
+        Impl->MountUnlocked("golden", PathToUtf8(RepoRoot / "tests" / "golden"), 60, false);
     }
 
     Impl->Initialized = true;
