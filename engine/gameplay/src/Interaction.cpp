@@ -391,11 +391,11 @@ struct ReachableActions {
     i32 BestPriority = std::numeric_limits<i32>::min();
 };
 
-template <typename SeesTargetFn>
+template <typename SightCheck>
 [[nodiscard]] ReachableActions FindReachableActions(
     const InteractableComponent& Interactable,
     const InteractableRuntimeComponent* Runtime,
-    const SeesTargetFn& SeesTarget
+    const SightCheck& SeesTarget
 ) {
     ReachableActions Reachable;
     std::optional<bool> Sees;
