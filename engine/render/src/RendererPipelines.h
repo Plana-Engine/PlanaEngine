@@ -47,6 +47,8 @@ struct RendererShaders {
     rhi::ShaderHandle SkyboxFs{};
     rhi::ShaderHandle HistogramBuildCs{};
     rhi::ShaderHandle ExposureAdaptCs{};
+    rhi::ShaderHandle LocalExposureBuildCs{};
+    rhi::ShaderHandle LocalExposureResolveCs{};
     rhi::ShaderHandle TaaVs{};
     rhi::ShaderHandle TaaFs{};
     rhi::ShaderHandle ToneMapVs{};
@@ -90,6 +92,8 @@ struct RendererPipelines {
     rhi::ComputePipelineHandle DepthPyramidBuildPipeline{};
     rhi::ComputePipelineHandle HistogramBuildPipeline{};
     rhi::ComputePipelineHandle ExposureAdaptPipeline{};
+    rhi::ComputePipelineHandle LocalExposureBuildPipeline{};
+    rhi::ComputePipelineHandle LocalExposureResolvePipeline{};
     rhi::GraphicsPipelineHandle CsmShadowPipeline{};
     rhi::GraphicsPipelineHandle LocalShadowPipeline{};
     rhi::GraphicsPipelineHandle IblCubeBakePipeline{};

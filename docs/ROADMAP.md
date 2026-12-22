@@ -100,7 +100,7 @@ flowchart TB
 - **M17 Save System**: **(확정)** 게임이 등록한 `GameResource` 전체와 `SavedComponent` 엔티티(및 자식)만 `save://<slot>.save.json`에 저장하고 깨진 파일은 실행 중 게임을 건드리기 전에 거절하며, 세이브·플레이어 설정(`save://settings.json`)·튜닝(`config/input_bindings.json`)은 모두 `core::UpgradeSchemaVersion`으로 옛 버전을 올려 읽습니다.
   델타 저장·범용 직렬화는 M28입니다.
 - **M18 Realtime GI & Post Process**: **(확정)** 하드웨어 레이 쿼리 프로브 GI(`GiVolumeComponent`, DDGI) 단일 경로만 두고 레이 트레이싱이 없는 장치는 GI 없이 IBL만 그리며, 기본 안티에일리어싱은 TAA입니다.
-  데칼, 스포트라이트 쿠키·IES, 자동 노출 범위·적응 속도, GTAO·블룸·색 보정·비네트·필름 그레인을 갖췄습니다([LOOKDEV.md](LOOKDEV.md)).
+  데칼, 스포트라이트 쿠키·IES, 자동 노출 범위·적응 속도, 로컬 노출(양방향 격자), GTAO·블룸·색 보정·비네트·필름 그레인을 갖췄습니다([LOOKDEV.md](LOOKDEV.md)).
 - **M19 AI Playtest**: `*.playtest.json` 시나리오와 `playtest_run`(동일 프로세스 다회 연속 Soak 실행·엔티티 누수 판정·`frame_budget` 리포트 포함), 야간 CI(`scripts/ci/playtests.py --runs 3`) 자동 실행 및 15초 리플레이 영상 아티팩트.
   후보: 크래시 직전 `.replay.json` 자동 덤프는 덤프로 원인을 못 찾는 크래시가 생길 때.
 - **M20 Packaging**: `plana::launch` 단일 옵션 표와 `PLANA_SHIPPING` 진입점 분리(Slang·Validation·개발 도구 제외), 무압축 `.pak`(`MountPak`), 오프라인 셰이더 `.spv` 쿠킹, 배포용 `BC7`/`BC5` 블록 압축, `plana_cooker --package`(VC++ 런타임 정적 링크·라이선스 고지·로컬 에셋 거부), 플레이어 그래픽 설정(`save://settings.json` Low/Medium/High 상한).

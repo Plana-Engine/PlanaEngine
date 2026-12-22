@@ -183,6 +183,8 @@ TEST_CASE("Auto exposure makes up only its share of the gap to middle grey", "[r
         Scene.PostProcess.Advanced.ExposureMeteredLowFraction = LowFraction;
         Scene.PostProcess.Advanced.ExposureMeteredHighFraction = HighFraction;
         Scene.PostProcess.Advanced.ExposureCompensatedFraction = CompensatedFraction;
+        Scene.PostProcess.Advanced.LocalExposureHighlightContrastScale = 1.0f;
+        Scene.PostProcess.Advanced.LocalExposureShadowContrastScale = 1.0f;
         return test::MeanLuma(Draw(TargetRenderer, Scene), 0, 0, ImageWidth, ImageHeight);
     };
     render::RenderScene ManualScene = Dark;
@@ -206,6 +208,46 @@ TEST_CASE("Auto exposure makes up only its share of the gap to middle grey", "[r
 
     const rhi::ValidationStats Validation = TargetRenderer.GetDevice().GetValidationStats();
     CHECK(Validation.ErrorCount == 0u);
+
+    TargetRenderer.Shutdown();
+}
+
+TEST_CASE("Local exposure brings dark areas up and leaves a fixed exposure alone", "[render][post]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    render::Renderer TargetRenderer;
+    render::RendererConfig Config{};
+    Config.Width = ImageWidth;
+    Config.Height = ImageHeight;
+    Config.EnableValidation = true;
+    Config.EnableSwapchain = false;
+    Config.EnableReadback = true;
+    if (!TargetRenderer.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping local exposure test");
+    }
+
+    const auto LumaAt = [&](bool AutoExposure, f32 ShadowContrastScale) {
+        render::RenderScene Scene = MakeCubeScene();
+        Scene.Environment.SunIntensity = 0.05f;
+        Scene.Environment.IblIntensity = 0.05f;
+        Scene.PostProcess.AutoExposureEnabled = AutoExposure;
+        Scene.PostProcess.ForceInstantExposure = true;
+        Scene.PostProcess.Advanced.ExposureCompensatedFraction = 0.0f;
+        Scene.PostProcess.Advanced.LocalExposureHighlightContrastScale = 1.0f;
+        Scene.PostProcess.Advanced.LocalExposureShadowContrastScale = ShadowContrastScale;
+        return test::MeanLuma(Draw(TargetRenderer, Scene), 0, 0, ImageWidth, ImageHeight);
+    };
+    const double Off = LumaAt(true, 1.0f);
+    const double Weak = LumaAt(true, 0.8f);
+    const double Strong = LumaAt(true, 0.5f);
+    INFO("Mean luma with shadow contrast 1=" << Off << " 0.8=" << Weak << " 0.5=" << Strong);
+    CHECK(Weak > Off + 0.005);
+    CHECK(Strong > Weak + 0.005);
+    CHECK(std::abs(LumaAt(false, 0.5f) - LumaAt(false, 1.0f)) < 1e-6);
+
+    const rhi::ValidationStats Validation = TargetRenderer.GetDevice().GetValidationStats();
+    CHECK(Validation.ErrorCount == 0u);
+    CHECK(Validation.WarningCount == 0u);
 
     TargetRenderer.Shutdown();
 }

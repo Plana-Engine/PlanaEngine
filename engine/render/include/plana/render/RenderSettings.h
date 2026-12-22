@@ -170,6 +170,9 @@ struct RenderAdvancedSettings {
     f32 ExposureMeteredLowFraction = 0.1f;
     f32 ExposureMeteredHighFraction = 0.9f;
     f32 ExposureCompensatedFraction = 0.5f;
+    f32 LocalExposureHighlightContrastScale = 0.8f;
+    f32 LocalExposureShadowContrastScale = 0.6f;
+    f32 LocalExposureSurroundingsFraction = 0.2f;
 
     f32 FogHistoryClampScale = 1.25f;
     u32 FogBeamShadowSegments = 8;

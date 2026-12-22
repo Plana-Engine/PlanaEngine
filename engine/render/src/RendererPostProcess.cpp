@@ -244,6 +244,63 @@ void Renderer::ImplState::AddMotionBlurPass(FrameState& F) {
     F.ResolvedHdrBindless = Targets.MotionBlurColorBindless;
 }
 
+void Renderer::ImplState::AddLocalExposurePasses(FrameState& F) {
+    const RenderAdvancedSettings& Advanced = F.PostConfig.Advanced;
+    const bool KeepsContrast =
+        Advanced.LocalExposureHighlightContrastScale >= 1.0f && Advanced.LocalExposureShadowContrastScale >= 1.0f;
+    if (F.RawVisualizationMode || !F.PostConfig.AutoExposureEnabled || KeepsContrast) {
+        return;
+    }
+
+    const RenderGraphBufferHandle RenderGraphLuminanceGrid =
+        Graph.ImportBuffer("LuminanceGrid", AutoExposure.LuminanceGridBuffer, rhi::ResourceState::Undefined);
+    F.RenderGraphExposureOffsets =
+        Graph.ImportBuffer("ExposureOffsetGrid", AutoExposure.ExposureOffsetGridBuffer, rhi::ResourceState::Undefined);
+
+    const LocalExposurePushConstants Push{
+        .HdrTextureBindless = F.ResolvedHdrBindless,
+        .ExposureBufferBindless = AutoExposure.ExposureBindless,
+        .LuminanceGridBindless = AutoExposure.LuminanceGridBindless,
+        .OffsetGridBindless = AutoExposure.ExposureOffsetGridBindless,
+        .HighlightContrastScale = Advanced.LocalExposureHighlightContrastScale,
+        .ShadowContrastScale = Advanced.LocalExposureShadowContrastScale,
+        .SurroundingsFraction = Advanced.LocalExposureSurroundingsFraction,
+        .MinExposureEv =
+            std::min(F.PostConfig.AutoExposureMinCompensationEv, F.PostConfig.AutoExposureMaxCompensationEv),
+        .MaxExposureEv = F.PostConfig.AutoExposureMaxCompensationEv,
+    };
+    Graph.AddPass(
+        "LocalExposureBuildPass",
+        [&](RenderGraph::PassBuilder& Builder) {
+            Builder.ReadTexture(F.RenderGraphResolvedHdr, rhi::ResourceState::ShaderRead);
+            Builder.ReadBuffer(F.RenderGraphExposure, rhi::ResourceState::ShaderRead);
+            Builder.WriteBuffer(RenderGraphLuminanceGrid, rhi::ResourceState::StorageReadWrite);
+        },
+        [this, Push](rhi::CommandList& PassCommand) {
+            PassCommand.BindComputePipeline(Pipelines.LocalExposureBuildPipeline);
+            PassCommand.PushComputeConstants(Pipelines.LocalExposureBuildPipeline, &Push, sizeof(Push), 0);
+            PassCommand.Dispatch(LocalExposureGridSize[0], LocalExposureGridSize[1], 1u);
+        }
+    );
+    Graph.AddPass(
+        "LocalExposureResolvePass",
+        [&](RenderGraph::PassBuilder& Builder) {
+            Builder.ReadBuffer(RenderGraphLuminanceGrid, rhi::ResourceState::ShaderRead);
+            Builder.ReadBuffer(F.RenderGraphExposure, rhi::ResourceState::ShaderRead);
+            Builder.WriteBuffer(F.RenderGraphExposureOffsets, rhi::ResourceState::StorageReadWrite);
+        },
+        [this, Push](rhi::CommandList& PassCommand) {
+            PassCommand.BindComputePipeline(Pipelines.LocalExposureResolvePipeline);
+            PassCommand.PushComputeConstants(Pipelines.LocalExposureResolvePipeline, &Push, sizeof(Push), 0);
+            PassCommand.Dispatch(
+                (LocalExposureGridSize[0] + 7u) / 8u,
+                (LocalExposureGridSize[1] + 7u) / 8u,
+                LocalExposureGridSize[2]
+            );
+        }
+    );
+}
+
 void Renderer::ImplState::AddExposureAndBloomPasses(FrameState& F) {
     u32& ViewW = F.ViewW;
     u32& ViewH = F.ViewH;
@@ -307,6 +364,7 @@ void Renderer::ImplState::AddExposureAndBloomPasses(FrameState& F) {
         }
     );
     AutoExposure.ExposureInitialized = true;
+    AddLocalExposurePasses(F);
 
     const RenderBloomSettings& BloomConfig = PostConfig.Bloom;
     if (!BloomConfig.Enabled) {
@@ -476,6 +534,7 @@ void Renderer::ImplState::AddToneMapPasses(FrameState& F) {
     const BloomChainFrame& BloomFrame = F.BloomFrame;
     const BloomChainFrame& DiffusionFrame = F.DiffusionFrame;
     const u32 BloomResultBindless = BloomFrame.ResultBindless;
+    const bool HasLocalExposure = F.RenderGraphExposureOffsets.IsValid();
     const u32 DiffusionResultBindless = DiffusionFrame.ResultBindless;
 
     const bool RunFxaa = (AaMode == AntiAliasingMode::Fxaa);
@@ -499,6 +558,9 @@ void Renderer::ImplState::AddToneMapPasses(FrameState& F) {
                 Builder.ReadTexture(DiffusionFrame.Result, rhi::ResourceState::ShaderRead);
             }
             Builder.ReadBuffer(RenderGraphExposure, rhi::ResourceState::ShaderRead);
+            if (HasLocalExposure) {
+                Builder.ReadBuffer(F.RenderGraphExposureOffsets, rhi::ResourceState::ShaderRead);
+            }
             Builder.WriteColor(RenderGraphLdrTemporary, false);
             if (FinalPassNeedsSideEffect) {
                 Builder.MarkSideEffect();
@@ -512,6 +574,7 @@ void Renderer::ImplState::AddToneMapPasses(FrameState& F) {
          DiffusionResultBindless,
          ToneCurveBindless,
          PostConfig,
+         HasLocalExposure,
          RawVisualizationMode](rhi::CommandList& PassCommand) {
             PassCommand.SetViewportAndScissor(ViewW, ViewH, false);
             PassCommand.BindGraphicsPipeline(Pipelines.ToneMapPipeline);
@@ -523,7 +586,9 @@ void Renderer::ImplState::AddToneMapPasses(FrameState& F) {
             Push.ToneMapOperator = static_cast<u32>(PostConfig.ToneMapper);
             Push.TonyLutBindless = LookTextures.TonyLutBindless;
             Push.ToneCurveBufferBindless = ToneCurveBindless;
-            Push.ManualExposureScale = RawVisualizationMode ? 1.0f : std::exp2(PostConfig.ExposureCompensationEv);
+            if (HasLocalExposure) {
+                Push.LocalExposureGridBindless = AutoExposure.ExposureOffsetGridBindless;
+            }
             Push.BloomTextureBindless = BloomResultBindless;
             Push.BloomIntensity = std::max(PostConfig.Bloom.IntensityScale, 0.0f);
             if (DiffusionResultBindless != rhi::Device::InvalidBindlessIndex) {

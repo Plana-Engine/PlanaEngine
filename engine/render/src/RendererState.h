@@ -334,6 +334,7 @@ struct Renderer::ImplState {
     void AddParticleDrawPass(FrameState& F, u32 Run, bool FirstParticlePass);
     void AddTaaAndDofPasses(FrameState& F);
     void AddMotionBlurPass(FrameState& F);
+    void AddLocalExposurePasses(FrameState& F);
     void AddExposureAndBloomPasses(FrameState& F);
     void AddBloomChainPasses(
         FrameState& F,
