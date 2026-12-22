@@ -2,7 +2,7 @@
 
 namespace plana::render {
 
-Renderer::ImplState::PrepassPipelineSet Renderer::ImplState::SelectPrepassPipelines(const FrameState& F) const {
+PrepassPipelineSet Renderer::ImplState::SelectPrepassPipelines(const FrameState& F) const {
     if (F.RunScreenReflections) {
         return PrepassPipelineSet{
             .SingleSided = Pipelines.PrepassNormalRoughnessSingleSidedPipeline,

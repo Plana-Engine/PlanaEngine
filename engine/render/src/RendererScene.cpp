@@ -253,7 +253,7 @@ bool Renderer::ImplState::ResolveObjectSlices(
     return true;
 }
 
-Renderer::ImplState::ActiveMorphRange Renderer::ImplState::AppendObjectMorphChannels(
+ActiveMorphRange Renderer::ImplState::AppendObjectMorphChannels(
     FrameState& F,
     const RenderObject& Object,
     u32 MeshMorphTargetCount
@@ -904,7 +904,7 @@ void Renderer::ImplState::ImportPbrResources(FrameState& F) {
         Shadows.ShadowArrayTexture,
         Shadows.ShadowArrayState,
         1u,
-        ImplState::MaxShadowCascades
+        MaxShadowCascades
     );
     RenderGraphGlobals =
         Graph.ImportBuffer("PbrGlobals", FrameBuffers.GlobalsBuffers[RingSlot], rhi::ResourceState::ShaderRead);
