@@ -146,7 +146,7 @@ public:
 
     [[nodiscard]] bool StepUntilCooked(u64 Count) {
         return StepUntil([&] {
-                   return Engine.Inspect()["asset_recook"]["cooked"] == core::Json(Count);
+                   return Engine.Inspect()["hot_reload"]["asset_cooking"]["cooked"] == core::Json(Count);
                }) &&
             Engine.StepFrame();
     }
@@ -212,13 +212,13 @@ TEST_CASE("A changed model and texture are cooked and swapped while the game run
     RecookSession::WriteBytes(Session.Game.Path / "materials" / "paint.tga", std::vector<u8>{1, 2, 3});
     const auto Failed = [&] {
         core::Json State;
-        CHECK(Session.Engine.InspectEngineState("asset_recook", State));
+        CHECK(Session.Engine.InspectEngineState("hot_reload", State));
         return core::Json(State["failed"]);
     };
     REQUIRE(Session.StepUntil([&] {
         return !Failed().IsEmpty();
     }));
-    CHECK(Failed()[0]["source"] == core::Json("materials/paint.tga"));
+    CHECK(Failed()[0]["path"] == core::Json("game://materials/paint.tga"));
     CHECK(core::ToCompactJsonText(Failed()[0]["error"]).contains("unknown image type"));
     CHECK(TopRed() == 90);
     Session.WritePaint(4, 30);

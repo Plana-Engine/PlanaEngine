@@ -79,6 +79,7 @@ struct Runtime::Impl {
     platform::FileWatcher Watcher;
     platform::FileWatcher ShaderWatcher;
     std::unique_ptr<AssetRecooker> Recooker;
+    std::map<std::string, std::string> ReloadFailures;
     asset::AssetManager Assets;
     world::World ActiveWorld;
     platform::InputActionMap InputActions;

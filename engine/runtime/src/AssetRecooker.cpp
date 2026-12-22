@@ -9,7 +9,6 @@
 #include <vector>
 
 #include "plana/core/ByteIo.h"
-#include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/platform/FileUtility.h"
 
@@ -138,8 +137,7 @@ AssetRecooker::AssetRecooker(std::filesystem::path InContentDirectory, core::Job
     Scan->Cooked = ReadFileStamps(ContentDirectory);
 }
 
-bool AssetRecooker::Update() {
-    const bool Cooked = FinishCook();
+std::optional<AssetRecooker::Outcome> AssetRecooker::Update() {
     if (ScanJob.IsComplete()) {
         Waiting.merge(std::exchange(Scan->ChangedSources, {}));
         if (ScanTimer.ElapsedMs() >= ScanIntervalMs) {
@@ -149,62 +147,49 @@ bool AssetRecooker::Update() {
             });
         }
     }
-    if (!Cooking.has_value() && !Waiting.empty()) {
-        StartNextCook();
-    }
-    return Cooked;
+    return Cooking.has_value() ? FinishCook() : StartNextCook();
 }
 
-bool AssetRecooker::FinishCook() {
+std::optional<AssetRecooker::Outcome> AssetRecooker::FinishCook() {
     if (!Cooking.has_value()) {
-        return false;
+        return std::nullopt;
     }
-    const std::optional<core::Result<core::Json>> Report = Cooking->TryGetReport();
+    std::optional<core::Result<core::Json>> Report = Cooking->TryGetReport();
     if (!Report.has_value()) {
-        return false;
+        return std::nullopt;
     }
     Cooking.reset();
     if (!*Report) {
-        KeepOldAsset(Report->error());
-        return false;
+        return Outcome{.Source = CookingSource, .Cooked = core::Fail(std::move(*Report).error())};
     }
     ++CookedCount;
-    FailureBySource.erase(CookingSource);
-    PLANA_LOG_INFO("Cooked the changed '{}'", CookingSource);
-    return true;
+    return Outcome{.Source = CookingSource, .Cooked = {}};
 }
 
-void AssetRecooker::KeepOldAsset(const core::Error& Problem) {
-    FailureBySource.insert_or_assign(CookingSource, Problem.Message);
-    PLANA_LOG_WARN("'{}' changed but keeps its old cooked asset: {}", CookingSource, Problem.Message);
-}
-
-void AssetRecooker::StartNextCook() {
+std::optional<AssetRecooker::Outcome> AssetRecooker::StartNextCook() {
+    if (Waiting.empty()) {
+        return std::nullopt;
+    }
     CookingSource = std::move(Waiting.extract(Waiting.begin()).value());
     const std::filesystem::path Source = ContentDirectory / platform::Utf8ToPath(CookingSource);
     const std::optional<std::string> Key = FindGameCookKey(CookingSource);
     std::error_code Error;
     if (!Key.has_value() || !std::filesystem::is_regular_file(Source, Error)) {
-        return;
+        return std::nullopt;
     }
     core::Result<CookProcess> Started = CookProcess::Start(Source, ContentDirectory / "cooked", *Key);
     if (!Started) {
-        KeepOldAsset(Started.error());
-        return;
+        return Outcome{.Source = CookingSource, .Cooked = core::Fail(std::move(Started).error())};
     }
     Cooking.emplace(std::move(*Started));
+    return std::nullopt;
 }
 
 core::Json AssetRecooker::Inspect() const {
-    core::Json Failed = core::Json::MakeArray();
-    for (const auto& [Source, Message] : FailureBySource) {
-        Failed.PushBack({{"source", Source}, {"error", Message}});
-    }
     return core::Json{
         {"cooking", Cooking.has_value() ? core::Json(CookingSource) : core::Json()},
         {"waiting", static_cast<u64>(Waiting.size())},
         {"cooked", CookedCount},
-        {"failed", std::move(Failed)},
     };
 }
 

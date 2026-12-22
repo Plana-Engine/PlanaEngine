@@ -29,7 +29,11 @@ private:
 
     [[nodiscard]] core::Json BuildToolList() const;
 
+    // Puts what the log warned about since the last answer into Answer, so the AI sees it without asking.
+    void AddNewProblems(core::Json& Answer);
+
     AgentDispatcher& Dispatcher;
+    u64 LogSequenceSeen = 0;
 };
 
 }  // namespace plana::agent

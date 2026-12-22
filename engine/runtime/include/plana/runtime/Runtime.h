@@ -2,6 +2,7 @@
 
 #include <array>
 #include <functional>
+#include <map>
 #include <memory>
 #include <optional>
 #include <span>
@@ -259,6 +260,8 @@ public:
     void SetPlaySpeed(f64 Speed) noexcept;
     [[nodiscard]] f64 GetPlaySpeed() const noexcept;
     [[nodiscard]] const core::LogHistory& GetLogHistory() const noexcept;
+    // Why each changed file still keeps its old version, by path; a file leaves once it loads.
+    [[nodiscard]] const std::map<std::string, std::string>& GetReloadFailures() const noexcept;
 
     [[nodiscard]] core::Result<void> LoadScene(std::string_view LogicalOrPhysicalPath);
     [[nodiscard]] core::Result<void> SaveScene(
@@ -397,6 +400,7 @@ private:
     void WatchShaderSources();
     void WatchAssetSources();
     void UpdateAssetRecook();
+    void ReportReload(std::string_view Kind, const std::string& Path, const core::Result<void>& Loaded);
     void RunFrameHooks(FrameHookPoint Point, const FrameContext& Context);
 
     struct FrameClock;

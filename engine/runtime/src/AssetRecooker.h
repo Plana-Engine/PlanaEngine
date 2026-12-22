@@ -1,7 +1,6 @@
 #pragma once
 
 #include <filesystem>
-#include <map>
 #include <memory>
 #include <optional>
 #include <set>
@@ -21,17 +20,21 @@ public:
     // Files as they are now count as cooked: the build cooked them.
     AssetRecooker(std::filesystem::path InContentDirectory, core::JobSystem& InJobs);
 
-    // Looks for changes from time to time and cooks one file at a time. True when a cook just ended well.
-    [[nodiscard]] bool Update();
+    struct Outcome {
+        std::string Source;
+        core::Result<void> Cooked;
+    };
+
+    // Looks for changes from time to time and cooks one file at a time. Set when a cook just ended.
+    [[nodiscard]] std::optional<Outcome> Update();
 
     [[nodiscard]] core::Json Inspect() const;
 
 private:
     struct SourceScan;
 
-    [[nodiscard]] bool FinishCook();
-    void KeepOldAsset(const core::Error& Problem);
-    void StartNextCook();
+    [[nodiscard]] std::optional<Outcome> FinishCook();
+    [[nodiscard]] std::optional<Outcome> StartNextCook();
 
     std::filesystem::path ContentDirectory;
     core::JobSystem& Jobs;
@@ -43,8 +46,6 @@ private:
     std::string CookingSource;
     std::optional<CookProcess> Cooking;
     u64 CookedCount = 0;
-    // Why each source still keeps its old cooked asset.
-    std::map<std::string, std::string> FailureBySource;
 };
 
 }  // namespace plana::runtime

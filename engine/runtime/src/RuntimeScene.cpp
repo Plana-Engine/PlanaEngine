@@ -59,6 +59,8 @@ namespace plana::runtime {
 
 namespace {
 
+constexpr std::string_view ShaderPathPrefix = "shader/";
+
 std::string NavigationPath(std::string_view Scene, const gameplay::IGameModule* Game) {
     const std::string_view Project = Game != nullptr ? Game->GetName() : std::string_view{};
     return std::format(
@@ -808,7 +810,8 @@ void Runtime::WatchShaderSources() {
     }
     std::ranges::sort(Sources);
     for (const std::filesystem::path& Source : Sources) {
-        const std::string Logical = "shader/" + std::filesystem::relative(Source, ShaderDirectory, Ec).generic_string();
+        const std::string Logical =
+            std::string(ShaderPathPrefix) + std::filesystem::relative(Source, ShaderDirectory, Ec).generic_string();
         WatchForHotReload(Self->ShaderWatcher, Logical, Source.string());
     }
     PLANA_LOG_INFO("Watching {} shader sources in '{}'", Sources.size(), ShaderDirectory.generic_string());
@@ -824,16 +827,20 @@ u32 Runtime::PollShaderHotReload() {
         return 0;
     }
     const render::ShaderReloadResult Result = Self->RendererLayer->ReloadShaders();
+    // A reload compiles every shader, so its result replaces the last one.
+    std::erase_if(Self->ReloadFailures, [](const auto& Failure) {
+        return Failure.first.starts_with(ShaderPathPrefix);
+    });
     if (!Result.Success) {
-        PLANA_LOG_WARN(
-            "Shader reload after '{}' failed; previous shaders kept:\n{}",
+        ReportReload(
+            "shader",
             Events.front().LogicalPath,
-            Result.Diagnostics
+            core::Fail(core::ErrorCode::InvalidData, Result.Diagnostics)
         );
         return 0;
     }
     ++Self->Stats.ShaderHotReloadsApplied;
-    PLANA_LOG_INFO("Live-reloaded shaders after '{}' changed", Events.front().LogicalPath);
+    ReportReload("shader", Events.front().LogicalPath, {});
     return 1;
 }
 
@@ -864,13 +871,28 @@ void Runtime::WatchAssetSources() {
 }
 
 void Runtime::UpdateAssetRecook() {
-    if (Self->Recooker == nullptr || !Self->Recooker->Update() ||
-        std::ranges::contains(Self->WatchedManifestLogicalPaths, GameAssetManifestPath)) {
+    if (Self->Recooker == nullptr) {
+        return;
+    }
+    const std::optional<AssetRecooker::Outcome> Done = Self->Recooker->Update();
+    if (!Done.has_value()) {
+        return;
+    }
+    ReportReload("asset", "game://" + Done->Source, Done->Cooked);
+    if (!Done->Cooked || std::ranges::contains(Self->WatchedManifestLogicalPaths, GameAssetManifestPath)) {
         return;
     }
     // The game's first cooked asset: no manifest was there to watch.
-    if (const core::Result<void> Loaded = LoadAssetManifest(GameAssetManifestPath); !Loaded) {
-        PLANA_LOG_WARN("The game's cooked assets do not load: {}", Loaded.error().Message);
+    ReportReload("cooked asset manifest", std::string(GameAssetManifestPath), LoadAssetManifest(GameAssetManifestPath));
+}
+
+void Runtime::ReportReload(std::string_view Kind, const std::string& Path, const core::Result<void>& Loaded) {
+    if (Loaded) {
+        Self->ReloadFailures.erase(Path);
+        PLANA_LOG_INFO("Live-reloaded {} '{}'", Kind, Path);
+    } else {
+        Self->ReloadFailures.insert_or_assign(Path, Loaded.error().Message);
+        PLANA_LOG_WARN("{} '{}' reload failed, kept the old one: {}", Kind, Path, Loaded.error().Message);
     }
 }
 
@@ -964,19 +986,17 @@ u32 Runtime::PollHotReload() {
     const bool ForceHash = (Self->Config.Mode == RuntimeMode::Headless) || Self->FullReloadRequested;
     const std::vector<platform::WatchedFileEvent> Events = Self->Watcher.PollChanges(ForceHash);
     u32 Reloaded = 0;
-    const auto Report = [&](std::string_view Kind, std::string_view Path, const core::Result<void>& Applied) {
+    const auto Report = [&](std::string_view Kind, const std::string& Path, const core::Result<void>& Applied) {
+        ReportReload(Kind, Path, Applied);
         if (Applied) {
             ++Reloaded;
             ++Self->Stats.HotReloadEventsApplied;
-            PLANA_LOG_INFO("Live-reloaded {} '{}'", Kind, Path);
-        } else {
-            PLANA_LOG_WARN("{} '{}' reload failed, kept the old one: {}", Kind, Path, Applied.error().Message);
         }
     };
     for (const platform::WatchedFileEvent& Event : Events) {
         std::optional<core::Json> ParsedText = core::Json::Parse(Event.Content);
         if (!ParsedText.has_value()) {
-            PLANA_LOG_WARN("Ignored malformed JSON in '{}'", Event.LogicalPath);
+            Report("JSON", Event.LogicalPath, core::Fail(core::ErrorCode::InvalidData, "malformed JSON"));
             continue;
         }
         const core::Json& Parsed = *ParsedText;
