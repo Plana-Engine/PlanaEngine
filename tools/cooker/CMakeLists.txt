@@ -90,8 +90,6 @@ set(_plana_showcase_glass_gltf
     "${CMAKE_SOURCE_DIR}/content/models/particle_showcase_glass/particle_showcase_glass.gltf"
 )
 set(_plana_editor_camera_gltf "${CMAKE_SOURCE_DIR}/content/models/editor_camera/editor_camera.gltf")
-set(_plana_stage_timeline_vmd "${CMAKE_SOURCE_DIR}/content/motions/stage_timeline_camera.vmd")
-set(_plana_stage_timeline_rig "${CMAKE_SOURCE_DIR}/content/motions/stage_timeline_rig.gltf")
 # Shipping games load block-compressed textures (BC7 color, BC5 normal maps: a quarter of the GPU memory). Encoding
 # takes minutes, so development builds cook RGBA8 into the shared content/cooked and shipping builds cook their own.
 if(PLANA_SHIPPING)
@@ -251,11 +249,6 @@ if(EXISTS "${_plana_default_gltf}")
             --output "${_plana_cooked_dir}"
             --prefix engine://models/editor_camera
             ${_plana_texture_compression}
-        # Stage timeline camera / light clip -> engine://motions/stage_timeline_camera.
-        COMMAND $<TARGET_FILE:plana_cooker>
-            --input "${_plana_stage_timeline_vmd}"
-            --model "${_plana_stage_timeline_rig}"
-            --output "${_plana_cooked_dir}"
         ${_plana_decal_texture_commands}
         ${_plana_particle_texture_commands}
         ${_plana_light_cookie_commands}
@@ -274,8 +267,6 @@ if(EXISTS "${_plana_default_gltf}")
             "${_plana_pbr_material_kit_gltf}"
             "${_plana_showcase_glass_gltf}"
             "${_plana_editor_camera_gltf}"
-            "${_plana_stage_timeline_vmd}"
-            "${_plana_stage_timeline_rig}"
             ${_plana_default_gltf_deps}
             ${_plana_decal_textures}
             ${_plana_particle_textures}
@@ -283,7 +274,7 @@ if(EXISTS "${_plana_default_gltf}")
             ${_plana_input_prompt_images}
             ${_plana_light_profiles}
             ${_plana_skies}
-        COMMENT "Cooking default glTF/VRM assets (pbr_test_kit, mpfb2_human, ual_mannequin, vroid_sample_a, toon_test_kit, lookdev_kit, pbr_material_kit, particle_showcase_glass, editor_camera), the stage timeline clip, particle textures, light cookies, input prompt icons, IES light profiles and HDR skies into ${_plana_cooked_dir}"
+        COMMENT "Cooking default glTF/VRM assets (pbr_test_kit, mpfb2_human, ual_mannequin, vroid_sample_a, toon_test_kit, lookdev_kit, pbr_material_kit, particle_showcase_glass, editor_camera), particle textures, light cookies, input prompt icons, IES light profiles and HDR skies into ${_plana_cooked_dir}"
         VERBATIM
     )
     add_custom_target(plana_cook_default_assets ALL

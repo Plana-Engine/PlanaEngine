@@ -7,7 +7,6 @@
 #include <iterator>
 #include <string>
 #include <string_view>
-#include <system_error>
 #include <vector>
 
 #include "TestConsoleSilence.h"
@@ -18,7 +17,6 @@
 #include "plana/cli/CliApp.h"
 #include "plana/cli/MovieWriter.h"
 #include "plana/core/Json.h"
-#include "plana/platform/Process.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/runtime/Runtime.h"
 
@@ -252,44 +250,5 @@ TEST_CASE("Offline movie output refuses a runtime without frame readback", "[cli
     REQUIRE(!cli::MovieRecorder().IsRecording());
     REQUIRE(!cli::MovieRecorder().Finish());
     REQUIRE(!cli::WriteMovie(EngineRuntime, cli::MovieWriteOptions{.Directory = Parent.Path / "none", .Frames = 0}));
-    EngineRuntime.Shutdown();
-}
-
-TEST_CASE("Offline movie of the stage timeline for review", "[cli][movie][render][audio][review_movie]") {
-    const std::string MovieRoot = platform::ReadEnvironmentVariable("PLANA_REVIEW_MOVIE_DIR");
-    if (MovieRoot.empty()) {
-        SKIP("Review movies are rendered only when PLANA_REVIEW_MOVIE_DIR collects them");
-    }
-    const test::ScopedConsoleSilence ConsoleSilence;
-    const std::filesystem::path Directory = std::filesystem::path(MovieRoot) / "stage_timeline";
-    std::error_code RemoveError;
-    std::filesystem::remove_all(Directory, RemoveError);
-
-    runtime::Runtime EngineRuntime;
-    runtime::RuntimeConfig Config{};
-    Config.InstanceName = "plana-movie-review";
-    Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Enabled;
-    Config.EnableGpuValidation = false;
-    Config.DeterministicClock = true;
-    Config.EnableFrameReadback = true;
-    Config.EnableHotReload = false;
-#if defined(PLANA_TEST_CONTENT_DIR)
-    Config.ContentRootDirectory = PLANA_TEST_CONTENT_DIR;
-#endif
-    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/stage_timeline.scene.json";
-    Config.Window.Width = 480;
-    Config.Window.Height = 270;
-    if (!EngineRuntime.Initialize(Config) || !EngineRuntime.IsGraphicsActive()) {
-        EngineRuntime.Shutdown();
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the review clip");
-    }
-    const core::Result<cli::MovieWriteSummary> Result = cli::WriteMovie(
-        EngineRuntime,
-        cli::MovieWriteOptions{.Directory = Directory, .Frames = 240, .WarmupFrames = 0}
-    );
-    INFO((Result ? std::string() : Result.error().Message));
-    REQUIRE(Result);
-    REQUIRE(Result->FramesWritten == 240u);
     EngineRuntime.Shutdown();
 }

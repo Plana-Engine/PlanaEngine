@@ -36,6 +36,8 @@ constexpr u32 HiddenBoxCount = 30u;
         Scene.Objects.push_back(MakeBox({0.0f, 0.0f, -3.0f}, {10.0f, 10.0f, 0.2f}, {0.6f, 0.6f, 0.6f, 1.0f}));
     }
     Scene.Objects.push_back(MakeBox({0.6f, -0.4f, -2.0f}, {0.3f, 0.3f, 0.3f}, {0.9f, 0.3f, 0.2f, 1.0f}));
+    Scene.Objects.push_back(MakeBox({-0.6f, -0.4f, -2.0f}, {0.3f, 0.3f, 0.3f}, {0.9f, 0.7f, 0.2f, 1.0f}));
+    Scene.Objects.back().ShadingOverride = render::RenderShadingModelOverride::Toon;
     for (u32 Index = 0; Index < HiddenBoxCount; ++Index) {
         const u32 Column = Index % 6u;
         const u32 Row = Index / 6u;
@@ -43,6 +45,9 @@ constexpr u32 HiddenBoxCount = 30u;
         const f32 Y = -1.0f + 0.5f * static_cast<f32>(Row);
         const f32 Z = -6.0f - static_cast<f32>(Index % 4u);
         Scene.Objects.push_back(MakeBox({X, Y, Z}, {0.3f, 0.3f, 0.3f}, {0.2f, 0.5f, 0.9f, 1.0f}));
+        if (Index % 2u == 0u) {
+            Scene.Objects.back().ShadingOverride = render::RenderShadingModelOverride::Toon;
+        }
     }
     return Scene;
 }

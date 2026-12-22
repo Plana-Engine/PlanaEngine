@@ -129,7 +129,3 @@ TEST_CASE(
 TEST_CASE("Offscreen capture leaves the simulation bit-identical: look-dev day", "[runtime][render][determinism]") {
     CheckCaptureLeavesSimulationIdentical({.ScenePath = "engine://scenes/lookdev_day.scene.json"});
 }
-
-TEST_CASE("Offscreen capture leaves the simulation bit-identical: stage timeline", "[runtime][render][determinism]") {
-    CheckCaptureLeavesSimulationIdentical({.ScenePath = PLANA_TEST_SCENE_DIR "/stage_timeline.scene.json"});
-}

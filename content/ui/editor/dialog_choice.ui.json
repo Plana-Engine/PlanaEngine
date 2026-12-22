@@ -1,0 +1,106 @@
+{
+  "schema_version": 5,
+  "screen": "editor_dialog_choice",
+  "entities": [
+    {
+      "name": "row",
+      "components": {
+        "Node": {
+          "flex_direction": "Row",
+          "height": "24px"
+        },
+        "Panel": {
+          "style": "row"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.style",
+              "to": "Panel.style"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "button",
+      "components": {
+        "Button": {
+          "style": "editor_item"
+        },
+        "ChildOf": {
+          "parent": "row"
+        },
+        "Node": {
+          "align_items": "Center",
+          "flex_direction": "Row",
+          "flex_grow_factor": 1,
+          "flex_shrink_factor": 1,
+          "overflow_x": "Clip",
+          "padding_left": "6px",
+          "padding_right": "12px"
+        },
+        "Panel": {
+          "style": "row"
+        },
+        "UiAction": {
+          "name": "editor.dialog_choice"
+        }
+      }
+    },
+    {
+      "name": "label",
+      "components": {
+        "ChildOf": {
+          "parent": "button"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "margin_right": "16px",
+          "min_width": "200px"
+        },
+        "Text": {
+          "key": "editor.text",
+          "style": "editor_body"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.label",
+              "to": "Text.args.text"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "value",
+      "components": {
+        "ChildOf": {
+          "parent": "button"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.text",
+          "style": "editor_muted"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.value",
+              "to": "Text.args.text"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

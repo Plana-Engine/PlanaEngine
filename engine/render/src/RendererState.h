@@ -45,7 +45,7 @@ struct Renderer::ImplState {
     rhi::SamplerHandle NearestClampSampler{};
     rhi::SamplerHandle ShadowCompareSampler{};
 
-    u64 SelectedEntityId = 0;
+    std::vector<u64> SelectedEntityIds;
 
     OcclusionCullState Occlusion{};
 
@@ -312,13 +312,12 @@ struct Renderer::ImplState {
     void ReleaseProbeGiBottomLevels();
     void AddProbeGiPasses(FrameState& F);
     void AddOpaquePass(FrameState& F);
-    void DrawWireframeOverlay(
+    void DrawIndirectView(
         rhi::CommandList& PassCommand,
-        PbrPushConstants Push,
-        u32 RingSlot,
-        u32 PbrInstanceCount,
-        u32 IndirectSliceCapacity,
-        bool IncludeOcclusionLateViews
+        const IndirectViewDraws& Draws,
+        rhi::GraphicsPipelineHandle Pipeline,
+        const PbrPushConstants& Push,
+        u32 ViewSlot
     );
     void AddOutlineAndSeeThroughPasses(FrameState& F);
     void AddVolumetricFogPasses(FrameState& F);

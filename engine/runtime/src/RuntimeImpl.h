@@ -243,6 +243,8 @@ struct Runtime::Impl {
     bool Initialized = false;
 
     void ResetAfterWorldReplacement();
+    // The scene file as SceneEditSet::ApplyTo needs it: every entity with its uuid. An empty scene for an empty path.
+    [[nodiscard]] core::Result<core::Json> SceneRootForEdits(std::string_view ScenePath, std::string_view Text) const;
 };
 
 void WatchForHotReload(platform::FileWatcher& Watcher, std::string_view LogicalPath, std::string_view PhysicalPath);

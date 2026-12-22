@@ -415,9 +415,10 @@ u32 Renderer::GetViewportBindlessTextureIndex() const noexcept {
     return Impl->ViewportCompositionMode ? Impl->Targets.ViewportColorBindless : Impl->Targets.SceneColorBindless;
 }
 
-void Renderer::SetSelectedEntityId(u64 EntityId) noexcept {
+void Renderer::SetSelectedEntityIds(std::vector<u64> EntityIds) {
     if (Impl) {
-        Impl->SelectedEntityId = EntityId;
+        std::ranges::sort(EntityIds);
+        Impl->SelectedEntityIds = std::move(EntityIds);
     }
 }
 

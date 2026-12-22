@@ -54,6 +54,10 @@ enum class ShortcutCommand : u8 {
     NewAiChat,
     ReleaseViewportFocus,
     ToggleImmersive,
+    GizmoMove,
+    GizmoRotate,
+    GizmoScale,
+    SearchCommands,
 };
 
 struct EditorShortcut {
@@ -63,6 +67,8 @@ struct EditorShortcut {
     bool Planned = false;
     bool InTextInput = false;
     bool WhileGameHasInput = false;
+    // A key that flies the viewer camera while the right mouse button is held.
+    bool FliesCamera = false;
     const char* Action = "";
 };
 
@@ -70,11 +76,14 @@ struct EditorShortcut {
 // Shortcuts window lists it. Add an Editor key here, never as a bare key check. Only rows marked
 // InTextInput work while a text box has focus, and only rows marked WhileGameHasInput while the game plays with the
 // input: every other key, function keys included, is then the game's.
-inline constexpr std::array<EditorShortcut, 24> EditorShortcuts = {{
+inline constexpr std::array<EditorShortcut, 28> EditorShortcuts = {{
     {.Command = ShortcutCommand::ShowShortcuts,
      .Chord = {.Key = platform::KeyCode::F1},
      .InTextInput = true,
      .Action = "Show / hide this window"},
+    {.Command = ShortcutCommand::SearchCommands,
+     .Chord = {.Key = platform::KeyCode::KeyP, .Ctrl = true},
+     .Action = "Search every menu command by name and run it"},
     {.Command = ShortcutCommand::RenameSelected,
      .Chord = {.Key = platform::KeyCode::F2},
      .Action = "Rename the selected entity"},
@@ -128,6 +137,18 @@ inline constexpr std::array<EditorShortcut, 24> EditorShortcuts = {{
     {.Command = ShortcutCommand::FocusSelection,
      .Chord = {.Key = platform::KeyCode::KeyF},
      .Action = "Focus: move the viewer camera to the selected entity (while paused or editing)"},
+    {.Command = ShortcutCommand::GizmoMove,
+     .Chord = {.Key = platform::KeyCode::KeyW},
+     .FliesCamera = true,
+     .Action = "Move the selected entity (hold Ctrl while dragging to snap)"},
+    {.Command = ShortcutCommand::GizmoRotate,
+     .Chord = {.Key = platform::KeyCode::KeyE},
+     .FliesCamera = true,
+     .Action = "Rotate the selected entity (hold Ctrl while dragging to snap)"},
+    {.Command = ShortcutCommand::GizmoScale,
+     .Chord = {.Key = platform::KeyCode::KeyR},
+     .FliesCamera = true,
+     .Action = "Scale the selected entity (hold Ctrl while dragging to snap)"},
     {.Command = ShortcutCommand::Undo,
      .Chord = {.Key = platform::KeyCode::KeyZ, .Ctrl = true},
      .Repeat = true,
