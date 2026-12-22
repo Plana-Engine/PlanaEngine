@@ -41,7 +41,8 @@ public:
         u32 Width = 960,
         u32 Height = 540,
         bool FrameReadback = false,
-        SampleSessionStart Start = SampleSessionStart::PlayerJoined
+        SampleSessionStart Start = SampleSessionStart::PlayerJoined,
+        bool KeepRewindKeyframes = true
     ) {
         PreviousConsole = core::Logger::IsConsoleEnabled();
         core::Logger::SetConsoleEnabled(false);
@@ -57,6 +58,7 @@ public:
 #endif
         Config.InitialScenePath = "game://scenes/third_person_sample.scene.json";
         Config.DeterministicClock = true;
+        Config.KeepRewindKeyframes = KeepRewindKeyframes;
         Config.WorkerThreads = 2;
         Config.GameModule = &Module;
         Config.Window.Width = Width;
@@ -71,8 +73,8 @@ public:
             Dispatcher.emplace(Commands, "test");
         }
     }
-    explicit ThirdPersonSampleSession(SampleSessionStart Start)
-        : ThirdPersonSampleSession(false, 960, 540, false, Start) {}
+    explicit ThirdPersonSampleSession(SampleSessionStart Start, bool KeepRewindKeyframes = true)
+        : ThirdPersonSampleSession(false, 960, 540, false, Start, KeepRewindKeyframes) {}
     ~ThirdPersonSampleSession() {
         Dispatcher.reset();
         Engine.Shutdown();

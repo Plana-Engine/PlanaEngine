@@ -73,6 +73,16 @@ struct NavigationStopRequest {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// The navigation mesh a tick plans on, for rewind keyframes; the meshes are never changed in place, so this shares
+// them.
+struct NavigationSnapshot {
+    std::vector<u8> CookedTiles;
+    std::shared_ptr<const NavigationMesh> Mesh;
+    core::WorldPosition64 Origin{};
+    u64 MeshVersion = 0;
+    bool Built = false;
+};
+
 class NavigationService {
 public:
     static constexpr std::string_view ServiceName = "NavigationService";
@@ -99,6 +109,8 @@ public:
     void BeginRebuild(const core::WorldPosition64& InOrigin, std::vector<core::Vec3> Triangles, core::JobSystem& Jobs);
     void FinishRebuild(core::JobSystem& Jobs);
     void Reset() noexcept;
+    [[nodiscard]] core::Result<NavigationSnapshot> CaptureSnapshot() const;
+    void RestoreSnapshot(const NavigationSnapshot& Snapshot);
 
 private:
     std::vector<u8> CookedTiles;

@@ -3,6 +3,7 @@ import PbrCommon;
 static const uint ShapeKindRect = 1u;
 static const uint ShapeKindSdfText = 2u;
 static const uint ShapeKindVideoRect = 3u;
+static const float SdfFieldPerTexel = 1.0 / 16.0;
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 
@@ -65,9 +66,13 @@ float4 ShadeRect(OverlayVertexOutput Input, float4 TextureColor) {
 }
 
 float4 ShadeSdfText(OverlayVertexOutput Input, float Field) {
-    const float Width = max(fwidth(Field), 1e-4);
+    float2 AtlasSize;
+    BindlessTextures[NonUniformResourceIndex(Push.BindlessTextureIndex)].GetDimensions(AtlasSize.x, AtlasSize.y);
+    // Not fwidth(Field): the field is flat along the middle of a thin stroke, which would break the stroke there.
+    const float TexelsPerPixel = length(ddx(Input.Uv) * AtlasSize);
+    const float FieldPerPixel = max(TexelsPerPixel * SdfFieldPerTexel, 1e-4);
     float4 Color = Input.Color;
-    Color.a *= saturate((Field - 0.5) / Width + 0.5);
+    Color.a *= saturate((Field - 0.5) / FieldPerPixel + 0.5);
     return Color;
 }
 
