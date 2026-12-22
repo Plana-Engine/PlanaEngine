@@ -27,6 +27,7 @@ inline constexpr u32 ReflectionProbeFaceCount = 6u;
 
 [[nodiscard]] u64 ComputeReflectionProbeCaptureKey(const RenderReflectionProbe& Probe, u64 ContentRevision) noexcept;
 
-[[nodiscard]] core::Mat4 BuildReflectionProbeFaceView(u32 Face, const core::Vec3& Eye) noexcept;
+// The view of cube map face Face (+X, -X, +Y, -Y, +Z, -Z) from Eye: reflection probe captures and point light shadows.
+[[nodiscard]] core::Mat4 BuildCubeFaceView(u32 Face, const core::Vec3& Eye) noexcept;
 
 }  // namespace plana::render

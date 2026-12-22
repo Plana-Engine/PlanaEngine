@@ -41,7 +41,7 @@ struct TwoBoneIkTarget {
 
     // Optional end-joint orientation alignment (e.g. ankle ground normal pitch/roll or hand grip).
     bool AlignEndNormal = false;
-    core::Vec3 TargetEndModelNormal{0.0f, 1.0f, 0.0f};
+    core::Vec3 TargetEndModelNormal = core::Axis::Up;
     f32 MaxEndTiltRad = 0.610865f;  // 35 deg
 
     bool OverrideEndModelRotation = false;

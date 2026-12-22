@@ -211,8 +211,7 @@ inline void ComputeCascadedShadowMatrices(
         return glm::dot(Half, Half);
     };
 
-    const core::Vec3 LightUp =
-        (std::abs(SafeSunDirection.y) < 0.98f) ? core::Vec3{0.0f, 1.0f, 0.0f} : core::Vec3{0.0f, 0.0f, 1.0f};
+    const core::Vec3 LightUp = (std::abs(SafeSunDirection.y) < 0.98f) ? core::Axis::Up : -core::Axis::Forward;
     const core::Mat4 LightBasis = glm::lookAtRH(SafeSunDirection, core::Vec3{0.0f, 0.0f, 0.0f}, LightUp);
     const glm::dmat3 LightRotationD{glm::mat3(LightBasis)};
     const glm::dvec3 CameraOriginD(Camera.WorldOrigin.X, Camera.WorldOrigin.Y, Camera.WorldOrigin.Z);

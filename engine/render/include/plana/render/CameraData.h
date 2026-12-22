@@ -12,13 +12,13 @@ namespace plana::render {
 // on the image plane of an orthographic one) and runs along Direction.
 struct ViewRay {
     core::Vec3 OriginOffset{0.0f, 0.0f, 0.0f};
-    core::Vec3 Direction{0.0f, 0.0f, -1.0f};
+    core::Vec3 Direction = core::Axis::Forward;
 };
 
 struct CameraData {
     core::WorldPosition64 WorldOrigin{0.0, 1.6, 3.6};
     core::Vec3 Forward = glm::normalize(core::Vec3{0.0f, -0.40f, -1.0f});
-    core::Vec3 Up{0.0f, 1.0f, 0.0f};
+    core::Vec3 Up = core::Axis::Up;
     bool Orthographic = false;
     f32 FovYRadians = glm::radians(55.0f);
     f32 OrthographicHeight = 10.0f;

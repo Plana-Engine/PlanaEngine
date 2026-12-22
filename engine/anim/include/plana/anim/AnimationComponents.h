@@ -137,8 +137,8 @@ struct FootPlacementRuntimeComponent {
     f32 PelvisHeightOffsetM = 0.0f;
     core::Vec3 LeftFootTargetModel{0.0f, 0.0f, 0.0f};
     core::Vec3 RightFootTargetModel{0.0f, 0.0f, 0.0f};
-    core::Vec3 LeftFootNormalModel{0.0f, 1.0f, 0.0f};
-    core::Vec3 RightFootNormalModel{0.0f, 1.0f, 0.0f};
+    core::Vec3 LeftFootNormalModel = core::Axis::Up;
+    core::Vec3 RightFootNormalModel = core::Axis::Up;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

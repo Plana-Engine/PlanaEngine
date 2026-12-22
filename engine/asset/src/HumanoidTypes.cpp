@@ -134,25 +134,6 @@ void ReadQuatWxyz(core::JsonObjectReader& Reader, std::string_view Key, core::Qu
     return Value >= 0.0f ? Value : Fallback;
 }
 
-core::Quat ShortestArcQuat(const core::Vec3& FromUnit, const core::Vec3& ToUnit) noexcept {
-    const f32 CosTheta = glm::clamp(glm::dot(FromUnit, ToUnit), -1.0f, 1.0f);
-    if (CosTheta > 0.99995f) {
-        return core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
-    }
-    if (CosTheta < -0.99995f) {
-        core::Vec3 Orthogonal = glm::cross(core::Vec3{0.0f, 0.0f, 1.0f}, FromUnit);
-        if (glm::dot(Orthogonal, Orthogonal) < 1e-6f) {
-            Orthogonal = glm::cross(core::Vec3{0.0f, 1.0f, 0.0f}, FromUnit);
-        }
-        Orthogonal = glm::normalize(Orthogonal);
-        return core::Quat{0.0f, Orthogonal.x, Orthogonal.y, Orthogonal.z};
-    }
-    const core::Vec3 Axis = glm::cross(FromUnit, ToUnit);
-    const f32 S = std::sqrt((1.0f + CosTheta) * 2.0f);
-    const f32 InverseS = 1.0f / S;
-    return glm::normalize(core::Quat{S * 0.5f, Axis.x * InverseS, Axis.y * InverseS, Axis.z * InverseS});
-}
-
 }  // namespace
 
 const char* HumanoidBoneIdToVrmName(HumanoidBoneId Bone) noexcept {
@@ -557,7 +538,7 @@ void CalibrateHumanoidTPoseRotations(std::span<const core::Mat4> BindModelMatric
         const f32 CosAngle = glm::clamp(glm::dot(RotatedSegmentDirection, IdealDirectionModel), -1.0f, 1.0f);
         core::Quat TotalSwing = AccumulatedParentSwing;
         if (CosAngle < std::cos(glm::radians(4.0f))) {
-            const core::Quat ExtraSwing = ShortestArcQuat(RotatedSegmentDirection, IdealDirectionModel);
+            const core::Quat ExtraSwing = core::ShortestArcRotation(RotatedSegmentDirection, IdealDirectionModel);
             TotalSwing = glm::normalize(ExtraSwing * AccumulatedParentSwing);
         }
         PSlot.TPoseModelRotation = glm::normalize(TotalSwing * PSlot.BindModelRotation);
@@ -574,7 +555,7 @@ void CalibrateHumanoidTPoseRotations(std::span<const core::Mat4> BindModelMatric
     const core::Quat IdentityQ{1.0f, 0.0f, 0.0f, 0.0f};
     const core::Vec3 LeftAxis = -core::Axis::Right;
     const core::Vec3 RightAxis = core::Axis::Right;
-    const core::Vec3 DownAxis{0.0f, -1.0f, 0.0f};
+    const core::Vec3 DownAxis = -core::Axis::Up;
 
     const core::Quat LUpperSwing =
         CalibrateLimbSegment(HumanoidBoneId::LeftUpperArm, HumanoidBoneId::LeftLowerArm, LeftAxis, IdentityQ);

@@ -440,7 +440,7 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
 
     F.SafeSun = (glm::dot(Impl->ActiveScene.SunDirection, Impl->ActiveScene.SunDirection) > 1e-8f)
         ? glm::normalize(Impl->ActiveScene.SunDirection)
-        : core::Vec3{0.0f, 1.0f, 0.0f};
+        : core::Axis::Up;
     F.ToonConfig = Impl->ActiveScene.Toon;
     if (!Impl->PreparePbrFrame(F)) {
         return false;

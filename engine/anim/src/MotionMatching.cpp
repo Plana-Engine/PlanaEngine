@@ -880,7 +880,7 @@ void RemoveMotionRoot(
     if (!IsValidJointIndex(HipsJoint, JointCount)) {
         return;
     }
-    const core::Quat UndoYaw = glm::angleAxis(-Root.YawRad, core::Vec3{0.0f, 1.0f, 0.0f});
+    const core::Quat UndoYaw = glm::angleAxis(-Root.YawRad, core::Axis::Up);
     const core::Mat4& Hips = ModelMatrices[static_cast<usize>(HipsJoint)];
     const core::Vec3 NewPosition = UndoYaw * (MatrixPosition(Hips) - Root.PositionM);
     const core::Quat NewRotation = UndoYaw * core::ExtractRotation(Hips);

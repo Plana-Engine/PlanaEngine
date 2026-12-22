@@ -298,7 +298,7 @@ struct IblState {
     u32 BrdfLutBindless = rhi::Device::InvalidBindlessIndex;
     bool BrdfLutBaked = false;
     bool IblDirty = true;
-    core::Vec3 BakedSunDirection{0.0f, 1.0f, 0.0f};
+    core::Vec3 BakedSunDirection = core::Axis::Up;
     core::Vec3 BakedZenith{-1.0f, -1.0f, -1.0f};
     core::Vec3 BakedHorizon{-1.0f, -1.0f, -1.0f};
     core::Vec3 BakedGround{-1.0f, -1.0f, -1.0f};
@@ -503,7 +503,7 @@ struct FrameState {
     std::vector<DebugLineGpuVertex> OverlayVertices{};
     bool HasDebugLines{false};
     bool HasOverlay{false};
-    core::Vec3 SafeSun{0.0f, 1.0f, 0.0f};
+    core::Vec3 SafeSun = core::Axis::Up;
     u32 PbrInstanceCount{0};
     u32 TotalPbrTriangles{0};
     bool HasDoubleSidedInstances{false};

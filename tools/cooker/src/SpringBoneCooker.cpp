@@ -101,7 +101,7 @@ void ReadVrm1Joint(core::JsonObjectReader& Reader, VrmRawSpringJoint& Out) {
     });
     Out.HitRadius = std::max(0.0f, Out.HitRadius);
     Out.Stiffness = std::max(0.0f, Out.Stiffness);
-    Out.GravityDirection = core::SafeNormalize(Out.GravityDirection, core::Vec3{0.0f, -1.0f, 0.0f});
+    Out.GravityDirection = core::SafeNormalize(Out.GravityDirection, -core::Axis::Up);
     Out.DragForce = std::clamp(Out.DragForce, 0.0f, 1.0f);
     Out.MaxAngleRad = std::max(0.0f, Out.MaxAngleRad);
     Out.PosePull = std::clamp(Out.PosePull, 0.0f, 1.0f);
@@ -185,7 +185,7 @@ void ReadVrm0BoneGroup(core::JsonObjectReader& Reader, Vrm0BoneGroup& Out) {
     Params.HitRadius = std::max(0.0f, Params.HitRadius);
     Params.Stiffness = std::max(0.0f, Params.Stiffness);
     Params.GravityDirection =
-        core::SafeNormalize(conventions::UnityVectorToGltf(Params.GravityDirection), core::Vec3{0.0f, -1.0f, 0.0f});
+        core::SafeNormalize(conventions::UnityVectorToGltf(Params.GravityDirection), -core::Axis::Up);
     Params.DragForce = std::clamp(Params.DragForce, 0.0f, 1.0f);
 }
 
@@ -438,8 +438,7 @@ asset::SpringBoneSetDescription BuildCookedSpringBones(
                 const auto LastU = static_cast<usize>(Destination.Joints.back().JointIndex);
                 if (Children[LastU].empty()) {
                     const asset::SkeletonJointDescription& Leaf = UnifiedSkeleton.Joints[LastU];
-                    const core::Vec3 DirectionInParent =
-                        core::SafeNormalize(Leaf.BindTranslation, core::Vec3{0.0f, -1.0f, 0.0f});
+                    const core::Vec3 DirectionInParent = core::SafeNormalize(Leaf.BindTranslation, -core::Axis::Up);
                     const core::Vec3 DirectionLocal = glm::inverse(Leaf.BindRotation) * DirectionInParent;
                     Destination.EndTailLocalOffset = DirectionLocal * Vrm0VirtualTailLengthM;
                 }

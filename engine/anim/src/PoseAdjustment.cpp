@@ -30,7 +30,7 @@ void ExtractRootMotion(
         State.RootYawBaseValid = true;
     }
     const f32 YBase = State.RootYawBaseRad;
-    const core::Vec3 UpAxis{0.0f, 1.0f, 0.0f};
+    const core::Vec3 UpAxis = core::Axis::Up;
     const auto RebaseSegment = [&](const core::Vec3& ClipDelta, f32 SegmentStartYaw) -> core::Vec3 {
         return glm::angleAxis(-core::WrapSignedRad(SegmentStartYaw - YBase), UpAxis) * ClipDelta;
     };
@@ -121,7 +121,7 @@ void ExtractRootMotion(
                 const core::Quat CurrentModelRotation =
                     glm::normalize(ParentRotation * Item.MeshRun->LocalPoses[HipsU].Rotation);
                 const core::Quat LockedModelRotation =
-                    glm::normalize(glm::angleAxis(-RelativeYaw, core::Vec3{0.0f, 1.0f, 0.0f}) * CurrentModelRotation);
+                    glm::normalize(glm::angleAxis(-RelativeYaw, core::Axis::Up) * CurrentModelRotation);
                 Item.MeshRun->LocalPoses[HipsU].Rotation =
                     glm::normalize(glm::inverse(ParentRotation) * LockedModelRotation);
             }
@@ -334,7 +334,7 @@ struct FootPlacementLeg {
     i32 Calf = -1;
     i32 Foot = -1;
     core::Vec3 TargetModel{0.0f};
-    core::Vec3 NormalModel{0.0f, 1.0f, 0.0f};
+    core::Vec3 NormalModel = core::Axis::Up;
     f32 OutwardSign = 1.0f;
 };
 
