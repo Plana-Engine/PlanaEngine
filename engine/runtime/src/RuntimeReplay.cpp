@@ -111,23 +111,16 @@ void Runtime::BeginInputRecording() {
         Recording.StartInstanceEdits = Timeline["start_instance_edits"];
     } else {
         Recording.ScenePath = Self->WatchedSceneLogicalPath;
-        Recording.StartScene = core::Json::Parse(Self->LastLoadedSceneText).value_or(core::Json());
-        if (!Recording.StartScene.IsObject()) {
-            Recording.StartScene = core::Json{
-                {"schema_version", world::SceneSerializer::CurrentSchemaVersion},
-                {"scene_name", Self->ActiveWorld.GetSceneName()},
-                {"entities", core::Json::MakeArray()},
-            };
-            if (!Self->ActiveWorld.GetRequiredGameModule().empty()) {
-                Recording.StartScene["required_game_module"] = Self->ActiveWorld.GetRequiredGameModule();
-            }
+        core::Result<core::Json> StartScene = Self->SceneRootForEdits(Recording.ScenePath, Self->LastLoadedSceneText);
+        if (!StartScene) {
+            PLANA_LOG_ERROR("Input recording starts from an empty scene: {}", StartScene.error().Message);
+            StartScene = Self->SceneRootForEdits({}, {});
         }
+        Recording.StartScene = *std::move(StartScene);
         std::vector<core::Uuid> Skipped;
         world::SceneEditSet Edits = Self->SceneEdits;
         Recording.StartInstanceEdits = world::TakeInstanceEdits(Self->ActiveWorld, Edits);
-        core::Json StartScene = Recording.StartScene;
-        Edits.ApplyTo(StartScene, Skipped);
-        Recording.StartScene = StartScene;
+        Edits.ApplyTo(Recording.StartScene, Skipped);
     }
     Recording.Tuning = core::Json::MakeObject();
     for (const world::TuningSlot& Slot : Self->ActiveWorld.GetTunings()) {
