@@ -1,0 +1,78 @@
+{
+  "schema_version": 5,
+  "screen": "editor_help_topic",
+  "entities": [
+    {
+      "name": "row",
+      "components": {
+        "Node": {
+          "flex_direction": "Row",
+          "flex_shrink_factor": 0,
+          "height": "26px"
+        },
+        "Panel": {
+          "style": "row"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.style",
+              "to": "Panel.style"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "button",
+      "components": {
+        "Button": {
+          "style": "editor_item"
+        },
+        "ChildOf": {
+          "parent": "row"
+        },
+        "Node": {
+          "align_items": "Center",
+          "flex_shrink_factor": 1,
+          "justify_content": "FlexStart",
+          "flex_grow_factor": 1,
+          "overflow_x": "Clip",
+          "padding_left": "8px"
+        },
+        "Panel": {
+          "style": "row"
+        },
+        "UiAction": {
+          "name": "editor.help_topic"
+        }
+      }
+    },
+    {
+      "name": "label",
+      "components": {
+        "ChildOf": {
+          "parent": "button"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.text",
+          "style": "editor_body"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.label",
+              "to": "Text.args.text"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

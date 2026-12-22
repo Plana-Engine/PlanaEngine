@@ -235,6 +235,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **키 바인딩**: 엔진은 자유 카메라(`FreeCamera`)와 UI(`Ui`) 키만 정하고, 게임 키는 게임이 `game://config/input_bindings.json`에 적습니다.
   엔진 동작 이름은 `fly_`·`ui_`로 시작해 게임 동작 이름과 겹치지 않습니다.
   Editor에서 플레이 중 게임 화면이 입력을 잡고 있으면 `Esc`와 `F1`~`F12`까지 모두 게임 키이고, Editor는 `Shortcuts.h`의 `WhileGameHasInput` 키만 받습니다.
+  Editor 키의 처음 값은 `Shortcuts.h` 표 하나이고, 사람이 바꾼 키는 `EditorKeymap`이 들고 있어 코드와 화면은 늘 거기서 읽습니다.
   화면의 키 안내는 문구에 키 이름을 적지 않고 `InputPrompt` 노드(액션 이름)로 그립니다.
 - **플레이어 설정**: 설정 화면에서 고르는 값은 세이브·튜닝과 따로 `save://settings.json`에 있고 요청으로만 바꿉니다.
   그래픽 품질은 `render` 튜닝을 고치지 않고 그 위에 상한만 씌웁니다.
@@ -270,6 +271,9 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **되감기와 리플레이** (`sim_rewind`, `replay_play`): 스냅샷 없이 기록한 입력을 씬 시작부터 다시 돌립니다.
   그래서 시뮬레이션에 들어오는 튜닝 변경과 요청은 모두 기록되는 길(`Runtime`)로만 넣습니다.
   중간 키프레임의 바탕은 `World::CaptureSnapshot`/`RestoreSnapshot`이고, 엔티티 할당 상태·컴포넌트 풀·복사할 수 있는 리소스·요청 큐를 통째로 되돌립니다; 서비스의 상태는 그 모듈이 따로 저장합니다.
+- **Editor Preferences**: 사람마다 다른 Editor 설정(단축키)은 사용자 데이터 폴더의 `editor_preferences.json`에 있고 프로젝트와 git에는 들어가지 않습니다.
+  게임 결과를 바꾸는 값은 여기에 두지 않습니다.
+- **엔진 도움말**: 내용은 [help.md](../content/ui/editor/help.md) 하나이고, 단축키는 글자로 적지 않고 `{keys:save_scene}`처럼 `Shortcuts.h`의 이름으로 적어 바꾼 키가 그대로 나옵니다.
 - **Editor의 상한선**: 손으로 만드는 UI는 리플렉션 Inspector, 튜닝 슬라이더, 진단, 피킹·기즈모·스냅, 복제·삭제, Content Browser, 되돌리기까지입니다.
   컴포넌트별 패널, 종류별 프리뷰, 지형·스플라인·노드 그래프·시퀀서 편집 UI는 두지 않습니다: AI가 텍스트로 더 잘하고 명령 대칭을 깨기 쉽습니다.
   Editor는 게임·출시 빌드에서 빠지고(`PLANA_BUILD_EDITOR`), 엔진은 Editor 없이 빌드됩니다.

@@ -977,23 +977,6 @@ TEST_CASE("plana::editor files dropped on the window open the Import dialog one 
     CHECK_FALSE(std::filesystem::exists(GameRoot.Path / "models"));
 }
 
-TEST_CASE("plana::editor Shortcuts window lists the keys and closes with its button", "[editor][shell]") {
-    ShellTestEditor Test;
-    if (!Test.Started) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
-    }
-    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
-    test::PressKey(Test.Engine.GetPlatform(), platform::KeyCode::F1);
-    REQUIRE(Test.Engine.StepFrames(3) == 3);
-    REQUIRE(Test.Session.IsShortcutsWindowOpen());
-    CHECK(Test.Node("shortcuts_rows").SizePixels.y > 100.0f);
-
-    Test.Click(ShellTestEditor::Center(Test.Node("shortcuts_close")));
-    REQUIRE(Test.Engine.StepFrames(2) == 2);
-    CHECK_FALSE(Test.Session.IsShortcutsWindowOpen());
-    CHECK_FALSE(Test.Session.FindShellNode("shortcuts_window").has_value());
-}
-
 TEST_CASE("plana::editor Profiler graph fits recent bars to its width and picks recent frames", "[editor][shell]") {
     ShellTestEditor Test;
     if (!Test.Started) {
