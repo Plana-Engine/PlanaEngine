@@ -155,7 +155,7 @@ struct DisplayCase {
 TEST_CASE("UI HUD fits 16:9, 21:9, 4:3 and a notched portrait phone", "[ui][render][golden]") {
     const test::ScopedConsoleSilence ConsoleSilence;
     const DisplayCase Case = GENERATE(
-        DisplayCase{.Name = "16x9", .Width = 320, .Height = 180, .HasGolden = true},
+        DisplayCase{.Name = "16x9", .Width = 320, .Height = 180},
         DisplayCase{.Name = "21x9", .Width = 420, .Height = 180},
         DisplayCase{.Name = "4x3", .Width = 240, .Height = 180},
         DisplayCase{

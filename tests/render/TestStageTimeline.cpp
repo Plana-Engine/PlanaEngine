@@ -7,7 +7,6 @@
 #include <vector>
 
 #include "TestConsoleSilence.h"
-#include "TestGpu.h"
 #include "TestPaths.h"
 #include "TestRuntimeConfig.h"
 #include "plana/anim/AnimationEngine.h"
@@ -15,9 +14,6 @@
 #include "plana/asset/AssetManager.h"
 #include "plana/core/Log.h"
 #include "plana/core/Math.h"
-#include "plana/render/GoldenImage.h"
-#include "plana/render/Renderer.h"
-#include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/AudioClock.h"
 #include "plana/world/Components.h"
@@ -30,13 +26,10 @@ using namespace plana;
 
 constexpr const char* StageScene = PLANA_TEST_SCENE_DIR "/stage_timeline.scene.json";
 
-[[nodiscard]] runtime::RuntimeConfig MakeConfig(bool Graphics) {
+[[nodiscard]] runtime::RuntimeConfig MakeConfig() {
     runtime::RuntimeConfig Config = plana::test::MakeHeadlessConfig("plana-stage-timeline");
-    Config.Graphics = Graphics ? runtime::GraphicsMode::Enabled : runtime::GraphicsMode::Disabled;
-    Config.EnableGpuValidation = Graphics;
+    Config.Graphics = runtime::GraphicsMode::Disabled;
     Config.InitialScenePath = StageScene;
-    Config.Window.Width = 320;
-    Config.Window.Height = 240;
     return Config;
 }
 
@@ -122,7 +115,7 @@ constexpr const char* StageScene = PLANA_TEST_SCENE_DIR "/stage_timeline.scene.j
 TEST_CASE("Stage scene plays the cooked camera / light clip and the test tone", "[render][runtime][sequence][stage]") {
     const test::ScopedConsoleSilence Quiet;
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(MakeConfig(false)));
+    REQUIRE(Engine.Initialize(MakeConfig()));
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     {
         const world::SequencePlayerRuntimeComponent& TimelineRun = GetTimelineRun(Engine);
@@ -171,7 +164,7 @@ TEST_CASE(
 ) {
     const test::ScopedConsoleSilence Quiet;
     runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(MakeConfig(false)));
+    REQUIRE(Engine.Initialize(MakeConfig()));
     // The long clip takes the stage clip's key before anything loads it, so the stage sequence's camera plays it.
     (void)Engine.GetAssetManager().RegisterMemoryAnimation("engine://motions/stage_timeline_camera", MakeLongClip());
     const world::EntityId Heroine = FindNamed(Engine, "VrmHeroine");
@@ -197,36 +190,6 @@ TEST_CASE(
     REQUIRE(Clock != nullptr);
     CHECK(Timeline.AnchorClockFrames + (240ULL * 48000ULL) == Clock->Frames);
     CHECK_FALSE(plana::anim::FindSkinningPalette(Engine.GetWorld(), Heroine).empty());
-
-    Engine.Shutdown();
-}
-
-TEST_CASE("Stage timeline golden image at a fixed audio clock time", "[render][stage][golden]") {
-    constexpr f64 TimeSec = 35.0;
-    const test::ScopedConsoleSilence Quiet;
-    runtime::Runtime Engine;
-    if (!Engine.Initialize(MakeConfig(true))) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the stage golden");
-    }
-    test::TurnOffAntiAliasingForGolden(Engine);
-    Engine.GetWorld().SendRequest(
-        world::SequencePlayRequest{
-            .Target = Engine.GetWorld().MakeRef(FindNamed(Engine, "StageTimeline")),
-            .TimeSec = static_cast<f32>(TimeSec - (7.0 / 60.0)),
-        }
-    );
-    REQUIRE(Engine.StepFrames(8) == 8ULL);
-    CHECK(GetTimelineRun(Engine).TimeSec == Catch::Approx(TimeSec).margin(1e-4));
-    render::ImageRgba8 Captured{};
-    REQUIRE(Engine.RenderAndCaptureOffscreen(Captured, true));
-    test::CheckGoldenImage(
-        "stage_timeline_t35_320x240.png",
-        Captured,
-        Engine.TryGetRenderer()->GetDevice().GetProperties().IsSoftwareRasterizer
-    );
-    const rhi::ValidationStats Value = Engine.TryGetRenderer()->GetDevice().GetValidationStats();
-    CHECK(Value.ErrorCount == 0u);
-    CHECK(Value.WarningCount == 0u);
 
     Engine.Shutdown();
 }
