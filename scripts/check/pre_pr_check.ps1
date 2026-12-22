@@ -35,8 +35,8 @@
                    Lavapipe, which renders the golden images CI compares
      10. coverage  only with -Linux: in WSL, the tests run at least 80% of the changed engine/tools/games lines
                    (scripts/ci/coverage.sh, CI's Linux headless-debug build job)
-     11. mutation  only with -Mutation (SKIP otherwise: it takes long, and CI's Mutation job runs it on every pull
-                   request): in WSL, the tests notice at least 60% of the mutants Mull plants on the changed lines
+     11. mutation  only with -Mutation (SKIP otherwise: it takes long; CI's nightly Mutation job reports the day's
+                   changes): in WSL, the tests notice at least 60% of the mutants Mull plants on the changed lines
                    (scripts/ci/mutation_changed_lines.py, CI's Mutation job)
     A docs-only change (every changed file under docs/ or a .md file, CI's rule in .github/workflows/ci.yml `changes`)
     stops after step 4 with what CI runs for it, the repository checks (cmake/Check*.cmake), plus the windows-debug
@@ -205,7 +205,7 @@ try {
     $LinuxSkip = "CI's Linux build job runs it; -Linux runs it here"
     $MutationProcess = $null
     if (-not $Mutation) {
-        $MutationSkip = "CI's Mutation job runs it; -Mutation runs it here"
+        $MutationSkip = "CI's nightly Mutation job reports it; -Mutation runs it here"
     } elseif (-not (Test-WslDistro $PlanaWslDistros.mutation.Name)) {
         $MutationSkip = "no WSL distro $($PlanaWslDistros.mutation.Name); $SetupHint"
     } else {
