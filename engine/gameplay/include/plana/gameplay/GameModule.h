@@ -278,7 +278,7 @@ public:
 
     template <world::ReflectableComponent ComponentType>
     void RegisterComponent() {
-        (void)Target.RegisterComponent<ComponentType>();
+        Target.RegisterComponent<ComponentType>();
     }
     template <world::GameResource ResourceType>
     void RegisterGameResource() {

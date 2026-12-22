@@ -746,7 +746,7 @@ bool PhysicsWorld::ActivateRagdoll(
         }
     }
 
-    (void)Settings->Stabilize();
+    Settings->Stabilize();
     Settings->CalculateBodyIndexToConstraintIndex();
     Settings->CalculateConstraintIndexToBodyIdxPair();
 

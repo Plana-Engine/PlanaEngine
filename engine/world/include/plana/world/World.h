@@ -64,7 +64,7 @@ public:
                     .Type = &ComponentType::DescribeType(),
                     .Adds = true,
                     .Apply = [Entity, Stored = std::move(Value)](auto& Target) {
-                        (void)Target.template AddOrReplaceComponent<ComponentType>(Entity, Stored);
+                        Target.template AddOrReplaceComponent<ComponentType>(Entity, Stored);
                     },
                 }
             );
@@ -474,7 +474,7 @@ public:
 
     template <ReflectableRequest RequestType>
     void RegisterRequest() {
-        (void)GetEventQueue<RequestType>();
+        GetEventQueue<RequestType>();
     }
 
     template <ReflectableRequest RequestType>
@@ -501,7 +501,7 @@ public:
 
     template <ReflectableMessage MessageType>
     void RegisterMessage() {
-        (void)GetEventQueue<MessageType>();
+        GetEventQueue<MessageType>();
     }
 
     template <ReflectableMessage MessageType>
@@ -693,7 +693,7 @@ private:
         usize InputPool = 0;
         if constexpr (RuntimeComponent<ComponentType>) {
             using InputType = typename ComponentType::RuntimeOf;
-            (void)RegisterComponent<InputType>();
+            RegisterComponent<InputType>();
             InputPool = PoolsByName.at(ComponentNameId<InputType>());
         }
         auto PoolPtr = std::make_unique<ComponentPool<ComponentType>>(Descriptor);
@@ -758,7 +758,7 @@ private:
             Function(Entity, Components...);
             return false;
         };
-        (void)FindIn<ComponentTypes...>(Owner, Visit);
+        FindIn<ComponentTypes...>(Owner, Visit);
     }
 
     template <ReflectableComponent... ComponentTypes, typename WorldType, typename PredicateType>

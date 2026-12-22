@@ -36,7 +36,7 @@ TEST_CASE(
         SimWorld.AddOrReplace<physics::ColliderComponent>(Entity).HalfExtentsM = HalfExtents;
         return Entity;
     };
-    (void)SpawnBox("Floor", {0.0, -0.1, 0.0}, {5.0f, 0.1f, 5.0f});
+    SpawnBox("Floor", {0.0, -0.1, 0.0}, {5.0f, 0.1f, 5.0f});
     const world::EntityId Wall = SpawnBox("Wall", {0.0, 0.0, -1.0}, {0.25f, 1.0f, 4.0f});
     SimWorld.Get<physics::ColliderComponent>(Wall).LocalOffsetM = {0.0f, 1.0f, 0.0f};
     const world::EntityId Ramp = SpawnBox("Ramp", {-4.0, 0.2, -4.0}, {0.5f, 0.5f, 0.5f});

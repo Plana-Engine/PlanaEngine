@@ -335,7 +335,7 @@ core::Result<AudioStreamHandle> AudioEngine::OpenStreamFromPcm(
 }
 
 void AudioEngine::CloseStream(AudioStreamHandle Stream) {
-    (void)Self->Streams.erase(Stream.Value);
+    Self->Streams.erase(Stream.Value);
 }
 
 bool AudioEngine::Play(AudioStreamHandle Stream, u64 DelayFrames) {
@@ -566,7 +566,7 @@ namespace {
 void DeviceDataCallback(ma_device* Device, void* Output, const void*, ma_uint32 FrameCount) {
     auto* const Engine = static_cast<AudioEngine*>(Device->pUserData);
     const usize Samples = static_cast<usize>(FrameCount) * Device->playback.channels;
-    (void)Engine->PullOutputFrames(FrameCount, std::span<f32>(static_cast<f32*>(Output), Samples));
+    Engine->PullOutputFrames(FrameCount, std::span<f32>(static_cast<f32*>(Output), Samples));
 }
 
 }  // namespace
@@ -592,7 +592,7 @@ core::Result<void> AudioEngine::StartDevice(u32 RingFrames, u32 PrefillFrames) {
         static_cast<usize>(std::min(PrefillFrames, RingFrames)) * Self->Config.Channels,
         0.0f
     );
-    (void)Self->Ring.Write(Silence, PrefillFrames);
+    Self->Ring.Write(Silence, PrefillFrames);
     ma_device_config DeviceConfig = ma_device_config_init(ma_device_type_playback);
     DeviceConfig.playback.format = ma_format_f32;
     DeviceConfig.playback.channels = Self->Config.Channels;

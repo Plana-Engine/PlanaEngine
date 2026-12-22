@@ -222,7 +222,7 @@ TEST_CASE("Third Person Sample: slope station frames for review", "[third_person
         render::ImageRgba8 Image;
         REQUIRE(Session.Engine.RenderAndCaptureOffscreen(Image, true));
         CHECK_FALSE(Image.Pixels.empty());
-        (void)test::SaveTestImage(std::format("third_person_slopes_{}", Shot.Name), Image);
+        test::SaveTestImage(std::format("third_person_slopes_{}", Shot.Name), Image);
     }
     CHECK(Session.Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
 }

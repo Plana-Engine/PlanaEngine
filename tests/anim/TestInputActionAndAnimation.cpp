@@ -528,7 +528,7 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
             CHECK(std::isfinite(Joint.Rotation.w));
         }
 
-        (void)Assets.CollectUnreferenced();
+        Assets.CollectUnreferenced();
     }
 
     world::World World;

@@ -292,7 +292,7 @@ TEST_CASE(
         );
         const world::EntityId Crate = Session.Engine.GetWorld().FindEntityByName("Crate1");
         REQUIRE(Crate.IsValid());
-        (void)Invoke(
+        Invoke(
             Dispatcher,
             "entity_patch",
             {{"uuid", test::UuidOfNamed(Session.Engine.GetWorld(), "Crate1")},
@@ -357,13 +357,13 @@ TEST_CASE(
         REQUIRE(Session.Engine.StepFrame());
         CHECK(Invoke(Dispatcher, "replay_inspect", core::Json::MakeObject())["tick"] == Frames - 29u);
         Session.Engine.SetSimulationPaused(false);
-        (void)Session.Engine.StepFrames(40);
+        Session.Engine.StepFrames(40);
         const core::Json Finished = Invoke(Dispatcher, "replay_inspect", core::Json::MakeObject());
         CHECK(Finished["phase"] == "finished");
         CHECK(Finished["result"]["matches"] == true);
 
         Session.Engine.SetSimulationPaused(false);
-        (void)Invoke(Dispatcher, "replay_play", {{"path", File.Logical}});
+        Invoke(Dispatcher, "replay_play", {{"path", File.Logical}});
         CHECK(Invoke(Dispatcher, "replay_stop", core::Json::MakeObject())["stopped"] == true);
         CHECK_FALSE(Session.Engine.IsReplayActive());
         CHECK(Invoke(Dispatcher, "replay_inspect", core::Json::MakeObject())["phase"] == "stopped");

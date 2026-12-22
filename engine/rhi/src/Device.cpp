@@ -896,7 +896,7 @@ void Device::Shutdown() {
 
     if (Impl->LogicalDevice != VK_NULL_HANDLE) {
         (void)vkDeviceWaitIdle(Impl->LogicalDevice);
-        (void)FlushDeferredGarbage(*Impl, UINT64_MAX, true);
+        FlushDeferredGarbage(*Impl, UINT64_MAX, true);
     }
 
     for (AccelerationStructureSlot& Slot : Impl->AccelerationStructures) {

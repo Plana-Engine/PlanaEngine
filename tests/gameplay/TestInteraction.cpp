@@ -424,7 +424,7 @@ TEST_CASE(
     );
     WorldRef.AddOrReplace<physics::ColliderComponent>(Wall).HalfExtentsM = core::Vec3{1.5f, 1.5f, 0.1f};
 
-    (void)SpawnItem("BehindWall", core::Uuid{1, 1}, core::WorldPosition64{0.0, 1.0, 1.2});
+    SpawnItem("BehindWall", core::Uuid{1, 1}, core::WorldPosition64{0.0, 1.0, 1.2});
     const world::EntityId HigherUuidItem =
         SpawnItem("HigherUuid", core::Uuid{9, 0}, core::WorldPosition64{-1.0, 1.0, -1.5});
     const world::EntityId LowerUuidItem =

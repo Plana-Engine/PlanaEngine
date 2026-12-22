@@ -81,7 +81,7 @@ EntityId World::SpawnAtRuntime(const runtime::RuntimeWriteKey&, std::string_view
     if (!Entity.IsValid()) {
         return Entity;
     }
-    (void)AddOrReplaceComponent<RuntimeSpawnedComponent>(Entity);
+    AddOrReplaceComponent<RuntimeSpawnedComponent>(Entity);
     return Entity;
 }
 
@@ -558,10 +558,10 @@ void World::ApplyCommands() {
                 continue;
             }
             const EntityId Root = FindEntityByUuid(Spawn.RootUuid);
-            (void)AddOrReplaceComponent<RuntimeSpawnedComponent>(Root);
+            AddOrReplaceComponent<RuntimeSpawnedComponent>(Root);
             for (const core::Uuid& Member : ListPrefabInstanceMembers(*this, Root)) {
                 if (const EntityId MemberEntity = FindEntityByUuid(Member); MemberEntity.IsValid()) {
-                    (void)AddOrReplaceComponent<RuntimeSpawnedComponent>(MemberEntity);
+                    AddOrReplaceComponent<RuntimeSpawnedComponent>(MemberEntity);
                 }
             }
         }
@@ -896,7 +896,7 @@ void World::MatchRuntimeFollowers(usize InputPool, EntityId Entity) {
     const bool HasInput = Pools[InputPool]->Contains(Entity);
     for (const usize RuntimePool : RuntimeFollowers[InputPool]) {
         if (HasInput) {
-            (void)Pools[RuntimePool]->EmplaceDefault(Entity);
+            Pools[RuntimePool]->EmplaceDefault(Entity);
         } else {
             (void)Pools[RuntimePool]->Remove(Entity);
         }
@@ -907,7 +907,7 @@ void World::AddRuntimeFollower(usize InputPool, usize RuntimePool) {
     RuntimeFollowers[InputPool].push_back(RuntimePool);
     const std::span<const EntityId> Holders = Pools[InputPool]->GetDenseEntities();
     for (const EntityId Entity : std::vector<EntityId>(Holders.begin(), Holders.end())) {
-        (void)Pools[RuntimePool]->EmplaceDefault(Entity);
+        Pools[RuntimePool]->EmplaceDefault(Entity);
     }
 }
 

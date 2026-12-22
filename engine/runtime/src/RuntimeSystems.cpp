@@ -47,7 +47,7 @@
 namespace plana::runtime {
 
 core::Result<void> Runtime::RegisterEngineSystems() {
-    (void)Self->Systems.RemoveSystemsWithPrefix("");
+    Self->Systems.RemoveSystemsWithPrefix("");
     std::optional<core::Error> FirstFailure;
     gameplay::IGameModule* const Module = Self->Config.GameModule;
 

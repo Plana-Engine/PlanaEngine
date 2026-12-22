@@ -148,7 +148,7 @@ bool Device::ImmediateSubmit(const std::function<void(CommandList&)>& RecordFunc
 
     const bool WaitOk =
         vkWaitForFences(Impl->LogicalDevice, 1, &Impl->ImmediateFence, VK_TRUE, UINT64_MAX) == VK_SUCCESS;
-    (void)CollectGarbage();
+    CollectGarbage();
     return WaitOk;
 }
 
@@ -181,7 +181,7 @@ bool Device::BeginFrame(CommandList& OutCommand) {
     }
 
     HarvestFrameTimestamps(*Impl, Frame);
-    (void)CollectGarbage();
+    CollectGarbage();
 
     Impl->SwapchainImageAcquired = false;
     if (Impl->Swapchain != VK_NULL_HANDLE) {
@@ -391,7 +391,7 @@ void Device::WaitIdle() {
         ++Impl->WaitIdleCount;
         (void)vkDeviceWaitIdle(Impl->LogicalDevice);
         HarvestFrameTimestamps(*Impl, Impl->Frames[Impl->LastSubmittedFrameSlot]);
-        (void)CollectGarbage();
+        CollectGarbage();
     }
 }
 

@@ -76,8 +76,8 @@ TEST_CASE("Motion blur smears moving objects and leaves a still frame untouched"
 
     const render::ImageRgba8 MovingSharp = RenderCube(TargetRenderer, false, -0.25);
     const render::ImageRgba8 MovingBlurred = RenderCube(TargetRenderer, true, -0.25);
-    (void)test::SaveTestImage("motion_blur_before", MovingSharp);
-    (void)test::SaveTestImage("motion_blur_after", MovingBlurred);
+    test::SaveTestImage("motion_blur_before", MovingSharp);
+    test::SaveTestImage("motion_blur_after", MovingBlurred);
     const render::ImageDiffResult MovingDiff = render::CompareGoldenImage(MovingBlurred, MovingSharp);
     INFO("Moving RMSE=" << MovingDiff.Rmse << " MaxDelta=" << static_cast<i32>(MovingDiff.MaxChannelDelta));
     CHECK(MovingDiff.Rmse > 0.002);

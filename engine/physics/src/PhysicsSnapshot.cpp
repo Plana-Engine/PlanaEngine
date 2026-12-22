@@ -114,7 +114,7 @@ void PutCharacterBack(
 ) {
     JPH::CharacterVirtual& Character = *Live.Character;
     if (Character.GetShape() != Saved.Shape.GetPtr()) {
-        (void)Character.SetShape(
+        Character.SetShape(
             Saved.Shape.GetPtr(),
             FLT_MAX,
             JPH::BroadPhaseLayerFilter{},

@@ -329,7 +329,7 @@ core::Json CaptureMaterialOverrides(const runtime::Runtime& SourceRuntime) {
 }
 
 core::Result<void> RestoreMaterialOverrides(runtime::Runtime& TargetRuntime, const core::Json& Overrides) {
-    (void)ResetMaterialOverrides(TargetRuntime, {});
+    ResetMaterialOverrides(TargetRuntime, {});
     if (!Overrides.IsObject()) {
         return core::Fail(core::ErrorCode::InvalidData, "material overrides must be a JSON object");
     }

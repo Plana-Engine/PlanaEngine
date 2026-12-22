@@ -672,7 +672,7 @@ TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A
     const i32 JSpine2 = PushMpfbJoint("spine_02", JSpine1, {0.0f, 0.14f, 0.0f});
     const i32 JSpine3 = PushMpfbJoint("spine_03", JSpine2, {0.0f, 0.14f, 0.0f});
     const i32 JNeck = PushMpfbJoint("neck_01", JSpine3, {0.0f, 0.14f, 0.0f});
-    (void)PushMpfbJoint("head", JNeck, {0.0f, 0.10f, 0.0f});
+    PushMpfbJoint("head", JNeck, {0.0f, 0.10f, 0.0f});
 
     const i32 JClavicleL = PushMpfbJoint("clavicle_l", JSpine3, {0.06f, 0.10f, 0.0f});
     const i32 JUpArmL = PushMpfbJoint("upperarm_l", JClavicleL, {0.12f, 0.0f, 0.0f});
@@ -686,11 +686,11 @@ TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A
     const i32 JThighL = PushMpfbJoint("thigh_l", JPelvis, {0.10f, -0.05f, 0.0f});
     const i32 JCalfL = PushMpfbJoint("calf_l", JThighL, {0.0f, -0.44f, 0.0f});
     const i32 JFootL = PushMpfbJoint("foot_l", JCalfL, {0.0f, -0.42f, 0.0f});
-    (void)PushMpfbJoint("ball_l", JFootL, {0.0f, -0.04f, 0.10f});
+    PushMpfbJoint("ball_l", JFootL, {0.0f, -0.04f, 0.10f});
     const i32 JThighR = PushMpfbJoint("thigh_r", JPelvis, {-0.10f, -0.05f, 0.0f});
     const i32 JCalfR = PushMpfbJoint("calf_r", JThighR, {0.0f, -0.44f, 0.0f});
     const i32 JFootR = PushMpfbJoint("foot_r", JCalfR, {0.0f, -0.42f, 0.0f});
-    (void)PushMpfbJoint("ball_r", JFootR, {0.0f, -0.04f, 0.10f});
+    PushMpfbJoint("ball_r", JFootR, {0.0f, -0.04f, 0.10f});
 
     for (const char* Finger : {"thumb", "index", "middle", "ring", "pinky"}) {
         for (const char* Side : {"l", "r"}) {
@@ -700,7 +700,7 @@ TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A
             const std::string B3 = std::string(Finger) + "_03_" + Side;
             const i32 P1 = PushMpfbJoint(B1.c_str(), HandParent, {0.02f, 0.0f, 0.0f});
             const i32 P2 = PushMpfbJoint(B2.c_str(), P1, {0.02f, 0.0f, 0.0f});
-            (void)PushMpfbJoint(B3.c_str(), P2, {0.02f, 0.0f, 0.0f});
+            PushMpfbJoint(B3.c_str(), P2, {0.02f, 0.0f, 0.0f});
         }
     }
 

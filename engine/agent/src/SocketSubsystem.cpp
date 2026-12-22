@@ -35,7 +35,7 @@ void ReleaseSocketSubsystem() {
     if (SocketSubsystemUsers > 0) {
         --SocketSubsystemUsers;
         if (SocketSubsystemUsers == 0) {
-            (void)WSACleanup();
+            WSACleanup();
         }
     }
 }

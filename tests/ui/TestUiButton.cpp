@@ -258,7 +258,7 @@ TEST_CASE("A click is a press and a release on the same button, and it asks for 
     CHECK(Release.Actions == std::vector<ui::UiRequestedAction>{{"menu.resume"_id}});
     CHECK(Test.InteractionOf("resume") == ui::UiInteraction::Hovered);
     CHECK_FALSE(Test.Focused().IsValid());
-    (void)Test.Pointer(OnNothing, false, false, false);
+    Test.Pointer(OnNothing, false, false, false);
     Test.Update();
     CHECK(Test.PanelStyleOf("resume") == "button"_id);
 
@@ -316,9 +316,9 @@ TEST_CASE(
     (void)Test.Ui.HandleInput(ui::UiInput{.UpPressed = true});
     CHECK(Test.Focused() == Test.Find("resume"));
 
-    (void)Test.Pointer(OnNothing, false, false, false);
+    Test.Pointer(OnNothing, false, false, false);
     CHECK(Test.Focused() == Test.Find("resume"));
-    (void)Test.Pointer(OnQuit, false, false, false);
+    Test.Pointer(OnQuit, false, false, false);
     CHECK_FALSE(Test.Focused().IsValid());
     Test.Update();
     CHECK(Test.PanelStyleOf("resume") == "button"_id);
@@ -326,7 +326,7 @@ TEST_CASE(
 
     (void)Test.Ui.HandleInput(ui::UiInput{.UpPressed = true});
     CHECK(Test.Focused() == Test.Find("resume"));
-    (void)Test.Pointer(OnQuit, true, true, false);
+    Test.Pointer(OnQuit, true, true, false);
     CHECK_FALSE(Test.Focused().IsValid());
 
     CHECK(
@@ -345,7 +345,7 @@ TEST_CASE("A button's text children show its look's text style", "[ui][button]")
     Test.Update();
     const world::EntityId Label = Test.Find("resume_label");
     CHECK(Test.Ui.GetWorld().Get<ui::TextComponent>(Label).Style == "button"_id);
-    (void)Test.Pointer(OnResume, false, false, false);
+    Test.Pointer(OnResume, false, false, false);
     Test.Update();
     CHECK(Test.Ui.GetWorld().Get<ui::TextComponent>(Label).Style == "title"_id);
 }

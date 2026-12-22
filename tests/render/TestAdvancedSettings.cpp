@@ -108,7 +108,7 @@ TEST_CASE("Advanced render tuning changes the picture live and its defaults brin
         const render::ImageRgba8 Before = CaptureWith(core::Json{{"tone_mapper", Value.ToneMapper}});
         const render::ImageRgba8 Changed = CaptureWith(core::Json{{Value.Key, Value.Changed}});
         const render::ImageRgba8 After = CaptureWith(core::Json{{Value.Key, Value.Default}});
-        (void)test::SaveTestImage("advanced_settings_" + Value.Key, Changed);
+        test::SaveTestImage("advanced_settings_" + Value.Key, Changed);
         CHECK(test::MeanAbsoluteDifference(Changed, Before) > 0.0);
         CHECK(test::MeanAbsoluteDifference(After, Before) == 0.0);
     }

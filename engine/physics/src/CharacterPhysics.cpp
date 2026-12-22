@@ -464,7 +464,7 @@ void SyncCharactersFromWorld(JoltSimulationState& Sim, CharacterSourceWorld Targ
                         PhysicsQueryFilter{.IgnoreSensors = true},
                         Record.Character->GetInnerBodyID()
                     );
-                    (void)Record.Character->SetShape(
+                    Record.Character->SetShape(
                         TargetShape,
                         FLT_MAX,
                         JPH::BroadPhaseLayerFilter{},

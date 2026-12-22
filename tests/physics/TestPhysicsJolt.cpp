@@ -737,7 +737,7 @@ TEST_CASE("A jump under a low ceiling falls at once instead of hanging on it", "
         return SimWorld.Get<physics::CharacterControllerRuntimeComponent>(Walker);
     };
     for (plana::i32 Tick = 0; Tick < 20; ++Tick) {
-        (void)StepTick();
+        StepTick();
     }
     REQUIRE(StepTick().IsGrounded);
 

@@ -428,7 +428,7 @@ TEST_CASE("Prefab: a spawn with a parent attaches the root, or spawns nothing", 
     };
     const plana::core::Uuid HolsterUuid = ParseUuid(OutsideUuid);
     REQUIRE(World.SpawnWithUuid("Holster", HolsterUuid).IsValid());
-    (void)World.GetOrAdd<plana::world::TransformComponent>(World.FindEntityByUuid(HolsterUuid));
+    World.GetOrAdd<plana::world::TransformComponent>(World.FindEntityByUuid(HolsterUuid));
 
     SECTION("an alive parent") {
         plana::world::PrefabSpawnOptions Options{.Position = plana::core::WorldPosition64{0.0, 0.1, 0.0}};
@@ -462,7 +462,7 @@ TEST_CASE("Prefab: a spawn with a parent attaches the root, or spawns nothing", 
         std::vector<plana::world::EntityId> Chain;
         for (plana::u32 Index = 0; Index + 1u < MaxDepth; ++Index) {
             const plana::world::EntityId Link = World.Spawn("Link" + std::to_string(Index));
-            (void)World.GetOrAdd<plana::world::TransformComponent>(Link);
+            World.GetOrAdd<plana::world::TransformComponent>(Link);
             if (!Chain.empty()) {
                 World.AddOrReplace<plana::world::ChildOfComponent>(
                     Link,

@@ -631,7 +631,7 @@ TEST_CASE("Name-based writes refuse engine state one module owns", "[runtime][wo
     CHECK(Applied.error().Message.find("AnimatorRuntime") != std::string::npos);
     CHECK(World.TryGet<plana::anim::AnimatorRuntimeComponent>(Entity) == nullptr);
 
-    (void)World.AddOrReplace<plana::anim::AnimatorRuntimeComponent>(plana::anim::AnimationWrite, Entity);
+    World.AddOrReplace<plana::anim::AnimatorRuntimeComponent>(plana::anim::AnimationWrite, Entity);
     const plana::core::Result<void> Removed = World.RemoveEntityComponentsByName(Entity, {"AnimatorRuntime"});
     REQUIRE_FALSE(Removed);
     CHECK(Removed.error().Code == plana::core::ErrorCode::Refused);
@@ -1102,7 +1102,7 @@ TEST_CASE("Runtime counts long frames and perf_inspect reports them", "[runtime]
     REQUIRE(EngineRuntime.Initialize(Config));
     REQUIRE(EngineRuntime.GetLongFrameThresholdMs() == Catch::Approx(25.0));
 
-    (void)EngineRuntime.RegisterFrameHook(
+    EngineRuntime.RegisterFrameHook(
         plana::runtime::FrameHookPoint::BeforeTicks,
         [](const plana::runtime::FrameContext& Context) {
             if (Context.FrameIndex == 1 || Context.FrameIndex == 3) {

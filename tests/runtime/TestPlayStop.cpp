@@ -42,7 +42,7 @@ core::Json Invoke(agent::AgentDispatcher& Dispatcher, const std::string& Tool, c
 }
 
 void TintCrate(runtime::Runtime& Engine, agent::AgentDispatcher& Dispatcher, core::Vec4 Tint) {
-    (void)Invoke(
+    Invoke(
         Dispatcher,
         "entity_patch",
         {{"uuid", test::UuidOfNamed(Engine.GetWorld(), "Crate1")},
@@ -136,10 +136,10 @@ TEST_CASE("Stop keeps the edits made while playing and drops what the game chang
     REQUIRE(HasPlayer(Engine));
     const core::Vec4 PlayTint{0.1f, 0.7f, 0.3f, 1.0f};
     TintCrate(Engine, Dispatcher, PlayTint);
-    (void)Invoke(Dispatcher, "entity_spawn", {{"name", "PlacedWhilePlaying"}});
+    Invoke(Dispatcher, "entity_spawn", {{"name", "PlacedWhilePlaying"}});
     PlayFrames(Engine, 30);
     // A rewind inside the play changes nothing about where Stop goes back to.
-    (void)Invoke(Dispatcher, "sim_rewind", {{"time_sec", 0.1}});
+    Invoke(Dispatcher, "sim_rewind", {{"time_sec", 0.1}});
 
     CHECK(Invoke(Dispatcher, "sim_stop", core::Json::MakeObject())["stopped"] == true);
     REQUIRE(Engine.StepFrames(2) == 2u);
@@ -157,7 +157,7 @@ TEST_CASE("Rewind and Stop keep an unsaved move of an entity the scene file name
     agent::EditorCommandRegistry Commands(Engine);
     agent::AgentDispatcher Dispatcher(Commands, "test");
     const auto Move = [&](const std::string& Name, f64 Height) {
-        (void)Invoke(
+        Invoke(
             Dispatcher,
             "entity_patch",
             {{"uuid", test::UuidOfNamed(Engine.GetWorld(), Name)},
@@ -174,7 +174,7 @@ TEST_CASE("Rewind and Stop keep an unsaved move of an entity the scene file name
     Move("Riser1", 3.0);
     Engine.SetSimulationPaused(false);
     PlayFrames(Engine, 30);
-    (void)Invoke(Dispatcher, "sim_rewind", {{"time_sec", 0.1}});
+    Invoke(Dispatcher, "sim_rewind", {{"time_sec", 0.1}});
     CHECK(HeightOf("Riser1") == 3.0);
 
     Engine.SetSimulationPaused(false);

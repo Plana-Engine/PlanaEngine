@@ -207,7 +207,7 @@ TEST_CASE("Bound checkboxes and sliders show the game's values, whatever the UI 
     Test.Update();
     CHECK(Test.Volume() == 100.0f);
 
-    (void)Test.Pointer({TravelStartX, SliderY}, true, true, false);
+    Test.Pointer({TravelStartX, SliderY}, true, true, false);
     CHECK(Test.Volume() == 0.0f);
     Test.Update();
     CHECK(Test.Volume() == 100.0f);
@@ -225,7 +225,7 @@ TEST_CASE("Checkbox and slider styles draw the box and check, and the track, fil
     CHECK(List.Commands[3].Rect.Min.x == Catch::Approx(288.0f));
     CHECK(List.Commands[3].Rect.Size == core::Vec2{24.0f, 24.0f});
 
-    (void)Test.Pointer({300.0f, 130.0f}, true, false, true);
+    Test.Pointer({300.0f, 130.0f}, true, false, true);
     Test.Update();
     REQUIRE(Test.Ui.GetDrawList().Commands.size() == 6u);
     CHECK(Test.Ui.GetDrawList().Commands[0].Rect.Size == core::Vec2{400.0f, 60.0f});

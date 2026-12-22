@@ -217,7 +217,7 @@ core::Result<void> MovieRecorder::CaptureNewFrames() {
         Take = Floor - AudioFramesTaken;
     }
     FrameAudio.assign(static_cast<usize>(Take) * Channels, 0.0f);
-    (void)Engine->GetAudioEngine().PullOutputFrames(static_cast<u32>(Take), FrameAudio);
+    Engine->GetAudioEngine().PullOutputFrames(static_cast<u32>(Take), FrameAudio);
     AudioFramesTaken += Take;
     if (Paused) {
         ++FramesDropped;
@@ -260,7 +260,7 @@ core::Result<MovieWriteSummary> MovieRecorder::Finish() {
         const usize Wanted = static_cast<usize>(WrittenAudioFrames) * Channels;
         if (AudioSamples.size() < Wanted) {
             FrameAudio.assign(Wanted - AudioSamples.size(), 0.0f);
-            (void)Engine->GetAudioEngine().PullOutputFrames(static_cast<u32>(FrameAudio.size() / Channels), FrameAudio);
+            Engine->GetAudioEngine().PullOutputFrames(static_cast<u32>(FrameAudio.size() / Channels), FrameAudio);
             AudioSamples.insert(AudioSamples.end(), FrameAudio.begin(), FrameAudio.end());
         }
         AudioSamples.resize(Wanted);

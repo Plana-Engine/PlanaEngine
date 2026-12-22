@@ -106,7 +106,7 @@ TEST_CASE("Ticks after a physics snapshot restore run as they did the first time
         Trace Out;
         for (i32 Index = 0; Index < 150; ++Index) {
             if (Index == 10) {
-                (void)SpawnBox(SimWorld, core::WorldPosition64{0.0, 3.0, -2.0});
+                SpawnBox(SimWorld, core::WorldPosition64{0.0, 3.0, -2.0});
             }
             if (Index == 30) {
                 REQUIRE(SimWorld.Despawn(Boxes[1]));

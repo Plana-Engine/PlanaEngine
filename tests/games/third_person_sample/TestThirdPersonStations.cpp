@@ -208,7 +208,7 @@ TEST_CASE(
         render::ImageRgba8 Image;
         REQUIRE(Session.Engine.RenderAndCaptureOffscreen(Image, true));
         CHECK_FALSE(Image.Pixels.empty());
-        (void)test::SaveTestImage(std::format("third_person_stations_{}", Name), Image);
+        test::SaveTestImage(std::format("third_person_stations_{}", Name), Image);
     };
 
     Session.PlacePlayer(core::WorldPosition64{LedgeXM(1), LedgeHeightsM[1] + 0.05, LedgeStartZM - 1.0}, 0.0f);

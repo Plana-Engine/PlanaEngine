@@ -468,7 +468,7 @@ core::Result<void> AgentIpcServer::Start(const AgentIpcServerConfig& Config) {
     Impl->Running.store(true, std::memory_order_release);
     if (Config.AutoAttachFrameHook && Impl->FrameHookId == 0ULL) {
         Impl->FrameHookId = Impl->OwnerRuntime.RegisterFrameBoundaryHook([this]() {
-            (void)ProcessPendingRequests();
+            ProcessPendingRequests();
         });
     }
 
@@ -594,7 +594,7 @@ u32 AgentIpcServer::WaitAndProcessRequests(u32 TimeoutMs) {
 void AgentIpcServer::ServeUntilShutdown() {
     while (IsRunning() && !Impl->Dispatcher.GetCommands().IsQuitRequested() &&
            !Impl->OwnerRuntime.GetPlatform().ShouldQuit()) {
-        (void)WaitAndProcessRequests(50);
+        WaitAndProcessRequests(50);
     }
 }
 

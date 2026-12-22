@@ -124,8 +124,8 @@ TEST_CASE("Screen-space reflections run only with TAA history and reflect the sc
     CHECK(plana::test::GraphHasPass(TargetRenderer, "ScreenReflectionResolvePass"));
     CHECK(TargetRenderer.GetLastFrameStats().ScreenReflectionsRendered);
     CHECK(TargetRenderer.GetLastFrameStats().DepthPrepassRendered);
-    (void)test::SaveTestImage("screen_reflections_off", Off);
-    (void)test::SaveTestImage("screen_reflections_on", On);
+    test::SaveTestImage("screen_reflections_off", Off);
+    test::SaveTestImage("screen_reflections_on", On);
     const render::ImageDiffResult Diff = render::CompareGoldenImage(On, Off);
     INFO("Reflections RMSE=" << Diff.Rmse << " MaxDelta=" << static_cast<i32>(Diff.MaxChannelDelta));
     CHECK(Diff.MaxChannelDelta > 8u);
@@ -135,7 +135,7 @@ TEST_CASE("Screen-space reflections run only with TAA history and reflect the sc
         MakeFloorScene(render::AntiAliasingMode::Taa, render::ScreenReflectionQuality::Medium, ReflectionsView),
         4u
     );
-    (void)test::SaveTestImage("screen_reflections_hits", Hits);
+    test::SaveTestImage("screen_reflections_hits", Hits);
     const double HitShare = LitShare(Hits);
     INFO("reflection hit share " << HitShare);
     CHECK(HitShare > 0.01);

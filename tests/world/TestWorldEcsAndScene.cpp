@@ -565,24 +565,24 @@ TEST_CASE("Destroying an entity also destroys its children and their descendants
     const auto OtherRoot = TestWorld.Spawn("OtherRoot");
     const auto OtherChild = TestWorld.Spawn("OtherChild");
 
-    (void)TestWorld.AddOrReplace<plana::world::TransformComponent>(Root);
-    (void)TestWorld.AddOrReplace<plana::world::TransformComponent>(Child);
+    TestWorld.AddOrReplace<plana::world::TransformComponent>(Root);
+    TestWorld.AddOrReplace<plana::world::TransformComponent>(Child);
     TestWorld.AddOrReplace<plana::world::ChildOfComponent>(
         Child,
         plana::world::ChildOfComponent{.Parent = TestWorld.MakeRef(Root)}
     );
-    (void)TestWorld.AddOrReplace<plana::world::TransformComponent>(Grandchild);
+    TestWorld.AddOrReplace<plana::world::TransformComponent>(Grandchild);
     TestWorld.AddOrReplace<plana::world::ChildOfComponent>(
         Grandchild,
         plana::world::ChildOfComponent{.Parent = TestWorld.MakeRef(Child)}
     );
-    (void)TestWorld.AddOrReplace<plana::world::TransformComponent>(Sibling);
+    TestWorld.AddOrReplace<plana::world::TransformComponent>(Sibling);
     TestWorld.AddOrReplace<plana::world::ChildOfComponent>(
         Sibling,
         plana::world::ChildOfComponent{.Parent = TestWorld.MakeRef(Root)}
     );
-    (void)TestWorld.AddOrReplace<plana::world::TransformComponent>(OtherRoot);
-    (void)TestWorld.AddOrReplace<plana::world::TransformComponent>(OtherChild);
+    TestWorld.AddOrReplace<plana::world::TransformComponent>(OtherRoot);
+    TestWorld.AddOrReplace<plana::world::TransformComponent>(OtherChild);
     TestWorld.AddOrReplace<plana::world::ChildOfComponent>(
         OtherChild,
         plana::world::ChildOfComponent{.Parent = TestWorld.MakeRef(OtherRoot)}

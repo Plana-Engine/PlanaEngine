@@ -119,7 +119,7 @@ TEST_CASE("SystemWorld reaches declared components, services and requests", "[wo
     Target.SetService(Counter);
     Target.SetResource(world::FixedTime{.Tick = 7});
     const world::EntityId Entity = Target.Spawn("mover");
-    (void)Target.AddOrReplace<world::TransformComponent>(Entity);
+    Target.AddOrReplace<world::TransformComponent>(Entity);
 
     const WideWorld View(Target);
     {
@@ -160,7 +160,7 @@ TEST_CASE("SystemWorld reaches the runtime component of the key holder", "[world
     Target.RegisterComponent<world::DepthOfFieldRuntimeComponent>();
     const world::EntityId Camera = Target.Spawn("camera");
     const world::EntityId Bare = Target.Spawn("bare");
-    (void)Target.AddOrReplace<world::DepthOfFieldComponent>(Camera);
+    Target.AddOrReplace<world::DepthOfFieldComponent>(Camera);
 
     const LensWorld View(Target, render_extract::RenderExtractWrite);
     CHECK(View.RuntimeOf<world::DepthOfFieldRuntimeComponent>(Camera) != nullptr);
@@ -216,8 +216,8 @@ TEST_CASE("Commands insert and remove components at the sync point with their en
     world::World Target;
     Target.RegisterComponent<world::DepthOfFieldRuntimeComponent>();
     const world::EntityId Camera = Target.Spawn("camera");
-    (void)Target.AddOrReplace<world::TransformComponent>(Camera);
-    (void)Target.AddOrReplace<world::CameraComponent>(Camera);
+    Target.AddOrReplace<world::TransformComponent>(Camera);
+    Target.AddOrReplace<world::CameraComponent>(Camera);
 
     const LensEditWorld View(Target);
     world::DepthOfFieldComponent Lens{};

@@ -202,9 +202,9 @@ TEST_CASE("A dropdown opens its list over the screen and asks for the chosen opt
 TEST_CASE("While a dropdown's list is open only its options take input", "[ui][dropdown][focus]") {
     LanguageWorld Test;
 
-    (void)Test.Click(OnDropdown);
+    Test.Click(OnDropdown);
     Test.Update();
-    (void)Test.Keys(ui::UiInput{.DownPressed = true});
+    Test.Keys(ui::UiInput{.DownPressed = true});
     CHECK(Test.Focused() == Test.Find("english"));
     const ui::UiInputUse Outside = Test.Click(OnApplyUncovered);
     CHECK(Outside.PointerUsed);
@@ -212,16 +212,16 @@ TEST_CASE("While a dropdown's list is open only its options take input", "[ui][d
     CHECK_FALSE(Test.Open());
     CHECK_FALSE(Test.Focused().IsValid());
 
-    (void)Test.Keys(ui::UiInput{.DownPressed = true});
+    Test.Keys(ui::UiInput{.DownPressed = true});
     REQUIRE(Test.Focused() == Test.Find("language"));
-    (void)Test.Keys(ui::UiInput{.ConfirmPressed = true});
+    Test.Keys(ui::UiInput{.ConfirmPressed = true});
     Test.Update();
-    (void)Test.Keys(ui::UiInput{});
+    Test.Keys(ui::UiInput{});
     CHECK(Test.Focused() == Test.Find("english"));
-    (void)Test.Keys(ui::UiInput{.DownPressed = true});
-    (void)Test.Keys(ui::UiInput{.DownPressed = true});
+    Test.Keys(ui::UiInput{.DownPressed = true});
+    Test.Keys(ui::UiInput{.DownPressed = true});
     CHECK(Test.Focused() == Test.Find("japanese"));
-    (void)Test.Keys(ui::UiInput{.DownPressed = true});
+    Test.Keys(ui::UiInput{.DownPressed = true});
     CHECK(Test.Focused() == Test.Find("japanese"));
 
     const ui::UiInputUse Cancelled = Test.Keys(ui::UiInput{.CancelPressed = true});
@@ -231,9 +231,9 @@ TEST_CASE("While a dropdown's list is open only its options take input", "[ui][d
     CHECK(Test.Focused() == Test.Find("language"));
     CHECK(Test.Keys(ui::UiInput{.CancelPressed = true}).Actions == Actions{{.Action = "settings.close"_id}});
 
-    (void)Test.Keys(ui::UiInput{.ConfirmPressed = true});
+    Test.Keys(ui::UiInput{.ConfirmPressed = true});
     Test.Update();
-    (void)Test.Keys(ui::UiInput{.DownPressed = true});
+    Test.Keys(ui::UiInput{.DownPressed = true});
     CHECK(
         Test.Keys(ui::UiInput{.ConfirmPressed = true}).Actions ==
         Actions{{.Action = "settings.language"_id, .Input = 1.0f}}

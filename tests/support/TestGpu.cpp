@@ -122,7 +122,7 @@ void CheckGoldenImage(std::string_view GoldenFileName, const render::ImageRgba8&
         );
         return;
     }
-    (void)SaveTestImage("golden_" + Stem, Captured);
+    SaveTestImage("golden_" + Stem, Captured);
     const plana::core::Result<plana::render::ImageRgba8> ExpectedLoaded = plana::render::LoadPng(GoldenPath);
     REQUIRE(ExpectedLoaded);
     const plana::render::ImageRgba8& Expected = *ExpectedLoaded;

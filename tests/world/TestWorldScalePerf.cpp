@@ -146,7 +146,7 @@ TEST_CASE("World scale timing with a sparse component in either query position",
 TEST_CASE("A grid of entities survives still and moving ticks and despawns cleanly", "[world][ecs]") {
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-world-grid")));
-    (void)MeasureScale(Engine, 1'000u, 1u);
+    MeasureScale(Engine, 1'000u, 1u);
     Engine.Shutdown();
 }
 

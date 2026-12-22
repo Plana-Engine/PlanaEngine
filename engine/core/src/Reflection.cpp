@@ -340,9 +340,9 @@ Result<void> TypeDescriptor::PatchFromJson(void* Instance, const Json& PatchJson
     };
 
     if (RunTransactional) {
-        (void)RunTransactional(Instance, ApplyWrites);
+        RunTransactional(Instance, ApplyWrites);
     } else {
-        (void)ApplyWrites(Instance);
+        ApplyWrites(Instance);
     }
     return Written;
 }

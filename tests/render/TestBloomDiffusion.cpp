@@ -121,18 +121,18 @@ TEST_CASE("Bloom diffusion adds a soft glow and never darkens the frame", "[rend
     INFO("Diffusion RMSE=" << Diff.Rmse << " MaxDelta=" << static_cast<i32>(Diff.MaxChannelDelta));
     CHECK(Diff.Rmse > 0.002);
     CHECK(Diff.MaxChannelDelta > 8u);
-    (void)test::SaveTestImage("bloom_diffusion_0.0", Plain);
-    (void)test::SaveTestImage("bloom_diffusion_0.5", Diffused);
+    test::SaveTestImage("bloom_diffusion_0.0", Plain);
+    test::SaveTestImage("bloom_diffusion_0.5", Diffused);
 
     for (const f32 Intensity : {0.0f, 0.15f, 0.3f}) {
-        (void)test::SaveTestImage(
+        test::SaveTestImage(
             std::format("bloom_intensity_{:.2f}", Intensity),
             RenderBloomScene(TargetRenderer, 0.0f, Intensity)
         );
     }
-    (void)test::SaveTestImage("bloom_intensity_0.06", Plain);
-    (void)test::SaveTestImage("bloom_diffusion_0.3", RenderBloomScene(TargetRenderer, 0.3f));
-    (void)test::SaveTestImage("bloom_diffusion_0.8", RenderBloomScene(TargetRenderer, 0.8f));
+    test::SaveTestImage("bloom_intensity_0.06", Plain);
+    test::SaveTestImage("bloom_diffusion_0.3", RenderBloomScene(TargetRenderer, 0.3f));
+    test::SaveTestImage("bloom_diffusion_0.8", RenderBloomScene(TargetRenderer, 0.8f));
 
     const rhi::ValidationStats Validation = TargetRenderer.GetDevice().GetValidationStats();
     CHECK(Validation.ErrorCount == 0u);
