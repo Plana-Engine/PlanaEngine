@@ -22,7 +22,6 @@ import PbrCommon;
 #include "RayHitShading.slang"
 
 static const float GiTextureLod = 3.0;
-static const float GiSkySolidAngle = 4.0 * Pi / (6.0 * 32.0 * 32.0);
 
 [shader("compute")]
 [numthreads(GiRayGroupSize, 1, 1)]
@@ -58,7 +57,7 @@ void TraceMain(uint3 ThreadId : SV_DispatchThreadID) {
                                        BackFace);
             Result = BackFace ? float4(0.0, 0.0, 0.0, -0.2 * HitDistance) : float4(Radiance, HitDistance);
         } else {
-            Result = float4(SampleSkyRadiance(Globals, Direction, GiSkySolidAngle), GiMissDistance);
+            Result = float4(SampleSkyRadiance(Globals, Direction), GiMissDistance);
         }
     }
     GiRayWriteBuffers[NonUniformResourceIndex(Push.RayBufferBindless)][Slot * Push.RaysPerProbe + RayIndex] = Result;

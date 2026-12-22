@@ -120,17 +120,6 @@ float3 SampleGgxVisibleNormal(float3 N, float3 V, float Roughness, float2 Xi) {
     return Ht.x * T1 + Ht.y * T2 + Ht.z * N;
 }
 
-// How likely SampleGgxVisibleNormal is to reflect a ray along this direction, per steradian.
-float VisibleNormalPdf(float3 N, float3 V, float3 H, float Roughness) {
-    const float Alpha = max(Roughness * Roughness, 1e-3);
-    const float NdotV = max(dot(N, V), 1e-3);
-    const float Lambda = sqrt(Alpha * Alpha + (1.0 - Alpha * Alpha) * NdotV * NdotV);
-    const float NdotH = saturate(dot(N, H));
-    const float Base = NdotH * NdotH * (Alpha * Alpha - 1.0) + 1.0;
-    const float Distribution = Alpha * Alpha / (Pi * Base * Base);
-    return Distribution / (2.0 * (NdotV + Lambda));
-}
-
 float ThicknessAt(float ViewZ) {
     return Push.ThicknessM + ViewZ * Push.ThicknessPerM;
 }
@@ -213,16 +202,12 @@ RayHit TraceScreenRay(float3 P, float3 R, float Noise) {
     return Result;
 }
 
-// About how many rays the filter and the history average for one pixel.
-static const float AccumulatedRayCount = 32.0;
-
 struct ReflectionRay {
     bool Valid;
     float3 Start;
     float3 Direction;
     float Noise;
     float RoughnessFade;
-    float SolidAngle;
 };
 
 ReflectionRay MakeReflectionRay(GpuSceneGlobals Globals, uint2 Pixel) {
@@ -232,7 +217,6 @@ ReflectionRay MakeReflectionRay(GpuSceneGlobals Globals, uint2 Pixel) {
     Ray.Direction = float3(0.0, 0.0, 1.0);
     Ray.Noise = 0.0;
     Ray.RoughnessFade = 0.0;
-    Ray.SolidAngle = 0.0;
     float2 Uv = (float2(Pixel) + 0.5) * Push.OutputInverseResolution;
     float DeviceDepth = SampleDeviceDepth(Uv);
     if (DeviceDepth >= 1.0) {
@@ -254,14 +238,12 @@ ReflectionRay MakeReflectionRay(GpuSceneGlobals Globals, uint2 Pixel) {
     float3 H = SampleGgxVisibleNormal(N, V, Roughness, Noise);
     float3 R = reflect(-V, H);
     if (dot(R, N) <= 0.0) {
-        H = N;
         R = reflect(-V, N);
     }
     Ray.Valid = true;
     Ray.Start = P + N * (0.002 * P.z);
     Ray.Direction = R;
     Ray.Noise = frac(Noise.x + Noise.y);
-    Ray.SolidAngle = 1.0 / (AccumulatedRayCount * max(VisibleNormalPdf(N, V, H, Roughness), 1e-4));
     Ray.RoughnessFade = 1.0 - smoothstep(Push.MaxRoughness * 0.75, Push.MaxRoughness, Roughness);
     return Ray;
 }
@@ -380,7 +362,6 @@ AccumulatedReflection ResolveMain(FullscreenOutput Input) {
     const float4 CenterNormalRoughness = SampleNormalRoughness(Uv);
     // A mirror has no noise, so it takes neither neighbours nor history.
     const float Spread = saturate(CenterNormalRoughness.a * 4.0);
-    const float HistoryShare = saturate(CenterNormalRoughness.a * 10.0);
     const float4 Current = FilterTrace(Uv, CenterZ, CenterNormalRoughness, Spread);
     AccumulatedReflection Out;
     Out.Color = Current;
@@ -422,7 +403,7 @@ AccumulatedReflection ResolveMain(FullscreenOutput Input) {
     const float3 Range = sqrt(max(SquareSum / WeightSum - Mean * Mean, float3(0.0, 0.0, 0.0))) * RecentClampSigma;
     float4 History = LoadReflection(Push.HistoryBindless, HistoryUv);
     History.rgb = clamp(History.rgb, Mean - Range, Mean + Range);
-    Out.Color = lerp(Current, History, AccumulatedShare * HistoryShare);
-    Out.RecentAndDepth.rgb = lerp(Current.rgb, PreviousRecent.rgb, RecentShare * HistoryShare);
+    Out.Color = lerp(Current, History, AccumulatedShare * Spread);
+    Out.RecentAndDepth.rgb = lerp(Current.rgb, PreviousRecent.rgb, RecentShare * Spread);
     return Out;
 }

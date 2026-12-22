@@ -28,7 +28,7 @@ ReflectionOutput TraceSceneReflection(GpuSceneGlobals Globals, ReflectionRay Ref
     }
     if (Query.CommittedStatus() != COMMITTED_TRIANGLE_HIT) {
         ReflectionOutput Sky;
-        Sky.Color = float4(SampleSkyRadiance(Globals, Ray.Direction, Reflection.SolidAngle), 1.0);
+        Sky.Color = float4(SampleSkyRadiance(Globals, Ray.Direction), 1.0);
         Sky.HitDistance = GiMissDistance;
         return Sky;
     }
