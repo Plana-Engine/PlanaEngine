@@ -343,6 +343,9 @@ flowchart TD
   게임 밸런스 값은 `RegisterTuning`으로 등록한 튜닝 리소스(`game://config/<이름>.json`)입니다.
 - **키 바인딩**: 입력 컨텍스트(`platform::InputBindingsParams`)는 게임 튜닝이라 게임이 `game://config/input_bindings.json`에 자기 액션과 키를 적습니다.
   엔진은 자유 카메라(`FreeCamera`)와 UI(`Ui`) 키만 정하고, 점프·상호작용 같은 게임 키는 하나도 정하지 않습니다.
+  엔진 동작 이름은 `fly_`·`ui_`로 시작해 게임 동작 이름과 겹치지 않고, 자유 카메라 키는 활성 카메라가 자유 카메라일 때만, UI 키는 메뉴 화면이 열려 있을 때만 먹습니다.
+  `Esc`와 `F1`~`F12`도 게임 키입니다: Editor에서 플레이 중 게임 화면이 입력을 잡고 있으면 `Shortcuts.h`의 `WhileGameHasInput` 키만 Editor가 받습니다.
+  창이 쓰는 키는 `Alt+Enter`(전체 화면)와 `PrintScreen`(스크린샷)뿐입니다.
   이름으로 된 맵 필드는 파일이 적은 항목만 더하거나 바꾸므로(Bevy `Map` apply), 게임이 `Default` 컨텍스트만 적으면 됩니다.
 - **입력 아이콘**: 화면의 키 안내는 문구에 키 이름을 적지 않고 UI `InputPrompt` 노드(액션 이름)로 그립니다.
   런타임이 플레이어가 마지막에 쓴 장치(키보드·마우스 또는 패드)와 패드 종류(`platform::Platform::GetGamepadFamily`)를 보고, 액션마다 그 장치의 첫 키 이미지를 `world::InputPrompts`에 둡니다.

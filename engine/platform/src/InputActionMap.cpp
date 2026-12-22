@@ -227,22 +227,21 @@ const core::TypeDescriptor& InputContextBindings::DescribeType() {
 }
 
 InputNameMap<InputContextBindings> InputBindingsParams::MakeEngineInputContexts() {
-    const InputMoveBinding WasdMove{
-        .Forward = {{KeyCode::KeyW}},
-        .Backward = {{KeyCode::KeyS}},
-        .Left = {{KeyCode::KeyA}},
-        .Right = {{KeyCode::KeyD}},
-    };
-    const InputKeyList SprintKeys{{KeyCode::LeftShift, KeyCode::RightShift, KeyCode::GamepadRightShoulder}};
-
     InputNameMap<InputContextBindings> Contexts;
 
     Contexts[DefaultInputContext] = {};
 
     InputContextBindings& FreeCameraContext = Contexts[FreeCameraInputContext];
-    FreeCameraContext.Move = WasdMove;
-    FreeCameraContext.Actions["sprint"_id] = SprintKeys;
-    FreeCameraContext.Actions["look"_id] = {{KeyCode::MouseRight}};
+    FreeCameraContext.Move = InputMoveBinding{
+        .Forward = {{KeyCode::KeyW}},
+        .Backward = {{KeyCode::KeyS}},
+        .Left = {{KeyCode::KeyA}},
+        .Right = {{KeyCode::KeyD}},
+    };
+    FreeCameraContext.Actions["fly_fast"_id] = {
+        {KeyCode::LeftShift, KeyCode::RightShift, KeyCode::GamepadRightShoulder}
+    };
+    FreeCameraContext.Actions["fly_look"_id] = {{KeyCode::MouseRight}};
     FreeCameraContext.Actions["fly_up"_id] = {{KeyCode::KeyE}};
     FreeCameraContext.Actions["fly_down"_id] = {{KeyCode::KeyQ}};
 
@@ -721,12 +720,6 @@ Result<platform::InputKeyList> FieldCodec<platform::InputKeyList>::FromJson(cons
                 )
             );
         }
-        if (*Key >= platform::KeyCode::F1 && *Key <= platform::KeyCode::F12) {
-            return Fail(
-                ErrorCode::InvalidData,
-                std::format("'{}' is an engine and Editor key; games do not bind function keys", *Name)
-            );
-        }
         Parsed.Keys.push_back(*Key);
     }
     return Parsed;
@@ -735,9 +728,7 @@ Result<platform::InputKeyList> FieldCodec<platform::InputKeyList>::FromJson(cons
 Json FieldCodec<platform::InputKeyList>::Schema() {
     Json Names = Json::MakeArray();
     for (const platform::KeyCode Key : EnumValues<platform::KeyCode>) {
-        if (Key < platform::KeyCode::F1 || Key > platform::KeyCode::F12) {
-            Names.PushBack(EnumName(Key));
-        }
+        Names.PushBack(EnumName(Key));
     }
     return Json{{"type", "array"}, {"items", Json{{"type", "string"}, {"enum", std::move(Names)}}}};
 }

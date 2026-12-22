@@ -62,18 +62,14 @@ struct EditorShortcut {
     bool Repeat = false;
     bool Planned = false;
     bool InTextInput = false;
+    bool WhileGameHasInput = false;
     const char* Action = "";
 };
 
 // The one list of Editor keys: EditorSession dispatches from it, the menus take their labels from it and the
 // Shortcuts window lists it. Add an Editor key here, never as a bare key check. Only rows marked
-// InTextInput work while a text box has focus.
-// Function keys belong to the engine and Editor, never to games (input bindings refuse them): F1 help, F2
-// rename, F3 next visualization mode, F5 reload all, F6 debug drawing on / off, F7 / F9 step back / step one tick, F8
-// play / pause, F11 Immersive mode (game view only, full screen) and F12 screenshot (engine window, CollectShortcuts
-// "Window" row). F4 and F10 are free for later commands. Other keys follow the common editors: Alt+P and Pause/Break
-// play / pause too, Esc stop, Shift+F1 input back from the game, Ctrl+R reload all, F focus, Ctrl+S save, Ctrl+Z /
-// Ctrl+Y undo / redo, Ctrl+D duplicate, Delete delete.
+// InTextInput work while a text box has focus, and only rows marked WhileGameHasInput while the game plays with the
+// input: every other key, function keys included, is then the game's.
 inline constexpr std::array<EditorShortcut, 23> EditorShortcuts = {{
     {.Command = ShortcutCommand::ShowShortcuts,
      .Chord = {.Key = platform::KeyCode::F1},
@@ -106,7 +102,8 @@ inline constexpr std::array<EditorShortcut, 23> EditorShortcuts = {{
      .Chord = {.Key = platform::KeyCode::F8},
      .Action = "Play / pause simulation"},
     {.Command = ShortcutCommand::StopPlay,
-     .Chord = {.Key = platform::KeyCode::Escape},
+     .Chord = {.Key = platform::KeyCode::Escape, .Shift = true},
+     .WhileGameHasInput = true,
      .Action = "Stop: back to the world at Play, unsaved edits kept (also takes the input back from the game)"},
     {.Command = ShortcutCommand::StepOneTick,
      .Chord = {.Key = platform::KeyCode::F9},
@@ -147,10 +144,11 @@ inline constexpr std::array<EditorShortcut, 23> EditorShortcuts = {{
      .Action = "New AI chat (ends the current conversation)"},
     {.Command = ShortcutCommand::ReleaseViewportFocus,
      .Chord = {.Key = platform::KeyCode::F1, .Shift = true},
+     .WhileGameHasInput = true,
      .Action = "Return input from the game to Editor (click the 3D Viewport to give it back)"},
     {.Command = ShortcutCommand::ToggleImmersive,
-     .Chord = {.Key = platform::KeyCode::F11},
-     .InTextInput = true,
+     .Chord = {.Key = platform::KeyCode::Enter, .Alt = true},
+     .WhileGameHasInput = true,
      .Action = "Immersive: game view only, full screen (again: Editor back)"},
 }};
 
