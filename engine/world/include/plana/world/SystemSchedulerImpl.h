@@ -21,6 +21,18 @@ namespace plana::world {
 
 namespace detail {
 
+[[nodiscard]] inline bool StopsNow(WhilePaused InPause, const FixedTime& Time) noexcept {
+    switch (InPause) {
+        case WhilePaused::Stops:
+            return Time.IsPaused();
+        case WhilePaused::RunsInGamePause:
+            return Time.IsPausedByTools();
+        case WhilePaused::RunsInAnyPause:
+            return false;
+    }
+    return false;
+}
+
 [[nodiscard]] inline core::Json ToJsonArray(const std::vector<std::string>& Values) {
     core::Json Array = core::Json::MakeArray();
     for (const std::string& Value : Values) {
@@ -123,6 +135,7 @@ core::Result<void> BasicSystemScheduler<StageType>::AddSyncPoint(std::string Nam
     DescriptionType Description{
         .Name = std::move(Name),
         .Stage = Stage,
+        .InPause = WhilePaused::RunsInAnyPause,
         .Run = [](ContextType& Context) {
             Context.TargetWorld->ApplyCommands();
         },
@@ -579,7 +592,8 @@ core::Result<void> BasicSystemScheduler<StageType>::RunStage(StageType Stage, Co
     core::Timer SystemTimer;
     for (const usize Index : StageOrder[static_cast<usize>(Stage)]) {
         SystemEntry& Entry = Systems[Index];
-        if (!Entry.Enabled) {
+        if (!Entry.Enabled ||
+            (Time != nullptr && IsFixedTickStage(Stage) && detail::StopsNow(Entry.Description.InPause, *Time))) {
             continue;
         }
         SystemTimer.Reset();
@@ -661,6 +675,7 @@ core::Json BasicSystemScheduler<StageType>::Inspect() const {
                     {"name", Entry.Description.Name},
                     {"sync_point", Entry.IsSyncPoint},
                     {"enabled", Entry.Enabled},
+                    {"while_paused", core::EnumName(Entry.Description.InPause)},
                     {"after", detail::ToJsonArray(Entry.Description.After)},
                     {"before", detail::ToJsonArray(Entry.Description.Before)},
                     {"runs_after", Dirty ? core::Json::MakeArray() : DescribeRunsAfter(Index, RunsBefore)},

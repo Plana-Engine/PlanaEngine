@@ -399,7 +399,8 @@ core::Result<void> AddNavigationSystems(
             world::MakeSystem(
                 {.Name = "navigation.build_navmesh",
                  .Stage = world::SystemStage::Physics,
-                 .Before = {"physics.step", "world.sync_transforms"}},
+                 .Before = {"physics.step", "world.sync_transforms"},
+                 .InPause = world::WhilePaused::RunsInAnyPause},
                 &BuildNavigationMesh
             )
         );

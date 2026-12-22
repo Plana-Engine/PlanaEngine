@@ -1351,10 +1351,11 @@ void StepInteraction(InteractionWorld& World) {
         }
     }
 
-    const std::vector<InteractRequest> QueuedRequests = World.TakeRequests<InteractRequest>();
     const PlayerInputs& Inputs = World.GetResource<PlayerInputs>();
     const world::FixedTime& Time = World.GetResource<world::FixedTime>();
     const bool IsPaused = Time.IsPaused();
+    const std::vector<InteractRequest> QueuedRequests =
+        IsPaused ? std::vector<InteractRequest>{} : World.TakeRequests<InteractRequest>();
 
     struct OrderedInteractor {
         world::EntityId Entity{};
@@ -1381,7 +1382,9 @@ void StepInteraction(InteractionWorld& World) {
 core::Result<void> AddInteractionSystems(world::SystemScheduler& Systems) {
     if (core::Result<void> Added = Systems.AddSystem(
             world::MakeSystem(
-                {.Name = "gameplay.interaction_candidates", .Stage = world::SystemStage::Gameplay},
+                {.Name = "gameplay.interaction_candidates",
+                 .Stage = world::SystemStage::Gameplay,
+                 .InPause = world::WhilePaused::RunsInAnyPause},
                 &StepInteractionCandidates,
                 GameplayWrite
             )
@@ -1393,7 +1396,8 @@ core::Result<void> AddInteractionSystems(world::SystemScheduler& Systems) {
         world::MakeSystem(
             {.Name = "gameplay.interaction",
              .Stage = world::SystemStage::Gameplay,
-             .After = {"gameplay.interaction_candidates"}},
+             .After = {"gameplay.interaction_candidates"},
+             .InPause = world::WhilePaused::RunsInAnyPause},
             &StepInteraction,
             GameplayWrite
         )

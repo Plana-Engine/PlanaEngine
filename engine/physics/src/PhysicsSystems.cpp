@@ -58,9 +58,7 @@ using StepSystemWorld = world::SystemWorld<
     world::Takes<BodyImpulseRequest, CharacterJumpRequest, CharacterRootMotionRequest, CharacterAnimationTurnRequest>>;
 
 void Step(StepSystemWorld& World) {
-    if (const world::FixedTime& Time = World.GetResource<world::FixedTime>(); !Time.IsPaused()) {
-        World.GetResource<PhysicsWorld>().Step(World, Time.DeltaSec);
-    }
+    World.GetResource<PhysicsWorld>().Step(World, World.GetResource<world::FixedTime>().DeltaSec);
 }
 
 using SyncToWorldSystemWorld = world::SystemWorld<
@@ -119,7 +117,9 @@ core::Result<void> AddPhysicsSystems(
     TargetWorld.SetService(Physics);
     if (core::Result<void> Added = Systems.AddSystem(
             world::MakeSystem(
-                {.Name = "physics.sync_from_world", .Stage = world::SystemStage::Physics},
+                {.Name = "physics.sync_from_world",
+                 .Stage = world::SystemStage::Physics,
+                 .InPause = world::WhilePaused::RunsInAnyPause},
                 &SyncFromWorld,
                 PhysicsWrite
             )
@@ -135,7 +135,10 @@ core::Result<void> AddPhysicsSystems(
     }
     if (core::Result<void> Added = Systems.AddSystem(
             world::MakeSystem(
-                {.Name = "physics.sync_to_world", .Stage = world::SystemStage::Physics, .After = {"physics.step"}},
+                {.Name = "physics.sync_to_world",
+                 .Stage = world::SystemStage::Physics,
+                 .After = {"physics.step"},
+                 .InPause = world::WhilePaused::RunsInAnyPause},
                 &SyncToWorld,
                 PhysicsWrite
             )

@@ -377,7 +377,12 @@ core::Result<void> AddAudioSystems(
     TargetWorld.SetService(Audio);
     TargetWorld.SetService(Sounds);
     if (core::Result<void> Added = Systems.AddSystem(
-            world::MakeSystem({.Name = "audio.update", .Stage = world::SystemStage::Input}, &UpdateAudio)
+            world::MakeSystem(
+                {.Name = "audio.update",
+                 .Stage = world::SystemStage::Input,
+                 .InPause = world::WhilePaused::RunsInAnyPause},
+                &UpdateAudio
+            )
         );
         !Added) {
         return Added;
@@ -389,7 +394,12 @@ core::Result<void> AddAudioSystems(
         return Added;
     }
     return Systems.AddSystem(
-        world::MakeSystem({.Name = "audio.play_sounds", .Stage = world::SystemStage::Animation}, &PlaySounds)
+        world::MakeSystem(
+            {.Name = "audio.play_sounds",
+             .Stage = world::SystemStage::Animation,
+             .InPause = world::WhilePaused::RunsInAnyPause},
+            &PlaySounds
+        )
     );
 }
 

@@ -252,9 +252,6 @@ void SolveFootPlacement(
 }
 
 void HandOffRootMotionToPhysics(RootMotionHandoffWorld& ActiveWorld) {
-    if (ActiveWorld.GetResource<world::FixedTime>().IsPaused()) {
-        return;
-    }
     ActiveWorld.Each<world::TransformComponent, anim::AnimatorComponent>(
         [&](world::EntityId Entity, world::TransformComponent Transform, const anim::AnimatorComponent&) {
             const auto* Run = ActiveWorld.TryGet<anim::AnimatorRuntimeComponent>(Entity);
@@ -293,9 +290,6 @@ void HandOffRootMotionToPhysics(RootMotionHandoffWorld& ActiveWorld) {
 }
 
 void ActivateRequestedRagdolls(RagdollActivationSystemWorld& ActiveWorld) {
-    if (ActiveWorld.GetResource<world::FixedTime>().IsPaused()) {
-        return;
-    }
     physics::PhysicsWorld& Physics = ActiveWorld.GetResource<physics::PhysicsWorld>();
     std::map<world::EntityId, core::Vec3> Impulses;
     for (const physics::RagdollActivateRequest& Request : ActiveWorld.TakeRequests<physics::RagdollActivateRequest>()) {
@@ -326,9 +320,6 @@ void ActivateRequestedRagdolls(RagdollActivationSystemWorld& ActiveWorld) {
 }
 
 void SyncPostPhysicsHumanoidState(HumanoidPostPhysicsWorld& ActiveWorld) {
-    if (ActiveWorld.GetResource<world::FixedTime>().IsPaused()) {
-        return;
-    }
     PLANA_PROFILE_SCOPE("Gameplay::SyncPostPhysicsHumanoidState");
     const physics::PhysicsWorld& Physics = ActiveWorld.GetResource<physics::PhysicsWorld>();
     WriteLocomotionInput(ActiveWorld);

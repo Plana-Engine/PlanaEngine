@@ -84,7 +84,9 @@ void RegisterGraphicsSettingsTypes(world::World& TargetWorld) {
 core::Result<void> AddGraphicsSettingsSystems(world::SystemScheduler& Systems) {
     return Systems.AddSystem(
         world::MakeSystem(
-            {.Name = "render_extract.graphics_settings", .Stage = world::SystemStage::StateTransition},
+            {.Name = "render_extract.graphics_settings",
+             .Stage = world::SystemStage::StateTransition,
+             .InPause = world::WhilePaused::RunsInAnyPause},
             &TakeGraphicsSettings,
             RenderExtractWrite
         )

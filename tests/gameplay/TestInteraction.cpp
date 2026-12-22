@@ -494,7 +494,9 @@ TEST_CASE("An NPC without a camera executes validated actions through InteractRe
     );
     CHECK(Scene.Step().empty());
 
-    // Requesting an Available action within reach emits the exact same InteractionMessage as a player.
+    // Requesting an Available action within reach emits the exact same InteractionMessage as a player, after a pause
+    // too.
+    Scene.Engine.SetSimulationPaused(true);
     WorldRef.SendRequest(
         gameplay::InteractRequest{
             .Interactor = WorldRef.MakeRef(Npc),
@@ -502,6 +504,8 @@ TEST_CASE("An NPC without a camera executes validated actions through InteractRe
             .Action = "open"_id,
         }
     );
+    CHECK(Scene.Step().empty());
+    Scene.Engine.SetSimulationPaused(false);
     const std::vector<gameplay::InteractionMessage> Used = Scene.Step();
     REQUIRE(Used.size() == 1u);
     CHECK_FALSE(Used.front().Player.IsSet());

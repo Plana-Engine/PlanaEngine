@@ -771,7 +771,8 @@ core::Result<void> AddSequenceSystems(
         world::MakeSystem(
             {.Name = "runtime.sequences",
              .Stage = world::SystemStage::Input,
-             .After = {"audio.update", "gameplay.end_player_joins", "runtime.record_tick_start_poses"}},
+             .After = {"audio.update", "gameplay.end_player_joins", "runtime.record_tick_start_poses"},
+             .InPause = world::WhilePaused::RunsInAnyPause},
             &StepSequences,
             RuntimeWrite
         )

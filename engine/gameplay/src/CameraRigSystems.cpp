@@ -188,7 +188,9 @@ void ResolveDrawnCamera(DrawnCameraSystemWorld& World) {
 core::Result<void> AddCameraRigSystems(world::SystemScheduler& Systems) {
     if (core::Result<void> Added = Systems.AddSystem(
             world::MakeSystem(
-                {.Name = "gameplay.camera_rig", .Stage = world::SystemStage::Gameplay},
+                {.Name = "gameplay.camera_rig",
+                 .Stage = world::SystemStage::Gameplay,
+                 .InPause = world::WhilePaused::RunsInAnyPause},
                 &RunCameraRigs,
                 GameplayWrite
             )

@@ -183,22 +183,15 @@ core::Result<void> GameSystemRegistrar::AddErased(
     EngineDescription.Writes = std::move(WriteNames);
     EngineDescription.Sends = std::move(SendNames);
     if (InGameState) {
+        EngineDescription.InPause = world::WhilePaused::RunsInGamePause;
         EngineDescription.OnlyIn = {
             .Switch = core::StringId::FromText(core::EnumName(Condition.When)),
             .Case = Condition.State,
         };
     }
     EngineDescription.Run = [Body = std::move(Run), Condition, InGameState](world::SystemContext& RunContext) {
-        const world::World& Target = *RunContext.TargetWorld;
-        const auto* const Time = Target.TryGetResource<world::FixedTime>();
-        if (Time == nullptr) {
-            return;
-        }
-        if (Time->IsPausedByTools() || (Time->PausedByGame && !InGameState)) {
-            return;
-        }
         if (InGameState) {
-            const auto* const State = Target.TryGetResource<GameStateResource>();
+            const auto* const State = std::as_const(*RunContext.TargetWorld).TryGetResource<GameStateResource>();
             const core::StringId* const Compared = (State == nullptr) ? nullptr
                 : (Condition.When == RunWhen::InState)                ? &State->Current
                 : (Condition.When == RunWhen::OnEnter)                ? &State->Entered

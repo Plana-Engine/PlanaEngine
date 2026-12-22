@@ -52,7 +52,9 @@ void RecordTickStartPoses(TickStartPoseWorld& World) {
 core::Result<void> AddInterpolationSystems(world::SystemScheduler& Systems) {
     return Systems.AddSystem(
         world::MakeSystem(
-            {.Name = "runtime.record_tick_start_poses", .Stage = world::SystemStage::Input},
+            {.Name = "runtime.record_tick_start_poses",
+             .Stage = world::SystemStage::Input,
+             .InPause = world::WhilePaused::RunsInAnyPause},
             &RecordTickStartPoses,
             RuntimeWrite
         )
