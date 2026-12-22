@@ -21,8 +21,8 @@
 namespace plana::editor {
 
 // One row of a field list. Template names its row file, empty for a text field; Value is the shown value (a header's
-// arrow, an enum's name), X to W a vector's parts, Fraction a ranged number's place between its limits, Options and
-// Selected an enum's names and the index of its value.
+// arrow, an enum's name), Checked a tick (on a header: it has the remove button), X to W a vector's parts, Fraction a
+// ranged number's place between its limits, Options and Selected an enum's names and the index of its value.
 struct EditorFieldItem {
     std::string Template;
     std::string Label;
@@ -84,11 +84,13 @@ struct FieldSection {
     FieldOwnerKind OwnerKind = FieldOwnerKind::Tuning;
     std::string Owner;
     std::optional<core::Uuid> Entity;
+    // The header has a button that takes the component off the entity.
+    bool Removable = false;
 };
 
 // What a row stands for: Owner is the component or tuning name or the material path, and the name in FieldSections on
-// Header and Group rows; Field and Current are set on Field rows, with Entity when the field is a component's, and
-// Button on Button rows.
+// Header and Group rows; Field and Current are set on Field rows, with Entity when the field is a component's
+// (also on the header of one that can be removed), and Button on Button rows.
 struct FieldRowSource {
     FieldRowKind Kind = FieldRowKind::Field;
     FieldOwnerKind OwnerKind = FieldOwnerKind::Tuning;

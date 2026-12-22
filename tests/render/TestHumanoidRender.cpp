@@ -128,12 +128,12 @@ TEST_CASE("Humanoid Showcase Morph Targets, AlphaBlend, Zero-Copy Modular Parts,
     }
     REQUIRE(WorldRef.Despawn(ModularBody));
 
-    TargetRenderer->SetSelectedEntityId(HeroEntity.Pack64());
+    TargetRenderer->SetSelectedEntityIds({HeroEntity.Pack64()});
     REQUIRE(Engine.PatchTuning("debug_draw", core::Json{{"humanoid_skeleton", true}}));
     render::ImageRgba8 OutlineCaptured{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(OutlineCaptured, true));
     CHECK(TargetRenderer->GetLastFrameStats().DebugLinesSubmitted >= 40u);
-    TargetRenderer->SetSelectedEntityId(0ULL);
+    TargetRenderer->SetSelectedEntityIds({});
     REQUIRE(Engine.PatchTuning("debug_draw", core::Json{{"humanoid_skeleton", false}}));
 
     const world::EntityId CameraEntity = WorldRef.FindEntityByName("ShowcaseCamera");

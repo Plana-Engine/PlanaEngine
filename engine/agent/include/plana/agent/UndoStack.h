@@ -127,7 +127,7 @@ class UndoStack {
 public:
     static constexpr usize MaxSteps = 100;
 
-    u64 BeginGroup(const EditSource& Source, std::optional<core::Uuid> HeldEntity = std::nullopt);
+    u64 BeginGroup(const EditSource& Source, std::vector<core::Uuid> HeldEntities = {});
     void EndGroup(const EditSource& Source);
     [[nodiscard]] bool HasOpenGroup(const EditSource& Source) const;
     [[nodiscard]] bool IsHeldByOther(const core::Uuid& Entity, const EditSource& Source) const;
@@ -158,7 +158,7 @@ private:
     struct OpenGroup {
         EditSource Source;
         u64 Id = 0;
-        std::optional<core::Uuid> HeldEntity;
+        std::vector<core::Uuid> HeldEntities;
     };
 
     [[nodiscard]] static UndoResult RestoreNewest(

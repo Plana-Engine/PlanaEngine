@@ -30,6 +30,7 @@ target_include_directories(plana_tests_objects PRIVATE
     "${CMAKE_SOURCE_DIR}/engine/gameplay/src"
     "${CMAKE_SOURCE_DIR}/engine/render_extract/src"
     "${CMAKE_SOURCE_DIR}/engine/runtime/src"
+    "${CMAKE_SOURCE_DIR}/tools/editor/src"
 )
 
 target_compile_definitions(plana_tests_objects

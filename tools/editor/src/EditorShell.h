@@ -144,12 +144,23 @@ struct EditorShellResource {
     std::vector<EditorMenuItem> WindowMenu;
     std::vector<EditorMenuItem> HelpMenu;
     std::vector<EditorMenuItem> PlayOptionsMenu;
+    std::vector<EditorMenuItem> SnapMenu;
     // Main Toolbar: the shortcut labels in its tooltips, and Undo / Redo greyed out when there is nothing to take back.
     std::string SaveKeys;
     std::string UndoKeys;
     std::string RedoKeys;
     bool UndoDisabled = true;
     bool RedoDisabled = true;
+    // The gizmo's buttons: which mode is on, the axes its handles follow, and snapping.
+    bool GizmoMoveOn = true;
+    bool GizmoRotateOn = false;
+    bool GizmoScaleOn = false;
+    std::string GizmoMoveKeys;
+    std::string GizmoRotateKeys;
+    std::string GizmoScaleKeys;
+    std::string GizmoAxesIcon = "editor.icon.axes_world";
+    std::string GizmoAxesTip = "editor.tip.axes_world";
+    bool SnapOn = false;
     std::string PlayIcon = "editor.icon.play";
     std::string PlayTip = "editor.tip.play";
     std::string PlayKeys;
@@ -180,6 +191,7 @@ struct EditorShellResource {
     std::string OutlinerCount;
     std::string InspectorTitle;
     std::string InspectorNote;
+    bool InspectorCanAdd = false;
     std::vector<EditorFieldItem> InspectorRows;
     std::vector<EditorFieldItem> WorldSettingsRows;
     std::vector<EditorBarItem> FrameBars;
@@ -231,6 +243,11 @@ struct EditorShellResource {
     std::string DialogTitle;
     std::vector<EditorReportItem> DialogLines;
     bool DialogShowField = false;
+    // String key of what the empty field shows.
+    std::string DialogHint = "editor.dialog.path_hint";
+    // The rows a search dialog lists (Label, Value beside it, Style the row's panel style).
+    bool DialogShowChoices = false;
+    std::vector<EditorReportItem> DialogChoices;
     bool DialogShowConfirm = false;
     std::string DialogConfirm;
     bool DialogConfirmDisabled = false;
@@ -271,6 +288,10 @@ public:
     [[nodiscard]] bool IsScrolledToEnd(std::string_view Name) const;
     // Scrolls the node named Name to its end as last laid out.
     void ScrollToEnd(std::string_view Name);
+    // Scrolls the node named Name as little as needed to show Top to Bottom of its content, in display pixels.
+    void ScrollIntoView(std::string_view Name, f32 TopPixels, f32 BottomPixels);
+    // The menu row's label as shown.
+    [[nodiscard]] std::string DescribeMenuItem(const EditorMenuItem& Item) const;
     // Where the pointer was in the last input, in display pixels; nothing while the game holds the mouse.
     [[nodiscard]] std::optional<core::Vec2> GetPointer() const noexcept;
 
