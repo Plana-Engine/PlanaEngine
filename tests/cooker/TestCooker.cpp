@@ -1,8 +1,11 @@
 #include <array>
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <cmath>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -14,6 +17,7 @@
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/Json.h"
+#include "plana/core/Math.h"
 #include "plana/platform/FileSystem.h"
 
 #if defined(PLANA_HAS_COOKER)
@@ -443,6 +447,66 @@ TEST_CASE("Compressed cooks store color as BC7 and normal maps as BC5; HDR stays
     );
     REQUIRE(HdrCooked);
     CHECK(HdrCooked->Header.PixelFormat == plana::asset::CookedPixelFormat::RGBA16Float);
+#else
+    SKIP("Built without the cooker");
+#endif
+}
+
+TEST_CASE("Cooked roughness widens where the mips lose the normal map's bumps", "[cooker][render]") {
+#if defined(PLANA_HAS_COOKER)
+    using plana::u32;
+    using plana::u8;
+    constexpr u32 Size = 8;
+    // Columns lean left and right in turn by a slope of 0.25, so one mip down every bump is averaged away.
+    const auto MakeNormals = [](plana::f32 Slope, u32 ImageSize) {
+        plana::cooker::DecodedImageRgba Image{};
+        Image.Width = ImageSize;
+        Image.Height = ImageSize;
+        const plana::core::Vec3 Lean = glm::normalize(plana::core::Vec3{Slope, 0.0f, 1.0f}) * 127.5f + 127.5f;
+        for (u32 Texel = 0; Texel < ImageSize * ImageSize; ++Texel) {
+            const plana::f32 X = Texel % 2u == 0u ? Lean.x : 255.0f - Lean.x;
+            Image.PixelsRgba8.insert(
+                Image.PixelsRgba8.end(),
+                {static_cast<u8>(std::lround(X)), u8{128}, static_cast<u8>(std::lround(Lean.z)), u8{255}}
+            );
+        }
+        return Image;
+    };
+    plana::cooker::DecodedImageRgba Orm{};
+    Orm.Width = Size;
+    Orm.Height = Size;
+    for (u32 Texel = 0; Texel < Size * Size; ++Texel) {
+        Orm.PixelsRgba8.insert(Orm.PixelsRgba8.end(), {u8{255}, u8{128}, u8{0}, u8{255}});
+    }
+    // The roughness of the first texel of a mip, found through the container's chunk table.
+    const auto RoughnessOfMip = [&](const std::optional<plana::cooker::OrmNormalMap>& NormalMap, u32 Mip) {
+        const plana::core::Result<plana::cooker::CookedTexture> Cooked =
+            plana::cooker::CookOrmTexture(Orm, NormalMap, plana::core::Uuid::FromName("orm"), true, false);
+        REQUIRE(Cooked);
+        const plana::core::Result<plana::asset::AssetContainerDirectory> Directory =
+            plana::asset::ParseAssetContainerDirectory(Cooked->ContainerBytes);
+        REQUIRE(Directory);
+        const plana::asset::AssetChunkEntry* Chunk =
+            plana::asset::FindChunkEntry(Directory->Chunks, plana::asset::ChunkTextureMip, Mip);
+        REQUIRE(Chunk != nullptr);
+        return static_cast<plana::f32>(Cooked->ContainerBytes[Chunk->OffsetBytes + 1u]) / 255.0f;
+    };
+
+    const plana::cooker::DecodedImageRgba Bumps = MakeNormals(0.25f, Size);
+    const plana::f32 Own = 128.0f / 255.0f;
+    CHECK(RoughnessOfMip(std::nullopt, 1) == Catch::Approx(Own).margin(0.003));
+    CHECK(RoughnessOfMip(plana::cooker::OrmNormalMap{.Image = Bumps}, 0) == Catch::Approx(Own).margin(0.003));
+    // For small slopes 2 / k is the variance of the slope, here 0.25^2.
+    const plana::f32 Widened = std::pow(std::pow(Own, 4.0f) + 0.25f * 0.25f, 0.25f);
+    CHECK(RoughnessOfMip(plana::cooker::OrmNormalMap{.Image = Bumps}, 1) == Catch::Approx(Widened).margin(0.01));
+    CHECK(
+        RoughnessOfMip(plana::cooker::OrmNormalMap{.Image = Bumps, .Scale = 0.0f}, 1) ==
+        Catch::Approx(Own).margin(0.003)
+    );
+
+    const plana::cooker::DecodedImageRgba Finer = MakeNormals(0.25f, Size * 2u);
+    INFO("a normal map of twice the size has lost its bumps in the first roughness mip already");
+    CHECK(RoughnessOfMip(plana::cooker::OrmNormalMap{.Image = Finer}, 0) == Catch::Approx(Widened).margin(0.01));
 #else
     SKIP("Built without the cooker");
 #endif

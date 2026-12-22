@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -52,6 +53,23 @@ struct CookedTexture {
     const core::Uuid& SourceHash,
     bool GenerateMipmaps = true,
     bool CompressBlocks = false
+);
+
+// The normal map an ORM texture is shown with, and the material factors that scale the two.
+struct OrmNormalMap {
+    const DecodedImageRgba& Image;
+    f32 Scale = 1.0f;
+    f32 RoughnessFactor = 1.0f;
+};
+
+// Cooks an ORM image. Seen from afar a normal map's bumps average out, and without NormalMap the surface would turn
+// smooth and glossy with them; with it, each mip of the roughness is widened by the bumps that mip can no longer show.
+[[nodiscard]] core::Result<CookedTexture> CookOrmTexture(
+    const DecodedImageRgba& OrmImage,
+    const std::optional<OrmNormalMap>& NormalMap,
+    const core::Uuid& SourceHash,
+    bool GenerateMipmaps,
+    bool CompressBlocks
 );
 
 [[nodiscard]] core::Result<CookedTexture> CookTextureFromBytes(

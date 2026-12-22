@@ -9,6 +9,7 @@
 #include <fstream>
 #include <limits>
 #include <memory>
+#include <optional>
 
 #include "CookerFiles.h"
 #include "TextureBlockEncoder.h"
@@ -257,6 +258,63 @@ std::vector<f32> DownsampleRgba32FMip(
     return OutPixels;
 }
 
+// The unit normals of a normal map as the material shows them, averaged down one mip at a time without normalizing, so
+// that the length of each average says how much the bumps under it spread.
+class AveragedNormals {
+public:
+    AveragedNormals(const OrmNormalMap& NormalMap, u32 InWidth, u32 InHeight)
+        : Width(InWidth)
+        , Height(InHeight) {
+        const DecodedImageRgba& Image = NormalMap.Image;
+        std::vector<f32> Normals(Image.PixelsRgba8.size(), 0.0f);
+        for (usize Offset = 0; Offset < Normals.size(); Offset += 4u) {
+            const core::Vec3 Bump =
+                core::Vec3{Image.PixelsRgba8[Offset], Image.PixelsRgba8[Offset + 1], Image.PixelsRgba8[Offset + 2]} *
+                    (2.0f / 255.0f) -
+                core::Vec3{1.0f};
+            const core::Vec3 Scaled{Bump.x * NormalMap.Scale, Bump.y * NormalMap.Scale, Bump.z};
+            const f32 Length = glm::length(Scaled);
+            const core::Vec3 Normal = Length > 1e-4f ? Scaled / Length : core::FlatTangentSpaceNormal;
+            Normals[Offset + 0] = Normal.x;
+            Normals[Offset + 1] = Normal.y;
+            Normals[Offset + 2] = Normal.z;
+        }
+        Pixels = DownsampleRgba32FMip(Normals, Image.Width, Image.Height, Width, Height);
+    }
+
+    void HalveTo(u32 NextW, u32 NextH) {
+        Pixels = DownsampleRgba32FMip(Pixels, Width, Height, NextW, NextH);
+        Width = NextW;
+        Height = NextH;
+    }
+
+    // Widens the roughness (G) of one ORM mip by the spread of the bumps it no longer shows: the averaged normal's
+    // length r gives a von Mises-Fisher lobe of sharpness k = (3r - r^3) / (1 - r^2) (Neubelt and Pettineo 2013), and a
+    // GGX lobe of width alpha has the sharpness 2 / alpha^2, so the two together have alpha^2 + 2 / k.
+    void WidenRoughness(std::span<u8> OrmPixels, f32 RoughnessFactor) const {
+        if (RoughnessFactor <= 0.0f) {
+            return;
+        }
+        for (usize Offset = 0; Offset < OrmPixels.size(); Offset += 4u) {
+            const f32 Length = std::clamp(
+                glm::length(core::Vec3{Pixels[Offset], Pixels[Offset + 1], Pixels[Offset + 2]}),
+                1e-3f,
+                1.0f
+            );
+            const f32 Spread = 2.0f * (1.0f - Length * Length) / (3.0f * Length - Length * Length * Length);
+            const f32 Roughness = static_cast<f32>(OrmPixels[Offset + 1]) / 255.0f * RoughnessFactor;
+            const f32 Alpha = Roughness * Roughness;
+            const f32 Widened = std::sqrt(std::sqrt(Alpha * Alpha + Spread));
+            OrmPixels[Offset + 1] = LinearToUnormByte(Widened / RoughnessFactor);
+        }
+    }
+
+private:
+    u32 Width = 0;
+    u32 Height = 0;
+    std::vector<f32> Pixels;
+};
+
 std::vector<u8> ConvertFloat32ToRgba16FBytes(std::span<const f32> Rgba32F) {
     std::vector<u8> Bytes(Rgba32F.size() * sizeof(u16));
     auto* DestinationHalf = reinterpret_cast<u16*>(Bytes.data());
@@ -271,6 +329,146 @@ struct StbiImageFree {
         stbi_image_free(Pixels);
     }
 };
+
+core::Result<CookedTexture> CookImageMips(
+    const DecodedImageRgba& SourceImage,
+    TextureSemantic Semantic,
+    const core::Uuid& SourceHash,
+    const std::optional<OrmNormalMap>& NormalMap,
+    bool GenerateMipmaps,
+    bool CompressBlocks
+) {
+    CookedTexture Result{};
+    if (SourceImage.Width == 0 || SourceImage.Height == 0) {
+        return core::Fail(core::ErrorCode::InvalidData, "Invalid zero-sized source image");
+    }
+
+    const bool CookHdr = SourceImage.IsHdrFloat || Semantic == TextureSemantic::HdrEnvironment;
+    const bool IsSrgb =
+        !CookHdr && (Semantic == TextureSemantic::BaseColorSrgb || Semantic == TextureSemantic::EmissiveSrgb);
+    const bool IsNormal = (Semantic == TextureSemantic::NormalMapLinear);
+    const u32 MipLevels = GenerateMipmaps ? ComputeMipChainCount(SourceImage.Width, SourceImage.Height) : 1u;
+
+    Result.Header.Width = SourceImage.Width;
+    Result.Header.Height = SourceImage.Height;
+    Result.Header.ArrayLayers = 1;
+    Result.Header.MipLevels = MipLevels;
+    const bool Compress = CompressBlocks && !CookHdr;
+    if (CookHdr) {
+        Result.Header.PixelFormat = asset::CookedPixelFormat::RGBA16Float;
+    } else if (Compress) {
+        Result.Header.PixelFormat = IsNormal ? asset::CookedPixelFormat::BC5Unorm
+            : IsSrgb                         ? asset::CookedPixelFormat::BC7Srgb
+                                             : asset::CookedPixelFormat::BC7Unorm;
+    } else {
+        Result.Header.PixelFormat = IsSrgb ? asset::CookedPixelFormat::RGBA8Srgb : asset::CookedPixelFormat::RGBA8Unorm;
+    }
+    Result.Header.IsCubemap = 0;
+    Result.Header.IsNormalMap = IsNormal ? 1u : 0u;
+    Result.Header.IsSrgb = IsSrgb ? 1u : 0u;
+
+    std::vector<std::vector<u8>> MipByteBuffers;
+    MipByteBuffers.reserve(MipLevels);
+    std::vector<std::pair<u32, u32>> MipDimensions;
+    MipDimensions.reserve(MipLevels);
+
+    if (CookHdr) {
+        std::vector<f32> CurrentHdr = SourceImage.PixelsRgba32F;
+        if (CurrentHdr.empty()) {
+            CurrentHdr.resize(SourceImage.PixelsRgba8.size(), 1.0f);
+            for (usize Index = 0; Index < SourceImage.PixelsRgba8.size(); ++Index) {
+                CurrentHdr[Index] = SrgbByteToLinear(SourceImage.PixelsRgba8[Index]);
+            }
+        }
+
+        u32 CurrentW = SourceImage.Width;
+        u32 CurrentH = SourceImage.Height;
+        for (u32 Mip = 0; Mip < MipLevels; ++Mip) {
+            MipByteBuffers.push_back(ConvertFloat32ToRgba16FBytes(CurrentHdr));
+            MipDimensions.emplace_back(CurrentW, CurrentH);
+            if (Mip + 1u < MipLevels) {
+                const u32 NextW = std::max(1u, CurrentW >> 1u);
+                const u32 NextH = std::max(1u, CurrentH >> 1u);
+                CurrentHdr = DownsampleRgba32FMip(CurrentHdr, CurrentW, CurrentH, NextW, NextH);
+                CurrentW = NextW;
+                CurrentH = NextH;
+            }
+        }
+    } else {
+        if (SourceImage.PixelsRgba8.size() !=
+            static_cast<usize>(SourceImage.Width) * static_cast<usize>(SourceImage.Height) * 4u) {
+            return core::Fail(core::ErrorCode::InvalidData, "RGBA8 buffer size mismatch");
+        }
+
+        std::vector<u8> CurrentRgba = SourceImage.PixelsRgba8;
+        u32 CurrentW = SourceImage.Width;
+        u32 CurrentH = SourceImage.Height;
+        std::optional<AveragedNormals> Normals;
+        if (NormalMap) {
+            Normals.emplace(*NormalMap, CurrentW, CurrentH);
+        }
+        for (u32 Mip = 0; Mip < MipLevels; ++Mip) {
+            std::vector<u8> MipPixels = CurrentRgba;
+            if (Normals) {
+                Normals->WidenRoughness(MipPixels, NormalMap->RoughnessFactor);
+            }
+            if (Compress) {
+                core::Result<std::vector<u8>> Blocks =
+                    EncodeTextureBlocks(MipPixels, CurrentW, CurrentH, Result.Header.PixelFormat);
+                if (!Blocks) {
+                    return core::Fail(Blocks.error());
+                }
+                MipByteBuffers.push_back(std::move(*Blocks));
+            } else {
+                MipByteBuffers.push_back(std::move(MipPixels));
+            }
+            MipDimensions.emplace_back(CurrentW, CurrentH);
+            if (Mip + 1u < MipLevels) {
+                const u32 NextW = std::max(1u, CurrentW >> 1u);
+                const u32 NextH = std::max(1u, CurrentH >> 1u);
+                CurrentRgba = DownsampleRgba8Mip(CurrentRgba, CurrentW, CurrentH, NextW, NextH, IsSrgb, IsNormal);
+                if (Normals) {
+                    Normals->HalveTo(NextW, NextH);
+                }
+                CurrentW = NextW;
+                CurrentH = NextH;
+            }
+        }
+    }
+
+    std::vector<asset::AssetChunkWriteInput> Chunks;
+    Chunks.reserve(1u + MipLevels);
+    Chunks.push_back(
+        asset::AssetChunkWriteInput{
+            .ChunkId = asset::ChunkTextureHeader,
+            .Payload = core::BytesOf(Result.Header),
+        }
+    );
+
+    for (u32 Mip = 0; Mip < MipLevels; ++Mip) {
+        const auto [MipW, MipH] = MipDimensions[Mip];
+        Chunks.push_back(
+            asset::AssetChunkWriteInput{
+                .ChunkId = asset::ChunkTextureMip,
+                .Param0 = (Mip & 0xFFFFu),
+                .Param1 = (MipW & 0xFFFFu) | ((MipH & 0xFFFFu) << 16u),
+                .Payload = MipByteBuffers[Mip],
+            }
+        );
+    }
+
+    const asset::AssetKind ContainerKind =
+        (Semantic == TextureSemantic::HdrEnvironment) ? asset::AssetKind::Environment : asset::AssetKind::Texture;
+
+    core::Result<asset::SerializedAssetContainer> Container =
+        asset::SerializeAssetContainer(ContainerKind, SourceHash, Chunks);
+    if (!Container) {
+        return core::Fail(Container.error().WithContext("texture container"));
+    }
+    Result.ContainerBytes = std::move(Container->Bytes);
+    Result.ContentHash = Container->ContentHash;
+    return Result;
+}
 
 }  // namespace
 
@@ -392,125 +590,17 @@ core::Result<CookedTexture> CookDecodedTexture(
     bool GenerateMipmaps,
     bool CompressBlocks
 ) {
-    CookedTexture Result{};
-    if (SourceImage.Width == 0 || SourceImage.Height == 0) {
-        return core::Fail(core::ErrorCode::InvalidData, "Invalid zero-sized source image");
-    }
+    return CookImageMips(SourceImage, Semantic, SourceHash, std::nullopt, GenerateMipmaps, CompressBlocks);
+}
 
-    const bool CookHdr = SourceImage.IsHdrFloat || Semantic == TextureSemantic::HdrEnvironment;
-    const bool IsSrgb =
-        !CookHdr && (Semantic == TextureSemantic::BaseColorSrgb || Semantic == TextureSemantic::EmissiveSrgb);
-    const bool IsNormal = (Semantic == TextureSemantic::NormalMapLinear);
-    const u32 MipLevels = GenerateMipmaps ? ComputeMipChainCount(SourceImage.Width, SourceImage.Height) : 1u;
-
-    Result.Header.Width = SourceImage.Width;
-    Result.Header.Height = SourceImage.Height;
-    Result.Header.ArrayLayers = 1;
-    Result.Header.MipLevels = MipLevels;
-    const bool Compress = CompressBlocks && !CookHdr;
-    if (CookHdr) {
-        Result.Header.PixelFormat = asset::CookedPixelFormat::RGBA16Float;
-    } else if (Compress) {
-        Result.Header.PixelFormat = IsNormal ? asset::CookedPixelFormat::BC5Unorm
-            : IsSrgb                         ? asset::CookedPixelFormat::BC7Srgb
-                                             : asset::CookedPixelFormat::BC7Unorm;
-    } else {
-        Result.Header.PixelFormat = IsSrgb ? asset::CookedPixelFormat::RGBA8Srgb : asset::CookedPixelFormat::RGBA8Unorm;
-    }
-    Result.Header.IsCubemap = 0;
-    Result.Header.IsNormalMap = IsNormal ? 1u : 0u;
-    Result.Header.IsSrgb = IsSrgb ? 1u : 0u;
-
-    std::vector<std::vector<u8>> MipByteBuffers;
-    MipByteBuffers.reserve(MipLevels);
-    std::vector<std::pair<u32, u32>> MipDimensions;
-    MipDimensions.reserve(MipLevels);
-
-    if (CookHdr) {
-        std::vector<f32> CurrentHdr = SourceImage.PixelsRgba32F;
-        if (CurrentHdr.empty()) {
-            CurrentHdr.resize(SourceImage.PixelsRgba8.size(), 1.0f);
-            for (usize Index = 0; Index < SourceImage.PixelsRgba8.size(); ++Index) {
-                CurrentHdr[Index] = SrgbByteToLinear(SourceImage.PixelsRgba8[Index]);
-            }
-        }
-
-        u32 CurrentW = SourceImage.Width;
-        u32 CurrentH = SourceImage.Height;
-        for (u32 Mip = 0; Mip < MipLevels; ++Mip) {
-            MipByteBuffers.push_back(ConvertFloat32ToRgba16FBytes(CurrentHdr));
-            MipDimensions.emplace_back(CurrentW, CurrentH);
-            if (Mip + 1u < MipLevels) {
-                const u32 NextW = std::max(1u, CurrentW >> 1u);
-                const u32 NextH = std::max(1u, CurrentH >> 1u);
-                CurrentHdr = DownsampleRgba32FMip(CurrentHdr, CurrentW, CurrentH, NextW, NextH);
-                CurrentW = NextW;
-                CurrentH = NextH;
-            }
-        }
-    } else {
-        if (SourceImage.PixelsRgba8.size() !=
-            static_cast<usize>(SourceImage.Width) * static_cast<usize>(SourceImage.Height) * 4u) {
-            return core::Fail(core::ErrorCode::InvalidData, "RGBA8 buffer size mismatch");
-        }
-
-        std::vector<u8> CurrentRgba = SourceImage.PixelsRgba8;
-        u32 CurrentW = SourceImage.Width;
-        u32 CurrentH = SourceImage.Height;
-        for (u32 Mip = 0; Mip < MipLevels; ++Mip) {
-            if (Compress) {
-                core::Result<std::vector<u8>> Blocks =
-                    EncodeTextureBlocks(CurrentRgba, CurrentW, CurrentH, Result.Header.PixelFormat);
-                if (!Blocks) {
-                    return core::Fail(Blocks.error());
-                }
-                MipByteBuffers.push_back(std::move(*Blocks));
-            } else {
-                MipByteBuffers.push_back(CurrentRgba);
-            }
-            MipDimensions.emplace_back(CurrentW, CurrentH);
-            if (Mip + 1u < MipLevels) {
-                const u32 NextW = std::max(1u, CurrentW >> 1u);
-                const u32 NextH = std::max(1u, CurrentH >> 1u);
-                CurrentRgba = DownsampleRgba8Mip(CurrentRgba, CurrentW, CurrentH, NextW, NextH, IsSrgb, IsNormal);
-                CurrentW = NextW;
-                CurrentH = NextH;
-            }
-        }
-    }
-
-    std::vector<asset::AssetChunkWriteInput> Chunks;
-    Chunks.reserve(1u + MipLevels);
-    Chunks.push_back(
-        asset::AssetChunkWriteInput{
-            .ChunkId = asset::ChunkTextureHeader,
-            .Payload = core::BytesOf(Result.Header),
-        }
-    );
-
-    for (u32 Mip = 0; Mip < MipLevels; ++Mip) {
-        const auto [MipW, MipH] = MipDimensions[Mip];
-        Chunks.push_back(
-            asset::AssetChunkWriteInput{
-                .ChunkId = asset::ChunkTextureMip,
-                .Param0 = (Mip & 0xFFFFu),
-                .Param1 = (MipW & 0xFFFFu) | ((MipH & 0xFFFFu) << 16u),
-                .Payload = MipByteBuffers[Mip],
-            }
-        );
-    }
-
-    const asset::AssetKind ContainerKind =
-        (Semantic == TextureSemantic::HdrEnvironment) ? asset::AssetKind::Environment : asset::AssetKind::Texture;
-
-    core::Result<asset::SerializedAssetContainer> Container =
-        asset::SerializeAssetContainer(ContainerKind, SourceHash, Chunks);
-    if (!Container) {
-        return core::Fail(Container.error().WithContext("texture container"));
-    }
-    Result.ContainerBytes = std::move(Container->Bytes);
-    Result.ContentHash = Container->ContentHash;
-    return Result;
+core::Result<CookedTexture> CookOrmTexture(
+    const DecodedImageRgba& OrmImage,
+    const std::optional<OrmNormalMap>& NormalMap,
+    const core::Uuid& SourceHash,
+    bool GenerateMipmaps,
+    bool CompressBlocks
+) {
+    return CookImageMips(OrmImage, TextureSemantic::LinearData, SourceHash, NormalMap, GenerateMipmaps, CompressBlocks);
 }
 
 core::Result<CookedTexture> CookTextureFromBytes(

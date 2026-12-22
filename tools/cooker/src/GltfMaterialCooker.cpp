@@ -5,6 +5,7 @@
 #include <format>
 #include <fstream>
 #include <iterator>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -540,12 +541,28 @@ core::Result<void> GltfCookJob::CookMaterial(usize MaterialIndex) {
         }
     }
 
-    // Combine Occlusion + MetallicRoughness into unified linear ORM texture when either exists.
-    const bool HasMr = SourceMaterial.pbrData.metallicRoughnessTexture.has_value();
-    const bool HasOcclusion = static_cast<bool>(SourceMaterial.occlusionTexture);
-    if (HasOcclusion) {
+    if (SourceMaterial.occlusionTexture) {
         MaterialData.Description.OcclusionStrength = SourceMaterial.occlusionTexture->strength;
     }
+
+    // Toon part role: VRM / glTF material-name inference first, then explicit sidecar overrides.
+    const std::string_view SourceMaterialName(SourceMaterial.name.data(), SourceMaterial.name.size());
+    MaterialData.SourceName = std::string(SourceMaterialName);
+    if (MaterialData.Description.ShadingModel == asset::ShadingModelId::Toon) {
+        MaterialData.Description.PartRole = InferMaterialPartRole(SourceMaterialName);
+        const std::string LowerMaterialName = ToLowerAscii(SourceMaterialName);
+        if (MaterialData.Description.PartRole == asset::MaterialPartRole::Eye &&
+            (LowerMaterialName.find("iris") != std::string::npos ||
+             LowerMaterialName.find("pupil") != std::string::npos)) {
+            MaterialData.Description.ToonFlags |= asset::MaterialToonFlags::EyeParallax;
+        }
+    }
+    ApplySidecarMaterialOverrides(SourceMaterialName, MaterialData);
+
+    // Combine Occlusion + MetallicRoughness into unified linear ORM texture when either exists. The sidecar
+    // has set the final normal scale and roughness factor by now.
+    const bool HasMr = SourceMaterial.pbrData.metallicRoughnessTexture.has_value();
+    const bool HasOcclusion = static_cast<bool>(SourceMaterial.occlusionTexture);
     if (HasMr || HasOcclusion) {
         const DecodedImageRgba* MrImage = nullptr;
         if (HasMr) {
@@ -556,9 +573,20 @@ core::Result<void> GltfCookJob::CookMaterial(usize MaterialIndex) {
         if (MrImage != nullptr || OcclusionImage != nullptr) {
             const DecodedImageRgba CombinedOrm = CombineOrmImages(OcclusionImage, MrImage);
             const std::string OrmLogical = std::format("{}/orm_mat_{}", Prefix, MaterialIndex);
-            const core::Result<CookedTexture> OrmResult = CookDecodedTexture(
+            const DecodedImageRgba* NormalImage = SourceMaterial.normalTexture.has_value()
+                ? TryGetDecodedGltfTextureImage(SourceMaterial.normalTexture->textureIndex)
+                : nullptr;
+            std::optional<OrmNormalMap> NormalMap;
+            if (NormalImage != nullptr) {
+                NormalMap.emplace(
+                    *NormalImage,
+                    MaterialData.Description.NormalScale,
+                    MaterialData.Description.RoughnessFactor
+                );
+            }
+            const core::Result<CookedTexture> OrmResult = CookOrmTexture(
                 CombinedOrm,
-                TextureSemantic::LinearData,
+                NormalMap,
                 core::Uuid::FromName(OrmLogical),
                 Options.GenerateMipmaps,
                 Options.CompressTextures
@@ -579,20 +607,6 @@ core::Result<void> GltfCookJob::CookMaterial(usize MaterialIndex) {
             }
         }
     }
-
-    // Toon part role: VRM / glTF material-name inference first, then explicit sidecar overrides.
-    const std::string_view SourceMaterialName(SourceMaterial.name.data(), SourceMaterial.name.size());
-    MaterialData.SourceName = std::string(SourceMaterialName);
-    if (MaterialData.Description.ShadingModel == asset::ShadingModelId::Toon) {
-        MaterialData.Description.PartRole = InferMaterialPartRole(SourceMaterialName);
-        const std::string LowerMaterialName = ToLowerAscii(SourceMaterialName);
-        if (MaterialData.Description.PartRole == asset::MaterialPartRole::Eye &&
-            (LowerMaterialName.find("iris") != std::string::npos ||
-             LowerMaterialName.find("pupil") != std::string::npos)) {
-            MaterialData.Description.ToonFlags |= asset::MaterialToonFlags::EyeParallax;
-        }
-    }
-    ApplySidecarMaterialOverrides(SourceMaterialName, MaterialData);
 
     const core::Result<CookedMaterial> MaterialResult =
         CookMaterialData(MaterialData, core::Uuid::FromName(MaterialData.LogicalPath));
