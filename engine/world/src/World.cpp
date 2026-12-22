@@ -254,6 +254,101 @@ void World::Clear() {
     NextUuidCounter = 0;
 }
 
+core::Result<World::Snapshot> World::CaptureSnapshot() const {
+    PLANA_ASSERT(IterationLockDepth == 0, "World::CaptureSnapshot() cannot be called during World::Each");
+    if (!PendingCommands.PendingPrefabSpawns.empty() || !PendingCommands.PendingComponentEdits.empty() ||
+        !PendingCommands.PendingDespawns.empty()) {
+        return core::Fail(core::ErrorCode::Refused, "the World has commands waiting; capture between ticks");
+    }
+    Snapshot Saved;
+    Saved.Slots = Slots;
+    auto Free = FreeIndices;
+    Saved.FreeIndices.reserve(Free.size());
+    for (; !Free.empty(); Free.pop()) {
+        Saved.FreeIndices.push_back(Free.top());
+    }
+    Saved.AliveCount = AliveCount;
+    Saved.NextUuidCounter = NextUuidCounter;
+    Saved.UuidToEntity = UuidToEntity;
+    Saved.Pools.reserve(Pools.size());
+    for (const auto& Pool : Pools) {
+        Saved.Pools.push_back(Pool->CloneFull());
+    }
+    for (const auto& [Type, Copy] : ResourceCopies) {
+        if (const auto Found = Resources.find(Type); Found != Resources.end()) {
+            Saved.Resources.emplace(Type, Copy.Clone(Found->second.get()));
+        }
+    }
+    for (const auto& [Type, Queue] : EventQueues) {
+        std::unique_ptr<IEventQueue> Entries = Queue->CloneEntries();
+        if (Entries == nullptr) {
+            return core::Fail(
+                core::ErrorCode::Refused,
+                std::format(
+                    "'{}' has entries waiting that can't be copied; capture between ticks",
+                    Queue->Descriptor->Name
+                )
+            );
+        }
+        Saved.EventQueues.emplace(Type, std::move(Entries));
+    }
+    return Saved;
+}
+
+core::Result<void> World::RestoreSnapshot(const Snapshot& Saved) {
+    PLANA_ASSERT(IterationLockDepth == 0, "World::RestoreSnapshot() cannot be called during World::Each");
+    if (Saved.Pools.size() != Pools.size()) {
+        return core::Fail(
+            core::ErrorCode::Refused,
+            std::format("the snapshot has {} component pools and the World {}", Saved.Pools.size(), Pools.size())
+        );
+    }
+    for (usize Index = 0; Index < Pools.size(); ++Index) {
+        if (Saved.Pools[Index]->GetCppType() != Pools[Index]->GetCppType()) {
+            return core::Fail(core::ErrorCode::Refused, "the snapshot's component pools are in another order");
+        }
+    }
+    for (usize Index = 0; Index < Pools.size(); ++Index) {
+        Pools[Index]->RestoreFrom(*Saved.Pools[Index]);
+    }
+    Slots = Saved.Slots;
+    FreeIndices = decltype(FreeIndices)(std::greater<>{}, std::vector<u32>(Saved.FreeIndices));
+    AliveCount = Saved.AliveCount;
+    NextUuidCounter = Saved.NextUuidCounter;
+    UuidToEntity = Saved.UuidToEntity;
+    for (const auto& [Type, Copy] : ResourceCopies) {
+        const auto Kept = Saved.Resources.find(Type);
+        const auto Current = Resources.find(Type);
+        if (Kept == Saved.Resources.end()) {
+            if (Current != Resources.end()) {
+                Resources.erase(Current);
+            }
+        } else if (Current != Resources.end()) {
+            Copy.Assign(Current->second.get(), Kept->second.get());
+        } else {
+            Resources.emplace(Type, Copy.Clone(Kept->second.get()));
+        }
+    }
+    for (auto& [Type, Queue] : EventQueues) {
+        if (const auto Kept = Saved.EventQueues.find(Type); Kept != Saved.EventQueues.end()) {
+            Queue->RestoreEntries(*Kept->second);
+        } else {
+            Queue->Clear();
+        }
+    }
+    for (TuningSlot& Slot : Tunings) {
+        ++Slot.Revision;
+    }
+    PendingCommands.PendingPrefabSpawns.clear();
+    PendingCommands.PendingComponentEdits.clear();
+    PendingCommands.PendingDespawns.clear();
+    DebugDraws.Clear();
+    if (TransformCache != nullptr) {
+        TransformCache->Invalidate();
+    }
+    return {};
+}
+
 const TuningSlot* World::FindTuning(std::string_view Name) const noexcept {
     const auto Found = std::ranges::find(Tunings, Name, &TuningSlot::Name);
     return Found == Tunings.end() ? nullptr : &*Found;

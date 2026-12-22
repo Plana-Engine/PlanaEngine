@@ -140,6 +140,13 @@ public:
         return RequiredGameModule;
     }
 
+    // Everything the World holds between ticks, copied: entities (ids, generations, Uuids, the free list),
+    // every component pool, every copyable resource and every request/message queue.
+    // Restoring it makes the World what it was, so entities and Uuids spawned afterwards come out the same again.
+    class Snapshot;
+    [[nodiscard]] core::Result<Snapshot> CaptureSnapshot() const;
+    [[nodiscard]] core::Result<void> RestoreSnapshot(const Snapshot& Saved);
+
     [[nodiscard]] EntityId Spawn(std::string_view Name = {});
     [[nodiscard]] EntityId SpawnWithUuid(std::string_view Name, core::Uuid Id);
     [[nodiscard]] EntityId SpawnAtRuntime(const runtime::RuntimeWriteKey& Key, std::string_view Name, core::Uuid Id);
@@ -319,6 +326,20 @@ public:
         auto Holder = std::make_shared<ResourceType>(std::move(Value));
         ResourceType& Stored = *Holder;
         Resources.emplace(Key, std::move(Holder));
+        if constexpr (std::is_copy_constructible_v<ResourceType> && std::is_copy_assignable_v<ResourceType>) {
+            ResourceCopies.try_emplace(
+                Key,
+                ResourceCopy{
+                    .Clone = [](const void* Source) -> std::shared_ptr<void> {
+                        return std::make_shared<ResourceType>(*static_cast<const ResourceType*>(Source));
+                    },
+                    .Assign =
+                        [](void* Target, const void* Source) {
+                            *static_cast<ResourceType*>(Target) = *static_cast<const ResourceType*>(Source);
+                        },
+                }
+            );
+        }
         return Stored;
     }
 
@@ -852,6 +873,13 @@ private:
     std::unordered_map<core::StringId, usize, core::StringIdHasher> PoolsByName;
     std::vector<std::vector<usize>> RuntimeFollowers;
     std::unordered_map<std::type_index, std::shared_ptr<void>> Resources;
+    struct ResourceCopy {
+        std::shared_ptr<void> (*Clone)(const void* Source) = nullptr;
+        void (*Assign)(void* Target, const void* Source) = nullptr;
+    };
+    // How each copyable resource type is copied into and out of a Snapshot; services and move-only resources have
+    // none and are not part of one.
+    std::unordered_map<std::type_index, ResourceCopy> ResourceCopies;
     std::vector<GameResourceSlot> GameResources;
     std::vector<TuningSlot> Tunings;
 
@@ -865,6 +893,9 @@ private:
         virtual void DropOldest(usize Count) noexcept = 0;
         [[nodiscard]] virtual core::Result<void> PushJson(const core::Json& Fields) = 0;
         [[nodiscard]] virtual core::Json EntriesJson() const = 0;
+        // A copy of the waiting entries for a Snapshot; empty when the entries can't be copied and some are waiting.
+        [[nodiscard]] virtual std::unique_ptr<IEventQueue> CloneEntries() const = 0;
+        virtual void RestoreEntries(const IEventQueue& Saved) = 0;
         const core::TypeDescriptor* Descriptor = nullptr;
         bool IsMessage = false;
         usize CarriedCount = 0;
@@ -906,6 +937,25 @@ private:
             }
             return Array;
         }
+        [[nodiscard]] std::unique_ptr<IEventQueue> CloneEntries() const override {
+            auto Copy = std::make_unique<EventQueue<EventType>>();
+            if constexpr (std::is_copy_constructible_v<EventType>) {
+                Copy->Entries = Entries;
+            } else if (!Entries.empty()) {
+                return nullptr;
+            }
+            Copy->CarriedCount = CarriedCount;
+            return Copy;
+        }
+        void RestoreEntries(const IEventQueue& Saved) override {
+            const auto& Source = static_cast<const EventQueue<EventType>&>(Saved);
+            if constexpr (std::is_copy_constructible_v<EventType>) {
+                Entries = Source.Entries;
+            } else {
+                Entries.clear();
+            }
+            CarriedCount = Source.CarriedCount;
+        }
     };
     template <typename EventType>
     EventQueue<EventType>& GetEventQueue() {
@@ -931,6 +981,28 @@ private:
     mutable u32 IterationLockDepth = 0;
 
     DebugDrawBuffer DebugDraws;
+};
+
+class World::Snapshot {
+public:
+    Snapshot() = default;
+    Snapshot(Snapshot&&) noexcept = default;
+    Snapshot& operator=(Snapshot&&) noexcept = default;
+    Snapshot(const Snapshot&) = delete;
+    Snapshot& operator=(const Snapshot&) = delete;
+    ~Snapshot() = default;
+
+private:
+    friend class World;
+
+    std::vector<EntitySlot> Slots;
+    std::vector<u32> FreeIndices;
+    usize AliveCount = 0;
+    u64 NextUuidCounter = 0;
+    std::unordered_map<core::Uuid, EntityId, core::UuidHasher> UuidToEntity;
+    std::vector<std::unique_ptr<IComponentPool>> Pools;
+    std::unordered_map<std::type_index, std::shared_ptr<void>> Resources;
+    std::unordered_map<std::type_index, std::unique_ptr<IEventQueue>> EventQueues;
 };
 
 }  // namespace plana::world
