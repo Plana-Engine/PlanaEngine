@@ -195,7 +195,7 @@ float3 SampleToonIrradiance(GpuSceneGlobals Globals, ProbeBlend Probes, float3 P
 }
 
 float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, GpuMaterialData Material,
-                           ToonSurface S, float CsmShadow, out float3 DebugColor) {
+                           ToonSurface S, float CastShadow, out float3 DebugColor) {
     DebugColor = float3(0.0, 0.0, 0.0);
     const uint Role = Material.PartRole;
     const bool HasFaceFrame = Instance.FaceCenterAndRadius.w > 0.0;
@@ -269,13 +269,9 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
         HighlightProtect = smoothstep(0.92, 0.98, Control.ShadowBias);
     }
 
-    float Shadow = CsmShadow;
-    if (IsFaceLike) {
-        Shadow = smoothstep(0.25, 0.75, Shadow);
-    } else {
-        Shadow *= S.ContactShadow;
-    }
-    Shadow = lerp(1.0, Shadow, saturate(Material.GetShadowScale()));
+    const float ShadowScale = saturate(Material.GetShadowScale());
+    const float KeyVisibility = lerp(1.0, CastShadow, ShadowScale);
+    const float Shadow = IsFaceLike ? 1.0 : lerp(1.0, S.ContactShadow, ShadowScale);
 
     float ViewDepth = -mul(Globals.CameraRelativeView, float4(S.CameraRelativePosition, 1.0)).z;
     float2 InverseViewport = Globals.ViewportSizeAndInverse.zw;
@@ -312,7 +308,7 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
         DebugColor = float3(PrimaryRampU, PrimaryRampU, SecondaryRampU);
     } else if (Globals.VisualizationMode == VisualizationModeToonShadow) {
         float BangsLit = Shadow * (1.0 - HairShadow);
-        DebugColor = float3(Shadow, BangsLit, BangsLit);
+        DebugColor = float3(KeyVisibility * Shadow, KeyVisibility * BangsLit, KeyVisibility * BangsLit);
     }
 
     float RampLit = smoothstep(0.45, 0.55, PrimaryRampU);
@@ -481,17 +477,18 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
     Irradiance = ToonHsvToRgb(IrradianceHsv);
 
     float3 AmbientLight = Irradiance * Globals.ToonLightParams.y;
-    float3 DirectLight = SunRadiance * (Globals.ToonLightParams.x / Pi);
+    float3 DirectLight = SunRadiance * (KeyVisibility * Globals.ToonLightParams.x / Pi);
 
     float3 TotalLight = DirectLight + AmbientLight;
     float TotalPeak = max(TotalLight.r, max(TotalLight.g, TotalLight.b));
-    if (TotalPeak > Globals.ToonLightLimitParams.x) {
-        float Cap = Globals.ToonLightLimitParams.x / TotalPeak;
+    const float LightMax = Globals.ToonLightLimitParams.x;
+    if (TotalPeak > LightMax) {
+        float Cap = LightMax / TotalPeak;
         DirectLight *= Cap;
         AmbientLight *= Cap;
     }
-    DirectLight =
-        max(DirectLight, float3(Globals.ToonLightParams.w, Globals.ToonLightParams.w, Globals.ToonLightParams.w));
+    const float MinShadowLight = Globals.ToonLightParams.w;
+    DirectLight = max(DirectLight, float3(MinShadowLight, MinShadowLight, MinShadowLight));
 
     float ScreenAo = IsFaceLike ? 1.0 : lerp(1.0, S.ScreenAo, saturate(Globals.ToonScreenAoStrength));
     float EffectiveAo = S.Ao * PermanentShadow;

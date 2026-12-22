@@ -253,7 +253,7 @@ inline constexpr u32 ToonRampRowCount = 8;
 
 struct ToonShadingParams {
     f32 DirectLightScale = 1.0f;
-    f32 AmbientScale = 0.45f;
+    f32 AmbientScale = 1.0f;
     f32 LightMaxRatio = 1.0f;
     f32 IblFlattenBlend = 0.75f;
     f32 MinShadowLightRatio = 0.0f;
