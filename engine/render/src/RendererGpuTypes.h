@@ -695,7 +695,7 @@ struct ScreenReflectionPushConstants {
     u32 Orthographic = 0;
     f32 HalfOffsetX = 0.0f;
     f32 HalfOffsetY = 0.0f;
-    u32 AccumulatedBindless = rhi::Device::InvalidBindlessIndex;
+    u32 RecentBindless = rhi::Device::InvalidBindlessIndex;
     u32 HitDistanceBindless = rhi::Device::InvalidBindlessIndex;
 };
 static_assert(sizeof(ScreenReflectionPushConstants) == 128, "ScreenReflectionPushConstants must be 128 bytes");

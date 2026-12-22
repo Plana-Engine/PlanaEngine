@@ -4,6 +4,7 @@ struct ScreenReflectionPushConstants {
     uint GlobalsBindless;
     uint DepthBindless;
     uint NormalRoughnessBindless;
+    // What the pass reads from the frame before: the image for the trace, the reflections for the resolve.
     uint HistoryBindless;
     uint SourceBindless;
     uint StepCount;
@@ -25,7 +26,7 @@ struct ScreenReflectionPushConstants {
     uint Orthographic;
     float HalfOffsetX;
     float HalfOffsetY;
-    uint AccumulatedBindless;
+    uint RecentBindless;
     uint HitDistanceBindless;
 };
 
@@ -316,28 +317,24 @@ ReflectionOutput TraceMain(FullscreenOutput Input) {
 }
 
 static const float AccumulatedShare = 0.93;
-static const float NeighbourhoodClampSigma = 1.25;
+static const float RecentShare = 0.8;
+static const float RecentClampSigma = 2.0;
+static const float SameSurfaceDepthShare = 0.1;
 
 float4 LoadReflection(uint Bindless, float2 Uv) {
     return BindlessTextures[NonUniformResourceIndex(Bindless)].SampleLevel(Uv, 0.0);
 }
 
-// Filters the noisy trace over its neighbours and over the frames. A mirror has no noise, so it takes no history.
-[shader("fragment")]
-float4 ResolveMain(FullscreenOutput Input) : SV_Target0 {
-    const float2 Uv = (float2(int2(Input.Position.xy)) + 0.5) * Push.OutputInverseResolution;
-    const float CenterZ = ViewDepthFromDevice(SampleDeviceDepth(Uv));
-    const float4 CenterNormalRoughness = SampleNormalRoughness(Uv);
-    const float4 Center = LoadReflection(Push.SourceBindless, Uv);
-    const float Spread = saturate(CenterNormalRoughness.a * 4.0);
-    if (Spread <= 0.0) {
-        return Center;
-    }
+struct AccumulatedReflection {
+    float4 Color : SV_Target0;
+    // The colour of the last few frames, and the view depth of the surface it belongs to.
+    float4 RecentAndDepth : SV_Target1;
+};
+
+float4 FilterTrace(float2 Uv, float CenterZ, float4 CenterNormalRoughness, float Spread) {
     const float DepthTolerance = max(CenterZ * 0.03, 0.01);
     const float Radius = 1.0 + Spread;
-
-    float4 Sum = Center;
-    float4 SquareSum = Center * Center;
+    float4 Sum = LoadReflection(Push.SourceBindless, Uv);
     float WeightSum = 1.0;
     for (int Dy = -1; Dy <= 1; ++Dy) {
         for (int Dx = -1; Dx <= 1; ++Dx) {
@@ -349,15 +346,28 @@ float4 ResolveMain(FullscreenOutput Input) : SV_Target0 {
             const float3 TapNormal = SampleNormalRoughness(TapUv).xyz;
             const float Weight = Spread * saturate(1.0 - abs(TapZ - CenterZ) / DepthTolerance) *
                                  saturate(dot(TapNormal, CenterNormalRoughness.xyz) * 4.0 - 3.0);
-            const float4 Tap = LoadReflection(Push.SourceBindless, TapUv);
-            Sum += Tap * Weight;
-            SquareSum += Tap * Tap * Weight;
+            Sum += LoadReflection(Push.SourceBindless, TapUv) * Weight;
             WeightSum += Weight;
         }
     }
-    const float4 Mean = Sum / WeightSum;
-    if (Push.AccumulatedBindless == 0xFFFFFFFFu) {
-        return Mean;
+    return Sum / WeightSum;
+}
+
+// Filters the noisy trace over its neighbours and over the frames. The long history is held to the range of the last
+// few frames around the pixel, so light that is gone fades fast and light that few rays reach is kept.
+[shader("fragment")]
+AccumulatedReflection ResolveMain(FullscreenOutput Input) {
+    const float2 Uv = (float2(int2(Input.Position.xy)) + 0.5) * Push.OutputInverseResolution;
+    const float CenterZ = ViewDepthFromDevice(SampleDeviceDepth(Uv));
+    const float4 CenterNormalRoughness = SampleNormalRoughness(Uv);
+    // A mirror has no noise, so it takes neither neighbours nor history.
+    const float Spread = saturate(CenterNormalRoughness.a * 4.0);
+    const float4 Current = FilterTrace(Uv, CenterZ, CenterNormalRoughness, Spread);
+    AccumulatedReflection Out;
+    Out.Color = Current;
+    Out.RecentAndDepth = float4(Current.rgb, CenterZ);
+    if (Push.HistoryBindless == 0xFFFFFFFFu) {
+        return Out;
     }
 
     const GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBindless)][0];
@@ -365,10 +375,35 @@ float4 ResolveMain(FullscreenOutput Input) : SV_Target0 {
     const float3 P = ViewPositionFromUv(Uv, CenterZ);
     float2 PreviousUv;
     if (!FindPreviousUv(Globals, P - TowardEye(P) * HitDistance, PreviousUv)) {
-        return Mean;
+        return Out;
     }
-    const float4 Deviation = sqrt(max(SquareSum / WeightSum - Mean * Mean, float4(0.0, 0.0, 0.0, 0.0)));
-    const float4 Range = Deviation * NeighbourhoodClampSigma;
-    const float4 History = clamp(LoadReflection(Push.AccumulatedBindless, PreviousUv), Mean - Range, Mean + Range);
-    return lerp(Mean, History, AccumulatedShare * Spread);
+    // Both ends of the motion leave the jitter out, so a still camera reads the same texel and nothing blurs.
+    const float2 HistoryUv = PreviousUv + float2(Push.JitterNdc.x, -Push.JitterNdc.y) * 0.5;
+    const float DepthTolerance = CenterZ * SameSurfaceDepthShare;
+    const float4 PreviousRecent = LoadReflection(Push.RecentBindless, HistoryUv);
+    if (abs(PreviousRecent.a - CenterZ) > DepthTolerance) {
+        return Out;
+    }
+
+    float3 Sum = PreviousRecent.rgb;
+    float3 SquareSum = PreviousRecent.rgb * PreviousRecent.rgb;
+    float WeightSum = 1.0;
+    for (int Dy = -2; Dy <= 2; ++Dy) {
+        for (int Dx = -2; Dx <= 2; ++Dx) {
+            const float2 TapUv = HistoryUv + float2(float(Dx), float(Dy)) * 2.0 * Push.OutputInverseResolution;
+            const float4 Tap = LoadReflection(Push.RecentBindless, TapUv);
+            if ((Dx != 0 || Dy != 0) && abs(Tap.a - CenterZ) <= DepthTolerance) {
+                Sum += Tap.rgb;
+                SquareSum += Tap.rgb * Tap.rgb;
+                WeightSum += 1.0;
+            }
+        }
+    }
+    const float3 Mean = Sum / WeightSum;
+    const float3 Range = sqrt(max(SquareSum / WeightSum - Mean * Mean, float3(0.0, 0.0, 0.0))) * RecentClampSigma;
+    float4 History = LoadReflection(Push.HistoryBindless, HistoryUv);
+    History.rgb = clamp(History.rgb, Mean - Range, Mean + Range);
+    Out.Color = lerp(Current, History, AccumulatedShare * Spread);
+    Out.RecentAndDepth.rgb = lerp(Current.rgb, PreviousRecent.rgb, RecentShare * Spread);
+    return Out;
 }

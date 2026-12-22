@@ -247,13 +247,15 @@ std::vector<PipelineRecipe> PostProcessPipelineRecipes() {
         "ScreenReflectionResolvePipeline",
         &Pipes::ScreenReflectionResolvePipeline,
         [](const Shaders& S) {
-            return FullscreenDescription(
+            rhi::GraphicsPipelineDescription Description = FullscreenDescription(
                 S.ScreenReflectionVs,
                 S.ScreenReflectionResolveFs,
                 ScreenReflectionFormat,
                 sizeof(ScreenReflectionPushConstants),
                 "ScreenReflectionResolvePipeline"
             );
+            Description.ColorAttachmentFormats.push_back(ScreenReflectionFormat);
+            return Description;
         },
         false
     ));

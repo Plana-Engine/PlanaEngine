@@ -7,14 +7,19 @@
 
 namespace plana::render {
 
-// Traced colour, traced hit distance, then two accumulated results that swap every frame.
+// Traced colour, traced hit distance, then the long and the recent history, each a pair that swaps every frame.
 inline constexpr u32 TracedReflectionIndex = 0;
 inline constexpr u32 ReflectionHitDistanceIndex = 1;
 inline constexpr u32 FirstAccumulatedReflectionIndex = 2;
-inline constexpr u32 ScreenReflectionTargetCount = 4;
+inline constexpr u32 FirstRecentReflectionIndex = 4;
+inline constexpr u32 ScreenReflectionTargetCount = 6;
 
 [[nodiscard]] constexpr u32 AccumulatedReflectionIndex(u64 FrameIndex) noexcept {
     return FirstAccumulatedReflectionIndex + static_cast<u32>(FrameIndex % 2ULL);
+}
+
+[[nodiscard]] constexpr u32 RecentReflectionIndex(u64 FrameIndex) noexcept {
+    return FirstRecentReflectionIndex + static_cast<u32>(FrameIndex % 2ULL);
 }
 
 inline constexpr u32 FrameRingSlots = 2;
@@ -266,6 +271,8 @@ struct RenderTargetState {
     std::array<rhi::TextureHandle, ScreenReflectionTargetCount> ScreenReflection{};
     std::array<rhi::ResourceState, ScreenReflectionTargetCount> ScreenReflectionStates{};
     std::array<u32, ScreenReflectionTargetCount> ScreenReflectionBindless{
+        rhi::Device::InvalidBindlessIndex,
+        rhi::Device::InvalidBindlessIndex,
         rhi::Device::InvalidBindlessIndex,
         rhi::Device::InvalidBindlessIndex,
         rhi::Device::InvalidBindlessIndex,

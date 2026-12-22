@@ -9,6 +9,8 @@ constexpr std::array<const char*, ScreenReflectionTargetCount> ScreenReflectionT
     "ScreenReflectionHitDistance",
     "ScreenReflectionAccumulatedEven",
     "ScreenReflectionAccumulatedOdd",
+    "ScreenReflectionRecentEven",
+    "ScreenReflectionRecentOdd",
 };
 
 }  // namespace
@@ -105,10 +107,6 @@ void Renderer::ImplState::AddScreenReflectionPasses(FrameState& F) {
     Push.HitDistanceBindless = Targets.ScreenReflectionBindless[ReflectionHitDistanceIndex];
     const bool HasAccumulated =
         RenderedFrames > 0u && Targets.ScreenReflectionAccumulatedFrame == std::optional{RenderedFrames - 1u};
-    const u32 PreviousAccumulated = AccumulatedReflectionIndex(RenderedFrames + 1u);
-    if (HasAccumulated) {
-        Push.AccumulatedBindless = Targets.ScreenReflectionBindless[PreviousAccumulated];
-    }
     Targets.ScreenReflectionAccumulatedFrame = RenderedFrames;
     Push.StepCount = Shape.StepCount;
     Push.NoiseFrame = static_cast<u32>(TemporalFrame() % 64ULL);
@@ -146,7 +144,6 @@ void Renderer::ImplState::AddScreenReflectionPasses(FrameState& F) {
     const RenderGraphTextureHandle RenderGraphHitDistance = F.RenderGraphScreenReflection[ReflectionHitDistanceIndex];
     const RenderGraphTextureHandle RenderGraphResolved =
         F.RenderGraphScreenReflection[AccumulatedReflectionIndex(RenderedFrames)];
-    const RenderGraphTextureHandle RenderGraphAccumulated = F.RenderGraphScreenReflection[PreviousAccumulated];
     const RenderGraphTextureHandle RenderGraphHistory = F.RenderGraphTaaPrevious;
     Graph.AddPass(
         "ScreenReflectionTracePass",
@@ -174,6 +171,14 @@ void Renderer::ImplState::AddScreenReflectionPasses(FrameState& F) {
             ++LastStats.DrawCalls;
         }
     );
+    ScreenReflectionPushConstants ResolvePush = Push;
+    ResolvePush.HistoryBindless = rhi::Device::InvalidBindlessIndex;
+    const u32 PreviousAccumulated = AccumulatedReflectionIndex(RenderedFrames + 1u);
+    const u32 PreviousRecent = RecentReflectionIndex(RenderedFrames + 1u);
+    if (HasAccumulated) {
+        ResolvePush.HistoryBindless = Targets.ScreenReflectionBindless[PreviousAccumulated];
+        ResolvePush.RecentBindless = Targets.ScreenReflectionBindless[PreviousRecent];
+    }
     Graph.AddPass(
         "ScreenReflectionResolvePass",
         [&](RenderGraph::PassBuilder& Builder) {
@@ -183,14 +188,16 @@ void Renderer::ImplState::AddScreenReflectionPasses(FrameState& F) {
             Builder.ReadTexture(RenderGraphRaw, rhi::ResourceState::ShaderRead);
             Builder.ReadTexture(RenderGraphHitDistance, rhi::ResourceState::ShaderRead);
             if (HasAccumulated) {
-                Builder.ReadTexture(RenderGraphAccumulated, rhi::ResourceState::ShaderRead);
+                Builder.ReadTexture(F.RenderGraphScreenReflection[PreviousAccumulated], rhi::ResourceState::ShaderRead);
+                Builder.ReadTexture(F.RenderGraphScreenReflection[PreviousRecent], rhi::ResourceState::ShaderRead);
             }
             Builder.WriteColor(RenderGraphResolved, false);
+            Builder.WriteColor(F.RenderGraphScreenReflection[RecentReflectionIndex(RenderedFrames)], false);
         },
-        [this, OutputW, OutputH, Push](rhi::CommandList& PassCommand) {
+        [this, OutputW, OutputH, ResolvePush](rhi::CommandList& PassCommand) {
             PassCommand.SetViewportAndScissor(OutputW, OutputH, false);
             PassCommand.BindGraphicsPipeline(Pipelines.ScreenReflectionResolvePipeline);
-            PassCommand.PushConstants(Pipelines.ScreenReflectionResolvePipeline, &Push, sizeof(Push), 0);
+            PassCommand.PushConstants(Pipelines.ScreenReflectionResolvePipeline, &ResolvePush, sizeof(ResolvePush), 0);
             PassCommand.Draw(3, 1, 0, 0);
             ++LastStats.DrawCalls;
         }
