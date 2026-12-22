@@ -151,6 +151,16 @@ template <DeclarableAccess... AccessTypes>
     return SystemAccess::Of<AccessTypes...>();
 }
 
+// Systems with different Cases of one Switch never run in the same tick, so they need no order between them.
+struct SystemCase {
+    core::StringId Switch{};
+    core::StringId Case{};
+
+    [[nodiscard]] bool Excludes(const SystemCase& Other) const noexcept {
+        return !Switch.IsEmpty() && Switch == Other.Switch && Case != Other.Case;
+    }
+};
+
 template <SchedulerStage StageType>
 struct BasicSystemDescription {
     std::string Name{};
@@ -161,6 +171,7 @@ struct BasicSystemDescription {
     SystemAccess Writes{};
     SystemAccess Sends{};
     SystemAccess Takes{};
+    SystemCase OnlyIn{};
     std::function<void(BasicSystemContext<StageType>&)> Run{};
 };
 using SystemDescription = BasicSystemDescription<SystemStage>;
@@ -260,6 +271,10 @@ private:
     [[nodiscard]] std::string AddRequestEdges(
         std::vector<std::vector<usize>>& Successors,
         std::vector<usize>& InDegree
+    ) const;
+    [[nodiscard]] std::string DescribeUnorderedSharers(
+        const std::vector<std::vector<usize>>& Order,
+        const std::vector<std::vector<usize>>& Successors
     ) const;
     [[nodiscard]] SystemEntry* FindEntry(std::string_view Name) noexcept;
     [[nodiscard]] const SystemEntry* FindEntry(std::string_view Name) const noexcept;

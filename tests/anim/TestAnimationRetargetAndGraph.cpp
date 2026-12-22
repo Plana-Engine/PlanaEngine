@@ -698,6 +698,7 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
                 {
                     .Name = "test.pin_pelvis",
                     .Stage = world::SystemStage::PostPhysics,
+                    .After = {"gameplay.humanoid_post_physics"},
                     .Writes = world::Access<anim::FootPlacementRuntimeComponent>(),
                     .Run = [&](world::SystemContext&) {
                         if (auto* TurnFoot = WorldRef.TryGet<anim::FootPlacementRuntimeComponent>(

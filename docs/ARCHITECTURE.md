@@ -147,7 +147,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **시스템 순서**: 단계(`world::SystemStage`)는 고정이고 새 기능은 기존 단계 안의 시스템으로 들어갑니다.
   `StateTransition`까지는 고정 틱마다, 나머지는 프레임마다 돌고, 밀린 틱은 상한까지만 따라잡고 버립니다.
   엔진 시스템의 순서는 `plana::runtime`의 표 하나(`SetEngineOrder`)가, 게임 시스템은 `After`/`Before`가 정합니다.
-  같은 단계에서 같은 데이터를 읽고 쓰는 게임 시스템끼리는 순서를 꼭 적습니다.
+  같은 단계의 두 시스템이 한쪽이라도 쓰는 데이터를 함께 쓰는데 순서가 없으면 스케줄이 만들어지지 않고, 오류가 두 시스템과 그 데이터를 말합니다.
   시스템 함수는 동사로 시작하고(`UseDoors`) 등록 이름은 `<모듈>.<snake_case>`(`horror_sample.use_doors`)입니다.
   `System`은 등록된 시스템에만 쓰고, 상태를 가진 서브시스템 객체는 `*Service`입니다(남은 `*Engine`은 그 파일을 고칠 때 바꿈).
   JSON 함수는 `ToJson`·`FromJson`·`PatchFromJson`이고 텍스트를 다루면 `Text`를 붙입니다.

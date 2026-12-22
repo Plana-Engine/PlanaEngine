@@ -22,7 +22,9 @@ void SpawnPlayer(SpawnPlayersWorld& World, gameplay::PlayerComponent& Player) {
 void Template3dModule::OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) {
     Systems.AddOnPlayerJoined({.Name = "template_3d.spawn_player"}, SpawnPlayer);
     Systems.Add(
-        {.Name = "template_3d.apply_player_character_input", .Stage = world::SystemStage::Input},
+        {.Name = "template_3d.apply_player_character_input",
+         .Stage = world::SystemStage::Input,
+         .After = {"template_3d.spawn_player"}},
         gameplay::ApplyPlayerCharacterInput
     );
 }
