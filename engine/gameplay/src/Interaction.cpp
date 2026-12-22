@@ -187,16 +187,16 @@ template <typename ViewType>
     return RayReachesPoint(Physics, ProbeOrigin, CenterPoint, InteractorEntity, TargetEntity);
 }
 
-[[nodiscard]] bool IsActionConsumed(const InteractableRuntimeComponent* Runtime, core::StringId Action) noexcept {
-    return Runtime != nullptr && std::ranges::contains(Runtime->ConsumedActions, Action);
+[[nodiscard]] bool IsTakenThisTick(const InteractableRuntimeComponent* Runtime, core::StringId Action) noexcept {
+    return Runtime != nullptr && std::ranges::contains(Runtime->ActionsTakenThisTick, Action);
 }
 
-[[nodiscard]] bool HasUnconsumedAction(
+[[nodiscard]] bool HasActionLeftThisTick(
     const InteractableComponent& Interactable,
     const InteractableRuntimeComponent* Runtime
 ) noexcept {
     return std::ranges::any_of(Interactable.Actions, [&](const InteractionActionItem& Entry) {
-        return !Entry.SingleUse || !IsActionConsumed(Runtime, Entry.Action);
+        return !Entry.OneTakerPerTick || !IsTakenThisTick(Runtime, Entry.Action);
     });
 }
 
@@ -318,7 +318,8 @@ template <typename ViewType>
     }
     const auto* Interactable = World.TryGet<InteractableComponent>(Hit.Entity);
     const auto* InteractableRuntime = World.TryGet<InteractableRuntimeComponent>(Hit.Entity);
-    if (Interactable == nullptr || !Interactable->Enabled || !HasUnconsumedAction(*Interactable, InteractableRuntime)) {
+    if (Interactable == nullptr || !Interactable->Enabled ||
+        !HasActionLeftThisTick(*Interactable, InteractableRuntime)) {
         return {};
     }
     const f64 AllowedReachM = static_cast<f64>(std::min(Interactor.ReachM, Interactable->MaxDistanceM));
@@ -399,7 +400,7 @@ template <typename SeesTargetFn>
     ReachableActions Reachable;
     std::optional<bool> Sees;
     for (const InteractionActionItem& Entry : Interactable.Actions) {
-        if (Entry.SingleUse && IsActionConsumed(Runtime, Entry.Action)) {
+        if (Entry.OneTakerPerTick && IsTakenThisTick(Runtime, Entry.Action)) {
             continue;
         }
         if (Entry.RequiresLineOfSight) {
@@ -439,7 +440,7 @@ template <typename SeesTargetFn>
     const auto* Runtime = World.TryGet<InteractableRuntimeComponent>(Target);
     const auto* Transform = World.TryGet<world::GlobalTransformComponent>(Target);
     if (Interactable == nullptr || !Interactable->Enabled || Transform == nullptr ||
-        !HasUnconsumedAction(*Interactable, Runtime)) {
+        !HasActionLeftThisTick(*Interactable, Runtime)) {
         return std::nullopt;
     }
     const f64 ReachM = static_cast<f64>(std::min(Interactor.ReachM, Interactable->MaxDistanceM));
@@ -561,7 +562,7 @@ template <typename SeesTargetFn>
 
 void StepInteractionCandidates(InteractionCandidatesWorld& World) {
     World.Each<InteractableRuntimeComponent>([&](world::EntityId, InteractableRuntimeComponent& Runtime) {
-        Runtime.ConsumedActions.clear();
+        Runtime.ActionsTakenThisTick.clear();
     });
     World.Each<InteractorComponent, InteractorRuntimeComponent, world::GlobalTransformComponent>(
         [&](world::EntityId Entity,
@@ -582,7 +583,7 @@ void StepInteractionCandidates(InteractionCandidatesWorld& World) {
 
 struct EvaluatedActionEntry {
     InteractionOptionItem Option{};
-    bool SingleUse = false;
+    bool OneTakerPerTick = false;
     bool RequiresLineOfSight = true;
     usize DeclarationOrder = 0;
 };
@@ -761,7 +762,7 @@ void CancelActiveProgress(
     if (Authored.Action.IsEmpty()) {
         return std::nullopt;
     }
-    if (Authored.SingleUse && IsActionConsumed(&TargetRuntime, Authored.Action)) {
+    if (Authored.OneTakerPerTick && IsTakenThisTick(&TargetRuntime, Authored.Action)) {
         return std::nullopt;
     }
 
@@ -814,7 +815,7 @@ void CancelActiveProgress(
                 .DurationSec = Authored.DurationSec,
                 .InputMode = EffectiveInputMode,
             },
-        .SingleUse = Authored.SingleUse,
+        .OneTakerPerTick = Authored.OneTakerPerTick,
         .RequiresLineOfSight = Authored.RequiresLineOfSight,
         .DeclarationOrder = DeclarationOrder,
     };
@@ -906,8 +907,8 @@ void CompleteEvaluatedInteraction(
     if (Interactable == nullptr || TargetRuntime == nullptr) {
         return;
     }
-    if (Chosen.SingleUse && !IsActionConsumed(TargetRuntime, Chosen.Option.Action)) {
-        TargetRuntime->ConsumedActions.push_back(Chosen.Option.Action);
+    if (Chosen.OneTakerPerTick && !IsTakenThisTick(TargetRuntime, Chosen.Option.Action)) {
+        TargetRuntime->ActionsTakenThisTick.push_back(Chosen.Option.Action);
     }
     if (!Chosen.Option.Slot.IsEmpty()) {
         const InteractionSlotItem* SlotDefinition = FindInteractionSlot(*Interactable, Chosen.Option.Slot);

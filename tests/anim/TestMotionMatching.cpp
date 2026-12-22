@@ -1127,6 +1127,7 @@ TEST_CASE(
     bool LandingPlayed = false;
     bool LandingEnded = false;
     f32 MaxHipsStepChangeM = 0.0f;
+    f32 MaxTimelessMoveM = 0.0f;
     core::Vec3 PreviousHips{0.0f};
     core::Vec3 PreviousHipsStep{0.0f};
     for (i32 Tick = 0; Tick < 240; ++Tick) {
@@ -1152,6 +1153,17 @@ TEST_CASE(
         const auto* Run = World.TryGet<anim::AnimatorRuntimeComponent>(Entity);
         LandingPlayed = LandingPlayed || Run->LandingTimeSec >= 0.0f;
         LandingEnded = LandingEnded || (LandingPlayed && Run->LandingTimeSec < 0.0f);
+        const auto Shown = plana::anim::FindModelSpaceMatrices(World, Entity);
+        const std::vector<core::Mat4> ShownByTick(Shown.begin(), Shown.end());
+        test::RunAnimationTick(Animation, World, Assets, Jobs, 0.0f);
+        const auto ShownAgain = plana::anim::FindModelSpaceMatrices(World, Entity);
+        REQUIRE(ShownAgain.size() == ShownByTick.size());
+        for (usize Joint = 0; Joint < ShownByTick.size(); ++Joint) {
+            MaxTimelessMoveM = std::max(
+                MaxTimelessMoveM,
+                glm::distance(core::Vec3{ShownAgain[Joint][3]}, core::Vec3{ShownByTick[Joint][3]})
+            );
+        }
         const std::string LandingClip = Animation.InspectEntity(World, Entity).StringOr("landing_clip");
         CHECK(LandingClip.empty() == (Run->LandingTimeSec < 0.0f));
         const auto Model = plana::anim::FindModelSpaceMatrices(World, Entity);
@@ -1172,6 +1184,8 @@ TEST_CASE(
     INFO("largest change of the hips' step after touchdown " << MaxHipsStepChangeM * 100.0f << " cm");
     CHECK(LandingPlayed);
     CHECK(LandingEnded);
+    INFO("farthest a joint moved in an evaluation without time: " << MaxTimelessMoveM * 100.0f << " cm");
+    CHECK(MaxTimelessMoveM < 1e-4f);
     CHECK(MaxHipsStepChangeM < 0.05f);
 }
 

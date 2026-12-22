@@ -414,8 +414,9 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     for (plana::i32 StepIndex = 0; StepIndex < 15; ++StepIndex) {
         test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 1.0f / 60.0f);
     }
-    const auto OverridePalette = plana::anim::FindSkinningPalette(World, Player);
-    REQUIRE(OverridePalette.size() == JointCount);
+    CHECK(
+        AnimationEngine.InspectEntity(World, Player).StringOr("active_clip") == GraphPlayer.OverrideClipPath.GetPath()
+    );
 
     const auto IdleClip = Assets.GetAnimation(IdleH.Get());
     REQUIRE(IdleClip != nullptr);

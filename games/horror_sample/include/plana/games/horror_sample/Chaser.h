@@ -77,7 +77,7 @@ enum class ChaserState : u8 {
 // The search spot to walk to after this tick: 0 outside a search, the next spot once the walk to Spot arrived.
 [[nodiscard]] u32 NextSearchSpot(ChaserState State, u32 Spot, bool ArrivedAtSpot);
 
-// True once a walk to Place has stopped within Chaser.RetargetM of it (arrived or found no way on).
+// True once a walk whose destination is within Chaser.RetargetM of Place has ended, arrived or not.
 [[nodiscard]] bool HasArrivedAt(
     const ChaserComponent& Chaser,
     const navigation::NavigationAgentRuntimeComponent* Walk,

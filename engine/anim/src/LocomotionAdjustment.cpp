@@ -525,16 +525,14 @@ void MoveHipsOverFeet(
     InOutLocalPoses[HipsIndex].Translation += LocalDrop;
     RotateJointInModelSpace(Skeleton, Joints.Spine, glm::angleAxis(SpineBendRad, LeftAxis), InOutLocalPoses);
     const core::Vec3 SideAxis = LeftAxis;
-    if (HeadUpRad != 0.0f) {
-        const core::Quat Arms = glm::angleAxis(-SpineBendRad * ArmHangRatio, SideAxis);
-        for (const i32 Arm : {Joints.LeftUpperArm, Joints.RightUpperArm}) {
-            if (IsValidJointIndex(Arm, Count)) {
-                RotateJointInModelSpace(Skeleton, Arm, Arms, InOutLocalPoses);
-            }
+    const core::Quat Arms = glm::angleAxis(-SpineBendRad * ArmHangRatio, SideAxis);
+    for (const i32 Arm : {Joints.LeftUpperArm, Joints.RightUpperArm}) {
+        if (IsValidJointIndex(Arm, Count)) {
+            RotateJointInModelSpace(Skeleton, Arm, Arms, InOutLocalPoses);
         }
-        if (IsValidJointIndex(Joints.Neck, Count)) {
-            RotateJointInModelSpace(Skeleton, Joints.Neck, glm::angleAxis(-HeadUpRad, SideAxis), InOutLocalPoses);
-        }
+    }
+    if (IsValidJointIndex(Joints.Neck, Count)) {
+        RotateJointInModelSpace(Skeleton, Joints.Neck, glm::angleAxis(-HeadUpRad, SideAxis), InOutLocalPoses);
     }
     ComputeModelAndSkinningMatrices(
         Skeleton,

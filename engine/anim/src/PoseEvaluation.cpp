@@ -192,7 +192,7 @@ void EvaluateAnimatedPose(EvaluationWorkItem& Item, f32 PlaybackDeltaSec, f32 Pr
         RootMotion = SamplePlayerPose(Item, PreviousGlobalTime);
     } else if (Item.Graph != nullptr) {
         RootMotion = SampleAnimationGraphPose(Item, PlaybackDeltaSec);
-        BlendLandPose(Item, PlaybackDeltaSec);
+        BlendLandPose(Item);
     } else {
         InitializeBindPose(Skeleton, Item.MeshRun->LocalPoses);
     }
@@ -289,6 +289,9 @@ void AdvanceAnimatorState(EvaluationWorkItem& Item) {
         Run.StateLocalTimeSec = StartSec;
     } else if (Animation.Playing && DeltaSec > 0.0f) {
         Run.StateLocalTimeSec += PlaybackDeltaSec;
+        if (Run.LandingTimeSec >= 0.0f) {
+            Run.LandingTimeSec += PlaybackDeltaSec;
+        }
     }
     if (Run.StateMovingClip >= 0 && std::cmp_less(Run.StateMovingClip, Item.MovingStateClips.size())) {
         Item.ActiveStateClip = Item.MovingStateClips[static_cast<usize>(Run.StateMovingClip)];

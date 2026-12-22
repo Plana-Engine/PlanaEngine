@@ -18,7 +18,7 @@
             {
               "action": "take",
               "prompt": "prompt.take_office_key",
-              "single_use": true
+              "one_taker_per_tick": true
             }
           ]
         },

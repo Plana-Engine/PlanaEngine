@@ -608,7 +608,8 @@ TEST_CASE(
 }
 
 TEST_CASE(
-    "Same-tick single-use contention grants once and smart-object slots follow Free -> Claimed -> Occupied -> Free",
+    "Same-tick contention for a one-taker action grants once and smart-object slots follow Free -> Claimed -> Occupied "
+    "-> Free",
     "[gameplay]"
 ) {
     const test::ScopedConsoleSilence ConsoleSilence;
@@ -630,7 +631,8 @@ TEST_CASE(
     );
     WorldRef.AddOrReplace<gameplay::InteractorComponent>(SecondNpc).ProbeMode = gameplay::InteractionProbeMode::Manual;
 
-    // 1. Same-tick SingleUse contention on a key item: FirstNpc (lower Uuid) wins even when SecondNpc sends first.
+    // 1. Same-tick OneTakerPerTick contention on a key item: FirstNpc (lower Uuid) wins even when SecondNpc sends
+    // first.
     const world::EntityId KeyItem = WorldRef.Spawn("SingleKey");
     WorldRef.AddOrReplace<world::TransformComponent>(
         KeyItem,
@@ -641,7 +643,7 @@ TEST_CASE(
         .Actions = {gameplay::InteractionActionItem{
             .Action = "take"_id,
             .Prompt = "prompt.take_key",
-            .SingleUse = true,
+            .OneTakerPerTick = true,
         }},
         .MaxDistanceM = 3.0f,
     };

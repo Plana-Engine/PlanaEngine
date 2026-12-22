@@ -715,13 +715,16 @@ bool TrajectoryTurns(const MotionTrajectoryQuery& Trajectory, f32 MinTurnDeg) no
 void BlendAirPose(EvaluationWorkItem& Item) {
     const AnimatorRuntimeComponent& Run = *Item.Carried;
     const LocomotionAdjustmentState& Motion = Item.Carried->Locomotion;
-    if (!Item.AirStateClip.Clip || !Motion.HasPreviousEntity || Item.EffectiveDeltaSec <= 0.0f) {
+    if (!Item.AirStateClip.Clip || !Motion.HasPreviousEntity) {
         return;
     }
+    const f32 VerticalSpeedMps = Item.EffectiveDeltaSec > 0.0f
+        ? static_cast<f32>(Item.EntityWorldPosition.OffsetFrom(Motion.PreviousEntityWorld).y) / Item.EffectiveDeltaSec
+        : Motion.PreviousVelocityMps.y;
     const AirPoseSample Air = SampleAirPose(
         Run.StateLocalTimeSec - Item.AirStartSec,
         Item.AirBlendSec,
-        static_cast<f32>(Item.EntityWorldPosition.OffsetFrom(Motion.PreviousEntityWorld).y) / Item.EffectiveDeltaSec,
+        VerticalSpeedMps,
         Item.AirRiseSpeedMps,
         Item.AirFallSpeedMps
     );
@@ -739,7 +742,7 @@ void BlendAirPose(EvaluationWorkItem& Item) {
     Item.MeshRun->LocalPoses.swap(Scratch.PoseB);
 }
 
-void BlendLandPose(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
+void BlendLandPose(EvaluationWorkItem& Item) {
     AnimatorRuntimeComponent& Run = *Item.Carried;
     const ResolvedClipRef& Clip =
         Run.LandingMovingClip >= 0 && std::cmp_less(Run.LandingMovingClip, Item.MovingLandClips.size())
@@ -757,7 +760,6 @@ void BlendLandPose(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
     AnimationWorkerScratch& Scratch = WorkerScratch();
     SampleResolvedClip(*Item.Skeleton, Clip, Run.LandingTimeSec, false, Scratch.PoseA, Scratch, nullptr);
     BlendLocalPoses(Item.MeshRun->LocalPoses, Scratch.PoseA, *Weight, Item.MeshRun->LocalPoses);
-    Run.LandingTimeSec += PlaybackDeltaSec;
 }
 
 f32 StateStartSec(const EvaluationWorkItem& Item) {

@@ -393,6 +393,16 @@ TEST_CASE("StaticTriangleMesh collider loads geometry from AssetManager mesh ass
     REQUIRE(Hit.Hit);
     CHECK(Hit.Entity == Wall);
     CHECK(Hit.Distance == Catch::Approx(4.0f).margin(0.05f));
+
+    const plana::physics::RaycastQuery FromBehind{
+        .Origin = {0.3, 1.0, -8.0},
+        .Direction = {0.0f, 0.0f, 1.0f},
+        .MaxDistance = 10.0f,
+    };
+    CHECK(Harness.Physics.RaycastClosest(FromBehind).Entity == Wall);
+    const std::vector<plana::physics::RaycastHit> AllFromBehind = Harness.Physics.RaycastAll(FromBehind);
+    REQUIRE(AllFromBehind.size() == 1u);
+    CHECK(AllFromBehind[0].Entity == Wall);
 }
 
 TEST_CASE("Only a shape change wakes a sleeping body when editing its collider", "[physics]") {

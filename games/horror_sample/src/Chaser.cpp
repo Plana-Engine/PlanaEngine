@@ -329,7 +329,7 @@ const core::TypeDescriptor& ChaserComponent::DescribeType() {
             .Field("RetargetM", &ChaserComponent::RetargetM)
             .Describe(
                 "Patrolling or searching: how far the destination may move before a new walk starts, and how close "
-                "a stopped walk must have ended to its place to count as there."
+                "to a place an ended walk's destination must be to count as a walk there."
             )
             .AtLeast(0.0)
             .Field("DoorReachM", &ChaserComponent::DoorReachM)

@@ -111,8 +111,8 @@ const core::TypeDescriptor& BehaviorRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<BehaviorRuntimeComponent>("The entity's behavior state (runtime only)")
             .Field("State", &BehaviorRuntimeComponent::State)
-            .Field("StateTicks", &BehaviorRuntimeComponent::StateTicks)
-            .Field("SinceSeenTicks", &BehaviorRuntimeComponent::SinceSeenTicks)
+            .Field("StateSec", &BehaviorRuntimeComponent::StateSec)
+            .Field("SinceSeenSec", &BehaviorRuntimeComponent::SinceSeenSec)
             .Build();
     return Descriptor;
 }
@@ -158,8 +158,8 @@ struct Senses {
     const navigation::NavigationAgentRuntimeComponent* Walk = nullptr;
 };
 
-bool Lasted(u32 Ticks, f32 AfterSec, f32 DeltaSec) {
-    return static_cast<f64>(Ticks) >= std::round(static_cast<f64>(AfterSec) / static_cast<f64>(DeltaSec));
+bool Lasted(f32 ElapsedSec, f32 AfterSec, f32 DeltaSec) {
+    return ElapsedSec >= AfterSec - 0.5f * DeltaSec;
 }
 
 bool Holds(
@@ -174,7 +174,7 @@ bool Holds(
         case BehaviorCondition::SeesTarget:
             return Entity.Perception != nullptr && Entity.Perception->Seen.Id.IsValid();
         case BehaviorCondition::LostTarget:
-            return Behavior.SinceSeenTicks > 0 && Lasted(Behavior.SinceSeenTicks, Transition.AfterSec, DeltaSec);
+            return Behavior.SinceSeenSec > 0.0f && Lasted(Behavior.SinceSeenSec, Transition.AfterSec, DeltaSec);
         case BehaviorCondition::HearsNoise:
             return Entity.Perception != nullptr && Entity.Perception->HeardLevelFraction > 0.0f;
         case BehaviorCondition::Arrived:
@@ -182,7 +182,7 @@ bool Holds(
         case BehaviorCondition::Unreachable:
             return Entity.Walk != nullptr && Entity.Walk->Status == navigation::NavigationAgentStatus::Unreachable;
         case BehaviorCondition::TimeInState:
-            return Lasted(Behavior.StateTicks, Transition.AfterSec, DeltaSec);
+            return Lasted(Behavior.StateSec, Transition.AfterSec, DeltaSec);
         case BehaviorCondition::Event:
             for (const BehaviorEvent& Event : Events) {
                 if (Event.Agent == Agent && Event.Event == Transition.Event) {
@@ -222,17 +222,17 @@ void RunBehaviors(RunBehaviorsWorld& World) {
             };
             if (Behavior.State.IsEmpty()) {
                 Behavior.State = Machine->InitialState;
-                Behavior.StateTicks = 0;
+                Behavior.StateSec = 0.0f;
             } else {
-                ++Behavior.StateTicks;
+                Behavior.StateSec += DeltaSec;
             }
             const bool Sees = EntitySenses.Perception != nullptr && EntitySenses.Perception->Seen.Id.IsValid();
-            Behavior.SinceSeenTicks = Sees ? 0 : Behavior.SinceSeenTicks + 1;
+            Behavior.SinceSeenSec = Sees ? 0.0f : Behavior.SinceSeenSec + DeltaSec;
             for (const BehaviorTransition& Transition : Machine->Transitions) {
                 if (Transition.From == Behavior.State &&
                     Holds(Transition, Behavior, EntitySenses, Entity, Events, DeltaSec)) {
                     Behavior.State = Transition.To;
-                    Behavior.StateTicks = 0;
+                    Behavior.StateSec = 0.0f;
                     return;
                 }
             }

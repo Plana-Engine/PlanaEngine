@@ -177,6 +177,7 @@ std::vector<RaycastHit> PhysicsWorld::RaycastAll(const RaycastQuery& Query) cons
 
     const JPH::RRayCast Ray(ToJoltRVec3(Query.Origin), ToJoltVec3(ScaledDirection));
     JPH::RayCastSettings RaySettings{};
+    RaySettings.mBackFaceModeTriangles = JPH::EBackFaceMode::CollideWithBackFaces;
     JPH::AllHitCollisionCollector<JPH::CastRayCollector> Collector;
 
     const JoltSimulationState& Sim = *Impl->Sim;

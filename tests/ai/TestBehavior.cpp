@@ -127,6 +127,35 @@ TEST_CASE("A behavior moves between states on sight, lost sight and time", "[ai]
     CHECK(Scene.State() == "patrol"_id);
 }
 
+TEST_CASE(
+    "A behavior's time in a state is simulated time: a pause adds none and slow motion adds less",
+    "[ai][behavior][runtime]"
+) {
+    const test::ScopedConsoleSilence Quiet;
+    WatcherScene Scene;
+    Scene.MoveTarget(-5.0);
+    REQUIRE(Scene.Engine.StepFrames(1) == 1ULL);
+    Scene.MoveTarget(20.0);
+    REQUIRE(Scene.Engine.StepFrames(Scene.TicksIn(0.5)) == Scene.TicksIn(0.5));
+    REQUIRE(Scene.State() == "search"_id);
+    const u64 SearchTicks = Scene.TicksIn(1.0);
+
+    Scene.Engine.SetSimulationPaused(true);
+    REQUIRE(Scene.Engine.StepFrames(SearchTicks) == SearchTicks);
+    Scene.Engine.SetSimulationPaused(false);
+    REQUIRE(Scene.Engine.StepFrames(1) == 1ULL);
+    CHECK(Scene.State() == "search"_id);
+
+    Scene.Engine.SetPlaySpeed(0.25);
+    REQUIRE(Scene.Engine.StepFrames(SearchTicks) == SearchTicks);
+    Scene.Engine.SetPlaySpeed(1.0);
+    REQUIRE(Scene.Engine.StepFrames(1) == 1ULL);
+    CHECK(Scene.State() == "search"_id);
+
+    REQUIRE(Scene.Engine.StepFrames(SearchTicks) == SearchTicks);
+    CHECK(Scene.State() == "patrol"_id);
+}
+
 TEST_CASE("A behavior takes the game's events and the first transition that holds", "[ai][behavior][runtime]") {
     const test::ScopedConsoleSilence Quiet;
     WatcherScene Scene;

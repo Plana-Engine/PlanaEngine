@@ -332,7 +332,7 @@ void ExcludeTurnClips(
 
 [[nodiscard]] bool TrajectoryTurns(const MotionTrajectoryQuery& Trajectory, f32 MinTurnDeg) noexcept;
 
-void BlendLandPose(EvaluationWorkItem& Item, f32 PlaybackDeltaSec);
+void BlendLandPose(EvaluationWorkItem& Item);
 
 i32 ChooseMovingStateClip(const EvaluationWorkItem& Item, f32 StartSec, f32 PlaybackDeltaSec);
 

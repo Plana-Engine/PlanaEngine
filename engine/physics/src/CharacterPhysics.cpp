@@ -556,6 +556,9 @@ void ParkCharacter(
     CharacterRun.HorizontalSpeedMps = 0.0f;
     CharacterRun.IsGrounded = false;
     CharacterRun.SteppingDown = false;
+    if (Velocity == SnapVelocity::Clear) {
+        CharacterRun.VelocityMps = core::Vec3{0.0f};
+    }
     SyncCharacterPresence(Sim, Record, false);
     SnapCharacterToTransform(TargetWorld, Record, Velocity);
     Record.CachedState = CharacterRun.State;
