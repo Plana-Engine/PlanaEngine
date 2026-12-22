@@ -85,7 +85,7 @@ float4 ShadeRect(OverlayVertexOutput Input, float4 TextureColor) {
 float4 ShadeSdfText(OverlayVertexOutput Input, float Field) {
     float2 AtlasSize;
     BindlessTextures[NonUniformResourceIndex(Push.BindlessTextureIndex)].GetDimensions(AtlasSize.x, AtlasSize.y);
-    // From the UV, not fwidth(Field): the field is flat along the middle of a thin stroke, which breaks the stroke there.
+    // Not fwidth(Field): the field is flat along the middle of a thin stroke, which would break the stroke there.
     const float TexelsPerPixel = length(ddx(Input.Uv) * AtlasSize);
     const float FieldPerPixel = max(TexelsPerPixel * SdfFieldPerTexel, 1e-4);
     float4 Color = Input.Color;
