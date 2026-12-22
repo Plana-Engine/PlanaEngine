@@ -96,10 +96,6 @@ struct InstanceEntity {
     bool IsRoot = false;
 };
 
-[[nodiscard]] bool IsInstanceRootComponent(std::string_view Component) {
-    return std::ranges::find(PrefabInstanceRootComponents, Component) != PrefabInstanceRootComponents.end();
-}
-
 [[nodiscard]] bool HasEdits(const SceneEditSet::EntityEdits& Edits) {
     return Edits.Spawned || Edits.Destroyed || !Edits.Header.IsEmpty() || !Edits.ChangedFields.empty() ||
         !Edits.RemovedComponents.empty();
@@ -123,7 +119,7 @@ void SplitRootFields(
     core::Json& OutStay,
     core::Json& OutToPrefab
 ) {
-    if (IsInstanceRootComponent(Component)) {
+    if (IsPrefabInstanceRootComponent(Component)) {
         OutStay[Component] = Fields;
         return;
     }
@@ -174,7 +170,7 @@ void SplitRootEdits(
         OutToPrefab.ChangedFields.emplace(Component, Fields);
     }
     for (const std::string& Component : Recorded.RemovedComponents) {
-        (IsInstanceRootComponent(Component) ? OutStay : OutToPrefab).RemovedComponents.insert(Component);
+        (IsPrefabInstanceRootComponent(Component) ? OutStay : OutToPrefab).RemovedComponents.insert(Component);
     }
 }
 

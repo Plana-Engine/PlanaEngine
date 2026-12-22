@@ -4,6 +4,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
@@ -13,6 +14,9 @@ namespace plana::platform {
 [[nodiscard]] std::filesystem::path Utf8ToPath(std::string_view Utf8);
 [[nodiscard]] std::string PathToUtf8(const std::filesystem::path& Path);
 
+[[nodiscard]] std::string LocalTimeStampForFileName();
+
+[[nodiscard]] core::Result<std::vector<u8>> ReadFileBytes(const std::filesystem::path& Path);
 [[nodiscard]] core::Result<void> WriteFileAtomic(const std::filesystem::path& TargetPath, std::span<const u8> Bytes);
 
 class ExclusiveFileLock final {

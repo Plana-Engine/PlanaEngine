@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <format>
+#include <optional>
 #include <ranges>
 #include <string>
 #include <unordered_map>
@@ -10,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "EntityLinks.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/JsonObjectReader.h"
 #include "plana/platform/FileSystem.h"
@@ -34,46 +36,13 @@ using UuidSet = std::unordered_set<core::Uuid, core::UuidHasher>;
     return std::format("entity '{}' ({})", Entity.Name, Entity.LocalUuid.ToString());
 }
 
-template <typename JsonType, typename VisitFunction>
-void ForEachEntityLink(const World& ComponentSource, JsonType& Components, VisitFunction&& Visit) {
-    for (const auto& [ComponentName, Unused] : std::as_const(Components).Members()) {
-        const IComponentPool* Pool = ComponentSource.FindPoolByName(ComponentName);
-        auto* const Payload = Components.Find(ComponentName);
-        if (Pool == nullptr || Payload == nullptr) {
-            continue;
-        }
-        const auto VisitSlot = [&](std::string_view FieldLabel, JsonType& Slot) {
-            const std::string* Text = Slot.AsString();
-            core::Uuid Linked{};
-            if (Text != nullptr && core::Uuid::TryParse(*Text, Linked) && Linked.IsValid()) {
-                Visit(ComponentName, FieldLabel, Linked, Slot);
-            }
-        };
-        for (const core::FieldDescriptor& Field : Pool->GetTypeDescriptor().Fields) {
-            auto* const Value = Payload->Find(Field.JsonKey);
-            if (Value == nullptr) {
-                continue;
-            }
-            if (Field.Kind == core::FieldKind::Uuid) {
-                VisitSlot(Field.JsonKey, *Value);
-            } else if (Field.Kind == core::FieldKind::Array && Field.ElementKind == core::FieldKind::Uuid) {
-                usize Index = 0;
-                for (JsonType& Element : Value->Elements()) {
-                    VisitSlot(std::format("{}[{}]", Field.JsonKey, Index++), Element);
-                }
-            } else if (
-                Field.Kind == core::FieldKind::Object && Field.ElementKind == core::FieldKind::Uuid && Value->IsObject()
-            ) {
-                std::vector<std::string> Keys;
-                for (const auto& [MapKey, MapValue] : std::as_const(*Value).Members()) {
-                    Keys.push_back(MapKey);
-                }
-                for (const std::string& Key : Keys) {
-                    VisitSlot(std::format("{}.{}", Field.JsonKey, Key), *Value->Find(Key));
-                }
-            }
-        }
+[[nodiscard]] std::optional<core::Uuid> ParseSetLink(const core::Json& Slot) {
+    const std::string* const Text = Slot.AsString();
+    core::Uuid Linked{};
+    if (Text == nullptr || !core::Uuid::TryParse(*Text, Linked) || !Linked.IsValid()) {
+        return std::nullopt;
     }
+    return Linked;
 }
 
 [[nodiscard]] bool ReadEntityEntry(core::JsonObjectReader& Entry, PrefabEntity& Out) {
@@ -247,18 +216,16 @@ void ForEachEntityLink(const World& ComponentSource, JsonType& Components, Visit
         ForEachEntityLink(
             ComponentSource,
             Entity.Components,
-            [&](std::string_view ComponentName,
-                std::string_view FieldKey,
-                const core::Uuid& Linked,
-                const core::Json&) {
-                if (LinkError.empty() && !LocalUuids.contains(Linked)) {
+            [&](std::string_view ComponentName, std::string_view FieldLabel, const core::Json& Slot) {
+                const std::optional<core::Uuid> Linked = ParseSetLink(Slot);
+                if (LinkError.empty() && Linked && !LocalUuids.contains(*Linked)) {
                     LinkError = std::format(
                         "{}: {}.{} names {}, which is not an entity of this prefab (a prefab links only its own "
                         "entities)",
                         DescribeEntity(Entity),
                         ComponentName,
-                        FieldKey,
-                        Linked.ToString()
+                        FieldLabel,
+                        Linked->ToString()
                     );
                 }
             }
@@ -377,13 +344,11 @@ core::Json MakePrefabInstanceEntities(
     core::Json Entries = core::Json::MakeArray();
     for (const PrefabEntity& Entity : Template.Entities) {
         core::Json Components = Entity.Components;
-        ForEachEntityLink(
-            ComponentSource,
-            Components,
-            [&](std::string_view, std::string_view, const core::Uuid& Linked, core::Json& Slot) {
-                Slot = MakePrefabInstanceUuid(InstanceRootUuid, Template, Linked).ToString();
+        ForEachEntityLink(ComponentSource, Components, [&](std::string_view, std::string_view, core::Json& Slot) {
+            if (const std::optional<core::Uuid> Linked = ParseSetLink(Slot)) {
+                Slot = MakePrefabInstanceUuid(InstanceRootUuid, Template, *Linked).ToString();
             }
-        );
+        });
         Entries.PushBack(
             core::Json{
                 {"uuid", MakePrefabInstanceUuid(InstanceRootUuid, Template, Entity.LocalUuid).ToString()},
@@ -587,7 +552,7 @@ core::Json TakeSceneReferences(core::Json& Components) {
     core::Json References = core::Json::MakeObject();
     std::vector<std::string> Moved;
     for (const auto& [ComponentName, Value] : std::as_const(Components).Members()) {
-        if (std::ranges::find(PrefabInstanceRootComponents, ComponentName) == PrefabInstanceRootComponents.end()) {
+        if (!IsPrefabInstanceRootComponent(ComponentName)) {
             References[ComponentName] = Value;
             Moved.push_back(ComponentName);
         }

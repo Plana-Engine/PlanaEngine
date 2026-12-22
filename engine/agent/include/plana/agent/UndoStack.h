@@ -120,7 +120,7 @@ private:
     std::vector<EntityBefore> Entities;
     std::map<std::string, core::Json, std::less<>> TuningBefore;
     std::optional<core::Json> MaterialsBefore;
-    std::map<std::string, std::optional<std::string>, std::less<>> PrefabFilesBefore;
+    std::map<std::string, std::optional<std::vector<u8>>, std::less<>> PrefabFilesBefore;
 };
 
 class UndoStack {

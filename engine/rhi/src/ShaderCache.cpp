@@ -1,8 +1,6 @@
 #include "ShaderCache.h"
 
 #include <format>
-#include <fstream>
-#include <iterator>
 #include <span>
 
 #include "plana/core/ByteIo.h"
@@ -26,18 +24,6 @@ struct FileHeader {
     u32 JsonBytes = 0;
     u32 SpirvWordCount = 0;
 };
-
-[[nodiscard]] std::optional<std::vector<u8>> ReadWholeFile(const std::filesystem::path& Path) {
-    std::ifstream File(Path, std::ios::binary);
-    if (!File.is_open()) {
-        return std::nullopt;
-    }
-    std::vector<u8> Bytes((std::istreambuf_iterator<char>(File)), std::istreambuf_iterator<char>());
-    if (File.bad()) {
-        return std::nullopt;
-    }
-    return Bytes;
-}
 
 [[nodiscard]] std::optional<Entry> ParseEntry(std::span<const u8> Bytes) {
     const std::optional<FileHeader> Header = core::ReadPod<FileHeader>(Bytes);
@@ -86,7 +72,7 @@ u64 HashText(std::string_view Text) noexcept {
 }
 
 std::optional<u64> HashFile(const std::filesystem::path& Path) {
-    const std::optional<std::vector<u8>> Bytes = ReadWholeFile(Path);
+    const core::Result<std::vector<u8>> Bytes = platform::ReadFileBytes(Path);
     if (!Bytes) {
         return std::nullopt;
     }
@@ -115,7 +101,7 @@ std::filesystem::path EntryPath(
 }
 
 std::optional<Entry> Load(const std::filesystem::path& Path, const SourceFile& MainSource) {
-    const std::optional<std::vector<u8>> Bytes = ReadWholeFile(Path);
+    const core::Result<std::vector<u8>> Bytes = platform::ReadFileBytes(Path);
     if (!Bytes) {
         return std::nullopt;
     }
