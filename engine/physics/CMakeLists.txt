@@ -7,6 +7,7 @@ add_library(plana_physics STATIC
     src/PhysicsDebugDraw.cpp
     src/PhysicsQueries.cpp
     src/PhysicsRequests.cpp
+    src/PhysicsSnapshot.cpp
     src/PhysicsSystems.cpp
     src/PhysicsWorld.cpp
     src/RagdollPhysics.cpp

@@ -25,6 +25,7 @@ class World;
 namespace plana::agent {
 
 class EditorCommandRegistry;
+class WorldEditor;
 struct SceneLoadParams;
 struct SceneSaveParams;
 struct NavigationBakeParams;
@@ -191,18 +192,25 @@ private:
     static void AddSceneCommands(std::vector<EditorCommand>& Table);
     static void AddEngineAndMaterialCommands(std::vector<EditorCommand>& Table);
     static void AddReplayCommands(std::vector<EditorCommand>& Table);
-    template <typename ParamsType, core::Result<core::Json> (EditorCommandRegistry::*Handler)(const ParamsType&)>
-    [[nodiscard]] static core::Result<core::Json> CallTyped(EditorCommandRegistry& Commands, const core::Json& Params) {
-        core::Result<ParamsType> Typed = core::FieldCodec<ParamsType>::FromJson(Params);
-        if (!Typed) {
-            return core::Fail(std::move(Typed).error());
-        }
-        return (Commands.*Handler)(*Typed);
-    }
-    [[nodiscard]] UndoStep& RecordUndoStep() {
-        return Undo.RecordStep(*RunningSource, TargetRuntime);
-    }
-    [[nodiscard]] core::Result<void> CheckNotHeld(world::EntityId Entity) const;
+    template <typename ParamsType>
+    using EditHandler = core::Result<core::Json> (*)(WorldEditor& Editor, const ParamsType& Params);
+    template <typename ParamsType>
+    using RuntimeHandler = core::Result<core::Json> (EditorCommandRegistry::*)(const ParamsType& Params);
+
+    template <EditorCommandKind Kind, typename ParamsType, EditHandler<ParamsType> Handler>
+    [[nodiscard]] static EditorCommand MakeCommand(
+        std::string_view Name,
+        std::string_view Description,
+        const core::Json& InputSchema
+    );
+    // An Edit command takes a WorldEditor, which records what it changes; the runtime itself is not for it.
+    template <EditorCommandKind Kind, typename ParamsType, RuntimeHandler<ParamsType> Handler>
+        requires(Kind != EditorCommandKind::Edit)
+    [[nodiscard]] static EditorCommand MakeCommand(
+        std::string_view Name,
+        std::string_view Description,
+        const core::Json& InputSchema
+    );
     [[nodiscard]] core::Result<void> CheckMayTakeBack(const UndoStep* Next, std::string_view Action) const;
 
     [[nodiscard]] core::Result<core::Json> HandleEditUndo(const EditUndoParams& Params);
@@ -216,14 +224,32 @@ private:
     [[nodiscard]] core::Result<core::Json> HandleEngineState(const EngineStateParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleEntityInspect(const EntityTargetParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleEntityLocalToWorld(const EntityLocalToWorldParams& Params);
-    [[nodiscard]] core::Result<core::Json> HandleEntitySpawn(const EntitySpawnParams& Params);
-    [[nodiscard]] core::Result<core::Json> HandleEntityDuplicate(const EntityTargetParams& Params);
-    [[nodiscard]] core::Result<core::Json> HandleEntityDespawn(const EntityTargetParams& Params);
-    [[nodiscard]] core::Result<core::Json> HandlePrefabSpawn(const PrefabSpawnParams& Params);
-    [[nodiscard]] core::Result<core::Json> HandlePrefabCreate(const PrefabCreateParams& Params);
+    [[nodiscard]] static core::Result<core::Json> HandleEntitySpawn(
+        WorldEditor& Editor,
+        const EntitySpawnParams& Params
+    );
+    [[nodiscard]] static core::Result<core::Json> HandleEntityDuplicate(
+        WorldEditor& Editor,
+        const EntityTargetParams& Params
+    );
+    [[nodiscard]] static core::Result<core::Json> HandleEntityDespawn(
+        WorldEditor& Editor,
+        const EntityTargetParams& Params
+    );
+    [[nodiscard]] static core::Result<core::Json> HandlePrefabSpawn(
+        WorldEditor& Editor,
+        const PrefabSpawnParams& Params
+    );
+    [[nodiscard]] static core::Result<core::Json> HandlePrefabCreate(
+        WorldEditor& Editor,
+        const PrefabCreateParams& Params
+    );
     [[nodiscard]] core::Result<core::Json> HandlePrefabThumbnail(const PrefabThumbnailParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleAssetImport(const AssetImportParams& Params);
-    [[nodiscard]] core::Result<core::Json> HandleEntityPatch(const EntityPatchParams& Params);
+    [[nodiscard]] static core::Result<core::Json> HandleEntityPatch(
+        WorldEditor& Editor,
+        const EntityPatchParams& Params
+    );
     [[nodiscard]] core::Result<core::Json> HandleSimStep(const SimStepParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleRenderCapture(const RenderCaptureParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleCaptureRead(const CaptureReadParams& Params);
@@ -236,7 +262,10 @@ private:
     [[nodiscard]] core::Result<core::Json> HandleSceneReload(const SceneReloadParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleSceneClear(const SceneClearParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleContentReload(const ContentReloadParams& Params);
-    [[nodiscard]] core::Result<core::Json> HandleTuningPatch(const TuningPatchParams& Params);
+    [[nodiscard]] static core::Result<core::Json> HandleTuningPatch(
+        WorldEditor& Editor,
+        const TuningPatchParams& Params
+    );
     [[nodiscard]] core::Result<core::Json> HandleTuningSave(const TuningSaveParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleLogRead(const LogReadParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleWorldSendRequest(const WorldSendRequestParams& Params);
@@ -248,8 +277,14 @@ private:
     [[nodiscard]] core::Result<core::Json> HandleSimStop(const SimStopParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleDebugDraw(const DebugDrawParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleMaterialInspect(const MaterialInspectParams& Params);
-    [[nodiscard]] core::Result<core::Json> HandleMaterialPatch(const MaterialPatchParams& Params);
-    [[nodiscard]] core::Result<core::Json> HandleMaterialReset(const MaterialResetParams& Params);
+    [[nodiscard]] static core::Result<core::Json> HandleMaterialPatch(
+        WorldEditor& Editor,
+        const MaterialPatchParams& Params
+    );
+    [[nodiscard]] static core::Result<core::Json> HandleMaterialReset(
+        WorldEditor& Editor,
+        const MaterialResetParams& Params
+    );
     [[nodiscard]] core::Result<core::Json> HandleMaterialSave(const MaterialSaveParams& Params);
 
     [[nodiscard]] core::Result<core::Json> HandleReplaySave(const ReplaySaveParams& Params);
