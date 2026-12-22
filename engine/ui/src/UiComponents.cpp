@@ -546,6 +546,16 @@ const core::TypeDescriptor& ImageNodeComponent::DescribeType() {
     return Description;
 }
 
+const core::TypeDescriptor& InputPromptComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<InputPromptComponent>("The key image of an input action for the device in use")
+            .Requires<ImageNodeComponent>()
+            .Field("Action", &InputPromptComponent::Action)
+            .Describe("Input action name from input_bindings")
+            .Build();
+    return Description;
+}
+
 const core::TypeDescriptor& VideoNodeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<VideoNodeComponent>("A video played over the Node's box while it is drawn")

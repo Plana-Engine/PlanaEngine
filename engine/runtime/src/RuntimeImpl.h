@@ -32,6 +32,7 @@
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/FileWatcher.h"
 #include "plana/platform/InputActionMap.h"
+#include "plana/platform/InputPrompt.h"
 #include "plana/platform/Platform.h"
 #include "plana/render/MotionHistory.h"
 #include "plana/render/Renderer.h"
@@ -131,6 +132,9 @@ struct Runtime::Impl {
     gameplay::PlayerInputs SubmittedPlayerInputs;
     bool PlayerInputSubmitted = false;
     InputLatch Latch;
+    platform::InputDeviceKind LastInputDevice = platform::InputDeviceKind::KeyboardMouse;
+    u64 InputPromptBindingsRevision = 0;
+    u64 InputPromptImagesRevision = 0;
     bool RightMouseLooking = false;
     bool FreeCameraEnabled = true;
     render_extract::ViewerCameraState ViewerCamera;

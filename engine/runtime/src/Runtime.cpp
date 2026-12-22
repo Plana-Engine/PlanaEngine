@@ -27,6 +27,7 @@ namespace plana::runtime {
 void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
     render_extract::RenderExtractor::RegisterComponents(TargetWorld);
     TargetWorld.RegisterGameTuning<platform::InputBindingsParams>();
+    TargetWorld.RegisterGameTuning<platform::InputPromptParams>();
     TargetWorld.RegisterTuning<world::DebugDrawParams>();
     physics::PhysicsWorld::RegisterComponents(TargetWorld);
     anim::AnimationEngine::RegisterComponents(TargetWorld);

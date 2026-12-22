@@ -386,6 +386,7 @@ private:
     [[nodiscard]] core::Result<core::Json> SaveFastRestart() const;
     [[nodiscard]] core::Result<std::vector<std::string>> RestoreFastRestart(core::Json Root, std::string_view Source);
     void HandleUiInput(platform::InputFrame& Input);
+    void UpdateInputPrompts(const platform::InputFrame& Input);
     void SetUiTextInput(bool Editing, core::Vec2 AreaMinPixels, core::Vec2 AreaSizePixels);
     void RunUiFrame(f64 DeltaSec);
     void CheckSceneGameModuleRequirement();

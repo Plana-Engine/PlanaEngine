@@ -113,6 +113,7 @@ struct InputBindingsParams {
 
     [[nodiscard]] const InputContextBindings* FindContext(core::StringId Name) const;
     [[nodiscard]] std::vector<core::StringId> ListContextNames() const;
+    [[nodiscard]] std::vector<KeyCode> ListActionKeys(core::StringId Action) const;
 };
 
 struct InputNameCatalog {

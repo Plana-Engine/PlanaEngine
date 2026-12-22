@@ -163,6 +163,22 @@ if(EXISTS "${_plana_default_gltf}")
                 ${_plana_texture_compression}
         )
     endforeach()
+    # Engine input prompt icons drawn by scripts/content/generate_input_prompt_icons.py
+    # (content/ui/input_prompts/<device>/<name>.png -> cooked key engine://ui/input_prompts/<device>/<name>).
+    file(GLOB _plana_input_prompt_images "${CMAKE_SOURCE_DIR}/content/ui/input_prompts/*/*.png")
+    set(_plana_input_prompt_commands "")
+    foreach(_plana_input_prompt_image IN LISTS _plana_input_prompt_images)
+        get_filename_component(_plana_input_prompt_name "${_plana_input_prompt_image}" NAME_WE)
+        get_filename_component(_plana_input_prompt_folder "${_plana_input_prompt_image}" DIRECTORY)
+        get_filename_component(_plana_input_prompt_device "${_plana_input_prompt_folder}" NAME)
+        list(APPEND _plana_input_prompt_commands
+            COMMAND $<TARGET_FILE:plana_cooker>
+                --input "${_plana_input_prompt_image}"
+                --output "${_plana_cooked_dir}"
+                --prefix "engine://ui/input_prompts/${_plana_input_prompt_device}/${_plana_input_prompt_name}"
+                ${_plana_texture_compression}
+        )
+    endforeach()
     # Engine IES light profiles (content/lights/ies/<name>.ies -> cooked key engine://lights/ies/<name>).
     file(GLOB _plana_light_profiles "${CMAKE_SOURCE_DIR}/content/lights/ies/*.ies")
     set(_plana_light_profile_commands "")
@@ -243,6 +259,7 @@ if(EXISTS "${_plana_default_gltf}")
         ${_plana_decal_texture_commands}
         ${_plana_particle_texture_commands}
         ${_plana_light_cookie_commands}
+        ${_plana_input_prompt_commands}
         ${_plana_light_profile_commands}
         ${_plana_sky_commands}
         ${_plana_stage_cooked_commands}
@@ -263,9 +280,10 @@ if(EXISTS "${_plana_default_gltf}")
             ${_plana_decal_textures}
             ${_plana_particle_textures}
             ${_plana_light_cookies}
+            ${_plana_input_prompt_images}
             ${_plana_light_profiles}
             ${_plana_skies}
-        COMMENT "Cooking default glTF/VRM assets (pbr_test_kit, mpfb2_human, ual_mannequin, vroid_sample_a, toon_test_kit, lookdev_kit, pbr_material_kit, particle_showcase_glass, editor_camera), the stage timeline clip, particle textures, light cookies, IES light profiles and HDR skies into ${_plana_cooked_dir}"
+        COMMENT "Cooking default glTF/VRM assets (pbr_test_kit, mpfb2_human, ual_mannequin, vroid_sample_a, toon_test_kit, lookdev_kit, pbr_material_kit, particle_showcase_glass, editor_camera), the stage timeline clip, particle textures, light cookies, input prompt icons, IES light profiles and HDR skies into ${_plana_cooked_dir}"
         VERBATIM
     )
     add_custom_target(plana_cook_default_assets ALL

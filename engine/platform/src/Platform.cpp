@@ -859,6 +859,27 @@ bool Platform::IsMouseLocked() const noexcept {
     return Impl && Impl->MouseLocked;
 }
 
+GamepadFamily Platform::GetGamepadFamily() const noexcept {
+#if !defined(PLANA_HEADLESS_ONLY)
+    if (Impl && Impl->ActiveGamepad != nullptr) {
+        switch (SDL_GetGamepadType(Impl->ActiveGamepad)) {
+            case SDL_GAMEPAD_TYPE_PS3:
+            case SDL_GAMEPAD_TYPE_PS4:
+            case SDL_GAMEPAD_TYPE_PS5:
+                return GamepadFamily::PlayStation;
+            case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_PRO:
+            case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_LEFT:
+            case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_RIGHT:
+            case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR:
+                return GamepadFamily::Switch;
+            default:
+                return GamepadFamily::Xbox;
+        }
+    }
+#endif
+    return GamepadFamily::Xbox;
+}
+
 bool Platform::HasWindowFocus() const noexcept {
 #if !defined(PLANA_HEADLESS_ONLY)
     if (Impl && Impl->SdlWindow != nullptr) {

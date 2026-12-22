@@ -289,6 +289,28 @@ const InputContextBindings* InputBindingsParams::FindContext(core::StringId Name
     return (It != Contexts.end()) ? &It->second : nullptr;
 }
 
+std::vector<KeyCode> InputBindingsParams::ListActionKeys(core::StringId Action) const {
+    const auto KeysIn = [&](core::StringId ContextName) -> const InputKeyList* {
+        const InputContextBindings* Context = FindContext(ContextName);
+        if (Context == nullptr) {
+            return nullptr;
+        }
+        const auto Found = Context->Actions.find(Action);
+        return Found != Context->Actions.end() ? &Found->second : nullptr;
+    };
+    for (const core::StringId Name : {ActiveContext, DefaultInputContext}) {
+        if (const InputKeyList* Keys = KeysIn(Name); Keys != nullptr) {
+            return Keys->Keys;
+        }
+    }
+    for (const core::StringId Name : ListContextNames()) {
+        if (const InputKeyList* Keys = KeysIn(Name); Keys != nullptr) {
+            return Keys->Keys;
+        }
+    }
+    return {};
+}
+
 std::vector<core::StringId> InputBindingsParams::ListContextNames() const {
     std::vector<core::StringId> Names;
     Names.reserve(Contexts.size());
