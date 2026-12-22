@@ -442,6 +442,11 @@ void Runtime::WritePlayerSettingsIfChanged() {
     if (Graphics == nullptr || Graphics->Quality == Self->SettingsFileQuality) {
         return;
     }
+    // The quality is the player's choice, not part of the play a replay or rewind repeats.
+    if (Self->Replay.Active) {
+        Self->ActiveWorld.TryGetResource<world::GraphicsSettingsResource>()->Quality = Self->SettingsFileQuality;
+        return;
+    }
     Self->SettingsFileQuality = Graphics->Quality;
     const core::Json Root = world::PlayerSettingsToJson({.Graphics = *Graphics});
     if (const core::Result<void> Written =
@@ -481,7 +486,7 @@ core::Result<void> Runtime::LoadSaveSlot(core::StringId Slot) {
         return core::Fail(core::ErrorCode::InvalidData, std::format("'{}': not valid JSON: {}", *Path, ParseError));
     }
     core::Result<gameplay::SaveGameContents> Contents =
-        gameplay::SaveGameFromJson(*std::move(Root), Self->ActiveWorld, gameplay::SaveScope::Game);
+        gameplay::SaveGameFromJson(*Root, Self->ActiveWorld, gameplay::SaveScope::Game);
     if (!Contents) {
         return core::Fail(std::move(Contents).error().WithContext(*Path));
     }
@@ -490,6 +495,7 @@ core::Result<void> Runtime::LoadSaveSlot(core::StringId Slot) {
         !Loaded) {
         return core::Fail(Loaded.error().WithContext(*Path));
     }
+    Self->LoadedSave = *std::move(Root);
     if (!Contents->GameState.IsEmpty()) {
         Self->ActiveWorld.SendRequest(gameplay::GameStateChangeRequest{.Next = Contents->GameState});
     }
@@ -538,7 +544,7 @@ core::Result<std::vector<std::string>> Runtime::LoadFastRestart(std::string_view
 
 core::Result<std::vector<std::string>> Runtime::RestoreFastRestart(core::Json Root, std::string_view Source) {
     core::Result<gameplay::SaveGameContents> Contents =
-        gameplay::SaveGameFromJson(std::move(Root), Self->ActiveWorld, gameplay::SaveScope::FastRestart);
+        gameplay::SaveGameFromJson(Root, Self->ActiveWorld, gameplay::SaveScope::FastRestart);
     if (!Contents) {
         return core::Fail(std::move(Contents).error().WithContext(Source));
     }
@@ -555,6 +561,7 @@ core::Result<std::vector<std::string>> Runtime::RestoreFastRestart(core::Json Ro
     if (core::Result<void> Loaded = LoadSceneFile(Contents->Scene.GetPath(), &*Contents); !Loaded) {
         return core::Fail(std::move(Loaded).error().WithContext(Source));
     }
+    Self->LoadedSave = std::move(Root);
     Self->SceneEdits = std::move(Edits);
     Self->Stats.SimTicksExecuted = Contents->Run.Tick;
     SetSimulationPaused(Contents->Run.Paused);
@@ -880,12 +887,13 @@ void Runtime::RefreshWatchedSceneAfterWrite(std::string_view LogicalOrPhysicalPa
         (Self->WatchedSceneLogicalPath == LogicalOrPhysicalPath ||
          Self->Vfs.ResolveWritePath(Self->WatchedSceneLogicalPath) ==
              Self->Vfs.ResolveWritePath(LogicalOrPhysicalPath));
-    if (Self->Config.EnableHotReload && MatchesWatched) {
-        Self->LastLoadedSceneText = Self->Vfs.ReadText(LogicalOrPhysicalPath).value_or(std::string{});
-        const std::string Physical = Self->Vfs.ResolveReadPath(LogicalOrPhysicalPath);
-        if (!Physical.empty()) {
-            WatchForHotReload(Self->Watcher, Self->WatchedSceneLogicalPath, Physical);
-        }
+    if (!MatchesWatched) {
+        return;
+    }
+    Self->LastLoadedSceneText = Self->Vfs.ReadText(LogicalOrPhysicalPath).value_or(std::string{});
+    const std::string Physical = Self->Vfs.ResolveReadPath(LogicalOrPhysicalPath);
+    if (Self->Config.EnableHotReload && !Physical.empty()) {
+        WatchForHotReload(Self->Watcher, Self->WatchedSceneLogicalPath, Physical);
     }
 }
 
@@ -934,6 +942,7 @@ void Runtime::Impl::ResetAfterWorldReplacement() {
     }
     ActiveWorld.SetResource(gameplay::JoinedPlayers{});
     SceneEdits.Clear();
+    LoadedSave = {};
     Extractor.MotionHistory.Clear();
     Sounds.ReleaseScene(Audio);
     Latch.Reset();
@@ -1098,6 +1107,22 @@ void Runtime::ApplyPendingUiScreens() {
             PLANA_LOG_ERROR("OpenScreenRequest failed: {}", Opened.error().Message);
         }
     }
+}
+
+core::Result<void> Runtime::RestoreUiScreens(const std::vector<std::string>& Paths) {
+    if (Self->Ui == nullptr || Self->Ui->GetOpenScreens() == Paths) {
+        return {};
+    }
+    Self->Ui->ClearScreens();
+    for (const std::string& Path : Paths) {
+        core::Result<core::Json> Screen = ReadUiScreenFile(Path);
+        if (core::Result<void> Opened =
+                Screen ? Self->Ui->OpenScreen(Path, *Screen) : core::Fail(std::move(Screen).error());
+            !Opened) {
+            return Opened;
+        }
+    }
+    return {};
 }
 
 u32 Runtime::PollHotReload() {

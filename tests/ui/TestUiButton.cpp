@@ -14,6 +14,7 @@
 #include "TestUiFiles.h"
 #include "plana/audio/AudioEngine.h"
 #include "plana/core/AssetPath.h"
+#include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/StringId.h"
 #include "plana/gameplay/GameModule.h"
@@ -23,6 +24,7 @@
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiComponents.h"
 #include "plana/ui/UiWorld.h"
+#include "plana/world/SceneSerializer.h"
 #include "plana/world/World.h"
 
 using namespace plana;
@@ -445,5 +447,56 @@ TEST_CASE("The game opens a menu screen with a request and closes it when the me
     REQUIRE(Engine.StepFrames(3) == 3);
     CHECK(std::as_const(Engine.GetWorld()).TryGetResource<ScreenFlowResource>()->Resumed == 1u);
     CHECK(Engine.TryGetUi()->GetOpenScreens().empty());
+    Engine.Shutdown();
+}
+
+TEST_CASE("A replay presses the recorded buttons and starts with the screens open then", "[ui][button][replay]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory Content("plana-ui-button-replay");
+    std::error_code Ignored;
+    std::filesystem::create_directories(Content.Path / "ui", Ignored);
+    REQUIRE(
+        std::filesystem::copy_file(
+            test::GetContentDirectory() / "ui" / "default_styles.json",
+            Content.Path / "ui" / "default_styles.json",
+            Ignored
+        )
+    );
+
+    MenuGameModule Module;
+    runtime::RuntimeConfig Config = test::MakeGpuSceneConfig("plana-ui-button-replay", "", 1920, 1080);
+    Config.ContentRootDirectory = Content.Path.generic_string();
+    Config.GameModule = &Module;
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the UI button replay test");
+    }
+    const std::string ScenePath = "engine://scenes/empty.scene.json";
+    REQUIRE(Engine.GetVfs()
+                .WriteTextAtomic(ScenePath, core::ToCanonicalJsonText(world::SceneSerializer::ToJson(world::World{}))));
+    REQUIRE(Engine.LoadScene(ScenePath));
+    REQUIRE(Engine.GetVfs().WriteTextAtomic(MenuPath, Menu));
+    REQUIRE(Engine.LoadUiScreen(MenuPath));
+    REQUIRE(Engine.StepFrame());
+    Engine.GetPlatform().InjectInput(Tap(platform::KeyCode::MouseLeft, OnResume));
+    REQUIRE(Engine.StepFrames(4) == 4);
+    const auto Log = [&Engine]() -> const MenuLogResource& {
+        return *std::as_const(Engine.GetWorld()).TryGetResource<MenuLogResource>();
+    };
+    REQUIRE(Log().Resumed == 1u);
+    const core::Result<core::Json> Recording = Engine.BuildInputRecording();
+    REQUIRE(Recording);
+
+    Engine.TryGetUi()->ClearScreens();
+    REQUIRE(Engine.StartReplay(*Recording, -1.0));
+    CHECK(Engine.TryGetUi()->GetOpenScreens() == std::vector<std::string>{std::string(MenuPath)});
+    // A click during the replay is not part of it.
+    Engine.GetPlatform().InjectInput(Tap(platform::KeyCode::MouseLeft, OnQuit));
+    for (u32 Frame = 0; Frame < 100 && Engine.IsReplayActive(); ++Frame) {
+        REQUIRE(Engine.StepFrame());
+    }
+    CHECK(Engine.InspectReplay()["result"]["matches"] == true);
+    CHECK(Log().Resumed == 1u);
+    CHECK(Log().Quit == 0u);
     Engine.Shutdown();
 }

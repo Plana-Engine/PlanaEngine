@@ -428,6 +428,17 @@ std::vector<const core::TypeDescriptor*> World::GetRequestTypes() const {
     return SortedDescriptors(RequestQueuesByName);
 }
 
+core::Json World::WaitingRequestsToJson() const {
+    core::Json Waiting = core::Json::MakeArray();
+    for (const core::TypeDescriptor* const Type : GetRequestTypes()) {
+        const core::Json Entries = RequestQueuesByName.at(core::StringId::FromText(Type->Name))->EntriesJson();
+        for (const core::Json& Fields : Entries.Elements()) {
+            Waiting.PushBack(core::Json{{"request", Type->Name}, {"fields", Fields}});
+        }
+    }
+    return Waiting;
+}
+
 core::Result<core::Json> World::ReadMessagesJson(std::string_view TypeName) const {
     const auto Found = MessageQueuesByName.find(core::StringId::FromText(TypeName));
     if (Found == MessageQueuesByName.end()) {
