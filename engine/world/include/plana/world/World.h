@@ -489,6 +489,8 @@ public:
     [[nodiscard]] core::Result<void> SendRequestJson(std::string_view TypeName, const core::Json& Fields);
 
     [[nodiscard]] std::vector<const core::TypeDescriptor*> GetRequestTypes() const;
+    // Every request no system has taken yet, in the form of a replay's repeated_changes: {"request", "fields"}.
+    [[nodiscard]] core::Json WaitingRequestsToJson() const;
 
     struct UntakenRequests {
         std::string TypeName;

@@ -139,6 +139,7 @@ core::Result<core::Json> Runtime::RewindFromKeyframe(f64 TargetSec) {
     Recording.ScenePath = Timeline.StringOr("scene_path");
     Recording.StartScene = Timeline["start_scene"];
     Recording.StartInstanceEdits = Timeline["start_instance_edits"];
+    Recording.StartSave = Timeline["start_save"];
     Recording.StartGameState = core::StringId::FromText(Timeline.StringOr("start_game_state"));
     Recording.Tuning = Timeline["tuning"];
     Recording.WorldSeed = Timeline["world_seed"].AsU64().value_or(0);

@@ -14,6 +14,7 @@
 #include "plana/core/Log.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/GameState.h"
+#include "plana/gameplay/SaveGame.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/Prefab.h"
@@ -123,11 +124,17 @@ void Runtime::BeginInputRecording() {
         Recording.StartInstanceEdits = world::TakeInstanceEdits(Self->ActiveWorld, Edits);
         Edits.ApplyTo(Recording.StartScene, Skipped);
     }
+    Recording.StartSave = Self->LoadedSave;
     Recording.Tuning = core::Json::MakeObject();
     for (const world::TuningSlot& Slot : Self->ActiveWorld.GetTunings()) {
         Recording.Tuning[std::string(Slot.Name)] = world::TuningFileJson(Self->ActiveWorld, Slot.Name);
     }
     Recording.RepeatedChanges = core::Json::MakeArray();
+    const core::Json WaitingRequests = Self->ActiveWorld.WaitingRequestsToJson();
+    for (core::Json Request : WaitingRequests.Elements()) {
+        Request["tick"] = 0u;
+        Recording.RepeatedChanges.PushBack(std::move(Request));
+    }
     const auto* const GameState = std::as_const(Self->ActiveWorld).TryGetResource<gameplay::GameStateResource>();
     Recording.StartGameState = GameState != nullptr ? GameState->Current : core::StringId{};
     Recording.WorldSeed = Self->ActiveWorld.GetDeterministicSeed();
@@ -206,6 +213,7 @@ core::Result<core::Json> Runtime::BuildInputRecording() {
         {"scene_path", Recording.ScenePath},
         {"start_scene", Recording.StartScene},
         {"start_instance_edits", Recording.StartInstanceEdits},
+        {"start_save", Recording.StartSave},
         {"tuning", Recording.Tuning},
         {"world_seed", Recording.WorldSeed},
         {"start_game_state", Recording.StartGameState.GetText()},
@@ -331,27 +339,48 @@ core::Result<core::Json> Runtime::StartReplayOf(
             std::format("recorded with game module '{}', this engine runs '{}'", RecordedModule, ModuleName)
         );
     }
+    const core::Json* const RepeatedChanges = Recording.Find("repeated_changes");
+    if (RepeatedChanges != nullptr && !RepeatedChanges->IsArray()) {
+        return core::Fail(core::ErrorCode::InvalidData, "replay file: 'repeated_changes' must be an array");
+    }
+    std::optional<gameplay::SaveGameContents> Save;
+    const core::Json* const StartSave = Recording.Find("start_save");
+    if (StartSave != nullptr && !StartSave->IsNull()) {
+        const gameplay::SaveScope Scope =
+            StartSave->Contains("scope") ? gameplay::SaveScope::FastRestart : gameplay::SaveScope::Game;
+        core::Result<gameplay::SaveGameContents> Read =
+            gameplay::SaveGameFromJson(*StartSave, Self->ActiveWorld, Scope);
+        if (!Read) {
+            return core::Fail(core::ErrorCode::InvalidData, "replay file: start_save: " + Read.error().Message);
+        }
+        for (const std::string& Dropped : Read->Dropped) {
+            Warnings.PushBack(std::format("start_save: {}", Dropped));
+        }
+        Save = *std::move(Read);
+    }
     for (const auto& [Domain, Snapshot] : Recording["tuning"].Members()) {
         if (const core::Result<void> Restored = ReplaceTuning(Domain, Snapshot); !Restored) {
             Warnings.PushBack(std::format("tuning '{}' was not restored: {}", Domain, Restored.error().Message));
         }
     }
-    const core::Json* const RepeatedChanges = Recording.Find("repeated_changes");
-    if (RepeatedChanges != nullptr && !RepeatedChanges->IsArray()) {
-        return core::Fail(core::ErrorCode::InvalidData, "replay file: 'repeated_changes' must be an array");
-    }
     CheckRecordedPrefabs(Self->ActiveWorld, Recording, Warnings);
     const core::Json& StartScene = Recording["start_scene"];
     world::SceneEditSet KeptEdits = Self->SceneEdits;
-    if (const core::Result<void> Loaded = LoadSceneJson(ScenePath, StartScene, core::ToCanonicalJsonText(StartScene));
+    if (const core::Result<void> Loaded = LoadSceneJson(
+            ScenePath,
+            StartScene,
+            core::ToCanonicalJsonText(StartScene),
+            Save.has_value() ? &*Save : nullptr,
+            Recording["start_instance_edits"]
+        );
         !Loaded) {
-        return core::Fail(core::ErrorCode::InvalidData, "replay file: start_scene: " + Loaded.error().Message);
+        Self->SceneEdits = std::move(KeptEdits);
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            "replay file: start_scene with start_instance_edits: " + Loaded.error().Message
+        );
     }
-    if (const core::Result<void> Edited =
-            world::ApplyInstanceEdits(Self->ActiveWorld, Recording["start_instance_edits"]);
-        !Edited) {
-        return core::Fail(core::ErrorCode::InvalidData, "replay file: start_instance_edits: " + Edited.error().Message);
-    }
+    Self->LoadedSave = StartSave != nullptr ? *StartSave : core::Json{};
     if (Rewinding) {
         Self->SceneEdits = std::move(KeptEdits);
         Self->Rewind.SceneGeneration = Self->SceneGeneration;

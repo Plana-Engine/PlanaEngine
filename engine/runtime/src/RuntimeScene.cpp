@@ -481,7 +481,7 @@ core::Result<void> Runtime::LoadSaveSlot(core::StringId Slot) {
         return core::Fail(core::ErrorCode::InvalidData, std::format("'{}': not valid JSON: {}", *Path, ParseError));
     }
     core::Result<gameplay::SaveGameContents> Contents =
-        gameplay::SaveGameFromJson(*std::move(Root), Self->ActiveWorld, gameplay::SaveScope::Game);
+        gameplay::SaveGameFromJson(*Root, Self->ActiveWorld, gameplay::SaveScope::Game);
     if (!Contents) {
         return core::Fail(std::move(Contents).error().WithContext(*Path));
     }
@@ -490,6 +490,7 @@ core::Result<void> Runtime::LoadSaveSlot(core::StringId Slot) {
         !Loaded) {
         return core::Fail(Loaded.error().WithContext(*Path));
     }
+    Self->LoadedSave = *std::move(Root);
     if (!Contents->GameState.IsEmpty()) {
         Self->ActiveWorld.SendRequest(gameplay::GameStateChangeRequest{.Next = Contents->GameState});
     }
@@ -538,7 +539,7 @@ core::Result<std::vector<std::string>> Runtime::LoadFastRestart(std::string_view
 
 core::Result<std::vector<std::string>> Runtime::RestoreFastRestart(core::Json Root, std::string_view Source) {
     core::Result<gameplay::SaveGameContents> Contents =
-        gameplay::SaveGameFromJson(std::move(Root), Self->ActiveWorld, gameplay::SaveScope::FastRestart);
+        gameplay::SaveGameFromJson(Root, Self->ActiveWorld, gameplay::SaveScope::FastRestart);
     if (!Contents) {
         return core::Fail(std::move(Contents).error().WithContext(Source));
     }
@@ -555,6 +556,7 @@ core::Result<std::vector<std::string>> Runtime::RestoreFastRestart(core::Json Ro
     if (core::Result<void> Loaded = LoadSceneFile(Contents->Scene.GetPath(), &*Contents); !Loaded) {
         return core::Fail(std::move(Loaded).error().WithContext(Source));
     }
+    Self->LoadedSave = std::move(Root);
     Self->SceneEdits = std::move(Edits);
     Self->Stats.SimTicksExecuted = Contents->Run.Tick;
     SetSimulationPaused(Contents->Run.Paused);
@@ -864,6 +866,7 @@ void Runtime::Impl::ResetAfterWorldReplacement() {
     }
     ActiveWorld.SetResource(gameplay::JoinedPlayers{});
     SceneEdits.Clear();
+    LoadedSave = {};
     Extractor.MotionHistory.Clear();
     Sounds.ReleaseScene(Audio);
     Latch.Reset();
