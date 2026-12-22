@@ -769,7 +769,9 @@ core::Result<void> AddSequenceSystems(
     TargetWorld.RegisterMessage<world::SequenceFinishedMessage>();
     return Systems.AddSystem(
         world::MakeSystem(
-            {.Name = "runtime.sequences", .Stage = world::SystemStage::Input},
+            {.Name = "runtime.sequences",
+             .Stage = world::SystemStage::Input,
+             .After = {"audio.update", "gameplay.end_player_joins", "runtime.record_tick_start_poses"}},
             &StepSequences,
             RuntimeWrite
         )

@@ -196,40 +196,6 @@ TEST_CASE("MakeSystem declares the view's access and runs the free function", "[
     CHECK(Counter.Calls == 1u);
 }
 
-TEST_CASE("SystemScheduler engine order chains systems of a stage", "[world][ecs][scheduler]") {
-    world::SystemScheduler Scheduler;
-    std::vector<std::string> Log;
-    std::string Error;
-    const auto Add = [&](const std::string& Name, world::SystemStage Stage) {
-        world::SystemDescription Description{.Name = Name, .Stage = Stage};
-        Description.Run = [&Log, Name](world::SystemContext& /*Context*/) {
-            Log.push_back(Name);
-        };
-        const bool Added = Scheduler.AddSystem(std::move(Description)).has_value();
-        REQUIRE(Added);
-    };
-    Add("engine.c", world::SystemStage::Input);
-    Add("engine.a", world::SystemStage::Input);
-    Add("engine.b", world::SystemStage::Input);
-    Add("engine.late", world::SystemStage::PrePhysics);
-
-    Scheduler.SetEngineOrder({"engine.a", "engine.b", "engine.c", "engine.late"});
-    REQUIRE(Scheduler.Build());
-    CHECK(
-        Scheduler.GetStageOrder(world::SystemStage::Input) ==
-        std::vector<std::string>{"engine.a", "engine.b", "engine.c"}
-    );
-    CHECK(Scheduler.Inspect()["engine_order"].Size() == 4u);
-
-    const plana::test::ScopedConsoleSilence Silence;
-    Scheduler.SetEngineOrder({"engine.a", "engine.missing"});
-    Error = plana::test::FailureMessage(Scheduler.Build());
-    CHECK(Error.find("engine.missing") != std::string::npos);
-    Scheduler.SetEngineOrder({"engine.late", "engine.a"});
-    Error = plana::test::FailureMessage(Scheduler.Build());
-    CHECK(Error.find("later stage") != std::string::npos);
-}
-
 namespace {
 
 using LensEditWorld = world::SystemWorld<world::Reads<>, world::Writes<world::DepthOfFieldComponent>>;

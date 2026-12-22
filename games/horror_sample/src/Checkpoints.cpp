@@ -113,17 +113,12 @@ void RegisterCheckpointComponents(gameplay::GameComponentRegistrar& Components) 
 void RegisterCheckpointSystems(gameplay::GameSystemRegistrar& Systems) {
     Systems.AddInState(
         HorrorState::Playing,
-        {.Name = "horror_sample.restore_checkpoint",
-         .Stage = world::SystemStage::PostPhysics,
-         .After = {"gameplay.camera_rig"},
-         .Before = {"gameplay.interaction_candidates", "horror_sample.use_doors", "horror_sample.use_drawers"}},
+        {.Name = "horror_sample.restore_checkpoint", .Stage = world::SystemStage::PostPhysics},
         RestoreCheckpoint
     );
     Systems.AddInState(
         HorrorState::Playing,
-        {.Name = "horror_sample.save_checkpoint",
-         .Stage = world::SystemStage::PostPhysics,
-         .After = {"horror_sample.pick_up_keys", "horror_sample.use_doors", "horror_sample.use_drawers"}},
+        {.Name = "horror_sample.save_checkpoint", .Stage = world::SystemStage::Gameplay},
         SaveCheckpoint
     );
 }

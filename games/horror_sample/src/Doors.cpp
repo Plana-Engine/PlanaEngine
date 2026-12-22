@@ -164,16 +164,13 @@ void RegisterDoorSystems(gameplay::GameSystemRegistrar& Systems) {
     Systems.AddInState(
         HorrorState::Playing,
         {.Name = "horror_sample.evaluate_door_affordances",
-         .Stage = world::SystemStage::PostPhysics,
-         .After = {"gameplay.interaction_candidates"},
+         .Stage = world::SystemStage::Gameplay,
          .Before = {"gameplay.interaction"}},
         EvaluateDoorAffordances
     );
     Systems.AddInState(
         HorrorState::Playing,
-        {.Name = "horror_sample.use_doors",
-         .Stage = world::SystemStage::PostPhysics,
-         .After = {"gameplay.interaction", "horror_sample.pick_up_keys"}},
+        {.Name = "horror_sample.use_doors", .Stage = world::SystemStage::Gameplay},
         UseDoors
     );
 }

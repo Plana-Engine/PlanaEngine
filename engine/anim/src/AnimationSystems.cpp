@@ -1,9 +1,10 @@
 #include "plana/anim/AnimationSystems.h"
 
 #include <algorithm>
+#include <iterator>
+#include <string>
 
 #include "AnimationWriteKey.h"
-#include "SkeletonDebugDraw.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/anim/AnimationTuning.h"
 #include "plana/world/ActiveCamera.h"
@@ -167,7 +168,17 @@ void ApplyRagdollPoses(RagdollPoseSystemWorld& World) {
 
 [[nodiscard]] world::SystemPlacement PlacementOf(AnimationStage Stage) {
     const auto Found = std::ranges::find(AnimationStageOrder, Stage, &AnimationStageSystem::Stage);
-    return {.Name = std::string(Found->SystemName), .Stage = world::SystemStage::Animation};
+    world::SystemPlacement Placement{
+        .Name = std::string(Found->SystemName),
+        .Stage = world::SystemStage::Animation,
+    };
+    if (Found != AnimationStageOrder.begin()) {
+        Placement.After.emplace_back(std::prev(Found)->SystemName);
+    }
+    if (Stage == AnimationStage::Finish) {
+        Placement.Before.emplace_back("world.sync_animated_transforms");
+    }
+    return Placement;
 }
 
 template <AnimationStage Stage>
@@ -185,7 +196,7 @@ core::Result<void> AddAnimationSystems(
     TargetWorld.SetService(Animation);
     if (core::Result<void> Added = Systems.AddSystem(
             world::MakeSystem(
-                {.Name = "anim.ragdoll_pose", .Stage = world::SystemStage::PostPhysics},
+                {.Name = "anim.ragdoll_pose", .Stage = world::SystemStage::Physics},
                 &ApplyRagdollPoses,
                 AnimationWrite
             )
@@ -216,17 +227,7 @@ core::Result<void> AddAnimationSystems(
     if (core::Result<void> Added = AddStage<AnimationStage::SpringBone>(Systems); !Added) {
         return Added;
     }
-    if (core::Result<void> Added =
-            Systems.AddSystem(world::MakeSystem(PlacementOf(AnimationStage::Finish), &Finish, AnimationWrite));
-        !Added) {
-        return Added;
-    }
-    return Systems.AddSystem(
-        world::MakeSystem(
-            {.Name = "anim.skeleton_debug_draw", .Stage = world::SystemStage::Extract},
-            &EmitSkeletonDebugDraw
-        )
-    );
+    return Systems.AddSystem(world::MakeSystem(PlacementOf(AnimationStage::Finish), &Finish, AnimationWrite));
 }
 
 }  // namespace plana::anim

@@ -86,7 +86,10 @@ core::Result<void> AddPlayerJoinSystems(world::SystemScheduler& Systems) {
     }
     return Systems.AddSystem(
         world::MakeSystem(
-            {.Name = "gameplay.player_start_debug_draw", .Stage = world::SystemStage::Extract},
+            {.Name = "gameplay.player_start_debug_draw",
+             .Stage = world::SystemStage::Extract,
+             .After = {"gameplay.locomotion_debug_draw"},
+             .Before = {"render_extract.extract"}},
             &EmitPlayerStartDebugDraw
         )
     );

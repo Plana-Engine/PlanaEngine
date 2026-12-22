@@ -146,16 +146,9 @@ void RegisterHudComponents(gameplay::GameComponentRegistrar& Components) {
 }
 
 void RegisterHudSystems(gameplay::GameSystemRegistrar& Systems) {
-    // PostPhysics, after this tick's pickups and reads, so a key taken or a memo read shows on the same tick.
     Systems.AddInState(
         HorrorState::Playing,
-        {.Name = "horror_sample.update_hud",
-         .Stage = world::SystemStage::PostPhysics,
-         .After =
-             {"horror_sample.pick_up_keys",
-              "horror_sample.read_memos",
-              "horror_sample.use_doors",
-              "horror_sample.use_drawers"}},
+        {.Name = "horror_sample.update_hud", .Stage = world::SystemStage::Gameplay},
         UpdateHud
     );
     AddScreenSystems<HorrorState::Title>(Systems);

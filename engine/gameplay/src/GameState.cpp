@@ -191,7 +191,9 @@ core::Result<void> AddGameStateSystems(world::SystemScheduler& Systems) {
     }
     if (core::Result<void> Added = Systems.AddSystem(
             world::MakeSystem(
-                {.Name = "gameplay.despawn_on_exit", .Stage = world::SystemStage::StateTransition},
+                {.Name = "gameplay.despawn_on_exit",
+                 .Stage = world::SystemStage::StateTransition,
+                 .Before = {"gameplay.apply_state_exit"}},
                 &DespawnOnExit
             )
         );

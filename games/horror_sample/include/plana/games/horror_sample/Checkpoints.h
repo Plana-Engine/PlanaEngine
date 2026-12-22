@@ -36,8 +36,8 @@ struct CheckpointResource {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// Registers CheckpointResource, horror_sample.restore_checkpoint (PostPhysics, before the doors and drawers are used)
-// and horror_sample.save_checkpoint (PostPhysics, after keys, doors and drawers), both while Playing.
+// Registers CheckpointResource, horror_sample.restore_checkpoint (PostPhysics)
+// and horror_sample.save_checkpoint (Gameplay), both while Playing.
 void RegisterCheckpointComponents(gameplay::GameComponentRegistrar& Components);
 void RegisterCheckpointSystems(gameplay::GameSystemRegistrar& Systems);
 

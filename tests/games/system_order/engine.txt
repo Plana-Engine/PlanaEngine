@@ -1,0 +1,89 @@
+Input audio.update
+Input gameplay.end_player_joins
+Input gameplay.ui_actions
+Input runtime.record_tick_start_poses
+    <- world.sync_tick_start_transforms (reads GlobalTransform)
+Input runtime.sequences
+    <- audio.update (After in runtime.sequences)
+    <- gameplay.end_player_joins (After in runtime.sequences)
+    <- runtime.record_tick_start_poses (After in runtime.sequences)
+Input world.sync_tick_start_transforms
+PrePhysics gameplay.kinematic_mover
+    <- gameplay.ragdoll_activation (Before in gameplay.ragdoll_activation)
+PrePhysics gameplay.ragdoll_activation
+    <- gameplay.root_motion_handoff (reads Transform)
+PrePhysics gameplay.root_motion_handoff
+PrePhysics navigation.follow_paths
+Physics anim.ragdoll_pose
+    <- gameplay.humanoid_post_physics (Before in gameplay.humanoid_post_physics)
+    <- gameplay.humanoid_post_physics (takes AnimationRagdollPoseRequest)
+Physics gameplay.humanoid_post_physics
+    <- physics.sync_to_world (reads PhysicsWorld, Transform, CharacterControllerRuntime, RagdollRuntime)
+Physics navigation.build_navmesh
+    <- physics.sync_from_world (reads PhysicsWorld)
+Physics physics.step
+    <- navigation.build_navmesh (Before in navigation.build_navmesh)
+Physics physics.sync_from_world
+Physics physics.sync_to_world
+    <- physics.step (After in physics.sync_to_world)
+Physics world.sync_transforms
+    <- physics.sync_to_world (reads Transform)
+Gameplay ai.perceive
+    <- world.sync_camera_transforms (reads GlobalTransform)
+Gameplay ai.run_behaviors
+    <- ai.perceive (reads PerceptionRuntime)
+Gameplay gameplay.camera_rig
+Gameplay gameplay.interaction
+    <- gameplay.interaction_candidates (After in gameplay.interaction)
+Gameplay gameplay.interaction_candidates
+    <- world.sync_camera_transforms (reads GlobalTransform)
+Gameplay world.sync_camera_transforms
+    <- gameplay.camera_rig (reads Transform)
+Animation anim.adjust
+    <- anim.pose (After in anim.adjust)
+Animation anim.finish
+    <- anim.spring_bone (After in anim.finish)
+Animation anim.motion_matching
+    <- anim.trajectory (After in anim.motion_matching)
+Animation anim.pose
+    <- anim.motion_matching (After in anim.pose)
+Animation anim.prepare
+Animation anim.spring_bone
+    <- anim.adjust (After in anim.spring_bone)
+Animation anim.state
+    <- anim.prepare (After in anim.state)
+Animation anim.trajectory
+    <- anim.state (After in anim.trajectory)
+Animation audio.footsteps
+    <- anim.finish (reads AnimationNotifyMessage)
+Animation audio.play_sounds
+    <- audio.footsteps (takes SoundPlayRequest)
+    <- world.sync_animated_transforms (reads GlobalTransform)
+Animation render_extract.particles_step
+    <- world.sync_animated_transforms (reads GlobalTransform)
+Animation world.sync_animated_transforms
+    <- anim.finish (Before in anim.finish)
+StateTransition gameplay.apply_state_exit
+    <- gameplay.despawn_on_exit (Before in gameplay.despawn_on_exit)
+StateTransition gameplay.despawn_on_exit
+    <- gameplay.state_transition (reads GameState)
+StateTransition gameplay.state_transition
+StateTransition render_extract.graphics_settings
+FrameUpdate render_extract.camera_focus
+    <- world.sync_frame_transforms (reads GlobalTransform)
+FrameUpdate render_extract.particles_frame
+FrameUpdate world.select_active_camera
+FrameUpdate world.sync_frame_transforms
+Extract gameplay.drawn_camera
+Extract gameplay.locomotion_debug_draw
+    <- gameplay.skeleton_debug_draw (After in gameplay.locomotion_debug_draw)
+Extract gameplay.player_start_debug_draw
+    <- gameplay.locomotion_debug_draw (After in gameplay.player_start_debug_draw)
+Extract gameplay.skeleton_debug_draw
+    <- physics.debug_draw (After in gameplay.skeleton_debug_draw)
+Extract physics.debug_draw
+    <- render_extract.view (Before in render_extract.view)
+Extract render_extract.extract
+    <- gameplay.player_start_debug_draw (Before in gameplay.player_start_debug_draw)
+Extract render_extract.view
+    <- gameplay.drawn_camera (reads DrawnCamera)
