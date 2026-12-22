@@ -136,6 +136,7 @@ TEST_CASE("Slang shader flag constants mirror plana/render/ShaderInterop.h", "[r
         {"GiMaxVolumes", interop::GiMaxVolumes},
         {"GiMaxProbes", interop::GiMaxProbes},
         {"GiMaxProbesPerAxis", interop::GiMaxProbesPerAxis},
+        {"GiAtlasProbesPerRow", interop::GiAtlasProbesPerRow},
         {"PartRoleNone", static_cast<plana::u32>(MaterialPartRole::None)},
         {"PartRoleFace", static_cast<plana::u32>(MaterialPartRole::Face)},
         {"PartRoleSkin", static_cast<plana::u32>(MaterialPartRole::Skin)},

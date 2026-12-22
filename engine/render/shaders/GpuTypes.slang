@@ -218,9 +218,9 @@ struct GpuSceneGlobals {
         InvalidBindlessIndex,
     };
     u32 LocalCasterMapBindless = InvalidBindlessIndex;
-    u32 CasterReserved0 = 0;
-    u32 CasterReserved1 = 0;
-    u32 CasterReserved2 = 0;
+    u32 GiIrradianceAtlasBindless = InvalidBindlessIndex;
+    u32 GiDistanceAtlasBindless = InvalidBindlessIndex;
+    u32 Reserved0 = 0;
 
     Vec4 PatternOriginAndTime = {0.0f, 0.0f, 0.0f, 0.0f};
 };

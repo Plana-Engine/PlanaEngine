@@ -367,7 +367,14 @@ struct GiVolumeKey {
     bool operator==(const GiVolumeKey&) const = default;
 };
 
+struct ProbeGiAtlas {
+    GraphTexture Texture;
+    u32 Rows = 0;
+};
+
 struct ProbeGiState {
+    ProbeGiAtlas IrradianceAtlas{};
+    ProbeGiAtlas DistanceAtlas{};
     ProbeGiBuffer Irradiance{};
     ProbeGiBuffer Distance{};
     ProbeGiBuffer ProbeStates{};

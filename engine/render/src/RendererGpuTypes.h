@@ -34,6 +34,8 @@ inline constexpr rhi::Format PrepassNormalRoughnessFormat = rhi::Format::RGBA16F
 // Caster maps hold a character id in one 8-bit channel; zero means no character.
 inline constexpr rhi::Format CasterMapFormat = rhi::Format::R8Unorm;
 inline constexpr u32 MaxShadowCharacterId = 255u;
+inline constexpr rhi::Format GiIrradianceAtlasFormat = rhi::Format::RGBA16Float;
+inline constexpr rhi::Format GiDistanceAtlasFormat = rhi::Format::RG16Float;
 inline constexpr rhi::Format ScreenReflectionFormat = rhi::Format::RGBA16Float;
 
 inline constexpr std::array<u32, 3> LocalExposureGridSize{
