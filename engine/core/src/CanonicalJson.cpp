@@ -50,7 +50,7 @@ constexpr std::array<std::string_view, 5> LeadKeys{"schema_version", "name", "ty
     if (*ExponentBegin == '+') {
         ++ExponentBegin;
     }
-    (void)std::from_chars(ExponentBegin, Scientific.data() + Scientific.size(), Exponent);
+    std::from_chars(ExponentBegin, Scientific.data() + Scientific.size(), Exponent);
 
     std::string Out = Negative ? "-" : "";
     if (Exponent >= MinFixedExponent && Exponent <= MaxFixedExponent) {

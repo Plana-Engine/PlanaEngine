@@ -157,7 +157,7 @@ struct UiTextService::Impl {
             Font.Face = nullptr;
             return false;
         }
-        (void)FT_Set_Pixel_Sizes(Font.Face, 0, BakeEmPixels);
+        FT_Set_Pixel_Sizes(Font.Face, 0, BakeEmPixels);
         Font.Blob = hb_blob_create(
             reinterpret_cast<const char*>(Font.Bytes.data()),
             static_cast<u32>(Font.Bytes.size()),
@@ -389,7 +389,7 @@ UiTextService::UiTextService(UiFileReader ReadFile, u32 AtlasSizePixels)
         Self->Library = nullptr;
     } else {
         FT_Int Spread = SdfSpreadPixels;
-        (void)FT_Property_Set(Self->Library, "bsdf", "spread", &Spread);
+        FT_Property_Set(Self->Library, "bsdf", "spread", &Spread);
     }
     Self->Buffer = hb_buffer_create();
     Self->AtlasSize = std::max(AtlasSizePixels, 64u);

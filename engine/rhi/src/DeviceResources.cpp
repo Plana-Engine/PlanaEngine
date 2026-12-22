@@ -156,7 +156,7 @@ void Device::UnmapBuffer(BufferHandle Handle) {
         return;
     }
     if (Slot.Description.Memory == MemoryUsage::CpuToGpu) {
-        (void)vmaFlushAllocation(Impl->Allocator, Slot.Allocation, 0, VK_WHOLE_SIZE);
+        vmaFlushAllocation(Impl->Allocator, Slot.Allocation, 0, VK_WHOLE_SIZE);
     }
     if (Slot.AllocationInfo.pMappedData == nullptr) {
         vmaUnmapMemory(Impl->Allocator, Slot.Allocation);
@@ -182,7 +182,7 @@ bool Device::UploadBufferData(
             return false;
         }
         std::memcpy(static_cast<u8*>(Ptr) + DestinationOffsetBytes, Data, SizeBytes);
-        (void)vmaFlushAllocation(Impl->Allocator, DestinationSlot->Allocation, DestinationOffsetBytes, SizeBytes);
+        vmaFlushAllocation(Impl->Allocator, DestinationSlot->Allocation, DestinationOffsetBytes, SizeBytes);
         UnmapBuffer(DestinationBuffer);
         return true;
     }
@@ -211,7 +211,7 @@ bool Device::UploadBufferData(
     }
     std::memcpy(StagingPtr, Data, SizeBytes);
     const BufferSlot* StagingSlot = Impl->FindBuffer(Staging);
-    (void)vmaFlushAllocation(Impl->Allocator, StagingSlot->Allocation, 0, SizeBytes);
+    vmaFlushAllocation(Impl->Allocator, StagingSlot->Allocation, 0, SizeBytes);
     UnmapBuffer(Staging);
 
     const bool Ok = ImmediateSubmit([&](CommandList& Command) {
@@ -233,7 +233,7 @@ bool Device::ReadbackBufferData(BufferHandle SourceBuffer, void* OutData, usize 
     if (Ptr == nullptr) {
         return false;
     }
-    (void)vmaInvalidateAllocation(Impl->Allocator, SourceSlot->Allocation, SourceOffsetBytes, SizeBytes);
+    vmaInvalidateAllocation(Impl->Allocator, SourceSlot->Allocation, SourceOffsetBytes, SizeBytes);
     std::memcpy(OutData, static_cast<const u8*>(Ptr) + SourceOffsetBytes, SizeBytes);
     UnmapBuffer(SourceBuffer);
     return true;
@@ -486,7 +486,7 @@ bool Device::UploadTextureSubresources(
     }
 
     const BufferSlot* StagingSlot = Impl->FindBuffer(Staging);
-    (void)vmaFlushAllocation(Impl->Allocator, StagingSlot->Allocation, 0, TotalBytes);
+    vmaFlushAllocation(Impl->Allocator, StagingSlot->Allocation, 0, TotalBytes);
     UnmapBuffer(Staging);
 
     const bool Ok = ImmediateSubmit([&](CommandList& Command) {

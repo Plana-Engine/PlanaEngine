@@ -54,11 +54,11 @@ void ShutdownAndCloseSocket(NativeSocket& Socket) noexcept {
         return;
     }
 #if defined(_WIN32)
-    (void)shutdown(Socket, SD_BOTH);
-    (void)closesocket(Socket);
+    shutdown(Socket, SD_BOTH);
+    closesocket(Socket);
 #else
-    (void)shutdown(Socket, SHUT_RDWR);
-    (void)close(Socket);
+    shutdown(Socket, SHUT_RDWR);
+    close(Socket);
 #endif
     Socket = InvalidNativeSocket;
 }
@@ -92,12 +92,12 @@ constexpr std::chrono::milliseconds SendTimeout{2000};
 void SetSendTimeout(NativeSocket Socket, std::chrono::milliseconds Timeout) noexcept {
 #if defined(_WIN32)
     const auto TimeoutMs = static_cast<DWORD>(Timeout.count());
-    (void)setsockopt(Socket, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&TimeoutMs), sizeof(TimeoutMs));
+    setsockopt(Socket, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&TimeoutMs), sizeof(TimeoutMs));
 #else
     timeval Value{};
     Value.tv_sec = static_cast<time_t>(Timeout.count() / 1000);
     Value.tv_usec = static_cast<suseconds_t>((Timeout.count() % 1000) * 1000);
-    (void)setsockopt(Socket, SOL_SOCKET, SO_SNDTIMEO, &Value, sizeof(Value));
+    setsockopt(Socket, SOL_SOCKET, SO_SNDTIMEO, &Value, sizeof(Value));
 #endif
 }
 
@@ -415,7 +415,7 @@ core::Result<void> AgentIpcServer::Start(const AgentIpcServerConfig& Config) {
 #if !defined(_WIN32)
     if (RequestedPort != 0) {
         const i32 ReuseOption = 1;
-        (void)setsockopt(Impl->ListenSocket, SOL_SOCKET, SO_REUSEADDR, &ReuseOption, sizeof(ReuseOption));
+        setsockopt(Impl->ListenSocket, SOL_SOCKET, SO_REUSEADDR, &ReuseOption, sizeof(ReuseOption));
     }
 #endif
 
@@ -501,7 +501,7 @@ void AgentIpcServer::Stop() {
 #if defined(_WIN32)
     ShutdownAndCloseSocket(Impl->ListenSocket);
 #else
-    (void)shutdown(Impl->ListenSocket, SHUT_RDWR);
+    shutdown(Impl->ListenSocket, SHUT_RDWR);
 #endif
 
     {

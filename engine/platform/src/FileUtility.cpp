@@ -65,9 +65,9 @@ std::string LocalTimeStampForFileName() {
     const std::time_t Now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
     std::tm Local{};
 #if defined(_WIN32)
-    (void)localtime_s(&Local, &Now);
+    localtime_s(&Local, &Now);
 #else
-    (void)localtime_r(&Now, &Local);
+    localtime_r(&Now, &Local);
 #endif
     return std::format(
         "{:04}{:02}{:02}_{:02}{:02}{:02}",

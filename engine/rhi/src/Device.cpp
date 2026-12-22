@@ -31,9 +31,9 @@ constexpr const char* ValidationLayerName = "VK_LAYER_KHRONOS_validation";
 
 void SetEnvironmentVar(const char* Name, const std::string& Value) {
 #if defined(_WIN32)
-    (void)_putenv_s(Name, Value.c_str());
+    _putenv_s(Name, Value.c_str());
 #else
-    (void)setenv(Name, Value.c_str(), 1);
+    setenv(Name, Value.c_str(), 1);
 #endif
 }
 
@@ -295,7 +295,7 @@ namespace {
     volkLoadInstance(State.Instance);
 
     if (UseDebugMessenger && vkCreateDebugUtilsMessengerEXT != nullptr) {
-        (void)vkCreateDebugUtilsMessengerEXT(State.Instance, &DebugCreateInfo, nullptr, &State.DebugMessenger);
+        vkCreateDebugUtilsMessengerEXT(State.Instance, &DebugCreateInfo, nullptr, &State.DebugMessenger);
     }
     return {};
 }
@@ -895,7 +895,7 @@ void Device::Shutdown() {
     }
 
     if (Impl->LogicalDevice != VK_NULL_HANDLE) {
-        (void)vkDeviceWaitIdle(Impl->LogicalDevice);
+        vkDeviceWaitIdle(Impl->LogicalDevice);
         FlushDeferredGarbage(*Impl, UINT64_MAX, true);
     }
 

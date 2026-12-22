@@ -57,7 +57,7 @@ void HarvestFrameTimestamps(DeviceImplState& State, FrameSyncSlot& Frame) {
 }
 
 void AbandonAcquiredSwapchainImage(DeviceImplState& State, FrameSyncSlot& Frame) {
-    (void)vkQueueWaitIdle(State.GraphicsQueue);
+    vkQueueWaitIdle(State.GraphicsQueue);
     vkDestroySemaphore(State.LogicalDevice, Frame.ImageAvailableSemaphore, nullptr);
     Frame.ImageAvailableSemaphore = VK_NULL_HANDLE;
     VkSemaphoreCreateInfo BinarySemaphoreInfo{};
@@ -125,7 +125,7 @@ bool Device::ImmediateSubmit(const std::function<void(CommandList&)>& RecordFunc
     Submit2.signalSemaphoreInfoCount = 1;
     Submit2.pSignalSemaphoreInfos = &SignalSubmit;
 
-    (void)vkResetFences(Impl->LogicalDevice, 1, &Impl->ImmediateFence);
+    vkResetFences(Impl->LogicalDevice, 1, &Impl->ImmediateFence);
     Impl->DeviceLost = vkQueueSubmit2(Impl->GraphicsQueue, 1, &Submit2, Impl->ImmediateFence) != VK_SUCCESS;
     if (Impl->DeviceLost) {
         PLANA_LOG_ERROR("vkQueueSubmit2 failed in ImmediateSubmit; the device submits no more work");
@@ -206,7 +206,7 @@ bool Device::BeginFrame(CommandList& OutCommand) {
         Impl->SwapchainImageAcquired = true;
     }
 
-    (void)vkResetCommandPool(Impl->LogicalDevice, Frame.CommandPool, 0);
+    vkResetCommandPool(Impl->LogicalDevice, Frame.CommandPool, 0);
 
     VkCommandBufferBeginInfo BeginInfo{};
     BeginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
@@ -349,7 +349,7 @@ bool Device::EndFrame(CommandList& Command) {
     Submit2.signalSemaphoreInfoCount = static_cast<u32>(SignalSemaphores.size());
     Submit2.pSignalSemaphoreInfos = SignalSemaphores.data();
 
-    (void)vkResetFences(Impl->LogicalDevice, 1, &Frame.InFlightFence);
+    vkResetFences(Impl->LogicalDevice, 1, &Frame.InFlightFence);
     Impl->DeviceLost = vkQueueSubmit2(Impl->GraphicsQueue, 1, &Submit2, Frame.InFlightFence) != VK_SUCCESS;
     if (Impl->DeviceLost) {
         PLANA_LOG_ERROR("vkQueueSubmit2 failed in EndFrame; the device submits no more work");
@@ -389,7 +389,7 @@ void Device::WaitIdle() {
     if (IsInitialized() && Impl->LogicalDevice != VK_NULL_HANDLE) {
         PLANA_PROFILE_SCOPE("Rhi::WaitIdle");
         ++Impl->WaitIdleCount;
-        (void)vkDeviceWaitIdle(Impl->LogicalDevice);
+        vkDeviceWaitIdle(Impl->LogicalDevice);
         HarvestFrameTimestamps(*Impl, Impl->Frames[Impl->LastSubmittedFrameSlot]);
         CollectGarbage();
     }
@@ -413,7 +413,7 @@ u64 Device::GetCompletedTimelineValue() const noexcept {
 void Device::CancelFrame() noexcept {
     if (Impl && Impl->FrameActive) {
         FrameSyncSlot& Frame = Impl->Frames[Impl->CurrentFrameSlot];
-        (void)vkEndCommandBuffer(Frame.CommandBuffer);
+        vkEndCommandBuffer(Frame.CommandBuffer);
         if (Impl->SwapchainImageAcquired && Impl->LogicalDevice != VK_NULL_HANDLE) {
             AbandonAcquiredSwapchainImage(*Impl, Frame);
         }

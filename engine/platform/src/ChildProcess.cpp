@@ -224,10 +224,10 @@ struct ChildProcess::ImplState {
         if (Job != nullptr) {
             JOBOBJECT_EXTENDED_LIMIT_INFORMATION Limits{};
             Limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-            (void)SetInformationJobObject(Job, JobObjectExtendedLimitInformation, &Limits, sizeof(Limits));
-            (void)AssignProcessToJobObject(Job, Info.hProcess);
+            SetInformationJobObject(Job, JobObjectExtendedLimitInformation, &Limits, sizeof(Limits));
+            AssignProcessToJobObject(Job, Info.hProcess);
         }
-        (void)ResumeThread(Info.hThread);
+        ResumeThread(Info.hThread);
         CloseHandle(Info.hThread);
         Process = Info.hProcess;
 
@@ -288,9 +288,9 @@ struct ChildProcess::ImplState {
 
     void Kill() {
         if (Job != nullptr) {
-            (void)TerminateJobObject(Job, 1);
+            TerminateJobObject(Job, 1);
         } else if (IsRunning()) {
-            (void)TerminateProcess(Process, 1);
+            TerminateProcess(Process, 1);
         }
     }
 
@@ -316,7 +316,7 @@ namespace {
 
 void CloseFileIfOpen(i32& Descriptor) noexcept {
     if (Descriptor >= 0) {
-        (void)close(Descriptor);
+        close(Descriptor);
     }
     Descriptor = -1;
 }
@@ -369,18 +369,18 @@ struct ChildProcess::ImplState {
         }
 
         posix_spawn_file_actions_t Actions{};
-        (void)posix_spawn_file_actions_init(&Actions);
-        (void)posix_spawn_file_actions_adddup2(&Actions, InputPipe[0], STDIN_FILENO);
-        (void)posix_spawn_file_actions_adddup2(&Actions, OutputPipe[1], STDOUT_FILENO);
-        (void)posix_spawn_file_actions_adddup2(&Actions, ErrorPipe[1], STDERR_FILENO);
+        posix_spawn_file_actions_init(&Actions);
+        posix_spawn_file_actions_adddup2(&Actions, InputPipe[0], STDIN_FILENO);
+        posix_spawn_file_actions_adddup2(&Actions, OutputPipe[1], STDOUT_FILENO);
+        posix_spawn_file_actions_adddup2(&Actions, ErrorPipe[1], STDERR_FILENO);
         const std::string Directory(WorkingDirectory);
         if (!Directory.empty()) {
-            (void)posix_spawn_file_actions_addchdir_np(&Actions, Directory.c_str());
+            posix_spawn_file_actions_addchdir_np(&Actions, Directory.c_str());
         }
         posix_spawnattr_t Attributes{};
-        (void)posix_spawnattr_init(&Attributes);
-        (void)posix_spawnattr_setflags(&Attributes, POSIX_SPAWN_SETPGROUP);
-        (void)posix_spawnattr_setpgroup(&Attributes, 0);
+        posix_spawnattr_init(&Attributes);
+        posix_spawnattr_setflags(&Attributes, POSIX_SPAWN_SETPGROUP);
+        posix_spawnattr_setpgroup(&Attributes, 0);
 
         std::vector<std::string> Storage;
         const std::vector<char*> Argv = BuildSpawnArgv(Request, Storage);
@@ -389,8 +389,8 @@ struct ChildProcess::ImplState {
         const i32 SpawnError = SearchPath
             ? posix_spawnp(&ProcessId, Request.ExecutablePath.c_str(), &Actions, &Attributes, Argv.data(), environ)
             : posix_spawn(&ProcessId, Request.ExecutablePath.c_str(), &Actions, &Attributes, Argv.data(), environ);
-        (void)posix_spawn_file_actions_destroy(&Actions);
-        (void)posix_spawnattr_destroy(&Attributes);
+        posix_spawn_file_actions_destroy(&Actions);
+        posix_spawnattr_destroy(&Attributes);
         if (SpawnError != 0) {
             ProcessId = -1;
             CloseAll();
@@ -425,7 +425,7 @@ struct ChildProcess::ImplState {
         sigemptyset(&PipeSignal);
         sigaddset(&PipeSignal, SIGPIPE);
         sigset_t PreviousMask{};
-        (void)pthread_sigmask(SIG_BLOCK, &PipeSignal, &PreviousMask);
+        pthread_sigmask(SIG_BLOCK, &PipeSignal, &PreviousMask);
         bool Ok = true;
         std::size_t Offset = 0;
         while (Offset < Data.size()) {
@@ -437,13 +437,13 @@ struct ChildProcess::ImplState {
                 Ok = false;
                 if (errno == EPIPE) {
                     const timespec NoWait{};
-                    (void)sigtimedwait(&PipeSignal, nullptr, &NoWait);
+                    sigtimedwait(&PipeSignal, nullptr, &NoWait);
                 }
                 break;
             }
             Offset += static_cast<std::size_t>(Written);
         }
-        (void)pthread_sigmask(SIG_SETMASK, &PreviousMask, nullptr);
+        pthread_sigmask(SIG_SETMASK, &PreviousMask, nullptr);
         return Ok;
     }
 
@@ -485,7 +485,7 @@ struct ChildProcess::ImplState {
 
     void Kill() const {
         if (ProcessId > 0) {
-            (void)kill(-ProcessId, SIGKILL);
+            kill(-ProcessId, SIGKILL);
         }
     }
 

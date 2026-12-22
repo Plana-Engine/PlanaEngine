@@ -27,7 +27,7 @@ void SeekSource(PaudioSource& Source, u64 Frame) noexcept {
         (static_cast<i64>(Source.NextPacket) * Source.FramesPerPacket) - static_cast<i64>(Source.PreSkip);
     Source.PendingOffset = 0;
     Source.PendingCount = 0;
-    (void)opus_decoder_ctl(Source.Decoder, OPUS_RESET_STATE);
+    opus_decoder_ctl(Source.Decoder, OPUS_RESET_STATE);
 }
 
 [[nodiscard]] bool DecodeNextPacket(PaudioSource& Source) noexcept {

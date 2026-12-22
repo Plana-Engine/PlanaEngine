@@ -66,7 +66,7 @@ struct StreamState {
         }
         if (SourceReady) {
             if (Source == StreamSource::Decoder) {
-                (void)ma_decoder_uninit(&Decoder);
+                ma_decoder_uninit(&Decoder);
             } else if (Source == StreamSource::Pcm) {
                 ma_audio_buffer_uninit(&Buffer);
             }
@@ -209,7 +209,7 @@ core::Result<void> AudioEngine::Initialize(const AudioEngineConfig& Config) {
         return core::Fail(core::ErrorCode::Internal, std::format("effects bus: {}", ResultText(NodeResult)));
     }
     Self->EffectsReady = true;
-    (void)ma_node_attach_output_bus(&Self->Effects, 0, ma_engine_get_endpoint(&Self->Engine), 0);
+    ma_node_attach_output_bus(&Self->Effects, 0, ma_engine_get_endpoint(&Self->Engine), 0);
     Self->Initialized = true;
     return {};
 }
@@ -395,8 +395,8 @@ bool AudioEngine::SetStreamLowPass(AudioStreamHandle Stream, f32 CutoffHz) {
             return false;
         }
         Found->LowPassReady = true;
-        (void)ma_node_attach_output_bus(&Found->LowPass, 0, Self->OutputOf(*Found), 0);
-        (void)ma_node_attach_output_bus(&Found->Sound, 0, &Found->LowPass, 0);
+        ma_node_attach_output_bus(&Found->LowPass, 0, Self->OutputOf(*Found), 0);
+        ma_node_attach_output_bus(&Found->Sound, 0, &Found->LowPass, 0);
     } else if (ma_lpf_node_reinit(&Config.lpf, &Found->LowPass) != MA_SUCCESS) {
         return false;
     }
@@ -438,7 +438,7 @@ u64 AudioEngine::GetStreamCursorFrames(AudioStreamHandle Stream) const {
         return *Found->PendingSeek;
     }
     ma_uint64 Cursor = 0;
-    (void)ma_data_source_get_cursor_in_pcm_frames(Found->GetDataSource(), &Cursor);
+    ma_data_source_get_cursor_in_pcm_frames(Found->GetDataSource(), &Cursor);
     return Cursor - std::min<ma_uint64>(Cursor, Found->Sound.processingCacheFramesRemaining);
 }
 
@@ -448,7 +448,7 @@ u64 AudioEngine::GetStreamLengthFrames(AudioStreamHandle Stream) const {
         return 0;
     }
     ma_uint64 Length = 0;
-    (void)ma_data_source_get_length_in_pcm_frames(Found->GetDataSource(), &Length);
+    ma_data_source_get_length_in_pcm_frames(Found->GetDataSource(), &Length);
     return Length;
 }
 
@@ -467,10 +467,10 @@ u64 AudioEngine::ReadFrames(u32 FrameCount, std::span<f32> Out) {
         Target = Self->DiscardBuffer.data();
     }
     ma_uint64 FramesRead = 0;
-    (void)ma_engine_read_pcm_frames(&Self->Engine, Target, FrameCount, &FramesRead);
+    ma_engine_read_pcm_frames(&Self->Engine, Target, FrameCount, &FramesRead);
     if (FramesRead < FrameCount) {
         std::fill(Target + (FramesRead * Self->Config.Channels), Target + Samples, 0.0f);
-        (void)ma_engine_set_time_in_pcm_frames(
+        ma_engine_set_time_in_pcm_frames(
             &Self->Engine,
             ma_engine_get_time_in_pcm_frames(&Self->Engine) + (FrameCount - FramesRead)
         );
