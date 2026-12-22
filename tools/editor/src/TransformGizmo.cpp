@@ -61,7 +61,7 @@ std::optional<HandleAxis> AxisOf(GizmoHandle Handle) noexcept {
 }
 
 Axes AxesOf(const GizmoPose& Pose, const GizmoSettings& Settings) noexcept {
-    const Axes World = {core::Vec3{1.0f, 0.0f, 0.0f}, core::Vec3{0.0f, 1.0f, 0.0f}, core::Vec3{0.0f, 0.0f, 1.0f}};
+    const Axes World = {core::Axis::Right, core::Axis::Up, -core::Axis::Forward};
     if (!Settings.LocalAxes && Settings.Mode != GizmoMode::Scale) {
         return World;
     }
