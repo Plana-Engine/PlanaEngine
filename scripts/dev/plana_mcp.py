@@ -22,6 +22,7 @@ import argparse
 import glob
 import json
 import os
+import select
 import shutil
 import socket
 import subprocess
@@ -45,6 +46,10 @@ SOURCE_EXTENSIONS = (".cpp", ".h", ".hpp", ".inl", ".cmake")
 NO_ENGINE_TEXT = (
     "no running PlanaEngine: open the engine or a game in a window (plana --window, --editor or the launcher), "
     "then call again (running engines announce themselves in {directory})"
+)
+CALL_LOST_TEXT = (
+    "the engine ended during this call, which may or may not have been carried out; it was not sent again. Look at the "
+    "current state, then call again"
 )
 
 
@@ -273,6 +278,9 @@ class OwnEngine:
             raise ConnectionError("the engine this session started has ended")
         return line.decode("utf-8").strip()
 
+    def has_ended(self):
+        return self.process.poll() is not None
+
     def close(self):
         """Ends the engine: closing its input ends --mcp; one that hangs is killed."""
         if self.closed:
@@ -324,6 +332,16 @@ class EngineConnection:
             raise ConnectionError("the engine closed the connection")
         return line.decode("utf-8").strip()
 
+    def has_ended(self):
+        """True once the engine closed the connection; it writes nothing between calls, so only the end is readable."""
+        readable, _, _ = select.select([self.socket], [], [], 0)
+        if not readable:
+            return False
+        try:
+            return not self.socket.recv(1, socket.MSG_PEEK)
+        except OSError:
+            return True
+
     def call(self, message):
         self.send(json.dumps(message, separators=(",", ":")))
         return json.loads(self.receive())
@@ -361,13 +379,14 @@ class Relay:
         self.own_engine = None
         self.own_engine_slot = None
         self.own_engine_notice = ""
-        self.launch_error = ""
+        self.engine_error = ""
 
     def connect(self):
         """Connects to the engine on --port, the engine this session holds, a free running one or one of its own;
         False when none answers."""
         if self.connection is not None:
             return True
+        self.engine_error = ""
         if self.port:
             return (
                 self.connect_to_port(self.port, claim=True) is not None
@@ -409,7 +428,7 @@ class Relay:
             return True
         if self.held_port:
             if time.monotonic() - self.held_lost_sec < HELD_ENGINE_RESTART_SEC:
-                self.launch_error = (
+                self.engine_error = (
                     f"the engine this session holds (port {self.held_port}) does not answer; an Editor "
                     "rebuild-and-restart brings it back on that port, so call again once it is up"
                 )
@@ -423,7 +442,6 @@ class Relay:
                 else f"the running engine was built in another checkout ({built_elsewhere})"
             )
             return self.start_own_engine(running_executable or built_elsewhere, reason)
-        self.launch_error = ""
         return False
 
     def connect_to_port(self, port, claim, remove_stale=False):
@@ -468,7 +486,7 @@ class Relay:
         return executable or ""
 
     def start_own_engine(self, running_executable, reason):
-        """Starts an engine for this session alone; False (and launch_error) when it cannot."""
+        """Starts an engine for this session alone; False (and engine_error) when it cannot."""
         if self.own_engine_slot is None:
             for number in range(1, self.max_own_engines + 1):
                 slot = FileLock.try_acquire(os.path.join(self.directory, f"own_engine_{number}.lock"))
@@ -476,23 +494,22 @@ class Relay:
                     self.own_engine_slot = slot
                     break
             else:
-                self.launch_error = (
+                self.engine_error = (
                     f"{reason}, and {self.max_own_engines} agent sessions already run their own engine "
                     "(PLANA_MCP_MAX_OWN_ENGINES); end one, or call again later"
                 )
                 return False
         executable, why_not = find_own_executable(self.repo_root, running_executable)
         if executable is None:
-            self.launch_error = f"{reason}, and this session cannot start its own engine: {why_not}"
+            self.engine_error = f"{reason}, and this session cannot start its own engine: {why_not}"
             self.release_own_engine_slot()
             return False
         try:
             self.own_engine = OwnEngine(executable, self.own_engine_command(executable), self.repo_root)
         except OSError as error:
-            self.launch_error = f"{reason}, and {executable} did not start: {error}"
+            self.engine_error = f"{reason}, and {executable} did not start: {error}"
             self.release_own_engine_slot()
             return False
-        self.launch_error = ""
         self.connection = self.own_engine
         self.own_engine_notice = (
             f"{reason}, so this session started its own engine ({os.path.basename(executable)}, no window, saves in "
@@ -520,20 +537,24 @@ class Relay:
             self.own_engine_slot = None
 
     def forward(self, line, expects_answer):
-        """Sends one message to the engine and returns its answer line (None for a notification). A connection that
-        dropped (the engine restarted) is opened again once."""
-        for attempt in range(2):
-            if not self.connect():
-                return None
-            try:
-                self.connection.send(line)
-                return self.connection.receive() if expects_answer else ""
-            except OSError:
-                self.connection.close()
-                self.connection = None
-                if attempt == 1:
-                    return None
-        return None
+        """Sends one message to the engine and returns its answer line ("" for a notification); None and engine_error
+        when no engine answered. An engine that ended since the last message is looked for again. One that ends during
+        the call may have carried it out, so the message is not sent a second time."""
+        if self.connection is not None and self.connection.has_ended():
+            self.drop_connection()
+        if not self.connect():
+            return None
+        try:
+            self.connection.send(line)
+            return self.connection.receive() if expects_answer else ""
+        except OSError:
+            self.drop_connection()
+            self.engine_error = CALL_LOST_TEXT
+            return None
+
+    def drop_connection(self):
+        self.connection.close()
+        self.connection = None
 
     def answer_without_engine(self, message):
         """What the relay answers itself while no engine runs; None for a notification."""
@@ -555,10 +576,10 @@ class Relay:
             result = {}
         else:
             error = {"error": NO_ENGINE_TEXT.format(directory=self.directory)}
-            if self.port:
+            if self.engine_error:
+                error = {"error": self.engine_error}
+            elif self.port:
                 error = {"error": f"no PlanaEngine answers on port {self.port}"}
-            elif self.launch_error:
-                error = {"error": self.launch_error}
             result = {
                 "isError": True,
                 "content": [{"type": "text", "text": json.dumps(error, indent=2)}],

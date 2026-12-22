@@ -921,7 +921,7 @@ function Invoke-AllTests {
         return
     }
     $TestsExe = Get-TestsExe -Preset "windows-debug"
-    if (-not (Test-Path $TestsExe)) {
+    if (Test-ExeStale -Exe $TestsExe -RepoRoot $RepoRoot -SourceFolders ($EngineSourceFolders + "tests")) {
         Stop-RunningEngine
         $null = Invoke-BuildScript -Preset "windows-debug"
         Wait-ForContinue
