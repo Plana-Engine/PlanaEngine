@@ -397,12 +397,10 @@ void Renderer::ImplState::AppendObjectInstances(
         }
 
         u32 InstanceFlags = SliceInstanceFlags(Object, Slice, ChosenLod);
-        if (Slice.DoubleSided && !Slice.AlphaBlend) {
-            F.HasDoubleSidedInstances = true;
-        }
         const SliceShading Shading = ClassifySliceShading(Object, AssetCache.FindMaterialData(Slice.MaterialIndex));
         if (Shading.IsToon) {
             ++F.ToonInstanceCount;
+            InstanceFlags |= interop::InstanceFlagToon;
             if (F.ToonConfig.Shading.OutlineEnabled && !Slice.AlphaBlend && !Shading.IsEyeOrBrow() &&
                 (Shading.ToonFlags & asset::MaterialToonFlags::DisableOutline) == 0u) {
                 InstanceFlags |= interop::InstanceFlagOutline;
@@ -442,6 +440,10 @@ void Renderer::ImplState::AppendObjectInstances(
 
         if (!Slice.AlphaBlend && !AssetCache.GetMaterialCustomShaderPath(Slice.MaterialIndex).empty()) {
             InstanceFlags |= interop::InstanceFlagCustomShader;
+        }
+
+        if (!Slice.AlphaBlend) {
+            F.MainViewHasInstances[MainViewOf(InstanceFlags)] = true;
         }
 
         const auto CurrentInstanceIndex = static_cast<u32>(F.CpuInstances.size());

@@ -298,7 +298,9 @@ struct GpuOcclusionCullParams {
     u32 Reserved0 = 0;
     Vec2 DepthSize = {1.0f, 1.0f};
     UVec2 DepthPyramidBaseSize = {1u, 1u};
-    UVec4 Slots = {0u, 0u, 0u, 0u};
+    u32 FirstEarlyView = 0;
+    u32 FirstLateView = 0;
+    UVec2 Reserved1 = {0u, 0u};
     Array<UVec4, 4> DepthPyramidLevelOffsets = {};
 };
 

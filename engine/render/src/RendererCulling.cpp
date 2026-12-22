@@ -76,21 +76,48 @@ void Renderer::ImplState::PrepareOcclusionCulling(FrameState& F) {
     Params.DepthPyramidLevelCount = State.LevelCount;
     Params.DepthSize = core::Vec2{static_cast<f32>(std::max(1u, F.ViewW)), static_cast<f32>(std::max(1u, F.ViewH))};
     Params.DepthPyramidBaseSize = State.LevelSizes[0];
-    Params.Slots = {
-        interop::IndirectViewMainSingleSided,
-        interop::IndirectViewMainDoubleSided,
-        interop::IndirectViewMainLateSingleSided,
-        interop::IndirectViewMainLateDoubleSided,
-    };
+    Params.FirstEarlyView = interop::IndirectViewMain0;
+    Params.FirstLateView = interop::IndirectViewMainLate0;
     for (u32 Level = 0; Level < State.LevelOffsets.size(); ++Level) {
         Params.DepthPyramidLevelOffsets[Level / 4u][static_cast<i32>(Level % 4u)] = State.LevelOffsets[Level];
     }
     State.Params.Upload(RhiDevice, F.RingSlot, &Params, sizeof(Params));
 }
 
+namespace {
+
+[[nodiscard]] constexpr u32 MainViewCullFilter(u32 MainView) noexcept {
+    const bool DoubleSided = (MainView & interop::MainViewDoubleSidedBit) != 0u;
+    const bool Toon = (MainView & interop::MainViewToonBit) != 0u;
+    return (DoubleSided ? interop::CullFilterDoubleSided : interop::CullFilterSingleSided) |
+        (Toon ? interop::CullFilterToon : interop::CullFilterWithoutToon);
+}
+
+}  // namespace
+
+void Renderer::ImplState::DrawIndirectView(
+    rhi::CommandList& PassCommand,
+    const IndirectViewDraws& Draws,
+    rhi::GraphicsPipelineHandle Pipeline,
+    const PbrPushConstants& Push,
+    u32 ViewSlot
+) {
+    PassCommand.BindGraphicsPipeline(Pipeline);
+    PassCommand.PushConstants(Pipeline, &Push, sizeof(Push), 0);
+    PassCommand.DrawIndexedIndirectCount(
+        FrameBuffers.IndirectBuffers[Draws.RingSlot],
+        static_cast<u64>(ViewSlot) * Draws.SliceCapacity * sizeof(rhi::DrawIndexedIndirectCommand),
+        FrameBuffers.DrawCountBuffers[Draws.RingSlot],
+        ViewSlot * sizeof(u32),
+        Draws.InstanceCount
+    );
+    ++LastStats.DrawCalls;
+    LastStats.IndirectDrawMaxCount += Draws.InstanceCount;
+}
+
 void Renderer::ImplState::AddCullPasses(FrameState& F) {
     u32& PbrInstanceCount = F.PbrInstanceCount;
-    bool& HasDoubleSidedInstances = F.HasDoubleSidedInstances;
+    const std::array<bool, interop::MainViewCount> MainViewHasInstances = F.MainViewHasInstances;
     u32& OutlineInstanceCount = F.OutlineInstanceCount;
     bool& RunSeeThrough = F.RunSeeThrough;
     const bool RunHairDepth = F.RunHairDepth;
@@ -149,7 +176,7 @@ void Renderer::ImplState::AddCullPasses(FrameState& F) {
          CascadeMatrices,
          UnjitteredViewProj,
          GpuCullOn,
-         HasDoubleSidedInstances,
+         MainViewHasInstances,
          OutlineInstanceCount,
          RunSeeThrough,
          RunHairDepth,
@@ -216,19 +243,15 @@ void Renderer::ImplState::AddCullPasses(FrameState& F) {
             MainPush.InstanceBufferBindless = FrameBuffers.InstanceBindless[RingSlot];
             MainPush.IndirectBufferBindless = FrameBuffers.IndirectBindless[RingSlot];
             MainPush.CountBufferBindless = FrameBuffers.DrawCountBindless[RingSlot];
-            MainPush.CountElementIndex = interop::IndirectViewMainSingleSided;
-            MainPush.IndirectBaseOffset = interop::IndirectViewMainSingleSided * IndirectSliceCapacity;
-            MainPush.FilterFlags = HasDoubleSidedInstances ? interop::CullFilterSingleSided : 0u;
             MainPush.CullingEnabled = GpuCullOn ? 1u : 0u;
-            if (!RunOcclusionCulling) {
-                PassCommand.PushComputeConstants(Pipelines.CullPipeline, &MainPush, sizeof(MainPush), 0);
-                PassCommand.Dispatch(GroupCountX, 1, 1);
-            }
-
-            if (HasDoubleSidedInstances && !RunOcclusionCulling) {
-                MainPush.CountElementIndex = interop::IndirectViewMainDoubleSided;
-                MainPush.IndirectBaseOffset = interop::IndirectViewMainDoubleSided * IndirectSliceCapacity;
-                MainPush.FilterFlags = interop::CullFilterDoubleSided;
+            for (u32 MainView = 0; !RunOcclusionCulling && MainView < interop::MainViewCount; ++MainView) {
+                if (!MainViewHasInstances[MainView]) {
+                    continue;
+                }
+                const u32 Slot = interop::IndirectViewMain0 + MainView;
+                MainPush.CountElementIndex = Slot;
+                MainPush.IndirectBaseOffset = Slot * IndirectSliceCapacity;
+                MainPush.FilterFlags = MainViewCullFilter(MainView);
                 PassCommand.PushComputeConstants(Pipelines.CullPipeline, &MainPush, sizeof(MainPush), 0);
                 PassCommand.Dispatch(GroupCountX, 1, 1);
             }
@@ -362,7 +385,7 @@ void Renderer::ImplState::AddOcclusionCullLatePasses(FrameState& F) {
     const u32 ViewH = F.ViewH;
     const u32 PbrInstanceCount = F.PbrInstanceCount;
     const u32 IndirectSliceCapacity = F.IndirectSliceCapacity;
-    const bool HasDoubleSidedInstances = F.HasDoubleSidedInstances;
+    const std::array<bool, interop::MainViewCount> MainViewHasInstances = F.MainViewHasInstances;
     const bool RunSeeThrough = F.RunSeeThrough;
     const PrepassPipelineSet PrepassPipelines = SelectPrepassPipelines(F);
     Graph.AddPass(
@@ -382,7 +405,7 @@ void Renderer::ImplState::AddOcclusionCullLatePasses(FrameState& F) {
          ViewH,
          PbrInstanceCount,
          IndirectSliceCapacity,
-         HasDoubleSidedInstances,
+         MainViewHasInstances,
          RunSeeThrough,
          PrepassPipelines](rhi::CommandList& PassCommand) {
             PassCommand.SetViewportAndScissor(ViewW, ViewH, true);
@@ -392,25 +415,27 @@ void Renderer::ImplState::AddOcclusionCullLatePasses(FrameState& F) {
             Push.GlobalsBufferBindless = FrameBuffers.GlobalsBindless[RingSlot];
             Push.InstanceBufferBindless = FrameBuffers.InstanceBindless[RingSlot];
             Push.PassFlags = interop::PassFlagNoSceneDepth;
-            const auto DrawView = [&](rhi::GraphicsPipelineHandle Pipeline, u32 ViewSlot) {
-                PassCommand.BindGraphicsPipeline(Pipeline);
-                PassCommand.PushConstants(Pipeline, &Push, sizeof(Push), 0);
-                PassCommand.DrawIndexedIndirectCount(
-                    FrameBuffers.IndirectBuffers[RingSlot],
-                    static_cast<u64>(ViewSlot) * IndirectSliceCapacity * sizeof(rhi::DrawIndexedIndirectCommand),
-                    FrameBuffers.DrawCountBuffers[RingSlot],
-                    ViewSlot * sizeof(u32),
-                    PbrInstanceCount
-                );
-                ++LastStats.DrawCalls;
-                LastStats.IndirectDrawMaxCount += PbrInstanceCount;
+            const IndirectViewDraws Draws{
+                .RingSlot = RingSlot,
+                .InstanceCount = PbrInstanceCount,
+                .SliceCapacity = IndirectSliceCapacity,
             };
-            DrawView(PrepassPipelines.SingleSided, interop::IndirectViewMainLateSingleSided);
-            if (HasDoubleSidedInstances) {
-                DrawView(PrepassPipelines.DoubleSided, interop::IndirectViewMainLateDoubleSided);
+            for (u32 MainView = 0; MainView < interop::MainViewCount; ++MainView) {
+                if (MainViewHasInstances[MainView]) {
+                    const bool DoubleSided = (MainView & interop::MainViewDoubleSidedBit) != 0u;
+                    const rhi::GraphicsPipelineHandle Pipeline =
+                        DoubleSided ? PrepassPipelines.DoubleSided : PrepassPipelines.SingleSided;
+                    DrawIndirectView(PassCommand, Draws, Pipeline, Push, interop::IndirectViewMainLate0 + MainView);
+                }
             }
             if (RunSeeThrough) {
-                DrawView(PrepassPipelines.HairStencil, interop::IndirectViewHairStencil);
+                DrawIndirectView(
+                    PassCommand,
+                    Draws,
+                    PrepassPipelines.HairStencil,
+                    Push,
+                    interop::IndirectViewHairStencil
+                );
             }
         }
     );
@@ -419,7 +444,7 @@ void Renderer::ImplState::AddOcclusionCullLatePasses(FrameState& F) {
 void Renderer::ImplState::AddPrepassAndOcclusionPasses(FrameState& F) {
     core::Vec3& SafeSun = F.SafeSun;
     u32& PbrInstanceCount = F.PbrInstanceCount;
-    bool& HasDoubleSidedInstances = F.HasDoubleSidedInstances;
+    const std::array<bool, interop::MainViewCount> MainViewHasInstances = F.MainViewHasInstances;
     bool& RunDepthPrepass = F.RunDepthPrepass;
     bool& RunSeeThrough = F.RunSeeThrough;
     bool& RunScreenOcclusion = F.RunScreenOcclusion;
@@ -464,7 +489,7 @@ void Renderer::ImplState::AddPrepassAndOcclusionPasses(FrameState& F) {
              ViewH,
              PbrInstanceCount,
              IndirectSliceCapacity,
-             HasDoubleSidedInstances,
+             MainViewHasInstances,
              RunSeeThrough,
              RunOcclusionCulling,
              PrepassPipelines](rhi::CommandList& PassCommand) {
@@ -480,25 +505,27 @@ void Renderer::ImplState::AddPrepassAndOcclusionPasses(FrameState& F) {
                 Push.InstanceBufferBindless = FrameBuffers.InstanceBindless[RingSlot];
                 Push.PassFlags = interop::PassFlagNoSceneDepth;
 
-                const auto DrawView = [&](rhi::GraphicsPipelineHandle Pipeline, u32 ViewSlot) {
-                    PassCommand.BindGraphicsPipeline(Pipeline);
-                    PassCommand.PushConstants(Pipeline, &Push, sizeof(Push), 0);
-                    PassCommand.DrawIndexedIndirectCount(
-                        FrameBuffers.IndirectBuffers[RingSlot],
-                        static_cast<u64>(ViewSlot) * IndirectSliceCapacity * sizeof(rhi::DrawIndexedIndirectCommand),
-                        FrameBuffers.DrawCountBuffers[RingSlot],
-                        ViewSlot * sizeof(u32),
-                        PbrInstanceCount
-                    );
-                    ++LastStats.DrawCalls;
-                    LastStats.IndirectDrawMaxCount += PbrInstanceCount;
+                const IndirectViewDraws Draws{
+                    .RingSlot = RingSlot,
+                    .InstanceCount = PbrInstanceCount,
+                    .SliceCapacity = IndirectSliceCapacity,
                 };
-                DrawView(PrepassPipelines.SingleSided, interop::IndirectViewMainSingleSided);
-                if (HasDoubleSidedInstances) {
-                    DrawView(PrepassPipelines.DoubleSided, interop::IndirectViewMainDoubleSided);
+                for (u32 MainView = 0; MainView < interop::MainViewCount; ++MainView) {
+                    if (MainViewHasInstances[MainView]) {
+                        const bool DoubleSided = (MainView & interop::MainViewDoubleSidedBit) != 0u;
+                        const rhi::GraphicsPipelineHandle Pipeline =
+                            DoubleSided ? PrepassPipelines.DoubleSided : PrepassPipelines.SingleSided;
+                        DrawIndirectView(PassCommand, Draws, Pipeline, Push, interop::IndirectViewMain0 + MainView);
+                    }
                 }
                 if (RunSeeThrough && !RunOcclusionCulling) {
-                    DrawView(PrepassPipelines.HairStencil, interop::IndirectViewHairStencil);
+                    DrawIndirectView(
+                        PassCommand,
+                        Draws,
+                        PrepassPipelines.HairStencil,
+                        Push,
+                        interop::IndirectViewHairStencil
+                    );
                 }
             }
         );
@@ -620,18 +647,18 @@ void Renderer::ImplState::AddToonHairDepthPass(FrameState& F) {
             Push.GlobalsBufferBindless = FrameBuffers.GlobalsBindless[RingSlot];
             Push.InstanceBufferBindless = FrameBuffers.InstanceBindless[RingSlot];
             Push.PassFlags = interop::PassFlagNoSceneDepth;
-            PassCommand.BindGraphicsPipeline(Pipelines.HairDepthOnlyPipeline);
-            PassCommand.PushConstants(Pipelines.HairDepthOnlyPipeline, &Push, sizeof(Push), 0);
-            PassCommand.DrawIndexedIndirectCount(
-                FrameBuffers.IndirectBuffers[RingSlot],
-                static_cast<u64>(interop::IndirectViewHairStencil) * IndirectSliceCapacity *
-                    sizeof(rhi::DrawIndexedIndirectCommand),
-                FrameBuffers.DrawCountBuffers[RingSlot],
-                interop::IndirectViewHairStencil * sizeof(u32),
-                PbrInstanceCount
+            const IndirectViewDraws Draws{
+                .RingSlot = RingSlot,
+                .InstanceCount = PbrInstanceCount,
+                .SliceCapacity = IndirectSliceCapacity,
+            };
+            DrawIndirectView(
+                PassCommand,
+                Draws,
+                Pipelines.HairDepthOnlyPipeline,
+                Push,
+                interop::IndirectViewHairStencil
             );
-            ++LastStats.DrawCalls;
-            LastStats.IndirectDrawMaxCount += PbrInstanceCount;
         }
     );
 }

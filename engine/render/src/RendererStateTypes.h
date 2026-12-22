@@ -510,7 +510,7 @@ struct FrameState {
     core::Vec3 SafeSun = core::Axis::Up;
     u32 PbrInstanceCount{0};
     u32 TotalPbrTriangles{0};
-    bool HasDoubleSidedInstances{false};
+    std::array<bool, interop::MainViewCount> MainViewHasInstances{};
     std::vector<GpuInstanceData> CpuInstances{};
     std::vector<GpuActiveMorphChannel> CpuActiveMorphs{};
     std::vector<TransparentDrawItem> TransparentDraws{};
@@ -610,6 +610,12 @@ struct FrameState {
 struct ActiveMorphRange {
     u32 Offset = 0u;
     u32 Count = 0u;
+};
+
+struct IndirectViewDraws {
+    u32 RingSlot = 0u;
+    u32 InstanceCount = 0u;
+    u32 SliceCapacity = 1u;
 };
 
 struct PrepassPipelineSet {

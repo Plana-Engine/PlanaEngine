@@ -1,5 +1,8 @@
 import PbrCommon;
 
+static const uint MainViewDoubleSidedBit = 1u;
+static const uint MainViewToonBit = 2u;
+
 static const uint OcclusionPhaseEarly = 0u;
 static const uint OcclusionPhaseLate = 1u;
 static const uint OcclusionStatOccluded = 0u;
@@ -131,13 +134,14 @@ void CullMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     if (Instance.IndexCount == 0u || (Instance.Flags & InstanceFlagAlphaBlend) != 0u) {
         return;
     }
-    bool DoubleSided = (Instance.Flags & InstanceFlagDoubleSided) != 0u;
+    uint MainView = ((Instance.Flags & InstanceFlagDoubleSided) != 0u ? MainViewDoubleSidedBit : 0u) |
+                    ((Instance.Flags & InstanceFlagToon) != 0u ? MainViewToonBit : 0u);
     bool InFrustum = IsSphereInFrustum(Params, Instance.BoundingSphere);
     bool WasVisible = UintBuffers[NonUniformResourceIndex(Push.VisibilityBufferBindless)][InstanceIndex] != 0u;
 
     if (Push.Phase == OcclusionPhaseEarly) {
         if (InFrustum && WasVisible) {
-            EmitDraw(Params, Instance, InstanceIndex, DoubleSided ? Params.Slots.y : Params.Slots.x);
+            EmitDraw(Params, Instance, InstanceIndex, Params.FirstEarlyView + MainView);
         }
         return;
     }
@@ -148,7 +152,7 @@ void CullMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         InterlockedAdd(UintBuffers[NonUniformResourceIndex(Push.StatsBufferBindless)][OcclusionStatOccluded], 1u);
     }
     if (Visible && !WasVisible) {
-        EmitDraw(Params, Instance, InstanceIndex, DoubleSided ? Params.Slots.w : Params.Slots.z);
+        EmitDraw(Params, Instance, InstanceIndex, Params.FirstLateView + MainView);
         InterlockedAdd(UintBuffers[NonUniformResourceIndex(Push.StatsBufferBindless)][OcclusionStatLateDrawn], 1u);
     }
 }

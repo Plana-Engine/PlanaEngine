@@ -416,8 +416,13 @@ void Renderer::ImplState::AppendParticleMeshInstances(FrameState& F) {
                 Flags |= (Slice.VertexFlags & interop::InstanceVertexFlagsMask) << interop::InstanceVertexFlagsShift;
                 if (Slice.DoubleSided) {
                     Flags |= interop::InstanceFlagDoubleSided;
-                    F.HasDoubleSidedInstances = true;
                 }
+                const GpuMaterialData* MaterialData = AssetCache.FindMaterialData(Slice.MaterialIndex);
+                if (MaterialData != nullptr &&
+                    MaterialData->ShadingModel == static_cast<u32>(asset::ShadingModelId::Toon)) {
+                    Flags |= interop::InstanceFlagToon;
+                }
+                F.MainViewHasInstances[MainViewOf(Flags)] = true;
                 GpuInstanceData Instance{};
                 Instance.BoundingSphere = core::Vec4{Slice.LocalSphereCenter, Slice.LocalSphereRadius};
                 Instance.FirstIndex = Slice.Lods[0].FirstIndex;

@@ -24,6 +24,7 @@ struct RendererShaders {
     rhi::ShaderHandle IblBakeFs{};
     rhi::ShaderHandle PbrVs{};
     rhi::ShaderHandle PbrFs{};
+    rhi::ShaderHandle PbrWithoutToonFs{};
     rhi::ShaderHandle PbrTransparentFs{};
     rhi::ShaderHandle PbrDepthOnlyFs{};
     rhi::ShaderHandle PbrNormalRoughnessFs{};
@@ -100,6 +101,8 @@ struct RendererPipelines {
     rhi::GraphicsPipelineHandle IblBrdfLutPipeline{};
     rhi::GraphicsPipelineHandle PbrSingleSidedPipeline{};
     rhi::GraphicsPipelineHandle PbrDoubleSidedPipeline{};
+    rhi::GraphicsPipelineHandle PbrWithoutToonSingleSidedPipeline{};
+    rhi::GraphicsPipelineHandle PbrWithoutToonDoubleSidedPipeline{};
     rhi::GraphicsPipelineHandle PbrWireframePipeline{};
     rhi::GraphicsPipelineHandle PbrTransparentSingleSidedPipeline{};
     rhi::GraphicsPipelineHandle PbrTransparentDoubleSidedPipeline{};
