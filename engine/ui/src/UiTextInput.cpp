@@ -3,6 +3,7 @@
 #include <limits>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "UiSystems.h"
@@ -181,6 +182,25 @@ void StartEditing(TextInputRuntimeComponent& State, u32 Caret, f64 Now) {
     State.CaretMovedSec = Now;
 }
 
+// The caret's distance from the field's left edge, where the IME opens its candidate list.
+f32 CaretOffset(
+    TextInputWorld& World,
+    world::EntityId Field,
+    const NodeRuntimeComponent& Box,
+    const TextInputComponent& Input,
+    const TextInputRuntimeComponent& State
+) {
+    const world::EntityId Value = FindValueText(World, Field);
+    const auto* Text = Value.IsValid() ? World.TryGet<TextRuntimeComponent>(Value) : nullptr;
+    const auto* Placed = Value.IsValid() ? World.TryGet<NodeRuntimeComponent>(Value) : nullptr;
+    if (Text == nullptr || Placed == nullptr) {
+        return 0.0f;
+    }
+    const bool Typed = !Input.Text.empty() || !State.Composition.empty();
+    const f32 X = Typed ? CaretX(Text->CaretStops, State.CaretByte + static_cast<u32>(State.Composition.size())) : 0.0f;
+    return std::clamp(TextOrigin(*Placed).x + X - Box.PositionPixels.x, 0.0f, std::max(Box.SizePixels.x, 0.0f));
+}
+
 void StopEditing(TextInputRuntimeComponent& State) {
     State.Editing = false;
     State.Composition.clear();
@@ -196,7 +216,9 @@ EditEnd ApplyEdits(Editor& Edit, const UiInput& Input, UiInputUse& Use) {
     if (!Input.ComposingText.empty() && Edit.HasSelection()) {
         Edit.EraseSelection();
     }
-    const bool Composing = !Edit.State.Composition.empty() || !Input.ComposingText.empty();
+    // The IME finishes its text before it passes on an arrow key, often in the same frame.
+    const bool ImeHasKeys =
+        !Input.ComposingText.empty() || (!Edit.State.Composition.empty() && Input.TypedText.empty());
     Edit.State.Composition = OneLine(Input.ComposingText, std::numeric_limits<u32>::max());
     if (!Input.TypedText.empty()) {
         Edit.Insert(Input.TypedText);
@@ -204,30 +226,29 @@ EditEnd ApplyEdits(Editor& Edit, const UiInput& Input, UiInputUse& Use) {
     for (const UiEditPress& Press : Input.EditPresses) {
         const std::string_view Text = Edit.Field.Text;
         const u32 Caret = Edit.State.CaretByte;
+        if (ImeHasKeys && Press.Key != UiEditKey::Submit && Press.Key != UiEditKey::Cancel) {
+            continue;
+        }
         switch (Press.Key) {
             case UiEditKey::Backspace:
-                if (!Composing && Edit.HasSelection()) {
+                if (Edit.HasSelection()) {
                     Edit.EraseSelection();
-                } else if (!Composing) {
+                } else {
                     Edit.Erase(PreviousCharacter(Text, Caret), Caret);
                 }
                 break;
             case UiEditKey::Delete:
-                if (!Composing && Edit.HasSelection()) {
+                if (Edit.HasSelection()) {
                     Edit.EraseSelection();
-                } else if (!Composing) {
+                } else {
                     Edit.Erase(Caret, NextCharacter(Text, Caret));
                 }
                 break;
             case UiEditKey::Left:
-                if (!Composing) {
-                    Edit.Move(PreviousCharacter(Text, Caret), Press.Extend, false);
-                }
+                Edit.Move(PreviousCharacter(Text, Caret), Press.Extend, false);
                 break;
             case UiEditKey::Right:
-                if (!Composing) {
-                    Edit.Move(NextCharacter(Text, Caret), Press.Extend, true);
-                }
+                Edit.Move(NextCharacter(Text, Caret), Press.Extend, true);
                 break;
             case UiEditKey::Home:
                 Edit.Place(0, Press.Extend);
@@ -266,6 +287,25 @@ void AskAction(TextInputWorld& World, world::EntityId Field, f32 Value, UiInputU
     }
 }
 
+// Clicking or Enter keeps the unfinished syllable where it was typed.
+void KeepComposition(
+    TextInputWorld& World,
+    world::EntityId Entity,
+    TextInputComponent& Field,
+    TextInputRuntimeComponent& State,
+    UiInputUse& Use
+) {
+    if (!State.Editing || State.Composition.empty()) {
+        return;
+    }
+    Editor Edit{.Field = Field, .State = State};
+    Edit.Insert(std::exchange(State.Composition, {}));
+    Use.CompositionKept = true;
+    if (Edit.Changed) {
+        AskAction(World, Entity, 0.0f, Use);
+    }
+}
+
 void TextInputSystem(TextInputWorld& World) {
     PLANA_PROFILE_SCOPE("ui.text_input");
     const UiInput& Input = World.GetResource<UiInput>();
@@ -280,6 +320,7 @@ void TextInputSystem(TextInputWorld& World) {
         [&](world::EntityId Entity, TextInputComponent& Field, TextInputRuntimeComponent& State) {
             const auto* Button = World.TryGet<ButtonComponent>(Entity);
             if (Entity != Focused || Button == nullptr || Button->Disabled) {
+                KeepComposition(World, Entity, Field, State, Use);
                 if (State.Editing && Entity != Focused) {
                     AskAction(World, Entity, 2.0f, Use);
                 }
@@ -290,31 +331,35 @@ void TextInputSystem(TextInputWorld& World) {
             const bool Pointed = Interaction != nullptr && Interaction->Value != UiInteraction::None;
             const bool Held = Interaction != nullptr && Interaction->Value == UiInteraction::Pressed;
             const bool WasEditing = State.Editing;
-            if (Pointed && Input.PointerPressed) {
-                StartEditing(State, CaretByteAt(World, Entity, Field, Input.PointerPixels.x), Now);
-            } else if (Held && Input.PointerDown && State.Editing) {
-                State.CaretByte = CaretByteAt(World, Entity, Field, Input.PointerPixels.x);
-                State.CaretMovedSec = Now;
-            } else if (!WasEditing && Input.ConfirmPressed) {
-                StartEditing(State, static_cast<u32>(Field.Text.size()), Now);
-            }
             if (WasEditing) {
                 Editor Edit{.Field = Field, .State = State};
                 const u32 Caret = State.CaretByte;
                 const u32 Anchor = State.AnchorByte;
+                const std::string Composition = State.Composition;
                 const EditEnd End = ApplyEdits(Edit, Input, Use);
-                if (End != EditEnd::StillEditing) {
-                    StopEditing(State);
-                }
-                if (Edit.Changed || Caret != State.CaretByte || Anchor != State.AnchorByte) {
+                if (Edit.Changed || Caret != State.CaretByte || Anchor != State.AnchorByte ||
+                    Composition != State.Composition) {
                     State.CaretMovedSec = Now;
                 }
                 if (Edit.Changed) {
                     AskAction(World, Entity, 0.0f, Use);
                 }
                 if (End == EditEnd::Done) {
+                    KeepComposition(World, Entity, Field, State, Use);
                     AskAction(World, Entity, 1.0f, Use);
                 }
+                if (End != EditEnd::StillEditing) {
+                    StopEditing(State);
+                }
+            }
+            if (Pointed && Input.PointerPressed) {
+                KeepComposition(World, Entity, Field, State, Use);
+                StartEditing(State, CaretByteAt(World, Entity, Field, Input.PointerPixels.x), Now);
+            } else if (Held && Input.PointerDown && State.Editing) {
+                State.CaretByte = CaretByteAt(World, Entity, Field, Input.PointerPixels.x);
+                State.CaretMovedSec = Now;
+            } else if (!WasEditing && Input.ConfirmPressed) {
+                StartEditing(State, static_cast<u32>(Field.Text.size()), Now);
             }
             if (!State.Editing) {
                 if (!InMenu) {
@@ -328,6 +373,7 @@ void TextInputSystem(TextInputWorld& World) {
             if (const auto* Placed = World.TryGet<NodeRuntimeComponent>(Entity); Placed != nullptr) {
                 Use.TextAreaMinPixels = Placed->PositionPixels;
                 Use.TextAreaSizePixels = Placed->SizePixels;
+                Use.TextCaretOffsetPixels = CaretOffset(World, Entity, *Placed, Field, State);
             }
         }
     );

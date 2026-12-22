@@ -745,7 +745,7 @@ void Runtime::ClearWorldScene(std::string_view NewSceneName) {
 void Runtime::ResetRuntimeSession() {
     Self->UiScreenChanges = {};
     Self->UiTakesAllInput = false;
-    SetUiTextInput(false, {}, {});
+    SetUiTextInput({});
     if (Self->Ui != nullptr && Self->Config.InitialUiScreenPath.empty()) {
         Self->Ui->ClearScreens();
         if (Self->UiVideos != nullptr) {

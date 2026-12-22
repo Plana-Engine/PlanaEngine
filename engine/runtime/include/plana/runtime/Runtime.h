@@ -70,6 +70,7 @@ class AnimationEngine;
 namespace plana::ui {
 class UiWorld;
 struct UiInput;
+struct UiInputUse;
 }  // namespace plana::ui
 
 namespace plana::runtime {
@@ -388,7 +389,7 @@ private:
     [[nodiscard]] core::Result<std::vector<std::string>> RestoreFastRestart(core::Json Root, std::string_view Source);
     void HandleUiInput(platform::InputFrame& Input);
     void UpdateInputPrompts(const platform::InputFrame& Input);
-    void SetUiTextInput(bool Editing, core::Vec2 AreaMinPixels, core::Vec2 AreaSizePixels);
+    void SetUiTextInput(const platform::TextInputRequest& Request);
     void RunUiFrame(f64 DeltaSec);
     void CheckSceneGameModuleRequirement();
     void RefreshWatchedSceneAfterWrite(std::string_view LogicalOrPhysicalPath);
@@ -496,5 +497,7 @@ private:
 };
 
 void TakeUiTextInput(platform::Platform& Platform, ui::UiInput& Input);
+// ToWindow scales the UI's pixels to the window's points.
+[[nodiscard]] platform::TextInputRequest MakeTextInputRequest(const ui::UiInputUse& Used, core::Vec2 ToWindow);
 
 }  // namespace plana::runtime
