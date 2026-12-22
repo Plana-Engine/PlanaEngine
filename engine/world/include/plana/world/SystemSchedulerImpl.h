@@ -28,6 +28,29 @@ namespace detail {
     return Array;
 }
 
+[[nodiscard]] inline std::string DescribeSharedWrites(
+    const SystemAccess& FirstReads,
+    const SystemAccess& FirstWrites,
+    const SystemAccess& SecondReads,
+    const SystemAccess& SecondWrites
+) {
+    std::string Shared;
+    const auto AddShared = [&Shared](const std::string& Name) {
+        Shared += std::format("{}{}", Shared.empty() ? "" : ", ", Name);
+    };
+    for (const std::string& Name : FirstWrites.Names()) {
+        if (SecondReads.Contains(Name) || SecondWrites.Contains(Name)) {
+            AddShared(Name);
+        }
+    }
+    for (const std::string& Name : SecondWrites.Names()) {
+        if (FirstReads.Contains(Name) && !FirstWrites.Contains(Name)) {
+            AddShared(Name);
+        }
+    }
+    return Shared;
+}
+
 }  // namespace detail
 
 template <typename StageType>
@@ -336,6 +359,10 @@ core::Result<void> BasicSystemScheduler<StageType>::Build() {
         }
     }
 
+    if (std::string Unordered = DescribeUnorderedSharers(NewOrder, Successors); !Unordered.empty()) {
+        return Fail(std::move(Unordered));
+    }
+
     StageOrder = std::move(NewOrder);
     LastBuildError.clear();
     Dirty = false;
@@ -371,6 +398,46 @@ std::string BasicSystemScheduler<StageType>::AddRequestEdges(
         }
     }
     return {};
+}
+
+template <typename StageType>
+std::string BasicSystemScheduler<StageType>::DescribeUnorderedSharers(
+    const std::vector<std::vector<usize>>& Order,
+    const std::vector<std::vector<usize>>& Successors
+) const {
+    std::string Result;
+    std::vector<std::vector<bool>> RunsBefore(Systems.size(), std::vector<bool>(Systems.size(), false));
+    for (const std::vector<usize>& Stage : Order) {
+        for (usize Position = Stage.size(); Position-- > 0;) {
+            const usize Earlier = Stage[Position];
+            for (const usize Next : Successors[Earlier]) {
+                RunsBefore[Earlier][Next] = true;
+                for (const usize Later : Stage) {
+                    RunsBefore[Earlier][Later] = RunsBefore[Earlier][Later] || RunsBefore[Next][Later];
+                }
+            }
+            const DescriptionType& First = Systems[Earlier].Description;
+            for (usize LaterPosition = Position + 1; LaterPosition < Stage.size(); ++LaterPosition) {
+                const usize Later = Stage[LaterPosition];
+                const DescriptionType& Second = Systems[Later].Description;
+                const std::string Shared =
+                    detail::DescribeSharedWrites(First.Reads, First.Writes, Second.Reads, Second.Writes);
+                if (RunsBefore[Earlier][Later] || First.OnlyIn.Excludes(Second.OnlyIn) || Shared.empty()) {
+                    continue;
+                }
+                Result += std::format(
+                    "{}systems '{}' and '{}' ({}) have no order, but one writes what the other uses ({}): add After or "
+                    "Before to one of them",
+                    Result.empty() ? "" : "; ",
+                    First.Name,
+                    Second.Name,
+                    core::EnumName(First.Stage),
+                    Shared
+                );
+            }
+        }
+    }
+    return Result;
 }
 
 template <typename StageType>

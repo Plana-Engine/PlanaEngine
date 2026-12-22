@@ -210,6 +210,9 @@ flowchart TD
   느린 프레임 뒤에는 밀린 틱을 `RuntimeConfig::MaxTicksPerFrame`까지만 따라잡고 나머지는 버려, 따라잡느라 더 느려지는 악순환을 막습니다.
   시스템은 뷰 하나(`world::SystemWorld<Reads, Writes, Sends, Takes>`, 게임은 `gameplay::GameWorld`)를 받는 자유 함수라, 무엇을 읽고 쓰는지가 시그니처에 보이고 스케줄러의 접근 목록도 거기서 나옵니다(AGENTS.md 규칙 `scheduled-systems`).
   엔진 시스템의 순서는 `plana::runtime`의 단계 표 하나(`SystemScheduler::SetEngineOrder`)가 정해, 순서를 알려면 표 하나만 읽으면 됩니다.
+  같은 단계의 두 시스템이 한쪽이라도 쓰는 데이터를 함께 쓰는데 앞뒤가 정해져 있지 않으면, 스케줄이 만들어지지 않고 오류가 두 시스템과 그 데이터를 말합니다.
+  서로 다른 게임 상태에서만 도는 두 시스템은 같은 틱에 돌지 않으므로 순서가 필요 없습니다.
+  그래서 등록한 순서에 결과가 기대는 일이 없습니다.
   스케줄러는 월드 종류마다 자기 단계 enum을 받아(`world::BasicSystemScheduler<StageType>`), 다른 월드의 단계에 시스템을 올리면 컴파일 오류입니다.
 - **컴포넌트 쓰기**는 시스템이 선언한 `Writes`와 소유 모듈의 `WriteKey`로 제한합니다.
   전역 좌표와 가시성 계산의 입력은 `WriteByValue`로 표시해 쓰기 권한이 있어도 읽기 전용 참조로만 노출하며, `Set`으로 값이 바뀌거나 구성원이 바뀌면 저장소의 변경 번호가 증가합니다.

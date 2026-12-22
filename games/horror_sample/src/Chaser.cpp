@@ -430,19 +430,26 @@ void RegisterChaserSystems(gameplay::GameSystemRegistrar& Systems) {
 
     Systems.AddInState(
         HorrorState::Playing,
-        {.Name = "horror_sample.steer_chaser", .Stage = world::SystemStage::Input},
+        {.Name = "horror_sample.steer_chaser",
+         .Stage = world::SystemStage::Input,
+         .After = {"runtime.sequences", "horror_sample.apply_player_character_input"}},
         SteerChaser
     );
 
     Systems.AddInState(
         HorrorState::Playing,
-        {.Name = "horror_sample.open_doors_for_chaser", .Stage = world::SystemStage::PrePhysics},
+        {.Name = "horror_sample.open_doors_for_chaser",
+         .Stage = world::SystemStage::PrePhysics,
+         .After = {"gameplay.kinematic_mover"}},
         OpenDoorsForChaser
     );
 
     Systems.AddInState(
         HorrorState::Playing,
-        {.Name = "horror_sample.catch_player", .Stage = world::SystemStage::PostPhysics},
+        {.Name = "horror_sample.catch_player",
+         .Stage = world::SystemStage::PostPhysics,
+         .After = {"gameplay.camera_rig"},
+         .Before = {"ai.perceive"}},
         CatchPlayer
     );
 

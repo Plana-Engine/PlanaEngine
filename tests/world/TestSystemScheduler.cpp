@@ -517,6 +517,88 @@ TEST_CASE("SystemScheduler runs message readers after writers", "[world][ecs][sc
     CHECK(Error.find("BumpMessage") != std::string::npos);
 }
 
+TEST_CASE("SystemScheduler refuses systems that share written data without an order", "[world][ecs][scheduler]") {
+    const plana::test::ScopedConsoleSilence Silence;
+    SystemScheduler Scheduler;
+    std::vector<std::string> Log;
+    const auto Add = [&](const std::string& Name,
+                         SystemStage Stage,
+                         plana::world::SystemAccess Reads,
+                         plana::world::SystemAccess Writes,
+                         std::vector<std::string> After = {}) {
+        SystemDescription Description = MakeLoggingSystem(Name, Stage, Log, std::move(After));
+        Description.Reads = std::move(Reads);
+        Description.Writes = std::move(Writes);
+        const bool Added = Scheduler.AddSystem(std::move(Description)).has_value();
+        REQUIRE(Added);
+    };
+    const plana::world::SystemAccess Clock = plana::world::Access<StepClock>();
+    const plana::world::SystemAccess Bump = plana::world::Access<BumpMessage>();
+    std::string Error;
+
+    SECTION("a writer and a reader") {
+        Add("game.move", SystemStage::PrePhysics, {}, Clock);
+        Add("game.look", SystemStage::PrePhysics, Clock, {});
+        Error = plana::test::FailureMessage(Scheduler.Build());
+        CHECK(
+            Error ==
+            "systems 'game.move' and 'game.look' (PrePhysics) have no order, but one writes what the other uses "
+            "(StepClock): add After or Before to one of them"
+        );
+        CHECK_FALSE(Scheduler.IsBuilt());
+    }
+
+    SECTION("two writers, also of one message") {
+        Add("game.move", SystemStage::PrePhysics, {}, Clock);
+        Add("game.push", SystemStage::PrePhysics, {}, Clock);
+        Add("game.hit", SystemStage::PostPhysics, {}, Bump);
+        Add("game.fall", SystemStage::PostPhysics, {}, Bump);
+        Error = plana::test::FailureMessage(Scheduler.Build());
+        CHECK(Error.find("'game.move' and 'game.push'") != std::string::npos);
+        CHECK(Error.find("'game.hit' and 'game.fall'") != std::string::npos);
+    }
+
+    SECTION("an order through a system between them is an order") {
+        Add("game.move", SystemStage::PrePhysics, {}, Clock);
+        Add("game.between", SystemStage::PrePhysics, {}, {}, {"game.move"});
+        Add("game.look", SystemStage::PrePhysics, Clock, {}, {"game.between"});
+        CHECK(Scheduler.Build());
+    }
+
+    SECTION("a message writer and its reader are ordered already") {
+        Add("game.listen", SystemStage::PostPhysics, Bump, {});
+        Add("game.hit", SystemStage::PostPhysics, {}, Bump);
+        CHECK(Scheduler.Build());
+    }
+
+    SECTION("systems that never run in the same tick need no order") {
+        const auto AddInCase = [&](const std::string& Name, std::string_view Case) {
+            SystemDescription Description = MakeLoggingSystem(Name, SystemStage::PrePhysics, Log);
+            Description.Writes = Clock;
+            Description.OnlyIn = {
+                .Switch = plana::core::StringId::FromText("door"),
+                .Case = plana::core::StringId::FromText(Case),
+            };
+            const bool Added = Scheduler.AddSystem(std::move(Description)).has_value();
+            REQUIRE(Added);
+        };
+        AddInCase("game.open", "open");
+        AddInCase("game.shut", "shut");
+        CHECK(Scheduler.Build());
+        AddInCase("game.shut_too", "shut");
+        Error = plana::test::FailureMessage(Scheduler.Build());
+        CHECK(Error.find("'game.shut' and 'game.shut_too'") != std::string::npos);
+        CHECK(Error.find("game.open") == std::string::npos);
+    }
+
+    SECTION("readers, and systems of two stages, need no order") {
+        Add("game.look", SystemStage::PrePhysics, Clock, {});
+        Add("game.listen", SystemStage::PrePhysics, Clock, {});
+        Add("game.move", SystemStage::PostPhysics, {}, Clock);
+        CHECK(Scheduler.Build());
+    }
+}
+
 TEST_CASE("SystemScheduler owns the sync points that apply queued commands", "[world][ecs][scheduler]") {
     plana::world::World World;
     plana::world::SystemScheduler Scheduler;
