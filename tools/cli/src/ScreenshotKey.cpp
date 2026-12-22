@@ -1,7 +1,5 @@
 #include "ScreenshotKey.h"
 
-#include <chrono>
-#include <ctime>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -10,6 +8,7 @@
 
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Log.h"
+#include "plana/platform/FileUtility.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/runtime/Runtime.h"
 
@@ -17,27 +16,8 @@ namespace plana::cli {
 
 namespace {
 
-std::string MakeLocalTimeStamp() {
-    const std::time_t Now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
-    std::tm Local{};
-#if defined(_WIN32)
-    (void)localtime_s(&Local, &Now);
-#else
-    (void)localtime_r(&Now, &Local);
-#endif
-    return std::format(
-        "{:04}{:02}{:02}_{:02}{:02}{:02}",
-        Local.tm_year + 1900,
-        Local.tm_mon + 1,
-        Local.tm_mday,
-        Local.tm_hour,
-        Local.tm_min,
-        Local.tm_sec
-    );
-}
-
 std::string MakeScreenshotPath(const runtime::Runtime& Engine, std::string& OutLogicalPath) {
-    const std::string Stamp = MakeLocalTimeStamp();
+    const std::string Stamp = platform::LocalTimeStampForFileName();
     for (i32 Suffix = 1; Suffix < 100; ++Suffix) {
         OutLogicalPath = (Suffix == 1) ? std::format("capture/screenshot_{}.png", Stamp)
                                        : std::format("capture/screenshot_{}_{}.png", Stamp, Suffix);

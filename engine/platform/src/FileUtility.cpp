@@ -1,6 +1,8 @@
 #include "plana/platform/FileUtility.h"
 
 #include <atomic>
+#include <chrono>
+#include <ctime>
 #include <format>
 #include <fstream>
 #include <utility>
@@ -34,6 +36,44 @@ std::filesystem::path Utf8ToPath(std::string_view Utf8) {
 std::string PathToUtf8(const std::filesystem::path& Path) {
     const std::u8string U8String = Path.generic_u8string();
     return {reinterpret_cast<const char*>(U8String.data()), U8String.size()};
+}
+
+std::string LocalTimeStampForFileName() {
+    const std::time_t Now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
+    std::tm Local{};
+#if defined(_WIN32)
+    (void)localtime_s(&Local, &Now);
+#else
+    (void)localtime_r(&Now, &Local);
+#endif
+    return std::format(
+        "{:04}{:02}{:02}_{:02}{:02}{:02}",
+        Local.tm_year + 1900,
+        Local.tm_mon + 1,
+        Local.tm_mday,
+        Local.tm_hour,
+        Local.tm_min,
+        Local.tm_sec
+    );
+}
+
+core::Result<std::vector<u8>> ReadFileBytes(const std::filesystem::path& Path) {
+    // On Linux a folder opens like a file and reports a huge size.
+    std::error_code Ec;
+    std::ifstream Stream;
+    if (!std::filesystem::is_directory(Path, Ec)) {
+        Stream.open(Path, std::ios::binary | std::ios::ate);
+    }
+    const std::streamoff Length = Stream.is_open() ? static_cast<std::streamoff>(Stream.tellg()) : -1;
+    if (Length < 0) {
+        return core::Fail(core::ErrorCode::IoFailed, std::format("'{}' cannot be opened", PathToUtf8(Path)));
+    }
+    std::vector<u8> Bytes(static_cast<usize>(Length));
+    Stream.seekg(0, std::ios::beg);
+    if (!Bytes.empty() && !Stream.read(reinterpret_cast<char*>(Bytes.data()), Length)) {
+        return core::Fail(core::ErrorCode::IoFailed, std::format("'{}' could not be read", PathToUtf8(Path)));
+    }
+    return Bytes;
 }
 
 core::Result<void> WriteFileAtomic(const std::filesystem::path& TargetPath, std::span<const u8> Bytes) {

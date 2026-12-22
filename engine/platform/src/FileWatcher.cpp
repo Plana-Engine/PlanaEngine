@@ -2,35 +2,13 @@
 
 #include <filesystem>
 #include <format>
-#include <fstream>
 
+#include "plana/core/ByteIo.h"
 #include "plana/core/Json.h"
 #include "plana/core/Uuid.h"
 #include "plana/platform/FileUtility.h"
 
 namespace plana::platform {
-
-namespace {
-
-bool ReadWholeFile(const std::filesystem::path& Path, std::string& OutContent) {
-    std::ifstream Stream(Path, std::ios::binary | std::ios::ate);
-    if (!Stream.is_open()) {
-        return false;
-    }
-    const std::streamsize Length = Stream.tellg();
-    if (Length < 0) {
-        return false;
-    }
-    OutContent.resize(static_cast<usize>(Length));
-    Stream.seekg(0, std::ios::beg);
-    if (Length > 0 && !Stream.read(OutContent.data(), Length)) {
-        OutContent.clear();
-        return false;
-    }
-    return true;
-}
-
-}  // namespace
 
 struct WatchedSlot {
     std::string LogicalPath;
@@ -62,14 +40,14 @@ core::Result<void> FileWatcher::WatchFile(std::string_view LogicalPath, std::str
         return core::Fail(core::ErrorCode::NotFound, std::format("'{}' is not a file", PhysicalPath));
     }
 
-    std::string InitialContent;
-    if (!ReadWholeFile(Target, InitialContent)) {
-        return core::Fail(core::ErrorCode::IoFailed, std::format("'{}' could not be read", PhysicalPath));
+    const core::Result<std::vector<u8>> InitialContent = ReadFileBytes(Target);
+    if (!InitialContent) {
+        return core::Fail(InitialContent.error());
     }
 
     const auto WriteTime = std::filesystem::last_write_time(Target, Ec);
-    const u64 SizeBytes = static_cast<u64>(InitialContent.size());
-    const u64 Hash = core::HashString64(InitialContent);
+    const u64 SizeBytes = static_cast<u64>(InitialContent->size());
+    const u64 Hash = core::HashString64(core::AsText(*InitialContent));
 
     for (WatchedSlot& Existing : Impl->Slots) {
         if (Existing.LogicalPath == LogicalPath) {
@@ -137,12 +115,12 @@ std::vector<WatchedFileEvent> FileWatcher::PollChanges(bool ForceContentRead) {
             continue;
         }
 
-        std::string Content;
-        if (!ReadWholeFile(Slot.PhysicalPath, Content)) {
+        const core::Result<std::vector<u8>> Content = ReadFileBytes(Slot.PhysicalPath);
+        if (!Content) {
             continue;
         }
 
-        const u64 NewHash = core::HashString64(Content);
+        const u64 NewHash = core::HashString64(core::AsText(*Content));
         Slot.LastWriteTime = CurrentWriteTime;
         Slot.LastFileSize = CurrentSize;
 
@@ -158,7 +136,7 @@ std::vector<WatchedFileEvent> FileWatcher::PollChanges(bool ForceContentRead) {
             WatchedFileEvent{
                 .LogicalPath = Slot.LogicalPath,
                 .PhysicalPath = PathToUtf8(Slot.PhysicalPath),
-                .Content = std::move(Content),
+                .Content = std::string(core::AsText(*Content)),
                 .ContentHash = NewHash,
                 .Revision = Slot.Revision,
             }

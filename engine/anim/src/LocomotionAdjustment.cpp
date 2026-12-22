@@ -9,6 +9,7 @@
 
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/Inertialization.h"
+#include "plana/anim/MotionMatching.h"
 #include "plana/anim/TwoBoneIk.h"
 
 namespace plana::anim {
@@ -147,18 +148,6 @@ void SolveLegTo(
 ) {
     const core::Quat FootModelRotation = core::ExtractRotation(ModelMatrices[static_cast<usize>(Leg.Foot)]);
     SolveLegTo(Skeleton, Leg, TargetModel, FootModelRotation, Pose, ModelMatrices, SkinningMatrices, VisitState);
-}
-
-core::Quat BindModelRotation(const asset::SkeletonAssetData& Skeleton, i32 JointIndex) noexcept {
-    core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
-    i32 Joint = JointIndex;
-    usize Hops = 0;
-    while (IsValidJointIndex(Joint, Skeleton.Joints.size()) && Hops < Skeleton.Joints.size()) {
-        Rotation = Skeleton.Joints[static_cast<usize>(Joint)].BindRotation * Rotation;
-        Joint = Skeleton.Joints[static_cast<usize>(Joint)].ParentIndex;
-        ++Hops;
-    }
-    return Rotation;
 }
 
 core::Quat FlatFootRotation(

@@ -7,7 +7,6 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
-#include <iterator>
 #include <optional>
 #include <thread>
 
@@ -18,6 +17,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Uuid.h"
 #include "plana/platform/ChildProcess.h"
+#include "plana/platform/FileUtility.h"
 
 namespace plana::cooker {
 
@@ -86,14 +86,6 @@ struct IvfVideo {
         return core::Fail(core::ErrorCode::InvalidData, "IVF file has no frames");
     }
     return Video;
-}
-
-[[nodiscard]] core::Result<std::vector<u8>> ReadWholeFile(const std::filesystem::path& Path) {
-    std::ifstream In(Path, std::ios::binary);
-    if (!In.is_open()) {
-        return core::Fail(core::ErrorCode::IoFailed, "cannot open " + PathToUtf8(Path));
-    }
-    return std::vector<u8>(std::istreambuf_iterator<char>(In), std::istreambuf_iterator<char>());
 }
 
 struct FfmpegRun {
@@ -216,7 +208,7 @@ const std::array<std::vector<std::string>, 2> EncoderArguments = {{
             "ffmpeg could not read the sound: " + LastLines(Run->ErrorLines)
         );
     }
-    const core::Result<std::vector<u8>> Bytes = ReadWholeFile(Wav);
+    const core::Result<std::vector<u8>> Bytes = platform::ReadFileBytes(Wav);
     if (!Bytes) {
         return core::Fail(Bytes.error());
     }
@@ -342,7 +334,7 @@ core::Result<VideoCookSummary> CookVideoFile(
         return core::Fail(core::ErrorCode::InvalidData, MissingContentRootError(Summary.LogicalKey));
     }
     const std::filesystem::path OutputDirectory = Utf8ToPath(OutputCookedPhysicalDirectory);
-    const core::Result<std::vector<u8>> Source = ReadWholeFile(InPath);
+    const core::Result<std::vector<u8>> Source = platform::ReadFileBytes(InPath);
     if (!Source) {
         return core::Fail(Source.error());
     }
@@ -379,7 +371,7 @@ core::Result<VideoCookSummary> CookVideoFile(
         if (!Sound) {
             return core::Fail(Sound.error());
         }
-        const core::Result<std::vector<u8>> IvfBytes = ReadWholeFile(Ivf);
+        const core::Result<std::vector<u8>> IvfBytes = platform::ReadFileBytes(Ivf);
         if (!IvfBytes) {
             return core::Fail(IvfBytes.error());
         }

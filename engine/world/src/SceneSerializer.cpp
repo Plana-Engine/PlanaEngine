@@ -10,6 +10,7 @@
 #include <utility>
 #include <vector>
 
+#include "EntityLinks.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
@@ -165,10 +166,6 @@ void ClearLinksIn(core::Json& Value, const std::unordered_set<std::string>& Runt
     return {};
 }
 
-[[nodiscard]] bool IsInstanceRootComponent(std::string_view ComponentName) {
-    return std::ranges::find(PrefabInstanceRootComponents, ComponentName) != PrefabInstanceRootComponents.end();
-}
-
 [[nodiscard]] core::Result<void> CheckInstanceRootEntry(
     const World& Source,
     const core::Uuid& Id,
@@ -178,7 +175,7 @@ void ClearLinksIn(core::Json& Value, const std::unordered_set<std::string>& Runt
         return {};
     }
     for (const auto& [ComponentName, Value] : Components.Members()) {
-        if (IsInstanceRootComponent(ComponentName)) {
+        if (IsPrefabInstanceRootComponent(ComponentName)) {
             continue;
         }
         if (!Value.IsObject() || Value.IsEmpty()) {
@@ -314,52 +311,6 @@ void DropDefaultFields(const World& SourceWorld, core::Json& Entities) {
     }
 }
 
-[[nodiscard]] std::vector<std::string> MemberKeys(const core::Json& Object) {
-    std::vector<std::string> Keys;
-    for (const auto& [Key, Unused] : Object.Members()) {
-        Keys.push_back(Key);
-    }
-    return Keys;
-}
-
-template <typename VisitFunction>
-void ForEachEntityLink(const World& ComponentSource, core::Json& Entry, VisitFunction&& Visit) {
-    core::Json* const Components = Entry.Find("components");
-    if (Components == nullptr || !Components->IsObject()) {
-        return;
-    }
-    std::vector<std::string> ComponentNames;
-    for (const auto& [ComponentName, Payload] : std::as_const(*Components).Members()) {
-        ComponentNames.push_back(ComponentName);
-    }
-    for (const std::string& ComponentName : ComponentNames) {
-        const IComponentPool* const Pool = ComponentSource.FindPoolByName(ComponentName);
-        core::Json& Payload = (*Components)[ComponentName];
-        if (Pool == nullptr || !Payload.IsObject()) {
-            continue;
-        }
-        for (const core::FieldDescriptor& Field : Pool->GetTypeDescriptor().Fields) {
-            core::Json* const Value = Payload.Find(Field.JsonKey);
-            if (Value == nullptr) {
-                continue;
-            }
-            if (Field.Kind == core::FieldKind::Uuid) {
-                Visit(std::format("{}.{}", ComponentName, Field.JsonKey), *Value);
-            } else if (Field.Kind == core::FieldKind::Array && Field.ElementKind == core::FieldKind::Uuid) {
-                for (core::Json& Element : Value->Elements()) {
-                    Visit(std::format("{}.{}", ComponentName, Field.JsonKey), Element);
-                }
-            } else if (
-                Field.Kind == core::FieldKind::Object && Field.ElementKind == core::FieldKind::Uuid && Value->IsObject()
-            ) {
-                for (const std::string& Key : MemberKeys(*Value)) {
-                    Visit(std::format("{}.{}.{}", ComponentName, Field.JsonKey, Key), (*Value)[Key]);
-                }
-            }
-        }
-    }
-}
-
 [[nodiscard]] std::unordered_map<std::string, usize> CountNames(const core::Json& Entities) {
     std::unordered_map<std::string, usize> Counts;
     for (const core::Json& Entry : Entities.Elements()) {
@@ -403,7 +354,11 @@ void SceneSerializer::ToFileForm(const World& ComponentSource, core::Json& Docum
         }
     }
     for (core::Json& Entry : Entities->Elements()) {
-        ForEachEntityLink(ComponentSource, Entry, [&NameOfUuid](const std::string&, core::Json& Slot) {
+        core::Json* const Components = Entry.Find("components");
+        if (Components == nullptr) {
+            continue;
+        }
+        ForEachEntityLink(ComponentSource, *Components, [&](std::string_view, std::string_view, core::Json& Slot) {
             if (const std::string* Text = Slot.AsString(); Text != nullptr) {
                 if (const auto Found = NameOfUuid.find(*Text); Found != NameOfUuid.end()) {
                     Slot = Found->second;
@@ -444,28 +399,37 @@ core::Result<void> SceneSerializer::ResolveFileNames(
         if (!Entry.IsObject()) {
             continue;
         }
+        core::Json* const Components = Entry.Find("components");
+        if (Components == nullptr) {
+            continue;
+        }
         const std::string EntryName = Entry.StringOr("name");
-        ForEachEntityLink(ComponentSource, Entry, [&](const std::string& Label, core::Json& Slot) {
-            const std::string* Text = Slot.AsString();
-            if (!Error.empty() || Text == nullptr || Text->empty() || IsUuidText(*Text)) {
-                return;
+        ForEachEntityLink(
+            ComponentSource,
+            *Components,
+            [&](std::string_view ComponentName, std::string_view FieldLabel, core::Json& Slot) {
+                const std::string* Text = Slot.AsString();
+                if (!Error.empty() || Text == nullptr || Text->empty() || IsUuidText(*Text)) {
+                    return;
+                }
+                if (const auto Found = UuidOfName.find(*Text); Found != UuidOfName.end()) {
+                    Slot = Found->second;
+                    return;
+                }
+                const auto Count = NameCounts.find(*Text);
+                Error = std::format(
+                    "entity '{}': {}.{} '{}' {}",
+                    EntryName,
+                    ComponentName,
+                    FieldLabel,
+                    *Text,
+                    Count != NameCounts.end()
+                        ? "names more than one entity of this file; refer to it by uuid"
+                        : "is neither a uuid nor the name of an entity of this file (an entity of another file is "
+                          "referred to by uuid)"
+                );
             }
-            if (const auto Found = UuidOfName.find(*Text); Found != UuidOfName.end()) {
-                Slot = Found->second;
-                return;
-            }
-            const auto Count = NameCounts.find(*Text);
-            Error = std::format(
-                "entity '{}': {} '{}' {}",
-                EntryName,
-                Label,
-                *Text,
-                Count != NameCounts.end()
-                    ? "names more than one entity of this file; refer to it by uuid"
-                    : "is neither a uuid nor the name of an entity of this file (an entity of another file is "
-                      "referred to by uuid)"
-            );
-        });
+        );
         if (!Error.empty()) {
             return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
         }
@@ -498,7 +462,7 @@ core::Json SceneSerializer::SceneComponentsOf(
         : core::Json::MakeObject();
     core::Json Kept = core::Json::MakeObject();
     for (const auto& [ComponentName, Value] : SerializedComponents.Members()) {
-        if (IsInstanceRootComponent(ComponentName)) {
+        if (IsPrefabInstanceRootComponent(ComponentName)) {
             Kept[ComponentName] = Value;
             continue;
         }
@@ -770,7 +734,7 @@ core::Result<void> SceneSerializer::HotReloadFromJson(
 
         for (const core::TypeDescriptor* Description : Registered) {
             if (Description->Name == "Name" || Description->RuntimeOnly ||
-                (IsInstanceRoot && !IsInstanceRootComponent(Description->Name))) {
+                (IsInstanceRoot && !IsPrefabInstanceRootComponent(Description->Name))) {
                 continue;
             }
             if (!Components->Contains(Description->Name)) {

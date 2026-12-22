@@ -1,6 +1,5 @@
 #pragma once
 
-#include <array>
 #include <functional>
 #include <map>
 #include <memory>
@@ -149,7 +148,9 @@ private:
 [[nodiscard]] core::Result<void> SpawnPrefabNow(World& Target, const PendingPrefabSpawn& Spawn);
 
 [[nodiscard]] core::Result<void> ExpandPrefabInstance(World& Target, EntityId Root, const core::Json& SceneReferences);
-inline constexpr std::array<std::string_view, 3> PrefabInstanceRootComponents = {"Transform", "ChildOf", "Prefab"};
+[[nodiscard]] constexpr bool IsPrefabInstanceRootComponent(std::string_view Component) noexcept {
+    return Component == "Transform" || Component == "ChildOf" || Component == "Prefab";
+}
 [[nodiscard]] bool IsReferenceField(const World& Source, std::string_view Component, std::string_view JsonKey);
 [[nodiscard]] core::Json TakeSceneReferences(core::Json& Components);
 [[nodiscard]] std::vector<core::Uuid> ListPrefabInstanceMembers(const World& Source, EntityId Root);

@@ -3,8 +3,6 @@
 #include <algorithm>
 #include <filesystem>
 #include <format>
-#include <fstream>
-#include <iterator>
 #include <map>
 #include <optional>
 #include <ranges>
@@ -48,18 +46,10 @@ namespace {
     return Value;
 }
 
-std::optional<std::string> ReadWholeFile(const std::string& Path) {
-    std::ifstream Stream(platform::Utf8ToPath(Path), std::ios::binary);
-    if (!Stream) {
-        return std::nullopt;
-    }
-    return std::string(std::istreambuf_iterator<char>(Stream), std::istreambuf_iterator<char>());
-}
-
-core::Result<void> RestoreFile(const std::string& Path, const std::optional<std::string>& Before) {
+core::Result<void> RestoreFile(const std::string& Path, const std::optional<std::vector<u8>>& Before) {
     const std::filesystem::path Physical = platform::Utf8ToPath(Path);
     if (Before.has_value()) {
-        return platform::WriteFileAtomic(Physical, core::TextBytes(*Before));
+        return platform::WriteFileAtomic(Physical, *Before);
     }
     std::error_code Error;
     std::filesystem::remove(Physical, Error);
@@ -204,7 +194,8 @@ void UndoStep::AfterMaterialChange(core::Json OverridesBefore) {
 
 void UndoStep::BeforePrefabFileWrite(const std::string& PhysicalPath) {
     if (!PrefabFilesBefore.contains(PhysicalPath)) {
-        PrefabFilesBefore.emplace(PhysicalPath, ReadWholeFile(PhysicalPath));
+        core::Result<std::vector<u8>> Before = platform::ReadFileBytes(platform::Utf8ToPath(PhysicalPath));
+        PrefabFilesBefore.emplace(PhysicalPath, Before ? std::optional(std::move(*Before)) : std::nullopt);
     }
 }
 

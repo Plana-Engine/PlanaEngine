@@ -33,6 +33,34 @@ TEST_CASE("Atomic file writes say which step failed", "[platform][file]") {
     CHECK(std::filesystem::exists(Folder / "inside.txt"));
 }
 
+TEST_CASE("Reading a file returns its exact bytes or says why it cannot", "[platform][file]") {
+    plana::test::ScopedTemporaryDirectory Temporary("plana_file_read");
+    const std::vector<plana::u8> Bytes = {0x00, 0x0D, 0x0A, 0x1A, 0xFF};
+    REQUIRE(plana::platform::WriteFileAtomic(Temporary.Path / "bytes", Bytes));
+    std::ofstream(Temporary.Path / "empty").close();
+
+    const plana::core::Result<std::vector<plana::u8>> Read = plana::platform::ReadFileBytes(Temporary.Path / "bytes");
+    REQUIRE(Read);
+    CHECK(*Read == Bytes);
+    const plana::core::Result<std::vector<plana::u8>> Empty = plana::platform::ReadFileBytes(Temporary.Path / "empty");
+    REQUIRE(Empty);
+    CHECK(Empty->empty());
+
+    CHECK(
+        plana::test::FailureMessage(plana::platform::ReadFileBytes(Temporary.Path / "missing"))
+            .ends_with("cannot be opened")
+    );
+    CHECK_FALSE(plana::platform::ReadFileBytes(Temporary.Path));
+}
+
+TEST_CASE("A file name time stamp sorts by time", "[platform][file]") {
+    const std::string Stamp = plana::platform::LocalTimeStampForFileName();
+    REQUIRE(Stamp.size() == std::string("YYYYMMDD_HHMMSS").size());
+    CHECK(Stamp[8] == '_');
+    CHECK(Stamp.find_first_not_of("0123456789_") == std::string::npos);
+    CHECK(Stamp <= plana::platform::LocalTimeStampForFileName());
+}
+
 TEST_CASE("An exclusive file lock lets one holder in at a time", "[platform][file]") {
     using plana::platform::ExclusiveFileLock;
     plana::test::ScopedTemporaryDirectory Temporary("plana_file_lock");
