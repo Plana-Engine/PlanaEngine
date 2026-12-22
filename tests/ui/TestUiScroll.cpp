@@ -7,6 +7,7 @@
 
 #include "TestConsoleSilence.h"
 #include "TestUiFiles.h"
+#include "TestValueOf.h"
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
 #include "plana/ui/UiComponents.h"
@@ -174,8 +175,7 @@ TEST_CASE("The wheel scrolls a list only when no button outside the list covers 
           "GlobalZIndex": {"value": 1}}}
       ]
     })");
-    REQUIRE(Screen.has_value());
-    REQUIRE(Test.Ui.LoadScreen("game://ui/covered.ui.json", Screen.value_or(core::Json())));
+    REQUIRE(Test.Ui.LoadScreen("game://ui/covered.ui.json", test::ValueOf(Screen)));
     const ui::UiInput WheelDown{
         .PointerPresent = true,
         .PointerPixels = core::Vec2{50.0f, 50.0f},
