@@ -33,6 +33,7 @@ constexpr f64 DropRayLengthM = 500.0;
 constexpr std::string_view ThumbnailStageScene = "engine://scenes/prefab_thumbnail.scene.json";
 constexpr std::string_view ThumbnailFolder = "capture/thumbnails";
 constexpr u32 ThumbnailPixels = 128;
+constexpr f64 DoubleClickSec = 0.5;
 
 [[nodiscard]] std::string TileLabel(const core::PrefabPath& Prefab) {
     std::string_view Name = Prefab.GetPath();
@@ -80,12 +81,12 @@ std::optional<core::WorldPosition64> FindViewportPoint(runtime::Runtime& TargetR
 ContentBrowserPanel::ContentBrowserPanel(
     agent::EditorCommandRegistry& InCommands,
     rhi::SamplerHandle InThumbnailSampler,
-    std::string RendererPath
+    std::string ExecutablePath
 )
     : Commands(InCommands)
     , RuntimePtr(&InCommands.GetRuntime())
     , ThumbnailSampler(InThumbnailSampler)
-    , ThumbnailRendererPath(RendererPath.empty() ? platform::GetCurrentExecutablePath() : std::move(RendererPath)) {}
+    , EditorExecutablePath(ExecutablePath.empty() ? platform::GetCurrentExecutablePath() : std::move(ExecutablePath)) {}
 
 ContentBrowserPanel::~ContentBrowserPanel() {
     RenderProcess.reset();
@@ -109,8 +110,9 @@ void ContentBrowserPanel::Refresh() {
     for (const core::PrefabPath& Prefab : Prefabs) {
         Thumbnail Entry;
         if (const auto Template = WorldRef.GetPrefabs().Get(WorldRef, Prefab)) {
+            Entry.ContentHash = (*Template)->ContentHash;
             const std::string Logical =
-                std::format("{}/{}{:016x}.png", ThumbnailFolder, ThumbnailPrefix(Prefab), (*Template)->ContentHash);
+                std::format("{}/{}{:016x}.png", ThumbnailFolder, ThumbnailPrefix(Prefab), Entry.ContentHash);
             Entry.ImagePath = RuntimePtr->GetVfs().ResolveMountedWritePath(Logical);
         }
         if (Entry.ImagePath.empty()) {
@@ -127,6 +129,16 @@ void ContentBrowserPanel::Refresh() {
     for (auto& [Path, Entry] : Previous) {
         ReleaseThumbnail(Entry);
     }
+}
+
+// Hot reload took a new version of a listed prefab, such as one saved in its own window.
+bool ContentBrowserPanel::HasChangedPrefab() const {
+    const world::PrefabLibrary& Library = RuntimePtr->GetWorld().GetPrefabs();
+    return std::ranges::any_of(Prefabs, [&](const core::PrefabPath& Prefab) {
+        const std::shared_ptr<const world::PrefabTemplate> Template = Library.Find(Prefab);
+        const auto Found = Thumbnails.find(Prefab.GetPath());
+        return Template != nullptr && Found != Thumbnails.end() && Found->second.ContentHash != Template->ContentHash;
+    });
 }
 
 void ContentBrowserPanel::UpdateThumbnails() {
@@ -182,7 +194,7 @@ void ContentBrowserPanel::StartThumbnailRender(const core::PrefabPath& Prefab, T
         {"params", {{"prefab", Prefab.GetPath()}, {"output_path", "capture/" + ImagePath.filename().string()}}},
     };
     platform::ProcessLaunchRequest Launch{
-        .ExecutablePath = ThumbnailRendererPath,
+        .ExecutablePath = EditorExecutablePath,
         .Arguments = {
             "--render",
             "--no-validation",
@@ -271,8 +283,10 @@ void ContentBrowserPanel::ReleaseThumbnail(Thumbnail& Entry) {
     }
 }
 
-void ContentBrowserPanel::Update(bool Shown, EditorShell& Shell) {
-    if (!Listed) {
+void ContentBrowserPanel::Update(bool Shown, EditorShell& Shell, f64 FrameDeltaSec) {
+    NowSec += FrameDeltaSec;
+    Windows.ShowLoadedFile(*RuntimePtr);
+    if (!Listed || HasChangedPrefab()) {
         Refresh();
     }
     // Keep prefetching thumbnails in the background. Only the active browser needs tile bindings.
@@ -319,7 +333,25 @@ void ContentBrowserPanel::RunAction(const ui::UiRequestedAction& Action) {
     } else if (Action.Action == "editor.content_engine"_id) {
         ShowEngineContent = Action.Input != 0.0f;
         Refresh();
+    } else if (Action.Action == "editor.content_tile"_id && Action.Item.has_value() && *Action.Item < Prefabs.size()) {
+        ClickTile(*Action.Item);
     }
+}
+
+void ContentBrowserPanel::ClickTile(usize Index) {
+    const core::PrefabPath& Prefab = Prefabs[Index];
+    const bool DoubleClick = ClickedPath == Prefab.GetPath() && NowSec - ClickedAtSec <= DoubleClickSec;
+    ClickedPath = DoubleClick ? std::string{} : Prefab.GetPath();
+    ClickedAtSec = NowSec;
+    if (DoubleClick) {
+        (void)OpenPrefabWindow(Prefab);
+    }
+}
+
+core::Result<void> ContentBrowserPanel::OpenPrefabWindow(const core::PrefabPath& Prefab) {
+    const core::Result<void> Opened = Windows.Open(*RuntimePtr, Prefab, EditorExecutablePath, NowSec);
+    StatusLine = Opened ? std::format("Opening {} in its own window", TileLabel(Prefab)) : Opened.error().Message;
+    return Opened;
 }
 
 bool ContentBrowserPanel::IsShowingContents() const noexcept {

@@ -210,6 +210,7 @@ struct EditorShellResource {
     std::string InspectorTitle;
     std::string InspectorNote;
     bool InspectorCanAdd = false;
+    bool InspectorCanOpenPrefab = false;
     std::vector<EditorFieldItem> InspectorRows;
     std::vector<EditorFieldItem> WorldSettingsRows;
     std::vector<EditorBarItem> FrameBars;

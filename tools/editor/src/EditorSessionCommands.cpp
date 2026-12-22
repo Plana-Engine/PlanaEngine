@@ -10,6 +10,7 @@
 #include "FocusSelection.h"
 #include "ViewMenu.h"
 #include "plana/core/Uuid.h"
+#include "plana/world/PrefabAuthoring.h"
 #include "plana/world/SceneEditSet.h"
 
 namespace plana::editor {
@@ -392,6 +393,17 @@ void EditorSession::ImplState::FocusSelection() {
         return;
     }
     RuntimePtr->FocusViewerCamera(Bounds->Center, Bounds->RadiusM);
+}
+
+void EditorSession::ImplState::OpenSelectedPrefab() {
+    world::PrefabInstanceInfo Instance;
+    if (ContentBrowser == nullptr ||
+        !world::FindPrefabInstanceOf(RuntimePtr->GetWorld(), Selection.GetActive(), Instance)) {
+        return;
+    }
+    const core::Result<void> Opened = ContentBrowser->OpenPrefabWindow(Instance.Prefab);
+    StatusBanner =
+        Opened ? std::format("Opening '{}' in its own window", Instance.Prefab.GetPath()) : Opened.error().Message;
 }
 
 void EditorSession::ImplState::SetImmersive(bool On) {
