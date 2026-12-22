@@ -13,6 +13,9 @@
           "eye_offset_m": [0.0, 1.6, 0.0]
         },
         "PostProcess": {
+          "ao_enabled": true,
+          "bloom_enabled": true,
+          "bloom_intensity_scale": 0.05,
           "exposure_compensation_ev": 1.0
         },
         "Projection": {
