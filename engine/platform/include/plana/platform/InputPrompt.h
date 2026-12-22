@@ -17,8 +17,8 @@ enum class InputDeviceKind : u8 {
     Gamepad,
 };
 
+// Gamepads SDL cannot name show Xbox images: the Xbox layout is the common PC gamepad layout.
 enum class GamepadFamily : u8 {
-    Generic,
     Xbox,
     PlayStation,
     Switch,
@@ -46,7 +46,6 @@ struct InputPromptParams {
     std::vector<InputPromptImage> Xbox = MakeEngineGamepadImages(GamepadFamily::Xbox);
     std::vector<InputPromptImage> PlayStation = MakeEngineGamepadImages(GamepadFamily::PlayStation);
     std::vector<InputPromptImage> Switch = MakeEngineGamepadImages(GamepadFamily::Switch);
-    std::vector<InputPromptImage> Generic = MakeEngineGamepadImages(GamepadFamily::Generic);
 
     [[nodiscard]] static std::vector<InputPromptImage> MakeEngineKeyboardMouseImages();
     [[nodiscard]] static std::vector<InputPromptImage> MakeEngineGamepadImages(GamepadFamily Family);

@@ -69,8 +69,7 @@ TEST_CASE("The last used device follows gamepad and keyboard or mouse use", "[in
 
 TEST_CASE("Every engine input prompt image is drawn in content/ui/input_prompts", "[input][input_prompt]") {
     const platform::InputPromptParams Images{};
-    for (const auto* List :
-         {&Images.KeyboardMouse, &Images.Xbox, &Images.PlayStation, &Images.Switch, &Images.Generic}) {
+    for (const auto* List : {&Images.KeyboardMouse, &Images.Xbox, &Images.PlayStation, &Images.Switch}) {
         CHECK_FALSE(List->empty());
         for (const platform::InputPromptImage& Entry : *List) {
             const std::string& Key = Entry.Image.GetPath();
@@ -102,7 +101,7 @@ TEST_CASE("Each action shows its first bound key of the device in use", "[input]
         "engine://ui/input_prompts/playstation/west"
     );
     CHECK(
-        ActionImage(Bindings, Images, InputDeviceKind::KeyboardMouse, GamepadFamily::Generic, "primary_action"_id) ==
+        ActionImage(Bindings, Images, InputDeviceKind::KeyboardMouse, GamepadFamily::Xbox, "primary_action"_id) ==
         "engine://ui/input_prompts/mouse/left"
     );
     CHECK(
@@ -119,14 +118,12 @@ TEST_CASE("A game's prompt table picks engine and game images side by side", "[i
     };
 
     CHECK(
-        ActionImage(Bindings, Images, InputDeviceKind::KeyboardMouse, GamepadFamily::Generic, "interact"_id) ==
+        ActionImage(Bindings, Images, InputDeviceKind::KeyboardMouse, GamepadFamily::Xbox, "interact"_id) ==
         "game://ui/prompts/hand_e"
     );
     CHECK(
-        ActionImage(Bindings, Images, InputDeviceKind::KeyboardMouse, GamepadFamily::Generic, "jump"_id) ==
+        ActionImage(Bindings, Images, InputDeviceKind::KeyboardMouse, GamepadFamily::Xbox, "jump"_id) ==
         "engine://ui/input_prompts/keyboard/space"
     );
-    CHECK(
-        ActionImage(Bindings, Images, InputDeviceKind::KeyboardMouse, GamepadFamily::Generic, "sprint"_id) == "<none>"
-    );
+    CHECK(ActionImage(Bindings, Images, InputDeviceKind::KeyboardMouse, GamepadFamily::Xbox, "sprint"_id) == "<none>");
 }

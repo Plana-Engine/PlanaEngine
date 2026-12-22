@@ -91,7 +91,7 @@ public:
     [[nodiscard]] bool SetMouseLocked(bool Locked) noexcept;
     [[nodiscard]] bool IsMouseLocked() const noexcept;
     [[nodiscard]] bool HasWindowFocus() const noexcept;
-    // Family of the connected gamepad (Generic when none is connected or SDL cannot tell).
+    // Family of the connected gamepad (Xbox when none is connected or SDL cannot tell).
     [[nodiscard]] GamepadFamily GetGamepadFamily() const noexcept;
 
     [[nodiscard]] bool SetWindowFullScreen(bool FullScreen) noexcept;

@@ -44,8 +44,6 @@ constexpr f32 AnalogUsedThreshold = 0.5f;
 
 [[nodiscard]] std::string_view GamepadFolder(GamepadFamily Family) noexcept {
     switch (Family) {
-        case GamepadFamily::Generic:
-            return "generic";
         case GamepadFamily::Xbox:
             return "xbox";
         case GamepadFamily::PlayStation:
@@ -53,7 +51,7 @@ constexpr f32 AnalogUsedThreshold = 0.5f;
         case GamepadFamily::Switch:
             return "switch";
     }
-    return "generic";
+    return "xbox";
 }
 
 [[nodiscard]] InputPromptImage EngineImage(KeyCode Key, std::string_view Folder, std::string_view Prefix) {
@@ -133,13 +131,11 @@ const core::TypeDescriptor& InputPromptParams::DescribeType() {
             .Field("KeyboardMouse", &Self::KeyboardMouse)
             .Describe("Keyboard keys and mouse buttons")
             .Field("Xbox", &Self::Xbox)
-            .Describe("Xbox-layout gamepads (also Steam Deck and most PC pads)")
+            .Describe("Xbox gamepads and every gamepad of an unknown family")
             .Field("PlayStation", &Self::PlayStation)
             .Describe("PlayStation gamepads")
             .Field("Switch", &Self::Switch)
             .Describe("Nintendo Switch gamepads")
-            .Field("Generic", &Self::Generic)
-            .Describe("Gamepads of an unknown family")
             .Build();
     return Descriptor;
 }
@@ -148,9 +144,6 @@ const core::TexturePath* InputPromptParams::FindImage(InputDeviceKind Device, Ga
     const std::vector<InputPromptImage>* Images = &KeyboardMouse;
     if (Device == InputDeviceKind::Gamepad) {
         switch (Family) {
-            case GamepadFamily::Generic:
-                Images = &Generic;
-                break;
             case GamepadFamily::Xbox:
                 Images = &Xbox;
                 break;

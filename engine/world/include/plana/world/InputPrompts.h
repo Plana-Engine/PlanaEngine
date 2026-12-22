@@ -21,7 +21,7 @@ struct InputPrompts {
     using WriteKey = runtime::RuntimeWriteKey;
 
     platform::InputDeviceKind Device = platform::InputDeviceKind::KeyboardMouse;
-    platform::GamepadFamily Family = platform::GamepadFamily::Generic;
+    platform::GamepadFamily Family = platform::GamepadFamily::Xbox;
     std::unordered_map<core::StringId, std::string, core::StringIdHasher> ActionImages;
 
     [[nodiscard]] const std::string* FindActionImage(core::StringId Action) const {

@@ -215,18 +215,6 @@ def symbol_button(symbol: str, color) -> Image.Image:
     return image
 
 
-def position_button(position: str) -> Image.Image:
-    image, draw = face_button()
-    centers = {"north": (64, 38), "east": (90, 64), "south": (64, 90), "west": (38, 64)}
-    for name, (cx, cy) in centers.items():
-        box = (px(cx - 12), px(cy - 12), px(cx + 12), px(cy + 12))
-        if name == position:
-            draw.ellipse(box, fill=ACCENT)
-        else:
-            draw.ellipse(box, outline=MUTED, width=px(4))
-    return image
-
-
 def bumper(label: str) -> Image.Image:
     image, draw = canvas()
     draw.rounded_rectangle((px(6), px(30), px(122), px(98)), px(22), fill=PAD_BODY, outline=PAD_RING, width=px(5))
@@ -319,11 +307,7 @@ def draw_family(family: str) -> int:
         images["start"] = pill("", "plus")
         images["back"] = pill("", "minus")
     else:
-        for name in ("south", "east", "west", "north"):
-            images[name] = position_button(name)
-        labels = {"shoulder": ("L1", "R1"), "trigger": ("L2", "R2"), "stick": ("L3", "R3"), "stick_move": ("L", "R")}
-        images["start"] = pill("START")
-        images["back"] = pill("SELECT")
+        raise ValueError(f"unknown gamepad family {family}")
     images["left_shoulder"] = bumper(labels["shoulder"][0])
     images["right_shoulder"] = bumper(labels["shoulder"][1])
     images["left_trigger"] = trigger(labels["trigger"][0])
@@ -344,7 +328,7 @@ def main() -> int:
         print(f"missing font {FONT_PATH}", file=sys.stderr)
         return 1
     total = draw_keyboard() + draw_mouse()
-    for family in ("xbox", "playstation", "switch", "generic"):
+    for family in ("xbox", "playstation", "switch"):
         total += draw_family(family)
     print(f"wrote {total} icons under {OUTPUT_FOLDER.relative_to(REPO_ROOT)}")
     return 0

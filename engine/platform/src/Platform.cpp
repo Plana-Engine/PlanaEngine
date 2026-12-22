@@ -863,9 +863,6 @@ GamepadFamily Platform::GetGamepadFamily() const noexcept {
 #if !defined(PLANA_HEADLESS_ONLY)
     if (Impl && Impl->ActiveGamepad != nullptr) {
         switch (SDL_GetGamepadType(Impl->ActiveGamepad)) {
-            case SDL_GAMEPAD_TYPE_XBOX360:
-            case SDL_GAMEPAD_TYPE_XBOXONE:
-                return GamepadFamily::Xbox;
             case SDL_GAMEPAD_TYPE_PS3:
             case SDL_GAMEPAD_TYPE_PS4:
             case SDL_GAMEPAD_TYPE_PS5:
@@ -876,11 +873,11 @@ GamepadFamily Platform::GetGamepadFamily() const noexcept {
             case SDL_GAMEPAD_TYPE_NINTENDO_SWITCH_JOYCON_PAIR:
                 return GamepadFamily::Switch;
             default:
-                return GamepadFamily::Generic;
+                return GamepadFamily::Xbox;
         }
     }
 #endif
-    return GamepadFamily::Generic;
+    return GamepadFamily::Xbox;
 }
 
 bool Platform::HasWindowFocus() const noexcept {
