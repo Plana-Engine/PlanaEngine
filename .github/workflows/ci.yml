@@ -1019,3 +1019,25 @@ jobs:
           GH_REPO: ${{ github.repository }}
           MATRIX_RESULT: ${{ needs.linux-headless.result }}
         run: bash scripts/ci/preset_result.sh "Linux (${{ matrix.preset }}) "
+
+  # The one required check of main (branch protection): passes when every job it needs succeeded or was skipped, and
+  # fails when any failed or was cancelled. Jobs that are not required (Mutation, Duplicate code report) are not
+  # listed.
+  ci-result:
+    name: CI
+    needs: [format, windows-result, linux-result]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Result of the required jobs
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "Results: $RESULTS"
+          for result in $RESULTS; do
+            if [ "$result" != success ] && [ "$result" != skipped ]; then
+              echo "::error::A required job ended as '$result'."
+              exit 1
+            fi
+          done
