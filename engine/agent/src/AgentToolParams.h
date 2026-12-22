@@ -29,6 +29,17 @@ struct SceneLoadParams {
 
 struct SceneSaveParams {
     std::string Path;
+    std::vector<std::string> Uuids;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct SceneChangesParams {
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct SceneDiscardParams {
+    std::vector<std::string> Uuids;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

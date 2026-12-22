@@ -2,11 +2,13 @@
 // tests/agent/TestAiChat.cpp so CI checks the Editor AI chat without any AI login. Arguments:
 //   --require-login  session/new fails with auth_required until `authenticate` (method "fake-login") succeeds
 //   --no-load        does not offer session/load
+//   --system-prompt  takes the client's instructions as a system prompt
 // session/load replays one earlier exchange. session/prompt answers by the prompt text:
 //   contains "please exit": exits with code 3 without answering
 //   contains "wait": no answer until session/cancel arrives, then stopReason "cancelled"
 //   contains "ask": a session/request_permission (string id "permission-1"); replies "chose <optionId>"
 //   contains "fail": a JSON-RPC error
+//   contains "in steps": says what it does, calls two tools (the second fails), then answers; reports its context use
 //   contains "show setup": replies with the cwd and MCP servers it was given
 //   anything else: streamed "Echo: <text>", one engine tool call with its result, then end_turn
 #include <cstdint>
@@ -24,6 +26,7 @@ struct FakeAgentState {
     bool RequireLogin = false;
     bool LoggedIn = false;
     bool OfferLoad = true;
+    bool TakeSystemPrompt = false;
     plana::core::Json SessionSetup = plana::core::Json::MakeObject();
     plana::core::Json OpenPromptId;
 };
@@ -75,6 +78,21 @@ void AnswerEcho(const plana::core::Json& Id, const std::string& Text) {
     Respond(Id, {{"stopReason", "end_turn"}});
 }
 
+void CallTool(const std::string& Id, const std::string& Title, const std::string& Status, const std::string& Output) {
+    Update({{"sessionUpdate", "tool_call"}, {"toolCallId", Id}, {"title", Title}, {"status", "pending"}});
+    Update({{"sessionUpdate", "tool_call_update"}, {"toolCallId", Id}, {"status", Status}, {"rawOutput", Output}});
+}
+
+void AnswerInSteps(const plana::core::Json& Id) {
+    SayText("I will look at the scene first.");
+    CallTool("step_1", "mcp__plana__world_query", "completed", "3 entities");
+    SayText("Now I will move the box.");
+    CallTool("step_2", "mcp__plana__entity_patch", "failed", "no such entity");
+    SayText("The box is gone from the scene, so nothing was moved.");
+    Update({{"sessionUpdate", "usage_update"}, {"used", 90000}, {"size", 200000}});
+    Respond(Id, {{"stopReason", "end_turn"}});
+}
+
 bool HandlePrompt(FakeAgentState& State, const plana::core::Json& Id, const plana::core::Json& Params) {
     std::string Text;
     for (const plana::core::Json& Block : Params["prompt"].Elements()) {
@@ -99,6 +117,8 @@ bool HandlePrompt(FakeAgentState& State, const plana::core::Json& Id, const plan
         );
     } else if (Text.find("fail") != std::string::npos) {
         Emit({{"jsonrpc", "2.0"}, {"id", Id}, {"error", {{"code", -32603}, {"message", "Fake failure"}}}});
+    } else if (Text.find("in steps") != std::string::npos) {
+        AnswerInSteps(Id);
     } else if (Text.find("show setup") != std::string::npos) {
         SayText(plana::core::ToCompactJsonText(State.SessionSetup));
         Respond(Id, {{"stopReason", "end_turn"}});
@@ -115,10 +135,14 @@ void HandleRequest(
     const plana::core::Json& Params
 ) {
     if (Method == "initialize") {
+        plana::core::Json Capabilities{{"loadSession", State.OfferLoad}};
+        if (State.TakeSystemPrompt) {
+            Capabilities["sessionCapabilities"]["systemPrompt"] = plana::core::Json::MakeObject();
+        }
         Respond(
             Id,
             {{"protocolVersion", 1},
-             {"agentCapabilities", {{"loadSession", State.OfferLoad}}},
+             {"agentCapabilities", std::move(Capabilities)},
              {"agentInfo", {{"name", "fake-agent"}, {"title", "Fake Agent"}, {"version", "1.0"}}},
              {"authMethods", {{{"id", "fake-login"}, {"name", "Fake login"}}}}}
         );
@@ -140,6 +164,7 @@ void HandleRequest(
             {{"sessionUpdate", "user_message_chunk"},
              {"content", {{"type", "text"}, {"text", "[Plana Editor] game=none\n\nearlier question"}}}}
         );
+        CallTool("earlier_1", "mcp__plana__world_query", "completed", "3 entities");
         SayText("earlier answer");
         Respond(Id, {{"modes", ModeState()}});
     } else if (Method == "session/set_mode") {
@@ -167,6 +192,7 @@ std::int32_t RunFakeAgent(std::int32_t ArgumentCount, char** Arguments) {
         const std::string_view Argument(Arguments[Index]);
         State.RequireLogin = State.RequireLogin || Argument == "--require-login";
         State.OfferLoad = State.OfferLoad && Argument != "--no-load";
+        State.TakeSystemPrompt = State.TakeSystemPrompt || Argument == "--system-prompt";
     }
     std::cerr << "fake agent: ready\n" << std::flush;
 

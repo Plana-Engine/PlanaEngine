@@ -322,6 +322,73 @@ TEST_CASE("AI chat talks to an ACP agent process", "[agent][ai_chat]") {
     CHECK_FALSE(Session.Send("anyone there?"));
 }
 
+TEST_CASE("AI chat gives its instructions as the system prompt to an agent that takes one", "[agent][ai_chat]") {
+    plana::agent::AiChatSession Session;
+    plana::agent::AiChatConfig Config = MakeFakeConfig({"--system-prompt"});
+    Config.Instructions = "Be brief.";
+    SECTION("new conversation") {}
+    SECTION("continued conversation") {
+        Config.ResumeSessionId = "fake-session-1";
+    }
+    REQUIRE(Session.Start(Config));
+    REQUIRE(Session.Send("show setup"));
+    REQUIRE(PollUntil(Session, [&] {
+        return !Session.IsBusy();
+    }));
+    const plana::core::Json Setup =
+        plana::test::ParseJsonText(EntriesOfKind(Session, AiChatEntryKind::Assistant).back().Text);
+    CHECK(
+        Setup["systemPrompt"] ==
+        plana::test::ParseJsonText(R"({"mode":"append","content":[{"type":"text","text":"Be brief."}]})")
+    );
+
+    REQUIRE(Session.Send("hello"));
+    REQUIRE(PollUntil(Session, [&] {
+        return !Session.IsBusy();
+    }));
+    CHECK(EntriesOfKind(Session, AiChatEntryKind::Assistant).back().Text == "Echo: hello");
+}
+
+TEST_CASE("AI chat marks a finished turn's steps and reports the agent's context use", "[agent][ai_chat]") {
+    const auto StepsOf = [](const plana::agent::AiChatSession& Session, plana::u32 Turn) {
+        return std::ranges::count(Session.GetEntries(), Turn, &AiChatEntry::StepOfTurn);
+    };
+    plana::agent::AiChatSession Session;
+    REQUIRE(Session.Start(MakeFakeConfig()));
+    CHECK_FALSE(Session.TryGetContextUse().has_value());
+    REQUIRE(Session.Send("do it in steps"));
+    REQUIRE(PollUntil(Session, [&] {
+        return !Session.IsBusy();
+    }));
+    CHECK(StepsOf(Session, 1u) == 6);  // two calls, two results and what was said before each
+    const std::vector<AiChatEntry> Replies = EntriesOfKind(Session, AiChatEntryKind::Assistant);
+    REQUIRE(Replies.size() == 3u);
+    CHECK(Replies[1].StepOfTurn == 1u);
+    CHECK(Replies[2].StepOfTurn == 0u);
+    CHECK(Replies[2].Text == "The box is gone from the scene, so nothing was moved.");
+    CHECK(EntriesOfKind(Session, AiChatEntryKind::User)[0].StepOfTurn == 0u);
+    const plana::agent::AiChatContextUse Use = plana::test::ValueOf(Session.TryGetContextUse());
+    CHECK(Use.UsedTokens == 90000u);
+    CHECK(Use.WindowTokens == 200000u);
+
+    REQUIRE(Session.Send("ask before running"));
+    REQUIRE(PollUntil(Session, [&] {
+        return Session.IsWaitingForPermission();
+    }));
+    Session.AnswerPermission(IndexOfLastPermissionRequest(Session), "allow-once");
+    REQUIRE(PollUntil(Session, [&] {
+        return !Session.IsBusy();
+    }));
+    CHECK(StepsOf(Session, 2u) == 0);  // a permission question and one answer: nothing to fold
+
+    REQUIRE(Session.Send("hello"));
+    REQUIRE(PollUntil(Session, [&] {
+        return !Session.IsBusy();
+    }));
+    CHECK(StepsOf(Session, 2u) == 2);
+    CHECK(StepsOf(Session, 1u) == 6);
+}
+
 TEST_CASE("AI chat holds queued turns until released and lists the person's ones", "[agent][ai_chat]") {
     plana::agent::AiChatSession Session;
     REQUIRE(Session.Start(MakeFakeConfig()));
@@ -453,6 +520,7 @@ TEST_CASE("AI chat continues a saved conversation and logs in when the agent ask
     REQUIRE(Users.size() == 1u);
     CHECK(Users[0].Text == "earlier question");  // replayed, context header hidden
     CHECK(EntriesOfKind(Session, AiChatEntryKind::Assistant)[0].Text == "earlier answer");
+    CHECK(EntriesOfKind(Session, AiChatEntryKind::ToolCall)[0].StepOfTurn == 1u);
     CHECK(Session.GetSessionId() == "fake-session-1");
     Session.Stop();
 

@@ -291,6 +291,7 @@ struct AiChatSession::ImplState {
     i64 NextRequestId = 1;
     bool CanLoadSession = false;
     bool CanResumeSession = false;
+    bool TakesSystemPrompt = false;
     std::vector<std::string> LoginMethodIds;
     bool LoginTried = false;
     bool ResumesShownConversation = false;
@@ -306,6 +307,9 @@ struct AiChatSession::ImplState {
     bool InterruptRequested = false;
     std::optional<std::size_t> StreamingEntry;
     std::optional<std::size_t> ReplayUserEntry;
+    std::optional<AiChatContextUse> ContextUse;
+    std::size_t TurnFirstEntry = 0;
+    u32 LastFoldedTurn = 0;
     std::unordered_map<std::string, std::string> ToolTitles;
     std::unordered_set<std::string> FinishedTools;
     std::unordered_map<std::size_t, core::Json> PermissionRequestIds;
@@ -321,7 +325,8 @@ struct AiChatSession::ImplState {
                 .IsError = IsError,
                 .Choices = {},
                 .Answered = false,
-                .AnswerName = {}
+                .AnswerName = {},
+                .StepOfTurn = 0
             }
         );
         ++EntriesRevision;
@@ -357,7 +362,38 @@ struct AiChatSession::ImplState {
     }
 
     [[nodiscard]] core::Json SessionParams() const {
-        return {{"cwd", Config.WorkingDirectory}, {"mcpServers", McpServersJson()}};
+        core::Json Params{{"cwd", Config.WorkingDirectory}, {"mcpServers", McpServersJson()}};
+        if (TakesSystemPrompt && !Config.Instructions.empty()) {
+            Params["systemPrompt"] = {
+                {"mode", "append"},
+                {"content", core::Json::MakeArray({{{"type", "text"}, {"text", Config.Instructions}}})}
+            };
+        }
+        return Params;
+    }
+
+    // Marks what the turn's last answer makes unneeded to read.
+    void FoldFinishedTurn() {
+        const std::size_t First = std::exchange(TurnFirstEntry, Entries.size());
+        std::size_t Answer = Entries.size();
+        for (std::size_t Index = First; Index < Entries.size(); ++Index) {
+            if (Entries[Index].Kind == AiChatEntryKind::Assistant) {
+                Answer = Index;
+            }
+        }
+        const u32 Turn = LastFoldedTurn + 1u;
+        for (std::size_t Index = First; Index < Entries.size(); ++Index) {
+            const AiChatEntryKind Kind = Entries[Index].Kind;
+            const bool Step = Kind == AiChatEntryKind::ToolCall || Kind == AiChatEntryKind::ToolResult ||
+                (Kind == AiChatEntryKind::Assistant && Index != Answer);
+            if (Step) {
+                Entries[Index].StepOfTurn = Turn;
+                LastFoldedTurn = Turn;
+            }
+        }
+        if (LastFoldedTurn == Turn) {
+            ++EntriesRevision;
+        }
     }
 
     void OpenSession() {
@@ -384,7 +420,8 @@ struct AiChatSession::ImplState {
 
     void StartNewSession() {
         SessionId.clear();
-        InstructionsPending = !Config.Instructions.empty();
+        InstructionsPending = !TakesSystemPrompt && !Config.Instructions.empty();
+        ContextUse.reset();
         SendRequest("session/new", SessionParams(), {.Kind = PendingKind::NewSession, .ModeId = {}});
     }
 
@@ -404,6 +441,7 @@ struct AiChatSession::ImplState {
 
     void BecomeReady(bool ChooseMode) {
         Ready = true;
+        FoldFinishedTurn();
         ReplayUserEntry.reset();
         StreamingEntry.reset();
         if (ChooseMode) {
@@ -432,6 +470,7 @@ struct AiChatSession::ImplState {
         if (!Ready || PromptInFlight || HoldQueuedTurns || PromptQueue.empty()) {
             return;
         }
+        FoldFinishedTurn();
         core::Json Prompt = std::move(PromptQueue.front().Prompt);
         PromptQueue.pop_front();
         if (std::exchange(InstructionsPending, false)) {
@@ -467,6 +506,7 @@ struct AiChatSession::ImplState {
 
     void Shutdown() {
         CancelUnansweredPermissions(false);
+        FoldFinishedTurn();
         Process.Terminate();
         Running = false;
         Ready = false;
@@ -489,6 +529,7 @@ struct AiChatSession::ImplState {
         const core::Json& SessionCapabilities = Capabilities["sessionCapabilities"];
         CanResumeSession = SessionCapabilities.IsObject() && SessionCapabilities.Contains("resume") &&
             !SessionCapabilities["resume"].IsNull();
+        TakesSystemPrompt = SessionCapabilities.IsObject() && SessionCapabilities["systemPrompt"].IsObject();
         LoginMethodIds.clear();
         if (Result.Contains("authMethods") && Result["authMethods"].IsArray()) {
             for (const core::Json& Method : Result["authMethods"].Elements()) {
@@ -582,6 +623,7 @@ struct AiChatSession::ImplState {
         PromptInFlight = false;
         StreamingEntry.reset();
         CancelUnansweredPermissions(false);
+        FoldFinishedTurn();
         const bool WasInterrupted = std::exchange(InterruptRequested, false);
         const std::string StopReason = StringField(Result, "stopReason");
         if (Failed) {
@@ -623,6 +665,9 @@ struct AiChatSession::ImplState {
                     ++EntriesRevision;
                 }
             } else if (!Shown.empty()) {
+                if (!PromptInFlight) {
+                    FoldFinishedTurn();
+                }
                 Push(AiChatEntryKind::User, Shown);
                 ReplayUserEntry = Entries.size() - 1u;
             }
@@ -686,6 +731,12 @@ struct AiChatSession::ImplState {
             ApplyToolCallUpdate(Update);
         } else if (Kind == "current_mode_update") {
             CurrentModeId = StringField(Update, "currentModeId");
+        } else if (Kind == "usage_update") {
+            const AiChatContextUse Use{
+                .UsedTokens = Update["used"].AsU64().value_or(0),
+                .WindowTokens = Update["size"].AsU64().value_or(0),
+            };
+            ContextUse = Use.WindowTokens > 0u ? std::optional(Use) : std::nullopt;
         }
     }
 
@@ -762,6 +813,8 @@ core::Result<void> AiChatSession::Start(const AiChatConfig& Config) {
     Impl->InterruptRequested = false;
     Impl->LoginTried = false;
     Impl->InstructionsPending = false;
+    Impl->TakesSystemPrompt = false;
+    Impl->ContextUse.reset();
     Impl->Pending.clear();
     Impl->StderrTail.clear();
     Impl->StreamingEntry.reset();
@@ -1002,6 +1055,10 @@ const std::string& AiChatSession::GetCurrentModeId() const noexcept {
     return Impl->CurrentModeId;
 }
 
+std::optional<AiChatContextUse> AiChatSession::TryGetContextUse() const noexcept {
+    return Impl->ContextUse;
+}
+
 void AiChatSession::ClearEntries() noexcept {
     if (!Impl->Entries.empty()) {
         Impl->Entries.clear();
@@ -1009,6 +1066,7 @@ void AiChatSession::ClearEntries() noexcept {
     }
     Impl->StreamingEntry.reset();
     Impl->ReplayUserEntry.reset();
+    Impl->TurnFirstEntry = 0;
     Impl->ToolTitles.clear();
     Impl->FinishedTools.clear();
     Impl->PermissionRequestIds.clear();

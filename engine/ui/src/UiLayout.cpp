@@ -503,6 +503,15 @@ YGSize MeasureText(YGNodeConstRef Node, float Width, YGMeasureMode WidthMode, fl
     if (Item == nullptr || Item->EmPixels <= 0.0f) {
         return YGSize{.width = 0.0f, .height = 0.0f};
     }
+    // Yoga measures an absolute node before it applies the node's max width, which would leave the height of one line.
+    if (const YGValue Most = YGNodeStyleGetMaxWidth(Node);
+        Most.unit == YGUnitPoint && WidthMode != YGMeasureModeExactly) {
+        const f32 Inset = YGNodeLayoutGetPadding(Node, YGEdgeLeft) + YGNodeLayoutGetPadding(Node, YGEdgeRight) +
+            YGNodeLayoutGetBorder(Node, YGEdgeLeft) + YGNodeLayoutGetBorder(Node, YGEdgeRight);
+        const f32 MostText = std::max(Most.value - Inset, 0.0f);
+        Width = WidthMode == YGMeasureModeUndefined ? MostText : std::min(Width, MostText);
+        WidthMode = YGMeasureModeAtMost;
+    }
     const f32 MaxWidthEm =
         WidthMode == YGMeasureModeUndefined ? std::numeric_limits<f32>::infinity() : Width / Item->EmPixels;
     const std::vector<UiTextLine> Lines = BreakTextLines(Item->Shaped, MaxWidthEm, Item->LineBreak);

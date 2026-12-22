@@ -190,6 +190,23 @@ TEST_CASE("A text node is as large as its text, and a narrower node wraps it", "
     }
 }
 
+TEST_CASE("An absolute text node with a max width is as tall as its wrapped lines", "[ui][text]") {
+    TextTestWorld Test;
+    Test.SetStrings(R"({"long": "한글 English 섞인 긴 문장은 상자 너비에서 줄을 바꾼다 12345"})");
+    const world::EntityId Tip = Test.SpawnText("long");
+    auto& Node = Test.Entities().Get<ui::NodeComponent>(Tip);
+    Node.PositionType = ui::UiPositionType::Absolute;
+    Node.MaxWidth = ui::UiLength::Px(256.0f);
+    Node.Padding.Left = ui::UiLength::Px(8.0f);
+    Node.Padding.Right = ui::UiLength::Px(8.0f);
+    Test.Update();
+
+    const ui::TextRuntimeComponent& Wrapped = Test.Laid(Tip);
+    CHECK(Wrapped.LineCount >= 3u);
+    CHECK(Test.Placed(Tip).SizePixels.x <= 256.0f);
+    CHECK(Test.Placed(Tip).SizePixels.y == Approx(40.0f * static_cast<f32>(Wrapped.LineCount)));
+}
+
 TEST_CASE("Text lines break at spaces, between Hangul syllables, at line breaks or nowhere", "[ui][text]") {
     TextTestWorld Test;
     Test.SetStrings(R"({"words": "alpha beta", "hangul": "가나다라마바사아자차카타", "lines": "첫 줄\n\n셋째 줄"})");

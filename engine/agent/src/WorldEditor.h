@@ -1,6 +1,7 @@
 #pragma once
 
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -15,6 +16,7 @@
 #include "plana/core/Uuid.h"
 #include "plana/world/Entity.h"
 #include "plana/world/Prefab.h"
+#include "plana/world/SceneEditSet.h"
 
 namespace plana::runtime {
 class Runtime;
@@ -43,6 +45,7 @@ public:
         , Source(InSource) {}
 
     [[nodiscard]] const world::World& GetWorld() const noexcept;
+    [[nodiscard]] const world::SceneEditSet& GetSceneEdits() const noexcept;
 
     [[nodiscard]] core::Result<world::EntityId> Spawn(
         const core::Uuid& Id,
@@ -57,6 +60,9 @@ public:
     [[nodiscard]] core::Result<std::vector<world::EntityId>> Duplicate(world::EntityId Root);
     [[nodiscard]] core::Result<void> Change(world::EntityId Entity, const EntityChanges& Changes);
     [[nodiscard]] core::Result<std::vector<core::Uuid>> Despawn(world::EntityId Root);
+    // Puts the picked entities back as the scene file has them and forgets their unsaved edits, with those of the
+    // entities they need: what was deleted with them or is under a new one. Returns every entity put back.
+    [[nodiscard]] core::Result<std::vector<core::Uuid>> Discard(std::span<const core::Uuid> Picked);
     [[nodiscard]] core::Result<world::EntityId> SaveAsPrefab(world::EntityId Root, const core::PrefabPath& Path);
 
     [[nodiscard]] core::Result<core::Json> PatchTuning(std::string_view Domain, const core::Json& Patch);
@@ -70,6 +76,16 @@ private:
     [[nodiscard]] core::Result<void> CheckChanges(world::EntityId Entity, const EntityChanges& Changes) const;
     [[nodiscard]] core::Result<void> ApplyFields(world::EntityId Entity, const core::Json& Components);
     void RecordSpawned(UndoStep& Step, world::EntityId Entity);
+    [[nodiscard]] std::vector<core::Uuid> ListDiscardedWith(
+        const world::World& Saved,
+        std::span<const core::Uuid> Picked
+    ) const;
+    [[nodiscard]] core::Result<void> RestoreSavedFields(
+        UndoStep& Step,
+        const world::World& Saved,
+        world::EntityId Entity,
+        const world::SceneEditSet::EntityEdits& Edits
+    );
     void RecordDestroyed(UndoStep& Step, world::EntityId Entity);
 
     runtime::Runtime& TargetRuntime;

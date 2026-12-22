@@ -182,6 +182,10 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("OutputLogNote", &EditorShellResource::OutputLogNote)
             .Field("ActivityRows", &EditorShellResource::ActivityRows)
             .Field("ActivityNote", &EditorShellResource::ActivityNote)
+            .Field("ChangesTab", &EditorShellResource::ChangesTab)
+            .Field("ChangesRows", &EditorShellResource::ChangesRows)
+            .Field("ChangesNote", &EditorShellResource::ChangesNote)
+            .Field("ChangesNone", &EditorShellResource::ChangesNone)
             .Field("ViewportHint", &EditorShellResource::ViewportHint)
             .Field("ViewportHintStyle", &EditorShellResource::ViewportHintStyle)
             .Field("ViewportFrame", &EditorShellResource::ViewportFrame)
@@ -206,6 +210,8 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("ChatShowButton", &EditorShellResource::ChatShowButton)
             .Field("ChatUndoDisabled", &EditorShellResource::ChatUndoDisabled)
             .Field("ChatUndoTip", &EditorShellResource::ChatUndoTip)
+            .Field("ChatShowContext", &EditorShellResource::ChatShowContext)
+            .Field("ChatContextPercent", &EditorShellResource::ChatContextPercent)
             .Field("ChatShowLog", &EditorShellResource::ChatShowLog)
             .Field("ChatLogErrors", &EditorShellResource::ChatLogErrors)
             .Field("ChatLogWarnings", &EditorShellResource::ChatLogWarnings)
@@ -221,6 +227,7 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("DialogShowConfirm", &EditorShellResource::DialogShowConfirm)
             .Field("DialogConfirm", &EditorShellResource::DialogConfirm)
             .Field("DialogConfirmDisabled", &EditorShellResource::DialogConfirmDisabled)
+            .Field("DialogShowDiscard", &EditorShellResource::DialogShowDiscard)
             .Field("PreferencesShown", &EditorShellResource::PreferencesShown)
             .Field("KeyRows", &EditorShellResource::KeyRows)
             .Field("PreferencesNote", &EditorShellResource::PreferencesNote)
@@ -300,6 +307,7 @@ const std::vector<core::StringId>& ShellActions() {
         "editor.chat_choice_3"_id,
         "editor.dialog_confirm"_id,
         "editor.dialog_cancel"_id,
+        "editor.dialog_discard"_id,
         "editor.dialog_field"_id,
         "editor.dialog_choice"_id,
         "editor.add_component"_id,
@@ -324,6 +332,10 @@ const std::vector<core::StringId>& ShellActions() {
         "editor.output_log_clear"_id,
         "editor.activity_diff"_id,
         "editor.activity_revert"_id,
+        "editor.changes_pick"_id,
+        "editor.changes_save"_id,
+        "editor.changes_discard"_id,
+        "editor.changes_discard_all"_id,
         "editor.toggle_visibility"_id,
     };
     return Names;

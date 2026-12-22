@@ -134,7 +134,9 @@ void EditorSession::ImplState::PickSceneFromMenu(const std::string& ScenePath) {
         OpenDialog(EditorDialog::Handoff);
         return;
     }
-    (void)LoadSceneAndResetSelection(ScenePath);
+    AskAboutUnsaved(false, [this, ScenePath] {
+        (void)LoadSceneAndResetSelection(ScenePath);
+    });
 }
 
 void EditorSession::ImplState::SetScenePathText(std::string_view PathText) noexcept {
