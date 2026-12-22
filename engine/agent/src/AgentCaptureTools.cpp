@@ -320,7 +320,7 @@ void DrawTurnaroundCell(const render::ImageRgba8& Source, u32 CellPixels, u32 In
                     }
                 }
             }
-            const u32 Count = (ToY - FromY) * (ToX - FromX);
+            const u32 Count = std::max(1u, (ToY - FromY) * (ToX - FromX));
             const usize Pixel = (static_cast<usize>(SheetTop + Y) * Sheet.Width + SheetLeft + X) * 4u;
             for (usize Channel = 0; Channel < 4u; ++Channel) {
                 Sheet.Pixels[Pixel + Channel] = static_cast<u8>((Sum[Channel] + Count / 2u) / Count);
