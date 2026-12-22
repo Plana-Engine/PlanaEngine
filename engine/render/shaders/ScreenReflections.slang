@@ -165,7 +165,8 @@ RayHit TraceScreenRay(float3 P, float3 R, float Noise) {
         float RayZ = 1.0 / lerp(StartInverseZ, EndInverseZ, T);
         float Behind = DepthBehindScene(Uv, RayZ);
         if (Behind > 0.0) {
-            if (Behind > ThicknessAt(RayZ)) {
+            float PreviousZ = 1.0 / lerp(StartInverseZ, EndInverseZ, PreviousT);
+            if (Behind > ThicknessAt(RayZ) + max(RayZ - PreviousZ, 0.0)) {
                 PreviousT = T;
                 continue;
             }
@@ -180,6 +181,11 @@ RayHit TraceScreenRay(float3 P, float3 R, float Noise) {
                 } else {
                     Low = Mid;
                 }
+            }
+            float HitZ = 1.0 / lerp(StartInverseZ, EndInverseZ, High);
+            if (DepthBehindScene(lerp(StartUv, EndUv, High), HitZ) > ThicknessAt(HitZ)) {
+                PreviousT = T;
+                continue;
             }
             Result.Hit = true;
             Result.T = High;
