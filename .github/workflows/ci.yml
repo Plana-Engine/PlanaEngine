@@ -528,10 +528,8 @@ jobs:
           path: ~/.cache/vcpkg/archives
           key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
 
-  # headless-debug and headless-release run like the Windows presets, without clang-tidy, but split their tests over
-  # two runners (`tests 1/2`, `tests 2/2`, each building the preset), plus three clang-tidy jobs. Lavapipe renders on the
-  # runner's 4 CPU cores, so their ~1,100 tests took 7 to 12 minutes on one runner, the longest step of a merge queue
-  # run whose build was cached. The sanitizer presets (no clang-tidy) split their tests the same way, into more parts.
+  # headless-debug and headless-release run like the Windows presets: `build` (no clang-tidy, tests) and two clang-tidy
+  # jobs. The sanitizer presets (no clang-tidy) run their tests in two halves on two runners, each building the preset.
   # linux-result reports each preset's jobs under the preset's check name.
   linux-headless:
     name: Linux (${{ matrix.preset }}) ${{ matrix.name }}
@@ -550,13 +548,11 @@ jobs:
         # headless-sanitize-address: AddressSanitizer + UndefinedBehaviorSanitizer; headless-sanitize-thread:
         # ThreadSanitizer (CMakePresets.json, PLANA_SANITIZER).
         include:
-          - { preset: headless-debug, name: tests 1/2, test_shard: 1, shards: 2 }
-          - { preset: headless-debug, name: tests 2/2, test_shard: 2, shards: 2 }
+          - { preset: headless-debug, name: build }
           - { preset: headless-debug, name: clang-tidy 1/3, tidy_shard: 1, shards: 3 }
           - { preset: headless-debug, name: clang-tidy 2/3, tidy_shard: 2, shards: 3 }
           - { preset: headless-debug, name: clang-tidy 3/3, tidy_shard: 3, shards: 3 }
-          - { preset: headless-release, name: tests 1/2, test_shard: 1, shards: 2 }
-          - { preset: headless-release, name: tests 2/2, test_shard: 2, shards: 2 }
+          - { preset: headless-release, name: build }
           - { preset: headless-release, name: clang-tidy 1/3, tidy_shard: 1, shards: 3 }
           - { preset: headless-release, name: clang-tidy 2/3, tidy_shard: 2, shards: 3 }
           - { preset: headless-release, name: clang-tidy 3/3, tidy_shard: 3, shards: 3 }
@@ -572,26 +568,24 @@ jobs:
     env:
       # The clang-tidy shard (1 to SHARDS) of a clang-tidy job, empty otherwise.
       TIDY_SHARD: ${{ matrix.tidy_shard }}
-      # Each test job runs a part of the tests, split by CTest number: `tests 1/3` runs tests 1, 4, 7, ..., `tests 2/3`
-      # runs 2, 5, 8, .... Tests run under the sanitizers 3 to 10 times slower, so those presets use more parts; ASan,
-      # the slowest, splits them 6 ways so that its shards are not the last jobs of the merge queue run. Tests tagged
-      # [slow] (5 to 15 minutes each under ASan) are dealt to the shards in turn instead, so that no shard gets several
-      # of them. Tests tagged [review_movie] all run in `tests 1/N`, the job that encodes their frames into movies.
+      # Tests run under the sanitizers 3 to 10 times slower, so those presets split them by CTest number: `tests 1/3`
+      # runs tests 1, 4, 7, ..., `tests 2/3` runs 2, 5, 8, .... ASan, the slowest, splits them 6 ways so that its shards
+      # are not the last jobs of the merge queue run. Tests tagged [slow] (5 to 15 minutes each under ASan) are dealt
+      # to the shards in turn instead, so that no shard gets several of them.
       TEST_SHARD: ${{ matrix.test_shard }}
       SHARDS: ${{ matrix.shards }}
-      # Build cache entry of this job (see the Windows job); the test shards of a preset share one.
+      # Build cache entry of this job (see the Windows job); the test shards of a sanitizer preset share one.
       CACHE_PREFIX: ${{ matrix.tidy_shard && format('tidy-cache-linux-{0}-{1}', matrix.preset, matrix.tidy_shard) || format('build-cache-linux-{0}', matrix.preset) }}
       # headless-sanitize-* are queue-only: pull requests skip their build (see Queue-only jobs at the top).
       # A main push builds and saves the caches without testing (see the Windows job), so the test shards of a
-      # preset after the first, which save nothing, skip it.
+      # sanitizer preset after the first, which save nothing, skip it.
       RUN_BUILD: ${{ needs.changes.outputs.code != 'false' && (github.event_name != 'pull_request' || !startsWith(matrix.preset, 'headless-sanitize')) && !(github.event_name == 'push' && matrix.test_shard > 1) }}
       RUN_TESTS: ${{ github.event_name != 'push' }}
       # Lavapipe (mesa-vulkan-drivers) provides a software Vulkan 1.3 ICD, so GPU tests must run here: a GPU
       # test that cannot initialize fails instead of being skipped (tests/support/TestGpu.h).
       PLANA_REQUIRE_GPU: '1'
-      # Visual tests save the frames they compare here (tests/support/TestGpu.h SaveTestImage); uploaded below for review
-      # and merged into one `test-images` artifact by linux-result. Set only in the jobs that upload them: tests that
-      # only render review frames skip when it is unset.
+      # Visual tests save the frames they compare here (tests/support/TestGpu.h SaveTestImage); uploaded below for review.
+      # Set only in the job that uploads them: tests that only render review frames skip when it is unset.
       PLANA_TEST_IMAGE_DIR: ${{ matrix.preset == 'headless-release' && format('{0}/scratch/test-images', github.workspace) || '' }}
       # Review movies (tests tagged [review_movie]) are rendered here when `changes` asks for them; encoded and
       # uploaded below.
@@ -603,7 +597,7 @@ jobs:
       PLANA_MOTION_MATCHING_QUALITY: ${{ !startsWith(matrix.preset, 'headless-sanitize') && needs.changes.outputs.review_movies == 'true' && '1' || '' }}
       # Tests tagged [perf] still run alone (tests/CMakeLists.txt).
       CTEST_PARALLEL_LEVEL: '4'
-      # headless-debug is built with gcov instrumentation for the changed-line coverage check (linux-coverage).
+      # headless-debug is built with gcov instrumentation for the changed-line coverage check below.
       PLANA_ENABLE_COVERAGE: ${{ matrix.preset == 'headless-debug' && 'ON' || 'OFF' }}
     steps:
       - name: Skip build (docs-only change or queue-only preset)
@@ -686,7 +680,7 @@ jobs:
 
       # All presets install the same packages; headless-debug saves the entry.
       - name: Save apt package downloads
-        if: ${{ !cancelled() && env.RUN_BUILD == 'true' && (github.event_name == 'push' || github.event_name == 'schedule') && matrix.preset == 'headless-debug' && matrix.test_shard == 1 && steps.apt-cache.outputs.cache-hit != 'true' }}
+        if: ${{ !cancelled() && env.RUN_BUILD == 'true' && (github.event_name == 'push' || github.event_name == 'schedule') && matrix.preset == 'headless-debug' && matrix.name == 'build' && steps.apt-cache.outputs.cache-hit != 'true' }}
         continue-on-error: true
         uses: actions/cache/save@v6
         with:
@@ -777,7 +771,7 @@ jobs:
         run: sudo sysctl vm.mmap_rnd_bits=28
 
       # The steps of `cmake --workflow --preset <preset>`, without clang-tidy (the clang-tidy jobs run it) and with this
-      # job's part of the tests.
+      # job's half of the tests on a sanitizer preset.
       - name: Configure, Build, and Test
         if: env.RUN_BUILD == 'true' && env.TIDY_SHARD == ''
         env:
@@ -787,14 +781,13 @@ jobs:
           cmake --build --preset "$PRESET"
           if [ "$RUN_TESTS" != true ]; then
             echo "Main push: the merge queue run tested this commit; building for the caches only."
+          elif [ -z "$TEST_SHARD" ]; then
+            ctest --preset "$PRESET"
           else
             numbers() { ctest --preset "$PRESET" -N "$@" | sed -n 's/^ *Test *#\([0-9]*\):.*/\1/p'; }
             mine=$({
-              numbers -LE '^(slow|review_movie)$' | awk -v s="$TEST_SHARD" -v n="$SHARDS" '$1 % n == s % n'
-              numbers -L '^slow$' -LE '^review_movie$' | awk -v s="$TEST_SHARD" -v n="$SHARDS" '(NR - 1) % n == s - 1'
-              if [ "$TEST_SHARD" = 1 ]; then
-                numbers -L '^review_movie$'
-              fi
+              numbers -LE '^slow$' | awk -v s="$TEST_SHARD" -v n="$SHARDS" '$1 % n == s % n'
+              numbers -L '^slow$' | awk -v s="$TEST_SHARD" -v n="$SHARDS" '(NR - 1) % n == s - 1'
             } | paste -sd, -)
             ctest --preset "$PRESET" -I "0,0,0,$mine"
           fi
@@ -805,7 +798,7 @@ jobs:
       # are cooked by that build's plana and drawn once (--render) from the cooked SPIR-V, then again from the game's
       # package (plana_cooker --package).
       - name: Build and run the shipping games
-        if: env.RUN_BUILD == 'true' && matrix.preset == 'headless-release' && matrix.test_shard == 1
+        if: env.RUN_BUILD == 'true' && matrix.preset == 'headless-release' && matrix.name == 'build'
         run: |
           cmake --preset headless-shipping -DPLANA_CLANG_TIDY_ON_COMPILE=OFF
           cmake --build --preset headless-shipping
@@ -835,7 +828,7 @@ jobs:
       # 15 s video of each run's end. Nightly and manual runs only: rendering the videos on Lavapipe takes minutes.
       - name: AI playtests
         id: playtests
-        if: env.RUN_BUILD == 'true' && matrix.preset == 'headless-release' && matrix.test_shard == 1 && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+        if: env.RUN_BUILD == 'true' && matrix.preset == 'headless-release' && matrix.name == 'build' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
         run: |
           python3 -B scripts/ci/playtests.py --bin build/headless-release/bin --output scratch/playtests \
             --runs 3 --video-sec 15 --summary "$GITHUB_STEP_SUMMARY"
@@ -859,21 +852,23 @@ jobs:
           # shellcheck disable=SC2086 # one target per line
           cmake --build --preset "$PRESET" --target $objects
 
-      # The line counts of this shard's tests, merged with the other shard's by linux-coverage (pull requests and the
-      # nightly run).
-      - name: Coverage counts
-        if: env.RUN_BUILD == 'true' && matrix.preset == 'headless-debug' && matrix.test_shard && (github.event_name == 'pull_request' || github.event_name == 'schedule')
-        run: bash scripts/ci/coverage.sh counts build/headless-debug "scratch/coverage/counts-${TEST_SHARD}.json"
+      # AGENTS.md rule tests-with-every-change: the tests must run at least 80% of the engine/tools/games lines a
+      # pull request changes. The job summary lists the lines they miss.
+      # Whole-engine coverage numbers (report only) on pull requests and the nightly run, and on a pull request the
+      # changed-line check that fails below 80%. The daily quality report reads the nightly run's engine-coverage
+      # artifact.
+      - name: Coverage
+        if: env.RUN_BUILD == 'true' && matrix.preset == 'headless-debug' && matrix.name == 'build' && (github.event_name == 'pull_request' || github.event_name == 'schedule')
+        run: bash scripts/ci/coverage.sh build/headless-debug ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
 
-      - name: Upload coverage counts
-        if: env.RUN_BUILD == 'true' && matrix.preset == 'headless-debug' && matrix.test_shard && (github.event_name == 'pull_request' || github.event_name == 'schedule')
+      - name: Upload engine coverage numbers
+        if: ${{ !cancelled() && env.RUN_BUILD == 'true' && matrix.preset == 'headless-debug' && matrix.name == 'build' && (github.event_name == 'pull_request' || github.event_name == 'schedule') }}
         uses: actions/upload-artifact@v7
         with:
-          name: coverage-counts-${{ matrix.test_shard }}
-          overwrite: true # a re-run of the job replaces its first attempt's upload
-          path: scratch/coverage/counts-${{ matrix.test_shard }}.json
-          if-no-files-found: error
-          retention-days: 1
+          name: engine-coverage
+          path: build/headless-debug/coverage/engine_coverage.json
+          if-no-files-found: ignore
+          retention-days: 30
 
       - name: Build cache statistics
         if: ${{ !cancelled() && env.RUN_BUILD == 'true' }}
@@ -881,11 +876,10 @@ jobs:
 
       # Lets a reviewer without a GPU PC see what the visual tests rendered (before/after images of a render change).
       - name: Upload test images
-        if: ${{ !cancelled() && env.RUN_BUILD == 'true' && matrix.preset == 'headless-release' && matrix.test_shard }}
+        if: ${{ !cancelled() && env.RUN_BUILD == 'true' && matrix.preset == 'headless-release' && matrix.name == 'build' }}
         uses: actions/upload-artifact@v7
         with:
-          name: test-images-${{ matrix.test_shard }}
-          overwrite: true # a re-run of the job replaces its first attempt's upload
+          name: test-images
           path: scratch/test-images/
           if-no-files-found: ignore
           retention-days: 7
@@ -894,7 +888,7 @@ jobs:
       # CheckGoldenImage). The log carries each as base64 lines (GOLDEN64 <name>.png <chunk>) so a machine that
       # cannot download artifacts can commit the Lavapipe frame as the new golden.
       - name: Print missing goldens
-        if: ${{ !cancelled() && env.RUN_BUILD == 'true' && matrix.preset == 'headless-release' && matrix.test_shard }}
+        if: ${{ !cancelled() && env.RUN_BUILD == 'true' && matrix.preset == 'headless-release' && matrix.name == 'build' }}
         run: |
           shopt -s nullglob
           for frame in scratch/test-images/missing_golden_*.png; do
@@ -910,7 +904,7 @@ jobs:
       # (REVIEW_MOVIE64 <name> <chunk>) for machines that cannot download artifacts.
       - name: Encode review movies
         id: review-movies
-        if: ${{ !cancelled() && env.RUN_BUILD == 'true' && matrix.test_shard == 1 && env.PLANA_REVIEW_MOVIE_DIR != '' }}
+        if: ${{ !cancelled() && env.RUN_BUILD == 'true' && matrix.name == 'build' && env.PLANA_REVIEW_MOVIE_DIR != '' }}
         run: |
           root="$PLANA_REVIEW_MOVIE_DIR"
           if [ ! -d "$root" ]; then
@@ -977,70 +971,6 @@ jobs:
           path: ~/.cache/vcpkg/archives
           key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
 
-  # AGENTS.md rule tests-with-every-change: the tests must run at least 80% of the engine/tools/games lines a pull
-  # request changes. The job summary lists the lines they miss. Merges the line counts of the two headless-debug test
-  # shards: the whole-engine coverage numbers (report only) on pull requests and the nightly run, and on a pull request
-  # the changed-line check that fails below 80%. The daily quality report reads the nightly run's engine-coverage
-  # artifact. Named under headless-debug so that its required check "Linux (headless-debug)" counts this job too; on
-  # other events and docs-only changes its steps skip and it succeeds.
-  linux-coverage:
-    name: Linux (headless-debug) coverage
-    needs: [changes, linux-headless]
-    if: ${{ !cancelled() }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    permissions:
-      contents: read
-    env:
-      RUN_COVERAGE: ${{ needs.changes.outputs.code != 'false' && (github.event_name == 'pull_request' || github.event_name == 'schedule') }}
-    steps:
-      - name: Skip coverage
-        if: env.RUN_COVERAGE != 'true'
-        run: echo "Coverage is measured on pull requests and the nightly run that change code."
-
-      - name: Checkout repository
-        if: env.RUN_COVERAGE == 'true'
-        uses: actions/checkout@v7
-        with:
-          # A pull request checks out its merge commit; its first parent (HEAD^1) is the base the check compares against.
-          fetch-depth: 2
-
-      - name: Set up Python
-        if: env.RUN_COVERAGE == 'true'
-        uses: actions/setup-python@v7
-        with:
-          python-version: '3.12'
-
-      - name: Download coverage counts
-        if: env.RUN_COVERAGE == 'true'
-        uses: actions/download-artifact@v8
-        with:
-          pattern: coverage-counts-*
-          path: scratch/coverage
-          merge-multiple: true
-
-      - name: Coverage
-        if: env.RUN_COVERAGE == 'true'
-        env:
-          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
-        run: |
-          shopt -s nullglob
-          counts=(scratch/coverage/counts-*.json)
-          if [ "${#counts[@]}" -ne 2 ]; then
-            echo "::error::Expected the line counts of both headless-debug test shards, found ${#counts[@]}."
-            exit 1
-          fi
-          bash scripts/ci/coverage.sh report scratch/coverage/report "$BASE" "${counts[@]}"
-
-      - name: Upload engine coverage numbers
-        if: ${{ !cancelled() && env.RUN_COVERAGE == 'true' }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: engine-coverage
-          path: scratch/coverage/report/engine_coverage.json
-          if-no-files-found: ignore
-          retention-days: 30
-
   # Report each preset's jobs under the preset's own name, the required checks "Windows (<preset>)" and
   # "Linux (<preset>)". GitHub gives a matrix job one joint result, so each check reads the results of its own
   # preset's jobs from this run (scripts/ci/preset_result.sh): a failing headless-debug job no longer marks the
@@ -1070,7 +1000,7 @@ jobs:
 
   linux-result:
     name: Linux (${{ matrix.preset }})
-    needs: [linux-headless, linux-coverage]
+    needs: linux-headless
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -1083,16 +1013,6 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
-      # The two headless-release test shards upload their frames separately; one `test-images` artifact holds both.
-      - name: Merge test images
-        if: matrix.preset == 'headless-release'
-        continue-on-error: true # a docs-only change renders none
-        uses: actions/upload-artifact/merge@v7
-        with:
-          name: test-images
-          pattern: test-images-*
-          delete-merged: true
-          retention-days: 7
       - name: Result of the Linux jobs
         env:
           GH_TOKEN: ${{ github.token }}
