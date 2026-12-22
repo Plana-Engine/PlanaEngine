@@ -440,6 +440,18 @@ struct PhysicsWorld::ImplState {
 
 [[nodiscard]] SurfaceType ExtractMaterialSurface(const JPH::PhysicsMaterial* Material) noexcept;
 
+// The Jolt settings of a body made for a Collider entity: the same when it is first made and when a snapshot restore
+// makes it again with its old Jolt id.
+[[nodiscard]] JPH::BodyCreationSettings MakeStandaloneBodySettings(
+    const JPH::RefConst<JPH::Shape>& Shape,
+    world::EntityId Entity,
+    const core::WorldPosition64& Position,
+    const core::Quat& Rotation,
+    const AppliedBodySettings& Applied,
+    u8 LayerIndex,
+    bool IsSensor
+);
+
 void DestroyTrackedCharacter(JoltSimulationState& Sim, world::EntityId Entity);
 void DestroyAllTrackedCharacters(JoltSimulationState& Sim);
 using CharacterSourceWorld = world::SystemWorld<
