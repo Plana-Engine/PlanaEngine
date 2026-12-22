@@ -1,14 +1,3 @@
-// Realtime probe GI, steps 2 to 4: blend this frame's rays (ProbeGiTrace.slang) into the probes they were traced
-// from, then move probes out of walls.
-//
-// 2. BlendIrradianceMain: one group per probe, one thread per irradiance texel. Each texel averages the rays'
-//    radiance weighted by the cosine to its direction and keeps HistoryWeight of its old value, less when the light
-//    changed a lot (a light switched off fades out in a fraction of a second).
-// 3. BlendDistanceMain: the same for the distance texels, with a sharp cosine lobe, storing mean and mean^2.
-// 4. RelocateMain: one thread per probe. A probe most of whose rays hit back faces sits inside a wall: it moves
-//    toward the nearest back face and stays off (state w = 0) until a later trace finds it outside. A probe too
-//    close to a front face moves away from it. Offsets stay within 0.45 probe spacings of the grid point.
-
 import PbrCommon;
 
 [[vk::binding(1, 0)]] StructuredBuffer<GpuSceneGlobals> SceneGlobalsBuffers[];

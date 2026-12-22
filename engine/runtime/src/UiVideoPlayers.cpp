@@ -23,7 +23,6 @@ struct UiVideoPlayers::Player {
     std::unique_ptr<video::VideoClip> Clip;
     std::unique_ptr<video::VideoDecoder> Decoder;
     audio::AudioStreamHandle Sound{};
-    // Luma, chroma blue, chroma red.
     std::array<u32, 3> Planes{core::UiNoTexture, core::UiNoTexture, core::UiNoTexture};
     u64 LastCursorFrames = 0;
     bool HasUploaded = false;

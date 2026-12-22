@@ -86,16 +86,9 @@ struct CompiledShaderBlob {
 };
 
 struct ShaderCompilerConfig {
-    // Folder that keeps compiled shaders (SPIR-V and reflection) between runs, one file per module, entry point and
-    // stage. A kept result is used only while every source file its compile read (the module and each file it
-    // imports or includes) has the same contents and the Slang build is the same, so it never differs from a fresh
-    // compile. Empty: every Compile runs Slang.
     std::filesystem::path CacheDirectory;
 };
 
-// Slang -> SPIR-V shader compiler & reflection extractor. Development builds only: PLANA_SHIPPING builds read the
-// SPIR-V render::CookShaders wrote and do not build or link this compiler.
-// Slang SDK headers are strictly isolated inside ShaderCompiler.cpp.
 class ShaderCompiler {
 public:
     ShaderCompiler();

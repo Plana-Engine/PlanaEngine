@@ -1,11 +1,7 @@
-// Applies the screen shift that Distortion particle sprites added to the refraction target (Particles.slang output 2):
-// each pixel of the HDR color is read again from its shifted place (shift in view heights). Runs once after every
-// transparent pass, into a second HDR target that TAA reads instead, only on frames with a Distortion emitter.
-
 struct ParticleRefractionPushConstants {
     uint HdrTextureBindless;
     uint ShiftTextureBindless;
-    float2 AspectScale; // view height / width, 1
+    float2 AspectScale;
 };
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];

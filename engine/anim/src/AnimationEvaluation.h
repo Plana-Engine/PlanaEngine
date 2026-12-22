@@ -1,13 +1,5 @@
 #pragma once
 
-// Internal to plana_anim: the per-entity evaluation state and work item AnimationEngine hands to its workers, and the
-// pose steps the evaluation files share. A tick runs the AnimationStage systems in order (AnimationEngine.h); the
-// per-character steps of each stage are the Run*Stage functions (PoseEvaluation.cpp):
-//   PoseSampling.cpp    clip sampling, bind pose, joint-space helpers
-//   LocomotionPose.cpp  AnimationGraph base pose: blend space, motion matching, turn-around, state clips
-//   PoseAdjustment.cpp  root motion, upper-body layer, locomotion adjustments, look-at and hand IK
-//   PoseEvaluation.cpp  the stages' per-entity steps: state transition, pose, adjustments, SpringBone, morphs
-
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -142,7 +134,6 @@ struct EntityAnimationCache {
     asset::SkeletonAssetPtr SpringRigSkeleton;
     u32 SpringRigMaxJoints = 0;
 
-    // Last MMD rig evaluation (append bones + IK) of a PMX-converted skeleton.
     MmdSolveStats MmdStats{};
 };
 
@@ -248,9 +239,6 @@ struct EvaluationWorkItem {
     return Run.BasePoses.empty() ? MeshRun.LocalPoses : Run.BasePoses;
 }
 
-// This worker thread's scratch (defined in PoseSampling.cpp). Functions, not extern thread_local variables: a
-// thread_local shared across translation units goes through compiler-generated TLS wrappers that UBSan reports as
-// null member access.
 [[nodiscard]] AnimationWorkerScratch& WorkerScratch() noexcept;
 [[nodiscard]] MmdSolveScratch& MmdWorkerScratch() noexcept;
 [[nodiscard]] std::vector<u8>& MmdIkEnabledScratch() noexcept;
@@ -388,13 +376,6 @@ void ApplyLocomotionAdjustments(EvaluationWorkItem& Item);
 
 void ApplyLookAtAndHandIk(EvaluationWorkItem& Item);
 
-// One entity's part of each stage after the prepare stage, on a worker thread (AnimationStage):
-// state: clocks, state machine (target state -> active state, transition snapshot), turn-around;
-// trajectory, motion_matching: PredictLocomotionTrajectory, SearchMotionMatching;
-// pose: the base pose (clip, graph or motion matching, root motion, transition, upper-body layer, MMD rig);
-// adjust: locomotion adjustments, look-at and hand IK;
-// spring_bone: joint matrices (when adjust did not run), SpringBone;
-// finish: joint matrices (when neither ran), morphs and expressions.
 void RunStateStage(EvaluationWorkItem& Item);
 void RunPoseStage(EvaluationWorkItem& Item);
 void RunAdjustStage(EvaluationWorkItem& Item);

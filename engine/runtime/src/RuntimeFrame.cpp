@@ -1,5 +1,3 @@
-// One rendered frame (Runtime::StepFrame) in its parts: frame clock, input, the fixed ticks, render interpolation,
-// render, frame stats.
 #include <algorithm>
 #include <array>
 #include <chrono>
@@ -171,7 +169,6 @@ std::optional<FrameContext> Runtime::BeginFrame(const FrameClock& Clock, StageTi
         return std::nullopt;
     }
 
-    // Throttle CPU spin when SDL window is minimized (0x0 pixel extent).
     if (Self->Config.Mode == RuntimeMode::Window &&
         (Self->PlatformLayer.GetWindowWidth() == 0 || Self->PlatformLayer.GetWindowHeight() == 0)) {
         std::this_thread::sleep_for(std::chrono::milliseconds(8));
@@ -435,7 +432,7 @@ void Runtime::PublishTickResources(
     gameplay::PlayerInputs TickPlayerInputs = std::exchange(Self->SubmittedPlayerInputs, gameplay::PlayerInputs{});
     TickPlayerInputs.Slots[0] = std::move(TickInput);
     if (SequenceLocksPlayerInput(Self->ActiveWorld, Self->Sequences)) {
-        TickPlayerInputs = gameplay::PlayerInputs{};  // A cutscene with lock_player_input runs (SequenceFormat.h).
+        TickPlayerInputs = gameplay::PlayerInputs{};
     }
     Self->ActiveWorld.SetResource(std::move(TickPlayerInputs));
     Self->ActiveWorld.SetResource(

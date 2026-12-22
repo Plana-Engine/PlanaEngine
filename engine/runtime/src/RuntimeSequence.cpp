@@ -1,12 +1,3 @@
-// Sequence playback (`runtime.sequences`, AddSequenceSystems; the stage table runs it before anim.prepare). The file
-// format is plana/runtime/SequenceFormat.h, the component and request plana/world/SequencePlayer.h.
-//
-// Time is never accumulated: while playing, TimeSec = anchor time + (AudioClock.Frames - anchor frames) / rate,
-// where the anchor is taken at play / seek. The audio.update system has already mixed this tick's frames, so the
-// clock (and TimeSec) is the end of the current tick, which is the instant the pose / camera are evaluated for.
-// A seek re-anchors, moves the music streams, sends the performers' drive as a cut (SpringBone restarts) and marks a
-// camera cut, so the result at a time never depends on where playback was before.
-
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -220,7 +211,6 @@ struct SequenceTick {
     bool Applied = false;
 };
 
-// What the systems below share for one player this tick.
 struct PlayerTick {
     SequenceWorld& World;
     const world::SequencePlayerComponent& Player;
@@ -277,7 +267,6 @@ void GiveBackViewCamera(WorldType& World, SequencePlayerCache& Cache) {
     Cache.ViewCamera = {};
 }
 
-// Takes the file (again after a path change or a live reload) and starts each track's cache fresh.
 void SyncLoadedSequence(
     const world::SequencePlayerComponent& Player,
     SequencePlayerCache& Cache,
@@ -334,7 +323,6 @@ struct SequenceLength {
     bool AudioReady = true;
 };
 
-// Loads the tracks' clips and music, and measures the sequence: the latest end of a key, clip or sound.
 [[nodiscard]] SequenceLength LoadTracks(
     SequenceWorld& World,
     const SequenceDescription& Sequence,
@@ -456,7 +444,6 @@ void SyncTrackMusic(
     }
 }
 
-// The shot's pose is in the player entity's frame (its world position and rotation, not its scale).
 void PlaceCamera(
     const PlayerTick& At,
     world::EntityId CameraEntity,
@@ -631,7 +618,7 @@ void WarnUnboundTracks(
 }
 
 void ClearSequenceLightKeys(SequenceWorld& World) {
-    World.Each<world::DirectionalLightRuntimeComponent>([](world::EntityId /*Entity*/,
+    World.Each<world::DirectionalLightRuntimeComponent>([](world::EntityId,
                                                            world::DirectionalLightRuntimeComponent& Light) {
         Light.ColorKeyed = false;
         Light.RotationKeyed = false;
@@ -659,7 +646,7 @@ void StepPlayer(
         return;
     }
     if (!Play.has_value() && Player.PlayOnStart && !Run.Started) {
-        Run.Started = true;  // From the time it holds (0 when new), without a seek's cut.
+        Run.Started = true;
         Run.Playing = true;
         WarnUnboundTracks(World, Player, *Loaded);
     }
@@ -705,9 +692,7 @@ void StepSequences(SequenceWorld& World) {
     ClearSequenceLightKeys(World);
     std::vector<world::EntityId> PlayerEntities;
     World.Each<world::SequencePlayerComponent, world::SequencePlayerRuntimeComponent>(
-        [&](world::EntityId Entity,
-            const world::SequencePlayerComponent& /*Player*/,
-            world::SequencePlayerRuntimeComponent& /*Run*/) {
+        [&](world::EntityId Entity, const world::SequencePlayerComponent&, world::SequencePlayerRuntimeComponent&) {
             PlayerEntities.push_back(Entity);
         }
     );
@@ -761,7 +746,7 @@ bool SequenceService::LoadsAssetsSync() const noexcept {
 bool SequenceLocksPlayerInput(const world::World& SourceWorld, SequenceService& Sequences) {
     bool Locked = false;
     SourceWorld.Each<world::SequencePlayerComponent, world::SequencePlayerRuntimeComponent>(
-        [&](world::EntityId /*Entity*/,
+        [&](world::EntityId,
             const world::SequencePlayerComponent& Player,
             const world::SequencePlayerRuntimeComponent& Run) {
             if (Locked || !Run.IsRunning() || !Player.Sequence.IsSet()) {

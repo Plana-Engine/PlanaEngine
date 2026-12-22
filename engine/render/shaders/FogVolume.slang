@@ -1,8 +1,3 @@
-// The integrated volumetric fog (Volumetrics.slang): its parameters and reads of the froxel buffers, shared by the
-// fog apply pass and the transparent surfaces and particles drawn after it (which fog themselves at their own depth).
-//
-// Textually included after a `StructuredBuffer<float4> FroxelReadBuffers[]` declaration.
-
 struct GpuFogParams {
     float4x4 ViewToCameraRelative;
     float4x4 PreviousViewProjFromCurrent;
@@ -10,22 +5,21 @@ struct GpuFogParams {
     uint GridY;
     uint GridZ;
     uint TilePixels;
-    float4 DepthParams;      // near, far, log(far / near), 1 / log(far / near)
-    float4 AlbedoAndDensity; // scattering albedo rgb, uniform extinction per meter
-    float4 HeightFog;        // density, camera-relative base y, falloff, anisotropy g
-    float4 LightScales;      // sun scale, local light scale, temporal blend, history valid (0 / 1)
-    float4 AmbientAndJitter; // ambient in-scatter radiance rgb, slice jitter [0, 1)
+    float4 DepthParams;
+    float4 AlbedoAndDensity;
+    float4 HeightFog;
+    float4 LightScales;
+    float4 AmbientAndJitter;
     uint BeamCount;
     uint BeamSteps;
     uint FrameIndex;
-    uint Flags; // bits 0..1: beam method, bit 2: XY jitter
+    uint Flags;
     float HistoryClampScale;
-    uint BeamShadowSegments; // shadowed pieces along the ray through an analytic beam, and the shadow tests of each
+    uint BeamShadowSegments;
     uint BeamShadowTaps;
     uint Reserved0;
     uint4 BeamLightIndices[16];
 };
-
 
 uint FroxelIndex(GpuFogParams Fog, uint X, uint Y, uint Z) {
     return (Z * Fog.GridY + Y) * Fog.GridX + X;

@@ -1,9 +1,3 @@
-// Clustered projected decals for the PBR and Toon shading paths.
-//
-// Textually included by PbrLit.slang after LocalLighting.slang (cluster lookup) and its Bindless resource
-// declarations (DecalBuffers, ClusterUintBuffers). Every entry point checks Globals.DecalCount first, so a scene
-// without decals runs none of this code.
-
 struct DecalBlend {
     float3 Color;
     float Coverage;

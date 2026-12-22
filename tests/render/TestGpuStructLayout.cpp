@@ -84,6 +84,7 @@ TEST_CASE("Slang GPU struct layouts match their C++ mirrors field by field", "[r
     using plana::render::GpuLocalShadow;
     using plana::render::GpuMaterialData;
     using plana::render::GpuOcclusionCullParams;
+    using plana::render::GpuParticleEmitter;
     using plana::render::GpuReflectionProbe;
     using plana::render::GpuSceneGlobals;
 
@@ -99,6 +100,9 @@ TEST_CASE("Slang GPU struct layouts match their C++ mirrors field by field", "[r
 
     const char* ProbeSource = R"(
         import PbrCommon;
+        #include "ParticleTypes.slang"
+
+        [[vk::binding(1, 0)]] StructuredBuffer<GpuParticleEmitter> ParticleEmitterBuffers[];
 
         [[vk::binding(1, 0)]] StructuredBuffer<GpuSceneGlobals> SceneGlobalsBuffers[];
         [[vk::binding(1, 0)]] StructuredBuffer<GpuInstanceData> InstanceBuffers[];
@@ -122,7 +126,7 @@ TEST_CASE("Slang GPU struct layouts match their C++ mirrors field by field", "[r
                     DecalBuffers[0][Tid.x].Params.x +
                     ReflectionProbeBuffers[0][Tid.x].CenterAndBlendDistance.x +
                     OcclusionCullParamsBuffers[0][Tid.x].DepthSize.x +
-                    GiVolumeLayoutBuffers[0][Tid.x].Origin.x
+                    GiVolumeLayoutBuffers[0][Tid.x].Origin.x + ParticleEmitterBuffers[0][Tid.x].Acceleration.x
             );
         }
     )";
@@ -377,6 +381,53 @@ TEST_CASE("Slang GPU struct layouts match their C++ mirrors field by field", "[r
             PLANA_CPP_FIELD(GpuOcclusionCullParams, DepthPyramidBaseSize),
             PLANA_CPP_FIELD(GpuOcclusionCullParams, Slots),
             PLANA_CPP_FIELD(GpuOcclusionCullParams, DepthPyramidLevelOffsets),
+        }
+    );
+
+    RequireSameLayout(
+        Reflection,
+        "ParticleEmitterBuffers",
+        sizeof(GpuParticleEmitter),
+        {
+            PLANA_CPP_FIELD(GpuParticleEmitter, AnchorAndDrag),
+            PLANA_CPP_FIELD(GpuParticleEmitter, SpawnOffsetAndRadius),
+            PLANA_CPP_FIELD(GpuParticleEmitter, AxisAndConeAngle),
+            PLANA_CPP_FIELD(GpuParticleEmitter, SpeedAndLifetime),
+            PLANA_CPP_FIELD(GpuParticleEmitter, SizeAndEmissive),
+            PLANA_CPP_FIELD(GpuParticleEmitter, ColorMin),
+            PLANA_CPP_FIELD(GpuParticleEmitter, ColorMax),
+            PLANA_CPP_FIELD(GpuParticleEmitter, Acceleration),
+            PLANA_CPP_FIELD(GpuParticleEmitter, SlotOffset),
+            PLANA_CPP_FIELD(GpuParticleEmitter, Capacity),
+            PLANA_CPP_FIELD(GpuParticleEmitter, SpawnCursor),
+            PLANA_CPP_FIELD(GpuParticleEmitter, SpawnCount),
+            PLANA_CPP_FIELD(GpuParticleEmitter, SpawnSeed),
+            PLANA_CPP_FIELD(GpuParticleEmitter, SizeKeyCount),
+            PLANA_CPP_FIELD(GpuParticleEmitter, ColorKeyCount),
+            PLANA_CPP_FIELD(GpuParticleEmitter, Flags),
+            PLANA_CPP_FIELD(GpuParticleEmitter, SizeKeys),
+            PLANA_CPP_FIELD(GpuParticleEmitter, ColorKeyLifeFractions),
+            PLANA_CPP_FIELD(GpuParticleEmitter, ColorKeys),
+            PLANA_CPP_FIELD(GpuParticleEmitter, Rotation),
+            PLANA_CPP_FIELD(GpuParticleEmitter, Flipbook),
+            PLANA_CPP_FIELD(GpuParticleEmitter, TextureBindless),
+            PLANA_CPP_FIELD(GpuParticleEmitter, FlipbookColumns),
+            PLANA_CPP_FIELD(GpuParticleEmitter, FlipbookRows),
+            PLANA_CPP_FIELD(GpuParticleEmitter, DrawRun),
+            PLANA_CPP_FIELD(GpuParticleEmitter, PreviousSpawnOffset),
+            PLANA_CPP_FIELD(GpuParticleEmitter, DepthCollision),
+            PLANA_CPP_FIELD(GpuParticleEmitter, FirstMeshInstance),
+            PLANA_CPP_FIELD(GpuParticleEmitter, InstancesPerParticle),
+            PLANA_CPP_FIELD(GpuParticleEmitter, Reserved0),
+            PLANA_CPP_FIELD(GpuParticleEmitter, Reserved1),
+            PLANA_CPP_FIELD(GpuParticleEmitter, DissolveMaskBindless),
+            PLANA_CPP_FIELD(GpuParticleEmitter, DistortionMaskBindless),
+            PLANA_CPP_FIELD(GpuParticleEmitter, DissolveKeyCount),
+            PLANA_CPP_FIELD(GpuParticleEmitter, AlphaMaskBindless),
+            PLANA_CPP_FIELD(GpuParticleEmitter, DissolveKeys),
+            PLANA_CPP_FIELD(GpuParticleEmitter, DissolveEdge),
+            PLANA_CPP_FIELD(GpuParticleEmitter, UvMotion),
+            PLANA_CPP_FIELD(GpuParticleEmitter, Distortion),
         }
     );
 

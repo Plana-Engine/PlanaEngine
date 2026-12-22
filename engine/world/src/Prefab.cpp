@@ -250,7 +250,7 @@ void ForEachEntityLink(const World& ComponentSource, JsonType& Components, Visit
             [&](std::string_view ComponentName,
                 std::string_view FieldKey,
                 const core::Uuid& Linked,
-                const core::Json& /*Slot*/) {
+                const core::Json&) {
                 if (LinkError.empty() && !LocalUuids.contains(Linked)) {
                     LinkError = std::format(
                         "{}: {}.{} names {}, which is not an entity of this prefab (a prefab links only its own "
@@ -380,10 +380,7 @@ core::Json MakePrefabInstanceEntities(
         ForEachEntityLink(
             ComponentSource,
             Components,
-            [&](std::string_view /*ComponentName*/,
-                std::string_view /*FieldLabel*/,
-                const core::Uuid& Linked,
-                core::Json& Slot) {
+            [&](std::string_view, std::string_view, const core::Uuid& Linked, core::Json& Slot) {
                 Slot = MakePrefabInstanceUuid(InstanceRootUuid, Template, Linked).ToString();
             }
         );

@@ -1,6 +1,3 @@
-// Prefab hot reload: a changed prefab file patches its live instances in place, field by field, so runtime state the
-// file does not mention (velocities, timers, each instance's placement) stays.
-
 #include <array>
 #include <format>
 #include <map>

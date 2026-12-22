@@ -35,7 +35,6 @@ core::GroundMoveLimits GroundMoveLimitsOf(const CharacterControllerComponent& Ch
 
 namespace {
 
-// Radius and HalfHeight come from CharacterControllerComponent, whose declared ranges keep them above Jolt's minimum.
 [[nodiscard]] JPH::RefConst<JPH::Shape> BuildFootAnchoredCapsule(JoltSimulationState& Sim, f32 Radius, f32 HalfHeight) {
     const SurfacePhysicsMaterial* CharacterMaterial =
         Sim.JoltMaterials[static_cast<usize>(SurfaceType::Character)].GetPtr();
@@ -186,10 +185,8 @@ const core::TypeDescriptor& CharacterControllerRuntimeComponent::DescribeType() 
 
 namespace {
 
-// A rounded capsule foot also touches a ledge edge on the way up, and Jolt reports that as ground. Standing needs the
-// character to not be moving away from what it touches, or it could jump again in mid-air.
 [[nodiscard]] bool IsStandingOnGround(const JPH::CharacterVirtual& Character) {
-    constexpr f32 MaxSeparationSpeedMps = 0.1f;  // Rounding noise, the same tolerance as Jolt's character sample.
+    constexpr f32 MaxSeparationSpeedMps = 0.1f;
     return Character.GetGroundState() == JPH::CharacterBase::EGroundState::OnGround &&
         Character.GetLinearVelocity().GetY() - Character.GetGroundVelocity().GetY() < MaxSeparationSpeedMps;
 }
@@ -230,11 +227,6 @@ namespace {
     return core::ToRadians(Character.MaxSlopeAngleDeg).Value;
 }
 
-// True when the character stands only on a ledge edge under the rim of its round capsule bottom, with its axis more
-// than PerchRadiusM past the edge and no ground under the axis. Jolt counts such a contact as ground (the ledge top is
-// flat), so the character would hang in the air beside the ledge; it is treated as not standing and slides off.
-// Unreal does the same with its perch radius. Steering onto the ledge keeps it standing, so the capsule can still ride
-// up onto a low ledge.
 [[nodiscard]] bool IsPerchedOnEdge(
     const JoltSimulationState& Sim,
     const JPH::CharacterVirtual& Character,
@@ -395,7 +387,7 @@ void SyncCharactersFromWorld(JoltSimulationState& Sim, CharacterSourceWorld Targ
                     (CharacterRun.State != CharacterMovementState::Ragdoll);
                 CharacterSettings.mInnerBodyShape = InitiallyActive ? InitialShape : Sim.EmptyCharacterShape;
                 CharacterSettings.mInnerBodyLayer =
-                    EncodeObjectLayer(CompiledPhysicsLayers::CharacterIndex, /*IsMoving=*/true);
+                    EncodeObjectLayer(CompiledPhysicsLayers::CharacterIndex, BroadPhaseLayers::Moving);
                 CharacterSettings.mMass = Character.CharacterMassKg;
                 CharacterSettings.mMaxStrength = Character.MaxPushStrengthN;
                 CharacterSettings.mMaxSlopeAngle = MaxSlopeAngleRad(Character);
@@ -490,7 +482,6 @@ void SyncCharactersFromWorld(JoltSimulationState& Sim, CharacterSourceWorld Targ
 
 namespace {
 
-// The character requests taken this tick, merged per entity.
 struct CharacterStepRequests {
     std::set<world::EntityId> Jumps;
     std::map<world::EntityId, CharacterRootMotionRequest> RootMotions;
@@ -513,38 +504,36 @@ struct CharacterStepRequests {
     return Requests;
 }
 
-// Moves the Jolt character to the entity's transform (something other than the character physics moved the entity).
-void SnapCharacterToTransform(CharacterStepWorld& TargetWorld, TrackedCharacterRecord& Record, bool StopMotion) {
+enum class SnapVelocity { Preserve, Clear };
+
+void SnapCharacterToTransform(CharacterStepWorld& TargetWorld, TrackedCharacterRecord& Record, SnapVelocity Velocity) {
     if (const auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Record.Entity)) {
         Record.LastPosition = Transform->Position;
         Record.LastRotation = SafeNormalizeQuat(Transform->Rotation);
         Record.Character->SetPosition(ToJoltRVec3(Record.LastPosition));
         Record.Character->SetRotation(ToJoltQuat(Record.LastRotation));
-        if (StopMotion) {
+        if (Velocity == SnapVelocity::Clear) {
             Record.Character->SetLinearVelocity(JPH::Vec3::sZero());
         }
     }
 }
 
-// Keeps a character the physics does not move this tick (ragdoll, outside control) out of the world, following its
-// transform.
 void ParkCharacter(
     CharacterStepWorld& TargetWorld,
     JoltSimulationState& Sim,
     TrackedCharacterRecord& Record,
     CharacterControllerRuntimeComponent& CharacterRun,
-    bool StopMotion
+    SnapVelocity Velocity
 ) {
     CharacterRun.HorizontalSpeedMps = 0.0f;
     CharacterRun.IsGrounded = false;
     CharacterRun.SteppingDown = false;
     SyncCharacterPresence(Sim, Record, false);
-    SnapCharacterToTransform(TargetWorld, Record, StopMotion);
+    SnapCharacterToTransform(TargetWorld, Record, Velocity);
     Record.CachedState = CharacterRun.State;
     Record.CachedGrounded = false;
 }
 
-// Counts down the get-up after a ragdoll; when it ends the character is grounded and the ragdoll inactive.
 void AdvanceRagdollRecovery(
     CharacterStepWorld& TargetWorld,
     world::EntityId Entity,
@@ -565,7 +554,6 @@ void AdvanceRagdollRecovery(
     }
 }
 
-// The move input as a world direction around the reference yaw, and its strength (0..1).
 struct CharacterMoveDirection {
     core::Vec3 Direction{0.0f, 0.0f, 0.0f};
     f32 ClampedMagnitude = 0.0f;
@@ -591,7 +579,6 @@ struct CharacterMoveDirection {
     return Move;
 }
 
-// Runs a jump press through the take-off delay (a press on the ground waits for it) into the jump buffer.
 void UpdateJumpTimers(
     CharacterControllerRuntimeComponent& CharacterRun,
     const CharacterControllerComponent& Tuning,
@@ -620,7 +607,6 @@ void UpdateJumpTimers(
     }
 }
 
-// Swaps to the crouching or standing capsule when the wish changed and the new shape fits.
 void UpdateCrouchShape(
     JoltSimulationState& Sim,
     TrackedCharacterRecord& Record,
@@ -648,7 +634,6 @@ void UpdateCrouchShape(
     }
 }
 
-// Applies a root-motion turn to the character and returns the root-motion move as a horizontal velocity.
 [[nodiscard]] core::Vec3 ApplyRootMotion(
     TrackedCharacterRecord& Record,
     const CharacterRootMotionRequest& Motion,
@@ -662,8 +647,6 @@ void UpdateCrouchShape(
     return core::Vec3{Motion.WorldDeltaM.x / DeltaSec, 0.0f, Motion.WorldDeltaM.z / DeltaSec};
 }
 
-// Accelerates the velocity relative to the ground toward the desired one: traction-scaled ground limits on ground,
-// air control in the air.
 [[nodiscard]] core::Vec3 AccelerateRelativeHorizontal(
     const PhysicsWorld::ImplState& State,
     const CharacterControllerComponent& Tuning,
@@ -696,7 +679,6 @@ void UpdateCrouchShape(
     return core::Vec3{Planar.x, 0.0f, Planar.y};
 }
 
-// Turns the character toward the move direction at its turn speed, or following the animation's turn when it has one.
 void TurnTowardMove(
     TrackedCharacterRecord& Record,
     const CharacterControllerComponent& Tuning,
@@ -715,7 +697,6 @@ void TurnTowardMove(
     Record.Character->SetRotation(ToJoltQuat(Record.LastRotation));
 }
 
-// Writes the solved velocity, blocked velocity, ground and movement state back to the runtime component.
 void StoreCharacterStepResults(
     TrackedCharacterRecord& Record,
     CharacterControllerRuntimeComponent& CharacterRun,
@@ -754,7 +735,6 @@ void StoreCharacterStepResults(
     Record.CachedGrounded = CharacterRun.IsGrounded;
 }
 
-// Whether ground lies at most StickToFloorStepDownM below the character's feet.
 [[nodiscard]] bool HasGroundWithinStepDown(
     const JoltSimulationState& Sim,
     const TrackedCharacterRecord& Record,
@@ -762,7 +742,7 @@ void StoreCharacterStepResults(
     const JPH::ObjectLayerFilter& ObjectFilter,
     const JPH::BodyFilter& BodyFilter
 ) {
-    constexpr f32 UpMarginM = 0.10f;  // Starts just above the feet, so ground at their height still counts.
+    constexpr f32 UpMarginM = 0.10f;
     const JPH::RRayCast Ray(
         ToJoltRVec3(Record.LastPosition) + JPH::Vec3(0.0f, UpMarginM, 0.0f),
         JPH::Vec3(0.0f, -(UpMarginM + Tuning.StickToFloorStepDownM), 0.0f)
@@ -772,7 +752,6 @@ void StoreCharacterStepResults(
         .CastRay(Ray, Hit, JPH::BroadPhaseLayerFilter{}, ObjectFilter, BodyFilter);
 }
 
-// One tick of a character the physics moves: input, jump and crouch, velocity, the Jolt move, facing and results.
 void MoveCharacter(
     PhysicsWorld::ImplState& State,
     JoltSimulationState& Sim,
@@ -907,7 +886,7 @@ void MoveCharacter(
 }  // namespace
 
 void StepCharacters(
-    PhysicsWorld& /*Physics*/,
+    PhysicsWorld&,
     PhysicsWorld::ImplState& State,
     JoltSimulationState& Sim,
     CharacterStepWorld TargetWorld,
@@ -929,25 +908,23 @@ void StepCharacters(
             continue;
         }
 
-        // An active Jolt ragdoll owns the entity's collision and transform; keep the CharacterVirtual dormant.
         if (CharacterRun->State == CharacterMovementState::Ragdoll) {
-            ParkCharacter(TargetWorld, Sim, Record, *CharacterRun, /*StopMotion=*/false);
+            ParkCharacter(TargetWorld, Sim, Record, *CharacterRun, SnapVelocity::Preserve);
             continue;
         }
-        // Stays set for the whole tick, also when the recovery ends now.
         const bool IsRecoveringRagdoll = (CharacterRun->State == CharacterMovementState::RecoveringFromRagdoll);
         if (IsRecoveringRagdoll) {
             AdvanceRagdollRecovery(TargetWorld, Record.Entity, *CharacterRun, DeltaSec);
         }
         if (TargetWorld.Has<CharacterExternalControlComponent>(Record.Entity)) {
             CharacterRun->State = CharacterMovementState::ExternalControl;
-            ParkCharacter(TargetWorld, Sim, Record, *CharacterRun, /*StopMotion=*/true);
+            ParkCharacter(TargetWorld, Sim, Record, *CharacterRun, SnapVelocity::Clear);
             continue;
         }
         if (CharacterRun->State == CharacterMovementState::ExternalControl) {
             CharacterRun->State = CharacterMovementState::Grounded;
             CharacterRun->StateTimerSec = 0.0f;
-            SnapCharacterToTransform(TargetWorld, Record, /*StopMotion=*/true);
+            SnapCharacterToTransform(TargetWorld, Record, SnapVelocity::Clear);
         }
         MoveCharacter(
             State,

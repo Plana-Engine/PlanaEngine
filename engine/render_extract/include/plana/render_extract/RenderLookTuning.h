@@ -121,7 +121,6 @@ struct FogComponent {
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 
-    // The fog the renderer draws: off when no density is set.
     [[nodiscard]] render::RenderVolumetricSettings ToRenderSettings() const;
 };
 

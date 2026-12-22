@@ -1,5 +1,3 @@
-// ui.layout: Yoga flexbox layout of every Node into its NodeRuntimeComponent.
-
 #include <yoga/Yoga.h>
 
 #include <algorithm>
@@ -22,7 +20,6 @@ namespace plana::ui {
 
 UiLayoutService::UiLayoutService()
     : Config(YGConfigNew()) {
-    // Lengths reach Yoga in display pixels, so whole-pixel rounding keeps edges crisp at every UiScale.
     YGConfigSetPointScaleFactor(Config, 1.0f);
 }
 
@@ -409,7 +406,6 @@ void ApplyStyle(YGNodeRef Node, const NodeComponent& Style, f32 Factor) {
 
 using LayoutEntry = UiLayoutService::Entry;
 
-// A TabPage its Tabs does not show: it takes no room.
 bool IsUnselectedPage(LayoutWorld& World, world::EntityId Entity) {
     const auto* Page = World.TryGet<TabPageComponent>(Entity);
     const auto* Parent = Page != nullptr ? World.TryGet<world::ChildOfComponent>(Entity) : nullptr;
@@ -417,8 +413,6 @@ bool IsUnselectedPage(LayoutWorld& World, world::EntityId Entity) {
     return Tabs != nullptr && Tabs->Selected != Page->Name;
 }
 
-// Gives every Node its Yoga node and current style, and collects the tree (a Node whose parent holds no Node is a
-// root).
 void CollectTree(LayoutWorld& World, UiLayoutService& Layout, u64 Frame, f32 Factor) {
     for (LayoutEntry* Item : Layout.Nodes) {
         Item->Children.clear();
@@ -450,7 +444,6 @@ void CollectTree(LayoutWorld& World, UiLayoutService& Layout, u64 Frame, f32 Fac
     });
 }
 
-// Detach changed parents before reattaching their children, including children that switched parents.
 void LinkChildren(const UiLayoutService& Layout) {
     std::vector<const LayoutEntry*> Changed;
     for (const LayoutEntry* Parent : Layout.Nodes) {
@@ -471,7 +464,6 @@ void LinkChildren(const UiLayoutService& Layout) {
     }
 }
 
-// Yoga's size of a Text node: its text broken into lines no wider than the width Yoga offers.
 YGSize MeasureText(YGNodeConstRef Node, float Width, YGMeasureMode WidthMode, float, YGMeasureMode) {
     const auto* Item = static_cast<const UiTextService::Entry*>(YGNodeGetContext(Node));
     if (Item == nullptr || Item->EmPixels <= 0.0f) {
@@ -493,8 +485,6 @@ YGSize MeasureText(YGNodeConstRef Node, float Width, YGMeasureMode WidthMode, fl
     return YGSize{.width = TextWidth, .height = std::ceil(static_cast<f32>(Lines.size()) * Item->LineHeightPixels)};
 }
 
-// Shapes every Text's string and gives its Yoga node the measure function (after LinkChildren: a measured node has no
-// children). A changed string, size or line break makes Yoga measure it again.
 void ApplyTextMeasures(LayoutWorld& World, UiLayoutService& Layout, UiTextService& Text, u64 Frame, f32 Factor) {
     for (const LayoutEntry* Entry : Layout.Nodes) {
         const world::EntityId Entity = Entry->Entity;
@@ -644,7 +634,6 @@ std::optional<core::Vec2> ProjectAnchor(
     return core::Vec2{(Ndc.x + 1.0f) * 0.5f * DisplayPixels.x, (1.0f - Ndc.y) * 0.5f * DisplayPixels.y};
 }
 
-// Whether a Popup's Dropdown or Menu is open and a Tooltip's Button is pointed at; true for every other Node.
 bool IsOpened(LayoutWorld& World, world::EntityId Entity) {
     const bool Popup = World.Has<PopupComponent>(Entity);
     const bool Tooltip = World.Has<TooltipComponent>(Entity);

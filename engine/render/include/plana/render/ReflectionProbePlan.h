@@ -1,9 +1,5 @@
 #pragma once
 
-// Reflection probe bookkeeping the renderer does on the CPU each frame: which probes are used (smallest boxes first,
-// at most MaxReflectionProbes), which persistent texture slot each one keeps across frames, and when a probe's
-// captured cubemaps are out of date (capture key). Deterministic: ties keep the scene order.
-
 #include <span>
 #include <vector>
 
@@ -14,7 +10,6 @@
 namespace plana::render {
 
 inline constexpr u32 MaxReflectionProbes = 8u;
-// Capture faces in the Vulkan cube map layer order: +X, -X, +Y, -Y, +Z, -Z.
 inline constexpr u32 ReflectionProbeFaceCount = 6u;
 
 [[nodiscard]] std::vector<u32> OrderReflectionProbes(std::span<const RenderReflectionProbe> Probes);
@@ -27,7 +22,6 @@ inline constexpr u32 ReflectionProbeFaceCount = 6u;
 
 [[nodiscard]] u64 ComputeReflectionProbeCaptureKey(const RenderReflectionProbe& Probe, u64 ContentRevision) noexcept;
 
-// The view of cube map face Face (+X, -X, +Y, -Y, +Z, -Z) from Eye: reflection probe captures and point light shadows.
 [[nodiscard]] core::Mat4 BuildCubeFaceView(u32 Face, const core::Vec3& Eye) noexcept;
 
 }  // namespace plana::render

@@ -11,7 +11,7 @@ namespace plana::video {
 
 namespace {
 
-void KeepClipBytes(const uint8_t* /*Buffer*/, void* /*Cookie*/) {}
+void KeepClipBytes(const uint8_t*, void*) {}
 
 struct PlaneBuffer {
     std::vector<u8> Pixels;
@@ -80,7 +80,6 @@ struct VideoDecoder::Impl {
         return {};
     }
 
-    // Sends one temporal unit and takes the picture it shows. False when it showed none.
     [[nodiscard]] core::Result<bool> DecodeFrame(usize FrameIndex, bool Keep) {
         const std::span<const u8> Bytes = Clip->GetFrameBytes(FrameIndex);
         Dav1dData Data{};
@@ -143,9 +142,7 @@ core::Result<void> VideoDecoder::Open(const VideoClip& Clip) {
     Self = std::make_unique<Impl>();
     Dav1dSettings Settings{};
     dav1d_default_settings(&Settings);
-    // One frame in, one picture out: frame threading would hold pictures back.
     Settings.max_frame_delay = 1;
-    // A stream claiming a bigger picture than the clip's header is refused before dav1d allocates for it.
     Settings.frame_size_limit = Clip.GetHeader().Width * Clip.GetHeader().Height;
     if (dav1d_open(&Self->Context, &Settings) < 0) {
         return core::Fail(core::ErrorCode::Unsupported, "the AV1 decoder did not start");
@@ -165,7 +162,6 @@ core::Result<bool> VideoDecoder::AdvanceTo(u64 TimeMicroseconds) {
     }
     bool Changed = false;
     for (; Self->NextFrame < Last; ++Self->NextFrame) {
-        // Only the last picture is shown: earlier ones are decoded (later frames refer to them) and dropped.
         const core::Result<bool> Shown = Self->DecodeFrame(Self->NextFrame, Self->NextFrame + 1u == Last);
         if (!Shown) {
             return Shown;

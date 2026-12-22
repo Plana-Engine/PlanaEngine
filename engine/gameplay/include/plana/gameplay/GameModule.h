@@ -39,8 +39,6 @@ class PhysicsWorld;
 
 namespace plana::gameplay {
 
-// Read-only physics queries for game code: the one engine service a game system may list in Reads<>.
-// Holds the physics world as const, so game code can ask but never step, reset or change bodies.
 class GamePhysics {
 public:
     static constexpr std::string_view ServiceName = "GamePhysics";
@@ -126,8 +124,6 @@ struct EventSystemPlacement {
     std::vector<std::string> Before{};
 };
 
-// Adds a game module's systems. A failed Add keeps its error and every later Add does nothing; the runtime reports
-// Status() once OnRegisterSystems returns, so registration code is a plain list of Add calls.
 class GameSystemRegistrar {
 public:
     GameSystemRegistrar(
@@ -201,7 +197,6 @@ public:
         ));
     }
 
-    // Success, or the error of the first Add that failed.
     [[nodiscard]] const core::Result<void>& Status() const noexcept {
         return Outcome;
     }
@@ -221,7 +216,6 @@ private:
         [[nodiscard]] bool IsStateHook() const noexcept {
             return When == RunWhen::OnEnter || When == RunWhen::OnExit;
         }
-        // Runs only while the game is in State (or on entering or leaving it).
         [[nodiscard]] bool InGameState() const noexcept {
             return When == RunWhen::InState || IsStateHook();
         }
@@ -256,14 +250,12 @@ private:
     void FailNoRun(const std::string& SystemName);
     void Keep(core::Result<void> Added);
 
-    // Fails when Placement breaks a rule for game systems: name prefix, fixed-tick stage, state hooks, known state.
     [[nodiscard]] core::Result<void> CheckPlacement(
         const world::SystemPlacement& Placement,
         const RunCondition& Condition
     ) const;
 
     using ErasedRun = std::function<void(world::World&)>;
-    // Does nothing once an earlier Add failed.
     [[nodiscard]] core::Result<void> AddErased(
         world::SystemPlacement Placement,
         RunCondition Condition,
@@ -274,7 +266,7 @@ private:
     );
 
     world::SystemScheduler* Systems = nullptr;
-    std::string NamePrefix;  // "<project_name>." that every system name must start with.
+    std::string NamePrefix;
     const GameStateResource* States = nullptr;
     core::Result<void> Outcome;
 };
@@ -304,9 +296,6 @@ public:
         const core::Result<void> Added = AddUiActionName(Target, Name);
         PLANA_VERIFY(Added.has_value(), "RegisterUiAction: {}", Added.has_value() ? "" : Added.error().Message);
     }
-    // The game's flow states (plana/gameplay/GameState.h): every value of StateEnum, the first tick entering Initial.
-    // The game is paused while it is in one of PausedStates (an Esc menu). A game has one state enum; registering a
-    // second is a bug.
     template <typename StateEnum>
         requires std::is_enum_v<StateEnum>
     void RegisterGameState(StateEnum Initial, std::initializer_list<StateEnum> PausedStates = {}) {

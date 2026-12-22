@@ -1,5 +1,3 @@
-// ui.transition: eases UiTransform, UiOpacity and style colors toward their new values on the UI clock.
-
 #include <algorithm>
 
 #include "UiSystems.h"

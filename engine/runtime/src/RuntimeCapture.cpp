@@ -1,6 +1,3 @@
-// Capture metadata: the reproduction info saved inside capture PNGs (see Runtime.h); agent capture_restore puts it
-// back.
-
 #include <array>
 #include <string>
 #include <string_view>

@@ -16,7 +16,6 @@ class JobSystem;
 
 namespace plana::navigation {
 
-// World-axis box, centered in the mesh's own space. Navigation expands it by the walker's radius and headroom.
 struct NavigationObstacle {
     core::Vec3 Center{};
     core::Vec3 HalfExtents{};
@@ -33,9 +32,6 @@ struct NavigationMeshConfig {
     bool operator==(const NavigationMeshConfig&) const = default;
 };
 
-// Where a walker can go: the floor of a level shrunk by the walker's radius, as polygons (Recast/Detour). Built from
-// float triangles in the mesh's own space (NavigationService keeps them as offsets from its origin); queries take and
-// give positions in that space.
 class NavigationMesh final {
 public:
     [[nodiscard]] static core::Result<NavigationMesh> Build(
@@ -50,7 +46,6 @@ public:
     [[nodiscard]] bool HasObstacles(std::span<const NavigationObstacle> Boxes) const;
     [[nodiscard]] core::Result<NavigationMesh> WithObstacles(std::vector<NavigationObstacle> Boxes) const;
 
-    // Static tiles only. A mismatched tile is baked from the current collider input on Build.
     [[nodiscard]] std::vector<u8> Cook() const;
 
     NavigationMesh(NavigationMesh&& Other) noexcept;
@@ -59,7 +54,6 @@ public:
     NavigationMesh& operator=(const NavigationMesh&) = delete;
     ~NavigationMesh();
 
-    // The shortest path's start, the corners where it turns and its end; empty when no path joins them.
     [[nodiscard]] std::vector<core::Vec3> FindPath(const core::Vec3& From, const core::Vec3& To) const;
     [[nodiscard]] std::optional<core::Vec3> FindNearestPoint(const core::Vec3& Point) const;
     [[nodiscard]] u32 GetPolygonCount() const noexcept;

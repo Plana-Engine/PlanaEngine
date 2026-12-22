@@ -11,8 +11,6 @@
 
 namespace plana::agent {
 
-// The JSON-RPC 2.0 entry point of one agent session: every request it takes runs a command of the registry as that
-// agent. Transport-agnostic; must be used on the Runtime owner thread, like the registry.
 class AgentDispatcher {
 public:
     AgentDispatcher(EditorCommandRegistry& InCommands, std::string InSessionId);

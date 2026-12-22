@@ -1,10 +1,5 @@
 #pragma once
 
-// How loud a positional sound is and where it sits between the speakers, from where it is relative to the listener.
-// The runtime turns each playing sound's position into the listener's axes (right +X, up +Y, forward -Z: AGENTS.md
-// rule `axis-convention`) and hands the result to the mixer (AudioEngine::SetStreamMix), so the audio module never
-// sees the World.
-
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
 

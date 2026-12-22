@@ -29,8 +29,6 @@ struct TickRequests {
 
 TickRequests TakeTickRequests(AnimationPrepareWorld TargetWorld) {
     TickRequests Out;
-    // External clock drives of this tick, the last one per entity. Every step takes them (a paused tick too, which the
-    // driver also sends for), so none waits for a later step.
     for (AnimationExternalDriveRequest& Drive : TargetWorld.TakeRequests<AnimationExternalDriveRequest>()) {
         const world::EntityId Key = TargetWorld.Resolve(Drive.Target);
         Out.Drives.insert_or_assign(Key, std::move(Drive));
@@ -55,9 +53,6 @@ bool ApplyTickRequests(
     AnimatorRuntimeComponent& Run,
     SpringBoneRuntimeComponent* SpringRun
 ) {
-    // External clock drive: an advancing step plays it only when one was sent this tick, so a removed driver
-    // releases the Animator on the next tick. Zero-dt refreshes keep the last tick's drive instead of falling back
-    // to the Animator's clip for one frame.
     bool ExternalDrive = false;
     if (Animator != nullptr) {
         const auto Sent = Requests.Drives.find(Entity);
@@ -356,8 +351,6 @@ struct AnimationEngine::ImplState {
         std::ranges::sort(RequiredPoseEntities);
     }
 
-    // SpringBone secondary physics is opt-in per entity (SpringBoneComponent) and needs cooked avatar spring data. Rig
-    // (re)builds allocate here on the main thread, never inside the jobs. Returns whether the entity simulates it.
     bool PrepareSpringRig(
         const SpringBoneComponent* SpringComponent,
         const asset::SkeletonAssetPtr& SkeletonPtr,
@@ -389,7 +382,6 @@ struct AnimationEngine::ImplState {
                 }
             }
             ++SpringEntities;
-            // Sized on the main thread; a rebuilt rig with the same layout keeps the carried swing.
             PrepareSpringBoneSimulation(State.SpringRig, SpringRun->Simulation);
             SpringJoints += static_cast<u32>(State.SpringRig.SimJoints.size());
             SpringJointsOverBudget += State.SpringRig.JointsOverBudget;
@@ -973,8 +965,6 @@ void AnimationEngine::Prepare(
             GraphPlayer = nullptr;
         }
 
-        // SpringBone secondary physics is opt-in per entity (SpringBoneComponent) and needs cooked
-        // avatar spring data. Rig (re)builds allocate here on the main thread, never inside the jobs.
         const auto* SpringComponent = TargetWorld.TryGet<SpringBoneComponent>(Entity);
         const bool SpringActive = Impl->PrepareSpringRig(SpringComponent, SkeletonPtr, State, SpringRun);
 

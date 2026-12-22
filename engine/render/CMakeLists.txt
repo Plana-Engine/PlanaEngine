@@ -40,8 +40,6 @@ add_library(plana_render STATIC
     src/TransparentOrder.cpp
 )
 add_library(plana::render ALIAS plana_render)
-# Shaders: compiled from the Slang sources in development builds; PLANA_SHIPPING builds have no shader compiler and
-# read the SPIR-V `plana --cook-shaders` wrote (src/ShaderLoader.h).
 if(PLANA_SHIPPING)
     target_sources(plana_render PRIVATE src/ShaderLoaderCooked.cpp)
 else()

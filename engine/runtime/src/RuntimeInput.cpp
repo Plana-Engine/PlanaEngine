@@ -1,5 +1,3 @@
-// Input latching between rendered frames and fixed simulation ticks (Runtime::Impl::InputLatch).
-
 #include "RuntimeImpl.h"
 #include "plana/runtime/Runtime.h"
 

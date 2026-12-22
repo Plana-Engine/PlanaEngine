@@ -78,9 +78,6 @@ struct PhysicsQueryFilter {
     std::span<const world::EntityId> IgnoreEntities{};
 };
 
-// Static level triangles for a navigation mesh, three corners each, as offsets from Origin: a point near the geometry
-// on a NavigationOriginGridM grid, so the float corners stay exact anywhere in a large world and a small level edit
-// keeps the same origin.
 struct NavigationGeometry {
     static constexpr f64 NavigationOriginGridM = 1024.0;
 
@@ -217,7 +214,6 @@ struct SensorExitedMessage {
 
 struct PhysicsWorldConfig {
     core::Vec3 Gravity{0.0f, -9.81f, 0.0f};
-    // Rigid bodies Jolt allocates up front; the broad phase keeps twice as many body pairs.
     u32 MaxBodies = 16384;
     u32 MaxContactConstraints = 16384;
     u32 TemporaryAllocatorBytes = 16u * 1024u * 1024u;

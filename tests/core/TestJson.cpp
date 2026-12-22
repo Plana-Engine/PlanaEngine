@@ -14,6 +14,14 @@
 
 using plana::core::Json;
 
+TEST_CASE("Json preserves comment delimiters inside strings while skipping surrounding comments", "[core]") {
+    const auto Parsed = Json::Parse(R"({
+        /* asset */ "path": "engine://textures/stone",
+        "pattern": "a/*b*/c" // literal delimiters
+    })");
+    CHECK(Parsed == Json{{"path", "engine://textures/stone"}, {"pattern", "a/*b*/c"}});
+}
+
 TEST_CASE("Json builds objects and arrays and keeps members sorted", "[core]") {
     using namespace plana;
 

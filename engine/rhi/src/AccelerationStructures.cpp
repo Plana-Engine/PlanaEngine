@@ -1,6 +1,3 @@
-// Acceleration structures for inline ray queries: bottom-level (one mesh's triangles) and top-level (instances),
-// their builds, and the scene's top-level structure at bindless set 0 binding 4.
-
 #include <algorithm>
 #include <cstring>
 #include <string>

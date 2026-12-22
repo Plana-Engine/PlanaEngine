@@ -1,5 +1,3 @@
-// Agent RPC helpers: the target entity by uuid and VFS-only file paths.
-
 #include "AgentToolParams.h"
 
 #include <filesystem>

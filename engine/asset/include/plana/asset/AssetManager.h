@@ -19,7 +19,6 @@ namespace plana::asset {
 
 class AssetManager;
 
-// Shared by an AssetManager and its leases; Shutdown clears it while leases on other threads may read it.
 using AssetManagerToken = std::atomic<AssetManager*>;
 
 template <typename HandleType>
@@ -76,9 +75,6 @@ using MaterialLease = AssetLease<MaterialAssetHandle>;
 using SkeletonLease = AssetLease<SkeletonAssetHandle>;
 using AnimationLease = AssetLease<AnimationAssetHandle>;
 
-// CPU-only asynchronous runtime asset loader & reference-counted cache (plana::asset).
-// Depends solely on plana::core and plana::platform (zero RHI/Vulkan dependency) so GPU-less
-// Dedicated Servers and pure headless builds load collision/mesh/audio metadata identically.
 class AssetManager {
 public:
     static constexpr std::string_view ServiceName = "AssetManager";

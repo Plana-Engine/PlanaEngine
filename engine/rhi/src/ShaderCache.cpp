@@ -17,10 +17,8 @@ namespace plana::rhi::shader_cache {
 
 namespace {
 
-// Raise when the file layout or anything ShaderCompiler::Compile passes to Slang changes (target, profile, options),
-// so files written by the older code are never read.
 constexpr u32 FormatVersion = 1;
-constexpr u32 FileMagic = 0x43534C50u;  // "PLSC"
+constexpr u32 FileMagic = 0x43534C50u;
 
 struct FileHeader {
     u32 Magic = FileMagic;

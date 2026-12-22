@@ -193,11 +193,6 @@ enum class ShadingModelOverride : u8 {
     Toon = 3,
 };
 
-// What an entity draws (Bevy `Mesh3d`): a cooked mesh / glTF model prefab key, or a built-in engine primitive
-// (engine://primitives/box, sphere, plane, capsule, cylinder, cone, ramp; see plana/asset/BuiltinPrimitives.h). A
-// skinned model also needs anim::SkinnedMeshComponent, which poses it; without one it is not drawn and an error names
-// the fix. Its material is the mesh's own unless a MaterialOverrideComponent is beside it; whether it is drawn follows
-// VisibilityComponent.
 struct MeshComponent {
     core::MeshPath MeshAssetPath;
     bool CastShadows = true;
@@ -276,8 +271,6 @@ enum class ProjectionKind : u8 {
     Orthographic = 1,
 };
 
-// How a camera maps the world onto the screen: Perspective uses FovYDeg, Orthographic (top/side views, no
-// foreshortening) shows OrthographicHeightM meters from the bottom to the top of the screen.
 struct ProjectionComponent {
     ProjectionKind Kind = ProjectionKind::Perspective;
     core::Degrees FovYDeg{55.0f};

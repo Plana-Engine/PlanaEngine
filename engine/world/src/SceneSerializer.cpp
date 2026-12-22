@@ -209,7 +209,7 @@ using SceneReferenceMap = std::unordered_map<core::Uuid, core::Json, core::UuidH
 
 [[nodiscard]] core::Result<void> ExpandPrefabInstances(World& Target, const SceneReferenceMap& References) {
     std::vector<EntityId> Roots;
-    Target.Each<PrefabComponent>([&Roots](EntityId Entity, const PrefabComponent& /*Marker*/) {
+    Target.Each<PrefabComponent>([&Roots](EntityId Entity, const PrefabComponent&) {
         Roots.push_back(Entity);
     });
     const core::Json NoReferences = core::Json::MakeObject();
@@ -225,7 +225,7 @@ using SceneReferenceMap = std::unordered_map<core::Uuid, core::Json, core::UuidH
 
 [[nodiscard]] std::unordered_set<core::Uuid, core::UuidHasher> CollectInstanceMembers(const World& Source) {
     std::unordered_set<core::Uuid, core::UuidHasher> Members;
-    Source.Each<PrefabComponent>([&](EntityId Root, const PrefabComponent& /*Marker*/) {
+    Source.Each<PrefabComponent>([&](EntityId Root, const PrefabComponent&) {
         for (const core::Uuid& Member : ListPrefabInstanceMembers(Source, Root)) {
             Members.insert(Member);
         }
@@ -322,8 +322,6 @@ void DropDefaultFields(const World& SourceWorld, core::Json& Entities) {
     return Keys;
 }
 
-// Calls Visit(label, slot) for every entity reference value (a uuid field, an element of a uuid list, or a value of
-// a name-keyed uuid map) in one entry's components.
 template <typename VisitFunction>
 void ForEachEntityLink(const World& ComponentSource, core::Json& Entry, VisitFunction&& Visit) {
     core::Json* const Components = Entry.Find("components");
@@ -405,7 +403,7 @@ void SceneSerializer::ToFileForm(const World& ComponentSource, core::Json& Docum
         }
     }
     for (core::Json& Entry : Entities->Elements()) {
-        ForEachEntityLink(ComponentSource, Entry, [&NameOfUuid](const std::string& /*Label*/, core::Json& Slot) {
+        ForEachEntityLink(ComponentSource, Entry, [&NameOfUuid](const std::string&, core::Json& Slot) {
             if (const std::string* Text = Slot.AsString(); Text != nullptr) {
                 if (const auto Found = NameOfUuid.find(*Text); Found != NameOfUuid.end()) {
                     Slot = Found->second;
@@ -477,7 +475,7 @@ core::Result<void> SceneSerializer::ResolveFileNames(
 
 void SceneSerializer::ClearRuntimeLinks(const World& SourceWorld, core::Json& Components) {
     std::unordered_set<std::string> RuntimeUuids;
-    SourceWorld.Each<RuntimeSpawnedComponent>([&](EntityId Entity, const RuntimeSpawnedComponent& /*Marker*/) {
+    SourceWorld.Each<RuntimeSpawnedComponent>([&](EntityId Entity, const RuntimeSpawnedComponent&) {
         RuntimeUuids.insert(SourceWorld.GetUuid(Entity).ToString());
     });
     if (!RuntimeUuids.empty()) {

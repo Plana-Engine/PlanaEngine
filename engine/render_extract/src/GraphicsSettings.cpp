@@ -12,7 +12,6 @@ namespace plana::render_extract {
 
 namespace {
 
-// What a quality below High allows at most; High keeps the developer's values.
 struct QualityCaps {
     i32 SunShadowMapResolution = 0;
     i32 LocalShadowMaxLights = 0;

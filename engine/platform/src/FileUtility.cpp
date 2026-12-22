@@ -44,7 +44,6 @@ core::Result<void> WriteFileAtomic(const std::filesystem::path& TargetPath, std:
 
     const u64 Sequence = TemporaryFileCounter.fetch_add(1, std::memory_order_relaxed);
     std::filesystem::path TemporaryPath = TargetPath;
-    // The process id keeps two engines that write the same file at once (the shared shader cache) off one temporary.
     TemporaryPath += std::format(".tmp.{}.{}", GetCurrentProcessIdentifier(), Sequence);
     {
         std::ofstream Out(TemporaryPath, std::ios::binary | std::ios::trunc);
@@ -94,7 +93,6 @@ ExclusiveFileLock::ExclusiveFileLock(ExclusiveFileLock&& Other) noexcept
 core::Result<ExclusiveFileLock> ExclusiveFileLock::TryAcquire(const std::filesystem::path& Path) {
     std::error_code Ignored;
     std::filesystem::create_directories(Path.parent_path(), Ignored);
-    // No sharing: a second open of the file fails until this handle closes.
     HANDLE File = CreateFileW(
         Path.c_str(),
         GENERIC_READ | GENERIC_WRITE,

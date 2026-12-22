@@ -1,27 +1,27 @@
 struct ToneMapPushConstants {
     uint HdrTextureBindless;
-    uint ExposureBufferBindless; // 0xFFFFFFFF = use ManualExposureScale
+    uint ExposureBufferBindless;
     uint ToneMapOperator;
     uint ToneCurveBufferBindless;
     float ManualExposureScale;
     float BloomIntensity;
-    uint BloomTextureBindless; // 0xFFFFFFFF = bloom disabled
-    uint LutTextureBindless;   // 0xFFFFFFFF = no 3D LUT (unwrapped LutSize^2 x LutSize strip)
-    float4 ShadowTintAndPivot;    // rgb = shadow tint, w = shadow/midtone pivot
-    float4 MidtoneTintAndPivot;   // rgb = midtone tint, w = midtone/highlight pivot
-    float4 HighlightTintAndSaturation; // rgb = highlight tint, w = saturation
+    uint BloomTextureBindless;
+    uint LutTextureBindless;
+    float4 ShadowTintAndPivot;
+    float4 MidtoneTintAndPivot;
+    float4 HighlightTintAndSaturation;
     float Contrast;
     float LutStrength;
     float LutSize;
     uint ColorGradingEnabled;
-    uint TonyLutBindless; // 0xFFFFFFFF = Tony McMapface LUT not loaded (falls back to Neutral)
-    uint DiffusionTextureBindless; // 0xFFFFFFFF = bloom diffusion off
-    float DiffusionStrength;       // 0..1 blend toward the glow where it is brighter than the frame
-    float DiffusionGlowScale;      // 1 / sum of the chain's mip weights, so the glow keeps the frame's average
-    float VignetteStrength;        // 0 = off, 1 = black corners
-    float VignetteStartFraction;   // where the darkening starts: 0 = center, 1 = corners
-    float FilmGrainStrength;       // 0 = off; grain amplitude in display values
-    uint FrameIndex;               // changes the grain every frame
+    uint TonyLutBindless;
+    uint DiffusionTextureBindless;
+    float DiffusionStrength;
+    float DiffusionGlowScale;
+    float VignetteStrength;
+    float VignetteStartFraction;
+    float FilmGrainStrength;
+    uint FrameIndex;
 };
 
 struct ToneCurveSettings {
@@ -168,13 +168,8 @@ float3 ToneMapGt(float3 Color) {
     return saturate(Toe * W0 + Linear * W1 + Shoulder * W2);
 }
 
-// ---------------------------------------------------------------------------------------------
 // GT7 tone mapping (Polyphony Digital, SIGGRAPH 2025 "Physically Based Shading" course sample,
 // gt7_tone_mapping.cpp). MIT License, Copyright (c) 2025 Polyphony Digital Inc.
-// SDR configuration with ICtCp chroma mapping; the sample's constants are the ToneCurveSettings defaults.
-// GT7 measures frame-buffer values as 1.0 = 100 nits; Plana's exposure puts diffuse white near
-// 1.0, so the input is scaled by PaperWhite / 100 (mid-tones pass through 1:1).
-// ---------------------------------------------------------------------------------------------
 static const float Gt7ReferenceLuminance = 100.0;
 
 float Gt7EotfSt2084(float N) {
@@ -280,8 +275,7 @@ float3 SampleLutStrip(uint LutBindless, float Size, float3 Coordinate) {
 }
 
 // Tony McMapface (https://github.com/h3r2tic/tony-mc-mapface, Copyright (c) 2023 Tomasz Stachowiak, used under
-// the MIT license; TonyMcMapface.dds is its unmodified LUT): 48^3 LUT indexed by x / (x + 1),
-// output is linear BT.709.
+// the MIT license, unmodified TonyMcMapface.dds).
 static const float TonyLutSize = 48.0;
 
 float3 ToneMapTonyMcMapface(float3 Color) {
@@ -324,7 +318,6 @@ float VignetteFactor(float2 Uv) {
     return 1.0 - Push.VignetteStrength * smoothstep(Push.VignetteStartFraction, 1.0, Distance);
 }
 
-// PCG hash (Jarzynski & Olano 2020) of the pixel and the frame: uniform in [-0.5, 0.5).
 float GrainNoise(uint2 Pixel, uint Frame) {
     uint State = Pixel.x * 1973u + Pixel.y * 9277u + Frame * 26699u;
     State = State * 747796405u + 2891336453u;

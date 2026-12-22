@@ -1,25 +1,11 @@
-// Screen-space reflections of Lit PBR surfaces, written to one RGBA16F target that the forward pass samples at each
-// pixel's own position: rgb = reflected radiance, a = confidence (0 = keep the reflection probes / sky IBL).
-//
-// TraceMain walks a ray per pixel through the prepass depth. The direction is a GGX sample of the surface's normal
-// and roughness (visible normals, Heitz 2018 "Sampling the GGX Distribution of Visible Normals"), so glossy surfaces
-// get blurred reflections once TAA averages the per-frame samples. The march steps evenly in screen space with
-// perspective-correct depth and refines a hit by bisection (the linear-march-plus-refine scheme of McGuire and Mara
-// 2014 "Efficient GPU Screen-Space Ray Tracing"). A hit takes its color from last frame's TAA output at the hit's
-// reprojected position: the forward pass that writes this frame's color has not run yet.
-// ResolveMain removes the per-pixel noise with a small depth- and normal-aware blur that widens with roughness.
-//
-// View space here is ScreenOcclusion.slang's: x right, y up, z = positive distance in front of the camera (the
-// engine's view space negated along z).
-
 import PbrCommon;
 
 struct ScreenReflectionPushConstants {
     uint GlobalsBindless;
-    uint DepthBindless;           // prepass depth
-    uint NormalRoughnessBindless; // prepass rgb = world normal, a = roughness (1 = no reflection)
-    uint HistoryBindless;         // last frame's TAA output (TraceMain)
-    uint SourceBindless;          // raw trace result (ResolveMain)
+    uint DepthBindless;
+    uint NormalRoughnessBindless;
+    uint HistoryBindless;
+    uint SourceBindless;
     uint StepCount;
     uint NoiseFrame;
     float MaxRoughness;
@@ -27,16 +13,16 @@ struct ScreenReflectionPushConstants {
     float2 OutputInverseResolution;
     float NearPlane;
     float FarPlane;
-    float HalfSlopeX;     // the view shape (render::ViewShape): visible half-size at depth z is
-    float HalfSlopeY;     // HalfSlope * z + HalfOffset
+    float HalfSlopeX;
+    float HalfSlopeY;
     float MaxDistanceM;
     float ThicknessM;
     float2 JitterNdc;
-    float4 CameraOriginDelta;     // xyz = this frame's camera origin minus last frame's
+    float4 CameraOriginDelta;
     uint RefineStepCount;
-    float ScreenEdgeFade;         // width of the fade at the screen border, as a fraction of the screen
-    float ThicknessPerM;          // added to ThicknessM per meter of view depth
-    uint Orthographic;            // 1 = orthographic projection
+    float ScreenEdgeFade;
+    float ThicknessPerM;
+    uint Orthographic;
     float HalfOffsetX;
     float HalfOffsetY;
     uint Reserved0;
@@ -73,7 +59,6 @@ float2 HalfExtentAt(float ViewZ) {
     return float2(Push.HalfSlopeX, Push.HalfSlopeY) * ViewZ + float2(Push.HalfOffsetX, Push.HalfOffsetY);
 }
 
-// Unit vector from a view-space point toward the eye: the same everywhere for an orthographic view.
 float3 TowardEye(float3 P) {
     return (Push.Orthographic != 0u) ? float3(0.0, 0.0, -1.0) : normalize(-P);
 }
@@ -108,8 +93,6 @@ float2 SpatialNoise(uint2 Pixel) {
     return frac(float2(0.5, 0.5) + Index * float2(0.7548776662, 0.5698402910));
 }
 
-// GGX visible-normal sample (Heitz 2018) around N for the view direction V (both unit, same space). Returns the
-// sampled half vector.
 float3 SampleGgxVisibleNormal(float3 N, float3 V, float Roughness, float2 Xi) {
     float Alpha = Roughness * Roughness;
     float3 Up = (abs(N.y) < 0.999) ? float3(0.0, 1.0, 0.0) : float3(1.0, 0.0, 0.0);
@@ -143,7 +126,7 @@ float DepthBehindScene(float2 Uv, float RayZ) {
 struct RayHit {
     bool Hit;
     float2 Uv;
-    float T; // fraction of the ray length
+    float T;
 };
 
 RayHit TraceScreenRay(float3 P, float3 R, float Noise) {
@@ -215,7 +198,7 @@ float4 TraceMain(FullscreenOutput Input) : SV_Target0 {
     float2 Uv = (float2(Pixel) + 0.5) * Push.OutputInverseResolution;
     float DeviceDepth = SampleDeviceDepth(Uv);
     if (DeviceDepth >= 1.0) {
-        return float4(0.0, 0.0, 0.0, 0.0); // sky
+        return float4(0.0, 0.0, 0.0, 0.0);
     }
     float4 NormalRoughness = SampleNormalRoughness(Uv);
     float Roughness = NormalRoughness.a;
@@ -282,7 +265,7 @@ float4 ResolveMain(FullscreenOutput Input) : SV_Target0 {
         return Center;
     }
     float DepthTolerance = max(CenterZ * 0.03, 0.01);
-    float Radius = 1.0 + Spread; // pixels between taps
+    float Radius = 1.0 + Spread;
 
     float4 Sum = Center;
     float WeightSum = 1.0;

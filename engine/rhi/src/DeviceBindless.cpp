@@ -1,5 +1,3 @@
-// Device bindless tables: slots for textures, storage buffers, cubemaps and shadow arrays.
-
 #include <algorithm>
 
 #include "DeviceInternal.h"

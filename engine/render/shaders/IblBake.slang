@@ -1,18 +1,17 @@
 import PbrCommon;
 
 struct IblBakePushConstants {
-    float4 SunDirectionAndRoughness; // xyz = SunDirection, w = Roughness
+    float4 SunDirectionAndRoughness;
     float4 ZenithColor;
     float4 HorizonColor;
     float4 GroundColor;
-    uint Mode; // 0 = SkyCube, 1 = Irradiance, 2 = PrefilterSpecular, 3 = BrdfLut
+    uint Mode;
     uint FaceIndex;
     uint SourceCubeBindless;
     uint SampleCount;
-    uint SkyTextureBindless;    // Mode 0: equirectangular HDR panorama, 0xFFFFFFFF = the gradient sky
+    uint SkyTextureBindless;
     float SkyYawRadians;
-    uint PanoramaCubeDimension; // Mode 0: width of the mip written; modes 1 and 2: width of the source cube's mip 0
-                                // when it holds a panorama, 0 = a smooth source sampled at fixed mips
+    uint PanoramaCubeDimension;
     uint Reserved0;
 };
 
@@ -55,8 +54,6 @@ float3 CubeFaceUvToDirection(uint FaceIndex, float2 Uv) {
     return normalize(float3(-U, -V, -1.0));
 }
 
-// The panorama's center is toward -Z at yaw 0 and its right half toward +X. The mip whose texels match the written
-// cube texels keeps small bright lights from aliasing.
 float3 SamplePanorama(float3 Direction) {
     uint Width;
     uint Height;
@@ -67,8 +64,6 @@ float3 SamplePanorama(float3 Direction) {
     return BindlessTextures[NonUniformResourceIndex(Push.SkyTextureBindless)].SampleLevel(Uv, Lod).rgb;
 }
 
-// Filtered importance sampling (Krivanek and Colbert 2008): the source mip whose texels cover the solid angle one
-// sample stands for, so a panorama's small bright lights do not turn into speckles.
 float FilteredSampleLod(float Pdf, uint Samples) {
     float SampleSolidAngle = 1.0 / max(float(Samples) * Pdf, 1e-6);
     float TexelSolidAngle = 4.0 * Pi / (6.0 * float(Push.PanoramaCubeDimension) * float(Push.PanoramaCubeDimension));
@@ -204,7 +199,6 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
         if (NdotL > 0.0) {
             float Lod = Roughness * 2.0;
             if (Push.PanoramaCubeDimension > 0u) {
-                // With V = N the half vector's density D * NdotH / (4 * VdotH) is D / 4.
                 Lod = Roughness > 0.0 ? FilteredSampleLod(DistributionGgx(dot(N, H), Roughness) * 0.25, Samples) : 0.0;
             }
             float3 SampleCol = BindlessCubemaps[NonUniformResourceIndex(Push.SourceCubeBindless)]

@@ -1,7 +1,5 @@
 #pragma once
 
-// Agent RPC tool params (reflected structs; the tool schema is built from them) and shared helpers.
-
 #include <optional>
 #include <string>
 #include <string_view>
@@ -90,7 +88,6 @@ struct SimObserveParams {
 
 struct SimStepParams {
     u64 Frames = 1;
-    // Paused only: hand the ticks to the running engine's next frames and return without running a frame.
     bool Queue = false;
     std::vector<SimInputFrameParams> Inputs;
     std::optional<SimObserveParams> Observe;
@@ -106,7 +103,6 @@ struct SimSetPausedParams {
 
 struct SimRewindParams {
     f64 TimeSec = 0.0;
-    // Hand the rewind's ticks to the running engine's next frames and return without running a frame.
     bool Queue = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
@@ -393,8 +389,6 @@ struct PlaytestRunParams {
     const runtime::Runtime& Engine,
     std::string_view LogicalPath
 );
-// Like ResolveAgentWritePath, but only a .png in the capture mount: an image tool must never overwrite a scene,
-// prefab, cooked asset or save.
 [[nodiscard]] core::Result<std::string> ResolveAgentCapturePngPath(
     const runtime::Runtime& Engine,
     std::string_view LogicalPath

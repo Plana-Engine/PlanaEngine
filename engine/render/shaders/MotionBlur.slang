@@ -1,9 +1,3 @@
-// Per-pixel camera and object motion blur from the TAA velocity buffer (reconstruction filter after McGuire et al.
-// 2012, "A Reconstruction Filter for Plausible Motion Blur"). The blur direction is the longest velocity found in a
-// small neighborhood (a cheap stand-in for the paper's tile-max pass), so a moving object also smears over the static
-// background around it. Samples are weighted by depth order and by whether each sample's own motion reaches the
-// center pixel, which keeps sharp static foreground edges from bleeding into moving backgrounds and vice versa.
-
 struct MotionBlurPushConstants {
     uint HdrTextureBindless;
     uint VelocityBindless;
@@ -16,8 +10,8 @@ struct MotionBlurPushConstants {
     float ShutterFraction;
     float MaxRadiusPixels;
     uint FrameIndex;
-    float SoftDepthExtentM; // depth difference over which one surface counts as behind another
-    uint Orthographic;   // 1 = orthographic projection (linear depth)
+    float SoftDepthExtentM;
+    uint Orthographic;
     float Reserved1;
 };
 
@@ -73,7 +67,6 @@ float SoftDepthCompare(float DepthA, float DepthB) {
     return saturate(1.0 - (DepthA - DepthB) / Push.SoftDepthExtentM);
 }
 
-// Interleaved gradient noise (Jimenez 2014): per-pixel sample offset that TAA-free frames still read as fine grain.
 float InterleavedGradientNoise(float2 PixelPosition, uint FrameIndex) {
     float2 P = PixelPosition + float(FrameIndex % 64u) * 5.588238;
     return frac(52.9829189 * frac(dot(P, float2(0.06711056, 0.00583715))));

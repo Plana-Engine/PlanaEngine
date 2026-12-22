@@ -1,17 +1,3 @@
-// Two-phase GPU occlusion culling for the main view against a hierarchical depth buffer (depth pyramid).
-//
-// Early phase: instances in the frustum that were visible last frame (per-instance visibility word) go to the main
-//   view slots and are drawn into the depth prepass.
-// BuildDepthPyramid: the prepass depth is reduced into a max-depth mip chain stored in one storage buffer (level 0 =
-//   half the prepass resolution, each level halves again, rounded up, down to 1 x 1).
-// Late phase: every instance in the frustum is tested against that depth pyramid. Visible ones that the early phase
-//   did not draw go to the late slots (drawn into the prepass and the forward pass after it); the result becomes next
-//   frame's visibility. An object is therefore never missing for a frame: the late phase catches everything that
-//   became visible, and only instances hidden behind this frame's depth are skipped.
-//
-// The test is conservative: the bounding sphere's screen box is padded by a pixel (TAA jitter), its nearest depth is
-// compared with the farthest depth over that box, and spheres reaching behind the camera always count as visible.
-
 import PbrCommon;
 
 struct OcclusionCullPushConstants {

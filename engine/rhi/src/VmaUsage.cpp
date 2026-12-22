@@ -1,6 +1,3 @@
-// Isolates Volk and VulkanMemoryAllocator single-translation-unit implementations
-// with third-party compiler warnings suppressed so engine code compiles cleanly under /W4 /WX.
-
 #if defined(_MSC_VER)
 #pragma warning(push, 0)
 #elif defined(__clang__)

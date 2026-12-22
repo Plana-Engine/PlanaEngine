@@ -1,22 +1,3 @@
-// Particle sprites (ParticleSimulate.slang): textured or soft round quads, drawn into the HDR color after the fog
-// apply pass, between the transparent surfaces (one draw per run of emitters, TransparentOrder.h), before TAA. No
-// vertex buffer: vertex 6 * i + corner of the draw is corner `corner` of the run's i-th sprite in back-to-front
-// order, read through the sorted (key, draw index) pairs from the run's first pair. The draw covers every slot of
-// the run's emitters; vertices past the run's sprite count fall outside the view.
-//
-// A sprite faces the camera and turns by its angle, or, with a stretch vector, lies along its motion across the view
-// (its head at the particle, its tail behind). A textured sprite blends the two flipbook frames around its frame.
-// A sorted pair with ParticleRibbonDrawBit names a ribbon segment instead (ParticleSimulate.slang RibbonMain): the
-// quad between two neighboring ribbon points, each end as wide as its side vectors, colored by its end, its texture
-// running along the ribbon by life fraction (u) and across it (v), or without a texture soft toward the edges.
-//
-// There is no depth attachment. The fragment reads the scene depth itself and fades the sprite out where it nears
-// an opaque surface (soft particles), which also hides it behind one. Output 0 (radiance * alpha, transmittance) is
-// blended as dst * a + src, so one pipeline draws both blend modes: alpha-blended particles pass 1 - alpha as the
-// transmittance and additive ones pass 1. With volumetric fog on, each sprite fogs itself at its own depth
-// (FogVolume.slang). Output 1 is the TAA reactive mask (TaaResolve.slang): the same blend adds
-// each sprite's alpha, so the resolve trusts this frame more where particles are and fast ones leave no trails.
-
 import PbrCommon;
 
 struct ParticlePushConstants {
@@ -38,13 +19,13 @@ struct ParticlePushConstants {
 #include "ParticleTypes.slang"
 
 struct GpuParticleRibbonSegment {
-    float4 NewerAndCoordinate;      // camera-relative newer point, w = texture u (its life fraction)
-    float4 OlderAndCoordinate;      // camera-relative older point, w = texture u
-    float4 NewerSide;               // xyz = half-width offset across the strip at the newer point
+    float4 NewerAndCoordinate;
+    float4 OlderAndCoordinate;
+    float4 NewerSide;
     float4 OlderSide;
-    float4 NewerRadianceAndOpacity; // pre-exposed radiance, a = opacity
+    float4 NewerRadianceAndOpacity;
     float4 OlderRadianceAndOpacity;
-    uint4 Texture;                  // bindless texture (0xFFFFFFFF = soft strip), flag bits
+    uint4 Texture;
 };
 
 static const uint ParticleRibbonDrawBit = 0x80000000u;
@@ -197,12 +178,6 @@ float4 SpriteShape(ParticleVertexOutput Input, float2 Uv) {
     return Sample;
 }
 
-// Effekseer-style texture effects (ParticleFlagMaterial), read from the particle's emitter: UV scroll moves the
-// texture over the particle's age; UV distortion shifts the texture lookup by a scrolling mask (its red and green
-// channels, 0.5 = no shift); the alpha mask multiplies the opacity and stays put (a soft edge around a scrolling
-// texture); dissolve hides the sprite where the dissolve mask is below the particle's dissolve amount
-// and lights a band of edge width above that threshold. The masks sit on the sprite's own square, shifted per particle
-// so neighbors differ.
 struct SpriteMaterial {
     float2 Uv;
     float Visible;
@@ -224,17 +199,17 @@ SpriteMaterial ApplySpriteMaterial(ParticleVertexOutput Input, float2 Uv) {
     GpuParticleEmitter Emitter = SpriteEmitter(Input);
     float Age = Input.Material.y;
     float2 MaskUv = Uv + Input.Material.z * float2(0.37, 0.71);
-    if (Emitter.Masks.y != NoTexture) {
-        Sampler2D Mask = BindlessTextures[NonUniformResourceIndex(Emitter.Masks.y)];
+    if (Emitter.DistortionMaskBindless != NoTexture) {
+        Sampler2D Mask = BindlessTextures[NonUniformResourceIndex(Emitter.DistortionMaskBindless)];
         float2 Shift = Mask.Sample(MaskUv + Emitter.UvMotion.zw * Age).rg;
         Out.Uv += (Shift - 0.5) * 2.0 * Emitter.Distortion.x;
     }
     Out.Uv += Emitter.UvMotion.xy * Age;
-    if (Emitter.Masks.w != NoTexture) {
-        Out.Visible = BindlessTextures[NonUniformResourceIndex(Emitter.Masks.w)].Sample(Uv).a;
+    if (Emitter.AlphaMaskBindless != NoTexture) {
+        Out.Visible = BindlessTextures[NonUniformResourceIndex(Emitter.AlphaMaskBindless)].Sample(Uv).a;
     }
-    if (Emitter.Masks.x != NoTexture) {
-        float Mask = BindlessTextures[NonUniformResourceIndex(Emitter.Masks.x)].Sample(MaskUv).r;
+    if (Emitter.DissolveMaskBindless != NoTexture) {
+        float Mask = BindlessTextures[NonUniformResourceIndex(Emitter.DissolveMaskBindless)].Sample(MaskUv).r;
         float Above = Mask - Input.Material.x;
         Out.Visible *= Input.Material.x <= 0.0 ? 1.0 : saturate(Above / 0.02);
         float EdgeWidth = Emitter.DissolveEdge.w;
@@ -245,10 +220,6 @@ SpriteMaterial ApplySpriteMaterial(ParticleVertexOutput Input, float2 Uv) {
     return Out;
 }
 
-// A Distortion sprite (ParticleFlagRefraction) draws no light: it adds a screen shift to output 2, which
-// ParticleRefraction.slang applies to the whole HDR color after every transparent pass. The shift's direction is its
-// texture's red read at two places (x and y, 0.5 = none), so a scrolling grey noise shimmers; its length is the
-// emitter's refraction strength in view heights, times the sprite's opacity.
 float2 RefractionShift(ParticleVertexOutput Input, float2 Uv) {
     GpuParticleEmitter Emitter = SpriteEmitter(Input);
     float2 Direction = float2(SpriteShape(Input, Uv).r, SpriteShape(Input, Uv + float2(0.37, 0.61)).r) * 2.0 - 1.0;

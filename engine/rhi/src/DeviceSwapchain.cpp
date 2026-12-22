@@ -1,5 +1,3 @@
-// Device swapchain: creation, recreation on resize, and teardown of its images and views.
-
 #include <algorithm>
 #include <vector>
 

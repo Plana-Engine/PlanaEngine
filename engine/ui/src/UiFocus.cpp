@@ -1,10 +1,3 @@
-// ui.focus: Button interactions, the input focus, pressed Buttons' actions, Checkbox, Slider, Dropdown, Menu and Tabs
-// changes, Splitter drags, drag and drop, and wheel scrolling from the frame's UiInput; moving the focus scrolls the
-// focused Button into view. Navigation waits while the focused TextInput is being edited (ui.text_input takes the
-// keys).
-// ui.button_look: each Button's panel and text style from its button style and state (an open Menu and a selected
-// TabButton look pressed), and the text of each Dropdown's chosen option on the Dropdown.
-
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -62,7 +55,6 @@ using FocusWorld = world::SystemWorld<
         UiScrollBarDrag,
         UiPointer>>;
 
-// How far, in display pixels, a press on a DragSource moves before it is a drag rather than a click.
 constexpr f32 DragStartPixels = 4.0f;
 
 world::EntityId ParentOf(auto& World, world::EntityId Entity) {
@@ -70,7 +62,6 @@ world::EntityId ParentOf(auto& World, world::EntityId Entity) {
     return Parent != nullptr ? World.Resolve(Parent->Parent) : world::EntityId{};
 }
 
-// The Dropdown or Menu whose Popup holds Entity (the nearest one), or nothing.
 world::EntityId FindPopupOwner(auto& World, world::EntityId Entity) {
     for (world::EntityId At = ParentOf(World, Entity); At.IsValid(); At = ParentOf(World, At)) {
         if (World.template Has<PopupComponent>(At)) {
@@ -80,7 +71,6 @@ world::EntityId FindPopupOwner(auto& World, world::EntityId Entity) {
     return {};
 }
 
-// The Tabs a TabButton or TabPage sits in (the nearest one), or nothing.
 world::EntityId FindTabs(auto& World, world::EntityId Entity) {
     for (world::EntityId At = ParentOf(World, Entity); At.IsValid(); At = ParentOf(World, At)) {
         if (World.template Has<TabsComponent>(At)) {
@@ -92,7 +82,6 @@ world::EntityId FindTabs(auto& World, world::EntityId Entity) {
 
 template <typename WorldType>
 std::vector<world::EntityId> FindPopupOptions(WorldType& World, world::EntityId Owner) {
-    // Any Button in Owner's Popup, also one wrapped in a row Node (a UiList item), but not one in a submenu's Popup.
     std::vector<world::EntityId> Options;
     World.template Each<ButtonComponent>([&](world::EntityId Entity, const ButtonComponent&) {
         if (FindPopupOwner(World, Entity) == Owner) {
@@ -106,9 +95,7 @@ struct InputTargets {
     const UiScreenLayer* Menu = nullptr;
     std::unordered_set<u64> Roots;
     std::unordered_set<u64> Buttons;
-    // The open Dropdowns and Menus, outermost first: each later one sits in the Popup of the one before (a submenu).
-    std::vector<world::EntityId> Open;
-    // The innermost open Dropdown's options, in order.
+    std::vector<world::EntityId> OpenPopupChain;
     world::EntityId OpenDropdown{};
     std::vector<world::EntityId> Options;
 };
@@ -128,11 +115,10 @@ void SetOpen(FocusWorld& World, world::EntityId Owner, bool Open) {
     }
 }
 
-// Closes the open Dropdowns and Menus from index First on (0: all of them).
 void CloseFrom(FocusWorld& World, InputTargets& Targets, usize First) {
-    while (Targets.Open.size() > First) {
-        SetOpen(World, Targets.Open.back(), false);
-        Targets.Open.pop_back();
+    while (Targets.OpenPopupChain.size() > First) {
+        SetOpen(World, Targets.OpenPopupChain.back(), false);
+        Targets.OpenPopupChain.pop_back();
     }
 }
 
@@ -157,8 +143,7 @@ world::EntityId FindRoot(FocusWorld& World, world::EntityId Entity) {
     return Root;
 }
 
-InputTargets FindInputTargets(FocusWorld& World) {
-    InputTargets Targets;
+void CollectActiveLayerButtons(FocusWorld& World, InputTargets& Targets) {
     const std::vector<UiScreenLayer>& Layers = World.GetResource<UiScreens>().Layers;
     usize FirstLayer = 0;
     for (usize Layer = Layers.size(); Layer > 0; --Layer) {
@@ -178,15 +163,21 @@ InputTargets FindInputTargets(FocusWorld& World) {
             Targets.Buttons.insert(Entity.Pack64());
         }
     });
+}
+
+void ResolveOpenPopupChain(FocusWorld& World, InputTargets& Targets) {
     std::vector<world::EntityId> Opened;
     const auto Collect = [&](world::EntityId Entity, bool Open) {
+        if (!Open) {
+            return;
+        }
         const auto* Button = World.TryGet<ButtonComponent>(Entity);
         const auto* Placed = World.TryGet<NodeRuntimeComponent>(Entity);
         const bool Usable = Targets.Buttons.contains(Entity.Pack64()) && Button != nullptr && !Button->Disabled &&
             Placed != nullptr && Placed->Shown;
-        if (Open && Usable) {
+        if (Usable) {
             Opened.push_back(Entity);
-        } else if (Open) {
+        } else {
             SetOpen(World, Entity, false);
         }
     };
@@ -200,23 +191,26 @@ InputTargets FindInputTargets(FocusWorld& World) {
         return Depth(World, Entity);
     });
     for (const world::EntityId Owner : Opened) {
-        if (Targets.Open.empty() || FindPopupOwner(World, Owner) == Targets.Open.back()) {
-            Targets.Open.push_back(Owner);
+        if (Targets.OpenPopupChain.empty() || FindPopupOwner(World, Owner) == Targets.OpenPopupChain.back()) {
+            Targets.OpenPopupChain.push_back(Owner);
         } else {
             SetOpen(World, Owner, false);
         }
     }
-    if (Targets.Open.empty()) {
-        return Targets;
+}
+
+void RestrictButtonsToPopupChain(FocusWorld& World, InputTargets& Targets) {
+    if (Targets.OpenPopupChain.empty()) {
+        return;
     }
     std::unordered_set<u64> Usable;
-    for (const world::EntityId Owner : Targets.Open) {
+    for (const world::EntityId Owner : Targets.OpenPopupChain) {
         Usable.insert(Owner.Pack64());
         for (const world::EntityId Option : FindPopupOptions(World, Owner)) {
             Usable.insert(Option.Pack64());
         }
     }
-    const world::EntityId Outer = Targets.Open.front();
+    const world::EntityId Outer = Targets.OpenPopupChain.front();
     if (World.Has<MenuComponent>(Outer)) {
         World.Each<MenuComponent>([&](world::EntityId Entity, const MenuComponent&) {
             if (Targets.Buttons.contains(Entity.Pack64()) && ParentOf(World, Entity) == ParentOf(World, Outer)) {
@@ -225,10 +219,17 @@ InputTargets FindInputTargets(FocusWorld& World) {
         });
     }
     Targets.Buttons = std::move(Usable);
-    if (World.Has<DropdownComponent>(Targets.Open.back())) {
-        Targets.OpenDropdown = Targets.Open.back();
+    if (World.Has<DropdownComponent>(Targets.OpenPopupChain.back())) {
+        Targets.OpenDropdown = Targets.OpenPopupChain.back();
         Targets.Options = FindPopupOptions(World, Targets.OpenDropdown);
     }
+}
+
+InputTargets FindInputTargets(FocusWorld& World) {
+    InputTargets Targets;
+    CollectActiveLayerButtons(World, Targets);
+    ResolveOpenPopupChain(World, Targets);
+    RestrictButtonsToPopupChain(World, Targets);
     return Targets;
 }
 
@@ -253,8 +254,6 @@ bool Scrolls(const NodeComponent& Style) {
     return Style.OverflowY == UiOverflow::Scroll;
 }
 
-// Moves a scrolling Node's ScrollPosition by Pixels (reference pixels, down is positive), kept inside the content
-// last frame's layout measured.
 void ScrollBy(FocusWorld& World, world::EntityId Entity, f32 Pixels) {
     auto* Scroll = World.TryGet<ScrollPositionComponent>(Entity);
     const auto* Placed = World.TryGet<NodeRuntimeComponent>(Entity);
@@ -292,7 +291,6 @@ bool ScrollByWheel(FocusWorld& World, const InputTargets& Targets, const UiInput
     return true;
 }
 
-// Scrolls the nearest scrolling ancestor of Entity until Entity is inside its box.
 void ScrollIntoView(FocusWorld& World, world::EntityId Entity) {
     const auto* Item = World.TryGet<NodeRuntimeComponent>(Entity);
     if (Item == nullptr) {
@@ -320,8 +318,6 @@ void ScrollIntoView(FocusWorld& World, world::EntityId Entity) {
     }
 }
 
-// A press on a scroll bar takes its thumb: on the thumb where it was pressed, on the track at the thumb's middle (the
-// content jumps there). True when the press landed on a bar.
 bool PressScrollBar(FocusWorld& World, const InputTargets& Targets, const UiInput& Input) {
     if (!Input.PointerPresent) {
         return false;
@@ -362,7 +358,6 @@ bool PressScrollBar(FocusWorld& World, const InputTargets& Targets, const UiInpu
     return true;
 }
 
-// The held thumb follows the pointer; letting go drops it. True while a thumb is held.
 bool FollowScrollBar(FocusWorld& World, const UiInput& Input) {
     UiScrollBarDrag& Drag = World.GetResource<UiScrollBarDrag>();
     const world::EntityId Node = World.Resolve(Drag.Node);
@@ -467,36 +462,38 @@ void PlayClick(FocusWorld& World, world::EntityId Button, UiInputUse& Use) {
     }
 }
 
-// Opens Owner (a Dropdown or Menu): what is open stays open only up to the Dropdown or Menu whose Popup holds Owner.
 void OpenOwner(FocusWorld& World, InputTargets& Targets, world::EntityId Owner) {
     const world::EntityId Holder = FindPopupOwner(World, Owner);
-    const auto Kept = std::ranges::find(Targets.Open, Holder);
-    CloseFrom(World, Targets, Kept == Targets.Open.end() ? 0u : static_cast<usize>(Kept - Targets.Open.begin()) + 1u);
+    const auto Kept = std::ranges::find(Targets.OpenPopupChain, Holder);
+    CloseFrom(
+        World,
+        Targets,
+        Kept == Targets.OpenPopupChain.end() ? 0u : static_cast<usize>(Kept - Targets.OpenPopupChain.begin()) + 1u
+    );
     SetOpen(World, Owner, true);
-    Targets.Open.push_back(Owner);
+    Targets.OpenPopupChain.push_back(Owner);
 }
 
-// Closes Owner and whatever opened from it.
 void CloseOwner(FocusWorld& World, InputTargets& Targets, world::EntityId Owner) {
-    if (const auto Found = std::ranges::find(Targets.Open, Owner); Found != Targets.Open.end()) {
-        CloseFrom(World, Targets, static_cast<usize>(Found - Targets.Open.begin()));
+    if (const auto Found = std::ranges::find(Targets.OpenPopupChain, Owner); Found != Targets.OpenPopupChain.end()) {
+        CloseFrom(World, Targets, static_cast<usize>(Found - Targets.OpenPopupChain.begin()));
     }
 }
 
-// Pointing at a Menu beside the open menu bar menu, or at a submenu in an open Popup, opens it; pointing at an item
-// of an open Popup closes the submenus below that Popup.
 void FollowPointerThroughMenus(FocusWorld& World, InputTargets& Targets, world::EntityId Pointed) {
-    if (Targets.Open.empty() || !Pointed.IsValid() || !World.Has<MenuComponent>(Targets.Open.front())) {
+    if (Targets.OpenPopupChain.empty() || !Pointed.IsValid() ||
+        !World.Has<MenuComponent>(Targets.OpenPopupChain.front())) {
         return;
     }
     const world::EntityId Holder = FindPopupOwner(World, Pointed);
-    const auto Inside = std::ranges::find(Targets.Open, Holder);
+    const auto Inside = std::ranges::find(Targets.OpenPopupChain, Holder);
     if (World.Has<MenuComponent>(Pointed) && !IsOpen(World, Pointed)) {
-        if (Inside != Targets.Open.end() || ParentOf(World, Pointed) == ParentOf(World, Targets.Open.front())) {
+        if (Inside != Targets.OpenPopupChain.end() ||
+            ParentOf(World, Pointed) == ParentOf(World, Targets.OpenPopupChain.front())) {
             OpenOwner(World, Targets, Pointed);
         }
-    } else if (Inside != Targets.Open.end() && !World.Has<MenuComponent>(Pointed)) {
-        CloseFrom(World, Targets, static_cast<usize>(Inside - Targets.Open.begin()) + 1u);
+    } else if (Inside != Targets.OpenPopupChain.end() && !World.Has<MenuComponent>(Pointed)) {
+        CloseFrom(World, Targets, static_cast<usize>(Inside - Targets.OpenPopupChain.begin()) + 1u);
     }
 }
 
@@ -530,7 +527,7 @@ void Activate(
         World.Has<SplitterComponent>(Button)) {
         return;
     }
-    const bool InMenu = !Targets.Open.empty() && World.Has<MenuComponent>(Targets.Open.front()) &&
+    const bool InMenu = !Targets.OpenPopupChain.empty() && World.Has<MenuComponent>(Targets.OpenPopupChain.front()) &&
         FindPopupOwner(World, Button).IsValid();
     if (const auto Option = std::ranges::find(Targets.Options, Button); Option != Targets.Options.end()) {
         const auto Index = static_cast<u32>(Option - Targets.Options.begin());
@@ -558,7 +555,7 @@ void Activate(
         AskAction(World, Button, 0.0f, Use);
     }
     if (InMenu) {
-        const world::EntityId Outer = Targets.Open.front();
+        const world::EntityId Outer = Targets.OpenPopupChain.front();
         CloseFrom(World, Targets, 0u);
         if (KeepFocus) {
             Focus.Focused = World.MakeRef(Outer);
@@ -658,9 +655,9 @@ void Navigate(FocusWorld& World, InputTargets& Targets, const UiInput& Input, In
         Activate(World, Targets, Focused, Focus, Use, true);
         Use.NavigationUsed = true;
     }
-    if (Input.CancelPressed && !Targets.Open.empty()) {
-        const world::EntityId Inner = Targets.Open.back();
-        CloseFrom(World, Targets, Targets.Open.size() - 1u);
+    if (Input.CancelPressed && !Targets.OpenPopupChain.empty()) {
+        const world::EntityId Inner = Targets.OpenPopupChain.back();
+        CloseFrom(World, Targets, Targets.OpenPopupChain.size() - 1u);
         Focus.Focused = World.MakeRef(Inner);
         Use.NavigationUsed = true;
     } else if (Input.CancelPressed && !Targets.Menu->CancelAction.IsEmpty()) {
@@ -673,7 +670,6 @@ f32 Along(core::Vec2 Value, usize Axis) {
     return Axis == 0u ? Value.x : Value.y;
 }
 
-// Axis 0 (x) when Entity's parent lays its children in a row, 1 (y) in a column.
 usize ParentAxis(FocusWorld& World, world::EntityId Entity) {
     const auto* Parent = World.TryGet<NodeComponent>(ParentOf(World, Entity));
     const bool Row = Parent == nullptr || Parent->FlexDirection == UiFlexDirection::Row ||
@@ -681,7 +677,6 @@ usize ParentAxis(FocusWorld& World, world::EntityId Entity) {
     return Row ? 0u : 1u;
 }
 
-// A press starts: a Slider plays its click, a Splitter starts its drag, a DragSource waits to become a drag.
 void StartHold(FocusWorld& World, world::EntityId Held, const UiInput& Input, UiInputUse& Use) {
     if (World.Has<SliderComponent>(Held)) {
         PlayClick(World, Held, Use);
@@ -708,7 +703,6 @@ void StartHold(FocusWorld& World, world::EntityId Held, const UiInput& Input, Ui
     }
 }
 
-// The held Button follows the pointer: a Slider's value, a Splitter's target size, a DragSource's drag.
 void FollowHold(FocusWorld& World, world::EntityId Held, const UiInput& Input, UiInputUse& Use) {
     if (const auto* Slider = World.TryGet<SliderComponent>(Held); Slider != nullptr) {
         SetSliderValue(World, Held, SliderValueAt(World, Held, *Slider, Input.PointerPixels.x), Use);
@@ -732,7 +726,6 @@ void FollowHold(FocusWorld& World, world::EntityId Held, const UiInput& Input, U
     }
 }
 
-// The topmost shown DropTarget under the pointer on the screens that take input, or nothing.
 world::EntityId FindDropTarget(FocusWorld& World, const InputTargets& Targets, core::Vec2 Pointer) {
     world::EntityId Found{};
     u32 TopIndex = 0;
@@ -748,8 +741,6 @@ world::EntityId FindDropTarget(FocusWorld& World, const InputTargets& Targets, c
     return Found;
 }
 
-// The press ends: a Splitter's drag stops, a dragged DragSource drops on the DropTarget under the pointer. True when
-// the release was a drag rather than a click.
 bool EndHold(
     FocusWorld& World,
     const InputTargets& Targets,
@@ -785,7 +776,7 @@ void FocusSystem(FocusWorld& World) {
     InputFocus& Focus = World.GetResource<InputFocus>();
     UiInputUse& Use = World.GetResource<UiInputUse>();
     InputTargets Targets = FindInputTargets(World);
-    const std::vector<world::EntityId> OpenBeforePointer = Targets.Open;
+    const std::vector<world::EntityId> OpenBeforePointer = Targets.OpenPopupChain;
     Use.AllInputUsed = Targets.Menu != nullptr;
 
     UiPointer& Pointer = World.GetResource<UiPointer>();
@@ -826,7 +817,7 @@ void FocusSystem(FocusWorld& World) {
     if (!Input.PointerPressed) {
         FollowPointerThroughMenus(World, Targets, Pointed);
     }
-    if (Input.PointerPressed && !Targets.Open.empty() && !Pointed.IsValid()) {
+    if (Input.PointerPressed && !Targets.OpenPopupChain.empty() && !Pointed.IsValid()) {
         Use.PointerUsed = true;
         Focus.Focused = {};
         CloseFrom(World, Targets, 0u);
@@ -855,7 +846,7 @@ void FocusSystem(FocusWorld& World) {
         Use.PointerUsed = true;
     }
 
-    if (Targets.Open != OpenBeforePointer) {
+    if (Targets.OpenPopupChain != OpenBeforePointer) {
         Targets = FindInputTargets(World);
     }
     Navigate(World, Targets, Input, Focus, Use);
@@ -890,7 +881,6 @@ using ButtonLookWorld = world::SystemWorld<
         TextInputRuntimeComponent>,
     world::Writes<PanelComponent, TextComponent>>;
 
-// An open Menu and the TabButton of its Tabs' shown page look pressed.
 bool LooksPressed(ButtonLookWorld& World, world::EntityId Entity) {
     if (const auto* Menu = World.TryGet<MenuRuntimeComponent>(Entity); Menu != nullptr && Menu->Open) {
         return true;
@@ -913,8 +903,6 @@ UiButtonState LookState(ButtonLookWorld& World, world::EntityId Entity, const Bu
                                                                                      : UiButtonState::Normal;
 }
 
-// The placeholder text style of a TextInput that shows its placeholder (nothing typed or being composed); empty
-// otherwise.
 core::StringId PlaceholderStyle(ButtonLookWorld& World, world::EntityId Field) {
     const auto* Input = World.TryGet<TextInputComponent>(Field);
     const auto* State = World.TryGet<TextInputRuntimeComponent>(Field);
@@ -925,7 +913,6 @@ core::StringId PlaceholderStyle(ButtonLookWorld& World, world::EntityId Field) {
     return Style != nullptr ? Style->Placeholder : core::StringId{};
 }
 
-// Maps each Dropdown's chosen option Button (EntityId::Pack64) to that Dropdown in one pass over the UI's Buttons.
 std::unordered_map<u64, world::EntityId> FindChosenDropdownOptions(ButtonLookWorld& World) {
     struct DropdownSelection {
         world::EntityId Dropdown{};

@@ -11,7 +11,6 @@
 
 #if defined(_WIN32)
 #include <Windows.h>
-// After Windows.h, which it needs.
 #include <shellapi.h>
 #else
 #include <spawn.h>
@@ -25,7 +24,6 @@
 #include <iterator>
 #include <system_error>
 
-// POSIX-mandated global (unistd.h); its name is not ours to choose.
 // NOLINTNEXTLINE(readability-identifier-naming)
 extern char** environ;
 #endif

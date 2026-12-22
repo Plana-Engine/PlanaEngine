@@ -1,8 +1,5 @@
 #pragma once
 
-// ASCII-only text helpers for file extensions, bone / morph / material names and keyword parsing. Bytes outside
-// ASCII pass through unchanged, so UTF-8 names stay intact.
-
 #include <string>
 #include <string_view>
 

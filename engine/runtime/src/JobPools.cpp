@@ -6,7 +6,6 @@ namespace plana::runtime {
 
 namespace {
 
-// Asset loading gets a quarter of the cores, at least one and at most four.
 constexpr u32 CoresPerBackgroundWorker = 4u;
 constexpr u32 MaxBackgroundWorkers = 4u;
 

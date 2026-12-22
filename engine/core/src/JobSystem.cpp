@@ -22,8 +22,6 @@ struct WorkerThreadLocalContext {
 
 thread_local WorkerThreadLocalContext WorkerThreadLocal{};
 
-// The jobs this thread is running right now (a job that waits helps run others, so they nest). WaitIdle leaves
-// these out: they cannot finish while their own thread waits inside them.
 struct RunningJobsContext {
     const JobSystem* Owner = nullptr;
     u64 Depth = 0;
@@ -257,7 +255,6 @@ void JobSystem::WaitIdle() {
     }
 
     const u32 CallerIndex = (WorkerThreadLocal.Owner == this) ? WorkerThreadLocal.Index : ExternalThreadIndex;
-    // Any thread can be inside jobs of this pool: a worker, or another thread that ran jobs while it waited.
     const u64 TargetInFlight = (RunningJobs.Owner == this) ? RunningJobs.Depth : 0ULL;
 
     IdleWaiters.fetch_add(1, std::memory_order_seq_cst);
@@ -338,7 +335,6 @@ bool JobSystem::TryPopOrSteal(u32 CallerWorkerIndex, JobItem& OutJob) {
         return false;
     }
 
-    // 1. Local LIFO pop for cache locality if called from a worker thread.
     if (CallerWorkerIndex < Count) {
         std::scoped_lock Lock(Queues[CallerWorkerIndex]->Mutex);
         auto& Deque = Queues[CallerWorkerIndex]->Deque;
@@ -381,8 +377,6 @@ void JobSystem::ExecuteJob(JobItem& Job) {
 
     const ScopeExit Finalizer([this, OuterRunningJobs, Counter = std::move(Job.Counter)] {
         RunningJobs = OuterRunningJobs;
-        // Pool accounting comes before the handle's counter: a thread that sees the handle complete (Wait) must
-        // also see this job gone from InFlightJobs and counted in TotalCompleted.
         TotalCompleted.fetch_add(1, std::memory_order_relaxed);
         InFlightJobs.fetch_sub(1, std::memory_order_seq_cst);
         const bool HasIdleWaiters = IdleWaiters.load(std::memory_order_seq_cst) > 0;

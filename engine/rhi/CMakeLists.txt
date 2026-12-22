@@ -28,7 +28,6 @@ target_link_libraries(plana_rhi
         volk::volk_headers
         GPUOpen::VulkanMemoryAllocator
 )
-# The Slang shader compiler: development builds only. PLANA_SHIPPING builds read cooked SPIR-V and ship no compiler.
 if(NOT PLANA_SHIPPING)
     target_sources(plana_rhi PRIVATE src/ShaderCache.cpp src/ShaderCompiler.cpp)
     target_link_libraries(plana_rhi PRIVATE slang::slang)
