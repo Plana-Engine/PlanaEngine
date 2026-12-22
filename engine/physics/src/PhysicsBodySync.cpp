@@ -316,6 +316,43 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
 
 }  // namespace
 
+JPH::BodyCreationSettings MakeStandaloneBodySettings(
+    const JPH::RefConst<JPH::Shape>& Shape,
+    world::EntityId Entity,
+    const core::WorldPosition64& Position,
+    const core::Quat& Rotation,
+    const AppliedBodySettings& Applied,
+    u8 LayerIndex,
+    bool IsSensor
+) {
+    const auto& RigidBody = Applied.Body;
+    const auto BroadPhase =
+        RigidBody.MotionKind == BodyMotionKind::Static ? BroadPhaseLayers::NonMoving : BroadPhaseLayers::Moving;
+    JPH::BodyCreationSettings Settings(
+        Shape,
+        ToJoltRVec3(Position),
+        ToJoltQuat(Rotation),
+        ToJoltMotionType(RigidBody.MotionKind),
+        EncodeObjectLayer(LayerIndex, BroadPhase)
+    );
+    Settings.mUserData = Entity.Pack64();
+    Settings.mIsSensor = IsSensor;
+    Settings.mFriction = Applied.Friction;
+    Settings.mRestitution = Applied.Restitution;
+    Settings.mLinearDamping = RigidBody.LinearDampingPerSec;
+    Settings.mAngularDamping = RigidBody.AngularDampingPerSec;
+    Settings.mGravityFactor = RigidBody.GravityFactor;
+    Settings.mAllowSleeping = RigidBody.AllowSleeping;
+    Settings.mMotionQuality =
+        RigidBody.ContinuousCollisionDetection ? JPH::EMotionQuality::LinearCast : JPH::EMotionQuality::Discrete;
+    Settings.mAllowedDOFs = BuildAllowedDofs(Applied.Locked);
+    if (RigidBody.MotionKind == BodyMotionKind::Dynamic) {
+        Settings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
+        Settings.mMassPropertiesOverride.mMass = RigidBody.MassKg;
+    }
+    return Settings;
+}
+
 namespace {
 
 template <typename SourceType>
@@ -437,30 +474,16 @@ void DestroyStandaloneBody(PhysicsWorld::ImplState& State, world::EntityId Entit
     JoltSimulationState& Sim = *State.Sim;
     const auto& RigidBody = Applied.Body;
     ColliderShape Built = BuildJoltShape(Sim, Collider, Transform.Scale, RigidBody.MotionKind);
-    const auto BroadPhase =
-        RigidBody.MotionKind == BodyMotionKind::Static ? BroadPhaseLayers::NonMoving : BroadPhaseLayers::Moving;
-
-    JPH::BodyCreationSettings Settings(
+    JPH::BodyCreationSettings Settings = MakeStandaloneBodySettings(
         Built.Shape,
-        ToJoltRVec3(Transform.Position),
-        ToJoltQuat(Transform.Rotation),
-        ToJoltMotionType(RigidBody.MotionKind),
-        EncodeObjectLayer(LayerIndex, BroadPhase)
+        Entity,
+        Transform.Position,
+        Transform.Rotation,
+        Applied,
+        LayerIndex,
+        IsSensor
     );
-    Settings.mUserData = Entity.Pack64();
-    Settings.mIsSensor = IsSensor;
-    Settings.mFriction = Applied.Friction;
-    Settings.mRestitution = Applied.Restitution;
-    Settings.mLinearDamping = RigidBody.LinearDampingPerSec;
-    Settings.mAngularDamping = RigidBody.AngularDampingPerSec;
-    Settings.mGravityFactor = RigidBody.GravityFactor;
-    Settings.mAllowSleeping = RigidBody.AllowSleeping;
-    Settings.mMotionQuality =
-        RigidBody.ContinuousCollisionDetection ? JPH::EMotionQuality::LinearCast : JPH::EMotionQuality::Discrete;
-    Settings.mAllowedDOFs = BuildAllowedDofs(Applied.Locked);
     if (RigidBody.MotionKind == BodyMotionKind::Dynamic) {
-        Settings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
-        Settings.mMassPropertiesOverride.mMass = RigidBody.MassKg;
         Settings.mLinearVelocity = ToJoltVec3(StartLinearVelocityMps);
         Settings.mAngularVelocity = ToJoltVec3(StartAngularVelocityRadPerSec);
     }
