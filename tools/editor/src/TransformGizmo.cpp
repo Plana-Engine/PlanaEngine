@@ -140,6 +140,23 @@ std::vector<GizmoShape::RingPoint> MakeRing(
     return Ring;
 }
 
+// Nothing when a corner is behind the camera.
+std::optional<std::array<core::Vec2, 4>> FindCorners(
+    const ViewportView& View,
+    const core::WorldPosition64& Center,
+    const std::array<core::Vec3, 4>& Offsets
+) {
+    std::array<core::Vec2, 4> Corners{};
+    for (usize Index = 0; Index < Offsets.size(); ++Index) {
+        const std::optional<core::Vec2> Pixels = View.ToPixels(Center.Translated(Offsets[Index]));
+        if (!Pixels.has_value()) {
+            return std::nullopt;
+        }
+        Corners[Index] = *Pixels;
+    }
+    return Corners;
+}
+
 // Nothing while the entity is behind the camera.
 std::optional<GizmoShape> MakeShape(const ViewportView& View, const GizmoPose& Pose, const GizmoSettings& Settings) {
     const std::optional<core::Vec2> Center = View.ToPixels(Pose.Position);
@@ -164,17 +181,16 @@ std::optional<GizmoShape> MakeShape(const ViewportView& View, const GizmoPose& P
         }
         const core::Vec3 U = Directions[(Axis + 1) % 3] * LengthM;
         const core::Vec3 V = Directions[(Axis + 2) % 3] * LengthM;
-        const std::array<std::optional<core::Vec2>, 4> Corners = {
-            View.ToPixels(Pose.Position.Translated((U * PlaneNear) + (V * PlaneNear))),
-            View.ToPixels(Pose.Position.Translated((U * PlaneFar) + (V * PlaneNear))),
-            View.ToPixels(Pose.Position.Translated((U * PlaneFar) + (V * PlaneFar))),
-            View.ToPixels(Pose.Position.Translated((U * PlaneNear) + (V * PlaneFar))),
-        };
-        if (std::ranges::all_of(Corners, [](const auto& Corner) {
-                return Corner.has_value();
-            })) {
-            Shape.Planes[Axis] = {*Corners[0], *Corners[1], *Corners[2], *Corners[3]};
-        }
+        Shape.Planes[Axis] = FindCorners(
+            View,
+            Pose.Position,
+            {
+                (U * PlaneNear) + (V * PlaneNear),
+                (U * PlaneFar) + (V * PlaneNear),
+                (U * PlaneFar) + (V * PlaneFar),
+                (U * PlaneNear) + (V * PlaneFar),
+            }
+        );
     }
     return Shape;
 }
@@ -358,7 +374,8 @@ std::optional<GizmoHandle> TransformGizmo::FindHandle(
         }
     }
     for (usize Axis = 0; Axis < 3 && !Found.has_value(); ++Axis) {
-        if (Shape->Planes[Axis].has_value() && IsInsideQuad(Pointer, *Shape->Planes[Axis])) {
+        const auto& Plane = Shape->Planes[Axis];
+        if (Plane.has_value() && IsInsideQuad(Pointer, *Plane)) {
             Found = PlaneHandles[Axis];
         }
     }
@@ -378,9 +395,9 @@ void TransformGizmo::Draw(
     }
     ShapePainter Painter(Out);
     for (usize Axis = 0; Axis < 3; ++Axis) {
-        if (Shape->Planes[Axis].has_value()) {
+        if (const auto& Plane = Shape->Planes[Axis]; Plane.has_value()) {
             const u32 Color = Lit == PlaneHandles[Axis] ? LitColor : AxisColors[Axis];
-            Painter.AddConvex(*Shape->Planes[Axis], Color & PlaneAlpha);
+            Painter.AddConvex(*Plane, Color & PlaneAlpha);
         }
     }
     for (usize Axis = 0; Axis < 3; ++Axis) {
@@ -391,8 +408,8 @@ void TransformGizmo::Draw(
                 Painter.AddLine(Ring[Index - 1].Pixels, Ring[Index].Pixels, LinePixels, Color);
             }
         }
-        if (Shape->AxisTips[Axis].has_value()) {
-            DrawAxis(Painter, Shape->Center, *Shape->AxisTips[Axis], Settings.Mode, Color);
+        if (const std::optional<core::Vec2>& Tip = Shape->AxisTips[Axis]; Tip.has_value()) {
+            DrawAxis(Painter, Shape->Center, *Tip, Settings.Mode, Color);
         }
     }
     if (Settings.Mode != GizmoMode::Rotate) {

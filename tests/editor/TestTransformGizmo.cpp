@@ -55,9 +55,10 @@ TEST_CASE("A viewport ray through a point's pixel passes the point", "[editor][g
     const core::WorldPosition64 Point{1.5, -2.0, 3.0};
     const std::optional<core::Vec2> Pixels = View.ToPixels(Point);
     REQUIRE(Pixels.has_value());
-    CHECK(Pixels->x > Center.x);
-    CHECK(Pixels->y > Center.y);
-    const editor::WorldRay Ray = View.RayThrough(Pixels.value_or(Center));
+    const core::Vec2 Drawn = Pixels.value_or(Center);
+    CHECK(Drawn.x > Center.x);
+    CHECK(Drawn.y > Center.y);
+    const editor::WorldRay Ray = View.RayThrough(Drawn);
     const core::Vec3 Toward = glm::normalize(core::Vec3{Point.OffsetFrom(Ray.Origin)});
     CHECK(glm::dot(Toward, Ray.Direction) == Approx(1.0f));
     CHECK_FALSE(View.ToPixels(core::WorldPosition64{0.0, 0.0, 11.0}).has_value());

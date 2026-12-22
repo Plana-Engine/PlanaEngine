@@ -113,7 +113,7 @@ void EditorSession::ImplState::UpdateViewportPointer(const platform::InputFrame&
     if (!Input.WasKeyPressed(platform::KeyCode::MouseLeft)) {
         return;
     }
-    if (HoveredHandle.has_value()) {
+    if (Pose.has_value() && HoveredHandle.has_value()) {
         BeginGizmoDrag(*View, *Pose, *HoveredHandle, *Pointer);
         return;
     }
