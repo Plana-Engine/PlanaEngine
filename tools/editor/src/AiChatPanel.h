@@ -35,6 +35,8 @@ struct AiChatSelectedEntity {
 struct AiChatContextInfo {
     std::string GameProject;
     std::string ScenePath;
+    // Set while a prefab is open by itself.
+    std::string PrefabRootUuid;
     // The active one last.
     std::vector<AiChatSelectedEntity> Selected;
     u64 SimTick = 0;

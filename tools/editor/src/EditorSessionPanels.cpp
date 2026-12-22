@@ -141,7 +141,12 @@ void EditorSession::ImplState::EditComponent(
 
 void EditorSession::ImplState::UpdateHierarchyRows() {
     world::World& WorldRef = RuntimePtr->GetWorld();
-    const auto Entities = WorldRef.GetAliveEntitiesSorted();
+    std::vector<world::EntityId> Entities = WorldRef.GetAliveEntitiesSorted();
+    if (RuntimePtr->FindOpenPrefabRoot().IsValid()) {
+        std::erase_if(Entities, [&WorldRef](world::EntityId Entity) {
+            return WorldRef.IsSpawnedAtRuntime(Entity);
+        });
+    }
     if (!InitialSelectionDone && !WorldRef.IsAlive(Selection.GetActive()) && !Entities.empty()) {
         Selection.Set(Entities.front());
         InitialSelectionDone = true;
@@ -206,6 +211,7 @@ void EditorSession::ImplState::UpdateInspectorRows() {
     world::World& WorldRef = RuntimePtr->GetWorld();
     const world::EntityId SelectedEntity = Selection.GetActive();
     State.InspectorCanAdd = WorldRef.IsAlive(SelectedEntity);
+    State.InspectorCanOpenPrefab = false;
     if (!WorldRef.IsAlive(SelectedEntity)) {
         State.InspectorTitle = "Nothing selected";
         State.InspectorNote = "Select an entity in the Outliner or the viewport to see its components.";
@@ -216,7 +222,11 @@ void EditorSession::ImplState::UpdateInspectorRows() {
         ? std::format("{}  ·  1 of {} selected", EntityLabel(WorldRef, SelectedEntity), Selection.GetAll().size())
         : EntityLabel(WorldRef, SelectedEntity);
     State.InspectorNote.clear();
+    if (SelectedEntity == RuntimePtr->FindOpenPrefabRoot()) {
+        State.InspectorNote = "Prefab root  ·  its place comes from each instance";
+    }
     if (world::PrefabInstanceInfo Instance; world::FindPrefabInstanceOf(WorldRef, SelectedEntity, Instance)) {
+        State.InspectorCanOpenPrefab = true;
         const std::string_view Prefab = FileName(Instance.Prefab.GetPath());
         State.InspectorNote = Instance.LiveInstanceCount > 1u
             ? std::format("{}  ·  edits change all {} instances", Prefab, Instance.LiveInstanceCount)
@@ -300,10 +310,13 @@ void EditorSession::ImplState::AddSceneLookRows() {
           render_extract::PostProcessComponent::DescribeType().Name,
           world::DepthOfFieldComponent::DescribeType().Name}},
     }};
+    const bool PrefabOpen = RuntimePtr->FindOpenPrefabRoot().IsValid();
     for (const auto& [Entity, Components] : Looks) {
         if (!WorldRef.IsAlive(Entity)) {
             continue;
         }
+        const std::string_view Kept =
+            PrefabOpen && WorldRef.IsSpawnedAtRuntime(Entity) ? "preview only, not saved" : "";
         for (const world::IComponentPool* Pool : WorldRef.GetEntityComponentPools(Entity)) {
             const core::TypeDescriptor& Component = Pool->GetTypeDescriptor();
             if (!std::ranges::contains(Components, Component.Name)) {
@@ -312,7 +325,11 @@ void EditorSession::ImplState::AddSceneLookRows() {
             (void)WorldSettingsRows.AddSection(
                 FieldSection{
                     .Section = std::format("Scene Look/{}", Component.Name),
-                    .Label = std::format("Scene Look: {} ({})", Component.Name, EntityLabel(WorldRef, Entity)),
+                    .Label = std::format(
+                        "Scene Look: {} ({})",
+                        Component.Name,
+                        Kept.empty() ? EntityLabel(WorldRef, Entity) : std::string(Kept)
+                    ),
                     .OwnerKind = FieldOwnerKind::Component,
                     .Owner = Component.Name,
                     .Entity = WorldRef.GetUuid(Entity),

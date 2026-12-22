@@ -892,6 +892,16 @@ bool Platform::HasWindowFocus() const noexcept {
     return true;
 }
 
+void Platform::SetWindowTitle(const std::string& Title) noexcept {
+#if !defined(PLANA_HEADLESS_ONLY)
+    if (Impl && Impl->SdlWindow != nullptr) {
+        (void)SDL_SetWindowTitle(Impl->SdlWindow, Title.c_str());
+    }
+#else
+    (void)Title;
+#endif
+}
+
 bool Platform::SetWindowFullScreen(bool FullScreen) noexcept {
 #if !defined(PLANA_HEADLESS_ONLY)
     if (Impl && Impl->SdlWindow != nullptr) {

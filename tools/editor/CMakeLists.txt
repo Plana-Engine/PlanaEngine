@@ -16,6 +16,7 @@ add_library(plana_editor_lib STATIC
     src/EntitySelection.cpp
     src/FocusSelection.cpp
     src/PerformancePanel.cpp
+    src/PrefabWindow.cpp
     src/Shortcuts.cpp
     src/TimelinePanel.cpp
     src/TransformGizmo.cpp

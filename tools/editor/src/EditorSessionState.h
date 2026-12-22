@@ -246,6 +246,8 @@ struct EditorSession::ImplState {
     void ScrollTimeline(const platform::InputFrame& Input);
     void RunCommand(ShortcutCommand Command);
     void FocusSelection();
+    // Opens the prefab the selected entity is an instance of in its own Editor window.
+    void OpenSelectedPrefab();
     // Runs a command for each topmost selected entity as one undo step, and gives what each that worked returned.
     [[nodiscard]] std::vector<core::Json> EditEachSelected(std::string_view CommandName);
     void DuplicateSelected();
@@ -271,7 +273,7 @@ struct EditorSession::ImplState {
     void UpdateMenus(EditorShellResource& State);
     // Every row of every menu, for the command search.
     [[nodiscard]] std::vector<DialogChoice> ListCommandChoices();
-    void UpdateShellState();
+    void UpdateShellState(f64 FrameDeltaSec);
     void RunShellAction(const ui::UiRequestedAction& Action);
     void UpdateShortcutRows();
 

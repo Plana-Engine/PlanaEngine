@@ -270,6 +270,9 @@ public:
     [[nodiscard]] u64 GetSceneGeneration() const noexcept;
     [[nodiscard]] core::Result<std::string> CookNavigation();
     [[nodiscard]] const std::string& GetLoadedScenePath() const noexcept;
+    // LoadScene also opens a prefab file by itself, on a preview stage no save keeps: its root entity, or an invalid id
+    // while a scene is loaded.
+    [[nodiscard]] world::EntityId FindOpenPrefabRoot() const;
     [[nodiscard]] core::Result<void> WriteFastRestart(std::string_view LogicalOrPhysicalPath) const;
     [[nodiscard]] core::Result<std::vector<std::string>> LoadFastRestart(std::string_view LogicalOrPhysicalPath);
     [[nodiscard]] core::Result<std::vector<std::string>> RebuildWorld();

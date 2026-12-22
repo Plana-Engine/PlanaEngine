@@ -156,6 +156,7 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("InspectorTitle", &EditorShellResource::InspectorTitle)
             .Field("InspectorNote", &EditorShellResource::InspectorNote)
             .Field("InspectorCanAdd", &EditorShellResource::InspectorCanAdd)
+            .Field("InspectorCanOpenPrefab", &EditorShellResource::InspectorCanOpenPrefab)
             .Field("InspectorRows", &EditorShellResource::InspectorRows)
             .Field("WorldSettingsRows", &EditorShellResource::WorldSettingsRows)
             .Field("FrameBars", &EditorShellResource::FrameBars)
@@ -263,6 +264,8 @@ const std::vector<core::StringId>& ShellActions() {
         "editor.drop_prefab"_id,
         "editor.content_refresh"_id,
         "editor.content_engine"_id,
+        "editor.content_tile"_id,
+        "editor.open_prefab"_id,
         "editor.chat_agent"_id,
         "editor.chat_mode"_id,
         "editor.chat_button"_id,

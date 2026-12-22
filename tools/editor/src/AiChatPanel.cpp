@@ -178,10 +178,17 @@ std::string BuildAiChatContextHeader(const AiChatContextInfo& Info) {
     const std::string Simulation = Info.SimulationPaused ? std::string("paused")
         : (std::abs(Info.PlaySpeed - 1.0) < 1.0e-6)      ? std::string("running")
                                                          : std::format("running at {:g}x speed", Info.PlaySpeed);
+    const std::string Document = Info.PrefabRootUuid.empty()
+        ? std::format("scene={}", Info.ScenePath.empty() ? std::string("none") : Info.ScenePath)
+        : std::format(
+              "open prefab={} (root uuid {}; edits and scene_save go to this file, render_turnaround shows it)",
+              Info.ScenePath,
+              Info.PrefabRootUuid
+          );
     return std::format(
-        "[Plana Editor] game={}; scene={}; selected={}; tick={}; simulation={}",
+        "[Plana Editor] game={}; {}; selected={}; tick={}; simulation={}",
         Info.GameProject.empty() ? std::string("none (engine viewer)") : Info.GameProject,
-        Info.ScenePath.empty() ? std::string("none") : Info.ScenePath,
+        Document,
         Selection.empty() ? std::string("none") : Selection,
         Info.SimTick,
         Simulation

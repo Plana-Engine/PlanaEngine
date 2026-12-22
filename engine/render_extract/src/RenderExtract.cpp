@@ -980,7 +980,8 @@ void ExtractCameraPreviews(RenderExtractContext& Context, render::MotionHistoryC
             const world::GlobalTransformComponent& TickTransform,
             const world::CameraComponent&,
             const world::GlobalVisibilityComponent& Visibility) {
-            if (!Visibility.Visible || Context.ActiveWorld.Has<world::MeshComponent>(Entity) ||
+            if (!Visibility.Visible || Context.ActiveWorld.IsSpawnedAtRuntime(Entity) ||
+                Context.ActiveWorld.Has<world::MeshComponent>(Entity) ||
                 Context.ActiveWorld.Has<anim::SkinnedMeshComponent>(Entity)) {
                 return;
             }

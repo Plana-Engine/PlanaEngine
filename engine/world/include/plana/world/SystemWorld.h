@@ -121,6 +121,9 @@ public:
     [[nodiscard]] bool IsAlive(EntityId Entity) const noexcept {
         return Target->IsAlive(Entity);
     }
+    [[nodiscard]] bool IsSpawnedAtRuntime(EntityId Entity) const noexcept {
+        return Target->IsSpawnedAtRuntime(Entity);
+    }
     [[nodiscard]] EntityId Resolve(const EntityRef& Ref) const noexcept {
         return Target->Resolve(Ref);
     }

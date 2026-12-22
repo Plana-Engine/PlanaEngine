@@ -34,7 +34,9 @@ constexpr const char* AgentConventionText =
     "the Camera with is_active and the highest order; its lens is in Projection, Exposure and DepthOfField. "
     "Each tool description ends with its kind: [query] only reads; [edit] changes the world and scene_save keeps "
     "exactly the changed fields; [control] drives the running engine (stepping, timeline, tuning, files) and "
-    "scene_save never keeps it. Save only when the user asks. scene_reload restarts the loaded scene from its "
+    "scene_save never keeps it. Save only when the user asks. To make or polish a prefab, open it by itself with "
+    "scene_load, look at it with render_turnaround before and after each change, and keep the file's part names. "
+    "scene_reload restarts the loaded scene from its "
     "file; engine_quit closes the engine. replay_save keeps the input since the scene started (use it when the "
     "user says something just looked wrong) and replay_play shows it again.";
 

@@ -62,7 +62,7 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
         EndPointerDrag();
         Timeline.EndDrag();
     }
-    UpdateShellState();
+    UpdateShellState(FrameContext.FrameDeltaSec);
     const bool BottomShown = Shell.GetResource().BottomPanelShown;
     const core::StringId BottomTab = Shell.GetSelectedTab("tools");
     if (BottomShown && BottomTab == "output_log"_id) {
@@ -130,6 +130,9 @@ AiChatContextInfo EditorSession::ImplState::MakeChatContext() const {
     AiChatContextInfo Info;
     Info.GameProject = std::string(GetActiveGameName());
     Info.ScenePath = RuntimePtr->GetLoadedScenePath();
+    if (const world::EntityId PrefabRoot = RuntimePtr->FindOpenPrefabRoot(); PrefabRoot.IsValid()) {
+        Info.PrefabRootUuid = RuntimePtr->GetWorld().GetUuid(PrefabRoot).ToString();
+    }
     Info.SimTick = RuntimePtr->GetStats().SimTicksExecuted;
     Info.SimulationPaused = RuntimePtr->IsSimulationPaused();
     Info.PlaySpeed = RuntimePtr->GetPlaySpeed();
@@ -249,7 +252,7 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
         }
     );
     Impl->ContentBrowser =
-        std::make_unique<ContentBrowserPanel>(Commands, Impl->UiLinearSampler, Config.ThumbnailRendererPath);
+        std::make_unique<ContentBrowserPanel>(Commands, Impl->UiLinearSampler, Config.EditorExecutablePath);
 
     TargetRuntime.TryGetRenderer()->SetViewportCompositionMode(true);
     Impl->Immersive = false;
