@@ -428,6 +428,10 @@ struct PauseSession {
         runtime::RuntimeConfig Config = test::MakeHeadlessConfig(Name);
         Config.GameModule = &Module;
         REQUIRE(Engine.Initialize(Config));
+        REQUIRE(Engine.PatchTuning(
+            "input_bindings",
+            {{"contexts", {{"Default", {{"actions", {{"jump", {"Space"}}, {"interact", {"KeyE"}}}}}}}}}
+        ));
         world::World& LiveWorld = Engine.GetWorld();
         Crate = LiveWorld.Spawn("Crate");
         LiveWorld.AddOrReplace<world::TransformComponent>(

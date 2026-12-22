@@ -177,6 +177,7 @@ TEST_CASE("plana::editor Shortcuts window lists every key from the tables that r
     Config.Graphics = plana::runtime::GraphicsMode::Enabled;
     Config.EnableGpuValidation = true;
     Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
+    Config.GameContentRootDirectory = PLANA_TEST_PLAYER_INPUT_GAME_DIR;
     Config.InitialScenePath = "engine://scenes/lookdev_day.scene.json";
     Config.Window.Width = 960;
     Config.Window.Height = 540;
