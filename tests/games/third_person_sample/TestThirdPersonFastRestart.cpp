@@ -54,11 +54,9 @@ void WalkForward(runtime::Runtime& Engine, i32 Ticks, core::Vec2 LookDelta = {})
 
 [[nodiscard]] core::Degrees CameraYaw(const runtime::Runtime& Engine) {
     const world::World& Source = Engine.GetWorld();
-    for (const world::EntityId Camera : Source.View<gameplay::ThirdPersonCameraRuntimeComponent>()) {
-        return Source.Get<gameplay::ThirdPersonCameraRuntimeComponent>(Camera).OrbitYawDeg;
-    }
-    FAIL("the scene has no third-person camera");
-    return {};
+    const world::EntityId Camera = Source.Find<gameplay::ThirdPersonCameraRuntimeComponent>();
+    REQUIRE(Camera.IsValid());
+    return Source.Get<gameplay::ThirdPersonCameraRuntimeComponent>(Camera).OrbitYawDeg;
 }
 
 [[nodiscard]] core::DVec3 PlayerPosition(const runtime::Runtime& Engine) {

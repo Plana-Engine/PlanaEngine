@@ -29,6 +29,7 @@
 #include "plana/cooker/CookerApp.h"
 #include "plana/cooker/VideoCooker.h"
 #include "plana/platform/ChildProcess.h"
+#include "plana/platform/FileUtility.h"
 
 using namespace plana;
 

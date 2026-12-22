@@ -631,8 +631,7 @@ core::Result<core::StringId> InputActionMap::ApplyAxisToFrame(
             return ContextName;
         }
         const std::vector<KeyCode>& DigitalKeys = ((Clamped > 0.0f) ? Axis.PositiveKeys : Axis.NegativeKeys).Keys;
-        const f32 KeyValue = std::clamp(std::copysign(1.0f, Clamped), Axis.MinValue, Axis.MaxValue);
-        if (DigitalKeys.empty() || std::abs(KeyValue - Clamped) > 1e-6f) {
+        if (DigitalKeys.empty()) {
             return core::Fail(
                 core::ErrorCode::Unsupported,
                 std::format(

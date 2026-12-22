@@ -142,8 +142,10 @@ f64 Json::WidenByDecimal(f32 Number) noexcept {
     std::array<char, 32> Buffer{};
     const std::to_chars_result Written = std::to_chars(Buffer.data(), Buffer.data() + Buffer.size(), Number);
     f64 Widened = 0.0;
+    const f64 Largest = static_cast<f64>(std::numeric_limits<f32>::max());
     if (!std::isfinite(Number) || Written.ec != std::errc{} ||
-        std::from_chars(Buffer.data(), Written.ptr, Widened).ec != std::errc{} || static_cast<f32>(Widened) != Number) {
+        std::from_chars(Buffer.data(), Written.ptr, Widened).ec != std::errc{} || std::abs(Widened) > Largest ||
+        static_cast<f32>(Widened) != Number) {
         return static_cast<f64>(Number);
     }
     return Widened;

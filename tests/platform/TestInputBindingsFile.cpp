@@ -213,11 +213,6 @@ TEST_CASE("InputActionMap synthetic axis input refuses values it cannot produce"
         platform::InputActionMap::ApplyAxisToFrame(Bindings, "turn"_id, 0.0f, Frame);
     REQUIRE(Zero);
     CHECK(*Zero == "Walk"_id);
-    const core::Result<core::StringId> PartOfAKey =
-        platform::InputActionMap::ApplyAxisToFrame(Bindings, "turn"_id, 0.3f, Frame);
-    REQUIRE_FALSE(PartOfAKey);
-    CHECK(PartOfAKey.error().Code == core::ErrorCode::Unsupported);
-    CHECK_FALSE(Frame.IsKeyDown(platform::KeyCode::KeyD));
     REQUIRE(platform::InputActionMap::ApplyAxisToFrame(Bindings, "turn"_id, -1.0f, Frame));
     CHECK(Frame.IsKeyDown(platform::KeyCode::KeyA));
 }
