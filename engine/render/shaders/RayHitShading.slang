@@ -31,13 +31,14 @@ bool IsOccluded(float3 Origin, float3 Direction, float Distance) {
     return Query.CommittedStatus() == COMMITTED_TRIANGLE_HIT;
 }
 
-float3 SampleSkyRadiance(GpuSceneGlobals Globals, float3 Direction) {
+// The sky averaged over the solid angle that the ray stands for.
+float3 SampleSkyRadiance(GpuSceneGlobals Globals, float3 Direction, float SolidAngle) {
     float IblIntensity = Globals.SunColorAndIblIntensity.w;
     if (Globals.SkyCubeBindless != 0xFFFFFFFFu) {
         uint Width;
         uint Height;
         BindlessCubemaps[NonUniformResourceIndex(Globals.SkyCubeBindless)].GetDimensions(Width, Height);
-        float SkyLod = log2(float(Width) / 32.0);
+        float SkyLod = max(0.5 * log2(SolidAngle * 6.0 * float(Width) * float(Width) / (4.0 * Pi)), 0.0);
         float3 Sky =
             BindlessCubemaps[NonUniformResourceIndex(Globals.SkyCubeBindless)].SampleLevel(Direction, SkyLod).rgb;
         return min(Sky, float3(16.0, 16.0, 16.0)) * IblIntensity;
