@@ -186,6 +186,8 @@ struct Runtime::Impl {
         u32 SoundDraws = 0;
         std::vector<std::string> UiScreens;
         PendingUiScreens UiScreenChanges;
+        // Particles live on the GPU and are not saved, so a rewind to an earlier time than this would miss some.
+        f64 ParticlesGoneAtSec = 0.0;
     };
     using KeyframeList = std::vector<std::shared_ptr<const Keyframe>>;
 

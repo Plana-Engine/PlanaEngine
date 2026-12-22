@@ -47,6 +47,7 @@ struct ParticleEffectInstance {
 
     [[nodiscard]] usize GetLiveParticleCount() const noexcept;
     [[nodiscard]] u64 GetSpawnedTotal() const noexcept;
+    [[nodiscard]] f32 GetLongestLifetimeSec() const noexcept;
 };
 
 struct ParticleLiveCount {
@@ -77,6 +78,7 @@ struct ParticleInstances {
     u64 Frame = 0;
 
     [[nodiscard]] usize GetLiveParticleCount() const noexcept;
+    [[nodiscard]] f32 GetLongestLifetimeSec() const noexcept;
 };
 
 struct ParticleSourceState {
@@ -112,6 +114,9 @@ public:
     static void SetLiveParticleCounts(ParticleInstances& Instances, std::span<const ParticleLiveCount> Counts);
 
     static void Clear(ParticleInstances& Instances);
+
+    // For instances put back from a snapshot: the particles on the GPU are from another moment, so none is kept.
+    void DropDrawnParticles(ParticleInstances& Instances);
 
     [[nodiscard]] core::Json Inspect(const ParticleInstances& Instances) const;
 

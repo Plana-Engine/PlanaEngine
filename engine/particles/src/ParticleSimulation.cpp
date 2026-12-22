@@ -67,14 +67,6 @@ void EmitBursts(ParticleEffectInstance& Instance) {
     }
 }
 
-[[nodiscard]] f32 GetLongestLifetimeSec(const ParticleEffectInstance& Instance) noexcept {
-    f32 Longest = 0.0f;
-    for (const ParticleEmitterDescription& Emitter : Instance.Emitters) {
-        Longest = std::max({Longest, Emitter.LifetimeSec.Min, Emitter.LifetimeSec.Max});
-    }
-    return Longest;
-}
-
 [[nodiscard]] f32 GetOnceEmissionEndSec(const ParticleEffectInstance& Instance) noexcept {
     f32 EndSec = 0.0f;
     for (const ParticleEmitterDescription& Emitter : Instance.Emitters) {
@@ -149,6 +141,14 @@ void AppendSpawns(const ParticleEffectInstance& Instance, std::vector<ParticleSp
 }
 
 }  // namespace
+
+f32 ParticleEffectInstance::GetLongestLifetimeSec() const noexcept {
+    f32 Longest = 0.0f;
+    for (const ParticleEmitterDescription& Emitter : Emitters) {
+        Longest = std::max({Longest, Emitter.LifetimeSec.Min, Emitter.LifetimeSec.Max});
+    }
+    return Longest;
+}
 
 usize ParticleEffectInstance::GetLiveParticleCount() const noexcept {
     usize Count = 0;
@@ -229,7 +229,7 @@ void ParticleSimulation::Step(
             continue;
         }
         if (Source.Repeat && (Instance.Source != nullptr) &&
-            (Source.PlayedSec >= GetOnceEmissionEndSec(Instance) + GetLongestLifetimeSec(Instance))) {
+            (Source.PlayedSec >= GetOnceEmissionEndSec(Instance) + Instance.GetLongestLifetimeSec())) {
             RestartInstance(Instance);
             Source.PlayedSec = 0.0f;
         }
@@ -275,7 +275,7 @@ void ParticleSimulation::AdvanceFrame(ParticleInstances& Instances, f32 FrameDel
 
     std::erase_if(Instances.EntityInstances, [](const std::pair<const core::Uuid, ParticleEffectInstance>& Entry) {
         const ParticleEffectInstance& Instance = Entry.second;
-        return Instance.Detached && Instance.DetachedAgeSec >= GetLongestLifetimeSec(Instance);
+        return Instance.Detached && Instance.DetachedAgeSec >= Instance.GetLongestLifetimeSec();
     });
 }
 
@@ -304,12 +304,30 @@ void ParticleSimulation::Clear(ParticleInstances& Instances) {
     Instances.FrameSteps.clear();
 }
 
+void ParticleSimulation::DropDrawnParticles(ParticleInstances& Instances) {
+    for (auto& [Id, Instance] : Instances.EntityInstances) {
+        for (ParticleEmitterState& State : Instance.States) {
+            State.RenderKey = ++RenderKeyTotal;
+            State.LiveParticles = 0u;
+        }
+    }
+    Instances.FrameSteps.clear();
+}
+
 usize ParticleInstances::GetLiveParticleCount() const noexcept {
     usize Count = 0;
     for (const auto& [Id, Instance] : EntityInstances) {
         Count += Instance.GetLiveParticleCount();
     }
     return Count;
+}
+
+f32 ParticleInstances::GetLongestLifetimeSec() const noexcept {
+    f32 Longest = 0.0f;
+    for (const auto& [Id, Instance] : EntityInstances) {
+        Longest = std::max(Longest, Instance.GetLongestLifetimeSec());
+    }
+    return Longest;
 }
 
 core::Json ParticleSimulation::Inspect(const ParticleInstances& Instances) const {

@@ -422,7 +422,7 @@ private:
         const FrameClock& Clock,
         StageTimes& Stages
     );
-    [[nodiscard]] bool RunUndrawnFrameUpdate(const FrameContext& Context, f64 TickSec);
+    [[nodiscard]] bool RunUndrawnFrameUpdate(u64 FrameIndex, f64 TickSec);
     [[nodiscard]] std::optional<f64> RunFixedTick(
         FrameContext& Context,
         const FrameClock& Clock,

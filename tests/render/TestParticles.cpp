@@ -746,6 +746,33 @@ TEST_CASE("Particles: a frame keeps every step taken for it", "[render][particle
     CHECK(Playing.FrameSteps.size() == 1u);
 }
 
+TEST_CASE(
+    "Particles: instances put back from a snapshot leave the drawn particles behind",
+    "[render][particles][world]"
+) {
+    world::World SimWorld;
+    SimWorld.SetResource(particles::ParticleInstances{});
+    particles::ParticleSimulation Simulation;
+    LoadEffect(
+        Simulation,
+        OneEmitterEffect(
+            {{"rate_per_sec", 120.0}},
+            core::Json::MakeArray({core::Json{{"type", "Lifetime"}, {"sec", 0.5}}})
+        )
+    );
+    (void)AddEffectEntity(SimWorld);
+    StepFrames(Simulation, SimWorld, 3);
+    particles::ParticleInstances& Playing = Instances(SimWorld);
+    CHECK(Playing.GetLongestLifetimeSec() == 0.5f);
+    const particles::ParticleEmitterState Before = Playing.EntityInstances.begin()->second.States[0];
+    Simulation.DropDrawnParticles(Playing);
+    const particles::ParticleEmitterState& After = Playing.EntityInstances.begin()->second.States[0];
+    CHECK(After.RenderKey != Before.RenderKey);
+    CHECK(After.SpawnedTotal == Before.SpawnedTotal);
+    CHECK(After.SpawnCarry == Before.SpawnCarry);
+    CHECK(Playing.FrameSteps.empty());
+}
+
 TEST_CASE("Particles: an effect played again spawns the same particles", "[render][particles][world]") {
     world::World SimWorld;
     SimWorld.SetResource(particles::ParticleInstances{});
@@ -1608,6 +1635,34 @@ TEST_CASE("Particles: a rewind shows the particles the first play showed", "[ren
     CHECK(RewoundDifference < 2e-4);
     CHECK(LaterDifference > 2e-3);
     CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
+}
+
+TEST_CASE(
+    "Particles: a rewind from a keyframe spawns what the first play spawned",
+    "[render][particles][rewind][slow]"
+) {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    runtime::Runtime Engine;
+    runtime::RuntimeConfig Config = ParticleShowcaseConfig();
+    Config.Graphics = runtime::GraphicsMode::Disabled;
+    REQUIRE(Engine.Initialize(Config));
+    constexpr u64 ShownTicks = 600;
+    constexpr f64 LongestLifetimeSec = 7.0;
+    const f64 ShownSec = static_cast<f64>(ShownTicks) * Engine.GetConfig().GetFixedTimestepSec();
+    REQUIRE(Engine.StepFrames(ShownTicks) == ShownTicks);
+    const core::Json First = Engine.Inspect()["particles"]["instances"];
+    REQUIRE(First.Size() == 16u);
+    REQUIRE(Engine.StepFrames(30) == 30u);
+
+    const core::Result<core::Json> Started = Engine.RewindTo(ShownSec);
+    REQUIRE(Started);
+    const f64 FromSec = test::ValueOf((*Started)["from_keyframe_sec"].AsF64());
+    CHECK(FromSec > 0.0);
+    CHECK(FromSec <= ShownSec - LongestLifetimeSec);
+    while (Engine.GetRewindTimeline().Seeking) {
+        REQUIRE(Engine.StepFrame());
+    }
+    CHECK(Engine.Inspect()["particles"]["instances"] == First);
 }
 
 TEST_CASE("Particles: captures of one moment are the same image", "[render][particles][capture][gpu]") {

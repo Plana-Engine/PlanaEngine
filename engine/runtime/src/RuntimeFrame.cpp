@@ -334,7 +334,7 @@ std::optional<Runtime::FixedTicksResult> Runtime::RunFixedTicks(
         if (Replaying && Self->SimulationPaused && Self->PendingSimulationSteps == 0) {
             break;
         }
-        if (CatchingUp && TicksRun > 0 && !RunUndrawnFrameUpdate(Context, LastTickSec)) {
+        if (CatchingUp && TicksRun > 0 && !RunUndrawnFrameUpdate(Context.FrameIndex, LastTickSec)) {
             return std::nullopt;
         }
         const std::optional<f64> TickDeltaSec = RunFixedTick(Context, Clock, Pace, TickOffset, Stages);
@@ -363,10 +363,10 @@ std::optional<Runtime::FixedTicksResult> Runtime::RunFixedTicks(
 }
 
 // A replay that catches up draws one frame for many ticks. What moves per frame (particles) still takes every tick.
-bool Runtime::RunUndrawnFrameUpdate(const FrameContext& Context, f64 TickSec) {
+bool Runtime::RunUndrawnFrameUpdate(u64 FrameIndex, f64 TickSec) {
     Self->ActiveWorld.SetResource(
         world::FrameTime{
-            .Frame = Context.FrameIndex,
+            .Frame = FrameIndex,
             .DeltaSec = TickSec,
             .GameDeltaSec = TickSec,
             .LatestTick = Self->Stats.SimTicksExecuted,
