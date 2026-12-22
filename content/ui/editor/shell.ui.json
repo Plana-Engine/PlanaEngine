@@ -2645,6 +2645,85 @@
       }
     },
     {
+      "name": "tab_changes",
+      "components": {
+        "Button": {
+          "style": "editor_tab"
+        },
+        "ChildOf": {
+          "parent": "tools_tab_row"
+        },
+        "Node": {
+          "align_items": "Center",
+          "flex_direction": "Row",
+          "flex_shrink_factor": 1,
+          "justify_content": "Center",
+          "overflow_x": "Clip",
+          "padding_left": "8px",
+          "padding_right": "8px"
+        },
+        "Panel": {
+          "style": "editor_tab_row"
+        },
+        "TabButton": {
+          "page": "changes"
+        }
+      }
+    },
+    {
+      "name": "tab_changes_icon_box",
+      "components": {
+        "ChildOf": {
+          "parent": "tab_changes"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "margin_right": "6px"
+        }
+      }
+    },
+    {
+      "name": "tab_changes_icon",
+      "components": {
+        "ChildOf": {
+          "parent": "tab_changes_icon_box"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.icon.save",
+          "style": "editor_icon_muted"
+        }
+      }
+    },
+    {
+      "name": "tab_changes_label",
+      "components": {
+        "ChildOf": {
+          "parent": "tab_changes"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.text",
+          "style": "editor_body"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorShell.changes_tab",
+              "to": "Text.args.text"
+            }
+          ]
+        }
+      }
+    },
+    {
       "name": "tab_timeline",
       "components": {
         "Button": {
@@ -3342,6 +3421,100 @@
       }
     },
     {
+      "name": "chat_context",
+      "components": {
+        "Button": {
+          "style": "editor_item"
+        },
+        "ChildOf": {
+          "parent": "chat_toolbar"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "height": "20px",
+          "justify_content": "Center",
+          "margin_bottom": "2px",
+          "margin_left": "4px",
+          "margin_top": "2px",
+          "padding_left": "10px",
+          "padding_right": "10px"
+        },
+        "Panel": {
+          "style": "row"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorShell.chat_show_context",
+              "to": "Visibility.value"
+            }
+          ]
+        },
+        "Visibility": {
+          "value": "Hidden"
+        }
+      }
+    },
+    {
+      "name": "chat_context_text",
+      "components": {
+        "ChildOf": {
+          "parent": "chat_context"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.chat.context",
+          "style": "editor_body"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorShell.chat_context_percent",
+              "to": "Text.args.percent"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "chat_context_tip",
+      "components": {
+        "Tooltip": {},
+        "ChildOf": {
+          "parent": "chat_context"
+        },
+        "GlobalZIndex": {
+          "value": 100
+        },
+        "Node": {
+          "border_bottom_pixels": 1,
+          "border_left_pixels": 1,
+          "border_right_pixels": 1,
+          "border_top_pixels": 1,
+          "left": "0px",
+          "max_width": "420px",
+          "padding_bottom": "4px",
+          "padding_left": "8px",
+          "padding_right": "8px",
+          "padding_top": "4px",
+          "position_type": "Absolute",
+          "top": "24px"
+        },
+        "Panel": {
+          "style": "editor_popup"
+        },
+        "Text": {
+          "key": "editor.chat.context_tip",
+          "style": "editor_body"
+        }
+      }
+    },
+    {
       "name": "chat_log",
       "components": {
         "Button": {
@@ -3765,6 +3938,188 @@
           "from": "EditorShell.activity_rows",
           "item_templates": ["engine://ui/editor/activity_rows/activity_step.ui.json", "engine://ui/editor/activity_rows/change.ui.json"],
           "template": "engine://ui/editor/activity_rows/activity_step.ui.json"
+        }
+      }
+    },
+    {
+      "name": "page_changes",
+      "components": {
+        "ChildOf": {
+          "parent": "tools"
+        },
+        "Node": {
+          "flex_direction": "Column",
+          "flex_grow_factor": 1,
+          "padding_left": "6px",
+          "padding_right": "6px",
+          "padding_top": "4px"
+        },
+        "TabPage": {
+          "name": "changes"
+        }
+      }
+    },
+    {
+      "name": "changes_bar",
+      "components": {
+        "ChildOf": {
+          "parent": "page_changes"
+        },
+        "Node": {
+          "align_items": "Center",
+          "flex_direction": "Row",
+          "flex_shrink_factor": 0,
+          "height": "26px"
+        }
+      }
+    },
+    {
+      "name": "changes_note",
+      "components": {
+        "ChildOf": {
+          "parent": "changes_bar"
+        },
+        "Node": {
+          "flex_basis": "0px",
+          "flex_grow_factor": 1,
+          "overflow_x": "Clip"
+        },
+        "Text": {
+          "key": "editor.text",
+          "style": "editor_muted"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorShell.changes_note",
+              "to": "Text.args.text"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "changes_save_all",
+      "components": {
+        "Button": {
+          "style": "editor_tool"
+        },
+        "ChildOf": {
+          "parent": "changes_bar"
+        },
+        "Node": {
+          "align_items": "Center",
+          "flex_shrink_factor": 0,
+          "height": "20px",
+          "justify_content": "Center",
+          "margin_left": "4px",
+          "padding_left": "10px",
+          "padding_right": "10px"
+        },
+        "Panel": {
+          "style": "editor_tool"
+        },
+        "UiAction": {
+          "name": "editor.save"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorShell.changes_none",
+              "to": "Button.disabled"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "changes_save_all_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "changes_save_all"
+        },
+        "Text": {
+          "key": "editor.changes.save_all",
+          "style": "editor_body"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "changes_discard_all",
+      "components": {
+        "Button": {
+          "style": "editor_tool"
+        },
+        "ChildOf": {
+          "parent": "changes_bar"
+        },
+        "Node": {
+          "align_items": "Center",
+          "flex_shrink_factor": 0,
+          "height": "20px",
+          "justify_content": "Center",
+          "margin_left": "4px",
+          "padding_left": "10px",
+          "padding_right": "10px"
+        },
+        "Panel": {
+          "style": "editor_tool"
+        },
+        "UiAction": {
+          "name": "editor.changes_discard_all"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorShell.changes_none",
+              "to": "Button.disabled"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "changes_discard_all_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "changes_discard_all"
+        },
+        "Text": {
+          "key": "editor.changes.discard_all",
+          "style": "editor_body"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "changes_rows",
+      "components": {
+        "ChildOf": {
+          "parent": "page_changes"
+        },
+        "Node": {
+          "flex_direction": "Column",
+          "flex_grow_factor": 1,
+          "flex_shrink_factor": 1,
+          "overflow_x": "Clip",
+          "overflow_y": "Scroll"
+        },
+        "ScrollPosition": {
+          "bar": "editor_scroll_bar"
+        },
+        "UiList": {
+          "from": "EditorShell.changes_rows",
+          "template": "engine://ui/editor/changes_row.ui.json"
         }
       }
     },
@@ -6584,12 +6939,9 @@
           "bindings": [
             {
               "from": "EditorShell.dialog_show_field",
-              "to": "Visibility.value"
+              "to": "Node.display"
             }
           ]
-        },
-        "Visibility": {
-          "value": "Hidden"
         }
       }
     },
@@ -6641,7 +6993,7 @@
           "bindings": [
             {
               "from": "EditorShell.dialog_show_choices",
-              "to": "Visibility.value"
+              "to": "Node.display"
             }
           ]
         },
@@ -6649,9 +7001,6 @@
           "from": "EditorShell.dialog_choices",
           "template": "engine://ui/editor/dialog_choice.ui.json",
           "virtual": true
-        },
-        "Visibility": {
-          "value": "Hidden"
         }
       }
     },
@@ -6696,16 +7045,13 @@
           "bindings": [
             {
               "from": "EditorShell.dialog_show_confirm",
-              "to": "Visibility.value"
+              "to": "Node.display"
             },
             {
               "from": "EditorShell.dialog_confirm_disabled",
               "to": "Button.disabled"
             }
           ]
-        },
-        "Visibility": {
-          "value": "Hidden"
         }
       }
     },
@@ -6732,6 +7078,57 @@
               "to": "Text.args.text"
             }
           ]
+        }
+      }
+    },
+    {
+      "name": "dialog_discard",
+      "components": {
+        "Button": {
+          "style": "editor_tool"
+        },
+        "ChildOf": {
+          "parent": "dialog_buttons"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "height": "22px",
+          "justify_content": "Center",
+          "margin_left": "6px",
+          "padding_left": "14px",
+          "padding_right": "14px"
+        },
+        "Panel": {
+          "style": "editor_tool"
+        },
+        "UiAction": {
+          "name": "editor.dialog_discard"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorShell.dialog_show_discard",
+              "to": "Node.display"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "dialog_discard_text",
+      "components": {
+        "ChildOf": {
+          "parent": "dialog_discard"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.dialog.discard",
+          "style": "editor_body"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
         }
       }
     },

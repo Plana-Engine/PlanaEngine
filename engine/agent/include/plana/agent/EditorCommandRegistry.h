@@ -28,6 +28,8 @@ class EditorCommandRegistry;
 class WorldEditor;
 struct SceneLoadParams;
 struct SceneSaveParams;
+struct SceneChangesParams;
+struct SceneDiscardParams;
 struct NavigationBakeParams;
 struct SceneReloadParams;
 struct SceneClearParams;
@@ -191,7 +193,7 @@ private:
     [[nodiscard]] static std::vector<EditorCommand> BuildCommands(const world::World& SourceWorld);
     static void AddWorldQueryCommands(std::vector<EditorCommand>& Table);
     static void AddWorldEditCommands(std::vector<EditorCommand>& Table, const world::World& SourceWorld);
-    static void AddSimulationCommands(std::vector<EditorCommand>& Table);
+    static void AddSimulationCommands(std::vector<EditorCommand>& Table, const world::World& SourceWorld);
     static void AddCaptureAndLogCommands(std::vector<EditorCommand>& Table);
     static void AddSceneCommands(std::vector<EditorCommand>& Table);
     static void AddEngineAndMaterialCommands(std::vector<EditorCommand>& Table);
@@ -263,6 +265,11 @@ private:
     [[nodiscard]] core::Result<core::Json> HandlePerformanceSnapshot(const PerformanceInspectParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleSceneLoad(const SceneLoadParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleSceneSave(const SceneSaveParams& Params);
+    [[nodiscard]] core::Result<core::Json> HandleSceneChanges(const SceneChangesParams& Params);
+    [[nodiscard]] static core::Result<core::Json> HandleSceneDiscard(
+        WorldEditor& Editor,
+        const SceneDiscardParams& Params
+    );
     [[nodiscard]] core::Result<core::Json> HandleNavigationBake(const NavigationBakeParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleSceneReload(const SceneReloadParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleSceneClear(const SceneClearParams& Params);
@@ -309,7 +316,7 @@ private:
     RebuildRestartSwitch RebuildRestart;
     AgentSessionClaim SessionClaim;
     std::vector<EditorCommand> CachedCommands;
-    usize CachedComponentCount = 0;
+    usize CachedTypeCount = 0;
 };
 
 }  // namespace plana::agent

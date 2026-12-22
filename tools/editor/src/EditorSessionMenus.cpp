@@ -46,14 +46,16 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListFileRows() {
             .Item = EditorMenuItem{.Label = "editor.item.new_scene"},
             .Run =
                 [this] {
-                    if (!InvokeAsPerson("scene_clear", {{"scene_name", "empty"}})) {
-                        return;
-                    }
-                    PauseIfEditorStart();
-                    SetScenePathText("engine://scenes/untitled.scene.json");
-                    StatusBanner = "Created new empty scene";
-                    Selection.Clear();
-                    InitialSelectionDone = false;
+                    AskAboutUnsaved(false, [this] {
+                        if (!InvokeAsPerson("scene_clear", {{"scene_name", "empty"}})) {
+                            return;
+                        }
+                        PauseIfEditorStart();
+                        SetScenePathText("engine://scenes/untitled.scene.json");
+                        StatusBanner = "Created new empty scene";
+                        Selection.Clear();
+                        InitialSelectionDone = false;
+                    });
                 },
         },
         CommandRow("editor.item.save_scene", ShortcutCommand::SaveScene, true),

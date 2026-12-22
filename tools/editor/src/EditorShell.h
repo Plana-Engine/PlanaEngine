@@ -108,8 +108,8 @@ struct EditorContentItem {
 };
 
 // One AI Chat row. Template names its row file: empty for a line of text, or a message (Title the speaker), a tool call
-// or error with details (detail, detail_open: Title shown, Text once opened) or a permission question (Title the
-// question, up to four answer buttons). Style is the text style of the line or Title.
+// or error with details or a finished reply's steps (detail, detail_open: Title shown, Text once opened) or a
+// permission question (Title the question, up to four answer buttons). Style is the text style of the line or Title.
 struct EditorChatItem {
     std::string Template;
     std::string Title;
@@ -222,6 +222,12 @@ struct EditorShellResource {
     // what, Value before, Third now.
     std::vector<EditorReportItem> ActivityRows;
     std::string ActivityNote;
+    // Changes: the tab's label with the count, and one row per entity not saved yet (Label its name, Value what
+    // changed, Third who did). None greys out Save All and Discard All.
+    std::string ChangesTab = "Changes";
+    std::vector<EditorReportItem> ChangesRows;
+    std::string ChangesNote;
+    bool ChangesNone = true;
     // The 3D Viewport: its hint's string key and text style, the frame's panel style (play state, input focus), and
     // the shortcut labels the hint names. Immersive shows the view over the whole window instead of the panels.
     std::string ViewportHint = "editor.viewport.viewer";
@@ -240,7 +246,7 @@ struct EditorShellResource {
     std::string ContentStatus;
     bool ContentShowEngine = false;
     // AI Chat: the agent and mode buttons, the status (string key, its {text}, style), the Stop or Connect button,
-    // Undo, the new log errors and warnings, and the conversation rows.
+    // Undo, how full the agent's context is, the new log errors and warnings, and the conversation rows.
     std::string ChatAgent;
     bool ChatShowAgent = false;
     std::string ChatMode;
@@ -252,6 +258,8 @@ struct EditorShellResource {
     bool ChatShowButton = true;
     bool ChatUndoDisabled = true;
     std::string ChatUndoTip;
+    bool ChatShowContext = false;
+    u64 ChatContextPercent = 0;
     bool ChatShowLog = false;
     u64 ChatLogErrors = 0;
     u64 ChatLogWarnings = 0;
@@ -270,6 +278,8 @@ struct EditorShellResource {
     bool DialogShowConfirm = false;
     std::string DialogConfirm;
     bool DialogConfirmDisabled = false;
+    // The third button of the unsaved changes dialog.
+    bool DialogShowDiscard = false;
     // Editor Preferences: the key list and the line under it.
     bool PreferencesShown = false;
     std::vector<EditorKeyItem> KeyRows;

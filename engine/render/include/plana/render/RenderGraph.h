@@ -3,6 +3,8 @@
 #include <functional>
 #include <span>
 #include <string>
+#include <type_traits>
+#include <utility>
 #include <vector>
 
 #include "plana/core/Json.h"
@@ -14,12 +16,58 @@
 
 namespace plana::render {
 
-struct RenderGraphTextureHandle {
-    u32 Index = 0xFFFFFFFFu;
-    [[nodiscard]] constexpr bool IsValid() const noexcept {
-        return Index != 0xFFFFFFFFu;
+// A texture whose barriers the render graph writes.
+// A pass gets the index its shader samples only from PassBuilder::ReadTexture, so an undeclared read cannot reach a
+// push constant.
+class GraphTexture {
+public:
+    GraphTexture() = default;
+    explicit GraphTexture(rhi::TextureHandle InHandle, u32 InMipLevels = 1, u32 InArrayLayers = 1) noexcept
+        : Handle(InHandle)
+        , MipLevels(InMipLevels)
+        , ArrayLayers(InArrayLayers) {}
+
+    GraphTexture(const GraphTexture&) = delete;
+    GraphTexture& operator=(const GraphTexture&) = delete;
+    GraphTexture(GraphTexture&&) noexcept = default;
+    GraphTexture& operator=(GraphTexture&&) noexcept = default;
+    ~GraphTexture() = default;
+
+    // Replaces the old texture. A 2D texture keeps its shader index, because the Editor draws the viewport with an
+    // index it read before the resize.
+    [[nodiscard]] bool Create(
+        rhi::Device& RhiDevice,
+        const rhi::TextureDescription& Description,
+        rhi::SamplerHandle Sampler
+    );
+    void Destroy(rhi::Device& RhiDevice);
+
+    [[nodiscard]] bool IsValid() const noexcept {
+        return Handle.IsValid();
     }
-    constexpr bool operator==(const RenderGraphTextureHandle&) const noexcept = default;
+    [[nodiscard]] rhi::TextureHandle GetHandle() const noexcept {
+        return Handle;
+    }
+    [[nodiscard]] rhi::ResourceState GetState() const noexcept {
+        return State;
+    }
+    // For GPU tables and UI draws that are filled before the passes: the pass that samples the texture still calls
+    // ReadTexture.
+    [[nodiscard]] u32 GetIndexForGpuTable() const noexcept {
+        return ShaderIndex;
+    }
+
+private:
+    friend class RenderGraph;
+
+    void ReleaseShaderIndex(rhi::Device& RhiDevice);
+
+    rhi::TextureHandle Handle{};
+    rhi::ResourceState State = rhi::ResourceState::Undefined;
+    rhi::TextureDimension Dimension = rhi::TextureDimension::Texture2D;
+    u32 ShaderIndex = rhi::Device::InvalidBindlessIndex;
+    u32 MipLevels = 1;
+    u32 ArrayLayers = 1;
 };
 
 struct RenderGraphBufferHandle {
@@ -30,8 +78,6 @@ struct RenderGraphBufferHandle {
     constexpr bool operator==(const RenderGraphBufferHandle&) const noexcept = default;
 };
 
-using RenderGraphPassExecuteFunction = std::function<void(rhi::CommandList&)>;
-
 class RenderGraph {
 public:
     class PassBuilder {
@@ -41,31 +87,29 @@ public:
             , Graph(InGraph) {}
 
         void WriteColor(
-            RenderGraphTextureHandle Target,
+            GraphTexture& Target,
             bool LoadClear = true,
             core::Vec4 ClearColor = core::Vec4{0.04f, 0.05f, 0.08f, 1.0f}
         );
         void WriteColorSubresource(
-            RenderGraphTextureHandle Target,
+            GraphTexture& Target,
             u32 MipLevel,
             u32 ArrayLayer,
             bool LoadClear = true,
             core::Vec4 ClearColor = core::Vec4{0.0f, 0.0f, 0.0f, 1.0f}
         );
 
-        void WriteDepth(RenderGraphTextureHandle Target, bool LoadClear = true, f32 ClearDepth = 1.0f);
+        void WriteDepth(GraphTexture& Target, bool LoadClear = true, f32 ClearDepth = 1.0f);
         void WriteDepthSubresource(
-            RenderGraphTextureHandle Target,
+            GraphTexture& Target,
             u32 MipLevel,
             u32 ArrayLayer,
             bool LoadClear = true,
             f32 ClearDepth = 1.0f
         );
 
-        void ReadTexture(
-            RenderGraphTextureHandle Texture,
-            rhi::ResourceState ReadState = rhi::ResourceState::ShaderRead
-        );
+        // Returns the index the shader samples the texture with.
+        u32 ReadTexture(GraphTexture& Texture, rhi::ResourceState ReadState = rhi::ResourceState::ShaderRead);
         void ReadBuffer(RenderGraphBufferHandle Buffer, rhi::ResourceState ReadState = rhi::ResourceState::ShaderRead);
         void WriteBuffer(
             RenderGraphBufferHandle Buffer,
@@ -82,25 +126,27 @@ public:
 
     void Reset();
 
-    [[nodiscard]] RenderGraphTextureHandle ImportTexture(
-        std::string Name,
-        rhi::TextureHandle Handle,
-        rhi::ResourceState InitialState = rhi::ResourceState::Undefined,
-        u32 MipLevels = 1,
-        u32 ArrayLayers = 1
-    );
-
     [[nodiscard]] RenderGraphBufferHandle ImportBuffer(
         std::string Name,
         rhi::BufferHandle Handle,
         rhi::ResourceState InitialState = rhi::ResourceState::Undefined
     );
 
-    void AddPass(
-        std::string Name,
-        const std::function<void(PassBuilder&)>& SetupFunction,
-        RenderGraphPassExecuteFunction ExecuteFunction
-    );
+    // What SetupFunction returns, usually the push constants with the indices of the declared reads, is handed to
+    // ExecuteFunction after the command list.
+    template <typename Setup, typename Execute>
+    void AddPass(std::string Name, Setup&& SetupFunction, Execute&& ExecuteFunction) {
+        PassBuilder Builder(BeginPass(std::move(Name)), *this);
+        if constexpr (std::is_void_v<std::invoke_result_t<Setup&, PassBuilder&>>) {
+            SetupFunction(Builder);
+            Passes.back().ExecuteCallback = std::forward<Execute>(ExecuteFunction);
+        } else {
+            Passes.back().ExecuteCallback = [PassData = SetupFunction(Builder),
+                                             Run = std::forward<Execute>(ExecuteFunction)](rhi::CommandList& Command) {
+                Run(Command, PassData);
+            };
+        }
+    }
 
     [[nodiscard]] bool Compile();
     void Execute(rhi::CommandList& Command, const rhi::Device& RhiDevice) const;
@@ -115,20 +161,10 @@ public:
         return TotalSynthesizedBarriers;
     }
     [[nodiscard]] std::string_view GetPassName(u32 PassIndex) const noexcept;
-    [[nodiscard]] rhi::ResourceState GetFinalTextureState(RenderGraphTextureHandle Handle) const noexcept;
 
     [[nodiscard]] core::Json Inspect() const;
 
 private:
-    struct TextureNode {
-        std::string Name;
-        rhi::TextureHandle Handle{};
-        rhi::ResourceState InitialState = rhi::ResourceState::Undefined;
-        rhi::ResourceState FinalState = rhi::ResourceState::Undefined;
-        u32 MipLevels = 1;
-        u32 ArrayLayers = 1;
-    };
-
     struct BufferNode {
         std::string Name;
         rhi::BufferHandle Handle{};
@@ -136,7 +172,7 @@ private:
     };
 
     struct TextureAccess {
-        RenderGraphTextureHandle Resource{};
+        u32 Texture = 0;
         rhi::ResourceState State = rhi::ResourceState::ShaderRead;
         bool IsWrite = false;
         bool UseSubresource = false;
@@ -151,7 +187,7 @@ private:
     };
 
     struct ColorAttachmentBinding {
-        RenderGraphTextureHandle Target{};
+        rhi::TextureHandle Target{};
         bool LoadClear = true;
         core::Vec4 ClearColor{0.04f, 0.05f, 0.08f, 1.0f};
         bool UseSubresource = false;
@@ -160,7 +196,7 @@ private:
     };
 
     struct DepthAttachmentBinding {
-        RenderGraphTextureHandle Target{};
+        rhi::TextureHandle Target{};
         bool LoadClear = true;
         f32 ClearDepth = 1.0f;
         bool UseSubresource = false;
@@ -177,13 +213,16 @@ private:
         DepthAttachmentBinding DepthAttachment{};
         bool HasSideEffect = false;
         bool Culled = false;
-        RenderGraphPassExecuteFunction ExecuteCallback;
+        std::function<void(rhi::CommandList&)> ExecuteCallback;
 
         std::vector<rhi::TextureBarrier> SynthesizedTextureBarriers;
         std::vector<rhi::BufferBarrier> SynthesizedBufferBarriers;
     };
 
     struct PassEdges;
+
+    [[nodiscard]] u32 BeginPass(std::string Name);
+    [[nodiscard]] u32 IndexOfTexture(GraphTexture& Texture);
 
     [[nodiscard]] std::vector<u32> TextureSubresourceOffsets() const;
     [[nodiscard]] PassEdges BuildPassEdges(std::span<const u32> TextureSubOffsets) const;
@@ -211,7 +250,7 @@ private:
         rhi::ResourceState After
     );
 
-    std::vector<TextureNode> Textures;
+    std::vector<GraphTexture*> Textures;
     std::vector<BufferNode> Buffers;
     std::vector<PassNode> Passes;
     std::vector<u32> ScheduledPassOrder;

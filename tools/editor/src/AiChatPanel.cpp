@@ -41,13 +41,16 @@ constexpr std::string_view ChatInstructions =
     "log problems, and an undo the person did (the Undo button takes back your last reply: its world edits and the "
     "files it changed). When the person says something just looked wrong, call replay_save right away (the engine "
     "keeps the input since the scene started), then replay_play it with watch_last_sec (e.g. 10) to see it again "
-    "and inspect the paused end; replay_inspect tells whether it reproduced. Reply in the person's language and keep "
-    "replies short: the "
-    "chat panel is small. Follow AGENTS.md. Save the scene only when the person asks. Do not call engine_quit unless "
-    "the person asks. This executable is running, so do not build it yourself (the link would fail): after changing "
+    "and inspect the paused end; replay_inspect tells whether it reproduced. Follow AGENTS.md. Save the scene only "
+    "when the person asks. Do not call engine_quit unless the person asks. Actions that need approval show buttons to "
+    "the person. This executable is running, so do not build it yourself (the link would fail): after changing "
     "C++ call the plana tool engine_rebuild_restart and end your reply; the engine rebuilds while the game runs, goes "
-    "on where the game was with the new code and sends you the build result. Actions that need approval show buttons "
-    "to the person.";
+    "on where the game was with the new code and sends you the build result.\n"
+    "How to reply: in the person's language, the result first, one to three sentences for a simple question or change; "
+    "the chat panel is small. Do not announce what you are about to do, narrate your steps or repeat at the end what "
+    "you did: the panel lists your tool calls. Name files, code and internal names only when asked or when the person "
+    "has to act on them. Say in full what failed, what you did not check and any risk, however long that makes the "
+    "reply.";
 
 // Who the chat's agent is among the agent sessions (EditSource).
 constexpr std::string_view AgentSessionId = "ai_chat";
@@ -152,15 +155,32 @@ void WriteSavedChat(const std::filesystem::path& StateDirectory, const SavedChat
     return Text.substr(First, Last - First + 1u);
 }
 
-[[nodiscard]] std::optional<std::size_t> EntryIndexOfRow(std::size_t RowIndex, std::size_t EntryCount) noexcept {
-    if (EntryCount <= AiChatPanel::MaxShownEntries) {
-        return RowIndex < EntryCount ? std::optional<std::size_t>(RowIndex) : std::nullopt;
+[[nodiscard]] std::string CountText(std::size_t Count, std::string_view Name) {
+    return std::format("{} {}{}", Count, Name, Count == 1u ? "" : "s");
+}
+
+[[nodiscard]] std::string DescribeSteps(const std::vector<agent::AiChatEntry>& Entries, u32 Turn) {
+    std::size_t Calls = 0;
+    std::size_t Messages = 0;
+    std::size_t Failed = 0;
+    for (const agent::AiChatEntry& Entry : Entries) {
+        if (Entry.StepOfTurn == Turn) {
+            Calls += Entry.Kind == agent::AiChatEntryKind::ToolCall ? 1u : 0u;
+            Messages += Entry.Kind == agent::AiChatEntryKind::Assistant ? 1u : 0u;
+            Failed += Entry.IsError ? 1u : 0u;
+        }
     }
-    if (RowIndex == 0u) {
-        return std::nullopt;
+    std::string Text = "Steps: ";
+    if (Calls > 0u) {
+        Text += CountText(Calls, "tool call");
     }
-    const std::size_t EntryIndex = (EntryCount - AiChatPanel::MaxShownEntries) + (RowIndex - 1u);
-    return EntryIndex < EntryCount ? std::optional<std::size_t>(EntryIndex) : std::nullopt;
+    if (Messages > 0u) {
+        Text += (Calls > 0u ? ", " : "") + CountText(Messages, "message");
+    }
+    if (Failed > 0u) {
+        Text += std::format(", {} failed", Failed);
+    }
+    return Text;
 }
 
 }  // namespace
@@ -623,6 +643,7 @@ void AiChatPanel::StartNewChat() {
         WriteSavedChat(StateDirectory, {.AgentId = Agents[SelectedAgent].Id, .SessionId = {}});
     }
     OpenDetails.clear();
+    OpenTurns.clear();
     ShownEntriesRevision.reset();
     AutoConnectDone = false;  // the window stays connected: the new chat starts right away
 }
@@ -883,6 +904,46 @@ void AiChatPanel::SendRestartResult(const AiChatContextInfo& Info) {
     UpdateTurnRecording();
 }
 
+std::vector<AiChatPanel::ChatRow> AiChatPanel::ListRows() const {
+    const std::vector<agent::AiChatEntry>& Entries = Chat.GetEntries();
+    const auto KeepNewest = [](std::vector<ChatRow>& Rows) {
+        if (Rows.size() > MaxShownRows) {
+            const std::size_t Omitted = Rows.size() - MaxShownRows;
+            Rows.erase(Rows.begin(), Rows.begin() + static_cast<std::ptrdiff_t>(Omitted));
+            Rows.insert(Rows.begin(), ChatRow{.Kind = ChatRowKind::Omitted, .Index = Omitted});
+        }
+    };
+    std::vector<ChatRow> Closed;
+    u32 LastTurn = 0;
+    for (std::size_t Index = 0; Index < Entries.size(); ++Index) {
+        const u32 Turn = Entries[Index].StepOfTurn;
+        if (Turn == 0u) {
+            Closed.push_back(ChatRow{.Kind = ChatRowKind::Entry, .Index = Index});
+        } else if (Turn > LastTurn) {
+            LastTurn = Turn;
+            Closed.push_back(ChatRow{.Kind = ChatRowKind::Steps, .Index = Turn});
+        }
+    }
+    KeepNewest(Closed);
+
+    std::vector<ChatRow> Rows;
+    for (const ChatRow& Row : Closed) {
+        Rows.push_back(Row);
+        if (Row.Kind != ChatRowKind::Steps || !OpenTurns.contains(Row.Index)) {
+            continue;
+        }
+        std::vector<ChatRow> Steps;
+        for (std::size_t Index = 0; Index < Entries.size(); ++Index) {
+            if (Entries[Index].StepOfTurn == Row.Index) {
+                Steps.push_back(ChatRow{.Kind = ChatRowKind::Entry, .Index = Index});
+            }
+        }
+        KeepNewest(Steps);
+        Rows.insert(Rows.end(), Steps.begin(), Steps.end());
+    }
+    return Rows;
+}
+
 void AiChatPanel::UpdateRows(EditorShellResource& State) {
     const u64 Revision = Chat.GetEntriesRevision();
     if (ShownEntriesRevision == Revision) {
@@ -890,88 +951,99 @@ void AiChatPanel::UpdateRows(EditorShellResource& State) {
     }
     ShownEntriesRevision = Revision;
 
+    ShownRows = ListRows();
+    State.ChatRows.clear();
+    State.ChatRows.reserve(ShownRows.size());
+    for (const ChatRow& Row : ShownRows) {
+        State.ChatRows.push_back(MakeRow(Row));
+    }
+}
+
+EditorChatItem AiChatPanel::MakeRow(const ChatRow& Source) const {
     const std::vector<agent::AiChatEntry>& Entries = Chat.GetEntries();
-    const std::size_t FirstEntry = Entries.size() > MaxShownEntries ? Entries.size() - MaxShownEntries : 0u;
-    std::vector<EditorChatItem>& Rows = State.ChatRows;
-    Rows.clear();
-    Rows.reserve((Entries.size() - FirstEntry) + (FirstEntry > 0u ? 1u : 0u));
-    if (FirstEntry > 0u) {
-        Rows.push_back(
-            EditorChatItem{
-                .Text = std::format("... {} earlier entries omitted ...", FirstEntry),
+    switch (Source.Kind) {
+        case ChatRowKind::Omitted:
+            return EditorChatItem{
+                .Text = std::format("... {} earlier entries omitted ...", Source.Index),
                 .Style = "editor_muted",
-            }
-        );
+            };
+        case ChatRowKind::Steps:
+            return EditorChatItem{
+                .Template = std::string(DetailRow),
+                .Title = std::format(
+                    "{} {}",
+                    OpenTurns.contains(Source.Index) ? "▼" : "▶",
+                    DescribeSteps(Entries, static_cast<u32>(Source.Index))
+                ),
+                .Style = "editor_muted",
+            };
+        case ChatRowKind::Entry:
+            break;
     }
-    for (std::size_t Index = FirstEntry; Index < Entries.size(); ++Index) {
-        const agent::AiChatEntry& Entry = Entries[Index];
-        EditorChatItem Row;
-        const auto Detail = [&](std::string Title, std::string_view Style) {
-            const bool Open = OpenDetails.contains(Index);
-            Row.Template = std::string(Open ? DetailOpenRow : DetailRow);
-            Row.Title = std::format("{} {}", Open ? "▼" : "▶", Title);
-            Row.Text = Entry.Detail.empty() ? std::string("(empty)") : Entry.Detail;
-            Row.Style = std::string(Style);
-        };
-        switch (Entry.Kind) {
-            case agent::AiChatEntryKind::User:
-            case agent::AiChatEntryKind::Assistant: {
-                const bool FromUser = Entry.Kind == agent::AiChatEntryKind::User;
-                Row.Template = std::string(MessageRow);
-                Row.Title = FromUser ? "You" : "AI";
-                Row.Text = Entry.Text;
-                Row.Style = FromUser ? "editor_chat_user" : "editor_chat_ai";
-                break;
-            }
-            case agent::AiChatEntryKind::ToolCall:
-            case agent::AiChatEntryKind::ToolResult:
-                Detail(
-                    std::format(
-                        "{} {}",
-                        Entry.Kind == agent::AiChatEntryKind::ToolCall ? "> tool" : "< result",
-                        Entry.Text
-                    ),
-                    Entry.IsError ? "editor_error" : "editor_body"
-                );
-                break;
-            case agent::AiChatEntryKind::Status:
-                Row.Text = Entry.Text;
-                Row.Style = "editor_muted";
-                break;
-            case agent::AiChatEntryKind::Error:
-                if (Entry.Detail.empty()) {
-                    Row.Text = Entry.Text;
-                    Row.Style = "editor_error";
-                } else {
-                    Detail(Entry.Text, "editor_error");
-                }
-                break;
-            case agent::AiChatEntryKind::PermissionRequest: {
-                Row.Template = std::string(PermissionRow);
-                Row.Title = std::format("Allow: {}?", Entry.Text);
-                Row.Text = Entry.Answered ? Entry.AnswerName : Entry.Detail;
-                const std::array<std::string*, MaxChoices> Labels{
-                    &Row.Choice0,
-                    &Row.Choice1,
-                    &Row.Choice2,
-                    &Row.Choice3
-                };
-                const std::array<bool*, MaxChoices> Shown{
-                    &Row.ShowChoice0,
-                    &Row.ShowChoice1,
-                    &Row.ShowChoice2,
-                    &Row.ShowChoice3,
-                };
-                for (std::size_t Choice = 0; Choice < MaxChoices && Choice < Entry.Choices.size(); ++Choice) {
-                    const agent::AiChatPermissionChoice& Option = Entry.Choices[Choice];
-                    *Labels[Choice] = Option.Name.empty() ? DefaultOptionName(Option.Kind) : Option.Name;
-                    *Shown[Choice] = !Entry.Answered;
-                }
-                break;
-            }
+    return MakeEntryRow(Entries[Source.Index], OpenDetails.contains(Source.Index));
+}
+
+EditorChatItem AiChatPanel::MakeEntryRow(const agent::AiChatEntry& Entry, bool Open) {
+    EditorChatItem Row;
+    const auto Detail = [&](std::string Title, std::string_view Style) {
+        Row.Template = std::string(Open ? DetailOpenRow : DetailRow);
+        Row.Title = std::format("{} {}", Open ? "▼" : "▶", Title);
+        Row.Text = Entry.Detail.empty() ? std::string("(empty)") : Entry.Detail;
+        Row.Style = std::string(Style);
+    };
+    switch (Entry.Kind) {
+        case agent::AiChatEntryKind::User:
+        case agent::AiChatEntryKind::Assistant: {
+            const bool FromUser = Entry.Kind == agent::AiChatEntryKind::User;
+            Row.Template = std::string(MessageRow);
+            Row.Title = FromUser ? "You" : "AI";
+            Row.Text = Entry.Text;
+            Row.Style = FromUser ? "editor_chat_user" : "editor_chat_ai";
+            break;
         }
-        Rows.push_back(std::move(Row));
+        case agent::AiChatEntryKind::ToolCall:
+        case agent::AiChatEntryKind::ToolResult:
+            Detail(
+                std::format(
+                    "{} {}",
+                    Entry.Kind == agent::AiChatEntryKind::ToolCall ? "> tool" : "< result",
+                    Entry.Text
+                ),
+                Entry.IsError ? "editor_error" : "editor_body"
+            );
+            break;
+        case agent::AiChatEntryKind::Status:
+            Row.Text = Entry.Text;
+            Row.Style = "editor_muted";
+            break;
+        case agent::AiChatEntryKind::Error:
+            if (Entry.Detail.empty()) {
+                Row.Text = Entry.Text;
+                Row.Style = "editor_error";
+            } else {
+                Detail(Entry.Text, "editor_error");
+            }
+            break;
+        case agent::AiChatEntryKind::PermissionRequest: {
+            Row.Template = std::string(PermissionRow);
+            Row.Title = std::format("Allow: {}?", Entry.Text);
+            Row.Text = Entry.Answered ? Entry.AnswerName : Entry.Detail;
+            const std::array<std::string*, MaxChoices> Labels{&Row.Choice0, &Row.Choice1, &Row.Choice2, &Row.Choice3};
+            const std::array<bool*, MaxChoices> Shown{
+                &Row.ShowChoice0,
+                &Row.ShowChoice1,
+                &Row.ShowChoice2,
+                &Row.ShowChoice3,
+            };
+            for (std::size_t Choice = 0; Choice < MaxChoices && Choice < Entry.Choices.size(); ++Choice) {
+                const agent::AiChatPermissionChoice& Option = Entry.Choices[Choice];
+                *Labels[Choice] = Option.Name.empty() ? DefaultOptionName(Option.Kind) : Option.Name;
+                *Shown[Choice] = !Entry.Answered;
+            }
+            break;
+        }
     }
+    return Row;
 }
 
 void AiChatPanel::UpdateToolbar(EditorShellResource& State) {
@@ -1003,6 +1075,12 @@ void AiChatPanel::UpdateToolbar(EditorShellResource& State) {
         State.ChatShowButton = true;
         State.ChatButton = "editor.chat.connect";
         State.ChatButtonTip = "editor.chat.connect_tip";
+    }
+
+    const std::optional<agent::AiChatContextUse> Context = Chat.TryGetContextUse();
+    State.ChatShowContext = Context.has_value();
+    if (Context.has_value()) {
+        State.ChatContextPercent = std::min<u64>(100u, (Context->UsedTokens * 100u) / Context->WindowTokens);
     }
 
     const UndoTurn* const ToUndo = TryGetTurnToUndo();
@@ -1078,21 +1156,22 @@ void AiChatPanel::RunAction(const ui::UiRequestedAction& Action, const AiChatCon
     } else if (Action.Action == "editor.chat_input"_id && Action.Input == TextSubmitted) {
         // Enter sends and keeps typing in an emptied field; a message that did not go out stays to edit.
         Shell.EditText(InputField, SendInput(Info, Action.Text) ? std::string() : Action.Text);
-    } else if (Action.Action == "editor.chat_toggle"_id && Action.Item.has_value()) {
-        if (const std::optional<std::size_t> EntryIndex = EntryIndexOfRow(*Action.Item, Chat.GetEntries().size())) {
-            if (OpenDetails.erase(*EntryIndex) == 0u) {
-                OpenDetails.insert(*EntryIndex);
+    } else if (Action.Item.has_value() && *Action.Item < ShownRows.size()) {
+        const ChatRow Row = ShownRows[*Action.Item];
+        const auto Choice = std::ranges::find(ChoiceActions, Action.Action);
+        const auto ChoiceIndex = static_cast<std::size_t>(std::distance(ChoiceActions.begin(), Choice));
+        if (Action.Action == "editor.chat_toggle"_id && Row.Kind != ChatRowKind::Omitted) {
+            std::set<std::size_t>& Opened = Row.Kind == ChatRowKind::Steps ? OpenTurns : OpenDetails;
+            if (Opened.erase(Row.Index) == 0u) {
+                Opened.insert(Row.Index);
             }
             ShownEntriesRevision.reset();
-        }
-    } else if (Action.Item.has_value()) {
-        const auto Choice = std::ranges::find(ChoiceActions, Action.Action);
-        const std::vector<agent::AiChatEntry>& Entries = Chat.GetEntries();
-        const std::optional<std::size_t> EntryIndex = EntryIndexOfRow(*Action.Item, Entries.size());
-        const auto ChoiceIndex = static_cast<std::size_t>(std::distance(ChoiceActions.begin(), Choice));
-        if (Choice != ChoiceActions.end() && EntryIndex.has_value() &&
-            ChoiceIndex < Entries[*EntryIndex].Choices.size()) {
-            Chat.AnswerPermission(*EntryIndex, Entries[*EntryIndex].Choices[ChoiceIndex].Id);
+            RowToggled = true;
+        } else if (Choice != ChoiceActions.end() && Row.Kind == ChatRowKind::Entry) {
+            const std::vector<agent::AiChatPermissionChoice>& Choices = Chat.GetEntries()[Row.Index].Choices;
+            if (ChoiceIndex < Choices.size()) {
+                Chat.AnswerPermission(Row.Index, Choices[ChoiceIndex].Id);
+            }
         }
     }
 }

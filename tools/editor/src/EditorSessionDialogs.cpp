@@ -3,6 +3,7 @@
 #include <format>
 #include <functional>
 #include <optional>
+#include <ranges>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -15,6 +16,7 @@
 #include "plana/platform/FileUtility.h"
 #include "plana/platform/Platform.h"
 #include "plana/world/Components.h"
+#include "plana/world/SceneEditSet.h"
 
 namespace plana::editor {
 
@@ -154,6 +156,49 @@ void EditorSession::ImplState::MakePrefabOfSelected() {
     }
 }
 
+void EditorSession::ImplState::AskAboutUnsaved(bool LeavesEditor, std::function<void()> Then) {
+    if (RuntimePtr->GetSceneEdits().IsEmpty() && (!LeavesEditor || DirtyTuningDomains.empty())) {
+        Then();
+        return;
+    }
+    AfterUnsaved = std::move(Then);
+    DialogError.clear();
+    OpenDialog(EditorDialog::Unsaved);
+}
+
+void EditorSession::ImplState::ListUnsaved(EditorShellResource& State) const {
+    constexpr usize ShownEntities = 6;
+    const world::World& World = RuntimePtr->GetWorld();
+    const auto& Edits = std::as_const(*RuntimePtr).GetSceneEdits().GetEntityEdits();
+    const auto Line = [&State](std::string Text, std::string Style = "editor_body") {
+        State.DialogLines.push_back(EditorReportItem{.Label = std::move(Text), .Style = std::move(Style)});
+    };
+    if (!Edits.empty()) {
+        Line(std::format("{} has {} unsaved change(s):", ScenePathBuffer.data(), Edits.size()));
+    }
+    for (const auto& [Id, Recorded] : Edits | std::views::take(ShownEntities)) {
+        const auto* const Name = World.TryGet<world::NameComponent>(World.FindEntityByUuid(Id));
+        std::string Label = Name != nullptr ? Name->Name : Recorded.Header.StringOr("name");
+        Label = Label.empty() ? Id.ToString() : std::move(Label);
+        Line(std::format("  {}{}", Label, Recorded.Spawned ? " (new)" : Recorded.Destroyed ? " (deleted)" : ""));
+    }
+    if (Edits.size() > ShownEntities) {
+        Line(std::format("  and {} more", Edits.size() - ShownEntities), "editor_muted");
+    }
+    if (!DirtyTuningDomains.empty()) {
+        Line(std::format("{} tuning file(s) have unsaved changes.", DirtyTuningDomains.size()));
+    }
+}
+
+void EditorSession::ImplState::SaveUnsavedAndGoOn() {
+    if (!SaveSceneAndModifiedTuning()) {
+        DialogError = StatusBanner;
+        Dialog = EditorDialog::Unsaved;
+        return;
+    }
+    std::exchange(AfterUnsaved, nullptr)();
+}
+
 void EditorSession::ImplState::PickFilesToImport() {
     if (!RuntimePtr->GetPlatform()
              .ShowOpenFileDialog("Models, images and sounds", agent::ListAssetImportExtensions())) {
@@ -204,6 +249,7 @@ void EditorSession::ImplState::UpdateDialog() {
     State.DialogShowField = false;
     State.DialogShowConfirm = true;
     State.DialogConfirmDisabled = false;
+    State.DialogShowDiscard = Dialog == EditorDialog::Unsaved;
     const auto Line = [&State](std::string Text, std::string Style = "editor_body") {
         State.DialogLines.push_back(EditorReportItem{.Label = std::move(Text), .Style = std::move(Style)});
     };
@@ -223,17 +269,6 @@ void EditorSession::ImplState::UpdateDialog() {
                 break;
             }
             Line(std::format("Editor will close and reopen in {} on this scene.", ExePath->filename().string()));
-            if (!DirtyTuningDomains.empty()) {
-                Line(
-                    std::format(
-                        "{} tuning domain(s) have unsaved changes (Cancel, then {} to keep them).",
-                        DirtyTuningDomains.size(),
-                        Preferences.Keys.DescribeFor(ShortcutCommand::SaveScene)
-                    ),
-                    "editor_question"
-                );
-            }
-            Line("Unsaved scene edits are not carried over.", "editor_muted");
             State.DialogConfirm = "OK";
             break;
         }
@@ -256,6 +291,14 @@ void EditorSession::ImplState::UpdateDialog() {
             UpdateDialogChoices(State);
             State.DialogConfirm = Dialog == EditorDialog::AddComponent ? "Add" : "Run";
             State.DialogConfirmDisabled = DialogMatches.empty();
+            break;
+        case EditorDialog::Unsaved:
+            State.DialogTitle = "Save changes?";
+            ListUnsaved(State);
+            if (!DialogError.empty()) {
+                Line(DialogError, "editor_error");
+            }
+            State.DialogConfirm = "Save";
             break;
         case EditorDialog::MakePrefab:
             State.DialogTitle = "Make prefab";
@@ -325,7 +368,12 @@ void EditorSession::ImplState::ConfirmDialog() {
             DialogError.clear();
             break;
         case EditorDialog::Handoff:
-            (void)RequestSceneHandoff(HandoffCandidateScene, HandoffCandidateModule);
+            AskAboutUnsaved(true, [this] {
+                (void)RequestSceneHandoff(HandoffCandidateScene, HandoffCandidateModule);
+            });
+            break;
+        case EditorDialog::Unsaved:
+            SaveUnsavedAndGoOn();
             break;
         case EditorDialog::AddComponent:
         case EditorDialog::SearchCommands:
@@ -395,6 +443,9 @@ void EditorSession::ImplState::RunDialogAction(const ui::UiRequestedAction& Acti
         }
     } else if (Action.Action == "editor.dialog_choice"_id && Action.Item.has_value()) {
         RunDialogChoice(*Action.Item);
+    } else if (Action.Action == "editor.dialog_discard"_id && Dialog == EditorDialog::Unsaved) {
+        Dialog = EditorDialog::None;
+        std::exchange(AfterUnsaved, nullptr)();
     } else if (Action.Action == "editor.dialog_confirm"_id) {
         ConfirmIfAllowed();
     }

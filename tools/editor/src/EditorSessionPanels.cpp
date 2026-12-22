@@ -28,6 +28,7 @@
 #include "plana/world/Components.h"
 #include "plana/world/Particles.h"
 #include "plana/world/PrefabAuthoring.h"
+#include "plana/world/SceneEditSet.h"
 #include "plana/world/Sound.h"
 #include "plana/world/TuningFile.h"
 
@@ -64,6 +65,8 @@ bool AddMeshMaterials(asset::AssetManager& Assets, std::string_view Mesh, std::v
     }
     return true;
 }
+
+constexpr std::string_view UnsavedMark = " *";
 
 std::string_view FileName(std::string_view Path) {
     return Path.substr(Path.find_last_of('/') + 1u);
@@ -242,6 +245,7 @@ void EditorSession::ImplState::UpdateHierarchyRows() {
     EditorShellResource& State = Shell.GetResource();
     auto& Rows = State.Entities;
     usize Shown = 0;
+    const world::SceneEditSet& Edits = RuntimePtr->GetSceneEdits();
     // Depth first: an entity's children come right after it.
     std::vector<std::pair<world::EntityId, u32>> Pending;
     const auto PushAll = [&Pending](const std::vector<world::EntityId>& Listed, u32 Depth) {
@@ -268,7 +272,10 @@ void EditorSession::ImplState::UpdateHierarchyRows() {
         if (Row.Target.Entity != Entity || Row.Name != Name) {
             Row.Target = WorldRef.MakeRef(Entity);
             Row.Name = Name;
-            Row.Text = EntityLabel(WorldRef, Entity);
+        }
+        Row.Text = EntityLabel(WorldRef, Entity);
+        if (!Edits.IsEmpty() && Edits.FindEntityEdits(WorldRef.GetUuid(Entity)) != nullptr) {
+            Row.Text += UnsavedMark;
         }
         Row.Style = Selection.Contains(Entity) ? "editor_selected" : "row";
         constexpr u32 IndentPixels = 14;
@@ -283,7 +290,11 @@ void EditorSession::ImplState::UpdateHierarchyRows() {
     Rows.resize(Shown);
     ScrollToNewSelection();
     const std::string& ScenePath = RuntimePtr->GetLoadedScenePath();
-    const std::string_view Scene = ScenePath.empty() ? std::string_view("No scene") : FileName(ScenePath);
+    const std::string Scene = std::format(
+        "{}{}",
+        ScenePath.empty() ? std::string_view("No scene") : FileName(ScenePath),
+        Edits.IsEmpty() ? std::string_view{} : UnsavedMark
+    );
     State.OutlinerCount = OutlinerSearch.empty()
         ? std::format("{}  ·  {} entities", Scene, Entities.size())
         : std::format("{}  ·  {} of {} entities", Scene, Tree.MatchCount, Entities.size());
@@ -375,6 +386,9 @@ void EditorSession::ImplState::UpdateInspectorRows() {
     State.InspectorTitle = Selection.GetAll().size() > 1u
         ? std::format("{}  ·  1 of {} selected", EntityLabel(WorldRef, SelectedEntity), Selection.GetAll().size())
         : EntityLabel(WorldRef, SelectedEntity);
+    if (std::as_const(*RuntimePtr).GetSceneEdits().FindEntityEdits(WorldRef.GetUuid(SelectedEntity)) != nullptr) {
+        State.InspectorTitle += UnsavedMark;
+    }
     State.InspectorNote.clear();
     if (SelectedEntity == RuntimePtr->FindOpenPrefabRoot()) {
         State.InspectorNote = "Prefab root  ·  its place comes from each instance";
@@ -391,6 +405,7 @@ void EditorSession::ImplState::UpdateInspectorRows() {
         if (!IsEditedByPeople(*Pool)) {
             continue;
         }
+        const usize First = InspectorRows.Items.size();
         (void)InspectorRows.AddSection(
             FieldSection{
                 .Section = Component.Name,
@@ -404,10 +419,45 @@ void EditorSession::ImplState::UpdateInspectorRows() {
             Pool->GetRaw(SelectedEntity),
             Sections
         );
+        MarkUnsavedFields(InspectorRows, First);
     }
     AddMaterialRows();
     InspectorRows.KeepMatching(DetailsSearch);
     State.InspectorRows = std::move(InspectorRows.Items);
+}
+
+void EditorSession::ImplState::MarkUnsavedFields(FieldRows& Rows, usize First) const {
+    const world::SceneEditSet& SceneEdits = std::as_const(*RuntimePtr).GetSceneEdits();
+    for (usize Index = First; Index < Rows.Items.size(); ++Index) {
+        const FieldRowSource& Source = Rows.Sources[Index];
+        if (Source.Kind != FieldRowKind::Field || !Source.Entity.has_value()) {
+            continue;
+        }
+        const world::SceneEditSet::EntityEdits* const Edits = SceneEdits.FindEntityEdits(*Source.Entity);
+        // Every field of a new entity is unsaved, which its title says once.
+        if (Edits == nullptr || Edits->Spawned) {
+            continue;
+        }
+        const bool IsName = Source.Owner == world::NameComponent::DescribeType().Name;
+        const auto Changed = Edits->ChangedFields.find(Source.Owner);
+        const bool Unsaved = IsName
+            ? Edits->Header.Contains("name")
+            : Changed != Edits->ChangedFields.end() && Changed->second.Contains(Source.Field->JsonKey);
+        if (!Unsaved) {
+            continue;
+        }
+        const agent::EditSource* const Editor = Commands->GetUndoStack().FindLastEditor(
+            *RuntimePtr,
+            *Source.Entity,
+            IsName ? std::string_view{} : std::string_view(Source.Owner),
+            Source.Field->JsonKey
+        );
+        const bool ByAgent = Editor != nullptr && Editor->GetKind() == agent::EditSource::Kind::Agent;
+        EditorFieldItem& Item = Rows.Items[Index];
+        Item.Label += ByAgent ? " * AI" : UnsavedMark;
+        Item.LabelStyle = "editor_question";
+        Item.Tip += ByAgent ? " (changed by the AI, not saved)" : " (not saved)";
+    }
 }
 
 std::vector<EditorSession::ImplState::DialogChoice> EditorSession::ImplState::ListAddableComponents() {
@@ -476,6 +526,7 @@ void EditorSession::ImplState::AddSceneLookRows() {
             if (!std::ranges::contains(Components, Component.Name)) {
                 continue;
             }
+            const usize First = WorldSettingsRows.Items.size();
             (void)WorldSettingsRows.AddSection(
                 FieldSection{
                     .Section = std::format("Scene Look/{}", Component.Name),
@@ -492,6 +543,7 @@ void EditorSession::ImplState::AddSceneLookRows() {
                 Pool->GetRaw(Entity),
                 Sections
             );
+            MarkUnsavedFields(WorldSettingsRows, First);
         }
     }
 }
@@ -722,7 +774,13 @@ bool EditorSession::ImplState::RunPanelAction(const ui::UiRequestedAction& Actio
         ToggleVisibility(Action);
     } else if (Action.Action == "editor.toggle_children"_id) {
         ToggleChildren(Action);
-    } else if (Activity.RunAction(Action, *Commands, StatusBanner)) {
+    } else if (Action.Action == "editor.changes_pick"_id) {
+        if (const std::optional<core::Uuid> Entity = UnsavedChanges.FindEntity(Action)) {
+            Selection.Set(RuntimePtr->GetWorld().FindEntityByUuid(*Entity));
+        }
+    } else if (
+        UnsavedChanges.RunAction(Action, *Commands, StatusBanner) || Activity.RunAction(Action, *Commands, StatusBanner)
+    ) {
         return true;
     } else if (const std::optional<TimelineRequest> Request = Timeline.RunAction(Action)) {
         RunTimelineRequest(*Request);

@@ -20,6 +20,7 @@
 #include "TestKeys.h"
 #include "TestPaths.h"
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Types.h"
@@ -644,6 +645,84 @@ TEST_CASE("plana::editor AI chat Connect button starts the agent", "[editor][ai_
             }
         }
         CHECK(Connected);
+        Session.Shutdown();
+    }
+    Engine.Shutdown();
+    std::filesystem::remove_all(StateDirectory);
+}
+
+TEST_CASE(
+    "plana::editor AI chat folds a finished reply's steps and shows how full the context is",
+    "[editor][ai_chat]"
+) {
+    plana::runtime::Runtime Engine;
+    if (!Engine.Initialize(MakeAiChatRuntimeConfig("plana-editor-ai-chat-steps-test"))) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor AI chat test");
+    }
+    const std::filesystem::path StateDirectory =
+        MakeAiChatStateDirectory("plana_editor_ai_chat_steps", {PLANA_TEST_FAKE_ACP_AGENT_PATH, "--system-prompt"});
+    {
+        plana::editor::EditorConfig ToolsConfig{};
+        ToolsConfig.StartPaused = true;
+        ToolsConfig.AiChatStateDirectory = StateDirectory.string();
+        plana::agent::EditorCommandRegistry Commands(Engine);
+        plana::editor::EditorSession Session;
+        REQUIRE(Session.Initialize(Commands, ToolsConfig));
+        REQUIRE(Engine.StepFrames(2) == 2);
+
+        const auto Click = [&](std::string_view Name) {
+            const plana::ui::UiNodeRect Rect = plana::test::ValueOf(Session.FindShellNode(Name));
+            for (const bool Down : {true, false}) {
+                plana::platform::InputFrame Frame{};
+                Frame.PointerPosition = Rect.MinPixels + (Rect.SizePixels * 0.5f);
+                Frame.SetKeyDown(plana::platform::KeyCode::MouseLeft, Down);
+                Frame.RecordKeyEvent(plana::platform::KeyCode::MouseLeft, Down);
+                Engine.GetPlatform().InjectInput(Frame);
+                REQUIRE(Engine.StepFrames(1) == 1);
+            }
+            REQUIRE(Engine.StepFrames(2) == 2);
+        };
+        const auto CaptureRows = [&](std::string_view Name) {
+            plana::render::ImageRgba8 Capture{};
+            REQUIRE(Engine.RenderAndCaptureOffscreen(Capture, true));
+            (void)plana::test::SaveTestImage(Name, Capture);
+            const plana::ui::UiNodeRect Rows = plana::test::ValueOf(Session.FindShellNode("chat_rows"));
+            std::vector<plana::u8> Pixels;
+            for (auto Y = static_cast<std::size_t>(Rows.MinPixels.y);
+                 Y < static_cast<std::size_t>(Rows.MinPixels.y + Rows.SizePixels.y);
+                 ++Y) {
+                const std::size_t Begin = ((Y * Capture.Width) + static_cast<std::size_t>(Rows.MinPixels.x)) * 4u;
+                const std::size_t Size = static_cast<std::size_t>(Rows.SizePixels.x) * 4u;
+                Pixels.insert(
+                    Pixels.end(),
+                    Capture.Pixels.begin() + static_cast<std::ptrdiff_t>(Begin),
+                    Capture.Pixels.begin() + static_cast<std::ptrdiff_t>(Begin + Size)
+                );
+            }
+            return Pixels;
+        };
+
+        CHECK_FALSE(Session.FindShellNode("chat_context").has_value());
+        Click("chat_input");
+        Engine.GetPlatform().InjectTextInput("do it in steps");
+        Engine.GetPlatform().InjectTextEditKey(plana::platform::KeyCode::Enter);
+        for (plana::i32 Attempt = 0; Attempt < 300 && !Session.FindShellNode("chat_context").has_value(); ++Attempt) {
+            REQUIRE(Engine.StepFrames(1) == 1);
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        }
+        REQUIRE(Session.FindShellNode("chat_context").has_value());
+        REQUIRE(Engine.StepFrames(10) == 10);
+
+        // The only row with details is the folded steps; opening it keeps the conversation where it was.
+        const plana::core::Vec2 Folded = plana::test::ValueOf(Session.FindShellNode("header")).MinPixels;
+        Click("header");
+        const std::vector<plana::u8> Opened = CaptureRows("editor_ai_chat_steps_opened");
+        CHECK(plana::test::ValueOf(Session.FindShellNode("header")).MinPixels == Folded);
+        Click("header");
+        const std::vector<plana::u8> Closed = CaptureRows("editor_ai_chat_steps_folded");
+        CHECK(Opened != Closed);
+        Click("header");
+        CHECK(CaptureRows("editor_ai_chat_steps_reopened") == Opened);
         Session.Shutdown();
     }
     Engine.Shutdown();

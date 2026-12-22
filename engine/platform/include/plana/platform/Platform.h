@@ -88,6 +88,10 @@ public:
     void InjectInput(const InputFrame& Frame);
 
     void RequestQuit() noexcept;
+    // While on, closing the window does not quit: TakeCloseRequest tells the Editor, which asks and then calls
+    // RequestQuit.
+    void SetCloseAsks(bool Asks) noexcept;
+    [[nodiscard]] bool TakeCloseRequest() noexcept;
     [[nodiscard]] bool ShouldQuit() const noexcept;
 
     [[nodiscard]] u32 GetWindowWidth() const noexcept;
@@ -118,6 +122,7 @@ public:
 
     [[nodiscard]] TextInputFrame TakeTextInput();
     void InjectTextInput(std::string_view Typed);
+    void InjectTextEditKey(KeyCode Key);
     void SetTextInput(const TextInputRequest& Request) noexcept;
     [[nodiscard]] std::vector<std::string> TakeOpenedFiles();
     void InjectOpenedFile(std::string_view Path);

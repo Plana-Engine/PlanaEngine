@@ -22,6 +22,7 @@
 
 #include "ActivityPanel.h"
 #include "AiChatPanel.h"
+#include "ChangesPanel.h"
 #include "ContentBrowser.h"
 #include "EditorPreferences.h"
 #include "EditorShell.h"
@@ -178,7 +179,8 @@ struct EditorSession::ImplState {
         Import,
         MakePrefab,
         AddComponent,
-        SearchCommands
+        SearchCommands,
+        Unsaved
     };
     EditorDialog Dialog = EditorDialog::None;
     std::string DialogText;
@@ -198,10 +200,13 @@ struct EditorSession::ImplState {
     bool ImportConfirmed = false;
     // Why the confirmed import or prefab failed; the dialog stays open to fix the path or cancel.
     std::string DialogError;
+    // What the unsaved changes dialog holds back until the person saves or gives them up.
+    std::function<void()> AfterUnsaved;
     std::unique_ptr<AiChatPanel> ChatPanel;
     std::unique_ptr<ContentBrowserPanel> ContentBrowser;
     PerformancePanel Performance;
     ActivityPanel Activity;
+    ChangesPanel UnsavedChanges;
     TimelinePanel Timeline;
 
     static constexpr std::array<f64, 8> PlaySpeedSteps = {0.1, 0.25, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0};
@@ -210,7 +215,7 @@ struct EditorSession::ImplState {
         const char* Label;
         const char* Page;
     };
-    static constexpr std::array<ShellPage, 9> ShellPages = {{
+    static constexpr std::array<ShellPage, 10> ShellPages = {{
         {.Label = "editor.panel.outliner", .Page = "page_outliner"},
         {.Label = "editor.panel.details", .Page = "page_details"},
         {.Label = "editor.panel.world_settings", .Page = "page_world_settings"},
@@ -218,6 +223,7 @@ struct EditorSession::ImplState {
         {.Label = "editor.panel.content_browser", .Page = "page_content_browser"},
         {.Label = "editor.panel.output_log", .Page = "page_output_log"},
         {.Label = "editor.panel.activity", .Page = "page_activity"},
+        {.Label = "editor.panel.changes", .Page = "page_changes"},
         {.Label = "editor.panel.timeline", .Page = "page_timeline"},
         {.Label = "editor.panel.profiler", .Page = "page_profiler"},
     }};
@@ -322,6 +328,11 @@ struct EditorSession::ImplState {
     void MoveDialogPick(const platform::InputFrame& Input);
     void RunDialogChoice(usize Match);
     void MakePrefabOfSelected();
+    // Runs Then now when nothing is unsaved, or after the person chose to save or not to. LeavesEditor also counts
+    // tuning, which opening another scene keeps.
+    void AskAboutUnsaved(bool LeavesEditor, std::function<void()> Then);
+    void ListUnsaved(EditorShellResource& State) const;
+    void SaveUnsavedAndGoOn();
     void UpdateDialog();
     void ConfirmDialog();
     void RunDialogAction(const ui::UiRequestedAction& Action);
@@ -343,6 +354,8 @@ struct EditorSession::ImplState {
     void UpdateInspectorRows();
     // The components the active selected entity does not have, for the Add Component dialog.
     [[nodiscard]] std::vector<DialogChoice> ListAddableComponents();
+    // Marks the rows (from First on) of fields whose change is not saved yet, and says who made it.
+    void MarkUnsavedFields(FieldRows& Rows, usize First) const;
     void AddMaterialRows();
     void RunFieldButton(const FieldRowSource& Row);
     // World Settings: the Scene Look sections, then the tunings.

@@ -51,6 +51,9 @@ struct FastRestartRun {
     bool Paused = false;
     bool Played = false;
     core::Json SceneEdits;
+    std::string PlayStartScene;
+    u64 PlayStartTick = 0;
+    core::Json PlayStartSceneEdits;
 };
 
 [[nodiscard]] core::Result<core::Json> SaveGameToJson(const world::World& Source, std::string_view Scene);

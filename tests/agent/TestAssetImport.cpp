@@ -1,7 +1,11 @@
+#include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
+#include <format>
 #include <fstream>
+#include <iterator>
 #include <string>
+#include <string_view>
 
 #include "TestConsoleSilence.h"
 #include "TestPaths.h"
@@ -16,6 +20,10 @@
 #include "plana/world/Components.h"
 #include "plana/world/Prefab.h"
 #include "plana/world/World.h"
+
+#if defined(PLANA_HAS_COOKER)
+#include "plana/cooker/GltfCooker.h"
+#endif
 
 namespace {
 
@@ -218,5 +226,104 @@ TEST_CASE(
     );
     CHECK(Import(Commands, Escaping).error().Message.find(".glb") != std::string::npos);
     CHECK_FALSE(std::filesystem::exists(Fixture.GameRoot.Path / "models" / "escape"));
+}
+
+TEST_CASE("A model exported again changes its shape but not the scene's placement and tuning", "[agent][cooker]") {
+    ImportFixture Fixture;
+    const plana::test::ScopedTemporaryDirectory Exported("plana_asset_export");
+    const auto Export = [](const std::filesystem::path& Directory, plana::f32 Height) {
+        const std::array<plana::f32, 9> Positions{0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, Height, 0.0f};
+        const std::array<plana::u16, 3> Indices{0u, 1u, 2u};
+        std::ofstream Buffer(Directory / "rock.bin", std::ios::binary);
+        Buffer.write(reinterpret_cast<const char*>(Positions.data()), sizeof(Positions));
+        Buffer.write(reinterpret_cast<const char*>(Indices.data()), sizeof(Indices));
+        std::ofstream(Directory / "rock.gltf") << std::format(
+            R"({{"asset": {{"version": "2.0"}}, "scene": 0, "scenes": [{{"nodes": [0]}}],
+                "nodes": [{{"name": "Rock", "mesh": 0}}],
+                "meshes": [{{"name": "Rock", "primitives": [{{"attributes": {{"POSITION": 0}}, "indices": 1}}]}}],
+                "buffers": [{{"uri": "rock.bin", "byteLength": 42}}],
+                "bufferViews": [{{"buffer": 0, "byteOffset": 0, "byteLength": 36}},
+                                {{"buffer": 0, "byteOffset": 36, "byteLength": 6}}],
+                "accessors": [{{"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3",
+                               "min": [0, 0, 0], "max": [1, {}, 0]}},
+                              {{"bufferView": 1, "componentType": 5123, "count": 3, "type": "SCALAR"}}]}})",
+            Height
+        );
+    };
+    const auto ReadFile = [&](const char* Name) {
+        std::ifstream File(Fixture.GameRoot.Path / Name, std::ios::binary);
+        REQUIRE(File.good());
+        return std::string(std::istreambuf_iterator<char>(File), {});
+    };
+    constexpr std::string_view ModelKey = "game://models/props/rock/rock";
+    constexpr const char* SceneFile = "scenes/yard.scene.json";
+    constexpr const char* PrefabFile = "prefabs/rock.prefab.json";
+    std::filesystem::create_directories(Fixture.GameRoot.Path / "scenes");
+
+    Export(Exported.Path, 1.0f);
+    plana::core::Uuid Rock{};
+    {
+        plana::agent::EditorCommandRegistry Commands(Fixture.Engine);
+        const auto Run = [&](const char* Name, const plana::core::Json& Params) {
+            plana::core::Result<plana::core::Json> Done =
+                Commands.Invoke(Name, Params, plana::agent::EditSource::Human());
+            INFO(Name << ": " << (Done ? "" : Done.error().Message));
+            REQUIRE(Done);
+            return *std::move(Done);
+        };
+        REQUIRE(Import(Commands, Exported.Path / "rock.gltf", "game://models/props/rock"));
+        const plana::core::Json Spawned =
+            Run("prefab_spawn", {{"prefab", "game://prefabs/rock.prefab.json"}, {"position", {4.0, 0.5, -2.0}}});
+        const std::string* const RootText = Spawned["uuid"].AsString();
+        REQUIRE(RootText != nullptr);
+        REQUIRE(plana::core::Uuid::TryParse(*RootText, Rock));
+        (void)Run(
+            "entity_patch",
+            {{"uuid", *RootText},
+             {"components", {{"Transform", {{"scale", {2.0, 3.0, 2.0}}}}, {"PointLight", {{"intensity_lm", 7.5}}}}}}
+        );
+        (void)Run("scene_save", {{"path", "game://scenes/yard.scene.json"}});
+    }
+    const std::string SavedScene = ReadFile(SceneFile);
+    const std::string SavedPrefab = ReadFile(PrefabFile);
+    {
+        const plana::asset::MeshLease Before = Fixture.Engine.GetAssetManager().LoadMeshSync(ModelKey);
+        const plana::asset::MeshAssetPtr Mesh = Fixture.Engine.GetAssetManager().GetMesh(Before.Get());
+        REQUIRE(Mesh != nullptr);
+        CHECK(Mesh->Header.BoundsMax[1] == 1.0f);
+    }
+    Fixture.Engine.Shutdown();
+
+    Export(Fixture.GameRoot.Path / "models" / "props" / "rock", 2.0f);
+    REQUIRE(
+        plana::cooker::CookGltfFile(
+            (Fixture.GameRoot.Path / "models" / "props" / "rock" / "rock.gltf").string(),
+            (Fixture.GameRoot.Path / "cooked").string(),
+            {.LogicalPrefix = std::string(ModelKey)}
+        )
+    );
+    CHECK(ReadFile(SceneFile) == SavedScene);
+    CHECK(ReadFile(PrefabFile) == SavedPrefab);
+
+    plana::runtime::RuntimeConfig Config = plana::test::MakeHeadlessConfig("plana-asset-export-again");
+    Config.GameContentRootDirectory = Fixture.GameRoot.Path.string();
+    plana::runtime::Runtime Next;
+    REQUIRE(Next.Initialize(Config));
+    REQUIRE(Next.LoadScene("game://scenes/yard.scene.json"));
+    const plana::world::World& WorldRef = Next.GetWorld();
+    const plana::world::EntityId Entity = WorldRef.FindEntityByUuid(Rock);
+    REQUIRE(WorldRef.IsAlive(Entity));
+    const auto& Placed = WorldRef.Get<plana::world::TransformComponent>(Entity);
+    CHECK(Placed.Position == plana::core::WorldPosition64{4.0, 0.5, -2.0});
+    CHECK(Placed.Scale == plana::core::Vec3(2.0f, 3.0f, 2.0f));
+    CHECK(WorldRef.Get<plana::world::PointLightComponent>(Entity).IntensityLm == 7.5f);
+    CHECK(WorldRef.Get<plana::world::MeshComponent>(Entity).MeshAssetPath.GetPath() == ModelKey);
+    {
+        const plana::asset::MeshLease After = Next.GetAssetManager().LoadMeshSync(ModelKey);
+        const plana::asset::MeshAssetPtr Mesh = Next.GetAssetManager().GetMesh(After.Get());
+        REQUIRE(Mesh != nullptr);
+        CHECK(Mesh->Header.BoundsMax[1] == 2.0f);
+    }
+    Next.Shutdown();
 }
 #endif

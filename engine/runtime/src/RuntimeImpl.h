@@ -241,6 +241,8 @@ struct Runtime::Impl {
         bool Started = false;
         std::string ScenePath;
         u64 Tick = 0;
+        // Set only while the game has another scene loaded; otherwise they are Impl::SceneEdits.
+        world::SceneEditSet SceneEdits;
     };
     PlayStartState PlayStart;
     bool Initialized = false;
