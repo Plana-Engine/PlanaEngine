@@ -423,7 +423,7 @@ void EditorSession::ImplState::RunFieldButton(const FieldRowSource& Row) {
             if (Row.Button == FieldButton::Reset) {
                 (void)InvokeAsPerson("material_reset", {{"path", Row.Owner}});
             } else if (const core::Result<core::Json> Saved = InvokeAsPerson("material_save", {{"path", Row.Owner}})) {
-                StatusBanner = std::format("Saved {} (cooked on the next build)", Saved->StringOr("file"));
+                StatusBanner = std::format("Saved {}", Saved->StringOr("file"));
             }
             return;
         case FieldOwnerKind::Component:

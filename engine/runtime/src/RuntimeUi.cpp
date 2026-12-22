@@ -175,11 +175,13 @@ void Runtime::RunUiFrame(f64 DeltaSec) {
                 .RightPixels = static_cast<f32>(Safe.RightPixels),
                 .BottomPixels = static_cast<f32>(Safe.BottomPixels),
             },
-        .WorldView = ui::UiWorldView{
-            .Present = true,
-            .CameraPosition = Camera.WorldOrigin,
-            .CameraRelativeViewProjection = Camera.ComputeCameraRelativeViewProj(),
-        },
+        .WorldView =
+            ui::UiWorldView{
+                .Present = true,
+                .CameraPosition = Camera.WorldOrigin,
+                .CameraRelativeViewProjection = Camera.ComputeCameraRelativeViewProj(),
+            },
+        .ImageRevision = Self->Assets.GetManifestRevision(),
     };
     if (!Self->Ui->Update(Options)) {
         return;

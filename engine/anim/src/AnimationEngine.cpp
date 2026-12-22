@@ -103,6 +103,7 @@ struct AnimationEngine::ImplState {
     };
     std::unordered_map<std::string, CachedMotionDatabase> MotionDatabases;
     std::vector<world::EntityId> RequiredPoseEntities;
+    u64 AssetManifestRevision = 0;
 
     core::WorldPosition64 ViewerWorldPosition{0.0, 0.0, 0.0};
     AnimationLodThrottleConfig ThrottleConfig{};
@@ -881,6 +882,10 @@ void AnimationEngine::Prepare(
     core::Timer StepTimer;
     Impl->StepDeltaSec = DeltaSec;
 
+    if (const u64 Revision = Assets.GetManifestRevision(); Revision != Impl->AssetManifestRevision) {
+        ResetCaches();
+        Impl->AssetManifestRevision = Revision;
+    }
     Impl->WorkItems.clear();
     Impl->CollectRequiredPoseEntities(TargetWorld);
     u32 ThrottledCount = 0;

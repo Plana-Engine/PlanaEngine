@@ -376,6 +376,7 @@ bool AiChatPanel::SendInput(const AiChatContextInfo& Info, std::string_view Type
         return false;
     }
     const bool Sent = Chat.Send(Text, MakeContextHeader(Info));
+    ReloadNotice.OnPersonMessage();
     UpdateTurnRecording();
     return Sent;
 }
@@ -745,6 +746,14 @@ void AiChatPanel::SendRebuildNotice(const AiChatContextInfo& Info) {
     UpdateTurnRecording();
 }
 
+void AiChatPanel::SendReloadNotice(const AiChatContextInfo& Info) {
+    const bool Idle = Chat.IsRunning() && !Chat.IsBusy();
+    if (const std::optional<std::string> Notice =
+            ReloadNotice.Update(RuntimePtr->GetReloadFailures(), Idle, std::chrono::steady_clock::now())) {
+        (void)Chat.SendEngineNotice(*Notice, MakeContextHeader(Info));
+    }
+}
+
 bool AiChatPanel::StartRebuildRestart(agent::RebuildRestartOptions Options) {
     const std::filesystem::path ExecutableDirectory = GetExecutableDirectory();
     const std::filesystem::path RepositoryRoot = FindRepositoryRoot(ExecutableDirectory);
@@ -1020,6 +1029,7 @@ void AiChatPanel::Update(bool Shown, const AiChatContextInfo& Info, EditorShell&
     SaveSessionIdIfChanged();
     SendRestartResult(Info);
     SendRebuildNotice(Info);
+    SendReloadNotice(Info);
     UpdateTurnRecording();
     UpdateRebuildRestart();
     ConnectIfWanted();

@@ -201,9 +201,10 @@ private:
     std::unordered_map<usize, core::Mat4> NodeRawInverseBind;
     std::vector<std::vector<u16>> SkinJointRemap;
 
-    // Existing manifest, loaded for deterministic merging & incremental skip check.
+    // This model's own manifest entries. The manifest is read only when they are written into it, so that what another
+    // cook wrote meanwhile stays.
     std::filesystem::path ManifestFile;
-    core::Json ManifestJson;
+    core::Json CookedEntries{{"assets", core::Json::MakeObject()}, {"models", core::Json::MakeObject()}};
 
     std::unordered_map<usize, DecodedImageRgba> DecodedImages;
     std::map<std::pair<usize, u8>, std::pair<std::string, core::Uuid>> CookedTextureCache;

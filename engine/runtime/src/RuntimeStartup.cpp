@@ -169,17 +169,11 @@ core::Result<void> Runtime::StartFileServices(StartedServices& Started) {
         if (!Self->Vfs.Exists(Manifest)) {
             continue;
         }
-        if (const core::Result<void> Loaded = Self->Assets.ReloadManifest(Manifest); !Loaded) {
+        if (const core::Result<void> Loaded = LoadAssetManifest(Manifest); !Loaded) {
             PLANA_LOG_ERROR("{}; its cooked assets do not load", Loaded.error().Message);
         }
-        Self->WatchedManifestLogicalPaths.push_back(Manifest);
-        if (Self->Config.EnableHotReload) {
-            if (const std::string ManifestPhysicalPath = Self->Vfs.ResolveReadPath(Manifest);
-                !ManifestPhysicalPath.empty()) {
-                WatchForHotReload(Self->Watcher, Manifest, ManifestPhysicalPath);
-            }
-        }
     }
+    WatchAssetSources();
     return {};
 }
 
@@ -431,6 +425,7 @@ void Runtime::TearDown(const StartedServices& Started) {
     if (Started.PhysicsUp) {
         Self->Physics.Shutdown();
     }
+    Self->Recooker.reset();
     if (Started.JobsUp) {
         Self->BackgroundJobs.Shutdown();
         Self->Jobs.Shutdown();

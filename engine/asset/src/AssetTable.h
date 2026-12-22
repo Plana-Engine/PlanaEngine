@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <set>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -12,6 +13,11 @@
 #include "plana/core/Uuid.h"
 
 namespace plana::asset {
+
+struct MovedAssetRoute {
+    std::string Key;
+    std::string OldCookedPath;
+};
 
 template <typename DataType, typename HandleType>
 class AssetTable {
@@ -164,6 +170,29 @@ public:
             }
         }
         return Evicted;
+    }
+
+    // Frees every slot loaded from a route that moved, so its leases read Unloaded and its holders ask again.
+    // Returns the moved keys that were in use.
+    [[nodiscard]] std::vector<std::string> FreeMoved(const std::vector<MovedAssetRoute>& Moved) {
+        std::vector<std::string> InUse;
+        std::set<u32> Freed;
+        for (const MovedAssetRoute& Route : Moved) {
+            const auto Loaded = ByKey.find(Route.Key);
+            const auto FromOldPath = ByKey.find(Route.OldCookedPath);
+            if (Loaded == ByKey.end() || FromOldPath == ByKey.end() || Loaded->second != FromOldPath->second) {
+                continue;
+            }
+            const u32 Index = Loaded->second.Index;
+            Freed.insert(Index);
+            if (Slots[Index].RefCount > 0) {
+                InUse.push_back(Route.Key);
+            }
+        }
+        for (const u32 Index : Freed) {
+            FreeSlot(Index);
+        }
+        return InUse;
     }
 
     [[nodiscard]] u32 CountAlive() const {

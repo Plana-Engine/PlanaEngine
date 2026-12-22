@@ -784,6 +784,7 @@ UiInputUse UiWorld::HandleInput(const UiInput& Input) {
 bool UiWorld::Update(const UiFrameOptions& Options) {
     PLANA_PROFILE_SCOPE("UiWorld::Update");
     world::World& Entities = Self->Entities;
+    Self->Images.ForgetSwapped(Options.ImageRevision);
     if (auto* Time = Entities.TryGetResource<UiTime>(); Time != nullptr) {
         Time->DeltaSec = std::max(0.0, Options.DeltaSec);
         Time->ElapsedSec += Time->DeltaSec;

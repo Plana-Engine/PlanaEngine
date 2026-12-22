@@ -9,6 +9,7 @@
 #include <unordered_set>
 #include <vector>
 
+#include "AssetRecooker.h"
 #include "AudioSystems.h"
 #include "SequenceSystems.h"
 #include "UiVideoPlayers.h"
@@ -77,6 +78,8 @@ struct Runtime::Impl {
     platform::VirtualFileSystem Vfs;
     platform::FileWatcher Watcher;
     platform::FileWatcher ShaderWatcher;
+    std::unique_ptr<AssetRecooker> Recooker;
+    std::map<std::string, std::string> ReloadFailures;
     asset::AssetManager Assets;
     world::World ActiveWorld;
     platform::InputActionMap InputActions;

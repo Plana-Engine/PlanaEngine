@@ -177,6 +177,10 @@ const core::LogHistory& Runtime::GetLogHistory() const noexcept {
     return Self->Logs;
 }
 
+const std::map<std::string, std::string>& Runtime::GetReloadFailures() const noexcept {
+    return Self->ReloadFailures;
+}
+
 const std::string& Runtime::GetLoadedScenePath() const noexcept {
     return Self->WatchedSceneLogicalPath;
 }
