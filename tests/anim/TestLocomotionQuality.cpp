@@ -1230,8 +1230,8 @@ std::vector<core::Vec3> RunWalkFeet(bool GroundFoot) {
             const core::Vec3& Right = Feet[Feet.size() - 1];
             Foot.Active = true;
             Foot.Weight = 0.8f;
-            Foot.LeftFootTargetModel = core::Vec3{Left.x, SoleM, Left.z};
-            Foot.RightFootTargetModel = core::Vec3{Right.x, SoleM, Right.z};
+            Foot.LeftFootTargetModelM = core::Vec3{Left.x, SoleM, Left.z};
+            Foot.RightFootTargetModelM = core::Vec3{Right.x, SoleM, Right.z};
         }
         test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
         const auto Model = plana::anim::FindModelSpaceMatrices(World, Entity);

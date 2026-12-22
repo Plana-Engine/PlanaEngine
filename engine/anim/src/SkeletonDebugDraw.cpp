@@ -72,8 +72,8 @@ void EmitSkeletonDebugDraw(SkeletonDebugDrawWorld& ActiveWorld) {
                         1
                     );
                 };
-                DrawFootTarget(FootComponent->LeftFootTargetModel, FootComponent->LeftFootNormalModel);
-                DrawFootTarget(FootComponent->RightFootTargetModel, FootComponent->RightFootNormalModel);
+                DrawFootTarget(FootComponent->LeftFootTargetModelM, FootComponent->LeftFootModelNormal);
+                DrawFootTarget(FootComponent->RightFootTargetModelM, FootComponent->RightFootModelNormal);
             }
         }
     );

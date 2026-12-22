@@ -1263,6 +1263,7 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     RegisterScreenComponent.operator()<ZIndexComponent>();
     RegisterScreenComponent.operator()<ScrollPositionComponent>();
     RegisterScreenComponent.operator()<ImageNodeComponent>();
+    RegisterScreenComponent.operator()<InputPromptComponent>();
     RegisterScreenComponent.operator()<VideoNodeComponent>();
     RegisterScreenComponent.operator()<UiTransformComponent>();
     RegisterScreenComponent.operator()<UiOpacityComponent>();

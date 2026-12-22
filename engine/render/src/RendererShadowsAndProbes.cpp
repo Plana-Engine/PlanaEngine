@@ -267,7 +267,7 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
                 PassCommand.BindVertexBuffer(AssetCache.GetVertexBuffer());
                 PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer());
                 for (u32 TileIndex = 0; TileIndex < static_cast<u32>(FrameLocalShadowViews.size()); ++TileIndex) {
-                    const ImplState::LocalShadowView& View = FrameLocalShadowViews[TileIndex];
+                    const LocalShadowView& View = FrameLocalShadowViews[TileIndex];
                     PassCommand.SetViewportRect(
                         static_cast<i32>(View.X),
                         static_cast<i32>(View.Y),

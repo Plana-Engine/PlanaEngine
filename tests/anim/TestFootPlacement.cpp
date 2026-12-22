@@ -61,8 +61,8 @@ TEST_CASE("Foot Placement drops the pelvis and the lower foot onto ground the ca
     CHECK(FootRun.Active);
     CHECK(FootRun.Weight == Catch::Approx(1.0f).margin(1e-3f));
     CHECK(FootRun.PelvisHeightOffsetM == Catch::Approx(-0.1f).margin(1e-3f));
-    CHECK(FootRun.LeftFootTargetModel.y == Catch::Approx(-0.1f + Foot.SoleHeightM).margin(1e-4f));
-    CHECK(FootRun.RightFootTargetModel.y == Catch::Approx(Foot.SoleHeightM).margin(1e-4f));
+    CHECK(FootRun.LeftFootTargetModelM.y == Catch::Approx(-0.1f + Foot.SoleHeightM).margin(1e-4f));
+    CHECK(FootRun.RightFootTargetModelM.y == Catch::Approx(Foot.SoleHeightM).margin(1e-4f));
     // Rays start RayUpMarginM above the feet: heel rays and, on this flat ground, toe rays.
     REQUIRE_FALSE(Ground.Probes.empty());
     CHECK(Ground.Probes.front().Y == Catch::Approx(Foot.RayUpMarginM));

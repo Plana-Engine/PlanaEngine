@@ -45,7 +45,7 @@ TEST_CASE("Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Hand IK 
     CHECK(BravoFoot->Active);
     CHECK(BravoFoot->Weight > 0.70f);
     CHECK(BravoFoot->PelvisHeightOffsetM < -0.10f);
-    CHECK(BravoFoot->LeftFootTargetModel.y > BravoFoot->RightFootTargetModel.y + 0.12f);
+    CHECK(BravoFoot->LeftFootTargetModelM.y > BravoFoot->RightFootTargetModelM.y + 0.12f);
 
     // 2. Move the mannequin onto the 14-degree IkSlopeRamp -> verify slope normal alignment!
     {
@@ -54,8 +54,8 @@ TEST_CASE("Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Hand IK 
         WorldRef.Set(Bravo, Edited);
     }
     REQUIRE(Engine.StepFrames(12) == 12ULL);
-    CHECK(std::abs(BravoFoot->LeftFootNormalModel.z) > 0.12f);
-    CHECK(BravoFoot->LeftFootNormalModel.y < 0.99f);
+    CHECK(std::abs(BravoFoot->LeftFootModelNormal.z) > 0.12f);
+    CHECK(BravoFoot->LeftFootModelNormal.y < 0.99f);
 
     auto* HeroLookAt = WorldRef.TryGet<anim::LookAtIkComponent>(Hero);
     auto* HeroHand = WorldRef.TryGet<anim::HandIkComponent>(Hero);
@@ -160,13 +160,13 @@ TEST_CASE("Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Hand IK 
     HeroLookAt->Enabled = false;
     HeroHand->Enabled = true;
     HeroHand->Weight = 1.0f;
-    HeroHand->LeftTargetModel = core::Vec3{-0.18f, 1.02f, -0.42f};
-    HeroHand->RightTargetModel = core::Vec3{0.18f, 1.02f, -0.42f};
+    HeroHand->LeftTargetModelM = core::Vec3{-0.18f, 1.02f, -0.42f};
+    HeroHand->RightTargetModelM = core::Vec3{0.18f, 1.02f, -0.42f};
     REQUIRE(Engine.StepFrames(4) == 4ULL);
     const core::Vec2 LowHandHeights = EvaluateHandHeights();
 
-    HeroHand->LeftTargetModel.y += 0.2f;
-    HeroHand->RightTargetModel.y += 0.2f;
+    HeroHand->LeftTargetModelM.y += 0.2f;
+    HeroHand->RightTargetModelM.y += 0.2f;
     REQUIRE(Engine.StepFrames(4) == 4ULL);
     const core::Vec2 HighHandHeights = EvaluateHandHeights();
 

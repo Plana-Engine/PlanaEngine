@@ -67,9 +67,9 @@ core::Result<void> Renderer::Initialize(const RendererConfig& Config) {
     }
 
     if (!Impl->CreateIblTextures() || !Impl->CreateFrameRingBuffers() || !Impl->CreateAutoExposureBuffers() ||
-        !Impl->EnsureInstanceAndIndirectCapacity(ImplState::InitialMaxInstances) ||
-        !Impl->EnsureDebugLineBufferCapacity(ImplState::InitialMaxDebugLineVertices) ||
-        !Impl->EnsureOverlayBufferCapacity(ImplState::InitialOverlayVertices, ImplState::InitialOverlayIndices)) {
+        !Impl->EnsureInstanceAndIndirectCapacity(InitialMaxInstances) ||
+        !Impl->EnsureDebugLineBufferCapacity(InitialMaxDebugLineVertices) ||
+        !Impl->EnsureOverlayBufferCapacity(InitialOverlayVertices, InitialOverlayIndices)) {
         Shutdown();
         return core::Fail(core::ErrorCode::DeviceLost, "the renderer's GPU buffers were not created");
     }
@@ -208,10 +208,10 @@ void Renderer::Shutdown() {
     Impl->VolumetricFog.FogVolumeCells = 0;
     Impl->VolumetricFog.FogActive = false;
     Impl->VolumetricFog.FogHistoryValid = false;
-    Impl->Probes = ImplState::ReflectionProbeState{};
-    Impl->Occlusion = ImplState::OcclusionCullState{};
-    Impl->Particles = ImplState::ParticleGpuState{};
-    Impl->ProbeGi = ImplState::ProbeGiState{};
+    Impl->Probes = ReflectionProbeState{};
+    Impl->Occlusion = OcclusionCullState{};
+    Impl->Particles = ParticleGpuState{};
+    Impl->ProbeGi = ProbeGiState{};
     Impl->Overlay.OverlayVertexCapacity = 0;
     Impl->Overlay.OverlayIndexCapacity = 0;
     Impl->Initialized = false;
@@ -275,7 +275,7 @@ u32 Renderer::CreateUiTexture(u32 Width, u32 Height) {
 }
 
 bool Renderer::UploadUiTexture(u32 BindlessTextureIndex, std::span<const u8> Pixels) {
-    for (const ImplState::OverlayState::UiTexture& Entry : Impl->Overlay.UiTextures) {
+    for (const OverlayState::UiTexture& Entry : Impl->Overlay.UiTextures) {
         if (Entry.BindlessIndex == BindlessTextureIndex) {
             return Pixels.size() == Entry.SizeBytes &&
                 Impl->RhiDevice
@@ -287,8 +287,7 @@ bool Renderer::UploadUiTexture(u32 BindlessTextureIndex, std::span<const u8> Pix
 
 void Renderer::DestroyUiTexture(u32 BindlessTextureIndex) {
     auto& Textures = Impl->Overlay.UiTextures;
-    const auto Found =
-        std::ranges::find(Textures, BindlessTextureIndex, &ImplState::OverlayState::UiTexture::BindlessIndex);
+    const auto Found = std::ranges::find(Textures, BindlessTextureIndex, &OverlayState::UiTexture::BindlessIndex);
     if (Found == Textures.end()) {
         return;
     }
@@ -303,9 +302,9 @@ std::optional<UiImageTextureInfo> Renderer::ResolveUiImage(std::string_view Cook
     }
     auto Found = Impl->Overlay.UiImages.find(CookedTextureKey);
     if (Found == Impl->Overlay.UiImages.end()) {
-        Found = Impl->Overlay.UiImages.emplace(std::string(CookedTextureKey), ImplState::OverlayState::UiImage{}).first;
+        Found = Impl->Overlay.UiImages.emplace(std::string(CookedTextureKey), OverlayState::UiImage{}).first;
     }
-    ImplState::OverlayState::UiImage& Entry = Found->second;
+    OverlayState::UiImage& Entry = Found->second;
     if (Entry.Info.has_value() || Entry.Failed) {
         return Entry.Info;
     }
@@ -428,7 +427,7 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
         return false;
     }
 
-    ImplState::FrameState F{};
+    FrameState F{};
     F.DoCapture = CaptureFrame || Impl->Config.EnableReadback;
 
     Impl->ResizeSwapchainTargetsIfNeeded();
@@ -617,7 +616,7 @@ core::Json Renderer::Inspect() const {
              {"shadow_tile_sizes",
               [this]() {
                   core::Json Sizes = core::Json::MakeArray();
-                  for (const ImplState::LocalShadowView& View : Impl->Shadows.LocalShadowViews) {
+                  for (const LocalShadowView& View : Impl->Shadows.LocalShadowViews) {
                       Sizes.PushBack(View.Size);
                   }
                   return Sizes;

@@ -10,7 +10,7 @@
         "Sensor": {},
         "Transform": {},
         "Collider": {
-          "half_extents": [1.5, 1.0, 2.0],
+          "half_extents_m": [1.5, 1.0, 2.0],
           "surface": "Concrete"
         },
         "Tag": {

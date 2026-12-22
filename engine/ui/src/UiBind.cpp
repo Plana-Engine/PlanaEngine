@@ -16,6 +16,7 @@
 #include "plana/core/Profiler.h"
 #include "plana/world/Components.h"
 #include "plana/world/GameResource.h"
+#include "plana/world/InputPrompts.h"
 #include "plana/world/SystemWorld.h"
 #include "plana/world/World.h"
 
@@ -391,13 +392,40 @@ core::Result<void> CheckBindingSource(
     return {};
 }
 
+using InputPromptWorld =
+    world::SystemWorld<world::Reads<UiBindingFrame, InputPromptComponent>, world::Writes<ImageNodeComponent>>;
+
+void InputPromptSystem(InputPromptWorld& World) {
+    PLANA_PROFILE_SCOPE("ui.input_prompt");
+    const world::World* Game = World.GetResource<UiBindingFrame>().Game;
+    const auto* Prompts = Game != nullptr ? Game->TryGetResource<world::InputPrompts>() : nullptr;
+    World.Each<InputPromptComponent, ImageNodeComponent>(
+        [&](world::EntityId, const InputPromptComponent& Prompt, ImageNodeComponent& Image) {
+            const std::string* Found = Prompts != nullptr ? Prompts->FindActionImage(Prompt.Action) : nullptr;
+            const std::string_view Wanted = Found != nullptr ? std::string_view(*Found) : std::string_view();
+            if (Image.Image != Wanted) {
+                Image.Image = std::string(Wanted);
+            }
+        }
+    );
+}
+
 }  // namespace
 
 core::Result<void> AddBindSystems(UiScheduler& Systems) {
+    if (core::Result<void> Added = Systems.AddSystem(
+            world::MakeSystem<UiStage>(
+                {.Name = "ui.bind", .Stage = UiStage::Prepare, .Before = {"ui.text_resolve"}},
+                &BindSystem
+            )
+        );
+        !Added) {
+        return Added;
+    }
     return Systems.AddSystem(
         world::MakeSystem<UiStage>(
-            {.Name = "ui.bind", .Stage = UiStage::Prepare, .Before = {"ui.text_resolve"}},
-            &BindSystem
+            {.Name = "ui.input_prompt", .Stage = UiStage::Prepare, .After = {"ui.bind"}},
+            &InputPromptSystem
         )
     );
 }

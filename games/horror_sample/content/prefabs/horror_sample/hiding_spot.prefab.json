@@ -9,8 +9,8 @@
         "Sensor": {},
         "Transform": {},
         "Collider": {
-          "half_extents": [0.45, 1.05, 0.4],
-          "local_offset": [0.0, 1.05, 0.0],
+          "half_extents_m": [0.45, 1.05, 0.4],
+          "local_offset_m": [0.0, 1.05, 0.0],
           "surface": "Concrete"
         },
         "HidingSpot": {

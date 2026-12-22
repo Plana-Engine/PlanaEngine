@@ -112,6 +112,36 @@
           "parent": "howto_points"
         },
         "Node": {
+          "align_items": "Center",
+          "column_gap": "12px",
+          "flex_direction": "Row",
+          "width": "100%"
+        }
+      }
+    },
+    {
+      "name": "howto_use_key",
+      "components": {
+        "ImageNode": {},
+        "ChildOf": {
+          "parent": "howto_use"
+        },
+        "InputPrompt": {
+          "action": "interact"
+        },
+        "Node": {
+          "height": "40px",
+          "width": "40px"
+        }
+      }
+    },
+    {
+      "name": "howto_use_text",
+      "components": {
+        "ChildOf": {
+          "parent": "howto_use"
+        },
+        "Node": {
           "width": "100%"
         },
         "Text": {
@@ -168,12 +198,70 @@
     {
       "name": "title_hint",
       "components": {
-        "Node": {},
         "ChildOf": {
           "parent": "title_root"
         },
+        "Node": {
+          "align_items": "Center",
+          "column_gap": "12px",
+          "flex_direction": "Row"
+        }
+      }
+    },
+    {
+      "name": "title_hint_start_key",
+      "components": {
+        "ImageNode": {},
+        "ChildOf": {
+          "parent": "title_hint"
+        },
+        "InputPrompt": {
+          "action": "interact"
+        },
+        "Node": {
+          "height": "44px",
+          "width": "44px"
+        }
+      }
+    },
+    {
+      "name": "title_hint_start",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "title_hint"
+        },
         "Text": {
-          "key": "screen.title_hint",
+          "key": "screen.title_hint_start",
+          "style": "horror_hint"
+        }
+      }
+    },
+    {
+      "name": "title_hint_settings_key",
+      "components": {
+        "ImageNode": {},
+        "ChildOf": {
+          "parent": "title_hint"
+        },
+        "InputPrompt": {
+          "action": "menu"
+        },
+        "Node": {
+          "height": "44px",
+          "width": "44px"
+        }
+      }
+    },
+    {
+      "name": "title_hint_settings",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "title_hint"
+        },
+        "Text": {
+          "key": "screen.title_hint_settings",
           "style": "horror_hint"
         }
       }

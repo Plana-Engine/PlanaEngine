@@ -15,11 +15,11 @@
           "graph": "engine://animation_graphs/humanoid_blend_space.animgraph.json"
         },
         "Expression": {
-          "aa": 0.05,
+          "aa_weight": 0.05,
           "auto_blink_enabled": false,
           "blink_duration_sec": 0.14,
           "blink_interval_sec": 3.8,
-          "relaxed": 0.25
+          "relaxed_weight": 0.25
         },
         "FootPlacement": {
           "max_pelvis_drop_m": 0.38,

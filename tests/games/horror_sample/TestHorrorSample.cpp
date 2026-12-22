@@ -1304,9 +1304,17 @@ TEST_CASE(
         REQUIRE(Text != nullptr);
         return Text->String;
     };
+    const auto ShownImage = [&](const char* Name) {
+        const auto* Image = UiEntities.TryGet<ui::ImageNodeComponent>(UiEntities.FindEntityByName(Name));
+        REQUIRE(Image != nullptr);
+        return Image->Image;
+    };
     CHECK(Engine.TryGetUi()->GetOpenScreens() == std::vector<std::string>{"game://ui/title.ui.json"});
     CHECK(ShownText("title_heading") == "불 꺼진 호텔");
     CHECK(ShownText("howto_heading") == "조작법");
+    CHECK(ShownText("title_hint_start") == "시작");
+    CHECK(ShownImage("title_hint_start_key") == "engine://ui/input_prompts/keyboard/e");
+    CHECK(ShownImage("title_hint_settings_key") == "engine://ui/input_prompts/keyboard/escape");
 
     const auto Enter = [&](HorrorState State) {
         Engine.GetWorld().SendRequest(gameplay::ChangeGameState(State));
@@ -1324,7 +1332,8 @@ TEST_CASE(
     CHECK(ShownText("caught_heading") == "잡혔습니다");
     Enter(HorrorState::Escaped);
     CHECK(Engine.TryGetUi()->GetOpenScreens() == std::vector<std::string>{"game://ui/escaped.ui.json"});
-    CHECK(ShownText("ending_skip") == "Esc 건너뛰기");
+    CHECK(ShownText("ending_skip_text") == "건너뛰기");
+    CHECK(ShownImage("ending_skip_key") == "engine://ui/input_prompts/keyboard/backspace");
 
     // The ending video's end (or Esc) sends horror.ending_done, which loads the scene again at the title.
     Engine.GetWorld().SendRequest(gameplay::UiActionRequest{.Action = "horror.ending_done"_id});

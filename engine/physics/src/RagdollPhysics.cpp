@@ -282,9 +282,9 @@ const core::TypeDescriptor& RagdollComponent::DescribeType() {
             .Field("AutoRecoverWhenSettled", &RagdollComponent::AutoRecoverWhenSettled)
             .Field("TotalMassKg", &RagdollComponent::TotalMassKg)
             .AtLeast(10.0)
-            .Field("LinearDamping", &RagdollComponent::LinearDamping)
+            .Field("LinearDampingPerSec", &RagdollComponent::LinearDampingPerSec)
             .AtLeast(0.0)
-            .Field("AngularDamping", &RagdollComponent::AngularDamping)
+            .Field("AngularDampingPerSec", &RagdollComponent::AngularDampingPerSec)
             .AtLeast(0.0)
             .Field("Friction", &RagdollComponent::Friction)
             .AtLeast(0.0)
@@ -618,8 +618,8 @@ void SetUpRagdollPart(
     Part.mUserData = EntityKey;
     Part.mFriction = Tuning.Friction;
     Part.mRestitution = Tuning.Restitution;
-    Part.mLinearDamping = Tuning.LinearDamping;
-    Part.mAngularDamping = Tuning.AngularDamping;
+    Part.mLinearDamping = Tuning.LinearDampingPerSec;
+    Part.mAngularDamping = Tuning.AngularDampingPerSec;
     Part.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
     Part.mMassPropertiesOverride.mMass = std::max(0.5f, Tuning.TotalMassKg * PartDescription.MassFraction);
     Part.mCollisionGroup = CollisionGroup;
@@ -901,8 +901,8 @@ void SyncRagdollsFromWorld(
                             Body.SetFriction(T.Friction);
                             Body.SetRestitution(T.Restitution);
                             if (JPH::MotionProperties* Mp = Body.GetMotionProperties()) {
-                                Mp->SetLinearDamping(T.LinearDamping);
-                                Mp->SetAngularDamping(T.AngularDamping);
+                                Mp->SetLinearDamping(T.LinearDampingPerSec);
+                                Mp->SetAngularDamping(T.AngularDampingPerSec);
                                 const f32 LimbMass =
                                     std::max(0.5f, T.TotalMassKg * RagdollPartDescriptions[Index].MassFraction);
                                 if (Body.GetShape() != nullptr) {

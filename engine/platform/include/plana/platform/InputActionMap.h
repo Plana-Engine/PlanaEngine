@@ -24,7 +24,7 @@ struct GamepadCurveParams {
     f32 TriggerDeadzone = 0.06f;
     f32 StickResponseExponent = 1.60f;
     f32 SignedAxisResponseExponent = 1.85f;
-    f32 GamepadLookSensitivity = 2.60f;
+    f32 GamepadLookSensitivityScale = 2.60f;
     bool InvertLookY = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
@@ -113,8 +113,6 @@ struct InputBindingsParams {
 
     [[nodiscard]] const InputContextBindings* FindContext(core::StringId Name) const;
     [[nodiscard]] std::vector<core::StringId> ListContextNames() const;
-    // The keys bound to an action in the active context, else in the first other context that binds it (Default
-    // first); empty when none does.
     [[nodiscard]] std::vector<KeyCode> ListActionKeys(core::StringId Action) const;
 };
 

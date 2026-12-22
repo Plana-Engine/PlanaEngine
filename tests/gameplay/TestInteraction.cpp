@@ -72,7 +72,7 @@ struct InteractionScene {
             }},
             .MaxDistanceM = 3.0f,
         };
-        WorldRef.AddOrReplace<physics::ColliderComponent>(Door).HalfExtents = core::Vec3{0.5f, 1.0f, 0.1f};
+        WorldRef.AddOrReplace<physics::ColliderComponent>(Door).HalfExtentsM = core::Vec3{0.5f, 1.0f, 0.1f};
     }
 
     std::vector<gameplay::InteractionMessage> Step() {
@@ -355,7 +355,7 @@ TEST_CASE(
         .Actions = {gameplay::InteractionActionItem{.Action = "unlock"_id, .Prompt = "prompt.unlock"}},
         .MaxDistanceM = 3.0f,
     };
-    WorldRef.AddOrReplace<physics::ColliderComponent>(DoorTwo).HalfExtents = core::Vec3{0.5f, 1.0f, 0.1f};
+    WorldRef.AddOrReplace<physics::ColliderComponent>(DoorTwo).HalfExtentsM = core::Vec3{0.5f, 1.0f, 0.1f};
 
     CHECK(Scene.Step().empty());
     CHECK(WorldRef.Resolve(Scene.GetFocus(Scene.Character).Focused) == Scene.Door);
@@ -391,7 +391,7 @@ TEST_CASE(
         Sensor,
         world::TransformComponent{.Position = core::WorldPosition64{0.0, 1.0, 0.0}}
     );
-    WorldRef.AddOrReplace<physics::ColliderComponent>(Sensor).HalfExtents = core::Vec3{4.0f, 2.0f, 4.0f};
+    WorldRef.AddOrReplace<physics::ColliderComponent>(Sensor).HalfExtentsM = core::Vec3{4.0f, 2.0f, 4.0f};
     WorldRef.AddOrReplace<physics::SensorComponent>(Sensor);
 
     {
@@ -408,7 +408,7 @@ TEST_CASE(
     const auto SpawnItem = [&](const char* Name, const core::Uuid& Id, core::WorldPosition64 Position) {
         const world::EntityId Item = WorldRef.SpawnWithUuid(Name, Id);
         WorldRef.AddOrReplace<world::TransformComponent>(Item, world::TransformComponent{.Position = Position});
-        WorldRef.AddOrReplace<physics::ColliderComponent>(Item).HalfExtents = core::Vec3{0.2f, 0.2f, 0.2f};
+        WorldRef.AddOrReplace<physics::ColliderComponent>(Item).HalfExtentsM = core::Vec3{0.2f, 0.2f, 0.2f};
         WorldRef.AddOrReplace<physics::RigidBodyComponent>(Item).MotionKind = physics::BodyMotionKind::Kinematic;
         WorldRef.AddOrReplace<gameplay::InteractableComponent>(Item) = gameplay::InteractableComponent{
             .Actions = {gameplay::InteractionActionItem{.Action = "take"_id, .Prompt = "prompt.take"}},
@@ -423,7 +423,7 @@ TEST_CASE(
         Wall,
         world::TransformComponent{.Position = core::WorldPosition64{0.0, 1.0, 0.6}}
     );
-    WorldRef.AddOrReplace<physics::ColliderComponent>(Wall).HalfExtents = core::Vec3{1.5f, 1.5f, 0.1f};
+    WorldRef.AddOrReplace<physics::ColliderComponent>(Wall).HalfExtentsM = core::Vec3{1.5f, 1.5f, 0.1f};
 
     (void)SpawnItem("BehindWall", core::Uuid{1, 1}, core::WorldPosition64{0.0, 1.0, 1.2});
     const world::EntityId HigherUuidItem =
@@ -637,7 +637,7 @@ TEST_CASE(
         KeyItem,
         world::TransformComponent{.Position = core::WorldPosition64{0.0, 0.8, 0.5}}
     );
-    WorldRef.AddOrReplace<physics::ColliderComponent>(KeyItem).HalfExtents = core::Vec3{0.15f, 0.15f, 0.15f};
+    WorldRef.AddOrReplace<physics::ColliderComponent>(KeyItem).HalfExtentsM = core::Vec3{0.15f, 0.15f, 0.15f};
     WorldRef.AddOrReplace<gameplay::InteractableComponent>(KeyItem) = gameplay::InteractableComponent{
         .Actions = {gameplay::InteractionActionItem{
             .Action = "take"_id,
@@ -671,7 +671,7 @@ TEST_CASE(
         Chair,
         world::TransformComponent{.Position = core::WorldPosition64{0.0, 0.5, 0.5}}
     );
-    WorldRef.AddOrReplace<physics::ColliderComponent>(Chair).HalfExtents = core::Vec3{0.35f, 0.5f, 0.35f};
+    WorldRef.AddOrReplace<physics::ColliderComponent>(Chair).HalfExtentsM = core::Vec3{0.35f, 0.5f, 0.35f};
     WorldRef.AddOrReplace<gameplay::InteractableComponent>(Chair) = gameplay::InteractableComponent{
         .Actions = {gameplay::InteractionActionItem{
             .Action = "sit"_id,

@@ -154,18 +154,18 @@ TEST_CASE("Humanoid Showcase Morph Targets, AlphaBlend, Zero-Copy Modular Parts,
 
     auto* HeroExpression = WorldRef.TryGet<anim::ExpressionComponent>(HeroEntity);
     REQUIRE(HeroExpression != nullptr);
-    HeroExpression->Happy = 0.0f;
-    HeroExpression->Angry = 0.0f;
-    HeroExpression->Aa = 0.0f;
-    HeroExpression->Blink = 0.0f;
-    HeroExpression->Relaxed = 0.0f;
+    HeroExpression->HappyWeight = 0.0f;
+    HeroExpression->AngryWeight = 0.0f;
+    HeroExpression->AaWeight = 0.0f;
+    HeroExpression->BlinkWeight = 0.0f;
+    HeroExpression->RelaxedWeight = 0.0f;
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     render::ImageRgba8 NeutralFace{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(NeutralFace, true));
 
-    HeroExpression->Happy = 1.0f;
-    HeroExpression->Aa = 1.0f;
-    HeroExpression->Blink = 1.0f;
+    HeroExpression->HappyWeight = 1.0f;
+    HeroExpression->AaWeight = 1.0f;
+    HeroExpression->BlinkWeight = 1.0f;
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     render::ImageRgba8 MorphedFace{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(MorphedFace, true));
@@ -268,7 +268,7 @@ TEST_CASE("Crowd skinning picks distance mesh/animation LOD (56 simultaneous hum
             Motion.LocomotionSpeedMps = 2.5f;
 
             auto& Expression = WorldRef.AddOrReplace<anim::ExpressionComponent>(Entity);
-            Expression.Happy = 0.65f;
+            Expression.HappyWeight = 0.65f;
             Expression.AutoBlinkEnabled = true;
         }
     }

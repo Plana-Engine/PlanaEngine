@@ -79,7 +79,8 @@ void SortByText(std::vector<core::StringId>& Names) {
     }
     constexpr f32 LookReferenceHz = 60.0f;
     const f32 DeltaScale = (Frame.DeltaSec > 0.0f) ? (Frame.DeltaSec * LookReferenceHz) : 1.0f;
-    core::Vec2 CombinedLook = Frame.LookDelta + ShapedRightStick * (Curve.GamepadLookSensitivity * 12.0f * DeltaScale);
+    core::Vec2 CombinedLook =
+        Frame.LookDelta + ShapedRightStick * (Curve.GamepadLookSensitivityScale * 12.0f * DeltaScale);
     if (Curve.InvertLookY) {
         CombinedLook.y = -CombinedLook.y;
     }
@@ -157,7 +158,7 @@ const core::TypeDescriptor& GamepadCurveParams::DescribeType() {
             .Field("SignedAxisResponseExponent", &GamepadCurveParams::SignedAxisResponseExponent)
             .Describe("Non-linear response curve exponent for signed 1D analog axes")
             .Range(0.25, 4.0)
-            .Field("GamepadLookSensitivity", &GamepadCurveParams::GamepadLookSensitivity)
+            .Field("GamepadLookSensitivityScale", &GamepadCurveParams::GamepadLookSensitivityScale)
             .Describe("Right-stick camera look speed multiplier")
             .Range(0.05, 20.0)
             .Field("InvertLookY", &GamepadCurveParams::InvertLookY)
@@ -288,6 +289,28 @@ const InputContextBindings* InputBindingsParams::FindContext(core::StringId Name
     return (It != Contexts.end()) ? &It->second : nullptr;
 }
 
+std::vector<KeyCode> InputBindingsParams::ListActionKeys(core::StringId Action) const {
+    const auto KeysIn = [&](core::StringId ContextName) -> const InputKeyList* {
+        const InputContextBindings* Context = FindContext(ContextName);
+        if (Context == nullptr) {
+            return nullptr;
+        }
+        const auto Found = Context->Actions.find(Action);
+        return Found != Context->Actions.end() ? &Found->second : nullptr;
+    };
+    for (const core::StringId Name : {ActiveContext, DefaultInputContext}) {
+        if (const InputKeyList* Keys = KeysIn(Name); Keys != nullptr) {
+            return Keys->Keys;
+        }
+    }
+    for (const core::StringId Name : ListContextNames()) {
+        if (const InputKeyList* Keys = KeysIn(Name); Keys != nullptr) {
+            return Keys->Keys;
+        }
+    }
+    return {};
+}
+
 std::vector<core::StringId> InputBindingsParams::ListContextNames() const {
     std::vector<core::StringId> Names;
     Names.reserve(Contexts.size());
@@ -296,19 +319,6 @@ std::vector<core::StringId> InputBindingsParams::ListContextNames() const {
     }
     SortByText(Names);
     return Names;
-}
-
-std::vector<KeyCode> InputBindingsParams::ListActionKeys(core::StringId Action) const {
-    for (const core::StringId Name : ContextsInLookupOrder(*this)) {
-        const InputContextBindings* Context = FindContext(Name);
-        if (Context == nullptr) {
-            continue;
-        }
-        if (const auto Found = Context->Actions.find(Action); Found != Context->Actions.end()) {
-            return Found->second.Keys;
-        }
-    }
-    return {};
 }
 
 bool InputActionMap::IsContextActionDown(
