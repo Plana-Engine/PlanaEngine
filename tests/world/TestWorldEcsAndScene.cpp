@@ -698,7 +698,8 @@ TEST_CASE("World generational Clear, transactional component patches, and custom
         {"QuestMarker", {{"quest_stage", 99}}},
         {"NonExistentComponent", {{"foo", 1}}},
     };
-    const plana::core::Result<void> Patched = WorldA.ApplyEntityComponentsJson(Reallocated, InvalidMultiComponentPatch);
+    const plana::core::Result<void> Patched =
+        WorldA.ApplyEntityComponentsJson(Reallocated, InvalidMultiComponentPatch, core::FieldFilter::All);
     REQUIRE_FALSE(Patched);
     CHECK(Patched.error().Code == plana::core::ErrorCode::NotFound);
     REQUIRE(WorldA.Get<QuestMarkerComponent>(Reallocated).QuestStage == 3);
@@ -775,7 +776,8 @@ TEST_CASE(
         const auto Entity = ClonedWorld.Spawn("ClonedQuestEntity");
         REQUIRE(ClonedWorld.ApplyEntityComponentsJson(
             Entity,
-            {{"QuestMarker", {{"quest_stage", 5}, {"trigger_radius", 9.25f}}}}
+            {{"QuestMarker", {{"quest_stage", 5}, {"trigger_radius", 9.25f}}}},
+            core::FieldFilter::All
         ));
 
         const auto* TypedPtr = ClonedWorld.TryGet<QuestMarkerComponent>(Entity);
@@ -1014,7 +1016,8 @@ TEST_CASE("Meta-contract audit across all registered engine ECS components", "[w
         if (!RegisteredPool->HasWriteOwner()) {
             REQUIRE(StagingWorld.ApplyEntityComponentsJson(
                 ProbeEntity,
-                plana::core::Json{{Description->Name, plana::core::Json::MakeObject()}}
+                plana::core::Json{{Description->Name, plana::core::Json::MakeObject()}},
+                core::FieldFilter::All
             ));
         }
 
@@ -1269,13 +1272,14 @@ TEST_CASE("EntityRef saves only the Uuid and re-resolves a stale EntityId cache"
 
     auto& Rig = TestWorld.AddOrReplace<gameplay::ThirdPersonCameraComponent>(Camera);
     Rig.Target = Ref;
-    const plana::core::Json Saved = TestWorld.SerializeEntity(Camera);
+    const plana::core::Json Saved = TestWorld.SerializeEntity(Camera, core::FieldFilter::Saved);
     REQUIRE(Saved["components"]["ThirdPersonCamera"]["target"] == PlayerId.ToString());
 
     const plana::core::Uuid OtherId = plana::core::Uuid::FromSeed(77u, 2u);
     REQUIRE(TestWorld.ApplyEntityComponentsJson(
         Camera,
-        plana::core::Json{{"ThirdPersonCamera", {{"target", OtherId.ToString()}}}}
+        plana::core::Json{{"ThirdPersonCamera", {{"target", OtherId.ToString()}}}},
+        core::FieldFilter::All
     ));
     const auto* Patched = TestWorld.TryGet<gameplay::ThirdPersonCameraComponent>(Camera);
     REQUIRE(Patched != nullptr);
@@ -1284,7 +1288,8 @@ TEST_CASE("EntityRef saves only the Uuid and re-resolves a stale EntityId cache"
 
     CHECK_FALSE(TestWorld.ApplyEntityComponentsJson(
         Camera,
-        plana::core::Json{{"ThirdPersonCamera", {{"target_entity_name", "Player"}}}}
+        plana::core::Json{{"ThirdPersonCamera", {{"target_entity_name", "Player"}}}},
+        core::FieldFilter::All
     ));
 }
 

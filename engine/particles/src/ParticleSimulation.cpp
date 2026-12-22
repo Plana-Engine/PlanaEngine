@@ -37,8 +37,8 @@ void EmitContinuous(ParticleEffectInstance& Instance, f32 FrameDeltaSec) {
     for (usize Index = 0; Index < Instance.Emitters.size(); ++Index) {
         const ParticleEmitterDescription& Emitter = Instance.Emitters[Index];
         ParticleEmitterState& State = Instance.States[Index];
-        const bool Emitting =
-            Instance.Enabled && !Instance.Detached && (!Instance.Once || (Instance.AgeSec < Emitter.DurationSec));
+        const bool Emitting = Instance.Enabled && !Instance.Detached &&
+            (Instance.Playback == core::ParticlePlayback::Continuous || (Instance.AgeSec < Emitter.DurationSec));
         if (!Emitting) {
             State.SpawnCarry = 0.0f;
             State.NextBurstInSec = 0.0f;
@@ -87,7 +87,7 @@ void EmitBursts(ParticleEffectInstance& Instance) {
 
 void RestartInstance(ParticleEffectInstance& Instance) {
     Instance.AgeSec = 0.0f;
-    Instance.PendingBursts = Instance.Once ? 1u : 0u;
+    Instance.PendingBursts = Instance.Playback == core::ParticlePlayback::Continuous ? 0u : 1u;
     for (ParticleEmitterState& State : Instance.States) {
         State = ParticleEmitterState{.RenderKey = State.RenderKey};
     }
@@ -191,14 +191,14 @@ void ParticleSimulation::Step(
             Instance = ParticleEffectInstance{
                 .Id = Source.Id,
                 .EffectPath = Source.EffectPath,
-                .PendingBursts = Source.Once ? 1u : 0u,
+                .PendingBursts = Source.Playback == core::ParticlePlayback::Continuous ? 0u : 1u,
             };
             Source.PlayedSec = 0.0f;
         }
         Instance.Detached = false;
         Instance.DetachedAgeSec = 0.0f;
         Instance.Enabled = Source.Enabled;
-        Instance.Once = Source.Once;
+        Instance.Playback = Source.Playback;
         Instance.Origin = Source.Origin;
         Instance.Axis = Source.Axis;
         if (RefreshInstance(Instance)) {
@@ -207,15 +207,16 @@ void ParticleSimulation::Step(
         if (Source.Enabled && Instance.Source != nullptr) {
             Instance.PendingBursts += Source.RequestedBursts;
         }
-        if (!Source.Once || Paused) {
+        if (Source.Playback == core::ParticlePlayback::Continuous || Paused) {
             continue;
         }
-        if (Source.Repeat && (Instance.Source != nullptr) &&
+        const bool Repeats = Source.Playback == core::ParticlePlayback::Repeat;
+        if (Repeats && (Instance.Source != nullptr) &&
             (Source.PlayedSec >= GetOnceEmissionEndSec(Instance) + GetLongestLifetimeSec(Instance))) {
             RestartInstance(Instance);
             Source.PlayedSec = 0.0f;
         }
-        if ((Instance.Source == nullptr) || (!Source.Repeat && (Source.PlayedSec >= GetOnceEmissionEndSec(Instance)))) {
+        if ((Instance.Source == nullptr) || (!Repeats && (Source.PlayedSec >= GetOnceEmissionEndSec(Instance)))) {
             Source.Despawn = true;
         } else {
             Playing[Instance.Source.get()].push_back(
@@ -236,7 +237,7 @@ void ParticleSimulation::Step(
         }
         if (OverfullEffects.insert(Effect->Path).second) {
             PLANA_LOG_WARN(
-                "{}: more than max_instances {} Once effects at a time; the oldest end early",
+                "{}: more than max_instances {} Once or Repeat effects at a time; the oldest end early",
                 Effect->Path,
                 Effect->MaxInstances
             );

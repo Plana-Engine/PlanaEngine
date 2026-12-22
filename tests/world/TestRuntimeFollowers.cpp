@@ -96,7 +96,8 @@ TEST_CASE("Edits by name add and remove the runtime component", "[world][ecs][ru
             {"Transform", core::Json::MakeObject()},
             {"Camera", core::Json::MakeObject()},
             {"DepthOfField", core::Json::MakeObject()}
-        }
+        },
+        core::FieldFilter::All
     ));
     CHECK(HasFocus(World, Camera));
     REQUIRE(World.RemoveEntityComponentsByName(Camera, {"Camera", "DepthOfField"}));

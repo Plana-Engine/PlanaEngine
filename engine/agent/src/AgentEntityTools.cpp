@@ -190,9 +190,9 @@ core::Result<core::Json> EditorCommandRegistry::HandleWorldQuery(const WorldQuer
     if (IncludeResources) {
         core::Json Resources = core::Json::MakeObject();
         for (const world::TuningSlot& Slot : WorldRef.GetTunings()) {
-            Resources[std::string(Slot.Name)] = WorldRef.TuningToJson(Slot.Name);
+            Resources[std::string(Slot.Name)] = WorldRef.TuningToJson(Slot.Name, core::FieldFilter::Saved);
         }
-        const core::Json GameResources = WorldRef.SerializeGameResources();
+        const core::Json GameResources = WorldRef.SerializeGameResources(core::FieldFilter::All);
         for (const auto& [Name, Fields] : GameResources.Members()) {
             Resources[Name] = Fields;
         }

@@ -1466,9 +1466,7 @@ core::Json AnimationEngine::InspectEntity(const world::World& TargetWorld, world
         {"foot_placement_active", FootActive},
         {"foot_ik_weight", FootActive ? FootRun->Weight : 0.0f},
         {"pelvis_height_offset_m", (FootRun != nullptr) ? FootRun->PelvisHeightOffsetM : 0.0f},
-        {"look_at_enabled", LookAtComponent != nullptr && LookAtComponent->Enabled},
         {"look_at_weight", (LookAtComponent != nullptr) ? LookAtComponent->Weight : 0.0f},
-        {"hand_ik_enabled", HandComponent != nullptr && HandComponent->Enabled},
         {"hand_ik_weight", (HandComponent != nullptr) ? HandComponent->Weight : 0.0f},
     };
 

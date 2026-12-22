@@ -106,7 +106,7 @@ TEST_CASE(
 
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
-    core::Json Contexts = Engine.GetWorld().TuningToJson("input_bindings")["contexts"];
+    core::Json Contexts = Engine.GetWorld().TuningToJson("input_bindings", core::FieldFilter::Saved)["contexts"];
     Contexts["Dialogue"] = core::Json{{"actions", {{"inventory", {"KeyI"}}, {"choice_1", {"Digit1"}}}}};
     const core::Json DialoguePatch{{"active_context", "Dialogue"}, {"contexts", std::move(Contexts)}};
     REQUIRE(Engine.PatchTuning("input_bindings", DialoguePatch));

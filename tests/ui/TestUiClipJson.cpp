@@ -77,13 +77,16 @@ TEST_CASE("A UiClip with no keys changes nothing, and a color only a later key n
     Node.Height = ui::UiLength::Px(100.0f);
     const world::EntityId Empty = Entities.Spawn();
     Entities.AddOrReplace<ui::NodeComponent>(Empty, Node);
-    REQUIRE(Entities.ApplyEntityComponentsJson(Empty, ParseJson(R"({"UiClip": {"keys": []}})")));
+    REQUIRE(
+        Entities.ApplyEntityComponentsJson(Empty, ParseJson(R"({"UiClip": {"keys": []}})"), core::FieldFilter::All)
+    );
     const world::EntityId LateColor = Entities.Spawn();
     Entities.AddOrReplace<ui::NodeComponent>(LateColor, Node);
     REQUIRE(Entities.ApplyEntityComponentsJson(
         LateColor,
         ParseJson(R"({"UiClip": {"keys": [{"time_sec": 0, "scale": [1, 1]},
-                                          {"time_sec": 1, "fill_color": [0, 0, 1, 1], "easing": "Linear"}]}})")
+                                          {"time_sec": 1, "fill_color": [0, 0, 1, 1], "easing": "Linear"}]}})"),
+        core::FieldFilter::All
     ));
 
     const ui::UiFrameOptions Frame{.DeltaSec = 0.0, .DisplayWidthPixels = 1920, .DisplayHeightPixels = 1080};

@@ -71,7 +71,7 @@ TEST_CASE("Every visualization mode name maps to its own value", "[render][world
     CHECK(
         Target.GetTuning<render_extract::RenderTuningParams>().VisualizationMode == render::VisualizationMode::Wireframe
     );
-    CHECK(Target.TuningToJson("render")["visualization_mode"] == "Wireframe");
+    CHECK(Target.TuningToJson("render", core::FieldFilter::Saved)["visualization_mode"] == "Wireframe");
     CHECK_FALSE(Target.PatchTuning("render", core::Json{{"visualization_mode", "ShaderComplexity"}}));
 }
 
