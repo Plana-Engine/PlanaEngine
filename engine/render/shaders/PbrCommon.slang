@@ -142,9 +142,11 @@ public struct GpuInstanceData {
     public uint ActiveMorphOffset;
     public uint ActiveMorphCount;
     public float4 FaceCenterAndRadius;
-    public float4 FaceForward;
+    public float4 FaceForward; // w: this frame's character id, 0 for none
     public float4 FaceRight;
     public float4 ShaderParams;
+
+    public uint GetShadowCharacter() { return uint(FaceForward.w + 0.5); }
 };
 
 public struct GpuExtraVertex {
@@ -247,7 +249,7 @@ public struct GpuSceneGlobals {
     public float LocalShadowAtlasTexel;
 
     public float4 ToonIndirectParams;
-    public float4 ToonIndirectRangeAndSelfShadow;
+    public float4 ToonIndirectRangeAndOutline;
 
     public float4 ToonLightLimitParams;
     public float4 ToonCoolTintAndBlend;
@@ -277,6 +279,11 @@ public struct GpuSceneGlobals {
     public float GiSurfaceBias;
     public float LocalShadowFilterScale;
     public uint ExposureBufferBindless;
+    public uint CascadeCasterMapBindless[4];
+    public uint LocalCasterMapBindless;
+    public uint CasterReserved0;
+    public uint CasterReserved1;
+    public uint CasterReserved2;
 
     public float4 PatternOriginAndTime;
 

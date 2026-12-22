@@ -67,6 +67,9 @@ static_assert(
 constexpr u8 StencilRefHair = 1u;
 
 inline constexpr rhi::Format PrepassNormalRoughnessFormat = rhi::Format::RGBA16Float;
+// Caster maps hold a character id in one 8-bit channel; zero means no character.
+inline constexpr rhi::Format CasterMapFormat = rhi::Format::R8Unorm;
+inline constexpr u32 MaxShadowCharacterId = 255u;
 inline constexpr rhi::Format ScreenReflectionFormat = rhi::Format::RGBA16Float;
 
 struct GpuSceneGlobals {
@@ -139,7 +142,7 @@ struct GpuSceneGlobals {
     f32 LocalShadowAtlasTexel = 0.0f;
 
     core::Vec4 ToonIndirectParams{0.35f, 1.0f, 0.45f, 0.6f};
-    core::Vec4 ToonIndirectRangeAndSelfShadow{0.6f, 1.25f, 0.5f, 0.6f};
+    core::Vec4 ToonIndirectRangeAndOutline{0.6f, 1.25f, 0.5f, 0.6f};
 
     core::Vec4 ToonLightLimitParams{1.0f, 1.0f, 2.0f, 0.12f};
     core::Vec4 ToonCoolTintAndBlend{0.78f, 0.84f, 1.0f, 0.0f};
@@ -170,10 +173,20 @@ struct GpuSceneGlobals {
     f32 GiSurfaceBias = 0.3f;
     f32 LocalShadowFilterScale = 1.0f;
     u32 ExposureBufferBindless = rhi::Device::InvalidBindlessIndex;
+    std::array<u32, 4> CascadeCasterMapBindless{
+        rhi::Device::InvalidBindlessIndex,
+        rhi::Device::InvalidBindlessIndex,
+        rhi::Device::InvalidBindlessIndex,
+        rhi::Device::InvalidBindlessIndex,
+    };
+    u32 LocalCasterMapBindless = rhi::Device::InvalidBindlessIndex;
+    u32 CasterReserved0 = 0;
+    u32 CasterReserved1 = 0;
+    u32 CasterReserved2 = 0;
 
     core::Vec4 PatternOriginAndTime{0.0f, 0.0f, 0.0f, 0.0f};
 };
-static_assert(sizeof(GpuSceneGlobals) == 1248, "GpuSceneGlobals must be 1248 bytes");
+static_assert(sizeof(GpuSceneGlobals) == 1280, "GpuSceneGlobals must be 1280 bytes");
 
 struct GpuGiVolume {
     core::Vec4 Origin{0.0f, 0.0f, 0.0f, 0.0f};

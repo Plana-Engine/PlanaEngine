@@ -264,7 +264,6 @@ struct ToonShadingParams {
     f32 IndirectSkinSaturation = 0.6f;
     f32 IndirectMinValueRatio = 0.6f;
     f32 IndirectMaxValueRatio = 1.25f;
-    f32 SelfShadowSkipM = 0.5f;
 
     core::Vec3 SssTint{1.0f, 0.42f, 0.30f};
     f32 SssStrength = 0.22f;

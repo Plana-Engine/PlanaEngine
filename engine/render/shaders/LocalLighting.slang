@@ -1,3 +1,5 @@
+#include "ShadowTap.slang"
+
 uint ComputeLocalLightCluster(GpuSceneGlobals Globals, float2 FragmentCoordinate, float ViewDepth) {
     float2 TileUv = max(FragmentCoordinate * Globals.ViewportSizeAndInverse.zw, float2(0.0, 0.0));
     uint TileX = min(uint(TileUv.x * float(Globals.ClusterTilesX)), Globals.ClusterTilesX - 1u);
@@ -71,7 +73,8 @@ bool EvaluateLocalLight(GpuLocalLight Light, float3 P, out float3 OutL, out floa
     return Attenuation > 0.0;
 }
 
-float EvaluateLocalShadow(GpuSceneGlobals Globals, GpuLocalLight Light, float3 P, float3 GeomN) {
+float EvaluateLocalShadow(GpuSceneGlobals Globals, GpuLocalLight Light, float3 P, float3 GeomN,
+                          uint ReceiverCharacter = NoCharacter) {
     uint Tile = SelectLocalShadowTile(Light, P, Globals.LocalShadowCount);
     if (Tile == 0xFFFFFFFFu) {
         return 1.0;
@@ -105,8 +108,8 @@ float EvaluateLocalShadow(GpuSceneGlobals Globals, GpuLocalLight Light, float3 P
         [unroll]
         for (int Dx = -1; Dx <= 1; ++Dx) {
             float2 SampleUv = clamp(AtlasUv + float2(float(Dx), float(Dy)) * (Texel * FilterRadius), TileMin, TileMax);
-            Sum += BindlessShadowArrays[NonUniformResourceIndex(Globals.LocalShadowAtlasBindless)]
-                       .SampleCmpLevelZero(float3(SampleUv, 0.0), RefDepth);
+            Sum += SampleShadowTap(Globals.LocalShadowAtlasBindless, Globals.LocalCasterMapBindless, SampleUv, 0.0,
+                                   RefDepth, ReceiverCharacter);
         }
     }
     return Sum / 9.0;

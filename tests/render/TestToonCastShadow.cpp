@@ -1,5 +1,6 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
@@ -52,6 +53,15 @@ constexpr u32 ViewHeight = 240u;
         Scene.Objects.push_back(MakeWhiteBox({0.0f, 3.0f, 0.0f}, {8.0f, 0.2f, 8.0f}, LitPbr));
     }
     return Scene;
+}
+
+// A thin plate over both boxes, less than half a meter from the sampled surface along the light.
+[[nodiscard]] render::RenderObject MakeNearPlate(render::RenderShadingModelOverride Shading, u64 CharacterEntityId) {
+    render::RenderObject Plate = MakeWhiteBox({0.0f, 0.3f, -2.6f}, {2.4f, 0.02f, 0.5f}, Shading);
+    if (CharacterEntityId != 0u) {
+        Plate.CharacterEntityId = CharacterEntityId;
+    }
+    return Plate;
 }
 
 struct BoxLumas {
@@ -127,6 +137,69 @@ TEST_CASE("Toon light: a cast shadow removes the key light and the cap follows t
     }
 
     const rhi::ValidationStats Validation = TargetRenderer.GetDevice().GetValidationStats();
+    CAPTURE(Validation.Messages);
+    CHECK(Validation.ErrorCount == 0u);
+    CHECK(Validation.WarningCount == 0u);
+    TargetRenderer.Shutdown();
+}
+
+TEST_CASE("Toon light: only other casters shadow a character", "[render][toon]") {
+    using enum render::RenderShadingModelOverride;
+    constexpr u64 Character = 7u;
+    constexpr u64 OtherCharacter = 8u;
+    const bool SpotKey = GENERATE(false, true);
+    CAPTURE(SpotKey);
+
+    const test::ScopedConsoleSilence ConsoleSilence;
+    render::RendererConfig Config{};
+    Config.Width = ViewWidth;
+    Config.Height = ViewHeight;
+    Config.EnableValidation = true;
+    render::Renderer TargetRenderer;
+    if (!TargetRenderer.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping character shadow test");
+    }
+
+    render::RenderScene Scene = MakeTwoBoxScene(false);
+    Scene.Objects[0].CharacterEntityId = Character;
+    if (SpotKey) {
+        Scene.Environment.SunIntensity = 0.0f;
+        render::RenderLocalLight Key{};
+        Key.Type = render::RenderLocalLightType::Spot;
+        Key.WorldPosition = core::WorldPosition64{0.0, 4.0, 1.1};
+        Key.Direction = glm::normalize(core::Vec3{0.0f, -1.0f, -1.0f});
+        Key.RangeM = 20.0f;
+        Key.Intensity = 60.0f;
+        Key.OuterConeRadians = 0.6f;
+        Key.InnerConeRadians = 0.5f;
+        Key.CastShadows = true;
+        Key.ToonKeyLight = true;
+        Scene.LocalLights.push_back(Key);
+    }
+    const BoxLumas Open = RenderBoxes(TargetRenderer, Scene);
+
+    const auto WithPlate = [&](render::RenderShadingModelOverride Shading, u64 CharacterEntityId) {
+        render::RenderScene Covered = Scene;
+        Covered.Objects.push_back(MakeNearPlate(Shading, CharacterEntityId));
+        return RenderBoxes(TargetRenderer, Covered);
+    };
+    const BoxLumas OwnLimb = WithPlate(Toon, Character);
+    const BoxLumas OwnPbrPart = WithPlate(LitPbr, Character);
+    const BoxLumas ThinWall = WithPlate(LitPbr, 0u);
+    const BoxLumas OtherLimb = WithPlate(Toon, OtherCharacter);
+    CAPTURE(Open.Toon, OwnLimb.Toon, OwnPbrPart.Toon, ThinWall.Toon, OtherLimb.Toon);
+    CAPTURE(Open.Pbr, OwnLimb.Pbr, OwnPbrPart.Pbr, ThinWall.Pbr, OtherLimb.Pbr);
+
+    CHECK(OwnLimb.Toon > Open.Toon * 0.95);
+    CHECK(OwnPbrPart.Toon > Open.Toon * 0.95);
+    CHECK(ThinWall.Toon < Open.Toon * 0.8);
+    CHECK(OtherLimb.Toon < Open.Toon * 0.8);
+    for (const BoxLumas& Covered : {OwnLimb, OwnPbrPart, ThinWall, OtherLimb}) {
+        CHECK(Covered.Pbr < Open.Pbr * 0.8);
+    }
+
+    const rhi::ValidationStats Validation = TargetRenderer.GetDevice().GetValidationStats();
+    CAPTURE(Validation.Messages);
     CHECK(Validation.ErrorCount == 0u);
     CHECK(Validation.WarningCount == 0u);
     TargetRenderer.Shutdown();

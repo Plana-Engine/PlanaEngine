@@ -482,8 +482,8 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
     if (Role == PartRoleFace || Role == PartRoleSkin) {
         IrradianceHsv.y *= Globals.ToonIndirectParams.w;
     }
-    IrradianceHsv.z = clamp(IrradianceHsv.z, RefValue * Globals.ToonIndirectRangeAndSelfShadow.x,
-                            RefValue * Globals.ToonIndirectRangeAndSelfShadow.y);
+    IrradianceHsv.z = clamp(IrradianceHsv.z, RefValue * Globals.ToonIndirectRangeAndOutline.x,
+                            RefValue * Globals.ToonIndirectRangeAndOutline.y);
     Irradiance = ToonHsvToRgb(IrradianceHsv);
 
     float3 AmbientLight = Irradiance * Globals.ToonLightParams.y;
