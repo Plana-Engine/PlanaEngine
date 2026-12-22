@@ -72,8 +72,8 @@
           "width": "18px"
         },
         "Text": {
-          "key": "editor.check",
-          "style": "editor_body"
+          "key": "editor.icon.check",
+          "style": "editor_icon"
         },
         "UiBind": {
           "bindings": [

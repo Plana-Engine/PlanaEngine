@@ -21,8 +21,10 @@ inline constexpr std::array<std::string_view, 2> UiStyleFiles = {
     "game://ui/styles.json"
 };
 
+inline constexpr std::string_view DefaultUiFont = "engine://fonts/nanum_gothic/NanumGothic-Regular.ttf";
+
 struct UiTextStyle {
-    std::string Font = "engine://fonts/pretendard/Pretendard-Regular.otf";
+    std::string Font{DefaultUiFont};
     f32 SizePixels = 32.0f;
     f32 LineHeightFactor = 1.25f;
     core::Vec4 Color{1.0f, 1.0f, 1.0f, 1.0f};

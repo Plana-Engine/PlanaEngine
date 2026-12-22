@@ -471,47 +471,38 @@
   "text_styles": {
     "body": {
       "color": "text",
-      "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
       "size_pixels": 32
     },
     "button": {
       "color": "text",
-      "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
       "size_pixels": 32
     },
     "button_disabled": {
       "color": "text_muted",
-      "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
       "size_pixels": 32
     },
     "caption": {
       "color": "text_muted",
-      "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
       "size_pixels": 24
     },
     "editor_body": {
       "color": "editor_text",
-      "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
       "size_pixels": 14
     },
     "editor_chat_ai": {
       "color": "editor_chat_ai",
-      "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
       "size_pixels": 14
     },
     "editor_chat_user": {
       "color": "editor_chat_user",
-      "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
       "size_pixels": 14
     },
     "editor_error": {
       "color": "editor_error",
-      "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
       "size_pixels": 14
     },
     "editor_heading": {
       "color": "accent",
-      "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
       "size_pixels": 14
     },
     "editor_icon": {
@@ -526,32 +517,26 @@
     },
     "editor_muted": {
       "color": "editor_text_muted",
-      "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
       "size_pixels": 14
     },
     "editor_paused": {
       "color": "editor_paused",
-      "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
       "size_pixels": 14
     },
     "editor_playing": {
       "color": "editor_playing",
-      "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
       "size_pixels": 14
     },
     "editor_question": {
       "color": "editor_question",
-      "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
       "size_pixels": 14
     },
     "placeholder": {
       "color": "text_muted",
-      "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
       "size_pixels": 32
     },
     "title": {
       "color": "text",
-      "font": "engine://fonts/pretendard/Pretendard-Regular.otf",
       "line_height_factor": 1.2,
       "size_pixels": 48
     }

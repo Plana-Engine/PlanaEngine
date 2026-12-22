@@ -3,7 +3,7 @@
 
 The engine draws its own icons instead of shipping a third-party pack. Run it again after changing a shape:
     python3 scripts/content/generate_input_prompt_icons.py
-Needs Pillow. Labels use the engine's own font (content/fonts/pretendard). Every icon is 128x128 RGBA, drawn at 4x and
+Needs Pillow. Labels use the engine's own font (content/fonts/nanum_gothic). Every icon is 128x128 RGBA, drawn at 4x and
 scaled down so edges stay smooth.
 """
 
@@ -17,7 +17,7 @@ from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 OUTPUT_FOLDER = REPO_ROOT / "content" / "ui" / "input_prompts"
-FONT_PATH = REPO_ROOT / "content" / "fonts" / "pretendard" / "Pretendard-Regular.otf"
+FONT_PATH = REPO_ROOT / "content" / "fonts" / "nanum_gothic" / "NanumGothic-Regular.ttf"
 
 SIZE = 128
 SCALE = 4
