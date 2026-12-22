@@ -33,8 +33,10 @@ std::optional<std::string> AiChatReloadNotice::Update(
     }
 
     constexpr usize MaxFiles = 10;
-    std::string Text =
-        std::format("[Plana Editor] {} changed file(s) failed to load; the game keeps the old version:", Waiting.size());
+    std::string Text = std::format(
+        "[Plana Editor] {} changed file(s) failed to load; the game keeps the old version:",
+        Waiting.size()
+    );
     usize Listed = 0;
     for (const auto& [Path, Message] : Waiting) {
         if (Listed++ == MaxFiles) {

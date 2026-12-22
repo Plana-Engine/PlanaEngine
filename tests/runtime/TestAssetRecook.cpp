@@ -223,9 +223,8 @@ TEST_CASE("A changed model and texture are cooked and swapped while the game run
     CHECK(TopRed() == 90);
     Session.WritePaint(4, 30);
     REQUIRE(Session.StepUntil([&] {
-        return TopRed() == 30;
+        return TopRed() == 30 && Failed().IsEmpty();
     }));
-    CHECK(Failed().IsEmpty());
 }
 
 TEST_CASE("A swapped asset replaces its GPU copy", "[runtime][asset][cooker][gpu]") {
