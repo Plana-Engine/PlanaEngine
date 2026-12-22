@@ -330,3 +330,26 @@ TEST_CASE("A floor reflects a wall outside the picture when the GPU traces rays"
     CHECK(Floor.Darkest > Floor.Brightest * 9 / 10);
 }
 #endif
+
+TEST_CASE("Render tuning applies screen-space reflection settings", "[render][runtime][reflections]") {
+    world::World Target;
+    Target.RegisterTuning<render_extract::RenderTuningParams>();
+    REQUIRE(Target.PatchTuning(
+        "render",
+        core::Json{
+            {"screen_reflection_quality", "High"},
+            {"screen_reflection_max_roughness", 0.4},
+            {"screen_reflection_max_distance_m", 12.0},
+            {"screen_reflection_thickness_m", 0.3},
+        }
+    ));
+    render::RenderPostProcessSettings Applied{};
+    Target.GetTuning<render_extract::RenderTuningParams>().ApplyTo(Applied);
+    CHECK(Applied.ScreenReflections.Quality == render::ScreenReflectionQuality::High);
+    CHECK(Applied.ScreenReflections.MaxRoughness == 0.4f);
+    CHECK(Applied.ScreenReflections.MaxDistanceM == 12.0f);
+    CHECK(Applied.ScreenReflections.ThicknessM == 0.3f);
+
+    CHECK_FALSE(Target.PatchTuning("render", core::Json{{"screen_reflection_quality", "Ultra"}}));
+    CHECK_FALSE(Target.PatchTuning("render", core::Json{{"screen_reflection_max_roughness", 1.5}}));
+}
