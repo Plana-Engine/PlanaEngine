@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <optional>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -198,6 +199,93 @@ core::Result<void> GltfCookJob::CookAnimation(usize AnimationIndex, std::unorder
     return {};
 }
 
+namespace {
+
+[[nodiscard]] std::optional<asset::AnimationTargetProperty> ToTargetProperty(fastgltf::AnimationPath Path) {
+    switch (Path) {
+        case fastgltf::AnimationPath::Translation:
+            return asset::AnimationTargetProperty::Translation;
+        case fastgltf::AnimationPath::Rotation:
+            return asset::AnimationTargetProperty::Rotation;
+        case fastgltf::AnimationPath::Scale:
+            return asset::AnimationTargetProperty::Scale;
+        case fastgltf::AnimationPath::Weights:
+            break;
+    }
+    return std::nullopt;
+}
+
+// The nodes above a root joint are not in the cooked skeleton, so the joint's own keys take their transform.
+struct AncestorTransform {
+    core::Mat4 Matrix{1.0f};
+    core::Vec3 Translation{0.0f};
+    core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
+    core::Vec3 Scale{1.0f};
+};
+
+void AppendKeyframeTimes(
+    const fastgltf::Asset& Gltf,
+    const fastgltf::Accessor& Times,
+    asset::AnimationAssetData& AnimationData
+) {
+    f32 LatestTime = 0.0f;
+    fastgltf::iterateAccessor<f32>(Gltf, Times, [&](f32 Time) {
+        LatestTime = std::isfinite(Time) ? std::max(LatestTime, Time) : LatestTime;
+        AnimationData.KeyframeTimes.push_back(LatestTime);
+    });
+    AnimationData.DurationSec = std::max(AnimationData.DurationSec, LatestTime);
+}
+
+// A cubic spline stores an in-tangent, the value and an out-tangent per key.
+[[nodiscard]] bool IsKeyValue(std::size_t Element, bool IsCubic) {
+    return !IsCubic || Element % 3u == 1u;
+}
+
+void AppendRotationKeys(
+    const fastgltf::Asset& Gltf,
+    const fastgltf::Accessor& Rotations,
+    bool IsCubic,
+    const std::optional<AncestorTransform>& Ancestors,
+    std::vector<f32>& OutValues
+) {
+    fastgltf::iterateAccessorWithIndex<glm::vec4>(Gltf, Rotations, [&](glm::vec4 Value, std::size_t Element) {
+        if (!IsKeyValue(Element, IsCubic)) {
+            return;
+        }
+        core::Quat Rotation{Value.w, Value.x, Value.y, Value.z};
+        const f32 LengthSquared = glm::dot(Rotation, Rotation);
+        const bool IsRotation = std::isfinite(LengthSquared) && LengthSquared > 1e-8f;
+        Rotation = IsRotation ? glm::normalize(Rotation) : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+        if (Ancestors.has_value()) {
+            Rotation = glm::normalize(Ancestors->Rotation * Rotation);
+        }
+        OutValues.insert(OutValues.end(), {Rotation.x, Rotation.y, Rotation.z, Rotation.w});
+    });
+}
+
+void AppendVectorKeys(
+    const fastgltf::Asset& Gltf,
+    const fastgltf::Accessor& Vectors,
+    bool IsCubic,
+    asset::AnimationTargetProperty Property,
+    const std::optional<AncestorTransform>& Ancestors,
+    std::vector<f32>& OutValues
+) {
+    const bool IsScale = Property == asset::AnimationTargetProperty::Scale;
+    fastgltf::iterateAccessorWithIndex<glm::vec3>(Gltf, Vectors, [&](glm::vec3 Value, std::size_t Element) {
+        if (!IsKeyValue(Element, IsCubic)) {
+            return;
+        }
+        core::Vec3 Key = core::IsFiniteVec3(Value) ? Value : core::Vec3{IsScale ? 1.0f : 0.0f};
+        if (Ancestors.has_value()) {
+            Key = IsScale ? Ancestors->Scale * Key : core::Vec3{Ancestors->Matrix * core::Vec4{Key, 1.0f}};
+        }
+        OutValues.insert(OutValues.end(), {Key.x, Key.y, Key.z});
+    });
+}
+
+}  // namespace
+
 void GltfCookJob::AppendAnimationChannel(
     const fastgltf::Animation& SourceAnimation,
     const fastgltf::AnimationChannel& SourceChannel,
@@ -230,97 +318,27 @@ void GltfCookJob::AppendAnimationChannel(
         return;
     }
 
-    asset::AnimationTargetProperty Prop{};
-    if (SourceChannel.path == fastgltf::AnimationPath::Translation) {
-        Prop = asset::AnimationTargetProperty::Translation;
-    } else if (SourceChannel.path == fastgltf::AnimationPath::Rotation) {
-        Prop = asset::AnimationTargetProperty::Rotation;
-    } else if (SourceChannel.path == fastgltf::AnimationPath::Scale) {
-        Prop = asset::AnimationTargetProperty::Scale;
-    } else {
+    const std::optional<asset::AnimationTargetProperty> Property = ToTargetProperty(SourceChannel.path);
+    const fastgltf::AccessorType ValueType = Property == asset::AnimationTargetProperty::Rotation
+        ? fastgltf::AccessorType::Vec4
+        : fastgltf::AccessorType::Vec3;
+    if (!Property.has_value() || OutAccessor.count != TimeAccessor.count * (IsCubic ? 3u : 1u) ||
+        OutAccessor.type != ValueType) {
         return;
     }
 
-    const usize ExpectedOutCount = IsCubic ? (TimeAccessor.count * 3u) : TimeAccessor.count;
-    if (OutAccessor.count != ExpectedOutCount) {
-        return;
+    const auto FirstTime = static_cast<u32>(AnimationData.KeyframeTimes.size());
+    const auto FirstValue = static_cast<u32>(AnimationData.KeyframeValues.size());
+    AppendKeyframeTimes(Gltf, TimeAccessor, AnimationData);
+    std::optional<AncestorTransform> Ancestors;
+    if (const auto Found = RootJointAncestorPrefix.find(TargetNode); Found != RootJointAncestorPrefix.end()) {
+        Ancestors.emplace().Matrix = Found->second;
+        DecomposeTrs(Ancestors->Matrix, Ancestors->Translation, Ancestors->Rotation, Ancestors->Scale);
     }
-
-    bool HasRootPrefix = false;
-    core::Mat4 RootPrefixMatrix{1.0f};
-    core::Vec3 RootPrefixT{0.0f};
-    core::Quat RootPrefixR{1.0f, 0.0f, 0.0f, 0.0f};
-    core::Vec3 RootPrefixS{1.0f, 1.0f, 1.0f};
-    if (const auto PrefixIt = RootJointAncestorPrefix.find(TargetNode); PrefixIt != RootJointAncestorPrefix.end()) {
-        HasRootPrefix = true;
-        RootPrefixMatrix = PrefixIt->second;
-        DecomposeTrs(RootPrefixMatrix, RootPrefixT, RootPrefixR, RootPrefixS);
-    }
-
-    const u32 FirstTime = static_cast<u32>(AnimationData.KeyframeTimes.size());
-    const u32 FirstValue = static_cast<u32>(AnimationData.KeyframeValues.size());
-
-    std::vector<f32> Times(TimeAccessor.count, 0.0f);
-    f32 PreviousValidTime = 0.0f;
-    fastgltf::iterateAccessorWithIndex<f32>(Gltf, TimeAccessor, [&](f32 Value, std::size_t Index) {
-        const f32 SafeT = std::isfinite(Value) ? std::max({PreviousValidTime, 0.0f, Value}) : PreviousValidTime;
-        Times[Index] = SafeT;
-        PreviousValidTime = SafeT;
-        AnimationData.DurationSec = std::max(AnimationData.DurationSec, SafeT);
-    });
-    AnimationData.KeyframeTimes.insert(AnimationData.KeyframeTimes.end(), Times.begin(), Times.end());
-
-    if (Prop == asset::AnimationTargetProperty::Rotation) {
-        if (OutAccessor.type != fastgltf::AccessorType::Vec4) {
-            AnimationData.KeyframeTimes.resize(FirstTime);
-            return;
-        }
-        std::vector<glm::vec4> RawQuats(OutAccessor.count);
-        fastgltf::iterateAccessorWithIndex<glm::vec4>(Gltf, OutAccessor, [&](glm::vec4 Value, std::size_t Index) {
-            RawQuats[Index] = Value;
-        });
-        for (usize SampleIndex = 0; SampleIndex < TimeAccessor.count; ++SampleIndex) {
-            glm::vec4 Q = IsCubic ? RawQuats[SampleIndex * 3u + 1u] : RawQuats[SampleIndex];
-            if (!std::isfinite(Q.x) || !std::isfinite(Q.y) || !std::isfinite(Q.z) || !std::isfinite(Q.w)) {
-                Q = glm::vec4{0.0f, 0.0f, 0.0f, 1.0f};
-            }
-            core::Quat QuatValue{Q.w, Q.x, Q.y, Q.z};
-            const f32 QLengthSquared = glm::dot(QuatValue, QuatValue);
-            QuatValue = (QLengthSquared > 1e-8f) ? glm::normalize(QuatValue) : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
-            if (HasRootPrefix) {
-                QuatValue = glm::normalize(RootPrefixR * QuatValue);
-            }
-            AnimationData.KeyframeValues.push_back(QuatValue.x);
-            AnimationData.KeyframeValues.push_back(QuatValue.y);
-            AnimationData.KeyframeValues.push_back(QuatValue.z);
-            AnimationData.KeyframeValues.push_back(QuatValue.w);
-        }
+    if (*Property == asset::AnimationTargetProperty::Rotation) {
+        AppendRotationKeys(Gltf, OutAccessor, IsCubic, Ancestors, AnimationData.KeyframeValues);
     } else {
-        if (OutAccessor.type != fastgltf::AccessorType::Vec3) {
-            AnimationData.KeyframeTimes.resize(FirstTime);
-            return;
-        }
-        std::vector<glm::vec3> RawVectors(OutAccessor.count);
-        fastgltf::iterateAccessorWithIndex<glm::vec3>(Gltf, OutAccessor, [&](glm::vec3 Value, std::size_t Index) {
-            RawVectors[Index] = Value;
-        });
-        for (usize SampleIndex = 0; SampleIndex < TimeAccessor.count; ++SampleIndex) {
-            glm::vec3 V = IsCubic ? RawVectors[SampleIndex * 3u + 1u] : RawVectors[SampleIndex];
-            if (!std::isfinite(V.x) || !std::isfinite(V.y) || !std::isfinite(V.z)) {
-                V = (Prop == asset::AnimationTargetProperty::Scale) ? glm::vec3{1.0f, 1.0f, 1.0f}
-                                                                    : glm::vec3{0.0f, 0.0f, 0.0f};
-            }
-            if (HasRootPrefix) {
-                if (Prop == asset::AnimationTargetProperty::Translation) {
-                    V = core::Vec3{RootPrefixMatrix * core::Vec4{V, 1.0f}};
-                } else {
-                    V = RootPrefixS * V;
-                }
-            }
-            AnimationData.KeyframeValues.push_back(V.x);
-            AnimationData.KeyframeValues.push_back(V.y);
-            AnimationData.KeyframeValues.push_back(V.z);
-        }
+        AppendVectorKeys(Gltf, OutAccessor, IsCubic, *Property, Ancestors, AnimationData.KeyframeValues);
     }
 
     u8 ChannelFlags = asset::AnimationChannelFlags::None;
@@ -340,7 +358,7 @@ void GltfCookJob::AppendAnimationChannel(
     AnimationData.Channels.push_back(
         asset::AnimationChannelBinaryDescription{
             .TargetJointIndex = JointIt->second,
-            .TargetProperty = Prop,
+            .TargetProperty = *Property,
             .Interpolation = (SourceSampler.interpolation == fastgltf::AnimationInterpolation::Step)
                 ? asset::AnimationInterpolation::Step
                 : asset::AnimationInterpolation::Linear,
@@ -349,7 +367,7 @@ void GltfCookJob::AppendAnimationChannel(
             .SampleCount = static_cast<u32>(TimeAccessor.count),
             .FirstTimeIndex = FirstTime,
             .FirstValueIndex = FirstValue,
-            .ValueArity = static_cast<u16>((Prop == asset::AnimationTargetProperty::Rotation) ? 4u : 3u),
+            .ValueArity = static_cast<u16>((*Property == asset::AnimationTargetProperty::Rotation) ? 4u : 3u),
             .TargetNameIndex = NameIndex,
         }
     );

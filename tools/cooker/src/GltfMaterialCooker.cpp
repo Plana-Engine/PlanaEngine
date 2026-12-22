@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cstring>
 #include <filesystem>
 #include <format>
@@ -207,53 +208,59 @@ const DecodedImageRgba* GltfCookJob::TryGetDecodedGltfTextureImage(usize GltfTex
         PLANA_LOG_WARN("Image {} of '{}' is left out: {}", ImageIndex, Prefix, Decoded.error().Message);
         return nullptr;
     }
-    auto [InsertedIt, Inserted] = DecodedImages.emplace(ImageIndex, std::move(Decoded).value());
-    (void)Inserted;
-    return &InsertedIt->second;
+    return &DecodedImages.emplace(ImageIndex, std::move(Decoded).value()).first->second;
 }
 
-bool GltfCookJob::CookSingleTextureSlot(
+core::Result<core::Uuid> GltfCookJob::CookAndSaveTexture(
+    const DecodedImageRgba& Image,
+    TextureSemantic Semantic,
+    const std::string& LogicalPath,
+    bool GenerateMipmaps
+) {
+    const core::Result<CookedTexture> Cooked = CookDecodedTexture(
+        Image,
+        Semantic,
+        core::Uuid::FromName(LogicalPath),
+        GenerateMipmaps,
+        Options.CompressTextures
+    );
+    if (!Cooked) {
+        return core::Fail(Cooked.error());
+    }
+    if (core::Result<void> Saved =
+            SaveCookedContainer(LogicalPath, asset::AssetKind::Texture, Cooked->ContentHash, Cooked->ContainerBytes);
+        !Saved) {
+        return core::Fail(std::move(Saved).error());
+    }
+    ++Summary.TexturesCooked;
+    return Cooked->ContentHash;
+}
+
+void GltfCookJob::CookGltfTexture(
     usize GltfTextureIndex,
     TextureSemantic Semantic,
     std::string_view RoleSuffix,
     std::string& OutLogicalPath,
-    core::Uuid& OutHash
+    std::array<u64, 2>& OutHash
 ) {
     const auto Key = std::make_pair(GltfTextureIndex, static_cast<u8>(Semantic));
-    if (const auto Found = CookedTextureCache.find(Key); Found != CookedTextureCache.end()) {
-        OutLogicalPath = Found->second.first;
-        OutHash = Found->second.second;
-        return true;
+    auto Cooked = CookedTextureCache.find(Key);
+    if (Cooked == CookedTextureCache.end()) {
+        const DecodedImageRgba* const Image = TryGetDecodedGltfTextureImage(GltfTextureIndex);
+        if (Image == nullptr) {
+            return;
+        }
+        const std::string LogicalPath = std::format("{}/tex_{}_{}", Prefix, GltfTextureIndex, RoleSuffix);
+        const core::Result<core::Uuid> Hash =
+            CookAndSaveTexture(*Image, Semantic, LogicalPath, Options.GenerateMipmaps);
+        if (!Hash) {
+            PLANA_LOG_WARN("Texture '{}' is left out: {}", LogicalPath, Hash.error().Message);
+            return;
+        }
+        Cooked = CookedTextureCache.emplace(Key, std::make_pair(LogicalPath, *Hash)).first;
     }
-
-    const DecodedImageRgba* Decoded = TryGetDecodedGltfTextureImage(GltfTextureIndex);
-    if (Decoded == nullptr) {
-        return false;
-    }
-
-    const std::string LogicalTexture = std::format("{}/tex_{}_{}", Prefix, GltfTextureIndex, RoleSuffix);
-    const core::Uuid SourceHash = core::Uuid::FromName(LogicalTexture);
-    const core::Result<CookedTexture> TextureResult =
-        CookDecodedTexture(*Decoded, Semantic, SourceHash, Options.GenerateMipmaps, Options.CompressTextures);
-    if (!TextureResult) {
-        PLANA_LOG_WARN("Texture '{}' is left out: {}", LogicalTexture, TextureResult.error().Message);
-        return false;
-    }
-    if (const core::Result<void> Saved = SaveCookedContainer(
-            LogicalTexture,
-            asset::AssetKind::Texture,
-            TextureResult->ContentHash,
-            TextureResult->ContainerBytes
-        );
-        !Saved) {
-        PLANA_LOG_WARN("Texture '{}' is left out: {}", LogicalTexture, Saved.error().Message);
-        return false;
-    }
-    ++Summary.TexturesCooked;
-    CookedTextureCache[Key] = {LogicalTexture, TextureResult->ContentHash};
-    OutLogicalPath = LogicalTexture;
-    OutHash = TextureResult->ContentHash;
-    return true;
+    OutLogicalPath = Cooked->second.first;
+    OutHash = {Cooked->second.second.High, Cooked->second.second.Low};
 }
 
 core::Result<void> GltfCookJob::LoadCookSidecar() {
@@ -277,7 +284,7 @@ core::Result<void> GltfCookJob::LoadCookSidecar() {
     return {};
 }
 
-bool GltfCookJob::CookSidecarTexture(
+void GltfCookJob::CookSidecarTexture(
     const std::string& RelativeFile,
     TextureSemantic Semantic,
     bool AllowMipmaps,
@@ -285,59 +292,38 @@ bool GltfCookJob::CookSidecarTexture(
     std::array<u64, 2>& OutHash
 ) {
     const auto Key = std::make_pair(RelativeFile, static_cast<u8>(Semantic));
-    if (const auto Found = CookedSidecarTextureCache.find(Key); Found != CookedSidecarTextureCache.end()) {
-        OutLogicalPath = Found->second.first;
-        OutHash = {Found->second.second.High, Found->second.second.Low};
-        return true;
-    }
-    const std::filesystem::path PhysicalFile = BaseDirectory / std::filesystem::path(RelativeFile);
-    const core::Result<DecodedImageRgba> Decoded = DecodeImageFile(PhysicalFile.generic_string());
-    if (!Decoded) {
-        PLANA_LOG_WARN("Sidecar texture '{}' failed to decode: {}", RelativeFile, Decoded.error().Message);
-        return false;
-    }
-    std::string Sanitized = std::filesystem::path(RelativeFile).stem().generic_string();
-    for (char& Ch : Sanitized) {
-        if (std::isalnum(static_cast<u8>(Ch)) == 0) {
-            Ch = '_';
+    auto Cooked = CookedSidecarTextureCache.find(Key);
+    if (Cooked == CookedSidecarTextureCache.end()) {
+        const core::Result<DecodedImageRgba> Image = DecodeImageFile((BaseDirectory / RelativeFile).generic_string());
+        if (!Image) {
+            PLANA_LOG_WARN("Sidecar texture '{}' failed to decode: {}", RelativeFile, Image.error().Message);
+            return;
         }
-    }
-    const std::string LogicalTexture = std::format(
-        "{}/tex_side_{}_{:08x}_{}",
-        Prefix,
-        Sanitized,
-        static_cast<u32>(core::Uuid::FromName(RelativeFile).High >> 32u),
-        static_cast<u32>(Semantic)
-    );
-    // LUT-style textures (ramps, SDF thresholds, MatCaps) are sampled at mip 0 only; surface-mapped textures (detail
-    // normals, Toon control maps) use mips when mipmaps are enabled.
-    const bool GenerateMips = Options.GenerateMipmaps && AllowMipmaps;
-    const core::Result<CookedTexture> TextureResult = CookDecodedTexture(
-        *Decoded,
-        Semantic,
-        core::Uuid::FromName(LogicalTexture),
-        GenerateMips,
-        Options.CompressTextures
-    );
-    if (!TextureResult) {
-        PLANA_LOG_WARN("Sidecar texture '{}' is left out: {}", RelativeFile, TextureResult.error().Message);
-        return false;
-    }
-    if (const core::Result<void> Saved = SaveCookedContainer(
-            LogicalTexture,
-            asset::AssetKind::Texture,
-            TextureResult->ContentHash,
-            TextureResult->ContainerBytes
+        std::string FileStem = std::filesystem::path(RelativeFile).stem().generic_string();
+        std::ranges::replace_if(
+            FileStem,
+            [](char Character) {
+                return std::isalnum(static_cast<u8>(Character)) == 0;
+            },
+            '_'
         );
-        !Saved) {
-        PLANA_LOG_WARN("Sidecar texture '{}' is left out: {}", RelativeFile, Saved.error().Message);
-        return false;
+        const std::string LogicalPath = std::format(
+            "{}/tex_side_{}_{:08x}_{}",
+            Prefix,
+            FileStem,
+            static_cast<u32>(core::Uuid::FromName(RelativeFile).High >> 32u),
+            static_cast<u32>(Semantic)
+        );
+        const core::Result<core::Uuid> Hash =
+            CookAndSaveTexture(*Image, Semantic, LogicalPath, Options.GenerateMipmaps && AllowMipmaps);
+        if (!Hash) {
+            PLANA_LOG_WARN("Sidecar texture '{}' is left out: {}", RelativeFile, Hash.error().Message);
+            return;
+        }
+        Cooked = CookedSidecarTextureCache.emplace(Key, std::make_pair(LogicalPath, *Hash)).first;
     }
-    ++Summary.TexturesCooked;
-    CookedSidecarTextureCache[Key] = {LogicalTexture, TextureResult->ContentHash};
-    OutLogicalPath = LogicalTexture;
-    OutHash = {TextureResult->ContentHash.High, TextureResult->ContentHash.Low};
-    return true;
+    OutLogicalPath = Cooked->second.first;
+    OutHash = {Cooked->second.second.High, Cooked->second.second.Low};
 }
 
 void GltfCookJob::ApplySidecarMaterialOverrides(std::string_view MaterialName, asset::MaterialAssetData& MaterialData) {
@@ -361,7 +347,7 @@ void GltfCookJob::ApplySidecarMaterialOverrides(std::string_view MaterialName, a
         }
         MaterialData.Description = *Patched;
         if (!Rule.FaceSdf.empty()) {
-            (void)CookSidecarTexture(
+            CookSidecarTexture(
                 Rule.FaceSdf,
                 TextureSemantic::LinearData,
                 false,
@@ -370,7 +356,7 @@ void GltfCookJob::ApplySidecarMaterialOverrides(std::string_view MaterialName, a
             );
         }
         if (!Rule.Ramp.empty()) {
-            (void)CookSidecarTexture(
+            CookSidecarTexture(
                 Rule.Ramp,
                 TextureSemantic::BaseColorSrgb,
                 false,
@@ -379,7 +365,7 @@ void GltfCookJob::ApplySidecarMaterialOverrides(std::string_view MaterialName, a
             );
         }
         if (!Rule.MatCap.empty()) {
-            (void)CookSidecarTexture(
+            CookSidecarTexture(
                 Rule.MatCap,
                 TextureSemantic::BaseColorSrgb,
                 false,
@@ -388,7 +374,7 @@ void GltfCookJob::ApplySidecarMaterialOverrides(std::string_view MaterialName, a
             );
         }
         if (!Rule.DetailNormal.empty()) {
-            (void)CookSidecarTexture(
+            CookSidecarTexture(
                 Rule.DetailNormal,
                 TextureSemantic::NormalMapLinear,
                 true,
@@ -397,7 +383,7 @@ void GltfCookJob::ApplySidecarMaterialOverrides(std::string_view MaterialName, a
             );
         }
         if (!Rule.ToonControl.empty()) {
-            (void)CookSidecarTexture(
+            CookSidecarTexture(
                 Rule.ToonControl,
                 TextureSemantic::LinearData,
                 true,
@@ -425,198 +411,187 @@ core::Result<void> GltfCookJob::CookMaterials() {
     return {};
 }
 
+namespace {
+
+[[nodiscard]] asset::MaterialAlphaMode ToMaterialAlphaMode(fastgltf::AlphaMode Mode) {
+    switch (Mode) {
+        case fastgltf::AlphaMode::Mask:
+            return asset::MaterialAlphaMode::Mask;
+        case fastgltf::AlphaMode::Blend:
+            return asset::MaterialAlphaMode::Blend;
+        case fastgltf::AlphaMode::Opaque:
+            break;
+    }
+    return asset::MaterialAlphaMode::Opaque;
+}
+
+[[nodiscard]] asset::MaterialBinaryDescription ReadMaterialFactors(const fastgltf::Material& Source) {
+    asset::MaterialBinaryDescription Out{};
+    Out.BaseColorFactor = {
+        Source.pbrData.baseColorFactor[0],
+        Source.pbrData.baseColorFactor[1],
+        Source.pbrData.baseColorFactor[2],
+        Source.pbrData.baseColorFactor[3],
+    };
+    Out.MetallicFactor = Source.pbrData.metallicFactor;
+    Out.RoughnessFactor = Source.pbrData.roughnessFactor;
+    Out.EmissiveFactor = {
+        Source.emissiveFactor[0] * Source.emissiveStrength,
+        Source.emissiveFactor[1] * Source.emissiveStrength,
+        Source.emissiveFactor[2] * Source.emissiveStrength,
+    };
+    Out.AlphaMode = ToMaterialAlphaMode(Source.alphaMode);
+    Out.AlphaCutoff = Source.alphaCutoff;
+    Out.DoubleSided = Source.doubleSided ? 1u : 0u;
+    Out.ShadingModel = Source.unlit ? asset::ShadingModelId::Unlit : asset::ShadingModelId::LitPbr;
+    Out.Ior = Source.ior;
+    if (Source.specular.has_value()) {
+        Out.SpecularFactor = Source.specular->specularFactor;
+        Out.SpecularColorFactor = {
+            Source.specular->specularColorFactor[0],
+            Source.specular->specularColorFactor[1],
+            Source.specular->specularColorFactor[2],
+        };
+    }
+    if (Source.clearcoat.has_value()) {
+        Out.ClearcoatFactor = Source.clearcoat->clearcoatFactor;
+        Out.ClearcoatRoughnessFactor = Source.clearcoat->clearcoatRoughnessFactor;
+    }
+    if (Source.normalTexture.has_value()) {
+        Out.NormalScale = Source.normalTexture->scale;
+    }
+    if (Source.occlusionTexture.has_value()) {
+        Out.OcclusionStrength = Source.occlusionTexture->strength;
+    }
+    return Out;
+}
+
+void SetToonPartRole(std::string_view MaterialName, asset::MaterialBinaryDescription& Material) {
+    Material.PartRole = InferMaterialPartRole(MaterialName);
+    const std::string LowerName = ToLowerAscii(MaterialName);
+    if (Material.PartRole == asset::MaterialPartRole::Eye &&
+        (LowerName.contains("iris") || LowerName.contains("pupil"))) {
+        Material.ToonFlags |= asset::MaterialToonFlags::EyeParallax;
+    }
+}
+
+}  // namespace
+
+// The MToon extension wins over the KHR_materials_unlit fallback that VRM files carry next to it.
+void GltfCookJob::ApplyVrmMaterialHint(const VrmMaterialHint& Hint, asset::MaterialAssetData& MaterialData) {
+    asset::MaterialBinaryDescription& Material = MaterialData.Description;
+    if (Hint.IsMToon) {
+        Material.ShadingModel = asset::ShadingModelId::Toon;
+        Material.CustomParams = Hint.CustomParams;
+        if (Hint.HasShadeColor) {
+            Material.ShadeColorFactor = {Hint.ShadeColor[0], Hint.ShadeColor[1], Hint.ShadeColor[2], 1.0f};
+            Material.ToonFlags |= asset::MaterialToonFlags::HasShadeColor;
+        }
+        if (Hint.ShadeMultiplyTextureIndex >= 0) {
+            CookGltfTexture(
+                static_cast<usize>(Hint.ShadeMultiplyTextureIndex),
+                TextureSemantic::BaseColorSrgb,
+                "shade",
+                MaterialData.CustomTexturePath,
+                Material.CustomTextureHash
+            );
+        }
+    }
+    if (Hint.OverrideAlphaMode) {
+        Material.AlphaMode = Hint.AlphaMode;
+        Material.AlphaCutoff = Hint.AlphaCutoff;
+    }
+    if (Hint.OverrideDoubleSided) {
+        Material.DoubleSided = Hint.DoubleSided ? 1u : 0u;
+    }
+}
+
+void GltfCookJob::CookOrmTexture(
+    const fastgltf::Material& SourceMaterial,
+    usize MaterialIndex,
+    asset::MaterialAssetData& MaterialData
+) {
+    const auto& MetallicRoughness = SourceMaterial.pbrData.metallicRoughnessTexture;
+    const auto& Occlusion = SourceMaterial.occlusionTexture;
+    const DecodedImageRgba* const MetallicRoughnessImage =
+        MetallicRoughness.has_value() ? TryGetDecodedGltfTextureImage(MetallicRoughness->textureIndex) : nullptr;
+    const DecodedImageRgba* const OcclusionImage =
+        Occlusion.has_value() ? TryGetDecodedGltfTextureImage(Occlusion->textureIndex) : nullptr;
+    if (MetallicRoughnessImage == nullptr && OcclusionImage == nullptr) {
+        return;
+    }
+    const std::string LogicalPath = std::format("{}/orm_mat_{}", Prefix, MaterialIndex);
+    const core::Result<core::Uuid> Hash = CookAndSaveTexture(
+        CombineOrmImages(OcclusionImage, MetallicRoughnessImage),
+        TextureSemantic::LinearData,
+        LogicalPath,
+        Options.GenerateMipmaps
+    );
+    if (!Hash) {
+        PLANA_LOG_WARN("Texture '{}' is left out: {}", LogicalPath, Hash.error().Message);
+        return;
+    }
+    MaterialData.OrmTexturePath = LogicalPath;
+    MaterialData.Description.OrmTextureHash = {Hash->High, Hash->Low};
+}
+
 core::Result<void> GltfCookJob::CookMaterial(usize MaterialIndex) {
     const fastgltf::Material& SourceMaterial = Gltf.materials[MaterialIndex];
     asset::MaterialAssetData MaterialData{};
     MaterialData.LogicalPath = std::format("{}/mat_{}", Prefix, MaterialIndex);
-
-    MaterialData.Description.BaseColorFactor = {
-        SourceMaterial.pbrData.baseColorFactor[0],
-        SourceMaterial.pbrData.baseColorFactor[1],
-        SourceMaterial.pbrData.baseColorFactor[2],
-        SourceMaterial.pbrData.baseColorFactor[3],
-    };
-    MaterialData.Description.MetallicFactor = SourceMaterial.pbrData.metallicFactor;
-    MaterialData.Description.RoughnessFactor = SourceMaterial.pbrData.roughnessFactor;
-    MaterialData.Description.EmissiveFactor = {
-        SourceMaterial.emissiveFactor[0] * SourceMaterial.emissiveStrength,
-        SourceMaterial.emissiveFactor[1] * SourceMaterial.emissiveStrength,
-        SourceMaterial.emissiveFactor[2] * SourceMaterial.emissiveStrength,
-    };
-    MaterialData.Description.AlphaCutoff = SourceMaterial.alphaCutoff;
-    MaterialData.Description.DoubleSided = SourceMaterial.doubleSided ? 1u : 0u;
-    MaterialData.Description.ShadingModel =
-        SourceMaterial.unlit ? asset::ShadingModelId::Unlit : asset::ShadingModelId::LitPbr;
-    MaterialData.Description.Ior = SourceMaterial.ior;
-    if (SourceMaterial.specular.has_value()) {
-        MaterialData.Description.SpecularFactor = SourceMaterial.specular->specularFactor;
-        MaterialData.Description.SpecularColorFactor = {
-            SourceMaterial.specular->specularColorFactor[0],
-            SourceMaterial.specular->specularColorFactor[1],
-            SourceMaterial.specular->specularColorFactor[2],
-        };
-    }
-    if (SourceMaterial.clearcoat.has_value()) {
-        MaterialData.Description.ClearcoatFactor = SourceMaterial.clearcoat->clearcoatFactor;
-        MaterialData.Description.ClearcoatRoughnessFactor = SourceMaterial.clearcoat->clearcoatRoughnessFactor;
-    }
-
-    switch (SourceMaterial.alphaMode) {
-        case fastgltf::AlphaMode::Mask:
-            MaterialData.Description.AlphaMode = asset::MaterialAlphaMode::Mask;
-            break;
-        case fastgltf::AlphaMode::Blend:
-            MaterialData.Description.AlphaMode = asset::MaterialAlphaMode::Blend;
-            break;
-        case fastgltf::AlphaMode::Opaque:
-        default:
-            MaterialData.Description.AlphaMode = asset::MaterialAlphaMode::Opaque;
-            break;
-    }
-
+    MaterialData.SourceName = std::string(SourceMaterial.name);
+    MaterialData.Description = ReadMaterialFactors(SourceMaterial);
     if (MaterialIndex < VrmMeta.MaterialHints.size()) {
-        const VrmMaterialHint& Hint = VrmMeta.MaterialHints[MaterialIndex];
-        if (Hint.IsMToon) {
-            // VRMC_materials_mtoon takes precedence over fallback KHR_materials_unlit!
-            MaterialData.Description.ShadingModel = asset::ShadingModelId::Toon;
-            MaterialData.Description.CustomParams = Hint.CustomParams;
-            if (Hint.HasShadeColor) {
-                MaterialData.Description
-                    .ShadeColorFactor = {Hint.ShadeColor[0], Hint.ShadeColor[1], Hint.ShadeColor[2], 1.0f};
-                MaterialData.Description.ToonFlags |= asset::MaterialToonFlags::HasShadeColor;
-            }
-            if (Hint.ShadeMultiplyTextureIndex >= 0 &&
-                std::cmp_less(Hint.ShadeMultiplyTextureIndex, Gltf.textures.size())) {
-                core::Uuid ShadeTextureHash{};
-                if (CookSingleTextureSlot(
-                        static_cast<usize>(Hint.ShadeMultiplyTextureIndex),
-                        TextureSemantic::BaseColorSrgb,
-                        "shade",
-                        MaterialData.CustomTexturePath,
-                        ShadeTextureHash
-                    )) {
-                    MaterialData.Description.CustomTextureHash = {ShadeTextureHash.High, ShadeTextureHash.Low};
-                }
-            }
-        }
-        if (Hint.OverrideAlphaMode) {
-            MaterialData.Description.AlphaMode = Hint.AlphaMode;
-            MaterialData.Description.AlphaCutoff = Hint.AlphaCutoff;
-        }
-        if (Hint.OverrideDoubleSided) {
-            MaterialData.Description.DoubleSided = Hint.DoubleSided ? 1u : 0u;
-        }
+        ApplyVrmMaterialHint(VrmMeta.MaterialHints[MaterialIndex], MaterialData);
     }
 
-    if (SourceMaterial.pbrData.baseColorTexture.has_value()) {
-        core::Uuid TextureHash{};
-        if (CookSingleTextureSlot(
-                SourceMaterial.pbrData.baseColorTexture->textureIndex,
-                TextureSemantic::BaseColorSrgb,
-                "albedo",
-                MaterialData.AlbedoTexturePath,
-                TextureHash
-            )) {
-            MaterialData.Description.AlbedoTextureHash = {TextureHash.High, TextureHash.Low};
-        }
+    if (const auto& BaseColor = SourceMaterial.pbrData.baseColorTexture; BaseColor.has_value()) {
+        CookGltfTexture(
+            BaseColor->textureIndex,
+            TextureSemantic::BaseColorSrgb,
+            "albedo",
+            MaterialData.AlbedoTexturePath,
+            MaterialData.Description.AlbedoTextureHash
+        );
     }
+    if (const auto& Normal = SourceMaterial.normalTexture; Normal.has_value()) {
+        CookGltfTexture(
+            Normal->textureIndex,
+            TextureSemantic::NormalMapLinear,
+            "normal",
+            MaterialData.NormalTexturePath,
+            MaterialData.Description.NormalTextureHash
+        );
+    }
+    if (const auto& Emissive = SourceMaterial.emissiveTexture; Emissive.has_value()) {
+        CookGltfTexture(
+            Emissive->textureIndex,
+            TextureSemantic::EmissiveSrgb,
+            "emissive",
+            MaterialData.EmissiveTexturePath,
+            MaterialData.Description.EmissiveTextureHash
+        );
+    }
+    CookOrmTexture(SourceMaterial, MaterialIndex, MaterialData);
 
-    if (SourceMaterial.normalTexture.has_value()) {
-        MaterialData.Description.NormalScale = SourceMaterial.normalTexture->scale;
-        core::Uuid TextureHash{};
-        if (CookSingleTextureSlot(
-                SourceMaterial.normalTexture->textureIndex,
-                TextureSemantic::NormalMapLinear,
-                "normal",
-                MaterialData.NormalTexturePath,
-                TextureHash
-            )) {
-            MaterialData.Description.NormalTextureHash = {TextureHash.High, TextureHash.Low};
-        }
-    }
-
-    if (SourceMaterial.emissiveTexture.has_value()) {
-        core::Uuid TextureHash{};
-        if (CookSingleTextureSlot(
-                SourceMaterial.emissiveTexture->textureIndex,
-                TextureSemantic::EmissiveSrgb,
-                "emissive",
-                MaterialData.EmissiveTexturePath,
-                TextureHash
-            )) {
-            MaterialData.Description.EmissiveTextureHash = {TextureHash.High, TextureHash.Low};
-        }
-    }
-
-    // Combine Occlusion + MetallicRoughness into unified linear ORM texture when either exists.
-    const bool HasMr = SourceMaterial.pbrData.metallicRoughnessTexture.has_value();
-    const bool HasOcclusion = static_cast<bool>(SourceMaterial.occlusionTexture);
-    if (HasOcclusion) {
-        MaterialData.Description.OcclusionStrength = SourceMaterial.occlusionTexture->strength;
-    }
-    if (HasMr || HasOcclusion) {
-        const DecodedImageRgba* MrImage = nullptr;
-        if (HasMr) {
-            MrImage = TryGetDecodedGltfTextureImage(SourceMaterial.pbrData.metallicRoughnessTexture->textureIndex);
-        }
-        const DecodedImageRgba* OcclusionImage =
-            HasOcclusion ? TryGetDecodedGltfTextureImage(SourceMaterial.occlusionTexture->textureIndex) : nullptr;
-        if (MrImage != nullptr || OcclusionImage != nullptr) {
-            const DecodedImageRgba CombinedOrm = CombineOrmImages(OcclusionImage, MrImage);
-            const std::string OrmLogical = std::format("{}/orm_mat_{}", Prefix, MaterialIndex);
-            const core::Result<CookedTexture> OrmResult = CookDecodedTexture(
-                CombinedOrm,
-                TextureSemantic::LinearData,
-                core::Uuid::FromName(OrmLogical),
-                Options.GenerateMipmaps,
-                Options.CompressTextures
-            );
-            if (!OrmResult) {
-                PLANA_LOG_WARN("Texture '{}' is left out: {}", OrmLogical, OrmResult.error().Message);
-            } else {
-                if (core::Result<void> Step = SaveCookedContainer(
-                        OrmLogical,
-                        asset::AssetKind::Texture,
-                        OrmResult->ContentHash,
-                        OrmResult->ContainerBytes
-                    );
-                    !Step) {
-                    return Step;
-                }
-                ++Summary.TexturesCooked;
-                MaterialData.OrmTexturePath = OrmLogical;
-                MaterialData.Description.OrmTextureHash = {OrmResult->ContentHash.High, OrmResult->ContentHash.Low};
-            }
-        }
-    }
-
-    // Toon part role: VRM / glTF material-name inference first, then explicit sidecar overrides.
-    const std::string_view SourceMaterialName(SourceMaterial.name.data(), SourceMaterial.name.size());
-    MaterialData.SourceName = std::string(SourceMaterialName);
     if (MaterialData.Description.ShadingModel == asset::ShadingModelId::Toon) {
-        MaterialData.Description.PartRole = InferMaterialPartRole(SourceMaterialName);
-        const std::string LowerMaterialName = ToLowerAscii(SourceMaterialName);
-        if (MaterialData.Description.PartRole == asset::MaterialPartRole::Eye &&
-            (LowerMaterialName.find("iris") != std::string::npos ||
-             LowerMaterialName.find("pupil") != std::string::npos)) {
-            MaterialData.Description.ToonFlags |= asset::MaterialToonFlags::EyeParallax;
-        }
+        SetToonPartRole(MaterialData.SourceName, MaterialData.Description);
     }
-    ApplySidecarMaterialOverrides(SourceMaterialName, MaterialData);
+    ApplySidecarMaterialOverrides(MaterialData.SourceName, MaterialData);
 
-    const core::Result<CookedMaterial> MaterialResult =
+    const core::Result<CookedMaterial> Cooked =
         CookMaterialData(MaterialData, core::Uuid::FromName(MaterialData.LogicalPath));
-    if (!MaterialResult) {
-        return core::Fail(MaterialResult.error());
+    if (!Cooked) {
+        return core::Fail(Cooked.error());
     }
-    if (core::Result<void> Step = SaveCookedContainer(
+    if (core::Result<void> Saved = SaveCookedContainer(
             MaterialData.LogicalPath,
             asset::AssetKind::Material,
-            MaterialResult->ContentHash,
-            MaterialResult->ContainerBytes
+            Cooked->ContentHash,
+            Cooked->ContainerBytes
         );
-        !Step) {
-        return Step;
+        !Saved) {
+        return Saved;
     }
     ++Summary.MaterialsCooked;
     MaterialResultPaths.push_back(MaterialData.LogicalPath);
