@@ -352,7 +352,7 @@ void Renderer::ImplState::AppendSliceDrawItems(
         );
     }
 
-    if (SelectedEntityId != 0ULL && Object.EntityId == SelectedEntityId) {
+    if (std::ranges::binary_search(SelectedEntityIds, Object.EntityId)) {
         F.SelectedDraws.push_back(
             SelectedOutlineDrawItem{
                 .CameraRelativeModel = Instance.CameraRelativeModel,

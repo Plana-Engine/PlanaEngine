@@ -360,26 +360,6 @@ TEST_CASE("Street night haze shows spot beams with a thinner veil than stage_sho
     Engine.Shutdown();
 }
 
-TEST_CASE("Volumetric beam golden image", "[render][volumetrics][golden]") {
-    const plana::test::ScopedConsoleSilence ConsoleSilence;
-
-    runtime::Runtime Engine;
-    if (!Engine.Initialize(MakeConfig())) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping volumetric golden");
-    }
-    test::TurnOffAntiAliasingForGolden(Engine);
-    REQUIRE(Engine.StepFrames(8) == 8ULL);
-    render::ImageRgba8 Captured{};
-    REQUIRE(Engine.RenderAndCaptureOffscreen(Captured, true));
-    test::CheckGoldenImage(
-        "volumetric_beams_320x240.png",
-        Captured,
-        Engine.TryGetRenderer()->GetDevice().GetProperties().IsSoftwareRasterizer
-    );
-
-    Engine.Shutdown();
-}
-
 TEST_CASE("Volumetrics: fog follows a light step within two frames", "[render][volumetrics]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 

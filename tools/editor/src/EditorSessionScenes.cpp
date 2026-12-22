@@ -166,15 +166,21 @@ void EditorSession::ImplState::SwapGameCodeIfBuilt() {
     }
     // The world is made again: entities keep their uuids, not their ids, and tuning comes from its files.
     const world::World& World = RuntimePtr->GetWorld();
-    const std::optional<core::Uuid> Selected =
-        World.IsAlive(SelectedEntity) ? std::optional(World.GetUuid(SelectedEntity)) : std::nullopt;
+    Selection.ForgetDead(World);
+    std::vector<core::Uuid> Selected;
+    for (const world::EntityId Entity : Selection.GetAll()) {
+        Selected.push_back(World.GetUuid(Entity));
+    }
     std::vector<std::string> Unsaved;
     for (const std::string& Domain : std::exchange(DirtyTuningDomains, {})) {
         Unsaved.push_back(std::format("unsaved tuning '{}'", Domain));
     }
     ChatPanel->SwapGameCode(std::move(Unsaved));
     ShowDefaultEditorGuides(*RuntimePtr);
-    SelectedEntity = Selected.has_value() ? World.FindEntityByUuid(*Selected) : world::EntityId{};
+    Selection.Clear();
+    for (const core::Uuid& Id : Selected) {
+        Selection.Add(World.FindEntityByUuid(Id));
+    }
 }
 
 core::Result<void> EditorSession::ImplState::LoadSceneAndResetSelection(std::string_view Path) {
@@ -197,7 +203,7 @@ core::Result<void> EditorSession::ImplState::LoadSceneAndResetSelection(std::str
 void EditorSession::ImplState::ShowOpenedScene(const std::string& Path) {
     PauseIfEditorStart();
     SetScenePathText(Path);
-    SelectedEntity = {};
+    Selection.Clear();
     InitialSelectionDone = false;
     StatusBanner = std::format("Loaded '{}'", Path);
     if (RuntimePtr->IsSceneGameModuleMismatched()) {

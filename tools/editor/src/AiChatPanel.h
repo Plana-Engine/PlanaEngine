@@ -28,11 +28,16 @@ namespace plana::editor {
 class EditorShell;
 struct EditorShellResource;
 
+struct AiChatSelectedEntity {
+    std::string Name;
+    std::string Uuid;
+};
+
 struct AiChatContextInfo {
     std::string GameProject;
     std::string ScenePath;
-    std::string SelectedName;
-    std::string SelectedUuid;
+    // The active one last.
+    std::vector<AiChatSelectedEntity> Selected;
     u64 SimTick = 0;
     bool SimulationPaused = false;
     f64 PlaySpeed = 1.0;

@@ -74,21 +74,6 @@ bool IsEditedByPeople(const world::IComponentPool& Pool) {
     return !Pool.HasWriteOwner() && (Fields.empty() || std::ranges::any_of(Fields, IsShownField));
 }
 
-// Whether Entity is Ancestor or under it.
-bool IsUnder(const world::World& WorldRef, world::EntityId Entity, world::EntityId Ancestor) {
-    for (u32 Depth = 0; Depth <= world::World::MaxTransformParentDepth && WorldRef.IsAlive(Entity); ++Depth) {
-        if (Entity == Ancestor) {
-            return true;
-        }
-        const auto* ChildOf = WorldRef.TryGet<world::ChildOfComponent>(Entity);
-        if (ChildOf == nullptr) {
-            return false;
-        }
-        Entity = WorldRef.Resolve(ChildOf->Parent);
-    }
-    return false;
-}
-
 // The cooked materials the entity and the entities under it draw with, in the order found. False while a mesh is still
 // loading, so the list is asked again.
 bool ListEntityMaterials(
@@ -157,8 +142,8 @@ void EditorSession::ImplState::EditComponent(
 void EditorSession::ImplState::UpdateHierarchyRows() {
     world::World& WorldRef = RuntimePtr->GetWorld();
     const auto Entities = WorldRef.GetAliveEntitiesSorted();
-    if (!InitialSelectionDone && !WorldRef.IsAlive(SelectedEntity) && !Entities.empty()) {
-        SelectedEntity = Entities.front();
+    if (!InitialSelectionDone && !WorldRef.IsAlive(Selection.GetActive()) && !Entities.empty()) {
+        Selection.Set(Entities.front());
         InitialSelectionDone = true;
     }
     EditorShellResource& State = Shell.GetResource();
@@ -179,7 +164,7 @@ void EditorSession::ImplState::UpdateHierarchyRows() {
             Row.Name = Name;
             Row.Text = EntityLabel(WorldRef, Entity);
         }
-        Row.Style = Entity == SelectedEntity ? "editor_selected" : "row";
+        Row.Style = Selection.Contains(Entity) ? "editor_selected" : "row";
         const auto* Visibility = WorldRef.TryGet<world::VisibilityComponent>(Entity);
         const bool Hidden = Visibility != nullptr && Visibility->Value == world::Visibility::Hidden;
         Row.VisibilityIcon = Hidden ? "editor.icon.eye_off" : "editor.icon.eye";
@@ -192,17 +177,44 @@ void EditorSession::ImplState::UpdateHierarchyRows() {
         : std::format("{}  ·  {} of {} entities", Scene, Shown, Entities.size());
 }
 
+void EditorSession::ImplState::SelectOutlinerRow(usize Row, world::EntityId Picked) {
+    const SelectionChange Change = ReadSelectionChange(FrameKeys);
+    if (Change == SelectionChange::Toggle) {
+        Selection.Toggle(Picked);
+        return;
+    }
+    const world::EntityId Active = Selection.GetActive();
+    if (Change == SelectionChange::Replace) {
+        const bool OnlyOne = Selection.GetAll().size() == 1u;
+        Selection.Set(OnlyOne && Picked == Active ? world::EntityId{} : Picked);
+        return;
+    }
+    const auto& Rows = Shell.GetResource().Entities;
+    const auto From = std::ranges::find_if(Rows, [Active](const EditorEntityItem& Item) {
+        return Item.Target.Entity == Active;
+    });
+    const usize Anchor = From != Rows.end() ? static_cast<usize>(From - Rows.begin()) : Row;
+    for (usize Index = std::min(Anchor, Row); Index <= std::max(Anchor, Row); ++Index) {
+        Selection.Add(RuntimePtr->GetWorld().Resolve(Rows[Index].Target));
+    }
+    Selection.Add(Picked);
+}
+
 void EditorSession::ImplState::UpdateInspectorRows() {
     EditorShellResource& State = Shell.GetResource();
     InspectorRows = FieldRows{};
     world::World& WorldRef = RuntimePtr->GetWorld();
+    const world::EntityId SelectedEntity = Selection.GetActive();
+    State.InspectorCanAdd = WorldRef.IsAlive(SelectedEntity);
     if (!WorldRef.IsAlive(SelectedEntity)) {
         State.InspectorTitle = "Nothing selected";
         State.InspectorNote = "Select an entity in the Outliner or the viewport to see its components.";
         State.InspectorRows.clear();
         return;
     }
-    State.InspectorTitle = EntityLabel(WorldRef, SelectedEntity);
+    State.InspectorTitle = Selection.GetAll().size() > 1u
+        ? std::format("{}  ·  1 of {} selected", EntityLabel(WorldRef, SelectedEntity), Selection.GetAll().size())
+        : EntityLabel(WorldRef, SelectedEntity);
     State.InspectorNote.clear();
     if (world::PrefabInstanceInfo Instance; world::FindPrefabInstanceOf(WorldRef, SelectedEntity, Instance)) {
         const std::string_view Prefab = FileName(Instance.Prefab.GetPath());
@@ -222,6 +234,7 @@ void EditorSession::ImplState::UpdateInspectorRows() {
                 .OwnerKind = FieldOwnerKind::Component,
                 .Owner = Component.Name,
                 .Entity = WorldRef.GetUuid(SelectedEntity),
+                .Removable = true,
             },
             Component,
             Pool->GetRaw(SelectedEntity),
@@ -231,6 +244,34 @@ void EditorSession::ImplState::UpdateInspectorRows() {
     AddMaterialRows();
     InspectorRows.KeepMatching(DetailsSearch);
     State.InspectorRows = std::move(InspectorRows.Items);
+}
+
+std::vector<EditorSession::ImplState::DialogChoice> EditorSession::ImplState::ListAddableComponents() {
+    const world::World& World = RuntimePtr->GetWorld();
+    const world::EntityId Entity = Selection.GetActive();
+    if (!World.IsAlive(Entity)) {
+        return {};
+    }
+    const std::vector<const world::IComponentPool*> Present = World.GetEntityComponentPools(Entity);
+    const core::Uuid Id = World.GetUuid(Entity);
+    std::vector<DialogChoice> Choices;
+    for (const core::TypeDescriptor* const Component : World.GetRegisteredComponents()) {
+        const world::IComponentPool* const Pool = World.FindPoolByName(Component->Name);
+        if (Pool == nullptr || std::ranges::contains(Present, Pool) || !IsEditedByPeople(*Pool)) {
+            continue;
+        }
+        Choices.push_back(
+            DialogChoice{
+                .Label = Component->Name,
+                .Detail = Component->Description,
+                .Run = [this, Id, Name = Component->Name] {
+                    EditComponent(Id, Name, core::Json::MakeObject());
+                },
+            }
+        );
+    }
+    std::ranges::sort(Choices, {}, &DialogChoice::Label);
+    return Choices;
 }
 
 void EditorSession::ImplState::UpdateWorldSettingsRows() {
@@ -326,6 +367,15 @@ void EditorSession::ImplState::RunFieldRowAction(const ui::UiRequestedAction& Ac
     if (Row == nullptr) {
         return;
     }
+    if (Action.Action == "editor.field_remove"_id) {
+        if (Row->Entity.has_value()) {
+            const core::Json Params{{"uuid", Row->Entity->ToString()}, {"remove_components", {Row->Owner}}};
+            if (InvokeAsPerson("entity_patch", Params)) {
+                StatusBanner = std::format("Removed {}", Row->Owner);
+            }
+        }
+        return;
+    }
     if (Row->Kind == FieldRowKind::Header || Row->Kind == FieldRowKind::Group) {
         // A search shows every section open, so there is nothing to close until it is cleared.
         if (!Sections.ShowAll) {
@@ -343,7 +393,7 @@ void EditorSession::ImplState::RunFieldRowAction(const ui::UiRequestedAction& Ac
         return;
     }
     if (Action.Action == "editor.field_slider"_id) {
-        BeginSliderDrag(Row->Entity);
+        BeginPointerDrag(Row->Entity.has_value() ? std::vector{*Row->Entity} : std::vector<core::Uuid>{});
     }
     core::Json Changed = core::Json::MakeObject();
     Changed[Row->Field->JsonKey] = std::move(*Value);
@@ -382,9 +432,10 @@ void EditorSession::ImplState::RunFieldButton(const FieldRowSource& Row) {
 }
 
 void EditorSession::ImplState::AddMaterialRows() {
-    if (MaterialsShownFor != SelectedEntity || MaterialsPending) {
-        MaterialsShownFor = SelectedEntity;
-        MaterialsPending = !ListEntityMaterials(*RuntimePtr, RuntimePtr->GetWorld(), SelectedEntity, SelectedMaterials);
+    if (MaterialsShownFor != Selection.GetActive() || MaterialsPending) {
+        MaterialsShownFor = Selection.GetActive();
+        MaterialsPending =
+            !ListEntityMaterials(*RuntimePtr, RuntimePtr->GetWorld(), Selection.GetActive(), SelectedMaterials);
     }
     constexpr std::string_view Header = "Materials";
     if (SelectedMaterials.empty() ||
@@ -423,17 +474,17 @@ void EditorSession::ImplState::AddMaterialRows() {
     }
 }
 
-void EditorSession::ImplState::BeginSliderDrag(const std::optional<core::Uuid>& Entity) {
-    if (DraggingSlider) {
+void EditorSession::ImplState::BeginPointerDrag(std::vector<core::Uuid> Held) {
+    if (PointerDragging) {
         return;
     }
-    DraggingSlider = true;
-    Commands->GetUndoStack().BeginGroup(agent::EditSource::Human(), Entity);
+    PointerDragging = true;
+    Commands->GetUndoStack().BeginGroup(agent::EditSource::Human(), std::move(Held));
 }
 
-void EditorSession::ImplState::EndSliderDrag() {
-    if (DraggingSlider) {
-        DraggingSlider = false;
+void EditorSession::ImplState::EndPointerDrag() {
+    if (PointerDragging) {
+        PointerDragging = false;
         Commands->GetUndoStack().EndGroup(agent::EditSource::Human());
     }
 }

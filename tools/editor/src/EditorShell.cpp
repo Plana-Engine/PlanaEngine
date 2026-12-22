@@ -118,11 +118,21 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("WindowMenu", &EditorShellResource::WindowMenu)
             .Field("HelpMenu", &EditorShellResource::HelpMenu)
             .Field("PlayOptionsMenu", &EditorShellResource::PlayOptionsMenu)
+            .Field("SnapMenu", &EditorShellResource::SnapMenu)
             .Field("SaveKeys", &EditorShellResource::SaveKeys)
             .Field("UndoKeys", &EditorShellResource::UndoKeys)
             .Field("RedoKeys", &EditorShellResource::RedoKeys)
             .Field("UndoDisabled", &EditorShellResource::UndoDisabled)
             .Field("RedoDisabled", &EditorShellResource::RedoDisabled)
+            .Field("GizmoMoveOn", &EditorShellResource::GizmoMoveOn)
+            .Field("GizmoRotateOn", &EditorShellResource::GizmoRotateOn)
+            .Field("GizmoScaleOn", &EditorShellResource::GizmoScaleOn)
+            .Field("GizmoMoveKeys", &EditorShellResource::GizmoMoveKeys)
+            .Field("GizmoRotateKeys", &EditorShellResource::GizmoRotateKeys)
+            .Field("GizmoScaleKeys", &EditorShellResource::GizmoScaleKeys)
+            .Field("GizmoAxesIcon", &EditorShellResource::GizmoAxesIcon)
+            .Field("GizmoAxesTip", &EditorShellResource::GizmoAxesTip)
+            .Field("SnapOn", &EditorShellResource::SnapOn)
             .Field("PlayIcon", &EditorShellResource::PlayIcon)
             .Field("PlayTip", &EditorShellResource::PlayTip)
             .Field("PlayKeys", &EditorShellResource::PlayKeys)
@@ -146,6 +156,7 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("OutlinerCount", &EditorShellResource::OutlinerCount)
             .Field("InspectorTitle", &EditorShellResource::InspectorTitle)
             .Field("InspectorNote", &EditorShellResource::InspectorNote)
+            .Field("InspectorCanAdd", &EditorShellResource::InspectorCanAdd)
             .Field("InspectorRows", &EditorShellResource::InspectorRows)
             .Field("WorldSettingsRows", &EditorShellResource::WorldSettingsRows)
             .Field("FrameBars", &EditorShellResource::FrameBars)
@@ -187,6 +198,9 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("DialogTitle", &EditorShellResource::DialogTitle)
             .Field("DialogLines", &EditorShellResource::DialogLines)
             .Field("DialogShowField", &EditorShellResource::DialogShowField)
+            .Field("DialogHint", &EditorShellResource::DialogHint)
+            .Field("DialogShowChoices", &EditorShellResource::DialogShowChoices)
+            .Field("DialogChoices", &EditorShellResource::DialogChoices)
             .Field("DialogShowConfirm", &EditorShellResource::DialogShowConfirm)
             .Field("DialogConfirm", &EditorShellResource::DialogConfirm)
             .Field("DialogConfirmDisabled", &EditorShellResource::DialogConfirmDisabled)
@@ -214,6 +228,12 @@ const std::vector<core::StringId>& ShellActions() {
         "editor.window_menu"_id,
         "editor.help_menu"_id,
         "editor.play_options_menu"_id,
+        "editor.snap_menu"_id,
+        "editor.gizmo_move"_id,
+        "editor.gizmo_rotate"_id,
+        "editor.gizmo_scale"_id,
+        "editor.gizmo_axes"_id,
+        "editor.gizmo_snap"_id,
         "editor.save"_id,
         "editor.undo"_id,
         "editor.redo"_id,
@@ -259,6 +279,9 @@ const std::vector<core::StringId>& ShellActions() {
         "editor.dialog_confirm"_id,
         "editor.dialog_cancel"_id,
         "editor.dialog_field"_id,
+        "editor.dialog_choice"_id,
+        "editor.add_component"_id,
+        "editor.field_remove"_id,
         "editor.shortcuts_close"_id,
         "editor.bottom_panel_hide"_id,
         "editor.bottom_panel_ai_chat"_id,
@@ -487,6 +510,32 @@ void EditorShell::ScrollToEnd(std::string_view Name) {
     if (const auto Found = FindScroll(Shell, Name); Found.has_value()) {
         Shell.Get<ui::ScrollPositionComponent>(Shell.FindEntityByName(Name)).OffsetPixels.y = Found->first;
     }
+}
+
+void EditorShell::ScrollIntoView(std::string_view Name, f32 TopPixels, f32 BottomPixels) {
+    const std::optional<ui::UiNodeRect> Node = FindNode(Name);
+    if (!Node.has_value()) {
+        return;
+    }
+    world::World& Shell = Self->Ui->GetWorld();
+    if (auto* const Scroll = Shell.TryGet<ui::ScrollPositionComponent>(Shell.FindEntityByName(Name))) {
+        Scroll->OffsetPixels.y =
+            std::min(std::max(Scroll->OffsetPixels.y, BottomPixels - Node->SizePixels.y), TopPixels);
+    }
+}
+
+std::string EditorShell::DescribeMenuItem(const EditorMenuItem& Item) const {
+    const auto* const Table = Self->Ui != nullptr ? Self->Ui->GetWorld().TryGetResource<ui::UiStringTable>() : nullptr;
+    if (Table == nullptr) {
+        return Item.Text;
+    }
+    const auto Found = Table->Strings.find(core::StringId::FromText(Item.Label));
+    std::string Label = Found != Table->Strings.end() ? Found->second : Item.Label;
+    constexpr std::string_view TextArgument = "{text}";
+    if (const usize At = Label.find(TextArgument); At != std::string::npos) {
+        Label.replace(At, TextArgument.size(), Item.Text);
+    }
+    return Label;
 }
 
 std::optional<core::Vec2> EditorShell::GetPointer() const noexcept {

@@ -8,15 +8,20 @@ add_library(plana_editor_lib STATIC
     src/EditorApp.cpp
     src/EditorSessionCommands.cpp
     src/EditorSessionDialogs.cpp
+    src/EditorSessionGizmo.cpp
     src/EditorSessionMenus.cpp
     src/EditorSessionPanels.cpp
     src/EditorSessionScenes.cpp
     src/EditorSessionViewport.cpp
+    src/EntitySelection.cpp
     src/FocusSelection.cpp
     src/PerformancePanel.cpp
     src/Shortcuts.cpp
     src/TimelinePanel.cpp
+    src/TransformGizmo.cpp
     src/ViewMenu.cpp
+    src/ViewportPicking.cpp
+    src/ViewportView.cpp
     src/SceneHandoff.cpp
 )
 add_library(plana::editor ALIAS plana_editor_lib)

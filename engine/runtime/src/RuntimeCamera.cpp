@@ -58,8 +58,10 @@ void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaS
     const auto& Bindings = Self->ActiveWorld.GetTuning<platform::InputBindingsParams>();
     const bool RightMouseHeld =
         platform::InputActionMap::IsContextActionDown(Bindings, platform::FreeCameraInputContext, "fly_look"_id, Input);
-    const core::Vec2 MoveVector =
-        platform::InputActionMap::EvaluateContextMoveVector(Bindings, platform::FreeCameraInputContext, Input);
+    // Without the right button the Editor's own keys use W, E and R.
+    const core::Vec2 MoveVector = Self->ViewerCamera.Enabled && !RightMouseHeld
+        ? core::Vec2{0.0f, 0.0f}
+        : platform::InputActionMap::EvaluateContextMoveVector(Bindings, platform::FreeCameraInputContext, Input);
     const bool AscendHeld = RightMouseHeld &&
         platform::InputActionMap::IsContextActionDown(Bindings, platform::FreeCameraInputContext, "fly_up"_id, Input);
     const bool DescendHeld = RightMouseHeld &&

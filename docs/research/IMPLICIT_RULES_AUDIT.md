@@ -415,7 +415,6 @@ Windows Debug 빌드 392단계가 끝난 뒤 CTest가 1,042건을 실행하는 �
 | `tests/scenes/local_lights.scene.json` | 12 |
 | `tests/scenes/point_shadow.scene.json` | 7 |
 | `tests/scenes/spot_shadow.scene.json` | 7 |
-| `tests/scenes/stage_timeline.scene.json` | 123 |
 | `tests/scenes/volumetric_beams.scene.json` | 4 |
 
 ## 부록 A. 한 출력에 대응하는 입력 64개

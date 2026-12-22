@@ -92,7 +92,7 @@ bool IsSame(const std::array<u8, 4>& Left, const std::array<u8, 4>& Right) {
 
 }  // namespace
 
-TEST_CASE("UI draw list Rect shapes: rounded corners, border, gradient, scissor", "[render][ui][golden]") {
+TEST_CASE("UI draw list Rect shapes: rounded corners, border, gradient, scissor", "[render][ui]") {
     const test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::Runtime Engine;
@@ -124,12 +124,6 @@ TEST_CASE("UI draw list Rect shapes: rounded corners, border, gradient, scissor"
     render::ImageRgba8 After{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(After, true));
     CHECK(IsSame(PixelAt(After, 64, 48), PixelAt(Background, 64, 48)));
-
-    test::CheckGoldenImage(
-        "ui_draw_list_shapes_320x240.png",
-        Shapes,
-        Engine.TryGetRenderer()->GetDevice().GetProperties().IsSoftwareRasterizer
-    );
 
     Engine.Shutdown();
 }

@@ -4,6 +4,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #if defined(PLANA_BUILD_EDITOR)
+#include <filesystem>
 #include <initializer_list>
 #include <optional>
 #include <string>
@@ -15,6 +16,7 @@
 #include "TestGpu.h"
 #include "TestKeys.h"
 #include "TestPaths.h"
+#include "TestTemporaryPath.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/agent/UndoStack.h"
@@ -26,6 +28,7 @@
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiWorld.h"
 #include "plana/world/Components.h"
+#include "plana/world/PrefabAuthoring.h"
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/Time.h"
 #include "plana/world/World.h"
@@ -40,13 +43,14 @@ struct CommandTestEditor {
     editor::EditorSession Session;
     bool Started = false;
 
-    CommandTestEditor() {
+    explicit CommandTestEditor(const std::filesystem::path& GameRoot = {}) {
         runtime::RuntimeConfig Config{};
         Config.InstanceName = "plana-editor-commands-test";
         Config.Mode = runtime::RuntimeMode::Headless;
         Config.Graphics = runtime::GraphicsMode::Enabled;
         Config.ContentRootDirectory = test::GetContentDirectory().string();
         Config.InitialScenePath = "engine://scenes/lookdev_day.scene.json";
+        Config.GameContentRootDirectory = GameRoot.string();
         Config.Window.Width = 1280;
         Config.Window.Height = 720;
         Started = Engine.Initialize(Config).has_value();
@@ -215,7 +219,16 @@ TEST_CASE("plana::editor keys duplicate, step and change the speed through comma
     REQUIRE(World.IsAlive(Copy));
     CHECK(World.Get<world::NameComponent>(Copy).Name == "probe");
 
-    // F2 opens the rename dialog with the name in its field; Enter keeps it.
+    // F2 opens the rename dialog with the name in its field, ready to type.
+    Test.Press(platform::KeyCode::F2);
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    Test.Engine.GetPlatform().InjectTextInput("_b");
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    const ui::UiNodeRect Rename = Test.Node("dialog_confirm");
+    Test.Click(Rename.MinPixels + (Rename.SizePixels * 0.5f));
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK(World.Get<world::NameComponent>(Copy).Name == "probe_b");
+    Test.Press(platform::KeyCode::KeyZ, {platform::KeyCode::LeftControl});
     Test.Press(platform::KeyCode::F2);
     Test.Press(platform::KeyCode::Enter);
     REQUIRE(Test.Engine.StepFrames(1) == 1);
@@ -233,6 +246,127 @@ TEST_CASE("plana::editor keys duplicate, step and change the speed through comma
     CHECK(Test.Engine.GetPlaySpeed() == 1.5);
     Test.Press(platform::KeyCode::F8);
     CHECK_FALSE(Test.Engine.IsSimulationPaused());
+}
+
+TEST_CASE(
+    "plana::editor components are added and removed in Details, and undo takes it back",
+    "[editor][shell][undo]"
+) {
+    CommandTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+    world::World& World = Test.Engine.GetWorld();
+    const world::EntityId Probe = World.Spawn("probe");
+    World.AddOrReplace<world::TransformComponent>(Probe);
+    Test.Session.SelectEntity(Probe);
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+
+    const ui::UiNodeRect Add = Test.Node("add_component");
+    Test.Click(Add.MinPixels + (Add.SizePixels * 0.5f));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    CHECK(Test.Session.FindShellNode("dialog_choices").has_value());
+    Test.Engine.GetPlatform().InjectTextInput("pointlight");
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    const ui::UiNodeRect Choices = Test.Node("dialog_choices");
+    Test.Click(Choices.MinPixels + core::Vec2{40.0f, 12.0f});
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    CHECK(World.TryGet<world::PointLightComponent>(Probe) != nullptr);
+    CHECK_FALSE(Test.Session.FindShellNode("dialog_box").has_value());
+
+    // The header's button is at its right end.
+    const u32 Row = test::FindDetailsHeaderRow(World, Probe, world::PointLightComponent::DescribeType().Name);
+    const ui::UiNodeRect Rows = Test.Node("inspector_rows");
+    const f32 HeaderY = (24.0f * static_cast<f32>(Row)) + 12.0f;
+    Test.Click(Rows.MinPixels + core::Vec2{Rows.SizePixels.x - 26.0f, HeaderY});
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK(World.TryGet<world::PointLightComponent>(Probe) == nullptr);
+    Test.Press(platform::KeyCode::KeyZ, {platform::KeyCode::LeftControl});
+    CHECK(World.TryGet<world::PointLightComponent>(Probe) != nullptr);
+    Test.Press(platform::KeyCode::KeyZ, {platform::KeyCode::LeftControl});
+    CHECK(World.TryGet<world::PointLightComponent>(Probe) == nullptr);
+}
+
+TEST_CASE("plana::editor the command search finds a menu row by name and runs it", "[editor][shell]") {
+    CommandTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    const auto NameOfSelected = [&Test] {
+        const auto* const Name =
+            std::as_const(Test.Engine.GetWorld()).TryGet<world::NameComponent>(Test.Session.GetSelectedEntity());
+        return Name != nullptr ? Name->Name : std::string();
+    };
+
+    Test.Press(platform::KeyCode::KeyP, {platform::KeyCode::LeftControl});
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    Test.Engine.GetPlatform().InjectTextInput("create: ");
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    // Create lists the empty entity, the cube, then the sphere.
+    Test.Press(platform::KeyCode::Down);
+    Test.Press(platform::KeyCode::Down);
+    const ui::UiNodeRect Confirm = Test.Node("dialog_confirm");
+    Test.Click(Confirm.MinPixels + (Confirm.SizePixels * 0.5f));
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK(NameOfSelected() == "Sphere");
+    CHECK_FALSE(Test.Session.FindShellNode("dialog_box").has_value());
+
+    // A choice can open the next dialog.
+    Test.Press(platform::KeyCode::KeyP, {platform::KeyCode::LeftControl});
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    Test.Engine.GetPlatform().InjectTextInput("add comp");
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    const ui::UiNodeRect First = Test.Node("dialog_choices");
+    Test.Click(First.MinPixels + core::Vec2{40.0f, 12.0f});
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    CHECK(Test.Session.FindShellNode("dialog_choices").has_value());
+    Test.Press(platform::KeyCode::Escape);
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK_FALSE(Test.Session.FindShellNode("dialog_box").has_value());
+}
+
+TEST_CASE("plana::editor Make Prefab turns the selected entity into an instance", "[editor][shell][undo]") {
+    const test::ScopedTemporaryDirectory GameRoot("plana_editor_make_prefab");
+    CommandTestEditor Test(GameRoot.Path);
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+    world::World& World = Test.Engine.GetWorld();
+    const world::EntityId Probe = Test.SpawnCamera("My Probe");
+    const core::Uuid ProbeId = World.GetUuid(Probe);
+    Test.Session.SelectEntity(Probe);
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+
+    const auto MakePrefab = [&Test] {
+        Test.Press(platform::KeyCode::KeyP, {platform::KeyCode::LeftControl});
+        REQUIRE(Test.Engine.StepFrames(1) == 1);
+        Test.Engine.GetPlatform().InjectTextInput("make prefab");
+        REQUIRE(Test.Engine.StepFrames(2) == 2);
+        for (u32 Click = 0; Click < 2u; ++Click) {
+            const ui::UiNodeRect Confirm = Test.Node("dialog_confirm");
+            Test.Click(Confirm.MinPixels + (Confirm.SizePixels * 0.5f));
+            REQUIRE(Test.Engine.StepFrames(2) == 2);
+        }
+    };
+    MakePrefab();
+    CHECK_FALSE(Test.Session.FindShellNode("dialog_box").has_value());
+    const std::filesystem::path File = GameRoot.Path / "prefabs" / "my_probe.prefab.json";
+    CHECK(std::filesystem::exists(File));
+    world::PrefabInstanceInfo Instance;
+    CHECK(world::FindPrefabInstanceOf(World, World.FindEntityByUuid(ProbeId), Instance));
+    CHECK(Test.Session.GetSelectedEntity() == World.FindEntityByUuid(ProbeId));
+
+    // An instance cannot become a second prefab: the dialog stays open and says why.
+    MakePrefab();
+    CHECK(Test.Session.FindShellNode("dialog_box").has_value());
+    Test.Press(platform::KeyCode::Escape);
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    Test.Press(platform::KeyCode::KeyZ, {platform::KeyCode::LeftControl});
+    CHECK_FALSE(std::filesystem::exists(File));
 }
 
 #endif

@@ -166,13 +166,15 @@ void WriteSavedChat(const std::filesystem::path& StateDirectory, const SavedChat
 }  // namespace
 
 std::string BuildAiChatContextHeader(const AiChatContextInfo& Info) {
-    const std::string Selection = Info.SelectedUuid.empty()
-        ? std::string("none")
-        : std::format(
-              "{} (uuid {})",
-              Info.SelectedName.empty() ? std::string("unnamed") : Info.SelectedName,
-              Info.SelectedUuid
-          );
+    std::string Selection;
+    for (const AiChatSelectedEntity& Entity : Info.Selected) {
+        Selection += std::format(
+            "{}{} (uuid {})",
+            Selection.empty() ? "" : ", ",
+            Entity.Name.empty() ? std::string_view("unnamed") : std::string_view(Entity.Name),
+            Entity.Uuid
+        );
+    }
     const std::string Simulation = Info.SimulationPaused ? std::string("paused")
         : (std::abs(Info.PlaySpeed - 1.0) < 1.0e-6)      ? std::string("running")
                                                          : std::format("running at {:g}x speed", Info.PlaySpeed);
@@ -180,7 +182,7 @@ std::string BuildAiChatContextHeader(const AiChatContextInfo& Info) {
         "[Plana Editor] game={}; scene={}; selected={}; tick={}; simulation={}",
         Info.GameProject.empty() ? std::string("none (engine viewer)") : Info.GameProject,
         Info.ScenePath.empty() ? std::string("none") : Info.ScenePath,
-        Selection,
+        Selection.empty() ? std::string("none") : Selection,
         Info.SimTick,
         Simulation
     );
