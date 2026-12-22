@@ -4,12 +4,13 @@
 // EditorApp.cpp (the public API and the frame hooks), EditorSessionScenes.cpp (scene files and reopening in
 // another game), EditorSessionCommands.cpp (play control and shortcut commands), EditorSessionMenus.cpp (the
 // shell's menus and buttons), EditorSessionDialogs.cpp, EditorSessionPanels.cpp (Outliner, Details, World
-// Settings and Output Log rows) and EditorSessionViewport.cpp (the 3D view). Only the Editor's own sources
-// include this.
+// Settings and Output Log rows), EditorSessionViewport.cpp (the 3D view) and EditorSessionGizmo.cpp (selecting and
+// moving entities in it). Only the Editor's own sources include this.
 
 #include <array>
 #include <deque>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <set>
@@ -22,10 +23,13 @@
 #include "AiChatPanel.h"
 #include "ContentBrowser.h"
 #include "EditorShell.h"
+#include "EntitySelection.h"
 #include "FieldRows.h"
 #include "PerformancePanel.h"
 #include "Shortcuts.h"
 #include "TimelinePanel.h"
+#include "TransformGizmo.h"
+#include "ViewportView.h"
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/core/AssetPath.h"
 #include "plana/core/Json.h"
@@ -38,6 +42,7 @@
 #include "plana/rhi/RhiTypes.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiWorld.h"
+#include "plana/world/Components.h"
 #include "plana/world/DebugDrawBuffer.h"
 #include "plana/world/World.h"
 
@@ -55,7 +60,7 @@ struct EditorSession::ImplState {
 
     rhi::SamplerHandle UiLinearSampler{};
 
-    world::EntityId SelectedEntity{};
+    EntitySelection Selection;
     bool InitialSelectionDone = false;
     // What the Outliner's and Details' search fields hold; empty shows everything.
     std::string OutlinerSearch;
@@ -77,7 +82,29 @@ struct EditorSession::ImplState {
     // Which sections of Details and World Settings a person opened or closed.
     FieldSections Sections;
     bool PointerDown = false;
-    bool DraggingSlider = false;
+    bool PointerDragging = false;
+    // The gizmo over the selected entity, and what it moves in while snapping.
+    TransformGizmo Gizmo;
+    GizmoSettings Handles;
+    std::optional<GizmoHandle> HoveredHandle;
+    bool SnapOn = false;
+    GizmoSnap Snap{.MoveM = 0.1f, .Rotate = core::Degrees{15.0f}, .Scale = 0.1f};
+    struct DraggedEntity {
+        world::EntityId Entity{};
+        GizmoPose World{};
+        world::TransformComponent Local{};
+        core::Mat3 ParentSpace{1.0f};
+        // The fields the drag sent last, so holding still sends nothing.
+        core::Json Sent;
+    };
+    struct GizmoDragStart {
+        // The entity the gizmo stands on; the others move with it.
+        world::EntityId Active{};
+        GizmoMode Mode = GizmoMode::Move;
+        GizmoPose World{};
+        std::vector<DraggedEntity> Entities;
+    };
+    GizmoDragStart GizmoStart;
     bool WasRunning = true;
     world::DebugDrawParams HiddenDebugDraw;
     std::array<char, 256> ScenePathBuffer{};
@@ -113,21 +140,42 @@ struct EditorSession::ImplState {
         Window,
         Help,
         PlayOptions,
+        Snap,
         Count
     };
     std::array<std::vector<ShellMenuRow>, static_cast<usize>(ShellMenu::Count)> ShellMenus;
     bool MenuOpen = false;
     std::vector<ui::UiRequestedAction> PendingShellActions;
     // The modal dialog shown over the Editor (shell "dialog"), and the text of its field.
-    enum class EditorDialog : u8 { None, Handoff, LoadPath, SavePath, Rename, Import };
+    enum class EditorDialog : u8 {
+        None,
+        Handoff,
+        LoadPath,
+        SavePath,
+        Rename,
+        Import,
+        MakePrefab,
+        AddComponent,
+        SearchCommands
+    };
     EditorDialog Dialog = EditorDialog::None;
     std::string DialogText;
+    // A row of a search dialog: its text, the text beside it and what choosing it does.
+    struct DialogChoice {
+        std::string Label;
+        std::string Detail;
+        std::function<void()> Run;
+    };
+    // Every row, the rows (indices) that match DialogText, and which of those Enter chooses.
+    std::vector<DialogChoice> DialogChoices;
+    std::vector<usize> DialogMatches;
+    usize DialogPicked = 0;
     // Files dropped on the window or picked with File > Import..., imported one dialog at a time (front first).
     std::deque<std::string> ImportQueue;
     // The Import dialog was confirmed: it shows "Importing" for a frame, then asset_import runs (OnBeforeRender).
     bool ImportConfirmed = false;
-    // Why the last import of the front file failed; the dialog stays open to fix the target or cancel.
-    std::string ImportError;
+    // Why the confirmed import or prefab failed; the dialog stays open to fix the path or cancel.
+    std::string DialogError;
     std::unique_ptr<AiChatPanel> ChatPanel;
     std::unique_ptr<ContentBrowserPanel> ContentBrowser;
     PerformancePanel Performance;
@@ -198,7 +246,8 @@ struct EditorSession::ImplState {
     void ScrollTimeline(const platform::InputFrame& Input);
     void RunCommand(ShortcutCommand Command);
     void FocusSelection();
-    [[nodiscard]] core::Json SelectedEntityParams() const;
+    // Runs a command for each topmost selected entity as one undo step, and gives what each that worked returned.
+    [[nodiscard]] std::vector<core::Json> EditEachSelected(std::string_view CommandName);
     void DuplicateSelected();
     void DeleteSelected();
     // Create menu: spawns an entity with these components where the middle of the 3D view hits the scene, and
@@ -217,13 +266,25 @@ struct EditorSession::ImplState {
     [[nodiscard]] std::vector<ShellMenuRow> ListViewRows();
     [[nodiscard]] std::vector<ShellMenuRow> ListWindowRows();
     [[nodiscard]] std::vector<ShellMenuRow> ListPlayOptionsRows();
+    [[nodiscard]] std::vector<ShellMenuRow> ListSnapRows();
+    void ReadLoadableScenes();
     void UpdateMenus(EditorShellResource& State);
+    // Every row of every menu, for the command search.
+    [[nodiscard]] std::vector<DialogChoice> ListCommandChoices();
     void UpdateShellState();
     void RunShellAction(const ui::UiRequestedAction& Action);
     void UpdateShortcutRows();
 
     // The modal dialog (EditorSessionDialogs.cpp).
     void OpenDialog(EditorDialog Kind);
+    // Opens a dialog about the active selected entity, or says to select one.
+    void OpenForSelected(EditorDialog Kind);
+    // Shows the rows of a search dialog that match its field.
+    void UpdateDialogChoices(EditorShellResource& State);
+    // Up and Down in a search dialog.
+    void MoveDialogPick(const platform::InputFrame& Input);
+    void RunDialogChoice(usize Match);
+    void MakePrefabOfSelected();
     void UpdateDialog();
     void ConfirmDialog();
     void RunDialogAction(const ui::UiRequestedAction& Action);
@@ -237,7 +298,10 @@ struct EditorSession::ImplState {
     // the edit is checked, saved and followed by physics the same way (AGENTS.md rule `shared-editor-commands`).
     void EditComponent(const core::Uuid& Entity, const std::string& ComponentName, core::Json Changed);
     void UpdateHierarchyRows();
+    void SelectOutlinerRow(usize Row, world::EntityId Picked);
     void UpdateInspectorRows();
+    // The components the active selected entity does not have, for the Add Component dialog.
+    [[nodiscard]] std::vector<DialogChoice> ListAddableComponents();
     void AddMaterialRows();
     void RunFieldButton(const FieldRowSource& Row);
     // World Settings: the Scene Look sections, then the tunings.
@@ -249,9 +313,9 @@ struct EditorSession::ImplState {
     // A row of the Inspector or Tuning list asked for its action: open or close a section, save a tuning, or edit a
     // field through the same command an agent uses.
     void RunFieldRowAction(const ui::UiRequestedAction& Action);
-    // A slider drag is one undo step, and agents cannot edit the entity until the pointer lets go.
-    void BeginSliderDrag(const std::optional<core::Uuid>& Entity);
-    void EndSliderDrag();
+    // A drag of a slider or the gizmo is one undo step, and agents cannot edit the entities until the pointer lets go.
+    void BeginPointerDrag(std::vector<core::Uuid> Held);
+    void EndPointerDrag();
     // The newest log lines while the Output Log page is shown.
     void UpdateOutputLogRows();
     // The Outliner's and Details' search fields and the Output Log's Clear button; false for other actions.
@@ -273,6 +337,18 @@ struct EditorSession::ImplState {
     // Keys type into a text field, so they are not shortcuts or game input.
     [[nodiscard]] bool IsTyping() const noexcept;
     [[nodiscard]] bool GameHasInput() const;
+
+    // Selecting and moving entities in the 3D view (EditorSessionGizmo.cpp).
+    // A press of the left button drags the gizmo's handle under the pointer, or selects the entity there.
+    void UpdateViewportPointer(const platform::InputFrame& Input);
+    [[nodiscard]] std::optional<ViewportView> FindViewportView() const;
+    // Nothing while the gizmo is not shown.
+    [[nodiscard]] std::optional<GizmoPose> FindGizmoPose() const;
+    void BeginGizmoDrag(const ViewportView& View, const GizmoPose& Pose, GizmoHandle Handle, core::Vec2 Pointer);
+    void EndGizmoDrag();
+    void DragSelectedTo(const GizmoPose& Pose);
+    void DrawGizmo(core::UiDrawList& Out) const;
+    void UpdateGizmoTools(EditorShellResource& State) const;
 };
 
 }  // namespace plana::editor

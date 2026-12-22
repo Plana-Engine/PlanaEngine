@@ -46,7 +46,7 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListFileRows() {
                     PauseIfEditorStart();
                     SetScenePathText("engine://scenes/untitled.scene.json");
                     StatusBanner = "Created new empty scene";
-                    SelectedEntity = {};
+                    Selection.Clear();
                     InitialSelectionDone = false;
                 },
         },
@@ -146,9 +146,23 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListEditRows() {
         CommandRow("editor.item.delete", ShortcutCommand::DeleteSelected),
         ShellMenuRow{
             .Item = EditorMenuItem{.Label = "editor.item.deselect", .GroupStart = true},
+            .Run =
+                [this] {
+                    Selection.Clear();
+                    InitialSelectionDone = true;
+                },
+        },
+        ShellMenuRow{
+            .Item = EditorMenuItem{.Label = "editor.item.add_component", .GroupStart = true},
+            .Run =
+                [this] {
+                    OpenForSelected(EditorDialog::AddComponent);
+                },
+        },
+        ShellMenuRow{
+            .Item = EditorMenuItem{.Label = "editor.item.make_prefab"},
             .Run = [this] {
-                SelectedEntity = {};
-                InitialSelectionDone = true;
+                OpenForSelected(EditorDialog::MakePrefab);
             },
         },
     };
@@ -241,6 +255,42 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListWindowRows() {
     return Rows;
 }
 
+std::vector<EditorSession::ImplState::DialogChoice> EditorSession::ImplState::ListCommandChoices() {
+    static constexpr std::array<std::pair<ShellMenu, std::string_view>, static_cast<usize>(ShellMenu::Count)> Names = {{
+        {ShellMenu::File, "File"},
+        {ShellMenu::Edit, "Edit"},
+        {ShellMenu::Create, "Create"},
+        {ShellMenu::View, "View"},
+        {ShellMenu::Visualization, "Visualization Mode"},
+        {ShellMenu::Show, "Show"},
+        {ShellMenu::Window, "Window"},
+        {ShellMenu::Help, "Help"},
+        {ShellMenu::PlayOptions, "Play"},
+        {ShellMenu::Snap, "Snap"},
+        {ShellMenu::LoadScene, "Load Scene"},
+    }};
+    ReadLoadableScenes();
+    UpdateMenus(Shell.GetResource());
+    std::vector<DialogChoice> Choices;
+    for (const auto& [Menu, Name] : Names) {
+        for (const ShellMenuRow& Row : ShellMenus[static_cast<usize>(Menu)]) {
+            Choices.push_back(
+                DialogChoice{
+                    .Label = std::format("{}: {}", Name, Shell.DescribeMenuItem(Row.Item)),
+                    .Detail = Row.Item.Keys,
+                    .Run = Row.Run,
+                }
+            );
+        }
+    }
+    return Choices;
+}
+
+void EditorSession::ImplState::ReadLoadableScenes() {
+    LoadableScenes = ListLoadableScenes();
+    OtherProjectScenes = ListOtherProjectScenes();
+}
+
 void EditorSession::ImplState::UpdateMenus(EditorShellResource& State) {
     ShellMenus[static_cast<usize>(ShellMenu::File)] = ListFileRows();
     ShellMenus[static_cast<usize>(ShellMenu::LoadScene)] = ListLoadSceneRows();
@@ -251,9 +301,11 @@ void EditorSession::ImplState::UpdateMenus(EditorShellResource& State) {
     ShellMenus[static_cast<usize>(ShellMenu::Show)] = ListShowRows(*Commands);
     ShellMenus[static_cast<usize>(ShellMenu::Window)] = ListWindowRows();
     ShellMenus[static_cast<usize>(ShellMenu::Help)] = {
-        CommandRow("editor.item.shortcuts", ShortcutCommand::ShowShortcuts)
+        CommandRow("editor.item.shortcuts", ShortcutCommand::ShowShortcuts),
+        CommandRow("editor.item.search_commands", ShortcutCommand::SearchCommands),
     };
     ShellMenus[static_cast<usize>(ShellMenu::PlayOptions)] = ListPlayOptionsRows();
+    ShellMenus[static_cast<usize>(ShellMenu::Snap)] = ListSnapRows();
 
     const auto Items = [this](ShellMenu Menu) {
         std::vector<EditorMenuItem> Out;
@@ -272,6 +324,7 @@ void EditorSession::ImplState::UpdateMenus(EditorShellResource& State) {
     State.WindowMenu = Items(ShellMenu::Window);
     State.HelpMenu = Items(ShellMenu::Help);
     State.PlayOptionsMenu = Items(ShellMenu::PlayOptions);
+    State.SnapMenu = Items(ShellMenu::Snap);
 }
 
 void EditorSession::ImplState::UpdateShellState() {
@@ -279,8 +332,7 @@ void EditorSession::ImplState::UpdateShellState() {
     const bool WasOpen = MenuOpen;
     MenuOpen = Shell.IsMenuOpen();
     if (MenuOpen && !WasOpen) {
-        LoadableScenes = ListLoadableScenes();
-        OtherProjectScenes = ListOtherProjectScenes();
+        ReadLoadableScenes();
     }
     // Refresh menu labels and actions only while a menu is open; UiList skips closed menu popups and unselected
     // tab pages automatically.
@@ -315,6 +367,7 @@ void EditorSession::ImplState::UpdateShellState() {
     }
     UpdateDialog();
     UpdateShortcutRows();
+    UpdateGizmoTools(State);
 
     const EditorPlayState Play = CurrentPlayState();
     const bool Running = Play == EditorPlayState::Playing;
@@ -366,7 +419,7 @@ void EditorSession::ImplState::UpdateShellState() {
 }
 
 void EditorSession::ImplState::RunShellAction(const ui::UiRequestedAction& Action) {
-    static constexpr std::array<std::pair<core::StringId, ShellMenu>, 10> MenuActions = {{
+    static constexpr std::array<std::pair<core::StringId, ShellMenu>, 11> MenuActions = {{
         {"editor.file_menu"_id, ShellMenu::File},
         {"editor.load_scene"_id, ShellMenu::LoadScene},
         {"editor.edit_menu"_id, ShellMenu::Edit},
@@ -377,16 +430,17 @@ void EditorSession::ImplState::RunShellAction(const ui::UiRequestedAction& Actio
         {"editor.window_menu"_id, ShellMenu::Window},
         {"editor.help_menu"_id, ShellMenu::Help},
         {"editor.play_options_menu"_id, ShellMenu::PlayOptions},
+        {"editor.snap_menu"_id, ShellMenu::Snap},
     }};
     const auto& Entities = Shell.GetResource().Entities;
     if (Action.Action == "editor.deselect"_id) {
-        SelectedEntity = {};
+        Selection.Clear();
         InitialSelectionDone = true;
     } else if (
         Action.Action == "editor.select_entity"_id && Action.Item.has_value() && *Action.Item < Entities.size()
     ) {
         const world::EntityId Picked = RuntimePtr->GetWorld().Resolve(Entities[*Action.Item].Target);
-        SelectedEntity = Picked == SelectedEntity ? world::EntityId{} : Picked;
+        SelectOutlinerRow(*Action.Item, Picked);
         InitialSelectionDone = true;
     } else if (Action.Item.has_value()) {
         RunFieldRowAction(Action);
@@ -398,6 +452,12 @@ void EditorSession::ImplState::RunShellAction(const ui::UiRequestedAction& Actio
     RunDialogAction(Action);
     if (Action.Action == "editor.shortcuts_close"_id) {
         ShowShortcuts = false;
+    } else if (Action.Action == "editor.add_component"_id) {
+        OpenForSelected(EditorDialog::AddComponent);
+    } else if (Action.Action == "editor.gizmo_axes"_id) {
+        Handles.LocalAxes = !Handles.LocalAxes;
+    } else if (Action.Action == "editor.gizmo_snap"_id) {
+        SnapOn = !SnapOn;
     }
     if (ContentBrowser != nullptr) {
         ContentBrowser->RunAction(Action);
@@ -405,10 +465,13 @@ void EditorSession::ImplState::RunShellAction(const ui::UiRequestedAction& Actio
             DropPrefabOnViewport(core::PrefabPath(Action.Text));
         }
     }
-    static constexpr std::array<std::pair<core::StringId, ShortcutCommand>, 6> ToolbarActions = {{
+    static constexpr std::array<std::pair<core::StringId, ShortcutCommand>, 9> ToolbarActions = {{
         {"editor.save"_id, ShortcutCommand::SaveScene},
         {"editor.undo"_id, ShortcutCommand::Undo},
         {"editor.redo"_id, ShortcutCommand::Redo},
+        {"editor.gizmo_move"_id, ShortcutCommand::GizmoMove},
+        {"editor.gizmo_rotate"_id, ShortcutCommand::GizmoRotate},
+        {"editor.gizmo_scale"_id, ShortcutCommand::GizmoScale},
         {"editor.play_pause"_id, ShortcutCommand::TogglePause},
         {"editor.stop"_id, ShortcutCommand::StopPlay},
         {"editor.step"_id, ShortcutCommand::StepOneTick},

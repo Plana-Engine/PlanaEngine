@@ -139,7 +139,7 @@ public:
     [[nodiscard]] u32 GetViewportHeight() const noexcept;
     [[nodiscard]] u32 GetViewportBindlessTextureIndex() const noexcept;
 
-    void SetSelectedEntityId(u64 EntityId) noexcept;
+    void SetSelectedEntityIds(std::vector<u64> EntityIds);
 
     [[nodiscard]] bool RenderFrame(bool CaptureFrame = false);
 

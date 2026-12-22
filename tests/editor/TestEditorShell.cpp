@@ -537,6 +537,19 @@ TEST_CASE("plana::editor Outliner rows select and deselect entities", "[editor][
     CHECK_FALSE(Test.Session.GetSelectedEntity().IsValid());
 
     Test.Click(SecondRow);
+    platform::InputFrame ShiftClick{};
+    ShiftClick.PointerPosition = Rows.MinPixels + core::Vec2{40.0f, 11.0f};
+    ShiftClick.SetKeyDown(platform::KeyCode::LeftShift, true);
+    for (const bool Down : {true, false}) {
+        ShiftClick.SetKeyDown(platform::KeyCode::MouseLeft, Down);
+        platform::InputFrame Frame = ShiftClick;
+        Frame.RecordKeyEvent(platform::KeyCode::MouseLeft, Down);
+        Test.Engine.GetPlatform().InjectInput(Frame);
+        REQUIRE(Test.Engine.StepFrames(1) == 1);
+    }
+    CHECK(Test.Session.GetSelectedEntities().size() == 2u);
+    CHECK(Test.Session.GetSelectedEntity() == Entities.front());
+
     Test.Click(ShellTestEditor::Center(Test.Node("deselect")));
     CHECK_FALSE(Test.Session.GetSelectedEntity().IsValid());
 }
