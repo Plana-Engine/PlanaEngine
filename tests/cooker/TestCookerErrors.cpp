@@ -3,7 +3,6 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
-#include <optional>
 #include <set>
 #include <span>
 #include <string>
@@ -11,6 +10,7 @@
 #include <vector>
 
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Result.h"
@@ -310,7 +310,7 @@ TEST_CASE("Cooking into a folder whose manifest is damaged fails and leaves the 
     const std::filesystem::path Manifest = Cooked / "asset_manifest.json";
     std::filesystem::create_directories(Cooked);
     WriteFile(Manifest, R"({"assets": {"engine://models/other/mesh_0")");
-    const auto SizeBefore = std::filesystem::file_size(Manifest);
+    const std::uintmax_t SizeBefore = std::filesystem::file_size(Manifest);
 
     CheckFails(
         cooker::CookGltfFile((Temporary.Path / "triangle.gltf").string(), Cooked.string(), {.GenerateLods = false}),
@@ -354,10 +354,9 @@ TEST_CASE("Cooking a model again drops the assets it no longer has and keeps oth
     const core::Result<std::vector<u8>> Bytes =
         platform::ReadFileBytes(Temporary.Path / "cooked" / "asset_manifest.json");
     REQUIRE(Bytes);
-    const std::optional<core::Json> Manifest =
-        core::Json::Parse({reinterpret_cast<const char*>(Bytes->data()), Bytes->size()});
-    REQUIRE(Manifest);
-    const core::Json& Assets = (*Manifest)["assets"];
+    const core::Json Manifest =
+        test::ValueOf(core::Json::Parse({reinterpret_cast<const char*>(Bytes->data()), Bytes->size()}));
+    const core::Json& Assets = Manifest["assets"];
     CHECK_FALSE(Assets.Contains(OldClip));
     CHECK(Assets.Contains(NewClip));
     CHECK(Assets.Contains(OtherClip));
