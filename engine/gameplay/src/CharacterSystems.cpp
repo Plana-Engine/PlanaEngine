@@ -10,6 +10,7 @@
 
 #include "GameplayWriteKey.h"
 #include "LocomotionDebugDraw.h"
+#include "SkeletonDebugDraw.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/anim/AnimatorRuntimeComponent.h"
@@ -352,7 +353,9 @@ core::Result<void> AddCharacterSystems(world::SystemScheduler& Systems) {
     }
     if (core::Result<void> Added = Systems.AddSystem(
             world::MakeSystem(
-                {.Name = "gameplay.ragdoll_activation", .Stage = world::SystemStage::PrePhysics},
+                {.Name = "gameplay.ragdoll_activation",
+                 .Stage = world::SystemStage::PrePhysics,
+                 .Before = {"gameplay.kinematic_mover"}},
                 &ActivateRequestedRagdolls
             )
         );
@@ -361,7 +364,9 @@ core::Result<void> AddCharacterSystems(world::SystemScheduler& Systems) {
     }
     if (core::Result<void> Added = Systems.AddSystem(
             world::MakeSystem(
-                {.Name = "gameplay.humanoid_post_physics", .Stage = world::SystemStage::PostPhysics},
+                {.Name = "gameplay.humanoid_post_physics",
+                 .Stage = world::SystemStage::Physics,
+                 .Before = {"anim.ragdoll_pose"}},
                 &SyncPostPhysicsHumanoidState,
                 GameplayWrite
             )
@@ -369,9 +374,22 @@ core::Result<void> AddCharacterSystems(world::SystemScheduler& Systems) {
         !Added) {
         return Added;
     }
+    if (core::Result<void> Added = Systems.AddSystem(
+            world::MakeSystem(
+                {.Name = "gameplay.skeleton_debug_draw",
+                 .Stage = world::SystemStage::Extract,
+                 .After = {"physics.debug_draw"}},
+                &EmitSkeletonDebugDraw
+            )
+        );
+        !Added) {
+        return Added;
+    }
     return Systems.AddSystem(
         world::MakeSystem(
-            {.Name = "gameplay.locomotion_debug_draw", .Stage = world::SystemStage::Extract},
+            {.Name = "gameplay.locomotion_debug_draw",
+             .Stage = world::SystemStage::Extract,
+             .After = {"gameplay.skeleton_debug_draw"}},
             &EmitLocomotionDebugDraw
         )
     );

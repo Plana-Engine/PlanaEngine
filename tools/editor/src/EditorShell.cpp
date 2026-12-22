@@ -310,6 +310,8 @@ const std::vector<core::StringId>& ShellActions() {
         "editor.bottom_panel_ai_chat"_id,
         "editor.bottom_panel_content_browser"_id,
         "editor.bottom_panel_output_log"_id,
+        "editor.bottom_panel_activity"_id,
+        "editor.bottom_panel_timeline"_id,
         "editor.bottom_panel_profiler"_id,
         "editor.outliner_search"_id,
         "editor.details_search"_id,
@@ -594,10 +596,12 @@ void EditorShell::SelectPage(std::string_view Page) {
 }
 
 bool EditorShell::RunLayoutAction(const ui::UiRequestedAction& Action) {
-    static constexpr std::array<std::pair<core::StringId, std::string_view>, 4> PanelButtons = {{
+    static constexpr std::array<std::pair<core::StringId, std::string_view>, 6> PanelButtons = {{
         {"editor.bottom_panel_ai_chat"_id, "page_ai_chat"},
         {"editor.bottom_panel_content_browser"_id, "page_content_browser"},
         {"editor.bottom_panel_output_log"_id, "page_output_log"},
+        {"editor.bottom_panel_activity"_id, "page_activity"},
+        {"editor.bottom_panel_timeline"_id, "page_timeline"},
         {"editor.bottom_panel_profiler"_id, "page_profiler"},
     }};
     EditorShellResource& State = GetResource();

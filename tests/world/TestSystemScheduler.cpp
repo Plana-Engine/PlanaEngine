@@ -12,6 +12,7 @@
 #include "plana/core/Log.h"
 #include "plana/core/LogHistory.h"
 #include "plana/core/Types.h"
+#include "plana/world/Components.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/SystemSchedulerImpl.h"
 #include "plana/world/SystemWorld.h"
@@ -184,8 +185,7 @@ TEST_CASE("SystemScheduler rejects invalid registrations and unbuildable schedul
         REQUIRE(Scheduler.AddSystem(MakeLoggingSystem("a.free", SystemStage::Physics, Log)));
         Error = plana::test::FailureMessage(Scheduler.Build());
         CHECK(Error.find("cycle") != std::string::npos);
-        CHECK(Error.find("a.x") != std::string::npos);
-        CHECK(Error.find("a.y") != std::string::npos);
+        CHECK(Error.find("'a.y' -> 'a.x' (After in a.x) -> 'a.y' (After in a.y)") != std::string::npos);
         CHECK(Error.find("a.free") == std::string::npos);
     }
 
@@ -517,7 +517,7 @@ TEST_CASE("SystemScheduler runs message readers after writers", "[world][ecs][sc
     CHECK(Error.find("BumpMessage") != std::string::npos);
 }
 
-TEST_CASE("SystemScheduler refuses systems that share written data without an order", "[world][ecs][scheduler]") {
+TEST_CASE("SystemScheduler orders systems by the data they share", "[world][ecs][scheduler]") {
     const plana::test::ScopedConsoleSilence Silence;
     SystemScheduler Scheduler;
     std::vector<std::string> Log;
@@ -525,8 +525,9 @@ TEST_CASE("SystemScheduler refuses systems that share written data without an or
                          SystemStage Stage,
                          plana::world::SystemAccess Reads,
                          plana::world::SystemAccess Writes,
-                         std::vector<std::string> After = {}) {
-        SystemDescription Description = MakeLoggingSystem(Name, Stage, Log, std::move(After));
+                         std::vector<std::string> After = {},
+                         std::vector<std::string> Before = {}) {
+        SystemDescription Description = MakeLoggingSystem(Name, Stage, Log, std::move(After), std::move(Before));
         Description.Reads = std::move(Reads);
         Description.Writes = std::move(Writes);
         const bool Added = Scheduler.AddSystem(std::move(Description)).has_value();
@@ -534,23 +535,57 @@ TEST_CASE("SystemScheduler refuses systems that share written data without an or
     };
     const plana::world::SystemAccess Clock = plana::world::Access<StepClock>();
     const plana::world::SystemAccess Bump = plana::world::Access<BumpMessage>();
+    const plana::world::SystemAccess Other = plana::world::Access<plana::world::TransformComponent>();
+    const plana::world::SystemAccess Third = plana::world::Access<plana::world::CameraComponent>();
     std::string Error;
 
-    SECTION("a writer and a reader") {
-        Add("game.move", SystemStage::PrePhysics, {}, Clock);
+    SECTION("a reader runs after the writer, whichever was added first") {
         Add("game.look", SystemStage::PrePhysics, Clock, {});
+        Add("game.move", SystemStage::PrePhysics, {}, Clock);
+        REQUIRE(Scheduler.Build());
+        CHECK(Scheduler.GetStageOrder(SystemStage::PrePhysics) == std::vector<std::string>{"game.move", "game.look"});
+        const plana::core::Json RunsAfter = Scheduler.Inspect()["stages"]["PrePhysics"][1]["runs_after"];
+        REQUIRE(RunsAfter.Size() == 1u);
+        CHECK(RunsAfter[0]["system"] == "game.move");
+        CHECK(RunsAfter[0]["because"] == "reads StepClock");
+    }
+
+    SECTION("a reader with Before reads the value of the last tick") {
+        Add("game.move", SystemStage::PrePhysics, {}, Clock);
+        Add("game.look", SystemStage::PrePhysics, Clock, {}, {}, {"game.move"});
+        REQUIRE(Scheduler.Build());
+        CHECK(Scheduler.GetStageOrder(SystemStage::PrePhysics) == std::vector<std::string>{"game.look", "game.move"});
+    }
+
+    SECTION("each reads what the other writes") {
+        Add("game.move", SystemStage::PrePhysics, Bump, Clock);
+        Add("game.look", SystemStage::PrePhysics, Clock, Other);
+        Add("game.turn", SystemStage::PrePhysics, Other, Clock);
         Error = plana::test::FailureMessage(Scheduler.Build());
-        CHECK(
-            Error ==
-            "systems 'game.move' and 'game.look' (PrePhysics) have no order, but one writes what the other uses "
-            "(StepClock): add After or Before to one of them"
-        );
-        CHECK_FALSE(Scheduler.IsBuilt());
+        CHECK(Error.find("'game.look' and 'game.turn'") != std::string::npos);
+        CHECK(Error.find("each reads what the other writes") != std::string::npos);
+    }
+
+    SECTION("a circle of readers and writers") {
+        Add("game.a", SystemStage::PrePhysics, Clock, Other);
+        Add("game.b", SystemStage::PrePhysics, Other, Third);
+        Add("game.c", SystemStage::PrePhysics, Third, Clock);
+        Error = plana::test::FailureMessage(Scheduler.Build());
+        CHECK(Error.find("ordering cycle in stage PrePhysics") != std::string::npos);
+        CHECK(Error.find("(reads StepClock)") != std::string::npos);
+        CHECK(Error.find("add Before") != std::string::npos);
     }
 
     SECTION("two writers, also of one message") {
         Add("game.move", SystemStage::PrePhysics, {}, Clock);
         Add("game.push", SystemStage::PrePhysics, {}, Clock);
+        Error = plana::test::FailureMessage(Scheduler.Build());
+        CHECK(
+            Error ==
+            "systems 'game.move' and 'game.push' (PrePhysics) have no order, but both write StepClock: add After or "
+            "Before to one of them"
+        );
+        CHECK_FALSE(Scheduler.IsBuilt());
         Add("game.hit", SystemStage::PostPhysics, {}, Bump);
         Add("game.fall", SystemStage::PostPhysics, {}, Bump);
         Error = plana::test::FailureMessage(Scheduler.Build());
@@ -561,7 +596,7 @@ TEST_CASE("SystemScheduler refuses systems that share written data without an or
     SECTION("an order through a system between them is an order") {
         Add("game.move", SystemStage::PrePhysics, {}, Clock);
         Add("game.between", SystemStage::PrePhysics, {}, {}, {"game.move"});
-        Add("game.look", SystemStage::PrePhysics, Clock, {}, {"game.between"});
+        Add("game.push", SystemStage::PrePhysics, {}, Clock, {"game.between"});
         CHECK(Scheduler.Build());
     }
 
@@ -661,8 +696,8 @@ TEST_CASE("SystemScheduler owns the sync points that apply queued commands", "[w
             "test.flush",
             "PrePhysics.end",
             "Physics.end",
-            "TransformSync.end",
             "PostPhysics.end",
+            "Gameplay.end",
             "Animation.end",
             "StateTransition.end",
         }

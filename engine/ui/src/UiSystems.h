@@ -84,6 +84,7 @@ public:
         std::vector<Entry*> Children;
         NodeComponent Style{};
         f32 StyleFactor = 0.0f;
+        f32 ScrollBarPixels = 0.0f;
         u64 SeenFrame = 0;
     };
 

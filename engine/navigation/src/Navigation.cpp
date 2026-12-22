@@ -370,7 +370,9 @@ core::Result<void> AddNavigationSystems(
     TargetWorld.SetService(Navigation);
     if (core::Result<void> Added = Systems.AddSystem(
             world::MakeSystem(
-                {.Name = "navigation.build_navmesh", .Stage = world::SystemStage::PrePhysics},
+                {.Name = "navigation.build_navmesh",
+                 .Stage = world::SystemStage::Physics,
+                 .Before = {"physics.step", "world.sync_transforms"}},
                 &BuildNavigationMesh
             )
         );

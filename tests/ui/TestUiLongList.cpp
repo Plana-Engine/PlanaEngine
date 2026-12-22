@@ -199,7 +199,7 @@ TEST_CASE("A virtual list makes only the rows in view of a long array", "[ui][li
     CHECK(List.ContentSizePixels.y == 1000.0f * 40.0f);
     const ui::NodeRuntimeComponent& Row3 = Test.Placed(Test.RowOf(3));
     CHECK(Row3.PositionPixels.y == List.PositionPixels.y + (3.0f * 40.0f));
-    CHECK(Row3.SizePixels == core::Vec2{600.0f, 40.0f});
+    CHECK(Row3.SizePixels == core::Vec2{590.0f, 40.0f});
 }
 
 TEST_CASE("The mouse wheel scrolls a virtual list and its rows follow", "[ui][list]") {
@@ -272,6 +272,22 @@ TEST_CASE("A scrolling list draws its scroll bar only while its rows overflow it
     Test.Update();
     Test.Update();
     CHECK_FALSE(DrawsScrollBar(Test));
+}
+
+TEST_CASE("A list's rows end where its scroll bar begins, shown or not", "[ui][list][scroll_bar]") {
+    BrowserWorld Test;
+    Test.Open();
+    // The list spans x 100-700; its 10 px bar takes 690-700.
+    const auto RowRight = [&Test] {
+        const ui::NodeRuntimeComponent& Row = Test.Placed(Test.RowOf(0));
+        return Row.PositionPixels.x + Row.SizePixels.x;
+    };
+    CHECK(RowRight() == 690.0f);
+
+    Test.Files().resize(3);
+    Test.Update();
+    Test.Update();
+    CHECK(RowRight() == 690.0f);
 }
 
 TEST_CASE("The scroll bar's thumb drags the list, and a press on its track jumps there", "[ui][list][scroll_bar]") {

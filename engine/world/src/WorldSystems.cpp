@@ -23,9 +23,6 @@ void SyncAnimatedTransformsSystem(TransformSyncWorld& World) {
 }  // namespace
 
 core::Result<void> AddWorldSystems(SystemScheduler& Systems) {
-    if (core::Result<void> Added = Systems.AddSyncPoint("world.apply_commands", SystemStage::PrePhysics); !Added) {
-        return Added;
-    }
     if (core::Result<void> Added = Systems.AddSystem(MakeSystem(
             {.Name = "world.sync_tick_start_transforms", .Stage = SystemStage::Input},
             &SyncTransformsSystem,
@@ -35,7 +32,7 @@ core::Result<void> AddWorldSystems(SystemScheduler& Systems) {
         return Added;
     }
     if (core::Result<void> Added = Systems.AddSystem(MakeSystem(
-            {.Name = "world.sync_transforms", .Stage = SystemStage::TransformSync},
+            {.Name = "world.sync_transforms", .Stage = SystemStage::Physics},
             &SyncTransformsSystem,
             WorldWrite
         ));
@@ -43,7 +40,7 @@ core::Result<void> AddWorldSystems(SystemScheduler& Systems) {
         return Added;
     }
     if (core::Result<void> Added = Systems.AddSystem(MakeSystem(
-            {.Name = "world.sync_camera_transforms", .Stage = SystemStage::PostPhysics},
+            {.Name = "world.sync_camera_transforms", .Stage = SystemStage::Gameplay},
             &SyncTransformsSystem,
             WorldWrite
         ));

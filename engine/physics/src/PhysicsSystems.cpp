@@ -119,7 +119,7 @@ core::Result<void> AddPhysicsSystems(
     TargetWorld.SetService(Physics);
     if (core::Result<void> Added = Systems.AddSystem(
             world::MakeSystem(
-                {.Name = "physics.sync_from_world", .Stage = world::SystemStage::PrePhysics},
+                {.Name = "physics.sync_from_world", .Stage = world::SystemStage::Physics},
                 &SyncFromWorld,
                 PhysicsWrite
             )
@@ -135,7 +135,7 @@ core::Result<void> AddPhysicsSystems(
     }
     if (core::Result<void> Added = Systems.AddSystem(
             world::MakeSystem(
-                {.Name = "physics.sync_to_world", .Stage = world::SystemStage::TransformSync},
+                {.Name = "physics.sync_to_world", .Stage = world::SystemStage::Physics, .After = {"physics.step"}},
                 &SyncToWorld,
                 PhysicsWrite
             )
