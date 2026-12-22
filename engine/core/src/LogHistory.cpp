@@ -116,22 +116,24 @@ u64 LogHistory::GetLastSequence() const {
     return State->NextSequence - 1u;
 }
 
-bool TryParseLogLevel(std::string_view Name, LogLevel& OutLevel) {
+std::optional<LogLevel> ParseLogLevel(std::string_view Name) {
     const std::string Lower = ToLowerAscii(Name);
     if (Lower == "debug") {
-        OutLevel = LogLevel::Debug;
-    } else if (Lower == "info") {
-        OutLevel = LogLevel::Info;
-    } else if (Lower == "warn" || Lower == "warning") {
-        OutLevel = LogLevel::Warn;
-    } else if (Lower == "error") {
-        OutLevel = LogLevel::Error;
-    } else if (Lower == "fatal") {
-        OutLevel = LogLevel::Fatal;
-    } else {
-        return false;
+        return LogLevel::Debug;
     }
-    return true;
+    if (Lower == "info") {
+        return LogLevel::Info;
+    }
+    if (Lower == "warn" || Lower == "warning") {
+        return LogLevel::Warn;
+    }
+    if (Lower == "error") {
+        return LogLevel::Error;
+    }
+    if (Lower == "fatal") {
+        return LogLevel::Fatal;
+    }
+    return std::nullopt;
 }
 
 }  // namespace plana::core

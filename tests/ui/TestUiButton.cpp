@@ -304,7 +304,7 @@ TEST_CASE(
     Test.Update();
     CHECK(Test.PanelStyleOf("resume") == "button_hovered"_id);
 
-    (void)Test.Ui.HandleInput(ui::UiInput{.DownPressed = true});
+    Test.Ui.HandleInput(ui::UiInput{.DownPressed = true});
     CHECK(Test.Focused() == Test.Find("quit"));
     CHECK(Test.Ui.HandleInput(ui::UiInput{.DownPressed = true}).NavigationUsed);
     CHECK(Test.Focused() == Test.Find("quit"));
@@ -313,7 +313,7 @@ TEST_CASE(
     CHECK(Confirm.NavigationUsed);
     CHECK(Confirm.Actions == std::vector<ui::UiRequestedAction>{{"menu.quit"_id}});
 
-    (void)Test.Ui.HandleInput(ui::UiInput{.UpPressed = true});
+    Test.Ui.HandleInput(ui::UiInput{.UpPressed = true});
     CHECK(Test.Focused() == Test.Find("resume"));
 
     Test.Pointer(OnNothing, false, false, false);
@@ -324,7 +324,7 @@ TEST_CASE(
     CHECK(Test.PanelStyleOf("resume") == "button"_id);
     CHECK(Test.PanelStyleOf("quit") == "button_hovered"_id);
 
-    (void)Test.Ui.HandleInput(ui::UiInput{.UpPressed = true});
+    Test.Ui.HandleInput(ui::UiInput{.UpPressed = true});
     CHECK(Test.Focused() == Test.Find("resume"));
     Test.Pointer(OnQuit, true, true, false);
     CHECK_FALSE(Test.Focused().IsValid());

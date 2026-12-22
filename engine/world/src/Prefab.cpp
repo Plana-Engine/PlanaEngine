@@ -131,10 +131,7 @@ void ReadEntityEntry(core::JsonObjectReader& Entry, PrefabEntity& Out) {
         const core::Json* ChildOf = Entity.Components.Find(ChildOfComponentName);
         const core::Json* Parent = ChildOf != nullptr ? ChildOf->Find(ChildOfParentKey) : nullptr;
         const std::string* ParentText = Parent != nullptr ? Parent->AsString() : nullptr;
-        if (ParentText != nullptr) {
-            (void)core::Uuid::TryParse(*ParentText, Entity.LocalParentUuid);
-        }
-        if (!Entity.LocalParentUuid.IsValid()) {
+        if (ParentText == nullptr || !core::Uuid::TryParse(*ParentText, Entity.LocalParentUuid)) {
             if (Root != nullptr) {
                 return core::Fail(
                     core::ErrorCode::InvalidData,
@@ -424,8 +421,8 @@ namespace {
     const PrefabEntity& Entity = Template.Entities[Index];
     const core::Json* Entry = Entries.Element(Index);
     core::Uuid InstanceUuid;
-    (void)core::Uuid::TryParse(Entry != nullptr ? Entry->StringOr("uuid", "") : "", InstanceUuid);
-    const EntityId Spawned = Target.SpawnWithUuid(Name, InstanceUuid);
+    const bool HasUuid = Entry != nullptr && core::Uuid::TryParse(Entry->StringOr("uuid", ""), InstanceUuid);
+    const EntityId Spawned = HasUuid ? Target.SpawnWithUuid(Name, InstanceUuid) : EntityId{};
     if (!Spawned.IsValid()) {
         return core::Fail(
             core::ErrorCode::Internal,

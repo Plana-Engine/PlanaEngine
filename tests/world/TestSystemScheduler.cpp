@@ -812,7 +812,7 @@ TEST_CASE("SystemScheduler runs another World kind's stages by their own rules",
         .Before = {"panel.flush"},
         .Run = [Panel](PanelScheduler::ContextType& Context) {
             Context.TargetWorld->GetCommands().Despawn(Panel);
-            (void)Context.TargetWorld->Spawn("Popup");
+            CHECK(Context.TargetWorld->Spawn("Popup").IsValid());
         },
     };
     const bool AddedSpawner = Scheduler.AddSystem(std::move(Spawner)).has_value();

@@ -3,6 +3,7 @@
 #include <cmath>
 #include <format>
 #include <limits>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -75,12 +76,14 @@ core::Result<void> ReadLogLevel(LaunchOptions& Options, std::string_view Value) 
             );
         }
     }
-    if (!core::TryParseLogLevel(LevelName, Override.Level)) {
+    const std::optional<core::LogLevel> Level = core::ParseLogLevel(LevelName);
+    if (!Level) {
         return core::Fail(
             core::ErrorCode::InvalidData,
             std::format("Unknown log level '{}' in --log-level (debug, info, warn, error, fatal)", LevelName)
         );
     }
+    Override.Level = *Level;
     Options.LogLevels.push_back(Override);
     return {};
 }

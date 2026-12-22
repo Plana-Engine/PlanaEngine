@@ -69,12 +69,14 @@ private:
 
 #else
 
-#define PLANA_PROFILE_FRAME() ((void)0)
-#define PLANA_PROFILE_SCOPE(ZoneNameLiteral) ((void)(ZoneNameLiteral))
-#define PLANA_PROFILE_SCOPE_TEXT(ZoneNameText) ((void)(ZoneNameText))
-#define PLANA_PROFILE_SCOPE_COLOR(ZoneNameLiteral, ColorHex) ((void)(ZoneNameLiteral), (void)(ColorHex))
-#define PLANA_PROFILE_THREAD(ThreadNameLiteral) ((void)(ThreadNameLiteral))
-#define PLANA_PROFILE_PLOT(PlotNameLiteral, ValueExpression) ((void)(PlotNameLiteral), (void)(ValueExpression))
+#define PLANA_PROFILE_FRAME() static_assert(true)
+#define PLANA_PROFILE_SCOPE(ZoneNameLiteral) static_assert(sizeof(ZoneNameLiteral) != 0)
+#define PLANA_PROFILE_SCOPE_TEXT(ZoneNameText) static_assert(sizeof(ZoneNameText) != 0)
+#define PLANA_PROFILE_SCOPE_COLOR(ZoneNameLiteral, ColorHex) \
+    static_assert(sizeof(ZoneNameLiteral) != 0 && sizeof(ColorHex) != 0)
+#define PLANA_PROFILE_THREAD(ThreadNameLiteral) static_assert(sizeof(ThreadNameLiteral) != 0)
+#define PLANA_PROFILE_PLOT(PlotNameLiteral, ValueExpression) \
+    static_assert(sizeof(PlotNameLiteral) != 0 && sizeof(ValueExpression) != 0)
 
 #endif
 
