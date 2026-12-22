@@ -128,6 +128,10 @@ void Renderer::ImplState::StoreFinalResourceStates(const FrameState& F) {
     StoreIfUsed(F.RenderGraphVelocity, Targets.VelocityState);
     StoreIfUsed(F.RenderGraphShadowArray, Shadows.ShadowArrayState);
     StoreIfUsed(F.RenderGraphLocalShadowAtlas, Shadows.LocalShadowAtlasState);
+    for (u32 Index = 0; Index < MaxShadowCascades; ++Index) {
+        StoreIfUsed(F.RenderGraphCascadeCasterMaps[Index], Shadows.CascadeCasterMaps[Index].State);
+    }
+    StoreIfUsed(F.RenderGraphLocalCasterMap, Shadows.LocalCasterMap.State);
     if (F.RenderGraphLdrTemporary != F.RenderGraphViewportColor) {
         StoreIfUsed(F.RenderGraphLdrTemporary, Targets.LdrTemporaryState);
     }

@@ -145,6 +145,8 @@ void Renderer::Shutdown() {
     Impl->LookTextures.UploadedLutRevision = 0;
     Impl->LookTextures.UploadedLutSize = 0;
     Impl->Shadows.ShadowArrayTexture = {};
+    Impl->Shadows.CascadeCasterMaps = {};
+    Impl->Shadows.LocalCasterMap = {};
     Impl->Ibl.SkyCubeTexture = {};
     Impl->Ibl.IrradianceCubeTexture = {};
     Impl->Ibl.PrefilteredCubeTexture = {};

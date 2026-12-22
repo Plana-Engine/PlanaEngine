@@ -97,6 +97,10 @@ public extension GpuMaterialData {
     public float GetClearcoatRoughness() { return ClearcoatParams.y; }
 }
 
+public extension GpuInstanceData {
+    public uint GetShadowCharacter() { return uint(FaceForward.w + 0.5); }
+}
+
 public extension GpuSceneGlobals {
     public float GetFaceSdfSoftness() { return ToonFaceParams.x; }
     public float GetFaceSphericalNormalBlend() { return ToonFaceParams.y; }
