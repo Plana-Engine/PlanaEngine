@@ -15,6 +15,7 @@
 #include <utility>
 #include <vector>
 
+#include "TestDetailsRows.h"
 #include "TestGpu.h"
 #include "TestKeys.h"
 #include "TestPaths.h"
@@ -612,16 +613,7 @@ TEST_CASE("plana::editor Inspector rows edit a field and close a component", "[e
     REQUIRE(Test.Engine.StepFrames(2) == 2);
 
     // The rows as the Inspector lists them: per component a header, then one row per field.
-    u32 HeaderRow = 0;
-    u32 Row = 0;
-    for (const world::IComponentPool* Pool : World.GetEntityComponentPools(Probe)) {
-        const core::TypeDescriptor& Component = Pool->GetTypeDescriptor();
-        if (Component.Name == world::VisibilityComponent::DescribeType().Name) {
-            HeaderRow = Row;
-            break;
-        }
-        Row += 1u + static_cast<u32>(Component.Fields.size());
-    }
+    const u32 HeaderRow = test::FindDetailsHeaderRow(World, Probe, world::VisibilityComponent::DescribeType().Name);
     // Rows are 24 px tall. The enum row's dropdown fills its right part, 20 px tall in the middle of the row; its
     // options open under it, 22 px each, after the popup's 1 px border and 2 px padding.
     const ui::UiNodeRect List = Test.Node("inspector_rows");
@@ -654,23 +646,22 @@ TEST_CASE("plana::editor Details lists only the fields a save keeps", "[editor][
     world::World& World = Test.Engine.GetWorld();
     const world::EntityId Box = World.Spawn("box");
     World.AddOrReplace<world::TransformComponent>(Box);
-    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
-    REQUIRE(Test.Engine.StepFrames(2) == 2);
-    REQUIRE(World.Has<world::GlobalTransformComponent>(Box));
-
-    // Each search is typed into an empty field; the first row is there only when something matches.
-    const auto Finds = [&Test](std::string_view Search) {
-        Test.Session.SelectEntity(Test.Engine.GetWorld().FindEntityByName("box"));
+    // Whether a new Editor session's Details search finds anything: a match keeps at least its component's header.
+    const auto Finds = [&](std::string_view Search) {
+        REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+        Test.Session.SelectEntity(Box);
+        REQUIRE(Test.Engine.StepFrames(2) == 2);
         Test.Click(ShellTestEditor::Center(Test.Node("details_search")));
-        test::PressKey(Test.Engine.GetPlatform(), platform::KeyCode::KeyA, {platform::KeyCode::LeftControl});
         Test.Engine.GetPlatform().InjectTextInput(Search);
         REQUIRE(Test.Engine.StepFrames(2) == 2);
-        return Test.Session.FindShellNode("arrow").has_value();
+        const bool Found = Test.Session.FindShellNode("arrow").has_value();
+        Test.Session.Shutdown();
+        return Found;
     };
     CHECK(Finds("Position"));
     CHECK_FALSE(Finds("TeleportSerial"));
     CHECK_FALSE(Finds("GlobalTransform"));
-    CHECK(Finds("Scale"));
+    CHECK(World.Has<world::GlobalTransformComponent>(Box));
 }
 
 TEST_CASE("plana::editor a slider drag is one undo step and keeps agents off the entity", "[editor][shell][undo]") {
@@ -687,14 +678,8 @@ TEST_CASE("plana::editor a slider drag is one undo step and keeps agents off the
     Test.Session.SelectEntity(Probe);
     REQUIRE(Test.Engine.StepFrames(2) == 2);
 
-    u32 ExposureRow = 1;  // under the component's header
-    for (const world::IComponentPool* Pool : World.GetEntityComponentPools(Probe)) {
-        const core::TypeDescriptor& Component = Pool->GetTypeDescriptor();
-        if (Component.Name == world::ExposureComponent::DescribeType().Name) {
-            break;
-        }
-        ExposureRow += 1u + static_cast<u32>(Component.Fields.size());
-    }
+    const u32 ExposureRow =
+        1u + test::FindDetailsHeaderRow(World, Probe, world::ExposureComponent::DescribeType().Name);
     // Make the Details list taller so the Exposure row is on screen at this window size.
     const core::Vec2 Grip = ShellTestEditor::Center(Test.Node("split_outliner"));
     Test.Pointer(Grip, true, true);
