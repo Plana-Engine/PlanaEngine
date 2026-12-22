@@ -1,0 +1,80 @@
+#pragma once
+
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "plana/agent/EditSource.h"
+#include "plana/agent/UndoStack.h"
+#include "plana/core/AssetPath.h"
+#include "plana/core/Json.h"
+#include "plana/core/Math.h"
+#include "plana/core/Result.h"
+#include "plana/core/Types.h"
+#include "plana/core/Uuid.h"
+#include "plana/world/Entity.h"
+#include "plana/world/Prefab.h"
+
+namespace plana::runtime {
+class Runtime;
+}
+
+namespace plana::world {
+class World;
+}
+
+namespace plana::agent {
+
+struct EntityChanges {
+    std::optional<std::string> Name{};
+    core::Json Components{};
+    std::vector<std::string> RemoveComponents{};
+    std::optional<core::WorldPosition64> LookAt{};
+};
+
+// The only way an edit command changes the world: each call checks the change, refuses what the person holds, and
+// records the change for undo and scene_save, so a command cannot leave one of them out.
+class WorldEditor {
+public:
+    WorldEditor(runtime::Runtime& InRuntime, UndoStack& InUndo, const EditSource& InSource) noexcept
+        : TargetRuntime(InRuntime)
+        , Undo(InUndo)
+        , Source(InSource) {}
+
+    [[nodiscard]] const world::World& GetWorld() const noexcept;
+
+    [[nodiscard]] core::Result<world::EntityId> Spawn(
+        const core::Uuid& Id,
+        const std::string& Name,
+        const core::Json& Components,
+        const std::optional<core::WorldPosition64>& LookAt
+    );
+    [[nodiscard]] core::Result<world::EntityId> SpawnPrefab(
+        const world::PendingPrefabSpawn& Spawn,
+        const std::optional<core::WorldPosition64>& LookAt
+    );
+    [[nodiscard]] core::Result<std::vector<world::EntityId>> Duplicate(world::EntityId Root);
+    [[nodiscard]] core::Result<void> Change(world::EntityId Entity, const EntityChanges& Changes);
+    [[nodiscard]] core::Result<std::vector<core::Uuid>> Despawn(world::EntityId Root);
+    [[nodiscard]] core::Result<world::EntityId> SaveAsPrefab(world::EntityId Root, const core::PrefabPath& Path);
+
+    [[nodiscard]] core::Result<core::Json> PatchTuning(std::string_view Domain, const core::Json& Patch);
+    [[nodiscard]] core::Result<core::Json> PatchMaterial(std::string_view Path, const core::Json& Fields);
+    [[nodiscard]] u32 ResetMaterials(std::string_view Path);
+
+private:
+    [[nodiscard]] world::World& MutableWorld() const noexcept;
+    [[nodiscard]] UndoStep& RecordStep();
+    [[nodiscard]] core::Result<void> CheckNotHeld(world::EntityId Entity) const;
+    [[nodiscard]] core::Result<void> CheckChanges(world::EntityId Entity, const EntityChanges& Changes) const;
+    [[nodiscard]] core::Result<void> ApplyFields(world::EntityId Entity, const core::Json& Components);
+    void RecordSpawned(UndoStep& Step, world::EntityId Entity);
+    void RecordDestroyed(UndoStep& Step, world::EntityId Entity);
+
+    runtime::Runtime& TargetRuntime;
+    UndoStack& Undo;
+    const EditSource& Source;
+};
+
+}  // namespace plana::agent

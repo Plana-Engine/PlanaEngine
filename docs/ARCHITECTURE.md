@@ -109,7 +109,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | `plana::cli_lib` | Development entry point (`editor` only with `PLANA_BUILD_EDITOR`) | `core`, `platform`, `rhi`, `render`, `audio`, `runtime`, `launch`, `agent`, `editor` |
 
 게임(`games/*`)은 `gameplay`만, 게임 실행 파일은 여기에 `cli_lib`(출시 빌드는 `launch`)를 링크합니다.
-`net`은 아직 없는 모듈입니다(예정 M23).
+`net`은 아직 없는 모듈입니다(예정 Stage 10).
 
 ---
 
@@ -189,7 +189,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   룩을 바꾸면 `scripts/capture/lookdev_capture.py`로 전후를 비교합니다.
 - **에셋** (`plana::asset`): CPU 쪽 로딩만 하고 GPU 업로드는 `render`가 하므로, GPU 없는 서버도 같은 경로로 읽습니다.
 - **디버그 드로우**: 시뮬레이션 모듈은 `render`를 부르지 않고 `world::DebugDrawBuffer`를 채웁니다.
-- **월드 스트리밍** (예정 M26): 그리드 셀 단위 비동기 로드와 HLOD입니다.
+- **월드 스트리밍** (예정 Stage 11): 그리드 셀 단위 비동기 로드와 HLOD입니다.
 
 ### 3.4 `plana::physics`, `plana::anim`, `plana::navigation`, `plana::ai`
 - **물리**: 엔진은 컴포넌트와 요청만 받고, 장르 규칙(언제 래그돌이 되는가)은 게임에 있습니다.
@@ -252,7 +252,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
      `EntityId`는 프로세스 안의 슬롯 번호라 파일·스냅샷·다른 프로세스로 보내지 않습니다.
      새 `Uuid`는 편집이면 OS 난수, 실행 중 생성이면 시드 수열, 프리팹 인스턴스 안이면 루트와 로컬 Uuid의 해시입니다.
   3. 게임플레이는 이름 있는 입력 액션만 읽어, 사람·리플레이·AI·네트워크 입력이 같은 길을 탑니다.
-- **네트워킹** (`plana::net`, 예정 M23): 서버 권위와 클라이언트 예측입니다.
+- **네트워킹** (`plana::net`, 예정 Stage 10): 서버 권위와 클라이언트 예측입니다.
   락스텝 대신 상태 동기화라 플랫폼 간 결정적 물리는 요구하지 않습니다.
 
 ### 3.7 `plana::agent`, `plana::editor`, 도구
@@ -262,7 +262,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **읽는 길**: World는 `world_query`, World 밖 엔진 내부는 `engine_state`, 한 엔티티의 내부는 `entity_inspect`, 측정값은 `perf_inspect`입니다.
   같은 값이 두 도구에 나오지 않게 합니다.
 - **되돌리기**: 사람과 에이전트의 편집이 `agent::UndoStack` 하나에 시간순으로 쌓이고 명령 하나가 한 칸입니다(드래그와 AI 답변 하나는 묶음).
-  편집 명령은 월드를 바꿀 때 되돌리기 기록과 변경 세트에 함께 남겨야 합니다.
+  편집 명령(`EditorCommandKind::Edit`)은 월드 대신 `WorldEditor`만 받고, 드래그 중인지 확인하기, 되돌리기 기록, 변경 세트, 전역 좌표 갱신은 `WorldEditor`가 합니다.
   에이전트는 자기 편집만 되돌립니다.
 - **저장**: 편집은 월드에 바로 적용되고 변경 세트에 쌓이며, `scene_save`는 편집한 필드만 씁니다.
   시뮬레이션이 바꾼 값은 저장하지 않고, 에이전트는 요청받았을 때만 저장합니다.
