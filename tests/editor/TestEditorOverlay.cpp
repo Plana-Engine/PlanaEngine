@@ -199,9 +199,9 @@ TEST_CASE("plana::editor Shortcuts window lists every key from the tables that r
         });
     };
     for (const std::string_view Keys :
-         {"F1",     "F2",     "F3",     "F7",     "F",      "Ctrl+Z",   "Ctrl+Y",       "Ctrl+D",
-          "Delete", "Ctrl+S", "F9",     "F5",     "Alt+P",  "Pause",    "Shift+Escape", "F6",
-          "F8",     "Ctrl+-", "Ctrl+=", "Ctrl+N", "Ctrl+R", "Shift+F1", "Alt+Enter"}) {
+         {"F1",     "F2",       "F3",     "F7",     "F",      "Ctrl+Z", "Ctrl+Y",       "Ctrl+D",
+          "Delete", "Ctrl+S",   "F9",     "F5",     "Alt+P",  "Pause",  "Shift+Escape", "F6",
+          "F8",     "Shift+F8", "Ctrl+-", "Ctrl+=", "Ctrl+N", "Ctrl+R", "Shift+F1",     "Alt+Enter"}) {
         INFO(Keys);
         REQUIRE(HasRow("Editor", Keys));
     }
@@ -295,6 +295,17 @@ TEST_CASE("plana::editor viewport focus: the game takes every key until Shift+F1
         plana::test::PressKey(Engine.GetPlatform(), Key);
         REQUIRE(Engine.StepFrames(2) == 2);
         CHECK(Session.GetPlayState() == plana::editor::EditorPlayState::Playing);
+        CHECK(Session.IsViewportFocused());
+    }
+    for (const plana::editor::EditorPlayState Expected :
+         {plana::editor::EditorPlayState::Paused, plana::editor::EditorPlayState::Playing}) {
+        plana::test::PressKey(
+            Engine.GetPlatform(),
+            plana::platform::KeyCode::F8,
+            {plana::platform::KeyCode::LeftShift}
+        );
+        REQUIRE(Engine.StepFrames(2) == 2);
+        CHECK(Session.GetPlayState() == Expected);
         CHECK(Session.IsViewportFocused());
     }
     plana::test::PressKey(Engine.GetPlatform(), plana::platform::KeyCode::F1, {plana::platform::KeyCode::LeftShift});

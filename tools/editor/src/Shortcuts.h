@@ -70,7 +70,7 @@ struct EditorShortcut {
 // Shortcuts window lists it. Add an Editor key here, never as a bare key check. Only rows marked
 // InTextInput work while a text box has focus, and only rows marked WhileGameHasInput while the game plays with the
 // input: every other key, function keys included, is then the game's.
-inline constexpr std::array<EditorShortcut, 23> EditorShortcuts = {{
+inline constexpr std::array<EditorShortcut, 24> EditorShortcuts = {{
     {.Command = ShortcutCommand::ShowShortcuts,
      .Chord = {.Key = platform::KeyCode::F1},
      .InTextInput = true,
@@ -101,6 +101,10 @@ inline constexpr std::array<EditorShortcut, 23> EditorShortcuts = {{
     {.Command = ShortcutCommand::TogglePause,
      .Chord = {.Key = platform::KeyCode::F8},
      .Action = "Play / pause simulation"},
+    {.Command = ShortcutCommand::TogglePause,
+     .Chord = {.Key = platform::KeyCode::F8, .Shift = true},
+     .WhileGameHasInput = true,
+     .Action = "Play / pause simulation, also while the game has the input"},
     {.Command = ShortcutCommand::StopPlay,
      .Chord = {.Key = platform::KeyCode::Escape, .Shift = true},
      .WhileGameHasInput = true,
