@@ -82,3 +82,25 @@ python scripts/capture/lookdev_capture.py --label samples --presets material_sam
   HDRI의 태양은 너무 작고 밝아 환경광에서 잘라 내므로, 직접광과 그림자는 방향광이 맡습니다.
 - 재질을 더하려면 스크립트의 `MATERIALS`에 출처와 sha256을 한 줄 더합니다.
   재질마다 `content/local/materials/<이름>/README.md`에 출처와 라이선스가 남습니다.
+
+## 도시 골목 레벨
+
+CC0 스캔 모델과 재질로 만든 작은 도시 골목에 툰 캐릭터를 세운 레벨입니다.
+렌더러를 실제 게임에 가까운 화면에서 평가하고, 무엇이 부족한지 고르는 기준 장면으로 씁니다.
+낮(`lookdev_day`)과 밤(`lookdev_night`) 두 씬이 같은 배치를 쓰고 조명만 다릅니다.
+
+```powershell
+# Poly Haven에서 받아(약 330 MB, sha256 확인) 레벨을 만들기: 쿠커 빌드와 Pillow(pip install pillow) 필요
+python scripts/content/fetch_city_alley.py
+# 레벨 열기
+.\build\windows-release\bin\plana.exe --editor --maximized --scene engine://local/scenes/city_alley/lookdev_day.scene.json
+# 모든 Shot_* 카메라를 화면 공간 반사(SSR)까지 켜고 찍기
+python scripts/capture/lookdev_capture.py --label alley --presets day,night --scene-dir engine://local/scenes/city_alley --patch render '{"screen_reflection_quality":"High"}'
+```
+
+- 앰비언트 오클루전, 블룸, 태양 접촉 그림자, `GiVolume`, `ReflectionProbe`, 데칼은 씬에 켜져 있습니다.
+  SSR은 씬이 아니라 World 튜닝 `"render"`의 값이라 찍을 때 `--patch`로 켭니다.
+- 카메라는 `Shot_Wide`(기본, 골목 전체), `Shot_Behind`(캐릭터 뒤 눈높이), `Shot_Medium`(캐릭터 상반신), `Shot_Wall`(벽과 소품), `Shot_Ground`(물웅덩이를 낮게 본 샷)입니다.
+- 건물 벽은 모듈식 파사드 모델을 3 m 칸으로 쌓고, 맞는 CC0 모델이 없는 바닥·전선·차양·간판은 `scripts/content/city_alley_kit.py`가 만듭니다.
+- 배치만 고쳤을 때는 `--scenes-only`로 씬 파일만 다시 씁니다.
+- 모델마다 `content/local/models/<이름>/README.md`에 출처와 라이선스가 남습니다.

@@ -1,0 +1,457 @@
+"""The parts of the city alley level that no CC0 library has in the needed size: ground, puddle water, kerbs, overhead
+cables, awning, sign and the rooms behind the windows. fetch_city_alley.py builds and cooks them.
+
+Everything here is in the engine's axes (+Y up, an entity faces -Z, meters); write_kit() turns it to glTF's.
+"""
+
+import functools
+import json
+import math
+import random
+import struct
+
+HALF_ROAD_M = 2.1
+HALF_ALLEY_M = 2.9
+ALLEY_NEAR_Z = 13.0
+ALLEY_FAR_Z = -14.0
+KERB_HEIGHT_M = 0.12
+WATER_Y = -0.009
+
+ASPHALT_TILE_M = 2.5
+PAVEMENT_TILE_M = 1.6
+
+
+class Part:
+    """One mesh: triangles per material name."""
+
+    def __init__(self):
+        self.primitives = {}
+
+    def quad(self, material, corners, uvs=((0, 0), (1, 0), (1, 1), (0, 1))):
+        """Corners run counter-clockwise seen from the front."""
+        a, b, _, d = corners
+        normal = unit(cross(sub(b, a), sub(d, a)))
+        self.mesh(material, corners, [normal] * 4, uvs, [0, 1, 2, 0, 2, 3])
+
+    def mesh(self, material, positions, normals, uvs, indices):
+        target = self.primitives.setdefault(material, ([], [], [], []))
+        base = len(target[0])
+        target[0].extend(positions)
+        target[1].extend(normals)
+        target[2].extend(uvs)
+        target[3].extend(base + index for index in indices)
+
+    def box(self, material, low, high, uv_per_m=1.0):
+        (x0, y0, z0), (x1, y1, z1) = low, high
+        for corners, axes in (
+            (((x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)), (0, 1)),
+            (((x1, y0, z0), (x0, y0, z0), (x0, y1, z0), (x1, y1, z0)), (0, 1)),
+            (((x1, y0, z1), (x1, y0, z0), (x1, y1, z0), (x1, y1, z1)), (2, 1)),
+            (((x0, y0, z0), (x0, y0, z1), (x0, y1, z1), (x0, y1, z0)), (2, 1)),
+            (((x0, y1, z1), (x1, y1, z1), (x1, y1, z0), (x0, y1, z0)), (0, 2)),
+            (((x0, y0, z0), (x1, y0, z0), (x1, y0, z1), (x0, y0, z1)), (0, 2)),
+        ):
+            uvs = [(corner[axes[0]] * uv_per_m, -corner[axes[1]] * uv_per_m) for corner in corners]
+            self.quad(material, corners, uvs)
+
+    def tube(self, material, points, radius, sides=8):
+        rings, normals, uvs, indices = [], [], [], []
+        for index, point in enumerate(points):
+            before, after = points[max(index - 1, 0)], points[min(index + 1, len(points) - 1)]
+            along = unit(sub(after, before))
+            side = unit(cross(along, (0.0, 1.0, 0.0) if abs(along[1]) < 0.9 else (1.0, 0.0, 0.0)))
+            up = cross(side, along)
+            for step in range(sides + 1):
+                angle = 2.0 * math.pi * step / sides
+                normal = tuple(side[i] * math.cos(angle) + up[i] * math.sin(angle) for i in range(3))
+                rings.append(tuple(point[i] + normal[i] * radius for i in range(3)))
+                normals.append(normal)
+                uvs.append((step / sides, index * 0.5))
+        for index in range(len(points) - 1):
+            for step in range(sides):
+                a = index * (sides + 1) + step
+                b = a + sides + 1
+                indices += [a, b + 1, a + 1, a, b, b + 1]
+        self.mesh(material, rings, normals, uvs, indices)
+
+
+def sub(a, b):
+    return tuple(x - y for x, y in zip(a, b, strict=True))
+
+
+def cross(a, b):
+    return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
+
+
+def unit(a):
+    length = math.sqrt(sum(x * x for x in a)) or 1.0
+    return tuple(x / length for x in a)
+
+
+@functools.cache
+def lattice_value(x, z):
+    return random.Random(x * 73856093 ^ z * 19349663).uniform(-1.0, 1.0)
+
+
+def noise(x, z):
+    """Smooth value noise in -1..1 with one lattice point per unit."""
+    x0, z0 = math.floor(x), math.floor(z)
+    fx, fz = x - x0, z - z0
+    fx, fz = fx * fx * (3 - 2 * fx), fz * fz * (3 - 2 * fz)
+    near = lattice_value(x0, z0) * (1 - fx) + lattice_value(x0 + 1, z0) * fx
+    far = lattice_value(x0, z0 + 1) * (1 - fx) + lattice_value(x0 + 1, z0 + 1) * fx
+    return near * (1 - fz) + far * fz
+
+
+def road_height(x, z):
+    """Worn asphalt: a shallow gutter along the middle and dents, level with the cross streets at both ends."""
+    fade = min(1.0, (ALLEY_NEAR_Z - z) / 2.0, (z - ALLEY_FAR_Z) / 2.0)
+    gutter = 0.018 * (abs(x) / HALF_ROAD_M) - 0.008
+    dents = 0.016 * noise(x * 0.75 + 3.0, z * 0.6) + 0.004 * noise(x * 3.1, z * 3.1)
+    return max(fade, 0.0) * (gutter + dents)
+
+
+def road():
+    part = Part()
+    step = 0.1
+    columns = round(2 * HALF_ROAD_M / step)
+    rows = round((ALLEY_NEAR_Z - ALLEY_FAR_Z) / step)
+    positions, normals, uvs, indices = [], [], [], []
+    for row in range(rows + 1):
+        z = ALLEY_FAR_Z + row * step
+        for column in range(columns + 1):
+            x = -HALF_ROAD_M + column * step
+            positions.append((x, road_height(x, z), z))
+            slope_x = (road_height(x + 0.05, z) - road_height(x - 0.05, z)) / 0.1
+            slope_z = (road_height(x, z + 0.05) - road_height(x, z - 0.05)) / 0.1
+            normals.append(unit((-slope_x, 1.0, -slope_z)))
+            uvs.append((x / ASPHALT_TILE_M, z / ASPHALT_TILE_M))
+    for row in range(rows):
+        for column in range(columns):
+            a = row * (columns + 1) + column
+            b = a + columns + 1
+            indices += [a, b, b + 1, a, b + 1, a + 1]
+    part.mesh("asphalt", positions, normals, uvs, indices)
+    return part
+
+
+def flat(part, material, low, high, y, tile_m):
+    (x0, z0), (x1, z1) = low, high
+    corners = ((x0, y, z1), (x1, y, z1), (x1, y, z0), (x0, y, z0))
+    part.quad(material, corners, [(x / tile_m, z / tile_m) for x, _, z in corners])
+
+
+def cross_streets():
+    part = Part()
+    for low, high in ((-21.0, ALLEY_FAR_Z), (ALLEY_NEAR_Z, 20.0)):
+        flat(part, "asphalt", (-14.0, low), (14.0, high), 0.0, ASPHALT_TILE_M)
+    for low, high, kerb in ((-23.0, -21.0, -21.0), (20.0, 22.0, 20.0)):
+        flat(part, "pavement", (-14.0, low), (14.0, high), KERB_HEIGHT_M, PAVEMENT_TILE_M)
+        part.box("concrete", (-14.0, -0.05, kerb - 0.08), (14.0, KERB_HEIGHT_M + 0.004, kerb + 0.08), 0.6)
+    return part
+
+
+def sidewalks():
+    part = Part()
+    for side in (-1, 1):
+        x0, x1 = sorted((side * HALF_ROAD_M, side * (HALF_ALLEY_M + 0.4)))
+        flat(part, "pavement", (x0, ALLEY_FAR_Z), (x1, ALLEY_NEAR_Z), KERB_HEIGHT_M, PAVEMENT_TILE_M)
+        kerb0, kerb1 = sorted((side * HALF_ROAD_M, side * (HALF_ROAD_M + 0.14)))
+        z = ALLEY_FAR_Z
+        while z < ALLEY_NEAR_Z - 0.01:
+            part.box("concrete", (kerb0, -0.08, z + 0.006), (kerb1, KERB_HEIGHT_M + 0.006, z + 0.894), 0.6)
+            z += 0.9
+    return part
+
+
+def water():
+    """One level surface: puddles are where the road dips below it."""
+    part = Part()
+    flat(part, "water", (-HALF_ROAD_M, ALLEY_FAR_Z + 1.0), (HALF_ROAD_M, ALLEY_NEAR_Z - 1.0), WATER_Y, 1.0)
+    return part
+
+
+def cables():
+    part = Part()
+    rng = random.Random(7)
+    for z0, z1, y0, y1, radius in (
+        (7.5, 6.2, 6.4, 6.9, 0.012),
+        (6.9, 6.3, 6.7, 6.8, 0.009),
+        (1.0, 2.6, 7.2, 6.1, 0.011),
+        (-3.8, -3.1, 6.3, 6.6, 0.012),
+        (-4.1, -3.2, 6.5, 6.7, 0.008),
+        (-9.0, -10.2, 6.9, 6.2, 0.012),
+    ):
+        sag = rng.uniform(0.25, 0.6)
+        points = []
+        for step in range(25):
+            t = step / 24
+            points.append(
+                (
+                    -HALF_ALLEY_M + 2 * HALF_ALLEY_M * t,
+                    y0 + (y1 - y0) * t - sag * 4 * t * (1 - t),
+                    z0 + (z1 - z0) * t,
+                )
+            )
+        part.tube("rubber", points, radius)
+    for y, z_step, radius in ((3.42, 2.4, 0.014), (3.36, 3.1, 0.01)):  # Stapled along the right-hand wall.
+        points = []
+        for step in range(109):
+            z = ALLEY_FAR_Z + step * 0.25
+            points.append((HALF_ALLEY_M - 0.05, y - 0.05 * abs(math.sin(math.pi * z / z_step)), z))
+        part.tube("rubber", points, radius)
+    return part
+
+
+def awning():
+    """2.6 m wide, 1.1 m deep; its back edge is the entity's origin height, on the wall behind it."""
+    part = Part()
+    half, depth, drop = 1.3, 1.1, 0.55
+    columns = 26
+    for sheet in range(2):  # Upper side, then underside.
+        positions, normals, uvs, indices = [], [], [], []
+        for row in range(9):
+            t = row / 8
+            for column in range(columns + 1):
+                x = -half + 2 * half * column / columns
+                sag = 0.03 * math.sin(math.pi * t) * (1 + 0.6 * math.cos(6 * math.pi * column / columns))
+                positions.append((x, -drop * t - sag - 0.004 * sheet, -depth * t))
+                up = unit((0.0, depth, -drop))
+                normals.append(up if sheet == 0 else tuple(-value for value in up))
+                uvs.append((column / columns * 8, t))
+        for row in range(8):
+            for column in range(columns):
+                a = row * (columns + 1) + column
+                b = a + columns + 1
+                quad = [a, a + 1, b + 1, a, b + 1, b]
+                indices += quad if sheet == 0 else quad[::-1]
+        part.mesh("awning_cloth", positions, normals, uvs, indices)
+    front = -depth
+    corners = ((half, -drop - 0.2, front), (-half, -drop - 0.2, front), (-half, -drop, front), (half, -drop, front))
+    part.quad("awning_cloth", corners, ((8, 0.2), (0, 0.2), (0, 0), (8, 0)))
+    part.quad("awning_cloth", corners[1::-1] + corners[:1:-1], ((0, 0.2), (8, 0.2), (8, 0), (0, 0)))
+    for x in (-half + 0.03, half - 0.03):
+        part.tube("steel", [(x, -0.03, 0.0), (x, -drop - 0.03, -depth + 0.02)], 0.014)
+        part.tube("steel", [(x, -0.75, 0.0), (x, -drop - 0.04, -depth + 0.04)], 0.011)
+    part.tube("steel", [(-half, -drop - 0.02, -depth + 0.02), (half, -drop - 0.02, -depth + 0.02)], 0.014)
+    return part
+
+
+def sign_board(face):
+    """A blade sign on two brackets, 0.9 m tall; seen from both sides along the alley. The wall is at +Z."""
+    part = Part()
+    part.box("sign_case", (-0.06, 0.0, -0.72), (0.06, 0.9, -0.12), 1.0)
+    for y in (0.15, 0.75):
+        part.box("steel", (-0.015, y - 0.015, -0.12), (0.015, y + 0.015, 0.02), 1.0)
+    for x in (-0.065, 0.065):
+        side = 1 if x > 0 else -1
+        z0, z1 = (-0.15, -0.69) if side > 0 else (-0.69, -0.15)
+        part.quad(face, ((x, 0.03, z0), (x, 0.03, z1), (x, 0.87, z1), (x, 0.87, z0)), ((0, 1), (1, 1), (1, 0), (0, 0)))
+    return part
+
+
+def lamp_arm():
+    """Wall plate and bent pipe that hold the street lamp 1.1 m off the wall behind the entity."""
+    part = Part()
+    part.box("steel", (-0.07, -0.16, -0.02), (0.07, 0.16, 0.02), 1.0)
+    points = [(0.0, 0.0, 0.0), (0.0, 0.05, -0.2)]
+    points += [(0.0, 0.05 + 0.25 * math.sin(t / 8 * math.pi / 2), -0.2 - 0.9 * t / 8) for t in range(1, 9)]
+    part.tube("steel", points, 0.024, 12)
+    return part
+
+
+def room(material):
+    """The back wall of a room seen through a window: 2.6 m wide, 2.6 m tall, facing -Z."""
+    part = Part()
+    part.quad(
+        material,
+        ((1.3, 0.0, 0.0), (-1.3, 0.0, 0.0), (-1.3, 2.6, 0.0), (1.3, 2.6, 0.0)),
+        ((0, 1), (1, 1), (1, 0), (0, 0)),
+    )
+    return part
+
+
+PARTS = {
+    "road": road,
+    "cross_streets": cross_streets,
+    "sidewalks": sidewalks,
+    "water": water,
+    "cables": cables,
+    "awning": awning,
+    "sign_board": lambda: sign_board("sign_face"),
+    "sign_board_lit": lambda: sign_board("sign_face_lit"),
+    "lamp_arm": lamp_arm,
+    "room_dark": lambda: room("room_dark"),
+    "room_warm": lambda: room("room_warm"),
+    "room_cool": lambda: room("room_cool"),
+}
+PART_NAMES = tuple(PARTS)
+
+
+def draw_room(path):
+    """Curtains, a lit wall and a shelf, as a camera outside sees them through a window."""
+    from PIL import Image, ImageDraw, ImageFilter  # noqa: PLC0415  (only this step needs Pillow)
+
+    size = 512
+    image = Image.new("RGB", (size, size))
+    pixels = image.load()
+    for y in range(size):
+        for x in range(size):
+            glow = math.exp(-(((x - 300) / 210) ** 2) - ((y - 130) / 190) ** 2)
+            value = 0.25 + 0.75 * glow
+            pixels[x, y] = tuple(round(channel * value) for channel in (235, 215, 185))
+    draw = ImageDraw.Draw(image)
+    draw.rectangle((330, 215, 470, 222), fill=(60, 45, 35))
+    rng = random.Random(3)
+    x = 336
+    while x < 460:
+        width = rng.randint(6, 14)
+        color = rng.choice(((90, 50, 40), (50, 60, 80), (110, 95, 70), (40, 60, 45)))
+        draw.rectangle((x, 215 - rng.randint(28, 48), x + width, 215), fill=color)
+        x += width + 1
+    draw.rectangle((0, 400, size, size), fill=(70, 52, 40))
+    draw.rounded_rectangle((90, 330, 290, 430), 18, fill=(74, 60, 58))
+    image = image.filter(ImageFilter.GaussianBlur(2.5))
+    pixels = image.load()
+    for y in range(size):
+        for x in range(size):
+            edge = min(x, size - 1 - x)
+            if edge < 118 + 6 * math.sin(y / 90):
+                fold = 0.62 + 0.3 * math.sin(edge / 5.2) + 0.08 * math.sin(edge / 2.1)
+                shade = fold * (0.55 + 0.45 * edge / 118)
+                pixels[x, y] = tuple(round(channel * shade) for channel in (205, 190, 165))
+    image.save(path)
+
+
+def draw_sign(path):
+    from PIL import Image, ImageDraw  # noqa: PLC0415
+
+    image = Image.new("RGB", (256, 384), (225, 60, 95))
+    draw = ImageDraw.Draw(image)
+    draw.rounded_rectangle((14, 14, 241, 369), 20, outline=(255, 235, 225), width=8)
+    draw.rounded_rectangle((70, 150, 170, 270), 14, fill=(255, 240, 225))  # A coffee cup.
+    draw.ellipse((150, 170, 205, 235), outline=(255, 240, 225), width=12)
+    draw.rounded_rectangle((55, 286, 190, 298), 6, fill=(255, 240, 225))
+    for x in (90, 120, 150):
+        draw.line([(x + 8 * math.sin(y / 9), y) for y in range(80, 138, 2)], fill=(255, 240, 225), width=7)
+    image.save(path)
+
+
+def draw_awning(path):
+    from PIL import Image, ImageDraw  # noqa: PLC0415
+
+    image = Image.new("RGB", (256, 256), (176, 164, 140))
+    ImageDraw.Draw(image).rectangle((0, 0, 127, 255), fill=(38, 74, 62))
+    pixels = image.load()
+    rng = random.Random(5)
+    for y in range(256):
+        for x in range(256):
+            stain = 0.86 + 0.1 * noise(x / 40, y / 23) + rng.uniform(-0.04, 0.04)
+            pixels[x, y] = tuple(min(255, round(channel * stain)) for channel in pixels[x, y])
+    image.save(path)
+
+
+def plain(color, roughness, metallic=0.0):
+    return {
+        "pbrMetallicRoughness": {
+            "baseColorFactor": [*color, 1.0],
+            "metallicFactor": metallic,
+            "roughnessFactor": roughness,
+        }
+    }
+
+
+def write_kit(directory, texture_sets):
+    """texture_sets maps "asphalt", "pavement" and "concrete" to the file names of their three maps."""
+    draw_room(directory / "room.png")
+    draw_sign(directory / "sign.png")
+    draw_awning(directory / "awning.png")
+    images, materials = [], {}
+
+    def texture(uri):
+        if uri not in images:
+            images.append(uri)
+        return {"index": images.index(uri)}
+
+    def textured(uri, tint, roughness, emissive=None):
+        material = plain(tint, roughness)
+        material["pbrMetallicRoughness"]["baseColorTexture"] = texture(uri)
+        if emissive:
+            material["emissiveTexture"] = texture(uri)
+            material["emissiveFactor"] = list(emissive[0])
+            material["extensions"] = {"KHR_materials_emissive_strength": {"emissiveStrength": emissive[1]}}
+        return material
+
+    for name, (base_color, normal, orm) in texture_sets.items():
+        materials[name] = {
+            "pbrMetallicRoughness": {
+                "baseColorTexture": texture(base_color),
+                "metallicRoughnessTexture": texture(orm),
+            },
+            "normalTexture": texture(normal),
+            "occlusionTexture": texture(orm),
+        }
+    materials["water"] = plain((0.012, 0.012, 0.01), 0.03)
+    materials["rubber"] = plain((0.015, 0.015, 0.016), 0.55)
+    materials["steel"] = plain((0.09, 0.09, 0.1), 0.45, 1.0)
+    materials["sign_case"] = plain((0.03, 0.03, 0.035), 0.4)
+    materials["sign_face"] = textured("sign.png", (0.8, 0.8, 0.8), 0.3)
+    materials["sign_face_lit"] = textured("sign.png", (0.8, 0.8, 0.8), 0.3, ((1.0, 1.0, 1.0), 2.5))
+    materials["awning_cloth"] = textured("awning.png", (1.0, 1.0, 1.0), 0.9)
+    materials["room_dark"] = textured("room.png", (0.12, 0.12, 0.12), 0.9)
+    materials["room_warm"] = textured("room.png", (0.35, 0.35, 0.35), 0.9, ((1.0, 0.72, 0.42), 1.1))
+    materials["room_cool"] = textured("room.png", (0.35, 0.35, 0.35), 0.9, ((0.75, 0.9, 1.0), 0.8))
+
+    names = list(materials)
+    data = bytearray()
+    views, accessors, meshes, nodes = [], [], [], []
+
+    def accessor(values, layout, component, kind, bounds=False):
+        view = {"buffer": 0, "byteOffset": len(data), "byteLength": len(values) * struct.calcsize(layout)}
+        for value in values:
+            data.extend(struct.pack(layout, *value))
+        views.append(view)
+        entry = {"bufferView": len(views) - 1, "componentType": component, "count": len(values), "type": kind}
+        if bounds:
+            entry["min"] = [min(value[i] for value in values) for i in range(3)]
+            entry["max"] = [max(value[i] for value in values) for i in range(3)]
+        accessors.append(entry)
+        return len(accessors) - 1
+
+    for name, build in PARTS.items():
+        primitives = []
+        for material, (positions, normals, uvs, indices) in build().primitives.items():
+            attributes = {
+                "POSITION": accessor([(-x, y, -z) for x, y, z in positions], "<3f", 5126, "VEC3", bounds=True),
+                "NORMAL": accessor([(-x, y, -z) for x, y, z in normals], "<3f", 5126, "VEC3"),
+                "TEXCOORD_0": accessor(uvs, "<2f", 5126, "VEC2"),
+            }
+            primitives.append(
+                {
+                    "attributes": attributes,
+                    "indices": accessor([(index,) for index in indices], "<I", 5125, "SCALAR"),
+                    "material": names.index(material),
+                }
+            )
+        nodes.append({"name": name, "mesh": len(meshes)})
+        meshes.append({"name": name, "primitives": primitives})
+
+    (directory / "city_alley_kit.bin").write_bytes(data)
+    gltf = {
+        "asset": {"version": "2.0", "generator": "city_alley_kit.py"},
+        "extensionsUsed": ["KHR_materials_emissive_strength"],
+        "scene": 0,
+        "scenes": [{"nodes": list(range(len(nodes)))}],
+        "nodes": nodes,
+        "meshes": meshes,
+        "materials": [{"name": name, **materials[name]} for name in names],
+        "textures": [{"source": index, "sampler": 0} for index in range(len(images))],
+        "samplers": [{"wrapS": 10497, "wrapT": 10497}],
+        "images": [{"uri": uri} for uri in images],
+        "accessors": accessors,
+        "bufferViews": views,
+        "buffers": [{"uri": "city_alley_kit.bin", "byteLength": len(data)}],
+    }
+    path = directory / "city_alley_kit.gltf"
+    path.write_text(json.dumps(gltf, indent=1) + "\n", encoding="utf-8", newline="\n")
+    return path

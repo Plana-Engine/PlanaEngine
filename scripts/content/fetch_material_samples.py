@@ -17,104 +17,41 @@ Every sky comes from Poly Haven, also CC0 1.0.
 """
 
 import argparse
-import hashlib
 import json
 import math
 import os
 import pathlib
-import shutil
 import struct
-import subprocess
 import sys
-import urllib.request
-import zipfile
 from dataclasses import dataclass, field
 
 sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "check"))
+from cc0_assets import (  # noqa: E402
+    LOCAL_CONTENT,
+    AmbientCg,
+    PolyHaven,
+    PolyHavenSky,
+    cook,
+    default_cooker,
+    download_all,
+    look_rotation,
+    write_maps,
+    write_readme,
+)
 from downloads_directory import downloads_directory  # noqa: E402
 from format_json import write_canonical  # noqa: E402
 
-ROOT = pathlib.Path(__file__).resolve().parent.parent.parent
 DOWNLOADS = downloads_directory() / "material_samples"
-MATERIALS_DIRECTORY = ROOT / "content" / "local" / "materials"
-SKIES_DIRECTORY = ROOT / "content" / "local" / "skies"
-SCENE_PATH = ROOT / "content" / "local" / "scenes" / "material_samples" / "material_samples.scene.json"
+MATERIALS_DIRECTORY = LOCAL_CONTENT / "materials"
+SKIES_DIRECTORY = LOCAL_CONTENT / "skies"
+SCENE_PATH = LOCAL_CONTENT / "scenes" / "material_samples" / "material_samples.scene.json"
 
 SHADER_BALL = pathlib.Path(__file__).with_name("shader_ball") / "shader_ball.gltf"
 COLUMNS = 8
 COLUMN_SPACING = 1.0
 ROW_SPACING = 1.5
 ROW_STEP_HEIGHT = 0.78
-
-
-@dataclass(frozen=True)
-class PolyHaven:
-    """Base color, OpenGL normal and "arm" (occlusion, roughness, metallic: glTF's channel order) as JPGs."""
-
-    asset: str
-    sha256: tuple[str, str, str]
-    base_color_suffix: str = "diff"
-
-    def page(self):
-        return f"https://polyhaven.com/a/{self.asset}"
-
-    def downloads(self):
-        names = [f"{self.asset}_{suffix}_2k.jpg" for suffix in (self.base_color_suffix, "nor_gl", "arm")]
-        base = f"https://dl.polyhaven.org/file/ph-assets/Textures/jpg/2k/{self.asset}"
-        return [(name, f"{base}/{name}", sha256) for name, sha256 in zip(names, self.sha256, strict=True)]
-
-    def write_maps(self, directory):
-        for (name, _, _), target in zip(self.downloads(), ("base_color.jpg", "normal.jpg", "orm.jpg"), strict=True):
-            shutil.copyfile(DOWNLOADS / name, directory / target)
-        return "orm.jpg"
-
-
-@dataclass(frozen=True)
-class AmbientCg:
-    """One zip with a file per channel; roughness and metalness are packed here into glTF's channel order."""
-
-    asset: str
-    sha256: str
-
-    def page(self):
-        return f"https://ambientcg.com/a/{self.asset}"
-
-    def downloads(self):
-        name = f"{self.asset}_2K-JPG.zip"
-        return [(name, f"https://ambientcg.com/get?file={name}", self.sha256)]
-
-    def write_maps(self, directory):
-        from PIL import Image  # noqa: PLC0415  (only this step needs Pillow)
-
-        stem = f"{self.asset}_2K-JPG"
-        with zipfile.ZipFile(DOWNLOADS / f"{stem}.zip") as archive:
-            (directory / "base_color.jpg").write_bytes(archive.read(f"{stem}_Color.jpg"))
-            (directory / "normal.jpg").write_bytes(archive.read(f"{stem}_NormalGL.jpg"))
-            with archive.open(f"{stem}_Roughness.jpg") as handle:
-                roughness = Image.open(handle).convert("L")
-            metallic = Image.new("L", roughness.size, 0)
-            if f"{stem}_Metalness.jpg" in archive.namelist():
-                with archive.open(f"{stem}_Metalness.jpg") as handle:
-                    metallic = Image.open(handle).convert("L")
-        occlusion = Image.new("L", roughness.size, 255)
-        Image.merge("RGB", (occlusion, roughness, metallic)).save(directory / "orm.png")
-        return "orm.png"
-
-
-@dataclass(frozen=True)
-class PolyHavenSky:
-    """An equirectangular 4K Radiance .hdr."""
-
-    asset: str
-    sha256: str
-
-    def page(self):
-        return f"https://polyhaven.com/a/{self.asset}"
-
-    def downloads(self):
-        name = f"{self.asset}_4k.hdr"
-        return [(name, f"https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/4k/{name}", self.sha256)]
 
 
 @dataclass(frozen=True)
@@ -196,23 +133,6 @@ STUDIO_SKY = PolyHavenSky("studio_small_09", "71a876b4315e691cc095e7340228dc9bc4
 OUTDOOR_EV100 = 14.0
 
 
-def sha256_of(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
-def download(name, url, sha256):
-    path = DOWNLOADS / name
-    if path.is_file() and sha256_of(path) == sha256:
-        return
-    print(f"[fetch_material_samples] downloading {url}")
-    request = urllib.request.Request(url, headers={"User-Agent": "asset-fetch/1.0"})
-    with urllib.request.urlopen(request, timeout=120) as response:
-        path.write_bytes(response.read())
-    if sha256_of(path) != sha256:
-        path.unlink()
-        sys.exit(f"{url} no longer has the pinned sha256: look at the new file, then update this script")
-
-
 def write_gltf(material, directory, orm_file):
     """Apply the sample to the Blender Manual mesh, tiling its original UV islands together."""
     gltf = json.loads(SHADER_BALL.read_text(encoding="utf-8"))
@@ -254,37 +174,6 @@ def write_gltf(material, directory, orm_file):
     return path
 
 
-def write_readme(name, source, directory):
-    directory.mkdir(parents=True, exist_ok=True)
-    files = "\n".join(f"- {url} (sha256 {sha256})" for _, url, sha256 in source.downloads())
-    (directory / "README.md").write_text(
-        f"# {name}\n\n"
-        f"Source: {source.page()}\n\n"
-        f"License: CC0 1.0 (https://creativecommons.org/publicdomain/zero/1.0/)\n\n"
-        f"Downloaded by fetch_material_samples.py from:\n\n{files}\n",
-        encoding="utf-8",
-        newline="\n",
-    )
-
-
-def default_cooker():
-    name = "plana_cooker.exe" if os.name == "nt" else "plana_cooker"
-    for preset in ("windows-release", "windows-debug", "headless-release", "headless-debug"):
-        path = ROOT / "build" / preset / "bin" / name
-        if path.is_file():
-            return path
-    sys.exit("plana_cooker not found: build first or pass --cooker")
-
-
-def cook(cooker, source, logical_key, *options):
-    subprocess.run(
-        [cooker, "--input", source, "--output", ROOT / "content" / "cooked", "--prefix", logical_key, "--json"]
-        + list(options),
-        check=True,
-        stdout=subprocess.DEVNULL,
-    )
-
-
 def box(name, position, scale, tint):
     return {
         "name": name,
@@ -298,8 +187,6 @@ def box(name, position, scale, tint):
 
 def shot(name, position, target, fov_y_deg, is_active=False):
     offset = [t - p for t, p in zip(target, position, strict=True)]
-    pitch = math.degrees(math.atan2(offset[1], math.hypot(offset[0], offset[2])))
-    yaw = math.degrees(math.atan2(-offset[0], -offset[2]))
     # Every part that changes the picture is there to adjust in the Editor; at f/64 nothing is out of focus.
     components = {
         "Camera": {} if is_active else {"is_active": False},
@@ -307,7 +194,7 @@ def shot(name, position, target, fov_y_deg, is_active=False):
         "Exposure": {"ev100": OUTDOOR_EV100},
         "PostProcess": {"ao_enabled": True, "bloom_enabled": True, "bloom_intensity": 0.05},
         "Projection": {"far_plane_m": 300.0, "fov_y_deg": fov_y_deg, "near_plane_m": 0.05},
-        "Transform": {"position": position, "rotation": [round(pitch, 4), round(yaw, 4), 0.0]},
+        "Transform": {"position": position, "rotation": look_rotation(position, target)},
     }
     if is_active:
         components["FreeFlyCamera"] = {}
@@ -397,17 +284,14 @@ def main():
     args = parser.parse_args()
     cooker = args.cooker or default_cooker()
 
-    DOWNLOADS.mkdir(parents=True, exist_ok=True)
     skies = [OUTDOOR_SKY, STUDIO_SKY]
-    for source in [material.source for material in MATERIALS] + skies:
-        for name, url, sha256 in source.downloads():
-            download(name, url, sha256)
+    download_all([material.source for material in MATERIALS] + skies, DOWNLOADS)
 
     for material in MATERIALS:
         print(f"[fetch_material_samples] building {material.name}")
         directory = MATERIALS_DIRECTORY / material.name
         write_readme(material.name, material.source, directory)
-        gltf_path = write_gltf(material, directory, material.source.write_maps(directory))
+        gltf_path = write_gltf(material, directory, write_maps(material.source, DOWNLOADS, directory))
         cook(cooker, gltf_path, f"engine://materials/{material.name}", "--compress-textures")
     for sky in skies:
         print(f"[fetch_material_samples] cooking {sky.asset}")

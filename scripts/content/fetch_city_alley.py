@@ -1,0 +1,760 @@
+#!/usr/bin/env python3
+"""Downloads CC0 scanned models and materials (2K) and builds the city alley level, by day and by night, from them
+(docs/LOOKDEV.md).
+
+    python scripts/content/fetch_city_alley.py  # needs a built plana_cooker and Pillow (pip install pillow)
+    python scripts/content/fetch_city_alley.py --scenes-only  # after a layout edit: writes only the two scenes
+    python scripts/capture/lookdev_capture.py --label alley --presets day,night \\
+        --scene-dir engine://local/scenes/city_alley
+
+Output, all of it gitignored (AGENTS.md rule `local-only-content`):
+  downloads/city_alley/              the downloaded files, checked against their sha256 and reused
+  content/local/models/<asset>/      README.md and glTF of one model, and city_alley_kit/ (city_alley_kit.py)
+  content/local/skies/<name>/        README.md of the sky
+  content/local/textures/city_alley/ the damp stain decal
+  content/cooked/                    keys engine://models/<asset>, engine://skies/<name> and engine://textures/city_alley/<name>
+  content/local/scenes/city_alley/   lookdev_day.scene.json, lookdev_night.scene.json
+
+Every asset comes from Poly Haven, which publishes under CC0 1.0. city_alley_models.json pins the models' files.
+"""
+
+import argparse
+import json
+import math
+import os
+import pathlib
+import random
+import sys
+
+sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "check"))
+import city_alley_kit as kit  # noqa: E402
+from cc0_assets import (  # noqa: E402
+    LOCAL_CONTENT,
+    PolyHaven,
+    PolyHavenModel,
+    cook,
+    default_cooker,
+    download_all,
+    look_rotation,
+    write_maps,
+    write_readme,
+)
+from downloads_directory import downloads_directory  # noqa: E402
+from fetch_material_samples import MATERIALS, OUTDOOR_SKY  # noqa: E402
+from format_json import write_canonical  # noqa: E402
+
+DOWNLOADS = downloads_directory() / "city_alley"
+MODELS_DIRECTORY = LOCAL_CONTENT / "models"
+SCENES_DIRECTORY = LOCAL_CONTENT / "scenes" / "city_alley"
+STAIN_PATH = LOCAL_CONTENT / "textures" / "city_alley" / "damp_stain.png"
+
+MODELS = {
+    asset: PolyHavenModel(asset, files)
+    for asset, files in json.loads(
+        pathlib.Path(__file__).with_name("city_alley_models.json").read_text(encoding="utf-8")
+    ).items()
+}
+# fmt: off
+GROUND_MATERIALS = {
+    "asphalt": PolyHaven("asphalt_02", (
+        "28f5ba8690553f192c0e5e1a5ff40f34765b4b93f4cc7059b1a3e9c795b6c28c",
+        "ffe49db71a0fd34c1e259625df66a302a237597d6ef655307987ec4e45bc6f21",
+        "ed70e88640e4ed51cf1c3e57cb20db26983599b20b867c2526439e3a2c849fea")),
+    "pavement": PolyHaven("concrete_pavement", (
+        "e5a1cecfe7765cc0b24a6ab0abf492bd21c9e7af64e97fc46ef6021d0645fbd3",
+        "72def937e418ccc9d7736c9b1f51ae22a127fa2a53a54f4d1fe4d3cf828b781c",
+        "1ee3ab8013a6204c739b40ef9b87ccfdff32711525bccf94ee9b3c171aa731f6")),
+    "concrete": next(material.source for material in MATERIALS if material.name == "concrete"),
+}
+# fmt: on
+
+# glTF cannot say what these materials need: Poly Haven ships cut-out masks as separate files, and its previews show
+# glass opaque and lamps unlit. "cutout" is (base color, mask), "glass" an opacity, "glow" how bright a lamp looks: the
+# renderer adds emission after the exposure, so 1 is display white at every exposure.
+MATERIAL_EDITS = {
+    "exterior_aircon_unit": {
+        "exterior_aircon_unit_02": {"cutout": ("02_diff_2k.jpg", "01_opacity_2k.png")},
+        "exterior_aircon_unit_rusted_02": {"cutout": ("rusted_02_diff_2k.jpg", "rusted_02_opacity_2k.png")},
+    },
+    "plastic_crate_02": {"plastic_crate_02": {"cutout": ("diff_2k.jpg", "alpha_2k.png")}},
+    "potted_plant_02": {"potted_plant_02_leaves": {"cutout": ("leaves_diff_2k.jpg", "leaves_alpha_2k.png")}},
+    "weed_plant_02": {"weed_plant_02": {"cutout": ("diff_2k.jpg", "alpha_2k.png")}},
+    "nettle_plant": {"nettle_plant": {"cutout": ("diff_2k.jpg", "alpha_2k.png")}},
+    "modular_urban_apartments_facade": {"modular_urban_apartments_facade_glass": {"glass": 0.35}},
+    "modular_factory_facade": {"modular_factory_facade_windows_glass": {"glass": 0.35}},
+    "security_camera_01": {"security_camera_01_glass": {"glass": 0.3}},
+    "industrial_wall_lamp": {
+        "industrial_wall_lamp": {"glow": 5.0},
+        "industrial_wall_lamp_glass": {"glass": 0.25},
+    },
+    "security_light": {"security_light_bulb": {"glow": 8.0}, "security_light_glass": {"glass": 0.3}},
+}
+
+
+def gltf_path(asset):
+    return DOWNLOADS / asset / f"{asset}_2k.gltf"
+
+
+def write_model(asset, directory):
+    """Copy the downloaded glTF beside its README, with MATERIAL_EDITS applied."""
+    from PIL import Image  # noqa: PLC0415  (only this step needs Pillow)
+
+    for name, _, _ in MODELS[asset].downloads():
+        target = directory / pathlib.PurePosixPath(name).relative_to(asset)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes((DOWNLOADS / name).read_bytes())
+    gltf = json.loads(gltf_path(asset).read_text(encoding="utf-8"))
+    for material in gltf["materials"]:
+        edit = MATERIAL_EDITS.get(asset, {}).get(material["name"], {})
+        surface = material["pbrMetallicRoughness"]
+        if "cutout" in edit:
+            color, mask = (directory / "textures" / f"{asset}_{suffix}" for suffix in edit["cutout"])
+            image = Image.open(color).convert("RGB")
+            image.putalpha(Image.open(mask).convert("L").resize(image.size))
+            uri = f"textures/{material['name']}_cutout.png"
+            image.save(directory / uri)
+            gltf["images"].append({"uri": uri})
+            gltf["textures"].append({"source": len(gltf["images"]) - 1})
+            surface["baseColorTexture"] = {"index": len(gltf["textures"]) - 1}
+            material.update({"alphaMode": "MASK", "alphaCutoff": 0.4, "doubleSided": True})
+        if "glass" in edit:
+            surface["baseColorFactor"] = [*surface.get("baseColorFactor", [1.0, 1.0, 1.0])[:3], edit["glass"]]
+            material["alphaMode"] = "BLEND"
+        if "glow" in edit:
+            material.setdefault("emissiveFactor", [1.0, 0.8, 0.55])
+            material["extensions"] = {"KHR_materials_emissive_strength": {"emissiveStrength": edit["glow"]}}
+            gltf["extensionsUsed"] = sorted({*gltf.get("extensionsUsed", []), *material["extensions"]})
+    path = directory / f"{asset}.gltf"
+    path.write_text(json.dumps(gltf, indent=1) + "\n", encoding="utf-8", newline="\n")
+    return path
+
+
+def draw_stain(path):
+    """A soft-edged blotch: white, with the coverage in alpha."""
+    from PIL import Image  # noqa: PLC0415
+
+    size = 256
+    image = Image.new("RGBA", (size, size))
+    pixels = image.load()
+    for y in range(size):
+        for x in range(size):
+            u, v = x / size * 2 - 1, y / size * 2 - 1
+            edge = 0.72 + 0.16 * kit.noise(u * 2.5 + 9, v * 2.5) + 0.07 * kit.noise(u * 9, v * 9)
+            coverage = min(1.0, max(0.0, (edge - math.hypot(u, v)) / 0.2))
+            pixels[x, y] = (255, 255, 255, round(255 * coverage))
+    path.parent.mkdir(parents=True, exist_ok=True)
+    image.save(path)
+
+
+def rotation_matrix(pitch, yaw, roll):
+    """Columns are the turned axes; the engine applies yaw, then pitch, then roll."""
+    p, y, r = (math.radians(angle) for angle in (pitch, yaw, roll))
+    turn_y = ((math.cos(y), 0, math.sin(y)), (0, 1, 0), (-math.sin(y), 0, math.cos(y)))
+    turn_x = ((1, 0, 0), (0, math.cos(p), -math.sin(p)), (0, math.sin(p), math.cos(p)))
+    turn_z = ((math.cos(r), -math.sin(r), 0), (math.sin(r), math.cos(r), 0), (0, 0, 1))
+    return multiply(multiply(turn_y, turn_x), turn_z)
+
+
+def multiply(a, b):
+    return tuple(tuple(sum(a[i][k] * b[k][j] for k in range(3)) for j in range(3)) for i in range(3))
+
+
+def transform(matrix, point):
+    return [sum(matrix[i][k] * point[k] for k in range(3)) for i in range(3)]
+
+
+def euler_degrees(matrix):
+    pitch = math.asin(max(-1.0, min(1.0, -matrix[1][2])))
+    if abs(matrix[1][2]) > 0.9999:
+        return [math.degrees(pitch), math.degrees(math.atan2(-matrix[2][0], matrix[0][0])), 0.0]
+    yaw = math.atan2(matrix[0][2], matrix[2][2])
+    roll = math.atan2(matrix[1][0], matrix[1][1])
+    return [math.degrees(angle) for angle in (pitch, yaw, roll)]
+
+
+def model_parts(asset):
+    """{node name: (mesh key, position, rotation matrix, scale)} in the engine's axes: the cooker turns glTF models by
+    180 degrees about +Y."""
+    if asset == "city_alley_kit":
+        identity = rotation_matrix(0, 0, 0)
+        return {
+            name: (f"engine://models/{asset}/mesh_{index}", [0.0, 0.0, 0.0], identity, 1.0)
+            for index, name in enumerate(kit.PART_NAMES)
+        }
+    parts = {}
+    for node in json.loads(gltf_path(asset).read_text(encoding="utf-8"))["nodes"]:
+        if "mesh" not in node:
+            continue
+        x, y, z = node.get("translation", (0.0, 0.0, 0.0))
+        qx, qy, qz, qw = node.get("rotation", (0.0, 0.0, 0.0, 1.0))
+        qx, qz = -qx, -qz
+        matrix = (
+            (1 - 2 * (qy * qy + qz * qz), 2 * (qx * qy - qz * qw), 2 * (qx * qz + qy * qw)),
+            (2 * (qx * qy + qz * qw), 1 - 2 * (qx * qx + qz * qz), 2 * (qy * qz - qx * qw)),
+            (2 * (qx * qz - qy * qw), 2 * (qy * qz + qx * qw), 1 - 2 * (qx * qx + qy * qy)),
+        )
+        key = f"engine://models/{asset}/mesh_{node['mesh']}"
+        parts[node["name"]] = (key, [-x, y, -z], matrix, node.get("scale", (1.0,))[0])
+    return parts
+
+
+class Level:
+    def __init__(self, night):
+        self.night = night
+        self.entities = []
+        self.parts = {asset: model_parts(asset) for asset in [*MODELS, "city_alley_kit"]}
+        self.counts = {}
+
+    def add(self, name, components):
+        self.counts[name] = self.counts.get(name, 0) + 1
+        if self.counts[name] > 1:
+            name = f"{name}_{self.counts[name]}"
+        self.entities.append({"name": name, "components": components})
+
+    def place(self, asset, position, yaw=0.0, *, parts=None, pivot=None, pitch=0.0, roll=0.0, scale=1.0,
+              cast_shadows=True):  # fmt: skip
+        """Put a model, or only some of its named parts, on `position`. A kit file spreads its parts out like a
+        catalog, so `pivot` names the part whose own origin is the one placed there (a single part is its own pivot)."""
+        turn = rotation_matrix(pitch, yaw, roll)
+        if parts and len(parts) == 1:
+            pivot = parts[0]
+        origin = self.parts[asset][pivot][1] if pivot else (0.0, 0.0, 0.0)
+        for name in parts or self.parts[asset]:
+            key, offset, matrix, part_scale = self.parts[asset][name]
+            moved = transform(turn, [(offset[i] - origin[i]) * scale for i in range(3)])
+            components = {
+                "Mesh": {"mesh_asset_path": key},
+                "Transform": {
+                    "position": [round(position[i] + moved[i], 4) for i in range(3)],
+                    "rotation": [round(angle, 3) + 0.0 for angle in euler_degrees(multiply(turn, matrix))],
+                },
+            }
+            if not cast_shadows:
+                components["Mesh"]["cast_shadows"] = False
+            if scale * part_scale != 1.0:
+                components["Transform"]["scale"] = [round(scale * part_scale, 4)] * 3
+            self.add(name, components)
+
+    def kit(self, part, position=(0.0, 0.0, 0.0), yaw=0.0, **options):
+        self.place("city_alley_kit", position, yaw, parts=[part], **options)
+
+    def box(self, name, low, high, tint):
+        self.add(
+            name,
+            {
+                "MaterialOverride": {"tint_color": [*tint, 1.0]},
+                "Mesh": {"mesh_asset_path": "engine://primitives/box"},
+                "Transform": {
+                    "position": [round((a + b) / 2, 4) for a, b in zip(low, high, strict=True)],
+                    "scale": [round(b - a, 4) for a, b in zip(low, high, strict=True)],
+                },
+            },
+        )
+
+    def decal(self, texture, position, rotation, size, color, opacity, roughness=0.5, roughness_blend=0.0):
+        self.add(
+            "Decal",
+            {
+                "Decal": {
+                    "base_color_texture_path": texture,
+                    "color": color,
+                    "opacity": opacity,
+                    "roughness": roughness,
+                    "roughness_blend": roughness_blend,
+                    "size_m": size,
+                },
+                "Transform": {"position": position, "rotation": rotation},
+            },
+        )
+
+
+BAY_M = 3.0
+FLOOR_M = 3.0
+
+
+def bay_width(piece):
+    return 2 * BAY_M if "garage" in piece else BAY_M
+
+
+def facade(level, asset, floors, position, yaw, rng, crown_height):
+    """Stack rows of wall pieces. `floors[0]` is the ground floor; every row lists its pieces from the building's left
+    to its right as seen from the street, and the first piece starts at `position`."""
+    turn = rotation_matrix(0, yaw, 0)
+    parts = level.parts[asset]
+
+    def put(name, along, height, forward=0.0):
+        # A piece reaches from its origin toward the engine's +X, which is the viewer's left.
+        offset = transform(turn, (-along, height, -forward))
+        level.place(asset, [position[i] + offset[i] for i in range(3)], yaw, parts=[name])
+
+    for floor, row in enumerate(floors):
+        along = 0.0
+        for piece in row:
+            width = bay_width(piece)
+            end = along + width
+            put(f"wall_{piece}", end, floor * FLOOR_M)
+            if piece in parts:
+                put(piece, end, floor * FLOOR_M)
+            if floor == 0:
+                strip = f"dado_{piece}" if f"dado_{piece}" in parts else "dado_standard_standard_01"
+                put(strip, end, 0.0)
+            if "window" in piece:
+                lit = level.night and rng.random() < 0.42
+                room = rng.choice(("room_warm", "room_warm", "room_cool")) if lit else "room_dark"
+                center = transform(turn, (-(end - width / 2), floor * FLOOR_M + 0.2, 0.55))
+                level.kit(room, [position[i] + center[i] for i in range(3)], yaw)
+            for bay in range(round(width / BAY_M)):
+                bay_end = along + (bay + 1) * BAY_M
+                if floor + 1 < len(floors):
+                    cornice = "cornice_standard_standard_01"
+                    put(
+                        cornice if cornice in parts else "cornice01_standard_standard_01",
+                        bay_end,
+                        (floor + 1) * FLOOR_M - 0.1,
+                    )
+                else:
+                    put("crown_standard_standard_01", bay_end, (floor + 1) * FLOOR_M - crown_height)
+            along = end
+
+
+APARTMENT_WINDOWS = (
+    "window_centered_small",
+    "window_centered_double",
+    "window_centered_large",
+    "window_centered_small",
+)
+FACTORY_WINDOWS = ("window_centered_large", "window_centered_medium", "window_centered_double", "window_centered_large")
+
+
+def build_street(level):
+    rng = random.Random(11)
+    for part in ("road", "cross_streets", "sidewalks", "water", "cables"):
+        level.kit(part)
+
+    half = kit.HALF_ALLEY_M
+    near, far = kit.ALLEY_NEAR_Z, kit.ALLEY_FAR_Z
+    curb = kit.KERB_HEIGHT_M
+    # Left of the alley: plastered apartments that face +X. Seen from the alley their left end is the near end.
+    ground = [
+        "window_centered_large_02",
+        "door_centered_small_01",
+        "window_centered_double_02",
+        "standard_standard_01",
+        "door_centered_large_01",
+        "window_centered_large_02",
+        "standard_standard_01",
+        "door_centered_small_02",
+        "window_centered_double_02",
+    ]
+    upper = [[f"{APARTMENT_WINDOWS[(bay * 3 + 1) % 4]}_{floor:02}" for bay in range(9)] for floor in (1, 2, 3)]
+    facade(level, "modular_urban_apartments_facade", [ground, *upper], (-half, curb, near), -90.0, rng, 0.0)
+    # Right: a brick workshop that faces -X; its left end is the far end.
+    ground = [
+        "window_centered_large_02",
+        "door_centered_small_01",
+        "door_garage_centered_01",
+        "door_recessed_small_01",
+        "window_centered_double_02",
+        "door_garage_door_01",
+        "window_centered_large_02",
+    ]
+    upper = [[f"{FACTORY_WINDOWS[(bay * 3 + floor) % 4]}_{floor:02}" for bay in range(9)] for floor in (1, 2)]
+    facade(level, "modular_factory_facade", [ground, *upper], (half, curb, far), 90.0, rng, 0.0)
+    # Both ends look across a street at another house.
+    ends = [["window_centered_large_02", "door_centered_large_01", "window_centered_double_02",
+             "door_centered_small_01", "window_centered_large_02", "standard_standard_01"]]  # fmt: skip
+    ends += [[f"{APARTMENT_WINDOWS[(bay + floor) % 4]}_{floor:02}" for bay in range(6)] for floor in (1, 2, 3)]
+    facade(level, "modular_urban_apartments_facade", ends, (-9.0, curb, -23.0), 180.0, rng, 0.0)
+    ends = [["window_centered_large_02", "door_garage_centered_01", "door_recessed_small_01",
+             "window_centered_double_02", "window_centered_large_02"]]  # fmt: skip
+    ends += [[f"{FACTORY_WINDOWS[(bay + floor) % 4]}_{floor:02}" for bay in range(6)] for floor in (1, 2)]
+    facade(level, "modular_factory_facade", ends, (9.0, curb, 22.0), 0.0, rng, 0.0)
+    # The buildings' bodies behind the facades' rooms: they block light and carry the roofs.
+    wall = (0.3, 0.28, 0.26)
+    inside = 0.75
+    level.box("BodyLeft", [-12.0, 0.0, far], [-half - inside, 12.1, near], wall)
+    level.box("BodyRight", [half + inside, 0.0, far], [12.0, 9.1, near], wall)
+    level.box("BodyFar", [-9.0, 0.0, -29.0], [9.0, 12.1, -23.0 - inside], wall)
+    level.box("BodyNear", [-9.0, 0.0, 22.0 + inside], [9.0, 9.1, 28.0], wall)
+    for side, top in ((-1, 12.1), (1, 9.1)):  # Gable ends, which also close the rooms off from the sky.
+        for z0, z1 in ((far, far + 0.02), (near - 0.02, near)):
+            x0, x1 = sorted((side * (half + 0.02), side * (half + inside)))
+            level.box("Gable", [x0, 0.0, z0], [x1, top, z1], wall)
+        x0, x1 = sorted((side * (half + 0.02), side * (half + inside)))
+        level.box("Eaves", [x0, top - 0.05, far], [x1, top, near], wall)
+    for z0, z1, top in ((-23.0 - inside, -23.02, 12.1), (22.02, 22.0 + inside, 9.1)):
+        level.box("Eaves", [-9.0, top - 0.05, z0], [9.0, top, z1], wall)
+
+
+def fire_escape(level, z):
+    """Two balconies with a stair between them and a ladder below, on the left wall."""
+    asset = "modular_fire_escape"
+    wall = -kit.HALF_ALLEY_M
+    base = kit.KERB_HEIGHT_M + FLOOR_M
+    # Heights are the platforms' node origins; their walking surface is 7 cm above.
+    lower = base + 0.0
+    upper = lower + 3.0
+    back = -0.85
+    for part, height, dx, dz in (
+        ("modular_fire_escape_platform_bottom", lower, 0.0, 0.0),
+        ("modular_fire_escape_railing_bottom", lower + 0.7, 0.1, 0.21),
+        ("modular_fire_escape_stairs", lower + 2.45, 0.13, 0.3),
+        ("modular_fire_escape_platform_middle", upper, 0.04, 0.0),
+        ("modular_fire_escape_railing_middle", upper + 0.7, 0.11, 0.25),
+        ("modular_fire_escape_ladder_bottom", lower + 0.55, 1.9, 0.52),
+    ):
+        # glTF offsets (dx to the right, dz away from the wall) become +Z-ward and +X-ward on the wall facing +X.
+        position = [wall - back + dz, height, z - dx]
+        level.place(asset, position, -90.0, parts=[part])
+
+
+def build_props(level):
+    curb = kit.KERB_HEIGHT_M
+    left, right = -kit.HALF_ALLEY_M, kit.HALF_ALLEY_M
+    left_yaw, right_yaw = -90.0, 90.0  # Facing away from the wall.
+
+    fire_escape(level, 1.6)
+
+    # Wall fittings. The air conditioner's pivot is 0.22 m in front of its back.
+    air_conditioner = "exterior_aircon_unit"
+    level.place(
+        air_conditioner,
+        [left + 0.23, 2.25, 5.3],
+        left_yaw,
+        parts=[air_conditioner],
+    )
+    rusted = "exterior_aircon_unit_rusted"
+    for x, y, z, yaw in (
+        (right - 0.23, 3.75, 1.2, right_yaw),
+        (right - 0.23, 3.75, 0.2, right_yaw),
+        (left + 0.23, 3.7, -6.4, left_yaw),
+    ):
+        level.place(air_conditioner, [x, y, z], yaw, parts=[rusted])
+    pipe = "modular_metal_gutter_section"
+    for x, z, top in ((left + 0.12, 4.0, 12), (left + 0.12, -8.0, 12), (right - 0.12, 4.0, 9), (right - 0.12, -5.0, 9)):
+        for meter in range(top):
+            level.place("modular_metal_gutter", [x, curb + 0.05 + meter, z], parts=[pipe])
+            if meter % 3 == 1:
+                level.place("modular_metal_gutter", [x, curb + meter, z], parts=["modular_metal_gutter_coupler"])
+    for x, y, z, yaw in (
+        (right - 0.01, 2.75, 2.5, right_yaw),
+        (left + 0.01, 2.65, -1.0, left_yaw),
+        (right - 0.01, 2.75, -9.5, right_yaw),
+        (left + 0.01, 2.65, 4.45, left_yaw),
+    ):
+        level.place("industrial_wall_lamp", [x, y, z], yaw)
+    level.place("security_camera_01", [right - 0.31, 3.0, 5.6], right_yaw + 25.0)
+    for x, z, yaw in ((left + 0.02, -4.4, left_yaw), (right - 0.02, 8.6, right_yaw)):
+        level.kit("lamp_arm", [x, 4.7, z], yaw)
+        out = 1.0 if x < 0 else -1.0
+        level.place("security_light", [x + out * 1.1, 4.82, z], yaw)
+    level.kit("awning", [left + 0.02, 2.95, 8.5], left_yaw)
+    level.kit("sign_board_lit" if level.night else "sign_board", [right - 0.02, 2.5, -2.6], right_yaw)
+    level.place("rollershutter_door", [left + 0.02, curb, -6.5], left_yaw, parts=["rollershutter_door_graffiti"])
+
+    # Left kerb, near to far.
+    level.place("planter_box_02", [left + 0.42, curb, 6.7], left_yaw)
+    level.place("potted_plant_02", [left + 0.45, curb, 10.1], 40.0)
+    level.place("plastic_monobloc_chair_01", [left + 0.5, curb, 7.7], left_yaw + 14.0)
+    level.place("utility_box_02", [left + 0.3, curb, 2.95], left_yaw)
+    rust = [name for name in level.parts["metal_trash_can"] if "rust" in name]
+    clean = [name for name in level.parts["metal_trash_can"] if "rust" not in name]
+    level.place("metal_trash_can", [left + 0.45, curb, 1.6], 70.0, parts=clean, pivot="metal_trash_can")
+    level.place("metal_trash_can", [left + 0.42, curb, -2.9], -35.0, parts=rust, pivot="metal_trash_can_rust")
+    for x, y, z, yaw in (
+        (left + 0.5, curb, 0.75, 20.0),
+        (left + 0.95, 0.0, 0.35, 140.0),
+        (left + 0.42, curb, 0.1, 250.0),
+        (left + 0.5, curb, -3.65, 80.0),
+    ):
+        level.place("trashbag", [x, y - 0.01, z], yaw)
+    level.place("concrete_road_barrier_02", [left + 0.42, curb, -10.0], left_yaw + 4.0)
+    level.place("old_tyre", [left + 0.75, curb + 0.08, -8.9], 25.0, pitch=90.0)
+
+    # Right kerb, near to far.
+    level.place("wooden_crate_02", [right - 0.42, curb, 5.4], 3.0)
+    level.place("cardboard_box_01", [right - 0.4, curb + 0.45, 5.6], 24.0)
+    level.place("cardboard_box_01", [right - 0.45, curb, 4.55], -12.0)
+    for x, y, z, yaw in (
+        (right - 0.4, 0.0, -1.0, 4.0),
+        (right - 0.42, 0.25, -1.02, -7.0),
+        (right - 0.38, 0.5, -0.98, 11.0),
+        (right - 0.45, 0.0, -1.62, 32.0),
+    ):
+        level.place("plastic_crate_02", [x, curb + y, z], yaw + 90.0)
+    level.place("barrel_03", [right - 0.45, curb, -4.3], 30.0)
+    level.place("barrel_03", [right - 0.5, curb, -5.45], 110.0)
+    old = [name for name in level.parts["fire_hydrant"] if "aged" in name]
+    level.place(
+        "fire_hydrant",
+        [right - 0.5, curb, 9.9],
+        right_yaw,
+        parts=old,
+        pivot="fire_hydrant_aged",
+    )
+    level.place("potted_plant_02", [right - 0.42, curb, 1.75], 200.0, scale=0.9)
+
+    # Street.
+    level.place("water_manhole_cover", [0.55, -0.045, 3.4], 15.0)
+    level.place("covered_car", [3.6, 0.0, -18.2], 90.0)
+    level.place("covered_car", [-4.4, 0.0, 17.4], 90.0)
+
+    # Weeds in the joint between the wall and the pavement, and between kerb and road.
+    rng = random.Random(23)
+    for index in range(46):
+        side = rng.choice((-1, 1))
+        z = rng.uniform(-12.0, 11.5)
+        at_wall = rng.random() < 0.55
+        x = side * (kit.HALF_ALLEY_M - 0.07 if at_wall else kit.HALF_ROAD_M - 0.02)
+        y = curb if at_wall else kit.road_height(x, z) - 0.01
+        asset = "weed_plant_02" if index % 3 else "nettle_plant"
+        part = rng.choice([name for name in level.parts[asset] if "small" not in name])
+        level.place(
+            asset,
+            [x, y, z],
+            rng.uniform(0, 360),
+            parts=[part],
+            scale=round(rng.uniform(1.1, 2.0), 2),
+            cast_shadows=False,
+        )
+
+
+def build_decals(level):
+    stain = "engine://textures/city_alley/damp_stain"
+    grime = "engine://decals/grime_stain"
+    rng = random.Random(31)
+    for x, z, width, length in (
+        (0.1, 7.2, 3.2, 4.2),
+        (-0.6, 2.6, 3.0, 3.4),
+        (0.5, -1.4, 3.6, 4.0),
+        (-0.2, -6.2, 3.4, 4.6),
+        (1.0, 10.6, 2.4, 2.4),
+        (0.3, -10.8, 3.2, 3.6),
+    ):  # Damp asphalt around the puddles.
+        level.decal(
+            stain,
+            [x, 0.0, z],
+            [-90.0, rng.uniform(0, 360), 0.0],
+            [width, length, 0.12],
+            [0.03, 0.03, 0.03],
+            0.45,
+            0.16,
+            0.85,
+        )
+    left, right = -kit.HALF_ALLEY_M, kit.HALF_ALLEY_M
+    for x, yaw, y, z, width, height, opacity in (
+        (left, 90.0, 1.0, 4.0, 1.0, 2.2, 0.75),
+        (left, 90.0, 0.8, 0.6, 2.4, 1.6, 0.7),
+        (left, 90.0, 0.8, -3.4, 2.0, 1.6, 0.7),
+        (left, 90.0, 5.4, -8.0, 0.9, 3.0, 0.6),
+        (left, 90.0, 6.0, 5.4, 1.2, 2.0, 0.5),
+        (right, -90.0, 0.8, -1.4, 2.0, 1.5, 0.7),
+        (right, -90.0, 2.9, 0.7, 1.8, 2.0, 0.6),
+        (right, -90.0, 0.9, 4.9, 2.2, 1.7, 0.6),
+        (right, -90.0, 0.8, -4.9, 2.0, 1.6, 0.7),
+    ):  # A decal shines along -Z: into the wall.
+        level.decal(grime, [x, y, z], [0.0, yaw, 0.0], [width, height, 0.3], [0.12, 0.1, 0.08], opacity)
+
+
+def light(level, name, kind, position, components, target=None):
+    transform_component = {"position": position}
+    if target:
+        transform_component["rotation"] = look_rotation(position, target)
+    level.add(name, {kind: components, "Transform": transform_component})
+
+
+def build_lighting(level):
+    if not level.night:
+        level.add(
+            "SunAndSky",
+            {
+                # The material samples' sky and sun, turned 29.5 degrees so that the sun looks into the alley.
+                "DirectionalLight": {
+                    "color": [1.0, 0.96, 0.9],
+                    "contact_shadow_length_m": 0.15,
+                    "illuminance_lux": 94000.0,
+                    "shadow_max_distance_m": 45.0,
+                    "shadow_normal_bias": 0.012,
+                },
+                "Environment": {
+                    "sky_luminance_nits": 15000.0,
+                    "sky_texture_path": f"engine://skies/{OUTDOOR_SKY.asset}",
+                    "sky_yaw_deg": 50.0,
+                },
+                "Fog": {},
+                "Transform": {"rotation": [-45.44, -166.02, 0.0]},
+            },
+        )
+    else:
+        level.add(
+            "MoonAndSky",
+            {
+                "DirectionalLight": {
+                    "color": [0.62, 0.72, 1.0],
+                    "contact_shadow_length_m": 0.15,
+                    "illuminance_lux": 1.5,
+                    "shadow_max_distance_m": 45.0,
+                    "shadow_normal_bias": 0.012,
+                },
+                "Environment": {
+                    "ground_color": [0.05, 0.05, 0.06],
+                    "sky_horizon_color": [0.12, 0.11, 0.16],
+                    "sky_luminance_nits": 2.0,
+                    "sky_zenith_color": [0.02, 0.04, 0.12],
+                },
+                "Fog": {
+                    "fog_ambient_radiance": [0.01, 0.012, 0.018],
+                    "fog_anisotropy": 0.5,
+                    "fog_density": 0.012,
+                    "fog_enabled": True,
+                    "fog_max_distance_m": 45.0,
+                    "fog_spot_beams_enabled": True,
+                },
+                "Transform": {"rotation": [-52.0, 28.0, 0.0]},
+            },
+        )
+        left, right = -kit.HALF_ALLEY_M, kit.HALF_ALLEY_M
+        for x, z in ((left + 1.12, -4.4), (right - 1.12, 8.6)):
+            lamp = {
+                "cast_shadows": True,
+                "color": [1.0, 0.84, 0.62],
+                "inner_cone_deg": 38.0,
+                "intensity_lm": 5200.0,
+                "outer_cone_deg": 68.0,
+                "range_m": 16.0,
+                "toon_key_light": True,
+            }
+            light(level, "StreetLamp", "SpotLight", [x, 4.55, z], lamp, [x * 0.55, 0.0, z])
+        for x, y, z in (
+            (right - 0.28, 2.75, 2.5),
+            (left + 0.28, 2.65, -1.0),
+            (right - 0.28, 2.75, -9.5),
+            (left + 0.28, 2.65, 4.45),
+        ):
+            lamp = {"cast_shadows": True, "color": [1.0, 0.7, 0.42], "intensity_lm": 700.0, "range_m": 7.0}
+            light(level, "WallLamp", "PointLight", [x, y, z], lamp)
+        sign = {"color": [1.0, 0.28, 0.45], "intensity_lm": 260.0, "range_m": 6.0}
+        for z in (-2.2, -3.0):
+            light(level, "SignGlow", "PointLight", [right - 0.45, 2.95, z], sign)
+        shop = {"cast_shadows": True, "color": [0.45, 0.85, 1.0], "intensity_lm": 420.0, "range_m": 6.0}
+        light(level, "AwningLight", "PointLight", [left + 0.45, 2.25, 8.5], shop)
+        light(
+            level,
+            "CrossStreetLamp",
+            "PointLight",
+            [-3.0, 5.0, -19.0],
+            {"color": [1.0, 0.8, 0.55], "intensity_lm": 5000.0, "range_m": 14.0},
+        )
+        light(
+            level,
+            "CrossStreetLamp",
+            "PointLight",
+            [3.0, 5.0, 17.5],
+            {"color": [1.0, 0.8, 0.55], "intensity_lm": 4000.0, "range_m": 14.0},
+        )
+
+    level.add(
+        "AlleyGi", {"GiVolume": {"half_extents_m": [3.2, 6.6, 22.0]}, "Transform": {"position": [0.0, 6.3, -0.5]}}
+    )
+    # The boxes reach 0.2 m past the walls and the ground, further than the blend, so that both use only the probes.
+    for z in (8.5, -0.5, -9.5):
+        level.add(
+            "AlleyProbe",
+            {
+                "ReflectionProbe": {"blend_distance_m": 0.15, "half_extents_m": [3.1, 3.2, 5.0]},
+                "Transform": {"position": [0.0, 3.0, z]},
+            },
+        )
+
+
+CHARACTER_POSITION = [0.35, 0.0, 0.0]
+NIGHT_EV100 = 4.4
+DAY_EV100 = {"Wall": 12.5}  # This wall is in shade; the other shots look at sunlit surfaces.
+SHOTS = {  # position, target, vertical field of view
+    "Wide": ([-0.9, 1.7, 11.4], [0.25, 2.0, -3.0], 52.0),
+    "Behind": ([1.05, 1.62, 2.9], [0.0, 1.35, -4.0], 50.0),
+    "Medium": ([-0.55, 1.35, -2.1], [0.3, 1.12, 0.0], 38.0),
+    "Wall": ([-0.9, 1.75, 4.6], [-2.9, 1.5, 3.4], 45.0),
+    "Ground": ([0.6, 0.3, 2.6], [-0.35, 0.72, -3.0], 52.0),
+}
+
+
+def build_shots(level):
+    for index, (name, (position, target, fov_y_deg)) in enumerate(SHOTS.items()):
+        distance = math.dist(position, target)
+        components = {
+            "Camera": {} if index == 0 else {"is_active": False},
+            "DepthOfField": {"aperture_f_stop": 64.0, "focus_distance_m": round(distance, 4)},
+            "Exposure": {"ev100": NIGHT_EV100 if level.night else DAY_EV100.get(name, 14.2)},
+            "PostProcess": {"ao_enabled": True, "bloom_enabled": True, "bloom_intensity": 0.05},
+            "Projection": {"far_plane_m": 300.0, "fov_y_deg": fov_y_deg, "near_plane_m": 0.05},
+            "Transform": {"position": position, "rotation": look_rotation(position, target)},
+        }
+        if index == 0:
+            components["FreeFlyCamera"] = {}
+        level.add(f"Shot_{name}", components)
+
+
+def build_scene(night):
+    level = Level(night)
+    build_shots(level)
+    build_lighting(level)
+    build_street(level)
+    build_props(level)
+    build_decals(level)
+    character = {
+        "path": "engine://prefabs/lookdev_day/character.prefab.json",
+    }
+    level.add(
+        "Character", {"Prefab": character, "Transform": {"position": CHARACTER_POSITION, "rotation": [0.0, 12.0, 0.0]}}
+    )
+    return {
+        "schema_version": 5,
+        "scene_name": "city_alley_night" if night else "city_alley_day",
+        "entities": level.entities,
+    }
+
+
+def cook_content(cooker):
+    for asset, model in MODELS.items():
+        print(f"[fetch_city_alley] building {asset}")
+        directory = MODELS_DIRECTORY / asset
+        write_readme(asset, model, directory)
+        cook(cooker, write_model(asset, directory), f"engine://models/{asset}", "--compress-textures")
+
+    print("[fetch_city_alley] building city_alley_kit")
+    directory = MODELS_DIRECTORY / "city_alley_kit"
+    texture_sets = {}
+    for name, source in GROUND_MATERIALS.items():
+        write_readme(source.asset, source, directory / name)
+        orm_file = write_maps(source, DOWNLOADS, directory / name)
+        texture_sets[name] = [f"{name}/{file}" for file in ("base_color.jpg", "normal.jpg", orm_file)]
+    cook(cooker, kit.write_kit(directory, texture_sets), "engine://models/city_alley_kit", "--compress-textures")
+    draw_stain(STAIN_PATH)
+    cook(cooker, STAIN_PATH, "engine://textures/city_alley/damp_stain", "--compress-textures")
+
+    write_readme(OUTDOOR_SKY.asset, OUTDOOR_SKY, LOCAL_CONTENT / "skies" / OUTDOOR_SKY.asset)
+    cook(cooker, DOWNLOADS / OUTDOOR_SKY.downloads()[0][0], f"engine://skies/{OUTDOOR_SKY.asset}")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument(
+        "--cooker", type=pathlib.Path, help="plana_cooker executable (default: the first one under build/)"
+    )
+    parser.add_argument("--scenes-only", action="store_true", help="write the scenes, keep the cooked models")
+    args = parser.parse_args()
+
+    download_all([*MODELS.values(), *GROUND_MATERIALS.values(), OUTDOOR_SKY], DOWNLOADS)
+    if not args.scenes_only:
+        cook_content(args.cooker or default_cooker())
+    SCENES_DIRECTORY.mkdir(parents=True, exist_ok=True)
+    for night in (False, True):
+        path = SCENES_DIRECTORY / f"lookdev_{'night' if night else 'day'}.scene.json"
+        write_canonical(path, build_scene(night))
+        print(f"[fetch_city_alley] wrote {path}")
+
+
+if __name__ == "__main__":
+    main()
