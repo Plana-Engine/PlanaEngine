@@ -228,7 +228,7 @@ void EditorSession::ImplState::UpdateDialog() {
                     std::format(
                         "{} tuning domain(s) have unsaved changes (Cancel, then {} to keep them).",
                         DirtyTuningDomains.size(),
-                        ShortcutLabel(ShortcutCommand::SaveScene)
+                        Preferences.Keys.DescribeFor(ShortcutCommand::SaveScene)
                     ),
                     "editor_question"
                 );
