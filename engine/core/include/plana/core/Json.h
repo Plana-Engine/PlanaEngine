@@ -127,6 +127,13 @@ public:
     [[nodiscard]] bool operator==(const Json& Other) const;
 
 private:
+    // An f32 is held as the number its shortest text names (0.01f as 0.01), the same as when that text is read from a
+    // file. A plain cast would hold 0.00999999977, which a limit of 0.01 refuses.
+    [[nodiscard]] static f64 WidenByDecimal(f32 Number) noexcept;
+    [[nodiscard]] static f64 WidenByDecimal(f64 Number) noexcept {
+        return Number;
+    }
+
     using ArrayStorage = std::vector<Json>;
     using ObjectStorage = MemberMap;
 
@@ -172,7 +179,7 @@ Json::Json(IntegerType Number) noexcept
     : Storage(static_cast<std::conditional_t<std::is_signed_v<IntegerType>, i64, u64>>(Number)) {}
 template <std::floating_point FloatType>
 Json::Json(FloatType Number) noexcept
-    : Storage(static_cast<f64>(Number)) {}
+    : Storage(WidenByDecimal(Number)) {}
 template <typename ElementType>
     requires std::is_constructible_v<Json, const ElementType&>
 Json::Json(const std::vector<ElementType>& Elements)

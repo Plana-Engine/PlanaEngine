@@ -144,6 +144,9 @@ void SplitRootEdits(
     const MemberUuidTexts Members = ListMemberUuidTexts(Source, RootUuid);
     OutStay.Spawned = Recorded.Spawned;
     OutStay.Header = Recorded.Header;
+    for (const std::string& Component : Recorded.RemovedComponents) {
+        (IsPrefabInstanceRootComponent(Component) ? OutStay : OutToPrefab).RemovedComponents.insert(Component);
+    }
     if (Recorded.Spawned) {
         if (const core::Json* const Components = Recorded.Header.Find("components")) {
             core::Json Kept = core::Json::MakeObject();
@@ -168,9 +171,6 @@ void SplitRootEdits(
     }
     for (const auto& [Component, Fields] : ToPrefab.Members()) {
         OutToPrefab.ChangedFields.emplace(Component, Fields);
-    }
-    for (const std::string& Component : Recorded.RemovedComponents) {
-        (IsPrefabInstanceRootComponent(Component) ? OutStay : OutToPrefab).RemovedComponents.insert(Component);
     }
 }
 

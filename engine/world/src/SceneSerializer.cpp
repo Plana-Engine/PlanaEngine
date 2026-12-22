@@ -230,6 +230,11 @@ using SceneReferenceMap = std::unordered_map<core::Uuid, core::Json, core::UuidH
     return Members;
 }
 
+[[nodiscard]] std::string PrefabPathOf(const core::Json& Components) {
+    const core::Json* const Prefab = Components.Find("Prefab");
+    return Prefab != nullptr ? Prefab->StringOr("path") : std::string{};
+}
+
 }  // namespace
 
 core::Json SceneSerializer::ToJson(const World& SourceWorld) {
@@ -642,6 +647,24 @@ core::Result<void> SceneSerializer::HotReloadFromJson(
     SceneReferenceMap NewInstanceReferences;
     const auto Registered = TargetWorld.GetRegisteredComponents();
 
+    // An entity whose file entry changed to another prefab (or to or from none) is made again as a whole: a patch of
+    // its components would leave the old prefab's parts behind and bring in none of the new one's.
+    for (const core::Json& EntryJson : RootJson["entities"].Elements()) {
+        const core::Result<SceneEntry> Parsed = ParseEntityEntry(EntryJson);
+        const EntityId Entity = Parsed ? TargetWorld.FindEntityByUuid(Parsed->Id) : EntityId{};
+        if (!Entity.IsValid()) {
+            continue;
+        }
+        const std::string NewPath = PrefabPathOf(*Parsed->Components);
+        const auto* const Live = std::as_const(TargetWorld).TryGet<PrefabComponent>(Entity);
+        const auto FoundPrevious = PreviousEntitiesByUuid.find(Parsed->Id);
+        const bool ChangedInFile = FoundPrevious == PreviousEntitiesByUuid.end() ||
+            PrefabPathOf(std::as_const(*FoundPrevious->second)["components"]) != NewPath;
+        if (ChangedInFile && (Live != nullptr ? Live->Path.GetPath() : std::string{}) != NewPath) {
+            (void)TargetWorld.Despawn(Entity);
+        }
+    }
+
     for (const core::Json& EntryJson : RootJson["entities"].Elements()) {
         core::Result<SceneEntry> Parsed = ParseEntityEntry(EntryJson);
         if (!Parsed) {
@@ -737,7 +760,10 @@ core::Result<void> SceneSerializer::HotReloadFromJson(
                 (IsInstanceRoot && !IsPrefabInstanceRootComponent(Description->Name))) {
                 continue;
             }
-            if (!Components->Contains(Description->Name)) {
+            const core::Json* const PreviousComponents =
+                PreviousEntry != nullptr ? PreviousEntry->Find("components") : nullptr;
+            const bool AddedLive = PreviousComponents != nullptr && !PreviousComponents->Contains(Description->Name);
+            if (!Components->Contains(Description->Name) && !AddedLive) {
                 (void)TargetWorld.RemoveEntityComponentsByName(Entity, {Description->Name});
             }
         }

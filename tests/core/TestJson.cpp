@@ -1,4 +1,5 @@
 #include <array>
+#include <bit>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <iterator>
@@ -278,4 +279,24 @@ TEST_CASE("Json views refuse temporaries, so a range-for never reads a destroyed
 
     const Json Named = Json::MakeArray({1, 2});
     CHECK(Named.Elements().size() == 2u);
+}
+
+TEST_CASE("Json holds an f32 as its shortest decimal and an f64 exactly", "[core]") {
+    using namespace plana;
+
+    CHECK(Json(0.01f) == Json(0.01));
+    CHECK(Json(std::numeric_limits<f32>::max()).AsF32() == std::numeric_limits<f32>::max());
+    CHECK(Json(std::numeric_limits<f32>::denorm_min()).AsF32() == std::numeric_limits<f32>::denorm_min());
+    for (u32 Bits = 1u; Bits < 0x7F800000u; Bits += 104'729u) {
+        const auto Number = std::bit_cast<f32>(Bits);
+        if (Json(Number).AsF32() != Number) {
+            FAIL("f32 bits " << Bits << " changed");
+        }
+    }
+    // All of these are exact in an f32 too, whose shorter text would move them by up to 25 mm.
+    for (const f64 Position : {1234567.125, 131072.0625, 65536.03125}) {
+        const std::optional<Json> Read = Json::Parse(core::ToCanonicalJsonText(Json{{"x", Position}}));
+        REQUIRE(Read);
+        CHECK((*Read)["x"].AsF64() == Position);
+    }
 }

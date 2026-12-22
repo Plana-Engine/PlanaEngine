@@ -4,12 +4,10 @@
 #include <array>
 #include <charconv>
 #include <cmath>
-#include <limits>
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <string>
 #include <string_view>
-#include <system_error>
 #include <utility>
 #include <vector>
 
@@ -24,32 +22,6 @@ constexpr i32 MaxFixedExponent = 15;
 
 constexpr std::array<std::string_view, 5> LeadKeys{"schema_version", "name", "type", "do", "tool"};
 
-template <typename T>
-[[nodiscard]] std::string ShortestScientific(T Value, i32 MaxPrecision) {
-    std::array<char, 64> Buffer{};
-    std::string_view Best;
-    for (i32 Precision = 0; Precision <= MaxPrecision; ++Precision) {
-        const std::to_chars_result Written = std::to_chars(
-            Buffer.data(),
-            Buffer.data() + Buffer.size(),
-            Value,
-            std::chars_format::scientific,
-            Precision
-        );
-        if (Written.ec != std::errc{}) {
-            break;
-        }
-        Best = std::string_view(Buffer.data(), static_cast<usize>(Written.ptr - Buffer.data()));
-        T Parsed{};
-        const std::from_chars_result Read =
-            std::from_chars(Best.data(), Best.data() + Best.size(), Parsed, std::chars_format::scientific);
-        if (Read.ec == std::errc{} && Parsed == Value) {
-            break;
-        }
-    }
-    return std::string(Best);
-}
-
 [[nodiscard]] std::string FormatFloat(double Value) {
     if (!std::isfinite(Value)) {
         return "null";
@@ -58,11 +30,10 @@ template <typename T>
         return "0.0";
     }
     const bool Negative = Value < 0.0;
-    const double Magnitude = std::fabs(Value);
-    const bool ExactF32 = Magnitude <= static_cast<double>(std::numeric_limits<f32>::max()) &&
-        static_cast<double>(static_cast<f32>(Magnitude)) == Magnitude;
-    const std::string Scientific =
-        ExactF32 ? ShortestScientific(static_cast<f32>(Magnitude), 8) : ShortestScientific(Magnitude, 16);
+    std::array<char, 64> Buffer{};
+    const std::to_chars_result Written =
+        std::to_chars(Buffer.data(), Buffer.data() + Buffer.size(), std::fabs(Value), std::chars_format::scientific);
+    const std::string_view Scientific(Buffer.data(), static_cast<usize>(Written.ptr - Buffer.data()));
 
     const usize ExponentPosition = Scientific.find('e');
     std::string Digits;

@@ -306,3 +306,47 @@ TEST_CASE("Prefab scenes: instance edits a scene cannot hold are taken out and m
     CHECK(Again.Get<plana::world::TransformComponent>(AgainBarrel).Position.Y == 2.5);
     CHECK_FALSE(Again.Has<plana::world::ChildOfComponent>(AgainBarrel));
 }
+
+TEST_CASE("Prefab scenes: scene hot reload follows an entity to another prefab, or to none", "[world][prefab]") {
+    TurretContent Content;
+    plana::world::World& World = Content.Target;
+    plana::core::Json Plain = MakeInstanceEntry(FirstRootUuid, "Thing", 1.0);
+    REQUIRE(Plain["components"].Erase("Prefab"));
+    const plana::core::Json AsPlain = MakeScene({Plain});
+    const plana::core::Json AsTurret = MakeScene({MakeInstanceEntry(FirstRootUuid, "Thing", 1.0)});
+    const plana::core::Json AsSpotter = MakeScene({MakeSpotterEntry(nullptr)});
+    const auto GetThing = [&World] {
+        return World.FindEntityByUuid(ParseUuid(FirstRootUuid));
+    };
+
+    REQUIRE(plana::world::SceneSerializer::FromJson(World, AsPlain));
+    REQUIRE(plana::world::SceneSerializer::HotReloadFromJson(World, AsTurret, &AsPlain));
+    CHECK(Content.Barrel(FirstRootUuid).IsValid());
+    CHECK(World.Has<plana::world::MeshComponent>(GetThing()));
+
+    REQUIRE(plana::world::SceneSerializer::HotReloadFromJson(World, AsSpotter, &AsTurret));
+    CHECK_FALSE(Content.Barrel(FirstRootUuid).IsValid());
+    CHECK_FALSE(World.Has<plana::world::MeshComponent>(GetThing()));
+    CHECK(World.Has<plana::world::CameraComponent>(GetThing()));
+
+    REQUIRE(plana::world::SceneSerializer::HotReloadFromJson(World, AsTurret, &AsSpotter));
+    REQUIRE(plana::world::SceneSerializer::HotReloadFromJson(World, AsPlain, &AsTurret));
+    CHECK(World.GetAliveEntityCount() == 1u);
+    CHECK_FALSE(World.Has<plana::world::PrefabComponent>(GetThing()));
+}
+
+TEST_CASE("Scene hot reload keeps a component added live and removes one the file dropped", "[world][scene]") {
+    TurretContent Content;
+    plana::world::World& World = Content.Target;
+    plana::core::Json Entry = MakeTargetEntry();
+    Entry["components"]["Camera"] = plana::core::Json::MakeObject();
+    const plana::core::Json First = MakeScene({Entry});
+    REQUIRE(plana::world::SceneSerializer::FromJson(World, First));
+    const plana::world::EntityId Target = World.FindEntityByUuid(ParseUuid(TargetUuid));
+    World.AddOrReplace<plana::world::DepthOfFieldComponent>(Target);
+
+    const plana::core::Json Second = MakeScene({MakeTargetEntry()});
+    REQUIRE(plana::world::SceneSerializer::HotReloadFromJson(World, Second, &First));
+    CHECK(World.Has<plana::world::DepthOfFieldComponent>(Target));
+    CHECK_FALSE(World.Has<plana::world::CameraComponent>(Target));
+}

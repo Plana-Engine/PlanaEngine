@@ -267,6 +267,7 @@ const core::TypeDescriptor& InputBindingsParams::DescribeType() {
             .Field("ActiveContext", &Self::ActiveContext)
             .Describe("Context gameplay input is read in (unknown = Default)")
             .Field("Contexts", &Self::Contexts)
+            .KeepsUnnamedEntries()
             .Describe("Every input context by name")
             .Field("Gamepad", &Self::Gamepad)
             .Describe("Stick and trigger deadzones and curves")
@@ -500,8 +501,9 @@ ResolvedInputActions InputActionMap::Evaluate(
     for (const auto& [AxisName, AxisDefinition] : ActiveBindings->Axes) {
         f32 Value = 0.0f;
         auto AccumulateMaxAbsolute = [&](f32 Candidate) {
-            if (std::abs(Candidate) > std::abs(Value)) {
-                Value = Candidate;
+            const f32 InRange = std::clamp(Candidate, AxisDefinition.MinValue, AxisDefinition.MaxValue);
+            if (std::abs(InRange) > std::abs(Value)) {
+                Value = InRange;
             }
         };
 
@@ -547,11 +549,7 @@ ResolvedInputActions InputActionMap::Evaluate(
         if (AnyKeyDown(Frame, AxisDefinition.NegativeKeys)) {
             Digital -= 1.0f;
         }
-        if (std::abs(Digital) > 0.0f && std::abs(Value) < 1e-5f) {
-            Value = Digital;
-        } else if (AxisDefinition.MinValue >= 0.0f) {
-            Value = std::max(Value, Digital);
-        }
+        AccumulateMaxAbsolute(Digital);
 
         Out.Axes[AxisName] = std::clamp(Value, AxisDefinition.MinValue, AxisDefinition.MaxValue);
     }
@@ -633,7 +631,8 @@ core::Result<core::StringId> InputActionMap::ApplyAxisToFrame(
             return ContextName;
         }
         const std::vector<KeyCode>& DigitalKeys = ((Clamped > 0.0f) ? Axis.PositiveKeys : Axis.NegativeKeys).Keys;
-        if (DigitalKeys.empty()) {
+        const f32 KeyValue = std::clamp(std::copysign(1.0f, Clamped), Axis.MinValue, Axis.MaxValue);
+        if (DigitalKeys.empty() || std::abs(KeyValue - Clamped) > 1e-6f) {
             return core::Fail(
                 core::ErrorCode::Unsupported,
                 std::format(

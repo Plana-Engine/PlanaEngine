@@ -167,6 +167,12 @@ struct ChildProcess::ImplState {
         Target.MarkClosed();
     }
 
+    void CloseOwnEnds() noexcept {
+        CloseHandleIfValid(InputWrite);
+        CloseHandleIfValid(OutputRead);
+        CloseHandleIfValid(ErrorRead);
+    }
+
     [[nodiscard]] core::Result<void> Launch(const ProcessLaunchRequest& Request, std::string_view WorkingDirectory) {
         HANDLE ChildInputRead = nullptr;
         HANDLE ChildOutputWrite = nullptr;
@@ -180,6 +186,7 @@ struct ChildProcess::ImplState {
             !CreatePrivatePipe(ErrorRead, ChildErrorWrite)) {
             std::string Message = std::format("CreatePipe failed (error {})", GetLastError());
             CloseChildEnds();
+            CloseOwnEnds();
             return core::Fail(core::ErrorCode::IoFailed, std::move(Message));
         }
 
@@ -208,6 +215,7 @@ struct ChildProcess::ImplState {
         );
         CloseChildEnds();
         if (!Created) {
+            CloseOwnEnds();
             return core::Fail(Created.error());
         }
         const PROCESS_INFORMATION& Info = *Created;
@@ -444,39 +452,40 @@ struct ChildProcess::ImplState {
         CloseFileIfOpen(InputWrite);
     }
 
-    void Reap(bool Block) {
+    // Notes the exit but leaves the child unreaped until Release(): until then its process group id cannot be reused,
+    // so Kill() still reaches processes the child started and left behind.
+    void ObserveExit() {
         if (ProcessId <= 0 || ExitStatus.has_value()) {
             return;
         }
-        i32 Status = 0;
-        pid_t Result = 0;
+        siginfo_t Info{};
+        i32 Result = 0;
         do {
-            Result = waitpid(ProcessId, &Status, Block ? 0 : WNOHANG);
+            Result = waitid(P_PID, static_cast<id_t>(ProcessId), &Info, WEXITED | WNOHANG | WNOWAIT);
         } while (Result < 0 && errno == EINTR);
-        if (Result == ProcessId) {
-            ExitStatus = WIFEXITED(Status) ? WEXITSTATUS(Status) : 128 + WTERMSIG(Status);
-        } else if (Result < 0) {
+        if (Result < 0) {
             ExitStatus = -1;
+        } else if (Info.si_pid == ProcessId) {
+            ExitStatus = Info.si_code == CLD_EXITED ? Info.si_status : 128 + Info.si_status;
         }
     }
 
     [[nodiscard]] bool IsRunning() {
-        Reap(false);
+        ObserveExit();
         return ProcessId > 0 && !ExitStatus.has_value();
     }
 
     [[nodiscard]] std::optional<i32> ExitCode() {
-        Reap(false);
+        ObserveExit();
         if (!ExitStatus.has_value() || !Output.IsClosed() || !Error.IsClosed()) {
             return std::nullopt;
         }
         return ExitStatus;
     }
 
-    void Kill() {
-        if (ProcessId > 0 && !ExitStatus.has_value()) {
+    void Kill() const {
+        if (ProcessId > 0) {
             (void)kill(-ProcessId, SIGKILL);
-            Reap(true);
         }
     }
 
@@ -490,7 +499,8 @@ struct ChildProcess::ImplState {
         }
         CloseFileIfOpen(OutputRead);
         CloseFileIfOpen(ErrorRead);
-        Reap(true);
+        while (waitpid(ProcessId, nullptr, 0) < 0 && errno == EINTR) {
+        }
         ProcessId = -1;
         Started = false;
     }

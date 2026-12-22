@@ -93,7 +93,9 @@ public:
 
     template <typename ValueType>
     void Read(std::string_view Key, std::optional<ValueType>& OutValue) {
-        if (Has(Key)) {
+        if (!Has(Key)) {
+            ReadKeys.emplace_back(Key);
+        } else {
             ValueType Parsed{};
             const bool HadError = HasError();
             Read(Key, Parsed);

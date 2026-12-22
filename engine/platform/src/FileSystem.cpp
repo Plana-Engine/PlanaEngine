@@ -688,7 +688,9 @@ std::vector<std::string> VirtualFileSystem::ListFiles(
             continue;
         }
         const auto AddEntry = [&](const std::filesystem::directory_entry& DirectoryEntry) {
-            if (!DirectoryEntry.is_regular_file(Ec)) {
+            // A link to nothing, or a file deleted meanwhile, is only left out; it must not end the listing.
+            std::error_code EntryError;
+            if (!DirectoryEntry.is_regular_file(EntryError)) {
                 return;
             }
             const std::string FileName = PathToUtf8(DirectoryEntry.path().filename());
@@ -709,24 +711,19 @@ std::vector<std::string> VirtualFileSystem::ListFiles(
                 Results.push_back(std::move(LogicalPath));
             }
         };
+        const auto AddAll = [&](auto Entries) {
+            for (; !Ec && Entries != decltype(Entries){}; Entries.increment(Ec)) {
+                AddEntry(*Entries);
+            }
+            if (Ec) {
+                PLANA_LOG_WARN("ListFiles('{}') stopped early: {}", Clean, Ec.message());
+            }
+        };
+        constexpr auto SkipDenied = std::filesystem::directory_options::skip_permission_denied;
         if (Recursive) {
-            for (const auto& DirectoryEntry : std::filesystem::recursive_directory_iterator(
-                     DirectoryPath,
-                     std::filesystem::directory_options::skip_permission_denied,
-                     Ec
-                 )) {
-                if (Ec) {
-                    break;
-                }
-                AddEntry(DirectoryEntry);
-            }
+            AddAll(std::filesystem::recursive_directory_iterator(DirectoryPath, SkipDenied, Ec));
         } else {
-            for (const auto& DirectoryEntry : std::filesystem::directory_iterator(DirectoryPath, Ec)) {
-                if (Ec) {
-                    break;
-                }
-                AddEntry(DirectoryEntry);
-            }
+            AddAll(std::filesystem::directory_iterator(DirectoryPath, SkipDenied, Ec));
         }
     }
 

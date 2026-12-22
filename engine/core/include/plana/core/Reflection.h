@@ -500,6 +500,7 @@ struct FieldDescriptor {
     std::function<usize(const void*)> GetArraySize;
     std::function<Json(const void*, usize)> ReadArrayElementJson;
     std::function<Result<void>(void*, const Json&)> WriteJson;
+    std::function<Result<void>(void*, const Json&)> MergeJson;
 
     [[nodiscard]] bool PassesFilter(FieldFilter Filter) const noexcept;
 
@@ -542,16 +543,12 @@ public:
 
 template <typename MemberType>
 [[nodiscard]] Result<void> WriteFieldJson(MemberType& Target, const Json& Value) {
-    if constexpr (requires { FieldCodec<MemberType>::MergeInto(Target, Value); }) {
-        return FieldCodec<MemberType>::MergeInto(Target, Value);
-    } else {
-        Result<MemberType> Parsed = FieldCodec<MemberType>::FromJson(Value);
-        if (!Parsed) {
-            return Fail(std::move(Parsed).error());
-        }
-        Target = *std::move(Parsed);
-        return {};
+    Result<MemberType> Parsed = FieldCodec<MemberType>::FromJson(Value);
+    if (!Parsed) {
+        return Fail(std::move(Parsed).error());
     }
+    Target = *std::move(Parsed);
+    return {};
 }
 
 template <typename ClassType>
@@ -660,6 +657,20 @@ public:
         return *this;
     }
 
+    // Writing a field replaces its whole value. A name map marked with this keeps the entries the written value leaves
+    // out, so a tuning file can name only what it changes from the engine's defaults.
+    TypeBuilder& KeepsUnnamedEntries() {
+        FieldDescriptor& Last = LastField();
+        PLANA_ASSERT(
+            static_cast<bool>(Last.MergeJson),
+            "{}.{}: KeepsUnnamedEntries() needs a name map field",
+            Descriptor.Name,
+            Last.CppName
+        );
+        Last.WriteJson = Last.MergeJson;
+        return *this;
+    }
+
     TypeBuilder& OneOf(std::initializer_list<std::string_view> Values) {
         FieldDescriptor& Last = LastField();
         PLANA_ASSERT(
@@ -741,6 +752,13 @@ private:
         NewField.WriteJson = [Access](void* RawInstance, const Json& Value) -> Result<void> {
             return WriteFieldJson(Access(*static_cast<ClassType*>(RawInstance)), Value);
         };
+        if constexpr (requires(MemberType& Target, const Json& Value) {
+                          FieldCodec<MemberType>::MergeInto(Target, Value);
+                      }) {
+            NewField.MergeJson = [Access](void* RawInstance, const Json& Value) -> Result<void> {
+                return FieldCodec<MemberType>::MergeInto(Access(*static_cast<ClassType*>(RawInstance)), Value);
+            };
+        }
         Descriptor.Fields.push_back(std::move(NewField));
         return *this;
     }

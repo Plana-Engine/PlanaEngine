@@ -34,6 +34,7 @@ const core::TypeDescriptor& PhysicsLayersTuningParams::DescribeType() {
             "Named physics collision layers (up to 32) and their symmetric collision matrix"
         )
             .Field("Layers", &PhysicsLayersTuningParams::Layers)
+            .KeepsUnnamedEntries()
             .Describe("Named collision layers and the layers each collides with")
             .Build();
     return Descriptor;

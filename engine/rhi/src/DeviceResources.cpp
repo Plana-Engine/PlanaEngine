@@ -187,6 +187,11 @@ bool Device::UploadBufferData(
         return true;
     }
 
+    // CreateBuffer can grow the buffer table, which would leave DestinationSlot dangling, so read it before.
+    const ResourceState PostUploadState =
+        HasBufferUsage(DestinationSlot->Description.Usage, BufferUsage::Vertex | BufferUsage::Index)
+        ? ResourceState::VertexAndIndexBuffer
+        : ResourceState::ShaderRead;
     const BufferHandle Staging = CreateBuffer(
         BufferDescription{
             .SizeBytes = SizeBytes,
@@ -209,10 +214,6 @@ bool Device::UploadBufferData(
     (void)vmaFlushAllocation(Impl->Allocator, StagingSlot->Allocation, 0, SizeBytes);
     UnmapBuffer(Staging);
 
-    const ResourceState PostUploadState =
-        HasBufferUsage(DestinationSlot->Description.Usage, BufferUsage::Vertex | BufferUsage::Index)
-        ? ResourceState::VertexAndIndexBuffer
-        : ResourceState::ShaderRead;
     const bool Ok = ImmediateSubmit([&](CommandList& Command) {
         Command.CopyBuffer(Staging, DestinationBuffer, SizeBytes, 0, DestinationOffsetBytes);
         Command.BufferTransition(DestinationBuffer, ResourceState::TransferDestination, PostUploadState);

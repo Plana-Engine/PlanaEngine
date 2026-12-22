@@ -91,3 +91,14 @@ TEST_CASE("A component removed and added back is saved whole, without the file's
     CHECK(Saved["position"] != core::Json::MakeArray({5.0, 0.0, 0.0}));
     CHECK(Saved["scale"] == Live["scale"]);
 }
+
+TEST_CASE("A component removed from a prefab instance spawned before the save is kept as a removal", "[world][scene]") {
+    world::World World;
+    world::SceneEditSet Edits;
+    const world::EntityId Root = World.Spawn("Lamp");
+    World.AddOrReplace<world::TransformComponent>(Root);
+    World.AddOrReplace<world::PrefabComponent>(Root).Path = core::PrefabPath("game://prefabs/lamp.prefab.json");
+    Edits.RecordSpawn(World, Root);
+    Edits.RecordComponentRemoved(World.GetUuid(Root), "DepthOfField");
+    CHECK(Edits.GetEntityEdits().at(World.GetUuid(Root)).RemovedComponents.contains("DepthOfField"));
+}

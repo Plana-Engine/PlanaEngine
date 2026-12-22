@@ -1,10 +1,13 @@
 #include "plana/core/Json.h"
 
 #include <algorithm>
+#include <array>
+#include <charconv>
 #include <cmath>
 #include <format>
 #include <limits>
 #include <nlohmann/json.hpp>
+#include <system_error>
 #include <utility>
 
 #include "plana/core/Assert.h"
@@ -134,6 +137,17 @@ private:
 }
 
 }  // namespace
+
+f64 Json::WidenByDecimal(f32 Number) noexcept {
+    std::array<char, 32> Buffer{};
+    const std::to_chars_result Written = std::to_chars(Buffer.data(), Buffer.data() + Buffer.size(), Number);
+    f64 Widened = 0.0;
+    if (!std::isfinite(Number) || Written.ec != std::errc{} ||
+        std::from_chars(Buffer.data(), Written.ptr, Widened).ec != std::errc{} || static_cast<f32>(Widened) != Number) {
+        return static_cast<f64>(Number);
+    }
+    return Widened;
+}
 
 Json::Json(std::initializer_list<JsonListItem> Items) {
     const bool LooksLikeObject = std::ranges::all_of(Items, [](const JsonListItem& Item) {

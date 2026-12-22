@@ -272,12 +272,28 @@ TEST_CASE("Nested, name-map and optional field codecs read, write and refuse who
         CHECK(FieldCodec<LimbMap>::Schema()["additionalProperties"]["title"] == "LimbProbe");
     }
 
-    SECTION("writing a name-map field adds or replaces the named entries and keeps the rest") {
+    SECTION("writing a name-map field replaces the whole map") {
         struct BodyProbe {
             LimbMap Limbs{{"arm"_id, LimbProbe{.LengthM = 0.5f}}};
         };
         const plana::core::TypeDescriptor Description =
             plana::core::TypeBuilder<BodyProbe>("probe").Field("Limbs", &BodyProbe::Limbs).Build();
+        BodyProbe Probe{};
+        REQUIRE(Description.PatchFromJson(&Probe, Json{{"limbs", {{"leg", {{"length_m", 2.0f}}}}}}));
+        REQUIRE(Probe.Limbs.size() == 1u);
+        CHECK(Probe.Limbs.at("leg"_id).LengthM == 2.0f);
+        REQUIRE(Description.PatchFromJson(&Probe, Json{{"limbs", Json::MakeObject()}}));
+        CHECK(Probe.Limbs.empty());
+    }
+
+    SECTION("writing a name-map field that keeps unnamed entries adds or replaces only the named ones") {
+        struct BodyProbe {
+            LimbMap Limbs{{"arm"_id, LimbProbe{.LengthM = 0.5f}}};
+        };
+        const plana::core::TypeDescriptor Description = plana::core::TypeBuilder<BodyProbe>("probe")
+                                                            .Field("Limbs", &BodyProbe::Limbs)
+                                                            .KeepsUnnamedEntries()
+                                                            .Build();
         BodyProbe Probe{};
         REQUIRE(Description.PatchFromJson(&Probe, Json{{"limbs", {{"leg", {{"length_m", 2.0f}}}}}}));
         REQUIRE(Probe.Limbs.size() == 2u);
@@ -391,4 +407,31 @@ TEST_CASE("A OneOf string and an enum field take only their names and list them"
     const Json Schema = ChoiceProbe::DescribeType().BuildJsonSchema();
     CHECK(Schema["properties"]["mode"]["enum"].Size() == 2u);
     CHECK(Schema["properties"]["shape"]["anyOf"][0]["enum"].Size() == 2u);
+}
+
+TEST_CASE("A float at a decimal limit passes the limit again when its own JSON is written back", "[core][reflection]") {
+    struct LimitProbe {
+        f32 NearM = 0.01f;
+        std::optional<f32> DelaySec;
+    };
+    const plana::core::TypeDescriptor Description = plana::core::TypeBuilder<LimitProbe>("probe")
+                                                        .Field("NearM", &LimitProbe::NearM)
+                                                        .Range(0.01, 0.85)
+                                                        .Field("DelaySec", &LimitProbe::DelaySec)
+                                                        .AtLeast(0.0)
+                                                        .Build();
+    LimitProbe Probe{};
+    for (const f32 Limit : {0.01f, 0.85f}) {
+        Probe.NearM = Limit;
+        const Json Written = Description.ToJson(&Probe);
+        LimitProbe Read{.NearM = 0.5f};
+        REQUIRE(Description.PatchFromJson(&Read, Written));
+        CHECK(Read.NearM == Limit);
+    }
+
+    const Json Schema = Description.BuildJsonSchema();
+    const Json& Delay = Schema["properties"]["delay_sec"];
+    CHECK_FALSE(Delay.Contains("type"));
+    CHECK_FALSE(Delay.Contains("minimum"));
+    CHECK(Delay["anyOf"][0]["minimum"] == 0.0);
 }
