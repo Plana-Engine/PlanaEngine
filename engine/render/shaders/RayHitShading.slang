@@ -20,7 +20,7 @@ uint LoadIndex(GpuSceneGlobals Globals, uint Index) {
     return GiUintBuffers[NonUniformResourceIndex(Globals.IndexBufferBindless)][Index];
 }
 
-// Whether a ray stops at a triangle of a cut-out material, by the same test as the rasterized passes.
+// Whether a ray stops at a triangle of a cut-out material, by the same test as in the shadow maps.
 bool IsSolidAt(GpuSceneGlobals Globals, uint InstanceIndex, uint PrimitiveIndex, float2 Barycentrics) {
     GpuInstanceData Instance = InstanceBuffers[NonUniformResourceIndex(Globals.InstanceBufferBindless)][InstanceIndex];
     GpuMaterialData Material =
