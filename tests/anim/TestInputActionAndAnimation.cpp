@@ -701,6 +701,7 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
         World.SetService(Jobs);
         World.SetResource(world::FixedTime{.Deterministic = true});
         world::SystemScheduler Systems;
+        REQUIRE(world::AddWorldSystems(Systems));
         REQUIRE(anim::AddAnimationSystems(Systems, World, Animation));
         test::SetAnimationSystemOrder(Systems);
         REQUIRE(Systems.SetSystemEnabled("anim.state", false));

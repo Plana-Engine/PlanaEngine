@@ -161,6 +161,7 @@ TEST_CASE("Frames between 60 Hz ticks draw motion at even steps", "[runtime][ren
             {
                 .Name = "test.cut",
                 .Stage = world::SystemStage::PostPhysics,
+                .After = {"gameplay.interaction_candidates"},
                 .Writes = world::Access<world::CameraComponent>(),
                 .Run = [&](world::SystemContext&) {
                     if (CutNextTick) {
