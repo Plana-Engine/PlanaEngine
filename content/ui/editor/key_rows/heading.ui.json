@@ -1,0 +1,42 @@
+{
+  "schema_version": 5,
+  "screen": "editor_key_heading",
+  "entities": [
+    {
+      "name": "row",
+      "components": {
+        "Node": {
+          "align_items": "Center",
+          "flex_direction": "Row",
+          "height": "24px"
+        }
+      }
+    },
+    {
+      "name": "text",
+      "components": {
+        "ChildOf": {
+          "parent": "row"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.text",
+          "style": "editor_heading"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.action",
+              "to": "Text.args.text"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

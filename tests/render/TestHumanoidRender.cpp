@@ -149,7 +149,7 @@ TEST_CASE("Humanoid Showcase Morph Targets, AlphaBlend, Zero-Copy Modular Parts,
         Edited.Rotation = core::Quat{0.0f, 0.0f, 1.0f, 0.0f};
         WorldRef.Set(CameraEntity, Edited);
     }
-    WorldRef.Get<anim::LookAtIkComponent>(HeroEntity).Enabled = false;
+    WorldRef.Get<anim::LookAtIkComponent>(HeroEntity).Weight = 0.0f;
     WorldRef.Get<anim::AnimatorComponent>(HeroEntity).Playing = false;
 
     auto* HeroExpression = WorldRef.TryGet<anim::ExpressionComponent>(HeroEntity);

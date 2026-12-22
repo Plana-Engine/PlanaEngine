@@ -59,6 +59,19 @@ const core::TypeDescriptor& EditorReportItem::DescribeType() {
     return Descriptor;
 }
 
+const core::TypeDescriptor& EditorKeyItem::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<EditorKeyItem>("One line of the key list in Editor Preferences")
+            .Field("Template", &EditorKeyItem::Template)
+            .Field("Action", &EditorKeyItem::Action)
+            .Field("Keys", &EditorKeyItem::Keys)
+            .Field("KeysStyle", &EditorKeyItem::KeysStyle)
+            .Field("Changed", &EditorKeyItem::Changed)
+            .Field("CanClear", &EditorKeyItem::CanClear)
+            .Build();
+    return Descriptor;
+}
+
 const core::TypeDescriptor& EditorBarItem::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<EditorBarItem>("One bar of the Editor's frame graph")
@@ -213,8 +226,12 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("DialogConfirm", &EditorShellResource::DialogConfirm)
             .Field("DialogConfirmDisabled", &EditorShellResource::DialogConfirmDisabled)
             .Field("DialogShowDiscard", &EditorShellResource::DialogShowDiscard)
-            .Field("ShortcutsShown", &EditorShellResource::ShortcutsShown)
-            .Field("ShortcutRows", &EditorShellResource::ShortcutRows)
+            .Field("PreferencesShown", &EditorShellResource::PreferencesShown)
+            .Field("KeyRows", &EditorShellResource::KeyRows)
+            .Field("PreferencesNote", &EditorShellResource::PreferencesNote)
+            .Field("HelpShown", &EditorShellResource::HelpShown)
+            .Field("HelpTopics", &EditorShellResource::HelpTopics)
+            .Field("HelpLines", &EditorShellResource::HelpLines)
             .Build();
     return Descriptor;
 }
@@ -293,7 +310,14 @@ const std::vector<core::StringId>& ShellActions() {
         "editor.dialog_choice"_id,
         "editor.add_component"_id,
         "editor.field_remove"_id,
-        "editor.shortcuts_close"_id,
+        "editor.window_close"_id,
+        "editor.preferences_open"_id,
+        "editor.preferences_search"_id,
+        "editor.key_change"_id,
+        "editor.key_clear"_id,
+        "editor.key_reset"_id,
+        "editor.key_reset_all"_id,
+        "editor.help_topic"_id,
         "editor.bottom_panel_hide"_id,
         "editor.bottom_panel_ai_chat"_id,
         "editor.bottom_panel_content_browser"_id,

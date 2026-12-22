@@ -3,7 +3,8 @@
 // Private state of plana::editor::EditorSession (PIMPL), shared by the files that implement it, one per job:
 // EditorApp.cpp (the public API and the frame hooks), EditorSessionScenes.cpp (scene files and reopening in
 // another game), EditorSessionCommands.cpp (play control and shortcut commands), EditorSessionMenus.cpp (the
-// shell's menus and buttons), EditorSessionDialogs.cpp, EditorSessionPanels.cpp (Outliner, Details, World
+// shell's menus and buttons), EditorSessionDialogs.cpp, EditorSessionPreferences.cpp (Editor Preferences and the
+// engine help), EditorSessionPanels.cpp (Outliner, Details, World
 // Settings and Output Log rows), EditorSessionViewport.cpp (the 3D view) and EditorSessionGizmo.cpp (selecting and
 // moving entities in it). Only the Editor's own sources include this.
 
@@ -23,9 +24,11 @@
 #include "AiChatPanel.h"
 #include "ChangesPanel.h"
 #include "ContentBrowser.h"
+#include "EditorPreferences.h"
 #include "EditorShell.h"
 #include "EntitySelection.h"
 #include "FieldRows.h"
+#include "HelpTopics.h"
 #include "PerformancePanel.h"
 #include "Shortcuts.h"
 #include "TimelinePanel.h"
@@ -120,7 +123,21 @@ struct EditorSession::ImplState {
     // The frame's keys, taken before the ticks and run as shortcuts with the frame's UI (OnBeforeRender).
     platform::InputFrame FrameKeys;
     std::array<ChordRepeat, EditorShortcuts.size()> ShortcutRepeats{};
-    bool ShowShortcuts = false;
+    // The window open over the panels.
+    enum class EditorWindow : u8 { None, Preferences, Help };
+    EditorWindow OpenWindow = EditorWindow::None;
+    // Editor Preferences: the person's settings and the file that keeps them (none = not saved), what the search field
+    // holds, the EditorShortcuts row of each shown line (nothing for a heading), the row waiting for its new key and
+    // the line under the list.
+    EditorPreferences Preferences;
+    std::filesystem::path PreferencesFile;
+    std::string PreferencesSearch;
+    std::vector<std::optional<usize>> ShownKeyRows;
+    std::optional<usize> CapturingKey;
+    std::string PreferencesNote;
+    bool HadWindowFocus = true;
+    std::vector<HelpTopic> HelpTopics;
+    usize HelpShownTopic = 0;
     bool ViewportFocused = false;
     bool Immersive = false;
     bool WindowFullScreenBeforeImmersive = false;
@@ -284,7 +301,20 @@ struct EditorSession::ImplState {
     [[nodiscard]] std::vector<DialogChoice> ListCommandChoices();
     void UpdateShellState();
     void RunShellAction(const ui::UiRequestedAction& Action);
-    void UpdateShortcutRows();
+
+    // Editor Preferences and the engine help (EditorSessionPreferences.cpp).
+    void ShowWindow(EditorWindow Window);
+    // Reads the preferences file: at the start, and when a person comes back to this window, because another Editor
+    // may have changed it.
+    void ReadPreferences();
+    void SavePreferences();
+    // The key pressed while a row of the key list waits for one; true while a row waits, so keys are not shortcuts.
+    [[nodiscard]] bool TakeCapturedKey(const platform::InputFrame& Keys);
+    void ChangeKey(usize Row, KeyChord Chord);
+    void UpdatePreferencesWindow();
+    void RunPreferencesAction(const ui::UiRequestedAction& Action);
+    void UpdateHelpWindow();
+    void RunHelpAction(const ui::UiRequestedAction& Action);
 
     // The modal dialog (EditorSessionDialogs.cpp).
     void OpenDialog(EditorDialog Kind);

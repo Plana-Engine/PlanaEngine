@@ -106,12 +106,12 @@ struct YardEditor {
         const world::World& World = Engine.GetWorld();
         core::Json Entities = core::Json::MakeObject();
         for (const world::EntityId Entity : World.GetAliveEntitiesSorted()) {
-            Entities[World.GetUuid(Entity).ToString()] = World.SerializeEntity(Entity);
+            Entities[World.GetUuid(Entity).ToString()] = World.SerializeEntity(Entity, core::FieldFilter::Saved);
         }
         return {
             {"entities", std::move(Entities)},
             {"scene_edits", Engine.GetSceneEdits().ToJson()},
-            {"animation", World.TuningToJson("animation")},
+            {"animation", World.TuningToJson("animation", core::FieldFilter::Saved)},
         };
     }
 };
@@ -305,7 +305,7 @@ TEST_CASE("A failed edit leaves no undo step and a loaded scene drops the old sc
     (void)Yard.RefusalOf("entity_patch", {{"uuid", PostUuid}, {"components", {{"NoSuch", 1}}}}, Yard.Person);
     CHECK(Yard.Undo.GetSteps().empty());
 
-    const core::Json Before = Yard.Engine.GetWorld().TuningToJson("animation");
+    const core::Json Before = Yard.Engine.GetWorld().TuningToJson("animation", core::FieldFilter::Saved);
     (void)Yard
         .Run("tuning_patch", {{"domain", "animation"}, {"patch", {{"lod_half_rate_distance_m", 77.0}}}}, Yard.Person);
     Yard.Move(PostUuid, 1.0, Yard.Person);
@@ -314,7 +314,7 @@ TEST_CASE("A failed edit leaves no undo step and a loaded scene drops the old sc
     CHECK(Yard.Run("edit_undo", core::Json::MakeObject(), Yard.Person)["problems"].Size() == 1u);
     CHECK(Yard.Undo.GetSteps().size() == 1u);
     CHECK(Yard.Run("edit_undo", core::Json::MakeObject(), Yard.Person)["problems"].IsEmpty());
-    CHECK(Yard.Engine.GetWorld().TuningToJson("animation") == Before);
+    CHECK(Yard.Engine.GetWorld().TuningToJson("animation", core::FieldFilter::Saved) == Before);
 }
 
 TEST_CASE("entity_duplicate copies a subtree and undo takes it back whole", "[agent][undo]") {

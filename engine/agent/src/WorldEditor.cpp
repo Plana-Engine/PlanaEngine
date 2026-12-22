@@ -256,7 +256,9 @@ core::Result<std::vector<world::EntityId>> WorldEditor::Duplicate(world::EntityI
 }
 
 core::Result<void> WorldEditor::ApplyFields(world::EntityId Entity, const core::Json& Components) {
-    if (core::Result<void> Applied = TargetRuntime.EditEntityComponents(Entity, Components); !Applied) {
+    if (core::Result<void> Applied =
+            TargetRuntime.EditEntityComponents(Entity, Components, core::FieldFilter::Editable);
+        !Applied) {
         return core::Fail(core::ErrorCode::InvalidData, std::move(Applied).error().Message);
     }
     for (const auto& [Component, Fields] : Components.Members()) {

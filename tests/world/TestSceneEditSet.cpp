@@ -86,7 +86,7 @@ TEST_CASE("A component removed and added back is saved whole, without the file's
     std::vector<core::Uuid> Skipped;
     Edits.ApplyTo(Scene, Skipped);
     const core::Json& Saved = Scene["entities"][0]["components"]["Transform"];
-    const core::Json Live = World.SerializeEntity(Statue)["components"]["Transform"];
+    const core::Json Live = World.SerializeEntity(Statue, core::FieldFilter::Saved)["components"]["Transform"];
     CHECK(Saved["position"] == Live["position"]);
     CHECK(Saved["position"] != core::Json::MakeArray({5.0, 0.0, 0.0}));
     CHECK(Saved["scale"] == Live["scale"]);

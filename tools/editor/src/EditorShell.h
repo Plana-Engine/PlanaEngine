@@ -6,7 +6,7 @@
 // can be hidden (the status bar then shows the buttons that bring it back); the right column stacks Outliner and
 // Details / World Settings. It has its own UiWorld, which reads EditorShellResource from a small world of its own
 // (UiBind), and draws on the Tools layer. Every panel is one of its pages; the 3D view is a TextureNode, and the
-// dialogs and the Shortcuts window lie over the regions.
+// dialogs, Editor Preferences and the engine help lie over the regions.
 
 #include <functional>
 #include <memory>
@@ -60,7 +60,7 @@ struct EditorEntityItem {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// One row of a report page (Profiler, Output Log, Shortcuts). Template names its row file, empty for a line of text; a
+// One row of a report page (Profiler, Output Log, help). Template names its row file, empty for a line of text; a
 // meter row fills Fill (a length such as "40%") of its track, a columns row shows Label, Value, Third and Fourth.
 struct EditorReportItem {
     std::string Template;
@@ -70,6 +70,20 @@ struct EditorReportItem {
     std::string Fourth;
     std::string Fill = "0%";
     std::string Style = "editor_body";
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+// One line of the key list in Editor Preferences: a shortcut with its key button, or a group heading (Template).
+struct EditorKeyItem {
+    std::string Template;
+    std::string Action;
+    std::string Keys;
+    std::string KeysStyle = "editor_body";
+    // It has another key than it starts with, so its Reset button shows.
+    bool Changed = false;
+    // Its key can be removed.
+    bool CanClear = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -263,9 +277,14 @@ struct EditorShellResource {
     bool DialogConfirmDisabled = false;
     // The third button of the unsaved changes dialog.
     bool DialogShowDiscard = false;
-    // The Shortcuts window: group headings (lines) and keys rows (Label keys, Value action).
-    bool ShortcutsShown = false;
-    std::vector<EditorReportItem> ShortcutRows;
+    // Editor Preferences: the key list and the line under it.
+    bool PreferencesShown = false;
+    std::vector<EditorKeyItem> KeyRows;
+    std::string PreferencesNote;
+    // The engine help: its topics (Label the title, Style the row's panel) and the open topic's lines (Label, Style).
+    bool HelpShown = false;
+    std::vector<EditorReportItem> HelpTopics;
+    std::vector<EditorReportItem> HelpLines;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

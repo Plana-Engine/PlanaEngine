@@ -372,18 +372,19 @@ struct FieldRowsResource {
             auto Type =
                 core::TypeBuilder<FieldRowsResource>("Test rows").Field("Rows", &FieldRowsResource::Rows).Build();
             auto& Field = Type.Fields.front();
-            Field.ReadJson = [Original = Field.ReadJson](const void* Instance) {
+            Field.ReadJson = [Original = Field.ReadJson](const void* Instance, core::FieldFilter Filter) {
                 ++static_cast<const FieldRowsResource*>(Instance)->WholeArrayReads;
-                return Original(Instance);
+                return Original(Instance, Filter);
             };
             Field.GetArraySize = [Original = Field.GetArraySize](const void* Instance) {
                 ++static_cast<const FieldRowsResource*>(Instance)->SizeReads;
                 return Original(Instance);
             };
-            Field.ReadArrayElementJson = [Original = Field.ReadArrayElementJson](const void* Instance, usize Index) {
-                ++static_cast<const FieldRowsResource*>(Instance)->ElementReads;
-                return Original(Instance, Index);
-            };
+            Field.ReadArrayElementJson =
+                [Original = Field.ReadArrayElementJson](const void* Instance, usize Index, core::FieldFilter Filter) {
+                    ++static_cast<const FieldRowsResource*>(Instance)->ElementReads;
+                    return Original(Instance, Index, Filter);
+                };
             return Type;
         }();
         return Descriptor;

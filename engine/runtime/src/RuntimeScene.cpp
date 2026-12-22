@@ -176,7 +176,7 @@ void RestoreSaveGame(world::World& TargetWorld, const gameplay::SaveGameContents
         world::EntityId Entity = TargetWorld.FindEntityByUuid(Entry.Id);
         if (Entity.IsValid()) {
             std::vector<std::string> Dropped;
-            const core::Json Current = TargetWorld.SerializeEntity(Entity);
+            const core::Json Current = TargetWorld.SerializeEntity(Entity, core::FieldFilter::Saved);
             for (const auto& [Name, Fields] : Current["components"].Members()) {
                 if (!Entry.Components.Contains(Name) && TargetWorld.CheckComponentsRemovable(std::array{Name})) {
                     Dropped.push_back(Name);
@@ -527,6 +527,9 @@ core::Result<std::vector<std::string>> Runtime::SwapGameModule(gameplay::IGameMo
         return core::Fail(std::move(Tried).error().WithContext("rebuild world"));
     }
     (void)Self->Systems.RemoveSystemsWithPrefix("");
+    // Keyframes hold copies of the game's component pools, whose code the old module takes with it.
+    Self->Recording.Keyframes.clear();
+    Self->Rewind.Keyframes.clear();
     std::destroy_at(&Self->ActiveWorld);
     std::construct_at(&Self->ActiveWorld);
     Self->Config.GameModule = Module;

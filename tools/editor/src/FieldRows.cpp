@@ -352,7 +352,7 @@ void FieldRows::AddFields(const FieldSection& Section, const core::TypeDescripto
 }
 
 void FieldRows::AddField(const FieldSection& Section, const core::FieldDescriptor& Field, const void* Instance) {
-    core::Json Current = Field.ReadJson(Instance);
+    core::Json Current = Field.ReadJson(Instance, core::FieldFilter::Saved);
     Items.push_back(MakeFieldItem(Field, Current));
     Sources.push_back(
         FieldRowSource{

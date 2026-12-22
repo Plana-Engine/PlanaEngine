@@ -36,8 +36,6 @@ struct ThirdPersonCameraComponent {
 
     world::EntityRef PivotOverride{};
 
-    bool LockMouse = false;
-
     core::Degrees StartYawDeg{0.0f};
     core::Degrees StartPitchDeg{-16.0f};
 
@@ -75,7 +73,6 @@ struct FirstPersonCameraComponent {
     bool Enabled = true;
     u32 FollowPlayerSlot = 0;
     world::EntityRef Target{};
-    bool LockMouse = true;
     core::Vec3 EyeOffsetM{0.0f, 1.6f, 0.0f};
 
     core::Degrees StartYawDeg{0.0f};

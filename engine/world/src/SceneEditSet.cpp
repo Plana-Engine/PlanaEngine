@@ -12,7 +12,7 @@ namespace plana::world {
 namespace {
 
 [[nodiscard]] core::Json MakeEntry(const World& SourceWorld, EntityId Entity) {
-    const core::Json Full = SourceWorld.SerializeEntity(Entity);
+    const core::Json Full = SourceWorld.SerializeEntity(Entity, core::FieldFilter::Saved);
     const core::Json* Components = Full.Find("components");
     core::Json SceneComponents = Components != nullptr
         ? SceneSerializer::SceneComponentsOf(SourceWorld, Entity, *Components)
@@ -77,7 +77,7 @@ void SceneEditSet::RecordFields(
     if (!SourceWorld.IsAlive(Entity) || SourceWorld.IsSpawnedAtRuntime(Entity)) {
         return;
     }
-    const core::Json Full = SourceWorld.SerializeEntity(Entity);
+    const core::Json Full = SourceWorld.SerializeEntity(Entity, core::FieldFilter::Saved);
     const std::string ComponentName(Component);
     const core::Json* Components = Full.Find("components");
     const core::Json* WholePointer = Components != nullptr ? Components->Find(ComponentName) : nullptr;

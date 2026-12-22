@@ -2,16 +2,19 @@
 
 #include <vector>
 
+#include "EditorKeymap.h"
 #include "EditorShell.h"
+#include "Shortcuts.h"
 #include "plana/agent/EditorCommandRegistry.h"
-#include "plana/editor/EditorApp.h"
-#include "plana/platform/InputFrame.h"
 #include "plana/world/DebugDrawBuffer.h"
 
 namespace plana::editor {
 
 // View > Visualization Mode and View > Show of the Editor shell.
-[[nodiscard]] std::vector<ShellMenuRow> ListVisualizationRows(agent::EditorCommandRegistry& Commands);
+[[nodiscard]] std::vector<ShellMenuRow> ListVisualizationRows(
+    agent::EditorCommandRegistry& Commands,
+    const EditorKeymap& Keys
+);
 [[nodiscard]] std::vector<ShellMenuRow> ListShowRows(agent::EditorCommandRegistry& Commands);
 
 // What the Editor shows from its start; not an edit a person made, so undo does not know it.
@@ -21,11 +24,8 @@ void ToggleDebugDrawing(agent::EditorCommandRegistry& Commands, world::DebugDraw
 
 void CycleVisualizationMode(agent::EditorCommandRegistry& Commands);
 
-// Unreal-style Alt+number keys for the common Visualization modes (Alt+2 Wireframe, Alt+3 Unlit, Alt+4 Lit, ...).
-// Call once per frame, outside text input.
-void HandleViewHotkeys(agent::EditorCommandRegistry& Commands, const platform::InputFrame& Input);
-
-void AppendViewShortcuts(std::vector<ShortcutInfo>& Out);
+// Shows the visualization mode whose key Command is (ShortcutCommand::ViewLit, ...); other commands do nothing.
+void RunVisualizationShortcut(agent::EditorCommandRegistry& Commands, ShortcutCommand Command);
 
 [[nodiscard]] const char* GetVisualizationModeBadge(const runtime::Runtime& Engine);
 
