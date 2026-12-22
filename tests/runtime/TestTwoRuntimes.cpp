@@ -70,7 +70,7 @@ struct InstanceSetup {
         case SampleGame::ThirdPerson:
             return std::make_unique<games::third_person_sample::ThirdPersonSampleModule>();
         case SampleGame::None:
-            return std::make_unique<plana::test::PlayerInputGameModule>();
+            return nullptr;
     }
     return nullptr;
 }
@@ -86,7 +86,11 @@ struct Instance {
     runtime::RuntimeConfig Config = plana::test::MakeHeadlessConfig(Setup.InstanceName, Setup.ScenePath);
     Config.RandomSeed = Setup.RandomSeed;
     Config.WorkerThreads = 2;
-    Config.GameModule = Result.Module.get();
+    if (Result.Module != nullptr) {
+        Config.GameModule = Result.Module.get();
+    } else {
+        plana::test::UsePlayerInputGame(Config);
+    }
     Result.Engine = std::make_unique<runtime::Runtime>();
     REQUIRE(Result.Engine->Initialize(Config));
     for (const platform::InputFrame& Frame : BuildInputScript(Setup.MirrorInput)) {

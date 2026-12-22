@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "values": {
+    "contexts": {
+      "Default": {
+        "actions": {
+          "crouch": ["LeftControl", "KeyC", "GamepadLeftStick"],
+          "jump": ["Space", "GamepadSouth"],
+          "primary_action": ["MouseLeft"],
+          "sprint": ["LeftShift", "RightShift", "GamepadRightShoulder"]
+        },
+        "move": {
+          "backward": ["KeyS"],
+          "forward": ["KeyW"],
+          "left": ["KeyA"],
+          "right": ["KeyD"]
+        }
+      }
+    }
+  }
+}

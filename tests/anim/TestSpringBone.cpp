@@ -251,7 +251,7 @@ struct SolverHarness {
     Config.DeterministicClock = true;
     Config.WorkerThreads = WorkerThreads;
     Config.EnableHotReload = false;
-    Config.GameModule = &test::SharedPlayerInputGameModule();
+    test::UsePlayerInputGame(Config);
     return Config;
 }
 

@@ -1,0 +1,24 @@
+{
+  "schema_version": 1,
+  "values": {
+    "contexts": {
+      "Default": {
+        "actions": {
+          "crouch": ["LeftControl", "KeyC", "GamepadLeftStick"],
+          "interact": ["KeyE", "KeyF", "GamepadWest"],
+          "interact_alternate": ["KeyR", "GamepadNorth"],
+          "interact_next": ["Tab", "GamepadDpadDown"],
+          "jump": ["Space", "GamepadSouth"],
+          "menu": ["Escape", "GamepadStart"],
+          "sprint": ["LeftShift", "RightShift", "GamepadRightShoulder"]
+        },
+        "move": {
+          "backward": ["KeyS"],
+          "forward": ["KeyW"],
+          "left": ["KeyA"],
+          "right": ["KeyD"]
+        }
+      }
+    }
+  }
+}
