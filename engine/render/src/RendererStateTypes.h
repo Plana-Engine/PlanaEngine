@@ -453,8 +453,12 @@ struct ProbeGiState {
 struct AutoExposureState {
     rhi::BufferHandle LuminanceHistogramBuffer{};
     rhi::BufferHandle ExposureStateBuffer{};
+    rhi::BufferHandle LuminanceGridBuffer{};
+    rhi::BufferHandle ExposureOffsetGridBuffer{};
     u32 HistogramBindless = rhi::Device::InvalidBindlessIndex;
     u32 ExposureBindless = rhi::Device::InvalidBindlessIndex;
+    u32 LuminanceGridBindless = rhi::Device::InvalidBindlessIndex;
+    u32 ExposureOffsetGridBindless = rhi::Device::InvalidBindlessIndex;
     bool ExposureInitialized = false;
 };
 
@@ -578,6 +582,7 @@ struct FrameState {
     RenderGraphBufferHandle RenderGraphExtraVertex{};
     RenderGraphBufferHandle RenderGraphHistogram{};
     RenderGraphBufferHandle RenderGraphExposure{};
+    RenderGraphBufferHandle RenderGraphExposureOffsets{};
     u32 IndirectSliceCapacity{0};
     std::vector<LocalShadowView> FrameLocalShadowViews{};
     bool GpuCullOn{false};

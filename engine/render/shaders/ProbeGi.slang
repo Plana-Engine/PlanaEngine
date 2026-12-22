@@ -212,6 +212,12 @@ float3 SampleGiIrradiance(GpuSceneGlobals Globals, float3 P, float3 N, float3 V,
     return Sum;
 }
 
+float3 BlendGiIrradiance(GpuSceneGlobals Globals, float3 P, float3 N, float3 V, float3 IrradianceOutsideVolumes) {
+    float Coverage;
+    float3 Irradiance = SampleGiIrradiance(Globals, P, N, V, Coverage);
+    return Irradiance + IrradianceOutsideVolumes * (1.0 - Coverage);
+}
+
 struct GiPushConstants {
     uint GlobalsBufferBindless;
     uint RayBufferBindless;
