@@ -189,6 +189,11 @@ float3 EvaluateToonHairSpecular(GpuSceneGlobals Globals, GpuInstanceData Instanc
            (PolarityGate * Control.SpecularAndRimMask);
 }
 
+float3 SampleToonIrradiance(GpuSceneGlobals Globals, ProbeBlend Probes, float3 P, float3 V, float3 Direction) {
+    float3 OutsideVolumes = SampleBlendedIrradiance(Globals, Probes, Direction) * Globals.SunColorAndIblIntensity.w;
+    return BlendGiIrradiance(Globals, P, Direction, V, OutsideVolumes);
+}
+
 float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, GpuMaterialData Material,
                            ToonSurface S, float CsmShadow, out float3 DebugColor) {
     DebugColor = float3(0.0, 0.0, 0.0);
@@ -200,7 +205,6 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
     ToonControlSample Control = SampleToonControl(Material, S.Uv0);
 
     float3 SunRadiance = S.KeyRadiance;
-    float IblIntensity = Globals.SunColorAndIblIntensity.w;
 
     float3 N = S.N;
     float3 FaceForward = float3(0.0, 0.0, -1.0);
@@ -457,9 +461,15 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
     IndirectN = dot(PulledN, PulledN) > 1e-6 ? normalize(PulledN) : S.V;
     float3 FlatN = normalize(lerp(IndirectN, float3(0.0, 1.0, 0.0), saturate(Globals.ToonLightParams.z)));
     ProbeBlend Probes = ComputeProbeBlend(Globals, S.CameraRelativePosition);
-    float3 Irradiance = SampleBlendedIrradiance(Globals, Probes, FlatN);
-    float3 IrradianceRef = 0.5 * (SampleBlendedIrradiance(Globals, Probes, float3(0.0, 1.0, 0.0)) +
-                                  SampleBlendedIrradiance(Globals, Probes, float3(0.0, -1.0, 0.0)));
+    const float3 Directions[3] = {FlatN, float3(0.0, 1.0, 0.0), float3(0.0, -1.0, 0.0)};
+    float3 Irradiances[3];
+    [loop]
+    for (uint Index = 0u; Index < 3u; ++Index) {
+        Irradiances[Index] =
+            SampleToonIrradiance(Globals, Probes, S.CameraRelativePosition, S.V, Directions[Index]);
+    }
+    float3 Irradiance = Irradiances[0];
+    float3 IrradianceRef = 0.5 * (Irradiances[1] + Irradiances[2]);
     float3 IrradianceHsv = ToonRgbToHsv(Irradiance);
     float RefValue = max(IrradianceRef.r, max(IrradianceRef.g, IrradianceRef.b));
     IrradianceHsv.y = min(IrradianceHsv.y, Globals.ToonIndirectParams.z);
@@ -470,7 +480,7 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
                             RefValue * Globals.ToonIndirectRangeAndSelfShadow.y);
     Irradiance = ToonHsvToRgb(IrradianceHsv);
 
-    float3 AmbientLight = Irradiance * (IblIntensity * Globals.ToonLightParams.y);
+    float3 AmbientLight = Irradiance * Globals.ToonLightParams.y;
     float3 DirectLight = SunRadiance * (Globals.ToonLightParams.x / Pi);
 
     float3 TotalLight = DirectLight + AmbientLight;
