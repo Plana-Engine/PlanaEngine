@@ -130,7 +130,7 @@ void ThirdPersonSampleModule::OnRegisterSystems(gameplay::GameSystemRegistrar& S
     Systems.Add(
         {.Name = "third_person_sample.despawn_fallen_characters",
          .Stage = world::SystemStage::Input,
-         .After = {"third_person_sample.spawn_player"}},
+         .After = {"runtime.sequences", "third_person_sample.spawn_player"}},
         DespawnFallenCharacters
     );
     Systems.Add(

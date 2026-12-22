@@ -83,6 +83,7 @@ TEST_CASE("Frames between 60 Hz ticks draw motion at even steps", "[runtime][ren
         {
             .Name = "test.move",
             .Stage = world::SystemStage::PrePhysics,
+            .After = {"physics.sync_from_world"},
             .Writes = world::Access<world::TransformComponent>(),
             .Run = [&](world::SystemContext&) {
                 for (const world::EntityId Entity : {Moving.Camera, Moving.Box}) {
@@ -199,6 +200,7 @@ TEST_CASE("One tick per frame draws each tick as is", "[runtime][render_interpol
         {
             .Name = "test.move",
             .Stage = world::SystemStage::PrePhysics,
+            .After = {"physics.sync_from_world"},
             .Writes = world::Access<world::TransformComponent>(),
             .Run = [&](world::SystemContext&) {
                 {
@@ -373,6 +375,7 @@ TEST_CASE("A spring-arm view follows the drawn character and turns with the mous
         {
             .Name = "test.move",
             .Stage = world::SystemStage::PrePhysics,
+            .After = {"physics.sync_from_world"},
             .Writes = world::Access<world::TransformComponent>(),
             .Run = [&](world::SystemContext&) {
                 if (Moving) {
@@ -527,6 +530,7 @@ TEST_CASE(
         {
             .Name = "test.move",
             .Stage = world::SystemStage::PrePhysics,
+            .After = {"physics.sync_from_world"},
             .Writes = world::Access<world::TransformComponent>(),
             .Run = [&](world::SystemContext&) {
                 {
