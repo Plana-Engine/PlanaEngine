@@ -7,6 +7,7 @@
 
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
@@ -101,6 +102,24 @@ using RagdollRecoveryWorld = world::SystemWorld<
     world::Reads<CharacterControllerComponent, RagdollComponent>,
     world::Writes<world::TransformComponent, CharacterControllerRuntimeComponent, RagdollRuntimeComponent>>;
 
+// The physics state between two ticks, kept with a World snapshot to rewind play: every body (with its Jolt id),
+// Jolt's own simulation state and each character's.
+class PhysicsSnapshot {
+public:
+    PhysicsSnapshot();
+    PhysicsSnapshot(PhysicsSnapshot&&) noexcept;
+    PhysicsSnapshot& operator=(PhysicsSnapshot&&) noexcept;
+    PhysicsSnapshot(const PhysicsSnapshot&) = delete;
+    PhysicsSnapshot& operator=(const PhysicsSnapshot&) = delete;
+    ~PhysicsSnapshot();
+
+    struct Data;
+
+private:
+    friend class PhysicsWorld;
+    std::unique_ptr<Data> Saved;
+};
+
 class PhysicsWorld {
 public:
     static constexpr std::string_view ServiceName = "PhysicsWorld";
@@ -126,6 +145,12 @@ public:
     }
 
     void ResetSimulationState();
+
+    // Refused while a ragdoll is simulated (its bodies can't be made again with the same Jolt ids).
+    [[nodiscard]] core::Result<PhysicsSnapshot> CaptureSnapshot() const;
+    // Makes the bodies what they were (removing later ones, making removed ones again with their Jolt ids), then
+    // restores Jolt's state and each character's; refused when the characters are not the same ones.
+    [[nodiscard]] core::Result<void> RestoreSnapshot(const PhysicsSnapshot& Snapshot);
 
     [[nodiscard]] bool ActivateRagdoll(
         RagdollActivationWorld TargetWorld,
