@@ -1,0 +1,249 @@
+{
+  "barrel_03": {
+    "gltf/2k/barrel_03/barrel_03_2k.gltf": "1e6540464ff0180bcefcac5b1e3df5a7e3e742f8b1ce0ce3662a3d670dba1e40",
+    "gltf/4k/barrel_03/barrel_03.bin": "10f3202e9ac9acf8dd896f1562c64db58311ffef89efb402d8433e03ad486427",
+    "jpg/2k/barrel_03/barrel_03_arm_2k.jpg": "15faef31ea4afdf74864848244a9f48da0cc0843c7b42d4ee3d1bfb1f6c39d6c",
+    "jpg/2k/barrel_03/barrel_03_diff_2k.jpg": "7fdd72264cfbf3e21d8caa0aca4ae4942c2004192cea89b84e88dfd49567f6c5",
+    "jpg/2k/barrel_03/barrel_03_nor_gl_2k.jpg": "6d639b6203b68a123d0dddd136fdbb6dc06fbc6c36898bd4f35c15a742a78ecc"
+  },
+  "cardboard_box_01": {
+    "gltf/2k/cardboard_box_01/cardboard_box_01_2k.gltf": "feb1b53fa2edaae3708dc7d4f9f014d13a63e811b8bba334c36d86e75f61a002",
+    "gltf/4k/cardboard_box_01/cardboard_box_01.bin": "7212d43b4cb56459e46d31ab34dc7c310fcfbe170f4a588416dea07ae5628a4b",
+    "jpg/2k/cardboard_box_01/cardboard_box_01_arm_2k.jpg": "fefb333764dbf17a6679ecd0e04fbe45ae5eb312813796bdb373cb12eb1ffcdd",
+    "jpg/2k/cardboard_box_01/cardboard_box_01_diff_2k.jpg": "5cdf1f747ba3f2fe656ed3258c2b74086f5ad727cbce58a821f34d0940c08053",
+    "jpg/2k/cardboard_box_01/cardboard_box_01_nor_gl_2k.jpg": "b3d77c012e93be72547b9476ef83341b8f617e2c9b5ea9c82c9e8ea1132ea8a2"
+  },
+  "concrete_road_barrier_02": {
+    "gltf/2k/concrete_road_barrier_02/concrete_road_barrier_02_2k.gltf": "29cc9f5580f4d6413f88ce304bab27253bb6bb5eb5ab94f2026364390e254f11",
+    "gltf/8k/concrete_road_barrier_02/concrete_road_barrier_02.bin": "254ee05467733e224e127dc76e019e5b5211c0da4248fa3fc75117ec005d7c90",
+    "jpg/2k/concrete_road_barrier_02/concrete_road_barrier_02_arm_2k.jpg": "4d479e15c0ad5e02df48b999b691e17aabf4ebd55b599e571163a2b3b834379e",
+    "jpg/2k/concrete_road_barrier_02/concrete_road_barrier_02_diff_2k.jpg": "ca2e3ea67558887b80d113d6b5414f12a37967d4a868600ab23b118acaff11ba",
+    "jpg/2k/concrete_road_barrier_02/concrete_road_barrier_02_nor_gl_2k.jpg": "57a9d9448612f0e904964e7c9e01681adb2c3565cf3e47ed60cc152ab7df3b2b"
+  },
+  "covered_car": {
+    "gltf/2k/covered_car/covered_car_2k.gltf": "7d53067dc7b60c94e05eebc43c6b956f56d35a57ef3568e7619bb92227ab8a1f",
+    "gltf/8k/covered_car/covered_car.bin": "dcbd7bf82d415e30d02c3e7056013b44729de7b712868b5ab9bf29f2b3b8bc57",
+    "jpg/2k/covered_car/covered_car_arm_2k.jpg": "09bb2ccf251ddd679dd147673443cd68ccc39db3f42ba037ad4185da1b8f6e1b",
+    "jpg/2k/covered_car/covered_car_diff_2k.jpg": "d482fc7fe8ea8c523e9f29f581a4dd50e14bb060e09779c9633fc55a6473dffb",
+    "jpg/2k/covered_car/covered_car_nor_gl_2k.jpg": "c37a276f7f55e8477e066f0b0bf83a6cf770ab82cdcf3439bad1b939ff762ceb"
+  },
+  "exterior_aircon_unit": {
+    "gltf/2k/exterior_aircon_unit/exterior_aircon_unit_2k.gltf": "3baf6dbbe3af4591b60013ebb40aa9441775b5bf7888ec820c6089c31e35acf6",
+    "gltf/4k/exterior_aircon_unit/exterior_aircon_unit.bin": "b4b9ad082bdaa8f8b437bc14d9981caeaf318334499d4bf65d616fb2ec0c5ca8",
+    "jpg/2k/exterior_aircon_unit/exterior_aircon_unit_01_arm_2k.jpg": "1a146357454fc143ed7e3b1443abc901d675d3dbef6b8c5afc9705d53be681a9",
+    "jpg/2k/exterior_aircon_unit/exterior_aircon_unit_01_diff_2k.jpg": "a346d5f9f6e5c130e051529811443b61af8dfd7f2391b4358931ecef29c403b8",
+    "jpg/2k/exterior_aircon_unit/exterior_aircon_unit_01_nor_gl_2k.jpg": "f0d04099be28fe83a0c2dd9454c82838b3980520b244d25e912e5ffe56958837",
+    "jpg/2k/exterior_aircon_unit/exterior_aircon_unit_01_opacity_2k.jpg": "38247caa9353b1875ba983702e13417732381e25cf0d9ef2945baabb938bd184",
+    "jpg/2k/exterior_aircon_unit/exterior_aircon_unit_02_arm_2k.jpg": "4817491a80bbe44a63d88d6191fe4771128b2e1bc9f772851ce61bcf1d673d49",
+    "jpg/2k/exterior_aircon_unit/exterior_aircon_unit_02_diff_2k.jpg": "809d8bb7b42b917e2fa3f9db328d32ec6a42753c7d08149bc644d0916eadf716",
+    "jpg/2k/exterior_aircon_unit/exterior_aircon_unit_02_nor_gl_2k.jpg": "64276d1799429842b823881c557dbf0efffa784096dafd1f69be719866acc39a",
+    "jpg/2k/exterior_aircon_unit/exterior_aircon_unit_rusted_01_arm_2k.jpg": "41763f49cc6f9dfe4ddcb1ef93a3c6340d1fba10c3f81af0c3d80bb00779b580",
+    "jpg/2k/exterior_aircon_unit/exterior_aircon_unit_rusted_01_diff_2k.jpg": "e459cf5f606567e7fe11ec486d57fe02b462b7546b324458a0039aa38ed6fc39",
+    "jpg/2k/exterior_aircon_unit/exterior_aircon_unit_rusted_01_nor_gl_2k.jpg": "3a2bae0c5e700e6fd96ea46644e967d739531771ea59330f87ecbff96c6defe5",
+    "jpg/2k/exterior_aircon_unit/exterior_aircon_unit_rusted_02_arm_2k.jpg": "d4c48ab4b811eb514fa78caecd265c672142d326e23edf917da0e8cecb718747",
+    "jpg/2k/exterior_aircon_unit/exterior_aircon_unit_rusted_02_diff_2k.jpg": "6133aea5e356c514bd92b6a741641a3937b8d92f5079a3ff995c08d9b78a36f5",
+    "jpg/2k/exterior_aircon_unit/exterior_aircon_unit_rusted_02_nor_gl_2k.jpg": "d9bed2084f46db041ccbcff6000a88c5177041e2f418071812c899b0e60b37e2",
+    "jpg/2k/exterior_aircon_unit/exterior_aircon_unit_rusted_02_opacity_2k.jpg": "24c395f621ba1f4b8251a02afef7a58038b82c78e6cadf758d059e3d93edd8db",
+    "png/2k/exterior_aircon_unit/exterior_aircon_unit_01_opacity_2k.png": "9cbfb8cb1781a8842f713350f3c5d725ce6ae2e63f6cb0452d8d4101f291c751",
+    "png/2k/exterior_aircon_unit/exterior_aircon_unit_rusted_02_opacity_2k.png": "c902f6dc8a9de7202f3b912126f8630ba3b16a81b0e4fb07d164edda731fac75"
+  },
+  "fire_hydrant": {
+    "gltf/2k/fire_hydrant/fire_hydrant_2k.gltf": "f0155cab93de9dd289a75d7fe3624008c344d69b99d1e18ed3212ad682556c42",
+    "gltf/8k/fire_hydrant/fire_hydrant.bin": "a3c7ed023bc4aff190902764326e7f83ae1a108f6bac2a1b637c38a8e03eb516",
+    "jpg/2k/fire_hydrant/fire_hydrant_aged_arm_2k.jpg": "edcc286284098e20d6f29215f05efb11658a71d7ed5664c8680a747c3721f329",
+    "jpg/2k/fire_hydrant/fire_hydrant_aged_diff_2k.jpg": "02cc548f6c88a7c0c2062cb201ba542fa33e9f836c602bac69405e848ff232c3",
+    "jpg/2k/fire_hydrant/fire_hydrant_aged_nor_gl_2k.jpg": "b27858fb50356fd5bd1b76350a1ea689b5e570c5f04a641bab7b25d16ce695cf",
+    "jpg/2k/fire_hydrant/fire_hydrant_arm_2k.jpg": "9422e07195a865958594ba65d9446f284a5032b07cfc4fe766486d3a69f934d3",
+    "jpg/2k/fire_hydrant/fire_hydrant_diff_2k.jpg": "d7d3181b80ccf18e60614b21104e39218e8483d2c999c7d96867deba2f13bb38",
+    "jpg/2k/fire_hydrant/fire_hydrant_nor_gl_2k.jpg": "2edf5b7ac369f5657db079bf6913e1b971136e8218bd1c7ace12a3d77263896d"
+  },
+  "industrial_wall_lamp": {
+    "gltf/2k/industrial_wall_lamp/industrial_wall_lamp_2k.gltf": "8cddb3fdef56cfe8cdaa0d727933ca92b8084d2a53fc05941099e3654b5bd742",
+    "gltf/4k/industrial_wall_lamp/industrial_wall_lamp.bin": "d0a6a08b5e2e83ff8d6eb61bb5daa74654b4ff8d9c634348c87f83dbda4837a2",
+    "jpg/2k/industrial_wall_lamp/industrial_wall_lamp_arm_2k.jpg": "425fac478959a6c749826faca4e3aaabe9638a6c3af478383596f4a11df4cdf2",
+    "jpg/2k/industrial_wall_lamp/industrial_wall_lamp_diff_2k.jpg": "96021a7cfe4c1f575ea2fa94049ee0e88d21565353a75895e73cd569c940ea49",
+    "jpg/2k/industrial_wall_lamp/industrial_wall_lamp_emissive_2k.jpg": "3fa68f08cd29367d4075c7fd52679d36a9f104bd49072cd4731214e85e246846",
+    "jpg/2k/industrial_wall_lamp/industrial_wall_lamp_glass_arm_2k.jpg": "917155e113d6669ef2c3a17763230016a5ac7c03372eb7c8cd3be7de19d674c2",
+    "jpg/2k/industrial_wall_lamp/industrial_wall_lamp_glass_diff_2k.jpg": "7a3684b068b597ecca9ef006db0063ce7011ffaed4c4b01636be688abbd4c183",
+    "jpg/2k/industrial_wall_lamp/industrial_wall_lamp_glass_nor_gl_2k.jpg": "4ea7997403abcf2ad389eb3aa87cb5fac94a0c5378aada47a4b5184071b2064f",
+    "jpg/2k/industrial_wall_lamp/industrial_wall_lamp_nor_gl_2k.jpg": "6e720b06e39bc5bb307322146f68f775f8020140fa94f59e7d954d414ac3c3ad"
+  },
+  "metal_trash_can": {
+    "gltf/2k/metal_trash_can/metal_trash_can_2k.gltf": "6d1ebfbbd1fc4bfa59f5c9ab9138981200e67d9dcf30a405045f6e415153b633",
+    "gltf/8k/metal_trash_can/metal_trash_can.bin": "a9b9f526b655bef865933335f2cfc8c8f0bd1a35fda05b290a93e3061f2b6c8a",
+    "jpg/2k/metal_trash_can/metal_trash_can_arm_2k.jpg": "168c3143575152a64c4d5b205a53e0748d76eeb6ea8376e14914b41c9f6fd6a2",
+    "jpg/2k/metal_trash_can/metal_trash_can_diff_2k.jpg": "2f2cec31a3d8cd2117eb0358e253e53f78181310975441b9e6e45b580d0079e7",
+    "jpg/2k/metal_trash_can/metal_trash_can_nor_gl_2k.jpg": "7bb12839b501bdb605be02a8ba86c3f283197ec35bbcb5be5a85e8cdfdb7f953",
+    "jpg/2k/metal_trash_can/metal_trash_can_rust_arm_2k.jpg": "410d2508ed6ef2525f2126979f5a55f0f3d273bcb4ab5231f1a624c47f300488",
+    "jpg/2k/metal_trash_can/metal_trash_can_rust_diff_2k.jpg": "b927a4eeb7be65eb8f0bb1fd8d4ae19647bf7a86759c09c0de43cdc8256a45d6",
+    "jpg/2k/metal_trash_can/metal_trash_can_rust_nor_gl_2k.jpg": "48c901b6acd1fa161fc9d0de0f4b6945629315133819f2d5ad5957a67686722c"
+  },
+  "modular_factory_facade": {
+    "gltf/2k/modular_factory_facade/modular_factory_facade_2k.gltf": "f659bc368b07878202dbacca63bc60c8150bb61a3ede4869b540864e4dcb1e48",
+    "gltf/8k/modular_factory_facade/modular_factory_facade.bin": "12702fb065a838695e0621e1aac3947af92d32c439fb965c8b0563ad691fed70",
+    "jpg/2k/modular_factory_facade/modular_factory_facade_brick_arm_2k.jpg": "dc313e13bd12687bd8827b5e439c1ea2b56fbc883d935f26132b44781a21be14",
+    "jpg/2k/modular_factory_facade/modular_factory_facade_brick_diff_2k.jpg": "02204a7971f406dcd2b6e1e3bc90e5656c5749a4417cfd5977dc7dfa5042a5d4",
+    "jpg/2k/modular_factory_facade/modular_factory_facade_brick_nor_gl_2k.jpg": "a31341b4b1329bb2c27ce74da866aa56b359a5a60fcddbc6cd5be0029e410611",
+    "jpg/2k/modular_factory_facade/modular_factory_facade_doors_arm_2k.jpg": "07af095d6ecb4966ec029968ff7b0d111de8b2e1910bbea168dc9c958a4da3d1",
+    "jpg/2k/modular_factory_facade/modular_factory_facade_doors_diff_2k.jpg": "1189acbe5ed4ecaccda9ec40f0a4a4a454016a22dbab0f18d3bdb61a01d9821a",
+    "jpg/2k/modular_factory_facade/modular_factory_facade_doors_nor_gl_2k.jpg": "4c885d8170310e9b26c80780458eee000dcb67ea057cb14b782d10e835b2a698",
+    "jpg/2k/modular_factory_facade/modular_factory_facade_garage_arm_2k.jpg": "0efc9b69568cf6b13bb22256edf8bec347fbc0ac5496d5736c8dc3eb69e800dd",
+    "jpg/2k/modular_factory_facade/modular_factory_facade_garage_diff_2k.jpg": "83722741c6bbdfafd285b6f5d0a2913c133d91b11705fb684d526a6695da0537",
+    "jpg/2k/modular_factory_facade/modular_factory_facade_garage_nor_gl_2k.jpg": "d42a8cbcffe9a08d4fea5d12dbac82da0622efa49ad083361eead5b94927a086",
+    "jpg/2k/modular_factory_facade/modular_factory_facade_trim_01_arm_2k.jpg": "3c70a0bb5e9f4d46183bebe5494d7665a775ea13c428af0dcea2fc29c950d48f",
+    "jpg/2k/modular_factory_facade/modular_factory_facade_trim_01_diff_2k.jpg": "bc4e041d46829466f8a7cb45b2b84f26e6cd7a41464b89590423d7ba65075c6d",
+    "jpg/2k/modular_factory_facade/modular_factory_facade_trim_01_nor_gl_2k.jpg": "1f43fa78247a60f4f06096c95df26b95b94727167e917a18962963b2993eb650",
+    "jpg/2k/modular_factory_facade/modular_factory_facade_windows_arm_2k.jpg": "963ececefba6c4a104a32258e611f250ea1f715fba747f7a0a640b7e4603f1b6",
+    "jpg/2k/modular_factory_facade/modular_factory_facade_windows_diff_2k.jpg": "2ca66aa0a753ab7fb6dcf605ec64a90fe116d6271719b20ee1a2069b568d2edd",
+    "jpg/2k/modular_factory_facade/modular_factory_facade_windows_nor_gl_2k.jpg": "7d66b69bf4715555085b1d3c0f95fc2e28f325d8a1ab7a68d1078dca7db7ab04"
+  },
+  "modular_fire_escape": {
+    "gltf/2k/modular_fire_escape/modular_fire_escape_2k.gltf": "f928224d622e2e518ae917ab92fcef341693a2c32a839f6c814b1f8dff531133",
+    "gltf/8k/modular_fire_escape/modular_fire_escape.bin": "5173033f47b33cbfe47fb38fb18ad99e6d78070ab7e1faf6fcc5a002afe98728",
+    "jpg/2k/modular_fire_escape/modular_fire_escape_01_arm_2k.jpg": "afabe05d73d27cb7079f9acf8bf05ba21460dd92ecea7b6eca4d2b395644b8e6",
+    "jpg/2k/modular_fire_escape/modular_fire_escape_01_diff_2k.jpg": "6890195b554f7d3bc9caa098be30673b7c21d08af8ce49f8379d93e56dd3438a",
+    "jpg/2k/modular_fire_escape/modular_fire_escape_01_nor_gl_2k.jpg": "967001955d1a3049ac90e26c87920199c281e709749961bb83838fa0e7cf4614",
+    "jpg/2k/modular_fire_escape/modular_fire_escape_02_arm_2k.jpg": "ec1916947900e19706fa06935b9f4ce8f837cf392e01e758b28a60ba1c586770",
+    "jpg/2k/modular_fire_escape/modular_fire_escape_02_diff_2k.jpg": "f2dfa6154feec86d2eb9e72a16695614ffa337487af65007915f71e45d703e86",
+    "jpg/2k/modular_fire_escape/modular_fire_escape_02_nor_gl_2k.jpg": "8277e70a2695b237c168a332831a1fe0daadb4f9ba300988873e4eb421c9ae04"
+  },
+  "modular_industrial_pipes_01": {
+    "gltf/2k/modular_industrial_pipes_01/modular_industrial_pipes_01_2k.gltf": "cfa5b78079a89be885bfffadd9e3d82980c455c1a41a72aea6a01f9b3ace75b1",
+    "gltf/8k/modular_industrial_pipes_01/modular_industrial_pipes_01.bin": "2e11e1a7dabd56b1e158364f48b0b388bf316fcab61a01274740db75dbafa448",
+    "jpg/2k/modular_industrial_pipes_01/modular_industrial_pipes_01_group01_arm_2k.jpg": "13474d35bd64ccbffaee7cf15b6c889294a45c924a8da37b24dbb13924b5f9ee",
+    "jpg/2k/modular_industrial_pipes_01/modular_industrial_pipes_01_group01_diff_2k.jpg": "310a12247dfbbcaacafa1106e6b7cfc4b68c4d2674b6464b2e8199a21c3f5ed7",
+    "jpg/2k/modular_industrial_pipes_01/modular_industrial_pipes_01_group01_nor_gl_2k.jpg": "6ef90f868c2224d9f7de8d9639601c4dd915dc8c51144db0526e9ab940f2b9c4",
+    "jpg/2k/modular_industrial_pipes_01/modular_industrial_pipes_01_group02_arm_2k.jpg": "b114cf8d9ef958cbabd9f1cf5f4a0b33b8301d2aa7b4600a4e3f346c5d7b5be3",
+    "jpg/2k/modular_industrial_pipes_01/modular_industrial_pipes_01_group02_diff_2k.jpg": "89c4de4912204e62bb238cb626a3ddad3ba128799ecb834edf1086d7afc62966",
+    "jpg/2k/modular_industrial_pipes_01/modular_industrial_pipes_01_group02_nor_gl_2k.jpg": "c9ec4ba0df837c7684f2c42adb9722c4ecb9284db7a5dd3190af90da3d89c5e0"
+  },
+  "modular_metal_gutter": {
+    "gltf/2k/modular_metal_gutter/modular_metal_gutter_2k.gltf": "63d4ca69fb111595e776f1af596e3d86999012dbe51cbea02fcd63b54b039659",
+    "gltf/4k/modular_metal_gutter/modular_metal_gutter.bin": "f0b31f937f4295182e0b0920c43d1f925d411461aa53a85d125c1c770d2eca05",
+    "jpg/2k/modular_metal_gutter/modular_metal_gutter_arm_2k.jpg": "96905ea557e9300658c8ea349c6f10a87c5aac2b43135633af803dee03c65d75",
+    "jpg/2k/modular_metal_gutter/modular_metal_gutter_diff_2k.jpg": "7d829ca521d52877e99216913db76172a4c222c1467e81f27bba60b372e5a6e6",
+    "jpg/2k/modular_metal_gutter/modular_metal_gutter_nor_gl_2k.jpg": "745ae70a4c3ef23633e7d2a353ec2b2bae58d3b1434c9c0b93462ed7330b74ac"
+  },
+  "modular_urban_apartments_facade": {
+    "gltf/2k/modular_urban_apartments_facade/modular_urban_apartments_facade_2k.gltf": "ce1ef4af29b37ca558ca05c29f0b1cc65d5a51dd66627f9d979b5ffc948b5333",
+    "gltf/8k/modular_urban_apartments_facade/modular_urban_apartments_facade.bin": "f041e71b6bd31864f20dd64d3a82519454a603c300686161e0349ff44f838bf2",
+    "jpg/2k/modular_urban_apartments_facade/modular_urban_apartments_facade_objects_arm_2k.jpg": "8573bb7a15e809f635aa71fb0348355f93195394f1788bf05ea68ca4daa2e887",
+    "jpg/2k/modular_urban_apartments_facade/modular_urban_apartments_facade_objects_diff_2k.jpg": "0fe0a7ef75c49a7f4f16699b6bfe99f8455f384aefe256d5d0f568fd730c4a26",
+    "jpg/2k/modular_urban_apartments_facade/modular_urban_apartments_facade_objects_nor_gl_2k.jpg": "8c3cfb763c1343eed3082ba5f256f9d9c80775f6199aca9dc6434843e7b7a9dd",
+    "jpg/2k/modular_urban_apartments_facade/modular_urban_apartments_facade_plaster_arm_2k.jpg": "0658b150074321691cdd81e04d0c42966034f45f4c74b501ec497a29c4144375",
+    "jpg/2k/modular_urban_apartments_facade/modular_urban_apartments_facade_plaster_diff_2k.jpg": "56189b59a07675924e8c82d2aa963f861c60191fef337e29cca8f09b47767f72",
+    "jpg/2k/modular_urban_apartments_facade/modular_urban_apartments_facade_plaster_nor_gl_2k.jpg": "582ac0de84d07e45d467ac898d2c14492db2258d06fbeba65644c25a346564ec",
+    "jpg/2k/modular_urban_apartments_facade/modular_urban_apartments_facade_trim_01_arm_2k.jpg": "c34c3eb081a60a8d5daacc217bdca889c945225be79b272135abd08fb6b8aa85",
+    "jpg/2k/modular_urban_apartments_facade/modular_urban_apartments_facade_trim_01_diff_2k.jpg": "6446a76c4b45a88101f2ba14723ca53f5f2269721249461fcff4c666914b626a",
+    "jpg/2k/modular_urban_apartments_facade/modular_urban_apartments_facade_trim_01_nor_gl_2k.jpg": "cecff1160db9801e7c7d7eb2be4cae63cc883f8e1af9e496a0025a0776610813",
+    "jpg/2k/modular_urban_apartments_facade/modular_urban_apartments_facade_trim_02_arm_2k.jpg": "bab306cc2a40a9f699e5c33fd97e0f3a4ac1817e71afa47518861fb452011e86",
+    "jpg/2k/modular_urban_apartments_facade/modular_urban_apartments_facade_trim_02_diff_2k.jpg": "9fa34f2f5c1c421f700b16bd21e143d34c0b5e65423b8d7b5203d2b8761594e4",
+    "jpg/2k/modular_urban_apartments_facade/modular_urban_apartments_facade_trim_02_nor_gl_2k.jpg": "eef1cf6efafd3cb92a23d382d09db5817f51dd3f1c09b5785e192bf4561e70c5"
+  },
+  "nettle_plant": {
+    "gltf/2k/nettle_plant/nettle_plant_2k.gltf": "75e1debf2fce510fb119847ec4a427d6dea4de33a1aac3e6484d880845e4047b",
+    "gltf/8k/nettle_plant/nettle_plant.bin": "24810f9d80b5fafdd71e1599b0cc81afa3eb9b744cfa8bf388c5e9f30271ba46",
+    "jpg/2k/nettle_plant/nettle_plant_arm_2k.jpg": "94a5bcfdb6c00f3f44105e06eef9cc759e6826bf30bd3ef56c4991b18691d230",
+    "jpg/2k/nettle_plant/nettle_plant_diff_2k.jpg": "7baf0c5bf0695ddbba590baba686e284803244703959092526eb2bc226724351",
+    "jpg/2k/nettle_plant/nettle_plant_nor_gl_2k.jpg": "90d75c7ac70df26d6abb938e14676b0ecc08e35a596034a47f54865a5ab283a2",
+    "png/2k/nettle_plant/nettle_plant_alpha_2k.png": "0efece04fcc2780e7a13cd92ad3acd8eb7ad5f84fc4b66beb4402af06b229434"
+  },
+  "old_tyre": {
+    "gltf/2k/old_tyre/old_tyre_2k.gltf": "718887df6f9c3870e83c37a599204bb6b1503e659c5ba4964fffc72a8183927a",
+    "gltf/4k/old_tyre/old_tyre.bin": "659e7982c2de92ca1d13194c97bf112b6dec22d91daecc88e3912d37ce1b7252",
+    "jpg/2k/old_tyre/old_tyre_arm_2k.jpg": "2a5bcb0b7a9f447de60bbf6f492dc01059dcbbfe94cf67eee8c5e1b2892ff5eb",
+    "jpg/2k/old_tyre/old_tyre_diff_2k.jpg": "fc84489da73f20898deb28c85a6a392e1d752a6f57be0f45be55edfa088b48c9",
+    "jpg/2k/old_tyre/old_tyre_nor_gl_2k.jpg": "46b54580adcc86af76d80c1e524c268e36fa7a46dade269fafb1109bf56a6df1"
+  },
+  "planter_box_02": {
+    "gltf/2k/planter_box_02/planter_box_02_2k.gltf": "40f9e68b8dc14a2498a3a67034403facd512c161fc43099ba2384d23781f07a5",
+    "gltf/8k/planter_box_02/planter_box_02.bin": "eedaf12238996e02f5aa8e44515ec8746cc1bac19cb3480a5914a7b4ea20dcda",
+    "jpg/2k/planter_box_02/planter_box_02_arm_2k.jpg": "a6cb9e6b3866a7591fcbe740d4cd40cef02fd85178545da8692a2a8c5ecf728e",
+    "jpg/2k/planter_box_02/planter_box_02_diff_2k.jpg": "2976b90094d6e0a3d36d2264d27326210be426fd56278899c781c1691711c041",
+    "jpg/2k/planter_box_02/planter_box_02_nor_gl_2k.jpg": "6386b4f26df314a9222a06646c5a905e8d966774bc123ad476efa4e1b96c8306"
+  },
+  "plastic_crate_02": {
+    "gltf/2k/plastic_crate_02/plastic_crate_02_2k.gltf": "08a7097a13c59aec70206d3e7ed6a0f924611814042c016534b4caef44f91b23",
+    "gltf/4k/plastic_crate_02/plastic_crate_02.bin": "f51696aa04643b5c1948da88be8ce1d4e92596ae4908b0132cd690f8fb8e0b63",
+    "jpg/2k/plastic_crate_02/plastic_crate_02_arm_2k.jpg": "d245957a212217e1aaf0bb3130f3e0eee20332326c0661c864dd69e267b7b589",
+    "jpg/2k/plastic_crate_02/plastic_crate_02_diff_2k.jpg": "b994b677d3d91c2e40d02e9a38a3bd4a593138dc8325e5a047bb5766a2094c98",
+    "jpg/2k/plastic_crate_02/plastic_crate_02_nor_gl_2k.jpg": "6cec50295c73421eb6d170a5cc277d4cbf037715dfe098ab76206cd3e3df3da4",
+    "png/2k/plastic_crate_02/plastic_crate_02_alpha_2k.png": "b2145fc5cb301aceee254776163c97b9af49a49e84210a652326449e9ac958f1"
+  },
+  "plastic_monobloc_chair_01": {
+    "gltf/2k/plastic_monobloc_chair_01/plastic_monobloc_chair_01_2k.gltf": "1f5976383ee8064012babb608cd40b9653d3855113ef0e4fdf4e8b96fd5d6615",
+    "gltf/4k/plastic_monobloc_chair_01/plastic_monobloc_chair_01.bin": "db5c778488d01d7e7d3409e2cda53ee8f6dd523a327c080000d549dd0f83b375",
+    "jpg/2k/plastic_monobloc_chair_01/plastic_monobloc_chair_01_arm_2k.jpg": "a8eda64bc7dc6e50c85b9a45af2201c758d98ca54d144d90c70eaf10a4dc1164",
+    "jpg/2k/plastic_monobloc_chair_01/plastic_monobloc_chair_01_diff_2k.jpg": "97aa591b9291614799ba98b02a37913c381dee6695e1e5f9f42574e0119d755e",
+    "jpg/2k/plastic_monobloc_chair_01/plastic_monobloc_chair_01_nor_gl_2k.jpg": "d20c1838a13b3efc0b51a2edd12a3d701f1d2846abc06bb202bff99952e994de"
+  },
+  "potted_plant_02": {
+    "gltf/2k/potted_plant_02/potted_plant_02_2k.gltf": "80ab49cb61737244f50b805ddde3dd64e461b2a244817f8882e95a97c916d158",
+    "gltf/8k/potted_plant_02/potted_plant_02.bin": "9c9812482c78a59789ed32fa842b4cbd9365e09c900c31ebb998e5efe627fe97",
+    "jpg/2k/potted_plant_02/potted_plant_02_leaves_diff_2k.jpg": "f70de9a4b735b740e79d4e7720a47eae5e2bb4a289880cdae5905d156223bd7d",
+    "jpg/2k/potted_plant_02/potted_plant_02_leaves_nor_gl_2k.jpg": "2ae648b12ea457fb720f9adc6f8dc9feb8d5409e43f3b9f2ce7f089b3eef12f6",
+    "jpg/2k/potted_plant_02/potted_plant_02_leaves_rough_2k.jpg": "399e61a82069b3e344cece76c128f84a664dd44719331450877b671906e01e27",
+    "jpg/2k/potted_plant_02/potted_plant_02_pot_diff_2k.jpg": "21672040b5de49e7dae07452431b4fe5cf401494f5ab5157b5f54a146cc68383",
+    "jpg/2k/potted_plant_02/potted_plant_02_pot_nor_gl_2k.jpg": "8e8c2e96de90e793712a9db8a6cea7a38f7fd5ec489b8134b586a42ebbbfcb11",
+    "jpg/2k/potted_plant_02/potted_plant_02_pot_rough_2k.jpg": "c1f341bfa5e610dab2fd31aad4068fa20cf957b098912da5949bca996d7649bf",
+    "png/2k/potted_plant_02/potted_plant_02_leaves_alpha_2k.png": "487f86c1fc838dcd24bf67f9bd99706e3415271cecd34ce2ddaca9021707c781"
+  },
+  "rollershutter_door": {
+    "gltf/2k/rollershutter_door/rollershutter_door_2k.gltf": "2e577ec6e0cd3535a49039f3ce5dd50e5358fe7475d77b64104a1addb886a673",
+    "gltf/8k/rollershutter_door/rollershutter_door.bin": "155cd44e199d4edd19769503c7ed22b0b4007869166d0193a7e2d5e3134dc38d",
+    "jpg/2k/rollershutter_door/rollershutter_door_arm_2k.jpg": "10bdbc409d48981b3acb6616303c0479d10243cedb1890ef8dbe8e1d36afde18",
+    "jpg/2k/rollershutter_door/rollershutter_door_diff_2k.jpg": "1e7c6f6caf3d3cdcdcb3c7ae589ee536cf015c2fc6acfa34a2a08d3f9902dda4",
+    "jpg/2k/rollershutter_door/rollershutter_door_graffiti_diff_2k.jpg": "1639d5c3a620d8557195168900c4e5bdbcea80a047e2f637b4ca072c139b59d3",
+    "jpg/2k/rollershutter_door/rollershutter_door_nor_gl_2k.jpg": "77ad1ba5b657f0d76422dd820eb32301059f00c27087d172d451338d3b6791bc"
+  },
+  "security_camera_01": {
+    "gltf/2k/security_camera_01/security_camera_01_2k.gltf": "55969c17c3f700480b7cc93165a2668060b5e4d00476ab53464fdcc3bb719db1",
+    "gltf/8k/security_camera_01/security_camera_01.bin": "c43dd3576213c169d1b3a9968788c0da2d14073e59c7d2503bc230c05042bb21",
+    "jpg/2k/security_camera_01/security_camera_01_arm_2k.jpg": "666909428a2cf5ebc209a56078852862ca7717747321f4d486193db854277383",
+    "jpg/2k/security_camera_01/security_camera_01_diff_2k.jpg": "9e87e4b75983636cebb4e98ea74a96f09f5a4cb9a2460385ec0e9a056a42ad6e",
+    "jpg/2k/security_camera_01/security_camera_01_nor_gl_2k.jpg": "ba0720b10eac5cb1d7e5ff332d472b6ec8c31e40da5f2003d8e48a42e748555d"
+  },
+  "security_light": {
+    "gltf/2k/security_light/security_light_2k.gltf": "8b23f8f3f81d1fa0bf60021a80c73d3c50cb75129b33ef7718fac3998478fdab",
+    "gltf/8k/security_light/security_light.bin": "3d45d473d7ad4ace4ce93790db96dd7d6decbd0180b59a7a2774c690594e70e2",
+    "jpg/2k/security_light/security_light_arm_2k.jpg": "a623eac2ff007f82d7169d92e3082b96fa42e4de7c52ab838d691bea3fd99f79",
+    "jpg/2k/security_light/security_light_diff_2k.jpg": "96e01b5a97922442db08fbbb970b129ede9913f43b5d290a611b9a31e529c6c5",
+    "jpg/2k/security_light/security_light_nor_gl_2k.jpg": "baa20be910129ece0ec45c094f03fa640484503bdfa379020d964fee27b00872"
+  },
+  "trashbag": {
+    "gltf/2k/trashbag/trashbag_2k.gltf": "aa8e3e600b17f0dc39cb7c99ca37f9189ecd4e1012500c33688eeab01ce33de0",
+    "gltf/8k/trashbag/trashbag.bin": "7bfac5b9c39a058af347944b437f712718ec129ec883c16339179862cc155fe2",
+    "jpg/2k/trashbag/trashbag_arm_2k.jpg": "2a8274fd1f48ec230a5a7125c9840073b983c70bdc6cc90b456d9c68f27023bf",
+    "jpg/2k/trashbag/trashbag_diff_2k.jpg": "aec8e973460c58a9de52e42ea6e2f80565cc16cb38a487e4f2e2e0fd32a710a8",
+    "jpg/2k/trashbag/trashbag_nor_gl_2k.jpg": "7d7893ef3143770e9da25c80debccf6ea6ad913be78beef5df9c861bb94afa85"
+  },
+  "utility_box_02": {
+    "gltf/2k/utility_box_02/utility_box_02_2k.gltf": "31abfd95a081532fcba40239cb9aa499c62394ae9b18e756ab49e8c4e1c5e4a7",
+    "gltf/8k/utility_box_02/utility_box_02.bin": "0f0a3f8ecc0358e36e97120aa752c2456a78bf922671e6f77e402b0aa58ecfce",
+    "jpg/2k/utility_box_02/utility_box_02_arm_2k.jpg": "e767bef42b431106db00cfb50374dd399f8acfe8a8d05045ab2590593920a177",
+    "jpg/2k/utility_box_02/utility_box_02_diff_2k.jpg": "59554c019e3bf270cd59eae1ff4f105ba92383174d9b706120cc92de872751a6",
+    "jpg/2k/utility_box_02/utility_box_02_nor_gl_2k.jpg": "e8963358ce46a96cd63e78a5a950f06043231dfd2a7e31e4a9ed9d176ceac638"
+  },
+  "water_manhole_cover": {
+    "gltf/2k/water_manhole_cover/water_manhole_cover_2k.gltf": "43fefd4fedda1ce67f5571f4e02fb78852583daa43c5de92fd9cb56c870a2ad1",
+    "gltf/4k/water_manhole_cover/water_manhole_cover.bin": "ada713d1f6f879164d3475e2ee18d69b4c4ecc8f100126e3921b7b3ea42c9267",
+    "jpg/2k/water_manhole_cover/water_manhole_cover_arm_2k.jpg": "e58a4c473f0233d6c41c71d5a0b7b5d616160432d5fe299f071a1351b3640a15",
+    "jpg/2k/water_manhole_cover/water_manhole_cover_diff_2k.jpg": "f3038b11493dd09626e7b1e34c8eb72a8f594d77d9084d06d67bef34a35a8371",
+    "jpg/2k/water_manhole_cover/water_manhole_cover_nor_gl_2k.jpg": "abdfc1f149e31989b9a29dd7d812e4751ec7fe7593a71213db8774c12b65814b"
+  },
+  "weed_plant_02": {
+    "gltf/2k/weed_plant_02/weed_plant_02_2k.gltf": "9e36ab0b1c3b9e5f80a59d86010e7e17452b2d62952f196860e5631745700bdb",
+    "gltf/8k/weed_plant_02/weed_plant_02.bin": "2b77b91a881055365a56156e8a131277187f72b82c1d55806bb5b0a5053e5e9d",
+    "jpg/2k/weed_plant_02/weed_plant_02_arm_2k.jpg": "ad6ce396e06b38c646e7da988767786d73e0228ddf0e6292fcb7544b0e6e3947",
+    "jpg/2k/weed_plant_02/weed_plant_02_diff_2k.jpg": "25e4190cddce367d0e161b24de44873425c2179862faf7878aea49cbdc72c0e7",
+    "jpg/2k/weed_plant_02/weed_plant_02_nor_gl_2k.jpg": "ff3d8b27e6c5a342c7f6d78175f8a6b664493229ba3f92cdbcec8a6a51c176f9",
+    "png/2k/weed_plant_02/weed_plant_02_alpha_2k.png": "8349b29915497305b2e69b45a5f663e37f6c398379514dfb7ffd3003b07827a9"
+  },
+  "wooden_crate_02": {
+    "gltf/2k/wooden_crate_02/wooden_crate_02_2k.gltf": "0cedea3c3942fa2cd6896235f2d704ebdabcf9b1490fd451cef79c94da9cb782",
+    "gltf/8k/wooden_crate_02/wooden_crate_02.bin": "e68e272641f704e5241e4108894f0b97363d511944db8b991a48787d0160ea5e",
+    "jpg/2k/wooden_crate_02/wooden_crate_02_arm_2k.jpg": "c426597684b4e86bc2189bfaaf9d162118b54a01523ed4eec625cdbe2f1e52c8",
+    "jpg/2k/wooden_crate_02/wooden_crate_02_diff_2k.jpg": "e39ab2f122698069f4ee7d56f22624349eaf587dc9af51109d450f632d25f7ae",
+    "jpg/2k/wooden_crate_02/wooden_crate_02_nor_gl_2k.jpg": "04274163275dc16b9dbd829aa45145796bd129cf980c916280fcad352cf5542e"
+  }
+}

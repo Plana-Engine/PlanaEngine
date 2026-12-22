@@ -23,6 +23,8 @@ ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), 
 CAPTURE_DIRECTORY = os.path.join(ROOT, "scripts", "capture")
 sys.path.insert(0, os.path.join(ROOT, "scripts", "content"))
 sys.path.insert(0, CAPTURE_DIRECTORY)
+import city_alley_kit  # noqa: E402
+import fetch_city_alley  # noqa: E402
 import fetch_material_samples  # noqa: E402
 import generate_lookdev_kit  # noqa: E402
 import lookdev_capture  # noqa: E402
@@ -170,6 +172,35 @@ class MaterialSamplesTest(unittest.TestCase):
             with open(physical, "w", encoding="utf-8") as handle:
                 json.dump(scene, handle)
             self.assertEqual(len(lookdev_capture.shot_cameras(physical, content_root)), 8)
+
+
+class CityAlleyTest(unittest.TestCase):
+    def test_kit_triangles_face_outward(self):
+        for name, build in city_alley_kit.PARTS.items():
+            for positions, normals, uvs, indices in build().primitives.values():
+                self.assertEqual({len(positions)}, {len(normals), len(uvs)})
+                for first in range(0, len(indices), 3):
+                    a, b, c = (positions[index] for index in indices[first : first + 3])
+                    face = city_alley_kit.cross(city_alley_kit.sub(b, a), city_alley_kit.sub(c, a))
+                    normal = normals[indices[first]]
+                    self.assertGreater(sum(x * y for x, y in zip(face, normal, strict=True)), 0.0, name)
+
+    def test_euler_degrees_reads_back_the_rotation(self):
+        for angles in ((20.0, -130.0, 45.0), (-60.0, 15.0, -170.0), (90.0, 25.0, 0.0), (0.0, 180.0, 0.0)):
+            turn = fetch_city_alley.rotation_matrix(*angles)
+            again = fetch_city_alley.rotation_matrix(*fetch_city_alley.euler_degrees(turn))
+            for row, row_again in zip(turn, again, strict=True):
+                for value, value_again in zip(row, row_again, strict=True):
+                    self.assertAlmostEqual(value, value_again, places=6)
+
+    def test_every_model_file_has_one_place_and_a_pin(self):
+        for asset, model in fetch_city_alley.MODELS.items():
+            names = [name for name, _, _ in model.downloads()]
+            self.assertEqual(len(names), len(set(names)))
+            self.assertIn(f"{asset}/{asset}_2k.gltf", names)
+            for _, _, sha256 in model.downloads():
+                self.assertRegex(sha256, "^[0-9a-f]{64}$")
+        self.assertLessEqual(set(fetch_city_alley.MATERIAL_EDITS), set(fetch_city_alley.MODELS))
 
 
 class LookDevCompareTest(unittest.TestCase):
