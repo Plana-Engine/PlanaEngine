@@ -65,12 +65,37 @@ TEST_CASE(
     CHECK(Shown.LowestX == Catch::Approx(10.0 - (2.0 * 0.35 + 0.3)).margin(1e-3));
 }
 
+TEST_CASE(
+    "PlayerStart debug draw hides while the view is inside the capsule or right beside it",
+    "[gameplay][player]"
+) {
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-player-start-debug-draw-view")));
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Start = World.Spawn("Start");
+    World.AddOrReplace<world::TransformComponent>(Start);
+    World.AddOrReplace<gameplay::PlayerStartComponent>(Start);
+    REQUIRE(Engine.PatchTuning("debug_draw", core::Json{{"player_starts", true}}));
+
+    const auto LinesFrom = [&World](const core::WorldPosition64& View) {
+        World.GetDebugDraw().SetViewOrigin(View);
+        return DrawPlayerStarts(World).LineCount;
+    };
+    CHECK(LinesFrom({0.0, 1.6, 0.0}) == 0u);
+    CHECK(LinesFrom({0.0, 1.6, 1.0}) == 0u);
+    CHECK(LinesFrom({0.0, 1.6, 3.0}) > 0u);
+}
+
 TEST_CASE("PlayerStart debug draw shows while the scene waits for Play and hides once it plays", "[gameplay][player]") {
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("plana-player-start-debug-draw-play")));
     world::World& World = Engine.GetWorld();
     const world::EntityId Start = World.Spawn("Start");
-    World.AddOrReplace<world::TransformComponent>(Start);
+    // Out of the view's reach: the lines hide up close.
+    World.AddOrReplace<world::TransformComponent>(
+        Start,
+        world::TransformComponent{.Position = core::WorldPosition64{10.0, 0.0, 0.0}}
+    );
     World.AddOrReplace<gameplay::PlayerStartComponent>(Start);
     REQUIRE(Engine.PatchTuning("debug_draw", core::Json{{"player_starts", true}}));
 

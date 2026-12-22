@@ -312,6 +312,8 @@ void Renderer::ImplState::AddExposureAndBloomPasses(FrameState& F) {
 
     const bool ForceInstant = !AutoExposure.ExposureInitialized || PostConfig.ForceInstantExposure;
     const f32 FrameDeltaSec = std::clamp(ActiveScene.DeltaSec, 1.0f / 240.0f, 0.25f);
+    FrameBuffers.ToneCurveRing.Upload(RhiDevice, F.RingSlot, &PostConfig.ToneCurve, sizeof(PostConfig.ToneCurve));
+    const u32 ToneCurveBindless = FrameBuffers.ToneCurveRing.Bindless[F.RingSlot];
 
     Graph.AddPass(
         "LuminanceHistogramPass",
@@ -338,7 +340,9 @@ void Renderer::ImplState::AddExposureAndBloomPasses(FrameState& F) {
             Builder.WriteBuffer(RenderGraphHistogram, rhi::ResourceState::StorageReadWrite);
             Builder.WriteBuffer(RenderGraphExposure, rhi::ResourceState::StorageReadWrite);
         },
-        [this, ViewW, ViewH, PostConfig, FrameDeltaSec, ForceInstant](rhi::CommandList& PassCommand) {
+        [this, ViewW, ViewH, PostConfig, FrameDeltaSec, ForceInstant, ToneCurveBindless](
+            rhi::CommandList& PassCommand
+        ) {
             PassCommand.BindComputePipeline(Pipelines.ExposureAdaptPipeline);
             ExposurePushConstants Push{};
             Push.HistogramBufferBindless = AutoExposure.HistogramBindless;
@@ -359,6 +363,9 @@ void Renderer::ImplState::AddExposureAndBloomPasses(FrameState& F) {
             Push.MeteredLowFraction = PostConfig.Advanced.ExposureMeteredLowFraction;
             Push.MeteredHighFraction = PostConfig.Advanced.ExposureMeteredHighFraction;
             Push.CompensatedFraction = PostConfig.Advanced.ExposureCompensatedFraction;
+            Push.ToneMapOperator = static_cast<u32>(PostConfig.ToneMapper);
+            Push.ToneCurveBufferBindless = ToneCurveBindless;
+            Push.TonyLutBindless = LookTextures.TonyLutBindless;
             PassCommand.PushComputeConstants(Pipelines.ExposureAdaptPipeline, &Push, sizeof(Push), 0);
             PassCommand.Dispatch(1u, 1u, 1u);
         }
@@ -544,7 +551,6 @@ void Renderer::ImplState::AddToneMapPasses(FrameState& F) {
     const bool FinalPassNeedsSideEffect = !RunFxaa && !HasSelectionOutline && !HasDebugLines && !HasOverlay &&
         !ViewportCompositionMode && !DoCapture && !RhiDevice.HasSwapchain();
 
-    FrameBuffers.ToneCurveRing.Upload(RhiDevice, F.RingSlot, &PostConfig.ToneCurve, sizeof(PostConfig.ToneCurve));
     const u32 ToneCurveBindless = FrameBuffers.ToneCurveRing.Bindless[F.RingSlot];
 
     Graph.AddPass(
