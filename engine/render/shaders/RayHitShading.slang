@@ -2,12 +2,13 @@
 static const uint StaticVertexWords = 12u;
 
 uint LoadVertexWord(GpuSceneGlobals Globals, uint Vertex, uint Word) {
-    return GiUintBuffers[NonUniformResourceIndex(Globals.StaticVertexBufferBindless)][Vertex * StaticVertexWords + Word];
+    const uint Index = Vertex * StaticVertexWords + Word;
+    return GiUintBuffers[NonUniformResourceIndex(Globals.StaticVertexBufferBindless)][Index];
 }
 
 float3 LoadVertexFloat3(GpuSceneGlobals Globals, uint Vertex, uint Word) {
-    return asfloat(
-        uint3(LoadVertexWord(Globals, Vertex, Word), LoadVertexWord(Globals, Vertex, Word + 1u), LoadVertexWord(Globals, Vertex, Word + 2u)));
+    return asfloat(uint3(LoadVertexWord(Globals, Vertex, Word), LoadVertexWord(Globals, Vertex, Word + 1u),
+                         LoadVertexWord(Globals, Vertex, Word + 2u)));
 }
 
 float2 LoadVertexUv(GpuSceneGlobals Globals, uint Vertex) {
@@ -88,14 +89,16 @@ float3 ShadeHit(GpuSceneGlobals Globals, float3 RayDirection, float TextureLod, 
         MaterialBuffers[NonUniformResourceIndex(Globals.MaterialBufferBindless)][Instance.MaterialIndex];
 
     uint FirstIndex = Instance.FirstIndex + PrimitiveIndex * 3u;
-    uint3 Vertices = uint3(int3(uint3(LoadIndex(Globals, FirstIndex), LoadIndex(Globals, FirstIndex + 1u), LoadIndex(Globals, FirstIndex + 2u))) +
-                           Instance.BaseVertex);
+    uint3 Indices = uint3(LoadIndex(Globals, FirstIndex), LoadIndex(Globals, FirstIndex + 1u),
+                          LoadIndex(Globals, FirstIndex + 2u));
+    uint3 Vertices = uint3(int3(Indices) + Instance.BaseVertex);
     float3 Weights = float3(1.0 - Barycentrics.x - Barycentrics.y, Barycentrics.x, Barycentrics.y);
 
     float3 P0 = mul(Instance.CameraRelativeModel, float4(LoadVertexFloat3(Globals, Vertices.x, 0u), 1.0)).xyz;
     float3 P1 = mul(Instance.CameraRelativeModel, float4(LoadVertexFloat3(Globals, Vertices.y, 0u), 1.0)).xyz;
     float3 P2 = mul(Instance.CameraRelativeModel, float4(LoadVertexFloat3(Globals, Vertices.z, 0u), 1.0)).xyz;
-    float3 ObjectNormal = LoadVertexFloat3(Globals, Vertices.x, 3u) * Weights.x + LoadVertexFloat3(Globals, Vertices.y, 3u) * Weights.y +
+    float3 ObjectNormal = LoadVertexFloat3(Globals, Vertices.x, 3u) * Weights.x +
+                          LoadVertexFloat3(Globals, Vertices.y, 3u) * Weights.y +
                           LoadVertexFloat3(Globals, Vertices.z, 3u) * Weights.z;
     float3 N = normalize(mul(Instance.CameraRelativeModel, float4(ObjectNormal, 0.0)).xyz);
     float3 GeomN = cross(P1 - P0, P2 - P0);
