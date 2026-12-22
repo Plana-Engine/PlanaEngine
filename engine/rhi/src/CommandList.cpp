@@ -220,54 +220,37 @@ void CommandList::EndRendering() {
     vkCmdEndRendering(Command);
 }
 
-void CommandList::SetViewportAndScissor(u32 Width, u32 Height, bool FlipViewportY) {
-    PLANA_ASSERT(IsValid(), "CommandList is not valid");
-    auto* Command = static_cast<VkCommandBuffer>(NativeCommand);
-
-    VkViewport Viewport{};
-    Viewport.x = 0.0f;
-    Viewport.width = static_cast<f32>(Width);
-    if (FlipViewportY) {
-        Viewport.y = static_cast<f32>(Height);
-        Viewport.height = -static_cast<f32>(Height);
-    } else {
-        Viewport.y = 0.0f;
-        Viewport.height = static_cast<f32>(Height);
-    }
-    Viewport.minDepth = 0.0f;
-    Viewport.maxDepth = 1.0f;
-
-    VkRect2D Scissor{};
-    Scissor.offset = {.x = 0, .y = 0};
-    Scissor.extent = {.width = Width, .height = Height};
-
-    vkCmdSetViewport(Command, 0, 1, &Viewport);
-    vkCmdSetScissor(Command, 0, 1, &Scissor);
+void CommandList::SetSceneViewport(u32 Width, u32 Height) {
+    SetSceneViewportRect(0, 0, Width, Height);
 }
 
-void CommandList::SetViewportRect(i32 OffsetX, i32 OffsetY, u32 Width, u32 Height, bool FlipViewportY) {
+void CommandList::SetSceneViewportRect(i32 OffsetX, i32 OffsetY, u32 Width, u32 Height) {
     PLANA_ASSERT(IsValid(), "CommandList is not valid");
-    auto* Command = static_cast<VkCommandBuffer>(NativeCommand);
+    // Vulkan's clip space points y down; the negative height turns the engine's y-up projections the right way round.
+    const VkViewport Viewport{
+        .x = static_cast<f32>(OffsetX),
+        .y = static_cast<f32>(OffsetY) + static_cast<f32>(Height),
+        .width = static_cast<f32>(Width),
+        .height = -static_cast<f32>(Height),
+        .minDepth = 0.0f,
+        .maxDepth = 1.0f,
+    };
+    vkCmdSetViewport(static_cast<VkCommandBuffer>(NativeCommand), 0, 1, &Viewport);
+    SetScissorRect(OffsetX, OffsetY, Width, Height);
+}
 
-    VkViewport Viewport{};
-    Viewport.x = static_cast<f32>(OffsetX);
-    Viewport.width = static_cast<f32>(Width);
-    if (FlipViewportY) {
-        Viewport.y = static_cast<f32>(OffsetY) + static_cast<f32>(Height);
-        Viewport.height = -static_cast<f32>(Height);
-    } else {
-        Viewport.y = static_cast<f32>(OffsetY);
-        Viewport.height = static_cast<f32>(Height);
-    }
-    Viewport.minDepth = 0.0f;
-    Viewport.maxDepth = 1.0f;
-
-    VkRect2D Scissor{};
-    Scissor.offset = {.x = OffsetX, .y = OffsetY};
-    Scissor.extent = {.width = Width, .height = Height};
-
-    vkCmdSetViewport(Command, 0, 1, &Viewport);
-    vkCmdSetScissor(Command, 0, 1, &Scissor);
+void CommandList::SetFullscreenViewport(u32 Width, u32 Height) {
+    PLANA_ASSERT(IsValid(), "CommandList is not valid");
+    const VkViewport Viewport{
+        .x = 0.0f,
+        .y = 0.0f,
+        .width = static_cast<f32>(Width),
+        .height = static_cast<f32>(Height),
+        .minDepth = 0.0f,
+        .maxDepth = 1.0f,
+    };
+    vkCmdSetViewport(static_cast<VkCommandBuffer>(NativeCommand), 0, 1, &Viewport);
+    SetScissorRect(0, 0, Width, Height);
 }
 
 void CommandList::SetScissorRect(i32 OffsetX, i32 OffsetY, u32 Width, u32 Height) {

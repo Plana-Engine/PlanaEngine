@@ -249,7 +249,7 @@ void Renderer::ImplState::AddVolumetricFogPasses(FrameState& F) {
             "FogApplyPass",
             [&](RenderGraph::PassBuilder& Builder) {
                 VolumetricPushConstants Push = FogPush;
-                Builder.WriteColor(Targets.HdrSceneColor, false);
+                Builder.WriteOverColor(Targets.HdrSceneColor);
                 Push.DepthTextureBindless = Builder.ReadTexture(*F.ViewportDepth);
                 Builder.ReadTexture(Shadows.ShadowArray);
                 if (F.LocalShadowAtlas != nullptr) {
@@ -261,7 +261,7 @@ void Renderer::ImplState::AddVolumetricFogPasses(FrameState& F) {
                 return Push;
             },
             [this, ViewW, ViewH](rhi::CommandList& PassCommand, const VolumetricPushConstants& Push) {
-                PassCommand.SetViewportAndScissor(ViewW, ViewH, false);
+                PassCommand.SetFullscreenViewport(ViewW, ViewH);
                 PassCommand.BindGraphicsPipeline(Pipelines.FogApplyPipeline);
                 PassCommand.PushConstants(Pipelines.FogApplyPipeline, &Push, sizeof(Push), 0);
                 PassCommand.Draw(3, 1, 0, 0);

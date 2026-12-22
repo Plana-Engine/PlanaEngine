@@ -68,11 +68,11 @@ void Renderer::ImplState::AddTaaAndDofPasses(FrameState& F) {
                 Push.ReactiveBindless = F.ParticleReactive != nullptr ? Builder.ReadTexture(*F.ParticleReactive)
                                                                       : rhi::Device::InvalidBindlessIndex;
                 Push.ReactiveCurrentWeight = ActiveScene.PostProcess.TaaReactiveCurrentWeight;
-                Builder.WriteColor(Targets.TaaHistory[CurrentIndex], false);
+                Builder.WriteOverColor(Targets.TaaHistory[CurrentIndex]);
                 return Push;
             },
             [this, ViewW, ViewH](rhi::CommandList& PassCommand, const TaaPushConstants& Push) {
-                PassCommand.SetViewportAndScissor(ViewW, ViewH, false);
+                PassCommand.SetFullscreenViewport(ViewW, ViewH);
                 PassCommand.BindGraphicsPipeline(Pipelines.TaaPipeline);
                 PassCommand.PushConstants(Pipelines.TaaPipeline, &Push, sizeof(Push), 0);
                 PassCommand.Draw(3, 1, 0, 0);
@@ -123,11 +123,11 @@ void Renderer::ImplState::AddTaaAndDofPasses(FrameState& F) {
                 Push.RadiusStepScale = std::max(1.0f, Push.MaxCocRadiusPixels / 12.0f);
                 Push.HdrTextureBindless = Builder.ReadTexture(*F.ResolvedHdr);
                 Push.DepthTextureBindless = Builder.ReadTexture(*F.ViewportDepth);
-                Builder.WriteColor(Targets.DofColor, false);
+                Builder.WriteOverColor(Targets.DofColor);
                 return Push;
             },
             [this, ViewW, ViewH](rhi::CommandList& PassCommand, const DofPushConstants& Push) {
-                PassCommand.SetViewportAndScissor(ViewW, ViewH, false);
+                PassCommand.SetFullscreenViewport(ViewW, ViewH);
                 PassCommand.BindGraphicsPipeline(Pipelines.DofPipeline);
                 PassCommand.PushConstants(Pipelines.DofPipeline, &Push, sizeof(Push), 0);
                 PassCommand.Draw(3, 1, 0, 0);
@@ -170,11 +170,11 @@ void Renderer::ImplState::AddMotionBlurPass(FrameState& F) {
             Push.HdrTextureBindless = Builder.ReadTexture(*F.ResolvedHdr);
             Push.VelocityBindless = Builder.ReadTexture(Targets.Velocity);
             Push.DepthTextureBindless = Builder.ReadTexture(*F.ViewportDepth);
-            Builder.WriteColor(Targets.MotionBlurColor, false);
+            Builder.WriteOverColor(Targets.MotionBlurColor);
             return Push;
         },
         [this, ViewW, ViewH](rhi::CommandList& PassCommand, const MotionBlurPushConstants& Push) {
-            PassCommand.SetViewportAndScissor(ViewW, ViewH, false);
+            PassCommand.SetFullscreenViewport(ViewW, ViewH);
             PassCommand.BindGraphicsPipeline(Pipelines.MotionBlurPipeline);
             PassCommand.PushConstants(Pipelines.MotionBlurPipeline, &Push, sizeof(Push), 0);
             PassCommand.Draw(3, 1, 0, 0);
@@ -385,11 +385,11 @@ void Renderer::ImplState::AddBloomChainPasses(
                 if (Push.Mode == 0u) {
                     Builder.ReadBuffer(RenderGraphExposure, rhi::ResourceState::ShaderRead);
                 }
-                Builder.WriteColor(Target, false);
+                Builder.WriteOverColor(Target);
                 return Push;
             },
             [this, TargetW, TargetH](rhi::CommandList& PassCommand, const BloomPushConstants& Push) {
-                PassCommand.SetViewportAndScissor(TargetW, TargetH, false);
+                PassCommand.SetFullscreenViewport(TargetW, TargetH);
                 PassCommand.BindGraphicsPipeline(Pipelines.BloomPipeline);
                 PassCommand.PushConstants(Pipelines.BloomPipeline, &Push, sizeof(Push), 0);
                 PassCommand.Draw(3, 1, 0, 0);
@@ -517,14 +517,14 @@ void Renderer::ImplState::AddToneMapPasses(FrameState& F) {
             if (HasLocalExposure) {
                 Builder.ReadBuffer(F.RenderGraphExposureOffsets, rhi::ResourceState::ShaderRead);
             }
-            Builder.WriteColor(ToneMapped, false);
+            Builder.WriteOverColor(ToneMapped);
             if (FinalPassNeedsSideEffect) {
                 Builder.MarkSideEffect();
             }
             return Push;
         },
         [this, ViewW, ViewH](rhi::CommandList& PassCommand, const ToneMapPushConstants& Push) {
-            PassCommand.SetViewportAndScissor(ViewW, ViewH, false);
+            PassCommand.SetFullscreenViewport(ViewW, ViewH);
             PassCommand.BindGraphicsPipeline(Pipelines.ToneMapPipeline);
             PassCommand.PushConstants(Pipelines.ToneMapPipeline, &Push, sizeof(Push), 0);
             PassCommand.Draw(3, 1, 0, 0);
@@ -543,7 +543,7 @@ void Renderer::ImplState::AddToneMapPasses(FrameState& F) {
                     1.0f / static_cast<f32>(std::max(1u, ViewW)),
                     1.0f / static_cast<f32>(std::max(1u, ViewH)),
                 };
-                Builder.WriteColor(*F.ViewportColor, false);
+                Builder.WriteOverColor(*F.ViewportColor);
                 if (!HasSelectionOutline && !HasDebugLines && !HasOverlay && !ViewportCompositionMode && !DoCapture &&
                     !RhiDevice.HasSwapchain()) {
                     Builder.MarkSideEffect();
@@ -551,7 +551,7 @@ void Renderer::ImplState::AddToneMapPasses(FrameState& F) {
                 return Push;
             },
             [this, ViewW, ViewH](rhi::CommandList& PassCommand, const FxaaPushConstants& Push) {
-                PassCommand.SetViewportAndScissor(ViewW, ViewH, false);
+                PassCommand.SetFullscreenViewport(ViewW, ViewH);
                 PassCommand.BindGraphicsPipeline(Pipelines.FxaaPipeline);
                 PassCommand.PushConstants(Pipelines.FxaaPipeline, &Push, sizeof(Push), 0);
                 PassCommand.Draw(3, 1, 0, 0);

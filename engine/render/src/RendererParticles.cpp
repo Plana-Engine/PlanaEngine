@@ -718,9 +718,14 @@ void Renderer::ImplState::AddParticleDrawPass(FrameState& F, u32 Run, bool First
             Push.RibbonBufferBindless =
                 State.FrameHasRibbons ? State.RibbonBindless : rhi::Device::InvalidBindlessIndex;
             Push.EmitterBufferBindless = State.Emitters.Bindless[RingSlot];
-            Builder.WriteColor(Targets.HdrSceneColor, false);
-            Builder.WriteColor(*F.ParticleReactive, FirstParticlePass, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
-            Builder.WriteColor(Targets.ParticleRefractionShift, FirstParticlePass, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
+            Builder.WriteOverColor(Targets.HdrSceneColor);
+            if (FirstParticlePass) {
+                Builder.WriteClearedColor(*F.ParticleReactive, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
+                Builder.WriteClearedColor(Targets.ParticleRefractionShift, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
+            } else {
+                Builder.WriteOverColor(*F.ParticleReactive);
+                Builder.WriteOverColor(Targets.ParticleRefractionShift);
+            }
             Push.DepthTextureBindless = Builder.ReadTexture(*F.ViewportDepth);
             Builder.ReadBuffer(F.RenderGraphGlobals, rhi::ResourceState::ShaderRead);
             Builder.ReadBuffer(F.RenderGraphParticleSprites, rhi::ResourceState::ShaderRead);
@@ -733,7 +738,7 @@ void Renderer::ImplState::AddParticleDrawPass(FrameState& F, u32 Run, bool First
             return Push;
         },
         [this, ViewW, ViewH](rhi::CommandList& PassCommand, const ParticlePushConstants& Push) {
-            PassCommand.SetViewportAndScissor(ViewW, ViewH, true);
+            PassCommand.SetSceneViewport(ViewW, ViewH);
             PassCommand.BindGraphicsPipeline(Pipelines.ParticlePipeline);
             PassCommand.PushConstants(Pipelines.ParticlePipeline, &Push, sizeof(Push), 0);
             PassCommand.Draw(Push.SlotCount * 6u, 1, 0, 0);
@@ -752,11 +757,11 @@ void Renderer::ImplState::AddParticleRefractionPass(FrameState& F) {
             Push.HdrTextureBindless = Builder.ReadTexture(Targets.HdrSceneColor);
             Push.ShiftTextureBindless = Builder.ReadTexture(Targets.ParticleRefractionShift);
             Push.AspectScale = core::Vec2{static_cast<f32>(ViewH) / static_cast<f32>(std::max(ViewW, 1u)), 1.0f};
-            Builder.WriteColor(Targets.RefractedHdrColor, false);
+            Builder.WriteOverColor(Targets.RefractedHdrColor);
             return Push;
         },
         [this, ViewW, ViewH](rhi::CommandList& PassCommand, const ParticleRefractionPushConstants& Push) {
-            PassCommand.SetViewportAndScissor(ViewW, ViewH, false);
+            PassCommand.SetFullscreenViewport(ViewW, ViewH);
             PassCommand.BindGraphicsPipeline(Pipelines.ParticleRefractionPipeline);
             PassCommand.PushConstants(Pipelines.ParticleRefractionPipeline, &Push, sizeof(Push), 0);
             PassCommand.Draw(3, 1, 0, 0);

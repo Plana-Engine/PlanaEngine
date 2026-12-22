@@ -150,9 +150,9 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
     Graph.AddPass(
         "HdrPbrAndSkyboxPass",
         [&](RenderGraph::PassBuilder& Builder) {
-            Builder.WriteColor(Targets.HdrSceneColor, true, core::Vec4{0.0f, 0.0f, 0.0f, 1.0f});
-            Builder.WriteColor(Targets.Velocity, true, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
-            Builder.WriteDepth(*F.ViewportDepth, true, 1.0f);
+            Builder.WriteClearedColor(Targets.HdrSceneColor, core::Vec4{0.0f, 0.0f, 0.0f, 1.0f});
+            Builder.WriteClearedColor(Targets.Velocity, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
+            Builder.WriteClearedDepth(*F.ViewportDepth);
             if (F.PrepassDepth != nullptr) {
                 Builder.ReadTexture(*F.PrepassDepth);
             }
@@ -188,7 +188,7 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
          RunOcclusionCulling,
          DrawWireframe,
          CustomOpaqueDraws](rhi::CommandList& PassCommand) {
-            PassCommand.SetViewportAndScissor(ViewW, ViewH, true);
+            PassCommand.SetSceneViewport(ViewW, ViewH);
 
             if (PbrInstanceCount > 0u) {
                 PassCommand.BindVertexBuffer(AssetCache.GetVertexBuffer());
@@ -267,7 +267,7 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
                 }
             }
 
-            PassCommand.SetViewportAndScissor(ViewW, ViewH, false);
+            PassCommand.SetFullscreenViewport(ViewW, ViewH);
             PassCommand.BindGraphicsPipeline(Pipelines.SkyboxPipeline);
             SkyboxPushConstants SkyPush{};
             SkyPush.GlobalsBufferBindless = FrameBuffers.GlobalsBindless[RingSlot];
@@ -296,9 +296,9 @@ void Renderer::ImplState::AddOutlineAndSeeThroughPasses(FrameState& F) {
         Graph.AddPass(
             "CharacterOutlinePass",
             [&](RenderGraph::PassBuilder& Builder) {
-                Builder.WriteColor(Targets.HdrSceneColor, false);
-                Builder.WriteColor(Targets.Velocity, false);
-                Builder.WriteDepth(*F.ViewportDepth, false);
+                Builder.WriteOverColor(Targets.HdrSceneColor);
+                Builder.WriteOverColor(Targets.Velocity);
+                Builder.WriteOverDepth(*F.ViewportDepth);
                 DeclarePbrGeometryReads(F, Builder);
                 Builder.ReadBuffer(RenderGraphIndirect, rhi::ResourceState::IndirectArgument);
                 Builder.ReadBuffer(RenderGraphCounts, rhi::ResourceState::IndirectArgument);
@@ -307,7 +307,7 @@ void Renderer::ImplState::AddOutlineAndSeeThroughPasses(FrameState& F) {
                 if (PbrInstanceCount == 0u) {
                     return;
                 }
-                PassCommand.SetViewportAndScissor(ViewW, ViewH, true);
+                PassCommand.SetSceneViewport(ViewW, ViewH);
                 PassCommand.BindVertexBuffer(AssetCache.GetVertexBuffer());
                 PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer());
 
@@ -337,8 +337,8 @@ void Renderer::ImplState::AddOutlineAndSeeThroughPasses(FrameState& F) {
         Graph.AddPass(
             "ToonSeeThroughPass",
             [&](RenderGraph::PassBuilder& Builder) {
-                Builder.WriteColor(Targets.HdrSceneColor, false);
-                Builder.WriteDepth(*F.PrepassDepth, false);
+                Builder.WriteOverColor(Targets.HdrSceneColor);
+                Builder.WriteOverDepth(*F.PrepassDepth);
                 if (F.RunHairDepth) {
                     Builder.ReadTexture(Targets.ToonHairDepth);
                 }
@@ -349,7 +349,7 @@ void Renderer::ImplState::AddOutlineAndSeeThroughPasses(FrameState& F) {
                 DeclarePbrGeometryReads(F, Builder);
             },
             [this, RingSlot, ViewW, ViewH, SeeThroughDraws, SeeThroughOpacity](rhi::CommandList& PassCommand) {
-                PassCommand.SetViewportAndScissor(ViewW, ViewH, true);
+                PassCommand.SetSceneViewport(ViewW, ViewH);
                 PassCommand.BindVertexBuffer(AssetCache.GetVertexBuffer());
                 PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer());
 
@@ -469,8 +469,8 @@ void Renderer::ImplState::AddTransparentSurfacePass(FrameState& F, const std::ve
     Graph.AddPass(
         "HdrTransparentPbrPass",
         [&](RenderGraph::PassBuilder& Builder) {
-            Builder.WriteColor(Targets.HdrSceneColor, false);
-            Builder.WriteDepth(*F.ViewportDepth, false);
+            Builder.WriteOverColor(Targets.HdrSceneColor);
+            Builder.WriteOverDepth(*F.ViewportDepth);
             if (F.PrepassDepth != nullptr) {
                 Builder.ReadTexture(*F.PrepassDepth);
             }
@@ -484,7 +484,7 @@ void Renderer::ImplState::AddTransparentSurfacePass(FrameState& F, const std::ve
             DeclarePbrGeometryReads(F, Builder);
         },
         [this, RingSlot, ViewW, ViewH, Draws](rhi::CommandList& PassCommand) {
-            PassCommand.SetViewportAndScissor(ViewW, ViewH, true);
+            PassCommand.SetSceneViewport(ViewW, ViewH);
             PassCommand.BindVertexBuffer(AssetCache.GetVertexBuffer());
             PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer());
 

@@ -144,7 +144,7 @@ void Renderer::ImplState::AddSelectionOutlinePass(FrameState& F) {
     Graph.AddPass(
         "SelectionMaskPass",
         [&](RenderGraph::PassBuilder& Builder) {
-            Builder.WriteColor(Targets.SelectionMask, true, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
+            Builder.WriteClearedColor(Targets.SelectionMask, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
             if (RenderGraphGlobals.IsValid()) {
                 Builder.ReadBuffer(RenderGraphGlobals, rhi::ResourceState::ShaderRead);
             }
@@ -168,7 +168,7 @@ void Renderer::ImplState::AddSelectionOutlinePass(FrameState& F) {
             }
         },
         [this, RingSlot, ViewW, ViewH, UnjitteredViewProj, SelectedDraws](rhi::CommandList& PassCommand) {
-            PassCommand.SetViewportAndScissor(ViewW, ViewH, true);
+            PassCommand.SetSceneViewport(ViewW, ViewH);
             PassCommand.BindGraphicsPipeline(Pipelines.SelectionMaskPipeline);
             PassCommand.BindVertexBuffer(AssetCache.GetVertexBuffer());
             PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer());
@@ -204,14 +204,14 @@ void Renderer::ImplState::AddSelectionOutlinePass(FrameState& F) {
             };
             Push.MaskTextureBindless = Builder.ReadTexture(Targets.SelectionMask);
             Push.ThicknessPixels = 2.25f;
-            Builder.WriteColor(*F.ViewportColor, false);
+            Builder.WriteOverColor(*F.ViewportColor);
             if (!HasDebugLines && !HasOverlay && !ViewportCompositionMode && !DoCapture && !RhiDevice.HasSwapchain()) {
                 Builder.MarkSideEffect();
             }
             return Push;
         },
         [this, ViewW, ViewH](rhi::CommandList& PassCommand, const SelectionOutlinePushConstants& Push) {
-            PassCommand.SetViewportAndScissor(ViewW, ViewH, false);
+            PassCommand.SetFullscreenViewport(ViewW, ViewH);
             PassCommand.BindGraphicsPipeline(Pipelines.SelectionOutlinePipeline);
             PassCommand.PushConstants(Pipelines.SelectionOutlinePipeline, &Push, sizeof(Push), 0);
             PassCommand.Draw(3, 1, 0, 0);
@@ -236,8 +236,8 @@ void Renderer::ImplState::AddDebugLinePass(FrameState& F) {
     Graph.AddPass(
         "DebugLinePass",
         [&](RenderGraph::PassBuilder& Builder) {
-            Builder.WriteColor(*F.ViewportColor, false);
-            Builder.WriteDepth(*F.ViewportDepth, false);
+            Builder.WriteOverColor(*F.ViewportColor);
+            Builder.WriteOverDepth(*F.ViewportDepth);
             Builder.ReadBuffer(RenderGraphDebugVb, rhi::ResourceState::VertexAndIndexBuffer);
             if (!HasOverlay && !ViewportCompositionMode && !DoCapture && !RhiDevice.HasSwapchain()) {
                 Builder.MarkSideEffect();
@@ -246,7 +246,7 @@ void Renderer::ImplState::AddDebugLinePass(FrameState& F) {
         [this, ViewW, ViewH, Camera, ActiveLineBuffer, DepthLineVertexCount, OverlayLineVertexCount](
             rhi::CommandList& PassCommand
         ) {
-            PassCommand.SetViewportAndScissor(ViewW, ViewH, true);
+            PassCommand.SetSceneViewport(ViewW, ViewH);
 
             LinePushConstants LinePush{};
             LinePush.CameraRelativeViewProj = Camera.ComputeCameraRelativeViewProj();
@@ -307,7 +307,7 @@ void Renderer::ImplState::AddOverlayCompositionPass(FrameState& F) {
             [&](RenderGraph::PassBuilder& Builder) {
                 Builder.ReadBuffer(RenderGraphOverlayVb, rhi::ResourceState::VertexAndIndexBuffer);
                 Builder.ReadBuffer(RenderGraphOverlayIb, rhi::ResourceState::VertexAndIndexBuffer);
-                Builder.WriteColor(*F.ViewportColor, false, core::Vec4{0.0f});
+                Builder.WriteOverColor(*F.ViewportColor);
             },
             [this,
              ViewW,
@@ -317,7 +317,7 @@ void Renderer::ImplState::AddOverlayCompositionPass(FrameState& F) {
              ActiveOverlayVb,
              ActiveOverlayIb,
              UploadedOverlayIndexCount](rhi::CommandList& PassCommand) {
-                PassCommand.SetViewportAndScissor(ViewW, ViewH, false);
+                PassCommand.SetFullscreenViewport(ViewW, ViewH);
                 PassCommand.BindGraphicsPipeline(Pipelines.OverlayPipeline);
                 PassCommand.BindVertexBuffer(ActiveOverlayVb);
                 PassCommand.BindIndexBufferU32(ActiveOverlayIb);
@@ -336,7 +336,11 @@ void Renderer::ImplState::AddOverlayCompositionPass(FrameState& F) {
                 Builder.ReadBuffer(RenderGraphOverlayVb, rhi::ResourceState::VertexAndIndexBuffer);
                 Builder.ReadBuffer(RenderGraphOverlayIb, rhi::ResourceState::VertexAndIndexBuffer);
             }
-            Builder.WriteColor(Targets.SceneColor, ClearBg, core::Vec4{0.09f, 0.10f, 0.12f, 1.0f});
+            if (ClearBg) {
+                Builder.WriteClearedColor(Targets.SceneColor, core::Vec4{0.09f, 0.10f, 0.12f, 1.0f});
+            } else {
+                Builder.WriteOverColor(Targets.SceneColor);
+            }
             if (!DoCapture && !RhiDevice.HasSwapchain()) {
                 Builder.MarkSideEffect();
             }
@@ -353,7 +357,7 @@ void Renderer::ImplState::AddOverlayCompositionPass(FrameState& F) {
          ActiveOverlayVb,
          ActiveOverlayIb,
          UploadedOverlayIndexCount](rhi::CommandList& PassCommand) {
-            PassCommand.SetViewportAndScissor(OutW, OutH, false);
+            PassCommand.SetFullscreenViewport(OutW, OutH);
             if (!HasOverlay) {
                 return;
             }
