@@ -34,10 +34,10 @@
 
 .EXAMPLE
     powershell -ExecutionPolicy Bypass -File scripts/capture/record_realtime.ps1
-    powershell -ExecutionPolicy Bypass -File scripts/capture/record_realtime.ps1 -Scene lookdev_day -Seconds 15
+    powershell -ExecutionPolicy Bypass -File scripts/capture/record_realtime.ps1 -Scene particle_showcase -Seconds 15
 #>
 param(
-    [string]$Scene = "tests/scenes/stage_timeline.scene.json",
+    [string]$Scene = "lookdev_day",
     [double]$Seconds = 0,
     [int]$Width = 1280,
     [int]$Height = 720,

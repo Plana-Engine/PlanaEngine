@@ -1,12 +1,11 @@
 ﻿param(
     # Which gate to run: Pbr (PBR + CSM + IBL + post-process), Toon (look-dev characters, outline, SpringBone,
-    # DoF), Stage (night stage timeline: 100+ local lights, volumetric fog, camera cuts), Horror (Stage 3 Horror Sample
-    # full escape playtest + indoor flashlight GI, chaser AI, 3D audio and HUD), Ui (the "[ui][perf]" tests' CPU frame
-    # times), World (the "[world][perf]" ECS scale report: 1k/10k/100k entities), or All.
-    [ValidateSet("All", "Pbr", "Toon", "Stage", "Horror", "Ui", "World")]
+    # DoF), Horror (Stage 3 Horror Sample full escape playtest + indoor flashlight GI, chaser AI, 3D audio and HUD),
+    # Ui (the "[ui][perf]" tests' CPU frame times), World (the "[world][perf]" ECS scale report: 1k/10k/100k entities), or All.
+    [ValidateSet("All", "Pbr", "Toon", "Horror", "Ui", "World")]
     [string]$Benchmark = "All",
     [string]$Preset = "windows-release",
-    # Measured frames per scene; 0 uses the benchmark's own count (Stage: 2400 = the whole 40 s timeline).
+    # Measured frames per scene; 0 uses the benchmark's own count.
     [int]$Frames = 0,
     # Leading frames excluded from timing stats (startup shader compilation, pipeline creation, first uploads).
     [int]$WarmupFrames = 30,
@@ -119,25 +118,6 @@ $Benchmarks = @(
             param($Stats, $ScenePath)
             if ([int]$Stats.toon_instances -lt 1 -or -not $Stats.depth_prepass_rendered) {
                 throw "'$ScenePath' rendered no Toon instances (cooked character assets failed to resolve)!"
-            }
-        }
-    },
-    @{
-        Name = "Stage"
-        Title = "night stage timeline"
-        Frames = 2400
-        Scenes = { @((Join-Path $RepoRoot "tests/scenes/stage_timeline.scene.json")) }
-        Stats = @("local_lights", "local_shadow_tiles", "volumetric_froxels", "volumetric_beams", "toon_instances", "bloom_mips_rendered", "depth_of_field_rendered")
-        Check = {
-            param($Stats, $ScenePath)
-            if ([int]$Stats.local_lights -lt 100) {
-                throw "'$ScenePath' submitted fewer than 100 local lights!"
-            }
-            if ([int]$Stats.toon_instances -lt 1) {
-                throw "'$ScenePath' rendered no Toon instances (cooked character assets failed to resolve)!"
-            }
-            if ([int]$Stats.volumetric_froxels -lt 1) {
-                throw "'$ScenePath' ran without volumetric fog!"
             }
         }
     }

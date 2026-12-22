@@ -498,7 +498,7 @@ uint ResolveShadingModel(GpuInstanceData Instance, GpuMaterialData Material) {
     return Material.ShadingModel;
 }
 
-public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial>(
+public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bool>(
     PbrVertexOutput Input,
     bool IsFrontFace,
     TSurface SurfaceShader
@@ -606,7 +606,7 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
 
     if (ShadingModel == ShadingModelUnlit) {
         FinalHdr = BaseColor.rgb + Emissive;
-    } else if (ShadingModel == ShadingModelToon) {
+    } else if (IncludeToon && ShadingModel == ShadingModelToon) {
         ToonSurface Surface;
         Surface.BaseColor = BaseColor.rgb;
         Surface.ShadeTextureColor =
@@ -823,7 +823,7 @@ public float4 EvaluatePbrTransparentWithSurface<TSurface : ISurfaceMaterial>(
     bool IsFrontFace,
     TSurface SurfaceShader
 ) {
-    PbrFragmentOutput Output = EvaluatePbrFragmentWithSurface<TSurface>(Input, IsFrontFace, SurfaceShader);
+    PbrFragmentOutput Output = EvaluatePbrFragmentWithSurface<TSurface, true>(Input, IsFrontFace, SurfaceShader);
     float Alpha = saturate(Output.HdrColor.a);
     if ((Push.PassFlags & PassFlagSeeThrough) != 0u) {
         GpuSceneGlobals SeeThroughGlobals =
@@ -847,7 +847,12 @@ public float4 EvaluatePbrTransparentWithSurface<TSurface : ISurfaceMaterial>(
 
 [shader("fragment")]
 PbrFragmentOutput FragmentMain(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace) {
-    return EvaluatePbrFragmentWithSurface<DefaultSurfaceMaterial>(Input, IsFrontFace, DefaultSurfaceMaterial());
+    return EvaluatePbrFragmentWithSurface<DefaultSurfaceMaterial, true>(Input, IsFrontFace, DefaultSurfaceMaterial());
+}
+
+[shader("fragment")]
+PbrFragmentOutput FragmentMainWithoutToon(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace) {
+    return EvaluatePbrFragmentWithSurface<DefaultSurfaceMaterial, false>(Input, IsFrontFace, DefaultSurfaceMaterial());
 }
 
 [shader("fragment")]

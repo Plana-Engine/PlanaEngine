@@ -130,7 +130,8 @@ struct Stage {
     explicit Stage(
         std::string_view SequenceText = StageSequence(),
         bool PlayOnStart = true,
-        std::string_view ContentRoot = {}
+        std::string_view ContentRoot = {},
+        asset::AnimationAssetData Clip = MakeStageClip()
     ) {
         WriteSequence(StagePath, SequenceText);
         runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-sequence-test");
@@ -139,7 +140,7 @@ struct Stage {
             Config.ContentRootDirectory = std::string(ContentRoot);
         }
         REQUIRE(Engine.Initialize(Config));
-        (void)Engine.GetAssetManager().RegisterMemoryAnimation(ClipPath, MakeStageClip());
+        (void)Engine.GetAssetManager().RegisterMemoryAnimation(ClipPath, std::move(Clip));
         world::World& World = Engine.GetWorld();
         Camera = World.Spawn("TimelineCamera");
         World.AddOrReplace<world::TransformComponent>(Camera);
@@ -250,8 +251,8 @@ TEST_CASE("Sequence files read every track type and refuse what cannot play", "[
             {"time_sec": 1.0, "position": [0, 1, 2]},
             {"time_sec": 1.0, "position": [5, 1, 0]}]},
         {"name": "Monster", "type": "Animation", "clip": "game://animations/roar"},
-        {"name": "Sun", "type": "Light", "clip": "engine://motions/stage_timeline_camera"},
-        {"type": "Audio", "sound": "engine://audio/stage_timeline_tone.wav", "offset_sec": 0.5}]})");
+        {"name": "Sun", "type": "Light", "clip": "engine://motions/sun"},
+        {"type": "Audio", "sound": "engine://audio/test_tone.wav", "offset_sec": 0.5}]})");
     REQUIRE(Parsed);
     CHECK(Parsed->LockPlayerInput);
     CHECK_FALSE(Parsed->HoldAtEnd);
@@ -263,7 +264,7 @@ TEST_CASE("Sequence files read every track type and refuse what cannot play", "[
     CHECK((Parsed->Tracks[0].Keys[0].Rotation * core::Axis::Forward).x == Catch::Approx(-1.0f).margin(1e-5f));
     CHECK(Parsed->Tracks[1].Name == "Monster"_id);
     CHECK(Parsed->Tracks[1].Clip.GetPath() == "game://animations/roar");
-    CHECK(Parsed->Tracks[3].Sound.GetPath() == "engine://audio/stage_timeline_tone.wav");
+    CHECK(Parsed->Tracks[3].Sound.GetPath() == "engine://audio/test_tone.wav");
     CHECK(Parsed->Tracks[3].OffsetSec == 0.5f);
 
     CheckRefused(R"({"name": "C", "type": "Camera"})", "either clip or keys");
@@ -381,6 +382,25 @@ TEST_CASE("Sequence time, camera and sun follow the audio clock", "[runtime][seq
     CHECK(S.GetRun().TimeSec == Catch::Approx(Held + 0.1f).margin(1e-5f));
 }
 
+TEST_CASE("A sequence runs 4 minutes on the audio clock without drift", "[runtime][sequence]") {
+    const test::ScopedConsoleSilence Quiet;
+    asset::AnimationAssetData LongClip = MakeStageClip();
+    LongClip.DurationSec = 240.0f;
+    Stage S(StageSequence(), true, {}, std::move(LongClip));
+
+    REQUIRE(S.Engine.StepFrames(1) == 1ULL);
+    for (u32 Second = 10; Second <= 240u; Second += 10u) {
+        REQUIRE(S.Engine.StepFrames(600) == 600ULL);
+        INFO("second " << Second);
+        REQUIRE(S.GetRun().TimeSec == Catch::Approx(static_cast<f32>(Second)).margin(1e-4));
+    }
+    CHECK(S.GetRun().TimeSec == 240.0f);
+    CHECK(S.GetRun().SeekCount == 0u);
+    const auto* Clock = S.Engine.GetWorld().TryGetResource<world::AudioClock>();
+    REQUIRE(Clock != nullptr);
+    CHECK(S.GetRun().AnchorClockFrames + (240ULL * 48000ULL) == Clock->Frames);
+}
+
 TEST_CASE("Sequence seek lands on the same state from anywhere", "[runtime][sequence]") {
     const test::ScopedConsoleSilence Quiet;
     struct Result {
@@ -422,7 +442,7 @@ TEST_CASE("Sequence seek lands on the same state from anywhere", "[runtime][sequ
 
 TEST_CASE("Sequence seek that pauses also pauses the music", "[runtime][sequence][audio]") {
     const test::ScopedConsoleSilence Quiet;
-    Stage S(StageSequence(R"(, {"type": "Audio", "sound": "engine://audio/stage_timeline_tone.wav"})"));
+    Stage S(StageSequence(R"(, {"type": "Audio", "sound": "engine://audio/test_tone.wav"})"));
     REQUIRE(S.Engine.StepFrames(30) == 30ULL);
     REQUIRE(S.GetRun().AudioReady);
     const auto MusicState = [&S]() {
@@ -452,13 +472,13 @@ TEST_CASE("Sequence music given as a manifest key plays the cooked stream", "[ru
     const test::ScopedTemporaryDirectory TemporaryContent("plana_sequence_music");
     std::filesystem::create_directories(TemporaryContent.Path / "cooked");
     const core::Result<cooker::AudioCookSummary> Cooked = cooker::CookAudioFile(
-        (test::GetContentDirectory() / "audio" / "stage_timeline_tone.wav").string(),
+        (test::GetContentDirectory() / "audio" / "test_tone.wav").string(),
         (TemporaryContent.Path / "cooked").string()
     );
     if (!Cooked) {
         FAIL(Cooked.error().Message);
     }
-    REQUIRE(Cooked->LogicalKey == "engine://music/stage_timeline_tone");
+    REQUIRE(Cooked->LogicalKey == "engine://music/test_tone");
 
     const test::ScopedConsoleSilence Quiet;
     Stage S(
@@ -504,9 +524,7 @@ TEST_CASE("Sequence stops by itself at its end and says so once", "[runtime][seq
 
 TEST_CASE("Sequence music with a negative offset starts that much later", "[runtime][sequence][audio]") {
     const test::ScopedConsoleSilence Quiet;
-    Stage S(
-        StageSequence(R"(, {"type": "Audio", "sound": "engine://audio/stage_timeline_tone.wav", "offset_sec": -0.5})")
-    );
+    Stage S(StageSequence(R"(, {"type": "Audio", "sound": "engine://audio/test_tone.wav", "offset_sec": -0.5})"));
     const auto Cursor = [&S]() {
         const core::Json Streams = S.Engine.GetAudioEngine().Inspect()["streams"];
         REQUIRE(Streams.Size() == 1u);

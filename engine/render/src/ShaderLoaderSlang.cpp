@@ -124,7 +124,7 @@ namespace {
         Combined.append(
             "[shader(\"fragment\")]\n"
             "PbrFragmentOutput FragmentMain(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace) {\n"
-            "    return EvaluatePbrFragmentWithSurface<CustomSurface>(Input, IsFrontFace, CustomSurface());\n"
+            "    return EvaluatePbrFragmentWithSurface<CustomSurface, true>(Input, IsFrontFace, CustomSurface());\n"
             "}\n"
         );
     }

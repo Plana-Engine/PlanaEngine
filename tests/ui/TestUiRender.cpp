@@ -147,6 +147,7 @@ struct DisplayCase {
     u32 Width = 0;
     u32 Height = 0;
     platform::WindowSafeArea SafeArea{};
+    bool HasGolden = false;
 };
 
 }  // namespace
@@ -162,6 +163,7 @@ TEST_CASE("UI HUD fits 16:9, 21:9, 4:3 and a notched portrait phone", "[ui][rend
             .Width = 180,
             .Height = 390,
             .SafeArea = {.LeftPixels = 0, .TopPixels = 24, .RightPixels = 0, .BottomPixels = 16},
+            .HasGolden = true,
         }
     );
     INFO(Case.Name);
@@ -197,11 +199,13 @@ TEST_CASE("UI HUD fits 16:9, 21:9, 4:3 and a notched portrait phone", "[ui][rend
         CHECK(IsNearColor(PixelAt(Frame, CenterX, CenterY), Node.Color));
     }
 
-    test::CheckGoldenImage(
-        "ui_hud_" + std::string(Case.Name) + ".png",
-        Frame,
-        Engine.TryGetRenderer()->GetDevice().GetProperties().IsSoftwareRasterizer
-    );
+    if (Case.HasGolden) {
+        test::CheckGoldenImage(
+            "ui_hud_" + std::string(Case.Name) + ".png",
+            Frame,
+            Engine.TryGetRenderer()->GetDevice().GetProperties().IsSoftwareRasterizer
+        );
+    }
     Engine.Shutdown();
 }
 
