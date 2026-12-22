@@ -172,10 +172,14 @@ void EditorSession::ImplState::SwapGameCodeIfBuilt() {
         Selected.push_back(World.GetUuid(Entity));
     }
     std::vector<std::string> Unsaved;
-    for (const std::string& Domain : std::exchange(DirtyTuningDomains, {})) {
+    Unsaved.reserve(DirtyTuningDomains.size());
+    for (const std::string& Domain : DirtyTuningDomains) {
         Unsaved.push_back(std::format("unsaved tuning '{}'", Domain));
     }
-    ChatPanel->SwapGameCode(std::move(Unsaved));
+    if (!ChatPanel->SwapGameCode(std::move(Unsaved))) {
+        return;
+    }
+    DirtyTuningDomains.clear();
     ShowDefaultEditorGuides(*RuntimePtr);
     Selection.Clear();
     for (const core::Uuid& Id : Selected) {

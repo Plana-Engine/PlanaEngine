@@ -52,9 +52,9 @@ struct PanelProbeParams {
                             .Field("Amount", &PanelProbeParams::Amount)
                             .Build();
             auto& Read = Type.Fields.front().ReadJson;
-            Read = [Original = Read](const void* Instance) {
+            Read = [Original = Read](const void* Instance, core::FieldFilter Filter) {
                 ++static_cast<const PanelProbeParams*>(Instance)->Reads;
-                return Original(Instance);
+                return Original(Instance, Filter);
             };
             return Type;
         }();
@@ -68,7 +68,7 @@ struct ShellTestEditor {
     editor::EditorSession Session;
     bool Started = false;
 
-    explicit ShellTestEditor(const std::string& GameContentRoot = {}) {
+    explicit ShellTestEditor(const std::string& GameContentRoot = {}, u32 FixedTickHz = core::DefaultFixedTickHz) {
         runtime::RuntimeConfig Config{};
         Config.GameContentRootDirectory = GameContentRoot;
         Config.InstanceName = "plana-editor-shell-test";
@@ -78,6 +78,7 @@ struct ShellTestEditor {
         Config.InitialScenePath = "engine://scenes/lookdev_day.scene.json";
         Config.Window.Width = 1280;
         Config.Window.Height = 720;
+        Config.Project.FixedTickHz = FixedTickHz;
         Started = Engine.Initialize(Config).has_value();
     }
 
@@ -202,9 +203,10 @@ TEST_CASE("plana::editor shell play button plays and pauses, the stop button sto
 
 TEST_CASE(
     "plana::editor Timeline tab rewinds a paused play by its ruler, its step buttons and F7",
-    "[editor][shell][rewind]"
+    "[editor][shell][rewind][slow]"
 ) {
-    ShellTestEditor Test;
+    // Every frame draws one tick, so the fewest ticks a second play 40 s in the fewest drawn frames.
+    ShellTestEditor Test({}, runtime::MinFixedTickHz);
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
@@ -1036,7 +1038,7 @@ TEST_CASE("plana::editor files dropped on the window open the Import dialog one 
     CHECK_FALSE(std::filesystem::exists(GameRoot.Path / "models"));
 }
 
-TEST_CASE("plana::editor Shortcuts window lists the keys and closes with its button", "[editor][shell]") {
+TEST_CASE("plana::editor Engine help window shows its text and closes with its button", "[editor][shell]") {
     ShellTestEditor Test;
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
@@ -1044,16 +1046,19 @@ TEST_CASE("plana::editor Shortcuts window lists the keys and closes with its but
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     test::PressKey(Test.Engine.GetPlatform(), platform::KeyCode::F1);
     REQUIRE(Test.Engine.StepFrames(3) == 3);
-    REQUIRE(Test.Session.IsShortcutsWindowOpen());
-    CHECK(Test.Node("shortcuts_rows").SizePixels.y > 100.0f);
+    REQUIRE(Test.Session.IsHelpOpen());
+    CHECK(Test.Node("help_lines").SizePixels.y > 100.0f);
 
-    Test.Click(ShellTestEditor::Center(Test.Node("shortcuts_close")));
+    Test.Click(ShellTestEditor::Center(Test.Node("help_close")));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
-    CHECK_FALSE(Test.Session.IsShortcutsWindowOpen());
-    CHECK_FALSE(Test.Session.FindShellNode("shortcuts_window").has_value());
+    CHECK_FALSE(Test.Session.IsHelpOpen());
+    CHECK_FALSE(Test.Session.FindShellNode("help_window").has_value());
 }
 
-TEST_CASE("plana::editor Profiler graph fits recent bars to its width and picks recent frames", "[editor][shell]") {
+TEST_CASE(
+    "plana::editor Profiler graph fits recent bars to its width and picks recent frames",
+    "[editor][shell][slow]"
+) {
     ShellTestEditor Test;
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");

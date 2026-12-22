@@ -61,7 +61,7 @@ const core::Json* ReadGameValue(UiBindingFrame& Frame, const UiBindSource& Sourc
     if (Instance == nullptr) {
         return nullptr;
     }
-    return &Frame.Fields.emplace(Found->Field, Found->Field->ReadJson(Instance)).first->second;
+    return &Frame.Fields.emplace(Found->Field, Found->Field->ReadJson(Instance, core::FieldFilter::All)).first->second;
 }
 
 bool IsScalarKind(core::FieldKind Kind) {
@@ -544,7 +544,8 @@ struct ListArrayView {
         if (const auto Cached = Elements.find(Index); Cached != Elements.end()) {
             return Cached->second;
         }
-        return Elements.emplace(Index, Field->ReadArrayElementJson(Instance, Index)).first->second;
+        return Elements.emplace(Index, Field->ReadArrayElementJson(Instance, Index, core::FieldFilter::All))
+            .first->second;
     }
 };
 
@@ -872,14 +873,14 @@ world::EntityId SpawnTemplate(world::World& Ui, const core::Json& Template, worl
             const auto Found = ParentUuid != nullptr ? Spawned.find(*ParentUuid) : Spawned.end();
             const world::EntityId ParentEntity = Found != Spawned.end() ? Found->second : Parent;
             (void)Components.Erase(ChildOfName);
-            (void)Ui.ApplyEntityComponentsJson(Entity, Components);
+            (void)Ui.ApplyEntityComponentsJson(Entity, Components, core::FieldFilter::All);
             Ui.AddOrReplace<world::ChildOfComponent>(
                 Entity,
                 world::ChildOfComponent{.Parent = Ui.MakeRef(ParentEntity)}
             );
         } else {
             Root = Entity;
-            (void)Ui.ApplyEntityComponentsJson(Entity, RawComponents);
+            (void)Ui.ApplyEntityComponentsJson(Entity, RawComponents, core::FieldFilter::All);
             Ui.AddOrReplace<world::ChildOfComponent>(Entity, world::ChildOfComponent{.Parent = Ui.MakeRef(Parent)});
         }
         if (auto* Splitter = Ui.TryGet<SplitterComponent>(Entity); Splitter != nullptr) {

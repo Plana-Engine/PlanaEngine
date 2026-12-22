@@ -1,6 +1,7 @@
 #pragma once
 
 #include "plana/core/AssetPath.h"
+#include "plana/core/ParticlePlayback.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
 #include "plana/world/EntityRef.h"
@@ -14,8 +15,7 @@ namespace plana::world {
 struct ParticleEffectComponent {
     bool Enabled = true;
     core::ParticleEffectPath EffectPath;
-    bool Once = false;
-    bool Repeat = false;
+    core::ParticlePlayback Playback = core::ParticlePlayback::Continuous;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

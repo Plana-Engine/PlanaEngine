@@ -22,7 +22,8 @@ using namespace plana;
             {"Transform", {{"position", {0.0, 2.0, 0.0}}}},
             {"RigidBody", {{"gravity_factor", 0.0}, {"linear_damping_per_sec", 0.0}}},
             {"Collider", {{"shape", "Sphere"}, {"radius_m", 0.25}}},
-        }
+        },
+        core::FieldFilter::All
     ));
     REQUIRE(Engine.StepFrames(2) == 2u);
     return Ball;
@@ -41,13 +42,19 @@ TEST_CASE("An edit moves a body physics moves, where a bare component write is u
     const world::EntityId Ball = SpawnFloatingBall(Engine);
 
     // Writing the component alone leaves the physics body where it was, and the next tick puts the Transform back.
-    REQUIRE(
-        Engine.GetWorld().ApplyEntityComponentsJson(Ball, core::Json{{"Transform", {{"position", {4.0, 2.0, 0.0}}}}})
-    );
+    REQUIRE(Engine.GetWorld().ApplyEntityComponentsJson(
+        Ball,
+        core::Json{{"Transform", {{"position", {4.0, 2.0, 0.0}}}}},
+        core::FieldFilter::All
+    ));
     REQUIRE(Engine.StepFrames(1) == 1u);
     CHECK(PositionX(Engine, Ball) == Catch::Approx(0.0).margin(1e-3));
 
-    REQUIRE(Engine.EditEntityComponents(Ball, core::Json{{"Transform", {{"position", {4.0, 2.0, 0.0}}}}}));
+    REQUIRE(Engine.EditEntityComponents(
+        Ball,
+        core::Json{{"Transform", {{"position", {4.0, 2.0, 0.0}}}}},
+        core::FieldFilter::Editable
+    ));
     CHECK(Engine.GetWorld().Get<world::GlobalTransformComponent>(Ball).Position.X == Catch::Approx(4.0));
     REQUIRE(Engine.StepFrames(1) == 1u);
     CHECK(PositionX(Engine, Ball) == Catch::Approx(4.0).margin(1e-3));
@@ -59,9 +66,21 @@ TEST_CASE("An edit with a bad value changes nothing", "[runtime][edit]") {
     REQUIRE(Engine.Initialize(test::MakeHeadlessConfig("entity_edits_refused")));
     const world::EntityId Ball = SpawnFloatingBall(Engine);
 
-    CHECK_FALSE(Engine.EditEntityComponents(Ball, core::Json{{"Transform", {{"position", "far away"}}}}));
-    CHECK_FALSE(Engine.EditEntityComponents(Ball, core::Json{{"Transform", {{"no_such_field", 1.0}}}}));
-    CHECK_FALSE(Engine.EditEntityComponents(Ball, core::Json{{"RigidBodyRuntime", {{"has_body", false}}}}));
+    CHECK_FALSE(Engine.EditEntityComponents(
+        Ball,
+        core::Json{{"Transform", {{"position", "far away"}}}},
+        core::FieldFilter::Editable
+    ));
+    CHECK_FALSE(Engine.EditEntityComponents(
+        Ball,
+        core::Json{{"Transform", {{"no_such_field", 1.0}}}},
+        core::FieldFilter::Editable
+    ));
+    CHECK_FALSE(Engine.EditEntityComponents(
+        Ball,
+        core::Json{{"RigidBodyRuntime", {{"has_body", false}}}},
+        core::FieldFilter::Editable
+    ));
     REQUIRE(Engine.StepFrames(1) == 1u);
     CHECK(PositionX(Engine, Ball) == Catch::Approx(0.0).margin(1e-3));
 }

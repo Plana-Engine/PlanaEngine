@@ -215,8 +215,6 @@ const core::TypeDescriptor& ThirdPersonCameraComponent::DescribeType() {
                 "rides); "
                 "unset = the target"
             )
-            .Field("LockMouse", &ThirdPersonCameraComponent::LockMouse)
-            .Describe("Click locks the mouse; mouse movement turns the camera only while it is locked")
             .Field("StartYawDeg", &ThirdPersonCameraComponent::StartYawDeg)
             .Field("StartPitchDeg", &ThirdPersonCameraComponent::StartPitchDeg)
             .Field("ArmLengthM", &ThirdPersonCameraComponent::ArmLengthM)
@@ -267,8 +265,6 @@ const core::TypeDescriptor& FirstPersonCameraComponent::DescribeType() {
             .Describe("Player slot whose controlled character the camera rides on while Target is unset")
             .Field("Target", &FirstPersonCameraComponent::Target)
             .Describe("Uuid of a character to ride on instead of the player's character (cutscene, spectating)")
-            .Field("LockMouse", &FirstPersonCameraComponent::LockMouse)
-            .Describe("Click locks the mouse; mouse movement turns the camera only while it is locked")
             .Field("EyeOffsetM", &FirstPersonCameraComponent::EyeOffsetM)
             .Field("StartYawDeg", &FirstPersonCameraComponent::StartYawDeg)
             .Field("StartPitchDeg", &FirstPersonCameraComponent::StartPitchDeg)
@@ -529,10 +525,10 @@ core::Quat FixedAngleRotation(core::Degrees YawDeg, core::Degrees PitchDeg) noex
 bool WantsMouseLock(const world::World& SourceWorld) {
     const world::EntityId Camera = world::ActiveCameraOf(SourceWorld);
     if (const auto* Rig = SourceWorld.TryGet<FirstPersonCameraComponent>(Camera)) {
-        return Rig->Enabled && Rig->LockMouse && FindFollowedEntity(SourceWorld, *Rig).IsValid();
+        return Rig->Enabled && FindFollowedEntity(SourceWorld, *Rig).IsValid();
     }
     if (const auto* Rig = SourceWorld.TryGet<ThirdPersonCameraComponent>(Camera)) {
-        return Rig->Enabled && Rig->LockMouse && FindFollowedEntity(SourceWorld, *Rig).IsValid();
+        return Rig->Enabled && FindFollowedEntity(SourceWorld, *Rig).IsValid();
     }
     return false;
 }

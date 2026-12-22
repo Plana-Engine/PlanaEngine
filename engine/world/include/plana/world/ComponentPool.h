@@ -78,19 +78,19 @@ public:
     [[nodiscard]] virtual core::Result<void> ValidatePatchJson(
         EntityId Entity,
         const core::Json& Json,
-        core::FieldFilter Filter = core::FieldFilter::All
+        core::FieldFilter Filter
     ) const = 0;
     [[nodiscard]] core::Result<void> PatchOrEmplaceJson(
         EntityId Entity,
         const core::Json& Json,
-        core::FieldFilter Filter = core::FieldFilter::All
+        core::FieldFilter Filter
     ) {
         return PatchJson(Entity, Json, Filter, nullptr);
     }
     [[nodiscard]] virtual bool SerializeEntityJson(
         EntityId Entity,
         core::Json& OutJson,
-        core::FieldFilter Filter = core::FieldFilter::Saved
+        core::FieldFilter Filter
     ) const = 0;
     [[nodiscard]] virtual core::Json SerializeDefaultJson() const = 0;
     [[nodiscard]] virtual std::unique_ptr<IComponentPool> CloneEmpty() const = 0;
@@ -279,7 +279,7 @@ public:
     [[nodiscard]] core::Result<void> ValidatePatchJson(
         EntityId Entity,
         const core::Json& Json,
-        core::FieldFilter Filter = core::FieldFilter::All
+        core::FieldFilter Filter
     ) const override {
         auto Staged = CurrentOrDefault(Entity);
         return Descriptor.PatchFromJson(&Staged, Json, Filter);
@@ -288,7 +288,7 @@ public:
     [[nodiscard]] bool SerializeEntityJson(
         EntityId Entity,
         core::Json& OutJson,
-        core::FieldFilter Filter = core::FieldFilter::Saved
+        core::FieldFilter Filter
     ) const override {
         const ComponentType* Existing = TryGet(Entity);
         if (Existing == nullptr) {
@@ -300,7 +300,7 @@ public:
 
     [[nodiscard]] core::Json SerializeDefaultJson() const override {
         const ComponentType DefaultValue{};
-        return Descriptor.ToJson(&DefaultValue);
+        return Descriptor.ToJson(&DefaultValue, core::FieldFilter::Saved);
     }
 
     [[nodiscard]] std::unique_ptr<IComponentPool> CloneEmpty() const override {

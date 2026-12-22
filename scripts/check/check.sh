@@ -15,7 +15,7 @@ TOOLS="${PWD}/build/check_tools/venv/bin"
 scripts/ci/repository_checks.sh
 CLANG_FORMAT="${TOOLS}/clang-format" RUFF="${TOOLS}/ruff" scripts/check/format.sh --check
 if [ ! -f build/headless-debug/CMakeCache.txt ]; then
-    scripts/cloud/vcpkg.sh cmake --preset headless-debug -DPLANA_CLANG_TIDY_ON_COMPILE=OFF
+    scripts/cloud/vcpkg.sh cmake --preset headless-debug
 fi
 cmake --build --preset headless-debug
 python3 -B scripts/check/check_changed_files.py --step tidy --skip-dependents --build-directory build/headless-debug

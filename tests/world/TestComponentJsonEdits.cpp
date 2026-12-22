@@ -28,27 +28,37 @@ TEST_CASE("Component edits by name say why they are refused", "[world][ecs]") {
     REQUIRE(World.Despawn(Gone));
     const core::Json Move{{"Transform", {{"position", {1.0, 2.0, 3.0}}}}};
 
-    CheckFails(World.ApplyEntityComponentsJson(Gone, Move), core::ErrorCode::NotFound, "not alive");
-    CheckFails(World.ValidateEntityComponentsJson(Gone, Move), core::ErrorCode::NotFound, "not alive");
+    CheckFails(
+        World.ApplyEntityComponentsJson(Gone, Move, core::FieldFilter::All),
+        core::ErrorCode::NotFound,
+        "not alive"
+    );
+    CheckFails(
+        World.ValidateEntityComponentsJson(Gone, Move, core::FieldFilter::All),
+        core::ErrorCode::NotFound,
+        "not alive"
+    );
     CheckFails(World.RemoveEntityComponentsByName(Gone, {"Transform"}), core::ErrorCode::NotFound, "not alive");
 
     CheckFails(
-        World.ApplyEntityComponentsJson(Entity, core::Json::MakeArray()),
+        World.ApplyEntityComponentsJson(Entity, core::Json::MakeArray(), core::FieldFilter::All),
         core::ErrorCode::InvalidData,
         "must be a JSON object"
     );
     CheckFails(
-        World.ApplyEntityComponentsJson(Entity, {{"NoSuchComponent", core::Json::MakeObject()}}),
+        World
+            .ApplyEntityComponentsJson(Entity, {{"NoSuchComponent", core::Json::MakeObject()}}, core::FieldFilter::All),
         core::ErrorCode::NotFound,
         "NoSuchComponent"
     );
     CheckFails(
-        World.ApplyEntityComponentsJson(Entity, {{"GlobalTransform", core::Json::MakeObject()}}),
+        World
+            .ApplyEntityComponentsJson(Entity, {{"GlobalTransform", core::Json::MakeObject()}}, core::FieldFilter::All),
         core::ErrorCode::Refused,
         "engine state"
     );
     CheckFails(
-        World.ApplyEntityComponentsJson(Entity, {{"Transform", {{"position", "up"}}}}),
+        World.ApplyEntityComponentsJson(Entity, {{"Transform", {{"position", "up"}}}}, core::FieldFilter::All),
         core::ErrorCode::InvalidData,
         "position"
     );
@@ -65,8 +75,12 @@ TEST_CASE("Component edits by name say why they are refused", "[world][ecs]") {
         "engine state"
     );
 
-    REQUIRE(World.ApplyEntityComponentsJson(Entity, Move));
-    REQUIRE(World.ApplyEntityComponentsJson(Entity, {{"Transform", {{"position", {4.0, 5.0, 6.0}}}}}));
+    REQUIRE(World.ApplyEntityComponentsJson(Entity, Move, core::FieldFilter::All));
+    REQUIRE(World.ApplyEntityComponentsJson(
+        Entity,
+        {{"Transform", {{"position", {4.0, 5.0, 6.0}}}}},
+        core::FieldFilter::All
+    ));
     REQUIRE(World.Has<world::TransformComponent>(Entity));
     CHECK(World.Has<world::GlobalTransformComponent>(Entity));
     REQUIRE(World.RemoveEntityComponentsByName(Entity, {"Transform"}));
@@ -82,13 +96,13 @@ TEST_CASE("Only a committed change advances the transform revision", "[world][ec
     const u64 Revision = Pool.GetRevision();
     World.Set(Entity, Initial);
     World.AddOrReplace<world::TransformComponent>(Entity, Initial);
-    CHECK_FALSE(World.ApplyEntityComponentsJson(Entity, {{"Transform", {{"position", "up"}}}}));
+    CHECK_FALSE(World.ApplyEntityComponentsJson(Entity, {{"Transform", {{"position", "up"}}}}, core::FieldFilter::All));
     CHECK(Pool.GetRevision() == Revision);
 
     World.SyncTransforms();
     const core::Json Move{{"Transform", {{"position", {1.0, 2.0, 3.0}}}}};
-    REQUIRE(World.ApplyEntityComponentsJson(Entity, Move));
-    REQUIRE(World.ApplyEntityComponentsJson(Entity, Move));
+    REQUIRE(World.ApplyEntityComponentsJson(Entity, Move, core::FieldFilter::All));
+    REQUIRE(World.ApplyEntityComponentsJson(Entity, Move, core::FieldFilter::All));
     CHECK(Pool.GetRevision() == Revision + 1);
     World.SyncTransforms();
     CHECK(World.Get<world::GlobalTransformComponent>(Entity).Position.X == 1.0);
@@ -100,20 +114,28 @@ TEST_CASE("A rejected component batch leaves values, membership and derived pose
     const auto& Pool = World.RegisterComponent<world::TransformComponent>();
     const core::Json Move{{"position", {2.0, 0.0, 0.0}}};
     const core::Json Invalid{{"Transform", Move}, {"Visibility", {{"value", "invalid"}}}};
-    CHECK_FALSE(World.ApplyEntityComponentsJson(Entity, Invalid));
+    CHECK_FALSE(World.ApplyEntityComponentsJson(Entity, Invalid, core::FieldFilter::All));
     CHECK_FALSE(World.Has<world::TransformComponent>(Entity));
     CHECK_FALSE(World.Has<world::GlobalTransformComponent>(Entity));
 
     World.AddOrReplace<world::TransformComponent>(Entity);
     World.SyncTransforms();
     const u64 Before = Pool.GetRevision();
-    CHECK_FALSE(World.ApplyEntityComponentsJson(Entity, Invalid));
-    CHECK_FALSE(World.ApplyEntityComponentsJson(Entity, {{"Transform", Move}, {"Unknown", core::Json::MakeObject()}}));
+    CHECK_FALSE(World.ApplyEntityComponentsJson(Entity, Invalid, core::FieldFilter::All));
+    CHECK_FALSE(World.ApplyEntityComponentsJson(
+        Entity,
+        {{"Transform", Move}, {"Unknown", core::Json::MakeObject()}},
+        core::FieldFilter::All
+    ));
     CHECK(Pool.GetRevision() == Before);
     CHECK(World.Get<world::TransformComponent>(Entity).Position.X == 0.0);
     CHECK_FALSE(World.Has<world::VisibilityComponent>(Entity));
 
-    REQUIRE(World.ApplyEntityComponentsJson(Entity, {{"Transform", Move}, {"Visibility", {{"value", "Hidden"}}}}));
+    REQUIRE(World.ApplyEntityComponentsJson(
+        Entity,
+        {{"Transform", Move}, {"Visibility", {{"value", "Hidden"}}}},
+        core::FieldFilter::All
+    ));
     CHECK(Pool.GetRevision() == Before + 1);
     World.SyncTransforms();
     CHECK(World.Get<world::GlobalTransformComponent>(Entity).Position.X == 2.0);

@@ -9,7 +9,7 @@
         "Transform": {},
         "ParticleEffect": {
           "effect_path": "game://particles/impact_debris.particle.json",
-          "once": true
+          "playback": "Once"
         }
       }
     }

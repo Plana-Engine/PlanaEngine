@@ -270,7 +270,7 @@ Json TypeDescriptor::ToJson(const void* Instance, FieldFilter Filter) const {
         if (!Field.PassesFilter(Filter)) {
             continue;
         }
-        Result[Field.JsonKey] = Field.ReadJson(Instance);
+        Result[Field.JsonKey] = Field.ReadJson(Instance, Filter);
     }
     return Result;
 }

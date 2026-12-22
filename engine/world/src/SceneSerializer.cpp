@@ -116,7 +116,7 @@ core::Result<SceneEntry> ParseEntityEntry(const core::Json& EntryJson) {
 }
 
 [[nodiscard]] core::Json MakeSceneEntry(const World& SourceWorld, EntityId Entity, const std::string& UuidText) {
-    core::Json Full = SourceWorld.SerializeEntity(Entity);
+    core::Json Full = SourceWorld.SerializeEntity(Entity, core::FieldFilter::Saved);
     core::Json Components = SceneSerializer::SceneComponentsOf(SourceWorld, Entity, Full["components"]);
     SceneSerializer::ClearRuntimeLinks(SourceWorld, Components);
     return core::Json{

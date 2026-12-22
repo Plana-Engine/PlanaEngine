@@ -201,8 +201,19 @@ void EditorSession::ImplState::RunTimelineRequest(const TimelineRequest& Request
 
 void EditorSession::ImplState::RunCommand(ShortcutCommand Command) {
     switch (Command) {
-        case ShortcutCommand::ShowShortcuts:
-            ShowShortcuts = !ShowShortcuts;
+        case ShortcutCommand::ShowHelp:
+            ShowWindow(OpenWindow == EditorWindow::Help ? EditorWindow::None : EditorWindow::Help);
+            return;
+        case ShortcutCommand::OpenPreferences:
+            ShowWindow(OpenWindow == EditorWindow::Preferences ? EditorWindow::None : EditorWindow::Preferences);
+            return;
+        case ShortcutCommand::ViewWireframe:
+        case ShortcutCommand::ViewUnlit:
+        case ShortcutCommand::ViewLit:
+        case ShortcutCommand::ViewDetailLighting:
+        case ShortcutCommand::ViewLightingOnly:
+        case ShortcutCommand::ViewLightComplexity:
+            RunVisualizationShortcut(*Commands, Command);
             return;
         case ShortcutCommand::SaveScene:
             (void)SaveSceneAndModifiedTuning();
@@ -360,7 +371,11 @@ void EditorSession::ImplState::DeleteSelected() {
     }
     Selection.ForgetDead(RuntimePtr->GetWorld());
     InitialSelectionDone = true;
-    StatusBanner = std::format("Deleted {} entities ({} takes it back)", Count, ShortcutLabel(ShortcutCommand::Undo));
+    StatusBanner = std::format(
+        "Deleted {} entities ({} takes it back)",
+        Count,
+        Preferences.Keys.DescribeFor(ShortcutCommand::Undo)
+    );
 }
 
 void EditorSession::ImplState::FocusSelection() {

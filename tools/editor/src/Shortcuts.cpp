@@ -1,16 +1,13 @@
 #include "Shortcuts.h"
 
-#include <algorithm>
 #include <array>
 #include <cmath>
-#include <format>
-#include <span>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
-#include "ViewMenu.h"
 #include "plana/core/EnumNames.h"
 #include "plana/platform/InputActionMap.h"
 
@@ -18,66 +15,73 @@ namespace plana::editor {
 
 namespace {
 
-std::string JoinKeys(std::span<const platform::KeyCode> Keys) {
-    std::string Text;
-    for (const platform::KeyCode Key : Keys) {
-        if (!Text.empty()) {
-            Text += " / ";
+// The character people look for on the keyboard, for keys whose code is a word: "-", not "Minus".
+constexpr std::array<std::pair<platform::KeyCode, std::string_view>, 11> KeyCharacters{
+    {{platform::KeyCode::Slash, "/"},
+     {platform::KeyCode::Minus, "-"},
+     {platform::KeyCode::Equals, "="},
+     {platform::KeyCode::Comma, ","},
+     {platform::KeyCode::Period, "."},
+     {platform::KeyCode::Semicolon, ";"},
+     {platform::KeyCode::Apostrophe, "'"},
+     {platform::KeyCode::Grave, "`"},
+     {platform::KeyCode::LeftBracket, "["},
+     {platform::KeyCode::RightBracket, "]"},
+     {platform::KeyCode::Backslash, "\\"}}
+};
+
+// "S" and "4", not the key code names "KeyS" and "Digit4".
+std::string_view KeyLabel(platform::KeyCode Key) {
+    for (const auto& [Code, Character] : KeyCharacters) {
+        if (Key == Code) {
+            return Character;
         }
-        Text += core::EnumName(Key);
     }
-    return Text;
+    std::string_view Name = core::EnumName(Key);
+    for (const std::string_view Prefix : {std::string_view("Key"), std::string_view("Digit")}) {
+        if (Name.size() == Prefix.size() + 1 && Name.starts_with(Prefix)) {
+            Name.remove_prefix(Prefix.size());
+        }
+    }
+    return Name;
 }
 
-void AppendKeysRow(
-    std::vector<ShortcutInfo>& Out,
-    const std::string& Group,
-    std::span<const platform::KeyCode> Keys,
-    std::string Action
-) {
-    if (!Keys.empty()) {
-        Out.push_back({.Group = Group, .Keys = JoinKeys(Keys), .Action = std::move(Action)});
-    }
+// Keyboard keys a chord can end with: modifiers only go before it, and the mouse and gamepad are not shortcuts.
+bool IsShortcutKey(platform::KeyCode Key) {
+    using platform::KeyCode;
+    const bool Modifier = Key >= KeyCode::LeftShift && Key <= KeyCode::RightAlt;
+    const bool Pointer = Key >= KeyCode::MouseLeft && Key <= KeyCode::GamepadDpadRight;
+    return !Modifier && !Pointer && Key != KeyCode::CapsLock && Key != KeyCode::Count;
 }
 
-void AppendInputBindings(std::vector<ShortcutInfo>& Out, const platform::InputBindingsParams& Inputs) {
-    for (const core::StringId ContextName : Inputs.ListContextNames()) {
-        const platform::InputContextBindings* Bindings = Inputs.FindContext(ContextName);
-        if (Bindings == nullptr) {
-            continue;
-        }
-        const std::string Group = std::format("Input: {}", ContextName.GetText());
-        if (Bindings->Move.has_value()) {
-            AppendKeysRow(Out, Group, Bindings->Move->Forward.Keys, "move forward");
-            AppendKeysRow(Out, Group, Bindings->Move->Backward.Keys, "move backward");
-            AppendKeysRow(Out, Group, Bindings->Move->Left.Keys, "move left");
-            AppendKeysRow(Out, Group, Bindings->Move->Right.Keys, "move right");
-        }
-        std::vector<core::StringId> ActionNames;
-        ActionNames.reserve(Bindings->Actions.size());
-        for (const auto& [Name, _] : Bindings->Actions) {
-            ActionNames.push_back(Name);
-        }
-        std::ranges::sort(ActionNames, {}, &core::StringId::GetText);
-        for (const core::StringId Name : ActionNames) {
-            AppendKeysRow(Out, Group, Bindings->Actions.at(Name).Keys, std::string(Name.GetText()));
-        }
-    }
+struct HeldModifiers {
+    bool Ctrl = false;
+    bool Shift = false;
+    bool Alt = false;
+};
+
+HeldModifiers FindHeldModifiers(const platform::InputFrame& Input) {
+    using platform::KeyCode;
+    return {
+        .Ctrl = Input.IsKeyDown(KeyCode::LeftControl) || Input.IsKeyDown(KeyCode::RightControl),
+        .Shift = Input.IsKeyDown(KeyCode::LeftShift) || Input.IsKeyDown(KeyCode::RightShift),
+        .Alt = Input.IsKeyDown(KeyCode::LeftAlt) || Input.IsKeyDown(KeyCode::RightAlt),
+    };
 }
 
 // Exact modifiers, so F5 does not fire while Ctrl is held.
 bool ModifiersMatch(const platform::InputFrame& Input, KeyChord Chord) {
-    using platform::KeyCode;
-    const bool Ctrl = Input.IsKeyDown(KeyCode::LeftControl) || Input.IsKeyDown(KeyCode::RightControl);
-    const bool Shift = Input.IsKeyDown(KeyCode::LeftShift) || Input.IsKeyDown(KeyCode::RightShift);
-    const bool Alt = Input.IsKeyDown(KeyCode::LeftAlt) || Input.IsKeyDown(KeyCode::RightAlt);
-    return Ctrl == Chord.Ctrl && Shift == Chord.Shift && Alt == Chord.Alt;
+    const HeldModifiers Held = FindHeldModifiers(Input);
+    return Held.Ctrl == Chord.Ctrl && Held.Shift == Chord.Shift && Held.Alt == Chord.Alt;
 }
 
 }  // namespace
 
 std::string KeyChordLabel(KeyChord Chord) {
     std::string Label;
+    if (!Chord.IsBound()) {
+        return Label;
+    }
     if (Chord.Ctrl) {
         Label += "Ctrl+";
     }
@@ -87,23 +91,43 @@ std::string KeyChordLabel(KeyChord Chord) {
     if (Chord.Alt) {
         Label += "Alt+";
     }
-    // The character people look for on the keyboard: "S", "4", "-", not the key code names "KeyS", "Digit4", "Minus".
-    using platform::KeyCode;
-    constexpr std::array<std::pair<KeyCode, std::string_view>, 3> Characters{
-        {{KeyCode::Slash, "/"}, {KeyCode::Minus, "-"}, {KeyCode::Equals, "="}}
+    return Label.append(KeyLabel(Chord.Key));
+}
+
+std::optional<KeyChord> ParseKeyChord(std::string_view Label) {
+    KeyChord Chord;
+    const auto TakeModifier = [&Label](std::string_view Prefix) {
+        const bool Found = Label.starts_with(Prefix);
+        if (Found) {
+            Label.remove_prefix(Prefix.size());
+        }
+        return Found;
     };
-    for (const auto& [Key, Character] : Characters) {
-        if (Chord.Key == Key) {
-            return Label.append(Character);
+    Chord.Ctrl = TakeModifier("Ctrl+");
+    Chord.Shift = TakeModifier("Shift+");
+    Chord.Alt = TakeModifier("Alt+");
+    for (const platform::KeyCode Key : core::EnumValues<platform::KeyCode>) {
+        if (IsShortcutKey(Key) && KeyLabel(Key) == Label) {
+            Chord.Key = Key;
+            return Chord;
         }
     }
-    std::string_view Name = core::EnumName(Chord.Key);
-    for (const std::string_view Prefix : {std::string_view("Key"), std::string_view("Digit")}) {
-        if (Name.size() == Prefix.size() + 1 && Name.starts_with(Prefix)) {
-            Name.remove_prefix(Prefix.size());
+    return std::nullopt;
+}
+
+std::optional<KeyChord> FindPressedChord(const platform::InputFrame& Input) {
+    for (const platform::KeyCode Key : core::EnumValues<platform::KeyCode>) {
+        if (IsShortcutKey(Key) && Input.WasKeyPressed(Key)) {
+            const HeldModifiers Held = FindHeldModifiers(Input);
+            return KeyChord{.Key = Key, .Ctrl = Held.Ctrl, .Shift = Held.Shift, .Alt = Held.Alt};
         }
     }
-    return Label.append(Name);
+    return std::nullopt;
+}
+
+bool IsPlainChord(KeyChord Chord) {
+    const bool FunctionKey = Chord.Key >= platform::KeyCode::F1 && Chord.Key <= platform::KeyCode::F12;
+    return !Chord.Ctrl && !Chord.Alt && !FunctionKey && Chord.Key != platform::KeyCode::Pause;
 }
 
 bool IsChordHeld(const platform::InputFrame& Input, KeyChord Chord) {
@@ -133,33 +157,20 @@ bool ChordRepeat::Fires(const platform::InputFrame& Input, KeyChord Chord, f64 D
     return Repeats(HeldSec) > Before;
 }
 
-const EditorShortcut& FindShortcut(ShortcutCommand Command) {
-    for (const EditorShortcut& Shortcut : EditorShortcuts) {
-        if (Shortcut.Command == Command) {
-            return Shortcut;
-        }
+std::string ExplainRefusedChord(const EditorShortcut& Shortcut, KeyChord Chord) {
+    if (!Chord.IsBound()) {
+        return Shortcut.Required ? "It always needs a key: without one there is no way back" : "";
     }
-    return EditorShortcuts.front();
-}
-
-std::string ShortcutLabel(ShortcutCommand Command) {
-    return KeyChordLabel(FindShortcut(Command).Chord);
-}
-
-std::vector<ShortcutInfo> CollectShortcuts(const platform::InputBindingsParams& Inputs) {
-    std::vector<ShortcutInfo> Rows;
-    Rows.reserve(EditorShortcuts.size());
-    for (const EditorShortcut& Shortcut : EditorShortcuts) {
-        Rows.push_back(
-            {.Group = "Editor",
-             .Keys = KeyChordLabel(Shortcut.Chord),
-             .Action = Shortcut.Planned ? std::string(Shortcut.Action) + " (planned)" : std::string(Shortcut.Action)}
-        );
+    if (Chord == KeyChord{.Key = platform::KeyCode::Escape}) {
+        return "Escape closes windows and cancels; add Ctrl, Shift or Alt";
     }
-    AppendViewShortcuts(Rows);
-    Rows.push_back({.Group = "Window", .Keys = "PrintScreen", .Action = "Screenshot to captures/ and clipboard"});
-    AppendInputBindings(Rows, Inputs);
-    return Rows;
+    if (Shortcut.InTextInput && IsPlainChord(Chord)) {
+        return "It also works while you type, so it needs Ctrl, Alt or a function key";
+    }
+    if (Shortcut.WhileGameHasInput && !Chord.Ctrl && !Chord.Shift && !Chord.Alt) {
+        return "It also works while the game plays, where single keys are the game's; add Ctrl, Shift or Alt";
+    }
+    return {};
 }
 
 std::string DescribeActionKeys(const platform::InputBindingsParams& Inputs, core::StringId Action) {

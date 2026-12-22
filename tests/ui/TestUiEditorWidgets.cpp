@@ -448,9 +448,9 @@ struct CountedWidgetItem {
                             .Field("Label", &CountedWidgetItem::Label)
                             .Build();
             auto& Read = Type.Fields.front().ReadJson;
-            Read = [Original = Read](const void* Instance) {
+            Read = [Original = Read](const void* Instance, core::FieldFilter Filter) {
                 ++static_cast<const CountedWidgetItem*>(Instance)->Reads;
-                return Original(Instance);
+                return Original(Instance, Filter);
             };
             return Type;
         }();
