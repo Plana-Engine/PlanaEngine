@@ -1,0 +1,2 @@
+The light cookies (cookies/) and IES profiles (ies/) were made for PlanaEngine by its own code.
+They contain no third-party material and may be used like CC0 1.0 content.

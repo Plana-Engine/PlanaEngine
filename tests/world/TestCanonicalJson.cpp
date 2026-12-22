@@ -84,7 +84,7 @@ TEST_CASE("Committed content JSON files are in canonical form", "[world][core][j
         const std::string Relative =
             std::filesystem::relative(DirectoryEntry.path(), ContentDirectory).generic_string();
         if (Relative.starts_with("local/") || Relative.starts_with("external/") || Relative.starts_with("cooked/") ||
-            Relative.starts_with("models/mpfb2_human/source/") || Relative.starts_with("models/sponza/")) {
+            Relative.starts_with("models/mpfb2_human/source/")) {
             continue;
         }
         const std::string Text = ReadWholeFile(DirectoryEntry.path());
