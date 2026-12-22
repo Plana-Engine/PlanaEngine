@@ -51,7 +51,7 @@ TEST_CASE("A runtime component comes and goes with its game component", "[world]
     World.AddOrReplace<world::DepthOfFieldComponent>(Camera);
     CHECK(World.Get<world::DepthOfFieldRuntimeComponent>(Camera).FocusDistanceM == 7.0f);
 
-    REQUIRE(World.Remove<world::DepthOfFieldComponent>(Camera));
+    World.Remove<world::DepthOfFieldComponent>(Camera);
     CHECK_FALSE(HasFocus(World, Camera));
 }
 
@@ -96,7 +96,8 @@ TEST_CASE("Edits by name add and remove the runtime component", "[world][ecs][ru
             {"Transform", core::Json::MakeObject()},
             {"Camera", core::Json::MakeObject()},
             {"DepthOfField", core::Json::MakeObject()}
-        }
+        },
+        core::FieldFilter::All
     ));
     CHECK(HasFocus(World, Camera));
     REQUIRE(World.RemoveEntityComponentsByName(Camera, {"Camera", "DepthOfField"}));
@@ -202,6 +203,6 @@ TEST_CASE("The interpolation record comes and goes with the GlobalTransform", "[
     const auto* Record = World.TryGet<world::GlobalTransformRuntimeComponent>(Box);
     REQUIRE(Record != nullptr);
     CHECK(Record->Tick == std::numeric_limits<u64>::max());
-    REQUIRE(World.Remove<world::TransformComponent>(Box));
+    World.Remove<world::TransformComponent>(Box);
     CHECK_FALSE(World.Has<world::GlobalTransformRuntimeComponent>(Box));
 }

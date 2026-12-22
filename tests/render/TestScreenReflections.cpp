@@ -1,16 +1,27 @@
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
+#include <filesystem>
+#include <fstream>
 #include <string>
+#include <string_view>
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
+#include "TestRuntimeConfig.h"
+#include "TestTemporaryPath.h"
 #include "plana/core/Json.h"
+#include "plana/platform/FileUtility.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/RenderScene.h"
 #include "plana/render/Renderer.h"
 #include "plana/render_extract/RenderLookTuning.h"
 #include "plana/rhi/Device.h"
+#include "plana/runtime/Runtime.h"
 #include "plana/world/World.h"
+
+#if defined(PLANA_HAS_COOKER)
+#include "plana/cooker/MaterialCooker.h"
+#endif
 
 using namespace plana;
 
@@ -150,6 +161,96 @@ TEST_CASE("Screen-space reflections run only with TAA history and reflect the sc
 
     TargetRenderer.Shutdown();
 }
+
+#if defined(PLANA_HAS_COOKER)
+TEST_CASE("Every pixel of a mirror floor reflects the far wall it faces", "[render][reflections][cooker]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    // A thin glowing wall far behind a mirror floor: one step of the march is much longer than the wall is thick.
+    const plana::test::ScopedTemporaryDirectory Temporary("screen_reflection_mirror");
+    const std::filesystem::path GameContentRoot = Temporary.Path / "content";
+    const auto WriteText = [&](std::string_view RelativePath, std::string_view Text) {
+        const std::filesystem::path FilePath = GameContentRoot / RelativePath;
+        std::error_code Ec;
+        std::filesystem::create_directories(FilePath.parent_path(), Ec);
+        std::ofstream Output(FilePath, std::ios::binary | std::ios::trunc);
+        REQUIRE(Output.is_open());
+        Output << Text;
+    };
+    WriteText(
+        "materials/mirror.material.json",
+        R"({"schema_version": 1, "base_color": [1.0, 1.0, 1.0, 1.0], "metallic": 1.0, "roughness": 0.0})"
+    );
+    WriteText(
+        "materials/glow.material.json",
+        R"({"schema_version": 1, "base_color": [0.0, 0.0, 0.0, 1.0], "roughness": 1.0, "emissive": [0.5, 0.0, 0.0]})"
+    );
+    WriteText("scenes/mirror.scene.json", R"({
+        "schema_version": 5,
+        "scene_name": "mirror",
+        "entities": [
+            {"name": "Sky", "components": {"Environment": {"sky_luminance_nits": 0.0}}},
+            {"name": "Camera", "components": {
+                "Camera": {}, "Exposure": {}, "Projection": {}, "Transform": {"position": [0.0, 1.5, 4.0]}
+            }},
+            {"name": "Floor", "components": {
+                "Mesh": {"mesh_asset_path": "engine://primitives/box"},
+                "MaterialOverride": {"material_asset_path": "game://materials/mirror"},
+                "Transform": {"position": [0.0, -0.05, 0.0], "scale": [40.0, 0.1, 40.0]}
+            }},
+            {"name": "Wall", "components": {
+                "Mesh": {"mesh_asset_path": "engine://primitives/box"},
+                "MaterialOverride": {"material_asset_path": "game://materials/glow"},
+                "Transform": {"position": [0.0, 4.0, -10.0], "scale": [40.0, 8.0, 0.02]}
+            }}
+        ]
+    })");
+    for (const std::string_view Name : {"mirror", "glow"}) {
+        REQUIRE(
+            cooker::CookMaterialFile(
+                platform::PathToUtf8(GameContentRoot / "materials" / (std::string(Name) + ".material.json")),
+                platform::PathToUtf8(GameContentRoot / "cooked"),
+                cooker::MaterialCookOptions{.LogicalKey = "game://materials/" + std::string(Name)}
+            )
+        );
+    }
+
+    runtime::RuntimeConfig Config =
+        plana::test::MakeGpuSceneConfig("plana-screen-reflection-mirror", "game://scenes/mirror.scene.json");
+    Config.GameContentRootDirectory = platform::PathToUtf8(GameContentRoot);
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping mirror floor test");
+    }
+    REQUIRE(Engine.PatchTuning(
+        "render",
+        core::Json{{"auto_exposure_enabled", false}, {"screen_reflection_quality", "Medium"}}
+    ));
+    REQUIRE(Engine.StepFrames(20) == 20ULL);
+    render::ImageRgba8 Image{};
+    REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
+    test::SaveTestImage("screen_reflections_mirror_floor", Image);
+    CHECK(Engine.TryGetRenderer()->GetLastFrameStats().ScreenReflectionsRendered);
+
+    // The middle of the picture, away from the fade at the screen border.
+    const auto RedAt = [&](u32 X, u32 Y) {
+        return static_cast<i32>(Image.Pixels[(static_cast<usize>(Y) * Image.Width + X) * 4u]);
+    };
+    const i32 Wall = RedAt(Image.Width / 2u, Image.Height / 4u);
+    i32 Darkest = 255;
+    for (u32 Y = Image.Height * 5u / 8u; Y < Image.Height * 7u / 8u; ++Y) {
+        for (u32 X = Image.Width / 4u; X < Image.Width * 3u / 4u; ++X) {
+            Darkest = std::min(Darkest, RedAt(X, Y));
+        }
+    }
+    INFO("red of the wall " << Wall << ", of the darkest floor pixel " << Darkest);
+    CHECK(Wall > 100);
+    CHECK(Darkest > Wall * 9 / 10);
+
+    CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
+    Engine.Shutdown();
+}
+#endif
 
 TEST_CASE("Render tuning applies screen-space reflection settings", "[render][runtime][reflections]") {
     world::World Target;

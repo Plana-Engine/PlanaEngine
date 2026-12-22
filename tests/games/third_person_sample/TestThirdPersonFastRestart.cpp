@@ -11,6 +11,9 @@
 #include "plana/core/Json.h"
 #include "plana/gameplay/CameraRig.h"
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
+#include "plana/physics/CharacterComponents.h"
+#include "plana/physics/PhysicsRequests.h"
+#include "plana/physics/RagdollComponents.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
@@ -147,4 +150,33 @@ TEST_CASE(
     CHECK(Length > 0.01);
 
     Engine.Shutdown();
+}
+
+TEST_CASE(
+    "Third Person Sample: a player who was a ragdoll when the world was rebuilt gets back on its feet",
+    "[third_person_sample][physics][ragdoll][game_project]"
+) {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    games::third_person_sample::ThirdPersonSampleModule Module;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(MakeSampleConfig(Module)));
+    test::StepJoinTick(Engine);
+    world::World& World = Engine.GetWorld();
+    const auto FindPlayer = [&World] {
+        return World.FindEntityByName("PlayerMannequin");
+    };
+    World.AddOrReplace<physics::RagdollComponent>(FindPlayer());
+    REQUIRE(Engine.StepFrame());
+    World.SendRequest(physics::RagdollActivateRequest{.Target = World.MakeRef(FindPlayer())});
+    REQUIRE(Engine.StepFrames(3) == 3ULL);
+    REQUIRE(World.Get<physics::RagdollRuntimeComponent>(FindPlayer()).IsPhysicsActive());
+
+    REQUIRE(Engine.RebuildWorld());
+    REQUIRE(Engine.StepFrames(3) == 3ULL);
+
+    CHECK(World.Get<physics::RagdollRuntimeComponent>(FindPlayer()).State == physics::RagdollState::Inactive);
+    CHECK(
+        World.Get<physics::CharacterControllerRuntimeComponent>(FindPlayer()).State !=
+        physics::CharacterMovementState::Ragdoll
+    );
 }

@@ -210,10 +210,10 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     CHECK(UiBlocked.LookDelta.x == 0.0f);
     Bindings.ActiveContext = "CustomMount"_id;
 
-    const core::Json BeforeBadPatch = BindingsDescriptor.ToJson(&Bindings);
+    const core::Json BeforeBadPatch = BindingsDescriptor.ToJson(&Bindings, core::FieldFilter::Saved);
     const plana::core::Json BadPatch = {{"active_context", "Default"}, {"gamepad", {{"radial_deadzone", 2.0f}}}};
-    CHECK_FALSE(BindingsDescriptor.PatchFromJson(&Bindings, BadPatch));
-    CHECK(BindingsDescriptor.ToJson(&Bindings) == BeforeBadPatch);
+    CHECK_FALSE(BindingsDescriptor.PatchFromJson(&Bindings, BadPatch, core::FieldFilter::All));
+    CHECK(BindingsDescriptor.ToJson(&Bindings, core::FieldFilter::Saved) == BeforeBadPatch);
 
     core::Json Contexts = BeforeBadPatch["contexts"];
     Contexts["RpgMenu"] = core::Json{
@@ -228,7 +228,7 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
         {"gamepad", {{"radial_deadzone", 0.18f}}},
         {"contexts", std::move(Contexts)},
     };
-    REQUIRE(BindingsDescriptor.PatchFromJson(&Bindings, ValidPatch));
+    REQUIRE(BindingsDescriptor.PatchFromJson(&Bindings, ValidPatch, core::FieldFilter::All));
     ++Revision;
     CHECK(Bindings.ActiveContext == "Default"_id);
     CHECK(Bindings.Gamepad.RadialDeadzone == Catch::Approx(0.18f));
@@ -252,7 +252,11 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     CHECK(RpgResolved.GetAxis("zoom"_id) == Catch::Approx(1.0f));
 
     platform::InputBindingsParams RoundTrip{};
-    REQUIRE(BindingsDescriptor.PatchFromJson(&RoundTrip, BindingsDescriptor.ToJson(&Bindings)));
+    REQUIRE(BindingsDescriptor.PatchFromJson(
+        &RoundTrip,
+        BindingsDescriptor.ToJson(&Bindings, core::FieldFilter::Saved),
+        core::FieldFilter::All
+    ));
     CHECK(RoundTrip.ActiveContext == "RpgMenu"_id);
     platform::InputActionMap RoundTripMap;
     const platform::ResolvedInputActions RoundTripResolved = RoundTripMap.Evaluate(RoundTrip, 1, RawKeyFrame);

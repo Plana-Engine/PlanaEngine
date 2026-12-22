@@ -284,6 +284,7 @@ i32 RunCli(
         ToolsConfig.StartPaused = true;
         ToolsConfig.GameLibrary = Library;
         ToolsConfig.AiChatStateDirectory = Parsed->AiChatDirectory;
+        ToolsConfig.PreferencesFile = editor::GetDefaultPreferencesFile();
         ToolsConfig.AgentPort = IpcServer != nullptr ? IpcServer->GetBoundPort() : 0;
         if (!ActiveEditor->Initialize(Commands, ToolsConfig)) {
             if (IpcServer != nullptr) {
@@ -311,8 +312,8 @@ i32 RunCli(
     if (ExitCode == 0) {
         if (Parsed->RunMcpStdio) {
 #if defined(_WIN32)
-            (void)_setmode(_fileno(stdin), _O_BINARY);
-            (void)_setmode(_fileno(stdout), _O_BINARY);
+            _setmode(_fileno(stdin), _O_BINARY);
+            _setmode(_fileno(stdout), _O_BINARY);
 #endif
             agent::AgentDispatcher Dispatcher(Commands, "mcp_stdio");
             agent::McpServerBridge Bridge(Dispatcher);

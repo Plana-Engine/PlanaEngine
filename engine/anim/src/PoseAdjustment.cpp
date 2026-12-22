@@ -573,7 +573,7 @@ void ApplyLookAtAndHandIk(EvaluationWorkItem& Item) {
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
 
     if (const LookAtIkComponent* LookAt = Item.LookAtComponent;
-        LookAt != nullptr && LookAt->Enabled && LookAt->Weight > 1e-3f && State.Joints.Head >= 0) {
+        LookAt != nullptr && LookAt->Weight > 1e-3f && State.Joints.Head >= 0) {
         const core::DVec3 WorldDelta = LookAt->TargetWorld.OffsetFrom(Item.EntityWorldPosition);
         const core::Vec3 RelativeWorld{
             static_cast<f32>(WorldDelta.x),
@@ -610,7 +610,7 @@ void ApplyLookAtAndHandIk(EvaluationWorkItem& Item) {
         );
     }
 
-    if (const HandIkComponent* Hand = Item.HandComponent; Hand != nullptr && Hand->Enabled && Hand->Weight > 1e-3f) {
+    if (const HandIkComponent* Hand = Item.HandComponent; Hand != nullptr && Hand->Weight > 1e-3f) {
         const f32 LPoleLength = glm::length(Hand->LeftPoleModelDirection);
         const core::Vec3 LPoleUnit = (LPoleLength > 1e-4f) ? (Hand->LeftPoleModelDirection / LPoleLength)
                                                            : glm::normalize(HandIkComponent{}.LeftPoleModelDirection);

@@ -4,16 +4,19 @@
 #include <array>
 #include <functional>
 #include <iterator>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
+#include "EditorKeymap.h"
 #include "EditorShell.h"
 #include "Shortcuts.h"
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
+#include "plana/core/Log.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
 #include "plana/render_extract/RenderLookTuning.h"
@@ -29,15 +32,15 @@ using render::VisualizationMode;
 
 struct VisualizationMenuEntry {
     VisualizationMode Mode = VisualizationMode::Lit;
-    platform::KeyCode Key = platform::KeyCode::Count;
+    std::optional<ShortcutCommand> Shortcut;
     bool StartsGroup = false;
 };
 
 constexpr std::array<VisualizationMenuEntry, 22> MenuEntries = {{
-    {.Mode = VisualizationMode::Lit, .Key = platform::KeyCode::Digit4},
-    {.Mode = VisualizationMode::Unlit, .Key = platform::KeyCode::Digit3},
-    {.Mode = VisualizationMode::DetailLighting, .Key = platform::KeyCode::Digit5},
-    {.Mode = VisualizationMode::LightingOnly, .Key = platform::KeyCode::Digit6},
+    {.Mode = VisualizationMode::Lit, .Shortcut = ShortcutCommand::ViewLit},
+    {.Mode = VisualizationMode::Unlit, .Shortcut = ShortcutCommand::ViewUnlit},
+    {.Mode = VisualizationMode::DetailLighting, .Shortcut = ShortcutCommand::ViewDetailLighting},
+    {.Mode = VisualizationMode::LightingOnly, .Shortcut = ShortcutCommand::ViewLightingOnly},
     {.Mode = VisualizationMode::CsmCascades},
     {.Mode = VisualizationMode::ScreenOcclusion},
     {.Mode = VisualizationMode::ScreenReflections},
@@ -47,20 +50,16 @@ constexpr std::array<VisualizationMenuEntry, 22> MenuEntries = {{
     {.Mode = VisualizationMode::Roughness},
     {.Mode = VisualizationMode::Metallic},
     {.Mode = VisualizationMode::ShadingModel},
-    {.Mode = VisualizationMode::Wireframe, .Key = platform::KeyCode::Digit2, .StartsGroup = true},
+    {.Mode = VisualizationMode::Wireframe, .Shortcut = ShortcutCommand::ViewWireframe, .StartsGroup = true},
     {.Mode = VisualizationMode::MeshLod},
     {.Mode = VisualizationMode::SceneDepth},
     {.Mode = VisualizationMode::MotionVectors},
-    {.Mode = VisualizationMode::LightComplexity, .Key = platform::KeyCode::Digit7, .StartsGroup = true},
+    {.Mode = VisualizationMode::LightComplexity, .Shortcut = ShortcutCommand::ViewLightComplexity, .StartsGroup = true},
     {.Mode = VisualizationMode::ToonRamp, .StartsGroup = true},
     {.Mode = VisualizationMode::ToonShadow},
     {.Mode = VisualizationMode::ToonFaceSdf},
     {.Mode = VisualizationMode::PartRole},
 }};
-
-KeyChord ModeChord(const VisualizationMenuEntry& Entry) {
-    return {.Key = Entry.Key, .Alt = true};
-}
 
 const render_extract::RenderTuningParams& RenderParams(const runtime::Runtime& Engine) {
     return Engine.GetWorld().GetTuning<render_extract::RenderTuningParams>();
@@ -68,11 +67,14 @@ const render_extract::RenderTuningParams& RenderParams(const runtime::Runtime& E
 
 // Through the command agents call, so the change is an undo step like any other.
 void PatchTuning(agent::EditorCommandRegistry& Commands, std::string_view Domain, core::Json Patch) {
-    (void)Commands.Invoke(
+    const core::Result<core::Json> Patched = Commands.Invoke(
         "tuning_patch",
         {{"domain", std::string(Domain)}, {"patch", std::move(Patch)}},
         agent::EditSource::Human()
     );
+    if (!Patched) {
+        PLANA_LOG_ERROR("View setting not changed: {}", Patched.error().Message);
+    }
 }
 
 void EditRender(
@@ -176,14 +178,14 @@ ShellMenuRow ShowFlagRow(
 
 }  // namespace
 
-std::vector<ShellMenuRow> ListVisualizationRows(agent::EditorCommandRegistry& Commands) {
+std::vector<ShellMenuRow> ListVisualizationRows(agent::EditorCommandRegistry& Commands, const EditorKeymap& Keys) {
     std::vector<ShellMenuRow> Rows;
     Rows.reserve(MenuEntries.size());
     for (const VisualizationMenuEntry& Entry : MenuEntries) {
         Rows.push_back(ModeRow(
             Commands,
             Entry.Mode,
-            Entry.Key == platform::KeyCode::Count ? std::string{} : KeyChordLabel(ModeChord(Entry)),
+            Entry.Shortcut.has_value() ? Keys.LabelFor(*Entry.Shortcut) : std::string{},
             Entry.StartsGroup
         ));
     }
@@ -208,7 +210,6 @@ std::vector<ShellMenuRow> ListShowRows(agent::EditorCommandRegistry& Commands) {
         ShowFlagRow(Commands, "Physics Colliders", &Params::PhysicsColliders),
         ShowFlagRow(Commands, "Physics Contacts", &Params::PhysicsContacts),
         ShowFlagRow(Commands, "Physics Velocities", &Params::PhysicsVelocities),
-        ShowFlagRow(Commands, "Physics Constraints", &Params::PhysicsConstraints),
         ShowFlagRow(Commands, "Humanoid Skeleton", &Params::HumanoidSkeleton),
         ShowFlagRow(Commands, "Locomotion Debug", &Params::Locomotion),
         ShowFlagRow(Commands, "Player Starts", &Params::PlayerStarts),
@@ -218,14 +219,18 @@ std::vector<ShellMenuRow> ListShowRows(agent::EditorCommandRegistry& Commands) {
 }
 
 void ShowDefaultEditorGuides(runtime::Runtime& Engine) {
-    (void)Engine.PatchTuning(world::DebugDrawParams::TuningName, {{"player_starts", true}, {"cameras", true}});
+    const core::Result<core::Json> Patched =
+        Engine.PatchTuning(world::DebugDrawParams::TuningName, {{"player_starts", true}, {"cameras", true}});
+    if (!Patched) {
+        PLANA_LOG_ERROR("Editor guides not shown: {}", Patched.error().Message);
+    }
 }
 
 void ToggleDebugDrawing(agent::EditorCommandRegistry& Commands, world::DebugDrawParams& Hidden) {
     const world::DebugDrawParams Shown = ShownDebugDraw(Commands.GetRuntime());
     const auto AnyOn = [](const world::DebugDrawParams& Flags) {
-        return Flags.PhysicsColliders || Flags.PhysicsContacts || Flags.PhysicsVelocities || Flags.PhysicsConstraints ||
-            Flags.HumanoidSkeleton || Flags.Locomotion || Flags.PlayerStarts || Flags.Cameras || Flags.WorldOriginAxes;
+        return Flags.PhysicsColliders || Flags.PhysicsContacts || Flags.PhysicsVelocities || Flags.HumanoidSkeleton ||
+            Flags.Locomotion || Flags.PlayerStarts || Flags.Cameras || Flags.WorldOriginAxes;
     };
     world::DebugDrawParams Next{};
     if (AnyOn(Shown)) {
@@ -248,22 +253,10 @@ void CycleVisualizationMode(agent::EditorCommandRegistry& Commands) {
     SetMode(Commands, Last ? MenuEntries.front().Mode : std::next(Found)->Mode);
 }
 
-void HandleViewHotkeys(agent::EditorCommandRegistry& Commands, const platform::InputFrame& Input) {
+void RunVisualizationShortcut(agent::EditorCommandRegistry& Commands, ShortcutCommand Command) {
     for (const VisualizationMenuEntry& Entry : MenuEntries) {
-        if (Entry.Key != platform::KeyCode::Count && WasChordPressed(Input, ModeChord(Entry))) {
+        if (Entry.Shortcut == Command) {
             SetMode(Commands, Entry.Mode);
-        }
-    }
-}
-
-void AppendViewShortcuts(std::vector<ShortcutInfo>& Out) {
-    for (const VisualizationMenuEntry& Entry : MenuEntries) {
-        if (Entry.Key != platform::KeyCode::Count) {
-            Out.push_back(
-                {.Group = "View",
-                 .Keys = KeyChordLabel(ModeChord(Entry)),
-                 .Action = std::string("Visualization: ") + ModeName(Entry.Mode)}
-            );
         }
     }
 }

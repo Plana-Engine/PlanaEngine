@@ -65,6 +65,19 @@ core::Result<BehaviorDescription> BehaviorFormat::Parse(const core::Json& Root, 
                 std::format("{}.transitions[{}].after_sec: must not be negative", Path, Index)
             );
         }
+        const bool Waits =
+            Transition.When == BehaviorCondition::LostTarget || Transition.When == BehaviorCondition::TimeInState;
+        if (!Waits && Transition.AfterSec > 0.0f) {
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format(
+                    "{}.transitions[{}].after_sec: only LostTarget and TimeInState wait, {} holds at once",
+                    Path,
+                    Index,
+                    core::EnumName(Transition.When)
+                )
+            );
+        }
         if ((Transition.When == BehaviorCondition::Event) == Transition.Event.IsEmpty()) {
             return core::Fail(
                 core::ErrorCode::InvalidData,

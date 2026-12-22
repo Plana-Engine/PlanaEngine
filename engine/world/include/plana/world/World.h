@@ -80,7 +80,7 @@ public:
                     .Type = &ComponentType::DescribeType(),
                     .Adds = false,
                     .Apply = [Entity](auto& Target) {
-                        (void)Target.template RemoveComponent<ComponentType>(Entity);
+                        Target.template RemoveComponent<ComponentType>(Entity);
                     },
                 }
             );
@@ -296,17 +296,17 @@ public:
 
     template <ReflectableComponent ComponentType>
         requires(!OwnedComponent<ComponentType>)
-    [[nodiscard]] bool Remove(EntityId Entity) {
-        return RemoveComponent<ComponentType>(Entity);
+    void Remove(EntityId Entity) {
+        RemoveComponent<ComponentType>(Entity);
     }
     template <ReflectableComponent ComponentType>
         requires OwnedComponent<ComponentType>
-    [[nodiscard]] bool Remove(const typename ComponentType::WriteKey&, EntityId Entity) {
-        return RemoveComponent<ComponentType>(Entity);
+    void Remove(const typename ComponentType::WriteKey&, EntityId Entity) {
+        RemoveComponent<ComponentType>(Entity);
     }
     template <ReflectableComponent ComponentType>
         requires OwnedComponent<ComponentType>
-    [[nodiscard]] bool Remove(EntityId Entity) = delete;
+    void Remove(EntityId Entity) = delete;
 
     template <ReflectableComponent RuntimeType>
         requires RuntimeComponent<RuntimeType>
@@ -369,8 +369,8 @@ public:
     }
 
     template <typename ResourceType>
-    [[nodiscard]] bool RemoveResource() {
-        return Resources.erase(std::type_index(typeid(ResourceType))) > 0;
+    void RemoveResource() {
+        Resources.erase(std::type_index(typeid(ResourceType)));
     }
 
     template <GameResource ResourceType>
@@ -461,12 +461,9 @@ public:
 
     [[nodiscard]] core::Result<void> PatchTuning(std::string_view Name, const core::Json& Values);
     [[nodiscard]] core::Result<void> ReplaceTuning(std::string_view Name, const core::Json& Values);
-    [[nodiscard]] core::Json TuningToJson(
-        std::string_view Name,
-        core::FieldFilter Filter = core::FieldFilter::Saved
-    ) const;
+    [[nodiscard]] core::Json TuningToJson(std::string_view Name, core::FieldFilter Filter) const;
 
-    [[nodiscard]] core::Json SerializeGameResources(core::FieldFilter Filter = core::FieldFilter::All) const;
+    [[nodiscard]] core::Json SerializeGameResources(core::FieldFilter Filter) const;
     [[nodiscard]] core::Result<std::vector<GameResourceSetter>> ReadGameResources(
         const core::Json& Values,
         core::FieldFilter Filter
@@ -572,19 +569,16 @@ public:
     [[nodiscard]] std::vector<const IComponentPool*> GetEntityComponentPools(EntityId Entity) const;
     void CloneRegisteredComponentsTo(World& Target) const;
 
-    [[nodiscard]] core::Json SerializeEntity(
-        EntityId Entity,
-        core::FieldFilter Filter = core::FieldFilter::Saved
-    ) const;
+    [[nodiscard]] core::Json SerializeEntity(EntityId Entity, core::FieldFilter Filter) const;
     [[nodiscard]] core::Result<void> ValidateEntityComponentsJson(
         EntityId Entity,
         const core::Json& ComponentsJson,
-        core::FieldFilter Filter = core::FieldFilter::All
+        core::FieldFilter Filter
     ) const;
     [[nodiscard]] core::Result<void> ApplyEntityComponentsJson(
         EntityId Entity,
         const core::Json& ComponentsJson,
-        core::FieldFilter Filter = core::FieldFilter::All
+        core::FieldFilter Filter
     );
     [[nodiscard]] core::Result<void> RestoreEngineStateJson(
         const runtime::RuntimeWriteKey& Key,
@@ -643,7 +637,7 @@ private:
                 .Type = Key,
                 .Name = TuningType::TuningName,
                 .Descriptor = &TuningType::DescribeType(),
-                .Defaults = TuningType::DescribeType().ToJson(&DefaultValues),
+                .Defaults = TuningType::DescribeType().ToJson(&DefaultValues, core::FieldFilter::Saved),
                 .Find = [](const World& Source) -> const void* {
                     return Source.TryGetResource<TuningType>();
                 },
@@ -834,16 +828,16 @@ private:
     }
 
     template <ReflectableComponent ComponentType>
-    [[nodiscard]] bool RemoveComponent(EntityId Entity) {
+    void RemoveComponent(EntityId Entity) {
         auto* Pool = FindStoragePool<ComponentType>();
-        const bool Removed = Pool != nullptr && Pool->Remove(Entity);
+        if (Pool == nullptr || !Pool->Contains(Entity)) {
+            return;
+        }
+        Pool->Remove(Entity);
         if constexpr (std::is_same_v<ComponentType, TransformComponent>) {
             MatchGlobalTransform(Entity);
         }
-        if (Removed) {
-            MatchRuntimeFollowers(PoolsByName.at(ComponentNameId<ComponentType>()), Entity);
-        }
-        return Removed;
+        MatchRuntimeFollowers(PoolsByName.at(ComponentNameId<ComponentType>()), Entity);
     }
 
     struct EntitySlot {
@@ -924,7 +918,8 @@ private:
         }
         [[nodiscard]] core::Result<void> PushJson(const core::Json& Fields) override {
             EventType Event{};
-            if (core::Result<void> Written = Descriptor->PatchFromJson(&Event, Fields); !Written) {
+            if (core::Result<void> Written = Descriptor->PatchFromJson(&Event, Fields, core::FieldFilter::All);
+                !Written) {
                 return Written;
             }
             Entries.push_back(std::move(Event));
@@ -933,7 +928,7 @@ private:
         [[nodiscard]] core::Json EntriesJson() const override {
             core::Json Array = core::Json::MakeArray();
             for (const EventType& Event : Entries) {
-                Array.PushBack(Descriptor->ToJson(&Event));
+                Array.PushBack(Descriptor->ToJson(&Event, core::FieldFilter::Saved));
             }
             return Array;
         }

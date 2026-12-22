@@ -41,11 +41,11 @@ TEST_CASE("MaterialOverrideComponent ShaderParams round-trips through reflection
 
     world::MaterialOverrideComponent CustomValue{};
     CustomValue.ShaderParams = core::Vec4{1.5f, 0.25f, 3.0f, 0.75f};
-    const core::Json CustomJson = Type.ToJson(&CustomValue);
+    const core::Json CustomJson = Type.ToJson(&CustomValue, core::FieldFilter::Saved);
     REQUIRE(CustomJson.Contains("shader_params"));
 
     world::MaterialOverrideComponent Restored{};
-    REQUIRE(Type.PatchFromJson(&Restored, CustomJson));
+    REQUIRE(Type.PatchFromJson(&Restored, CustomJson, core::FieldFilter::All));
     CHECK(Restored.ShaderParams.x == Catch::Approx(1.5f));
     CHECK(Restored.ShaderParams.y == Catch::Approx(0.25f));
     CHECK(Restored.ShaderParams.z == Catch::Approx(3.0f));

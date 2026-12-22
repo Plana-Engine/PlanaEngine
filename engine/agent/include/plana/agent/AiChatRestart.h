@@ -41,6 +41,7 @@ private:
 };
 
 [[nodiscard]] std::string BuildAiChatBuildFailedMessage(const AiChatRebuildResult& Build);
+[[nodiscard]] std::string BuildAiChatSwapFailedMessage(std::string_view Reason);
 [[nodiscard]] std::string BuildAiChatSwapMessage(
     const AiChatRebuildResult& Build,
     f64 SwapMs,

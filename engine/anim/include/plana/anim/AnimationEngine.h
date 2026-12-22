@@ -223,7 +223,8 @@ public:
     [[nodiscard]] core::Json InspectEntity(const world::World& TargetWorld, world::EntityId Entity) const;
 
 private:
-    [[nodiscard]] bool RunItems(AnimationStage Stage, AnimationStageWorld TargetWorld, core::JobSystem& Jobs);
+    [[nodiscard]] bool CanRunItems(AnimationStage Stage) const;
+    void RunItems(AnimationStage Stage, AnimationStageWorld TargetWorld, core::JobSystem& Jobs);
 
     struct ImplState;
     std::unique_ptr<ImplState> Impl;

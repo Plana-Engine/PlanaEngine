@@ -334,7 +334,7 @@ TEST_CASE("SystemScheduler systems read and write World components and resources
     TargetWorld.Clear();
     CHECK(TargetWorld.HasResource<StepClock>());
     CHECK(TargetWorld.Inspect().Find("resource_count")->AsU64() == 3u);  // TransformSyncCache, StepClock and FixedTime
-    CHECK(TargetWorld.RemoveResource<StepClock>());
+    TargetWorld.RemoveResource<StepClock>();
     CHECK_FALSE(TargetWorld.HasResource<StepClock>());
     CHECK(TargetWorld.TryGetResource<StepClock>() == nullptr);
 }

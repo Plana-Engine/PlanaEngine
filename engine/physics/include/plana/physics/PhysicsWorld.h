@@ -37,7 +37,6 @@ struct PhysicsDebugDrawSettings {
     bool DrawColliders = false;
     bool DrawContacts = false;
     bool DrawVelocities = false;
-    bool DrawConstraints = false;
     f64 MaxDistance = 150.0;
 };
 
@@ -73,7 +72,7 @@ using PhysicsSourceWorld = world::SystemWorld<
         CharacterControllerRuntimeComponent,
         RagdollRuntimeComponent>,
     world::Sends<>,
-    world::Takes<TeleportRequest, SetVelocityRequest, RagdollRecoverRequest>>;
+    world::Takes<TeleportRequest, SetBodyVelocityRequest, RagdollRecoverRequest>>;
 using PhysicsStepWorld = world::SystemWorld<
     world::Reads<
         world::TransformComponent,

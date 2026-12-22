@@ -116,7 +116,7 @@ TEST_CASE("A UiTransform moves, scales and turns a Node and its children after l
     CHECK(Test.Placed(Child).DrawScale == core::Vec2{2.0f, 2.0f});
     CHECK(Near(Test.Placed(Child).DrawRotation.Value, core::ToRadians(core::Degrees{90.0f}).Value));
 
-    REQUIRE(Test.Entities().Remove<ui::UiTransformComponent>(Parent));
+    Test.Entities().Remove<ui::UiTransformComponent>(Parent);
     Test.Update();
     CHECK(Near(Test.Placed(Child).DrawCenterPixels, core::Vec2{125.0f, 125.0f}));
     CHECK(Test.Placed(Child).DrawRotation.Value == 0.0f);
@@ -258,7 +258,7 @@ TEST_CASE("UiTransform, UiOpacity and UiTransition read from screen JSON", "[ui]
             "UiTransition": {"duration_sec": 0.5, "easing": "EaseInOut"}})"
     );
     REQUIRE(Components.has_value());
-    REQUIRE(Test.Entities().ApplyEntityComponentsJson(Node, test::ValueOf(Components)));
+    REQUIRE(Test.Entities().ApplyEntityComponentsJson(Node, test::ValueOf(Components), core::FieldFilter::All));
     const auto* Transform = Test.Entities().TryGet<ui::UiTransformComponent>(Node);
     REQUIRE(Transform != nullptr);
     CHECK(Transform->TranslationPixels == core::Vec2{4.0f, 5.0f});

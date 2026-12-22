@@ -143,6 +143,7 @@ void SplitRootEdits(
 ) {
     const MemberUuidTexts Members = ListMemberUuidTexts(Source, RootUuid);
     OutStay.Spawned = Recorded.Spawned;
+    OutStay.ReplacesFileEntry = Recorded.ReplacesFileEntry;
     OutStay.Header = Recorded.Header;
     for (const std::string& Component : Recorded.RemovedComponents) {
         (IsPrefabInstanceRootComponent(Component) ? OutStay : OutToPrefab).RemovedComponents.insert(Component);
@@ -189,7 +190,7 @@ void EraseDescendants(core::Json& File, std::set<std::string, std::less<>> Remov
             const std::string Parent = ChildOf != nullptr ? ChildOf->StringOr("parent") : std::string{};
             if (!Parent.empty() && Removed.contains(Parent)) {
                 Removed.insert(Entry.StringOr("uuid"));
-                (void)Entries->EraseElement(Index);
+                Entries->EraseElement(Index);
                 Changed = true;
                 break;
             }
@@ -252,12 +253,12 @@ core::Result<core::Json> BuildPrefabFromEntities(const World& Source, EntityId R
 
     core::Json Entries = core::Json::MakeArray();
     for (const EntityId Entity : Entities) {
-        const core::Json Full = Source.SerializeEntity(Entity);
+        const core::Json Full = Source.SerializeEntity(Entity, core::FieldFilter::Saved);
         const core::Json* const Components = Full.Find("components");
         core::Json Kept = Components != nullptr ? SceneSerializer::SceneComponentsOf(Source, Entity, *Components)
                                                 : core::Json::MakeObject();
         if (Entity == Root) {
-            (void)Kept.Erase("ChildOf");
+            Kept.Erase("ChildOf");
             if (Kept.Contains("Transform")) {
                 Kept["Transform"] = core::Json::MakeObject();
             }
@@ -338,15 +339,14 @@ core::Result<std::vector<EntityId>> DuplicateEntity(World& Target, EntityId Root
     std::map<std::string, std::string, std::less<>> Renamed;
     for (const EntityId Original : Originals) {
         const core::Uuid Id = Target.GetUuid(Original);
-        const auto [Entry, Added] = Renamed.try_emplace(Id.ToString(), core::Uuid::NewRandom().ToString());
+        const core::Uuid CopyId = core::Uuid::NewRandom();
+        const bool Added = Renamed.try_emplace(Id.ToString(), CopyId.ToString()).second;
         const auto* const Prefab = std::as_const(Target).TryGet<PrefabComponent>(Original);
         const std::shared_ptr<const PrefabTemplate> Template =
             Added && Prefab != nullptr ? Target.GetPrefabs().Find(Prefab->Path) : nullptr;
         if (Template == nullptr) {
             continue;
         }
-        core::Uuid CopyId{};
-        (void)core::Uuid::TryParse(Entry->second, CopyId);
         for (const PrefabEntity& Entity : Template->Entities | std::views::drop(1)) {
             Renamed.emplace(
                 MakePrefabInstanceUuid(Id, *Template, Entity.LocalUuid).ToString(),
@@ -363,7 +363,10 @@ core::Result<std::vector<EntityId>> DuplicateEntity(World& Target, EntityId Root
         SceneSerializer::ClearRuntimeLinks(Target, Components);
         RenameStrings(Components, Renamed);
         core::Uuid CopyId{};
-        (void)core::Uuid::TryParse(Renamed.at(Target.GetUuid(Original).ToString()), CopyId);
+        const std::string& CopyText = Renamed.at(Target.GetUuid(Original).ToString());
+        if (!core::Uuid::TryParse(CopyText, CopyId)) {
+            return core::Fail(core::ErrorCode::Internal, std::format("'{}' is not a uuid", CopyText));
+        }
         Copies.push_back(Target.SpawnWithUuid(Whole.StringOr("name"), CopyId));
         if (core::Result<void> Applied =
                 Target.ApplyEntityComponentsJson(Copies.back(), Components, core::FieldFilter::Saved);

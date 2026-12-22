@@ -48,26 +48,6 @@ enum class FieldFlags : u32 {
     return (static_cast<u32>(Flags) & static_cast<u32>(Bit)) != 0;
 }
 
-inline void ReadOnlyFieldMustBeTransient() {}
-
-class FieldFlagSet {
-public:
-    // NOLINTNEXTLINE(google-explicit-constructor): compile-time validation wrapper for FieldFlags
-    consteval FieldFlagSet(FieldFlags InFlags)
-        : Flags(InFlags) {
-        if (HasFieldFlag(InFlags, FieldFlags::ReadOnly) && !HasFieldFlag(InFlags, FieldFlags::Transient)) {
-            ReadOnlyFieldMustBeTransient();
-        }
-    }
-
-    [[nodiscard]] constexpr FieldFlags Get() const noexcept {
-        return Flags;
-    }
-
-private:
-    FieldFlags Flags;
-};
-
 enum class FieldFilter : u8 {
     All,
     Saved,
@@ -330,6 +310,15 @@ concept ReflectedType = requires {
     { ValueType::DescribeType() } -> std::same_as<const TypeDescriptor&>;
 };
 
+template <typename ValueType>
+[[nodiscard]] Json FieldValueToJson(const ValueType& Value, FieldFilter Filter) {
+    if constexpr (requires { FieldCodec<ValueType>::ToJson(Value, Filter); }) {
+        return FieldCodec<ValueType>::ToJson(Value, Filter);
+    } else {
+        return FieldCodec<ValueType>::ToJson(Value);
+    }
+}
+
 template <typename ElementType>
 struct FieldCodec<std::vector<ElementType>> {
     static constexpr FieldKind Kind = FieldKind::Array;
@@ -340,14 +329,14 @@ struct FieldCodec<std::vector<ElementType>> {
         return Value.size();
     }
 
-    [[nodiscard]] static Json ElementToJson(const std::vector<ElementType>& Value, usize Index) {
-        return FieldCodec<ElementType>::ToJson(Value[Index]);
+    [[nodiscard]] static Json ElementToJson(const std::vector<ElementType>& Value, usize Index, FieldFilter Filter) {
+        return FieldValueToJson(Value[Index], Filter);
     }
 
-    [[nodiscard]] static Json ToJson(const std::vector<ElementType>& Value) {
+    [[nodiscard]] static Json ToJson(const std::vector<ElementType>& Value, FieldFilter Filter) {
         Json Elements = Json::MakeArray();
         for (const ElementType& Element : Value) {
-            Elements.PushBack(FieldCodec<ElementType>::ToJson(Element));
+            Elements.PushBack(FieldValueToJson<ElementType>(Element, Filter));
         }
         return Elements;
     }
@@ -386,7 +375,7 @@ concept HasFieldSchema = requires {
 template <typename ValueType>
 concept HasFieldArrayAccess = requires(const ValueType& Value) {
     { FieldCodec<ValueType>::Size(Value) } -> std::same_as<usize>;
-    { FieldCodec<ValueType>::ElementToJson(Value, usize{0}) } -> std::same_as<Json>;
+    { FieldCodec<ValueType>::ElementToJson(Value, usize{0}, FieldFilter::All) } -> std::same_as<Json>;
 };
 
 template <typename ValueType>
@@ -402,7 +391,7 @@ template <ReflectedType ValueType>
 struct FieldCodec<ValueType> {
     static constexpr FieldKind Kind = FieldKind::Object;
 
-    [[nodiscard]] static Json ToJson(const ValueType& Value);
+    [[nodiscard]] static Json ToJson(const ValueType& Value, FieldFilter Filter);
     [[nodiscard]] static Result<ValueType> FromJson(const Json& Value);
     [[nodiscard]] static Json Schema();
 };
@@ -413,10 +402,10 @@ struct FieldCodec<std::unordered_map<StringId, ValueType, StringIdHasher>> {
     static constexpr FieldKind ElementKind = FieldCodec<ValueType>::Kind;
     using MapType = std::unordered_map<StringId, ValueType, StringIdHasher>;
 
-    [[nodiscard]] static Json ToJson(const MapType& Value) {
+    [[nodiscard]] static Json ToJson(const MapType& Value, FieldFilter Filter) {
         Json Object = Json::MakeObject();
         for (const auto& [Name, Entry] : Value) {
-            Object[Name.GetText()] = FieldCodec<ValueType>::ToJson(Entry);
+            Object[Name.GetText()] = FieldValueToJson(Entry, Filter);
         }
         return Object;
     }
@@ -460,8 +449,8 @@ struct FieldCodec<std::optional<ValueType>> {
     static constexpr FieldKind Kind = FieldCodec<ValueType>::Kind;
     static_assert(Kind != FieldKind::Array, "an optional field holds a single value, not a list");
 
-    [[nodiscard]] static Json ToJson(const std::optional<ValueType>& Value) {
-        return Value.has_value() ? FieldCodec<ValueType>::ToJson(*Value) : Json{};
+    [[nodiscard]] static Json ToJson(const std::optional<ValueType>& Value, FieldFilter Filter) {
+        return Value.has_value() ? FieldValueToJson(*Value, Filter) : Json{};
     }
 
     [[nodiscard]] static Result<std::optional<ValueType>> FromJson(const Json& Value) {
@@ -496,9 +485,9 @@ struct FieldDescriptor {
     std::optional<f64> Maximum;
     f64 Step = 0.0;
     std::function<Json()> ValueSchema;
-    std::function<Json(const void*)> ReadJson;
+    std::function<Json(const void*, FieldFilter)> ReadJson;
     std::function<usize(const void*)> GetArraySize;
-    std::function<Json(const void*, usize)> ReadArrayElementJson;
+    std::function<Json(const void*, usize, FieldFilter)> ReadArrayElementJson;
     std::function<Result<void>(void*, const Json&)> WriteJson;
     std::function<Result<void>(void*, const Json&)> MergeJson;
 
@@ -528,13 +517,9 @@ public:
 
     [[nodiscard]] const FieldDescriptor* FindField(std::string_view JsonKey) const noexcept;
 
-    [[nodiscard]] Json ToJson(const void* Instance, FieldFilter Filter = FieldFilter::Saved) const;
+    [[nodiscard]] Json ToJson(const void* Instance, FieldFilter Filter) const;
 
-    [[nodiscard]] Result<void> PatchFromJson(
-        void* Instance,
-        const Json& PatchJson,
-        FieldFilter Filter = FieldFilter::All
-    ) const;
+    [[nodiscard]] Result<void> PatchFromJson(void* Instance, const Json& PatchJson, FieldFilter Filter) const;
 
     [[nodiscard]] Result<void> CheckRequiredFields(const Json& Object) const;
 
@@ -735,17 +720,18 @@ private:
     template <typename MemberType, typename AccessFunction>
     TypeBuilder& AddField(std::string_view CppName, AccessFunction Access) {
         FieldDescriptor NewField = MakeFieldDescriptor<MemberType>(CppName);
-        NewField.ReadJson = [Access](const void* RawInstance) -> Json {
-            return FieldCodec<MemberType>::ToJson(Access(*static_cast<const ClassType*>(RawInstance)));
+        NewField.ReadJson = [Access](const void* RawInstance, FieldFilter Filter) -> Json {
+            return FieldValueToJson<MemberType>(Access(*static_cast<const ClassType*>(RawInstance)), Filter);
         };
         if constexpr (HasFieldArrayAccess<MemberType>) {
             NewField.GetArraySize = [Access](const void* RawInstance) -> usize {
                 return FieldCodec<MemberType>::Size(Access(*static_cast<const ClassType*>(RawInstance)));
             };
-            NewField.ReadArrayElementJson = [Access](const void* RawInstance, usize Index) -> Json {
+            NewField.ReadArrayElementJson = [Access](const void* RawInstance, usize Index, FieldFilter Filter) -> Json {
                 return FieldCodec<MemberType>::ElementToJson(
                     Access(*static_cast<const ClassType*>(RawInstance)),
-                    Index
+                    Index,
+                    Filter
                 );
             };
         }
@@ -775,7 +761,7 @@ private:
             );
         }
 
-        NewField.ReadJson = [Access](const void* RawInstance) -> Json {
+        NewField.ReadJson = [Access](const void* RawInstance, FieldFilter) -> Json {
             return std::string(EnumName(Access(*static_cast<const ClassType*>(RawInstance))));
         };
         NewField.WriteJson = [Access](void* RawInstance, const Json& Value) -> Result<void> {
@@ -847,14 +833,14 @@ private:
 };
 
 template <ReflectedType ValueType>
-Json FieldCodec<ValueType>::ToJson(const ValueType& Value) {
-    return ValueType::DescribeType().ToJson(&Value);
+Json FieldCodec<ValueType>::ToJson(const ValueType& Value, FieldFilter Filter) {
+    return ValueType::DescribeType().ToJson(&Value, Filter);
 }
 
 template <ReflectedType ValueType>
 Result<ValueType> FieldCodec<ValueType>::FromJson(const Json& Value) {
     ValueType Parsed{};
-    if (Result<void> Written = ValueType::DescribeType().PatchFromJson(&Parsed, Value); !Written) {
+    if (Result<void> Written = ValueType::DescribeType().PatchFromJson(&Parsed, Value, FieldFilter::All); !Written) {
         return Fail(std::move(Written).error());
     }
     if (Result<void> Present = ValueType::DescribeType().CheckRequiredFields(Value); !Present) {

@@ -123,9 +123,7 @@ def write_scene(path, stage, effect_path, once, camera, effect_height_m, backdro
     """
     effect_component = {"effect_path": effect_path}
     if once:
-        effect_component["once"] = True
-        if repeat:
-            effect_component["repeat"] = True
+        effect_component["playback"] = "Repeat" if repeat else "Once"
     write_json(
         path,
         {

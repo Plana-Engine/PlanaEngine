@@ -52,9 +52,9 @@ struct PanelProbeParams {
                             .Field("Amount", &PanelProbeParams::Amount)
                             .Build();
             auto& Read = Type.Fields.front().ReadJson;
-            Read = [Original = Read](const void* Instance) {
+            Read = [Original = Read](const void* Instance, core::FieldFilter Filter) {
                 ++static_cast<const PanelProbeParams*>(Instance)->Reads;
-                return Original(Instance);
+                return Original(Instance, Filter);
             };
             return Type;
         }();
@@ -572,7 +572,7 @@ TEST_CASE("plana::editor Outliner and Details search fields filter their rows", 
     Test.Engine.ClearWorldScene("empty");
     world::World& World = Test.Engine.GetWorld();
     const world::EntityId FirstLamp = World.Spawn("lamp_a");
-    (void)World.Spawn("crate");
+    REQUIRE(World.Spawn("crate").IsValid());
     const world::EntityId Lamp = World.Spawn("lamp_b");
     World.AddOrReplace<world::VisibilityComponent>(Lamp, world::VisibilityComponent{});
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
@@ -616,7 +616,7 @@ TEST_CASE("plana::editor Outliner lists children under their parent and shows a 
     World.AddOrReplace<world::ChildOfComponent>(Door, world::ChildOfComponent{.Parent = World.MakeRef(House)});
     World.AddOrReplace<world::ChildOfComponent>(Handle, world::ChildOfComponent{.Parent = World.MakeRef(Door)});
     for (u32 Index = 0; Index < 60u; ++Index) {
-        (void)World.Spawn(std::format("fence_{}", Index));
+        REQUIRE(World.Spawn(std::format("fence_{}", Index)).IsValid());
     }
     const world::EntityId Last = World.Spawn("last");
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
@@ -916,7 +916,7 @@ TEST_CASE("plana::editor World Settings opens a group of fields with its row", "
     CHECK(MotionBlurEnabled() != Start);
     render::ImageRgba8 Image{};
     REQUIRE(Test.Engine.RenderAndCaptureOffscreen(Image, true));
-    (void)test::SaveTestImage("editor_world_settings_group", Image);
+    test::SaveTestImage("editor_world_settings_group", Image);
 
     // Closed again, the same place holds the next group's row.
     Test.Click(OnGroup);
@@ -1038,7 +1038,7 @@ TEST_CASE("plana::editor files dropped on the window open the Import dialog one 
     CHECK_FALSE(std::filesystem::exists(GameRoot.Path / "models"));
 }
 
-TEST_CASE("plana::editor Shortcuts window lists the keys and closes with its button", "[editor][shell]") {
+TEST_CASE("plana::editor Engine help window shows its text and closes with its button", "[editor][shell]") {
     ShellTestEditor Test;
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
@@ -1046,13 +1046,13 @@ TEST_CASE("plana::editor Shortcuts window lists the keys and closes with its but
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     test::PressKey(Test.Engine.GetPlatform(), platform::KeyCode::F1);
     REQUIRE(Test.Engine.StepFrames(3) == 3);
-    REQUIRE(Test.Session.IsShortcutsWindowOpen());
-    CHECK(Test.Node("shortcuts_rows").SizePixels.y > 100.0f);
+    REQUIRE(Test.Session.IsHelpOpen());
+    CHECK(Test.Node("help_lines").SizePixels.y > 100.0f);
 
-    Test.Click(ShellTestEditor::Center(Test.Node("shortcuts_close")));
+    Test.Click(ShellTestEditor::Center(Test.Node("help_close")));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
-    CHECK_FALSE(Test.Session.IsShortcutsWindowOpen());
-    CHECK_FALSE(Test.Session.FindShellNode("shortcuts_window").has_value());
+    CHECK_FALSE(Test.Session.IsHelpOpen());
+    CHECK_FALSE(Test.Session.FindShellNode("help_window").has_value());
 }
 
 TEST_CASE(

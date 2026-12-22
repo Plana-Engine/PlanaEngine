@@ -59,15 +59,6 @@ namespace {
     return Dofs;
 }
 
-[[nodiscard]] bool TransformDiffers(
-    const core::WorldPosition64& PositionA,
-    const core::Quat& RotationA,
-    const core::WorldPosition64& PositionB,
-    const core::Quat& RotationB
-) noexcept {
-    return PositionA != PositionB || SafeNormalizeQuat(RotationA) != SafeNormalizeQuat(RotationB);
-}
-
 struct ColliderMeshGeometry {
     asset::MeshLease Lease;
     std::vector<core::Vec3> Positions;
@@ -367,9 +358,9 @@ void ApplyTeleportAndVelocityRequests(JoltSimulationState& Sim, PhysicsSourceWor
             Teleports.insert_or_assign(Entity, Request);
         }
     }
-    std::map<world::EntityId, SetVelocityRequest> Velocities;
+    std::map<world::EntityId, SetBodyVelocityRequest> Velocities;
     if (!Paused) {
-        for (SetVelocityRequest& Request : TargetWorld.TakeRequests<SetVelocityRequest>()) {
+        for (SetBodyVelocityRequest& Request : TargetWorld.TakeRequests<SetBodyVelocityRequest>()) {
             if (const world::EntityId Entity = TargetWorld.Resolve(Request.Target); Entity.IsValid()) {
                 Velocities.insert_or_assign(Entity, Request);
             }
@@ -417,7 +408,8 @@ void ApplyTeleportAndVelocityRequests(JoltSimulationState& Sim, PhysicsSourceWor
         if (RigidBody == nullptr || RigidBody->MotionKind != BodyMotionKind::Dynamic ||
             Body == Sim.BodiesByEntity.end() || Body->second.Owner != BodyOwnerKind::StandaloneCollider) {
             PLANA_LOG_WARN(
-                "SetVelocityRequest: entity {} has no dynamic rigid body (a kinematic body's velocity comes from how "
+                "SetBodyVelocityRequest: entity {} has no dynamic rigid body (a kinematic body's velocity comes from "
+                "how "
                 "it "
                 "moves; a character's from its CharacterController)",
                 Entity.Pack64()
@@ -622,28 +614,25 @@ void FollowTransform(
     f32 FixedDeltaSec
 ) {
     JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
+    const core::Quat Rotation = SafeNormalizeQuat(Transform.Rotation);
     if (MotionKind != BodyMotionKind::Dynamic &&
-        TransformDiffers(Transform.Position, Transform.Rotation, Record.LastPosition, Record.LastRotation)) {
+        (Transform.Position != Record.LastPosition || Rotation != Record.LastRotation)) {
         if (MotionKind == BodyMotionKind::Kinematic && FixedDeltaSec > 1e-6f) {
-            BodyInterface.MoveKinematic(
-                Record.BodyId,
-                ToJoltRVec3(Transform.Position),
-                ToJoltQuat(Transform.Rotation),
-                FixedDeltaSec
-            );
+            BodyInterface
+                .MoveKinematic(Record.BodyId, ToJoltRVec3(Transform.Position), ToJoltQuat(Rotation), FixedDeltaSec);
             Record.KinematicMoving = true;
         } else {
             WakeBodiesTouching(Sim, Record.BodyId);
             BodyInterface.SetPositionAndRotation(
                 Record.BodyId,
                 ToJoltRVec3(Transform.Position),
-                ToJoltQuat(Transform.Rotation),
+                ToJoltQuat(Rotation),
                 JPH::EActivation::DontActivate
             );
             WakeBodiesTouching(Sim, Record.BodyId);
         }
         Record.LastPosition = Transform.Position;
-        Record.LastRotation = SafeNormalizeQuat(Transform.Rotation);
+        Record.LastRotation = Rotation;
     } else if (Record.KinematicMoving) {
         if (MotionKind == BodyMotionKind::Kinematic) {
             BodyInterface.SetLinearAndAngularVelocity(Record.BodyId, JPH::Vec3::sZero(), JPH::Vec3::sZero());
@@ -923,7 +912,7 @@ void PhysicsWorld::Step(PhysicsStepWorld TargetWorld, f32 FixedDeltaSec) {
     for (const BodyImpulseRequest& Impulse : TargetWorld.TakeRequests<BodyImpulseRequest>()) {
         AddImpulse(TargetWorld.Resolve(Impulse.Target), Impulse.ImpulseNs);
     }
-    StepCharacters(*this, *Impl, Sim, TargetWorld, FixedDeltaSec);
+    StepCharacters(*Impl, Sim, TargetWorld, FixedDeltaSec);
 
     const JPH::EPhysicsUpdateError Error =
         Sim.JoltSystem

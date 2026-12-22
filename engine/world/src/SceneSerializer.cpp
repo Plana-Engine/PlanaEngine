@@ -116,7 +116,7 @@ core::Result<SceneEntry> ParseEntityEntry(const core::Json& EntryJson) {
 }
 
 [[nodiscard]] core::Json MakeSceneEntry(const World& SourceWorld, EntityId Entity, const std::string& UuidText) {
-    core::Json Full = SourceWorld.SerializeEntity(Entity);
+    core::Json Full = SourceWorld.SerializeEntity(Entity, core::FieldFilter::Saved);
     core::Json Components = SceneSerializer::SceneComponentsOf(SourceWorld, Entity, Full["components"]);
     SceneSerializer::ClearRuntimeLinks(SourceWorld, Components);
     return core::Json{
@@ -413,7 +413,7 @@ void DropDefaultFields(const World& SourceWorld, core::Json& Entities) {
                 }
             }
             for (const std::string& Key : DefaultKeys) {
-                (void)Fields.Erase(Key);
+                Fields.Erase(Key);
             }
         }
     }
@@ -458,7 +458,7 @@ void SceneSerializer::ToFileForm(const World& ComponentSource, core::Json& Docum
         }
         NameOfUuid.emplace(UuidText, Name);
         if (UuidText == ScopedEntityUuid(NamePrefix, Name).ToString()) {
-            (void)Entry.Erase("uuid");
+            Entry.Erase("uuid");
         }
     }
     for (core::Json& Entry : Entities->Elements()) {
@@ -738,7 +738,10 @@ void RemoveComponentsMissingInFile(
         }
         const bool AddedLive = PreviousComponents != nullptr && !PreviousComponents->Contains(Description->Name);
         if (!Components.Contains(Description->Name) && !AddedLive) {
-            (void)Target.RemoveEntityComponentsByName(Entity, {Description->Name});
+            if (core::Result<void> Removed = Target.RemoveEntityComponentsByName(Entity, {Description->Name});
+                !Removed) {
+                PLANA_LOG_WARN("Scene reload kept {}: {}", Description->Name, Removed.error().Message);
+            }
         }
     }
 }
@@ -751,7 +754,7 @@ void RemoveComponentsMissingInFile(
 ) {
     if (PreviousEntry == nullptr || PreviousEntry->StringOr("name") != Entry.Name) {
         if (Entry.Name.empty()) {
-            (void)Target.Remove<NameComponent>(Entity);
+            Target.Remove<NameComponent>(Entity);
         } else {
             Target.AddOrReplace<NameComponent>(Entity).Name = Entry.Name;
         }
@@ -779,7 +782,9 @@ core::Result<void> SceneSerializer::HotReloadFromJson(
         return Resolved;
     }
     core::Json PreviousJson = PreviousFileJson != nullptr ? *PreviousFileJson : core::Json{};
-    (void)ResolveFileNames(TargetWorld, PreviousJson);
+    if (core::Result<void> Resolved = ResolveFileNames(TargetWorld, PreviousJson); !Resolved) {
+        PLANA_LOG_WARN("The scene text before this reload has a broken link: {}", Resolved.error().Message);
+    }
     core::Result<SceneHeader> HeaderRead = ValidateSceneHeader(RootJson);
     if (!HeaderRead) {
         return core::Fail(std::move(HeaderRead).error());

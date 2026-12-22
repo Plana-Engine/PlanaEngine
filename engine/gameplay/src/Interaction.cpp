@@ -420,12 +420,13 @@ template <typename SeesTargetFn>
 }
 
 [[nodiscard]] f32 HorizontalAlignment(const core::Vec3& AimForward, const core::DVec3& ToTarget) {
+    const core::Vec3 HorizontalAim{AimForward.x, 0.0f, AimForward.z};
     const core::DVec3 Horizontal{ToTarget.x, 0.0, ToTarget.z};
     const f64 Length = glm::length(Horizontal);
-    if (Length <= 1.0e-5) {
+    if (Length <= 1.0e-5 || glm::length(HorizontalAim) <= 1.0e-5f) {
         return 1.0f;
     }
-    return glm::dot(glm::normalize(core::Vec3{AimForward.x, 0.0f, AimForward.z}), core::Vec3{Horizontal / Length});
+    return glm::dot(glm::normalize(HorizontalAim), core::Vec3{Horizontal / Length});
 }
 
 [[nodiscard]] std::optional<ProximityCandidateScore> ScoreProximityCandidate(
@@ -1019,6 +1020,16 @@ void BeginOrCompleteChosenInteraction(
     }
 }
 
+[[nodiscard]] std::optional<u32> FindHeldOption(
+    const std::vector<EvaluatedActionEntry>& Options,
+    const InteractorRuntimeComponent& Focus
+) {
+    const auto Held = std::ranges::find_if(Options, [&Focus](const EvaluatedActionEntry& Entry) {
+        return Entry.Option.Action == Focus.SelectedAction && Entry.Option.Slot == Focus.SelectedSlot;
+    });
+    return Held != Options.end() ? std::optional(static_cast<u32>(Held - Options.begin())) : std::nullopt;
+}
+
 [[nodiscard]] bool StepActiveProgress(
     InteractionWorld& World,
     world::EntityId InteractorEntity,
@@ -1040,15 +1051,9 @@ void BeginOrCompleteChosenInteraction(
         }
         const std::vector<EvaluatedActionEntry> LockedOptions =
             EvaluateTargetActions(World, InteractorEntity, Interactor, TargetEntity);
-        u32 LockedIndex = 0;
-        for (usize Index = 0; Index < LockedOptions.size(); ++Index) {
-            if (LockedOptions[Index].Option.Action == Focus.SelectedAction &&
-                LockedOptions[Index].Option.Slot == Focus.SelectedSlot) {
-                LockedIndex = static_cast<u32>(Index);
-                break;
-            }
+        if (const std::optional<u32> Held = FindHeldOption(LockedOptions, Focus)) {
+            WriteFocusSummary(World, TargetEntity, LockedOptions, *Held, Focus);
         }
-        WriteFocusSummary(World, TargetEntity, LockedOptions, LockedIndex, Focus);
         return true;
     }
 
@@ -1060,27 +1065,19 @@ void BeginOrCompleteChosenInteraction(
 
     const std::vector<EvaluatedActionEntry> LockedOptions =
         EvaluateTargetActions(World, InteractorEntity, Interactor, TargetEntity);
-    const EvaluatedActionEntry* ActiveEntry = nullptr;
-    u32 ActiveIndex = 0;
-    for (usize Index = 0; Index < LockedOptions.size(); ++Index) {
-        if (LockedOptions[Index].Option.Action == Focus.SelectedAction &&
-            LockedOptions[Index].Option.Slot == Focus.SelectedSlot) {
-            ActiveEntry = &LockedOptions[Index];
-            ActiveIndex = static_cast<u32>(Index);
-            break;
-        }
-    }
-    if (ActiveEntry == nullptr || ActiveEntry->Option.Availability != InteractionAvailability::Available) {
+    const std::optional<u32> Held = FindHeldOption(LockedOptions, Focus);
+    if (!Held.has_value() || LockedOptions[*Held].Option.Availability != InteractionAvailability::Available) {
         CancelActiveProgress(World, InteractorEntity, Focus, InteractionCancelReason::ConditionFailed);
         return false;
     }
+    const EvaluatedActionEntry& HeldEntry = LockedOptions[*Held];
     if (!IsTargetWithinReachAndSight(
             World,
             InteractorEntity,
             InteractorTransform,
             Interactor,
             TargetEntity,
-            ActiveEntry->RequiresLineOfSight
+            HeldEntry.RequiresLineOfSight
         )) {
         CancelActiveProgress(World, InteractorEntity, Focus, InteractionCancelReason::OutOfReach);
         return false;
@@ -1098,10 +1095,10 @@ void BeginOrCompleteChosenInteraction(
         if (Focus.ActiveToggleMode) {
             if (!Focus.ActiveInputAction.IsEmpty() && PlayerInput.WasActionPressed(Focus.ActiveInputAction)) {
                 CancelActiveProgress(World, InteractorEntity, Focus, InteractionCancelReason::Canceled);
-                WriteFocusSummary(World, TargetEntity, LockedOptions, ActiveIndex, Focus);
+                WriteFocusSummary(World, TargetEntity, LockedOptions, *Held, Focus);
                 return true;
             }
-        } else if (Focus.ActiveInputAction.IsEmpty() || !PlayerInput.IsActionDown(Focus.ActiveInputAction)) {
+        } else if (!Focus.ActiveInputAction.IsEmpty() && !PlayerInput.IsActionDown(Focus.ActiveInputAction)) {
             CancelActiveProgress(World, InteractorEntity, Focus, InteractionCancelReason::InputReleased);
             return false;
         }
@@ -1111,10 +1108,10 @@ void BeginOrCompleteChosenInteraction(
     Focus.ProgressFraction =
         Focus.DurationSec > 0.0f ? std::clamp(Focus.ElapsedSec / Focus.DurationSec, 0.0f, 1.0f) : 1.0f;
     if (Focus.ElapsedSec + ProgressCompletionEpsilonSec >= Focus.DurationSec) {
-        CompleteEvaluatedInteraction(World, Focus.ActivePlayer, InteractorEntity, TargetEntity, *ActiveEntry, Focus);
+        CompleteEvaluatedInteraction(World, Focus.ActivePlayer, InteractorEntity, TargetEntity, HeldEntry, Focus);
         return false;
     }
-    WriteFocusSummary(World, TargetEntity, LockedOptions, ActiveIndex, Focus);
+    WriteFocusSummary(World, TargetEntity, LockedOptions, *Held, Focus);
     return true;
 }
 

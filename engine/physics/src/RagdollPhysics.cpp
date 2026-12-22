@@ -1007,6 +1007,10 @@ void SyncRagdollsFromWorld(
                 if (Recovers.contains(Entity)) {
                     StartGettingUp(Physics, Sim, TargetWorld, Entity);
                 }
+            } else if (RagdollRun.IsPhysicsActive()) {
+                // Runtime state outlives the physics world across Fast Restart; without its limbs a ragdoll cannot
+                // settle.
+                ReturnBodyToCharacter(Sim, TargetWorld, Entity);
             } else if (RagdollRun.IsRecovering() && DeltaSec > 0.0f) {
                 RagdollRun.RecoveryTimerSec += DeltaSec;
                 if (RagdollRun.RecoveryTimerSec >= Ragdoll.GetUpDurationSec) {

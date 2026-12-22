@@ -411,7 +411,8 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
 
     REQUIRE(WorldRef.ApplyEntityComponentsJson(
         Hero,
-        core::Json{{"Ragdoll", {{"linear_damping_per_sec", 0.65f}, {"total_mass_kg", 88.0f}}}}
+        core::Json{{"Ragdoll", {{"linear_damping_per_sec", 0.65f}, {"total_mass_kg", 88.0f}}}},
+        core::FieldFilter::All
     ));
     REQUIRE(Engine.StepFrame());
     CHECK(RagdollRunOf(WorldRef, Hero).IsPhysicsActive());
@@ -427,7 +428,7 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
     WorldRef.SendRequest(physics::RagdollActivateRequest{.Target = WorldRef.MakeRef(Hero)});
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     REQUIRE(Physics.FindRagdollLimbPoses(Hero).size() == physics::RagdollLimbCount);
-    CHECK(WorldRef.Remove<physics::RagdollComponent>(Hero));
+    WorldRef.Remove<physics::RagdollComponent>(Hero);
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     CHECK(Physics.FindRagdollLimbPoses(Hero).empty());
     CHECK(CharacterRunOf(WorldRef, Hero).State != physics::CharacterMovementState::Ragdoll);

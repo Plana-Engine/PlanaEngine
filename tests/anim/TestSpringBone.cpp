@@ -1445,7 +1445,7 @@ TEST_CASE(
 
     world::World Copy;
     Copy.RegisterTuning<anim::SpringBoneTuningParams>();
-    REQUIRE(Copy.ReplaceTuning("spring_bone", Tunings.TuningToJson("spring_bone")));
+    REQUIRE(Copy.ReplaceTuning("spring_bone", Tunings.TuningToJson("spring_bone", core::FieldFilter::Saved)));
     CHECK(Copy.GetTuning<anim::SpringBoneTuningParams>().Substeps == 4u);
     CHECK(Copy.GetTuning<anim::SpringBoneTuningParams>().Wind.Direction.z == Catch::Approx(-1.0f));
 

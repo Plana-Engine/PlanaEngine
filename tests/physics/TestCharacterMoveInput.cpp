@@ -62,7 +62,7 @@ TEST_CASE("A character moves only while a CharacterMoveInput asks it to", "[phys
     CHECK(SpeedOf() > 1.9f);
     CHECK(SimWorld.Get<world::TransformComponent>(Walker).Position.Z < -1.0);
 
-    REQUIRE(SimWorld.Remove<physics::CharacterMoveInputComponent>(Walker));
+    SimWorld.Remove<physics::CharacterMoveInputComponent>(Walker);
     StepTicks(60);
     CHECK(SpeedOf() < 0.01f);
 
@@ -130,7 +130,7 @@ TEST_CASE(
     CHECK(Position.X == 3.0);
     CHECK(Position.Y == 2.0);
 
-    REQUIRE(SimWorld.Remove<physics::CharacterExternalControlComponent>(Walker));
+    SimWorld.Remove<physics::CharacterExternalControlComponent>(Walker);
     CHECK(physics::TransformMovedByPhysics(SimWorld, Walker));
 
     Physics.Shutdown();

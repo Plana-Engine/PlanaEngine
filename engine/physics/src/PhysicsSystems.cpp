@@ -31,7 +31,7 @@ using SyncFromWorldSystemWorld = world::SystemWorld<
         CharacterControllerRuntimeComponent,
         RagdollRuntimeComponent>,
     world::Sends<>,
-    world::Takes<TeleportRequest, SetVelocityRequest, RagdollRecoverRequest>>;
+    world::Takes<TeleportRequest, SetBodyVelocityRequest, RagdollRecoverRequest>>;
 
 void SyncFromWorld(SyncFromWorldSystemWorld& World) {
     World.GetResource<PhysicsWorld>().SyncFromWorld(World, World.GetResource<world::FixedTime>().DeltaSec);
@@ -90,7 +90,7 @@ using DebugDrawSystemWorld = world::SystemWorld<
 
 void EmitDebugDraw(DebugDrawSystemWorld& World) {
     const world::DebugDrawParams& Show = World.GetResource<world::DebugDrawParams>();
-    if (!Show.PhysicsColliders && !Show.PhysicsContacts && !Show.PhysicsVelocities && !Show.PhysicsConstraints) {
+    if (!Show.PhysicsColliders && !Show.PhysicsContacts && !Show.PhysicsVelocities) {
         return;
     }
     world::DebugDrawBuffer& Debug = World.GetResource<world::DebugDrawBuffer>();
@@ -102,7 +102,6 @@ void EmitDebugDraw(DebugDrawSystemWorld& World) {
             .DrawColliders = Show.PhysicsColliders,
             .DrawContacts = Show.PhysicsContacts,
             .DrawVelocities = Show.PhysicsVelocities,
-            .DrawConstraints = Show.PhysicsConstraints,
         }
     );
 }

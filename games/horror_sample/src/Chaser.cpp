@@ -164,8 +164,9 @@ void SteerChaser(SteerWorld& World) {
             if (const auto* Senses = World.TryGet<ai::PerceptionRuntimeComponent>(Body)) {
                 if (World.Resolve(Senses->Seen).IsValid()) {
                     Chaser.LastKnownPosition = Senses->SeenPosition;
-                } else if (Senses->HeardLevelFraction > 0.0f) {
+                } else if (Senses->HeardLevelFraction > 0.0f && Chaser.LastKnownPosition != Senses->HeardPosition) {
                     Chaser.LastKnownPosition = Senses->HeardPosition;
+                    Chaser.SearchSpot = 0;
                 }
             }
             Move->MoveSpeedMps = ChaserSpeedMps(Chaser, State);

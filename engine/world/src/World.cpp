@@ -203,7 +203,7 @@ void World::DespawnSingle(EntityId Entity) {
     const core::Uuid OldUuid = Slot.Id;
 
     for (auto& Pool : Pools) {
-        (void)Pool->Remove(Entity);
+        Pool->Remove(Entity);
     }
 
     UuidToEntity.erase(OldUuid);
@@ -886,7 +886,7 @@ core::Result<void> World::RemoveEntityComponentsByName(
     }
     for (const std::string& ComponentName : ComponentNames) {
         const usize Pool = PoolsByName.at(core::StringId::FromText(ComponentName));
-        (void)Pools[Pool]->Remove(Entity);
+        Pools[Pool]->Remove(Entity);
         MatchRuntimeFollowers(Pool, Entity);
     }
     MatchGlobalTransform(Entity);
@@ -899,7 +899,7 @@ void World::MatchRuntimeFollowers(usize InputPool, EntityId Entity) {
         if (HasInput) {
             Pools[RuntimePool]->EmplaceDefault(Entity);
         } else {
-            (void)Pools[RuntimePool]->Remove(Entity);
+            Pools[RuntimePool]->Remove(Entity);
         }
     }
 }
@@ -926,7 +926,7 @@ void World::MatchGlobalTransform(EntityId Entity) {
             }
         );
     } else if (Transform == nullptr && HasGlobal) {
-        (void)FindStoragePool<GlobalTransformComponent>()->Remove(Entity);
+        FindStoragePool<GlobalTransformComponent>()->Remove(Entity);
     }
     const bool HasGlobalVisibility = Has<GlobalVisibilityComponent>(Entity);
     if (Transform != nullptr && !HasGlobalVisibility) {
@@ -936,7 +936,7 @@ void World::MatchGlobalTransform(EntityId Entity) {
             GlobalVisibilityComponent{.Visible = OwnVisibility == nullptr || OwnVisibility->Value != Visibility::Hidden}
         );
     } else if (Transform == nullptr && HasGlobalVisibility) {
-        (void)FindStoragePool<GlobalVisibilityComponent>()->Remove(Entity);
+        FindStoragePool<GlobalVisibilityComponent>()->Remove(Entity);
     }
     MatchRuntimeFollowers(PoolsByName.at(ComponentNameId<GlobalTransformComponent>()), Entity);
 }

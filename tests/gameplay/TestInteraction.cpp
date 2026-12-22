@@ -517,6 +517,67 @@ TEST_CASE("An NPC without a camera executes validated actions through InteractRe
     CHECK(Used.front().Action == "open"_id);
 }
 
+TEST_CASE("A requested hold on a player's character runs to its end without a held input", "[gameplay]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    InteractionScene Scene;
+    world::World& WorldRef = Scene.Engine.GetWorld();
+    WorldRef.Get<gameplay::InteractableComponent>(Scene.Door).Actions = {
+        gameplay::InteractionActionItem{
+            .Action = "search"_id,
+            .Prompt = "prompt.search",
+            .DurationSec = 0.1f,
+            .InputMode = gameplay::InteractionInputMode::Hold,
+        },
+    };
+    CHECK(Scene.Step().empty());
+
+    WorldRef.SendRequest(
+        gameplay::InteractRequest{
+            .Interactor = WorldRef.MakeRef(Scene.Character),
+            .Target = WorldRef.MakeRef(Scene.Door),
+            .Action = "search"_id,
+        }
+    );
+    std::vector<gameplay::InteractionMessage> Completed;
+    for (u32 Tick = 0; Tick < 12u && Completed.empty(); ++Tick) {
+        Completed = Scene.Step();
+        CHECK(Scene.ReadCanceled().empty());
+    }
+    REQUIRE(Completed.size() == 1u);
+    CHECK(Completed.front().Action == "search"_id);
+}
+
+TEST_CASE("A paused hold does not move on to another action when the held one is gone", "[gameplay]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    InteractionScene Scene;
+    world::World& WorldRef = Scene.Engine.GetWorld();
+    WorldRef.Get<gameplay::InteractorComponent>(Scene.Character).CancelOnPause = false;
+    auto& Actions = WorldRef.Get<gameplay::InteractableComponent>(Scene.Door).Actions;
+    Actions = {
+        gameplay::InteractionActionItem{.Action = "search"_id, .Prompt = "prompt.search", .DurationSec = 0.5f},
+        gameplay::InteractionActionItem{
+            .Action = "lock"_id,
+            .Prompt = "prompt.lock",
+            .InputAction = "lock"_id,
+            .DurationSec = 0.5f
+        },
+    };
+    CHECK(Scene.Step().empty());
+    Scene.PressInteract();
+    CHECK(Scene.Step().empty());
+    REQUIRE(Scene.GetFocus().InProgress);
+
+    Scene.Engine.SetSimulationPaused(true);
+    Actions.erase(Actions.begin());
+    CHECK(Scene.Step().empty());
+    CHECK(Scene.GetFocus().SelectedAction == "search"_id);
+
+    Scene.Engine.SetSimulationPaused(false);
+    CHECK(Scene.Step().empty());
+    REQUIRE(Scene.ReadCanceled().size() == 1u);
+    CHECK(Scene.ReadCanceled().front().Reason == gameplay::InteractionCancelReason::ConditionFailed);
+}
+
 TEST_CASE(
     "Sustained Hold and Toggle interactions lock target while looking away, cancel cleanly and match duration across "
     "tick rates",

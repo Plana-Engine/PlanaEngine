@@ -319,7 +319,7 @@ void PhysicsWorld::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterRequest<RagdollRecoverRequest>();
     TargetWorld.RegisterRequest<BodyImpulseRequest>();
     TargetWorld.RegisterRequest<TeleportRequest>();
-    TargetWorld.RegisterRequest<SetVelocityRequest>();
+    TargetWorld.RegisterRequest<SetBodyVelocityRequest>();
     TargetWorld.RegisterComponent<SensorComponent>();
     TargetWorld.RegisterComponent<SensorRuntimeComponent>();
     TargetWorld.RegisterMessage<CollisionMessage>();

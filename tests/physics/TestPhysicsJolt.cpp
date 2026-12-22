@@ -875,7 +875,7 @@ TEST_CASE("Physics owns what it moves: teleport and velocity go through requests
     CHECK(physics::TransformMovedByPhysics(SimWorld, Walker));
     SimWorld.AddOrReplace<physics::CharacterExternalControlComponent>(Walker);
     CHECK_FALSE(physics::TransformMovedByPhysics(SimWorld, Walker));
-    REQUIRE(SimWorld.Remove<physics::CharacterExternalControlComponent>(Walker));
+    SimWorld.Remove<physics::CharacterExternalControlComponent>(Walker);
 
     constexpr f64 DeltaSec = 1.0 / 60.0;
     const auto StepTicks = [&](i32 Ticks) {
@@ -913,13 +913,13 @@ TEST_CASE("Physics owns what it moves: teleport and velocity go through requests
     CHECK(BallRun->LinearVelocityMps.z == Catch::Approx(0.0f).margin(1e-3));
 
     SimWorld.SendRequest(
-        physics::SetVelocityRequest{
+        physics::SetBodyVelocityRequest{
             .Target = SimWorld.MakeRef(Ball),
             .LinearVelocityMps = plana::core::Vec3{9.0f, 0.0f, 0.0f}
         }
     );
     SimWorld.SendRequest(
-        physics::SetVelocityRequest{
+        physics::SetBodyVelocityRequest{
             .Target = SimWorld.MakeRef(Ball),
             .LinearVelocityMps = plana::core::Vec3{0.0f, 4.0f, 0.0f}
         }
@@ -943,7 +943,7 @@ TEST_CASE("Physics owns what it moves: teleport and velocity go through requests
         }
     );
     SimWorld.SendRequest(
-        physics::SetVelocityRequest{
+        physics::SetBodyVelocityRequest{
             .Target = SimWorld.MakeRef(Platform),
             .LinearVelocityMps = plana::core::Vec3{0.0f, 7.0f, 0.0f}
         }
@@ -1097,7 +1097,7 @@ TEST_CASE("A body rebuilt for a new layer keeps its velocity and matches a body 
     CHECK(RuntimeOf(Rebuilt).LinearVelocityMps.z > 1.9f);
 
     SimWorld.SendRequest(
-        physics::SetVelocityRequest{
+        physics::SetBodyVelocityRequest{
             .Target = SimWorld.MakeRef(Rebuilt),
             .LinearVelocityMps = core::Vec3{1.0f, 0.0f, -3.0f},
             .AngularVelocityRadPerSec = core::Vec3{0.5f, 2.0f, 0.0f},
@@ -1173,7 +1173,7 @@ TEST_CASE("Repeated static body sync follows collider edits, scaling and removal
     CHECK_FALSE(SyncAndCast().Hit);
     Collider.Enabled = true;
     CHECK(SyncAndCast().Hit);
-    REQUIRE(World.Remove<physics::ColliderComponent>(Entity));
+    World.Remove<physics::ColliderComponent>(Entity);
     CHECK_FALSE(SyncAndCast().Hit);
     Physics.Shutdown();
     Jobs.Shutdown();

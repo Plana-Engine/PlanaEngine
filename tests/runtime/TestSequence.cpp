@@ -573,7 +573,7 @@ TEST_CASE("Sequence drives its performer without overwriting the authored settin
     CHECK(World.Get<anim::AnimationGraphPlayerComponent>(Dancer).Graph.GetPath() == test::BlendSpaceGraph);
     CHECK(World.Get<anim::ExpressionComponent>(Dancer).AutoBlinkEnabled);
 
-    REQUIRE(World.Remove<world::SequencePlayerComponent>(S.Player));
+    World.Remove<world::SequencePlayerComponent>(S.Player);
     REQUIRE(S.Engine.StepFrames(1) == 1ULL);
     CHECK_FALSE(World.Get<anim::AnimatorRuntimeComponent>(Dancer).ExternalDriveApplied);
     CHECK(World.Has<anim::AnimationGraphPlayerComponent>(Dancer));
@@ -633,7 +633,7 @@ TEST_CASE("Sequence pose holds through zero-dt refreshes between ticks", "[runti
     test::RunAnimationTick(S.Engine.GetAnimationEngine(), World, Assets, S.Engine.GetJobSystem(), 0.0f);
     CHECK(HipsX() == Catch::Approx(TickX).margin(1e-4f));
 
-    REQUIRE(World.Remove<world::SequencePlayerComponent>(S.Player));
+    World.Remove<world::SequencePlayerComponent>(S.Player);
     REQUIRE(S.Engine.StepFrames(1) == 1ULL);
     CHECK_FALSE(World.Get<anim::AnimatorRuntimeComponent>(Dancer).ExternalDriveApplied);
     CHECK(HipsX() == Catch::Approx(0.0f).margin(1e-4f));

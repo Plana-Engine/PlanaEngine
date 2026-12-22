@@ -196,6 +196,15 @@ TEST_CASE("A dropdown opens its list over the screen and asks for the chosen opt
     CHECK(Test.Click(OnKorean).Actions == Actions{{.Action = "settings.apply"_id}});
 }
 
+TEST_CASE("A second click on an open dropdown closes it", "[ui][dropdown]") {
+    LanguageWorld Test;
+    Test.Click(OnDropdown);
+    Test.Update();
+    REQUIRE(Test.Open());
+    CHECK(Test.Click(OnDropdown).Actions.empty());
+    CHECK_FALSE(Test.Open());
+}
+
 TEST_CASE("While a dropdown's list is open only its options take input", "[ui][dropdown][focus]") {
     LanguageWorld Test;
 
@@ -454,6 +463,27 @@ TEST_CASE("A dropdown in a list row lists its own row's options", "[ui][dropdown
     REQUIRE(Test.FaceName(0) != nullptr);
     CHECK(*Test.FaceName(0) == core::Json("low"));
     CHECK(Test.OptionCount(1) == 3u);
+}
+
+TEST_CASE("A dropdown counts its list's options in the list's order after rows came and went", "[ui][dropdown][bind]") {
+    SettingsWorld Test;
+    std::vector<SettingRow>& Rows = Test.Game.TryGetResource<SettingsResource>()->Rows;
+    REQUIRE(Test.Ui.LoadScreen("game://ui/settings.ui.json", Parse(SettingsScreen)));
+    Test.Update();
+    Rows[0].Options = {"off"};
+    Rows[1].Options = {"en"};
+    Test.Update();
+    Rows[1].Options = {"en", "ko", "ja"};
+    Rows[0].Options = {"off", "low", "medium", "high"};
+    Test.Update();
+
+    for (u32 Option = 0; Option < Rows[0].Options.size(); ++Option) {
+        Rows[0].Selected = Option;
+        Test.Update();
+        Test.Update();
+        REQUIRE(Test.FaceName(0) != nullptr);
+        CHECK(*Test.FaceName(0) == core::Json(Rows[0].Options[Option]));
+    }
 }
 
 TEST_CASE("A list in a list row lists an array field of its row's item, one level deep", "[ui][dropdown][bind]") {

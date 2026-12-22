@@ -215,6 +215,11 @@ TEST_CASE("A behavior file is read, and refused when it cannot run", "[ai][behav
         "after_sec"
     );
     CheckRefused(
+        R"({"schema_version": 1, "initial_state": "a",
+            "transitions": [{"from": "a", "to": "b", "when": "Arrived", "after_sec": 2}]})",
+        "after_sec"
+    );
+    CheckRefused(
         R"({"schema_version": 1, "initial_state": "a", "transitions": [{"from": "a", "to": "b", "when": "Event"}]})",
         "event"
     );

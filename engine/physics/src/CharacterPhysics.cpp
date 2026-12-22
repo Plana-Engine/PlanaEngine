@@ -970,7 +970,6 @@ void MoveCharacter(
 }  // namespace
 
 void StepCharacters(
-    PhysicsWorld&,
     PhysicsWorld::ImplState& State,
     JoltSimulationState& Sim,
     CharacterStepWorld TargetWorld,

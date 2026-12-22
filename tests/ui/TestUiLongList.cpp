@@ -408,9 +408,9 @@ struct CountedFileItem {
                             .Field("Label", &CountedFileItem::Label)
                             .Build();
             auto& Read = Type.Fields.front().ReadJson;
-            Read = [Original = Read](const void* Instance) {
+            Read = [Original = Read](const void* Instance, core::FieldFilter Filter) {
                 ++static_cast<const CountedFileItem*>(Instance)->Reads;
-                return Original(Instance);
+                return Original(Instance, Filter);
             };
             return Type;
         }();
@@ -492,7 +492,7 @@ TEST_CASE("A virtual list reads only the elements of the rows in view", "[ui][li
     }
     CHECK(Files[11].Reads == 0u);
 
-    (void)Ui.HandleInput(
+    Ui.HandleInput(
         ui::UiInput{.PointerPresent = true, .PointerPixels = core::Vec2{200.0f, 150.0f}, .WheelSteps = -5.0f}
     );
     Update();

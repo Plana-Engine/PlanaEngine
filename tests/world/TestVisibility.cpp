@@ -51,7 +51,7 @@ TEST_CASE("A Hidden parent hides the children that inherit; Visible shows a chil
         Child,
         world::VisibilityComponent{.Value = world::Visibility::Inherited}
     );
-    REQUIRE(World.Remove<world::VisibilityComponent>(Root));
+    World.Remove<world::VisibilityComponent>(Root);
     World.SyncTransforms();
     CHECK(World.IsVisible(Child));
     CHECK(World.IsVisible(Grandchild));
@@ -63,7 +63,7 @@ TEST_CASE("A Hidden parent hides the children that inherit; Visible shows a chil
     );
     World.AddOrReplace<world::TransformComponent>(Late);
     CHECK_FALSE(World.IsVisible(Late));
-    REQUIRE(World.Remove<world::TransformComponent>(Late));
+    World.Remove<world::TransformComponent>(Late);
     CHECK_FALSE(World.Has<world::GlobalVisibilityComponent>(Late));
     CHECK(World.IsVisible(Late));
 }
@@ -77,13 +77,15 @@ TEST_CASE("GlobalVisibility is runtime only and refuses name-based writes", "[wo
     );
     World.SyncTransforms();
 
-    const core::Json Saved = World.SerializeEntity(Entity);
+    const core::Json Saved = World.SerializeEntity(Entity, core::FieldFilter::Saved);
     REQUIRE(Saved.Contains("components"));
     const core::Json& Components = Saved["components"];
     REQUIRE(Components.Contains("Visibility"));
     CHECK(Components["Visibility"]["value"] == "Hidden");
     CHECK_FALSE(Components.Contains("GlobalVisibility"));
 
-    CHECK_FALSE(World.ApplyEntityComponentsJson(Entity, {{"GlobalVisibility", {{"visible", true}}}}));
+    CHECK_FALSE(
+        World.ApplyEntityComponentsJson(Entity, {{"GlobalVisibility", {{"visible", true}}}}, core::FieldFilter::All)
+    );
     CHECK_FALSE(World.IsVisible(Entity));
 }

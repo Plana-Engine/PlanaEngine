@@ -102,8 +102,36 @@ struct PlacedCollider {
     return core::Vec4{0.25f, 0.90f, 0.45f, 1.0f};
 }
 
+void DrawShapeBounds(
+    world::DebugDrawBuffer& OutDebug,
+    const JoltSimulationState& Sim,
+    world::EntityId Entity,
+    const core::Vec4& Color
+) {
+    const auto Body = Sim.BodiesByEntity.find(Entity);
+    if (Body == Sim.BodiesByEntity.end()) {
+        return;
+    }
+    const JPH::TransformedShape Shape = Sim.JoltSystem.GetBodyInterface().GetTransformedShape(Body->second.BodyId);
+    if (Shape.mShape == nullptr) {
+        return;
+    }
+    const JPH::AABox Bounds = Shape.mShape->GetLocalBounds();
+    const core::Quat Rotation = FromJoltQuat(Shape.mShapeRotation);
+    OutDebug.AddWireBox(
+        FromJoltRVec3(Shape.mShapePositionCOM).Translated(Rotation * FromJoltVec3(Bounds.GetCenter())),
+        FromJoltVec3(Bounds.GetExtent()),
+        Rotation,
+        Color,
+        true,
+        1
+    );
+}
+
 void DrawCollider(
     world::DebugDrawBuffer& OutDebug,
+    const JoltSimulationState& Sim,
+    world::EntityId Entity,
     const ColliderComponent& Collider,
     const PlacedCollider& Placed,
     const core::Vec4& Color
@@ -129,9 +157,11 @@ void DrawCollider(
             DrawWireCylinder(OutDebug, Placed.Center, Placed.Rotation, RoundRadius, HalfHeight, Color);
             return;
         case ColliderShapeKind::Box:
+            OutDebug.AddWireBox(Placed.Center, Collider.HalfExtentsM * Scale, Placed.Rotation, Color, true, 1);
+            return;
         case ColliderShapeKind::ConvexHull:
         case ColliderShapeKind::StaticTriangleMesh:
-            OutDebug.AddWireBox(Placed.Center, Collider.HalfExtentsM * Scale, Placed.Rotation, Color, true, 1);
+            DrawShapeBounds(OutDebug, Sim, Entity, Color);
             return;
     }
 }
@@ -165,9 +195,9 @@ void DrawContact(world::DebugDrawBuffer& OutDebug, const CollisionMessage& Conta
     std::vector<world::EntityId> Entities;
     TargetWorld.Each<ColliderComponent>([&](world::EntityId Entity, const ColliderComponent& Collider) {
         const auto Body = Sim.BodiesByEntity.find(Entity);
-        const bool OwnedByCharacterOrRagdoll =
+        const bool OwnedByCharacter =
             Body != Sim.BodiesByEntity.end() && Body->second.Owner != BodyOwnerKind::StandaloneCollider;
-        if (Collider.Enabled && !OwnedByCharacterOrRagdoll) {
+        if (Collider.Enabled && !OwnedByCharacter) {
             Entities.push_back(Entity);
         }
     });
@@ -203,7 +233,7 @@ void PhysicsWorld::EmitDebugDraw(
             const PlacedCollider Placed = PlaceCollider(*Transform, *Collider);
             if (Settings.DrawColliders) {
                 const bool IsSensor = TargetWorld.TryGet<SensorComponent>(Entity) != nullptr;
-                DrawCollider(OutDebugDraw, *Collider, Placed, ColliderColor(IsSensor, RigidBody));
+                DrawCollider(OutDebugDraw, Sim, Entity, *Collider, Placed, ColliderColor(IsSensor, RigidBody));
             }
             if (const auto* BodyRun = TargetWorld.TryGet<RigidBodyRuntimeComponent>(Entity);
                 Settings.DrawVelocities && BodyRun != nullptr) {

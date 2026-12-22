@@ -76,7 +76,6 @@ TEST_CASE("Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Hand IK 
         return glm::normalize((HeadRotation * InverseHeadTPose) * core::Axis::Forward);
     };
 
-    HeroLookAt->Enabled = true;
     HeroLookAt->Weight = 1.0f;
     HeroLookAt->TargetWorld = core::WorldPosition64{-2.5, 1.50, -2.0};
     REQUIRE(Engine.StepFrames(4) == 4ULL);
@@ -156,8 +155,7 @@ TEST_CASE("Foot Placement IK, Slope Ankle Normal, Look-At Cone Clamp, & Hand IK 
         };
     };
 
-    HeroLookAt->Enabled = false;
-    HeroHand->Enabled = true;
+    HeroLookAt->Weight = 0.0f;
     HeroHand->Weight = 1.0f;
     HeroHand->LeftTargetModelM = core::Vec3{-0.18f, 1.02f, -0.42f};
     HeroHand->RightTargetModelM = core::Vec3{0.18f, 1.02f, -0.42f};

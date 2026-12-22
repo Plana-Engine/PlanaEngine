@@ -84,7 +84,7 @@ std::string Runtime::ComputeSimulationStateHash() const {
         }
         core::Json EntityJson = SimWorld.SerializeEntity(Entity, core::FieldFilter::All);
         for (const std::string& Component : PerFrameComponents) {
-            (void)EntityJson["components"].Erase(Component);
+            EntityJson["components"].Erase(Component);
         }
         const std::string Text = core::ToCompactJsonText(EntityJson);
         Hash = HashBytes(Hash, Text.data(), Text.size());
@@ -94,7 +94,8 @@ std::string Runtime::ComputeSimulationStateHash() const {
         }
     }
     if (!SimWorld.GetGameResources().empty()) {
-        const std::string GameResourcesText = core::ToCompactJsonText(SimWorld.SerializeGameResources());
+        const std::string GameResourcesText =
+            core::ToCompactJsonText(SimWorld.SerializeGameResources(core::FieldFilter::All));
         Hash = HashBytes(Hash, GameResourcesText.data(), GameResourcesText.size());
     }
     return std::format("fnv1a64:{:016x}", Hash);

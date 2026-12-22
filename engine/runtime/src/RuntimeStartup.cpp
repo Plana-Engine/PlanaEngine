@@ -205,7 +205,9 @@ core::Result<void> Runtime::StartSimulationServices(StartedServices& Started) {
 
 void Runtime::LoadTuningConfigs() {
     for (const world::TuningSlot& Slot : Self->ActiveWorld.GetTunings()) {
-        (void)Self->ActiveWorld.ReplaceTuning(Slot.Name, core::Json::MakeObject());
+        if (core::Result<void> Reset = Self->ActiveWorld.ReplaceTuning(Slot.Name, core::Json::MakeObject()); !Reset) {
+            PLANA_LOG_ERROR("Tuning '{}' kept its values: {}", Slot.Name, Reset.error().Message);
+        }
     }
     for (const world::TuningSlot& Slot : Self->ActiveWorld.GetTunings()) {
         const std::string ConfigPath = world::TuningConfigPath(Slot);
@@ -247,13 +249,13 @@ core::Result<void> Runtime::PrepareWorld() {
     Active.SetResource(gameplay::DrawnCameraInput{.FreeFlyMovesPerFrame = FreeFlyMovesPerFrame()});
     Active.SetResource(gameplay::PlayerInputs{});
     Self->Animation.ResetState();
-    if (Self->Config.GameModule != nullptr) {
-        gameplay::GameComponentRegistrar Components(Active);
-        Self->Config.GameModule->OnRegisterComponents(Components);
+    if (core::Result<void> Registered = RegisterGameAndSystems(Active, Self->Systems, Self->Config.GameModule);
+        !Registered) {
+        return Registered;
     }
     LoadTuningConfigs();
     LoadPlayerSettings();
-    return RegisterEngineSystems();
+    return {};
 }
 
 core::Result<void> Runtime::StartGraphics() {
@@ -405,18 +407,18 @@ void Runtime::TearDown(const StartedServices& Started) {
         Self->RendererLayer->Shutdown();
         Self->RendererLayer.reset();
     }
-    (void)Self->Systems.RemoveSystemsWithPrefix("");
-    (void)Self->ActiveWorld.RemoveResource<gameplay::GamePhysics>();
-    (void)Self->ActiveWorld.RemoveResource<physics::PhysicsWorld>();
-    (void)Self->ActiveWorld.RemoveResource<audio::AudioEngine>();
-    (void)Self->ActiveWorld.RemoveResource<particles::ParticleSimulation>();
-    (void)Self->ActiveWorld.RemoveResource<world::FixedTime>();
-    (void)Self->ActiveWorld.RemoveResource<world::FrameTime>();
-    (void)Self->ActiveWorld.RemoveResource<gameplay::PlayerInputs>();
-    (void)Self->ActiveWorld.RemoveResource<world::ActiveCamera>();
+    Self->Systems.RemoveSystemsWithPrefix("");
+    Self->ActiveWorld.RemoveResource<gameplay::GamePhysics>();
+    Self->ActiveWorld.RemoveResource<physics::PhysicsWorld>();
+    Self->ActiveWorld.RemoveResource<audio::AudioEngine>();
+    Self->ActiveWorld.RemoveResource<particles::ParticleSimulation>();
+    Self->ActiveWorld.RemoveResource<world::FixedTime>();
+    Self->ActiveWorld.RemoveResource<world::FrameTime>();
+    Self->ActiveWorld.RemoveResource<gameplay::PlayerInputs>();
+    Self->ActiveWorld.RemoveResource<world::ActiveCamera>();
     Self->Animation.ResetState();
-    (void)Self->ActiveWorld.RemoveResource<particles::ParticleInstances>();
-    (void)Self->ActiveWorld.RemoveResource<world::AudioClock>();
+    Self->ActiveWorld.RemoveResource<particles::ParticleInstances>();
+    Self->ActiveWorld.RemoveResource<world::AudioClock>();
     Self->Sequences.Release(Self->Audio);
     Self->Sounds.Release(Self->Audio);
     if (Started.AudioUp) {

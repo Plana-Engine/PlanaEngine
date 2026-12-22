@@ -670,22 +670,23 @@ core::Json BasicSystemScheduler<StageType>::Inspect() const {
         core::Json StageSystems = core::Json::MakeArray();
         for (const usize Index : Indices) {
             const SystemEntry& Entry = Systems[Index];
-            StageSystems.PushBack(
-                core::Json{
-                    {"name", Entry.Description.Name},
-                    {"sync_point", Entry.IsSyncPoint},
-                    {"enabled", Entry.Enabled},
-                    {"while_paused", core::EnumName(Entry.Description.InPause)},
-                    {"after", detail::ToJsonArray(Entry.Description.After)},
-                    {"before", detail::ToJsonArray(Entry.Description.Before)},
-                    {"runs_after", Dirty ? core::Json::MakeArray() : DescribeRunsAfter(Index, RunsBefore)},
-                    {"reads", detail::ToJsonArray(Entry.Description.Reads.Names())},
-                    {"writes", detail::ToJsonArray(Entry.Description.Writes.Names())},
-                    {"sends", detail::ToJsonArray(Entry.Description.Sends.Names())},
-                    {"takes", detail::ToJsonArray(Entry.Description.Takes.Names())},
-                    {"run_count", Entry.Timing.RunCount},
-                }
-            );
+            core::Json Described{
+                {"name", Entry.Description.Name},
+                {"sync_point", Entry.IsSyncPoint},
+                {"enabled", Entry.Enabled},
+                {"after", detail::ToJsonArray(Entry.Description.After)},
+                {"before", detail::ToJsonArray(Entry.Description.Before)},
+                {"runs_after", Dirty ? core::Json::MakeArray() : DescribeRunsAfter(Index, RunsBefore)},
+                {"reads", detail::ToJsonArray(Entry.Description.Reads.Names())},
+                {"writes", detail::ToJsonArray(Entry.Description.Writes.Names())},
+                {"sends", detail::ToJsonArray(Entry.Description.Sends.Names())},
+                {"takes", detail::ToJsonArray(Entry.Description.Takes.Names())},
+                {"run_count", Entry.Timing.RunCount},
+            };
+            if (IsFixedTickStage(Stage)) {
+                Described["while_paused"] = core::EnumName(Entry.Description.InPause);
+            }
+            StageSystems.PushBack(std::move(Described));
         }
         Stages[std::string(core::EnumName(Stage))] = std::move(StageSystems);
     }

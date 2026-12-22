@@ -201,12 +201,10 @@ const core::TypeDescriptor& LookAtIkComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<LookAtIkComponent>("Head / neck / chest look-at IK toward a world point")
             .Requires<SkinnedMeshComponent, AnimatorComponent>()
-            .Field("Enabled", &LookAtIkComponent::Enabled)
-            .Describe("Apply head/neck/chest look-at IK")
             .Field("TargetWorld", &LookAtIkComponent::TargetWorld)
             .Describe("WorldPosition64 target point")
             .Field("Weight", &LookAtIkComponent::Weight)
-            .Describe("Look-at IK blend weight [0..1]")
+            .Describe("Look-at IK blend weight [0..1]; 0 turns it off")
             .Field("MaxYawDeg", &LookAtIkComponent::MaxYawDeg)
             .Describe("Maximum horizontal head look-at cone angle (deg)")
             .Field("MaxPitchDeg", &LookAtIkComponent::MaxPitchDeg)
@@ -219,8 +217,6 @@ const core::TypeDescriptor& HandIkComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<HandIkComponent>("Two-bone left / right hand IK toward model-space targets")
             .Requires<SkinnedMeshComponent, AnimatorComponent>()
-            .Field("Enabled", &HandIkComponent::Enabled)
-            .Describe("Apply 2-bone left/right hand IK")
             .Field("LeftTargetModelM", &HandIkComponent::LeftTargetModelM)
             .Transient()
             .Describe("Left hand 2-bone IK target in model space")
@@ -232,8 +228,7 @@ const core::TypeDescriptor& HandIkComponent::DescribeType() {
             .Field("RightPoleModelDirection", &HandIkComponent::RightPoleModelDirection)
             .Describe("Right elbow pole-vector hint direction in model space")
             .Field("Weight", &HandIkComponent::Weight)
-            .Transient()
-            .Describe("Hand 2-bone IK blend weight [0..1]")
+            .Describe("Hand 2-bone IK blend weight [0..1]; 0 turns it off")
             .Build();
     return Description;
 }

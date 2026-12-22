@@ -8,9 +8,6 @@
 
 namespace plana::core {
 
-using NetId = u64;
-inline constexpr NetId InvalidNetId = 0;
-
 [[nodiscard]] constexpr u64 HashString64(std::string_view Text) noexcept {
     constexpr u64 OffsetBasis = 14695981039346656037ULL;
     constexpr u64 Prime = 1099511628211ULL;

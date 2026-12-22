@@ -79,7 +79,7 @@ TEST_CASE("A World snapshot puts back entities, components, resources and reques
     World.TryGetResource<ScoreResource>()->Points = 99;
     World.TryGetResource<ScoreResource>()->Log.emplace_back("hit");
     World.SetResource(LaterResource{.Value = 3});
-    REQUIRE(World.RemoveResource<EarlierResource>());
+    World.RemoveResource<EarlierResource>();
     CHECK(World.TakeRequests<world::ParticleBurstRequest>().size() == 1u);
 
     REQUIRE(World.RestoreSnapshot(*Saved));

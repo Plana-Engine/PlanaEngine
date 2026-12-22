@@ -308,7 +308,7 @@ TEST_CASE("On paused ticks a teleport places a body and a velocity waits", "[run
         }
     );
     World.SendRequest(
-        physics::SetVelocityRequest{
+        physics::SetBodyVelocityRequest{
             .Target = World.MakeRef(Crate),
             .LinearVelocityMps = core::Vec3{6.0f, 0.0f, 0.0f},
         }

@@ -254,13 +254,13 @@ TEST_CASE("Component rule checks notice a transfer with unchanged pool sizes", "
     Target.AddOrReplace<world::ProjectionComponent>(Camera);
     REQUIRE(Target.RecheckComponentRules().empty());
 
-    REQUIRE(Target.Remove<world::ProjectionComponent>(Camera));
+    Target.Remove<world::ProjectionComponent>(Camera);
     Target.AddOrReplace<world::ProjectionComponent>(Other);
     CHECK(Target.RecheckComponentRules().find("Projection needs Camera") != std::string::npos);
     Target.Set(Camera, world::TransformComponent{.Position = {1.0, 0.0, 0.0}});
     CHECK(Target.RecheckComponentRules().empty());
 
-    REQUIRE(Target.Remove<world::ProjectionComponent>(Other));
+    Target.Remove<world::ProjectionComponent>(Other);
     Target.AddOrReplace<world::ProjectionComponent>(Camera);
     CHECK(Target.RecheckComponentRules().empty());
 }

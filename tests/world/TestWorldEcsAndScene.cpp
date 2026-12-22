@@ -55,7 +55,7 @@ TEST_CASE("An entity's component pools follow live membership in name order", "[
     CHECK(std::ranges::contains(Pools, Target.FindPool<world::GlobalTransformComponent>()));
     CHECK_FALSE(std::ranges::contains(Pools, Target.FindPool<world::CameraComponent>()));
 
-    REQUIRE(Target.Remove<world::TagComponent>(Entity));
+    Target.Remove<world::TagComponent>(Entity);
     CHECK_FALSE(std::ranges::contains(Target.GetEntityComponentPools(Entity), Target.FindPool<world::TagComponent>()));
     REQUIRE(Target.Despawn(Entity));
     const world::EntityId Replacement = Target.Spawn("replacement");
@@ -480,7 +480,7 @@ TEST_CASE("Child Transform is relative to the parent in position, rotation and s
         CHECK_FALSE(Entry["components"].Contains("GlobalTransform"));
     }
 
-    REQUIRE(TestWorld.Remove<world::TransformComponent>(Child));
+    TestWorld.Remove<world::TransformComponent>(Child);
     CHECK_FALSE(TestWorld.Has<world::GlobalTransformComponent>(Child));
 }
 
@@ -698,7 +698,8 @@ TEST_CASE("World generational Clear, transactional component patches, and custom
         {"QuestMarker", {{"quest_stage", 99}}},
         {"NonExistentComponent", {{"foo", 1}}},
     };
-    const plana::core::Result<void> Patched = WorldA.ApplyEntityComponentsJson(Reallocated, InvalidMultiComponentPatch);
+    const plana::core::Result<void> Patched =
+        WorldA.ApplyEntityComponentsJson(Reallocated, InvalidMultiComponentPatch, plana::core::FieldFilter::All);
     REQUIRE_FALSE(Patched);
     CHECK(Patched.error().Code == plana::core::ErrorCode::NotFound);
     REQUIRE(WorldA.Get<QuestMarkerComponent>(Reallocated).QuestStage == 3);
@@ -775,7 +776,8 @@ TEST_CASE(
         const auto Entity = ClonedWorld.Spawn("ClonedQuestEntity");
         REQUIRE(ClonedWorld.ApplyEntityComponentsJson(
             Entity,
-            {{"QuestMarker", {{"quest_stage", 5}, {"trigger_radius", 9.25f}}}}
+            {{"QuestMarker", {{"quest_stage", 5}, {"trigger_radius", 9.25f}}}},
+            plana::core::FieldFilter::All
         ));
 
         const auto* TypedPtr = ClonedWorld.TryGet<QuestMarkerComponent>(Entity);
@@ -1014,7 +1016,8 @@ TEST_CASE("Meta-contract audit across all registered engine ECS components", "[w
         if (!RegisteredPool->HasWriteOwner()) {
             REQUIRE(StagingWorld.ApplyEntityComponentsJson(
                 ProbeEntity,
-                plana::core::Json{{Description->Name, plana::core::Json::MakeObject()}}
+                plana::core::Json{{Description->Name, plana::core::Json::MakeObject()}},
+                plana::core::FieldFilter::All
             ));
         }
 
@@ -1269,13 +1272,14 @@ TEST_CASE("EntityRef saves only the Uuid and re-resolves a stale EntityId cache"
 
     auto& Rig = TestWorld.AddOrReplace<gameplay::ThirdPersonCameraComponent>(Camera);
     Rig.Target = Ref;
-    const plana::core::Json Saved = TestWorld.SerializeEntity(Camera);
+    const plana::core::Json Saved = TestWorld.SerializeEntity(Camera, plana::core::FieldFilter::Saved);
     REQUIRE(Saved["components"]["ThirdPersonCamera"]["target"] == PlayerId.ToString());
 
     const plana::core::Uuid OtherId = plana::core::Uuid::FromSeed(77u, 2u);
     REQUIRE(TestWorld.ApplyEntityComponentsJson(
         Camera,
-        plana::core::Json{{"ThirdPersonCamera", {{"target", OtherId.ToString()}}}}
+        plana::core::Json{{"ThirdPersonCamera", {{"target", OtherId.ToString()}}}},
+        plana::core::FieldFilter::All
     ));
     const auto* Patched = TestWorld.TryGet<gameplay::ThirdPersonCameraComponent>(Camera);
     REQUIRE(Patched != nullptr);
@@ -1284,7 +1288,8 @@ TEST_CASE("EntityRef saves only the Uuid and re-resolves a stale EntityId cache"
 
     CHECK_FALSE(TestWorld.ApplyEntityComponentsJson(
         Camera,
-        plana::core::Json{{"ThirdPersonCamera", {{"target_entity_name", "Player"}}}}
+        plana::core::Json{{"ThirdPersonCamera", {{"target_entity_name", "Player"}}}},
+        plana::core::FieldFilter::All
     ));
 }
 
@@ -1358,7 +1363,7 @@ TEST_CASE("Free slots and queries keep entity order after mixed reuse and clear"
         Order.push_back(Entity.Index);
     });
     CHECK(Order == std::vector<u32>{0, 1, 2, 3, 4, 5, 6});
-    REQUIRE(Target.Remove<world::TagComponent>(First));
+    Target.Remove<world::TagComponent>(First);
     CHECK(Target.Find<world::TagComponent>().Index == 1u);
     Target.AddOrReplace<world::TagComponent>(First);
     CHECK(Target.Find<world::TagComponent>() == First);
@@ -1385,7 +1390,7 @@ TEST_CASE("Component membership owns ordering through swaps, same-size changes a
     const u64 Before = Pool.GetMembershipRevision();
     World.AddOrReplace<world::TagComponent>(B).Tag = "updated";
     CHECK(Pool.GetMembershipRevision() == Before);
-    REQUIRE(World.Remove<world::TagComponent>(C));
+    World.Remove<world::TagComponent>(C);
     World.AddOrReplace<world::TagComponent>(D);
     CHECK(Pool.GetMembershipRevision() != Before);
     CHECK(std::ranges::equal(Pool.GetOrderedEntities(), std::array{A, B, D}));

@@ -218,7 +218,8 @@ TEST_CASE("Free camera ascends/descends with RMB + E/Q only", "[runtime][input]"
     CHECK(plana::core::EnumFromName<platform::KeyCode>("Numpad7") == platform::KeyCode::Numpad7);
     CHECK_FALSE(plana::core::EnumFromName<platform::KeyCode>("Count").has_value());
 
-    plana::core::Json Contexts = EngineRuntime.GetWorld().TuningToJson("input_bindings")["contexts"];
+    plana::core::Json Contexts =
+        EngineRuntime.GetWorld().TuningToJson("input_bindings", plana::core::FieldFilter::Saved)["contexts"];
     Contexts["FreeCamera"]["actions"]["fly_up"] = plana::test::ParseJsonText(R"(["KeyR"])");
     const plana::core::Json FlyUpPatch{{"contexts", std::move(Contexts)}};
     REQUIRE(EngineRuntime.PatchTuning("input_bindings", FlyUpPatch));
@@ -226,7 +227,7 @@ TEST_CASE("Free camera ascends/descends with RMB + E/Q only", "[runtime][input]"
     CHECK(StepWithKeys(true, {platform::KeyCode::KeyE}) == Catch::Approx(0.0));
     CHECK(StepWithKeys(true, {platform::KeyCode::KeyQ}) < -1e-4);
 
-    REQUIRE(RuntimeWorld.Remove<world::FreeFlyCameraComponent>(Camera));
+    RuntimeWorld.Remove<world::FreeFlyCameraComponent>(Camera);
     CHECK(StepWithKeys(true, {platform::KeyCode::KeyQ, platform::KeyCode::KeyW}) == Catch::Approx(0.0));
 
     EngineRuntime.Shutdown();
@@ -624,8 +625,11 @@ TEST_CASE("Name-based writes refuse engine state one module owns", "[runtime][wo
     plana::world::World World;
     World.RegisterComponent<plana::anim::AnimatorRuntimeComponent>();
     const plana::world::EntityId Entity = World.Spawn("Hero");
-    const plana::core::Result<void> Applied =
-        World.ApplyEntityComponentsJson(Entity, plana::core::Json{{"AnimatorRuntime", {{"current_time_sec", 1.0}}}});
+    const plana::core::Result<void> Applied = World.ApplyEntityComponentsJson(
+        Entity,
+        plana::core::Json{{"AnimatorRuntime", {{"current_time_sec", 1.0}}}},
+        plana::core::FieldFilter::All
+    );
     REQUIRE_FALSE(Applied);
     CHECK(Applied.error().Code == plana::core::ErrorCode::Refused);
     CHECK(Applied.error().Message.find("AnimatorRuntime") != std::string::npos);
@@ -772,7 +776,8 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     CHECK(SystemsJson["stages"]["FrameUpdate"][1]["run_count"] == 1);
     CHECK(SystemsJson["stages"]["Extract"][0]["run_count"] == 1);
 
-    (void)EngineRuntime.BuildWorldRenderScene();
+    const plana::render::RenderScene Captured = EngineRuntime.BuildWorldRenderScene();
+    CHECK(Captured.Objects.empty());
     const plana::core::Json AfterCapture = EngineRuntime.Inspect()["systems"]["stages"];
     CHECK(AfterCapture["Extract"][0]["run_count"] == 2);
     CHECK(AfterCapture["FrameUpdate"][3]["name"] == "render_extract.particles_frame");
