@@ -57,7 +57,7 @@ using PrepareSystemWorld = world::SystemWorld<
 void Prepare(PrepareSystemWorld& World) {
     const world::FixedTime& Time = World.GetResource<world::FixedTime>();
     if (!Time.IsPaused()) {
-        World.Each<AnimatorRuntimeComponent>([](world::EntityId /*Entity*/, AnimatorRuntimeComponent& Run) {
+        World.Each<AnimatorRuntimeComponent>([](world::EntityId, AnimatorRuntimeComponent& Run) {
             Run.PendingRootMotion = RootMotionDelta{};
         });
     }
@@ -175,7 +175,7 @@ template <AnimationStage Stage>
     return Systems.AddSystem(world::MakeSystem(PlacementOf(Stage), &RunStage<Stage>, AnimationWrite));
 }
 
-}  // namespace
+}
 
 core::Result<void> AddAnimationSystems(
     world::SystemScheduler& Systems,
@@ -229,4 +229,4 @@ core::Result<void> AddAnimationSystems(
     );
 }
 
-}  // namespace plana::anim
+}

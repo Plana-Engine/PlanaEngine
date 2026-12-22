@@ -56,4 +56,4 @@ using TransformSyncWorld = SystemWorld<
 
 void SyncTransforms(TransformSyncWorld TargetWorld);
 
-}  // namespace plana::world
+}

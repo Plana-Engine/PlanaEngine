@@ -1,6 +1,3 @@
-// "Save as prefab": turns a live entity subtree into the content of a new .prefab.json. "Edit the original from any
-// instance": moves instance edits into the prefab files they came from.
-
 #include "plana/world/PrefabAuthoring.h"
 
 #include <algorithm>
@@ -59,7 +56,7 @@ void RemapEntityLinks(
 
 std::set<core::Uuid> CollectInstanceEntities(const World& Source) {
     std::set<core::Uuid> Out;
-    Source.Each<PrefabComponent>([&](EntityId Root, const PrefabComponent& /*Prefab*/) {
+    Source.Each<PrefabComponent>([&](EntityId Root, const PrefabComponent&) {
         Out.insert(Source.GetUuid(Root));
         for (const core::Uuid& Member : ListPrefabInstanceMembers(Source, Root)) {
             Out.insert(Member);
@@ -215,7 +212,7 @@ void IndexInstances(
         if (Template == nullptr) {
             core::Result<PrefabTemplate> Read = ReadPrefabFile(Source, Vfs, Prefab.Path);
             if (!Read) {
-                return;  // Its edits stay in the scene's set; saving the scene reports nothing new for it.
+                return;
             }
             Template = std::make_shared<const PrefabTemplate>(*std::move(Read));
         }
@@ -234,7 +231,7 @@ void IndexInstances(
     });
 }
 
-}  // namespace
+}
 
 core::Result<core::Json> BuildPrefabFromEntities(const World& Source, EntityId Root) {
     if (!Source.IsAlive(Root)) {
@@ -313,12 +310,12 @@ bool FindPrefabInstanceOf(const World& Source, EntityId Entity, PrefabInstanceIn
                     return Member == EntityUuid;
                 })) {
                 OutInfo = PrefabInstanceInfo{.Root = Candidate, .Prefab = Prefab->Path};
-                Source.Each<PrefabComponent>([&](EntityId /*Root*/, const PrefabComponent& Other) {
+                Source.Each<PrefabComponent>([&](EntityId, const PrefabComponent& Other) {
                     OutInfo.LiveInstanceCount += Other.Path == Prefab->Path ? 1u : 0u;
                 });
                 return true;
             }
-            return false;  // Inside another instance's subtree only through a scene parent link.
+            return false;
         }
         const auto* const ChildOf = Source.TryGet<ChildOfComponent>(Candidate);
         if (ChildOf == nullptr) {
@@ -345,7 +342,6 @@ core::Result<std::vector<EntityId>> DuplicateEntity(World& Target, EntityId Root
     std::map<std::string, std::string, std::less<>> Renamed;
     for (const EntityId Original : Originals) {
         const core::Uuid Id = Target.GetUuid(Original);
-        // A part of an instance got its new uuid with the instance's root, which comes before it in the list.
         const auto [Entry, Added] = Renamed.try_emplace(Id.ToString(), core::Uuid::NewRandom().ToString());
         const auto* const Prefab = std::as_const(Target).TryGet<PrefabComponent>(Original);
         const std::shared_ptr<const PrefabTemplate> Template =
@@ -409,7 +405,7 @@ core::Result<std::vector<PrefabPatchBack>> TakePrefabPatchBacks(
         if (Where.IsRoot) {
             SplitRootEdits(Source, Where.RootUuid, Recorded, Stay, ToPrefab);
         } else if (Recorded.Spawned) {
-            continue;  // A new entity that only shares a uuid with the instance: a scene entity.
+            continue;
         } else {
             ToPrefab = Recorded;
         }
@@ -559,4 +555,4 @@ core::Result<void> ApplyInstanceEdits(World& Target, const core::Json& InstanceE
     return {};
 }
 
-}  // namespace plana::world
+}

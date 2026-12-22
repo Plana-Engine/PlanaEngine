@@ -37,4 +37,4 @@ constexpr f32 NightStageEv100 = 5.0f;
     return 2.0f * FixtureLumens / (1.0f - std::cos(HalfAngle));
 }
 
-}  // namespace plana::world::light_units
+}

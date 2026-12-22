@@ -17,7 +17,7 @@ core::Quat ShortestWay(const core::Quat& Rotation) noexcept {
     return (Rotation.w < 0.0f) ? -Rotation : Rotation;
 }
 
-}  // namespace
+}
 
 f32 HalfLifeToDamping(f32 HalfLifeSec) noexcept {
     return (4.0f * std::numbers::ln2_v<f32>) / (std::max(0.0f, HalfLifeSec) + 1e-5f);
@@ -160,4 +160,4 @@ void ApplyPoseInertialization(const PoseInertializationState& State, std::span<J
     }
 }
 
-}  // namespace plana::anim
+}

@@ -16,7 +16,6 @@
 namespace plana::platform {
 
 #if defined(_WIN32)
-// UTF-8 to UTF-16 for the W Windows APIs.
 [[nodiscard]] std::wstring Utf8ToWide(std::string_view Text);
 
 struct StandardHandles {
@@ -40,4 +39,4 @@ struct StandardHandles {
 );
 #endif
 
-}  // namespace plana::platform
+}

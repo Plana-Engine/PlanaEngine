@@ -107,7 +107,7 @@ namespace {
     return false;
 }
 
-}  // namespace
+}
 
 Json FieldDescriptor::BuildJsonSchema() const {
     Json Schema = ValueSchema ? ValueSchema() : BuildKindSchema(Kind, ElementKind, EnumOptions);
@@ -171,7 +171,7 @@ Result<void> FieldDescriptor::CheckLimits(std::optional<f64> Min, std::optional<
     const auto CheckOne = [&](const Json& Item) -> Result<void> {
         const std::optional<f64> Number = Item.AsF64();
         if (!Number) {
-            return {};  // the field codec reports the wrong type or a non-finite number
+            return {};
         }
         if ((Min.has_value() && !(*Number >= *Min)) || (Max.has_value() && !(*Number <= *Max))) {
             return Fail(
@@ -217,7 +217,7 @@ template <typename NumberType>
     return AllFinite ? NumberArrayRead::Ok : NumberArrayRead::NotFinite;
 }
 
-}  // namespace
+}
 
 NumberArrayRead ReadNumberArray(const Json& Value, std::span<f32> Out) {
     return ReadNumbers(Value, Out);
@@ -384,4 +384,4 @@ Json TypeDescriptor::BuildJsonSchema() const {
     return Schema;
 }
 
-}  // namespace plana::core
+}

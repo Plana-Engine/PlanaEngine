@@ -14,8 +14,6 @@
 
 namespace plana::runtime {
 
-// One folder per copy, <bin>/game_libraries/<process>_<number>/, holding the DLL and its PDB under their built names,
-// which is where debuggers look for the PDB.
 struct GameLibrary::LoadedCopy {
     LoadedCopy() = default;
     LoadedCopy(const LoadedCopy&) = delete;
@@ -36,8 +34,6 @@ struct GameLibrary::LoadedCopy {
 
 namespace {
 
-// Removes the copies a crashed engine left behind. The DLL of a running one cannot be deleted on Windows; on Linux a
-// deleted library stays loaded.
 void RemoveLeftoverCopies(const std::filesystem::path& CopiesFolder, const std::filesystem::path& FileName) {
     std::error_code Ignored;
     for (const std::filesystem::directory_entry& Entry : std::filesystem::directory_iterator(CopiesFolder, Ignored)) {
@@ -47,7 +43,7 @@ void RemoveLeftoverCopies(const std::filesystem::path& CopiesFolder, const std::
     }
 }
 
-}  // namespace
+}
 
 core::Result<std::unique_ptr<GameLibrary::LoadedCopy>> GameLibrary::LoadCopy(const std::filesystem::path& BuiltFile) {
     static u32 NextCopyNumber = 0;
@@ -119,11 +115,10 @@ core::Result<std::vector<std::string>> GameLibrary::Reload(Runtime& Engine) {
         return core::Fail(std::move(Next).error());
     }
     core::Result<std::vector<std::string>> Dropped = Engine.SwapGameModule((*Next)->Module.get());
-    // A swap refused before it began leaves the runtime on the old module; only the copy not in use is unloaded.
     if (Engine.TryGetGameModule() == (*Next)->Module.get()) {
         Current.swap(*Next);
     }
     return Dropped;
 }
 
-}  // namespace plana::runtime
+}

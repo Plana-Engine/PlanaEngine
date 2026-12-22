@@ -29,57 +29,55 @@ template <typename IntegerType>
     return std::nullopt;
 }
 
-class JsonBuilder final {
+class JsonSaxBuilder final {
 public:
-    bool null() {  // NOLINT(readability-identifier-naming): nlohmann's SAX interface
+    // NOLINTBEGIN(readability-identifier-naming)
+    bool null() {
         return Add(Json{});
     }
-    bool boolean(bool Value) {  // NOLINT(readability-identifier-naming)
+    bool boolean(bool Value) {
         return Add(Json(Value));
     }
-    bool number_integer(i64 Value) {  // NOLINT(readability-identifier-naming)
+    bool number_integer(i64 Value) {
         return Add(Json(Value));
     }
-    bool number_unsigned(u64 Value) {  // NOLINT(readability-identifier-naming)
+    bool number_unsigned(u64 Value) {
         return Add(Json(Value));
     }
-    bool number_float(f64 Value, const std::string& /*Text*/) {  // NOLINT(readability-identifier-naming)
+    bool number_float(f64 Value, const std::string&) {
         return Add(Json(Value));
     }
-    bool string(std::string& Value) {  // NOLINT(readability-identifier-naming)
+    bool string(std::string& Value) {
         return Add(Json(std::move(Value)));
     }
-    bool binary(std::vector<u8>& /*Value*/) {  // NOLINT(readability-identifier-naming)
+    bool binary(std::vector<u8>&) {
         Error = "binary values are not JSON text";
         return false;
     }
-    bool start_object(usize /*Count*/) {  // NOLINT(readability-identifier-naming)
+    bool start_object(usize) {
         Stack.push_back(Frame{.Container = Json::MakeObject(), .PendingKey = {}});
         return true;
     }
-    bool key(std::string& Key) {  // NOLINT(readability-identifier-naming)
+    bool key(std::string& Key) {
         Stack.back().PendingKey = std::move(Key);
         return true;
     }
-    bool end_object() {  // NOLINT(readability-identifier-naming)
+    bool end_object() {
         return Close();
     }
-    bool start_array(usize /*Count*/) {  // NOLINT(readability-identifier-naming)
+    bool start_array(usize) {
         Stack.push_back(Frame{.Container = Json::MakeArray(), .PendingKey = {}});
         return true;
     }
-    bool end_array() {  // NOLINT(readability-identifier-naming)
+    bool end_array() {
         return Close();
     }
-    // Built from the position: without exceptions the MSVC standard library keeps no message in Failure.
-    bool parse_error(  // NOLINT(readability-identifier-naming)
-        usize Position,
-        const std::string& LastToken,
-        const nlohmann::detail::exception& /*Failure*/
-    ) {
+    bool parse_error(usize Position, const std::string& LastToken, const nlohmann::detail::exception&) {
         Error = std::format("parse error at byte {} near '{}'", Position, LastToken);
         return false;
     }
+
+    // NOLINTEND(readability-identifier-naming)
 
     [[nodiscard]] Json TakeResult() {
         return std::move(Result);
@@ -135,7 +133,7 @@ private:
     return ToF64(Lhs) == ToF64(Rhs);
 }
 
-}  // namespace
+}
 
 Json::Json(std::initializer_list<JsonListItem> Items) {
     const bool LooksLikeObject = std::ranges::all_of(Items, [](const JsonListItem& Item) {
@@ -169,7 +167,7 @@ Json Json::MakeObject() {
 }
 
 std::optional<Json> Json::Parse(std::string_view Text, std::string* OutError) {
-    JsonBuilder Builder;
+    JsonSaxBuilder Builder;
     const bool Parsed = nlohmann::json::sax_parse(Text, &Builder, nlohmann::json::input_format_t::json, true, true);
     if (!Parsed) {
         if (OutError != nullptr) {
@@ -424,4 +422,4 @@ bool Json::operator==(const Json& Other) const {
     return false;
 }
 
-}  // namespace plana::core
+}

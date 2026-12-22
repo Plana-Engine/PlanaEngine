@@ -1,7 +1,3 @@
-// Agent prefab tools: prefab_spawn places a whole prefab instance in the live world, checked first, all or nothing.
-// prefab_thumbnail renders one prefab framed by the active camera into a PNG. prefab_create saves an entity and its
-// children as a new prefab file and turns them into an instance of it.
-
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
@@ -111,7 +107,7 @@ WorldBox ComputeVisibleBounds(
     return Box;
 }
 
-}  // namespace
+}
 
 const core::TypeDescriptor& PrefabSpawnParams::DescribeType() {
     static const core::TypeDescriptor Descriptor =
@@ -386,4 +382,4 @@ core::Result<core::Json> EditorCommandRegistry::HandlePrefabCreate(const PrefabC
     };
 }
 
-}  // namespace plana::agent
+}

@@ -15,11 +15,11 @@
 
 namespace plana::platform {
 class VirtualFileSystem;
-}  // namespace plana::platform
+}
 
 namespace plana::world {
 class World;
-}  // namespace plana::world
+}
 
 namespace plana::runtime {
 
@@ -32,8 +32,6 @@ struct SequenceTrackCache {
     bool StreamPlaying = false;
 };
 
-// What runtime.sequences keeps per player entity: the loaded file, each track's clip and music stream, and the camera
-// it took as the view (to put its IsActive back).
 struct SequencePlayerCache {
     core::SequencePath Path;
     std::shared_ptr<const SequenceDescription> Loaded;
@@ -72,7 +70,6 @@ private:
     const RuntimeConfig& Config;
 };
 
-// True while a running sequence (plana/world/SequencePlayer.h) asks for lock_player_input.
 [[nodiscard]] bool SequenceLocksPlayerInput(const world::World& SourceWorld, SequenceService& Sequences);
 
 [[nodiscard]] core::Result<void> AddSequenceSystems(
@@ -81,4 +78,4 @@ private:
     SequenceService& Sequences
 );
 
-}  // namespace plana::runtime
+}

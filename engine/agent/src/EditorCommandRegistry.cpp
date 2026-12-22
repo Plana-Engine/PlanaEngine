@@ -1,5 +1,3 @@
-// The engine commands (name, kind, description and JSON Schema of the params, handler) and how one runs.
-
 #include "plana/agent/EditorCommandRegistry.h"
 
 #include <algorithm>
@@ -21,7 +19,6 @@ namespace plana::agent {
 
 namespace {
 
-// A tool's reflected schema with one property whose allowed values are only known at run time (component names).
 [[nodiscard]] core::Json WithPropertySchema(
     const core::TypeDescriptor& Params,
     std::string_view Key,
@@ -32,9 +29,8 @@ namespace {
     return Schema;
 }
 
-}  // namespace
+}
 
-// Reads of the World and of one entity.
 void EditorCommandRegistry::AddWorldQueryCommands(std::vector<EditorCommand>& Table) {
     core::Json EngineStateTargets = core::Json::MakeArray({"all", "agent"});
     for (const std::string_view Name : runtime::Runtime::GetEngineStateNames()) {
@@ -106,7 +102,6 @@ void EditorCommandRegistry::AddWorldQueryCommands(std::vector<EditorCommand>& Ta
     );
 }
 
-// Spawning, changing and removing entities and prefabs, and importing content.
 void EditorCommandRegistry::AddWorldEditCommands(std::vector<EditorCommand>& Table, const world::World& SourceWorld) {
     core::Json ComponentProperties = core::Json::MakeObject();
     for (const core::TypeDescriptor* Description : SourceWorld.GetRegisteredComponents()) {
@@ -231,7 +226,6 @@ void EditorCommandRegistry::AddWorldEditCommands(std::vector<EditorCommand>& Tab
     );
 }
 
-// Stepping, pausing and rewinding the simulation, and its requests and messages.
 void EditorCommandRegistry::AddSimulationCommands(std::vector<EditorCommand>& Table) {
     Table.push_back(
         EditorCommand{
@@ -339,7 +333,6 @@ void EditorCommandRegistry::AddSimulationCommands(std::vector<EditorCommand>& Ta
     );
 }
 
-// Captures, the log and timings.
 void EditorCommandRegistry::AddCaptureAndLogCommands(std::vector<EditorCommand>& Table) {
     Table.push_back(
         EditorCommand{
@@ -437,7 +430,6 @@ void EditorCommandRegistry::AddCaptureAndLogCommands(std::vector<EditorCommand>&
     );
 }
 
-// Edit history, scenes, content and tuning files.
 void EditorCommandRegistry::AddSceneCommands(std::vector<EditorCommand>& Table) {
     Table.push_back(
         EditorCommand{
@@ -581,7 +573,6 @@ void EditorCommandRegistry::AddSceneCommands(std::vector<EditorCommand>& Table) 
     );
 }
 
-// Debug drawing, quitting or restarting the engine, and materials.
 void EditorCommandRegistry::AddEngineAndMaterialCommands(std::vector<EditorCommand>& Table) {
     Table.push_back(
         EditorCommand{
@@ -681,7 +672,6 @@ void EditorCommandRegistry::AddEngineAndMaterialCommands(std::vector<EditorComma
     );
 }
 
-// Replays and playtests.
 void EditorCommandRegistry::AddReplayCommands(std::vector<EditorCommand>& Table) {
     Table.push_back(
         EditorCommand{
@@ -827,9 +817,7 @@ core::Result<core::Json> EditorCommandRegistry::Invoke(
         }
         return core::Fail(core::ErrorCode::NotFound, std::move(Message));
     }
-    // A command may run others (playtest_run), so the outer one's source comes back after each.
     const EditSource* const OuterSource = std::exchange(RunningSource, &Source);
-    // Edits outside a drag or an AI reply are one undo step per command.
     const bool OwnGroup = !Undo.HasOpenGroup(Source);
     if (OwnGroup) {
         Undo.BeginGroup(Source);
@@ -893,7 +881,7 @@ namespace {
     return core::Json{{"summary", Result.Describe()}, {"problems", std::move(Problems)}};
 }
 
-}  // namespace
+}
 
 const core::TypeDescriptor& EditUndoParams::DescribeType() {
     static const core::TypeDescriptor Descriptor = core::TypeBuilder<EditUndoParams>().Build();
@@ -905,14 +893,14 @@ const core::TypeDescriptor& EditRedoParams::DescribeType() {
     return Descriptor;
 }
 
-core::Result<core::Json> EditorCommandRegistry::HandleEditUndo(const EditUndoParams& /*Params*/) {
+core::Result<core::Json> EditorCommandRegistry::HandleEditUndo(const EditUndoParams&) {
     if (core::Result<void> Allowed = CheckMayTakeBack(Undo.TryGetNextUndo(), "undo"); !Allowed) {
         return core::Fail(std::move(Allowed).error());
     }
     return DescribeUndo(Undo.Undo(TargetRuntime));
 }
 
-core::Result<core::Json> EditorCommandRegistry::HandleEditRedo(const EditRedoParams& /*Params*/) {
+core::Result<core::Json> EditorCommandRegistry::HandleEditRedo(const EditRedoParams&) {
     if (core::Result<void> Allowed = CheckMayTakeBack(Undo.TryGetNextRedo(), "redo"); !Allowed) {
         return core::Fail(std::move(Allowed).error());
     }
@@ -932,7 +920,7 @@ const core::TypeDescriptor& EditRevertParams::DescribeType() {
     return Descriptor;
 }
 
-core::Result<core::Json> EditorCommandRegistry::HandleEditHistory(const EditHistoryParams& /*Params*/) {
+core::Result<core::Json> EditorCommandRegistry::HandleEditHistory(const EditHistoryParams&) {
     const std::vector<UndoStep>& Steps = Undo.GetSteps();
     core::Json Listed = core::Json::MakeArray();
     for (usize Index = Steps.size(); Index-- > 0u;) {
@@ -989,7 +977,7 @@ const core::TypeDescriptor& EngineRebuildRestartParams::DescribeType() {
     return Descriptor;
 }
 
-core::Result<core::Json> EditorCommandRegistry::HandleEngineQuit(const EngineQuitParams& /*Params*/) {
+core::Result<core::Json> EditorCommandRegistry::HandleEngineQuit(const EngineQuitParams&) {
     QuitRequested = true;
     TargetRuntime.GetPlatform().RequestQuit();
     PLANA_LOG_INFO("Received engine_quit request");
@@ -1018,4 +1006,4 @@ core::Result<core::Json> EditorCommandRegistry::HandleEngineRebuildRestart(const
     };
 }
 
-}  // namespace plana::agent
+}

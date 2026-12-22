@@ -12,7 +12,7 @@ constexpr f64 SnapTolerance = 0.1;
 constexpr f64 CorrectionThreshold = 0.75;
 constexpr f64 HitchTicks = 4.0;
 
-}  // namespace
+}
 
 FramePacer::FramePacer(f64 InTickSec) noexcept
     : TickSec(InTickSec > 0.0 ? InTickSec : DefaultFixedTickSec) {}
@@ -58,4 +58,4 @@ f64 FramePacer::Advance(f64 MeasuredSec) noexcept {
     return Advanced;
 }
 
-}  // namespace plana::core
+}

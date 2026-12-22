@@ -19,12 +19,7 @@ static_assert(
 
 namespace plana::asset {
 
-// Shared Content-Addressed binary asset container format between `plana::asset` (CPU runtime
-// async loader) and `tools/cooker` (offline glTF 2.0 / texture / audio cooker).
-// Zero GPU/RHI headers are included here so Dedicated Servers and headless tools share 1:1 binary
-// schemas (Mesh/Texture/Material/Environment, Skeleton/Animation, .paudio).
-
-inline constexpr u32 AssetContainerMagic = 0x54534150u;  // 'P','A','S','T' (little-endian)
+inline constexpr u32 AssetContainerMagic = 0x54534150u;
 inline constexpr u32 AssetSchemaVersion = 1u;
 inline constexpr u32 AssetManifestSchemaVersion = 2u;
 inline constexpr u32 MaxMeshLods = 4u;
@@ -56,7 +51,6 @@ inline constexpr u32 ChunkJsonMetadata = MakeFourCC('M', 'E', 'T', 'A');
 inline constexpr u32 ChunkSkeletonHeader = MakeFourCC('S', 'K', 'H', 'D');
 inline constexpr u32 ChunkSkeletonJoints = MakeFourCC('S', 'K', 'J', 'T');
 inline constexpr u32 ChunkSkeletonNames = MakeFourCC('S', 'K', 'N', 'M');
-// MMD rig (MmdRigData) as canonical JSON, see plana/asset/MmdRig.h.
 inline constexpr u32 ChunkSkeletonMmdRig = MakeFourCC('S', 'K', 'M', 'R');
 inline constexpr u32 ChunkAnimationHeader = MakeFourCC('A', 'N', 'H', 'D');
 inline constexpr u32 ChunkAnimationChannels = MakeFourCC('A', 'N', 'C', 'H');
@@ -81,7 +75,7 @@ enum class AssetKind : u8 {
     Environment = 4,
     Skeleton = 5,
     Animation = 6,
-    Audio = 7,  // .paudio
+    Audio = 7,
     Video = 8,
 };
 
@@ -109,9 +103,6 @@ enum class MaterialAlphaMode : u8 {
     Blend = 2,
 };
 
-// Which part of a Toon character a material is: picks its shading in ToonShading.slang (face, hair, eye, or the ramp
-// for the rest) plus skin SSS, eyebrow see-through, and outline behaviour. Inferred by tools/cooker from VRM /
-// glTF material names and overridable through the `<model>.cook.json` sidecar.
 enum class MaterialPartRole : u8 {
     None = 0,
     Face = 1,
@@ -282,20 +273,15 @@ struct MaterialBinaryDescription {
     std::array<u64, 2> RampTextureHash{0, 0};
     std::array<u64, 2> FaceSdfTextureHash{0, 0};
     std::array<u64, 2> MatCapTextureHash{0, 0};
-    // Lit PBR, glTF KHR_materials_ior: dielectric F0 = ((Ior - 1) / (Ior + 1))^2 (1.5 gives the usual 0.04).
     f32 Ior = 1.5f;
-    // Lit PBR, glTF KHR_materials_specular: scales the dielectric F0 (and F90) by SpecularFactor and tints F0 by
-    // SpecularColorFactor.
     f32 SpecularFactor = 1.0f;
     std::array<f32, 3> SpecularColorFactor{1.0f, 1.0f, 1.0f};
-    // Lit PBR, glTF KHR_materials_clearcoat: a thin dielectric (IOR 1.5) coat over the base layer.
     f32 ClearcoatFactor = 0.0f;
     f32 ClearcoatRoughnessFactor = 0.0f;
     f32 Reserved0 = 0.0f;
     std::array<u64, 2> DetailNormalTextureHash{0, 0};
     f32 DetailUvScale = 8.0f;
     f32 DetailNormalScale = 1.0f;
-    // Toon per-pixel NPR control map (R = specular/rim mask, G = shadow/AO bias, B = specular threshold, A = sheen/ID).
     std::array<u64, 2> ToonControlTextureHash{0, 0};
 };
 static_assert(sizeof(MaterialBinaryDescription) == 320, "MaterialBinaryDescription must be 320 bytes");
@@ -303,8 +289,6 @@ static_assert(sizeof(MaterialBinaryDescription) == 320, "MaterialBinaryDescripti
 inline constexpr u32 MaterialBinaryDescriptionMinBytes = 248u;
 static_assert(sizeof(MaterialBinaryDescription) >= MaterialBinaryDescriptionMinBytes);
 
-// Most joints a cooked skeleton may hold (vertex joint indices are u16). MMD models with many physics bones exceed
-// 1024 (one MMD dance model has 1118 skin joints); the cooker, loader and VMD target indices all use this limit.
 inline constexpr u32 MaxSkeletonJoints = 4096;
 
 struct SkeletonHeaderBinaryDescription {
@@ -374,9 +358,6 @@ struct AnimationChannelFlags {
     static constexpr u8 HasTargetName = 1u << 1u;
 };
 
-// Optional ChunkAnimationCuts: ascending f32 times (seconds) where the clip jumps instead of moving (MMD camera
-// cuts). A channel that cuts at time T stores two samples at T (before, after); the timeline raises a camera cut on
-// the tick that crosses T. Clips without the chunk have no cuts.
 struct AnimationHeaderBinaryDescription {
     f32 DurationSec = 0.0f;
     u32 ChannelCount = 0;
@@ -402,7 +383,7 @@ static_assert(sizeof(AnimationChannelBinaryDescription) == 24, "AnimationChannel
 struct AudioHeaderBinaryDescription {
     u32 SampleRateHz = core::AudioSampleRateHz;
     u16 ChannelCount = 1;
-    u8 EncodingKind = 0;  // AudioEncodingKind: 0=PCM16, 1=ADPCM, 2=RawOpus
+    u8 EncodingKind = 0;
     u8 IsStreaming = 0;
     u64 TotalFrames = 0;
     u32 PreSkipSamples = 0;
@@ -412,25 +393,14 @@ struct AudioHeaderBinaryDescription {
 };
 static_assert(sizeof(AudioHeaderBinaryDescription) == 32, "AudioHeaderBinaryDescription must be 32 bytes");
 
-// .paudio (AssetKind::Audio) with EncodingKind RawOpus:
-// - ChunkAudioHeader: one AudioHeaderBinaryDescription. TotalFrames counts output frames (48 kHz) after PreSkipSamples
-//   (the encoder lookahead) are dropped; PreRollMs is how much audio a seek decodes and discards
-//   before its target so the decoder state has converged.
-// - ChunkAudioPackets: Param0 = frames per packet, Param1 = packet count. Packets back to back, each a u16
-//   little-endian byte length followed by that many bytes of one Opus packet. Packet p decodes the encoded frames
-//   [p * FramesPerPacket, (p + 1) * FramesPerPacket); output frame f is encoded frame f + PreSkipSamples.
-// - ChunkAudioSeekTable: AudioSeekEntryBinaryDescription entries every PaudioSeekIntervalPackets packets, so a streamed
-//   read can jump to a packet without scanning. PreloadHeadBytes is the packet byte count of the first second.
-//   The seek table, IsStreaming and PreloadHeadBytes are written for a future streaming reader; the runtime loads
-//   whole files and reads none of them, and no separate ChunkAudioPreloadHead is written.
 enum class AudioEncodingKind : u8 {
     Pcm16 = 0,
     Adpcm = 1,
     RawOpus = 2,
 };
 
-inline constexpr u32 PaudioOpusFramesPerPacket = 960u;  // 20 ms at 48 kHz
-inline constexpr u32 PaudioSeekIntervalPackets = 50u;  // one seek entry per second
+inline constexpr u32 PaudioOpusFramesPerPacket = 960u;
+inline constexpr u32 PaudioSeekIntervalPackets = 50u;
 inline constexpr u32 PaudioPreRollMs = 80u;
 
 struct AudioSeekEntryBinaryDescription {
@@ -440,14 +410,6 @@ struct AudioSeekEntryBinaryDescription {
 };
 static_assert(sizeof(AudioSeekEntryBinaryDescription) == 16, "AudioSeekEntryBinaryDescription must be 16 bytes");
 
-// Video (AssetKind::Video), cooked by tools/cooker from .mp4/.mov/.webm/.mkv through ffmpeg:
-// - ChunkVideoHeader: one VideoHeaderBinaryDescription. Pictures are 8-bit 4:2:0 AV1 in BT.709 limited range, with
-//   even width and height.
-// - ChunkVideoFrames: Param0 = frame count; one VideoFrameBinaryDescription per AV1 temporal unit, in decode order.
-//   Every frame shows one picture at TimeMicroseconds; frame 0 is a key frame.
-// - ChunkVideoData: the temporal units back to back.
-// - ChunkVideoSound: a whole .paudio container (Opus, 48 kHz) as long as the video. Videos without sound get silence,
-//   so playback always follows the sound's clock.
 struct VideoHeaderBinaryDescription {
     u32 Width = 0;
     u32 Height = 0;
@@ -505,4 +467,4 @@ struct AssetContainerDirectory {
     u32 OptionalParam0 = 0xFFFFFFFFu
 ) noexcept;
 
-}  // namespace plana::asset
+}

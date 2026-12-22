@@ -1,6 +1,3 @@
-// ui.clip: plays each UiClip's keyframes on the UI clock into its UiClipRuntime, which ui.stack draws on top of the
-// Node's UiTransform and UiOpacity, and in place of its style's colors where the clip names them.
-
 #include <algorithm>
 #include <cmath>
 #include <optional>
@@ -17,7 +14,6 @@ namespace {
 
 using ClipWorld = world::SystemWorld<world::Reads<UiClipComponent, UiTime>, world::Writes<UiClipRuntimeComponent>>;
 
-// The clip time of Elapsed seconds after the start: held at the last key, or wrapped to the clip length with Loop.
 f64 ClipTime(const UiClipComponent& Clip, f64 Elapsed) {
     const f64 Length = Clip.Keys.empty() ? 0.0 : static_cast<f64>(Clip.Keys.back().TimeSec);
     if (Clip.Loop && Length > 0.0) {
@@ -28,8 +24,6 @@ f64 ClipTime(const UiClipComponent& Clip, f64 Elapsed) {
 
 using ClipColor = std::optional<core::Vec4> UiClipKey::*;
 
-// The color of Keys[Index] for one color field: its own, else the nearest key before that names it, else the first
-// after; nullopt when no key names it.
 std::optional<core::Vec4> KeyColor(std::span<const UiClipKey> Keys, usize Index, ClipColor Color) {
     if (Index >= Keys.size()) {
         return std::nullopt;
@@ -117,7 +111,7 @@ void ClipSystem(ClipWorld& World) {
     });
 }
 
-}  // namespace
+}
 
 core::Result<void> AddClipSystems(UiScheduler& Systems) {
     return Systems.AddSystem(
@@ -125,4 +119,4 @@ core::Result<void> AddClipSystems(UiScheduler& Systems) {
     );
 }
 
-}  // namespace plana::ui
+}

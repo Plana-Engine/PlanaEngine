@@ -26,7 +26,6 @@ namespace plana::platform {
 
 namespace {
 
-// Only the SDL3 event path sets key bits; keeping it out of headless builds avoids an unused-function error.
 #if !defined(PLANA_HEADLESS_ONLY)
 constexpr void SetKeyBit(std::array<u64, KeyBitWordCount>& Mask, KeyCode Key, bool Down) noexcept {
     const auto BitIndex = static_cast<usize>(Key);
@@ -270,7 +269,7 @@ bool IsTextEditKey(KeyCode Key) {
 }
 #endif
 
-}  // namespace
+}
 
 struct Platform::ImplState {
     PlatformConfig Config{};
@@ -294,10 +293,8 @@ struct Platform::ImplState {
     TextInputFrame Text;
     bool TextInputOn = false;
 
-    // Dropped files and the open-file dialog's picks; the dialog answers on another thread.
     std::mutex OpenedFilesMutex;
     std::vector<std::string> OpenedFiles;
-    // The open-file dialog's filter text, kept until it answers.
     std::string OpenDialogFilterName;
     std::string OpenDialogExtensions;
 
@@ -306,7 +303,6 @@ struct Platform::ImplState {
         OpenedFiles.emplace_back(Path);
     }
 
-    // The next queued injected frame (AI input, replay) stamped for this tick, if any.
     [[nodiscard]] std::optional<InputFrame> TakeInjectedFrame(u64 Tick, f32 DeltaSec) {
         std::scoped_lock Lock(InjectedMutex);
         if (InjectedFrames.empty()) {
@@ -326,7 +322,6 @@ struct Platform::ImplState {
         return Queued;
     }
 
-    // Merges keyboard, mouse and gamepad keys into the frame and records which keys changed since the last frame.
     void FinishFrame(InputFrame& Frame) {
         for (usize Word = 0; Word < KeyBitWordCount; ++Word) {
             CurrentKeysDownMask[Word] = KeyboardMouseKeysDownMask[Word] | GamepadKeysDownMask[Word];
@@ -340,7 +335,6 @@ struct Platform::ImplState {
 
 #if !defined(PLANA_HEADLESS_ONLY)
     SDL_Window* SdlWindow = nullptr;
-    // The open-file dialog's filter, which SDL reads until the dialog answers.
     SDL_DialogFileFilter OpenDialogFilter{};
     SDL_Gamepad* ActiveGamepad = nullptr;
     SDL_JoystickID ActiveGamepadId = 0;
@@ -385,7 +379,6 @@ struct Platform::ImplState {
         Height = PixelHeight > 0 ? static_cast<u32>(PixelHeight) : 0u;
     }
 
-    // Updates held keys, text-edit presses and the frame's key events from a key press or release.
     void RecordKeyEvent(const SDL_KeyboardEvent& Key, bool Down, InputFrame& Frame) {
         const KeyCode MappedKey = MapSdlScancodeToKeyCode(Key.scancode);
         if (Down && TextInputOn && IsTextEditKey(MappedKey)) {
@@ -405,7 +398,6 @@ struct Platform::ImplState {
         }
     }
 
-    // Updates held mouse buttons; the mouse stays captured outside the window while a main button is held.
     void RecordMouseButton(const SDL_MouseButtonEvent& Event, bool Down, InputFrame& Frame) {
         const KeyCode Button = MapSdlMouseButtonToKeyCode(Event.button);
         if (Button != KeyCode::Count) {
@@ -419,7 +411,6 @@ struct Platform::ImplState {
         (void)SDL_CaptureMouse(IsHeld(KeyCode::MouseLeft) || IsHeld(KeyCode::MouseRight));
     }
 
-    // Reads the active gamepad's buttons into the held gamepad keys and its sticks and triggers into the frame.
     void ReadGamepad(InputFrame& Frame) {
         std::array<u64, KeyBitWordCount> GamepadKeysMask{};
         const auto MapGamepadKey = [&](SDL_GamepadButton SdlButton, KeyCode Key) {
@@ -606,7 +597,6 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
 
 #if !defined(PLANA_HEADLESS_ONLY)
     if (Impl->Config.Mode == PlatformMode::Window && Impl->SdlWindow != nullptr) {
-        // A key or button released while the window is minimized or unfocused never arrives, so let go of all.
         const auto ReleaseHeldInput = [this] {
             Impl->KeyboardMouseKeysDownMask = {};
             Impl->GamepadKeysDownMask = {};
@@ -733,7 +723,6 @@ bool Platform::ConsumeScreenshotKeyPress() noexcept {
 #if !defined(PLANA_HEADLESS_ONLY)
 namespace {
 
-// Owned by SDL between SDL_SetClipboardData and its cleanup callback.
 struct ClipboardImage {
     std::vector<u8> Bmp;
     std::vector<u8> Png;
@@ -760,7 +749,7 @@ void SDLCALL ReleaseClipboardImage(void* UserData) {
     delete static_cast<ClipboardImage*>(UserData);
 }
 
-}  // namespace
+}
 #endif
 
 core::Result<void> Platform::CopyImageToClipboard(
@@ -788,8 +777,6 @@ core::Result<void> Platform::CopyImageToClipboard(
         );
     }
     Image->Png.assign(Png.begin(), Png.end());
-    // SDL on Windows turns image/bmp into CF_DIB (what Paint, chat apps and browsers paste); other video drivers
-    // also offer image/png.
     std::array<const char*, 2> MimeTypes{"image/bmp", "image/png"};
     const size_t MimeCount = Image->Png.empty() ? 1U : 2U;
     ClipboardImage* Owned = Image.release();
@@ -827,12 +814,12 @@ std::vector<u8> EncodeBmpRgb24(u32 Width, u32 Height, std::span<const u8> Rgba8)
     PutU32(10, FileHeaderBytes + InfoHeaderBytes);
     PutU32(14, InfoHeaderBytes);
     PutU32(18, Width);
-    PutU32(22, Height);  // positive height = bottom-up rows
-    PutU16(26, 1);  // planes
-    PutU16(28, 24);  // bits per pixel
-    PutU32(30, 0);  // BI_RGB
+    PutU32(22, Height);
+    PutU16(26, 1);
+    PutU16(28, 24);
+    PutU32(30, 0);
     PutU32(34, PixelBytes);
-    PutU32(38, 2835);  // 72 DPI
+    PutU32(38, 2835);
     PutU32(42, 2835);
 
     for (u32 Row = 0; Row < Height; ++Row) {
@@ -840,9 +827,9 @@ std::vector<u8> EncodeBmpRgb24(u32 Width, u32 Height, std::span<const u8> Rgba8)
         usize Destination = FileHeaderBytes + InfoHeaderBytes + (static_cast<usize>(Row) * RowBytes);
         for (u32 Column = 0; Column < Width; ++Column) {
             const usize Source = SourceRow + (static_cast<usize>(Column) * 4ULL);
-            Out[Destination++] = Rgba8[Source + 2];  // B
-            Out[Destination++] = Rgba8[Source + 1];  // G
-            Out[Destination++] = Rgba8[Source + 0];  // R
+            Out[Destination++] = Rgba8[Source + 2];
+            Out[Destination++] = Rgba8[Source + 1];
+            Out[Destination++] = Rgba8[Source + 0];
         }
     }
     return Out;
@@ -932,7 +919,6 @@ WindowSafeArea Platform::GetWindowSafeArea() const noexcept {
         if (!SDL_GetWindowSafeArea(Impl->SdlWindow, &Safe)) {
             return WindowSafeArea{};
         }
-        // SDL answers in window coordinates; the UI works in pixels.
         const f32 Density = SDL_GetWindowPixelDensity(Impl->SdlWindow);
         const auto ToPixels = [Density](i32 Value) {
             return static_cast<u32>(std::max(0.0f, std::round(static_cast<f32>(Value) * Density)));
@@ -1018,7 +1004,7 @@ bool Platform::ShowOpenFileDialog(std::string_view FilterName, std::string_view 
     }
     Impl->OpenDialogFilterName = FilterName;
     Impl->OpenDialogExtensions = Extensions;
-    const auto OnPicked = [](void* UserData, const char* const* Files, i32 /*Filter*/) {
+    const auto OnPicked = [](void* UserData, const char* const* Files, i32) {
         if (Files == nullptr) {
             PLANA_LOG_WARN("The open-file dialog failed: {}", SDL_GetError());
             return;
@@ -1115,4 +1101,4 @@ core::Json Platform::Inspect() const {
     };
 }
 
-}  // namespace plana::platform
+}

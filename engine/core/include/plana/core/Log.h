@@ -48,16 +48,11 @@ enum class LogCategory : u8 {
 
 inline constexpr usize LogCategoryCount = static_cast<usize>(LogCategory::Count);
 
-// What this thread is running when a line is logged. world::SystemScheduler sets it around every system, so a
-// line logged from inside a system says which system and which simulation tick it came from.
 struct LogContext {
-    // "<module>.<system>" while a scheduled system runs on this thread; empty otherwise.
     std::string_view SystemName;
     u64 SimTick = 0;
 };
 
-// Sets this thread's LogContext for its lifetime and restores the previous one when it ends. SystemName must outlive
-// the scope.
 class LogContextScope {
 public:
     LogContextScope(std::string_view SystemName, u64 SimTick) noexcept;
@@ -72,7 +67,6 @@ private:
     LogContext Previous{};
 };
 
-// This thread's current LogContext (empty SystemName outside a scheduled system).
 [[nodiscard]] LogContext GetLogContext() noexcept;
 
 struct LogRecord {
@@ -82,7 +76,6 @@ struct LogRecord {
     std::source_location Location;
     u64 TimestampNs = 0;
     u64 ThreadHash = 0;
-    // The logging thread's LogContext when the line was logged.
     LogContext Context{};
 };
 
@@ -127,10 +120,8 @@ void LogFormatted(
     Logger::Log(Level, Category, Formatted, Location);
 }
 
-}  // namespace plana::core
+}
 
-// Logs under the category of the module the calling file is built in: every engine and tool target defines
-// PLANA_LOG_CATEGORY (the first line of each engine/ and tools/ folder's CMakeLists.txt), so a call never names one.
 #define PLANA_LOG_IN_CATEGORY(Level, Category, Format, ...) \
     ::plana::core::LogFormatted( \
         ::plana::core::LogLevel::Level, \

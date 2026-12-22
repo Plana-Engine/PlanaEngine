@@ -30,7 +30,7 @@ bool ReadWholeFile(const std::filesystem::path& Path, std::string& OutContent) {
     return true;
 }
 
-}  // namespace
+}
 
 struct WatchedSlot {
     std::string LogicalPath;
@@ -128,7 +128,6 @@ std::vector<WatchedFileEvent> FileWatcher::PollChanges(bool ForceContentRead) {
             continue;
         }
 
-        // Ignore zero-byte transient truncation while external editors save non-atomic files.
         if (CurrentSize == 0 && Slot.LastFileSize > 0) {
             continue;
         }
@@ -189,4 +188,4 @@ core::Json FileWatcher::Inspect() const {
     };
 }
 
-}  // namespace plana::platform
+}

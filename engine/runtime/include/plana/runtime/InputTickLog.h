@@ -1,10 +1,5 @@
 #pragma once
 
-// Per-tick input of a play session for input replay (agent replay_save / replay_play): what every fixed tick's
-// systems read from input (the resolved actions, axes, move vector and look delta) and the game time it advanced.
-// Consecutive ticks with the same input and time are stored once with a count, in memory and in the file.
-// File format and replay rules: ARCHITECTURE 3.7 (Input Replay).
-
 #include <utility>
 #include <vector>
 
@@ -17,8 +12,6 @@
 
 namespace plana::runtime {
 
-// A stretch of game time an input was held: an action down, or "move" while the move vector is not zero. A pressed
-// action is an instant (StartSec == EndSec).
 struct InputActionSpan {
     core::StringId Action;
     f64 StartSec = 0.0;
@@ -42,12 +35,8 @@ public:
     }
 
     void ReadTick(u64 Index, platform::ResolvedInputActions& OutActions, f64& OutSimDeltaSec) const;
-    // Game time the first Ticks ticks advance.
     [[nodiscard]] f64 GetSimTimeSec(u64 Ticks) const noexcept;
-    // How many leading ticks advance SimTimeSec of game time; paused ticks right after that moment are not counted.
-    // Every tick when the log holds less time.
     [[nodiscard]] u64 CountTicksForSimTime(f64 SimTimeSec) const noexcept;
-    // When each action was held or pressed, in game time, in the order the stretches start.
     [[nodiscard]] std::vector<InputActionSpan> ListActionSpans() const;
 
     [[nodiscard]] core::Json ToJson(f64 DefaultSimDeltaSec) const;
@@ -86,4 +75,4 @@ private:
     std::vector<std::pair<core::StringId, f32>> PendingAxes;
 };
 
-}  // namespace plana::runtime
+}

@@ -30,4 +30,4 @@ struct GameResourceSlot {
     std::function<core::Result<GameResourceSetter>(const core::Json&, core::FieldFilter)> Read;
 };
 
-}  // namespace plana::world
+}

@@ -15,9 +15,6 @@ public:
 
 #if defined(PLANA_ENABLE_TRACY)
 
-// Static zone source location. Layout-compatible with Tracy's `___tracy_source_location_data`
-// (verified by static_asserts in Profiler.cpp) so scopes register once instead of allocating a
-// dynamic source location on every entry. Instances must have static storage duration.
 struct ProfileSourceLocation {
     const char* Name;
     const char* Function;
@@ -29,7 +26,6 @@ struct ProfileSourceLocation {
 class ProfileScopeGuard {
 public:
     explicit ProfileScopeGuard(const ProfileSourceLocation& Location) noexcept;
-    // A zone named at run time (a system's name): Tracy copies the name, so it costs an allocation per entry.
     ProfileScopeGuard(std::string_view Name, const char* Function, const char* File, u32 Line) noexcept;
     ~ProfileScopeGuard() noexcept;
 
@@ -82,4 +78,4 @@ private:
 
 #endif
 
-}  // namespace plana::core
+}

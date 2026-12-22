@@ -68,7 +68,6 @@ struct BufferSlot {
 struct TextureSlot {
     VkImage Image = VK_NULL_HANDLE;
     VkImageView View = VK_NULL_HANDLE;
-    // Depth-only view used for sampling combined depth/stencil images (VK_NULL_HANDLE otherwise).
     VkImageView DepthOnlySampleView = VK_NULL_HANDLE;
     std::vector<SubresourceImageView> SubViews;
     VmaAllocation Allocation = VK_NULL_HANDLE;
@@ -411,8 +410,6 @@ struct Device::ImplState : DeviceImplState {};
 [[nodiscard]] VkBufferUsageFlags ToVkBufferUsage(BufferUsage Usage) noexcept;
 [[nodiscard]] VkImageUsageFlags ToVkImageUsage(TextureUsage Usage) noexcept;
 
-// Device::CreateBuffer with Vulkan usage flags of its own (acceleration structure storage, which RHI users never ask
-// for).
 [[nodiscard]] BufferHandle CreateBufferWithUsage(
     DeviceImplState& State,
     const BufferDescription& Description,
@@ -425,4 +422,4 @@ void DestroySwapchainResources(DeviceImplState& State);
 void DestroyDeferredEntryNow(DeviceImplState& State, DeferredDeletionEntry& Entry);
 u32 FlushDeferredGarbage(DeviceImplState& State, u64 CompletedTimelineValue, bool ForceAll);
 
-}  // namespace plana::rhi
+}

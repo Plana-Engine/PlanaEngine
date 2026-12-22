@@ -2,10 +2,6 @@
 
 #include "plana/core/Types.h"
 
-// Bit and slot constants shared between the C++ renderer and the Slang shaders. The Slang side
-// declares the same names (`PbrCommon.slang`, `PbrLit.slang`, `CullInstances.slang`); the
-// `[render][guardrails]` test parses those files and fails when a name or value differs, so add or
-// change a constant in both places.
 namespace plana::render::interop {
 
 inline constexpr u32 InstanceFlagCastShadow = 1u;
@@ -34,11 +30,8 @@ inline constexpr u32 MaterialFlagDoubleSided = 2u;
 inline constexpr u32 MaterialFlagAlphaBlend = 4u;
 inline constexpr u32 MaterialFlagWorldGrid = 8u;
 
-// Checker squares along one texture repeat of the built-in checker texture.
 inline constexpr u32 CheckerSquaresPerUv = 8u;
 
-// World-space patterns (the world grid, a surface material's WrappedWorldPosition) repeat every this many meters: the
-// shaders get world positions wrapped to it, which fp32 holds exactly however far the camera is from the origin.
 inline constexpr u32 WorldPatternPeriodM = 1024u;
 static_assert(WorldPatternPeriodM % CheckerSquaresPerUv == 0u, "the world grid's checker tile must divide the period");
 
@@ -99,4 +92,4 @@ inline constexpr u32 GiMaxVolumes = 8u;
 inline constexpr u32 GiMaxProbes = 16384u;
 inline constexpr u32 GiMaxProbesPerAxis = 64u;
 
-}  // namespace plana::render::interop
+}

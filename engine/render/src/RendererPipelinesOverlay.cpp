@@ -37,7 +37,7 @@ namespace {
     };
 }
 
-}  // namespace
+}
 
 std::vector<ShaderRecipe> OverlayShaderRecipes() {
     return {
@@ -154,4 +154,4 @@ std::vector<PipelineRecipe> OverlayPipelineRecipes() {
     return Out;
 }
 
-}  // namespace plana::render::pipeline_recipes
+}

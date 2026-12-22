@@ -72,7 +72,7 @@ void ReadAppend(core::JsonObjectReader& Reader, u32 JointCount, MmdAppendDescrip
     Reader.Read("local", Out.Local);
 }
 
-}  // namespace
+}
 
 std::string MmdRigToJsonText(const MmdRigData& Rig) {
     core::Json Root = core::Json::MakeObject();
@@ -141,4 +141,4 @@ core::Result<MmdRigData> MmdRigFromJsonText(std::string_view Text, u32 JointCoun
     return Rig;
 }
 
-}  // namespace plana::asset
+}

@@ -1,5 +1,3 @@
-// The one way the world's tuning resources change while the engine runs.
-
 #include <format>
 
 #include "RuntimeImpl.h"
@@ -32,4 +30,4 @@ core::Result<void> Runtime::ReplaceTuning(std::string_view Domain, const core::J
     return {};
 }
 
-}  // namespace plana::runtime
+}

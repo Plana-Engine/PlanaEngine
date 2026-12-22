@@ -116,7 +116,7 @@ namespace {
     return Description;
 }
 
-}  // namespace
+}
 
 std::vector<ShaderRecipe> SurfacesShaderRecipes() {
     return {
@@ -291,4 +291,4 @@ std::vector<PipelineRecipe> SurfacesPipelineRecipes() {
     return Out;
 }
 
-}  // namespace plana::render::pipeline_recipes
+}

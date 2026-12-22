@@ -174,7 +174,7 @@ void AddSecondSurfaceFields(core::TypeBuilder<SurfaceMaterialsTuningParams>& Bui
         .AtLeast(0.01);
 }
 
-}  // namespace
+}
 
 const core::TypeDescriptor& SurfaceMaterialsTuningParams::DescribeType() {
     static const core::TypeDescriptor Descriptor = [] {
@@ -188,4 +188,4 @@ const core::TypeDescriptor& SurfaceMaterialsTuningParams::DescribeType() {
     return Descriptor;
 }
 
-}  // namespace plana::physics
+}

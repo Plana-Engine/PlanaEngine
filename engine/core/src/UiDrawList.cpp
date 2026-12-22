@@ -34,7 +34,7 @@ private:
     bool Identity;
 };
 
-}  // namespace
+}
 
 Vec2 UiDrawTransform::Apply(Vec2 Point) const noexcept {
     return VertexPlacer(*this).Apply(Point);
@@ -216,4 +216,4 @@ void UiDrawList::AddSdfText(const UiSdfTextDrawOptions& Options) {
     );
 }
 
-}  // namespace plana::core
+}

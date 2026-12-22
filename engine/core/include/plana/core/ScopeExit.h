@@ -23,4 +23,4 @@ private:
     Callable OnExit;
 };
 
-}  // namespace plana::core
+}

@@ -1,5 +1,3 @@
-// Input latching between rendered frames and fixed simulation ticks (Runtime::Impl::InputLatch).
-
 #include "RuntimeImpl.h"
 #include "plana/runtime/Runtime.h"
 
@@ -28,4 +26,4 @@ core::Vec2 Runtime::Impl::InputLatch::ConsumeInto(platform::InputFrame& TickInpu
     return ConsumedRigLook;
 }
 
-}  // namespace plana::runtime
+}

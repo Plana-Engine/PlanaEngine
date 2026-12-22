@@ -13,7 +13,6 @@
 #pragma GCC diagnostic ignored "-Wmissing-field-initializers"
 #endif
 
-// Jolt.h MUST always precede all other Jolt headers.
 // clang-format off
 #include <Jolt/Jolt.h>
 // clang-format on

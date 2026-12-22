@@ -17,4 +17,4 @@ struct AnimationTuningParams {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-}  // namespace plana::anim
+}

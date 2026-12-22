@@ -126,7 +126,7 @@ void StepFirstPersonCameras(CameraRigStepWorld& TargetWorld, const PlayerInputs&
     TargetWorld.Each<world::TransformComponent, world::CameraComponent, FirstPersonCameraComponent>(
         [&](world::EntityId CameraEntity,
             world::TransformComponent CameraTransform,
-            const world::CameraComponent& /*Camera*/,
+            const world::CameraComponent&,
             const FirstPersonCameraComponent& Rig) {
             auto* const Look = TargetWorld.TryGet<FirstPersonCameraRuntimeComponent>(CameraEntity);
             if (!Rig.Enabled || Look == nullptr) {
@@ -173,7 +173,7 @@ void StepFixedAngleCameras(CameraRigStepWorld& TargetWorld) {
     TargetWorld.Each<world::TransformComponent, world::CameraComponent, FixedAngleCameraComponent>(
         [&](world::EntityId CameraEntity,
             world::TransformComponent CameraTransform,
-            const world::CameraComponent& /*Camera*/,
+            const world::CameraComponent&,
             const FixedAngleCameraComponent& Rig) {
             if (!Rig.Enabled) {
                 return;
@@ -194,7 +194,7 @@ void StepFixedAngleCameras(CameraRigStepWorld& TargetWorld) {
     );
 }
 
-}  // namespace
+}
 
 const core::TypeDescriptor& ThirdPersonCameraComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
@@ -356,7 +356,7 @@ void StepCameraRigs(CameraRigStepWorld TargetWorld) {
     TargetWorld.Each<world::TransformComponent, world::CameraComponent, ThirdPersonCameraComponent>(
         [&](world::EntityId CameraEntity,
             world::TransformComponent CameraTransform,
-            const world::CameraComponent& /*Camera*/,
+            const world::CameraComponent&,
             const ThirdPersonCameraComponent& Rig) {
             auto* const RigRunPtr = TargetWorld.TryGet<ThirdPersonCameraRuntimeComponent>(CameraEntity);
             if (!Rig.Enabled || RigRunPtr == nullptr) {
@@ -537,7 +537,7 @@ bool WantsMouseLock(const world::World& SourceWorld) {
 
 core::Json InspectCameraRigs(const world::World& SourceWorld) {
     u32 Following = 0;
-    const auto Count = [&](world::EntityId /*Camera*/, const auto& Rig) {
+    const auto Count = [&](world::EntityId, const auto& Rig) {
         Following += Rig.Enabled && FindFollowedEntity(SourceWorld, Rig).IsValid() ? 1u : 0u;
     };
     SourceWorld.Each<FirstPersonCameraComponent>(Count);
@@ -550,4 +550,4 @@ core::Json InspectCameraRigs(const world::World& SourceWorld) {
     };
 }
 
-}  // namespace plana::gameplay
+}

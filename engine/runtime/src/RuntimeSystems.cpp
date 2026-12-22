@@ -1,6 +1,3 @@
-// Engine systems registered on the SystemScheduler (AGENTS.md rule `scheduled-systems`): every module's register
-// function, then the stage table that orders them.
-
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -51,7 +48,6 @@ namespace plana::runtime {
 
 namespace {
 
-// The order the engine systems run in each tick.
 [[nodiscard]] std::vector<std::string> EngineSystemOrder() {
     std::vector<std::string> EngineOrder = {
         "audio.update",
@@ -107,7 +103,7 @@ namespace {
     return EngineOrder;
 }
 
-}  // namespace
+}
 
 core::Result<void> Runtime::RegisterEngineSystems() {
     (void)Self->Systems.RemoveSystemsWithPrefix("");
@@ -174,4 +170,4 @@ core::Result<void> Runtime::RegisterEngineSystems() {
     return {};
 }
 
-}  // namespace plana::runtime
+}

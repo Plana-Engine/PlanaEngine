@@ -8,17 +8,17 @@ struct PbrPushConstants {
     uint InstanceBufferBindless;
     uint ExplicitInstanceIndex;
     uint UseExplicitInstance;
-    uint PassFlags; // PassFlag* bits
+    uint PassFlags;
     float PassAlphaScale;
     uint Reserved0;
     uint Reserved1;
 };
 
-static const uint PassFlagSeeThrough = 1u;      // Toon see-through blend (facing fade)
-static const uint PassFlagNoSceneDepth = 2u;     // prepass depth is bound as an attachment
-static const uint PassFlagNoScreenSpaceTextures = 4u; // transparent draws: screen textures hold the opaque behind
-static const uint PassFlagWireframe = 8u;         // Wireframe visualization mode: line-raster overlay draw
-static const uint PassFlagApplyFog = 16u;         // drawn after the fog apply pass: fog the surface at its depth
+static const uint PassFlagSeeThrough = 1u;
+static const uint PassFlagNoSceneDepth = 2u;
+static const uint PassFlagNoScreenSpaceTextures = 4u;
+static const uint PassFlagWireframe = 8u;
+static const uint PassFlagApplyFog = 16u;
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuSceneGlobals> SceneGlobalsBuffers[];
@@ -188,8 +188,6 @@ PbrVertexOutput EvaluatePbrVertex(PbrVertexInput Input, uint VertexId, uint Inst
     float2 Uv1 = Input.Uv0;
     float3 OutlineLocalN = BaseNormal;
     if ((Instance.Flags & InstanceFlagHasExtra) != 0u && Globals.ExtraVertexBufferBindless != 0xFFFFFFFFu) {
-        // Slang SV_VertexID is 0-based relative to BaseVertex; Instance.ExtraVertexBase already
-        // includes Submesh.BaseVertex.
         uint LocalVertexIndex = VertexId;
         GpuExtraVertex Extra =
             ExtraVertexBuffers[NonUniformResourceIndex(Globals.ExtraVertexBufferBindless)]
@@ -230,7 +228,7 @@ PbrVertexOutput EvaluatePbrVertex(PbrVertexInput Input, uint VertexId, uint Inst
         float OutlineViewDepth = max(-mul(Globals.CameraRelativeView, CameraRelativePosition).z, 0.01);
         float PixelWorld =
             2.0 * SceneViewHalfExtentAt(Globals, OutlineViewDepth).y / max(Globals.ViewportSizeAndInverse.y, 1.0);
-        float WidthScale = max(Material.ToonParams.x, 0.0);
+        float WidthScale = max(Material.GetOutlineWidthScale(), 0.0);
         if ((Instance.Flags & InstanceFlagColor0) != 0u) {
             WidthScale *= VColor.a;
         }
@@ -259,21 +257,21 @@ PbrVertexOutput EvaluatePbrVertex(PbrVertexInput Input, uint VertexId, uint Inst
 
 float3 PartRoleDebugColor(uint Role) {
     if (Role == PartRoleFace) {
-        return float3(1.0, 0.75, 0.6); // peach
+        return float3(1.0, 0.75, 0.6);
     } else if (Role == PartRoleSkin) {
-        return float3(1.0, 0.4, 0.3); // coral
+        return float3(1.0, 0.4, 0.3);
     } else if (Role == PartRoleHair) {
-        return float3(0.6, 0.3, 1.0); // purple
+        return float3(0.6, 0.3, 1.0);
     } else if (Role == PartRoleEye) {
-        return float3(0.1, 0.9, 1.0); // cyan
+        return float3(0.1, 0.9, 1.0);
     } else if (Role == PartRoleBrow) {
-        return float3(1.0, 0.9, 0.1); // yellow
+        return float3(1.0, 0.9, 0.1);
     } else if (Role == PartRoleCloth) {
-        return float3(0.2, 0.8, 0.3); // green
+        return float3(0.2, 0.8, 0.3);
     } else if (Role == PartRoleMetal) {
-        return float3(0.2, 0.35, 1.0); // blue
+        return float3(0.2, 0.35, 1.0);
     }
-    return float3(0.5, 0.5, 0.5); // None: gray
+    return float3(0.5, 0.5, 0.5);
 }
 
 float3 ShadingModelVisualizationColor(uint Model) {
@@ -357,7 +355,6 @@ float4 SampleScreenReflection(GpuSceneGlobals Globals, float2 FragmentCoordinate
     return float4(max(Reflection.rgb, float3(0.0, 0.0, 0.0)), saturate(Reflection.a));
 }
 
-// Specular occlusion from diffuse AO (Lagarde & de Rousiers 2014, "Moving Frostbite to PBR"); 1 when Ao == 1.
 float ComputeSpecularOcclusion(float NdotV, float Ao, float Roughness) {
     return saturate(pow(NdotV + Ao, exp2(-16.0 * Roughness - 1.0)) - 1.0 + Ao);
 }
@@ -474,8 +471,6 @@ float3 DecodeNormalMap(float4 Texel) {
     return float3(Xy, sqrt(saturate(1.0 - dot(Xy, Xy))));
 }
 
-// Shading normal: the material's normal map in the surface frame, with the tiling detail normal map (Lit PBR
-// backgrounds) reoriented onto it (Barre-Brisebois & Hill 2012, "Blending in Detail").
 float3 SampleShadingNormal(GpuMaterialData Material, SurfaceFrame Frame, float2 Uv) {
     float3 NormalMapSample =
         DecodeNormalMap(BindlessTextures[NonUniformResourceIndex(Material.NormalBindlessIndex)].Sample(Uv));
@@ -493,7 +488,7 @@ float3 SampleShadingNormal(GpuMaterialData Material, SurfaceFrame Frame, float2 
 
 float SampleRoughness(GpuMaterialData Material, float2 Uv) {
     float OrmRoughness = BindlessTextures[NonUniformResourceIndex(Material.OrmBindlessIndex)].Sample(Uv).g;
-    return clamp(OrmRoughness * Material.PbrFactors.y, 0.045, 1.0);
+    return clamp(OrmRoughness * Material.GetRoughnessFactor(), 0.045, 1.0);
 }
 
 uint ResolveShadingModel(GpuInstanceData Instance, GpuMaterialData Material) {
@@ -532,9 +527,9 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
 
     float3 OrmSample =
         BindlessTextures[NonUniformResourceIndex(Material.OrmBindlessIndex)].Sample(Input.Uv0).rgb;
-    float Ao = lerp(1.0, OrmSample.r, saturate(Material.PbrFactors.z));
+    float Ao = lerp(1.0, OrmSample.r, saturate(Material.GetOcclusionStrength()));
     float Roughness = SampleRoughness(Material, Input.Uv0);
-    float Metallic = saturate(OrmSample.b * Material.PbrFactors.x);
+    float Metallic = saturate(OrmSample.b * Material.GetMetallicFactor());
 
     float3 Emissive =
         BindlessTextures[NonUniformResourceIndex(Material.EmissiveBindlessIndex)].Sample(Input.Uv0).rgb *
@@ -570,7 +565,7 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
     Roughness = clamp(EvaluationOutput.Roughness, 0.045, 1.0);
     Ao = saturate(EvaluationOutput.Ao);
 
-    if ((Material.MaterialFlags & MaterialFlagAlphaMask) != 0u && BaseColor.a < Material.PbrFactors.w) {
+    if ((Material.MaterialFlags & MaterialFlagAlphaMask) != 0u && BaseColor.a < Material.GetAlphaCutoff()) {
         discard;
     }
 
@@ -640,9 +635,6 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
         Surface.KeyRadiance = SunRadiance;
         uint KeyLightIndex = 0xFFFFFFFFu;
         float Shadow = 1.0;
-        // Characters skip occluders within SelfShadowSkipM toward the key light, so the chin, bangs and arms do not
-        // cast blocky shadow-map shadows onto the character itself (ramp / face SDF own that shading), while walls
-        // and props farther away still shadow it (Wuthering Waves, Unreal Fest 2025).
         const float SelfShadowSkipM = Globals.ToonIndirectRangeAndSelfShadow.z;
         if (Globals.LocalLightCount > 0u && Globals.ToonKeyLightIndex < Globals.LocalLightCount) {
             KeyLightIndex = Globals.ToonKeyLightIndex;
@@ -657,7 +649,7 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
             Surface.KeyRadiance = KeyRadiance;
             float KeySkipM = min(SelfShadowSkipM, 0.5 * length(ToKey));
             Shadow = EvaluateLocalShadow(Globals, KeyLight, Input.CameraRelativePosition + Surface.L * KeySkipM, GeomN);
-            Surface.ContactShadow = 1.0; // contact shadows are traced toward the sun only
+            Surface.ContactShadow = 1.0;
         } else {
             Shadow = EvaluateDirectionalShadow(Globals, Input.CameraRelativePosition + L * SelfShadowSkipM, GeomN, L);
         }
@@ -687,8 +679,8 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
         Surface.F90 = F90;
         Surface.Roughness = Roughness;
         Surface.EnergyCompensation = ComputeEnergyCompensation(F0, EnvironmentBrdf);
-        Surface.ClearcoatFactor = Material.ClearcoatParams.x;
-        Surface.ClearcoatRoughness = Material.ClearcoatParams.y;
+        Surface.ClearcoatFactor = Material.GetClearcoatFactor();
+        Surface.ClearcoatRoughness = Material.GetClearcoatRoughness();
         Surface.ClearcoatN = GeomN;
         Surface.ClearcoatNdotV = max(dot(GeomN, V), 1e-4);
 
@@ -712,9 +704,6 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
         float HorizonOcclusion = saturate(1.0 + dot(R, GeomN));
         HorizonOcclusion *= HorizonOcclusion;
 
-        // Single-scattered specular (FssEss) plus the multiple-scattered share (Fms * Ems), which is spread almost
-        // evenly over the hemisphere and so lit by the irradiance; the diffuse lobe gets what both leave
-        // (Fdez-Aguera 2019).
         float3 SpecularWeight = FAmbient * EnvironmentBrdf.x + F90 * EnvironmentBrdf.y;
         float Ems = 1.0 - (EnvironmentBrdf.x + EnvironmentBrdf.y);
         float3 FresnelAverage = F0 + (1.0 - F0) / 21.0;
@@ -779,7 +768,7 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
         FinalHdr = float3(ScreenOcclusion.x, ScreenOcclusion.y, 0.0);
     } else if (Mode == VisualizationModeToonRamp || Mode == VisualizationModeToonShadow ||
                Mode == VisualizationModeToonFaceSdf) {
-        FinalHdr = ToonDebugColor; // black on non-Toon surfaces
+        FinalHdr = ToonDebugColor;
     } else if (Mode == VisualizationModePartRole) {
         FinalHdr =
             (ShadingModel == ShadingModelToon) ? PartRoleDebugColor(Material.PartRole) : float3(0.05, 0.05, 0.05);
@@ -883,7 +872,7 @@ void FragmentMainDepthOnly(PbrVertexOutput Input) {
         float Alpha =
             BindlessTextures[NonUniformResourceIndex(Material.AlbedoBindlessIndex)].Sample(Input.Uv0).a *
             Material.BaseColorFactor.a * Input.VertexColor.a;
-        if (Alpha < Material.PbrFactors.w) {
+        if (Alpha < Material.GetAlphaCutoff()) {
             discard;
         }
     }
@@ -901,7 +890,7 @@ float4 FragmentMainNormalRoughness(PbrVertexOutput Input, bool IsFrontFace : SV_
         float Alpha =
             BindlessTextures[NonUniformResourceIndex(Material.AlbedoBindlessIndex)].Sample(Input.Uv0).a *
             Material.BaseColorFactor.a * Input.VertexColor.a;
-        if (Alpha < Material.PbrFactors.w) {
+        if (Alpha < Material.GetAlphaCutoff()) {
             discard;
         }
     }
@@ -911,8 +900,8 @@ float4 FragmentMainNormalRoughness(PbrVertexOutput Input, bool IsFrontFace : SV_
     if (ShadingModel == ShadingModelToon || ShadingModel == ShadingModelUnlit) {
         return float4(N, 1.0);
     }
-    if (Material.ClearcoatParams.x > 0.0) {
-        return float4(Frame.GeomN, Material.ClearcoatParams.y);
+    if (Material.GetClearcoatFactor() > 0.0) {
+        return float4(Frame.GeomN, Material.GetClearcoatRoughness());
     }
     float Roughness = SampleRoughness(Material, Input.Uv0);
     float3 PositionDx = ddx(Input.CameraRelativePosition);
@@ -937,7 +926,7 @@ PbrFragmentOutput OutlineFragmentMain(PbrVertexOutput Input) {
     float4 AlbedoSample =
         BindlessTextures[NonUniformResourceIndex(Material.AlbedoBindlessIndex)].Sample(Input.Uv0);
     float4 BaseColor = AlbedoSample * Material.BaseColorFactor * float4(Input.VertexColor.rgb, 1.0);
-    if ((Material.MaterialFlags & MaterialFlagAlphaMask) != 0u && BaseColor.a < Material.PbrFactors.w) {
+    if ((Material.MaterialFlags & MaterialFlagAlphaMask) != 0u && BaseColor.a < Material.GetAlphaCutoff()) {
         discard;
     }
     if (Material.ToonControlBindlessIndex != 0xFFFFFFFFu) {

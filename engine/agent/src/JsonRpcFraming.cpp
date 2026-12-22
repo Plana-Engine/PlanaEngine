@@ -35,7 +35,7 @@ namespace {
 constexpr std::string_view ContentLengthName = "content-length:";
 constexpr std::string_view ContentTypeName = "content-type:";
 
-}  // namespace
+}
 
 bool IsJsonRpcFramingHeader(std::string_view Line) noexcept {
     return StartsWithIgnoringCase(Line, ContentLengthName) || StartsWithIgnoringCase(Line, ContentTypeName);
@@ -111,4 +111,4 @@ bool ExtractJsonRpcMessage(std::string& Buffer, std::string& OutPayload, bool& O
     return !OutPayload.empty();
 }
 
-}  // namespace plana::agent
+}

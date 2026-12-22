@@ -240,7 +240,7 @@ void RunBehaviors(RunBehaviorsWorld& World) {
     );
 }
 
-}  // namespace
+}
 
 core::Result<void> AddBehaviorSystems(
     world::SystemScheduler& Systems,
@@ -257,4 +257,4 @@ core::Result<void> AddBehaviorSystems(
     );
 }
 
-}  // namespace plana::ai
+}

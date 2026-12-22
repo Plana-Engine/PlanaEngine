@@ -1,8 +1,3 @@
-// Physically based thin-lens Bokeh depth of field (single-pass scatter-as-gather on a golden-angle
-// spiral). Circle of confusion comes from focus distance, f-stop, and the focal length implied by
-// the camera FOV; near-field samples bleed over in-focus pixels while far-field samples are
-// clamped so sharp foreground silhouettes do not leak onto the blurred background.
-
 struct DofPushConstants {
     uint HdrTextureBindless;
     uint DepthTextureBindless;
@@ -10,7 +5,7 @@ struct DofPushConstants {
     float NearPlane;
     float FarPlane;
     float FocusDistance;
-    float CocPixelScale; // CocDiameterPixels(D) = CocPixelScale * |FocusDistance - D| / D
+    float CocPixelScale;
     float MaxCocRadiusPixels;
     float RadiusStepScale;
     float Reserved0;

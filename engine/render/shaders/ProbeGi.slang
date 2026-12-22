@@ -1,15 +1,3 @@
-// Realtime probe GI: shared probe layout, octahedral maps and the irradiance lookup of shaded surfaces.
-//
-// Textually included after PbrCommon is imported and SceneGlobalsBuffers is declared. A GI volume is a box of probes
-// (GpuGiVolume, smallest boxes first). Each probe keeps three things, indexed by its probe index:
-// - its irradiance (E / Pi, the same units as the IBL irradiance cube times IblIntensity) as a GiIrradianceTexels^2
-//   octahedral map of float4 texels;
-// - the distance to what it sees as a GiDistanceTexels^2 octahedral map of (mean, mean^2) float2 texels, which keeps
-//   light from leaking through walls (Chebyshev visibility test);
-// - its state float4: xyz = offset from its grid position (moved out of walls), w = 1 once it has been traced.
-// ProbeGiTrace.slang traces the rays, ProbeGiUpdate.slang blends them into the maps. Method: Majercik et al. 2019,
-// "Dynamic Diffuse Global Illumination with Ray-Traced Irradiance Fields".
-
 static const uint GiRayGroupSize = 32u;
 static const uint GiMaxRaysPerProbe = 256u;
 static const uint GiIrradianceTexels = 8u;
@@ -226,17 +214,17 @@ float3 SampleGiIrradiance(GpuSceneGlobals Globals, float3 P, float3 N, float3 V,
 
 struct GiPushConstants {
     uint GlobalsBufferBindless;
-    uint RayBufferBindless;      // float4 per ray: rgb = radiance, w = hit distance (negative = a back face)
-    uint InstanceBufferBindless; // GpuInstanceData; a hit's instance custom index is its instance index
-    uint VertexBufferBindless;   // vertex arena (48-byte static vertices) read as uint words
-    uint IndexBufferBindless;    // index arena (u32)
+    uint RayBufferBindless;
+    uint InstanceBufferBindless;
+    uint VertexBufferBindless;
+    uint IndexBufferBindless;
     uint TotalProbes;
-    uint FirstProbe;             // probes traced this frame: ProbeCount from FirstProbe on, wrapping at TotalProbes
+    uint FirstProbe;
     uint ProbeCount;
-    float4 RayRotation;          // quaternion xyzw turning this frame's ray directions
-    float HistoryWeight;         // share of a probe's old light an update keeps once it has history
-    float FastHistoryWeight;        // the most it keeps where the light changed a lot
-    uint RaysPerProbe;           // a multiple of GiRayGroupSize, at most GiMaxRaysPerProbe
+    float4 RayRotation;
+    float HistoryWeight;
+    float FastHistoryWeight;
+    uint RaysPerProbe;
     uint Reserved0;
 };
 

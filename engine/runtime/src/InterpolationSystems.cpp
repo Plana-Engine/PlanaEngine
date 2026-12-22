@@ -47,7 +47,7 @@ void RecordTickStartPoses(TickStartPoseWorld& World) {
     });
 }
 
-}  // namespace
+}
 
 core::Result<void> AddInterpolationSystems(world::SystemScheduler& Systems) {
     return Systems.AddSystem(
@@ -59,4 +59,4 @@ core::Result<void> AddInterpolationSystems(world::SystemScheduler& Systems) {
     );
 }
 
-}  // namespace plana::runtime
+}

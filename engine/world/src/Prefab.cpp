@@ -250,7 +250,7 @@ void ForEachEntityLink(const World& ComponentSource, JsonType& Components, Visit
             [&](std::string_view ComponentName,
                 std::string_view FieldKey,
                 const core::Uuid& Linked,
-                const core::Json& /*Slot*/) {
+                const core::Json&) {
                 if (LinkError.empty() && !LocalUuids.contains(Linked)) {
                     LinkError = std::format(
                         "{}: {}.{} names {}, which is not an entity of this prefab (a prefab links only its own "
@@ -290,7 +290,7 @@ void ForEachEntityLink(const World& ComponentSource, JsonType& Components, Visit
     return Sorted;
 }
 
-}  // namespace
+}
 
 core::Result<PrefabTemplate> ReadPrefabJson(
     const World& ComponentSource,
@@ -380,10 +380,7 @@ core::Json MakePrefabInstanceEntities(
         ForEachEntityLink(
             ComponentSource,
             Components,
-            [&](std::string_view /*ComponentName*/,
-                std::string_view /*FieldLabel*/,
-                const core::Uuid& Linked,
-                core::Json& Slot) {
+            [&](std::string_view, std::string_view, const core::Uuid& Linked, core::Json& Slot) {
                 Slot = MakePrefabInstanceUuid(InstanceRootUuid, Template, Linked).ToString();
             }
         );
@@ -500,7 +497,7 @@ void DespawnInReverse(World& Target, const std::vector<EntityId>& Created) {
     }
 }
 
-}  // namespace
+}
 
 core::Result<void> SpawnPrefabNow(World& Target, const PendingPrefabSpawn& Spawn) {
     core::Result<std::shared_ptr<const PrefabTemplate>> Found = Target.GetPrefabs().Get(Target, Spawn.Prefab);
@@ -686,4 +683,4 @@ EntityRef Commands::SpawnPrefab(const core::PrefabPath& Prefab, PrefabSpawnOptio
     );
     return EntityRef{.Id = RootUuid, .Entity = EntityId{}};
 }
-}  // namespace plana::world
+}

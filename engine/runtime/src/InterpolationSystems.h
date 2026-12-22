@@ -7,4 +7,4 @@ namespace plana::runtime {
 
 [[nodiscard]] core::Result<void> AddInterpolationSystems(world::SystemScheduler& Systems);
 
-}  // namespace plana::runtime
+}

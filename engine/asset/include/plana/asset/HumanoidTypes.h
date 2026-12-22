@@ -13,8 +13,6 @@
 
 namespace plana::asset {
 
-// Standard 55-bone Humanoid specification aligned 1:1 with VRM 1.0 (VRMC_vrm).
-// Coordinate convention: the engine axes (core::Axis: forward -Z, right +X, up +Y), feet at Y=0, T-Pose reference.
 enum class HumanoidBoneId : u8 {
     Hips = 0,
     Spine = 1,
@@ -149,8 +147,6 @@ enum class SpringBoneColliderShape : u8 {
     Capsule = 1,
 };
 
-// Bone-attached SpringBone collider (VRM 1.0 `VRMC_springBone` semantics). Offset / Tail are expressed in
-// the local space of the owning skeleton joint.
 struct SpringBoneColliderDescription {
     std::string JointName;
     i32 JointIndex = -1;
@@ -173,21 +169,12 @@ struct SpringBoneJointDescription {
     f32 GravityPower = 0.0f;
     core::Vec3 GravityDirection = -core::Axis::Up;
     f32 DragForce = 0.5f;
-    // Largest swing (radians) of the tail away from its animated rest direction; 0 = unlimited. Set from
-    // MMD joint rotation limits by the PMX converter (`extras.plana.maxAngle` on the VRMC_springBone joint).
     f32 MaxAngleRad = 0.0f;
-    // The joint cannot swing (an MMD joint with no rotation range, `extras.plana.rigid`): it stays fixed to its
-    // parent, so the previous swinging joint of the chain carries it and aims at the next swinging joint instead.
     bool Rigid = false;
     f32 PosePull = 0.0f;
-    // Joints of the neighboring strands at the same height (MMD's sideways skirt joints, `extras.plana.sideJoints`):
-    // the strands share their swing, so a leg lifts a panel of cloth instead of slipping between single strands.
     std::vector<std::string> SideJointNames;
 };
 
-// One linear chain of spring joints (root -> tip). Joint[i] swings toward Joint[i + 1]; the last joint
-// is only a tail unless EndTailLocalOffset is non-zero (VRM 0.x leaf bones / non-skinned VRM 1.0 tail
-// nodes), in which case it swings toward that virtual tail expressed in its own local space.
 struct SpringBoneSpringDescription {
     std::string Name;
     std::vector<SpringBoneJointDescription> Joints;
@@ -197,7 +184,6 @@ struct SpringBoneSpringDescription {
     core::Vec3 EndTailLocalOffset{0.0f, 0.0f, 0.0f};
 };
 
-// Normalized VRM 1.0 `VRMC_springBone` / VRM 0.x `secondaryAnimation` secondary physics description.
 struct SpringBoneSetDescription {
     std::vector<SpringBoneColliderDescription> Colliders;
     std::vector<SpringBoneColliderGroupDescription> ColliderGroups;
@@ -255,4 +241,4 @@ void PopulateDefaultHumanoidSockets(HumanoidAvatarData& Avatar);
     const SkeletonAssetData* OptionalSkeleton = nullptr
 );
 
-}  // namespace plana::asset
+}

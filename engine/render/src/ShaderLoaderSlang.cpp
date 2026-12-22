@@ -1,5 +1,3 @@
-// Development builds: the renderer's shaders are compiled from the Slang sources (ShaderLoader.h).
-
 #include <algorithm>
 #include <array>
 #include <filesystem>
@@ -22,8 +20,6 @@ namespace plana::render {
 
 namespace {
 
-// The Slang source folder: ConfiguredDirectory when it holds the sources, else the source tree's or the one staged
-// next to the executable.
 std::filesystem::path ResolveShaderDirectory(const std::string& ConfiguredDirectory) {
     std::error_code Ec;
     if (!ConfiguredDirectory.empty()) {
@@ -55,7 +51,7 @@ std::filesystem::path ResolveShaderDirectory(const std::string& ConfiguredDirect
     return {};
 }
 
-}  // namespace
+}
 
 struct ShaderLoader::ImplState {
     rhi::ShaderCompiler Compiler;
@@ -101,7 +97,6 @@ std::vector<u32> ShaderLoader::Load(const ShaderRecipe& Recipe, std::string& Out
         OutDiagnostics = std::move(Blob.Diagnostics);
         return {};
     }
-    // Shipping builds create the module with Recipe.EntryPoint, so the SPIR-V must use that name.
     if (Blob.Reflection.SpirvEntryPoint != Recipe.EntryPoint) {
         OutDiagnostics =
             std::format("SPIR-V entry point is '{}', not '{}'", Blob.Reflection.SpirvEntryPoint, Recipe.EntryPoint);
@@ -274,7 +269,7 @@ namespace {
     return Written;
 }
 
-}  // namespace
+}
 
 std::vector<u32> ShaderLoader::LoadCustomSurface(
     std::string_view CustomShaderPath,
@@ -360,4 +355,4 @@ core::Result<u32> CookShaders(std::string_view OutDirectory, const std::string& 
     return Written;
 }
 
-}  // namespace plana::render
+}

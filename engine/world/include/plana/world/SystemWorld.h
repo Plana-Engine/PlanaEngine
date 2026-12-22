@@ -103,7 +103,7 @@ public:
     explicit SystemWorld(World& InTarget) noexcept
         requires std::same_as<WriteKey, NoOwnerKey>
         : Target(&InTarget) {}
-    SystemWorld(World& InTarget, const WriteKey& /*Key*/) noexcept
+    SystemWorld(World& InTarget, const WriteKey&) noexcept
         requires(!std::same_as<WriteKey, NoOwnerKey>)
         : Target(&InTarget) {}
 
@@ -319,4 +319,4 @@ template <SchedulerStage StageType = SystemStage, typename ViewType, typename...
     };
 }
 
-}  // namespace plana::world
+}

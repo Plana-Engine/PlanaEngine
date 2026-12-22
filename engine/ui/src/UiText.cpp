@@ -1,6 +1,3 @@
-// Text: string tables (ui.text_resolve), shaping and glyph signed distance fields (UiTextService), and glyph placement
-// (ui.text_layout).
-
 #include "UiText.h"
 
 #include <ft2build.h>
@@ -85,10 +82,10 @@ bool ClosesLine(u32 CodePoint) {
         case ']':
         case '}':
         case '%':
-        case 0x2026u:  // …
-        case 0x3001u:  // 、
-        case 0x3002u:  // 。
-        case 0xFF09u:  // ）
+        case 0x2026u:
+        case 0x3001u:
+        case 0x3002u:
+        case 0xFF09u:
             return true;
         default:
             return false;
@@ -97,7 +94,6 @@ bool ClosesLine(u32 CodePoint) {
 
 struct LoadedFont {
     std::string Path;
-    // The file, which FreeType and HarfBuzz read in place.
     std::vector<u8> Bytes;
     FT_Face Face = nullptr;
     hb_blob_t* Blob = nullptr;
@@ -115,7 +111,7 @@ struct AtlasShelf {
     u32 NextX = 0;
 };
 
-}  // namespace
+}
 
 struct UiTextService::Impl {
     UiFileReader ReadFile;
@@ -355,8 +351,6 @@ struct UiTextService::Impl {
             return true;
         }
         FT_GlyphSlot Slot = Font.Face->glyph;
-        // Rendering the bitmap first makes FreeType build the distance field from it, not from the outline: about three
-        // times faster, so a line of new Hangul glyphs stalls its frame less.
         if (Slot->format != FT_GLYPH_FORMAT_OUTLINE || Slot->outline.n_points == 0 ||
             FT_Render_Glyph(Slot, FT_RENDER_MODE_NORMAL) != 0 || FT_Render_Glyph(Slot, FT_RENDER_MODE_SDF) != 0) {
             return true;
@@ -625,8 +619,6 @@ void PseudoLocalize(std::string& Text) {
     Text = std::format("[{}{}]", Text, std::string(Padding, '~'));
 }
 
-// The text a TextInput's Text child shows: what was typed, with the IME's unfinished text at the caret; false while
-// both are empty, so the Text shows its key (the placeholder).
 bool TypedText(TextResolveWorld& World, world::EntityId Entity, std::string& Out) {
     const auto* Parent = World.TryGet<world::ChildOfComponent>(Entity);
     const world::EntityId Field = Parent != nullptr ? World.Resolve(Parent->Parent) : world::EntityId{};
@@ -761,8 +753,6 @@ bool PlaceGlyphs(
     return AllFit;
 }
 
-// Places every text whose string, size, box or atlas changed; when the atlas fills up, empties it and places them all
-// again (once a frame: a frame whose texts alone overflow it leaves out the glyphs that do not fit).
 void TextLayoutSystem(TextLayoutWorld& World) {
     PLANA_PROFILE_SCOPE("ui.text_layout");
     UiTextService& Service = World.GetResource<UiTextService>();
@@ -814,7 +804,7 @@ void TextLayoutSystem(TextLayoutWorld& World) {
     }
 }
 
-}  // namespace
+}
 
 core::Result<void> AddTextSystems(UiScheduler& Systems) {
     if (core::Result<void> Added = Systems.AddSystem(
@@ -832,4 +822,4 @@ core::Result<void> AddTextSystems(UiScheduler& Systems) {
     );
 }
 
-}  // namespace plana::ui
+}

@@ -369,4 +369,4 @@ void RegisterInteractionTypes(world::World& TargetWorld) {
     TargetWorld.RegisterMessage<InteractionCanceledMessage>();
 }
 
-}  // namespace plana::gameplay
+}

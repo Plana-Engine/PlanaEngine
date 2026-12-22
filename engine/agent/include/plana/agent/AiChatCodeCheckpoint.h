@@ -10,13 +10,13 @@
 namespace plana::agent {
 
 enum class AiChatFileOrigin : u8 {
-    Committed,  // unchanged from the last commit: undo restores it from git
-    Saved,  // changed but not committed: undo copies back the saved copy
-    Missing,  // did not exist: undo deletes it
+    Committed,
+    Saved,
+    Missing,
 };
 
 struct AiChatChangedFile {
-    std::string Path;  // repository-relative, '/' separated
+    std::string Path;
     AiChatFileOrigin Origin = AiChatFileOrigin::Committed;
     std::string HashAfter;
 };
@@ -39,12 +39,9 @@ struct AiChatCodeUndoResult {
     std::vector<std::string> Restored;
     std::vector<std::string> Skipped;
     std::vector<std::string> Problems;
-    // A restored file needs a rebuild (C++ source, header or CMake file).
     bool NeedsRebuild = false;
 };
 
-// True for files whose change needs a C++ rebuild: .cpp .h .hpp .inl .ixx, CMakeLists.txt, .cmake, CMakePresets.json,
-// vcpkg.json.
 [[nodiscard]] bool IsRebuildFile(std::string_view RepositoryRelativePath);
 
 [[nodiscard]] core::Result<AiChatCodeCheckpoint> BeginAiChatCodeCheckpoint(
@@ -62,4 +59,4 @@ struct AiChatCodeUndoResult {
     const std::vector<AiChatCodeCheckpoint>& Checkpoints
 );
 
-}  // namespace plana::agent
+}

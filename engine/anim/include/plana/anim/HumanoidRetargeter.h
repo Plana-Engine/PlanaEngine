@@ -47,4 +47,4 @@ void SampleClipRetargeted(
     std::vector<ActiveMorphWeightEntry>* OptionalOutMorphWeights = nullptr
 );
 
-}  // namespace plana::anim
+}

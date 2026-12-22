@@ -47,4 +47,4 @@ private:
     u32 MaxTicksPerFrame = 8;
 };
 
-}  // namespace plana::core
+}

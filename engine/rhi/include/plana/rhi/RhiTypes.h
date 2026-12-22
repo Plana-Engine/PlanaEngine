@@ -214,7 +214,6 @@ enum class TextureUsage : u32 {
     return (static_cast<u32>(Flags) & static_cast<u32>(Bit)) != 0;
 }
 
-// Explicit resource state for Vulkan 1.3 Synchronization2 & Render Graph v2 barrier synthesis.
 enum class ResourceState : u8 {
     Undefined = 0,
     TransferSource = 1,
@@ -276,7 +275,6 @@ enum class PrimitiveTopology : u8 {
     LineList = 1,
 };
 
-// Matches Vulkan VkDrawIndexedIndirectCommand binary layout (20 bytes).
 struct DrawIndexedIndirectCommand {
     u32 IndexCount = 0;
     u32 InstanceCount = 0;
@@ -445,7 +443,6 @@ struct DeviceProperties {
     bool SupportsDepthClamp = false;
     bool SupportsWireframe = false;
     bool SupportsTimestampQueries = false;
-    // Acceleration structures and inline ray queries in shaders (VK_KHR_acceleration_structure + VK_KHR_ray_query).
     bool SupportsRayQuery = false;
     f32 MaxSamplerAnisotropy = 1.0f;
     f32 TimestampPeriodNs = 0.0f;
@@ -457,4 +454,4 @@ struct GpuPassTiming {
     f64 DurationMs = 0.0;
 };
 
-}  // namespace plana::rhi
+}

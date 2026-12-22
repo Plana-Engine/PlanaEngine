@@ -10,4 +10,4 @@ using ActiveCameraWorld = SystemWorld<Reads<TransformComponent, CameraComponent,
 
 void SelectActiveCameraSystem(ActiveCameraWorld& TargetWorld);
 
-}  // namespace plana::world
+}

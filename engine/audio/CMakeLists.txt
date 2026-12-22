@@ -1,6 +1,4 @@
 add_compile_definitions(PLANA_LOG_CATEGORY=Audio)
-# miniaudio is a single-header C library. Its implementation compiles in its own target without the engine's
-# warning flags and clang-tidy (third-party code), the same isolation VmaUsage.cpp gets through pragmas.
 find_path(PLANA_MINIAUDIO_INCLUDE_DIR NAMES miniaudio.h REQUIRED)
 
 add_library(miniaudio_backend STATIC
@@ -11,8 +9,6 @@ target_include_directories(miniaudio_backend
         "${PLANA_MINIAUDIO_INCLUDE_DIR}"
 )
 target_compile_features(miniaudio_backend PUBLIC cxx_std_23)
-# No resource manager (it starts decoding job threads), no encoders (the cooker encodes Opus with libopus).
-# PLANA_HEADLESS_ONLY builds have no device backend at all, so they cannot open a sound card.
 target_compile_definitions(miniaudio_backend
     PUBLIC
         MA_NO_RESOURCE_MANAGER

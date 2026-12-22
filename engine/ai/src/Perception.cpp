@@ -91,7 +91,6 @@ struct Perceivable {
     core::WorldPosition64 Origin;
 };
 
-// Sort once along the widest horizontal axis, then narrow each sight query to its range.
 class SightTargets {
 public:
     explicit SightTargets(std::vector<Perceivable> InTargets)
@@ -206,7 +205,6 @@ void See(
         }
         const core::DVec3 Offset = Target.Center.ToDVec3() - Eye.ToDVec3();
         const f64 Distance = glm::length(Offset);
-        // The original entity-order scan accepted the last visible target at an equal distance.
         if (Distance > NearestM || Distance <= 0.0 ||
             (Distance == NearestM && Nearest.IsValid() && Target.Entity < Nearest)) {
             continue;
@@ -286,7 +284,7 @@ void Perceive(PerceiveWorld& World) {
     );
 }
 
-}  // namespace
+}
 
 core::Result<void> AddPerceptionSystems(world::SystemScheduler& Systems) {
     return Systems.AddSystem(
@@ -294,4 +292,4 @@ core::Result<void> AddPerceptionSystems(world::SystemScheduler& Systems) {
     );
 }
 
-}  // namespace plana::ai
+}

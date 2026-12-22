@@ -53,4 +53,4 @@ template <typename SourceType>
     return Found;
 }
 
-}  // namespace plana::gameplay
+}

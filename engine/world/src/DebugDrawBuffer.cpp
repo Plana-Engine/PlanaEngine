@@ -276,4 +276,4 @@ core::Json DebugDrawBuffer::Inspect() const {
     };
 }
 
-}  // namespace plana::world
+}

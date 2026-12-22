@@ -141,7 +141,7 @@ void StepKinematicMovers(KinematicMoverWorld& World) {
     );
 }
 
-}  // namespace
+}
 
 core::Result<void> AddKinematicMoverSystems(world::SystemScheduler& Systems) {
     return Systems.AddSystem(
@@ -153,4 +153,4 @@ core::Result<void> AddKinematicMoverSystems(world::SystemScheduler& Systems) {
     );
 }
 
-}  // namespace plana::gameplay
+}

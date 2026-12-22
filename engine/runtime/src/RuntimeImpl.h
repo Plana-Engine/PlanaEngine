@@ -1,7 +1,5 @@
 #pragma once
 
-// Private state of plana::runtime::Runtime (PIMPL). Only the runtime's own sources include this.
-
 #include <array>
 #include <map>
 #include <memory>
@@ -50,8 +48,6 @@
 
 namespace plana::runtime {
 
-// Requests the runtime itself carries out, taken from the world at the end of each tick (after every fixed stage),
-// then applied once the tick's untaken requests are dropped.
 struct PendingSceneLoad {
     std::optional<gameplay::SceneLoadRequest> Request;
 };
@@ -74,8 +70,6 @@ struct Runtime::Impl {
     bool SceneStarted = false;
     RuntimeStats Stats{};
     FrameHistory Frames;
-    // Per-frame work (systems, animation, physics). Asset loading runs on BackgroundJobs instead: a thread waiting
-    // here helps run queued jobs, and a long file decode picked up that way would stall the frame.
     core::JobSystem Jobs;
     core::JobSystem BackgroundJobs;
     platform::Platform PlatformLayer;
@@ -96,7 +90,6 @@ struct Runtime::Impl {
     std::string WatchedSceneLogicalPath;
     std::vector<std::string> WatchedUiScreenPaths;
     bool UiTakesAllInput = false;
-    // The game UI turned the platform's text input on (a TextInput is edited); only then does it turn it off.
     bool UiTextEditing = false;
     std::vector<std::string> WatchedManifestLogicalPaths;
     std::string LastLoadedSceneText;
@@ -125,7 +118,7 @@ struct Runtime::Impl {
     };
 
     struct InputLatch {
-        platform::InputFrame KeyTransitions{};  // only its pressed and released keys are used
+        platform::InputFrame KeyTransitions{};
         f32 ScrollDelta = 0.0f;
         core::Vec2 RigLookDelta{0.0f, 0.0f};
 
@@ -171,7 +164,6 @@ struct Runtime::Impl {
     ai::BehaviorService Behaviors;
     PendingSceneLoad SceneLoad;
     PendingSaveGame SaveGame;
-    // The graphics settings save://settings.json holds, to write the file only when the player changed them.
     world::GraphicsQuality SettingsFileQuality = world::GraphicsQuality::High;
     PendingUiScreens UiScreenChanges;
 
@@ -201,7 +193,6 @@ struct Runtime::Impl {
         usize NextRepeatedChange = 0;
         u64 FastUntilTick = 0;
         u64 EndTick = 0;
-        // A rewind: plays every tick fast, keeps the unsaved scene edits and the recording's start, compares no hash.
         bool Rewinding = false;
         std::string ExpectedStateHash;
         std::string Phase = "idle";
@@ -209,8 +200,6 @@ struct Runtime::Impl {
     };
     ReplayState Replay;
 
-    // The play a rewind goes back over (Runtime::RewindTo): the input recording as it was before the first rewind,
-    // kept while rewinds move back and forth and dropped once a tick moves game time again or another scene loads.
     struct RewindState {
         core::Json Timeline;
         InputTickLog Ticks;
@@ -219,8 +208,6 @@ struct Runtime::Impl {
     };
     RewindState Rewind;
 
-    // Where play began, for Stop (Runtime::StopPlay): the first tick that moves game time after a scene was opened
-    // (LoadScene, ClearWorldScene) starts it, and scenes the game loads itself, rewinds and Fast Restarts keep it.
     struct PlayStartState {
         bool Started = false;
         std::string ScenePath;
@@ -234,4 +221,4 @@ struct Runtime::Impl {
 
 void WatchForHotReload(platform::FileWatcher& Watcher, std::string_view LogicalPath, std::string_view PhysicalPath);
 
-}  // namespace plana::runtime
+}

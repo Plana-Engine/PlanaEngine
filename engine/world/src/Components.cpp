@@ -179,7 +179,8 @@ const core::TypeDescriptor& VisibilityComponent::DescribeType() {
         )
             .EnumField("Value", &VisibilityComponent::Value)
             .Describe(
-                "Inherited follows the ChildOf parent, Visible shows it anyway, Hidden hides it and inheriting children"
+                "Inherited follows the ChildOf parent, Visible shows it anyway, Hidden hides it and inheriting "
+                "children"
             )
             .Build();
     return Description;
@@ -723,4 +724,4 @@ const core::TypeDescriptor& ParticleBurstRequest::DescribeType() {
     return Description;
 }
 
-}  // namespace plana::world
+}

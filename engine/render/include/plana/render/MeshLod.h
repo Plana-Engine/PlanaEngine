@@ -13,4 +13,4 @@ inline constexpr f32 MeshLod3DistanceM = 48.0f;
 
 [[nodiscard]] u32 SelectMeshLod(f32 DistanceM, f32 LodBias, u32 LodCount);
 
-}  // namespace plana::render
+}

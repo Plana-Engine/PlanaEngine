@@ -250,39 +250,35 @@ template <typename ViewType>
     world::EntityId MatchedRigCamera{};
     world::EntityId MatchedChildCamera{};
 
-    World.Each<world::CameraComponent, world::GlobalTransformComponent>(
-        [&](world::EntityId CameraEntity,
-            const world::CameraComponent& Camera,
-            const world::GlobalTransformComponent& /*Transform*/) {
-            if (!Camera.IsActive) {
-                return;
+    World.Each<world::CameraComponent, world::GlobalTransformComponent>([&](world::EntityId CameraEntity,
+                                                                            const world::CameraComponent& Camera,
+                                                                            const world::GlobalTransformComponent&) {
+        if (!Camera.IsActive) {
+            return;
+        }
+        bool FollowsThisInteractor = false;
+        if (const auto* FirstPerson = World.TryGet<FirstPersonCameraComponent>(CameraEntity); FirstPerson != nullptr &&
+            FirstPerson->Enabled && FindFollowedEntity(World, *FirstPerson) == InteractorEntity) {
+            FollowsThisInteractor = true;
+        }
+        if (const auto* ThirdPerson = World.TryGet<ThirdPersonCameraComponent>(CameraEntity); ThirdPerson != nullptr &&
+            ThirdPerson->Enabled && FindFollowedEntity(World, *ThirdPerson) == InteractorEntity) {
+            FollowsThisInteractor = true;
+        }
+        if (FollowsThisInteractor) {
+            if (!MatchedRigCamera.IsValid() || CameraEntity == ActiveCameraEntity ||
+                World.GetUuid(CameraEntity) < World.GetUuid(MatchedRigCamera)) {
+                MatchedRigCamera = CameraEntity;
             }
-            bool FollowsThisInteractor = false;
-            if (const auto* FirstPerson = World.TryGet<FirstPersonCameraComponent>(CameraEntity);
-                FirstPerson != nullptr && FirstPerson->Enabled &&
-                FindFollowedEntity(World, *FirstPerson) == InteractorEntity) {
-                FollowsThisInteractor = true;
-            }
-            if (const auto* ThirdPerson = World.TryGet<ThirdPersonCameraComponent>(CameraEntity);
-                ThirdPerson != nullptr && ThirdPerson->Enabled &&
-                FindFollowedEntity(World, *ThirdPerson) == InteractorEntity) {
-                FollowsThisInteractor = true;
-            }
-            if (FollowsThisInteractor) {
-                if (!MatchedRigCamera.IsValid() || CameraEntity == ActiveCameraEntity ||
-                    World.GetUuid(CameraEntity) < World.GetUuid(MatchedRigCamera)) {
-                    MatchedRigCamera = CameraEntity;
-                }
-                return;
-            }
-            if (IsDescendantOf(World, CameraEntity, InteractorEntity)) {
-                if (!MatchedChildCamera.IsValid() || CameraEntity == ActiveCameraEntity ||
-                    World.GetUuid(CameraEntity) < World.GetUuid(MatchedChildCamera)) {
-                    MatchedChildCamera = CameraEntity;
-                }
+            return;
+        }
+        if (IsDescendantOf(World, CameraEntity, InteractorEntity)) {
+            if (!MatchedChildCamera.IsValid() || CameraEntity == ActiveCameraEntity ||
+                World.GetUuid(CameraEntity) < World.GetUuid(MatchedChildCamera)) {
+                MatchedChildCamera = CameraEntity;
             }
         }
-    );
+    });
 
     if (MatchedRigCamera.IsValid()) {
         return MatchedRigCamera;
@@ -388,7 +384,7 @@ struct ProximityCandidateScore {
         World.Each<InteractableComponent, world::GlobalTransformComponent>(
             [&](world::EntityId TargetEntity,
                 const InteractableComponent& Interactable,
-                const world::GlobalTransformComponent& /*TargetTransform*/) {
+                const world::GlobalTransformComponent&) {
                 if (Interactable.Enabled && TargetEntity != InteractorEntity) {
                     Candidates.push_back(TargetEntity);
                 }
@@ -556,7 +552,7 @@ struct ProximityCandidateScore {
 }
 
 void StepInteractionCandidates(InteractionCandidatesWorld& World) {
-    World.Each<InteractableRuntimeComponent>([&](world::EntityId /*Entity*/, InteractableRuntimeComponent& Runtime) {
+    World.Each<InteractableRuntimeComponent>([&](world::EntityId, InteractableRuntimeComponent& Runtime) {
         Runtime.ConsumedActions.clear();
     });
     World.Each<InteractorComponent, InteractorRuntimeComponent, world::GlobalTransformComponent>(
@@ -1014,7 +1010,6 @@ void BeginOrCompleteChosenInteraction(
     }
 }
 
-// Returns true when active progress stayed running (so this interactor is done for the tick).
 [[nodiscard]] bool StepActiveProgress(
     InteractionWorld& World,
     world::EntityId InteractorEntity,
@@ -1339,11 +1334,11 @@ void StepSingleInteractor(
 }
 
 void StepInteraction(InteractionWorld& World) {
-    World.Each<InteractableComponent, InteractableRuntimeComponent>([&](world::EntityId /*Entity*/,
-                                                                        const InteractableComponent& Interactable,
-                                                                        InteractableRuntimeComponent& Runtime) {
-        SyncInteractableSlots(World, Interactable, Runtime);
-    });
+    World.Each<InteractableComponent, InteractableRuntimeComponent>(
+        [&](world::EntityId, const InteractableComponent& Interactable, InteractableRuntimeComponent& Runtime) {
+            SyncInteractableSlots(World, Interactable, Runtime);
+        }
+    );
 
     ApplySlotRequests(World);
 
@@ -1368,9 +1363,9 @@ void StepInteraction(InteractionWorld& World) {
     std::vector<OrderedInteractor> Ordered;
     World.Each<InteractorComponent, InteractorRuntimeComponent, world::GlobalTransformComponent>(
         [&](world::EntityId Entity,
-            const InteractorComponent& /*Interactor*/,
-            const InteractorRuntimeComponent& /*Focus*/,
-            const world::GlobalTransformComponent& /*Transform*/) {
+            const InteractorComponent&,
+            const InteractorRuntimeComponent&,
+            const world::GlobalTransformComponent&) {
             Ordered.push_back(OrderedInteractor{.Entity = Entity, .Uuid = World.GetUuid(Entity)});
         }
     );
@@ -1381,7 +1376,7 @@ void StepInteraction(InteractionWorld& World) {
     }
 }
 
-}  // namespace
+}
 
 core::Result<void> AddInteractionSystems(world::SystemScheduler& Systems) {
     if (core::Result<void> Added = Systems.AddSystem(
@@ -1403,4 +1398,4 @@ core::Result<void> AddInteractionSystems(world::SystemScheduler& Systems) {
     );
 }
 
-}  // namespace plana::gameplay
+}

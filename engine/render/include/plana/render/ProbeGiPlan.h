@@ -1,8 +1,5 @@
 #pragma once
 
-// Realtime probe GI bookkeeping the renderer does on the CPU each frame: each volume's probe grid, which volumes are
-// used, and which probes are re-traced this frame. Deterministic: ties keep the scene order.
-
 #include <array>
 #include <span>
 #include <vector>
@@ -34,9 +31,8 @@ struct GiProbeUpdateRange {
     u32 ProbeCount = 0;
 };
 
-// The nearest ray count the trace pass can dispatch: whole groups of GiRayGroupSize, up to GiMaxRaysPerProbe.
 [[nodiscard]] u32 RoundGiRaysPerProbe(u32 RaysPerProbe) noexcept;
 
 [[nodiscard]] GiProbeUpdateRange ScheduleGiProbeUpdates(u32 TotalProbes, u32 ProbesPerFrame, u64 FrameIndex) noexcept;
 
-}  // namespace plana::render
+}

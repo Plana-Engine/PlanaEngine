@@ -68,7 +68,7 @@ void AppendBytes(std::vector<u8>& Out, std::span<const u8> Bytes) {
     Out.insert(Out.end(), Bytes.begin(), Bytes.end());
 }
 
-}  // namespace
+}
 
 core::Result<void> WritePakFile(std::string_view PakPath, std::span<const PakSource> Sources) {
     std::map<std::string, std::filesystem::path, std::less<>> Files;
@@ -166,4 +166,4 @@ core::Result<PakIndex> ReadPakIndex(std::string_view PakPath) {
     return Index;
 }
 
-}  // namespace plana::platform
+}

@@ -16,14 +16,13 @@ namespace {
 
 constexpr u64 MicrosecondsPerSecond = 1'000'000;
 
-}  // namespace
+}
 
 struct UiVideoPlayers::Player {
     std::string Video;
     std::unique_ptr<video::VideoClip> Clip;
     std::unique_ptr<video::VideoDecoder> Decoder;
     audio::AudioStreamHandle Sound{};
-    // Luma, chroma blue, chroma red.
     std::array<u32, 3> Planes{core::UiNoTexture, core::UiNoTexture, core::UiNoTexture};
     u64 LastCursorFrames = 0;
     bool HasUploaded = false;
@@ -170,4 +169,4 @@ usize UiVideoPlayers::GetPlayingCount() const noexcept {
     return Players.size();
 }
 
-}  // namespace plana::runtime
+}

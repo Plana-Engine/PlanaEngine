@@ -1,5 +1,3 @@
-// Agent capture tools: render_capture, capture_read, capture_restore and perf_inspect.
-
 #include <algorithm>
 #include <cmath>
 #include <format>
@@ -232,7 +230,7 @@ constexpr u32 MaxClipWaitFrames = 120;
     };
 }
 
-}  // namespace
+}
 
 const core::TypeDescriptor& RenderCaptureParams::DescribeType() {
     static const core::TypeDescriptor Descriptor =
@@ -495,4 +493,4 @@ core::Result<core::Json> EditorCommandRegistry::HandlePerformanceSnapshot(const 
     );
 }
 
-}  // namespace plana::agent
+}

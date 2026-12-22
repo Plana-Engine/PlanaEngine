@@ -59,4 +59,4 @@ u32 ParticleSlotAllocator::GetFreeSlotCount() const noexcept {
     return Total;
 }
 
-}  // namespace plana::render
+}

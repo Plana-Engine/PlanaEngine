@@ -35,7 +35,6 @@ i32 RunShippingGame(
         return 0;
     }
     ApplyLogLevels(*Parsed);
-    // A player's PC has no Vulkan SDK, and the validation layers only help development.
     LaunchOptions Options = *Parsed;
     Options.EnableValidation = false;
 
@@ -48,10 +47,10 @@ i32 RunShippingGame(
     return 0;
 }
 
-}  // namespace
+}
 
 i32 RunGame(i32 Argc, char** Argv, gameplay::IGameModule& GameModule, const runtime::GameProjectConfig& Project) {
     return RunShippingGame(Argc, Argv, GameModule, Project);
 }
 
-}  // namespace plana::launch
+}

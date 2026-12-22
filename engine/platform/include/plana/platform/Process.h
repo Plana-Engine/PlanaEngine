@@ -14,22 +14,14 @@ struct ProcessLaunchRequest {
     std::vector<std::string> Arguments;
 };
 
-// Quotes one argument so CommandLineToArgvW / the MSVC CRT parse it back unchanged.
 [[nodiscard]] std::string QuoteWindowsCommandLineArgument(std::string_view Argument);
-// Full Windows command line: quoted executable path followed by every quoted argument.
 [[nodiscard]] std::string BuildWindowsCommandLine(const ProcessLaunchRequest& Request);
 
 [[nodiscard]] std::uint32_t GetCurrentProcessIdentifier() noexcept;
 [[nodiscard]] std::string GetCurrentExecutablePath();
 [[nodiscard]] std::vector<std::string> GetCurrentProcessArguments();
-// Value of an environment variable, or empty when it is not set (_dupenv_s on Windows, getenv elsewhere).
 [[nodiscard]] std::string ReadEnvironmentVariable(std::string_view Name);
 
-// Starts Request as an independent process in the current working directory and returns without
-// waiting. The child inherits this process's stdin/stdout/stderr, so a launcher that redirected this
-// process's output keeps capturing the successor's log, and no other handle (Windows): a socket or file
-// this process closes is closed, whatever the child does.
-// InvalidData for an empty executable path, IoFailed when the OS cannot start it.
 [[nodiscard]] core::Result<void> LaunchDetachedProcess(const ProcessLaunchRequest& Request);
 
-}  // namespace plana::platform
+}

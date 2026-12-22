@@ -12,7 +12,6 @@ struct GameProjectConfig {
     std::string DefaultScene;
     u32 FixedTickHz = core::DefaultFixedTickHz;
     f32 GravityMps2 = 9.81f;
-    // Most rigid bodies the physics world holds (Jolt allocates them up front); body pairs get twice as many.
     u32 MaxPhysicsBodies = 16384;
     u32 MaxContacts = 16384;
     u32 UiReferenceWidthPixels = 1920;
@@ -28,4 +27,4 @@ struct GameProjectConfig {
 inline constexpr u32 MinFixedTickHz = 10;
 inline constexpr u32 MaxFixedTickHz = 240;
 
-}  // namespace plana::runtime
+}

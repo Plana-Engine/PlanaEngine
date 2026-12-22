@@ -1,5 +1,3 @@
-// ui.transition: eases UiTransform, UiOpacity and style colors toward their new values on the UI clock.
-
 #include <algorithm>
 
 #include "UiSystems.h"
@@ -124,7 +122,7 @@ void TransitionSystem(TransitionWorld& World) {
     });
 }
 
-}  // namespace
+}
 
 core::Result<void> AddTransitionSystems(UiScheduler& Systems) {
     return Systems.AddSystem(
@@ -132,4 +130,4 @@ core::Result<void> AddTransitionSystems(UiScheduler& Systems) {
     );
 }
 
-}  // namespace plana::ui
+}

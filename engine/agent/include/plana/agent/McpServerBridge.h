@@ -32,4 +32,4 @@ private:
     AgentDispatcher& Dispatcher;
 };
 
-}  // namespace plana::agent
+}

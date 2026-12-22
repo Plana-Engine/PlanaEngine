@@ -12,7 +12,7 @@ core::Vec4 ScaledAxis(const core::Vec3& Axis, f32 HalfExtent) {
     return core::Vec4{Axis / std::max(HalfExtent, 1.0e-4f), 0.0f};
 }
 
-}  // namespace
+}
 
 bool Renderer::ImplState::PrepareDecals(const CameraData& Camera, u32 RingSlot, GpuSceneGlobals& Globals) {
     const std::vector<RenderDecal>& SceneDecals = ActiveScene.Decals;
@@ -82,4 +82,4 @@ bool Renderer::ImplState::PrepareDecals(const CameraData& Camera, u32 RingSlot, 
     return true;
 }
 
-}  // namespace plana::render
+}

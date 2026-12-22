@@ -28,7 +28,7 @@ class JobSystem;
 namespace plana::world {
 class DebugDrawBuffer;
 class World;
-}  // namespace plana::world
+}
 
 namespace plana::physics {
 
@@ -101,9 +101,6 @@ using RagdollRecoveryWorld = world::SystemWorld<
     world::Reads<CharacterControllerComponent, RagdollComponent>,
     world::Writes<world::TransformComponent, CharacterControllerRuntimeComponent, RagdollRuntimeComponent>>;
 
-// Instance-owned Jolt double-precision (JPH_DOUBLE_PRECISION) simulation world.
-// Zero <Jolt/...> headers are exposed in public headers; multiple PhysicsWorld instances can run
-// concurrently inside a single process for multi-instance netcode and deterministic verification.
 class PhysicsWorld {
 public:
     static constexpr std::string_view ServiceName = "PhysicsWorld";
@@ -128,13 +125,8 @@ public:
         return true;
     }
 
-    // Resets all Jolt bodies, characters, ragdolls and contact queues while keeping configuration. The Jolt
-    // system is rebuilt, so the next scene simulates exactly as it would in a freshly initialized world.
     void ResetSimulationState();
 
-    // Humanoid Jolt Ragdoll activation (gameplay.ragdoll_activation, from the animated pose), recovery transition, and
-    // live world-space limb query. A character's CharacterControllerRuntime follows the activation in the next
-    // physics.sync_from_world (state Ragdoll, the inherited velocity).
     [[nodiscard]] bool ActivateRagdoll(
         RagdollActivationWorld TargetWorld,
         world::EntityId Entity,
@@ -146,11 +138,8 @@ public:
     [[nodiscard]] bool DeactivateRagdollToRecovery(RagdollRecoveryWorld TargetWorld, world::EntityId Entity);
     [[nodiscard]] std::span<const RagdollLimbPose> FindRagdollLimbPoses(world::EntityId Entity) const noexcept;
 
-    // physics.sync_from_world (SystemStage::PrePhysics): Synchronizes ECS RigidBody/Collider/Character/Ragdoll
-    // mutations into Jolt in deterministic ascending EntityId order.
     void SyncFromWorld(PhysicsSourceWorld TargetWorld, f32 FixedDeltaSec);
 
-    // physics.step (SystemStage::Physics): Advances Jolt simulation, characters and ragdolls by FixedDeltaSec.
     void Step(PhysicsStepWorld TargetWorld, f32 FixedDeltaSec);
 
     void SyncToWorld(PhysicsResultWorld TargetWorld);
@@ -168,8 +157,6 @@ public:
     [[nodiscard]] std::vector<OverlapHit> OverlapSphere(const SphereOverlapQuery& Query) const;
     [[nodiscard]] std::vector<OverlapHit> OverlapBox(const BoxOverlapQuery& Query) const;
     [[nodiscard]] std::vector<OverlapHit> OverlapCapsule(const CapsuleOverlapQuery& Query) const;
-    // The level a navigation mesh is built from: every static, non-sensor collider's triangles. Kinematic bodies
-    // (doors, drawers) never count, so a closed door is walked through and an open one is not walked around.
     [[nodiscard]] NavigationGeometry CollectNavigationGeometry() const;
 
     void AddImpulse(world::EntityId Entity, const core::Vec3& ImpulseNs);
@@ -207,4 +194,4 @@ private:
 
 void FollowEditedTransform(world::World& TargetWorld, world::EntityId Entity);
 
-}  // namespace plana::physics
+}

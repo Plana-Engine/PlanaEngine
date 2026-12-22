@@ -30,4 +30,4 @@ std::vector<u32> PlanDecalDrawOrder(
     return Order;
 }
 
-}  // namespace plana::render
+}

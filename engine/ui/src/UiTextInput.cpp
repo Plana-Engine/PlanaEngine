@@ -1,7 +1,3 @@
-// ui.text_input: editing the focused TextInput from the frame's UiInput (typed text, the IME's unfinished text, edit
-// keys, clicks and drags).
-// ui.text_input_view: scrolls each TextInput sideways so its caret stays in view.
-
 #include <algorithm>
 #include <cmath>
 #include <limits>
@@ -52,7 +48,6 @@ u32 CountCharacters(std::string_view Text) {
     }));
 }
 
-// Text without line breaks and other control characters, cut to its first Limit characters.
 std::string OneLine(std::string_view Text, u32 Limit) {
     std::string Out;
     u32 Characters = 0;
@@ -165,7 +160,6 @@ core::Vec2 TextOrigin(const NodeRuntimeComponent& Placed) {
         core::Vec2{Placed.BorderPixels.x + Placed.PaddingPixels.x, Placed.BorderPixels.y + Placed.PaddingPixels.y};
 }
 
-// The caret byte nearest to the pointer, in the field's text without the IME's unfinished text.
 u32 CaretByteAt(TextInputWorld& World, world::EntityId Field, const TextInputComponent& Input, f32 PointerX) {
     const world::EntityId Value = FindValueText(World, Field);
     const auto* Text = Value.IsValid() ? World.TryGet<TextRuntimeComponent>(Value) : nullptr;
@@ -198,12 +192,10 @@ enum class EditEnd : u8 {
     Cancelled,
 };
 
-// Applies one frame of typing, up to an edit key that ends the editing.
 EditEnd ApplyEdits(Editor& Edit, const UiInput& Input, UiInputUse& Use) {
     if (!Input.ComposingText.empty() && Edit.HasSelection()) {
         Edit.EraseSelection();
     }
-    // While the IME builds a syllable it handles Backspace and the arrows itself.
     const bool Composing = !Edit.State.Composition.empty() || !Input.ComposingText.empty();
     Edit.State.Composition = OneLine(Input.ComposingText, std::numeric_limits<u32>::max());
     if (!Input.TypedText.empty()) {
@@ -377,7 +369,6 @@ void TextInputViewSystem(TextInputViewWorld& World) {
             const f32 BoxMin = TextOrigin(*Box).x;
             const f32 BoxWidth = Box->SizePixels.x - Box->BorderPixels.x - Box->BorderPixels.z - Box->PaddingPixels.x -
                 Box->PaddingPixels.z;
-            // Layout clamps the scroll it applies, so work from the applied offset, not the requested one.
             const f32 Applied = Box->ScrollOffsetPixels.x;
             const f32 Caret = TextOrigin(*Placed).x + Applied - BoxMin +
                 CaretX(Text->CaretStops, State.CaretByte + static_cast<u32>(State.Composition.size()));
@@ -392,7 +383,7 @@ void TextInputViewSystem(TextInputViewWorld& World) {
     );
 }
 
-}  // namespace
+}
 
 f32 CaretX(const std::vector<UiCaretStop>& Stops, u32 Byte) {
     f32 X = 0.0f;
@@ -437,4 +428,4 @@ core::Result<void> AddTextInputSystems(UiScheduler& Systems) {
     );
 }
 
-}  // namespace plana::ui
+}

@@ -32,11 +32,6 @@ struct RenderGraphBufferHandle {
 
 using RenderGraphPassExecuteFunction = std::function<void(rhi::CommandList&)>;
 
-// Declarative Render Graph v2:
-// - Tracks virtual texture & buffer dependencies across Graphics, Compute, and Transfer passes
-// - Supports per-mip / per-layer subresource attachments (CSM 2DArray layers, IBL Cubemap faces)
-// - Performs dead-pass culling and topological pass scheduling
-// - Automatically synthesizes Vulkan 1.3 Sync2 barriers (including Compute -> IndirectArgument)
 class RenderGraph {
 public:
     class PassBuilder {
@@ -188,10 +183,8 @@ private:
         std::vector<rhi::BufferBarrier> SynthesizedBufferBarriers;
     };
 
-    // Pass dependency edges, both directions (RenderGraph.cpp).
     struct PassEdges;
 
-    // Compile's steps, in order.
     [[nodiscard]] std::vector<u32> TextureSubresourceOffsets() const;
     [[nodiscard]] PassEdges BuildPassEdges(std::span<const u32> TextureSubOffsets) const;
     [[nodiscard]] std::vector<bool> FindLivePasses(const PassEdges& Edges) const;
@@ -227,4 +220,4 @@ private:
     bool Compiled = false;
 };
 
-}  // namespace plana::render
+}

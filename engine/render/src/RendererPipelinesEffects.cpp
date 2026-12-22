@@ -25,7 +25,7 @@ namespace {
     return Recipe;
 }
 
-}  // namespace
+}
 
 std::vector<ShaderRecipe> EffectsShaderRecipes() {
     return {
@@ -301,4 +301,4 @@ std::vector<PipelineRecipe> EffectsPipelineRecipes() {
     return Out;
 }
 
-}  // namespace plana::render::pipeline_recipes
+}

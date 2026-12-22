@@ -1,6 +1,3 @@
-// Capture metadata: the reproduction info saved inside capture PNGs (see Runtime.h); agent capture_restore puts it
-// back.
-
 #include <array>
 #include <string>
 #include <string_view>
@@ -22,7 +19,7 @@ namespace {
 constexpr std::array<std::string_view, 5>
     CameraViewComponents{"Transform", "Camera", "Projection", "Exposure", "DepthOfField"};
 
-}  // namespace
+}
 
 core::Json Runtime::BuildCaptureMetadata() {
     const core::BuildInfo Build = core::GetBuildInfo();
@@ -87,4 +84,4 @@ core::Json Runtime::BuildCaptureMetadata() {
     };
 }
 
-}  // namespace plana::runtime
+}

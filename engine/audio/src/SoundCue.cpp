@@ -39,7 +39,7 @@ core::Result<f32> ReadNumber(const core::Json& Root, std::string_view Key, f32 D
     return *Number;
 }
 
-}  // namespace
+}
 
 SoundCueChoice ChooseSoundCuePlay(const SoundCueDescription& Cue, u32 Draw) {
     const u32 SoundCount = static_cast<u32>(std::max<usize>(Cue.Sounds.size(), 1u));
@@ -50,7 +50,7 @@ SoundCueChoice ChooseSoundCuePlay(const SoundCueDescription& Cue, u32 Draw) {
     };
 }
 
-core::Result<SoundCueDescription> SoundCueFormat::Parse(const core::Json& Root, std::string_view /*Path*/) {
+core::Result<SoundCueDescription> SoundCueFormat::Parse(const core::Json& Root, std::string_view) {
     if (!Root.IsObject()) {
         return core::Fail(core::ErrorCode::InvalidData, "(root): expected an object");
     }
@@ -112,4 +112,4 @@ void SoundCueFormat::Inspect(const Document& Cue, core::Json& Out) {
     Out["sounds"] = std::move(Sounds);
 }
 
-}  // namespace plana::audio
+}

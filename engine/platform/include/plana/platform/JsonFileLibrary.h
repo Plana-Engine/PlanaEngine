@@ -109,4 +109,4 @@ private:
     const VirtualFileSystem* Files = nullptr;
 };
 
-}  // namespace plana::platform
+}

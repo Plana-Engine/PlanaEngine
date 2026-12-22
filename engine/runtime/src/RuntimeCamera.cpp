@@ -1,5 +1,3 @@
-// The active camera, the free fly camera and the viewer camera.
-
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -38,7 +36,7 @@ namespace {
 
 constexpr f32 MinFocusRadiusM = 0.1f;
 
-}  // namespace
+}
 
 world::EntityId Runtime::UpdateActiveCamera() {
     return world::UpdateActiveCamera(Self->ActiveWorld);
@@ -131,4 +129,4 @@ void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaS
     }
 }
 
-}  // namespace plana::runtime
+}

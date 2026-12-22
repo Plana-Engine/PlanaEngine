@@ -336,7 +336,7 @@ const StyleType* FindStyle(
     return Found != Map.end() ? &Found->second : nullptr;
 }
 
-}  // namespace
+}
 
 const UiTextStyle* UiStyles::FindText(core::StringId Name) const {
     return FindStyle(TextStyles, Name);
@@ -399,4 +399,4 @@ core::Result<UiStyles> UiStyles::FromJson(std::span<const core::Json> Files) {
     return Styles;
 }
 
-}  // namespace plana::ui
+}

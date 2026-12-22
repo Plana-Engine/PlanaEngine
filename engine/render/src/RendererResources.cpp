@@ -57,9 +57,6 @@ void Renderer::ImplState::UpdateToonRampAtlas(const RenderToonSettings& Toon) {
     const auto ToByte = [](f32 Value) {
         return static_cast<u8>(std::lround(std::clamp(Value, 0.0f, 1.0f) * 255.0f));
     };
-    // Rows [0, 8): primary shade band (RGB = ShadowTint -> White, A = primary lit weight).
-    // Rows [8, 16): secondary core-shadow band (RGB = DeepShadowTint -> ShadowTint, A = deep->primary weight),
-    // sampled independently of bangs hair shadow so bangs trigger primary shade without crushing core shadow.
     std::vector<u8> Pixels(static_cast<usize>(ToonRampAtlasWidth) * ToonRampAtlasHeight * 4ULL, 255u);
     for (u32 Row = 0; Row < ToonRampRowCount; ++Row) {
         const RenderToonRampRow& RampRow = Toon.RampRows[Row];
@@ -403,7 +400,6 @@ bool Renderer::ImplState::EnsureActiveMorphCapacity(usize NeededChannels) {
 
 void Renderer::ImplState::DestroyViewportTargets() {
     if (Targets.ViewportColor.IsValid() || Targets.HdrSceneColor.IsValid()) {
-        // The new targets take over the same bindless slots (UpdateBindlessTexture), which frames in flight read.
         RhiDevice.WaitIdle();
     }
     if (Targets.ViewportColor.IsValid()) {
@@ -682,7 +678,6 @@ bool Renderer::ImplState::RecreateRenderTargets(u32 NewWidth, u32 NewHeight) {
         return true;
     }
 
-    // The new targets take over the same bindless slots (UpdateBindlessTexture), which frames in flight read.
     RhiDevice.WaitIdle();
     if (Targets.SceneColor.IsValid()) {
         RhiDevice.DestroyTexture(Targets.SceneColor);
@@ -780,4 +775,4 @@ bool Renderer::ImplState::EnsureGpuStorageBuffer(
     return true;
 }
 
-}  // namespace plana::render
+}

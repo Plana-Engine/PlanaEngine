@@ -1,8 +1,5 @@
 #pragma once
 
-// Building blocks of the renderer's shader and pipeline recipes (RendererPipelines.h). Each pass group lists its
-// recipes in a file of its own, RendererPipelines<Group>.cpp; PipelineRegistry joins the groups.
-
 #include <functional>
 #include <string_view>
 #include <vector>
@@ -55,24 +52,19 @@ using rhi::ShaderStage;
     std::function<rhi::ComputePipelineDescription(const Shaders&)> Make
 );
 
-// Culling, the depth pyramid, shadow maps, image-based lighting bakes, reflection probe capture and the skybox.
 [[nodiscard]] std::vector<ShaderRecipe> SceneShaderRecipes();
 [[nodiscard]] std::vector<PipelineRecipe> ScenePipelineRecipes();
 
-// The PBR and toon surfaces: opaque, transparent, depth prepasses, character outlines and see-through.
 [[nodiscard]] std::vector<ShaderRecipe> SurfacesShaderRecipes();
 [[nodiscard]] std::vector<PipelineRecipe> SurfacesPipelineRecipes();
 
-// Screen-space occlusion and reflections, depth of field, motion blur, bloom, exposure, TAA, tone mapping and FXAA.
 [[nodiscard]] std::vector<ShaderRecipe> PostProcessShaderRecipes();
 [[nodiscard]] std::vector<PipelineRecipe> PostProcessPipelineRecipes();
 
-// Volumetric fog, particles and probe GI.
 [[nodiscard]] std::vector<ShaderRecipe> EffectsShaderRecipes();
 [[nodiscard]] std::vector<PipelineRecipe> EffectsPipelineRecipes();
 
-// Debug lines, the 2D overlay and the selection outline.
 [[nodiscard]] std::vector<ShaderRecipe> OverlayShaderRecipes();
 [[nodiscard]] std::vector<PipelineRecipe> OverlayPipelineRecipes();
 
-}  // namespace plana::render::pipeline_recipes
+}

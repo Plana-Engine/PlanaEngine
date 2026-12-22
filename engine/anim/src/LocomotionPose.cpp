@@ -126,7 +126,6 @@ core::Vec2 ClipTravelShown(const MotionRoot& From, const MotionRoot& To, f32 Sho
     };
 }
 
-// Ground (x, z) position in float64: the tick-to-tick moves taken from it stay exact far from the world origin.
 [[nodiscard]] core::DVec2 GroundOf(const core::WorldPosition64& Position) noexcept {
     return core::DVec2{Position.X, Position.Z};
 }
@@ -292,7 +291,7 @@ void ReportMotionTurn(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     Pending.TurnYawDeltaRad += core::WrapSignedRad(To.YawRad - From.YawRad);
 }
 
-}  // namespace
+}
 
 namespace {
 
@@ -304,7 +303,7 @@ bool HasGroundedMotionDatabase(const EvaluationWorkItem& Item) noexcept {
         !Item.MotionDatabasePtr->IsEmpty() && Item.MotionSettings != nullptr;
 }
 
-}  // namespace
+}
 
 bool UsesMotionMatching(const EvaluationWorkItem& Item) noexcept {
     return Item.AnimatedPose && HasGroundedMotionDatabase(Item);
@@ -389,7 +388,7 @@ std::optional<MotionShownPose> MeasureShownMotionPose(const EvaluationWorkItem& 
     };
 }
 
-}  // namespace
+}
 
 void SearchMotionMatching(EvaluationWorkItem& Item) {
     if (!UsesMotionMatching(Item) || Item.Carried->MotionMatching.SteadyGaitBlend) {
@@ -648,7 +647,7 @@ void StartTurnAround(EvaluationWorkItem& Item, f32 TurnRad, f32 SafeDeltaSec) {
     }
 }
 
-}  // namespace
+}
 
 void StepPoseBack(
     std::span<const JointLocalTransform> Now,
@@ -808,7 +807,7 @@ core::Vec2 BlendSpaceVelocity(const LocomotionInputRuntimeComponent& Input) {
                                                      : VelocityMps;
 }
 
-}  // namespace
+}
 
 void MatchPhaseToShownPose(EvaluationWorkItem& Item, f32 SafeDeltaSec, bool Standing) {
     constexpr i32 PhaseSteps = 24;
@@ -894,7 +893,7 @@ void MatchFirstStep(EvaluationWorkItem& Item, const core::Vec2& VelocityMps, f32
     }
 }
 
-}  // namespace
+}
 
 void UpdateGroundedSource(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     AnimatorRuntimeComponent& Run = *Item.Carried;
@@ -1049,10 +1048,10 @@ void ApplyTurnAroundPose(EvaluationWorkItem& Item) {
     const f32 FacingYaw = Turn.StartYawRad + Turn.TurnYawRad * Progress - core::YawOf(Forward);
     SampleTurnAroundClip(Item, ClipIndex, TimeSec, FacingYaw, Item.MeshRun->LocalPoses, Scratch);
     Item.Carried->PoseOutput.ClipContacts = FindClipContacts(Item, Item.TurnAroundClips[ClipIndex], TimeSec, Scratch);
-    Item.Carried->PoseOutput.ClipSpeedMps = 0.0f;  // the clip's own steps: no stride warping
+    Item.Carried->PoseOutput.ClipSpeedMps = 0.0f;
 }
 
-}  // namespace
+}
 
 void SampleAnimationGraphPose(
     EvaluationWorkItem& Item,
@@ -1206,4 +1205,4 @@ void SampleAnimationGraphPose(
     }
 }
 
-}  // namespace plana::anim
+}

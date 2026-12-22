@@ -18,7 +18,7 @@ struct RigLookYaw {
     core::Radians Yaw{0.0f};
 };
 
-}  // namespace
+}
 
 void ApplyPlayerCharacterInput(PlayerCharacterInputWorld& World) {
     std::vector<RigLookYaw> LookYaws;
@@ -47,12 +47,11 @@ void ApplyPlayerCharacterInput(PlayerCharacterInputWorld& World) {
             );
         }
     });
-    // A character followed by several rigs (a first/third-person pair) moves relative to the one on screen.
     const world::EntityId ActiveCamera = world::ActiveCameraOf(World);
     std::ranges::stable_partition(LookYaws, [&](const auto& Entry) {
         return Entry.Camera == ActiveCamera;
     });
-    World.Each<PlayerComponent>([&](world::EntityId /*PlayerEntity*/, const PlayerComponent& Player) {
+    World.Each<PlayerComponent>([&](world::EntityId, const PlayerComponent& Player) {
         const world::EntityId Entity = World.Resolve(Player.Controlled);
         const auto* const Character = World.TryGet<physics::CharacterControllerComponent>(Entity);
         auto* const MoveIntent = World.TryGet<physics::CharacterMoveInputComponent>(Entity);
@@ -82,4 +81,4 @@ void ApplyPlayerCharacterInput(PlayerCharacterInputWorld& World) {
     });
 }
 
-}  // namespace plana::gameplay
+}

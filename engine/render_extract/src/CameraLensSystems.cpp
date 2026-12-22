@@ -53,7 +53,7 @@ void UpdateCameraFocus(CameraFocusWorld& World) {
     );
 }
 
-}  // namespace
+}
 
 core::Result<void> AddCameraLensSystems(world::SystemScheduler& Systems) {
     return Systems.AddSystem(
@@ -65,4 +65,4 @@ core::Result<void> AddCameraLensSystems(world::SystemScheduler& Systems) {
     );
 }
 
-}  // namespace plana::render_extract
+}

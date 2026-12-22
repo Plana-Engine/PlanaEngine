@@ -32,4 +32,4 @@ struct TuningSlot {
     u64 Revision = 1;
 };
 
-}  // namespace plana::world
+}

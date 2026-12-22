@@ -241,4 +241,4 @@ private:
     }
 };
 
-}  // namespace plana::platform
+}

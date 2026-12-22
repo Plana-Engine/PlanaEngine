@@ -17,7 +17,7 @@ namespace {
     return (Slash == std::string_view::npos) ? Path : Path.substr(Slash + 1u);
 }
 
-}  // namespace
+}
 
 struct LogHistory::SharedState {
     std::mutex Mutex;
@@ -134,4 +134,4 @@ bool TryParseLogLevel(std::string_view Name, LogLevel& OutLevel) {
     return true;
 }
 
-}  // namespace plana::core
+}

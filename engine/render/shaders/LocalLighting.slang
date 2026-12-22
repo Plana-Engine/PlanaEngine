@@ -1,9 +1,3 @@
-// Clustered local lights (point / spot) for the PBR and Toon shading paths.
-//
-// Textually included by PbrLit.slang after its Bindless resource declarations (LocalLightBuffers,
-// ClusterUintBuffers) and before ToonShading.slang. Every entry point checks Globals.LocalLightCount first, so a
-// scene without local lights runs none of this code.
-
 uint ComputeLocalLightCluster(GpuSceneGlobals Globals, float2 FragmentCoordinate, float ViewDepth) {
     float2 TileUv = max(FragmentCoordinate * Globals.ViewportSizeAndInverse.zw, float2(0.0, 0.0));
     uint TileX = min(uint(TileUv.x * float(Globals.ClusterTilesX)), Globals.ClusterTilesX - 1u);
@@ -175,7 +169,7 @@ float3 EvaluateLocalLightsToon(GpuSceneGlobals Globals, float2 FragmentCoordinat
     float NdotV = saturate(dot(N, V));
     float RimShape = pow(1.0 - NdotV, 4.0);
     float DiffuseScale = Globals.ToonLightParams.x / Pi;
-    float ValuePreserve = saturate(Globals.ToonSeeThroughParams.w);
+    float ValuePreserve = saturate(Globals.GetLocalValueKeep());
     uint2 OffsetCount = LoadLocalLightCluster(Globals, FragmentCoordinate, P);
     for (uint Item = 0u; Item < OffsetCount.y; ++Item) {
         uint LightIndex = LoadClusterLightIndex(Globals, OffsetCount.x + Item);

@@ -1,9 +1,5 @@
 #pragma once
 
-// Private to plana::asset: the generational, reference-counted slot cache behind every asset kind
-// (mesh, texture, material, skeleton, animation). AssetManager owns one table per kind and guards
-// all of them with its table mutex; the table itself does no locking.
-
 #include <memory>
 #include <string>
 #include <unordered_map>
@@ -249,4 +245,4 @@ private:
     std::unordered_map<std::string, HandleType> ByKey;
 };
 
-}  // namespace plana::asset
+}

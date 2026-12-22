@@ -252,4 +252,4 @@ void GpuAssetCache::SyncMaterialBuffer() {
     Impl->MaterialsDirty = false;
 }
 
-}  // namespace plana::render
+}

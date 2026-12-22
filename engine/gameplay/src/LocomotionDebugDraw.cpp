@@ -81,4 +81,4 @@ void EmitLocomotionDebugDraw(LocomotionDebugDrawWorld& ActiveWorld) {
     );
 }
 
-}  // namespace plana::gameplay
+}

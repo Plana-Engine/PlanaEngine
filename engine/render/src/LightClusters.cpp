@@ -23,8 +23,6 @@ struct ClusterBounds {
     return static_cast<u32>(Clamped);
 }
 
-// The view-space range a band of the screen between Ndc0 and Ndc1 covers from depth Near to Far, given the half
-// extents of the view at those depths.
 void SpanRange(f32 Ndc0, f32 Ndc1, f32 HalfAtNear, f32 HalfAtFar, f32& OutMin, f32& OutMax) noexcept {
     const f32 A = Ndc0 * HalfAtNear;
     const f32 B = Ndc0 * HalfAtFar;
@@ -40,7 +38,7 @@ void SpanRange(f32 Ndc0, f32 Ndc1, f32 HalfAtNear, f32 HalfAtFar, f32& OutMin, f
     return glm::dot(Delta, Delta) <= Sphere.Radius * Sphere.Radius;
 }
 
-}  // namespace
+}
 
 LightClusterSphere ComputeSpotBoundingSphere(
     const core::Vec3& Position,
@@ -197,4 +195,4 @@ u32 ComputeLightClusterIndex(
     return (((Slice * Grid.TilesY) + TileY) * Grid.TilesX) + TileX;
 }
 
-}  // namespace plana::render
+}

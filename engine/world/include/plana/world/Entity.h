@@ -39,4 +39,4 @@ struct EntityId {
     }
 };
 
-}  // namespace plana::world
+}

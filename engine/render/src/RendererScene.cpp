@@ -4,7 +4,6 @@ namespace plana::render {
 
 namespace {
 
-// What every submesh of one RenderObject shares.
 struct ObjectFrame {
     core::Mat4 CameraRelativeModel{1.0f};
     core::Mat4 PreviousCameraRelativeModel{1.0f};
@@ -28,8 +27,6 @@ ObjectFrame MakeObjectFrame(
     return Frame;
 }
 
-// Camera-relative culling sphere of one submesh. Skinned meshes get a wider sphere around the root, since bones move
-// the vertices away from the rest pose.
 struct SliceBounds {
     core::Vec3 Center{0.0f};
     f32 Radius = 0.0f;
@@ -73,7 +70,6 @@ u32 ChooseSliceLod(
     return 0u;
 }
 
-// Instance flags that follow from the object and the slice alone (not from the material's shading model).
 u32 SliceInstanceFlags(const RenderObject& Object, const GpuSubmeshDrawSlice& Slice, u32 ChosenLod) {
     u32 InstanceFlags = (Object.CastShadows && !Slice.AlphaBlend) ? interop::InstanceFlagCastShadow : 0u;
     InstanceFlags |= (Slice.VertexFlags & interop::InstanceVertexFlagsMask) << interop::InstanceVertexFlagsShift;
@@ -118,7 +114,6 @@ SliceShading ClassifySliceShading(const RenderObject& Object, const GpuMaterialD
     };
 }
 
-// The face frame Toon shading reads for the face SDF: the object's tracked face when it has one, else its root.
 void SetToonFaceFrame(
     GpuInstanceData& Instance,
     const RenderObject& Object,
@@ -146,7 +141,6 @@ void SetToonFaceFrame(
     Instance.FaceRight = core::Vec4{SafeNormalize(FaceRight, core::Axis::Right), 0.0f};
 }
 
-// A scene morph channel's target: by name when the mesh has that name, else by index; -1 when neither fits.
 i32 ResolveMorphTarget(
     const RenderMorphWeight& Source,
     std::span<const std::string> MorphNames,
@@ -170,7 +164,6 @@ i32 ResolveMorphTarget(
     return ResolvedTarget;
 }
 
-// The mesh's default morph weights overridden by the scene's channels, one entry per target index.
 std::vector<GpuActiveMorphChannel> MergeMorphChannels(
     std::span<const f32> DefaultWeights,
     std::span<const RenderMorphWeight> SceneChannels,
@@ -225,7 +218,6 @@ std::vector<GpuActiveMorphChannel> MergeMorphChannels(
     return Deduped;
 }
 
-// Within half a period of 0 on each axis; the same pattern phase as the full position.
 [[nodiscard]] core::Vec3 WrapToWorldPatternPeriod(const core::WorldPosition64& Position) noexcept {
     constexpr auto Period = static_cast<f64>(interop::WorldPatternPeriodM);
     const auto Wrap = [](f64 Value) {
@@ -234,7 +226,7 @@ std::vector<GpuActiveMorphChannel> MergeMorphChannels(
     return core::Vec3{Wrap(Position.X), Wrap(Position.Y), Wrap(Position.Z)};
 }
 
-}  // namespace
+}
 
 bool Renderer::ImplState::ResolveObjectSlices(
     const RenderObject& Object,
@@ -389,7 +381,6 @@ void Renderer::ImplState::AppendObjectInstances(
     }
     const ObjectFrame Frame = MakeObjectFrame(Object, ActiveScene.Camera.WorldOrigin, EffectivePreviousCameraOrigin);
 
-    // Sparse active morph channels, resolved once per RenderObject on first use.
     std::optional<ActiveMorphRange> ObjectMorphs;
 
     for (usize SubIndex = 0; SubIndex < SubmeshSlices.size(); ++SubIndex) {
@@ -791,8 +782,6 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
         const u32 SampleIndex = static_cast<u32>((TemporalFrame() % 8ULL) + 1ULL);
         const f32 JitterX = (HaltonSequence(SampleIndex, 2u) - 0.5f) * 2.0f / static_cast<f32>(std::max(1u, ViewW));
         const f32 JitterY = (HaltonSequence(SampleIndex, 3u) - 0.5f) * 2.0f / static_cast<f32>(std::max(1u, ViewH));
-        // A perspective projection divides by view depth, so its shift scales with it; an orthographic one shifts
-        // every point the same.
         const i32 ShiftColumn = Camera.Orthographic ? 3 : 2;
         JitteredProj[ShiftColumn][0] += JitterX;
         JitteredProj[ShiftColumn][1] += JitterY;
@@ -1140,4 +1129,4 @@ bool Renderer::ImplState::PrepareLocalLights(const CameraData& Camera, u32 RingS
     return true;
 }
 
-}  // namespace plana::render
+}

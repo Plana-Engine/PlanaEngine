@@ -1,16 +1,5 @@
 #pragma once
 
-// A declarative state machine for NPCs, kept in a `.behavior.json` file that NPC prefabs name with BehaviorComponent:
-//   {"schema_version": 1, "initial_state": "patrol", "transitions": [
-//     {"from": "patrol", "to": "chase", "when": "SeesTarget"},
-//     {"from": "chase", "to": "search", "when": "LostTarget", "after_sec": 8.0}]}
-// The behavior runs on an AI controller (AiControllerComponent), like a player's input on a Player entity: the
-// controller decides, and the entity it controls has the senses and the legs. Each transition moves the controller
-// from one state to another when its condition holds: what the controlled entity perceives (plana/ai/Perception.h),
-// how its walk goes (plana/navigation/Navigation.h), time, or an event the game sends. ai.run_behaviors moves the
-// controller's BehaviorRuntimeComponent between states each tick; what an NPC does in a state (its speed, where it
-// walks) is the game's.
-
 #include <string_view>
 #include <vector>
 
@@ -26,7 +15,7 @@
 
 namespace plana::world {
 class World;
-}  // namespace plana::world
+}
 
 namespace plana::ai {
 
@@ -116,4 +105,4 @@ void RegisterBehaviorTypes(world::World& TargetWorld);
     BehaviorService& Behaviors
 );
 
-}  // namespace plana::ai
+}

@@ -206,7 +206,7 @@ void ApplyAppend(
     return glm::distance(Evaluator.Position(Chain.EffectorJoint), Goal);
 }
 
-}  // namespace
+}
 
 void SolveMmdRig(
     const asset::SkeletonAssetData& Skeleton,
@@ -295,4 +295,4 @@ void SampleMmdIkEnabled(
     }
 }
 
-}  // namespace plana::anim
+}

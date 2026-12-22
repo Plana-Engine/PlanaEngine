@@ -1,5 +1,3 @@
-// Device swapchain: creation, recreation on resize, and teardown of its images and views.
-
 #include <algorithm>
 #include <vector>
 
@@ -222,4 +220,4 @@ bool Device::ResizeSwapchain(u32 Width, u32 Height) {
     return CreateOrRecreateSwapchain(*Impl, Width, Height);
 }
 
-}  // namespace plana::rhi
+}

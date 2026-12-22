@@ -1,6 +1,3 @@
-// Prefab hot reload: a changed prefab file patches its live instances in place, field by field, so runtime state the
-// file does not mention (velocities, timers, each instance's placement) stays.
-
 #include <array>
 #include <format>
 #include <map>
@@ -173,7 +170,7 @@ constexpr std::array<std::string_view, 3> RootPlacementKeys = {"position", "rota
     return {};
 }
 
-}  // namespace
+}
 
 core::Result<void> PrefabLibrary::Reload(World& Target, const core::PrefabPath& Path, const core::Json& RootJson) {
     core::Result<PrefabTemplate> Read = ReadPrefabJson(Target, Path, RootJson);
@@ -214,4 +211,4 @@ core::Result<void> PrefabLibrary::Reload(World& Target, const core::PrefabPath& 
     return {};
 }
 
-}  // namespace plana::world
+}

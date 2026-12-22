@@ -192,7 +192,6 @@ struct PanelComponent {
 
 struct ScrollPositionComponent {
     core::Vec2 OffsetPixels{0.0f, 0.0f};
-    // A scroll_bar_styles name: the Node draws that bar while its content is taller than its box. Empty = no bar.
     core::StringId Bar;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
@@ -204,9 +203,6 @@ struct ImageNodeComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// A video shown over the Node's box while the Node is drawn: it starts when the Node first draws, stops when it no
-// longer does (its screen closed, the Node hidden), and its sound plays with it. A video that does not loop holds its
-// last picture at the end and asks the game for FinishedAction, if one is named.
 struct VideoNodeComponent {
     std::string Video;
     bool Loop = false;
@@ -277,9 +273,6 @@ struct UiTransitionRuntimeComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// One pose of a UiClip at TimeSec: what it adds to the Node's UiTransform, how much it multiplies its UiOpacity and,
-// for each color it names, the color the Node draws in place of its style's. A key that leaves a color out keeps the
-// one of the nearest key that names it. Easing shapes the way from the key before this one.
 struct UiClipKey {
     f32 TimeSec = 0.0f;
     core::Vec2 TranslationPixels{0.0f, 0.0f};
@@ -292,8 +285,6 @@ struct UiClipKey {
     UiEasing Easing = UiEasing::Linear;
 };
 
-// Keyframes played on the UI clock from when the Node first updates, on top of its UiTransform and UiOpacity (moves
-// add, scales and opacity multiply). Without Loop the clip holds its last key; with Loop it starts over after it.
 struct UiClipComponent {
     std::vector<UiClipKey> Keys;
     bool Loop = false;
@@ -311,7 +302,6 @@ struct UiClipRuntimeComponent {
     core::Vec2 Scale{1.0f, 1.0f};
     core::Degrees Rotation{};
     f32 Opacity = 1.0f;
-    // Set only for the colors a key of the clip names; the others draw from the style.
     std::optional<core::Vec4> FillColor;
     std::optional<core::Vec4> BorderColor;
     std::optional<core::Vec4> TextColor;
@@ -394,14 +384,10 @@ struct DropdownRuntimeComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// The list a Dropdown or Menu opens: its one child, drawn over the screen (GlobalZIndex) only while its parent is open.
 struct PopupComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// A Button that opens its Popup child, a list of Buttons that each ask for their own UiAction (a menu bar's Scene menu,
-// a right-click menu). Choosing an item closes every open menu. While a menu is open, pointing at a Menu beside it
-// opens that one instead (a menu bar), and a Menu inside an open Popup is a submenu that opens when pointed at.
 struct MenuComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -415,13 +401,10 @@ struct MenuRuntimeComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// Shown, over the screen (GlobalZIndex), only while the pointer is on its parent Button.
 struct TooltipComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// A Node that shows one of its TabPage children, the one named Selected; the others take no room. A TabButton inside
-// it, outside its pages, selects its Page and asks for the Tabs' UiAction with the page name as text.
 struct TabsComponent {
     core::StringId Selected;
 
@@ -434,15 +417,12 @@ struct TabPageComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// A Button that selects a page of the Tabs it is in; the selected page's button shows its pressed look.
 struct TabButtonComponent {
     core::StringId Page;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// A Button a person drags to resize Target, a sibling Node: along its parent's flex direction, Target's width (row) or
-// height (column) follows the pointer, in reference pixels, and stays at least MinPixels.
 struct SplitterComponent {
     world::EntityRef Target{};
     f32 MinPixels = 64.0f;
@@ -457,40 +437,29 @@ struct SplitterRuntimeComponent {
     bool Dragging = false;
     f32 StartPointerPixels = 0.0f;
     f32 StartSizePixels = 0.0f;
-    // +1 when Target sits before the splitter (dragging toward the end grows it), -1 when after.
     f32 Direction = 1.0f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// A Node filled with a texture the program that owns the UiWorld sets by name each frame (UiWorld::SetTexture), such
-// as a 3D view rendered to a texture; it draws nothing while no texture has that name.
 struct TextureNodeComponent {
     core::StringId Texture;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// A Button a person can drag onto a DropTarget, carrying Payload (a content path, an entity UUID). A press that moves a
-// few pixels starts the drag instead of a click.
 struct DragSourceComponent {
     std::string Payload;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// A Node that takes drops: releasing a DragSource over it asks for Action with the source's Payload as text.
 struct DropTargetComponent {
     core::StringId Action;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// A one-line field a person types into: a Button whose one Text child shows Text (its Text key is the placeholder
-// shown while Text is empty). Clicking it or confirming it while focused starts editing; Enter or Escape, or focus
-// moving away, ends it. Every change asks for the field's UiAction with the new text and Input 0; Enter asks once more
-// with Input 1 (submitted), focus moving away with Input 2 (left), Escape does not. The field scrolls sideways to keep
-// the caret in view (overflow_x Scroll).
 struct TextInputComponent {
     std::string Text;
     u32 MaxCharacters = 256;
@@ -504,10 +473,8 @@ struct TextInputRuntimeComponent {
     using WriteKey = UiWriteKey;
 
     bool Editing = false;
-    // Byte offsets into Text: the caret and the other end of the selection (equal when nothing is selected).
     u32 CaretByte = 0;
     u32 AnchorByte = 0;
-    // The IME's unfinished text (a Hangul syllable being built), shown at the caret and not yet in Text.
     std::string Composition;
     f64 CaretMovedSec = 0.0;
 
@@ -551,7 +518,6 @@ struct TextLayoutComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// Where a caret before the character at Byte would stand, from the text's top-left corner.
 struct UiCaretStop {
     u32 Byte = 0;
     f32 XPixels = 0.0f;
@@ -569,7 +535,6 @@ struct TextRuntimeComponent {
     u32 LineCount = 0;
     f32 LineHeightPixels = 0.0f;
     std::vector<core::UiQuad> Glyphs;
-    // One stop per character cluster of String, then one after its end.
     std::vector<UiCaretStop> CaretStops;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
@@ -629,9 +594,6 @@ struct UiListComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// A virtual UiList whose items are a tree in depth-first order: each item object has a whole-number "depth" (0 for a
-// root, one more than its parent's). A row is shown while every ancestor of its item is expanded, and sits
-// depth x IndentPixels from the list's left edge.
 struct UiTreeComponent {
     f32 IndentPixels = 24.0f;
 
@@ -642,14 +604,11 @@ struct UiTreeRuntimeComponent {
     using RuntimeOf = UiTreeComponent;
     using WriteKey = UiWriteKey;
 
-    // Array indexes of the expanded items; every item starts collapsed.
     std::vector<u32> Expanded;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// The Checkbox in a tree row's template that expands (checked) or collapses its item; hidden on items without
-// children.
 struct TreeToggleComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -667,7 +626,7 @@ struct UiListRuntimeComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-}  // namespace plana::ui
+}
 
 namespace plana::core {
 
@@ -695,8 +654,6 @@ struct FieldCodec<ui::UiBinding> {
     [[nodiscard]] static Result<ui::UiBinding> FromJson(const Json& Value);
 };
 
-// A UiClip key in .ui.json: {"time_sec": 1, "translation_pixels": [100, 0], "fill_color": [1, 0, 0, 1], "easing":
-// "EaseIn"}; a field left out keeps the key's default (no move, scale 1, rotation 0, opacity 1, no color, Linear).
 template <>
 struct FieldCodec<ui::UiClipKey> {
     static constexpr FieldKind Kind = FieldKind::Object;
@@ -713,4 +670,4 @@ struct FieldCodec<ui::UiTextArgs> {
     [[nodiscard]] static Result<ui::UiTextArgs> FromJson(const Json& Value);
 };
 
-}  // namespace plana::core
+}

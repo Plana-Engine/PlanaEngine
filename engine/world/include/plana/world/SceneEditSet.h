@@ -49,7 +49,6 @@ public:
         Entities.clear();
         NoteFilesWritten();
     }
-    // A scene or prefab file took edits of this set, so a copy made before no longer describes what is unsaved.
     void NoteFilesWritten() noexcept {
         ++FileRevision;
     }
@@ -78,4 +77,4 @@ private:
     u64 FileRevision = 0;
 };
 
-}  // namespace plana::world
+}

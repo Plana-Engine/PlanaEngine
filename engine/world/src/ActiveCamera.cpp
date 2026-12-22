@@ -17,7 +17,7 @@ template <typename SourceType>
     ActiveCameraChoice Choice{};
     i32 BestOrder = 0;
     Source.template Each<TransformComponent, CameraComponent>(
-        [&](EntityId Entity, const TransformComponent& /*Transform*/, const CameraComponent& Camera) {
+        [&](EntityId Entity, const TransformComponent&, const CameraComponent& Camera) {
             if (!Camera.IsActive) {
                 return;
             }
@@ -46,7 +46,7 @@ template <typename SourceType>
     return Choice.Entity;
 }
 
-}  // namespace
+}
 
 ActiveCameraChoice SelectActiveCamera(const World& TargetWorld) {
     return ChooseActiveCamera(TargetWorld);
@@ -63,4 +63,4 @@ void SelectActiveCameraSystem(ActiveCameraWorld& TargetWorld) {
     Active.Entity = PickActiveCamera(TargetWorld, Active.Entity);
 }
 
-}  // namespace plana::world
+}

@@ -1,8 +1,5 @@
 #pragma once
 
-// The immutable per-frame snapshot (RenderScene) the runtime hands the renderer, and the objects, lights and
-// debug lines inside it.
-
 #include <array>
 #include <functional>
 #include <map>
@@ -255,4 +252,4 @@ struct RenderScene {
     std::shared_ptr<const MaterialOverrideMap> MaterialOverrides;
 };
 
-}  // namespace plana::render
+}

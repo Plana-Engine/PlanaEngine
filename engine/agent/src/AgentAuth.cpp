@@ -27,7 +27,7 @@ std::string TrimWhitespace(const std::string& Text) {
     return Text.substr(First, Last - First + 1);
 }
 
-}  // namespace
+}
 
 std::filesystem::path GetDefaultAgentTokenDirectory() {
     if (std::string Override = platform::ReadEnvironmentVariable(AgentTokenDirectoryEnvironmentVar);
@@ -173,4 +173,4 @@ bool LooksLikeHttpRequest(std::string_view Buffer) noexcept {
     return false;
 }
 
-}  // namespace plana::agent
+}

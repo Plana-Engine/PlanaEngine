@@ -37,4 +37,4 @@ Result<void> UpgradeSchemaVersion(Json& Root, std::span<const SchemaUpgradeStep>
     return {};
 }
 
-}  // namespace plana::core
+}

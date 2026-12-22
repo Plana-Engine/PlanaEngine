@@ -1,9 +1,5 @@
 #pragma once
 
-// Shader + pipeline recipes of the Renderer. Every shader stage and pipeline the renderer uses is one
-// named recipe (module, entry point, stage, pipeline state), so the whole set can be compiled at startup and
-// any single recipe can be run again later (shader Hot Reload) without duplicating the creation code.
-
 #include <filesystem>
 #include <functional>
 #include <span>
@@ -148,7 +144,6 @@ struct RendererPipelines {
     rhi::ComputePipelineHandle GiRelocatePipeline{};
 };
 
-// One shader stage: Slang module/file/entry point compiled into a RendererShaders slot.
 struct ShaderRecipe {
     std::string_view ModuleName;
     std::string_view FileName;
@@ -182,7 +177,6 @@ public:
         return Pipelines;
     }
 
-    // Both try every recipe; a failure lists each shader or pipeline that did not build, one per line.
     [[nodiscard]] core::Result<void> LoadShaders(
         rhi::Device& Device,
         ShaderLoader& Loader,
@@ -204,4 +198,4 @@ private:
     std::vector<PipelineRecipe> Pipelines;
 };
 
-}  // namespace plana::render
+}

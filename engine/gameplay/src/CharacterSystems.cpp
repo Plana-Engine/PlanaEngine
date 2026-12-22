@@ -151,7 +151,7 @@ void WriteLocomotionInput(HumanoidPostPhysicsWorld& ActiveWorld) {
 
     ActiveWorld.Each<physics::RagdollRuntimeComponent, anim::LocomotionInputRuntimeComponent>(
         [&](world::EntityId Entity,
-            const physics::RagdollRuntimeComponent& /*RagdollRun*/,
+            const physics::RagdollRuntimeComponent&,
             anim::LocomotionInputRuntimeComponent& Input) {
             if (ActiveWorld.Has<physics::CharacterControllerComponent>(Entity)) {
                 return;
@@ -252,10 +252,10 @@ void SolveFootPlacement(
 
 void HandOffRootMotionToPhysics(RootMotionHandoffWorld& ActiveWorld) {
     if (ActiveWorld.GetResource<world::FixedTime>().IsPaused()) {
-        return;  // Nothing moves; anim.prepare keeps the motion for the next tick that does.
+        return;
     }
     ActiveWorld.Each<world::TransformComponent, anim::AnimatorComponent>(
-        [&](world::EntityId Entity, world::TransformComponent Transform, const anim::AnimatorComponent& /*Animator*/) {
+        [&](world::EntityId Entity, world::TransformComponent Transform, const anim::AnimatorComponent&) {
             const auto* Run = ActiveWorld.TryGet<anim::AnimatorRuntimeComponent>(Entity);
             const anim::RootMotionDelta RootDelta = Run != nullptr ? Run->PendingRootMotion : anim::RootMotionDelta{};
             const auto* Character = ActiveWorld.TryGet<physics::CharacterControllerComponent>(Entity);
@@ -293,7 +293,7 @@ void HandOffRootMotionToPhysics(RootMotionHandoffWorld& ActiveWorld) {
 
 void ActivateRequestedRagdolls(RagdollActivationSystemWorld& ActiveWorld) {
     if (ActiveWorld.GetResource<world::FixedTime>().IsPaused()) {
-        return;  // The requests wait for the next tick that moves.
+        return;
     }
     physics::PhysicsWorld& Physics = ActiveWorld.GetResource<physics::PhysicsWorld>();
     std::map<world::EntityId, core::Vec3> Impulses;
@@ -338,7 +338,7 @@ void SyncPostPhysicsHumanoidState(HumanoidPostPhysicsWorld& ActiveWorld) {
     );
 }
 
-}  // namespace
+}
 
 core::Result<void> AddCharacterSystems(world::SystemScheduler& Systems) {
     if (core::Result<void> Added = Systems.AddSystem(
@@ -377,4 +377,4 @@ core::Result<void> AddCharacterSystems(world::SystemScheduler& Systems) {
     );
 }
 
-}  // namespace plana::gameplay
+}

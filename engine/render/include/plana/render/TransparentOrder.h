@@ -24,4 +24,4 @@ struct TransparentRun {
 
 [[nodiscard]] std::vector<TransparentRun> OrderTransparentRuns(std::span<const TransparentOrderItem> Items);
 
-}  // namespace plana::render
+}

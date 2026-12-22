@@ -1,11 +1,5 @@
 #pragma once
 
-// Local light shadow atlas allocation. Each frame the CastShadows spot and point lights are ranked by priority (how
-// large the light's reach looks from the camera); the top ones get square power-of-two tiles, larger for higher
-// priority, packed without overlap into one square depth atlas. A spot light takes one tile; a point light takes six
-// (one cube face each, LocalShadowPointFaceCount) at half the edge a spot of the same priority gets. Deterministic:
-// ties keep the light order.
-
 #include <span>
 #include <vector>
 
@@ -44,4 +38,4 @@ void AllocateLocalShadowTiles(
     std::vector<LocalShadowTile>& OutTiles
 );
 
-}  // namespace plana::render
+}

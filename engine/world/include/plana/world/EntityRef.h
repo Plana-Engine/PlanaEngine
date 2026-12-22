@@ -24,7 +24,7 @@ struct EntityRef {
     }
 };
 
-}  // namespace plana::world
+}
 
 namespace plana::core {
 
@@ -45,4 +45,4 @@ struct FieldCodec<world::EntityRef> {
     }
 };
 
-}  // namespace plana::core
+}

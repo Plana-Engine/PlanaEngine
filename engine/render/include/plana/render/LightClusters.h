@@ -1,10 +1,5 @@
 #pragma once
 
-// Clustered forward light binning. The view frustum is split into screen tiles x exponential depth slices; each
-// cluster gets the list of local lights whose bounding sphere touches it. Binning runs on the CPU once per frame
-// (deterministic, and the per-cluster statistics come for free); the PBR / Toon fragment shaders look up their
-// cluster from the pixel position and view depth and only loop over that list.
-
 #include <span>
 #include <vector>
 
@@ -84,4 +79,4 @@ void BuildLightClusters(
     f32 ViewDepth
 ) noexcept;
 
-}  // namespace plana::render
+}

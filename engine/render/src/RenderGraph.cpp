@@ -31,7 +31,7 @@ constexpr bool IsWriteResourceState(rhi::ResourceState State) noexcept {
     return false;
 }
 
-}  // namespace
+}
 
 void RenderGraph::PassBuilder::WriteColor(RenderGraphTextureHandle Target, bool LoadClear, core::Vec4 ClearColor) {
     PLANA_ASSERT(
@@ -288,15 +288,11 @@ namespace {
 
 constexpr u32 NoPass = 0xFFFFFFFFu;
 
-// True when a pass moving a resource from Previous to Next needs a barrier: a state change, or a second write in the
-// same write state (write-after-write).
 bool NeedsBarrier(rhi::ResourceState Previous, rhi::ResourceState Next, bool IsWrite) noexcept {
     const bool WriteHazard = IsWrite && IsWriteResourceState(Previous) && (Previous == Next);
     return Previous != Next || WriteHazard;
 }
 
-// Read/write order of passes on each resource slot (a buffer, or one texture subresource), turned into pass
-// dependency edges. A read before any write of a resource that starts Undefined waits for the first writer.
 class ResourceHazardTracker {
 public:
     explicit ResourceHazardTracker(usize SlotCount)
@@ -347,7 +343,7 @@ private:
     std::vector<std::vector<u32>> DeferredFirstWriteReaders;
 };
 
-}  // namespace
+}
 
 struct RenderGraph::PassEdges {
     std::vector<std::vector<u32>> Forward;
@@ -635,7 +631,6 @@ void RenderGraph::TransitionTexture(
         return;
     }
 
-    // Mixed states: one barrier per run of same-state layers in each mip.
     for (u32 Mip = 0u; Mip < Mips; ++Mip) {
         u32 Layer = 0u;
         while (Layer < Layers) {
@@ -725,7 +720,6 @@ bool RenderGraph::Compile() {
     if (!SchedulePasses(Edges, FindLivePasses(Edges))) {
         return false;
     }
-    // Vulkan 1.3 Synchronization2 barriers across the scheduled passes, per subresource and deduplicated per pass.
     SynthesizeBarriers(TextureSubOffsets);
 
     Compiled = true;
@@ -854,4 +848,4 @@ core::Json RenderGraph::Inspect() const {
     };
 }
 
-}  // namespace plana::render
+}

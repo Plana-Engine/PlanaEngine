@@ -1,5 +1,3 @@
-// Agent scene tools: scene_load/save/reload/clear, tuning_patch and material_inspect/patch/reset.
-
 #include <format>
 #include <string>
 #include <string_view>
@@ -87,7 +85,6 @@ core::Result<core::Json> EditorCommandRegistry::HandleSceneSave(const SceneSaveP
     if (Path.empty()) {
         return core::Fail(core::ErrorCode::Refused, "no scene file is loaded; pass the 'path' to save it to");
     }
-    // The loaded file may lie outside the mounts (opened by path at start); any other path must name a mount.
     core::Result<std::string> PhysicalPath = Params.Path.empty()
         ? core::Result<std::string>(TargetRuntime.GetVfs().ResolveWritePath(Path))
         : ResolveAgentWritePath(TargetRuntime, Path);
@@ -95,8 +92,6 @@ core::Result<core::Json> EditorCommandRegistry::HandleSceneSave(const SceneSaveP
         return core::Fail(std::move(PhysicalPath).error());
     }
     const usize EditedEntities = TargetRuntime.GetSceneEdits().GetEntityCount();
-    // Saving is not an edit of its own: only a step that is still open (an AI reply) also takes back the prefab files
-    // it saved.
     if (UndoStep* const Step = Undo.TryGetOpenStep(*RunningSource)) {
         world::SceneEditSet Preview = TargetRuntime.GetSceneEdits();
         if (const core::Result<std::vector<world::PrefabPatchBack>> Planned =
@@ -128,7 +123,7 @@ core::Result<core::Json> EditorCommandRegistry::HandleSceneSave(const SceneSaveP
     };
 }
 
-core::Result<core::Json> EditorCommandRegistry::HandleSceneReload(const SceneReloadParams& /*Params*/) {
+core::Result<core::Json> EditorCommandRegistry::HandleSceneReload(const SceneReloadParams&) {
     const std::string Path = TargetRuntime.GetLoadedScenePath();
     if (Path.empty()) {
         return core::Fail(
@@ -212,7 +207,7 @@ const core::TypeDescriptor& ContentReloadParams::DescribeType() {
     return Descriptor;
 }
 
-core::Result<core::Json> EditorCommandRegistry::HandleContentReload(const ContentReloadParams& /*Params*/) {
+core::Result<core::Json> EditorCommandRegistry::HandleContentReload(const ContentReloadParams&) {
     TargetRuntime.RequestFullReload();
     return core::Json{{"requested", true}};
 }
@@ -282,4 +277,4 @@ core::Result<core::Json> EditorCommandRegistry::HandleMaterialSave(const Materia
     return SaveMaterial(TargetRuntime, Params.Path);
 }
 
-}  // namespace plana::agent
+}

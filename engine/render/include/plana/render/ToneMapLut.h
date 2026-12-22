@@ -9,7 +9,6 @@
 
 namespace plana::render {
 
-// File name of the Tony McMapface display-transform LUT, shipped next to the Slang shaders.
 inline constexpr const char* TonyMcMapfaceLutFileName = "TonyMcMapface.dds";
 
 struct DecodedLut3D {
@@ -21,4 +20,4 @@ struct DecodedLut3D {
 
 [[nodiscard]] std::vector<u16> BuildLutStripRgba16F(const DecodedLut3D& Lut);
 
-}  // namespace plana::render
+}

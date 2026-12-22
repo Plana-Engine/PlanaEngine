@@ -109,7 +109,7 @@ void EmitDebugDraw(DebugDrawSystemWorld& World) {
     );
 }
 
-}  // namespace
+}
 
 core::Result<void> AddPhysicsSystems(
     world::SystemScheduler& Systems,
@@ -148,4 +148,4 @@ core::Result<void> AddPhysicsSystems(
     );
 }
 
-}  // namespace plana::physics
+}

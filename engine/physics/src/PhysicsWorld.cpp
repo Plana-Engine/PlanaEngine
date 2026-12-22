@@ -67,7 +67,6 @@ void ReleaseJoltGlobalTypes() noexcept {
     return JPH::EMotionType::Static;
 }
 
-// Jolt accepts every combination, all six locked included (the body then neither moves nor turns).
 [[nodiscard]] JPH::EAllowedDOFs BuildAllowedDofs(const LockedAxesComponent& Locked) noexcept {
     JPH::EAllowedDOFs Dofs = JPH::EAllowedDOFs::None;
     const auto AllowUnless = [&Dofs](bool IsLocked, JPH::EAllowedDOFs Axis) {
@@ -234,7 +233,6 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
     return Result.Get();
 }
 
-// Jolt stores the surface on the shape. Friction and restitution live on the body.
 [[nodiscard]] auto ShapeInputs(const ColliderComponent& Collider) {
     return std::tie(
         Collider.Shape,
@@ -362,7 +360,7 @@ void DrawWireCircle(
     }
 }
 
-}  // namespace
+}
 
 SurfaceType ExtractMaterialSurface(const JPH::PhysicsMaterial* Material) noexcept {
     if (Material == nullptr || Material == JPH::PhysicsMaterial::sDefault.GetPtr()) {
@@ -418,7 +416,7 @@ void WorldContactListener::OnContactAdded(
     const JPH::Body& Body1,
     const JPH::Body& Body2,
     const JPH::ContactManifold& Manifold,
-    JPH::ContactSettings& /*Settings*/
+    JPH::ContactSettings&
 ) {
     if (Body1.IsSensor() || Body2.IsSensor()) {
         return;
@@ -461,7 +459,6 @@ void WorldContactListener::OnContactAdded(
     }
 
     CollisionMessage Event{
-        // The Uuids are filled where the step writes the messages (the listener runs on Jolt's threads).
         .EntityA = world::EntityRef{.Id = {}, .Entity = EntityA},
         .EntityB = world::EntityRef{.Id = {}, .Entity = EntityB},
         .ContactPoint = FromJoltRVec3(ContactPosition),
@@ -718,9 +715,6 @@ void PhysicsWorld::ResetSimulationState() {
     }
     DestroyAllBodies();
 
-    // Jolt keeps freed body IDs, broad phase tree layout and counters after bodies are destroyed, so a scene
-    // loaded after a reset would simulate differently from the same scene in a fresh world. Rebuilding the
-    // Jolt system makes every scene load start from the same physics state (input replays depend on this).
     core::JobSystem* const Jobs = Impl->Sim->Jobs;
     asset::AssetManager* const Assets = Impl->Sim->Assets;
     Impl->Sim->JobAdapter.Shutdown();
@@ -843,7 +837,6 @@ void ApplyTeleportAndVelocityRequests(JoltSimulationState& Sim, PhysicsSourceWor
     }
 }
 
-// Removes a standalone collider's tracked body from Jolt and forgets its record.
 void DestroyStandaloneBody(PhysicsWorld::ImplState& State, world::EntityId Entity) {
     JoltSimulationState& Sim = *State.Sim;
     const auto Found = Sim.BodiesByEntity.find(Entity);
@@ -853,8 +846,6 @@ void DestroyStandaloneBody(PhysicsWorld::ImplState& State, world::EntityId Entit
     Sim.BodiesByEntity.erase(Found);
 }
 
-// Builds the Jolt body of a standalone collider that has no record and tracks it; a dynamic body starts at the given
-// velocity. Returns whether a body was added.
 [[nodiscard]] bool CreateStandaloneBody(
     PhysicsWorld::ImplState& State,
     world::EntityId Entity,
@@ -871,16 +862,16 @@ void DestroyStandaloneBody(PhysicsWorld::ImplState& State, world::EntityId Entit
     const auto& RigidBody = Applied.Body;
     bool UsedMesh = true;
     JPH::RefConst<JPH::Shape> Shape = BuildJoltShape(Sim, Collider, Transform.Scale, RigidBody.MotionKind, &UsedMesh);
-    const bool IsMoving = (RigidBody.MotionKind != BodyMotionKind::Static);
+    const auto BroadPhase =
+        RigidBody.MotionKind == BodyMotionKind::Static ? BroadPhaseLayers::NonMoving : BroadPhaseLayers::Moving;
 
     JPH::BodyCreationSettings Settings(
         Shape,
         ToJoltRVec3(Transform.Position),
         ToJoltQuat(Transform.Rotation),
         ToJoltMotionType(RigidBody.MotionKind),
-        EncodeObjectLayer(LayerIndex, IsMoving)
+        EncodeObjectLayer(LayerIndex, BroadPhase)
     );
-    // Jolt finds the entity of a body through its user data (contacts, ray hits).
     Settings.mUserData = Entity.Pack64();
     Settings.mIsSensor = IsSensor;
     Settings.mFriction = Applied.Friction;
@@ -927,7 +918,7 @@ void DestroyStandaloneBody(PhysicsWorld::ImplState& State, world::EntityId Entit
     return true;
 }
 
-}  // namespace
+}
 
 bool TransformMovedByPhysics(const world::World& TargetWorld, world::EntityId Entity) {
     return IsMovedByPhysics(TargetWorld, Entity);
@@ -950,7 +941,6 @@ void FollowEditedTransform(world::World& TargetWorld, world::EntityId Entity) {
 
 namespace {
 
-// Ragdolls that started during the last step: their runtime components say so from this tick on.
 void ApplyStartedRagdolls(JoltSimulationState& Sim, PhysicsSourceWorld TargetWorld) {
     for (const auto& [Entity, InheritedVelocity] : Sim.StartedRagdolls) {
         if (auto* RagdollRun = TargetWorld.RuntimeOf<RagdollRuntimeComponent>(Entity)) {
@@ -983,7 +973,6 @@ void RefreshPhysicsLayers(PhysicsWorld::ImplState& State, PhysicsSourceWorld Tar
     }
 }
 
-// Removes the standalone bodies whose entity, collider or rigid body is gone or disabled.
 void DestroyStaleStandaloneBodies(PhysicsWorld::ImplState& State, PhysicsSourceWorld TargetWorld) {
     JoltSimulationState& Sim = *State.Sim;
     std::vector<world::EntityId> Stale;
@@ -1005,7 +994,6 @@ void DestroyStaleStandaloneBodies(PhysicsWorld::ImplState& State, PhysicsSourceW
     }
 }
 
-// Pushes changed rigid body settings, friction and restitution to an existing body.
 void UpdateBodySettings(JoltSimulationState& Sim, TrackedBodyRecord& Record, const AppliedBodySettings& Applied) {
     JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
     BodyInterface.SetFriction(Record.BodyId, Applied.Friction);
@@ -1030,7 +1018,6 @@ void UpdateBodySettings(JoltSimulationState& Sim, TrackedBodyRecord& Record, con
     Record.LastSettings = Applied;
 }
 
-// Moves a static or kinematic body to its edited Transform; a kinematic body that stopped moving stops.
 void FollowTransform(
     JPH::BodyInterface& BodyInterface,
     TrackedBodyRecord& Record,
@@ -1068,7 +1055,6 @@ void FollowTransform(
     }
 }
 
-// Creates, rebuilds or updates the body of one standalone collider. Returns whether a body was created.
 bool SyncStandaloneCollider(
     PhysicsWorld::ImplState& State,
     PhysicsSourceWorld TargetWorld,
@@ -1161,7 +1147,7 @@ bool SyncStandaloneCollider(
     return false;
 }
 
-}  // namespace
+}
 
 void PhysicsWorld::SyncFromWorld(PhysicsSourceWorld TargetWorld, f32 FixedDeltaSec) {
     PLANA_PROFILE_SCOPE("PhysicsWorld::SyncFromWorld");
@@ -1197,9 +1183,6 @@ void PhysicsWorld::SyncFromWorld(PhysicsSourceWorld TargetWorld, f32 FixedDeltaS
 
 namespace {
 
-// Jolt stays stable with collision steps of up to 1/60 s and asks for one collision step per started 1/60 s of a
-// longer update (Jolt's HelloWorld sample), so ticks slower than 60 Hz split their update.
-// The slack absorbs f32 rounding: an f32 1/60 s step times 60 is 1.00000005, still one collision step.
 i32 JoltCollisionSteps(f32 StepSec) noexcept {
     constexpr f64 MaxStableCollisionStepHz = 60.0;
     constexpr f64 RoundingSlack = 1.0e-4;
@@ -1209,12 +1192,10 @@ i32 JoltCollisionSteps(f32 StepSec) noexcept {
     );
 }
 
-}  // namespace
+}
 
 namespace {
 
-// Once per simulation state: the world holds 80% of the bodies its project allows, or Jolt dropped work because a
-// cache filled up (the project's max_physics_bodies or max_contacts is too small for this scene).
 void WarnNearCapacity(JoltSimulationState& Sim, const PhysicsWorldConfig& Config, JPH::EPhysicsUpdateError Error) {
     constexpr u32 WarnPercent = 80;
     if (!Sim.WarnedBodyCapacity && Sim.JoltSystem.GetNumBodies() * 100u >= Config.MaxBodies * WarnPercent) {
@@ -1324,7 +1305,7 @@ void UpdateSensors(PhysicsWorld::ImplState& State, JoltSimulationState& Sim, Phy
     );
 }
 
-}  // namespace
+}
 
 void PhysicsWorld::Step(PhysicsStepWorld TargetWorld, f32 FixedDeltaSec) {
     PLANA_PROFILE_SCOPE("PhysicsWorld::Step");
@@ -1459,9 +1440,6 @@ NavigationGeometry PhysicsWorld::CollectNavigationGeometry() const {
             continue;
         }
         const JPH::Body& Body = Lock.GetBody();
-        // Jolt gives triangles only for leaf shapes (a collider with a local offset is a RotatedTranslatedShape around
-        // its box), in float positions around the body's center of mass; the center's offset from the origin is
-        // added in double precision.
         const JPH::TransformedShape Whole = Body.GetTransformedShape();
         JPH::AABox Bounds = Whole.GetWorldSpaceBounds();
         Bounds.ExpandBy(JPH::Vec3::sReplicate(0.01f));
@@ -1813,7 +1791,7 @@ namespace {
     return Deduped;
 }
 
-}  // namespace
+}
 
 SweepHit PhysicsWorld::SweepSphereClosest(const SphereSweepQuery& Query) const {
     if (!IsInitialized() || !IsFiniteWorldPosition(Query.Start) || !IsFiniteWorldPosition(Query.End) ||
@@ -2012,7 +1990,7 @@ void PhysicsWorld::EmitDebugDraw(
 
     if (Settings.DrawColliders || Settings.DrawVelocities) {
         std::vector<world::EntityId> Entities;
-        TargetWorld.Each<ColliderComponent>([&](world::EntityId Entity, const ColliderComponent& /*Collider*/) {
+        TargetWorld.Each<ColliderComponent>([&](world::EntityId Entity, const ColliderComponent&) {
             Entities.push_back(Entity);
         });
         std::ranges::sort(Entities);
@@ -2247,4 +2225,4 @@ core::Json PhysicsWorld::InspectEntity(const world::World& TargetWorld, world::E
     return Out;
 }
 
-}  // namespace plana::physics
+}

@@ -13,9 +13,6 @@
 
 namespace plana::anim {
 
-// Deterministic global wind field: a travelling gust wave evaluated purely from simulation time and
-// world position (no RNG, no wall clock). Force units match VRM `gravityPower`. Calm by default: a world turns wind on
-// with its spring_bone tuning (Strength, GustStrength).
 struct SpringBoneWindParams {
     core::Vec3 Direction{-1.0f, 0.0f, -0.35f};
     f32 Strength = 0.0f;
@@ -32,7 +29,6 @@ struct SpringBoneTuningParams {
     u32 Substeps = 2;
     u32 MaxCatchUpTicks = 4;
     u32 CollisionIterations = 2;
-    // 1024 fits MMD models with many physics bodies (e.g. ~950 spring joints on one MMD dance model).
     u32 MaxJointsPerEntity = 1024;
     f32 ReferenceRateHz = 60.0f;
 
@@ -66,9 +62,6 @@ struct SpringBoneSimJoint {
     f32 DragForce = 0.5f;
     f32 MaxAngleRad = 0.0f;
     f32 PosePull = 0.0f;
-    // A chain rigid all the way down that has colliders: one rod that holds its animated pose and only colliders move
-    // (no inertia, forces or swing limit), like an MMD skirt on locked joints that a leg still pushes aside. It
-    // returns to the pose at most at MaxTailSpeedMps and never flips over a collider it sits entirely inside.
     bool Locked = false;
     u32 ColliderRefBegin = 0;
     u32 ColliderRefCount = 0;
@@ -81,7 +74,7 @@ struct SpringBoneSimJoint {
 
 struct SpringBoneRigNode {
     u32 JointIndex = 0;
-    i32 SimJointIndex = -1;  // -1 = forward-kinematics-only descendant of a spring joint
+    i32 SimJointIndex = -1;
 };
 
 struct SpringBoneRigCollider {
@@ -103,7 +96,7 @@ struct SpringBoneRig {
     bool RigBuilt = false;
     u32 ChainCount = 0;
     u32 JointsOverBudget = 0;
-    std::vector<SpringBoneRigNode> Nodes;  // parent-before-child order
+    std::vector<SpringBoneRigNode> Nodes;
     std::vector<SpringBoneSimJoint> SimJoints;
     std::vector<u32> TailPaths;
     std::vector<u32> SideJoints;
@@ -111,9 +104,6 @@ struct SpringBoneRig {
     std::vector<SpringBoneRigCollider> Colliders;
     std::vector<u32> ColliderRefs;
     std::vector<u32> DrivenColliders;
-    // Per spring joint and collider reference: how deep the joint's tail already sits inside the collider in the
-    // bind pose (model units). Only penetration beyond it is pushed out, so a collider that overlaps a chain by
-    // design (MMD thigh bodies around a skirt) still stops the leg from going through the skirt.
     std::vector<f32> ColliderAllowances;
 };
 
@@ -181,4 +171,4 @@ void StepSpringBones(
     SpringBoneSimState& Sim
 ) noexcept;
 
-}  // namespace plana::anim
+}

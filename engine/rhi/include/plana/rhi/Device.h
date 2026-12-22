@@ -28,8 +28,6 @@ struct DeviceConfig {
     platform::Platform* TargetPlatform = nullptr;
 };
 
-// Swapchain images to ask the surface for. FIFO queues every presentation, so it gets only the frames in flight;
-// unlocked presentation keeps one spare image. A maximum of zero means the surface sets no upper bound.
 [[nodiscard]] constexpr u32 GetSwapchainImageCount(
     bool Fifo,
     u32 MinimumImages,
@@ -41,8 +39,6 @@ struct DeviceConfig {
     return MaximumImages == 0 ? Desired : std::min(Desired, MaximumImages);
 }
 
-// Thin Vulkan 1.3 RHI Device (Dynamic Rendering, Synchronization2, Bindless + Free-List,
-// Timeline Semaphore Deferred Deletion, Compute, Indirect Draw, VMA, Headless + SDL3 Swapchain).
 class Device {
 public:
     static constexpr u32 InvalidBindlessIndex = 0xFFFFFFFFu;
@@ -152,10 +148,7 @@ public:
     void CancelFrame() noexcept;
     [[nodiscard]] u32 GetCurrentFrameSlot() const noexcept;
 
-    // Stalls the CPU until the GPU finishes everything. Destroying resources and freeing bindless slots never needs it
-    // (both wait for the frames that use them); only rewriting a descriptor that a frame in flight reads does.
     void WaitIdle();
-    // How many times WaitIdle stalled since the device started.
     [[nodiscard]] u64 GetWaitIdleCount() const noexcept;
 
     [[nodiscard]] u64 GetCompletedTimelineValue() const noexcept;
@@ -170,4 +163,4 @@ private:
     std::unique_ptr<ImplState> Impl;
 };
 
-}  // namespace plana::rhi
+}

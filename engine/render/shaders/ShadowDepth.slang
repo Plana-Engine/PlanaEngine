@@ -117,7 +117,7 @@ void FragmentMain(ShadowVertexOutput Input) {
                       BindlessTextures[NonUniformResourceIndex(Material.AlbedoBindlessIndex)]
                           .Sample(Input.Uv)
                           .a;
-        if (Alpha < Material.PbrFactors.w) {
+        if (Alpha < Material.GetAlphaCutoff()) {
             discard;
         }
     }

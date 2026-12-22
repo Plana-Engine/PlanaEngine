@@ -23,7 +23,7 @@ class AssetManager;
 namespace plana::platform {
 class Platform;
 class VirtualFileSystem;
-}  // namespace plana::platform
+}
 
 namespace plana::rhi {
 class Device;
@@ -91,7 +91,6 @@ struct RendererConfig {
     bool EnableReadback = false;
     std::string ShaderSearchDirectory;
     platform::Platform* TargetPlatform = nullptr;
-    // Where a shipping build reads its cooked shaders ('shader://'); development builds compile the Slang sources.
     const platform::VirtualFileSystem* Files = nullptr;
     asset::AssetManager* Assets = nullptr;
 };
@@ -142,8 +141,6 @@ public:
 
     void SetSelectedEntityId(u64 EntityId) noexcept;
 
-    // Executes Render Graph v2 and submits Vulkan 1.3 commands (plus Swapchain blit/present or
-    // offscreen readback when requested).
     [[nodiscard]] bool RenderFrame(bool CaptureFrame = false);
 
     [[nodiscard]] bool CaptureOffscreenImage(ImageRgba8& OutImage);
@@ -166,4 +163,4 @@ private:
     std::unique_ptr<ImplState> Impl;
 };
 
-}  // namespace plana::render
+}

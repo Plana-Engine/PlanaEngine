@@ -15,4 +15,4 @@ using PlayerStartDebugDrawWorld = world::SystemWorld<
 
 void EmitPlayerStartDebugDraw(PlayerStartDebugDrawWorld& World);
 
-}  // namespace plana::gameplay
+}

@@ -1,23 +1,4 @@
 #pragma once
-// The engine's JSON value: null, bool, integer, number, string, array or object. Building:
-//
-//   core::Json Entry{{"name", "Chisa"}, {"scale", 1.5}, {"tags", core::Json::MakeArray({"hero", "npc"})}};
-//   Entry["hidden"] = true;                 // writing a key of a null value makes it an object
-//   Entry["path"].PushBack(Vec3Json);        // pushing onto a null value makes it an array
-//
-// Reading never throws, never asserts and never inserts. Every reader checks the type and gives nullptr or
-// std::nullopt otherwise:
-//
-//   if (const Json* Scale = Entry.Find("scale")) { if (const std::optional<f32> Value = Scale->AsF32()) { ... } }
-//   for (const auto& [Key, Value] : Entry.Members()) { ... }      // sorted by key (byte order)
-//
-// References and pointers to members and elements stay valid while other members are added or removed (objects
-// are a std::map); adding or removing array elements moves the elements after it.
-//   for (const Json& Element : Entry.Elements()) { ... }
-//
-// Files in the engine's own formats are read with core::JsonObjectReader, which reports unknown keys and wrong types
-// with a path; the readers here are for code that walks values whose shape it does not know (schema checks, edit
-// histories, inspectors). Text: Json::Parse, core::ToCanonicalJsonText / ToCompactJsonText (CanonicalJson.h).
 #include <array>
 #include <concepts>
 #include <cstddef>
@@ -59,7 +40,6 @@ public:
     Json& operator=(const Json& Other);
     Json& operator=(Json&& Other) noexcept;
     ~Json();
-    // Json values convert implicitly from JSON primitives and containers (object/array literals and FieldCodec).
     // NOLINTBEGIN(google-explicit-constructor)
     Json(std::nullptr_t) noexcept;
     Json(bool Value) noexcept;
@@ -135,9 +115,6 @@ public:
     [[nodiscard]] bool IsEmpty() const noexcept;
     [[nodiscard]] std::string StringOr(std::string_view Key, std::string_view DefaultValue = {}) const;
 
-    // The member Key, inserted as null when missing. A null value becomes an empty object first; any other
-    // non-object value is replaced by an empty object (an assert in debug builds: writing a key into a number or
-    // array is a bug).
     Json& operator[](std::string_view Key);
     [[nodiscard]] const Json& operator[](std::string_view Key) const noexcept;
     [[nodiscard]] const Json& operator[](usize Index) const noexcept;
@@ -205,4 +182,4 @@ template <typename ElementType, usize Count>
 Json::Json(const std::array<ElementType, Count>& Elements)
     : Storage(ArrayStorage(Elements.begin(), Elements.end())) {}
 
-}  // namespace plana::core
+}

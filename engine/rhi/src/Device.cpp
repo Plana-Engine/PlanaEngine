@@ -160,7 +160,7 @@ VKAPI_ATTR VkBool32 VKAPI_CALL DebugUtilitiesMessengerCallback(
     return VK_FALSE;
 }
 
-}  // namespace
+}
 
 namespace {
 
@@ -174,7 +174,6 @@ namespace {
     return AvailableLayers;
 }
 
-// The instance extensions of the loader (LayerName null) or of one layer.
 [[nodiscard]] std::vector<VkExtensionProperties> EnumerateInstanceExtensions(const char* LayerName) {
     u32 ExtensionCount = 0;
     vkEnumerateInstanceExtensionProperties(LayerName, &ExtensionCount, nullptr);
@@ -205,7 +204,6 @@ namespace {
     return QueueProps;
 }
 
-// The instance extensions the window system needs for a swapchain (none for a headless device).
 [[nodiscard]] core::Result<void> AddSwapchainInstanceExtensions(
     const DeviceConfig& Config,
     std::vector<const char*>& EnabledInstanceExtensions
@@ -235,7 +233,6 @@ namespace {
 #endif
 }
 
-// Creates the Vulkan 1.3 instance, with the validation layer and its message callback when asked for and present.
 [[nodiscard]] core::Result<void> CreateInstance(DeviceImplState& State, const DeviceConfig& Config) {
     const std::vector<VkLayerProperties> AvailableLayers = EnumerateInstanceLayers();
     const std::vector<VkExtensionProperties> AvailableExtensions = EnumerateInstanceExtensions(nullptr);
@@ -303,7 +300,6 @@ namespace {
     return {};
 }
 
-// Whether the adapter has every Vulkan 1.1-1.3 feature the renderer relies on.
 [[nodiscard]] bool HasRequiredFeatures(VkPhysicalDevice Candidate) {
     VkPhysicalDeviceVulkan13Features Features13{};
     Features13.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES;
@@ -324,7 +320,6 @@ namespace {
         Features11.shaderDrawParameters == VK_TRUE && Features2.features.drawIndirectFirstInstance == VK_TRUE;
 }
 
-// The first queue family that does graphics and compute (and presents to the surface when there is one).
 [[nodiscard]] std::optional<u32> FindGraphicsQueueFamily(
     VkPhysicalDevice Candidate,
     VkSurfaceKHR Surface,
@@ -348,7 +343,6 @@ namespace {
     return std::nullopt;
 }
 
-// Picks the best usable adapter: a software one when preferred, else discrete over integrated over others.
 [[nodiscard]] core::Result<void> PickPhysicalDevice(DeviceImplState& State, const DeviceConfig& Config) {
     u32 PhysicalCount = 0;
     vkEnumeratePhysicalDevices(State.Instance, &PhysicalCount, nullptr);
@@ -395,14 +389,12 @@ namespace {
     return {};
 }
 
-// The chosen adapter's limits the later setup steps need.
 struct AdapterLimits {
     f32 MaxSamplerAnisotropy = 1.0f;
     u32 MaxUpdateAfterBindSamplers = 0;
     u32 MaxUpdateAfterBindStorageBuffers = 0;
 };
 
-// Fills State.Properties from the chosen adapter and returns the limits later steps need.
 [[nodiscard]] AdapterLimits ReadAdapterProperties(DeviceImplState& State) {
     VkPhysicalDeviceVulkan12Properties Props12{
         .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_PROPERTIES,
@@ -440,7 +432,6 @@ struct AdapterLimits {
     };
 }
 
-// Turns on the optional 1.0 features the adapter has and records which ones are on.
 void EnableOptionalCoreFeatures(
     const VkPhysicalDeviceFeatures& Supported10,
     const AdapterLimits& Limits,
@@ -477,8 +468,6 @@ void EnableOptionalCoreFeatures(
     }
 }
 
-// Creates the logical device and its graphics queue with the required features, the optional ones the adapter has,
-// and ray queries when supported.
 [[nodiscard]] core::Result<void> CreateLogicalDevice(
     DeviceImplState& State,
     const DeviceConfig& Config,
@@ -605,7 +594,6 @@ void EnableOptionalCoreFeatures(
     return {};
 }
 
-// One frame-in-flight slot: its command pool and buffer, fence, image-available semaphore and timestamp pool.
 [[nodiscard]] core::Result<void> CreateFrameSyncSlot(
     DeviceImplState& State,
     const VkCommandPoolCreateInfo& PoolInfo,
@@ -648,7 +636,6 @@ void EnableOptionalCoreFeatures(
     return {};
 }
 
-// The immediate-submit command buffer and fence, the frame timeline semaphore, and every frame-in-flight slot.
 [[nodiscard]] core::Result<void> CreateCommandAndSyncObjects(DeviceImplState& State) {
     VkCommandPoolCreateInfo PoolInfo{};
     PoolInfo.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
@@ -694,8 +681,6 @@ void EnableOptionalCoreFeatures(
     return {};
 }
 
-// The one bindless descriptor set (textures, buffers, cubemaps, shadow arrays, and the scene acceleration structure
-// with ray queries), sized to half of what the adapter allows per stage.
 [[nodiscard]] core::Result<void> CreateBindlessDescriptors(DeviceImplState& State, const AdapterLimits& Limits) {
     const u32 TotalSafeSamplers = std::max<u32>(64u, Limits.MaxUpdateAfterBindSamplers / 2u);
     const u32 MaxSafeBuffers = std::max<u32>(64u, Limits.MaxUpdateAfterBindStorageBuffers / 2u);
@@ -810,7 +795,6 @@ void EnableOptionalCoreFeatures(
     return {};
 }
 
-// The window surface and swapchain steps of Initialize, which only a windowed device has.
 [[nodiscard]] core::Result<void> CreateWindowSurface(DeviceImplState& State, const DeviceConfig& Config) {
 #if defined(PLANA_HEADLESS_ONLY)
     (void)State;
@@ -827,7 +811,7 @@ void EnableOptionalCoreFeatures(
     return {};
 }
 
-}  // namespace
+}
 
 Device::Device()
     : Impl(std::make_unique<ImplState>()) {}
@@ -856,7 +840,6 @@ core::Result<void> Device::Initialize(const DeviceConfig& Config) {
         return Created;
     }
 
-    // From here on a failure tears down what was already created.
     const auto ShutdownOnFailure = [this](core::Result<void> Step) {
         if (!Step) {
             Shutdown();
@@ -1175,4 +1158,4 @@ core::Json Device::Inspect() const {
     };
 }
 
-}  // namespace plana::rhi
+}

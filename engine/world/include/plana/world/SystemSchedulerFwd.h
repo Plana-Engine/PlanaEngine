@@ -1,8 +1,5 @@
 #pragma once
 
-// The game World's scheduler, for headers that take one by reference without using it
-// (plana/world/SystemScheduler.h defines it).
-
 #include "plana/core/Types.h"
 
 namespace plana::world {
@@ -14,4 +11,4 @@ class BasicSystemScheduler;
 
 using SystemScheduler = BasicSystemScheduler<SystemStage>;
 
-}  // namespace plana::world
+}

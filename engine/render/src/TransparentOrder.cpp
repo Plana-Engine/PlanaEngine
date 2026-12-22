@@ -30,7 +30,7 @@ namespace {
     return Lhs.Index < Rhs.Index;
 }
 
-}  // namespace
+}
 
 std::vector<TransparentRun> OrderTransparentRuns(std::span<const TransparentOrderItem> Items) {
     std::vector<TransparentOrderItem> Ordered(Items.begin(), Items.end());
@@ -66,4 +66,4 @@ std::vector<TransparentRun> OrderTransparentRuns(std::span<const TransparentOrde
     return Runs;
 }
 
-}  // namespace plana::render
+}

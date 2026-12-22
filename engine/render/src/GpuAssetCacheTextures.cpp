@@ -34,7 +34,7 @@ rhi::Format ToRhiTextureFormat(asset::CookedPixelFormat PixelFormat) noexcept {
     return rhi::Format::Undefined;
 }
 
-}  // namespace
+}
 
 void GpuAssetCache::ImplState::RetireTextureResources(const CachedGpuTexture& Texture) {
     if (Texture.BindlessIndex != rhi::Device::InvalidBindlessIndex) {
@@ -165,4 +165,4 @@ u32 GpuAssetCache::ResolveTexture(asset::AssetManager& Assets, std::string_view 
     return Impl->ResolveTextureBindless(Assets, LogicalPath, rhi::Device::InvalidBindlessIndex, WaitIfLoading);
 }
 
-}  // namespace plana::render
+}

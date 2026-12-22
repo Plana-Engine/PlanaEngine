@@ -24,4 +24,4 @@ f32 ContinuousTurnRad(f32 YawRad, f32 StartYawRad, f32 TurnSign) noexcept {
     return Center + std::remainder(YawRad - StartYawRad - Center, glm::two_pi<f32>());
 }
 
-}  // namespace plana::anim
+}

@@ -37,7 +37,7 @@ constexpr std::array<std::string_view, 16> EngineStateNames = {
     "ui",
 };
 
-}  // namespace
+}
 
 std::span<const std::string_view> Runtime::GetEngineStateNames() noexcept {
     return EngineStateNames;
@@ -127,4 +127,4 @@ core::Result<void> Runtime::EditEntityComponents(
     return {};
 }
 
-}  // namespace plana::runtime
+}

@@ -63,7 +63,6 @@ std::vector<std::string_view> CollectRuleFieldKeys() {
     return Keys;
 }
 
-// A color: MinCount to all of Out's numbers, every one finite.
 void ReadColor(core::JsonObjectReader& Reader, std::string_view Key, std::span<f32> Out, usize MinCount) {
     std::optional<std::vector<f32>> Values;
     Reader.Read(Key, Values);
@@ -124,7 +123,7 @@ bool ReadNumbers(core::JsonObjectReader& Reader, std::string_view Key, std::span
     return true;
 }
 
-}  // namespace
+}
 
 const core::TypeDescriptor& MaterialLook::DescribeType() {
     static const core::TypeDescriptor Descriptor =
@@ -327,11 +326,10 @@ core::Json DescribeMaterialRuleFields(const MaterialBinaryDescription& Descripti
     for (const core::FieldDescriptor& Field : MaterialLook::DescribeType().Fields) {
         Out[Field.JsonKey] = Field.ReadJson(&Look);
     }
-    // The shade color counts only once set: without it the toon shade follows the base color.
     if ((Description.ToonFlags & MaterialToonFlags::HasShadeColor) == 0u) {
         (void)Out.Erase("shade_color");
     }
     return Out;
 }
 
-}  // namespace plana::asset
+}

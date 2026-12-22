@@ -21,4 +21,4 @@ inline constexpr i32 RpcExecutionError = -32000;
     return (Code == core::ErrorCode::Internal) ? RpcInternalError : RpcInvalidParams;
 }
 
-}  // namespace plana::agent
+}

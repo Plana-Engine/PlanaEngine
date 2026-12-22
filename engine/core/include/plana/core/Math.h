@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cmath>
-// glm is installed under plana/core/detail (cmake/vcpkg-overlays/ports/glm), so this header is the only way in.
 #include <plana/core/detail/glm/glm.hpp>
 #include <plana/core/detail/glm/gtc/constants.hpp>
 #include <plana/core/detail/glm/gtc/matrix_transform.hpp>
@@ -100,7 +99,6 @@ struct Axis {
     static constexpr Vec3 Up{0.0f, 1.0f, 0.0f};
 };
 
-// A tangent-space normal map's flat normal: straight out of the surface (+Z in tangent space, not a world axis).
 inline constexpr Vec3 FlatTangentSpaceNormal{0.0f, 0.0f, 1.0f};
 
 [[nodiscard]] inline Vec3 YawForward(f32 YawRad) noexcept {
@@ -111,7 +109,6 @@ inline constexpr Vec3 FlatTangentSpaceNormal{0.0f, 0.0f, 1.0f};
     return Vec3{std::cos(YawRad), 0.0f, -std::sin(YawRad)};
 }
 
-// The forward of QuatFromPitchYawRollDeg's yaw and pitch: positive pitch tilts it up, as everywhere else.
 [[nodiscard]] inline Vec3 YawPitchForward(f32 YawRad, f32 PitchRad) noexcept {
     return Vec3{-std::sin(YawRad) * std::cos(PitchRad), std::sin(PitchRad), -std::cos(YawRad) * std::cos(PitchRad)};
 }
@@ -148,8 +145,6 @@ inline constexpr Vec3 FlatTangentSpaceNormal{0.0f, 0.0f, 1.0f};
     return Rotation / std::sqrt(LengthSquared);
 }
 
-// The shortest rotation that turns unit vector FromUnit onto unit vector ToUnit. Opposite vectors turn half a circle
-// about an axis at right angles to FromUnit.
 [[nodiscard]] inline Quat ShortestArcRotation(const Vec3& FromUnit, const Vec3& ToUnit) noexcept {
     const f32 CosAngle = glm::dot(FromUnit, ToUnit);
     if (CosAngle <= -1.0f + 1e-6f) {
@@ -164,9 +159,6 @@ inline constexpr Vec3 FlatTangentSpaceNormal{0.0f, 0.0f, 1.0f};
     return glm::normalize(Quat{1.0f + CosAngle, TurnAxis.x, TurnAxis.y, TurnAxis.z});
 }
 
-// The text form of a rotation (scene and prefab files, saves, agent tools): degrees [pitch, yaw, roll] about the
-// x, y and z axes, right-hand rule (positive pitch tilts -Z forward up, positive yaw turns it left), applied yaw first,
-// then pitch, then roll (Godot's YXZ order).
 [[nodiscard]] inline Quat QuatFromPitchYawRollDeg(const Vec3& PitchYawRollDeg) noexcept {
     const Vec3 Radians = glm::radians(PitchYawRollDeg);
     return glm::angleAxis(Radians.y, Axis::Up) * glm::angleAxis(Radians.x, Axis::Right) *
@@ -223,4 +215,4 @@ inline constexpr Vec3 FlatTangentSpaceNormal{0.0f, 0.0f, 1.0f};
     return glm::normalize(glm::quat_cast(Rotation));
 }
 
-}  // namespace plana::core
+}

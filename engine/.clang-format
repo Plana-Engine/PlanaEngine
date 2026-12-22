@@ -1,0 +1,8 @@
+BasedOnStyle: InheritParentConfig
+FixNamespaceComments: false
+BreakAfterOpenBracketFunction: true
+BreakAfterOpenBracketIf: true
+BreakAfterOpenBracketBracedList: true
+BreakBeforeCloseBracketFunction: true
+BreakBeforeCloseBracketIf: true
+BreakBeforeCloseBracketBracedList: true

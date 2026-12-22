@@ -13,7 +13,7 @@ namespace {
     };
 }
 
-}  // namespace
+}
 
 const CustomSurfacePipelineSet* Renderer::ImplState::ResolveCustomSurfacePipelines(std::string_view CustomShaderPath) {
     if (CustomShaderPath.empty()) {
@@ -574,4 +574,4 @@ void Renderer::ImplState::AddTransparentSurfacePass(FrameState& F, const std::ve
     );
 }
 
-}  // namespace plana::render
+}

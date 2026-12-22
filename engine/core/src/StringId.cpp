@@ -21,7 +21,7 @@ StringIdTextTable& GetTextTable() noexcept {
     return Table;
 }
 
-}  // namespace
+}
 
 StringId StringId::FromText(std::string_view Text) noexcept {
     if (Text.empty()) {
@@ -63,4 +63,4 @@ std::string_view StringId::GetText() const noexcept {
     return Found == Table.Texts.end() ? std::string_view{} : std::string_view{Found->second};
 }
 
-}  // namespace plana::core
+}

@@ -45,7 +45,7 @@ namespace {
     return Raw;
 }
 
-}  // namespace
+}
 
 void InitializeBindPose(const asset::SkeletonAssetData& Skeleton, std::vector<JointLocalTransform>& OutLocalPoses) {
     OutLocalPoses.resize(Skeleton.Joints.size());
@@ -133,7 +133,7 @@ core::Quat CatmullRom(core::Quat P0, const core::Quat& P1, core::Quat P2, core::
     return core::SafeNormalizeQuat(core::Quat{R.w, R.x, R.y, R.z});
 }
 
-}  // namespace
+}
 
 void SampleAnimationClip(
     const asset::SkeletonAssetData& Skeleton,
@@ -374,4 +374,4 @@ f32 ExtractHipsYawFromPose(
     return std::atan2(-CanonicalRight.z, CanonicalRight.x);
 }
 
-}  // namespace plana::anim
+}

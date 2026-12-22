@@ -56,7 +56,6 @@ ShaderDescriptorKind MapBindingType(slang::BindingType BindingKind) noexcept {
 }
 
 std::string ExtractSpirvOpEntryPointName(const std::vector<u32>& Words) {
-    // SPIR-V header is 5 words: Magic, Version, Generator, Bound, Schema.
     if (Words.size() < 6 || Words[0] != 0x07230203u) {
         return {};
     }
@@ -180,9 +179,6 @@ void ExtractParameterReflection(slang::VariableLayoutReflection* Param, ShaderRe
     }
 }
 
-// Keeps a fresh compile in the cache with every file Slang read for it. A file that cannot be hashed (a module given
-// as text under a made-up path) would make the entry stale at once, so the result is then not kept. Fails only
-// when the cache folder cannot be written.
 [[nodiscard]] core::Result<void> StoreInCache(
     const std::filesystem::path& CachePath,
     const shader_cache::SourceFile& MainSource,
@@ -232,7 +228,7 @@ void ReadStructField(core::JsonObjectReader& Item, ReflectedStructField& Out) {
     Item.ReadRequired("size_bytes", Out.SizeBytes);
 }
 
-}  // namespace
+}
 
 core::Json ShaderReflection::ToJson() const {
     core::Json BindingsJson = core::Json::MakeArray();
@@ -364,7 +360,6 @@ bool ShaderCompiler::IsInitialized() const noexcept {
 
 namespace {
 
-// Reads the source file when the request names one without text; its folder joins the include search paths.
 [[nodiscard]] bool ReadShaderSourceFile(
     const ShaderCompileRequest& Request,
     std::string& SourceText,
@@ -388,7 +383,6 @@ namespace {
     return true;
 }
 
-// A session that compiles to SPIR-V 1.5 with scalar buffer layout, column-major matrices and entry point names kept.
 [[nodiscard]] Slang::ComPtr<slang::ISession> CreateSpirvSession(
     slang::IGlobalSession& GlobalSession,
     const std::vector<std::string>& SearchPaths
@@ -431,7 +425,6 @@ namespace {
     return Session;
 }
 
-// Loads the module, finds the entry point and links them into one program; null on failure (Diagnostics says why).
 [[nodiscard]] Slang::ComPtr<slang::IComponentType> LoadAndLinkProgram(
     slang::ISession& Session,
     const ShaderCompileRequest& Request,
@@ -497,7 +490,6 @@ namespace {
     return LinkedProgram;
 }
 
-// Copies the program's SPIR-V words and entry point name into Result; false when code generation failed.
 [[nodiscard]] bool ExtractSpirv(
     slang::IComponentType& LinkedProgram,
     const ShaderCompileRequest& Request,
@@ -523,7 +515,6 @@ namespace {
     return true;
 }
 
-// Adds a vertex shader's varying input (one field of its input struct, or the parameter itself) to the reflection.
 void CollectVertexInput(slang::VariableLayoutReflection* Var, usize BaseLocation, ShaderReflection& Reflection) {
     const slang::ParameterCategory Cat = Var->getCategory();
     if (Cat != slang::ParameterCategory::VaryingInput) {
@@ -561,8 +552,6 @@ void CollectVertexInputs(slang::VariableLayoutReflection* EntryPointParam, Shade
     }
 }
 
-// Fills the reflection from the linked program's layout: global and entry point parameters, the compute thread group
-// size and the vertex inputs.
 void ReflectProgramLayout(
     slang::IComponentType& LinkedProgram,
     const ShaderCompileRequest& Request,
@@ -606,7 +595,7 @@ void ReflectProgramLayout(
     }
 }
 
-}  // namespace
+}
 
 CompiledShaderBlob ShaderCompiler::Compile(const ShaderCompileRequest& Request) {
     CompiledShaderBlob Result{};
@@ -680,4 +669,4 @@ core::Json ShaderCompiler::Inspect() const {
     };
 }
 
-}  // namespace plana::rhi
+}

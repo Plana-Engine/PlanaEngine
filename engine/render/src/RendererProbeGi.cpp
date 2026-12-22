@@ -30,7 +30,7 @@ constexpr u32 GiSkippedInstanceFlags = interop::InstanceFlagHasSkinning | intero
     };
 }
 
-}  // namespace
+}
 
 bool Renderer::ImplState::EnsureProbeGiBuffer(ProbeGiBuffer& Target, usize SizeBytes, const char* Name) {
     if (Target.Buffer.IsValid() && Target.SizeBytes >= SizeBytes) {
@@ -49,7 +49,6 @@ bool Renderer::ImplState::EnsureProbeGiTopLevel(u32 InstanceCount) {
         return true;
     }
     if (ProbeGi.TopLevel.IsValid()) {
-        // SetSceneAccelerationStructure rewrites the one scene descriptor that frames in flight still read.
         RhiDevice.WaitIdle();
         RhiDevice.DestroyAccelerationStructure(ProbeGi.TopLevel);
     }
@@ -316,4 +315,4 @@ void Renderer::ImplState::AddProbeGiPasses(FrameState& F) {
     ProbeGi.Rays.State = rhi::ResourceState::ShaderRead;
 }
 
-}  // namespace plana::render
+}

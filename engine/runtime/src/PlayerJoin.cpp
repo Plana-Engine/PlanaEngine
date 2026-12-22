@@ -14,8 +14,7 @@ namespace plana::runtime {
 namespace {
 
 [[nodiscard]] world::EntityId FindPlayer(const world::World& TargetWorld, u32 Slot) {
-    return TargetWorld.Find<gameplay::PlayerComponent>([&](world::EntityId /*Entity*/,
-                                                           const gameplay::PlayerComponent& Player) {
+    return TargetWorld.Find<gameplay::PlayerComponent>([&](world::EntityId, const gameplay::PlayerComponent& Player) {
         return Player.Slot == Slot;
     });
 }
@@ -33,7 +32,7 @@ namespace {
     return Entity;
 }
 
-}  // namespace
+}
 
 world::EntityId JoinPlayer(world::World& TargetWorld, u32 Slot) {
     PLANA_VERIFY(Slot < gameplay::MaxPlayerSlots, "JoinPlayer: slot {} is below MaxPlayerSlots", Slot);
@@ -65,4 +64,4 @@ world::EntityId RestorePlayer(world::World& TargetWorld, u32 Slot, world::Entity
     return Entity;
 }
 
-}  // namespace plana::runtime
+}

@@ -12,13 +12,8 @@
 
 namespace plana::platform {
 
-// Finds an executable by name the way a shell would: an absolute or relative path that exists is returned as is,
-// otherwise each PATH directory is searched (on Windows also with `.exe`, `.cmd` and `.bat`). Empty when not found.
 [[nodiscard]] std::string FindExecutableOnPath(std::string_view Name);
 
-// A child process whose stdin, stdout and stderr this process owns. Output is read on background threads and
-// handed out as complete lines; the child is killed when this object is destroyed (on Windows also when this
-// process dies, through a kill-on-close job object). Windows `.cmd`/`.bat` scripts run through `cmd.exe`.
 class ChildProcess {
 public:
     ChildProcess();
@@ -38,7 +33,6 @@ public:
     [[nodiscard]] bool IsRunning();
     [[nodiscard]] std::optional<i32> GetExitCode();
 
-    // Kills the child (if running), joins the reader threads and releases every handle.
     void Terminate();
 
 private:
@@ -46,4 +40,4 @@ private:
     std::unique_ptr<ImplState> Impl;
 };
 
-}  // namespace plana::platform
+}

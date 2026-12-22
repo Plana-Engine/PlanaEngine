@@ -1,9 +1,5 @@
 #pragma once
 
-// Single-producer / single-consumer ring of interleaved float frames between the tick thread (ReadFrames mixes
-// into it) and the sound card callback (pulls from it). Lock-free: the producer owns WriteCount, the consumer owns
-// ReadCount, both monotonic frame counters.
-
 #include <algorithm>
 #include <atomic>
 #include <span>
@@ -71,4 +67,4 @@ private:
     std::atomic<u64> ReadCount{0};
 };
 
-}  // namespace plana::audio
+}

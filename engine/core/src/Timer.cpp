@@ -59,4 +59,4 @@ FixedStepResult FixedTimestepStepper::Advance(f64 FrameDeltaSec) noexcept {
     return FixedStepResult{.Ticks = Ticks, .Alpha = Alpha, .DroppedSec = DroppedSec};
 }
 
-}  // namespace plana::core
+}

@@ -109,4 +109,4 @@ struct FieldCodec<AssetPath<PathKind>> {
     }
 };
 
-}  // namespace plana::core
+}

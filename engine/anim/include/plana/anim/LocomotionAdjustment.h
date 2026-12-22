@@ -264,4 +264,4 @@ void ApplyFootLock(
 
 void ResetLocomotionAdjustment(LocomotionAdjustmentState& State);
 
-}  // namespace plana::anim
+}

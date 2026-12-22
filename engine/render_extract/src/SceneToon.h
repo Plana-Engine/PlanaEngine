@@ -22,4 +22,4 @@ template <typename SourceType>
     return Found;
 }
 
-}  // namespace plana::render_extract
+}

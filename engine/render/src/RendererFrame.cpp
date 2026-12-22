@@ -149,4 +149,4 @@ void Renderer::ImplState::StoreFinalResourceStates(const FrameState& F) {
     StoreReflectionProbeStates(F);
 }
 
-}  // namespace plana::render
+}

@@ -40,14 +40,12 @@ constexpr u32 ParticleSortStepGroupSize = 256u;
     Gpu.Acceleration = core::Vec4{Emitter.AccelerationMps2, 0.0f};
     const u32 SizeKeyCount = std::min<u32>(Emitter.SizeKeyCount, RenderParticleCurveMaxKeys);
     const u32 ColorKeyCount = std::min<u32>(Emitter.ColorKeyCount, RenderParticleCurveMaxKeys);
-    Gpu.Keys = {
-        Emitter.SpawnSeed,
-        SizeKeyCount,
-        ColorKeyCount,
-        (Emitter.Lit ? ParticleFlagLit : 0u) | (Emitter.Additive ? ParticleFlagAdditive : 0u) |
-            (Emitter.Ribbon ? ParticleFlagRibbon : 0u) | (Emitter.MeshPath.empty() ? 0u : ParticleFlagMesh) |
-            (Emitter.RefractionStrength > 0.0f ? ParticleFlagRefraction : 0u),
-    };
+    Gpu.SpawnSeed = Emitter.SpawnSeed;
+    Gpu.SizeKeyCount = SizeKeyCount;
+    Gpu.ColorKeyCount = ColorKeyCount;
+    Gpu.Flags = (Emitter.Lit ? ParticleFlagLit : 0u) | (Emitter.Additive ? ParticleFlagAdditive : 0u) |
+        (Emitter.Ribbon ? ParticleFlagRibbon : 0u) | (Emitter.MeshPath.empty() ? 0u : ParticleFlagMesh) |
+        (Emitter.RefractionStrength > 0.0f ? ParticleFlagRefraction : 0u);
     for (u32 Key = 0; Key < SizeKeyCount; ++Key) {
         const u32 Lane = (Key % 2u) * 2u;
         Gpu.SizeKeys[Key / 2u][static_cast<i32>(Lane)] = Emitter.SizeKeys[Key].x;
@@ -69,12 +67,9 @@ constexpr u32 ParticleSortStepGroupSize = 256u;
         0.0f,
         0.0f
     };
-    Gpu.Texture = {
-        TextureBindless,
-        std::clamp(Emitter.FlipbookColumns, 1u, 0xFFFFu),
-        std::clamp(Emitter.FlipbookRows, 1u, 0xFFFFu),
-        0u,
-    };
+    Gpu.TextureBindless = TextureBindless;
+    Gpu.FlipbookColumns = std::clamp(Emitter.FlipbookColumns, 1u, 0xFFFFu);
+    Gpu.FlipbookRows = std::clamp(Emitter.FlipbookRows, 1u, 0xFFFFu);
     Gpu.PreviousSpawnOffset = core::Vec4{PreviousSpawnOrigin.ToCameraRelative(Anchor), 0.0f};
     if (Emitter.DepthCollision && Emitter.CollisionSurfaceThicknessM > 0.0f) {
         Gpu.DepthCollision = core::Vec4{
@@ -96,12 +91,10 @@ struct ParticleMaskTextures {
 void SetParticleMaterial(GpuParticleEmitter& Gpu, const RenderParticleEmitter& Emitter, ParticleMaskTextures Masks) {
     const u32 DissolveKeyCount =
         Masks.Dissolve == ParticleNoTexture ? 0u : std::min<u32>(Emitter.DissolveKeyCount, RenderParticleCurveMaxKeys);
-    Gpu.Masks = {
-        DissolveKeyCount > 0u ? Masks.Dissolve : ParticleNoTexture,
-        Masks.Distortion,
-        DissolveKeyCount,
-        Masks.Alpha,
-    };
+    Gpu.DissolveMaskBindless = DissolveKeyCount > 0u ? Masks.Dissolve : ParticleNoTexture;
+    Gpu.DistortionMaskBindless = Masks.Distortion;
+    Gpu.DissolveKeyCount = DissolveKeyCount;
+    Gpu.AlphaMaskBindless = Masks.Alpha;
     for (u32 Key = 0; Key < DissolveKeyCount; ++Key) {
         const u32 Lane = (Key % 2u) * 2u;
         Gpu.DissolveKeys[Key / 2u][static_cast<i32>(Lane)] = Emitter.DissolveKeys[Key].x;
@@ -115,14 +108,15 @@ void SetParticleMaterial(GpuParticleEmitter& Gpu, const RenderParticleEmitter& E
         0.0f,
         0.0f,
     };
-    const bool HasMaterial = Gpu.Masks[0] != ParticleNoTexture || Gpu.Masks[1] != ParticleNoTexture ||
-        Gpu.Masks[3] != ParticleNoTexture || Emitter.UvScrollPerSec != core::Vec2{0.0f, 0.0f};
+    const bool HasMaterial = Gpu.DissolveMaskBindless != ParticleNoTexture ||
+        Gpu.DistortionMaskBindless != ParticleNoTexture || Gpu.AlphaMaskBindless != ParticleNoTexture ||
+        Emitter.UvScrollPerSec != core::Vec2{0.0f, 0.0f};
     if (HasMaterial) {
-        Gpu.Keys[3] |= ParticleFlagMaterial;
+        Gpu.Flags |= ParticleFlagMaterial;
     }
 }
 
-}  // namespace
+}
 
 void Renderer::ImplState::ReadParticleLiveCounts(u32 RingSlot) {
     ParticleGpuState& State = Particles;
@@ -297,7 +291,7 @@ void Renderer::ImplState::BuildParticleEmitters(const CameraData& Camera, bool S
             }
         );
         const u32 Run = State.EmitterRuns[Index];
-        Gpu.Texture[3] = Run;
+        Gpu.DrawRun = Run;
         State.FrameHasRibbons = State.FrameHasRibbons || Emitter.Ribbon;
         State.FrameHasRefraction = State.FrameHasRefraction || Emitter.RefractionStrength > 0.0f;
         if (Emitter.MeshPath.empty()) {
@@ -305,10 +299,14 @@ void Renderer::ImplState::BuildParticleEmitters(const CameraData& Camera, bool S
         } else {
             State.FrameHasMeshes = true;
             if (Index < State.MeshInstances.size() && State.MeshInstances[Index].Particles == Range.Capacity) {
-                Gpu.MeshInstances = {State.MeshInstances[Index].First, State.MeshInstances[Index].PerParticle, 0u, 0u};
+                Gpu.FirstMeshInstance = State.MeshInstances[Index].First;
+                Gpu.InstancesPerParticle = State.MeshInstances[Index].PerParticle;
             }
         }
-        Gpu.Slots = {Range.Offset, Range.Capacity, Range.SpawnCursor, Spawn};
+        Gpu.SlotOffset = Range.Offset;
+        Gpu.Capacity = Range.Capacity;
+        Gpu.SpawnCursor = Range.SpawnCursor;
+        Gpu.SpawnCount = Spawn;
         Range.SpawnCursor = (Range.SpawnCursor + Spawn) % Range.Capacity;
         State.CpuEmitters.push_back(Gpu);
         Keys.push_back(Emitter.Key);
@@ -727,4 +725,4 @@ void Renderer::ImplState::AddParticleRefractionPass(FrameState& F) {
     );
 }
 
-}  // namespace plana::render
+}

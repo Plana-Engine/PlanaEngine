@@ -1,20 +1,3 @@
-// Volumetric fog and light scattering.
-//
-// 1. InjectFroxels (compute): per froxel (screen tile x exponential view-depth slice) density from uniform + height
-//    fog, in-scatter from the sun (cascade shadow), clustered local lights (spot and point atlas shadows) and an
-//    ambient term.
-//    It samples at a per-frame sub-tile XY + slice jitter and writes the raw value; TemporalFroxels (compute) then
-//    blends in the reprojected history clamped to the raw neighborhood's mean +/- sigma box (and its min / max), so
-//    a light change shows within a frame or two while the jitter still accumulates.
-// 2. IntegrateFroxels (compute): front-to-back accumulation per froxel column -> (in-scatter, transmittance).
-// 3. ApplyFragment: samples the integrated volume at the pixel's depth and adds the spot lights picked as beams,
-//    by the beam method in GpuFogParams.Flags:
-//    - Analytic (stage default): closed-form in-scatter along the pixel's chord through each cone; shadow-casting
-//      spots add one dithered shadow tap per chord segment.
-//    - Raymarch: marches each beam cone here with the shadow atlas (quality reference).
-//    Output (scatter, transmittance) is blended as dst * a + src. It reads the integrated volume with 4 taps
-//    around the pixel at the pixel's own depth slice (blurs the tile grid, never mixes depths).
-
 import PbrCommon;
 
 struct VolumetricPushConstants {
@@ -233,7 +216,6 @@ void IntegrateFroxels(uint3 Id : SV_DispatchThreadID) {
         PreviousDepth = NextDepth;
         float Sigma = max(Value.w, 1e-6);
         float SliceT = exp(-Sigma * Thickness);
-        // Energy-conserving in-scatter over the slice (Hillaire 2015).
         float3 Scatter = (Value.rgb - Value.rgb * SliceT) / Sigma;
         Accumulated += Transmittance * Scatter;
         Transmittance *= SliceT;

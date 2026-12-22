@@ -28,17 +28,17 @@
 namespace plana::core {
 class JobSystem;
 class LogHistory;
-}  // namespace plana::core
+}
 
 namespace plana::platform {
 class VirtualFileSystem;
 class InputActionMap;
 struct ResolvedInputActions;
-}  // namespace plana::platform
+}
 
 namespace plana::asset {
 class AssetManager;
-}  // namespace plana::asset
+}
 
 namespace plana::world {
 class World;
@@ -48,29 +48,29 @@ struct GlobalTransformComponent;
 struct TransformComponent;
 struct FreeFlyCameraComponent;
 struct DepthOfFieldComponent;
-}  // namespace plana::world
+}
 
 namespace plana::physics {
 class PhysicsWorld;
-}  // namespace plana::physics
+}
 
 namespace plana::gameplay {
 class IGameModule;
 struct SaveGameContents;
-}  // namespace plana::gameplay
+}
 
 namespace plana::audio {
 class AudioEngine;
-}  // namespace plana::audio
+}
 
 namespace plana::anim {
 class AnimationEngine;
-}  // namespace plana::anim
+}
 
 namespace plana::ui {
 class UiWorld;
 struct UiInput;
-}  // namespace plana::ui
+}
 
 namespace plana::runtime {
 
@@ -136,7 +136,6 @@ struct RuntimeConfig {
     bool EnableHotReload = true;
     std::optional<u32> HotReloadPollIntervalMs;
     std::optional<bool> EnableShaderHotReload{};
-    // Slang shader source directory; empty finds the engine's own (Renderer ResolveShaderDirectory).
     std::string ShaderSearchDirectory{};
     bool EnableAgentIpc = false;
     u16 AgentIpcPort = 0;
@@ -178,33 +177,26 @@ struct RuntimeStats {
 
 struct PerformanceSnapshotOptions {
     bool ResetPeaks = false;
-    // How many systems the snapshot lists, by total time spent; 0 lists every system.
     u32 TopSystems = 5;
 };
 
-// The game time a rewind can go back over: from the moment the scene started running to the latest moment played.
 struct RewindTimeline {
     f64 LengthSec = 0.0;
     f64 CurrentSec = 0.0;
-    // A rewind is replaying its ticks; the simulation shows CurrentSec once it pauses again.
     bool Seeking = false;
 };
 
-// Something done from outside during the play a rewind goes back over: a tuning change or a request the replay makes
-// again, or a change it cannot repeat (a scene edit, a hot reload).
 struct RecordedChange {
     f64 TimeSec = 0.0;
     std::string Label;
 };
 
-// What the play a rewind goes back over holds, for a timeline to draw: the held inputs and the outside changes.
 struct RecordedPlay {
     f64 LengthSec = 0.0;
     std::vector<InputActionSpan> Inputs;
     std::vector<RecordedChange> Changes;
 };
 
-// One system's run times, as Runtime::GetSystemsByTotalTime lists them.
 struct SystemTimingInfo {
     std::string_view Name;
     world::SystemStage Stage = world::SystemStage::Input;
@@ -250,7 +242,6 @@ public:
 
     void SetViewerCameraEnabled(bool Enabled) noexcept;
     [[nodiscard]] ViewerCameraInfo GetViewerCameraInfo() const noexcept;
-    // Keeps the viewer camera's direction and moves it back until a sphere around Center fills the view (Editor F).
     void FocusViewerCamera(const core::WorldPosition64& Center, f32 RadiusM) noexcept;
 
     void SetSimulationInputSuppressed(bool Suppressed) noexcept;
@@ -276,18 +267,12 @@ public:
     );
     [[nodiscard]] world::SceneEditSet& GetSceneEdits() noexcept;
     [[nodiscard]] const world::SceneEditSet& GetSceneEdits() const noexcept;
-    // Grows each time a scene is loaded, reloaded or cleared: entities remembered from before are another scene's.
     [[nodiscard]] u64 GetSceneGeneration() const noexcept;
     [[nodiscard]] core::Result<std::string> CookNavigation();
     [[nodiscard]] const std::string& GetLoadedScenePath() const noexcept;
     [[nodiscard]] core::Result<void> WriteFastRestart(std::string_view LogicalOrPhysicalPath) const;
     [[nodiscard]] core::Result<std::vector<std::string>> LoadFastRestart(std::string_view LogicalOrPhysicalPath);
-    // Fast Restart inside this process: saves the running game, throws the whole world and every system away, makes
-    // them again (engine and game module types, resources, tunings, systems) and loads the save back. Window, GPU and
-    // assets stay. Returns what the save held that the new types no longer have. Call it between frames.
     [[nodiscard]] core::Result<std::vector<std::string>> RebuildWorld();
-    // RebuildWorld with Module's code from here on. On success nothing of the old module is in use any more. After an
-    // error TryGetGameModule says which module runs: the old one when the running game could not be saved.
     [[nodiscard]] core::Result<std::vector<std::string>> SwapGameModule(gameplay::IGameModule* Module);
     void ClearWorldScene(std::string_view NewSceneName = "empty");
 
@@ -322,7 +307,6 @@ public:
 
     [[nodiscard]] core::Result<core::Json> PatchTuning(std::string_view Domain, const core::Json& Patch);
     [[nodiscard]] core::Result<void> ReplaceTuning(std::string_view Domain, const core::Json& FileJson);
-    // Sends a request from outside the simulation (agent tools) by its type name; a recording repeats it at its tick.
     [[nodiscard]] core::Result<void> SendRequestJson(std::string_view TypeName, const core::Json& Fields);
 
     void SetMaterialOverrides(std::shared_ptr<const render::MaterialOverrideMap> Overrides) noexcept;
@@ -355,7 +339,6 @@ public:
     [[nodiscard]] const RuntimeStats& GetStats() const noexcept;
 
     [[nodiscard]] const FrameHistory& GetFrameHistory() const noexcept;
-    // Systems that have run, most total time first; Count 0 lists all. Names stay valid until a system is removed.
     [[nodiscard]] std::vector<SystemTimingInfo> GetSystemsByTotalTime(u32 Count) const;
     [[nodiscard]] core::Json CapturePerformanceSnapshot(const PerformanceSnapshotOptions& Options = {});
     [[nodiscard]] core::Json BuildCaptureMetadata();
@@ -364,17 +347,9 @@ public:
     void StopReplay() noexcept;
     [[nodiscard]] bool IsReplayActive() const noexcept;
     [[nodiscard]] core::Json InspectReplay() const;
-    // Rewind (ARCHITECTURE 3.7): puts the simulation back at an earlier game time of this scene's play by loading its
-    // start again and replaying the recorded input up to that moment over the next frames, then pauses. The moments
-    // after it stay reachable until a tick that moves game time runs again.
     [[nodiscard]] core::Result<core::Json> RewindTo(f64 SimTimeSec);
     [[nodiscard]] RewindTimeline GetRewindTimeline() const;
-    // Play and Stop (ARCHITECTURE 3.7, Edit/Play split): play starts with the first tick that moves game time after a
-    // scene is opened, and stays started through pauses, rewinds and scenes the game loads itself.
     [[nodiscard]] bool HasPlayStarted() const noexcept;
-    // Puts back the world play began in and pauses: the scene file play started in, with every unsaved scene edit,
-    // those made while playing included. What the simulation changed (movement, spawns, game state) is gone. Returns
-    // stopped false while the scene is still being edited.
     [[nodiscard]] core::Result<core::Json> StopPlay();
     [[nodiscard]] RecordedPlay DescribeRecordedPlay() const;
     [[nodiscard]] std::string ComputeSimulationStateHash() const;
@@ -384,9 +359,6 @@ public:
     [[nodiscard]] static std::span<const std::string_view> GetEngineStateNames() noexcept;
     [[nodiscard]] bool InspectEngineState(std::string_view Name, core::Json& OutResult) const;
     [[nodiscard]] core::Json InspectEntityEngineState(world::EntityId Entity) const;
-    // Changes a live entity's components between ticks as an edit (agent tools, Editor, agent undo): patches
-    // Components (FieldFilter as World::ApplyEntityComponentsJson), refreshes the world transforms, and turns a new
-    // Transform of a body physics moves into a teleport. The caller records the edit (scene edits, undo).
     [[nodiscard]] core::Result<void> EditEntityComponents(
         world::EntityId Entity,
         const core::Json& Components,
@@ -394,7 +366,6 @@ public:
     );
 
 private:
-    // What Initialize has started so far; TearDown stops only these. Shutdown passes every one.
     struct StartedServices {
         bool VfsUp = false;
         bool JobsUp = false;
@@ -404,7 +375,6 @@ private:
         bool PlatformUp = false;
     };
     void TearDown(const StartedServices& Started);
-    // Initialize's steps, in order.
     [[nodiscard]] core::Result<void> StartFileServices(StartedServices& Started);
     [[nodiscard]] core::Result<void> StartSimulationServices(StartedServices& Started);
     void LoadTuningConfigs();
@@ -523,8 +493,6 @@ private:
     std::unique_ptr<Impl> Self;
 };
 
-// Moves the text typed and the edit keys pressed since the last call into Input, for a UiWorld's text field (the game
-// UI's, or the Editor's own).
 void TakeUiTextInput(platform::Platform& Platform, ui::UiInput& Input);
 
-}  // namespace plana::runtime
+}

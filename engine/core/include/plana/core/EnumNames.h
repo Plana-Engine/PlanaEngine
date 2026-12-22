@@ -1,11 +1,5 @@
 #pragma once
 
-// Enum <-> name conversion derived from the enumerators themselves, so adding an enumerator never needs a second list
-// of names. Names are the C++ enumerator names (`ShadingModelOverride::LitPbr` -> "LitPbr"). A `Count` sentinel is
-// not a value: EnumValues leaves it out, EnumName gives "" for it and EnumFromName never returns it.
-// EnumName always views a static, null-terminated string (empty included), so `EnumName(Value).data()` can be handed
-// to a C API that keeps the pointer (Jolt debug names).
-
 #include <array>
 #include <optional>
 #include <plana/core/detail/magic_enum/magic_enum.hpp>
@@ -45,7 +39,7 @@ consteval auto BuildNamedEnumValues() {
     return Values;
 }
 
-}  // namespace detail
+}
 
 template <typename EnumType>
     requires std::is_enum_v<EnumType>
@@ -67,4 +61,4 @@ template <typename EnumType>
     return magic_enum::enum_cast<EnumType>(Name);
 }
 
-}  // namespace plana::core
+}

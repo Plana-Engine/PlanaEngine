@@ -141,7 +141,6 @@ void Renderer::ImplState::AddTaaAndDofPasses(FrameState& F) {
 
     const RenderDepthOfFieldSettings& DofConfig = PostConfig.DepthOfField;
     const u32 DofDepthBindless = ViewportCompositionMode ? Targets.ViewportDepthBindless : Targets.SceneDepthBindless;
-    // A lens blur needs a lens: an orthographic camera has no field of view to focus.
     if (DofConfig.Enabled && !Camera.Orthographic && Targets.DofColor.IsValid() &&
         DofDepthBindless != rhi::Device::InvalidBindlessIndex) {
         RenderGraphDofColor = Graph.ImportTexture("BokehDofColor", Targets.DofColor, Targets.DofColorState);
@@ -594,4 +593,4 @@ void Renderer::ImplState::AddToneMapPasses(FrameState& F) {
     CameraHistory.HasPreviousCamera = true;
 }
 
-}  // namespace plana::render
+}

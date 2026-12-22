@@ -110,7 +110,7 @@ constexpr std::array<BindTargetName, 18> NamedTargets = {{
 }};
 constexpr std::string_view TextArgPrefix = "Text.args.";
 
-}  // namespace
+}
 
 Json FieldCodec<ui::UiBinding>::ToJson(const ui::UiBinding& Value) {
     std::string To;
@@ -197,7 +197,7 @@ Result<void> ReadClipKeyField(const Json& Key, std::string_view Name, ValueType&
     return {};
 }
 
-}  // namespace
+}
 
 Result<ui::UiClipKey> FieldCodec<ui::UiClipKey>::FromJson(const Json& Value) {
     constexpr std::array<std::string_view, 9> Known{
@@ -276,7 +276,7 @@ Result<ui::UiTextArgs> FieldCodec<ui::UiTextArgs>::FromJson(const Json& Value) {
     return Parsed;
 }
 
-}  // namespace plana::core
+}
 
 namespace plana::ui {
 
@@ -902,4 +902,4 @@ const core::TypeDescriptor& TextRuntimeComponent::DescribeType() {
     return Description;
 }
 
-}  // namespace plana::ui
+}

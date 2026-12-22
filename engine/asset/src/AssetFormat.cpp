@@ -25,7 +25,7 @@ constexpr u64 AlignUp16(u64 Value) noexcept {
     return (Value + 15ULL) & ~15ULL;
 }
 
-}  // namespace
+}
 
 core::Uuid ComputeContentHash128(std::span<const u8> Bytes) noexcept {
     constexpr u64 BasisA = 14695981039346656037ULL;
@@ -213,4 +213,4 @@ const AssetChunkEntry* FindChunkEntry(
     return nullptr;
 }
 
-}  // namespace plana::asset
+}

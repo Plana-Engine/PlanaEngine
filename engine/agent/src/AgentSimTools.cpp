@@ -1,5 +1,3 @@
-// Agent simulation tools: sim_step with its observation and sim_set_speed.
-
 #include <algorithm>
 #include <format>
 #include <optional>
@@ -160,7 +158,7 @@ struct StagedFrame {
     return Staged;
 }
 
-}  // namespace
+}
 
 core::Result<core::Json> EditorCommandRegistry::HandleSimStep(const SimStepParams& Params) {
     const u64 Frames = Params.Frames;
@@ -293,7 +291,6 @@ core::Result<core::Json> EditorCommandRegistry::HandleSimRewind(const SimRewindP
     if (!Started || Params.Queue) {
         return Started;
     }
-    // Each frame replays up to a few hundred ticks; an hour of play at a high tick rate still ends well inside this.
     constexpr u32 MaxFrames = 100000;
     for (u32 Frame = 0; Frame < MaxFrames && TargetRuntime.GetRewindTimeline().Seeking; ++Frame) {
         if (!TargetRuntime.StepFrame()) {
@@ -309,7 +306,7 @@ core::Result<core::Json> EditorCommandRegistry::HandleSimRewind(const SimRewindP
     };
 }
 
-core::Result<core::Json> EditorCommandRegistry::HandleSimStop(const SimStopParams& /*Params*/) {
+core::Result<core::Json> EditorCommandRegistry::HandleSimStop(const SimStopParams&) {
     return TargetRuntime.StopPlay();
 }
 
@@ -323,4 +320,4 @@ core::Result<core::Json> EditorCommandRegistry::HandleSimSetSpeed(const SimSetSp
     };
 }
 
-}  // namespace plana::agent
+}

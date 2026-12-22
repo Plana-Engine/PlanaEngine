@@ -1,5 +1,3 @@
-// Device deferred deletion: GPU objects are destroyed once the frames that used them have finished.
-
 #include "DeviceInternal.h"
 
 namespace plana::rhi {
@@ -105,4 +103,4 @@ u32 Device::GetPendingDeletionCount() const noexcept {
     return static_cast<u32>(Impl->PendingDeletions.size() + Impl->PendingBindlessFrees.size());
 }
 
-}  // namespace plana::rhi
+}

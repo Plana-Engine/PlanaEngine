@@ -24,7 +24,6 @@ namespace plana::navigation {
 namespace {
 
 constexpr u16 WalkableFlag = 1;
-// Recast's usual region and detail settings (RecastDemo's solo mesh), in cells and cell sizes.
 constexpr i32 MinRegionCells = 8 * 8;
 constexpr i32 MergeRegionCells = 20 * 20;
 constexpr f32 MaxEdgeLengthM = 12.0f;
@@ -35,10 +34,7 @@ constexpr f32 DetailSampleMaxErrorCells = 1.0f;
 constexpr i32 MaxPathPolygons = 512;
 constexpr i32 MaxPathCorners = 512;
 constexpr i32 MaxQueryNodes = 4096;
-// Recast's advice for indoor levels: three cells per walker radius, so erosion keeps exactly the radius.
 constexpr i32 RadiusCells = 3;
-// A path corner closer than this to the line between its neighbours (seen from above) is no turn. Detour keeps the
-// tile corner a straight path passes through, on one side of a seam or the other as rounding picks.
 constexpr f32 StraightCornerToleranceM = 0.001f;
 
 template <typename T, void (*Free)(T*)>
@@ -79,21 +75,19 @@ core::Vec3 FromArray(const f32* Value) {
 
 using TileKey = std::pair<i32, i32>;
 constexpr i32 BorderCells = RadiusCells + 3;
-// Reserve at least eight polygon bits and ten salt bits in Detour's 32-bit references.
 constexpr usize MaxTileSlots = 1u << 14;
 
 struct TileData {
     std::vector<u8> Data;
     i32 PolygonCount = 0;
 };
-// Store only unmodified floor samples. Transient boxes and their resulting polygons are never cooked.
 struct LayerDescription {
     std::array<f32, 3> Low;
     std::array<f32, 3> High;
 };
 struct HeightLayer {
     LayerDescription Bounds{};
-    std::vector<u8> Samples;  // heights, area ids and neighbour connections in three equal planes
+    std::vector<u8> Samples;
 };
 using HeightLayers = std::vector<HeightLayer>;
 
@@ -113,7 +107,6 @@ core::Result<Tiles> Partition(std::span<const core::Vec3> Triangles, const Navig
     Tiles Grid;
     const f32 Size = CellSizeOf(Config) * static_cast<f32>(Config.TileSizeCells);
     const f32 Border = CellSizeOf(Config) * BorderCells;
-    // Include the halo consumed by erosion and contour clipping on both sides of a seam.
     for (usize Index = 0; Index < Triangles.size(); Index += 3) {
         const auto Face = Triangles.subspan(Index, 3);
         const core::Vec3 Low = glm::min(Face[0], glm::min(Face[1], Face[2])) - Border;
@@ -259,7 +252,7 @@ core::Result<std::pair<PolyMeshPointer, PolyMeshDetailPointer>> BuildPolygons(
     return std::pair{std::move(Polygons), std::move(Detail)};
 }
 
-}  // namespace
+}
 
 struct NavigationMesh::Impl {
     NavigationMeshConfig Config;
@@ -485,7 +478,6 @@ core::Result<void> BakeTile(TileKey Key, Tile& Target, const NavigationMeshConfi
     return Encode(Params, Config, Target.Static);
 }
 
-// The archive is a disposable cache of native Detour tiles. Bump for changes to the rasterizer or tile layout.
 constexpr u32 BakeVersion = 2;
 struct BakeHeader {
     u32 Magic = 0x56414e50;
@@ -637,7 +629,7 @@ core::Result<u32> BakeChanges(
     }
     return Count;
 }
-}  // namespace
+}
 
 core::Result<void> NavigationMesh::Impl::Open() {
     dtNavMeshParams Params{};
@@ -664,14 +656,12 @@ core::Result<void> NavigationMesh::Impl::Open() {
         PolygonCount += static_cast<u32>(Entry->PolygonCount);
     }
     TileCount = static_cast<u32>(Params.maxTiles);
-    // A completely covered floor is a valid mesh with no paths. Keep its static tiles for obstacle removal.
     Params.maxTiles = std::max(1, Params.maxTiles);
     Params.maxPolys = std::max(1, Params.maxPolys);
     Mesh.reset(dtAllocNavMesh());
     if (dtStatusFailed(Mesh->init(&Params))) {
         return core::Fail(core::ErrorCode::Internal, "navigation mesh: Detour tile grid initialization failed");
     }
-    // Detour mutates links in place. Each generation owns its copy, including for reused tiles.
     for (const auto* Entry : Active) {
         const usize Size = Entry->Data.size();
         auto* Bytes = static_cast<u8*>(dtAlloc(Size, DT_ALLOC_PERM));
@@ -884,4 +874,4 @@ u32 NavigationMesh::GetPolygonCount() const noexcept {
     return Self->PolygonCount;
 }
 
-}  // namespace plana::navigation
+}

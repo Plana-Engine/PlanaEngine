@@ -10,9 +10,6 @@
 
 namespace plana::physics {
 
-// Bridges Jolt's multi-threaded PhysicsSystem::Update barrier graph directly onto
-// plana::core::JobSystem so physics, rendering, and streaming share a single worker pool without
-// thread oversubscription.
 class JoltJobSystemAdapter final : public JPH::JobSystemWithBarrier {
 public:
     static constexpr u32 DefaultMaxJobs = 2048;
@@ -26,10 +23,6 @@ public:
 
     void Initialize(core::JobSystem& InJobSystem, u32 MaxJobs = DefaultMaxJobs, u32 MaxBarriers = DefaultMaxBarriers);
     void Shutdown();
-    // Returns once every job wrapper handed to core::JobSystem has finished, running queued jobs on the calling
-    // thread meanwhile. PhysicsSystem::Update already waits for its jobs through Jolt's barrier, but Jolt is built
-    // without ThreadSanitizer instrumentation, so that wait does not order the workers' writes before the caller's
-    // next ones for TSan; core::JobSystem::Wait on each wrapper's handle does.
     void WaitForDispatchedJobs();
 
     [[nodiscard]] i32 GetMaxConcurrency() const override;
@@ -59,11 +52,10 @@ private:
     core::JobSystem* CoreJobs = nullptr;
     JPH::FixedSizeFreeList<Job> JobsPool;
     std::atomic<u32> InFlightWrappers{0};
-    // Jolt queues jobs from worker threads too (a job whose dependencies finished), hence the mutex.
     std::mutex DispatchedMutex;
     std::vector<core::JobHandle> DispatchedJobs;
     std::atomic<bool> AcceptingDispatches{false};
     bool Initialized = false;
 };
 
-}  // namespace plana::physics
+}

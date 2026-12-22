@@ -6,8 +6,6 @@
 
 namespace plana::audio {
 
-// A small Schroeder reverb (the comb and all-pass layout of Freeverb, four combs and two all-passes per channel): the
-// room tail AudioEngine adds to the effects bus. Runs on the mixing thread; set its parameters between mixes.
 class Reverb {
 public:
     Reverb(u32 InSampleRate, u32 InChannels);
@@ -47,4 +45,4 @@ private:
     std::vector<Channel> ChannelStates;
 };
 
-}  // namespace plana::audio
+}

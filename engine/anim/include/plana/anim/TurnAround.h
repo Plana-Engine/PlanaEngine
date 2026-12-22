@@ -50,4 +50,4 @@ struct FootPoseFeature {
 
 [[nodiscard]] f32 ContinuousTurnRad(f32 YawRad, f32 StartYawRad, f32 TurnSign) noexcept;
 
-}  // namespace plana::anim
+}

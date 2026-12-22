@@ -18,4 +18,4 @@ const core::TypeDescriptor& AnimationTuningParams::DescribeType() {
     return Descriptor;
 }
 
-}  // namespace plana::anim
+}

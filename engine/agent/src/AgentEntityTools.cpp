@@ -1,6 +1,3 @@
-// Agent entity tools: world_query, engine_state, entity_inspect/spawn/despawn/patch, entity_local_to_world,
-// world_send_request and world_read_messages.
-
 #include <array>
 #include <format>
 #include <string>
@@ -55,8 +52,6 @@ void RecordPatchForUndo(
     }
 }
 
-// {"Transform": {"rotation": ...}} that turns Entity's -Z toward Point from where it stands (no Transform yet: the
-// origin), in the JSON form entity_patch takes.
 core::Json LookAtRotationPatch(
     const world::World& SourceWorld,
     world::EntityId Entity,
@@ -84,7 +79,7 @@ core::Result<void> ValidateTransformParenting(
     if (ChildOfJson != nullptr && ChildOfJson->Contains("parent")) {
         const core::Result<core::Uuid> Parsed = core::FieldCodec<core::Uuid>::FromJson((*ChildOfJson)["parent"]);
         if (!Parsed) {
-            return {};  // The component validation reports the malformed value.
+            return {};
         }
         ParentId = *Parsed;
     } else if (const auto* Current = TargetWorld.TryGet<world::ChildOfComponent>(Entity)) {
@@ -127,7 +122,7 @@ core::Result<void> ValidateTransformParenting(
     return {};
 }
 
-}  // namespace
+}
 
 const core::TypeDescriptor& WorldQueryParams::DescribeType() {
     static const core::TypeDescriptor Descriptor = core::TypeBuilder<WorldQueryParams>()
@@ -493,7 +488,7 @@ core::Result<core::Json> EditorCommandRegistry::HandleEntityDuplicate(const Enti
         Step.BeforeEntitySpawned(WorldRef.GetUuid(Copy));
         EntityUuids.PushBack(WorldRef.GetUuid(Copy).ToString());
         if (!world::IsPrefabInstanceMember(WorldRef, Copy)) {
-            TargetRuntime.GetSceneEdits().RecordSpawn(WorldRef, Copy);  // a scene names only the root of an instance
+            TargetRuntime.GetSceneEdits().RecordSpawn(WorldRef, Copy);
         }
     }
     core::Json Response = WorldRef.SerializeEntity(Copies->front(), core::FieldFilter::All);
@@ -664,7 +659,7 @@ core::Error WithKnownMessageTypes(const world::World& WorldRef, core::Error Fail
     return Failure;
 }
 
-}  // namespace
+}
 
 const core::TypeDescriptor& WorldReadMessagesParams::DescribeType() {
     static const core::TypeDescriptor Descriptor =
@@ -682,4 +677,4 @@ core::Result<core::Json> EditorCommandRegistry::HandleWorldReadMessages(const Wo
     return core::Json{{"type", TypeName}, {"messages", std::move(Messages).value()}};
 }
 
-}  // namespace plana::agent
+}

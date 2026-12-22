@@ -12,8 +12,6 @@
 
 namespace plana::platform {
 
-// The folder beside a packaged game's executable that holds everything else of the package: its .pak files, which
-// VirtualFileSystem mounts from there, and the license notices (plana_cooker --package).
 inline constexpr std::string_view PackageDataFolderName = "Data";
 
 struct PakSource {
@@ -22,8 +20,6 @@ struct PakSource {
     std::vector<std::string> SkipFolders{};
 };
 
-// Writes every file of Sources into one .pak at PakPath (atomic: readers never see a partial file). Fails when a
-// folder is missing or unreadable, or when two sources give the same logical path.
 [[nodiscard]] core::Result<void> WritePakFile(std::string_view PakPath, std::span<const PakSource> Sources);
 
 struct PakFileEntry {
@@ -37,4 +33,4 @@ struct PakIndex {
 
 [[nodiscard]] core::Result<PakIndex> ReadPakIndex(std::string_view PakPath);
 
-}  // namespace plana::platform
+}

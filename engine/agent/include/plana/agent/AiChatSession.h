@@ -24,7 +24,7 @@ struct AiChatAgentConfig {
 
 struct AiChatMcpServer {
     std::string Name;
-    std::string Command;  // absolute path
+    std::string Command;
     std::vector<std::string> Arguments;
 };
 
@@ -39,12 +39,12 @@ struct AiChatConfig {
 };
 
 enum class AiChatEntryKind : u8 {
-    User,  // what the person typed
-    Assistant,  // AI reply text (grows while it streams)
-    ToolCall,  // a tool the AI called: Text = title, Detail = compact input JSON
-    ToolResult,  // what that tool returned: Detail = shortened output, IsError when it failed
-    Status,  // connection and turn state notes
-    Error,  // agent error output or a failed turn
+    User,
+    Assistant,
+    ToolCall,
+    ToolResult,
+    Status,
+    Error,
     PermissionRequest,
 };
 
@@ -71,7 +71,6 @@ struct AiChatMode {
     std::string Name;
 };
 
-// BeforeWaitingMessages: the AI needs the notice to answer what the person wrote meanwhile (a build result).
 enum class AiChatNoticeOrder : u8 {
     AfterWaitingMessages,
     BeforeWaitingMessages,
@@ -79,8 +78,6 @@ enum class AiChatNoticeOrder : u8 {
 
 [[nodiscard]] std::string StripAiChatContextLines(std::string_view Text);
 
-// One AI conversation backed by an ACP agent child process. Owner-thread only: call Poll() once per frame to turn the
-// agent's messages into entries; Send() queues a user turn (turns are sent one at a time).
 class AiChatSession {
 public:
     AiChatSession();
@@ -125,4 +122,4 @@ private:
     std::unique_ptr<ImplState> Impl;
 };
 
-}  // namespace plana::agent
+}

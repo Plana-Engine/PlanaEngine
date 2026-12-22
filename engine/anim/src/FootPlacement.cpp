@@ -17,7 +17,6 @@ struct FootGround {
     core::Vec3 ModelNormal = core::Axis::Up;
 };
 
-// Where both feet are in the animated pose, flattened onto the model's ground plane.
 struct FootPositions {
     core::Vec3 LeftXz{0.10f, 0.0f, 0.0f};
     core::Vec3 RightXz{-0.10f, 0.0f, 0.0f};
@@ -40,7 +39,6 @@ struct FootPositions {
     return Feet;
 }
 
-// The ground under a point of the model's ground plane, as a height above the entity and a model-space normal.
 [[nodiscard]] FootGround ProbeFootGround(
     const FootPlacementComponent& Foot,
     const world::TransformComponent& Transform,
@@ -61,7 +59,6 @@ struct FootPositions {
     };
 }
 
-// On flat ground, a step up just ahead of the toes (or where the swinging foot is heading) raises the foot onto it.
 void RaiseToToes(
     const FootPlacementComponent& Foot,
     const FootPlacementPose& Pose,
@@ -108,7 +105,7 @@ void BlendOutFootPlacement(
     }
 }
 
-}  // namespace
+}
 
 void UpdateFootPlacement(
     const FootPlacementComponent& Foot,
@@ -151,4 +148,4 @@ void UpdateFootPlacement(
     FootRun.Weight = glm::mix(FootRun.Weight, 1.0f, InterpAlpha);
 }
 
-}  // namespace plana::anim
+}

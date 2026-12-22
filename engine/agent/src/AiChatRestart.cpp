@@ -53,7 +53,7 @@ constexpr std::size_t MaxLogTailCharacters = 6000;
         }
     }
     if (Start > 0) {
-        ++Start;  // begin after the newline that ended the scan
+        ++Start;
     }
     std::string Tail = Data.substr(Start);
     std::erase(Tail, '\r');
@@ -61,8 +61,6 @@ constexpr std::size_t MaxLogTailCharacters = 6000;
 }
 
 #if defined(_WIN32)
-// Windows cannot overwrite a running executable but can rename it: the engine goes on as `<name>.running_<process>` and
-// an identical copy takes its place for the linker. Deletes the ones whose process has ended.
 [[nodiscard]] core::Result<void> SetRunningExecutableAside(const std::filesystem::path& Executable) {
     const std::string Prefix = platform::PathToUtf8(Executable.filename()) + ".running_";
     std::error_code Ignored;
@@ -76,7 +74,7 @@ constexpr std::size_t MaxLogTailCharacters = 6000;
         Executable.parent_path() / std::format("{}{}", Prefix, platform::GetCurrentProcessIdentifier());
     std::error_code Error;
     if (std::filesystem::exists(Aside, Error)) {
-        return {};  // an earlier build of this process did it
+        return {};
     }
     std::filesystem::rename(Executable, Aside, Error);
     if (!Error) {
@@ -105,7 +103,7 @@ constexpr std::size_t MaxLogTailCharacters = 6000;
     return Text;
 }
 
-}  // namespace
+}
 
 core::Result<void> AiChatRebuild::Start(
     const std::filesystem::path& RepositoryRoot,
@@ -152,7 +150,7 @@ core::Result<void> AiChatRebuild::Start(
 }
 
 std::optional<AiChatRebuildResult> AiChatRebuild::TakeResult() {
-    (void)Build.TakeOutputLines();  // the log has them
+    (void)Build.TakeOutputLines();
     (void)Build.TakeErrorLines();
     const std::optional<i32> ExitCode = Build.GetExitCode();
     if (!ExitCode.has_value()) {
@@ -204,7 +202,7 @@ std::vector<std::string> ReplaceFlagArgument(
     Out.reserve(Arguments.size() + 2u);
     for (std::size_t Index = 0; Index < Arguments.size(); ++Index) {
         if (Arguments[Index] == Flag) {
-            ++Index;  // drop the value too
+            ++Index;
             continue;
         }
         Out.push_back(std::move(Arguments[Index]));
@@ -392,4 +390,4 @@ std::string BuildAiChatRestartMessage(const AiChatRestartInfo& Info) {
     );
 }
 
-}  // namespace plana::agent
+}

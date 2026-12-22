@@ -312,3 +312,25 @@ TEST_CASE("A covered tile cannot hide the removal of another island", "[navigati
     CHECK(Service.GetMeshVersion() > Version);
     CHECK_FALSE(Service.TryGetMesh()->FindNearestPoint(Removed));
 }
+
+TEST_CASE(
+    "Rebuilding identical local tiles at a new origin publishes a new mesh only on finish",
+    "[navigation][navmesh]"
+) {
+    plana::core::JobSystem Jobs;
+    Jobs.Initialize(1);
+    plana::navigation::NavigationService Service;
+    std::vector<Vec3> Level;
+    AddBox(Level, {1.0f, -0.2f, 1.0f}, {6.0f, 0.0f, 6.0f});
+    Service.Build({}, Level);
+    REQUIRE(Service.TryGetMesh());
+    const plana::u64 OriginalVersion = Service.GetMeshVersion();
+    const plana::core::WorldPosition64 NewOrigin{500.0, 0.0, 200.0};
+    Service.BeginRebuild(NewOrigin, Level, Jobs);
+    CHECK(Service.GetOrigin() == plana::core::WorldPosition64{});
+    CHECK(Service.GetMeshVersion() == OriginalVersion);
+    Service.FinishRebuild(Jobs);
+    REQUIRE(Service.TryGetMesh());
+    CHECK(Service.GetOrigin() == NewOrigin);
+    CHECK(Service.GetMeshVersion() > OriginalVersion);
+}

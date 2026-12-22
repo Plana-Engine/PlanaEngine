@@ -80,18 +80,13 @@ bool SendAllBytes(NativeSocket Socket, const char* Data, usize TotalBytes) {
     return true;
 }
 
-// Limits for connections that have not sent agent.auth yet, so a local program cannot tie up threads or memory
-// without the token: the auth request is tiny, and a real client sends it right after connecting.
 constexpr usize MaxClientConnections = 16;
 constexpr usize MaxUnauthenticatedBufferBytes = 4096;
 constexpr usize MaxAuthenticatedBufferBytes = 65ULL * 1024ULL * 1024ULL;
 constexpr std::chrono::seconds AuthDeadline{5};
 
-// How long a client thread waits for data before it checks again whether the server is stopping.
 constexpr std::chrono::milliseconds ClientWaitSlice{100};
 
-// How long one send() may make no progress before the connection is dropped, so a client that stopped reading its
-// replies cannot keep Stop() waiting.
 constexpr std::chrono::milliseconds SendTimeout{2000};
 
 void SetSendTimeout(NativeSocket Socket, std::chrono::milliseconds Timeout) noexcept {
@@ -107,14 +102,11 @@ void SetSendTimeout(NativeSocket Socket, std::chrono::milliseconds Timeout) noex
 }
 
 enum class SocketWait : u8 {
-    Readable,  // Data, the peer closing or an error: the next recv() returns at once.
+    Readable,
     TimedOut,
     Failed,
 };
 
-// Waits up to Timeout for something to read on a connected socket. Client threads wait here, never in a bare
-// recv(): on Windows shutdown() does not wake a thread blocked in recv(), so an idle client would keep Stop() (and
-// the engine's exit) waiting until that client disconnected.
 SocketWait WaitReadable(NativeSocket Socket, std::chrono::milliseconds Timeout) noexcept {
 #if defined(_WIN32)
     WSAPOLLFD Entry{.fd = Socket, .events = POLLRDNORM, .revents = 0};
@@ -184,7 +176,6 @@ AuthOutcome CheckAuthRequest(
     OutResponse = core::ToCompactJsonText({
         {"jsonrpc", "2.0"},
         {"id", Id},
-        // A relay uses only an engine built in its own checkout.
         {"result", {{"authenticated", true}, {"executable", platform::GetCurrentExecutablePath()}}},
     });
     return AuthOutcome::Accepted;
@@ -202,7 +193,7 @@ struct QueuedRpcItem {
     std::promise<std::string> ResponsePromise;
 };
 
-}  // namespace
+}
 
 struct AgentIpcServer::ImplState {
     runtime::Runtime& OwnerRuntime;
@@ -335,9 +326,6 @@ struct AgentIpcServer::ImplState {
     }
 
     void AcceptLoop() {
-        // On Windows Stop() closes ListenSocket and resets the member while this thread may be in accept(); read
-        // the handle once here (it is set before the thread starts) so the two threads never touch the same
-        // variable.
         const NativeSocket Listener = ListenSocket;
         while (Running.load(std::memory_order_acquire)) {
             sockaddr_in ClientAddress{};
@@ -513,7 +501,6 @@ void AgentIpcServer::Stop() {
 #if defined(_WIN32)
     ShutdownAndCloseSocket(Impl->ListenSocket);
 #else
-    // shutdown() wakes the accept thread; the socket is closed below, once that thread has left accept().
     (void)shutdown(Impl->ListenSocket, SHUT_RDWR);
 #endif
 
@@ -534,8 +521,6 @@ void AgentIpcServer::Stop() {
     }
     ShutdownAndCloseSocket(Impl->ListenSocket);
 
-    // Each client thread sends the reply it still owes (the one to engine_quit), sees Running cleared within one
-    // ClientWaitSlice and closes its own socket.
     std::vector<ImplState::ClientWorkerEntry> ThreadsToJoin;
     {
         std::scoped_lock Lock(Impl->ClientsMutex);
@@ -631,4 +616,4 @@ core::Json AgentIpcServer::Inspect() const {
     };
 }
 
-}  // namespace plana::agent
+}

@@ -23,7 +23,7 @@ usize ScaledLength(u32 Samples, u32 SampleRate) {
     );
 }
 
-}  // namespace
+}
 
 Reverb::Reverb(u32 InSampleRate, u32 InChannels)
     : SampleRate(InSampleRate)
@@ -84,4 +84,4 @@ void Reverb::Process(const f32* In, f32* Out, u32 FrameCount) {
     }
 }
 
-}  // namespace plana::audio
+}

@@ -1,8 +1,5 @@
 #pragma once
 
-// Where an entity is drawn this frame, between the fixed ticks (render interpolation, ARCHITECTURE 3.6): the systems
-// of the Extract stage that place things for drawing share these, so every drawn pose blends the same way.
-
 #include <algorithm>
 #include <string_view>
 
@@ -15,7 +12,7 @@
 
 namespace plana::gameplay {
 struct GameplayWriteKey;
-}  // namespace plana::gameplay
+}
 
 namespace plana::world {
 
@@ -28,12 +25,9 @@ struct DrawnCamera {
     ProjectionComponent Projection{};
     bool AheadOfTicks = false;
 
-    // Counts the drawn view's jumps (a switch without blend, a CutSerial bump): the renderer resets its history (TAA,
-    // fog, exposure) when it changes. A blended switch is no jump.
     u32 ViewCutSerial = 0;
     u32 CameraCutSerial = 0;
 
-    // The view a camera switch with CameraComponent::BlendInSec eases from, and how far the ease has come.
     GlobalTransformComponent BlendFromPose{};
     ProjectionComponent BlendFromProjection{};
     f64 BlendElapsedSec = 0.0;
@@ -111,4 +105,4 @@ template <typename SourceType>
     return Drawn;
 }
 
-}  // namespace plana::world
+}

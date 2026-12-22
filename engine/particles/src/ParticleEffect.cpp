@@ -522,7 +522,7 @@ void ReadEmitter(Reader& Object, ParticleEmitterDescription& Emitter) {
     ReadStage<ParticleUpdateModule>(Object, "update", Emitter, ReadUpdateModule);
 }
 
-}  // namespace
+}
 
 f32 ParticleCurve::Evaluate(f32 LifeFraction) const noexcept {
     if (Keys.empty()) {
@@ -613,4 +613,4 @@ void ParticleEffectFormat::Inspect(const Document& Effect, core::Json& Out) {
     Out["emitters"] = std::move(Names);
 }
 
-}  // namespace plana::particles
+}

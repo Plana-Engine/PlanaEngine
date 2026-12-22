@@ -76,7 +76,7 @@ EntityId World::Spawn(std::string_view Name) {
     return SpawnUnchecked(Name, TakeSeededUuid());
 }
 
-EntityId World::SpawnAtRuntime(const runtime::RuntimeWriteKey& /*Key*/, std::string_view Name, core::Uuid Id) {
+EntityId World::SpawnAtRuntime(const runtime::RuntimeWriteKey&, std::string_view Name, core::Uuid Id) {
     const EntityId Entity = SpawnWithUuid(Name, Id);
     if (!Entity.IsValid()) {
         return Entity;
@@ -282,7 +282,7 @@ core::Result<void> WriteTuning(
     return {};
 }
 
-}  // namespace
+}
 
 core::Result<void> World::PatchTuning(std::string_view Name, const core::Json& Values) {
     return WriteTuning(*this, Tunings, Name, Values, false);
@@ -318,7 +318,7 @@ template <typename QueueMap>
     return Types;
 }
 
-}  // namespace
+}
 
 std::vector<const core::TypeDescriptor*> World::GetRequestTypes() const {
     return SortedDescriptors(RequestQueuesByName);
@@ -490,7 +490,6 @@ void World::ApplyComponentEdits() {
     std::vector<Edit> Edits;
     Edits.swap(PendingCommands.PendingComponentEdits);
 
-    // The map is only an index. Apply entities in first-seen order and edits in submission order.
     std::unordered_map<u64, usize> GroupByEntity;
     std::vector<std::vector<const Edit*>> Groups;
     for (const Edit& Entry : Edits) {
@@ -617,7 +616,7 @@ void World::CloneRegisteredComponentsTo(World& Target) const {
         for (const usize RuntimePool : RuntimeFollowers[InputPool]) {
             const std::optional<usize> TargetRuntime = TargetPoolIndex(RuntimePool);
             if (!TargetInput || !TargetRuntime) {
-                continue;  // The target has another type under that name.
+                continue;
             }
             const std::vector<usize>& Followers = Target.RuntimeFollowers[*TargetInput];
             if (std::ranges::find(Followers, *TargetRuntime) == Followers.end()) {
@@ -709,7 +708,7 @@ core::Result<void> World::ApplyEntityComponentsJson(
 }
 
 core::Result<void> World::RestoreEngineStateJson(
-    const runtime::RuntimeWriteKey& /*Key*/,
+    const runtime::RuntimeWriteKey&,
     EntityId Entity,
     const core::Json& ComponentsJson
 ) {
@@ -762,7 +761,6 @@ core::Result<void> World::PatchComponents(
         }
     }
     if (Restore) {
-        // Derived poses can change without any local input changing.
         TransformCache->Invalidate();
     } else {
         MatchGlobalTransform(Entity);
@@ -1048,7 +1046,6 @@ std::span<const EntityId> World::IterationCandidates(std::span<const IComponentP
             return {};
         }
     }
-    // Start with the fewest candidates regardless of the callback's argument order.
     const IComponentPool* Smallest = *std::ranges::min_element(IteratedPools, {}, &IComponentPool::Size);
     return Smallest->GetOrderedEntities();
 }
@@ -1073,4 +1070,4 @@ World::IterationGuard::~IterationGuard() noexcept {
     --LockedWorld.IterationLockDepth;
 }
 
-}  // namespace plana::world
+}

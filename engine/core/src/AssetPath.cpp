@@ -104,4 +104,4 @@ std::string CheckAssetPathForm(AssetPathKind Kind, std::string_view Path) {
     return {};
 }
 
-}  // namespace plana::core
+}

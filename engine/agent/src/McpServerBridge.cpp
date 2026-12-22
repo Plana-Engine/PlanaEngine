@@ -118,7 +118,7 @@ bool ReadNextMcpMessage(std::istream& Input, std::string& OutPayload, bool& OutU
     return false;
 }
 
-}  // namespace
+}
 
 McpServerBridge::McpServerBridge(AgentDispatcher& InDispatcher)
     : Dispatcher(InDispatcher) {}
@@ -326,4 +326,4 @@ core::Json McpServerBridge::HandleToolsCall(const core::Json& Id, const core::Js
     );
 }
 
-}  // namespace plana::agent
+}

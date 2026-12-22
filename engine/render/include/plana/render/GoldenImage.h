@@ -47,7 +47,6 @@ inline constexpr std::string_view CaptureMetadataPngKey = "plana_capture";
     const ImageRgba8& Image,
     std::string_view CaptureMetadataText = {}
 );
-// The capture metadata text EncodePng wrote; NotFound when the PNG has none.
 [[nodiscard]] core::Result<std::string> ReadPngCaptureMetadata(const std::filesystem::path& FilePath);
 [[nodiscard]] core::Result<ImageRgba8> LoadPng(const std::filesystem::path& FilePath);
 
@@ -58,4 +57,4 @@ inline constexpr std::string_view CaptureMetadataPngKey = "plana_capture";
     ImageRgba8* OutDiffHeatmap = nullptr
 );
 
-}  // namespace plana::render
+}

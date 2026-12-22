@@ -79,4 +79,4 @@ void EmitSkeletonDebugDraw(SkeletonDebugDrawWorld& ActiveWorld) {
     );
 }
 
-}  // namespace plana::anim
+}

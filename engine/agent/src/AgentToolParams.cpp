@@ -1,5 +1,3 @@
-// Agent RPC helpers: the target entity by uuid and VFS-only file paths.
-
 #include "AgentToolParams.h"
 
 #include <filesystem>
@@ -76,4 +74,4 @@ core::Result<std::string> ResolveAgentCapturePngPath(const runtime::Runtime& Eng
     return ResolveAgentWritePath(Engine, LogicalPath);
 }
 
-}  // namespace plana::agent
+}

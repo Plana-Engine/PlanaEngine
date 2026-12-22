@@ -45,7 +45,7 @@ constexpr std::array<BuiltinMeshEntry, 7> BuiltinMeshes = {{
 static_assert(BuiltinMeshes.size() == asset::BuiltinPrimitiveMeshPaths.size());
 static_assert(BuiltinMeshes.size() == RenderMeshKindCount, "every RenderMeshKind is a built-in primitive");
 
-}  // namespace
+}
 
 ProceduralGeometryAtlas BuildProceduralGeometryAtlas() {
     ProceduralGeometryAtlas Atlas{};
@@ -68,4 +68,4 @@ std::optional<RenderMeshKind> FindBuiltinMesh(std::string_view MeshAssetPath) no
     return std::nullopt;
 }
 
-}  // namespace plana::render
+}

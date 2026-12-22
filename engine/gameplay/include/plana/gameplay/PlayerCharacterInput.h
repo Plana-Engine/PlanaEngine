@@ -25,4 +25,4 @@ using PlayerCharacterInputWorld = GameWorld<
 
 void ApplyPlayerCharacterInput(PlayerCharacterInputWorld& World);
 
-}  // namespace plana::gameplay
+}

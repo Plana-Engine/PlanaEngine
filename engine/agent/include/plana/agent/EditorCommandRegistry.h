@@ -78,9 +78,6 @@ struct RebuildRestartOptions {
     bool Fresh = false;
 };
 
-// One agent session at a time may hold the engine: agent.auth with "claim": true, kept until that connection closes.
-// Every agent server of the engine shares it (the Editor AI chat runs its own), so plana_mcp.py relays take a free
-// engine or start their own and parallel agent sessions never drive one engine.
 class AgentSessionClaim {
 public:
     [[nodiscard]] u64 MakeConnectionId() noexcept {
@@ -126,16 +123,15 @@ private:
 };
 
 enum class EditorCommandKind : u8 {
-    Query,  // Reads only: never changes the world, the simulation, the scene file or any other file.
-    Edit,  // Changes the world and is recorded for scene_save (entity_spawn, entity_patch).
-    Control,  // Drives the running engine (stepping, timeline, tuning, debug draw, files, reload, quit); never saved
+    Query,
+    Edit,
+    Control,
 };
 
 [[nodiscard]] const char* EditorCommandKindToString(EditorCommandKind Kind) noexcept;
 
 using EditorCommandHandler = core::Result<core::Json> (*)(EditorCommandRegistry& Commands, const core::Json& Params);
 
-// One engine command. Agents see it as the MCP tool of the same name; the Editor invokes it by that name.
 struct EditorCommand {
     EditorCommandKind Kind = EditorCommandKind::Control;
     std::string_view Name;
@@ -144,9 +140,6 @@ struct EditorCommand {
     core::Json InputSchema;
 };
 
-// Every engine command of one Runtime. The process has one registry, and the Editor and every agent entry point
-// (AgentDispatcher) run commands through it. Must be used on the Runtime owner thread (e.g. at frame boundaries or in
-// headless serve mode).
 class EditorCommandRegistry {
 public:
     explicit EditorCommandRegistry(runtime::Runtime& InRuntime) noexcept;
@@ -159,7 +152,6 @@ public:
         return TargetRuntime;
     }
 
-    // Valid until a component type is registered.
     [[nodiscard]] const std::vector<EditorCommand>& ListCommands();
     [[nodiscard]] const EditorCommand* FindCommand(std::string_view Name);
 
@@ -175,7 +167,6 @@ public:
         return QuitRequested;
     }
 
-    // Every edit the commands made, newest last; edit_undo and edit_redo move along it.
     [[nodiscard]] UndoStack& GetUndoStack() noexcept {
         return Undo;
     }
@@ -187,7 +178,6 @@ public:
         return SessionClaim;
     }
 
-    // The Editor AI chat makes it available while it can carry the restart out.
     [[nodiscard]] RebuildRestartSwitch& GetRebuildRestartSwitch() noexcept {
         return RebuildRestart;
     }
@@ -201,8 +191,6 @@ private:
     static void AddSceneCommands(std::vector<EditorCommand>& Table);
     static void AddEngineAndMaterialCommands(std::vector<EditorCommand>& Table);
     static void AddReplayCommands(std::vector<EditorCommand>& Table);
-    // A command whose params are a reflected struct: the struct's schema is the command's InputSchema, and its
-    // reflection reads the params (an unknown key or a value out of range is an error).
     template <typename ParamsType, core::Result<core::Json> (EditorCommandRegistry::*Handler)(const ParamsType&)>
     [[nodiscard]] static core::Result<core::Json> CallTyped(EditorCommandRegistry& Commands, const core::Json& Params) {
         core::Result<ParamsType> Typed = core::FieldCodec<ParamsType>::FromJson(Params);
@@ -211,13 +199,10 @@ private:
         }
         return (Commands.*Handler)(*Typed);
     }
-    // The undo step of the running command's source; call it just before the edit it records.
     [[nodiscard]] UndoStep& RecordUndoStep() {
         return Undo.RecordStep(*RunningSource, TargetRuntime);
     }
-    // Fails while someone else holds Entity (the person drags one of its fields in the Inspector).
     [[nodiscard]] core::Result<void> CheckNotHeld(world::EntityId Entity) const;
-    // An agent takes back only its own edits; the person takes back anyone's.
     [[nodiscard]] core::Result<void> CheckMayTakeBack(const UndoStep* Next, std::string_view Action) const;
 
     [[nodiscard]] core::Result<core::Json> HandleEditUndo(const EditUndoParams& Params);
@@ -276,7 +261,7 @@ private:
     [[nodiscard]] core::Json BuildObservation(const SimObserveParams& Specification);
 
     runtime::Runtime& TargetRuntime;
-    const EditSource* RunningSource = nullptr;  // who runs the current command; set while one runs
+    const EditSource* RunningSource = nullptr;
     UndoStack Undo;
     u64 CommandsRun = 0;
     u64 CommandsFailed = 0;
@@ -287,4 +272,4 @@ private:
     usize CachedComponentCount = 0;
 };
 
-}  // namespace plana::agent
+}

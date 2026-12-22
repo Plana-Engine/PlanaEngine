@@ -1,7 +1,3 @@
-// Input recording and replay (ARCHITECTURE 3.7, Input Replay): the runtime records the input every fixed tick
-// resolved since the scene started, writes it as a .replay.json document on request, and replays such a document by
-// feeding its ticks instead of live input. A rewind replays the session's own recording up to an earlier moment.
-
 #include <algorithm>
 #include <bit>
 #include <cmath>
@@ -30,7 +26,7 @@ namespace plana::runtime {
 
 namespace {
 
-constexpr u64 ReplaySchemaVersion = 3;  // 3: repeated_changes (tuning and requests)
+constexpr u64 ReplaySchemaVersion = 3;
 constexpr f64 MaxRecordingSec = 3600.0;
 constexpr u32 ReplayCatchUpTicksPerFrame = 600;
 constexpr usize MaxUnrepeatedChanges = 64;
@@ -73,7 +69,7 @@ void CheckRecordedPrefabs(world::World& Target, const core::Json& Recording, cor
     }
 }
 
-}  // namespace
+}
 
 std::string Runtime::ComputeSimulationStateHash() const {
     const world::World& SimWorld = Self->ActiveWorld;
@@ -84,7 +80,7 @@ std::string Runtime::ComputeSimulationStateHash() const {
     u64 Hash = 0xCBF29CE484222325ULL;
     for (const world::EntityId Entity : SimWorld.GetAliveEntitiesSorted()) {
         if (SimWorld.Has<world::FreeFlyCameraComponent>(Entity)) {
-            continue;  // The free-fly viewer moves per rendered frame (ApplyFreeCameraInput); nothing simulated reads
+            continue;
         }
         core::Json EntityJson = SimWorld.SerializeEntity(Entity, core::FieldFilter::All);
         for (const std::string& Component : PerFrameComponents) {
@@ -109,7 +105,6 @@ void Runtime::BeginInputRecording() {
     Recording.StartPending = false;
     Recording.StartTick = Self->Stats.SimTicksExecuted;
     if (Self->Replay.Active && Self->Replay.Rewinding) {
-        // A rewind loaded the timeline's start; the unsaved scene edits it keeps are part of that start already.
         const core::Json& Timeline = Self->Rewind.Timeline;
         Recording.ScenePath = Timeline.StringOr("scene_path");
         Recording.StartScene = Timeline["start_scene"];
@@ -153,7 +148,7 @@ void Runtime::RecordTickInput(const platform::ResolvedInputActions& Actions, f64
     Impl::InputRecordingState& Recording = Self->Recording;
     const bool PlayerInputSubmitted = std::exchange(Self->PlayerInputSubmitted, false);
     if (!Self->Replay.Active && SimDeltaSec > 0.0) {
-        Self->Rewind = {};  // Play goes on from here: the moments a rewind left behind are gone.
+        Self->Rewind = {};
     }
     if (SimDeltaSec > 0.0 && !Self->PlayStart.Started) {
         Self->PlayStart = Impl::PlayStartState{
@@ -166,8 +161,6 @@ void Runtime::RecordTickInput(const platform::ResolvedInputActions& Actions, f64
         if (SimDeltaSec == 0.0) {
             return;
         }
-        // Physics starts here as it does in that replay. Bodies that paused ticks made for queries and debug drawing
-        // would put the player's capsule after them, and Jolt solves contacts in body order.
         Self->Physics.ResetSimulationState();
         BeginInputRecording();
     }
@@ -555,7 +548,6 @@ core::Result<core::Json> Runtime::RewindTo(f64 SimTimeSec) {
         };
     }
     const f64 TargetSec = std::clamp(SimTimeSec, 0.0, Self->Rewind.LengthSec);
-    // The copy outlives the scene load inside, which rewrites the recording the timeline came from.
     const core::Json Timeline = Self->Rewind.Timeline;
     core::Result<core::Json> Started = StartReplayOf(Timeline, 0.0, TargetSec);
     if (!Started) {
@@ -617,4 +609,4 @@ bool Runtime::HasRewindTimeline() const noexcept {
     return Self->Rewind.Timeline.IsObject() && Self->Rewind.SceneGeneration == Self->SceneGeneration;
 }
 
-}  // namespace plana::runtime
+}

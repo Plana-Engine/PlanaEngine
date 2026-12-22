@@ -8,12 +8,6 @@
 
 namespace plana::anim {
 
-// MMD-compatible pose evaluation of a PMX-converted skeleton. Walks the rig's deform order once:
-// - append ("付与") bones take Ratio x their source's rotation (slerp from identity) and / or translation delta
-//   from bind, on top of their own pose;
-// - IK bones pull their effector onto their own position with CCD over the chain links (per-iteration angle
-//   limit, Euler XYZ link limits; single-axis links such as knees solve in their hinge plane).
-// Deterministic: the same skeleton and input pose give bit-identical output.
 struct MmdSolveScratch {
     std::vector<core::Quat> BaseRotation;
     std::vector<core::Quat> AppendRotation;
@@ -47,4 +41,4 @@ void SampleMmdIkEnabled(
     std::vector<u8>& OutEnabled
 );
 
-}  // namespace plana::anim
+}

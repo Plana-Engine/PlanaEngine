@@ -1,5 +1,3 @@
-// Device pipelines: graphics and compute pipeline creation and destruction.
-
 #include <array>
 #include <vector>
 
@@ -10,7 +8,6 @@ namespace plana::rhi {
 
 namespace {
 
-// A layout with the bindless descriptor set and, when the pipeline has any, one push-constant range for Stages.
 [[nodiscard]] VkPipelineLayout CreateBindlessPipelineLayout(
     const DeviceImplState& State,
     VkShaderStageFlags Stages,
@@ -80,7 +77,6 @@ namespace {
     return DepthStencil;
 }
 
-// Every color attachment blends the same way: alpha blending, transmittance (multiply by source alpha), or none.
 [[nodiscard]] VkPipelineColorBlendAttachmentState MakeBlendAttachment(const GraphicsPipelineDescription& Description) {
     VkPipelineColorBlendAttachmentState BlendAttachment{};
     BlendAttachment.colorWriteMask =
@@ -107,7 +103,7 @@ namespace {
     return BlendAttachment;
 }
 
-}  // namespace
+}
 
 GraphicsPipelineHandle Device::CreateGraphicsPipeline(const GraphicsPipelineDescription& Description) {
     if (!IsInitialized()) {
@@ -390,4 +386,4 @@ void Device::DestroyComputePipeline(ComputePipelineHandle Handle) {
     }
 }
 
-}  // namespace plana::rhi
+}

@@ -28,11 +28,8 @@ struct PrefabInstanceInfo {
 
 [[nodiscard]] bool FindPrefabInstanceOf(const World& Source, EntityId Entity, PrefabInstanceInfo& OutInfo);
 
-// True for an entity a prefab instance brought along, except the instance's root.
 [[nodiscard]] bool IsPrefabInstanceMember(const World& Source, EntityId Entity);
 
-// Copies an entity with its children, under the same parent and with new uuids; links between the copied entities point
-// to the copies. The copy of a prefab instance is an instance of the same prefab. Returns the copies, the root first.
 [[nodiscard]] core::Result<std::vector<EntityId>> DuplicateEntity(World& Target, EntityId Root);
 
 struct PrefabPatchBack {
@@ -50,4 +47,4 @@ struct PrefabPatchBack {
 [[nodiscard]] core::Json TakeInstanceEdits(const World& Source, SceneEditSet& Edits);
 [[nodiscard]] core::Result<void> ApplyInstanceEdits(World& Target, const core::Json& InstanceEdits);
 
-}  // namespace plana::world
+}

@@ -1,14 +1,5 @@
 #pragma once
 
-// Reading and writing plain structs and arrays as raw bytes (cooked asset containers, audio packets, image headers).
-// The size check lives in these functions, so callers check only what the file says (magic, version, a header's
-// counts against chunk sizes), never sizeof against a buffer:
-//   const std::optional<MeshHeader> Header = core::ReadPod<MeshHeader>(HeaderBytes);
-//   if (!Header || !core::ReadPodArray(VertexBytes, OutVertices)) { return false; }
-//   Writer.Add(core::BytesOfArray(Vertices));
-// Values are read and written in the machine's byte order (little-endian on every platform the engine runs on);
-// ReadBigEndianU32 is for formats that say otherwise (PNG).
-
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -81,7 +72,6 @@ template <PodType T>
     return BytesOfArray(std::span<const T>(&Value, 1u));
 }
 
-// Copies Source into Destination at Offset. Destination is sized by the caller's own layout, so not fitting is a bug.
 inline void WriteBytes(std::span<u8> Destination, usize Offset, std::span<const u8> Source) noexcept {
     PLANA_ASSERT(Offset <= Destination.size() && Destination.size() - Offset >= Source.size());
     std::ranges::copy(Source, Destination.subspan(Offset).begin());
@@ -95,4 +85,4 @@ inline void WriteBytes(std::span<u8> Destination, usize Offset, std::span<const 
     return {reinterpret_cast<const char*>(Bytes.data()), Bytes.size()};
 }
 
-}  // namespace plana::core
+}

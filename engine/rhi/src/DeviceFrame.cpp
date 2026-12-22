@@ -1,5 +1,3 @@
-// Device frame loop: begin/end frame, present, one-off submits, GPU timestamps and timeline waits.
-
 #include <algorithm>
 #include <vector>
 
@@ -73,7 +71,7 @@ void AbandonAcquiredSwapchainImage(DeviceImplState& State, FrameSyncSlot& Frame)
     State.SwapchainNeedsRecreate = true;
 }
 
-}  // namespace
+}
 
 bool Device::ImmediateSubmit(const std::function<void(CommandList&)>& RecordFunction) {
     PLANA_PROFILE_SCOPE("Rhi::ImmediateSubmit");
@@ -235,7 +233,7 @@ bool Device::BeginFrame(CommandList& OutCommand) {
     if (Impl->Properties.SupportsTimestampQueries && Frame.TimestampPool != VK_NULL_HANDLE) {
         vkCmdResetQueryPool(Frame.CommandBuffer, Frame.TimestampPool, 0, FrameSyncSlot::MaxTimestampQueries);
         vkCmdWriteTimestamp2(Frame.CommandBuffer, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, Frame.TimestampPool, 0);
-        Frame.NextTimestampQuery = 2;  // Reserve slot 1 for EndFrame timestamp.
+        Frame.NextTimestampQuery = 2;
     }
 
     Impl->FrameActive = true;
@@ -448,4 +446,4 @@ std::span<const GpuPassTiming> Device::GetLastGpuPassTimings() const noexcept {
     return Impl->LastGpuPassTimings;
 }
 
-}  // namespace plana::rhi
+}

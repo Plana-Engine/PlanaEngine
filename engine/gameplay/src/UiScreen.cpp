@@ -26,4 +26,4 @@ void RegisterUiScreenTypes(world::World& TargetWorld) {
     TargetWorld.RegisterRequest<CloseScreenRequest>();
 }
 
-}  // namespace plana::gameplay
+}

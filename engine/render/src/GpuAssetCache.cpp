@@ -75,7 +75,7 @@ std::vector<std::vector<u8>> BuildCheckerMipChain() {
     return Mips;
 }
 
-}  // namespace
+}
 
 template <typename MeshPredicate, typename MaterialPredicate, typename TexturePredicate>
 u32 GpuAssetCache::ImplState::RetireWhere(
@@ -376,7 +376,6 @@ void GpuAssetCache::SetMaterialSampler(rhi::SamplerHandle MaterialSampler) {
         return;
     }
     Impl->MaterialSampler = MaterialSampler;
-    // The texture descriptors below are rewritten in place, and frames in flight still read them.
     Impl->Device->WaitIdle();
     for (const auto& [Key, Entry] : Impl->TexturesByPath) {
         if (Entry.Uploaded && !Entry.IsCubemap) {
@@ -667,4 +666,4 @@ core::Json GpuAssetCache::Inspect() const {
     };
 }
 
-}  // namespace plana::render
+}

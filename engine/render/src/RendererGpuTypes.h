@@ -1,8 +1,5 @@
 #pragma once
 
-// GPU-side structs shared by the Renderer and its pipeline recipes (RendererPipelines.cpp). Each mirrors a
-// Slang struct byte for byte; the static_asserts pin the sizes the shaders expect.
-
 #include <array>
 
 #include "plana/asset/AssetFormat.h"
@@ -407,22 +404,22 @@ struct VolumetricPushConstants {
 };
 
 struct GpuParticle {
-    core::Vec4 PositionAndSize{0.0f, 0.0f, 0.0f, 0.1f};  // xyz = center, w = diameter in meters
+    core::Vec4 PositionAndSize{0.0f, 0.0f, 0.0f, 0.1f};
     core::Vec4 RadianceAndOpacity{0.0f, 0.0f, 0.0f, 1.0f};
     core::Vec4 StretchAndRotation{0.0f, 0.0f, 0.0f, 0.0f};
     std::array<u32, 4> Sprite{};
-    core::Vec4 Material{0.0f, 0.0f, 0.0f, 0.0f};  // dissolve amount, age (s), random [0, 1), emitter index (bits)
+    core::Vec4 Material{0.0f, 0.0f, 0.0f, 0.0f};
 };
 static_assert(sizeof(GpuParticle) == 80, "GpuParticle must be 80 bytes");
 
 struct GpuParticleRibbonSegment {
-    core::Vec4 NewerAndCoordinate{0.0f, 0.0f, 0.0f, 0.0f};  // xyz = newer point, w = texture u (its life fraction)
-    core::Vec4 OlderAndCoordinate{0.0f, 0.0f, 0.0f, 0.0f};  // xyz = older point, w = texture u
+    core::Vec4 NewerAndCoordinate{0.0f, 0.0f, 0.0f, 0.0f};
+    core::Vec4 OlderAndCoordinate{0.0f, 0.0f, 0.0f, 0.0f};
     core::Vec4 NewerSide{0.0f, 0.0f, 0.0f, 0.0f};
     core::Vec4 OlderSide{0.0f, 0.0f, 0.0f, 0.0f};
-    core::Vec4 NewerRadianceAndOpacity{0.0f, 0.0f, 0.0f, 0.0f};  // pre-exposed radiance, a = opacity
+    core::Vec4 NewerRadianceAndOpacity{0.0f, 0.0f, 0.0f, 0.0f};
     core::Vec4 OlderRadianceAndOpacity{0.0f, 0.0f, 0.0f, 0.0f};
-    std::array<u32, 4> Texture{0xFFFFFFFFu, 0u, 0u, 0u};  // bindless texture (ParticleNoTexture = soft strip), flags
+    std::array<u32, 4> Texture{0xFFFFFFFFu, 0u, 0u, 0u};
 };
 static_assert(sizeof(GpuParticleRibbonSegment) == 112, "GpuParticleRibbonSegment must be 112 bytes");
 
@@ -436,43 +433,52 @@ inline constexpr u32 ParticleRibbonDrawBit = 0x80000000u;
 inline constexpr u32 ParticleNoTexture = 0xFFFFFFFFu;
 
 struct GpuParticleEmitter {
-    core::Vec4 AnchorAndDrag{0.0f, 0.0f, 0.0f, 0.0f};  // xyz = slot anchor relative to the camera, w = drag per second
-    core::Vec4 SpawnOffsetAndRadius{0.0f, 0.0f, 0.0f, 0.0f};  // xyz = spawn origin - anchor, w = sphere radius (m)
-    core::Vec4 AxisAndConeAngle{0.0f, 0.0f, -1.0f, 0.0f};  // xyz = unit axis, w = cone half-angle (radians)
-    core::Vec4 SpeedAndLifetime{0.0f, 0.0f, 1.0f, 1.0f};  // speed min/max (m/s), lifetime min/max (s)
+    core::Vec4 AnchorAndDrag{0.0f, 0.0f, 0.0f, 0.0f};
+    core::Vec4 SpawnOffsetAndRadius{0.0f, 0.0f, 0.0f, 0.0f};
+    core::Vec4 AxisAndConeAngle{0.0f, 0.0f, -1.0f, 0.0f};
+    core::Vec4 SpeedAndLifetime{0.0f, 0.0f, 1.0f, 1.0f};
     core::Vec4 SizeAndEmissive{0.1f, 0.1f, 0.0f, 0.0f};
     core::Vec4 ColorMin{1.0f, 1.0f, 1.0f, 1.0f};
     core::Vec4 ColorMax{1.0f, 1.0f, 1.0f, 1.0f};
-    core::Vec4 Acceleration{0.0f, 0.0f, 0.0f, 0.0f};  // xyz = m/s^2
-    std::array<u32, 4> Slots{};  // slot offset, capacity, first spawn slot, spawn count
-    std::array<u32, 4> Keys{};  // spawn seed, size key count, color key count, ParticleFlag* bits
-    std::array<core::Vec4, 4> SizeKeys{};  // (life fraction, scale) pairs, two per Vec4
+    core::Vec4 Acceleration{0.0f, 0.0f, 0.0f, 0.0f};
+    u32 SlotOffset = 0u;
+    u32 Capacity = 0u;
+    u32 SpawnCursor = 0u;
+    u32 SpawnCount = 0u;
+    u32 SpawnSeed = 0u;
+    u32 SizeKeyCount = 0u;
+    u32 ColorKeyCount = 0u;
+    u32 Flags = 0u;
+    std::array<core::Vec4, 4> SizeKeys{};
     std::array<core::Vec4, 2> ColorKeyLifeFractions{};
     std::array<core::Vec4, 8> ColorKeys{};
-    core::Vec4 Rotation{0.0f, 0.0f, 0.0f, 0.0f};  // angle min/max (radians), turn rate min/max (radians per second)
+    core::Vec4 Rotation{0.0f, 0.0f, 0.0f, 0.0f};
     core::Vec4 Flipbook{0.0f, 0.0f, 0.0f, 0.0f};
-    std::array<u32, 4> Texture{ParticleNoTexture, 1u, 1u, 0u};  // bindless texture, flipbook columns, rows, draw run
+    u32 TextureBindless = ParticleNoTexture;
+    u32 FlipbookColumns = 1u;
+    u32 FlipbookRows = 1u;
+    u32 DrawRun = 0u;
     core::Vec4 PreviousSpawnOffset{0.0f, 0.0f, 0.0f, 0.0f};
     core::Vec4 DepthCollision{0.0f, 0.0f, 0.0f, 0.0f};
-    std::array<u32, 4> MeshInstances{};
-    std::array<u32, 4> Masks{ParticleNoTexture, ParticleNoTexture, 0u, ParticleNoTexture};  // dissolve, distortion,
-                                                                                            // dissolve keys, alpha
-    std::array<core::Vec4, 4> DissolveKeys{};  // (life fraction, amount) pairs, two per Vec4
-    core::Vec4 DissolveEdge{0.0f, 0.0f, 0.0f, 0.0f};  // rgb = pre-exposed edge radiance, w = edge width
-    core::Vec4 UvMotion{0.0f, 0.0f, 0.0f, 0.0f};  // xy = texture scroll per second, zw = distortion scroll
-    core::Vec4 Distortion{
-        0.0f,
-        0.0f,
-        0.0f,
-        0.0f
-    };  // x = UV distortion strength, y = refraction strength (view heights)
+    u32 FirstMeshInstance = 0u;
+    u32 InstancesPerParticle = 0u;
+    u32 Reserved0 = 0u;
+    u32 Reserved1 = 0u;
+    u32 DissolveMaskBindless = ParticleNoTexture;
+    u32 DistortionMaskBindless = ParticleNoTexture;
+    u32 DissolveKeyCount = 0u;
+    u32 AlphaMaskBindless = ParticleNoTexture;
+    std::array<core::Vec4, 4> DissolveKeys{};
+    core::Vec4 DissolveEdge{0.0f, 0.0f, 0.0f, 0.0f};
+    core::Vec4 UvMotion{0.0f, 0.0f, 0.0f, 0.0f};
+    core::Vec4 Distortion{0.0f, 0.0f, 0.0f, 0.0f};
 };
 static_assert(sizeof(GpuParticleEmitter) == 608, "GpuParticleEmitter must be 608 bytes");
 
 struct GpuParticleState {
     core::Vec4 OffsetAndAge{0.0f, 0.0f, 0.0f, 0.0f};
     core::Vec4 VelocityAndLifetime{0.0f, 0.0f, 0.0f, 0.0f};
-    core::Vec4 SizeBlendAndRotation{0.0f, 0.0f, 0.0f, 0.0f};  // size at spawn (m), color blend, angle, turn rate
+    core::Vec4 SizeBlendAndRotation{0.0f, 0.0f, 0.0f, 0.0f};
 };
 static_assert(sizeof(GpuParticleState) == 48, "GpuParticleState must be 48 bytes");
 
@@ -555,7 +561,6 @@ struct ToneMapPushConstants {
     u32 FrameIndex = 0;
 };
 static_assert(sizeof(RenderToneCurveSettings) == 68, "ToneCurveSettings in ToneMap.slang must mirror this struct");
-// 128 bytes is the push constant size every Vulkan device guarantees.
 static_assert(sizeof(ToneMapPushConstants) == 128, "ToneMapPushConstants must be 128 bytes");
 
 struct DofPushConstants {
@@ -715,4 +720,4 @@ static_assert(
     "SelectionOutlinePushConstants must fit within 128-byte push constant limit"
 );
 
-}  // namespace plana::render
+}

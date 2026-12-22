@@ -47,8 +47,6 @@ struct GpuMaterialData {
 };
 static_assert(sizeof(GpuMaterialData) == 208, "GpuMaterialData must be 208 bytes");
 
-// GpuMaterialData::DielectricSpecular for a Lit PBR material: F0 = min(((Ior - 1) / (Ior + 1))^2 * SpecularColor, 1)
-// * SpecularFactor and F90 = SpecularFactor (glTF KHR_materials_ior + KHR_materials_specular).
 [[nodiscard]] core::Vec4 ComputeDielectricSpecular(const asset::MaterialBinaryDescription& Description) noexcept;
 
 struct GpuLodDrawRange {
@@ -95,8 +93,6 @@ public:
 
     void BeginFrameUploads();
 
-    // Samples every 2D texture with MaterialSampler from now on; a change waits for the GPU. The sampler must outlive
-    // the cache.
     void SetMaterialSampler(rhi::SamplerHandle MaterialSampler);
 
     [[nodiscard]] GpuSubmeshDrawSlice GetProceduralSlice(RenderMeshKind Kind, bool UseCheckerboard) const noexcept;
@@ -152,4 +148,4 @@ private:
     std::unique_ptr<ImplState> Impl;
 };
 
-}  // namespace plana::render
+}

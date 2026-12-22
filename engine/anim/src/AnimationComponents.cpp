@@ -460,4 +460,4 @@ const core::TypeDescriptor& AnimationNotifyMessage::DescribeType() {
     return Description;
 }
 
-}  // namespace plana::anim
+}

@@ -5,11 +5,11 @@
 
 namespace plana::particles {
 class ParticleSimulation;
-}  // namespace plana::particles
+}
 
 namespace plana::world {
 class World;
-}  // namespace plana::world
+}
 
 namespace plana::render_extract {
 
@@ -21,4 +21,4 @@ void StepWorldParticles(world::World& TargetWorld, particles::ParticleSimulation
     particles::ParticleSimulation& Particles
 );
 
-}  // namespace plana::render_extract
+}

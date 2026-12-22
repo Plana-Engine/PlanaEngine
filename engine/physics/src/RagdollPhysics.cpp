@@ -270,7 +270,7 @@ constexpr std::array<RagdollPartDescription, RagdollLimbCount> RagdollPartDescri
     return core::SafeNormalize(Candidate, core::Axis::Up);
 }
 
-}  // namespace
+}
 
 const core::TypeDescriptor& RagdollComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
@@ -397,7 +397,6 @@ namespace {
     return JoltSkeleton;
 }
 
-// Limbs that touch at rest do not collide with each other: each with its parent, plus a few neighbours.
 [[nodiscard]] JPH::Ref<JPH::GroupFilterTable> BuildRagdollGroupFilter() {
     JPH::Ref<JPH::GroupFilterTable> GroupFilter = new JPH::GroupFilterTable(static_cast<JPH::uint>(RagdollLimbCount));
     for (usize Index = 0; Index < RagdollLimbCount; ++Index) {
@@ -417,7 +416,6 @@ namespace {
     return GroupFilter;
 }
 
-// Where one limb starts and ends in the world at activation, and how it is turned from the T-pose.
 struct ResolvedLimbFrame {
     i32 SkeletonJointIndex = -1;
     core::WorldPosition64 StartWorld{};
@@ -427,8 +425,6 @@ struct ResolvedLimbFrame {
 };
 using ResolvedLimbFrames = std::array<ResolvedLimbFrame, RagdollLimbCount>;
 
-// The skeleton joint of Primary (else Fallback) that the pose covers, and that bone's T-pose model rotation; -1 and
-// identity when neither is mapped.
 [[nodiscard]] i32 ResolveBoneJointAndTPose(
     const asset::HumanoidAvatarData* Avatar,
     std::span<const core::Mat4> ModelSpaceMatrices,
@@ -457,8 +453,6 @@ using ResolvedLimbFrames = std::array<ResolvedLimbFrame, RagdollLimbCount>;
     return -1;
 }
 
-// Places every limb on the character's current pose (default proportions where the avatar has no bone) and records
-// the limb poses and T-pose rotations on the ragdoll record.
 [[nodiscard]] ResolvedLimbFrames ResolveLimbFrames(
     const asset::HumanoidAvatarData* Avatar,
     std::span<const core::Mat4> ModelSpaceMatrices,
@@ -527,8 +521,6 @@ using ResolvedLimbFrames = std::array<ResolvedLimbFrame, RagdollLimbCount>;
     return Frames;
 }
 
-// The joint between limb Index and its parent: swing-twist for spine, neck, shoulders and hips, a hinge for elbows
-// and knees, with limits from the tuning.
 [[nodiscard]] JPH::Ref<JPH::TwoBodyConstraintSettings> MakeLimbConstraint(
     const RagdollComponent& Tuning,
     usize Index,
@@ -597,7 +589,6 @@ using ResolvedLimbFrames = std::array<ResolvedLimbFrame, RagdollLimbCount>;
     return Hinge.GetPtr();
 }
 
-// The body of limb Index: a capsule along the limb segment, its mass share, surface and collision group.
 void SetUpRagdollPart(
     JoltSimulationState& Sim,
     const RagdollComponent& Tuning,
@@ -623,7 +614,7 @@ void SetUpRagdollPart(
     Part.mRotation = ToJoltQuat(Frame.WorldRotation);
     Part.mMotionType = JPH::EMotionType::Dynamic;
     Part.mMotionQuality = JPH::EMotionQuality::LinearCast;
-    Part.mObjectLayer = EncodeObjectLayer(CompiledPhysicsLayers::RagdollIndex, /*IsMoving=*/true);
+    Part.mObjectLayer = EncodeObjectLayer(CompiledPhysicsLayers::RagdollIndex, BroadPhaseLayers::Moving);
     Part.mUserData = EntityKey;
     Part.mFriction = Tuning.Friction;
     Part.mRestitution = Tuning.Restitution;
@@ -634,7 +625,6 @@ void SetUpRagdollPart(
     Part.mCollisionGroup = CollisionGroup;
 }
 
-// Splits the activation impulse: TorsoImpulseFraction over the two torso bodies, the rest spread over every limb.
 void ApplyActivationImpulse(
     JoltSimulationState& Sim,
     JPH::Ragdoll& Instance,
@@ -654,7 +644,7 @@ void ApplyActivationImpulse(
     Instance.AddImpulse(PerLimbImpulse);
 }
 
-}  // namespace
+}
 
 bool PhysicsWorld::ActivateRagdoll(
     RagdollActivationWorld TargetWorld,
@@ -758,8 +748,6 @@ bool PhysicsWorld::DeactivateRagdollToRecovery(RagdollRecoveryWorld TargetWorld,
     const core::Quat PelvisRotation = Record.LimbPoses[0].WorldRotation;
     const core::WorldPosition64 ChestPosition = Record.LimbPoses[1].WorldPosition;
 
-    // Convert raw pelvis joint rotation into canonical character space (core::Axis) via T-pose
-    // calibration so prone/supine classification is invariant to rig bone roll or VRM 180Y root!
     const core::Quat PelvisCanonicalRotation =
         SafeNormalizeQuat(PelvisRotation * glm::inverse(Record.HipsTPoseModelRotation));
     const core::Vec3 PelvisForwardWorld = PelvisCanonicalRotation * core::Axis::Forward;
@@ -840,7 +828,7 @@ void SyncRagdollsFromWorld(
 ) {
     const f32 DeltaSec = std::max(0.0f, FixedDeltaSec);
     std::set<world::EntityId> Recovers;
-    if (DeltaSec > 0.0f) {  // A paused tick leaves them for the next one that moves.
+    if (DeltaSec > 0.0f) {
         for (const RagdollRecoverRequest& Recover : TargetWorld.TakeRequests<RagdollRecoverRequest>()) {
             Recovers.insert(TargetWorld.Resolve(Recover.Target));
         }
@@ -1102,7 +1090,7 @@ void SyncRagdollsToWorld(
 
 void EmitRagdollDebugDraw(
     const JoltSimulationState& Sim,
-    PhysicsDebugDrawWorld /*TargetWorld*/,
+    PhysicsDebugDrawWorld,
     world::DebugDrawBuffer& OutDebugDraw,
     const core::WorldPosition64& ViewOrigin,
     const PhysicsDebugDrawSettings& Settings
@@ -1160,4 +1148,4 @@ core::Json InspectRagdolls(const JoltSimulationState& Sim, const world::World* O
     return Array;
 }
 
-}  // namespace plana::physics
+}

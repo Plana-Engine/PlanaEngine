@@ -26,4 +26,4 @@ inline constexpr f32 GroundMaxSwingRad = 1.75f;
 
 [[nodiscard]] f32 FacingTurnStepRad(f32 RemainingRad, f32 TurnRateRadPerSec, f32 DeltaSec);
 
-}  // namespace plana::core
+}

@@ -30,7 +30,6 @@ bool GpuAssetCache::ImplState::ComputeGrownArenaCapacity(
     if (Required > MaxElements) {
         return false;
     }
-    // u64 is unsigned long on LP64 Linux, so `* 2ULL` would deduce unsigned long long against it.
     const u64 Desired = std::max<u64>(static_cast<u64>(CurrentCap) * 2u, Required + static_cast<u64>(MinSlack));
     OutNewCap = static_cast<u32>(std::min(Desired, MaxElements));
     return OutNewCap >= Required;
@@ -198,7 +197,6 @@ constexpr ArenaGrowth MorphArenaGrowth{
     .DebugName = "GlobalMorphDeltaArena",
 };
 
-// One draw slice per cooked submesh, placed at the mesh's arena offsets in Entry.
 std::vector<GpuSubmeshDrawSlice> MakeSubmeshDrawSlices(
     const asset::MeshAssetData& CpuMesh,
     const CachedGpuMesh& Entry
@@ -247,7 +245,7 @@ std::vector<GpuSubmeshDrawSlice> MakeSubmeshDrawSlices(
     return Slices;
 }
 
-}  // namespace
+}
 
 bool GpuAssetCache::ImplState::AllocateGrowing(
     LinearWithFreeListAllocator& Arena,
@@ -513,4 +511,4 @@ bool GpuAssetCache::ResolveCookedMesh(
     return true;
 }
 
-}  // namespace plana::render
+}

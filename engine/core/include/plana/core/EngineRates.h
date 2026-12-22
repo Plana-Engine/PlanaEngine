@@ -9,4 +9,4 @@ inline constexpr f64 DefaultFixedTickSec = 1.0 / static_cast<f64>(DefaultFixedTi
 
 inline constexpr u32 AudioSampleRateHz = 48000;
 
-}  // namespace plana::core
+}

@@ -1,5 +1,3 @@
-// Live material look overrides: agent material_inspect / material_patch / material_reset (see MaterialOverrides.h).
-
 #include "plana/agent/MaterialOverrides.h"
 
 #include <algorithm>
@@ -75,9 +73,6 @@ namespace {
     return Rule;
 }
 
-// The file a cooked material comes from: a model's source (.gltf/.glb/.vrm) for <model key>/mat_<n>, or the material
-// instance's .material.json. A model cooked to key K is K.<ext> (game content) or K/<last part of K>.<ext> (engine
-// content).
 struct MaterialSource {
     std::string File;
     bool Instance = false;
@@ -123,9 +118,6 @@ struct MaterialSource {
     return *std::move(Parsed);
 }
 
-// The model's rules with one rule for SourceName last: the rule that named exactly that material before (keeping its
-// texture keys), with every look key it or Changed has set to the live value, which is the final value of each key, so
-// moving it after the other rules changes nothing else.
 [[nodiscard]] core::Result<core::Json> PlaceMaterialRule(
     core::Json Sidecar,
     const std::string& SourceName,
@@ -159,7 +151,7 @@ struct MaterialSource {
     return Sidecar;
 }
 
-}  // namespace
+}
 
 core::Result<core::Json> SaveMaterial(runtime::Runtime& TargetRuntime, std::string_view MaterialPath) {
     const std::shared_ptr<const render::MaterialOverrideMap> Current = TargetRuntime.GetMaterialOverrides();
@@ -357,4 +349,4 @@ core::Result<void> RestoreMaterialOverrides(runtime::Runtime& TargetRuntime, con
     return {};
 }
 
-}  // namespace plana::agent
+}

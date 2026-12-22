@@ -288,14 +288,13 @@ void RegisterToneCurve(core::TypeBuilder<RenderTuningParams>& Builder) {
         .Range(0.05, 4.0);
 }
 
-// Adds the fine per-effect values after the everyday ones.
 [[nodiscard]] core::TypeDescriptor BuildWithAdvancedFields(core::TypeBuilder<RenderTuningParams>& Builder) {
     RegisterAdvanced(Builder);
     RegisterToneCurve(Builder);
     return Builder.Build();
 }
 
-}  // namespace
+}
 
 const core::TypeDescriptor& RenderTuningParams::DescribeType() {
     using Self = RenderTuningParams;
@@ -640,7 +639,7 @@ void RegisterToonPartsAndOutline(core::TypeBuilder<ToonComponent>& Builder) {
         .Field("Shading.OutlineDarkTint", &Self::Shading, &render::ToonShadingParams::OutlineDarkTint);
 }
 
-}  // namespace
+}
 
 const core::TypeDescriptor& ToonComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor = []() {
@@ -880,7 +879,7 @@ core::Result<CubeLutStrip> ParseCubeLutToStrip(std::string_view CubeText) {
             continue;
         }
         if ((Line.front() >= 'A' && Line.front() <= 'Z') || (Line.front() >= 'a' && Line.front() <= 'z')) {
-            continue;  // Unknown keyword (e.g. LUT_3D_INPUT_RANGE): ignored for forward compatibility.
+            continue;
         }
 
         std::array<f32, 3> Rgb{};
@@ -974,4 +973,4 @@ core::Json RenderLookLutCache::Inspect() const {
     };
 }
 
-}  // namespace plana::render_extract
+}

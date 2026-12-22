@@ -1,22 +1,5 @@
 #pragma once
 
-// core::Result<T>: the value of a call that can fail for more than one reason, or the core::Error saying why.
-// A lookup with a single way to fail (TryGet, Find*, Is*) keeps bool, std::optional or a pointer instead.
-//
-//   core::Result<std::string> ReadText(std::string_view Path);
-//
-//   if (!Exists) { return core::Fail(core::ErrorCode::NotFound, std::format("'{}': no such file", Path)); }
-//   return Text;                                                   // success: the value converts
-//
-//   core::Result<std::string> Text = Vfs.ReadText(Path);
-//   if (!Text) { return core::Fail(Text.error().WithContext("spring bone")); }   // "spring bone: '...': no such file"
-//   Parse(*Text);
-//
-// Holds a std::expected<T, core::Error> and keeps its member names (has_value, value, error, value_or). It adds two
-// things std::expected does not promise: a dropped Result is a compile error ([[nodiscard]] under the engine's
-// warnings-as-errors), and reading the value of a failure or the error of a success aborts in every build
-// (std::expected throws from value() and is undefined for *, -> and error()).
-
 #include <expected>
 #include <string>
 #include <string_view>
@@ -36,7 +19,6 @@ enum class ErrorCode : u8 {
     DeviceLost,
     Refused,
     Cancelled,
-    // an engine invariant broke: a bug, not bad input
     Internal,
 };
 
@@ -113,9 +95,6 @@ public:
         return has_value();
     }
 
-    // Reading the value: const overloads with written-out return types. clang-tidy's unchecked-optional-access follows
-    // an optional inside a Result (`if (Port->has_value()) { Use(**Port); }`) only through these, not through `this`
-    // parameters or `auto&`.
     // NOLINTNEXTLINE(readability-identifier-naming): std::expected name
     [[nodiscard]] Reference value() &
         requires(!std::is_void_v<T>)
@@ -167,8 +146,7 @@ public:
         requires(!std::is_void_v<T>)
     [[nodiscard]] T value_or(  // NOLINT(readability-identifier-naming): std::expected name
         this SelfType&& Self,
-        FallbackType&& Fallback
-    ) {
+        FallbackType&& Fallback) {
         return std::forward<SelfType>(Self).Storage.value_or(std::forward<FallbackType>(Fallback));
     }
 
@@ -182,4 +160,4 @@ private:
     std::expected<T, Error> Storage;
 };
 
-}  // namespace plana::core
+}

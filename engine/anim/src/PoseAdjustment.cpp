@@ -205,8 +205,6 @@ void ApplyUpperBodyLayer(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
 
 namespace {
 
-// Pelvis height compensation in model space (accounting for parent rot/scale), forward kinematics, then foot
-// placement IK (outward knee pole swivel + ankle ground normal alignment, keeping authored swing-foot lift).
 LocomotionJointIndices ToLocomotionJoints(const CachedHumanoidJoints& Joints) noexcept {
     return LocomotionJointIndices{
         .Hips = Joints.Hips,
@@ -496,7 +494,7 @@ void PlaceFoot(EvaluationWorkItem& Item, const FootPlacementLeg& Leg, f32 Pelvis
     );
 }
 
-}  // namespace
+}
 
 void ApplyLocomotionAdjustments(EvaluationWorkItem& Item) {
     AnimationWorkerScratch& Scratch = WorkerScratch();
@@ -556,8 +554,6 @@ void ApplyLocomotionAdjustments(EvaluationWorkItem& Item) {
     }
     ApplyStrideWarpingStep(Item, VelocityMps);
 
-    // Foot Placement IK (with outward knee pole swivel + ankle ground normal alignment,
-    // preserving authored clip swing-foot lift above sole height during locomotion).
     if (HasFootPlacement(Item)) {
         for (const FootPlacementLeg& Leg : FootPlacementLegs(Item)) {
             PlaceFoot(Item, Leg, PelvisOffsetM);
@@ -657,4 +653,4 @@ void ApplyLookAtAndHandIk(EvaluationWorkItem& Item) {
     }
 }
 
-}  // namespace plana::anim
+}

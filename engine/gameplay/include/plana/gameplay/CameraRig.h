@@ -100,9 +100,6 @@ struct FirstPersonCameraRuntimeComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// A camera that keeps one fixed angle and distance to the character it follows and never turns with the look input:
-// top view (PitchDeg -90), side view (PitchDeg 0), quarter view (in between). With an orthographic Projection the
-// distance only places the camera; OrthographicHeightM sets how much is seen.
 struct FixedAngleCameraComponent {
     bool Enabled = true;
     u32 FollowPlayerSlot = 0;
@@ -116,15 +113,13 @@ struct FixedAngleCameraComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// The entity a camera rig follows: its Target when one is set (a cutscene subject, a spectated character), else the
-// character the player in slot FollowPlayerSlot controls now, so a respawned character needs no camera rewiring.
 template <typename SourceType, typename RigType>
 [[nodiscard]] world::EntityId FindFollowedEntity(const SourceType& SourceWorld, const RigType& Rig) {
     if (Rig.Target.IsSet()) {
         return SourceWorld.Resolve(Rig.Target);
     }
     const world::EntityId PlayerEntity =
-        SourceWorld.template Find<PlayerComponent>([&](world::EntityId /*Entity*/, const PlayerComponent& Player) {
+        SourceWorld.template Find<PlayerComponent>([&](world::EntityId, const PlayerComponent& Player) {
             return Player.Slot == Rig.FollowPlayerSlot;
         });
     const auto* const Player = SourceWorld.template TryGet<PlayerComponent>(PlayerEntity);
@@ -181,9 +176,6 @@ using CameraRigDrawWorld = world::SystemWorld<
         PlayerComponent>,
     world::Writes<>>;
 
-// The 3rd-person spring arm (Jolt sphere-sweep wall avoidance, an optional pivot override entity), the
-// first-person camera and the fixed-angle camera. Their values are fields of the rig components; these functions hold
-// no state.
 void RegisterCameraRigComponents(world::World& TargetWorld);
 
 void StepCameraRigs(CameraRigStepWorld TargetWorld);
@@ -204,13 +196,10 @@ void StepCameraRigs(CameraRigStepWorld TargetWorld);
 
 [[nodiscard]] world::EntityId FindThirdPersonPivot(CameraRigDrawWorld SourceWorld, world::EntityId CameraEntity);
 
-// The direction a fixed-angle rig looks along (negative pitch looks down, as in a Transform rotation).
 [[nodiscard]] core::Quat FixedAngleRotation(core::Degrees YawDeg, core::Degrees PitchDeg) noexcept;
 
-// Whether the active camera is an enabled rig with LockMouse that follows something.
 [[nodiscard]] bool WantsMouseLock(const world::World& SourceWorld);
 
-// engine_state "camera_rig": how many rigs follow something and whether the mouse should lock.
 [[nodiscard]] core::Json InspectCameraRigs(const world::World& SourceWorld);
 
-}  // namespace plana::gameplay
+}

@@ -28,7 +28,7 @@ namespace {
     return -1;
 }
 
-}  // namespace
+}
 
 Uuid Uuid::FromSeed(u64 Seed, u64 Counter) noexcept {
     constexpr std::array<u64, 4> RoundKeys{
@@ -139,4 +139,4 @@ std::string Uuid::ToString() const {
     return Out;
 }
 
-}  // namespace plana::core
+}

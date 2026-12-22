@@ -782,4 +782,4 @@ void CommandList::EndGpuTimestampScope() {
     Frame.OpenScopeName.clear();
 }
 
-}  // namespace plana::rhi
+}

@@ -25,7 +25,7 @@ namespace {
     };
 }
 
-}  // namespace
+}
 
 void SceneEditSet::RecordSpawn(const World& SourceWorld, EntityId Entity) {
     ++RecordCount;
@@ -55,7 +55,7 @@ void SceneEditSet::RecordFields(
     const core::Json* Components = Full.Find("components");
     const core::Json* WholePointer = Components != nullptr ? Components->Find(ComponentName) : nullptr;
     if (WholePointer == nullptr) {
-        return;  // Runtime-only component or no saved field: nothing a scene file stores.
+        return;
     }
     core::Json Whole = *WholePointer;
     SceneSerializer::ClearRuntimeLinks(SourceWorld, Whole);
@@ -105,7 +105,7 @@ void SceneEditSet::RecordDestroyed(const core::Uuid& EntityUuid) {
     ++RecordCount;
     const auto Found = Entities.find(EntityUuid);
     if (Found != Entities.end() && Found->second.Spawned && !Found->second.ReplacesFileEntry) {
-        Entities.erase(Found);  // Spawned and destroyed before saving: the file never had it.
+        Entities.erase(Found);
         return;
     }
     EntityEdits& Edits = Entities[EntityUuid];
@@ -291,4 +291,4 @@ core::Result<SceneEditSet> SceneEditSet::FromJson(const core::Json& Root) {
     return Set;
 }
 
-}  // namespace plana::world
+}
