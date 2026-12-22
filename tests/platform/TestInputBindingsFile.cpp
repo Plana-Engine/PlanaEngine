@@ -18,16 +18,16 @@ namespace {
 
 [[nodiscard]] std::string PatchError(plana::platform::InputBindingsParams& Bindings, std::string_view Text) {
     const plana::core::TypeDescriptor& Descriptor = plana::platform::InputBindingsParams::DescribeType();
-    const plana::core::Json Before = Descriptor.ToJson(&Bindings, core::FieldFilter::Saved);
+    const plana::core::Json Before = Descriptor.ToJson(&Bindings, plana::core::FieldFilter::Saved);
     const plana::core::Result<void> Patched = Descriptor.PatchFromJson(
         &Bindings,
         plana::core::Json::Parse(Text).value_or(plana::core::Json()),
-        core::FieldFilter::All
+        plana::core::FieldFilter::All
     );
     if (Patched) {
         return "<accepted>";
     }
-    CHECK(Descriptor.ToJson(&Bindings, core::FieldFilter::Saved) == Before);
+    CHECK(Descriptor.ToJson(&Bindings, plana::core::FieldFilter::Saved) == Before);
     return Patched.error().Message;
 }
 
@@ -88,11 +88,13 @@ TEST_CASE("Input bindings read move, actions and axes and reject malformed bindi
         CHECK_FALSE(Patched->Actions.contains("jump"_id));
         CHECK(Patched->Actions.at("crouch"_id).Keys == std::vector<KeyCode>{KeyCode::KeyC});
         const core::Json Saved =
-            platform::InputBindingsParams::DescribeType().ToJson(&Bindings, core::FieldFilter::Saved);
+            platform::InputBindingsParams::DescribeType().ToJson(&Bindings, plana::core::FieldFilter::Saved);
         CHECK(Saved["contexts"]["Walk"]["move"].IsNull());
         platform::InputBindingsParams Reloaded{};
         REQUIRE(PatchError(Reloaded, core::ToCompactJsonText(Saved)) == "<accepted>");
-        CHECK(platform::InputBindingsParams::DescribeType().ToJson(&Reloaded, core::FieldFilter::Saved) == Saved);
+        CHECK(
+            platform::InputBindingsParams::DescribeType().ToJson(&Reloaded, plana::core::FieldFilter::Saved) == Saved
+        );
     }
 
     SECTION("malformed patches are rejected whole with the key in the error") {

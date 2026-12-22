@@ -219,7 +219,7 @@ TEST_CASE("Free camera ascends/descends with RMB + E/Q only", "[runtime][input]"
     CHECK_FALSE(plana::core::EnumFromName<platform::KeyCode>("Count").has_value());
 
     plana::core::Json Contexts =
-        EngineRuntime.GetWorld().TuningToJson("input_bindings", core::FieldFilter::Saved)["contexts"];
+        EngineRuntime.GetWorld().TuningToJson("input_bindings", plana::core::FieldFilter::Saved)["contexts"];
     Contexts["FreeCamera"]["actions"]["fly_up"] = plana::test::ParseJsonText(R"(["KeyR"])");
     const plana::core::Json FlyUpPatch{{"contexts", std::move(Contexts)}};
     REQUIRE(EngineRuntime.PatchTuning("input_bindings", FlyUpPatch));
@@ -628,7 +628,7 @@ TEST_CASE("Name-based writes refuse engine state one module owns", "[runtime][wo
     const plana::core::Result<void> Applied = World.ApplyEntityComponentsJson(
         Entity,
         plana::core::Json{{"AnimatorRuntime", {{"current_time_sec", 1.0}}}},
-        core::FieldFilter::All
+        plana::core::FieldFilter::All
     );
     REQUIRE_FALSE(Applied);
     CHECK(Applied.error().Code == plana::core::ErrorCode::Refused);
