@@ -876,6 +876,7 @@ void AppendSkinnedMeshObjects(
         Object.BoundsRadiusOverride = RagdollBoundsOverride;
         Object.LodBias = Context.RenderParams.MeshLodDistanceScale;
         Object.ForcedLodLevel = RenderParams.ForceMeshLod;
+        Object.CharacterEntityId = PoseOwner.Pack64();
         Object.HasFaceFrame = HasFaceFrame;
         Object.FaceCenterWorld = FaceCenterWorld;
         Object.FaceForward = FaceForward;

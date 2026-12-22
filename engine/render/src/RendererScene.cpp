@@ -114,6 +114,23 @@ SliceShading ClassifySliceShading(const RenderObject& Object, const GpuMaterialD
     };
 }
 
+// Every part of one character gets the same id, so a toon receiver can tell its own casters from the rest.
+[[nodiscard]] u32 AssignShadowCharacterId(FrameState& F, const RenderObject& Object) {
+    const auto NextId = [&F] {
+        return 1u + (F.ShadowCharacterCount++ % MaxShadowCharacterId);
+    };
+    if (!Object.CharacterEntityId) {
+        return NextId();
+    }
+    const auto Known = F.ShadowCharacterIds.find(*Object.CharacterEntityId);
+    if (Known != F.ShadowCharacterIds.end()) {
+        return Known->second;
+    }
+    const u32 Id = NextId();
+    F.ShadowCharacterIds.emplace(*Object.CharacterEntityId, Id);
+    return Id;
+}
+
 void SetToonFaceFrame(
     GpuInstanceData& Instance,
     const RenderObject& Object,
@@ -137,7 +154,7 @@ void SetToonFaceFrame(
                                                                         : Fallback;
     };
     Instance.FaceCenterAndRadius = core::Vec4{FaceCenter, FaceRadius};
-    Instance.FaceForward = core::Vec4{SafeNormalize(FaceForward, core::Axis::Forward), 0.0f};
+    Instance.FaceForward = core::Vec4{SafeNormalize(FaceForward, core::Axis::Forward), Instance.FaceForward.w};
     Instance.FaceRight = core::Vec4{SafeNormalize(FaceRight, core::Axis::Right), 0.0f};
 }
 
@@ -382,6 +399,7 @@ void Renderer::ImplState::AppendObjectInstances(
     const ObjectFrame Frame = MakeObjectFrame(Object, ActiveScene.Camera.WorldOrigin, EffectivePreviousCameraOrigin);
 
     std::optional<ActiveMorphRange> ObjectMorphs;
+    std::optional<u32> CharacterId;
 
     for (usize SubIndex = 0; SubIndex < SubmeshSlices.size(); ++SubIndex) {
         const GpuSubmeshDrawSlice& Slice = SubmeshSlices[SubIndex];
@@ -398,6 +416,9 @@ void Renderer::ImplState::AppendObjectInstances(
 
         u32 InstanceFlags = SliceInstanceFlags(Object, Slice, ChosenLod);
         const SliceShading Shading = ClassifySliceShading(Object, AssetCache.FindMaterialData(Slice.MaterialIndex));
+        if (!CharacterId && (Shading.IsToon || Object.CharacterEntityId.has_value())) {
+            CharacterId = AssignShadowCharacterId(F, Object);
+        }
         if (Shading.IsToon) {
             ++F.ToonInstanceCount;
             InstanceFlags |= interop::InstanceFlagToon;
@@ -468,6 +489,7 @@ void Renderer::ImplState::AppendObjectInstances(
         Instance.MorphVertexStride = Slice.MorphVertexStride;
         Instance.ActiveMorphOffset = SubMorphs.Offset;
         Instance.ActiveMorphCount = SubMorphs.Count;
+        Instance.FaceForward.w = static_cast<f32>(CharacterId.value_or(0u));
         if (Shading.IsToon) {
             SetToonFaceFrame(Instance, Object, Frame, Bounds.RestRadius, ActiveScene.Camera.WorldOrigin);
         }
@@ -538,6 +560,11 @@ bool Renderer::ImplState::PreparePbrFrame(FrameState& F) {
         AppendObjectInstances(F, ObjectIndex, EffectivePreviousCameraOrigin, PreparedFrustumPlanes, SubmeshSlices);
     }
     AppendParticleMeshInstances(F);
+    for (CasterMap& Map : Shadows.CascadeCasterMaps) {
+        if (!EnsureCasterMap(Map, F.ToonInstanceCount > 0u ? Shadows.ShadowMapResolution : 0u)) {
+            return false;
+        }
+    }
 
     PLANA_PROFILE_SCOPE("Renderer::FinalizePbrInstances");
     const auto BackToFront = [](const TransparentDrawItem& Lhs, const TransparentDrawItem& Rhs) {
@@ -646,6 +673,7 @@ void Renderer::ImplState::PopulateToonSceneGlobals(
     GpuSceneGlobals& Globals
 ) const {
     const RenderToonSettings& ToonConfig = F.ToonConfig;
+    Globals.ExposureBufferBindless = AutoExposure.ExposureBindless;
     Globals.ToonLightParams = core::Vec4{
         ToonConfig.Shading.DirectLightScale,
         ToonConfig.Shading.AmbientScale,
@@ -658,10 +686,10 @@ void Renderer::ImplState::PopulateToonSceneGlobals(
         ToonConfig.Shading.IndirectMaxSaturation,
         ToonConfig.Shading.IndirectSkinSaturation,
     };
-    Globals.ToonIndirectRangeAndSelfShadow = core::Vec4{
+    Globals.ToonIndirectRangeAndOutline = core::Vec4{
         ToonConfig.Shading.IndirectMinValueRatio,
         ToonConfig.Shading.IndirectMaxValueRatio,
-        ToonConfig.Shading.SelfShadowSkipM,
+        0.0f,
         ToonConfig.Shading.OutlineFlattenViewZBlend,
     };
     Globals.ToonLightLimitParams = core::Vec4{
@@ -813,6 +841,9 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
     Globals.BrdfLutBindless = Ibl.BrdfLutBindless;
     Globals.ShadowArrayBindless = Shadows.ShadowArrayBindless;
     Globals.CascadeCount = ActiveCascadeCount;
+    for (u32 Index = 0; Index < MaxShadowCascades; ++Index) {
+        Globals.CascadeCasterMapBindless[Index] = Shadows.CascadeCasterMaps[Index].Bindless;
+    }
     Globals.ExtraVertexBufferBindless = AssetCache.GetExtraVertexBindlessIndex();
     Globals.MaterialBufferBindless = AssetCache.GetMaterialBindlessIndex();
     Globals.ShadowNormalBias = ActiveScene.Environment.ShadowNormalBiasM;
@@ -905,6 +936,17 @@ void Renderer::ImplState::ImportPbrResources(FrameState& F) {
         1u,
         MaxShadowCascades
     );
+    for (u32 Index = 0; Index < MaxShadowCascades; ++Index) {
+        const CasterMap& Map = Shadows.CascadeCasterMaps[Index];
+        if (Map.Texture.IsValid()) {
+            F.RenderGraphCascadeCasterMaps[Index] =
+                Graph.ImportTexture("CascadeCasterMap" + std::to_string(Index), Map.Texture, Map.State);
+        }
+    }
+    if (Shadows.LocalCasterMap.Texture.IsValid()) {
+        F.RenderGraphLocalCasterMap =
+            Graph.ImportTexture("LocalCasterMap", Shadows.LocalCasterMap.Texture, Shadows.LocalCasterMap.State);
+    }
     RenderGraphGlobals =
         Graph.ImportBuffer("PbrGlobals", FrameBuffers.GlobalsBuffers[RingSlot], rhi::ResourceState::ShaderRead);
     RenderGraphInstances =
@@ -959,6 +1001,15 @@ void Renderer::ImplState::DeclarePbrGeometryReads(const FrameState& F, RenderGra
     Builder.ReadBuffer(F.RenderGraphBones, rhi::ResourceState::ShaderRead);
     Builder.ReadBuffer(F.RenderGraphMorphDeltas, rhi::ResourceState::ShaderRead);
     Builder.ReadBuffer(F.RenderGraphActiveMorphs, rhi::ResourceState::ShaderRead);
+    Builder.ReadBuffer(F.RenderGraphExposure, rhi::ResourceState::ShaderRead);
+    for (const RenderGraphTextureHandle CasterMap : F.RenderGraphCascadeCasterMaps) {
+        if (CasterMap.IsValid()) {
+            Builder.ReadTexture(CasterMap, rhi::ResourceState::ShaderRead);
+        }
+    }
+    if (F.RenderGraphLocalCasterMap.IsValid()) {
+        Builder.ReadTexture(F.RenderGraphLocalCasterMap, rhi::ResourceState::ShaderRead);
+    }
     if (F.RenderGraphGiIrradiance.IsValid()) {
         Builder.ReadBuffer(F.RenderGraphGiVolumes, rhi::ResourceState::ShaderRead);
         Builder.ReadBuffer(F.RenderGraphGiIrradiance, rhi::ResourceState::ShaderRead);
@@ -1085,9 +1136,12 @@ bool Renderer::ImplState::PrepareLocalLights(const CameraData& Camera, u32 RingS
         core::Vec4{LightClusters.ClusterScratch.ZScale, LightClusters.ClusterScratch.ZBias, 0.0f, 0.0f};
     if (LightClusters.CpuLocalLights.empty()) {
         Shadows.LocalShadowViews.clear();
-        return true;
+        return EnsureCasterMap(Shadows.LocalCasterMap, 0u);
     }
     if (!PrepareLocalShadows(Camera)) {
+        return false;
+    }
+    if (!EnsureCasterMap(Shadows.LocalCasterMap, NeedsLocalCasterMap() ? Shadows.LocalShadowAtlasResolution : 0u)) {
         return false;
     }
     if (!Shadows.LocalShadowViews.empty()) {
@@ -1098,6 +1152,7 @@ bool Renderer::ImplState::PrepareLocalLights(const CameraData& Camera, u32 RingS
         Shadows.LocalShadowRing.Upload(RhiDevice, RingSlot, Shadows.CpuLocalShadows.data(), ShadowBytes);
         Globals.LocalShadowBufferBindless = Shadows.LocalShadowRing.Bindless[RingSlot];
         Globals.LocalShadowAtlasBindless = Shadows.LocalShadowAtlasBindless;
+        Globals.LocalCasterMapBindless = Shadows.LocalCasterMap.Bindless;
         Globals.LocalShadowCount = static_cast<u32>(Shadows.LocalShadowViews.size());
         Globals.LocalShadowAtlasTexel = 1.0f / static_cast<f32>(Shadows.LocalShadowAtlasResolution);
     }
