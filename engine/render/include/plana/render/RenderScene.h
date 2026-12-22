@@ -148,6 +148,7 @@ struct RenderDecal {
     f32 Opacity = 1.0f;
     f32 Roughness = 0.5f;
     f32 RoughnessBlend = 0.0f;
+    f32 WetnessRatio = 0.0f;
     f32 CosFadeStart = 0.5f;
     f32 CosFadeEnd = 0.17f;
     i32 SortOrder = 0;

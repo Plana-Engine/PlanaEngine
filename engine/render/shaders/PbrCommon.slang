@@ -346,7 +346,7 @@ public struct GpuDecal {
     public float4 RightAndTexture;
     public float4 Up;
     public float4 Forward;
-    public float4 Center;
+    public float4 CenterAndWetness;
     public float4 ColorAndOpacity;
     public float4 Params;
 };

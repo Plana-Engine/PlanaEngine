@@ -75,6 +75,7 @@ TEST_CASE("Decal fields have snake_case keys", "[render][decals][reflection]") {
     CHECK(Path->CppName == "BaseColorTexturePath");
     CHECK(Description.FindField("opacity") != nullptr);
     CHECK(Description.FindField("roughness_blend") != nullptr);
+    CHECK(Description.FindField("wetness_ratio") != nullptr);
     CHECK(Description.FindField("size_m") != nullptr);
     CHECK(Description.FindField("fade_start_angle_deg") != nullptr);
     CHECK(Description.FindField("fade_end_angle_deg") != nullptr);
