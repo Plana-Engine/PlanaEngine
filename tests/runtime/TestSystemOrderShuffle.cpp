@@ -73,7 +73,7 @@ struct ShuffleCase {
         case SampleGame::ThirdPerson:
             return std::make_unique<games::third_person_sample::ThirdPersonSampleModule>();
         case SampleGame::None:
-            return std::make_unique<plana::test::PlayerInputGameModule>();
+            return nullptr;
     }
     return nullptr;
 }
@@ -83,7 +83,11 @@ struct ShuffleCase {
     Config.InitialScenePath = std::string(ScenePath);
     Config.RandomSeed = 0x504C414E415F5348ULL;
     Config.WorkerThreads = 4;
-    Config.GameModule = Module;
+    if (Module != nullptr) {
+        Config.GameModule = Module;
+    } else {
+        plana::test::UsePlayerInputGame(Config);
+    }
     return Config;
 }
 

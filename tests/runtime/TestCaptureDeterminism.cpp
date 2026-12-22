@@ -58,7 +58,11 @@ struct CaptureCase {
     Config.RandomSeed = 0x504C414E415F4D37ULL;
     Config.WorkerThreads = 4;
     Config.EnableHotReload = false;
-    Config.GameModule = Module;
+    if (Module != nullptr) {
+        Config.GameModule = Module;
+    } else {
+        plana::test::UsePlayerInputGame(Config);
+    }
     return Config;
 }
 
@@ -67,7 +71,7 @@ void CheckCaptureLeavesSimulationIdentical(const CaptureCase& Case) {
     const std::vector<platform::InputFrame> Script = BuildInputScript();
 
     const auto Run = [&](bool Capture, std::string& OutFingerprint) {
-        std::unique_ptr<gameplay::IGameModule> Module = std::make_unique<plana::test::PlayerInputGameModule>();
+        std::unique_ptr<gameplay::IGameModule> Module;
         if (Case.WithThirdPersonSample) {
             Module = std::make_unique<games::third_person_sample::ThirdPersonSampleModule>();
         }

@@ -156,7 +156,7 @@ TEST_CASE(
         "plana-player-character-control",
         PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json"
     );
-    Config.GameModule = &test::SharedPlayerInputGameModule();
+    test::UsePlayerInputGame(Config);
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
     world::World& World = Engine.GetWorld();
@@ -226,7 +226,7 @@ TEST_CASE(
 
     runtime::RuntimeConfig Config =
         test::MakeHeadlessConfig("plana-two-players", PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json");
-    Config.GameModule = &test::SharedPlayerInputGameModule();
+    test::UsePlayerInputGame(Config);
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
     world::World& World = Engine.GetWorld();

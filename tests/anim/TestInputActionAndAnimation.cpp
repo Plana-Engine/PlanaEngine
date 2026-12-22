@@ -37,6 +37,15 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     const core::TypeDescriptor& BindingsDescriptor = platform::InputBindingsParams::DescribeType();
     platform::InputBindingsParams Bindings{};
     CHECK(Bindings.ActiveContext == "Default"_id);
+    platform::InputContextBindings& GameContext = Bindings.Contexts["Default"_id];
+    CHECK(GameContext.Actions.empty());
+    CHECK_FALSE(GameContext.Move.has_value());
+    GameContext.Actions["jump"_id] = {{platform::KeyCode::Space}};
+    GameContext.Actions["interact"_id] = {{platform::KeyCode::GamepadWest}};
+    GameContext.Move = platform::InputMoveBinding{
+        .Forward = {{platform::KeyCode::KeyW}},
+        .Right = {{platform::KeyCode::KeyD}},
+    };
     u64 Revision = 1;
     platform::InputActionMap ActionMap;
 
@@ -255,6 +264,7 @@ TEST_CASE("InputActionMap synthetic input by action and axis name", "[input][age
     using namespace plana;
 
     platform::InputBindingsParams Bindings{};
+    Bindings.Contexts["Default"_id].Actions["jump"_id] = {{platform::KeyCode::Space}};
     platform::InputActionMap ActionMap;
     platform::InputContextBindings VehicleContext{};
     VehicleContext.Actions["handbrake"_id] = {{platform::KeyCode::Space, platform::KeyCode::GamepadEast}};
@@ -557,6 +567,7 @@ TEST_CASE("Reading an input action or axis no context defines fails an assert", 
     });
 
     plana::platform::InputBindingsParams Bindings{};
+    Bindings.Contexts["Default"_id].Actions["jump"_id] = {{plana::platform::KeyCode::Space}};
     plana::platform::InputActionMap ActionMap;
     plana::platform::InputContextBindings Mount{};
     Mount.Actions["boost"_id] = {{plana::platform::KeyCode::KeyB}};

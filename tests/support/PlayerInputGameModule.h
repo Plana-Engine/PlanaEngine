@@ -6,6 +6,7 @@
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/Player.h"
 #include "plana/gameplay/PlayerCharacterInput.h"
+#include "plana/runtime/Runtime.h"
 
 namespace plana::test {
 
@@ -41,9 +42,10 @@ private:
     }
 };
 
-[[nodiscard]] inline PlayerInputGameModule& SharedPlayerInputGameModule() {
+inline void UsePlayerInputGame(runtime::RuntimeConfig& Config) {
     static PlayerInputGameModule Module;
-    return Module;
+    Config.GameModule = &Module;
+    Config.GameContentRootDirectory = PLANA_TEST_PLAYER_INPUT_GAME_DIR;
 }
 
 }  // namespace plana::test
