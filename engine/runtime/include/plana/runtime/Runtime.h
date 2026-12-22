@@ -289,6 +289,7 @@ public:
     [[nodiscard]] render::RenderScene BuildWorldRenderScene(const render_extract::RenderExtractOptions& Options = {});
 
     [[nodiscard]] bool RenderAndCaptureOffscreen(render::ImageRgba8& OutImage, bool WaitForAssets = true);
+    [[nodiscard]] bool RenderAndCaptureFromView(render::ImageRgba8& OutImage, const world::TransformComponent& View);
 
     [[nodiscard]] bool StepFrame();
 

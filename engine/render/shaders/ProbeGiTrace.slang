@@ -67,16 +67,11 @@ float3 SampleSkyRadiance(GpuSceneGlobals Globals, float3 Direction) {
 }
 
 float3 SampleIndirectIrradiance(GpuSceneGlobals Globals, float3 P, float3 N, float3 V) {
-    float Coverage;
-    float3 Irradiance = SampleGiIrradiance(Globals, P, N, V, Coverage);
-    if (Coverage < 1.0) {
-        float3 Ibl = Globals.SkyHorizonColor.rgb * 0.5;
-        if (Globals.IrradianceCubeBindless != 0xFFFFFFFFu) {
-            Ibl = BindlessCubemaps[NonUniformResourceIndex(Globals.IrradianceCubeBindless)].SampleLevel(N, 0.0).rgb;
-        }
-        Irradiance += Ibl * (Globals.SunColorAndIblIntensity.w * (1.0 - Coverage));
+    float3 Ibl = Globals.SkyHorizonColor.rgb * 0.5;
+    if (Globals.IrradianceCubeBindless != 0xFFFFFFFFu) {
+        Ibl = BindlessCubemaps[NonUniformResourceIndex(Globals.IrradianceCubeBindless)].SampleLevel(N, 0.0).rgb;
     }
-    return Irradiance;
+    return BlendGiIrradiance(Globals, P, N, V, Ibl * Globals.SunColorAndIblIntensity.w);
 }
 
 float3 EvaluateDirectIrradiance(GpuSceneGlobals Globals, float3 P, float3 N) {

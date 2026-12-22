@@ -147,7 +147,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **시스템 순서**: 단계(`world::SystemStage`)는 고정이고 새 기능은 기존 단계 안의 시스템으로 들어갑니다.
   `StateTransition`까지는 고정 틱마다, 나머지는 프레임마다 돌고, 밀린 틱은 상한까지만 따라잡고 버립니다.
   엔진 시스템의 순서는 `plana::runtime`의 표 하나(`SetEngineOrder`)가, 게임 시스템은 `After`/`Before`가 정합니다.
-  같은 단계에서 같은 데이터를 읽고 쓰는 게임 시스템끼리는 순서를 꼭 적습니다.
+  같은 단계의 두 시스템이 한쪽이라도 쓰는 데이터를 함께 쓰는데 순서가 없으면 스케줄이 만들어지지 않고, 오류가 두 시스템과 그 데이터를 말합니다.
   시스템 함수는 동사로 시작하고(`UseDoors`) 등록 이름은 `<모듈>.<snake_case>`(`horror_sample.use_doors`)입니다.
   `System`은 등록된 시스템에만 쓰고, 상태를 가진 서브시스템 객체는 `*Service`입니다(남은 `*Engine`은 그 파일을 고칠 때 바꿈).
   JSON 함수는 `ToJson`·`FromJson`·`PatchFromJson`이고 텍스트를 다루면 `Text`를 붙입니다.
@@ -271,6 +271,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   시뮬레이션이 바꾼 것은 사라지고, 플레이 중에 명령으로 한 편집은 남습니다.
 - **되감기와 리플레이** (`sim_rewind`, `replay_play`): 스냅샷 없이 기록한 입력을 씬 시작부터 다시 돌립니다.
   그래서 시뮬레이션에 들어오는 튜닝 변경과 요청은 모두 기록되는 길(`Runtime`)로만 넣습니다.
+  중간 키프레임의 바탕은 `World::CaptureSnapshot`/`RestoreSnapshot`이고, 엔티티 할당 상태·컴포넌트 풀·복사할 수 있는 리소스·요청 큐를 통째로 되돌립니다; 서비스의 상태는 그 모듈이 따로 저장합니다.
 - **Editor의 상한선**: 손으로 만드는 UI는 리플렉션 Inspector, 튜닝 슬라이더, 진단, 피킹·기즈모·스냅, 복제·삭제, Content Browser, 되돌리기까지입니다.
   컴포넌트별 패널, 종류별 프리뷰, 지형·스플라인·노드 그래프·시퀀서 편집 UI는 두지 않습니다: AI가 텍스트로 더 잘하고 명령 대칭을 깨기 쉽습니다.
   Editor는 게임·출시 빌드에서 빠지고(`PLANA_BUILD_EDITOR`), 엔진은 Editor 없이 빌드됩니다.

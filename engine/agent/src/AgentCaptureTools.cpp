@@ -212,6 +212,12 @@ constexpr u32 MaxClipWaitFrames = 120;
         }
     }
 
+    if (Metadata.Contains("view")) {
+        Warnings.push_back(
+            "captured from a chosen view, not the camera; pass this view to render_capture: " +
+            core::ToCompactJsonText(Metadata["view"])
+        );
+    }
     if (Metadata.Contains("unsaved_scene_edit_entities") && Metadata["unsaved_scene_edit_entities"].IsNumber() &&
         Metadata["unsaved_scene_edit_entities"].AsU64().value_or(0) > 0) {
         Warnings.emplace_back("the capture had unsaved scene edits that the scene file does not hold");
@@ -230,7 +236,42 @@ constexpr u32 MaxClipWaitFrames = 120;
     };
 }
 
+[[nodiscard]] core::Result<void> RenderCaptureImage(
+    runtime::Runtime& TargetRuntime,
+    const std::optional<CaptureViewParams>& View,
+    render::ImageRgba8& OutImage
+) {
+    bool Rendered = false;
+    if (View.has_value()) {
+        constexpr f64 MinLookDistanceM = 1e-3;
+        if (glm::length(View->LookAt.OffsetFrom(View->Position)) < MinLookDistanceM) {
+            return core::Fail(core::ErrorCode::InvalidData, "view: 'position' and 'look_at' are the same point");
+        }
+        world::TransformComponent Pose{.Position = View->Position};
+        Pose.SetLookAt(View->LookAt);
+        Rendered = TargetRuntime.RenderAndCaptureFromView(OutImage, Pose);
+    } else {
+        Rendered = TargetRuntime.RenderAndCaptureOffscreen(OutImage);
+    }
+    if (!Rendered || !OutImage.IsValid()) {
+        return core::Fail(core::ErrorCode::DeviceLost, "Failed to render and read back offscreen RGBA8 frame");
+    }
+    return {};
+}
+
 }  // namespace
+
+const core::TypeDescriptor& CaptureViewParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<CaptureViewParams>()
+                                                       .Field("Position", &CaptureViewParams::Position)
+                                                       .Required()
+                                                       .Describe("World position to look from")
+                                                       .Field("LookAt", &CaptureViewParams::LookAt)
+                                                       .Required()
+                                                       .Describe("World position at the center of the image")
+                                                       .Build();
+    return Descriptor;
+}
 
 const core::TypeDescriptor& RenderCaptureParams::DescribeType() {
     static const core::TypeDescriptor Descriptor =
@@ -244,6 +285,12 @@ const core::TypeDescriptor& RenderCaptureParams::DescribeType() {
             .Field("MinSsim", &RenderCaptureParams::MinSsim)
             .Field("IncludeBase64", &RenderCaptureParams::IncludeBase64)
             .Field("VisualizationMode", &RenderCaptureParams::VisualizationMode)
+            .Field("View", &RenderCaptureParams::View)
+            .Describe(
+                "Take this one capture from here without moving any camera (default: the active camera). Leaves out "
+                "the "
+                "game's UI and depth of field; the field of view stays the active camera's"
+            )
             .Build();
     return Descriptor;
 }
@@ -289,8 +336,8 @@ core::Result<core::Json> EditorCommandRegistry::HandleRenderCapture(const Render
     }
 
     render::ImageRgba8 Captured{};
-    if (!TargetRuntime.RenderAndCaptureOffscreen(Captured) || !Captured.IsValid()) {
-        return core::Fail(core::ErrorCode::DeviceLost, "Failed to render and read back offscreen RGBA8 frame");
+    if (core::Result<void> Rendered = RenderCaptureImage(TargetRuntime, Params.View, Captured); !Rendered) {
+        return core::Fail(std::move(Rendered).error());
     }
 
     u64 NonBackgroundPixels = 0;
@@ -319,7 +366,14 @@ core::Result<core::Json> EditorCommandRegistry::HandleRenderCapture(const Render
         Captured.Pixels[CenterOffset + 3],
     });
 
-    const std::string CaptureMetadataText = core::ToCanonicalJsonText(TargetRuntime.BuildCaptureMetadata());
+    core::Json Metadata = TargetRuntime.BuildCaptureMetadata();
+    if (Params.View.has_value()) {
+        Metadata["view"] = {
+            {"position", core::FieldCodec<core::WorldPosition64>::ToJson(Params.View->Position)},
+            {"look_at", core::FieldCodec<core::WorldPosition64>::ToJson(Params.View->LookAt)},
+        };
+    }
+    const std::string CaptureMetadataText = core::ToCanonicalJsonText(Metadata);
 
     std::string ResolvedOutputPath;
     if (!Params.OutputPath.empty()) {

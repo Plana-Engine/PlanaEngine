@@ -392,6 +392,35 @@ bool Runtime::RenderAndCaptureOffscreen(render::ImageRgba8& OutImage, bool WaitF
     return Self->RendererLayer->CaptureOffscreenImage(OutImage);
 }
 
+bool Runtime::RenderAndCaptureFromView(render::ImageRgba8& OutImage, const world::TransformComponent& View) {
+    if (!IsGraphicsActive() || !RunAnimationWithoutTick(true)) {
+        return false;
+    }
+    render_extract::ViewerCameraState& Viewer = Self->ViewerCamera;
+    const render_extract::ViewerCameraState Saved = Viewer;
+    Viewer.Enabled = true;
+    Viewer.Placed = true;
+    Viewer.Pose = View;
+    const u32 CaptureCutSerial = ++Viewer.CutSerial;
+    render::RenderScene Scene = BuildWorldRenderScene({.WaitForAssets = true, .HoldStill = true});
+    Viewer = Saved;
+    // The next frame drawn from the viewer camera is a cut back to it.
+    Viewer.CutSerial = CaptureCutSerial + 1U;
+
+    Scene.PostProcess.ForceInstantExposure = true;
+    render::Renderer& Target = *Self->RendererLayer;
+    Target.SetRenderScene(std::move(Scene));
+    Target.SetUiDrawList(render::UiDrawLayer::Game, {});
+    // A cut starts with no history: one full cycle of the anti-aliasing jitter gives the image a settled frame has.
+    constexpr u32 SettleFrames = 7;
+    for (u32 Frame = 0; Frame < SettleFrames; ++Frame) {
+        if (!Target.RenderFrame(false)) {
+            return false;
+        }
+    }
+    return Target.RenderFrame(true) && Target.CaptureOffscreenImage(OutImage);
+}
+
 u64 Runtime::StepFrames(u64 FrameCount) {
     u64 Executed = 0;
     for (u64 Index = 0; Index < FrameCount; ++Index) {

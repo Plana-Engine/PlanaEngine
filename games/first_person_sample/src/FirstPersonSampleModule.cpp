@@ -241,13 +241,16 @@ void FirstPersonSampleModule::OnRegisterSystems(gameplay::GameSystemRegistrar& S
     Systems.AddOnPlayerJoined({.Name = "first_person_sample.spawn_player"}, SpawnPlayer);
 
     Systems.Add(
-        {.Name = "first_person_sample.apply_player_character_input", .Stage = world::SystemStage::Input},
+        {.Name = "first_person_sample.apply_player_character_input",
+         .Stage = world::SystemStage::Input,
+         .After = {"first_person_sample.spawn_player"}},
         gameplay::ApplyPlayerCharacterInput
     );
 
     Systems.Add(
         {.Name = "first_person_sample.fire_projectiles",
          .Stage = world::SystemStage::PrePhysics,
+         .After = {"gameplay.kinematic_mover"},
          .Before = {"physics.sync_from_world"}},
         FireProjectiles
     );

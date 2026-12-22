@@ -173,7 +173,7 @@ void RegisterDoorSystems(gameplay::GameSystemRegistrar& Systems) {
         HorrorState::Playing,
         {.Name = "horror_sample.use_doors",
          .Stage = world::SystemStage::PostPhysics,
-         .After = {"gameplay.interaction"}},
+         .After = {"gameplay.interaction", "horror_sample.pick_up_keys"}},
         UseDoors
     );
 }
