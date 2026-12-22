@@ -135,7 +135,7 @@ flowchart TB
 **목표**: 사람(Editor)과 AI(MCP)가 같은 규칙으로 월드를 고치고 저장하는 편집 워크플로를 완성합니다.
 범위는 [STAGE2_EDIT_PAIN_POINTS.md](research/STAGE2_EDIT_PAIN_POINTS.md)·[STAGE3_EDIT_PAIN_POINTS.md](research/STAGE3_EDIT_PAIN_POINTS.md)를 반영해 Stage 3 종료 시점에 확정한 것입니다.
 
-- **들어간 것 (`plana::ui` Editor 전환 완료)**: 모든 패널(메뉴 바, Hierarchy, Viewport, Inspector, Tuning, Chat, Content Browser, Debug 아래 Diagnostics·Performance)과 편집용 위젯(`Menu`, `Tooltip`, `Tabs`, `Splitter`, `TextureNode`, `DragSource`/`DropTarget`, Inspector enum `Dropdown`)을 `plana::ui`로 옮기고 Dear ImGui 의존성을 제거했습니다.
+- **들어간 것 (`plana::ui` Editor 전환 완료)**: 모든 패널(메뉴 바, Hierarchy, Viewport, Inspector, Tuning, Chat, Content Browser, Profiler)과 편집용 위젯(`Menu`, `Tooltip`, `Tabs`, `Splitter`, `TextureNode`, `DragSource`/`DropTarget`, Inspector enum `Dropdown`)을 `plana::ui`로 옮기고 Dear ImGui 의존성을 제거했습니다.
   도킹은 고정 영역·탭·경계 끌기만 두고, 패널을 다른 영역으로 끌어 옮기는 기능은 쓸 데가 생기면 더합니다.
 - **에이전트 명령 완비 (기즈모보다 먼저)**: `component_add`·`component_remove`, 카메라 시점을 지정하는 `render_capture`.
 - **통일 편집 모델**: 변경 세트에 출처를 함께 쌓고, 항목별 저장·폐기, 미저장 경고, 엔진 자신의 저장이 씬 `Hot Reload`를 일으키지 않는 것을 더합니다.

@@ -969,7 +969,6 @@ void AiChatPanel::UpdateToolbar(EditorShellResource& State) {
     const auto Current = std::ranges::find(Modes, Chat.GetCurrentModeId(), &agent::AiChatMode::Id);
     State.ChatMode = (Current != Modes.end() && !Current->Name.empty()) ? Current->Name : Chat.GetCurrentModeId();
 
-    State.ChatStatusText.clear();
     State.ChatShowButton = false;
     if (Chat.IsWaitingForPermission()) {
         State.ChatStatus = "editor.chat.waiting";
@@ -981,8 +980,7 @@ void AiChatPanel::UpdateToolbar(EditorShellResource& State) {
         State.ChatButton = "editor.chat.stop";
         State.ChatButtonTip = "editor.chat.stop_tip";
     } else if (Chat.IsRunning()) {
-        State.ChatStatus = "editor.text";
-        State.ChatStatusText = Chat.GetAgentTitle();
+        State.ChatStatus = "editor.field.empty";
         State.ChatStatusStyle = "editor_muted";
     } else {
         State.ChatStatus = "editor.chat.not_connected";
