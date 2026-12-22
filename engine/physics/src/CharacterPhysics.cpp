@@ -655,7 +655,7 @@ void UpdateCrouchShape(
     f32 DeltaSec
 ) {
     if (std::abs(Motion.YawDeltaRad) > 1e-6f) {
-        const core::Quat YawDelta = glm::angleAxis(Motion.YawDeltaRad, core::Vec3{0.0f, 1.0f, 0.0f});
+        const core::Quat YawDelta = glm::angleAxis(Motion.YawDeltaRad, core::Axis::Up);
         Record.LastRotation = SafeNormalizeQuat(YawDelta * Record.LastRotation);
         Record.Character->SetRotation(ToJoltQuat(Record.LastRotation));
     }
@@ -711,7 +711,7 @@ void TurnTowardMove(
     const f32 StepRad = AnimationTurnRad.has_value()
         ? FacingStepFollowingAnimation(RemainingRad, OwnStepRad, *AnimationTurnRad, Tuning.TurnFollowsAnimationBlend)
         : OwnStepRad;
-    Record.LastRotation = SafeNormalizeQuat(glm::angleAxis(StepRad, core::Vec3{0.0f, 1.0f, 0.0f}) * Rotation);
+    Record.LastRotation = SafeNormalizeQuat(glm::angleAxis(StepRad, core::Axis::Up) * Rotation);
     Record.Character->SetRotation(ToJoltQuat(Record.LastRotation));
 }
 

@@ -615,7 +615,7 @@ private:
         std::string CharacterUuid;
         core::Vec3 Feet{0.0f};
         core::Vec3 Eye{0.0f};
-        core::Vec3 Forward{0.0f, 0.0f, -1.0f};
+        core::Vec3 Forward = core::Axis::Forward;
         f32 SensitivityDegPerUnit = 0.0f;
     };
 
@@ -656,7 +656,7 @@ private:
                     return core::Fail(core::ErrorCode::NotFound, "the player camera has no GlobalTransform");
                 }
                 View.Eye = *Eye;
-                View.Forward = *Turn * core::Vec3{0.0f, 0.0f, -1.0f};
+                View.Forward = *Turn * core::Axis::Forward;
                 View.SensitivityDegPerUnit = Fields["look_sensitivity_deg_per_unit"].AsF32().value_or(0.0f);
                 if (View.SensitivityDegPerUnit <= 0.0f) {
                     return core::Fail(core::ErrorCode::InvalidData, "the player camera rig turns by 0 per look unit");

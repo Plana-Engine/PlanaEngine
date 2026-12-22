@@ -2,6 +2,8 @@
 """Enforces PlanaEngine C++ and Slang code style (CTest `plana_coding_style_check`):
 - PascalCase file names with `.h`, `.cpp`, or `.slang` extension.
 - Slang line length limit (120 characters; clang-format does not format `.slang`).
+- Axis directions written as `core::Axis` in engine, tool and game C++ (AGENTS.md rule `axis-convention`), never a
+  unit-vector literal such as `Vec3{0.0f, 1.0f, 0.0f}`.
 - Spelled-out words in C++ and Slang identifiers (AGENTS.md rule `names`), sharing `BANNED_ABBREVIATIONS`
   and `EXTERNAL_NAMES` with `scripts/check/check_python_names.py`.
 - Optional clang-format compliance when `--clang-format` and `--clang-format-major` are supplied.
@@ -350,6 +352,40 @@ def find_abbreviation_errors(relative_path: str, source: str) -> list[str]:
     return errors
 
 
+# A Vec3 literal with one component +-1 and the others 0, the way an axis gets hard-coded. A declared name ending in
+# the meters suffix (`PivotOffsetM`) is a distance, not a direction.
+VECTOR_LITERAL_PATTERN = re.compile(r"\b(?:Vec3|vec3)(?:\s+(\w+))?\s*[{(]\s*([^,(){}]+),([^,(){}]+),([^,(){}]+)[})]")
+NUMBER_PATTERN = re.compile(r"^\s*([+-]?)\s*(\d+(?:\.\d*)?)f?\s*$")
+AXIS_LITERAL_ROOTS = ("engine/", "tools/", "games/")
+# Where core::Axis itself is defined.
+AXIS_DEFINITION_FILE = "engine/core/include/plana/core/Math.h"
+
+
+def is_unit_axis(components: tuple[str, ...]) -> bool:
+    """Whether three literal components are one axis: a single +-1 and two zeros."""
+    values: list[float] = []
+    for component in components:
+        number = NUMBER_PATTERN.match(component)
+        if number is None:
+            return False
+        values.append(float(number.group(2)))
+    return sorted(values) == [0.0, 0.0, 1.0]
+
+
+def find_axis_literal_errors(relative_path: str, source: str) -> list[str]:
+    """Returns formatted error lines for unit-vector axis literals in one engine, tool or game C++ file."""
+    if not relative_path.startswith(AXIS_LITERAL_ROOTS) or relative_path == AXIS_DEFINITION_FILE:
+        return []
+    errors: list[str] = []
+    code = strip_comments_and_strings(source)
+    for match in VECTOR_LITERAL_PATTERN.finditer(code):
+        name = match.group(1)
+        if (name is None or not name.endswith("M")) and is_unit_axis(match.groups()[1:]):
+            line_number = code.count("\n", 0, match.start()) + 1
+            errors.append(f"  - {relative_path}:{line_number}: {' '.join(match.group(0).split())}")
+    return errors
+
+
 def find_slang_line_errors(relative_path: str, source: str) -> list[str]:
     """Returns formatted error lines for Slang lines exceeding `SLANG_LINE_LIMIT` characters."""
     errors: list[str] = []
@@ -430,6 +466,7 @@ def check_repository(
     naming_errors: list[str] = []
     slang_line_errors: list[str] = []
     abbreviation_errors: list[str] = []
+    axis_errors: list[str] = []
 
     for file_path in code_files:
         file_name = os.path.basename(file_path)
@@ -451,6 +488,7 @@ def check_repository(
         with open(file_path, encoding="utf-8") as handle:
             code_text = handle.read()
         abbreviation_errors.extend(find_abbreviation_errors(relative_path, code_text))
+        axis_errors.extend(find_axis_literal_errors(relative_path, code_text))
 
     if slang_line_errors:
         print(
@@ -477,6 +515,17 @@ def check_repository(
             "form (`Indx`). A name that belongs to a third-party API (Jolt, SDL, Slang, Vulkan, Win32, ...) must "
             "keep its spelling: add it to EXTERNAL_NAMES in scripts/check/check_style.py instead of renaming it, "
             "because some of that code (Editor, Win32) only compiles on Windows.",
+            file=sys.stderr,
+        )
+        return 1
+
+    if axis_errors:
+        print(
+            "Axis directions are hard-coded (AGENTS.md rule `axis-convention`):\n"
+            + "\n".join(axis_errors)
+            + "\nWrite core::Axis::Forward (-Z), core::Axis::Right (+X) or core::Axis::Up (+Y), negated for the "
+            "opposite way, so the axis an entity faces stays in one place. A vector that is not a world or model axis "
+            "(a tangent-space normal) gets a named constant beside core::Axis in plana/core/Math.h.",
             file=sys.stderr,
         )
         return 1

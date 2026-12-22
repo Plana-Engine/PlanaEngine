@@ -72,17 +72,17 @@ u64 ComputeReflectionProbeCaptureKey(const RenderReflectionProbe& Probe, u64 Con
     return (Hash == 0) ? 1ULL : Hash;
 }
 
-core::Mat4 BuildReflectionProbeFaceView(u32 Face, const core::Vec3& Eye) noexcept {
+core::Mat4 BuildCubeFaceView(u32 Face, const core::Vec3& Eye) noexcept {
     static constexpr std::array<core::Vec3, ReflectionProbeFaceCount> Directions{
-        core::Vec3{1.0f, 0.0f, 0.0f},
-        core::Vec3{-1.0f, 0.0f, 0.0f},
-        core::Vec3{0.0f, 1.0f, 0.0f},
-        core::Vec3{0.0f, -1.0f, 0.0f},
-        core::Vec3{0.0f, 0.0f, 1.0f},
-        core::Vec3{0.0f, 0.0f, -1.0f},
+        core::Axis::Right,
+        -core::Axis::Right,
+        core::Axis::Up,
+        -core::Axis::Up,
+        -core::Axis::Forward,  // +Z
+        core::Axis::Forward,  // -Z
     };
     const core::Vec3 Direction = Directions[std::min(Face, ReflectionProbeFaceCount - 1u)];
-    const core::Vec3 Up = (std::abs(Direction.y) > 0.5f) ? core::Vec3{0.0f, 0.0f, 1.0f} : core::Vec3{0.0f, 1.0f, 0.0f};
+    const core::Vec3 Up = (std::abs(Direction.y) > 0.5f) ? -core::Axis::Forward : core::Axis::Up;
     return glm::lookAtRH(Eye, Eye + Direction, Up);
 }
 

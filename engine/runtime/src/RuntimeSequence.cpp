@@ -232,10 +232,7 @@ struct PlayerTick {
 };
 
 [[nodiscard]] core::Quat CameraOrbitRotation(const core::Vec3& Euler) noexcept {
-    const core::Quat Ry = glm::angleAxis(Euler.y, core::Vec3{0.0f, 1.0f, 0.0f});
-    const core::Quat Rx = glm::angleAxis(Euler.x, core::Vec3{1.0f, 0.0f, 0.0f});
-    const core::Quat Rz = glm::angleAxis(Euler.z, core::Vec3{0.0f, 0.0f, 1.0f});
-    return Ry * Rx * Rz;
+    return core::QuatFromPitchYawRollDeg(glm::degrees(Euler));
 }
 
 [[nodiscard]] asset::AnimationAssetPtr LoadTrackClip(

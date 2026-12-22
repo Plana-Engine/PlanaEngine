@@ -37,6 +37,30 @@ TEST_CASE("ASCII case folding lowers letters only and keeps UTF-8 names intact",
     CHECK_FALSE(core::IsAsciiLetterOrDigit('_'));
 }
 
+TEST_CASE("The shortest arc turns one direction onto another, opposite ones by half a turn", "[core][math]") {
+    const auto ExpectTurnsOnto = [](const core::Vec3& From, const core::Vec3& To, f32 AngleDeg) {
+        const core::Quat Turn = core::ShortestArcRotation(From, To);
+        INFO("from " << From.x << ' ' << From.y << ' ' << From.z << " to " << To.x << ' ' << To.y << ' ' << To.z);
+        CHECK(glm::length(Turn) == Approx(1.0f));
+        CHECK(glm::distance(Turn * From, To) == Approx(0.0f).margin(1e-5));
+        CHECK(glm::degrees(glm::angle(Turn)) == Approx(AngleDeg).margin(1e-2));
+    };
+    ExpectTurnsOnto(core::Axis::Up, core::Axis::Up, 0.0f);
+    ExpectTurnsOnto(core::Axis::Up, core::Axis::Right, 90.0f);
+    ExpectTurnsOnto(core::Axis::Forward, glm::normalize(core::Vec3{1.0f, 1.0f, -1.0f}), 54.7356f);
+    ExpectTurnsOnto(core::Axis::Up, -core::Axis::Up, 180.0f);
+    // Right crossed with itself is zero, so its half turn takes the second axis.
+    ExpectTurnsOnto(core::Axis::Right, -core::Axis::Right, 180.0f);
+    ExpectTurnsOnto(core::Axis::Forward, -core::Axis::Forward, 180.0f);
+
+    // The half turn's axis is at right angles to the direction it turns.
+    const core::Quat HalfTurn = core::ShortestArcRotation(core::Axis::Right, -core::Axis::Right);
+    CHECK(glm::dot(glm::axis(HalfTurn), core::Axis::Right) == Approx(0.0f).margin(1e-6));
+    CHECK(std::abs(glm::dot(glm::axis(HalfTurn), core::Axis::Forward)) == Approx(1.0f));
+    const core::Quat UpHalfTurn = core::ShortestArcRotation(core::Axis::Up, -core::Axis::Up);
+    CHECK(std::abs(glm::dot(glm::axis(UpHalfTurn), core::Axis::Forward)) == Approx(1.0f));
+}
+
 TEST_CASE("Shared quaternion helpers take the short arc, clamp, and survive bad input", "[core][math]") {
     const core::Quat Identity{1.0f, 0.0f, 0.0f, 0.0f};
     const core::Quat Turn = glm::angleAxis(glm::radians(90.0f), core::Vec3{0.0f, 1.0f, 0.0f});
