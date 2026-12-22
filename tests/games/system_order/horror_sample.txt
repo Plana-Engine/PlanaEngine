@@ -1,0 +1,76 @@
+Input gameplay.end_player_joins
+    <- horror_sample.spawn_player (Before in horror_sample.spawn_player)
+Input horror_sample.apply_player_character_input
+    <- horror_sample.spawn_player (reads Player)
+Input horror_sample.open_settings
+    <- horror_sample.spawn_player (reads Player)
+Input horror_sample.spawn_player
+Input horror_sample.start_round
+    <- horror_sample.spawn_player (reads Player)
+Input horror_sample.steer_chaser
+    <- horror_sample.apply_player_character_input (After in horror_sample.steer_chaser)
+    <- runtime.sequences (reads SequencePlayerRuntime, Transform)
+PrePhysics horror_sample.open_doors_for_chaser
+    <- gameplay.kinematic_mover (reads Transform)
+    <- navigation.follow_paths (reads NavigationAgentRuntime)
+PrePhysics horror_sample.search_hiding_spots
+    <- horror_sample.open_doors_for_chaser (After in horror_sample.search_hiding_spots)
+PostPhysics horror_sample.restore_checkpoint
+Gameplay ai.perceive
+    <- horror_sample.make_running_noise (takes NoiseRequest)
+    <- horror_sample.use_doors (takes NoiseRequest)
+Gameplay gameplay.interaction
+    <- horror_sample.evaluate_door_affordances (Before in horror_sample.evaluate_door_affordances)
+Gameplay horror_sample.catch_player
+    <- ai.perceive (reads PerceptionRuntime)
+Gameplay horror_sample.end_round
+    <- horror_sample.catch_player (reads PlayerCaughtMessage)
+    <- horror_sample.reach_exit (reads PlayerEscapedMessage)
+Gameplay horror_sample.evaluate_door_affordances
+    <- gameplay.interaction_candidates (reads InteractorRuntime)
+Gameplay horror_sample.handle_settings_actions
+Gameplay horror_sample.make_running_noise
+    <- gameplay.camera_rig (reads Transform)
+Gameplay horror_sample.pick_up_keys
+    <- gameplay.interaction (reads InteractionMessage)
+Gameplay horror_sample.reach_exit
+Gameplay horror_sample.read_memos
+    <- gameplay.interaction (reads InteractionMessage)
+Gameplay horror_sample.restart_after_catch
+Gameplay horror_sample.return_to_title
+Gameplay horror_sample.save_checkpoint
+    <- horror_sample.use_drawers (reads Drawer)
+Gameplay horror_sample.show_settings
+Gameplay horror_sample.spawn_chaser
+    <- horror_sample.pick_up_keys (reads KeyPickedUpMessage)
+Gameplay horror_sample.update_hud
+    <- horror_sample.pick_up_keys (reads KeyRing)
+    <- horror_sample.read_memos (reads MemoLog)
+Gameplay horror_sample.use_doors
+    <- horror_sample.pick_up_keys (reads KeyRing)
+Gameplay horror_sample.use_drawers
+    <- horror_sample.use_doors (After in horror_sample.use_drawers)
+StateTransition gameplay.despawn_on_exit
+    <- horror_sample.close_caught_screen (Before in horror_sample.close_caught_screen)
+    <- horror_sample.close_escaped_screen (Before in horror_sample.close_escaped_screen)
+    <- horror_sample.close_playing_screen (Before in horror_sample.close_playing_screen)
+    <- horror_sample.close_title_screen (Before in horror_sample.close_title_screen)
+    <- horror_sample.stop_characters (Before in horror_sample.stop_characters)
+StateTransition horror_sample.close_caught_screen
+    <- gameplay.state_transition (After in horror_sample.close_caught_screen)
+StateTransition horror_sample.close_escaped_screen
+    <- gameplay.state_transition (After in horror_sample.close_escaped_screen)
+StateTransition horror_sample.close_playing_screen
+    <- gameplay.state_transition (After in horror_sample.close_playing_screen)
+StateTransition horror_sample.close_title_screen
+    <- gameplay.state_transition (After in horror_sample.close_title_screen)
+StateTransition horror_sample.open_caught_screen
+    <- gameplay.apply_state_exit (After in horror_sample.open_caught_screen)
+StateTransition horror_sample.open_escaped_screen
+    <- gameplay.apply_state_exit (After in horror_sample.open_escaped_screen)
+StateTransition horror_sample.open_playing_screen
+    <- gameplay.apply_state_exit (After in horror_sample.open_playing_screen)
+StateTransition horror_sample.open_title_screen
+    <- gameplay.apply_state_exit (After in horror_sample.open_title_screen)
+StateTransition horror_sample.stop_characters
+    <- gameplay.state_transition (After in horror_sample.stop_characters)

@@ -250,7 +250,7 @@ TEST_CASE("Game state registration and state systems refuse what cannot work", "
     void (*const Run)(StateWorld&) = [](StateWorld&) {};
     world::SystemScheduler Systems;
     gameplay::GameSystemRegistrar Stateless(Systems, "flow_game.");
-    Stateless.AddInState(FlowState::Playing, {.Name = "flow_game.play"}, Run);
+    Stateless.AddInState(FlowState::Playing, {.Name = "flow_game.play", .Stage = world::SystemStage::Input}, Run);
     CHECK(test::FailureMessage(Stateless.Status()).find("RegisterGameState") != std::string::npos);
 
     const auto* const States = std::as_const(TargetWorld).TryGetResource<gameplay::GameStateResource>();
