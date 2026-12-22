@@ -60,7 +60,7 @@ Animation audio.play_sounds
     <- audio.footsteps (takes SoundPlayRequest)
     <- world.sync_animated_transforms (reads GlobalTransform)
 Animation render_extract.particles_step
-    <- world.sync_animated_transforms (reads GlobalTransform)
+    <- world.sync_animated_transforms (reads GlobalTransform, GlobalVisibility)
 Animation world.sync_animated_transforms
     <- anim.finish (Before in anim.finish)
 StateTransition gameplay.apply_state_exit

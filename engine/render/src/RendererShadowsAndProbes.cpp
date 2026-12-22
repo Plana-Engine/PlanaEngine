@@ -328,12 +328,13 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(
     const bool SameSkyTexture =
         SkyTexture == Ibl.BakedSkyTexture && Environment.SkyYawRadians == Ibl.BakedSkyYawRadians;
     const bool IsPanorama = SkyTexture != rhi::Device::InvalidBindlessIndex;
+    const bool SunLit = Environment.SunIntensity > 0.0f;
     const RenderAdvancedSettings& Advanced = ActiveScene.PostProcess.Advanced;
     const SkyCubeSizes Cubes = IsPanorama ? PanoramaSkyCubes(Advanced.SkyPanoramaCubeResolution)
                                           : GradientSkyCubes(Advanced.SkyGradientCubeResolution);
     if (!Ibl.IblDirty && Ibl.BrdfLutBaked && SameSkyTexture && Cubes == Ibl.CubeSizes &&
         Advanced.SkyLightSampleCount == Ibl.BakedSampleCount && !VectorDiff(SafeSunDirection, Ibl.BakedSunDirection) &&
-        !VectorDiff(Environment.SkyZenithColor, Ibl.BakedZenith) &&
+        SunLit == Ibl.BakedSunLit && !VectorDiff(Environment.SkyZenithColor, Ibl.BakedZenith) &&
         !VectorDiff(Environment.SkyHorizonColor, Ibl.BakedHorizon) &&
         !VectorDiff(Environment.GroundColor, Ibl.BakedGround)) {
         return;
@@ -370,6 +371,7 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(
 
                 IblBakePushConstants Push{};
                 Push.SunDirectionAndRoughness = core::Vec4{SafeSunDirection, 0.0f};
+                Push.SunLit = SunLit ? 1u : 0u;
                 Push.ZenithColor = core::Vec4{Environment.SkyZenithColor, 1.0f};
                 Push.HorizonColor = core::Vec4{Environment.SkyHorizonColor, 1.0f};
                 Push.GroundColor = core::Vec4{Environment.GroundColor, 1.0f};
@@ -507,6 +509,7 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(
     });
 
     Ibl.BakedSunDirection = SafeSunDirection;
+    Ibl.BakedSunLit = SunLit;
     Ibl.BakedZenith = Environment.SkyZenithColor;
     Ibl.BakedHorizon = Environment.SkyHorizonColor;
     Ibl.BakedGround = Environment.GroundColor;

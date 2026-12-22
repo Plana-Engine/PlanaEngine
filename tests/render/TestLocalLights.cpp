@@ -2,6 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
 #include <string>
+#include <vector>
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
@@ -26,13 +27,17 @@ using namespace plana;
     return plana::test::MakeGpuSceneConfig("plana-local-lights", PLANA_TEST_SCENE_DIR "/local_lights.scene.json");
 }
 
-void SetLocalLightsEnabled(world::World& SimWorld, bool Enabled) {
-    SimWorld.Each<world::PointLightComponent>([&](world::EntityId, world::PointLightComponent& Light) {
-        Light.Enabled = Enabled;
+void ShowLocalLights(world::World& SimWorld, world::Visibility Shown) {
+    std::vector<world::EntityId> Lights;
+    SimWorld.Each<world::PointLightComponent>([&](world::EntityId Entity, const world::PointLightComponent&) {
+        Lights.push_back(Entity);
     });
-    SimWorld.Each<world::SpotLightComponent>([&](world::EntityId, world::SpotLightComponent& Light) {
-        Light.Enabled = Enabled;
+    SimWorld.Each<world::SpotLightComponent>([&](world::EntityId Entity, const world::SpotLightComponent&) {
+        Lights.push_back(Entity);
     });
+    for (const world::EntityId Light : Lights) {
+        SimWorld.AddOrReplace<world::VisibilityComponent>(Light, world::VisibilityComponent{.Value = Shown});
+    }
 }
 
 }  // namespace
@@ -64,7 +69,7 @@ TEST_CASE("Local lights: clustered point / spot lights light the scene", "[rende
     REQUIRE(Lit.Width == 320u);
     REQUIRE(Lit.Height == 240u);
 
-    SetLocalLightsEnabled(Engine.GetWorld(), false);
+    ShowLocalLights(Engine.GetWorld(), world::Visibility::Hidden);
     REQUIRE(Engine.StepFrames(8) == 8ULL);
     CHECK(TargetRenderer->GetLastFrameStats().LocalLights == 0u);
     CHECK(TargetRenderer->Inspect()["local_lights"]["light_count"] == 0u);

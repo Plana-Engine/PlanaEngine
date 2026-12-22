@@ -178,6 +178,7 @@ TEST_CASE(
 
     auto MakeLwcScene = [](const plana::core::DVec3& WorldShift) {
         plana::render::RenderScene Scene{};
+        Scene.Environment.SunIntensity = 3.2f;
         Scene.Camera.WorldOrigin =
             plana::core::WorldPosition64{0.0 + WorldShift.x, 1.55 + WorldShift.y, 3.45 + WorldShift.z};
         Scene.Camera.Forward = glm::normalize(plana::core::Vec3{0.0f, -0.41f, -1.0f});

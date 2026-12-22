@@ -83,8 +83,40 @@ TEST_CASE("Light units: the extraction pre-exposes lights with the camera EV100"
     Engine.Shutdown();
 }
 
+TEST_CASE("Light units: a scene without a visible light entity is dark", "[world][lights]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    runtime::Runtime Engine;
+    runtime::RuntimeConfig Config{};
+    Config.Mode = runtime::RuntimeMode::Headless;
+    Config.Graphics = runtime::GraphicsMode::Disabled;
+    REQUIRE(Engine.Initialize(Config));
+    world::World& WorldRef = Engine.GetWorld();
+    CHECK(Engine.BuildWorldRenderScene({.WaitForAssets = false}).Environment.SunIntensity == 0.0f);
+
+    const world::EntityId Lamp = WorldRef.Spawn("Lamp");
+    WorldRef.AddOrReplace<world::TransformComponent>(Lamp);
+    WorldRef.AddOrReplace<world::DirectionalLightComponent>(Lamp);
+    WorldRef.AddOrReplace<world::PointLightComponent>(Lamp);
+    WorldRef.SyncTransforms();
+    const render::RenderScene Lit = Engine.BuildWorldRenderScene({.WaitForAssets = false});
+    CHECK(Lit.Environment.SunIntensity > 0.0f);
+    CHECK(Lit.LocalLights.size() == 1u);
+
+    WorldRef.AddOrReplace<world::VisibilityComponent>(
+        Lamp,
+        world::VisibilityComponent{.Value = world::Visibility::Hidden}
+    );
+    WorldRef.SyncTransforms();
+    const render::RenderScene Dark = Engine.BuildWorldRenderScene({.WaitForAssets = false});
+    CHECK(Dark.Environment.SunIntensity == 0.0f);
+    CHECK(Dark.LocalLights.empty());
+
+    Engine.Shutdown();
+}
+
 TEST_CASE(
-    "Light units: the sun is the first enabled directional light, shining along its entity's forward",
+    "Light units: the sun is the first visible directional light, shining along its entity's forward",
     "[world][lights]"
 ) {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
@@ -99,7 +131,10 @@ TEST_CASE(
     const world::EntityId Off = WorldRef.Spawn("Off");
     WorldRef.AddOrReplace<world::TransformComponent>(Off);
     auto& OffLight = WorldRef.AddOrReplace<world::DirectionalLightComponent>(Off);
-    OffLight.Enabled = false;
+    WorldRef.AddOrReplace<world::VisibilityComponent>(
+        Off,
+        world::VisibilityComponent{.Value = world::Visibility::Hidden}
+    );
     OffLight.Color = core::Vec3{1.0f, 0.0f, 0.0f};
     const world::EntityId Sun = WorldRef.Spawn("Sun");
     WorldRef.AddOrReplace<world::TransformComponent>(

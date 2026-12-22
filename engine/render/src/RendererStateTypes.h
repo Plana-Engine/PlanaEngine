@@ -234,6 +234,7 @@ struct IblState {
     bool BrdfLutBaked = false;
     bool IblDirty = true;
     core::Vec3 BakedSunDirection = core::Axis::Up;
+    bool BakedSunLit = false;
     core::Vec3 BakedZenith{-1.0f, -1.0f, -1.0f};
     core::Vec3 BakedHorizon{-1.0f, -1.0f, -1.0f};
     core::Vec3 BakedGround{-1.0f, -1.0f, -1.0f};

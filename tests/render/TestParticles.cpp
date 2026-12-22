@@ -487,7 +487,10 @@ TEST_CASE("Particles: continuous emission follows the rate in game time", "[rend
     StepFrames(Simulation, SimWorld, 10, 0.0f);
     CHECK(Instances(SimWorld).EntityInstances.begin()->second.GetSpawnedTotal() == 45u);
 
-    SimWorld.Get<world::ParticleEffectComponent>(Entity).Enabled = false;
+    SimWorld.AddOrReplace<world::VisibilityComponent>(
+        Entity,
+        world::VisibilityComponent{.Value = world::Visibility::Hidden}
+    );
     StepFrames(Simulation, SimWorld, 30);
     CHECK(Instances(SimWorld).EntityInstances.begin()->second.GetSpawnedTotal() == 45u);
 
@@ -522,7 +525,10 @@ TEST_CASE("Particles: a burst interval repeats the burst while the effect emits"
     CHECK(Instances(SimWorld).EntityInstances.begin()->second.GetSpawnedTotal() == 5u);
     StepFrames(Simulation, SimWorld, 4, 0.25f);
     CHECK(Instances(SimWorld).EntityInstances.begin()->second.GetSpawnedTotal() == 15u);
-    SimWorld.Get<world::ParticleEffectComponent>(Entity).Enabled = false;
+    SimWorld.AddOrReplace<world::VisibilityComponent>(
+        Entity,
+        world::VisibilityComponent{.Value = world::Visibility::Hidden}
+    );
     StepFrames(Simulation, SimWorld, 4, 0.25f);
     CHECK(Instances(SimWorld).EntityInstances.begin()->second.GetSpawnedTotal() == 15u);
 
@@ -1036,11 +1042,16 @@ public:
 
     void SetAllEffectsEnabled(bool Enabled) {
         world::World& SimWorld = Engine.GetWorld();
+        std::vector<world::EntityId> Effects;
         SimWorld.Each<world::ParticleEffectComponent>(
-            [Enabled](world::EntityId, world::ParticleEffectComponent& Effect) {
-                Effect.Enabled = Enabled;
+            [&Effects](world::EntityId Entity, const world::ParticleEffectComponent&) {
+                Effects.push_back(Entity);
             }
         );
+        const world::Visibility Shown = Enabled ? world::Visibility::Inherited : world::Visibility::Hidden;
+        for (const world::EntityId Effect : Effects) {
+            SimWorld.AddOrReplace<world::VisibilityComponent>(Effect, world::VisibilityComponent{.Value = Shown});
+        }
         if constexpr (std::is_same_v<ModuleType, games::first_person_sample::FirstPersonSampleModule>) {
             if (!Enabled) {
                 SimWorld.Each<games::first_person_sample::ProjectileLauncherComponent>(
@@ -1420,6 +1431,7 @@ namespace {
     i32 Frames
 ) {
     render::RenderScene Scene{};
+    Scene.Environment.SunIntensity = 3.2f;
     Scene.Camera.WorldOrigin = core::WorldPosition64{0.0, 0.6, 0.0};
     Scene.Camera.Forward = glm::normalize(core::Vec3{0.0f, -0.25f, -1.0f});
     Scene.Camera.AspectRatio = 320.0f / 240.0f;
@@ -1762,7 +1774,7 @@ namespace {
         {"name", "Sparks"},
         {"uuid", "6c1d3f0e-5a52-4f4f-9d0e-2b1d6f6b0a05"},
         {"components",
-         {{"ParticleEffect", {{"effect_path", "game://particles/falling_sparks.particle.json"}, {"enabled", true}}},
+         {{"ParticleEffect", {{"effect_path", "game://particles/falling_sparks.particle.json"}}},
           {"Transform", {{"position", {-0.3, 1.6, 0.0}}, {"rotation", {90.0, 0.0, 0.0}}, {"scale", {1.0, 1.0, 1.0}}}}}},
     });
     return {{"scene_name", "particle_depth_collision"}, {"schema_version", 5}, {"entities", std::move(Entities)}};

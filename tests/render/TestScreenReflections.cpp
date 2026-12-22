@@ -33,6 +33,7 @@ namespace {
     u32 VisualizationMode
 ) {
     render::RenderScene Scene{};
+    Scene.Environment.SunIntensity = 3.2f;
     Scene.Camera.WorldOrigin = core::WorldPosition64{0.0, 1.2, 3.5};
     Scene.Camera.Forward = glm::normalize(core::Vec3{0.0f, -0.45f, -1.0f});
     Scene.Camera.AspectRatio = 320.0f / 240.0f;
