@@ -189,6 +189,26 @@ TEST_CASE("UiWorld loads the engine's and the game's style files", "[ui][style]"
     CHECK(Styles()->FindText("title"_id) != nullptr);
 }
 
+TEST_CASE("A game's styles and strings change its own UI and not the Editor's", "[ui][style]") {
+    auto Files = std::make_shared<std::map<std::string, std::string, std::less<>>>();
+    (*Files)["engine://ui/default_styles.json"] = EngineStyles;
+    (*Files)["game://ui/styles.json"] = R"({"text_styles": {"body": {"color": "white", "size_pixels": 20}}})";
+    (*Files)["engine://localization/engine_ko.json"] = R"({"menu.file": "파일"})";
+    (*Files)["game://localization/ko.json"] = R"({"menu.file": "게임"})";
+    const auto Check = [&Files](ui::UiPurpose Purpose, f32 BodySizePixels, std::string_view FileMenu) {
+        ui::UiWorld Ui(
+            ui::UiWorldConfig{.Purpose = Purpose, .ReadFile = MapReader{.Files = Files}, .DefaultLanguage = "ko"}
+        );
+        REQUIRE(ui::RegisterUi(Ui));
+        REQUIRE(Ui.LoadStyles());
+        REQUIRE(Ui.SetLanguage("ko"));
+        CHECK(Ui.GetWorld().TryGetResource<ui::UiStyles>()->FindText("body"_id)->SizePixels == BodySizePixels);
+        CHECK(Ui.GetWorld().TryGetResource<ui::UiStringTable>()->Strings.at("menu.file"_id) == FileMenu);
+    };
+    Check(ui::UiPurpose::Runtime, 20.0f, "게임");
+    Check(ui::UiPurpose::Editor, 32.0f, "파일");
+}
+
 TEST_CASE("Styles are refused before RegisterUi and without a file reader", "[ui][style]") {
     ui::UiWorld Bare;
     CHECK(Bare.LoadStyles().error().Code == core::ErrorCode::Refused);

@@ -49,6 +49,14 @@ struct TextInputFrame {
     std::vector<TextEditKeyPress> Presses;
 };
 
+struct TextInputRequest {
+    bool On = false;
+    core::Vec2 AreaMinPixels{0.0f, 0.0f};
+    core::Vec2 AreaSizePixels{0.0f, 0.0f};
+    f32 CaretOffsetPixels = 0.0f;
+    bool DropComposition = false;
+};
+
 struct PlatformConfig {
     PlatformMode Mode = PlatformMode::Headless;
     WindowDescription Window{};
@@ -113,7 +121,7 @@ public:
 
     [[nodiscard]] TextInputFrame TakeTextInput();
     void InjectTextInput(std::string_view Typed);
-    void SetTextInput(bool On, core::Vec2 AreaMinPixels, core::Vec2 AreaSizePixels) noexcept;
+    void SetTextInput(const TextInputRequest& Request) noexcept;
     [[nodiscard]] std::vector<std::string> TakeOpenedFiles();
     void InjectOpenedFile(std::string_view Path);
     [[nodiscard]] bool ShowOpenFileDialog(std::string_view FilterName, std::string_view Extensions);

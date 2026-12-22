@@ -7,6 +7,7 @@
 #include <utility>
 #include <vector>
 
+#include "plana/asset/AssetManager.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/platform/FileSystem.h"
@@ -35,6 +36,10 @@ const core::TypeDescriptor& EditorEntityItem::DescribeType() {
         core::TypeBuilder<EditorEntityItem>("One row of the Editor's Outliner")
             .Field("Text", &EditorEntityItem::Text)
             .Field("Style", &EditorEntityItem::Style)
+            .Field("Indent", &EditorEntityItem::Indent)
+            .Field("HasChildren", &EditorEntityItem::HasChildren)
+            .Field("Arrow", &EditorEntityItem::Arrow)
+            .Field("KindIcon", &EditorEntityItem::KindIcon)
             .Field("VisibilityIcon", &EditorEntityItem::VisibilityIcon)
             .Build();
     return Descriptor;
@@ -253,6 +258,7 @@ const std::vector<core::StringId>& ShellActions() {
         "editor.timeline_to_end"_id,
         "editor.deselect"_id,
         "editor.select_entity"_id,
+        "editor.toggle_children"_id,
         "editor.field_header"_id,
         "editor.field_text"_id,
         "editor.field_bool"_id,
@@ -292,6 +298,8 @@ const std::vector<core::StringId>& ShellActions() {
         "editor.bottom_panel_ai_chat"_id,
         "editor.bottom_panel_content_browser"_id,
         "editor.bottom_panel_output_log"_id,
+        "editor.bottom_panel_activity"_id,
+        "editor.bottom_panel_timeline"_id,
         "editor.bottom_panel_profiler"_id,
         "editor.outliner_search"_id,
         "editor.details_search"_id,
@@ -428,7 +436,7 @@ std::vector<ui::UiRequestedAction> EditorShell::HandleInput(const platform::Inpu
     const ui::UiInputUse Used = Self->Ui->HandleInput(Frame);
     if (Used.TextEditing || Self->TextEditing) {
         const core::Vec2 ToWindow{1.0f / std::max(ScaleX, 0.001f), 1.0f / std::max(ScaleY, 0.001f)};
-        Window.SetTextInput(Used.TextEditing, Used.TextAreaMinPixels * ToWindow, Used.TextAreaSizePixels * ToWindow);
+        Window.SetTextInput(runtime::MakeTextInputRequest(Used, ToWindow));
     }
     Self->TextEditing = Used.TextEditing;
     if (Used.CopiedText.has_value()) {
@@ -452,7 +460,12 @@ void EditorShell::Update(f64 DeltaSec, u32 Width, u32 Height) {
         Scale->ReferenceHeightPixels = static_cast<f32>(std::max(Height, 1u));
     }
     if (!Ui.Update(
-            ui::UiFrameOptions{.DeltaSec = DeltaSec, .DisplayWidthPixels = Width, .DisplayHeightPixels = Height}
+            ui::UiFrameOptions{
+                .DeltaSec = DeltaSec,
+                .DisplayWidthPixels = Width,
+                .DisplayHeightPixels = Height,
+                .ImageRevision = Self->Engine->GetAssetManager().GetManifestRevision()
+            }
         )) {
         return;
     }
@@ -528,6 +541,10 @@ void EditorShell::ScrollIntoView(std::string_view Name, f32 TopPixels, f32 Botto
     }
 }
 
+void EditorShell::ScrollToStart(std::string_view Name) {
+    ScrollIntoView(Name, 0.0f, 0.0f);
+}
+
 std::string EditorShell::DescribeMenuItem(const EditorMenuItem& Item) const {
     const auto* const Table = Self->Ui != nullptr ? Self->Ui->GetWorld().TryGetResource<ui::UiStringTable>() : nullptr;
     if (Table == nullptr) {
@@ -580,10 +597,12 @@ void EditorShell::SelectPage(std::string_view Page) {
 }
 
 bool EditorShell::RunLayoutAction(const ui::UiRequestedAction& Action) {
-    static constexpr std::array<std::pair<core::StringId, std::string_view>, 4> PanelButtons = {{
+    static constexpr std::array<std::pair<core::StringId, std::string_view>, 6> PanelButtons = {{
         {"editor.bottom_panel_ai_chat"_id, "page_ai_chat"},
         {"editor.bottom_panel_content_browser"_id, "page_content_browser"},
         {"editor.bottom_panel_output_log"_id, "page_output_log"},
+        {"editor.bottom_panel_activity"_id, "page_activity"},
+        {"editor.bottom_panel_timeline"_id, "page_timeline"},
         {"editor.bottom_panel_profiler"_id, "page_profiler"},
     }};
     EditorShellResource& State = GetResource();

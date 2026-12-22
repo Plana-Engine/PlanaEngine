@@ -55,8 +55,6 @@ class UiTextService {
 public:
     static constexpr std::string_view ServiceName = "UiText";
 
-    static constexpr std::string_view DefaultFont = "engine://fonts/pretendard/Pretendard-Regular.otf";
-
     UiTextService(UiFileReader ReadFile, u32 AtlasSizePixels);
     ~UiTextService();
 

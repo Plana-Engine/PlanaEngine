@@ -3,17 +3,6 @@ module PbrLit;
 import PbrCommon;
 import SurfaceMaterial;
 
-struct PbrPushConstants {
-    uint GlobalsBufferBindless;
-    uint InstanceBufferBindless;
-    uint ExplicitInstanceIndex;
-    uint UseExplicitInstance;
-    uint PassFlags;
-    float PassAlphaScale;
-    uint Reserved0;
-    uint Reserved1;
-};
-
 static const uint PassFlagSeeThrough = 1u;
 static const uint PassFlagNoSceneDepth = 2u;
 static const uint PassFlagNoScreenSpaceTextures = 4u;
@@ -35,6 +24,7 @@ static const uint PassFlagApplyFog = 16u;
 [[vk::binding(1, 0)]] StructuredBuffer<GpuDecal> DecalBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuReflectionProbe> ReflectionProbeBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<float4> FroxelReadBuffers[];
+[[vk::binding(1, 0)]] StructuredBuffer<float> ExposureBuffers[];
 #include "FogVolume.slang"
 [[vk::binding(1, 0)]] StructuredBuffer<GpuFogParams> FogParamsBuffers[];
 [[vk::binding(2, 0)]] SamplerCube BindlessCubemaps[];
@@ -211,7 +201,7 @@ PbrVertexOutput EvaluatePbrVertex(PbrVertexInput Input, uint VertexId, uint Inst
             Cof0 * OutlineLocalN.x + Cof1 * OutlineLocalN.y + Cof2 * OutlineLocalN.z;
         float3 OutlineN = (dot(RawOutlineN, RawOutlineN) > 1e-12) ? normalize(RawOutlineN) : N;
 
-        float FlattenViewZ = saturate(Globals.ToonIndirectRangeAndSelfShadow.w);
+        float FlattenViewZ = saturate(Globals.ToonIndirectRangeAndOutline.w);
         if (FlattenViewZ > 1e-3) {
             float3 ViewRight = Globals.CameraRelativeView[0].xyz;
             float3 ViewUp = Globals.CameraRelativeView[1].xyz;
@@ -360,7 +350,7 @@ float ComputeSpecularOcclusion(float NdotV, float Ao, float Roughness) {
 }
 
 float SampleShadowCascadePcf(GpuSceneGlobals Globals, uint CascadeIndex, float3 CameraRelativePosition,
-                             float3 GeomNormal, float3 LightDirection) {
+                             float3 GeomNormal, float3 LightDirection, uint ReceiverCharacter) {
     if (Globals.ShadowArrayBindless == 0xFFFFFFFFu || CascadeIndex >= Globals.CascadeCount) {
         return 1.0;
     }
@@ -397,16 +387,15 @@ float SampleShadowCascadePcf(GpuSceneGlobals Globals, uint CascadeIndex, float3 
         [unroll]
         for (int Dx = -1; Dx <= 1; ++Dx) {
             float2 Offset = float2(float(Dx), float(Dy)) * TexelRadius;
-            float3 Coordinate = float3(ShadowUv + Offset, float(CascadeIndex));
-            Sum += BindlessShadowArrays[NonUniformResourceIndex(Globals.ShadowArrayBindless)]
-                       .SampleCmpLevelZero(Coordinate, RefDepth);
+            Sum += SampleShadowTap(Globals.ShadowArrayBindless, Globals.CascadeCasterMapBindless[CascadeIndex],
+                                   ShadowUv + Offset, float(CascadeIndex), RefDepth, ReceiverCharacter);
         }
     }
     return Sum / 9.0;
 }
 
 float EvaluateDirectionalShadow(GpuSceneGlobals Globals, float3 CameraRelativePosition, float3 GeomNormal,
-                                float3 LightDirection) {
+                                float3 LightDirection, uint ReceiverCharacter = NoCharacter) {
     if (Globals.ShadowArrayBindless == 0xFFFFFFFFu || Globals.CascadeCount == 0u) {
         return 1.0;
     }
@@ -425,14 +414,16 @@ float EvaluateDirectionalShadow(GpuSceneGlobals Globals, float3 CameraRelativePo
         return 1.0;
     }
 
-    float Shadow = SampleShadowCascadePcf(Globals, CascadeIndex, CameraRelativePosition, GeomNormal, LightDirection);
+    float Shadow = SampleShadowCascadePcf(Globals, CascadeIndex, CameraRelativePosition, GeomNormal, LightDirection,
+                                          ReceiverCharacter);
 
     float SplitEnd = Globals.CascadeSplitsViewZ[CascadeIndex];
     float SplitStart = (CascadeIndex == 0u) ? 0.0 : Globals.CascadeSplitsViewZ[CascadeIndex - 1u];
     float BlendBand = max((SplitEnd - SplitStart) * 0.12, 0.25);
     if (CascadeIndex + 1u < Globals.CascadeCount && (SplitEnd - ViewDistance) < BlendBand) {
         float NextShadow =
-            SampleShadowCascadePcf(Globals, CascadeIndex + 1u, CameraRelativePosition, GeomNormal, LightDirection);
+            SampleShadowCascadePcf(Globals, CascadeIndex + 1u, CameraRelativePosition, GeomNormal, LightDirection,
+                                   ReceiverCharacter);
         float T = saturate((SplitEnd - ViewDistance) / BlendBand);
         Shadow = lerp(NextShadow, Shadow, T);
     }
@@ -489,6 +480,38 @@ float3 SampleShadingNormal(GpuMaterialData Material, SurfaceFrame Frame, float2 
 float SampleRoughness(GpuMaterialData Material, float2 Uv) {
     float OrmRoughness = BindlessTextures[NonUniformResourceIndex(Material.OrmBindlessIndex)].Sample(Uv).g;
     return clamp(OrmRoughness * Material.GetRoughnessFactor(), 0.045, 1.0);
+}
+
+static const uint NoLocalLight = 0xFFFFFFFFu;
+
+struct ToonKeyLight {
+    float3 L;
+    float3 Radiance;
+    float CastShadow;
+    uint LightIndex;
+};
+
+ToonKeyLight EvaluateToonKeyLight(GpuSceneGlobals Globals, float3 P, float3 GeomN, uint Character) {
+    ToonKeyLight Key;
+    Key.L = normalize(Globals.SunDirectionAndIntensity.xyz);
+    Key.Radiance = Globals.SunColorAndIblIntensity.rgb * Globals.SunDirectionAndIntensity.w;
+    Key.LightIndex = NoLocalLight;
+    if (Globals.LocalLightCount == 0u || Globals.ToonKeyLightIndex >= Globals.LocalLightCount) {
+        Key.CastShadow = EvaluateDirectionalShadow(Globals, P, GeomN, Key.L, Character);
+        return Key;
+    }
+    Key.LightIndex = Globals.ToonKeyLightIndex;
+    GpuLocalLight Light = LoadLocalLight(Globals, Key.LightIndex);
+    float3 LocalL;
+    float3 LocalRadiance;
+    if (!EvaluateLocalLight(Light, P, LocalL, LocalRadiance)) {
+        LocalRadiance = float3(0.0, 0.0, 0.0);
+    }
+    float3 ToKey = Light.PositionAndRange.xyz - P;
+    Key.L = (dot(ToKey, ToKey) > 1e-8) ? normalize(ToKey) : Key.L;
+    Key.Radiance = LocalRadiance;
+    Key.CastShadow = EvaluateLocalShadow(Globals, Light, P, GeomN, Character);
+    return Key;
 }
 
 uint ResolveShadingModel(GpuInstanceData Instance, GpuMaterialData Material) {
@@ -622,7 +645,6 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
         Surface.T = T;
         Surface.B = B;
         Surface.V = V;
-        Surface.L = L;
         Surface.CameraRelativePosition = Input.CameraRelativePosition;
         Surface.Uv0 = Input.Uv0;
         Surface.FragmentCoordinate = Input.Position.xy;
@@ -632,31 +654,17 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
         Surface.AllowSceneDepth = (Push.PassFlags & PassFlagNoSceneDepth) == 0u;
         Surface.ScreenAo = ScreenOcclusion.x;
         Surface.ContactShadow = ScreenOcclusion.y;
-        Surface.KeyRadiance = SunRadiance;
-        uint KeyLightIndex = 0xFFFFFFFFu;
-        float Shadow = 1.0;
-        const float SelfShadowSkipM = Globals.ToonIndirectRangeAndSelfShadow.z;
-        if (Globals.LocalLightCount > 0u && Globals.ToonKeyLightIndex < Globals.LocalLightCount) {
-            KeyLightIndex = Globals.ToonKeyLightIndex;
-            GpuLocalLight KeyLight = LoadLocalLight(Globals, KeyLightIndex);
-            float3 KeyL;
-            float3 KeyRadiance;
-            if (!EvaluateLocalLight(KeyLight, Input.CameraRelativePosition, KeyL, KeyRadiance)) {
-                KeyRadiance = float3(0.0, 0.0, 0.0);
-            }
-            float3 ToKey = KeyLight.PositionAndRange.xyz - Input.CameraRelativePosition;
-            Surface.L = (dot(ToKey, ToKey) > 1e-8) ? normalize(ToKey) : L;
-            Surface.KeyRadiance = KeyRadiance;
-            float KeySkipM = min(SelfShadowSkipM, 0.5 * length(ToKey));
-            Shadow = EvaluateLocalShadow(Globals, KeyLight, Input.CameraRelativePosition + Surface.L * KeySkipM, GeomN);
+        ToonKeyLight Key = EvaluateToonKeyLight(Globals, Input.CameraRelativePosition, GeomN,
+                                                Instance.GetShadowCharacter());
+        Surface.L = Key.L;
+        Surface.KeyRadiance = Key.Radiance;
+        if (Key.LightIndex != NoLocalLight) {
             Surface.ContactShadow = 1.0;
-        } else {
-            Shadow = EvaluateDirectionalShadow(Globals, Input.CameraRelativePosition + L * SelfShadowSkipM, GeomN, L);
         }
-        FinalHdr = EvaluateToonShading(Globals, Instance, Material, Surface, Shadow, ToonDebugColor);
+        FinalHdr = EvaluateToonShading(Globals, Instance, Material, Surface, Key.CastShadow, ToonDebugColor);
         if (Globals.LocalLightCount > 0u) {
             FinalHdr += EvaluateLocalLightsToon(Globals, Input.Position.xy, Input.CameraRelativePosition, N, GeomN, V,
-                                                BaseColor.rgb, KeyLightIndex);
+                                                BaseColor.rgb, Key.LightIndex, ToonLightMax(Globals));
         }
     } else {
         float NdotV = max(dot(N, V), 1e-4);
@@ -944,7 +952,9 @@ PbrFragmentOutput OutlineFragmentMain(PbrVertexOutput Input) {
     float3 RichBase = lerp(BaseColor.rgb, BaseColor.rgb * BaseColor.rgb, 0.40);
     float3 Tint = lerp(Globals.ToonOutlineColorAndBias.rgb, Material.OutlineColor.rgb,
                        saturate(Material.OutlineColor.a));
-    float3 SunRadiance = Globals.SunColorAndIblIntensity.rgb * Globals.SunDirectionAndIntensity.w;
+    ToonKeyLight Key = EvaluateToonKeyLight(Globals, Input.CameraRelativePosition, normalize(Input.WorldNormal),
+                                            Instance.GetShadowCharacter());
+    float KeyVisibility = lerp(1.0, Key.CastShadow, saturate(Material.GetShadowScale()));
     float3 V = (Globals.CameraOrthographic != 0u)
         ? Globals.CameraRelativeView[2].xyz
         : normalize(Globals.ShadingEyePosition.xyz - Input.CameraRelativePosition);
@@ -952,7 +962,7 @@ PbrFragmentOutput OutlineFragmentMain(PbrVertexOutput Input) {
     float3 Irradiance =
         SampleToonIrradiance(Globals, Probes, Input.CameraRelativePosition, V, float3(0.0, 1.0, 0.0));
     float3 Light =
-        SunRadiance * (Globals.ToonLightParams.x / Pi) * 0.6 + Irradiance * Globals.ToonLightParams.y;
+        Key.Radiance * (KeyVisibility * Globals.ToonLightParams.x / Pi) * 0.6 + Irradiance * Globals.ToonLightParams.y;
 
     float2 Velocity = float2(2.0, 2.0);
     if (Input.CurrentUnjitteredClip.w > 1e-3 && Input.PreviousUnjitteredClip.w > 1e-3) {

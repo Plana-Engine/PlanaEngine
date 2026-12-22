@@ -84,6 +84,7 @@ public:
         std::vector<Entry*> Children;
         NodeComponent Style{};
         f32 StyleFactor = 0.0f;
+        f32 ScrollBarPixels = 0.0f;
         u64 SeenFrame = 0;
     };
 
@@ -113,8 +114,16 @@ public:
         return Images.size();
     }
 
+    void ForgetSwapped(u64 InImageRevision) {
+        if (ImageRevision != InImageRevision) {
+            ImageRevision = InImageRevision;
+            Images.clear();
+        }
+    }
+
 private:
     UiImageResolver Resolve;
+    u64 ImageRevision = 0;
     std::unordered_map<std::string, UiImageInfo> Images;
 };
 

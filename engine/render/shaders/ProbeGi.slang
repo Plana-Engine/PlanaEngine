@@ -218,22 +218,6 @@ float3 BlendGiIrradiance(GpuSceneGlobals Globals, float3 P, float3 N, float3 V, 
     return Irradiance + IrradianceOutsideVolumes * (1.0 - Coverage);
 }
 
-struct GiPushConstants {
-    uint GlobalsBufferBindless;
-    uint RayBufferBindless;
-    uint InstanceBufferBindless;
-    uint VertexBufferBindless;
-    uint IndexBufferBindless;
-    uint TotalProbes;
-    uint FirstProbe;
-    uint ProbeCount;
-    float4 RayRotation;
-    float HistoryWeight;
-    float FastHistoryWeight;
-    uint RaysPerProbe;
-    uint Reserved0;
-};
-
 static const float GiMissDistance = 1.0e4;
 
 uint GiTracedProbe(GiPushConstants Constants, uint Slot) {

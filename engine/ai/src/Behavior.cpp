@@ -249,11 +249,7 @@ core::Result<void> AddBehaviorSystems(
 ) {
     TargetWorld.SetService(Behaviors);
     return Systems.AddSystem(
-        world::MakeSystem(
-            {.Name = "ai.run_behaviors", .Stage = world::SystemStage::PostPhysics},
-            &RunBehaviors,
-            AiWrite
-        )
+        world::MakeSystem({.Name = "ai.run_behaviors", .Stage = world::SystemStage::Gameplay}, &RunBehaviors, AiWrite)
     );
 }
 

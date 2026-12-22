@@ -114,7 +114,8 @@ void EditorCommandRegistry::AddWorldQueryCommands(std::vector<EditorCommand>& Ta
             "physics and animation caches, the schedule ('systems'), the input resolved last frame, the "
             "audio device and clock, the World's storage counts ('world'). 'game' is the running game module, "
             "its scene match and the game state it is in; 'ui' the open UI screens (bottom first, input mode, "
-            "cancel action) and the focused button. Entities, components and resources (tunings, game "
+            "cancel action) and the focused button; 'hot_reload' the changed files that failed to load or "
+            "cook and why, and what cooks now. Entities, components and resources (tunings, game "
             "values, SequencePlayer and SequencePlayerRuntime) are world_query; one entity's engine internals "
             "entity_inspect; timings perf_inspect",
             WithPropertySchema(
@@ -645,8 +646,9 @@ void EditorCommandRegistry::AddEngineAndMaterialCommands(std::vector<EditorComma
             "material_save",
             "Write a material's material_patch changes into the file it is cooked from: a model material "
             "goes into the model's .cook.json as a rule matching its glTF name (placed last so it "
-            "wins), a material instance into its .material.json. The live look stays; the next build "
-            "cooks the file. Save only when the user asks",
+            "wins), a material instance into its .material.json. The live look stays; a game's "
+            "file is cooked again right away (engine_state 'hot_reload' shows a failure), an engine file by "
+            "the next build. Save only when the user asks",
             MaterialSaveParams::DescribeType().BuildJsonSchema()
         )
     );

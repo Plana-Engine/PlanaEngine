@@ -302,6 +302,7 @@ struct TrackedBodyRecord {
     bool IsSensor = false;
     BodyOwnerKind Owner = BodyOwnerKind::StandaloneCollider;
     bool ShapeReady = false;
+    asset::MeshLease ShapeMesh{};
     ColliderComponent LastCollider{};
     AppliedBodySettings LastSettings{};
     core::WorldPosition64 LastPosition{};

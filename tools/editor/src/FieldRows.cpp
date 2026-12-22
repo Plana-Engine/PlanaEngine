@@ -180,16 +180,13 @@ std::string_view NameInGroup(const core::FieldDescriptor& Field) {
 EditorFieldItem MakeFieldItem(const core::FieldDescriptor& Field, const core::Json& Current) {
     EditorFieldItem Item{
         .Label = std::string(NameInGroup(Field)),
-        .Tip = Field.Description.empty() ? Field.JsonKey : Field.Description,
+        .Tip = Field.Description.empty() ? Field.JsonKey : std::format("{}: {}", NameInGroup(Field), Field.Description),
     };
     if (const usize Size = VectorSize(Field.Kind); Size > 0) {
         Item.Template = RowFile(std::format("vector{}", Size));
         std::array<std::string*, 4> Parts = {&Item.X, &Item.Y, &Item.Z, &Item.W};
         for (usize Index = 0; Index < Size && Index < Current.Size(); ++Index) {
             *Parts[Index] = ShowNumber(Current[Index], Field.Kind != core::FieldKind::WorldPosition64);
-        }
-        if (Field.Kind == core::FieldKind::Quaternion) {
-            Item.Label += " (pitch, yaw, roll deg)";
         }
         return Item;
     }

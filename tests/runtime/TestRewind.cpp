@@ -238,3 +238,69 @@ TEST_CASE("Rewind refuses before any game time has passed", "[runtime][rewind][a
     CHECK(Error.find("nothing to rewind") != std::string::npos);
     CHECK(Session.Engine.GetRewindTimeline().LengthSec == 0.0);
 }
+
+TEST_CASE(
+    "Rewind replays from the nearest keyframe and ends where replaying from the scene start ends",
+    "[runtime][replay][rewind][snapshot][slow]"
+) {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    test::ThirdPersonSampleSession Session(test::SampleSessionStart::BeforeFirstTick);
+    REQUIRE(Session.Initialized);
+    runtime::Runtime& Engine = Session.Engine;
+    const f64 TickSec = Engine.GetConfig().GetFixedTimestepSec();
+    const auto RewindTo = [&](f64 TimeSec) {
+        core::Result<core::Json> Started = Engine.RewindTo(TimeSec);
+        REQUIRE(Started);
+        for (i32 Frame = 0; Frame < 1000 && Engine.GetRewindTimeline().Seeking; ++Frame) {
+            REQUIRE(Engine.StepFrames(1) == 1u);
+        }
+        REQUIRE_FALSE(Engine.GetRewindTimeline().Seeking);
+        return *std::move(Started);
+    };
+
+    PlayFrames(Engine, 0, 300);
+    const std::string HashAt300 = Engine.ComputeSimulationStateHash();
+    PlayFrames(Engine, 300, 150);
+    const std::string HashAt450 = Engine.ComputeSimulationStateHash();
+    PlayFrames(Engine, 450, 150);
+    const std::string HashAt600 = Engine.ComputeSimulationStateHash();
+
+    const core::Json Back = RewindTo(450.0 * TickSec);
+    const f64 FromSec = test::ValueOf(Back["from_keyframe_sec"].AsF64());
+    CHECK(FromSec > 300.0 * TickSec);
+    CHECK(FromSec <= 450.0 * TickSec);
+    CHECK(test::ValueOf(Back["tick_count"].AsU64()) < 150u);
+    CHECK(Engine.ComputeSimulationStateHash() == HashAt450);
+
+    (void)RewindTo(300.0 * TickSec);
+    CHECK(Engine.ComputeSimulationStateHash() == HashAt300);
+    (void)RewindTo(600.0 * TickSec);
+    CHECK(Engine.ComputeSimulationStateHash() == HashAt600);
+
+    // Playing on from a restored keyframe reads only what the keyframe put back.
+    (void)RewindTo(300.0 * TickSec);
+    Engine.SetSimulationPaused(false);
+    PlayFrames(Engine, 300, 300);
+    CHECK(Engine.ComputeSimulationStateHash() == HashAt600);
+}
+
+TEST_CASE(
+    "Without keyframes rewind replays from the scene start and ends at the same state",
+    "[runtime][replay][rewind][snapshot][slow]"
+) {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const auto RewindAfterPlay = [](bool KeepRewindKeyframes) {
+        test::ThirdPersonSampleSession Session(test::SampleSessionStart::BeforeFirstTick, KeepRewindKeyframes);
+        REQUIRE(Session.Initialized);
+        runtime::Runtime& Engine = Session.Engine;
+        PlayFrames(Engine, 0, 240);
+        core::Result<core::Json> Started = Engine.RewindTo(200.0 * Engine.GetConfig().GetFixedTimestepSec());
+        REQUIRE(Started);
+        for (i32 Frame = 0; Frame < 1000 && Engine.GetRewindTimeline().Seeking; ++Frame) {
+            REQUIRE(Engine.StepFrames(1) == 1u);
+        }
+        CHECK(Started->Contains("from_keyframe_sec") == KeepRewindKeyframes);
+        return Engine.ComputeSimulationStateHash();
+    };
+    CHECK(RewindAfterPlay(false) == RewindAfterPlay(true));
+}

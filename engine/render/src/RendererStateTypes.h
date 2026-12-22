@@ -124,7 +124,7 @@ struct OcclusionCullState {
     RingStorageBuffer<FrameRingSlots> Stats;
     u32 LevelCount = 0;
     std::array<u32, MaxDepthPyramidLevels> LevelOffsets{};
-    std::array<std::array<u32, 2>, MaxDepthPyramidLevels> LevelSizes{};
+    std::array<core::UVec2, MaxDepthPyramidLevels> LevelSizes{};
     u32 LastOccluded = 0;
     u32 LastLateDrawn = 0;
 };
@@ -308,7 +308,16 @@ struct IblState {
     SkyCubeSizes CubeSizes{};
 };
 
+struct CasterMap {
+    rhi::TextureHandle Texture{};
+    u32 Bindless = rhi::Device::InvalidBindlessIndex;
+    rhi::ResourceState State = rhi::ResourceState::Undefined;
+    u32 Resolution = 0;
+};
+
 struct ShadowState {
+    std::array<CasterMap, MaxShadowCascades> CascadeCasterMaps{};
+    CasterMap LocalCasterMap{};
     u32 ShadowMapResolution = 2048;
     rhi::TextureHandle ShadowArrayTexture{};
     u32 ShadowArrayBindless = rhi::Device::InvalidBindlessIndex;
@@ -519,6 +528,8 @@ struct FrameState {
     std::vector<TransparentDrawItem> SeeThroughDraws{};
     std::vector<SelectedOutlineDrawItem> SelectedDraws{};
     u32 ToonInstanceCount{0};
+    u32 ShadowCharacterCount{0};
+    std::unordered_map<u64, u32> ShadowCharacterIds;
     u32 OutlineInstanceCount{0};
     u32 HairStencilInstanceCount{0};
     bool RunDepthPrepass{false};
@@ -562,6 +573,8 @@ struct FrameState {
     RenderGraphTextureHandle RenderGraphVelocity{};
     RenderGraphTextureHandle RenderGraphShadowArray{};
     RenderGraphTextureHandle RenderGraphLocalShadowAtlas{};
+    std::array<RenderGraphTextureHandle, MaxShadowCascades> RenderGraphCascadeCasterMaps{};
+    RenderGraphTextureHandle RenderGraphLocalCasterMap{};
     RenderGraphTextureHandle RenderGraphLdrTemporary{};
     RenderGraphTextureHandle RenderGraphSelectionMask{};
     RenderGraphTextureHandle RenderGraphParticleReactive{};

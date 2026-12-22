@@ -28,9 +28,7 @@ void RegisterPlayerSystems(gameplay::GameSystemRegistrar& Systems) {
 
     Systems.AddInState(
         HorrorState::Playing,
-        {.Name = "horror_sample.apply_player_character_input",
-         .Stage = world::SystemStage::Input,
-         .After = {"horror_sample.spawn_player"}},
+        {.Name = "horror_sample.apply_player_character_input", .Stage = world::SystemStage::Input},
         gameplay::ApplyPlayerCharacterInput
     );
 }

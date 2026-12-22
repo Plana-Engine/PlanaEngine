@@ -1,13 +1,5 @@
 import PbrCommon;
 
-struct ReflectionProbeCapturePushConstants {
-    float4x4 FaceViewProj;
-    uint Mode;
-    uint FaceIndex;
-    uint SourceBindless;
-    uint TargetDimension;
-};
-
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 [[vk::binding(2, 0)]] SamplerCube BindlessCubemaps[];
 

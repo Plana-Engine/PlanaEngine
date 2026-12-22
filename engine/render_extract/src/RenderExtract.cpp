@@ -876,6 +876,7 @@ void AppendSkinnedMeshObjects(
         Object.BoundsRadiusOverride = RagdollBoundsOverride;
         Object.LodBias = Context.RenderParams.MeshLodDistanceScale;
         Object.ForcedLodLevel = RenderParams.ForceMeshLod;
+        Object.CharacterEntityId = PoseOwner.Pack64();
         Object.HasFaceFrame = HasFaceFrame;
         Object.FaceCenterWorld = FaceCenterWorld;
         Object.FaceForward = FaceForward;
@@ -1119,7 +1120,10 @@ core::Result<void> AddRenderExtractSystems(world::SystemScheduler& Systems) {
         return Added;
     }
     if (core::Result<void> Added = Systems.AddSystem(
-            world::MakeSystem({.Name = "render_extract.view", .Stage = world::SystemStage::Extract}, &ResolveFrameView)
+            world::MakeSystem(
+                {.Name = "render_extract.view", .Stage = world::SystemStage::Extract, .Before = {"physics.debug_draw"}},
+                &ResolveFrameView
+            )
         );
         !Added) {
         return Added;

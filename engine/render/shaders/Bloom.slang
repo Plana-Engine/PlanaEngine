@@ -1,16 +1,4 @@
-struct BloomPushConstants {
-    uint SourceTextureBindless;
-    uint AddTextureBindless;
-    uint ExposureBufferBindless;
-    uint Mode;
-    float2 SourceTexelSize;
-    float Threshold;
-    float SoftKnee;
-    float Scatter;
-    float Reserved0;
-    float Reserved1;
-    float Reserved2;
-};
+import GpuTypes;
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 [[vk::binding(1, 0)]] StructuredBuffer<float> ExposureBuffers[];

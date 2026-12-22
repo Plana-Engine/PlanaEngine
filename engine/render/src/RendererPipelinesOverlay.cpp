@@ -32,7 +32,7 @@ namespace {
         .DepthCompare = rhi::CompareOp::LessOrEqual,
         .Cull = rhi::CullMode::None,
         .Topology = rhi::PrimitiveTopology::LineList,
-        .PushConstantBytes = sizeof(GpuLinePushConstants),
+        .PushConstantBytes = sizeof(LinePushConstants),
         .DebugName = std::string(Name),
     };
 }

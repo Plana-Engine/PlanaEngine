@@ -1,6 +1,4 @@
-struct LinePushConstants {
-    float4x4 CameraRelativeViewProj;
-};
+import GpuTypes;
 
 [[vk::push_constant]] ConstantBuffer<LinePushConstants> Push;
 

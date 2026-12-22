@@ -23,6 +23,94 @@
       }
     },
     {
+      "name": "indent",
+      "components": {
+        "ChildOf": {
+          "parent": "row"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "width": "0px"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.indent",
+              "to": "Node.width"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "expand",
+      "components": {
+        "Button": {
+          "style": "editor_item"
+        },
+        "ChildOf": {
+          "parent": "row"
+        },
+        "Node": {
+          "align_items": "Center",
+          "flex_shrink_factor": 0,
+          "justify_content": "Center",
+          "width": "18px"
+        },
+        "Panel": {
+          "style": "row"
+        },
+        "UiAction": {
+          "name": "editor.toggle_children"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.has_children",
+              "to": "Visibility.value"
+            }
+          ]
+        },
+        "Visibility": {
+          "value": "Hidden"
+        }
+      }
+    },
+    {
+      "name": "expand_icon_box",
+      "components": {
+        "ChildOf": {
+          "parent": "expand"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        }
+      }
+    },
+    {
+      "name": "expand_icon",
+      "components": {
+        "ChildOf": {
+          "parent": "expand_icon_box"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.icon.closed",
+          "style": "editor_icon_muted"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.arrow",
+              "to": "Text.key"
+            }
+          ]
+        }
+      }
+    },
+    {
       "name": "button",
       "components": {
         "Button": {
@@ -35,7 +123,7 @@
           "align_items": "Center",
           "flex_direction": "Row",
           "flex_grow_factor": 1,
-          "padding_left": "6px"
+          "padding_left": "2px"
         },
         "Panel": {
           "style": "row"
@@ -69,6 +157,14 @@
         "Text": {
           "key": "editor.icon.entity",
           "style": "editor_icon_muted"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.kind_icon",
+              "to": "Text.key"
+            }
+          ]
         }
       }
     },

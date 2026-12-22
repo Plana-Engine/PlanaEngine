@@ -43,14 +43,18 @@ struct EditorMenuItem {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-// One row of the Outliner: the entity's name, the row's panel style (selected or not) and the string key of its eye
-// icon (shown or hidden).
+// One row of the Outliner: the entity's name, set in by Indent ("14px") under its parent, the arrow that shows or hides
+// the entities under it, and string keys of the icon for its kind and of its eye (shown or hidden).
 struct EditorEntityItem {
     // The click target and the label travel together when rows move.
     world::EntityRef Target;
     std::string Name;
     std::string Text;
     std::string Style = "row";
+    std::string Indent = "0px";
+    bool HasChildren = false;
+    std::string Arrow = "editor.icon.closed";
+    std::string KindIcon = "editor.icon.entity";
     std::string VisibilityIcon = "editor.icon.eye";
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
@@ -298,6 +302,7 @@ public:
     void ScrollToEnd(std::string_view Name);
     // Scrolls the node named Name as little as needed to show Top to Bottom of its content, in display pixels.
     void ScrollIntoView(std::string_view Name, f32 TopPixels, f32 BottomPixels);
+    void ScrollToStart(std::string_view Name);
     // The menu row's label as shown.
     [[nodiscard]] std::string DescribeMenuItem(const EditorMenuItem& Item) const;
     // Where the pointer was in the last input, in display pixels; nothing while the game holds the mouse.

@@ -1,6 +1,5 @@
 #include <algorithm>
 #include <array>
-#include <charconv>
 #include <chrono>
 #include <filesystem>
 #include <format>
@@ -22,10 +21,9 @@
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
-#include "plana/platform/ChildProcess.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/FileUtility.h"
-#include "plana/platform/Process.h"
+#include "plana/runtime/AssetCooking.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/SceneSerializer.h"
 #include "plana/world/World.h"
@@ -41,7 +39,6 @@ constexpr std::array<std::string_view, 3> SoundExtensions = {".wav", ".mp3", ".f
 constexpr std::array<std::string_view, 1> ModelFolders = {"models"};
 constexpr std::array<std::string_view, 3> ImageFolders = {"materials", "ui", "particles"};
 constexpr std::array<std::string_view, 2> SoundFolders = {"audio", "music"};
-constexpr std::chrono::minutes CookTimeLimit{10};
 
 [[nodiscard]] bool IsNameCharacter(char Character) noexcept {
     return (Character >= 'a' && Character <= 'z') || (Character >= '0' && Character <= '9') || Character == '_' ||
@@ -103,81 +100,30 @@ constexpr std::chrono::minutes CookTimeLimit{10};
     return std::string(Slash == std::string_view::npos ? Path : Path.substr(Slash + 1u));
 }
 
-[[nodiscard]] std::string DecodeUri(std::string_view Uri) {
-    std::string Decoded;
-    for (usize Index = 0; Index < Uri.size(); ++Index) {
-        u8 Byte = 0;
-        if (Uri[Index] == '%' && Index + 2u < Uri.size()) {
-            const char* const Digits = Uri.data() + Index + 1u;
-            const std::from_chars_result Read = std::from_chars(Digits, Digits + 2, Byte, 16);
-            if (Read.ec == std::errc{} && Read.ptr == Digits + 2) {
-                Decoded.push_back(static_cast<char>(Byte));
-                Index += 2u;
-                continue;
-            }
-        }
-        Decoded.push_back(Uri[Index]);
+// The files a .gltf needs beside it.
+[[nodiscard]] core::Result<std::vector<std::string>> ListGltfCompanions(const std::filesystem::path& Source) {
+    core::Result<std::vector<std::string>> Files = runtime::ListGltfFiles(Source);
+    if (!Files) {
+        return Files;
     }
-    return Decoded;
-}
-
-[[nodiscard]] core::Result<std::vector<std::string>> ListGltfCompanions(
-    const platform::VirtualFileSystem& Vfs,
-    const std::filesystem::path& Source
-) {
-    core::Result<std::string> Text = Vfs.ReadText(platform::PathToUtf8(Source));
-    if (!Text) {
-        return core::Fail(std::move(Text).error());
-    }
-    std::string ParseError;
-    const std::optional<core::Json> Parsed = core::Json::Parse(*Text, &ParseError);
-    if (!Parsed.has_value() || !Parsed->IsObject()) {
-        return core::Fail(core::ErrorCode::InvalidData, std::format("the .gltf is not JSON: {}", ParseError));
-    }
-    std::vector<std::string> Companions;
-    for (const std::string_view List : {std::string_view("buffers"), std::string_view("images")}) {
-        const core::Json* const Items = Parsed->Find(List);
-        if (Items == nullptr || !Items->IsArray()) {
-            continue;
-        }
-        for (const core::Json& Item : Items->Elements()) {
-            const core::Json* const Uri = Item.Find("uri");
-            const std::string* const UriText = Uri != nullptr ? Uri->AsString() : nullptr;
-            if (UriText == nullptr || UriText->starts_with("data:")) {
-                continue;
-            }
-            const std::string Relative = DecodeUri(*UriText);
-            const std::filesystem::path RelativePath = platform::Utf8ToPath(Relative);
-            const bool LeavesFolder = std::ranges::any_of(RelativePath, [](const std::filesystem::path& Part) {
-                return Part == "..";
-            });
-            if (RelativePath.is_absolute() || RelativePath.has_root_name() || LeavesFolder ||
-                Relative.find("://") != std::string::npos) {
-                return core::Fail(
-                    core::ErrorCode::Unsupported,
-                    std::format(
-                        "the .gltf names '{}' outside its own folder; export it as .glb (one file) or keep its files "
-                        "beside or below it",
-                        *UriText
-                    )
-                );
-            }
-            if (std::ranges::find(Companions, Relative) == Companions.end()) {
-                Companions.push_back(Relative);
-            }
+    for (const std::string& File : *Files) {
+        const std::filesystem::path RelativePath = platform::Utf8ToPath(File);
+        const bool LeavesFolder = std::ranges::any_of(RelativePath, [](const std::filesystem::path& Part) {
+            return Part == "..";
+        });
+        if (RelativePath.is_absolute() || RelativePath.has_root_name() || LeavesFolder ||
+            File.find("://") != std::string::npos) {
+            return core::Fail(
+                core::ErrorCode::Unsupported,
+                std::format(
+                    "the .gltf names '{}' outside its own folder; export it as .glb (one file) or keep its files "
+                    "beside or below it",
+                    File
+                )
+            );
         }
     }
-    return Companions;
-}
-
-[[nodiscard]] std::filesystem::path FindCooker() {
-#if defined(_WIN32)
-    constexpr std::string_view CookerFileName = "plana_cooker.exe";
-#else
-    constexpr std::string_view CookerFileName = "plana_cooker";
-#endif
-    return platform::Utf8ToPath(platform::GetCurrentExecutablePath()).parent_path() /
-        platform::Utf8ToPath(CookerFileName);
+    return Files;
 }
 
 [[nodiscard]] core::Result<core::Json> RunCooker(
@@ -185,63 +131,16 @@ constexpr std::chrono::minutes CookTimeLimit{10};
     const std::filesystem::path& CookedDirectory,
     std::string_view Key
 ) {
-    const std::filesystem::path Cooker = FindCooker();
-    std::error_code Error;
-    if (!std::filesystem::is_regular_file(Cooker, Error)) {
-        return core::Fail(
-            core::ErrorCode::NotFound,
-            std::format(
-                "plana_cooker is not beside this program ({}); build it (PLANA_BUILD_COOKER) to import models and "
-                "images",
-                platform::PathToUtf8(Cooker)
-            )
-        );
+    core::Result<runtime::CookProcess> Cook = runtime::CookProcess::Start(Source, CookedDirectory, Key);
+    if (!Cook) {
+        return core::Fail(std::move(Cook).error());
     }
-    platform::ChildProcess Process;
-    const platform::ProcessLaunchRequest Launch{
-        .ExecutablePath = platform::PathToUtf8(Cooker),
-        .Arguments = {
-            "--input",
-            platform::PathToUtf8(Source),
-            "--output",
-            platform::PathToUtf8(CookedDirectory),
-            "--prefix",
-            std::string(Key),
-            "--json",
-        },
-    };
-    if (core::Result<void> Started = Process.Start(Launch, {}); !Started) {
-        return core::Fail(std::move(Started).error().WithContext("plana_cooker did not start"));
-    }
-    Process.CloseInput();
-    const auto Deadline = std::chrono::steady_clock::now() + CookTimeLimit;
-    std::optional<i32> ExitCode = Process.GetExitCode();
-    while (!ExitCode.has_value()) {
-        if (std::chrono::steady_clock::now() > Deadline) {
-            Process.Terminate();
-            return core::Fail(core::ErrorCode::IoFailed, "plana_cooker took over 10 minutes and was stopped");
-        }
+    std::optional<core::Result<core::Json>> Report = Cook->TryGetReport();
+    while (!Report.has_value()) {
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
-        ExitCode = Process.GetExitCode();
+        Report = Cook->TryGetReport();
     }
-    std::string Output;
-    for (const std::string& Line : Process.TakeOutputLines()) {
-        Output += Line;
-        Output += '\n';
-    }
-    const std::vector<std::string> ErrorLines = Process.TakeErrorLines();
-    if (*ExitCode != 0) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            std::format(
-                "plana_cooker could not cook it (exit code {}): {}",
-                *ExitCode,
-                ErrorLines.empty() ? std::string("no error output") : ErrorLines.back()
-            )
-        );
-    }
-    std::optional<core::Json> Report = core::Json::Parse(Output);
-    return Report.has_value() ? *std::move(Report) : core::Json::MakeObject();
+    return *std::move(Report);
 }
 
 [[nodiscard]] core::Json MakeModelPrefab(std::string_view Name, std::string_view Key, bool Skinned, bool Vrm) {
@@ -390,8 +289,6 @@ const core::TypeDescriptor& AssetImportParams::DescribeType() {
 
 namespace {
 
-constexpr std::string_view CookedManifestPath = "game://cooked/asset_manifest.json";
-
 struct AssetImportJob {
     std::string SourcePath;
     std::string Extension;
@@ -432,11 +329,9 @@ core::Result<AssetImportJob> PlanAssetImport(platform::VirtualFileSystem& Vfs, c
     const bool SplitGltf = Job.Extension == ".gltf";
     const std::string AssetFile = SplitGltf ? std::format("{}/{}{}", Target, Job.Name, Job.Extension)
                                             : std::format("{}{}", Target, Job.Extension);
-    Job.Key = Job.Kind == AssetImportKind::Sound ? AssetFile
-        : SplitGltf                              ? std::format("{}/{}", Target, Job.Name)
-                                                 : Target;
+    Job.Key = runtime::FindGameCookKey(std::string_view(AssetFile).substr(GamePrefix.size())).value_or(Target);
     Job.AssetPhysical = Vfs.ResolveMountedWritePath(AssetFile);
-    Job.CookedManifest = Vfs.ResolveMountedWritePath(CookedManifestPath);
+    Job.CookedManifest = Vfs.ResolveMountedWritePath(runtime::GameAssetManifestPath);
     if (Job.AssetPhysical.empty() || Job.CookedManifest.empty()) {
         return core::Fail(
             core::ErrorCode::Refused,
@@ -447,7 +342,7 @@ core::Result<AssetImportJob> PlanAssetImport(platform::VirtualFileSystem& Vfs, c
 
     Job.Copies.emplace_back(Source, platform::Utf8ToPath(Job.AssetPhysical));
     if (SplitGltf) {
-        core::Result<std::vector<std::string>> Companions = ListGltfCompanions(Vfs, Source);
+        core::Result<std::vector<std::string>> Companions = ListGltfCompanions(Source);
         if (!Companions) {
             return core::Fail(std::move(Companions).error());
         }
@@ -570,7 +465,7 @@ core::Result<core::Json> EditorCommandRegistry::HandleAssetImport(const AssetImp
         }
         Result["prefab"] = Job.PrefabPath;
     }
-    if (core::Result<void> Reloaded = TargetRuntime.GetAssetManager().ReloadManifest(CookedManifestPath); !Reloaded) {
+    if (core::Result<void> Reloaded = TargetRuntime.LoadAssetManifest(runtime::GameAssetManifestPath); !Reloaded) {
         return core::Fail(std::move(Reloaded).error().WithContext("the cooked asset does not load"));
     }
     Written.Keep();

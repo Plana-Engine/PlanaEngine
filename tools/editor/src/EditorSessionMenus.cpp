@@ -37,6 +37,13 @@ ShellMenuRow EditorSession::ImplState::CommandRow(const char* Label, ShortcutCom
 std::vector<ShellMenuRow> EditorSession::ImplState::ListFileRows() {
     return {
         ShellMenuRow{
+            .Item = EditorMenuItem{.Label = "editor.item.load_from_path"},
+            .Run =
+                [this] {
+                    OpenDialog(EditorDialog::LoadPath);
+                },
+        },
+        ShellMenuRow{
             .Item = EditorMenuItem{.Label = "editor.item.new_scene"},
             .Run =
                 [this] {
@@ -50,13 +57,6 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListFileRows() {
                         Selection.Clear();
                         InitialSelectionDone = false;
                     });
-                },
-        },
-        ShellMenuRow{
-            .Item = EditorMenuItem{.Label = "editor.item.load_from_path"},
-            .Run =
-                [this] {
-                    OpenDialog(EditorDialog::LoadPath);
                 },
         },
         CommandRow("editor.item.save_scene", ShortcutCommand::SaveScene, true),

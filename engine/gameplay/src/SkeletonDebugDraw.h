@@ -7,19 +7,19 @@
 #include "plana/world/DebugDrawBuffer.h"
 #include "plana/world/SystemWorld.h"
 
-namespace plana::anim {
+namespace plana::gameplay {
 
 using SkeletonDebugDrawWorld = world::SystemWorld<
     world::Reads<
         world::DebugDrawParams,
         world::GlobalTransformComponent,
         world::GlobalVisibilityComponent,
-        SkinnedMeshComponent,
-        SkinnedMeshRuntimeComponent,
-        LeaderPoseComponent,
-        FootPlacementRuntimeComponent>,
+        anim::SkinnedMeshComponent,
+        anim::SkinnedMeshRuntimeComponent,
+        anim::LeaderPoseComponent,
+        anim::FootPlacementRuntimeComponent>,
     world::Writes<world::DebugDrawBuffer, asset::AssetManager>>;
 
 void EmitSkeletonDebugDraw(SkeletonDebugDrawWorld& ActiveWorld);
 
-}  // namespace plana::anim
+}  // namespace plana::gameplay

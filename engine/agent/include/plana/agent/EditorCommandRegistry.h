@@ -166,6 +166,9 @@ public:
 
     [[nodiscard]] core::Json Inspect() const;
 
+    // The newest warnings and errors logged after AfterSequence, as log_read gives them.
+    [[nodiscard]] core::Json ReadNewProblems(u64 AfterSequence);
+
     [[nodiscard]] bool IsQuitRequested() const noexcept {
         return QuitRequested;
     }

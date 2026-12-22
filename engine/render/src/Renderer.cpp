@@ -145,6 +145,8 @@ void Renderer::Shutdown() {
     Impl->LookTextures.UploadedLutRevision = 0;
     Impl->LookTextures.UploadedLutSize = 0;
     Impl->Shadows.ShadowArrayTexture = {};
+    Impl->Shadows.CascadeCasterMaps = {};
+    Impl->Shadows.LocalCasterMap = {};
     Impl->Ibl.SkyCubeTexture = {};
     Impl->Ibl.IrradianceCubeTexture = {};
     Impl->Ibl.PrefilteredCubeTexture = {};
@@ -305,6 +307,12 @@ std::optional<UiImageTextureInfo> Renderer::ResolveUiImage(std::string_view Cook
         Found = Impl->Overlay.UiImages.emplace(std::string(CookedTextureKey), OverlayState::UiImage{}).first;
     }
     OverlayState::UiImage& Entry = Found->second;
+    if (Entry.Lease.IsValid() && Impl->Assets->GetTextureState(Entry.Lease.Get()) == asset::AssetLoadState::Unloaded) {
+        if (Entry.Info.has_value()) {
+            DestroyUiTexture(Entry.Info->BindlessTextureIndex);
+        }
+        Entry = OverlayState::UiImage{};
+    }
     if (Entry.Info.has_value() || Entry.Failed) {
         return Entry.Info;
     }
