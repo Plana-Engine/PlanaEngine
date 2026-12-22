@@ -6,6 +6,7 @@
 #include <format>
 #include <fstream>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -118,7 +119,8 @@ void StepFrames(
         SimWorld.SyncTransforms();
         render_extract::StepWorldParticles(SimWorld, Simulation);
         SimWorld.ApplyCommands();
-        particles::ParticleSimulation::AdvanceFrame(Instances(SimWorld), FrameDeltaSec);
+        particles::ParticleInstances& Playing = Instances(SimWorld);
+        particles::ParticleSimulation::AdvanceFrame(Playing, FrameDeltaSec, Playing.Frame + 1u);
     }
 }
 
@@ -712,6 +714,65 @@ TEST_CASE("Particles: pauses, reloads and destroyed effect entities", "[render][
     CHECK(Instances(SimWorld).EntityInstances.empty());
 }
 
+TEST_CASE("Particles: a frame keeps every step taken for it", "[render][particles][world]") {
+    world::World SimWorld;
+    SimWorld.SetResource(particles::ParticleInstances{});
+    particles::ParticleSimulation Simulation;
+    LoadEffect(
+        Simulation,
+        OneEmitterEffect(
+            {{"rate_per_sec", 120.0}},
+            core::Json::MakeArray({core::Json{{"type", "Lifetime"}, {"sec", 0.5}}})
+        )
+    );
+    (void)AddEffectEntity(SimWorld);
+    StepFrames(Simulation, SimWorld, 1);
+    particles::ParticleInstances& Playing = Instances(SimWorld);
+    const u64 Frame = Playing.Frame + 1u;
+    for (i32 Tick = 0; Tick < 3; ++Tick) {
+        particles::ParticleSimulation::AdvanceFrame(Playing, TickSec, Frame);
+    }
+    REQUIRE(Playing.FrameSteps.size() == 3u);
+    std::set<u32> Seeds;
+    for (const particles::ParticleStep& Step : Playing.FrameSteps) {
+        CHECK(Step.DeltaSec == TickSec);
+        REQUIRE(Step.Spawns.size() == 1u);
+        CHECK(Step.Spawns[0].Count == 2u);
+        Seeds.insert(Step.Spawns[0].Seed);
+    }
+    CHECK(Seeds.size() == 3u);
+
+    particles::ParticleSimulation::AdvanceFrame(Playing, TickSec, Frame + 1u);
+    CHECK(Playing.FrameSteps.size() == 1u);
+}
+
+TEST_CASE(
+    "Particles: instances put back from a snapshot leave the drawn particles behind",
+    "[render][particles][world]"
+) {
+    world::World SimWorld;
+    SimWorld.SetResource(particles::ParticleInstances{});
+    particles::ParticleSimulation Simulation;
+    LoadEffect(
+        Simulation,
+        OneEmitterEffect(
+            {{"rate_per_sec", 120.0}},
+            core::Json::MakeArray({core::Json{{"type", "Lifetime"}, {"sec", 0.5}}})
+        )
+    );
+    (void)AddEffectEntity(SimWorld);
+    StepFrames(Simulation, SimWorld, 3);
+    particles::ParticleInstances& Playing = Instances(SimWorld);
+    CHECK(Playing.GetLongestLifetimeSec() == 0.5f);
+    const particles::ParticleEmitterState Before = Playing.EntityInstances.begin()->second.States[0];
+    Simulation.DropDrawnParticles(Playing);
+    const particles::ParticleEmitterState& After = Playing.EntityInstances.begin()->second.States[0];
+    CHECK(After.RenderKey != Before.RenderKey);
+    CHECK(After.SpawnedTotal == Before.SpawnedTotal);
+    CHECK(After.SpawnCarry == Before.SpawnCarry);
+    CHECK(Playing.FrameSteps.empty());
+}
+
 TEST_CASE("Particles: an effect played again spawns the same particles", "[render][particles][world]") {
     world::World SimWorld;
     SimWorld.SetResource(particles::ParticleInstances{});
@@ -1143,7 +1204,6 @@ namespace {
     render::RenderParticleEmitter Sprite{};
     Sprite.Key = Key;
     Sprite.MaxParticles = 1u;
-    Sprite.SpawnCount = 1u;
     Sprite.Origin = core::WorldPosition64{0.0, 0.0, -3.0};
     Sprite.LifetimeSec = core::Vec2{1000.0f, 1000.0f};
     Sprite.SizeM = core::Vec2{0.8f, 0.8f};
@@ -1153,11 +1213,27 @@ namespace {
     return Sprite;
 }
 
+[[nodiscard]] render::RenderParticleStep StepSpawning(
+    const std::vector<render::RenderParticleEmitter>& Emitters,
+    u32 Count,
+    core::Vec3 Axis = core::Axis::Forward,
+    u32 Seed = 0u
+) {
+    render::RenderParticleStep Step{.DeltaSec = TickSec};
+    for (const render::RenderParticleEmitter& Emitter : Emitters) {
+        Step.Spawns.push_back(
+            {.EmitterKey = Emitter.Key, .Count = Count, .Seed = Seed, .Origin = Emitter.Origin, .Axis = Axis}
+        );
+    }
+    return Step;
+}
+
 [[nodiscard]] render::ImageRgba8 RenderSprites(
     render::Renderer& TargetRenderer,
     std::vector<render::RenderParticleEmitter> Emitters,
     std::vector<render::RenderLocalLight> Lights = {},
-    const render::RenderVolumetricSettings& Volumetrics = {}
+    const render::RenderVolumetricSettings& Volumetrics = {},
+    core::Vec3 Axis = core::Axis::Forward
 ) {
     render::RenderScene Scene{};
     Scene.Camera.WorldOrigin = core::WorldPosition64{0.0, 0.0, 0.0};
@@ -1168,12 +1244,12 @@ namespace {
     Scene.PostProcess.Bloom.Enabled = false;
     Scene.Environment.SunIntensity = 0.0f;
     Scene.Environment.IblIntensity = 0.3f;
+    Scene.ParticleSteps = {StepSpawning(Emitters, 1u, Axis)};
     Scene.ParticleEmitters = std::move(Emitters);
     Scene.LocalLights = std::move(Lights);
     Scene.Volumetrics = Volumetrics;
-    Scene.ParticleDeltaSec = 1.0f / 60.0f;
     for (u64 Serial = 1; Serial <= 2; ++Serial) {
-        Scene.ParticleFrameSerial = Serial;
+        Scene.ParticleFrame = Serial;
         TargetRenderer.SetRenderScene(Scene);
         REQUIRE(TargetRenderer.RenderFrame(true));
     }
@@ -1236,14 +1312,14 @@ TEST_CASE(
 
     render::RenderParticleEmitter Fast = TestSprite(3u);
     Fast.Origin = core::WorldPosition64{-0.5, 0.0, -3.0};
-    Fast.Axis = core::Vec3{1.0f, 0.0f, 0.0f};
+    const core::Vec3 Sideways{1.0f, 0.0f, 0.0f};
     Fast.SpeedMps = core::Vec2{2.0f, 2.0f};
     Fast.SizeM = core::Vec2{0.2f, 0.2f};
     Fast.EmissiveScale = 4.0f;
-    const render::ImageRgba8 Round2 = RenderSprites(TargetRenderer, {Fast});
+    const render::ImageRgba8 Round2 = RenderSprites(TargetRenderer, {Fast}, {}, {}, Sideways);
     Fast.Key = 4u;
     Fast.VelocityStretchSec = 0.4f;
-    const render::ImageRgba8 Stretched = RenderSprites(TargetRenderer, {Fast});
+    const render::ImageRgba8 Stretched = RenderSprites(TargetRenderer, {Fast}, {}, {}, Sideways);
     (void)test::SaveTestImage("particles_stretch_without", Round2);
     (void)test::SaveTestImage("particles_stretch_with", Stretched);
     const render::ImageRgba8 Empty = RenderSprites(TargetRenderer, {});
@@ -1260,7 +1336,8 @@ namespace {
     render::RenderParticleEmitter Emitter,
     i32 Frames,
     core::Vec3 From,
-    core::Vec3 To
+    core::Vec3 To,
+    u32 SpawnCount = 1u
 ) {
     render::RenderScene Scene{};
     Scene.Camera.WorldOrigin = core::WorldPosition64{0.0, 0.0, 0.0};
@@ -1271,13 +1348,13 @@ namespace {
     Scene.PostProcess.Bloom.Enabled = false;
     Scene.Environment.SunIntensity = 0.0f;
     Scene.Environment.IblIntensity = 0.3f;
-    Scene.ParticleDeltaSec = 1.0f / 60.0f;
     for (i32 Frame = 0; Frame < Frames; ++Frame) {
         const f32 Along = static_cast<f32>(Frame) / static_cast<f32>(std::max(Frames - 1, 1));
         const core::Vec3 Position = glm::mix(From, To, Along);
         Emitter.Origin = core::WorldPosition64{Position.x, Position.y, Position.z};
         Scene.ParticleEmitters = {Emitter};
-        Scene.ParticleFrameSerial = static_cast<u64>(Frame) + 1u;
+        Scene.ParticleSteps = {StepSpawning({Emitter}, SpawnCount)};
+        Scene.ParticleFrame = static_cast<u64>(Frame) + 1u;
         TargetRenderer.SetRenderScene(Scene);
         REQUIRE(TargetRenderer.RenderFrame(true));
     }
@@ -1314,10 +1391,8 @@ TEST_CASE("Particles: a ribbon joins a moving emitter's particles into one strip
     Emitter.Ribbon = true;
     const render::ImageRgba8 Strip = RenderMovingEmitter(TargetRenderer, Emitter, 8, From, To);
     Emitter.Key = 22u;
-    Emitter.SpawnCount = 4u;
-    const render::ImageRgba8 Spread = RenderMovingEmitter(TargetRenderer, Emitter, 8, From, To);
+    const render::ImageRgba8 Spread = RenderMovingEmitter(TargetRenderer, Emitter, 8, From, To, 4u);
     Emitter.Key = 23u;
-    Emitter.SpawnCount = 1u;
     Emitter.TexturePath = "engine://particles/textures/spark_streak";
     const render::ImageRgba8 Textured = RenderMovingEmitter(TargetRenderer, Emitter, 8, From, To);
     const render::ImageRgba8 Empty = RenderSprites(TargetRenderer, {});
@@ -1358,12 +1433,13 @@ namespace {
     Floor.Scale = core::Vec3{8.0f, 0.2f, 8.0f};
     Floor.TintColor = core::Vec4{0.7f, 0.7f, 0.72f, 1.0f};
     Scene.Objects.push_back(Floor);
-    Scene.ParticleDeltaSec = 1.0f / 60.0f;
     for (i32 Frame = 0; Frame < Frames; ++Frame) {
-        render::RenderParticleEmitter Emitter = Debris;
-        Emitter.SpawnCount = Frame == 0 ? Debris.SpawnCount : 0u;
-        Scene.ParticleEmitters = {Emitter};
-        Scene.ParticleFrameSerial = static_cast<u64>(Frame) + 1u;
+        Scene.ParticleEmitters = {Debris};
+        Scene.ParticleSteps = {
+            Frame == 0 ? StepSpawning({Debris}, 24u, core::Vec3{0.0f, 1.0f, 0.0f}, 7u)
+                       : render::RenderParticleStep{.DeltaSec = TickSec}
+        };
+        Scene.ParticleFrame = static_cast<u64>(Frame) + 1u;
         TargetRenderer.SetRenderScene(Scene);
         REQUIRE(TargetRenderer.RenderFrame(true));
     }
@@ -1406,10 +1482,7 @@ TEST_CASE("Particles: mesh particles draw as lit mesh instances and vanish when 
     render::RenderParticleEmitter Debris{};
     Debris.Key = 40u;
     Debris.MaxParticles = 32u;
-    Debris.SpawnCount = 24u;
-    Debris.SpawnSeed = 7u;
     Debris.Origin = core::WorldPosition64{0.0, -0.5, -3.0};
-    Debris.Axis = core::Vec3{0.0f, 1.0f, 0.0f};
     Debris.ConeHalfAngleRadians = 0.6f;
     Debris.SpeedMps = core::Vec2{2.0f, 3.5f};
     Debris.LifetimeSec = core::Vec2{3.0f, 3.0f};
@@ -1489,8 +1562,9 @@ TEST_CASE("Particles: sort priority orders emitters; fog in front dims them", "[
     CHECK(Validation.ErrorCount == 0u);
 }
 
-TEST_CASE("Particles: the particle showcase scene draws every effect", "[render][particles][gpu]") {
-    const test::ScopedConsoleSilence ConsoleSilence;
+namespace {
+
+[[nodiscard]] runtime::RuntimeConfig ParticleShowcaseConfig() {
     runtime::RuntimeConfig Config{};
     Config.InstanceName = "plana-particle-showcase";
     Config.Mode = runtime::RuntimeMode::Headless;
@@ -1503,8 +1577,15 @@ TEST_CASE("Particles: the particle showcase scene draws every effect", "[render]
     Config.DeterministicClock = true;
     Config.WorkerThreads = 2;
     Config.EnableHotReload = false;
+    return Config;
+}
+
+}  // namespace
+
+TEST_CASE("Particles: the particle showcase scene draws every effect", "[render][particles][gpu]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
     runtime::Runtime Engine;
-    if (!Engine.Initialize(Config)) {
+    if (!Engine.Initialize(ParticleShowcaseConfig())) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping particle showcase test");
     }
     for (i32 Frame = 0; Frame < 120; ++Frame) {
@@ -1521,6 +1602,80 @@ TEST_CASE("Particles: the particle showcase scene draws every effect", "[render]
         CHECK(test::ValueOf(Instance["live_particles"].AsU64()) > 0u);
     }
     CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
+}
+
+TEST_CASE("Particles: a rewind shows the particles the first play showed", "[render][particles][rewind][gpu][slow]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(ParticleShowcaseConfig())) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping particle rewind test");
+    }
+    constexpr u64 ShownTicks = 90;
+    REQUIRE(Engine.StepFrames(ShownTicks) == ShownTicks);
+    render::ImageRgba8 First{};
+    REQUIRE(Engine.RenderAndCaptureSettled(First));
+    REQUIRE(Engine.StepFrames(30) == 30u);
+    render::ImageRgba8 Later{};
+    REQUIRE(Engine.RenderAndCaptureSettled(Later));
+
+    REQUIRE(Engine.RewindTo(static_cast<f64>(ShownTicks) * Engine.GetConfig().GetFixedTimestepSec()));
+    while (Engine.GetRewindTimeline().Seeking) {
+        REQUIRE(Engine.StepFrame());
+    }
+    render::ImageRgba8 Rewound{};
+    REQUIRE(Engine.RenderAndCaptureSettled(Rewound));
+    (void)test::SaveTestImage("particle_rewind_first", First);
+    (void)test::SaveTestImage("particle_rewind_rewound", Rewound);
+    const f64 RewoundDifference = test::MeanAbsoluteDifference(First, Rewound);
+    const f64 LaterDifference = test::MeanAbsoluteDifference(First, Later);
+    INFO("first look vs after the rewind " << RewoundDifference << ", vs 30 ticks later " << LaterDifference);
+    CHECK(RewoundDifference < 2e-4);
+    CHECK(LaterDifference > 2e-3);
+    CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
+}
+
+TEST_CASE(
+    "Particles: a rewind from a keyframe spawns what the first play spawned",
+    "[render][particles][rewind][slow]"
+) {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    runtime::Runtime Engine;
+    runtime::RuntimeConfig Config = ParticleShowcaseConfig();
+    Config.Graphics = runtime::GraphicsMode::Disabled;
+    REQUIRE(Engine.Initialize(Config));
+    constexpr u64 ShownTicks = 600;
+    constexpr f64 LongestLifetimeSec = 7.0;
+    const f64 ShownSec = static_cast<f64>(ShownTicks) * Engine.GetConfig().GetFixedTimestepSec();
+    REQUIRE(Engine.StepFrames(ShownTicks) == ShownTicks);
+    const core::Json First = Engine.Inspect()["particles"]["instances"];
+    REQUIRE(First.Size() == 16u);
+    REQUIRE(Engine.StepFrames(30) == 30u);
+
+    const core::Result<core::Json> Started = Engine.RewindTo(ShownSec);
+    REQUIRE(Started);
+    const f64 FromSec = test::ValueOf((*Started)["from_keyframe_sec"].AsF64());
+    CHECK(FromSec > 0.0);
+    CHECK(FromSec <= ShownSec - LongestLifetimeSec);
+    while (Engine.GetRewindTimeline().Seeking) {
+        REQUIRE(Engine.StepFrame());
+    }
+    CHECK(Engine.Inspect()["particles"]["instances"] == First);
+}
+
+TEST_CASE("Particles: captures of one moment are the same image", "[render][particles][capture][gpu]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(ParticleShowcaseConfig())) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping repeated capture test");
+    }
+    REQUIRE(Engine.StepFrames(60) == 60u);
+    render::ImageRgba8 First{};
+    REQUIRE(Engine.RenderAndCaptureSettled(First));
+    for (i32 Repeat = 0; Repeat < 3; ++Repeat) {
+        render::ImageRgba8 Again{};
+        REQUIRE(Engine.RenderAndCaptureSettled(Again));
+        CHECK(test::MeanAbsoluteDifference(First, Again) < 1e-4);
+    }
 }
 
 namespace {

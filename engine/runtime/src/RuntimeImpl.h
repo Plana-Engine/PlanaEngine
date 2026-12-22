@@ -147,6 +147,7 @@ struct Runtime::Impl {
     u32 PendingSimulationSteps = 0;
     f64 PlaySpeed = 1.0;
     bool InRenderSync = false;
+    u64 CapturesTaken = 0;
 
     render_extract::RenderExtractConfig ExtractConfig;
     render_extract::RenderExtractor Extractor{render_extract::RenderExtractor::Sources{
@@ -188,6 +189,8 @@ struct Runtime::Impl {
         u32 SoundDraws = 0;
         std::vector<std::string> UiScreens;
         PendingUiScreens UiScreenChanges;
+        // Particles live on the GPU and are not saved, so a rewind to an earlier time than this would miss some.
+        f64 ParticlesGoneAtSec = 0.0;
     };
     using KeyframeList = std::vector<std::shared_ptr<const Keyframe>>;
 

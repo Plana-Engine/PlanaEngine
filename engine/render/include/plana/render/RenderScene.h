@@ -159,10 +159,7 @@ inline constexpr usize RenderParticleCurveMaxKeys = 8;
 struct RenderParticleEmitter {
     u64 Key = 0;
     u32 MaxParticles = 256;
-    u32 SpawnCount = 0;
-    u32 SpawnSeed = 0;
     core::WorldPosition64 Origin{0.0, 0.0, 0.0};
-    core::Vec3 Axis = core::Axis::Forward;
     f32 ConeHalfAngleRadians = 0.0f;
     f32 SpawnSphereRadiusM = 0.0f;
     core::Vec2 SpeedMps{0.0f, 0.0f};
@@ -210,6 +207,19 @@ struct RenderParticleEmitter {
     std::string MaterialPath;
 };
 
+struct RenderParticleSpawn {
+    u64 EmitterKey = 0;
+    u32 Count = 0;
+    u32 Seed = 0;
+    core::WorldPosition64 Origin{0.0, 0.0, 0.0};
+    core::Vec3 Axis = core::Axis::Forward;
+};
+
+struct RenderParticleStep {
+    f32 DeltaSec = 0.0f;
+    std::vector<RenderParticleSpawn> Spawns;
+};
+
 struct RenderReflectionProbe {
     u64 EntityId = 0;
     core::WorldPosition64 WorldPosition{0.0, 0.0, 0.0};
@@ -251,8 +261,8 @@ struct RenderScene {
     std::vector<RenderMorphWeight> MorphChannels;
     std::vector<DebugLineSegment> DebugLines;
     std::vector<RenderParticleEmitter> ParticleEmitters;
-    f32 ParticleDeltaSec = 0.0f;
-    u64 ParticleFrameSerial = 0;
+    std::vector<RenderParticleStep> ParticleSteps;
+    u64 ParticleFrame = 0;
     std::shared_ptr<const MaterialOverrideMap> MaterialOverrides;
 };
 

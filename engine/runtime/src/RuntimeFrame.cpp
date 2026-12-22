@@ -327,17 +327,23 @@ std::optional<Runtime::FixedTicksResult> Runtime::RunFixedTicks(
     RecordDroppedSimTime(StepResult.DroppedSec);
     u32 TicksRun = 0;
     f64 TickGameTimeSec = 0.0;
+    f64 LastTickSec = 0.0;
+    const bool CatchingUp = Replaying && IsReplayCatchingUp();
     for (u32 TickOffset = 0; TickOffset < TickCount; ++TickOffset) {
         PLANA_PROFILE_SCOPE("Runtime::FixedTick");
         const core::Timer TickTimer;
         if (Replaying && Self->SimulationPaused && Self->PendingSimulationSteps == 0) {
             break;
         }
+        if (CatchingUp && TicksRun > 0 && !RunUndrawnFrameUpdate(Context.FrameIndex, LastTickSec)) {
+            return std::nullopt;
+        }
         const std::optional<f64> TickDeltaSec = RunFixedTick(Context, Clock, Pace, TickOffset, Stages);
         if (!TickDeltaSec.has_value()) {
             return std::nullopt;
         }
         TickGameTimeSec += *TickDeltaSec;
+        LastTickSec = *TickDeltaSec;
         ++TicksRun;
         RecordTickDuration(TickTimer.ElapsedMs(), Clock.Timed);
     }
@@ -351,8 +357,25 @@ std::optional<Runtime::FixedTicksResult> Runtime::RunFixedTicks(
     }
     return FixedTicksResult{
         .InterpolationAlpha = Replaying ? 1.0 : ComputeInterpolationAlpha(StepResult.Alpha, Clock.Deterministic),
-        .GameDeltaSec = IsTimeHeld() ? TickGameTimeSec : Clock.FrameDeltaSec * Pace.FastForward * Pace.SlowMotion,
+        .GameDeltaSec = CatchingUp ? LastTickSec
+            : IsTimeHeld()         ? TickGameTimeSec
+                                   : Clock.FrameDeltaSec * Pace.FastForward * Pace.SlowMotion,
     };
+}
+
+// A replay that catches up draws one frame for many ticks. What moves per frame (particles) still takes every tick.
+bool Runtime::RunUndrawnFrameUpdate(u64 FrameIndex, f64 TickSec) {
+    Self->ActiveWorld.SetResource(
+        world::FrameTime{
+            .Frame = FrameIndex,
+            .DeltaSec = TickSec,
+            .GameDeltaSec = TickSec,
+            .LatestTick = Self->Stats.SimTicksExecuted,
+            .SceneStarted = Self->SceneStarted,
+        }
+    );
+    world::SystemContext SystemContext{.TargetWorld = &Self->ActiveWorld};
+    return RunSystemStage(world::SystemStage::FrameUpdate, SystemContext);
 }
 
 std::optional<f64> Runtime::RunFixedTick(

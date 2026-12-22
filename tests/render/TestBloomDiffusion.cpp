@@ -46,13 +46,13 @@ namespace {
         Lamp{.Position = core::Vec3{1.3f, 0.9f, -2.5f}, .Radiance = core::Vec3{6.0f, 18.0f, 30.0f}},
         Lamp{.Position = core::Vec3{1.3f, -0.8f, -2.5f}, .Radiance = core::Vec3{30.0f, 6.0f, 22.0f}},
     };
+    render::RenderParticleStep Step{};
     u64 Key = 0;
     for (const Lamp& Entry : Lamps) {
         const f32 Peak = std::max({Entry.Radiance.x, Entry.Radiance.y, Entry.Radiance.z});
         render::RenderParticleEmitter Sprite{};
         Sprite.Key = ++Key;
         Sprite.MaxParticles = 1u;
-        Sprite.SpawnCount = 1u;
         Sprite.Origin = core::WorldPosition64{Entry.Position.x, Entry.Position.y, Entry.Position.z};
         Sprite.LifetimeSec = core::Vec2{1000.0f, 1000.0f};
         Sprite.SizeM = core::Vec2{0.2f, 0.2f};
@@ -60,7 +60,9 @@ namespace {
         Sprite.ColorMax = Sprite.ColorMin;
         Sprite.EmissiveScale = Peak;
         Scene.ParticleEmitters.push_back(Sprite);
+        Step.Spawns.push_back({.EmitterKey = Sprite.Key, .Count = 1u, .Origin = Sprite.Origin});
     }
+    Scene.ParticleSteps = {Step};
     return Scene;
 }
 

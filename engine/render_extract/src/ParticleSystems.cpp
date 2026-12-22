@@ -83,9 +83,11 @@ using ParticleFrameSystemWorld =
     world::SystemWorld<world::Reads<world::FrameTime>, world::Writes<particles::ParticleInstances>>;
 
 void AdvanceParticleFrame(ParticleFrameSystemWorld& World) {
+    const world::FrameTime& Time = World.GetResource<world::FrameTime>();
     particles::ParticleSimulation::AdvanceFrame(
         World.GetResource<particles::ParticleInstances>(),
-        static_cast<f32>(World.GetResource<world::FrameTime>().GameDeltaSec)
+        static_cast<f32>(Time.GameDeltaSec),
+        Time.Frame
     );
 }
 
