@@ -3,20 +3,18 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
-#include <cstdio>
-#include <cstring>
-#include <deque>
 #include <filesystem>
 #include <format>
 #include <future>
 #include <mutex>
-#include <span>
 #include <string>
+#include <system_error>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "JsonRpcErrorCodes.h"
-#include "SocketSubsystem.h"
+#include "Socket.h"
 #include "plana/agent/AgentAuth.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/JsonRpcFraming.h"
@@ -29,65 +27,9 @@
 #include "plana/platform/Process.h"
 #include "plana/runtime/Runtime.h"
 
-#if defined(_WIN32)
-#include <WS2tcpip.h>
-#include <WinSock2.h>
-using NativeSocket = SOCKET;
-constexpr NativeSocket InvalidNativeSocket = INVALID_SOCKET;
-#else
-#include <arpa/inet.h>
-#include <fcntl.h>
-#include <netinet/in.h>
-#include <poll.h>
-#include <sys/socket.h>
-#include <sys/time.h>
-#include <unistd.h>
-using NativeSocket = plana::i32;
-constexpr NativeSocket InvalidNativeSocket = -1;
-#endif
-
 namespace plana::agent {
 
 namespace {
-
-// A program this engine starts (another Editor, a rebuild) would otherwise hold the port and the connections after this
-// engine ends. Windows passes on only the handles a start names.
-void KeepFromStartedProcesses([[maybe_unused]] NativeSocket Socket) noexcept {
-#if !defined(_WIN32)
-    (void)fcntl(Socket, F_SETFD, FD_CLOEXEC);
-#endif
-}
-
-void ShutdownAndCloseSocket(NativeSocket& Socket) noexcept {
-    if (Socket == InvalidNativeSocket) {
-        return;
-    }
-#if defined(_WIN32)
-    shutdown(Socket, SD_BOTH);
-    closesocket(Socket);
-#else
-    shutdown(Socket, SHUT_RDWR);
-    close(Socket);
-#endif
-    Socket = InvalidNativeSocket;
-}
-
-bool SendAllBytes(NativeSocket Socket, const char* Data, usize TotalBytes) {
-    usize SentTotal = 0;
-    while (SentTotal < TotalBytes) {
-        const usize Remaining = TotalBytes - SentTotal;
-#if defined(_WIN32)
-        const i32 Sent = send(Socket, Data + SentTotal, static_cast<i32>(Remaining), 0);
-#else
-        const ssize_t Sent = send(Socket, Data + SentTotal, Remaining, MSG_NOSIGNAL);
-#endif
-        if (Sent <= 0) {
-            return false;
-        }
-        SentTotal += static_cast<usize>(Sent);
-    }
-    return true;
-}
 
 constexpr usize MaxClientConnections = 16;
 constexpr usize MaxUnauthenticatedBufferBytes = 4096;
@@ -98,109 +40,116 @@ constexpr std::chrono::milliseconds ClientWaitSlice{100};
 
 constexpr std::chrono::milliseconds SendTimeout{2000};
 
-void SetSendTimeout(NativeSocket Socket, std::chrono::milliseconds Timeout) noexcept {
-#if defined(_WIN32)
-    const auto TimeoutMs = static_cast<DWORD>(Timeout.count());
-    setsockopt(Socket, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&TimeoutMs), sizeof(TimeoutMs));
-#else
-    timeval Value{};
-    Value.tv_sec = static_cast<time_t>(Timeout.count() / 1000);
-    Value.tv_usec = static_cast<suseconds_t>((Timeout.count() % 1000) * 1000);
-    setsockopt(Socket, SOL_SOCKET, SO_SNDTIMEO, &Value, sizeof(Value));
-#endif
-}
-
-enum class SocketWait : u8 {
-    Readable,
-    TimedOut,
-    Failed,
-};
-
-SocketWait WaitReadable(NativeSocket Socket, std::chrono::milliseconds Timeout) noexcept {
-#if defined(_WIN32)
-    WSAPOLLFD Entry{.fd = Socket, .events = POLLRDNORM, .revents = 0};
-    const i32 Ready = WSAPoll(&Entry, 1, static_cast<INT>(Timeout.count()));
-#else
-    pollfd Entry{.fd = Socket, .events = POLLIN, .revents = 0};
-    const i32 Ready = poll(&Entry, 1, static_cast<i32>(Timeout.count()));
-#endif
-    if (Ready < 0) {
-        return SocketWait::Failed;
-    }
-    return Ready == 0 ? SocketWait::TimedOut : SocketWait::Readable;
-}
-
 constexpr i32 RpcAuthError = -32001;
 constexpr i32 RpcEngineHeld = -32002;
 
-std::string MakeAuthErrorResponse(const core::Json& Id, std::string_view Message) {
-    return core::ToCompactJsonText({
-        {"jsonrpc", "2.0"},
-        {"id", Id},
-        {"error", {{"code", RpcAuthError}, {"message", Message}}},
-    });
-}
-
-enum class AuthOutcome : u8 {
-    Accepted,
-    Rejected,
+struct AuthAnswer {
+    bool Accepted = false;
+    std::string Response;
 };
 
-AuthOutcome CheckAuthRequest(
-    std::string_view Payload,
+[[nodiscard]] AuthAnswer RefuseAuth(const core::Json& Id, i32 Code, std::string_view Message) {
+    return AuthAnswer{
+        .Accepted = false,
+        .Response = core::ToCompactJsonText({
+            {"jsonrpc", "2.0"},
+            {"id", Id},
+            {"error", {{"code", Code}, {"message", Message}}},
+        }),
+    };
+}
+
+[[nodiscard]] AuthAnswer CheckAuthRequest(
+    std::string_view RequestText,
     std::string_view ExpectedToken,
     AgentSessionClaim& Claim,
-    u64 ConnectionId,
-    std::string& OutResponse
+    u64 ConnectionId
 ) {
-    const core::Result<core::Json> ParsedRequest = core::Json::Parse(Payload);
-    if (!ParsedRequest.has_value() || !ParsedRequest->IsObject()) {
-        OutResponse.clear();
-        return AuthOutcome::Rejected;
+    const core::Result<core::Json> Request = core::Json::Parse(RequestText);
+    if (!Request || !Request->IsObject()) {
+        return AuthAnswer{};
     }
-    const core::Json& Request = *ParsedRequest;
-    const core::Json Id = Request.Contains("id") ? Request["id"] : core::Json(nullptr);
-    const bool IsAuthCall =
-        Request.Contains("method") && Request["method"].IsString() && *Request["method"].AsString() == AgentAuthMethod;
-    if (!IsAuthCall) {
-        OutResponse = MakeAuthErrorResponse(Id, "authentication required: send agent.auth with the token first");
-        return AuthOutcome::Rejected;
+    const core::Json* const RequestId = Request->Find("id");
+    const core::Json Id = RequestId != nullptr ? *RequestId : core::Json(nullptr);
+
+    const core::Json* const Method = Request->Find("method");
+    if (Method == nullptr || *Method != AgentAuthMethod) {
+        return RefuseAuth(Id, RpcAuthError, "authentication required: send agent.auth with the token first");
     }
-    const core::Json* Params = Request.Contains("params") ? &Request["params"] : nullptr;
-    if (Params == nullptr || !Params->IsObject() || !Params->Contains("token") || !(*Params)["token"].IsString() ||
-        !AgentTokensEqual(ExpectedToken, *(*Params)["token"].AsString())) {
-        OutResponse = MakeAuthErrorResponse(Id, "invalid agent token");
-        return AuthOutcome::Rejected;
+    const core::Json* const Params = Request->Find("params");
+    const core::Json* const Token = Params != nullptr ? Params->Find("token") : nullptr;
+    if (Token == nullptr || !Token->IsString() || !AgentTokensEqual(ExpectedToken, *Token->AsString())) {
+        return RefuseAuth(Id, RpcAuthError, "invalid agent token");
     }
-    if (Params->Contains("claim") && (*Params)["claim"] == true) {
-        if (!Claim.TryTake(ConnectionId)) {
-            OutResponse = core::ToCompactJsonText({
-                {"jsonrpc", "2.0"},
-                {"id", Id},
-                {"error", {{"code", RpcEngineHeld}, {"message", "another agent session holds this engine"}}},
-            });
-            return AuthOutcome::Rejected;
-        }
+    const core::Json* const WantsClaim = Params->Find("claim");
+    if (WantsClaim != nullptr && *WantsClaim == true && !Claim.TryTake(ConnectionId)) {
+        return RefuseAuth(Id, RpcEngineHeld, "another agent session holds this engine");
     }
-    OutResponse = core::ToCompactJsonText({
-        {"jsonrpc", "2.0"},
-        {"id", Id},
-        {"result", {{"authenticated", true}, {"executable", platform::GetCurrentExecutablePath()}}},
-    });
-    return AuthOutcome::Accepted;
+    return AuthAnswer{
+        .Accepted = true,
+        .Response = core::ToCompactJsonText({
+            {"jsonrpc", "2.0"},
+            {"id", Id},
+            {"result", {{"authenticated", true}, {"executable", platform::GetCurrentExecutablePath()}}},
+        }),
+    };
 }
 
-std::string FrameResponse(std::string_view Body, bool UsedHeaders) {
-    if (UsedHeaders) {
-        return "Content-Length: " + std::to_string(Body.size()) + "\r\n\r\n" + std::string(Body);
-    }
-    return std::string(Body) + "\n";
-}
-
-struct QueuedRpcItem {
-    std::string RequestText;
-    std::promise<std::string> ResponsePromise;
+struct QueuedRequest {
+    std::string Text;
+    std::promise<std::string> Answer;
 };
+
+struct ClientConnection {
+    NativeSocket Socket = InvalidSocket;
+    u64 Id = 0;
+    std::chrono::steady_clock::time_point AuthExpiry;
+    bool Authenticated = false;
+    std::string ReceiveBuffer;
+};
+
+enum class ConnectionNext : u8 {
+    KeepOpen,
+    Close,
+    // Closed before it proved who it is; counted in rejected_connections.
+    Reject,
+};
+
+[[nodiscard]] ConnectionNext ReceiveBytes(ClientConnection& Client) {
+    if (!Client.Authenticated && std::chrono::steady_clock::now() > Client.AuthExpiry) {
+        return ConnectionNext::Reject;
+    }
+    switch (WaitReadable(Client.Socket, ClientWaitSlice)) {
+        case SocketWait::TimedOut:
+            return ConnectionNext::KeepOpen;
+        case SocketWait::Failed:
+            return ConnectionNext::Close;
+        case SocketWait::Readable:
+            break;
+    }
+    if (!ReceiveSomeBytes(Client.Socket, Client.ReceiveBuffer)) {
+        return ConnectionNext::Close;
+    }
+    if (Client.Authenticated) {
+        return Client.ReceiveBuffer.size() > MaxAuthenticatedBufferBytes ? ConnectionNext::Close
+                                                                         : ConnectionNext::KeepOpen;
+    }
+    const bool Unwelcome = Client.ReceiveBuffer.size() > MaxUnauthenticatedBufferBytes ||
+        LooksLikeHttpRequest(Client.ReceiveBuffer);
+    return Unwelcome ? ConnectionNext::Reject : ConnectionNext::KeepOpen;
+}
+
+// Removes the file only when it is still this server's: a newer engine on the same port writes its own token there.
+void RemoveTokenFile(const std::filesystem::path& TokenFile, std::string_view Token) {
+    if (ReadAgentTokenFile(TokenFile) != Token) {
+        return;
+    }
+    std::error_code Error;
+    std::filesystem::remove(TokenFile, Error);
+    if (Error) {
+        PLANA_LOG_WARN("Could not remove the agent token file '{}': {}", TokenFile.string(), Error.message());
+    }
+}
 
 }  // namespace
 
@@ -208,29 +157,27 @@ struct AgentIpcServer::ImplState {
     runtime::Runtime& OwnerRuntime;
     AgentDispatcher Dispatcher;
     McpServerBridge Mcp{Dispatcher};
-    AgentIpcServerConfig Config{};
 
     std::atomic<bool> Running{false};
     u16 BoundPort = 0;
     std::string AuthToken;
     std::filesystem::path TokenFilePath;
-    bool SocketSubsystemAcquired = false;
     u64 FrameHookId = 0;
 
-    NativeSocket ListenSocket = InvalidNativeSocket;
+    NativeSocket ListenSocket = InvalidSocket;
     std::thread AcceptThread;
 
-    struct ClientWorkerEntry {
-        std::thread Worker;
+    struct ClientWorker {
+        std::thread Thread;
         std::shared_ptr<std::atomic<bool>> Finished;
     };
 
     std::mutex ClientsMutex;
-    std::vector<ClientWorkerEntry> ClientThreads;
+    std::vector<ClientWorker> ClientWorkers;
 
     mutable std::mutex QueueMutex;
     std::condition_variable QueueCondition;
-    std::deque<std::shared_ptr<QueuedRpcItem>> PendingQueue;
+    std::vector<QueuedRequest> PendingRequests;
     std::atomic<u64> TotalConnectionsAccepted{0};
     std::atomic<u64> RejectedConnections{0};
 
@@ -238,156 +185,127 @@ struct AgentIpcServer::ImplState {
         : OwnerRuntime(InCommands.GetRuntime())
         , Dispatcher(InCommands, std::move(SessionId)) {}
 
-    void HandleClientConnection(NativeSocket ClientSocket) {
-        std::string ReceiveBuffer;
-        ReceiveBuffer.reserve(4096);
-        std::vector<char> Chunk(4096);
-        bool Authenticated = false;
-        AgentSessionClaim& Claim = Dispatcher.GetCommands().GetAgentSessionClaim();
-        const u64 ConnectionId = Claim.MakeConnectionId();
-        const auto AuthExpiry = std::chrono::steady_clock::now() + AuthDeadline;
-        SetSendTimeout(ClientSocket, SendTimeout);
-
-        while (Running.load(std::memory_order_acquire)) {
-            if (!Authenticated && std::chrono::steady_clock::now() > AuthExpiry) {
-                RejectedConnections.fetch_add(1, std::memory_order_relaxed);
-                break;
-            }
-            const SocketWait Waited = WaitReadable(ClientSocket, ClientWaitSlice);
-            if (Waited == SocketWait::Failed) {
-                break;
-            }
-            if (Waited == SocketWait::TimedOut) {
-                continue;
-            }
-#if defined(_WIN32)
-            const i32 BytesRead = recv(ClientSocket, Chunk.data(), static_cast<i32>(Chunk.size()), 0);
-#else
-            const ssize_t BytesRead = recv(ClientSocket, Chunk.data(), Chunk.size(), 0);
-#endif
-            if (BytesRead <= 0) {
-                break;
-            }
-            const usize MaxBufferBytes = Authenticated ? MaxAuthenticatedBufferBytes : MaxUnauthenticatedBufferBytes;
-            if (ReceiveBuffer.size() + static_cast<usize>(BytesRead) > MaxBufferBytes) {
-                RejectedConnections.fetch_add(Authenticated ? 0u : 1u, std::memory_order_relaxed);
-                break;
-            }
-            ReceiveBuffer.append(Chunk.data(), static_cast<usize>(BytesRead));
-
-            if (!Authenticated && LooksLikeHttpRequest(ReceiveBuffer)) {
-                RejectedConnections.fetch_add(1, std::memory_order_relaxed);
-                break;
-            }
-
-            std::string Payload;
-            bool UsedHeaders = false;
-            bool CloseConnection = false;
-            while (ExtractJsonRpcMessage(ReceiveBuffer, Payload, UsedHeaders)) {
-                if (!Authenticated) {
-                    std::string AuthResponse;
-                    const AuthOutcome Outcome = CheckAuthRequest(Payload, AuthToken, Claim, ConnectionId, AuthResponse);
-                    if (!AuthResponse.empty()) {
-                        const std::string WireFrame = FrameResponse(AuthResponse, UsedHeaders);
-                        if (!SendAllBytes(ClientSocket, WireFrame.data(), WireFrame.size())) {
-                            CloseConnection = true;
-                            break;
-                        }
-                    }
-                    if (Outcome != AuthOutcome::Accepted) {
-                        RejectedConnections.fetch_add(1, std::memory_order_relaxed);
-                        CloseConnection = true;
-                        break;
-                    }
-                    Authenticated = true;
-                    continue;
-                }
-
-                auto Item = std::make_shared<QueuedRpcItem>();
-                Item->RequestText = std::move(Payload);
-                std::future<std::string> ResponseFuture = Item->ResponsePromise.get_future();
-
-                {
-                    std::scoped_lock Lock(QueueMutex);
-                    if (!Running.load(std::memory_order_acquire)) {
-                        break;
-                    }
-                    PendingQueue.push_back(Item);
-                }
-                QueueCondition.notify_all();
-
-                const std::string ResponseBody = ResponseFuture.get();
-                if (!ResponseBody.empty()) {
-                    const std::string WireFrame = FrameResponse(ResponseBody, UsedHeaders);
-                    if (!SendAllBytes(ClientSocket, WireFrame.data(), WireFrame.size())) {
-                        CloseConnection = true;
-                        break;
-                    }
-                }
-            }
-            if (CloseConnection) {
-                break;
-            }
+    [[nodiscard]] core::Result<void> WriteTokenFiles(const std::string& ConfiguredDirectory) {
+        const std::filesystem::path Directory = ConfiguredDirectory.empty()
+            ? GetDefaultAgentTokenDirectory()
+            : std::filesystem::path(ConfiguredDirectory);
+        const std::filesystem::path TokenFile = GetAgentTokenFilePath(Directory, BoundPort);
+        if (!WriteAgentTokenFile(TokenFile, AuthToken)) {
+            return core::Fail(
+                core::ErrorCode::IoFailed,
+                std::format("the agent token file '{}' cannot be written", TokenFile.string())
+            );
         }
+        TokenFilePath = TokenFile;
 
-        Claim.Release(ConnectionId);
-        ShutdownAndCloseSocket(ClientSocket);
+        const std::string Catalog = core::ToCanonicalJsonText(Mcp.DescribeServer());
+        if (const core::Result<void> Written =
+                platform::WriteFileAtomic(GetAgentToolCatalogFilePath(Directory), core::TextBytes(Catalog));
+            !Written) {
+            PLANA_LOG_WARN("Could not write the agent tool catalog: {}", Written.error().Message);
+        }
+        return {};
     }
 
-    void AcceptLoop() {
-        const NativeSocket Listener = ListenSocket;
-        while (Running.load(std::memory_order_acquire)) {
-            sockaddr_in ClientAddress{};
-#if defined(_WIN32)
-            i32 AddressLength = sizeof(ClientAddress);
-#else
-            socklen_t AddressLength = sizeof(ClientAddress);
-#endif
-            const NativeSocket Accepted = accept(Listener, reinterpret_cast<sockaddr*>(&ClientAddress), &AddressLength);
-            if (Accepted == InvalidNativeSocket) {
-                if (!Running.load(std::memory_order_acquire)) {
-                    break;
-                }
-                continue;
+    // Commands touch the World, so they run where ProcessPendingRequests is called. Empty when there is nothing to send
+    // back or the server is stopping.
+    [[nodiscard]] std::string RunOnEngineThread(std::string RequestText) {
+        std::future<std::string> Answer;
+        {
+            const std::scoped_lock Lock(QueueMutex);
+            if (!Running.load(std::memory_order_acquire)) {
+                return {};
             }
-            KeepFromStartedProcesses(Accepted);
+            Answer = PendingRequests.emplace_back(std::move(RequestText)).Answer.get_future();
+        }
+        QueueCondition.notify_all();
+        return Answer.get();
+    }
 
-            {
-                std::scoped_lock Lock(ClientsMutex);
-                if (!Running.load(std::memory_order_acquire)) {
-                    NativeSocket ToClose = Accepted;
-                    ShutdownAndCloseSocket(ToClose);
-                    break;
-                }
-                TotalConnectionsAccepted.fetch_add(1, std::memory_order_relaxed);
-                std::erase_if(ClientThreads, [](ClientWorkerEntry& Entry) {
-                    if (Entry.Finished->load(std::memory_order_acquire)) {
-                        if (Entry.Worker.joinable()) {
-                            Entry.Worker.join();
-                        }
-                        return true;
-                    }
-                    return false;
-                });
-                if (ClientThreads.size() >= MaxClientConnections) {
-                    RejectedConnections.fetch_add(1, std::memory_order_relaxed);
-                    NativeSocket ToClose = Accepted;
-                    ShutdownAndCloseSocket(ToClose);
-                    continue;
-                }
-
-                auto DoneFlag = std::make_shared<std::atomic<bool>>(false);
-                ClientThreads.push_back(
-                    ClientWorkerEntry{
-                        .Worker = std::thread([this, Accepted, DoneFlag]() {
-                            HandleClientConnection(Accepted);
-                            DoneFlag->store(true, std::memory_order_release);
-                        }),
-                        .Finished = DoneFlag,
-                    }
-                );
+    [[nodiscard]] ConnectionNext AnswerReceivedMessages(ClientConnection& Client) {
+        std::string Message;
+        bool UsedHeaders = false;
+        while (ExtractJsonRpcMessage(Client.ReceiveBuffer, Message, UsedHeaders)) {
+            std::string Response;
+            if (Client.Authenticated) {
+                Response = RunOnEngineThread(std::move(Message));
+            } else {
+                AuthAnswer Auth = CheckAuthRequest(Message, AuthToken, GetClaim(), Client.Id);
+                Client.Authenticated = Auth.Accepted;
+                Response = std::move(Auth.Response);
+            }
+            if (!Response.empty() && !SendAllBytes(Client.Socket, FrameJsonRpcMessage(Response, UsedHeaders))) {
+                return ConnectionNext::Close;
+            }
+            if (!Client.Authenticated) {
+                return ConnectionNext::Reject;
             }
         }
+        return ConnectionNext::KeepOpen;
+    }
+
+    void ServeClient(NativeSocket Socket) {
+        ClientConnection Client{
+            .Socket = Socket,
+            .Id = GetClaim().MakeConnectionId(),
+            .AuthExpiry = std::chrono::steady_clock::now() + AuthDeadline,
+        };
+        SetSendTimeout(Socket, SendTimeout);
+
+        ConnectionNext Next = ConnectionNext::KeepOpen;
+        while (Next == ConnectionNext::KeepOpen && Running.load(std::memory_order_acquire)) {
+            Next = ReceiveBytes(Client);
+            if (Next == ConnectionNext::KeepOpen) {
+                Next = AnswerReceivedMessages(Client);
+            }
+        }
+        if (Next == ConnectionNext::Reject) {
+            RejectedConnections.fetch_add(1, std::memory_order_relaxed);
+        }
+        GetClaim().Release(Client.Id);
+        CloseSocket(Client.Socket);
+    }
+
+    void AcceptConnections(NativeSocket Listener) {
+        while (Running.load(std::memory_order_acquire)) {
+            NativeSocket Accepted = AcceptConnection(Listener);
+            if (Accepted == InvalidSocket) {
+                continue;
+            }
+            const std::scoped_lock Lock(ClientsMutex);
+            if (!Running.load(std::memory_order_acquire)) {
+                CloseSocket(Accepted);
+                return;
+            }
+            TotalConnectionsAccepted.fetch_add(1, std::memory_order_relaxed);
+            JoinFinishedWorkers();
+            if (ClientWorkers.size() >= MaxClientConnections) {
+                RejectedConnections.fetch_add(1, std::memory_order_relaxed);
+                CloseSocket(Accepted);
+                continue;
+            }
+            auto Finished = std::make_shared<std::atomic<bool>>(false);
+            std::thread Thread([this, Accepted, Finished] {
+                ServeClient(Accepted);
+                Finished->store(true, std::memory_order_release);
+            });
+            ClientWorkers.push_back(ClientWorker{.Thread = std::move(Thread), .Finished = std::move(Finished)});
+        }
+    }
+
+private:
+    [[nodiscard]] AgentSessionClaim& GetClaim() {
+        return Dispatcher.GetCommands().GetAgentSessionClaim();
+    }
+
+    void JoinFinishedWorkers() {
+        std::erase_if(ClientWorkers, [](ClientWorker& Worker) {
+            const bool Finished = Worker.Finished->load(std::memory_order_acquire);
+            if (Finished) {
+                Worker.Thread.join();
+            }
+            return Finished;
+        });
     }
 };
 
@@ -399,92 +317,33 @@ AgentIpcServer::~AgentIpcServer() {
 }
 
 core::Result<void> AgentIpcServer::Start(const AgentIpcServerConfig& Config) {
-    if (Impl->Running.load(std::memory_order_acquire)) {
+    if (IsRunning()) {
         return {};
     }
 
-    if (!AcquireSocketSubsystem()) {
-        return core::Fail(core::ErrorCode::IoFailed, "the OS socket subsystem did not start");
+    const core::Result<ListeningSocket> Listening = ListenOnLoopback(Config.Port);
+    if (!Listening) {
+        return core::Fail(Listening.error());
     }
-    Impl->SocketSubsystemAcquired = true;
-    Impl->Config = Config;
-
-    const u16 RequestedPort = Config.Port;
-    const auto FailStart = [this](core::ErrorCode Code, std::string Message) {
-        ShutdownAndCloseSocket(Impl->ListenSocket);
-        ReleaseSocketSubsystem();
-        Impl->SocketSubsystemAcquired = false;
-        return core::Fail(Code, std::move(Message));
-    };
-
-    Impl->ListenSocket = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
-    if (Impl->ListenSocket == InvalidNativeSocket) {
-        return FailStart(core::ErrorCode::IoFailed, "the listening socket could not be created");
-    }
-    KeepFromStartedProcesses(Impl->ListenSocket);
-
-#if !defined(_WIN32)
-    if (RequestedPort != 0) {
-        const i32 ReuseOption = 1;
-        setsockopt(Impl->ListenSocket, SOL_SOCKET, SO_REUSEADDR, &ReuseOption, sizeof(ReuseOption));
-    }
-#endif
-
-    sockaddr_in BindAddress{};
-    BindAddress.sin_family = AF_INET;
-    BindAddress.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    BindAddress.sin_port = htons(RequestedPort);
-
-    if (bind(Impl->ListenSocket, reinterpret_cast<const sockaddr*>(&BindAddress), sizeof(BindAddress)) != 0) {
-        return FailStart(
-            core::ErrorCode::Refused,
-            std::format("127.0.0.1:{} cannot be bound (another process may hold it)", RequestedPort)
-        );
-    }
-
-    sockaddr_in ActualAddress{};
-#if defined(_WIN32)
-    i32 ActualLength = sizeof(ActualAddress);
-#else
-    socklen_t ActualLength = sizeof(ActualAddress);
-#endif
-    if (getsockname(Impl->ListenSocket, reinterpret_cast<sockaddr*>(&ActualAddress), &ActualLength) != 0 ||
-        listen(Impl->ListenSocket, 16) != 0) {
-        return FailStart(core::ErrorCode::IoFailed, std::format("127.0.0.1:{} cannot listen", RequestedPort));
-    }
-    Impl->BoundPort = ntohs(ActualAddress.sin_port);
-
+    Impl->ListenSocket = Listening->Socket;
+    Impl->BoundPort = Listening->Port;
     Impl->AuthToken = Config.AuthToken.empty() ? GenerateAgentAuthToken() : Config.AuthToken;
-    Impl->TokenFilePath.clear();
     if (Config.WriteTokenFile) {
-        const std::filesystem::path TokenDirectory = Config.TokenDirectory.empty()
-            ? GetDefaultAgentTokenDirectory()
-            : std::filesystem::path(Config.TokenDirectory);
-        const std::filesystem::path TokenPath = GetAgentTokenFilePath(TokenDirectory, Impl->BoundPort);
-        if (!WriteAgentTokenFile(TokenPath, Impl->AuthToken)) {
-            return FailStart(
-                core::ErrorCode::IoFailed,
-                std::format("the agent token file '{}' cannot be written", TokenPath.string())
-            );
-        }
-        Impl->TokenFilePath = TokenPath;
-        const std::string Catalog = core::ToCanonicalJsonText(Impl->Mcp.DescribeServer());
-        if (const core::Result<void> Written =
-                platform::WriteFileAtomic(GetAgentToolCatalogFilePath(TokenDirectory), core::TextBytes(Catalog));
-            !Written) {
-            PLANA_LOG_WARN("Could not write the agent tool catalog: {}", Written.error().Message);
+        if (core::Result<void> Written = Impl->WriteTokenFiles(Config.TokenDirectory); !Written) {
+            CloseSocket(Impl->ListenSocket);
+            Impl->BoundPort = 0;
+            return Written;
         }
     }
 
     Impl->Running.store(true, std::memory_order_release);
-    if (Config.AutoAttachFrameHook && Impl->FrameHookId == 0ULL) {
-        Impl->FrameHookId = Impl->OwnerRuntime.RegisterFrameBoundaryHook([this]() {
+    if (Config.AutoAttachFrameHook) {
+        Impl->FrameHookId = Impl->OwnerRuntime.RegisterFrameBoundaryHook([this] {
             ProcessPendingRequests();
         });
     }
-
-    Impl->AcceptThread = std::thread([this]() {
-        Impl->AcceptLoop();
+    Impl->AcceptThread = std::thread([State = Impl.get(), Listener = Impl->ListenSocket] {
+        State->AcceptConnections(Listener);
     });
     PLANA_LOG_INFO(
         "Listening on 127.0.0.1:{} (instance='{}')",
@@ -495,74 +354,51 @@ core::Result<void> AgentIpcServer::Start(const AgentIpcServerConfig& Config) {
 }
 
 void AgentIpcServer::Stop() {
-    if (!Impl) {
-        return;
-    }
-
     const bool WasRunning = Impl->Running.exchange(false, std::memory_order_acq_rel);
-    if (!WasRunning && !Impl->SocketSubsystemAcquired) {
+    if (!WasRunning) {
         return;
     }
-
-    if (Impl->FrameHookId != 0ULL) {
-        Impl->OwnerRuntime.UnregisterFrameBoundaryHook(Impl->FrameHookId);
-        Impl->FrameHookId = 0ULL;
+    if (Impl->FrameHookId != 0) {
+        Impl->OwnerRuntime.UnregisterFrameBoundaryHook(std::exchange(Impl->FrameHookId, 0));
     }
 
-#if defined(_WIN32)
-    ShutdownAndCloseSocket(Impl->ListenSocket);
-#else
-    shutdown(Impl->ListenSocket, SHUT_RDWR);
-#endif
-
+    std::vector<QueuedRequest> Unanswered;
     {
-        std::scoped_lock Lock(Impl->QueueMutex);
-        while (!Impl->PendingQueue.empty()) {
-            auto Item = Impl->PendingQueue.front();
-            Impl->PendingQueue.pop_front();
-            Item->ResponsePromise.set_value(
-                R"({"jsonrpc":"2.0","id":null,"error":{"code":-32000,"message":"Server shutting down"}})"
-            );
-        }
+        const std::scoped_lock Lock(Impl->QueueMutex);
+        Unanswered.swap(Impl->PendingRequests);
+    }
+    for (QueuedRequest& Request : Unanswered) {
+        Request.Answer.set_value(
+            R"({"jsonrpc":"2.0","id":null,"error":{"code":-32000,"message":"Server shutting down"}})"
+        );
     }
     Impl->QueueCondition.notify_all();
 
-    if (Impl->AcceptThread.joinable()) {
-        Impl->AcceptThread.join();
-    }
-    ShutdownAndCloseSocket(Impl->ListenSocket);
+    StopListening(Impl->ListenSocket);
+    Impl->AcceptThread.join();
+    CloseSocket(Impl->ListenSocket);
 
-    std::vector<ImplState::ClientWorkerEntry> ThreadsToJoin;
+    std::vector<ImplState::ClientWorker> Workers;
     {
-        std::scoped_lock Lock(Impl->ClientsMutex);
-        ThreadsToJoin = std::move(Impl->ClientThreads);
+        const std::scoped_lock Lock(Impl->ClientsMutex);
+        Workers.swap(Impl->ClientWorkers);
     }
-    for (ImplState::ClientWorkerEntry& Entry : ThreadsToJoin) {
-        if (Entry.Worker.joinable()) {
-            Entry.Worker.join();
-        }
+    for (ImplState::ClientWorker& Worker : Workers) {
+        Worker.Thread.join();
     }
 
     if (!Impl->TokenFilePath.empty()) {
-        if (ReadAgentTokenFile(Impl->TokenFilePath) == Impl->AuthToken) {
-            std::error_code Ec;
-            std::filesystem::remove(Impl->TokenFilePath, Ec);
-        }
-        Impl->TokenFilePath.clear();
+        RemoveTokenFile(std::exchange(Impl->TokenFilePath, {}), Impl->AuthToken);
     }
     Impl->BoundPort = 0;
-    if (Impl->SocketSubsystemAcquired) {
-        ReleaseSocketSubsystem();
-        Impl->SocketSubsystemAcquired = false;
-    }
 }
 
 bool AgentIpcServer::IsRunning() const noexcept {
-    return Impl && Impl->Running.load(std::memory_order_acquire);
+    return Impl->Running.load(std::memory_order_acquire);
 }
 
 u16 AgentIpcServer::GetBoundPort() const noexcept {
-    return Impl ? Impl->BoundPort : 0;
+    return Impl->BoundPort;
 }
 
 const std::string& AgentIpcServer::GetAuthToken() const noexcept {
@@ -570,32 +406,26 @@ const std::string& AgentIpcServer::GetAuthToken() const noexcept {
 }
 
 std::string AgentIpcServer::GetTokenFilePath() const {
-    return Impl->TokenFilePath.empty() ? std::string{} : Impl->TokenFilePath.string();
+    return Impl->TokenFilePath.string();
 }
 
 u32 AgentIpcServer::ProcessPendingRequests() {
-    std::deque<std::shared_ptr<QueuedRpcItem>> Batch;
+    std::vector<QueuedRequest> Requests;
     {
-        std::scoped_lock Lock(Impl->QueueMutex);
-        if (Impl->PendingQueue.empty()) {
-            return 0;
-        }
-        Batch.swap(Impl->PendingQueue);
+        const std::scoped_lock Lock(Impl->QueueMutex);
+        Requests.swap(Impl->PendingRequests);
     }
-
-    u32 Processed = 0;
-    for (const auto& Item : Batch) {
-        Item->ResponsePromise.set_value(Impl->Mcp.HandleMessageText(Item->RequestText));
-        ++Processed;
+    for (QueuedRequest& Request : Requests) {
+        Request.Answer.set_value(Impl->Mcp.HandleMessageText(Request.Text));
     }
-    return Processed;
+    return static_cast<u32>(Requests.size());
 }
 
 u32 AgentIpcServer::WaitAndProcessRequests(u32 TimeoutMs) {
     {
         std::unique_lock Lock(Impl->QueueMutex);
         Impl->QueueCondition.wait_for(Lock, std::chrono::milliseconds(TimeoutMs), [this]() {
-            return !Impl->PendingQueue.empty() || !Impl->Running.load(std::memory_order_acquire) ||
+            return !Impl->PendingRequests.empty() || !Impl->Running.load(std::memory_order_acquire) ||
                 Impl->Dispatcher.GetCommands().IsQuitRequested() || Impl->OwnerRuntime.GetPlatform().ShouldQuit();
         });
     }
@@ -613,7 +443,7 @@ core::Json AgentIpcServer::Inspect() const {
     usize PendingCount = 0;
     {
         std::scoped_lock Lock(Impl->QueueMutex);
-        PendingCount = Impl->PendingQueue.size();
+        PendingCount = Impl->PendingRequests.size();
     }
     return core::Json{
         {"subsystem", "plana::agent::AgentIpcServer"},

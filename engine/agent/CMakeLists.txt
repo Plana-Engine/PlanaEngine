@@ -26,7 +26,7 @@ add_library(plana_agent STATIC
     src/AgentIpcServer.cpp
     src/MaterialOverrides.cpp
     src/McpServerBridge.cpp
-    src/SocketSubsystem.cpp
+    src/Socket.cpp
 )
 add_library(plana::agent ALIAS plana_agent)
 
