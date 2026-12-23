@@ -104,6 +104,7 @@ bool GpuArena::GrowFor(rhi::Device& Device, u32 Count) {
         return false;
     }
     Ranges.GrowTo(NewCapacity);
+    ++Revision;
     return true;
 }
 

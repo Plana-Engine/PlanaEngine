@@ -391,7 +391,6 @@ struct RaySceneState {
     bool Active = false;
     std::map<std::vector<RayMeshSlice>, RayMesh> Meshes;
     std::vector<rhi::BottomLevelBuild> Builds;
-    rhi::BufferHandle VertexBuffer{};
     u64 GeometryRevision = 0;
     rhi::AccelerationStructureHandle TopLevel{};
     u32 TopLevelCapacity = 0;

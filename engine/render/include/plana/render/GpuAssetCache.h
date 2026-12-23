@@ -106,6 +106,7 @@ public:
     [[nodiscard]] std::optional<u32> ReserveDeformedVertices(u32 VertexCount);
 
     [[nodiscard]] u32 GetVertexCapacity() const noexcept;
+    // Changes when an address inside the vertex or the index buffer may no longer hold what it held.
     [[nodiscard]] u64 GetGeometryRevision() const noexcept;
     [[nodiscard]] u32 GetDefaultWhiteBindlessIndex() const noexcept;
     [[nodiscard]] std::string_view GetMaterialCustomShaderPath(u32 MaterialIndex) const noexcept;
