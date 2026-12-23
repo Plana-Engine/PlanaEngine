@@ -11,6 +11,8 @@
 #include <utility>
 
 #include "ImageSheet.h"
+#include "Mp4Metadata.h"
+#include "RecordingMetadata.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Log.h"
 #include "plana/platform/FileUtility.h"
@@ -76,6 +78,7 @@ core::Result<void> SceneRecorder::Start(const SceneRecording& Asked) {
     Sheet = {};
     Columns = CountColumns(Current.StillCount);
     Stills = core::Json::MakeArray();
+    Metadata = std::make_unique<RecordingMetadata>(TargetRuntime, Current.FramesPerSec);
     if (Current.PlaysSimulation) {
         WasPaused = TargetRuntime.IsSimulationPaused();
         TargetRuntime.SetSimulationPaused(false);
@@ -124,6 +127,7 @@ void SceneRecorder::TakeFrame(const render::ImageRgba8& Image) {
     if (Phase != SceneRecorderPhase::Recording) {
         return;
     }
+    Metadata->AddFrame(FramesTaken, FramesTaken + 1u == Current.FrameCount);
     // Still n of N closes the n-th of N equal parts of the time, so the last one is the last frame.
     const u32 Still = static_cast<u32>(Stills.Size());
     if (Still < Current.StillCount && FramesTaken + 1u >= (Still + 1u) * Current.FrameCount / Current.StillCount) {
@@ -159,15 +163,12 @@ void SceneRecorder::StopFrames() {
 }
 
 void SceneRecorder::FinishFrames() {
+    MetadataText = core::ToCanonicalJsonText(Metadata->Build());
     StopFrames();
     // A recording finished early leaves rows empty.
     Sheet.Height = CellHeight * ((Current.StillCount + Columns - 1u) / Columns);
     Sheet.Pixels.resize(static_cast<usize>(Sheet.Width) * Sheet.Height * 4u);
-    if (core::Result<void> Saved = render::SavePng(
-            platform::Utf8ToPath(Current.SheetPath),
-            Sheet,
-            core::ToCanonicalJsonText(TargetRuntime.BuildCaptureMetadata())
-        );
+    if (core::Result<void> Saved = render::SavePng(platform::Utf8ToPath(Current.SheetPath), Sheet, MetadataText);
         !Saved) {
         End(core::Fail(std::move(Saved).error()));
         return;
@@ -250,7 +251,10 @@ void SceneRecorder::UpdateEncoding() {
         if (const std::optional<i32> ExitCode = Encoder->GetExitCode(); ExitCode.has_value()) {
             std::ranges::move(Encoder->TakeErrorLines(), std::back_inserter(EncoderErrors));
             if (*ExitCode == 0) {
-                End(core::Json{{"video_path", Current.VideoPath}});
+                core::Result<void> Added =
+                    AppendMp4CaptureMetadata(platform::Utf8ToPath(Current.VideoPath), MetadataText);
+                End(Added ? core::Result<core::Json>(core::Json{{"video_path", Current.VideoPath}})
+                          : core::Fail(std::move(Added).error()));
             } else {
                 End(core::Fail(
                     core::ErrorCode::IoFailed,
@@ -301,6 +305,8 @@ void SceneRecorder::End(core::Result<core::Json> Ended) {
     }
     Result = std::move(Ended);
     Stills = core::Json::MakeArray();
+    Metadata.reset();
+    MetadataText.clear();
     Phase = SceneRecorderPhase::Idle;
     JustEnded = true;
 }

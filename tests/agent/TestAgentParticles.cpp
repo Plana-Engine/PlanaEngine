@@ -341,6 +341,9 @@ TEST_CASE("render_record shows an effect over time on one sheet", "[agent][parti
         } else {
             Game.Run("render_record", Params);
             CHECK(std::filesystem::file_size(Game.GameRoot.Path / "captures" / "sparks.mp4") > 1000u);
+            const core::Json Read = Game.Run("capture_read", {{"path", "capture/sparks.mp4"}, {"at_sec", 0.2}});
+            CHECK(test::ValueOf(Read["metadata"]["at_sec"].AsF64()) == Approx(0.2));
+            CHECK(Read["metadata"]["drawn_camera"].IsObject());
         }
     }
     SECTION("a recording the Editor starts takes the frames the engine draws anyway") {

@@ -18,6 +18,8 @@ class Runtime;
 
 namespace plana::agent {
 
+class RecordingMetadata;
+
 enum class SceneRecorderPhase : u8 {
     Idle,
     Recording,
@@ -94,6 +96,8 @@ private:
     u32 VideoWidth = 0;
     u32 VideoHeight = 0;
     std::vector<std::string> EncoderErrors;
+    std::unique_ptr<RecordingMetadata> Metadata;
+    std::string MetadataText;
     core::Json Stills = core::Json::MakeArray();
     core::Result<core::Json> Result = core::Json{};
 };

@@ -13,6 +13,8 @@
 
 #include "AgentToolParams.h"
 #include "ImageSheet.h"
+#include "Mp4Metadata.h"
+#include "RecordingMetadata.h"
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/agent/SceneRecorder.h"
 #include "plana/core/AsciiText.h"
@@ -241,13 +243,25 @@ constexpr u32 MaxClipWaitFrames = 120;
         Warnings.emplace_back("the capture had live material overrides (material_patch) that are not restored");
     }
 
-    return core::Json{
+    core::Json Restored{
         {"camera_restored", CameraRestored},
         {"camera_uuid", CameraUuid},
         {"sequences_seeked", SequencesSeeked},
         {"frames_stepped", FramesStepped},
         {"warnings", Warnings},
     };
+    if (const core::Json& Drawn = Metadata["drawn_camera"]; Drawn.IsObject()) {
+        const core::Result<core::WorldPosition64> From =
+            core::FieldCodec<core::WorldPosition64>::FromJson(Drawn["position"]);
+        const core::Result<core::Vec3> Forward = core::FieldCodec<core::Vec3>::FromJson(Drawn["forward"]);
+        if (From && Forward) {
+            Restored["drawn_view"] = {
+                {"position", Drawn["position"]},
+                {"look_at", core::FieldCodec<core::WorldPosition64>::ToJson(From->Translated(*Forward))},
+            };
+        }
+    }
+    return Restored;
 }
 
 [[nodiscard]] core::Result<world::TransformComponent> MakeViewPose(const CaptureViewParams& View) {
@@ -315,6 +329,8 @@ constexpr std::array<TurnaroundView, 6> TurnaroundViews{{
     {.Name = "top", .Side = {0.0f, 1.0f, -0.01f}},
 }};
 constexpr u32 MaxTurnaroundCellPixels = 512;
+constexpr const char* CapturePathHelp = "A capture PNG or a recording's .mp4 or .png, e.g. 'capture/<name>.png'";
+constexpr const char* AtSecHelp = "Recordings only: the moment this many seconds into the video (default: its end)";
 
 // The middle square of Source.
 void DrawTurnaroundCell(const render::ImageRgba8& Source, u32 CellPixels, u32 Index, render::ImageRgba8& Sheet) {
@@ -442,7 +458,10 @@ const core::TypeDescriptor& CaptureReadParams::DescribeType() {
     static const core::TypeDescriptor Descriptor = core::TypeBuilder<CaptureReadParams>()
                                                        .Field("Path", &CaptureReadParams::Path)
                                                        .Required()
-                                                       .Describe("A capture PNG, e.g. 'capture/<name>.png'")
+                                                       .Describe(CapturePathHelp)
+                                                       .Field("AtSec", &CaptureReadParams::AtSec)
+                                                       .AtLeast(0.0)
+                                                       .Describe(AtSecHelp)
                                                        .Build();
     return Descriptor;
 }
@@ -451,7 +470,10 @@ const core::TypeDescriptor& CaptureRestoreParams::DescribeType() {
     static const core::TypeDescriptor Descriptor = core::TypeBuilder<CaptureRestoreParams>()
                                                        .Field("Path", &CaptureRestoreParams::Path)
                                                        .Required()
-                                                       .Describe("A capture PNG, e.g. 'capture/<name>.png'")
+                                                       .Describe(CapturePathHelp)
+                                                       .Field("AtSec", &CaptureRestoreParams::AtSec)
+                                                       .AtLeast(0.0)
+                                                       .Describe(AtSecHelp)
                                                        .Field("LoadScene", &CaptureRestoreParams::LoadScene)
                                                        .Build();
     return Descriptor;
@@ -687,15 +709,16 @@ core::Result<core::Json> EditorCommandRegistry::HandleRenderRecord(const RenderR
 }
 
 core::Result<core::Json> EditorCommandRegistry::HandleCaptureRead(const CaptureReadParams& Params) {
-    core::Result<core::Json> Metadata = ReadCaptureMetadata(Params.Path);
+    core::Result<core::Json> Metadata = ReadCaptureMetadata(Params.Path, Params.AtSec);
     if (!Metadata) {
         return core::Fail(std::move(Metadata).error());
     }
+    ShortenRecording(*Metadata);
     return core::Json{{"metadata", std::move(Metadata).value()}};
 }
 
 core::Result<core::Json> EditorCommandRegistry::HandleCaptureRestore(const CaptureRestoreParams& Params) {
-    core::Result<core::Json> ReadMetadata = ReadCaptureMetadata(Params.Path);
+    core::Result<core::Json> ReadMetadata = ReadCaptureMetadata(Params.Path, Params.AtSec);
     if (!ReadMetadata) {
         return core::Fail(std::move(ReadMetadata).error());
     }
@@ -752,17 +775,19 @@ core::Result<core::Json> EditorCommandRegistry::HandleCaptureRestore(const Captu
     return Response;
 }
 
-core::Result<core::Json> EditorCommandRegistry::ReadCaptureMetadata(const std::string& Path) {
+core::Result<core::Json> EditorCommandRegistry::ReadCaptureMetadata(const std::string& Path, std::optional<f64> AtSec) {
     const core::Result<std::string> Physical = ResolveAgentReadPath(TargetRuntime, Path);
     if (!Physical) {
         return core::Fail(Physical.error());
     }
-    const core::Result<std::string> Text = render::ReadPngCaptureMetadata(*Physical);
+    const std::filesystem::path File = platform::Utf8ToPath(*Physical);
+    const bool Video = core::ToLowerAscii(File.extension().string()) == ".mp4";
+    const core::Result<std::string> Text = Video ? ReadMp4CaptureMetadata(File) : render::ReadPngCaptureMetadata(File);
     if (!Text) {
         return core::Fail(
             Text.error().Code,
             std::format(
-                "'{}' has no '{}' capture metadata ({}); only PNGs the engine saved carry it",
+                "'{}' has no '{}' capture metadata ({}); only images and videos the engine saved carry it",
                 Path,
                 render::CaptureMetadataPngKey,
                 Text.error().Message
@@ -775,6 +800,9 @@ core::Result<core::Json> EditorCommandRegistry::ReadCaptureMetadata(const std::s
             core::ErrorCode::InvalidData,
             std::format("'{}' capture metadata is not a JSON object", Path)
         );
+    }
+    if (AtSec.has_value()) {
+        return SelectRecordedMoment(std::move(Metadata), *AtSec);
     }
     return Metadata;
 }
