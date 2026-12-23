@@ -3,6 +3,7 @@
 #include <limits>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -114,6 +115,14 @@ struct Editor {
         Changed = true;
     }
 
+    void EraseSelectionOr(u32 From, u32 To) {
+        if (HasSelection()) {
+            EraseSelection();
+        } else {
+            Erase(From, To);
+        }
+    }
+
     void Move(u32 Byte, bool Extend, bool ToSelectionEnd) {
         if (HasSelection() && !Extend) {
             Place(ToSelectionEnd ? SelectionMax() : SelectionMin(), false);
@@ -212,6 +221,52 @@ enum class EditEnd : u8 {
     Cancelled,
 };
 
+EditEnd ApplyKey(Editor& Edit, const UiEditPress& Press, std::string_view ClipboardText, UiInputUse& Use) {
+    const std::string_view Text = Edit.Field.Text;
+    const u32 Caret = Edit.State.CaretByte;
+    switch (Press.Key) {
+        case UiEditKey::Backspace:
+            Edit.EraseSelectionOr(PreviousCharacter(Text, Caret), Caret);
+            break;
+        case UiEditKey::Delete:
+            Edit.EraseSelectionOr(Caret, NextCharacter(Text, Caret));
+            break;
+        case UiEditKey::Left:
+            Edit.Move(PreviousCharacter(Text, Caret), Press.Extend, false);
+            break;
+        case UiEditKey::Right:
+            Edit.Move(NextCharacter(Text, Caret), Press.Extend, true);
+            break;
+        case UiEditKey::Home:
+            Edit.Place(0, Press.Extend);
+            break;
+        case UiEditKey::End:
+            Edit.Place(static_cast<u32>(Text.size()), Press.Extend);
+            break;
+        case UiEditKey::SelectAll:
+            Edit.State.AnchorByte = 0;
+            Edit.State.CaretByte = static_cast<u32>(Text.size());
+            break;
+        case UiEditKey::Copy:
+        case UiEditKey::Cut:
+            if (Edit.HasSelection()) {
+                Use.CopiedText = Edit.Selected();
+                if (Press.Key == UiEditKey::Cut) {
+                    Edit.EraseSelection();
+                }
+            }
+            break;
+        case UiEditKey::Paste:
+            Edit.Insert(ClipboardText);
+            break;
+        case UiEditKey::Submit:
+            return EditEnd::Done;
+        case UiEditKey::Cancel:
+            return EditEnd::Cancelled;
+    }
+    return EditEnd::StillEditing;
+}
+
 EditEnd ApplyEdits(Editor& Edit, const UiInput& Input, UiInputUse& Use) {
     if (!Input.ComposingText.empty() && Edit.HasSelection()) {
         Edit.EraseSelection();
@@ -224,58 +279,11 @@ EditEnd ApplyEdits(Editor& Edit, const UiInput& Input, UiInputUse& Use) {
         Edit.Insert(Input.TypedText);
     }
     for (const UiEditPress& Press : Input.EditPresses) {
-        const std::string_view Text = Edit.Field.Text;
-        const u32 Caret = Edit.State.CaretByte;
         if (ImeHasKeys && Press.Key != UiEditKey::Submit && Press.Key != UiEditKey::Cancel) {
             continue;
         }
-        switch (Press.Key) {
-            case UiEditKey::Backspace:
-                if (Edit.HasSelection()) {
-                    Edit.EraseSelection();
-                } else {
-                    Edit.Erase(PreviousCharacter(Text, Caret), Caret);
-                }
-                break;
-            case UiEditKey::Delete:
-                if (Edit.HasSelection()) {
-                    Edit.EraseSelection();
-                } else {
-                    Edit.Erase(Caret, NextCharacter(Text, Caret));
-                }
-                break;
-            case UiEditKey::Left:
-                Edit.Move(PreviousCharacter(Text, Caret), Press.Extend, false);
-                break;
-            case UiEditKey::Right:
-                Edit.Move(NextCharacter(Text, Caret), Press.Extend, true);
-                break;
-            case UiEditKey::Home:
-                Edit.Place(0, Press.Extend);
-                break;
-            case UiEditKey::End:
-                Edit.Place(static_cast<u32>(Text.size()), Press.Extend);
-                break;
-            case UiEditKey::SelectAll:
-                Edit.State.AnchorByte = 0;
-                Edit.State.CaretByte = static_cast<u32>(Text.size());
-                break;
-            case UiEditKey::Copy:
-            case UiEditKey::Cut:
-                if (Edit.HasSelection()) {
-                    Use.CopiedText = Edit.Selected();
-                    if (Press.Key == UiEditKey::Cut) {
-                        Edit.EraseSelection();
-                    }
-                }
-                break;
-            case UiEditKey::Paste:
-                Edit.Insert(Input.ClipboardText);
-                break;
-            case UiEditKey::Submit:
-                return EditEnd::Done;
-            case UiEditKey::Cancel:
-                return EditEnd::Cancelled;
+        if (const EditEnd End = ApplyKey(Edit, Press, Input.ClipboardText, Use); End != EditEnd::StillEditing) {
+            return End;
         }
     }
     return EditEnd::StillEditing;
@@ -306,74 +314,110 @@ void KeepComposition(
     }
 }
 
+void LeaveField(
+    TextInputWorld& World,
+    world::EntityId Entity,
+    bool IsFocused,
+    TextInputComponent& Field,
+    TextInputRuntimeComponent& State,
+    UiInputUse& Use
+) {
+    KeepComposition(World, Entity, Field, State, Use);
+    if (State.Editing && !IsFocused) {
+        AskAction(World, Entity, TextInputLeft, Use);
+    }
+    StopEditing(State);
+}
+
+void EditField(
+    TextInputWorld& World,
+    world::EntityId Entity,
+    TextInputComponent& Field,
+    TextInputRuntimeComponent& State,
+    UiInputUse& Use
+) {
+    Editor Edit{.Field = Field, .State = State};
+    const auto CaretBefore = std::tuple(State.CaretByte, State.AnchorByte, State.Composition);
+    const EditEnd End = ApplyEdits(Edit, World.GetResource<UiInput>(), Use);
+    if (Edit.Changed || CaretBefore != std::tie(State.CaretByte, State.AnchorByte, State.Composition)) {
+        State.CaretMovedSec = World.GetResource<UiTime>().ElapsedSec;
+    }
+    if (Edit.Changed) {
+        AskAction(World, Entity, TextInputTyped, Use);
+    }
+    if (End == EditEnd::Done) {
+        KeepComposition(World, Entity, Field, State, Use);
+        AskAction(World, Entity, TextInputSubmitted, Use);
+    }
+    if (End != EditEnd::StillEditing) {
+        StopEditing(State);
+    }
+}
+
+void PlaceCaretWithPointer(
+    TextInputWorld& World,
+    world::EntityId Entity,
+    TextInputComponent& Field,
+    TextInputRuntimeComponent& State,
+    UiInputUse& Use
+) {
+    const UiInput& Input = World.GetResource<UiInput>();
+    const f64 Now = World.GetResource<UiTime>().ElapsedSec;
+    const auto* Interaction = World.TryGet<InteractionRuntimeComponent>(Entity);
+    const UiInteraction Pointer = Interaction != nullptr ? Interaction->Value : UiInteraction::None;
+    if (Pointer != UiInteraction::None && Input.PointerPressed) {
+        KeepComposition(World, Entity, Field, State, Use);
+        StartEditing(State, CaretByteAt(World, Entity, Field, Input.PointerPixels.x), Now);
+    } else if (Pointer == UiInteraction::Pressed && Input.PointerDown && State.Editing) {
+        State.CaretByte = CaretByteAt(World, Entity, Field, Input.PointerPixels.x);
+        State.CaretMovedSec = Now;
+    }
+}
+
+void ReportEditing(
+    TextInputWorld& World,
+    world::EntityId Entity,
+    const TextInputComponent& Field,
+    const TextInputRuntimeComponent& State,
+    UiInputUse& Use
+) {
+    Use.TextEditing = true;
+    Use.AllInputUsed = true;
+    Use.NavigationUsed = true;
+    if (const auto* Placed = World.TryGet<NodeRuntimeComponent>(Entity); Placed != nullptr) {
+        Use.TextAreaMinPixels = Placed->PositionPixels;
+        Use.TextAreaSizePixels = Placed->SizePixels;
+        Use.TextCaretOffsetPixels = CaretOffset(World, Entity, *Placed, Field, State);
+    }
+}
+
 void TextInputSystem(TextInputWorld& World) {
     PLANA_PROFILE_SCOPE("ui.text_input");
-    const UiInput& Input = World.GetResource<UiInput>();
     InputFocus& Focus = World.GetResource<InputFocus>();
     UiInputUse& Use = World.GetResource<UiInputUse>();
-    const f64 Now = World.GetResource<UiTime>().ElapsedSec;
     const world::EntityId Focused = World.Resolve(Focus.Focused);
-    const bool InMenu = std::ranges::any_of(World.GetResource<UiScreens>().Layers, [](const UiScreenLayer& Layer) {
-        return Layer.InputMode == UiInputMode::Menu;
-    });
+    const bool InMenu =
+        std::ranges::contains(World.GetResource<UiScreens>().Layers, UiInputMode::Menu, &UiScreenLayer::InputMode);
     World.Each<TextInputComponent, TextInputRuntimeComponent>(
         [&](world::EntityId Entity, TextInputComponent& Field, TextInputRuntimeComponent& State) {
             const auto* Button = World.TryGet<ButtonComponent>(Entity);
-            if (Entity != Focused || Button == nullptr || Button->Disabled) {
-                KeepComposition(World, Entity, Field, State, Use);
-                if (State.Editing && Entity != Focused) {
-                    AskAction(World, Entity, TextInputLeft, Use);
-                }
-                StopEditing(State);
+            const bool IsFocused = Entity == Focused;
+            if (!IsFocused || Button == nullptr || Button->Disabled) {
+                LeaveField(World, Entity, IsFocused, Field, State, Use);
                 return;
             }
-            const auto* Interaction = World.TryGet<InteractionRuntimeComponent>(Entity);
-            const bool Pointed = Interaction != nullptr && Interaction->Value != UiInteraction::None;
-            const bool Held = Interaction != nullptr && Interaction->Value == UiInteraction::Pressed;
             const bool WasEditing = State.Editing;
             if (WasEditing) {
-                Editor Edit{.Field = Field, .State = State};
-                const u32 Caret = State.CaretByte;
-                const u32 Anchor = State.AnchorByte;
-                const std::string Composition = State.Composition;
-                const EditEnd End = ApplyEdits(Edit, Input, Use);
-                if (Edit.Changed || Caret != State.CaretByte || Anchor != State.AnchorByte ||
-                    Composition != State.Composition) {
-                    State.CaretMovedSec = Now;
-                }
-                if (Edit.Changed) {
-                    AskAction(World, Entity, TextInputTyped, Use);
-                }
-                if (End == EditEnd::Done) {
-                    KeepComposition(World, Entity, Field, State, Use);
-                    AskAction(World, Entity, TextInputSubmitted, Use);
-                }
-                if (End != EditEnd::StillEditing) {
-                    StopEditing(State);
-                }
+                EditField(World, Entity, Field, State, Use);
             }
-            if (Pointed && Input.PointerPressed) {
-                KeepComposition(World, Entity, Field, State, Use);
-                StartEditing(State, CaretByteAt(World, Entity, Field, Input.PointerPixels.x), Now);
-            } else if (Held && Input.PointerDown && State.Editing) {
-                State.CaretByte = CaretByteAt(World, Entity, Field, Input.PointerPixels.x);
-                State.CaretMovedSec = Now;
-            } else if (!WasEditing && Input.ConfirmPressed) {
-                StartEditing(State, static_cast<u32>(Field.Text.size()), Now);
+            PlaceCaretWithPointer(World, Entity, Field, State, Use);
+            if (!WasEditing && !State.Editing && World.GetResource<UiInput>().ConfirmPressed) {
+                StartEditing(State, static_cast<u32>(Field.Text.size()), World.GetResource<UiTime>().ElapsedSec);
             }
-            if (!State.Editing) {
-                if (!InMenu) {
-                    Focus.Focused = {};
-                }
-                return;
-            }
-            Use.TextEditing = true;
-            Use.AllInputUsed = true;
-            Use.NavigationUsed = true;
-            if (const auto* Placed = World.TryGet<NodeRuntimeComponent>(Entity); Placed != nullptr) {
-                Use.TextAreaMinPixels = Placed->PositionPixels;
-                Use.TextAreaSizePixels = Placed->SizePixels;
-                Use.TextCaretOffsetPixels = CaretOffset(World, Entity, *Placed, Field, State);
+            if (State.Editing) {
+                ReportEditing(World, Entity, Field, State, Use);
+            } else if (!InMenu) {
+                Focus.Focused = {};
             }
         }
     );

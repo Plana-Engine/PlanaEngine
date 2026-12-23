@@ -228,10 +228,6 @@ struct UiPreviewItem {
     std::optional<core::Json> Value;
 };
 
-inline constexpr std::string_view UiPreviewItemKey = "preview_item";
-inline constexpr std::string_view UiInputModeKey = "input_mode";
-inline constexpr std::string_view UiCancelActionKey = "cancel_action";
-
 struct UiListItemKind {
     core::FieldKind ElementKind = core::FieldKind::Object;
 };
