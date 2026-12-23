@@ -278,7 +278,8 @@ void EditorCommandRegistry::AddSimulationCommands(std::vector<EditorCommand>& Ta
             "sim_step",
             "Advance deterministic fixed-timestep simulation by N frames with optional per-frame inputs, "
             "then optionally observe the result in the same call. Each inputs[] entry is one frame "
-            "(repeat=N for N frames): move_axis, look_delta (mouse), keys (KeyCode names such as "
+            "(repeat=N for N frames; no more in all than frames): move_axis, look_delta (mouse), keys (KeyCode names "
+            "such as "
             "\"KeyW\", \"Space\", \"GamepadSouth\", \"MouseLeft\"), pointer ([x, y] display pixels, so a UI "
             "button is clicked with keys [\"MouseLeft\"] and pointer inside its NodeRuntime box, then a frame "
             "with the same pointer and no key) and/or "

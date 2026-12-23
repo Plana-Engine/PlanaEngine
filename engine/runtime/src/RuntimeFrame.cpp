@@ -311,6 +311,16 @@ void Runtime::LatchFrameInput(platform::InputFrame& Input, const FrameClock& Clo
     }
 }
 
+u32 Runtime::GetTicksThisFrame(u32 ClockTicks) const noexcept {
+    if (Self->SimulationPaused && Self->PendingSimulationSteps > 0) {
+        return 1;  // one requested step a frame, whatever the clock says: a frame of input reaches exactly one tick
+    }
+    if (!Self->Replay.IsRunning()) {
+        return ClockTicks;
+    }
+    return Self->SimulationPaused ? 0u : GetReplayTicksThisFrame(ClockTicks);
+}
+
 std::optional<Runtime::FixedTicksResult> Runtime::RunFixedTicks(
     FrameContext& Context,
     const FrameClock& Clock,
@@ -325,7 +335,7 @@ std::optional<Runtime::FixedTicksResult> Runtime::RunFixedTicks(
         .Replaying = Replaying,
     };
     const core::FixedStepResult StepResult = Self->Stepper.Advance(Clock.FrameDeltaSec * Pace.FastForward);
-    const u32 TickCount = Replaying ? GetReplayTicksThisFrame(StepResult.Ticks) : StepResult.Ticks;
+    const u32 TickCount = GetTicksThisFrame(StepResult.Ticks);
     RecordDroppedSimTime(StepResult.DroppedSec);
     u32 TicksRun = 0;
     f64 TickGameTimeSec = 0.0;
@@ -334,9 +344,6 @@ std::optional<Runtime::FixedTicksResult> Runtime::RunFixedTicks(
     for (u32 TickOffset = 0; TickOffset < TickCount; ++TickOffset) {
         PLANA_PROFILE_SCOPE("Runtime::FixedTick");
         const core::Timer TickTimer;
-        if (Replaying && Self->SimulationPaused && Self->PendingSimulationSteps == 0) {
-            break;
-        }
         if (CatchingUp && TicksRun > 0 && !RunUndrawnFrameUpdate(Context.FrameIndex, LastTickSec)) {
             return std::nullopt;
         }

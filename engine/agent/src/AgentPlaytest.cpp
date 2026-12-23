@@ -293,10 +293,11 @@ public:
         : Commands(InCommands)
         , Source(InSource)
         , Engine(InCommands.GetRuntime())
-        , FrameSec(Engine.GetConfig().GetDeterministicFrameSec()) {}
+        , TickSec(Engine.GetConfig().GetFixedTimestepSec()) {}
 
     [[nodiscard]] core::Json PlayOnce(const PlaytestScenario& Scenario, std::string_view ReloadScene) {
         FramesRun = 0;
+        TicksRun = 0;
         const auto WallStart = std::chrono::steady_clock::now();
         FailIf = Scenario.FailIf;
         core::Json Steps = core::Json::MakeArray();
@@ -321,7 +322,7 @@ public:
             {"title", Scenario.Title},
             {"passed", Failure.IsNull()},
             {"frames", FramesRun},
-            {"sim_sec", static_cast<f64>(FramesRun) * FrameSec},
+            {"sim_sec", static_cast<f64>(TicksRun) * TickSec},
             {"wall_sec", std::chrono::duration<f64>(std::chrono::steady_clock::now() - WallStart).count()},
             {"alive_entities", Engine.GetWorld().GetAliveEntityCount()},
             {"steps", std::move(Steps)},
@@ -331,7 +332,7 @@ public:
             Report["failure"] = std::move(Failure);
         }
         if (core::Result<core::Json> Performance = Call("perf_inspect", core::Json::MakeObject())) {
-            Report["frame_budget"] = BuildFrameBudgetJson(*Performance, FrameSec);
+            Report["frame_budget"] = BuildFrameBudgetJson(*Performance, Engine.GetConfig().GetDeterministicFrameSec());
             Report["performance"] = std::move(*Performance);
         }
         return Report;
@@ -346,6 +347,7 @@ public:
         core::Json RunsArray = core::Json::MakeArray();
         core::Json LastReport = core::Json::MakeObject();
         u64 TotalFrames = 0;
+        u64 TotalTicks = 0;
         u32 PassedRuns = 0;
         std::optional<usize> BaselineEntities;
         usize FinalEntities = 0;
@@ -359,6 +361,7 @@ public:
             const f64 RunWallSec = LastReport["wall_sec"].AsF64().value_or(0.0);
             FinalEntities = Engine.GetWorld().GetAliveEntityCount();
             TotalFrames += RunFrames;
+            TotalTicks += TicksRun;
             if (!BaselineEntities.has_value()) {
                 BaselineEntities = FinalEntities;
             } else if (FinalEntities != *BaselineEntities) {
@@ -385,7 +388,7 @@ public:
         const bool AllPassed = PassedRuns == RequestedRuns && EntityCountStable;
         LastReport["passed"] = AllPassed;
         LastReport["frames"] = TotalFrames;
-        LastReport["sim_sec"] = static_cast<f64>(TotalFrames) * FrameSec;
+        LastReport["sim_sec"] = static_cast<f64>(TotalTicks) * TickSec;
         LastReport["wall_sec"] = std::chrono::duration<f64>(std::chrono::steady_clock::now() - SoakStart).count();
         if (!EntityCountStable && !LastReport.Contains("failure")) {
             LastReport["failure"] = core::Json{
@@ -442,7 +445,7 @@ private:
 
     // The report holds "reason" only when the step failed.
     [[nodiscard]] core::Json RunAndReportStep(usize Index, const PlaytestStep& Step) {
-        const u64 FramesBefore = FramesRun;
+        const u64 TicksBefore = TicksRun;
         core::Result<void> Done = RunStep(Step);
         if (Done) {
             Done = CheckFailIf();
@@ -451,7 +454,7 @@ private:
             {"step", Index},
             {"do", std::string(core::EnumName(Step.Do))},
             {"ok", Done.has_value()},
-            {"sim_sec", static_cast<f64>(FramesRun - FramesBefore) * FrameSec},
+            {"sim_sec", static_cast<f64>(TicksRun - TicksBefore) * TickSec},
         };
         if (!Step.Label.empty()) {
             Entry["label"] = Step.Label;
@@ -493,25 +496,25 @@ private:
         return Result;
     }
 
-    [[nodiscard]] u64 FramesFor(f64 DurationSec) const noexcept {
-        return std::max<u64>(1u, static_cast<u64>(std::ceil(DurationSec / FrameSec - 1e-9)));
+    [[nodiscard]] u64 TicksFor(f64 DurationSec) const noexcept {
+        return std::max<u64>(1u, static_cast<u64>(std::ceil(DurationSec / TickSec - 1e-9)));
     }
 
-    [[nodiscard]] core::Result<void> Advance(u64 Frames, const core::Json& First, const core::Json& Rest) {
-        core::Json Inputs = core::Json::MakeArray();
-        core::Json Head = First;
-        Head["repeat"] = 1;
-        Inputs.PushBack(std::move(Head));
-        if (Frames > 1u) {
-            core::Json Tail = Rest;
-            Tail["repeat"] = Frames - 1u;
-            Inputs.PushBack(std::move(Tail));
+    // Counts ticks, because how many a frame runs depends on the clock and on whether the simulation is paused.
+    [[nodiscard]] core::Result<void> Advance(u64 Ticks, const core::Json& First, const core::Json& Rest) {
+        const u64 EndTick = TicksRun + Ticks;
+        for (const core::Json* Input = &First; TicksRun < EndTick; Input = &Rest) {
+            const core::Result<core::Json> Stepped =
+                Call("sim_step", {{"frames", 1}, {"inputs", core::Json::MakeArray({*Input})}});
+            if (!Stepped) {
+                return core::Fail(Stepped.error());
+            }
+            if ((*Stepped)["frames_executed"] == 0u) {
+                return core::Fail(core::ErrorCode::Refused, "the engine is closing");
+            }
+            ++FramesRun;
+            TicksRun += Engine.GetStats().LastFrameTicks;
         }
-        if (core::Result<core::Json> Stepped = Call("sim_step", {{"frames", Frames}, {"inputs", std::move(Inputs)}});
-            !Stepped) {
-            return core::Fail(std::move(Stepped).error());
-        }
-        FramesRun += Frames;
         return {};
     }
 
@@ -525,19 +528,18 @@ private:
 
     template <typename ProbeFunction>
     [[nodiscard]] core::Result<bool> HoldUntil(const PlaytestStep& Step, f64 LimitSec, ProbeFunction&& Probe) {
-        const u64 Interval = FramesFor(ResteerIntervalSec);
-        const u64 Limit = FramesFor(LimitSec);
-        for (u64 Spent = 0;;) {
+        const u64 Interval = TicksFor(ResteerIntervalSec);
+        const u64 EndTick = TicksRun + TicksFor(LimitSec);
+        while (true) {
             core::Json FirstFrame = PressFrame(Step);
             core::Result<bool> Done = Probe(FirstFrame);
-            if (!Done || *Done || Spent >= Limit) {
+            if (!Done || *Done || TicksRun >= EndTick) {
                 return Done;
             }
-            const u64 Frames = std::min(Interval, Limit - Spent);
-            if (core::Result<void> Held = Advance(Frames, FirstFrame, Step.Input); !Held) {
+            const u64 Ticks = std::min(Interval, EndTick - TicksRun);
+            if (core::Result<void> Held = Advance(Ticks, FirstFrame, Step.Input); !Held) {
                 return core::Fail(std::move(Held).error());
             }
-            Spent += Frames;
             if (core::Result<void> Alive = CheckFailIf(); !Alive) {
                 return core::Fail(std::move(Alive).error());
             }
@@ -836,8 +838,9 @@ private:
     EditorCommandRegistry& Commands;
     const EditSource& Source;
     const runtime::Runtime& Engine;
-    const f64 FrameSec;
+    const f64 TickSec;
     u64 FramesRun = 0;
+    u64 TicksRun = 0;
     std::vector<PlaytestCheck> FailIf;
 };
 

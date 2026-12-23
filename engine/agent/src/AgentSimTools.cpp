@@ -161,15 +161,21 @@ struct StagedInputs {
     return Staged;
 }
 
-// While paused, a frame runs a requested tick only when its time has come, so more frames than ticks may be needed.
-[[nodiscard]] u64 StepPausedTicks(runtime::Runtime& Engine, u64 Ticks) {
-    const u64 MaxFrames = Ticks + (Ticks * 64u) + 64u;
-    Engine.RequestSimulationStep(static_cast<u32>(Ticks));
-    u64 Executed = Engine.StepFrames(Ticks);
-    while (Executed < MaxFrames && Engine.GetPendingSimulationSteps() > 0u && Engine.StepFrame()) {
-        ++Executed;
+// Each input enters the engine with its own frame, so none is left waiting when the engine stops early.
+[[nodiscard]] u64 StepFramesWithInputs(
+    runtime::Runtime& Engine,
+    u64 Frames,
+    const std::vector<platform::InputFrame>& Inputs
+) {
+    for (u64 Frame = 0; Frame < Frames; ++Frame) {
+        if (Frame < Inputs.size()) {
+            Engine.GetPlatform().InjectInput(Inputs[Frame]);
+        }
+        if (!Engine.StepFrame()) {
+            return Frame;
+        }
     }
-    return Executed;
+    return Frames;
 }
 
 [[nodiscard]] core::Json ValueOrError(core::Result<core::Json> Result) {
@@ -185,12 +191,20 @@ core::Result<core::Json> EditorCommandRegistry::HandleSimStep(const SimStepParam
     if (!Staged) {
         return core::Fail(std::move(Staged).error());
     }
-    for (const platform::InputFrame& Frame : Staged->Frames) {
-        TargetRuntime.GetPlatform().InjectInput(Frame);
+    if (Staged->Frames.size() > Frames) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(
+                "'inputs' hold {} frames but 'frames' is {}: ask for at least as many frames as inputs",
+                Staged->Frames.size(),
+                Frames
+            )
+        );
     }
 
     const bool Paused = TargetRuntime.IsSimulationPaused();
-    const u64 Executed = Paused ? StepPausedTicks(TargetRuntime, Frames) : TargetRuntime.StepFrames(Frames);
+    TargetRuntime.RequestSimulationStep(static_cast<u32>(Frames));
+    const u64 Executed = StepFramesWithInputs(TargetRuntime, Frames, Staged->Frames);
     const runtime::RuntimeStats& RStats = TargetRuntime.GetStats();
     core::Json Response{
         {"frames_requested", Frames},

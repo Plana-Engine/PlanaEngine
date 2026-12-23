@@ -1,5 +1,6 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <cmath>
 #include <format>
 #include <optional>
@@ -27,10 +28,11 @@ namespace {
 
 class PlaytestSession final {
 public:
-    PlaytestSession(plana::gameplay::IGameModule& Module, std::string_view Scene) {
+    PlaytestSession(plana::gameplay::IGameModule& Module, std::string_view Scene, plana::f64 FrameSec = 0.0) {
         plana::runtime::RuntimeConfig Config = plana::test::MakeHeadlessConfig("plana-agent-playtest", Scene);
         Config.GameModule = &Module;
         Config.WorkerThreads = 2;
+        Config.DeterministicFrameDeltaSec = FrameSec;
         Initialized = Engine.Initialize(Config).has_value();
         if (Initialized) {
             plana::test::StepJoinTick(Engine);
@@ -535,6 +537,33 @@ TEST_CASE("playtest_run: WaitUntil never runs past max_sec and judges its last f
         CHECK(Response["result"]["failure"]["reason"].AsString()->find("stayed") != std::string::npos);
         CHECK(Response["result"]["frames"] == 3u);
     }
+}
+
+TEST_CASE("playtest_run: seconds are simulated ones at any frame rate, paused or not", "[agent][playtest]") {
+    using namespace plana;
+    using core::Json;
+    const f64 FramesPerSec = GENERATE(30.0, 144.0);
+    const bool Paused = GENERATE(false, true);
+    INFO(FramesPerSec << " frames per second, paused " << Paused);
+    games::third_person_sample::ThirdPersonSampleModule Module;
+    PlaytestSession Session(Module, "game://scenes/third_person_sample.scene.json", 1.0 / FramesPerSec);
+    REQUIRE(Session.Initialized);
+    Session.Engine.SetSimulationPaused(Paused);
+    const u64 TicksBefore = Session.Engine.GetStats().SimTicksExecuted;
+
+    const Json Response = Session.RunWritten(
+        "one_second",
+        {
+            {"schema_version", 1},
+            {"title", "one second"},
+            {"steps", Json::MakeArray({{{"do", "Step"}, {"duration_sec", 1.0}}})},
+            {"goal", Json::MakeArray({PlayerFinishedCheck(false)})},
+        }
+    );
+    INFO(core::ToCompactJsonText(Response));
+    REQUIRE(Response.Contains("result"));
+    CHECK(Session.Engine.GetStats().SimTicksExecuted - TicksBefore == 60u);
+    CHECK(plana::test::ValueOf(Response["result"]["sim_sec"].AsF64()) == Catch::Approx(1.0));
 }
 
 TEST_CASE("playtest_run: a check whose path names nothing is an error, not null", "[agent][playtest]") {
