@@ -78,9 +78,9 @@
           "parent": "Campfire"
         },
         "LightFlicker": {
-          "amount": 0.28,
           "speed_hz": 3.5,
-          "sway_m": 0.05
+          "sway_m": 0.05,
+          "swing_ratio": 0.28
         },
         "PointLight": {
           "cast_shadows": true,
@@ -100,9 +100,9 @@
           "parent": "Campfire"
         },
         "LightFlicker": {
-          "amount": 0.28,
           "speed_hz": 2.9,
-          "sway_m": 0.05
+          "sway_m": 0.05,
+          "swing_ratio": 0.28
         },
         "PointLight": {
           "cast_shadows": true,
@@ -122,8 +122,8 @@
           "parent": "Campfire"
         },
         "LightFlicker": {
-          "amount": 0.15,
-          "speed_hz": 0.8
+          "speed_hz": 0.8,
+          "swing_ratio": 0.15
         },
         "PointLight": {
           "cast_shadows": false,
