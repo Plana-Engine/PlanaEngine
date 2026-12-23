@@ -185,7 +185,13 @@ core::Result<void> Runtime::StartSimulationServices(StartedServices& Started) {
     Self->Physics.Initialize(Self->Jobs, &Self->Assets, PhysicsConfig);
     Started.PhysicsUp = true;
 
-    if (core::Result<void> AudioUp = Self->Audio.Initialize(audio::AudioEngineConfig{}); !AudioUp) {
+    audio::AudioEngineConfig AudioConfig{};
+    if (core::Result<std::vector<u8>> Filters = Self->Vfs.ReadBytes(audio::DefaultHeadphoneFilters)) {
+        AudioConfig.HeadphoneFilters = *std::move(Filters);
+    } else {
+        PLANA_LOG_WARN("Headphone sound is not available: {}", Filters.error().Message);
+    }
+    if (core::Result<void> AudioUp = Self->Audio.Initialize(AudioConfig); !AudioUp) {
         return core::Fail(std::move(AudioUp).error().WithContext("audio engine"));
     }
     Started.AudioUp = true;

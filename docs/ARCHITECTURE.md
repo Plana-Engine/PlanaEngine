@@ -228,6 +228,8 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   시뮬레이션은 소리의 상태를 읽지 않습니다.
   동시에 나는 소리는 큐의 `max_voices`와 전체 상한으로 막고, 넘치면 `priority`가 높은 것, 그다음 크게 들리는 것이 남습니다.
   스트림을 여는 코드는 모두 `SoundCategory`를 정해야 하고, 플레이어의 종류별 볼륨(`world::SoundSettingsRequest`)은 `AudioEngine` 한 곳에서 곱합니다.
+  방향은 `SpatialPanner` 한 곳에서 냅니다: 스피커면 좌우 음량, 플레이어가 헤드폰을 켜면(`SoundSettingsRequest.Headphones`) 머리 전달 함수(HRTF)입니다.
+  HRTF만 필요해서 Steam Audio 같은 라이브러리 대신 믹서 안에서 직접 필터를 겁니다: 반사나 경로 계산까지 필요해지면 다시 비교합니다.
 - **영상** (`VideoNode`): UI 노드가 보이는 동안 재생되고 그림이 소리의 커서를 따라갑니다.
   게임에는 AV1 디코더만 들어가고 변환은 쿠커가 ffmpeg으로 합니다.
 
