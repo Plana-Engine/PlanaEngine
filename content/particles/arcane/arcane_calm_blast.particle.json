@@ -1,0 +1,959 @@
+{
+  "schema_version": 1,
+  "emitters": [
+    {
+      "name": "flash",
+      "max_particles": 1,
+      "spawn": {
+        "burst_count": 1
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 0.14
+        },
+        {
+          "type": "Size",
+          "m": 13
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "sort_priority": 6,
+        "emissive_nits": 150,
+        "texture": "engine://particles/textures/arcane_glow"
+      },
+      "update": [
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [
+                  0.85,
+                  0.93,
+                  1,
+                  1
+                ]
+              ],
+              [
+                1,
+                [
+                  0.13,
+                  0.28,
+                  1,
+                  0
+                ]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "fireball",
+      "max_particles": 2,
+      "spawn": {
+        "burst_count": 2
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [
+              2.1,
+              2.6
+            ]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [
+              12,
+              14
+            ]
+          }
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [
+              0,
+              360
+            ]
+          },
+          "speed_deg_per_sec": {
+            "random": [
+              -5,
+              5
+            ]
+          }
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "AlphaBlend",
+        "sort_priority": 2,
+        "emissive_nits": 85,
+        "texture": "engine://particles/textures/arcane_blast_a_8x8",
+        "flipbook": {
+          "columns": 8,
+          "rows": 8
+        }
+      },
+      "update": [
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [
+                0,
+                0.45
+              ],
+              [
+                0.15,
+                0.95
+              ],
+              [
+                1,
+                1.2
+              ]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [
+                  0.8,
+                  1,
+                  1,
+                  1
+                ]
+              ],
+              [
+                0.22,
+                [
+                  0.42,
+                  0.95,
+                  1,
+                  1
+                ]
+              ],
+              [
+                0.45,
+                [
+                  0.28,
+                  0.8,
+                  0.75,
+                  0.8
+                ]
+              ],
+              [
+                0.8,
+                [
+                  0.25,
+                  0.7,
+                  0.6,
+                  0
+                ]
+              ],
+              [
+                1,
+                [
+                  0.25,
+                  0.7,
+                  0.6,
+                  0
+                ]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "lobes",
+      "max_particles": 7,
+      "spawn": {
+        "burst_count": 6,
+        "delay_sec": 0.02
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [
+              1.7,
+              2.6
+            ]
+          }
+        },
+        {
+          "type": "SpawnSphere",
+          "radius_m": 3.0
+        },
+        {
+          "type": "ConeVelocity",
+          "angle_deg": 85,
+          "speed_mps": {
+            "random": [
+              1,
+              7
+            ]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [
+              7,
+              10
+            ]
+          }
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [
+              0,
+              360
+            ]
+          },
+          "speed_deg_per_sec": {
+            "random": [
+              -14,
+              14
+            ]
+          }
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "AlphaBlend",
+        "sort_priority": 2,
+        "emissive_nits": 75,
+        "texture": "engine://particles/textures/arcane_blast_b_8x8",
+        "flipbook": {
+          "columns": 8,
+          "rows": 8
+        }
+      },
+      "update": [
+        {
+          "type": "Acceleration",
+          "mps2": [
+            0,
+            0.6,
+            0
+          ]
+        },
+        {
+          "type": "Drag",
+          "per_sec": 2.2
+        },
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [
+                0,
+                0.4
+              ],
+              [
+                0.2,
+                1
+              ],
+              [
+                1,
+                1.4
+              ]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [
+                  0.8,
+                  1,
+                  1,
+                  1
+                ]
+              ],
+              [
+                0.22,
+                [
+                  0.42,
+                  0.95,
+                  1,
+                  1
+                ]
+              ],
+              [
+                0.45,
+                [
+                  0.28,
+                  0.8,
+                  0.75,
+                  0.8
+                ]
+              ],
+              [
+                0.8,
+                [
+                  0.25,
+                  0.7,
+                  0.6,
+                  0
+                ]
+              ],
+              [
+                1,
+                [
+                  0.25,
+                  0.7,
+                  0.6,
+                  0
+                ]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "smoke",
+      "max_particles": 52,
+      "spawn": {
+        "burst_count": 46,
+        "delay_sec": 0.3
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [
+              4.5,
+              8.5
+            ]
+          }
+        },
+        {
+          "type": "SpawnSphere",
+          "radius_m": 3.4
+        },
+        {
+          "type": "ConeVelocity",
+          "angle_deg": 80,
+          "speed_mps": {
+            "random": [
+              0.6,
+              3.2
+            ]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [
+              4,
+              6.5
+            ]
+          }
+        },
+        {
+          "type": "Color",
+          "color": {
+            "random": [
+              [
+                0.34,
+                0.37,
+                0.46,
+                0.42
+              ],
+              [
+                0.5,
+                0.54,
+                0.66,
+                0.7
+              ]
+            ]
+          }
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [
+              0,
+              360
+            ]
+          },
+          "speed_deg_per_sec": {
+            "random": [
+              -9,
+              9
+            ]
+          }
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "AlphaBlend",
+        "sort_priority": 1,
+        "texture": "engine://particles/textures/arcane_smoke_8x8",
+        "lighting": "Lit",
+        "flipbook": {
+          "columns": 8,
+          "rows": 8
+        }
+      },
+      "update": [
+        {
+          "type": "Acceleration",
+          "mps2": [
+            0,
+            0.5,
+            0
+          ]
+        },
+        {
+          "type": "Drag",
+          "per_sec": 1.4
+        },
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [
+                0,
+                0.5
+              ],
+              [
+                1,
+                2.3
+              ]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [
+                  1,
+                  1,
+                  1,
+                  0
+                ]
+              ],
+              [
+                0.14,
+                [
+                  1,
+                  1,
+                  1,
+                  1
+                ]
+              ],
+              [
+                0.5,
+                [
+                  1,
+                  1,
+                  1,
+                  0.7
+                ]
+              ],
+              [
+                1,
+                [
+                  1,
+                  1,
+                  1,
+                  0
+                ]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "sparks",
+      "max_particles": 150,
+      "spawn": {
+        "burst_count": 130
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [
+              0.8,
+              2.2
+            ]
+          }
+        },
+        {
+          "type": "ConeVelocity",
+          "angle_deg": 95,
+          "speed_mps": {
+            "random": [
+              4,
+              18
+            ]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [
+              0.012,
+              0.03
+            ]
+          }
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "sort_priority": 3,
+        "emissive_nits": 360,
+        "velocity_stretch_sec": 0.025
+      },
+      "update": [
+        {
+          "type": "Acceleration",
+          "mps2": [
+            0,
+            -8,
+            0
+          ]
+        },
+        {
+          "type": "Drag",
+          "per_sec": 1.6
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [
+                  0.85,
+                  0.93,
+                  1,
+                  1
+                ]
+              ],
+              [
+                0.3,
+                [
+                  0.38,
+                  0.72,
+                  1,
+                  1
+                ]
+              ],
+              [
+                1,
+                [
+                  0.13,
+                  0.28,
+                  1,
+                  0
+                ]
+              ]
+            ]
+          }
+        },
+        {
+          "type": "DepthCollision",
+          "bounce": 0.35,
+          "friction": 0.3,
+          "lifetime_loss": 0.1,
+          "surface_thickness_m": 0.4
+        }
+      ]
+    },
+    {
+      "name": "hot_stone",
+      "max_particles": 110,
+      "spawn": {
+        "burst_count": 95
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [
+              1.2,
+              2.8
+            ]
+          }
+        },
+        {
+          "type": "ConeVelocity",
+          "angle_deg": 85,
+          "speed_mps": {
+            "random": [
+              3,
+              13
+            ]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [
+              0.014,
+              0.034
+            ]
+          }
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "sort_priority": 3,
+        "emissive_nits": 300,
+        "velocity_stretch_sec": 0.02
+      },
+      "update": [
+        {
+          "type": "Acceleration",
+          "mps2": [
+            0,
+            -9.81,
+            0
+          ]
+        },
+        {
+          "type": "Drag",
+          "per_sec": 0.6
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [
+                  1,
+                  0.62,
+                  0.25,
+                  1
+                ]
+              ],
+              [
+                0.5,
+                [
+                  1,
+                  0.42,
+                  0.1,
+                  1
+                ]
+              ],
+              [
+                1,
+                [
+                  0.8,
+                  0.12,
+                  0.03,
+                  0
+                ]
+              ]
+            ]
+          }
+        },
+        {
+          "type": "DepthCollision",
+          "bounce": 0.35,
+          "friction": 0.3,
+          "lifetime_loss": 0.1,
+          "surface_thickness_m": 0.4
+        }
+      ]
+    },
+    {
+      "name": "rubble_1",
+      "max_particles": 16,
+      "spawn": {
+        "burst_count": 13
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [
+              2.6,
+              4.2
+            ]
+          }
+        },
+        {
+          "type": "SpawnSphere",
+          "radius_m": 0.9
+        },
+        {
+          "type": "ConeVelocity",
+          "angle_deg": 75,
+          "speed_mps": {
+            "random": [
+              2.5,
+              9
+            ]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [
+              0.08,
+              0.38
+            ]
+          }
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [
+              0,
+              360
+            ]
+          },
+          "speed_deg_per_sec": {
+            "random": [
+              -260,
+              260
+            ]
+          }
+        }
+      ],
+      "render": {
+        "type": "Mesh",
+        "mesh": "game://models/rock_moss_set_01/rock_moss_set_01/mesh_1"
+      },
+      "update": [
+        {
+          "type": "Acceleration",
+          "mps2": [
+            0,
+            -9.81,
+            0
+          ]
+        },
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [
+                0,
+                1
+              ],
+              [
+                0.92,
+                1
+              ],
+              [
+                1,
+                0
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "rubble_3",
+      "max_particles": 16,
+      "spawn": {
+        "burst_count": 13
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [
+              2.6,
+              4.2
+            ]
+          }
+        },
+        {
+          "type": "SpawnSphere",
+          "radius_m": 0.9
+        },
+        {
+          "type": "ConeVelocity",
+          "angle_deg": 75,
+          "speed_mps": {
+            "random": [
+              2.5,
+              9
+            ]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [
+              0.08,
+              0.38
+            ]
+          }
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [
+              0,
+              360
+            ]
+          },
+          "speed_deg_per_sec": {
+            "random": [
+              -260,
+              260
+            ]
+          }
+        }
+      ],
+      "render": {
+        "type": "Mesh",
+        "mesh": "game://models/rock_moss_set_01/rock_moss_set_01/mesh_3"
+      },
+      "update": [
+        {
+          "type": "Acceleration",
+          "mps2": [
+            0,
+            -9.81,
+            0
+          ]
+        },
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [
+                0,
+                1
+              ],
+              [
+                0.92,
+                1
+              ],
+              [
+                1,
+                0
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "rubble_4",
+      "max_particles": 16,
+      "spawn": {
+        "burst_count": 13
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [
+              2.6,
+              4.2
+            ]
+          }
+        },
+        {
+          "type": "SpawnSphere",
+          "radius_m": 0.9
+        },
+        {
+          "type": "ConeVelocity",
+          "angle_deg": 75,
+          "speed_mps": {
+            "random": [
+              2.5,
+              9
+            ]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [
+              0.08,
+              0.38
+            ]
+          }
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [
+              0,
+              360
+            ]
+          },
+          "speed_deg_per_sec": {
+            "random": [
+              -260,
+              260
+            ]
+          }
+        }
+      ],
+      "render": {
+        "type": "Mesh",
+        "mesh": "game://models/rock_moss_set_01/rock_moss_set_01/mesh_4"
+      },
+      "update": [
+        {
+          "type": "Acceleration",
+          "mps2": [
+            0,
+            -9.81,
+            0
+          ]
+        },
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [
+                0,
+                1
+              ],
+              [
+                0.92,
+                1
+              ],
+              [
+                1,
+                0
+              ]
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
