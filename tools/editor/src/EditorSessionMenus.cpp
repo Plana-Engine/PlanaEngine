@@ -168,6 +168,7 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListEditRows() {
                 },
         },
         CommandRow("editor.item.preferences", ShortcutCommand::OpenPreferences, true),
+        CommandRow("editor.panel.project_settings", ShortcutCommand::OpenProjectSettings),
     };
 }
 
@@ -355,7 +356,7 @@ void EditorSession::ImplState::UpdateShellState(f64 FrameDeltaSec) {
         UpdateInspectorRows();
     }
     UpdateWorldSettingsRows();
-    UpdateProjectSettingsRows();
+    UpdateProjectSettingsWindow();
     UpdateOpenValue();
     // Runtime keeps the frame history independently of the graph's lifetime.
     const core::StringId Tool = Shell.GetSelectedTab("tools");
@@ -487,6 +488,7 @@ void EditorSession::ImplState::RunShellAction(const ui::UiRequestedAction& Actio
     EditOpenValue(Action);
     RunDialogAction(Action);
     RunPreferencesAction(Action);
+    RunProjectSettingsAction(Action);
     RunHelpAction(Action);
     if (Action.Action == "editor.open_prefab"_id) {
         OpenSelectedPrefab();

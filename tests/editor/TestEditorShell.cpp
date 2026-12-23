@@ -72,6 +72,19 @@ struct PanelProbeParams {
     }
 };
 
+struct ColorProbeParams {
+    static constexpr std::string_view TuningName = "color_probe";
+    core::Vec3 Tint{0.2f, 0.4f, 0.6f};
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor = core::TypeBuilder<ColorProbeParams>("Color probe")
+                                                           .Field("Tint", &ColorProbeParams::Tint)
+                                                           .LinearColor()
+                                                           .Build();
+        return Descriptor;
+    }
+};
+
 struct ShellTestEditor {
     runtime::Runtime Engine;
     agent::EditorCommandRegistry Commands{Engine};
@@ -131,6 +144,37 @@ struct ShellTestEditor {
         Pointer(At, true, true);
         Pointer(At, false, true);
     }
+
+    void Press(platform::KeyCode Key, std::initializer_list<platform::KeyCode> Held = {}) {
+        for (const bool Down : {true, false}) {
+            platform::InputFrame Frame{};
+            for (const platform::KeyCode Modifier : Held) {
+                Frame.SetKeyDown(Modifier, Down);
+            }
+            Frame.SetKeyDown(Key, Down);
+            Frame.RecordKeyEvent(Key, Down);
+            Engine.GetPlatform().InjectInput(Frame);
+            REQUIRE(Engine.StepFrames(1) == 1);
+        }
+    }
+
+    void OpenProjectSettings() {
+        Press(platform::KeyCode::Comma, {platform::KeyCode::LeftControl, platform::KeyCode::LeftShift});
+        REQUIRE(Session.IsProjectSettingsOpen());
+        REQUIRE(Engine.StepFrames(1) == 1);
+    }
+
+    void SearchProjectSettings(std::string_view Text) {
+        Click(Center(Node("project_settings_search")));
+        Engine.GetPlatform().InjectTextInput(std::string(Text));
+        REQUIRE(Engine.StepFrames(2) == 2);
+    }
+
+    // The window's categories in their order: Rendering, Input, ... Rows are 26 px tall.
+    void PickProjectCategory(usize Row) {
+        Click(Node("project_categories").MinPixels + core::Vec2{40.0f, (26.0f * static_cast<f32>(Row)) + 13.0f});
+        REQUIRE(Engine.StepFrames(1) == 1);
+    }
 };
 
 }  // namespace
@@ -144,6 +188,8 @@ TEST_CASE("plana::editor tuning rows refresh on registration, edits and session 
     const editor::EditorConfig Config{.StartPaused = true};
     REQUIRE(Test.Session.Initialize(Test.Commands, Config));
     REQUIRE(Test.Engine.StepFrames(1) == 1);
+    Test.OpenProjectSettings();
+    Test.SearchProjectSettings("amount");
     World.RegisterTuning<PanelProbeParams>();
     const auto& Probe = World.GetTuning<PanelProbeParams>();
     Probe.Reads = 0;
@@ -156,8 +202,10 @@ TEST_CASE("plana::editor tuning rows refresh on registration, edits and session 
     CHECK(Probe.Reads == 1u);
     Test.Session.Shutdown();
     REQUIRE(Test.Session.Initialize(Test.Commands, Config));
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    Test.OpenProjectSettings();
     Probe.Reads = 0;
-    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.SearchProjectSettings("amount");
     CHECK(Probe.Reads == 1u);
 }
 
@@ -189,7 +237,7 @@ TEST_CASE("plana::editor shell lays out the menu bar and one page per region", "
     CHECK_FALSE(Test.Session.FindShellNode("page_content_browser").has_value());
     CHECK_FALSE(Test.Session.FindShellNode("page_profiler").has_value());
     CHECK_FALSE(Test.Session.FindShellNode("page_world_settings").has_value());
-    CHECK_FALSE(Test.Session.FindShellNode("page_project_settings").has_value());
+    CHECK_FALSE(Test.Session.FindShellNode("project_settings_window").has_value());
     CHECK_FALSE(Test.Session.FindShellNode("menu_file_popup").has_value());
     // The status bar spans the bottom edge under the regions.
     const ui::UiNodeRect Status = Test.Node("status_bar");
@@ -961,21 +1009,19 @@ TEST_CASE("plana::editor Project Settings lists the tunings, World Settings does
     const bool Start = Tuning.AutoExposureEnabled;
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
-    Test.Click(ShellTestEditor::Center(Test.Node("tab_project_settings")));
-    REQUIRE(Test.Engine.StepFrames(1) == 1);
-    // Every tab fits the column's width at the smallest window the Editor is tested in.
-    const ui::UiNodeRect Tabs = Test.Node("details_tab_row");
-    const ui::UiNodeRect LastTab = Test.Node("tab_project_settings");
-    CHECK(LastTab.MinPixels.x + LastTab.SizePixels.x <= Tabs.MinPixels.x + Tabs.SizePixels.x);
-    render::ImageRgba8 Image{};
-    REQUIRE(Test.Engine.RenderAndCaptureOffscreen(Image, true));
-    test::SaveTestImage("editor_project_settings", Image);
-
-    // The search leaves the render section's header, then the field. Rows are 24 px tall, and the check box starts
-    // right after the label (44% of the row).
-    Test.Click(ShellTestEditor::Center(Test.Node("details_search")));
-    Test.Engine.GetPlatform().InjectTextInput("AutoExposureEnabled");
-    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.OpenProjectSettings();
+    const auto Capture = [&Test](std::string_view Name) {
+        render::ImageRgba8 Image{};
+        REQUIRE(Test.Engine.RenderAndCaptureOffscreen(Image, true));
+        test::SaveTestImage(Name, Image);
+    };
+    Capture("editor_project_settings");
+    Test.PickProjectCategory(1);
+    Capture("editor_project_settings_input");
+    // The search looks in every category, Rendering included, and leaves the render section's header, then the field.
+    // Rows are 24 px tall, and the check box starts right after the label (44% of the row).
+    Test.SearchProjectSettings("AutoExposureEnabled");
+    Capture("editor_project_settings_search");
     const auto ClickField = [&Test](std::string_view Rows) {
         const ui::UiNodeRect List = Test.Node(Rows);
         Test.Click(List.MinPixels + core::Vec2{(List.SizePixels.x * 0.44f) + 12.0f, 24.0f + 12.0f});
@@ -983,9 +1029,18 @@ TEST_CASE("plana::editor Project Settings lists the tunings, World Settings does
     };
     ClickField("project_settings_rows");
     CHECK(Tuning.AutoExposureEnabled != Start);
+    // Picking Input narrows the search to it, which leaves no row to click.
+    Test.PickProjectCategory(1);
+    ClickField("project_settings_rows");
+    CHECK(Tuning.AutoExposureEnabled != Start);
+    Test.Click(ShellTestEditor::Center(Test.Node("project_settings_close")));
+    CHECK_FALSE(Test.Session.IsProjectSettingsOpen());
 
     Test.Click(ShellTestEditor::Center(Test.Node("tab_world_settings")));
     REQUIRE(Test.Engine.StepFrames(1) == 1);
+    Test.Click(ShellTestEditor::Center(Test.Node("details_search")));
+    Test.Engine.GetPlatform().InjectTextInput("AutoExposureEnabled");
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
     ClickField("world_settings_rows");
     CHECK(Tuning.AutoExposureEnabled != Start);
 }
@@ -1011,6 +1066,22 @@ TEST_CASE("plana::editor input key lists read and write as words", "[editor]") {
     CHECK(Patch == core::Json{{"xbox", core::Json::MakeArray({core::Json{{"key", "F1"}}, core::Json{{"key", "F3"}}})}});
 }
 
+TEST_CASE("plana::editor input key edits replace one device's keys", "[editor]") {
+    using platform::InputDeviceKind;
+    const core::Json Jump = core::Json::MakeArray({"Space", "GamepadSouth", "KeyJ"});
+    CHECK(
+        editor::ReplaceDeviceKeys(Jump, InputDeviceKind::KeyboardMouse, "Enter") ==
+        core::Json::MakeArray({"Enter", "GamepadSouth"})
+    );
+    CHECK(editor::ReplaceDeviceKeys(Jump, InputDeviceKind::Gamepad, "") == core::Json::MakeArray({"Space", "KeyJ"}));
+    // The same keys again keep the list, its order included.
+    CHECK(editor::ReplaceDeviceKeys(Jump, InputDeviceKind::KeyboardMouse, "Space, J") == Jump);
+    CHECK(
+        editor::ReplaceDeviceKeys(Jump, InputDeviceKind::KeyboardMouse, "Space, Gamepad South, Gamepad East") ==
+        core::Json::MakeArray({"Space", "GamepadSouth", "GamepadEast"})
+    );
+}
+
 TEST_CASE("plana::editor Project Settings adds a pressed key to an action", "[editor][shell][undo]") {
     ShellTestEditor Test;
     if (!Test.Started) {
@@ -1020,38 +1091,72 @@ TEST_CASE("plana::editor Project Settings adds a pressed key to an action", "[ed
     const auto FlyUpKeys = [&Bindings] {
         return Bindings.Contexts.at(platform::FreeCameraInputContext).Actions.at("fly_up"_id).Keys;
     };
-    const auto Press = [&Test](platform::KeyCode Key) {
-        for (const bool Down : {true, false}) {
-            platform::InputFrame Frame{};
-            Frame.SetKeyDown(Key, Down);
-            Frame.RecordKeyEvent(Key, Down);
-            Test.Engine.GetPlatform().InjectInput(Frame);
-            REQUIRE(Test.Engine.StepFrames(1) == 1);
-        }
-    };
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
-    Test.Click(ShellTestEditor::Center(Test.Node("tab_project_settings")));
-    Test.Click(ShellTestEditor::Center(Test.Node("details_search")));
-    Test.Engine.GetPlatform().InjectTextInput("fly_up");
-    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.OpenProjectSettings();
+    Test.SearchProjectSettings("fly_up");
 
-    // The section's header, the context's group, then the action; its add button is at the row's right end.
+    // The section's header, the context's group, the devices' names, then the action; its add button is at the row's
+    // right end.
     const ui::UiNodeRect List = Test.Node("project_settings_rows");
-    const core::Vec2 AddButton = List.MinPixels + core::Vec2{List.SizePixels.x - 24.0f, (24.0f * 2.0f) + 12.0f};
+    const core::Vec2 AddButton = List.MinPixels + core::Vec2{List.SizePixels.x - 24.0f, (24.0f * 3.0f) + 12.0f};
     const std::vector<platform::KeyCode> Start = FlyUpKeys();
     Test.Click(AddButton);
-    Press(platform::KeyCode::Escape);
+    // Escape stops the wait only; the window stays.
+    Test.Press(platform::KeyCode::Escape);
+    CHECK(Test.Session.IsProjectSettingsOpen());
     CHECK(FlyUpKeys() == Start);
     Test.Click(AddButton);
-    Press(platform::KeyCode::KeyT);
+    Test.Press(platform::KeyCode::KeyT);
     std::vector<platform::KeyCode> Added = Start;
     Added.push_back(platform::KeyCode::KeyT);
     CHECK(FlyUpKeys() == Added);
     // The row waits for one key only, and the other actions keep theirs.
-    Press(platform::KeyCode::KeyY);
+    Test.Press(platform::KeyCode::KeyY);
     CHECK(FlyUpKeys() == Added);
     CHECK(Bindings.Contexts.at(platform::FreeCameraInputContext).Actions.contains("fly_down"_id));
+
+    // The gamepad's field is left of the add button, and leaves the keyboard's keys alone.
+    Test.Click(AddButton - core::Vec2{60.0f, 0.0f});
+    Test.Engine.GetPlatform().InjectTextInput("Gamepad South");
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    // Leaving the field applies its text.
+    Test.Click(ShellTestEditor::Center(Test.Node("project_settings_title_row")));
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    Added.push_back(platform::KeyCode::GamepadSouth);
+    CHECK(FlyUpKeys() == Added);
+    render::ImageRgba8 Image{};
+    REQUIRE(Test.Engine.RenderAndCaptureOffscreen(Image, true));
+    test::SaveTestImage("editor_input_keys", Image);
+}
+
+TEST_CASE("plana::editor Project Settings picks a color inside its window", "[editor][shell]") {
+    ShellTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    Test.Engine.GetWorld().RegisterTuning<ColorProbeParams>();
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.OpenProjectSettings();
+    Test.SearchProjectSettings("tint");
+    const ui::UiNodeRect List = Test.Node("project_settings_rows");
+    Test.Click(List.MinPixels + core::Vec2{(List.SizePixels.x * 0.44f) + 12.0f, 24.0f + 12.0f});
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    const ui::UiNodeRect Window = Test.Node("project_settings_window");
+    const ui::UiNodeRect Square = Test.Node("value_square");
+    CHECK(Square.MinPixels.x > Window.MinPixels.x);
+    CHECK(Square.MinPixels.y > List.MinPixels.y + 48.0f);
+    CHECK(Square.MinPixels.y + Square.SizePixels.y < Window.MinPixels.y + Window.SizePixels.y);
+
+    const auto& Probe = Test.Engine.GetWorld().GetTuning<ColorProbeParams>();
+    const core::Vec3 Start = Probe.Tint;
+    Test.Click(Square.MinPixels + core::Vec2{4.0f, 4.0f});
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK(Probe.Tint != Start);
+    render::ImageRgba8 Image{};
+    REQUIRE(Test.Engine.RenderAndCaptureOffscreen(Image, true));
+    test::SaveTestImage("editor_project_settings_color", Image);
 }
 
 TEST_CASE("plana::editor Profiler graph bars pick a frame to break down", "[editor][shell]") {

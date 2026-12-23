@@ -183,7 +183,6 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("InspectorCanOpenPrefab", &EditorShellResource::InspectorCanOpenPrefab)
             .Field("InspectorRows", &EditorShellResource::InspectorRows)
             .Field("WorldSettingsRows", &EditorShellResource::WorldSettingsRows)
-            .Field("ProjectSettingsRows", &EditorShellResource::ProjectSettingsRows)
             .Field("ValueShown", &EditorShellResource::ValueShown)
             .Field("ValueTitle", &EditorShellResource::ValueTitle)
             .Field("ValueHasKeys", &EditorShellResource::ValueHasKeys)
@@ -252,6 +251,9 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("PreferencesShown", &EditorShellResource::PreferencesShown)
             .Field("KeyRows", &EditorShellResource::KeyRows)
             .Field("PreferencesNote", &EditorShellResource::PreferencesNote)
+            .Field("ProjectSettingsShown", &EditorShellResource::ProjectSettingsShown)
+            .Field("ProjectCategories", &EditorShellResource::ProjectCategories)
+            .Field("ProjectSettingsRows", &EditorShellResource::ProjectSettingsRows)
             .Field("HelpShown", &EditorShellResource::HelpShown)
             .Field("HelpTopics", &EditorShellResource::HelpTopics)
             .Field("HelpLines", &EditorShellResource::HelpLines)
@@ -354,6 +356,8 @@ const std::vector<core::StringId>& ShellActions() {
         "editor.key_reset"_id,
         "editor.key_reset_all"_id,
         "editor.help_topic"_id,
+        "editor.project_category"_id,
+        "editor.project_search"_id,
         "editor.bottom_panel_hide"_id,
         "editor.bottom_panel_ai_chat"_id,
         "editor.bottom_panel_content_browser"_id,
@@ -603,6 +607,19 @@ void EditorShell::ScrollIntoView(std::string_view Name, f32 TopPixels, f32 Botto
     if (auto* const Scroll = Shell.TryGet<ui::ScrollPositionComponent>(Shell.FindEntityByName(Name))) {
         Scroll->OffsetPixels.y =
             std::min(std::max(Scroll->OffsetPixels.y, BottomPixels - Node->SizePixels.y), TopPixels);
+    }
+}
+
+void EditorShell::MoveNode(std::string_view Name, std::string_view Parent) {
+    if (Self->Ui == nullptr) {
+        return;
+    }
+    world::World& Shell = Self->Ui->GetWorld();
+    const world::EntityId Node = Shell.FindEntityByName(Name);
+    const world::EntityId NewParent = Shell.FindEntityByName(Parent);
+    if (const auto* const Now = std::as_const(Shell).TryGet<world::ChildOfComponent>(Node);
+        Now != nullptr && NewParent.IsValid() && Shell.Resolve(Now->Parent) != NewParent) {
+        Shell.AddOrReplace<world::ChildOfComponent>(Node, world::ChildOfComponent{.Parent = Shell.MakeRef(NewParent)});
     }
 }
 

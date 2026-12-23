@@ -231,6 +231,11 @@ void EditorSession::ImplState::RunCommand(ShortcutCommand Command) {
         case ShortcutCommand::OpenPreferences:
             ShowWindow(OpenWindow == EditorWindow::Preferences ? EditorWindow::None : EditorWindow::Preferences);
             return;
+        case ShortcutCommand::OpenProjectSettings:
+            ShowWindow(
+                OpenWindow == EditorWindow::ProjectSettings ? EditorWindow::None : EditorWindow::ProjectSettings
+            );
+            return;
         case ShortcutCommand::ViewWireframe:
         case ShortcutCommand::ViewUnlit:
         case ShortcutCommand::ViewLit:
