@@ -22,6 +22,7 @@
 #include "TestJsonText.h"
 #include "TestLogLevels.h"
 #include "TestResult.h"
+#include "TestRuntimeConfig.h"
 #include "TestSystem.h"
 #include "TestTemporaryPath.h"
 #include "TestValueOf.h"
@@ -1221,6 +1222,28 @@ TEST_CASE("Hot Reload poll interval is configurable and defaults to every frame 
     SECTION("Reload all polls on the next frame even inside a long interval") {
         REQUIRE(CountHotReloadsAfterEdit(3'600'000u, "plana_poll_full_reload", true) == 1u);
     }
+}
+
+TEST_CASE("A config that is invalid at start is loaded once it is corrected", "[runtime][hotreload]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    const plana::test::ScopedTemporaryDirectory Content("plana_corrected_config");
+    std::filesystem::create_directories(Content.Path / "config");
+    std::ofstream(Content.Path / "config" / "animation.json") << "{ not json";
+
+    plana::runtime::Runtime Engine;
+    plana::runtime::RuntimeConfig Config = plana::test::MakeHeadlessConfig("plana-corrected-config");
+    Config.ContentRootDirectory = Content.Path.generic_string();
+    Config.EnableHotReload = true;
+    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(Engine.GetVfs().WriteTextAtomic(
+        "engine://config/animation.json",
+        R"({"schema_version":1,"values":{"lod_half_rate_distance_m":20.0}})"
+    ));
+    REQUIRE(Engine.StepFrame());
+    const plana::core::Json Values =
+        Engine.GetWorld().TuningToJson("animation", plana::core::FieldFilter::Saved);
+    CHECK(Values["lod_half_rate_distance_m"] == 20.0);
+    Engine.Shutdown();
 }
 
 TEST_CASE("Runtime sets the FixedTime and FrameTime resources for every tick and frame", "[runtime][time]") {

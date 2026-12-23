@@ -291,6 +291,7 @@ core::Result<void> Runtime::LoadScene(std::string_view LogicalOrPhysicalPath) {
     if (core::Result<void> Loaded = LoadSceneFile(LogicalOrPhysicalPath, nullptr); !Loaded) {
         return Loaded;
     }
+    StopReplay();
     ResetRuntimeSession();
     Self->PlayStart = {};
     return {};
@@ -963,6 +964,7 @@ void Runtime::ClearWorldScene(std::string_view NewSceneName) {
         Self->WatchedSceneLogicalPath.clear();
     }
     Self->LastLoadedSceneText.clear();
+    StopReplay();
     Self->ActiveWorld.Clear();
     Self->ResetAfterWorldReplacement();
     ResetRuntimeSession();

@@ -21,6 +21,7 @@
 #include "TestJsonText.h"
 #include "TestLogLevels.h"
 #include "TestResult.h"
+#include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
 #include "TestValueOf.h"
 #include "plana/agent/AgentAuth.h"
@@ -348,6 +349,25 @@ TEST_CASE("An MCP answer carries the warnings logged since the last answer", "[a
 
     PLANA_LOG_ERROR("the floor is broken");
     CHECK(Ask({{"subsystem", "no_such_part"}}).Contains("new_log_problems"));
+}
+
+TEST_CASE("An MCP call whose arguments are not an object is refused, not run without them", "[agent][mcp]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    plana::runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(plana::test::MakeHeadlessConfig("plana-mcp-arguments")));
+    plana::agent::EditorCommandRegistry Commands(Engine);
+    plana::agent::AgentDispatcher Dispatcher(Commands, "test");
+    plana::agent::McpServerBridge Bridge(Dispatcher);
+    const auto Send = [&Bridge](const plana::core::Json& Params) {
+        return Bridge.HandleMessage({{"jsonrpc", "2.0"}, {"id", 1}, {"method", "tools/call"}, {"params", Params}});
+    };
+    constexpr plana::i32 InvalidParams = -32602;
+    CHECK(Send({{"name", "engine_quit"}, {"arguments", "{}"}})["error"]["code"] == InvalidParams);
+    CHECK(Send("engine_quit")["error"]["code"] == InvalidParams);
+    CHECK_FALSE(Commands.IsQuitRequested());
+
+    CHECK(Send({{"name", "engine_quit"}, {"arguments", nullptr}}).Contains("result"));
+    CHECK(Commands.IsQuitRequested());
 }
 
 TEST_CASE("JSON-RPC Content-Length headers match any letter case and refuse trailing junk", "[agent][ipc][mcp]") {

@@ -183,6 +183,41 @@ TEST_CASE("edit_history lists who changed what and edit_revert takes back one ol
     CHECK(Yard.RefusalOf("edit_revert", {{"step", 7}}, Yard.Person).contains("no step 7"));
 }
 
+TEST_CASE("Taking back an older step keeps the newer edits unsaved, so saving writes them", "[agent][undo]") {
+    YardEditor Yard;
+    Yard.Move(LampUuid, 5.0, Yard.Person);
+    Yard.Move(PostUuid, 2.0, Yard.Person);
+    Yard.Run("edit_revert", {{"step", 0}}, Yard.Person);
+
+    Yard.Run("scene_save", {{"path", ScenePath}}, Yard.Person);
+    REQUIRE(Yard.Engine.LoadScene(ScenePath));
+    CHECK(Yard.GetX(PostUuid) == 2.0);
+    CHECK(Yard.GetX(LampUuid) == 0.0);
+}
+
+TEST_CASE("Taking back an older tuning step keeps the newer values of other fields", "[agent][undo]") {
+    YardEditor Yard;
+    const auto Patch = [&Yard](const char* Field, double Value) {
+        Yard.Run("tuning_patch", {{"domain", "animation"}, {"patch", {{Field, Value}}}}, Yard.Person);
+    };
+    const auto Read = [&Yard](const char* Field) {
+        return Yard.Engine.GetWorld().TuningToJson("animation", core::FieldFilter::Saved)[Field];
+    };
+    const core::Json HalfRateBefore = Read("lod_half_rate_distance_m");
+    Patch("lod_half_rate_distance_m", 77.0);
+    Patch("lod_quarter_rate_distance_m", 99.0);
+
+    const core::Json History = Yard.Run("edit_history", core::Json::MakeObject(), Yard.Person);
+    const core::Json& Listed = History["steps"][1]["changes"][0];
+    CHECK(Listed["target"] == "tuning animation");
+    CHECK(Listed["what"] == "lod_half_rate_distance_m");
+    CHECK(Listed["before"] == core::ToCompactJsonText(HalfRateBefore));
+
+    Yard.Run("edit_revert", {{"step", 0}}, Yard.Person);
+    CHECK(Read("lod_half_rate_distance_m") == HalfRateBefore);
+    CHECK(Read("lod_quarter_rate_distance_m") == 99.0);
+}
+
 TEST_CASE("An edit the person makes during an AI reply stays between the reply's steps", "[agent][undo]") {
     YardEditor Yard;
     const u64 Reply = Yard.Undo.BeginGroup(Yard.Chat);

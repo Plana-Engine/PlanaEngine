@@ -667,29 +667,31 @@ core::Result<world::EntityId> WorldEditor::SaveAsPrefab(world::EntityId Root, co
 }
 
 core::Result<core::Json> WorldEditor::PatchTuning(std::string_view Domain, const core::Json& Patch) {
-    const core::Json Before = world::TuningFileJson(GetWorld(), Domain);
+    const core::Json Before = GetWorld().TuningToJson(Domain, core::FieldFilter::Editable);
     core::Result<core::Json> Patched = TargetRuntime.PatchTuning(Domain, Patch);
     if (!Patched) {
         return core::Fail(core::ErrorCode::InvalidData, std::move(Patched).error().Message);
     }
-    RecordStep().AfterTuningPatch(Domain, Before);
+    RecordStep().AfterTuningPatch(Domain, Before, GetWorld().TuningToJson(Domain, core::FieldFilter::Editable));
     return Patched;
 }
 
 core::Result<core::Json> WorldEditor::PatchMaterial(std::string_view Path, const core::Json& Fields) {
-    core::Json Before = CaptureMaterialOverrides(TargetRuntime);
+    const core::Json Before = DescribeMaterialLook(TargetRuntime, Path);
     core::Result<core::Json> Patched = agent::PatchMaterial(TargetRuntime, Path, Fields);
     if (Patched) {
-        RecordStep().AfterMaterialChange(std::move(Before));
+        RecordStep().AfterMaterialChange(Path, Before, DescribeMaterialLook(TargetRuntime, Path));
     }
     return Patched;
 }
 
 u32 WorldEditor::ResetMaterials(std::string_view Path) {
-    core::Json Before = CaptureMaterialOverrides(TargetRuntime);
+    const core::Json Before = CaptureMaterialOverrides(TargetRuntime);
     const u32 ResetCount = ResetMaterialOverrides(TargetRuntime, Path);
-    if (ResetCount > 0u) {
-        RecordStep().AfterMaterialChange(std::move(Before));
+    for (const auto& [Overridden, Look] : Before.Members()) {
+        if (Path.empty() || Path == Overridden) {
+            RecordStep().AfterMaterialChange(Overridden, Look, DescribeMaterialLook(TargetRuntime, Overridden));
+        }
     }
     return ResetCount;
 }

@@ -357,9 +357,9 @@ std::optional<Runtime::FixedTicksResult> Runtime::RunFixedTicks(
     }
     return FixedTicksResult{
         .InterpolationAlpha = Replaying ? 1.0 : ComputeInterpolationAlpha(StepResult.Alpha, Clock.Deterministic),
-        .GameDeltaSec = CatchingUp ? LastTickSec
-            : IsTimeHeld()         ? TickGameTimeSec
-                                   : Clock.FrameDeltaSec * Pace.FastForward * Pace.SlowMotion,
+        .GameDeltaSec = CatchingUp         ? LastTickSec
+            : Replaying || IsTimeHeld() ? TickGameTimeSec
+                                        : Clock.FrameDeltaSec * Pace.FastForward * Pace.SlowMotion,
     };
 }
 
