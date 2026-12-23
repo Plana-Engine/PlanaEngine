@@ -582,8 +582,6 @@ struct AnimationEngine::ImplState {
         const AnimatorRuntimeComponent& Run,
         bool WaitForAssets
     ) {
-        Item.Graph = Item.GraphPlayer != nullptr ? Graphs.GetOrLoad(Item.GraphPlayer->Graph.GetPath()) : nullptr;
-
         if (Item.ClipPlayer != nullptr) {
             Item.PlayerClip = ResolveClipWithRetarget(
                 Assets,
@@ -663,6 +661,147 @@ struct AnimationEngine::ImplState {
         std::erase_if(CachesByEntity, [&](const auto& Entry) {
             return !TargetWorld.Has<SkinnedMeshComponent>(Entry.first);
         });
+    }
+
+    void PrepareEntity(
+        AnimationPrepareWorld TargetWorld,
+        asset::AssetManager& Assets,
+        world::EntityId Entity,
+        const SkinnedMeshComponent& SkeletonMesh,
+        TickRequests& Requests,
+        bool WaitForAssets
+    ) {
+        EntityAnimationCache& State = CachesByEntity[Entity];
+        auto* const Run = TargetWorld.TryGet<AnimatorRuntimeComponent>(Entity);
+        if (Run == nullptr) {
+            return;
+        }
+        EvaluationWorkItem Item{};
+        Item.Entity = Entity;
+        Item.State = &State;
+        Item.Carried = Run;
+        Item.MeshRun = &TargetWorld.Get<SkinnedMeshRuntimeComponent>(Entity);
+        Item.SkeletonMesh = &SkeletonMesh;
+        Item.Animator = TargetWorld.TryGet<AnimatorComponent>(Entity);
+        if (Item.Animator != nullptr) {
+            Item.ClipPlayer = TargetWorld.TryGet<AnimationClipPlayerComponent>(Entity);
+            Item.GraphPlayer = TargetWorld.TryGet<AnimationGraphPlayerComponent>(Entity);
+        }
+        if (Item.GraphPlayer != nullptr) {
+            Item.Graph = Graphs.GetOrLoad(Item.GraphPlayer->Graph.GetPath());
+        }
+        auto* const SpringRun = TargetWorld.TryGet<SpringBoneRuntimeComponent>(Entity);
+        Item.ExternalDrive = ApplyTickRequests(
+            Requests,
+            Entity,
+            Item.Animator,
+            Item.GraphPlayer,
+            Item.Graph.get(),
+            LocomotionInputOr(TargetWorld.TryGet<LocomotionInputRuntimeComponent>(Entity)).Posture,
+            IsAdvancing(),
+            *Run,
+            SpringRun
+        );
+
+        State.LeaderEntity = FindPoseLeader(TargetWorld, Assets, Entity, SkeletonMesh);
+        if (State.LeaderEntity.IsValid()) {
+            *Item.MeshRun = SkinnedMeshRuntimeComponent{.ShowsLeaderPose = true};
+            return;
+        }
+        Item.MeshRun->ShowsLeaderPose = false;
+        if (!world::IsShown(TargetWorld, Entity) && !std::ranges::binary_search(RequiredPoseEntities, Entity)) {
+            return;
+        }
+        if (!BindSkeletonAndAvatar(Assets, SkeletonMesh, State, WaitForAssets)) {
+            return;
+        }
+        Item.Skeleton = State.Skeleton;
+        Item.MeshRun->Avatar = State.Avatar;
+
+        if (Item.ExternalDrive) {
+            FollowExternalDrive(Item);
+        }
+        const auto* const SpringComponent = TargetWorld.TryGet<SpringBoneComponent>(Entity);
+        const bool SpringActive = PrepareSpringRig(SpringComponent, State.Skeleton, State, SpringRun);
+
+        const auto* const Transform = TargetWorld.TryGet<world::TransformComponent>(Entity);
+        const bool Throttles = CanThrottle(*Run, *Item.MeshRun, Item.Animator, Item.Graph.get());
+        const std::optional<f32> EvaluationSec = TakeEvaluationTime(Entity, *Run, Transform, Throttles, StepDeltaSec);
+        if (!EvaluationSec) {
+            ++Step.ThrottledEntities;
+            return;
+        }
+        Item.EffectiveDeltaSec = *EvaluationSec;
+        BindPoseSettings(TargetWorld, Item);
+        if (Transform != nullptr) {
+            Item.EntityWorldPosition = Transform->Position;
+            Item.EntityWorldRotation = Transform->Rotation;
+            Item.EntityWorldScale = Transform->Scale;
+            Item.EntityTeleportSerial = Transform->TeleportSerial;
+        }
+        if (SpringActive && !State.SpringRig.SimJoints.empty()) {
+            Item.SpringComponent = SpringComponent;
+            Item.SpringRun = SpringRun;
+            Item.SpringTuning = &SpringTuningSnapshot;
+            Item.TickDeltaSec = StepDeltaSec;
+            Item.SpringSimTimeSec = SpringSimTimeSec;
+        }
+        if (Item.Animator != nullptr) {
+            ResolveAnimatorClips(Assets, State, Item, State.Skeleton, *Run, WaitForAssets);
+        }
+        WorkItems.push_back(std::move(Item));
+    }
+
+    [[nodiscard]] bool IsAdvancing() const noexcept {
+        return std::isfinite(StepDeltaSec) && StepDeltaSec > 0.0f;
+    }
+
+    // Returns false while the skeleton is not there to pose.
+    [[nodiscard]] static bool BindSkeletonAndAvatar(
+        asset::AssetManager& Assets,
+        const SkinnedMeshComponent& SkeletonMesh,
+        EntityAnimationCache& State,
+        bool WaitForAssets
+    ) {
+        if (!SkeletonMesh.SkeletonAssetPath.IsSet()) {
+            return false;
+        }
+        const std::string& SkeletonPath = SkeletonMesh.SkeletonAssetPath.GetPath();
+        const asset::SkeletonAssetPtr Skeleton =
+            LoadSkeleton(Assets, State.SkeletonLease, State.SkeletonPath, SkeletonPath, WaitForAssets);
+        if (!Skeleton || Skeleton->Joints.empty()) {
+            return false;
+        }
+        if (State.Skeleton != Skeleton) {
+            State.Skeleton = Skeleton;
+            State.Avatar.reset();
+        }
+        const std::string& AvatarPath =
+            SkeletonMesh.AvatarAssetPath.IsSet() ? SkeletonMesh.AvatarAssetPath.GetPath() : SkeletonPath;
+        if (!State.Avatar || State.CachedAvatarPath != AvatarPath) {
+            State.CachedAvatarPath = AvatarPath;
+            State.Avatar = Assets.FindOrLoadAvatar(AvatarPath);
+            State.Joints.Resolved = false;
+        }
+        if (!State.Joints.Resolved) {
+            CacheHumanoidJointIndices(*Skeleton, State.Avatar.get(), State.Joints);
+            State.RootYawBaseValid = false;
+        }
+        return true;
+    }
+
+    // Shows one clip at the time that the driver set, in place of the entity's own players.
+    static void FollowExternalDrive(EvaluationWorkItem& Item) {
+        EntityAnimationCache& State = *Item.State;
+        State.DrivenAnimator = *Item.Animator;
+        State.DrivenAnimator.Playing = false;
+        State.DrivenClipPlayer =
+            AnimationClipPlayerComponent{.ClipAssetPath = Item.Carried->ExternalClipPath, .Looping = false};
+        Item.Carried->CurrentTimeSec = Item.Carried->ExternalTimeSec;
+        Item.Animator = &State.DrivenAnimator;
+        Item.ClipPlayer = &State.DrivenClipPlayer;
+        Item.GraphPlayer = nullptr;
+        Item.Graph = nullptr;
     }
 
     void BindWorkItem(AnimationStageWorld TargetWorld, EvaluationWorkItem& Item) {
@@ -965,122 +1104,7 @@ void AnimationEngine::Prepare(
     TickRequests Requests = TakeTickRequests(TargetWorld);
 
     TargetWorld.Each<SkinnedMeshComponent>([&](world::EntityId Entity, const SkinnedMeshComponent& SkeletonMesh) {
-        EntityAnimationCache& State = Impl->CachesByEntity[Entity];
-        const AnimatorComponent* Animator = TargetWorld.TryGet<AnimatorComponent>(Entity);
-        const AnimationClipPlayerComponent* ClipPlayer =
-            Animator != nullptr ? TargetWorld.TryGet<AnimationClipPlayerComponent>(Entity) : nullptr;
-        const AnimationGraphPlayerComponent* GraphPlayer =
-            Animator != nullptr ? TargetWorld.TryGet<AnimationGraphPlayerComponent>(Entity) : nullptr;
-        auto* const CarriedPtr = TargetWorld.TryGet<AnimatorRuntimeComponent>(Entity);
-        if (CarriedPtr == nullptr) {
-            return;
-        }
-        AnimatorRuntimeComponent& Run = *CarriedPtr;
-        auto* const SpringRun = TargetWorld.TryGet<SpringBoneRuntimeComponent>(Entity);
-        const LocomotionAnimationState Posture =
-            LocomotionInputOr(TargetWorld.TryGet<LocomotionInputRuntimeComponent>(Entity)).Posture;
-        const std::shared_ptr<const AnimationGraph> Graph =
-            GraphPlayer != nullptr ? Impl->Graphs.GetOrLoad(GraphPlayer->Graph.GetPath()) : nullptr;
-        const bool ExternalDrive =
-            ApplyTickRequests(Requests, Entity, Animator, GraphPlayer, Graph.get(), Posture, Advancing, Run, SpringRun);
-        auto& MeshRun = TargetWorld.Get<SkinnedMeshRuntimeComponent>(Entity);
-
-        State.LeaderEntity = FindPoseLeader(TargetWorld, Assets, Entity, SkeletonMesh);
-        if (State.LeaderEntity.IsValid()) {
-            MeshRun = SkinnedMeshRuntimeComponent{.ShowsLeaderPose = true};
-            return;
-        }
-        MeshRun.ShowsLeaderPose = false;
-
-        const bool RequiredByFollower = std::ranges::binary_search(Impl->RequiredPoseEntities, Entity);
-        if ((!world::IsShown(TargetWorld, Entity) && !RequiredByFollower) || !SkeletonMesh.SkeletonAssetPath.IsSet()) {
-            return;
-        }
-
-        const std::string& SkeletonPath = SkeletonMesh.SkeletonAssetPath.GetPath();
-        const asset::SkeletonAssetPtr Skeleton =
-            LoadSkeleton(Assets, State.SkeletonLease, State.SkeletonPath, SkeletonPath, WaitForAssets);
-        if (!Skeleton || Skeleton->Joints.empty()) {
-            return;
-        }
-
-        if (State.Skeleton != Skeleton) {
-            State.Skeleton = Skeleton;
-            State.Avatar.reset();
-        }
-        const std::string& DesiredAvatarKey = SkeletonMesh.AvatarAssetPath.IsSet()
-            ? SkeletonMesh.AvatarAssetPath.GetPath()
-            : SkeletonMesh.SkeletonAssetPath.GetPath();
-        if (!State.Avatar || State.CachedAvatarPath != DesiredAvatarKey) {
-            State.CachedAvatarPath = DesiredAvatarKey;
-            State.Avatar = Assets.FindOrLoadAvatar(DesiredAvatarKey);
-            State.Joints.Resolved = false;
-        }
-        MeshRun.Avatar = State.Avatar;
-        if (!State.Joints.Resolved) {
-            CacheHumanoidJointIndices(*Skeleton, State.Avatar.get(), State.Joints);
-            State.RootYawBaseValid = false;
-        }
-
-        auto* TransformComponent = TargetWorld.TryGet<world::TransformComponent>(Entity);
-        if (ExternalDrive) {
-            State.DrivenAnimator = *Animator;
-            State.DrivenAnimator.Playing = false;
-            State.DrivenClipPlayer =
-                AnimationClipPlayerComponent{.ClipAssetPath = Run.ExternalClipPath, .Looping = false};
-            Run.CurrentTimeSec = Run.ExternalTimeSec;
-            Animator = &State.DrivenAnimator;
-            ClipPlayer = &State.DrivenClipPlayer;
-            GraphPlayer = nullptr;
-        }
-
-        const auto* SpringComponent = TargetWorld.TryGet<SpringBoneComponent>(Entity);
-        const bool SpringActive = Impl->PrepareSpringRig(SpringComponent, Skeleton, State, SpringRun);
-
-        const std::optional<f32> EvaluationSec = Impl->TakeEvaluationTime(
-            Entity,
-            Run,
-            TransformComponent,
-            Impl->CanThrottle(Run, MeshRun, Animator, Graph.get()),
-            DeltaSec
-        );
-        if (!EvaluationSec) {
-            ++Impl->Step.ThrottledEntities;
-            return;
-        }
-
-        EvaluationWorkItem Item{};
-        Item.Entity = Entity;
-        Item.EffectiveDeltaSec = *EvaluationSec;
-        Item.SkeletonMesh = &SkeletonMesh;
-        Item.Animator = Animator;
-        Item.ClipPlayer = ClipPlayer;
-        Item.GraphPlayer = GraphPlayer;
-        Item.ExternalDrive = ExternalDrive;
-        BindPoseSettings(TargetWorld, Item);
-        if (TransformComponent != nullptr) {
-            Item.EntityWorldPosition = TransformComponent->Position;
-            Item.EntityWorldRotation = TransformComponent->Rotation;
-            Item.EntityWorldScale = TransformComponent->Scale;
-            Item.EntityTeleportSerial = TransformComponent->TeleportSerial;
-        }
-        Item.State = &State;
-        Item.Carried = &Run;
-        Item.MeshRun = &MeshRun;
-        Item.Skeleton = Skeleton;
-        if (SpringActive && !State.SpringRig.SimJoints.empty()) {
-            Item.SpringComponent = SpringComponent;
-            Item.SpringRun = SpringRun;
-            Item.SpringTuning = &Impl->SpringTuningSnapshot;
-            Item.TickDeltaSec = DeltaSec;
-            Item.SpringSimTimeSec = Impl->SpringSimTimeSec;
-        }
-
-        if (Animator != nullptr) {
-            Impl->ResolveAnimatorClips(Assets, State, Item, Skeleton, Run, WaitForAssets);
-        }
-
-        Impl->WorkItems.push_back(std::move(Item));
+        Impl->PrepareEntity(TargetWorld, Assets, Entity, SkeletonMesh, Requests, WaitForAssets);
     });
 
     if (Advancing) {

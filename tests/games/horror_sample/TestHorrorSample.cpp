@@ -563,7 +563,7 @@ TEST_CASE(
     DrawerComponent Drawer{};
     CHECK(ApplyDrawerAction(Drawer, OpenDrawerAction) == DrawerActionResult::OpenedFirstTime);
     CHECK(Drawer.Open);
-    CHECK(Drawer.Emptied);
+    CHECK(Drawer.OpenedBefore);
     CHECK(ApplyDrawerAction(Drawer, OpenDrawerAction) == DrawerActionResult::Ignored);
     CHECK(ApplyDrawerAction(Drawer, CloseDrawerAction) == DrawerActionResult::Closed);
     CHECK_FALSE(Drawer.Open);
@@ -1422,7 +1422,7 @@ TEST_CASE(
     const auto* Drawer = World.TryGet<DrawerComponent>(World.FindEntityByName("OfficeDrawer"));
     REQUIRE(Drawer != nullptr);
     CHECK(Drawer->Open);
-    CHECK(Drawer->Emptied);
+    CHECK(Drawer->OpenedBefore);
     const core::WorldPosition64 At = World.Get<world::TransformComponent>(FindPlayerCharacter(World)).Position;
     CHECK(At.DistanceTo(core::WorldPosition64{-12.0, At.Y, -8.0}) < 1.0);
 }

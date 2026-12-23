@@ -378,105 +378,154 @@ std::optional<MotionShownPose> MeasureShownMotionPose(const EvaluationWorkItem& 
     };
 }
 
+void ForgetMotionAfterTeleport(MotionMatchingState& Motion, u32 TeleportSerial) {
+    if (Motion.TeleportSerial == TeleportSerial) {
+        return;
+    }
+    Motion.TeleportSerial = TeleportSerial;
+    Motion.Active = false;
+    Motion.History = MotionRootHistory{};
+    Motion.HasRootFollow = false;
+}
+
+struct PlayingMotion {
+    bool HasClip = false;
+    i64 Frame = -1;  // -1 without a database frame at the clip's time.
+    bool Ended = true;  // The clip's time is past its last frame.
+
+    [[nodiscard]] bool CanGoOn() const noexcept {
+        return Frame >= 0 && !Ended;
+    }
+};
+
+PlayingMotion AdvanceMotionClip(MotionMatchingState& Motion, const MotionDatabase& Database, f32 PlaybackDeltaSec) {
+    if (!Motion.Active || Motion.ClipIndex < 0 || !std::cmp_less(Motion.ClipIndex, Database.Clips.size())) {
+        return {};
+    }
+    const f32 TimeScale = Database.Clips[static_cast<usize>(Motion.ClipIndex)].Variant.TimeScale;
+    Motion.ClipTimeSec += PlaybackDeltaSec * TimeScale;
+    Motion.SinceSearchSec += PlaybackDeltaSec;
+    const i64 Frame = FindMotionFrame(Database, static_cast<u32>(Motion.ClipIndex), Motion.ClipTimeSec);
+    const bool Ended = Frame < 0 ||
+        Motion.ClipTimeSec > Database.Frames[static_cast<usize>(Frame)].TimeSec + TimeScale / Database.SampleRateHz;
+    return {.HasClip = true, .Frame = Frame, .Ended = Ended};
+}
+
+f32 SpeedAtTrajectoryEnd(const MotionTrajectoryQuery& Trajectory) {
+    constexpr usize Last = MotionTrajectoryTimesSec.size() - 1;
+    const f32 TravelM = glm::length(Trajectory.PositionsM[Last] - Trajectory.PositionsM[Last - 1]);
+    return TravelM / (MotionTrajectoryTimesSec[Last] - MotionTrajectoryTimesSec[Last - 1]);
+}
+
+// The result refers to ExcludedSources.
+MotionGaitQuery DescribeWantedGait(
+    const MotionMatchingDescription& Settings,
+    const MotionTrajectoryQuery& Trajectory,
+    std::vector<u8>& ExcludedSources
+) {
+    MotionGaitQuery Gait{};
+    Gait.MinRemainingSec = Settings.MinRemainingSec;
+    if (Settings.GaitMismatchCost > 0.0f) {
+        Gait.Running = SpeedAtTrajectoryEnd(Trajectory) > Settings.RunSpeedMps;
+        Gait.MismatchCost = Settings.GaitMismatchCost;
+        Gait.RunSpeedMps = Settings.GaitFromSpeed ? Settings.RunSpeedMps : 0.0f;
+        Gait.FlightAlsoRuns = Settings.GaitFlightAlsoRuns;
+    }
+    if (Settings.PhaseMismatchCost > 0.0f) {
+        Gait.Phase = WantedMotionPhase(Trajectory, Settings.Phases);
+        Gait.PhaseMismatchCost = Settings.PhaseMismatchCost;
+    }
+    ExcludedSources.clear();
+    if (!Settings.TurnClips.empty()) {
+        const bool Turning = TrajectoryTurns(Trajectory, Settings.TurnClipMinDeg);
+        ExcludeTurnClips(
+            Settings.Clips,
+            Turning ? std::span<const std::string>{} : Settings.TurnClips,
+            ExcludedSources
+        );
+        Gait.ExcludedSources = ExcludedSources;
+    }
+    return Gait;
+}
+
+void JumpToMotionFrame(MotionMatchingState& Motion, const MotionDatabaseFrame& Target, bool FromClip) {
+    Motion.JumpPending = true;
+    Motion.JumpFromValid = FromClip;
+    Motion.JumpFromClipIndex = Motion.ClipIndex;
+    Motion.JumpFromTimeSec = Motion.ClipTimeSec;
+    Motion.ClipIndex = static_cast<i32>(Target.ClipIndex);
+    Motion.ClipTimeSec = Target.TimeSec;
+    Motion.JumpCount += FromClip ? 1u : 0u;
+    Motion.Active = true;
+}
+
+// Returns the frame to show from now on.
+i64 SearchBetterMotionFrame(
+    EvaluationWorkItem& Item,
+    const MotionTrajectoryQuery& Trajectory,
+    const PlayingMotion& Playing
+) {
+    constexpr f32 IgnoreNearPlayingSec = 0.2f;
+    MotionMatchingState& Motion = Item.Carried->MotionMatching;
+    const MotionDatabase& Database = *Item.MotionDatabasePtr;
+    const usize NoFrame = Database.Frames.size();
+    const std::optional<MotionShownPose> Shown =
+        Playing.Frame >= 0 ? std::nullopt : MeasureShownMotionPose(Item, Item.PlaybackDeltaSec);
+    std::array<f32, MotionFeatureCount> Query{};
+    BuildMotionQuery(
+        Database,
+        Playing.Frame >= 0 ? static_cast<usize>(Playing.Frame) : NoFrame,
+        Shown.has_value() ? &*Shown : nullptr,
+        Trajectory,
+        Query
+    );
+    const MotionGaitQuery Gait =
+        DescribeWantedGait(*Item.MotionSettings, Trajectory, WorkerScratch().ExcludedMotionSources);
+    const f32 PlayingCost = Playing.CanGoOn()
+        ? MotionFrameCost(Database, Query, static_cast<usize>(Playing.Frame), Gait)
+        : std::numeric_limits<f32>::infinity();
+    const MotionSearchResult Best = SearchMotionDatabase(
+        Database,
+        Query,
+        Playing.HasClip ? Motion.ClipIndex : -1,
+        Motion.ClipTimeSec,
+        IgnoreNearPlayingSec,
+        Gait
+    );
+    const auto Breakdown = [&](usize Frame) {
+        return MotionFrameCostBreakdown(Database, Query, Frame, Gait);
+    };
+    Motion.SinceSearchSec = 0.0f;
+    Motion.LastQuery = Trajectory;
+    Motion.LastCost = std::isfinite(PlayingCost) ? PlayingCost : Best.Cost;
+    Motion.CurrentBreakdown = Breakdown(Playing.CanGoOn() ? static_cast<usize>(Playing.Frame) : NoFrame);
+    Motion.BestBreakdown = Breakdown(Best.FrameIndex >= 0 ? static_cast<usize>(Best.FrameIndex) : NoFrame);
+    if (Best.FrameIndex >= 0 && Best.Cost < PlayingCost - Item.MotionSettings->MinCostImprovement) {
+        JumpToMotionFrame(Motion, Database.Frames[static_cast<usize>(Best.FrameIndex)], Playing.HasClip);
+        Motion.LastCost = Best.Cost;
+        return Best.FrameIndex;
+    }
+    return Playing.Frame;
+}
+
 }  // namespace
 
 void SearchMotionMatching(EvaluationWorkItem& Item) {
     if (!UsesMotionMatching(Item) || Item.Carried->MotionMatching.SteadyGaitBlend) {
         return;
     }
-    const f32 PlaybackDeltaSec = Item.PlaybackDeltaSec;
-    AnimatorRuntimeComponent& Run = *Item.Carried;
-    MotionMatchingState& Motion = Run.MotionMatching;
-    const MotionDatabase& Database = *Item.MotionDatabasePtr;
+    MotionMatchingState& Motion = Item.Carried->MotionMatching;
     const MotionMatchingDescription& Settings = *Item.MotionSettings;
     Motion.JumpPending = false;
-    if (Motion.TeleportSerial != Item.EntityTeleportSerial) {
-        Motion.TeleportSerial = Item.EntityTeleportSerial;
-        Motion.Active = false;
-        Motion.History = MotionRootHistory{};
-        Motion.HasRootFollow = false;
-    }
-    MotionTrajectoryQuery Trajectory = Run.Trajectory.Path;
+    ForgetMotionAfterTeleport(Motion, Item.EntityTeleportSerial);
+    MotionTrajectoryQuery Trajectory = Item.Carried->Trajectory.Path;
     SeeTrajectoryFromShownRoot(Item, Trajectory);
     if (Settings.Weights.PastTrajectoryWeight > 0.0f) {
         ReadMotionRootHistory(Motion.History, Trajectory);
     }
-
-    const bool ClipValid =
-        Motion.Active && Motion.ClipIndex >= 0 && std::cmp_less(Motion.ClipIndex, Database.Clips.size());
-    const f32 TimeScale = ClipValid ? Database.Clips[static_cast<usize>(Motion.ClipIndex)].Variant.TimeScale : 1.0f;
-    if (ClipValid) {
-        Motion.ClipTimeSec += PlaybackDeltaSec * TimeScale;
-        Motion.SinceSearchSec += PlaybackDeltaSec;
-    }
-    i64 CurrentFrame =
-        ClipValid ? FindMotionFrame(Database, static_cast<u32>(Motion.ClipIndex), Motion.ClipTimeSec) : i64{-1};
-    const bool OutOfFrames = CurrentFrame < 0 ||
-        Motion.ClipTimeSec >
-            Database.Frames[static_cast<usize>(CurrentFrame)].TimeSec + TimeScale / Database.SampleRateHz;
-    if (!ClipValid || OutOfFrames || Motion.SinceSearchSec >= Settings.SearchIntervalSec) {
-        std::array<f32, MotionFeatureCount> Query{};
-        const std::optional<MotionShownPose> Shown =
-            CurrentFrame >= 0 ? std::nullopt : MeasureShownMotionPose(Item, PlaybackDeltaSec);
-        BuildMotionQuery(
-            Database,
-            CurrentFrame >= 0 ? static_cast<usize>(CurrentFrame) : Database.Frames.size(),
-            Shown.has_value() ? &*Shown : nullptr,
-            Trajectory,
-            Query
-        );
-        MotionGaitQuery Gait{};
-        Gait.MinRemainingSec = Settings.MinRemainingSec;
-        if (Settings.GaitMismatchCost > 0.0f) {
-            const core::Vec2 Last =
-                Trajectory.PositionsM.back() - Trajectory.PositionsM[Trajectory.PositionsM.size() - 2];
-            const f32 Span =
-                MotionTrajectoryTimesSec.back() - MotionTrajectoryTimesSec[MotionTrajectoryTimesSec.size() - 2];
-            Gait.Running = glm::length(Last) / Span > Settings.RunSpeedMps;
-            Gait.MismatchCost = Settings.GaitMismatchCost;
-            Gait.RunSpeedMps = Settings.GaitFromSpeed ? Settings.RunSpeedMps : 0.0f;
-            Gait.FlightAlsoRuns = Settings.GaitFlightAlsoRuns;
-        }
-        if (Settings.PhaseMismatchCost > 0.0f) {
-            Gait.Phase = WantedMotionPhase(Trajectory, Settings.Phases);
-            Gait.PhaseMismatchCost = Settings.PhaseMismatchCost;
-        }
-        std::vector<u8>& Excluded = WorkerScratch().ExcludedMotionSources;
-        Excluded.clear();
-        if (!Settings.TurnClips.empty()) {
-            const bool Turning = TrajectoryTurns(Trajectory, Settings.TurnClipMinDeg);
-            ExcludeTurnClips(Settings.Clips, Turning ? std::span<const std::string>{} : Settings.TurnClips, Excluded);
-            Gait.ExcludedSources = Excluded;
-        }
-        const f32 CurrentCost = (CurrentFrame >= 0 && !OutOfFrames)
-            ? MotionFrameCost(Database, Query, static_cast<usize>(CurrentFrame), Gait)
-            : std::numeric_limits<f32>::infinity();
-        const MotionSearchResult Best =
-            SearchMotionDatabase(Database, Query, ClipValid ? Motion.ClipIndex : -1, Motion.ClipTimeSec, 0.2f, Gait);
-        Motion.SinceSearchSec = 0.0f;
-        Motion.LastQuery = Trajectory;
-        Motion.LastCost = std::isfinite(CurrentCost) ? CurrentCost : Best.Cost;
-        Motion.CurrentBreakdown = (CurrentFrame >= 0 && !OutOfFrames)
-            ? MotionFrameCostBreakdown(Database, Query, static_cast<usize>(CurrentFrame), Gait)
-            : MotionFrameCostBreakdown(Database, Query, Database.Frames.size(), Gait);
-        Motion.BestBreakdown = Best.FrameIndex >= 0
-            ? MotionFrameCostBreakdown(Database, Query, static_cast<usize>(Best.FrameIndex), Gait)
-            : MotionFrameCostBreakdown(Database, Query, Database.Frames.size(), Gait);
-        if (Best.FrameIndex >= 0 && Best.Cost < CurrentCost - Settings.MinCostImprovement) {
-            const MotionDatabaseFrame& Target = Database.Frames[static_cast<usize>(Best.FrameIndex)];
-            Motion.JumpPending = true;
-            Motion.JumpFromValid = ClipValid;
-            Motion.JumpFromClipIndex = Motion.ClipIndex;
-            Motion.JumpFromTimeSec = Motion.ClipTimeSec;
-            Motion.ClipIndex = static_cast<i32>(Target.ClipIndex);
-            Motion.ClipTimeSec = Target.TimeSec;
-            Motion.LastCost = Best.Cost;
-            Motion.JumpCount += ClipValid ? 1u : 0u;
-            Motion.Active = true;
-            CurrentFrame = Best.FrameIndex;
-        }
-    }
-    Motion.CurrentFrame = CurrentFrame;
+    const PlayingMotion Playing = AdvanceMotionClip(Motion, *Item.MotionDatabasePtr, Item.PlaybackDeltaSec);
+    const bool SearchDue = !Playing.CanGoOn() || Motion.SinceSearchSec >= Settings.SearchIntervalSec;
+    Motion.CurrentFrame = SearchDue ? SearchBetterMotionFrame(Item, Trajectory, Playing) : Playing.Frame;
 }
 
 namespace {
@@ -795,55 +844,79 @@ core::Vec2 BlendSpaceVelocity(const LocomotionInputRuntimeComponent& Input) {
 
 }  // namespace
 
+namespace {
+
+bool IsMovingClip(const EvaluateSampleInput& Sample) noexcept {
+    return glm::length(Sample.VelocityLocal) > 0.1f && Sample.Ref.Clip != nullptr;
+}
+
+const EvaluateSampleInput* FindHeaviestMovingClip(
+    std::span<const EvaluateSampleInput> Samples,
+    std::span<const f32> Weights
+) {
+    const EvaluateSampleInput* Heaviest = nullptr;
+    f32 HeaviestWeight = -std::numeric_limits<f32>::infinity();
+    for (usize Index = 0; Index < std::min(Weights.size(), Samples.size()); ++Index) {
+        if (IsMovingClip(Samples[Index]) && Weights[Index] > HeaviestWeight) {
+            Heaviest = &Samples[Index];
+            HeaviestWeight = Weights[Index];
+        }
+    }
+    return Heaviest;
+}
+
+const EvaluateSampleInput* FindClosestMovingClip(
+    std::span<const EvaluateSampleInput> Samples,
+    const core::Vec2& VelocityMps
+) {
+    const EvaluateSampleInput* Closest = nullptr;
+    f32 ClosestMps = std::numeric_limits<f32>::infinity();
+    for (const EvaluateSampleInput& Sample : Samples) {
+        const f32 OffMps = glm::length(Sample.VelocityLocal - VelocityMps);
+        if (IsMovingClip(Sample) && OffMps < ClosestMps) {
+            Closest = &Sample;
+            ClosestMps = OffMps;
+        }
+    }
+    return Closest;
+}
+
+// The foot on the side of a wide turn swings first.
+bool StepsIntoTurn(const EvaluationWorkItem& Item, const FootPoseFeature& Feet) {
+    const core::Vec2& Intent = Item.Input->LocalMoveInput;
+    if (std::abs(RemainingTurnRad(Intent)) <= core::ToRadians(Item.Graph->FirstStepTurnDeg).Value) {
+        return true;
+    }
+    const usize FootOnTurnSide = Intent.x < 0.0f ? 0u : 1u;
+    return glm::dot(Feet.VelocitiesMps[FootOnTurnSide], core::Axis::Forward) >
+        glm::dot(Feet.VelocitiesMps[1u - FootOnTurnSide], core::Axis::Forward);
+}
+
+}  // namespace
+
 void MatchPhaseToShownPose(EvaluationWorkItem& Item, f32 PlaybackDeltaSec, bool Standing) {
     constexpr i32 PhaseSteps = 24;
     AnimationWorkerScratch& Scratch = WorkerScratch();
-    AnimatorRuntimeComponent& Run = *Item.Carried;
-    usize Strongest = Item.GraphSamples2D.size();
-    for (usize Index = 0; Index < std::min(Run.BlendWeights.size(), Item.GraphSamples2D.size()); ++Index) {
-        if (glm::length(Item.GraphSamples2D[Index].VelocityLocal) > 0.1f && Item.GraphSamples2D[Index].Ref.Clip &&
-            (Strongest == Item.GraphSamples2D.size() || Run.BlendWeights[Index] > Run.BlendWeights[Strongest])) {
-            Strongest = Index;
-        }
-    }
-    if (Run.BlendWeights.empty() || Standing) {
-        const core::Vec2 VelocityMps = BlendSpaceVelocity(*Item.Input);
-        f32 ClosestMps = std::numeric_limits<f32>::infinity();
-        for (usize Index = 0; Index < Item.GraphSamples2D.size(); ++Index) {
-            const EvaluateSampleInput& Sample = Item.GraphSamples2D[Index];
-            const f32 OffMps = glm::length(Sample.VelocityLocal - VelocityMps);
-            if (glm::length(Sample.VelocityLocal) > 0.1f && Sample.Ref.Clip && OffMps < ClosestMps) {
-                ClosestMps = OffMps;
-                Strongest = Index;
-            }
-        }
-    }
-    if (Strongest == Item.GraphSamples2D.size()) {
+    const std::vector<f32>& Weights = Item.Carried->BlendWeights;
+    const EvaluateSampleInput* Matched = Weights.empty() || Standing
+        ? FindClosestMovingClip(Item.GraphSamples2D, BlendSpaceVelocity(*Item.Input))
+        : FindHeaviestMovingClip(Item.GraphSamples2D, Weights);
+    if (Matched == nullptr) {
         return;
     }
+    const ResolvedClipRef& Ref = Matched->Ref;
+    const f32 DurationSec = Ref.Clip->DurationSec;
     const FootPoseFeature Shown = MeasureShownFootPose(Item, PlaybackDeltaSec, Scratch);
-    const ResolvedClipRef Ref = Item.GraphSamples2D[Strongest].Ref;
     f32 BestDistanceM = std::numeric_limits<f32>::infinity();
     for (i32 Step = 0; Step < PhaseSteps; ++Step) {
         const f32 Phase = static_cast<f32>(Step) / static_cast<f32>(PhaseSteps);
-        const f32 TimeSec = Phase * Ref.Clip->DurationSec;
+        const f32 TimeSec = Phase * DurationSec;
+        const f32 BeforeSec = TimeSec + DurationSec - PlaybackDeltaSec;
         SampleResolvedClip(*Item.Skeleton, Ref, TimeSec, true, Scratch.PoseA, Scratch, nullptr);
-        SampleResolvedClip(
-            *Item.Skeleton,
-            Ref,
-            TimeSec + Ref.Clip->DurationSec - PlaybackDeltaSec,
-            true,
-            Scratch.PoseB,
-            Scratch,
-            nullptr
-        );
+        SampleResolvedClip(*Item.Skeleton, Ref, BeforeSec, true, Scratch.PoseB, Scratch, nullptr);
         FootPoseFeature Candidate = MeasureFootPose(Item, Scratch.PoseA, Scratch.PoseB, PlaybackDeltaSec, Scratch);
         if (Standing) {
-            const core::Vec2& Intent = Item.Input->LocalMoveInput;
-            const usize FootOnTurnSide = Intent.x < 0.0f ? 0u : 1u;
-            if (std::abs(RemainingTurnRad(Intent)) > core::ToRadians(Item.Graph->FirstStepTurnDeg).Value &&
-                glm::dot(Candidate.VelocitiesMps[FootOnTurnSide], core::Axis::Forward) <=
-                    glm::dot(Candidate.VelocitiesMps[1u - FootOnTurnSide], core::Axis::Forward)) {
+            if (!StepsIntoTurn(Item, Candidate)) {
                 continue;
             }
             Candidate.VelocitiesMps = Shown.VelocitiesMps;
@@ -921,45 +994,64 @@ void UpdateGroundedSource(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
     }
 }
 
+namespace {
+
+bool CanTurnAround(const EvaluationWorkItem& Item) {
+    const AnimatorRuntimeComponent& Run = *Item.Carried;
+    const auto& Joints = Item.State->Joints;
+    const bool PlaysGroundedGraph = Item.GraphPlayer != nullptr && Item.MotionDatabasePtr == nullptr &&
+        Run.ActiveState == LocomotionAnimationState::Grounded && !Run.PendingInertialization;
+    const bool HasClip = std::cmp_less(Run.TurnAround.ClipIndex, Item.TurnAroundClips.size());
+    const bool HasFeet = Joints.Hips >= 0 && Joints.LeftFoot >= 0 && Joints.RightFoot >= 0;
+    const usize JointCount = Item.Skeleton->Joints.size();
+    const bool HasPoses = Item.MeshRun->LocalPoses.size() == JointCount && Run.PreviousLocalPoses.size() == JointCount;
+    return PlaysGroundedGraph && HasClip && HasFeet && HasPoses;
+}
+
+bool HasMoveIntent(const EvaluationWorkItem& Item) {
+    return glm::length(Item.Input->LocalMoveInput) > 0.05f;
+}
+
+bool IsTurnAroundOver(const EvaluationWorkItem& Item) {
+    const TurnAroundDescription& Settings = Item.Graph->TurnAround;
+    const TurnAroundState& Turn = Item.Carried->TurnAround;
+    const f32 WantedYawRad =
+        core::YawOf(Item.EntityWorldRotation * core::Axis::Forward) + RemainingTurnRad(Item.Input->LocalMoveInput);
+    const f32 GoalErrorRad = core::WrapSignedRad(WantedYawRad - Turn.StartYawRad - Turn.TurnYawRad);
+    return !HasMoveIntent(Item) || std::abs(GoalErrorRad) > core::ToRadians(Settings.CancelAngleDeg).Value ||
+        Turn.ElapsedSec >= Settings.DurationSec;
+}
+
+bool WantsTurnAround(const EvaluationWorkItem& Item) {
+    const TurnAroundDescription& Settings = Item.Graph->TurnAround;
+    const LocomotionInputRuntimeComponent& Input = *Item.Input;
+    const bool Crouching = Item.Crouch != nullptr && Item.Crouch->Enabled && Input.Crouching;
+    const bool MovesAgainstIntent = glm::dot(Input.LocalMoveVelocityMps, Input.LocalMoveInput) < 0.0f;
+    return !Crouching && HasMoveIntent(Item) && MovesAgainstIntent &&
+        Input.LocomotionSpeedMps >= Settings.MinSpeedMps &&
+        std::abs(RemainingTurnRad(Input.LocalMoveInput)) >= glm::radians(Settings.MinAngleDeg.Value);
+}
+
+}  // namespace
+
 void UpdateTurnAround(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
     AnimatorRuntimeComponent& Run = *Item.Carried;
-    const auto& Joints = Item.State->Joints;
-    const bool Usable = !Item.TurnAroundClips.empty() && Run.ActiveState == LocomotionAnimationState::Grounded &&
-        Item.GraphPlayer != nullptr && !Run.PendingInertialization && Joints.Hips >= 0 && Joints.LeftFoot >= 0 &&
-        Joints.RightFoot >= 0 && Item.MeshRun->LocalPoses.size() == Item.Skeleton->Joints.size() &&
-        Run.PreviousLocalPoses.size() == Item.MeshRun->LocalPoses.size() && Item.MotionDatabasePtr == nullptr &&
-        std::cmp_less(Run.TurnAround.ClipIndex, Item.TurnAroundClips.size());
-    if (!Usable) {
+    if (!CanTurnAround(Item)) {
         Run.TurnAround = TurnAroundState{};
         return;
     }
     if (PlaybackDeltaSec <= 0.0f) {
         return;
     }
-    const TurnAroundDescription& Settings = Item.Graph->TurnAround;
-    const core::Vec2 Intent = Item.Input->LocalMoveInput;
-    const bool HasIntent = glm::length(Intent) > 0.05f;
-    const f32 IntentTurnRad = RemainingTurnRad(Intent);
     bool PoseJumps = false;
     Run.TurnAround.ElapsedSec += PlaybackDeltaSec;
-    if (Run.TurnAround.Active) {
-        const core::Vec3 Forward = Item.EntityWorldRotation * core::Axis::Forward;
-        const f32 GoalErrorRad = core::WrapSignedRad(
-            core::YawOf(Forward) + IntentTurnRad - Run.TurnAround.StartYawRad - Run.TurnAround.TurnYawRad
-        );
-        const bool Changed = !HasIntent || std::abs(GoalErrorRad) > core::ToRadians(Settings.CancelAngleDeg).Value;
-        if (Changed || Run.TurnAround.ElapsedSec >= Settings.DurationSec) {
-            Run.TurnAround = TurnAroundState{};
-            MatchPhaseToShownPose(Item, PlaybackDeltaSec);
-            PoseJumps = true;
-        }
+    if (Run.TurnAround.Active && IsTurnAroundOver(Item)) {
+        Run.TurnAround = TurnAroundState{};
+        MatchPhaseToShownPose(Item, PlaybackDeltaSec);
+        PoseJumps = true;
     }
-    const bool Opposed = glm::dot(Item.Input->LocalMoveVelocityMps, Intent) < 0.0f;
-    const bool Crouching = Item.Crouch != nullptr && Item.Crouch->Enabled && Item.Input->Crouching;
-    if (!Run.TurnAround.Active && !Crouching && HasIntent && Opposed &&
-        Item.Input->LocomotionSpeedMps >= Settings.MinSpeedMps &&
-        std::abs(IntentTurnRad) >= glm::radians(Settings.MinAngleDeg.Value)) {
-        StartTurnAround(Item, IntentTurnRad, PlaybackDeltaSec);
+    if (!Run.TurnAround.Active && WantsTurnAround(Item)) {
+        StartTurnAround(Item, RemainingTurnRad(Item.Input->LocalMoveInput), PlaybackDeltaSec);
         PoseJumps = PoseJumps || Run.TurnAround.Active;
     }
     if (PoseJumps) {
