@@ -348,6 +348,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | 하려는 일 | 명령 |
 | --- | --- |
 | 빌드 후 Editor / 실행기 메뉴 | `run_plana.bat` / `run_plana.bat menu` (에이전트는 `run_plana.bat -NonInteractive`) |
+| Visual Studio 솔루션 만들고 열기 | `open_solution.bat` (`build/visual-studio`, 커밋하지 않음) |
 | 게임을 Editor로 열기 | `scripts/dev/launcher.ps1 -Action game:<이름>` |
 | 새 게임 | `scripts/dev/new_game.py <이름>` |
 | 성능 게이트 (`windows-release`) | `scripts/capture/benchmark.ps1` |
