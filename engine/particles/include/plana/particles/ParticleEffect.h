@@ -160,6 +160,7 @@ struct ParticleDissolve {
     f32 EdgeWidth = 0.0f;
     core::Vec3 EdgeColor{1.0f, 1.0f, 1.0f};
     f32 EdgeNits = 0.0f;
+    bool Aligned = false;
 };
 
 struct ParticleFlipbook {

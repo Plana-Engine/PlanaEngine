@@ -213,6 +213,7 @@ struct RenderParticleEmitter {
     u32 DissolveKeyCount = 0;
     std::array<core::Vec2, RenderParticleCurveMaxKeys> DissolveKeys{};
     f32 DissolveEdgeWidth = 0.0f;
+    bool DissolveAligned = false;
     core::Vec3 DissolveEdgeRadiance{0.0f, 0.0f, 0.0f};
     bool Ribbon = false;
     i32 SortPriority = 0;

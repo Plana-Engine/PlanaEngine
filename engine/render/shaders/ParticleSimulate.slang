@@ -427,7 +427,9 @@ void UpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
                             Flags);
     Particle.Material = float4(EvaluatePairCurve(Emitter.DissolveKeys, Emitter.DissolveKeyCount, 0.0, LifeFraction),
                                State.OffsetAndAge.w,
-                               float(ParticleRandom(State, 7u) >> 8u) * (1.0 / 16777216.0),
+                               (Flags & ParticleFlagAlignedMask) != 0u
+                                   ? 0.0
+                                   : float(ParticleRandom(State, 7u) >> 8u) * (1.0 / 16777216.0),
                                asfloat(EmitterIndex));
     DrawBuffers[NonUniformResourceIndex(Push.DrawBufferBindless)][DrawIndex] = Particle;
     SortKeyBuffers[NonUniformResourceIndex(Push.SortKeyBufferBindless)][DrawIndex] =

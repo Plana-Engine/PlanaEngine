@@ -469,6 +469,7 @@ void ExtractInstanceParticles(
             .DistortionScrollPerSec = Emitter.Render.UvDistortion.Scroll,
             .DissolveTexturePath = Emitter.Dissolve.Enabled ? Emitter.Dissolve.Texture.GetPath() : std::string{},
             .DissolveEdgeWidth = Emitter.Dissolve.EdgeWidth,
+            .DissolveAligned = Emitter.Dissolve.Aligned,
             .DissolveEdgeRadiance = Emitter.Dissolve.EdgeColor * (std::max(Emitter.Dissolve.EdgeNits, 0.0f) * Exposure),
             .Ribbon = Emitter.Render.Type == particles::ParticleRendererType::Ribbon,
             .SortPriority = Emitter.Render.SortPriority,

@@ -41,6 +41,7 @@ static const u32 ParticleFlagRefraction = 32u;
 static const u32 ParticleFlagStanding = 64u;
 static const u32 ParticleFlagFacesEffect = 128u;
 static const u32 ParticleFlagSpawnsAlongPath = 256u;
+static const u32 ParticleFlagAlignedMask = 512u;
 static const u32 ParticleRibbonDrawBit = 0x80000000u;
 
 static const u32 RayMaskStatic = 1u;

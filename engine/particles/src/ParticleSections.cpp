@@ -357,6 +357,8 @@ template <typename ValuesType, typename GetValuesType>
                         .LinearColor()
                         .Field("EdgeNits", &ParticleDissolve::EdgeNits)
                         .AtLeast(0.0)
+                        .Field("Aligned", &ParticleDissolve::Aligned)
+                        .Describe("Lay the texture exactly over the sprite, so it can draw a pattern in order; off shifts it per particle")
                 ),
                 Emitter{
                     .Dissolve = {

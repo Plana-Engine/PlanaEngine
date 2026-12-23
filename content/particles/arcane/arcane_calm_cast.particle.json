@@ -2,150 +2,11 @@
   "schema_version": 1,
   "emitters": [
     {
-      "name": "ring",
-      "max_particles": 1,
-      "spawn": {
-        "burst_count": 1,
-        "delay_sec": 0.35
-      },
-      "init": [
-        {
-          "type": "Lifetime",
-          "sec": 3.12
-        },
-        {
-          "type": "Size",
-          "m": 1.25
-        },
-        {
-          "type": "Rotation",
-          "angle_deg": 0,
-          "speed_deg_per_sec": 14
-        }
-      ],
-      "render": {
-        "type": "Sprite",
-        "blend_mode": "Additive",
-        "sort_priority": 1,
-        "emissive_nits": 60,
-        "texture": "engine://particles/textures/arcane_ring_runes",
-        "facing": "Effect"
-      },
-      "update": [
-        {
-          "type": "SizeOverLife",
-          "scale": {
-            "over_life": [
-              [
-                0,
-                0.9
-              ],
-              [
-                0.2,
-                1
-              ],
-              [
-                0.9,
-                1
-              ],
-              [
-                1,
-                0.8
-              ]
-            ]
-          }
-        },
-        {
-          "type": "ColorOverLife",
-          "color": {
-            "gradient": [
-              [
-                0,
-                [
-                  0.38,
-                  0.72,
-                  1,
-                  0
-                ]
-              ],
-              [
-                0.18,
-                [
-                  0.38,
-                  0.72,
-                  1,
-                  0.75
-                ]
-              ],
-              [
-                0.88,
-                [
-                  0.38,
-                  0.72,
-                  1,
-                  0.9
-                ]
-              ],
-              [
-                0.95,
-                [
-                  0.85,
-                  0.93,
-                  1,
-                  1
-                ]
-              ],
-              [
-                1,
-                [
-                  0.38,
-                  0.72,
-                  1,
-                  0
-                ]
-              ]
-            ]
-          }
-        },
-        {
-          "type": "Dissolve",
-          "texture": "engine://particles/textures/noise_perlin",
-          "amount": {
-            "over_life": [
-              [
-                0,
-                1
-              ],
-              [
-                0.22,
-                0
-              ],
-              [
-                0.95,
-                0
-              ],
-              [
-                1,
-                1
-              ]
-            ]
-          },
-          "edge_width": 0.1,
-          "edge_color": [
-            0.38,
-            0.72,
-            1
-          ],
-          "edge_nits": 160
-        }
-      ]
-    },
-    {
       "name": "streaks",
       "max_particles": 160,
       "spawn": {
         "rate_per_sec": 60,
-        "duration_sec": 1.6,
+        "duration_sec": 2.2,
         "delay_sec": 0.8
       },
       "init": [
@@ -241,7 +102,7 @@
       "max_particles": 40,
       "spawn": {
         "rate_per_sec": 14,
-        "duration_sec": 1.8,
+        "duration_sec": 2.4000000000000004,
         "delay_sec": 0.4
       },
       "init": [
@@ -365,7 +226,7 @@
       "init": [
         {
           "type": "Lifetime",
-          "sec": 3.12
+          "sec": 3.72
         },
         {
           "type": "Size",
@@ -425,7 +286,7 @@
       "init": [
         {
           "type": "Lifetime",
-          "sec": 3.12
+          "sec": 3.72
         },
         {
           "type": "Size",
@@ -513,7 +374,7 @@
       "max_particles": 10,
       "spawn": {
         "rate_per_sec": 16,
-        "duration_sec": 2.2,
+        "duration_sec": 2.8,
         "delay_sec": 0.6
       },
       "init": [
@@ -604,7 +465,7 @@
       "max_particles": 40,
       "spawn": {
         "burst_count": 34,
-        "delay_sec": 3.0
+        "delay_sec": 3.6
       },
       "init": [
         {
@@ -706,7 +567,7 @@
       "max_particles": 1,
       "spawn": {
         "burst_count": 1,
-        "delay_sec": 3.0
+        "delay_sec": 3.6
       },
       "init": [
         {
@@ -776,7 +637,7 @@
       "max_particles": 6,
       "spawn": {
         "burst_count": 6,
-        "delay_sec": 3.0
+        "delay_sec": 3.6
       },
       "init": [
         {

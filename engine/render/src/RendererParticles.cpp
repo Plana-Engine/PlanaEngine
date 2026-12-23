@@ -54,6 +54,7 @@ constexpr u32 ParticleSortStepGroupSize = 256u;
         (Emitter.RefractionStrength > 0.0f ? ParticleFlagRefraction : 0u) |
         (Emitter.StandingHeightRatio > 0.0f ? ParticleFlagStanding : 0u) |
         (Emitter.FacesEffect ? ParticleFlagFacesEffect : 0u) |
+        (Emitter.DissolveAligned ? ParticleFlagAlignedMask : 0u) |
         (Emitter.Ribbon || Emitter.SpawnsContinuously ? ParticleFlagSpawnsAlongPath : 0u);
     for (u32 Key = 0; Key < SizeKeyCount; ++Key) {
         const u32 Lane = (Key % 2u) * 2u;
