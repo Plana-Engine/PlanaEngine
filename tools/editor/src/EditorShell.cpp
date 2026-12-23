@@ -54,7 +54,6 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<EditorShellResource>("What the Editor shell screen shows")
             .Field("FileMenu", &EditorShellResource::FileMenu)
-            .Field("LoadSceneMenu", &EditorShellResource::LoadSceneMenu)
             .Field("EditMenu", &EditorShellResource::EditMenu)
             .Field("CreateMenu", &EditorShellResource::CreateMenu)
             .Field("ViewMenu", &EditorShellResource::ViewMenu)
@@ -136,7 +135,6 @@ std::span<const ShellPanel> GetPanels() {
 std::vector<core::StringId> ListActions() {
     std::vector<core::StringId> Names = {
         "editor.file_menu"_id,
-        "editor.load_scene"_id,
         "editor.edit_menu"_id,
         "editor.create_menu"_id,
         "editor.view_menu"_id,
@@ -428,6 +426,11 @@ void EditorShell::ScrollIntoView(std::string_view Name, f32 TopPixels, f32 Botto
         Scroll->OffsetPixels.y =
             std::min(std::max(Scroll->OffsetPixels.y, BottomPixels - Node->SizePixels.y), TopPixels);
     }
+}
+
+f32 EditorShell::GetScrollPixels(std::string_view Name) const {
+    const auto Found = Self->Ui != nullptr ? FindScroll(Self->Ui->GetWorld(), Name) : std::nullopt;
+    return Found.has_value() ? Found->second : 0.0f;
 }
 
 void EditorShell::MoveNode(std::string_view Name, std::string_view Parent) {

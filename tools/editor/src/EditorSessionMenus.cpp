@@ -14,17 +14,6 @@
 
 namespace plana::editor {
 
-namespace {
-
-constexpr std::string_view EngineLocalScenePrefix = "engine://local/scenes/";
-constexpr std::string_view GameLocalScenePrefix = "game://local/scenes/";
-
-[[nodiscard]] bool IsLocalScenePath(std::string_view Path) noexcept {
-    return Path.starts_with(EngineLocalScenePrefix) || Path.starts_with(GameLocalScenePrefix);
-}
-
-}  // namespace
-
 ShellMenuRow EditorSession::ImplState::CommandRow(const char* Label, ShortcutCommand Command, bool GroupStart) {
     return ShellMenuRow{
         .Item =
@@ -38,10 +27,10 @@ ShellMenuRow EditorSession::ImplState::CommandRow(const char* Label, ShortcutCom
 std::vector<ShellMenuRow> EditorSession::ImplState::ListFileRows() {
     return {
         ShellMenuRow{
-            .Item = EditorMenuItem{.Label = "editor.item.load_from_path"},
+            .Item = EditorMenuItem{.Label = "editor.item.load_scene"},
             .Run =
                 [this] {
-                    OpenDialog(EditorDialog::LoadPath);
+                    OpenDialog(EditorDialog::LoadScene);
                 },
         },
         ShellMenuRow{
@@ -76,53 +65,6 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListFileRows() {
         },
         CommandRow("editor.item.reload_all", ShortcutCommand::ReloadAll, true),
     };
-}
-
-std::vector<ShellMenuRow> EditorSession::ImplState::ListLoadSceneRows() {
-    std::vector<ShellMenuRow> Rows;
-    const std::string& CurrentPath = Editor.RuntimePtr->GetLoadedScenePath();
-    bool LocalStarted = false;
-    for (const std::string& ScenePath : LoadableScenes) {
-        const bool Local = IsLocalScenePath(ScenePath);
-        Rows.push_back(
-            ShellMenuRow{
-                .Item =
-                    EditorMenuItem{
-                        .Label = "editor.text",
-                        .Text = ScenePath,
-                        .Checked = ScenePath == CurrentPath,
-                        .GroupStart = Local && !LocalStarted,
-                    },
-                .Run = [this, ScenePath] {
-                    PickSceneFromMenu(ScenePath);
-                },
-            }
-        );
-        LocalStarted = LocalStarted || Local;
-    }
-    if (Rows.empty()) {
-        Rows.push_back(ShellMenuRow{.Item = EditorMenuItem{.Label = "editor.item.no_scenes"}, .Run = [] {}});
-    }
-    std::string_view ShownProject;
-    for (const GameProjectScene& Other : OtherProjectScenes) {
-        Rows.push_back(
-            ShellMenuRow{
-                .Item =
-                    EditorMenuItem{
-                        .Label = "editor.text",
-                        .Text = std::format("{}: {}", Other.Project, Other.ScenePath),
-                        .GroupStart = Other.Project != ShownProject,
-                    },
-                .Run = [this, Other] {
-                    HandoffCandidateScene = Other.ScenePath;
-                    HandoffCandidateModule = Other.Project;
-                    OpenDialog(EditorDialog::Handoff);
-                },
-            }
-        );
-        ShownProject = Other.Project;
-    }
-    return Rows;
 }
 
 std::vector<ShellMenuRow> EditorSession::ImplState::ListPlayOptionsRows() {
@@ -281,9 +223,7 @@ std::vector<DialogChoice> EditorSession::ImplState::ListCommandChoices() {
         {ShellMenu::Help, "Help"},
         {ShellMenu::PlayOptions, "Play"},
         {ShellMenu::Snap, "Snap"},
-        {ShellMenu::LoadScene, "Load Scene"},
     }};
-    ReadLoadableScenes();
     UpdateMenus(Editor.Shell.GetResource());
     std::vector<DialogChoice> Choices;
     for (const auto& [Menu, Name] : Names) {
@@ -300,14 +240,8 @@ std::vector<DialogChoice> EditorSession::ImplState::ListCommandChoices() {
     return Choices;
 }
 
-void EditorSession::ImplState::ReadLoadableScenes() {
-    LoadableScenes = ListLoadableScenes();
-    OtherProjectScenes = ListOtherProjectScenes();
-}
-
 void EditorSession::ImplState::UpdateMenus(EditorShellResource& State) {
     ShellMenus[static_cast<usize>(ShellMenu::File)] = ListFileRows();
-    ShellMenus[static_cast<usize>(ShellMenu::LoadScene)] = ListLoadSceneRows();
     ShellMenus[static_cast<usize>(ShellMenu::Edit)] = ListEditRows();
     ShellMenus[static_cast<usize>(ShellMenu::Create)] = ListCreateRows();
     ShellMenus[static_cast<usize>(ShellMenu::View)] = ListViewRows();
@@ -330,7 +264,6 @@ void EditorSession::ImplState::UpdateMenus(EditorShellResource& State) {
         return Out;
     };
     State.FileMenu = Items(ShellMenu::File);
-    State.LoadSceneMenu = Items(ShellMenu::LoadScene);
     State.EditMenu = Items(ShellMenu::Edit);
     State.CreateMenu = Items(ShellMenu::Create);
     State.ViewMenu = Items(ShellMenu::View);
@@ -344,11 +277,7 @@ void EditorSession::ImplState::UpdateMenus(EditorShellResource& State) {
 
 void EditorSession::ImplState::UpdateShellState(f64 FrameDeltaSec) {
     EditorShellResource& State = Editor.Shell.GetResource();
-    const bool WasOpen = MenuOpen;
     MenuOpen = Editor.Shell.IsMenuOpen();
-    if (MenuOpen && !WasOpen) {
-        ReadLoadableScenes();
-    }
     // Refresh menu labels and actions only while a menu is open; UiList skips closed menu popups and unselected
     // tab pages automatically.
     if (MenuOpen) {
@@ -381,7 +310,9 @@ void EditorSession::ImplState::UpdateShellState(f64 FrameDeltaSec) {
         Performance.Update(*Editor.RuntimePtr, GraphWidthPixels, Editor.Shell.GetResource<EditorProfilerResource>());
     }
     UpdateViewportHint();
-    if (ContentBrowser != nullptr) {
+    Dialog.AdvanceTime(FrameDeltaSec);
+    // It waits under a dialog that renders pictures itself.
+    if (ContentBrowser != nullptr && !Dialog.ShowsTiles()) {
         ContentBrowser->Update(Tool == "content_browser"_id, Editor.Shell, FrameDeltaSec);
     }
     if (ChatPanel != nullptr) {
@@ -458,9 +389,8 @@ void EditorSession::ImplState::UpdateShellState(f64 FrameDeltaSec) {
 }
 
 void EditorSession::ImplState::RunShellAction(const ui::UiRequestedAction& Action) {
-    static constexpr std::array<std::pair<core::StringId, ShellMenu>, 11> MenuActions = {{
+    static constexpr std::array<std::pair<core::StringId, ShellMenu>, 10> MenuActions = {{
         {"editor.file_menu"_id, ShellMenu::File},
-        {"editor.load_scene"_id, ShellMenu::LoadScene},
         {"editor.edit_menu"_id, ShellMenu::Edit},
         {"editor.create_menu"_id, ShellMenu::Create},
         {"editor.view_menu"_id, ShellMenu::View},

@@ -140,12 +140,16 @@ core::Result<void> EditorSession::ImplState::RequestSceneHandoff(std::string_vie
     return {};
 }
 
-void EditorSession::ImplState::PickSceneFromMenu(const std::string& ScenePath) {
+void EditorSession::ImplState::AskToReopenInGame(const std::string& ScenePath, std::string Module) {
+    HandoffCandidateScene = ScenePath;
+    HandoffCandidateModule = std::move(Module);
+    OpenDialog(EditorDialog::Handoff);
+}
+
+void EditorSession::ImplState::PickScene(const std::string& ScenePath) {
     std::string Module = ReadSceneRequiredModule(ScenePath);
     if (!Module.empty() && Module != GetActiveGameName()) {
-        HandoffCandidateScene = ScenePath;
-        HandoffCandidateModule = std::move(Module);
-        OpenDialog(EditorDialog::Handoff);
+        AskToReopenInGame(ScenePath, std::move(Module));
         return;
     }
     AskAboutUnsaved(false, [this, ScenePath] {
@@ -161,11 +165,61 @@ std::vector<std::string> EditorSession::ImplState::ListLoadableScenes() const {
     std::vector<std::string> Scenes;
     for (const std::string_view Directory :
          {"engine://scenes", "game://scenes", "engine://local/scenes", "game://local/scenes"}) {
-        for (std::string& ScenePath : Vfs.ListFiles(Directory, ".scene.json", true)) {
+        for (std::string& ScenePath : Vfs.ListFiles(Directory, SceneFileSuffix, true)) {
             Scenes.push_back(std::move(ScenePath));
         }
     }
     return Scenes;
+}
+
+std::vector<DialogChoice> EditorSession::ImplState::ListSceneChoices() {
+    const platform::VirtualFileSystem& Vfs = Editor.RuntimePtr->GetVfs();
+    // The picture is what the scene's own camera sees when it opens.
+    const auto MakeChoice = [&Vfs](const std::string& Path, const std::string& Scene, const std::string& File) {
+        const core::Result<std::string> Text = Vfs.ReadText(File);
+        return DialogChoice{
+            .Label = Path,
+            .Tile = DialogTile{
+                .Group = Scene.starts_with("engine://") ? "Engine" : "Game",
+                .Name = DescribeFileName(Scene),
+                .Picture = {
+                    .Name = Path,
+                    .ContentHash = Text ? std::optional(core::HashString64(*Text)) : std::nullopt,
+                    .Scene = Scene,
+                    .Command = "render_capture",
+                },
+            },
+        };
+    };
+    std::vector<DialogChoice> Choices;
+    for (const std::string& Path : ListLoadableScenes()) {
+        DialogChoice Choice = MakeChoice(Path, Path, Path);
+        if (Path == Editor.RuntimePtr->GetLoadedScenePath()) {
+            Choice.Tile.Name += " (open)";
+        }
+        Choice.Run = [this, Path] {
+            PickScene(Path);
+        };
+        Choices.push_back(std::move(Choice));
+    }
+    for (const GameProjectScene& Other : ListOtherProjectScenes()) {
+        DialogChoice Choice =
+            MakeChoice(std::format("{}: {}", Other.Project, Other.ScenePath), Other.ScenePath, Other.FilePath);
+        // Only its own program can render it.
+        if (const core::Result<std::filesystem::path> Program = FindHandoffExecutable(Other.Project)) {
+            Choice.Tile.Picture.OtherExecutable = platform::PathToUtf8(*Program);
+        } else {
+            Choice.Tile.Picture.ContentHash.reset();
+        }
+        Choice.Run = [this, Other] {
+            AskToReopenInGame(Other.ScenePath, Other.Project);
+        };
+        Choices.push_back(std::move(Choice));
+    }
+    std::ranges::stable_partition(Choices, [](const DialogChoice& Choice) {
+        return Choice.Tile.Group == "Game";
+    });
+    return Choices;
 }
 
 void EditorSession::ImplState::SwapGameCodeIfBuilt() {

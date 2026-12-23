@@ -663,6 +663,11 @@
       "font": "engine://editor/fonts/pretendard/Pretendard-Medium.otf",
       "size_pixels": 11
     },
+    "editor_small_bright": {
+      "color": "editor_text_bright",
+      "font": "engine://editor/fonts/pretendard/Pretendard-Medium.otf",
+      "size_pixels": 11
+    },
     "editor_strong": {
       "color": "editor_text",
       "size_pixels": 13

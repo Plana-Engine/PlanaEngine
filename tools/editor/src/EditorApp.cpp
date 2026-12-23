@@ -324,6 +324,7 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
     );
     Impl->ContentBrowser =
         std::make_unique<ContentBrowserPanel>(Commands, Impl->UiLinearSampler, Config.EditorExecutablePath);
+    Impl->Dialog.StartPictures(Impl->UiLinearSampler, Config.EditorExecutablePath);
 
     TargetRuntime.TryGetRenderer()->SetViewportCompositionMode(true);
     Impl->Immersive = false;
@@ -364,6 +365,7 @@ void EditorSession::Shutdown() {
         Impl->ChatPanel.reset();
     }
     Impl->ContentBrowser.reset();
+    Impl->Dialog.StopPictures();
 
     if (Impl->Editor.RuntimePtr != nullptr) {
         Impl->Editor.RuntimePtr->GetPlatform().SetCloseAsks(false);

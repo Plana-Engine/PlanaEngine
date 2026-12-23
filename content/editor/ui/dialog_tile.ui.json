@@ -1,0 +1,195 @@
+{
+  "schema_version": 5,
+  "screen": "editor_dialog_tile",
+  "entities": [
+    {
+      "name": "tile",
+      "components": {
+        "Node": {
+          "border_radius_pixels": [4, 4, 4, 4],
+          "height": "190px",
+          "margin_bottom": "8px",
+          "margin_right": "8px",
+          "width": "208px"
+        },
+        "Panel": {
+          "style": "editor_card"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.style",
+              "to": "Panel.style"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "button",
+      "components": {
+        "Button": {
+          "style": "editor_item"
+        },
+        "ChildOf": {
+          "parent": "tile"
+        },
+        "Node": {
+          "align_items": "Stretch",
+          "border_radius_pixels": [4, 4, 4, 4],
+          "flex_direction": "Column",
+          "flex_grow_factor": 1,
+          "justify_content": "FlexStart"
+        },
+        "Panel": {
+          "style": "row"
+        },
+        "UiAction": {
+          "name": "editor.dialog_choice"
+        }
+      }
+    },
+    {
+      "name": "picture",
+      "components": {
+        "ChildOf": {
+          "parent": "button"
+        },
+        "Node": {
+          "align_items": "Center",
+          "border_radius_pixels": [4, 4, 0, 0],
+          "flex_shrink_factor": 0,
+          "height": "117px",
+          "justify_content": "Center"
+        },
+        "Panel": {
+          "style": "editor_field"
+        }
+      }
+    },
+    {
+      "name": "mark",
+      "components": {
+        "ChildOf": {
+          "parent": "picture"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.text",
+          "style": "editor_muted"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.mark",
+              "to": "Text.args.text"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "thumbnail",
+      "components": {
+        "ChildOf": {
+          "parent": "picture"
+        },
+        "Node": {
+          "border_radius_pixels": [4, 4, 0, 0],
+          "height": "100%",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
+        },
+        "TextureNode": {
+          "texture": ""
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.texture",
+              "to": "TextureNode.texture"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "texts",
+      "components": {
+        "ChildOf": {
+          "parent": "button"
+        },
+        "Node": {
+          "align_items": "FlexStart",
+          "flex_direction": "Column",
+          "flex_grow_factor": 1,
+          "overflow_x": "Clip",
+          "overflow_y": "Clip",
+          "padding_left": "8px",
+          "padding_right": "6px",
+          "padding_top": "4px"
+        }
+      }
+    },
+    {
+      "name": "name",
+      "components": {
+        "ChildOf": {
+          "parent": "texts"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.text",
+          "style": "editor_bright"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.name",
+              "to": "Text.args.text"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "path",
+      "components": {
+        "ChildOf": {
+          "parent": "texts"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "max_width": "194px"
+        },
+        "Text": {
+          "key": "editor.text",
+          "style": "editor_small_bright"
+        },
+        "TextLayout": {
+          "justify": "Left"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.path",
+              "to": "Text.args.text"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

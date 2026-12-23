@@ -43,11 +43,10 @@ namespace {
 
 void EditorSession::ImplState::OpenDialog(EditorDialog Kind) {
     Dialog.Kind = Kind;
-    if (Kind == EditorDialog::LoadPath || Kind == EditorDialog::SavePath) {
+    if (Kind == EditorDialog::SavePath) {
         const std::string& LoadedPath = Editor.RuntimePtr->GetLoadedScenePath();
-        Dialog.Text = Kind == EditorDialog::LoadPath ? std::string()
-            : LoadedPath.empty()                     ? std::format("{}://scenes/untitled.scene.json", GetNewFileMount())
-                                                     : LoadedPath;
+        Dialog.Text =
+            LoadedPath.empty() ? std::format("{}://scenes/untitled.scene.json", GetNewFileMount()) : LoadedPath;
         Dialog.Error.clear();
         Dialog.EditText();
     } else if (Kind == EditorDialog::Rename) {
@@ -73,11 +72,12 @@ void EditorSession::ImplState::OpenDialog(EditorDialog Kind) {
         );
         Dialog.Error.clear();
         Dialog.EditText();
-    } else if (Kind == EditorDialog::AddComponent || Kind == EditorDialog::SearchCommands) {
+    } else if (Dialog.IsSearch()) {
         Dialog.SetChoices(
-            Kind == EditorDialog::SearchCommands ? ListCommandChoices()
-                : Effect.Path.empty()            ? Details.ListAddableComponents()
-                                                 : ListEffectAdditions()
+            Kind == EditorDialog::SearchCommands  ? ListCommandChoices()
+                : Kind == EditorDialog::LoadScene ? ListSceneChoices()
+                : Effect.Path.empty()             ? Details.ListAddableComponents()
+                                                  : ListEffectAdditions()
         );
     }
     // Shown this frame even when a shortcut opens it: a hidden field loses the typing.
@@ -290,11 +290,18 @@ void EditorSession::ImplState::UpdateImports() {
     }
 }
 
+bool EditorSession::ImplState::CanLoadScene() const {
+    return Dialog.Kind == EditorDialog::LoadScene && (Dialog.HasMatches() || Dialog.Text.ends_with(".json"));
+}
+
 void EditorSession::ImplState::UpdateDialog() {
     auto& State = Editor.Shell.GetResource<EditorDialogResource>();
     State.Shown = Dialog.IsOpen();
     State.Lines.clear();
     State.Choices.clear();
+    State.Tiles.clear();
+    State.PickedPath.clear();
+    State.ShowTiles = Dialog.ShowsTiles();
     State.ShowChoices = false;
     State.Hint = "editor.dialog.path_hint";
     State.ShowField = false;
@@ -325,19 +332,24 @@ void EditorSession::ImplState::UpdateDialog() {
             State.Confirm = "OK";
             break;
         }
-        case EditorDialog::LoadPath:
-        case EditorDialog::SavePath: {
-            const bool Saving = Dialog.Kind == EditorDialog::SavePath;
+        case EditorDialog::LoadScene:
+            State.Title = "Load Scene";
+            State.ShowField = true;
+            State.Hint = "editor.dialog.search_hint";
+            Dialog.UpdateChoices(State);
+            State.Confirm = "Load";
+            State.ConfirmDisabled = !CanLoadScene();
+            break;
+        case EditorDialog::SavePath:
             State.Title = "Scene path";
-            Line(Saving ? "Save the scene to:" : "Load the scene at:");
+            Line("Save the scene to:");
             State.ShowField = true;
             if (!Dialog.Error.empty()) {
                 Line(Dialog.Error, "editor_error");
             }
-            State.Confirm = Saving ? "Save" : "Load";
+            State.Confirm = "Save";
             State.ConfirmDisabled = Dialog.Text.empty();
             break;
-        }
         case EditorDialog::AddComponent:
         case EditorDialog::SearchCommands:
             State.Title = Dialog.Kind == EditorDialog::SearchCommands ? "Search commands"
@@ -460,9 +472,11 @@ void EditorSession::ImplState::ConfirmDialog() {
                 GoOnIfAllSaved();
             }
             break;
-        case EditorDialog::LoadPath:
-            if (!Dialog.Text.empty()) {
-                PickSceneFromMenu(Dialog.Text);
+        case EditorDialog::LoadScene:
+            if (Dialog.HasMatches()) {
+                Dialog.RunChoice(Dialog.GetPicked());
+            } else {
+                PickScene(Dialog.Text);
             }
             break;
         case EditorDialog::Rename:
@@ -482,12 +496,11 @@ void EditorSession::ImplState::RunDialogAction(const ui::UiRequestedAction& Acti
         return;
     }
     const auto ConfirmIfAllowed = [this] {
-        const bool NeedsText = Dialog.Kind == EditorDialog::LoadPath || Dialog.Kind == EditorDialog::SavePath ||
-            Dialog.Kind == EditorDialog::Rename || Dialog.Kind == EditorDialog::Import ||
-            Dialog.Kind == EditorDialog::MakePrefab;
+        const bool NeedsText = Dialog.Kind == EditorDialog::SavePath || Dialog.Kind == EditorDialog::Rename ||
+            Dialog.Kind == EditorDialog::Import || Dialog.Kind == EditorDialog::MakePrefab;
         const bool CanImport = Dialog.Kind != EditorDialog::Import ||
             (!ImportConfirmed && FindImportKind(ImportQueue.front()).has_value());
-        if (Dialog.IsSearch() && !Dialog.HasMatches()) {
+        if (Dialog.IsSearch() && !Dialog.HasMatches() && !CanLoadScene()) {
             return;
         }
         const bool CanConfirm = Dialog.Kind == EditorDialog::Handoff
@@ -516,7 +529,7 @@ void EditorSession::ImplState::RunDialogAction(const ui::UiRequestedAction& Acti
             ConfirmIfAllowed();
         }
     } else if (Action.Action == "editor.dialog_choice"_id && Action.Item.has_value()) {
-        Dialog.RunChoice(*Action.Item);
+        Dialog.ClickChoice(*Action.Item);
     } else if (Action.Action == "editor.dialog_discard"_id && Dialog.Kind == EditorDialog::Unsaved) {
         Dialog.Kind = EditorDialog::None;
         for (const std::string& Path : Editor.RuntimePtr->ListUnsavedParticleEffects()) {

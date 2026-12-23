@@ -39,6 +39,7 @@ add_library(plana_editor_lib STATIC
     src/SceneHandoff.cpp
     src/ShapePainter.cpp
     src/Shortcuts.cpp
+    src/ThumbnailCache.cpp
     src/TimelinePanel.cpp
     src/TransformGizmo.cpp
     src/ValueEditor.cpp

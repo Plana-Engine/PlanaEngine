@@ -284,7 +284,8 @@ TEST_CASE("Editor scene handoff resolves the providing game executable", "[games
         const std::vector<editor::GameProjectScene> Listed = editor::ListRegisteredGameScenes(WithContent, "");
         CHECK(std::ranges::any_of(Listed, [](const editor::GameProjectScene& Scene) {
             return Scene.Project == "third_person_sample" &&
-                Scene.ScenePath == "game://scenes/third_person_sample.scene.json";
+                Scene.ScenePath == "game://scenes/third_person_sample.scene.json" &&
+                std::filesystem::exists(Scene.FilePath);
         }));
         CHECK(editor::ListRegisteredGameScenes(WithContent, "third_person_sample").empty());
         CHECK(editor::ListRegisteredGameScenes(Registry, "").empty());

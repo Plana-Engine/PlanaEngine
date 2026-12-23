@@ -114,26 +114,11 @@ struct EditorSession::ImplState {
     // Where the 3D view was laid out in the shell; nothing while it is not shown.
     std::optional<ui::UiNodeRect> ViewportRect;
 
-    std::vector<std::string> LoadableScenes;
-    std::vector<GameProjectScene> OtherProjectScenes;
     std::string HandoffCandidateScene;
     std::string HandoffCandidateModule;
     std::optional<platform::ProcessLaunchRequest> PendingHandoff;
     // The shell's menus; each frame's rows answer the next frame's clicks.
-    enum class ShellMenu : u8 {
-        File,
-        LoadScene,
-        Edit,
-        Create,
-        View,
-        Visualization,
-        Show,
-        Window,
-        Help,
-        PlayOptions,
-        Snap,
-        Count
-    };
+    enum class ShellMenu : u8 { File, Edit, Create, View, Visualization, Show, Window, Help, PlayOptions, Snap, Count };
     std::array<std::vector<ShellMenuRow>, static_cast<usize>(ShellMenu::Count)> ShellMenus;
     bool MenuOpen = false;
     std::vector<ui::UiRequestedAction> PendingShellActions;
@@ -191,7 +176,11 @@ struct EditorSession::ImplState {
     [[nodiscard]] core::Result<std::filesystem::path> FindHandoffExecutable(std::string_view GameModule) const;
     [[nodiscard]] core::Result<void> RequestSceneHandoff(std::string_view ScenePath);
     [[nodiscard]] core::Result<void> RequestSceneHandoff(std::string_view ScenePath, std::string_view Module);
-    void PickSceneFromMenu(const std::string& ScenePath);
+    // Opens a scene once unsaved changes are settled, or asks to reopen in the game it needs.
+    void PickScene(const std::string& ScenePath);
+    void AskToReopenInGame(const std::string& ScenePath, std::string Module);
+    // Every scene of the Load Scene dialog: this game's, then the other games', then the engine's.
+    [[nodiscard]] std::vector<DialogChoice> ListSceneChoices();
     [[nodiscard]] std::vector<std::string> ListLoadableScenes() const;
     // Between frames: the chat swaps in the game code it built.
     void SwapGameCodeIfBuilt();
@@ -242,14 +231,12 @@ struct EditorSession::ImplState {
     // Shell menus and buttons (EditorSessionMenus.cpp).
     [[nodiscard]] ShellMenuRow CommandRow(const char* Label, ShortcutCommand Command, bool GroupStart = false);
     [[nodiscard]] std::vector<ShellMenuRow> ListFileRows();
-    [[nodiscard]] std::vector<ShellMenuRow> ListLoadSceneRows();
     [[nodiscard]] std::vector<ShellMenuRow> ListEditRows();
     [[nodiscard]] std::vector<ShellMenuRow> ListCreateRows();
     [[nodiscard]] std::vector<ShellMenuRow> ListViewRows();
     [[nodiscard]] std::vector<ShellMenuRow> ListWindowRows();
     [[nodiscard]] std::vector<ShellMenuRow> ListPlayOptionsRows();
     [[nodiscard]] std::vector<ShellMenuRow> ListSnapRows();
-    void ReadLoadableScenes();
     void UpdateMenus(EditorShellResource& State);
     // Every row of every menu, for the command search.
     [[nodiscard]] std::vector<DialogChoice> ListCommandChoices();
@@ -278,6 +265,8 @@ struct EditorSession::ImplState {
     void RecoverLeftoverEdits();
     void SaveUnsavedAndGoOn();
     void UpdateDialog();
+    // A scene is picked, or the search field holds the path of a file that is not listed.
+    [[nodiscard]] bool CanLoadScene() const;
     void ConfirmDialog();
     void RunDialogAction(const ui::UiRequestedAction& Action);
     // Queues the files the window was given and opens the Import dialog for the first; runs a confirmed import.

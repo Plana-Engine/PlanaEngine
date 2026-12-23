@@ -30,6 +30,7 @@
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/agent/SceneRecorder.h"
 #include "plana/agent/UndoStack.h"
+#include "plana/core/CanonicalJson.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
@@ -46,6 +47,10 @@
 #include "plana/ui/UiWorld.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
+
+#if !defined(PLANA_TEST_CLI_PATH)
+#define PLANA_TEST_CLI_PATH "plana"
+#endif
 
 using namespace plana;
 
@@ -1260,35 +1265,124 @@ TEST_CASE("plana::editor Content Browser tile dragged onto the viewport spawns i
     CHECK(Test.Engine.GetWorld().GetAliveEntitiesSorted().size() > Before);
 }
 
-TEST_CASE("plana::editor Load from path dialog waits for a path and Escape closes it", "[editor][shell]") {
-    ShellTestEditor Test;
+TEST_CASE("plana::editor Load Scene dialog picks a scene by its tile or path", "[editor][shell]") {
+    const test::ScopedTemporaryDirectory GameRoot("plana_editor_load_scene");
+    std::filesystem::create_directories(GameRoot.Path / "scenes");
+    std::filesystem::create_directories(GameRoot.Path / "levels");
+    const std::string EmptyScene = core::ToCanonicalJsonText({
+        {"schema_version", 5},
+        {"entities", core::Json::MakeArray()},
+    });
+    for (const std::string_view Name : {"a", "b", "c", "d", "e"}) {
+        std::ofstream(GameRoot.Path / "scenes" / std::format("yard_{}.scene.json", Name)) << EmptyScene;
+    }
+    std::ofstream(GameRoot.Path / "levels" / "unlisted.scene.json") << EmptyScene;
+
+    ShellTestEditor Test(GameRoot.Path.string(), core::DefaultFixedTickHz, (GameRoot.Path / "captures").string());
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
-    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Session.Initialize(
+        Test.Commands,
+        editor::EditorConfig{.StartPaused = true, .EditorExecutablePath = PLANA_TEST_CLI_PATH}
+    ));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
-    CHECK_FALSE(Test.Session.FindShellNode("dialog_box").has_value());
+    const std::string OpenAtStart = Test.Engine.GetLoadedScenePath();
 
-    // Each File menu item is a 24 px row under a 7 px separator slot; "Load from path..." is the second, below the
-    // popup's 1 px border and 4 px padding.
-    Test.Click(ShellTestEditor::Center(Test.Node("menu_file")));
-    const ui::UiNodeRect Popup = Test.Node("menu_file_popup");
-    Test.Click(Popup.MinPixels + core::Vec2{40.0f, 1.0f + 4.0f + 31.0f + 7.0f + 12.0f});
-    REQUIRE(Test.Engine.StepFrames(2) == 2);
-    CHECK(Test.Session.FindShellNode("dialog_box").has_value());
-    CHECK(Test.Session.FindShellNode("dialog_field").has_value());
+    const auto OpenAndSearch = [&Test](std::string_view Text) {
+        // "Load Scene..." is the first File menu item: a 24 px row under a 7 px separator slot, below the popup's
+        // 1 px border and 4 px padding.
+        Test.Click(ShellTestEditor::Center(Test.Node("menu_file")));
+        Test.Click(Test.Node("menu_file_popup").MinPixels + core::Vec2{40.0f, 1.0f + 4.0f + 7.0f + 12.0f});
+        REQUIRE(Test.Engine.StepFrames(2) == 2);
+        REQUIRE(Test.Session.FindShellNode("dialog_tiles").has_value());
+        Test.Engine.GetPlatform().InjectTextInput(std::string(Text));
+        REQUIRE(Test.Engine.StepFrames(2) == 2);
+    };
+    const auto FindTile = [&Test](usize Column) {
+        // Tiles are 208 px wide and 8 px apart, under a 24 px heading.
+        return Test.Node("dialog_tiles").MinPixels + core::Vec2{(216.0f * static_cast<f32>(Column)) + 100.0f, 120.0f};
+    };
+    const auto IsOpen = [&Test] {
+        return Test.Session.FindShellNode("dialog_box").has_value();
+    };
 
-    // Without a path the Load button does nothing.
+    OpenAndSearch("no such scene");
     Test.Click(ShellTestEditor::Center(Test.Node("dialog_confirm")));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
-    CHECK(Test.Session.FindShellNode("dialog_box").has_value());
+    CHECK(IsOpen());
+    Test.Press(platform::KeyCode::Escape);
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK_FALSE(IsOpen());
+    CHECK(Test.Engine.GetLoadedScenePath() == OpenAtStart);
 
-    platform::InputFrame Escape{};
-    Escape.SetKeyDown(platform::KeyCode::Escape, true);
-    Escape.RecordKeyEvent(platform::KeyCode::Escape, true);
-    Test.Engine.GetPlatform().InjectInput(Escape);
+    // A click only picks; four tiles stand in a row, so Down from the second one ends on the fifth.
+    OpenAndSearch("game://scenes/yard");
+    Test.Click(FindTile(1));
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK(IsOpen());
+    Test.Press(platform::KeyCode::Down);
+    Test.Click(ShellTestEditor::Center(Test.Node("dialog_confirm")));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
-    CHECK_FALSE(Test.Session.FindShellNode("dialog_box").has_value());
+    CHECK_FALSE(IsOpen());
+    CHECK(Test.Engine.GetLoadedScenePath() == "game://scenes/yard_e.scene.json");
+
+    OpenAndSearch("game://scenes/yard");
+    Test.Click(FindTile(2));
+    Test.Click(FindTile(2));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    CHECK_FALSE(IsOpen());
+    CHECK(Test.Engine.GetLoadedScenePath() == "game://scenes/yard_c.scene.json");
+
+    OpenAndSearch("game://levels/unlisted.scene.json");
+    Test.Click(ShellTestEditor::Center(Test.Node("dialog_confirm")));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    CHECK_FALSE(IsOpen());
+    CHECK(Test.Engine.GetLoadedScenePath() == "game://levels/unlisted.scene.json");
+}
+
+TEST_CASE("plana::editor Load Scene dialog shows a rendered picture of the scene", "[editor][shell]") {
+    const test::ScopedTemporaryDirectory GameRoot("plana_editor_scene_picture");
+    std::filesystem::create_directories(GameRoot.Path / "scenes");
+    std::filesystem::copy_file(
+        test::GetContentDirectory() / "scenes" / "lookdev_materials.scene.json",
+        GameRoot.Path / "scenes" / "yard.scene.json"
+    );
+    ShellTestEditor Test(GameRoot.Path.string(), core::DefaultFixedTickHz, (GameRoot.Path / "captures").string());
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    REQUIRE(Test.Session.Initialize(
+        Test.Commands,
+        editor::EditorConfig{.StartPaused = true, .EditorExecutablePath = PLANA_TEST_CLI_PATH}
+    ));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.Click(ShellTestEditor::Center(Test.Node("menu_file")));
+    Test.Click(Test.Node("menu_file_popup").MinPixels + core::Vec2{40.0f, 1.0f + 4.0f + 7.0f + 12.0f});
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+
+    // This game's only scene is the first tile, so its picture is the first one rendered. Looked at beside the mark in
+    // the picture's middle.
+    const core::Vec2 Corner = Test.Node("dialog_tiles").MinPixels + core::Vec2{20.0f, 50.0f};
+    const auto X = static_cast<u32>(Corner.x);
+    const auto Y = static_cast<u32>(Corner.y);
+    render::ImageRgba8 Capture{};
+    const auto ReadCorner = [&] {
+        REQUIRE(Test.Engine.RenderAndCaptureOffscreen(Capture, true));
+        return test::MeanLuma(Capture, X, Y, X + 40u, Y + 30u);
+    };
+    const f64 WithoutPicture = ReadCorner();
+    const auto Deadline = std::chrono::steady_clock::now() + std::chrono::seconds(180);
+    while (ReadCorner() == WithoutPicture && std::chrono::steady_clock::now() < Deadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(500));
+        REQUIRE(Test.Engine.StepFrames(1) == 1);
+    }
+    CHECK(ReadCorner() != WithoutPicture);
+    const std::filesystem::path Pictures = GameRoot.Path / "captures" / "thumbnails";
+    CHECK(std::ranges::any_of(std::filesystem::directory_iterator(Pictures), [](const auto& Entry) {
+        return Entry.path().filename().string().starts_with("yard-");
+    }));
+    test::SaveTestImage("editor_load_scene", Capture);
 }
 
 TEST_CASE("plana::editor files dropped on the window open the Import dialog one at a time", "[editor][shell]") {

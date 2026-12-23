@@ -56,7 +56,6 @@ struct EditorShellResource {
     // The menu bar's menus (File, Edit, Create, View, Window, Help), their submenus and the Main Toolbar's play
     // options.
     std::vector<EditorMenuItem> FileMenu;
-    std::vector<EditorMenuItem> LoadSceneMenu;
     std::vector<EditorMenuItem> EditMenu;
     std::vector<EditorMenuItem> CreateMenu;
     std::vector<EditorMenuItem> ViewMenu;
@@ -157,6 +156,8 @@ public:
     // Scrolls the node named Name as little as needed to show Top to Bottom of its content, in display pixels.
     void ScrollIntoView(std::string_view Name, f32 TopPixels, f32 BottomPixels);
     void ScrollToStart(std::string_view Name);
+    // How far the node named Name is scrolled down, in display pixels.
+    [[nodiscard]] f32 GetScrollPixels(std::string_view Name) const;
     // The menu row's label as shown.
     [[nodiscard]] std::string DescribeMenuItem(const EditorMenuItem& Item) const;
     // Where the pointer was in the last input, in display pixels; nothing while the game holds the mouse.
