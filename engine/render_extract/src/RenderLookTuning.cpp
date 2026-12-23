@@ -76,7 +76,7 @@ struct CubeLut {
 }
 
 [[nodiscard]] core::Result<void> ReadCubeLine(std::string_view Line, CubeLut& Out) {
-    const bool IsKeyword = std::isalpha(static_cast<unsigned char>(Line.front())) != 0;
+    const bool IsKeyword = std::isalpha(static_cast<u8>(Line.front())) != 0;
     if (!IsKeyword) {
         const core::Result<core::Vec3> Color = ParseCubeRow(Line, "data row");
         if (!Color) {
