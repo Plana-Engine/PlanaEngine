@@ -474,6 +474,7 @@ struct FrameState {
     bool RunSeeThrough{false};
     bool RunScreenOcclusion{false};
     bool RunScreenReflections{false};
+    bool RunGiLookup{false};
     bool RunSunVisibility{false};
     core::Vec2 ScreenJitterNdc{0.0f, 0.0f};
     const RendererPipelines* SurfacePipelines = nullptr;

@@ -338,7 +338,7 @@ void Renderer::ImplState::AddOcclusionCullLatePasses(FrameState& F) {
         "DepthStencilPrepassLate",
         [&](RenderGraph::PassBuilder& Builder) {
             Builder.WriteOverDepth(*F.PrepassDepth);
-            if (F.RunScreenReflections) {
+            if (F.RunScreenReflections || F.RunGiLookup) {
                 Builder.WriteOverColor(Targets.PrepassNormalRoughness);
             }
             ReadIndirectDraws(F, Builder);
@@ -407,7 +407,7 @@ void Renderer::ImplState::AddPrepassAndOcclusionPasses(FrameState& F) {
             "DepthStencilPrepass",
             [&](RenderGraph::PassBuilder& Builder) {
                 Builder.WriteClearedDepth(*F.PrepassDepth);
-                if (F.RunScreenReflections) {
+                if (F.RunScreenReflections || F.RunGiLookup) {
                     Builder.WriteClearedColor(Targets.PrepassNormalRoughness, core::Vec4{0.0f, 1.0f, 0.0f, 1.0f});
                 }
                 ReadIndirectDraws(F, Builder);

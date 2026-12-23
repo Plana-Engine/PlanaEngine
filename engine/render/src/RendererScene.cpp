@@ -647,10 +647,12 @@ bool Renderer::ImplState::PreparePbrFrame(FrameState& F) {
         ((ToonInstanceCount > 0u &&
           (ToonConfig.Shading.RimEnabled || (ToonConfig.Shading.HairShadowEnabled && !WantsHairDepth) ||
            WantsSeeThrough)) ||
-         WantsScreenOcclusion || WantsScreenReflections || WantsSunVisibility(F));
+         WantsScreenOcclusion || WantsScreenReflections || WantsSunVisibility(F) || WantsProbeGi(F));
     RunScreenOcclusion = RunDepthPrepass && WantsScreenOcclusion;
     RunSeeThrough = RunDepthPrepass && WantsSeeThrough;
     F.RunScreenReflections = RunDepthPrepass && WantsScreenReflections;
+    F.RunGiLookup = RunDepthPrepass && WantsProbeGi(F) &&
+        Pipelines.PrepassNormalRoughnessSingleSidedPipeline.IsValid() && Pipelines.GiLookupPipeline.IsValid();
     F.RunSunVisibility = RunDepthPrepass && WantsSunVisibility(F);
     F.RunOcclusionCulling = PrepassAvailable && !CpuInstances.empty() && ActiveScene.PostProcess.GpuCullingEnabled &&
         ActiveScene.PostProcess.OcclusionCullingEnabled && Pipelines.OcclusionCullPipeline.IsValid() &&
@@ -934,9 +936,6 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
         F.ReflectionDepth = &Targets.ReflectionDepth;
         Globals.ReflectionDepthBindless = Targets.ReflectionDepth.GetIndexForGpuTable();
     }
-    if (F.RunScreenReflections) {
-        Globals.GiLookupBindless = Targets.GiLookup.GetIndexForGpuTable();
-    }
     OrderTransparentRuns(F);
     if (!PrepareLocalLights(Camera, RingSlot, Globals) || !PrepareDecals(Camera, RingSlot, Globals) ||
         !PrepareVolumetrics(Camera, RingSlot, ViewW, ViewH) || !PrepareParticles(Camera, RingSlot)) {
@@ -951,6 +950,10 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
     PrepareReflectionProbes(Camera, RingSlot, SafeSun, Globals);
     if (!PrepareRayScene(F) || !PrepareProbeGi(F, Globals)) {
         return false;
+    }
+    F.RunGiLookup = F.RunGiLookup && ProbeGi.Active;
+    if (F.RunGiLookup) {
+        Globals.GiLookupBindless = Targets.GiLookup.GetIndexForGpuTable();
     }
     PrepareOcclusionCulling(F);
 

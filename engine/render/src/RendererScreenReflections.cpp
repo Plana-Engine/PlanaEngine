@@ -16,7 +16,7 @@ constexpr std::array<const char*, ScreenReflectionTargetCount> ScreenReflectionT
 }  // namespace
 
 PrepassPipelineSet Renderer::ImplState::SelectPrepassPipelines(const FrameState& F) const {
-    if (F.RunScreenReflections) {
+    if (F.RunScreenReflections || F.RunGiLookup) {
         return PrepassPipelineSet{
             .SingleSided = Pipelines.PrepassNormalRoughnessSingleSidedPipeline,
             .DoubleSided = Pipelines.PrepassNormalRoughnessDoubleSidedPipeline,
@@ -123,6 +123,43 @@ void Renderer::ImplState::AddGlassReflectorPasses(FrameState& F, const ScreenRef
     );
 }
 
+void Renderer::ImplState::AddGiLookupPass(FrameState& F) {
+    if (!F.RunGiLookup) {
+        return;
+    }
+    const CameraData& Camera = F.Camera;
+    const ViewShape View = Camera.ComputeViewShape();
+    ScreenReflectionPushConstants Shared{};
+    Shared.GlobalsBindless = FrameBuffers.GlobalsBindless[F.RingSlot];
+    Shared.DepthInverseResolution = core::Vec2{1.0f / static_cast<f32>(F.ViewW), 1.0f / static_cast<f32>(F.ViewH)};
+    Shared.NearPlane = Camera.NearPlane;
+    Shared.FarPlane = Camera.FarPlane;
+    Shared.HalfSlopeX = View.HalfSlope.x;
+    Shared.HalfSlopeY = View.HalfSlope.y;
+    Shared.HalfOffsetX = View.HalfOffset.x;
+    Shared.HalfOffsetY = View.HalfOffset.y;
+    Shared.Orthographic = Camera.Orthographic ? 1u : 0u;
+    Shared.JitterNdc = F.ScreenJitterNdc;
+    Graph.AddPass(
+        "GiLookupPass",
+        [&](RenderGraph::PassBuilder& Builder) {
+            ScreenReflectionPushConstants Push = Shared;
+            Push.DepthBindless = Builder.ReadTexture(*F.PrepassDepth);
+            Push.NormalRoughnessBindless = Builder.ReadTexture(Targets.PrepassNormalRoughness);
+            ReadProbeGi(Builder);
+            Builder.WriteOverColor(Targets.GiLookup);
+            return Push;
+        },
+        [this, W = F.ViewW, H = F.ViewH](rhi::CommandList& PassCommand, const ScreenReflectionPushConstants& Push) {
+            PassCommand.SetFullscreenViewport(W, H);
+            PassCommand.BindGraphicsPipeline(Pipelines.GiLookupPipeline);
+            PassCommand.PushConstants(Pipelines.GiLookupPipeline, &Push, sizeof(Push), 0);
+            PassCommand.Draw(3, 1, 0, 0);
+            ++LastStats.DrawCalls;
+        }
+    );
+}
+
 void Renderer::ImplState::AddScreenReflectionPasses(FrameState& F) {
     if (!F.RunScreenReflections) {
         return;
@@ -170,27 +207,6 @@ void Renderer::ImplState::AddScreenReflectionPasses(FrameState& F) {
     Shared.ScreenEdgeFade = std::max(Advanced.ScreenReflectionEdgeFadeFraction, 0.001f);
     Shared.ThicknessPerM = Advanced.ScreenReflectionThicknessPerM;
 
-    if (ProbeGi.Active) {
-        Graph.AddPass(
-            "GiLookupPass",
-            [&](RenderGraph::PassBuilder& Builder) {
-                ScreenReflectionPushConstants Push = Shared;
-                Push.DepthBindless = Builder.ReadTexture(*F.PrepassDepth);
-                Push.NormalRoughnessBindless = Builder.ReadTexture(Targets.PrepassNormalRoughness);
-                Builder.ReadBuffer(ProbeGi.ProbeStates);
-                Builder.ReadTexture(ProbeGi.IrradianceAtlas.Texture);
-                Builder.ReadTexture(ProbeGi.DistanceAtlas.Texture);
-                Builder.WriteOverColor(Targets.GiLookup);
-                return Push;
-            },
-            [this, W = F.ViewW, H = F.ViewH](rhi::CommandList& PassCommand, const ScreenReflectionPushConstants& Push) {
-                PassCommand.SetFullscreenViewport(W, H);
-                PassCommand.BindGraphicsPipeline(Pipelines.GiLookupPipeline);
-                PassCommand.PushConstants(Pipelines.GiLookupPipeline, &Push, sizeof(Push), 0);
-                PassCommand.Draw(3, 1, 0, 0);
-            }
-        );
-    }
     AddGlassReflectorPasses(F, Shared);
     GraphTexture& SurfaceDepth = F.ReflectionDepth != nullptr ? *F.ReflectionDepth : *F.PrepassDepth;
 
