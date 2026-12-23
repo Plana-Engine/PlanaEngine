@@ -113,6 +113,26 @@ core::Result<void> SaveTuningFile(
     return Vfs.WriteTextAtomic(Path, core::ToCanonicalJsonText(TuningFileJson(Source, Name)));
 }
 
+core::Json FindUnsavedTuningFields(
+    const World& Source,
+    const TuningSlot& Slot,
+    const platform::VirtualFileSystem& Vfs
+) {
+    const core::Result<std::string> Text = Vfs.ReadText(TuningConfigPath(Slot));
+    const core::Json File = Text ? core::Json::Parse(*Text).value_or(core::Json{}) : core::Json{};
+    const core::Json* const Saved = File.Find("values");
+    core::Json Unsaved = core::Json::MakeObject();
+    const core::Json Live = Source.TuningToJson(Slot.Name, core::FieldFilter::Saved);
+    for (const auto& [Key, Value] : Live.Members()) {
+        const core::Json* const InFile = Saved != nullptr ? Saved->Find(Key) : nullptr;
+        const core::Json* const FromFile = InFile != nullptr ? InFile : Slot.Defaults.Find(Key);
+        if (FromFile == nullptr || *FromFile != Value) {
+            Unsaved[Key] = Value;
+        }
+    }
+    return Unsaved;
+}
+
 core::Json InspectTuning(const World& Source, std::string_view Name) {
     const TuningSlot* const Found = Source.FindTuning(Name);
     return core::Json{

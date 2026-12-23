@@ -5,6 +5,7 @@
 #include <charconv>
 #include <cmath>
 #include <format>
+#include <optional>
 #include <string>
 #include <system_error>
 #include <utility>
@@ -291,7 +292,7 @@ bool FieldRows::AddHeader(std::string_view Section, std::string_view Label, cons
     return Open;
 }
 
-bool FieldRows::AddSection(
+void FieldRows::AddSection(
     const FieldSection& Section,
     const core::TypeDescriptor& Type,
     const void* Instance,
@@ -304,7 +305,7 @@ bool FieldRows::AddSection(
         Sources.back().Entity = Section.Entity;
     }
     if (!Open) {
-        return false;
+        return;
     }
     const auto AddGroupFields = [&](std::string_view Group) {
         for (const core::FieldDescriptor& Field : Type.Fields) {
@@ -321,7 +322,7 @@ bool FieldRows::AddSection(
     }
     if (Groups.size() == 1u) {
         AddGroupFields(Groups.front());
-        return true;
+        return;
     }
     AddGroupFields({});
     for (const std::string_view Group : Groups) {
@@ -332,7 +333,6 @@ bool FieldRows::AddSection(
             AddGroupFields(Group);
         }
     }
-    return true;
 }
 
 bool FieldRows::AddGroup(

@@ -35,11 +35,9 @@ void UpdateCameraFocus(CameraFocusWorld& World) {
             world::DepthOfFieldRuntimeComponent& Focus) {
             const auto* Camera = World.TryGet<world::CameraComponent>(Entity);
             const u32 CutSerial = Camera != nullptr ? Camera->CutSerial : 0u;
-            f32 Desired = Lens.FocusDistanceM;
             const bool TracksTarget = Lens.FocusTarget.IsSet();
-            if (TracksTarget) {
-                (void)ComputeCameraFocusTargetDistance(World, Transform, Lens, FaceCenterHeightM, Desired);
-            }
+            const f32 Desired = ComputeCameraFocusTargetDistance(World, Transform, Lens, FaceCenterHeightM)
+                                    .value_or(Lens.FocusDistanceM);
             const bool Snap = !TracksTarget || Focus.FocusDistanceM <= 0.0f || Lens.FocusSmoothingPerSec <= 0.0f ||
                 !std::isfinite(Focus.FocusDistanceM) || Focus.CutSerial != CutSerial;
             if (Snap) {

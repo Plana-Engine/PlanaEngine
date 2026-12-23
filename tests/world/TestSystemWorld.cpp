@@ -240,7 +240,8 @@ TEST_CASE("Commands insert and remove components at the sync point with their en
 
     const world::EntityId Gone = Target.Spawn("gone");
     Target.GetCommands().Insert(Gone, world::TransformComponent{});
-    REQUIRE(Target.Despawn(Gone));
+    REQUIRE(Target.IsAlive(Gone));
+    Target.Despawn(Gone);
     Target.ApplyCommands();
     CHECK_FALSE(Target.IsAlive(Gone));
 }
@@ -290,7 +291,8 @@ TEST_CASE("Queued edits distinguish a reused slot from its former occupant", "[w
     world::World Target;
     const auto Gone = Target.Spawn("gone");
     Target.GetCommands().Insert(Gone, world::TransformComponent{});
-    REQUIRE(Target.Despawn(Gone));
+    REQUIRE(Target.IsAlive(Gone));
+    Target.Despawn(Gone);
     const auto Live = Target.Spawn("live");
     REQUIRE(Live.Index == Gone.Index);
     REQUIRE(Live.Generation != Gone.Generation);

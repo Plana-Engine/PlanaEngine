@@ -1,6 +1,7 @@
 #pragma once
 
 #include <compare>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -35,7 +36,7 @@ struct Uuid {
     [[nodiscard]] static Uuid FromSeed(u64 Seed, u64 Counter) noexcept;
     [[nodiscard]] static Uuid NewRandom();
     [[nodiscard]] static Uuid FromName(std::string_view LogicalName) noexcept;
-    [[nodiscard]] static bool TryParse(std::string_view Text, Uuid& OutUuid) noexcept;
+    [[nodiscard]] static std::optional<Uuid> Parse(std::string_view Text) noexcept;
 
     [[nodiscard]] std::string ToString() const;
 

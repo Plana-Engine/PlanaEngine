@@ -114,7 +114,8 @@ TEST_CASE("FindPlayerStart picks the first start no player's character stands on
 
     gameplay::PlayerComponent& Other = Scene.AddPlayerAt(1, {0.3, 0.0, 0.0});
     CHECK(gameplay::FindPlayerStart(View) == Second);
-    REQUIRE(Scene.World.Despawn(Scene.World.Resolve(Other.Controlled)));
+    REQUIRE(Scene.World.IsAlive(Scene.World.Resolve(Other.Controlled)));
+    Scene.World.Despawn(Scene.World.Resolve(Other.Controlled));
     CHECK(gameplay::FindPlayerStart(View) == First);
 
     Scene.AddPlayerAt(2, {0.0, 0.0, 0.5});

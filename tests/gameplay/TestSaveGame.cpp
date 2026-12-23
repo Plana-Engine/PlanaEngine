@@ -409,7 +409,8 @@ TEST_CASE(
     REQUIRE(RoomJoins == 1u);
 
     MoveTo(LiveWorld, "Door", {0.0, 3.0, 0.0});
-    REQUIRE(LiveWorld.Despawn(LiveWorld.FindEntityByName("Key")));
+    REQUIRE(LiveWorld.IsAlive(LiveWorld.FindEntityByName("Key")));
+    LiveWorld.Despawn(LiveWorld.FindEntityByName("Key"));
     MoveTo(LiveWorld, "Hero", {4.0, 0.0, 4.0});
     MoveTo(LiveWorld, "Lamp", {9.0, 9.0, 9.0});
     const world::EntityId Ember =
@@ -428,7 +429,8 @@ TEST_CASE(
     );
 
     MoveTo(LiveWorld, "Door", {0.0, 9.0, 0.0});
-    REQUIRE(LiveWorld.Despawn(LiveWorld.FindEntityByName("Ember")));
+    REQUIRE(LiveWorld.IsAlive(LiveWorld.FindEntityByName("Ember")));
+    LiveWorld.Despawn(LiveWorld.FindEntityByName("Ember"));
     LiveWorld.SendRequest(gameplay::LoadGameRequest{.Slot = "rooms"_id});
     REQUIRE(Engine.StepFrame());
     CHECK(PositionOf(LiveWorld, "Door") == core::WorldPosition64{0.0, 3.0, 0.0});

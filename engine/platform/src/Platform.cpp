@@ -500,7 +500,7 @@ struct Platform::ImplState {
             const auto BitIndex = static_cast<usize>(Key);
             return (KeyboardMouseKeysDownMask[BitIndex / 64u] & (1ULL << (BitIndex % 64u))) != 0;
         };
-        (void)SDL_CaptureMouse(IsHeld(KeyCode::MouseLeft) || IsHeld(KeyCode::MouseRight));
+        SDL_CaptureMouse(IsHeld(KeyCode::MouseLeft) || IsHeld(KeyCode::MouseRight));
     }
 
     struct GamepadButtonKey {
@@ -624,7 +624,7 @@ core::Result<void> Platform::Initialize(const PlatformConfig& Config) {
     return core::Fail(core::ErrorCode::Unsupported, "window mode needs a build with PLANA_HEADLESS_ONLY=OFF");
 #else
     // Without this Windows draws the unfinished Hangul in its own box and sends no SDL_EVENT_TEXT_EDITING.
-    (void)SDL_SetHint(SDL_HINT_IME_IMPLEMENTED_UI, "composition");
+    SDL_SetHint(SDL_HINT_IME_IMPLEMENTED_UI, "composition");
     if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_EVENTS)) {
         return core::Fail(core::ErrorCode::DeviceLost, std::format("SDL video did not start: {}", SDL_GetError()));
     }
@@ -693,7 +693,7 @@ void Platform::Shutdown() {
 
 #if !defined(PLANA_HEADLESS_ONLY)
     Impl->CloseAllGamepads();
-    (void)SetMouseLocked(false);
+    UnlockMouse();
     if (Impl->SdlWindow != nullptr) {
         SDL_DestroyWindow(Impl->SdlWindow);
         Impl->SdlWindow = nullptr;
@@ -735,8 +735,8 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
         const auto ReleaseHeldInput = [this] {
             Impl->KeyboardMouseKeysDownMask = {};
             Impl->ReleaseGamepadKeys();
-            (void)SDL_CaptureMouse(false);
-            (void)SetMouseLocked(false);
+            SDL_CaptureMouse(false);
+            UnlockMouse();
         };
         SDL_Event Event{};
         while (SDL_PollEvent(&Event)) {
@@ -785,7 +785,7 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
                     if (Down && Event.key.scancode == SDL_SCANCODE_RETURN && (Event.key.mod & SDL_KMOD_ALT) != 0 &&
                         Impl->FullScreenKeyEnabled) {
                         if (Pressed) {
-                            (void)SetWindowFullScreen(!IsWindowFullScreen());
+                            SetWindowFullScreen(!IsWindowFullScreen());
                         }
                         break;
                     }
@@ -896,16 +896,12 @@ void SDLCALL ReleaseClipboardImage(void* UserData) {
 #endif
 
 core::Result<void> Platform::CopyImageToClipboard(
-    u32 Width,
-    u32 Height,
-    std::span<const u8> Rgba8,
-    std::span<const u8> Png
+    [[maybe_unused]] u32 Width,
+    [[maybe_unused]] u32 Height,
+    [[maybe_unused]] std::span<const u8> Rgba8,
+    [[maybe_unused]] std::span<const u8> Png
 ) {
 #if defined(PLANA_HEADLESS_ONLY)
-    (void)Width;
-    (void)Height;
-    (void)Rgba8;
-    (void)Png;
     return core::Fail(core::ErrorCode::Unsupported, "this build has no window or clipboard");
 #else
     if (!Impl || !Impl->SdlInitialized || Impl->Config.Mode != PlatformMode::Window) {
@@ -978,24 +974,23 @@ std::vector<u8> EncodeBmpRgb24(u32 Width, u32 Height, std::span<const u8> Rgba8)
     return Out;
 }
 
-bool Platform::SetMouseLocked(bool Locked) noexcept {
-    if (!Impl) {
-        return false;
-    }
+bool Platform::LockMouse() noexcept {
 #if !defined(PLANA_HEADLESS_ONLY)
-    if (Impl->Config.Mode == PlatformMode::Window && Impl->SdlWindow != nullptr) {
-        if (Impl->MouseLocked == Locked) {
-            return true;
-        }
-        if (!SDL_SetWindowRelativeMouseMode(Impl->SdlWindow, Locked)) {
-            return false;
-        }
-        Impl->MouseLocked = Locked;
-        return true;
+    if (Impl->SdlWindow != nullptr && SDL_SetWindowRelativeMouseMode(Impl->SdlWindow, true)) {
+        Impl->MouseLocked = true;
+    }
+#endif
+    return Impl->MouseLocked;
+}
+
+void Platform::UnlockMouse() noexcept {
+#if !defined(PLANA_HEADLESS_ONLY)
+    if (Impl->MouseLocked && !SDL_SetWindowRelativeMouseMode(Impl->SdlWindow, false)) {
+        PLANA_LOG_WARN("The window keeps the mouse: {}", SDL_GetError());
+        return;
     }
 #endif
     Impl->MouseLocked = false;
-    return !Locked;
 }
 
 bool Platform::IsMouseLocked() const noexcept {
@@ -1032,24 +1027,20 @@ bool Platform::HasWindowFocus() const noexcept {
     return true;
 }
 
-void Platform::SetWindowTitle(const std::string& Title) noexcept {
+void Platform::SetWindowTitle([[maybe_unused]] const std::string& Title) noexcept {
 #if !defined(PLANA_HEADLESS_ONLY)
     if (Impl && Impl->SdlWindow != nullptr) {
-        (void)SDL_SetWindowTitle(Impl->SdlWindow, Title.c_str());
+        SDL_SetWindowTitle(Impl->SdlWindow, Title.c_str());
     }
-#else
-    (void)Title;
 #endif
 }
 
-bool Platform::SetWindowFullScreen(bool FullScreen) noexcept {
+void Platform::SetWindowFullScreen([[maybe_unused]] bool FullScreen) noexcept {
 #if !defined(PLANA_HEADLESS_ONLY)
-    if (Impl && Impl->SdlWindow != nullptr) {
-        return SDL_SetWindowFullscreen(Impl->SdlWindow, FullScreen);
+    if (Impl && Impl->SdlWindow != nullptr && !SDL_SetWindowFullscreen(Impl->SdlWindow, FullScreen)) {
+        PLANA_LOG_WARN("The window could not {} full screen: {}", FullScreen ? "enter" : "leave", SDL_GetError());
     }
 #endif
-    (void)FullScreen;
-    return false;
 }
 
 bool Platform::IsWindowFullScreen() const noexcept {
@@ -1185,7 +1176,10 @@ void Platform::InjectOpenedFile(std::string_view Path) {
     Impl->AddOpenedFile(Path);
 }
 
-bool Platform::ShowOpenFileDialog(std::string_view FilterName, std::string_view Extensions) {
+bool Platform::ShowOpenFileDialog(
+    [[maybe_unused]] std::string_view FilterName,
+    [[maybe_unused]] std::string_view Extensions
+) {
 #if !defined(PLANA_HEADLESS_ONLY)
     if (Impl->SdlWindow == nullptr) {
         return false;
@@ -1209,8 +1203,6 @@ bool Platform::ShowOpenFileDialog(std::string_view FilterName, std::string_view 
     SDL_ShowOpenFileDialog(OnPicked, Impl.get(), Impl->SdlWindow, &Impl->OpenDialogFilter, 1, nullptr, true);
     return true;
 #else
-    (void)FilterName;
-    (void)Extensions;
     return false;
 #endif
 }
@@ -1225,15 +1217,15 @@ void Platform::SetTextInput(const TextInputRequest& Request) noexcept {
                 .w = static_cast<i32>(Request.AreaSizePixels.x),
                 .h = static_cast<i32>(Request.AreaSizePixels.y),
             };
-            (void)SDL_SetTextInputArea(Impl->SdlWindow, &Area, static_cast<i32>(Request.CaretOffsetPixels));
+            SDL_SetTextInputArea(Impl->SdlWindow, &Area, static_cast<i32>(Request.CaretOffsetPixels));
         }
         if (Request.DropComposition) {
-            (void)SDL_ClearComposition(Impl->SdlWindow);
+            SDL_ClearComposition(Impl->SdlWindow);
         }
         if (Request.On && !Impl->TextInputOn) {
-            (void)SDL_StartTextInput(Impl->SdlWindow);
+            SDL_StartTextInput(Impl->SdlWindow);
         } else if (!Request.On && Impl->TextInputOn) {
-            (void)SDL_StopTextInput(Impl->SdlWindow);
+            SDL_StopTextInput(Impl->SdlWindow);
         }
     }
 #endif
@@ -1255,13 +1247,11 @@ std::string Platform::GetClipboardText() const {
     return {};
 }
 
-void Platform::SetClipboardText(const std::string& Text) noexcept {
+void Platform::SetClipboardText([[maybe_unused]] const std::string& Text) noexcept {
 #if !defined(PLANA_HEADLESS_ONLY)
     if (Impl->SdlInitialized) {
-        (void)SDL_SetClipboardText(Text.c_str());
+        SDL_SetClipboardText(Text.c_str());
     }
-#else
-    (void)Text;
 #endif
 }
 

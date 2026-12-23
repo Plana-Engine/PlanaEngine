@@ -37,7 +37,7 @@ struct LaunchOptions {
     std::optional<u32> CrashedProcess;
     bool Render = false;
     bool EnableValidation = true;
-    bool KeepRewindKeyframes = true;
+    runtime::InputRecordingMode InputRecording = runtime::InputRecordingMode::InputAndKeyframes;
     bool Maximized = false;
     u32 Width = 1280;
     u32 Height = 720;
