@@ -106,6 +106,7 @@ struct SelectedOutlineDrawItem {
 struct ExplicitDraw {
     u32 InstanceIndex = 0;
     bool DoubleSided = false;
+    bool Toon = false;
     f32 CameraDistanceSquared = 0.0f;
     u64 TieKey = 0;
     std::string CustomShaderPath;
@@ -132,6 +133,7 @@ struct CustomSurfacePassPipelines {
 
 struct CustomSurfacePipelineSet {
     CustomSurfacePassPipelines Opaque;
+    CustomSurfacePassPipelines OpaqueWithoutToon;
     CustomSurfacePassPipelines Transparent;
     CustomSurfacePassPipelines NormalRoughness;
     CustomSurfacePassPipelines GlassNormalRoughness;
