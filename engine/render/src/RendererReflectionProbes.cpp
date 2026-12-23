@@ -217,6 +217,7 @@ bool Renderer::ImplState::UploadReflectionProbeFaceGlobals(u32 RingSlot, const G
         FaceGlobals.PrepassDepthBindless = rhi::Device::InvalidBindlessIndex;
         FaceGlobals.ToonHairDepthBindless = rhi::Device::InvalidBindlessIndex;
         FaceGlobals.ScreenOcclusionBindless = rhi::Device::InvalidBindlessIndex;
+        FaceGlobals.SunVisibilityBindless = rhi::Device::InvalidBindlessIndex;
         FaceGlobals.ScreenReflectionBindless = rhi::Device::InvalidBindlessIndex;
         FaceGlobals.VisualizationMode = 0;
         FaceGlobals.ClusterTilesX = 0;

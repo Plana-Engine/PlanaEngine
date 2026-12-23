@@ -47,6 +47,7 @@ TEST_CASE(
     Developer.Gi.ProbesPerFrame = 2048;
 
     const RenderTuningParams High = render_extract::WithGraphicsQuality(Developer, GraphicsQuality::High);
+    CHECK(High.RayTracedShadows);
     CHECK(High.SunShadowMapResolution == 4096);
     CHECK(High.LocalShadowMaxLights == 8);
     CHECK(High.LocalShadowAtlasResolution == 4096);
@@ -55,6 +56,7 @@ TEST_CASE(
     CHECK(High.Gi.ProbesPerFrame == 2048);
 
     const RenderTuningParams Medium = render_extract::WithGraphicsQuality(Developer, GraphicsQuality::Medium);
+    CHECK(Medium.RayTracedShadows);
     CHECK(Medium.SunShadowMapResolution == 2048);
     CHECK(Medium.LocalShadowMaxLights == 4);
     CHECK(Medium.LocalShadowAtlasResolution == 2048);
@@ -63,6 +65,7 @@ TEST_CASE(
     CHECK(Medium.Gi.ProbesPerFrame == 1024);
 
     const RenderTuningParams Low = render_extract::WithGraphicsQuality(Developer, GraphicsQuality::Low);
+    CHECK_FALSE(Low.RayTracedShadows);
     CHECK(Low.SunShadowMapResolution == 1024);
     CHECK(Low.LocalShadowMaxLights == 2);
     CHECK(Low.LocalShadowAtlasResolution == 1024);
