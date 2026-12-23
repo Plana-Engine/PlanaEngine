@@ -306,6 +306,7 @@ struct Renderer::ImplState {
     [[nodiscard]] bool WantsSunVisibility(const FrameState& F) const;
     void AddSunVisibilityPasses(const FrameState& F);
     void AddScreenReflectionPasses(FrameState& F);
+    void AddCustomNormalRoughnessPass(FrameState& F);
     void AddGiLookupPass(FrameState& F);
     void AddGlassReflectorPasses(FrameState& F, const ScreenReflectionPushConstants& Shared);
     [[nodiscard]] bool EnsureScreenReflectionTargets(u32 Width, u32 Height);

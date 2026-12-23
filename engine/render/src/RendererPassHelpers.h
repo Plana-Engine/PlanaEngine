@@ -126,10 +126,16 @@ inline void DrawInstance(rhi::CommandList& Command, const GpuInstanceData& Insta
 struct CustomSurfacePipelineSet {
     rhi::ShaderHandle OpaqueFs{};
     rhi::ShaderHandle TransparentFs{};
+    rhi::ShaderHandle NormalRoughnessFs{};
+    rhi::ShaderHandle GlassNormalRoughnessFs{};
     rhi::GraphicsPipelineHandle OpaqueSingleSided{};
     rhi::GraphicsPipelineHandle OpaqueDoubleSided{};
     rhi::GraphicsPipelineHandle TransparentSingleSided{};
     rhi::GraphicsPipelineHandle TransparentDoubleSided{};
+    rhi::GraphicsPipelineHandle NormalRoughnessSingleSided{};
+    rhi::GraphicsPipelineHandle NormalRoughnessDoubleSided{};
+    rhi::GraphicsPipelineHandle GlassNormalRoughnessSingleSided{};
+    rhi::GraphicsPipelineHandle GlassNormalRoughnessDoubleSided{};
     bool Failed = false;
 };
 

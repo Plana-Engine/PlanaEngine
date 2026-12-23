@@ -52,12 +52,25 @@ const CustomSurfacePipelineSet* Renderer::ImplState::ResolveCustomSurfacePipelin
     const std::vector<u32> TransparentSpirv =
         ShaderFiles.LoadCustomSurface(CustomShaderPath, "FragmentMainTransparent", TransparentDiagnostics);
 
-    if (OpaqueSpirv.empty() || TransparentSpirv.empty()) {
+    std::string NormalRoughnessDiagnostics;
+    const std::vector<u32> NormalRoughnessSpirv =
+        ShaderFiles.LoadCustomSurface(CustomShaderPath, "FragmentMainNormalRoughness", NormalRoughnessDiagnostics);
+    std::string GlassNormalRoughnessDiagnostics;
+    const std::vector<u32> GlassNormalRoughnessSpirv = ShaderFiles.LoadCustomSurface(
+        CustomShaderPath,
+        "FragmentMainGlassNormalRoughness",
+        GlassNormalRoughnessDiagnostics
+    );
+
+    if (OpaqueSpirv.empty() || TransparentSpirv.empty() || NormalRoughnessSpirv.empty() ||
+        GlassNormalRoughnessSpirv.empty()) {
         PLANA_LOG_ERROR(
-            "Custom surface shader '{}' failed to load (opaque: {}, transparent: {})",
+            "Custom surface shader '{}' failed to load (opaque: {}, transparent: {}, normal and roughness: {}, glass: {})",
             CustomShaderPath,
             OpaqueDiagnostics,
-            TransparentDiagnostics
+            TransparentDiagnostics,
+            NormalRoughnessDiagnostics,
+            GlassNormalRoughnessDiagnostics
         );
         Set.Failed = true;
         Variants.emplace(std::string(CustomShaderPath), Set);
@@ -72,6 +85,19 @@ const CustomSurfacePipelineSet* Renderer::ImplState::ResolveCustomSurfacePipelin
         rhi::ShaderStage::Fragment,
         "FragmentMainTransparent",
         TransparentDebugName
+    );
+
+    Set.NormalRoughnessFs = RhiDevice.CreateShader(
+        NormalRoughnessSpirv,
+        rhi::ShaderStage::Fragment,
+        "FragmentMainNormalRoughness",
+        std::format("CustomSurfaceNormalRoughnessFS({})", CustomShaderPath)
+    );
+    Set.GlassNormalRoughnessFs = RhiDevice.CreateShader(
+        GlassNormalRoughnessSpirv,
+        rhi::ShaderStage::Fragment,
+        "FragmentMainGlassNormalRoughness",
+        std::format("CustomSurfaceGlassNormalRoughnessFS({})", CustomShaderPath)
     );
 
     const std::vector<rhi::VertexAttribute> Attributes = CustomSurfaceVertexAttributes();
@@ -115,12 +141,37 @@ const CustomSurfacePipelineSet* Renderer::ImplState::ResolveCustomSurfacePipelin
         );
     };
 
+    const auto MakeNormalRoughness = [&](rhi::CullMode Cull, bool Glass, std::string_view Suffix) {
+        return RhiDevice.CreateGraphicsPipeline(
+            rhi::GraphicsPipelineDescription{
+                .VertexShader = Shaders.PbrVs,
+                .FragmentShader = Glass ? Set.GlassNormalRoughnessFs : Set.NormalRoughnessFs,
+                .VertexAttributes = Attributes,
+                .VertexStrideBytes = sizeof(asset::PbrStaticVertex),
+                .ColorAttachmentFormats = {PrepassNormalRoughnessFormat},
+                .DepthAttachmentFormat = Glass ? rhi::Format::D32Float : rhi::Format::D32FloatS8Uint,
+                .DepthTestEnable = true,
+                .DepthWriteEnable = true,
+                .DepthCompare = rhi::CompareOp::LessOrEqual,
+                .Cull = Cull,
+                .PushConstantBytes = sizeof(PbrPushConstants),
+                .DebugName = std::format("CustomNormalRoughness_{}({})", Suffix, CustomShaderPath),
+            }
+        );
+    };
+
+    Set.NormalRoughnessSingleSided = MakeNormalRoughness(rhi::CullMode::Back, false, "Single");
+    Set.NormalRoughnessDoubleSided = MakeNormalRoughness(rhi::CullMode::None, false, "Double");
+    Set.GlassNormalRoughnessSingleSided = MakeNormalRoughness(rhi::CullMode::Back, true, "GlassSingle");
+    Set.GlassNormalRoughnessDoubleSided = MakeNormalRoughness(rhi::CullMode::None, true, "GlassDouble");
     Set.OpaqueSingleSided = MakeOpaque(rhi::CullMode::Back, "Single");
     Set.OpaqueDoubleSided = MakeOpaque(rhi::CullMode::None, "Double");
     Set.TransparentSingleSided = MakeTransparent(rhi::CullMode::Back, "Single");
     Set.TransparentDoubleSided = MakeTransparent(rhi::CullMode::None, "Double");
     if (!Set.OpaqueSingleSided.IsValid() || !Set.OpaqueDoubleSided.IsValid() || !Set.TransparentSingleSided.IsValid() ||
-        !Set.TransparentDoubleSided.IsValid()) {
+        !Set.TransparentDoubleSided.IsValid() || !Set.NormalRoughnessSingleSided.IsValid() ||
+        !Set.NormalRoughnessDoubleSided.IsValid() || !Set.GlassNormalRoughnessSingleSided.IsValid() ||
+        !Set.GlassNormalRoughnessDoubleSided.IsValid()) {
         PLANA_LOG_ERROR("Custom surface shader '{}' failed to create graphics pipelines", CustomShaderPath);
         Set.Failed = true;
     }
@@ -138,12 +189,17 @@ void Renderer::ImplState::DestroySurfaceVariants() {
                  {Set.OpaqueSingleSided,
                   Set.OpaqueDoubleSided,
                   Set.TransparentSingleSided,
-                  Set.TransparentDoubleSided}) {
+                  Set.TransparentDoubleSided,
+                  Set.NormalRoughnessSingleSided,
+                  Set.NormalRoughnessDoubleSided,
+                  Set.GlassNormalRoughnessSingleSided,
+                  Set.GlassNormalRoughnessDoubleSided}) {
                 if (Pipeline.IsValid()) {
                     RhiDevice.DestroyGraphicsPipeline(Pipeline);
                 }
             }
-            for (const rhi::ShaderHandle Shader : {Set.OpaqueFs, Set.TransparentFs}) {
+            for (const rhi::ShaderHandle Shader : 
+                 {Set.OpaqueFs, Set.TransparentFs, Set.NormalRoughnessFs, Set.GlassNormalRoughnessFs}) {
                 if (Shader.IsValid()) {
                     RhiDevice.DestroyShader(Shader);
                 }

@@ -107,12 +107,49 @@ void Renderer::ImplState::AddGlassReflectorPasses(FrameState& F, const ScreenRef
             PassCommand.BindVertexBuffer(AssetCache.GetVertexBuffer().GetHandle());
             PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer().GetHandle());
             for (const TransparentDrawItem& Item : F.TransparentDraws) {
-                if (!Item.CustomShaderPath.empty()) {
+                const CustomSurfacePipelineSet* Custom = ResolveCustomSurfacePipelines(Item.CustomShaderPath);
+                const rhi::GraphicsPipelineHandle Pipeline = (Custom != nullptr)
+                    ? (Item.DoubleSided ? Custom->GlassNormalRoughnessDoubleSided
+                                        : Custom->GlassNormalRoughnessSingleSided)
+                    : (Item.DoubleSided ? Pipelines.GlassNormalRoughnessDoubleSidedPipeline
+                                        : Pipelines.GlassNormalRoughnessSingleSidedPipeline);
+                PassCommand.BindGraphicsPipeline(Pipeline);
+                Push.ExplicitInstanceIndex = Item.InstanceIndex;
+                PassCommand.PushConstants(Pipeline, &Push, sizeof(Push), 0);
+                DrawInstance(PassCommand, F.CpuInstances[Item.InstanceIndex]);
+                ++LastStats.DrawCalls;
+            }
+        }
+    );
+}
+
+void Renderer::ImplState::AddCustomNormalRoughnessPass(FrameState& F) {
+    if (!F.RunScreenReflections || F.CustomOpaqueDraws.empty()) {
+        return;
+    }
+    const u32 ViewW = F.ViewW;
+    const u32 ViewH = F.ViewH;
+    Graph.AddPass(
+        "CustomNormalRoughnessPass",
+        [&](RenderGraph::PassBuilder& Builder) {
+            Builder.WriteOverDepth(*F.PrepassDepth);
+            Builder.WriteOverColor(Targets.PrepassNormalRoughness);
+            PbrPushConstants Push = ReadPbrGeometry(F, Builder);
+            Push.UseExplicitInstance = 1u;
+            Push.PassFlags = interop::PassFlagNoSceneDepth;
+            return Push;
+        },
+        [this, &F, ViewW, ViewH](rhi::CommandList& PassCommand, PbrPushConstants Push) {
+            PassCommand.SetSceneViewport(ViewW, ViewH);
+            PassCommand.BindVertexBuffer(AssetCache.GetVertexBuffer().GetHandle());
+            PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer().GetHandle());
+            for (const CustomOpaqueDrawItem& Item : F.CustomOpaqueDraws) {
+                const CustomSurfacePipelineSet* Custom = ResolveCustomSurfacePipelines(Item.CustomShaderPath);
+                if (Custom == nullptr) {
                     continue;
                 }
-                const rhi::GraphicsPipelineHandle Pipeline = Item.DoubleSided
-                    ? Pipelines.GlassNormalRoughnessDoubleSidedPipeline
-                    : Pipelines.GlassNormalRoughnessSingleSidedPipeline;
+                const rhi::GraphicsPipelineHandle Pipeline =
+                    Item.DoubleSided ? Custom->NormalRoughnessDoubleSided : Custom->NormalRoughnessSingleSided;
                 PassCommand.BindGraphicsPipeline(Pipeline);
                 Push.ExplicitInstanceIndex = Item.InstanceIndex;
                 PassCommand.PushConstants(Pipeline, &Push, sizeof(Push), 0);
