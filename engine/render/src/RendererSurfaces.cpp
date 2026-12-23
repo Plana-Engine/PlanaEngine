@@ -1,4 +1,6 @@
 #include <ranges>
+#include <string>
+#include <utility>
 
 #include "RendererState.h"
 
@@ -208,15 +210,41 @@ void Renderer::ImplState::AddCustomNormalRoughnessPass(const FrameState& F) {
     );
 }
 
+void Renderer::ImplState::AddDepthCopyPass(
+    const FrameState& F,
+    std::string Name,
+    GraphTexture& Source,
+    GraphTexture& Target
+) {
+    AddFullscreenPass(
+        std::move(Name),
+        Pipelines.DepthCopyPipeline,
+        F.ViewW,
+        F.ViewH,
+        [&](RenderGraph::PassBuilder& Builder) {
+            ScreenReflectionPushConstants Push{};
+            Push.DepthBindless = Builder.ReadTexture(Source);
+            Builder.WriteClearedDepth(Target);
+            return Push;
+        }
+    );
+}
+
 void Renderer::ImplState::AddOpaquePass(FrameState& F) {
+    if (F.PrepassDepth != nullptr) {
+        // With the depth known, only the surface seen in a pixel is lit, whatever the draw order.
+        AddDepthCopyPass(F, "SceneDepthCopyPass", *F.PrepassDepth, *F.ViewportDepth);
+    }
     Graph.AddPass(
         "HdrPbrAndSkyboxPass",
         [&](RenderGraph::PassBuilder& Builder) {
             Builder.WriteClearedColor(Targets.HdrSceneColor, core::Vec4{0.0f, 0.0f, 0.0f, 1.0f});
             Builder.WriteClearedColor(Targets.Velocity, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
-            Builder.WriteClearedDepth(*F.ViewportDepth);
             if (F.PrepassDepth != nullptr) {
+                Builder.WriteOverDepth(*F.ViewportDepth);
                 Builder.ReadTexture(*F.PrepassDepth);
+            } else {
+                Builder.WriteClearedDepth(*F.ViewportDepth);
             }
             if (F.RunHairDepth) {
                 Builder.ReadTexture(Targets.ToonHairDepth);

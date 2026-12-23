@@ -289,13 +289,13 @@ std::vector<PipelineRecipe> PostProcessPipelineRecipes() {
         }
     ));
     Out.back().Needs = DeviceNeed::RayQuery;
-    Out.push_back(Graphics("ReflectionDepthCopyPipeline", &Pipes::ReflectionDepthCopyPipeline, [](const Shaders& S) {
+    Out.push_back(Graphics("DepthCopyPipeline", &Pipes::DepthCopyPipeline, [](const Shaders& S) {
         rhi::GraphicsPipelineDescription Description = FullscreenDescription(
             S.ScreenReflectionVs,
             S.ReflectionDepthCopyFs,
             ScreenReflectionFormat,
             sizeof(ScreenReflectionPushConstants),
-            "ReflectionDepthCopyPipeline"
+            "DepthCopyPipeline"
         );
         Description.ColorAttachmentFormats = {};
         Description.DepthAttachmentFormat = rhi::Format::D32Float;
