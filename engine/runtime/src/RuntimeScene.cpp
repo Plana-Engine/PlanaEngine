@@ -238,7 +238,7 @@ void RestoreSaveGame(world::World& TargetWorld, const gameplay::SaveGameContents
     }
     for (const world::EntityId Entity : CollectCoveredEntities(TargetWorld, Save.Scope)) {
         if (TargetWorld.IsAlive(Entity) && !Saved.contains(TargetWorld.GetUuid(Entity))) {
-            (void)TargetWorld.Despawn(Entity);
+            TargetWorld.Despawn(Entity);
         }
     }
 
@@ -280,7 +280,7 @@ void RestoreSaveGame(world::World& TargetWorld, const gameplay::SaveGameContents
         TargetWorld.SetUuidCounter(RuntimeWrite, Save.UuidCounter);
     }
     for (const gameplay::SaveGameContents::Player& Player : Save.Players) {
-        (void)RestorePlayer(TargetWorld, Player.Slot, world::EntityRef{.Id = Player.Controlled});
+        RestorePlayer(TargetWorld, Player.Slot, world::EntityRef{.Id = Player.Controlled});
     }
     if (auto* const State = TargetWorld.TryGetResource<gameplay::GameStateResource>();
         State != nullptr && Save.Scope == gameplay::SaveScope::FastRestart && !Save.GameState.IsEmpty()) {
@@ -321,6 +321,7 @@ core::Result<void> Runtime::LoadScene(std::string_view LogicalOrPhysicalPath) {
     if (core::Result<void> Loaded = LoadSceneFile(LogicalOrPhysicalPath, nullptr); !Loaded) {
         return Loaded;
     }
+    StopReplay();
     ResetRuntimeSession();
     Self->PlayStart = {};
     return {};
@@ -401,7 +402,7 @@ core::Result<void> Runtime::LoadSceneJson(
             WatchForHotReload(Self->Watcher, Self->WatchedSceneLogicalPath, Physical);
         }
     }
-    (void)JoinPlayer(Self->ActiveWorld, 0);
+    JoinPlayer(Self->ActiveWorld, 0);
     CheckSceneGameModuleRequirement();
     return Edited;
 }
@@ -651,6 +652,13 @@ core::Result<core::Json> Runtime::SaveFastRestart() const {
     if (GetLoadedScenePath().empty()) {
         return core::Fail(core::ErrorCode::Refused, "no scene is loaded; a Fast Restart names the scene to load again");
     }
+    core::Json UnsavedTuning = core::Json::MakeObject();
+    for (const world::TuningSlot& Slot : Self->ActiveWorld.GetTunings()) {
+        core::Json Fields = world::FindUnsavedTuningFields(Self->ActiveWorld, Slot, Self->Vfs);
+        if (!Fields.IsEmpty()) {
+            UnsavedTuning[Slot.Name] = std::move(Fields);
+        }
+    }
     const gameplay::FastRestartRun Run{
         .Tick = Self->Stats.SimTicksExecuted,
         .Paused = Self->SimulationPaused,
@@ -659,6 +667,7 @@ core::Result<core::Json> Runtime::SaveFastRestart() const {
         .PlayStartScene = Self->PlayStart.ScenePath,
         .PlayStartTick = Self->PlayStart.Tick,
         .PlayStartSceneEdits = Self->PlayStart.SceneEdits.ToJson(),
+        .UnsavedTuning = std::move(UnsavedTuning),
         .UnsavedParticleEffects = DescribeUnsavedParticleEffects(),
     };
     return gameplay::SaveGameToJson(Self->ActiveWorld, GetLoadedScenePath(), Run);
@@ -706,6 +715,13 @@ core::Result<std::vector<std::string>> Runtime::RestoreFastRestart(core::Json Ro
     world::SceneEditSet PlayStartEdits = ReadEdits(Contents->Run.PlayStartSceneEdits);
     if (core::Result<void> Loaded = LoadSceneFile(Contents->Scene.GetPath(), &*Contents); !Loaded) {
         return core::Fail(std::move(Loaded).error().WithContext(Source));
+    }
+    for (const auto& [Domain, Fields] : Contents->Run.UnsavedTuning.Members()) {
+        for (const auto& [Field, Value] : Fields.Members()) {
+            if (const core::Result<void> Kept = Self->ActiveWorld.PatchTuning(Domain, {{Field, Value}}); !Kept) {
+                Dropped.push_back(std::format("unsaved tuning {}.{}: {}", Domain, Field, Kept.error().Message));
+            }
+        }
     }
     Self->LoadedSave = std::move(Root);
     Self->SceneEdits = std::move(Edits);
@@ -755,7 +771,7 @@ core::Result<std::vector<std::string>> Runtime::SwapGameModule(gameplay::IGameMo
     if (core::Result<void> Tried = TryFastRestartInTrialWorld(Module, *Saved); !Tried) {
         return core::Fail(std::move(Tried).error().WithContext("rebuild world"));
     }
-    (void)Self->Systems.RemoveSystemsWithPrefix("");
+    Self->Systems.RemoveSystemsWithPrefix("");
     // Keyframes hold copies of the game's component pools, whose code the old module takes with it.
     Self->Recording.Keyframes.clear();
     Self->Rewind.Keyframes.clear();
@@ -870,13 +886,13 @@ core::Result<std::vector<core::Uuid>> Runtime::ListSavedWith(std::span<const cor
 core::Result<void> Runtime::ReapplyInstanceEdits(const core::Json& InstanceEdits) {
     core::Json Kept = core::Json::MakeObject();
     for (const auto& [UuidText, Edits] : InstanceEdits.Members()) {
-        core::Uuid Id{};
-        if (core::Uuid::TryParse(UuidText, Id) && !Self->ActiveWorld.FindEntityByUuid(Id).IsValid()) {
+        if (const std::optional<core::Uuid> Id = core::Uuid::Parse(UuidText);
+            Id.has_value() && !Self->ActiveWorld.FindEntityByUuid(*Id).IsValid()) {
             PLANA_LOG_WARN(
                 "The unsaved changes of entity {} are gone: the prefab saved now has no such entity",
                 UuidText
             );
-            Self->SceneEdits.RecordDiscarded(Id);
+            Self->SceneEdits.RecordDiscarded(*Id);
             continue;
         }
         Kept[UuidText] = Edits;
@@ -1060,6 +1076,7 @@ void Runtime::RefreshWatchedSceneAfterWrite(std::string_view LogicalOrPhysicalPa
 void Runtime::ClearWorldScene(std::string_view NewSceneName) {
     Self->StopWatchingScene();
     Self->LastLoadedSceneText.clear();
+    StopReplay();
     Self->ActiveWorld.Clear();
     Self->ResetAfterWorldReplacement();
     ResetRuntimeSession();
@@ -1076,7 +1093,7 @@ void Runtime::ResetRuntimeSession() {
     if (Self->Ui != nullptr && Self->Config.InitialUiScreenPath.empty()) {
         Self->Ui->ClearScreens();
         if (Self->UiVideos != nullptr) {
-            (void)Self->UiVideos->EndFrame();
+            Self->UiVideos->EndFrame();
         }
         if (Self->RendererLayer != nullptr) {
             Self->RendererLayer->SetUiDrawList(render::UiDrawLayer::Game, {});

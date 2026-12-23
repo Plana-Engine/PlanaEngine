@@ -733,7 +733,7 @@ void SyncList(world::World& Ui, const UiListTemplates& Templates, UiBindingFrame
         if (const auto* Old = Ui.TryGet<UiListRuntimeComponent>(List); Old != nullptr && !Old->Items.empty()) {
             for (const world::EntityRef& Item : Old->Items) {
                 if (const world::EntityId Entity = Ui.Resolve(Item); Entity.IsValid()) {
-                    (void)Ui.Despawn(Entity);
+                    Ui.Despawn(Entity);
                 }
             }
             Ui.AddOrReplace<UiListRuntimeComponent>(UiWrite, List, UiListRuntimeComponent{});
@@ -798,7 +798,7 @@ void SyncList(world::World& Ui, const UiListTemplates& Templates, UiBindingFrame
             PickTemplate(Source, Array->At(Item)) == OldTemplate) {
             Kept.emplace(Item, Entity);
         } else {
-            (void)Ui.Despawn(Entity);
+            Ui.Despawn(Entity);
         }
     }
     UiListRuntimeComponent Items{

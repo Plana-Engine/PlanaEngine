@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <format>
+#include <optional>
 #include <set>
 #include <span>
 #include <string_view>
@@ -174,11 +175,11 @@ void SplitEngineState(SaveGameContents::Entity& Entry, const world::World& Targe
 }
 
 [[nodiscard]] core::Result<core::Uuid> ReadUuid(std::string_view Path, std::string_view Text) {
-    core::Uuid Id;
-    if (!core::Uuid::TryParse(Text, Id) || !Id.IsValid()) {
+    const std::optional<core::Uuid> Id = core::Uuid::Parse(Text);
+    if (!Id.has_value() || !Id->IsValid()) {
         return core::Fail(core::ErrorCode::InvalidData, std::format("{}: '{}' is not a Uuid", Path, Text));
     }
-    return Id;
+    return *Id;
 }
 
 [[nodiscard]] core::Result<void> ReadSavedEntities(
@@ -367,6 +368,7 @@ core::Result<core::Json> SaveGameToJson(const world::World& Source, std::string_
         (*Root)["play_start_scene"] = Run.PlayStartScene;
         (*Root)["play_start_tick"] = Run.PlayStartTick;
         (*Root)["play_start_scene_edits"] = Run.PlayStartSceneEdits;
+        (*Root)["unsaved_tuning"] = Run.UnsavedTuning;
         (*Root)["unsaved_particle_effects"] = Run.UnsavedParticleEffects;
     }
     return Root;
@@ -413,6 +415,7 @@ core::Result<SaveGameContents> SaveGameFromJson(
     if (Scope == SaveScope::FastRestart) {
         Contents.Run.SceneEdits = core::Json::MakeObject();
         Contents.Run.PlayStartSceneEdits = core::Json::MakeObject();
+        Contents.Run.UnsavedTuning = core::Json::MakeObject();
         Contents.Run.UnsavedParticleEffects = core::Json::MakeObject();
         Reader.Read("scope", ScopeText);
         Reader.Read("tick", Contents.Run.Tick);
@@ -422,6 +425,7 @@ core::Result<SaveGameContents> SaveGameFromJson(
         Reader.Read("play_start_scene", Contents.Run.PlayStartScene);
         Reader.Read("play_start_tick", Contents.Run.PlayStartTick);
         Reader.ReadRaw("play_start_scene_edits", Contents.Run.PlayStartSceneEdits);
+        Reader.ReadRaw("unsaved_tuning", Contents.Run.UnsavedTuning);
         Reader.ReadRaw("unsaved_particle_effects", Contents.Run.UnsavedParticleEffects);
     }
     if (core::Result<void> Read = Reader.Finish(); !Read) {

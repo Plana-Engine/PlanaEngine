@@ -66,8 +66,8 @@ public:
     void BeforeName(const world::World& SourceWorld, world::EntityId Entity);
     void BeforeEntityDestroyed(const world::World& SourceWorld, world::EntityId Entity);
     void BeforeEntitySpawned(const core::Uuid& Id);
-    void AfterTuningPatch(std::string_view Domain, const core::Json& Before);
-    void AfterMaterialChange(core::Json OverridesBefore);
+    void AfterTuningPatch(std::string_view Domain, const core::Json& Before, const core::Json& Now);
+    void AfterMaterialChange(std::string_view Path, const core::Json& LookBefore, const core::Json& LookNow);
     void AfterParticleEffectEdit(std::string_view Path, const core::Json& Before, const core::Json& Now);
     void BeforePrefabFileWrite(const std::string& PhysicalPath);
 
@@ -80,13 +80,13 @@ public:
     [[nodiscard]] bool IsEmpty() const noexcept;
     [[nodiscard]] bool IsOfCurrentScene(const runtime::Runtime& TargetRuntime) const noexcept;
     [[nodiscard]] UndoSummary Summarize(const runtime::Runtime& TargetRuntime) const;
-    [[nodiscard]] std::vector<UndoChange> ListChanges(const runtime::Runtime& TargetRuntime) const;
+    [[nodiscard]] std::vector<UndoChange> ListChanges(runtime::Runtime& TargetRuntime) const;
     void ForgetEntities() noexcept {
         Entities.clear();
     }
 
-    [[nodiscard]] const std::map<std::string, core::Json, std::less<>>& GetTuningBefore() const noexcept {
-        return TuningBefore;
+    [[nodiscard]] const std::map<std::string, core::Json, std::less<>>& GetTuningFieldsBefore() const noexcept {
+        return TuningFieldsBefore;
     }
 
     [[nodiscard]] bool Changed(const core::Uuid& Entity, std::string_view Component, std::string_view Field) const;
@@ -115,7 +115,7 @@ private:
     };
 
     [[nodiscard]] EntityBefore& Touch(const core::Uuid& Id);
-    [[nodiscard]] UndoStep MakeInverse(const runtime::Runtime& TargetRuntime) const;
+    [[nodiscard]] UndoStep MakeInverse(runtime::Runtime& TargetRuntime) const;
     void RestoreEntities(runtime::Runtime& TargetRuntime, UndoResult& Result) const;
     static void RestoreEntity(runtime::Runtime& TargetRuntime, const EntityBefore& Before, UndoResult& Result);
     static void RestoreComponent(
@@ -141,8 +141,8 @@ private:
     u64 SceneGeneration = 0;
     world::SceneEditSet SceneEditsBefore;
     std::vector<EntityBefore> Entities;
-    std::map<std::string, core::Json, std::less<>> TuningBefore;
-    std::optional<core::Json> MaterialsBefore;
+    std::map<std::string, core::Json, std::less<>> TuningFieldsBefore;  // by domain
+    std::map<std::string, core::Json, std::less<>> LookFieldsBefore;  // by material path; null = the field was absent
     std::map<std::string, ParticleEffectEdit, std::less<>> ParticleEffectEdits;
     std::map<std::string, std::optional<std::vector<u8>>, std::less<>> PrefabFilesBefore;
 };

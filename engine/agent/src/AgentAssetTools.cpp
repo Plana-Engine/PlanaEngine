@@ -176,10 +176,32 @@ public:
         for (const std::filesystem::path& Path : Written | std::views::reverse) {
             std::filesystem::remove(Path, Error);
         }
+        for (const auto& [Path, Before] : Overwritten) {
+            if (const core::Result<void> Restored = platform::WriteFileAtomic(Path, Before); !Restored) {
+                PLANA_LOG_ERROR(
+                    "A failed import left '{}' changed: {}",
+                    platform::PathToUtf8(Path),
+                    Restored.error().Message
+                );
+            }
+        }
     }
 
     void Add(std::filesystem::path Path) {
         Written.push_back(std::move(Path));
+    }
+    [[nodiscard]] core::Result<void> KeepContentOf(std::filesystem::path Path) {
+        std::error_code Error;
+        if (!std::filesystem::exists(Path, Error)) {
+            Add(std::move(Path));
+            return {};
+        }
+        core::Result<std::vector<u8>> Bytes = platform::ReadFileBytes(Path);
+        if (!Bytes) {
+            return core::Fail(std::move(Bytes).error());
+        }
+        Overwritten.emplace_back(std::move(Path), *std::move(Bytes));
+        return {};
     }
     void Keep() noexcept {
         Kept = true;
@@ -187,6 +209,7 @@ public:
 
 private:
     std::vector<std::filesystem::path> Written;
+    std::vector<std::pair<std::filesystem::path, std::vector<u8>>> Overwritten;
     bool Kept = false;
 };
 
@@ -295,6 +318,7 @@ struct AssetImportJob {
     AssetImportKind Kind = AssetImportKind::Model;
     std::string Name;
     std::string Key;
+    std::string ContentPath;
     std::string AssetPhysical;
     std::string CookedManifest;
     std::string PrefabPath;
@@ -329,7 +353,8 @@ core::Result<AssetImportJob> PlanAssetImport(platform::VirtualFileSystem& Vfs, c
     const bool SplitGltf = Job.Extension == ".gltf";
     const std::string AssetFile = SplitGltf ? std::format("{}/{}{}", Target, Job.Name, Job.Extension)
                                             : std::format("{}{}", Target, Job.Extension);
-    Job.Key = runtime::FindGameCookKey(std::string_view(AssetFile).substr(GamePrefix.size())).value_or(Target);
+    Job.ContentPath = AssetFile.substr(GamePrefix.size());
+    Job.Key = runtime::FindGameCookKey(Job.ContentPath).value_or(Target);
     Job.AssetPhysical = Vfs.ResolveMountedWritePath(AssetFile);
     Job.CookedManifest = Vfs.ResolveMountedWritePath(runtime::GameAssetManifestPath);
     if (Job.AssetPhysical.empty() || Job.CookedManifest.empty()) {
@@ -359,9 +384,26 @@ core::Result<AssetImportJob> PlanAssetImport(platform::VirtualFileSystem& Vfs, c
     return Job;
 }
 
+// Files that differ only in their extension (rock.png, rock.jpg, rock.material.json) are cooked under one key.
+[[nodiscard]] std::vector<std::filesystem::path> ListFilesCookedAs(const AssetImportJob& Job) {
+    const std::string ContentFolder = Job.ContentPath.substr(0, Job.ContentPath.rfind('/') + 1u);
+    std::vector<std::filesystem::path> Files;
+    std::error_code Error;
+    for (const std::filesystem::directory_entry& Entry : std::filesystem::directory_iterator(
+             platform::Utf8ToPath(Job.AssetPhysical).parent_path(),
+             std::filesystem::directory_options::skip_permission_denied,
+             Error
+         )) {
+        if (runtime::FindGameCookKey(ContentFolder + platform::PathToUtf8(Entry.path().filename())) == Job.Key) {
+            Files.push_back(Entry.path());
+        }
+    }
+    return Files;
+}
+
 core::Result<void> CheckImportIsNew(const AssetImportJob& Job) {
     std::error_code Error;
-    std::vector<std::filesystem::path> MustBeNew;
+    std::vector<std::filesystem::path> MustBeNew = ListFilesCookedAs(Job);
     for (const auto& [From, To] : Job.Copies) {
         if (!std::filesystem::is_regular_file(From, Error)) {
             return core::Fail(
@@ -450,6 +492,9 @@ core::Result<core::Json> EditorCommandRegistry::HandleAssetImport(const AssetImp
         {"asset", Job.Key},
         {"files", *std::move(Files)},
     };
+    if (core::Result<void> Noted = Written.KeepContentOf(platform::Utf8ToPath(Job.CookedManifest)); !Noted) {
+        return core::Fail(std::move(Noted).error());
+    }
     core::Result<core::Json> Report = RunCooker(
         platform::Utf8ToPath(Job.AssetPhysical),
         platform::Utf8ToPath(Job.CookedManifest).parent_path(),

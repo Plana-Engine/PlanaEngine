@@ -301,6 +301,9 @@ TEST_CASE("A submenu opens when pointed at and closes when another item is", "[u
     CHECK_FALSE(Test.Open("recent"));
 
     Test.Point(OnRecent);
+    Test.Click(OnRecent);
+    CHECK(Test.Open("scene_menu"));
+    CHECK(Test.Open("recent"));
     Test.Point(OnOpenA);
     CHECK(Test.Open("recent"));
     CHECK(Test.Click(OnOpenA).Actions == Actions{{.Action = "editor.open_a"_id}});

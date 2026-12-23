@@ -67,15 +67,14 @@ core::Result<core::Json> EditorCommandRegistry::HandlePrefabSpawn(
     const PrefabSpawnParams& Params
 ) {
     world::PendingPrefabSpawn Spawn{.Prefab = core::PrefabPath(Params.Prefab)};
-    if (Params.Uuid.empty()) {
-        Spawn.RootUuid = core::Uuid::NewRandom();
-    } else if (!core::Uuid::TryParse(Params.Uuid, Spawn.RootUuid) || !Spawn.RootUuid.IsValid()) {
+    Spawn.RootUuid =
+        Params.Uuid.empty() ? core::Uuid::NewRandom() : core::Uuid::Parse(Params.Uuid).value_or(core::Uuid{});
+    if (!Spawn.RootUuid.IsValid()) {
         return core::Fail(core::ErrorCode::InvalidData, "invalid 'uuid' format (expected non-zero 8-4-4-4-12 hex)");
     }
     Spawn.Options.Name = Params.Name;
-    const std::string& ParentText = Params.Parent;
-    if (!ParentText.empty() &&
-        (!core::Uuid::TryParse(ParentText, Spawn.Options.Parent.Id) || !Spawn.Options.Parent.Id.IsValid())) {
+    Spawn.Options.Parent.Id = core::Uuid::Parse(Params.Parent).value_or(core::Uuid{});
+    if (!Params.Parent.empty() && !Spawn.Options.Parent.Id.IsValid()) {
         return core::Fail(
             core::ErrorCode::InvalidData,
             "invalid 'parent' format (expected the parent entity's uuid, 8-4-4-4-12 hex)"
@@ -160,7 +159,7 @@ core::Result<core::Json> EditorCommandRegistry::HandlePrefabThumbnail(const Pref
     const bool Captured = TargetRuntime.RenderAndCaptureSettled(Image);
 
     WorldRef.Set(Camera, SavedCamera);
-    (void)WorldRef.Despawn(Root);
+    WorldRef.Despawn(Root);
     WorldRef.SyncTransforms();
 
     if (!Captured) {
@@ -184,8 +183,8 @@ core::Result<core::Json> EditorCommandRegistry::HandlePrefabCreate(
     const PrefabCreateParams& Params
 ) {
     const world::World& WorldRef = Editor.GetWorld();
-    core::Uuid RootUuid{};
-    if (!core::Uuid::TryParse(Params.Uuid, RootUuid) || !RootUuid.IsValid()) {
+    const core::Uuid RootUuid = core::Uuid::Parse(Params.Uuid).value_or(core::Uuid{});
+    if (!RootUuid.IsValid()) {
         return core::Fail(
             core::ErrorCode::InvalidData,
             "'uuid' must be the uuid of the entity to save as a prefab (with its children)"

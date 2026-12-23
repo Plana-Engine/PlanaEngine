@@ -292,9 +292,9 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
     LaunchFlag{
         .Name = "--no-hot-reload",
         .ValueName = "",
-        .Help = "Do not watch scene, Tuning and shader files (benchmarks)",
+        .Help = "Do not watch scene, Tuning and shader files (benchmarks; shipping games never watch them)",
         .Group = SceneAndContent,
-        .DevelopmentOnly = false,
+        .DevelopmentOnly = true,
         .Apply = [](LaunchOptions& Options, std::string_view) -> core::Result<void> {
             Options.EnableHotReload = false;
             return {};
@@ -641,6 +641,12 @@ core::Result<LaunchOptions> ParseArgs(std::span<const std::string_view> Args, La
     if (core::Result<void> Resolved = ResolveOptions(Options); !Resolved) {
         return core::Fail(std::move(Resolved).error());
     }
+    if (Build == LaunchBuild::Shipping) {
+        Options.EnableValidation = false;
+        Options.EnableHotReload = false;
+        // Replay and rewind are Editor and agent tools, neither of which a shipped game has.
+        Options.InputRecording = runtime::InputRecordingMode::Off;
+    }
     if (Build == LaunchBuild::Development && Options.Mode == runtime::RuntimeMode::Window &&
         !Options.AgentPort.has_value()) {
         Options.AgentPort = 0;
@@ -749,7 +755,7 @@ runtime::RuntimeConfig BuildRuntimeConfig(
     Config.CaptureDirectory = Options.CaptureDirectory;
     Config.SaveDirectory = Options.SaveDirectory;
     Config.EnableHotReload = Options.EnableHotReload;
-    Config.KeepRewindKeyframes = Options.KeepRewindKeyframes;
+    Config.InputRecording = Options.InputRecording;
     Config.UiLanguage = Options.UiLanguage;
     Config.UiPseudoLocalized = Options.UiPseudoLocalized;
     Config.EnableAgentIpc = Options.AgentPort.has_value();

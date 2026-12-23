@@ -95,8 +95,7 @@ struct CaptureSceneFixture {
     }
 
     [[nodiscard]] const world::TransformComponent& CameraTransform() {
-        core::Uuid Id{};
-        REQUIRE(core::Uuid::TryParse(CameraUuidText, Id));
+        const core::Uuid Id = test::ValueOf(core::Uuid::Parse(CameraUuidText));
         world::World& WorldRef = Engine.GetWorld();
         auto* Transform = WorldRef.TryGet<world::TransformComponent>(WorldRef.FindEntityByUuid(Id));
         REQUIRE(Transform != nullptr);
@@ -104,8 +103,7 @@ struct CaptureSceneFixture {
     }
 
     void SetCameraPosition(core::WorldPosition64 Position) {
-        core::Uuid Id{};
-        REQUIRE(core::Uuid::TryParse(CameraUuidText, Id));
+        const core::Uuid Id = test::ValueOf(core::Uuid::Parse(CameraUuidText));
         auto Transform = CameraTransform();
         Transform.Position = Position;
         Engine.GetWorld().Set(Engine.GetWorld().FindEntityByUuid(Id), Transform);

@@ -25,7 +25,8 @@ TEST_CASE("Component edits by name say why they are refused", "[world][ecs]") {
     world::World World;
     const world::EntityId Entity = World.Spawn("Box");
     const world::EntityId Gone = World.Spawn("Gone");
-    REQUIRE(World.Despawn(Gone));
+    REQUIRE(World.IsAlive(Gone));
+    World.Despawn(Gone);
     const core::Json Move{{"Transform", {{"position", {1.0, 2.0, 3.0}}}}};
 
     CheckFails(

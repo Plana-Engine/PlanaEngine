@@ -94,7 +94,8 @@ TEST_CASE("TryGet takes an EntityRef and finds nothing once its entity is gone",
     const world::EntityRef Ref = World.MakeRef(Entity);
 
     CHECK(World.TryGet<world::TransformComponent>(Ref) == World.TryGet<world::TransformComponent>(Entity));
-    CHECK(World.Despawn(Entity));
+    CHECK(World.IsAlive(Entity));
+    World.Despawn(Entity);
     CHECK(World.TryGet<world::TransformComponent>(Ref) == nullptr);
 }
 

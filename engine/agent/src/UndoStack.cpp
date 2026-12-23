@@ -25,7 +25,6 @@
 #include "plana/world/Prefab.h"
 #include "plana/world/PrefabAuthoring.h"
 #include "plana/world/SceneEditSet.h"
-#include "plana/world/TuningFile.h"
 #include "plana/world/World.h"
 
 namespace plana::agent {
@@ -44,6 +43,27 @@ namespace {
         return core::Json{};
     }
     return Value;
+}
+
+void KeepFirstValueOfChanged(core::Json& FieldsBefore, const core::Json& Before, const core::Json& Now) {
+    for (const auto& [Field, Value] : Before.Members()) {
+        if ((!Now.Contains(Field) || Now[Field] != Value) && !FieldsBefore.Contains(Field)) {
+            FieldsBefore[Field] = Value;
+        }
+    }
+    for (const auto& [Field, Value] : Now.Members()) {
+        if (!Before.Contains(Field) && !FieldsBefore.Contains(Field)) {
+            FieldsBefore[Field] = nullptr;
+        }
+    }
+}
+
+[[nodiscard]] core::Json SelectFields(const core::Json& Values, const core::Json& Fields) {
+    core::Json Selected = core::Json::MakeObject();
+    for (const auto& [Field, Value] : Fields.Members()) {
+        Selected[Field] = Values.Contains(Field) ? Values[Field] : core::Json{};
+    }
+    return Selected;
 }
 
 core::Result<void> RestoreFile(const std::string& Path, const std::optional<std::vector<u8>>& Before) {
@@ -185,14 +205,14 @@ void UndoStep::BeforeEntitySpawned(const core::Uuid& Id) {
     }
 }
 
-void UndoStep::AfterTuningPatch(std::string_view Domain, const core::Json& Before) {
-    TuningBefore.try_emplace(std::string(Domain), Before);
+void UndoStep::AfterTuningPatch(std::string_view Domain, const core::Json& Before, const core::Json& Now) {
+    const auto Fields = TuningFieldsBefore.try_emplace(std::string(Domain), core::Json::MakeObject()).first;
+    KeepFirstValueOfChanged(Fields->second, Before, Now);
 }
 
-void UndoStep::AfterMaterialChange(core::Json OverridesBefore) {
-    if (!MaterialsBefore.has_value()) {
-        MaterialsBefore = std::move(OverridesBefore);
-    }
+void UndoStep::AfterMaterialChange(std::string_view Path, const core::Json& LookBefore, const core::Json& LookNow) {
+    const auto Fields = LookFieldsBefore.try_emplace(std::string(Path), core::Json::MakeObject()).first;
+    KeepFirstValueOfChanged(Fields->second, LookBefore, LookNow);
 }
 
 void UndoStep::AfterParticleEffectEdit(std::string_view Path, const core::Json& Before, const core::Json& Now) {
@@ -207,7 +227,7 @@ void UndoStep::BeforePrefabFileWrite(const std::string& PhysicalPath) {
 }
 
 bool UndoStep::IsEmpty() const noexcept {
-    return Entities.empty() && TuningBefore.empty() && !MaterialsBefore.has_value() && ParticleEffectEdits.empty() &&
+    return Entities.empty() && TuningFieldsBefore.empty() && LookFieldsBefore.empty() && ParticleEffectEdits.empty() &&
         PrefabFilesBefore.empty();
 }
 
@@ -234,15 +254,15 @@ bool UndoStep::Changed(const core::Uuid& Entity, std::string_view Component, std
 UndoSummary UndoStep::Summarize(const runtime::Runtime& TargetRuntime) const {
     return UndoSummary{
         .EntityCount = static_cast<u32>(Entities.size()),
-        .TuningDomainCount = static_cast<u32>(TuningBefore.size()),
-        .ChangedMaterials = MaterialsBefore.has_value(),
+        .TuningDomainCount = static_cast<u32>(TuningFieldsBefore.size()),
+        .ChangedMaterials = !LookFieldsBefore.empty(),
         .ParticleEffectCount = static_cast<u32>(ParticleEffectEdits.size()),
         .PrefabFileCount = static_cast<u32>(PrefabFilesBefore.size()),
         .SceneReplaced = !Entities.empty() && !IsOfCurrentScene(TargetRuntime),
     };
 }
 
-std::vector<UndoChange> UndoStep::ListChanges(const runtime::Runtime& TargetRuntime) const {
+std::vector<UndoChange> UndoStep::ListChanges(runtime::Runtime& TargetRuntime) const {
     const world::World& SourceWorld = TargetRuntime.GetWorld();
     const bool SameScene = IsOfCurrentScene(TargetRuntime);
     std::vector<UndoChange> Changes;
@@ -296,11 +316,21 @@ std::vector<UndoChange> UndoStep::ListChanges(const runtime::Runtime& TargetRunt
             }
         }
     }
-    for (const auto& [Domain, Before] : TuningBefore) {
-        Changes.push_back({.Target = "tuning", .What = Domain, .Before = "before", .Now = "changed"});
+    const auto ListFields = [&Changes](const std::string& Target, const core::Json& Before, const core::Json& Now) {
+        for (const auto& [Field, Value] : Before.Members()) {
+            Changes.push_back({
+                .Target = Target,
+                .What = Field,
+                .Before = Value.IsNull() ? "-" : core::ToCompactJsonText(Value),
+                .Now = Now.Contains(Field) ? core::ToCompactJsonText(Now[Field]) : "-",
+            });
+        }
+    };
+    for (const auto& [Domain, Fields] : TuningFieldsBefore) {
+        ListFields("tuning " + Domain, Fields, SourceWorld.TuningToJson(Domain, core::FieldFilter::Editable));
     }
-    if (MaterialsBefore.has_value()) {
-        Changes.push_back({.Target = "materials", .What = "looks", .Before = "before", .Now = "changed"});
+    for (const auto& [Path, Fields] : LookFieldsBefore) {
+        ListFields("material " + Path, Fields, DescribeMaterialLook(TargetRuntime, Path));
     }
     for (const auto& [Path, Edit] : ParticleEffectEdits) {
         Changes.push_back({.Target = "particle effect", .What = Path, .Before = "before", .Now = "changed"});
@@ -313,7 +343,7 @@ std::vector<UndoChange> UndoStep::ListChanges(const runtime::Runtime& TargetRunt
     return Changes;
 }
 
-UndoStep UndoStep::MakeInverse(const runtime::Runtime& TargetRuntime) const {
+UndoStep UndoStep::MakeInverse(runtime::Runtime& TargetRuntime) const {
     const world::World& SourceWorld = TargetRuntime.GetWorld();
     UndoStep Inverse(Source, Group, TargetRuntime);
     for (const EntityBefore& Before : Entities) {
@@ -345,11 +375,12 @@ UndoStep UndoStep::MakeInverse(const runtime::Runtime& TargetRuntime) const {
             Inverse.BeforeName(SourceWorld, Entity);
         }
     }
-    for (const auto& [Domain, Before] : TuningBefore) {
-        Inverse.AfterTuningPatch(Domain, world::TuningFileJson(SourceWorld, Domain));
+    for (const auto& [Domain, Fields] : TuningFieldsBefore) {
+        const core::Json Now = SourceWorld.TuningToJson(Domain, core::FieldFilter::Editable);
+        Inverse.TuningFieldsBefore.emplace(Domain, SelectFields(Now, Fields));
     }
-    if (MaterialsBefore.has_value()) {
-        Inverse.AfterMaterialChange(CaptureMaterialOverrides(TargetRuntime));
+    for (const auto& [Path, Fields] : LookFieldsBefore) {
+        Inverse.LookFieldsBefore.emplace(Path, SelectFields(DescribeMaterialLook(TargetRuntime, Path), Fields));
     }
     for (const auto& [Path, Before] : PrefabFilesBefore) {
         Inverse.BeforePrefabFileWrite(Path);
@@ -409,7 +440,8 @@ void UndoStep::RestoreEntity(runtime::Runtime& TargetRuntime, const EntityBefore
     world::World& TargetWorld = TargetRuntime.GetWorld();
     world::EntityId Entity = TargetWorld.FindEntityByUuid(Before.Id);
     if (!Before.Existed) {
-        if (TargetWorld.IsAlive(Entity) && TargetWorld.Despawn(Entity)) {
+        if (TargetWorld.IsAlive(Entity)) {
+            TargetWorld.Despawn(Entity);
             ++Result.EntitiesRemoved;
         }
         return;
@@ -463,18 +495,14 @@ void UndoStep::RestoreEntities(runtime::Runtime& TargetRuntime, UndoResult& Resu
             Names.emplace(Before.Id, Name->Name);
         }
         if (Before.Existed && !Before.Destroyed.IsNull() && TargetWorld.IsAlive(Replacement)) {
-            (void)TargetWorld.Despawn(Replacement);
+            TargetWorld.Despawn(Replacement);
         }
     }
     for (const EntityBefore& Before : std::views::reverse(Entities)) {
         RestoreEntity(TargetRuntime, Before, Result);
     }
     TargetWorld.SyncTransforms();
-    if (SceneEditsBefore.GetFileRevision() != TargetRuntime.GetSceneEdits().GetFileRevision()) {
-        RecordRestoredAsSceneEdits(TargetRuntime, Names);
-    } else {
-        TargetRuntime.GetSceneEdits() = SceneEditsBefore;
-    }
+    RecordRestoredAsSceneEdits(TargetRuntime, Names);
 }
 
 void UndoStep::RecordRestoredAsSceneEdits(
@@ -544,18 +572,18 @@ UndoStep UndoStep::Restore(runtime::Runtime& TargetRuntime, UndoResult& Result) 
     if (!Entities.empty()) {
         RestoreEntities(TargetRuntime, Result);
     }
-    for (const auto& [Domain, Snapshot] : TuningBefore) {
-        if (const core::Result<void> Restored = TargetRuntime.ReplaceTuning(Domain, Snapshot); !Restored) {
+    for (const auto& [Domain, Fields] : TuningFieldsBefore) {
+        if (const core::Result<core::Json> Restored = TargetRuntime.PatchTuning(Domain, Fields); !Restored) {
             Result.Problems.push_back(std::format("Tuning '{}': {}", Domain, Restored.error().Message));
         } else {
             Result.TuningDomainsRestored.push_back(Domain);
         }
     }
-    if (MaterialsBefore.has_value()) {
-        const core::Result<void> Restored = RestoreMaterialOverrides(TargetRuntime, *MaterialsBefore);
-        Result.MaterialsRestored = Restored.has_value();
-        if (!Restored) {
-            Result.Problems.push_back(std::format("Materials: {}", Restored.error().Message));
+    for (const auto& [Path, Fields] : LookFieldsBefore) {
+        if (const core::Result<void> Restored = RestoreMaterialLook(TargetRuntime, Path, Fields); Restored) {
+            Result.MaterialsRestored = true;
+        } else {
+            Result.Problems.push_back(std::format("Material: {}", Restored.error().Message));
         }
     }
     for (const auto& [Path, Edit] : ParticleEffectEdits) {
@@ -701,6 +729,10 @@ UndoResult UndoStack::RestoreNewest(
     }
     if (!Step.IsEmpty()) {
         To.push_back(Step.Restore(TargetRuntime, Result));
+        world::SceneEditSet& SceneEdits = TargetRuntime.GetSceneEdits();
+        if (!Step.Entities.empty() && Step.SceneEditsBefore.GetFileRevision() == SceneEdits.GetFileRevision()) {
+            SceneEdits = Step.SceneEditsBefore;
+        }
     }
     return Result;
 }

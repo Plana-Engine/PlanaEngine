@@ -214,17 +214,16 @@ void Runtime::LoadTuningConfigs() {
         if (!Self->Vfs.Exists(ConfigPath)) {
             continue;
         }
-        if (const core::Result<void> Loaded =
-                world::LoadTuningFile(Self->ActiveWorld, Slot.Name, Self->Vfs, ConfigPath);
-            !Loaded) {
-            PLANA_LOG_WARN("Optional config '{}' failed validation: {}", ConfigPath, Loaded.error().Message);
-            continue;
-        }
         if (Self->Config.EnableHotReload) {
             const std::string ConfigFilePath = Self->Vfs.ResolveReadPath(ConfigPath);
             if (!ConfigFilePath.empty()) {
                 WatchForHotReload(Self->Watcher, ConfigPath, ConfigFilePath);
             }
+        }
+        if (const core::Result<void> Loaded =
+                world::LoadTuningFile(Self->ActiveWorld, Slot.Name, Self->Vfs, ConfigPath);
+            !Loaded) {
+            PLANA_LOG_WARN("Optional config '{}' failed validation: {}", ConfigPath, Loaded.error().Message);
         }
     }
 }

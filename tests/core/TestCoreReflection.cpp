@@ -46,9 +46,7 @@ TEST_CASE("Uuid deterministic seed generation, name hashing, and string round-tr
     REQUIRE(Formatted[18] == '-');
     REQUIRE(Formatted[23] == '-');
 
-    Uuid Parsed{};
-    REQUIRE(Uuid::TryParse(Formatted, Parsed));
-    REQUIRE(Parsed == SeedA1);
+    REQUIRE(Uuid::Parse(Formatted) == SeedA1);
 
     const Uuid Named1 = Uuid::FromName("scenes/default_sandbox.scene.json");
     const Uuid Named2 = Uuid::FromName("scenes/default_sandbox.scene.json");
@@ -56,8 +54,7 @@ TEST_CASE("Uuid deterministic seed generation, name hashing, and string round-tr
     REQUIRE(Named1 == Named2);
     REQUIRE(Named1 != NamedOther);
 
-    Uuid Bad{};
-    REQUIRE_FALSE(Uuid::TryParse("not-a-valid-uuid", Bad));
+    REQUIRE_FALSE(Uuid::Parse("not-a-valid-uuid").has_value());
 }
 
 TEST_CASE("Reflection TypeDescriptor serializes, partial-patches, and builds JSON Schema", "[core][reflection]") {

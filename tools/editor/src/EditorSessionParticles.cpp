@@ -121,16 +121,16 @@ void EditorSession::ImplState::UpdateEffectRows() {
 }
 
 void EditorSession::ImplState::PatchEffect(core::Json Patch) {
-    (void)InvokeAsPerson("particle_patch", {{"path", EffectPath}, {"patch", std::move(Patch)}});
+    RunAsPerson("particle_patch", {{"path", EffectPath}, {"patch", std::move(Patch)}});
 }
 
 void EditorSession::ImplState::RunEffectButton(const FieldRowSource& Row) {
     switch (Row.Button) {
         case FieldButton::Save:
-            (void)SaveSceneAndModifiedTuning();
+            SaveSceneAndModifiedTuning();
             return;
         case FieldButton::Reset:
-            (void)InvokeAsPerson("particle_reset", {{"path", EffectPath}});
+            RunAsPerson("particle_reset", {{"path", EffectPath}});
             return;
         case FieldButton::Play:
             ShowOnlyEmitters(ListShownEmitters());
@@ -189,7 +189,7 @@ void EditorSession::ImplState::ShowOnlyEmitters(const std::vector<std::string>& 
         StatusBanner = "At least one emitter stays shown";
         return;
     }
-    (void)InvokeAsPerson("particle_play", {{"path", EffectPath}, {"only_emitters", Names}});
+    RunAsPerson("particle_play", {{"path", EffectPath}, {"only_emitters", Names}});
 }
 
 void EditorSession::ImplState::ToggleEmitter(const std::string& Name) {

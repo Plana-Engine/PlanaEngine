@@ -38,7 +38,7 @@ public:
         u32 Height = 540,
         bool FrameReadback = false,
         SampleSessionStart Start = SampleSessionStart::PlayerJoined,
-        bool KeepRewindKeyframes = true
+        runtime::InputRecordingMode Recording = runtime::InputRecordingMode::InputAndKeyframes
     ) {
         PreviousConsole = core::Logger::IsConsoleEnabled();
         core::Logger::SetConsoleEnabled(false);
@@ -54,7 +54,7 @@ public:
 #endif
         Config.InitialScenePath = "game://scenes/third_person_sample.scene.json";
         Config.DeterministicClock = true;
-        Config.KeepRewindKeyframes = KeepRewindKeyframes;
+        Config.InputRecording = Recording;
         Config.WorkerThreads = 2;
         Config.GameModule = &Module;
         Config.Window.Width = Width;
@@ -69,8 +69,11 @@ public:
             Dispatcher.emplace(Commands, "test");
         }
     }
-    explicit ThirdPersonSampleSession(SampleSessionStart Start, bool KeepRewindKeyframes = true)
-        : ThirdPersonSampleSession(false, 960, 540, false, Start, KeepRewindKeyframes) {}
+    explicit ThirdPersonSampleSession(
+        SampleSessionStart Start,
+        runtime::InputRecordingMode Recording = runtime::InputRecordingMode::InputAndKeyframes
+    )
+        : ThirdPersonSampleSession(false, 960, 540, false, Start, Recording) {}
     ~ThirdPersonSampleSession() {
         Dispatcher.reset();
         Engine.Shutdown();

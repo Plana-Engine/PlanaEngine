@@ -80,7 +80,7 @@ void LoadEffect(
     }
 }
 
-[[nodiscard]] world::EntityId AddEffectEntity(
+world::EntityId AddEffectEntity(
     world::World& SimWorld,
     const char* Path = TestEffectPath,
     core::ParticlePlayback Playback = core::ParticlePlayback::Continuous,
@@ -565,7 +565,7 @@ TEST_CASE(
             core::Json::MakeArray({{{"type", "Lifetime"}, {"sec", 0.25}}})
         )
     );
-    static_cast<void>(AddEffectEntity(SimWorld));
+    AddEffectEntity(SimWorld);
     StepFrames(Simulation, SimWorld, 1, 10.0f);
     REQUIRE(Instances(SimWorld).EntityInstances.size() == 1u);
     CHECK(Instances(SimWorld).EntityInstances.begin()->second.GetSpawnedTotal() == 5u);
@@ -582,7 +582,7 @@ TEST_CASE(
             core::Json::MakeArray({{{"type", "Lifetime"}, {"sec", 0.25}}})
         )
     );
-    static_cast<void>(AddEffectEntity(TinyWorld));
+    AddEffectEntity(TinyWorld);
     StepFrames(TinySimulation, TinyWorld, 1, 0.25f);
     REQUIRE(Instances(TinyWorld).EntityInstances.size() == 1u);
     CHECK(Instances(TinyWorld).EntityInstances.begin()->second.GetSpawnedTotal() == 1u);
@@ -712,7 +712,8 @@ TEST_CASE("Particles: pauses, reloads and destroyed effect entities", "[render][
     StepFrames(Simulation, SimWorld, 1);
     CHECK(Instances(SimWorld).EntityInstances.begin()->second.States[0].RenderKey != ReloadedKey);
 
-    REQUIRE(SimWorld.Despawn(Entity));
+    REQUIRE(SimWorld.IsAlive(Entity));
+    SimWorld.Despawn(Entity);
     StepFrames(Simulation, SimWorld, 1);
     REQUIRE(Instances(SimWorld).EntityInstances.size() == 1u);
     CHECK(Instances(SimWorld).EntityInstances.begin()->second.Detached);
@@ -731,7 +732,7 @@ TEST_CASE("Particles: a frame keeps every step taken for it", "[render][particle
             core::Json::MakeArray({core::Json{{"type", "Lifetime"}, {"sec", 0.5}}})
         )
     );
-    (void)AddEffectEntity(SimWorld);
+    AddEffectEntity(SimWorld);
     StepFrames(Simulation, SimWorld, 1);
     particles::ParticleInstances& Playing = Instances(SimWorld);
     const u64 Frame = Playing.Frame + 1u;
@@ -766,7 +767,7 @@ TEST_CASE(
             core::Json::MakeArray({core::Json{{"type", "Lifetime"}, {"sec", 0.5}}})
         )
     );
-    (void)AddEffectEntity(SimWorld);
+    AddEffectEntity(SimWorld);
     StepFrames(Simulation, SimWorld, 3);
     particles::ParticleInstances& Playing = Instances(SimWorld);
     CHECK(Playing.GetLongestLifetimeSec() == 0.5f);
@@ -786,7 +787,7 @@ TEST_CASE("Particles: an effect played again spawns the same particles", "[rende
     const core::Json Effect =
         OneEmitterEffect({{"rate_per_sec", 90.0}}, core::Json::MakeArray({{{"type", "Lifetime"}, {"sec", 0.5}}}));
     LoadEffect(Simulation, Effect);
-    (void)AddEffectEntity(SimWorld);
+    AddEffectEntity(SimWorld);
     const auto PlaySpawns = [&] {
         std::vector<std::pair<u32, u32>> Spawns;
         for (i32 Frame = 0; Frame < 6; ++Frame) {
@@ -1118,7 +1119,7 @@ TEST_CASE(
     for (const f64 AheadM : {140.0, 160.0}) {
         world::TransformComponent Placed{};
         Placed.Position = core::WorldPosition64{Camera.X + AheadM, Camera.Y, Camera.Z};
-        (void)AddEffectEntity(SimWorld, ImpactDebrisEffect, core::ParticlePlayback::Continuous, Placed);
+        AddEffectEntity(SimWorld, ImpactDebrisEffect, core::ParticlePlayback::Continuous, Placed);
     }
     REQUIRE(Session.Step(1).Contains("result"));
     const render::RenderScene Scene = Session.Engine.BuildWorldRenderScene();
@@ -1636,8 +1637,8 @@ TEST_CASE("Particles: a rewind shows the particles the first play showed", "[ren
     }
     render::ImageRgba8 Rewound{};
     REQUIRE(Engine.RenderAndCaptureSettled(Rewound));
-    (void)test::SaveTestImage("particle_rewind_first", First);
-    (void)test::SaveTestImage("particle_rewind_rewound", Rewound);
+    test::SaveTestImage("particle_rewind_first", First);
+    test::SaveTestImage("particle_rewind_rewound", Rewound);
     const f64 RewoundDifference = test::MeanAbsoluteDifference(First, Rewound);
     const f64 LaterDifference = test::MeanAbsoluteDifference(First, Later);
     INFO("first look vs after the rewind " << RewoundDifference << ", vs 30 ticks later " << LaterDifference);

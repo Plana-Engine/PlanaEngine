@@ -878,11 +878,14 @@ EditorCommandRegistry::~EditorCommandRegistry() = default;
 
 const std::vector<EditorCommand>& EditorCommandRegistry::ListCommands() {
     const world::World& SourceWorld = TargetRuntime.GetWorld();
-    const usize TypeCount = SourceWorld.GetRegisteredComponents().size() + SourceWorld.GetRequestTypes().size() +
-        SourceWorld.GetMessageTypes().size();
-    if (CachedCommands.empty() || CachedTypeCount != TypeCount) {
+    std::vector<std::vector<const core::TypeDescriptor*>> Types{
+        SourceWorld.GetRegisteredComponents(),
+        SourceWorld.GetRequestTypes(),
+        SourceWorld.GetMessageTypes(),
+    };
+    if (CachedCommands.empty() || CachedTypes != Types) {
         CachedCommands = BuildCommands(SourceWorld);
-        CachedTypeCount = TypeCount;
+        CachedTypes = std::move(Types);
     }
     return CachedCommands;
 }

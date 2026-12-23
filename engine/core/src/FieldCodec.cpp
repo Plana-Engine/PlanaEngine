@@ -273,11 +273,11 @@ Result<Uuid> FieldCodec<Uuid>::FromJson(const Json& Value) {
     if (Text == nullptr) {
         return Fail(ErrorCode::InvalidData, "expected UUID string");
     }
-    Uuid Parsed;
-    if (!Uuid::TryParse(*Text, Parsed)) {
+    const std::optional<Uuid> Parsed = Uuid::Parse(*Text);
+    if (!Parsed.has_value()) {
         return Fail(ErrorCode::InvalidData, "invalid UUID format (expected 8-4-4-4-12 hex)");
     }
-    return Parsed;
+    return *Parsed;
 }
 
 }  // namespace plana::core

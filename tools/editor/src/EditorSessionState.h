@@ -248,25 +248,29 @@ struct EditorSession::ImplState {
     [[nodiscard]] core::Result<core::Json> ReadProjectRegistry() const;
     [[nodiscard]] std::vector<GameProjectScene> ListOtherProjectScenes() const;
     [[nodiscard]] core::Result<std::filesystem::path> FindHandoffExecutable(std::string_view GameModule) const;
-    core::Result<void> RequestSceneHandoff(std::string_view ScenePath);
-    core::Result<void> RequestSceneHandoff(std::string_view ScenePath, std::string_view Module);
+    [[nodiscard]] core::Result<void> RequestSceneHandoff(std::string_view ScenePath);
+    [[nodiscard]] core::Result<void> RequestSceneHandoff(std::string_view ScenePath, std::string_view Module);
     void PickSceneFromMenu(const std::string& ScenePath);
     void SetScenePathText(std::string_view PathText) noexcept;
     [[nodiscard]] std::vector<std::string> ListLoadableScenes() const;
     // Between frames: the chat swaps in the game code it built.
     void SwapGameCodeIfBuilt();
-    core::Result<void> LoadSceneAndResetSelection(std::string_view Path);
+    [[nodiscard]] core::Result<void> LoadSceneAndResetSelection(std::string_view Path);
     // Pauses and clears the selection for the scene just opened from this file.
     void ShowOpenedScene(const std::string& Path);
     [[nodiscard]] core::Result<void> SaveSceneOrEdits(bool& OutSceneWritten, std::string& OutPrefabText);
-    [[nodiscard]] bool SaveSceneAndModifiedTuning();
+    // The status bar says what was saved and what was not.
+    void SaveSceneAndModifiedTuning();
 
     // Play control and shortcut commands (EditorSessionCommands.cpp).
     // Runs a command of the registry as the person, the same one agents call; the status bar says why it failed.
-    core::Result<core::Json> InvokeAsPerson(
+    [[nodiscard]] core::Result<core::Json> InvokeAsPerson(
         std::string_view CommandName,
         const core::Json& Params = core::Json::MakeObject()
     );
+    // The same for a caller that needs no answer.
+    void RunAsPerson(std::string_view CommandName, const core::Json& Params);
+    void ShowFailure(const core::Result<void>& Done);
     void SetPaused(bool Paused);
     void StopPlay();
     void ChangePlaySpeed(bool Faster);

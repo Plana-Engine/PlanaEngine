@@ -8,6 +8,7 @@
 #include <string_view>
 
 #include "TestConsoleSilence.h"
+#include "TestJsonText.h"
 #include "TestPaths.h"
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
@@ -154,11 +155,44 @@ TEST_CASE("asset_import cooks a sound under the path its cue names", "[agent][co
     }
 }
 
+TEST_CASE("asset_import refuses a name another image or material is cooked under", "[agent][cooker]") {
+    ImportFixture Fixture;
+    plana::agent::EditorCommandRegistry Commands(Fixture.Engine);
+    std::filesystem::create_directories(Fixture.GameRoot.Path / "materials");
+    std::ofstream(Fixture.GameRoot.Path / "materials" / "rock.material.json") << "{}";
+
+    const auto Refused = Import(Commands, Fixture.Write("rock.png", "png"));
+    REQUIRE_FALSE(Refused);
+    CHECK(Refused.error().Message.find("rock.material.json' already exists") != std::string::npos);
+    CHECK_FALSE(std::filesystem::exists(Fixture.GameRoot.Path / "materials" / "rock.png"));
+}
+
+TEST_CASE("An import that fails after cooking leaves the cooked manifest as it was", "[agent][cooker]") {
+    ImportFixture Fixture;
+    plana::agent::EditorCommandRegistry Commands(Fixture.Engine);
+    const std::filesystem::path Manifest = Fixture.GameRoot.Path / "cooked" / "asset_manifest.json";
+    const std::filesystem::path Gltf = Fixture.Copy("models/editor_camera/editor_camera.gltf", "camera.gltf");
+    REQUIRE(std::filesystem::exists(Fixture.Copy("models/editor_camera/editor_camera.bin", "editor_camera.bin")));
+    std::ofstream(Fixture.GameRoot.Path / "prefabs") << "a file where the prefab folder goes";
+
+    SECTION("no manifest before, none after") {
+        REQUIRE_FALSE(Import(Commands, Gltf));
+        CHECK_FALSE(std::filesystem::exists(Manifest));
+    }
+    SECTION("the entries of earlier imports stay, alone") {
+        REQUIRE(Import(Commands, Fixture.Copy("audio/blip.wav", "blip.wav")));
+        const plana::core::Json Before = plana::test::ReadJsonFile(Manifest);
+        REQUIRE_FALSE(Import(Commands, Gltf));
+        CHECK(plana::test::ReadJsonFile(Manifest) == Before);
+    }
+    CHECK_FALSE(std::filesystem::exists(Fixture.GameRoot.Path / "models" / "camera" / "camera.gltf"));
+}
+
 TEST_CASE("asset_import cooks a .gltf with its buffer and makes a prefab that spawns it", "[agent][cooker]") {
     ImportFixture Fixture;
     plana::agent::EditorCommandRegistry Commands(Fixture.Engine);
     const std::filesystem::path Gltf = Fixture.Copy("models/editor_camera/editor_camera.gltf", "cam/Camera.gltf");
-    (void)Fixture.Copy("models/editor_camera/editor_camera.bin", "cam/editor_camera.bin");
+    REQUIRE(std::filesystem::exists(Fixture.Copy("models/editor_camera/editor_camera.bin", "cam/editor_camera.bin")));
 
     const plana::core::Result<plana::core::Json> Imported = Import(Commands, Gltf, "game://models/props/camera");
     REQUIRE(Imported);
@@ -181,10 +215,9 @@ TEST_CASE("asset_import cooks a .gltf with its buffer and makes a prefab that sp
     );
     REQUIRE(Spawned);
     plana::world::World& WorldRef = Fixture.Engine.GetWorld();
-    plana::core::Uuid Root{};
     const std::string* const RootText = (*Spawned)["uuid"].AsString();
     REQUIRE(RootText != nullptr);
-    REQUIRE(plana::core::Uuid::TryParse(*RootText, Root));
+    const plana::core::Uuid Root = plana::test::ValueOf(plana::core::Uuid::Parse(*RootText));
     const auto* const Mesh = WorldRef.TryGet<plana::world::MeshComponent>(WorldRef.FindEntityByUuid(Root));
     REQUIRE(Mesh != nullptr);
     CHECK(Mesh->MeshAssetPath.GetPath() == "game://models/props/camera/camera");
@@ -276,13 +309,11 @@ TEST_CASE("A model exported again changes its shape but not the scene's placemen
             Run("prefab_spawn", {{"prefab", "game://prefabs/rock.prefab.json"}, {"position", {4.0, 0.5, -2.0}}});
         const std::string* const RootText = Spawned["uuid"].AsString();
         REQUIRE(RootText != nullptr);
-        REQUIRE(plana::core::Uuid::TryParse(*RootText, Rock));
-        (void)Run(
-            "entity_patch",
+        Rock = plana::test::ValueOf(plana::core::Uuid::Parse(*RootText));
+        Run("entity_patch",
             {{"uuid", *RootText},
-             {"components", {{"Transform", {{"scale", {2.0, 3.0, 2.0}}}}, {"PointLight", {{"intensity_lm", 7.5}}}}}}
-        );
-        (void)Run("scene_save", {{"path", "game://scenes/yard.scene.json"}});
+             {"components", {{"Transform", {{"scale", {2.0, 3.0, 2.0}}}}, {"PointLight", {{"intensity_lm", 7.5}}}}}});
+        Run("scene_save", {{"path", "game://scenes/yard.scene.json"}});
     }
     const std::string SavedScene = ReadFile(SceneFile);
     const std::string SavedPrefab = ReadFile(PrefabFile);

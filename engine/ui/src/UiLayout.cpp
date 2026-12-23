@@ -492,6 +492,9 @@ void LinkChildren(const UiLayoutService& Layout) {
         }
     }
     for (const LayoutEntry* Parent : Changed) {
+        if (!Parent->Children.empty()) {
+            YGNodeSetMeasureFunc(Parent->Node, nullptr);  // a node that was a text; Yoga allows it no children
+        }
         for (usize Index = 0; Index < Parent->Children.size(); ++Index) {
             YGNodeInsertChild(Parent->Node, Parent->Children[Index]->Node, Index);
         }

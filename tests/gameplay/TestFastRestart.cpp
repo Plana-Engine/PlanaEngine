@@ -1,6 +1,7 @@
 // Fast Restart (plana/gameplay/SaveGame.h, SaveScope::FastRestart): a build whose component changed since the file was
 // written takes what it still has and reports the rest.
 
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <string>
 #include <string_view>
@@ -10,6 +11,9 @@
 #include "TestResult.h"
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
+#include "plana/agent/EditorCommandRegistry.h"
+#include "plana/core/CanonicalJson.h"
+#include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/runtime/Runtime.h"
@@ -62,6 +66,18 @@ struct FastRestartDoorComponent {
 };
 
 }  // namespace second_build
+
+struct FastRestartLeverComponent {
+    bool IsPulled = false;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor =
+            core::TypeBuilder<FastRestartLeverComponent>("Test lever, in the door's place")
+                .Field("IsPulled", &FastRestartLeverComponent::IsPulled)
+                .Build();
+        return Descriptor;
+    }
+};
 
 using DoorV1Component = first_build::FastRestartDoorComponent;
 using DoorV2Component = second_build::FastRestartDoorComponent;
@@ -127,6 +143,7 @@ TEST_CASE(
         REQUIRE(Renamed.IsValid());
         LiveWorld.Get<world::NameComponent>(Renamed).Name = "Floor";
         Engine.GetSceneEdits().RecordName(LiveWorld, Renamed);
+        REQUIRE(Engine.PatchTuning("animation", {{"lod_half_rate_distance_m", 77.0}}));
         Engine.SetSimulationPaused(true);
         SavedTick = Engine.GetStats().SimTicksExecuted;
         REQUIRE(Engine.WriteFastRestart(Snapshot));
@@ -156,6 +173,8 @@ TEST_CASE(
     CHECK(Engine.IsSimulationPaused());
     CHECK(LiveWorld.FindEntityByName("Floor").IsValid());
     CHECK(Engine.GetSceneEdits().GetEntityCount() == 1u);
+    const core::Json Animation = LiveWorld.TuningToJson("animation", core::FieldFilter::Saved);
+    CHECK(Animation["lod_half_rate_distance_m"] == 77.0);
     Engine.Shutdown();
 }
 
@@ -191,5 +210,29 @@ TEST_CASE("Game code whose systems do not build leaves the running game untouche
     CHECK(LiveWorld.Get<DoorV1Component>(Door).Code == 1234);
     CHECK(Engine.StepFrame());
     CHECK(Engine.GetStats().SimTicksExecuted == Tick + 1u);
+    Engine.Shutdown();
+}
+
+TEST_CASE("Tool schemas name the components of the swapped-in game code", "[gameplay][runtime][agent]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    DoorModule<DoorV1Component> Doors;
+    DoorModule<FastRestartLeverComponent> Levers;
+    runtime::RuntimeConfig Config =
+        test::MakeHeadlessConfig("plana-swap-schemas", "engine://scenes/default_sandbox.scene.json");
+    Config.GameModule = &Doors;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    agent::EditorCommandRegistry Commands(Engine);
+    const auto SpawnSchema = [&Commands] {
+        const std::vector<agent::EditorCommand>& Listed = Commands.ListCommands();
+        const auto Spawn = std::ranges::find(Listed, "entity_spawn", &agent::EditorCommand::Name);
+        REQUIRE(Spawn != Listed.end());
+        return core::ToCompactJsonText(Spawn->InputSchema);
+    };
+    CHECK(SpawnSchema().contains("FastRestartDoor"));
+
+    REQUIRE(Engine.SwapGameModule(&Levers));
+    CHECK(SpawnSchema().contains("FastRestartLever"));
+    CHECK_FALSE(SpawnSchema().contains("FastRestartDoor"));
     Engine.Shutdown();
 }

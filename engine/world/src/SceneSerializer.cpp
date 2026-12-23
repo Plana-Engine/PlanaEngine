@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <format>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -77,8 +78,9 @@ core::Result<SceneEntry> ParseEntityEntry(const core::Json& EntryJson) {
 
     SceneEntry Entry;
     if (EntryJson.Contains("uuid")) {
-        if (!EntryJson["uuid"].IsString() || !core::Uuid::TryParse(*EntryJson["uuid"].AsString(), Entry.Id) ||
-            !Entry.Id.IsValid()) {
+        const std::string* const UuidText = EntryJson["uuid"].AsString();
+        Entry.Id = UuidText != nullptr ? core::Uuid::Parse(*UuidText).value_or(core::Uuid{}) : core::Uuid{};
+        if (!Entry.Id.IsValid()) {
             return core::Fail(core::ErrorCode::InvalidData, "entity 'uuid' is invalid");
         }
     }
@@ -429,11 +431,6 @@ void DropDefaultFields(const World& SourceWorld, core::Json& Entities) {
     return Counts;
 }
 
-[[nodiscard]] bool IsUuidText(std::string_view Text) {
-    core::Uuid Parsed;
-    return core::Uuid::TryParse(Text, Parsed);
-}
-
 [[nodiscard]] core::Uuid ScopedEntityUuid(std::string_view NamePrefix, std::string_view Name) {
     return NamePrefix.empty() ? core::Uuid::FromName(Name)
                               : core::Uuid::FromName(std::format("{}{}", NamePrefix, Name));
@@ -453,7 +450,7 @@ void SceneSerializer::ToFileForm(const World& ComponentSource, core::Json& Docum
     for (core::Json& Entry : Entities->Elements()) {
         const std::string Name = Entry.StringOr("name");
         const std::string UuidText = Entry.StringOr("uuid");
-        if (Name.empty() || NameCounts.at(Name) != 1 || UuidText.empty() || IsUuidText(Name)) {
+        if (Name.empty() || NameCounts.at(Name) != 1 || UuidText.empty() || core::Uuid::Parse(Name).has_value()) {
             continue;
         }
         NameOfUuid.emplace(UuidText, Name);
@@ -517,7 +514,7 @@ core::Result<void> SceneSerializer::ResolveFileNames(
             *Components,
             [&](std::string_view ComponentName, std::string_view FieldLabel, core::Json& Slot) {
                 const std::string* Text = Slot.AsString();
-                if (!Error.empty() || Text == nullptr || Text->empty() || IsUuidText(*Text)) {
+                if (!Error.empty() || Text == nullptr || Text->empty() || core::Uuid::Parse(*Text).has_value()) {
                     return;
                 }
                 if (const auto Found = UuidOfName.find(*Text); Found != UuidOfName.end()) {
@@ -647,9 +644,9 @@ using EntriesByUuid = std::unordered_map<core::Uuid, const core::Json*, core::Uu
         return Index;
     }
     for (const core::Json& Entry : Entities->Elements()) {
-        core::Uuid Id{};
-        if (core::Uuid::TryParse(Entry.StringOr("uuid"), Id) && Id.IsValid()) {
-            Index[Id] = &Entry;
+        if (const std::optional<core::Uuid> Id = core::Uuid::Parse(Entry.StringOr("uuid"));
+            Id.has_value() && Id->IsValid()) {
+            Index[*Id] = &Entry;
         }
     }
     return Index;
@@ -678,7 +675,7 @@ void DespawnEntitiesOfChangedPrefabs(
         const core::Json* const PreviousEntry = FindEntry(PreviousEntries, Entry.Id);
         const bool ChangedInFile = PreviousEntry == nullptr || PrefabPathOf((*PreviousEntry)["components"]) != NewPath;
         if (ChangedInFile && LivePath != NewPath) {
-            (void)Target.Despawn(Entity);
+            Target.Despawn(Entity);
         }
     }
 }
@@ -830,7 +827,7 @@ core::Result<void> SceneSerializer::HotReloadFromJson(
         const core::Uuid Id = TargetWorld.GetUuid(Entity);
         const bool WasFromSceneFile = PreviousFileJson == nullptr || PreviousEntries.contains(Id);
         if (WasFromSceneFile && !KeptUuids.contains(Id)) {
-            (void)TargetWorld.Despawn(Entity);
+            TargetWorld.Despawn(Entity);
         }
     }
 

@@ -15,6 +15,14 @@
 
 namespace plana::editor {
 
+namespace {
+
+[[nodiscard]] world::EntityId FindEntityOf(const world::World& World, const core::Json& Answer) {
+    return World.FindEntityByUuid(core::Uuid::Parse(Answer.StringOr("uuid")).value_or(core::Uuid{}));
+}
+
+}  // namespace
+
 core::Result<core::Json> EditorSession::ImplState::InvokeAsPerson(
     std::string_view CommandName,
     const core::Json& Params
@@ -26,8 +34,21 @@ core::Result<core::Json> EditorSession::ImplState::InvokeAsPerson(
     return Done;
 }
 
+void EditorSession::ImplState::RunAsPerson(std::string_view CommandName, const core::Json& Params) {
+    if (const core::Result<core::Json> Done = Commands->Invoke(CommandName, Params, agent::EditSource::Human());
+        !Done) {
+        StatusBanner = std::format("{}: {}", CommandName, Done.error().Message);
+    }
+}
+
+void EditorSession::ImplState::ShowFailure(const core::Result<void>& Done) {
+    if (!Done) {
+        StatusBanner = Done.error().Message;
+    }
+}
+
 void EditorSession::ImplState::SetPaused(bool Paused) {
-    (void)InvokeAsPerson("sim_set_paused", {{"paused", Paused}});
+    RunAsPerson("sim_set_paused", {{"paused", Paused}});
 }
 
 void EditorSession::ImplState::StopPlay() {
@@ -56,7 +77,7 @@ void EditorSession::ImplState::ChangePlaySpeed(bool Faster) {
         });
         Next = (Found != PlaySpeedSteps.rend()) ? *Found : PlaySpeedSteps.front();
     }
-    (void)InvokeAsPerson("sim_set_speed", {{"speed", Next}});
+    RunAsPerson("sim_set_speed", {{"speed", Next}});
 }
 
 void EditorSession::ImplState::PauseIfEditorStart() {
@@ -80,7 +101,7 @@ void EditorSession::ImplState::StepOneTick() {
         return;
     }
     // The running engine takes the tick on its next frame: no frame runs inside this call.
-    (void)InvokeAsPerson("sim_step", {{"frames", 1}, {"queue", true}});
+    RunAsPerson("sim_step", {{"frames", 1}, {"queue", true}});
 }
 
 void EditorSession::ImplState::RewindTo(f64 TimeSec) {
@@ -92,7 +113,7 @@ void EditorSession::ImplState::RewindTo(f64 TimeSec) {
         SetPaused(true);
     }
     // The running engine replays the ticks over its next frames: no frame runs inside this call.
-    (void)InvokeAsPerson("sim_rewind", {{"time_sec", std::max(TimeSec, 0.0)}, {"queue", true}});
+    RunAsPerson("sim_rewind", {{"time_sec", std::max(TimeSec, 0.0)}, {"queue", true}});
 }
 
 void EditorSession::ImplState::StepBackOneTick() {
@@ -217,7 +238,7 @@ void EditorSession::ImplState::RunCommand(ShortcutCommand Command) {
             RunVisualizationShortcut(*Commands, Command);
             return;
         case ShortcutCommand::SaveScene:
-            (void)SaveSceneAndModifiedTuning();
+            SaveSceneAndModifiedTuning();
             return;
         case ShortcutCommand::TogglePause:
             SetPaused(!RuntimePtr->IsSimulationPaused());
@@ -339,9 +360,7 @@ void EditorSession::ImplState::DuplicateSelected() {
     }
     Selection.Clear();
     for (const core::Json& Copy : Copies) {
-        core::Uuid CopyId{};
-        (void)core::Uuid::TryParse(Copy.StringOr("uuid"), CopyId);
-        Selection.Add(RuntimePtr->GetWorld().FindEntityByUuid(CopyId));
+        Selection.Add(FindEntityOf(RuntimePtr->GetWorld(), Copy));
     }
     StatusBanner = Copies.size() == 1u ? std::format("Duplicated '{}'", Copies.front().StringOr("name"))
                                        : std::format("Duplicated {} entities", Copies.size());
@@ -353,9 +372,7 @@ void EditorSession::ImplState::CreateEntity(std::string_view Name, core::Json Co
     Components["Transform"] = core::Json{{"position", {Point.X, Point.Y, Point.Z}}};
     const core::Json Params{{"name", Name}, {"components", std::move(Components)}};
     if (const core::Result<core::Json> Spawned = InvokeAsPerson("entity_spawn", Params)) {
-        core::Uuid Id{};
-        (void)core::Uuid::TryParse(Spawned->StringOr("uuid"), Id);
-        Selection.Set(RuntimePtr->GetWorld().FindEntityByUuid(Id));
+        Selection.Set(FindEntityOf(RuntimePtr->GetWorld(), *Spawned));
         InitialSelectionDone = true;
         StatusBanner = std::format("Created '{}'", Name);
     }
@@ -413,9 +430,9 @@ void EditorSession::ImplState::SetImmersive(bool On) {
     platform::Platform& Window = RuntimePtr->GetPlatform();
     if (On) {
         WindowFullScreenBeforeImmersive = Window.IsWindowFullScreen();
-        (void)Window.SetWindowFullScreen(true);
+        Window.SetWindowFullScreen(true);
     } else {
-        (void)Window.SetWindowFullScreen(WindowFullScreenBeforeImmersive);
+        Window.SetWindowFullScreen(WindowFullScreenBeforeImmersive);
     }
     Immersive = On;
 }

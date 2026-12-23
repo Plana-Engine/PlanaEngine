@@ -440,7 +440,8 @@ TEST_CASE(
     );
     REQUIRE_FALSE(Starts.empty());
     for (const world::EntityId Start : Starts) {
-        REQUIRE(World.Despawn(Start));
+        REQUIRE(World.IsAlive(Start));
+        World.Despawn(Start);
     }
     World.Get<games::third_person_sample::FallRespawnComponent>(Joined).MinHeightM = 100.0;
     REQUIRE(Engine.StepFrames(2) == 2u);
