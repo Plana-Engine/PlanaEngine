@@ -1,4 +1,5 @@
 import GpuTypes;
+import PbrCommon;
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 
@@ -27,30 +28,72 @@ float3 YCoCgToRgb(float3 Ycc) {
     return max(float3(YMinusCg + Ycc.y, Ycc.x + Ycc.z, YMinusCg - Ycc.y), float3(0.0, 0.0, 0.0));
 }
 
-float3 SampleHistoryTap(float2 Uv) {
-    return BindlessTextures[NonUniformResourceIndex(Push.PreviousHistoryBindless)].SampleLevel(Uv, 0.0).rgb;
+static const int LanczosRadius = 3;
+
+float Sinc(float X) {
+    const float Angle = Pi * X;
+    return abs(X) < 1e-4 ? 1.0 : sin(Angle) / Angle;
 }
 
-float3 SampleHistoryCatmullRom(float2 Uv) {
-    float2 TextureSize = 1.0 / Push.InverseResolution;
-    float2 SamplePosition = Uv * TextureSize;
-    float2 CenterPosition = floor(SamplePosition - 0.5) + 0.5;
-    float2 F = SamplePosition - CenterPosition;
-    float2 W0 = F * (-0.5 + F * (1.0 - 0.5 * F));
-    float2 W1 = 1.0 + F * F * (-2.5 + 1.5 * F);
-    float2 W2 = F * (0.5 + F * (2.0 - 1.5 * F));
-    float2 W3 = F * F * (-0.5 + 0.5 * F);
-    float2 W12 = W1 + W2;
-    float2 Uv0 = (CenterPosition - 1.0) * Push.InverseResolution;
-    float2 Uv12 = (CenterPosition + W2 / W12) * Push.InverseResolution;
-    float2 Uv3 = (CenterPosition + 2.0) * Push.InverseResolution;
-    float3 Sum = SampleHistoryTap(float2(Uv12.x, Uv0.y)) * (W12.x * W0.y) +
-                 SampleHistoryTap(float2(Uv0.x, Uv12.y)) * (W0.x * W12.y) +
-                 SampleHistoryTap(Uv12) * (W12.x * W12.y) +
-                 SampleHistoryTap(float2(Uv3.x, Uv12.y)) * (W3.x * W12.y) +
-                 SampleHistoryTap(float2(Uv12.x, Uv3.y)) * (W12.x * W3.y);
-    float WeightSum = W12.x * W0.y + W0.x * W12.y + W12.x * W12.y + W3.x * W12.y + W12.x * W3.y;
-    return max(Sum / WeightSum, float3(0.0, 0.0, 0.0));
+float LanczosWeight(float Distance) {
+    return Sinc(Distance) * Sinc(Distance / float(LanczosRadius));
+}
+
+// The history is resampled again every frame, so the filter's loss compounds, and a sharp filter keeps more of a moving
+// view. Its negative weights also draw dark and bright rims along edges, so the result stays within the four texels
+// around the sample.
+float3 SampleHistoryLanczos(float2 Uv) {
+    const float2 SamplePosition = Uv / Push.InverseResolution - 0.5;
+    const int2 Base = int2(floor(SamplePosition));
+    const float2 Fraction = SamplePosition - float2(Base);
+    const int2 LastTexel = int2(round(1.0 / Push.InverseResolution)) - 1;
+    float2 Weights[2 * LanczosRadius];
+    float2 WeightSum = float2(0.0, 0.0);
+    for (int Tap = 0; Tap < 2 * LanczosRadius; ++Tap) {
+        const float2 Distance = float(Tap - LanczosRadius + 1) - Fraction;
+        Weights[Tap] = float2(LanczosWeight(Distance.x), LanczosWeight(Distance.y));
+        WeightSum += Weights[Tap];
+    }
+    float3 Sum = float3(0.0, 0.0, 0.0);
+    float3 Darkest = float3(1e30, 1e30, 1e30);
+    float3 Brightest = float3(0.0, 0.0, 0.0);
+    for (int Y = 0; Y < 2 * LanczosRadius; ++Y) {
+        for (int X = 0; X < 2 * LanczosRadius; ++X) {
+            const int2 Texel = clamp(Base + int2(X, Y) - LanczosRadius + 1, int2(0, 0), LastTexel);
+            const float3 History =
+                BindlessTextures[NonUniformResourceIndex(Push.PreviousHistoryBindless)].Load(int3(Texel, 0)).rgb;
+            Sum += History * (Weights[X].x * Weights[Y].y);
+            const bool AroundSample =
+                X >= LanczosRadius - 1 && X <= LanczosRadius && Y >= LanczosRadius - 1 && Y <= LanczosRadius;
+            if (AroundSample) {
+                Darkest = min(Darkest, History);
+                Brightest = max(Brightest, History);
+            }
+        }
+    }
+    return clamp(Sum / (WeightSum.x * WeightSum.y), Darkest, Brightest);
+}
+
+// An edge pixel is part object and part background, so it follows the nearest surface around it. Following its own
+// surface instead leaves the object's outline behind on the background.
+float2 LoadNearestSurfaceVelocity(int2 Pixel) {
+    const int2 LastTexel = int2(round(1.0 / Push.InverseResolution)) - 1;
+    int2 NearestTexel = Pixel;
+    float NearestDepth = 1.0;
+    [unroll]
+    for (int Dy = -1; Dy <= 1; ++Dy) {
+        [unroll]
+        for (int Dx = -1; Dx <= 1; ++Dx) {
+            const int2 Texel = clamp(Pixel + int2(Dx, Dy), int2(0, 0), LastTexel);
+            const float Depth =
+                BindlessTextures[NonUniformResourceIndex(Push.DepthBindless)].Load(int3(Texel, 0)).r;
+            if (Depth < NearestDepth) {
+                NearestDepth = Depth;
+                NearestTexel = Texel;
+            }
+        }
+    }
+    return BindlessTextures[NonUniformResourceIndex(Push.VelocityBindless)].Load(int3(NearestTexel, 0)).xy;
 }
 
 [shader("fragment")]
@@ -66,8 +109,7 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
         return float4(CurrentRgb, 1.0);
     }
 
-    float2 Velocity =
-        BindlessTextures[NonUniformResourceIndex(Push.VelocityBindless)].SampleLevel(Input.Uv, 0.0).xy;
+    float2 Velocity = LoadNearestSurfaceVelocity(int2(Input.Position.xy));
     if (any(isnan(Velocity)) || any(isinf(Velocity))) {
         return float4(CurrentRgb, 1.0);
     }
@@ -106,7 +148,7 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     float3 BoxMin = Mean - StdDev * Push.HistoryClampScale;
     float3 BoxMax = Mean + StdDev * Push.HistoryClampScale;
 
-    float3 HistoryRgb = SampleHistoryCatmullRom(PreviousUv);
+    float3 HistoryRgb = SampleHistoryLanczos(PreviousUv);
     if (any(isnan(HistoryRgb)) || any(isinf(HistoryRgb))) {
         return float4(CurrentRgb, 1.0);
     }

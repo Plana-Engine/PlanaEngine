@@ -57,6 +57,7 @@ void Renderer::ImplState::AddTaaAndDofPasses(FrameState& F) {
                 Push.CurrentHdrBindless = Builder.ReadTexture(*F.ResolvedHdr);
                 Push.PreviousHistoryBindless = Builder.ReadTexture(Targets.TaaHistory[PreviousIndex]);
                 Push.VelocityBindless = Builder.ReadTexture(Targets.Velocity);
+                Push.DepthBindless = Builder.ReadTexture(*F.ViewportDepth);
                 Push.ResetHistory = ResetHistory ? 1u : 0u;
                 Push.InverseResolution = core::Vec2{
                     1.0f / static_cast<f32>(std::max(1u, ViewW)),
