@@ -177,6 +177,7 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("InspectorCanOpenPrefab", &EditorShellResource::InspectorCanOpenPrefab)
             .Field("InspectorRows", &EditorShellResource::InspectorRows)
             .Field("WorldSettingsRows", &EditorShellResource::WorldSettingsRows)
+            .Field("ProjectSettingsRows", &EditorShellResource::ProjectSettingsRows)
             .Field("FrameBars", &EditorShellResource::FrameBars)
             .Field("PerformanceRows", &EditorShellResource::PerformanceRows)
             .Field("OutputLogRows", &EditorShellResource::OutputLogRows)

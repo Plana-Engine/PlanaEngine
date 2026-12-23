@@ -14,18 +14,25 @@
 
 #include "EditorSessionState.h"
 #include "plana/anim/AnimationComponents.h"
+#include "plana/anim/AnimationTuning.h"
+#include "plana/anim/SpringBoneSolver.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/asset/MaterialRule.h"
 #include "plana/core/Log.h"
 #include "plana/core/LogHistory.h"
 #include "plana/gameplay/PlayerSpawn.h"
 #include "plana/physics/CharacterComponents.h"
+#include "plana/physics/PhysicsTypes.h"
+#include "plana/physics/SurfaceType.h"
+#include "plana/platform/InputActionMap.h"
+#include "plana/platform/InputPrompt.h"
 #include "plana/render/RenderScene.h"
 #include "plana/render/Renderer.h"
 #include "plana/render_extract/RenderLookTuning.h"
 #include "plana/rhi/Device.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/Components.h"
+#include "plana/world/DebugDrawBuffer.h"
 #include "plana/world/Particles.h"
 #include "plana/world/PrefabAuthoring.h"
 #include "plana/world/SceneEditSet.h"
@@ -35,6 +42,22 @@
 namespace plana::editor {
 
 namespace {
+
+// The engine's tunings in the order Project Settings lists them; the game's own come after them.
+struct EngineTuning {
+    std::string_view Category;
+    std::string_view Name;
+};
+constexpr std::array<EngineTuning, 8> EngineTunings = {{
+    {.Category = "Rendering", .Name = render_extract::RenderTuningParams::TuningName},
+    {.Category = "Input", .Name = platform::InputBindingsParams::TuningName},
+    {.Category = "Input", .Name = platform::InputPromptParams::TuningName},
+    {.Category = "Physics", .Name = physics::PhysicsLayersTuningParams::TuningName},
+    {.Category = "Physics", .Name = physics::SurfaceMaterialsTuningParams::TuningName},
+    {.Category = "Animation", .Name = anim::AnimationTuningParams::TuningName},
+    {.Category = "Animation", .Name = anim::SpringBoneTuningParams::TuningName},
+    {.Category = "Debug", .Name = world::DebugDrawParams::TuningName},
+}};
 
 // Adds the material paths Mesh draws with: a cooked mesh's slots, or every mesh's slots of a cooked model. False while
 // a mesh is still loading.
@@ -492,14 +515,12 @@ std::vector<EditorSession::ImplState::DialogChoice> EditorSession::ImplState::Li
 }
 
 void EditorSession::ImplState::UpdateWorldSettingsRows() {
-    UpdateTuningRows();
     if (Shell.GetSelectedTab("details") != "world_settings"_id) {
         return;
     }
     WorldSettingsRows = FieldRows{};
     AddSceneLookRows();
     WorldSettingsRows.KeepMatching(DetailsSearch);
-    WorldSettingsRows.Append(TuningRows);
     Shell.GetResource().WorldSettingsRows = std::move(WorldSettingsRows.Items);
 }
 
@@ -551,7 +572,7 @@ void EditorSession::ImplState::AddSceneLookRows() {
     }
 }
 
-void EditorSession::ImplState::UpdateTuningRows() {
+void EditorSession::ImplState::UpdateProjectSettingsRows() {
     const world::World& World = RuntimePtr->GetWorld();
     const auto Slots = World.GetTunings();
     const auto Revisions = Slots | std::views::transform([this](const world::TuningSlot& Slot) -> std::optional<u64> {
@@ -561,20 +582,35 @@ void EditorSession::ImplState::UpdateTuningRows() {
         return;
     }
     ShownTuningRevisions.assign(Revisions.begin(), Revisions.end());
-    TuningRows = FieldRows{};
-    for (const world::TuningSlot& Slot : Slots) {
+    ProjectSettingsRows = FieldRows{};
+    const auto AddTuning = [&](std::string_view Category, const world::TuningSlot& Slot) {
         const std::string Name(Slot.Name);
-        const FieldSection Section{.Section = Name, .Label = Name, .Owner = Name};
-        if (TuningRows.AddSection(Section, *Slot.Descriptor, Slot.Find(World), Sections)) {
-            TuningRows.AddButton(
+        const FieldSection Section{
+            .Section = Name,
+            .Label = std::format("{}: {}", Category, Name),
+            .Owner = Name,
+        };
+        if (ProjectSettingsRows.AddSection(Section, *Slot.Descriptor, Slot.Find(World), Sections)) {
+            ProjectSettingsRows.AddButton(
                 FieldOwnerKind::Tuning,
                 Slot.Name,
                 FieldButton::Save,
                 std::format("Save {}", world::TuningConfigPath(Slot))
             );
         }
+    };
+    for (const EngineTuning& Engine : EngineTunings) {
+        if (const world::TuningSlot* const Slot = World.FindTuning(Engine.Name); Slot != nullptr) {
+            AddTuning(Engine.Category, *Slot);
+        }
     }
-    TuningRows.KeepMatching(DetailsSearch);
+    for (const world::TuningSlot& Slot : Slots) {
+        if (!std::ranges::contains(EngineTunings, Slot.Name, &EngineTuning::Name)) {
+            AddTuning("Game", Slot);
+        }
+    }
+    ProjectSettingsRows.KeepMatching(DetailsSearch);
+    Shell.GetResource().ProjectSettingsRows = ProjectSettingsRows.Items;
 }
 
 void EditorSession::ImplState::SaveTuning(std::string_view Name) {
@@ -585,11 +621,11 @@ void EditorSession::ImplState::SaveTuning(std::string_view Name) {
 }
 
 void EditorSession::ImplState::RunFieldRowAction(const ui::UiRequestedAction& Action) {
-    const bool InWorldSettings = Action.List == "world_settings_rows"_id;
-    if (!InWorldSettings && Action.List != "inspector_rows"_id) {
-        return;
-    }
-    const FieldRowSource* Row = (InWorldSettings ? WorldSettingsRows : InspectorRows).Find(Action);
+    const FieldRows* const Rows = Action.List == "inspector_rows"_id ? &InspectorRows
+        : Action.List == "world_settings_rows"_id                    ? &WorldSettingsRows
+        : Action.List == "project_settings_rows"_id                  ? &ProjectSettingsRows
+                                                                     : nullptr;
+    const FieldRowSource* const Row = Rows != nullptr ? Rows->Find(Action) : nullptr;
     if (Row == nullptr) {
         return;
     }

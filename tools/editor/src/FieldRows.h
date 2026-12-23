@@ -1,9 +1,9 @@
 #pragma once
 
-// The rows of the Details and World Settings pages: one header row per component or tuning, then one row per reflected
-// field, each copying the row file that fits the field (engine://ui/editor/field_rows/). A row never writes the
-// value: ReadFieldEdit turns the row's action into the field's new JSON value, which the Editor sends through the edit
-// command, as an agent would (AGENTS.md rule `shared-editor-commands`).
+// The rows of the Details, World Settings and Project Settings pages: one header row per component or tuning, then one
+// row per reflected field, each copying the row file that fits the field (engine://ui/editor/field_rows/). A row never
+// writes the value: ReadFieldEdit turns the row's action into the field's new JSON value, which the Editor sends
+// through the edit command, as an agent would (AGENTS.md rule `shared-editor-commands`).
 
 #include <functional>
 #include <optional>
@@ -122,8 +122,6 @@ struct FieldRows {
     // Adds one row per field of Instance, all in the current section or group.
     void AddFields(const FieldSection& Section, const core::TypeDescriptor& Type, const void* Instance);
     void AddButton(FieldOwnerKind OwnerKind, std::string_view Owner, FieldButton Button, std::string Label);
-
-    void Append(const FieldRows& Other);
 
     // Keeps the rows that match Search (MatchesSearch): a section or group whose name matches keeps all its rows, any
     // other keeps its matching rows and its header only if one is left. An empty Search keeps everything.

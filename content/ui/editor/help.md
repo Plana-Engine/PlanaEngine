@@ -21,7 +21,8 @@
 - Outliner: 씬에 있는 엔티티 목록입니다.
   눈 아이콘으로 숨기고 다시 보이게 합니다.
 - Details: 선택한 엔티티의 컴포넌트 값을 고칩니다.
-- World Settings: 렌더링, 물리, 게임 튜닝처럼 월드 전체에 걸리는 값입니다.
+- World Settings: 하늘, 안개, 노출처럼 지금 연 씬의 모습을 정하는 값이고, 씬과 함께 저장됩니다.
+- Project Settings: 렌더링, 입력, 물리처럼 모든 씬이 함께 쓰는 값이고, `config` 폴더의 파일에 저장됩니다.
 - AI Chat: AI에게 일을 시킵니다.
 - Content Browser: 프리팹을 3D 화면으로 끌어다 놓습니다.
 - Output Log: 엔진과 게임의 로그입니다.

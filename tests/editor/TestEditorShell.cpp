@@ -174,6 +174,7 @@ TEST_CASE("plana::editor shell lays out the menu bar and one page per region", "
     CHECK_FALSE(Test.Session.FindShellNode("page_content_browser").has_value());
     CHECK_FALSE(Test.Session.FindShellNode("page_profiler").has_value());
     CHECK_FALSE(Test.Session.FindShellNode("page_world_settings").has_value());
+    CHECK_FALSE(Test.Session.FindShellNode("page_project_settings").has_value());
     CHECK_FALSE(Test.Session.FindShellNode("menu_file_popup").has_value());
     // The status bar spans the bottom edge under the regions.
     const ui::UiNodeRect Status = Test.Node("status_bar");
@@ -887,6 +888,44 @@ TEST_CASE("plana::editor World Settings opens a group of fields with its row", "
     Test.Click(OnEnabled);
     REQUIRE(Test.Engine.StepFrames(1) == 1);
     CHECK(MotionBlurEnabled() != Start);
+}
+
+TEST_CASE("plana::editor Project Settings lists the tunings, World Settings does not", "[editor][shell]") {
+    ShellTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    const auto& Tuning = Test.Engine.GetWorld().GetTuning<render_extract::RenderTuningParams>();
+    const bool Start = Tuning.AutoExposureEnabled;
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.Click(ShellTestEditor::Center(Test.Node("tab_project_settings")));
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    // Every tab fits the column's width at the smallest window the Editor is tested in.
+    const ui::UiNodeRect Tabs = Test.Node("details_tab_row");
+    const ui::UiNodeRect LastTab = Test.Node("tab_project_settings");
+    CHECK(LastTab.MinPixels.x + LastTab.SizePixels.x <= Tabs.MinPixels.x + Tabs.SizePixels.x);
+    render::ImageRgba8 Image{};
+    REQUIRE(Test.Engine.RenderAndCaptureOffscreen(Image, true));
+    test::SaveTestImage("editor_project_settings", Image);
+
+    // The search leaves the render section's header, then the field. Rows are 24 px tall, and the check box starts
+    // right after the label (44% of the row).
+    Test.Click(ShellTestEditor::Center(Test.Node("details_search")));
+    Test.Engine.GetPlatform().InjectTextInput("AutoExposureEnabled");
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    const auto ClickField = [&Test](std::string_view Rows) {
+        const ui::UiNodeRect List = Test.Node(Rows);
+        Test.Click(List.MinPixels + core::Vec2{(List.SizePixels.x * 0.44f) + 12.0f, 24.0f + 12.0f});
+        REQUIRE(Test.Engine.StepFrames(1) == 1);
+    };
+    ClickField("project_settings_rows");
+    CHECK(Tuning.AutoExposureEnabled != Start);
+
+    Test.Click(ShellTestEditor::Center(Test.Node("tab_world_settings")));
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    ClickField("world_settings_rows");
+    CHECK(Tuning.AutoExposureEnabled != Start);
 }
 
 TEST_CASE("plana::editor Profiler graph bars pick a frame to break down", "[editor][shell]") {
