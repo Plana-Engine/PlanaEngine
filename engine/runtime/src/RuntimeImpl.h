@@ -95,7 +95,8 @@ struct Runtime::Impl {
     std::map<std::string, std::string> ReloadFailures;
     asset::AssetManager Assets;
     world::World ActiveWorld;
-    platform::InputActionMap InputActions;
+    u32 LocalPlayers = 1;
+    std::array<platform::InputActionMap, gameplay::MaxPlayerSlots> InputActions;
     physics::PhysicsWorld Physics;
     gameplay::GamePhysics GamePhysicsService{Physics};
     anim::AnimationEngine Animation;
@@ -158,7 +159,7 @@ struct Runtime::Impl {
     };
 
     core::Vec2 AccumulatedLookDelta{0.0f, 0.0f};
-    gameplay::PlayerInputs SubmittedPlayerInputs;
+    std::array<std::optional<platform::ResolvedInputActions>, gameplay::MaxPlayerSlots> SubmittedPlayerInputs;
     bool PlayerInputSubmitted = false;
     InputLatch Latch;
     platform::InputDeviceKind LastInputDevice = platform::InputDeviceKind::KeyboardMouse;
@@ -198,6 +199,7 @@ struct Runtime::Impl {
     ai::BehaviorService Behaviors;
     PendingSceneLoad SceneLoad;
     PendingSaveGame SaveGame;
+    bool GameQuitPending = false;
     world::GraphicsQuality SettingsFileQuality = world::GraphicsQuality::High;
     PendingUiScreens UiScreenChanges;
 
@@ -209,6 +211,7 @@ struct Runtime::Impl {
         u64 Tick = 0;
         f64 SimTimeSec = 0.0;
         u64 SimTicksExecuted = 0;
+        u32 LocalPlayers = 1;
         usize RepeatedChanges = 0;
         world::World::Snapshot World;
         physics::PhysicsSnapshot Physics;

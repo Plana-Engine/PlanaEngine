@@ -138,6 +138,14 @@ TEST_CASE("Options parse into LaunchOptions and resolve their defaults", "[launc
         const ParseOutcome Editor = Parse({"--editor"});
         REQUIRE(Editor.Ok);
         CHECK(Editor.Options.LaunchEditor);
+        CHECK(
+            plana::launch::BuildRuntimeConfig(Editor.Options, nullptr).GameQuit ==
+            plana::runtime::GameQuitMode::StopPlay
+        );
+        CHECK(
+            plana::launch::BuildRuntimeConfig(Parse({"--window"}).Options, nullptr).GameQuit ==
+            plana::runtime::GameQuitMode::EndProgram
+        );
         CHECK(Editor.Options.Mode == plana::runtime::RuntimeMode::Window);
         CHECK_FALSE(Editor.Options.Maximized);
         CHECK(Parse({"--window", "--maximized"}).Options.Maximized);

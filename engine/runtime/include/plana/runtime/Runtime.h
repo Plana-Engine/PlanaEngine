@@ -57,6 +57,7 @@ class PhysicsWorld;
 
 namespace plana::gameplay {
 class IGameModule;
+struct PlayerInputs;
 struct SaveGameContents;
 struct UiActionRequest;
 }  // namespace plana::gameplay
@@ -114,6 +115,11 @@ struct ParticleEffectState {
 
 inline constexpr u64 DefaultRandomSeed = 0x504C414E415F4D30ULL;
 
+enum class GameQuitMode : u8 {
+    EndProgram,
+    StopPlay,
+};
+
 struct RuntimeConfig {
     std::string InstanceName = "plana-0";
     std::string UiLanguage;
@@ -152,6 +158,7 @@ struct RuntimeConfig {
     bool AllowPhysicalPaths = true;
     bool EnableHotReload = true;
     InputRecordingMode InputRecording = InputRecordingMode::InputAndKeyframes;
+    GameQuitMode GameQuit = GameQuitMode::EndProgram;
     std::optional<u32> HotReloadPollIntervalMs;
     std::optional<bool> EnableShaderHotReload{};
     std::optional<bool> EnableAssetRecook{};
@@ -534,7 +541,7 @@ private:
         u32 TickOffset,
         StageTimes& Stages
     );
-    [[nodiscard]] platform::ResolvedInputActions ResolveTickInput(
+    [[nodiscard]] gameplay::PlayerInputs ResolveTickInput(
         platform::InputFrame& Input,
         const FrameClock& Clock,
         const TickPace& Pace,
@@ -546,7 +553,11 @@ private:
         const FrameClock& Clock,
         const TickPace& Pace,
         const TickTime& Time,
-        platform::ResolvedInputActions&& TickInput
+        gameplay::PlayerInputs&& TickInputs
+    );
+    [[nodiscard]] gameplay::PlayerInputs EvaluatePlayerInputs(
+        const platform::InputFrame& Input,
+        core::Vec2 RigLookDelta
     );
     [[nodiscard]] bool RunFixedTickStages(StageTimes& Stages);
     [[nodiscard]] bool RunSystemStage(world::SystemStage Stage, world::SystemContext& Context);
@@ -560,6 +571,8 @@ private:
     [[nodiscard]] core::Result<void> LoadSaveSlot(core::StringId Slot);
     void ApplyPendingSceneLoad();
     void ApplyPendingUiScreens();
+    void ApplyPendingGameQuit();
+    void SetLocalPlayers(u32 Count);
     [[nodiscard]] core::Result<void> RestoreUiScreens(const std::vector<std::string>& Paths);
     void ResetRuntimeSession();
     [[nodiscard]] core::Result<core::Json> ReadAndWatchUiScreenFile(std::string_view Path);
@@ -612,12 +625,12 @@ private:
     // Gives warnings about what could not be put back.
     [[nodiscard]] core::Result<core::Json> RestoreRecordedStart(const PlayRecording& Recording);
     [[nodiscard]] bool HasRewindTimeline() const noexcept;
-    void RecordTickInput(const platform::ResolvedInputActions& Actions, f64 SimDeltaSec);
+    void RecordTickInput(const gameplay::PlayerInputs& Inputs, f64 SimDeltaSec);
     void RecordRepeatedChange(RepeatedChange Change);
     [[nodiscard]] u32 GetReplayTicksThisFrame(u32 SteppedTicks) const noexcept;
     [[nodiscard]] bool IsReplayCatchingUp() const noexcept;
     void RepeatChange(const RepeatedChange& Change);
-    void ReadReplayTick(platform::ResolvedInputActions& InOutActions, f64& OutSimDeltaSec);
+    void ReadReplayTick(gameplay::PlayerInputs& InOutInputs, f64& OutSimDeltaSec);
     void FinishReplayIfDone();
     void CaptureKeyframeIfDue();
     [[nodiscard]] core::Result<void> RestoreKeyframe(usize Index);
