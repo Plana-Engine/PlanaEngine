@@ -237,7 +237,7 @@ TEST_CASE("Wet ground darkens before it shines, and standing water mirrors the s
         REQUIRE(Engine.StepFrames(4) == 4ULL);
         render::ImageRgba8 Image{};
         REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
-        (void)test::SaveTestImage(std::format("wet_ground_{:.2f}", WetnessRatio), Image);
+        test::SaveTestImage(std::format("wet_ground_{:.2f}", WetnessRatio), Image);
         const auto Green = [&Image](u32 X, u32 Y) {
             return static_cast<i32>(Image.Pixels[(static_cast<usize>(Y) * Image.Width + X) * 4u + 1u]);
         };
