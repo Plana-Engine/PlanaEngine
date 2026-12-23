@@ -139,7 +139,6 @@ void Renderer::ImplState::PrepareReflectionProbes(
     const std::vector<u32> SlotOfOrder = AssignReflectionProbeSlots(SceneProbes, Order, Probes.SlotEntityIds);
     const bool CaptureAllowed = Probes.QuietFrames >= ProbeQuietFramesBeforeCapture ||
         Probes.FramesSinceCapture >= ProbeMaxFramesBetweenCaptures;
-    const f32 InverseIblIntensity = 1.0f / std::max(ActiveScene.Environment.IblIntensity, 1.0e-4f);
     for (usize OrderIndex = 0; OrderIndex < Order.size(); ++OrderIndex) {
         const RenderReflectionProbe& Probe = SceneProbes[Order[OrderIndex]];
         const u32 SlotIndex = SlotOfOrder[OrderIndex];
@@ -160,7 +159,7 @@ void Renderer::ImplState::PrepareReflectionProbes(
         Probes.CpuProbes.push_back(
             GpuReflectionProbe{
                 .CenterAndBlendDistance = core::Vec4{Center, std::max(Probe.BlendDistanceM, 0.01f)},
-                .HalfExtentsAndIntensity = core::Vec4{Probe.HalfExtentsM, InverseIblIntensity},
+                .HalfExtents = core::Vec4{Probe.HalfExtentsM, 0.0f},
                 .PrefilteredCubeBindless = Slot.Prefiltered.GetIndexForGpuTable(),
                 .IrradianceCubeBindless = Slot.Irradiance.GetIndexForGpuTable(),
             }
