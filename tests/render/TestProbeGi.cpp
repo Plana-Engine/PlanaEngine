@@ -3,6 +3,7 @@
 #include <cmath>
 #include <set>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "TestConsoleSilence.h"
@@ -439,6 +440,39 @@ TEST_CASE("Probe GI gives the same light with fewer or more rays per probe", "[r
     CHECK(Validation.ErrorCount == 0u);
     CHECK(Validation.WarningCount == 0u);
     TargetRenderer.Shutdown();
+}
+
+TEST_CASE("Probe GI follows the exposure of the camera at once", "[render][gi]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    MaterialRooms Rooms;
+    if (!Rooms.Initialize()) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping probe GI exposure test");
+    }
+    if (!Rooms.SupportsRayQuery()) {
+        Rooms.TargetRenderer.Shutdown();
+        SKIP("The device has no ray queries, so probe GI is off");
+    }
+    const auto CeilingLumaAt = [&](f32 Ev100, u32 Frames) {
+        // The light a scene holds is already multiplied by the camera's exposure.
+        render::RenderScene Scene = MakeTwoRooms(0.0, true);
+        Scene.PostProcess.CameraExposureEv100 = Ev100;
+        Scene.LocalLights[0].Intensity *= std::exp2(-Ev100);
+        Rooms.TargetRenderer.SetRenderScene(std::move(Scene));
+        for (u32 Frame = 0; Frame < Frames; ++Frame) {
+            REQUIRE(Rooms.TargetRenderer.RenderFrame(true));
+        }
+        render::ImageRgba8 Image{};
+        REQUIRE(Rooms.TargetRenderer.ReadLastFrameImage(Image));
+        return plana::test::MeanLuma(Image, 0, 0, 320, 240);
+    };
+    const double Dark = CeilingLumaAt(4.0f, 180u);
+    const double FirstBright = CeilingLumaAt(0.0f, 1u);
+    const double SettledBright = CeilingLumaAt(0.0f, 90u);
+    INFO("ceiling luma before=" << Dark << ", in the first bright frame=" << FirstBright);
+    INFO("settled=" << SettledBright);
+    CHECK(SettledBright > Dark + 0.05);
+    CHECK(std::abs(FirstBright - SettledBright) < SettledBright * 0.05);
+    Rooms.ShutdownCleanly();
 }
 
 TEST_CASE("A GI volume that needs too many probes is named in one warning", "[render][gi]") {

@@ -157,6 +157,7 @@ void Renderer::ImplState::PrepareReflectionProbes(
     const std::vector<u32> Order = OrderReflectionProbes(SceneProbes);
     const std::vector<u32> SlotOfOrder = AssignReflectionProbeSlots(SceneProbes, Order, Probes.SlotEntityIds);
     CaptureMostOutdatedProbe(Camera, RingSlot, Order, SlotOfOrder, Globals);
+    const f32 Ev100 = ActiveScene.PostProcess.CameraExposureEv100;
     for (usize OrderIndex = 0; OrderIndex < Order.size(); ++OrderIndex) {
         const RenderReflectionProbe& Probe = SceneProbes[Order[OrderIndex]];
         const ReflectionProbeSlot& Slot = Probes.Slots[SlotOfOrder[OrderIndex]];
@@ -167,7 +168,7 @@ void Renderer::ImplState::PrepareReflectionProbes(
         Probes.CpuProbes.push_back(
             GpuReflectionProbe{
                 .CenterAndBlendDistance = core::Vec4{Center, std::max(Probe.BlendDistanceM, 0.01f)},
-                .HalfExtents = core::Vec4{Probe.HalfExtentsM, 0.0f},
+                .HalfExtents = core::Vec4{Probe.HalfExtentsM, std::exp2(Slot.CapturedEv100 - Ev100)},
                 .PrefilteredCubeBindless = Slot.Prefiltered.GetIndexForGpuTable(),
                 .IrradianceCubeBindless = Slot.Irradiance.GetIndexForGpuTable(),
             }
@@ -227,6 +228,7 @@ void Renderer::ImplState::CaptureMostOutdatedProbe(
     Slot.CapturedKey = ComputeReflectionProbeCaptureKey(*Chosen, Probes.ContentRevision);
     Slot.CapturedEntityId = Chosen->EntityId;
     Slot.CapturedAt = Probes.CapturesDone;
+    Slot.CapturedEv100 = ActiveScene.PostProcess.CameraExposureEv100;
 }
 
 void Renderer::ImplState::PlanReflectionProbeCapture(

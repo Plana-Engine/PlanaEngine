@@ -192,6 +192,7 @@ void Renderer::ImplState::AddProbeGiPasses(FrameState& F) {
     Shared.HistoryWeight = ActiveScene.PostProcess.Gi.HistoryWeight;
     Shared.FastHistoryWeight = ActiveScene.PostProcess.Advanced.GiFastHistoryWeight;
     Shared.RaysPerProbe = ProbeGi.RaysPerProbe;
+    Shared.Exposure = std::exp2(-ActiveScene.PostProcess.CameraExposureEv100);
     const u32 ProbeCount = ProbeGi.Update.ProbeCount;
 
     if (ProbeGi.ResetProbes) {
@@ -217,6 +218,34 @@ void Renderer::ImplState::AddProbeGiPasses(FrameState& F) {
                 [](rhi::CommandList&) {}
             );
         }
+    }
+    const auto AddAtlasPass = [&](const char* Name,
+                                  GraphBuffer& Source,
+                                  ProbeGiAtlas& Target,
+                                  rhi::GraphicsPipelineHandle Pipeline,
+                                  u32 TexelsPerProbe) {
+        const u32 TileSize = TexelsPerProbe + 2u;
+        const u32 Width = interop::GiAtlasProbesPerRow * TileSize;
+        const u32 Height = Target.Rows * TileSize;
+        AddFullscreenPass(Name, Pipeline, Width, Height, [&](RenderGraph::PassBuilder& Builder) {
+            Builder.ReadBuffer(Source);
+            Builder.WriteClearedColor(Target.Texture, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
+            return Shared;
+        });
+    };
+    const auto AddIrradianceAtlasPass = [&] {
+        AddAtlasPass(
+            "GiIrradianceAtlasPass",
+            ProbeGi.Irradiance,
+            ProbeGi.IrradianceAtlas,
+            Pipelines.GiIrradianceAtlasPipeline,
+            interop::GiIrradianceTexels
+        );
+    };
+    // The rays read the light of earlier bounces from the atlas.
+    if (ProbeGi.AtlasExposure != Shared.Exposure) {
+        AddIrradianceAtlasPass();
+        ProbeGi.AtlasExposure = Shared.Exposure;
     }
     Graph.AddPass(
         "GiTracePass",
@@ -267,27 +296,7 @@ void Renderer::ImplState::AddProbeGiPasses(FrameState& F) {
             return Push;
         }
     );
-    const auto AddAtlasPass = [&](const char* Name,
-                                  GraphBuffer& Source,
-                                  ProbeGiAtlas& Target,
-                                  rhi::GraphicsPipelineHandle Pipeline,
-                                  u32 TexelsPerProbe) {
-        const u32 TileSize = TexelsPerProbe + 2u;
-        const u32 Width = interop::GiAtlasProbesPerRow * TileSize;
-        const u32 Height = Target.Rows * TileSize;
-        AddFullscreenPass(Name, Pipeline, Width, Height, [&](RenderGraph::PassBuilder& Builder) {
-            Builder.ReadBuffer(Source);
-            Builder.WriteClearedColor(Target.Texture, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
-            return Shared;
-        });
-    };
-    AddAtlasPass(
-        "GiIrradianceAtlasPass",
-        ProbeGi.Irradiance,
-        ProbeGi.IrradianceAtlas,
-        Pipelines.GiIrradianceAtlasPipeline,
-        interop::GiIrradianceTexels
-    );
+    AddIrradianceAtlasPass();
     AddAtlasPass(
         "GiDistanceAtlasPass",
         ProbeGi.Distance,

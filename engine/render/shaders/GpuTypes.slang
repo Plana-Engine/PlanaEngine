@@ -239,11 +239,14 @@ struct GiPushConstants {
     f32 HistoryWeight = 0.95f;
     f32 FastHistoryWeight = 0.8f;
     Vec4 RayRotation = {0.0f, 0.0f, 0.0f, 1.0f};
+    // Rays and the atlas hold light times this. The irradiance buffer holds it without, so it stays right when the
+    // camera's exposure changes.
+    f32 Exposure = 1.0f;
 };
 
 struct GpuReflectionProbe {
     Vec4 CenterAndBlendDistance = {0.0f, 0.0f, 0.0f, 1.0f};
-    Vec4 HalfExtents = {1.0f, 1.0f, 1.0f, 0.0f};
+    Vec4 HalfExtents = {1.0f, 1.0f, 1.0f, 1.0f}; // w: today's exposure over the one it was captured with
     u32 PrefilteredCubeBindless = InvalidBindlessIndex;
     u32 IrradianceCubeBindless = InvalidBindlessIndex;
     u32 Reserved0 = 0;

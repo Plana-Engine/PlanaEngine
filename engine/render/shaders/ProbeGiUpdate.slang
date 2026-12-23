@@ -69,7 +69,7 @@ void BlendIrradianceMain(uint3 GroupId : SV_GroupID, uint3 LocalId : SV_GroupThr
         Sum += Ray.rgb * Weight;
         WeightSum += Weight;
     }
-    float3 New = WeightSum > 0.0 ? Sum / WeightSum : float3(0.0, 0.0, 0.0);
+    float3 New = WeightSum > 0.0 ? Sum / (WeightSum * Push.Exposure) : float3(0.0, 0.0, 0.0);
 
     GpuSceneGlobals Globals = LoadGlobals();
     uint Probe = GiTracedProbe(Push, Slot);

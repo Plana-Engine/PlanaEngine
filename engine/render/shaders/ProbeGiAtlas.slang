@@ -29,7 +29,7 @@ uint AtlasSourceIndex(uint2 Pixel, uint TexelCount) {
 float4 IrradianceMain(float4 Position : SV_Position) : SV_Target0 {
     const GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
     const uint Index = AtlasSourceIndex(uint2(Position.xy), GiIrradianceTexels);
-    return GiFloat4Buffers[NonUniformResourceIndex(Globals.GiIrradianceBindless)][Index];
+    return GiFloat4Buffers[NonUniformResourceIndex(Globals.GiIrradianceBindless)][Index] * Push.Exposure;
 }
 
 [shader("fragment")]

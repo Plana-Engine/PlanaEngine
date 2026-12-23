@@ -74,6 +74,7 @@ struct ReflectionProbeSlot {
     u64 CapturedEntityId = 0;
     // The number of its last capture, counted over all slots.
     u32 CapturedAt = 0;
+    f32 CapturedEv100 = 0.0f;
 };
 
 struct ReflectionProbeCapturePlan {
@@ -385,6 +386,7 @@ struct ProbeGiState {
     std::vector<GpuGiVolume> CpuVolumes;
     std::vector<GiVolumeKey> LayoutKeys;
     std::vector<GiVolumeKey> UnlitVolumes;
+    f32 AtlasExposure = 1.0f;
     bool ResetProbes = false;
     u32 TotalProbes = 0;
     GiProbeUpdateRange Update{};

@@ -313,6 +313,49 @@ TEST_CASE("Every reflection probe is captured while the sun keeps turning", "[re
     TargetRenderer.Shutdown();
 }
 
+TEST_CASE("A captured reflection probe follows the exposure of the camera at once", "[render][probes]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    render::Renderer TargetRenderer;
+    render::RendererConfig Config{};
+    Config.Width = 160;
+    Config.Height = 120;
+    Config.EnableValidation = true;
+    Config.EnableSwapchain = false;
+    Config.EnableReadback = true;
+    if (!TargetRenderer.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping reflection probe test");
+    }
+    // The light a scene holds is already multiplied by the camera's exposure.
+    const auto RenderAt = [&](u64 ProbeId, f32 Ev100, u32 Frames) {
+        render::RenderScene Scene = MakeClosedRoom(false);
+        Scene.ReflectionProbes.push_back(MakeProbe(ProbeId, core::Vec3{4.0f, 2.0f, 4.0f}));
+        Scene.Environment.IblIntensity = 0.0f;
+        Scene.PostProcess.CameraExposureEv100 = Ev100;
+        render::RenderLocalLight Lamp{};
+        Lamp.WorldPosition = core::WorldPosition64{0.0, 2.5, 0.0};
+        Lamp.Intensity = 40.0f * std::exp2(-Ev100);
+        Lamp.RangeM = 10.0f;
+        Scene.LocalLights.push_back(Lamp);
+        TargetRenderer.SetRenderScene(std::move(Scene));
+        for (u32 Frame = 0; Frame < Frames; ++Frame) {
+            REQUIRE(TargetRenderer.RenderFrame(true));
+        }
+        REQUIRE(TargetRenderer.GetLastFrameStats().ReflectionProbes == 1u);
+        render::ImageRgba8 Image{};
+        REQUIRE(TargetRenderer.ReadLastFrameImage(Image));
+        return MeanLuminance(Image);
+    };
+    const f64 BeforeChange = RenderAt(42u, 0.0f, 10u);
+    const f64 AfterChange = RenderAt(42u, 3.0f, 1u);
+    const f64 CapturedAtNewExposure = RenderAt(43u, 3.0f, 10u);
+    INFO("captured before the change " << AfterChange << ", captured after it " << CapturedAtNewExposure);
+    CHECK(BeforeChange > AfterChange);
+    CHECK(CapturedAtNewExposure > 2.0);
+    CHECK(std::abs(AfterChange - CapturedAtNewExposure) < CapturedAtNewExposure * 0.02);
+    TargetRenderer.Shutdown();
+}
+
 TEST_CASE("A reflection probe shows the light that probe GI brings into the room", "[render][probes][gi]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 

@@ -52,7 +52,7 @@ float3 SampleBlendedIrradiance(GpuSceneGlobals Globals, ProbeBlend Blend, float3
             float3 Irradiance = BindlessCubemaps[NonUniformResourceIndex(Probe.IrradianceCubeBindless)]
                                     .SampleLevel(Direction, 0.0)
                                     .rgb;
-            Result += Irradiance * Blend.ProbeWeights[Slot];
+            Result += Irradiance * Probe.HalfExtents.w * Blend.ProbeWeights[Slot];
         }
     }
     return Result;
@@ -86,7 +86,7 @@ float3 SampleBlendedSpecular(GpuSceneGlobals Globals, ProbeBlend Blend, float3 P
             float3 Radiance = BindlessCubemaps[NonUniformResourceIndex(Probe.PrefilteredCubeBindless)]
                                   .SampleLevel(Direction, Lod)
                                   .rgb;
-            Result += Radiance * Blend.ProbeWeights[Slot];
+            Result += Radiance * Probe.HalfExtents.w * Blend.ProbeWeights[Slot];
         }
     }
     return Result;
