@@ -162,4 +162,83 @@ public struct CustomSurface : ISurfaceMaterial {
     CHECK(Validation.ErrorCount == 0u);
     Engine.Shutdown();
 }
+
+TEST_CASE("Occlusion culling keeps what shows through a custom shader's holes", "[render][shader][cooker][occlusion]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    plana::test::ScopedTemporaryDirectory Temporary("custom_mask_shader");
+    const std::filesystem::path GameContentRoot = Temporary.Path / "content";
+    const std::filesystem::path MaterialFile = GameContentRoot / "materials" / "hole.material.json";
+    WriteTextFile(
+        GameContentRoot / "shaders" / "HoleSurface.slang",
+        R"(import SurfaceMaterial;
+
+public struct CustomSurface : ISurfaceMaterial {
+    public __init() {}
+
+    public SurfaceEvaluationOutput EvaluateSurface(SurfaceEvaluationInput Input) {
+        SurfaceEvaluationOutput Out = DefaultSurfaceMaterial().EvaluateSurface(Input);
+        Out.BaseColor.a = 0.0;
+        return Out;
+    }
+};
+)"
+    );
+    WriteTextFile(
+        MaterialFile,
+        R"({
+            "schema_version": 1,
+            "base_color": [0.9, 0.05, 0.05, 1.0],
+            "alpha_mode": "Mask",
+            "custom_shader": "game://shaders/HoleSurface.slang"
+        })"
+    );
+    REQUIRE(
+        cooker::CookMaterialFile(
+            platform::PathToUtf8(MaterialFile),
+            platform::PathToUtf8(GameContentRoot / "cooked"),
+            cooker::MaterialCookOptions{.LogicalKey = "game://materials/hole"}
+        )
+    );
+
+    runtime::RuntimeConfig Config =
+        plana::test::MakeGpuSceneConfig("plana-custom-mask", "engine://scenes/default_sandbox.scene.json", 160, 120);
+    Config.GameContentRootDirectory = platform::PathToUtf8(GameContentRoot);
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping custom mask shader test");
+    }
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
+    plana::test::TurnOffAntiAliasingForGolden(Engine);
+
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Box = World.FindEntityByName("CenterBox");
+    const world::EntityId Camera = World.FindEntityByName("MainCamera");
+    REQUIRE(Box.IsValid());
+    REQUIRE(Camera.IsValid());
+    auto BoxTransform = World.Get<world::TransformComponent>(Box);
+    BoxTransform.Position = core::WorldPosition64{0.0, 1.0, 0.0};
+    BoxTransform.Scale = core::Vec3{2.0f, 2.0f, 2.0f};
+    World.Set(Box, BoxTransform);
+    auto CameraTransform = World.Get<world::TransformComponent>(Camera);
+    CameraTransform.Position = core::WorldPosition64{0.0, 1.0, 4.0};
+    CameraTransform.Rotation = core::QuatFromPitchYawRollDeg(core::Vec3{0.0f, 0.0f, 0.0f});
+    World.Set(Camera, CameraTransform);
+    World.Get<world::MaterialOverrideComponent>(Box).MaterialAssetPath = core::MaterialPath("game://materials/hole");
+
+    const auto CaptureWithCulling = [&](bool OcclusionCulling) {
+        REQUIRE(Engine.PatchTuning("render", core::Json{{"occlusion_culling_enabled", OcclusionCulling}}));
+        REQUIRE(Engine.StepFrames(4) == 4ULL);
+        render::ImageRgba8 Image{};
+        REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
+        return Image;
+    };
+    const render::ImageRgba8 WithoutCulling = CaptureWithCulling(false);
+    const render::ImageRgba8 WithCulling = CaptureWithCulling(true);
+    plana::test::SaveTestImage("custom_mask_occlusion", WithCulling);
+    CHECK(plana::test::MeanAbsoluteDifference(WithoutCulling, WithCulling) < 0.004);
+
+    CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
+    Engine.Shutdown();
+}
 #endif

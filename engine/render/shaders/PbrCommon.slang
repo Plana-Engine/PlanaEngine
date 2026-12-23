@@ -73,6 +73,8 @@ public static const uint InstanceLodLevelShift = 15u;
 public static const uint InstanceLodLevelMask = 3u;
 public static const uint InstanceFlagCustomShader = 131072u;
 public static const uint InstanceFlagToon = 262144u;
+// The CPU draws these one by one, so the GPU culling leaves them out of every view a camera sees.
+public static const uint InstanceFlagsDrawnOneByOne = InstanceFlagAlphaBlend | InstanceFlagCustomShader;
 
 public static const uint MaterialFlagAlphaMask = 1u;
 public static const uint MaterialFlagDoubleSided = 2u;
