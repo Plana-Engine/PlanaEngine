@@ -299,6 +299,7 @@ const std::vector<core::StringId>& ShellActions() {
         "editor.field_header"_id,
         "editor.field_text"_id,
         "editor.field_bool"_id,
+        "editor.field_set"_id,
         "editor.field_slider"_id,
         "editor.field_x"_id,
         "editor.field_y"_id,

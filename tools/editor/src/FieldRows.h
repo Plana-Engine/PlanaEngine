@@ -35,6 +35,9 @@ struct EditorFieldItem {
     std::string Z;
     std::string W;
     bool Checked = false;
+    // An optional field's row has a tick that sets the field or leaves it unset.
+    bool IsOptional = false;
+    bool IsSet = false;
     f32 Fraction = 0.0f;
     // The name of the drawing that shows a color or keys; a click on it opens the value editor.
     std::string Drawing;
@@ -133,6 +136,8 @@ struct FieldRowSource {
     // The value's place in the owner's JSON, outermost key first; a list element is its index.
     std::vector<std::string> Path;
     core::Json Current;
+    // The field is optional and unset: Current is the value it starts from, and only the row's tick sets it.
+    bool Unset = false;
     FieldButton Button = FieldButton::Save;
     std::optional<ParticleValuePlace> Particle;
 

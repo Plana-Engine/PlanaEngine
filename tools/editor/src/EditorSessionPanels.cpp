@@ -740,6 +740,9 @@ void EditorSession::ImplState::RunFieldRowAction(const ui::UiRequestedAction& Ac
         return;
     }
     if (Action.Action == "editor.field_open"_id) {
+        if (Row->Unset) {
+            return;
+        }
         OpenValue.Toggle(*Row);
         RevealOpenValue = true;
         return;
@@ -754,7 +757,8 @@ void EditorSession::ImplState::RunFieldRowAction(const ui::UiRequestedAction& Ac
         return;
     }
     std::optional<core::Json> Value = Particles.ReadEdit(*Row, Action);
-    if (!Value.has_value() || *Value == ParticlePanel::ReadShown(*Row)) {
+    const bool Sets = Action.Action == "editor.field_set"_id;
+    if (!Value.has_value() || (!Sets && *Value == ParticlePanel::ReadShown(*Row))) {
         return;
     }
     if (Action.Action == "editor.field_slider"_id) {
