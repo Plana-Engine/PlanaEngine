@@ -171,7 +171,7 @@ TEST_CASE("A system reaches the runtime component while it walks the game compon
     const LensWorld View(World, render_extract::RenderExtractWrite);
     u32 Reached = 0;
     View.Each<world::DepthOfFieldComponent>([&](world::EntityId Entity, const world::DepthOfFieldComponent&) {
-        if (View.GetOrAddRuntime<world::DepthOfFieldRuntimeComponent>(Entity) != nullptr) {
+        if (View.TryGetOrAddRuntime<world::DepthOfFieldRuntimeComponent>(Entity) != nullptr) {
             ++Reached;
         }
     });
