@@ -404,6 +404,52 @@ TEST_CASE("prefab_create saves a selection as a prefab, turns it into an instanc
     Engine.Shutdown();
 }
 
+TEST_CASE(
+    "A redone prefab_create saves the instance, not the prefab's own parts, into the scene file",
+    "[agent][undo]"
+) {
+    using namespace plana;
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory GameRoot("plana_agent_prefab_redo");
+    std::filesystem::create_directories(GameRoot.Path / "scenes");
+    constexpr const char* ScenePath = "game://scenes/tower.scene.json";
+    constexpr const char* TowerUuid = "018f3a10-0000-4000-8000-0000000000e1";
+    std::ofstream(GameRoot.Path / "scenes" / "tower.scene.json") << R"({
+        "schema_version": 5, "scene_name": "tower", "entities": [
+            {"uuid": "018f3a10-0000-4000-8000-0000000000e1", "name": "Tower", "components": {"Transform": {}}},
+            {"uuid": "018f3a10-0000-4000-8000-0000000000e2", "name": "Flag", "components": {
+                "Transform": {}, "ChildOf": {"parent": "018f3a10-0000-4000-8000-0000000000e1"}}}]})";
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-agent-prefab-redo");
+    Config.GameContentRootDirectory = GameRoot.Path.string();
+    Config.EnableHotReload = false;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(Engine.LoadScene(ScenePath));
+    agent::EditorCommandRegistry Commands(Engine);
+    const auto Run = [&](std::string_view Name, const plana::core::Json& Params) {
+        const plana::core::Result<plana::core::Json> Done =
+            Commands.Invoke(Name, Params, agent::EditSource::Agent("test"));
+        INFO(Name << ": " << (Done ? "" : Done.error().Message));
+        REQUIRE(Done.has_value());
+    };
+
+    Run("prefab_create", {{"uuid", TowerUuid}, {"path", "game://prefabs/tower.prefab.json"}});
+    Run("edit_undo", plana::core::Json::MakeObject());
+    Run("scene_save", {{"path", ScenePath}});
+    Run("edit_redo", plana::core::Json::MakeObject());
+    Run("scene_save", {{"path", ScenePath}});
+
+    REQUIRE(Engine.LoadScene(ScenePath));
+    const world::World& WorldRef = Engine.GetWorld();
+    const world::EntityId Tower = WorldRef.FindEntityByUuid(test::ValueOf(plana::core::Uuid::Parse(TowerUuid)));
+    REQUIRE(Tower.IsValid());
+    CHECK(WorldRef.TryGet<world::PrefabComponent>(Tower) != nullptr);
+    CHECK(world::ListPrefabInstanceMembers(WorldRef, Tower).size() == 1u);
+    const plana::core::Uuid Flag = test::ValueOf(plana::core::Uuid::Parse("018f3a10-0000-4000-8000-0000000000e2"));
+    CHECK_FALSE(WorldRef.FindEntityByUuid(Flag).IsValid());
+    Engine.Shutdown();
+}
+
 TEST_CASE("scene_save writes edits made inside a prefab instance into the prefab, for every instance", "[agent]") {
     using namespace plana;
     const test::ScopedConsoleSilence ConsoleSilence;

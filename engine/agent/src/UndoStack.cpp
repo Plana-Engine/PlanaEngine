@@ -68,6 +68,20 @@ void KeepFirstValueOfChanged(core::Json& FieldsBefore, const core::Json& Before,
     return Value != nullptr ? core::ToCompactJsonText(*Value) : "-";
 }
 
+// What belongs to a prefab instance, and so not to the scene file, is known only from the loaded prefabs.
+void ReadPrefabsAgain(world::World& TargetWorld, UndoResult& Result) {
+    TargetWorld.GetPrefabs().Clear();
+    for (const world::EntityId Entity : TargetWorld.GetAliveEntitiesSorted()) {
+        const auto* const Prefab = std::as_const(TargetWorld).TryGet<world::PrefabComponent>(Entity);
+        if (Prefab == nullptr) {
+            continue;
+        }
+        if (const auto Loaded = TargetWorld.GetPrefabs().GetOrLoad(TargetWorld, Prefab->Path); !Loaded) {
+            Result.Problems.push_back(std::format("Prefab '{}': {}", Prefab->Path.GetPath(), Loaded.error().Message));
+        }
+    }
+}
+
 core::Result<void> RestoreFile(const std::string& Path, const std::optional<std::vector<u8>>& Before) {
     const std::filesystem::path Physical = platform::Utf8ToPath(Path);
     if (Before.has_value()) {
@@ -510,7 +524,6 @@ void UndoStep::RestoreEntities(runtime::Runtime& TargetRuntime, UndoResult& Resu
         RestoreEntity(TargetRuntime, Before, Result);
     }
     TargetWorld.SyncTransforms();
-    RecordRestoredAsSceneEdits(TargetRuntime);
 }
 
 // Runs before the first despawn, which takes the children along.
@@ -585,11 +598,26 @@ core::Result<void> UndoStep::RevertParticleEffect(
     return {};
 }
 
+void UndoStep::RestorePrefabFiles(UndoResult& Result) const {
+    for (const auto& [Path, Before] : PrefabFilesBefore) {
+        if (const core::Result<void> Restored = RestoreFile(Path, Before); Restored) {
+            ++Result.PrefabFilesRestored;
+        } else {
+            Result.Problems.push_back(
+                std::format("Prefab file '{}' could not be put back: {}", Path, Restored.error().Message)
+            );
+        }
+    }
+}
+
 UndoStep UndoStep::Restore(runtime::Runtime& TargetRuntime, UndoResult& Result) const {
     UndoStep Inverse = MakeInverse(TargetRuntime);
-    if (!Entities.empty()) {
-        RestoreEntities(TargetRuntime, Result);
+    RestorePrefabFiles(Result);
+    RestoreEntities(TargetRuntime, Result);
+    if (!PrefabFilesBefore.empty()) {
+        ReadPrefabsAgain(TargetRuntime.GetWorld(), Result);
     }
+    RecordRestoredAsSceneEdits(TargetRuntime);
     for (const auto& [Domain, Fields] : TuningFieldsBefore) {
         if (const core::Result<core::Json> Restored = TargetRuntime.PatchTuning(Domain, Fields); !Restored) {
             Result.Problems.push_back(std::format("Tuning '{}': {}", Domain, Restored.error().Message));
@@ -610,18 +638,6 @@ UndoStep UndoStep::Restore(runtime::Runtime& TargetRuntime, UndoResult& Result) 
         } else {
             Result.Problems.push_back(std::format("Particle effect '{}': {}", Path, Reverted.error().Message));
         }
-    }
-    for (const auto& [Path, Before] : PrefabFilesBefore) {
-        if (const core::Result<void> Restored = RestoreFile(Path, Before); Restored) {
-            ++Result.PrefabFilesRestored;
-        } else {
-            Result.Problems.push_back(
-                std::format("Prefab file '{}' could not be put back: {}", Path, Restored.error().Message)
-            );
-        }
-    }
-    if (!PrefabFilesBefore.empty()) {
-        TargetRuntime.GetWorld().GetPrefabs().Clear();
     }
     return Inverse;
 }
