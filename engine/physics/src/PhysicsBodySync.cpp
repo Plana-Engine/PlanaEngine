@@ -539,14 +539,14 @@ namespace {
 
 void ApplyStartedRagdolls(JoltSimulationState& Sim, PhysicsSourceWorld TargetWorld) {
     for (const auto& [Entity, InheritedVelocity] : Sim.StartedRagdolls) {
-        if (auto* RagdollRun = TargetWorld.GetOrAddRuntime<RagdollRuntimeComponent>(Entity)) {
+        if (auto* RagdollRun = TargetWorld.TryGetOrAddRuntime<RagdollRuntimeComponent>(Entity)) {
             RagdollRun->State = RagdollState::ActivePhysics;
             RagdollRun->ActiveTimerSec = 0.0f;
             RagdollRun->SettledTimerSec = 0.0f;
             RagdollRun->RecoveryTimerSec = 0.0f;
             RagdollRun->MaxLimbLinearSpeedMps = glm::length(InheritedVelocity);
         }
-        if (auto* CharacterRun = TargetWorld.GetOrAddRuntime<CharacterControllerRuntimeComponent>(Entity)) {
+        if (auto* CharacterRun = TargetWorld.TryGetOrAddRuntime<CharacterControllerRuntimeComponent>(Entity)) {
             CharacterRun->State = CharacterMovementState::Ragdoll;
             CharacterRun->StateTimerSec = 0.0f;
             CharacterRun->IsGrounded = false;

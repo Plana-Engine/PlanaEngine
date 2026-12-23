@@ -768,14 +768,14 @@ void StartGettingUp(
         Transform.Rotation = UprightRotation;
         TargetWorld.Set(Entity, Transform);
     }
-    if (auto* RagdollRun = TargetWorld.GetOrAddRuntime<RagdollRuntimeComponent>(Entity)) {
+    if (auto* RagdollRun = TargetWorld.TryGetOrAddRuntime<RagdollRuntimeComponent>(Entity)) {
         RagdollRun->State = FaceDown ? RagdollState::RecoveringFront : RagdollState::RecoveringBack;
         RagdollRun->SettledTimerSec = 0.0f;
         RagdollRun->RecoveryTimerSec = 0.0f;
         RagdollRun->MaxLimbLinearSpeedMps = 0.0f;
         RagdollRun->CurrentBoundsRadiusM = RagdollDefaultBoundsRadiusM;
     }
-    if (auto* CharacterRun = TargetWorld.GetOrAddRuntime<CharacterControllerRuntimeComponent>(Entity)) {
+    if (auto* CharacterRun = TargetWorld.TryGetOrAddRuntime<CharacterControllerRuntimeComponent>(Entity)) {
         CharacterRun->State = CharacterMovementState::RecoveringFromRagdoll;
         CharacterRun->StateTimerSec = 0.0f;
         CharacterRun->RecoveryDurationSec = GetUpDurationSec;
@@ -788,7 +788,7 @@ void StartGettingUp(
 
 void FinishGettingUp(RagdollSourceWorld& TargetWorld, world::EntityId Entity, RagdollRuntimeComponent& RagdollRun) {
     RagdollRun = RagdollRuntimeComponent{};
-    if (auto* CharacterRun = TargetWorld.GetOrAddRuntime<CharacterControllerRuntimeComponent>(Entity);
+    if (auto* CharacterRun = TargetWorld.TryGetOrAddRuntime<CharacterControllerRuntimeComponent>(Entity);
         CharacterRun != nullptr && CharacterRun->State == CharacterMovementState::RecoveringFromRagdoll) {
         CharacterRun->State = CharacterMovementState::Grounded;
         CharacterRun->StateTimerSec = 0.0f;
@@ -796,10 +796,10 @@ void FinishGettingUp(RagdollSourceWorld& TargetWorld, world::EntityId Entity, Ra
 }
 
 void ReturnBodyToCharacter(JoltSimulationState& Sim, RagdollSourceWorld& TargetWorld, world::EntityId Entity) {
-    if (auto* RagdollRun = TargetWorld.GetOrAddRuntime<RagdollRuntimeComponent>(Entity)) {
+    if (auto* RagdollRun = TargetWorld.TryGetOrAddRuntime<RagdollRuntimeComponent>(Entity)) {
         *RagdollRun = RagdollRuntimeComponent{};
     }
-    auto* CharacterRun = TargetWorld.GetOrAddRuntime<CharacterControllerRuntimeComponent>(Entity);
+    auto* CharacterRun = TargetWorld.TryGetOrAddRuntime<CharacterControllerRuntimeComponent>(Entity);
     if (CharacterRun == nullptr ||
         (CharacterRun->State != CharacterMovementState::Ragdoll &&
          CharacterRun->State != CharacterMovementState::RecoveringFromRagdoll)) {
@@ -995,13 +995,13 @@ void SyncRagdollsToWorld(
         const StandingSpot Spot = FindSpotBelowPelvis(Physics, Record);
         MoveEntityUnderPelvis(TargetWorld, Record, Spot.Position);
 
-        if (auto* CharacterRun = TargetWorld.GetOrAddRuntime<CharacterControllerRuntimeComponent>(Entity)) {
+        if (auto* CharacterRun = TargetWorld.TryGetOrAddRuntime<CharacterControllerRuntimeComponent>(Entity)) {
             CharacterRun->VelocityMps = Motion.PelvisVelocityMps;
             CharacterRun->HorizontalSpeedMps = 0.0f;
             CharacterRun->IsGrounded = Spot.OnGround;
         }
         const auto* Ragdoll = TargetWorld.TryGet<RagdollComponent>(Entity);
-        auto* RagdollRun = TargetWorld.GetOrAddRuntime<RagdollRuntimeComponent>(Entity);
+        auto* RagdollRun = TargetWorld.TryGetOrAddRuntime<RagdollRuntimeComponent>(Entity);
         if (Ragdoll == nullptr || RagdollRun == nullptr) {
             continue;
         }

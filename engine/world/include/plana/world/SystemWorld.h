@@ -197,8 +197,8 @@ public:
 
     template <RuntimeComponent RuntimeType>
         requires(CanWrite<RuntimeType> && CanRead<typename RuntimeType::RuntimeOf>)
-    [[nodiscard]] ComponentAccess<RuntimeType>* GetOrAddRuntime(EntityId Entity) const {
-        return Target->template GetOrAddRuntimeComponent<RuntimeType>(Entity);
+    [[nodiscard]] ComponentAccess<RuntimeType>* TryGetOrAddRuntime(EntityId Entity) const {
+        return Target->template TryGetOrAddRuntimeComponent<RuntimeType>(Entity);
     }
 
     template <typename ResourceType>
