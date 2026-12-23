@@ -166,6 +166,62 @@ void EditorSession::ImplState::AskAboutUnsaved(bool LeavesEditor, std::function<
     OpenDialog(EditorDialog::Unsaved);
 }
 
+void EditorSession::ImplState::AskAboutLeftoverEdits() {
+    const bool Waiting = Commands->GetUnsavedEditsFile().GetLeftover().has_value();
+    if (Waiting && Dialog == EditorDialog::None) {
+        DialogError.clear();
+        OpenDialog(EditorDialog::Recover);
+    } else if (!Waiting && Dialog == EditorDialog::Recover) {
+        Dialog = EditorDialog::None;  // an agent answered
+    }
+}
+
+void EditorSession::ImplState::ListLeftover(EditorShellResource& State) const {
+    const std::optional<agent::UnsavedEditsFile::Leftover>& Leftover = Commands->GetUnsavedEditsFile().GetLeftover();
+    if (!Leftover.has_value()) {
+        return;
+    }
+    const auto Line = [&State](std::string Text) {
+        State.DialogLines.push_back(EditorReportItem{.Label = std::move(Text), .Style = "editor_body"});
+    };
+    Line("The Editor stopped before these changes were saved:");
+    if (const usize Entities = Leftover->CountEntities(); Entities > 0u) {
+        Line(
+            std::format(
+                "  {} entities in {}",
+                Entities,
+                Leftover->ScenePath.empty() ? std::string_view("a new scene") : std::string_view(Leftover->ScenePath)
+            )
+        );
+    }
+    for (const auto& [Name, Values] : Leftover->Tunings.Members()) {
+        Line(std::format("  tuning {}", Name));
+    }
+    if (const usize Materials = Leftover->Materials.Size(); Materials > 0u) {
+        Line(std::format("  {} material look(s)", Materials));
+    }
+}
+
+void EditorSession::ImplState::RecoverLeftoverEdits() {
+    const core::Result<core::Json> Recovered = InvokeAsPerson("scene_recover");
+    if (!Recovered) {
+        DialogError = Recovered.error().Message;
+        Dialog = EditorDialog::Recover;
+        return;
+    }
+    ShowOpenedScene(RuntimePtr->GetLoadedScenePath());
+    for (const core::Json& Name : (*Recovered)["tunings"].Elements()) {
+        DirtyTuningDomains.insert(*Name.AsString());
+    }
+    StatusBanner = "Restored the unsaved changes; they are still unsaved";
+    if (const usize Skipped = (*Recovered)["skipped_edit_entities"].Size(); Skipped > 0u) {
+        StatusBanner += std::format("; {} entities are no longer in the scene file", Skipped);
+    }
+    for (const core::Json& Problem : (*Recovered)["problems"].Elements()) {
+        StatusBanner += std::format("; {}", *Problem.AsString());
+    }
+}
+
 void EditorSession::ImplState::ListUnsaved(EditorShellResource& State) const {
     constexpr usize ShownEntities = 6;
     const world::World& World = RuntimePtr->GetWorld();
@@ -250,7 +306,9 @@ void EditorSession::ImplState::UpdateDialog() {
     State.DialogShowField = false;
     State.DialogShowConfirm = true;
     State.DialogConfirmDisabled = false;
-    State.DialogShowDiscard = Dialog == EditorDialog::Unsaved;
+    State.DialogShowDiscard = Dialog == EditorDialog::Unsaved || Dialog == EditorDialog::Recover;
+    State.DialogDiscard = Dialog == EditorDialog::Recover ? "editor.dialog.discard_kept" : "editor.dialog.discard";
+    State.DialogShowCancel = Dialog != EditorDialog::Recover;
     const auto Line = [&State](std::string Text, std::string Style = "editor_body") {
         State.DialogLines.push_back(EditorReportItem{.Label = std::move(Text), .Style = std::move(Style)});
     };
@@ -300,6 +358,14 @@ void EditorSession::ImplState::UpdateDialog() {
                 Line(DialogError, "editor_error");
             }
             State.DialogConfirm = "Save";
+            break;
+        case EditorDialog::Recover:
+            State.DialogTitle = "Restore unsaved changes?";
+            ListLeftover(State);
+            if (!DialogError.empty()) {
+                Line(DialogError, "editor_error");
+            }
+            State.DialogConfirm = "Restore";
             break;
         case EditorDialog::MakePrefab:
             State.DialogTitle = "Make prefab";
@@ -376,6 +442,9 @@ void EditorSession::ImplState::ConfirmDialog() {
         case EditorDialog::Unsaved:
             SaveUnsavedAndGoOn();
             break;
+        case EditorDialog::Recover:
+            RecoverLeftoverEdits();
+            break;
         case EditorDialog::AddComponent:
         case EditorDialog::SearchCommands:
             RunDialogChoice(DialogPicked);
@@ -430,7 +499,8 @@ void EditorSession::ImplState::RunDialogAction(const ui::UiRequestedAction& Acti
         if (Dialog == EditorDialog::Import && !ImportConfirmed) {
             ImportQueue.pop_front();
         }
-        if (!ImportConfirmed) {
+        // The kept changes need an answer: no edit is kept while they wait.
+        if (!ImportConfirmed && Dialog != EditorDialog::Recover) {
             Dialog = EditorDialog::None;
         }
     } else if (Action.Action == "editor.dialog_field"_id) {
@@ -447,6 +517,9 @@ void EditorSession::ImplState::RunDialogAction(const ui::UiRequestedAction& Acti
     } else if (Action.Action == "editor.dialog_discard"_id && Dialog == EditorDialog::Unsaved) {
         Dialog = EditorDialog::None;
         std::exchange(AfterUnsaved, nullptr)();
+    } else if (Action.Action == "editor.dialog_discard"_id && Dialog == EditorDialog::Recover) {
+        Dialog = EditorDialog::None;
+        (void)InvokeAsPerson("scene_recover", {{"discard", true}});
     } else if (Action.Action == "editor.dialog_confirm"_id) {
         ConfirmIfAllowed();
     }

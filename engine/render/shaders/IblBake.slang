@@ -148,8 +148,8 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
         if (Push.SkyTextureBindless != 0xFFFFFFFFu) {
             return float4(SamplePanorama(Direction), 1.0);
         }
-        float3 Sky = EvaluateAnalyticalSky(Direction, Push.SunDirectionAndRoughness.xyz, Push.ZenithColor.rgb,
-                                           Push.HorizonColor.rgb, Push.GroundColor.rgb);
+        float3 Sky = EvaluateAnalyticalSky(Direction, Push.SunDirectionAndRoughness.xyz, Push.SunLit != 0u,
+                                           Push.ZenithColor.rgb, Push.HorizonColor.rgb, Push.GroundColor.rgb);
         return float4(Sky, 1.0);
     }
 

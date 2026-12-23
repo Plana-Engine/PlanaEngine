@@ -44,6 +44,12 @@ struct SceneDiscardParams {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+struct SceneRecoverParams {
+    bool Discard = false;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 struct ContentReloadParams {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

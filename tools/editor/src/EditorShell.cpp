@@ -228,6 +228,8 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("DialogConfirm", &EditorShellResource::DialogConfirm)
             .Field("DialogConfirmDisabled", &EditorShellResource::DialogConfirmDisabled)
             .Field("DialogShowDiscard", &EditorShellResource::DialogShowDiscard)
+            .Field("DialogDiscard", &EditorShellResource::DialogDiscard)
+            .Field("DialogShowCancel", &EditorShellResource::DialogShowCancel)
             .Field("PreferencesShown", &EditorShellResource::PreferencesShown)
             .Field("KeyRows", &EditorShellResource::KeyRows)
             .Field("PreferencesNote", &EditorShellResource::PreferencesNote)

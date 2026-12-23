@@ -54,6 +54,7 @@ void Renderer::ImplState::BeginFrameGraph(FrameState& F) {
 }
 
 void Renderer::ImplState::AddFramePasses(FrameState& F) {
+    AddDeformPass(F);
     AddParticleStepPasses(F);
     AddCullPasses(F);
     AddShadowPasses(F);

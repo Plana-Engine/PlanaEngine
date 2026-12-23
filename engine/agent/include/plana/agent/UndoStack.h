@@ -82,6 +82,10 @@ public:
         Entities.clear();
     }
 
+    [[nodiscard]] const std::map<std::string, core::Json, std::less<>>& GetTuningBefore() const noexcept {
+        return TuningBefore;
+    }
+
     [[nodiscard]] bool Changed(const core::Uuid& Entity, std::string_view Component, std::string_view Field) const;
 
     [[nodiscard]] UndoStep Restore(runtime::Runtime& TargetRuntime, UndoResult& Result) const;

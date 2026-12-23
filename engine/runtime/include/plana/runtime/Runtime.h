@@ -229,6 +229,12 @@ struct ViewerCameraInfo {
     core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
 };
 
+// A scene file (empty path: none) and the edits it does not have yet.
+struct UnsavedScene {
+    std::string Path;
+    const world::SceneEditSet& Edits;
+};
+
 class Runtime {
 public:
     Runtime();
@@ -274,6 +280,11 @@ public:
     [[nodiscard]] const std::map<std::string, std::string>& GetReloadFailures() const noexcept;
 
     [[nodiscard]] core::Result<void> LoadScene(std::string_view LogicalOrPhysicalPath);
+    // Loads the scene with these edits on it, still unsaved; gives the edited entities the file no longer has.
+    [[nodiscard]] core::Result<std::vector<core::Uuid>> LoadSceneWithEdits(
+        std::string_view LogicalPath,
+        world::SceneEditSet Edits
+    );
     [[nodiscard]] core::Result<void> SaveScene(
         std::string_view LogicalOrPhysicalPath,
         std::vector<core::Uuid>* OutSkipped = nullptr,
@@ -286,6 +297,9 @@ public:
     [[nodiscard]] core::Result<std::vector<core::Uuid>> ListSavedWith(std::span<const core::Uuid> OnlyEntities) const;
     [[nodiscard]] world::SceneEditSet& GetSceneEdits() noexcept;
     [[nodiscard]] const world::SceneEditSet& GetSceneEdits() const noexcept;
+    // The unsaved edits to keep if this run ended now: those of the scene Play began in when the game went on to
+    // another one, as Stop keeps them.
+    [[nodiscard]] UnsavedScene GetUnsavedScene() const;
     [[nodiscard]] u64 GetSceneGeneration() const noexcept;
     [[nodiscard]] core::Result<std::string> CookNavigation();
     [[nodiscard]] const std::string& GetLoadedScenePath() const noexcept;
@@ -524,8 +538,15 @@ private:
         const gameplay::SaveGameContents* Save = nullptr,
         const core::Json& InstanceEdits = core::Json::MakeObject()
     );
+    struct SceneFileForEdits;
     [[nodiscard]] core::Result<std::vector<core::Uuid>> LoadSceneWithUnsavedEdits(
         std::string_view LogicalPath,
+        const gameplay::SaveGameContents* Save
+    );
+    [[nodiscard]] core::Result<std::vector<core::Uuid>> PutEditsOnLoadedScene(
+        std::string_view LogicalPath,
+        SceneFileForEdits File,
+        world::SceneEditSet Edits,
         const gameplay::SaveGameContents* Save
     );
     void BeginInputRecording();

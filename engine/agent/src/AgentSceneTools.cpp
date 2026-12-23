@@ -88,6 +88,15 @@ const core::TypeDescriptor& SceneDiscardParams::DescribeType() {
     return Descriptor;
 }
 
+const core::TypeDescriptor& SceneRecoverParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<SceneRecoverParams>()
+            .Field("Discard", &SceneRecoverParams::Discard)
+            .Describe("Delete the kept edits instead; only when the person asks")
+            .Build();
+    return Descriptor;
+}
+
 const core::TypeDescriptor& NavigationBakeParams::DescribeType() {
     static const core::TypeDescriptor Descriptor = core::TypeBuilder<NavigationBakeParams>().Build();
     return Descriptor;
@@ -254,6 +263,17 @@ core::Result<core::Json> EditorCommandRegistry::HandleSceneDiscard(
         return core::Fail(Discarded.error());
     }
     return core::Json{{"discarded_uuids", ListUuids(*Discarded)}};
+}
+
+core::Result<core::Json> EditorCommandRegistry::HandleSceneRecover(const SceneRecoverParams& Params) {
+    if (!Params.Discard) {
+        return UnsavedEdits.RestoreLeftover(TargetRuntime);
+    }
+    if (!UnsavedEdits.GetLeftover().has_value()) {
+        return core::Fail(core::ErrorCode::Refused, "no unsaved edits of a crashed run are waiting");
+    }
+    UnsavedEdits.DiscardLeftover();
+    return core::Json{{"discarded", true}};
 }
 
 core::Result<core::Json> EditorCommandRegistry::HandleSceneReload(const SceneReloadParams&) {

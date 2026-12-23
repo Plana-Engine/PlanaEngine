@@ -5,6 +5,7 @@ static const uint GiDistanceTexels = 16u;
 static const uint GiMaxVolumes = 8u;
 static const uint GiMaxProbes = 16384u;
 static const uint GiMaxProbesPerAxis = 64u;
+static const uint GiAtlasProbesPerRow = 128u;
 
 [[vk::binding(1, 0)]] StructuredBuffer<GpuGiVolume> GiVolumeBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<float4> GiFloat4Buffers[];
@@ -48,20 +49,6 @@ uint2 GiWrapTexel(int2 Texel, int TexelCount) {
         return uint2(TexelCount - 1 - Texel.x, clamp(Texel.y, 0, TexelCount - 1));
     }
     return uint2(Texel);
-}
-
-void GiOctBilinearTaps(float3 Direction, uint TexelCount, out uint Indices[4], out float Weights[4]) {
-    float2 Coordinate = (GiOctEncode(Direction) * 0.5 + 0.5) * float(TexelCount) - 0.5;
-    int2 Base = int2(floor(Coordinate));
-    float2 Fraction = Coordinate - float2(Base);
-    for (uint Tap = 0u; Tap < 4u; ++Tap) {
-        int2 Offset = int2(int(Tap & 1u), int(Tap >> 1u));
-        uint2 Texel = GiWrapTexel(Base + Offset, int(TexelCount));
-        Indices[Tap] = Texel.y * TexelCount + Texel.x;
-        float2 Axis = float2(Offset.x == 0 ? 1.0 - Fraction.x : Fraction.x,
-                             Offset.y == 0 ? 1.0 - Fraction.y : Fraction.y);
-        Weights[Tap] = Axis.x * Axis.y;
-    }
 }
 
 float3 GiRayDirection(uint RayIndex, uint RayCount, float4 Rotation) {
@@ -110,29 +97,25 @@ float GiMinSpacing(GpuGiVolume Volume) {
     return min(Volume.Spacing.x, min(Volume.Spacing.y, Volume.Spacing.z));
 }
 
-float3 SampleGiProbeIrradiance(GpuSceneGlobals Globals, uint Probe, float3 Direction) {
-    uint Indices[4];
-    float Weights[4];
-    GiOctBilinearTaps(Direction, GiIrradianceTexels, Indices, Weights);
-    uint Base = Probe * GiIrradianceTexels * GiIrradianceTexels;
-    float3 Sum = float3(0.0, 0.0, 0.0);
-    for (uint Tap = 0u; Tap < 4u; ++Tap) {
-        Sum += GiFloat4Buffers[NonUniformResourceIndex(Globals.GiIrradianceBindless)][Base + Indices[Tap]].rgb *
-               Weights[Tap];
-    }
-    return Sum;
+float2 GiAtlasUv(GpuGiVolume Volume, uint Probe, float2 OctahedralUv, uint TexelCount) {
+    const float TileSize = float(TexelCount + 2u);
+    const float2 Tile = float2(float(Probe % GiAtlasProbesPerRow), float(Probe / GiAtlasProbesPerRow));
+    const float2 InTile = (1.0 + OctahedralUv * float(TexelCount)) / TileSize;
+    return (Tile + InTile) * float2(1.0 / float(GiAtlasProbesPerRow), Volume.Origin.w);
 }
 
-float2 SampleGiProbeDistance(GpuSceneGlobals Globals, uint Probe, float3 Direction) {
-    uint Indices[4];
-    float Weights[4];
-    GiOctBilinearTaps(Direction, GiDistanceTexels, Indices, Weights);
-    uint Base = Probe * GiDistanceTexels * GiDistanceTexels;
-    float2 Sum = float2(0.0, 0.0);
-    for (uint Tap = 0u; Tap < 4u; ++Tap) {
-        Sum += GiFloat2Buffers[NonUniformResourceIndex(Globals.GiDistanceBindless)][Base + Indices[Tap]] * Weights[Tap];
-    }
-    return Sum;
+float2 GiOctahedralUv(float3 Direction) {
+    return GiOctEncode(Direction) * 0.5 + 0.5;
+}
+
+float3 SampleGiProbeIrradiance(GpuSceneGlobals Globals, GpuGiVolume Volume, uint Probe, float2 OctahedralUv) {
+    const float2 Uv = GiAtlasUv(Volume, Probe, OctahedralUv, GiIrradianceTexels);
+    return BindlessTextures[NonUniformResourceIndex(Globals.GiIrradianceAtlasBindless)].SampleLevel(Uv, 0.0).rgb;
+}
+
+float2 SampleGiProbeDistance(GpuSceneGlobals Globals, GpuGiVolume Volume, uint Probe, float3 Direction) {
+    const float2 Uv = GiAtlasUv(Volume, Probe, GiOctahedralUv(Direction), GiDistanceTexels);
+    return BindlessTextures[NonUniformResourceIndex(Globals.GiDistanceAtlasBindless)].SampleLevel(Uv, 0.0).rg;
 }
 
 float3 GiLookupPoint(GpuGiVolume Volume, float SurfaceBias, float3 P, float3 N, float3 V) {
@@ -154,6 +137,7 @@ bool SampleGiVolumeIrradiance(GpuSceneGlobals Globals, GpuGiVolume Volume, float
     float3 Alpha = GridPosition - float3(Base);
     float3 Sum = float3(0.0, 0.0, 0.0);
     float WeightSum = 0.0;
+    const float2 IrradianceUv = GiOctahedralUv(N);
     for (uint Corner = 0u; Corner < 8u; ++Corner) {
         int3 Offset = int3(int(Corner & 1u), int((Corner >> 1u) & 1u), int((Corner >> 2u) & 1u));
         uint3 Grid = uint3(Base + Offset);
@@ -172,7 +156,7 @@ bool SampleGiVolumeIrradiance(GpuSceneGlobals Globals, GpuGiVolume Volume, float
 
         float3 FromProbe = BiasedP - ProbePosition;
         float Distance = length(FromProbe);
-        float2 Moments = SampleGiProbeDistance(Globals, Probe, FromProbe / max(Distance, 1e-4));
+        float2 Moments = SampleGiProbeDistance(Globals, Volume, Probe, FromProbe / max(Distance, 1e-4));
         if (Distance > Moments.x) {
             float Variance = abs(Moments.y - Moments.x * Moments.x);
             float Excess = Distance - Moments.x;
@@ -185,7 +169,7 @@ bool SampleGiVolumeIrradiance(GpuSceneGlobals Globals, GpuGiVolume Volume, float
             Visibility *= Visibility * Visibility / (CrushThreshold * CrushThreshold);
         }
         Weight *= Visibility;
-        Sum += SampleGiProbeIrradiance(Globals, Probe, N) * Weight;
+        Sum += SampleGiProbeIrradiance(Globals, Volume, Probe, IrradianceUv) * Weight;
         WeightSum += Weight;
     }
     if (WeightSum <= 0.0) {

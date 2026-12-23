@@ -243,6 +243,7 @@ struct GpuAssetCache::ImplState {
     u32 IndexBindlessIndex = rhi::Device::InvalidBindlessIndex;
     u32 ExtraVertexBindlessIndex = rhi::Device::InvalidBindlessIndex;
     u64 GeometryRevision = 0;
+    RangeBlock DeformedVertices{};
     u32 SkinVertexBindlessIndex = rhi::Device::InvalidBindlessIndex;
     u32 MorphDeltaBindlessIndex = rhi::Device::InvalidBindlessIndex;
     u32 MaterialBindlessIndex = rhi::Device::InvalidBindlessIndex;
