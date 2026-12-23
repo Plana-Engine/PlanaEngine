@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <format>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -513,8 +514,8 @@ void EditorShell::SetTexture(core::StringId Name, ui::UiImageInfo Texture) {
 }
 
 void EditorShell::EditText(std::string_view Name, std::string Text) {
-    if (Self->Ui != nullptr) {
-        (void)Self->Ui->EditText(Name, std::move(Text));
+    if (Self->Ui != nullptr && !Self->Ui->EditText(Name, std::move(Text))) {
+        PLANA_LOG_WARN("The Editor has no text field named '{}'", Name);
     }
 }
 

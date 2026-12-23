@@ -13,6 +13,7 @@
 #include "TestJsonText.h"
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "plana/agent/EditSource.h"
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/agent/UndoStack.h"
@@ -88,8 +89,7 @@ struct YardEditor {
         Run("entity_patch", {{"uuid", Uuid}, {"components", {{"Transform", {{"position", {X, 0.0, 0.0}}}}}}}, Source);
     }
     [[nodiscard]] double GetX(const char* Uuid) {
-        core::Uuid Id;
-        REQUIRE(core::Uuid::TryParse(Uuid, Id));
+        const core::Uuid Id = test::ValueOf(core::Uuid::Parse(Uuid));
         const world::World& World = Engine.GetWorld();
         return World.Get<world::TransformComponent>(World.FindEntityByUuid(Id)).Position.X;
     }
@@ -253,8 +253,7 @@ TEST_CASE("edit_undo names each kind of thing it put back, and only those", "[ag
 
 TEST_CASE("An AI cannot edit an entity while the person drags one of its values", "[agent][undo]") {
     YardEditor Yard;
-    core::Uuid Lamp;
-    REQUIRE(core::Uuid::TryParse(LampUuid, Lamp));
+    const core::Uuid Lamp = test::ValueOf(core::Uuid::Parse(LampUuid));
     Yard.Undo.BeginGroup(Yard.Person, {Lamp});
     Yard.Move(LampUuid, 1.0, Yard.Person);
     Yard.Move(LampUuid, 2.0, Yard.Person);
@@ -318,8 +317,7 @@ TEST_CASE("entity_duplicate copies a subtree and undo takes it back whole", "[ag
     REQUIRE(RootText != nullptr);
     REQUIRE(LampText != nullptr);
     CHECK(*RootText != PostUuid);
-    core::Uuid LampId;
-    REQUIRE(core::Uuid::TryParse(*LampText, LampId));
+    const core::Uuid LampId = test::ValueOf(core::Uuid::Parse(*LampText));
     const world::World& World = Yard.Engine.GetWorld();
     const world::EntityId Lamp = World.FindEntityByUuid(LampId);
     REQUIRE(World.IsAlive(Lamp));
@@ -357,8 +355,7 @@ TEST_CASE("sim_set_paused holds the simulation, and commands refuse unknown targ
 TEST_CASE("Taking an entity off its parent moves its world pose in the same edit", "[agent][undo]") {
     YardEditor Yard;
     Yard.Move(PostUuid, 5.0, Yard.Person);
-    core::Uuid Lamp;
-    REQUIRE(core::Uuid::TryParse(LampUuid, Lamp));
+    const core::Uuid Lamp = test::ValueOf(core::Uuid::Parse(LampUuid));
     const world::World& World = Yard.Engine.GetWorld();
     const auto GlobalX = [&] {
         return World.Get<world::GlobalTransformComponent>(World.FindEntityByUuid(Lamp)).Position.X;

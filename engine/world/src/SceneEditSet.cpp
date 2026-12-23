@@ -1,6 +1,7 @@
 #include "plana/world/SceneEditSet.h"
 
 #include <format>
+#include <optional>
 #include <utility>
 
 #include "plana/core/JsonObjectReader.h"
@@ -35,9 +36,8 @@ void CollectUuids(const core::Json& Value, std::set<core::Uuid>& Out) {
             CollectUuids(Child, Out);
         }
     } else if (const std::string* const Text = Value.AsString()) {
-        core::Uuid Id{};
-        if (core::Uuid::TryParse(*Text, Id) && Id.IsValid()) {
-            Out.insert(Id);
+        if (const std::optional<core::Uuid> Id = core::Uuid::Parse(*Text); Id.has_value() && Id->IsValid()) {
+            Out.insert(*Id);
         }
     }
 }
@@ -45,11 +45,7 @@ void CollectUuids(const core::Json& Value, std::set<core::Uuid>& Out) {
 [[nodiscard]] core::Uuid ReadParent(const core::Json& FileEntry) {
     const core::Json* const Components = FileEntry.Find("components");
     const core::Json* const ChildOf = Components != nullptr ? Components->Find("ChildOf") : nullptr;
-    core::Uuid Parent{};
-    if (ChildOf == nullptr || !core::Uuid::TryParse(ChildOf->StringOr("parent"), Parent)) {
-        return {};
-    }
-    return Parent;
+    return ChildOf != nullptr ? core::Uuid::Parse(ChildOf->StringOr("parent")).value_or(core::Uuid{}) : core::Uuid{};
 }
 
 }  // namespace
@@ -173,9 +169,8 @@ std::vector<core::Uuid> SceneEditSet::ListSavedWith(
     std::multimap<core::Uuid, core::Uuid> FileChildren;
     if (const core::Json* const FileEntities = SceneRoot.Find("entities")) {
         for (const core::Json& Entry : FileEntities->Elements()) {
-            core::Uuid Id{};
-            if (core::Uuid::TryParse(Entry.StringOr("uuid"), Id)) {
-                FileChildren.emplace(ReadParent(Entry), Id);
+            if (const std::optional<core::Uuid> Id = core::Uuid::Parse(Entry.StringOr("uuid"))) {
+                FileChildren.emplace(ReadParent(Entry), *Id);
             }
         }
     }
@@ -225,8 +220,7 @@ void SceneEditSet::ApplyTo(core::Json& SceneRoot, std::vector<core::Uuid>& OutSk
         for (const core::Json& Entry : std::as_const(FileEntities).Elements()) {
             const core::Json* UuidJson = Entry.Find("uuid");
             const std::string* UuidText = UuidJson != nullptr ? UuidJson->AsString() : nullptr;
-            core::Uuid EntryId{};
-            if (UuidText != nullptr && core::Uuid::TryParse(*UuidText, EntryId) && EntryId == Id) {
+            if (UuidText != nullptr && core::Uuid::Parse(*UuidText) == Id) {
                 return Index;
             }
             ++Index;
@@ -367,15 +361,15 @@ core::Result<SceneEditSet> SceneEditSet::FromJson(const core::Json& Root) {
         if (core::Result<void> Read = Reader.Finish(); !Read) {
             return core::Fail(std::move(Read).error());
         }
-        core::Uuid Id;
-        if (!core::Uuid::TryParse(UuidText, Id) || !Id.IsValid() || !Edits.Header.IsObject() || !Changed.IsObject()) {
+        const std::optional<core::Uuid> Id = core::Uuid::Parse(UuidText);
+        if (!Id.has_value() || !Id->IsValid() || !Edits.Header.IsObject() || !Changed.IsObject()) {
             return core::Fail(core::ErrorCode::InvalidData, std::format("{}: not a recorded entity edit", Path));
         }
         for (const auto& [Component, Fields] : Changed.Members()) {
             Edits.ChangedFields.emplace(Component, Fields);
         }
         Edits.RemovedComponents.insert(Removed.begin(), Removed.end());
-        Set.SetEntityEdits(Id, std::move(Edits));
+        Set.SetEntityEdits(*Id, std::move(Edits));
     }
     return Set;
 }

@@ -210,9 +210,7 @@ TEST_CASE("A changed model and texture are cooked and swapped while the game run
     // A file the cooker refuses keeps the old asset, and a later good one is taken.
     RecookSession::WriteBytes(Session.Game.Path / "materials" / "paint.tga", std::vector<u8>{1, 2, 3});
     const auto Failed = [&] {
-        core::Json State;
-        CHECK(Session.Engine.InspectEngineState("hot_reload", State));
-        return core::Json(State["failed"]);
+        return core::Json(test::ValueOf(Session.Engine.InspectEngineState("hot_reload"))["failed"]);
     };
     REQUIRE(Session.StepUntil([&] {
         return !Failed().IsEmpty();

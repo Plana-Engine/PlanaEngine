@@ -90,8 +90,8 @@ TEST_CASE("prefab_spawn places a whole prefab instance and refuses bad spawns wi
     REQUIRE(Result["entity_uuids"].Size() == 2u);
     CHECK(WorldRef.GetAliveEntityCount() == AliveBefore + 2u);
 
-    plana::core::Uuid RootUuid;
-    REQUIRE(plana::core::Uuid::TryParse(*Result["entity_uuids"][0].AsString(), RootUuid));
+    const plana::core::Uuid RootUuid =
+        plana::test::ValueOf(plana::core::Uuid::Parse(*Result["entity_uuids"][0].AsString()));
     const world::EntityId Root = WorldRef.FindEntityByUuid(RootUuid);
     REQUIRE(Root.IsValid());
     const world::World& ReadWorld = WorldRef;
@@ -106,8 +106,8 @@ TEST_CASE("prefab_spawn places a whole prefab instance and refuses bad spawns wi
     CHECK(RootTransform->Position.X == 4.0);
     CHECK(RootTransform->Position.Z == -2.0);
 
-    plana::core::Uuid BulbUuid;
-    REQUIRE(plana::core::Uuid::TryParse(*Result["entity_uuids"][1].AsString(), BulbUuid));
+    const plana::core::Uuid BulbUuid =
+        plana::test::ValueOf(plana::core::Uuid::Parse(*Result["entity_uuids"][1].AsString()));
     const world::EntityId Bulb = WorldRef.FindEntityByUuid(BulbUuid);
     REQUIRE(Bulb.IsValid());
     const auto* const BulbParent = ReadWorld.TryGet<world::ChildOfComponent>(Bulb);
@@ -148,8 +148,8 @@ TEST_CASE("prefab_spawn places a whole prefab instance and refuses bad spawns wi
              {"position", {0.0, 2.0, 0.0}}}
         );
         REQUIRE(Child.Contains("result"));
-        plana::core::Uuid ChildUuid;
-        REQUIRE(plana::core::Uuid::TryParse(*Child["result"]["entity_uuids"][0].AsString(), ChildUuid));
+        const plana::core::Uuid ChildUuid =
+            plana::test::ValueOf(plana::core::Uuid::Parse(*Child["result"]["entity_uuids"][0].AsString()));
         const auto* const ChildParent = ReadWorld.TryGet<world::ChildOfComponent>(WorldRef.FindEntityByUuid(ChildUuid));
         REQUIRE(ChildParent != nullptr);
         CHECK(ChildParent->Parent.Id == RootUuid);
@@ -437,8 +437,8 @@ TEST_CASE("scene_save writes edits made inside a prefab instance into the prefab
     REQUIRE(Second.Contains("result"));
     const std::string FirstRoot = *First["result"]["entity_uuids"][0].AsString();
     const std::string FirstBulb = *First["result"]["entity_uuids"][1].AsString();
-    plana::core::Uuid SecondBulbUuid;
-    REQUIRE(plana::core::Uuid::TryParse(*Second["result"]["entity_uuids"][1].AsString(), SecondBulbUuid));
+    const plana::core::Uuid SecondBulbUuid =
+        plana::test::ValueOf(plana::core::Uuid::Parse(*Second["result"]["entity_uuids"][1].AsString()));
     const auto SecondBulbHeight = [&] {
         const world::EntityId Bulb = WorldRef.FindEntityByUuid(SecondBulbUuid);
         const auto* const Placement = std::as_const(WorldRef).TryGet<world::TransformComponent>(Bulb);
@@ -506,8 +506,7 @@ TEST_CASE("scene_save writes edits made inside a prefab instance into the prefab
     }
     SECTION("the instance an entity belongs to") {
         world::PrefabInstanceInfo Info;
-        plana::core::Uuid RootUuid;
-        REQUIRE(plana::core::Uuid::TryParse(FirstRoot, RootUuid));
+        const plana::core::Uuid RootUuid = plana::test::ValueOf(plana::core::Uuid::Parse(FirstRoot));
         const world::EntityId Root = WorldRef.FindEntityByUuid(RootUuid);
         REQUIRE(world::FindPrefabInstanceOf(WorldRef, Root, Info));
         CHECK(Info.Root == Root);
@@ -585,8 +584,7 @@ TEST_CASE("entity_duplicate makes another instance of a prefab and refuses a par
     const core::Result<core::Json> Copied = Commands.Invoke("entity_duplicate", {{"uuid", Root}}, Person);
     REQUIRE(Copied.has_value());
     REQUIRE((*Copied)["entity_uuids"].Size() == 2u);
-    core::Uuid CopyId;
-    REQUIRE(core::Uuid::TryParse(*(*Copied)["entity_uuids"][0].AsString(), CopyId));
+    const core::Uuid CopyId = test::ValueOf(core::Uuid::Parse(*(*Copied)["entity_uuids"][0].AsString()));
     const std::vector<core::Uuid> Members =
         world::ListPrefabInstanceMembers(WorldRef, WorldRef.FindEntityByUuid(CopyId));
     REQUIRE(Members.size() == 1u);
@@ -628,8 +626,7 @@ TEST_CASE("One prefab instance's edit is saved or discarded without the other in
         Run("entity_patch", {{"uuid", Bulb}, {"components", {{"Transform", {{"position", {0.0, Height, 0.0}}}}}}});
     };
     const auto HeightOf = [&](const std::string& Bulb) {
-        plana::core::Uuid Id;
-        REQUIRE(plana::core::Uuid::TryParse(Bulb, Id));
+        const plana::core::Uuid Id = plana::test::ValueOf(plana::core::Uuid::Parse(Bulb));
         const world::World& World = Engine.GetWorld();
         return World.Get<world::TransformComponent>(World.FindEntityByUuid(Id)).Position.Y;
     };

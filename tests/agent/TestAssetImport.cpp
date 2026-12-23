@@ -181,10 +181,9 @@ TEST_CASE("asset_import cooks a .gltf with its buffer and makes a prefab that sp
     );
     REQUIRE(Spawned);
     plana::world::World& WorldRef = Fixture.Engine.GetWorld();
-    plana::core::Uuid Root{};
     const std::string* const RootText = (*Spawned)["uuid"].AsString();
     REQUIRE(RootText != nullptr);
-    REQUIRE(plana::core::Uuid::TryParse(*RootText, Root));
+    const plana::core::Uuid Root = plana::test::ValueOf(plana::core::Uuid::Parse(*RootText));
     const auto* const Mesh = WorldRef.TryGet<plana::world::MeshComponent>(WorldRef.FindEntityByUuid(Root));
     REQUIRE(Mesh != nullptr);
     CHECK(Mesh->MeshAssetPath.GetPath() == "game://models/props/camera/camera");
@@ -276,7 +275,7 @@ TEST_CASE("A model exported again changes its shape but not the scene's placemen
             Run("prefab_spawn", {{"prefab", "game://prefabs/rock.prefab.json"}, {"position", {4.0, 0.5, -2.0}}});
         const std::string* const RootText = Spawned["uuid"].AsString();
         REQUIRE(RootText != nullptr);
-        REQUIRE(plana::core::Uuid::TryParse(*RootText, Rock));
+        Rock = plana::test::ValueOf(plana::core::Uuid::Parse(*RootText));
         Run("entity_patch",
             {{"uuid", *RootText},
              {"components", {{"Transform", {{"scale", {2.0, 3.0, 2.0}}}}, {"PointLight", {{"intensity_lm", 7.5}}}}}});

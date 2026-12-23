@@ -38,11 +38,8 @@ using UuidSet = std::unordered_set<core::Uuid, core::UuidHasher>;
 
 [[nodiscard]] std::optional<core::Uuid> ParseSetLink(const core::Json& Slot) {
     const std::string* const Text = Slot.AsString();
-    core::Uuid Linked{};
-    if (Text == nullptr || !core::Uuid::TryParse(*Text, Linked) || !Linked.IsValid()) {
-        return std::nullopt;
-    }
-    return Linked;
+    const std::optional<core::Uuid> Linked = Text != nullptr ? core::Uuid::Parse(*Text) : std::nullopt;
+    return Linked.has_value() && Linked->IsValid() ? Linked : std::nullopt;
 }
 
 void ReadEntityEntry(core::JsonObjectReader& Entry, PrefabEntity& Out) {
@@ -56,7 +53,8 @@ void ReadEntityEntry(core::JsonObjectReader& Entry, PrefabEntity& Out) {
         }
         Out.Components = *Components;
     }
-    if (!Entry.HasError() && (!core::Uuid::TryParse(UuidText, Out.LocalUuid) || !Out.LocalUuid.IsValid())) {
+    Out.LocalUuid = core::Uuid::Parse(UuidText).value_or(core::Uuid{});
+    if (!Entry.HasError() && !Out.LocalUuid.IsValid()) {
         Entry.Fail("uuid", "must be a valid uuid (every prefab entity keeps its own fixed uuid)");
     }
 }
@@ -131,7 +129,9 @@ void ReadEntityEntry(core::JsonObjectReader& Entry, PrefabEntity& Out) {
         const core::Json* ChildOf = Entity.Components.Find(ChildOfComponentName);
         const core::Json* Parent = ChildOf != nullptr ? ChildOf->Find(ChildOfParentKey) : nullptr;
         const std::string* ParentText = Parent != nullptr ? Parent->AsString() : nullptr;
-        if (ParentText == nullptr || !core::Uuid::TryParse(*ParentText, Entity.LocalParentUuid)) {
+        const std::optional<core::Uuid> ParentUuid =
+            ParentText != nullptr ? core::Uuid::Parse(*ParentText) : std::nullopt;
+        if (!ParentUuid.has_value()) {
             if (Root != nullptr) {
                 return core::Fail(
                     core::ErrorCode::InvalidData,
@@ -144,7 +144,10 @@ void ReadEntityEntry(core::JsonObjectReader& Entry, PrefabEntity& Out) {
                 );
             }
             Root = &Entity;
-        } else if (!IndexByUuid.contains(Entity.LocalParentUuid)) {
+            continue;
+        }
+        Entity.LocalParentUuid = *ParentUuid;
+        if (!IndexByUuid.contains(Entity.LocalParentUuid)) {
             return core::Fail(
                 core::ErrorCode::InvalidData,
                 std::format(
@@ -420,9 +423,9 @@ namespace {
 ) {
     const PrefabEntity& Entity = Template.Entities[Index];
     const core::Json* Entry = Entries.Element(Index);
-    core::Uuid InstanceUuid;
-    const bool HasUuid = Entry != nullptr && core::Uuid::TryParse(Entry->StringOr("uuid", ""), InstanceUuid);
-    const EntityId Spawned = HasUuid ? Target.SpawnWithUuid(Name, InstanceUuid) : EntityId{};
+    const std::optional<core::Uuid> InstanceUuid =
+        Entry != nullptr ? core::Uuid::Parse(Entry->StringOr("uuid", "")) : std::nullopt;
+    const EntityId Spawned = InstanceUuid.has_value() ? Target.SpawnWithUuid(Name, *InstanceUuid) : EntityId{};
     if (!Spawned.IsValid()) {
         return core::Fail(
             core::ErrorCode::Internal,

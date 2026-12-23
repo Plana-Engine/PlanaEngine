@@ -17,11 +17,11 @@
 namespace plana::agent {
 
 core::Result<world::EntityId> ResolveTargetEntity(const world::World& TargetWorld, std::string_view Uuid) {
-    core::Uuid ParsedUuid{};
-    if (!core::Uuid::TryParse(Uuid, ParsedUuid)) {
+    const std::optional<core::Uuid> ParsedUuid = core::Uuid::Parse(Uuid);
+    if (!ParsedUuid.has_value()) {
         return core::Fail(core::ErrorCode::InvalidData, "invalid 'uuid' format");
     }
-    const world::EntityId Entity = TargetWorld.FindEntityByUuid(ParsedUuid);
+    const world::EntityId Entity = TargetWorld.FindEntityByUuid(*ParsedUuid);
     if (!Entity.IsValid()) {
         return core::Fail(core::ErrorCode::NotFound, std::format("no alive entity found for uuid '{}'", Uuid));
     }

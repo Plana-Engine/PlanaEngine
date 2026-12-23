@@ -378,7 +378,9 @@ core::Result<void> EditorSession::RequestSceneHandoff(std::string_view ScenePath
     if (!Impl) {
         return core::Fail(core::ErrorCode::Refused, "Editor session is not initialized");
     }
-    return Impl->RequestSceneHandoff(ScenePath);
+    core::Result<void> Requested = Impl->RequestSceneHandoff(ScenePath);
+    Impl->ShowFailure(Requested);
+    return Requested;
 }
 
 std::vector<GameProjectScene> EditorSession::ListOtherProjectScenes() const {
@@ -389,7 +391,9 @@ core::Result<void> EditorSession::RequestSceneHandoff(std::string_view ScenePath
     if (!Impl) {
         return core::Fail(core::ErrorCode::Refused, "Editor session is not initialized");
     }
-    return Impl->RequestSceneHandoff(ScenePath, GameModule);
+    core::Result<void> Requested = Impl->RequestSceneHandoff(ScenePath, GameModule);
+    Impl->ShowFailure(Requested);
+    return Requested;
 }
 
 std::optional<platform::ProcessLaunchRequest> EditorSession::TakePendingHandoff() {
@@ -403,7 +407,9 @@ core::Result<void> EditorSession::LoadScene(std::string_view LogicalOrPhysicalPa
     if (!Impl || !Impl->Initialized) {
         return core::Fail(core::ErrorCode::Refused, "Editor session is not initialized");
     }
-    return Impl->LoadSceneAndResetSelection(LogicalOrPhysicalPath);
+    core::Result<void> Loaded = Impl->LoadSceneAndResetSelection(LogicalOrPhysicalPath);
+    Impl->ShowFailure(Loaded);
+    return Loaded;
 }
 
 EditorPlayState EditorSession::GetPlayState() const noexcept {

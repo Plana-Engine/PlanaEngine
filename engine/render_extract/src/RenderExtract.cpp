@@ -1211,13 +1211,14 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
                 if (Focus != nullptr && Focus->FocusDistanceM > 0.0f) {
                     FocusDistance = Focus->FocusDistanceM;
                 } else {
-                    (void)ComputeCameraFocusTargetDistance(
+                    const f32 FaceCenterHeightM = FindSceneToon(Context.ActiveWorld).Shading.FaceCenterHeightM;
+                    const std::optional<f32> TargetDistanceM = ComputeCameraFocusTargetDistance(
                         Context.ActiveWorld,
                         *CameraTransform,
                         *Lens,
-                        FindSceneToon(Context.ActiveWorld).Shading.FaceCenterHeightM,
-                        FocusDistance
+                        FaceCenterHeightM
                     );
+                    FocusDistance = TargetDistanceM.value_or(FocusDistance);
                 }
             }
             Scene.PostProcess.DepthOfField.FocusDistanceM = std::max(0.05f, FocusDistance);

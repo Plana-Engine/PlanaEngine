@@ -4,6 +4,7 @@
 #include <format>
 #include <map>
 #include <memory>
+#include <optional>
 #include <ranges>
 #include <set>
 #include <string>
@@ -43,13 +44,13 @@ void RemapEntityLinks(
         return;
     }
     const std::string* const Text = Value.AsString();
-    core::Uuid Id{};
-    if (Text == nullptr || !core::Uuid::TryParse(*Text, Id) || !Id.IsValid()) {
+    const std::optional<core::Uuid> Id = Text != nullptr ? core::Uuid::Parse(*Text) : std::nullopt;
+    if (!Id.has_value() || !Id->IsValid()) {
         return;
     }
     if (const auto Found = Renamed.find(*Text); Found != Renamed.end()) {
         Value = Found->second;
-    } else if (OutOutside.empty() && Source.FindEntityByUuid(Id).IsValid()) {
+    } else if (OutOutside.empty() && Source.FindEntityByUuid(*Id).IsValid()) {
         OutOutside = *Text;
     }
 }
@@ -362,12 +363,12 @@ core::Result<std::vector<EntityId>> DuplicateEntity(World& Target, EntityId Root
         core::Json Components = Found != nullptr ? *Found : core::Json::MakeObject();
         SceneSerializer::ClearRuntimeLinks(Target, Components);
         RenameStrings(Components, Renamed);
-        core::Uuid CopyId{};
         const std::string& CopyText = Renamed.at(Target.GetUuid(Original).ToString());
-        if (!core::Uuid::TryParse(CopyText, CopyId)) {
+        const std::optional<core::Uuid> CopyId = core::Uuid::Parse(CopyText);
+        if (!CopyId.has_value()) {
             return core::Fail(core::ErrorCode::Internal, std::format("'{}' is not a uuid", CopyText));
         }
-        Copies.push_back(Target.SpawnWithUuid(Whole.StringOr("name"), CopyId));
+        Copies.push_back(Target.SpawnWithUuid(Whole.StringOr("name"), *CopyId));
         if (core::Result<void> Applied =
                 Target.ApplyEntityComponentsJson(Copies.back(), Components, core::FieldFilter::Saved);
             !Applied) {
@@ -520,8 +521,8 @@ core::Json TakeInstanceEdits(const World& Source, SceneEditSet& Edits) {
 
 core::Result<void> ApplyInstanceEdits(World& Target, const core::Json& InstanceEdits) {
     for (const auto& [UuidText, Item] : InstanceEdits.Members()) {
-        core::Uuid Id{};
-        const EntityId Entity = core::Uuid::TryParse(UuidText, Id) ? Target.FindEntityByUuid(Id) : EntityId{};
+        const std::optional<core::Uuid> Id = core::Uuid::Parse(UuidText);
+        const EntityId Entity = Id.has_value() ? Target.FindEntityByUuid(*Id) : EntityId{};
         if (!Entity.IsValid()) {
             return core::Fail(
                 core::ErrorCode::NotFound,

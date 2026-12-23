@@ -132,7 +132,7 @@ bool ReadNextMcpMessage(std::istream& Input, std::string& OutPayload, bool& OutU
         return {};
     }
     std::string Base64Png = *Png->AsString();
-    (void)Capture->Erase("png_base64");
+    Capture->Erase("png_base64");
     return Base64Png;
 }
 

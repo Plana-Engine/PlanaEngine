@@ -99,8 +99,9 @@ public:
     [[nodiscard]] core::Result<void> Start(const AiChatConfig& Config);
     void Stop();
 
-    [[nodiscard]] bool Send(std::string_view UserText, std::string_view ContextHeader = {});
-    [[nodiscard]] bool SendEngineNotice(
+    // What is sent while the chat is not running goes nowhere, and the chat says so.
+    void Send(std::string_view UserText, std::string_view ContextHeader = {});
+    void SendEngineNotice(
         std::string_view NoticeText,
         std::string_view ContextHeader = {},
         AiChatNoticeOrder Order = AiChatNoticeOrder::AfterWaitingMessages

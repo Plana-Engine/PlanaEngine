@@ -208,7 +208,7 @@ void RestoreSaveGame(world::World& TargetWorld, const gameplay::SaveGameContents
     }
     for (const world::EntityId Entity : CollectCoveredEntities(TargetWorld, Save.Scope)) {
         if (TargetWorld.IsAlive(Entity) && !Saved.contains(TargetWorld.GetUuid(Entity))) {
-            (void)TargetWorld.Despawn(Entity);
+            TargetWorld.Despawn(Entity);
         }
     }
 
@@ -250,7 +250,7 @@ void RestoreSaveGame(world::World& TargetWorld, const gameplay::SaveGameContents
         TargetWorld.SetUuidCounter(RuntimeWrite, Save.UuidCounter);
     }
     for (const gameplay::SaveGameContents::Player& Player : Save.Players) {
-        (void)RestorePlayer(TargetWorld, Player.Slot, world::EntityRef{.Id = Player.Controlled});
+        RestorePlayer(TargetWorld, Player.Slot, world::EntityRef{.Id = Player.Controlled});
     }
     if (auto* const State = TargetWorld.TryGetResource<gameplay::GameStateResource>();
         State != nullptr && Save.Scope == gameplay::SaveScope::FastRestart && !Save.GameState.IsEmpty()) {
@@ -355,7 +355,7 @@ core::Result<void> Runtime::LoadSceneJson(
             WatchForHotReload(Self->Watcher, Self->WatchedSceneLogicalPath, Physical);
         }
     }
-    (void)JoinPlayer(Self->ActiveWorld, 0);
+    JoinPlayer(Self->ActiveWorld, 0);
     CheckSceneGameModuleRequirement();
     return Edited;
 }
@@ -659,7 +659,7 @@ core::Result<std::vector<std::string>> Runtime::SwapGameModule(gameplay::IGameMo
     if (core::Result<void> Tried = TryFastRestartInTrialWorld(Module, *Saved); !Tried) {
         return core::Fail(std::move(Tried).error().WithContext("rebuild world"));
     }
-    (void)Self->Systems.RemoveSystemsWithPrefix("");
+    Self->Systems.RemoveSystemsWithPrefix("");
     // Keyframes hold copies of the game's component pools, whose code the old module takes with it.
     Self->Recording.Keyframes.clear();
     Self->Rewind.Keyframes.clear();
@@ -782,13 +782,13 @@ core::Result<std::vector<core::Uuid>> Runtime::ListSavedWith(std::span<const cor
 core::Result<void> Runtime::ReapplyInstanceEdits(const core::Json& InstanceEdits) {
     core::Json Kept = core::Json::MakeObject();
     for (const auto& [UuidText, Edits] : InstanceEdits.Members()) {
-        core::Uuid Id{};
-        if (core::Uuid::TryParse(UuidText, Id) && !Self->ActiveWorld.FindEntityByUuid(Id).IsValid()) {
+        if (const std::optional<core::Uuid> Id = core::Uuid::Parse(UuidText);
+            Id.has_value() && !Self->ActiveWorld.FindEntityByUuid(*Id).IsValid()) {
             PLANA_LOG_WARN(
                 "The unsaved changes of entity {} are gone: the prefab saved now has no such entity",
                 UuidText
             );
-            Self->SceneEdits.RecordDiscarded(Id);
+            Self->SceneEdits.RecordDiscarded(*Id);
             continue;
         }
         Kept[UuidText] = Edits;
@@ -979,7 +979,7 @@ void Runtime::ResetRuntimeSession() {
     if (Self->Ui != nullptr && Self->Config.InitialUiScreenPath.empty()) {
         Self->Ui->ClearScreens();
         if (Self->UiVideos != nullptr) {
-            (void)Self->UiVideos->EndFrame();
+            Self->UiVideos->EndFrame();
         }
         if (Self->RendererLayer != nullptr) {
             Self->RendererLayer->SetUiDrawList(render::UiDrawLayer::Game, {});

@@ -222,7 +222,7 @@ void EditorSession::ImplState::EditComponent(
     } else {
         Params["components"] = core::Json{{ComponentName, std::move(Changed)}};
     }
-    (void)InvokeAsPerson("entity_patch", Params);
+    RunAsPerson("entity_patch", Params);
 }
 
 void EditorSession::ImplState::UpdateHierarchyRows() {
@@ -406,7 +406,7 @@ void EditorSession::ImplState::UpdateInspectorRows() {
             continue;
         }
         const usize First = InspectorRows.Items.size();
-        (void)InspectorRows.AddSection(
+        InspectorRows.AddSection(
             FieldSection{
                 .Section = Component.Name,
                 .Label = Component.Name,
@@ -527,7 +527,7 @@ void EditorSession::ImplState::AddSceneLookRows() {
                 continue;
             }
             const usize First = WorldSettingsRows.Items.size();
-            (void)WorldSettingsRows.AddSection(
+            WorldSettingsRows.AddSection(
                 FieldSection{
                     .Section = std::format("Scene Look/{}", Component.Name),
                     .Label = std::format(
@@ -562,7 +562,8 @@ void EditorSession::ImplState::UpdateTuningRows() {
     for (const world::TuningSlot& Slot : Slots) {
         const std::string Name(Slot.Name);
         const FieldSection Section{.Section = Name, .Label = Name, .Owner = Name};
-        if (TuningRows.AddSection(Section, *Slot.Descriptor, Slot.Find(World), Sections)) {
+        TuningRows.AddSection(Section, *Slot.Descriptor, Slot.Find(World), Sections);
+        if (Sections.IsSectionOpen(Slot.Name)) {
             TuningRows.AddButton(
                 FieldOwnerKind::Tuning,
                 Slot.Name,
@@ -632,7 +633,7 @@ void EditorSession::ImplState::RunFieldRowAction(const ui::UiRequestedAction& Ac
             }
             return;
         case FieldOwnerKind::Material:
-            (void)InvokeAsPerson("material_patch", {{"path", Row->Owner}, {"fields", std::move(Changed)}});
+            RunAsPerson("material_patch", {{"path", Row->Owner}, {"fields", std::move(Changed)}});
             return;
     }
 }
@@ -644,7 +645,7 @@ void EditorSession::ImplState::RunFieldButton(const FieldRowSource& Row) {
             return;
         case FieldOwnerKind::Material:
             if (Row.Button == FieldButton::Reset) {
-                (void)InvokeAsPerson("material_reset", {{"path", Row.Owner}});
+                RunAsPerson("material_reset", {{"path", Row.Owner}});
             } else if (const core::Result<core::Json> Saved = InvokeAsPerson("material_save", {{"path", Row.Owner}})) {
                 StatusBanner = std::format("Saved {}", Saved->StringOr("file"));
             }

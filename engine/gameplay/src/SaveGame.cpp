@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <format>
+#include <optional>
 #include <set>
 #include <span>
 #include <string_view>
@@ -174,11 +175,11 @@ void SplitEngineState(SaveGameContents::Entity& Entry, const world::World& Targe
 }
 
 [[nodiscard]] core::Result<core::Uuid> ReadUuid(std::string_view Path, std::string_view Text) {
-    core::Uuid Id;
-    if (!core::Uuid::TryParse(Text, Id) || !Id.IsValid()) {
+    const std::optional<core::Uuid> Id = core::Uuid::Parse(Text);
+    if (!Id.has_value() || !Id->IsValid()) {
         return core::Fail(core::ErrorCode::InvalidData, std::format("{}: '{}' is not a Uuid", Path, Text));
     }
-    return Id;
+    return *Id;
 }
 
 [[nodiscard]] core::Result<void> ReadSavedEntities(

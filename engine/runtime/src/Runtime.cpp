@@ -4,6 +4,7 @@
 #include <cmath>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -87,14 +88,14 @@ void Runtime::UpdateMouseLock(platform::InputFrame& Input) {
         !Self->ViewerCamera.Enabled && !IsGamePaused() && !Self->UiTakesAllInput;
     if (PlatformRef.IsMouseLocked()) {
         if (!RigWantsLock) {
-            (void)PlatformRef.SetMouseLocked(false);
+            PlatformRef.UnlockMouse();
         }
         return;
     }
     if (!RigWantsLock || !Self->FreeCameraEnabled || !Input.WasKeyPressed(platform::KeyCode::MouseLeft)) {
         return;
     }
-    if (!PlatformRef.SetMouseLocked(true)) {
+    if (!PlatformRef.LockMouse()) {
         return;
     }
     Input.ConsumeKeyPress(platform::KeyCode::MouseLeft);
@@ -356,9 +357,10 @@ render::RenderScene Runtime::BuildWorldRenderScene(const render_extract::RenderE
     Self->ActiveWorld.SetResource(CaptureTime);
     Self->Extractor.BeginCapture(Options);
     world::SystemContext ExtractContext{.TargetWorld = &Self->ActiveWorld};
-    (void)RunSystemStage(world::SystemStage::Extract, ExtractContext);
+    const bool Extracted = RunSystemStage(world::SystemStage::Extract, ExtractContext);
     Self->ActiveWorld.SetResource(FrameShown);
-    return Self->Extractor.EndCapture().value_or(render::RenderScene{});
+    std::optional<render::RenderScene> Captured = Self->Extractor.EndCapture();
+    return Extracted && Captured.has_value() ? *std::move(Captured) : render::RenderScene{};
 }
 
 bool Runtime::RenderAndCaptureOffscreen(render::ImageRgba8& OutImage, bool WaitForAssets) {

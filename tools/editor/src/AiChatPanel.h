@@ -97,7 +97,9 @@ public:
 
 private:
     void LoadAgents();
-    [[nodiscard]] bool StartChat();
+    void StartChat();
+    // Starts the chat when it is not running; false when it could not start, which the chat says.
+    [[nodiscard]] bool EnsureChatRuns();
     void ConnectIfWanted();
     // Sends Typed; false when it did not go out (no agent could start).
     [[nodiscard]] bool SendInput(const AiChatContextInfo& Info, std::string_view Typed);
@@ -118,7 +120,7 @@ private:
     void UpdateRebuildRestart();
     [[nodiscard]] bool StartRebuild();
     void FinishRebuild(agent::AiChatRebuildResult Build);
-    // Ends the wait of the person's messages when no restart could start.
+    // The chat says why when no restart could start, and the engine keeps running.
     void RestartEngine(agent::RebuildRestartOptions Options);
     [[nodiscard]] bool StartRebuildRestart(agent::RebuildRestartOptions Options);
     void LoadRestartedGame(agent::AiChatRestartInfo& Info);

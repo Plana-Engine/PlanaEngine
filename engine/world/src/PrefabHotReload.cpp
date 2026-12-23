@@ -2,6 +2,7 @@
 #include <format>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -102,19 +103,19 @@ constexpr std::array<std::string_view, 3> RootPlacementKeys = {"position", "rota
 
 [[nodiscard]] core::Result<void> SpawnAddedEntity(World& Target, const core::Json& NewEntry) {
     const std::string UuidText = NewEntry.StringOr("uuid", "");
-    core::Uuid EntityUuid;
-    if (!core::Uuid::TryParse(UuidText, EntityUuid)) {
+    const std::optional<core::Uuid> EntityUuid = core::Uuid::Parse(UuidText);
+    if (!EntityUuid.has_value()) {
         return core::Fail(core::ErrorCode::InvalidData, std::format("'{}' is not a uuid", UuidText));
     }
     const core::Json Components = ComponentsOf(NewEntry);
     const core::Json* const ChildOf = Components.Find(ChildOfComponentName);
     const std::string ParentText = (ChildOf != nullptr) ? ChildOf->StringOr("parent", "") : "";
-    core::Uuid ParentUuid;
-    if (core::Uuid::TryParse(ParentText, ParentUuid) && !Target.FindEntityByUuid(ParentUuid).IsValid()) {
+    if (const std::optional<core::Uuid> ParentUuid = core::Uuid::Parse(ParentText);
+        ParentUuid.has_value() && !Target.FindEntityByUuid(*ParentUuid).IsValid()) {
         return {};
     }
     const std::string Name = NewEntry.StringOr("name", "");
-    const EntityId Spawned = Target.SpawnWithUuid(Name, EntityUuid);
+    const EntityId Spawned = Target.SpawnWithUuid(Name, *EntityUuid);
     if (!Spawned.IsValid()) {
         return core::Fail(
             core::ErrorCode::Refused,
@@ -151,9 +152,8 @@ constexpr std::array<std::string_view, 3> RootPlacementKeys = {"position", "rota
         }
         const core::Json& OldEntry = *Found->second;
         OldByUuid.erase(Found);
-        core::Uuid EntityUuid;
-        const EntityId Entity =
-            core::Uuid::TryParse(UuidText, EntityUuid) ? Target.FindEntityByUuid(EntityUuid) : EntityId{};
+        const std::optional<core::Uuid> EntityUuid = core::Uuid::Parse(UuidText);
+        const EntityId Entity = EntityUuid.has_value() ? Target.FindEntityByUuid(*EntityUuid) : EntityId{};
         if (!Entity.IsValid()) {
             continue;
         }
@@ -163,9 +163,8 @@ constexpr std::array<std::string_view, 3> RootPlacementKeys = {"position", "rota
         }
     }
     for (const auto& [UuidText, Entry] : OldByUuid) {
-        core::Uuid EntityUuid;
-        const EntityId Entity =
-            core::Uuid::TryParse(UuidText, EntityUuid) ? Target.FindEntityByUuid(EntityUuid) : EntityId{};
+        const std::optional<core::Uuid> EntityUuid = core::Uuid::Parse(UuidText);
+        const EntityId Entity = EntityUuid.has_value() ? Target.FindEntityByUuid(*EntityUuid) : EntityId{};
         if (Entity.IsValid()) {
             Target.Despawn(Entity);
         }

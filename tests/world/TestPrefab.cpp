@@ -7,6 +7,7 @@
 
 #include "TestResult.h"
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
@@ -90,9 +91,7 @@ struct WatchListComponent {
 }
 
 [[nodiscard]] plana::core::Uuid ParseUuid(const std::string& Text) {
-    plana::core::Uuid Parsed{};
-    REQUIRE(plana::core::Uuid::TryParse(Text, Parsed));
-    return Parsed;
+    return plana::test::ValueOf(plana::core::Uuid::Parse(Text));
 }
 
 }  // namespace

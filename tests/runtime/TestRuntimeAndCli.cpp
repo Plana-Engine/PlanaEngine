@@ -122,8 +122,7 @@ TEST_CASE("A key pressed and released between two polls still shows its press", 
     );
     EngineRuntime.GetPlatform().InjectInput(Tap);
     REQUIRE(EngineRuntime.StepFrame());
-    core::Json Input;
-    REQUIRE(EngineRuntime.InspectEngineState("input", Input));
+    const core::Json Input = test::ValueOf(EngineRuntime.InspectEngineState("input"));
     CHECK(Input["actions_pressed"] == core::Json::MakeArray({"jump"}));
     CHECK(Input["actions_down"] == core::Json::MakeArray());
     EngineRuntime.Shutdown();
@@ -143,8 +142,7 @@ TEST_CASE("engine_state \"systems\" is the full schedule", "[runtime][inspect]")
         std::ranges::find(runtime::Runtime::GetEngineStateNames(), "systems") !=
         runtime::Runtime::GetEngineStateNames().end()
     );
-    core::Json Systems;
-    REQUIRE(EngineRuntime.InspectEngineState("systems", Systems));
+    const core::Json Systems = test::ValueOf(EngineRuntime.InspectEngineState("systems"));
     const core::Json Full = EngineRuntime.Inspect();
     CHECK(Systems == Full["systems"]);
     EngineRuntime.Shutdown();
@@ -159,7 +157,7 @@ TEST_CASE("Platform Headless has no window to show full screen", "[runtime][plat
     REQUIRE(PlatformLayer.Initialize(Config));
 
     PlatformLayer.SetFullScreenKeyEnabled(false);
-    REQUIRE_FALSE(PlatformLayer.SetWindowFullScreen(true));
+    PlatformLayer.SetWindowFullScreen(true);
     REQUIRE_FALSE(PlatformLayer.IsWindowFullScreen());
     PlatformLayer.SetFullScreenKeyEnabled(true);
 

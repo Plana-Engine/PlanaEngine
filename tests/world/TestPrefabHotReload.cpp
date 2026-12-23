@@ -3,6 +3,7 @@
 #include <string>
 #include <utility>
 
+#include "TestValueOf.h"
 #include "plana/core/Json.h"
 #include "plana/core/Uuid.h"
 #include "plana/runtime/Runtime.h"
@@ -27,9 +28,7 @@ constexpr const char* OtherRootUuid = "8e3cad6f-4a5b-4c93-9d24-3f6a8b0c2e57";
 }
 
 [[nodiscard]] plana::core::Uuid ParseUuid(const std::string& Text) {
-    plana::core::Uuid Parsed{};
-    REQUIRE(plana::core::Uuid::TryParse(Text, Parsed));
-    return Parsed;
+    return plana::test::ValueOf(plana::core::Uuid::Parse(Text));
 }
 
 [[nodiscard]] plana::core::Json MakeEntity(const char* Uuid, const char* Name, plana::core::Json Components) {

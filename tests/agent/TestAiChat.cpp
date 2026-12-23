@@ -249,7 +249,7 @@ TEST_CASE("AI chat talks to an ACP agent process", "[agent][ai_chat]") {
     plana::agent::AiChatConfig Config = MakeFakeConfig();
     Config.Instructions = "Be brief.";
     REQUIRE(Session.Start(Config));
-    REQUIRE(Session.Send("블럭을 쌓아 줘", "[Plana Editor] scene=engine://scenes/a.scene.json"));
+    Session.Send("블럭을 쌓아 줘", "[Plana Editor] scene=engine://scenes/a.scene.json");
     CHECK(Session.IsBusy());  // queued until the conversation is open
     REQUIRE(PollUntil(Session, [&] {
         return !Session.IsBusy();
@@ -274,7 +274,7 @@ TEST_CASE("AI chat talks to an ACP agent process", "[agent][ai_chat]") {
     REQUIRE(EntriesOfKind(Session, AiChatEntryKind::ToolResult).size() == 1u);
     CHECK(EntriesOfKind(Session, AiChatEntryKind::ToolResult)[0].Detail == R"({"entity_count": 3})");
 
-    REQUIRE(Session.Send("show setup"));
+    Session.Send("show setup");
     REQUIRE(PollUntil(Session, [&] {
         return !Session.IsBusy();
     }));
@@ -295,7 +295,7 @@ TEST_CASE("AI chat talks to an ACP agent process", "[agent][ai_chat]") {
         return Session.GetCurrentModeId() == "default";
     }));
 
-    REQUIRE(Session.Send("wait for me"));
+    Session.Send("wait for me");
     REQUIRE(PollUntil(Session, [&] {
         return Session.IsBusy();
     }));
@@ -305,21 +305,23 @@ TEST_CASE("AI chat talks to an ACP agent process", "[agent][ai_chat]") {
     }));
     CHECK(Session.GetEntries().back().Text == "Stopped");
 
-    REQUIRE(Session.Send("fail now"));
+    Session.Send("fail now");
     REQUIRE(PollUntil(Session, [&] {
         return !Session.IsBusy();
     }));
     CHECK(Session.GetEntries().back().Kind == AiChatEntryKind::Error);
     CHECK(Session.GetEntries().back().Text == "Fake failure");
 
-    REQUIRE(Session.Send("please exit"));
+    Session.Send("please exit");
     REQUIRE(PollUntil(Session, [&] {
         return !Session.IsRunning();
     }));
     const std::vector<AiChatEntry> Statuses = EntriesOfKind(Session, AiChatEntryKind::Status);
     CHECK(Statuses.back().Text.find("Fake Agent exited (code 3)") != std::string::npos);
     CHECK(Session.GetEntries().back().Detail.find("fake agent: ready") != std::string::npos);
-    CHECK_FALSE(Session.Send("anyone there?"));
+    Session.Send("anyone there?");
+    CHECK(Session.GetEntries().back().Kind == AiChatEntryKind::Error);
+    CHECK(EntriesOfKind(Session, AiChatEntryKind::User).back().Text != "anyone there?");
 }
 
 TEST_CASE("AI chat gives its instructions as the system prompt to an agent that takes one", "[agent][ai_chat]") {
@@ -331,7 +333,7 @@ TEST_CASE("AI chat gives its instructions as the system prompt to an agent that 
         Config.ResumeSessionId = "fake-session-1";
     }
     REQUIRE(Session.Start(Config));
-    REQUIRE(Session.Send("show setup"));
+    Session.Send("show setup");
     REQUIRE(PollUntil(Session, [&] {
         return !Session.IsBusy();
     }));
@@ -342,7 +344,7 @@ TEST_CASE("AI chat gives its instructions as the system prompt to an agent that 
         plana::test::ParseJsonText(R"({"mode":"append","content":[{"type":"text","text":"Be brief."}]})")
     );
 
-    REQUIRE(Session.Send("hello"));
+    Session.Send("hello");
     REQUIRE(PollUntil(Session, [&] {
         return !Session.IsBusy();
     }));
@@ -356,7 +358,7 @@ TEST_CASE("AI chat marks a finished turn's steps and reports the agent's context
     plana::agent::AiChatSession Session;
     REQUIRE(Session.Start(MakeFakeConfig()));
     CHECK_FALSE(Session.TryGetContextUse().has_value());
-    REQUIRE(Session.Send("do it in steps"));
+    Session.Send("do it in steps");
     REQUIRE(PollUntil(Session, [&] {
         return !Session.IsBusy();
     }));
@@ -371,7 +373,7 @@ TEST_CASE("AI chat marks a finished turn's steps and reports the agent's context
     CHECK(Use.UsedTokens == 90000u);
     CHECK(Use.WindowTokens == 200000u);
 
-    REQUIRE(Session.Send("ask before running"));
+    Session.Send("ask before running");
     REQUIRE(PollUntil(Session, [&] {
         return Session.IsWaitingForPermission();
     }));
@@ -381,7 +383,7 @@ TEST_CASE("AI chat marks a finished turn's steps and reports the agent's context
     }));
     CHECK(StepsOf(Session, 2u) == 0);  // a permission question and one answer: nothing to fold
 
-    REQUIRE(Session.Send("hello"));
+    Session.Send("hello");
     REQUIRE(PollUntil(Session, [&] {
         return !Session.IsBusy();
     }));
@@ -392,14 +394,14 @@ TEST_CASE("AI chat marks a finished turn's steps and reports the agent's context
 TEST_CASE("AI chat holds queued turns until released and lists the person's ones", "[agent][ai_chat]") {
     plana::agent::AiChatSession Session;
     REQUIRE(Session.Start(MakeFakeConfig()));
-    REQUIRE(Session.Send("first"));
+    Session.Send("first");
     REQUIRE(PollUntil(Session, [&] {
         return Session.IsAnswering();
     }));
 
     Session.SetHoldQueuedTurns(true);
-    REQUIRE(Session.Send("second"));
-    REQUIRE(Session.SendEngineNotice("[Plana Editor] notice"));
+    Session.Send("second");
+    Session.SendEngineNotice("[Plana Editor] notice");
     REQUIRE(PollUntil(Session, [&] {
         return !Session.IsAnswering();
     }));
@@ -421,8 +423,8 @@ TEST_CASE("A build result reaches the AI before the messages that waited for it"
     plana::agent::AiChatSession Session;
     REQUIRE(Session.Start(MakeFakeConfig()));
     Session.SetHoldQueuedTurns(true);
-    REQUIRE(Session.Send("is it done?"));
-    REQUIRE(Session.SendEngineNotice("build result", {}, plana::agent::AiChatNoticeOrder::BeforeWaitingMessages));
+    Session.Send("is it done?");
+    Session.SendEngineNotice("build result", {}, plana::agent::AiChatNoticeOrder::BeforeWaitingMessages);
     Session.SetHoldQueuedTurns(false);
     REQUIRE(PollUntil(Session, [&] {
         return !Session.IsBusy();
@@ -470,7 +472,7 @@ TEST_CASE("AI chat shows the agent's permission options and sends the chosen one
     plana::agent::AiChatSession Session;
     REQUIRE(Session.Start(MakeFakeConfig()));
 
-    REQUIRE(Session.Send("ask before running"));
+    Session.Send("ask before running");
     REQUIRE(PollUntil(Session, [&] {
         return Session.IsWaitingForPermission();
     }));
@@ -492,7 +494,7 @@ TEST_CASE("AI chat shows the agent's permission options and sends the chosen one
     CHECK(EntriesOfKind(Session, AiChatEntryKind::PermissionRequest)[0].AnswerName == "Always allow");
     CHECK(EntriesOfKind(Session, AiChatEntryKind::Assistant).back().Text == "chose allow-always");
 
-    REQUIRE(Session.Send("ask again"));
+    Session.Send("ask again");
     REQUIRE(PollUntil(Session, [&] {
         return Session.IsWaitingForPermission();
     }));
@@ -528,7 +530,7 @@ TEST_CASE("AI chat continues a saved conversation and logs in when the agent ask
     Config = MakeFakeConfig({"--no-load", "--require-login"});
     Config.ResumeSessionId = "fake-session-1";
     REQUIRE(Fresh.Start(Config));
-    REQUIRE(Fresh.Send("hello"));
+    Fresh.Send("hello");
     REQUIRE(PollUntil(Fresh, [&] {
         return !Fresh.IsBusy();
     }));
@@ -546,8 +548,8 @@ TEST_CASE(
     plana::agent::AiChatSession Session;
     plana::agent::AiChatConfig Config = MakeFakeConfig();
     REQUIRE(Session.Start(Config));
-    REQUIRE(Session.Send("please exit"));
-    REQUIRE(Session.Send("still waiting"));
+    Session.Send("please exit");
+    Session.Send("still waiting");
     REQUIRE(PollUntil(Session, [&] {
         return !Session.IsRunning();
     }));
@@ -556,7 +558,7 @@ TEST_CASE(
 
     Config.ResumeSessionId = Session.GetSessionId();
     REQUIRE(Session.Start(Config));
-    REQUIRE(Session.Send("hello again"));
+    Session.Send("hello again");
     REQUIRE(PollUntil(Session, [&] {
         return !Session.IsBusy();
     }));

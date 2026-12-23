@@ -4,6 +4,7 @@
 
 #include "JsonRpcErrorCodes.h"
 #include "TestRuntimeConfig.h"
+#include "TestValueOf.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
@@ -140,8 +141,7 @@ TEST_CASE("Agent tools name what is wrong with a request the schema accepts", "[
                 {{"uuid", Uuid}, {"set_name", "Renamed"}, {"remove_components", {"RigidBodyRuntime"}}}
             )) == "RigidBodyRuntime is engine state only its module adds or removes"
         );
-        core::Uuid ProbeUuid;
-        REQUIRE(core::Uuid::TryParse(Uuid, ProbeUuid));
+        const core::Uuid ProbeUuid = test::ValueOf(core::Uuid::Parse(Uuid));
         const world::World& World = Engine.GetWorld();
         const auto* Name = World.TryGet<world::NameComponent>(World.FindEntityByUuid(ProbeUuid));
         REQUIRE(Name != nullptr);

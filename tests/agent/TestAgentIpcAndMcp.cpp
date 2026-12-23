@@ -1306,8 +1306,7 @@ TEST_CASE("Agent entity edits refuse derived or broken Transform parenting", "[a
          {"look_at", {5.0, 0.0, 10.0}}},
         Error
     ));
-    plana::core::Uuid ParentId;
-    REQUIRE(plana::core::Uuid::TryParse(ParentUuid, ParentId));
+    const plana::core::Uuid ParentId = plana::test::ValueOf(plana::core::Uuid::Parse(ParentUuid));
     const plana::core::Vec3 Facing =
         Engine.GetWorld()
             .Get<plana::world::TransformComponent>(Engine.GetWorld().FindEntityByUuid(ParentId))
@@ -1406,8 +1405,7 @@ TEST_CASE("entity_spawn without a uuid gives a random one, not the game's seeded
         std::string Error;
         REQUIRE(plana::test::InvokeTool(Dispatcher, "entity_spawn", {{"name", "Crate"}}, Result, ErrorCode, Error));
         const std::string Spawned = Result.StringOr("uuid");
-        plana::core::Uuid Parsed{};
-        REQUIRE(plana::core::Uuid::TryParse(Spawned, Parsed));
+        const plana::core::Uuid Parsed = plana::test::ValueOf(plana::core::Uuid::Parse(Spawned));
         CHECK(Parsed != plana::core::Uuid::FromSeed(Engine.GetWorld().GetDeterministicSeed(), 1u));
         SpawnedUuids.push_back(Spawned);
         Engine.Shutdown();

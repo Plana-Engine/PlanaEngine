@@ -378,7 +378,7 @@ public:
     [[nodiscard]] f64 GetLongFrameThresholdMs() const noexcept;
     [[nodiscard]] core::Json Inspect() const;
     [[nodiscard]] static std::span<const std::string_view> GetEngineStateNames() noexcept;
-    [[nodiscard]] bool InspectEngineState(std::string_view Name, core::Json& OutResult) const;
+    [[nodiscard]] std::optional<core::Json> InspectEngineState(std::string_view Name) const;
     [[nodiscard]] core::Json InspectEntityEngineState(world::EntityId Entity) const;
     [[nodiscard]] core::Result<void> EditEntityComponents(
         world::EntityId Entity,

@@ -4,6 +4,7 @@
 #include <array>
 #include <filesystem>
 #include <format>
+#include <optional>
 #include <utility>
 
 #include "plana/agent/MaterialOverrides.h"
@@ -26,8 +27,7 @@ const std::array<std::string, 1> RotationField = {"rotation"};
 [[nodiscard]] std::vector<std::string> KeysOf(const core::Json& Payload) {
     std::vector<std::string> Keys;
     if (Payload.IsObject()) {
-        for (const auto& [Key, Value] : Payload.Members()) {
-            (void)Value;
+        for (const auto& [Key, _] : Payload.Members()) {
             Keys.push_back(Key);
         }
     }
@@ -286,7 +286,7 @@ core::Result<world::EntityId> WorldEditor::Spawn(
         if (core::Result<void> Applied =
                 TargetWorld.ApplyEntityComponentsJson(Created, Components, core::FieldFilter::Editable);
             !Applied) {
-            (void)TargetWorld.Despawn(Created);
+            TargetWorld.Despawn(Created);
             return core::Fail(core::ErrorCode::InvalidData, std::move(Applied).error().Message);
         }
     }
@@ -422,7 +422,7 @@ core::Result<std::vector<core::Uuid>> WorldEditor::Despawn(world::EntityId Root)
         RecordDestroyed(Step, Member);
         Removed.push_back(TargetWorld.GetUuid(Member));
     }
-    (void)TargetWorld.Despawn(Root);
+    TargetWorld.Despawn(Root);
     return Removed;
 }
 
@@ -565,7 +565,7 @@ core::Result<std::vector<core::Uuid>> WorldEditor::Discard(std::span<const core:
         for (const world::EntityId Member : TargetWorld.CollectWithDescendants(Entity)) {
             Step.BeforeEntityDestroyed(TargetWorld, Member);
         }
-        (void)TargetWorld.Despawn(Entity);
+        TargetWorld.Despawn(Entity);
     }
     for (const core::Uuid& Id : FromFile) {
         const core::Json Whole = Saved.SerializeEntity(Saved.FindEntityByUuid(Id), core::FieldFilter::Saved);
@@ -649,7 +649,7 @@ core::Result<world::EntityId> WorldEditor::SaveAsPrefab(world::EntityId Root, co
     for (const world::EntityId Entity : Selection) {
         RecordDestroyed(Step, Entity);
     }
-    (void)TargetWorld.Despawn(Root);
+    TargetWorld.Despawn(Root);
     if (core::Result<void> Spawned = world::SpawnPrefabNow(TargetWorld, Spawn); !Spawned) {
         return core::Fail(
             Spawned.error().Code,

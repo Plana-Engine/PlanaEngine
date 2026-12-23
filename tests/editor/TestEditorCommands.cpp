@@ -18,6 +18,7 @@
 #include "TestKeys.h"
 #include "TestPaths.h"
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/EditSource.h"
 #include "plana/agent/EditorCommandRegistry.h"
@@ -409,14 +410,12 @@ struct UnsavedYard {
         REQUIRE(Test.Commands.Invoke("entity_patch", Params, Source).has_value());
     }
     [[nodiscard]] f64 GetX(const char* Uuid) const {
-        core::Uuid Id;
-        REQUIRE(core::Uuid::TryParse(Uuid, Id));
+        const core::Uuid Id = test::ValueOf(core::Uuid::Parse(Uuid));
         const world::World& World = Test.Engine.GetWorld();
         return World.Get<world::TransformComponent>(World.FindEntityByUuid(Id)).Position.X;
     }
     [[nodiscard]] bool IsUnsaved(const char* Uuid) const {
-        core::Uuid Id;
-        REQUIRE(core::Uuid::TryParse(Uuid, Id));
+        const core::Uuid Id = test::ValueOf(core::Uuid::Parse(Uuid));
         return Test.Engine.GetSceneEdits().FindEntityEdits(Id) != nullptr;
     }
     void ClickNode(std::string_view Name) {

@@ -369,13 +369,13 @@ core::Result<void> ResolveScreenEntities(
                 )
             );
         }
-        core::Uuid Id{};
         const std::string* UuidText = Entity["uuid"].AsString();
-        if (UuidText == nullptr || !core::Uuid::TryParse(*UuidText, Id) || !Id.IsValid()) {
+        const std::optional<core::Uuid> Id = UuidText != nullptr ? core::Uuid::Parse(*UuidText) : std::nullopt;
+        if (!Id.has_value() || !Id->IsValid()) {
             return core::Fail(core::ErrorCode::InvalidData, "entity 'uuid' is invalid");
         }
-        if (!SeenUuids.insert(Id).second) {
-            return core::Fail(core::ErrorCode::InvalidData, std::format("duplicate entity uuid '{}'", Id.ToString()));
+        if (!SeenUuids.insert(*Id).second) {
+            return core::Fail(core::ErrorCode::InvalidData, std::format("duplicate entity uuid '{}'", Id->ToString()));
         }
     }
     return {};
@@ -1022,9 +1022,9 @@ core::Result<void> UiWorld::Impl::ShowScreens(std::vector<ScreenFile> Next) {
             Layer.SavedFocus = Kept->SavedFocus;
         }
         for (const core::Json& Entity : Open.Scene["entities"].Elements()) {
-            if (core::Uuid Id{}; !Entity["components"].Contains(world::ChildOfComponent::DescribeType().Name) &&
-                core::Uuid::TryParse(*Entity["uuid"].AsString(), Id)) {
-                Layer.Roots.push_back(Entities.MakeRef(Entities.FindEntityByUuid(Id)));
+            const std::optional<core::Uuid> Id = core::Uuid::Parse(*Entity["uuid"].AsString());
+            if (Id.has_value() && !Entity["components"].Contains(world::ChildOfComponent::DescribeType().Name)) {
+                Layer.Roots.push_back(Entities.MakeRef(Entities.FindEntityByUuid(*Id)));
             }
         }
         Layers.push_back(std::move(Layer));
