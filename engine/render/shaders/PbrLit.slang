@@ -14,10 +14,7 @@ static const uint PassFlagApplyFog = 16u;
 [[vk::binding(1, 0)]] StructuredBuffer<GpuInstanceData> InstanceBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuMaterialData> MaterialBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuExtraVertex> ExtraVertexBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuSkinVertex> SkinVertexBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<float4x4> BonePaletteBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuMorphDeltaVertex> MorphDeltaBuffers[];
-[[vk::binding(1, 0)]] StructuredBuffer<GpuActiveMorphChannel> ActiveMorphBuffers[];
+[[vk::binding(1, 0)]] StructuredBuffer<GpuDeformedVertex> DeformedVertexBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuLocalLight> LocalLightBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<uint> ClusterUintBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuLocalShadow> LocalShadowBuffers[];
@@ -70,105 +67,29 @@ PbrVertexOutput EvaluatePbrVertex(PbrVertexInput Input, uint VertexId, uint Inst
     GpuInstanceData Instance =
         InstanceBuffers[NonUniformResourceIndex(Push.InstanceBufferBindless)][InstanceIndex];
 
-    float3 BasePosition = Input.Position;
-    float3 PreviousBasePosition = Input.Position;
-    float3 BaseNormal = Input.Normal;
-
-    if ((Instance.Flags & InstanceFlagHasMorph) != 0u && Instance.ActiveMorphCount > 0u &&
-        Globals.MorphDeltaBufferBindless != 0xFFFFFFFFu &&
-        Globals.ActiveMorphBufferBindless != 0xFFFFFFFFu) {
-        for (uint MIndex = 0u; MIndex < Instance.ActiveMorphCount; ++MIndex) {
-            GpuActiveMorphChannel Ch =
-                ActiveMorphBuffers[NonUniformResourceIndex(Globals.ActiveMorphBufferBindless)]
-                                  [Instance.ActiveMorphOffset + MIndex];
-            GpuMorphDeltaVertex Delta =
-                MorphDeltaBuffers[NonUniformResourceIndex(Globals.MorphDeltaBufferBindless)]
-                                 [Instance.MorphDeltaBase + Ch.TargetIndex * Instance.MorphVertexStride +
-                                  VertexId];
-            BasePosition += Delta.DeltaPosition * Ch.Weight;
-            PreviousBasePosition += Delta.DeltaPosition * Ch.PreviousWeight;
-            BaseNormal += Delta.DeltaNormal * Ch.Weight;
-        }
-        if (dot(BaseNormal, BaseNormal) > 1e-12) {
-            BaseNormal = normalize(BaseNormal);
-        }
+    float3 PreviousLocalPosition = Input.Position;
+    float3 OutlineLocalN = Input.Normal;
+    const bool IsDeformed = (Instance.Flags & InstanceFlagDeformed) != 0u;
+    if (IsDeformed) {
+        const GpuDeformedVertex Deformed =
+            DeformedVertexBuffers[NonUniformResourceIndex(Globals.DeformedVertexBufferBindless)]
+                                 [Instance.DeformedVertexBase + VertexId];
+        PreviousLocalPosition = Deformed.PreviousPosition;
+        OutlineLocalN = DecodeOctahedralNormal(Deformed.OutlineNormal);
     }
 
-    float3 LocalPosition = BasePosition;
-    float3 PreviousLocalPosition = PreviousBasePosition;
-    float3 SkinCol0 = float3(1.0, 0.0, 0.0);
-    float3 SkinCol1 = float3(0.0, 1.0, 0.0);
-    float3 SkinCol2 = float3(0.0, 0.0, 1.0);
-
-    if ((Instance.Flags & InstanceFlagHasSkinning) != 0u && Instance.BoneCount > 0u &&
-        Globals.SkinVertexBufferBindless != 0xFFFFFFFFu &&
-        Globals.BonePaletteBufferBindless != 0xFFFFFFFFu) {
-        GpuSkinVertex SkinVertex =
-            SkinVertexBuffers[NonUniformResourceIndex(Globals.SkinVertexBufferBindless)]
-                             [Instance.SkinVertexBase + VertexId];
-        uint4 JIndex;
-        float4 JWeight;
-        UnpackSkinVertex(SkinVertex, JIndex, JWeight);
-
-        uint MaxJoint = Instance.BoneCount - 1u;
-        uint4 ClampedJ = min(JIndex, uint4(MaxJoint, MaxJoint, MaxJoint, MaxJoint));
-        uint CurrentBase = Instance.BonePaletteOffset;
-        uint PreviousBase = Instance.PreviousBonePaletteOffset;
-
-        float4x4 B0 =
-            BonePaletteBuffers[NonUniformResourceIndex(Globals.BonePaletteBufferBindless)][CurrentBase + ClampedJ.x];
-        float4x4 B1 =
-            BonePaletteBuffers[NonUniformResourceIndex(Globals.BonePaletteBufferBindless)][CurrentBase + ClampedJ.y];
-        float4x4 B2 =
-            BonePaletteBuffers[NonUniformResourceIndex(Globals.BonePaletteBufferBindless)][CurrentBase + ClampedJ.z];
-        float4x4 B3 =
-            BonePaletteBuffers[NonUniformResourceIndex(Globals.BonePaletteBufferBindless)][CurrentBase + ClampedJ.w];
-
-        LocalPosition = mul(B0, float4(BasePosition, 1.0)).xyz * JWeight.x +
-                   mul(B1, float4(BasePosition, 1.0)).xyz * JWeight.y +
-                   mul(B2, float4(BasePosition, 1.0)).xyz * JWeight.z +
-                   mul(B3, float4(BasePosition, 1.0)).xyz * JWeight.w;
-
-        SkinCol0 = mul(B0, float4(1.0, 0.0, 0.0, 0.0)).xyz * JWeight.x +
-                   mul(B1, float4(1.0, 0.0, 0.0, 0.0)).xyz * JWeight.y +
-                   mul(B2, float4(1.0, 0.0, 0.0, 0.0)).xyz * JWeight.z +
-                   mul(B3, float4(1.0, 0.0, 0.0, 0.0)).xyz * JWeight.w;
-        SkinCol1 = mul(B0, float4(0.0, 1.0, 0.0, 0.0)).xyz * JWeight.x +
-                   mul(B1, float4(0.0, 1.0, 0.0, 0.0)).xyz * JWeight.y +
-                   mul(B2, float4(0.0, 1.0, 0.0, 0.0)).xyz * JWeight.z +
-                   mul(B3, float4(0.0, 1.0, 0.0, 0.0)).xyz * JWeight.w;
-        SkinCol2 = mul(B0, float4(0.0, 0.0, 1.0, 0.0)).xyz * JWeight.x +
-                   mul(B1, float4(0.0, 0.0, 1.0, 0.0)).xyz * JWeight.y +
-                   mul(B2, float4(0.0, 0.0, 1.0, 0.0)).xyz * JWeight.z +
-                   mul(B3, float4(0.0, 0.0, 1.0, 0.0)).xyz * JWeight.w;
-
-        float4x4 PB0 =
-            BonePaletteBuffers[NonUniformResourceIndex(Globals.BonePaletteBufferBindless)][PreviousBase + ClampedJ.x];
-        float4x4 PB1 =
-            BonePaletteBuffers[NonUniformResourceIndex(Globals.BonePaletteBufferBindless)][PreviousBase + ClampedJ.y];
-        float4x4 PB2 =
-            BonePaletteBuffers[NonUniformResourceIndex(Globals.BonePaletteBufferBindless)][PreviousBase + ClampedJ.z];
-        float4x4 PB3 =
-            BonePaletteBuffers[NonUniformResourceIndex(Globals.BonePaletteBufferBindless)][PreviousBase + ClampedJ.w];
-
-        PreviousLocalPosition = mul(PB0, float4(PreviousBasePosition, 1.0)).xyz * JWeight.x +
-                       mul(PB1, float4(PreviousBasePosition, 1.0)).xyz * JWeight.y +
-                       mul(PB2, float4(PreviousBasePosition, 1.0)).xyz * JWeight.z +
-                       mul(PB3, float4(PreviousBasePosition, 1.0)).xyz * JWeight.w;
-    }
-
-    float4 CameraRelativePosition = mul(Instance.CameraRelativeModel, float4(LocalPosition, 1.0));
+    float4 CameraRelativePosition = mul(Instance.CameraRelativeModel, float4(Input.Position, 1.0));
     float4 PreviousCameraRelativePosition =
         mul(Instance.PreviousCameraRelativeModel, float4(PreviousLocalPosition, 1.0));
 
-    float3 Column0 = mul(Instance.CameraRelativeModel, float4(SkinCol0, 0.0)).xyz;
-    float3 Column1 = mul(Instance.CameraRelativeModel, float4(SkinCol1, 0.0)).xyz;
-    float3 Column2 = mul(Instance.CameraRelativeModel, float4(SkinCol2, 0.0)).xyz;
+    float3 Column0 = mul(Instance.CameraRelativeModel, float4(1.0, 0.0, 0.0, 0.0)).xyz;
+    float3 Column1 = mul(Instance.CameraRelativeModel, float4(0.0, 1.0, 0.0, 0.0)).xyz;
+    float3 Column2 = mul(Instance.CameraRelativeModel, float4(0.0, 0.0, 1.0, 0.0)).xyz;
     float3 Cof0 = cross(Column1, Column2);
     float3 Cof1 = cross(Column2, Column0);
     float3 Cof2 = cross(Column0, Column1);
     float Determinant = dot(Column0, Cof0);
-    float3 RawN = Cof0 * BaseNormal.x + Cof1 * BaseNormal.y + Cof2 * BaseNormal.z;
+    float3 RawN = Cof0 * Input.Normal.x + Cof1 * Input.Normal.y + Cof2 * Input.Normal.z;
     float3 N = (dot(RawN, RawN) > 1e-12) ? normalize(RawN) : float3(0.0, 1.0, 0.0);
     float3 RawT = Column0 * Input.Tangent.x + Column1 * Input.Tangent.y + Column2 * Input.Tangent.z;
     float3 T = (dot(RawT, RawT) > 1e-12) ? normalize(RawT) : float3(1.0, 0.0, 0.0);
@@ -176,7 +97,6 @@ PbrVertexOutput EvaluatePbrVertex(PbrVertexInput Input, uint VertexId, uint Inst
 
     float4 VColor = float4(1.0, 1.0, 1.0, 1.0);
     float2 Uv1 = Input.Uv0;
-    float3 OutlineLocalN = BaseNormal;
     if ((Instance.Flags & InstanceFlagHasExtra) != 0u && Globals.ExtraVertexBufferBindless != 0xFFFFFFFFu) {
         uint LocalVertexIndex = VertexId;
         GpuExtraVertex Extra =
@@ -188,7 +108,7 @@ PbrVertexOutput EvaluatePbrVertex(PbrVertexInput Input, uint VertexId, uint Inst
         if ((Instance.Flags & InstanceFlagUv1) != 0u) {
             Uv1 = Extra.Uv1;
         }
-        if ((Instance.Flags & InstanceFlagOutlineNormal) != 0u) {
+        if (!IsDeformed && (Instance.Flags & InstanceFlagOutlineNormal) != 0u) {
             OutlineLocalN = DecodeOctahedralNormal(Extra.CustomFlags);
         }
     }

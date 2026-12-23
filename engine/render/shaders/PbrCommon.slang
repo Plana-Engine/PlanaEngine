@@ -63,8 +63,7 @@ public static const uint InstanceFlagOverrideShading = 16u;
 public static const uint InstanceOverrideModelShift = 5u;
 public static const uint InstanceOverrideModelMask = 3u;
 public static const uint InstanceFlagDoubleSided = 128u;
-public static const uint InstanceFlagHasSkinning = 256u;
-public static const uint InstanceFlagHasMorph = 512u;
+public static const uint InstanceFlagDeformed = 256u;
 public static const uint InstanceFlagAlphaBlend = 1024u;
 public static const uint InstanceFlagHairStencil = 2048u;
 public static const uint InstanceFlagParticle = 4096u;
@@ -118,20 +117,6 @@ public struct GpuExtraVertex {
     public uint Color0Rgba8;
     public float2 Uv1;
     public uint CustomFlags;
-};
-
-public struct GpuSkinVertex {
-    public uint Joints01;
-    public uint Joints23;
-    public uint Weights01;
-    public uint Weights23;
-};
-
-public struct GpuMorphDeltaVertex {
-    public float3 DeltaPosition;
-    public float Pad0;
-    public float3 DeltaNormal;
-    public float Pad1;
 };
 
 public struct GpuIndirectDrawCommand {
@@ -201,6 +186,16 @@ public float3 DecodeOctahedralNormal(uint Packed) {
     return normalize(N);
 }
 
+public uint EncodeOctahedralNormal(float3 Normal) {
+    float3 N = Normal / max(abs(Normal.x) + abs(Normal.y) + abs(Normal.z), 1e-8);
+    float2 Oct = N.xy;
+    if (N.z < 0.0) {
+        Oct = float2((1.0 - abs(N.y)) * (N.x >= 0.0 ? 1.0 : -1.0), (1.0 - abs(N.x)) * (N.y >= 0.0 ? 1.0 : -1.0));
+    }
+    const uint2 Packed = uint2(round(saturate(Oct * 0.5 + 0.5) * 65535.0));
+    return Packed.x | (Packed.y << 16u);
+}
+
 public float LinearizeViewDepth(float DeviceDepth, float NearPlane, float FarPlane, bool Orthographic) {
     if (Orthographic) {
         return NearPlane + DeviceDepth * (FarPlane - NearPlane);
@@ -243,16 +238,6 @@ public float3 ToonRgbToHsv(float3 C) {
 public float3 ToonHsvToRgb(float3 Hsv) {
     float3 K = saturate(abs(frac(Hsv.x + float3(0.0, 2.0 / 3.0, 1.0 / 3.0)) * 6.0 - 3.0) - 1.0);
     return Hsv.z * lerp(float3(1.0, 1.0, 1.0), K, Hsv.y);
-}
-
-public void UnpackSkinVertex(GpuSkinVertex Raw, out uint4 OutJoints, out float4 OutWeights) {
-    OutJoints = uint4(Raw.Joints01 & 0xFFFFu, (Raw.Joints01 >> 16u) & 0xFFFFu,
-                      Raw.Joints23 & 0xFFFFu, (Raw.Joints23 >> 16u) & 0xFFFFu);
-    OutWeights = float4(
-        float(Raw.Weights01 & 0xFFFFu) / 65535.0,
-        float((Raw.Weights01 >> 16u) & 0xFFFFu) / 65535.0,
-        float(Raw.Weights23 & 0xFFFFu) / 65535.0,
-        float((Raw.Weights23 >> 16u) & 0xFFFFu) / 65535.0);
 }
 
 public float4 UnpackRgba8Unorm(uint Packed) {

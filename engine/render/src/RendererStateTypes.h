@@ -367,7 +367,14 @@ struct GiVolumeKey {
     bool operator==(const GiVolumeKey&) const = default;
 };
 
+struct ProbeGiAtlas {
+    GraphTexture Texture;
+    u32 Rows = 0;
+};
+
 struct ProbeGiState {
+    ProbeGiAtlas IrradianceAtlas{};
+    ProbeGiAtlas DistanceAtlas{};
     ProbeGiBuffer Irradiance{};
     ProbeGiBuffer Distance{};
     ProbeGiBuffer ProbeStates{};
@@ -386,6 +393,12 @@ struct ProbeGiState {
     rhi::AccelerationStructureHandle TopLevel{};
     u32 TopLevelCapacity = 0;
     std::vector<rhi::AccelerationStructureInstance> Instances;
+};
+
+struct DeformState {
+    rhi::BufferHandle DeformedVertexBuffer{};
+    u32 DeformedVertexBindless = rhi::Device::InvalidBindlessIndex;
+    u32 DeformedVertexCapacity = 0;
 };
 
 struct AutoExposureState {
@@ -451,6 +464,8 @@ struct FrameState {
     std::array<bool, interop::MainViewCount> MainViewHasInstances{};
     std::vector<GpuInstanceData> CpuInstances{};
     std::vector<GpuActiveMorphChannel> CpuActiveMorphs{};
+    std::vector<DeformPushConstants> DeformJobs{};
+    u32 DeformedVertexCount = 0;
     std::vector<TransparentDrawItem> TransparentDraws{};
     std::vector<CustomOpaqueDrawItem> CustomOpaqueDraws{};
     std::vector<TransparentRun> TransparentRuns{};
@@ -493,10 +508,8 @@ struct FrameState {
     RenderGraphBufferHandle RenderGraphParticleStats{};
     RenderGraphBufferHandle RenderGraphInstances{};
     RenderGraphBufferHandle RenderGraphMaterials{};
-    RenderGraphBufferHandle RenderGraphSkinVertex{};
-    RenderGraphBufferHandle RenderGraphBones{};
-    RenderGraphBufferHandle RenderGraphMorphDeltas{};
-    RenderGraphBufferHandle RenderGraphActiveMorphs{};
+    RenderGraphBufferHandle RenderGraphVertices{};
+    RenderGraphBufferHandle RenderGraphDeformedVertices{};
     GraphTexture* LocalShadowAtlas = nullptr;
     GraphTexture* ParticleReactive = nullptr;
     GraphTexture* PrepassDepth = nullptr;

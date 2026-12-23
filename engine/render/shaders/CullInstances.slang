@@ -71,7 +71,7 @@ void ComputeMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     }
 
     if ((Push.FilterFlags & CullFilterStaticOnly) != 0u &&
-        (Instance.Flags & (InstanceFlagHasSkinning | InstanceFlagParticle)) != 0u) {
+        (Instance.Flags & (InstanceFlagDeformed | InstanceFlagParticle)) != 0u) {
         return;
     }
 
