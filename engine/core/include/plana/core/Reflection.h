@@ -34,6 +34,8 @@ enum class FieldFlags : u32 {
     Transient = 1u << 0,
     ReadOnly = 1u << 1,
     Required = 1u << 2,
+    // A linear RGB or RGBA color, 1 being white; a channel may go above 1.
+    LinearColor = 1u << 3,
 };
 
 [[nodiscard]] constexpr FieldFlags operator|(FieldFlags Lhs, FieldFlags Rhs) noexcept {
@@ -639,6 +641,18 @@ public:
     TypeBuilder& Required() {
         FieldDescriptor& Last = LastField();
         Last.Flags = Last.Flags | FieldFlags::Required;
+        return *this;
+    }
+
+    TypeBuilder& LinearColor() {
+        FieldDescriptor& Last = LastField();
+        PLANA_ASSERT(
+            Last.Kind == FieldKind::Vector3 || Last.Kind == FieldKind::Vector4 || Last.Kind == FieldKind::Object,
+            "{}.{}: LinearColor() needs a Vec3 or Vec4 field, or one whose codec holds such colors",
+            Descriptor.Name,
+            Last.CppName
+        );
+        Last.Flags = Last.Flags | FieldFlags::LinearColor;
         return *this;
     }
 

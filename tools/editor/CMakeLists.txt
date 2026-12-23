@@ -4,6 +4,7 @@ add_library(plana_editor_lib STATIC
     src/ChangesPanel.cpp
     src/EditorShell.cpp
     src/FieldRows.cpp
+    src/ColorModel.cpp
     src/ContentBrowser.cpp
     src/EditorApp.cpp
     src/EditorKeymap.cpp
@@ -24,10 +25,12 @@ add_library(plana_editor_lib STATIC
     src/InputRows.cpp
     src/ParticlePanel.cpp
     src/PerformancePanel.cpp
+    src/ShapePainter.cpp
     src/CrashRelaunch.cpp
     src/Shortcuts.cpp
     src/TimelinePanel.cpp
     src/TransformGizmo.cpp
+    src/ValueEditor.cpp
     src/ViewMenu.cpp
     src/ViewportPicking.cpp
     src/ViewportView.cpp

@@ -356,6 +356,7 @@ void EditorSession::ImplState::UpdateShellState(f64 FrameDeltaSec) {
     }
     UpdateWorldSettingsRows();
     UpdateProjectSettingsRows();
+    UpdateOpenValue();
     // Runtime keeps the frame history independently of the graph's lifetime.
     const core::StringId Tool = Shell.GetSelectedTab("tools");
     if (Tool == "timeline"_id) {
@@ -468,6 +469,7 @@ void EditorSession::ImplState::RunShellAction(const ui::UiRequestedAction& Actio
     if (ChatPanel != nullptr) {
         ChatPanel->RunAction(Action, MakeChatContext(), Shell);
     }
+    EditOpenValue(Action);
     RunDialogAction(Action);
     RunPreferencesAction(Action);
     RunHelpAction(Action);

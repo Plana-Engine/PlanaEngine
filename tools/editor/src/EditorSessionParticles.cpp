@@ -115,8 +115,9 @@ void EditorSession::ImplState::UpdateEffectRows() {
     if (EffectUnsaved) {
         InspectorRows.AddButton(FieldOwnerKind::Particle, {}, FieldButton::Reset, "Reset to the file");
     }
-    Particles.AddRows(Effect, SelectedEmitter, Sections, InspectorRows, Shell);
+    Particles.AddRows(Effect, SelectedEmitter, Sections, InspectorRows);
     InspectorRows.KeepMatching(DetailsSearch);
+    DrawValuePreviews("details", InspectorRows, Shell);
     State.InspectorRows = std::move(InspectorRows.Items);
 }
 
@@ -140,9 +141,7 @@ void EditorSession::ImplState::RunEffectButton(const FieldRowSource& Row) {
             RecordViewport();
             return;
         case FieldButton::Add:
-            if (Row.Particle.has_value()) {
-                PatchEffect(ParticlePanel::MakeKeyAdded(Row, *Row.Particle));
-            } else if (Row.Owner.empty()) {
+            if (Row.Owner.empty()) {
                 PatchEffect(ParticlePanel::MakeNewEmitter(Effect).Patch);
             } else {
                 SelectedEmitter = Row.Owner;

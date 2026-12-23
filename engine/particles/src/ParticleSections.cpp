@@ -154,6 +154,7 @@ template <typename ValuesType, typename GetValuesType>
                 std::move(
                     core::TypeBuilder<ParticleColor>()
                         .Field("Color", &ParticleColor::Color)
+                        .LinearColor()
                         .Required()
                         .Describe("Starting linear RGBA color")
                 )
@@ -241,6 +242,7 @@ template <typename ValuesType, typename GetValuesType>
                 std::move(
                     core::TypeBuilder<ParticleColorOverLife>()
                         .Field("Color", &ParticleColorOverLife::Color)
+                        .LinearColor()
                         .Required()
                         .Describe("Multiplies the starting linear RGBA color")
                 ),
@@ -290,6 +292,7 @@ template <typename ValuesType, typename GetValuesType>
                         .Field("EdgeWidth", &ParticleDissolve::EdgeWidth)
                         .Range(0.0, 1.0)
                         .Field("EdgeColor", &ParticleDissolve::EdgeColor)
+                        .LinearColor()
                         .Field("EdgeNits", &ParticleDissolve::EdgeNits)
                         .AtLeast(0.0)
                 ),

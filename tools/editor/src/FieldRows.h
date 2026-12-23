@@ -21,7 +21,8 @@
 namespace plana::editor {
 
 // One row of a field list. Template names its row file, empty for a text field; Value is the shown value (a header's
-// arrow, an enum's name), Checked a tick (on a header: it has the remove button), X to W a vector's parts, Fraction a
+// arrow, an enum's name), Checked a tick (on a header: it has the remove button; on a color: it has an alpha), X to W a
+// vector's parts, Fraction a
 // ranged number's place between its limits, Options and Selected an enum's names and the index of its value.
 struct EditorFieldItem {
     std::string Template;
@@ -35,8 +36,8 @@ struct EditorFieldItem {
     std::string W;
     bool Checked = false;
     f32 Fraction = 0.0f;
-    // The texture name of a color's swatch.
-    std::string Swatch;
+    // The name of the drawing that shows a color or keys; a click on it opens the value editor.
+    std::string Drawing;
     std::vector<std::string> Options;
     u32 Selected = 0;
 
@@ -77,13 +78,16 @@ enum class ParticleValueShape : u8 {
     Keys,
 };
 
-// Which value of the open effect a row edits: the emitter, the objects down to the section that holds it, and which
-// key or range end. ParticlePanel fills and reads it.
+// Which value of the open effect a row edits: the emitter, the objects down to the section that holds it, and how it is
+// written. ParticlePanel fills and reads it.
 struct ParticleValuePlace {
     std::string Emitter;
     std::vector<std::string> Section;
     ParticleValueShape Shape = ParticleValueShape::Single;
+    // Which end of a color range.
     usize Part = 0;
+
+    bool operator==(const ParticleValuePlace&) const = default;
 };
 
 // Which sections and groups show their rows. Sections start open and groups closed; a click on the header flips one.
@@ -129,6 +133,12 @@ struct FieldRowSource {
     core::Json Current;
     FieldButton Button = FieldButton::Save;
     std::optional<ParticleValuePlace> Particle;
+
+    [[nodiscard]] bool IsColor() const noexcept;
+    // The value is a list of [life, value] keys.
+    [[nodiscard]] bool HasLifeKeys() const noexcept;
+    // Both are the row of one field, whatever it holds now.
+    [[nodiscard]] bool IsSameField(const FieldRowSource& Other) const noexcept;
 };
 
 struct FieldRows {
@@ -171,6 +181,13 @@ struct FieldRows {
 
 // A row file of engine://ui/editor/field_rows/, for EditorFieldItem::Template.
 [[nodiscard]] std::string FieldRowFile(std::string_view Kind);
+
+// Three digits are finer than a pointer can aim, and keep saved numbers short.
+[[nodiscard]] f64 KeepThreeDigits(f64 Value);
+
+// The shortest text that reads back as the same f32 (0.05, not 0.0500000007).
+[[nodiscard]] std::string ShowNumber(f32 Value);
+[[nodiscard]] std::optional<f64> ParseNumber(std::string_view Text);
 
 // True when Text contains Search, ignoring ASCII case; an empty Search matches everything.
 [[nodiscard]] bool MatchesSearch(std::string_view Text, std::string_view Search);

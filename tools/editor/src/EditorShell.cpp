@@ -179,6 +179,19 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("InspectorRows", &EditorShellResource::InspectorRows)
             .Field("WorldSettingsRows", &EditorShellResource::WorldSettingsRows)
             .Field("ProjectSettingsRows", &EditorShellResource::ProjectSettingsRows)
+            .Field("ValueShown", &EditorShellResource::ValueShown)
+            .Field("ValueTitle", &EditorShellResource::ValueTitle)
+            .Field("ValueHasKeys", &EditorShellResource::ValueHasKeys)
+            .Field("ValueHasColor", &EditorShellResource::ValueHasColor)
+            .Field("ValueHasNumber", &EditorShellResource::ValueHasNumber)
+            .Field("ValueHasAlpha", &EditorShellResource::ValueHasAlpha)
+            .Field("ValueCanRemoveKey", &EditorShellResource::ValueCanRemoveKey)
+            .Field("ValueKeysHeight", &EditorShellResource::ValueKeysHeight)
+            .Field("ValueTop", &EditorShellResource::ValueTop)
+            .Field("ValueLife", &EditorShellResource::ValueLife)
+            .Field("ValueNumber", &EditorShellResource::ValueNumber)
+            .Field("ValueHex", &EditorShellResource::ValueHex)
+            .Field("ValueBrightness", &EditorShellResource::ValueBrightness)
             .Field("FrameBars", &EditorShellResource::FrameBars)
             .Field("PerformanceRows", &EditorShellResource::PerformanceRows)
             .Field("OutputLogRows", &EditorShellResource::OutputLogRows)
@@ -317,6 +330,14 @@ const std::vector<core::StringId>& ShellActions() {
         "editor.dialog_choice"_id,
         "editor.add_component"_id,
         "editor.field_remove"_id,
+        "editor.field_open"_id,
+        "editor.value_close"_id,
+        "editor.value_remove_key"_id,
+        "editor.value_restore"_id,
+        "editor.value_life"_id,
+        "editor.value_number"_id,
+        "editor.value_hex"_id,
+        "editor.value_brightness"_id,
         "editor.field_key_add"_id,
         "editor.window_close"_id,
         "editor.preferences_open"_id,
@@ -515,6 +536,12 @@ const core::UiDrawList& EditorShell::GetDrawList() const noexcept {
 void EditorShell::SetTexture(core::StringId Name, ui::UiImageInfo Texture) {
     if (Self->Ui != nullptr) {
         Self->Ui->SetTexture(Name, Texture);
+    }
+}
+
+void EditorShell::SetDrawing(core::StringId Name, ui::UiDrawing Drawing) {
+    if (Self->Ui != nullptr) {
+        Self->Ui->SetDrawing(Name, std::move(Drawing));
     }
 }
 

@@ -214,6 +214,21 @@ struct EditorShellResource {
     std::vector<EditorFieldItem> InspectorRows;
     std::vector<EditorFieldItem> WorldSettingsRows;
     std::vector<EditorFieldItem> ProjectSettingsRows;
+    // The value editor under the rows (ValueEditor): the field, which of its parts show, and their texts. ValueTop is
+    // the number at the top of the graph.
+    bool ValueShown = false;
+    std::string ValueTitle;
+    bool ValueHasKeys = false;
+    bool ValueHasColor = false;
+    bool ValueHasNumber = false;
+    bool ValueHasAlpha = false;
+    bool ValueCanRemoveKey = false;
+    std::string ValueKeysHeight = "120px";
+    std::string ValueTop;
+    std::string ValueLife;
+    std::string ValueNumber;
+    std::string ValueHex;
+    std::string ValueBrightness;
     std::vector<EditorBarItem> FrameBars;
     std::vector<EditorReportItem> PerformanceRows;
     // Output Log: the newest log lines (Label the line, Style its level) and the note beside Clear.
@@ -316,6 +331,8 @@ public:
     [[nodiscard]] const core::UiDrawList& GetDrawList() const noexcept;
     // The texture the shell's TextureNodes named Name show, such as "viewport".
     void SetTexture(core::StringId Name, ui::UiImageInfo Texture);
+    // The shapes the shell's DrawingNodes named Name show.
+    void SetDrawing(core::StringId Name, ui::UiDrawing Drawing);
     // Focuses the text field named Name, sets its text and starts editing it with the caret at the end.
     void EditText(std::string_view Name, std::string Text);
     // True when the scrolling node named Name shows its end (or has nothing to scroll), as last laid out.
