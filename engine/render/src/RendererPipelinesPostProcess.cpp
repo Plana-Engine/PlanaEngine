@@ -196,6 +196,22 @@ std::vector<ShaderRecipe> PostProcessShaderRecipes() {
         Stage("ToneMap", "ToneMap.slang", "FragmentMain", ShaderStage::Fragment, "ToneMapFS", &Shaders::ToneMapFs),
         Stage("Fxaa", "Fxaa.slang", "VertexMain", ShaderStage::Vertex, "FxaaVS", &Shaders::FxaaVs),
         Stage("Fxaa", "Fxaa.slang", "FragmentMain", ShaderStage::Fragment, "FxaaFS", &Shaders::FxaaFs),
+        Stage(
+            "MotionSharpen",
+            "MotionSharpen.slang",
+            "VertexMain",
+            ShaderStage::Vertex,
+            "MotionSharpenVS",
+            &Shaders::MotionSharpenVs
+        ),
+        Stage(
+            "MotionSharpen",
+            "MotionSharpen.slang",
+            "FragmentMain",
+            ShaderStage::Fragment,
+            "MotionSharpenFS",
+            &Shaders::MotionSharpenFs
+        ),
     };
 }
 
@@ -429,6 +445,15 @@ std::vector<PipelineRecipe> PostProcessPipelineRecipes() {
             rhi::Format::RGBA8Unorm,
             sizeof(FxaaPushConstants),
             "FxaaPipeline"
+        );
+    }));
+    Out.push_back(Graphics("MotionSharpenPipeline", &Pipes::MotionSharpenPipeline, [](const Shaders& S) {
+        return FullscreenDescription(
+            S.MotionSharpenVs,
+            S.MotionSharpenFs,
+            rhi::Format::RGBA8Unorm,
+            sizeof(MotionSharpenPushConstants),
+            "MotionSharpenPipeline"
         );
     }));
     return Out;
