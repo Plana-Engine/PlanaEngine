@@ -202,6 +202,8 @@ struct HumanoidAvatarData {
     f32 ReferenceHipsHeightM = 0.94f;
     f32 TotalHeightM = 1.72f;
     bool TurnedToEngineForward = false;
+    // How far retargeted motion holds the arms away from the body, for hips or clothes wider than the clip's body.
+    f32 ArmSpreadDeg = 0.0f;
     std::array<HumanoidBoneMapping, HumanoidBoneCount> Bones{};
     std::vector<BoneSocketDescription> Sockets;
     std::vector<ExpressionBindingDescription> Expressions;

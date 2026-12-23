@@ -354,6 +354,43 @@ TEST_CASE("A walking character sends footsteps and carries what is attached to i
     );
 }
 
+TEST_CASE("The arm spread turns both retargeted arms away from the body and nothing else", "[anim][retarget]") {
+    using namespace plana;
+    using enum asset::HumanoidBoneId;
+
+    const std::array Bones{Hips, LeftUpperArm, LeftHand, RightUpperArm, RightHand, LeftUpperLeg};
+    asset::SkeletonAssetData Skeleton{};
+    asset::HumanoidAvatarData Avatar{};
+    for (const asset::HumanoidBoneId Bone : Bones) {
+        const auto JointIndex = static_cast<i32>(Skeleton.Joints.size());
+        Skeleton.Joints.push_back(
+            asset::SkeletonJointDescription{
+                .Name = asset::HumanoidBoneIdToVrmName(Bone),
+                .ParentIndex = JointIndex - 1,
+            }
+        );
+        Avatar.Bones[static_cast<usize>(Bone)].JointIndex = JointIndex;
+    }
+    const auto MeasureUpwardTurn = [&](asset::HumanoidBoneId Bone, const core::Vec3& ArmDirection, f32 SpreadDeg) {
+        asset::HumanoidAvatarData Target = Avatar;
+        Target.ArmSpreadDeg = SpreadDeg;
+        const anim::RetargetRigPair Pair = anim::BuildRetargetRigPair(nullptr, Avatar, Skeleton, Target);
+        const auto Joint = static_cast<usize>(Target.FindJointIndex(Bone));
+        return glm::degrees(std::asin((Pair.TargetJoints[Joint].TargetTPoseModelRotation * ArmDirection).y));
+    };
+
+    for (const asset::HumanoidBoneId Bone : {LeftUpperArm, LeftHand}) {
+        CHECK(MeasureUpwardTurn(Bone, -core::Axis::Right, 8.0f) == Catch::Approx(8.0f).margin(0.01f));
+        CHECK(MeasureUpwardTurn(Bone, -core::Axis::Right, 0.0f) == Catch::Approx(0.0f).margin(0.01f));
+    }
+    for (const asset::HumanoidBoneId Bone : {RightUpperArm, RightHand}) {
+        CHECK(MeasureUpwardTurn(Bone, core::Axis::Right, 8.0f) == Catch::Approx(8.0f).margin(0.01f));
+    }
+    for (const asset::HumanoidBoneId Bone : {Hips, LeftUpperLeg}) {
+        CHECK(MeasureUpwardTurn(Bone, core::Axis::Right, 8.0f) == Catch::Approx(0.0f).margin(0.01f));
+    }
+}
+
 TEST_CASE("Retargeting builds one rig pair per target avatar on the same skeleton", "[anim][retarget]") {
     using namespace plana;
 
