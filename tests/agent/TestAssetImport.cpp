@@ -47,7 +47,7 @@ struct ImportFixture {
     ImportFixture(const ImportFixture&) = delete;
     ImportFixture& operator=(const ImportFixture&) = delete;
 
-    std::filesystem::path Copy(const std::filesystem::path& ContentFile, const std::string& As) const {
+    [[nodiscard]] std::filesystem::path Copy(const std::filesystem::path& ContentFile, const std::string& As) const {
         const std::filesystem::path Target = Sources.Path / As;
         std::filesystem::create_directories(Target.parent_path());
         std::filesystem::copy_file(plana::test::GetContentDirectory() / ContentFile, Target);
@@ -158,7 +158,7 @@ TEST_CASE("asset_import cooks a .gltf with its buffer and makes a prefab that sp
     ImportFixture Fixture;
     plana::agent::EditorCommandRegistry Commands(Fixture.Engine);
     const std::filesystem::path Gltf = Fixture.Copy("models/editor_camera/editor_camera.gltf", "cam/Camera.gltf");
-    Fixture.Copy("models/editor_camera/editor_camera.bin", "cam/editor_camera.bin");
+    REQUIRE(std::filesystem::exists(Fixture.Copy("models/editor_camera/editor_camera.bin", "cam/editor_camera.bin")));
 
     const plana::core::Result<plana::core::Json> Imported = Import(Commands, Gltf, "game://models/props/camera");
     REQUIRE(Imported);
