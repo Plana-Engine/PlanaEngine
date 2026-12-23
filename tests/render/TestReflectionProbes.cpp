@@ -6,8 +6,12 @@
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
+#include "TestTemporaryPath.h"
 #include "TestValueOf.h"
+#include "plana/asset/AssetManager.h"
+#include "plana/core/JobSystem.h"
 #include "plana/core/Log.h"
+#include "plana/platform/FileSystem.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/ReflectionProbePlan.h"
 #include "plana/render/RenderScene.h"
@@ -281,5 +285,114 @@ TEST_CASE("Probe resolution, texture anisotropy and cascade split change between
     CHECK(Validation.ErrorCount == 0u);
     CHECK(Validation.WarningCount == 0u);
 
+    TargetRenderer.Shutdown();
+}
+
+TEST_CASE("Every reflection probe is captured while the sun keeps turning", "[render][probes]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    render::Renderer TargetRenderer;
+    render::RendererConfig Config{};
+    Config.Width = 160;
+    Config.Height = 120;
+    Config.EnableValidation = true;
+    Config.EnableSwapchain = false;
+    Config.EnableReadback = true;
+    if (!TargetRenderer.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping reflection probe test");
+    }
+    render::RenderScene Scene = MakeClosedRoom(true);
+    Scene.ReflectionProbes.push_back(MakeProbe(43u, core::Vec3{4.0f, 2.0f, 4.0f}));
+    Scene.Environment.SunIntensity = 1.0f;
+    for (u32 Frame = 0; Frame < 70u; ++Frame) {
+        Scene.SunDirection = glm::normalize(core::Vec3{0.5f, 0.8f, 0.001f * static_cast<f32>(Frame)});
+        TargetRenderer.SetRenderScene(Scene);
+        REQUIRE(TargetRenderer.RenderFrame(false));
+    }
+    CHECK(TargetRenderer.GetLastFrameStats().ReflectionProbes == 2u);
+    TargetRenderer.Shutdown();
+}
+
+TEST_CASE("A reflection probe shows the light that probe GI brings into the room", "[render][probes][gi]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    plana::test::ScopedTemporaryDirectory Temporary{"plana_probe_gi_reflection_test"};
+    platform::VirtualFileSystem Files;
+    Files.Initialize(platform::VfsConfig{.CustomContentRoot = Temporary.Path.generic_string()});
+    core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    asset::AssetManager Assets;
+    REQUIRE(Assets.Initialize(Files, Jobs));
+    asset::MaterialAssetData Mirror{};
+    Mirror.Description.MetallicFactor = 1.0f;
+    Mirror.Description.RoughnessFactor = 0.0f;
+    const asset::MaterialLease MirrorLease = Assets.RegisterMemoryMaterial("engine://test/mirror", std::move(Mirror));
+
+    render::Renderer TargetRenderer;
+    render::RendererConfig Config{};
+    Config.Width = 160;
+    Config.Height = 120;
+    Config.EnableValidation = true;
+    Config.EnableSwapchain = false;
+    Config.EnableReadback = true;
+    Config.Files = &Files;
+    Config.Assets = &Assets;
+    if (!TargetRenderer.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping reflection probe test");
+    }
+    if (!TargetRenderer.GetDevice().GetProperties().SupportsRayQuery) {
+        TargetRenderer.Shutdown();
+        SKIP("The device has no ray queries, so probe GI is off");
+    }
+
+    // The lamp lights only the floor under it, so the upper walls have nothing but the light of the GI.
+    render::RenderScene Scene = MakeClosedRoom(true);
+    Scene.Environment.IblIntensity = 0.0f;
+    Scene.PostProcess.Gi.Enabled = true;
+    for (render::RenderObject& Wall : Scene.Objects) {
+        Wall.TintColor = core::Vec4{0.8f, 0.8f, 0.8f, 1.0f};
+    }
+    render::RenderLocalLight Lamp{};
+    Lamp.Type = render::RenderLocalLightType::Spot;
+    Lamp.WorldPosition = core::WorldPosition64{0.0, 2.8, 0.0};
+    Lamp.Direction = core::Vec3{0.0f, -1.0f, 0.0f};
+    Lamp.Right = core::Axis::Right;
+    Lamp.Intensity = 40.0f;
+    Lamp.RangeM = 10.0f;
+    Lamp.InnerConeRadians = 0.4f;
+    Lamp.OuterConeRadians = 0.6f;
+    Scene.LocalLights.push_back(Lamp);
+    render::RenderGiVolume Volume{};
+    Volume.EntityId = 1u;
+    Volume.WorldPosition = core::WorldPosition64{0.0, 1.5, 0.0};
+    Volume.HalfExtentsM = core::Vec3{3.0f, 1.5f, 3.0f};
+    Scene.GiVolumes.push_back(Volume);
+    render::RenderObject Ball = MakeBox({0.0f, 1.5f, -1.5f}, {1.0f, 1.0f, 1.0f});
+    Ball.MeshKind = render::RenderMeshKind::Sphere;
+    Ball.MaterialOverridePath = "engine://test/mirror";
+    Ball.WaitForAssetLoad = true;
+    Ball.TintColor = core::Vec4{1.0f, 1.0f, 1.0f, 1.0f};
+    Scene.Objects.push_back(Ball);
+    Scene.Camera.WorldOrigin = core::WorldPosition64{0.0, 1.5, 2.0};
+    const auto CenterLuma = [&](const char* ImageName, core::Vec3 Forward, u32 Frames) {
+        Scene.Camera.Forward = Forward;
+        TargetRenderer.SetRenderScene(Scene);
+        for (u32 Frame = 0; Frame < Frames; ++Frame) {
+            REQUIRE(TargetRenderer.RenderFrame(true));
+        }
+        render::ImageRgba8 Image{};
+        REQUIRE(TargetRenderer.ReadLastFrameImage(Image));
+        plana::test::SaveTestImage(ImageName, Image);
+        return plana::test::MeanLuma(Image, 78, 58, 82, 62);
+    };
+    // The middle of the ball mirrors the wall behind the camera.
+    const double Mirrored = CenterLuma("probe_gi_reflection", core::Axis::Forward, 80u);
+    const double Wall = CenterLuma("probe_gi_reflected_wall", -core::Axis::Forward, 1u);
+    INFO("wall " << Wall << ", its reflection " << Mirrored);
+    CHECK(Wall > 0.1);
+    CHECK(Mirrored > Wall * 0.8);
+    CHECK(Mirrored < Wall * 1.2);
+
+    CHECK(TargetRenderer.GetDevice().GetValidationStats().ErrorCount == 0u);
     TargetRenderer.Shutdown();
 }

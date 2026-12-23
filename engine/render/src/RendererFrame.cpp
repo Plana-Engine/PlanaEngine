@@ -72,9 +72,9 @@ void Renderer::ImplState::AddFramePasses(FrameState& F) {
     AddParticleStepPasses(F);
     AddCullPasses(F);
     AddShadowPasses(F);
-    AddReflectionProbeCapturePasses(F);
     AddRayScenePass();
     AddProbeGiPasses(F);
+    AddReflectionProbeCapturePasses(F);
     AddPrepassAndOcclusionPasses(F);
     AddScreenReflectionPasses(F);
     AddOpaquePass(F);

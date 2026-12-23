@@ -214,6 +214,16 @@ struct Renderer::ImplState {
         GpuSceneGlobals& Globals
     );
 
+    [[nodiscard]] u32 ComputeGiSettleStep(u32 QuietFrames) const;
+
+    void CaptureMostOutdatedProbe(
+        const CameraData& Camera,
+        u32 RingSlot,
+        std::span<const u32> Order,
+        std::span<const u32> SlotOfOrder,
+        const GpuSceneGlobals& Globals
+    );
+
     void PlanReflectionProbeCapture(const CameraData& Camera, u32 SlotIndex, const core::Vec3& Center);
 
     [[nodiscard]] bool UploadReflectionProbeFaceGlobals(u32 RingSlot, const GpuSceneGlobals& MainGlobals);

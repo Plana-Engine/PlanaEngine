@@ -72,6 +72,8 @@ struct ReflectionProbeSlot {
     GraphTexture Prefiltered;
     u64 CapturedKey = 0;
     u64 CapturedEntityId = 0;
+    // The number of its last capture, counted over all slots.
+    u32 CapturedAt = 0;
 };
 
 struct ReflectionProbeCapturePlan {
@@ -98,6 +100,7 @@ struct ReflectionProbeState {
     u64 ContentRevision = 1;
     u64 ContentSignature = 0;
     u32 QuietFrames = 0;
+    u32 GiSettleStep = 0;
     u32 FramesSinceCapture = 0;
     u32 CapturesDone = 0;
     ReflectionProbeCapturePlan Capture{};

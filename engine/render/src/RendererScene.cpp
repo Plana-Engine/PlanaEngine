@@ -327,10 +327,11 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
         return false;
     }
     FillScreenTextureGlobals(F, Globals);
-    PrepareReflectionProbes(F.Camera, F.RingSlot, F.SafeSun, Globals);
     if (!PrepareRayScene(F) || !PrepareProbeGi(F, Globals)) {
         return false;
     }
+    // Captures draw the scene with the globals made so far, so all lighting comes before them.
+    PrepareReflectionProbes(F.Camera, F.RingSlot, F.SafeSun, Globals);
     F.RunOcclusionCulling = F.RunOcclusionCulling && PrepareOcclusionCulling(F);
     const RenderToneCurveSettings& ToneCurve = ActiveScene.PostProcess.ToneCurve;
     return FrameBuffers.ToneCurve.Upload(RhiDevice, F.RingSlot, std::as_bytes(std::span(&ToneCurve, 1u))) &&
