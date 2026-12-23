@@ -110,6 +110,14 @@ void SetParticleMaterial(GpuParticleEmitter& Gpu, const RenderParticleEmitter& E
     }
 }
 
+[[nodiscard]] constexpr u32 ParticleGroups(u32 ParticleCount) noexcept {
+    return (ParticleCount + ParticleSimulateGroupSize - 1u) / ParticleSimulateGroupSize;
+}
+
+void WaitForStorageWrites(rhi::CommandList& PassCommand, rhi::BufferHandle Buffer) {
+    PassCommand.BufferTransition(Buffer, rhi::ResourceState::StorageReadWrite, rhi::ResourceState::StorageReadWrite);
+}
+
 }  // namespace
 
 void Renderer::ImplState::ReadParticleLiveCounts(u32 RingSlot) {
@@ -162,23 +170,19 @@ bool Renderer::ImplState::LayOutParticleSlots() {
         PLANA_LOG_WARN("Particles need {} slots (most {}): none drawn", Required, ParticleMaxSlotCapacity);
         return false;
     }
-    for (auto& [Key, Range] : State.Ranges) {
-        Range.Seen = false;
-    }
+    std::map<u64, u32> Capacities;
     for (const RenderParticleEmitter& Emitter : Emitters) {
-        const auto Found = State.Ranges.find(Emitter.Key);
-        if (Found != State.Ranges.end() && Found->second.Capacity == std::max(Emitter.MaxParticles, 1u)) {
-            Found->second.Seen = true;
-        }
+        Capacities.emplace(Emitter.Key, std::max(Emitter.MaxParticles, 1u));
     }
-    for (auto Range = State.Ranges.begin(); Range != State.Ranges.end();) {
-        if (Range->second.Seen) {
-            ++Range;
-            continue;
+    std::erase_if(State.Ranges, [&](const auto& Entry) {
+        const auto& [Key, Range] = Entry;
+        const auto Wanted = Capacities.find(Key);
+        const bool Keep = Wanted != Capacities.end() && Wanted->second == Range.Capacity;
+        if (!Keep) {
+            State.Slots.Free(Range.Offset, Range.Capacity);
         }
-        State.Slots.Free(Range->second.Offset, Range->second.Capacity);
-        Range = State.Ranges.erase(Range);
-    }
+        return !Keep;
+    });
     const auto AddRanges = [&State, &Emitters]() {
         for (const RenderParticleEmitter& Emitter : Emitters) {
             if (State.Ranges.contains(Emitter.Key)) {
@@ -191,7 +195,7 @@ bool Renderer::ImplState::LayOutParticleSlots() {
             }
             State.Ranges.emplace(
                 Emitter.Key,
-                ParticleSlotRange{.Offset = *Offset, .Capacity = Capacity, .Anchor = Emitter.Origin, .Seen = true}
+                ParticleSlotRange{.Offset = *Offset, .Capacity = Capacity, .Anchor = Emitter.Origin}
             );
             State.PendingClears.push_back({*Offset, Capacity});
         }
@@ -277,10 +281,10 @@ void Renderer::ImplState::BuildParticleSteps(bool Simulate) {
     ParticleGpuState& State = Particles;
     State.CpuSpawns.clear();
     State.FrameSteps.clear();
-    for (const RenderParticleStep& Step : ActiveScene.ParticleSteps) {
-        if (!Simulate) {
-            break;
-        }
+    const std::span<const RenderParticleStep> Steps = Simulate
+        ? std::span<const RenderParticleStep>(ActiveScene.ParticleSteps)
+        : std::span<const RenderParticleStep>{};
+    for (const RenderParticleStep& Step : Steps) {
         ParticleGpuStep& Gpu = State.FrameSteps.emplace_back(
             ParticleGpuStep{
                 .DeltaSec = std::max(Step.DeltaSec, 0.0f),
@@ -347,92 +351,88 @@ bool Renderer::ImplState::PrepareParticles(const CameraData& Camera, u32 RingSlo
     if (!EnsureParticleBuffers(0u, State.FrameSortCount) || !EnsureParticleRibbonBuffer()) {
         return false;
     }
-    const usize EmitterBytes = State.CpuEmitters.size() * sizeof(GpuParticleEmitter);
-    const usize SpawnBytes = State.CpuSpawns.size() * sizeof(GpuParticleSpawn);
     const usize StatsWords = 1u + State.CpuEmitters.size() + 2u * State.RunSlotCounts.size();
-    if (!State.Emitters.Ensure(RhiDevice, EmitterBytes, "ParticleEmitters") ||
-        !State.Spawns.Ensure(RhiDevice, SpawnBytes, "ParticleSpawns") ||
+    if (!State.Emitters.Upload(RhiDevice, RingSlot, std::as_bytes(std::span(State.CpuEmitters))) ||
+        !State.Spawns.Upload(RhiDevice, RingSlot, std::as_bytes(std::span(State.CpuSpawns))) ||
         !ClearStatsBuffer(State.Stats[RingSlot], StatsWords, "ParticleStats")) {
         return false;
     }
-    State.Emitters.Upload(RhiDevice, RingSlot, State.CpuEmitters.data(), EmitterBytes);
-    State.Spawns.Upload(RhiDevice, RingSlot, State.CpuSpawns.data(), SpawnBytes);
     State.FrameEmitterCount = static_cast<u32>(State.CpuEmitters.size());
     return true;
+}
+
+std::vector<GpuSubmeshDrawSlice> Renderer::ImplState::ResolveParticleMeshSlices(const RenderParticleEmitter& Emitter) {
+    std::vector<GpuSubmeshDrawSlice> Slices;
+    if (const std::optional<RenderMeshKind> Primitive = FindBuiltinMesh(Emitter.MeshPath)) {
+        const bool Checker = Emitter.MaterialPath == BuiltinCheckerMaterialPath;
+        Slices.push_back(
+            ResolveProceduralSlice(*Primitive, Checker, Checker ? std::string{} : Emitter.MaterialPath, false)
+        );
+    } else if (
+        Assets == nullptr ||
+        !AssetCache.ResolveCookedMesh(*Assets, Emitter.MeshPath, Emitter.MaterialPath, false, Slices)
+    ) {
+        return {};
+    }
+    std::erase_if(Slices, [](const GpuSubmeshDrawSlice& Slice) {
+        return Slice.AlphaBlend || Slice.Lods[0].IndexCount == 0u;
+    });
+    return Slices;
+}
+
+GpuInstanceData Renderer::ImplState::MakeParticleMeshInstance(const GpuSubmeshDrawSlice& Slice) const {
+    u32 Flags = interop::InstanceFlagCastShadow | interop::InstanceFlagParticle;
+    Flags |= (Slice.VertexFlags & interop::InstanceVertexFlagsMask) << interop::InstanceVertexFlagsShift;
+    Flags |= Slice.DoubleSided ? interop::InstanceFlagDoubleSided : 0u;
+    const GpuMaterialData* Material = AssetCache.FindMaterialData(Slice.MaterialIndex);
+    if (Material != nullptr && Material->ShadingModel == static_cast<u32>(asset::ShadingModelId::Toon)) {
+        Flags |= interop::InstanceFlagToon;
+    }
+    GpuInstanceData Instance{};
+    Instance.BoundingSphere = core::Vec4{Slice.LocalSphereCenter, Slice.LocalSphereRadius};
+    Instance.FirstIndex = Slice.Lods[0].FirstIndex;
+    Instance.IndexCount = Slice.Lods[0].IndexCount;
+    Instance.BaseVertex = Slice.BaseVertex;
+    Instance.MaterialIndex = Slice.MaterialIndex;
+    Instance.Flags = Flags;
+    Instance.ExtraVertexBase = Slice.ExtraVertexBase;
+    return Instance;
 }
 
 void Renderer::ImplState::AppendParticleMeshInstances(FrameState& F) {
     ParticleGpuState& State = Particles;
     State.MeshInstances.assign(ActiveScene.ParticleEmitters.size(), ParticleMeshInstanceRange{});
-    State.FrameCameraMove = ActiveScene.Camera.WorldOrigin.ToCameraRelative(
-        CameraHistory.HasPreviousCamera ? CameraHistory.PreviousCameraOrigin : ActiveScene.Camera.WorldOrigin
-    );
-    std::vector<GpuSubmeshDrawSlice> Slices;
+    State.FrameCameraMove = F.Camera.WorldOrigin.ToCameraRelative(F.PreviousCameraOrigin);
     for (usize Index = 0; Index < ActiveScene.ParticleEmitters.size(); ++Index) {
         const RenderParticleEmitter& Emitter = ActiveScene.ParticleEmitters[Index];
         if (Emitter.MeshPath.empty()) {
             continue;
         }
-        Slices.clear();
-        if (const std::optional<RenderMeshKind> Primitive = FindBuiltinMesh(Emitter.MeshPath)) {
-            const bool Checker = Emitter.MaterialPath == BuiltinCheckerMaterialPath;
-            GpuSubmeshDrawSlice Slice = AssetCache.GetProceduralSlice(*Primitive, Checker);
-            if (!Checker && !Emitter.MaterialPath.empty() && Assets != nullptr) {
-                Slice.MaterialIndex = AssetCache.ResolveMaterial(*Assets, Emitter.MaterialPath, false);
-                Slice.DoubleSided = AssetCache.IsMaterialDoubleSided(Slice.MaterialIndex);
-                Slice.AlphaBlend = AssetCache.IsMaterialAlphaBlend(Slice.MaterialIndex);
-            }
-            Slices.push_back(Slice);
-        } else if (
-            Assets == nullptr ||
-            !AssetCache.ResolveCookedMesh(*Assets, Emitter.MeshPath, Emitter.MaterialPath, false, Slices)
-        ) {
-            continue;
+        std::vector<GpuInstanceData> OneParticle;
+        for (const GpuSubmeshDrawSlice& Slice : ResolveParticleMeshSlices(Emitter)) {
+            OneParticle.push_back(MakeParticleMeshInstance(Slice));
         }
-        std::erase_if(Slices, [](const GpuSubmeshDrawSlice& Slice) {
-            return Slice.AlphaBlend || Slice.Lods[0].IndexCount == 0u;
-        });
         const u32 Capacity = std::max(Emitter.MaxParticles, 1u);
-        const u64 InstanceCount = static_cast<u64>(Capacity) * Slices.size();
-        if (Slices.empty() || InstanceCount > ParticleMeshMaxInstances) {
-            if (!Slices.empty()) {
-                PLANA_LOG_WARN(
-                    "Mesh particles of '{}' need {} instances (most {}): not drawn",
-                    Emitter.MeshPath,
-                    InstanceCount,
-                    ParticleMeshMaxInstances
-                );
-            }
+        const u64 InstanceCount = static_cast<u64>(Capacity) * OneParticle.size();
+        if (InstanceCount > ParticleMeshMaxInstances) {
+            PLANA_LOG_WARN(
+                "Mesh particles of '{}' need {} instances (most {}): not drawn",
+                Emitter.MeshPath,
+                InstanceCount,
+                ParticleMeshMaxInstances
+            );
             continue;
         }
         State.MeshInstances[Index] = ParticleMeshInstanceRange{
             .First = static_cast<u32>(F.CpuInstances.size()),
-            .PerParticle = static_cast<u32>(Slices.size()),
+            .PerParticle = static_cast<u32>(OneParticle.size()),
             .Particles = Capacity,
         };
+        for (const GpuInstanceData& Instance : OneParticle) {
+            F.MainViewHasInstances[MainViewOf(Instance.Flags)] = true;
+        }
         for (u32 Particle = 0; Particle < Capacity; ++Particle) {
-            for (const GpuSubmeshDrawSlice& Slice : Slices) {
-                u32 Flags = interop::InstanceFlagCastShadow | interop::InstanceFlagParticle;
-                Flags |= (Slice.VertexFlags & interop::InstanceVertexFlagsMask) << interop::InstanceVertexFlagsShift;
-                if (Slice.DoubleSided) {
-                    Flags |= interop::InstanceFlagDoubleSided;
-                }
-                const GpuMaterialData* MaterialData = AssetCache.FindMaterialData(Slice.MaterialIndex);
-                if (MaterialData != nullptr &&
-                    MaterialData->ShadingModel == static_cast<u32>(asset::ShadingModelId::Toon)) {
-                    Flags |= interop::InstanceFlagToon;
-                }
-                F.MainViewHasInstances[MainViewOf(Flags)] = true;
-                GpuInstanceData Instance{};
-                Instance.BoundingSphere = core::Vec4{Slice.LocalSphereCenter, Slice.LocalSphereRadius};
-                Instance.FirstIndex = Slice.Lods[0].FirstIndex;
-                Instance.IndexCount = Slice.Lods[0].IndexCount;
-                Instance.BaseVertex = Slice.BaseVertex;
-                Instance.MaterialIndex = Slice.MaterialIndex;
-                Instance.Flags = Flags;
-                Instance.ExtraVertexBase = Slice.ExtraVertexBase;
-                F.CpuInstances.push_back(Instance);
-            }
+            F.CpuInstances.insert(F.CpuInstances.end(), OneParticle.begin(), OneParticle.end());
         }
     }
 }
@@ -456,9 +456,9 @@ ParticleSimulatePushConstants Renderer::ImplState::UseParticleStepBuffers(
 ) {
     ParticleGpuState& State = Particles;
     ParticleSimulatePushConstants Push{};
-    Push.EmitterBufferBindless = State.Emitters.Bindless[F.RingSlot];
-    Push.SpawnBufferBindless = State.Spawns.Bindless[F.RingSlot];
-    Push.GlobalsBufferBindless = FrameBuffers.GlobalsBindless[F.RingSlot];
+    Push.EmitterBufferBindless = State.Emitters.GetBindlessIndex(F.RingSlot);
+    Push.SpawnBufferBindless = State.Spawns.GetBindlessIndex(F.RingSlot);
+    Push.GlobalsBufferBindless = FrameBuffers.Globals.GetBindlessIndex(F.RingSlot);
     Push.StateBufferBindless = Builder.WriteBuffer(State.StateBuffer);
     Push.StatsBufferBindless = Builder.WriteBuffer(State.Stats[F.RingSlot]);
     Push.EmitterCount = State.FrameEmitterCount;
@@ -475,30 +475,23 @@ void Renderer::ImplState::RecordParticleSteps(
     ParticleSimulatePushConstants Push,
     rhi::ComputePipelineHandle UpdatePipeline
 ) const {
-    constexpr rhi::ResourceState ReadWrite = rhi::ResourceState::StorageReadWrite;
     const ParticleGpuState& State = Particles;
-    const u32 UpdateGroups = (State.FrameMaxCapacity + ParticleSimulateGroupSize - 1u) / ParticleSimulateGroupSize;
+    const rhi::BufferHandle StateBuffer = State.StateBuffer.GetHandle();
     for (usize Index = 0; Index < State.FrameSteps.size(); ++Index) {
         const ParticleGpuStep& Step = State.FrameSteps[Index];
         Push.DeltaSec = Step.DeltaSec;
         Push.FirstSpawn = Step.FirstSpawn;
         Push.LastStep = Index + 1u == State.FrameSteps.size() ? 1u : 0u;
         if (Index > 0u) {
-            PassCommand.BufferTransition(State.StateBuffer.GetHandle(), ReadWrite, ReadWrite);
+            WaitForStorageWrites(PassCommand, StateBuffer);
         }
         if (Step.SpawnCount > 0u) {
-            PassCommand.BindComputePipeline(Pipelines.ParticleSpawnPipeline);
-            PassCommand.PushComputeConstants(Pipelines.ParticleSpawnPipeline, &Push, sizeof(Push), 0);
-            PassCommand.Dispatch(
-                (Step.MaxSpawnedByOne + ParticleSimulateGroupSize - 1u) / ParticleSimulateGroupSize,
-                Step.SpawnCount,
-                1
-            );
-            PassCommand.BufferTransition(State.StateBuffer.GetHandle(), ReadWrite, ReadWrite);
+            const core::UVec3 Groups{ParticleGroups(Step.MaxSpawnedByOne), Step.SpawnCount, 1u};
+            DispatchCompute(PassCommand, Pipelines.ParticleSpawnPipeline, Groups, Push);
+            WaitForStorageWrites(PassCommand, StateBuffer);
         }
-        PassCommand.BindComputePipeline(UpdatePipeline);
-        PassCommand.PushComputeConstants(UpdatePipeline, &Push, sizeof(Push), 0);
-        PassCommand.Dispatch(UpdateGroups, Push.EmitterCount, 1);
+        const core::UVec3 Groups{ParticleGroups(State.FrameMaxCapacity), Push.EmitterCount, 1u};
+        DispatchCompute(PassCommand, UpdatePipeline, Groups, Push);
     }
 }
 
@@ -551,16 +544,12 @@ void Renderer::ImplState::AddParticleStepPasses(FrameState& F) {
 
 void Renderer::ImplState::AddParticleSimulatePass(FrameState& F) {
     ParticleGpuState& State = Particles;
-    const u32 UpdateGroups = (State.FrameMaxCapacity + ParticleSimulateGroupSize - 1u) / ParticleSimulateGroupSize;
     Graph.AddPass(
         "ParticleSimulatePass",
         [&](RenderGraph::PassBuilder& Builder) {
             ParticleSimulatePushConstants Push = UseParticleStepBuffers(F, Builder);
             Push.DepthTextureBindless = Builder.ReadTexture(*F.ViewportDepth);
-            Builder.ReadTexture(Shadows.ShadowArray);
-            if (F.LocalShadowAtlas != nullptr) {
-                Builder.ReadTexture(*F.LocalShadowAtlas);
-            }
+            ReadShadowMaps(F, Builder);
             Push.DrawBufferBindless = Builder.WriteBuffer(State.DrawBuffer);
             Push.SortKeyBufferBindless = Builder.WriteBuffer(State.SortKeyBuffer);
             if (State.FrameHasRibbons) {
@@ -568,62 +557,47 @@ void Renderer::ImplState::AddParticleSimulatePass(FrameState& F) {
             }
             return Push;
         },
-        [this,
-         UpdateGroups,
-         StateBuffer = State.StateBuffer.GetHandle(),
-         SortBuffer = State.SortKeyBuffer.GetHandle(),
-         StatsBuffer = State.Stats[F.RingSlot].GetHandle()](
-            rhi::CommandList& PassCommand,
-            const ParticleSimulatePushConstants& Push
-        ) {
-            constexpr rhi::ResourceState ReadWrite = rhi::ResourceState::StorageReadWrite;
+        [this, &F](rhi::CommandList& PassCommand, const ParticleSimulatePushConstants& Push) {
             RecordParticleSteps(PassCommand, Push, Pipelines.ParticleUpdatePipeline);
-            PassCommand.BufferTransition(StatsBuffer, ReadWrite, ReadWrite);
+            const rhi::BufferHandle StatsBuffer = Particles.Stats[F.RingSlot].GetHandle();
+            WaitForStorageWrites(PassCommand, StatsBuffer);
             if (Push.RibbonBufferBindless != rhi::Device::InvalidBindlessIndex) {
-                PassCommand.BufferTransition(StateBuffer, ReadWrite, ReadWrite);
-                PassCommand.BindComputePipeline(Pipelines.ParticleRibbonPipeline);
-                PassCommand.PushComputeConstants(Pipelines.ParticleRibbonPipeline, &Push, sizeof(Push), 0);
-                PassCommand.Dispatch(UpdateGroups, Push.EmitterCount, 1);
-                PassCommand.BufferTransition(StatsBuffer, ReadWrite, ReadWrite);
+                WaitForStorageWrites(PassCommand, Particles.StateBuffer.GetHandle());
+                const core::UVec3 Groups{ParticleGroups(Particles.FrameMaxCapacity), Push.EmitterCount, 1u};
+                DispatchCompute(PassCommand, Pipelines.ParticleRibbonPipeline, Groups, Push);
+                WaitForStorageWrites(PassCommand, StatsBuffer);
             }
-            PassCommand.BindComputePipeline(Pipelines.ParticleRunRangesPipeline);
-            PassCommand.PushComputeConstants(Pipelines.ParticleRunRangesPipeline, &Push, sizeof(Push), 0);
-            PassCommand.Dispatch(1, 1, 1);
-
-            const u32 Blocks = Push.SortCount / ParticleSortBlock;
-            PassCommand.BufferTransition(SortBuffer, ReadWrite, ReadWrite);
-            PassCommand.BindComputePipeline(Pipelines.ParticleSortLocalPipeline);
-            PassCommand.PushComputeConstants(Pipelines.ParticleSortLocalPipeline, &Push, sizeof(Push), 0);
-            PassCommand.Dispatch(Blocks, 1, 1);
-            ParticleSimulatePushConstants StepPush = Push;
-            for (u32 BlockSize = ParticleSortBlock * 2u; BlockSize <= Push.SortCount; BlockSize <<= 1u) {
-                StepPush.SortBlockSize = BlockSize;
-                for (u32 Distance = BlockSize / 2u; Distance >= ParticleSortBlock; Distance >>= 1u) {
-                    StepPush.SortCompareDistance = Distance;
-                    PassCommand.BufferTransition(SortBuffer, ReadWrite, ReadWrite);
-                    PassCommand.BindComputePipeline(Pipelines.ParticleSortStepPipeline);
-                    PassCommand
-                        .PushComputeConstants(Pipelines.ParticleSortStepPipeline, &StepPush, sizeof(StepPush), 0);
-                    PassCommand.Dispatch(
-                        (Push.SortCount / 2u + ParticleSortStepGroupSize - 1u) / ParticleSortStepGroupSize,
-                        1,
-                        1
-                    );
-                }
-                PassCommand.BufferTransition(SortBuffer, ReadWrite, ReadWrite);
-                PassCommand.BindComputePipeline(Pipelines.ParticleSortMergePipeline);
-                PassCommand.PushComputeConstants(Pipelines.ParticleSortMergePipeline, &StepPush, sizeof(StepPush), 0);
-                PassCommand.Dispatch(Blocks, 1, 1);
-            }
+            DispatchCompute(PassCommand, Pipelines.ParticleRunRangesPipeline, core::UVec3{1u, 1u, 1u}, Push);
+            RecordParticleSort(PassCommand, Push);
         }
     );
 }
 
+// Bitonic sort: each block is sorted inside one group, then blocks of twice the size are merged until one is left.
+void Renderer::ImplState::RecordParticleSort(rhi::CommandList& PassCommand, ParticleSimulatePushConstants Push) const {
+    const rhi::BufferHandle SortBuffer = Particles.SortKeyBuffer.GetHandle();
+    const core::UVec3 BlockGroups{Push.SortCount / ParticleSortBlock, 1u, 1u};
+    const core::UVec3 StepGroups{
+        (Push.SortCount / 2u + ParticleSortStepGroupSize - 1u) / ParticleSortStepGroupSize,
+        1u,
+        1u,
+    };
+    WaitForStorageWrites(PassCommand, SortBuffer);
+    DispatchCompute(PassCommand, Pipelines.ParticleSortLocalPipeline, BlockGroups, Push);
+    for (u32 BlockSize = ParticleSortBlock * 2u; BlockSize <= Push.SortCount; BlockSize <<= 1u) {
+        Push.SortBlockSize = BlockSize;
+        for (u32 Distance = BlockSize / 2u; Distance >= ParticleSortBlock; Distance >>= 1u) {
+            Push.SortCompareDistance = Distance;
+            WaitForStorageWrites(PassCommand, SortBuffer);
+            DispatchCompute(PassCommand, Pipelines.ParticleSortStepPipeline, StepGroups, Push);
+        }
+        WaitForStorageWrites(PassCommand, SortBuffer);
+        DispatchCompute(PassCommand, Pipelines.ParticleSortMergePipeline, BlockGroups, Push);
+    }
+}
+
 void Renderer::ImplState::AddParticleDrawPass(FrameState& F, u32 Run, bool FirstParticlePass) {
     ParticleGpuState& State = Particles;
-    const u32 RingSlot = F.RingSlot;
-    const u32 ViewW = F.ViewW;
-    const u32 ViewH = F.ViewH;
 
     const core::Vec3 Forward = glm::normalize(F.Camera.Forward);
     const core::Vec3 Right = glm::normalize(glm::cross(Forward, F.Camera.Up));
@@ -636,11 +610,11 @@ void Renderer::ImplState::AddParticleDrawPass(FrameState& F, u32 Run, bool First
         "ParticlePass",
         [&](RenderGraph::PassBuilder& Builder) {
             ParticlePushConstants Push{};
-            Push.GlobalsBufferBindless = FrameBuffers.GlobalsBindless[RingSlot];
+            Push.GlobalsBufferBindless = FrameBuffers.Globals.GetBindlessIndex(F.RingSlot);
             Push.DrawBufferBindless = Builder.ReadBuffer(State.DrawBuffer);
             Push.SlotCount = State.RunSlotCounts[Run];
             Push.SortKeyBufferBindless = Builder.ReadBuffer(State.SortKeyBuffer);
-            Push.StatsBufferBindless = Builder.ReadBuffer(State.Stats[RingSlot]);
+            Push.StatsBufferBindless = Builder.ReadBuffer(State.Stats[F.RingSlot]);
             Push.RunCountWord = 1u + State.FrameEmitterCount + Run;
             Push.RunFirstWord = 1u + State.FrameEmitterCount + RunCount + Run;
             Push.CameraRight = core::Vec4{Right, 0.0f};
@@ -649,7 +623,7 @@ void Renderer::ImplState::AddParticleDrawPass(FrameState& F, u32 Run, bool First
             if (State.FrameHasRibbons) {
                 Push.RibbonBufferBindless = Builder.ReadBuffer(State.RibbonBuffer);
             }
-            Push.EmitterBufferBindless = State.Emitters.Bindless[RingSlot];
+            Push.EmitterBufferBindless = State.Emitters.GetBindlessIndex(F.RingSlot);
             Builder.WriteOverColor(Targets.HdrSceneColor);
             if (FirstParticlePass) {
                 Builder.WriteClearedColor(*F.ParticleReactive, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
@@ -664,8 +638,8 @@ void Renderer::ImplState::AddParticleDrawPass(FrameState& F, u32 Run, bool First
             }
             return Push;
         },
-        [this, ViewW, ViewH](rhi::CommandList& PassCommand, const ParticlePushConstants& Push) {
-            PassCommand.SetSceneViewport(ViewW, ViewH);
+        [this, &F](rhi::CommandList& PassCommand, const ParticlePushConstants& Push) {
+            PassCommand.SetSceneViewport(F.ViewW, F.ViewH);
             PassCommand.BindGraphicsPipeline(Pipelines.ParticlePipeline);
             PassCommand.PushConstants(Pipelines.ParticlePipeline, &Push, sizeof(Push), 0);
             PassCommand.Draw(Push.SlotCount * 6u, 1, 0, 0);
@@ -675,24 +649,18 @@ void Renderer::ImplState::AddParticleDrawPass(FrameState& F, u32 Run, bool First
 }
 
 void Renderer::ImplState::AddParticleRefractionPass(FrameState& F) {
-    const u32 ViewW = F.ViewW;
-    const u32 ViewH = F.ViewH;
-    Graph.AddPass(
+    AddFullscreenPass(
         "ParticleRefractionPass",
+        Pipelines.ParticleRefractionPipeline,
+        F.ViewW,
+        F.ViewH,
         [&](RenderGraph::PassBuilder& Builder) {
             ParticleRefractionPushConstants Push{};
             Push.HdrTextureBindless = Builder.ReadTexture(Targets.HdrSceneColor);
             Push.ShiftTextureBindless = Builder.ReadTexture(Targets.ParticleRefractionShift);
-            Push.AspectScale = core::Vec2{static_cast<f32>(ViewH) / static_cast<f32>(std::max(ViewW, 1u)), 1.0f};
+            Push.AspectScale = core::Vec2{static_cast<f32>(F.ViewH) / static_cast<f32>(std::max(F.ViewW, 1u)), 1.0f};
             Builder.WriteOverColor(Targets.RefractedHdrColor);
             return Push;
-        },
-        [this, ViewW, ViewH](rhi::CommandList& PassCommand, const ParticleRefractionPushConstants& Push) {
-            PassCommand.SetFullscreenViewport(ViewW, ViewH);
-            PassCommand.BindGraphicsPipeline(Pipelines.ParticleRefractionPipeline);
-            PassCommand.PushConstants(Pipelines.ParticleRefractionPipeline, &Push, sizeof(Push), 0);
-            PassCommand.Draw(3, 1, 0, 0);
-            ++LastStats.DrawCalls;
         }
     );
     F.ResolvedHdr = &Targets.RefractedHdrColor;

@@ -36,39 +36,6 @@ rhi::Format ToRhiTextureFormat(asset::CookedPixelFormat PixelFormat) noexcept {
 
 }  // namespace
 
-core::Result<SampledTexture> GpuAssetCache::ImplState::CreateSampledTexture(
-    const rhi::TextureDescription& Description,
-    std::span<const rhi::TextureUploadSlice> Slices
-) {
-    SampledTexture Created{
-        .Texture = Device->CreateTexture(Description),
-        .IsCubemap = Description.Dimension == rhi::TextureDimension::TextureCube,
-    };
-    if (!Created.Texture.IsValid()) {
-        return core::Fail(core::ErrorCode::DeviceLost, "creating the GPU texture failed");
-    }
-    if (!Device->UploadTextureSubresources(Created.Texture, Slices, rhi::ResourceState::ShaderRead)) {
-        Device->DestroyTexture(Created.Texture);
-        return core::Fail(core::ErrorCode::InvalidData, "uploading its mips failed (size does not match the format?)");
-    }
-    Created.BindlessIndex = Created.IsCubemap ? Device->RegisterBindlessCubemap(Created.Texture, MaterialSampler)
-                                              : Device->RegisterBindlessTexture(Created.Texture, MaterialSampler);
-    if (Created.BindlessIndex == rhi::Device::InvalidBindlessIndex) {
-        Device->DestroyTexture(Created.Texture);
-        return core::Fail(core::ErrorCode::Refused, "no free bindless texture slot");
-    }
-    return Created;
-}
-
-void GpuAssetCache::ImplState::DestroySampledTexture(const SampledTexture& Texture) {
-    if (Texture.IsCubemap) {
-        Device->UnregisterBindlessCubemap(Texture.BindlessIndex);
-    } else {
-        Device->UnregisterBindlessTexture(Texture.BindlessIndex);
-    }
-    Device->DestroyTexture(Texture.Texture);
-}
-
 u32 GpuAssetCache::ImplState::ResolveTextureBindless(
     asset::AssetManager& Assets,
     std::string_view LogicalPath,
@@ -115,6 +82,8 @@ u32 GpuAssetCache::ImplState::ResolveTextureBindless(
     }
 
     const core::Result<SampledTexture> Created = CreateSampledTexture(
+        *Device,
+        MaterialSampler,
         rhi::TextureDescription{
             .Width = CpuTexture->Header.Width,
             .Height = CpuTexture->Header.Height,
@@ -135,7 +104,7 @@ u32 GpuAssetCache::ImplState::ResolveTextureBindless(
         Entry.FailureLogged = true;
         return Current;
     }
-    DestroySampledTexture(Entry.Gpu);
+    DestroySampledTexture(*Device, Entry.Gpu);
     Entry.Gpu = *Created;
     Entry.UploadedFrom = Entry.CpuLease.Get();
     CountUpload(TotalBytes);

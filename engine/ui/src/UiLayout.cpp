@@ -138,9 +138,9 @@ template <typename... KeyTypes>
 void SetLength(
     YGNodeRef Node,
     const LengthSetters<KeyTypes...>& Set,
-    std::type_identity_t<KeyTypes>... Key,
     const UiLength& Value,
-    f32 Factor
+    f32 Factor,
+    KeyTypes... Key
 ) {
     switch (Value.Kind) {
         case UiLength::Unit::Auto:
@@ -258,10 +258,10 @@ YGWrap ToYoga(UiFlexWrap Value) {
 }
 
 void SetEdges(YGNodeRef Node, const LengthSetters<YGEdge>& Set, const UiEdges& Value, f32 Factor) {
-    SetLength(Node, Set, YGEdgeLeft, Value.Left, Factor);
-    SetLength(Node, Set, YGEdgeTop, Value.Top, Factor);
-    SetLength(Node, Set, YGEdgeRight, Value.Right, Factor);
-    SetLength(Node, Set, YGEdgeBottom, Value.Bottom, Factor);
+    SetLength(Node, Set, Value.Left, Factor, YGEdgeLeft);
+    SetLength(Node, Set, Value.Top, Factor, YGEdgeTop);
+    SetLength(Node, Set, Value.Right, Factor, YGEdgeRight);
+    SetLength(Node, Set, Value.Bottom, Factor, YGEdgeBottom);
 }
 
 void ApplyLengths(YGNodeRef Node, const NodeComponent& Style, f32 Factor) {
@@ -280,8 +280,8 @@ void ApplyLengths(YGNodeRef Node, const NodeComponent& Style, f32 Factor) {
     SetLength(Node, SetMaxWidth, Style.MaxWidth, Factor);
     SetLength(Node, SetMaxHeight, Style.MaxHeight, Factor);
     SetLength(Node, SetFlexBasis, Style.FlexBasis, Factor);
-    SetLength(Node, SetGap, YGGutterRow, Style.RowGap, Factor);
-    SetLength(Node, SetGap, YGGutterColumn, Style.ColumnGap, Factor);
+    SetLength(Node, SetGap, Style.RowGap, Factor, YGGutterRow);
+    SetLength(Node, SetGap, Style.ColumnGap, Factor, YGGutterColumn);
 }
 
 void ApplyStyle(YGNodeRef Node, const NodeComponent& Style, f32 Factor) {

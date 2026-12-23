@@ -104,16 +104,13 @@ core::Result<void> GpuAssetCache::ImplState::CreateBuiltinTextures() {
         {NeutralOrm, "DefaultOrmTexture", {255, 255, 255, 255}, rhi::Format::RGBA8Unorm},
     }};
     for (const SinglePixelTexture& Each : SinglePixelTextures) {
-        const rhi::TextureUploadSlice Pixel{.Pixels = Each.Rgba.data(), .SizeBytes = Each.Rgba.size()};
-        const core::Result<SampledTexture> Created = CreateSampledTexture(
-            rhi::TextureDescription{
-                .Width = 1,
-                .Height = 1,
-                .PixelFormat = Each.PixelFormat,
-                .Usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::TransferDestination,
-                .DebugName = Each.Name,
-            },
-            {&Pixel, 1}
+        const core::Result<SampledTexture> Created = CreateSampledTexture2D(
+            *Device,
+            MaterialSampler,
+            core::UVec2{1u, 1u},
+            Each.PixelFormat,
+            std::as_bytes(std::span(Each.Rgba)),
+            Each.Name
         );
         if (!Created) {
             return core::Fail(Created.error().WithContext(Each.Name));
@@ -133,6 +130,8 @@ core::Result<void> GpuAssetCache::ImplState::CreateBuiltinTextures() {
         );
     }
     const core::Result<SampledTexture> Created = CreateSampledTexture(
+        *Device,
+        MaterialSampler,
         rhi::TextureDescription{
             .Width = CheckerTextureDimension,
             .Height = CheckerTextureDimension,
@@ -261,12 +260,11 @@ void GpuAssetCache::Shutdown() {
         return;
     }
     rhi::Device& Device = *Impl->Device;
-    for (const auto& [Path, Entry] : Impl->TexturesByPath) {
-        Impl->DestroySampledTexture(Entry.Gpu);
+    for (auto& [Path, Entry] : Impl->TexturesByPath) {
+        DestroySampledTexture(Device, Entry.Gpu);
     }
-    for (const SampledTexture* Builtin :
-         {&Impl->White, &Impl->Black, &Impl->FlatNormal, &Impl->NeutralOrm, &Impl->Checker}) {
-        Impl->DestroySampledTexture(*Builtin);
+    for (SampledTexture* Builtin : {&Impl->White, &Impl->Black, &Impl->FlatNormal, &Impl->NeutralOrm, &Impl->Checker}) {
+        DestroySampledTexture(Device, *Builtin);
     }
     for (GpuArena* Arena :
          {&Impl->VertexArena,
@@ -358,11 +356,11 @@ u32 GpuAssetCache::ReleaseUnused(std::span<const std::string> ReferencedPaths) {
         ++Released;
         return true;
     });
-    std::erase_if(Impl->TexturesByPath, [&](const auto& Entry) {
+    std::erase_if(Impl->TexturesByPath, [&](auto& Entry) {
         if (IsKept(Entry.first, Entry.second.LastUseMark)) {
             return false;
         }
-        Impl->DestroySampledTexture(Entry.second.Gpu);
+        DestroySampledTexture(*Impl->Device, Entry.second.Gpu);
         ++Released;
         return true;
     });

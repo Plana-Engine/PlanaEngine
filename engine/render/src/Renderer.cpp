@@ -20,15 +20,6 @@ core::Result<void> Renderer::Initialize(const RendererConfig& Config) {
 
     Impl->Config = Config;
     Impl->Assets = Config.Assets;
-    Impl->LastStats = RenderFrameStats{};
-    Impl->RenderedFrames = 0;
-    Impl->CameraHistory.TemporalSequenceStart = 0;
-    Impl->CameraHistory.CameraCuts = 0;
-    Impl->LastFrameCaptured = false;
-    Impl->Ibl.BrdfLutBaked = false;
-    Impl->Ibl.IblDirty = true;
-    Impl->Ibl.BakedSkyTexture = rhi::Device::InvalidBindlessIndex;
-    Impl->AutoExposure.ExposureInitialized = false;
 
     rhi::DeviceConfig DeviceConfig{};
     DeviceConfig.ApplicationName = "PlanaEngine";
@@ -66,10 +57,8 @@ core::Result<void> Renderer::Initialize(const RendererConfig& Config) {
         return core::Fail(core::ErrorCode::DeviceLost, "the render targets or the GPU asset buffers were not created");
     }
 
-    if (!Impl->CreateIblTextures() || !Impl->CreateFrameRingBuffers() || !Impl->CreateAutoExposureBuffers() ||
-        !Impl->EnsureInstanceAndIndirectCapacity(InitialMaxInstances) ||
-        !Impl->EnsureDebugLineBufferCapacity(InitialMaxDebugLineVertices) ||
-        !Impl->EnsureOverlayBufferCapacity(InitialOverlayVertices, InitialOverlayIndices)) {
+    if (!Impl->CreateIblTextures() || !Impl->CreateDrawCountBuffers() || !Impl->CreateAutoExposureBuffers() ||
+        !Impl->EnsureInstanceAndIndirectCapacity(InitialMaxInstances)) {
         Shutdown();
         return core::Fail(core::ErrorCode::DeviceLost, "the renderer's GPU buffers were not created");
     }
@@ -89,70 +78,41 @@ core::Result<void> Renderer::Initialize(const RendererConfig& Config) {
 }
 
 void Renderer::Shutdown() {
-    if (!Impl) {
-        return;
-    }
     Impl->RhiDevice.WaitIdle();
     Impl->DestroyCustomSurfacePipelines();
     Impl->AssetCache.Shutdown();
     Impl->Graph.Reset();
     Impl->ShaderFiles.Shutdown();
+    // The device frees every GPU object that is left, so the handles below only have to be forgotten.
     Impl->RhiDevice.Shutdown();
-    Impl->Targets = RenderTargetState{};
-    Impl->LookTextures.ToonRampAtlasTexture = {};
-    Impl->LookTextures.ToonMatCapTexture = {};
-    Impl->LookTextures.ColorLutTexture = {};
-    Impl->LookTextures.TonyLutTexture = {};
-    Impl->LookTextures.TonyLutBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->LookTextures.TonyLutAttempted = false;
-    Impl->LookTextures.ToonRampAtlasBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->LookTextures.ToonMatCapBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->LookTextures.ColorLutBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->LookTextures.ToonRampBakeCount = 0;
-    Impl->LookTextures.UploadedLutRevision = 0;
-    Impl->LookTextures.UploadedLutSize = 0;
-    Impl->Shadows.ShadowArray = {};
-    Impl->Shadows.CascadeCasterMaps = {};
-    Impl->Shadows.LocalCasterMap = {};
-    Impl->Ibl.SkyCubeTexture = {};
-    Impl->Ibl.IrradianceCubeTexture = {};
-    Impl->Ibl.PrefilteredCubeTexture = {};
-    Impl->Ibl.BrdfLutTexture = {};
-    Impl->Ibl.SkyCubeBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->Ibl.IrradianceCubeBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->Ibl.PrefilteredCubeBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->Ibl.BrdfLutBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->FrameBuffers = FrameBufferState{};
-    Impl->AutoExposure = AutoExposureState{};
-    Impl->Deform = DeformState{};
-    Impl->Overlay.OverlayVertexBuffers = {};
-    Impl->Overlay.OverlayIndexBuffers = {};
-    Impl->Overlay.DebugLineBuffers = {};
-    Impl->Overlay.UiTextures.clear();
-    Impl->Overlay.UiImages.clear();
-    Impl->LightClusters.LocalLightRing.Reset();
-    Impl->Shadows.LocalShadowRing.Reset();
-    Impl->Shadows.LocalShadowAtlas = {};
-    Impl->Shadows.LocalShadowAtlasResolution = 0;
-    Impl->Shadows.LocalShadowViews.clear();
-    Impl->LightClusters.ClusterGridRing.Reset();
-    Impl->LightClusters.ClusterIndexRing.Reset();
-    Impl->Decals.DecalRing.Reset();
-    Impl->Decals.ClusterGridRing.Reset();
-    Impl->Decals.ClusterIndexRing.Reset();
-    Impl->VolumetricFog = VolumetricFogState{};
-    Impl->Probes = ReflectionProbeState{};
-    Impl->Occlusion = OcclusionCullState{};
-    Impl->Particles = ParticleGpuState{};
-    Impl->ProbeGi = ProbeGiState{};
-    Impl->RayScene = RaySceneState{};
-    Impl->Overlay.OverlayVertexCapacity = 0;
-    Impl->Overlay.OverlayIndexCapacity = 0;
+    Impl->Shaders = {};
+    Impl->Pipelines = {};
+    Impl->MaterialSamplers = {};
+    Impl->Targets = {};
+    Impl->LookTextures = {};
+    Impl->Ibl = {};
+    Impl->Shadows = {};
+    Impl->FrameBuffers = {};
+    Impl->LightClusters = {};
+    Impl->Decals = {};
+    Impl->VolumetricFog = {};
+    Impl->Probes = {};
+    Impl->Occlusion = {};
+    Impl->Particles = {};
+    Impl->ProbeGi = {};
+    Impl->RayScene = {};
+    Impl->Deform = {};
+    Impl->AutoExposure = {};
+    Impl->Overlay = {};
+    Impl->CameraHistory = {};
+    Impl->LastStats = {};
+    Impl->RenderedFrames = 0;
+    Impl->LastFrameCaptured = false;
     Impl->Initialized = false;
 }
 
 bool Renderer::IsInitialized() const noexcept {
-    return Impl && Impl->Initialized;
+    return Impl->Initialized;
 }
 
 GpuAssetCache& Renderer::GetGpuAssetCache() noexcept {
@@ -181,135 +141,57 @@ const std::vector<RenderParticleLiveCount>& Renderer::GetParticleLiveCounts() co
 }
 
 void Renderer::SetUiDrawList(UiDrawLayer Layer, core::UiDrawList DrawList) {
-    Impl->Overlay.PendingLayers[static_cast<usize>(Layer)] = std::move(DrawList);
+    Impl->Overlay.NextLists[static_cast<usize>(Layer)] = std::move(DrawList);
 }
 
 u32 Renderer::CreateUiTexture(u32 Width, u32 Height) {
-    rhi::Device& Device = Impl->RhiDevice;
-    const rhi::TextureHandle Texture = Device.CreateTexture(
-        rhi::TextureDescription{
-            .Width = Width,
-            .Height = Height,
-            .PixelFormat = rhi::Format::R8Unorm,
-            .Usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::TransferDestination,
-            .DebugName = "UiTexture",
-        }
-    );
-    if (!Texture.IsValid()) {
-        return core::UiNoTexture;
-    }
-    const std::vector<u8> Blank(static_cast<usize>(Width) * Height, u8{0});
-    if (!Device.UploadTextureData(Texture, Blank.data(), Blank.size(), rhi::ResourceState::ShaderRead)) {
-        Device.DestroyTexture(Texture);
-        return core::UiNoTexture;
-    }
-    const u32 BindlessIndex = Device.RegisterBindlessTexture(Texture, Impl->LinearClampSampler);
-    Impl->Overlay.UiTextures.push_back({.Texture = Texture, .BindlessIndex = BindlessIndex, .SizeBytes = Blank.size()});
-    return BindlessIndex;
+    const std::vector<std::byte> Blank(static_cast<usize>(Width) * Height);
+    return Impl->AddUiTexture(core::UVec2{Width, Height}, rhi::Format::R8Unorm, Blank, "UiTexture")
+        .value_or(core::UiNoTexture);
 }
 
 bool Renderer::UploadUiTexture(u32 BindlessTextureIndex, std::span<const u8> Pixels) {
-    for (const OverlayState::UiTexture& Entry : Impl->Overlay.UiTextures) {
-        if (Entry.BindlessIndex == BindlessTextureIndex) {
-            return Pixels.size() == Entry.SizeBytes &&
-                Impl->RhiDevice
-                    .UploadTextureData(Entry.Texture, Pixels.data(), Pixels.size(), rhi::ResourceState::ShaderRead);
-        }
-    }
-    return false;
+    const UiTexture* Texture = Impl->FindUiTexture(BindlessTextureIndex);
+    return Texture != nullptr && Pixels.size() == Texture->SizeBytes &&
+        Impl->RhiDevice
+            .UploadTextureData(Texture->Gpu.Texture, Pixels.data(), Pixels.size(), rhi::ResourceState::ShaderRead);
 }
 
 void Renderer::DestroyUiTexture(u32 BindlessTextureIndex) {
-    auto& Textures = Impl->Overlay.UiTextures;
-    const auto Found = std::ranges::find(Textures, BindlessTextureIndex, &OverlayState::UiTexture::BindlessIndex);
-    if (Found == Textures.end()) {
-        return;
-    }
-    Impl->RhiDevice.UnregisterBindlessTexture(Found->BindlessIndex);
-    Impl->RhiDevice.DestroyTexture(Found->Texture);
-    Textures.erase(Found);
+    std::erase_if(Impl->Overlay.UiTextures, [&](UiTexture& Texture) {
+        const bool Matches = Texture.Gpu.BindlessIndex == BindlessTextureIndex;
+        if (Matches) {
+            DestroySampledTexture(Impl->RhiDevice, Texture.Gpu);
+        }
+        return Matches;
+    });
 }
 
 std::optional<UiImageTextureInfo> Renderer::ResolveUiImage(std::string_view CookedTextureKey) {
-    if (!Impl || Impl->Assets == nullptr) {
+    if (Impl->Assets == nullptr) {
         return std::nullopt;
     }
     auto Found = Impl->Overlay.UiImages.find(CookedTextureKey);
     if (Found == Impl->Overlay.UiImages.end()) {
-        Found = Impl->Overlay.UiImages.emplace(std::string(CookedTextureKey), OverlayState::UiImage{}).first;
+        Found = Impl->Overlay.UiImages.emplace(std::string(CookedTextureKey), UiImage{}).first;
     }
-    OverlayState::UiImage& Entry = Found->second;
-    if (Entry.Lease.IsValid() && Impl->Assets->GetState(Entry.Lease.Get()) == asset::AssetLoadState::Unloaded) {
-        if (Entry.Info.has_value()) {
-            DestroyUiTexture(Entry.Info->BindlessTextureIndex);
+    UiImage& Image = Found->second;
+    if (Image.Lease.IsValid() && Impl->Assets->GetState(Image.Lease.Get()) == asset::AssetLoadState::Unloaded) {
+        if (Image.Info.has_value()) {
+            DestroyUiTexture(Image.Info->BindlessTextureIndex);
         }
-        Entry = OverlayState::UiImage{};
+        Image = UiImage{};
     }
-    if (Entry.Info.has_value() || Entry.Failed) {
-        return Entry.Info;
-    }
-    const auto Fail = [&](std::string_view Reason) -> std::optional<UiImageTextureInfo> {
-        Entry.Failed = true;
-        PLANA_LOG_WARN("UI image '{}' does not draw: {}", CookedTextureKey, Reason);
-        return std::nullopt;
-    };
-    if (!Entry.Lease.IsValid()) {
-        Entry.Lease = Impl->Assets->LoadTextureSync(Found->first);
-    }
-    const asset::TextureAssetPtr Cpu = Impl->Assets->GetTexture(Entry.Lease.Get());
-    if (!Cpu) {
-        return Fail("no cooked texture has this key");
-    }
-    const auto Top = std::ranges::find_if(Cpu->Mips, [](const asset::TextureMipPayload& Mip) {
-        return Mip.MipLevel == 0 && Mip.ArrayLayer == 0;
-    });
-    rhi::Format StoredFormat = rhi::Format::Undefined;
-    switch (Cpu->Header.PixelFormat) {
-        case asset::CookedPixelFormat::RGBA8Unorm:
-        case asset::CookedPixelFormat::RGBA8Srgb:
-            StoredFormat = rhi::Format::RGBA8Unorm;
-            break;
-        case asset::CookedPixelFormat::BC7Unorm:
-        case asset::CookedPixelFormat::BC7Srgb:
-            StoredFormat = rhi::Format::BC7Unorm;
-            break;
-        case asset::CookedPixelFormat::Undefined:
-        case asset::CookedPixelFormat::RG16Float:
-        case asset::CookedPixelFormat::RGBA16Float:
-        case asset::CookedPixelFormat::RGBA32Float:
-        case asset::CookedPixelFormat::BC5Unorm:
-            break;
-    }
-    if (StoredFormat == rhi::Format::Undefined || Cpu->Header.IsCubemap != 0 || Top == Cpu->Mips.end()) {
-        return Fail("a UI image is a 2D RGBA8 or BC7 texture");
-    }
-    rhi::Device& Device = Impl->RhiDevice;
-    const rhi::TextureHandle Texture = Device.CreateTexture(
-        rhi::TextureDescription{
-            .Width = Top->Width,
-            .Height = Top->Height,
-            .PixelFormat = StoredFormat,
-            .Usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::TransferDestination,
-            .DebugName = Found->first,
+    if (!Image.Info.has_value() && !Image.Failed) {
+        core::Result<UiImageTextureInfo> Loaded = Impl->LoadUiImage(Found->first, Image);
+        if (Loaded) {
+            Image.Info = *Loaded;
+        } else {
+            Image.Failed = true;
+            PLANA_LOG_WARN("UI image '{}' does not draw: {}", CookedTextureKey, Loaded.error().Message);
         }
-    );
-    if (!Texture.IsValid() ||
-        !Device.UploadTextureData(Texture, Top->Pixels.data(), Top->Pixels.size(), rhi::ResourceState::ShaderRead)) {
-        if (Texture.IsValid()) {
-            Device.DestroyTexture(Texture);
-        }
-        return Fail("the GPU refused the texture");
     }
-    const u32 BindlessIndex = Device.RegisterBindlessTexture(Texture, Impl->LinearClampSampler);
-    Impl->Overlay.UiTextures.push_back(
-        {.Texture = Texture, .BindlessIndex = BindlessIndex, .SizeBytes = Top->Pixels.size()}
-    );
-    Entry.Info = UiImageTextureInfo{
-        .BindlessTextureIndex = BindlessIndex,
-        .WidthPixels = Top->Width,
-        .HeightPixels = Top->Height
-    };
-    return Entry.Info;
+    return Image.Info;
 }
 
 void Renderer::SetViewportCompositionMode(bool Enabled) noexcept {
@@ -317,21 +199,15 @@ void Renderer::SetViewportCompositionMode(bool Enabled) noexcept {
 }
 
 bool Renderer::IsViewportCompositionMode() const noexcept {
-    return Impl ? Impl->ViewportCompositionMode : false;
+    return Impl->ViewportCompositionMode;
 }
 
 void Renderer::SetViewportSize(u32 Width, u32 Height) noexcept {
-    if (!Impl) {
-        return;
-    }
     Impl->RequestedViewportWidth = std::max(64u, Width);
     Impl->RequestedViewportHeight = std::max(64u, Height);
 }
 
 u32 Renderer::GetViewportWidth() const noexcept {
-    if (!Impl) {
-        return 0u;
-    }
     if (Impl->ViewportCompositionMode) {
         return Impl->RequestedViewportWidth > 0 ? Impl->RequestedViewportWidth : Impl->ViewportWidth;
     }
@@ -339,9 +215,6 @@ u32 Renderer::GetViewportWidth() const noexcept {
 }
 
 u32 Renderer::GetViewportHeight() const noexcept {
-    if (!Impl) {
-        return 0u;
-    }
     if (Impl->ViewportCompositionMode) {
         return Impl->RequestedViewportHeight > 0 ? Impl->RequestedViewportHeight : Impl->ViewportHeight;
     }
@@ -349,18 +222,13 @@ u32 Renderer::GetViewportHeight() const noexcept {
 }
 
 u32 Renderer::GetViewportBindlessTextureIndex() const noexcept {
-    if (!Impl) {
-        return rhi::Device::InvalidBindlessIndex;
-    }
     const RenderTargetState& Targets = Impl->Targets;
     return (Impl->ViewportCompositionMode ? Targets.ViewportColor : Targets.SceneColor).GetIndexForGpuTable();
 }
 
 void Renderer::SetSelectedEntityIds(std::vector<u64> EntityIds) {
-    if (Impl) {
-        std::ranges::sort(EntityIds);
-        Impl->SelectedEntityIds = std::move(EntityIds);
-    }
+    std::ranges::sort(EntityIds);
+    Impl->SelectedEntityIds = std::move(EntityIds);
 }
 
 bool Renderer::RenderFrame(bool CaptureFrame) {
@@ -376,14 +244,11 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
     Impl->ResizeViewportTargetsIfNeeded();
     Impl->ApplyCameraCutIfNeeded();
 
-    if (!Impl->PrepareDebugLinesAndOverlay(F)) {
-        return false;
-    }
-
     F.SafeSun = (glm::dot(Impl->ActiveScene.SunDirection, Impl->ActiveScene.SunDirection) > 1e-8f)
         ? glm::normalize(Impl->ActiveScene.SunDirection)
         : core::Axis::Up;
     F.ToonConfig = Impl->ActiveScene.Toon;
+    Impl->SetUpFrameView(F);
     if (!Impl->PreparePbrFrame(F)) {
         return false;
     }
@@ -392,12 +257,13 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
     if (!Impl->RhiDevice.BeginFrame(Command)) {
         return !F.DoCapture && Impl->Config.EnableSwapchain;
     }
+    // BeginFrame can recreate the swapchain in a new size.
     Impl->ResizeSwapchainTargetsIfNeeded();
+    Impl->SetUpFrameView(F);
 
     PLANA_PROFILE_SCOPE("Renderer::RecordFrame");
-    Impl->SetUpFrameView(F);
-    Impl->UploadDebugLinesAndOverlay(F);
-    if (!Impl->UploadPbrFrameData(F)) {
+    F.RingSlot = Impl->RhiDevice.GetCurrentFrameSlot() % FrameRingSlots;
+    if (!Impl->UploadDebugLines(F) || !Impl->UploadUiDrawLists(F) || !Impl->UploadPbrFrameData(F)) {
         Impl->RhiDevice.CancelFrame();
         return false;
     }
@@ -448,11 +314,11 @@ bool Renderer::CaptureOffscreenImage(ImageRgba8& OutImage) {
 }
 
 u32 Renderer::GetTargetWidth() const noexcept {
-    return Impl ? Impl->TargetWidth : 0u;
+    return Impl->TargetWidth;
 }
 
 u32 Renderer::GetTargetHeight() const noexcept {
-    return Impl ? Impl->TargetHeight : 0u;
+    return Impl->TargetHeight;
 }
 
 const RenderFrameStats& Renderer::GetLastFrameStats() const noexcept {
@@ -513,6 +379,7 @@ ShaderReloadResult Renderer::ReloadShaders() {
 }
 
 core::Json Renderer::Inspect() const {
+    const core::Vec4 Splits = Impl->Shadows.LastCascadeSplits;
     return core::Json{
         {"subsystem", "plana::render::Renderer"},
         {"initialized", Impl->Initialized},
@@ -523,9 +390,9 @@ core::Json Renderer::Inspect() const {
         {"viewport_composition_mode", Impl->ViewportCompositionMode},
         {"rendered_frames", Impl->RenderedFrames},
         {"camera_cuts", Impl->CameraHistory.CameraCuts},
-        {"csm_splits_view_z", Impl->Shadows.LastCascadeSplits},
+        {"csm_splits_view_z", std::array{Splits.x, Splits.y, Splits.z, Splits.w}},
         {"shadow_map_resolution", Impl->Shadows.ShadowMapResolution},
-        {"ibl_baked", !Impl->Ibl.IblDirty && Impl->Ibl.BrdfLutBaked},
+        {"ibl_baked", Impl->Ibl.BakedFrom.has_value()},
         {"exposure",
          {
              {"camera_ev100", Impl->ActiveScene.PostProcess.CameraExposureEv100},
@@ -536,13 +403,13 @@ core::Json Renderer::Inspect() const {
              {"sun_pre_exposed", Impl->ActiveScene.Environment.SunIntensity},
              {"sky_pre_exposed", Impl->ActiveScene.Environment.IblIntensity},
              {"tone_mapper", static_cast<u32>(Impl->ActiveScene.PostProcess.ToneMapper)},
-             {"tony_lut_loaded", Impl->LookTextures.TonyLutBindless != rhi::Device::InvalidBindlessIndex},
+             {"tony_lut_loaded", Impl->LookTextures.TonyLut.IsValid()},
          }},
         {"local_lights",
          {
              {"light_count", Impl->LastStats.LocalLights},
              {"toon_key_light_index",
-              Impl->LightClusters.LastToonKeyLightIndex == 0xFFFFFFFFu
+              Impl->LightClusters.LastToonKeyLightIndex == NoToonKeyLight
                   ? -1
                   : static_cast<i64>(Impl->LightClusters.LastToonKeyLightIndex)},
              {"cluster_grid",
@@ -627,8 +494,8 @@ core::Json Renderer::Inspect() const {
         {"toon",
          {
              {"ramp_atlas_bakes", Impl->LookTextures.ToonRampBakeCount},
-             {"ramp_atlas_bindless", Impl->LookTextures.ToonRampAtlasBindless},
-             {"matcap_bindless", Impl->LookTextures.ToonMatCapBindless},
+             {"ramp_atlas_bindless", Impl->LookTextures.ToonRampAtlas.BindlessIndex},
+             {"matcap_bindless", Impl->LookTextures.ToonMatCap.BindlessIndex},
              {"prepass_target_valid", Impl->Targets.PrepassDepth.IsValid()},
              {"hair_depth_target_valid", Impl->Targets.ToonHairDepth.IsValid()},
              {"color_lut_size", Impl->LookTextures.UploadedLutSize},

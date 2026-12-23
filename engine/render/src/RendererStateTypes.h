@@ -3,7 +3,9 @@
 // The Renderer's resource and per-frame state types and sizes: the parts of Renderer::ImplState (RendererState.h),
 // one struct per group of GPU resources.
 
+#include "FrameRingBuffer.h"
 #include "RendererPassHelpers.h"
+#include "SampledTexture.h"
 
 namespace plana::render {
 
@@ -22,16 +24,12 @@ inline constexpr u32 ScreenReflectionTargetCount = 6;
     return FirstRecentReflectionIndex + static_cast<u32>(FrameIndex % 2ULL);
 }
 
-inline constexpr u32 FrameRingSlots = 2;
 inline constexpr u32 MaxShadowCascades = 4;
 inline constexpr u32 MaxBloomMips = 6;
 inline constexpr u32 ToonRampAtlasWidth = 256;
 inline constexpr u32 ToonRampAtlasHeight = ToonRampRowCount * 2u;
 inline constexpr u32 ToonMatCapDimension = 128;
-inline constexpr usize InitialMaxDebugLineVertices = 16384;
 inline constexpr usize InitialMaxInstances = 4096;
-inline constexpr usize InitialOverlayVertices = 16384;
-inline constexpr usize InitialOverlayIndices = 32768;
 inline constexpr u32 IrradianceCubeDimension = 32;
 inline constexpr u32 PrefilterCubeMips = 5;
 inline constexpr u32 BrdfLutDimension = 128;
@@ -92,8 +90,8 @@ struct ReflectionProbeState {
     GraphTexture FaceDepth;
     GraphTexture CaptureCube;
     GraphTexture SourceCube;
-    std::array<RingStorageBuffer<FrameRingSlots>, ReflectionProbeFaceCount> FaceGlobals{};
-    RingStorageBuffer<FrameRingSlots> ProbeRing;
+    std::array<FrameRingBuffer, ReflectionProbeFaceCount> FaceGlobals{};
+    FrameRingBuffer ProbeRing{"ReflectionProbes"};
     std::vector<GpuReflectionProbe> CpuProbes;
     u64 ContentRevision = 1;
     u64 ContentSignature = 0;
@@ -106,9 +104,10 @@ struct ReflectionProbeState {
 struct OcclusionCullState {
     GraphBuffer Visibility;
     GraphBuffer DepthPyramid;
-    RingStorageBuffer<FrameRingSlots> Params;
+    FrameRingBuffer Params{"OcclusionCullParams"};
     std::array<GraphBuffer, FrameRingSlots> Stats{};
     u32 LevelCount = 0;
+    u32 DepthPyramidTexels = 0;
     std::array<u32, MaxDepthPyramidLevels> LevelOffsets{};
     std::array<core::UVec2, MaxDepthPyramidLevels> LevelSizes{};
     u32 LastOccluded = 0;
@@ -130,7 +129,6 @@ struct ParticleSlotRange {
     core::WorldPosition64 Anchor{0.0, 0.0, 0.0};
     core::WorldPosition64 LastSpawnOrigin{0.0, 0.0, 0.0};
     bool HasSpawned = false;
-    bool Seen = false;
 };
 
 struct ParticleMeshInstanceRange {
@@ -154,8 +152,8 @@ struct ParticleGpuState {
     GraphBuffer DrawBuffer;
     GraphBuffer RibbonBuffer;
     GraphBuffer SortKeyBuffer;
-    RingStorageBuffer<FrameRingSlots> Emitters;
-    RingStorageBuffer<FrameRingSlots> Spawns;
+    FrameRingBuffer Emitters{"ParticleEmitters"};
+    FrameRingBuffer Spawns{"ParticleSpawns"};
     std::array<GraphBuffer, FrameRingSlots> Stats{};
     std::array<std::vector<u64>, FrameRingSlots> StatsKeys{};
     std::vector<RenderParticleLiveCount> LiveCounts;
@@ -206,43 +204,50 @@ struct RenderTargetState {
 };
 
 struct LookTextureState {
-    rhi::TextureHandle ToonRampAtlasTexture{};
-    rhi::TextureHandle ToonMatCapTexture{};
-    rhi::TextureHandle ColorLutTexture{};
-    u32 ToonRampAtlasBindless = rhi::Device::InvalidBindlessIndex;
-    u32 ToonMatCapBindless = rhi::Device::InvalidBindlessIndex;
-    u32 ColorLutBindless = rhi::Device::InvalidBindlessIndex;
+    SampledTexture ToonRampAtlas;
+    SampledTexture ToonMatCap;
+    SampledTexture ColorLut;
+    SampledTexture TonyLut;
     std::array<RenderToonRampRow, ToonRampRowCount> BakedToonRampRows{};
     core::Vec3 BakedToonCoolTint{0.78f, 0.84f, 1.0f};
     f32 BakedToonCoolBlend = 0.0f;
     u64 ToonRampBakeCount = 0;
     u64 UploadedLutRevision = 0;
     u32 UploadedLutSize = 0;
-    rhi::TextureHandle TonyLutTexture{};
-    u32 TonyLutBindless = rhi::Device::InvalidBindlessIndex;
+    bool ToonMatCapBaked = false;
     bool TonyLutAttempted = false;
 };
 
-struct IblState {
-    rhi::TextureHandle SkyCubeTexture{};
-    rhi::TextureHandle IrradianceCubeTexture{};
-    rhi::TextureHandle PrefilteredCubeTexture{};
-    rhi::TextureHandle BrdfLutTexture{};
-    u32 SkyCubeBindless = rhi::Device::InvalidBindlessIndex;
-    u32 IrradianceCubeBindless = rhi::Device::InvalidBindlessIndex;
-    u32 PrefilteredCubeBindless = rhi::Device::InvalidBindlessIndex;
-    u32 BrdfLutBindless = rhi::Device::InvalidBindlessIndex;
-    bool BrdfLutBaked = false;
-    bool IblDirty = true;
-    core::Vec3 BakedSunDirection = core::Axis::Up;
-    bool BakedSunLit = false;
-    core::Vec3 BakedZenith{-1.0f, -1.0f, -1.0f};
-    core::Vec3 BakedHorizon{-1.0f, -1.0f, -1.0f};
-    core::Vec3 BakedGround{-1.0f, -1.0f, -1.0f};
-    u32 BakedSkyTexture = rhi::Device::InvalidBindlessIndex;
-    f32 BakedSkyYawRadians = 0.0f;
-    u32 BakedSampleCount = 0;
+// Everything the image-based lighting cubemaps are baked from.
+struct IblBakeInputs {
+    core::Vec3 SunDirection = core::Axis::Up;
+    bool SunLit = false;
+    core::Vec3 SkyZenithColor{0.0f};
+    core::Vec3 SkyHorizonColor{0.0f};
+    core::Vec3 GroundColor{0.0f};
+    u32 SkyTextureBindless = rhi::Device::InvalidBindlessIndex;
+    f32 SkyYawRadians = 0.0f;
+    u32 SampleCount = 0;
     SkyCubeSizes CubeSizes{};
+
+    [[nodiscard]] bool HasSkyTexture() const noexcept {
+        return SkyTextureBindless != rhi::Device::InvalidBindlessIndex;
+    }
+};
+
+struct IblState {
+    SampledTexture SkyCube;
+    SampledTexture IrradianceCube;
+    SampledTexture PrefilteredCube;
+    SampledTexture BrdfLut;
+    // What SkyCube and PrefilteredCube were created with.
+    SkyCubeSizes CubeSizes{};
+    bool BrdfLutBaked = false;
+    std::optional<IblBakeInputs> BakedFrom;
+
+    [[nodiscard]] bool HasSkyTexture() const noexcept {
+        return BakedFrom.has_value() && BakedFrom->HasSkyTexture();
+    }
 };
 
 struct CasterMap {
@@ -255,10 +260,10 @@ struct ShadowState {
     CasterMap LocalCasterMap{};
     u32 ShadowMapResolution = 2048;
     GraphTexture ShadowArray;
-    std::array<f32, 4> LastCascadeSplits{12.0f, 28.0f, 55.0f, 85.0f};
+    core::Vec4 LastCascadeSplits{0.0f};
     GraphTexture LocalShadowAtlas;
     u32 LocalShadowAtlasResolution = 0;
-    RingStorageBuffer<FrameRingSlots> LocalShadowRing;
+    FrameRingBuffer LocalShadowRing{"LocalShadows"};
     std::vector<LocalShadowCandidate> ShadowCandidates;
     std::vector<LocalShadowTile> ShadowTiles;
     std::vector<GpuLocalShadow> CpuLocalShadows;
@@ -266,56 +271,65 @@ struct ShadowState {
 };
 
 struct FrameBufferState {
-    std::array<rhi::BufferHandle, FrameRingSlots> GlobalsBuffers{};
-    std::array<u32, FrameRingSlots> GlobalsBindless{
-        rhi::Device::InvalidBindlessIndex,
-        rhi::Device::InvalidBindlessIndex,
-    };
+    FrameRingBuffer Globals{"SceneGlobals"};
+    FrameRingBuffer BonePalette{"BonePalette"};
+    FrameRingBuffer ActiveMorphs{"ActiveMorphs"};
+    FrameRingBuffer ToneCurve{"ToneCurve"};
     std::array<GraphBuffer, FrameRingSlots> InstanceBuffers{};
     std::array<GraphBuffer, FrameRingSlots> IndirectBuffers{};
     std::array<GraphBuffer, FrameRingSlots> DrawCountBuffers{};
-    std::array<rhi::BufferHandle, FrameRingSlots> BonePaletteBuffers{};
-    std::array<u32, FrameRingSlots> BonePaletteBindless{
-        rhi::Device::InvalidBindlessIndex,
-        rhi::Device::InvalidBindlessIndex,
-    };
-    std::array<rhi::BufferHandle, FrameRingSlots> ActiveMorphBuffers{};
-    std::array<u32, FrameRingSlots> ActiveMorphBindless{
-        rhi::Device::InvalidBindlessIndex,
-        rhi::Device::InvalidBindlessIndex,
-    };
     usize InstanceCapacity = 0;
-    usize BonePaletteCapacity = 0;
-    usize ActiveMorphCapacity = 0;
-    RingStorageBuffer<FrameRingSlots> ToneCurveRing;
 };
+
+// Which lights or decals touch each cluster of the view, as the shaders read it.
+struct ClusterRings {
+    FrameRingBuffer Grid;
+    FrameRingBuffer Indices;
+
+    ClusterRings(const char* GridName, const char* IndicesName)
+        : Grid(GridName)
+        , Indices(IndicesName) {}
+
+    [[nodiscard]] bool Upload(rhi::Device& Device, u32 RingSlot, const LightClusterResult& Clusters) {
+        return Grid.Upload(Device, RingSlot, std::as_bytes(std::span(Clusters.ClusterOffsetCount))) &&
+            Indices.Upload(Device, RingSlot, std::as_bytes(std::span(Clusters.LightIndices)));
+    }
+};
+
+[[nodiscard]] inline LightClusterView ClusterViewOf(const CameraData& Camera) {
+    return LightClusterView{
+        .Shape = Camera.ComputeViewShape(),
+        .NearPlane = Camera.NearPlane,
+        .FarPlane = Camera.FarPlane,
+    };
+}
+
+inline constexpr u32 NoToonKeyLight = 0xFFFFFFFFu;
 
 struct LightClusterState {
     LightClusterGrid ClusterGrid{};
     LightClusterResult ClusterScratch{};
     std::vector<GpuLocalLight> CpuLocalLights;
     std::vector<LightClusterSphere> CpuLightSpheres;
-    RingStorageBuffer<FrameRingSlots> LocalLightRing;
-    RingStorageBuffer<FrameRingSlots> ClusterGridRing;
-    RingStorageBuffer<FrameRingSlots> ClusterIndexRing;
+    FrameRingBuffer LocalLightRing{"LocalLights"};
+    ClusterRings Clusters{"LightClusterGrid", "LightClusterIndices"};
     LightClusterStats LastClusterStats{};
-    u32 LastToonKeyLightIndex = 0xFFFFFFFFu;
+    u32 LastToonKeyLightIndex = NoToonKeyLight;
 };
 
 struct DecalState {
     LightClusterResult ClusterScratch{};
     std::vector<GpuDecal> CpuDecals;
     std::vector<LightClusterSphere> CpuSpheres;
-    RingStorageBuffer<FrameRingSlots> DecalRing;
-    RingStorageBuffer<FrameRingSlots> ClusterGridRing;
-    RingStorageBuffer<FrameRingSlots> ClusterIndexRing;
+    FrameRingBuffer DecalRing{"Decals"};
+    ClusterRings Clusters{"DecalClusterGrid", "DecalClusterIndices"};
 };
 
 struct VolumetricFogState {
     std::array<GraphBuffer, 2> FogScatter{};
     GraphBuffer FogIntegrated;
     GraphBuffer FogRaw;
-    RingStorageBuffer<FrameRingSlots> FogParamsRing;
+    FrameRingBuffer FogParamsRing{"FogParams"};
     GpuFogParams CpuFogParams{};
     std::vector<LocalShadowCandidate> BeamCandidates;
     u32 FogCurrentIndex = 0;
@@ -356,7 +370,7 @@ struct ProbeGiState {
     GraphBuffer Distance;
     GraphBuffer ProbeStates;
     GraphBuffer Rays;
-    RingStorageBuffer<FrameRingSlots> VolumeRing;
+    FrameRingBuffer VolumeRing{"GiVolumes"};
     std::vector<GpuGiVolume> CpuVolumes;
     std::vector<GiVolumeKey> LayoutKeys;
     bool ResetProbes = false;
@@ -395,32 +409,36 @@ struct AutoExposureState {
     bool ExposureInitialized = false;
 };
 
+struct UiTexture {
+    SampledTexture Gpu{};
+    usize SizeBytes = 0;
+};
+
+struct UiImage {
+    asset::TextureLease Lease{};
+    std::optional<UiImageTextureInfo> Info;
+    bool Failed = false;
+};
+
+inline constexpr usize UiDrawLayerCount = 2;
+
 struct OverlayState {
-    std::array<rhi::BufferHandle, FrameRingSlots> DebugLineBuffers{};
-    usize DebugLineVertexCapacity = InitialMaxDebugLineVertices;
-    std::array<rhi::BufferHandle, FrameRingSlots> OverlayVertexBuffers{};
-    std::array<rhi::BufferHandle, FrameRingSlots> OverlayIndexBuffers{};
-    usize OverlayVertexCapacity = 0;
-    usize OverlayIndexCapacity = 0;
-    std::array<core::UiDrawList, 2> PendingLayers{};
-    core::UiDrawList PendingOverlay{};
-    usize PendingGameCommandCount = 0;
-    std::array<core::Vec2, 2> PendingDisplaySizes{};
-    std::vector<core::UiDrawCommand> ActiveOverlayCommands;
-    usize ActiveGameCommandCount = 0;
-    std::array<core::Vec2, 2> ActiveDisplaySizes{};
-    struct UiTexture {
-        rhi::TextureHandle Texture{};
-        u32 BindlessIndex = rhi::Device::InvalidBindlessIndex;
-        usize SizeBytes = 0;
-    };
+    FrameRingBuffer DebugLines{"DebugLineVertices", rhi::BufferUsage::Vertex};
+    FrameRingBuffer UiVertices{"UiVertices", rhi::BufferUsage::Vertex};
+    FrameRingBuffer UiIndices{"UiIndices", rhi::BufferUsage::Index};
+    // What SetUiDrawList gave for the next frame, by UiDrawLayer.
+    std::array<core::UiDrawList, UiDrawLayerCount> NextLists{};
     std::vector<UiTexture> UiTextures;
-    struct UiImage {
-        asset::TextureLease Lease{};
-        std::optional<UiImageTextureInfo> Info;
-        bool Failed = false;
-    };
     std::map<std::string, UiImage, std::less<>> UiImages;
+};
+
+// Where the draws of one UI layer are in the frame's vertex and index buffer.
+struct UiLayerDraws {
+    std::vector<core::UiDrawCommand> Commands;
+    core::Vec2 DisplaySize{0.0f, 0.0f};
+    i32 FirstVertex = 0;
+    u32 FirstIndex = 0;
+    u32 IndexCount = 0;
 };
 
 struct CameraHistoryState {
@@ -434,12 +452,10 @@ struct CameraHistoryState {
 
 struct FrameState {
     bool DoCapture{false};
-    u32 DepthLineVertexCount{0};
-    u32 OverlayLineVertexCount{0};
-    std::vector<DebugLineGpuVertex> DepthVertices{};
-    std::vector<DebugLineGpuVertex> OverlayVertices{};
-    bool HasDebugLines{false};
-    bool HasOverlay{false};
+    // The depth-tested lines come first in the debug line buffer.
+    u32 DepthTestedLineVertices{0};
+    u32 LineVertices{0};
+    std::array<UiLayerDraws, UiDrawLayerCount> UiLayers{};
     core::Vec3 SafeSun = core::Axis::Up;
     u32 PbrInstanceCount{0};
     u32 TotalPbrTriangles{0};
@@ -448,10 +464,10 @@ struct FrameState {
     std::vector<GpuActiveMorphChannel> CpuActiveMorphs{};
     std::vector<DeformPushConstants> DeformJobs{};
     u32 DeformedVertexCount = 0;
-    std::vector<TransparentDrawItem> TransparentDraws{};
-    std::vector<CustomOpaqueDrawItem> CustomOpaqueDraws{};
+    std::vector<ExplicitDraw> TransparentDraws{};
+    std::vector<ExplicitDraw> CustomOpaqueDraws{};
     std::vector<TransparentRun> TransparentRuns{};
-    std::vector<TransparentDrawItem> SeeThroughDraws{};
+    std::vector<ExplicitDraw> SeeThroughDraws{};
     std::vector<SelectedOutlineDrawItem> SelectedDraws{};
     u32 ToonInstanceCount{0};
     u32 ShadowCharacterCount{0};
@@ -469,26 +485,24 @@ struct FrameState {
     u32 RingSlot{0};
     u32 ViewW{0};
     u32 ViewH{0};
+    core::Vec2 ViewSize{1.0f, 1.0f};
+    core::Vec2 InverseViewSize{1.0f, 1.0f};
     CameraData Camera{};
-    rhi::BufferHandle ActiveLineBuffer{};
-    rhi::BufferHandle ActiveOverlayVb{};
-    rhi::BufferHandle ActiveOverlayIb{};
     u32 ActiveCascadeCount{0};
     std::array<core::Mat4, 4> CascadeMatrices{};
+    core::Vec4 CascadeSplits{0.0f};
     core::Mat4 UnjitteredViewProj{1.0f};
+    std::array<core::Vec4, 6> CameraPlanes{};
+    core::WorldPosition64 PreviousCameraOrigin{0.0, 0.0, 0.0};
     GraphTexture* ViewportColor = nullptr;
     GraphTexture* ViewportDepth = nullptr;
-    bool HasSelectionOutline{false};
     GraphTexture* LocalShadowAtlas = nullptr;
     GraphTexture* ParticleReactive = nullptr;
     GraphTexture* PrepassDepth = nullptr;
     BloomChainFrame BloomFrame{};
     BloomChainFrame DiffusionFrame{};
     u32 IndirectSliceCapacity{0};
-    std::vector<LocalShadowView> FrameLocalShadowViews{};
-    bool GpuCullOn{false};
     GraphTexture* ResolvedHdr = nullptr;
-    AntiAliasingMode AaMode{};
     RenderPostProcessSettings PostConfig{};
     bool RawVisualizationMode{false};
     bool RunLocalExposure{false};
@@ -497,12 +511,6 @@ struct FrameState {
 struct ActiveMorphRange {
     u32 Offset = 0u;
     u32 Count = 0u;
-};
-
-struct IndirectViewDraws {
-    u32 RingSlot = 0u;
-    u32 InstanceCount = 0u;
-    u32 SliceCapacity = 1u;
 };
 
 struct PrepassPipelineSet {

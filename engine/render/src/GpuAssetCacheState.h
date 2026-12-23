@@ -11,6 +11,7 @@
 
 #include "../shaders/GpuTypes.slang"
 #include "GpuArena.h"
+#include "SampledTexture.h"
 #include "plana/core/Result.h"
 #include "plana/render/GpuAssetCache.h"
 
@@ -21,13 +22,6 @@ inline constexpr rhi::BufferUsage VertexArenaUsage = rhi::BufferUsage::Vertex | 
 inline constexpr rhi::BufferUsage IndexArenaUsage = rhi::BufferUsage::Index | rhi::BufferUsage::Storage |
     rhi::BufferUsage::ShaderDeviceAddress | rhi::BufferUsage::AccelerationStructureInput;
 inline constexpr rhi::BufferUsage StorageArenaUsage = rhi::BufferUsage::Storage | rhi::BufferUsage::ShaderDeviceAddress;
-
-// A texture that shaders can sample by its bindless index.
-struct SampledTexture {
-    rhi::TextureHandle Texture{};
-    u32 BindlessIndex = rhi::Device::InvalidBindlessIndex;
-    bool IsCubemap = false;
-};
 
 struct CachedGpuTexture {
     asset::TextureLease CpuLease{};
@@ -194,11 +188,6 @@ struct GpuAssetCache::ImplState {
     // Replaces what the entry had on the GPU. False, with the entry unchanged, when it does not fit now.
     [[nodiscard]] bool UploadCookedMesh(CachedGpuMesh& Entry, const asset::MeshAssetData& CpuMesh, bool ForceImmediate);
 
-    [[nodiscard]] core::Result<SampledTexture> CreateSampledTexture(
-        const rhi::TextureDescription& Description,
-        std::span<const rhi::TextureUploadSlice> Slices
-    );
-    void DestroySampledTexture(const SampledTexture& Texture);
     u32 ResolveTextureBindless(
         asset::AssetManager& Assets,
         std::string_view LogicalPath,

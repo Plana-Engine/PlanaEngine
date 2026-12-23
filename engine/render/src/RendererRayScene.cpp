@@ -89,7 +89,7 @@ void Renderer::ImplState::ReleaseRayMeshes(u64 LastUsedBefore) {
 
 bool Renderer::ImplState::PrepareRayScene(const FrameState& F) {
     RayScene.Active = false;
-    if (!RhiDevice.GetProperties().SupportsRayQuery || (!F.RunScreenReflections && !WantsProbeGi(F))) {
+    if (!RhiDevice.GetProperties().SupportsRayQuery || (!F.RunScreenReflections && !WantsProbeGi())) {
         return true;
     }
     PLANA_PROFILE_SCOPE("Renderer::PrepareRayScene");
