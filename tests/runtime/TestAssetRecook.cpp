@@ -202,7 +202,7 @@ TEST_CASE("A changed model and texture are cooked and swapped while the game run
     Session.WritePaint(4, 90);
     REQUIRE(Session.StepUntil([&] {
         return Session.FloorHeightM() > 2.0 &&
-            Assets.GetTextureState(OldPaint.Get()) == asset::AssetLoadState::Unloaded;
+            Assets.GetState(OldPaint.Get()) == asset::AssetLoadState::Unloaded;
     }));
     CHECK(Session.FloorHeightM() == Catch::Approx(3.0).margin(0.01));
     CHECK(TopRed() == 90);

@@ -582,7 +582,8 @@ TEST_CASE("Replay reports changes it does not repeat and refuses files it cannot
 
     PlayScript(Engine, 10);
     REQUIRE(Engine.PatchTuning("animation", core::Json::MakeObject()));
-    Engine.GetSceneEdits().RecordComponentRemoved(core::Uuid::FromName("replay-test-entity"), "Transform");
+    const world::World& World = Engine.GetWorld();
+    Engine.GetSceneEdits().RecordComponentRemoved(World, World.FindEntityByName("Crate1"), "Transform");
     PlayScript(Engine, 10);
 
     core::Result<core::Json> Built = Engine.BuildInputRecording();

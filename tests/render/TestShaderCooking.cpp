@@ -55,7 +55,7 @@ TEST_CASE("A custom surface shader that is missing or does not compile says why"
 
     std::string Diagnostics;
     plana::render::ShaderLoader WithoutFiles;
-    WithoutFiles.Initialize({}, nullptr);
+    REQUIRE(WithoutFiles.Initialize({}, nullptr));
     CHECK(WithoutFiles.LoadCustomSurface("game://shaders/Broken.slang", "FragmentMain", Diagnostics).empty());
     CHECK(Diagnostics.contains("without a VirtualFileSystem"));
     WithoutFiles.Shutdown();

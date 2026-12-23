@@ -315,7 +315,7 @@ TEST_CASE("Cooker turns one image into a texture under its logical key", "[cooke
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
     const plana::asset::TextureLease Texture = Assets.LoadTextureSync("engine://particles/textures/sparkle_star");
-    REQUIRE(Assets.GetTextureState(Texture.Get()) == plana::asset::AssetLoadState::Ready);
+    REQUIRE(Assets.GetState(Texture.Get()) == plana::asset::AssetLoadState::Ready);
     const plana::asset::TextureAssetPtr Loaded = Assets.GetTexture(Texture.Get());
     REQUIRE(Loaded != nullptr);
     CHECK(Loaded->Header.Width == 64u);
@@ -403,7 +403,7 @@ TEST_CASE("Compressed cooks store color as BC7 and normal maps as BC5; HDR stays
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
     const plana::asset::TextureLease Texture = Assets.LoadTextureSync("engine://particles/textures/sparkle_star");
-    REQUIRE(Assets.GetTextureState(Texture.Get()) == plana::asset::AssetLoadState::Ready);
+    REQUIRE(Assets.GetState(Texture.Get()) == plana::asset::AssetLoadState::Ready);
     const plana::asset::TextureAssetPtr Loaded = Assets.GetTexture(Texture.Get());
     REQUIRE(Loaded != nullptr);
     CHECK(Loaded->Header.PixelFormat == plana::asset::CookedPixelFormat::BC7Srgb);
@@ -567,7 +567,7 @@ TEST_CASE("Cooker turns an IES file into a linear lookup texture without mips", 
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
     const plana::asset::TextureLease Texture = Assets.LoadTextureSync("engine://lights/ies/downlight");
-    REQUIRE(Assets.GetTextureState(Texture.Get()) == plana::asset::AssetLoadState::Ready);
+    REQUIRE(Assets.GetState(Texture.Get()) == plana::asset::AssetLoadState::Ready);
     const plana::asset::TextureAssetPtr Loaded = Assets.GetTexture(Texture.Get());
     REQUIRE(Loaded != nullptr);
     CHECK(Loaded->Header.PixelFormat == plana::asset::CookedPixelFormat::RGBA16Float);

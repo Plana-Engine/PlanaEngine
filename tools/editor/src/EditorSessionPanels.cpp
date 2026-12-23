@@ -52,7 +52,7 @@ bool AddMeshMaterials(asset::AssetManager& Assets, std::string_view Mesh, std::v
     if (!Lease.IsValid()) {
         return true;
     }
-    const asset::AssetLoadState State = Assets.GetMeshState(Lease.Get());
+    const asset::AssetLoadState State = Assets.GetState(Lease.Get());
     if (State != asset::AssetLoadState::Ready) {
         return State == asset::AssetLoadState::Failed;
     }

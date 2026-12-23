@@ -150,7 +150,7 @@ struct StepStats {
     bool WaitForAssets
 ) {
     const asset::AssetLoadState LoadState =
-        Lease.IsValid() ? Assets.GetSkeletonState(Lease.Get()) : asset::AssetLoadState::Unloaded;
+        Lease.IsValid() ? Assets.GetState(Lease.Get()) : asset::AssetLoadState::Unloaded;
     if (LoadedPath != Path || LoadState == asset::AssetLoadState::Unloaded) {
         LoadedPath = Path;
         Lease = WaitForAssets ? Assets.LoadSkeletonSync(Path) : Assets.LoadSkeletonAsync(Path);
@@ -323,7 +323,7 @@ struct AnimationEngine::ImplState {
         }
 
         const asset::AssetLoadState ClipState =
-            Slot.Lease.IsValid() ? Assets.GetAnimationState(Slot.Lease.Get()) : asset::AssetLoadState::Unloaded;
+            Slot.Lease.IsValid() ? Assets.GetState(Slot.Lease.Get()) : asset::AssetLoadState::Unloaded;
         if (Slot.Path != LogicalPath || ClipState == asset::AssetLoadState::Unloaded) {
             Slot.Path = std::string(LogicalPath);
             Slot.Lease = WaitIfLoading ? Assets.LoadAnimationSync(LogicalPath) : Assets.LoadAnimationAsync(LogicalPath);

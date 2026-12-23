@@ -422,7 +422,7 @@ TEST_CASE("AssetManager logs why a cooked container fails to load", "[asset]") {
         };
         const auto Fails = [&](const std::string& Key, std::string_view Reason) {
             const MeshLease Lease = Assets.LoadMeshSync(Key);
-            CHECK(Assets.GetMeshState(Lease.Get()) == AssetLoadState::Failed);
+            CHECK(Assets.GetState(Lease.Get()) == AssetLoadState::Failed);
             CHECK(Warnings.Logged(Key, Reason));
         };
 
@@ -656,9 +656,9 @@ TEST_CASE("VFS ReadRange and AssetManager ReadChunkAsync stream cooked glTF 2.0 
     REQUIRE(TextureHandle.IsValid());
 
     Assets.WaitAllPending();
-    REQUIRE(Assets.GetMeshState(MeshHandle.Get()) == plana::asset::AssetLoadState::Ready);
-    REQUIRE(Assets.GetMaterialState(MaterialHandle.Get()) == plana::asset::AssetLoadState::Ready);
-    REQUIRE(Assets.GetTextureState(TextureHandle.Get()) == plana::asset::AssetLoadState::Ready);
+    REQUIRE(Assets.GetState(MeshHandle.Get()) == plana::asset::AssetLoadState::Ready);
+    REQUIRE(Assets.GetState(MaterialHandle.Get()) == plana::asset::AssetLoadState::Ready);
+    REQUIRE(Assets.GetState(TextureHandle.Get()) == plana::asset::AssetLoadState::Ready);
 
     const auto LoadedMesh = Assets.GetMesh(MeshHandle.Get());
     REQUIRE(LoadedMesh != nullptr);
@@ -756,7 +756,7 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
 
     const auto BadTextureHandle = Assets.LoadTextureSync("engine://test/bad_mip");
     REQUIRE(BadTextureHandle.IsValid());
-    REQUIRE(Assets.GetTextureState(BadTextureHandle.Get()) == plana::asset::AssetLoadState::Failed);
+    REQUIRE(Assets.GetState(BadTextureHandle.Get()) == plana::asset::AssetLoadState::Failed);
     REQUIRE(Assets.GetTexture(BadTextureHandle.Get()) == nullptr);
 
     plana::asset::MeshHeaderBinaryDescription BadMeshHdr{};
@@ -798,7 +798,7 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
 
     const auto BadMeshHandle = Assets.LoadMeshSync("engine://test/bad_mesh");
     REQUIRE(BadMeshHandle.IsValid());
-    REQUIRE(Assets.GetMeshState(BadMeshHandle.Get()) == plana::asset::AssetLoadState::Failed);
+    REQUIRE(Assets.GetState(BadMeshHandle.Get()) == plana::asset::AssetLoadState::Failed);
 
     std::vector<plana::u8> ForgedGiantBytes = BadMeshBytes;
     plana::asset::AssetContainerHeader ForgedHdr{};
@@ -814,7 +814,7 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
 
     const auto ForgedHandle = Assets.LoadMeshSync("engine://test/forged_giant");
     REQUIRE(ForgedHandle.IsValid());
-    REQUIRE(Assets.GetMeshState(ForgedHandle.Get()) == plana::asset::AssetLoadState::Failed);
+    REQUIRE(Assets.GetState(ForgedHandle.Get()) == plana::asset::AssetLoadState::Failed);
 
     const plana::asset::SkeletonHeaderBinaryDescription RigSkeletonHdr{.JointCount = 1u};
     const plana::asset::SkeletonJointBinaryDescription RigRootJoint{};
@@ -844,7 +844,7 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
     RouteCookedFile("engine://test/broken_rig", "cooked/broken_rig.passet");
     const plana::asset::SkeletonLease BrokenRigSkeleton = Assets.LoadSkeletonSync("engine://test/broken_rig");
     REQUIRE(BrokenRigSkeleton.IsValid());
-    CHECK(Assets.GetSkeletonState(BrokenRigSkeleton.Get()) == plana::asset::AssetLoadState::Failed);
+    CHECK(Assets.GetState(BrokenRigSkeleton.Get()) == plana::asset::AssetLoadState::Failed);
 
 #if defined(PLANA_HAS_COOKER)
     plana::cooker::DecodedImageRgba OddImage{};
@@ -875,7 +875,7 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
     CHECK_FALSE(Assets.LoadTextureAsync(CookedOdd->ContentHash.ToString()).IsValid());
     CHECK_FALSE(Assets.LoadTextureAsync("textures/odd").IsValid());
     CHECK_FALSE(Assets.LoadTextureAsync("engine://textures\\odd").IsValid());
-    REQUIRE(Assets.GetTextureRefCount(H1.Get()) == 1u);
+    REQUIRE(Assets.GetRefCount(H1.Get()) == 1u);
     Assets.WaitAllPending();
 
     const auto LoadedOdd = Assets.GetTexture(H1.Get());
@@ -1293,7 +1293,7 @@ TEST_CASE("AssetManager Wait finishes one handle without waiting on unrelated jo
     REQUIRE(Mesh.IsValid());
     Assets.Wait(Mesh.Get());
 
-    CHECK(Assets.GetMeshState(Mesh.Get()) == AssetLoadState::Ready);
+    CHECK(Assets.GetState(Mesh.Get()) == AssetLoadState::Ready);
     CHECK(Assets.GetMesh(Mesh.Get()) != nullptr);
     CHECK_FALSE(UnrelatedChunkJob.IsComplete());
     CHECK(Vfs.Inspect()["read_count"].AsU64() == *ReadsBefore + 1u);

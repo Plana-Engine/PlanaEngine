@@ -164,7 +164,7 @@ TEST_CASE("Scene saves write only edited fields and keep other changes on disk",
     LiveWorld.Set(Crate, EditedCrateTransform);
 
     plana::core::Json ToSave = OnDisk;
-    const std::vector<core::Uuid> Skipped = Edits.ApplyTo(ToSave);
+    const std::vector<plana::core::Uuid> Skipped = Edits.ApplyTo(ToSave);
     CHECK(Skipped.empty());
     REQUIRE(Vfs.WriteTextAtomic(Path, plana::core::ToCanonicalJsonText(ToSave)));
 

@@ -664,7 +664,7 @@ void UpdateStandaloneBody(
     f32 FixedDeltaSec
 ) {
     const bool MeshSwapped = Record.ShapeMesh.IsValid() &&
-        Sim.Assets->GetMeshState(Record.ShapeMesh.Get()) == asset::AssetLoadState::Unloaded;
+        Sim.Assets->GetState(Record.ShapeMesh.Get()) == asset::AssetLoadState::Unloaded;
     const bool ShapeChanged =
         MeshSwapped || Record.LastScale != Transform.Scale || ShapeInputs(Record.LastCollider) != ShapeInputs(Collider);
     if (ShapeChanged) {

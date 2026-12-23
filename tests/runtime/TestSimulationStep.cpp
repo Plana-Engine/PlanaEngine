@@ -10,6 +10,7 @@
 #include "TestConsoleSilence.h"
 #include "TestPaths.h"
 #include "TestRuntimeConfig.h"
+#include "plana/core/EnumNames.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
@@ -53,7 +54,7 @@ struct SimFingerprint {
     if (Avatar != nullptr) {
         const plana::asset::HumanoidBoneId Bone = Avatar->FindBoneByJointIndex(static_cast<plana::u32>(Joint));
         if (Bone != plana::asset::HumanoidBoneId::Invalid) {
-            return plana::asset::HumanoidBoneIdToPascalName(Bone);
+            return std::string(plana::core::EnumName(Bone));
         }
         for (const plana::asset::SpringBoneSpringDescription& Spring : Avatar->SpringBones.Springs) {
             for (const plana::asset::SpringBoneJointDescription& SpringJoint : Spring.Joints) {

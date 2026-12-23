@@ -518,7 +518,7 @@ bool GpuAssetCache::ResolveCookedMesh(
     auto& MeshEntry = Impl->MeshesByPath[Key];
     MeshEntry.LastUseMark = Impl->UseMark;
     const asset::AssetLoadState State =
-        MeshEntry.CpuLease.IsValid() ? Assets.GetMeshState(MeshEntry.CpuLease.Get()) : asset::AssetLoadState::Unloaded;
+        MeshEntry.CpuLease.IsValid() ? Assets.GetState(MeshEntry.CpuLease.Get()) : asset::AssetLoadState::Unloaded;
     if (State == asset::AssetLoadState::Unloaded) {
         MeshEntry.CpuLease = WaitIfLoading ? Assets.LoadMeshSync(Key) : Assets.LoadMeshAsync(Key);
     } else if (WaitIfLoading && State == asset::AssetLoadState::Loading) {
