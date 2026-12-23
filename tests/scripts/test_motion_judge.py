@@ -31,9 +31,9 @@ CONTROLLER = {
 }
 
 
-def walk(seconds, speed_mps, stride_hz, phase=0.0):
+def walk(duration_sec, speed_mps, stride_hz, phase=0.0):
     """A stick figure walking along +Z: legs and arms swing at stride_hz."""
-    time = np.arange(round(seconds * HZ)) / HZ
+    time = np.arange(round(duration_sec * HZ)) / HZ
     swing = 0.45 * np.sin(2.0 * np.pi * stride_hz * time + phase)
     hips = np.stack([np.zeros_like(time), np.full_like(time, 0.9), speed_mps * time], axis=1)
     bones = {"Hips": hips}
