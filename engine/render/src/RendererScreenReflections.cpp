@@ -1,5 +1,3 @@
-#include <ranges>
-
 #include "RendererState.h"
 
 namespace plana::render {
@@ -129,10 +127,8 @@ void Renderer::ImplState::AddGlassReflectorPasses(const FrameState& F, const Scr
         [this, &F](rhi::CommandList& PassCommand, const PbrPushConstants& Push) {
             PassCommand.SetSceneViewport(F.ViewW, F.ViewH);
             BindMeshBuffers(PassCommand);
-            for (const ExplicitDraw& Draw : F.TransparentDraws | std::views::filter(IsTracedGlass)) {
-                const rhi::GraphicsPipelineHandle Pipeline = Draw.DoubleSided
-                    ? Pipelines.GlassNormalRoughnessDoubleSidedPipeline
-                    : Pipelines.GlassNormalRoughnessSingleSidedPipeline;
+            for (const ExplicitDraw& Draw : F.TransparentDraws) {
+                const rhi::GraphicsPipelineHandle Pipeline = GlassNormalRoughnessPipelineOf(Draw);
                 DrawExplicitInstance(PassCommand, F, Pipeline, Push, Draw.InstanceIndex);
             }
         }

@@ -111,11 +111,6 @@ struct ExplicitDraw {
     std::string CustomShaderPath;
 };
 
-// Glass with a shader of its own keeps its reflections from the probes.
-[[nodiscard]] inline bool IsTracedGlass(const ExplicitDraw& Draw) {
-    return Draw.CustomShaderPath.empty();
-}
-
 inline void DrawInstance(rhi::CommandList& Command, const GpuInstanceData& Instance) {
     Command.DrawIndexed(Instance.IndexCount, 1, Instance.FirstIndex, Instance.BaseVertex, 0);
 }
@@ -125,13 +120,21 @@ inline void DrawInstance(rhi::CommandList& Command, const GpuInstanceData& Insta
         ((InstanceFlags & interop::InstanceFlagToon) != 0u ? interop::MainViewToonBit : 0u);
 }
 
+struct CustomSurfacePassPipelines {
+    rhi::ShaderHandle FragmentShader{};
+    rhi::GraphicsPipelineHandle SingleSided{};
+    rhi::GraphicsPipelineHandle DoubleSided{};
+
+    [[nodiscard]] rhi::GraphicsPipelineHandle For(const ExplicitDraw& Draw) const noexcept {
+        return Draw.DoubleSided ? DoubleSided : SingleSided;
+    }
+};
+
 struct CustomSurfacePipelineSet {
-    rhi::ShaderHandle OpaqueFs{};
-    rhi::ShaderHandle TransparentFs{};
-    rhi::GraphicsPipelineHandle OpaqueSingleSided{};
-    rhi::GraphicsPipelineHandle OpaqueDoubleSided{};
-    rhi::GraphicsPipelineHandle TransparentSingleSided{};
-    rhi::GraphicsPipelineHandle TransparentDoubleSided{};
+    CustomSurfacePassPipelines Opaque;
+    CustomSurfacePassPipelines Transparent;
+    CustomSurfacePassPipelines NormalRoughness;
+    CustomSurfacePassPipelines GlassNormalRoughness;
     bool Failed = false;
 };
 

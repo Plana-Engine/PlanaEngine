@@ -15,39 +15,26 @@ std::vector<rhi::VertexAttribute> CustomSurfaceVertexAttributes() {
     };
 }
 
-rhi::GraphicsPipelineDescription CustomSurfaceDescription(
-    rhi::ShaderHandle VertexShader,
-    rhi::ShaderHandle FragmentShader,
-    bool Transparent,
-    bool DoubleSided,
-    bool HasDebugViews,
-    std::string_view ShaderPath
-) {
+rhi::GraphicsPipelineDescription CustomLitDescription(bool Transparent, bool HasDebugViews) {
     rhi::GraphicsPipelineDescription Description{
-        .VertexShader = VertexShader,
-        .FragmentShader = FragmentShader,
         .FragmentConstants = PbrFragmentConstants(HasDebugViews),
-        .VertexAttributes = CustomSurfaceVertexAttributes(),
-        .VertexStrideBytes = sizeof(asset::PbrStaticVertex),
         .ColorAttachmentFormats = {rhi::Format::RGBA16Float},
         .DepthAttachmentFormat = rhi::Format::D32Float,
-        .DepthTestEnable = true,
         .DepthWriteEnable = !Transparent,
-        .DepthCompare = rhi::CompareOp::LessOrEqual,
-        .Cull = DoubleSided ? rhi::CullMode::None : rhi::CullMode::Back,
         .AlphaBlendEnable = Transparent,
-        .PushConstantBytes = sizeof(PbrPushConstants),
-        .DebugName = std::format(
-            "Custom{}_{}({})",
-            Transparent ? "Transparent" : "Opaque",
-            DoubleSided ? "Double" : "Single",
-            ShaderPath
-        ),
     };
     if (!Transparent) {
         Description.ColorAttachmentFormats.push_back(rhi::Format::RG16Float);
     }
     return Description;
+}
+
+rhi::GraphicsPipelineDescription CustomNormalRoughnessDescription(rhi::Format DepthFormat) {
+    return rhi::GraphicsPipelineDescription{
+        .ColorAttachmentFormats = {PrepassNormalRoughnessFormat},
+        .DepthAttachmentFormat = DepthFormat,
+        .DepthWriteEnable = true,
+    };
 }
 
 }  // namespace
@@ -86,40 +73,47 @@ CustomSurfacePipelineSet Renderer::ImplState::CreateCustomSurfacePipelines(
     std::string_view ShaderPath,
     bool HasDebugViews
 ) {
-    CustomSurfacePipelineSet Set{.Failed = true};
-    const auto LoadFragmentShader = [&](const char* EntryPoint) {
+    CustomSurfacePipelineSet Set;
+    const auto Create = [&](const char* EntryPoint, rhi::GraphicsPipelineDescription Description) {
+        CustomSurfacePassPipelines Created;
         std::string Diagnostics;
         const std::vector<u32> Spirv = ShaderFiles.LoadCustomSurface(ShaderPath, EntryPoint, Diagnostics);
         if (Spirv.empty()) {
             PLANA_LOG_ERROR("Custom surface shader '{}' has no usable {}: {}", ShaderPath, EntryPoint, Diagnostics);
-            return rhi::ShaderHandle{};
+            Set.Failed = true;
+            return Created;
         }
-        return RhiDevice.CreateShader(
+        Created.FragmentShader = RhiDevice.CreateShader(
             Spirv,
             rhi::ShaderStage::Fragment,
             EntryPoint,
             std::format("CustomSurface{}({})", EntryPoint, ShaderPath)
         );
+        Description.VertexShader = Shaders.PbrVs;
+        Description.FragmentShader = Created.FragmentShader;
+        Description.VertexAttributes = CustomSurfaceVertexAttributes();
+        Description.VertexStrideBytes = sizeof(asset::PbrStaticVertex);
+        Description.DepthTestEnable = true;
+        Description.DepthCompare = rhi::CompareOp::LessOrEqual;
+        Description.PushConstantBytes = sizeof(PbrPushConstants);
+        Description.Cull = rhi::CullMode::Back;
+        Description.DebugName = std::format("CustomSurface{}Single({})", EntryPoint, ShaderPath);
+        Created.SingleSided = RhiDevice.CreateGraphicsPipeline(Description);
+        Description.Cull = rhi::CullMode::None;
+        Description.DebugName = std::format("CustomSurface{}Double({})", EntryPoint, ShaderPath);
+        Created.DoubleSided = RhiDevice.CreateGraphicsPipeline(Description);
+        if (!Created.SingleSided.IsValid() || !Created.DoubleSided.IsValid()) {
+            PLANA_LOG_ERROR("Custom surface shader '{}' failed to create pipelines for {}", ShaderPath, EntryPoint);
+            Set.Failed = true;
+        }
+        return Created;
     };
-    Set.OpaqueFs = LoadFragmentShader("FragmentMain");
-    Set.TransparentFs = LoadFragmentShader("FragmentMainTransparent");
-    if (!Set.OpaqueFs.IsValid() || !Set.TransparentFs.IsValid()) {
-        return Set;
-    }
-    const auto CreatePipeline = [&](rhi::ShaderHandle FragmentShader, bool Transparent, bool DoubleSided) {
-        return RhiDevice.CreateGraphicsPipeline(
-            CustomSurfaceDescription(Shaders.PbrVs, FragmentShader, Transparent, DoubleSided, HasDebugViews, ShaderPath)
-        );
-    };
-    Set.OpaqueSingleSided = CreatePipeline(Set.OpaqueFs, false, false);
-    Set.OpaqueDoubleSided = CreatePipeline(Set.OpaqueFs, false, true);
-    Set.TransparentSingleSided = CreatePipeline(Set.TransparentFs, true, false);
-    Set.TransparentDoubleSided = CreatePipeline(Set.TransparentFs, true, true);
-    Set.Failed = !Set.OpaqueSingleSided.IsValid() || !Set.OpaqueDoubleSided.IsValid() ||
-        !Set.TransparentSingleSided.IsValid() || !Set.TransparentDoubleSided.IsValid();
-    if (Set.Failed) {
-        PLANA_LOG_ERROR("Custom surface shader '{}' failed to create graphics pipelines", ShaderPath);
-    }
+    Set.Opaque = Create("FragmentMain", CustomLitDescription(false, HasDebugViews));
+    Set.Transparent = Create("FragmentMainTransparent", CustomLitDescription(true, HasDebugViews));
+    Set.NormalRoughness =
+        Create("FragmentMainNormalRoughness", CustomNormalRoughnessDescription(rhi::Format::D32FloatS8Uint));
+    Set.GlassNormalRoughness =
+        Create("FragmentMainGlassNormalRoughness", CustomNormalRoughnessDescription(rhi::Format::D32Float));
     return Set;
 }
 
@@ -127,12 +121,12 @@ void Renderer::ImplState::DestroySurfaceVariants() {
     PipelineRecipes.DestroyPipelines(RhiDevice, DebugViewPipelines);
     DebugViewPipelinesReady.reset();
     for (const CustomSurfacePipelineSet& Set : CustomSurfacePipelines | std::views::join | std::views::values) {
-        for (const rhi::GraphicsPipelineHandle Pipeline :
-             {Set.OpaqueSingleSided, Set.OpaqueDoubleSided, Set.TransparentSingleSided, Set.TransparentDoubleSided}) {
-            RhiDevice.DestroyGraphicsPipeline(Pipeline);
+        for (const CustomSurfacePassPipelines& Pass :
+             {Set.Opaque, Set.Transparent, Set.NormalRoughness, Set.GlassNormalRoughness}) {
+            RhiDevice.DestroyGraphicsPipeline(Pass.SingleSided);
+            RhiDevice.DestroyGraphicsPipeline(Pass.DoubleSided);
+            RhiDevice.DestroyShader(Pass.FragmentShader);
         }
-        RhiDevice.DestroyShader(Set.OpaqueFs);
-        RhiDevice.DestroyShader(Set.TransparentFs);
     }
     CustomSurfacePipelines = {};
 }
@@ -140,7 +134,7 @@ void Renderer::ImplState::DestroySurfaceVariants() {
 rhi::GraphicsPipelineHandle Renderer::ImplState::OpaquePipelineOf(const FrameState& F, const ExplicitDraw& Draw) {
     const CustomSurfacePipelineSet* Custom = ResolveCustomSurfacePipelines(Draw.CustomShaderPath);
     if (Custom != nullptr) {
-        return Draw.DoubleSided ? Custom->OpaqueDoubleSided : Custom->OpaqueSingleSided;
+        return Custom->Opaque.For(Draw);
     }
     return Draw.DoubleSided ? F.SurfacePipelines->PbrDoubleSidedPipeline : F.SurfacePipelines->PbrSingleSidedPipeline;
 }
@@ -148,10 +142,19 @@ rhi::GraphicsPipelineHandle Renderer::ImplState::OpaquePipelineOf(const FrameSta
 rhi::GraphicsPipelineHandle Renderer::ImplState::TransparentPipelineOf(const FrameState& F, const ExplicitDraw& Draw) {
     const CustomSurfacePipelineSet* Custom = ResolveCustomSurfacePipelines(Draw.CustomShaderPath);
     if (Custom != nullptr) {
-        return Draw.DoubleSided ? Custom->TransparentDoubleSided : Custom->TransparentSingleSided;
+        return Custom->Transparent.For(Draw);
     }
     return Draw.DoubleSided ? F.SurfacePipelines->PbrTransparentDoubleSidedPipeline
                             : F.SurfacePipelines->PbrTransparentSingleSidedPipeline;
+}
+
+rhi::GraphicsPipelineHandle Renderer::ImplState::GlassNormalRoughnessPipelineOf(const ExplicitDraw& Draw) {
+    const CustomSurfacePipelineSet* Custom = ResolveCustomSurfacePipelines(Draw.CustomShaderPath);
+    if (Custom != nullptr) {
+        return Custom->GlassNormalRoughness.For(Draw);
+    }
+    return Draw.DoubleSided ? Pipelines.GlassNormalRoughnessDoubleSidedPipeline
+                            : Pipelines.GlassNormalRoughnessSingleSidedPipeline;
 }
 
 void Renderer::ImplState::DrawExplicitInstance(
@@ -174,6 +177,34 @@ void Renderer::ImplState::ReadShadowMaps(const FrameState& F, RenderGraph::PassB
     if (F.LocalShadowAtlas != nullptr) {
         Builder.ReadTexture(*F.LocalShadowAtlas);
     }
+}
+
+// The depth prepass draws every opaque surface with the default material; this puts what a custom shader makes of its
+// surface over that.
+void Renderer::ImplState::AddCustomNormalRoughnessPass(const FrameState& F) {
+    if (!F.NeedsNormalRoughness() || F.CustomOpaqueDraws.empty()) {
+        return;
+    }
+    Graph.AddPass(
+        "CustomNormalRoughnessPass",
+        [&](RenderGraph::PassBuilder& Builder) {
+            Builder.WriteOverDepth(*F.PrepassDepth);
+            Builder.WriteOverColor(Targets.PrepassNormalRoughness);
+            PbrPushConstants Push = ReadPbrGeometry(F, Builder);
+            Push.PassFlags = interop::PassFlagNoSceneDepth;
+            return Push;
+        },
+        [this, &F](rhi::CommandList& PassCommand, const PbrPushConstants& Push) {
+            PassCommand.SetSceneViewport(F.ViewW, F.ViewH);
+            BindMeshBuffers(PassCommand);
+            for (const ExplicitDraw& Draw : F.CustomOpaqueDraws) {
+                const CustomSurfacePipelineSet* Custom = ResolveCustomSurfacePipelines(Draw.CustomShaderPath);
+                if (Custom != nullptr) {
+                    DrawExplicitInstance(PassCommand, F, Custom->NormalRoughness.For(Draw), Push, Draw.InstanceIndex);
+                }
+            }
+        }
+    );
 }
 
 void Renderer::ImplState::AddOpaquePass(FrameState& F) {
