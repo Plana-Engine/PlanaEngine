@@ -174,8 +174,7 @@ u32 CountWalls(
              .MaxDistance = Distance,
              .Filter = {.IgnoreEntities = Ignore},
          })) {
-        const bool StartsInside = Hit.Fraction <= 0.0;
-        if (!StartsInside && !std::ranges::contains(Walls, Hit.Entity)) {
+        if (!std::ranges::contains(Walls, Hit.Entity)) {
             Walls.push_back(Hit.Entity);
         }
     }
