@@ -1,5 +1,5 @@
 Input first_person_sample.apply_player_character_input
-    <- first_person_sample.spawn_player (reads Player)
+    <- gameplay.end_player_joins (reads Player)
 Input first_person_sample.spawn_player
 Input gameplay.end_player_joins
     <- first_person_sample.spawn_player (Before in first_person_sample.spawn_player)

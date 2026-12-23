@@ -22,6 +22,9 @@ inline constexpr u32 MaxPlayerSlots = 4;
 struct PlayerComponent {
     u32 Slot = 0;
     world::EntityRef Controlled{};
+    // From the join until the game's player-joined systems ran. On the player, so a Fast Restart before the first tick
+    // keeps the join waiting.
+    bool Joining = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

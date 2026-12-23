@@ -18,6 +18,8 @@ const core::TypeDescriptor& PlayerComponent::DescribeType() {
             .AtMost(static_cast<f64>(MaxPlayerSlots - 1))
             .Field("Controlled", &PlayerComponent::Controlled)
             .Describe("Uuid of the entity this player steers now; unset = none")
+            .Field("Joining", &PlayerComponent::Joining)
+            .Describe("True from the join until the game's player-joined systems ran for this player")
             .Build();
     return Descriptor;
 }

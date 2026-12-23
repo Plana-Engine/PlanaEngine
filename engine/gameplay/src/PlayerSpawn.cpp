@@ -21,12 +21,12 @@ namespace {
     return Taken;
 }
 
-using EndPlayerJoinsWorld = world::SystemWorld<world::Reads<>, world::Writes<JoinedPlayers>>;
+using EndPlayerJoinsWorld = world::SystemWorld<world::Reads<>, world::Writes<PlayerComponent>>;
 
 void EndPlayerJoins(EndPlayerJoinsWorld& World) {
-    if (auto* const Joined = World.TryGetResource<JoinedPlayers>()) {
-        Joined->Players.clear();
-    }
+    World.Each<PlayerComponent>([](world::EntityId, PlayerComponent& Player) {
+        Player.Joining = false;
+    });
 }
 
 }  // namespace
