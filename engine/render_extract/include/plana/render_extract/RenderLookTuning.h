@@ -37,7 +37,7 @@ struct RenderTuningParams {
     i32 SunShadowMapResolution = 2048;
     f32 SunShadowCascadeSplitBlend = 0.65f;
     i32 LocalShadowMaxLights = 8;
-    i32 LocalShadowAtlasResolution = 2048;
+    i32 LocalShadowAtlasResolution = 4096;
     i32 MaxDecals = 256;
     f32 MeshLodDistanceScale = 1.0f;
     i32 ForceMeshLod = -1;
