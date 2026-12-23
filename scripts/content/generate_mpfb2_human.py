@@ -274,7 +274,7 @@ class BaseMesh:
     floor_y_m: float
 
 
-def read_base_obj(path: pathlib.Path) -> tuple[list[list[float]], dict[str, set[int]]]:
+def read_base_mesh(path: pathlib.Path) -> tuple[list[list[float]], dict[str, set[int]]]:
     """Vertices in decimetres, and the vertices that the faces of each group use."""
     vertices: list[list[float]] = []
     vertices_of_group: dict[str, set[int]] = {}
@@ -292,7 +292,7 @@ def read_base_obj(path: pathlib.Path) -> tuple[list[list[float]], dict[str, set[
 
 
 def load_base_mesh(source_directory: pathlib.Path) -> BaseMesh:
-    vertices, vertices_of_group = read_base_obj(source_directory / "base.obj")
+    vertices, vertices_of_group = read_base_mesh(source_directory / "base.obj")
     for target_file, weight in MACRO_TARGETS.items():
         for index, delta in load_target_gz(source_directory / target_file, weight).items():
             if 0 <= index < len(vertices):

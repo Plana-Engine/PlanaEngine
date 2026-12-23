@@ -143,8 +143,8 @@ struct ChannelKeys {
     bool Curved = false;
 };
 
-template <typename ReadKeyFn>
-auto CurveBetween(const ChannelKeys& Keys, const ReadKeyFn& ReadKey) {
+template <typename ReadKeyFunction>
+auto CurveBetween(const ChannelKeys& Keys, const ReadKeyFunction& ReadKey) {
     return CatmullRom(ReadKey(Keys.Before), ReadKey(Keys.From), ReadKey(Keys.To), ReadKey(Keys.After), Keys.Alpha);
 }
 
