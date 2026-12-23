@@ -287,6 +287,9 @@ struct Runtime::Impl {
     [[nodiscard]] core::Result<SceneFileForEdits> ReadSceneFileForEdits(std::string_view LogicalPath) const;
     void StopWatchingScene();
     [[nodiscard]] std::vector<HotReloadLibrary> ListHotReloadLibraries();
+    [[nodiscard]] core::Json InspectHotReload() const;
+    [[nodiscard]] core::Json InspectGame() const;
+    [[nodiscard]] core::Json InspectAudio() const;
     [[nodiscard]] core::Result<core::Json> ReadParticleFile(std::string_view Path, std::string& OutText) const;
     [[nodiscard]] core::Result<ParticleEdit*> OpenParticleEdit(std::string_view Path);
     [[nodiscard]] core::Result<void> ShowParticleEdit(std::string_view Path, const ParticleEdit& Edit);

@@ -479,6 +479,7 @@ private:
         world::SystemScheduler& Systems,
         gameplay::IGameModule* Module
     );
+    [[nodiscard]] core::Json InspectSelf() const;
     [[nodiscard]] core::Result<void> PrepareWorld();
     [[nodiscard]] core::Result<core::Json> SaveFastRestart() const;
     [[nodiscard]] core::Result<core::Json> ReadLoadedSceneFile() const;

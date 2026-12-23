@@ -1117,8 +1117,88 @@ core::Result<void> AddRenderExtractSystems(world::SystemScheduler& Systems) {
 
 namespace {
 
+[[nodiscard]] std::optional<f32> FindAspectRatio(const RenderExtractor::Sources& From) {
+    if (From.RendererLayer != nullptr && From.RendererLayer->GetViewportHeight() > 0) {
+        return static_cast<f32>(From.RendererLayer->GetViewportWidth()) /
+            static_cast<f32>(From.RendererLayer->GetViewportHeight());
+    }
+    if (From.PlatformLayer.GetWindowHeight() > 0) {
+        return static_cast<f32>(From.PlatformLayer.GetWindowWidth()) /
+            static_cast<f32>(From.PlatformLayer.GetWindowHeight());
+    }
+    return std::nullopt;
+}
+
+// The tracked distance to the focus target, or the lens's own distance without a target in view.
+[[nodiscard]] f32 FindFocusDistanceM(const RenderExtractContext& Context, const world::DepthOfFieldComponent& Lens) {
+    if (!Lens.FocusTarget.IsSet()) {
+        return Lens.FocusDistanceM;
+    }
+    const auto* const Tracked = Context.ActiveWorld.TryGet<world::DepthOfFieldRuntimeComponent>(Context.Camera.Entity);
+    if (Tracked != nullptr && Tracked->FocusDistanceM > 0.0f) {
+        return Tracked->FocusDistanceM;
+    }
+    return ComputeCameraFocusTargetDistance(
+               Context.ActiveWorld,
+               Context.Camera.Pose,
+               Lens,
+               FindSceneToon(Context.ActiveWorld).Shading.FaceCenterHeightM
+    )
+        .value_or(Lens.FocusDistanceM);
+}
+
+// Returns the camera's own post-process settings; defaults when there is no camera or it has none.
+[[nodiscard]] PostProcessComponent SetUpCamera(RenderExtractContext& Context) {
+    render::RenderScene& Scene = Context.Scene;
+    const world::EntityId Entity = Context.Camera.Entity;
+    Scene.PostProcess.CameraExposureEv100 = world::ExposureComponent{}.Ev100;
+    if (Context.ActiveWorld.TryGet<world::CameraComponent>(Entity) == nullptr) {
+        return {};
+    }
+    const world::GlobalTransformComponent& Pose = Context.Camera.Pose;
+    const world::ProjectionComponent& Projection = Context.Camera.Projection;
+    Scene.CameraCutKey = MakeGameCameraCutKey(Context.Camera.ViewCutSerial);
+    Scene.Camera.WorldOrigin = Pose.Position;
+    Scene.Camera.Forward = Pose.GetForward();
+    Scene.Camera.Up = Pose.GetUp();
+    Scene.Camera.Orthographic = Projection.Kind == world::ProjectionKind::Orthographic;
+    Scene.Camera.FovYRadians = core::ToRadians(Projection.FovYDeg).Value;
+    Scene.Camera.OrthographicHeight = Projection.OrthographicHeightM;
+    Scene.Camera.NearPlane = Projection.NearPlaneM;
+    Scene.Camera.FarPlane = std::max(Scene.Camera.NearPlane + 1.0f, Projection.FarPlaneM);
+    if (const auto* const Lens = Context.ActiveWorld.TryGet<world::DepthOfFieldComponent>(Entity)) {
+        Scene.PostProcess.DepthOfField.Enabled = true;
+        Scene.PostProcess.DepthOfField.FocusDistanceM = std::max(0.05f, FindFocusDistanceM(Context, *Lens));
+        Scene.PostProcess.DepthOfField.ApertureFStop = Lens->ApertureFStop;
+        Scene.PostProcess.DepthOfField.SensorHeightMm = Lens->SensorHeightMm;
+    }
+    if (const auto* const Exposure = Context.ActiveWorld.TryGet<world::ExposureComponent>(Entity)) {
+        Scene.PostProcess.CameraExposureEv100 = Exposure->Ev100;
+    }
+    const auto* const PostProcess = Context.ActiveWorld.TryGet<PostProcessComponent>(Entity);
+    return PostProcess != nullptr ? *PostProcess : PostProcessComponent{};
+}
+
+// Returns the fog of the environment; defaults when there is none.
+[[nodiscard]] FogComponent SetUpEnvironment(RenderExtractContext& Context, f32 Exposure) {
+    render::RenderEnvironmentSettings& Drawn = Context.Scene.Environment;
+    const world::EntityId Entity = Context.ActiveWorld.Find<world::EnvironmentComponent>();
+    if (!Entity.IsValid()) {
+        Drawn.IblIntensity = world::EnvironmentComponent{}.SkyLuminanceNits * Exposure;
+        return {};
+    }
+    const auto& Environment = Context.ActiveWorld.Get<world::EnvironmentComponent>(Entity);
+    Drawn.SkyZenithColor = Environment.SkyZenithColor;
+    Drawn.SkyHorizonColor = Environment.SkyHorizonColor;
+    Drawn.GroundColor = Environment.GroundColor;
+    Drawn.IblIntensity = Environment.SkyLuminanceNits * Exposure;
+    Drawn.SkyTexturePath = Environment.SkyTexturePath.GetPath();
+    Drawn.SkyYawRadians = core::ToRadians(Environment.SkyYawDeg).Value;
+    const auto* const Fog = Context.ActiveWorld.TryGet<FogComponent>(Entity);
+    return Fog != nullptr ? *Fog : FogComponent{};
+}
+
 render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const RenderExtractOptions& Options) {
-    const bool WaitForAssets = Options.WaitForAssets;
     PLANA_PROFILE_SCOPE("RenderExtract::ExtractWorldRenderScene");
 
     RenderExtractor& Extractor = World.GetResource<RenderExtractor>();
@@ -1136,73 +1216,21 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
     RenderParams.ApplyTo(Scene.PostProcess);
     Scene.MaterialOverrides = From.MaterialOverrides;
 
-    if (From.RendererLayer != nullptr && From.RendererLayer->GetViewportHeight() > 0) {
-        Scene.Camera.AspectRatio = static_cast<f32>(From.RendererLayer->GetViewportWidth()) /
-            static_cast<f32>(From.RendererLayer->GetViewportHeight());
-    } else if (From.PlatformLayer.GetWindowHeight() > 0) {
-        Scene.Camera.AspectRatio = static_cast<f32>(From.PlatformLayer.GetWindowWidth()) /
-            static_cast<f32>(From.PlatformLayer.GetWindowHeight());
+    if (const std::optional<f32> AspectRatio = FindAspectRatio(From)) {
+        Scene.Camera.AspectRatio = *AspectRatio;
     }
     RenderExtractContext Context{
         .ActiveWorld = World,
         .Assets = World.GetResource<asset::AssetManager>(),
         .RenderParams = RenderParams,
-        .WaitForAssets = WaitForAssets,
+        .WaitForAssets = Options.WaitForAssets,
         .Scene = Scene,
         .Time = World.GetResource<world::FrameTime>(),
         .Camera = World.GetResource<world::DrawnCamera>(),
         .ReportedUnskinnedModels = Extractor.ReportedUnskinnedModels,
     };
 
-    Scene.PostProcess.CameraExposureEv100 = world::ExposureComponent{}.Ev100;
-    const world::EntityId CameraEntity = Context.Camera.Entity;
-    PostProcessComponent CameraPostProcess{};
-    const auto* Camera = Context.ActiveWorld.TryGet<world::CameraComponent>(CameraEntity);
-    if (Camera != nullptr) {
-        const world::GlobalTransformComponent* const CameraTransform = &Context.Camera.Pose;
-        const world::ProjectionComponent& Projection = Context.Camera.Projection;
-        Scene.CameraCutKey = MakeGameCameraCutKey(Context.Camera.ViewCutSerial);
-        Scene.Camera.WorldOrigin = CameraTransform->Position;
-        Scene.Camera.Forward = CameraTransform->GetForward();
-        Scene.Camera.Up = CameraTransform->GetUp();
-        Scene.Camera.Orthographic = Projection.Kind == world::ProjectionKind::Orthographic;
-        Scene.Camera.FovYRadians = core::ToRadians(Projection.FovYDeg).Value;
-        Scene.Camera.OrthographicHeight = Projection.OrthographicHeightM;
-        Scene.Camera.NearPlane = Projection.NearPlaneM;
-        Scene.Camera.FarPlane = std::max(Scene.Camera.NearPlane + 1.0f, Projection.FarPlaneM);
-
-        if (const auto* Lens = Context.ActiveWorld.TryGet<world::DepthOfFieldComponent>(CameraEntity);
-            Lens != nullptr) {
-            Scene.PostProcess.DepthOfField.Enabled = true;
-            f32 FocusDistance = Lens->FocusDistanceM;
-            if (Lens->FocusTarget.IsSet()) {
-                const auto* Focus = Context.ActiveWorld.TryGet<world::DepthOfFieldRuntimeComponent>(CameraEntity);
-                if (Focus != nullptr && Focus->FocusDistanceM > 0.0f) {
-                    FocusDistance = Focus->FocusDistanceM;
-                } else {
-                    const f32 FaceCenterHeightM = FindSceneToon(Context.ActiveWorld).Shading.FaceCenterHeightM;
-                    const std::optional<f32> TargetDistanceM = ComputeCameraFocusTargetDistance(
-                        Context.ActiveWorld,
-                        *CameraTransform,
-                        *Lens,
-                        FaceCenterHeightM
-                    );
-                    FocusDistance = TargetDistanceM.value_or(FocusDistance);
-                }
-            }
-            Scene.PostProcess.DepthOfField.FocusDistanceM = std::max(0.05f, FocusDistance);
-            Scene.PostProcess.DepthOfField.ApertureFStop = Lens->ApertureFStop;
-            Scene.PostProcess.DepthOfField.SensorHeightMm = Lens->SensorHeightMm;
-        }
-        if (const auto* CameraExposure = Context.ActiveWorld.TryGet<world::ExposureComponent>(CameraEntity);
-            CameraExposure != nullptr) {
-            Scene.PostProcess.CameraExposureEv100 = CameraExposure->Ev100;
-        }
-        if (const auto* const CameraPost = Context.ActiveWorld.TryGet<PostProcessComponent>(CameraEntity);
-            CameraPost != nullptr) {
-            CameraPostProcess = *CameraPost;
-        }
-    }
+    const PostProcessComponent CameraPostProcess = SetUpCamera(Context);
     if (From.ViewerCamera.Enabled) {
         DrawFromViewerCamera(Scene, From.ViewerCamera);
     }
@@ -1211,22 +1239,7 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
     ExtractLights(Context, Exposure);
     ExtractParticles(Scene, World.GetResource<particles::ParticleInstances>(), Exposure);
 
-    Scene.Environment.IblIntensity = world::EnvironmentComponent{}.SkyLuminanceNits * Exposure;
-    FogComponent Fog{};
-    if (const world::EntityId EnvironmentEntity = Context.ActiveWorld.Find<world::EnvironmentComponent>();
-        EnvironmentEntity.IsValid()) {
-        const auto& Environment = Context.ActiveWorld.Get<world::EnvironmentComponent>(EnvironmentEntity);
-        if (const auto* const EntityFog = Context.ActiveWorld.TryGet<FogComponent>(EnvironmentEntity)) {
-            Fog = *EntityFog;
-        }
-        Scene.Environment.SkyZenithColor = Environment.SkyZenithColor;
-        Scene.Environment.SkyHorizonColor = Environment.SkyHorizonColor;
-        Scene.Environment.GroundColor = Environment.GroundColor;
-        Scene.Environment.IblIntensity = Environment.SkyLuminanceNits * Exposure;
-        Scene.Environment.SkyTexturePath = Environment.SkyTexturePath.GetPath();
-        Scene.Environment.SkyYawRadians = core::ToRadians(Environment.SkyYawDeg).Value;
-    }
-
+    const FogComponent Fog = SetUpEnvironment(Context, Exposure);
     const ToonComponent SceneToon = FindSceneToon(Context.ActiveWorld);
     Scene.Toon = SceneToon.ToRenderSettings();
     CameraPostProcess.ApplyTo(Scene.PostProcess);
