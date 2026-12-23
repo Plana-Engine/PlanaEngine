@@ -501,7 +501,6 @@ struct FrameState {
     GraphTexture* PrepassDepth = nullptr;
     BloomChainFrame BloomFrame{};
     BloomChainFrame DiffusionFrame{};
-    u32 IndirectSliceCapacity{0};
     GraphTexture* ResolvedHdr = nullptr;
     RenderPostProcessSettings PostConfig{};
     bool RawVisualizationMode{false};
