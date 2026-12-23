@@ -599,7 +599,7 @@ std::span<const core::Mat4> ResolveDrawPalette(
     if (!(Context.Time.InterpolationAlpha < 1.0) || Context.Time.LatestTick == 0u || Current.empty()) {
         return Current;
     }
-    const auto* Previous = Context.ActiveWorld.TryGet<world::GlobalTransformRuntimeComponent>(PoseOwner);
+    const auto* Previous = Context.ActiveWorld.TryGet<world::PreviousGlobalTransformRuntimeComponent>(PoseOwner);
     if (Previous == nullptr || Previous->Tick != Context.Time.LatestTick - 1u ||
         Previous->SkinningMatrices.size() != Current.size()) {
         return Current;

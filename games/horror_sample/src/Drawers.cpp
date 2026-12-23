@@ -62,9 +62,9 @@ const core::TypeDescriptor& DrawerComponent::DescribeType() {
             .Field("Contents", &DrawerComponent::Contents)
             .Field("SlideSound", &DrawerComponent::SlideSound)
             .Field("Open", &DrawerComponent::Open)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("OpenedBefore", &DrawerComponent::OpenedBefore)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Build();
     return Descriptor;
 }

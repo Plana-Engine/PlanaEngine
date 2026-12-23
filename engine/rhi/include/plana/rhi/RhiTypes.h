@@ -388,7 +388,6 @@ struct RenderingInfo {
 struct ValidationStats {
     u64 ErrorCount = 0;
     u64 WarningCount = 0;
-    u64 InfoCount = 0;
     std::vector<std::string> Messages;
 };
 

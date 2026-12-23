@@ -362,13 +362,13 @@ const core::TypeDescriptor& ChaserComponent::DescribeType() {
             .Describe("Height above the body's origin of the ray that looks for a door.")
             .Field("RestartTimer", &ChaserComponent::RestartTimer)
             .Field("PatrolStop", &ChaserComponent::PatrolStop)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("LastKnownPosition", &ChaserComponent::LastKnownPosition)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("SearchSpot", &ChaserComponent::SearchSpot)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("WaitsForReveal", &ChaserComponent::WaitsForReveal)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Build();
     return Descriptor;
 }

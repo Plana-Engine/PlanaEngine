@@ -155,7 +155,7 @@ void Device::UnregisterBindlessStorageBuffer(u32 BindlessIndex) {
     Unregister(*Impl, Impl->BindlessBuffers, BindlessIndex);
 }
 
-u32 Device::GetFreeBindlessTextureSlotCount() const noexcept {
+u32 Device::GetRecycledBindlessTextureSlotCount() const noexcept {
     return static_cast<u32>(Impl->BindlessTextures.FreeIndices.size());
 }
 

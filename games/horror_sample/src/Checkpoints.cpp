@@ -101,7 +101,7 @@ const core::TypeDescriptor& CheckpointResource::DescribeType() {
             .Field("OpenDrawers", &CheckpointResource::OpenDrawers)
             .Field("DrawersOpenedBefore", &CheckpointResource::DrawersOpenedBefore)
             .Field("RestoredSinceLoad", &CheckpointResource::RestoredSinceLoad)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Build();
     return Descriptor;
 }

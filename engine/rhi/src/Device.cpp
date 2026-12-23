@@ -93,8 +93,8 @@ VKAPI_ATTR VkBool32 VKAPI_CALL DebugUtilitiesMessengerCallback(
     if (UserData == nullptr || CallbackData == nullptr || CallbackData->pMessage == nullptr) {
         return VK_FALSE;
     }
+    // The messenger is created for errors and warnings only.
     const bool IsError = (Severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT) != 0;
-    const bool IsWarning = !IsError && (Severity & VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT) != 0;
     const bool FromLoader = MessageType == VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT &&
         CallbackData->pMessageIdName != nullptr && std::string_view(CallbackData->pMessageIdName) == "Loader Message";
     if (FromLoader && !IsError) {
@@ -104,16 +104,16 @@ VKAPI_ATTR VkBool32 VKAPI_CALL DebugUtilitiesMessengerCallback(
     const std::string Message(CallbackData->pMessage);
     if (IsError) {
         PLANA_LOG_ERROR("{}", Message);
-    } else if (IsWarning) {
+    } else {
         PLANA_LOG_WARN("{}", Message);
     }
 
     auto* State = static_cast<DeviceImplState*>(UserData);
     std::scoped_lock Lock(State->ValidationMutex);
     ValidationStats& Stats = State->Validation;
-    (IsError ? Stats.ErrorCount : IsWarning ? Stats.WarningCount : Stats.InfoCount) += 1;
+    (IsError ? Stats.ErrorCount : Stats.WarningCount) += 1;
     constexpr usize MaxKeptMessages = 64;
-    if ((IsError || IsWarning) && Stats.Messages.size() < MaxKeptMessages) {
+    if (Stats.Messages.size() < MaxKeptMessages) {
         Stats.Messages.push_back((IsError ? "[ERROR] " : "[WARN] ") + Message);
     }
     return VK_FALSE;
@@ -938,7 +938,6 @@ core::Json Device::Inspect() const {
          {
              {"error_count", Value.ErrorCount},
              {"warning_count", Value.WarningCount},
-             {"info_count", Value.InfoCount},
          }},
     };
 }

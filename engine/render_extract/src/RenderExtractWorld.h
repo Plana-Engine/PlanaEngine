@@ -25,7 +25,7 @@ using RenderExtractWorld = world::SystemWorld<
         world::ChildOfComponent,
         world::GlobalTransformComponent,
         world::GlobalVisibilityComponent,
-        world::GlobalTransformRuntimeComponent,
+        world::PreviousGlobalTransformRuntimeComponent,
         world::CameraComponent,
         world::ProjectionComponent,
         world::ExposureComponent,

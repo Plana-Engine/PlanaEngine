@@ -396,7 +396,7 @@ TEST_CASE("RHI Deferred Deletion, Bindless Free-List, Compute Dispatch, and Indi
         Device.WaitIdle();
         Device.CollectGarbage();
         REQUIRE(Device.GetPendingDeletionCount() == 0u);
-        REQUIRE(Device.GetFreeBindlessTextureSlotCount() == 1u);
+        REQUIRE(Device.GetRecycledBindlessTextureSlotCount() == 1u);
     }
 
     {
