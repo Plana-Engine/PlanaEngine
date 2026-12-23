@@ -12,12 +12,37 @@ LEAD_SEC = 0.3
 CLOSE_PATH_M = 0.15
 CLOSE_FACING_RAD = np.radians(25.0)
 SWAY_WINDOW_SEC = 0.4
-STEP_SEC = 1.0 / 120.0
+STEP_SEC = 1.0 / 60.0
+MAX_SWING_RAD = 1.75  # core::GroundMaxSwingRad
 
 
-def _turn_toward(yaw, goal, step):
-    difference = (goal - yaw + np.pi) % (2.0 * np.pi) - np.pi
-    return yaw + float(np.clip(difference, -step, step))
+def _step_velocity(velocity, desired, yaw, controller):
+    """core::StepGroundVelocity over STEP_SEC; velocity and desired are (left, forward)."""
+    if controller["face_before_accelerating"] and np.any(desired):
+        facing = np.array([np.sin(yaw), np.cos(yaw)])
+        desired = desired * np.clip(facing @ desired / np.linalg.norm(desired), 0.0, 1.0)
+    goal_mps, speed_mps = float(np.linalg.norm(desired)), float(np.linalg.norm(velocity))
+    slowing = goal_mps == 0.0 or (goal_mps < speed_mps and desired @ velocity > 0.0)
+    limit = controller["ground_deceleration_mps2" if slowing else "ground_acceleration_mps2"] * STEP_SEC
+    friction = controller["ground_turn_friction_per_sec"]
+    turn_rate = np.radians(controller["turn_speed_deg_per_sec"])
+    if friction > 0.0 and turn_rate > 0.0 and goal_mps > 1e-4 and speed_mps > 1e-4:
+        turn = np.arctan2(velocity[1] * desired[0] - velocity[0] * desired[1], velocity @ desired)
+        if 0.01 < abs(turn) < MAX_SWING_RAD:
+            step = np.clip(turn * min(1.0, friction * STEP_SEC), -turn_rate * STEP_SEC, turn_rate * STEP_SEC)
+            cos, sin = np.cos(step), np.sin(step)
+            swung = np.array([velocity[0] * cos + velocity[1] * sin, velocity[1] * cos - velocity[0] * sin])
+            return swung * (1.0 + np.clip(goal_mps - speed_mps, -limit, limit) / speed_mps)
+    change = desired - velocity
+    length = float(np.linalg.norm(change))
+    return desired if length <= max(limit, 1e-5) else velocity + change * (limit / length)
+
+
+def _turn_toward(yaw, goal, turn_rate):
+    """core::FacingTurnStepRad over STEP_SEC."""
+    step = turn_rate * STEP_SEC
+    remaining = (goal - yaw + np.pi) % (2.0 * np.pi) - np.pi
+    return yaw + float(np.clip(remaining * min(1.0, 3.0 * step / np.pi), -step, step))
 
 
 def controller_path(speed_mps, goal_mps, angle_deg, controller):
@@ -29,14 +54,10 @@ def controller_path(speed_mps, goal_mps, angle_deg, controller):
     times = iter(PATH_SEC)
     wanted = next(times)
     for step in range(1, round(PATH_SEC[-1] / STEP_SEC) + 1):
-        change = goal - velocity
-        braking = goal_mps < speed_mps
-        limit = controller["ground_deceleration_mps2" if braking else "ground_acceleration_mps2"] * STEP_SEC
-        length = float(np.linalg.norm(change))
-        velocity = goal.copy() if length <= limit else velocity + change * (limit / length)
+        velocity = _step_velocity(velocity, goal, yaw, controller)
         position = position + velocity * STEP_SEC
         if goal_mps > 0.0:
-            yaw = _turn_toward(yaw, angle, np.radians(controller["turn_speed_deg_per_sec"]) * STEP_SEC)
+            yaw = _turn_toward(yaw, angle, np.radians(controller["turn_speed_deg_per_sec"]))
         if step * STEP_SEC >= wanted - 1e-6:
             points.append([position[0], position[1], yaw])
             wanted = next(times, np.inf)

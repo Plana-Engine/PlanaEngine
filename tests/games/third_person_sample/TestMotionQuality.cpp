@@ -797,6 +797,8 @@ void MeasureJumps(ThirdPersonSampleSession& Session, const RestHeights& Rest, Mo
         {"ground_acceleration_mps2", Controller.GroundAccelerationMps2},
         {"ground_deceleration_mps2", Controller.GroundDecelerationMps2},
         {"turn_speed_deg_per_sec", Controller.TurnSpeedDegPerSec},
+        {"ground_turn_friction_per_sec", Controller.GroundTurnFrictionPerSec},
+        {"face_before_accelerating", Controller.FaceBeforeAccelerating},
     };
     for (const i32 StandTicks : StartStandTicks) {
         MotionResults Run;
