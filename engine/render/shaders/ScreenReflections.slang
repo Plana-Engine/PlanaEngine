@@ -28,8 +28,14 @@ float2 DepthPixelUv(float2 Uv) {
     return (floor(Uv / Push.DepthInverseResolution - 0.25) + 0.5) * Push.DepthInverseResolution;
 }
 
+// The glass pass stores the roughness of glass with a minus sign.
+bool IsGlassAt(float2 Uv) {
+    return BindlessTextures[NonUniformResourceIndex(Push.NormalRoughnessBindless)].SampleLevel(Uv, 0.0).a < 0.0;
+}
+
 float4 SampleNormalRoughness(float2 Uv) {
-    return BindlessTextures[NonUniformResourceIndex(Push.NormalRoughnessBindless)].SampleLevel(Uv, 0.0);
+    const float4 Stored = BindlessTextures[NonUniformResourceIndex(Push.NormalRoughnessBindless)].SampleLevel(Uv, 0.0);
+    return float4(Stored.rgb, abs(Stored.a));
 }
 
 float2 HalfExtentAt(float ViewZ) {
@@ -193,6 +199,12 @@ struct ReflectionRay {
     float Roughness;
 };
 
+// Rougher surfaces hand over to the reflection probes. Glass does not: a pane covers few pixels, and the probe would
+// show as a bright rim where dirt makes the pane rougher.
+float TracedShare(float Roughness, bool Glass) {
+    return Glass ? 1.0 : 1.0 - smoothstep(Push.MaxRoughness * 0.75, Push.MaxRoughness, Roughness);
+}
+
 ReflectionRay MakeReflectionRay(GpuSceneGlobals Globals, uint2 Pixel) {
     ReflectionRay Ray;
     Ray.Valid = false;
@@ -209,7 +221,8 @@ ReflectionRay MakeReflectionRay(GpuSceneGlobals Globals, uint2 Pixel) {
     }
     float4 NormalRoughness = SampleNormalRoughness(Uv);
     float Roughness = NormalRoughness.a;
-    if (Roughness >= Push.MaxRoughness) {
+    const float Share = TracedShare(Roughness, IsGlassAt(Uv));
+    if (Share <= 0.0) {
         return Ray;
     }
     float3 P = ViewPositionFromUv(Uv, ViewDepthFromDevice(DeviceDepth));
@@ -231,7 +244,7 @@ ReflectionRay MakeReflectionRay(GpuSceneGlobals Globals, uint2 Pixel) {
     Ray.Noise = frac(Noise.x + Noise.y);
     Ray.MirrorDirection = reflect(-V, N);
     Ray.Roughness = Roughness;
-    Ray.RoughnessFade = 1.0 - smoothstep(Push.MaxRoughness * 0.75, Push.MaxRoughness, Roughness);
+    Ray.RoughnessFade = Share;
     return Ray;
 }
 
@@ -377,7 +390,7 @@ AccumulatedReflection ResolveMain(FullscreenOutput Input) {
     const float4 CenterNormalRoughness = SampleNormalRoughness(CenterUv);
     // A mirror has no noise, so it takes neither neighbours nor history.
     const float Spread = saturate(CenterNormalRoughness.a * 4.0);
-    const float HistoryShare = saturate(CenterNormalRoughness.a * 10.0);
+    float HistoryShare = saturate(CenterNormalRoughness.a * 10.0);
     const GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBindless)][0];
     const float3 P = ViewPositionFromUv(CenterUv, CenterZ);
     const float3 ViewNormal = ViewFromWorldDirection(Globals, CenterNormalRoughness.xyz);
@@ -425,12 +438,15 @@ AccumulatedReflection ResolveMain(FullscreenOutput Input) {
     const float3 Mean = Sum / WeightSum;
     const float3 Range = sqrt(max(SquareSum / WeightSum - Mean * Mean, float3(0.0, 0.0, 0.0))) * RecentClampSigma;
     float4 History = LoadReflection(Push.HistoryBindless, HistoryUv);
+    // The place the reflection was seen at before can belong to a neighbour too rough to trace, which holds no light.
+    HistoryShare *= saturate(History.a / max(Current.a, 1e-4));
     History.rgb = clamp(History.rgb, Mean - Range, Mean + Range);
     // The history takes in the neighbours again each frame, so a rare bright ray spreads out over many pixels instead
     // of staying a dot. Close to what it reflects a surface shows it sharp, so there the neighbours stay out.
     const float BlurShare = Spread * saturate(WantedRadius / RecentRadiusMinPixels);
     History.rgb = lerp(History.rgb, Mean, BlurShare);
     Out.Color = lerp(Current, History, AccumulatedShare * HistoryShare);
+    Out.Color.a = min(Out.Color.a, TracedShare(CenterNormalRoughness.a, IsGlassAt(CenterUv)));
     Out.RecentAndDepth.rgb =
         lerp(Current.rgb, lerp(PreviousRecent.rgb, Mean, BlurShare), RecentShare * HistoryShare);
     return Out;
