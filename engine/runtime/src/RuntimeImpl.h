@@ -77,6 +77,14 @@ struct Runtime::SceneFileForEdits {
     std::string Text;
 };
 
+// Files of one kind that are read on first use and again when they change on disk.
+struct HotReloadLibrary {
+    std::string_view Kind;
+    std::function<std::vector<std::string>()> TakeNewlyReadPaths;
+    std::function<bool(std::string_view)> Contains;
+    std::function<core::Result<void>(std::string_view, const core::Json&)> Reload;
+};
+
 struct Runtime::Impl {
     core::LogHistory Logs;
     RuntimeConfig Config{};
@@ -278,6 +286,7 @@ struct Runtime::Impl {
     [[nodiscard]] core::Result<core::Json> SceneRootForEdits(std::string_view ScenePath, std::string_view Text) const;
     [[nodiscard]] core::Result<SceneFileForEdits> ReadSceneFileForEdits(std::string_view LogicalPath) const;
     void StopWatchingScene();
+    [[nodiscard]] std::vector<HotReloadLibrary> ListHotReloadLibraries();
     [[nodiscard]] core::Result<core::Json> ReadParticleFile(std::string_view Path, std::string& OutText) const;
     [[nodiscard]] core::Result<ParticleEdit*> OpenParticleEdit(std::string_view Path);
     [[nodiscard]] core::Result<void> ShowParticleEdit(std::string_view Path, const ParticleEdit& Edit);

@@ -491,10 +491,14 @@ private:
     void SetUiTextInput(const platform::TextInputRequest& Request);
     void RunUiFrame(f64 DeltaSec);
     void CheckSceneGameModuleRequirement();
+    [[nodiscard]] core::Result<void> WritePrefabFiles(std::vector<world::PrefabPatchBack>& Prefabs);
+    [[nodiscard]] bool IsLoadedSceneFile(std::string_view LogicalOrPhysicalPath) const;
     void RefreshWatchedSceneAfterWrite(std::string_view LogicalOrPhysicalPath);
     void WatchShaderSources();
     void WatchAssetSources();
     void UpdateAssetRecook();
+    [[nodiscard]] core::Result<void> ReloadLoadedScene(const std::string& Text, const core::Json& Root);
+    [[nodiscard]] bool ReloadChangedFile(const std::string& Path, const std::string& Text);
     void ReportReload(std::string_view Kind, const std::string& Path, const core::Result<void>& Loaded);
     void RunFrameHooks(FrameHookPoint Point, const FrameContext& Context);
 
