@@ -147,6 +147,17 @@ public struct CustomSurface : ISurfaceMaterial {
     CHECK(BrightBrightness > DarkBrightness + 0.25);
     CHECK(Difference > 0.05);
 
+    // The debug views draw it with pipelines of their own, which a shader reload has to make again.
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"visualization_mode", "BaseColor"}}));
+    const render::ImageRgba8 BaseColorImage = CaptureWithParams(core::Vec4{6.0f, 6.0f, 6.0f, 0.0f});
+    CHECK(CenterRegionBrightness(BaseColorImage) < BrightBrightness - 0.25);
+    REQUIRE(Engine.TryGetRenderer()->ReloadShaders().Success);
+    const render::ImageRgba8 ReloadedImage = CaptureWithParams(core::Vec4{6.0f, 6.0f, 6.0f, 0.0f});
+    CHECK(plana::test::MeanAbsoluteDifference(BaseColorImage, ReloadedImage) < 1.0 / 255.0);
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"visualization_mode", "Lit"}}));
+    const render::ImageRgba8 LitAgainImage = CaptureWithParams(core::Vec4{6.0f, 6.0f, 6.0f, 0.0f});
+    CHECK(plana::test::MeanAbsoluteDifference(BrightImage, LitAgainImage) < 1.0 / 255.0);
+
     const rhi::ValidationStats Validation = Engine.TryGetRenderer()->GetDevice().GetValidationStats();
     CHECK(Validation.ErrorCount == 0u);
     Engine.Shutdown();
