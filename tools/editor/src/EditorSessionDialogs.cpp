@@ -258,7 +258,8 @@ void EditorSession::ImplState::ListUnsaved(EditorShellResource& State) const {
 
 void EditorSession::ImplState::SaveUnsavedAndGoOn() {
     SaveSceneAndModifiedTuning();
-    if (!RuntimePtr->GetSceneEdits().IsEmpty() || !DirtyTuningDomains.empty()) {
+    if (!RuntimePtr->GetSceneEdits().IsEmpty() || !RuntimePtr->ListUnsavedParticleEffects().empty() ||
+        !DirtyTuningDomains.empty()) {
         DialogError = StatusBanner;
         Dialog = EditorDialog::Unsaved;
         return;

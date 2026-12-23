@@ -311,6 +311,17 @@ TEST_CASE("The Editor plays an open particle effect and edits its emitters", "[e
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     Test.SaveImage("editor_particle_window_unsaved");
     CHECK_FALSE(Test.Engine.GetPlatform().ShouldQuit());
+
+    // A save that is refused, here because the file changed on disk, keeps the window and the change.
+    const std::filesystem::path File = Test.GameRoot.Path / "particles" / "fire.particle.json";
+    const std::filesystem::path Saved = Test.GameRoot.Path / "saved.json";
+    std::filesystem::copy_file(File, Saved);
+    std::ofstream(File) << core::ToCanonicalJsonText(MakeFire());
+    Test.Click(Test.MiddleOf("dialog_confirm"));
+    CHECK_FALSE(Test.Engine.GetPlatform().ShouldQuit());
+    CHECK(Test.Engine.ListUnsavedParticleEffects().size() == 1u);
+    std::filesystem::copy_file(Saved, File, std::filesystem::copy_options::overwrite_existing);
+
     Test.Click(Test.MiddleOf("dialog_confirm"));
     CHECK(Test.Engine.GetPlatform().ShouldQuit());
     CHECK(Test.Engine.ListUnsavedParticleEffects().empty());
