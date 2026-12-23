@@ -104,6 +104,7 @@
   "editor.item.preferences": "Editor Preferences...",
   "editor.item.redo": "Redo",
   "editor.item.reload_all": "Reload All",
+  "editor.item.rect_light": "Rect Light",
   "editor.item.rename": "Rename...",
   "editor.item.save_scene": "Save Scene",
   "editor.item.save_scene_as": "Save Scene As...",

@@ -151,10 +151,10 @@ u32 GpuAssetCache::ImplState::ResolveMaterialIndex(
         Description.BaseColorFactor[2],
         Description.BaseColorFactor[3],
     };
-    Updated.EmissiveAndNormalScale = core::Vec4{
-        Description.EmissiveFactor[0],
-        Description.EmissiveFactor[1],
-        Description.EmissiveFactor[2],
+    Updated.EmissiveNitsAndNormalScale = core::Vec4{
+        Description.EmissiveNits[0],
+        Description.EmissiveNits[1],
+        Description.EmissiveNits[2],
         Description.NormalScale,
     };
     Updated.PbrFactors = core::Vec4{

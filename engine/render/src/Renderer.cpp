@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "RendererState.h"
+#include "plana/render/LocalLightOrder.h"
 
 namespace plana::render {
 
@@ -105,6 +106,8 @@ void Renderer::Shutdown() {
     Impl->LookTextures.TonyLutTexture = {};
     Impl->LookTextures.TonyLutBindless = rhi::Device::InvalidBindlessIndex;
     Impl->LookTextures.TonyLutAttempted = false;
+    Impl->LookTextures.AreaLightTableTexture = {};
+    Impl->LookTextures.AreaLightTableBindless = rhi::Device::InvalidBindlessIndex;
     Impl->LookTextures.ToonRampAtlasBindless = rhi::Device::InvalidBindlessIndex;
     Impl->LookTextures.ToonMatCapBindless = rhi::Device::InvalidBindlessIndex;
     Impl->LookTextures.ColorLutBindless = rhi::Device::InvalidBindlessIndex;
@@ -171,6 +174,7 @@ void Renderer::SetRenderScene(RenderScene Scene) {
     if (ViewH > 0 && Scene.Camera.AspectRatio <= 0.0f) {
         Scene.Camera.AspectRatio = static_cast<f32>(ViewW) / static_cast<f32>(ViewH);
     }
+    SortLocalLightsByKind(Scene);
     Impl->ActiveScene = std::move(Scene);
 }
 

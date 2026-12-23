@@ -135,6 +135,7 @@ struct LocalShadowView {
     // What this frame draws of the tile. Neither: the atlas still holds it from an earlier frame.
     bool DrawsStillLayer = false;
     bool DrawsAtlas = false;
+    bool SkipLightSources = false;
 };
 
 // What the draws of a local shadow pass push.
@@ -242,6 +243,8 @@ struct LookTextureState {
     rhi::TextureHandle TonyLutTexture{};
     u32 TonyLutBindless = rhi::Device::InvalidBindlessIndex;
     bool TonyLutAttempted = false;
+    rhi::TextureHandle AreaLightTableTexture{};
+    u32 AreaLightTableBindless = rhi::Device::InvalidBindlessIndex;
 };
 
 struct IblState {

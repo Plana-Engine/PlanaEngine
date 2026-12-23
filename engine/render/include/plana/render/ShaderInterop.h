@@ -25,6 +25,7 @@ inline constexpr u32 InstanceLodLevelMask = 3u;
 inline constexpr u32 InstanceFlagCustomShader = 131072u;
 inline constexpr u32 InstanceFlagToon = 262144u;
 inline constexpr u32 InstanceFlagStillCaster = 524288u;
+inline constexpr u32 InstanceFlagLightSource = 1048576u;
 
 inline constexpr u32 MaterialFlagAlphaMask = 1u;
 inline constexpr u32 MaterialFlagDoubleSided = 2u;
@@ -75,6 +76,7 @@ inline constexpr u32 CullFilterToon = 64u;
 inline constexpr u32 CullFilterWithoutToon = 128u;
 inline constexpr u32 CullFilterStillCasters = 256u;
 inline constexpr u32 CullFilterMovingCasters = 512u;
+inline constexpr u32 CullFilterWithoutLightSources = 1024u;
 
 inline constexpr u32 IndirectViewShadowCascade0 = 0u;
 inline constexpr u32 IndirectViewMain0 = 4u;
