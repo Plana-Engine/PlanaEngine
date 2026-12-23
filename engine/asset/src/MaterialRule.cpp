@@ -26,17 +26,18 @@ void ReadEnumIgnoringCase(core::JsonObjectReader& Reader, std::string_view Key, 
     if (!Name) {
         return;
     }
+    constexpr auto& Values = core::EnumValues<EnumType>;
     std::string KnownNames;
-    for (const EnumType Value : core::EnumValues<EnumType>) {
-        const std::string_view KnownName = core::EnumName(Value);
+    for (usize Index = 0; Index < Values.size(); ++Index) {
+        const std::string_view KnownName = core::EnumName(Values[Index]);
         if (core::ToLowerAscii(*Name) == core::ToLowerAscii(KnownName)) {
-            Out = Value;
+            Out = Values[Index];
             return;
         }
-        KnownNames += KnownNames.empty() ? "" : ", ";
-        KnownNames += KnownName;
+        const std::string_view Separator = Index == 0u ? "" : Index + 1u < Values.size() ? ", " : " or ";
+        KnownNames += std::format("{}{}", Separator, KnownName);
     }
-    Reader.Fail(Key, "must be one of " + KnownNames);
+    Reader.Fail(Key, "must be " + KnownNames);
 }
 
 std::vector<std::string_view> CollectRuleFieldKeys() {

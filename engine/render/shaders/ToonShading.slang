@@ -183,8 +183,10 @@ float3 EvaluateToonHairSpecular(GpuSceneGlobals Globals, GpuInstanceData Instanc
                   smoothstep(-1.0, 0.0, TdotH1);
     float Lobe2 = pow(sqrt(saturate(1.0 - TdotH2 * TdotH2)), max(Globals.ToonHairSpecularParams2.y, 1.0));
     float AngelRing = smoothstep(0.20, 0.90, Lobe1);
+    float HairPeak = max(S.BaseColor.r, max(S.BaseColor.g, S.BaseColor.b));
+    float3 RingColor = lerp(float3(1.0, 1.0, 1.0), S.BaseColor / max(HairPeak, 1e-3), 0.5);
     float PolarityGate = lerp(0.30, 1.0, RampLit) * smoothstep(-0.25, 0.35, NdotL);
-    return (float3(1.0, 1.0, 1.0) * (AngelRing * Globals.ToonHairSpecularParams.x) +
+    return (RingColor * (AngelRing * Globals.ToonHairSpecularParams.x) +
             S.BaseColor * (Lobe2 * Globals.ToonHairSpecularParams2.x)) *
            (PolarityGate * Control.SpecularAndRimMask);
 }
