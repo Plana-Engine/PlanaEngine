@@ -5,8 +5,8 @@
     {
       "name": "Effect",
       "components": {
-        "Transform": {},
-        "ParticleEffect": {}
+        "ParticleEffect": {},
+        "Transform": {}
       }
     }
   ]
