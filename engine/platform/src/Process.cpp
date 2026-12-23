@@ -188,7 +188,7 @@ std::uint32_t GetCurrentProcessIdentifier() noexcept {
 }
 
 bool WaitForProcessExit(std::uint32_t ProcessIdentifier, std::chrono::milliseconds Timeout) {
-    const HANDLE Process = OpenProcess(SYNCHRONIZE, FALSE, ProcessIdentifier);
+    HANDLE Process = OpenProcess(SYNCHRONIZE, FALSE, ProcessIdentifier);
     if (Process == nullptr) {
         return true;
     }
