@@ -168,9 +168,7 @@ core::Result<PROCESS_INFORMATION> CreateProcessWithStandardHandles(
     return Info;
 }
 
-namespace {
-
-[[nodiscard]] std::string WideToUtf8(std::wstring_view Text) {
+std::string WideToUtf8(std::wstring_view Text) {
     if (Text.empty()) {
         return {};
     }
@@ -180,8 +178,6 @@ namespace {
     WideCharToMultiByte(CP_UTF8, 0, Text.data(), static_cast<i32>(Text.size()), Out.data(), Needed, nullptr, nullptr);
     return Out;
 }
-
-}  // namespace
 
 std::uint32_t GetCurrentProcessIdentifier() noexcept {
     return static_cast<std::uint32_t>(GetCurrentProcessId());

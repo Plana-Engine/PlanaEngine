@@ -9,9 +9,9 @@
 
 #include "plana/core/EnumNames.h"
 #include "plana/core/Log.h"
-#include "plana/launcher/Sha256.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/platform/Process.h"
+#include "plana/platform/Sha256.h"
 
 namespace plana::launcher {
 
@@ -301,7 +301,7 @@ core::Result<fs::path> LauncherSession::DownloadAsset(const ReleaseAsset& Asset,
     if (core::Result<void> Downloaded = Source.Download(Asset, Path, OnBytes, Stop); !Downloaded) {
         return core::Fail(std::move(Downloaded).error());
     }
-    core::Result<std::string> Hash = Sha256HexOfFile(Path);
+    core::Result<std::string> Hash = platform::Sha256HexOfFile(Path);
     if (!Hash) {
         return core::Fail(std::move(Hash).error());
     }
@@ -319,7 +319,7 @@ core::Result<void> LauncherSession::UpdateLauncherProgram(const std::stop_token&
         return {};
     }
     const ReleaseAsset& Newest = Current.Latest->Launcher;
-    const core::Result<std::string> Present = Sha256HexOfFile(LauncherProgram);
+    const core::Result<std::string> Present = platform::Sha256HexOfFile(LauncherProgram);
     if (Present && *Present == Newest.Sha256) {
         return {};
     }

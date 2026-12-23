@@ -187,16 +187,6 @@ class PlanaMcpTest(unittest.TestCase):
         self.assertEqual(json.loads(relay.handle(tool_call(3)))["result"], {"engine": "older"})
         self.assertEqual(older.received[-1]["id"], 3)
 
-    def test_a_relay_given_a_port_talks_only_to_that_engine(self):
-        chosen = self.start_engine("chosen", 1000)
-        self.start_engine("newest", 2000)
-        relay = plana_mcp.Relay(self.directory, chosen.port)
-        self.assertEqual(json.loads(relay.handle(tool_call(1)))["result"], {"engine": "chosen"})
-        chosen.close()
-        called = json.loads(relay.handle(tool_call(2)))["result"]
-        self.assertEqual(called["structuredContent"]["error"], f"no PlanaEngine answers on port {chosen.port}")
-        self.assertTrue(os.path.exists(chosen.token_path))
-
     def test_a_wrong_token_is_not_an_engine(self):
         engine = self.start_engine("guarded", 1000)
         with open(engine.token_path, "w", encoding="utf-8") as handle:
@@ -277,8 +267,8 @@ class SessionEngineTest(unittest.TestCase):
         self.engines.append(engine)
         return engine
 
-    def relay(self, port=None, max_own_engines=plana_mcp.DEFAULT_MAX_OWN_ENGINES):
-        relay = FakeOwnEngineRelay(self.directory, port, self.checkout, max_own_engines)
+    def relay(self, max_own_engines=plana_mcp.DEFAULT_MAX_OWN_ENGINES):
+        relay = FakeOwnEngineRelay(self.directory, self.checkout, max_own_engines)
         self.relays.append(relay)
         return relay
 
@@ -385,11 +375,6 @@ class SessionEngineTest(unittest.TestCase):
         restarted = self.start_engine("restarted", 3000, port=window.port)
         self.assertEqual(json.loads(held.handle(tool_call(6)))["result"], {"engine": "restarted"})
         self.assertIsNotNone(restarted.holder)
-
-    def test_a_relay_given_a_port_uses_that_engine_even_while_another_session_holds_it(self):
-        chat = self.start_engine("editor", 1000)
-        self.assertEqual(json.loads(self.relay().handle(tool_call(1)))["result"], {"engine": "editor"})
-        self.assertEqual(json.loads(self.relay(chat.port).handle(tool_call(2)))["result"], {"engine": "editor"})
 
 
 if __name__ == "__main__":

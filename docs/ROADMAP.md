@@ -237,4 +237,4 @@ Stage 3 연습 샘플을 대신하는 새 게임이고, 기획부터 다시 합�
 | 모션 매칭을 플레이어 기본으로 | 점프·정지·Idle까지 맞는 모캡을 확보할 때 | |
 | Visualization mode 추가 (오버드로, 셰이더 복잡도, 밉 밀도, 트리거) | 그 문제를 찾아야 할 때 | |
 | 엔진 내장 실시간 녹화 | 원격 확인 요청이 계속 잦을 때 | `scripts/capture/record_realtime.ps1`을 대신함 |
-| AI 채팅 에이전트 비교 (Codex, Gemini CLI) | 다른 에이전트로 작업할 때 | |
+| AI 채팅 에이전트 비교 (Codex, Google Antigravity) | 다른 에이전트로 작업할 때 | |

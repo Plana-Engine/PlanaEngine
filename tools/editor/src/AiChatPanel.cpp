@@ -15,13 +15,13 @@
 #include <vector>
 
 #include "EditorShell.h"
+#include "plana/agent/AiAgentInstaller.h"
 #include "plana/agent/EditSource.h"
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/LogHistory.h"
-#include "plana/platform/ChildProcess.h"
 #include "plana/platform/CrashHandler.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/FileUtility.h"
@@ -53,6 +53,12 @@ constexpr std::string_view ChatInstructions =
     "you did: the panel lists your tool calls. Name files, code and internal names only when asked or when the person "
     "has to act on them. Say in full what failed, what you did not check and any risk, however long that makes the "
     "reply.";
+
+// Added to ChatInstructions in an engine that came from the installer.
+constexpr std::string_view InstalledEngineInstructions =
+    "\nThis is an installed engine without its C++ source and AGENTS.md: change the game through the MCP server and "
+    "the "
+    "JSON files in content/ and games/*/content/, and never call engine_rebuild_restart.";
 
 // Who the chat's agent is among the agent sessions (EditSource).
 constexpr std::string_view AgentSessionId = "ai_chat";
@@ -130,20 +136,6 @@ void WriteSavedChat(const std::filesystem::path& StateDirectory, const SavedChat
     std::filesystem::create_directories(StateDirectory, Error);
     std::ofstream Stream(StateDirectory / "session.json", std::ios::binary | std::ios::trunc);
     Stream << core::ToCanonicalJsonText(core::Json{{"agent", Chat.AgentId}, {"session_id", Chat.SessionId}});
-}
-
-[[nodiscard]] const char* DefaultOptionName(agent::AiChatPermissionKind Kind) {
-    switch (Kind) {
-        case agent::AiChatPermissionKind::AllowOnce:
-            return "Allow";
-        case agent::AiChatPermissionKind::AllowAlways:
-            return "Always allow";
-        case agent::AiChatPermissionKind::RejectOnce:
-            return "Deny";
-        case agent::AiChatPermissionKind::RejectAlways:
-            return "Always deny";
-    }
-    return "Answer";
 }
 
 [[nodiscard]] std::string_view TrimSpaces(std::string_view Text) {
@@ -268,8 +260,9 @@ AiChatPanel::AiChatPanel(
     , StateDirectory(std::move(ChatState.Directory))
     , StateLock(std::move(ChatState.Lock))
     , AgentPort(RestartAgentPort)
-    // What the launcher installed is no checkout: there the agent starts only when the user asks for the chat.
-    , AutoConnect(ConnectAtStart && !FindRepositoryRoot(GetExecutableDirectory()).empty())
+    , AutoConnect(ConnectAtStart)
+    , SessionClaimId(InCommands.GetAgentSessionClaim().MakeConnectionId())
+    , Installer(GetExecutableDirectory() / "ai_agents", agent::MakeInternetAiAgentSource())
     , Library(GameLibrary) {
     Commands.GetRebuildRestartSwitch().SetAvailable(true);
     PendingRestartResult = agent::TakeAiChatRestartResult(GetRestartPlanPath(StateDirectory).string());
@@ -324,7 +317,9 @@ bool AiChatPanel::IsConnected() const noexcept {
 void AiChatPanel::Shutdown() {
     Commands.GetRebuildRestartSwitch().SetAvailable(false);
     Commands.GetUndoStack().EndGroup(agent::EditSource::Agent(std::string(AgentSessionId)));
+    Installer.Cancel();
     Chat.Stop();
+    Commands.GetAgentSessionClaim().Release(SessionClaimId);
     if (IpcServer != nullptr) {
         IpcServer->Stop();
         IpcServer.reset();
@@ -352,7 +347,20 @@ void AiChatPanel::LoadAgents() {
 
 void AiChatPanel::StartChat() {
     LoadAgents();
-    if (Agents.empty()) {
+    if (Agents.empty() || IsDownloading()) {
+        return;
+    }
+    const agent::AiChatAgentConfig& Agent = Agents[SelectedAgent];
+    std::optional<platform::ProcessLaunchRequest> Program = FindProgram(Agent);
+    if (!Program.has_value()) {
+        if (Agent.RegistryId.empty()) {
+            Chat.AddNote(
+                agent::AiChatEntryKind::Error,
+                std::format("{} was not found. {}", Agent.DisplayName, Agent.SetupHint)
+            );
+        } else {
+            AskWhichAgent();
+        }
         return;
     }
     if (IpcServer == nullptr) {
@@ -368,33 +376,16 @@ void AiChatPanel::StartChat() {
     }
 
     agent::AiChatConfig Config;
-    Config.Agent = Agents[SelectedAgent];
+    Config.Agent = Agent;
+    Config.Program = *std::move(Program);
     const std::filesystem::path RepositoryRoot = FindRepositoryRoot(GetExecutableDirectory());
-    Config.WorkingDirectory =
-        RepositoryRoot.empty() ? std::filesystem::current_path().string() : RepositoryRoot.string();
-    const std::filesystem::path RelayScript =
-        std::filesystem::path(Config.WorkingDirectory) / "scripts" / "dev" / "plana_mcp.py";
-    std::string Python = platform::FindExecutableOnPath("python");
-    if (Python.empty()) {
-        Python = platform::FindExecutableOnPath("python3");
-    }
-    std::error_code FileError;
-    if (Python.empty() || !std::filesystem::is_regular_file(RelayScript, FileError)) {
-        Chat.AddNote(
-            agent::AiChatEntryKind::Error,
-            std::format(
-                "The AI cannot reach this game: it needs Python on PATH and '{}' (an engine repository build)",
-                platform::PathToUtf8(RelayScript)
-            )
-        );
-    }
-    Config.McpServers = {agent::MakeEngineMcpServer(
-        Python.empty() ? "python" : Python,
-        platform::PathToUtf8(RelayScript),
-        IpcServer->GetBoundPort()
-    )};
+    Config.WorkingDirectory = platform::PathToUtf8(RepositoryRoot.empty() ? GetExecutableDirectory() : RepositoryRoot);
+    Config.McpServers = {agent::MakeEngineMcpServer(IpcServer->GetBoundPort(), IpcServer->GetAuthToken())};
     Config.ResumeSessionId = SavedSessionId;
     Config.Instructions = std::string(ChatInstructions);
+    if (RepositoryRoot.empty()) {
+        Config.Instructions += InstalledEngineInstructions;
+    }
     if (const core::Result<void> Started = Chat.Start(Config); !Started) {
         PLANA_LOG_ERROR("AI chat: {}", Started.error().Message);
         return;
@@ -405,6 +396,127 @@ void AiChatPanel::StartChat() {
         IpcServer->GetBoundPort(),
         Config.WorkingDirectory
     );
+}
+
+std::optional<platform::ProcessLaunchRequest> AiChatPanel::FindProgram(const agent::AiChatAgentConfig& Agent) const {
+    std::optional<platform::ProcessLaunchRequest> OnPath = agent::FindAiChatAgentOnPath(Agent);
+    return OnPath.has_value() || Agent.RegistryId.empty() ? std::move(OnPath)
+                                                          : Installer.FindInstalled(Agent.RegistryId);
+}
+
+void AiChatPanel::AskWhichAgent() {
+    if (AgentQuestion.has_value()) {
+        return;
+    }
+    std::vector<agent::AiChatChoice> Choices;
+    for (const agent::AiChatAgentConfig& Agent : Agents) {
+        if (Choices.size() < MaxChoices) {
+            Choices.push_back({.Id = Agent.Id, .Name = Agent.DisplayName});
+        }
+    }
+    AgentQuestion = Chat.AddQuestion(
+        "Which AI do you want to talk to? The Editor downloads it into the engine folder; nothing is installed on this "
+        "PC.",
+        std::move(Choices)
+    );
+}
+
+void AiChatPanel::ConnectOrDownload() {
+    LoadAgents();
+    if (Agents.empty() || Chat.IsRunning() || IsDownloading()) {
+        return;
+    }
+    const agent::AiChatAgentConfig& Agent = Agents[SelectedAgent];
+    if (const std::optional<std::size_t> Question = std::exchange(AgentQuestion, std::nullopt)) {
+        Chat.CloseQuestion(*Question, Agent.DisplayName);
+    }
+    if (Agent.RegistryId.empty() || FindProgram(Agent).has_value()) {
+        StartChat();
+        return;
+    }
+    DownloadNote = Chat.AddNote(agent::AiChatEntryKind::Status, std::format("Downloading {}", Agent.DisplayName));
+}
+
+void AiChatPanel::StopDownload(std::string_view Why) {
+    if (const std::optional<std::size_t> Note = std::exchange(DownloadNote, std::nullopt)) {
+        Chat.ChangeNote(*Note, std::string(Why));
+        Installer.Cancel();
+    }
+}
+
+void AiChatPanel::UpdateDownload() {
+    const std::optional<core::Result<void>> Result = Installer.TakeResult();
+    if (!DownloadNote.has_value()) {
+        return;
+    }
+    const std::size_t Note = *DownloadNote;
+    if (Installer.IsRunning()) {
+        ShowDownloadProgress(Note);
+        return;
+    }
+    const agent::AiChatAgentConfig& Agent = Agents[SelectedAgent];
+    // One that was stopped ends a little later than its note, and the next one starts after it.
+    const bool Stopped = Result.has_value() && !*Result && Result->error().Code == core::ErrorCode::Cancelled;
+    if (!Result.has_value() || Stopped) {
+        Installer.Start(Agent.RegistryId, Agent.DisplayName);
+        return;
+    }
+    DownloadNote.reset();
+    if (!*Result) {
+        Chat.ChangeNote(Note, std::format("{} was not downloaded", Agent.DisplayName));
+        Chat.AddNote(
+            agent::AiChatEntryKind::Error,
+            std::format("{}. Press Connect to try again.", Result->error().Message)
+        );
+        return;
+    }
+    Chat.ChangeNote(Note, std::format("Downloaded {}", Agent.DisplayName));
+    StartChat();
+}
+
+void AiChatPanel::ShowDownloadProgress(std::size_t Note) {
+    const agent::AiAgentInstallProgress Progress = Installer.GetProgress();
+    if (Progress.TotalBytes == 0u) {
+        Chat.ChangeNote(
+            Note,
+            Progress.Name.empty() ? std::string("Downloading") : std::format("Downloading {}", Progress.Name)
+        );
+        return;
+    }
+    constexpr u64 Megabyte = 1'000'000;
+    const u64 Total = std::max<u64>(1u, Progress.TotalBytes / Megabyte);
+    Chat.ChangeNote(
+        Note,
+        Progress.DownloadedBytes == Progress.TotalBytes
+            ? std::format("Unpacking {}", Progress.Name)
+            : std::format("Downloading {}: {} of {} MB", Progress.Name, Progress.DownloadedBytes / Megabyte, Total)
+    );
+}
+
+void AiChatPanel::UpdateSessionClaim() {
+    // Agent sessions outside the Editor look for an engine that no chat works on.
+    agent::AgentSessionClaim& Claim = Commands.GetAgentSessionClaim();
+    if (!Chat.IsRunning()) {
+        Claim.Release(SessionClaimId);
+        HoldsSessionClaim = false;
+    } else if (!HoldsSessionClaim) {
+        HoldsSessionClaim = Claim.TryTake(SessionClaimId);
+    }
+}
+
+void AiChatPanel::AnswerEntry(std::size_t EntryIndex, const agent::AiChatChoice& Choice) {
+    if (!Chat.Answer(EntryIndex, Choice.Id) || EntryIndex != AgentQuestion) {
+        return;
+    }
+    AgentQuestion.reset();
+    const auto Chosen = std::ranges::find(Agents, Choice.Id, &agent::AiChatAgentConfig::Id);
+    if (Chosen == Agents.end()) {
+        return;
+    }
+    SelectedAgent = static_cast<std::size_t>(Chosen - Agents.begin());
+    SavedSessionId.clear();
+    WriteSavedChat(StateDirectory, {.AgentId = Chosen->Id, .SessionId = {}});
+    ConnectOrDownload();
 }
 
 bool AiChatPanel::EnsureChatRuns() {
@@ -665,6 +777,8 @@ void AiChatPanel::ForgetUndoTurns() {
 
 void AiChatPanel::StartNewChat() {
     LoadAgents();
+    StopDownload("Stopped");
+    AgentQuestion.reset();
     Chat.Stop();
     Chat.ClearEntries();
     ForgetUndoTurns();
@@ -1056,9 +1170,11 @@ EditorChatItem AiChatPanel::MakeEntryRow(const agent::AiChatEntry& Entry, bool O
                 Detail(Entry.Text, "editor_error");
             }
             break;
-        case agent::AiChatEntryKind::PermissionRequest: {
+        case agent::AiChatEntryKind::PermissionRequest:
+        case agent::AiChatEntryKind::Question: {
+            const bool AsksPermission = Entry.Kind == agent::AiChatEntryKind::PermissionRequest;
             Row.Template = std::string(PermissionRow);
-            Row.Title = std::format("Allow: {}?", Entry.Text);
+            Row.Title = AsksPermission ? std::format("Allow: {}?", Entry.Text) : Entry.Text;
             Row.Text = Entry.Answered ? Entry.AnswerName : Entry.Detail;
             const std::array<std::string*, MaxChoices> Labels{&Row.Choice0, &Row.Choice1, &Row.Choice2, &Row.Choice3};
             const std::array<bool*, MaxChoices> Shown{
@@ -1068,8 +1184,7 @@ EditorChatItem AiChatPanel::MakeEntryRow(const agent::AiChatEntry& Entry, bool O
                 &Row.ShowChoice3,
             };
             for (std::size_t Choice = 0; Choice < MaxChoices && Choice < Entry.Choices.size(); ++Choice) {
-                const agent::AiChatPermissionChoice& Option = Entry.Choices[Choice];
-                *Labels[Choice] = Option.Name.empty() ? DefaultOptionName(Option.Kind) : Option.Name;
+                *Labels[Choice] = Entry.Choices[Choice].Name;
                 *Shown[Choice] = !Entry.Answered;
             }
             break;
@@ -1089,7 +1204,19 @@ void AiChatPanel::UpdateToolbar(EditorShellResource& State) {
     State.ChatMode = (Current != Modes.end() && !Current->Name.empty()) ? Current->Name : Chat.GetCurrentModeId();
 
     State.ChatShowButton = false;
-    if (Chat.IsWaitingForPermission()) {
+    if (IsDownloading()) {
+        State.ChatStatus = "editor.chat.downloading";
+        State.ChatStatusStyle = "editor_muted";
+        State.ChatShowButton = true;
+        State.ChatButton = "editor.chat.stop";
+        State.ChatButtonTip = "editor.chat.stop_download_tip";
+    } else if (Chat.IsSigningIn()) {
+        State.ChatStatus = "editor.chat.signing_in";
+        State.ChatStatusStyle = "editor_question";
+        State.ChatShowButton = true;
+        State.ChatButton = "editor.chat.stop";
+        State.ChatButtonTip = "editor.chat.stop_sign_in_tip";
+    } else if (Chat.IsWaitingForPermission()) {
         State.ChatStatus = "editor.chat.waiting";
         State.ChatStatusStyle = "editor_question";
     } else if (Chat.IsBusy()) {
@@ -1133,8 +1260,18 @@ void AiChatPanel::ConnectIfWanted() {
         return;
     }
     AutoConnectDone = true;
-    if (!Chat.IsRunning()) {
+    if (Chat.IsRunning()) {
+        return;
+    }
+    // What the launcher installed is no checkout: there the agent starts only when the user asks for the chat, and a
+    // new user is asked which one to use.
+    if (!FindRepositoryRoot(GetExecutableDirectory()).empty()) {
         StartChat();
+        return;
+    }
+    LoadAgents();
+    if (!Agents.empty() && !Agents[SelectedAgent].RegistryId.empty() && !FindProgram(Agents[SelectedAgent])) {
+        AskWhichAgent();
     }
 }
 
@@ -1147,6 +1284,8 @@ void AiChatPanel::Update(bool Shown, const AiChatContextInfo& Info, EditorShell&
     UpdateTurnRecording();
     UpdateRebuildRestart();
     ConnectIfWanted();
+    UpdateDownload();
+    UpdateSessionClaim();
     EditorShellResource& State = Shell.GetResource();
     UpdateToolbar(State);
     if (Shown) {
@@ -1176,10 +1315,14 @@ void AiChatPanel::RunAction(const ui::UiRequestedAction& Action, const AiChatCon
             Chat.SetMode(Next->Id);
         }
     } else if (Action.Action == "editor.chat_button"_id) {
-        if (Chat.IsBusy()) {
+        if (IsDownloading()) {
+            StopDownload("The download was stopped");
+        } else if (Chat.IsSigningIn()) {
+            Chat.Stop();
+        } else if (Chat.IsBusy()) {
             Chat.Interrupt();
-        } else if (!Chat.IsRunning()) {
-            StartChat();
+        } else {
+            ConnectOrDownload();
         }
     } else if (Action.Action == "editor.chat_new"_id) {
         StartNewChat();
@@ -1200,9 +1343,9 @@ void AiChatPanel::RunAction(const ui::UiRequestedAction& Action, const AiChatCon
             ShownEntriesRevision.reset();
             RowToggled = true;
         } else if (Choice != ChoiceActions.end() && Row.Kind == ChatRowKind::Entry) {
-            const std::vector<agent::AiChatPermissionChoice>& Choices = Chat.GetEntries()[Row.Index].Choices;
+            const std::vector<agent::AiChatChoice> Choices = Chat.GetEntries()[Row.Index].Choices;
             if (ChoiceIndex < Choices.size()) {
-                Chat.AnswerPermission(Row.Index, Choices[ChoiceIndex].Id);
+                AnswerEntry(Row.Index, Choices[ChoiceIndex]);
             }
         }
     }

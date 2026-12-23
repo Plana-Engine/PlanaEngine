@@ -550,7 +550,11 @@ TEST_CASE("plana::editor F moves the viewer camera to the selected entity", "[ed
 
 namespace {
 
-std::filesystem::path MakeAiChatStateDirectory(std::string_view Stem, const std::vector<std::string>& Command) {
+std::filesystem::path MakeAiChatStateDirectory(
+    std::string_view Stem,
+    const std::vector<std::string>& Command,
+    std::string_view RegistryId = {}
+) {
     const std::filesystem::path Directory = plana::test::MakeUniqueTemporaryPath(Stem);
     std::filesystem::remove_all(Directory);
     std::filesystem::create_directories(Directory);
@@ -560,6 +564,7 @@ std::filesystem::path MakeAiChatStateDirectory(std::string_view Stem, const std:
              {{{"id", "claude"},
                {"display_name", "Test Agent"},
                {"commands", plana::core::Json::MakeArray({Command})},
+               {"registry_id", RegistryId},
                {"setup_hint", "Install the test agent."}}}
          )},
     };
@@ -869,6 +874,48 @@ TEST_CASE(
         plana::render::ImageRgba8 Capture{};
         REQUIRE(Engine.RenderAndCaptureOffscreen(Capture, true));
         plana::test::SaveTestImage("editor_ai_chat_missing_agent", Capture);
+        Session.Shutdown();
+    }
+    Engine.Shutdown();
+    std::filesystem::remove_all(StateDirectory);
+}
+
+TEST_CASE("plana::editor AI chat asks which AI to use and how to sign in", "[editor][ai_chat]") {
+    plana::runtime::Runtime Engine;
+    if (!Engine.Initialize(MakeAiChatRuntimeConfig("plana-editor-ai-chat-choose-test"))) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor AI chat test");
+    }
+    std::filesystem::path StateDirectory;
+    std::string_view ImageName;
+    SECTION("an agent that is not on this PC yet") {
+        StateDirectory =
+            MakeAiChatStateDirectory("plana_editor_ai_chat_choose", {"plana_no_such_agent_command"}, "test-acp");
+        ImageName = "editor_ai_chat_choose_agent";
+    }
+    SECTION("an agent without an account") {
+        StateDirectory = MakeAiChatStateDirectory(
+            "plana_editor_ai_chat_sign_in",
+            {PLANA_TEST_FAKE_ACP_AGENT_PATH, "--require-login"}
+        );
+        ImageName = "editor_ai_chat_sign_in";
+    }
+    {
+        plana::editor::EditorConfig ToolsConfig{};
+        ToolsConfig.ConnectAiChatAtStart = true;
+        ToolsConfig.AiChatStateDirectory = StateDirectory.string();
+        plana::agent::EditorCommandRegistry Commands(Engine);
+        plana::editor::EditorSession Session;
+        REQUIRE(Session.Initialize(Commands, ToolsConfig));
+        for (plana::i32 Attempt = 0; Attempt < 300 && !Session.FindShellNode("choice_0").has_value(); ++Attempt) {
+            REQUIRE(Engine.StepFrames(1) == 1);
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        }
+        REQUIRE(Session.FindShellNode("choice_0").has_value());
+        CHECK_FALSE(Session.IsAiChatConnected());
+        REQUIRE(Engine.StepFrames(2) == 2);
+        plana::render::ImageRgba8 Capture{};
+        REQUIRE(Engine.RenderAndCaptureOffscreen(Capture, true));
+        plana::test::SaveTestImage(ImageName, Capture);
         Session.Shutdown();
     }
     Engine.Shutdown();

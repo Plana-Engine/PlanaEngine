@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "plana/agent/AgentIpcServer.h"
+#include "plana/agent/AiAgentInstaller.h"
 #include "plana/agent/AiChatCodeCheckpoint.h"
 #include "plana/agent/AiChatReloadNotice.h"
 #include "plana/agent/AiChatRestart.h"
@@ -17,6 +18,7 @@
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/core/Types.h"
 #include "plana/platform/FileUtility.h"
+#include "plana/platform/Process.h"
 #include "plana/ui/UiWorld.h"
 
 namespace plana::runtime {
@@ -101,7 +103,22 @@ public:
 
 private:
     void LoadAgents();
+    // Starts the selected agent; asks which one the person wants when its program is not on this PC.
     void StartChat();
+    [[nodiscard]] std::optional<platform::ProcessLaunchRequest> FindProgram(
+        const agent::AiChatAgentConfig& Agent
+    ) const;
+    void AskWhichAgent();
+    // The person asked for the selected agent: starts it, downloading it first when it is missing.
+    void ConnectOrDownload();
+    [[nodiscard]] bool IsDownloading() const noexcept {
+        return DownloadNote.has_value();
+    }
+    void StopDownload(std::string_view Why);
+    void UpdateDownload();
+    void ShowDownloadProgress(std::size_t Note);
+    void UpdateSessionClaim();
+    void AnswerEntry(std::size_t EntryIndex, const agent::AiChatChoice& Choice);
     // Starts the chat when it is not running; false when it could not start, which the chat says.
     [[nodiscard]] bool EnsureChatRuns();
     void ConnectIfWanted();
@@ -158,6 +175,12 @@ private:
     u16 AgentPort = 0;
     bool AutoConnect = false;
     bool AutoConnectDone = false;
+    u64 SessionClaimId = 0;
+    bool HoldsSessionClaim = false;
+    agent::AiAgentInstaller Installer;
+    // Chat entries: the open question which agent to use, and the progress of the wanted download.
+    std::optional<std::size_t> AgentQuestion;
+    std::optional<std::size_t> DownloadNote;
     std::vector<UndoTurn> UndoTurns;
     bool TurnOpen = false;
     u64 OpenGroup = 0;

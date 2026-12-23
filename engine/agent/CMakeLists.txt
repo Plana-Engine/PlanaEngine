@@ -2,6 +2,7 @@ add_compile_definitions(PLANA_LOG_CATEGORY=Agent)
 add_library(plana_agent STATIC
     src/AgentAssetTools.cpp
     src/AgentAuth.cpp
+    src/AiAgentInstaller.cpp
     src/AiChatRestart.cpp
     src/AiChatCodeCheckpoint.cpp
     src/AiChatReloadNotice.cpp
@@ -27,6 +28,7 @@ add_library(plana_agent STATIC
     src/AgentIpcClient.cpp
     src/AgentIpcServer.cpp
     src/MaterialOverrides.cpp
+    src/McpHttp.cpp
     src/McpServerBridge.cpp
     src/Mp4Metadata.cpp
     src/RecordingMetadata.cpp

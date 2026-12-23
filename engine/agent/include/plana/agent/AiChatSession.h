@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <memory>
 #include <optional>
 #include <string>
@@ -15,24 +16,36 @@ namespace plana::agent {
 struct AiChatAgentConfig {
     std::string Id;
     std::string DisplayName;
+    // Looked for on PATH, in this order.
     std::vector<std::vector<std::string>> Commands;
+    // Its name in the Agent Client Protocol registry, from which AiAgentInstaller downloads it when none of Commands is
+    // there. Empty: only Commands.
+    std::string RegistryId;
     std::vector<std::string> PreferredModeIds;
+    // The ways to sign in that the chat offers, of those the agent has. Empty: all of them.
+    std::vector<std::string> SignInMethodIds;
     std::string SetupHint;
 };
 
 [[nodiscard]] std::vector<AiChatAgentConfig> GetBuiltinAiChatAgents();
 [[nodiscard]] core::Result<std::vector<AiChatAgentConfig>> LoadAiChatAgents(std::string_view AgentsFilePath);
 
+// The first of Agent.Commands that is on PATH.
+[[nodiscard]] std::optional<platform::ProcessLaunchRequest> FindAiChatAgentOnPath(const AiChatAgentConfig& Agent);
+
+// An MCP server the agent reaches over HTTP.
 struct AiChatMcpServer {
     std::string Name;
-    std::string Command;
-    std::vector<std::string> Arguments;
+    std::string Url;
+    std::string BearerToken;
 };
 
-[[nodiscard]] AiChatMcpServer MakeEngineMcpServer(std::string_view Python, std::string_view RelayScript, u16 Port);
+// The AgentIpcServer that listens on Port.
+[[nodiscard]] AiChatMcpServer MakeEngineMcpServer(u16 Port, std::string_view Token);
 
 struct AiChatConfig {
     AiChatAgentConfig Agent;
+    platform::ProcessLaunchRequest Program;
     std::string WorkingDirectory;
     std::vector<AiChatMcpServer> McpServers;
     std::string ResumeSessionId;
@@ -47,14 +60,13 @@ enum class AiChatEntryKind : u8 {
     Status,
     Error,
     PermissionRequest,
+    // The chat itself asks the person something.
+    Question,
 };
 
-enum class AiChatPermissionKind : u8 { AllowOnce, AllowAlways, RejectOnce, RejectAlways };
-
-struct AiChatPermissionChoice {
+struct AiChatChoice {
     std::string Id;
     std::string Name;
-    AiChatPermissionKind Kind = AiChatPermissionKind::RejectOnce;
 };
 
 struct AiChatEntry {
@@ -62,7 +74,7 @@ struct AiChatEntry {
     std::string Text;
     std::string Detail;
     bool IsError = false;
-    std::vector<AiChatPermissionChoice> Choices;
+    std::vector<AiChatChoice> Choices;
     bool Answered = false;
     std::string AnswerName;
     // The finished turn this entry was only a step of (tool calls, what the agent said between them); 0: worth showing
@@ -106,9 +118,16 @@ public:
         std::string_view ContextHeader = {},
         AiChatNoticeOrder Order = AiChatNoticeOrder::AfterWaitingMessages
     );
-    void AddNote(AiChatEntryKind Kind, std::string Text);
+    // Returns the new entry's index.
+    std::size_t AddNote(AiChatEntryKind Kind, std::string Text);
+    void ChangeNote(std::size_t EntryIndex, std::string Text);
+    // Asks with buttons. The one who asks acts on the answer; Answer only marks the entry.
+    std::size_t AddQuestion(std::string Text, std::vector<AiChatChoice> Choices);
+    // The question was settled another way.
+    void CloseQuestion(std::size_t EntryIndex, std::string AnswerName);
     void Interrupt();
-    void AnswerPermission(std::size_t EntryIndex, std::string_view OptionId);
+    // Answers a permission request or a question. False when it was answered before or has no such choice.
+    [[nodiscard]] bool Answer(std::size_t EntryIndex, std::string_view ChoiceId);
     [[nodiscard]] bool IsWaitingForPermission() const noexcept;
     void SetMode(std::string_view ModeId);
 
@@ -118,6 +137,8 @@ public:
     [[nodiscard]] bool IsRunning() const noexcept;
     [[nodiscard]] bool IsBusy() const noexcept;
     [[nodiscard]] bool IsAnswering() const noexcept;
+    // The agent waits for the person to finish signing in outside the chat, in the browser.
+    [[nodiscard]] bool IsSigningIn() const noexcept;
     void SetHoldQueuedTurns(bool Hold);
     [[nodiscard]] std::vector<std::string> GetQueuedPersonMessages() const;
     [[nodiscard]] const std::vector<AiChatEntry>& GetEntries() const noexcept;

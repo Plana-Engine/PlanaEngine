@@ -1,5 +1,6 @@
 #include "plana/agent/AgentIpcServer.h"
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -7,6 +8,7 @@
 #include <format>
 #include <future>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <system_error>
 #include <thread>
@@ -14,6 +16,7 @@
 #include <vector>
 
 #include "JsonRpcErrorCodes.h"
+#include "McpHttp.h"
 #include "Socket.h"
 #include "plana/agent/AgentAuth.h"
 #include "plana/agent/AgentDispatcher.h"
@@ -105,6 +108,10 @@ struct ClientConnection {
     u64 Id = 0;
     std::chrono::steady_clock::time_point AuthExpiry;
     bool Authenticated = false;
+    // Decided by its first bytes, for good.
+    bool SpeaksHttp = false;
+    // Set while its body arrives.
+    std::optional<McpHttpHead> HttpHead;
     std::string ReceiveBuffer;
 };
 
@@ -134,9 +141,17 @@ enum class ConnectionNext : u8 {
         return Client.ReceiveBuffer.size() > MaxAuthenticatedBufferBytes ? ConnectionNext::Close
                                                                          : ConnectionNext::KeepOpen;
     }
-    const bool Unwelcome =
-        Client.ReceiveBuffer.size() > MaxUnauthenticatedBufferBytes || LooksLikeHttpRequest(Client.ReceiveBuffer);
-    return Unwelcome ? ConnectionNext::Reject : ConnectionNext::KeepOpen;
+    Client.SpeaksHttp = LooksLikeHttpRequest(Client.ReceiveBuffer);
+    // A first request comes with its body, and its token is only checked after this.
+    const usize UnprovenBytes = Client.SpeaksHttp ? Client.ReceiveBuffer.find("\r\n\r\n") : Client.ReceiveBuffer.size();
+    return std::min(UnprovenBytes, Client.ReceiveBuffer.size()) > MaxUnauthenticatedBufferBytes
+        ? ConnectionNext::Reject
+        : ConnectionNext::KeepOpen;
+}
+
+// Every request carries the token, and one from a web page never runs.
+[[nodiscard]] bool IsHttpSenderTrusted(const McpHttpHead& Head, std::string_view ExpectedToken) {
+    return !Head.HasOrigin && AgentTokensEqual(ExpectedToken, Head.BearerToken);
 }
 
 // Removes the file only when it is still this server's: a newer engine on the same port writes its own token there.
@@ -221,7 +236,48 @@ struct AgentIpcServer::ImplState {
         return Answer.get();
     }
 
+    [[nodiscard]] std::string AnswerHttpRequest(const McpHttpHead& Head, std::string Body) {
+        if (Head.Path != McpHttpPath) {
+            return MakeMcpHttpResponse(McpHttpStatus::NotFound);
+        }
+        if (Head.Method != "POST") {
+            return MakeMcpHttpResponse(McpHttpStatus::MethodNotAllowed);
+        }
+        const std::string Answer = RunOnEngineThread(std::move(Body));
+        return MakeMcpHttpResponse(Answer.empty() ? McpHttpStatus::Accepted : McpHttpStatus::Ok, Answer);
+    }
+
+    [[nodiscard]] ConnectionNext AnswerHttpRequests(ClientConnection& Client) {
+        while (true) {
+            if (!Client.HttpHead.has_value()) {
+                McpHttpHead Head;
+                const McpHttpRead Read = ExtractMcpHttpHead(Client.ReceiveBuffer, Head);
+                if (Read == McpHttpRead::Incomplete) {
+                    return ConnectionNext::KeepOpen;
+                }
+                Client.Authenticated = Read == McpHttpRead::Complete && IsHttpSenderTrusted(Head, AuthToken);
+                if (!Client.Authenticated) {
+                    return ConnectionNext::Reject;
+                }
+                Client.HttpHead = std::move(Head);
+            }
+            const McpHttpHead& Head = *Client.HttpHead;
+            if (Client.ReceiveBuffer.size() < Head.BodyBytes) {
+                return ConnectionNext::KeepOpen;
+            }
+            std::string Body = Client.ReceiveBuffer.substr(0, Head.BodyBytes);
+            Client.ReceiveBuffer.erase(0, Head.BodyBytes);
+            if (!SendAllBytes(Client.Socket, AnswerHttpRequest(Head, std::move(Body)))) {
+                return ConnectionNext::Close;
+            }
+            Client.HttpHead.reset();
+        }
+    }
+
     [[nodiscard]] ConnectionNext AnswerReceivedMessages(ClientConnection& Client) {
+        if (Client.SpeaksHttp) {
+            return AnswerHttpRequests(Client);
+        }
         std::string Message;
         bool UsedHeaders = false;
         while (ExtractJsonRpcMessage(Client.ReceiveBuffer, Message, UsedHeaders)) {

@@ -1,7 +1,10 @@
 // Stand-in for an Agent Client Protocol agent (JSON-RPC 2.0, one message per line on stdin/stdout), used by
 // tests/agent/TestAiChat.cpp so CI checks the Editor AI chat without any AI login. Arguments:
 //   --require-login  session/new fails with auth_required until `authenticate` (method "fake-login") succeeds
+//   --account-file <path>  opens a session without an account, but says "unauthenticated" until the file exists; its
+//                    sign-in is this same command with --sign-in added, which writes the file
 //   --no-load        does not offer session/load
+//   --no-http-mcp    takes no MCP server over HTTP
 //   --system-prompt  takes the client's instructions as a system prompt
 // session/load replays one earlier exchange. session/prompt answers by the prompt text:
 //   contains "please exit": exits with code 3 without answering
@@ -12,6 +15,8 @@
 //   contains "show setup": replies with the cwd and MCP servers it was given
 //   anything else: streamed "Echo: <text>", one engine tool call with its result, then end_turn
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <string>
 #include <string_view>
@@ -27,6 +32,8 @@ struct FakeAgentState {
     bool LoggedIn = false;
     bool OfferLoad = true;
     bool TakeSystemPrompt = false;
+    bool TakeHttpMcp = true;
+    std::string AccountFile;
     plana::core::Json SessionSetup = plana::core::Json::MakeObject();
     plana::core::Json OpenPromptId;
 };
@@ -116,7 +123,11 @@ bool HandlePrompt(FakeAgentState& State, const plana::core::Json& Id, const plan
             )
         );
     } else if (Text.find("fail") != std::string::npos) {
-        Emit({{"jsonrpc", "2.0"}, {"id", Id}, {"error", {{"code", -32603}, {"message", "Fake failure"}}}});
+        Emit(
+            {{"jsonrpc", "2.0"},
+             {"id", Id},
+             {"error", {{"code", -32603}, {"message", "Fake failure"}, {"data", {{"details", "no reason"}}}}}}
+        );
     } else if (Text.find("in steps") != std::string::npos) {
         AnswerInSteps(Id);
     } else if (Text.find("show setup") != std::string::npos) {
@@ -128,6 +139,20 @@ bool HandlePrompt(FakeAgentState& State, const plana::core::Json& Id, const plan
     return true;
 }
 
+plana::core::Json MakeSignInMethods(const FakeAgentState& State, const plana::core::Json& InitializeParams) {
+    if (State.AccountFile.empty()) {
+        return plana::test::ParseJsonText(
+            R"([{"id":"fake-key","name":"API key"},{"id":"fake-login","name":"Fake login"}])"
+        );
+    }
+    if (InitializeParams["clientCapabilities"]["auth"]["terminal"] != true) {
+        return plana::core::Json::MakeArray();
+    }
+    return plana::test::ParseJsonText(
+        R"([{"id":"fake-program","name":"Fake account","type":"terminal","args":["--sign-in"]}])"
+    );
+}
+
 void HandleRequest(
     FakeAgentState& State,
     const std::string& Method,
@@ -135,7 +160,10 @@ void HandleRequest(
     const plana::core::Json& Params
 ) {
     if (Method == "initialize") {
-        plana::core::Json Capabilities{{"loadSession", State.OfferLoad}};
+        plana::core::Json Capabilities{
+            {"loadSession", State.OfferLoad},
+            {"mcpCapabilities", {{"http", State.TakeHttpMcp}, {"sse", false}}},
+        };
         if (State.TakeSystemPrompt) {
             Capabilities["sessionCapabilities"]["systemPrompt"] = plana::core::Json::MakeObject();
         }
@@ -144,7 +172,7 @@ void HandleRequest(
             {{"protocolVersion", 1},
              {"agentCapabilities", std::move(Capabilities)},
              {"agentInfo", {{"name", "fake-agent"}, {"title", "Fake Agent"}, {"version", "1.0"}}},
-             {"authMethods", {{{"id", "fake-login"}, {"name", "Fake login"}}}}}
+             {"authMethods", MakeSignInMethods(State, Params)}}
         );
     } else if (Method == "authenticate") {
         State.LoggedIn = Params.StringOr("methodId") == "fake-login";
@@ -158,6 +186,14 @@ void HandleRequest(
         }
         State.SessionSetup = Params;
         Respond(Id, {{"sessionId", "fake-session-1"}, {"modes", ModeState()}});
+        if (!State.AccountFile.empty()) {
+            const bool HasAccount = std::filesystem::exists(State.AccountFile);
+            Emit(
+                {{"jsonrpc", "2.0"},
+                 {"method", "auth/status_update"},
+                 {"params", {{"state", HasAccount ? "authenticated" : "unauthenticated"}}}}
+            );
+        }
     } else if (Method == "session/load") {
         State.SessionSetup = Params;
         Update(
@@ -188,11 +224,20 @@ void HandlePermissionAnswer(FakeAgentState& State, const plana::core::Json& Mess
 
 std::int32_t RunFakeAgent(std::int32_t ArgumentCount, char** Arguments) {
     FakeAgentState State;
+    bool SignIn = false;
     for (std::int32_t Index = 1; Index < ArgumentCount; ++Index) {
         const std::string_view Argument(Arguments[Index]);
         State.RequireLogin = State.RequireLogin || Argument == "--require-login";
         State.OfferLoad = State.OfferLoad && Argument != "--no-load";
         State.TakeSystemPrompt = State.TakeSystemPrompt || Argument == "--system-prompt";
+        State.TakeHttpMcp = State.TakeHttpMcp && Argument != "--no-http-mcp";
+        SignIn = SignIn || Argument == "--sign-in";
+        if (Argument == "--account-file" && Index + 1 < ArgumentCount) {
+            State.AccountFile = Arguments[++Index];
+        }
+    }
+    if (SignIn) {
+        return std::ofstream(State.AccountFile) << "signed in" ? 0 : 1;
     }
     std::cerr << "fake agent: ready\n" << std::flush;
 

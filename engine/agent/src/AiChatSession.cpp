@@ -11,6 +11,7 @@
 #include <unordered_set>
 #include <utility>
 
+#include "McpHttp.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
@@ -116,33 +117,26 @@ constexpr std::string_view ContextLinePrefix = "[Plana Editor";
     return core::ToCompactJsonText(*RawInput);
 }
 
-[[nodiscard]] AiChatPermissionKind ParsePermissionKind(std::string_view Kind) {
-    if (Kind == "allow_once") {
-        return AiChatPermissionKind::AllowOnce;
-    }
-    if (Kind == "allow_always") {
-        return AiChatPermissionKind::AllowAlways;
-    }
-    if (Kind == "reject_always") {
-        return AiChatPermissionKind::RejectAlways;
-    }
-    return AiChatPermissionKind::RejectOnce;
+// The message is often only "Internal error"; the agents of the official SDK say why in the details.
+[[nodiscard]] std::string DescribeError(const core::Json& Error) {
+    const std::string Details = StringField(Error["data"], "details");
+    const std::string Message = StringField(Error, "message");
+    return Details.empty() ? Message : std::format("{}: {}", Message, Details);
 }
 
-[[nodiscard]] std::optional<platform::ProcessLaunchRequest> ResolveAgentCommand(const AiChatAgentConfig& Agent) {
-    for (const std::vector<std::string>& Command : Agent.Commands) {
-        if (Command.empty()) {
-            continue;
-        }
-        std::string Executable = platform::FindExecutableOnPath(Command.front());
-        if (!Executable.empty()) {
-            return platform::ProcessLaunchRequest{
-                .ExecutablePath = std::move(Executable),
-                .Arguments = std::vector<std::string>(Command.begin() + 1, Command.end()),
-            };
-        }
+// Option: of a permission request; its name may be missing, its kind not.
+[[nodiscard]] std::string GetPermissionOptionName(const core::Json& Option) {
+    if (std::string Name = StringField(Option, "name"); !Name.empty()) {
+        return Name;
     }
-    return std::nullopt;
+    const std::string Kind = StringField(Option, "kind");
+    if (Kind == "allow_once") {
+        return "Allow";
+    }
+    if (Kind == "allow_always") {
+        return "Always allow";
+    }
+    return Kind == "reject_always" ? "Always deny" : "Deny";
 }
 
 [[nodiscard]] std::vector<std::string> StringList(const core::Json& Value) {
@@ -162,6 +156,7 @@ constexpr std::string_view ContextLinePrefix = "[Plana Editor";
     Agent.Id = StringField(Entry, "id");
     Agent.DisplayName = StringField(Entry, "display_name");
     Agent.SetupHint = StringField(Entry, "setup_hint");
+    Agent.RegistryId = StringField(Entry, "registry_id");
     if (Entry.IsObject() && Entry.Contains("commands") && Entry["commands"].IsArray()) {
         for (const core::Json& Command : Entry["commands"].Elements()) {
             std::vector<std::string> Parts = StringList(Command);
@@ -192,31 +187,47 @@ std::vector<AiChatAgentConfig> GetBuiltinAiChatAgents() {
         AiChatAgentConfig{
             .Id = "claude",
             .DisplayName = "Claude Code",
-            .Commands = {{"claude-agent-acp"}, {"npx", "-y", "@agentclientprotocol/claude-agent-acp"}},
+            .Commands = {{"claude-agent-acp"}},
+            .RegistryId = "claude-acp",
             .PreferredModeIds = {"auto", "acceptEdits"},
-            .SetupHint =
-                "Install Node.js and Claude Code (https://claude.com/claude-code), run 'claude' once to log in, then "
-                "'npm install -g @agentclientprotocol/claude-agent-acp'.",
+            .SignInMethodIds = {"claude-ai-login", "console-login"},
+            .SetupHint = {},
         },
         AiChatAgentConfig{
             .Id = "codex",
-            .DisplayName = "Codex (ChatGPT)",
-            .Commands = {{"codex-acp"}, {"npx", "-y", "@agentclientprotocol/codex-acp"}},
+            .DisplayName = "Codex",
+            .Commands = {{"codex-acp"}},
+            .RegistryId = "codex-acp",
             .PreferredModeIds = {"auto"},
-            .SetupHint =
-                "Install Node.js and Codex ('npm install -g @openai/codex'), run 'codex login' to sign in with your "
-                "ChatGPT account, then 'npm install -g @agentclientprotocol/codex-acp'.",
+            .SignInMethodIds = {"chat-gpt"},
+            .SetupHint = {},
         },
         AiChatAgentConfig{
-            .Id = "gemini",
-            .DisplayName = "Gemini CLI",
-            .Commands = {{"gemini", "--acp"}},
-            .PreferredModeIds = {"autoEdit", "auto_edit"},
-            .SetupHint = "Install Gemini CLI ('npm install -g @google/gemini-cli') and sign in by running 'gemini' "
-                         "once. It needs "
-                         "a paid Gemini API key (GEMINI_API_KEY) or a Gemini Code Assist Standard/Enterprise license.",
+            .Id = "antigravity",
+            .DisplayName = "Google Antigravity",
+            .Commands = {{"antigravity", "acp", "--process-per-session"}},
+            .RegistryId = "antigravity-acp",
+            .PreferredModeIds = {"auto"},
+            .SignInMethodIds = {"oauth-personal"},
+            .SetupHint = {},
         },
     };
+}
+
+std::optional<platform::ProcessLaunchRequest> FindAiChatAgentOnPath(const AiChatAgentConfig& Agent) {
+    for (const std::vector<std::string>& Command : Agent.Commands) {
+        if (Command.empty()) {
+            continue;
+        }
+        std::string Executable = platform::FindExecutableOnPath(Command.front());
+        if (!Executable.empty()) {
+            return platform::ProcessLaunchRequest{
+                .ExecutablePath = std::move(Executable),
+                .Arguments = std::vector<std::string>(Command.begin() + 1, Command.end()),
+            };
+        }
+    }
+    return std::nullopt;
 }
 
 core::Result<std::vector<AiChatAgentConfig>> LoadAiChatAgents(std::string_view AgentsFilePath) {
@@ -254,11 +265,11 @@ core::Result<std::vector<AiChatAgentConfig>> LoadAiChatAgents(std::string_view A
     return Agents;
 }
 
-AiChatMcpServer MakeEngineMcpServer(std::string_view Python, std::string_view RelayScript, u16 Port) {
+AiChatMcpServer MakeEngineMcpServer(u16 Port, std::string_view Token) {
     return AiChatMcpServer{
         .Name = "plana",
-        .Command = std::string(Python),
-        .Arguments = {"-B", std::string(RelayScript), "--port", std::to_string(Port)},
+        .Url = std::format("http://127.0.0.1:{}{}", Port, McpHttpPath),
+        .BearerToken = std::string(Token),
     };
 }
 
@@ -296,8 +307,19 @@ struct AiChatSession::ImplState {
     bool CanLoadSession = false;
     bool CanResumeSession = false;
     bool TakesSystemPrompt = false;
-    std::vector<std::string> LoginMethodIds;
-    bool LoginTried = false;
+    struct SignInMethod {
+        std::string Id;
+        std::string Name;
+        // Added to the agent's own command to sign in; without them the agent does it itself when asked to.
+        std::optional<std::vector<std::string>> CommandArguments;
+    };
+    std::vector<SignInMethod> SignInMethods;
+    bool SignedOut = false;
+    // The open question how to sign in.
+    std::optional<std::size_t> SignInQuestion;
+    platform::ChildProcess SignInProcess;
+    bool SignInProcessRuns = false;
+    bool TakesHttpMcp = false;
     bool ResumesShownConversation = false;
     bool Ready = false;
     bool InstructionsPending = false;
@@ -354,12 +376,18 @@ struct AiChatSession::ImplState {
 
     [[nodiscard]] core::Json McpServersJson() const {
         core::Json Servers = core::Json::MakeArray();
+        if (!TakesHttpMcp) {
+            return Servers;
+        }
         for (const AiChatMcpServer& Server : Config.McpServers) {
             Servers.PushBack(
-                {{"name", Server.Name},
-                 {"command", Server.Command},
-                 {"args", Server.Arguments},
-                 {"env", core::Json::MakeArray()}}
+                {{"type", "http"},
+                 {"name", Server.Name},
+                 {"url", Server.Url},
+                 {"headers",
+                  core::Json::MakeArray({
+                      {{"name", "Authorization"}, {"value", std::format("Bearer {}", Server.BearerToken)}},
+                  })}}
             );
         }
         return Servers;
@@ -471,7 +499,7 @@ struct AiChatSession::ImplState {
     }
 
     void SendNextPrompt() {
-        if (!Ready || PromptInFlight || HoldQueuedTurns || PromptQueue.empty()) {
+        if (!Ready || SignedOut || PromptInFlight || HoldQueuedTurns || PromptQueue.empty()) {
             return;
         }
         FoldFinishedTurn();
@@ -512,6 +540,9 @@ struct AiChatSession::ImplState {
         CancelUnansweredPermissions(false);
         FoldFinishedTurn();
         Process.Terminate();
+        SignInProcess.Terminate();
+        SignInProcessRuns = false;
+        CloseSignInQuestion("Cancelled");
         Running = false;
         Ready = false;
         PromptInFlight = false;
@@ -534,15 +565,17 @@ struct AiChatSession::ImplState {
         CanResumeSession = SessionCapabilities.IsObject() && SessionCapabilities.Contains("resume") &&
             !SessionCapabilities["resume"].IsNull();
         TakesSystemPrompt = SessionCapabilities.IsObject() && SessionCapabilities["systemPrompt"].IsObject();
-        LoginMethodIds.clear();
-        if (Result.Contains("authMethods") && Result["authMethods"].IsArray()) {
-            for (const core::Json& Method : Result["authMethods"].Elements()) {
-                if (StringField(Method, "type").empty() || StringField(Method, "type") == "agent") {
-                    LoginMethodIds.push_back(StringField(Method, "id"));
-                }
-            }
-        }
+        TakesHttpMcp = Capabilities["mcpCapabilities"]["http"].AsBool().value_or(false);
+        SignInMethods = ReadSignInMethods(Result["authMethods"]);
         Push(AiChatEntryKind::Status, std::format("Connected to {}", AgentTitle));
+        if (!TakesHttpMcp && !Config.McpServers.empty()) {
+            Push(
+                AiChatEntryKind::Error,
+                std::format("{} cannot reach this game: it takes no MCP server over HTTP", AgentName()),
+                {},
+                true
+            );
+        }
         OpenSession();
     }
 
@@ -556,7 +589,7 @@ struct AiChatSession::ImplState {
         Pending.erase(Found);
         const bool Failed = Message.Contains("error");
         const core::Json& Error = Message["error"];
-        const std::string ErrorText = StringField(Error, "message");
+        const std::string ErrorText = DescribeError(Error);
         const i32 ErrorCode = Error["code"].AsI32().value_or(0);
         const core::Json& Result = Message["result"];
         switch (Request.Kind) {
@@ -569,8 +602,9 @@ struct AiChatSession::ImplState {
                 break;
             case PendingKind::Authenticate:
                 if (Failed) {
-                    FailOpening(std::format("{} login failed: {}", AgentName(), ErrorText));
+                    AskAgainToSignIn(ErrorText);
                 } else {
+                    SignedOut = false;
                     StartNewSession();
                 }
                 break;
@@ -604,14 +638,160 @@ struct AiChatSession::ImplState {
         }
     }
 
+    [[nodiscard]] std::vector<SignInMethod> ReadSignInMethods(const core::Json& Offered) const {
+        std::vector<SignInMethod> Methods;
+        if (!Offered.IsArray()) {
+            return Methods;
+        }
+        for (const core::Json& Method : Offered.Elements()) {
+            const std::string Id = StringField(Method, "id");
+            const std::string Type = StringField(Method, "type");
+            const std::vector<std::string>& Wanted = Config.Agent.SignInMethodIds;
+            const bool Known = Type.empty() || Type == "agent" || Type == "terminal";
+            if (Known && (Wanted.empty() || std::ranges::contains(Wanted, Id))) {
+                Methods.push_back({
+                    .Id = Id,
+                    .Name = StringField(Method, "name"),
+                    .CommandArguments = Type == "terminal" ? std::optional(StringList(Method["args"])) : std::nullopt,
+                });
+            }
+        }
+        return Methods;
+    }
+
+    [[nodiscard]] bool IsAuthenticating() const {
+        return std::ranges::any_of(Pending, [](const auto& Request) {
+            return Request.second.Kind == PendingKind::Authenticate;
+        });
+    }
+
+    void AskToSignIn() {
+        SignedOut = true;
+        if (SignInQuestion.has_value() || SignInProcessRuns || IsAuthenticating()) {
+            return;
+        }
+        if (SignInMethods.empty()) {
+            FailOpening(std::format("{} needs a sign-in that this chat cannot start", AgentName()));
+            return;
+        }
+        std::vector<AiChatChoice> Choices;
+        Choices.reserve(SignInMethods.size());
+        for (const SignInMethod& Method : SignInMethods) {
+            Choices.push_back(AiChatChoice{.Id = Method.Id, .Name = Method.Name});
+        }
+        Push(AiChatEntryKind::Question, std::format("Sign in to {}. It opens in your browser.", AgentName()));
+        Entries.back().Choices = std::move(Choices);
+        SignInQuestion = Entries.size() - 1u;
+    }
+
+    void AskAgainToSignIn(const std::string& Problem) {
+        Push(AiChatEntryKind::Error, std::format("Signing in to {} failed: {}", AgentName(), Problem), {}, true);
+        AskToSignIn();
+    }
+
+    void CloseQuestion(std::size_t EntryIndex, std::string AnswerName) {
+        if (EntryIndex < Entries.size() && !Entries[EntryIndex].Answered) {
+            Entries[EntryIndex].Answered = true;
+            Entries[EntryIndex].AnswerName = std::move(AnswerName);
+            ++EntriesRevision;
+        }
+    }
+
+    void CloseSignInQuestion(std::string AnswerName) {
+        if (const std::optional<std::size_t> Question = std::exchange(SignInQuestion, std::nullopt)) {
+            CloseQuestion(*Question, std::move(AnswerName));
+        }
+    }
+
+    void SignIn(std::string_view MethodId) {
+        const auto Method = std::ranges::find(SignInMethods, MethodId, &SignInMethod::Id);
+        if (Method == SignInMethods.end()) {
+            return;
+        }
+        const std::optional<std::vector<std::string>>& Arguments = Method->CommandArguments;
+        if (!Arguments) {
+            SendRequest("authenticate", {{"methodId", Method->Id}}, {.Kind = PendingKind::Authenticate, .ModeId = {}});
+            return;
+        }
+        platform::ProcessLaunchRequest Request = Config.Program;
+        Request.Arguments.insert(Request.Arguments.end(), Arguments->begin(), Arguments->end());
+        if (const core::Result<void> Started = SignInProcess.Start(Request, Config.WorkingDirectory); !Started) {
+            AskAgainToSignIn(Started.error().Message);
+            return;
+        }
+        SignInProcessRuns = true;
+    }
+
+    // An agent that opens a conversation without an account says so here.
+    void ApplySignInStatus(const core::Json& Params) {
+        const std::string Status = StringField(Params, "state");
+        if (Status == "unauthenticated") {
+            AskToSignIn();
+        } else if (Status == "authenticated" && std::exchange(SignedOut, false)) {
+            CloseSignInQuestion("Signed in");
+            SendNextPrompt();
+        }
+    }
+
+    void PollSignInProcess() {
+        if (!SignInProcessRuns) {
+            return;
+        }
+        const std::optional<i32> ExitCode = SignInProcess.GetExitCode();
+        if (!ExitCode.has_value()) {
+            return;
+        }
+        SignInProcessRuns = false;
+        if (ExitCode != 0) {
+            const std::vector<std::string> Problems = SignInProcess.TakeErrorLines();
+            AskAgainToSignIn(Problems.empty() ? std::format("exit code {}", *ExitCode) : Problems.back());
+            return;
+        }
+        // The running agent read the account when it started.
+        Process.Terminate();
+        if (const core::Result<void> Started = Launch(); !Started) {
+            Push(AiChatEntryKind::Error, Started.error().Message, {}, true);
+            Shutdown();
+        }
+    }
+
+    // Starts the agent's process and opens a conversation; messages that wait are kept.
+    [[nodiscard]] core::Result<void> Launch() {
+        if (core::Result<void> Started = Process.Start(Config.Program, Config.WorkingDirectory); !Started) {
+            return Started;
+        }
+        Running = true;
+        Ready = false;
+        SignedOut = false;
+        PromptInFlight = false;
+        InterruptRequested = false;
+        InstructionsPending = false;
+        TakesSystemPrompt = false;
+        ContextUse.reset();
+        Pending.clear();
+        StderrTail.clear();
+        StreamingEntry.reset();
+        ReplayUserEntry.reset();
+        SessionId.clear();
+        AgentTitle.clear();
+        Modes.clear();
+        CurrentModeId.clear();
+        SendRequest(
+            "initialize",
+            {{"protocolVersion", AcpProtocolVersion},
+             {"clientCapabilities",
+              {{"fs", {{"readTextFile", false}, {"writeTextFile", false}}},
+               {"terminal", false},
+               {"auth", {{"terminal", true}}}}},
+             {"clientInfo", {{"name", "plana-editor"}, {"title", "Plana Engine Editor"}, {"version", "1"}}}},
+            {.Kind = PendingKind::Initialize, .ModeId = {}}
+        );
+        return {};
+    }
+
     void ApplyNewSessionResponse(bool Failed, i32 ErrorCode, const std::string& ErrorText, const core::Json& Result) {
-        if (Failed && ErrorCode == AuthRequiredErrorCode && !LoginTried && !LoginMethodIds.empty()) {
-            LoginTried = true;
-            SendRequest(
-                "authenticate",
-                {{"methodId", LoginMethodIds.front()}},
-                {.Kind = PendingKind::Authenticate, .ModeId = {}}
-            );
+        if (Failed && ErrorCode == AuthRequiredErrorCode) {
+            AskToSignIn();
             return;
         }
         if (Failed) {
@@ -758,10 +938,9 @@ struct AiChatSession::ImplState {
         if (Params.Contains("options") && Params["options"].IsArray()) {
             for (const core::Json& Option : Params["options"].Elements()) {
                 Entry.Choices.push_back(
-                    AiChatPermissionChoice{
+                    AiChatChoice{
                         .Id = StringField(Option, "optionId"),
-                        .Name = StringField(Option, "name"),
-                        .Kind = ParsePermissionKind(StringField(Option, "kind")),
+                        .Name = GetPermissionOptionName(Option),
                     }
                 );
             }
@@ -790,6 +969,7 @@ AiChatSession::AiChatSession()
 AiChatSession::~AiChatSession() {
     if (Impl) {
         Impl->Process.Terminate();
+        Impl->SignInProcess.Terminate();
     }
 }
 
@@ -798,35 +978,14 @@ core::Result<void> AiChatSession::Start(const AiChatConfig& Config) {
         return {};
     }
     Impl->Config = Config;
-    const std::optional<platform::ProcessLaunchRequest> Command = ResolveAgentCommand(Config.Agent);
-    if (!Command.has_value()) {
-        std::string Message = std::format("{} was not found. {}", Config.Agent.DisplayName, Config.Agent.SetupHint);
-        Impl->Push(AiChatEntryKind::Error, Message, {}, true);
-        return core::Fail(core::ErrorCode::NotFound, std::move(Message));
-    }
-    if (core::Result<void> Started = Impl->Process.Start(*Command, Config.WorkingDirectory); !Started) {
+    const bool ResumesShown =
+        !Impl->Entries.empty() && !Config.ResumeSessionId.empty() && Impl->SessionId == Config.ResumeSessionId;
+    if (core::Result<void> Started = Impl->Launch(); !Started) {
         Impl->Push(AiChatEntryKind::Error, Started.error().Message, {}, true);
         return Started;
     }
-    Impl->ResumesShownConversation =
-        !Impl->Entries.empty() && !Config.ResumeSessionId.empty() && Impl->SessionId == Config.ResumeSessionId;
-    Impl->Running = true;
-    Impl->Ready = false;
-    Impl->PromptInFlight = false;
+    Impl->ResumesShownConversation = ResumesShown;
     Impl->HoldQueuedTurns = false;
-    Impl->InterruptRequested = false;
-    Impl->LoginTried = false;
-    Impl->InstructionsPending = false;
-    Impl->TakesSystemPrompt = false;
-    Impl->ContextUse.reset();
-    Impl->Pending.clear();
-    Impl->StderrTail.clear();
-    Impl->StreamingEntry.reset();
-    Impl->ReplayUserEntry.reset();
-    Impl->SessionId.clear();
-    Impl->AgentTitle.clear();
-    Impl->Modes.clear();
-    Impl->CurrentModeId.clear();
     Impl->Push(
         AiChatEntryKind::Status,
         std::format(
@@ -834,13 +993,6 @@ core::Result<void> AiChatSession::Start(const AiChatConfig& Config) {
             Config.Agent.DisplayName,
             Config.ResumeSessionId.empty() ? "" : " to continue the conversation"
         )
-    );
-    Impl->SendRequest(
-        "initialize",
-        {{"protocolVersion", AcpProtocolVersion},
-         {"clientCapabilities", {{"fs", {{"readTextFile", false}, {"writeTextFile", false}}}, {"terminal", false}}},
-         {"clientInfo", {{"name", "plana-editor"}, {"title", "Plana Engine Editor"}, {"version", "1"}}}},
-        {.Kind = ImplState::PendingKind::Initialize, .ModeId = {}}
     );
     return {};
 }
@@ -886,8 +1038,22 @@ void AiChatSession::SendEngineNotice(
     Impl->SendNextPrompt();
 }
 
-void AiChatSession::AddNote(AiChatEntryKind Kind, std::string Text) {
+std::size_t AiChatSession::AddNote(AiChatEntryKind Kind, std::string Text) {
     Impl->Push(Kind, std::move(Text), {}, Kind == AiChatEntryKind::Error);
+    return Impl->Entries.size() - 1u;
+}
+
+void AiChatSession::ChangeNote(std::size_t EntryIndex, std::string Text) {
+    if (EntryIndex < Impl->Entries.size() && Impl->Entries[EntryIndex].Text != Text) {
+        Impl->Entries[EntryIndex].Text = std::move(Text);
+        ++Impl->EntriesRevision;
+    }
+}
+
+std::size_t AiChatSession::AddQuestion(std::string Text, std::vector<AiChatChoice> Choices) {
+    Impl->Push(AiChatEntryKind::Question, std::move(Text));
+    Impl->Entries.back().Choices = std::move(Choices);
+    return Impl->Entries.size() - 1u;
 }
 
 void AiChatSession::Interrupt() {
@@ -905,28 +1071,41 @@ void AiChatSession::Interrupt() {
     Impl->Push(AiChatEntryKind::Status, "Stopping...");
 }
 
-void AiChatSession::AnswerPermission(std::size_t EntryIndex, std::string_view OptionId) {
-    const auto Found = Impl->PermissionRequestIds.find(EntryIndex);
-    if (Found == Impl->PermissionRequestIds.end() || EntryIndex >= Impl->Entries.size()) {
-        return;
+void AiChatSession::CloseQuestion(std::size_t EntryIndex, std::string AnswerName) {
+    Impl->CloseQuestion(EntryIndex, std::move(AnswerName));
+}
+
+bool AiChatSession::Answer(std::size_t EntryIndex, std::string_view ChoiceId) {
+    if (EntryIndex >= Impl->Entries.size() || Impl->Entries[EntryIndex].Answered) {
+        return false;
     }
     AiChatEntry& Entry = Impl->Entries[EntryIndex];
-    const auto Option = std::ranges::find(Entry.Choices, OptionId, &AiChatPermissionChoice::Id);
-    if (Option == Entry.Choices.end()) {
-        return;
+    const auto Choice = std::ranges::find(Entry.Choices, ChoiceId, &AiChatChoice::Id);
+    if (Choice == Entry.Choices.end()) {
+        return false;
     }
     Entry.Answered = true;
-    Entry.AnswerName = Option->Name;
+    Entry.AnswerName = Choice->Name;
     ++Impl->EntriesRevision;
-    const core::Json RequestId = Found->second;
-    Impl->PermissionRequestIds.erase(Found);
+    if (EntryIndex == Impl->SignInQuestion) {
+        Impl->SignInQuestion.reset();
+        Impl->SignIn(std::string(ChoiceId));
+        return true;
+    }
+    const auto Permission = Impl->PermissionRequestIds.find(EntryIndex);
+    if (Permission == Impl->PermissionRequestIds.end()) {
+        return true;
+    }
+    const core::Json RequestId = Permission->second;
+    Impl->PermissionRequestIds.erase(Permission);
     if (Impl->Running) {
         Impl->Write(
             {{"jsonrpc", "2.0"},
              {"id", RequestId},
-             {"result", {{"outcome", {{"outcome", "selected"}, {"optionId", std::string(OptionId)}}}}}}
+             {"result", {{"outcome", {{"outcome", "selected"}, {"optionId", std::string(ChoiceId)}}}}}}
         );
     }
+    return true;
 }
 
 bool AiChatSession::IsWaitingForPermission() const noexcept {
@@ -945,6 +1124,7 @@ u32 AiChatSession::Poll() {
     if (!Impl->Running) {
         return 0;
     }
+    Impl->PollSignInProcess();
     u32 Handled = 0;
     for (const std::string& Line : Impl->Process.TakeOutputLines()) {
         ApplyOutputLine(Line);
@@ -1002,6 +1182,8 @@ void AiChatSession::ApplyOutputLine(std::string_view Line) {
             Impl->ApplyAgentRequest(Message);
         } else if (StringField(Message, "method") == "session/update" && !Impl->IsReplayingShownConversation()) {
             Impl->ApplySessionUpdate(Message["params"]);
+        } else if (StringField(Message, "method") == "auth/status_update") {
+            Impl->ApplySignInStatus(Message["params"]);
         }
     } else if (HasId) {
         Impl->ApplyResponse(Message);
@@ -1018,6 +1200,10 @@ bool AiChatSession::IsBusy() const noexcept {
 
 bool AiChatSession::IsAnswering() const noexcept {
     return Impl->Running && Impl->PromptInFlight;
+}
+
+bool AiChatSession::IsSigningIn() const noexcept {
+    return Impl->SignInProcessRuns || Impl->IsAuthenticating();
 }
 
 void AiChatSession::SetHoldQueuedTurns(bool Hold) {
@@ -1074,6 +1260,7 @@ void AiChatSession::ClearEntries() noexcept {
     Impl->ToolTitles.clear();
     Impl->FinishedTools.clear();
     Impl->PermissionRequestIds.clear();
+    Impl->SignInQuestion.reset();
 }
 
 }  // namespace plana::agent

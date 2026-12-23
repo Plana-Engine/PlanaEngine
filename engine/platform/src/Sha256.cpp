@@ -1,4 +1,4 @@
-#include "plana/launcher/Sha256.h"
+#include "plana/platform/Sha256.h"
 
 #include <algorithm>
 #include <array>
@@ -9,7 +9,7 @@
 
 #include "plana/platform/FileUtility.h"
 
-namespace plana::launcher {
+namespace plana::platform {
 
 namespace {
 
@@ -125,7 +125,7 @@ std::string Sha256Hex(std::span<const u8> Bytes) {
 core::Result<std::string> Sha256HexOfFile(const std::filesystem::path& Path) {
     std::ifstream File(Path, std::ios::binary);
     if (!File) {
-        return core::Fail(core::ErrorCode::IoFailed, std::format("cannot open {}", platform::PathToUtf8(Path)));
+        return core::Fail(core::ErrorCode::IoFailed, std::format("cannot open {}", PathToUtf8(Path)));
     }
     constexpr usize ChunkSize = 1U << 20U;
     std::vector<u8> Chunk(ChunkSize);
@@ -135,9 +135,9 @@ core::Result<std::string> Sha256HexOfFile(const std::filesystem::path& Path) {
         Stream.Append(std::span(Chunk).first(static_cast<usize>(File.gcount())));
     }
     if (File.bad()) {
-        return core::Fail(core::ErrorCode::IoFailed, std::format("cannot read {}", platform::PathToUtf8(Path)));
+        return core::Fail(core::ErrorCode::IoFailed, std::format("cannot read {}", PathToUtf8(Path)));
     }
     return Stream.FinishHex();
 }
 
-}  // namespace plana::launcher
+}  // namespace plana::platform

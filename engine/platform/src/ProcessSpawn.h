@@ -17,6 +17,7 @@ namespace plana::platform {
 
 #if defined(_WIN32)
 [[nodiscard]] std::wstring Utf8ToWide(std::string_view Text);
+[[nodiscard]] std::string WideToUtf8(std::wstring_view Text);
 
 struct StandardHandles {
     HANDLE Input = nullptr;

@@ -12,7 +12,7 @@
 namespace plana::launcher {
 
 // The folders of one installed engine:
-//   <root>/engine/          the unpacked packs
+//   <root>/engine/          the unpacked packs, and ai_agents/, which the Editor fills
 //   <root>/kept_changes/    files the user had changed and an update replaced, by time
 //   <root>/downloads/       archives being downloaded
 //   <root>/installed.json   what is unpacked (ReleaseManifest)
@@ -44,7 +44,8 @@ public:
     // Makes the next update unpack every pack with a missing or changed file again. Returns their count.
     [[nodiscard]] core::Result<u32> MarkDamagedPacks() const;
 
-    // Deletes what the launcher installed. Files the user added or changed stay. Returns how many changed files stay.
+    // Deletes what the launcher installed and the AI programs the Editor downloaded. Files the user added or changed
+    // stay. Returns how many changed files stay.
     [[nodiscard]] core::Result<u32> RemoveInstalledFiles() const;
 
     // Windows cannot replace the file of a running program.
