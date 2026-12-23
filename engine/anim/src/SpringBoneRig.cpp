@@ -116,7 +116,7 @@ void CopySanitizedJointParams(const asset::SpringBoneJointDescription& Source, S
     const bool HasVirtualTail = Count == Spring.Joints.size() && core::IsFiniteVec3(Spring.EndTailLocalOffset) &&
         glm::dot(Spring.EndTailLocalOffset, Spring.EndTailLocalOffset) > MinBoneLength * MinBoneLength;
     // A chain of rigid joints only turns as one piece at its first joint, and only when it can hit something.
-    const bool TurnsAsOnePiece = RefCount > 0u &&
+    const bool TurnsAsOnePiece = RefCount > 0u && Count > 0u &&
         std::ranges::all_of(std::span(Spring.Joints).first(Count - 1u), &asset::SpringBoneJointDescription::Rigid);
     bool AnySimulated = false;
     for (usize Index = 0; Index < Count; ++Index) {
