@@ -14,7 +14,7 @@ namespace {
 
 [[nodiscard]] usize EditDistance(std::string_view Left, std::string_view Right) {
     std::vector<usize> Row(Right.size() + 1);
-    std::iota(Row.begin(), Row.end(), usize{0});
+    std::ranges::iota(Row, usize{0});
     for (usize LeftIndex = 0; LeftIndex < Left.size(); ++LeftIndex) {
         usize Diagonal = Row[0];
         Row[0] = LeftIndex + 1;

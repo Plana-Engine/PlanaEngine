@@ -849,7 +849,8 @@ TEST_CASE("SystemScheduler orders a system that writes only its own kind of enti
         Description.Reads = std::move(Reads);
         Description.Writes = Access<TransformComponent>();
         Description.WritesOnly = std::move(Scope);
-        REQUIRE(Scheduler.AddSystem(std::move(Description)));
+        const plana::core::Result<void> Added = Scheduler.AddSystem(std::move(Description));
+        REQUIRE(Added);
     };
     const plana::world::SystemAccess Cameras = Access<plana::world::CameraComponent>();
     const auto Order = [&Scheduler] {

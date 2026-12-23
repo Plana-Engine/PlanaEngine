@@ -87,32 +87,35 @@ ContentCheck Runtime::CheckContent() const {
     const world::World& Active = Self->ActiveWorld;
     const std::array Kinds{
         JsonFileKind{
-            core::PrefabFileSuffix,
-            [this, &Active](std::string_view Path, const core::Json&) {
-                const auto Read = world::ReadPrefabFile(Active, Self->Vfs, core::PrefabPath(Path));
-                return Read ? core::Result<void>{} : core::Fail(Read.error());
-            }
+            .Suffix = core::PrefabFileSuffix,
+            .Check =
+                [this, &Active](std::string_view Path, const core::Json&) {
+                    const auto Read = world::ReadPrefabFile(Active, Self->Vfs, core::PrefabPath(Path));
+                    return Read ? core::Result<void>{} : core::Fail(Read.error());
+                }
         },
         JsonFileKind{
-            ".scene.json",
-            [this, &Active](std::string_view, const core::Json& Root) {
-                world::World Trial(Self->Config.RandomSeed);
-                Active.CloneRegisteredComponentsTo(Trial);
-                Trial.SetPrefabs(Active.GetPrefabs());
-                return world::SceneSerializer::FromJson(Trial, Root);
-            }
+            .Suffix = ".scene.json",
+            .Check =
+                [this, &Active](std::string_view, const core::Json& Root) {
+                    world::World Trial(Self->Config.RandomSeed);
+                    Active.CloneRegisteredComponentsTo(Trial);
+                    Trial.SetPrefabs(Active.GetPrefabs());
+                    return world::SceneSerializer::FromJson(Trial, Root);
+                }
         },
         JsonFileKind{
-            core::UiScreenFileSuffix,
-            [this](std::string_view Path, const core::Json& Root) {
-                return Self->Ui->CheckScreen(Path, Root);
-            }
+            .Suffix = core::UiScreenFileSuffix,
+            .Check =
+                [this](std::string_view Path, const core::Json& Root) {
+                    return Self->Ui->CheckScreen(Path, Root);
+                }
         },
-        JsonFileKind{core::AnimationGraphFileSuffix, CheckFormat<anim::AnimationGraphFormat>},
-        JsonFileKind{core::BehaviorFileSuffix, CheckFormat<ai::BehaviorFormat>},
-        JsonFileKind{core::ParticleEffectFileSuffix, CheckFormat<particles::ParticleEffectFormat>},
-        JsonFileKind{core::SequenceFileSuffix, CheckFormat<SequenceFormat>},
-        JsonFileKind{core::SoundCueFileSuffix, CheckFormat<audio::SoundCueFormat>},
+        JsonFileKind{.Suffix = core::AnimationGraphFileSuffix, .Check = CheckFormat<anim::AnimationGraphFormat>},
+        JsonFileKind{.Suffix = core::BehaviorFileSuffix, .Check = CheckFormat<ai::BehaviorFormat>},
+        JsonFileKind{.Suffix = core::ParticleEffectFileSuffix, .Check = CheckFormat<particles::ParticleEffectFormat>},
+        JsonFileKind{.Suffix = core::SequenceFileSuffix, .Check = CheckFormat<SequenceFormat>},
+        JsonFileKind{.Suffix = core::SoundCueFileSuffix, .Check = CheckFormat<audio::SoundCueFormat>},
     };
 
     ContentCheck Result;

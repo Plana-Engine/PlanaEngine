@@ -29,41 +29,62 @@ struct WrongFile {
 };
 
 constexpr std::array WrongFiles = {
-    WrongFile{"prefabs/broken.prefab.json", "{", "parse error"},
+    WrongFile{.Path = "prefabs/broken.prefab.json", .Text = "{", .Problem = "parse error"},
     WrongFile{
-        "prefabs/lamp.prefab.json",
-        R"({"schema_version": 5, "entities": [{"name": "Lamp", "components": {"Transform": {"positoin": [0, 0, 0]}}}]})",
-        "positoin"
+        .Path = "prefabs/lamp.prefab.json",
+        .Text =
+            R"({"schema_version": 5, "entities": [{"name": "Lamp", "components": {"Transform": {"positoin": [0, 0, 0]}}}]})",
+        .Problem = "positoin"
     },
     WrongFile{
-        "scenes/yard.scene.json",
-        R"({"schema_version": 5, "entities": [{"name": "Lamp", "components": {"Lihgt": {}}}]})",
-        "Lihgt"
+        .Path = "scenes/yard.scene.json",
+        .Text = R"({"schema_version": 5, "entities": [{"name": "Lamp", "components": {"Lihgt": {}}}]})",
+        .Problem = "Lihgt"
     },
-    WrongFile{"particles/sparks.particle.json", R"({"schema_version": 1, "emitters": 3})", "emitters"},
     WrongFile{
-        "audio/hit.soundcue.json",
-        R"({"schema_version": 1, "sounds": ["engine://audio/hum.wav"], "volme": 1})",
-        "volme"
+        .Path = "particles/sparks.particle.json",
+        .Text = R"({"schema_version": 1, "emitters": 3})",
+        .Problem = "emitters"
     },
-    WrongFile{"behaviors/guard.behavior.json", R"({"schema_version": 1, "initial_state": "a", "states": 3})", "states"},
-    WrongFile{"sequences/intro.sequence.json", R"({"schema_version": 1, "tracks": 3})", "tracks"},
-    WrongFile{"animation/hero.animgraph.json", R"({"staets": {}})", "staets"},
     WrongFile{
-        "ui/hud.ui.json",
-        R"({"schema_version": 5, "screen": "hud", "entities": [{"name": "A", "components": {"Txt": {}}}]})",
-        "Txt"
+        .Path = "audio/hit.soundcue.json",
+        .Text = R"({"schema_version": 1, "sounds": ["engine://audio/hum.wav"], "volme": 1})",
+        .Problem = "volme"
     },
-    WrongFile{"ui/styles.json", R"({"txt": {}})", "txt"},
-    WrongFile{"localization/en.json", R"({"menu.play": 3})", "menu.play"},
     WrongFile{
-        "config/input_bindngs.json",
-        R"({"schema_version": 1, "values": {}})",
-        "game://config/input_bindings.json"
+        .Path = "behaviors/guard.behavior.json",
+        .Text = R"({"schema_version": 1, "initial_state": "a", "states": 3})",
+        .Problem = "states"
     },
-    WrongFile{"config/render.json", R"({"schema_version": 1, "values": {"no_such": 1}})", "no_such"},
-    WrongFile{"playtests/run.playtest.json", R"({"schema_version": 1, "title": "Run", "stpes": []})", "stpes"},
-    WrongFile{"notes.json", "{}", "nothing in the engine reads this file"},
+    WrongFile{
+        .Path = "sequences/intro.sequence.json",
+        .Text = R"({"schema_version": 1, "tracks": 3})",
+        .Problem = "tracks"
+    },
+    WrongFile{.Path = "animation/hero.animgraph.json", .Text = R"({"staets": {}})", .Problem = "staets"},
+    WrongFile{
+        .Path = "ui/hud.ui.json",
+        .Text = R"({"schema_version": 5, "screen": "hud", "entities": [{"name": "A", "components": {"Txt": {}}}]})",
+        .Problem = "Txt"
+    },
+    WrongFile{.Path = "ui/styles.json", .Text = R"({"txt": {}})", .Problem = "txt"},
+    WrongFile{.Path = "localization/en.json", .Text = R"({"menu.play": 3})", .Problem = "menu.play"},
+    WrongFile{
+        .Path = "config/input_bindngs.json",
+        .Text = R"({"schema_version": 1, "values": {}})",
+        .Problem = "game://config/input_bindings.json"
+    },
+    WrongFile{
+        .Path = "config/render.json",
+        .Text = R"({"schema_version": 1, "values": {"no_such": 1}})",
+        .Problem = "no_such"
+    },
+    WrongFile{
+        .Path = "playtests/run.playtest.json",
+        .Text = R"({"schema_version": 1, "title": "Run", "stpes": []})",
+        .Problem = "stpes"
+    },
+    WrongFile{.Path = "notes.json", .Text = "{}", .Problem = "nothing in the engine reads this file"},
 };
 
 }  // namespace
