@@ -74,6 +74,10 @@ TEST_CASE("The last used device follows gamepad and keyboard or mouse use", "[in
     platform::InputFrame RestingStick{};
     RestingStick.RawLeftStick = core::Vec2{0.1f, 0.0f};
     CHECK(platform::ResolveInputDevice(RestingStick, Device) == InputDeviceKind::KeyboardMouse);
+
+    platform::InputFrame Unplugged{};
+    Unplugged.LastGamepadUnplugged = true;
+    CHECK(platform::ResolveInputDevice(Unplugged, InputDeviceKind::Gamepad) == InputDeviceKind::KeyboardMouse);
 }
 
 TEST_CASE("Every engine input prompt image is drawn in content/ui/input_prompts", "[input][input_prompt]") {

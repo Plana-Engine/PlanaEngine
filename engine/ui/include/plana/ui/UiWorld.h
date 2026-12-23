@@ -136,6 +136,8 @@ struct UiInput {
     bool RightPressed = false;
     bool ConfirmPressed = false;
     bool CancelPressed = false;
+    // A gamepad has no pointer to show what it would press, so while one is in use an open menu always has a focus.
+    bool GamepadInUse = false;
     std::string TypedText;
     std::string ComposingText;
     std::vector<UiEditPress> EditPresses;

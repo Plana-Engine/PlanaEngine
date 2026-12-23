@@ -692,6 +692,11 @@ void Navigate(FocusWorld& World, InputTargets& Targets, const UiInput& Input, In
             ScrollIntoView(World, Next);
         }
         Use.NavigationUsed = Use.NavigationUsed || Focused.IsValid();
+    } else if (Input.GamepadInUse && !Focused.IsValid()) {
+        if (const world::EntityId First = FindFirst(World, Targets); First.IsValid()) {
+            Focused = First;
+            Focus.Focused = World.MakeRef(First);
+        }
     }
     if (Input.ConfirmPressed && Focused.IsValid()) {
         Activate(World, Targets, Focused, Focus, Use, true);

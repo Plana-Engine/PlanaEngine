@@ -134,6 +134,11 @@ KEYBOARD_LABELS.update(
         "comma": (",", 52),
         "period": (".", 52),
         "slash": ("/", 48),
+        "numpad_add": ("Num+", 30),
+        "numpad_subtract": ("Num-", 30),
+        "numpad_multiply": ("Num*", 30),
+        "numpad_divide": ("Num/", 30),
+        "numpad_decimal": ("Num.", 30),
     }
 )
 
@@ -239,6 +244,20 @@ def stick(label: str, pressed: bool) -> Image.Image:
     return image
 
 
+def stick_direction(label: str, angle_deg: float) -> Image.Image:
+    image = stick(label, pressed=False)
+    draw = ImageDraw.Draw(image)
+    rad = math.radians(angle_deg)
+    # The arrow head sits on the stick's rim, drawn pointing up and turned around the icon's center.
+    points = [(0.0, -61.0), (17.0, -38.0), (-17.0, -38.0)]
+    rotated = [
+        (px(64 + x * math.cos(rad) - y * math.sin(rad)), px(64 + x * math.sin(rad) + y * math.cos(rad)))
+        for x, y in points
+    ]
+    draw.polygon(rotated, fill=ACCENT)
+    return image
+
+
 def pill(label: str, icon: str | None = None) -> Image.Image:
     image, draw = canvas()
     draw.rounded_rectangle((px(6), px(36), px(122), px(92)), px(28), fill=PAD_BODY, outline=PAD_RING, width=px(5))
@@ -314,7 +333,8 @@ def draw_family(family: str) -> int:
     images["right_stick"] = stick(labels["stick"][1], pressed=True)
     images["left_stick_move"] = stick(labels["stick_move"][0], pressed=False)
     images["right_stick_move"] = stick(labels["stick_move"][1], pressed=False)
-    for direction in ("up", "down", "left", "right"):
+    for direction, angle in (("up", 0), ("right", 90), ("down", 180), ("left", 270)):
+        images[f"left_stick_{direction}"] = stick_direction(labels["stick_move"][0], angle)
         images[f"dpad_{direction}"] = dpad(direction)
     for name, image in images.items():
         save(image, family, name)

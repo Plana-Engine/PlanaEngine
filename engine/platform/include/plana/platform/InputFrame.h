@@ -111,25 +111,37 @@ enum class KeyCode : u8 {
     GamepadRightStick = 93,
     GamepadStart = 94,
     GamepadBack = 95,
-    GamepadDpadUp = 96,
-    GamepadDpadDown = 97,
-    GamepadDpadLeft = 98,
-    GamepadDpadRight = 99,
+    GamepadLeftTrigger = 96,
+    GamepadRightTrigger = 97,
+    // The left stick as four keys, one held at a time, so a push moves a menu by one step.
+    GamepadLeftStickUp = 98,
+    GamepadLeftStickDown = 99,
+    GamepadLeftStickLeft = 100,
+    GamepadLeftStickRight = 101,
+    GamepadDpadUp = 102,
+    GamepadDpadDown = 103,
+    GamepadDpadLeft = 104,
+    GamepadDpadRight = 105,
 
-    Numpad0 = 100,
-    Numpad1 = 101,
-    Numpad2 = 102,
-    Numpad3 = 103,
-    Numpad4 = 104,
-    Numpad5 = 105,
-    Numpad6 = 106,
-    Numpad7 = 107,
-    Numpad8 = 108,
-    Numpad9 = 109,
+    Numpad0 = 106,
+    Numpad1 = 107,
+    Numpad2 = 108,
+    Numpad3 = 109,
+    Numpad4 = 110,
+    Numpad5 = 111,
+    Numpad6 = 112,
+    Numpad7 = 113,
+    Numpad8 = 114,
+    Numpad9 = 115,
+    NumpadAdd = 116,
+    NumpadSubtract = 117,
+    NumpadMultiply = 118,
+    NumpadDivide = 119,
+    NumpadDecimal = 120,
 
-    Pause = 110,
+    Pause = 121,
 
-    Count = 111,
+    Count = 122,
 };
 
 inline constexpr usize KeyBitWordCount = 2;
@@ -152,6 +164,7 @@ struct InputFrame {
     f32 RawLeftTrigger = 0.0f;
     f32 RawRightTrigger = 0.0f;
     bool HasGamepadAnalog = false;
+    bool LastGamepadUnplugged = false;
 
     std::array<u64, KeyBitWordCount> KeysDownMask{};
     std::array<u64, KeyBitWordCount> KeysPressedMask{};

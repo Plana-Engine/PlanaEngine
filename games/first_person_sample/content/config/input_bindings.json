@@ -6,7 +6,7 @@
         "actions": {
           "crouch": ["LeftControl", "KeyC", "GamepadLeftStick"],
           "jump": ["Space", "GamepadSouth"],
-          "primary_action": ["MouseLeft"],
+          "primary_action": ["MouseLeft", "GamepadRightTrigger"],
           "sprint": ["LeftShift", "RightShift", "GamepadRightShoulder"]
         },
         "move": {

@@ -90,7 +90,7 @@ InputDeviceKind ResolveInputDevice(const InputFrame& Frame, InputDeviceKind Prev
         return InputDeviceKind::Gamepad;
     }
     const bool MouseMoved = Frame.LookDelta.x != 0.0f || Frame.LookDelta.y != 0.0f || Frame.ScrollDelta != 0.0f;
-    if (AnyKeyBit(Frame.KeysPressedMask, false) || MouseMoved) {
+    if (AnyKeyBit(Frame.KeysPressedMask, false) || MouseMoved || Frame.LastGamepadUnplugged) {
         return InputDeviceKind::KeyboardMouse;
     }
     return Previous;
