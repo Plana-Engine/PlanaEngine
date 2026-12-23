@@ -13,6 +13,7 @@ inline constexpr f32 ParticleMaxRefractionStrength = 0.2f;
 enum class ParticleStartModule : u8 {
     Lifetime,
     SpawnSphere,
+    SpawnRing,
     ConeVelocity,
     Size,
     Color,
@@ -23,6 +24,7 @@ enum class ParticleUpdateModule : u8 {
     Acceleration,
     Drag,
     Turbulence,
+    Vortex,
     SizeOverLife,
     ColorOverLife,
     DepthCollision,

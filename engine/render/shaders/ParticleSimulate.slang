@@ -45,9 +45,9 @@ float3 RandomConeDirection(inout uint State, float3 Axis, float ConeHalfAngle) {
     float CosTheta = 1.0 - NextRandom01(State) * (1.0 - CosHalfAngle);
     float SinTheta = sqrt(max(0.0, 1.0 - CosTheta * CosTheta));
     float Phi = NextRandom01(State) * 2.0 * Pi;
-    float3 Helper = abs(Axis.y) < 0.99 ? float3(0.0, 1.0, 0.0) : float3(-1.0, 0.0, 0.0);
-    float3 Tangent = normalize(cross(Helper, Axis));
-    float3 Bitangent = cross(Axis, Tangent);
+    float3 Tangent;
+    float3 Bitangent;
+    AcrossAxis(Axis, Tangent, Bitangent);
     return Axis * CosTheta + Tangent * (SinTheta * cos(Phi)) + Bitangent * (SinTheta * sin(Phi));
 }
 
@@ -89,6 +89,33 @@ float3 TurbulencePush(GpuParticleEmitter Emitter, float3 Offset) {
     float3 First = NoiseSlope(P + float3(0.0, -0.9, 0.3) * Push.TimeSec, 1u);
     float3 Second = NoiseSlope(P + float3(0.4, -0.7, 0.0) * Push.TimeSec, 2u);
     return cross(First, Second) * Strength;
+}
+
+float3 VortexPush(GpuParticleEmitter Emitter, float3 ToSource) {
+    float Distance = length(ToSource);
+    if (Distance <= 1e-4) {
+        return float3(0.0, 0.0, 0.0);
+    }
+    float3 Around = cross(ToSource, Emitter.SourceAxisAndSwirl.xyz);
+    float AroundLength = length(Around);
+    return ToSource * (Emitter.SourceAndPull.w / Distance) +
+        Around * (Emitter.SourceAxisAndSwirl.w / max(AroundLength, 1e-4));
+}
+
+void MoveParticle(GpuParticleEmitter Emitter, inout GpuParticleState State) {
+    float DeltaSec = Push.DeltaSec;
+    State.OffsetAndAge.w += DeltaSec;
+    float3 ToSource = Emitter.SourceAndPull.xyz - State.OffsetAndAge.xyz;
+    float3 Acceleration = Emitter.AccelerationAndTurbulence.xyz + TurbulencePush(Emitter, State.OffsetAndAge.xyz) +
+        VortexPush(Emitter, ToSource);
+    float3 Velocity = State.VelocityAndLifetime.xyz + Acceleration * DeltaSec;
+    Velocity *= exp(-max(Emitter.AnchorAndDrag.w, 0.0) * DeltaSec);
+    State.VelocityAndLifetime.xyz = Velocity;
+    State.OffsetAndAge.xyz += Velocity * DeltaSec;
+    State.SizeBlendAndRotation.z += State.SizeBlendAndRotation.w * DeltaSec;
+    if (length(Emitter.SourceAndPull.xyz - State.OffsetAndAge.xyz) < Emitter.SpawnRingAndEndRadius.z) {
+        State.OffsetAndAge.w = State.VelocityAndLifetime.w;
+    }
 }
 
 float EvaluateSizeCurve(GpuParticleEmitter Emitter, float LifeFraction) {
@@ -297,6 +324,16 @@ void SpawnMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         float3 SphereDirection = RandomConeDirection(Random, float3(0.0, 1.0, 0.0), Pi);
         Offset = SphereDirection * (Emitter.SpawnRadiusM * pow(NextRandom01(Random), 1.0 / 3.0));
     }
+    if (Emitter.SpawnRingAndEndRadius.x > 0.0) {
+        float Outer = Emitter.SpawnRingAndEndRadius.x;
+        float Inner = max(Outer - Emitter.SpawnRingAndEndRadius.y, 0.0);
+        float Radius = sqrt(lerp(Inner * Inner, Outer * Outer, NextRandom01(Random)));
+        float Around = NextRandom01(Random) * 2.0 * Pi;
+        float3 Right;
+        float3 Up;
+        AcrossAxis(Spawn.Axis.xyz, Right, Up);
+        Offset += (Right * cos(Around) + Up * sin(Around)) * Radius;
+    }
     float Speed = max(RandomInRange(Random, Emitter.SpeedAndLifetime.xy), 0.0);
     float Lifetime = max(RandomInRange(Random, Emitter.SpeedAndLifetime.zw), 0.01);
     float Size = max(RandomInRange(Random, Emitter.SizeAndEmissive.xy), 0.0);
@@ -306,7 +343,7 @@ void SpawnMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
 
     float3 Origin = Spawn.Offset.xyz;
     float Age = 0.0;
-    if ((Emitter.Flags & ParticleFlagRibbon) != 0u) {
+    if ((Emitter.Flags & ParticleFlagSpawnsAlongPath) != 0u) {
         float Along = float(SpawnIndex + 1u) / float(Spawn.Count);
         Origin = lerp(Spawn.PreviousOffset.xyz, Origin, Along);
         Age = (1.0 - Along) * Push.DeltaSec;
@@ -337,12 +374,8 @@ void UpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         return;
     }
     float DeltaSec = Push.DeltaSec;
-    State.OffsetAndAge.w += DeltaSec;
-    float3 Velocity = State.VelocityAndLifetime.xyz +
-        (Emitter.AccelerationAndTurbulence.xyz + TurbulencePush(Emitter, State.OffsetAndAge.xyz)) * DeltaSec;
-    Velocity *= exp(-max(Emitter.AnchorAndDrag.w, 0.0) * DeltaSec);
-    State.OffsetAndAge.xyz += Velocity * DeltaSec;
-    State.SizeBlendAndRotation.z += State.SizeBlendAndRotation.w * DeltaSec;
+    MoveParticle(Emitter, State);
+    float3 Velocity = State.VelocityAndLifetime.xyz;
     if (Emitter.DepthCollision.w > 0.0 && DeltaSec > 0.0) {
         float Fraction = saturate(State.OffsetAndAge.w / max(Lifetime, 1e-4));
         float Radius = 0.5 * max(State.SizeBlendAndRotation.x * EvaluateSizeCurve(Emitter, Fraction), 0.0);
@@ -383,6 +416,9 @@ void UpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     if ((Flags & ParticleFlagStanding) != 0u) {
         float Speed = length(Velocity);
         Stretch = (Speed > 1e-4 ? Velocity / Speed : float3(0.0, 1.0, 0.0)) * (Size * Emitter.StandingHeightRatio);
+    }
+    if ((Flags & ParticleFlagFacesEffect) != 0u) {
+        Stretch = Emitter.SourceAxisAndSwirl.xyz;
     }
     Particle.StretchAndRotation = float4(Stretch, State.SizeBlendAndRotation.z);
     Particle.Sprite = uint4(Emitter.TextureBindless,
@@ -435,13 +471,8 @@ void MeshUpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     bool Alive = State.OffsetAndAge.w < Lifetime;
     float3 Velocity = State.VelocityAndLifetime.xyz;
     if (Alive) {
-        State.OffsetAndAge.w += DeltaSec;
-        Velocity += (Emitter.AccelerationAndTurbulence.xyz + TurbulencePush(Emitter, State.OffsetAndAge.xyz)) *
-            DeltaSec;
-        Velocity *= exp(-max(Emitter.AnchorAndDrag.w, 0.0) * DeltaSec);
-        State.VelocityAndLifetime.xyz = Velocity;
-        State.OffsetAndAge.xyz += Velocity * DeltaSec;
-        State.SizeBlendAndRotation.z += State.SizeBlendAndRotation.w * DeltaSec;
+        MoveParticle(Emitter, State);
+        Velocity = State.VelocityAndLifetime.xyz;
         StateBuffers[NonUniformResourceIndex(Push.StateBufferBindless)][Slot] = State;
         Alive = State.OffsetAndAge.w < Lifetime;
     }

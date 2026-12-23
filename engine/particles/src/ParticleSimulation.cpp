@@ -37,8 +37,9 @@ void EmitContinuous(ParticleEffectInstance& Instance, f32 FrameDeltaSec) {
     for (usize Index = 0; Index < Instance.Emitters.size(); ++Index) {
         const ParticleEmitterDescription& Emitter = Instance.Emitters[Index];
         ParticleEmitterState& State = Instance.States[Index];
-        const bool Emitting = Instance.Emitting && !Instance.Detached &&
-            (Instance.Playback == core::ParticlePlayback::Continuous || (Instance.AgeSec < Emitter.Spawn.DurationSec));
+        const f32 EmittedSec = Instance.AgeSec - Emitter.Spawn.DelaySec;
+        const bool Emitting = Instance.Emitting && !Instance.Detached && EmittedSec >= 0.0f &&
+            (Instance.Playback == core::ParticlePlayback::Continuous || EmittedSec < Emitter.Spawn.DurationSec);
         if (!Emitting) {
             State.SpawnCarry = 0.0f;
             State.NextBurstInSec = 0.0f;
@@ -58,21 +59,30 @@ void EmitContinuous(ParticleEffectInstance& Instance, f32 FrameDeltaSec) {
     }
 }
 
-void EmitBursts(ParticleEffectInstance& Instance) {
-    for (; Instance.PendingBursts > 0u; --Instance.PendingBursts) {
-        for (usize Index = 0; Index < Instance.Emitters.size(); ++Index) {
-            AddSpawn(Instance.States[Index], Instance.Emitters[Index].Spawn.BurstCount);
-            Instance.States[Index].NextBurstInSec = Instance.Emitters[Index].Spawn.BurstIntervalSec;
+void EmitBursts(ParticleEffectInstance& Instance, f32 FrameDeltaSec) {
+    for (usize Index = 0; Index < Instance.Emitters.size(); ++Index) {
+        const ParticleSpawnSettings& Spawn = Instance.Emitters[Index].Spawn;
+        ParticleEmitterState& State = Instance.States[Index];
+        State.DelayedBurstsSec.insert(State.DelayedBurstsSec.end(), Instance.PendingBursts, Spawn.DelaySec);
+        const auto Due = std::erase_if(State.DelayedBurstsSec, [](f32 RemainingSec) {
+            return RemainingSec <= 0.0f;
+        });
+        if (Due > 0u) {
+            AddSpawn(State, static_cast<u32>(Due) * Spawn.BurstCount);
+            State.NextBurstInSec = Spawn.BurstIntervalSec;
+        }
+        for (f32& RemainingSec : State.DelayedBurstsSec) {
+            RemainingSec -= FrameDeltaSec;
         }
     }
+    Instance.PendingBursts = 0u;
 }
 
 [[nodiscard]] f32 GetOnceEmissionEndSec(const ParticleEffectInstance& Instance) noexcept {
     f32 EndSec = 0.0f;
     for (const ParticleEmitterDescription& Emitter : Instance.Emitters) {
-        if ((Emitter.Spawn.RatePerSec > 0.0f) || (Emitter.Spawn.BurstIntervalSec > 0.0f)) {
-            EndSec = std::max(EndSec, Emitter.Spawn.DurationSec);
-        }
+        const bool KeepsEmitting = Emitter.Spawn.RatePerSec > 0.0f || Emitter.Spawn.BurstIntervalSec > 0.0f;
+        EndSec = std::max(EndSec, Emitter.Spawn.DelaySec + (KeepsEmitting ? Emitter.Spawn.DurationSec : 0.0f));
     }
     return EndSec;
 }
@@ -93,7 +103,7 @@ void AdvanceInstance(ParticleEffectInstance& Instance, f32 FrameDeltaSec) {
         return;
     }
     if (Instance.Source != nullptr) {
-        EmitBursts(Instance);
+        EmitBursts(Instance, FrameDeltaSec);
         EmitContinuous(Instance, FrameDeltaSec);
     }
     Instance.AgeSec += FrameDeltaSec;

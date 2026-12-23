@@ -238,8 +238,8 @@ TEST_CASE("Particles: a wrong effect file names the place of its first problem",
     CHECK(ParseError(Limits) == "cull_distance_m: expected > 0");
     CHECK(
         ParseError(WithStartModule({{"type", "Spin"}})) ==
-        "emitters[0].init[0].type: unknown value 'Spin' (known: Lifetime, SpawnSphere, ConeVelocity, Size, "
-        "Color, Rotation)"
+        "emitters[0].init[0].type: unknown value 'Spin' (known: Lifetime, SpawnSphere, SpawnRing, "
+        "ConeVelocity, Size, Color, Rotation)"
     );
     CHECK(
         ParseError(OneEmitterEffect(
@@ -248,7 +248,7 @@ TEST_CASE("Particles: a wrong effect file names the place of its first problem",
             core::Json::MakeArray({{{"type", "Size"}}})
         )) ==
         "emitters[0].update[0].type: unknown value 'Size' (known: Acceleration, Drag, Turbulence, "
-        "SizeOverLife, ColorOverLife, DepthCollision, Dissolve)"
+        "Vortex, SizeOverLife, ColorOverLife, DepthCollision, Dissolve)"
     );
     CHECK(ParseError(WithStartModule({{"type", "Size"}, {"m", 0.1}, {"color", 1.0}}))
               .starts_with("emitters[0].init[0]: unknown key 'color'"));
@@ -324,6 +324,37 @@ TEST_CASE(
     core::Json Missing = Collision;
     Missing.Erase("friction");
     CHECK(ParseError(WithUpdateModule(Missing)).find(".friction: is required") != std::string::npos);
+}
+
+TEST_CASE("Particles: a ring, a vortex, a delay and a sprite facing the effect read", "[render][particles][world]") {
+    const auto WithRender = [](const core::Json& Render) {
+        core::Json Effect = OneEmitterEffect(
+            {{"burst_count", 4}, {"delay_sec", 0.75}},
+            core::Json::MakeArray({{{"type", "SpawnRing"}, {"radius_m", 1.5}, {"width_m", 0.2}}}),
+            core::Json::MakeArray(
+                {{{"type", "Vortex"}, {"pull_mps2", 9.0}, {"swirl_mps2", 7.0}, {"end_radius_m", 0.05}}}
+            ),
+            Render
+        );
+        Effect["emitters"][0]["moves_with_effect"] = true;
+        return Effect;
+    };
+    const core::Json Flat = {{"type", "Sprite"}, {"facing", "Effect"}};
+    const particles::ParticleEffectDescription Parsed = ParseValid(WithRender(Flat));
+    const particles::ParticleEmitterDescription& Emitter = Parsed.Emitters[0];
+    CHECK(Emitter.MovesWithEffect);
+    CHECK(Emitter.Spawn.DelaySec == Catch::Approx(0.75f));
+    CHECK(Emitter.SpawnRing.RadiusM == Catch::Approx(1.5f));
+    CHECK(Emitter.SpawnRing.WidthM == Catch::Approx(0.2f));
+    CHECK(Emitter.Vortex.PullMps2 == Catch::Approx(9.0f));
+    CHECK(Emitter.Vortex.SwirlMps2 == Catch::Approx(7.0f));
+    CHECK(Emitter.Vortex.EndRadiusM == Catch::Approx(0.05f));
+    CHECK(Emitter.Render.Facing == particles::ParticleFacing::Effect);
+    CHECK(particles::ParticleEmitterDescription{}.Render.Facing == particles::ParticleFacing::Camera);
+
+    core::Json Stretched = Flat;
+    Stretched["velocity_stretch_sec"] = 0.1;
+    CHECK(ParseError(WithRender(Stretched)).starts_with("emitters[0].render.velocity_stretch_sec: does not go with"));
 }
 
 TEST_CASE("Particles: turbulence and a standing sprite read their values", "[render][particles][world]") {
@@ -673,6 +704,44 @@ TEST_CASE("Particles: a Once effect emits continuously for its duration", "[rend
     CHECK(Spawned <= 31u);
     StepFrames(Simulation, SimWorld, 20);  // past 0.5 s + 0.25 s
     CHECK(Instances(SimWorld).EntityInstances.empty());
+}
+
+TEST_CASE("Particles: a delayed emitter starts later and keeps its Once effect playing", "[render][particles][world]") {
+    world::World SimWorld;
+    SimWorld.SetResource(particles::ParticleInstances{});
+    particles::ParticleSimulation Simulation;
+    const core::Json Life = core::Json::MakeArray({{{"type", "Lifetime"}, {"sec", 0.25}}});
+    core::Json Effect = OneEmitterEffect({{"burst_count", 3}}, Life);
+    Effect["emitters"].PushBack(
+        core::Json{
+            {"name", "late_burst"},
+            {"spawn", {{"burst_count", 5}, {"delay_sec", 0.5}}},
+            {"init", Life},
+            {"render", {{"type", "Sprite"}}},
+        }
+    );
+    Effect["emitters"].PushBack(
+        core::Json{
+            {"name", "late_stream"},
+            {"spawn", {{"rate_per_sec", 60.0}, {"duration_sec", 0.25}, {"delay_sec", 0.5}}},
+            {"init", Life},
+            {"render", {{"type", "Sprite"}}},
+        }
+    );
+    LoadEffect(Simulation, Effect);
+    const world::EntityId Once = AddOnceEffectEntity(SimWorld);
+    StepFrames(Simulation, SimWorld, 28);
+    CHECK(SimWorld.IsAlive(Once));
+    CHECK(OnlyInstance(SimWorld).States[0].SpawnedTotal == 3u);
+    CHECK(OnlyInstance(SimWorld).States[1].SpawnedTotal == 0u);
+    CHECK(OnlyInstance(SimWorld).States[2].SpawnedTotal == 0u);
+    StepFrames(Simulation, SimWorld, 6);
+    CHECK(OnlyInstance(SimWorld).States[1].SpawnedTotal == 5u);
+    CHECK(OnlyInstance(SimWorld).States[2].SpawnedTotal >= 2u);
+    StepFrames(Simulation, SimWorld, 18);
+    CHECK_FALSE(SimWorld.IsAlive(Once));
+    CHECK(OnlyInstance(SimWorld).States[2].SpawnedTotal >= 14u);
+    CHECK(OnlyInstance(SimWorld).States[2].SpawnedTotal <= 16u);
 }
 
 TEST_CASE("Particles: one Once effect over max_instances ends the oldest", "[render][particles][world]") {
@@ -1460,6 +1529,73 @@ TEST_CASE("Particles: a standing sprite rises from its position", "[render][part
     CHECK(Centered.Bottom > Middle);
     CHECK(Standing.Bottom <= Middle);
     CHECK(Standing.Bottom - Standing.Top > (Centered.Bottom - Centered.Top) * 3u / 2u);
+    CHECK(TargetRenderer.GetDevice().GetValidationStats().ErrorCount == 0u);
+}
+
+TEST_CASE(
+    "Particles: a ring leaves its middle empty, a vortex gathers it there, and a sprite can face the effect",
+    "[render][particles][gpu]"
+) {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    render::Renderer TargetRenderer;
+    render::RendererConfig Config{};
+    Config.Width = 320;
+    Config.Height = 240;
+    Config.EnableValidation = true;
+    Config.EnableSwapchain = false;
+    Config.EnableReadback = true;
+    if (!TargetRenderer.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping particle ring test");
+    }
+    const auto LitShare = [](const render::ImageRgba8& Image, u32 Left, u32 Right) {
+        u32 Lit = 0;
+        for (u32 Y = 0; Y < Image.Height; ++Y) {
+            for (u32 X = Left; X < Right; ++X) {
+                Lit += Image.Pixels[((static_cast<usize>(Y) * Image.Width) + X) * 4u] > 60u ? 1u : 0u;
+            }
+        }
+        return static_cast<double>(Lit) / static_cast<double>(Image.Height * (Right - Left));
+    };
+
+    // Bursts leave along Up, so the ring lies flat and the camera sees it from the side.
+    render::RenderParticleEmitter Ring = TestSprite(60u);
+    Ring.Axis = core::Axis::Up;
+    Ring.MaxParticles = 48u;
+    Ring.Lit = false;
+    Ring.EmissiveScale = 8.0f;
+    Ring.SizeM = core::Vec2{0.06f, 0.06f};
+    Ring.SpawnRingRadiusM = 0.8f;
+    const LitRows Flat = FindLitRows(RenderBurst(TargetRenderer, Ring, 2u, false));
+    CHECK(Flat.Bottom - Flat.Top < 30u);
+    Ring.Key = 61u;
+    Ring.VortexPullMps2 = 12.0f;
+    Ring.VortexSwirlMps2 = 4.0f;
+    Ring.VortexEndRadiusM = 0.05f;
+    Ring.DragPerSec = 2.0f;
+    const render::ImageRgba8 Start = RenderBurst(TargetRenderer, Ring, 2u, false);
+    Ring.Key = 62u;
+    const render::ImageRgba8 Gathered = RenderBurst(TargetRenderer, Ring, 20u, false);
+    Ring.Key = 63u;
+    const render::ImageRgba8 CaughtUp = RenderBurst(TargetRenderer, Ring, 20u, true);
+    test::SaveTestImage("particles_ring", Start);
+    test::SaveTestImage("particles_vortex", Gathered);
+    CHECK(LitShare(Start, 0u, 100u) > LitShare(Gathered, 0u, 100u) * 2.0);
+    CHECK(test::MeanAbsoluteDifference(Gathered, CaughtUp) < 0.0004);
+
+    render::RenderParticleEmitter Disc = TestSprite(64u);
+    Disc.Axis = core::Axis::Up;
+    Disc.Lit = false;
+    Disc.EmissiveScale = 8.0f;
+    Disc.SizeM = core::Vec2{0.8f, 0.8f};
+    const LitRows Turned = FindLitRows(RenderBurst(TargetRenderer, Disc, 2u, false));
+    Disc.Key = 65u;
+    Disc.FacesEffect = true;
+    Disc.Origin.Y -= 0.4;
+    const render::ImageRgba8 Laid = RenderBurst(TargetRenderer, Disc, 2u, false);
+    test::SaveTestImage("particles_facing_effect", Laid);
+    const LitRows Lying = FindLitRows(Laid);
+    CHECK(Lying.Bottom > Lying.Top);
+    CHECK(Lying.Bottom - Lying.Top < (Turned.Bottom - Turned.Top) / 2u);
     CHECK(TargetRenderer.GetDevice().GetValidationStats().ErrorCount == 0u);
 }
 

@@ -56,6 +56,8 @@ template <typename ValuesType, typename GetValuesType>
                 .Field("MaxParticles", &Emitter::MaxParticles)
                 .Range(1.0, ParticleEmitterMaxParticles)
                 .Describe("Most particles alive at a time; more are not spawned")
+                .Field("MovesWithEffect", &Emitter::MovesWithEffect)
+                .Describe("Living particles are carried along when the effect moves")
         )
     );
 }
@@ -68,6 +70,9 @@ template <typename ValuesType, typename GetValuesType>
         &Emitter::Spawn,
         std::move(
             core::TypeBuilder<ParticleSpawnSettings>()
+                .Field("DelaySec", &ParticleSpawnSettings::DelaySec)
+                .AtLeast(0.0)
+                .Describe("Seconds after the effect starts, or after a burst request, before this emitter spawns")
                 .Field("RatePerSec", &ParticleSpawnSettings::RatePerSec)
                 .AtLeast(0.0)
                 .Describe("Particles spawned each second while the effect emits")
@@ -113,6 +118,24 @@ template <typename ValuesType, typename GetValuesType>
                         .Describe("Particles start anywhere inside this sphere, in meters")
                 ),
                 Emitter{.SpawnSphere = {.RadiusM = 0.2f}}
+            );
+        case ParticleStartModule::SpawnRing:
+            return MakeSection(
+                Kind,
+                Name,
+                AnyRenderer,
+                &Emitter::SpawnRing,
+                std::move(
+                    core::TypeBuilder<ParticleSpawnRing>("Starts particles on a ring around the effect's forward")
+                        .Field("RadiusM", &ParticleSpawnRing::RadiusM)
+                        .Required()
+                        .AtLeast(0.0)
+                        .Describe("Outer radius in meters")
+                        .Field("WidthM", &ParticleSpawnRing::WidthM)
+                        .AtLeast(0.0)
+                        .Describe("How far inward from the radius particles may start; the radius itself fills a disc")
+                ),
+                Emitter{.SpawnRing = {.RadiusM = 0.5f}}
             );
         case ParticleStartModule::ConeVelocity:
             return MakeSection(
@@ -238,6 +261,26 @@ template <typename ValuesType, typename GetValuesType>
                 ),
                 Emitter{.Turbulence = {.StrengthMps2 = 2.0f, .ScaleM = 0.5f}}
             );
+        case ParticleUpdateModule::Vortex:
+            return MakeSection(
+                Kind,
+                Name,
+                AnyRenderer,
+                &Emitter::Vortex,
+                std::move(
+                    core::TypeBuilder<ParticleVortex>("Draws particles to the effect's position, turning around its "
+                                                      "forward; add Drag to keep them from flying past")
+                        .Field("PullMps2", &ParticleVortex::PullMps2)
+                        .Required()
+                        .Describe("How hard the effect's position pulls, in m/s^2; negative pushes away")
+                        .Field("SwirlMps2", &ParticleVortex::SwirlMps2)
+                        .Describe("How hard particles are turned around the effect's forward, in m/s^2")
+                        .Field("EndRadiusM", &ParticleVortex::EndRadiusM)
+                        .AtLeast(0.0)
+                        .Describe("Particles this close to the effect's position end")
+                ),
+                Emitter{.Vortex = {.PullMps2 = 10.0f, .SwirlMps2 = 5.0f}}
+            );
         case ParticleUpdateModule::SizeOverLife:
             return MakeSection(
                 Kind,
@@ -351,6 +394,7 @@ template <typename ValuesType, typename GetValuesType>
                 &Emitter::Render,
                 std::move(
                     DescribeSpriteAndRibbonLook()
+                        .EnumField("Facing", &ParticleRender::Facing)
                         .Field("VelocityStretchSec", &ParticleRender::VelocityStretchSec)
                         .AtLeast(0.0)
                         .Describe("Stretches the sprite along its path by the distance moved in this time")

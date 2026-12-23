@@ -184,6 +184,21 @@ void CheckStanding(Reader& Render) {
     }
 }
 
+void CheckFacing(Reader& Render) {
+    if (!IsText(Render, "facing", core::EnumName(ParticleFacing::Effect))) {
+        return;
+    }
+    for (const std::string_view Key : {"standing", "velocity_stretch_sec"}) {
+        if (Render.Has(Key)) {
+            Render.Fail(
+                Key,
+                R"(does not go with "facing": "Effect", which lays the sprite across the effect's forward)"
+            );
+            return;
+        }
+    }
+}
+
 void ReadRender(Reader& Render, ParticleEmitterDescription& Emitter) {
     if (!Require(Render, "type")) {
         return;
@@ -194,6 +209,7 @@ void ReadRender(Reader& Render, ParticleEmitterDescription& Emitter) {
     }
     CheckDistortion(Render, Emitter.Render.Type);
     CheckStanding(Render);
+    CheckFacing(Render);
     CheckKeysFitRenderer(Render, Emitter.Render.Type);
     if (Render.HasError()) {
         return;

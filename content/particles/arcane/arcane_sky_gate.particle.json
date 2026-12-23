@@ -1,0 +1,239 @@
+{
+  "schema_version": 1,
+  "emitters": [
+    {
+      "name": "vortex",
+      "max_particles": 1,
+      "spawn": {
+        "burst_count": 1
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 14
+        },
+        {
+          "type": "Size",
+          "m": 190
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": 0,
+          "speed_deg_per_sec": 13
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "AlphaBlend",
+        "sort_priority": -3,
+        "emissive_nits": 22,
+        "texture": "engine://particles/textures/arcane_sky_vortex",
+        "facing": "Effect"
+      },
+      "update": [
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [
+                0,
+                1.15
+              ],
+              [
+                1,
+                0.9
+              ]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [
+                  0.4,
+                  0.55,
+                  1,
+                  0
+                ]
+              ],
+              [
+                0.16,
+                [
+                  0.4,
+                  0.55,
+                  1,
+                  0.75
+                ]
+              ],
+              [
+                0.5,
+                [
+                  0.5,
+                  0.5,
+                  1,
+                  0.8
+                ]
+              ],
+              [
+                1,
+                [
+                  0.36,
+                  0.16,
+                  1,
+                  0
+                ]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "sigil",
+      "max_particles": 1,
+      "spawn": {
+        "burst_count": 1,
+        "delay_sec": 0.3
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 8.5
+        },
+        {
+          "type": "Size",
+          "m": 104
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": 0,
+          "speed_deg_per_sec": -7
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "sort_priority": -2,
+        "emissive_nits": 60,
+        "texture": "engine://particles/textures/arcane_grand_ring",
+        "facing": "Effect"
+      },
+      "update": [
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [
+                0,
+                0.8
+              ],
+              [
+                0.12,
+                1
+              ],
+              [
+                1,
+                1.04
+              ]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [
+                  0.13,
+                  0.28,
+                  1,
+                  0
+                ]
+              ],
+              [
+                0.12,
+                [
+                  0.38,
+                  0.72,
+                  1,
+                  0.8
+                ]
+              ],
+              [
+                0.32,
+                [
+                  0.38,
+                  0.72,
+                  1,
+                  1
+                ]
+              ],
+              [
+                0.4,
+                [
+                  0.85,
+                  0.93,
+                  1,
+                  2.2
+                ]
+              ],
+              [
+                0.6,
+                [
+                  0.13,
+                  0.28,
+                  1,
+                  0.8
+                ]
+              ],
+              [
+                1,
+                [
+                  0.36,
+                  0.16,
+                  1,
+                  0
+                ]
+              ]
+            ]
+          }
+        },
+        {
+          "type": "Dissolve",
+          "texture": "engine://particles/textures/noise_perlin",
+          "amount": {
+            "over_life": [
+              [
+                0,
+                1
+              ],
+              [
+                0.2,
+                0
+              ],
+              [
+                0.6,
+                0
+              ],
+              [
+                1,
+                1
+              ]
+            ]
+          },
+          "edge_width": 0.1,
+          "edge_color": [
+            0.38,
+            0.72,
+            1
+          ],
+          "edge_nits": 40
+        }
+      ]
+    }
+  ]
+}

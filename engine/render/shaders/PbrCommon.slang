@@ -345,3 +345,10 @@ public float3 EvaluateAnalyticalSky(float3 Direction, float3 SunDirection, bool 
     float3 Lower = lerp(HorizonColor * 0.65, GroundColor, pow(DownFactor, 0.45));
     return (V.y >= 0.0) ? Upper : lerp(Upper, Lower, smoothstep(0.0, 0.12, DownFactor));
 }
+
+// Two unit directions across a unit axis, for particles laid out around their effect's forward.
+public void AcrossAxis(float3 Axis, out float3 Tangent, out float3 Bitangent) {
+    float3 Helper = abs(Axis.y) < 0.99 ? float3(0.0, 1.0, 0.0) : float3(-1.0, 0.0, 0.0);
+    Tangent = normalize(cross(Helper, Axis));
+    Bitangent = cross(Axis, Tangent);
+}

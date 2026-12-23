@@ -1,0 +1,93 @@
+{
+  "schema_version": 1,
+  "emitters": [
+    {
+      "name": "strand",
+      "max_particles": 150,
+      "spawn": {
+        "rate_per_sec": 120
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 0.6
+        },
+        {
+          "type": "Size",
+          "m": 0.3
+        }
+      ],
+      "render": {
+        "type": "Ribbon",
+        "blend_mode": "Additive",
+        "sort_priority": 2,
+        "emissive_nits": 330,
+        "texture": "engine://particles/textures/arcane_trail"
+      },
+      "update": [
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [
+                0,
+                0.5
+              ],
+              [
+                0.15,
+                1
+              ],
+              [
+                1,
+                0.25
+              ]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [
+                  0.85,
+                  0.93,
+                  1,
+                  1
+                ]
+              ],
+              [
+                0.2,
+                [
+                  0.38,
+                  0.72,
+                  1,
+                  1
+                ]
+              ],
+              [
+                0.55,
+                [
+                  0.36,
+                  0.16,
+                  1,
+                  0.8
+                ]
+              ],
+              [
+                1,
+                [
+                  0.75,
+                  0.25,
+                  1,
+                  0
+                ]
+              ]
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

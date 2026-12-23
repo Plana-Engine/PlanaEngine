@@ -1,6 +1,8 @@
 import PbrCommon;
 
 static const float NearFadeDistanceM = 0.25;
+// Short, because a sprite laid flat is usually just above the surface it covers.
+static const float FlatFadeDistanceM = 0.01;
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuSceneGlobals> SceneGlobalsBuffers[];
@@ -93,7 +95,16 @@ ParticleVertexOutput VertexMain(uint VertexId : SV_VertexID) {
     float3 AxisY;
     float HalfLength = Radius;
     bool Standing = (Particle.Sprite.w & ParticleFlagStanding) != 0u;
-    if (Standing) {
+    bool FacesEffect = (Particle.Sprite.w & ParticleFlagFacesEffect) != 0u;
+    if (FacesEffect) {
+        float3 Tangent;
+        float3 Bitangent;
+        AcrossAxis(Stretch, Tangent, Bitangent);
+        float CosAngle = cos(Particle.StretchAndRotation.w);
+        float SinAngle = sin(Particle.StretchAndRotation.w);
+        AxisX = Tangent * CosAngle + Bitangent * SinAngle;
+        AxisY = Bitangent * CosAngle - Tangent * SinAngle;
+    } else if (Standing) {
         float Height = length(Stretch);
         AxisY = Stretch / max(Height, 1e-6);
         float3 Side = cross(ViewDirection, AxisY);
@@ -120,7 +131,7 @@ ParticleVertexOutput VertexMain(uint VertexId : SV_VertexID) {
     Out.RadianceAndOpacity = float4(Particle.RadianceAndOpacity.rgb, saturate(Particle.RadianceAndOpacity.a));
     Out.DepthFadeAndBlend = float3(
         dot(Position, Push.CameraForward.xyz),
-        max(Standing ? Radius * 0.25 : Radius, 0.05),
+        FacesEffect ? FlatFadeDistanceM : max(Standing ? Radius * 0.25 : Radius, 0.05),
         (Particle.Sprite.w & ParticleFlagAdditive) != 0u ? 1.0 : 0.0);
     Out.Sprite = Particle.Sprite;
     Out.Material = Particle.Material;

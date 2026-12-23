@@ -1,0 +1,673 @@
+{
+  "schema_version": 1,
+  "emitters": [
+    {
+      "name": "halo",
+      "max_particles": 8,
+      "spawn": {
+        "rate_per_sec": 60
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 0.06
+        },
+        {
+          "type": "Size",
+          "m": 3.0
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "sort_priority": 0,
+        "emissive_nits": 60,
+        "texture": "engine://particles/textures/arcane_glow"
+      },
+      "update": [
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [
+                  0.13,
+                  0.28,
+                  1,
+                  0.33
+                ]
+              ],
+              [
+                1,
+                [
+                  0.13,
+                  0.28,
+                  1,
+                  0.33
+                ]
+              ]
+            ]
+          }
+        }
+      ],
+      "moves_with_effect": true
+    },
+    {
+      "name": "core",
+      "max_particles": 8,
+      "spawn": {
+        "rate_per_sec": 60
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 0.05
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [
+              0.85,
+              1.0
+            ]
+          }
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "sort_priority": 3,
+        "emissive_nits": 420,
+        "texture": "engine://particles/textures/arcane_glow"
+      },
+      "update": [
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [
+                  0.85,
+                  0.93,
+                  1,
+                  0.5
+                ]
+              ],
+              [
+                1,
+                [
+                  0.38,
+                  0.72,
+                  1,
+                  0.5
+                ]
+              ]
+            ]
+          }
+        }
+      ],
+      "moves_with_effect": true
+    },
+    {
+      "name": "glint",
+      "max_particles": 8,
+      "spawn": {
+        "rate_per_sec": 34
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [
+              0.05,
+              0.09
+            ]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [
+              0.7,
+              1.3
+            ]
+          }
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "sort_priority": 3,
+        "emissive_nits": 280,
+        "texture": "engine://particles/textures/arcane_glint"
+      },
+      "update": [
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [
+                  0.38,
+                  0.72,
+                  1,
+                  0.9
+                ]
+              ],
+              [
+                1,
+                [
+                  0.13,
+                  0.28,
+                  1,
+                  0.2
+                ]
+              ]
+            ]
+          }
+        }
+      ],
+      "moves_with_effect": true
+    },
+    {
+      "name": "arcs",
+      "max_particles": 16,
+      "spawn": {
+        "rate_per_sec": 30
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [
+              0.05,
+              0.1
+            ]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [
+              0.45,
+              0.95
+            ]
+          }
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [
+              0,
+              360
+            ]
+          },
+          "speed_deg_per_sec": 0
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "sort_priority": 2,
+        "emissive_nits": 320,
+        "texture": "engine://particles/textures/arcane_arcs_4x4",
+        "flipbook": {
+          "columns": 4,
+          "rows": 4,
+          "frames_per_sec": 20,
+          "random_start_frame": true
+        }
+      },
+      "update": [
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [
+                  0.85,
+                  0.93,
+                  1,
+                  1
+                ]
+              ],
+              [
+                1,
+                [
+                  0.36,
+                  0.16,
+                  1,
+                  0.1
+                ]
+              ]
+            ]
+          }
+        }
+      ],
+      "moves_with_effect": true
+    },
+    {
+      "name": "tail",
+      "max_particles": 90,
+      "spawn": {
+        "rate_per_sec": 75
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 0.46
+        },
+        {
+          "type": "Size",
+          "m": 0.6
+        }
+      ],
+      "render": {
+        "type": "Ribbon",
+        "blend_mode": "Additive",
+        "sort_priority": 1,
+        "emissive_nits": 95,
+        "texture": "engine://particles/textures/arcane_trail"
+      },
+      "update": [
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [
+                0,
+                0.55
+              ],
+              [
+                0.2,
+                1
+              ],
+              [
+                1,
+                0.55
+              ]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [
+                  0.85,
+                  0.93,
+                  1,
+                  0.9
+                ]
+              ],
+              [
+                0.15,
+                [
+                  0.38,
+                  0.72,
+                  1,
+                  0.9
+                ]
+              ],
+              [
+                0.5,
+                [
+                  0.13,
+                  0.28,
+                  1,
+                  0.8
+                ]
+              ],
+              [
+                1,
+                [
+                  0.36,
+                  0.16,
+                  1,
+                  0
+                ]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "flames",
+      "max_particles": 160,
+      "spawn": {
+        "rate_per_sec": 120
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [
+              0.35,
+              0.75
+            ]
+          }
+        },
+        {
+          "type": "SpawnSphere",
+          "radius_m": 0.05
+        },
+        {
+          "type": "ConeVelocity",
+          "angle_deg": 180,
+          "speed_mps": {
+            "random": [
+              0.05,
+              0.5
+            ]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [
+              0.26,
+              0.5
+            ]
+          }
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [
+              0,
+              360
+            ]
+          },
+          "speed_deg_per_sec": {
+            "random": [
+              -120,
+              120
+            ]
+          }
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "sort_priority": 0,
+        "emissive_nits": 42,
+        "texture": "engine://particles/textures/arcane_wisp_8x8",
+        "flipbook": {
+          "columns": 8,
+          "rows": 8
+        }
+      },
+      "update": [
+        {
+          "type": "Drag",
+          "per_sec": 2
+        },
+        {
+          "type": "Turbulence",
+          "strength_mps2": 3,
+          "scale_m": 0.5
+        },
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [
+                0,
+                0.6
+              ],
+              [
+                1,
+                1.9
+              ]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [
+                  0.38,
+                  0.72,
+                  1,
+                  0
+                ]
+              ],
+              [
+                0.1,
+                [
+                  0.38,
+                  0.72,
+                  1,
+                  0.75
+                ]
+              ],
+              [
+                0.45,
+                [
+                  0.13,
+                  0.28,
+                  1,
+                  0.55
+                ]
+              ],
+              [
+                1,
+                [
+                  0.36,
+                  0.16,
+                  1,
+                  0
+                ]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "sparks",
+      "max_particles": 500,
+      "spawn": {
+        "rate_per_sec": 260
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [
+              0.35,
+              1.15
+            ]
+          }
+        },
+        {
+          "type": "SpawnSphere",
+          "radius_m": 0.09
+        },
+        {
+          "type": "ConeVelocity",
+          "angle_deg": 180,
+          "speed_mps": {
+            "random": [
+              0.2,
+              1.9
+            ]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [
+              0.004,
+              0.011
+            ]
+          }
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "sort_priority": 2,
+        "emissive_nits": 750,
+        "velocity_stretch_sec": 0.025
+      },
+      "update": [
+        {
+          "type": "Acceleration",
+          "mps2": [
+            0,
+            -1.2,
+            0
+          ]
+        },
+        {
+          "type": "Drag",
+          "per_sec": 1.8
+        },
+        {
+          "type": "Turbulence",
+          "strength_mps2": 6,
+          "scale_m": 0.4
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [
+                  0.85,
+                  0.93,
+                  1,
+                  1
+                ]
+              ],
+              [
+                0.2,
+                [
+                  0.38,
+                  0.72,
+                  1,
+                  1
+                ]
+              ],
+              [
+                0.65,
+                [
+                  0.13,
+                  0.28,
+                  1,
+                  0.8
+                ]
+              ],
+              [
+                1,
+                [
+                  0.36,
+                  0.16,
+                  1,
+                  0
+                ]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "haze",
+      "max_particles": 40,
+      "spawn": {
+        "rate_per_sec": 36
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [
+              0.25,
+              0.4
+            ]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [
+              0.5,
+              0.8
+            ]
+          }
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [
+              0,
+              360
+            ]
+          },
+          "speed_deg_per_sec": {
+            "random": [
+              -60,
+              60
+            ]
+          }
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Distortion",
+        "sort_priority": 0,
+        "texture": "engine://particles/textures/noise_perlin",
+        "refraction_strength": 0.012
+      },
+      "update": [
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [
+                  1,
+                  1,
+                  1,
+                  0.0
+                ]
+              ],
+              [
+                0.2,
+                [
+                  1,
+                  1,
+                  1,
+                  0.6
+                ]
+              ],
+              [
+                1,
+                [
+                  1,
+                  1,
+                  1,
+                  0
+                ]
+              ]
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

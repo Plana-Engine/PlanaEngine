@@ -1,0 +1,1075 @@
+{
+  "schema_version": 1,
+  "emitters": [
+    {
+      "name": "ring",
+      "max_particles": 1,
+      "spawn": {
+        "burst_count": 1
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 7.95
+        },
+        {
+          "type": "Size",
+          "m": 14
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": 0,
+          "speed_deg_per_sec": 5
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "sort_priority": 0,
+        "emissive_nits": 150,
+        "texture": "engine://particles/textures/arcane_grand_ring",
+        "facing": "Effect"
+      },
+      "update": [
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [
+                0,
+                0.55
+              ],
+              [
+                0.05,
+                1.02
+              ],
+              [
+                0.08,
+                1
+              ],
+              [
+                1,
+                1
+              ]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [
+                  0.85,
+                  0.93,
+                  1,
+                  0
+                ]
+              ],
+              [
+                0.03,
+                [
+                  0.85,
+                  0.93,
+                  1,
+                  1
+                ]
+              ],
+              [
+                0.1,
+                [
+                  0.38,
+                  0.72,
+                  1,
+                  0.75
+                ]
+              ],
+              [
+                0.55,
+                [
+                  0.38,
+                  0.72,
+                  1,
+                  0.8
+                ]
+              ],
+              [
+                0.78,
+                [
+                  0.38,
+                  0.72,
+                  1,
+                  1
+                ]
+              ],
+              [
+                0.815,
+                [
+                  0.13,
+                  0.28,
+                  1,
+                  0.25
+                ]
+              ],
+              [
+                0.835,
+                [
+                  0.85,
+                  0.93,
+                  1,
+                  1.6
+                ]
+              ],
+              [
+                1,
+                [
+                  0.36,
+                  0.16,
+                  1,
+                  0
+                ]
+              ]
+            ]
+          }
+        },
+        {
+          "type": "Dissolve",
+          "texture": "engine://particles/textures/noise_perlin",
+          "amount": {
+            "over_life": [
+              [
+                0,
+                1
+              ],
+              [
+                0.16,
+                0
+              ],
+              [
+                0.86,
+                0
+              ],
+              [
+                1,
+                1
+              ]
+            ]
+          },
+          "edge_width": 0.1,
+          "edge_color": [
+            0.38,
+            0.72,
+            1
+          ],
+          "edge_nits": 500
+        }
+      ]
+    },
+    {
+      "name": "inner",
+      "max_particles": 1,
+      "spawn": {
+        "burst_count": 1,
+        "delay_sec": 0.35
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 7.55
+        },
+        {
+          "type": "Size",
+          "m": 8.2
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": 0,
+          "speed_deg_per_sec": -14
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "sort_priority": 0,
+        "emissive_nits": 90,
+        "texture": "engine://particles/textures/arcane_ring_star",
+        "facing": "Effect"
+      },
+      "update": [
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [
+                0,
+                0.3
+              ],
+              [
+                0.07,
+                1.03
+              ],
+              [
+                0.1,
+                1
+              ],
+              [
+                1,
+                1
+              ]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [
+                  0.13,
+                  0.28,
+                  1,
+                  0
+                ]
+              ],
+              [
+                0.05,
+                [
+                  0.38,
+                  0.72,
+                  1,
+                  1
+                ]
+              ],
+              [
+                0.12,
+                [
+                  0.13,
+                  0.28,
+                  1,
+                  0.8
+                ]
+              ],
+              [
+                0.8,
+                [
+                  0.13,
+                  0.28,
+                  1,
+                  1
+                ]
+              ],
+              [
+                0.85,
+                [
+                  0.38,
+                  0.72,
+                  1,
+                  1.4
+                ]
+              ],
+              [
+                1,
+                [
+                  0.36,
+                  0.16,
+                  1,
+                  0
+                ]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "glow",
+      "max_particles": 1,
+      "spawn": {
+        "burst_count": 1
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 6.75
+        },
+        {
+          "type": "Size",
+          "m": 20
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "sort_priority": 0,
+        "emissive_nits": 5,
+        "texture": "engine://particles/textures/arcane_glow",
+        "facing": "Effect"
+      },
+      "update": [
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [
+                  0.13,
+                  0.28,
+                  1,
+                  0
+                ]
+              ],
+              [
+                0.1,
+                [
+                  0.13,
+                  0.28,
+                  1,
+                  0.7
+                ]
+              ],
+              [
+                0.9,
+                [
+                  0.13,
+                  0.28,
+                  1,
+                  1
+                ]
+              ],
+              [
+                1,
+                [
+                  0.36,
+                  0.16,
+                  1,
+                  0
+                ]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "curtain",
+      "max_particles": 260,
+      "spawn": {
+        "rate_per_sec": 110,
+        "duration_sec": 6.1,
+        "delay_sec": 0.25
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [
+              1.0,
+              2.0
+            ]
+          }
+        },
+        {
+          "type": "SpawnRing",
+          "radius_m": 6.7,
+          "width_m": 0.12
+        },
+        {
+          "type": "ConeVelocity",
+          "angle_deg": 0,
+          "speed_mps": {
+            "random": [
+              0.4,
+              1.7
+            ]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [
+              0.05,
+              0.16
+            ]
+          }
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "sort_priority": 0,
+        "emissive_nits": 34,
+        "texture": "engine://particles/textures/soft_circle",
+        "standing": {
+          "height_ratio": 22
+        }
+      },
+      "update": [
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [
+                  0.13,
+                  0.28,
+                  1,
+                  0
+                ]
+              ],
+              [
+                0.25,
+                [
+                  0.38,
+                  0.72,
+                  1,
+                  0.5
+                ]
+              ],
+              [
+                1,
+                [
+                  0.36,
+                  0.16,
+                  1,
+                  0
+                ]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "motes",
+      "max_particles": 700,
+      "spawn": {
+        "rate_per_sec": 190,
+        "duration_sec": 6.3999999999999995
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [
+              1.8,
+              4.0
+            ]
+          }
+        },
+        {
+          "type": "SpawnRing",
+          "radius_m": 4.2,
+          "width_m": 5.5
+        },
+        {
+          "type": "ConeVelocity",
+          "angle_deg": 8,
+          "speed_mps": {
+            "random": [
+              0.5,
+              2.6
+            ]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [
+              0.006,
+              0.017
+            ]
+          }
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "sort_priority": 1,
+        "emissive_nits": 330,
+        "velocity_stretch_sec": 0.03
+      },
+      "update": [
+        {
+          "type": "Drag",
+          "per_sec": 0.5
+        },
+        {
+          "type": "Turbulence",
+          "strength_mps2": 2.2,
+          "scale_m": 1.2
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [
+                  0.38,
+                  0.72,
+                  1,
+                  0
+                ]
+              ],
+              [
+                0.1,
+                [
+                  0.38,
+                  0.72,
+                  1,
+                  1
+                ]
+              ],
+              [
+                0.6,
+                [
+                  0.13,
+                  0.28,
+                  1,
+                  0.9
+                ]
+              ],
+              [
+                1,
+                [
+                  0.36,
+                  0.16,
+                  1,
+                  0
+                ]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "dust_lift",
+      "max_particles": 60,
+      "spawn": {
+        "rate_per_sec": 13,
+        "duration_sec": 5.1,
+        "delay_sec": 0.2
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [
+              2.2,
+              3.6
+            ]
+          }
+        },
+        {
+          "type": "SpawnRing",
+          "radius_m": 6.6,
+          "width_m": 1.4
+        },
+        {
+          "type": "ConeVelocity",
+          "angle_deg": 15,
+          "speed_mps": {
+            "random": [
+              0.3,
+              0.9
+            ]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [
+              1.2,
+              2.6
+            ]
+          }
+        },
+        {
+          "type": "Color",
+          "color": {
+            "random": [
+              [
+                0.2,
+                0.22,
+                0.3,
+                0.1
+              ],
+              [
+                0.3,
+                0.32,
+                0.4,
+                0.2
+              ]
+            ]
+          }
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [
+              0,
+              360
+            ]
+          },
+          "speed_deg_per_sec": {
+            "random": [
+              -14,
+              14
+            ]
+          }
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "AlphaBlend",
+        "sort_priority": 0,
+        "texture": "engine://particles/textures/arcane_smoke_8x8",
+        "lighting": "Lit",
+        "flipbook": {
+          "columns": 8,
+          "rows": 8
+        }
+      },
+      "update": [
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [
+                0,
+                0.6
+              ],
+              [
+                1,
+                1.9
+              ]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [
+                  1,
+                  1,
+                  1,
+                  0
+                ]
+              ],
+              [
+                0.25,
+                [
+                  1,
+                  1,
+                  1,
+                  1
+                ]
+              ],
+              [
+                1,
+                [
+                  1,
+                  1,
+                  1,
+                  0
+                ]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "stones_1",
+      "max_particles": 26,
+      "spawn": {
+        "rate_per_sec": 6,
+        "duration_sec": 4.199999999999999,
+        "delay_sec": 0.7
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [
+              2.2,
+              4.4
+            ]
+          }
+        },
+        {
+          "type": "SpawnRing",
+          "radius_m": 5.4,
+          "width_m": 2.8
+        },
+        {
+          "type": "ConeVelocity",
+          "angle_deg": 5,
+          "speed_mps": {
+            "random": [
+              0.25,
+              0.7
+            ]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [
+              0.05,
+              0.19
+            ]
+          }
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [
+              0,
+              360
+            ]
+          },
+          "speed_deg_per_sec": {
+            "random": [
+              -60,
+              60
+            ]
+          }
+        }
+      ],
+      "render": {
+        "type": "Mesh",
+        "mesh": "game://models/rock_moss_set_01/rock_moss_set_01/mesh_1"
+      },
+      "update": [
+        {
+          "type": "Acceleration",
+          "mps2": [
+            0,
+            0.42,
+            0
+          ]
+        },
+        {
+          "type": "Turbulence",
+          "strength_mps2": 0.35,
+          "scale_m": 1.5
+        },
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [
+                0,
+                0
+              ],
+              [
+                0.08,
+                1
+              ],
+              [
+                0.9,
+                1
+              ],
+              [
+                1,
+                0
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "stones_3",
+      "max_particles": 26,
+      "spawn": {
+        "rate_per_sec": 6,
+        "duration_sec": 4.199999999999999,
+        "delay_sec": 0.7
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [
+              2.2,
+              4.4
+            ]
+          }
+        },
+        {
+          "type": "SpawnRing",
+          "radius_m": 5.4,
+          "width_m": 2.8
+        },
+        {
+          "type": "ConeVelocity",
+          "angle_deg": 5,
+          "speed_mps": {
+            "random": [
+              0.25,
+              0.7
+            ]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [
+              0.05,
+              0.19
+            ]
+          }
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [
+              0,
+              360
+            ]
+          },
+          "speed_deg_per_sec": {
+            "random": [
+              -60,
+              60
+            ]
+          }
+        }
+      ],
+      "render": {
+        "type": "Mesh",
+        "mesh": "game://models/rock_moss_set_01/rock_moss_set_01/mesh_3"
+      },
+      "update": [
+        {
+          "type": "Acceleration",
+          "mps2": [
+            0,
+            0.42,
+            0
+          ]
+        },
+        {
+          "type": "Turbulence",
+          "strength_mps2": 0.35,
+          "scale_m": 1.5
+        },
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [
+                0,
+                0
+              ],
+              [
+                0.08,
+                1
+              ],
+              [
+                0.9,
+                1
+              ],
+              [
+                1,
+                0
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "stones_4",
+      "max_particles": 26,
+      "spawn": {
+        "rate_per_sec": 6,
+        "duration_sec": 4.199999999999999,
+        "delay_sec": 0.7
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [
+              2.2,
+              4.4
+            ]
+          }
+        },
+        {
+          "type": "SpawnRing",
+          "radius_m": 5.4,
+          "width_m": 2.8
+        },
+        {
+          "type": "ConeVelocity",
+          "angle_deg": 5,
+          "speed_mps": {
+            "random": [
+              0.25,
+              0.7
+            ]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [
+              0.05,
+              0.19
+            ]
+          }
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [
+              0,
+              360
+            ]
+          },
+          "speed_deg_per_sec": {
+            "random": [
+              -60,
+              60
+            ]
+          }
+        }
+      ],
+      "render": {
+        "type": "Mesh",
+        "mesh": "game://models/rock_moss_set_01/rock_moss_set_01/mesh_4"
+      },
+      "update": [
+        {
+          "type": "Acceleration",
+          "mps2": [
+            0,
+            0.42,
+            0
+          ]
+        },
+        {
+          "type": "Turbulence",
+          "strength_mps2": 0.35,
+          "scale_m": 1.5
+        },
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [
+                0,
+                0
+              ],
+              [
+                0.08,
+                1
+              ],
+              [
+                0.9,
+                1
+              ],
+              [
+                1,
+                0
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "release_wave",
+      "max_particles": 1,
+      "spawn": {
+        "burst_count": 1,
+        "delay_sec": 6.6
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 0.9
+        },
+        {
+          "type": "Size",
+          "m": 34
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "sort_priority": 1,
+        "emissive_nits": 46,
+        "texture": "engine://particles/textures/arcane_shockwave",
+        "facing": "Effect"
+      },
+      "update": [
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [
+                0,
+                0.12
+              ],
+              [
+                0.35,
+                0.72
+              ],
+              [
+                1,
+                1
+              ]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [
+                  0.85,
+                  0.93,
+                  1,
+                  1
+                ]
+              ],
+              [
+                0.3,
+                [
+                  0.38,
+                  0.72,
+                  1,
+                  0.8
+                ]
+              ],
+              [
+                1,
+                [
+                  0.36,
+                  0.16,
+                  1,
+                  0
+                ]
+              ]
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

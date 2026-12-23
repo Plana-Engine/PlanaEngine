@@ -12,6 +12,11 @@ constexpr u32 ParticleSortBlock = 1024u;
 constexpr u32 ParticleSimulateGroupSize = 64u;
 constexpr u32 ParticleSortStepGroupSize = 256u;
 
+[[nodiscard]] core::Vec3 NormalizedAxis(const core::Vec3& Axis) {
+    const f32 LengthSquared = glm::dot(Axis, Axis);
+    return LengthSquared > 1e-8f ? Axis / std::sqrt(LengthSquared) : core::Axis::Forward;
+}
+
 [[nodiscard]] GpuParticleEmitter MakeGpuParticleEmitter(
     const RenderParticleEmitter& Emitter,
     const core::WorldPosition64& Anchor,
@@ -20,6 +25,10 @@ constexpr u32 ParticleSortStepGroupSize = 256u;
 ) {
     GpuParticleEmitter Gpu{};
     Gpu.AnchorAndDrag = core::Vec4{Anchor.ToCameraRelative(CameraOrigin), std::max(Emitter.DragPerSec, 0.0f)};
+    Gpu.SourceAndPull = core::Vec4{Emitter.Origin.ToCameraRelative(Anchor), Emitter.VortexPullMps2};
+    Gpu.SourceAxisAndSwirl = core::Vec4{NormalizedAxis(Emitter.Axis), Emitter.VortexSwirlMps2};
+    Gpu.SpawnRingAndEndRadius =
+        core::Vec4{Emitter.SpawnRingRadiusM, Emitter.SpawnRingWidthM, std::max(Emitter.VortexEndRadiusM, 0.0f), 0.0f};
     Gpu.SpawnRadiusM = std::max(Emitter.SpawnSphereRadiusM, 0.0f);
     Gpu.ConeHalfAngleRadians = Emitter.ConeHalfAngleRadians;
     Gpu.SpeedAndLifetime =
@@ -43,7 +52,9 @@ constexpr u32 ParticleSortStepGroupSize = 256u;
     Gpu.Flags = (Emitter.Lit ? ParticleFlagLit : 0u) | (Emitter.Additive ? ParticleFlagAdditive : 0u) |
         (Emitter.Ribbon ? ParticleFlagRibbon : 0u) | (Emitter.MeshPath.empty() ? 0u : ParticleFlagMesh) |
         (Emitter.RefractionStrength > 0.0f ? ParticleFlagRefraction : 0u) |
-        (Emitter.StandingHeightRatio > 0.0f ? ParticleFlagStanding : 0u);
+        (Emitter.StandingHeightRatio > 0.0f ? ParticleFlagStanding : 0u) |
+        (Emitter.FacesEffect ? ParticleFlagFacesEffect : 0u) |
+        (Emitter.Ribbon || Emitter.SpawnsContinuously ? ParticleFlagSpawnsAlongPath : 0u);
     for (u32 Key = 0; Key < SizeKeyCount; ++Key) {
         const u32 Lane = (Key % 2u) * 2u;
         Gpu.SizeKeys[Key / 2u][static_cast<i32>(Lane)] = Emitter.SizeKeys[Key].x;
@@ -240,6 +251,10 @@ void Renderer::ImplState::BuildParticleEmitters(const CameraData& Camera, u32 Ri
         const RenderParticleEmitter& Emitter = ActiveScene.ParticleEmitters[Index];
         ParticleSlotRange& Range = State.Ranges.at(Emitter.Key);
         Range.EmitterIndex = static_cast<u32>(Index);
+        if (Emitter.MovesWithEffect) {
+            Range.LastSpawnOrigin = Emitter.Origin;
+            Range.Anchor = Emitter.Origin;
+        }
         GpuParticleEmitter Gpu = MakeGpuParticleEmitter(
             Emitter,
             Range.Anchor,
@@ -298,15 +313,12 @@ void Renderer::ImplState::BuildParticleSteps(bool Simulate) {
             }
             ParticleSlotRange& Range = Found->second;
             const u32 Count = std::min(Spawn.Count, Range.Capacity);
-            const f32 AxisLengthSquared = glm::dot(Spawn.Axis, Spawn.Axis);
-            const core::Vec3 Axis =
-                (AxisLengthSquared > 1e-8f) ? Spawn.Axis / std::sqrt(AxisLengthSquared) : core::Axis::Forward;
             const core::WorldPosition64 PreviousOrigin = Range.HasSpawned ? Range.LastSpawnOrigin : Spawn.Origin;
             State.CpuSpawns.push_back(
                 GpuParticleSpawn{
                     .Offset = core::Vec4{Spawn.Origin.ToCameraRelative(Range.Anchor), 0.0f},
                     .PreviousOffset = core::Vec4{PreviousOrigin.ToCameraRelative(Range.Anchor), 0.0f},
-                    .Axis = core::Vec4{Axis, 0.0f},
+                    .Axis = core::Vec4{NormalizedAxis(Spawn.Axis), 0.0f},
                     .EmitterIndex = Range.EmitterIndex,
                     .FirstParticle = Range.NextParticle,
                     .Count = Count,
