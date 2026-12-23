@@ -493,8 +493,8 @@ template <typename ValuesType, typename GetValuesType>
     return MakeSection(
         ParticleSectionKind::RenderOption,
         "standing",
-        "Stands the sprite on its particle like a flame: its foot stays there, it points where the particle "
-        "moves (up at rest) and turns to the camera around that direction only",
+        "Stands the sprite on its particle like a flame: its foot stays there, it points where the particle moves (up "
+        "at rest) and turns to the camera around that direction only",
         {ParticleRendererType::Sprite},
         [](Emitter& Owner) -> ParticleStanding& {
             return Owner.Render.Standing;

@@ -254,11 +254,11 @@ TEST_CASE("Local lights: LightFlicker moves what is drawn, not the light's value
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     const f32 Steady = DrawnFire().Intensity;
 
-    constexpr f32 Amount = 0.4f;
+    constexpr f32 SwingRatio = 0.4f;
     constexpr f32 SwayM = 0.05f;
     SimWorld.AddOrReplace<world::LightFlickerComponent>(
         Fire,
-        world::LightFlickerComponent{.Amount = Amount, .SpeedHz = 5.0f, .SwayM = SwayM}
+        world::LightFlickerComponent{.SwingRatio = SwingRatio, .SpeedHz = 5.0f, .SwayM = SwayM}
     );
     f32 Dimmest = Steady;
     f32 Brightest = Steady;
@@ -271,9 +271,9 @@ TEST_CASE("Local lights: LightFlicker moves what is drawn, not the light's value
         Farthest = std::max(Farthest, glm::length(Light.WorldPosition.ToDVec3()));
     }
     CHECK(Dimmest < Steady * 0.95f);
-    CHECK(Dimmest >= Steady * (1.0f - Amount) * 0.999f);
+    CHECK(Dimmest >= Steady * (1.0f - SwingRatio) * 0.999f);
     CHECK(Brightest > Steady * 1.05f);
-    CHECK(Brightest <= Steady * (1.0f + Amount) * 1.001f);
+    CHECK(Brightest <= Steady * (1.0f + SwingRatio) * 1.001f);
     CHECK(Farthest > 0.001);
     CHECK(Farthest <= static_cast<f64>(SwayM) * 1.8);
     CHECK(SimWorld.Get<world::PointLightComponent>(Fire).IntensityLm == 500.0f);

@@ -1,6 +1,7 @@
 #include "plana/runtime/Runtime.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <limits>
 #include <memory>
@@ -365,7 +366,11 @@ render::RenderScene Runtime::BuildWorldRenderScene(const render_extract::RenderE
     return Extracted && Captured.has_value() ? *std::move(Captured) : render::RenderScene{};
 }
 
-bool Runtime::RenderAndCaptureOffscreen(render::ImageRgba8& OutImage, bool WaitForAssets) {
+bool Runtime::RenderAndCaptureOffscreen(
+    render::ImageRgba8& OutImage,
+    bool WaitForAssets,
+    render::CaptureSource Source
+) {
     if (!IsGraphicsActive() || !RunAnimationWithoutTick(WaitForAssets)) {
         return false;
     }
@@ -375,7 +380,7 @@ bool Runtime::RenderAndCaptureOffscreen(render::ImageRgba8& OutImage, bool WaitF
     }
     Self->RendererLayer->SetRenderScene(std::move(Scene));
     RunCaptureHooksAndUi();
-    return Self->RendererLayer->RenderFrame(true) && Self->RendererLayer->CaptureOffscreenImage(OutImage);
+    return Self->RendererLayer->RenderFrame(true, Source) && Self->RendererLayer->CaptureOffscreenImage(OutImage);
 }
 
 void Runtime::RunCaptureHooksAndUi() {
@@ -458,6 +463,7 @@ void Runtime::StartFrameRecording(
     StopFrameRecording();
     FrameRecordingState& Recording = Self->FrameRecording.emplace();
     Recording.FrameSec = FrameSec;
+    Recording.NextFrame = std::chrono::steady_clock::now();
     Recording.OnImage = std::move(OnImage);
     if (View.has_value()) {
         render_extract::ViewerCameraState& Viewer = Self->ViewerCamera;
