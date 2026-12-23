@@ -238,7 +238,7 @@ struct GpuSceneGlobals {
     // How much of the glow of a mesh shows when a light already shines from that mesh.
     f32 LightSourceShare = 1.0f;
     u32 NoiseFrame = 0;
-    u32 Reserved0 = 0;
+    u32 LightVisibilityBindless = InvalidBindlessIndex;
     u32 HasRayScene = 0;
     f32 SunHalfAngleTangent = 0.004625f;
 

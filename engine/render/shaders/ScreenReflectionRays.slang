@@ -82,3 +82,119 @@ ReflectionOutput TraceWithRaysMain(FullscreenOutput Input) {
     Out.Color.a = Ray.RoughnessFade;
     return Out;
 }
+
+float BlockerDistance(GpuSceneGlobals Globals, float3 Origin, float3 Direction, float Distance, uint Mask) {
+    RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> Query;
+    RayDesc Ray;
+    Ray.Origin = Origin;
+    Ray.Direction = Direction;
+    Ray.TMin = 0.0;
+    Ray.TMax = Distance;
+    TraceScene(Globals, Ray, Mask, Query);
+    return Query.CommittedStatus() == COMMITTED_TRIANGLE_HIT ? max(Query.CommittedRayT(), 1e-6) : 0.0;
+}
+
+float3 FaceNormal(float2 Uv, float3 P) {
+    const float2 Px = float2(Push.OutputInverseResolution.x, 0.0);
+    const float2 Py = float2(0.0, Push.OutputInverseResolution.y);
+    const float3 Left = ViewPositionFromUv(Uv - Px, ViewDepthFromDevice(SampleDeviceDepth(Uv - Px)));
+    const float3 Right = ViewPositionFromUv(Uv + Px, ViewDepthFromDevice(SampleDeviceDepth(Uv + Px)));
+    const float3 Up = ViewPositionFromUv(Uv - Py, ViewDepthFromDevice(SampleDeviceDepth(Uv - Py)));
+    const float3 Down = ViewPositionFromUv(Uv + Py, ViewDepthFromDevice(SampleDeviceDepth(Uv + Py)));
+    const float3 Dx = abs(Right.z - P.z) < abs(P.z - Left.z) ? Right - P : P - Left;
+    const float3 Dy = abs(Down.z - P.z) < abs(P.z - Up.z) ? Down - P : P - Up;
+    const float3 N = cross(Dy, Dx);
+    const float LengthSquared = dot(N, N);
+    const float3 Unit = LengthSquared < 1e-20 ? TowardEye(P) : N * rsqrt(LengthSquared);
+    return dot(Unit, P) > 0.0 ? -Unit : Unit;
+}
+
+// Two numbers from 0 to 1 for every pixel. The four pixels of a quad and the frames after each other spread evenly.
+float2 QuadNoise(uint2 Pixel, float Salt) {
+    const float2 Quad = float2(Pixel >> 1u) + Salt;
+    const float InQuad = float((Pixel.x & 1u) + 2u * (Pixel.y & 1u));
+    const float2 Noise = float2(frac(52.9829189 * frac(dot(Quad, float2(0.06711056, 0.00583715)))),
+                                frac(52.9829189 * frac(dot(Quad + float2(47.0, 17.0), float2(0.06711056, 0.00583715)))));
+    return frac(Noise + float(Push.NoiseFrame) * float2(0.75487767, 0.56984029) + InQuad * float2(0.25, 0.38196601));
+}
+
+float ShareInQuad(float Open, float PenumbraM, float QuadM) {
+    const float OpenAll = 0.25 * (Open + QuadReadAcrossX(Open) + QuadReadAcrossY(Open) + QuadReadAcrossDiagonal(Open));
+    const float Widest = max(max(PenumbraM, QuadReadAcrossX(PenumbraM)),
+                             max(QuadReadAcrossY(PenumbraM), QuadReadAcrossDiagonal(PenumbraM)));
+    return lerp(Open, OpenAll, saturate(Widest / max(QuadM, 1e-6) - 1.0));
+}
+
+[shader("fragment")]
+float4 LightVisibilityMain(FullscreenOutput Input) : SV_Target0 {
+    static const bool TRACESUN = true;
+    static const bool TRACEPANELS = true;
+    const GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBindless)][0];
+    const uint2 Pixel = uint2(Input.Position.xy);
+    const float2 Uv = (float2(Pixel) + 0.5) * Push.OutputInverseResolution;
+    const float DeviceDepth = SampleDeviceDepth(Uv);
+    float SunOpen = 1.0;
+    float SunPenumbraM = 0.0;
+    float PanelsOpen = 1.0;
+    float PanelPenumbraM = 0.0;
+    const float3 ViewP = ViewPositionFromUv(Uv, ViewDepthFromDevice(DeviceDepth));
+    if (DeviceDepth < 1.0) {
+        const float3 N = normalize(CameraRelativeFromViewPosition(Globals, FaceNormal(Uv, ViewP)));
+        const float3 P = CameraRelativeFromViewPosition(Globals, ViewP);
+        const float3 Origin = P + N * 0.005;
+        const float3 L = normalize(Globals.SunDirectionAndIntensity.xyz);
+        if (TRACESUN && Globals.SunDirectionAndIntensity.w > 0.0 && Globals.CascadeCount > 0u) {
+            const float2 Point = QuadNoise(Pixel, 0.0);
+            const float3 Side = normalize(cross(L, abs(L.y) < 0.99 ? float3(0, 1, 0) : float3(1, 0, 0)));
+            const float R = sqrt(Point.x) * Globals.SunHalfAngleTangent;
+            const float T = Point.y * 6.2831853;
+            const float3 Way = normalize(L + (Side * cos(T) + cross(L, Side) * sin(T)) * R);
+            const float Hit = dot(N, L) > 0.0 ? BlockerDistance(Globals, Origin, Way, 200.0, SceneRayMask) : 1e-6;
+            SunOpen = Hit > 0.0 ? 0.0 : 1.0;
+            SunPenumbraM = Hit * 2.0 * Globals.SunHalfAngleTangent;
+        }
+        if (TRACEPANELS && Globals.FirstRectLight < Globals.LocalLightCount) {
+            // One panel stands for all: it is picked by the share of the light it would bring without shadows.
+            const float2 Pick = QuadNoise(Pixel, 131.0);
+            const float2 Point = QuadNoise(Pixel, 57.0) * 2.0 - 1.0;
+            float Sum = 0.0;
+            float Rest = Pick.x;
+            uint Picked = InvalidBindlessIndex;
+            for (uint Index = Globals.FirstRectLight; Index < Globals.LocalLightCount; ++Index) {
+                const GpuLocalLight Light = LoadLocalLight(Globals, Index);
+                const float Window = EvaluateRangeWindow(Light, P);
+                if (Window <= 0.0 || !IsRectLit(Light, P) || !IsRectAboveHorizon(Light, P, N)) {
+                    continue;
+                }
+                const float3 Way = Light.PositionAndRange.xyz - P;
+                const float Area = 4.0 * Light.RectSizeAndSource.x * Light.RectSizeAndSource.y;
+                const float SquaredM = max(dot(Way, Way), Area);
+                const float Weight = Window * dot(Light.RadianceAndType.rgb, float3(0.2126, 0.7152, 0.0722)) * Area *
+                                     (abs(dot(Way, Light.DirectionAndCosOuter.xyz)) + 0.05) * (saturate(dot(Way, N) / sqrt(SquaredM)) + 0.05) / SquaredM;
+                Sum += Weight;
+                const float Share = Weight / max(Sum, 1e-20);
+                if (Rest < Share) {
+                    Picked = Index;
+                    Rest /= Share;
+                } else {
+                    Rest = (Rest - Share) / max(1.0 - Share, 1e-6);
+                }
+            }
+            if (Picked != InvalidBindlessIndex) {
+                const GpuLocalLight Light = LoadLocalLight(Globals, Picked);
+                const float2 Size = Light.RectSizeAndSource.xy;
+                const float3 Right = Light.CookieRightAndTexture.xyz;
+                const float3 Up = cross(Right, Light.DirectionAndCosOuter.xyz);
+                const uint Mask = HasSourceMesh(Light) ? SceneRayMask & ~RayMaskLightSource : SceneRayMask;
+                const float3 Way = Light.PositionAndRange.xyz + Right * (Point.x * Size.x) + Up * (Point.y * Size.y) - Origin;
+                const float Distance = length(Way);
+                const bool CastsShadows = SelectLocalShadowTile(Light, P, Globals.LocalShadowCount) != 0xFFFFFFFFu;
+                const float Hit = CastsShadows ? BlockerDistance(Globals, Origin, Way / Distance, Distance - 0.01, Mask) : 0.0;
+                PanelsOpen = Hit > 0.0 ? 0.0 : 1.0;
+                PanelPenumbraM = 2.0 * max(Size.x, Size.y) * Hit / max(Distance - Hit, 0.01);
+            }
+        }
+    }
+    const float QuadM = 4.0 * Push.HalfSlopeY * ViewP.z * Push.OutputInverseResolution.y;
+    return float4(ShareInQuad(SunOpen, SunPenumbraM, QuadM), ShareInQuad(PanelsOpen, PanelPenumbraM, QuadM), 0.0, 1.0);
+}

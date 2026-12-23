@@ -117,6 +117,27 @@ void Renderer::ImplState::AddScreenReflectionPasses(FrameState& F) {
     Shared.ScreenEdgeFade = std::max(Advanced.ScreenReflectionEdgeFadeFraction, 0.001f);
     Shared.ThicknessPerM = Advanced.ScreenReflectionThicknessPerM;
 
+    if (RayScene.Active) {
+        ScreenReflectionPushConstants Visibility = Shared;
+        Visibility.OutputInverseResolution = Shared.DepthInverseResolution;
+        Graph.AddPass(
+            "LightVisibilityPass",
+            [&](RenderGraph::PassBuilder& Builder) {
+                Visibility.DepthBindless = Builder.ReadTexture(*F.PrepassDepth);
+                ReadRayHitGeometry(F, Builder);
+                Builder.WriteOverColor(Targets.LightVisibility);
+                return Visibility;
+            },
+            [this, W = F.ViewW, H = F.ViewH](rhi::CommandList& PassCommand, const ScreenReflectionPushConstants& Push) {
+                PassCommand.SetFullscreenViewport(W, H);
+                PassCommand.BindGraphicsPipeline(Pipelines.LightVisibilityPipeline);
+                PassCommand.PushConstants(Pipelines.LightVisibilityPipeline, &Push, sizeof(Push), 0);
+                PassCommand.Draw(3, 1, 0, 0);
+                ++LastStats.DrawCalls;
+            }
+        );
+    }
+
     const rhi::GraphicsPipelineHandle TracePipeline =
         RayScene.Active ? Pipelines.ScreenReflectionTraceWithRaysPipeline : Pipelines.ScreenReflectionTracePipeline;
     Graph.AddPass(

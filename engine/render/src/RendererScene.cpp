@@ -986,6 +986,8 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
         return false;
     }
     Globals.HasRayScene = RayScene.Active ? 1u : 0u;
+    Globals.LightVisibilityBindless =
+        RayScene.Active && F.RunScreenReflections ? Targets.LightVisibility.GetIndexForGpuTable() : rhi::Device::InvalidBindlessIndex;
     PrepareOcclusionCulling(F);
 
     if (void* MappedGlobals = RhiDevice.MapBuffer(FrameBuffers.GlobalsBuffers[RingSlot]); MappedGlobals != nullptr) {
