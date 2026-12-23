@@ -341,9 +341,7 @@ core::Result<void> AgentIpcServer::Start(const AgentIpcServerConfig& Config) {
             ProcessPendingRequests();
         });
     }
-    Impl->AcceptThread = std::thread([State = Impl.get(), Listener = Impl->ListenSocket] {
-        State->AcceptConnections(Listener);
-    });
+    Impl->AcceptThread = std::thread(&ImplState::AcceptConnections, Impl.get(), Impl->ListenSocket);
     PLANA_LOG_INFO(
         "Listening on 127.0.0.1:{} (instance='{}')",
         Impl->BoundPort,

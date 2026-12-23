@@ -302,7 +302,13 @@ std::optional<PrefabInstanceInfo> FindPrefabInstanceOf(const World& Source, Enti
     if (!Source.IsAlive(Root)) {
         return std::nullopt;
     }
-    if (Root != Entity && !std::ranges::contains(ListPrefabInstanceMembers(Source, Root), Source.GetUuid(Entity))) {
+    const bool IsMember = std::ranges::any_of(
+        ListPrefabInstanceMembers(Source, Root),
+        [EntityUuid = Source.GetUuid(Entity)](const core::Uuid& Member) {
+            return Member == EntityUuid;
+        }
+    );
+    if (Root != Entity && !IsMember) {
         return std::nullopt;
     }
     PrefabInstanceInfo Info{.Root = Root, .Prefab = Source.Get<PrefabComponent>(Root).Path};
