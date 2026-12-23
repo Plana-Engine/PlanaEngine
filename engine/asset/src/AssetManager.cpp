@@ -899,7 +899,7 @@ struct AssetManager::ImplState {
         if (Found == UnresolvedAvatarsByKey.end()) {
             return nullptr;
         }
-        const HumanoidAvatarPtr Unresolved = Found->second;
+        HumanoidAvatarPtr Unresolved = Found->second;
         if (Skeleton == nullptr && !Unresolved->SkeletonLogicalPath.empty()) {
             Skeleton = FindReadySkeletonUnlocked(Unresolved->SkeletonLogicalPath);
         }
