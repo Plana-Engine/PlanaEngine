@@ -557,7 +557,6 @@ void ApplyStartedRagdolls(JoltSimulationState& Sim, PhysicsSourceWorld TargetWor
 }
 
 void RefreshPhysicsLayers(PhysicsWorld::ImplState& State, PhysicsSourceWorld TargetWorld) {
-    JoltSimulationState& Sim = *State.Sim;
     const u64 IncomingLayersRevision = TargetWorld.GetTuningRevision<PhysicsLayersTuningParams>();
     if (State.LayersRevision != IncomingLayersRevision) {
         State.LayerTuning = TargetWorld.GetResource<PhysicsLayersTuningParams>();
