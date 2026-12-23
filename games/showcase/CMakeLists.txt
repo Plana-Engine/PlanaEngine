@@ -3,15 +3,15 @@ add_library(plana_showcase_lib STATIC
     src/LevelMenu.cpp
     src/ui_showcase/Bag.cpp
     src/ui_showcase/Departures.cpp
-    src/ui_showcase/Dialogue.cpp
     src/ui_showcase/Numbers.cpp
     src/ui_showcase/Report.cpp
+    src/ui_showcase/Roster.cpp
+    src/ui_showcase/RosterStage.cpp
     src/ui_showcase/Scan.cpp
     src/ui_showcase/SettingsForm.cpp
-    src/ui_showcase/Shop.cpp
     src/ui_showcase/UiPages.cpp
     src/ui_showcase/Storage.cpp
-    src/ui_showcase/Upgrade.cpp
+    src/ui_showcase/Workbench.cpp
 )
 add_library(plana::games::showcase ALIAS plana_showcase_lib)
 

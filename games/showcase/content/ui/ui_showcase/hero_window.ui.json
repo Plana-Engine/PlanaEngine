@@ -1,0 +1,1762 @@
+{
+  "schema_version": 5,
+  "cancel_action": "ui_showcase.open_menu",
+  "input_mode": "menu",
+  "screen": "hero_window",
+  "entities": [
+    {
+      "name": "hero_window",
+      "components": {
+        "Node": {
+          "height": "100%",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
+        }
+      }
+    },
+    {
+      "name": "edges",
+      "components": {
+        "ChildOf": {
+          "parent": "hero_window"
+        },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/scrim_edges"
+        },
+        "Node": {
+          "height": "100%",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
+        }
+      }
+    },
+    {
+      "name": "shade",
+      "components": {
+        "ChildOf": {
+          "parent": "hero_window"
+        },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/scrim_right"
+        },
+        "Node": {
+          "height": "100%",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
+        }
+      }
+    },
+    {
+      "name": "arrive",
+      "components": {
+        "ChildOf": {
+          "parent": "hero_window"
+        },
+        "Node": {
+          "height": "100%",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
+        },
+        "Panel": {
+          "style": "hero_ink"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.hero_changes",
+              "to": "UiClip.play_count"
+            }
+          ]
+        },
+        "UiClip": {
+          "keys": [
+            {
+              "easing": "EaseOut",
+              "opacity": 1.0,
+              "time_sec": 0
+            },
+            {
+              "opacity": 0.0,
+              "time_sec": 0.5
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "head",
+      "components": {
+        "ChildOf": {
+          "parent": "hero_window"
+        },
+        "Node": {
+          "align_items": "Center",
+          "column_gap": "18px",
+          "left": "84px",
+          "position_type": "Absolute",
+          "row_gap": "18px",
+          "top": "52px"
+        }
+      }
+    },
+    {
+      "name": "head_icon",
+      "components": {
+        "ChildOf": {
+          "parent": "head"
+        },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/icons/star4"
+        },
+        "Node": {
+          "height": "44px",
+          "width": "44px"
+        }
+      }
+    },
+    {
+      "name": "head_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "head"
+        },
+        "Text": {
+          "key": "hero_window.head_text",
+          "style": "hero_label"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "head_rule",
+      "components": {
+        "ChildOf": {
+          "parent": "head"
+        },
+        "Node": {
+          "height": "22px",
+          "width": "2px"
+        },
+        "Panel": {
+          "style": "hero_faint"
+        }
+      }
+    },
+    {
+      "name": "head_tab",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "head"
+        },
+        "Text": {
+          "key": "hero_tab.stats",
+          "style": "hero_small"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.name_key",
+              "to": "Text.key"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "heroes",
+      "components": {
+        "ChildOf": {
+          "parent": "hero_window"
+        },
+        "Node": {
+          "align_items": "Center",
+          "column_gap": "22px",
+          "justify_content": "Center",
+          "left": "780px",
+          "position_type": "Absolute",
+          "row_gap": "22px",
+          "top": "40px",
+          "width": "360px"
+        },
+        "UiList": {
+          "from": "Roster.heroes",
+          "template": "game://ui/ui_showcase/hero_portrait.ui.json"
+        }
+      }
+    },
+    {
+      "name": "tabs",
+      "components": {
+        "ChildOf": {
+          "parent": "hero_window"
+        },
+        "Node": {
+          "column_gap": "10px",
+          "flex_direction": "Column",
+          "left": "84px",
+          "position_type": "Absolute",
+          "row_gap": "10px",
+          "top": "300px"
+        },
+        "UiList": {
+          "from": "Roster.tabs",
+          "template": "game://ui/ui_showcase/hero_tab_button.ui.json"
+        }
+      }
+    },
+    {
+      "name": "turn",
+      "components": {
+        "Button": {
+          "style": "hero_plain"
+        },
+        "ChildOf": {
+          "parent": "hero_window"
+        },
+        "Node": {
+          "height": "40px",
+          "left": "500px",
+          "position_type": "Absolute",
+          "top": "982px",
+          "width": "400px"
+        },
+        "Slider": {
+          "max": 180.0,
+          "min": -180.0,
+          "step": 5.0,
+          "style": "hero_slider",
+          "value": 0.0
+        },
+        "UiAction": {
+          "name": "ui_showcase.turn_hero"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.turn",
+              "to": "Slider.value"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "side",
+      "components": {
+        "ChildOf": {
+          "parent": "hero_window"
+        },
+        "Node": {
+          "flex_direction": "Column",
+          "left": "1300px",
+          "position_type": "Absolute",
+          "top": "120px",
+          "width": "540px"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.hero_changes",
+              "to": "UiClip.play_count"
+            }
+          ]
+        },
+        "UiClip": {
+          "keys": [
+            {
+              "easing": "EaseOut",
+              "opacity": 0.0,
+              "time_sec": 0,
+              "translation_pixels": [70, 0]
+            },
+            {
+              "time_sec": 0.4
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "stats_tab",
+      "components": {
+        "ChildOf": {
+          "parent": "side"
+        },
+        "Node": {
+          "flex_direction": "Column",
+          "width": "540px"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.shows_stats",
+              "to": "Node.display"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "name",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "stats_tab"
+        },
+        "Text": {
+          "key": "hero.mora",
+          "style": "hero_name"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.name_key",
+              "to": "Text.key"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "title",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "stats_tab"
+        },
+        "Text": {
+          "key": "hero.mora.title",
+          "style": "hero_title"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.title_key",
+              "to": "Text.key"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "kind",
+      "components": {
+        "ChildOf": {
+          "parent": "stats_tab"
+        },
+        "Node": {
+          "align_items": "Center",
+          "column_gap": "12px",
+          "margin_top": "20px",
+          "row_gap": "12px"
+        }
+      }
+    },
+    {
+      "name": "element_icon",
+      "components": {
+        "ChildOf": {
+          "parent": "kind"
+        },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/icons/night"
+        },
+        "Node": {
+          "height": "34px",
+          "width": "34px"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.element_icon",
+              "to": "ImageNode.image"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "element",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "kind"
+        },
+        "Text": {
+          "key": "element.night",
+          "style": "hero_label"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.element_key",
+              "to": "Text.key"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "kind_rule",
+      "components": {
+        "ChildOf": {
+          "parent": "kind"
+        },
+        "Node": {
+          "height": "20px",
+          "margin_left": "8px",
+          "margin_right": "8px",
+          "width": "2px"
+        },
+        "Panel": {
+          "style": "hero_faint"
+        }
+      }
+    },
+    {
+      "name": "path_icon",
+      "components": {
+        "ChildOf": {
+          "parent": "kind"
+        },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/icons/keeper"
+        },
+        "Node": {
+          "height": "34px",
+          "width": "34px"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.path_icon",
+              "to": "ImageNode.image"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "path",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "kind"
+        },
+        "Text": {
+          "key": "path.keeper",
+          "style": "hero_label"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.path_key",
+              "to": "Text.key"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "stars",
+      "components": {
+        "ChildOf": {
+          "parent": "stats_tab"
+        },
+        "Node": {
+          "column_gap": "4px",
+          "margin_top": "16px",
+          "row_gap": "4px"
+        },
+        "UiList": {
+          "from": "Roster.stars",
+          "template": "game://ui/ui_showcase/hero_star.ui.json"
+        }
+      }
+    },
+    {
+      "name": "level_row",
+      "components": {
+        "ChildOf": {
+          "parent": "stats_tab"
+        },
+        "Node": {
+          "align_items": "FlexEnd",
+          "column_gap": "10px",
+          "margin_top": "18px",
+          "row_gap": "10px"
+        }
+      }
+    },
+    {
+      "name": "level_label",
+      "components": {
+        "ChildOf": {
+          "parent": "level_row"
+        },
+        "Node": {
+          "margin_bottom": "12px"
+        },
+        "Text": {
+          "key": "hero_window.level_label",
+          "style": "hero_small"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "level",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "level_row"
+        },
+        "Text": {
+          "key": "hero_window.level",
+          "style": "hero_level",
+          "args": {
+            "level": ""
+          }
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.level_ups",
+              "to": "UiClip.play_count"
+            },
+            {
+              "from": "Roster.level",
+              "to": "Text.args.level"
+            }
+          ]
+        },
+        "UiClip": {
+          "autoplay": false,
+          "keys": [
+            {
+              "easing": "EaseOut",
+              "scale": [1.5, 1.5],
+              "time_sec": 0
+            },
+            {
+              "time_sec": 0.3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "level_max",
+      "components": {
+        "ChildOf": {
+          "parent": "level_row"
+        },
+        "Node": {
+          "margin_bottom": "6px"
+        },
+        "Text": {
+          "key": "hero_window.level_max",
+          "style": "hero_level_max",
+          "args": {
+            "level": ""
+          }
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.max_level",
+              "to": "Text.args.level"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "track",
+      "components": {
+        "ChildOf": {
+          "parent": "stats_tab"
+        },
+        "Node": {
+          "height": "4px",
+          "margin_top": "8px",
+          "width": "540px"
+        },
+        "Panel": {
+          "style": "hero_track"
+        }
+      }
+    },
+    {
+      "name": "added",
+      "components": {
+        "ChildOf": {
+          "parent": "track"
+        },
+        "Node": {
+          "height": "4px",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "70%"
+        },
+        "Panel": {
+          "style": "hero_gold_soft"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.added_fill",
+              "to": "Node.width"
+            }
+          ]
+        },
+        "UiClip": {
+          "loop": true,
+          "keys": [
+            {
+              "time_sec": 0
+            },
+            {
+              "easing": "EaseInOut",
+              "opacity": 0.3,
+              "time_sec": 0.7
+            },
+            {
+              "time_sec": 1.4
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "fill",
+      "components": {
+        "ChildOf": {
+          "parent": "track"
+        },
+        "Node": {
+          "height": "4px",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "40%"
+        },
+        "Panel": {
+          "style": "hero_gold"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.experience_fill",
+              "to": "Node.width"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "stats",
+      "components": {
+        "ChildOf": {
+          "parent": "stats_tab"
+        },
+        "Node": {
+          "column_gap": "6px",
+          "flex_direction": "Column",
+          "margin_top": "26px",
+          "row_gap": "6px"
+        },
+        "UiList": {
+          "from": "Roster.stats",
+          "template": "game://ui/ui_showcase/hero_stat.ui.json"
+        }
+      }
+    },
+    {
+      "name": "cost",
+      "components": {
+        "ChildOf": {
+          "parent": "stats_tab"
+        },
+        "Node": {
+          "align_items": "Center",
+          "column_gap": "12px",
+          "justify_content": "FlexEnd",
+          "margin_top": "24px",
+          "row_gap": "12px",
+          "width": "540px"
+        }
+      }
+    },
+    {
+      "name": "cost_icon",
+      "components": {
+        "ChildOf": {
+          "parent": "cost"
+        },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/icons/exp"
+        },
+        "Node": {
+          "height": "30px",
+          "width": "30px"
+        }
+      }
+    },
+    {
+      "name": "cost_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "cost"
+        },
+        "Text": {
+          "key": "hero_window.cost_text",
+          "style": "hero_small",
+          "args": {
+            "cost": "",
+            "have": ""
+          }
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.materials",
+              "to": "Text.args.have"
+            },
+            {
+              "from": "Roster.cost",
+              "to": "Text.args.cost"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "level_up",
+      "components": {
+        "Button": {
+          "style": "hero_pill"
+        },
+        "ChildOf": {
+          "parent": "stats_tab"
+        },
+        "Node": {
+          "align_items": "Center",
+          "border_radius_pixels": [38, 38, 38, 38],
+          "height": "76px",
+          "justify_content": "Center",
+          "margin_top": "14px",
+          "width": "540px"
+        },
+        "Panel": {
+          "style": "hero_pill"
+        },
+        "UiAction": {
+          "name": "ui_showcase.level_hero_up"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.level_up_refused",
+              "to": "Button.disabled"
+            }
+          ]
+        },
+        "UiTransition": {
+          "duration_sec": 0.12
+        }
+      }
+    },
+    {
+      "name": "level_up_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "level_up"
+        },
+        "Text": {
+          "key": "hero_window.level_up_text",
+          "style": "hero_button"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "gear_tab",
+      "components": {
+        "ChildOf": {
+          "parent": "side"
+        },
+        "Node": {
+          "flex_direction": "Column",
+          "width": "540px"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.shows_gear",
+              "to": "Node.display"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "gear_head",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "gear_tab"
+        },
+        "Text": {
+          "key": "hero_window.gear_head",
+          "style": "hero_head"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "gear_name",
+      "components": {
+        "ChildOf": {
+          "parent": "gear_tab"
+        },
+        "Node": {
+          "margin_top": "6px"
+        },
+        "Text": {
+          "key": "hero_gear.keeper_lantern",
+          "style": "hero_big"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.gear_name_key",
+              "to": "Text.key"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "gear_stars",
+      "components": {
+        "ChildOf": {
+          "parent": "gear_tab"
+        },
+        "Node": {
+          "column_gap": "4px",
+          "margin_top": "12px",
+          "row_gap": "4px"
+        },
+        "UiList": {
+          "from": "Roster.gear_stars",
+          "template": "game://ui/ui_showcase/hero_star.ui.json"
+        }
+      }
+    },
+    {
+      "name": "gear_stat",
+      "components": {
+        "ChildOf": {
+          "parent": "gear_tab"
+        },
+        "Node": {
+          "align_items": "Center",
+          "column_gap": "14px",
+          "height": "64px",
+          "margin_top": "24px",
+          "padding_left": "22px",
+          "padding_right": "22px",
+          "row_gap": "14px",
+          "width": "540px"
+        },
+        "Panel": {
+          "style": "hero_strip"
+        }
+      }
+    },
+    {
+      "name": "gear_stat_name",
+      "components": {
+        "ChildOf": {
+          "parent": "gear_stat"
+        },
+        "Node": {
+          "flex_grow_factor": 1.0
+        },
+        "Text": {
+          "key": "stat.light",
+          "style": "hero_label"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.gear_stat_key",
+              "to": "Text.key"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "gear_stat_value",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "gear_stat"
+        },
+        "Text": {
+          "key": "hero_window.gear_stat_value",
+          "style": "hero_bonus",
+          "args": {
+            "value": ""
+          }
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.gear_stat",
+              "to": "Text.args.value"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "gear_note",
+      "components": {
+        "ChildOf": {
+          "parent": "gear_tab"
+        },
+        "Node": {
+          "margin_top": "22px",
+          "min_height": "160px",
+          "width": "540px"
+        },
+        "Text": {
+          "key": "hero_gear.keeper_lantern.note",
+          "style": "hero_text"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.gear_note_key",
+              "to": "Text.key"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "gears",
+      "components": {
+        "ChildOf": {
+          "parent": "gear_tab"
+        },
+        "Node": {
+          "column_gap": "14px",
+          "margin_top": "22px",
+          "row_gap": "14px"
+        },
+        "UiList": {
+          "from": "Roster.gears",
+          "template": "game://ui/ui_showcase/hero_gear_button.ui.json"
+        }
+      }
+    },
+    {
+      "name": "equip_place",
+      "components": {
+        "ChildOf": {
+          "parent": "gear_tab"
+        },
+        "Node": {
+          "height": "76px",
+          "margin_top": "34px",
+          "width": "540px"
+        }
+      }
+    },
+    {
+      "name": "equip",
+      "components": {
+        "Button": {
+          "style": "hero_pill"
+        },
+        "ChildOf": {
+          "parent": "equip_place"
+        },
+        "Node": {
+          "align_items": "Center",
+          "border_radius_pixels": [38, 38, 38, 38],
+          "height": "76px",
+          "justify_content": "Center",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "540px"
+        },
+        "Panel": {
+          "style": "hero_pill"
+        },
+        "UiAction": {
+          "name": "ui_showcase.equip_hero_gear"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.gear_equipped",
+              "to": "Button.disabled"
+            }
+          ]
+        },
+        "UiTransition": {
+          "duration_sec": 0.12
+        }
+      }
+    },
+    {
+      "name": "equip_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "equip"
+        },
+        "Text": {
+          "key": "hero_window.equip_text",
+          "style": "hero_button"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "equip_note",
+      "components": {
+        "Visibility": {},
+        "ChildOf": {
+          "parent": "gear_tab"
+        },
+        "Node": {
+          "margin_top": "14px"
+        },
+        "Text": {
+          "key": "hero_window.equip_note",
+          "style": "hero_small"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.gear_taken_from_other",
+              "to": "Visibility.value"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "skills_tab",
+      "components": {
+        "ChildOf": {
+          "parent": "side"
+        },
+        "Node": {
+          "flex_direction": "Column",
+          "width": "540px"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.shows_skills",
+              "to": "Node.display"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "skill_icon",
+      "components": {
+        "ChildOf": {
+          "parent": "skills_tab"
+        },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/icons/beam"
+        },
+        "Node": {
+          "height": "96px",
+          "width": "96px"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.skill_icon",
+              "to": "ImageNode.image"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "skill_name",
+      "components": {
+        "ChildOf": {
+          "parent": "skills_tab"
+        },
+        "Node": {
+          "margin_top": "16px"
+        },
+        "Text": {
+          "key": "skill.mora_beam",
+          "style": "hero_big"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.skill_name_key",
+              "to": "Text.key"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "skill_level",
+      "components": {
+        "ChildOf": {
+          "parent": "skills_tab"
+        },
+        "Node": {
+          "margin_top": "6px"
+        },
+        "Text": {
+          "key": "hero_window.skill_level",
+          "style": "hero_bonus",
+          "args": {
+            "level": ""
+          }
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.skill_level",
+              "to": "Text.args.level"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "skill_rule",
+      "components": {
+        "ChildOf": {
+          "parent": "skills_tab"
+        },
+        "Node": {
+          "height": "1px",
+          "margin_top": "22px",
+          "width": "540px"
+        },
+        "Panel": {
+          "style": "hero_line"
+        }
+      }
+    },
+    {
+      "name": "skill_note",
+      "components": {
+        "ChildOf": {
+          "parent": "skills_tab"
+        },
+        "Node": {
+          "margin_top": "22px",
+          "min_height": "240px",
+          "width": "540px"
+        },
+        "Text": {
+          "key": "skill.mora_beam.note",
+          "style": "hero_text"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.skill_note_key",
+              "to": "Text.key"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "points",
+      "components": {
+        "ChildOf": {
+          "parent": "skills_tab"
+        },
+        "Node": {
+          "align_items": "Center",
+          "column_gap": "12px",
+          "justify_content": "FlexEnd",
+          "margin_top": "24px",
+          "row_gap": "12px",
+          "width": "540px"
+        }
+      }
+    },
+    {
+      "name": "points_icon",
+      "components": {
+        "ChildOf": {
+          "parent": "points"
+        },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/icons/star4"
+        },
+        "Node": {
+          "height": "28px",
+          "width": "28px"
+        }
+      }
+    },
+    {
+      "name": "points_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "points"
+        },
+        "Text": {
+          "key": "hero_window.points_text",
+          "style": "hero_small",
+          "args": {
+            "points": ""
+          }
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.skill_points",
+              "to": "Text.args.points"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "learn",
+      "components": {
+        "Button": {
+          "style": "hero_pill"
+        },
+        "ChildOf": {
+          "parent": "skills_tab"
+        },
+        "Node": {
+          "align_items": "Center",
+          "border_radius_pixels": [38, 38, 38, 38],
+          "height": "76px",
+          "justify_content": "Center",
+          "margin_top": "14px",
+          "width": "540px"
+        },
+        "Panel": {
+          "style": "hero_pill"
+        },
+        "UiAction": {
+          "name": "ui_showcase.learn_hero_skill"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.learn_refused",
+              "to": "Button.disabled"
+            }
+          ]
+        },
+        "UiTransition": {
+          "duration_sec": 0.12
+        }
+      }
+    },
+    {
+      "name": "learn_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "learn"
+        },
+        "Text": {
+          "key": "hero_window.learn_text",
+          "style": "hero_button"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "record_tab",
+      "components": {
+        "ChildOf": {
+          "parent": "side"
+        },
+        "Node": {
+          "flex_direction": "Column",
+          "width": "540px"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.shows_record",
+              "to": "Node.display"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "record_head",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "record_tab"
+        },
+        "Text": {
+          "key": "hero_window.record_head",
+          "style": "hero_head"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "lines",
+      "components": {
+        "ChildOf": {
+          "parent": "record_tab"
+        },
+        "Node": {
+          "column_gap": "8px",
+          "flex_direction": "Column",
+          "margin_top": "20px",
+          "row_gap": "8px"
+        },
+        "UiList": {
+          "from": "Roster.lines",
+          "template": "game://ui/ui_showcase/hero_line_button.ui.json"
+        }
+      }
+    },
+    {
+      "name": "card_place",
+      "components": {
+        "Visibility": {},
+        "ChildOf": {
+          "parent": "hero_window"
+        },
+        "Node": {
+          "height": "572px",
+          "left": "800px",
+          "position_type": "Absolute",
+          "top": "250px",
+          "width": "400px"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.shows_gear",
+              "to": "Visibility.value"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "card_float",
+      "components": {
+        "ChildOf": {
+          "parent": "card_place"
+        },
+        "Node": {
+          "height": "572px",
+          "width": "400px"
+        },
+        "UiClip": {
+          "loop": true,
+          "keys": [
+            {
+              "easing": "EaseInOut",
+              "rotation": 5.0,
+              "time_sec": 0,
+              "translation_pixels": [0, -7]
+            },
+            {
+              "easing": "EaseInOut",
+              "rotation": 5.6,
+              "time_sec": 2.4,
+              "translation_pixels": [0, 7]
+            },
+            {
+              "rotation": 5.0,
+              "time_sec": 4.8,
+              "translation_pixels": [0, -7]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "card",
+      "components": {
+        "ChildOf": {
+          "parent": "card_float"
+        },
+        "Node": {
+          "border_bottom_pixels": 2,
+          "border_left_pixels": 2,
+          "border_right_pixels": 2,
+          "border_top_pixels": 2,
+          "height": "572px",
+          "padding_bottom": "8px",
+          "padding_left": "8px",
+          "padding_right": "8px",
+          "padding_top": "8px",
+          "width": "400px"
+        },
+        "Panel": {
+          "style": "hero_frame"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.gear_changes",
+              "to": "UiClip.play_count"
+            }
+          ]
+        },
+        "UiClip": {
+          "autoplay": false,
+          "keys": [
+            {
+              "easing": "EaseOut",
+              "scale": [1.08, 1.08],
+              "time_sec": 0
+            },
+            {
+              "time_sec": 0.35
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "card_image",
+      "components": {
+        "ChildOf": {
+          "parent": "card"
+        },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/cards/keeper_lantern"
+        },
+        "Node": {
+          "height": "556px",
+          "width": "384px"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.gear_picture",
+              "to": "ImageNode.image"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "tree",
+      "components": {
+        "Visibility": {},
+        "ChildOf": {
+          "parent": "hero_window"
+        },
+        "Node": {
+          "height": "760px",
+          "left": "700px",
+          "position_type": "Absolute",
+          "top": "190px",
+          "width": "560px"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.tab_changes",
+              "to": "UiClip.play_count"
+            },
+            {
+              "from": "Roster.shows_skills",
+              "to": "Visibility.value"
+            }
+          ]
+        },
+        "UiClip": {
+          "keys": [
+            {
+              "easing": "EaseOut",
+              "opacity": 0.0,
+              "scale": [0.94, 0.94],
+              "time_sec": 0
+            },
+            {
+              "time_sec": 0.4
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "tree_ring",
+      "components": {
+        "ChildOf": {
+          "parent": "tree"
+        },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/ring_thin"
+        },
+        "Node": {
+          "height": "580px",
+          "left": "-10px",
+          "position_type": "Absolute",
+          "top": "90px",
+          "width": "580px"
+        },
+        "UiOpacity": {
+          "value": 0.16
+        }
+      }
+    },
+    {
+      "name": "tree_ring_small",
+      "components": {
+        "ChildOf": {
+          "parent": "tree"
+        },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/ring_thin"
+        },
+        "Node": {
+          "height": "340px",
+          "left": "110px",
+          "position_type": "Absolute",
+          "top": "210px",
+          "width": "340px"
+        },
+        "UiOpacity": {
+          "value": 0.1
+        }
+      }
+    },
+    {
+      "name": "links",
+      "components": {
+        "ChildOf": {
+          "parent": "tree"
+        },
+        "Node": {
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px"
+        },
+        "UiList": {
+          "from": "Roster.links",
+          "template": "game://ui/ui_showcase/hero_link.ui.json"
+        }
+      }
+    },
+    {
+      "name": "skills",
+      "components": {
+        "ChildOf": {
+          "parent": "tree"
+        },
+        "Node": {
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px"
+        },
+        "UiList": {
+          "from": "Roster.skills",
+          "template": "game://ui/ui_showcase/hero_skill.ui.json"
+        }
+      }
+    },
+    {
+      "name": "speech_shade",
+      "components": {
+        "Visibility": {},
+        "ChildOf": {
+          "parent": "hero_window"
+        },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/scrim_bottom"
+        },
+        "Node": {
+          "bottom": "0px",
+          "height": "420px",
+          "left": "0px",
+          "position_type": "Absolute",
+          "width": "100%"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.shows_record",
+              "to": "Visibility.value"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "speech",
+      "components": {
+        "Visibility": {},
+        "ChildOf": {
+          "parent": "hero_window"
+        },
+        "Node": {
+          "align_items": "Center",
+          "flex_direction": "Column",
+          "left": "300px",
+          "position_type": "Absolute",
+          "top": "820px",
+          "width": "900px"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.shows_record",
+              "to": "Visibility.value"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "speech_rule",
+      "components": {
+        "ChildOf": {
+          "parent": "speech"
+        },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/line_fade"
+        },
+        "Node": {
+          "height": "2px",
+          "width": "700px"
+        },
+        "UiOpacity": {
+          "value": 0.5
+        }
+      }
+    },
+    {
+      "name": "speech_text",
+      "components": {
+        "ChildOf": {
+          "parent": "speech"
+        },
+        "Node": {
+          "margin_top": "20px",
+          "width": "860px"
+        },
+        "Text": {
+          "key": "line.mora.hello",
+          "style": "hero_line_text"
+        },
+        "TextLayout": {
+          "justify": "Center"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Roster.line_key",
+              "to": "Text.key"
+            },
+            {
+              "from": "Roster.line_ratio",
+              "to": "TextLayout.visible_ratio"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

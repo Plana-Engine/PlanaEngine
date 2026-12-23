@@ -1,0 +1,66 @@
+{
+  "schema_version": 5,
+  "screen": "hero_star",
+  "entities": [
+    {
+      "name": "hero_star",
+      "components": {
+        "Node": {
+          "height": "30px",
+          "width": "30px"
+        }
+      }
+    },
+    {
+      "name": "empty",
+      "components": {
+        "ChildOf": {
+          "parent": "hero_star"
+        },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/icons/star4"
+        },
+        "Node": {
+          "height": "30px",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "30px"
+        },
+        "UiOpacity": {
+          "value": 0.2
+        }
+      }
+    },
+    {
+      "name": "lit",
+      "components": {
+        "Visibility": {},
+        "ChildOf": {
+          "parent": "hero_star"
+        },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/star_gold"
+        },
+        "Node": {
+          "height": "30px",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "30px"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.lit",
+              "to": "Visibility.value"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "preview_item": {
+    "lit": true
+  }
+}

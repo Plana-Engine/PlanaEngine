@@ -1,5 +1,16 @@
-The models in this folder are from Poly Haven (https://polyhaven.com), CC0 1.0 (public domain).
-Each was joined into one mesh, set on the ground and exported as a .glb.
+Everything in this folder is CC0 1.0 (public domain) or was made for Plana Engine.
 
-seadogs_compass, Lantern_01, vintage_binocular, vintage_pocket_watch, vintage_lighter, signal_flashlight,
-postcard_3 and postcard_7 (both from postcard_set_01), wooden_table_02
+From Poly Haven (https://polyhaven.com), CC0 1.0. Each was joined into one mesh, set on the ground and exported as a .glb.
+  seadogs_compass, Lantern_01, vintage_binocular, vintage_pocket_watch, vintage_lighter, signal_flashlight,
+  postcard_3 and postcard_7 (both from postcard_set_01)
+  workbench: one mesh built from the textures green_rough_planks, wood_table_worn and brown_planks_09 and the models
+  old_drill_press, bench_vice_01, metal_tool_chest, desk_lamp_arm_01, metal_toolbox, vintage_radio_transceiver,
+  small_oil_can_01, oil_tin, can_rusted, screwdrivers_02, tongue_groove_pliers, measuring_tape_01, brass_blowtorch,
+  retro_multimeter, lightbulb_01, handsaw_wood, cross_pein_hammer, adjustable_wrench, pliers, metal_jerrycan
+
+VRoid Studio sample models by pixiv, CC0 1.0, from https://opengameart.org/content/vroid-studio-cc0-models.
+Some textures were made smaller.
+  avatar_mora (AvatarSample_D_Darkness), avatar_lumen (AvatarSample_F), avatar_flora (AvatarSample_G)
+
+Made for Plana Engine
+  backdrop_mora, backdrop_lumen, backdrop_flora, compass_floor, lantern_flame

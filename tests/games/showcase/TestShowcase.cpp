@@ -9,19 +9,19 @@
 #include "TestGpu.h"
 #include "TestPlayerJoin.h"
 #include "TestRuntimeConfig.h"
+#include "plana/anim/AnimationComponents.h"
 #include "plana/gameplay/UiAction.h"
 #include "plana/games/showcase/LevelMenu.h"
 #include "plana/games/showcase/ShowcaseModule.h"
 #include "plana/games/showcase/ui_showcase/Bag.h"
 #include "plana/games/showcase/ui_showcase/Departures.h"
-#include "plana/games/showcase/ui_showcase/Dialogue.h"
 #include "plana/games/showcase/ui_showcase/Report.h"
+#include "plana/games/showcase/ui_showcase/Roster.h"
 #include "plana/games/showcase/ui_showcase/Scan.h"
 #include "plana/games/showcase/ui_showcase/SettingsForm.h"
-#include "plana/games/showcase/ui_showcase/Shop.h"
 #include "plana/games/showcase/ui_showcase/Storage.h"
 #include "plana/games/showcase/ui_showcase/UiPages.h"
-#include "plana/games/showcase/ui_showcase/Upgrade.h"
+#include "plana/games/showcase/ui_showcase/Workbench.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiWorld.h"
 #include "plana/world/Components.h"
@@ -91,7 +91,7 @@ TEST_CASE("Showcase: the first screen opens the UI level and the level's menu le
 TEST_CASE("Showcase: the pages turn in both directions and one camera films", "[showcase][game_project]") {
     ShowcaseGame Game(UiLevel);
     const u32 Count = Game.Shown<UiPagesResource>().PageCount;
-    REQUIRE(Count == 13u);
+    REQUIRE(Count == 12u);
     Game.Send({.Action = "ui_showcase.previous_page"_id});
     CHECK(Game.Shown<UiPagesResource>().Page == Count - 1);
     CHECK_FALSE(Game.Shown<UiPagesResource>().MenuOpen);
@@ -212,40 +212,101 @@ TEST_CASE("Showcase: the scan locks what is in view and a hit takes shield", "[s
     CHECK(Game.Shown<ScanResource>().Shield < 1.0f);
 }
 
-TEST_CASE("Showcase: the gear levels up while its materials last", "[showcase][game_project]") {
+TEST_CASE("Showcase: a hero levels up while the materials last", "[showcase][game_project]") {
     ShowcaseGame Game(UiLevel);
-    const u32 Level = Game.Shown<UpgradeResource>().Level;
-    for (u32 Press = 0; Press < 5; ++Press) {
-        Game.Send({.Action = "ui_showcase.upgrade_gear"_id});
+    REQUIRE(Game.Shown<RosterResource>().Level == 63u);
+    CHECK(Game.Shown<RosterResource>().ShowsStats);
+    for (u32 Press = 0; Press < 20; ++Press) {
+        Game.Send({.Action = "ui_showcase.level_hero_up"_id});
     }
+    REQUIRE(Game.Engine.StepFrames(300) == 300u);
+    CHECK(Game.Shown<RosterResource>().Materials == 2u);
+    CHECK(Game.Shown<RosterResource>().LevelUpRefused);
+    CHECK(Game.Shown<RosterResource>().LevelUps == 4u);
+    CHECK(Game.Shown<RosterResource>().Level == 67u);
+}
+
+TEST_CASE("Showcase: two heroes trade gear when one takes what the other holds", "[showcase][game_project]") {
+    ShowcaseGame Game(UiLevel);
+    const RosterResource& Roster = Game.Shown<RosterResource>();
+    REQUIRE(Roster.Gears.size() == 4u);
+    CHECK(Roster.GearEquipped);
+    const std::string Mora = Roster.Gears[0].Holder;
+    const std::string Lumen = Roster.Gears[1].Holder;
+    Game.Send({.Action = "ui_showcase.select_hero_gear"_id, .Item = 1u});
+    CHECK(Roster.GearTakenFromOther);
+    Game.Send({.Action = "ui_showcase.equip_hero_gear"_id});
+    CHECK(Roster.GearEquipped);
+    CHECK(Roster.Gears[1].Holder == Mora);
+    CHECK(Roster.Gears[0].Holder == Lumen);
+    Game.Send({.Action = "ui_showcase.select_hero_gear"_id, .Item = 3u});
+    Game.Send({.Action = "ui_showcase.equip_hero_gear"_id});
+    CHECK(Roster.Gears[3].Holder == Mora);
+    CHECK_FALSE(Roster.Gears[1].Held);
+}
+
+TEST_CASE("Showcase: a skill opens after the one before it is learned", "[showcase][game_project]") {
+    ShowcaseGame Game(UiLevel);
+    const RosterResource& Roster = Game.Shown<RosterResource>();
+    REQUIRE(Roster.Skills.size() == 8u);
+    REQUIRE(Roster.Links.size() == 7u);
+    const u32 Points = Roster.SkillPoints;
+    Game.Send({.Action = "ui_showcase.select_hero_skill"_id, .Item = 6u});
+    CHECK_FALSE(Roster.Skills[6].Open);
+    Game.Send({.Action = "ui_showcase.learn_hero_skill"_id});
+    CHECK(Roster.SkillPoints == Points);
+    Game.Send({.Action = "ui_showcase.select_hero_skill"_id, .Item = 4u});
+    Game.Send({.Action = "ui_showcase.learn_hero_skill"_id});
+    CHECK(Roster.SkillPoints == Points - 1);
+    CHECK(Roster.Skills[4].Known);
+    CHECK(Roster.Skills[6].Open);
+}
+
+TEST_CASE("Showcase: a voice line is read out and moves the face", "[showcase][game_project]") {
+    ShowcaseGame Game(UiLevel);
+    Game.OpenPage("character"_id);
+    const RosterResource& Roster = Game.Shown<RosterResource>();
+    Game.Send({.Action = "ui_showcase.select_hero_tab"_id, .Item = 3u});
+    Game.Send({.Action = "ui_showcase.play_hero_line"_id, .Item = 2u});
+    CHECK(Roster.Speaking);
+    CHECK(Roster.LineRatio < 0.5f);
+    REQUIRE(Game.Engine.StepFrames(240) == 240u);
+    CHECK_FALSE(Roster.Speaking);
+    f32 Happy = 0.0f;
+    Game.Engine.GetWorld().Each<HeroComponent, anim::ExpressionComponent>(
+        [&](world::EntityId /*Entity*/, const HeroComponent& Hero, const anim::ExpressionComponent& Expression) {
+            Happy = Hero.Order == Roster.Hero ? Expression.HappyWeight : Happy;
+        }
+    );
+    CHECK(Happy > 0.7f);
+}
+
+TEST_CASE("Showcase: every part built makes the lantern on the bench brighter", "[showcase][game_project]") {
+    ShowcaseGame Game(UiLevel);
+    Game.OpenPage("workbench"_id);
+    const WorkbenchResource& Bench = Game.Shown<WorkbenchResource>();
+    const auto LightNow = [&Game] {
+        f32 Lumens = 0.0f;
+        Game.Engine.GetWorld().Each<BenchLightComponent, world::PointLightComponent>(
+            [&](world::EntityId /*Entity*/,
+                const BenchLightComponent& /*Light*/,
+                const world::PointLightComponent& Point) {
+                Lumens = Point.IntensityLm;
+            }
+        );
+        return Lumens;
+    };
+    const f32 Before = LightNow();
+    const u32 Scrap = Bench.Scrap;
+    Game.Send({.Action = "ui_showcase.build_part"_id});
+    CHECK(Bench.Builds == 0u);
+    CHECK(Bench.RingRight > core::Degrees{0.0f});
+    REQUIRE(Game.Engine.StepFrames(200) == 200u);
+    CHECK(Bench.Builds == 1u);
+    CHECK(Bench.Built);
+    CHECK(Bench.Scrap == Scrap - 35u);
+    CHECK(LightNow() > Before * 1.5f);
+    Game.Send({.Action = "ui_showcase.build_part"_id});
     REQUIRE(Game.Engine.StepFrames(120) == 120u);
-    CHECK(Game.Shown<UpgradeResource>().Upgrades == 3u);
-    CHECK(Game.Shown<UpgradeResource>().Refused);
-    CHECK(Game.Shown<UpgradeResource>().Level == Level + 1);
-}
-
-TEST_CASE("Showcase: the shop sells only what the coins pay for", "[showcase][game_project]") {
-    ShowcaseGame Game(UiLevel);
-    Game.Send({.Action = "ui_showcase.buy"_id, .Item = 5u});
-    CHECK(Game.Shown<ShopResource>().Offers.at(5).Owned == 0u);
-    CHECK(Game.Shown<ShopResource>().Offers.at(5).TooDear);
-    Game.Send({.Action = "ui_showcase.buy"_id, .Item = 0u});
-    REQUIRE(Game.Engine.StepFrames(60) == 60u);
-    CHECK(Game.Shown<ShopResource>().Coins == "1,130");
-    CHECK(Game.Shown<ShopResource>().Offers.at(0).Owned == 3u);
-}
-
-TEST_CASE("Showcase: a line of the dialogue is read out before its answers appear", "[showcase][game_project]") {
-    ShowcaseGame Game(UiLevel);
-    Game.OpenPage("dialogue"_id);
-    CHECK(Game.Shown<DialogueResource>().VisibleRatio < 1.0f);
-    Game.Send({.Action = "ui_showcase.continue_dialogue"_id});
-    CHECK(Game.Shown<DialogueResource>().Waiting);
-    Game.Send({.Action = "ui_showcase.continue_dialogue"_id});
-    CHECK(Game.Shown<DialogueResource>().TextKey == "dialogue.cargo");
-    CHECK(Game.Shown<DialogueResource>().Choices.empty());
-    Game.Send({.Action = "ui_showcase.continue_dialogue"_id});
-    REQUIRE(Game.Shown<DialogueResource>().Choices.size() == 2u);
-    Game.Send({.Action = "ui_showcase.answer"_id, .Item = 0u});
-    CHECK(Game.Shown<DialogueResource>().SpeakerKey == "speaker.keeper");
+    CHECK(Bench.Builds == 1u);
 }

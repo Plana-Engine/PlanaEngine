@@ -1,0 +1,146 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "hero_window_page",
+  "entities": [
+    {
+      "name": "HeroWindowPage",
+      "components": {
+        "Transform": {},
+        "Camera": {
+          "blend_in_sec": 0.8,
+          "is_active": false
+        },
+        "DepthOfField": {
+          "aperture_f_stop": 2.8,
+          "focus_distance_m": 3.7
+        },
+        "Exposure": {
+          "ev100": 3.0
+        },
+        "PostProcess": {
+          "ao_enabled": true,
+          "bloom_enabled": true,
+          "bloom_intensity_scale": 0.06,
+          "color_grading_enabled": true,
+          "screen_effects_film_grain_strength": 0.03,
+          "screen_effects_vignette_strength": 0.35
+        },
+        "Projection": {
+          "far_plane_m": 50.0,
+          "fov_y_deg": 27.0,
+          "near_plane_m": 0.02
+        },
+        "RosterCamera": {
+          "views": [
+            {
+              "eye": [0.3, 1.22, 3.7],
+              "look_at": [0.42, 1.05, 0.0],
+              "tab": "stats"
+            },
+            {
+              "eye": [0.52, 1.18, 3.3],
+              "look_at": [0.66, 1.12, 0.0],
+              "tab": "gear"
+            },
+            {
+              "eye": [0.62, 1.16, 3.7],
+              "look_at": [0.8, 1.06, 0.0],
+              "tab": "skills"
+            },
+            {
+              "eye": [0.16, 1.42, 1.25],
+              "look_at": [0.19, 1.385, 0.0],
+              "tab": "record"
+            }
+          ]
+        },
+        "UiPage": {
+          "order": 10,
+          "screen": "game://ui/ui_showcase/hero_window.ui.json",
+          "style": "anime",
+          "title": "character"
+        }
+      }
+    },
+    {
+      "name": "Roster",
+      "components": {
+        "Transform": {},
+        "ChildOf": {
+          "parent": "HeroWindowPage"
+        },
+        "Roster": {
+          "experience_per_material": 0.09,
+          "materials": 46,
+          "materials_per_press": 4,
+          "tabs": ["stats", "gear", "skills", "record"]
+        }
+      }
+    },
+    {
+      "name": "GearKeeperLantern",
+      "components": {
+        "Transform": {},
+        "ChildOf": {
+          "parent": "HeroWindowPage"
+        },
+        "HeroGear": {
+          "amount": 148.0,
+          "kind": "keeper_lantern",
+          "order": 0,
+          "stars": 5,
+          "stat": "light"
+        }
+      }
+    },
+    {
+      "name": "GearFogCompass",
+      "components": {
+        "Transform": {},
+        "ChildOf": {
+          "parent": "HeroWindowPage"
+        },
+        "HeroGear": {
+          "amount": 12.0,
+          "kind": "fog_compass",
+          "order": 1,
+          "stars": 5,
+          "stat": "speed"
+        }
+      }
+    },
+    {
+      "name": "GearEarlyWatch",
+      "components": {
+        "Transform": {},
+        "ChildOf": {
+          "parent": "HeroWindowPage"
+        },
+        "HeroGear": {
+          "amount": 36.0,
+          "kind": "early_watch",
+          "order": 2,
+          "stars": 4,
+          "stat": "strength"
+        }
+      }
+    },
+    {
+      "name": "GearFarGlass",
+      "components": {
+        "Transform": {},
+        "ChildOf": {
+          "parent": "HeroWindowPage"
+        },
+        "HeroGear": {
+          "amount": 96.0,
+          "kind": "far_glass",
+          "order": 3,
+          "stars": 4,
+          "stat": "light"
+        }
+      }
+    }
+  ]
+}

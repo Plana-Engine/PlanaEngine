@@ -1,0 +1,139 @@
+{
+  "schema_version": 5,
+  "screen": "hero_gear_button",
+  "entities": [
+    {
+      "name": "hero_gear_button",
+      "components": {
+        "Button": {
+          "style": "hero_row"
+        },
+        "Node": {
+          "height": "178px",
+          "padding_bottom": "4px",
+          "padding_left": "4px",
+          "padding_right": "4px",
+          "padding_top": "4px",
+          "width": "124px"
+        },
+        "Panel": {
+          "style": "hero_strip"
+        },
+        "UiAction": {
+          "name": "ui_showcase.select_hero_gear"
+        },
+        "UiTransition": {
+          "duration_sec": 0.12
+        }
+      }
+    },
+    {
+      "name": "picture",
+      "components": {
+        "ChildOf": {
+          "parent": "hero_gear_button"
+        },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/cards/keeper_lantern"
+        },
+        "Node": {
+          "height": "170px",
+          "width": "116px"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.picture",
+              "to": "ImageNode.image"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "chosen",
+      "components": {
+        "Visibility": {},
+        "ChildOf": {
+          "parent": "hero_gear_button"
+        },
+        "Node": {
+          "border_bottom_pixels": 3,
+          "border_left_pixels": 3,
+          "border_right_pixels": 3,
+          "border_top_pixels": 3,
+          "height": "178px",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "124px"
+        },
+        "Panel": {
+          "style": "hero_frame_gold"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.current",
+              "to": "Visibility.value"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "holder",
+      "components": {
+        "Visibility": {},
+        "ChildOf": {
+          "parent": "hero_gear_button"
+        },
+        "Node": {
+          "height": "46px",
+          "left": "74px",
+          "position_type": "Absolute",
+          "top": "128px",
+          "width": "46px"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.held",
+              "to": "Visibility.value"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "holder_face",
+      "components": {
+        "ChildOf": {
+          "parent": "holder"
+        },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/heroes/mora"
+        },
+        "Node": {
+          "height": "46px",
+          "width": "46px"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.holder",
+              "to": "ImageNode.image"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "preview_item": {
+    "current": true,
+    "held": true,
+    "holder": "game://ui/ui_showcase/heroes/mora",
+    "name_key": "hero_gear.keeper_lantern",
+    "picture": "game://ui/ui_showcase/cards/keeper_lantern"
+  }
+}

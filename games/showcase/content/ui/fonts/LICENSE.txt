@@ -15,17 +15,11 @@ NanumPenScript-Regular.ttf
 SongMyung-Regular.ttf
   Copyright 2018 The SongMyung Project Authors
 
-Jua-Regular.ttf
-  Copyright 2018 The Jua Project Authors
-
 Orbit-Regular.ttf
   Copyright 2022 The Orbit Project Authors (https://github.com/JAMO-TYPEFACE/Orbit)
 
 ChakraPetch-Medium.ttf
   Copyright 2018 The Chakra Petch Project Authors (https://github.com/m4rc1e/Chakra-Petch.git)
-
-Galmuri11-Bold.ttf
-  Copyright (c) 2019-2025 Lee Minseo (quiple@quiple.dev)
 
 -----------------------------------------------------------
 

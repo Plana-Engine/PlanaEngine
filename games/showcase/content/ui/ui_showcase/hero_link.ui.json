@@ -1,0 +1,91 @@
+{
+  "schema_version": 5,
+  "screen": "hero_link",
+  "entities": [
+    {
+      "name": "hero_link",
+      "components": {
+        "UiTransform": {},
+        "Node": {
+          "height": "3px",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "200px"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.left",
+              "to": "Node.left"
+            },
+            {
+              "from": "item.top",
+              "to": "Node.top"
+            },
+            {
+              "from": "item.width",
+              "to": "Node.width"
+            },
+            {
+              "from": "item.turn",
+              "to": "UiTransform.rotation"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "dim",
+      "components": {
+        "ChildOf": {
+          "parent": "hero_link"
+        },
+        "Node": {
+          "height": "2px",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
+        },
+        "Panel": {
+          "style": "hero_line"
+        }
+      }
+    },
+    {
+      "name": "bright",
+      "components": {
+        "Visibility": {},
+        "ChildOf": {
+          "parent": "hero_link"
+        },
+        "Node": {
+          "height": "3px",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
+        },
+        "Panel": {
+          "style": "hero_gold"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.lit",
+              "to": "Visibility.value"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "preview_item": {
+    "left": "0px",
+    "lit": true,
+    "top": "0px",
+    "turn": 0.0,
+    "width": "200px"
+  }
+}

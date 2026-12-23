@@ -1,0 +1,113 @@
+{
+  "schema_version": 5,
+  "screen": "hero_line_button",
+  "entities": [
+    {
+      "name": "hero_line_button",
+      "components": {
+        "Button": {
+          "style": "hero_row"
+        },
+        "Node": {
+          "align_items": "Center",
+          "column_gap": "18px",
+          "height": "76px",
+          "padding_left": "24px",
+          "padding_right": "24px",
+          "row_gap": "18px",
+          "width": "540px"
+        },
+        "Panel": {
+          "style": "hero_strip"
+        },
+        "UiAction": {
+          "name": "ui_showcase.play_hero_line"
+        },
+        "UiTransition": {
+          "duration_sec": 0.12
+        }
+      }
+    },
+    {
+      "name": "mark",
+      "components": {
+        "Visibility": {},
+        "ChildOf": {
+          "parent": "hero_line_button"
+        },
+        "Node": {
+          "height": "76px",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "4px"
+        },
+        "Panel": {
+          "style": "hero_gold"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.current",
+              "to": "Visibility.value"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "label",
+      "components": {
+        "ChildOf": {
+          "parent": "hero_line_button"
+        },
+        "Node": {
+          "flex_grow_factor": 1.0
+        },
+        "Text": {
+          "key": "line.hello",
+          "style": "hero_tab_on"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.name_key",
+              "to": "Text.key"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "icon",
+      "components": {
+        "Visibility": {},
+        "ChildOf": {
+          "parent": "hero_line_button"
+        },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/icons/record"
+        },
+        "Node": {
+          "height": "32px",
+          "width": "32px"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.current",
+              "to": "Visibility.value"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "preview_item": {
+    "current": true,
+    "name_key": "line.hello"
+  }
+}

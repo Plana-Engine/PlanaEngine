@@ -109,6 +109,87 @@
       }
     },
     {
+      "name": "Mora",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/ui_showcase/mora.prefab.json"
+        },
+        "Transform": {
+          "position": [200.0, 0, 0],
+          "rotation": [0, 172.0, 0]
+        }
+      }
+    },
+    {
+      "name": "StageMora",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/ui_showcase/stage_mora.prefab.json"
+        },
+        "Transform": {
+          "position": [200.0, 0, 0]
+        }
+      }
+    },
+    {
+      "name": "Lumen",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/ui_showcase/lumen.prefab.json"
+        },
+        "Transform": {
+          "position": [240.0, 0, 0],
+          "rotation": [0, 170.0, 0]
+        }
+      }
+    },
+    {
+      "name": "StageLumen",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/ui_showcase/stage_lumen.prefab.json"
+        },
+        "Transform": {
+          "position": [240.0, 0, 0]
+        }
+      }
+    },
+    {
+      "name": "Flora",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/ui_showcase/flora.prefab.json"
+        },
+        "Transform": {
+          "position": [280.0, 0, 0],
+          "rotation": [0, 174.0, 0]
+        }
+      }
+    },
+    {
+      "name": "StageFlora",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/ui_showcase/stage_flora.prefab.json"
+        },
+        "Transform": {
+          "position": [280.0, 0, 0]
+        }
+      }
+    },
+    {
+      "name": "StormLantern",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/ui_showcase/storm_lantern.prefab.json"
+        },
+        "Transform": {
+          "position": [-1.96, 0.8, 0.13],
+          "rotation": [0, 25, 0]
+        }
+      }
+    },
+    {
       "name": "PosterTitlePage",
       "components": {
         "Prefab": {
@@ -187,8 +268,8 @@
           "path": "game://prefabs/ui_showcase/document_bag_page.prefab.json"
         },
         "Transform": {
-          "position": [0.1, 2.12, 0.8],
-          "rotation": [-58.151, 0.0, 0.0]
+          "position": [0.42, 2.1, 0.62],
+          "rotation": [-65.225, 0.0, 0.0]
         }
       }
     },
@@ -199,8 +280,8 @@
           "path": "game://prefabs/ui_showcase/document_settings_page.prefab.json"
         },
         "Transform": {
-          "position": [0.1, 2.12, 0.8],
-          "rotation": [-58.151, 0.0, 0.0]
+          "position": [0.42, 2.1, 0.62],
+          "rotation": [-65.225, 0.0, 0.0]
         }
       }
     },
@@ -229,38 +310,26 @@
       }
     },
     {
-      "name": "AnimeUpgradePage",
+      "name": "HeroWindowPage",
       "components": {
         "Prefab": {
-          "path": "game://prefabs/ui_showcase/anime_upgrade_page.prefab.json"
+          "path": "game://prefabs/ui_showcase/hero_window_page.prefab.json"
         },
         "Transform": {
-          "position": [0.1, 2.12, 0.8],
-          "rotation": [-58.151, 0.0, 0.0]
+          "position": [200.3, 1.22, 3.7],
+          "rotation": [-2.629, -1.858, 0.0]
         }
       }
     },
     {
-      "name": "CasualShopPage",
+      "name": "WorkbenchViewPage",
       "components": {
         "Prefab": {
-          "path": "game://prefabs/ui_showcase/casual_shop_page.prefab.json"
+          "path": "game://prefabs/ui_showcase/workbench_view_page.prefab.json"
         },
         "Transform": {
-          "position": [0.1, 2.12, 0.8],
-          "rotation": [-58.151, 0.0, 0.0]
-        }
-      }
-    },
-    {
-      "name": "PixelDialoguePage",
-      "components": {
-        "Prefab": {
-          "path": "game://prefabs/ui_showcase/pixel_dialogue_page.prefab.json"
-        },
-        "Transform": {
-          "position": [0.1, 2.12, 0.8],
-          "rotation": [-58.151, 0.0, 0.0]
+          "position": [-2.2, 1.2, 1.0],
+          "rotation": [-15.483, -15.422, 0.0]
         }
       }
     }

@@ -1,0 +1,82 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "stage_flora",
+  "entities": [
+    {
+      "name": "StageFlora",
+      "components": {
+        "Transform": {}
+      }
+    },
+    {
+      "name": "Floor",
+      "components": {
+        "Transform": {},
+        "ChildOf": {
+          "parent": "StageFlora"
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/compass_floor/compass_floor/mesh_0"
+        }
+      }
+    },
+    {
+      "name": "Backdrop",
+      "components": {
+        "ChildOf": {
+          "parent": "StageFlora"
+        },
+        "Mesh": {
+          "cast_shadows": false,
+          "mesh_asset_path": "game://models/backdrop_flora/backdrop_flora/mesh_0"
+        },
+        "Transform": {
+          "position": [0, -3.3, -12.0]
+        }
+      }
+    },
+    {
+      "name": "KeyLight",
+      "components": {
+        "ChildOf": {
+          "parent": "StageFlora"
+        },
+        "SpotLight": {
+          "cast_shadows": true,
+          "color": [1.0, 0.94, 0.9],
+          "inner_cone_deg": 14.0,
+          "intensity_lm": 1500.0,
+          "outer_cone_deg": 30.0,
+          "range_m": 9.0,
+          "toon_key_light": true,
+          "volumetric_scale": 0.0
+        },
+        "Transform": {
+          "position": [1.6, 2.7, 2.4],
+          "rotation": [-29.771, 33.69, 0.0]
+        }
+      }
+    },
+    {
+      "name": "RimLight",
+      "components": {
+        "ChildOf": {
+          "parent": "StageFlora"
+        },
+        "SpotLight": {
+          "color": [1.0, 0.86, 0.72],
+          "inner_cone_deg": 18.0,
+          "intensity_lm": 1100.0,
+          "outer_cone_deg": 34.0,
+          "range_m": 8.0,
+          "volumetric_scale": 0.0
+        },
+        "Transform": {
+          "position": [-1.5, 2.2, -1.9],
+          "rotation": [-22.445, -141.71, 0.0]
+        }
+      }
+    }
+  ]
+}

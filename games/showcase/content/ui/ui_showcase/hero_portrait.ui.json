@@ -1,0 +1,85 @@
+{
+  "schema_version": 5,
+  "screen": "hero_portrait",
+  "entities": [
+    {
+      "name": "hero_portrait",
+      "components": {
+        "Button": {
+          "style": "hero_plain"
+        },
+        "Node": {
+          "align_items": "Center",
+          "border_radius_pixels": [54, 54, 54, 54],
+          "height": "108px",
+          "justify_content": "Center",
+          "width": "108px"
+        },
+        "Panel": {
+          "style": "hero_clear"
+        },
+        "UiAction": {
+          "name": "ui_showcase.select_hero"
+        },
+        "UiTransition": {
+          "duration_sec": 0.12
+        }
+      }
+    },
+    {
+      "name": "ring",
+      "components": {
+        "Visibility": {},
+        "ChildOf": {
+          "parent": "hero_portrait"
+        },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/ring"
+        },
+        "Node": {
+          "height": "108px",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "108px"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.current",
+              "to": "Visibility.value"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "face",
+      "components": {
+        "ChildOf": {
+          "parent": "hero_portrait"
+        },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/heroes/mora"
+        },
+        "Node": {
+          "height": "88px",
+          "width": "88px"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.portrait",
+              "to": "ImageNode.image"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "preview_item": {
+    "current": true,
+    "name_key": "hero.mora",
+    "portrait": "game://ui/ui_showcase/heroes/mora"
+  }
+}

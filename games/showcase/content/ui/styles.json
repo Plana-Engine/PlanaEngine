@@ -18,6 +18,24 @@
         "text": "bar_text_on"
       }
     },
+    "bench_row": {
+      "disabled": {
+        "panel": "bench_clear",
+        "text": "bench_label"
+      },
+      "hovered": {
+        "panel": "bench_row",
+        "text": "bench_label_on"
+      },
+      "normal": {
+        "panel": "bench_clear",
+        "text": "bench_label"
+      },
+      "pressed": {
+        "panel": "bench_row",
+        "text": "bench_label_on"
+      }
+    },
     "doc_button": {
       "disabled": {
         "panel": "doc_frame",
@@ -90,6 +108,78 @@
         "text": "doc_paper_text"
       }
     },
+    "hero_node": {
+      "disabled": {
+        "panel": "hero_node_box",
+        "text": "hero_tab"
+      },
+      "hovered": {
+        "panel": "hero_node_known",
+        "text": "hero_tab_on"
+      },
+      "normal": {
+        "panel": "hero_node_box",
+        "text": "hero_tab"
+      },
+      "pressed": {
+        "panel": "hero_node_known",
+        "text": "hero_tab_on"
+      }
+    },
+    "hero_pill": {
+      "disabled": {
+        "panel": "hero_off",
+        "text": "hero_button_off"
+      },
+      "hovered": {
+        "panel": "hero_gold",
+        "text": "hero_button"
+      },
+      "normal": {
+        "panel": "hero_pill",
+        "text": "hero_button"
+      },
+      "pressed": {
+        "panel": "hero_gold",
+        "text": "hero_button"
+      }
+    },
+    "hero_plain": {
+      "disabled": {
+        "panel": "hero_clear",
+        "text": "hero_tab"
+      },
+      "hovered": {
+        "panel": "hero_strip",
+        "text": "hero_tab_on"
+      },
+      "normal": {
+        "panel": "hero_clear",
+        "text": "hero_tab"
+      },
+      "pressed": {
+        "panel": "hero_strip",
+        "text": "hero_tab_on"
+      }
+    },
+    "hero_row": {
+      "disabled": {
+        "panel": "hero_strip",
+        "text": "hero_tab"
+      },
+      "hovered": {
+        "panel": "hero_track",
+        "text": "hero_tab_on"
+      },
+      "normal": {
+        "panel": "hero_strip",
+        "text": "hero_tab"
+      },
+      "pressed": {
+        "panel": "hero_track",
+        "text": "hero_tab_on"
+      }
+    },
     "min_label": {
       "disabled": {
         "panel": "min_none",
@@ -124,42 +214,6 @@
       "pressed": {
         "panel": "min_none",
         "text": "min_menu_on"
-      }
-    },
-    "pixel_box": {
-      "disabled": {
-        "panel": "pixel_box",
-        "text": "pixel_text"
-      },
-      "hovered": {
-        "panel": "pixel_box",
-        "text": "pixel_text"
-      },
-      "normal": {
-        "panel": "pixel_box",
-        "text": "pixel_text"
-      },
-      "pressed": {
-        "panel": "pixel_box",
-        "text": "pixel_text"
-      }
-    },
-    "pixel_choice": {
-      "disabled": {
-        "panel": "clear",
-        "text": "pixel_choice"
-      },
-      "hovered": {
-        "panel": "pixel_blue",
-        "text": "pixel_choice_on"
-      },
-      "normal": {
-        "panel": "clear",
-        "text": "pixel_choice"
-      },
-      "pressed": {
-        "panel": "pixel_blue",
-        "text": "pixel_choice_on"
       }
     },
     "poster_button": {
@@ -288,60 +342,6 @@
         "text": "scan_button_on"
       }
     },
-    "shop_buy": {
-      "disabled": {
-        "panel": "shop_grey",
-        "text": "shop_gone"
-      },
-      "hovered": {
-        "panel": "shop_red",
-        "text": "shop_price"
-      },
-      "normal": {
-        "panel": "shop_orange",
-        "text": "shop_price"
-      },
-      "pressed": {
-        "panel": "shop_red",
-        "text": "shop_price"
-      }
-    },
-    "up_button": {
-      "disabled": {
-        "panel": "up_track",
-        "text": "up_disabled"
-      },
-      "hovered": {
-        "panel": "up_coral",
-        "text": "up_button"
-      },
-      "normal": {
-        "panel": "up_yellow",
-        "text": "up_button"
-      },
-      "pressed": {
-        "panel": "up_coral",
-        "text": "up_button"
-      }
-    },
-    "up_small": {
-      "disabled": {
-        "panel": "up_sky",
-        "text": "up_small"
-      },
-      "hovered": {
-        "panel": "up_ink",
-        "text": "up_small"
-      },
-      "normal": {
-        "panel": "up_sky",
-        "text": "up_small"
-      },
-      "pressed": {
-        "panel": "up_ink",
-        "text": "up_small"
-      }
-    },
     "wood_button": {
       "disabled": {
         "panel": "wood_brass",
@@ -390,13 +390,25 @@
     }
   },
   "palette": {
-    "black": [0.0745, 0.0745, 0.0745, 1.0],
+    "bench_clear": [0.9569, 0.9451, 0.9176, 0.0],
+    "bench_disc": [0.0471, 0.0431, 0.0392, 0.6],
+    "bench_faint": [0.9569, 0.9451, 0.9176, 0.3],
+    "bench_flash": [1.0, 0.851, 0.6275, 0.55],
+    "bench_gold": [0.9098, 0.7176, 0.3961, 1],
+    "bench_line": [0.9569, 0.9451, 0.9176, 0.2],
+    "bench_red": [0.8471, 0.3373, 0.2353, 1],
+    "bench_row": [0.9569, 0.9451, 0.9176, 0.08],
+    "bench_soft": [0.9569, 0.9451, 0.9176, 0.78],
+    "bench_track": [0.9569, 0.9451, 0.9176, 0.15],
+    "bench_white": [0.9569, 0.9451, 0.9176, 1],
+    "black": [0.0, 0.0, 0.0, 1.0],
     "black_soft": [0.1647, 0.1647, 0.1647, 1.0],
     "blue": [0.1098, 0.2745, 0.7843, 1.0],
     "blue_deep": [0.0902, 0.2314, 0.6706, 1.0],
     "clear": [0.0, 0.0, 0.0, 0],
     "doc_blue": [0.6627, 0.7961, 0.8784, 1],
     "doc_desk": [0.1843, 0.2902, 0.2706, 1],
+    "doc_dusk": [0.0392, 0.0235, 0.0157, 0.18],
     "doc_ink": [0.1686, 0.1765, 0.2, 1],
     "doc_mark": [1.0, 0.8863, 0.2392, 0.62],
     "doc_paper": [0.9647, 0.9647, 0.9451, 1],
@@ -404,20 +416,29 @@
     "doc_pen_soft": [0.1373, 0.251, 0.6039, 0.45],
     "doc_pink": [0.9412, 0.7255, 0.7059, 1],
     "doc_rule": [0.8353, 0.251, 0.1647, 1],
-    "doc_shadow": [0.0392, 0.0784, 0.0706, 0.35],
+    "doc_shadow": [0.0235, 0.0157, 0.0118, 0.5],
     "doc_tint": [0.8353, 0.251, 0.1647, 0.12],
     "doc_yellow": [0.9529, 0.8627, 0.5137, 1],
     "flap": [0.2118, 0.2118, 0.2118, 1.0],
+    "hero_clear": [1.0, 1.0, 1.0, 0.0],
+    "hero_dark": [0.0431, 0.0549, 0.0863, 0.82],
+    "hero_faint": [1.0, 1.0, 1.0, 0.34],
+    "hero_gold": [0.949, 0.8118, 0.5529, 1],
+    "hero_gold_soft": [0.949, 0.8118, 0.5529, 0.5],
+    "hero_ink": [0.0706, 0.0824, 0.1137, 1],
+    "hero_line": [1.0, 1.0, 1.0, 0.42],
+    "hero_node": [0.0784, 0.102, 0.149, 0.96],
+    "hero_off": [1.0, 1.0, 1.0, 0.18],
+    "hero_soft": [1.0, 1.0, 1.0, 0.74],
+    "hero_strip": [1.0, 1.0, 1.0, 0.07],
+    "hero_track": [1.0, 1.0, 1.0, 0.16],
+    "hero_white": [1.0, 1.0, 1.0, 1],
     "hinge": [0.0745, 0.0745, 0.0745, 0.55],
     "ivory": [0.9843, 0.9686, 0.9176, 1.0],
     "min_line": [0.9255, 0.902, 0.8549, 0.28],
     "min_muted": [0.9255, 0.902, 0.8549, 0.62],
     "min_solid": [0.9255, 0.902, 0.8549, 1.0],
     "min_text": [0.9255, 0.902, 0.8549, 1.0],
-    "pixel_blue": [0.2314, 0.3647, 0.7882, 1.0],
-    "pixel_ink": [0.102, 0.1098, 0.1725, 1.0],
-    "pixel_white": [0.9569, 0.9569, 0.9569, 1.0],
-    "pixel_yellow": [1.0, 0.8039, 0.4588, 1.0],
     "red": [0.9098, 0.2157, 0.102, 1.0],
     "red_deep": [0.8118, 0.1725, 0.0706, 1.0],
     "scan_dark": [0.0157, 0.0667, 0.051, 0.72],
@@ -426,30 +447,6 @@
     "scan_ink": [0.0157, 0.0667, 0.051, 1.0],
     "scan_line": [0.7216, 0.9608, 0.8627, 1],
     "scan_warn": [1.0, 0.4157, 0.2392, 1],
-    "shop_back": [0.5608, 0.8392, 0.7686, 1],
-    "shop_brown": [0.4196, 0.2588, 0.149, 1],
-    "shop_brown_edge": [0.302, 0.1765, 0.0941, 1],
-    "shop_card": [1.0, 0.9804, 0.9412, 1],
-    "shop_edge": [0.9059, 0.8275, 0.6902, 1],
-    "shop_grey": [0.8471, 0.8118, 0.7608, 1],
-    "shop_orange": [1.0, 0.5412, 0.2353, 1],
-    "shop_orange_edge": [0.851, 0.3922, 0.1098, 1],
-    "shop_plate": [0.9843, 0.902, 0.7412, 1],
-    "shop_red": [1.0, 0.3529, 0.3725, 1],
-    "shop_shade": [0.6588, 0.4078, 0.2353, 1],
-    "shop_soft": [0.6431, 0.4902, 0.3608, 1],
-    "shop_wave": [0.6627, 0.8863, 0.8275, 1],
-    "shop_white": [1.0, 1.0, 1.0, 1],
-    "up_coral": [1.0, 0.4196, 0.3686, 1],
-    "up_ghost": [1.0, 1.0, 1.0, 0.32],
-    "up_ink": [0.1216, 0.1647, 0.2392, 1],
-    "up_muted": [0.4196, 0.4784, 0.5647, 1],
-    "up_pale": [0.9137, 0.9333, 0.9608, 1],
-    "up_sky": [0.1843, 0.5608, 0.8784, 1],
-    "up_soft": [1.0, 0.8235, 0.2471, 0.75],
-    "up_track": [0.8353, 0.8667, 0.9098, 1],
-    "up_white": [1.0, 1.0, 1.0, 1],
-    "up_yellow": [1.0, 0.8235, 0.2471, 1],
     "wood_brass": [0.851, 0.6627, 0.3059, 1],
     "wood_cream": [0.9451, 0.8745, 0.7529, 1],
     "wood_dark": [0.1137, 0.0667, 0.0431, 1],
@@ -460,6 +457,39 @@
     "yellow_deep": [0.9412, 0.6902, 0.0, 1.0]
   },
   "panel_styles": {
+    "bench_clear": {
+      "background_color": "bench_clear"
+    },
+    "bench_disc": {
+      "background_color": "bench_disc"
+    },
+    "bench_faint": {
+      "background_color": "bench_faint"
+    },
+    "bench_flash": {
+      "background_color": "bench_flash"
+    },
+    "bench_gold": {
+      "background_color": "bench_gold"
+    },
+    "bench_line": {
+      "background_color": "bench_line"
+    },
+    "bench_red": {
+      "background_color": "bench_red"
+    },
+    "bench_row": {
+      "background_color": "bench_row"
+    },
+    "bench_soft": {
+      "background_color": "bench_soft"
+    },
+    "bench_track": {
+      "background_color": "bench_track"
+    },
+    "bench_white": {
+      "background_color": "bench_white"
+    },
     "black": {
       "background_color": "black"
     },
@@ -480,6 +510,9 @@
     },
     "doc_desk": {
       "background_color": "doc_desk"
+    },
+    "doc_dusk": {
+      "background_color": "doc_dusk"
     },
     "doc_frame": {
       "border_color": "doc_rule"
@@ -533,6 +566,66 @@
     "flap": {
       "background_color": "flap"
     },
+    "hero_card": {
+      "background_color": "hero_dark",
+      "border_color": "hero_line"
+    },
+    "hero_clear": {
+      "background_color": "hero_clear"
+    },
+    "hero_dark": {
+      "background_color": "hero_dark"
+    },
+    "hero_faint": {
+      "background_color": "hero_faint"
+    },
+    "hero_frame": {
+      "border_color": "hero_faint"
+    },
+    "hero_frame_gold": {
+      "border_color": "hero_gold"
+    },
+    "hero_gold": {
+      "background_color": "hero_gold"
+    },
+    "hero_gold_soft": {
+      "background_color": "hero_gold_soft"
+    },
+    "hero_ink": {
+      "background_color": "hero_ink"
+    },
+    "hero_line": {
+      "background_color": "hero_line"
+    },
+    "hero_node": {
+      "background_color": "hero_node"
+    },
+    "hero_node_box": {
+      "background_color": "hero_node",
+      "border_color": "hero_faint"
+    },
+    "hero_node_known": {
+      "background_color": "hero_node",
+      "border_color": "hero_gold"
+    },
+    "hero_off": {
+      "background_color": "hero_off"
+    },
+    "hero_pill": {
+      "background_color": "hero_white"
+    },
+    "hero_soft": {
+      "background_color": "hero_soft"
+    },
+    "hero_strip": {
+      "background_color": "hero_strip"
+    },
+    "hero_track": {
+      "background_color": "hero_track"
+    },
+    "hero_white": {
+      "background_color": "hero_white"
+    },
     "hinge": {
       "background_color": "hinge"
     },
@@ -553,22 +646,6 @@
     },
     "min_solid": {
       "background_color": "min_solid"
-    },
-    "pixel_blue": {
-      "background_color": "pixel_blue"
-    },
-    "pixel_box": {
-      "image": "game://ui/ui_showcase/pixel/frame",
-      "slice_pixels": [30, 30, 30, 30]
-    },
-    "pixel_ink": {
-      "background_color": "pixel_ink"
-    },
-    "pixel_white": {
-      "background_color": "pixel_white"
-    },
-    "pixel_yellow": {
-      "background_color": "pixel_yellow"
     },
     "red": {
       "background_color": "red"
@@ -596,81 +673,6 @@
     },
     "scan_warn": {
       "background_color": "scan_warn"
-    },
-    "shop_back": {
-      "background_color": "shop_back"
-    },
-    "shop_brown": {
-      "background_color": "shop_brown"
-    },
-    "shop_brown_edge": {
-      "background_color": "shop_brown_edge"
-    },
-    "shop_card": {
-      "background_color": "shop_card"
-    },
-    "shop_edge": {
-      "background_color": "shop_edge"
-    },
-    "shop_grey": {
-      "background_color": "shop_grey"
-    },
-    "shop_orange": {
-      "background_color": "shop_orange"
-    },
-    "shop_orange_edge": {
-      "background_color": "shop_orange_edge"
-    },
-    "shop_plate": {
-      "background_color": "shop_plate"
-    },
-    "shop_red": {
-      "background_color": "shop_red"
-    },
-    "shop_ribbon": {
-      "background_color": "shop_red"
-    },
-    "shop_shade": {
-      "background_color": "shop_shade"
-    },
-    "shop_soft": {
-      "background_color": "shop_soft"
-    },
-    "shop_wave": {
-      "background_color": "shop_wave"
-    },
-    "shop_white": {
-      "background_color": "shop_white"
-    },
-    "up_coral": {
-      "background_color": "up_coral"
-    },
-    "up_ghost": {
-      "background_color": "up_ghost"
-    },
-    "up_ink": {
-      "background_color": "up_ink"
-    },
-    "up_muted": {
-      "background_color": "up_muted"
-    },
-    "up_pale": {
-      "background_color": "up_pale"
-    },
-    "up_sky": {
-      "background_color": "up_sky"
-    },
-    "up_soft": {
-      "background_color": "up_soft"
-    },
-    "up_track": {
-      "background_color": "up_track"
-    },
-    "up_white": {
-      "background_color": "up_white"
-    },
-    "up_yellow": {
-      "background_color": "up_yellow"
     },
     "wood_brass": {
       "background_color": "wood_brass"
@@ -711,6 +713,14 @@
       "thumb_size_pixels": [12, 40],
       "track": "doc_track",
       "track_thickness_pixels": 4
+    },
+    "hero_slider": {
+      "corner_radius_pixels": 2,
+      "fill": "hero_track",
+      "thumb": "hero_white",
+      "thumb_size_pixels": [44, 6],
+      "track": "hero_track",
+      "track_thickness_pixels": 2
     }
   },
   "text_input_styles": {
@@ -741,6 +751,72 @@
       "color": "black",
       "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
       "size_pixels": 22
+    },
+    "bench_cost": {
+      "color": "bench_white",
+      "font": "game://ui/fonts/ChakraPetch-Medium.ttf",
+      "size_pixels": 28
+    },
+    "bench_cost_short": {
+      "color": "bench_red",
+      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "size_pixels": 28
+    },
+    "bench_done": {
+      "color": "bench_gold",
+      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "size_pixels": 28
+    },
+    "bench_hold": {
+      "color": "bench_white",
+      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "size_pixels": 28
+    },
+    "bench_label": {
+      "color": "bench_soft",
+      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "size_pixels": 26
+    },
+    "bench_label_on": {
+      "color": "bench_white",
+      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "size_pixels": 26
+    },
+    "bench_name": {
+      "color": "bench_white",
+      "font": "game://ui/fonts/IBMPlexSansKR-Light.ttf",
+      "size_pixels": 46
+    },
+    "bench_note": {
+      "color": "bench_soft",
+      "font": "game://ui/fonts/IBMPlexSansKR-Light.ttf",
+      "line_height_factor": 1.55,
+      "size_pixels": 25
+    },
+    "bench_place": {
+      "color": "bench_gold",
+      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "size_pixels": 21
+    },
+    "bench_scrap": {
+      "color": "bench_white",
+      "font": "game://ui/fonts/ChakraPetch-Medium.ttf",
+      "size_pixels": 44
+    },
+    "bench_small": {
+      "color": "bench_soft",
+      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "size_pixels": 22
+    },
+    "bench_stat": {
+      "color": "bench_soft",
+      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "size_pixels": 23
+    },
+    "bench_title": {
+      "color": "bench_white",
+      "font": "game://ui/fonts/IBMPlexSansKR-Light.ttf",
+      "size_pixels": 60
     },
     "doc_check": {
       "color": "doc_pen",
@@ -793,6 +869,93 @@
       "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
       "size_pixels": 26
     },
+    "hero_big": {
+      "color": "hero_white",
+      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "size_pixels": 40
+    },
+    "hero_bonus": {
+      "color": "hero_gold",
+      "font": "game://ui/fonts/ChakraPetch-Medium.ttf",
+      "size_pixels": 30
+    },
+    "hero_button": {
+      "color": "hero_ink",
+      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "size_pixels": 30
+    },
+    "hero_button_off": {
+      "color": "hero_soft",
+      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "size_pixels": 30
+    },
+    "hero_head": {
+      "color": "hero_gold",
+      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "size_pixels": 24
+    },
+    "hero_label": {
+      "color": "hero_white",
+      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "size_pixels": 26
+    },
+    "hero_level": {
+      "color": "hero_white",
+      "font": "game://ui/fonts/ChakraPetch-Medium.ttf",
+      "size_pixels": 58
+    },
+    "hero_level_max": {
+      "color": "hero_soft",
+      "font": "game://ui/fonts/ChakraPetch-Medium.ttf",
+      "size_pixels": 30
+    },
+    "hero_line_text": {
+      "color": "hero_white",
+      "font": "game://ui/fonts/IBMPlexSansKR-Light.ttf",
+      "line_height_factor": 1.5,
+      "size_pixels": 34
+    },
+    "hero_name": {
+      "color": "hero_white",
+      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "size_pixels": 62
+    },
+    "hero_node_level": {
+      "color": "hero_white",
+      "font": "game://ui/fonts/ChakraPetch-Medium.ttf",
+      "size_pixels": 20
+    },
+    "hero_small": {
+      "color": "hero_soft",
+      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "size_pixels": 21
+    },
+    "hero_tab": {
+      "color": "hero_soft",
+      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "size_pixels": 27
+    },
+    "hero_tab_on": {
+      "color": "hero_white",
+      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "size_pixels": 27
+    },
+    "hero_text": {
+      "color": "hero_white",
+      "font": "game://ui/fonts/IBMPlexSansKR-Light.ttf",
+      "line_height_factor": 1.55,
+      "size_pixels": 25
+    },
+    "hero_title": {
+      "color": "hero_soft",
+      "font": "game://ui/fonts/IBMPlexSansKR-Light.ttf",
+      "size_pixels": 25
+    },
+    "hero_value": {
+      "color": "hero_white",
+      "font": "game://ui/fonts/ChakraPetch-Medium.ttf",
+      "size_pixels": 30
+    },
     "min_body": {
       "color": "min_text",
       "font": "game://ui/fonts/IBMPlexSansKR-Light.ttf",
@@ -833,27 +996,6 @@
       "color": "min_text",
       "font": "game://ui/fonts/IBMPlexSansKR-Light.ttf",
       "size_pixels": 132
-    },
-    "pixel_choice": {
-      "color": "pixel_white",
-      "font": "game://ui/fonts/Galmuri11-Bold.ttf",
-      "size_pixels": 33
-    },
-    "pixel_choice_on": {
-      "color": "pixel_yellow",
-      "font": "game://ui/fonts/Galmuri11-Bold.ttf",
-      "size_pixels": 33
-    },
-    "pixel_name": {
-      "color": "pixel_yellow",
-      "font": "game://ui/fonts/Galmuri11-Bold.ttf",
-      "size_pixels": 33
-    },
-    "pixel_text": {
-      "color": "pixel_white",
-      "font": "game://ui/fonts/Galmuri11-Bold.ttf",
-      "line_height_factor": 1.45,
-      "size_pixels": 44
     },
     "poster_amount": {
       "color": "yellow",
@@ -1071,107 +1213,6 @@
       "color": "scan_ink",
       "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
       "size_pixels": 28
-    },
-    "shop_coins": {
-      "color": "shop_white",
-      "font": "game://ui/fonts/Jua-Regular.ttf",
-      "size_pixels": 46
-    },
-    "shop_gone": {
-      "color": "shop_soft",
-      "font": "game://ui/fonts/Jua-Regular.ttf",
-      "size_pixels": 36
-    },
-    "shop_name": {
-      "color": "shop_brown",
-      "font": "game://ui/fonts/Jua-Regular.ttf",
-      "size_pixels": 36
-    },
-    "shop_owned": {
-      "color": "shop_white",
-      "font": "game://ui/fonts/Jua-Regular.ttf",
-      "size_pixels": 26
-    },
-    "shop_price": {
-      "color": "shop_white",
-      "font": "game://ui/fonts/Jua-Regular.ttf",
-      "size_pixels": 36
-    },
-    "shop_tag": {
-      "color": "shop_white",
-      "font": "game://ui/fonts/Jua-Regular.ttf",
-      "size_pixels": 26
-    },
-    "shop_title": {
-      "color": "shop_white",
-      "font": "game://ui/fonts/Jua-Regular.ttf",
-      "size_pixels": 76
-    },
-    "up_button": {
-      "color": "up_ink",
-      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
-      "size_pixels": 38
-    },
-    "up_disabled": {
-      "color": "up_muted",
-      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
-      "size_pixels": 38
-    },
-    "up_ghost": {
-      "color": "up_ghost",
-      "font": "game://ui/fonts/ChakraPetch-Medium.ttf",
-      "size_pixels": 300
-    },
-    "up_label": {
-      "color": "up_muted",
-      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
-      "size_pixels": 24
-    },
-    "up_level": {
-      "color": "up_ink",
-      "font": "game://ui/fonts/ChakraPetch-Medium.ttf",
-      "size_pixels": 96
-    },
-    "up_level_max": {
-      "color": "up_muted",
-      "font": "game://ui/fonts/ChakraPetch-Medium.ttf",
-      "size_pixels": 40
-    },
-    "up_name": {
-      "color": "up_ink",
-      "font": "game://ui/fonts/Orbit-Regular.ttf",
-      "size_pixels": 68
-    },
-    "up_next": {
-      "color": "up_sky",
-      "font": "game://ui/fonts/ChakraPetch-Medium.ttf",
-      "size_pixels": 36
-    },
-    "up_note": {
-      "color": "up_muted",
-      "font": "game://ui/fonts/Orbit-Regular.ttf",
-      "line_height_factor": 1.5,
-      "size_pixels": 26
-    },
-    "up_popup": {
-      "color": "up_ink",
-      "font": "game://ui/fonts/Orbit-Regular.ttf",
-      "size_pixels": 54
-    },
-    "up_small": {
-      "color": "up_white",
-      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
-      "size_pixels": 22
-    },
-    "up_stat": {
-      "color": "up_ink",
-      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
-      "size_pixels": 28
-    },
-    "up_value": {
-      "color": "up_ink",
-      "font": "game://ui/fonts/ChakraPetch-Medium.ttf",
-      "size_pixels": 36
     },
     "wood_body": {
       "color": "wood_cream",

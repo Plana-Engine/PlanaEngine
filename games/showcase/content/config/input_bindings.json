@@ -4,9 +4,13 @@
     "contexts": {
       "Default": {
         "actions": {
+          "build_part": ["KeyF", "GamepadSouth"],
           "menu": ["Escape", "GamepadStart"],
+          "next_item": ["KeyS", "Down", "GamepadDpadDown"],
           "next_page": ["KeyE", "GamepadRightShoulder"],
+          "previous_item": ["KeyW", "Up", "GamepadDpadUp"],
           "previous_page": ["KeyQ", "GamepadLeftShoulder"],
+          "start_over": ["KeyR", "GamepadNorth"],
           "take_hit": ["Space", "GamepadSouth"]
         },
         "move": {

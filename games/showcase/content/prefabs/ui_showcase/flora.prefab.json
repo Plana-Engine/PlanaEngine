@@ -1,0 +1,154 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "flora",
+  "entities": [
+    {
+      "name": "Flora",
+      "components": {
+        "Animator": {},
+        "Expression": {},
+        "Transform": {},
+        "AnimationClipPlayer": {
+          "clip_asset_path": "engine://models/mpfb2_human/anim_Idle"
+        },
+        "Hero": {
+          "name": "flora",
+          "element": "bloom",
+          "experience": 0.18,
+          "gear": "early_watch",
+          "level": 60,
+          "max_level": 80,
+          "order": 2,
+          "path": "courier",
+          "skill_points": 4,
+          "stars": 5,
+          "lines": [
+            {
+              "name": "hello",
+              "happy": 0.7,
+              "read_sec": 4.0
+            },
+            {
+              "name": "sea",
+              "read_sec": 4.2,
+              "relaxed": 0.3,
+              "sad": 0.6
+            },
+            {
+              "name": "thanks",
+              "happy": 1.0,
+              "read_sec": 3.4
+            },
+            {
+              "name": "storm",
+              "read_sec": 3.8,
+              "sad": 0.7
+            }
+          ],
+          "skills": [
+            {
+              "name": "flora_letter",
+              "icon": "letter",
+              "level": 3,
+              "max_level": 3,
+              "place": [280.0, 690.0]
+            },
+            {
+              "name": "flora_tailwind",
+              "after": "flora_letter",
+              "icon": "feather",
+              "level": 1,
+              "max_level": 3,
+              "place": [150.0, 560.0]
+            },
+            {
+              "name": "flora_petals",
+              "after": "flora_letter",
+              "icon": "petal",
+              "level": 2,
+              "max_level": 3,
+              "place": [410.0, 560.0]
+            },
+            {
+              "name": "flora_shortcut",
+              "after": "flora_tailwind",
+              "icon": "navigator",
+              "max_level": 1,
+              "place": [80.0, 400.0]
+            },
+            {
+              "name": "flora_greeting",
+              "after": "flora_letter",
+              "icon": "bloom",
+              "level": 1,
+              "max_level": 3,
+              "place": [280.0, 430.0]
+            },
+            {
+              "name": "flora_seedbed",
+              "after": "flora_petals",
+              "icon": "seed",
+              "level": 1,
+              "max_level": 1,
+              "place": [480.0, 400.0]
+            },
+            {
+              "name": "flora_express",
+              "after": "flora_greeting",
+              "icon": "courier",
+              "max_level": 3,
+              "place": [280.0, 240.0]
+            },
+            {
+              "name": "flora_fullbloom",
+              "after": "flora_express",
+              "icon": "bloom",
+              "max_level": 1,
+              "place": [280.0, 80.0]
+            }
+          ],
+          "stats": [
+            {
+              "name": "health",
+              "base": 1120.0,
+              "per_level": 29.0
+            },
+            {
+              "name": "strength",
+              "base": 74.0,
+              "per_level": 2.1
+            },
+            {
+              "name": "guard",
+              "base": 84.0,
+              "per_level": 1.8
+            },
+            {
+              "name": "speed",
+              "base": 109.0
+            },
+            {
+              "name": "light",
+              "base": 460.0,
+              "per_level": 8.0
+            }
+          ]
+        },
+        "HeroFace": {
+          "yaw": 174.0
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/avatar_flora/avatar_flora"
+        },
+        "SkinnedMesh": {
+          "avatar_asset_path": "game://models/avatar_flora/avatar_flora/avatar",
+          "skeleton_asset_path": "game://models/avatar_flora/avatar_flora/skeleton"
+        },
+        "SpringBone": {
+          "wind_scale": 0.4
+        }
+      }
+    }
+  ]
+}

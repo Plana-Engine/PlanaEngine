@@ -13,9 +13,24 @@
           "position_type": "Absolute",
           "top": "0px",
           "width": "100%"
+        }
+      }
+    },
+    {
+      "name": "dusk",
+      "components": {
+        "ChildOf": {
+          "parent": "document_bag"
+        },
+        "Node": {
+          "height": "100%",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
         },
         "Panel": {
-          "style": "doc_desk"
+          "style": "doc_dusk"
         }
       }
     },
@@ -277,6 +292,24 @@
         },
         "Panel": {
           "style": "doc_grain"
+        }
+      }
+    },
+    {
+      "name": "lamplight",
+      "components": {
+        "ChildOf": {
+          "parent": "sheet"
+        },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/paper_light"
+        },
+        "Node": {
+          "height": "100%",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
         }
       }
     },

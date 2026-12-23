@@ -1,0 +1,141 @@
+{
+  "schema_version": 5,
+  "screen": "hero_stat",
+  "entities": [
+    {
+      "name": "hero_stat",
+      "components": {
+        "Node": {
+          "align_items": "Center",
+          "column_gap": "14px",
+          "height": "56px",
+          "padding_left": "18px",
+          "padding_right": "18px",
+          "row_gap": "14px",
+          "width": "540px"
+        },
+        "Panel": {
+          "style": "hero_strip"
+        }
+      }
+    },
+    {
+      "name": "icon",
+      "components": {
+        "ChildOf": {
+          "parent": "hero_stat"
+        },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/icons/light"
+        },
+        "Node": {
+          "height": "30px",
+          "width": "30px"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.icon",
+              "to": "ImageNode.image"
+            }
+          ]
+        },
+        "UiOpacity": {
+          "value": 0.8
+        }
+      }
+    },
+    {
+      "name": "stat_name",
+      "components": {
+        "ChildOf": {
+          "parent": "hero_stat"
+        },
+        "Node": {
+          "flex_grow_factor": 1.0
+        },
+        "Text": {
+          "key": "stat.light",
+          "style": "hero_label"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.name_key",
+              "to": "Text.key"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "stat_value",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "hero_stat"
+        },
+        "Text": {
+          "key": "hero_stat.stat_value",
+          "style": "hero_value",
+          "args": {
+            "value": ""
+          }
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.value",
+              "to": "Text.args.value"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "stat_bonus",
+      "components": {
+        "Node": {},
+        "Visibility": {},
+        "ChildOf": {
+          "parent": "hero_stat"
+        },
+        "Text": {
+          "key": "hero_stat.stat_bonus",
+          "style": "hero_bonus",
+          "args": {
+            "value": ""
+          }
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.bonus",
+              "to": "Text.args.value"
+            },
+            {
+              "from": "item.raised",
+              "to": "Visibility.value"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "preview_item": {
+    "bonus": "+48",
+    "icon": "game://ui/ui_showcase/icons/light",
+    "name_key": "stat.light",
+    "raised": true,
+    "value": "420"
+  }
+}

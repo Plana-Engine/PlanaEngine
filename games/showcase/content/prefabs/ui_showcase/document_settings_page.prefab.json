@@ -12,7 +12,7 @@
           "is_active": false
         },
         "Exposure": {
-          "ev100": 3.2
+          "ev100": 3.0
         },
         "PostProcess": {
           "ao_enabled": true,
@@ -24,7 +24,7 @@
         },
         "Projection": {
           "far_plane_m": 50.0,
-          "fov_y_deg": 25.0,
+          "fov_y_deg": 27.0,
           "near_plane_m": 0.02
         },
         "UiPage": {

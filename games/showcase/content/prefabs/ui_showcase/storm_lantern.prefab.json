@@ -1,0 +1,118 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "storm_lantern",
+  "entities": [
+    {
+      "name": "StormLantern",
+      "components": {
+        "Transform": {},
+        "Mesh": {
+          "mesh_asset_path": "game://models/Lantern_01/Lantern_01"
+        },
+        "Workbench": {
+          "build_sec": 1.2,
+          "scrap": 180,
+          "parts": [
+            {
+              "name": "wick",
+              "amount": 0.22,
+              "cost": 35,
+              "distance_m": 0.62,
+              "height_m": 0.13,
+              "light_scale": 2.0,
+              "pitch": -9.0,
+              "stat": "light",
+              "yaw": 14.0
+            },
+            {
+              "name": "glass",
+              "amount": 0.16,
+              "cost": 50,
+              "distance_m": 0.55,
+              "height_m": 0.13,
+              "light_scale": 1.6,
+              "pitch": -6.0,
+              "stat": "light",
+              "yaw": -16.0
+            },
+            {
+              "name": "tank",
+              "amount": 0.3,
+              "cost": 40,
+              "distance_m": 0.6,
+              "height_m": 0.05,
+              "pitch": -22.0,
+              "stat": "burn",
+              "yaw": 8.0
+            },
+            {
+              "name": "reflector",
+              "amount": 0.34,
+              "cost": 65,
+              "distance_m": 0.58,
+              "height_m": 0.21,
+              "light_scale": 1.8,
+              "pitch": -14.0,
+              "stat": "reach",
+              "yaw": -8.0
+            },
+            {
+              "name": "handle",
+              "amount": 0.28,
+              "cost": 25,
+              "distance_m": 0.72,
+              "height_m": 0.3,
+              "pitch": -10.0,
+              "stat": "sturdy",
+              "yaw": 18.0
+            }
+          ],
+          "stats": [
+            {
+              "name": "light",
+              "value": 0.34
+            },
+            {
+              "name": "reach",
+              "value": 0.28
+            },
+            {
+              "name": "burn",
+              "value": 0.4
+            },
+            {
+              "name": "sturdy",
+              "value": 0.46
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Flame",
+      "components": {
+        "BenchLight": {
+          "intensity_lm": 7.0
+        },
+        "ChildOf": {
+          "parent": "StormLantern"
+        },
+        "Mesh": {
+          "cast_shadows": false,
+          "mesh_asset_path": "game://models/lantern_flame/lantern_flame/mesh_0"
+        },
+        "PointLight": {
+          "cast_shadows": true,
+          "color": [1.0, 0.62, 0.3],
+          "intensity_lm": 7.0,
+          "range_m": 4.0,
+          "volumetric_scale": 0.0
+        },
+        "Transform": {
+          "position": [0, 0.08, 0]
+        }
+      }
+    }
+  ]
+}

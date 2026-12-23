@@ -1,0 +1,225 @@
+{
+  "schema_version": 5,
+  "screen": "hero_skill",
+  "entities": [
+    {
+      "name": "hero_skill",
+      "components": {
+        "Node": {
+          "height": "0px",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "0px"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.left",
+              "to": "Node.left"
+            },
+            {
+              "from": "item.top",
+              "to": "Node.top"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "chosen",
+      "components": {
+        "Visibility": {},
+        "ChildOf": {
+          "parent": "hero_skill"
+        },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/ring_thin"
+        },
+        "Node": {
+          "height": "124px",
+          "left": "-62px",
+          "position_type": "Absolute",
+          "top": "-62px",
+          "width": "124px"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.current",
+              "to": "Visibility.value"
+            }
+          ]
+        },
+        "UiClip": {
+          "loop": true,
+          "keys": [
+            {
+              "easing": "EaseInOut",
+              "scale": [1.0, 1.0],
+              "time_sec": 0
+            },
+            {
+              "easing": "EaseInOut",
+              "scale": [1.08, 1.08],
+              "time_sec": 0.9
+            },
+            {
+              "time_sec": 1.8
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "node",
+      "components": {
+        "Button": {
+          "style": "hero_node"
+        },
+        "ChildOf": {
+          "parent": "hero_skill"
+        },
+        "Node": {
+          "align_items": "Center",
+          "border_bottom_pixels": 2,
+          "border_left_pixels": 2,
+          "border_radius_pixels": [46, 46, 46, 46],
+          "border_right_pixels": 2,
+          "border_top_pixels": 2,
+          "height": "92px",
+          "justify_content": "Center",
+          "left": "-46px",
+          "position_type": "Absolute",
+          "top": "-46px",
+          "width": "92px"
+        },
+        "Panel": {
+          "style": "hero_node_box"
+        },
+        "UiAction": {
+          "name": "ui_showcase.select_hero_skill"
+        },
+        "UiTransition": {
+          "duration_sec": 0.12
+        }
+      }
+    },
+    {
+      "name": "known",
+      "components": {
+        "Visibility": {},
+        "ChildOf": {
+          "parent": "node"
+        },
+        "Node": {
+          "border_bottom_pixels": 3,
+          "border_left_pixels": 3,
+          "border_radius_pixels": [46, 46, 46, 46],
+          "border_right_pixels": 3,
+          "border_top_pixels": 3,
+          "height": "92px",
+          "left": "-2px",
+          "position_type": "Absolute",
+          "top": "-2px",
+          "width": "92px"
+        },
+        "Panel": {
+          "style": "hero_frame_gold"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.known",
+              "to": "Visibility.value"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "icon",
+      "components": {
+        "ChildOf": {
+          "parent": "node"
+        },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/icons/beam"
+        },
+        "Node": {
+          "height": "50px",
+          "width": "50px"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.icon",
+              "to": "ImageNode.image"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "level_place",
+      "components": {
+        "ChildOf": {
+          "parent": "hero_skill"
+        },
+        "Node": {
+          "align_items": "Center",
+          "border_bottom_pixels": 1,
+          "border_left_pixels": 1,
+          "border_radius_pixels": [14, 14, 14, 14],
+          "border_right_pixels": 1,
+          "border_top_pixels": 1,
+          "height": "28px",
+          "justify_content": "Center",
+          "left": "-34px",
+          "position_type": "Absolute",
+          "top": "40px",
+          "width": "68px"
+        },
+        "Panel": {
+          "style": "hero_node_box"
+        }
+      }
+    },
+    {
+      "name": "level",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "level_place"
+        },
+        "Text": {
+          "key": "hero_skill.level",
+          "style": "hero_node_level",
+          "args": {
+            "level": ""
+          }
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.level",
+              "to": "Text.args.level"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "preview_item": {
+    "current": true,
+    "icon": "game://ui/ui_showcase/icons/beam",
+    "known": true,
+    "left": "0px",
+    "level": "1/3",
+    "open": true,
+    "top": "0px"
+  }
+}
