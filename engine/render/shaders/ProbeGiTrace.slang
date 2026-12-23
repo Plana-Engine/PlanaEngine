@@ -14,7 +14,7 @@ import PbrCommon;
 [[vk::binding(4, 0)]] RaytracingAccelerationStructure SceneAccelerationStructure;
 
 // Probes keep light for many frames, so a moving character would leave its shadow behind.
-static const uint SceneRayMask = RayMaskStatic;
+static const uint SceneRayMask = RayMaskStatic | RayMaskLightSource;
 
 #include "ProbeGi.slang"
 
@@ -49,14 +49,14 @@ void TraceMain(uint3 ThreadId : SV_DispatchThreadID) {
         Ray.Direction = Direction;
         Ray.TMin = 0.0;
         Ray.TMax = GiMissDistance;
-        TraceScene(Globals, Ray, Query);
+        TraceScene(Globals, Ray, SceneRayMask, Query);
         if (Query.CommittedStatus() == COMMITTED_TRIANGLE_HIT) {
             float HitDistance = Query.CommittedRayT();
             bool BackFace;
             float3 Radiance = ShadeHit(Globals, Direction, GiTextureLod,
                                        Query.CommittedInstanceID() + Query.CommittedGeometryIndex(),
                                        Query.CommittedPrimitiveIndex(), Query.CommittedTriangleBarycentrics(),
-                                       BackFace);
+                                       0.0, BackFace);
             Result = BackFace ? float4(0.0, 0.0, 0.0, -0.2 * HitDistance) : float4(Radiance, HitDistance);
         } else {
             Result = float4(SampleSkyRadiance(Globals, Direction), GiMissDistance);

@@ -157,6 +157,34 @@ core::Result<SampledTexture> Renderer::ImplState::LoadTonyLut() {
     );
 }
 
+bool Renderer::ImplState::EnsureAreaLightTable() {
+    if (LookTextures.AreaLightTable.IsValid()) {
+        return true;
+    }
+    constexpr u32 TableSize = 64;
+    constexpr usize HeaderBytes = 148;
+    constexpr usize TexelBytes = static_cast<usize>(TableSize) * 3u * TableSize * sizeof(u16) * 4u;
+    const std::vector<u8> Bytes = ShaderFiles.ReadDataFile("AreaLightGgx.dds");
+    if (Bytes.size() != HeaderBytes + TexelBytes) {
+        PLANA_LOG_ERROR("AreaLightGgx.dds is missing or not the table fit_area_light_table.py writes");
+        return false;
+    }
+    const core::Result<SampledTexture> Table = CreateSampledTexture2D(
+        RhiDevice,
+        LinearClampSampler,
+        core::UVec2{TableSize * 3u, TableSize},
+        rhi::Format::RGBA16Float,
+        std::as_bytes(std::span(Bytes)).subspan(HeaderBytes),
+        "AreaLightTable"
+    );
+    if (!Table) {
+        PLANA_LOG_ERROR("The table of the area lights was not created: {}", Table.error().Message);
+        return false;
+    }
+    LookTextures.AreaLightTable = *Table;
+    return true;
+}
+
 void Renderer::ImplState::UpdateColorLut(const RenderColorGradingSettings& Grading) {
     const bool HasLut = Grading.Enabled && Grading.LutSize >= 2u && Grading.LutStripRgba8 != nullptr &&
         Grading.LutStripRgba8->size() == static_cast<usize>(Grading.LutSize) * Grading.LutSize * Grading.LutSize * 4ULL;

@@ -66,7 +66,7 @@ float2 TraceMain(FullscreenOutput Input) : SV_Target0 {
         const float3 Direction = normalize(L + (Side * cos(Angle) + cross(L, Side) * sin(Angle)) * Radius);
         Optional<float> BlockerDistance = 0.0;
         if (dot(N, L) > 0.0) {
-            BlockerDistance = TraceBlocker(Globals, Origin, Direction, RayLengthM);
+            BlockerDistance = TraceBlocker(Globals, Origin, Direction, RayLengthM, SceneRayMask);
         }
         if (BlockerDistance.hasValue) {
             Open = 0.0;

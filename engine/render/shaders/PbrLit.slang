@@ -404,7 +404,7 @@ float3 DecodeNormalMap(float4 Texel) {
 float3 SampleShadingNormal(GpuMaterialData Material, SurfaceFrame Frame, float2 Uv) {
     float3 NormalMapSample =
         DecodeNormalMap(BindlessTextures[NonUniformResourceIndex(Material.NormalBindlessIndex)].Sample(Uv));
-    NormalMapSample.xy *= Material.EmissiveAndNormalScale.w;
+    NormalMapSample.xy *= Material.EmissiveNitsAndNormalScale.w;
     if (Material.DetailNormalBindlessIndex != 0xFFFFFFFFu) {
         float3 Detail = DecodeNormalMap(BindlessTextures[NonUniformResourceIndex(Material.DetailNormalBindlessIndex)]
                                             .Sample(Uv * Material.DetailUvScale));
@@ -443,7 +443,7 @@ ToonKeyLight EvaluateToonKeyLight(GpuSceneGlobals Globals, float3 P, float3 Geom
     GpuLocalLight Light = LoadLocalLight(Globals, Key.LightIndex);
     float3 LocalL;
     float3 LocalRadiance;
-    if (!EvaluateLocalLight(Light, P, LocalL, LocalRadiance)) {
+    if (!EvaluatePointOrSpotLight(Light, P, LocalL, LocalRadiance)) {
         LocalRadiance = float3(0.0, 0.0, 0.0);
     }
     float3 ToKey = Light.PositionAndRange.xyz - P;
@@ -493,9 +493,12 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
     float Roughness = SampleRoughness(Material, Input.Uv0);
     float Metallic = saturate(OrmSample.b * Material.GetMetallicFactor());
 
-    float3 Emissive =
+    float3 EmissiveNits =
         BindlessTextures[NonUniformResourceIndex(Material.EmissiveBindlessIndex)].Sample(Input.Uv0).rgb *
-        Material.EmissiveAndNormalScale.xyz;
+        Material.EmissiveNitsAndNormalScale.xyz * Instance.EmissionScale;
+    if ((Instance.Flags & InstanceFlagLightSource) != 0u) {
+        EmissiveNits *= Globals.LightSourceShare;
+    }
 
     float3 V = (Globals.CameraOrthographic != 0u)
         ? Globals.CameraRelativeView[2].xyz
@@ -512,7 +515,7 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
     EvaluationInput.VertexColor = Input.VertexColor;
     EvaluationInput.ShaderParams = Instance.ShaderParams;
     EvaluationInput.BaseColor = BaseColor;
-    EvaluationInput.Emissive = Emissive;
+    EvaluationInput.EmissiveNits = EmissiveNits;
     EvaluationInput.Metallic = Metallic;
     EvaluationInput.Roughness = Roughness;
     EvaluationInput.Ao = Ao;
@@ -521,7 +524,7 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
 
     SurfaceEvaluationOutput EvaluationOutput = SurfaceShader.EvaluateSurface(EvaluationInput);
     BaseColor = EvaluationOutput.BaseColor;
-    Emissive = EvaluationOutput.Emissive;
+    float3 Emissive = EvaluationOutput.EmissiveNits * Globals.CameraExposure;
     N = EvaluationOutput.ShadingNormal;
     Metallic = saturate(EvaluationOutput.Metallic);
     Roughness = clamp(EvaluationOutput.Roughness, 0.045, 1.0);
@@ -640,6 +643,8 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
         Surface.ClearcoatRoughness = Material.GetClearcoatRoughness();
         Surface.ClearcoatN = GeomN;
         Surface.ClearcoatNdotV = max(dot(GeomN, V), 1e-4);
+        Surface.HighlightShare = 1.0;
+        Surface.ClearcoatHighlightShare = 1.0;
 
         float Shadow =
             (dot(N, L) > 0.0)
@@ -696,7 +701,8 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
         FinalHdr = DirectLighting + Ambient + Emissive;
         if (Globals.LocalLightCount > 0u) {
             FinalHdr +=
-                EvaluateLocalLightsPbr(Globals, Input.Position.xy, Input.CameraRelativePosition, GeomN, Surface);
+                EvaluateLocalLightsPbr(Globals, Input.Position.xy, Input.CameraRelativePosition, GeomN, Surface,
+                                       ScreenReflection.a);
         }
     }
 
@@ -835,8 +841,7 @@ void FragmentMainDepthOnly(PbrVertexOutput Input) {
     }
 }
 
-[shader("fragment")]
-float4 FragmentMainNormalRoughness(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace) : SV_Target0 {
+float4 EvaluateNormalRoughness(PbrVertexOutput Input, bool IsFrontFace) {
     GpuSceneGlobals Globals =
         SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
     GpuInstanceData Instance =
@@ -880,6 +885,17 @@ float4 FragmentMainNormalRoughness(PbrVertexOutput Input, bool IsFrontFace : SV_
 }
 
 [shader("fragment")]
+float4 FragmentMainNormalRoughness(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace) : SV_Target0 {
+    GpuInstanceData Instance =
+        InstanceBuffers[NonUniformResourceIndex(Push.InstanceBufferBindless)][Input.InstanceIndex];
+    float4 NormalRoughness = EvaluateNormalRoughness(Input, IsFrontFace);
+    if ((Instance.Flags & InstanceFlagLightSource) != 0u) {
+        NormalRoughness.a += LightSourceRoughnessOffset;
+    }
+    return NormalRoughness;
+}
+
+[shader("fragment")]
 PbrFragmentOutput OutlineFragmentMain(PbrVertexOutput Input) {
     GpuSceneGlobals Globals =
         SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
@@ -904,7 +920,7 @@ PbrFragmentOutput OutlineFragmentMain(PbrVertexOutput Input) {
 
     float3 Emissive =
         BindlessTextures[NonUniformResourceIndex(Material.EmissiveBindlessIndex)].Sample(Input.Uv0).rgb *
-        Material.EmissiveAndNormalScale.xyz;
+        Material.EmissiveNitsAndNormalScale.xyz * Instance.EmissionScale * Globals.CameraExposure;
     float3 RichBase = lerp(BaseColor.rgb, BaseColor.rgb * BaseColor.rgb, 0.40);
     float3 Tint = lerp(Globals.ToonOutlineColorAndBias.rgb, Material.OutlineColor.rgb,
                        saturate(Material.OutlineColor.a));

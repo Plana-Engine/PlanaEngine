@@ -173,6 +173,7 @@ void Renderer::ImplState::FillEnvironmentGlobals(const FrameState& F, GpuSceneGl
 }
 
 void Renderer::ImplState::FillGeometryGlobals(const FrameState& F, GpuSceneGlobals& Globals) {
+    Globals.CameraExposure = ActiveScene.CameraExposure;
     Globals.VertexBufferBindless = AssetCache.GetVertexBuffer().GetIndexForGpuTable();
     Globals.IndexBufferBindless = AssetCache.GetIndexBuffer().GetIndexForGpuTable();
     Globals.ExtraVertexBufferBindless = AssetCache.GetExtraVertexBuffer().GetIndexForGpuTable();

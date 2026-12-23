@@ -16,7 +16,7 @@ struct DebugLineGpuVertex {
 };
 
 static_assert(sizeof(GpuActiveMorphChannel) == 16, "GpuActiveMorphChannel must be 16 bytes");
-static_assert(sizeof(GpuInstanceData) == 260, "GpuInstanceData must be 260 bytes");
+static_assert(sizeof(GpuInstanceData) == 276, "GpuInstanceData must be 276 bytes");
 
 static_assert(
     (asset::MeshVertexFlags::HasExtraStream << interop::InstanceVertexFlagsShift) == interop::InstanceFlagHasExtra
@@ -47,7 +47,7 @@ inline constexpr std::array<u32, 3> LocalExposureGridSize{
 inline constexpr usize LocalExposureGridCells =
     static_cast<usize>(LocalExposureGridSize[0]) * LocalExposureGridSize[1] * (LocalExposureGridSize[2] + 1);
 
-static_assert(sizeof(GpuSceneGlobals) == 1280, "GpuSceneGlobals must be 1280 bytes");
+static_assert(sizeof(GpuSceneGlobals) == 1312, "GpuSceneGlobals must be 1312 bytes");
 static_assert(sizeof(GpuMaterialData) == 208, "GpuMaterialData must be 208 bytes");
 static_assert(sizeof(GpuDeformedVertex) == 16, "GpuDeformedVertex must be 16 bytes");
 static_assert(sizeof(DeformPushConstants) == 84, "DeformPushConstants must be 84 bytes");
@@ -58,7 +58,7 @@ static_assert(
     sizeof(ReflectionProbeCapturePushConstants) == 80,
     "ReflectionProbeCapturePushConstants must be 80 bytes"
 );
-static_assert(sizeof(GpuLocalLight) == 96, "GpuLocalLight must be 96 bytes");
+static_assert(sizeof(GpuLocalLight) == 112, "GpuLocalLight must be 112 bytes");
 static_assert(sizeof(GpuDecal) == 96, "GpuDecal must be 96 bytes");
 static_assert(sizeof(GpuLocalShadow) == 80, "GpuLocalShadow must be 80 bytes");
 static_assert(sizeof(CullPushConstants) == 128, "CullPushConstants must be 128 bytes");

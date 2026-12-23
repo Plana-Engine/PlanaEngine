@@ -456,7 +456,7 @@ TEST_CASE("Probe GI does not flash when a rare ray hits a tiny bright mesh", "[r
     }
     const auto RegisterGlow = [&](const char* Key, f32 Radiance) {
         asset::MaterialAssetData Glow{};
-        Glow.Description.EmissiveFactor = {Radiance, Radiance, Radiance};
+        Glow.Description.EmissiveNits = {Radiance, Radiance, Radiance};
         Rooms.RegisterMaterial(Key, std::move(Glow));
     };
     // Both meshes give the same light, but far fewer rays hit the small one.

@@ -62,10 +62,10 @@ GpuMaterialData GpuAssetCache::ImplState::MakeGpuMaterial(
     Gpu.ToonControlBindlessIndex = Resolve(CpuMaterial.ToonControlTexturePath, NoTexture);
 
     Gpu.BaseColorFactor = ToVec4(Description.BaseColorFactor);
-    Gpu.EmissiveAndNormalScale = core::Vec4{
-        Description.EmissiveFactor[0],
-        Description.EmissiveFactor[1],
-        Description.EmissiveFactor[2],
+    Gpu.EmissiveNitsAndNormalScale = core::Vec4{
+        Description.EmissiveNits[0],
+        Description.EmissiveNits[1],
+        Description.EmissiveNits[2],
         Description.NormalScale,
     };
     Gpu.PbrFactors = core::Vec4{

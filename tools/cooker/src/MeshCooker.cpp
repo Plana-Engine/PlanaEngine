@@ -615,6 +615,7 @@ void ComputeCookedBounds(
     const MergedMesh& Merged,
     const MeshStreamLayout& Layout,
     const CookedMorphTargets& Morphs,
+    const asset::MeshEmissionBinary& Emission,
     const std::string& MaterialJsonString
 ) {
     std::vector<asset::AssetChunkWriteInput> Chunks;
@@ -638,6 +639,9 @@ void ComputeCookedBounds(
         Add(asset::ChunkVertexMorph, core::BytesOfArray(Morphs.Deltas));
     }
     Add(asset::ChunkIndexU32, core::BytesOfArray(Merged.Indices));
+    if (Emission.AreaM2 > 0.0f) {
+        Add(asset::ChunkMeshEmission, core::BytesOf(Emission));
+    }
     if (!MaterialJsonString.empty()) {
         Add(asset::ChunkMaterialRefTable, core::TextBytes(MaterialJsonString));
     }
@@ -720,7 +724,7 @@ core::Result<CookedMesh> CookMeshData(const RawMeshCookInput& Input, const core:
     }
 
     const std::vector<asset::AssetChunkWriteInput> Chunks =
-        MakeMeshChunks(Result, CookedSubmeshes, Merged, Layout, Morphs, MaterialJsonString);
+        MakeMeshChunks(Result, CookedSubmeshes, Merged, Layout, Morphs, Input.Emission, MaterialJsonString);
     core::Result<asset::SerializedAssetContainer> Container =
         asset::SerializeAssetContainer(asset::AssetKind::Mesh, SourceHash, Chunks);
     if (!Container) {
