@@ -466,20 +466,23 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
         }
     }
 
+    // The face and hair take ambient light evenly, so that it draws no blotches on them. The rest keeps its direction.
     float3 IndirectN = N;
-    if (HasFaceFrame && (IsFaceLike || Role == PartRoleHair)) {
-        float3 SphereOffset = S.CameraRelativePosition - Instance.FaceCenterAndRadius.xyz;
-        float SphereOffsetLength = length(SphereOffset);
-        if (SphereOffsetLength > 1e-4) {
-            IndirectN =
-                normalize(lerp(IndirectN, SphereOffset / SphereOffsetLength, saturate(Globals.ToonIndirectParams.y)));
+    if (IsFaceLike || Role == PartRoleHair) {
+        if (HasFaceFrame) {
+            float3 SphereOffset = S.CameraRelativePosition - Instance.FaceCenterAndRadius.xyz;
+            float SphereOffsetLength = length(SphereOffset);
+            if (SphereOffsetLength > 1e-4) {
+                IndirectN = normalize(
+                    lerp(IndirectN, SphereOffset / SphereOffsetLength, saturate(Globals.ToonIndirectParams.y)));
+            }
         }
+        float3 PulledN = lerp(IndirectN, S.V, saturate(Globals.ToonIndirectParams.x));
+        PulledN = dot(PulledN, PulledN) > 1e-6 ? normalize(PulledN) : S.V;
+        IndirectN = normalize(lerp(PulledN, float3(0.0, 1.0, 0.0), saturate(Globals.ToonLightParams.z)));
     }
-    float3 PulledN = lerp(IndirectN, S.V, saturate(Globals.ToonIndirectParams.x));
-    IndirectN = dot(PulledN, PulledN) > 1e-6 ? normalize(PulledN) : S.V;
-    float3 FlatN = normalize(lerp(IndirectN, float3(0.0, 1.0, 0.0), saturate(Globals.ToonLightParams.z)));
     ProbeBlend Probes = ComputeProbeBlend(Globals, S.CameraRelativePosition);
-    const float3 Directions[3] = {FlatN, float3(0.0, 1.0, 0.0), float3(0.0, -1.0, 0.0)};
+    const float3 Directions[3] = {IndirectN, float3(0.0, 1.0, 0.0), float3(0.0, -1.0, 0.0)};
     float3 Irradiances[3];
     [loop]
     for (uint Index = 0u; Index < 3u; ++Index) {
