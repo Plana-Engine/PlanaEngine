@@ -99,7 +99,6 @@ core::Mat4 Renderer::ImplState::BuildLocalShadowViewProj(
     const GpuLocalLight& Gpu,
     const LocalShadowTile& Tile
 ) {
-    constexpr f32 PointShadowGuardTexels = 3.0f;
     const core::Vec3 Position = core::Vec3(Gpu.PositionAndRange);
     const f32 Range = Gpu.PositionAndRange.w;
     const f32 NearPlane = std::max(0.05f, Range * 0.002f);
