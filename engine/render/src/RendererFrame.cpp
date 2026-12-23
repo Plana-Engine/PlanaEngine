@@ -43,14 +43,17 @@ void Renderer::ImplState::BeginFrameGraph(FrameState& F) {
     LastStats.AverageLightsPerCluster = LightClusters.LastClusterStats.AverageLightsPerNonEmptyCluster;
     Graph.Reset();
 
-    F.RenderGraphReadback =
-        Graph.ImportBuffer("ReadbackStaging", Targets.ReadbackBuffer, rhi::ResourceState::Undefined);
     F.ViewportColor = ViewportCompositionMode ? &Targets.ViewportColor : &Targets.SceneColor;
     F.ViewportDepth = ViewportCompositionMode ? &Targets.ViewportDepth : &Targets.SceneDepth;
     F.ResolvedHdr = &Targets.HdrSceneColor;
     F.HasSelectionOutline = !F.SelectedDraws.empty();
 
-    ImportPbrResources(F);
+    LastStats.InstancesSubmitted = F.PbrInstanceCount;
+    LastStats.TrianglesSubmitted = F.TotalPbrTriangles;
+    LastStats.ShadowCascadesRendered = F.ActiveCascadeCount;
+    LastStats.UploadedAssetBytes = AssetCache.GetLastFrameUploadedBytes();
+    LastStats.ToonInstances = F.ToonInstanceCount;
+    LastStats.HairStencilInstances = F.HairStencilInstanceCount;
 }
 
 void Renderer::ImplState::AddFramePasses(FrameState& F) {
@@ -59,7 +62,7 @@ void Renderer::ImplState::AddFramePasses(FrameState& F) {
     AddCullPasses(F);
     AddShadowPasses(F);
     AddReflectionProbeCapturePasses(F);
-    AddRayScenePass(F);
+    AddRayScenePass();
     AddProbeGiPasses(F);
     AddPrepassAndOcclusionPasses(F);
     AddScreenReflectionPasses(F);
@@ -86,11 +89,11 @@ void Renderer::ImplState::AddFramePasses(FrameState& F) {
             "OffscreenReadbackPass",
             [&](RenderGraph::PassBuilder& Builder) {
                 Builder.ReadTexture(Targets.SceneColor, rhi::ResourceState::TransferSource);
-                Builder.WriteBuffer(F.RenderGraphReadback, rhi::ResourceState::TransferDestination);
+                Builder.WriteBuffer(Targets.ReadbackBuffer, rhi::ResourceState::TransferDestination);
                 Builder.MarkSideEffect();
             },
             [this](rhi::CommandList& PassCommand) {
-                PassCommand.CopyTextureToBuffer(Targets.SceneColor.GetHandle(), Targets.ReadbackBuffer);
+                PassCommand.CopyTextureToBuffer(Targets.SceneColor.GetHandle(), Targets.ReadbackBuffer.GetHandle());
             }
         );
     }

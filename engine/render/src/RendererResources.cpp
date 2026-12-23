@@ -311,45 +311,27 @@ bool Renderer::ImplState::EnsureInstanceAndIndirectCapacity(usize NeededInstance
 
     const usize NewCap = std::max<usize>(Required * 2ULL, InitialMaxInstances);
     for (u32 Slot = 0; Slot < FrameRingSlots; ++Slot) {
-        if (FrameBuffers.InstanceBindless[Slot] != rhi::Device::InvalidBindlessIndex) {
-            RhiDevice.UnregisterBindlessStorageBuffer(FrameBuffers.InstanceBindless[Slot]);
-            FrameBuffers.InstanceBindless[Slot] = rhi::Device::InvalidBindlessIndex;
-        }
-        if (FrameBuffers.IndirectBindless[Slot] != rhi::Device::InvalidBindlessIndex) {
-            RhiDevice.UnregisterBindlessStorageBuffer(FrameBuffers.IndirectBindless[Slot]);
-            FrameBuffers.IndirectBindless[Slot] = rhi::Device::InvalidBindlessIndex;
-        }
-        if (FrameBuffers.InstanceBuffers[Slot].IsValid()) {
-            RhiDevice.DestroyBuffer(FrameBuffers.InstanceBuffers[Slot]);
-        }
-        if (FrameBuffers.IndirectBuffers[Slot].IsValid()) {
-            RhiDevice.DestroyBuffer(FrameBuffers.IndirectBuffers[Slot]);
-        }
-
-        FrameBuffers.InstanceBuffers[Slot] = RhiDevice.CreateBuffer(
-            rhi::BufferDescription{
-                .SizeBytes = NewCap * sizeof(GpuInstanceData),
-                .Usage = rhi::BufferUsage::Storage | rhi::BufferUsage::ShaderDeviceAddress,
-                .Memory = rhi::MemoryUsage::CpuToGpu,
-                .DebugName = "PbrInstanceBuffer",
-            }
-        );
-        FrameBuffers.IndirectBuffers[Slot] = RhiDevice.CreateBuffer(
-            rhi::BufferDescription{
-                .SizeBytes = NewCap * interop::IndirectViewCount * sizeof(rhi::DrawIndexedIndirectCommand),
-                .Usage = rhi::BufferUsage::Storage | rhi::BufferUsage::Indirect | rhi::BufferUsage::ShaderDeviceAddress,
-                .Memory = rhi::MemoryUsage::GpuOnly,
-                .DebugName = "PbrIndirectCommandBuffer",
-            }
-        );
-        if (!FrameBuffers.InstanceBuffers[Slot].IsValid() || !FrameBuffers.IndirectBuffers[Slot].IsValid()) {
+        if (!FrameBuffers.InstanceBuffers[Slot].Create(
+                RhiDevice,
+                rhi::BufferDescription{
+                    .SizeBytes = NewCap * sizeof(GpuInstanceData),
+                    .Usage = rhi::BufferUsage::Storage | rhi::BufferUsage::ShaderDeviceAddress,
+                    .Memory = rhi::MemoryUsage::CpuToGpu,
+                    .DebugName = "PbrInstanceBuffer",
+                }
+            ) ||
+            !FrameBuffers.IndirectBuffers[Slot].Create(
+                RhiDevice,
+                rhi::BufferDescription{
+                    .SizeBytes = NewCap * interop::IndirectViewCount * sizeof(rhi::DrawIndexedIndirectCommand),
+                    .Usage =
+                        rhi::BufferUsage::Storage | rhi::BufferUsage::Indirect | rhi::BufferUsage::ShaderDeviceAddress,
+                    .Memory = rhi::MemoryUsage::GpuOnly,
+                    .DebugName = "PbrIndirectCommandBuffer",
+                }
+            )) {
             return false;
         }
-
-        FrameBuffers.InstanceBindless[Slot] =
-            RhiDevice.RegisterBindlessStorageBuffer(FrameBuffers.InstanceBuffers[Slot]);
-        FrameBuffers.IndirectBindless[Slot] =
-            RhiDevice.RegisterBindlessStorageBuffer(FrameBuffers.IndirectBuffers[Slot]);
     }
 
     FrameBuffers.InstanceCapacity = NewCap;
@@ -489,10 +471,6 @@ bool Renderer::ImplState::RecreateRenderTargets(u32 NewWidth, u32 NewHeight) {
     }
 
     RhiDevice.WaitIdle();
-    if (Targets.ReadbackBuffer.IsValid()) {
-        RhiDevice.DestroyBuffer(Targets.ReadbackBuffer);
-        Targets.ReadbackBuffer = {};
-    }
     const bool SceneColorCreated = Targets.SceneColor.Create(
         RhiDevice,
         CopyableColorTargetDescription(NewWidth, NewHeight, "SceneColorTarget"),
@@ -505,7 +483,8 @@ bool Renderer::ImplState::RecreateRenderTargets(u32 NewWidth, u32 NewHeight) {
     );
 
     const u64 ReadbackBytes = static_cast<u64>(NewWidth) * static_cast<u64>(NewHeight) * 4ULL;
-    Targets.ReadbackBuffer = RhiDevice.CreateBuffer(
+    const bool ReadbackCreated = Targets.ReadbackBuffer.Create(
+        RhiDevice,
         rhi::BufferDescription{
             .SizeBytes = ReadbackBytes,
             .Usage = rhi::BufferUsage::StagingDestination,
@@ -525,34 +504,35 @@ bool Renderer::ImplState::RecreateRenderTargets(u32 NewWidth, u32 NewHeight) {
         return false;
     }
 
-    return SceneColorCreated && SceneDepthCreated && Targets.ReadbackBuffer.IsValid();
+    return SceneColorCreated && SceneDepthCreated && ReadbackCreated;
 }
 
-bool Renderer::ImplState::EnsureGpuStorageBuffer(
-    rhi::BufferHandle& Buffer,
-    u32& Bindless,
+bool Renderer::ImplState::EnsureStorageBuffer(
+    GraphBuffer& Buffer,
     usize SizeBytes,
-    const char* Name
+    const char* Name,
+    rhi::MemoryUsage Memory
 ) {
-    if (Buffer.IsValid()) {
-        RhiDevice.UnregisterBindlessStorageBuffer(Bindless);
-        RhiDevice.DestroyBuffer(Buffer);
-        Bindless = rhi::Device::InvalidBindlessIndex;
+    if (Buffer.GetSizeBytes() >= SizeBytes) {
+        return true;
     }
-    Buffer = RhiDevice.CreateBuffer(
+    return Buffer.Create(
+        RhiDevice,
         rhi::BufferDescription{
             .SizeBytes = SizeBytes,
             .Usage = rhi::BufferUsage::Storage | rhi::BufferUsage::StagingDestination |
                 rhi::BufferUsage::ShaderDeviceAddress,
-            .Memory = rhi::MemoryUsage::GpuOnly,
+            .Memory = Memory,
             .DebugName = Name,
         }
     );
-    if (!Buffer.IsValid()) {
-        return false;
-    }
-    Bindless = RhiDevice.RegisterBindlessStorageBuffer(Buffer);
-    return true;
+}
+
+bool Renderer::ImplState::ClearStatsBuffer(GraphBuffer& Buffer, usize WordCount, const char* Name) {
+    const std::vector<u32> Zeros(std::bit_ceil(std::max<usize>(WordCount, 1024u)), 0u);
+    const usize SizeBytes = Zeros.size() * sizeof(u32);
+    return EnsureStorageBuffer(Buffer, SizeBytes, Name, rhi::MemoryUsage::CpuToGpu) &&
+        Buffer.Upload(RhiDevice, Zeros.data(), SizeBytes);
 }
 
 }  // namespace plana::render
