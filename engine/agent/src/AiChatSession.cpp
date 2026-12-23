@@ -254,11 +254,17 @@ core::Result<std::vector<AiChatAgentConfig>> LoadAiChatAgents(std::string_view A
     return Agents;
 }
 
-AiChatMcpServer MakeEngineMcpServer(std::string_view Python, std::string_view RelayScript, u16 Port) {
+AiChatMcpServer MakeEngineMcpServer(
+    std::string_view Python,
+    std::string_view RelayScript,
+    u16 Port,
+    std::string_view AuthToken
+) {
     return AiChatMcpServer{
         .Name = "plana",
         .Command = std::string(Python),
         .Arguments = {"-B", std::string(RelayScript), "--port", std::to_string(Port)},
+        .Environment = {{.Name = "PLANA_AGENT_TOKEN", .Value = std::string(AuthToken)}},
     };
 }
 
@@ -355,11 +361,15 @@ struct AiChatSession::ImplState {
     [[nodiscard]] core::Json McpServersJson() const {
         core::Json Servers = core::Json::MakeArray();
         for (const AiChatMcpServer& Server : Config.McpServers) {
+            core::Json Environment = core::Json::MakeArray();
+            for (const AiChatEnvironmentVariable& Variable : Server.Environment) {
+                Environment.PushBack({{"name", Variable.Name}, {"value", Variable.Value}});
+            }
             Servers.PushBack(
                 {{"name", Server.Name},
                  {"command", Server.Command},
                  {"args", Server.Arguments},
-                 {"env", core::Json::MakeArray()}}
+                 {"env", std::move(Environment)}}
             );
         }
         return Servers;

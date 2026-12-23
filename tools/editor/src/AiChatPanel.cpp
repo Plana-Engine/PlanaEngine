@@ -356,7 +356,9 @@ void AiChatPanel::StartChat() {
     }
     if (IpcServer == nullptr) {
         IpcServer = std::make_unique<agent::AgentIpcServer>(Commands, std::string(AgentSessionId));
-        if (const core::Result<void> Started = IpcServer->Start(agent::AgentIpcServerConfig{.Port = 0}); !Started) {
+        // Not announced: a session outside the chat that attached here would be taken for the chat.
+        const agent::AgentIpcServerConfig ServerConfig{.Port = 0, .WriteTokenFile = false};
+        if (const core::Result<void> Started = IpcServer->Start(ServerConfig); !Started) {
             IpcServer.reset();
             Chat.AddNote(
                 agent::AiChatEntryKind::Error,
@@ -390,7 +392,8 @@ void AiChatPanel::StartChat() {
     Config.McpServers = {agent::MakeEngineMcpServer(
         Python.empty() ? "python" : Python,
         platform::PathToUtf8(RelayScript),
-        IpcServer->GetBoundPort()
+        IpcServer->GetBoundPort(),
+        IpcServer->GetAuthToken()
     )};
     Config.ResumeSessionId = SavedSessionId;
     Config.Instructions = std::string(ChatInstructions);

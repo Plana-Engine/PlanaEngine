@@ -2,7 +2,8 @@
 """The engine's MCP server for agent sessions: a relay between MCP on stdin/stdout and a running engine's agent server
 (127.0.0.1, newline-delimited JSON-RPC), which answers MCP itself. Agent sessions opened in this repository start it
 (.mcp.json for Claude Code, .gemini/settings.json, .codex/config.toml), and the Editor AI chat starts it with
---port. It holds no engine file open, so builds can relink plana while a session is open.
+--port and the token of its own server, which is not announced. It holds no engine
+file open, so builds can relink plana while a session is open.
 
 Without --port, tool calls go to the newest engine or game running in a window on this machine that was built in this
 checkout and that no other agent session holds; a session holds its engine until it ends, also through an Editor
@@ -15,7 +16,7 @@ initialize and tools/list are answered from the catalog the newest started engin
 and a tool call says how to start one.
 
     python -B scripts/dev/plana_mcp.py               # agents start it, people do not
-    python -B scripts/dev/plana_mcp.py --port 51234  # only the engine on that port (Editor AI chat)
+    python -B scripts/dev/plana_mcp.py --port 51234  # only that port, token in PLANA_AGENT_TOKEN (Editor AI chat)
 """
 
 import argparse
@@ -368,9 +369,12 @@ def add_notice(answer, notice):
 
 
 class Relay:
-    def __init__(self, directory, port=None, repo_root=REPO_ROOT, max_own_engines=DEFAULT_MAX_OWN_ENGINES):
+    def __init__(
+        self, directory, port=None, repo_root=REPO_ROOT, max_own_engines=DEFAULT_MAX_OWN_ENGINES, port_token=""
+    ):
         self.directory = directory
         self.port = port  # --port: only that engine, never one of its own
+        self.port_token = port_token
         self.repo_root = repo_root
         self.max_own_engines = max_own_engines
         self.held_port = None  # the window engine this session holds, found again on that port after a restart
@@ -458,7 +462,7 @@ class Relay:
         """The engine's executable path ("" when it does not say) once connected, None when it does not answer.
         EngineHeldError from a held engine when claim is set and the port is not --port."""
         token_path = os.path.join(self.directory, f"{port}.token")
-        token = read_text(token_path)
+        token = self.port_token if port == self.port else read_text(token_path)
         if not token:
             return None
         try:
@@ -624,7 +628,10 @@ def main(argv=None):
     parser.add_argument("--port", type=int, help="relay only to the engine on this port")
     options = parser.parse_args(argv)
     maximum = int(os.environ.get("PLANA_MCP_MAX_OWN_ENGINES") or DEFAULT_MAX_OWN_ENGINES)
-    relay = Relay(agent_token_directory(), options.port, max_own_engines=maximum)
+    port_token = os.environ.get("PLANA_AGENT_TOKEN", "")
+    if options.port and not port_token:
+        parser.error("--port needs the token of that engine in PLANA_AGENT_TOKEN")
+    relay = Relay(agent_token_directory(), options.port, max_own_engines=maximum, port_token=port_token)
     try:
         for raw in sys.stdin.buffer:
             line = raw.decode("utf-8").strip()
