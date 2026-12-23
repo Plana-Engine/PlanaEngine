@@ -1,6 +1,7 @@
 // No number here fails the test: how natural motion looks is judged by video.
-// PLANA_MOTION_RESULT_DIR also writes each variant's numbers to <dir>/<variant id>.metrics.json, and
-// PLANA_MOTION_VARIANTS_DIR measures the variants of another folder.
+// PLANA_MOTION_RESULT_DIR also writes each variant's numbers to <dir>/<variant id>.metrics.json and every tick of its
+// pose to <dir>/<variant id>.trace.json (scripts/capture/motion_trace.py reads it), and PLANA_MOTION_VARIANTS_DIR
+// measures the variants of another folder.
 
 #include <algorithm>
 #include <array>
@@ -54,6 +55,14 @@ constexpr f64 StoppedSpeedMps = 0.05;
 
 constexpr std::array<std::string_view, 2> SideNames = {"left", "right"};
 
+constexpr std::array<Bone, 22> TracedBones = {
+    Bone::Hips,          Bone::Spine,         Bone::Chest,         Bone::UpperChest,    Bone::Neck,
+    Bone::Head,          Bone::LeftShoulder,  Bone::LeftUpperArm,  Bone::LeftLowerArm,  Bone::LeftHand,
+    Bone::RightShoulder, Bone::RightUpperArm, Bone::RightLowerArm, Bone::RightHand,     Bone::LeftUpperLeg,
+    Bone::LeftLowerLeg,  Bone::LeftFoot,      Bone::LeftToes,      Bone::RightUpperLeg, Bone::RightLowerLeg,
+    Bone::RightFoot,     Bone::RightToes,
+};
+
 [[nodiscard]] glm::dvec3 ToVector(const core::WorldPosition64& Position) {
     return {Position.X, Position.Y, Position.Z};
 }
@@ -101,7 +110,9 @@ struct BodyFrame {
     glm::dvec3 CapsuleM{0.0};
     bool Grounded = false;
     std::string Animation;
-    std::string Search;
+    i32 ClipIndex = -1;
+    f64 SearchCost = 0.0;
+    std::array<glm::dvec3, TracedBones.size()> TracedM{};
 
     [[nodiscard]] glm::dvec3 PelvisForward() const {
         const glm::dvec3 ToLeft = Flat(Legs[0].UpperLeg - Legs[1].UpperLeg);
@@ -188,31 +199,11 @@ struct BodyFrame {
     Body.Animation = DescribeAnimation(Session, Names);
     if (const auto* Run = Session.Engine.GetWorld().TryGet<anim::AnimatorRuntimeComponent>(Session.Player);
         Run != nullptr && Run->MotionMatching.Active) {
-        const anim::MotionMatchingState& Motion = Run->MotionMatching;
-        const auto Parts = [](const anim::MotionCostBreakdown& Cost) {
-            return std::format(
-                "{:.2f};{:.2f};{:.2f};{:.2f};{:.2f};{:.2f};{:.2f};{:.2f};{:.2f}",
-                Cost.Total(),
-                Cost.FootPosition,
-                Cost.FootVelocity,
-                Cost.HipsVelocity,
-                Cost.TrajectoryPosition,
-                Cost.TrajectoryDirection,
-                Cost.PastTrajectoryPosition,
-                Cost.PastTrajectoryDirection,
-                Cost.GaitMismatch
-            );
-        };
-        Body.Search = std::format(
-            "{};{:.3f};{};{};{};{:.3f};{}",
-            Motion.ClipIndex,
-            Motion.ClipTimeSec,
-            Motion.JumpPending ? 1 : 0,
-            Parts(Motion.CurrentBreakdown),
-            Parts(Motion.BestBreakdown),
-            Motion.SinceSearchSec,
-            Motion.JumpCount
-        );
+        Body.ClipIndex = Run->MotionMatching.ClipIndex;
+        Body.SearchCost = Run->MotionMatching.CurrentBreakdown.Total();
+    }
+    for (usize Index = 0; Index < TracedBones.size(); ++Index) {
+        Body.TracedM[Index] = RequireBone(Session, TracedBones[Index]);
     }
     return Body;
 }
@@ -252,6 +243,8 @@ struct WorstMoment {
 struct MotionResults {
     std::map<std::string, f64> Values;
     std::map<std::string, WorstMoment> Worst;
+    core::Json Traces = core::Json::MakeArray();
+    core::Json Controller = core::Json::MakeObject();
 };
 
 struct ScenarioOptions {
@@ -598,13 +591,65 @@ private:
     return Rest;
 }
 
-void WriteJumpTrace(std::string_view Name, const std::vector<BodyFrame>& Bodies);
+[[nodiscard]] f64 Rounded(f64 Value) {
+    return std::round(Value * 1000.0) / 1000.0;
+}
+
+[[nodiscard]] f64 RoundedToMicron(f64 Value) {
+    return std::round(Value * 1.0e6) / 1.0e6;
+}
+
+// ActionTick: the first tick of the stick or jump input the scenario is about; the ticks before it lead up to it.
+void AddTrace(
+    std::string_view Name,
+    i32 StandTicks,
+    usize ActionTick,
+    const std::vector<BodyFrame>& Bodies,
+    MotionResults& Results
+) {
+    if (platform::ReadEnvironmentVariable("PLANA_MOTION_RESULT_DIR").empty()) {
+        return;
+    }
+    core::Json Animations = core::Json::MakeArray();
+    core::Json Grounded = core::Json::MakeArray();
+    core::Json Clips = core::Json::MakeArray();
+    core::Json Costs = core::Json::MakeArray();
+    core::Json CapsuleM = core::Json::MakeArray();
+    core::Json BonesM = core::Json::MakeArray();
+    const auto PushPoint = [](core::Json& Array, const glm::dvec3& PointM) {
+        Array.PushBack(RoundedToMicron(PointM.x));
+        Array.PushBack(RoundedToMicron(PointM.y));
+        Array.PushBack(RoundedToMicron(PointM.z));
+    };
+    for (const BodyFrame& Body : Bodies) {
+        Animations.PushBack(Body.Animation);
+        Grounded.PushBack(Body.Grounded);
+        Clips.PushBack(Body.ClipIndex);
+        Costs.PushBack(Rounded(Body.SearchCost));
+        PushPoint(CapsuleM, Body.CapsuleM);
+        for (const glm::dvec3& PointM : Body.TracedM) {
+            PushPoint(BonesM, PointM);
+        }
+    }
+    Results.Traces.PushBack({
+        {"name", std::string(Name)},
+        {"start_stand_ticks", StandTicks},
+        {"action_tick", ActionTick},
+        {"animation", std::move(Animations)},
+        {"grounded", std::move(Grounded)},
+        {"clip", std::move(Clips)},
+        {"search_cost", std::move(Costs)},
+        {"capsule_m", std::move(CapsuleM)},
+        {"bones_m", std::move(BonesM)},
+    });
+}
 
 void MeasureIdle(ThirdPersonSampleSession& Session, const RestHeights& Rest, i32 StandTicks, MotionResults& Results) {
     ScenarioRun Run(Session, StandTicks);
     Run.Start(glm::dvec3{LaneXM, 0.05, LaneStartZM}, 0.0f);
     const usize First = Run.Hold({.Ticks = 180});
     Run.Measure(First, Rest, {.MeasureStandingPose = true}).Report("idle", Results, StandTicks);
+    AddTrace("idle", StandTicks, First, Run.Bodies, Results);
 }
 
 void MeasureGait(
@@ -629,7 +674,7 @@ void MeasureGait(
     Results.Values[StopName + ".capsule_stop_sec"] = TimeToStopSec(Run.Bodies, StopIndex);
     Results.Values[StopName + ".settle_sec"] = TimeToSettleSec(Run.Bodies, StopIndex, Rest);
     Run.Measure(StopIndex, Rest, {}).Report(StopName, Results, StandTicks);
-    WriteJumpTrace(std::format("gait_{}_{}", Name, StandTicks), Run.Bodies);
+    AddTrace(Name, StandTicks, StartIndex, Run.Bodies, Results);
 }
 
 void MeasureTurn(
@@ -647,7 +692,7 @@ void MeasureTurn(
     const usize TurnIndex = Run.Hold({.Ticks = 120, .MoveAxis = Stick, .Sprint = Sprint});
     Results.Values[std::format("{}.body_facing_sec", Name)] = TimeToFaceSec(Run.Bodies, TurnIndex);
     Run.Measure(TurnIndex, Rest, {.MeasureFloat = !Sprint}).Report(Name, Results, StandTicks);
-    WriteJumpTrace(std::format("gait_{}_{}", Name, StandTicks), Run.Bodies);
+    AddTrace(Name, StandTicks, TurnIndex, Run.Bodies, Results);
 }
 
 void MeasureStairs(ThirdPersonSampleSession& Session, const RestHeights& Rest, MotionResults& Results) {
@@ -656,12 +701,15 @@ void MeasureStairs(ThirdPersonSampleSession& Session, const RestHeights& Rest, M
         Run.Start(glm::dvec3{StairsXM, 0.05, -1.0}, 0.0f);
         Run.HoldUntilZ({.MoveAxis = StickForward, .Sprint = Sprint}, -7.0, false, 600);
         REQUIRE(Session.PlayerTransform().Position.Y > StairsLandingTopM - 0.1);
-        Run.Measure(1, Rest, {.MeasureFloat = !Sprint}).Report(Sprint ? "stairs_up_sprint" : "stairs_up_walk", Results);
+        const std::string_view Name = Sprint ? "stairs_up_sprint" : "stairs_up_walk";
+        Run.Measure(1, Rest, {.MeasureFloat = !Sprint}).Report(Name, Results);
+        AddTrace(Name, 0, 1, Run.Bodies, Results);
     }
     ScenarioRun Run(Session);
     Run.Start(glm::dvec3{StairsXM, StairsLandingTopM + 0.05, -7.0}, 180.0f);
     Run.HoldUntilZ({.MoveAxis = StickForward}, -1.0, true, 600);
     Run.Measure(1, Rest, {}).Report("stairs_down_walk", Results);
+    AddTrace("stairs_down_walk", 0, 1, Run.Bodies, Results);
 }
 
 void MeasureSlope(ThirdPersonSampleSession& Session, const RestHeights& Rest, MotionResults& Results) {
@@ -669,36 +717,13 @@ void MeasureSlope(ThirdPersonSampleSession& Session, const RestHeights& Rest, Mo
     Up.Start(glm::dvec3{SlopeXM, 0.05, -6.0}, 0.0f);
     Up.HoldUntilZ({.MoveAxis = StickForward}, SlopeTopZM - 0.5, false, 600);
     Up.Measure(1, Rest, {}).Report("slope20_up_walk", Results);
+    AddTrace("slope20_up_walk", 0, 1, Up.Bodies, Results);
 
     ScenarioRun Down(Session);
     Down.Start(glm::dvec3{SlopeXM, SlopeTopM + 0.05, SlopeTopZM - 1.5}, 180.0f);
     Down.HoldUntilZ({.MoveAxis = StickForward}, -6.0, true, 600);
     Down.Measure(1, Rest, {}).Report("slope20_down_walk", Results);
-}
-
-void WriteJumpTrace(std::string_view Name, const std::vector<BodyFrame>& Bodies) {
-    const std::string TracePath = platform::ReadEnvironmentVariable("PLANA_MOTION_JUMP_TRACE");
-    if (TracePath.empty()) {
-        return;
-    }
-    std::ofstream Trace(std::format("{}_{}.csv", TracePath, Name));
-    Trace << "tick,grounded,capsule_x,capsule_y,capsule_z,hips_x,hips_y,hips_z,animation,search\n";
-    for (usize Index = 0; Index < Bodies.size(); ++Index) {
-        const BodyFrame& Body = Bodies[Index];
-        Trace << std::format(
-            "{},{},{:.3f},{:.3f},{:.3f},{:.3f},{:.3f},{:.3f},{},{}\n",
-            Index,
-            Body.Grounded ? 1 : 0,
-            Body.CapsuleM.x,
-            Body.CapsuleM.y,
-            Body.CapsuleM.z,
-            Body.Hips.x,
-            Body.Hips.y,
-            Body.Hips.z,
-            Body.Animation,
-            Body.Search
-        );
-    }
+    AddTrace("slope20_down_walk", 0, 1, Down.Bodies, Results);
 }
 
 void MeasureJumps(ThirdPersonSampleSession& Session, const RestHeights& Rest, MotionResults& Results) {
@@ -734,7 +759,7 @@ void MeasureJumps(ThirdPersonSampleSession& Session, const RestHeights& Rest, Mo
             LowestHipsM = std::min(LowestHipsM, Run.Bodies[Index].Hips.y - Run.Bodies[Index].CapsuleM.y);
         }
         const std::string Name{Case.Name};
-        WriteJumpTrace(Name, Run.Bodies);
+        AddTrace(Name, 0, JumpIndex, Run.Bodies, Results);
         Run.Measure(JumpIndex, Rest, {.MeasureFloat = false}).Report(Name, Results);
         Run.Measure(Landed, Rest, {.MeasureFloat = false}).Report(Name + "_landing", Results);
     }
@@ -765,6 +790,14 @@ void MeasureJumps(ThirdPersonSampleSession& Session, const RestHeights& Rest, Mo
         FAIL(VariantError);
     }
     MotionResults Results;
+    const auto& Controller = Session.Engine.GetWorld().Get<physics::CharacterControllerComponent>(Session.Player);
+    Results.Controller = {
+        {"walk_speed_mps", Controller.WalkSpeedMps},
+        {"sprint_speed_mps", Controller.SprintSpeedMps},
+        {"ground_acceleration_mps2", Controller.GroundAccelerationMps2},
+        {"ground_deceleration_mps2", Controller.GroundDecelerationMps2},
+        {"turn_speed_deg_per_sec", Controller.TurnSpeedDegPerSec},
+    };
     for (const i32 StandTicks : StartStandTicks) {
         MotionResults Run;
         MeasureIdle(Session, Rest, StandTicks, Run);
@@ -782,6 +815,9 @@ void MeasureJumps(ThirdPersonSampleSession& Session, const RestHeights& Rest, Mo
                 Results.Worst[Name] = std::move(Moment);
             }
         }
+        for (core::Json& Trace : Run.Traces.Elements()) {
+            Results.Traces.PushBack(std::move(Trace));
+        }
     }
     MeasureJumps(Session, Rest, Results);
     if (!Variant.FlatOnly) {
@@ -789,10 +825,6 @@ void MeasureJumps(ThirdPersonSampleSession& Session, const RestHeights& Rest, Mo
         MeasureSlope(Session, Rest, Results);
     }
     return Results;
-}
-
-[[nodiscard]] f64 Rounded(f64 Value) {
-    return std::round(Value * 1000.0) / 1000.0;
 }
 
 [[nodiscard]] std::string DescribeMoment(const MotionResults& Results, const std::string& Name) {
@@ -836,6 +868,20 @@ void WriteResultFile(const test::MotionVariant& Variant, const MotionResults& Re
     File << core::ToCanonicalJsonText(
         {{"variant", Variant.Id}, {"title", Variant.Title}, {"metrics", Values}, {"worst_moments", Moments}}
     );
+
+    core::Json Bones = core::Json::MakeArray();
+    for (const Bone Id : TracedBones) {
+        Bones.PushBack(std::string(asset::HumanoidBoneIdToPascalName(Id)));
+    }
+    const std::filesystem::path TracePath = std::filesystem::path{Directory} / std::format("{}.trace.json", Variant.Id);
+    std::ofstream TraceFile(TracePath, std::ios::binary | std::ios::trunc);
+    REQUIRE(TraceFile);
+    TraceFile << core::ToCompactJsonText({
+        {"tick_sec", TickSec},
+        {"bones", std::move(Bones)},
+        {"controller", Results.Controller},
+        {"scenarios", Results.Traces},
+    });
 }
 
 void PublishTable(const std::string& Table) {
