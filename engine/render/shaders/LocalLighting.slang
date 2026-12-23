@@ -121,12 +121,13 @@ float EvaluateLocalShadow(GpuSceneGlobals Globals, GpuLocalLight Light, float3 P
     }
     GpuLocalShadow Shadow = LocalShadowBuffers[NonUniformResourceIndex(Globals.LocalShadowBufferBindless)][Tile];
     float Texel = Globals.LocalShadowAtlasTexel;
-    float FilterRadius = Globals.LocalShadowFilterScale;
+    const float FilterScale = Globals.LocalShadowFilterScale;
+    const float FilterReach = 2.0 * FilterScale + 0.5;
     float TileTexels = max(Shadow.AtlasRect.z / max(Texel, 1e-8), 1.0);
     float TangentHalfFov = LocalShadowTangentHalfFov(Light, TileTexels);
     float Distance = length(Light.PositionAndRange.xyz - P);
     float TexelWorld = Distance * (2.0 * TangentHalfFov) / TileTexels;
-    float3 Biased = P + GeomN * (TexelWorld * (FilterRadius + 0.5));
+    float3 Biased = P + GeomN * (TexelWorld * FilterReach);
 
     float4 Clip = mul(Shadow.CameraRelativeViewProj, float4(Biased, 1.0));
     if (Clip.w <= 1e-5) {
@@ -138,21 +139,30 @@ float EvaluateLocalShadow(GpuSceneGlobals Globals, GpuLocalLight Light, float3 P
         return 1.0;
     }
     float2 AtlasUv = Shadow.AtlasRect.xy + Uv * Shadow.AtlasRect.zw;
-    float2 TileMin = Shadow.AtlasRect.xy + Texel * (FilterRadius + 0.5);
-    float2 TileMax = Shadow.AtlasRect.xy + Shadow.AtlasRect.zw - Texel * (FilterRadius + 0.5);
+    const float2 TileMin = Shadow.AtlasRect.xy + Texel * 0.5;
+    const float2 TileMax = Shadow.AtlasRect.xy + Shadow.AtlasRect.zw - Texel * 0.5;
     float RefDepth = saturate(Ndc.z - 0.00005);
 
+    // Nine bilinear taps that weigh 5x5 texels like a smooth hill (Castano, "Shadow Mapping Summary"), so that the
+    // texel steps of an edge blend into each other.
+    const float2 Position = AtlasUv / Texel;
+    const float2 Base = floor(Position + 0.5);
+    const float2 T = Position + 0.5 - Base;
+    const float2 TapWeight[3] = {4.0 - 3.0 * T, float2(7.0, 7.0), 1.0 + 3.0 * T};
+    const float2 TapOffset[3] = {(3.0 - 2.0 * T) / TapWeight[0] - 2.0, (3.0 + T) / 7.0, T / TapWeight[2] + 2.0};
     float Sum = 0.0;
     [unroll]
-    for (int Dy = -1; Dy <= 1; ++Dy) {
+    for (int Y = 0; Y < 3; ++Y) {
         [unroll]
-        for (int Dx = -1; Dx <= 1; ++Dx) {
-            float2 SampleUv = clamp(AtlasUv + float2(float(Dx), float(Dy)) * (Texel * FilterRadius), TileMin, TileMax);
-            Sum += SampleShadowTap(Globals.LocalShadowAtlasBindless, Globals.LocalCasterMapBindless, SampleUv, 0.0,
+        for (int X = 0; X < 3; ++X) {
+            const float2 Tap = Base + float2(TapOffset[X].x, TapOffset[Y].y) - 0.5;
+            const float2 SampleUv = clamp(lerp(Position, Tap, FilterScale) * Texel, TileMin, TileMax);
+            Sum += TapWeight[X].x * TapWeight[Y].y *
+                   SampleShadowTap(Globals.LocalShadowAtlasBindless, Globals.LocalCasterMapBindless, SampleUv, 0.0,
                                    RefDepth, ReceiverCharacter);
         }
     }
-    return Sum / 9.0;
+    return Sum / 144.0;
 }
 
 uint2 LoadLocalLightCluster(GpuSceneGlobals Globals, float2 FragmentCoordinate, float3 CameraRelativePosition) {
