@@ -1,5 +1,6 @@
 #include <array>
 #include <catch2/catch_test_macros.hpp>
+#include <cmath>
 #include <filesystem>
 #include <string>
 #include <string_view>
@@ -50,6 +51,18 @@ constexpr std::array<std::string_view, 5> Shots = {"Shot_Medium", "Shot_Full", "
         Sum += ((0.2126 * R) + (0.7152 * G) + (0.0722 * B)) / 255.0;
     }
     return PixelCount > 0 ? Sum / static_cast<f64>(PixelCount) : 0.0;
+}
+
+// How much the green of side-by-side pixels differs, 0-255: a measure of fine detail.
+[[nodiscard]] f64 NeighborContrast(const render::ImageRgba8& Image) {
+    f64 Sum = 0.0;
+    for (usize Row = 0; Row < Image.Height; ++Row) {
+        for (usize Column = 1; Column < Image.Width; ++Column) {
+            const usize Pixel = ((Row * Image.Width) + Column) * 4;
+            Sum += std::abs(static_cast<f64>(Image.Pixels[Pixel + 1]) - static_cast<f64>(Image.Pixels[Pixel - 3]));
+        }
+    }
+    return Sum / static_cast<f64>(static_cast<usize>(Image.Width - 1u) * Image.Height);
 }
 
 void MakeActive(world::World& World, std::string_view Shot) {
@@ -277,6 +290,49 @@ TEST_CASE("A light below a floor does not light the bumps of its normal map", "[
     CHECK(BelowFloor < OffFloor + 0.004);
     CHECK(AboveFloor > OffFloor + 0.02);
     CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
+}
+
+TEST_CASE("TAA keeps the detail of a moving view and sharpens no still", "[render][lookdev][antialiasing]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(MakeLookDevConfig("day", 320, 240))) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping moving anti-aliasing");
+    }
+    world::World& World = Engine.GetWorld();
+    MakeActive(World, "Shot_Medium");
+    const world::EntityId Camera = World.FindEntityByName("Shot_Medium");
+    REQUIRE(Camera.IsValid());
+    const auto Start = World.Get<world::TransformComponent>(Camera);
+
+    const auto Capture = [&](f64 Sharpness, f64 MetersPerFrame) {
+        REQUIRE(Engine.PatchTuning(
+            "render",
+            core::Json{
+                {"anti_aliasing", "Taa"},
+                {"auto_exposure_enabled", false},
+                {"advanced_taa_motion_sharpen_strength", Sharpness}
+            }
+        ));
+        render::ImageRgba8 Image{};
+        constexpr int FrameCount = 24;
+        for (int Frame = 0; Frame < FrameCount; ++Frame) {
+            auto Transform = Start;
+            Transform.Position.X += MetersPerFrame * (Frame - FrameCount + 1);
+            World.Set(Camera, Transform);
+            REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
+        }
+        CHECK(test::GraphHasPass(*Engine.TryGetRenderer(), "MotionSharpenPass") == (Sharpness > 0.0));
+        return Image;
+    };
+    const f64 Still = NeighborContrast(Capture(0.0, 0.0));
+    CHECK(std::abs(NeighborContrast(Capture(0.35, 0.0)) / Still - 1.0) < 0.01);
+    const f64 Moving = NeighborContrast(Capture(0.0, 0.004)) / Still;
+    const f64 MovingSharpened = NeighborContrast(Capture(0.35, 0.004)) / Still;
+    INFO("moving " << Moving << ", sharpened " << MovingSharpened);
+    CHECK(MovingSharpened > Moving + 0.03);
+    CHECK(MovingSharpened < 1.1);
+    CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
+    Engine.Shutdown();
 }
 
 TEST_CASE("Anti-aliasing golden images (FXAA, TAA)", "[render][lookdev][golden][antialiasing]") {
