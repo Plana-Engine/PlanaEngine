@@ -85,6 +85,11 @@ struct CharacterControllerRuntimeComponent {
 
     CharacterMovementState State = CharacterMovementState::Grounded;
     core::Vec3 VelocityMps{0.0f, 0.0f, 0.0f};
+    // Of the ground under the character, zero in the air: a lift or a moving platform carries it at this velocity.
+    core::Vec3 GroundVelocityMps{0.0f, 0.0f, 0.0f};
+    // How far that ground has carried the character since it was made; only the change between two ticks has a meaning.
+    core::DVec3 GroundTravelM{0.0, 0.0, 0.0};
+    // Over that ground: zero for a character that stands on a moving platform.
     f32 HorizontalSpeedMps = 0.0f;
     bool IsGrounded = false;
     bool SteppingDown = false;
@@ -97,6 +102,11 @@ struct CharacterControllerRuntimeComponent {
     f32 JumpTakeoffTimerSec = 0.0f;
     bool UsingCrouchShape = false;
     core::Vec3 BlockedVelocityMps{0.0f, 0.0f, 0.0f};
+
+    // The velocity it really moves with over the ground: not what carries it, nor what a wall holds back.
+    [[nodiscard]] core::Vec3 MoveVelocityMps() const noexcept {
+        return VelocityMps - GroundVelocityMps - BlockedVelocityMps;
+    }
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

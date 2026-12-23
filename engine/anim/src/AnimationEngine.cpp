@@ -735,6 +735,7 @@ struct AnimationEngine::ImplState {
         BindPoseSettings(TargetWorld, Item);
         if (Transform != nullptr) {
             Item.EntityWorldPosition = Transform->Position;
+            Item.PositionOnGround = Transform->Position.Translated(-Item.Input->GroundTravelM);
             Item.EntityWorldRotation = Transform->Rotation;
             Item.EntityWorldScale = Transform->Scale;
             Item.EntityTeleportSerial = Transform->TeleportSerial;

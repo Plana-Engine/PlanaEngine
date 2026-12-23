@@ -170,7 +170,10 @@ const core::TypeDescriptor& CharacterControllerRuntimeComponent::DescribeType() 
         )
             .Field("State", &CharacterControllerRuntimeComponent::State)
             .Field("VelocityMps", &CharacterControllerRuntimeComponent::VelocityMps)
+            .Field("GroundVelocityMps", &CharacterControllerRuntimeComponent::GroundVelocityMps)
+            .Describe("Velocity of the ground that carries it, a lift or a moving platform")
             .Field("HorizontalSpeedMps", &CharacterControllerRuntimeComponent::HorizontalSpeedMps)
+            .Describe("Speed over the ground it stands on")
             .Field("IsGrounded", &CharacterControllerRuntimeComponent::IsGrounded)
             .Field("SteppingDown", &CharacterControllerRuntimeComponent::SteppingDown)
             .Field("GroundSurface", &CharacterControllerRuntimeComponent::GroundSurface)
@@ -727,9 +730,16 @@ void StoreCharacterStepResults(
     f32 DeltaSec
 ) {
     const core::Vec3 RequestedVelocity = FromJoltVec3(Record.Character->GetLinearVelocity());
+    // Also while the ground drops away faster than the character falls: it still sticks to that ground.
+    const bool TouchesGround = Record.Character->GetGroundState() == JPH::CharacterBase::EGroundState::OnGround;
+    CharacterRun.GroundVelocityMps =
+        TouchesGround && !DidJump ? FromJoltVec3(Record.Character->GetGroundVelocity()) : core::Vec3{0.0f};
+    CharacterRun.GroundTravelM += core::DVec3{CharacterRun.GroundVelocityMps} * static_cast<f64>(DeltaSec);
     CharacterRun.VelocityMps = RequestedVelocity;
-    CharacterRun.HorizontalSpeedMps =
-        std::sqrt(RequestedVelocity.x * RequestedVelocity.x + RequestedVelocity.z * RequestedVelocity.z);
+    CharacterRun.HorizontalSpeedMps = std::hypot(
+        RequestedVelocity.x - CharacterRun.GroundVelocityMps.x,
+        RequestedVelocity.z - CharacterRun.GroundVelocityMps.z
+    );
     if (DeltaSec > 0.0f) {
         constexpr f32 HalfLifeSec = 0.05f;
         core::Vec3 BlockedMps =

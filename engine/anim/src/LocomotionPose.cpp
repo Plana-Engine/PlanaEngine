@@ -131,7 +131,7 @@ void UpdateMotionRootFollow(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
     const MotionDatabase& Database = *Item.MotionDatabasePtr;
     const core::Vec3 Forward = Item.EntityWorldRotation * core::Axis::Forward;
     const f32 EntityYawRad = core::YawOf(Forward);
-    const core::DVec2 EntityPositionM = GroundOf(Item.EntityWorldPosition);
+    const core::DVec2 EntityPositionM = GroundOf(Item.PositionOnGround);
     const core::Vec2 MovedM{EntityPositionM - Motion.PreviousEntityPositionM};
     if (Settings.RootFollowHalfLifeSec <= 0.0f || Motion.ClipIndex < 0) {
         Motion.HasRootFollow = false;
@@ -202,7 +202,7 @@ void FadeMotionRootOffset(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
     Motion.RootOffsetM *= std::exp2(-PlaybackDeltaSec / std::max(1e-3f, Settings.RootFollowHalfLifeSec));
     Motion.RootYawOffsetRad *= std::exp2(-PlaybackDeltaSec / std::max(1e-3f, Settings.RootYawFollowHalfLifeSec));
     const core::Vec3 Forward = Item.EntityWorldRotation * core::Axis::Forward;
-    Motion.PreviousEntityPositionM = GroundOf(Item.EntityWorldPosition);
+    Motion.PreviousEntityPositionM = GroundOf(Item.PositionOnGround);
     Motion.PreviousEntityYawRad = core::YawOf(Forward);
     if (glm::length(Motion.RootOffsetM) < OnCapsule && std::abs(Motion.RootYawOffsetRad) < OnCapsule) {
         Motion.HasRootFollow = false;
@@ -240,7 +240,7 @@ void RecordDebugPaths(EvaluationWorkItem& Item) {
 void RecordShownRoot(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
     MotionMatchingState& Motion = Item.Carried->MotionMatching;
     const core::Vec3 Forward = Item.EntityWorldRotation * core::Axis::Forward;
-    core::DVec2 PositionM = GroundOf(Item.EntityWorldPosition);
+    core::DVec2 PositionM = GroundOf(Item.PositionOnGround);
     f32 YawRad = core::YawOf(Forward);
     if (Motion.HasRootFollow) {
         PositionM += core::DVec2{Motion.RootOffsetM};
@@ -750,7 +750,7 @@ void BlendAirPose(EvaluationWorkItem& Item) {
         return;
     }
     const f32 VerticalSpeedMps = Item.EffectiveDeltaSec > 0.0f
-        ? static_cast<f32>(Item.EntityWorldPosition.OffsetFrom(Motion.PreviousEntityWorld).y) / Item.EffectiveDeltaSec
+        ? static_cast<f32>(Item.PositionOnGround.OffsetFrom(Motion.PreviousEntityWorld).y) / Item.EffectiveDeltaSec
         : Motion.PreviousVelocityMps.y;
     const AirPoseSample Air = SampleAirPose(
         Run.StateLocalTimeSec - Item.StateSettings->AirStartSec,
@@ -796,7 +796,7 @@ void BlendLandPose(EvaluationWorkItem& Item) {
 f32 StateStartSec(const EvaluationWorkItem& Item) {
     const LocomotionAdjustmentState& Motion = Item.Carried->Locomotion;
     const bool Falling =
-        Motion.HasPreviousEntity && Item.EntityWorldPosition.OffsetFrom(Motion.PreviousEntityWorld).y < -1e-3f;
+        Motion.HasPreviousEntity && Item.PositionOnGround.OffsetFrom(Motion.PreviousEntityWorld).y < -1e-3f;
     return Falling ? Item.StateSettings->FallStartSec : 0.0f;
 }
 

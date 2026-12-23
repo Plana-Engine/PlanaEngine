@@ -181,6 +181,8 @@ struct LocomotionJointIndices {
 };
 
 struct LocomotionFrameInfo {
+    // Less the way the ground carried the entity (EvaluationWorkItem::PositionOnGround), as is every world position
+    // kept in LocomotionAdjustmentState: a foot pinned to a lift rides it, and standing on it is no motion.
     core::WorldPosition64 EntityWorldPosition{0.0, 0.0, 0.0};
     core::Quat EntityWorldRotation{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec3 EntityWorldScale{1.0f, 1.0f, 1.0f};
