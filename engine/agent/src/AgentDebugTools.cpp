@@ -43,25 +43,51 @@ const core::TypeDescriptor& LogSetLevelParams::DescribeType() {
     return Descriptor;
 }
 
+const core::TypeDescriptor& DebugDrawLineParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<DebugDrawLineParams>()
+                                                       .Field("Start", &DebugDrawLineParams::Start)
+                                                       .Required()
+                                                       .Field("End", &DebugDrawLineParams::End)
+                                                       .Required()
+                                                       .Field("Color", &DebugDrawLineParams::Color)
+                                                       .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& DebugDrawBoxParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<DebugDrawBoxParams>()
+                                                       .Field("Center", &DebugDrawBoxParams::Center)
+                                                       .Field("HalfExtents", &DebugDrawBoxParams::HalfExtents)
+                                                       .Field("Color", &DebugDrawBoxParams::Color)
+                                                       .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& DebugDrawSphereParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<DebugDrawSphereParams>()
+                                                       .Field("Center", &DebugDrawSphereParams::Center)
+                                                       .Field("Radius", &DebugDrawSphereParams::Radius)
+                                                       .Field("Color", &DebugDrawSphereParams::Color)
+                                                       .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& DebugDrawAxesParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<DebugDrawAxesParams>()
+                                                       .Field("Origin", &DebugDrawAxesParams::Origin)
+                                                       .Field("Length", &DebugDrawAxesParams::Length)
+                                                       .Build();
+    return Descriptor;
+}
+
 const core::TypeDescriptor& DebugDrawParams::DescribeType() {
     static const core::TypeDescriptor Descriptor = core::TypeBuilder<DebugDrawParams>()
-                                                       .Field("Kind", &DebugDrawParams::Kind)
-                                                       .OneOf({"line", "box", "sphere", "axes", "clear"})
-                                                       .Field("Start", &DebugDrawParams::Start)
-                                                       .Describe("line")
-                                                       .Field("End", &DebugDrawParams::End)
-                                                       .Describe("line")
-                                                       .Field("Center", &DebugDrawParams::Center)
-                                                       .Describe("box, sphere")
-                                                       .Field("Origin", &DebugDrawParams::Origin)
-                                                       .Describe("axes")
-                                                       .Field("HalfExtents", &DebugDrawParams::HalfExtents)
-                                                       .Describe("box")
-                                                       .Field("Radius", &DebugDrawParams::Radius)
-                                                       .Describe("sphere")
-                                                       .Field("Length", &DebugDrawParams::Length)
-                                                       .Describe("axes")
-                                                       .Field("Color", &DebugDrawParams::Color)
+                                                       .Field("Clear", &DebugDrawParams::Clear)
+                                                       .Describe("true removes the shapes drawn before")
+                                                       .Field("Line", &DebugDrawParams::Line)
+                                                       .Field("Box", &DebugDrawParams::Box)
+                                                       .Field("Sphere", &DebugDrawParams::Sphere)
+                                                       .Field("Axes", &DebugDrawParams::Axes)
                                                        .Field("DepthTest", &DebugDrawParams::DepthTest)
                                                        .Field("DurationFrames", &DebugDrawParams::DurationFrames)
                                                        .Build();
@@ -167,32 +193,28 @@ core::Result<core::Json> EditorCommandRegistry::HandleLogSetLevel(const LogSetLe
 
 core::Result<core::Json> EditorCommandRegistry::HandleDebugDraw(const DebugDrawParams& Params) {
     world::DebugDrawBuffer& Debug = TargetRuntime.GetWorld().GetDebugDraw();
-    const std::string& Kind = Params.Kind;
-    if (Kind == "clear") {
+    if (Params.Clear) {
         Debug.Clear();
-    } else if (Kind == "line") {
-        if (!Params.Start.has_value() || !Params.End.has_value()) {
-            return core::Fail(
-                core::ErrorCode::InvalidData,
-                "line requires valid 'start' and 'end' WorldPosition64 [x, y, z] arrays"
-            );
-        }
-        Debug.AddLine(*Params.Start, *Params.End, Params.Color, Params.DepthTest, Params.DurationFrames);
-    } else if (Kind == "box") {
+    }
+    if (const std::optional<DebugDrawLineParams>& Line = Params.Line) {
+        Debug.AddLine(Line->Start, Line->End, Line->Color, Params.DepthTest, Params.DurationFrames);
+    }
+    if (const std::optional<DebugDrawBoxParams>& Box = Params.Box) {
         Debug.AddWireBox(
-            Params.Center,
-            Params.HalfExtents,
+            Box->Center,
+            Box->HalfExtents,
             core::Quat{1.0f, 0.0f, 0.0f, 0.0f},
-            Params.Color,
+            Box->Color,
             Params.DepthTest,
             Params.DurationFrames
         );
-    } else if (Kind == "sphere") {
-        Debug.AddWireSphere(Params.Center, Params.Radius, Params.Color, 16, Params.DepthTest, Params.DurationFrames);
-    } else {
-        Debug.AddWorldAxes(Params.Origin, Params.Length, Params.DepthTest, Params.DurationFrames);
     }
-
+    if (const std::optional<DebugDrawSphereParams>& Sphere = Params.Sphere) {
+        Debug.AddWireSphere(Sphere->Center, Sphere->Radius, Sphere->Color, 16, Params.DepthTest, Params.DurationFrames);
+    }
+    if (const std::optional<DebugDrawAxesParams>& Axes = Params.Axes) {
+        Debug.AddWorldAxes(Axes->Origin, Axes->Length, Params.DepthTest, Params.DurationFrames);
+    }
     return Debug.Inspect();
 }
 

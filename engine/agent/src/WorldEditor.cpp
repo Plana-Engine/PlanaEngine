@@ -220,6 +220,15 @@ core::Result<void> WorldEditor::CheckChanges(world::EntityId Entity, const Entit
             return core::Fail(core::ErrorCode::InvalidData, std::move(Valid).error().Message);
         }
     }
+    if (Changes.LookAt.has_value() && Changes.Components.IsObject()) {
+        const core::Json* const Transform = Changes.Components.Find("Transform");
+        if (Transform != nullptr && Transform->Contains("rotation")) {
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                "look_at and Transform.rotation both set the entity's rotation; give only one of them"
+            );
+        }
+    }
     if (core::Result<void> Removable = SourceWorld.CheckComponentsRemovable(Changes.RemoveComponents); !Removable) {
         return Removable;
     }
