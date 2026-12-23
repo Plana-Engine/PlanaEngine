@@ -37,8 +37,9 @@
             },
             {
               "name": "thanks",
-              "happy": 0.8,
-              "read_sec": 3.6
+              "happy": 0.1,
+              "read_sec": 3.6,
+              "relaxed": 0.75
             },
             {
               "name": "storm",

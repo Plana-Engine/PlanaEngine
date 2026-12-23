@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <optional>
 #include <string>
 #include <utility>
@@ -270,15 +271,34 @@ TEST_CASE("Showcase: a voice line is read out and moves the face", "[showcase][g
     Game.Send({.Action = "ui_showcase.play_hero_line"_id, .Item = 2u});
     CHECK(Roster.Speaking);
     CHECK(Roster.LineRatio < 0.5f);
-    REQUIRE(Game.Engine.StepFrames(240) == 240u);
+    const auto LookAtHero = [&Game, &Roster](const auto& Look) {
+        Game.Engine.GetWorld().Each<HeroComponent, anim::ExpressionComponent>(
+            [&](world::EntityId /*Entity*/, const HeroComponent& Hero, const anim::ExpressionComponent& Face) {
+                if (Hero.Order == Roster.Hero) {
+                    Look(Hero, Face);
+                }
+            }
+        );
+    };
+    f32 WidestMouth = 0.0f;
+    f32 NarrowestMouth = 1.0f;
+    for (u32 Frame = 0; Frame < 60u; ++Frame) {
+        REQUIRE(Game.Engine.StepFrames(1) == 1u);
+        LookAtHero([&](const HeroComponent& /*Hero*/, const anim::ExpressionComponent& Face) {
+            WidestMouth = std::max(WidestMouth, Face.AaWeight);
+            NarrowestMouth = std::min(NarrowestMouth, Face.AaWeight);
+        });
+    }
+    CHECK(WidestMouth - NarrowestMouth > 0.4f);
+    REQUIRE(Game.Engine.StepFrames(180) == 180u);
     CHECK_FALSE(Roster.Speaking);
-    f32 Happy = 0.0f;
-    Game.Engine.GetWorld().Each<HeroComponent, anim::ExpressionComponent>(
-        [&](world::EntityId /*Entity*/, const HeroComponent& Hero, const anim::ExpressionComponent& Expression) {
-            Happy = Hero.Order == Roster.Hero ? Expression.HappyWeight : Happy;
-        }
-    );
-    CHECK(Happy > 0.7f);
+    LookAtHero([](const HeroComponent& Hero, const anim::ExpressionComponent& Face) {
+        const HeroLine& Line = Hero.Lines[2];
+        REQUIRE(Line.Relaxed > 0.0f);
+        CHECK_THAT(Face.RelaxedWeight, Catch::Matchers::WithinAbs(Line.Relaxed, 0.02));
+        CHECK_THAT(Face.HappyWeight, Catch::Matchers::WithinAbs(Line.Happy, 0.02));
+        CHECK(Face.AaWeight == 0.0f);
+    });
 }
 
 TEST_CASE("Showcase: every part built makes the lantern on the bench brighter", "[showcase][game_project]") {

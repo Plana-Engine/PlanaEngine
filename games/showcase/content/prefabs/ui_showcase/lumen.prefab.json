@@ -26,8 +26,9 @@
           "lines": [
             {
               "name": "hello",
-              "happy": 0.6,
-              "read_sec": 4.0
+              "happy": 0.1,
+              "read_sec": 4.0,
+              "relaxed": 0.6
             },
             {
               "name": "sea",
@@ -36,8 +37,9 @@
             },
             {
               "name": "thanks",
-              "happy": 0.9,
-              "read_sec": 3.6
+              "happy": 0.1,
+              "read_sec": 3.6,
+              "relaxed": 0.45
             },
             {
               "name": "storm",

@@ -454,6 +454,9 @@
           "height": "48px",
           "width": "640px"
         },
+        "Panel": {
+          "style": "doc_none"
+        },
         "Slider": {
           "max": 100.0,
           "min": 0.0,
@@ -471,6 +474,9 @@
               "to": "Slider.value"
             }
           ]
+        },
+        "UiTransition": {
+          "duration_sec": 0.12
         }
       }
     },
@@ -561,6 +567,9 @@
           "height": "48px",
           "width": "640px"
         },
+        "Panel": {
+          "style": "doc_none"
+        },
         "Slider": {
           "max": 100.0,
           "min": 0.0,
@@ -578,6 +587,9 @@
               "to": "Slider.value"
             }
           ]
+        },
+        "UiTransition": {
+          "duration_sec": 0.12
         }
       }
     },
@@ -674,6 +686,9 @@
           "margin_right": "70px",
           "padding_left": "60px"
         },
+        "Panel": {
+          "style": "doc_none"
+        },
         "UiAction": {
           "name": "ui_showcase.set_subtitles"
         },
@@ -684,6 +699,9 @@
               "to": "Checkbox.checked"
             }
           ]
+        },
+        "UiTransition": {
+          "duration_sec": 0.12
         }
       }
     },
@@ -722,6 +740,9 @@
           "margin_right": "70px",
           "padding_left": "60px"
         },
+        "Panel": {
+          "style": "doc_none"
+        },
         "UiAction": {
           "name": "ui_showcase.set_invert_look"
         },
@@ -732,6 +753,9 @@
               "to": "Checkbox.checked"
             }
           ]
+        },
+        "UiTransition": {
+          "duration_sec": 0.12
         }
       }
     },
@@ -1063,6 +1087,9 @@
           "overflow_x": "Scroll",
           "width": "640px"
         },
+        "Panel": {
+          "style": "doc_none"
+        },
         "TextInput": {
           "max_characters": 12,
           "style": "doc_input"
@@ -1077,6 +1104,9 @@
               "to": "TextInput.text"
             }
           ]
+        },
+        "UiTransition": {
+          "duration_sec": 0.12
         }
       }
     },

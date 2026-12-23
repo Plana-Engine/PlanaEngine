@@ -60,7 +60,7 @@
         "text": "doc_pen"
       },
       "hovered": {
-        "panel": "doc_none",
+        "panel": "doc_tint",
         "text": "doc_pen"
       },
       "normal": {
@@ -68,7 +68,7 @@
         "text": "doc_pen"
       },
       "pressed": {
-        "panel": "doc_none",
+        "panel": "doc_tint",
         "text": "doc_pen"
       }
     },
@@ -312,7 +312,7 @@
         "text": "poster_row"
       },
       "hovered": {
-        "panel": "invisible",
+        "panel": "ivory",
         "text": "poster_row"
       },
       "normal": {
@@ -320,7 +320,7 @@
         "text": "poster_row"
       },
       "pressed": {
-        "panel": "invisible",
+        "panel": "ivory",
         "text": "poster_row"
       }
     },
