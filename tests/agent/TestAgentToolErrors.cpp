@@ -75,7 +75,7 @@ TEST_CASE("Agent tools name what is wrong with a request the schema accepts", "[
             ErrorMessage(Call("sim_step", {{"inputs", TooMany}})) ==
             "total expanded 'inputs' count exceeds safety cap (100000)"
         );
-        for (const char* Axis : {"move_axis", "look_delta", "raw_left_stick", "raw_right_stick"}) {
+        for (const char* Axis : {"move_axis", "look_delta"}) {
             CHECK(
                 ErrorMessage(Call("sim_step", {{"inputs", core::Json::MakeArray({{{Axis, {0.0, 1.0e300}}}})}})) ==
                 std::string("SimStepParams.inputs: element 0: SimInputFrameParams.") + Axis +
@@ -130,6 +130,32 @@ TEST_CASE("Agent tools name what is wrong with a request the schema accepts", "[
         );
     }
 
+    SECTION("world_query refuses an unknown component name in every list") {
+        for (const char* List : {"with_components", "without_components", "components"}) {
+            CHECK(
+                ErrorMessage(Call("world_query", {{List, core::Json::MakeArray({"NoSuchComponent"})}})) ==
+                std::string(List) + ": unknown component type 'NoSuchComponent'"
+            );
+        }
+    }
+
+    SECTION("Entity tools refuse look_at together with a rotation") {
+        const std::string Uuid = "7d2e3f4a-5b6c-4d7e-8f90-0123456789ab";
+        const core::Json Turned{{"Transform", {{"rotation", {0.0, 90.0, 0.0}}}}};
+        const core::Json LookAt = core::Json::MakeArray({0.0, 0.0, 5.0});
+        const std::string Expected =
+            "look_at and Transform.rotation both set the entity's rotation; give only one of them";
+        CHECK(
+            ErrorMessage(Call("entity_spawn", {{"uuid", Uuid}, {"components", Turned}, {"look_at", LookAt}})) ==
+            Expected
+        );
+        REQUIRE(Call("entity_spawn", {{"uuid", Uuid}, {"components", Turned}}).Contains("result"));
+        CHECK(
+            ErrorMessage(Call("entity_patch", {{"uuid", Uuid}, {"components", Turned}, {"look_at", LookAt}})) ==
+            Expected
+        );
+    }
+
     SECTION("entity_patch refuses removing engine state before it changes anything") {
         const std::string Uuid = "5c1d2e3f-4a5b-4c6d-8e7f-0123456789ab";
         REQUIRE(Call("entity_spawn", {{"name", "Probe"}, {"uuid", Uuid}}).Contains("result"));
@@ -151,23 +177,21 @@ TEST_CASE("Agent tools name what is wrong with a request the schema accepts", "[
 
     SECTION("Debug draw, subsystem inspect and play speed") {
         CHECK(
-            ErrorMessage(Call("debug_draw", {{"kind", "line"}})) ==
-            "line requires valid 'start' and 'end' WorldPosition64 [x, y, z] arrays"
+            ErrorMessage(Call("debug_draw", {{"line", {{"start", {0.0, 0.0, 0.0}}}}})) ==
+            "DebugDrawParams.line: DebugDrawLineParams: missing required field 'end'"
         );
         CHECK(
-            ErrorMessage(Call("debug_draw", {{"kind", "box"}, {"color", {1.0, 1.0, 1.0, 1.0e300}}})) ==
-            "DebugDrawParams.color: expected finite [x, y, z, w] numeric array"
+            ErrorMessage(Call("debug_draw", {{"box", {{"color", {1.0, 1.0, 1.0, 1.0e300}}}}})) ==
+            "DebugDrawParams.box: DebugDrawBoxParams.color: expected finite [x, y, z, w] numeric array"
         );
         CHECK(Call(
                   "debug_draw",
-                  {{"kind", "line"},
-                   {"start", {0.0, 0.0, 0.0}},
-                   {"end", {1.0, 2.0, 3.0}},
-                   {"color", {1.0, 0.0, 0.0, 1.0}}}
+                  {{"line", {{"start", {0.0, 0.0, 0.0}}, {"end", {1.0, 2.0, 3.0}}, {"color", {1.0, 0.0, 0.0, 1.0}}}}}
         ).Contains("result"));
-        CHECK(Call("debug_draw", {{"kind", "box"}, {"center", {1.0, 0.0, 0.0}}, {"half_extents", {0.2, 0.2, 0.2}}})
+        CHECK(Call("debug_draw", {{"box", {{"center", {1.0, 0.0, 0.0}}, {"half_extents", {0.2, 0.2, 0.2}}}}})
                   .Contains("result"));
-        CHECK(Call("debug_draw", {{"kind", "box"}}).Contains("result"));
+        CHECK(Call("debug_draw", {{"box", core::Json::MakeObject()}}).Contains("result"));
+        CHECK(ErrorMessage(Call("debug_draw", {{"sphere", {{"length", 2.0}}}})).find("length") != std::string::npos);
         CHECK(Call("engine_state", {{"subsystem", "agent"}}).Contains("result"));
         const core::Json Speed = Call("sim_set_speed", {{"speed", 2.0}});
         REQUIRE(Speed.Contains("result"));

@@ -79,7 +79,7 @@ void EditorSession::ImplState::StepOneTick() {
         return;
     }
     // The running engine takes the tick on its next frame: no frame runs inside this call.
-    (void)InvokeAsPerson("sim_step", {{"frames", 1}, {"queue", true}});
+    RuntimePtr->RequestSimulationStep(1);
 }
 
 void EditorSession::ImplState::RewindTo(f64 TimeSec) {
@@ -91,7 +91,9 @@ void EditorSession::ImplState::RewindTo(f64 TimeSec) {
         SetPaused(true);
     }
     // The running engine replays the ticks over its next frames: no frame runs inside this call.
-    (void)InvokeAsPerson("sim_rewind", {{"time_sec", std::max(TimeSec, 0.0)}, {"queue", true}});
+    if (const core::Result<core::Json> Started = RuntimePtr->RewindTo(std::max(TimeSec, 0.0)); !Started) {
+        StatusBanner = std::format("rewind: {}", Started.error().Message);
+    }
 }
 
 void EditorSession::ImplState::StepBackOneTick() {
