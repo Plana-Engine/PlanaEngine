@@ -321,6 +321,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **실행 옵션**: 모든 실행 파일의 옵션은 `plana::launch`의 표 하나입니다.
   출시 게임(`PLANA_SHIPPING`)은 `launch`만 링크해 `agent`·`editor`·Slang이 없고, 입력 기록과 Hot Reload도 하지 않습니다.
 - **쿠커와 콘텐츠**: 임포트·압축은 쿠커에만 있고 런타임은 쿠킹된 바이너리만 읽으며, Editor의 가져오기도 `plana_cooker`를 자식 프로세스로 돌립니다.
+  빌드는 원본 파일마다 쿠킹 명령을 따로 두어(`cmake/PlanaCook.cmake`) 바뀐 것만 동시에 쿠킹하고, 쿠커 프로그램의 내용이 달라졌을 때만 전부 다시 쿠킹합니다.
   `engine://`는 루트 `content/`, `game://`는 `games/<이름>/content/`이고 폴더든 `.pak`이든 같은 경로로 읽습니다.
   텍스처 압축은 배포 빌드만 하고, 노멀은 언제나 X·Y에서 Z를 다시 계산합니다.
 - **검증 도구**: 테스트·골든·벤치마크만 쓰는 씬은 [tests/scenes/](../tests/scenes)에 둡니다.

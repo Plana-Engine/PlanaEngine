@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <functional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -51,7 +52,11 @@ enum class CookedFileWrite : u8 {
 
 [[nodiscard]] core::Json ManifestAssetEntry(const core::Uuid& ContentHash, asset::AssetKind Kind);
 
-[[nodiscard]] core::Result<void> WriteManifest(const std::filesystem::path& ManifestFile, const core::Json& Manifest);
+// The only way to change the manifest: reads it, applies Change and writes it while no other cooker process can.
+[[nodiscard]] core::Result<void> UpdateManifest(
+    const std::filesystem::path& OutputDirectory,
+    const std::function<void(core::Json& Manifest)>& Change
+);
 
 struct CookedFile {
     bool SkippedUpToDate = false;

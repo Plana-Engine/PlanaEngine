@@ -176,7 +176,6 @@ private:
 
     // This model's own manifest entries. The manifest is read only when they are written into it, so that what another
     // cook wrote meanwhile stays.
-    std::filesystem::path ManifestFile;
     core::Json CookedEntries{{"assets", core::Json::MakeObject()}, {"models", core::Json::MakeObject()}};
 
     std::unordered_map<usize, DecodedImageRgba> DecodedImages;
