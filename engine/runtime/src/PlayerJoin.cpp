@@ -52,6 +52,12 @@ world::EntityId JoinPlayer(world::World& TargetWorld, u32 Slot) {
     return Entity;
 }
 
+void RemovePlayer(world::World& TargetWorld, u32 Slot) {
+    if (const world::EntityId Player = FindPlayer(TargetWorld, Slot); Player.IsValid()) {
+        TargetWorld.Despawn(Player);
+    }
+}
+
 world::EntityId RestorePlayer(world::World& TargetWorld, u32 Slot, world::EntityRef Controlled) {
     PLANA_VERIFY(Slot < gameplay::MaxPlayerSlots, "RestorePlayer: slot {} is below MaxPlayerSlots", Slot);
     world::EntityId Entity = FindPlayer(TargetWorld, Slot);

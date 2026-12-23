@@ -84,6 +84,14 @@ TEST_CASE("Shared quaternion helpers take the short arc, clamp, and survive bad 
     CHECK(std::abs(glm::dot(core::ExtractRotation(glm::mat4_cast(Turn)), Turn)) == Approx(1.0f));
 }
 
+TEST_CASE("Smoothing covers the same way in one long step as in two short ones", "[core][math]") {
+    const f32 HalfStep = core::SmoothingBlend(4.0f, 0.1f);
+    const f32 WholeStep = core::SmoothingBlend(4.0f, 0.2f);
+    CHECK(glm::mix(glm::mix(0.0f, 1.0f, HalfStep), 1.0f, HalfStep) == Approx(WholeStep));
+    CHECK(WholeStep == Approx(0.550671f));
+    CHECK(core::SmoothingBlend(4.0f, 0.0f) == 0.0f);
+}
+
 TEST_CASE("Clip key search: clamped ends, step channels, and cuts read the later key", "[core][anim][clip]") {
     const std::array<f32, 4> Times{0.0f, 1.0f, 1.0f, 3.0f};
     using Interp = asset::AnimationInterpolation;

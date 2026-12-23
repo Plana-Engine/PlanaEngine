@@ -33,6 +33,7 @@ Gameplay ai.perceive
 Gameplay ai.run_behaviors
     <- ai.perceive (reads PerceptionRuntime)
 Gameplay gameplay.camera_rig
+Gameplay gameplay.camera_shake
 Gameplay gameplay.interaction
     <- gameplay.interaction_candidates (After in gameplay.interaction)
 Gameplay gameplay.interaction_candidates

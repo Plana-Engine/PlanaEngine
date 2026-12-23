@@ -400,7 +400,9 @@ core::Result<void> Runtime::LoadSceneJson(
             WatchForHotReload(Self->Watcher, Self->WatchedSceneLogicalPath, Physical);
         }
     }
-    JoinPlayer(Self->ActiveWorld, 0);
+    for (u32 Slot = 0; Slot < Self->LocalPlayers; ++Slot) {
+        JoinPlayer(Self->ActiveWorld, Slot);
+    }
     CheckSceneGameModuleRequirement();
     return Edited;
 }
@@ -524,6 +526,19 @@ void Runtime::TakeTickEndRequests() {
                 return std::format("'{}'", Request.Path.IsSet() ? Request.Path.GetPath() : "current scene");
             })) {
         Self->SceneLoad.Request = std::move(Load);
+    }
+    if (!Source.TakeRequests<gameplay::GameQuitRequest>().empty()) {
+        if (Self->Replay.IsRunning()) {
+            PLANA_LOG_INFO("GameQuitRequest ignored: a replay is watched past the point where the player quit");
+        } else {
+            Self->GameQuitPending = true;
+        }
+    }
+    if (const std::optional<gameplay::LocalPlayersRequest> Players =
+            TakeLastRequest<gameplay::LocalPlayersRequest>(Source, [](const gameplay::LocalPlayersRequest& Request) {
+                return std::format("{} players", Request.Count);
+            })) {
+        SetLocalPlayers(Players->Count);
     }
     for (gameplay::CloseScreenRequest& Request : Source.TakeRequests<gameplay::CloseScreenRequest>()) {
         Self->UiScreenChanges.Closes.push_back(std::move(Request));
@@ -792,6 +807,42 @@ void Runtime::ApplyPendingSceneLoad() {
     }
     if (!Request->NextState.IsEmpty()) {
         Self->ActiveWorld.SendRequest(gameplay::GameStateChangeRequest{.Next = Request->NextState});
+    }
+}
+
+void Runtime::ApplyPendingGameQuit() {
+    if (!std::exchange(Self->GameQuitPending, false)) {
+        return;
+    }
+    switch (Self->Config.GameQuit) {
+        case GameQuitMode::EndProgram:
+            Self->PlatformLayer.RequestQuit();
+            break;
+        case GameQuitMode::StopPlay:
+            if (const core::Result<core::Json> Stopped = StopPlay(); !Stopped) {
+                PLANA_LOG_ERROR("GameQuitRequest failed: {}", Stopped.error().Message);
+            }
+            break;
+    }
+}
+
+void Runtime::SetLocalPlayers(u32 Count) {
+    static_assert(gameplay::MaxPlayerSlots == platform::MaxLocalPlayers);
+    PLANA_VERIFY(
+        Count >= 1u && Count <= gameplay::MaxPlayerSlots,
+        "{} local players: 1 to {}",
+        Count,
+        gameplay::MaxPlayerSlots
+    );
+    const u32 Players = std::clamp(Count, 1u, gameplay::MaxPlayerSlots);
+    const u32 Before = std::exchange(Self->LocalPlayers, Players);
+    Self->PlatformLayer.SetLocalPlayers(Players);
+    // Player 0 joined when the scene loaded.
+    for (u32 Slot = 1; Slot < Players; ++Slot) {
+        JoinPlayer(Self->ActiveWorld, Slot);
+    }
+    for (u32 Slot = Players; Slot < Before; ++Slot) {
+        RemovePlayer(Self->ActiveWorld, Slot);
     }
 }
 
@@ -1082,6 +1133,7 @@ void Runtime::ClearWorldScene(std::string_view NewSceneName) {
 }
 
 void Runtime::ResetRuntimeSession() {
+    SetLocalPlayers(1);
     Self->UiScreenChanges = {};
     Self->UiTakesAllInput = false;
     SetUiTextInput({});

@@ -341,7 +341,9 @@ TEST_CASE("render_record shows an effect over time on one sheet", "[agent][parti
         } else {
             Game.Run("render_record", Params);
             CHECK(std::filesystem::file_size(Game.GameRoot.Path / "captures" / "sparks.mp4") > 1000u);
-            CHECK_FALSE(std::filesystem::exists(Game.GameRoot.Path / "captures" / "sparks.mp4.frames"));
+            const core::Json Read = Game.Run("capture_read", {{"path", "capture/sparks.mp4"}, {"at_sec", 0.2}});
+            CHECK(test::ValueOf(Read["metadata"]["at_sec"].AsF64()) == Approx(0.2));
+            CHECK(Read["metadata"]["drawn_camera"].IsObject());
         }
     }
     SECTION("a recording the Editor starts takes the frames the engine draws anyway") {
@@ -350,5 +352,25 @@ TEST_CASE("render_record shows an effect over time on one sheet", "[agent][parti
         CHECK_FALSE(std::filesystem::exists(Game.GameRoot.Path / "captures" / "queued.png"));
         Game.Engine.StepFrames(6);
         CHECK(std::filesystem::exists(Game.GameRoot.Path / "captures" / "queued.png"));
+    }
+    SECTION("a recording finished early ends with the next frame and leaves out the stills it did not reach") {
+        REQUIRE(Game.Commands.StartRecording(
+            "capture/open_end.png",
+            {.FrameCount = 160, .StillCount = 16, .PlaysSimulation = false}
+        ));
+        CHECK(Game.Engine.IsSimulationPaused());
+        Game.Engine.StepFrames(12);
+        agent::SceneRecorder& Recorder = Game.Commands.GetRecorder();
+        Recorder.Finish();
+        CHECK_FALSE(Recorder.Poll());
+        Game.Engine.StepFrames(1);
+        REQUIRE(Recorder.Poll());
+        const core::Json Ended = test::ValueOf(Recorder.GetResult());
+        CHECK(test::ValueOf(Ended["frames"].AsU64()) == 13u);
+        CHECK(Ended["stills"].Size() == 2u);
+        const core::Result<render::ImageRgba8> Stills =
+            render::LoadPng(Game.GameRoot.Path / "captures" / "open_end.png");
+        REQUIRE(Stills);
+        CHECK(Stills->Height == 180u);
     }
 }
