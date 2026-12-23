@@ -19,7 +19,7 @@ namespace plana::launcher {
 namespace {
 
 constexpr const wchar_t* Host = L"github.com";
-constexpr std::string_view ReleasesPath = "/Plana-Engine/PlanaEngine-Releases/releases";
+constexpr std::string_view ReleasesPath = "/Plana-Engine/PlanaEngine/releases";
 
 struct InternetHandleCloser {
     void operator()(HINTERNET Handle) const noexcept {
