@@ -368,6 +368,7 @@ core::Result<core::Json> SaveGameToJson(const world::World& Source, std::string_
         (*Root)["play_start_scene"] = Run.PlayStartScene;
         (*Root)["play_start_tick"] = Run.PlayStartTick;
         (*Root)["play_start_scene_edits"] = Run.PlayStartSceneEdits;
+        (*Root)["unsaved_tuning"] = Run.UnsavedTuning;
     }
     return Root;
 }
@@ -413,6 +414,7 @@ core::Result<SaveGameContents> SaveGameFromJson(
     if (Scope == SaveScope::FastRestart) {
         Contents.Run.SceneEdits = core::Json::MakeObject();
         Contents.Run.PlayStartSceneEdits = core::Json::MakeObject();
+        Contents.Run.UnsavedTuning = core::Json::MakeObject();
         Reader.Read("scope", ScopeText);
         Reader.Read("tick", Contents.Run.Tick);
         Reader.Read("paused", Contents.Run.Paused);
@@ -421,6 +423,7 @@ core::Result<SaveGameContents> SaveGameFromJson(
         Reader.Read("play_start_scene", Contents.Run.PlayStartScene);
         Reader.Read("play_start_tick", Contents.Run.PlayStartTick);
         Reader.ReadRaw("play_start_scene_edits", Contents.Run.PlayStartSceneEdits);
+        Reader.ReadRaw("unsaved_tuning", Contents.Run.UnsavedTuning);
     }
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(std::move(Read).error());

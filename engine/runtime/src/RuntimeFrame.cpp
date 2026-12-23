@@ -583,7 +583,7 @@ void Runtime::SetRenderInterpolation(FrameContext& Context, const FrameClock& Cl
 
 void Runtime::UpdateDrawnCameraInput(const platform::InputFrame& Input, f64 InterpolationAlpha) {
     gameplay::DrawnCameraInput Drawn{.FreeFlyMovesPerFrame = FreeFlyMovesPerFrame()};
-    if (InterpolationAlpha < 1.0) {
+    if (InterpolationAlpha < 1.0 && !SequenceLocksPlayerInput(Self->ActiveWorld, Self->Sequences)) {
         platform::InputFrame LookInput = Input;
         LookInput.LookDelta = Self->Latch.RigLookDelta;
         LookInput.DeltaSec = static_cast<f32>(Self->Config.GetFixedTimestepSec() * InterpolationAlpha);

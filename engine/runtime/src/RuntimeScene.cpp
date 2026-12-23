@@ -560,6 +560,13 @@ core::Result<core::Json> Runtime::SaveFastRestart() const {
     if (GetLoadedScenePath().empty()) {
         return core::Fail(core::ErrorCode::Refused, "no scene is loaded; a Fast Restart names the scene to load again");
     }
+    core::Json UnsavedTuning = core::Json::MakeObject();
+    for (const world::TuningSlot& Slot : Self->ActiveWorld.GetTunings()) {
+        core::Json Fields = world::FindUnsavedTuningFields(Self->ActiveWorld, Slot, Self->Vfs);
+        if (!Fields.IsEmpty()) {
+            UnsavedTuning[Slot.Name] = std::move(Fields);
+        }
+    }
     const gameplay::FastRestartRun Run{
         .Tick = Self->Stats.SimTicksExecuted,
         .Paused = Self->SimulationPaused,
@@ -568,6 +575,7 @@ core::Result<core::Json> Runtime::SaveFastRestart() const {
         .PlayStartScene = Self->PlayStart.ScenePath,
         .PlayStartTick = Self->PlayStart.Tick,
         .PlayStartSceneEdits = Self->PlayStart.SceneEdits.ToJson(),
+        .UnsavedTuning = std::move(UnsavedTuning),
     };
     return gameplay::SaveGameToJson(Self->ActiveWorld, GetLoadedScenePath(), Run);
 }
@@ -614,6 +622,13 @@ core::Result<std::vector<std::string>> Runtime::RestoreFastRestart(core::Json Ro
     world::SceneEditSet PlayStartEdits = ReadEdits(Contents->Run.PlayStartSceneEdits);
     if (core::Result<void> Loaded = LoadSceneFile(Contents->Scene.GetPath(), &*Contents); !Loaded) {
         return core::Fail(std::move(Loaded).error().WithContext(Source));
+    }
+    for (const auto& [Domain, Fields] : Contents->Run.UnsavedTuning.Members()) {
+        for (const auto& [Field, Value] : Fields.Members()) {
+            if (const core::Result<void> Kept = Self->ActiveWorld.PatchTuning(Domain, {{Field, Value}}); !Kept) {
+                Dropped.push_back(std::format("unsaved tuning {}.{}: {}", Domain, Field, Kept.error().Message));
+            }
+        }
     }
     Self->LoadedSave = std::move(Root);
     Self->SceneEdits = std::move(Edits);

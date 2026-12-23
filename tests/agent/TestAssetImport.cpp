@@ -154,6 +154,39 @@ TEST_CASE("asset_import cooks a sound under the path its cue names", "[agent][co
     }
 }
 
+TEST_CASE("asset_import refuses a name another image or material is cooked under", "[agent][cooker]") {
+    ImportFixture Fixture;
+    plana::agent::EditorCommandRegistry Commands(Fixture.Engine);
+    std::filesystem::create_directories(Fixture.GameRoot.Path / "materials");
+    std::ofstream(Fixture.GameRoot.Path / "materials" / "rock.material.json") << "{}";
+
+    const auto Refused = Import(Commands, Fixture.Write("rock.png", "png"));
+    REQUIRE_FALSE(Refused);
+    CHECK(Refused.error().Message.find("rock.material.json' already exists") != std::string::npos);
+    CHECK_FALSE(std::filesystem::exists(Fixture.GameRoot.Path / "materials" / "rock.png"));
+}
+
+TEST_CASE("An import that fails after cooking leaves the cooked manifest as it was", "[agent][cooker]") {
+    ImportFixture Fixture;
+    plana::agent::EditorCommandRegistry Commands(Fixture.Engine);
+    const std::filesystem::path Manifest = Fixture.GameRoot.Path / "cooked" / "asset_manifest.json";
+    const std::filesystem::path Gltf = Fixture.Copy("models/editor_camera/editor_camera.gltf", "camera.gltf");
+    REQUIRE(std::filesystem::exists(Fixture.Copy("models/editor_camera/editor_camera.bin", "editor_camera.bin")));
+    std::ofstream(Fixture.GameRoot.Path / "prefabs") << "a file where the prefab folder goes";
+
+    SECTION("no manifest before, none after") {
+        REQUIRE_FALSE(Import(Commands, Gltf));
+        CHECK_FALSE(std::filesystem::exists(Manifest));
+    }
+    SECTION("the entries of earlier imports stay, alone") {
+        REQUIRE(Import(Commands, Fixture.Copy("audio/blip.wav", "blip.wav")));
+        const plana::core::Json Before = plana::test::ReadJsonFile(Manifest);
+        REQUIRE_FALSE(Import(Commands, Gltf));
+        CHECK(plana::test::ReadJsonFile(Manifest) == Before);
+    }
+    CHECK_FALSE(std::filesystem::exists(Fixture.GameRoot.Path / "models" / "camera" / "camera.gltf"));
+}
+
 TEST_CASE("asset_import cooks a .gltf with its buffer and makes a prefab that spawns it", "[agent][cooker]") {
     ImportFixture Fixture;
     plana::agent::EditorCommandRegistry Commands(Fixture.Engine);
