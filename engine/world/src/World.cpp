@@ -523,7 +523,7 @@ std::vector<EntityId> World::GetAliveEntitiesSorted() const {
     return Result;
 }
 
-const CommandTarget& Commands::CheckTarget(const CommandTarget& Target) {
+CommandTarget Commands::CheckTarget(CommandTarget Target) {
     if (const auto* const Entity = std::get_if<EntityId>(&Target); Entity != nullptr && !Entity->IsValid()) {
         PLANA_LOG_ERROR(
             "Commands: Despawn/Insert/Remove got an invalid EntityId and does nothing. World::Resolve finds no entity "

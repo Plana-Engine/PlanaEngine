@@ -106,7 +106,7 @@ private:
     };
 
     // Logs an invalid EntityId, such as World::Resolve gives for a prefab that has not spawned yet.
-    [[nodiscard]] static const CommandTarget& CheckTarget(const CommandTarget& Target);
+    [[nodiscard]] static CommandTarget CheckTarget(CommandTarget Target);
 
     World* Owner = nullptr;
     std::vector<PendingPrefabSpawn> PendingPrefabSpawns;
