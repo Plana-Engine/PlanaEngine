@@ -174,7 +174,10 @@ public struct CustomSurface : ISurfaceMaterial {
     Engine.Shutdown();
 }
 
-TEST_CASE("Reflections see the roughness a custom surface shader sets", "[render][shader][cooker][reflections]") {
+TEST_CASE(
+    "Reflections see the roughness and F0 a custom surface shader sets",
+    "[render][shader][cooker][reflections]"
+) {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     plana::test::ScopedTemporaryDirectory Temporary("custom_surface_reflections");
@@ -189,6 +192,7 @@ public struct CustomSurface : ISurfaceMaterial {
     public SurfaceEvaluationOutput EvaluateSurface(SurfaceEvaluationInput Input) {
         SurfaceEvaluationOutput Out = DefaultSurfaceMaterial().EvaluateSurface(Input);
         Out.Roughness = 0.1;
+        Out.DielectricF0 = float3(1.0 / 9.0);
         return Out;
     }
 };
@@ -196,13 +200,14 @@ public struct CustomSurface : ISurfaceMaterial {
     );
     const std::string AlphaMode = GENERATE("Opaque", "Blend");
     CAPTURE(AlphaMode);
-    const auto CookMaterial = [&](const std::string& Name, f64 Roughness, bool UsesCustomShader) {
+    const auto CookMaterial = [&](const std::string& Name, f64 Roughness, f64 Ior, bool UsesCustomShader) {
         const std::filesystem::path File = GameContentRoot / "materials" / (Name + ".material.json");
         WriteTextFile(
             File,
             std::format(
-                R"({{"schema_version": 1, "base_color": [0.05, 0.05, 0.05, 0.6], "roughness": {}, "alpha_mode": "{}"{}}})",
+                R"({{"schema_version": 1, "base_color": [0.05, 0.05, 0.05, 0.6], "roughness": {}, "ior": {}, "alpha_mode": "{}"{}}})",
                 Roughness,
+                Ior,
                 AlphaMode,
                 UsesCustomShader ? R"(, "custom_shader": "game://shaders/WetSurface.slang")" : ""
             )
@@ -215,9 +220,9 @@ public struct CustomSurface : ISurfaceMaterial {
             )
         );
     };
-    CookMaterial("dry", 0.9, false);
-    CookMaterial("smooth", 0.1, false);
-    CookMaterial("wet", 0.9, true);
+    CookMaterial("dry", 0.9, 1.5, false);
+    CookMaterial("smooth", 0.1, 2.0, false);
+    CookMaterial("wet", 0.9, 1.5, true);
 
     runtime::RuntimeConfig Config =
         plana::test::MakeGpuSceneConfig("plana-custom-surface-wet", "engine://scenes/default_sandbox.scene.json");

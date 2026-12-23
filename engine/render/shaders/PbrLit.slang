@@ -499,6 +499,7 @@ struct MaterialSurface {
     float Metallic;
     float Roughness;
     float Ao;
+    float3 DielectricF0;
 };
 
 // The lit passes and the normal and roughness passes all read a surface here, so they always agree about it.
@@ -545,6 +546,7 @@ MaterialSurface EvaluateMaterialSurface<TSurface : ISurfaceMaterial>(
     EvaluationInput.Metallic = saturate(OrmSample.b * Material.GetMetallicFactor());
     EvaluationInput.Roughness = SampleRoughness(Material, Input.Uv0);
     EvaluationInput.Ao = lerp(1.0, OrmSample.r, saturate(Material.GetOcclusionStrength()));
+    EvaluationInput.DielectricF0 = Material.DielectricSpecular.rgb;
     EvaluationInput.TimeSec = Globals.PatternOriginAndTime.w;
     EvaluationInput.Material = Material;
 
@@ -555,6 +557,7 @@ MaterialSurface EvaluateMaterialSurface<TSurface : ISurfaceMaterial>(
     Surface.Metallic = saturate(EvaluationOutput.Metallic);
     Surface.Roughness = clamp(EvaluationOutput.Roughness, 0.045, 1.0);
     Surface.Ao = saturate(EvaluationOutput.Ao);
+    Surface.DielectricF0 = saturate(EvaluationOutput.DielectricF0);
 
     if ((Material.MaterialFlags & MaterialFlagAlphaMask) != 0u &&
         Surface.BaseColor.a < Material.GetAlphaCutoff()) {
@@ -699,7 +702,7 @@ EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bo
         }
     } else {
         float NdotV = max(dot(N, V), 1e-4);
-        float3 F0 = lerp(lerp(Material.DielectricSpecular.rgb, BaseColor.rgb, Metallic), WaterSpecular, WaterCoverage);
+        float3 F0 = lerp(lerp(Evaluated.DielectricF0, BaseColor.rgb, Metallic), WaterSpecular, WaterCoverage);
         float F90 = lerp(lerp(Material.DielectricSpecular.a, 1.0, Metallic), 1.0, WaterCoverage);
 
         float2 EnvironmentBrdf = float2(1.0 - Roughness, 0.02);
