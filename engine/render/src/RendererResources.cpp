@@ -96,6 +96,8 @@ bool Renderer::ImplState::RecreateViewportTargets(u32 NewViewW, u32 NewViewH) {
     );
     Create(Targets.ScreenOcclusion[0], rhi::Format::RG16Float, NearestClampSampler, "ScreenOcclusionRawTarget");
     Create(Targets.ScreenOcclusion[1], rhi::Format::RG16Float, NearestClampSampler, "ScreenOcclusionTarget");
+    Create(Targets.TracedSunVisibility, rhi::Format::RG8Unorm, NearestClampSampler, "TracedSunVisibilityTarget");
+    Create(Targets.SunVisibility, rhi::Format::R8Unorm, NearestClampSampler, "SunVisibilityTarget");
     Create(Targets.DofColor, rhi::Format::RGBA16Float, LinearClampSampler, "BokehDofColorTarget");
     Create(Targets.MotionBlurColor, rhi::Format::RGBA16Float, LinearClampSampler, "MotionBlurColorTarget");
     Create(Targets.HdrSceneColor, rhi::Format::RGBA16Float, LinearClampSampler, "HdrSceneColorTarget");

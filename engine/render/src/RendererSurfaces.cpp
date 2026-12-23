@@ -195,6 +195,9 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
             if (F.RunScreenReflections) {
                 Builder.ReadTexture(Targets.ScreenReflection[AccumulatedReflectionIndex(RenderedFrames)]);
             }
+            if (F.RunSunVisibility) {
+                Builder.ReadTexture(Targets.SunVisibility);
+            }
             ReadShadowMaps(F, Builder);
             if (Probes.Capture.Active) {
                 ReflectionProbeSlot& Captured = Probes.Slots[Probes.Capture.SlotIndex];

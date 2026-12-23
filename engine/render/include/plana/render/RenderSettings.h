@@ -223,6 +223,7 @@ struct RenderPostProcessSettings {
     bool ForceInstantExposure = false;
     bool GpuCullingEnabled = true;
     bool OcclusionCullingEnabled = true;
+    bool RayTracedShadows = true;
     u32 TextureMaxAnisotropy = 8;
     u32 ReflectionProbeResolution = 128;
     u32 VisualizationMode = interop::VisualizationModeLit;
