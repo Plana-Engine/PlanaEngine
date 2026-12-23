@@ -70,7 +70,8 @@ public:
         ClaimedAiChatDirectory ChatState,
         u16 RestartAgentPort,
         bool ConnectAtStart,
-        runtime::GameLibrary* GameLibrary
+        runtime::GameLibrary* GameLibrary,
+        std::optional<u32> CrashedProcess
     );
     ~AiChatPanel();
 
@@ -123,7 +124,7 @@ private:
     [[nodiscard]] bool StartRebuildRestart(agent::RebuildRestartOptions Options);
     void LoadRestartedGame(agent::AiChatRestartInfo& Info);
     void SendRestartResult(const AiChatContextInfo& Info);
-    void SendRebuildNotice(const AiChatContextInfo& Info);
+    void SendEngineNotice(const AiChatContextInfo& Info);
     void SendReloadNotice(const AiChatContextInfo& Info);
     [[nodiscard]] std::string MakeContextHeader(const AiChatContextInfo& Info);
     void UpdateTurnRecording();
@@ -173,7 +174,7 @@ private:
     agent::AiChatRebuild Rebuild;
     std::optional<agent::RebuildRestartOptions> Rebuilding;
     std::optional<agent::AiChatRebuildResult> SwapBuild;
-    std::string RebuildNotice;
+    std::string EngineNotice;
     agent::AiChatReloadNotice ReloadNotice;
     std::optional<agent::AiChatRestartInfo> PendingRestartResult;
     // Entry indexes whose tool details are opened, and finished turns whose steps are.
