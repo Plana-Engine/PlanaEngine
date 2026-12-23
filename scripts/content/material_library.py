@@ -2,13 +2,16 @@
 """Builds the material library: a few CC0 scans, and every variant of them (wet, dirty, worn, painted) from one shader.
 
     python scripts/content/material_library.py  # needs a built plana_cooker, Pillow and numpy
-    python scripts/content/material_library.py --only brick,painted_metal --no-compress  # while tuning a material
+    python scripts/content/material_library.py --only brick,metal --no-compress  # while tuning a material
     python scripts/capture/lookdev_capture.py --label library --presets day,night,indoor \\
         --scene-dir engine://local/scenes/material_library
 
-Output, all of it gitignored (AGENTS.md rule `local-only-content`):
+    python scripts/content/material_library.py --game games/<name> --pick brick/wet,metal/rusted
+
+The last one puts only the picked materials into a game's content/materials/library/, to be committed with the game; its
+build cooks them. The rest writes a showroom, all of it gitignored (AGENTS.md rule `local-only-content`):
   downloads/material_library/                    the downloaded files, checked against the sha256 below and reused
-  content/local/material_library/<scan>/         README.md, maps and one .material.json per variant
+  content/local/material_library/<scan>/         README.md, maps.glb and one .material.json per variant
   content/cooked/                                keys engine://material_library/<scan>/<variant>
   content/local/scenes/material_library/         the showroom under three lights, one Shot_<scan> camera per scan
 
@@ -44,6 +47,7 @@ from format_json import write_canonical  # noqa: E402
 DOWNLOADS = downloads_directory() / "material_library"
 LIBRARY = LOCAL_CONTENT / "material_library"
 LIBRARY_KEY = "engine://material_library"
+GAME_LIBRARY = "materials/library"
 SCENES = LOCAL_CONTENT / "scenes" / "material_library"
 PINS = json.loads(pathlib.Path(__file__).with_name("material_library_pins.json").read_text(encoding="utf-8"))
 
@@ -141,34 +145,37 @@ LIBRARY_BASES = (
 )  # fmt: skip
 
 
-def write_scan_gltf(base, directory):
-    """A 1 m square: only a glTF tells the cooker which image is a normal map."""
+def write_maps_glb(path, images):
+    """A 1 m square with the maps on it: only a glTF tells the cooker which image is a normal map, and one file with the
+    images inside keeps a game's build from cooking each image once more on its own."""
     blobs = [
         struct.pack("<12f", -0.5, 0, 0, 0.5, 0, 0, 0.5, 1, 0, -0.5, 1, 0),
         struct.pack("<12f", *(0, 0, 1) * 4),
         struct.pack("<8f", 0, 1, 1, 1, 1, 0, 0, 0),
         struct.pack("<6H", 0, 1, 2, 0, 2, 3),
+        *(data for _, data in images),
     ]
+    blobs = [blob + bytes(-len(blob) % 4) for blob in blobs]
     offsets = [0, *itertools.accumulate(len(blob) for blob in blobs)]
-    (directory / "swatch.bin").write_bytes(b"".join(blobs))
-    texture = {"metallicFactor": 1.0, "roughnessFactor": 1.0}
+    first_image = len(blobs) - len(images)
     gltf = {
         "asset": {"version": "2.0"},
         "scene": 0,
         "scenes": [{"nodes": [0]}],
-        "nodes": [{"mesh": 0, "name": base.name}],
+        "nodes": [{"mesh": 0}],
         "meshes": [{"primitives": [{
             "attributes": {"POSITION": 0, "NORMAL": 1, "TEXCOORD_0": 2}, "indices": 3, "material": 0}]}],
         "materials": [{
-            "name": base.name,
-            "pbrMetallicRoughness": texture | {
+            "pbrMetallicRoughness": {
+                "metallicFactor": 1.0, "roughnessFactor": 1.0,
                 "baseColorTexture": {"index": 0}, "metallicRoughnessTexture": {"index": 2}},
             "normalTexture": {"index": 1},
             "occlusionTexture": {"index": 2}}],
         "textures": [{"source": index, "sampler": 0} for index in range(3)],
         "samplers": [{"wrapS": 10497, "wrapT": 10497}],
-        "images": [{"uri": uri} for uri in ("color_height.png", "normal.jpg", "orm.jpg")],
-        "buffers": [{"uri": "swatch.bin", "byteLength": offsets[-1]}],
+        "images": [
+            {"bufferView": first_image + index, "mimeType": media} for index, (media, _) in enumerate(images)],
+        "buffers": [{"byteLength": offsets[-1]}],
         "bufferViews": [
             {"buffer": 0, "byteOffset": offsets[index], "byteLength": len(blob)} for index, blob in enumerate(blobs)],
         "accessors": [
@@ -178,16 +185,19 @@ def write_scan_gltf(base, directory):
             {"bufferView": 2, "componentType": 5126, "count": 4, "type": "VEC2"},
             {"bufferView": 3, "componentType": 5123, "count": 6, "type": "SCALAR"}],
     }  # fmt: skip
-    path = directory / "swatch.gltf"
-    write_canonical(path, gltf)
-    return path
+    header = json.dumps(gltf, separators=(",", ":")).encode()
+    header += b" " * (-len(header) % 4)
+    binary = b"".join(blobs)
+    path.write_bytes(
+        struct.pack("<4sII", b"glTF", 2, 12 + 8 + len(header) + 8 + len(binary))
+        + struct.pack("<I4s", len(header), b"JSON")
+        + header
+        + struct.pack("<I4s", len(binary), b"BIN\0")
+        + binary
+    )
 
 
-def variant_key(base, variant):
-    return f"{LIBRARY_KEY}/{base.name}/{variant.name}"
-
-
-def write_variant(base, variant, directory):
+def material_of(base, variant, library_key):
     kind = base.kind if variant.kind is None else variant.kind
     material = {
         "schema_version": 1,
@@ -196,37 +206,68 @@ def write_variant(base, variant, directory):
         "custom_params": [variant.wet, variant.dirt, variant.wear, float(kind)],
     }
     if base.scan is None:
-        material |= {
+        return material | {
             "custom_shader": "engine://shaders/CeramicTile.slang",
             "custom_params": [variant.wet, variant.dirt, variant.wear, 0.0],
         }
-    else:
-        maps = f"{LIBRARY_KEY}/{base.name}/maps"
-        material |= {
-            "custom_shader": "engine://shaders/LayeredSurface.slang",
-            "metallic": 1.0,
-            "albedo_texture": f"{maps}/tex_0_albedo",
-            "normal_texture": f"{maps}/tex_1_normal",
-            "orm_texture": f"{maps}/orm_mat_0",
-            "custom_texture": f"{LIBRARY_KEY}/layer_noise",
-        }
-    path = directory / f"{variant.name}.material.json"
-    write_canonical(path, material)
-    return path
+    maps = f"{library_key}/{base.name}/maps"
+    return material | {
+        "custom_shader": "engine://shaders/LayeredSurface.slang",
+        "metallic": 1.0,
+        "albedo_texture": f"{maps}/tex_0_albedo",
+        "normal_texture": f"{maps}/tex_1_normal",
+        "orm_texture": f"{maps}/orm_mat_0",
+        "custom_texture": f"{library_key}/layer_noise",
+    }
 
 
-def build_base(base, cooker, compression):
+def write_library(chosen, directory, library_key):
+    """The source files of `chosen` (base and variants), named in the .material.json files by keys under library_key."""
     import material_library_maps  # noqa: PLC0415  (only building needs Pillow and numpy)
 
-    directory = LIBRARY / base.name
-    directory.mkdir(parents=True, exist_ok=True)
-    if base.scan is not None:
-        write_readme(base.name, Scan(base.scan), directory)
-        sources = [DOWNLOADS / name for name, _, _ in Scan(base.scan).downloads()]
-        material_library_maps.write_maps(sources, directory, base.gain, base.is_dyed)
-        cook(cooker, write_scan_gltf(base, directory), f"{LIBRARY_KEY}/{base.name}/maps", *compression)
-    for variant in base.variants:
-        cook(cooker, write_variant(base, variant, directory), variant_key(base, variant))
+    scans = [Scan(base.scan) for base, _ in chosen if base.scan is not None]
+    download_all(scans, DOWNLOADS)
+    if scans:
+        material_library_maps.write_layer_noise(directory / "layer_noise.png")
+    for base, variants in chosen:
+        folder = directory / base.name
+        folder.mkdir(parents=True, exist_ok=True)
+        if base.scan is not None:
+            write_readme(base.name, Scan(base.scan), folder)
+            sources = [DOWNLOADS / name for name, _, _ in Scan(base.scan).downloads()]
+            write_maps_glb(folder / "maps.glb", material_library_maps.pack_maps(sources, base.gain, base.is_dyed))
+        for variant in variants:
+            write_canonical(folder / f"{variant.name}.material.json", material_of(base, variant, library_key))
+
+
+def cook_library(bases, cooker, compression):
+    noise = LIBRARY / "layer_noise.png"
+    if noise.is_file():
+        cook(cooker, noise, f"{LIBRARY_KEY}/layer_noise", *compression)
+    cook(cooker, pathlib.Path(__file__).with_name("shader_ball") / "shader_ball.gltf", BALL_KEY)
+    for base in bases:
+        print(f"[material_library] cooking {base.name}")
+        if base.scan is not None:
+            cook(cooker, LIBRARY / base.name / "maps.glb", f"{LIBRARY_KEY}/{base.name}/maps", *compression)
+        for variant in base.variants:
+            source = LIBRARY / base.name / f"{variant.name}.material.json"
+            cook(cooker, source, f"{LIBRARY_KEY}/{base.name}/{variant.name}")
+
+
+def pick_variants(text):
+    """[(base, variants)] of a comma list of <base>/<variant>, or <base> for all its variants."""
+    bases = {base.name: base for base in LIBRARY_BASES}
+    picked = {}
+    for item in filter(None, (part.strip() for part in text.split(","))):
+        base_name, _, variant_name = item.partition("/")
+        if base_name not in bases:
+            sys.exit(f"unknown material {base_name} (choose from {', '.join(bases)})")
+        variants = {variant.name: variant for variant in bases[base_name].variants}
+        if variant_name and variant_name not in variants:
+            sys.exit(f"unknown variant {item} (choose from {', '.join(variants)})")
+        names = [variant_name] if variant_name else list(variants)
+        picked.setdefault(base_name, {}).update((name, variants[name]) for name in names)
+    return [(bases[name], tuple(variants.values())) for name, variants in picked.items()]
 
 
 STATION_SPACING_M = 14.0
@@ -244,7 +285,7 @@ def entity(name, **components):
 
 def sample(base, variant, x):
     """A wall panel, a floor slab and a shader ball, all at the scan's real size. Seen from -Z."""
-    key = variant_key(base, variant)
+    key = f"{LIBRARY_KEY}/{base.name}/{variant.name}"
     width, height = PANEL_M
 
     def material(u_m, v_m):
@@ -362,27 +403,27 @@ def main():
     parser.add_argument(
         "--cooker", type=pathlib.Path, help="plana_cooker executable (default: the first one under build/)"
     )
-    parser.add_argument("--only", default="", help="comma list of base names to rebuild (default: all)")
+    parser.add_argument("--only", default="", help="comma list of materials to build (default: all)")
     parser.add_argument("--no-compress", action="store_true", help="skip the slow BC7/BC5 encoding")
+    parser.add_argument("--game", type=pathlib.Path, help="game folder that gets the materials of --pick")
+    parser.add_argument("--pick", default="", help="with --game: comma list of <material>/<variant>, or <material>")
     args = parser.parse_args()
+    if bool(args.game) != bool(args.pick):
+        parser.error("--game and --pick go together")
+    if args.game:
+        if not (args.game / "plana_project.json").is_file():
+            sys.exit(f"{args.game} is not a game folder: it has no plana_project.json")
+        chosen = pick_variants(args.pick)
+        write_library(chosen, args.game / "content" / GAME_LIBRARY, f"game://{GAME_LIBRARY}")
+        for base, variants in chosen:
+            for variant in variants:
+                print(f"game://{GAME_LIBRARY}/{base.name}/{variant.name}  (uv_scale = meters / {base.tile_m})")
+        return
+
     cooker = args.cooker or default_cooker()
-    names = {base.name for base in LIBRARY_BASES}
-    only = {name for name in args.only.split(",") if name} or names
-    if only - names:
-        sys.exit(f"unknown material {', '.join(sorted(only - names))} (choose from {', '.join(sorted(names))})")
-    bases = [base for base in LIBRARY_BASES if base.name in only]
-    compression = [] if args.no_compress else ["--compress-textures"]
-
-    download_all([Scan(base.scan) for base in bases if base.scan is not None], DOWNLOADS)
-    import material_library_maps  # noqa: PLC0415  (only building needs Pillow and numpy)
-
-    noise = LIBRARY / "layer_noise.png"
-    material_library_maps.write_layer_noise(noise)
-    cook(cooker, noise, f"{LIBRARY_KEY}/layer_noise", *compression)
-    cook(cooker, pathlib.Path(__file__).with_name("shader_ball") / "shader_ball.gltf", BALL_KEY)
-    for base in bases:
-        print(f"[material_library] building {base.name}")
-        build_base(base, cooker, compression)
+    bases = [base for base, _ in pick_variants(args.only)] or LIBRARY_BASES
+    write_library([(base, base.variants) for base in bases], LIBRARY, LIBRARY_KEY)
+    cook_library(bases, cooker, [] if args.no_compress else ["--compress-textures"])
     write_scene("day", 14.3, day_lights())
     write_scene("night", 5.0, night_lights())
     write_scene("indoor", 7.0, indoor_lights())

@@ -1,5 +1,7 @@
 """Images of the material library (material_library.py): the packed maps of a scan and the noise of its layers."""
 
+import io
+
 import numpy as np
 from PIL import Image
 
@@ -55,8 +57,9 @@ def write_layer_noise(path):
     Image.fromarray((np.stack(channels, axis=-1) * 255.0 + 0.5).astype(np.uint8), "RGBA").save(path)
 
 
-def write_maps(sources, directory, gain, is_dyed):
-    """color_height.png, normal.jpg and orm.jpg, from the color, normal, "arm" and height files of a scan."""
+def pack_maps(sources, gain, is_dyed):
+    """(media type, bytes) of the color with height, the normal and the occlusion-roughness-metallic map of a scan, from
+    its color, normal, "arm" and height files."""
     color, normal, arm, height = sources
     image = Image.open(color).convert("RGB")
     if is_dyed:
@@ -68,8 +71,14 @@ def write_maps(sources, directory, gain, is_dyed):
     levels = np.asarray(Image.open(height).convert("L").resize(image.size), dtype=np.float32)
     low, high = np.percentile(levels, (1, 99))
     image.putalpha(Image.fromarray((np.clip((levels - low) / max(high - low, 1.0), 0, 1) * 255).astype(np.uint8)))
-    image.save(directory / "color_height.png", compress_level=6)
-    (directory / "normal.jpg").write_bytes(normal.read_bytes())
+    color_height = io.BytesIO()
+    image.save(color_height, "PNG", compress_level=6)
     # Occlusion and roughness change slowly, so half the resolution looks the same.
-    packed = Image.open(arm).convert("RGB")
-    packed.resize((packed.width // 2, packed.height // 2), Image.Resampling.BOX).save(directory / "orm.jpg", quality=95)
+    surface = Image.open(arm).convert("RGB")
+    packed = io.BytesIO()
+    surface.resize((surface.width // 2, surface.height // 2), Image.Resampling.BOX).save(packed, "JPEG", quality=95)
+    return [
+        ("image/png", color_height.getvalue()),
+        ("image/jpeg", normal.read_bytes()),
+        ("image/jpeg", packed.getvalue()),
+    ]

@@ -190,18 +190,41 @@ class MaterialLibraryTest(unittest.TestCase):
                 self.assertTrue(url.endswith(f"/{scan}/{name}"), url)
                 self.assertRegex(sha256, "^[0-9a-f]{64}$")
 
-    def test_variants_differ_only_in_their_small_material_file(self):
+    def test_variants_share_the_textures_of_their_scan(self):
+        for base in self.library.LIBRARY_BASES:
+            materials = [self.library.material_of(base, variant, "game://library") for variant in base.variants]
+            self.assertEqual(len({json.dumps(material) for material in materials}), len(materials), base.name)
+            for material in materials:
+                shader = material["custom_shader"].removeprefix("engine://")
+                self.assertTrue(os.path.isfile(os.path.join(ROOT, "content", shader)), shader)
+                self.assertEqual(material.get("albedo_texture"), materials[0].get("albedo_texture"))
+
+    def test_a_game_gets_only_what_it_picks(self):
+        picked = self.library.pick_variants("brick/wet, ceramic_tile,brick/worn")
+        names = {base.name: [variant.name for variant in variants] for base, variants in picked}
+        self.assertEqual(names["brick"], ["wet", "worn"])
+        self.assertEqual(len(names["ceramic_tile"]), 4)
+        self.assertEqual(len(names), 2)
+        for wrong in ("bricks", "brick/shiny"):
+            with self.assertRaises(SystemExit):
+                self.library.pick_variants(wrong)
+
+    def test_maps_glb_holds_its_images(self):
+        images = [("image/png", b"color"), ("image/jpeg", b"normal!"), ("image/jpeg", b"orm")]
         with tempfile.TemporaryDirectory() as directory:
-            for base in self.library.LIBRARY_BASES:
-                materials = [
-                    json.loads(self.library.write_variant(base, variant, Path(directory)).read_text(encoding="utf-8"))
-                    for variant in base.variants
-                ]
-                self.assertEqual(len({json.dumps(material) for material in materials}), len(materials), base.name)
-                for material in materials:
-                    shader = material["custom_shader"].removeprefix("engine://")
-                    self.assertTrue(os.path.isfile(os.path.join(ROOT, "content", shader)), shader)
-                    self.assertEqual(material.get("albedo_texture"), materials[0].get("albedo_texture"))
+            path = Path(directory) / "maps.glb"
+            self.library.write_maps_glb(path, images)
+            data = path.read_bytes()
+        magic, version, length = struct.unpack_from("<4sII", data)
+        self.assertEqual((magic, version, length), (b"glTF", 2, len(data)))
+        header_length = struct.unpack_from("<I", data, 12)[0]
+        gltf = json.loads(data[20 : 20 + header_length])
+        binary = data[20 + header_length + 8 :]
+        self.assertEqual(gltf["buffers"][0]["byteLength"], len(binary))
+        for image, (media, expected) in zip(gltf["images"], images, strict=True):
+            view = gltf["bufferViews"][image["bufferView"]]
+            self.assertEqual(image["mimeType"], media)
+            self.assertTrue(binary[view["byteOffset"] :].startswith(expected))
 
     def test_showroom_has_a_camera_for_every_material(self):
         with tempfile.TemporaryDirectory() as directory, mock.patch.object(self.library, "SCENES", Path(directory)):
