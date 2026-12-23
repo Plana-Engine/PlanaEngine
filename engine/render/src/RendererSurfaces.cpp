@@ -109,6 +109,7 @@ CustomSurfacePipelineSet Renderer::ImplState::CreateCustomSurfacePipelines(
         return Created;
     };
     Set.Opaque = Create("FragmentMain", CustomLitDescription(false, HasDebugViews));
+    Set.OpaqueWithoutToon = Create("FragmentMainWithoutToon", CustomLitDescription(false, HasDebugViews));
     Set.Transparent = Create("FragmentMainTransparent", CustomLitDescription(true, HasDebugViews));
     Set.NormalRoughness =
         Create("FragmentMainNormalRoughness", CustomNormalRoughnessDescription(rhi::Format::D32FloatS8Uint));
@@ -122,7 +123,7 @@ void Renderer::ImplState::DestroySurfaceVariants() {
     DebugViewPipelinesReady.reset();
     for (const CustomSurfacePipelineSet& Set : CustomSurfacePipelines | std::views::join | std::views::values) {
         for (const CustomSurfacePassPipelines& Pass :
-             {Set.Opaque, Set.Transparent, Set.NormalRoughness, Set.GlassNormalRoughness}) {
+             {Set.Opaque, Set.OpaqueWithoutToon, Set.Transparent, Set.NormalRoughness, Set.GlassNormalRoughness}) {
             RhiDevice.DestroyGraphicsPipeline(Pass.SingleSided);
             RhiDevice.DestroyGraphicsPipeline(Pass.DoubleSided);
             RhiDevice.DestroyShader(Pass.FragmentShader);
@@ -134,7 +135,7 @@ void Renderer::ImplState::DestroySurfaceVariants() {
 rhi::GraphicsPipelineHandle Renderer::ImplState::OpaquePipelineOf(const FrameState& F, const ExplicitDraw& Draw) {
     const CustomSurfacePipelineSet* Custom = ResolveCustomSurfacePipelines(Draw.CustomShaderPath);
     if (Custom != nullptr) {
-        return Custom->Opaque.For(Draw);
+        return (Draw.Toon ? Custom->Opaque : Custom->OpaqueWithoutToon).For(Draw);
     }
     return Draw.DoubleSided ? F.SurfacePipelines->PbrDoubleSidedPipeline : F.SurfacePipelines->PbrSingleSidedPipeline;
 }

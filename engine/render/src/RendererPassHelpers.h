@@ -108,6 +108,7 @@ struct ExplicitDraw {
     bool DoubleSided = false;
     bool OpaqueFacePart = false;
     f32 SeeThroughOpacity = 0.0f;  // How strongly it shows through the hair; 0 = not at all.
+    bool Toon = false;
     f32 CameraDistanceSquared = 0.0f;
     u64 TieKey = 0;
     std::string CustomShaderPath;
@@ -134,6 +135,7 @@ struct CustomSurfacePassPipelines {
 
 struct CustomSurfacePipelineSet {
     CustomSurfacePassPipelines Opaque;
+    CustomSurfacePassPipelines OpaqueWithoutToon;
     CustomSurfacePassPipelines Transparent;
     CustomSurfacePassPipelines NormalRoughness;
     CustomSurfacePassPipelines GlassNormalRoughness;

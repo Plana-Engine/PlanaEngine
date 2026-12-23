@@ -474,6 +474,7 @@ void Renderer::ImplState::AppendSliceInstance(
             .OpaqueFacePart = Shading.IsToon && !Slice.AlphaBlend &&
                 (Shading.PartRole == asset::MaterialPartRole::Face || Shading.IsEyeOrBrow()),
             .SeeThroughOpacity = OpacityThroughHair(Shading, ToonShading),
+            .Toon = Shading.IsToon,
             .CameraDistanceSquared = glm::dot(Bounds.Center, Bounds.Center),
             .TieKey = (static_cast<u64>(Prepared.ObjectIndex) << 16u) | (static_cast<u64>(SliceIndex) & 0xFFFFULL),
             .CustomShaderPath = std::string(CustomShaderPath),
