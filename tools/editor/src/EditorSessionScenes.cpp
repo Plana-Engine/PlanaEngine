@@ -1,10 +1,10 @@
 #include <algorithm>
-#include <cstring>
 #include <filesystem>
 #include <format>
 #include <fstream>
 #include <iterator>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -21,6 +21,29 @@
 #include "plana/world/World.h"
 
 namespace plana::editor {
+
+namespace {
+
+[[nodiscard]] std::string ListSavedPrefabs(const core::Json& Saved) {
+    std::string Text;
+    const core::Json* const Prefabs = Saved.Find("prefabs");
+    if (Prefabs == nullptr) {
+        return Text;
+    }
+    for (const core::Json& Prefab : Prefabs->Elements()) {
+        const core::Json* const Live = Prefab.Find("live_instances");
+        const u32 LiveCount = Live != nullptr ? Live->AsU32().value_or(0u) : 0u;
+        Text += std::format(
+            " + prefab '{}' ({} live instance{})",
+            Prefab.StringOr("path"),
+            LiveCount,
+            LiveCount == 1u ? "" : "s"
+        );
+    }
+    return Text;
+}
+
+}  // namespace
 
 std::string_view EditorSession::ImplState::GetActiveGameName() const noexcept {
     const gameplay::IGameModule* Module = (RuntimePtr != nullptr) ? RuntimePtr->TryGetGameModule() : nullptr;
@@ -129,14 +152,6 @@ void EditorSession::ImplState::PickSceneFromMenu(const std::string& ScenePath) {
     });
 }
 
-void EditorSession::ImplState::SetScenePathText(std::string_view PathText) noexcept {
-    ScenePathBuffer.fill('\0');
-    const usize CopyLength = std::min(PathText.size(), ScenePathBuffer.size() - 1u);
-    if (CopyLength > 0) {
-        std::memcpy(ScenePathBuffer.data(), PathText.data(), CopyLength);
-    }
-}
-
 std::vector<std::string> EditorSession::ImplState::ListLoadableScenes() const {
     if (RuntimePtr == nullptr) {
         return {};
@@ -157,12 +172,7 @@ void EditorSession::ImplState::SwapGameCodeIfBuilt() {
         return;
     }
     // The world is made again: entities keep their uuids, not their ids, and tuning comes from its files.
-    const world::World& World = RuntimePtr->GetWorld();
-    Selection.ForgetDead(World);
-    std::vector<core::Uuid> Selected;
-    for (const world::EntityId Entity : Selection.GetAll()) {
-        Selected.push_back(World.GetUuid(Entity));
-    }
+    const std::vector<core::Uuid> Selected = ListSelectedIds();
     std::vector<std::string> Unsaved;
     Unsaved.reserve(DirtyTuningDomains.size());
     for (const std::string& Domain : DirtyTuningDomains) {
@@ -173,9 +183,25 @@ void EditorSession::ImplState::SwapGameCodeIfBuilt() {
     }
     DirtyTuningDomains.clear();
     ShowDefaultEditorGuides(*RuntimePtr);
+    SelectIds(Selected);
+}
+
+std::vector<core::Uuid> EditorSession::ImplState::ListSelectedIds() {
+    const world::World& World = RuntimePtr->GetWorld();
+    Selection.ForgetDead(World);
+    std::vector<core::Uuid> Ids;
+    for (const world::EntityId Entity : Selection.GetAll()) {
+        Ids.push_back(World.GetUuid(Entity));
+    }
+    return Ids;
+}
+
+void EditorSession::ImplState::SelectIds(std::span<const core::Uuid> Ids) {
     Selection.Clear();
-    for (const core::Uuid& Id : Selected) {
-        Selection.Add(World.FindEntityByUuid(Id));
+    for (const core::Uuid& Id : Ids) {
+        if (const world::EntityId Entity = RuntimePtr->GetWorld().FindEntityByUuid(Id); Entity.IsValid()) {
+            Selection.Add(Entity);
+        }
     }
 }
 
@@ -196,7 +222,6 @@ core::Result<void> EditorSession::ImplState::LoadSceneAndResetSelection(std::str
 
 void EditorSession::ImplState::ShowOpenedScene(const std::string& Path) {
     PauseIfEditorStart();
-    SetScenePathText(Path);
     Selection.Clear();
     InitialSelectionDone = false;
     StatusBanner = std::format("Loaded '{}'", Path);
@@ -209,46 +234,59 @@ void EditorSession::ImplState::ShowOpenedScene(const std::string& Path) {
     }
 }
 
-core::Result<void> EditorSession::ImplState::SaveSceneOrEdits(bool& OutSceneWritten, std::string& OutPrefabText) {
-    OutSceneWritten = false;
-    const std::string Path(ScenePathBuffer.data());
+core::Result<std::string> EditorSession::ImplState::SaveLoadedScene() {
+    const std::string& Path = RuntimePtr->GetLoadedScenePath();
     if (Path.empty()) {
-        return core::Fail(core::ErrorCode::InvalidData, "Scene path is empty");
+        return "No scene file is open";
     }
-    const bool IsLoadedFile = Path == RuntimePtr->GetLoadedScenePath();
-    if (IsLoadedFile && RuntimePtr->GetVfs().Exists(Path) && RuntimePtr->GetSceneEdits().IsEmpty() &&
+    if (RuntimePtr->GetVfs().Exists(Path) && RuntimePtr->GetSceneEdits().IsEmpty() &&
         !std::ranges::contains(RuntimePtr->ListUnsavedParticleEffects(), Path)) {
+        return std::format("Scene '{}' unchanged", Path);
+    }
+    const core::Result<core::Json> Saved = InvokeAsPerson("scene_save");
+    if (!Saved) {
+        return core::Fail(Saved.error());
+    }
+    return std::format("Saved '{}'{}", Path, ListSavedPrefabs(*Saved));
+}
+
+core::Result<void> EditorSession::ImplState::SaveSceneAs(const std::string& Path) {
+    const std::string LeftPath = RuntimePtr->GetLoadedScenePath();
+    if (Path == LeftPath) {
+        SaveSceneAndModifiedTuning();
         return {};
     }
-    core::Result<core::Json> Saved =
-        InvokeAsPerson("scene_save", IsLoadedFile ? core::Json::MakeObject() : core::Json{{"path", Path}});
+    const core::Result<core::Json> Saved = InvokeAsPerson("scene_save", {{"path", Path}});
     if (!Saved) {
-        return core::Fail(std::move(Saved).error());
+        return core::Fail(Saved.error());
     }
-    for (const core::Json& Prefab : (*Saved)["prefabs"].Elements()) {
-        const core::Json* const Live = Prefab.Find("live_instances");
-        const u32 LiveCount = Live != nullptr ? Live->AsU32().value_or(0u) : 0u;
-        OutPrefabText += std::format(
-            " + prefab '{}' ({} live instance{})",
-            Prefab.StringOr("path"),
-            LiveCount,
-            LiveCount == 1u ? "" : "s"
-        );
+    // The new file has the changes now; the one left behind keeps what it had.
+    if (std::ranges::contains(RuntimePtr->ListUnsavedParticleEffects(), LeftPath)) {
+        RunAsPerson("particle_reset", {{"path", LeftPath}});
     }
-    OutSceneWritten = true;
+    const runtime::ViewerCameraInfo View = RuntimePtr->GetViewerCameraInfo();
+    const std::vector<core::Uuid> Selected = ListSelectedIds();
+    if (core::Result<void> Opened = LoadSceneAndResetSelection(Path); !Opened) {
+        return Opened;
+    }
+    if (View.Placed) {
+        RuntimePtr->PlaceViewerCamera(View.Position, View.Rotation);
+    }
+    SelectIds(Selected);
+    InitialSelectionDone = true;
+    SaveEffectsAndTuning(std::format("Saved '{}'{}", Path, ListSavedPrefabs(*Saved)));
     return {};
 }
 
 void EditorSession::ImplState::SaveSceneAndModifiedTuning() {
-    if (RuntimePtr == nullptr) {
-        return;
+    if (const core::Result<std::string> Scene = SaveLoadedScene()) {
+        SaveEffectsAndTuning(*Scene);
+    } else {
+        StatusBanner = std::format("Save failed: {}", Scene.error().Message);
     }
-    bool SceneWritten = false;
-    std::string PrefabText;
-    if (const core::Result<void> Saved = SaveSceneOrEdits(SceneWritten, PrefabText); !Saved) {
-        StatusBanner = std::format("Save failed: {}", Saved.error().Message);
-        return;
-    }
+}
+
+void EditorSession::ImplState::SaveEffectsAndTuning(std::string_view SceneText) {
     std::string EffectText;
     for (const std::string& Path : RuntimePtr->ListUnsavedParticleEffects()) {
         if (const core::Result<core::Json> Saved = InvokeAsPerson("particle_save", {{"path", Path}}); !Saved) {
@@ -274,15 +312,11 @@ void EditorSession::ImplState::SaveSceneAndModifiedTuning() {
     }
 
     ++SavedOperationsCount;
-    const std::string SceneText = SceneWritten
-        ? std::format("Saved '{}'{}{}", ScenePathBuffer.data(), PrefabText, EffectText)
-        : std::format("Scene '{}' unchanged{}", ScenePathBuffer.data(), EffectText);
+    StatusBanner = std::format("{}{}", SceneText, EffectText);
     if (!TuningWarning.empty()) {
-        StatusBanner = std::format("{} (tuning warning: {})", SceneText, TuningWarning);
+        StatusBanner += std::format(" (tuning warning: {})", TuningWarning);
     } else if (SavedTuningCount > 0) {
-        StatusBanner = std::format("{} + {} tuning file(s)", SceneText, SavedTuningCount);
-    } else {
-        StatusBanner = SceneText;
+        StatusBanner += std::format(" + {} tuning file(s)", SavedTuningCount);
     }
 }
 

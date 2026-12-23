@@ -67,12 +67,18 @@ bool EditorSession::ImplState::IsPointerOnViewport() const {
         return true;
     }
     const std::optional<core::Vec2> Pointer = Shell.GetPointer();
-    if (MenuOpen || !Pointer.has_value() || !ViewportRect.has_value()) {
+    if (MenuOpen || Dialog != EditorDialog::None || !Pointer.has_value() || !ViewportRect.has_value()) {
         return false;
     }
-    const core::Vec2 Local = *Pointer - ViewportRect->MinPixels;
-    return Local.x >= 0.0f && Local.y >= 0.0f && Local.x < ViewportRect->SizePixels.x &&
-        Local.y < ViewportRect->SizePixels.y;
+    const auto IsIn = [&Pointer](const ui::UiNodeRect& Rect) {
+        const core::Vec2 Local = *Pointer - Rect.MinPixels;
+        return Local.x >= 0.0f && Local.y >= 0.0f && Local.x < Rect.SizePixels.x && Local.y < Rect.SizePixels.y;
+    };
+    const auto IsOnWindow = [&](std::string_view Window) {
+        const std::optional<ui::UiNodeRect> Rect = Shell.FindNode(Window);
+        return Rect.has_value() && IsIn(*Rect);
+    };
+    return IsIn(*ViewportRect) && !IsOnWindow("preferences_window") && !IsOnWindow("help_window");
 }
 
 void EditorSession::ImplState::UpdateViewportFocus(const platform::InputFrame& Input) {

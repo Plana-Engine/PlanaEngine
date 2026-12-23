@@ -240,7 +240,11 @@ void EditorSession::ImplState::RunCommand(ShortcutCommand Command) {
             RunVisualizationShortcut(*Commands, Command);
             return;
         case ShortcutCommand::SaveScene:
-            SaveSceneAndModifiedTuning();
+            if (RuntimePtr->GetLoadedScenePath().empty()) {
+                OpenDialog(EditorDialog::SavePath);
+            } else {
+                SaveSceneAndModifiedTuning();
+            }
             return;
         case ShortcutCommand::TogglePause:
             SetPaused(!RuntimePtr->IsSimulationPaused());

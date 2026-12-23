@@ -61,25 +61,20 @@ constexpr std::array<EngineTuning, 8> EngineTunings = {{
     {.Category = "Debug", .Name = world::DebugDrawParams::TuningName},
 }};
 
-// Adds the material paths Mesh draws with: a cooked mesh's slots, or every mesh's slots of a cooked model. False while
-// a mesh is still loading.
-bool AddMeshMaterials(asset::AssetManager& Assets, std::string_view Mesh, std::vector<std::string>& Out) {
+// Adds the material paths Mesh draws with: a cooked mesh's slots, or every mesh's slots of a cooked model. None while a
+// mesh is still loading.
+void AddMeshMaterials(asset::AssetManager& Assets, std::string_view Mesh, std::vector<std::string>& Out) {
     if (const asset::CookedModelEntry* Model = Assets.FindModelPrefab(Mesh); Model != nullptr) {
-        bool Loaded = true;
         for (const asset::CookedModelNodeDescription& Node : Model->Nodes) {
             if (!Node.MeshLogicalPath.empty()) {
-                Loaded = AddMeshMaterials(Assets, Node.MeshLogicalPath, Out) && Loaded;
+                AddMeshMaterials(Assets, Node.MeshLogicalPath, Out);
             }
         }
-        return Loaded;
+        return;
     }
     const asset::MeshLease Lease = Assets.LoadMeshAsync(Mesh);
-    if (!Lease.IsValid()) {
-        return true;
-    }
-    const asset::AssetLoadState State = Assets.GetState(Lease.Get());
-    if (State != asset::AssetLoadState::Ready) {
-        return State == asset::AssetLoadState::Failed;
+    if (!Lease.IsValid() || Assets.GetState(Lease.Get()) != asset::AssetLoadState::Ready) {
+        return;
     }
     if (const asset::MeshAssetPtr Data = Assets.GetMesh(Lease.Get()); Data != nullptr) {
         for (const std::string& Path : Data->MaterialSlotPaths) {
@@ -88,7 +83,6 @@ bool AddMeshMaterials(asset::AssetManager& Assets, std::string_view Mesh, std::v
             }
         }
     }
-    return true;
 }
 
 constexpr std::string_view UnsavedMark = " *";
@@ -110,20 +104,16 @@ bool IsEditedByPeople(const world::IComponentPool& Pool) {
     return !Pool.HasWriteOwner() && (Fields.empty() || std::ranges::any_of(Fields, IsShownField));
 }
 
-// The cooked materials the entity and the entities under it draw with, in the order found. False while a mesh is still
-// loading, so the list is asked again.
-bool ListEntityMaterials(
-    runtime::Runtime& Engine,
+// The cooked materials the entity and the entities under it draw with, in the order found.
+std::vector<std::string> ListEntityMaterials(
+    asset::AssetManager& Assets,
     const world::World& WorldRef,
-    world::EntityId Selected,
-    std::vector<std::string>& Out
+    world::EntityId Selected
 ) {
-    Out.clear();
+    std::vector<std::string> Out;
     if (!WorldRef.IsAlive(Selected)) {
-        return true;
+        return Out;
     }
-    asset::AssetManager& Assets = Engine.GetAssetManager();
-    bool Loaded = true;
     WorldRef.Each<world::MeshComponent>([&](world::EntityId Entity, const world::MeshComponent& Mesh) {
         if (!IsUnder(WorldRef, Entity, Selected)) {
             return;
@@ -137,10 +127,10 @@ bool ListEntityMaterials(
             return;
         }
         if (Mesh.MeshAssetPath.IsSet()) {
-            Loaded = AddMeshMaterials(Assets, Mesh.MeshAssetPath.GetPath(), Out) && Loaded;
+            AddMeshMaterials(Assets, Mesh.MeshAssetPath.GetPath(), Out);
         }
     });
-    return Loaded;
+    return Out;
 }
 
 // The light the scene's sun comes from: the first visible DirectionalLight, or the first one while all are hidden.
@@ -836,17 +826,14 @@ void EditorSession::ImplState::RunFieldButton(const FieldRowSource& Row) {
 }
 
 void EditorSession::ImplState::AddMaterialRows() {
-    if (MaterialsShownFor != Selection.GetActive() || MaterialsPending) {
-        MaterialsShownFor = Selection.GetActive();
-        MaterialsPending =
-            !ListEntityMaterials(*RuntimePtr, RuntimePtr->GetWorld(), Selection.GetActive(), SelectedMaterials);
-    }
+    asset::AssetManager& Assets = RuntimePtr->GetAssetManager();
+    const std::vector<std::string> SelectedMaterials =
+        ListEntityMaterials(Assets, RuntimePtr->GetWorld(), Selection.GetActive());
     constexpr std::string_view Header = "Materials";
     if (SelectedMaterials.empty() ||
         !InspectorRows.AddHeader(Header, std::format("Materials ({})", SelectedMaterials.size()), Sections)) {
         return;
     }
-    asset::AssetManager& Assets = RuntimePtr->GetAssetManager();
     const std::shared_ptr<const render::MaterialOverrideMap> Overrides = RuntimePtr->GetMaterialOverrides();
     for (const std::string& Path : SelectedMaterials) {
         const asset::MaterialLease Lease = Assets.LoadMaterialAsync(Path);

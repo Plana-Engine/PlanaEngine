@@ -51,7 +51,6 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListFileRows() {
                             return;
                         }
                         PauseIfEditorStart();
-                        SetScenePathText("engine://scenes/untitled.scene.json");
                         StatusBanner = "Created new empty scene";
                         Selection.Clear();
                         InitialSelectionDone = false;
@@ -79,7 +78,7 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListFileRows() {
 
 std::vector<ShellMenuRow> EditorSession::ImplState::ListLoadSceneRows() {
     std::vector<ShellMenuRow> Rows;
-    const std::string_view CurrentPath(ScenePathBuffer.data());
+    const std::string& CurrentPath = RuntimePtr->GetLoadedScenePath();
     bool LocalStarted = false;
     for (const std::string& ScenePath : LoadableScenes) {
         const bool Local = IsLocalScenePath(ScenePath);
