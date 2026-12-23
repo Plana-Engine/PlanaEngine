@@ -188,6 +188,11 @@ struct ReflectionRay {
     float Roughness;
 };
 
+// Rougher surfaces hand over to the reflection probes.
+float TracedShare(float Roughness) {
+    return 1.0 - smoothstep(Push.MaxRoughness * 0.75, Push.MaxRoughness, Roughness);
+}
+
 ReflectionRay MakeReflectionRay(GpuSceneGlobals Globals, uint2 Pixel) {
     ReflectionRay Ray;
     Ray.Valid = false;
@@ -226,7 +231,7 @@ ReflectionRay MakeReflectionRay(GpuSceneGlobals Globals, uint2 Pixel) {
     Ray.Noise = frac(Noise.x + Noise.y);
     Ray.MirrorDirection = reflect(-V, N);
     Ray.Roughness = Roughness;
-    Ray.RoughnessFade = 1.0 - smoothstep(Push.MaxRoughness * 0.75, Push.MaxRoughness, Roughness);
+    Ray.RoughnessFade = TracedShare(Roughness);
     return Ray;
 }
 
@@ -372,7 +377,7 @@ AccumulatedReflection ResolveMain(FullscreenOutput Input) {
     const float4 CenterNormalRoughness = SampleNormalRoughness(CenterUv);
     // A mirror has no noise, so it takes neither neighbours nor history.
     const float Spread = saturate(CenterNormalRoughness.a * 4.0);
-    const float HistoryShare = saturate(CenterNormalRoughness.a * 10.0);
+    float HistoryShare = saturate(CenterNormalRoughness.a * 10.0);
     const GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBindless)][0];
     const float3 P = ViewPositionFromUv(CenterUv, CenterZ);
     const float3 ViewNormal = ViewFromWorldDirection(Globals, CenterNormalRoughness.xyz);
@@ -420,12 +425,15 @@ AccumulatedReflection ResolveMain(FullscreenOutput Input) {
     const float3 Mean = Sum / WeightSum;
     const float3 Range = sqrt(max(SquareSum / WeightSum - Mean * Mean, float3(0.0, 0.0, 0.0))) * RecentClampSigma;
     float4 History = LoadReflection(Push.HistoryBindless, HistoryUv);
+    // The place the reflection was seen at before can belong to a neighbour too rough to trace, which holds no light.
+    HistoryShare *= saturate(History.a / max(Current.a, 1e-4));
     History.rgb = clamp(History.rgb, Mean - Range, Mean + Range);
     // The history takes in the neighbours again each frame, so a rare bright ray spreads out over many pixels instead
     // of staying a dot. Close to what it reflects a surface shows it sharp, so there the neighbours stay out.
     const float BlurShare = Spread * saturate(WantedRadius / RecentRadiusMinPixels);
     History.rgb = lerp(History.rgb, Mean, BlurShare);
     Out.Color = lerp(Current, History, AccumulatedShare * HistoryShare);
+    Out.Color.a = min(Out.Color.a, TracedShare(CenterNormalRoughness.a));
     Out.RecentAndDepth.rgb =
         lerp(Current.rgb, lerp(PreviousRecent.rgb, Mean, BlurShare), RecentShare * HistoryShare);
     return Out;

@@ -21,6 +21,7 @@
 #include "plana/render_extract/RenderLookTuning.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/world/Components.h"
 #include "plana/world/World.h"
 
 #if defined(PLANA_HAS_COOKER)
@@ -177,10 +178,16 @@ struct MirrorFloorOptions {
     f32 WallWidthM = 40.0f;
     f32 WallGlow = 0.5f;
     std::string_view Quality = "Medium";
+    // The floor left of this X is too rough to trace.
+    f32 RoughLeftOfM = -20.0f;
+    // How far the camera walks to the right in each of the frames before the picture.
+    f32 CameraStepM = 0.0f;
 };
 
 struct MirrorFloorResult {
     render::ImageRgba8 Image;
+    // The same view after the camera has stood still.
+    render::ImageRgba8 HeldImage;
     bool ScreenReflectionsRendered = false;
     bool SupportsRayQuery = false;
     u64 ValidationErrorCount = 0;
@@ -206,6 +213,10 @@ struct MirrorFloorResult {
         )
     );
     WriteText(
+        "materials/rough.material.json",
+        R"({"schema_version": 1, "base_color": [0.0, 0.0, 0.0, 1.0], "roughness": 1.0})"
+    );
+    WriteText(
         "materials/glow.material.json",
         std::format(
             R"({{"schema_version": 1, "base_color": [0.0, 0.0, 0.0, 1.0], "roughness": 1.0, "emissive": [{}, 0.0, 0.0]}})",
@@ -227,7 +238,12 @@ struct MirrorFloorResult {
             {{"name": "Floor", "components": {{
                 "Mesh": {{"mesh_asset_path": "engine://primitives/box"}},
                 "MaterialOverride": {{"material_asset_path": "game://materials/mirror"}},
-                "Transform": {{"position": [0.0, -0.05, 0.0], "scale": [40.0, 0.1, 40.0]}}
+                "Transform": {{"position": [{}, -0.05, 0.0], "scale": [40.0, 0.1, 40.0]}}
+            }}}},
+            {{"name": "RoughFloor", "components": {{
+                "Mesh": {{"mesh_asset_path": "engine://primitives/box"}},
+                "MaterialOverride": {{"material_asset_path": "game://materials/rough"}},
+                "Transform": {{"position": [{}, -0.05, 0.0], "scale": [40.0, 0.1, 40.0]}}
             }}}},
             {{"name": "Wall", "components": {{
                 "Mesh": {{"mesh_asset_path": "engine://primitives/box"}},
@@ -237,12 +253,14 @@ struct MirrorFloorResult {
         ]
     }})",
             Options.CameraPitchDegrees,
+            Options.RoughLeftOfM + 20.0f,
+            Options.RoughLeftOfM - 20.0f,
             Options.WallHeightM * 0.5f,
             Options.WallWidthM,
             Options.WallHeightM
         )
     );
-    for (const std::string_view Name : {"mirror", "glow"}) {
+    for (const std::string_view Name : {"mirror", "rough", "glow"}) {
         REQUIRE(
             cooker::CookMaterialFile(
                 platform::PathToUtf8(GameContentRoot / "materials" / (std::string(Name) + ".material.json")),
@@ -263,9 +281,20 @@ struct MirrorFloorResult {
         "render",
         core::Json{{"auto_exposure_enabled", false}, {"screen_reflection_quality", Options.Quality}}
     ));
-    REQUIRE(Engine.StepFrames(20) == 20ULL);
+    constexpr u32 FrameCount = 20u;
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Camera = World.FindEntityByName("Camera");
+    for (u32 Frame = 0; Frame < FrameCount; ++Frame) {
+        const u32 FramesLeft = FrameCount - 1u - Frame;
+        auto View = World.Get<world::TransformComponent>(Camera);
+        View.Position.X = -static_cast<f64>(Options.CameraStepM) * static_cast<f64>(FramesLeft);
+        World.Set(Camera, View);
+        REQUIRE(Engine.StepFrames(1) == 1ULL);
+    }
     MirrorFloorResult Result{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Result.Image, true));
+    REQUIRE(Engine.StepFrames(FrameCount) == FrameCount);
+    REQUIRE(Engine.RenderAndCaptureOffscreen(Result.HeldImage, true));
     Result.ScreenReflectionsRendered = Engine.TryGetRenderer()->GetLastFrameStats().ScreenReflectionsRendered;
     Result.SupportsRayQuery = Engine.TryGetRenderer()->GetDevice().GetProperties().SupportsRayQuery;
     Result.ValidationErrorCount = Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount;
@@ -292,6 +321,20 @@ struct RedRange {
         }
     }
     return Range;
+}
+
+// The lit floor pixel of the first picture that lost most light in the second, two pixels away from any dark one.
+[[nodiscard]] double DarkestShareOf(const render::ImageRgba8& Held, const render::ImageRgba8& Walking) {
+    constexpr i32 LitRed = 100;
+    double Darkest = 1.0;
+    for (u32 Y = Held.Height * 5u / 8u; Y < Held.Height * 7u / 8u; ++Y) {
+        for (u32 X = Held.Width / 4u; X < Held.Width * 3u / 4u; ++X) {
+            if (RedAt(Held, X - 2u, Y) > LitRed && RedAt(Held, X, Y) > LitRed) {
+                Darkest = std::min(Darkest, static_cast<double>(RedAt(Walking, X, Y)) / RedAt(Held, X, Y));
+            }
+        }
+    }
+    return Darkest;
 }
 
 // How much a floor pixel differs from the mean of its neighbours, as a share of the light on the floor.
@@ -352,6 +395,27 @@ TEST_CASE("A rough floor spreads a small bright light smoothly", "[render][refle
     INFO("grain " << Grain << ", brightest floor red " << FloorRed(Result->Image).Brightest);
     CHECK(FloorRed(Result->Image).Brightest > 20);
     CHECK(Grain < 0.05);
+}
+
+TEST_CASE("A reflection next to a rough floor keeps its light while the camera walks", "[render][reflections][cooker]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    constexpr f32 RoughLeftOfM = -0.3f;
+    const std::optional<MirrorFloorResult> Result = RenderMirrorFloor(
+        {.FloorRoughness = 0.2f, .Quality = "High", .RoughLeftOfM = RoughLeftOfM, .CameraStepM = 0.05f}
+    );
+    if (!Result) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping walking reflection test");
+    }
+    test::SaveTestImage("screen_reflections_walking", Result->Image);
+    test::SaveTestImage("screen_reflections_walking_held", Result->HeldImage);
+    CHECK(Result->ScreenReflectionsRendered);
+    CHECK(Result->ValidationErrorCount == 0u);
+
+    const double KeptLight = DarkestShareOf(Result->HeldImage, Result->Image);
+    INFO("the darkest place keeps " << KeptLight << " of its light");
+    CHECK(FloorRed(Result->HeldImage).Brightest > 100);
+    CHECK(KeptLight > 0.85);
 }
 
 TEST_CASE("A floor reflects a wall outside the picture when the GPU traces rays", "[render][reflections][cooker]") {
