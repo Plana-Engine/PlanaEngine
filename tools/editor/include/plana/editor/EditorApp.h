@@ -29,6 +29,8 @@ struct EditorConfig {
     bool ConnectAiChatAtStart = false;
     bool StartPaused = false;
     std::string AiChatStateDirectory;
+    // Keep the edits not saved yet in a file beside the AI chat's state, for the next start after a crash.
+    bool KeepUnsavedEdits = false;
     // Where this person's Editor Preferences are kept, outside any project; empty = they last for this session only.
     std::string PreferencesFile;
     // The agent server's port, which a rebuild-and-restart keeps; 0 = none.
