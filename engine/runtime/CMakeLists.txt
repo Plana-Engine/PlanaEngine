@@ -9,6 +9,7 @@ add_library(plana_runtime STATIC
     src/JobPools.cpp
     src/InputTickLog.cpp
     src/InterpolationSystems.cpp
+    src/PlayRecording.cpp
     src/PlayerJoin.cpp
     src/PreviewStage.cpp
     src/Runtime.cpp
@@ -23,6 +24,8 @@ add_library(plana_runtime STATIC
     src/RuntimeScene.cpp
     src/RuntimeSystems.cpp
     src/RuntimeSequence.cpp
+    src/SequenceFormat.cpp
+    src/SoundFile.cpp
     src/RuntimeStartup.cpp
     src/RuntimeTuning.cpp
     src/RuntimeUi.cpp

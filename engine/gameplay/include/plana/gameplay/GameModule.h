@@ -182,7 +182,7 @@ public:
             FailNoRun(Placement.Name);
             return;
         }
-        Keep(AddErased(
+        AddErased(
             ToPlayerJoined(std::move(Placement)),
             RunCondition{.When = RunWhen::OnPlayerJoined},
             GameWorldType::ReadAccess().With(world::SystemAccess::Of<JoinedPlayers>()),
@@ -194,7 +194,7 @@ public:
                     Run(View, Player);
                 });
             }
-        ));
+        );
     }
 
     [[nodiscard]] const core::Result<void>& Status() const noexcept {
@@ -232,7 +232,7 @@ private:
             FailNoRun(Placement.Name);
             return;
         }
-        Keep(AddErased(
+        AddErased(
             std::move(Placement),
             std::move(Condition),
             GameWorldType::ReadAccess(),
@@ -242,14 +242,13 @@ private:
                 GameWorldType View(Target);
                 Run(View);
             }
-        ));
+        );
     }
 
     [[nodiscard]] static world::SystemPlacement ToStateTransition(EventSystemPlacement Placement, RunWhen When);
     [[nodiscard]] static world::SystemPlacement ToPlayerJoined(EventSystemPlacement Placement);
     static void ForEachJoinedPlayer(world::World& Target, const std::function<void(PlayerComponent&)>& Function);
     void FailNoRun(const std::string& SystemName);
-    void Keep(core::Result<void> Added);
 
     [[nodiscard]] core::Result<void> CheckPlacement(
         const world::SystemPlacement& Placement,
@@ -257,7 +256,8 @@ private:
     ) const;
 
     using ErasedRun = std::function<void(world::World&)>;
-    [[nodiscard]] core::Result<void> AddErased(
+    // Keeps the first failure in Outcome; nothing is added after it.
+    void AddErased(
         world::SystemPlacement Placement,
         RunCondition Condition,
         const world::SystemAccess& ReadNames,

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <ranges>
 #include <span>
 
@@ -51,6 +52,16 @@ constexpr f32 IkConvergedM = 1e-5f;
         }
     }
     return Free;
+}
+
+// The first step may bend a straight limb the wrong way; the mirrored angle is taken when it is nearer to the limits.
+[[nodiscard]] f32 BendTowardLimits(f32 Angle, f32 Low, f32 High) noexcept {
+    const auto InLimits = [Low, High](f32 Candidate) {
+        return Candidate >= Low && Candidate <= High;
+    };
+    const f32 Mid = 0.5f * (Low + High);
+    const bool MirrorIsNearer = InLimits(-Angle) || std::abs(Mid + Angle) < std::abs(Mid - Angle);
+    return !InLimits(Angle) && MirrorIsNearer ? -Angle : Angle;
 }
 
 class PoseEvaluator {
@@ -166,18 +177,11 @@ void ApplyAppend(
                 Axis[AxisIndex] = 1.0f;
                 const f32 Forward = glm::dot(glm::angleAxis(Angle, Axis) * Effector, Target);
                 const f32 Backward = glm::dot(glm::angleAxis(-Angle, Axis) * Effector, Target);
-                f32 NewAngle = Scratch.PlaneAngle[Link.Joint] + ((Forward > Backward) ? Angle : -Angle);
                 const f32 Low = Link.LimitMin[AxisIndex];
                 const f32 High = Link.LimitMax[AxisIndex];
-                if (Iteration == 0u && (NewAngle < Low || NewAngle > High)) {
-                    if (-NewAngle >= Low && -NewAngle <= High) {
-                        NewAngle = -NewAngle;
-                    } else {
-                        const f32 Mid = 0.5f * (Low + High);
-                        if (std::abs(Mid - NewAngle) > std::abs(Mid + NewAngle)) {
-                            NewAngle = -NewAngle;
-                        }
-                    }
+                f32 NewAngle = Scratch.PlaneAngle[Link.Joint] + ((Forward > Backward) ? Angle : -Angle);
+                if (Iteration == 0u) {
+                    NewAngle = BendTowardLimits(NewAngle, Low, High);
                 }
                 NewAngle = std::clamp(NewAngle, Low, High);
                 Scratch.PlaneAngle[Link.Joint] = NewAngle;
@@ -278,14 +282,14 @@ void SampleMmdIkEnabled(
 ) {
     OutEnabled.assign(Rig.IkChains.size(), 1u);
     for (const asset::AnimationChannelBinaryDescription& Channel : Clip.Channels) {
-        if (Channel.TargetProperty != asset::AnimationTargetProperty::IkEnabled || Channel.SampleCount == 0u ||
-            Channel.ValueArity != 1u ||
-            static_cast<u64>(Channel.FirstTimeIndex) + Channel.SampleCount > Clip.KeyframeTimes.size() ||
-            static_cast<u64>(Channel.FirstValueIndex) + Channel.SampleCount > Clip.KeyframeValues.size()) {
+        if (Channel.TargetProperty != asset::AnimationTargetProperty::IkEnabled || Channel.ValueArity != 1u) {
             continue;
         }
-        const std::span<const f32> Times(Clip.KeyframeTimes.data() + Channel.FirstTimeIndex, Channel.SampleCount);
-        const u32 Key = FindClipKeySegment(Times, Time, asset::AnimationInterpolation::Step).Frame0;
+        const std::optional<std::span<const f32>> Times = FindChannelTimes(Clip, Channel, 1u);
+        if (!Times) {
+            continue;
+        }
+        const u32 Key = FindClipKeySegment(*Times, Time, asset::AnimationInterpolation::Step).Frame0;
         const bool On = Clip.KeyframeValues[Channel.FirstValueIndex + Key] >= 0.5f;
         for (usize Index = 0; Index < Rig.IkChains.size(); ++Index) {
             if (Rig.IkChains[Index].IkJoint == Channel.TargetJointIndex) {

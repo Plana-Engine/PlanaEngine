@@ -105,12 +105,9 @@ void GameSystemRegistrar::ForEachJoinedPlayer(
 }
 
 void GameSystemRegistrar::FailNoRun(const std::string& SystemName) {
-    Keep(core::Fail(core::ErrorCode::InvalidData, std::format("game system '{}' has no Run function", SystemName)));
-}
-
-void GameSystemRegistrar::Keep(core::Result<void> Added) {
-    if (Outcome && !Added) {
-        Outcome = std::move(Added);
+    if (Outcome) {
+        Outcome =
+            core::Fail(core::ErrorCode::InvalidData, std::format("game system '{}' has no Run function", SystemName));
     }
 }
 
@@ -159,7 +156,7 @@ core::Result<void> GameSystemRegistrar::CheckPlacement(
     return {};
 }
 
-core::Result<void> GameSystemRegistrar::AddErased(
+void GameSystemRegistrar::AddErased(
     world::SystemPlacement Placement,
     RunCondition Condition,
     const world::SystemAccess& ReadNames,
@@ -168,10 +165,11 @@ core::Result<void> GameSystemRegistrar::AddErased(
     ErasedRun Run
 ) {
     if (!Outcome) {
-        return {};
+        return;
     }
-    if (core::Result<void> Checked = CheckPlacement(Placement, Condition); !Checked) {
-        return Checked;
+    Outcome = CheckPlacement(Placement, Condition);
+    if (!Outcome) {
+        return;
     }
     const bool InGameState = Condition.InGameState();
     world::SystemDescription EngineDescription{};
@@ -198,7 +196,7 @@ core::Result<void> GameSystemRegistrar::AddErased(
         }
         Body(*RunContext.TargetWorld);
     };
-    return Systems->AddSystem(std::move(EngineDescription));
+    Outcome = Systems->AddSystem(std::move(EngineDescription));
 }
 
 bool GameSystemRegistrar::RunCondition::Holds(const GameStateResource& Current) const noexcept {
@@ -213,7 +211,7 @@ bool GameSystemRegistrar::RunCondition::Holds(const GameStateResource& Current) 
         case RunWhen::OnPlayerJoined:
             return true;
     }
-    return true;
+    std::unreachable();
 }
 
 }  // namespace plana::gameplay

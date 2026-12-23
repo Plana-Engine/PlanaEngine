@@ -128,7 +128,7 @@ TEST_CASE(
     platform::VirtualFileSystem Vfs;
     platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = platform::PathToUtf8(ContentRoot);
-    REQUIRE(Vfs.Initialize(VfsConfig));
+    Vfs.Initialize(VfsConfig);
     core::JobSystem Jobs;
     Jobs.Initialize(2);
     asset::AssetManager Assets;

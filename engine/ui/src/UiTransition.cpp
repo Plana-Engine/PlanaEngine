@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <utility>
 
 #include "UiSystems.h"
 #include "UiWriteKey.h"
@@ -19,7 +20,7 @@ f32 Ease(UiEasing Easing, f32 T) {
         case UiEasing::EaseInOut:
             return T < 0.5f ? 2.0f * T * T : 1.0f - (2.0f * (1.0f - T) * (1.0f - T));
     }
-    return T;
+    std::unreachable();
 }
 
 namespace {

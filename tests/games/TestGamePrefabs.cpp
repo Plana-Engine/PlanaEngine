@@ -43,7 +43,7 @@ std::vector<std::string> CheckGamePrefabs(plana::gameplay::IGameModule& Module, 
     plana::platform::VfsConfig Config{};
     Config.CustomContentRoot = EngineContent.string();
     Config.GameContentRoot = GameContent.string();
-    REQUIRE(Vfs.Initialize(Config));
+    Vfs.Initialize(Config);
 
     plana::world::World Components;
     plana::runtime::Runtime::RegisterEngineComponents(Components);

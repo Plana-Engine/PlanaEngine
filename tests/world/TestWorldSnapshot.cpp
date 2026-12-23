@@ -124,14 +124,14 @@ TEST_CASE("A World snapshot tells a tuning's readers only when the restore chang
     REQUIRE(World.PatchTuning(world::DebugDrawParams::TuningName, core::Json{{"cameras", true}}));
     core::Result<world::World::Snapshot> Saved = World.CaptureSnapshot();
     REQUIRE(Saved.has_value());
-    const u64 Kept = World.GetResourceRevision<world::DebugDrawParams>();
+    const u64 Kept = World.GetTuningRevision<world::DebugDrawParams>();
 
     REQUIRE(World.RestoreSnapshot(*Saved));
-    CHECK(World.GetResourceRevision<world::DebugDrawParams>() == Kept);
+    CHECK(World.GetTuningRevision<world::DebugDrawParams>() == Kept);
 
     REQUIRE(World.PatchTuning(world::DebugDrawParams::TuningName, core::Json{{"cameras", false}}));
-    const u64 Edited = World.GetResourceRevision<world::DebugDrawParams>();
+    const u64 Edited = World.GetTuningRevision<world::DebugDrawParams>();
     REQUIRE(World.RestoreSnapshot(*Saved));
     CHECK(World.GetTuning<world::DebugDrawParams>().Cameras);
-    CHECK(World.GetResourceRevision<world::DebugDrawParams>() > Edited);
+    CHECK(World.GetTuningRevision<world::DebugDrawParams>() > Edited);
 }

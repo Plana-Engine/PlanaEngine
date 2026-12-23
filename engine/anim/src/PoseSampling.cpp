@@ -150,19 +150,15 @@ void SampleAnimationClip(
     const f32 EvaluationTime = ResolveClipTime(Clip, TimeSec, Looping);
 
     for (const asset::AnimationChannelBinaryDescription& Ch : Clip.Channels) {
-        if (!asset::IsJointPoseProperty(Ch.TargetProperty) || Ch.SampleCount == 0 ||
-            Ch.TargetJointIndex >= OutLocalPoses.size()) {
+        if (!asset::IsJointPoseProperty(Ch.TargetProperty) || Ch.TargetJointIndex >= OutLocalPoses.size()) {
             continue;
         }
         const u32 Stride = (Ch.TargetProperty == asset::AnimationTargetProperty::Rotation) ? 4u : 3u;
-        if (static_cast<u64>(Ch.FirstTimeIndex) + Ch.SampleCount > Clip.KeyframeTimes.size() ||
-            static_cast<u64>(Ch.FirstValueIndex) + static_cast<u64>(Ch.SampleCount) * Stride >
-                Clip.KeyframeValues.size()) {
+        const std::optional<std::span<const f32>> ChannelTimes = FindChannelTimes(Clip, Ch, Stride);
+        if (!ChannelTimes) {
             continue;
         }
-
-        const std::span<const f32> Times(Clip.KeyframeTimes.data() + Ch.FirstTimeIndex, Ch.SampleCount);
-
+        const std::span<const f32> Times = *ChannelTimes;
         const auto [Frame0, Frame1, Alpha] = FindClipKeySegment(Times, EvaluationTime, Ch.Interpolation);
 
         JointLocalTransform& TargetJoint = OutLocalPoses[Ch.TargetJointIndex];
@@ -320,12 +316,7 @@ core::Vec3 ModelDeltaToJointLocalDelta(
     core::Quat ParentRotation{1.0f, 0.0f, 0.0f, 0.0f};
     core::Vec3 ParentScale{1.0f, 1.0f, 1.0f};
     EvaluateJointParentChain(Skeleton, TargetIndex, Pose, ParentRotation, ParentScale);
-    const core::Vec3 InverseScale{
-        (std::abs(ParentScale.x) > 1e-5f) ? (1.0f / ParentScale.x) : 1.0f,
-        (std::abs(ParentScale.y) > 1e-5f) ? (1.0f / ParentScale.y) : 1.0f,
-        (std::abs(ParentScale.z) > 1e-5f) ? (1.0f / ParentScale.z) : 1.0f,
-    };
-    return (glm::inverse(ParentRotation) * ModelDelta) * InverseScale;
+    return (glm::inverse(ParentRotation) * ModelDelta) * SafeInverseScale(ParentScale);
 }
 
 core::Vec3 ExtractHipsBindModelPosition(const asset::SkeletonAssetData& Skeleton, usize TargetIndex) noexcept {

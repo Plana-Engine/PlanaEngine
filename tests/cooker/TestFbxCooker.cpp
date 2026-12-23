@@ -48,7 +48,7 @@ TEST_CASE("An FBX character cooks into meters, Y up, in its bind pose, with its 
     core::JobSystem Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
-    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = Temporary.Path.string()}));
+    Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = Temporary.Path.string()});
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
 

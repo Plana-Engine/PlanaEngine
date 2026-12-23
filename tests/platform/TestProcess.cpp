@@ -25,14 +25,14 @@ std::string MissingProgramPath() {
 }  // namespace
 
 TEST_CASE("Launching a process names why it could not start", "[platform][process]") {
-    const core::Result<void> Empty = platform::LaunchDetachedProcess(platform::ProcessLaunchRequest{});
+    const core::Result<void> Empty = platform::LaunchProcess(platform::ProcessLaunchRequest{});
     REQUIRE_FALSE(Empty);
     CHECK(Empty.error().Code == core::ErrorCode::InvalidData);
     CHECK(Empty.error().Message == "executable path is empty");
 
     const std::string Missing = MissingProgramPath();
     const core::Result<void> NotThere =
-        platform::LaunchDetachedProcess(platform::ProcessLaunchRequest{.ExecutablePath = Missing});
+        platform::LaunchProcess(platform::ProcessLaunchRequest{.ExecutablePath = Missing});
     REQUIRE_FALSE(NotThere);
     CHECK(NotThere.error().Code == core::ErrorCode::IoFailed);
     CHECK(NotThere.error().Message.find(Missing) != std::string::npos);
@@ -95,7 +95,7 @@ TEST_CASE("A detached process gets this process's standard handles and no other"
 
     const std::filesystem::path Command = R"(C:\Windows\System32\cmd.exe)";
     REQUIRE(std::filesystem::exists(Command));
-    const core::Result<void> Launched = platform::LaunchDetachedProcess(
+    const core::Result<void> Launched = platform::LaunchProcess(
         platform::ProcessLaunchRequest{
             .ExecutablePath = Command.string(),
             .Arguments = {"/c", "ping -n 5 127.0.0.1 >nul"}

@@ -73,7 +73,7 @@ void AddMeshMaterials(asset::AssetManager& Assets, std::string_view Mesh, std::v
         return;
     }
     const asset::MeshLease Lease = Assets.LoadMeshAsync(Mesh);
-    if (!Lease.IsValid() || Assets.GetMeshState(Lease.Get()) != asset::AssetLoadState::Ready) {
+    if (!Lease.IsValid() || Assets.GetState(Lease.Get()) != asset::AssetLoadState::Ready) {
         return;
     }
     if (const asset::MeshAssetPtr Data = Assets.GetMesh(Lease.Get()); Data != nullptr) {
@@ -411,11 +411,11 @@ void EditorSession::ImplState::UpdateInspectorRows() {
     if (SelectedEntity == RuntimePtr->FindOpenPrefabRoot()) {
         State.InspectorNote = "Prefab root  ·  its place comes from each instance";
     }
-    if (world::PrefabInstanceInfo Instance; world::FindPrefabInstanceOf(WorldRef, SelectedEntity, Instance)) {
+    if (const auto Instance = world::FindPrefabInstanceOf(WorldRef, SelectedEntity)) {
         State.InspectorCanOpenPrefab = true;
-        const std::string_view Prefab = FileName(Instance.Prefab.GetPath());
-        State.InspectorNote = Instance.LiveInstanceCount > 1u
-            ? std::format("{}  ·  edits change all {} instances", Prefab, Instance.LiveInstanceCount)
+        const std::string_view Prefab = FileName(Instance->Prefab.GetPath());
+        State.InspectorNote = Instance->LiveInstanceCount > 1u
+            ? std::format("{}  ·  edits change all {} instances", Prefab, Instance->LiveInstanceCount)
             : std::string(Prefab);
     }
     for (const world::IComponentPool* Pool : ListDetailsPools(WorldRef, SelectedEntity)) {

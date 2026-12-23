@@ -107,15 +107,11 @@ struct MaterialSource {
     if (!Vfs.Exists(File)) {
         return core::Json::MakeObject();
     }
-    core::Result<std::string> Text = Vfs.ReadText(File);
-    if (!Text) {
-        return core::Fail(std::move(Text).error());
-    }
-    std::optional<core::Json> Parsed = core::Json::Parse(*Text);
-    if (!Parsed.has_value() || !Parsed->IsObject()) {
+    core::Result<core::Json> Parsed = Vfs.ReadJson(File);
+    if (Parsed && !Parsed->IsObject()) {
         return core::Fail(core::ErrorCode::InvalidData, std::format("'{}' is not a JSON object", File));
     }
-    return *std::move(Parsed);
+    return Parsed;
 }
 
 [[nodiscard]] core::Result<core::Json> PlaceMaterialRule(

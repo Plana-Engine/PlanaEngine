@@ -74,15 +74,14 @@ asset::ExpressionPresetId MatchCommonMorphNameToPreset(std::string_view MorphNam
 namespace {
 
 core::Result<core::Json> ParseGltfJsonObject(std::string_view Text) {
-    std::string ParseError;
-    std::optional<core::Json> Parsed = core::Json::Parse(Text, &ParseError);
+    core::Result<core::Json> Parsed = core::Json::Parse(Text);
     if (!Parsed) {
-        return core::Fail(core::ErrorCode::InvalidData, "the glTF JSON does not parse: " + ParseError);
+        return core::Fail(std::move(Parsed).error().WithContext("the glTF JSON does not parse"));
     }
     if (!Parsed->IsObject()) {
         return core::Fail(core::ErrorCode::InvalidData, "the glTF JSON is not an object");
     }
-    return std::move(*Parsed);
+    return Parsed;
 }
 
 }  // namespace

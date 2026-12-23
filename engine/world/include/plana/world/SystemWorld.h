@@ -197,8 +197,8 @@ public:
 
     template <RuntimeComponent RuntimeType>
         requires(CanWrite<RuntimeType> && CanRead<typename RuntimeType::RuntimeOf>)
-    [[nodiscard]] ComponentAccess<RuntimeType>* RuntimeOf(EntityId Entity) const {
-        return Target->template RuntimeOfMutable<RuntimeType>(Entity);
+    [[nodiscard]] ComponentAccess<RuntimeType>* TryGetOrAddRuntime(EntityId Entity) const {
+        return Target->template TryGetOrAddRuntimeComponent<RuntimeType>(Entity);
     }
 
     template <typename ResourceType>
@@ -226,8 +226,8 @@ public:
     }
     template <TuningResource TuningType>
         requires CanRead<TuningType>
-    [[nodiscard]] u64 GetResourceRevision() const noexcept {
-        return Target->template GetResourceRevision<TuningType>();
+    [[nodiscard]] u64 GetTuningRevision() const noexcept {
+        return Target->template GetTuningRevision<TuningType>();
     }
 
     [[nodiscard]] core::RandomStream MakeTickRandom(const core::Uuid& Entity, u64 Salt = 0) const noexcept

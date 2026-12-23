@@ -200,7 +200,7 @@ TEST_CASE("Cooker reads the glTF IOR, specular and clearcoat material extensions
     plana::platform::VirtualFileSystem Vfs;
     plana::platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = Temporary.Path.string();
-    REQUIRE(Vfs.Initialize(VfsConfig));
+    Vfs.Initialize(VfsConfig);
     plana::core::JobSystem Jobs;
     Jobs.Initialize(2);
     plana::asset::AssetManager Assets;
@@ -251,7 +251,7 @@ TEST_CASE("Cooker keeps the brightness of an HDR panorama", "[cooker][asset][sky
     plana::platform::VirtualFileSystem Vfs;
     plana::platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = Temporary.Path.string();
-    REQUIRE(Vfs.Initialize(VfsConfig));
+    Vfs.Initialize(VfsConfig);
     plana::core::JobSystem Jobs;
     Jobs.Initialize(2);
     plana::asset::AssetManager Assets;
@@ -309,13 +309,13 @@ TEST_CASE("Cooker turns one image into a texture under its logical key", "[cooke
     plana::platform::VirtualFileSystem Vfs;
     plana::platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = Temporary.Path.string();
-    REQUIRE(Vfs.Initialize(VfsConfig));
+    Vfs.Initialize(VfsConfig);
     plana::core::JobSystem Jobs;
     Jobs.Initialize(2);
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
     const plana::asset::TextureLease Texture = Assets.LoadTextureSync("engine://particles/textures/sparkle_star");
-    REQUIRE(Assets.GetTextureState(Texture.Get()) == plana::asset::AssetLoadState::Ready);
+    REQUIRE(Assets.GetState(Texture.Get()) == plana::asset::AssetLoadState::Ready);
     const plana::asset::TextureAssetPtr Loaded = Assets.GetTexture(Texture.Get());
     REQUIRE(Loaded != nullptr);
     CHECK(Loaded->Header.Width == 64u);
@@ -357,7 +357,7 @@ TEST_CASE("A game's cooked images load from its own content/cooked next to the e
     plana::platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = EngineRoot.string();
     VfsConfig.GameContentRoot = GameRoot.string();
-    REQUIRE(Vfs.Initialize(VfsConfig));
+    Vfs.Initialize(VfsConfig);
     plana::core::JobSystem Jobs;
     Jobs.Initialize(2);
     plana::asset::AssetManager Assets;
@@ -397,13 +397,13 @@ TEST_CASE("Compressed cooks store color as BC7 and normal maps as BC5; HDR stays
     plana::platform::VirtualFileSystem Vfs;
     plana::platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = Temporary.Path.string();
-    REQUIRE(Vfs.Initialize(VfsConfig));
+    Vfs.Initialize(VfsConfig);
     plana::core::JobSystem Jobs;
     Jobs.Initialize(2);
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
     const plana::asset::TextureLease Texture = Assets.LoadTextureSync("engine://particles/textures/sparkle_star");
-    REQUIRE(Assets.GetTextureState(Texture.Get()) == plana::asset::AssetLoadState::Ready);
+    REQUIRE(Assets.GetState(Texture.Get()) == plana::asset::AssetLoadState::Ready);
     const plana::asset::TextureAssetPtr Loaded = Assets.GetTexture(Texture.Get());
     REQUIRE(Loaded != nullptr);
     CHECK(Loaded->Header.PixelFormat == plana::asset::CookedPixelFormat::BC7Srgb);
@@ -561,13 +561,13 @@ TEST_CASE("Cooker turns an IES file into a linear lookup texture without mips", 
     plana::platform::VirtualFileSystem Vfs;
     plana::platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = Temporary.Path.string();
-    REQUIRE(Vfs.Initialize(VfsConfig));
+    Vfs.Initialize(VfsConfig);
     plana::core::JobSystem Jobs;
     Jobs.Initialize(2);
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
     const plana::asset::TextureLease Texture = Assets.LoadTextureSync("engine://lights/ies/downlight");
-    REQUIRE(Assets.GetTextureState(Texture.Get()) == plana::asset::AssetLoadState::Ready);
+    REQUIRE(Assets.GetState(Texture.Get()) == plana::asset::AssetLoadState::Ready);
     const plana::asset::TextureAssetPtr Loaded = Assets.GetTexture(Texture.Get());
     REQUIRE(Loaded != nullptr);
     CHECK(Loaded->Header.PixelFormat == plana::asset::CookedPixelFormat::RGBA16Float);
@@ -616,7 +616,7 @@ TEST_CASE("Cooker keeps every joint of a skin with more than 1024 joints", "[coo
     plana::platform::VirtualFileSystem Vfs;
     plana::platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = Temporary.Path.string();
-    REQUIRE(Vfs.Initialize(VfsConfig));
+    Vfs.Initialize(VfsConfig);
     plana::core::JobSystem Jobs;
     Jobs.Initialize(2);
     plana::asset::AssetManager Assets;
@@ -657,7 +657,7 @@ TEST_CASE("Cooker puts parents first when a skin lists a child before its parent
     );
 
     plana::platform::VirtualFileSystem Vfs;
-    REQUIRE(Vfs.Initialize(plana::platform::VfsConfig{.CustomContentRoot = Temporary.Path.string()}));
+    Vfs.Initialize(plana::platform::VfsConfig{.CustomContentRoot = Temporary.Path.string()});
     plana::core::JobSystem Jobs;
     Jobs.Initialize(2);
     plana::asset::AssetManager Assets;
