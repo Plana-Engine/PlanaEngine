@@ -337,253 +337,293 @@ private:
 
 }  // namespace
 
-TEST_CASE("AssetManager logs why a cooked container fails to load", "[asset]") {
-    using namespace plana::asset;
-    using plana::core::BytesOf;
-    using plana::core::BytesOfArray;
-    plana::test::ScopedTemporaryDirectory Temporary("plana_asset_load_errors_test");
+namespace {
 
-    plana::platform::VirtualFileSystem Vfs;
-    plana::platform::VfsConfig VfsConfig{};
-    VfsConfig.CustomContentRoot = Temporary.Path.generic_string();
-    Vfs.Initialize(VfsConfig);
-    plana::core::JobSystem Jobs;
-    Jobs.Initialize(2);
-    AssetManager Assets;
-    REQUIRE(Assets.Initialize(Vfs, Jobs));
-    const plana::core::ScopeExit ShutDown([&] {
+class CookedFiles {
+public:
+    CookedFiles() {
+        Vfs.Initialize(plana::platform::VfsConfig{.CustomContentRoot = Temporary.Path.generic_string()});
+        Jobs.Initialize(2);
+        REQUIRE(Assets.Initialize(Vfs, Jobs));
+    }
+    CookedFiles(const CookedFiles&) = delete;
+    CookedFiles& operator=(const CookedFiles&) = delete;
+    ~CookedFiles() {
         Assets.Shutdown();
         Jobs.Shutdown();
         Vfs.Shutdown();
-    });
+    }
 
-    plana::core::Json Manifest = {
-        {"schema_version", AssetManifestSchemaVersion},
-        {"assets", plana::core::Json::MakeObject()},
-    };
-    const auto Route = [&](const std::string& Name, std::span<const plana::u8> Bytes = {}) {
-        const std::string CookedPath = "cooked/" + Name + ".passet";
-        if (!Bytes.empty()) {
-            REQUIRE(Vfs.WriteBytesAtomic(CookedPath, Bytes));
-        }
-        Manifest["assets"]["engine://test/" + Name] = {{"cooked_path", CookedPath}};
+    std::string AddToManifest(const std::string& Name) {
+        Manifest["assets"]["engine://test/" + Name] = {{"cooked_path", CookedPath(Name)}};
         REQUIRE(Vfs.WriteTextAtomic("cooked/asset_manifest.json", plana::core::ToCanonicalJsonText(Manifest)));
         REQUIRE(Assets.ReloadManifest("cooked/asset_manifest.json"));
         return "engine://test/" + Name;
-    };
-    const auto Write = [&](const std::string& Name, AssetKind Kind, std::span<const AssetChunkWriteInput> Chunks) {
-        const plana::core::Result<SerializedAssetContainer> Container =
-            SerializeAssetContainer(Kind, plana::core::Uuid::FromName(Name), Chunks);
+    }
+    std::string WriteBytes(const std::string& Name, std::span<const plana::u8> Bytes) {
+        REQUIRE(Vfs.WriteBytesAtomic(CookedPath(Name), Bytes));
+        return AddToManifest(Name);
+    }
+    std::string Write(
+        const std::string& Name,
+        plana::asset::AssetKind Kind,
+        std::span<const plana::asset::AssetChunkWriteInput> Chunks
+    ) {
+        const plana::core::Result<plana::asset::SerializedAssetContainer> Container =
+            plana::asset::SerializeAssetContainer(Kind, plana::core::Uuid::FromName(Name), Chunks);
         REQUIRE(Container.has_value());
-        return Route(Name, Container->Bytes);
-    };
-    AssetWarnings Warnings;
-
-    SECTION("container") {
-        const std::string Missing = Route("missing");
-        const MeshLease MissingLease = Assets.LoadMeshSync(Missing);
-        CHECK_FALSE(Assets.GetMesh(MissingLease.Get()));
-        CHECK(Warnings.Logged(Missing, "no such cooked file"));
-
-        const std::array<plana::u8, 30> Short{};
-        const std::string Truncated = Route("truncated", Short);
-        const MeshLease TruncatedLease = Assets.LoadMeshSync(Truncated);
-        CHECK_FALSE(Assets.GetMesh(TruncatedLease.Get()));
-        CHECK(Warnings.Logged(Truncated, "shorter than a container header"));
-
-        const SkeletonHeaderBinaryDescription SkeletonHdr{.JointCount = 1u};
-        const std::array<AssetChunkWriteInput, 1> SkeletonChunks = {{
-            {.ChunkId = ChunkSkeletonHeader, .Payload = BytesOf(SkeletonHdr)},
-        }};
-        const std::string WrongKind = Write("wrong_kind", AssetKind::Skeleton, SkeletonChunks);
-        const MeshLease WrongKindLease = Assets.LoadMeshSync(WrongKind);
-        CHECK_FALSE(Assets.GetMesh(WrongKindLease.Get()));
-        CHECK(Warnings.Logged(WrongKind, "a 'Skeleton' container"));
+        return WriteBytes(Name, Container->Bytes);
     }
 
-    SECTION("mesh") {
-        MeshHeaderBinaryDescription MeshHdr{};
-        MeshHdr.TotalVertexCount = 3u;
-        MeshHdr.TotalIndexCount = 3u;
-        MeshHdr.SubmeshCount = 1u;
-        SubmeshBinaryDescription Submesh{};
-        Submesh.VertexCount = 3u;
-        Submesh.Lods[0] = {.FirstIndex = 0u, .IndexCount = 3u, .SimplifyErrorRelative = 0.0f};
-        const std::vector<PbrStaticVertex> Vertices(3u);
-        const std::vector<plana::u32> Indices = {0u, 1u, 2u};
-        const auto WriteMesh = [&](const std::string& Name, plana::usize Count = 4u) {
-            const std::array<AssetChunkWriteInput, 4> Chunks = {{
-                {.ChunkId = ChunkMeshHeader, .Payload = BytesOf(MeshHdr)},
-                {.ChunkId = ChunkSubmeshTable, .Payload = BytesOf(Submesh)},
-                {.ChunkId = ChunkVertexBase, .Payload = BytesOfArray(Vertices)},
-                {.ChunkId = ChunkIndexU32, .Payload = BytesOfArray(Indices)},
-            }};
-            return Write(Name, AssetKind::Mesh, std::span(Chunks).first(Count));
-        };
-        const auto Fails = [&](const std::string& Key, std::string_view Reason) {
-            const MeshLease Lease = Assets.LoadMeshSync(Key);
-            CHECK(Assets.GetState(Lease.Get()) == AssetLoadState::Failed);
-            CHECK(Warnings.Logged(Key, Reason));
-        };
+    plana::asset::AssetManager Assets;
 
-        const MeshLease GoodMeshLease = Assets.LoadMeshSync(WriteMesh("good_mesh"));
-        REQUIRE(Assets.GetMesh(GoodMeshLease.Get()) != nullptr);
-        Fails(WriteMesh("no_indices", 3u), "chunk 'IDX0' is missing");
+private:
+    [[nodiscard]] static std::string CookedPath(const std::string& Name) {
+        return "cooked/" + Name + ".passet";
+    }
 
-        const std::array<AssetChunkWriteInput, 1> ShortHeader = {{
-            {.ChunkId = ChunkMeshHeader, .Payload = BytesOfArray(std::span<const plana::u32>(Indices).first(1u))},
-        }};
-        Fails(Write("short_mesh_header", AssetKind::Mesh, ShortHeader), "is shorter than its header");
+    plana::test::ScopedTemporaryDirectory Temporary{"plana_asset_load_errors_test"};
+    plana::platform::VirtualFileSystem Vfs;
+    plana::core::JobSystem Jobs;
+    plana::core::Json Manifest = {
+        {"schema_version", plana::asset::AssetManifestSchemaVersion},
+        {"assets", plana::core::Json::MakeObject()},
+    };
+};
 
-        MeshHdr.TotalVertexCount = 4u;
-        Fails(WriteMesh("vertex_count"), "not 4 entries");
-        MeshHdr.TotalVertexCount = 3u;
+}  // namespace
 
-        MeshHdr.BoundingSphere[3] = std::numeric_limits<plana::f32>::infinity();
-        Fails(WriteMesh("mesh_bounds"), "the mesh bounds are not finite");
-        MeshHdr.BoundingSphere[3] = 0.5f;
+TEST_CASE("A cooked file that is missing, cut off or of another kind logs why", "[asset]") {
+    using namespace plana::asset;
+    using plana::core::BytesOf;
+    CookedFiles Files;
+    AssetManager& Assets = Files.Assets;
+    AssetWarnings Warnings;
+    const std::string Missing = Files.AddToManifest("missing");
+    const MeshLease MissingLease = Assets.LoadMeshSync(Missing);
+    CHECK_FALSE(Assets.GetMesh(MissingLease.Get()));
+    CHECK(Warnings.Logged(Missing, "no such cooked file"));
 
-        Submesh.LodCount = 0u;
-        Fails(WriteMesh("no_lods"), "a submesh has a bad LOD count");
-        Submesh.LodCount = 1u;
+    const std::array<plana::u8, 30> Short{};
+    const std::string Truncated = Files.WriteBytes("truncated", Short);
+    const MeshLease TruncatedLease = Assets.LoadMeshSync(Truncated);
+    CHECK_FALSE(Assets.GetMesh(TruncatedLease.Get()));
+    CHECK(Warnings.Logged(Truncated, "shorter than a container header"));
 
-        Submesh.Lods[0].IndexCount = 2u;
-        Fails(WriteMesh("index_range"), "submesh LOD 0 has a bad index range");
-        Submesh.Lods[0].IndexCount = 3u;
+    const SkeletonHeaderBinaryDescription SkeletonHdr{.JointCount = 1u};
+    const std::array<AssetChunkWriteInput, 1> SkeletonChunks = {{
+        {.ChunkId = ChunkSkeletonHeader, .Payload = BytesOf(SkeletonHdr)},
+    }};
+    const std::string WrongKind = Files.Write("wrong_kind", AssetKind::Skeleton, SkeletonChunks);
+    const MeshLease WrongKindLease = Assets.LoadMeshSync(WrongKind);
+    CHECK_FALSE(Assets.GetMesh(WrongKindLease.Get()));
+    CHECK(Warnings.Logged(WrongKind, "a 'Skeleton' container"));
+}
 
-        MeshHdr.VertexFlags = MeshVertexFlags::HasMorphTargets;
-        Fails(WriteMesh("no_morph_targets"), "morph target count is not 1..512");
-
-        MeshHdr.MorphTargetCount = 1u;
-        const MorphTargetBinaryDescription Target{.DefaultWeight = std::numeric_limits<plana::f32>::quiet_NaN()};
-        const std::vector<MorphDeltaVertexBinary> Deltas(3u);
-        const std::array<AssetChunkWriteInput, 6> MorphChunks = {{
+TEST_CASE("A broken cooked mesh logs why it does not load", "[asset]") {
+    using namespace plana::asset;
+    using plana::core::BytesOf;
+    using plana::core::BytesOfArray;
+    CookedFiles Files;
+    AssetManager& Assets = Files.Assets;
+    AssetWarnings Warnings;
+    MeshHeaderBinaryDescription MeshHdr{};
+    MeshHdr.TotalVertexCount = 3u;
+    MeshHdr.TotalIndexCount = 3u;
+    MeshHdr.SubmeshCount = 1u;
+    SubmeshBinaryDescription Submesh{};
+    Submesh.VertexCount = 3u;
+    Submesh.Lods[0] = {.FirstIndex = 0u, .IndexCount = 3u, .SimplifyErrorRelative = 0.0f};
+    const std::vector<PbrStaticVertex> Vertices(3u);
+    const std::vector<plana::u32> Indices = {0u, 1u, 2u};
+    const auto WriteMesh = [&](const std::string& Name, plana::usize Count = 4u) {
+        const std::array<AssetChunkWriteInput, 4> Chunks = {{
             {.ChunkId = ChunkMeshHeader, .Payload = BytesOf(MeshHdr)},
             {.ChunkId = ChunkSubmeshTable, .Payload = BytesOf(Submesh)},
             {.ChunkId = ChunkVertexBase, .Payload = BytesOfArray(Vertices)},
             {.ChunkId = ChunkIndexU32, .Payload = BytesOfArray(Indices)},
-            {.ChunkId = ChunkMorphTargetTable, .Payload = BytesOf(Target)},
-            {.ChunkId = ChunkVertexMorph, .Payload = BytesOfArray(Deltas)},
         }};
-        Fails(Write("morph_weight", AssetKind::Mesh, MorphChunks), "a morph target weight or delta is not finite");
-    }
+        return Files.Write(Name, AssetKind::Mesh, std::span(Chunks).first(Count));
+    };
+    const auto Fails = [&](const std::string& Key, std::string_view Reason) {
+        const MeshLease Lease = Assets.LoadMeshSync(Key);
+        CHECK(Assets.GetState(Lease.Get()) == AssetLoadState::Failed);
+        CHECK(Warnings.Logged(Key, Reason));
+    };
 
-    SECTION("texture and material") {
-        TextureHeaderBinaryDescription TextureHdr{};
-        TextureHdr.Width = 2u;
-        TextureHdr.Height = 2u;
-        TextureHdr.PixelFormat = CookedPixelFormat::RGBA8Unorm;
-        const std::array<AssetChunkWriteInput, 1> NoMips = {{
-            {.ChunkId = ChunkTextureHeader, .Payload = BytesOf(TextureHdr)},
+    const MeshLease GoodMeshLease = Assets.LoadMeshSync(WriteMesh("good_mesh"));
+    REQUIRE(Assets.GetMesh(GoodMeshLease.Get()) != nullptr);
+    Fails(WriteMesh("no_indices", 3u), "chunk 'IDX0' is missing");
+
+    const std::array<AssetChunkWriteInput, 1> ShortHeader = {{
+        {.ChunkId = ChunkMeshHeader, .Payload = BytesOfArray(std::span<const plana::u32>(Indices).first(1u))},
+    }};
+    Fails(Files.Write("short_mesh_header", AssetKind::Mesh, ShortHeader), "is shorter than its header");
+
+    MeshHdr.TotalVertexCount = 4u;
+    Fails(WriteMesh("vertex_count"), "not 4 entries");
+    MeshHdr.TotalVertexCount = 3u;
+
+    MeshHdr.BoundingSphere[3] = std::numeric_limits<plana::f32>::infinity();
+    Fails(WriteMesh("mesh_bounds"), "the mesh bounds are not finite");
+    MeshHdr.BoundingSphere[3] = 0.5f;
+
+    Submesh.LodCount = 0u;
+    Fails(WriteMesh("no_lods"), "a submesh has a bad LOD count");
+    Submesh.LodCount = 1u;
+
+    Submesh.Lods[0].IndexCount = 2u;
+    Fails(WriteMesh("index_range"), "submesh LOD 0 has a bad index range");
+    Submesh.Lods[0].IndexCount = 3u;
+
+    MeshHdr.VertexFlags = MeshVertexFlags::HasMorphTargets;
+    Fails(WriteMesh("no_morph_targets"), "morph target count is not 1..512");
+
+    MeshHdr.MorphTargetCount = 1u;
+    const MorphTargetBinaryDescription Target{.DefaultWeight = std::numeric_limits<plana::f32>::quiet_NaN()};
+    const std::vector<MorphDeltaVertexBinary> Deltas(3u);
+    const std::array<AssetChunkWriteInput, 6> MorphChunks = {{
+        {.ChunkId = ChunkMeshHeader, .Payload = BytesOf(MeshHdr)},
+        {.ChunkId = ChunkSubmeshTable, .Payload = BytesOf(Submesh)},
+        {.ChunkId = ChunkVertexBase, .Payload = BytesOfArray(Vertices)},
+        {.ChunkId = ChunkIndexU32, .Payload = BytesOfArray(Indices)},
+        {.ChunkId = ChunkMorphTargetTable, .Payload = BytesOf(Target)},
+        {.ChunkId = ChunkVertexMorph, .Payload = BytesOfArray(Deltas)},
+    }};
+    Fails(Files.Write("morph_weight", AssetKind::Mesh, MorphChunks), "a morph target weight or delta is not finite");
+}
+
+TEST_CASE("A broken cooked texture or material logs why it does not load", "[asset]") {
+    using namespace plana::asset;
+    using plana::core::BytesOf;
+    CookedFiles Files;
+    AssetManager& Assets = Files.Assets;
+    AssetWarnings Warnings;
+    TextureHeaderBinaryDescription TextureHdr{};
+    TextureHdr.Width = 2u;
+    TextureHdr.Height = 2u;
+    TextureHdr.PixelFormat = CookedPixelFormat::RGBA8Unorm;
+    const std::array<AssetChunkWriteInput, 1> NoMips = {{
+        {.ChunkId = ChunkTextureHeader, .Payload = BytesOf(TextureHdr)},
+    }};
+    const std::string NoMipKey = Files.Write("no_mips", AssetKind::Texture, NoMips);
+    const TextureLease NoMipLease = Assets.LoadTextureSync(NoMipKey);
+    CHECK_FALSE(Assets.GetTexture(NoMipLease.Get()));
+    CHECK(Warnings.Logged(NoMipKey, "the texture has no mip chunks"));
+
+    TextureHdr.Width = 0u;
+    const std::string ZeroWidthKey = Files.Write("zero_width", AssetKind::Texture, NoMips);
+    const TextureLease ZeroWidthLease = Assets.LoadTextureSync(ZeroWidthKey);
+    CHECK_FALSE(Assets.GetTexture(ZeroWidthLease.Get()));
+    CHECK(Warnings.Logged(ZeroWidthKey, "pixel format is out of range"));
+
+    const std::array<plana::u8, 8> ShortMaterial{};
+    const std::array<AssetChunkWriteInput, 1> MaterialChunks = {{
+        {.ChunkId = ChunkMaterialHeader, .Payload = ShortMaterial},
+    }};
+    const std::string MaterialKey = Files.Write("short_material", AssetKind::Material, MaterialChunks);
+    const MaterialLease ShortMaterialLease = Assets.LoadMaterialSync(MaterialKey);
+    CHECK_FALSE(Assets.GetMaterial(ShortMaterialLease.Get()));
+    CHECK(Warnings.Logged(MaterialKey, "a material header of 8 bytes"));
+}
+
+TEST_CASE("A broken cooked skeleton logs why it does not load", "[asset]") {
+    using namespace plana::asset;
+    using plana::core::BytesOf;
+    CookedFiles Files;
+    AssetManager& Assets = Files.Assets;
+    AssetWarnings Warnings;
+    const SkeletonHeaderBinaryDescription SkeletonHdr{.JointCount = 1u};
+    SkeletonJointBinaryDescription Joint{};
+    const auto WriteSkeleton = [&](const std::string& Name) {
+        const std::array<AssetChunkWriteInput, 2> Chunks = {{
+            {.ChunkId = ChunkSkeletonHeader, .Payload = BytesOf(SkeletonHdr)},
+            {.ChunkId = ChunkSkeletonJoints, .Payload = BytesOf(Joint)},
         }};
-        const std::string NoMipKey = Write("no_mips", AssetKind::Texture, NoMips);
-        const TextureLease NoMipLease = Assets.LoadTextureSync(NoMipKey);
-        CHECK_FALSE(Assets.GetTexture(NoMipLease.Get()));
-        CHECK(Warnings.Logged(NoMipKey, "the texture has no mip chunks"));
+        return Files.Write(Name, AssetKind::Skeleton, Chunks);
+    };
+    const SkeletonLease GoodSkeletonLease = Assets.LoadSkeletonSync(WriteSkeleton("good_skeleton"));
+    REQUIRE(Assets.GetSkeleton(GoodSkeletonLease.Get()) != nullptr);
 
-        TextureHdr.Width = 0u;
-        const std::string ZeroWidthKey = Write("zero_width", AssetKind::Texture, NoMips);
-        const TextureLease ZeroWidthLease = Assets.LoadTextureSync(ZeroWidthKey);
-        CHECK_FALSE(Assets.GetTexture(ZeroWidthLease.Get()));
-        CHECK(Warnings.Logged(ZeroWidthKey, "pixel format is out of range"));
+    Joint.ParentIndex = 0;
+    const std::string OwnParent = WriteSkeleton("own_parent");
+    const SkeletonLease OwnParentLease = Assets.LoadSkeletonSync(OwnParent);
+    CHECK_FALSE(Assets.GetSkeleton(OwnParentLease.Get()));
+    CHECK(Warnings.Logged(OwnParent, "joint 0 has parent 0"));
 
-        const std::array<plana::u8, 8> ShortMaterial{};
-        const std::array<AssetChunkWriteInput, 1> MaterialChunks = {{
-            {.ChunkId = ChunkMaterialHeader, .Payload = ShortMaterial},
+    const SkeletonHeaderBinaryDescription TwoJoints{.JointCount = 2u};
+    std::array<SkeletonJointBinaryDescription, 2> ChildFirst{};
+    ChildFirst[0].ParentIndex = 1;
+    ChildFirst[1].ParentIndex = -1;
+    const std::array<AssetChunkWriteInput, 2> ChildFirstChunks = {{
+        {.ChunkId = ChunkSkeletonHeader, .Payload = BytesOf(TwoJoints)},
+        {.ChunkId = ChunkSkeletonJoints, .Payload = BytesOf(ChildFirst)},
+    }};
+    const std::string ChildFirstKey = Files.Write("child_first", AssetKind::Skeleton, ChildFirstChunks);
+    const SkeletonLease ChildFirstLease = Assets.LoadSkeletonSync(ChildFirstKey);
+    CHECK_FALSE(Assets.GetSkeleton(ChildFirstLease.Get()));
+    CHECK(Warnings.Logged(ChildFirstKey, "joint 0 has parent 1"));
+
+    Joint.ParentIndex = -1;
+    Joint.BindScale[1] = std::numeric_limits<plana::f32>::quiet_NaN();
+    const std::string BadPose = WriteSkeleton("bad_pose");
+    const SkeletonLease BadPoseLease = Assets.LoadSkeletonSync(BadPose);
+    CHECK_FALSE(Assets.GetSkeleton(BadPoseLease.Get()));
+    CHECK(Warnings.Logged(BadPose, "joint 0 has a bind pose that is not finite"));
+}
+
+TEST_CASE("A broken cooked animation logs why it does not load", "[asset]") {
+    using namespace plana::asset;
+    using plana::core::BytesOf;
+    using plana::core::BytesOfArray;
+    CookedFiles Files;
+    AssetManager& Assets = Files.Assets;
+    AssetWarnings Warnings;
+    AnimationHeaderBinaryDescription AnimationHdr{
+        .DurationSec = 1.0f,
+        .ChannelCount = 1u,
+        .TotalTimeFloatCount = 2u,
+        .TotalValueFloatCount = 6u,
+    };
+    AnimationChannelBinaryDescription Channel{};
+    Channel.SampleCount = 2u;
+    std::vector<plana::f32> Times = {0.0f, 1.0f};
+    const std::vector<plana::f32> Values(6u, 0.0f);
+    std::vector<plana::f32> Cuts;
+    const auto WriteAnimation = [&](const std::string& Name) {
+        const std::array<AssetChunkWriteInput, 5> Chunks = {{
+            {.ChunkId = ChunkAnimationHeader, .Payload = BytesOf(AnimationHdr)},
+            {.ChunkId = ChunkAnimationChannels, .Payload = BytesOf(Channel)},
+            {.ChunkId = ChunkAnimationTimes, .Payload = BytesOfArray(Times)},
+            {.ChunkId = ChunkAnimationValues, .Payload = BytesOfArray(Values)},
+            {.ChunkId = ChunkAnimationCuts, .Payload = BytesOfArray(Cuts)},
         }};
-        const std::string MaterialKey = Write("short_material", AssetKind::Material, MaterialChunks);
-        const MaterialLease ShortMaterialLease = Assets.LoadMaterialSync(MaterialKey);
-        CHECK_FALSE(Assets.GetMaterial(ShortMaterialLease.Get()));
-        CHECK(Warnings.Logged(MaterialKey, "a material header of 8 bytes"));
-    }
+        return Files.Write(Name, AssetKind::Animation, Chunks);
+    };
+    const auto Fails = [&](const std::string& Key, std::string_view Reason) {
+        const AnimationLease Lease = Assets.LoadAnimationSync(Key);
+        CHECK_FALSE(Assets.GetAnimation(Lease.Get()));
+        CHECK(Warnings.Logged(Key, Reason));
+    };
+    const AnimationLease GoodClipLease = Assets.LoadAnimationSync(WriteAnimation("good_clip"));
+    REQUIRE(Assets.GetAnimation(GoodClipLease.Get()) != nullptr);
 
-    SECTION("skeleton") {
-        const SkeletonHeaderBinaryDescription SkeletonHdr{.JointCount = 1u};
-        SkeletonJointBinaryDescription Joint{};
-        const auto WriteSkeleton = [&](const std::string& Name) {
-            const std::array<AssetChunkWriteInput, 2> Chunks = {{
-                {.ChunkId = ChunkSkeletonHeader, .Payload = BytesOf(SkeletonHdr)},
-                {.ChunkId = ChunkSkeletonJoints, .Payload = BytesOf(Joint)},
-            }};
-            return Write(Name, AssetKind::Skeleton, Chunks);
-        };
-        const SkeletonLease GoodSkeletonLease = Assets.LoadSkeletonSync(WriteSkeleton("good_skeleton"));
-        REQUIRE(Assets.GetSkeleton(GoodSkeletonLease.Get()) != nullptr);
+    Channel.SampleCount = 3u;
+    Fails(WriteAnimation("key_range"), "channel 0 has a bad target, arity or key range");
+    Channel.SampleCount = 2u;
 
-        Joint.ParentIndex = 0;
-        const std::string OwnParent = WriteSkeleton("own_parent");
-        const SkeletonLease OwnParentLease = Assets.LoadSkeletonSync(OwnParent);
-        CHECK_FALSE(Assets.GetSkeleton(OwnParentLease.Get()));
-        CHECK(Warnings.Logged(OwnParent, "joint 0 has parent 0"));
+    Times = {1.0f, 0.0f};
+    Fails(WriteAnimation("key_order"), "channel 0 has keys out of time order");
+    Times = {0.0f, std::numeric_limits<plana::f32>::infinity()};
+    Fails(WriteAnimation("key_time"), "a key time or value is not finite");
+    Times = {0.0f, 1.0f};
 
-        const SkeletonHeaderBinaryDescription TwoJoints{.JointCount = 2u};
-        std::array<SkeletonJointBinaryDescription, 2> ChildFirst{};
-        ChildFirst[0].ParentIndex = 1;
-        ChildFirst[1].ParentIndex = -1;
-        const std::array<AssetChunkWriteInput, 2> ChildFirstChunks = {{
-            {.ChunkId = ChunkSkeletonHeader, .Payload = BytesOf(TwoJoints)},
-            {.ChunkId = ChunkSkeletonJoints, .Payload = BytesOf(ChildFirst)},
-        }};
-        const std::string ChildFirstKey = Write("child_first", AssetKind::Skeleton, ChildFirstChunks);
-        const SkeletonLease ChildFirstLease = Assets.LoadSkeletonSync(ChildFirstKey);
-        CHECK_FALSE(Assets.GetSkeleton(ChildFirstLease.Get()));
-        CHECK(Warnings.Logged(ChildFirstKey, "joint 0 has parent 1"));
+    Cuts = {0.5f, 0.25f};
+    Fails(WriteAnimation("cut_order"), "the cut times are not finite and in order");
+    Cuts.clear();
 
-        Joint.ParentIndex = -1;
-        Joint.BindScale[1] = std::numeric_limits<plana::f32>::quiet_NaN();
-        const std::string BadPose = WriteSkeleton("bad_pose");
-        const SkeletonLease BadPoseLease = Assets.LoadSkeletonSync(BadPose);
-        CHECK_FALSE(Assets.GetSkeleton(BadPoseLease.Get()));
-        CHECK(Warnings.Logged(BadPose, "joint 0 has a bind pose that is not finite"));
-    }
-
-    SECTION("animation") {
-        AnimationHeaderBinaryDescription AnimationHdr{
-            .DurationSec = 1.0f,
-            .ChannelCount = 1u,
-            .TotalTimeFloatCount = 2u,
-            .TotalValueFloatCount = 6u,
-        };
-        AnimationChannelBinaryDescription Channel{};
-        Channel.SampleCount = 2u;
-        std::vector<plana::f32> Times = {0.0f, 1.0f};
-        const std::vector<plana::f32> Values(6u, 0.0f);
-        std::vector<plana::f32> Cuts;
-        const auto WriteAnimation = [&](const std::string& Name) {
-            const std::array<AssetChunkWriteInput, 5> Chunks = {{
-                {.ChunkId = ChunkAnimationHeader, .Payload = BytesOf(AnimationHdr)},
-                {.ChunkId = ChunkAnimationChannels, .Payload = BytesOf(Channel)},
-                {.ChunkId = ChunkAnimationTimes, .Payload = BytesOfArray(Times)},
-                {.ChunkId = ChunkAnimationValues, .Payload = BytesOfArray(Values)},
-                {.ChunkId = ChunkAnimationCuts, .Payload = BytesOfArray(Cuts)},
-            }};
-            return Write(Name, AssetKind::Animation, Chunks);
-        };
-        const auto Fails = [&](const std::string& Key, std::string_view Reason) {
-            const AnimationLease Lease = Assets.LoadAnimationSync(Key);
-            CHECK_FALSE(Assets.GetAnimation(Lease.Get()));
-            CHECK(Warnings.Logged(Key, Reason));
-        };
-        const AnimationLease GoodClipLease = Assets.LoadAnimationSync(WriteAnimation("good_clip"));
-        REQUIRE(Assets.GetAnimation(GoodClipLease.Get()) != nullptr);
-
-        Channel.SampleCount = 3u;
-        Fails(WriteAnimation("key_range"), "channel 0 has a bad target, arity or key range");
-        Channel.SampleCount = 2u;
-
-        Times = {1.0f, 0.0f};
-        Fails(WriteAnimation("key_order"), "channel 0 has keys out of time order");
-        Times = {0.0f, std::numeric_limits<plana::f32>::infinity()};
-        Fails(WriteAnimation("key_time"), "a key time or value is not finite");
-        Times = {0.0f, 1.0f};
-
-        Cuts = {0.5f, 0.25f};
-        Fails(WriteAnimation("cut_order"), "the cut times are not finite and in order");
-        Cuts.clear();
-
-        AnimationHdr.DurationSec = -1.0f;
-        Fails(WriteAnimation("negative_duration"), "the duration is not a finite, non-negative time");
-    }
+    AnimationHdr.DurationSec = -1.0f;
+    Fails(WriteAnimation("negative_duration"), "the duration is not a finite, non-negative time");
 }
 
 TEST_CASE("VFS ReadRange and AssetManager ReadChunkAsync stream cooked glTF 2.0 assets cleanly", "[asset][cooker]") {

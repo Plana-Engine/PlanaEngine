@@ -31,93 +31,114 @@
 
 using plana::operator""_id;
 
-TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patching", "[input]") {
+namespace {
+
+[[nodiscard]] plana::platform::InputContextBindings MakeMountContext() {
     using namespace plana;
+    platform::InputContextBindings Mount{};
+    Mount.Actions["boost"_id] = {{platform::KeyCode::KeyB, platform::KeyCode::GamepadEast}};
+    platform::InputAxisBinding ForwardAxis{};
+    ForwardAxis.UseRightTrigger = true;
+    ForwardAxis.MinValue = 0.0f;
+    ForwardAxis.MaxValue = 1.0f;
+    Mount.Axes["throttle"_id] = ForwardAxis;
+    platform::InputAxisBinding TurnAxis{};
+    TurnAxis.UseLeftStickX = true;
+    TurnAxis.UseSignedAxisCurve = true;
+    TurnAxis.MinValue = -1.0f;
+    TurnAxis.MaxValue = 1.0f;
+    Mount.Axes["turn"_id] = TurnAxis;
+    return Mount;
+}
 
-    const core::TypeDescriptor& BindingsDescriptor = platform::InputBindingsParams::DescribeType();
+[[nodiscard]] plana::platform::InputFrame MakeMountInputFrame() {
+    using namespace plana;
+    platform::InputFrame Frame{};
+    Frame.Tick = 2;
+    Frame.DeltaSec = 1.0f / 60.0f;
+    Frame.HasGamepadAnalog = true;
+    Frame.RawRightTrigger = 0.85f;
+    Frame.RawLeftStick = plana::core::Vec2{-0.75f, 0.0f};
+    Frame.SetKeyDown(platform::KeyCode::GamepadEast, true);
+    Frame.AddKeyDownChanges({});
+    return Frame;
+}
+
+}  // namespace
+
+TEST_CASE("Free camera keys fly up and down only in their own context", "[input]") {
+    using namespace plana;
     platform::InputBindingsParams Bindings{};
-    CHECK(Bindings.ActiveContext == "Default"_id);
-    platform::InputContextBindings& GameContext = Bindings.Contexts["Default"_id];
-    CHECK(GameContext.Actions.empty());
-    CHECK_FALSE(GameContext.Move.has_value());
-    GameContext.Actions["jump"_id] = {{platform::KeyCode::Space}};
-    GameContext.Actions["interact"_id] = {{platform::KeyCode::GamepadWest}};
-    GameContext.Move = platform::InputMoveBinding{
-        .Forward = {{platform::KeyCode::KeyW}},
-        .Right = {{platform::KeyCode::KeyD}},
+    const auto KeyFrame = [](platform::KeyCode Key) {
+        platform::InputFrame Frame{};
+        Frame.SetKeyDown(Key, true);
+        return Frame;
     };
-    u64 Revision = 1;
-    platform::InputActionMap ActionMap;
-
-    {
-        const auto KeyFrame = [](platform::KeyCode Key) {
-            platform::InputFrame Frame{};
-            Frame.SetKeyDown(Key, true);
-            return Frame;
-        };
-        CHECK(
-            platform::InputActionMap::IsContextActionDown(
-                Bindings,
-                "FreeCamera"_id,
-                "fly_up"_id,
-                KeyFrame(platform::KeyCode::KeyE)
-            )
+    CHECK(
+        platform::InputActionMap::IsContextActionDown(
+            Bindings,
+            "FreeCamera"_id,
+            "fly_up"_id,
+            KeyFrame(platform::KeyCode::KeyE)
+        )
+    );
+    CHECK_FALSE(
+        platform::InputActionMap::IsContextActionDown(
+            Bindings,
+            "FreeCamera"_id,
+            "fly_down"_id,
+            KeyFrame(platform::KeyCode::KeyE)
+        )
+    );
+    CHECK(
+        platform::InputActionMap::IsContextActionDown(
+            Bindings,
+            "FreeCamera"_id,
+            "fly_down"_id,
+            KeyFrame(platform::KeyCode::KeyQ)
+        )
+    );
+    CHECK_FALSE(
+        platform::InputActionMap::IsContextActionDown(
+            Bindings,
+            "FreeCamera"_id,
+            "fly_up"_id,
+            KeyFrame(platform::KeyCode::KeyQ)
+        )
+    );
+    for (const platform::KeyCode Key :
+         {platform::KeyCode::Numpad9,
+          platform::KeyCode::PageUp,
+          platform::KeyCode::Numpad7,
+          platform::KeyCode::PageDown}) {
+        CHECK_FALSE(
+            platform::InputActionMap::IsContextActionDown(Bindings, "FreeCamera"_id, "fly_up"_id, KeyFrame(Key))
         );
         CHECK_FALSE(
-            platform::InputActionMap::IsContextActionDown(
-                Bindings,
-                "FreeCamera"_id,
-                "fly_down"_id,
-                KeyFrame(platform::KeyCode::KeyE)
-            )
+            platform::InputActionMap::IsContextActionDown(Bindings, "FreeCamera"_id, "fly_down"_id, KeyFrame(Key))
         );
-        CHECK(
-            platform::InputActionMap::IsContextActionDown(
-                Bindings,
-                "FreeCamera"_id,
-                "fly_down"_id,
-                KeyFrame(platform::KeyCode::KeyQ)
-            )
-        );
-        CHECK_FALSE(
-            platform::InputActionMap::IsContextActionDown(
-                Bindings,
-                "FreeCamera"_id,
-                "fly_up"_id,
-                KeyFrame(platform::KeyCode::KeyQ)
-            )
-        );
-        for (const platform::KeyCode Key :
-             {platform::KeyCode::Numpad9,
-              platform::KeyCode::PageUp,
-              platform::KeyCode::Numpad7,
-              platform::KeyCode::PageDown}) {
-            CHECK_FALSE(
-                platform::InputActionMap::IsContextActionDown(Bindings, "FreeCamera"_id, "fly_up"_id, KeyFrame(Key))
-            );
-            CHECK_FALSE(
-                platform::InputActionMap::IsContextActionDown(Bindings, "FreeCamera"_id, "fly_down"_id, KeyFrame(Key))
-            );
-        }
-        CHECK_FALSE(
-            platform::InputActionMap::IsContextActionDown(
-                Bindings,
-                "FreeCamera"_id,
-                "fly_up"_id,
-                KeyFrame(platform::KeyCode::Space)
-            )
-        );
-        CHECK_FALSE(
-            platform::InputActionMap::IsContextActionDown(
-                Bindings,
-                "MissingContext"_id,
-                "fly_up"_id,
-                KeyFrame(platform::KeyCode::KeyE)
-            )
-        );
-        CHECK(Bindings.ActiveContext == "Default"_id);
     }
+    CHECK_FALSE(
+        platform::InputActionMap::IsContextActionDown(
+            Bindings,
+            "FreeCamera"_id,
+            "fly_up"_id,
+            KeyFrame(platform::KeyCode::Space)
+        )
+    );
+    CHECK_FALSE(
+        platform::InputActionMap::IsContextActionDown(
+            Bindings,
+            "MissingContext"_id,
+            "fly_up"_id,
+            KeyFrame(platform::KeyCode::KeyE)
+        )
+    );
+    CHECK(Bindings.ActiveContext == "Default"_id);
+}
 
+TEST_CASE("Stick deadzone cuts noise and keeps a full push at one", "[input]") {
+    using namespace plana;
     const plana::core::Vec2 NoiseStick =
         platform::InputActionMap::ApplyStickDeadzoneAndCurve(plana::core::Vec2{0.05f, -0.06f}, 0.14f, 0.04f, 1.6f);
     CHECK(NoiseStick.x == 0.0f);
@@ -136,7 +157,22 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     CHECK(HalfPush.x > 0.0f);
     CHECK(HalfPush.x < FullPush.x);
     CHECK(FullPush.x == Catch::Approx(1.0f).margin(1e-4f));
+}
 
+TEST_CASE("Bound keys and sticks give actions and a move vector", "[input]") {
+    using namespace plana;
+    platform::InputBindingsParams Bindings{};
+    CHECK(Bindings.ActiveContext == "Default"_id);
+    platform::InputContextBindings& GameContext = Bindings.Contexts["Default"_id];
+    CHECK(GameContext.Actions.empty());
+    CHECK_FALSE(GameContext.Move.has_value());
+    GameContext.Actions["jump"_id] = {{platform::KeyCode::Space}};
+    GameContext.Actions["interact"_id] = {{platform::KeyCode::GamepadWest}};
+    GameContext.Move = platform::InputMoveBinding{
+        .Forward = {{platform::KeyCode::KeyW}},
+        .Right = {{platform::KeyCode::KeyD}},
+    };
+    platform::InputActionMap ActionMap;
     platform::InputFrame Frame1{};
     Frame1.Tick = 1;
     Frame1.DeltaSec = 1.0f / 60.0f;
@@ -145,7 +181,7 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     Frame1.SetKeyDown(platform::KeyCode::GamepadWest, true);
     Frame1.AddKeyDownChanges({});
 
-    const platform::ResolvedInputActions FootResolved = ActionMap.Evaluate(Bindings, Revision, Frame1);
+    const platform::ResolvedInputActions FootResolved = ActionMap.Evaluate(Bindings, 1, Frame1);
     CHECK(FootResolved.ActiveContext == "Default"_id);
     CHECK(FootResolved.MoveVector.y == Catch::Approx(1.0f));
     CHECK(FootResolved.WasActionPressed("jump"_id));
@@ -154,62 +190,57 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     platform::InputFrame KeyMoveFrame{};
     KeyMoveFrame.SetKeyDown(platform::KeyCode::KeyW, true);
     KeyMoveFrame.SetKeyDown(platform::KeyCode::KeyD, true);
-    const platform::ResolvedInputActions KeyMoveResolved = ActionMap.Evaluate(Bindings, Revision, KeyMoveFrame);
+    const platform::ResolvedInputActions KeyMoveResolved = ActionMap.Evaluate(Bindings, 1, KeyMoveFrame);
     CHECK(KeyMoveResolved.MoveVector.x == Catch::Approx(0.70710678f));
     CHECK(KeyMoveResolved.MoveVector.y == Catch::Approx(0.70710678f));
     CHECK(FootResolved.Axes.empty());  // No custom axis is defined yet.
+}
 
-    platform::InputContextBindings CustomContext{};
-    CustomContext.Actions["boost"_id] = {{platform::KeyCode::KeyB, platform::KeyCode::GamepadEast}};
-    platform::InputAxisBinding ForwardAxis{};
-    ForwardAxis.UseRightTrigger = true;
-    ForwardAxis.MinValue = 0.0f;
-    ForwardAxis.MaxValue = 1.0f;
-    CustomContext.Axes["throttle"_id] = ForwardAxis;
-    platform::InputAxisBinding TurnAxis{};
-    TurnAxis.UseLeftStickX = true;
-    TurnAxis.UseSignedAxisCurve = true;
-    TurnAxis.MinValue = -1.0f;
-    TurnAxis.MaxValue = 1.0f;
-    CustomContext.Axes["turn"_id] = TurnAxis;
-    Bindings.Contexts["CustomMount"_id] = std::move(CustomContext);
-    ++Revision;
+TEST_CASE("A custom context gives its own axes and actions", "[input]") {
+    using namespace plana;
+    platform::InputBindingsParams Bindings{};
+    platform::InputActionMap ActionMap;
+    CHECK(ActionMap.Evaluate(Bindings, 1, platform::InputFrame{}).ActiveContext == "Default"_id);
+    Bindings.Contexts["CustomMount"_id] = MakeMountContext();
     REQUIRE(
         Bindings.ListContextNames() ==
         std::vector<core::StringId>{"CustomMount"_id, "Default"_id, "FreeCamera"_id, "Ui"_id}
     );
 
     Bindings.ActiveContext = "CustomMount"_id;
-    platform::InputFrame Frame2{};
-    Frame2.Tick = 2;
-    Frame2.DeltaSec = 1.0f / 60.0f;
-    Frame2.HasGamepadAnalog = true;
-    Frame2.RawRightTrigger = 0.85f;
-    Frame2.RawLeftStick = plana::core::Vec2{-0.75f, 0.0f};
-    Frame2.SetKeyDown(platform::KeyCode::GamepadEast, true);
-    Frame2.AddKeyDownChanges({});
-
-    const platform::ResolvedInputActions CustomResolved = ActionMap.Evaluate(Bindings, Revision, Frame2);
+    const platform::ResolvedInputActions CustomResolved = ActionMap.Evaluate(Bindings, 2, MakeMountInputFrame());
     CHECK(CustomResolved.ActiveContext == "CustomMount"_id);
     CHECK(CustomResolved.GetAxis("throttle"_id) > 0.75f);
     CHECK(CustomResolved.GetAxis("turn"_id) < -0.45f);
     CHECK(CustomResolved.IsActionDown("boost"_id));
     CHECK(CustomResolved.MoveVector.y == 0.0f);
+}
 
+TEST_CASE("The UI context blocks game input and gives UI actions", "[input]") {
+    using namespace plana;
+    platform::InputBindingsParams Bindings{};
+    Bindings.Contexts["CustomMount"_id] = MakeMountContext();
+    platform::InputActionMap ActionMap;
     Bindings.ActiveContext = "Ui"_id;
-    platform::InputFrame Frame3 = Frame2;
+    platform::InputFrame Frame3 = MakeMountInputFrame();
     Frame3.LookDelta = plana::core::Vec2{4.0f, 2.0f};
     Frame3.SetKeyDown(platform::KeyCode::Enter, true);
     Frame3.AddKeyDownChanges({});
-    const platform::ResolvedInputActions UiBlocked = ActionMap.Evaluate(Bindings, Revision, Frame3);
+    const platform::ResolvedInputActions UiBlocked = ActionMap.Evaluate(Bindings, 1, Frame3);
     CHECK(UiBlocked.ActiveContext == "Ui"_id);
     CHECK(UiBlocked.GetAxis("throttle"_id) == 0.0f);
     CHECK(UiBlocked.GetAxis("turn"_id) == 0.0f);
     CHECK_FALSE(UiBlocked.IsActionDown("boost"_id));
     CHECK(UiBlocked.WasActionPressed("ui_confirm"_id));
     CHECK(UiBlocked.LookDelta.x == 0.0f);
-    Bindings.ActiveContext = "CustomMount"_id;
+}
 
+TEST_CASE("A bad bindings patch changes nothing, and a valid one adds a context", "[input]") {
+    using namespace plana;
+    const core::TypeDescriptor& BindingsDescriptor = platform::InputBindingsParams::DescribeType();
+    platform::InputBindingsParams Bindings{};
+    Bindings.Contexts["CustomMount"_id] = MakeMountContext();
+    Bindings.ActiveContext = "CustomMount"_id;
     const core::Json BeforeBadPatch = BindingsDescriptor.ToJson(&Bindings, core::FieldFilter::Saved);
     const plana::core::Json BadPatch = {{"active_context", "Default"}, {"gamepad", {{"radial_deadzone", 2.0f}}}};
     CHECK_FALSE(BindingsDescriptor.PatchFromJson(&Bindings, BadPatch, core::FieldFilter::All));
@@ -229,7 +260,6 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
         {"contexts", std::move(Contexts)},
     };
     REQUIRE(BindingsDescriptor.PatchFromJson(&Bindings, ValidPatch, core::FieldFilter::All));
-    ++Revision;
     CHECK(Bindings.ActiveContext == "Default"_id);
     CHECK(Bindings.Gamepad.RadialDeadzone == Catch::Approx(0.18f));
     CHECK(Bindings.FindContext("CustomMount"_id) != nullptr);
@@ -237,6 +267,8 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     CHECK_FALSE(Bindings.FindContext("RpgMenu"_id)->Move.has_value());
 
     Bindings.ActiveContext = "RpgMenu"_id;
+
+    platform::InputActionMap ActionMap;
     platform::InputFrame RawKeyFrame{};
     RawKeyFrame.Tick = 3;
     RawKeyFrame.DeltaSec = 1.0f / 60.0f;
@@ -244,7 +276,7 @@ TEST_CASE("InputActionMap deadzones, curves, context routing, and JSON live patc
     RawKeyFrame.SetKeyDown(platform::KeyCode::Digit1, true);
     RawKeyFrame.SetKeyDown(platform::KeyCode::Equals, true);
     RawKeyFrame.AddKeyDownChanges({});
-    const platform::ResolvedInputActions RpgResolved = ActionMap.Evaluate(Bindings, Revision, RawKeyFrame);
+    const platform::ResolvedInputActions RpgResolved = ActionMap.Evaluate(Bindings, 1, RawKeyFrame);
     CHECK(RpgResolved.IsActionDown("inventory"_id));
     CHECK(RpgResolved.WasActionPressed("inventory"_id));
     CHECK(RpgResolved.WasActionPressed("choice_1"_id));

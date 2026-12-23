@@ -258,10 +258,9 @@ struct SolverHarness {
 }  // namespace
 
 #if defined(PLANA_HAS_COOKER)
-TEST_CASE(
-    "SpringBone cooker normalizes VRM 1.0 VRMC_springBone and VRM 0.x secondaryAnimation",
-    "[asset][cooker][springbone]"
-) {
+namespace {
+
+[[nodiscard]] asset::SkeletonAssetData MakeHairSkeleton() {
     // Skeleton: Root -> Head -> HairA -> { HairB -> HairC, HairSide }. glTF node 6 (tail end) is not skinned.
     asset::SkeletonAssetData Skeleton{};
     Skeleton.LogicalPath = "test/skeleton";
@@ -272,10 +271,12 @@ TEST_CASE(
     AddJoint(Skeleton, "HairC", 3, core::Vec3{0.0f, -0.15f, 0.0f});
     AddJoint(Skeleton, "HairSide", 2, core::Vec3{0.12f, 0.0f, 0.0f});
     FinalizeInverseBinds(Skeleton);
-    const std::unordered_map<usize, u32> NodeToJoint{{0u, 0u}, {1u, 1u}, {2u, 2u}, {3u, 3u}, {4u, 4u}, {5u, 5u}};
+    return Skeleton;
+}
 
-    SECTION("VRM 1.0 VRMC_springBone") {
-        const core::Json Gltf = plana::test::ParseJsonText(R"({
+const std::unordered_map<usize, u32> HairNodeToJoint{{0u, 0u}, {1u, 1u}, {2u, 2u}, {3u, 3u}, {4u, 4u}, {5u, 5u}};
+
+constexpr std::string_view Vrm1HairSprings = R"({
             "nodes": [
                 {"name": "Root"}, {"name": "Head"}, {"name": "HairA"}, {"name": "HairB"}, {"name": "HairC"},
                 {"name": "HairSide"}, {"name": "HairTailEnd", "translation": [0.0, -0.1, 0.0]}
@@ -305,124 +306,140 @@ TEST_CASE(
                     ]
                 }]
             }}
-        })");
+        })";
 
-        const core::Result<cooker::VrmRawSpringBoneData> Extracted = cooker::ExtractVrmSpringBones(Gltf);
-        REQUIRE(Extracted);
-        const cooker::VrmRawSpringBoneData& Raw = *Extracted;
-        CHECK_FALSE(Raw.FromVrm0);
-        REQUIRE(Raw.Colliders.size() == 3u);
-        REQUIRE(Raw.Springs.size() == 1u);
-        CHECK(Raw.Springs[0].Joints.size() == 4u);
-        CHECK(Raw.Springs[0].CenterNodeIndex == 1);
+[[nodiscard]] cooker::VrmRawSpringBoneData ExtractSpringBones(std::string_view GltfText) {
+    core::Result<cooker::VrmRawSpringBoneData> Extracted =
+        cooker::ExtractVrmSpringBones(plana::test::ParseJsonText(GltfText));
+    REQUIRE(Extracted);
+    return *std::move(Extracted);
+}
 
-        const asset::SpringBoneSetDescription Set = cooker::BuildCookedSpringBones(Raw, Skeleton, NodeToJoint, false);
-        REQUIRE(Set.Colliders.size() == 2u);  // collider on unknown node 99 dropped
-        CHECK(Set.Colliders[0].JointName == "Head");
-        CHECK(Set.Colliders[0].Shape == asset::SpringBoneColliderShape::Sphere);
-        CHECK(Set.Colliders[0].Offset.z == Catch::Approx(0.02f));
-        CHECK(Set.Colliders[0].Radius == Catch::Approx(0.09f));
-        CHECK(Set.Colliders[1].JointName == "Root");
-        CHECK(Set.Colliders[1].Shape == asset::SpringBoneColliderShape::Capsule);
-        CHECK(Set.Colliders[1].Tail.y == Catch::Approx(1.3f));
+}  // namespace
 
-        REQUIRE(Set.ColliderGroups.size() == 2u);
-        CHECK(Set.ColliderGroups[0].Name == "HeadGroup");
-        CHECK(Set.ColliderGroups[0].ColliderIndices == std::vector<u32>{0u});
-        CHECK(Set.ColliderGroups[1].ColliderIndices == std::vector<u32>{1u});
+TEST_CASE("VRM 1.0 spring bones cook to springs, joints and colliders", "[asset][cooker][springbone]") {
+    const asset::SkeletonAssetData Skeleton = MakeHairSkeleton();
+    const cooker::VrmRawSpringBoneData Raw = ExtractSpringBones(Vrm1HairSprings);
+    CHECK_FALSE(Raw.FromVrm0);
+    REQUIRE(Raw.Colliders.size() == 3u);
+    REQUIRE(Raw.Springs.size() == 1u);
+    CHECK(Raw.Springs[0].Joints.size() == 4u);
+    CHECK(Raw.Springs[0].CenterNodeIndex == 1);
 
-        REQUIRE(Set.Springs.size() == 1u);
-        const asset::SpringBoneSpringDescription& Spring = Set.Springs[0];
-        CHECK(Spring.Name == "Hair");
-        CHECK(Spring.CenterJointName == "Head");
-        CHECK(Spring.ColliderGroupIndices == std::vector<u32>{0u, 1u});
-        REQUIRE(Spring.Joints.size() == 3u);
-        CHECK(Spring.Joints[0].JointName == "HairA");
-        CHECK(Spring.Joints[0].HitRadius == Catch::Approx(0.02f));
-        CHECK(Spring.Joints[0].Stiffness == Catch::Approx(0.8f));
-        CHECK(Spring.Joints[0].GravityPower == Catch::Approx(0.3f));
-        CHECK(Spring.Joints[0].GravityDirection.x == Catch::Approx(0.6f));
-        CHECK(Spring.Joints[0].GravityDirection.y == Catch::Approx(-0.8f));
-        CHECK(Spring.Joints[0].DragForce == Catch::Approx(0.4f));
-        CHECK(Spring.Joints[1].JointName == "HairB");
-        // Plana extension: MMD joint rotation limit carried by the PMX converter.
-        CHECK(Spring.Joints[0].MaxAngleRad == 0.0f);
-        CHECK(Spring.Joints[1].MaxAngleRad == Catch::Approx(0.5f));
-        CHECK(Spring.Joints[0].PullTowardPose == 0.0f);
-        CHECK(Spring.Joints[1].PullTowardPose == Catch::Approx(0.1f));
-        CHECK(Spring.Joints[0].SideJointNames.empty());
-        CHECK(Spring.Joints[1].SideJointNames == std::vector<std::string>{"HairA"});
-        CHECK_FALSE(Spring.Joints[1].TurnsWithParent);
-        CHECK(Spring.Joints[2].TurnsWithParent);
-        // VRM 1.0 defaults for omitted joint parameters.
-        CHECK(Spring.Joints[2].JointName == "HairC");
-        CHECK(Spring.Joints[2].Stiffness == Catch::Approx(1.0f));
-        CHECK(Spring.Joints[2].DragForce == Catch::Approx(0.5f));
-        CHECK(Spring.Joints[2].GravityDirection.y == Catch::Approx(-1.0f));
-        CHECK(Spring.EndTailLocalOffset.y == Catch::Approx(-0.1f));
+    const asset::SpringBoneSetDescription Set = cooker::BuildCookedSpringBones(Raw, Skeleton, HairNodeToJoint, false);
+    REQUIRE(Set.Colliders.size() == 2u);  // collider on unknown node 99 dropped
+    CHECK(Set.Colliders[0].JointName == "Head");
+    CHECK(Set.Colliders[0].Shape == asset::SpringBoneColliderShape::Sphere);
+    CHECK(Set.Colliders[0].Offset.z == Catch::Approx(0.02f));
+    CHECK(Set.Colliders[0].Radius == Catch::Approx(0.09f));
+    CHECK(Set.Colliders[1].JointName == "Root");
+    CHECK(Set.Colliders[1].Shape == asset::SpringBoneColliderShape::Capsule);
+    CHECK(Set.Colliders[1].Tail.y == Catch::Approx(1.3f));
 
-        const asset::SpringBoneSetDescription Flipped =
-            cooker::BuildCookedSpringBones(Raw, Skeleton, NodeToJoint, true);
-        REQUIRE(Flipped.Springs.size() == 1u);
-        CHECK(Flipped.Springs[0].Joints[0].GravityDirection.x == Catch::Approx(-0.6f));
-        CHECK(Flipped.Springs[0].Joints[0].GravityDirection.y == Catch::Approx(-0.8f));
-        CHECK(Flipped.Colliders[0].Offset.z == Catch::Approx(0.02f));
+    REQUIRE(Set.ColliderGroups.size() == 2u);
+    CHECK(Set.ColliderGroups[0].Name == "HeadGroup");
+    CHECK(Set.ColliderGroups[0].ColliderIndices == std::vector<u32>{0u});
+    CHECK(Set.ColliderGroups[1].ColliderIndices == std::vector<u32>{1u});
 
-        asset::HumanoidAvatarData Avatar{};
-        Avatar.SkeletonLogicalPath = Skeleton.LogicalPath;
-        Avatar.SpringBones = Set;
-        const std::string JsonText = asset::HumanoidAvatarToJsonText(Avatar);
-        const core::Json Parsed = plana::test::ParseJsonText(JsonText);
-        REQUIRE(Parsed.Contains("spring_bones"));
-        CHECK(Parsed["spring_bones"]["colliders"].Size() == 2u);
-        CHECK(Parsed["spring_bones"]["colliders"][1]["shape"] == "capsule");
-        CHECK(Parsed["spring_bones"]["springs"][0]["joints"][0]["joint_name"] == "HairA");
-        CHECK_FALSE(Parsed["spring_bones"]["springs"][0]["joints"][0].Contains("max_angle_rad"));
-        CHECK(
-            test::ValueOf(Parsed["spring_bones"]["springs"][0]["joints"][1]["max_angle_rad"].AsF32()) ==
-            Catch::Approx(0.5f)
-        );
-        CHECK_FALSE(Parsed["spring_bones"]["springs"][0]["joints"][0].Contains("pose_pull"));
-        CHECK(
-            test::ValueOf(Parsed["spring_bones"]["springs"][0]["joints"][1]["pose_pull"].AsF32()) == Catch::Approx(0.1f)
-        );
-        CHECK_FALSE(Parsed["spring_bones"]["springs"][0]["joints"][1].Contains("rigid"));
-        CHECK(Parsed["spring_bones"]["springs"][0]["joints"][2]["rigid"] == true);
+    REQUIRE(Set.Springs.size() == 1u);
+    const asset::SpringBoneSpringDescription& Spring = Set.Springs[0];
+    CHECK(Spring.Name == "Hair");
+    CHECK(Spring.CenterJointName == "Head");
+    CHECK(Spring.ColliderGroupIndices == std::vector<u32>{0u, 1u});
+    REQUIRE(Spring.Joints.size() == 3u);
+    CHECK(Spring.Joints[0].JointName == "HairA");
+    CHECK(Spring.Joints[0].HitRadius == Catch::Approx(0.02f));
+    CHECK(Spring.Joints[0].Stiffness == Catch::Approx(0.8f));
+    CHECK(Spring.Joints[0].GravityPower == Catch::Approx(0.3f));
+    CHECK(Spring.Joints[0].GravityDirection.x == Catch::Approx(0.6f));
+    CHECK(Spring.Joints[0].GravityDirection.y == Catch::Approx(-0.8f));
+    CHECK(Spring.Joints[0].DragForce == Catch::Approx(0.4f));
+    CHECK(Spring.Joints[1].JointName == "HairB");
+    // Plana extension: MMD joint rotation limit carried by the PMX converter.
+    CHECK(Spring.Joints[0].MaxAngleRad == 0.0f);
+    CHECK(Spring.Joints[1].MaxAngleRad == Catch::Approx(0.5f));
+    CHECK(Spring.Joints[0].PullTowardPose == 0.0f);
+    CHECK(Spring.Joints[1].PullTowardPose == Catch::Approx(0.1f));
+    CHECK(Spring.Joints[0].SideJointNames.empty());
+    CHECK(Spring.Joints[1].SideJointNames == std::vector<std::string>{"HairA"});
+    CHECK_FALSE(Spring.Joints[1].TurnsWithParent);
+    CHECK(Spring.Joints[2].TurnsWithParent);
+    // VRM 1.0 defaults for omitted joint parameters.
+    CHECK(Spring.Joints[2].JointName == "HairC");
+    CHECK(Spring.Joints[2].Stiffness == Catch::Approx(1.0f));
+    CHECK(Spring.Joints[2].DragForce == Catch::Approx(0.5f));
+    CHECK(Spring.Joints[2].GravityDirection.y == Catch::Approx(-1.0f));
+    CHECK(Spring.EndTailLocalOffset.y == Catch::Approx(-0.1f));
+}
 
-        core::Result<asset::HumanoidAvatarData> ReloadedAvatar = asset::HumanoidAvatarFromJsonText(JsonText, &Skeleton);
-        if (!ReloadedAvatar) {
-            FAIL(ReloadedAvatar.error().Message);
-        }
-        const asset::HumanoidAvatarData Reloaded = std::move(ReloadedAvatar).value();
-        REQUIRE(Reloaded.SpringBones.Springs.size() == 1u);
-        CHECK(Reloaded.SpringBones.TotalJointCount() == 3u);
-        CHECK(Reloaded.SpringBones.Colliders.size() == 2u);
-        CHECK(Reloaded.SpringBones.Colliders[0].JointIndex == 1);
-        CHECK(Reloaded.SpringBones.Colliders[1].Shape == asset::SpringBoneColliderShape::Capsule);
-        CHECK(Reloaded.SpringBones.Colliders[1].Tail.y == Catch::Approx(1.3f));
-        CHECK(Reloaded.SpringBones.Springs[0].Joints[2].JointIndex == 4);
-        CHECK(Reloaded.SpringBones.Springs[0].CenterJointIndex == 1);
-        CHECK(Reloaded.SpringBones.Springs[0].EndTailLocalOffset.y == Catch::Approx(-0.1f));
-        CHECK(Reloaded.SpringBones.Springs[0].Joints[0].GravityDirection.x == Catch::Approx(0.6f));
-        CHECK(Reloaded.SpringBones.Springs[0].Joints[0].MaxAngleRad == 0.0f);
-        CHECK(Reloaded.SpringBones.Springs[0].Joints[1].MaxAngleRad == Catch::Approx(0.5f));
-        CHECK(Reloaded.SpringBones.Springs[0].Joints[1].PullTowardPose == Catch::Approx(0.1f));
-        CHECK(Reloaded.SpringBones.Springs[0].Joints[1].SideJointNames == std::vector<std::string>{"HairA"});
-        CHECK_FALSE(Reloaded.SpringBones.Springs[0].Joints[1].TurnsWithParent);
-        CHECK(Reloaded.SpringBones.Springs[0].Joints[2].TurnsWithParent);
+TEST_CASE("A model turned to face forward turns its spring gravity and colliders", "[asset][cooker][springbone]") {
+    const asset::SkeletonAssetData Skeleton = MakeHairSkeleton();
+    const cooker::VrmRawSpringBoneData Raw = ExtractSpringBones(Vrm1HairSprings);
+    const asset::SpringBoneSetDescription Flipped =
+        cooker::BuildCookedSpringBones(Raw, Skeleton, HairNodeToJoint, true);
+    REQUIRE(Flipped.Springs.size() == 1u);
+    CHECK(Flipped.Springs[0].Joints[0].GravityDirection.x == Catch::Approx(-0.6f));
+    CHECK(Flipped.Springs[0].Joints[0].GravityDirection.y == Catch::Approx(-0.8f));
+    CHECK(Flipped.Colliders[0].Offset.z == Catch::Approx(0.02f));
+}
 
-        core::Json LegacyJson = Parsed;
-        LegacyJson.Erase("spring_bones");
-        core::Result<asset::HumanoidAvatarData> LegacyAvatar =
-            asset::HumanoidAvatarFromJsonText(core::ToCompactJsonText(LegacyJson), &Skeleton);
-        REQUIRE(LegacyAvatar.has_value());
-        const asset::HumanoidAvatarData Legacy = std::move(LegacyAvatar).value();
-        CHECK(Legacy.SpringBones.IsEmpty());
-        CHECK_FALSE(plana::test::ParseJsonText(asset::HumanoidAvatarToJsonText(Legacy)).Contains("spring_bones"));
+TEST_CASE("Cooked spring bones survive a round trip through the avatar file", "[asset][cooker][springbone]") {
+    const asset::SkeletonAssetData Skeleton = MakeHairSkeleton();
+    const cooker::VrmRawSpringBoneData Raw = ExtractSpringBones(Vrm1HairSprings);
+    const asset::SpringBoneSetDescription Set = cooker::BuildCookedSpringBones(Raw, Skeleton, HairNodeToJoint, false);
+    asset::HumanoidAvatarData Avatar{};
+    Avatar.SkeletonLogicalPath = Skeleton.LogicalPath;
+    Avatar.SpringBones = Set;
+    const std::string JsonText = asset::HumanoidAvatarToJsonText(Avatar);
+    const core::Json Parsed = plana::test::ParseJsonText(JsonText);
+    REQUIRE(Parsed.Contains("spring_bones"));
+    CHECK(Parsed["spring_bones"]["colliders"].Size() == 2u);
+    CHECK(Parsed["spring_bones"]["colliders"][1]["shape"] == "capsule");
+    CHECK(Parsed["spring_bones"]["springs"][0]["joints"][0]["joint_name"] == "HairA");
+    CHECK_FALSE(Parsed["spring_bones"]["springs"][0]["joints"][0].Contains("max_angle_rad"));
+    CHECK(
+        test::ValueOf(Parsed["spring_bones"]["springs"][0]["joints"][1]["max_angle_rad"].AsF32()) == Catch::Approx(0.5f)
+    );
+    CHECK_FALSE(Parsed["spring_bones"]["springs"][0]["joints"][0].Contains("pose_pull"));
+    CHECK(test::ValueOf(Parsed["spring_bones"]["springs"][0]["joints"][1]["pose_pull"].AsF32()) == Catch::Approx(0.1f));
+    CHECK_FALSE(Parsed["spring_bones"]["springs"][0]["joints"][1].Contains("rigid"));
+    CHECK(Parsed["spring_bones"]["springs"][0]["joints"][2]["rigid"] == true);
+
+    core::Result<asset::HumanoidAvatarData> ReloadedAvatar = asset::HumanoidAvatarFromJsonText(JsonText, &Skeleton);
+    if (!ReloadedAvatar) {
+        FAIL(ReloadedAvatar.error().Message);
     }
+    const asset::HumanoidAvatarData Reloaded = std::move(ReloadedAvatar).value();
+    REQUIRE(Reloaded.SpringBones.Springs.size() == 1u);
+    CHECK(Reloaded.SpringBones.TotalJointCount() == 3u);
+    CHECK(Reloaded.SpringBones.Colliders.size() == 2u);
+    CHECK(Reloaded.SpringBones.Colliders[0].JointIndex == 1);
+    CHECK(Reloaded.SpringBones.Colliders[1].Shape == asset::SpringBoneColliderShape::Capsule);
+    CHECK(Reloaded.SpringBones.Colliders[1].Tail.y == Catch::Approx(1.3f));
+    CHECK(Reloaded.SpringBones.Springs[0].Joints[2].JointIndex == 4);
+    CHECK(Reloaded.SpringBones.Springs[0].CenterJointIndex == 1);
+    CHECK(Reloaded.SpringBones.Springs[0].EndTailLocalOffset.y == Catch::Approx(-0.1f));
+    CHECK(Reloaded.SpringBones.Springs[0].Joints[0].GravityDirection.x == Catch::Approx(0.6f));
+    CHECK(Reloaded.SpringBones.Springs[0].Joints[0].MaxAngleRad == 0.0f);
+    CHECK(Reloaded.SpringBones.Springs[0].Joints[1].MaxAngleRad == Catch::Approx(0.5f));
+    CHECK(Reloaded.SpringBones.Springs[0].Joints[1].PullTowardPose == Catch::Approx(0.1f));
+    CHECK(Reloaded.SpringBones.Springs[0].Joints[1].SideJointNames == std::vector<std::string>{"HairA"});
+    CHECK_FALSE(Reloaded.SpringBones.Springs[0].Joints[1].TurnsWithParent);
+    CHECK(Reloaded.SpringBones.Springs[0].Joints[2].TurnsWithParent);
 
-    SECTION("VRM 0.x secondaryAnimation") {
-        const core::Json Gltf = plana::test::ParseJsonText(R"({
+    core::Json LegacyJson = Parsed;
+    LegacyJson.Erase("spring_bones");
+    core::Result<asset::HumanoidAvatarData> LegacyAvatar =
+        asset::HumanoidAvatarFromJsonText(core::ToCompactJsonText(LegacyJson), &Skeleton);
+    REQUIRE(LegacyAvatar.has_value());
+    const asset::HumanoidAvatarData Legacy = std::move(LegacyAvatar).value();
+    CHECK(Legacy.SpringBones.IsEmpty());
+    CHECK_FALSE(plana::test::ParseJsonText(asset::HumanoidAvatarToJsonText(Legacy)).Contains("spring_bones"));
+}
+
+TEST_CASE("VRM 0.x secondaryAnimation cooks to one spring per branch", "[asset][cooker][springbone]") {
+    const asset::SkeletonAssetData Skeleton = MakeHairSkeleton();
+    const core::Json Gltf = plana::test::ParseJsonText(R"({
             "extensions": {"VRM": {"secondaryAnimation": {
                 "boneGroups": [{
                     "comment": "Hair", "stiffiness": 0.6, "gravityPower": 0.2,
@@ -438,60 +455,60 @@ TEST_CASE(
             }}}
         })");
 
-        const core::Result<cooker::VrmRawSpringBoneData> Extracted = cooker::ExtractVrmSpringBones(Gltf);
-        REQUIRE(Extracted);
-        const cooker::VrmRawSpringBoneData& Raw = *Extracted;
-        CHECK(Raw.FromVrm0);
-        REQUIRE(Raw.Colliders.size() == 2u);
-        // Unity left-handed node-local offset -> glTF right-handed node-local offset (Z flipped).
-        CHECK(Raw.Colliders[0].Offset.x == Catch::Approx(0.01f));
-        CHECK(Raw.Colliders[0].Offset.z == Catch::Approx(-0.02f));
-        REQUIRE(Raw.Springs.size() == 1u);
-        CHECK(Raw.Springs[0].ExpandDescendants);
+    const core::Result<cooker::VrmRawSpringBoneData> Extracted = cooker::ExtractVrmSpringBones(Gltf);
+    REQUIRE(Extracted);
+    const cooker::VrmRawSpringBoneData& Raw = *Extracted;
+    CHECK(Raw.FromVrm0);
+    REQUIRE(Raw.Colliders.size() == 2u);
+    // Unity left-handed node-local offset -> glTF right-handed node-local offset (Z flipped).
+    CHECK(Raw.Colliders[0].Offset.x == Catch::Approx(0.01f));
+    CHECK(Raw.Colliders[0].Offset.z == Catch::Approx(-0.02f));
+    REQUIRE(Raw.Springs.size() == 1u);
+    CHECK(Raw.Springs[0].ExpandDescendants);
 
-        // VRM 0.x models already face the engine's forward (-Z), so the cooker does not turn them.
-        const asset::SpringBoneSetDescription Set = cooker::BuildCookedSpringBones(Raw, Skeleton, NodeToJoint, false);
-        REQUIRE(Set.Colliders.size() == 2u);
-        CHECK(Set.Colliders[0].JointName == "Head");
-        CHECK(Set.Colliders[0].Offset.z == Catch::Approx(-0.02f));
-        REQUIRE(Set.ColliderGroups.size() == 1u);
-        CHECK(Set.ColliderGroups[0].ColliderIndices == std::vector<u32>{0u, 1u});
+    // VRM 0.x models already face the engine's forward (-Z), so the cooker does not turn them.
+    const asset::SpringBoneSetDescription Set = cooker::BuildCookedSpringBones(Raw, Skeleton, HairNodeToJoint, false);
+    REQUIRE(Set.Colliders.size() == 2u);
+    CHECK(Set.Colliders[0].JointName == "Head");
+    CHECK(Set.Colliders[0].Offset.z == Catch::Approx(-0.02f));
+    REQUIRE(Set.ColliderGroups.size() == 1u);
+    CHECK(Set.ColliderGroups[0].ColliderIndices == std::vector<u32>{0u, 1u});
 
-        REQUIRE(Set.Springs.size() == 2u);
-        CHECK(Set.Springs[0].Name == "Hair#0");
-        REQUIRE(Set.Springs[0].Joints.size() == 3u);
-        CHECK(Set.Springs[0].Joints[0].JointName == "HairA");
-        CHECK(Set.Springs[0].Joints[2].JointName == "HairC");
-        CHECK(Set.Springs[1].Name == "Hair#1");
-        REQUIRE(Set.Springs[1].Joints.size() == 1u);
-        CHECK(Set.Springs[1].Joints[0].JointName == "HairSide");
-        for (const asset::SpringBoneSpringDescription& Spring : Set.Springs) {
-            CHECK(Spring.ColliderGroupIndices == std::vector<u32>{0u});
-            CHECK(Spring.CenterJointName.empty());
-            CHECK(glm::length(Spring.EndTailLocalOffset) == Catch::Approx(0.07f).margin(1e-5));
-            for (const asset::SpringBoneJointDescription& Joint : Spring.Joints) {
-                CHECK(Joint.Stiffness == Catch::Approx(0.6f));
-                CHECK(Joint.GravityPower == Catch::Approx(0.2f));
-                CHECK(Joint.DragForce == Catch::Approx(0.3f));
-                CHECK(Joint.HitRadius == Catch::Approx(0.03f));
-                CHECK(Joint.GravityDirection.x == Catch::Approx(0.6f));
-                CHECK(Joint.GravityDirection.y == Catch::Approx(-0.8f));
-            }
+    REQUIRE(Set.Springs.size() == 2u);
+    CHECK(Set.Springs[0].Name == "Hair#0");
+    REQUIRE(Set.Springs[0].Joints.size() == 3u);
+    CHECK(Set.Springs[0].Joints[0].JointName == "HairA");
+    CHECK(Set.Springs[0].Joints[2].JointName == "HairC");
+    CHECK(Set.Springs[1].Name == "Hair#1");
+    REQUIRE(Set.Springs[1].Joints.size() == 1u);
+    CHECK(Set.Springs[1].Joints[0].JointName == "HairSide");
+    for (const asset::SpringBoneSpringDescription& Spring : Set.Springs) {
+        CHECK(Spring.ColliderGroupIndices == std::vector<u32>{0u});
+        CHECK(Spring.CenterJointName.empty());
+        CHECK(glm::length(Spring.EndTailLocalOffset) == Catch::Approx(0.07f).margin(1e-5));
+        for (const asset::SpringBoneJointDescription& Joint : Spring.Joints) {
+            CHECK(Joint.Stiffness == Catch::Approx(0.6f));
+            CHECK(Joint.GravityPower == Catch::Approx(0.2f));
+            CHECK(Joint.DragForce == Catch::Approx(0.3f));
+            CHECK(Joint.HitRadius == Catch::Approx(0.03f));
+            CHECK(Joint.GravityDirection.x == Catch::Approx(0.6f));
+            CHECK(Joint.GravityDirection.y == Catch::Approx(-0.8f));
         }
-        CHECK(Set.Springs[0].EndTailLocalOffset.y == Catch::Approx(-0.07f).margin(1e-5));
-        CHECK(Set.Springs[1].EndTailLocalOffset.x == Catch::Approx(0.07f).margin(1e-5));
     }
+    CHECK(Set.Springs[0].EndTailLocalOffset.y == Catch::Approx(-0.07f).margin(1e-5));
+    CHECK(Set.Springs[1].EndTailLocalOffset.x == Catch::Approx(0.07f).margin(1e-5));
+}
 
-    SECTION("Non-VRM glTF yields no spring data") {
-        const core::Result<cooker::VrmRawSpringBoneData> Extracted =
-            cooker::ExtractVrmSpringBones(plana::test::ParseJsonText(R"({"nodes": []})"));
-        REQUIRE(Extracted);
-        const cooker::VrmRawSpringBoneData& Raw = *Extracted;
-        CHECK(Raw.IsEmpty());
-    }
+TEST_CASE("A glTF without VRM data has no spring bones", "[asset][cooker][springbone]") {
+    const core::Result<cooker::VrmRawSpringBoneData> Extracted =
+        cooker::ExtractVrmSpringBones(plana::test::ParseJsonText(R"({"nodes": []})"));
+    REQUIRE(Extracted);
+    const cooker::VrmRawSpringBoneData& Raw = *Extracted;
+    CHECK(Raw.IsEmpty());
+}
 
-    SECTION("Raw extraction keeps node 0 and drops out-of-range indices") {
-        const core::Json Vrm1 = plana::test::ParseJsonText(R"({
+TEST_CASE("Raw spring bones keep node 0 and drop out-of-range indices", "[asset][cooker][springbone]") {
+    const core::Json Vrm1 = plana::test::ParseJsonText(R"({
             "nodes": [{"translation": [0.0, 0.25, 0.0]}, {"matrix": [1,0,0,0, 0,1,0,0, 0,0,1,0, 0.5,0,0,1]}],
             "extensions": {"VRMC_springBone": {
                 "colliders": [{"node": 0, "shape": {"sphere": {"radius": 0.1}}}],
@@ -499,49 +516,48 @@ TEST_CASE(
                 "springs": [{"colliderGroups": [0, 1], "joints": [{"node": 0}, {"node": 1}, {"node": 7}, {"node": -1}]}]
             }}
         })");
-        const core::Result<cooker::VrmRawSpringBoneData> Extracted = cooker::ExtractVrmSpringBones(Vrm1);
-        REQUIRE(Extracted);
-        const cooker::VrmRawSpringBoneData& Raw = *Extracted;
-        CHECK(Raw.ColliderGroups[0].ColliderIndices == std::vector<u32>{0u});
-        REQUIRE(Raw.Springs.size() == 1u);
-        CHECK(Raw.Springs[0].ColliderGroupIndices == std::vector<u32>{0u});
-        // Node 0 is a real node; -1 is dropped; node 7 has no glTF node and no translation.
-        REQUIRE(Raw.Springs[0].Joints.size() == 3u);
-        CHECK(Raw.Springs[0].Joints[0].NodeIndex == 0);
-        CHECK(Raw.Springs[0].Joints[0].NodeLocalTranslation.y == Catch::Approx(0.25f));
-        CHECK(Raw.Springs[0].Joints[1].NodeLocalTranslation.x == Catch::Approx(0.5f));
-        CHECK(Raw.Springs[0].Joints[2].NodeLocalTranslation == core::Vec3{0.0f, 0.0f, 0.0f});
+    const core::Result<cooker::VrmRawSpringBoneData> Extracted = cooker::ExtractVrmSpringBones(Vrm1);
+    REQUIRE(Extracted);
+    const cooker::VrmRawSpringBoneData& Raw = *Extracted;
+    CHECK(Raw.ColliderGroups[0].ColliderIndices == std::vector<u32>{0u});
+    REQUIRE(Raw.Springs.size() == 1u);
+    CHECK(Raw.Springs[0].ColliderGroupIndices == std::vector<u32>{0u});
+    // Node 0 is a real node; -1 is dropped; node 7 has no glTF node and no translation.
+    REQUIRE(Raw.Springs[0].Joints.size() == 3u);
+    CHECK(Raw.Springs[0].Joints[0].NodeIndex == 0);
+    CHECK(Raw.Springs[0].Joints[0].NodeLocalTranslation.y == Catch::Approx(0.25f));
+    CHECK(Raw.Springs[0].Joints[1].NodeLocalTranslation.x == Catch::Approx(0.5f));
+    CHECK(Raw.Springs[0].Joints[2].NodeLocalTranslation == core::Vec3{0.0f, 0.0f, 0.0f});
 
-        const core::Json Vrm0 = plana::test::ParseJsonText(R"({"extensions": {"VRM": {"secondaryAnimation": {
+    const core::Json Vrm0 = plana::test::ParseJsonText(R"({"extensions": {"VRM": {"secondaryAnimation": {
             "colliderGroups": [
                 {"node": 0, "colliders": [{"radius": 0.1}]},
                 {"node": -1, "colliders": [{"radius": 0.2}]}
             ],
             "boneGroups": [{"comment": "A", "bones": [0, -1]}, {"bones": [1]}]
         }}}})");
-        const core::Result<cooker::VrmRawSpringBoneData> ExtractedVrm0 = cooker::ExtractVrmSpringBones(Vrm0);
-        REQUIRE(ExtractedVrm0);
-        const cooker::VrmRawSpringBoneData& RawVrm0 = *ExtractedVrm0;
-        REQUIRE(RawVrm0.ColliderGroups.size() == 2u);
-        CHECK(RawVrm0.ColliderGroups[0].Name == "collider_group_0");
-        CHECK(RawVrm0.ColliderGroups[1].Name == "collider_group_1");
-        CHECK(RawVrm0.ColliderGroups[0].ColliderIndices.size() == 1u);
-        CHECK(RawVrm0.ColliderGroups[1].ColliderIndices.empty());
-        REQUIRE(RawVrm0.Springs.size() == 2u);
-        REQUIRE(RawVrm0.Springs[0].Joints.size() == 1u);
-        CHECK(RawVrm0.Springs[0].Joints[0].NodeIndex == 0);
-        CHECK(RawVrm0.Springs[1].Name == "bone_group_1");
-    }
+    const core::Result<cooker::VrmRawSpringBoneData> ExtractedVrm0 = cooker::ExtractVrmSpringBones(Vrm0);
+    REQUIRE(ExtractedVrm0);
+    const cooker::VrmRawSpringBoneData& RawVrm0 = *ExtractedVrm0;
+    REQUIRE(RawVrm0.ColliderGroups.size() == 2u);
+    CHECK(RawVrm0.ColliderGroups[0].Name == "collider_group_0");
+    CHECK(RawVrm0.ColliderGroups[1].Name == "collider_group_1");
+    CHECK(RawVrm0.ColliderGroups[0].ColliderIndices.size() == 1u);
+    CHECK(RawVrm0.ColliderGroups[1].ColliderIndices.empty());
+    REQUIRE(RawVrm0.Springs.size() == 2u);
+    REQUIRE(RawVrm0.Springs[0].Joints.size() == 1u);
+    CHECK(RawVrm0.Springs[0].Joints[0].NodeIndex == 0);
+    CHECK(RawVrm0.Springs[1].Name == "bone_group_1");
+}
 
-    SECTION("Wrong types in VRM spring bones fail with the JSON path") {
-        const core::Json Gltf = plana::test::ParseJsonText(R"({
+TEST_CASE("Wrong types in VRM spring bones fail with the JSON path", "[asset][cooker][springbone]") {
+    const core::Json Gltf = plana::test::ParseJsonText(R"({
             "extensions": {"VRMC_springBone": {"springs": [{"joints": [{"node": "two"}]}]}}
         })");
-        const core::Result<cooker::VrmRawSpringBoneData> Extracted = cooker::ExtractVrmSpringBones(Gltf);
-        REQUIRE_FALSE(Extracted);
-        CHECK(Extracted.error().Code == core::ErrorCode::InvalidData);
-        CHECK(Extracted.error().Message.find("springs[0].joints[0].node") != std::string::npos);
-    }
+    const core::Result<cooker::VrmRawSpringBoneData> Extracted = cooker::ExtractVrmSpringBones(Gltf);
+    REQUIRE_FALSE(Extracted);
+    CHECK(Extracted.error().Code == core::ErrorCode::InvalidData);
+    CHECK(Extracted.error().Message.find("springs[0].joints[0].node") != std::string::npos);
 }
 #endif
 
@@ -1670,175 +1686,96 @@ TEST_CASE(
     CHECK(ReloadedSpring->Enabled);
 }
 
-TEST_CASE(
-    "1000-frame multithreaded headless deterministic SpringBone + wind + collider replay "
-    "(0.0 error)",
-    "[anim][springbone][determinism]"
-) {
-    const plana::test::ScopedConsoleSilence ConsoleSilence;
+namespace {
 
-    constexpr usize FrameCount = 1000u;
-    constexpr i32 ExtraDancers = 7;
+world::EntityId SpawnSpringDancer(world::World& W, i32 Index) {
+    const world::EntityId Entity = W.Spawn("SpringDancer_" + std::to_string(Index));
+    world::TransformComponent Transform{};
+    Transform.Position = core::WorldPosition64{12.0 + 3.0 * static_cast<f64>(Index), 0.0, -20.0};
+    W.AddOrReplace<world::TransformComponent>(Entity, Transform);
+    W.AddOrReplace<world::MeshComponent>(Entity).MeshAssetPath = core::MeshPath("engine://models/vroid_sample_a");
+    auto& SkeletonMesh = W.AddOrReplace<anim::SkinnedMeshComponent>(Entity);
+    SkeletonMesh.SkeletonAssetPath = core::SkeletonPath("engine://models/vroid_sample_a/skeleton");
+    SkeletonMesh.AvatarAssetPath = core::AvatarPath("engine://models/vroid_sample_a/avatar");
+    auto& Animator = W.AddOrReplace<anim::AnimatorComponent>(Entity);
+    W.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity).Graph = core::AnimationGraphPath(test::BlendSpaceGraph);
+    Animator.StartTimeSec = 0.11f * static_cast<f32>(Index);
+    W.AddOrReplace<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, Entity, anim::MakeAnimatorRuntime(&Animator));
+    auto& Motion = W.AddOrReplace<anim::LocomotionInputRuntimeComponent>(gameplay::GameplayWrite, Entity);
+    Motion.LocalMoveVelocityMps = core::Vec2{0.0f, -(1.2f + 0.6f * static_cast<f32>(Index))};  // Forward is -Z.
+    Motion.LocomotionSpeedMps = 1.2f + 0.6f * static_cast<f32>(Index);
+    auto& Spring = W.AddOrReplace<anim::SpringBoneComponent>(Entity);
+    Spring.WindScale = 0.5f + 0.25f * static_cast<f32>(Index);
+    Spring.StiffnessScale = 0.6f + 0.1f * static_cast<f32>(Index);
+    Spring.GravityScale = 1.0f + 0.2f * static_cast<f32>(Index);
+    Spring.DragScale = 0.8f + 0.05f * static_cast<f32>(Index);
+    return Entity;
+}
 
-    const auto RunScenario = [&](const char* InstanceName,
-                                 u32 WorkerThreads,
-                                 runtime::Runtime& OutEngine,
-                                 std::vector<u64>& OutFrameHashes,
-                                 u32& OutMaxSimulatedJoints) {
-        REQUIRE(OutEngine.Initialize(MakeHumanoidShowcaseConfig(InstanceName, WorkerThreads)));
-
-        REQUIRE(OutEngine.PatchTuning(
-            "spring_bone",
-            core::Json{
-                {"substeps", 3},
-                {"collision_iterations", 2},
-                {"wind_direction", {0.7, -0.15, -1.0}},
-                {"wind_strength", 0.55},
-                {"wind_gust_strength", 0.9},
-                {"wind_gust_frequency_hz", 0.8},
-                {"wind_spatial_phase_per_m", 1.9},
-            }
-        ));
-
-        world::World& W = OutEngine.GetWorld();
-        const world::EntityId Hero = W.FindEntityByName("VrmHeroine");
-        REQUIRE(Hero.IsValid());
-        W.AddOrReplace<anim::SpringBoneComponent>(Hero);
-
-        std::vector<world::EntityId> Dancers;
-        for (i32 Index = 0; Index < ExtraDancers; ++Index) {
-            const world::EntityId Entity = W.Spawn("SpringDancer_" + std::to_string(Index));
-            world::TransformComponent Transform{};
-            Transform.Position = core::WorldPosition64{12.0 + 3.0 * static_cast<f64>(Index), 0.0, -20.0};
-            W.AddOrReplace<world::TransformComponent>(Entity, Transform);
-            W.AddOrReplace<world::MeshComponent>(Entity).MeshAssetPath =
-                core::MeshPath("engine://models/vroid_sample_a");
-            auto& SkeletonMesh = W.AddOrReplace<anim::SkinnedMeshComponent>(Entity);
-            SkeletonMesh.SkeletonAssetPath = core::SkeletonPath("engine://models/vroid_sample_a/skeleton");
-            SkeletonMesh.AvatarAssetPath = core::AvatarPath("engine://models/vroid_sample_a/avatar");
-            auto& Animator = W.AddOrReplace<anim::AnimatorComponent>(Entity);
-            W.AddOrReplace<anim::AnimationGraphPlayerComponent>(Entity).Graph =
-                core::AnimationGraphPath(test::BlendSpaceGraph);
-            Animator.StartTimeSec = 0.11f * static_cast<f32>(Index);
-            W.AddOrReplace<anim::AnimatorRuntimeComponent>(
-                anim::AnimationWrite,
-                Entity,
-                anim::MakeAnimatorRuntime(&Animator)
-            );
-            auto& Motion = W.AddOrReplace<anim::LocomotionInputRuntimeComponent>(gameplay::GameplayWrite, Entity);
-            Motion.LocalMoveVelocityMps = core::Vec2{0.0f, -(1.2f + 0.6f * static_cast<f32>(Index))};  // Forward is -Z.
-            Motion.LocomotionSpeedMps = 1.2f + 0.6f * static_cast<f32>(Index);
-            auto& Spring = W.AddOrReplace<anim::SpringBoneComponent>(Entity);
-            Spring.WindScale = 0.5f + 0.25f * static_cast<f32>(Index);
-            Spring.StiffnessScale = 0.6f + 0.1f * static_cast<f32>(Index);
-            Spring.GravityScale = 1.0f + 0.2f * static_cast<f32>(Index);
-            Spring.DragScale = 0.8f + 0.05f * static_cast<f32>(Index);
-            Dancers.push_back(Entity);
+[[nodiscard]] platform::InputFrame MakeRunJumpAndSprintInput(usize Tick) {
+    platform::InputFrame Frame{};
+    Frame.Tick = Tick;
+    Frame.DeltaSec = 1.0f / 60.0f;
+    if (Tick < 200u) {
+        Frame.MoveAxis = core::Vec2{0.75f, 0.85f};
+        Frame.LookDelta = core::Vec2{0.35f, 0.0f};
+    } else if (Tick < 420u) {
+        Frame.MoveAxis = core::Vec2{-0.65f, -0.80f};
+        Frame.LookDelta = core::Vec2{-0.5f, 0.0f};
+        if (Tick == 260u) {
+            Frame.SetKeyDown(platform::KeyCode::Space, true);
         }
+    } else if (Tick >= 700u) {
+        Frame.MoveAxis = core::Vec2{0.35f, 1.0f};
+        Frame.LookDelta = core::Vec2{0.6f, 0.0f};
+        Frame.SetKeyDown(platform::KeyCode::LeftShift, true);
+    }
+    return Frame;
+}
 
-        OutFrameHashes.clear();
-        OutFrameHashes.reserve(FrameCount);
-        OutMaxSimulatedJoints = 0;
-        for (usize Tick = 0; Tick < FrameCount; ++Tick) {
-            platform::InputFrame Frame{};
-            Frame.Tick = Tick;
-            Frame.DeltaSec = 1.0f / 60.0f;
-            if (Tick < 200u) {
-                Frame.MoveAxis = core::Vec2{0.75f, 0.85f};
-                Frame.LookDelta = core::Vec2{0.35f, 0.0f};
-            } else if (Tick < 420u) {
-                Frame.MoveAxis = core::Vec2{-0.65f, -0.80f};
-                Frame.LookDelta = core::Vec2{-0.5f, 0.0f};
-                if (Tick == 260u) {
-                    Frame.SetKeyDown(platform::KeyCode::Space, true);
-                }
-            } else if (Tick >= 700u) {
-                Frame.MoveAxis = core::Vec2{0.35f, 1.0f};
-                Frame.LookDelta = core::Vec2{0.6f, 0.0f};
-                Frame.SetKeyDown(platform::KeyCode::LeftShift, true);
-            }
+void KnockDown(world::World& W, world::EntityId Hero) {
+    auto* HeroRagdoll = W.TryGet<physics::RagdollComponent>(Hero);
+    REQUIRE(HeroRagdoll != nullptr);
+    HeroRagdoll->MinActiveDurationSec = 0.45f;
+    HeroRagdoll->SettleRequiredDurationSec = 0.35f;
+    HeroRagdoll->GetUpDurationSec = 0.55f;
+    W.SendRequest(
+        physics::RagdollActivateRequest{.Target = W.MakeRef(Hero), .ImpulseNs = core::Vec3{150.0f, 90.0f, 240.0f}}
+    );
+}
 
-            if (Tick == 450u) {
-                auto* HeroRagdoll = W.TryGet<physics::RagdollComponent>(Hero);
-                REQUIRE(HeroRagdoll != nullptr);
-                HeroRagdoll->MinActiveDurationSec = 0.45f;
-                HeroRagdoll->SettleRequiredDurationSec = 0.35f;
-                HeroRagdoll->GetUpDurationSec = 0.55f;
-                W.SendRequest(
-                    physics::RagdollActivateRequest{
-                        .Target = W.MakeRef(Hero),
-                        .ImpulseNs = core::Vec3{150.0f, 90.0f, 240.0f}
-                    }
-                );
-            }
-
-            for (usize Index = 0; Index < Dancers.size(); ++Index) {
-                auto* Transform = W.TryGet<world::TransformComponent>(Dancers[Index]);
-                REQUIRE(Transform != nullptr);
-                const f64 Time = static_cast<f64>(Tick) / 60.0;
-                const f64 Radius = 1.5 + 0.4 * static_cast<f64>(Index);
-                const f64 Angle = Time * (0.9 + 0.35 * static_cast<f64>(Index));
-                core::WorldPosition64 Position{
-                    12.0 + 3.0 * static_cast<f64>(Index) + Radius * std::cos(Angle),
-                    0.0,
-                    -20.0 + Radius * std::sin(Angle),
-                };
-                if (Index == 2u && Tick >= 500u) {
-                    Position.X += 250.0;  // teleport (state reset path)
-                }
-                if (Index == 3u && (Tick % 97u) == 0u) {
-                    Position.Z += 0.6;  // sub-teleport hitch (inertia clamp path)
-                }
-                auto Placed = *Transform;
-                Placed.Position = Position;
-                Placed.Rotation = glm::angleAxis(static_cast<f32>(-Angle), core::Axis::Up);
-                W.Set(Dancers[Index], Placed);
-                if (Index == 5u) {
-                    auto* Spring = W.TryGet<anim::SpringBoneComponent>(Dancers[Index]);
-                    Spring->Enabled = ((Tick / 150u) % 2u) == 0u;  // live toggling
-                }
-            }
-
-            OutEngine.GetPlatform().InjectInput(Frame);
-            REQUIRE(OutEngine.StepFrame());
-            OutFrameHashes.push_back(HashSkinningPalettes(OutEngine));
-            OutMaxSimulatedJoints = std::max(
-                OutMaxSimulatedJoints,
-                OutEngine.GetAnimationEngine().Inspect()["spring_bones"]["last_simulated_joints"].AsU32().value_or(0u)
-            );
+void MoveDancersInCircles(world::World& W, std::span<const world::EntityId> Dancers, usize Tick) {
+    for (usize Index = 0; Index < Dancers.size(); ++Index) {
+        auto* Transform = W.TryGet<world::TransformComponent>(Dancers[Index]);
+        REQUIRE(Transform != nullptr);
+        const f64 Time = static_cast<f64>(Tick) / 60.0;
+        const f64 Radius = 1.5 + 0.4 * static_cast<f64>(Index);
+        const f64 Angle = Time * (0.9 + 0.35 * static_cast<f64>(Index));
+        core::WorldPosition64 Position{
+            12.0 + 3.0 * static_cast<f64>(Index) + Radius * std::cos(Angle),
+            0.0,
+            -20.0 + Radius * std::sin(Angle),
+        };
+        if (Index == 2u && Tick >= 500u) {
+            Position.X += 250.0;  // teleport (state reset path)
         }
-    };
+        if (Index == 3u && (Tick % 97u) == 0u) {
+            Position.Z += 0.6;  // sub-teleport hitch (inertia clamp path)
+        }
+        auto Placed = *Transform;
+        Placed.Position = Position;
+        Placed.Rotation = glm::angleAxis(static_cast<f32>(-Angle), core::Axis::Up);
+        W.Set(Dancers[Index], Placed);
+        if (Index == 5u) {
+            auto* Spring = W.TryGet<anim::SpringBoneComponent>(Dancers[Index]);
+            Spring->Enabled = ((Tick / 150u) % 2u) == 0u;  // live toggling
+        }
+    }
+}
 
-    runtime::Runtime EngineA;
-    runtime::Runtime EngineB;
-    std::vector<u64> HashesA;
-    std::vector<u64> HashesB;
-    u32 MaxJointsA = 0;
-    u32 MaxJointsB = 0;
-    RunScenario("plana-springbone-det-1T", 1u, EngineA, HashesA, MaxJointsA);
-    RunScenario("plana-springbone-det-4T", 4u, EngineB, HashesB, MaxJointsB);
-
-    CHECK(MaxJointsA >= 8u * 30u);
-    CHECK(MaxJointsA == MaxJointsB);
+void CheckSamePosesAndPlaces(const runtime::Runtime& EngineA, const runtime::Runtime& EngineB) {
     const world::World& WorldA = EngineA.GetWorld();
     const world::World& WorldB = EngineB.GetWorld();
-    const world::EntityId HeroA = WorldA.FindEntityByName("VrmHeroine");
-    const core::Json HeroSpring = EngineA.GetAnimationEngine().InspectEntity(WorldA, HeroA)["spring_bones"];
-    CHECK(HeroSpring["simulating"] == true);
-    CHECK(test::ValueOf(HeroSpring["reset_count"].AsU32()) >= 1u);  // ragdoll hand-off
-    const core::Json TeleportedSpring =
-        EngineA.GetAnimationEngine().InspectEntity(WorldA, WorldA.FindEntityByName("SpringDancer_2"))["spring_bones"];
-    CHECK(test::ValueOf(TeleportedSpring["reset_count"].AsU32()) >= 1u);  // teleport
-    CHECK(std::ranges::adjacent_find(HashesA, std::not_equal_to<>()) != HashesA.end());
-
-    REQUIRE(HashesA.size() == FrameCount);
-    REQUIRE(HashesB.size() == FrameCount);
-    usize MismatchedFrames = 0;
-    for (usize Tick = 0; Tick < FrameCount; ++Tick) {
-        MismatchedFrames += (HashesA[Tick] != HashesB[Tick]) ? 1u : 0u;
-    }
-    CHECK(MismatchedFrames == 0u);
-
     const std::vector<world::EntityId> EntitiesA = WorldA.GetAliveEntitiesSorted();
     const std::vector<world::EntityId> EntitiesB = WorldB.GetAliveEntitiesSorted();
     REQUIRE(EntitiesA.size() == EntitiesB.size());
@@ -1878,7 +1815,96 @@ TEST_CASE(
     CHECK(MaxPositionError == 0.0);
     CHECK(MaxSkinError == 0.0f);
     CHECK(MaxModelError == 0.0f);
+}
 
+}  // namespace
+
+TEST_CASE(
+    "A 1000-frame run with spring bones, wind and colliders is the same with one and four worker threads",
+    "[anim][springbone][determinism]"
+) {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    constexpr usize FrameCount = 1000u;
+    constexpr i32 ExtraDancers = 7;
+
+    const auto RunScenario = [&](const char* InstanceName,
+                                 u32 WorkerThreads,
+                                 runtime::Runtime& OutEngine,
+                                 std::vector<u64>& OutFrameHashes,
+                                 u32& OutMaxSimulatedJoints) {
+        REQUIRE(OutEngine.Initialize(MakeHumanoidShowcaseConfig(InstanceName, WorkerThreads)));
+
+        REQUIRE(OutEngine.PatchTuning(
+            "spring_bone",
+            core::Json{
+                {"substeps", 3},
+                {"collision_iterations", 2},
+                {"wind_direction", {0.7, -0.15, -1.0}},
+                {"wind_strength", 0.55},
+                {"wind_gust_strength", 0.9},
+                {"wind_gust_frequency_hz", 0.8},
+                {"wind_spatial_phase_per_m", 1.9},
+            }
+        ));
+
+        world::World& W = OutEngine.GetWorld();
+        const world::EntityId Hero = W.FindEntityByName("VrmHeroine");
+        REQUIRE(Hero.IsValid());
+        W.AddOrReplace<anim::SpringBoneComponent>(Hero);
+
+        std::vector<world::EntityId> Dancers;
+        for (i32 Index = 0; Index < ExtraDancers; ++Index) {
+            Dancers.push_back(SpawnSpringDancer(W, Index));
+        }
+        OutFrameHashes.clear();
+        OutFrameHashes.reserve(FrameCount);
+        OutMaxSimulatedJoints = 0;
+        for (usize Tick = 0; Tick < FrameCount; ++Tick) {
+            if (Tick == 450u) {
+                KnockDown(W, Hero);
+            }
+            MoveDancersInCircles(W, Dancers, Tick);
+            OutEngine.GetPlatform().InjectInput(MakeRunJumpAndSprintInput(Tick));
+            REQUIRE(OutEngine.StepFrame());
+            OutFrameHashes.push_back(HashSkinningPalettes(OutEngine));
+            OutMaxSimulatedJoints = std::max(
+                OutMaxSimulatedJoints,
+                OutEngine.GetAnimationEngine().Inspect()["spring_bones"]["last_simulated_joints"].AsU32().value_or(0u)
+            );
+        }
+    };
+
+    runtime::Runtime EngineA;
+    runtime::Runtime EngineB;
+    std::vector<u64> HashesA;
+    std::vector<u64> HashesB;
+    u32 MaxJointsA = 0;
+    u32 MaxJointsB = 0;
+    RunScenario("plana-springbone-det-1T", 1u, EngineA, HashesA, MaxJointsA);
+    RunScenario("plana-springbone-det-4T", 4u, EngineB, HashesB, MaxJointsB);
+
+    CHECK(MaxJointsA >= 8u * 30u);
+    CHECK(MaxJointsA == MaxJointsB);
+    const world::World& WorldA = EngineA.GetWorld();
+    const world::EntityId HeroA = WorldA.FindEntityByName("VrmHeroine");
+    const core::Json HeroSpring = EngineA.GetAnimationEngine().InspectEntity(WorldA, HeroA)["spring_bones"];
+    CHECK(HeroSpring["simulating"] == true);
+    CHECK(test::ValueOf(HeroSpring["reset_count"].AsU32()) >= 1u);  // ragdoll hand-off
+    const core::Json TeleportedSpring =
+        EngineA.GetAnimationEngine().InspectEntity(WorldA, WorldA.FindEntityByName("SpringDancer_2"))["spring_bones"];
+    CHECK(test::ValueOf(TeleportedSpring["reset_count"].AsU32()) >= 1u);  // teleport
+    CHECK(std::ranges::adjacent_find(HashesA, std::not_equal_to<>()) != HashesA.end());
+
+    REQUIRE(HashesA.size() == FrameCount);
+    REQUIRE(HashesB.size() == FrameCount);
+    usize MismatchedFrames = 0;
+    for (usize Tick = 0; Tick < FrameCount; ++Tick) {
+        MismatchedFrames += (HashesA[Tick] != HashesB[Tick]) ? 1u : 0u;
+    }
+    CHECK(MismatchedFrames == 0u);
+
+    CheckSamePosesAndPlaces(EngineA, EngineB);
     EngineA.Shutdown();
     EngineB.Shutdown();
 }
