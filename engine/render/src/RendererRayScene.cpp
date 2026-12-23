@@ -29,7 +29,7 @@ constexpr u64 UnusedFramesBeforeRelease = 60;
         Mask = RayMaskMoving;
     }
     if ((Instance.Flags & interop::InstanceFlagCastShadow) != 0u) {
-        Mask |= RayMaskShadowCaster | (LightSource ? 0u : RayMaskLocalShadowCaster);
+        Mask |= RayMaskShadowCaster | (LightSource ? 0u : RayMaskShadowCasterNoLightSource);
     }
     return static_cast<u8>(Mask);
 }
@@ -135,7 +135,7 @@ void Renderer::ImplState::AppendRayParticles(const FrameState& F) {
                     .Transform = rhi::InactiveInstanceTransform,
                     .CustomIndex = Range.First + Particle * Range.PerParticle,
                     // Particles move like characters do, so probe rays pass through them too.
-                    .Mask = static_cast<u8>(RayMaskMoving | RayMaskShadowCaster | RayMaskLocalShadowCaster),
+                    .Mask = static_cast<u8>(RayMaskMoving | RayMaskShadowCaster | RayMaskShadowCasterNoLightSource),
                     .BottomLevel = BottomLevel,
                 }
             );
