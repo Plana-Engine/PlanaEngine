@@ -75,7 +75,7 @@ struct LampWorld {
     }
 
     [[nodiscard]] EntityId Part(EntityId Root, const char* LocalUuid) {
-        const auto Template = Target.GetPrefabs().Get(Target, LampPrefab());
+        const auto Template = Target.GetPrefabs().GetOrLoad(Target, LampPrefab());
         REQUIRE(Template);
         return Target.FindEntityByUuid(
             plana::world::MakePrefabInstanceUuid(Target.GetUuid(Root), **Template, ParseUuid(LocalUuid))

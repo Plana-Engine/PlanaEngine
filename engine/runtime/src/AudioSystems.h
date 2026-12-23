@@ -1,27 +1,30 @@
 #pragma once
 
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
+#include "plana/asset/AssetManager.h"
 #include "plana/audio/AudioEngine.h"
 #include "plana/audio/SoundCue.h"
 #include "plana/audio/SpatialMix.h"
 #include "plana/core/Math.h"
 #include "plana/core/Result.h"
+#include "plana/physics/PhysicsWorld.h"
+#include "plana/world/ActiveCamera.h"
+#include "plana/world/Components.h"
 #include "plana/world/Entity.h"
 #include "plana/world/EntityRef.h"
+#include "plana/world/Sound.h"
 #include "plana/world/SystemSchedulerFwd.h"
+#include "plana/world/SystemWorldFwd.h"
+#include "plana/world/Time.h"
 
 namespace plana::platform {
 class VirtualFileSystem;
 }  // namespace plana::platform
-
-namespace plana::world {
-struct ReverbZoneComponent;
-class World;
-}  // namespace plana::world
 
 namespace plana::runtime {
 
@@ -42,6 +45,21 @@ struct AmbientEmitter {
     f32 WaitSec = 0.0f;
 };
 
+class SoundPlayer;
+
+using PlaySoundsWorld = world::SystemWorld<
+    world::Reads<
+        world::ActiveCamera,
+        world::GlobalTransformComponent,
+        world::FixedTime,
+        world::ReverbZoneComponent,
+        world::AmbientSoundComponent,
+        physics::PhysicsWorld,
+        asset::AssetManager>,
+    world::Writes<SoundPlayer, audio::AudioEngine>,
+    world::Sends<>,
+    world::Takes<world::SoundPlayRequest>>;
+
 class SoundPlayer {
 public:
     static constexpr std::string_view ServiceName = "SoundPlayer";
@@ -49,34 +67,39 @@ public:
     explicit SoundPlayer(const platform::VirtualFileSystem& InVfs) noexcept
         : Vfs(InVfs) {}
 
+    void Step(PlaySoundsWorld& World);
     void Release(audio::AudioEngine& Audio);
     void ReleaseScene(audio::AudioEngine& Audio);
 
-    [[nodiscard]] const platform::VirtualFileSystem& GetVfs() const noexcept {
-        return Vfs;
-    }
     [[nodiscard]] audio::SoundCueLibrary& GetCues() noexcept {
         return Cues;
     }
-    [[nodiscard]] u32 NextDraw() noexcept;
     [[nodiscard]] u32 GetDrawCount() const noexcept {
         return DrawCount;
     }
     void SetDrawCount(u32 Count) noexcept {
         DrawCount = Count;
     }
-    void UpdateReverb(audio::AudioEngine& Audio, const world::ReverbZoneComponent* Zone, f32 DeltaSec);
-    [[nodiscard]] std::map<world::EntityId, AmbientEmitter>& GetAmbientEmitters() noexcept {
-        return AmbientEmitters;
-    }
-    [[nodiscard]] std::vector<SoundVoice>& GetVoices() noexcept {
-        return Voices;
-    }
-    [[nodiscard]] std::map<std::string, std::vector<u8>, std::less<>>& GetFiles() noexcept {
-        return Files;
-    }
 
 private:
+    [[nodiscard]] u32 NextDraw() noexcept;
+    [[nodiscard]] f32 DrawAmbientWait(const world::AmbientSoundComponent& Ambient);
+    [[nodiscard]] const std::vector<u8>& GetOrLoadFile(const asset::AssetManager& Assets, const core::SoundPath& Sound);
+    std::optional<audio::AudioStreamHandle> StartSound(
+        PlaySoundsWorld& World,
+        const world::SoundPlayRequest& Request,
+        bool Looping
+    );
+    [[nodiscard]] bool IsAmbientInRange(
+        PlaySoundsWorld& World,
+        world::EntityId Entity,
+        const world::AmbientSoundComponent& Ambient,
+        const world::GlobalTransformComponent* Listener
+    );
+    void StopAmbientLoop(audio::AudioEngine& Audio, AmbientEmitter& Emitter);
+    void UpdateAmbientSounds(PlaySoundsWorld& World, const world::GlobalTransformComponent* Listener, f32 DeltaSec);
+    void UpdateReverb(audio::AudioEngine& Audio, const world::ReverbZoneComponent* Zone, f32 DeltaSec);
+    void UpdateVoices(PlaySoundsWorld& World, const world::GlobalTransformComponent* Listener, f32 DeltaSec);
     void ReleaseVoices(audio::AudioEngine& Audio, bool Keep2D);
 
     static constexpr f32 DryReverbDecaySec = 1.0f;

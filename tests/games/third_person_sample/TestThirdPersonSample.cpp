@@ -306,9 +306,10 @@ TEST_CASE(
     REQUIRE(Tick < 180);
     CHECK(PlayerPosition().Y > 2.1);
     Step(1, 1.0f);
-    const std::shared_ptr<const anim::AnimationGraph> Graph = Engine.GetAnimationEngine().GetAnimationGraphs().Get(
-        World.Get<anim::AnimationGraphPlayerComponent>(Player).Graph.GetPath()
-    );
+    const std::shared_ptr<const anim::AnimationGraph> Graph =
+        Engine.GetAnimationEngine().GetAnimationGraphs().GetOrLoad(
+            World.Get<anim::AnimationGraphPlayerComponent>(Player).Graph.GetPath()
+        );
     REQUIRE(Graph != nullptr);
     const f32 FallStartSec = Graph->StateClips.at("Jumping"_id).FallStartSec;
     REQUIRE(FallStartSec > 0.0f);

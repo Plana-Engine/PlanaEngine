@@ -404,7 +404,7 @@ struct AnimationEngine::ImplState {
     ) {
         bool GraphExtractsRootMotion = false;
         if (GraphPlayer != nullptr && Run.TargetState != LocomotionAnimationState::Grounded) {
-            if (const std::shared_ptr<const AnimationGraph> Graph = Graphs.Get(GraphPlayer->Graph.GetPath())) {
+            if (const std::shared_ptr<const AnimationGraph> Graph = Graphs.GetOrLoad(GraphPlayer->Graph.GetPath())) {
                 const core::StringId StateKey = GraphStateKey(Run.TargetState, Run.TargetCustomStateName);
                 if (const auto StIt = Graph->StateClips.find(StateKey); StIt != Graph->StateClips.end()) {
                     GraphExtractsRootMotion = StIt->second.ExtractRootMotion;
@@ -447,7 +447,7 @@ struct AnimationEngine::ImplState {
         const AnimatorRuntimeComponent& Run,
         bool WaitForAssets
     ) {
-        Item.Graph = Item.GraphPlayer != nullptr ? Graphs.Get(Item.GraphPlayer->Graph.GetPath()) : nullptr;
+        Item.Graph = Item.GraphPlayer != nullptr ? Graphs.GetOrLoad(Item.GraphPlayer->Graph.GetPath()) : nullptr;
 
         if (Item.ClipPlayer != nullptr) {
             Item.PlayerClip = ResolveClipWithRetarget(

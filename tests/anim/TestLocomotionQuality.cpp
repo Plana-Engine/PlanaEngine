@@ -1285,7 +1285,7 @@ TEST_CASE(
     REQUIRE(Assets.Initialize(Vfs, Jobs));
     anim::AnimationEngine Animation;
     Animation.GetAnimationGraphs().SetFileSystem(&Vfs);
-    const f32 HalfLifeSec = Animation.GetAnimationGraphs().Get(test::BlendSpaceGraph)->BlendWeightHalfLifeSec;
+    const f32 HalfLifeSec = Animation.GetAnimationGraphs().GetOrLoad(test::BlendSpaceGraph)->BlendWeightHalfLifeSec;
     REQUIRE(HalfLifeSec > 0.0f);
 
     world::World World;

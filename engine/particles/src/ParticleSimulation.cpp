@@ -170,7 +170,7 @@ bool ParticleSimulation::RefreshInstance(ParticleEffectInstance& Instance) {
     if (!Instance.EffectPath.IsSet()) {
         return false;
     }
-    std::shared_ptr<const ParticleEffectDescription> Current = Effects.Get(Instance.EffectPath.GetPath());
+    std::shared_ptr<const ParticleEffectDescription> Current = Effects.GetOrLoad(Instance.EffectPath.GetPath());
     if (Current == nullptr || Current == Instance.Source) {
         return false;
     }
