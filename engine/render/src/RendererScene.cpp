@@ -73,12 +73,13 @@ void Renderer::ImplState::ChooseDepthPasses(FrameState& F) const {
         HasInstances && (Post.AmbientOcclusion.Enabled || ActiveScene.Environment.ContactShadowLengthM > 0.0f);
     F.RunScreenReflections = HasInstances && Post.ScreenReflections.Quality != ScreenReflectionQuality::Off &&
         Post.ScreenReflections.MaxRoughness > 0.0f && Post.AntiAliasing == AntiAliasingMode::Taa;
+    F.RunSunVisibility = HasInstances && WantsSunVisibility();
     F.RunOcclusionCulling = HasInstances && Post.GpuCullingEnabled && Post.OcclusionCullingEnabled;
 
     const bool ToonRimReadsDepth = F.ToonInstanceCount > 0u && Toon.RimEnabled;
     const bool ToonHairShadowReadsDepth = F.ToonInstanceCount > 0u && Toon.HairShadowEnabled && !F.RunHairDepth;
     F.RunDepthPrepass = ToonRimReadsDepth || ToonHairShadowReadsDepth || F.RunSeeThrough || F.RunScreenOcclusion ||
-        F.RunScreenReflections;
+        F.RunScreenReflections || F.RunSunVisibility;
 }
 
 bool Renderer::ImplState::UploadInstances(const FrameState& F) {
@@ -192,6 +193,9 @@ void Renderer::ImplState::FillScreenTextureGlobals(const FrameState& F, GpuScene
     }
     if (F.RunScreenOcclusion) {
         Globals.ScreenOcclusionBindless = Targets.ScreenOcclusion[1].GetIndexForGpuTable();
+    }
+    if (F.RunSunVisibility) {
+        Globals.SunVisibilityBindless = Targets.SunVisibility.GetIndexForGpuTable();
     }
     if (F.RunScreenReflections) {
         Globals.ScreenReflectionBindless =
