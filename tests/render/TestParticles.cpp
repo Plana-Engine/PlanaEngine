@@ -2304,11 +2304,15 @@ namespace {
          core::Json::MakeArray({
              {{"name", "PreviewCamera"},
               {"components",
-               {{"Prefab", {{"path", "engine://prefabs/particle_preview/night_camera.prefab.json"}}},
+               {{"Camera", core::Json::MakeObject()},
+                {"Exposure", {{"ev100", 5.5}}},
+                {"Projection", {{"fov_y_deg", 24.0}}},
                 {"Transform", {{"position", {0.0, 1.0, 3.0}}}}}}},
              {{"name", "Sun"},
               {"components",
-               {{"DirectionalLight", {{"illuminance_lux", 400.0}}}, {"Transform", {{"rotation", {0.0, 90.0, 0.0}}}}}}},
+               {{"DirectionalLight", {{"illuminance_lux", 400.0}}},
+                {"Environment", {{"sky_luminance_nits", 1.0}}},
+                {"Transform", {{"rotation", {0.0, 90.0, 0.0}}}}}}},
              {{"name", "Effect"},
               {"components",
                {{"ParticleEffect", {{"effect_path", "game://particles/material.particle.json"}}},
@@ -2317,9 +2321,9 @@ namespace {
     };
 }
 
-[[nodiscard]] core::Json SmokePuffs(u32 Count, f64 Alpha, f64 SelfShadow) {
+[[nodiscard]] core::Json SmokePuffs(f64 Alpha, f64 SelfShadow) {
     return OneEmitterEffect(
-        {{"burst_count", Count}},
+        {{"rate_per_sec", 40.0}},
         core::Json::MakeArray({
             {{"type", "Lifetime"}, {"sec", 1.5}},
             {{"type", "Size"}, {"m", 1.5}},
@@ -2358,13 +2362,13 @@ TEST_CASE("Particles: six-way lit smoke is bright toward the light and shades it
         << plana::core::ToCanonicalJsonText(SmokeSceneLitFromTheRight());
 
     render::ImageRgba8 Shaded{};
-    if (!RenderMaterialEffect(GameRoot.Path, SmokePuffs(24u, 1.0, 1.0), Shaded)) {
+    if (!RenderMaterialEffect(GameRoot.Path, SmokePuffs(1.0, 1.0), Shaded)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping six-way light test");
     }
     render::ImageRgba8 Unshaded{};
     render::ImageRgba8 Thin{};
-    REQUIRE(RenderMaterialEffect(GameRoot.Path, SmokePuffs(24u, 1.0, 0.0), Unshaded));
-    REQUIRE(RenderMaterialEffect(GameRoot.Path, SmokePuffs(24u, 0.05, 0.0), Thin));
+    REQUIRE(RenderMaterialEffect(GameRoot.Path, SmokePuffs(1.0, 0.0), Unshaded));
+    REQUIRE(RenderMaterialEffect(GameRoot.Path, SmokePuffs(0.05, 0.0), Thin));
     test::SaveTestImage("particles_smoke_self_shadow_with", Shaded);
     test::SaveTestImage("particles_smoke_self_shadow_without", Unshaded);
     test::SaveTestImage("particles_smoke_thin", Thin);
@@ -2380,7 +2384,7 @@ TEST_CASE("Particles: six-way lit smoke is bright toward the light and shades it
     CHECK(ShadedMean < UnshadedMean * 0.9);
     CHECK(ThinMean < UnshadedMean * 0.8);
 
-    core::Json CrossFaded = SmokePuffs(24u, 1.0, 1.0);
+    core::Json CrossFaded = SmokePuffs(1.0, 1.0);
     CrossFaded["emitters"][0]["render"]["flipbook"] = {{"columns", 8}, {"rows", 8}};
     render::ImageRgba8 Faded{};
     REQUIRE(RenderMaterialEffect(GameRoot.Path, CrossFaded, Faded));
