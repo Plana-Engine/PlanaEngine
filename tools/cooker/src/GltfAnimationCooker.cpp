@@ -2,6 +2,7 @@
 #include <cmath>
 #include <format>
 #include <optional>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -9,6 +10,7 @@
 
 #include "GltfCookJob.h"
 #include "plana/cooker/GltfCooker.h"
+#include "plana/core/AsciiText.h"
 #include "plana/core/ByteIo.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
@@ -18,21 +20,16 @@ namespace plana::cooker {
 
 namespace {
 
-std::string SanitizeClipIdentifier(std::string_view RawName, usize FallbackIndex) {
-    std::string Out;
-    Out.reserve(RawName.size());
-    for (char Ch : RawName) {
-        if ((Ch >= 'a' && Ch <= 'z') || (Ch >= 'A' && Ch <= 'Z') || (Ch >= '0' && Ch <= '9') || Ch == '_' ||
-            Ch == '-') {
-            Out.push_back(Ch);
-        } else if (Ch == ' ' || Ch == '.') {
-            Out.push_back('_');
+[[nodiscard]] std::string SanitizeClipIdentifier(std::string_view RawName, usize FallbackIndex) {
+    std::string Identifier;
+    for (const char Character : RawName) {
+        if (core::IsAsciiLetterOrDigit(Character) || Character == '_' || Character == '-') {
+            Identifier.push_back(Character);
+        } else if (Character == ' ' || Character == '.') {
+            Identifier.push_back('_');
         }
     }
-    if (Out.empty()) {
-        return std::format("clip_{}", FallbackIndex);
-    }
-    return Out;
+    return Identifier.empty() ? std::format("clip_{}", FallbackIndex) : Identifier;
 }
 
 u16 RegisterTargetName(asset::AnimationAssetData& AnimationData, std::string_view Name) {
@@ -85,52 +82,20 @@ core::Result<CookedAnimation> CookAnimationData(
     }
 
     std::vector<asset::AssetChunkWriteInput> Chunks;
-    Chunks.push_back(
-        asset::AssetChunkWriteInput{
-            .ChunkId = asset::ChunkAnimationHeader,
-            .Payload = core::BytesOf(Hdr),
-        }
-    );
-    Chunks.push_back(
-        asset::AssetChunkWriteInput{
-            .ChunkId = asset::ChunkAnimationChannels,
-            .Payload = core::BytesOfArray(Animation.Channels),
-        }
-    );
-    Chunks.push_back(
-        asset::AssetChunkWriteInput{
-            .ChunkId = asset::ChunkAnimationTimes,
-            .Payload = core::BytesOfArray(Animation.KeyframeTimes),
-        }
-    );
-    Chunks.push_back(
-        asset::AssetChunkWriteInput{
-            .ChunkId = asset::ChunkAnimationValues,
-            .Payload = core::BytesOfArray(Animation.KeyframeValues),
-        }
-    );
+    const auto Add = [&Chunks](u32 ChunkId, std::span<const u8> Payload) {
+        Chunks.push_back(asset::AssetChunkWriteInput{.ChunkId = ChunkId, .Payload = Payload});
+    };
+    Add(asset::ChunkAnimationHeader, core::BytesOf(Hdr));
+    Add(asset::ChunkAnimationChannels, core::BytesOfArray(Animation.Channels));
+    Add(asset::ChunkAnimationTimes, core::BytesOfArray(Animation.KeyframeTimes));
+    Add(asset::ChunkAnimationValues, core::BytesOfArray(Animation.KeyframeValues));
     if (!Animation.CutTimes.empty()) {
-        Chunks.push_back(
-            asset::AssetChunkWriteInput{
-                .ChunkId = asset::ChunkAnimationCuts,
-                .Payload = core::BytesOfArray(Animation.CutTimes),
-            }
-        );
+        Add(asset::ChunkAnimationCuts, core::BytesOfArray(Animation.CutTimes));
     }
     if (!NamesText.empty()) {
-        Chunks.push_back(
-            asset::AssetChunkWriteInput{
-                .ChunkId = asset::ChunkAnimationJointNames,
-                .Payload = core::TextBytes(NamesText),
-            }
-        );
+        Add(asset::ChunkAnimationJointNames, core::TextBytes(NamesText));
     }
-    Chunks.push_back(
-        asset::AssetChunkWriteInput{
-            .ChunkId = asset::ChunkJsonMetadata,
-            .Payload = core::TextBytes(MetaText),
-        }
-    );
+    Add(asset::ChunkJsonMetadata, core::TextBytes(MetaText));
 
     core::Result<asset::SerializedAssetContainer> Container =
         asset::SerializeAssetContainer(asset::AssetKind::Animation, SourceHash, Chunks);
@@ -395,15 +360,7 @@ void GltfCookJob::AppendMorphWeightChannel(
     const u32 FirstTime = static_cast<u32>(AnimationData.KeyframeTimes.size());
     const u32 FirstValue = static_cast<u32>(AnimationData.KeyframeValues.size());
 
-    std::vector<f32> Times(TimeAccessor.count, 0.0f);
-    f32 PreviousValidTime = 0.0f;
-    fastgltf::iterateAccessorWithIndex<f32>(Gltf, TimeAccessor, [&](f32 Value, std::size_t Index) {
-        const f32 SafeT = std::isfinite(Value) ? std::max({PreviousValidTime, 0.0f, Value}) : PreviousValidTime;
-        Times[Index] = SafeT;
-        PreviousValidTime = SafeT;
-        AnimationData.DurationSec = std::max(AnimationData.DurationSec, SafeT);
-    });
-    AnimationData.KeyframeTimes.insert(AnimationData.KeyframeTimes.end(), Times.begin(), Times.end());
+    AppendKeyframeTimes(Gltf, TimeAccessor, AnimationData);
 
     std::vector<f32> RawWeights(OutAccessor.count, 0.0f);
     fastgltf::iterateAccessorWithIndex<f32>(Gltf, OutAccessor, [&](f32 Value, std::size_t Index) {
@@ -437,7 +394,6 @@ void GltfCookJob::AppendMorphWeightChannel(
             .TargetNameIndex = NameIndex,
         }
     );
-    return;
 }
 
 }  // namespace plana::cooker

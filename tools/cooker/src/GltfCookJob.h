@@ -1,5 +1,6 @@
 #pragma once
 
+#include "SkeletonJointOrder.h"
 #include "plana/cooker/CookSidecar.h"
 #include "plana/cooker/GltfCooker.h"
 #include "plana/cooker/HumanoidAutoMapper.h"
@@ -70,6 +71,9 @@ private:
     // Node hierarchy, bind matrices and the unified character skeleton: multi-skin models (e.g. VRoid / VRM 1.0 /
     // Mixamo) remap into one skeleton, and +Z facing models (glTF, VRM 1.0) turn to the engine's -Z forward.
     [[nodiscard]] core::Result<void> AnalyzeNodesAndSkins();
+    [[nodiscard]] core::Result<void> ReadNodes();
+    [[nodiscard]] core::Result<void> MergeSkinsIntoOneSkeleton();
+    void ReadInverseBindMatrices(const fastgltf::Skin& Skin);
     [[nodiscard]] core::Result<void> SaveCookedContainer(
         const std::string& LogicalKey,
         asset::AssetKind Kind,
@@ -122,6 +126,9 @@ private:
     [[nodiscard]] core::Result<u32> AddMaterialSlot(const fastgltf::Primitive& Primitive, MeshCookWork& Work);
 
     [[nodiscard]] core::Result<void> CookSkeletonAndAvatar();
+    [[nodiscard]] core::Result<asset::SkeletonAssetData> CookSkeleton();
+    [[nodiscard]] asset::SkeletonJointDescription MakeJoint(usize NodeIndex) const;
+    [[nodiscard]] core::Result<void> CookAvatar(const asset::SkeletonAssetData& Skeleton);
     [[nodiscard]] core::Result<void> CookAnimations();
     [[nodiscard]] core::Result<void> CookAnimation(
         usize AnimationIndex,
@@ -141,12 +148,7 @@ private:
         asset::AnimationAssetData& AnimationData
     );
 
-    void AppendModelNodes(
-        usize NodeIndex,
-        const core::Mat4& ParentTransform,
-        u32 Depth,
-        std::vector<u8>& ActiveAncestors
-    );
+    void AppendModelNode(usize NodeIndex);
     void BuildModelPrefab();
     [[nodiscard]] core::Result<void> WriteModelEntryAndManifest();
 
@@ -161,7 +163,7 @@ private:
     const std::string Stem;
     const std::string Prefix;
 
-    std::vector<i32> NodeParentIndices;
+    NodeTree Nodes;
     std::vector<std::string> NodeNames;
     std::vector<core::Mat4> NodeLocalBindMatrices;
     std::vector<i32> NodeToMeshIndex;
@@ -171,7 +173,7 @@ private:
     core::Mat4 CoordinateFix{1.0f};
     std::vector<usize> UnifiedJointNodes;
     std::unordered_map<usize, u32> UnifiedNodeToJointIndex;
-    std::unordered_map<usize, core::Mat4> NodeRawInverseBind;
+    std::unordered_map<usize, core::Mat4> NodeInverseBindMatrices;
     std::vector<std::vector<u16>> SkinJointRemap;
 
     // This model's own manifest entries. The manifest is read only when they are written into it, so that what another
@@ -192,6 +194,7 @@ private:
     std::vector<std::vector<std::string>> CookedMeshMorphNames;
 
     std::vector<std::string> CookedSkinPaths;
+    // For each root joint, what stands above it: its non-joint ancestors and the turn to the engine's forward.
     std::unordered_map<usize, core::Mat4> RootJointAncestorPrefix;
     asset::HumanoidAvatarData CookedAvatar{};
     bool HasCookedAvatar = false;

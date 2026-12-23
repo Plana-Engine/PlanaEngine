@@ -27,34 +27,6 @@ VrmExtractedMetadata ReadVrmMetadataOrWarn(const core::Json& RawGltfJson) {
     return std::move(Meta).value();
 }
 
-core::Mat4 NodeLocalMatrix(const fastgltf::Node& Node) {
-    if (const auto* TrsPtr = std::get_if<fastgltf::TRS>(&Node.transform)) {
-        const core::Vec3 Translation{TrsPtr->translation[0], TrsPtr->translation[1], TrsPtr->translation[2]};
-        const core::Quat RawRotation{
-            TrsPtr->rotation[3],
-            TrsPtr->rotation[0],
-            TrsPtr->rotation[1],
-            TrsPtr->rotation[2]
-        };
-        const f32 RotationLengthSquared = glm::dot(RawRotation, RawRotation);
-        const core::Quat Rotation = (RotationLengthSquared > 1e-8f) ? (RawRotation / std::sqrt(RotationLengthSquared))
-                                                                    : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
-        const core::Vec3 Scale{TrsPtr->scale[0], TrsPtr->scale[1], TrsPtr->scale[2]};
-        return glm::translate(core::Mat4{1.0f}, Translation) * glm::mat4_cast(Rotation) *
-            glm::scale(core::Mat4{1.0f}, Scale);
-    }
-    if (const auto* MatrixPtr = std::get_if<fastgltf::math::nmat4x4>(&Node.transform)) {
-        core::Mat4 Result{1.0f};
-        for (i32 Column = 0; Column < 4; ++Column) {
-            for (i32 Row = 0; Row < 4; ++Row) {
-                Result[Column][Row] = (*MatrixPtr)[static_cast<usize>(Column)][static_cast<usize>(Row)];
-            }
-        }
-        return Result;
-    }
-    return core::Mat4{1.0f};
-}
-
 }  // namespace
 
 GltfCookJob::GltfCookJob(
@@ -132,65 +104,49 @@ core::Result<void> GltfCookJob::SaveCookedContainer(
     return {};
 }
 
-void GltfCookJob::AppendModelNodes(
-    usize NodeIndex,
-    const core::Mat4& ParentTransform,
-    u32 Depth,
-    std::vector<u8>& ActiveAncestors
-) {
-    if (NodeIndex >= Gltf.nodes.size() || Depth > 256u || ActiveAncestors[NodeIndex] != 0u) {
+void GltfCookJob::AppendModelNode(usize NodeIndex) {
+    const fastgltf::Node& Node = Gltf.nodes[NodeIndex];
+    if (!Node.meshIndex.has_value() || *Node.meshIndex >= CookedMeshPaths.size() ||
+        CookedMeshPaths[*Node.meshIndex].empty()) {
         return;
     }
-    ActiveAncestors[NodeIndex] = 1u;
-    const fastgltf::Node& Node = Gltf.nodes[NodeIndex];
-    const core::Mat4 WorldMatrix = ParentTransform * NodeLocalMatrix(Node);
-
-    if (Node.meshIndex.has_value() && *Node.meshIndex < CookedMeshPaths.size() &&
-        !CookedMeshPaths[*Node.meshIndex].empty()) {
-        asset::CookedModelNodeDescription NodeDescription{};
-        NodeDescription.Name = Node.name.empty() ? ("node_" + std::to_string(NodeIndex)) : Node.name;
+    asset::CookedModelNodeDescription Description{};
+    Description.Name = NodeNames[NodeIndex];
+    Description.MeshLogicalPath = CookedMeshPaths[*Node.meshIndex];
+    if (Node.skinIndex.has_value() && *Node.skinIndex < CookedSkinPaths.size()) {
         // Per glTF 2.0 §3.7.3.3, skinned mesh nodes ignore their own node transform.
-        const bool IsSkinnedNode = Node.skinIndex.has_value() && *Node.skinIndex < CookedSkinPaths.size() &&
-            !CookedSkinPaths[*Node.skinIndex].empty();
-        NodeDescription.LocalToModel = IsSkinnedNode
-            ? core::Mat4{1.0f}
-            : (TurnedToEngineForward ? (CoordinateFix * WorldMatrix * CoordinateFix) : WorldMatrix);
-        NodeDescription.MeshLogicalPath = CookedMeshPaths[*Node.meshIndex];
-        if (IsSkinnedNode) {
-            NodeDescription.SkeletonLogicalPath = CookedSkinPaths[*Node.skinIndex];
-        }
-        Summary.ModelPrefab.Nodes.push_back(std::move(NodeDescription));
+        Description.SkeletonLogicalPath = CookedSkinPaths[*Node.skinIndex];
+    } else {
+        const core::Mat4& Global = NodeGlobalBindMatrices[NodeIndex];
+        Description.LocalToModel = TurnedToEngineForward ? CoordinateFix * Global * CoordinateFix : Global;
     }
-
-    for (usize ChildIndex : Node.children) {
-        AppendModelNodes(ChildIndex, WorldMatrix, Depth + 1u, ActiveAncestors);
-    }
-    ActiveAncestors[NodeIndex] = 0u;
+    Summary.ModelPrefab.Nodes.push_back(std::move(Description));
 }
 
 void GltfCookJob::BuildModelPrefab() {
     Summary.ModelPrefab.SourceLogicalPath = Prefix;
-    std::vector<u8> ActiveAncestors(Gltf.nodes.size(), 0u);
+    std::vector<usize> Remaining;
     if (!Gltf.scenes.empty()) {
-        const usize SceneIndex = Gltf.defaultScene.value_or(0);
-        const fastgltf::Scene& Scene = Gltf.scenes[std::min(SceneIndex, Gltf.scenes.size() - 1u)];
-        for (usize RootNodeIndex : Scene.nodeIndices) {
-            AppendModelNodes(RootNodeIndex, core::Mat4{1.0f}, 0u, ActiveAncestors);
-        }
+        const usize SceneIndex = std::min<usize>(Gltf.defaultScene.value_or(0), Gltf.scenes.size() - 1u);
+        const auto& SceneNodes = Gltf.scenes[SceneIndex].nodeIndices;
+        Remaining.assign(SceneNodes.rbegin(), SceneNodes.rend());
     } else {
-        std::vector<u8> HasParent(Gltf.nodes.size(), 0u);
-        for (const fastgltf::Node& Node : Gltf.nodes) {
-            for (usize ChildIndex : Node.children) {
-                if (ChildIndex < HasParent.size()) {
-                    HasParent[ChildIndex] = 1u;
-                }
+        for (usize NodeIndex = Gltf.nodes.size(); NodeIndex-- > 0;) {
+            if (Nodes.Parents[NodeIndex] < 0) {
+                Remaining.push_back(NodeIndex);
             }
         }
-        for (usize NodeIndex = 0; NodeIndex < Gltf.nodes.size(); ++NodeIndex) {
-            if (HasParent[NodeIndex] == 0u) {
-                AppendModelNodes(NodeIndex, core::Mat4{1.0f}, 0u, ActiveAncestors);
-            }
+    }
+    // Each node before its children, siblings in file order.
+    while (!Remaining.empty()) {
+        const usize NodeIndex = Remaining.back();
+        Remaining.pop_back();
+        if (NodeIndex >= Gltf.nodes.size()) {
+            continue;
         }
+        AppendModelNode(NodeIndex);
+        const auto& Children = Gltf.nodes[NodeIndex].children;
+        Remaining.insert(Remaining.end(), Children.rbegin(), Children.rend());
     }
 }
 

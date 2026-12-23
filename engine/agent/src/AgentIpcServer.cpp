@@ -134,8 +134,8 @@ enum class ConnectionNext : u8 {
         return Client.ReceiveBuffer.size() > MaxAuthenticatedBufferBytes ? ConnectionNext::Close
                                                                          : ConnectionNext::KeepOpen;
     }
-    const bool Unwelcome = Client.ReceiveBuffer.size() > MaxUnauthenticatedBufferBytes ||
-        LooksLikeHttpRequest(Client.ReceiveBuffer);
+    const bool Unwelcome =
+        Client.ReceiveBuffer.size() > MaxUnauthenticatedBufferBytes || LooksLikeHttpRequest(Client.ReceiveBuffer);
     return Unwelcome ? ConnectionNext::Reject : ConnectionNext::KeepOpen;
 }
 
@@ -186,9 +186,8 @@ struct AgentIpcServer::ImplState {
         , Dispatcher(InCommands, std::move(SessionId)) {}
 
     [[nodiscard]] core::Result<void> WriteTokenFiles(const std::string& ConfiguredDirectory) {
-        const std::filesystem::path Directory = ConfiguredDirectory.empty()
-            ? GetDefaultAgentTokenDirectory()
-            : std::filesystem::path(ConfiguredDirectory);
+        const std::filesystem::path Directory =
+            ConfiguredDirectory.empty() ? GetDefaultAgentTokenDirectory() : std::filesystem::path(ConfiguredDirectory);
         const std::filesystem::path TokenFile = GetAgentTokenFilePath(Directory, BoundPort);
         if (!WriteAgentTokenFile(TokenFile, AuthToken)) {
             return core::Fail(

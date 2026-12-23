@@ -78,10 +78,7 @@ enum class ExitCode : i32 {
     }
     std::ifstream Input(Options.RpcFilePath);
     if (!Input.is_open()) {
-        return core::Fail(
-            core::ErrorCode::NotFound,
-            std::format("Failed to open --rpc-file: {}", Options.RpcFilePath)
-        );
+        return core::Fail(core::ErrorCode::NotFound, std::format("Failed to open --rpc-file: {}", Options.RpcFilePath));
     }
     std::string Line;
     while (std::getline(Input, Line)) {
@@ -146,7 +143,10 @@ enum class ExitCode : i32 {
 }
 
 // Stops at the first command that fails, after printing its response.
-[[nodiscard]] ExitCode RunRpcCommands(agent::EditorCommandRegistry& Commands, std::span<const std::string> RpcCommands) {
+[[nodiscard]] ExitCode RunRpcCommands(
+    agent::EditorCommandRegistry& Commands,
+    std::span<const std::string> RpcCommands
+) {
     agent::AgentDispatcher Dispatcher(Commands, "rpc");
     for (const std::string& Command : RpcCommands) {
         const std::string Response = Dispatcher.ExecuteRequestText(Command);
