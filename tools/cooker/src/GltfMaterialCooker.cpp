@@ -477,7 +477,7 @@ void GltfCookJob::ApplyVrmMaterialHint(const VrmMaterialHint& Hint, asset::Mater
     asset::MaterialBinaryDescription& Material = MaterialData.Description;
     if (Hint.IsMToon) {
         Material.ShadingModel = asset::ShadingModelId::Toon;
-        Material.CustomParams = Hint.CustomParams;
+        Material.CustomParams = {Hint.ShadingShift, Hint.ShadingToony, Hint.ShadeLuminance, 0.0f};
         if (Hint.HasShadeColor) {
             Material.ShadeColorFactor = {Hint.ShadeColor[0], Hint.ShadeColor[1], Hint.ShadeColor[2], 1.0f};
             Material.ToonFlags |= asset::MaterialToonFlags::HasShadeColor;

@@ -286,8 +286,8 @@ struct MaterialBinaryDescription {
 };
 static_assert(sizeof(MaterialBinaryDescription) == 320, "MaterialBinaryDescription must be 320 bytes");
 
-inline constexpr u32 MaterialBinaryDescriptionMinBytes = 248u;
-static_assert(sizeof(MaterialBinaryDescription) >= MaterialBinaryDescriptionMinBytes);
+inline constexpr u32 MaterialBinaryDescriptionFirstLayoutBytes = 248u;
+static_assert(sizeof(MaterialBinaryDescription) >= MaterialBinaryDescriptionFirstLayoutBytes);
 
 inline constexpr u32 MaxSkeletonJoints = 4096;
 

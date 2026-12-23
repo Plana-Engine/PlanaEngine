@@ -153,7 +153,7 @@ TEST_CASE("Material rule fields share one vocabulary between cook.json and mater
 
 TEST_CASE("Material header chunks from older, shorter layouts still decode", "[asset]") {
     using plana::asset::MaterialBinaryDescription;
-    using plana::asset::MaterialBinaryDescriptionMinBytes;
+    using plana::asset::MaterialBinaryDescriptionFirstLayoutBytes;
 
     MaterialBinaryDescription Cooked{};
     Cooked.BaseColorFactor = {0.25f, 0.5f, 0.75f, 1.0f};
@@ -182,7 +182,7 @@ TEST_CASE("Material header chunks from older, shorter layouts still decode", "[a
         Decoded.BaseColorFactor = {9.0f, 9.0f, 9.0f, 9.0f};
         REQUIRE(
             plana::asset::DecodeMaterialBinaryDescription(
-                std::span<const plana::u8>(Bytes.data(), MaterialBinaryDescriptionMinBytes),
+                std::span<const plana::u8>(Bytes.data(), MaterialBinaryDescriptionFirstLayoutBytes),
                 Decoded
             )
         );
@@ -205,7 +205,7 @@ TEST_CASE("Material header chunks from older, shorter layouts still decode", "[a
         MaterialBinaryDescription Decoded{};
         CHECK_FALSE(
             plana::asset::DecodeMaterialBinaryDescription(
-                std::span<const plana::u8>(Bytes.data(), MaterialBinaryDescriptionMinBytes - 8u),
+                std::span<const plana::u8>(Bytes.data(), MaterialBinaryDescriptionFirstLayoutBytes - 8u),
                 Decoded
             )
         );
