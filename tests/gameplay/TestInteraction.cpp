@@ -8,6 +8,7 @@
 #include "TestConsoleSilence.h"
 #include "TestRuntimeConfig.h"
 #include "plana/core/Angle.h"
+#include "plana/core/EnumNames.h"
 #include "plana/core/Math.h"
 #include "plana/core/Uuid.h"
 #include "plana/gameplay/CameraRig.h"
@@ -480,6 +481,43 @@ TEST_CASE(
     Interactor.ProximitySensor = {};
     CHECK(Scene.Step().empty());
     CHECK(WorldRef.Resolve(Scene.GetFocus().Focused) == HigherUuidItem);
+}
+
+TEST_CASE("Reach to a mesh collider is measured to the mesh, not to a box around its origin", "[gameplay]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    for (const auto Shape : {physics::ColliderShapeKind::ConvexHull, physics::ColliderShapeKind::StaticTriangleMesh}) {
+        InteractionScene Scene;
+        world::World& WorldRef = Scene.Engine.GetWorld();
+        // A capsule mesh lying toward the character: its near end is 2 m from its origin.
+        WorldRef.AddOrReplace<world::TransformComponent>(
+            Scene.Door,
+            world::TransformComponent{
+                .Position = core::WorldPosition64{0.0, 1.0, 0.0},
+                .Rotation = glm::angleAxis(glm::radians(90.0f), core::Axis::Right),
+                .Scale = core::Vec3{2.0f, 2.0f, 2.0f},
+            }
+        );
+        WorldRef.AddOrReplace<physics::ColliderComponent>(Scene.Door) = physics::ColliderComponent{
+            .Shape = Shape,
+            .MeshAssetPath = core::MeshPath("engine://primitives/capsule"),
+        };
+        const auto StandAt = [&](f64 Z) {
+            WorldRef.AddOrReplace<world::TransformComponent>(
+                Scene.Character,
+                world::TransformComponent{.Position = core::WorldPosition64{0.0, 0.0, Z}}
+            );
+            WorldRef.AddOrReplace<world::TransformComponent>(
+                Scene.Camera,
+                world::TransformComponent{.Position = core::WorldPosition64{0.0, 1.0, Z + 1.0}}
+            );
+            Scene.Step();
+            Scene.PressInteract();
+            return Scene.Step().size();
+        };
+        INFO("shape " << core::EnumName(Shape));
+        CHECK(StandAt(4.5) == 1u);
+        CHECK(StandAt(5.5) == 0u);
+    }
 }
 
 TEST_CASE("An NPC without a camera executes validated actions through InteractRequest", "[gameplay]") {

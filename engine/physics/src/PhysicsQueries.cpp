@@ -467,4 +467,46 @@ std::vector<OverlapHit> PhysicsWorld::OverlapCapsule(const CapsuleOverlapQuery& 
     return OverlapShapeAll(*Impl, ProbeShape, ShapeTransform, Query.Center, Query.Filter);
 }
 
+std::optional<core::WorldPosition64> PhysicsWorld::FindClosestPoint(
+    world::EntityId Entity,
+    const core::WorldPosition64& From
+) const {
+    if (!IsInitialized() || !IsFiniteWorldPosition(From)) {
+        return std::nullopt;
+    }
+    const JoltSimulationState& Sim = *Impl->Sim;
+    const auto Record = Sim.BodiesByEntity.find(Entity);
+    if (Record == Sim.BodiesByEntity.end()) {
+        return std::nullopt;
+    }
+    const JPH::TransformedShape Shape = Sim.JoltSystem.GetBodyInterface().GetTransformedShape(Record->second.BodyId);
+    const JPH::RVec3 Base = ToJoltRVec3(From);
+    JPH::AABox Bounds = Shape.GetWorldSpaceBounds();
+    Bounds.Translate(-Base);
+    const JPH::Vec3 ToFarthestCorner = JPH::Vec3::sMax(Bounds.mMin.Abs(), Bounds.mMax.Abs());
+
+    constexpr f32 ProbeRadiusM = 0.01f;
+    const JPH::SphereShape Probe = MakeSphereProbe(ProbeRadiusM);
+    JPH::CollideShapeSettings Settings;
+    Settings.mMaxSeparationDistance = ToFarthestCorner.Length();
+    Settings.mBackFaceMode = JPH::EBackFaceMode::CollideWithBackFaces;
+    JPH::ClosestHitCollisionCollector<JPH::CollideShapeCollector> Closest;
+    Shape.CollideShape(
+        &Probe,
+        JPH::Vec3::sOne(),
+        JPH::RMat44::sTranslation(Base),
+        Settings,
+        Base,
+        Closest,
+        JPH::ShapeFilter{}
+    );
+    if (!Closest.HadHit()) {
+        return std::nullopt;
+    }
+    if (Closest.mHit.mPenetrationDepth >= ProbeRadiusM) {
+        return From;
+    }
+    return From.Translated(core::DVec3{FromJoltVec3(Closest.mHit.mContactPointOn2)});
+}
+
 }  // namespace plana::physics

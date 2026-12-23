@@ -180,6 +180,11 @@ public:
     [[nodiscard]] std::vector<OverlapHit> OverlapSphere(const SphereOverlapQuery& Query) const;
     [[nodiscard]] std::vector<OverlapHit> OverlapBox(const BoxOverlapQuery& Query) const;
     [[nodiscard]] std::vector<OverlapHit> OverlapCapsule(const CapsuleOverlapQuery& Query) const;
+    // On the entity's body, or From itself inside a solid one. None while the entity has no body.
+    [[nodiscard]] std::optional<core::WorldPosition64> FindClosestPoint(
+        world::EntityId Entity,
+        const core::WorldPosition64& From
+    ) const;
     [[nodiscard]] NavigationGeometry CollectNavigationGeometry() const;
 
     void AddImpulse(world::EntityId Entity, const core::Vec3& ImpulseNs);
