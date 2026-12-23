@@ -290,6 +290,8 @@ struct VertexAttribute {
 struct GraphicsPipelineDescription {
     ShaderHandle VertexShader{};
     ShaderHandle FragmentShader{};
+    // Values for the fragment shader's `[vk::constant_id(N)]` constants, by N. The others keep their defaults.
+    std::vector<u32> FragmentConstants;
     std::vector<VertexAttribute> VertexAttributes;
     u32 VertexStrideBytes = 0;
     std::vector<Format> ColorAttachmentFormats;
