@@ -342,6 +342,7 @@ TEST_CASE("Cooks running at the same time all end up in the manifest", "[cooker]
     std::vector<u8> Succeeded(CookCount, 0u);
     {
         std::vector<std::jthread> Threads;
+        Threads.reserve(CookCount);
         for (usize Index = 0; Index < CookCount; ++Index) {
             Threads.emplace_back([&, Index] {
                 const cooker::AudioCookOptions Options{
