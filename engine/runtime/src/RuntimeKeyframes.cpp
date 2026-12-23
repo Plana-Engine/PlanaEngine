@@ -25,8 +25,8 @@ constexpr usize MaxKeyframes = 32;
 void Runtime::CaptureKeyframeIfDue() {
     Impl::InputRecordingState& Recording = Self->Recording;
     // A keyframe after an unrepeated change would hold what replaying from the scene start can't reproduce.
-    if (!Self->Config.KeepRewindKeyframes || Recording.StartPending || Self->Replay.Rewinding ||
-        !Recording.UnrepeatedChanges.IsEmpty()) {
+    if (Self->Config.InputRecording != InputRecordingMode::InputAndKeyframes || Recording.StartPending ||
+        Self->Replay.Rewinding || !Recording.UnrepeatedChanges.IsEmpty()) {
         return;
     }
     const f64 LastSec = Recording.Keyframes.empty() ? 0.0 : Recording.Keyframes.back()->SimTimeSec;

@@ -285,8 +285,8 @@ TEST_CASE(
     "[runtime][replay][rewind][snapshot][slow]"
 ) {
     const test::ScopedConsoleSilence ConsoleSilence;
-    const auto RewindAfterPlay = [](bool KeepRewindKeyframes) {
-        test::ThirdPersonSampleSession Session(test::SampleSessionStart::BeforeFirstTick, KeepRewindKeyframes);
+    const auto RewindAfterPlay = [](runtime::InputRecordingMode Recording) {
+        test::ThirdPersonSampleSession Session(test::SampleSessionStart::BeforeFirstTick, Recording);
         REQUIRE(Session.Initialized);
         runtime::Runtime& Engine = Session.Engine;
         PlayFrames(Engine, 0, 240);
@@ -295,8 +295,11 @@ TEST_CASE(
         for (i32 Frame = 0; Frame < 1000 && Engine.GetRewindTimeline().Seeking; ++Frame) {
             REQUIRE(Engine.StepFrames(1) == 1u);
         }
-        CHECK(Started->Contains("from_keyframe_sec") == KeepRewindKeyframes);
+        CHECK(Started->Contains("from_keyframe_sec") == (Recording == runtime::InputRecordingMode::InputAndKeyframes));
         return Engine.ComputeSimulationStateHash();
     };
-    CHECK(RewindAfterPlay(false) == RewindAfterPlay(true));
+    CHECK(
+        RewindAfterPlay(runtime::InputRecordingMode::InputOnly) ==
+        RewindAfterPlay(runtime::InputRecordingMode::InputAndKeyframes)
+    );
 }

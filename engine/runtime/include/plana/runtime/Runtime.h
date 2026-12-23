@@ -82,6 +82,13 @@ enum class RuntimeMode : u8 {
     Window = 1,
 };
 
+// Replay and rewind need the recorded input; keyframes make a rewind start near its time, not at the scene start.
+enum class InputRecordingMode : u8 {
+    Off,
+    InputOnly,
+    InputAndKeyframes,
+};
+
 enum class GraphicsMode : u8 {
     Auto = 0,
     Enabled = 1,
@@ -137,7 +144,7 @@ struct RuntimeConfig {
     std::string SaveDirectory;
     bool AllowPhysicalPaths = true;
     bool EnableHotReload = true;
-    bool KeepRewindKeyframes = true;
+    InputRecordingMode InputRecording = InputRecordingMode::InputAndKeyframes;
     std::optional<u32> HotReloadPollIntervalMs;
     std::optional<bool> EnableShaderHotReload{};
     std::optional<bool> EnableAssetRecook{};

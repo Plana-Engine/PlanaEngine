@@ -163,7 +163,6 @@ std::string Runtime::ComputeSimulationStateHash() const {
 
 void Runtime::BeginInputRecording() {
     Impl::InputRecordingState& Recording = Self->Recording;
-    Recording.StartPending = false;
     Recording.StartTick = Self->Stats.SimTicksExecuted;
     if (Self->Replay.Active && Self->Replay.Rewinding) {
         const core::Json& Timeline = Self->Rewind.Timeline;
@@ -231,7 +230,13 @@ void Runtime::RecordTickInput(const platform::ResolvedInputActions& Actions, f64
             return;
         }
         Self->Physics.ResetSimulationState();
-        BeginInputRecording();
+        Recording.StartPending = false;
+        if (Self->Config.InputRecording != InputRecordingMode::Off) {
+            BeginInputRecording();
+        }
+    }
+    if (Self->Config.InputRecording == InputRecordingMode::Off) {
+        return;
     }
     std::vector<std::string> Changes;
     const u64 EditCount = Self->SceneEdits.GetRecordCount();
@@ -260,7 +265,7 @@ void Runtime::RecordTickInput(const platform::ResolvedInputActions& Actions, f64
 
 void Runtime::RecordRepeatedChange(core::Json Change) {
     Impl::InputRecordingState& Recording = Self->Recording;
-    if (Recording.StartPending) {
+    if (Self->Config.InputRecording == InputRecordingMode::Off || Recording.StartPending) {
         return;
     }
     Change["tick"] = Recording.Ticks.GetTickCount();
@@ -268,6 +273,9 @@ void Runtime::RecordRepeatedChange(core::Json Change) {
 }
 
 core::Result<core::Json> Runtime::BuildInputRecording() {
+    if (Self->Config.InputRecording == InputRecordingMode::Off) {
+        return core::Fail(core::ErrorCode::Refused, "this game does not record input (RuntimeConfig::InputRecording)");
+    }
     const Impl::InputRecordingState& Recording = Self->Recording;
     if (Recording.StartPending || Recording.Ticks.GetTickCount() == 0) {
         return core::Fail(core::ErrorCode::Refused, "nothing recorded yet: no tick has run since the scene started");
