@@ -468,6 +468,25 @@ void AddLight(inout SixWayLight Light, SpriteSides Sides, float3 Direction, floa
     }
 }
 
+// A puff is wide enough to reach across the edge of a light or a shadow, so it is lit at four corners.
+float3 PuffCorner(float3 P, float Size, SpriteSides Sides, uint Corner) {
+    float2 Side = float2(float(Corner & 1u), float(Corner >> 1u)) * 2.0 - 1.0;
+    return P + (Sides.Axis[0] * Side.x + Sides.Axis[1] * Side.y) * (Size * 0.5 * PuffCornerReach);
+}
+
+float3 LocalLightAtPuffCorner(GpuSceneGlobals Globals, GpuLocalLight LocalLight, float3 Corner, float PuffRadius) {
+    float3 L;
+    float3 Irradiance;
+    if (!EvaluateLocalLight(LocalLight, Corner, L, Irradiance)) {
+        return float3(0.0, 0.0, 0.0);
+    }
+    // A light near or inside the puff spreads over all of its smoke instead of burning one spot.
+    float3 ToLight = LocalLight.PositionAndRange.xyz - Corner;
+    float DistanceSquared = dot(ToLight, ToLight);
+    float Spread = DistanceSquared / (DistanceSquared + PuffRadius * PuffRadius);
+    return Irradiance * (Spread * SampleLocalShadowAtPoint(Globals, LocalLight, Corner));
+}
+
 [shader("compute")]
 [numthreads(64, 1, 1)]
 void SixWayLightMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
@@ -496,6 +515,7 @@ void SixWayLightMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     // The sky is one wide light on each side: a sixth of the sphere, seen past the other puffs.
     static const float SkyShare = 2.0 / 3.0;
     SixWayLight Light;
+    float4 CornerLuminance = float4(0.0, 0.0, 0.0, 0.0);
     float3 PositiveOpen;
     float3 NegativeOpen;
     for (uint Side = 0u; Side < 3u; ++Side) {
@@ -504,35 +524,45 @@ void SixWayLightMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         NegativeOpen[Side] = PuffTransmittance(Emitter, Local, P, -Axis);
         Light.FromPositive[Side] = SkyLight(Globals, Axis) * (SkyShare * PositiveOpen[Side]);
         Light.FromNegative[Side] = SkyLight(Globals, -Axis) * (SkyShare * NegativeOpen[Side]);
+        CornerLuminance += Luminance(Light.FromPositive[Side] + Light.FromNegative[Side]);
+    }
+    float3 Corners[4];
+    for (uint Corner = 0u; Corner < 4u; ++Corner) {
+        Corners[Corner] = PuffCorner(P, Particle.PositionAndSize.w, Sides, Corner);
     }
     float3 SunDirection = normalize(Globals.SunDirectionAndIntensity.xyz);
-    float3 Sun = Globals.SunColorAndIblIntensity.rgb * Globals.SunDirectionAndIntensity.w *
-        SampleSunShadowAtPoint(Globals, P);
+    float3 Sun = Globals.SunColorAndIblIntensity.rgb * (Globals.SunDirectionAndIntensity.w / Pi);
     if (any(Sun > 0.0)) {
-        AddLight(Light, Sides, SunDirection, Sun * (PuffTransmittance(Emitter, Local, P, SunDirection) / Pi));
+        float4 Open;
+        for (uint Corner = 0u; Corner < 4u; ++Corner) {
+            Open[Corner] = SampleSunShadowAtPoint(Globals, Corners[Corner]) *
+                PuffTransmittance(Emitter, Local, Corners[Corner], SunDirection);
+        }
+        AddLight(Light, Sides, SunDirection, Sun * (dot(Open, float4(1.0, 1.0, 1.0, 1.0)) * 0.25));
+        CornerLuminance += Luminance(Sun) * Open;
     }
     uint2 OffsetCount = LocalLightsNear(Globals, P);
     for (uint Item = 0u; Item < OffsetCount.y; ++Item) {
         GpuLocalLight LocalLight = LoadLocalLight(Globals, LoadClusterLightIndex(Globals, OffsetCount.x + Item));
-        float3 L;
-        float3 Irradiance;
-        if (EvaluateLocalLight(LocalLight, P, L, Irradiance)) {
-            float3 Along = float3(dot(L, Sides.Axis[0]), dot(L, Sides.Axis[1]), dot(L, Sides.Axis[2]));
-            float Open = dot(Along * Along, select(Along >= 0.0, PositiveOpen, NegativeOpen));
-            // A light near or inside the puff spreads over all of its smoke instead of burning its middle.
-            float3 ToLight = LocalLight.PositionAndRange.xyz - P;
-            float DistanceSquared = dot(ToLight, ToLight);
-            float Radius = Puff.PositionAndRadius.w;
-            float Spread = DistanceSquared / (DistanceSquared + Radius * Radius);
-            float Shadow = SampleLocalShadowAtPoint(Globals, LocalLight, P);
-            AddLight(Light, Sides, L, Irradiance * (Shadow * Spread * Open / Pi));
+        float3 ToLight = LocalLight.PositionAndRange.xyz - P;
+        float3 L = ToLight * rsqrt(max(dot(ToLight, ToLight), 1e-8));
+        float3 Along = float3(dot(L, Sides.Axis[0]), dot(L, Sides.Axis[1]), dot(L, Sides.Axis[2]));
+        float Open = dot(Along * Along, select(Along >= 0.0, PositiveOpen, NegativeOpen));
+        float3 Sum = float3(0.0, 0.0, 0.0);
+        for (uint Corner = 0u; Corner < 4u; ++Corner) {
+            float3 Radiance = LocalLightAtPuffCorner(Globals, LocalLight, Corners[Corner], Puff.PositionAndRadius.w) *
+                (Open / Pi);
+            Sum += Radiance;
+            CornerLuminance[Corner] += Luminance(Radiance);
         }
+        AddLight(Light, Sides, L, Sum * 0.25);
     }
     float3 Color = Puff.ColorAndOpticalDepth.rgb;
     for (uint Side = 0u; Side < 3u; ++Side) {
         Particle.LightFromRightUpFront[Side] = PackSharedExponent(Light.FromPositive[Side] * Color);
         Particle.LightFromLeftDownBack[Side] = PackSharedExponent(Light.FromNegative[Side] * Color);
     }
+    Particle.LightFromRightUpFront.w = PackCornerShares(CornerLuminance);
     DrawBuffers[NonUniformResourceIndex(Push.DrawBufferBindless)][DrawIndex] = Particle;
 }
 

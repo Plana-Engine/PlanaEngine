@@ -24,3 +24,24 @@ float3 UnpackSharedExponent(uint Packed) {
     float3 Mantissa = float3(uint3(Packed, Packed >> 9u, Packed >> 18u) & 511u);
     return Mantissa * exp2(float(Packed >> 27u) - 24.0);
 }
+
+float Luminance(float3 Color) {
+    return dot(Color, float3(0.2126, 0.7152, 0.0722));
+}
+
+// Where a puff's four corners are lit, as a share of the way from the middle of its sprite to the edge.
+static const float PuffCornerReach = 0.42;
+
+// How bright each corner is against the mean of the four, 0 to 4.
+uint PackCornerShares(float4 Corners) {
+    uint4 Shares = uint4(saturate(Corners / max(dot(Corners, float4(1.0, 1.0, 1.0, 1.0)), 1e-6)) * 255.0 + 0.5);
+    return Shares.x | (Shares.y << 8u) | (Shares.z << 16u) | (Shares.w << 24u);
+}
+
+// SpriteCorner runs from -1 to 1 over the sprite.
+float CornerShareAt(uint Packed, float2 SpriteCorner) {
+    float4 Shares = float4(uint4(Packed, Packed >> 8u, Packed >> 16u, Packed >> 24u) & 255u) * (4.0 / 255.0);
+    float2 Way = saturate(SpriteCorner * (0.5 / PuffCornerReach) + 0.5);
+    float2 Row = lerp(Shares.xz, Shares.yw, Way.x);
+    return lerp(Row.x, Row.y, Way.y);
+}

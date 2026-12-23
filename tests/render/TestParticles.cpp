@@ -2321,6 +2321,22 @@ namespace {
     };
 }
 
+[[nodiscard]] core::Json SmokeSceneWithLampOnTheRightHalf() {
+    core::Json Scene = SmokeSceneLitFromTheRight();
+    Scene["entities"][1] = {
+        {"name", "Lamp"},
+        {"components",
+         {{"Environment",
+           {{"ground_color", {0.0, 0.0, 0.0}},
+            {"sky_horizon_color", {0.0, 0.0, 0.0}},
+            {"sky_zenith_color", {0.0, 0.0, 0.0}}}},
+          {"SpotLight",
+           {{"inner_cone_deg", 17.5}, {"intensity_lm", 20000.0}, {"outer_cone_deg", 18.4}, {"range_m", 8.0}}},
+          {"Transform", {{"position", {1.0, 1.0, 3.0}}}}}}
+    };
+    return Scene;
+}
+
 [[nodiscard]] core::Json SmokePuffs(f64 Alpha, f64 SelfShadow) {
     return OneEmitterEffect(
         {{"rate_per_sec", 40.0}},
@@ -2390,6 +2406,28 @@ TEST_CASE("Particles: six-way lit smoke is bright toward the light and shades it
     REQUIRE(RenderMaterialEffect(GameRoot.Path, CrossFaded, Faded));
     UNSCOPED_INFO("motion difference " << test::MeanAbsoluteDifference(Shaded, Faded));
     CHECK(test::MeanAbsoluteDifference(Shaded, Faded) > 1e-4);
+}
+
+TEST_CASE("Particles: the edge of a lamp crosses a six-way lit puff", "[render][particles][gpu]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory GameRoot("plana_particle_smoke_edge");
+    std::filesystem::create_directories(GameRoot.Path / "particles");
+    std::filesystem::create_directories(GameRoot.Path / "scenes");
+    std::ofstream(GameRoot.Path / "scenes" / "particle_material.scene.json")
+        << plana::core::ToCanonicalJsonText(SmokeSceneWithLampOnTheRightHalf());
+
+    core::Json Puffs = SmokePuffs(0.3, 0.0);
+    Puffs["emitters"][0]["init"][2]["radius_m"] = 0.01;
+    render::ImageRgba8 Image{};
+    if (!RenderMaterialEffect(GameRoot.Path, Puffs, Image)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping six-way light edge test");
+    }
+    test::SaveTestImage("particles_smoke_lamp_edge", Image);
+    const u32 Middle = Image.Width / 2u;
+    const f64 Left = MeanGreen(Image, 0u, Middle);
+    const f64 Right = MeanGreen(Image, Middle, Image.Width);
+    UNSCOPED_INFO("lamp edge left " << Left << ", right " << Right);
+    CHECK(Right > Left * 1.5);
 }
 
 TEST_CASE("Particles: a Distortion sprite bends the view behind it and adds no light", "[render][particles][gpu]") {

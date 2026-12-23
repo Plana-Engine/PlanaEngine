@@ -30,7 +30,7 @@ struct ParticleVertexOutput {
     [[vk::location(2)]] float3 DepthFadeAndBlend : TEXCOORD1;
     [[vk::location(3)]] nointerpolation uint4 Sprite : TEXCOORD2;
     [[vk::location(4)]] nointerpolation float4 Material : TEXCOORD3;
-    [[vk::location(5)]] nointerpolation uint3 LightFromRightUpFront : TEXCOORD4;
+    [[vk::location(5)]] nointerpolation uint4 LightFromRightUpFront : TEXCOORD4;
     [[vk::location(6)]] nointerpolation uint3 LightFromLeftDownBack : TEXCOORD5;
 };
 
@@ -48,7 +48,7 @@ ParticleVertexOutput HiddenVertex() {
     Out.DepthFadeAndBlend = float3(0.0, 1.0, 0.0);
     Out.Sprite = uint4(InvalidBindlessIndex, 0u, 0u, 0u);
     Out.Material = float4(0.0, 0.0, 0.0, 0.0);
-    Out.LightFromRightUpFront = uint3(0u, 0u, 0u);
+    Out.LightFromRightUpFront = uint4(0u, 0u, 0u, 0u);
     Out.LightFromLeftDownBack = uint3(0u, 0u, 0u);
     return Out;
 }
@@ -71,7 +71,7 @@ ParticleVertexOutput RibbonVertex(GpuSceneGlobals Globals, uint SegmentIndex, fl
         (Segment.Texture.y & ParticleFlagAdditive) != 0u ? 1.0 : 0.0);
     Out.Sprite = uint4(Segment.Texture.x, 1u | (1u << 16u), 0u, Segment.Texture.y);
     Out.Material = float4(0.0, 0.0, 0.0, 0.0);
-    Out.LightFromRightUpFront = uint3(0u, 0u, 0u);
+    Out.LightFromRightUpFront = uint4(0u, 0u, 0u, 0u);
     Out.LightFromLeftDownBack = uint3(0u, 0u, 0u);
     return Out;
 }
@@ -107,7 +107,7 @@ ParticleVertexOutput VertexMain(uint VertexId : SV_VertexID) {
         (Particle.Sprite.w & ParticleFlagAdditive) != 0u ? 1.0 : 0.0);
     Out.Sprite = Particle.Sprite;
     Out.Material = Particle.Material;
-    Out.LightFromRightUpFront = Particle.LightFromRightUpFront.xyz;
+    Out.LightFromRightUpFront = Particle.LightFromRightUpFront;
     Out.LightFromLeftDownBack = Particle.LightFromLeftDownBack.xyz;
     return Out;
 }
@@ -190,11 +190,13 @@ SpriteSurface ShadeSixWaySprite(ParticleVertexOutput Input, float2 Uv) {
     SpriteSurface Out;
     // The particle's alpha thins the smoke itself, so a fading puff loses its edges before its middle.
     Out.Opacity = 1.0 - pow(1.0 - min(Positive.a, 0.996), Input.RadianceAndOpacity.a);
-    Out.Radiance = Input.RadianceAndOpacity.rgb;
+    float3 Scattered = float3(0.0, 0.0, 0.0);
     for (uint Side = 0u; Side < 3u; ++Side) {
-        Out.Radiance += UnpackSharedExponent(Input.LightFromRightUpFront[Side]) * Positive[Side] +
+        Scattered += UnpackSharedExponent(Input.LightFromRightUpFront[Side]) * Positive[Side] +
             UnpackSharedExponent(Input.LightFromLeftDownBack[Side]) * Negative[Side];
     }
+    Out.Radiance = Input.RadianceAndOpacity.rgb +
+        Scattered * CornerShareAt(Input.LightFromRightUpFront.w, Input.Corner);
     return Out;
 }
 
