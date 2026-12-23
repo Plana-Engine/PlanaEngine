@@ -9,6 +9,7 @@
 #include <fstream>
 #include <limits>
 #include <memory>
+#include <optional>
 
 #include "CookerFiles.h"
 #include "TextureBlockEncoder.h"
@@ -220,6 +221,60 @@ void AverageIntoNextMip(ImageSize Source, ImageSize Next, ReadTexelType&& ReadTe
     return Pixels;
 }
 
+// The unit normals of a normal map as the material shows them, averaged down one mip at a time without normalizing, so
+// that the length of each average says how much the bumps under it spread.
+class AveragedNormals {
+public:
+    AveragedNormals(const OrmNormalMap& NormalMap, ImageSize InSize)
+        : Size(InSize) {
+        const DecodedImageRgba& Image = NormalMap.Image;
+        std::vector<f32> Normals(Image.PixelsRgba8.size(), 0.0f);
+        for (usize Offset = 0; Offset < Normals.size(); Offset += 4u) {
+            const core::Vec3 Bump =
+                core::Vec3{Image.PixelsRgba8[Offset], Image.PixelsRgba8[Offset + 1], Image.PixelsRgba8[Offset + 2]} *
+                    (2.0f / 255.0f) -
+                core::Vec3{1.0f};
+            const core::Vec3 Scaled{Bump.x * NormalMap.Scale, Bump.y * NormalMap.Scale, Bump.z};
+            const f32 Length = glm::length(Scaled);
+            const core::Vec3 Normal = Length > 1e-4f ? Scaled / Length : core::FlatTangentSpaceNormal;
+            Normals[Offset + 0] = Normal.x;
+            Normals[Offset + 1] = Normal.y;
+            Normals[Offset + 2] = Normal.z;
+        }
+        Pixels = DownsampleRgba32FMip(Normals, ImageSize{.Width = Image.Width, .Height = Image.Height}, Size);
+    }
+
+    void HalveTo(ImageSize NextSize) {
+        Pixels = DownsampleRgba32FMip(Pixels, Size, NextSize);
+        Size = NextSize;
+    }
+
+    // Widens the roughness (G) of one ORM mip by the spread of the bumps it no longer shows: the averaged normal's
+    // length r gives a von Mises-Fisher lobe of sharpness k = (3r - r^3) / (1 - r^2) (Neubelt and Pettineo 2013), and a
+    // GGX lobe of width alpha has the sharpness 2 / alpha^2, so the two together have alpha^2 + 2 / k.
+    void WidenRoughness(std::span<u8> OrmPixels, f32 RoughnessFactor) const {
+        if (RoughnessFactor <= 0.0f) {
+            return;
+        }
+        for (usize Offset = 0; Offset < OrmPixels.size(); Offset += 4u) {
+            const f32 Length = std::clamp(
+                glm::length(core::Vec3{Pixels[Offset], Pixels[Offset + 1], Pixels[Offset + 2]}),
+                1e-3f,
+                1.0f
+            );
+            const f32 Spread = 2.0f * (1.0f - Length * Length) / (3.0f * Length - Length * Length * Length);
+            const f32 Roughness = static_cast<f32>(OrmPixels[Offset + 1]) / 255.0f * RoughnessFactor;
+            const f32 Alpha = Roughness * Roughness;
+            const f32 Widened = std::sqrt(std::sqrt(Alpha * Alpha + Spread));
+            OrmPixels[Offset + 1] = LinearToUnormByte(Widened / RoughnessFactor);
+        }
+    }
+
+private:
+    ImageSize Size;
+    std::vector<f32> Pixels;
+};
+
 std::vector<u8> ConvertFloat32ToRgba16FBytes(std::span<const f32> Rgba32F) {
     std::vector<u8> Bytes(Rgba32F.size() * sizeof(u16));
     auto* DestinationHalf = reinterpret_cast<u16*>(Bytes.data());
@@ -413,7 +468,8 @@ struct EncodedMip {
 
 [[nodiscard]] core::Result<std::vector<EncodedMip>> EncodeRgba8Mips(
     const DecodedImageRgba& Image,
-    const asset::TextureHeaderBinaryDescription& Header
+    const asset::TextureHeaderBinaryDescription& Header,
+    const std::optional<OrmNormalMap>& NormalMap
 ) {
     if (Image.PixelsRgba8.size() != static_cast<usize>(Image.Width) * static_cast<usize>(Image.Height) * 4u) {
         return core::Fail(core::ErrorCode::InvalidData, "RGBA8 buffer size mismatch");
@@ -423,10 +479,18 @@ struct EncodedMip {
     std::vector<EncodedMip> Mips;
     std::vector<u8> Pixels = Image.PixelsRgba8;
     ImageSize Size{.Width = Image.Width, .Height = Image.Height};
+    std::optional<AveragedNormals> Normals;
+    if (NormalMap) {
+        Normals.emplace(*NormalMap, Size);
+    }
     while (true) {
+        std::vector<u8> Shown = Pixels;
+        if (Normals) {
+            Normals->WidenRoughness(Shown, NormalMap->RoughnessFactor);
+        }
         core::Result<std::vector<u8>> Encoded = IsUncompressed
-            ? core::Result<std::vector<u8>>(Pixels)
-            : EncodeTextureBlocks(Pixels, Size.Width, Size.Height, Header.PixelFormat);
+            ? core::Result<std::vector<u8>>(Shown)
+            : EncodeTextureBlocks(Shown, Size.Width, Size.Height, Header.PixelFormat);
         if (!Encoded) {
             return core::Fail(Encoded.error());
         }
@@ -436,16 +500,18 @@ struct EncodedMip {
         }
         const ImageSize NextSize = NextMipSize(Size);
         Pixels = DownsampleRgba8Mip(Pixels, Size, NextSize, Header.IsSrgb != 0u, Header.IsNormalMap != 0u);
+        if (Normals) {
+            Normals->HalveTo(NextSize);
+        }
         Size = NextSize;
     }
 }
 
-}  // namespace
-
-core::Result<CookedTexture> CookDecodedTexture(
+[[nodiscard]] core::Result<CookedTexture> CookMips(
     const DecodedImageRgba& SourceImage,
     TextureSemantic Semantic,
     const core::Uuid& SourceHash,
+    const std::optional<OrmNormalMap>& NormalMap,
     bool GenerateMipmaps,
     bool CompressBlocks
 ) {
@@ -457,7 +523,7 @@ core::Result<CookedTexture> CookDecodedTexture(
     const core::Result<std::vector<EncodedMip>> Mips =
         Result.Header.PixelFormat == asset::CookedPixelFormat::RGBA16Float
         ? core::Result<std::vector<EncodedMip>>(EncodeHdrMips(SourceImage, Result.Header.MipLevels))
-        : EncodeRgba8Mips(SourceImage, Result.Header);
+        : EncodeRgba8Mips(SourceImage, Result.Header, NormalMap);
     if (!Mips) {
         return core::Fail(Mips.error());
     }
@@ -487,6 +553,28 @@ core::Result<CookedTexture> CookDecodedTexture(
     Result.ContainerBytes = std::move(Container->Bytes);
     Result.ContentHash = Container->ContentHash;
     return Result;
+}
+
+}  // namespace
+
+core::Result<CookedTexture> CookDecodedTexture(
+    const DecodedImageRgba& SourceImage,
+    TextureSemantic Semantic,
+    const core::Uuid& SourceHash,
+    bool GenerateMipmaps,
+    bool CompressBlocks
+) {
+    return CookMips(SourceImage, Semantic, SourceHash, std::nullopt, GenerateMipmaps, CompressBlocks);
+}
+
+core::Result<CookedTexture> CookOrmTexture(
+    const DecodedImageRgba& OrmImage,
+    const std::optional<OrmNormalMap>& NormalMap,
+    const core::Uuid& SourceHash,
+    bool GenerateMipmaps,
+    bool CompressBlocks
+) {
+    return CookMips(OrmImage, TextureSemantic::LinearData, SourceHash, NormalMap, GenerateMipmaps, CompressBlocks);
 }
 
 core::Result<CookedTexture> CookTextureFromBytes(

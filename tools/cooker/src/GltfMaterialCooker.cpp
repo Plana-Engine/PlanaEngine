@@ -6,6 +6,7 @@
 #include <format>
 #include <fstream>
 #include <iterator>
+#include <optional>
 #include <span>
 #include <string>
 #include <utility>
@@ -212,13 +213,22 @@ core::Result<core::Uuid> GltfCookJob::CookAndSaveTexture(
     const std::string& LogicalPath,
     bool GenerateMipmaps
 ) {
-    const core::Result<CookedTexture> Cooked = CookDecodedTexture(
-        Image,
-        Semantic,
-        core::Uuid::FromName(LogicalPath),
-        GenerateMipmaps,
-        Options.CompressTextures
+    return SaveCookedTexture(
+        LogicalPath,
+        CookDecodedTexture(
+            Image,
+            Semantic,
+            core::Uuid::FromName(LogicalPath),
+            GenerateMipmaps,
+            Options.CompressTextures
+        )
     );
+}
+
+core::Result<core::Uuid> GltfCookJob::SaveCookedTexture(
+    const std::string& LogicalPath,
+    const core::Result<CookedTexture>& Cooked
+) {
     if (!Cooked) {
         return core::Fail(Cooked.error());
     }
@@ -516,11 +526,22 @@ void GltfCookJob::CookOrmTexture(
         return;
     }
     const std::string LogicalPath = std::format("{}/orm_mat_{}", Prefix, MaterialIndex);
-    const core::Result<core::Uuid> Hash = CookAndSaveTexture(
-        CombineOrmImages(OcclusionImage, MetallicRoughnessImage),
-        TextureSemantic::LinearData,
+    const auto& Normal = SourceMaterial.normalTexture;
+    const DecodedImageRgba* const NormalImage =
+        Normal.has_value() ? TryGetDecodedGltfTextureImage(Normal->textureIndex) : nullptr;
+    std::optional<OrmNormalMap> NormalMap;
+    if (NormalImage != nullptr) {
+        NormalMap.emplace(*NormalImage, MaterialData.Description.NormalScale, MaterialData.Description.RoughnessFactor);
+    }
+    const core::Result<core::Uuid> Hash = SaveCookedTexture(
         LogicalPath,
-        Options.GenerateMipmaps
+        cooker::CookOrmTexture(
+            CombineOrmImages(OcclusionImage, MetallicRoughnessImage),
+            NormalMap,
+            core::Uuid::FromName(LogicalPath),
+            Options.GenerateMipmaps,
+            Options.CompressTextures
+        )
     );
     if (!Hash) {
         PLANA_LOG_WARN("Texture '{}' is left out: {}", LogicalPath, Hash.error().Message);
@@ -596,12 +617,13 @@ core::Result<void> GltfCookJob::CookMaterial(usize MaterialIndex) {
             MaterialData.Description.EmissiveTextureHash
         );
     }
-    CookOrmTexture(SourceMaterial, MaterialIndex, MaterialData);
 
     if (MaterialData.Description.ShadingModel == asset::ShadingModelId::Toon) {
         SetToonPartRole(MaterialData.SourceName, MaterialData.Description);
     }
     ApplySidecarMaterialOverrides(MaterialData.SourceName, MaterialData);
+    // The roughness mips depend on the normal scale and roughness factor, which the sidecar may have changed.
+    CookOrmTexture(SourceMaterial, MaterialIndex, MaterialData);
 
     const core::Result<CookedMaterial> Cooked =
         CookMaterialData(MaterialData, core::Uuid::FromName(MaterialData.LogicalPath));

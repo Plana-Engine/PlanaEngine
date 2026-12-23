@@ -108,6 +108,10 @@ private:
         const std::string& LogicalPath,
         bool GenerateMipmaps
     );
+    [[nodiscard]] core::Result<core::Uuid> SaveCookedTexture(
+        const std::string& LogicalPath,
+        const core::Result<CookedTexture>& Cooked
+    );
     void CookGltfTexture(
         usize GltfTextureIndex,
         TextureSemantic Semantic,
