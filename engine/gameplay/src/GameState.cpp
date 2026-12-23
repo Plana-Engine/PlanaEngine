@@ -14,11 +14,11 @@
 namespace plana::gameplay {
 
 bool GameStateResource::Has(core::StringId State) const {
-    return std::ranges::find(States, State) != States.end();
+    return std::ranges::contains(States, State);
 }
 
 bool GameStateResource::IsPaused() const {
-    return std::ranges::find(PausedStates, Current) != PausedStates.end();
+    return std::ranges::contains(PausedStates, Current);
 }
 
 const core::TypeDescriptor& GameStateResource::DescribeType() {
@@ -93,14 +93,14 @@ core::Result<void> SetGameStates(
         Unique.size() != StateNames.size()) {
         return core::Fail(core::ErrorCode::InvalidData, "game state names repeat");
     }
-    if (std::ranges::find(StateNames, Initial) == StateNames.end()) {
+    if (!std::ranges::contains(StateNames, Initial)) {
         return core::Fail(
             core::ErrorCode::InvalidData,
             std::format("initial game state '{}' is not one of the states", Initial.GetText())
         );
     }
     for (const core::StringId Paused : PausedStates) {
-        if (std::ranges::find(StateNames, Paused) == StateNames.end()) {
+        if (!std::ranges::contains(StateNames, Paused)) {
             return core::Fail(
                 core::ErrorCode::InvalidData,
                 std::format("paused game state '{}' is not one of the states", Paused.GetText())

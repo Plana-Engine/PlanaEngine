@@ -578,12 +578,8 @@ struct CharacterMoveDirection {
     const CharacterMoveInputComponent& MoveIntent,
     bool IsRecoveringRagdoll
 ) {
-    const f32 ReferenceYaw = MoveIntent.ReferenceYawRad.Value;
-    const core::Vec3 ForwardBasis = core::YawForward(ReferenceYaw);
-    const core::Vec3 RightBasis = core::YawRight(ReferenceYaw);
-    const core::Vec2 EffectiveMoveInput = IsRecoveringRagdoll ? core::Vec2{0.0f, 0.0f} : MoveIntent.MoveInput;
     CharacterMoveDirection Move;
-    Move.Direction = RightBasis * EffectiveMoveInput.x + ForwardBasis * EffectiveMoveInput.y;
+    Move.Direction = IsRecoveringRagdoll ? core::Vec3{0.0f} : MoveIntent.WorldMoveInput();
     const f32 InputMagnitude = glm::length(Move.Direction);
     Move.ClampedMagnitude = std::clamp(InputMagnitude, 0.0f, 1.0f);
     if (InputMagnitude > 1e-4f) {

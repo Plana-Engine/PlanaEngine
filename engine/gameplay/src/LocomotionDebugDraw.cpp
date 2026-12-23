@@ -1,26 +1,90 @@
 #include "LocomotionDebugDraw.h"
 
-#include <algorithm>
-#include <utility>
-
 #include "plana/core/Math.h"
 
 namespace plana::gameplay {
+
+namespace {
+
+constexpr f32 DotRadiusM = 0.05f;
+
+struct FloorPlane {
+    f64 Y = 0.0;
+
+    [[nodiscard]] core::WorldPosition64 At(core::DVec2 PointM) const noexcept {
+        return core::WorldPosition64{PointM.x, Y, PointM.y};
+    }
+};
+
+void DrawMoveInput(
+    world::DebugDrawBuffer& Debug,
+    const FloorPlane& Floor,
+    core::DVec2 CapsuleM,
+    const physics::CharacterMoveInputComponent& MoveIntent
+) {
+    if (glm::length(MoveIntent.MoveInput) <= 1e-3f) {
+        return;
+    }
+    constexpr f32 HeadM = 0.15f;
+    constexpr core::Vec4 Color{0.25f, 0.55f, 1.0f, 1.0f};
+    const core::Vec3 WorldInput = MoveIntent.WorldMoveInput();
+    const core::Vec2 InputXz{WorldInput.x, WorldInput.z};
+    const core::DVec2 TipM = CapsuleM + core::DVec2{InputXz};
+    const core::DVec2 BackM{-glm::normalize(InputXz) * HeadM};
+    const core::DVec2 SideM{-BackM.y * 0.5, BackM.x * 0.5};
+    Debug.AddLine(Floor.At(CapsuleM), Floor.At(TipM), Color, false);
+    Debug.AddLine(Floor.At(TipM), Floor.At(TipM + BackM + SideM), Color, false);
+    Debug.AddLine(Floor.At(TipM), Floor.At(TipM + BackM - SideM), Color, false);
+}
+
+void DrawMotionPaths(
+    world::DebugDrawBuffer& Debug,
+    const FloorPlane& Floor,
+    core::DVec2 CapsuleM,
+    const anim::MotionMatchingState& Motion
+) {
+    constexpr core::Vec4 PredictedColor{0.25f, 0.95f, 0.35f, 1.0f};
+    constexpr core::Vec4 PlayingColor{1.0f, 0.6f, 0.15f, 1.0f};
+    constexpr core::Vec4 BodyColor{1.0f, 1.0f, 1.0f, 1.0f};
+    const core::DVec2 ShownM = Motion.HasRootFollow ? CapsuleM + core::DVec2{Motion.RootOffsetM} : CapsuleM;
+    const auto DrawPath = [&](core::DVec2 FromM, const auto& PointsM, const core::Vec4& Color) {
+        for (const core::DVec2& PointM : PointsM) {
+            Debug.AddLine(Floor.At(FromM), Floor.At(PointM), Color, false);
+            FromM = PointM;
+        }
+    };
+    DrawPath(CapsuleM, Motion.PredictedPathWorldM, PredictedColor);
+    DrawPath(ShownM, Motion.PlayingPathWorldM, PlayingColor);
+    Debug.AddLine(Floor.At(CapsuleM), Floor.At(ShownM), BodyColor, false);
+}
+
+void DrawFeet(
+    world::DebugDrawBuffer& Debug,
+    const world::GlobalTransformComponent& Transform,
+    const anim::LocomotionAdjustmentState& Locomotion,
+    const anim::FootPlacementRuntimeComponent* Placement
+) {
+    constexpr core::Vec4 PinnedColor{1.0f, 0.2f, 0.2f, 1.0f};
+    constexpr core::Vec4 TargetColor{1.0f, 0.95f, 0.2f, 1.0f};
+    for (const anim::FootLockFootState* Foot : {&Locomotion.LeftFoot, &Locomotion.RightFoot}) {
+        if (Foot->Locked) {
+            Debug.AddWireSphere(Foot->LockWorld, DotRadiusM, PinnedColor, 8, false);
+        }
+    }
+    if (Placement == nullptr || !Placement->Active || Placement->Weight <= 0.0f) {
+        return;
+    }
+    for (const core::Vec3& TargetModelM : {Placement->LeftFootTargetModelM, Placement->RightFootTargetModelM}) {
+        Debug.AddWireSphere(Transform.TransformPoint(TargetModelM), DotRadiusM * 0.6f, TargetColor, 6, false);
+    }
+}
+
+}  // namespace
 
 void EmitLocomotionDebugDraw(LocomotionDebugDrawWorld& ActiveWorld) {
     if (!ActiveWorld.GetResource<world::DebugDrawParams>().Locomotion) {
         return;
     }
-    constexpr f64 AboveFloorM = 0.03;
-    constexpr f32 InputArrowM = 1.0f;
-    constexpr f32 ArrowHeadM = 0.15f;
-    constexpr f32 DotRadiusM = 0.05f;
-    const core::Vec4 InputColor{0.25f, 0.55f, 1.0f, 1.0f};
-    const core::Vec4 PredictedColor{0.25f, 0.95f, 0.35f, 1.0f};
-    const core::Vec4 PlayingColor{1.0f, 0.6f, 0.15f, 1.0f};
-    const core::Vec4 BodyColor{1.0f, 1.0f, 1.0f, 1.0f};
-    const core::Vec4 PinnedColor{1.0f, 0.2f, 0.2f, 1.0f};
-    const core::Vec4 TargetColor{1.0f, 0.95f, 0.2f, 1.0f};
     world::DebugDrawBuffer& Debug = ActiveWorld.GetResource<world::DebugDrawBuffer>();
     ActiveWorld.Each<world::GlobalTransformComponent, anim::AnimatorRuntimeComponent>(
         [&](world::EntityId Entity,
@@ -29,54 +93,16 @@ void EmitLocomotionDebugDraw(LocomotionDebugDrawWorld& ActiveWorld) {
             if (!world::IsShown(ActiveWorld, Entity)) {
                 return;
             }
-            const f64 FloorY = Transform.Position.Y + AboveFloorM;
-            const auto OnFloor = [FloorY](core::DVec2 PointM) {
-                return core::WorldPosition64{PointM.x, FloorY, PointM.y};
-            };
+            constexpr f64 AboveFloorM = 0.03;
+            const FloorPlane Floor{.Y = Transform.Position.Y + AboveFloorM};
             const core::DVec2 CapsuleM{Transform.Position.X, Transform.Position.Z};
-            if (const auto* MoveIntent = ActiveWorld.TryGet<physics::CharacterMoveInputComponent>(Entity);
-                MoveIntent != nullptr && glm::length(MoveIntent->MoveInput) > 1e-3f) {
-                const f32 ReferenceYaw = MoveIntent->ReferenceYawRad.Value;
-                const core::Vec3 Intent = core::YawRight(ReferenceYaw) * MoveIntent->MoveInput.x +
-                    core::YawForward(ReferenceYaw) * MoveIntent->MoveInput.y;
-                const core::DVec2 TipM = CapsuleM + core::DVec2{core::Vec2{Intent.x, Intent.z} * InputArrowM};
-                Debug.AddLine(OnFloor(CapsuleM), OnFloor(TipM), InputColor, false);
-                const core::Vec2 BackM = -glm::normalize(core::Vec2{Intent.x, Intent.z}) * ArrowHeadM;
-                const core::DVec2 Back{BackM};
-                const core::DVec2 Side{-Back.y * 0.5, Back.x * 0.5};
-                Debug.AddLine(OnFloor(TipM), OnFloor(TipM + Back + Side), InputColor, false);
-                Debug.AddLine(OnFloor(TipM), OnFloor(TipM + Back - Side), InputColor, false);
+            if (const auto* MoveIntent = ActiveWorld.TryGet<physics::CharacterMoveInputComponent>(Entity)) {
+                DrawMoveInput(Debug, Floor, CapsuleM, *MoveIntent);
             }
-            const anim::MotionMatchingState& Motion = Run.MotionMatching;
-            if (Run.Trajectory.Predicted && Motion.Active) {
-                const core::DVec2 ShownM = Motion.HasRootFollow ? CapsuleM + core::DVec2{Motion.RootOffsetM} : CapsuleM;
-                core::DVec2 PredictedFrom = CapsuleM;
-                core::DVec2 PlayingFrom = ShownM;
-                for (usize Point = 0; Point < anim::MotionTrajectoryTimesSec.size(); ++Point) {
-                    Debug.AddLine(
-                        OnFloor(PredictedFrom),
-                        OnFloor(Motion.PredictedPathWorldM[Point]),
-                        PredictedColor,
-                        false
-                    );
-                    Debug.AddLine(OnFloor(PlayingFrom), OnFloor(Motion.PlayingPathWorldM[Point]), PlayingColor, false);
-                    PredictedFrom = Motion.PredictedPathWorldM[Point];
-                    PlayingFrom = Motion.PlayingPathWorldM[Point];
-                }
-                Debug.AddLine(OnFloor(CapsuleM), OnFloor(ShownM), BodyColor, false);
+            if (Run.Trajectory.Predicted && Run.MotionMatching.Active) {
+                DrawMotionPaths(Debug, Floor, CapsuleM, Run.MotionMatching);
             }
-            for (const anim::FootLockFootState* Foot : {&Run.Locomotion.LeftFoot, &Run.Locomotion.RightFoot}) {
-                if (Foot->Locked) {
-                    Debug.AddWireSphere(Foot->LockWorld, DotRadiusM, PinnedColor, 8, false);
-                }
-            }
-            if (const auto* Feet = ActiveWorld.TryGet<anim::FootPlacementRuntimeComponent>(Entity);
-                Feet != nullptr && Feet->Active && Feet->Weight > 0.0f) {
-                for (const core::Vec3& TargetModel : {Feet->LeftFootTargetModelM, Feet->RightFootTargetModelM}) {
-                    const core::WorldPosition64 TargetWorld = Transform.TransformPoint(TargetModel);
-                    Debug.AddWireSphere(TargetWorld, DotRadiusM * 0.6f, TargetColor, 6, false);
-                }
-            }
+            DrawFeet(Debug, Transform, Run.Locomotion, ActiveWorld.TryGet<anim::FootPlacementRuntimeComponent>(Entity));
         }
     );
 }
