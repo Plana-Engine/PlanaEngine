@@ -394,7 +394,10 @@ void SetScreenEffects(ToneMapPushConstants& Push, const RenderScreenEffectSettin
 
 void Renderer::ImplState::AddToneMapPasses(FrameState& F) {
     const bool RunFxaa = F.PostConfig.AntiAliasing == AntiAliasingMode::Fxaa;
-    GraphTexture& ToneMapped = RunFxaa ? Targets.LdrPostTemporary : *F.ViewportColor;
+    const f32 SharpenStrength = F.PostConfig.Advanced.TaaMotionSharpenStrength;
+    const bool RunMotionSharpen =
+        F.PostConfig.AntiAliasing == AntiAliasingMode::Taa && SharpenStrength > 0.0f && !F.RawVisualizationMode;
+    GraphTexture& ToneMapped = RunFxaa || RunMotionSharpen ? Targets.LdrPostTemporary : *F.ViewportColor;
     AddFullscreenPass(
         "ToneMapPass",
         Pipelines.ToneMapPipeline,
@@ -444,6 +447,23 @@ void Renderer::ImplState::AddToneMapPasses(FrameState& F) {
             Builder.WriteOverColor(*F.ViewportColor);
             return Push;
         });
+    }
+    if (RunMotionSharpen) {
+        AddFullscreenPass(
+            "MotionSharpenPass",
+            Pipelines.MotionSharpenPipeline,
+            F.ViewW,
+            F.ViewH,
+            [&](RenderGraph::PassBuilder& Builder) {
+                MotionSharpenPushConstants Push{};
+                Push.SourceTextureBindless = Builder.ReadTexture(Targets.LdrPostTemporary);
+                Push.VelocityBindless = Builder.ReadTexture(Targets.Velocity);
+                Push.InverseResolution = F.InverseViewSize;
+                Push.Sharpness = std::min(SharpenStrength, 1.0f);
+                Builder.WriteOverColor(*F.ViewportColor);
+                return Push;
+            }
+        );
     }
 }
 

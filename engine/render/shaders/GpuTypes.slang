@@ -837,6 +837,13 @@ struct FxaaPushConstants {
     Vec2 InverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
 };
 
+struct MotionSharpenPushConstants {
+    u32 SourceTextureBindless = 0;
+    u32 VelocityBindless = 0;
+    Vec2 InverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
+    f32 Sharpness = 0.0f;
+};
+
 struct OverlayPushConstants {
     Vec2 Scale = {1.0f, 1.0f};
     Vec2 Translate = {-1.0f, -1.0f};
