@@ -33,15 +33,21 @@ void EditorSession::ImplState::SetPaused(bool Paused) {
     Editor.RunAsPerson("sim_set_paused", {{"paused", Paused}});
 }
 
+bool EditorSession::ImplState::CanStop() const {
+    return CurrentPlayState() != EditorPlayState::Editing || Editor.RuntimePtr->GetSequencePreview().has_value();
+}
+
 void EditorSession::ImplState::StopPlay() {
     ViewportFocused = false;
-    if (CurrentPlayState() == EditorPlayState::Editing) {
+    if (!CanStop()) {
         return;
     }
+    const bool Editing = CurrentPlayState() == EditorPlayState::Editing;
     if (Editor.InvokeAsPerson("sim_stop")) {
         Editor.Selection.Clear();
         Outliner.SelectFirstEntity(false);
-        Editor.StatusBanner = "Stopped: the world is back as it was at Play, with your unsaved edits";
+        Editor.StatusBanner = Editing ? "The cutscene preview ended: the scene is as it was, with your unsaved edits"
+                                      : "Stopped: the world is back as it was at Play, with your unsaved edits";
     }
 }
 
@@ -151,7 +157,8 @@ TimelineView EditorSession::ImplState::DescribeRewindTimeline() const {
         );
     }
     if (!Recorded.Changes.empty()) {
-        TimelineTrack& Changes = View.Tracks.emplace_back(TimelineTrack{.Name = "changes"});
+        TimelineTrack& Changes =
+            View.Tracks.emplace_back(TimelineTrack{.Name = "changes", .Icon = "editor.icon.details"});
         for (const runtime::RecordedChange& Change : Recorded.Changes) {
             Changes.Items.push_back(
                 TimelineItem{.StartSec = Change.TimeSec, .EndSec = Change.TimeSec, .Label = Change.Label}
@@ -174,6 +181,10 @@ void EditorSession::ImplState::ScrollTimeline(const platform::InputFrame& Input)
 }
 
 void EditorSession::ImplState::RunTimelineRequest(const TimelineRequest& Request) {
+    if (const world::EntityId Sequence = FindTimelineSequence(); Sequence.IsValid()) {
+        RunSequenceRequest(Sequence, Request);
+        return;
+    }
     const runtime::RewindTimeline Rewind = Editor.RuntimePtr->GetRewindTimeline();
     const f64 TickSec = Editor.RuntimePtr->GetConfig().GetFixedTimestepSec();
     switch (Request.Action) {

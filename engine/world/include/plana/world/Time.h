@@ -23,9 +23,12 @@ struct FixedTime {
     bool Deterministic = false;
     // DeltaSec is 0, but real time goes on at Speed: the UI and its sounds play.
     bool PausedByGame = false;
+    // The simulation is paused, and DeltaSec and Speed are those of the cutscene that plays as a preview: only what a
+    // cutscene moves (its clock, sound and animation) follows them.
+    bool PreviewsSequence = false;
 
     [[nodiscard]] bool IsPaused() const noexcept {
-        return !(DeltaSec > 0.0f);
+        return PreviewsSequence || !(DeltaSec > 0.0f);
     }
 
     [[nodiscard]] bool IsPausedByTools() const noexcept {

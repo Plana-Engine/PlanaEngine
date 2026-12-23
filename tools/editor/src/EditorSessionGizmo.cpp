@@ -2,6 +2,7 @@
 #include <cmath>
 #include <format>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -73,10 +74,14 @@ std::optional<ViewportView> EditorSession::ImplState::FindViewportView() const {
     return View;
 }
 
+std::span<const world::EntityId> EditorSession::ImplState::ListMarkedEntities() const {
+    return IsSequenceCameraUsed() ? std::span<const world::EntityId>{} : Editor.Selection.GetAll();
+}
+
 std::optional<GizmoPose> EditorSession::ImplState::FindGizmoPose() const {
     const world::World& World = Editor.RuntimePtr->GetWorld();
     if (Immersive || MenuOpen || Dialog.IsOpen() || CurrentPlayState() == EditorPlayState::Playing ||
-        !World.IsAlive(Editor.Selection.GetActive())) {
+        IsSequenceCameraUsed() || !World.IsAlive(Editor.Selection.GetActive())) {
         return std::nullopt;
     }
     const auto* const Pose = World.TryGet<world::GlobalTransformComponent>(Editor.Selection.GetActive());

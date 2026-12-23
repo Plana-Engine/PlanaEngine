@@ -296,7 +296,11 @@ void EditorSession::ImplState::UpdateShellState(f64 FrameDeltaSec) {
     // Runtime keeps the frame history independently of the graph's lifetime.
     const core::StringId Tool = Editor.Shell.GetSelectedTab("tools");
     if (Tool == "timeline"_id) {
-        Timeline.Update(DescribeRewindTimeline(), Editor.Shell.GetResource<EditorTimelineResource>());
+        const world::EntityId Sequence = FindTimelineSequence();
+        Timeline.Update(
+            Sequence.IsValid() ? DescribeSequenceTimeline(Sequence) : DescribeRewindTimeline(),
+            Editor.Shell.GetResource<EditorTimelineResource>()
+        );
         if (const std::optional<TimelineRequest> Seek = Timeline.TakeSeek()) {
             RunTimelineRequest(*Seek);
         }
@@ -342,7 +346,7 @@ void EditorSession::ImplState::UpdateShellState(f64 FrameDeltaSec) {
     State.RecordTip = Recording ? "editor.tip.record_stop" : "editor.tip.record";
     State.UndoDisabled = Editor.Commands->GetUndoStack().TryGetNextUndo() == nullptr;
     State.RedoDisabled = Editor.Commands->GetUndoStack().TryGetNextRedo() == nullptr;
-    State.StopDisabled = Play == EditorPlayState::Editing;
+    State.StopDisabled = !CanStop();
     switch (Play) {
         case EditorPlayState::Editing:
             State.PlayState = "editor.state.editing";

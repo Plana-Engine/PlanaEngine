@@ -139,6 +139,7 @@ core::Result<FrameEnd> Runtime::RunFrame() {
     if (!Context.has_value()) {
         return FrameEnd::Quit;
     }
+    EndPreviewBeforePlay();
     core::Result<FixedTicksResult> Ticks = RunFixedTicks(*Context, Clock, Stages);
     if (!Ticks) {
         return core::Fail(std::move(Ticks).error());
@@ -458,6 +459,7 @@ core::Result<f64> Runtime::RunFixedTick(
     if (core::Result<void> Ran = RunFixedTickStages(Stages); !Ran) {
         return core::Fail(std::move(Ran).error());
     }
+    FinishPreviewSeek();
     TakeTickEndRequests();
     DropUntakenRequests(Context.SimTick);
     ApplyPendingSaveGame();
@@ -554,16 +556,21 @@ void Runtime::PublishTickResources(
         TickInputs = gameplay::PlayerInputs{};
     }
     Self->ActiveWorld.SetResource(std::move(TickInputs));
+    const f64 StepSec = Self->Config.GetFixedTimestepSec();
+    StopPreviewAtEnd(StepSec * Pace.SlowMotion);
+    const bool PreviewPlays = Self->Preview.has_value() && Self->Preview->Playing;
+    const f64 Speed = PreviewPlays ? Pace.SlowMotion : Time.Speed;
     Self->ActiveWorld.SetResource(
         world::FixedTime{
             .Tick = Tick,
-            .StepSec = Self->Config.GetFixedTimestepSec(),
-            .DeltaSec = static_cast<f32>(Time.DeltaSec),
-            .Speed = Time.Speed,
-            .RealTime = std::abs(Time.Speed - 1.0) < 1.0e-6 && std::abs(Pace.FastForward - 1.0) < 1.0e-6 &&
-                !Time.ReplayCatchingUp,
+            .StepSec = StepSec,
+            .DeltaSec = static_cast<f32>(PreviewPlays ? StepSec * Speed : Time.DeltaSec),
+            .Speed = Speed,
+            .RealTime =
+                std::abs(Speed - 1.0) < 1.0e-6 && std::abs(Pace.FastForward - 1.0) < 1.0e-6 && !Time.ReplayCatchingUp,
             .Deterministic = Clock.Deterministic,
             .PausedByGame = Time.PausedByGame,
+            .PreviewsSequence = PreviewPlays,
         }
     );
 }
@@ -786,7 +793,7 @@ void Runtime::RecordDroppedSimTime(f64 DroppedSec) {
 }
 
 f64 Runtime::ComputeInterpolationAlpha(f64 StepperAlpha, bool DeterministicClock) const noexcept {
-    if (IsTimeHeld()) {
+    if (IsTimeHeld() && !(Self->Preview.has_value() && Self->Preview->Playing)) {
         return 1.0;
     }
     if (DeterministicClock && !(Self->Config.DeterministicFrameDeltaSec > 0.0)) {
