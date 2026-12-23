@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include "RendererPassHelpers.h"
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "TestRuntimeConfig.h"
@@ -69,4 +70,22 @@ TEST_CASE("An orthographic camera draws the same picture from any distance", "[r
     const rhi::ValidationStats Validation = Engine.TryGetRenderer()->GetDevice().GetValidationStats();
     CHECK(Validation.ErrorCount == 0u);
     Engine.Shutdown();
+}
+
+TEST_CASE("The jitter moves the picture the same way in both projections", "[render][camera]") {
+    for (const bool Orthographic : {false, true}) {
+        render::CameraData Camera{};
+        Camera.Orthographic = Orthographic;
+        const core::Vec2 ShiftNdc{0.01f, -0.02f};
+        const core::Mat4 Projection = Camera.ComputeProjection();
+        const core::Mat4 Shifted = render::ShiftProjection(Projection, ShiftNdc);
+        for (const f32 Depth : {1.0f, 20.0f}) {
+            const core::Vec4 Point{0.4f, 0.3f, -Depth, 1.0f};
+            const core::Vec4 Before = Projection * Point;
+            const core::Vec4 After = Shifted * Point;
+            const core::Vec2 Moved = core::Vec2{After} / After.w - core::Vec2{Before} / Before.w;
+            INFO("orthographic " << Orthographic << ", depth " << Depth << ", moved " << Moved.x << ", " << Moved.y);
+            CHECK(glm::length(Moved - ShiftNdc) < 1e-5f);
+        }
+    }
 }

@@ -152,6 +152,11 @@ inline f32 HaltonSequence(u32 Index, u32 Base) noexcept {
     return Result;
 }
 
+// Moves the picture of any projection by the same amount everywhere.
+[[nodiscard]] inline core::Mat4 ShiftProjection(const core::Mat4& Projection, core::Vec2 ShiftNdc) noexcept {
+    return glm::translate(core::Mat4{1.0f}, core::Vec3{ShiftNdc, 0.0f}) * Projection;
+}
+
 inline std::array<core::Vec4, 6> ExtractFrustumPlanesZo(const core::Mat4& ViewProj) noexcept {
     const core::Vec4 Row0{ViewProj[0][0], ViewProj[1][0], ViewProj[2][0], ViewProj[3][0]};
     const core::Vec4 Row1{ViewProj[0][1], ViewProj[1][1], ViewProj[2][1], ViewProj[3][1]};

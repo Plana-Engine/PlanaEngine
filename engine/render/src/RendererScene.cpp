@@ -113,14 +113,9 @@ core::Mat4 Renderer::ImplState::MakeJitteredViewProj(FrameState& F) const {
         return F.UnjitteredViewProj;
     }
     const u32 SampleIndex = static_cast<u32>((TemporalFrame() % 8ULL) + 1ULL);
-    const core::Vec2 Jitter =
-        (core::Vec2{HaltonSequence(SampleIndex, 2u), HaltonSequence(SampleIndex, 3u)} - 0.5f) * 2.0f / F.ViewSize;
-    core::Mat4 Projection = F.Camera.ComputeProjection();
-    const i32 ShiftColumn = F.Camera.Orthographic ? 3 : 2;
-    Projection[ShiftColumn][0] += Jitter.x;
-    Projection[ShiftColumn][1] += Jitter.y;
-    F.ScreenJitterNdc = -Jitter;
-    return Projection * F.Camera.ComputeCameraRelativeView();
+    F.ScreenJitterNdc =
+        (0.5f - core::Vec2{HaltonSequence(SampleIndex, 2u), HaltonSequence(SampleIndex, 3u)}) * 2.0f / F.ViewSize;
+    return ShiftProjection(F.Camera.ComputeProjection(), F.ScreenJitterNdc) * F.Camera.ComputeCameraRelativeView();
 }
 
 void Renderer::ImplState::FillCameraGlobals(FrameState& F, GpuSceneGlobals& Globals) const {
