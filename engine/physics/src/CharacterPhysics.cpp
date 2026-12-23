@@ -963,7 +963,7 @@ void StepCharacters(
     for (const auto& [Entity, RecordPtr] : Sim.CharactersByEntity) {
         TrackedCharacterRecord& Record = *RecordPtr;
         const auto* Character = TargetWorld.TryGet<CharacterControllerComponent>(Record.Entity);
-        auto* CharacterRun = TargetWorld.GetOrAddRuntime<CharacterControllerRuntimeComponent>(Record.Entity);
+        auto* CharacterRun = TargetWorld.TryGetOrAddRuntime<CharacterControllerRuntimeComponent>(Record.Entity);
         if (Character == nullptr || CharacterRun == nullptr || !Character->Enabled) {
             continue;
         }

@@ -160,8 +160,8 @@ TEST_CASE("SystemWorld reaches the runtime component of the key holder", "[world
     Target.AddOrReplace<world::DepthOfFieldComponent>(Camera);
 
     const LensWorld View(Target, render_extract::RenderExtractWrite);
-    CHECK(View.GetOrAddRuntime<world::DepthOfFieldRuntimeComponent>(Camera) != nullptr);
-    CHECK(View.GetOrAddRuntime<world::DepthOfFieldRuntimeComponent>(Bare) == nullptr);
+    CHECK(View.TryGetOrAddRuntime<world::DepthOfFieldRuntimeComponent>(Camera) != nullptr);
+    CHECK(View.TryGetOrAddRuntime<world::DepthOfFieldRuntimeComponent>(Bare) == nullptr);
 }
 
 namespace {
