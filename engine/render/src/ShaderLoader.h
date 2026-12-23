@@ -27,6 +27,7 @@ namespace plana::render {
 // Every function that a custom surface shader is compiled for; each becomes one cooked file.
 inline constexpr auto CustomSurfaceEntryPoints = std::to_array<std::string_view>({
     "FragmentMain",
+    "FragmentMainWithoutToon",
     "FragmentMainTransparent",
     "FragmentMainNormalRoughness",
     "FragmentMainGlassNormalRoughness",

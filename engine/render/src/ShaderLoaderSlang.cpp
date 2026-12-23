@@ -136,6 +136,14 @@ namespace {
             "    return EvaluateGlassNormalRoughnessWithSurface<CustomSurface>(Input, IsFrontFace, CustomSurface());\n"
             "}\n"
         );
+    } else if (EntryPoint == "FragmentMainWithoutToon") {
+        Combined.append(
+            "[shader(\"fragment\")]\n"
+            "PbrFragmentOutput FragmentMainWithoutToon(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace) {\n"
+            "    return EvaluatePbrFragmentWithSurface<CustomSurface, false, true>(Input, IsFrontFace, "
+            "CustomSurface());\n"
+            "}\n"
+        );
     } else {
         Combined.append(
             "[shader(\"fragment\")]\n"
