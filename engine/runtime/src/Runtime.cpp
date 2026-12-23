@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "AudioSystems.h"
 #include "RuntimeImpl.h"
 #include "plana/ai/Perception.h"
 #include "plana/anim/AnimationEngine.h"
@@ -30,6 +31,7 @@ void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
     TargetWorld.RegisterGameTuning<platform::InputBindingsParams>();
     TargetWorld.RegisterGameTuning<platform::InputPromptParams>();
     TargetWorld.RegisterTuning<world::DebugDrawParams>();
+    RegisterSoundSettingsTypes(TargetWorld);
     physics::PhysicsWorld::RegisterComponents(TargetWorld);
     anim::AnimationEngine::RegisterComponents(TargetWorld);
     gameplay::RegisterCameraRigComponents(TargetWorld);

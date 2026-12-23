@@ -43,6 +43,7 @@ target_link_libraries(plana_runtime
     PUBLIC
         plana::core
         plana::platform
+        plana::audio
         plana::render
         plana::render_extract
         plana::world
@@ -52,7 +53,6 @@ target_link_libraries(plana_runtime
         plana::physics
         plana::anim
         plana::particles
-        plana::audio
         plana::ui
         plana::video
         plana::gameplay

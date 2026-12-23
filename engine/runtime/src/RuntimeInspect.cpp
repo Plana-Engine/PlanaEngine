@@ -162,6 +162,7 @@ std::optional<core::Json> Runtime::InspectEngineState(std::string_view Name) con
     }
     if (Name == "audio") {
         core::Json Audio = Self->Audio.Inspect();
+        Audio["sound_voices"] = Self->Sounds.Inspect();
         if (const auto* Clock = Self->ActiveWorld.TryGetResource<world::AudioClock>()) {
             Audio["clock"] = {
                 {"frames", Clock->Frames},
