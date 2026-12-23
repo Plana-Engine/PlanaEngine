@@ -437,7 +437,8 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
     LaunchFlag{
         .Name = "--cook-shaders",
         .ValueName = "<DIR>",
-        .Help = "Compile every renderer shader into <DIR> as the SPIR-V a shipping build reads\n"
+        .Help = "Compile every renderer shader, and the custom shaders of the engine and of the\n"
+                "--game-content-root game, into <DIR> as the SPIR-V a shipping build reads\n"
                 "(<shipping executable dir>/shaders/cooked), then exit",
         .Group = ImageOutput,
         .DevelopmentOnly = true,

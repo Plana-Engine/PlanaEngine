@@ -1,11 +1,12 @@
-#include <algorithm>
 #include <array>
 #include <filesystem>
 #include <format>
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <string_view>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 #include "ShaderLoader.h"
@@ -131,144 +132,6 @@ namespace {
     return Combined;
 }
 
-[[nodiscard]] std::vector<u32> CompileCustomSurfaceSource(
-    rhi::ShaderCompiler& Compiler,
-    const std::filesystem::path& EngineShaderDirectory,
-    std::string_view CustomShaderPath,
-    std::string_view UserSource,
-    std::string_view EntryPoint,
-    std::string& OutDiagnostics
-) {
-    const std::string CombinedSource = BuildCustomSurfaceWrapperSource(UserSource, EntryPoint);
-    rhi::CompiledShaderBlob Blob = Compiler.Compile(
-        rhi::ShaderCompileRequest{
-            .ModuleName = CookedCustomShaderFileName(CustomShaderPath, EntryPoint),
-            .SourceCode = CombinedSource,
-            .EntryPoint = std::string(EntryPoint),
-            .Stage = rhi::ShaderStage::Fragment,
-            .SearchPaths = {EngineShaderDirectory.string()},
-        }
-    );
-    if (!Blob.Success) {
-        OutDiagnostics = std::move(Blob.Diagnostics);
-        return {};
-    }
-    if (Blob.Reflection.SpirvEntryPoint != EntryPoint) {
-        OutDiagnostics =
-            std::format("SPIR-V entry point is '{}', not '{}'", Blob.Reflection.SpirvEntryPoint, EntryPoint);
-        return {};
-    }
-    return std::move(Blob.SpirvWords);
-}
-
-[[nodiscard]] core::Result<u32> CookCustomShadersInDirectory(
-    rhi::ShaderCompiler& Compiler,
-    const std::filesystem::path& EngineShaderDirectory,
-    const std::filesystem::path& ShadersRoot,
-    std::string_view LogicalPrefix,
-    const std::filesystem::path& OutputDirectory
-) {
-    std::error_code Ec;
-    if (!std::filesystem::is_directory(ShadersRoot, Ec)) {
-        return 0u;
-    }
-    std::vector<std::filesystem::path> Files;
-    for (const auto& Entry : std::filesystem::recursive_directory_iterator(ShadersRoot, Ec)) {
-        if (Entry.is_regular_file(Ec) && Entry.path().extension() == ".slang") {
-            Files.push_back(Entry.path());
-        }
-    }
-    std::ranges::sort(Files);
-
-    u32 Written = 0;
-    constexpr std::array<std::string_view, 2> EntryPoints = {"FragmentMain", "FragmentMainTransparent"};
-    for (const std::filesystem::path& File : Files) {
-        std::ifstream Input(File, std::ios::binary);
-        if (!Input.is_open()) {
-            return core::Fail(
-                core::ErrorCode::IoFailed,
-                std::format("Cannot open custom shader '{}'", platform::PathToUtf8(File))
-            );
-        }
-        const std::string UserSource((std::istreambuf_iterator<char>(Input)), std::istreambuf_iterator<char>());
-        const std::filesystem::path Relative = std::filesystem::relative(File, ShadersRoot, Ec);
-        const std::string LogicalPath =
-            std::format("{}{}", LogicalPrefix, platform::PathToUtf8(Relative.generic_string()));
-
-        for (const std::string_view EntryPoint : EntryPoints) {
-            std::string Diagnostics;
-            const std::vector<u32> Spirv = CompileCustomSurfaceSource(
-                Compiler,
-                EngineShaderDirectory,
-                LogicalPath,
-                UserSource,
-                EntryPoint,
-                Diagnostics
-            );
-            if (Spirv.empty()) {
-                return core::Fail(
-                    core::ErrorCode::InvalidData,
-                    std::format("{}:{} did not compile: {}", LogicalPath, EntryPoint, Diagnostics)
-                );
-            }
-            const std::filesystem::path Destination =
-                OutputDirectory / platform::Utf8ToPath(CookedCustomShaderFileName(LogicalPath, EntryPoint));
-            if (core::Result<void> Saved = platform::WriteFileAtomic(Destination, core::BytesOfArray(Spirv)); !Saved) {
-                return core::Fail(std::move(Saved).error());
-            }
-            ++Written;
-        }
-    }
-    return Written;
-}
-
-[[nodiscard]] core::Result<u32> CookAllCustomShaders(
-    rhi::ShaderCompiler& Compiler,
-    const std::filesystem::path& EngineShaderDirectory,
-    const std::filesystem::path& OutputDirectory
-) {
-    u32 Written = 0;
-    const std::filesystem::path RepoRoot = EngineShaderDirectory.parent_path().parent_path().parent_path();
-    std::error_code Ec;
-    if (std::filesystem::is_directory(RepoRoot / "content" / "shaders", Ec)) {
-        const core::Result<u32> Count = CookCustomShadersInDirectory(
-            Compiler,
-            EngineShaderDirectory,
-            RepoRoot / "content" / "shaders",
-            "engine://shaders/",
-            OutputDirectory
-        );
-        if (!Count) {
-            return Count;
-        }
-        Written += *Count;
-    }
-    if (std::filesystem::is_directory(RepoRoot / "games", Ec)) {
-        std::vector<std::filesystem::path> GameDirectories;
-        for (const auto& Entry : std::filesystem::directory_iterator(RepoRoot / "games", Ec)) {
-            if (Entry.is_directory(Ec)) {
-                GameDirectories.push_back(Entry.path());
-            }
-        }
-        std::ranges::sort(GameDirectories);
-        for (const std::filesystem::path& GameDirectory : GameDirectories) {
-            const std::filesystem::path GameShaders = GameDirectory / "content" / "shaders";
-            const core::Result<u32> Count = CookCustomShadersInDirectory(
-                Compiler,
-                EngineShaderDirectory,
-                GameShaders,
-                "game://shaders/",
-                OutputDirectory
-            );
-            if (!Count) {
-                return Count;
-            }
-            Written += *Count;
-        }
-    }
-    return Written;
-}
-
 }  // namespace
 
 std::vector<u32> ShaderLoader::LoadCustomSurface(
@@ -286,14 +149,25 @@ std::vector<u32> ShaderLoader::LoadCustomSurface(
         return {};
     }
     const std::string_view UserSource(reinterpret_cast<const char*>(Bytes->data()), Bytes->size());
-    return CompileCustomSurfaceSource(
-        Impl->Compiler,
-        Impl->ShaderDirectory,
-        CustomShaderPath,
-        UserSource,
-        EntryPoint,
-        OutDiagnostics
+    rhi::CompiledShaderBlob Blob = Impl->Compiler.Compile(
+        rhi::ShaderCompileRequest{
+            .ModuleName = CookedCustomShaderFileName(CustomShaderPath, EntryPoint),
+            .SourceCode = BuildCustomSurfaceWrapperSource(UserSource, EntryPoint),
+            .EntryPoint = std::string(EntryPoint),
+            .Stage = rhi::ShaderStage::Fragment,
+            .SearchPaths = {Impl->ShaderDirectory.string()},
+        }
     );
+    if (!Blob.Success) {
+        OutDiagnostics = std::move(Blob.Diagnostics);
+        return {};
+    }
+    if (Blob.Reflection.SpirvEntryPoint != EntryPoint) {
+        OutDiagnostics =
+            std::format("SPIR-V entry point is '{}', not '{}'", Blob.Reflection.SpirvEntryPoint, EntryPoint);
+        return {};
+    }
+    return std::move(Blob.SpirvWords);
 }
 
 std::vector<u8> ShaderLoader::ReadDataFile(std::string_view FileName) const {
@@ -312,45 +186,75 @@ core::Json ShaderLoader::Inspect() const {
     };
 }
 
-core::Result<u32> CookShaders(std::string_view OutDirectory, const std::string& ShaderDirectory) {
+namespace {
+
+[[nodiscard]] core::Result<void> WriteCookedShader(
+    const std::filesystem::path& File,
+    std::string_view Source,
+    const std::vector<u32>& Spirv,
+    std::string_view Diagnostics
+) {
+    if (Spirv.empty()) {
+        return core::Fail(core::ErrorCode::InvalidData, std::format("{} did not compile: {}", Source, Diagnostics));
+    }
+    return platform::WriteFileAtomic(File, core::BytesOfArray(Spirv));
+}
+
+// Every custom shader a packaged game can name: a material may name a .slang file in any content folder, but packages
+// leave these folders out.
+[[nodiscard]] std::vector<std::string> ListPackagedCustomShaders(const platform::VirtualFileSystem& Files) {
+    std::vector<std::string> Paths;
+    for (const std::string_view Root : {"engine://", "game://"}) {
+        for (std::string& Path : Files.ListFiles(Root, ".slang", true)) {
+            const std::string_view BelowRoot = std::string_view(Path).substr(Root.size());
+            if (!BelowRoot.starts_with("local/") && !BelowRoot.starts_with("editor/")) {
+                Paths.push_back(std::move(Path));
+            }
+        }
+    }
+    return Paths;
+}
+
+}  // namespace
+
+core::Result<u32> CookShaders(std::string_view OutDirectory, const platform::VirtualFileSystem& Files) {
     ShaderLoader Loader;
-    if (core::Result<void> Started = Loader.Initialize(ShaderDirectory, nullptr); !Started) {
+    if (core::Result<void> Started = Loader.Initialize({}, &Files); !Started) {
         return core::Fail(std::move(Started).error());
     }
     const std::filesystem::path Output = platform::Utf8ToPath(OutDirectory);
-    const PipelineRegistry Recipes;
     u32 Written = 0;
+    const PipelineRegistry Recipes;
     for (const ShaderRecipe& Recipe : Recipes.GetShaderRecipes()) {
         std::string Diagnostics;
         const std::vector<u32> Spirv = Loader.Load(Recipe, Diagnostics);
-        if (Spirv.empty()) {
-            return core::Fail(
-                core::ErrorCode::InvalidData,
-                std::format("{}:{} did not compile: {}", Recipe.FileName, Recipe.EntryPoint, Diagnostics)
+        if (core::Result<void> Stored = WriteCookedShader(
+                Output / CookedShaderFileName(Recipe),
+                std::format("{}:{}", Recipe.FileName, Recipe.EntryPoint),
+                Spirv,
+                Diagnostics
             );
-        }
-        const std::filesystem::path FilePath = Output / CookedShaderFileName(Recipe);
-        if (core::Result<void> Stored = platform::WriteFileAtomic(FilePath, core::BytesOfArray(Spirv)); !Stored) {
-            return core::Fail(Stored.error());
+            !Stored) {
+            return core::Fail(std::move(Stored).error());
         }
         ++Written;
     }
-    rhi::ShaderCompiler CustomCompiler;
-    if (core::Result<void> Started = CustomCompiler.Initialize(
-            rhi::ShaderCompilerConfig{
-                .CacheDirectory =
-                    platform::Utf8ToPath(platform::VirtualFileSystem::GetExecutableDirectory()) / "shader_cache",
+    for (const std::string& Path : ListPackagedCustomShaders(Files)) {
+        for (const std::string_view EntryPoint : {"FragmentMain", "FragmentMainTransparent"}) {
+            std::string Diagnostics;
+            const std::vector<u32> Spirv = Loader.LoadCustomSurface(Path, EntryPoint, Diagnostics);
+            if (core::Result<void> Stored = WriteCookedShader(
+                    Output / platform::Utf8ToPath(CookedCustomShaderFileName(Path, EntryPoint)),
+                    std::format("{}:{}", Path, EntryPoint),
+                    Spirv,
+                    Diagnostics
+                );
+                !Stored) {
+                return core::Fail(std::move(Stored).error());
             }
-        );
-        !Started) {
-        return core::Fail(std::move(Started).error());
+            ++Written;
+        }
     }
-    core::Result<u32> CustomWritten = CookAllCustomShaders(CustomCompiler, Loader.GetShaderDirectory(), Output);
-    CustomCompiler.Shutdown();
-    if (!CustomWritten) {
-        return CustomWritten;
-    }
-    Written += *CustomWritten;
     PLANA_LOG_INFO("Cooked {} shaders into '{}'", Written, OutDirectory);
     return Written;
 }

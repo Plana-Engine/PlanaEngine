@@ -24,6 +24,7 @@
 #include "plana/core/LogHistory.h"
 #include "plana/core/Result.h"
 #include "plana/launch/Launch.h"
+#include "plana/platform/FileSystem.h"
 #include "plana/platform/Process.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/ShaderCooking.h"
@@ -411,8 +412,15 @@ enum class ExitCode : i32 {
     return Exit;
 }
 
-[[nodiscard]] ExitCode CookShaders(const std::string& Directory) {
-    const core::Result<u32> Cooked = render::CookShaders(Directory);
+[[nodiscard]] ExitCode CookShaders(const launch::LaunchOptions& Options) {
+    platform::VirtualFileSystem Files;
+    Files.Initialize(
+        platform::VfsConfig{
+            .CustomContentRoot = Options.ContentRootDirectory,
+            .GameContentRoot = Options.GameContentRootDirectory,
+        }
+    );
+    const core::Result<u32> Cooked = render::CookShaders(Options.ShaderCookDirectory, Files);
     if (!Cooked) {
         PLANA_LOG_ERROR("--cook-shaders: {}", Cooked.error().Message);
         return ExitCode::RuntimeFailed;
@@ -440,7 +448,7 @@ i32 RunCli(
     }
     launch::ApplyLogLevels(*Options);
     const ExitCode Exit = Options->ShaderCookDirectory.empty() ? RunEngine(*Options, GameModule, Project, Library)
-                                                               : CookShaders(Options->ShaderCookDirectory);
+                                                               : CookShaders(*Options);
     return static_cast<i32>(Exit);
 }
 

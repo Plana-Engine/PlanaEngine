@@ -69,12 +69,21 @@ def package_games(games: dict[str, str], output: Path) -> None:
     suffix = ".exe" if WINDOWS else ""
     shipping_bin = build(SHIPPING_PRESET, ["plana_cooker", *games.values()])
     shader_bin = build(SHADER_PRESET, ["plana_cli"])
-    # A shader that no longer exists must not stay in the package.
     cooked_shaders = shipping_bin / "shaders" / "cooked"
-    shutil.rmtree(cooked_shaders, ignore_errors=True)
-    run([str(shader_bin / f"plana{suffix}"), "--cook-shaders", str(cooked_shaders)])
     cooker = str(shipping_bin / f"plana_cooker{suffix}")
     for name in games:
+        # Neither a shader that no longer exists nor one of another game may stay in the package.
+        shutil.rmtree(cooked_shaders, ignore_errors=True)
+        content = REPO_ROOT / "games" / name / "content"
+        run(
+            [
+                str(shader_bin / f"plana{suffix}"),
+                "--cook-shaders",
+                str(cooked_shaders),
+                "--game-content-root",
+                str(content),
+            ]
+        )
         run([cooker, "--package", name, "--input", str(shipping_bin), "--output", str(output / name)])
 
 
