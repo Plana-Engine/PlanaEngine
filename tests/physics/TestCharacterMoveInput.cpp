@@ -24,7 +24,7 @@ TEST_CASE("A character moves only while a CharacterMoveInput asks it to", "[phys
     world::World SimWorld;
     physics::PhysicsWorld::RegisterComponents(SimWorld);
     physics::PhysicsWorld Physics;
-    REQUIRE(Physics.Initialize(Jobs));
+    Physics.Initialize(Jobs);
 
     const world::EntityId Floor = SimWorld.Spawn("Floor");
     SimWorld.AddOrReplace<world::TransformComponent>(
@@ -84,7 +84,7 @@ TEST_CASE("A jump rises along the same arc at every tick rate", "[physics][chara
     world::World SimWorld;
     physics::PhysicsWorld::RegisterComponents(SimWorld);
     physics::PhysicsWorld Physics;
-    REQUIRE(Physics.Initialize(Jobs));
+    Physics.Initialize(Jobs);
 
     const world::EntityId Floor = SimWorld.Spawn("Floor");
     SimWorld.AddOrReplace<world::TransformComponent>(
@@ -153,7 +153,7 @@ TEST_CASE(
     );
 
     physics::PhysicsWorld Physics;
-    REQUIRE(Physics.Initialize(Jobs));
+    Physics.Initialize(Jobs);
     const world::EntityId Walker = SimWorld.Spawn("Walker");
     SimWorld.AddOrReplace<world::TransformComponent>(Walker);
     SimWorld.AddOrReplace<physics::CharacterControllerComponent>(Walker);

@@ -98,7 +98,7 @@ void RelaunchAfterCrash() {
         Relaunch = GetGlobals().Relaunch;
     }
     if (Relaunch.has_value()) {
-        if (const core::Result<void> Started = LaunchDetachedProcess(*Relaunch); !Started) {
+        if (const core::Result<void> Started = LaunchProcess(*Relaunch); !Started) {
             PrintToStandardError(std::format("[FATAL][Crash] not started again: {}\n", Started.error().Message));
         }
     }

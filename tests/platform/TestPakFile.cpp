@@ -1,5 +1,6 @@
 #include <array>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -8,6 +9,7 @@
 
 #include "TestTemporaryPath.h"
 #include "TestValueOf.h"
+#include "plana/core/Json.h"
 #include "plana/core/Types.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/PakFile.h"
@@ -35,6 +37,7 @@ TEST_CASE("A mounted .pak reads the same logical paths as the folders it was pac
     WriteTestFile(Content / "pak_test" / "a.scene.json", "{\"a\":1}");
     WriteTestFile(Content / "pak_test" / "deep" / "b.scene.json", "{}");
     WriteTestFile(Content / "pak_test" / "notes.txt", "0123456789");
+    WriteTestFile(Content / "pak_test" / "broken.json", "{\n  \"a\": }");
     WriteTestFile(Content / "pak_test_local" / "secret.txt", "local only");
     WriteTestFile(Cooked / "pak_test_asset.passet", "cooked bytes");
 
@@ -48,7 +51,7 @@ TEST_CASE("A mounted .pak reads the same logical paths as the folders it was pac
     std::filesystem::remove_all(Cooked, Ec);
 
     plana::platform::VirtualFileSystem Vfs;
-    REQUIRE(Vfs.Initialize());
+    Vfs.Initialize();
     REQUIRE(Vfs.MountPak(PakPath, 200));
 
     CHECK(plana::test::ValueOf(Vfs.ReadText("engine://pak_test/a.scene.json")) == "{\"a\":1}");
@@ -58,11 +61,18 @@ TEST_CASE("A mounted .pak reads the same logical paths as the folders it was pac
     CHECK(Vfs.Exists("cooked://pak_test_asset.passet"));
     CHECK_FALSE(Vfs.Exists("engine://pak_test_local/secret.txt"));
     CHECK_FALSE(Vfs.Exists("engine://pak_test/missing.txt"));
-    CHECK(Vfs.ResolveReadPath("engine://pak_test/a.scene.json").empty());
+    CHECK_FALSE(Vfs.Exists("engine/../secret.txt"));
+    CHECK(plana::test::ValueOf(Vfs.ReadJson("engine://pak_test/a.scene.json"))["a"] == 1);
+    const plana::core::Result<plana::core::Json> NotJson = Vfs.ReadJson("engine://pak_test/broken.json");
+    REQUIRE_FALSE(NotJson);
+    CHECK_THAT(
+        NotJson.error().Message,
+        Catch::Matchers::ContainsSubstring("'engine://pak_test/broken.json' is not valid JSON: ") &&
+            Catch::Matchers::ContainsSubstring("line 2")
+    );
+    CHECK(Vfs.LooseFilePath("engine://pak_test/a.scene.json").empty());
 
-    u64 SizeBytes = 0;
-    REQUIRE(Vfs.GetFileSize("engine://pak_test/notes.txt", SizeBytes));
-    CHECK(SizeBytes == 10u);
+    CHECK(Vfs.FindFileSizeBytes("engine://pak_test/notes.txt") == 10u);
 
     std::array<u8, 8> Buffer{};
     const plana::core::Result<usize> Middle = Vfs.ReadRange("engine://pak_test/notes.txt", 2, 3, Buffer);
@@ -83,7 +93,7 @@ TEST_CASE("A mounted .pak reads the same logical paths as the folders it was pac
 
     const std::filesystem::path Loose = Root / "loose";
     WriteTestFile(Loose / "pak_test" / "a.scene.json", "{\"loose\":true}");
-    REQUIRE(Vfs.MountDirectory("engine", Loose.generic_string(), 300));
+    Vfs.MountDirectory("engine", Loose.generic_string(), 300);
     CHECK(plana::test::ValueOf(Vfs.ReadText("engine://pak_test/a.scene.json")) == "{\"loose\":true}");
 
     std::filesystem::remove_all(Root, Ec);
@@ -118,7 +128,7 @@ TEST_CASE("A .pak is refused when it is damaged or two sources give one path", "
 
     WriteTestFile(Root / "not_a.pak", "this is not a pak file at all");
     plana::platform::VirtualFileSystem Vfs;
-    REQUIRE(Vfs.Initialize());
+    Vfs.Initialize();
     CHECK_FALSE(Vfs.MountPak((Root / "not_a.pak").generic_string()));
     CHECK_FALSE(Vfs.MountPak((Root / "absent.pak").generic_string()));
 
@@ -130,7 +140,7 @@ TEST_CASE("VFS reads say which file failed and why", "[platform][vfs]") {
     WriteTestFile(Root.Path / "empty.txt", "");
     WriteTestFile(Root.Path / "ten.txt", "0123456789");
     plana::platform::VirtualFileSystem Vfs;
-    REQUIRE(Vfs.Initialize({.CustomContentRoot = Root.Path.generic_string()}));
+    Vfs.Initialize({.CustomContentRoot = Root.Path.generic_string()});
 
     CHECK(plana::test::ValueOf(Vfs.ReadText("engine://empty.txt")).empty());
     const plana::core::Result<std::string> Missing = Vfs.ReadText("engine://absent.txt");

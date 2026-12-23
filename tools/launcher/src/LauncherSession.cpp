@@ -421,7 +421,7 @@ core::Result<void> LauncherSession::StartProduct(std::string_view Name, ProductM
     if (Mode == ProductMode::Edit) {
         Request.Arguments = {"--editor", "--scene", Product->DefaultScene, "--maximized"};
     }
-    if (core::Result<void> Started = platform::LaunchDetachedProcess(Request); !Started) {
+    if (core::Result<void> Started = platform::LaunchProcess(Request); !Started) {
         return Started;
     }
     ChangeState([](LauncherState& Changed) {

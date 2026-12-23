@@ -116,7 +116,7 @@ void ReadCheck(core::JsonObjectReader& Reader, PlaytestCheck& Out, const std::ve
         if (Reader.Has(Key)) {
             ++Found;
             Out.Compare = Compare;
-            Reader.ReadRaw(Key, Out.Value);
+            Reader.Read(Key, Out.Value);
         }
     }
     if (Found != 1) {
@@ -163,10 +163,7 @@ void ReadStep(core::JsonObjectReader& Reader, PlaytestStep& Out, const std::vect
             break;
         case PlaytestAction::WaitUntil:
         case PlaytestAction::Check:
-            if (!Reader.Has("check")) {
-                Reader.Fail("check", "is required");
-            }
-            Reader.ReadObject("check", [&Out, &Tools](core::JsonObjectReader& Check) {
+            Reader.ReadRequiredObject("check", [&Out, &Tools](core::JsonObjectReader& Check) {
                 ReadCheck(Check, Out.Condition, Tools);
             });
             if (Out.Do == PlaytestAction::WaitUntil) {
@@ -848,14 +845,9 @@ core::Result<core::Json> EditorCommandRegistry::HandlePlaytestRun(const Playtest
     if (!Physical) {
         return core::Fail(std::move(Physical).error());
     }
-    const core::Result<std::string> Text = TargetRuntime.GetVfs().ReadText(*Physical);
-    if (!Text) {
-        return core::Fail(Text.error().WithContext("playtest"));
-    }
-    std::string ParseError;
-    const std::optional<core::Json> Root = core::Json::Parse(*Text, &ParseError);
-    if (!Root.has_value()) {
-        return core::Fail(core::ErrorCode::InvalidData, std::format("{}: {}", Path, ParseError));
+    const core::Result<core::Json> Root = TargetRuntime.GetVfs().ReadJson(*Physical);
+    if (!Root) {
+        return core::Fail(Root.error().WithContext("playtest"));
     }
     core::Result<PlaytestScenario> Scenario = ParseScenario(*Root, Path, ListCommands());
     if (!Scenario) {

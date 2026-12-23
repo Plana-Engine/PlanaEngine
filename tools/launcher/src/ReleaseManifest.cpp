@@ -89,13 +89,9 @@ core::Json WriteAsset(const ReleaseAsset& Asset) {
 }  // namespace
 
 core::Result<ReleaseManifest> ParseReleaseManifest(std::string_view Text) {
-    std::string ParseError;
-    const std::optional<core::Json> Root = core::Json::Parse(Text, &ParseError);
-    if (!Root.has_value()) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            std::format("the release manifest is not JSON: {}", ParseError)
-        );
+    core::Result<core::Json> Root = core::Json::Parse(Text);
+    if (!Root) {
+        return core::Fail(std::move(Root).error().WithContext("the release manifest is not JSON"));
     }
     // An older launcher must be able to read a newer manifest: that is how it finds its own update.
     core::JsonObjectReader Reader(*Root, "manifest", core::JsonObjectReader::UnknownKeys::Allow);

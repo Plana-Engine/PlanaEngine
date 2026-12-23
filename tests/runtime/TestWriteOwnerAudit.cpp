@@ -2,6 +2,7 @@
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <map>
+#include <optional>
 #include <set>
 #include <sstream>
 #include <string>
@@ -64,9 +65,8 @@ using WorldSnapshot = std::map<std::pair<std::string, u64>, core::Json>;
             continue;
         }
         for (const world::EntityId Entity : Pool->GetDenseEntities()) {
-            plana::core::Json Fields;
-            if (Pool->SerializeEntityJson(Entity, Fields, core::FieldFilter::All)) {
-                Snapshot.emplace(std::make_pair(Descriptor->Name, Entity.Pack64()), std::move(Fields));
+            if (std::optional<core::Json> Fields = Pool->SerializeEntityJson(Entity, core::FieldFilter::All)) {
+                Snapshot.emplace(std::make_pair(Descriptor->Name, Entity.Pack64()), *std::move(Fields));
             }
         }
     }

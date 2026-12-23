@@ -27,19 +27,6 @@ namespace plana::platform {
 namespace {
 
 #if !defined(PLANA_HEADLESS_ONLY)
-constexpr void SetKeyBit(std::array<u64, KeyBitWordCount>& Mask, KeyCode Key, bool Down) noexcept {
-    const auto BitIndex = static_cast<usize>(Key);
-    if (BitIndex >= static_cast<usize>(KeyCode::Count)) {
-        return;
-    }
-    const u64 Bit = 1ULL << (BitIndex % 64u);
-    if (Down) {
-        Mask[BitIndex / 64u] |= Bit;
-    } else {
-        Mask[BitIndex / 64u] &= ~Bit;
-    }
-}
-
 constexpr std::array TextEditKeys = {
     KeyCode::Backspace,
     KeyCode::Delete,
@@ -330,10 +317,9 @@ struct Platform::ImplState {
     u32 Width = 0;
     u32 Height = 0;
     u64 LastPolledTick = 0;
-    std::array<u64, KeyBitWordCount> KeyboardMouseKeysDownMask{};
-    std::array<u64, KeyBitWordCount> GamepadKeysDownMask{};
-    std::array<u64, KeyBitWordCount> CurrentKeysDownMask{};
-    std::array<u64, KeyBitWordCount> PreviousKeysDownMask{};
+    KeySet KeyboardMouseKeysDown;
+    KeySet GamepadKeysDown;
+    KeySet PreviousKeysDown;
     core::Vec2 PointerPosition{0.0f, 0.0f};
 
     mutable std::mutex InjectedMutex;
@@ -348,7 +334,11 @@ struct Platform::ImplState {
     std::string OpenDialogExtensions;
 
     void CloseWindow() noexcept {
-        (CloseAsks ? CloseRequested : QuitRequested) = true;
+        if (CloseAsks) {
+            CloseRequested = true;
+        } else {
+            QuitRequested = true;
+        }
     }
 
     void AddOpenedFile(std::string_view Path) {
@@ -366,9 +356,8 @@ struct Platform::ImplState {
         Queued.Tick = Tick;
         Queued.DeltaSec = DeltaSec;
         Queued.Injected = true;
-        Queued.AddKeyDownChanges(PreviousKeysDownMask);
-        PreviousKeysDownMask = Queued.KeysDownMask;
-        CurrentKeysDownMask = Queued.KeysDownMask;
+        Queued.AddKeyDownChanges(PreviousKeysDown);
+        PreviousKeysDown = Queued.KeysDown;
         if (Queued.QuitRequested) {
             CloseWindow();
             Queued.QuitRequested = QuitRequested;
@@ -377,12 +366,10 @@ struct Platform::ImplState {
     }
 
     void FinishFrame(InputFrame& Frame) {
-        for (usize Word = 0; Word < KeyBitWordCount; ++Word) {
-            CurrentKeysDownMask[Word] = KeyboardMouseKeysDownMask[Word] | GamepadKeysDownMask[Word];
-        }
-        Frame.KeysDownMask = CurrentKeysDownMask;
-        Frame.AddKeyDownChanges(PreviousKeysDownMask);
-        PreviousKeysDownMask = Frame.KeysDownMask;
+        Frame.KeysDown = KeyboardMouseKeysDown;
+        Frame.KeysDown.AddAll(GamepadKeysDown);
+        Frame.AddKeyDownChanges(PreviousKeysDown);
+        PreviousKeysDown = Frame.KeysDown;
         Frame.PointerPosition = PointerPosition;
         Frame.QuitRequested = QuitRequested;
     }
@@ -449,7 +436,7 @@ struct Platform::ImplState {
     }
 
     void ReleaseGamepadKeys() noexcept {
-        GamepadKeysDownMask = {};
+        GamepadKeysDown = {};
         StickDirectionKey = KeyCode::Count;
     }
 
@@ -471,6 +458,14 @@ struct Platform::ImplState {
         Height = PixelHeight > 0 ? static_cast<u32>(PixelHeight) : 0u;
     }
 
+    void SetKeyboardMouseKey(KeyCode Key, bool Down) noexcept {
+        if (Down) {
+            KeyboardMouseKeysDown.Add(Key);
+        } else {
+            KeyboardMouseKeysDown.Remove(Key);
+        }
+    }
+
     void RecordKeyEvent(const SDL_KeyboardEvent& Key, bool Down, InputFrame& Frame) {
         const KeyCode MappedKey = MapSdlScancodeToKeyCode(Key.scancode);
         if (Down && TextInputOn && IsTextEditKey(MappedKey)) {
@@ -483,7 +478,7 @@ struct Platform::ImplState {
             );
         }
         if (MappedKey != KeyCode::Count) {
-            SetKeyBit(KeyboardMouseKeysDownMask, MappedKey, Down);
+            SetKeyboardMouseKey(MappedKey, Down);
             if (!Key.repeat) {
                 Frame.RecordKeyEvent(MappedKey, Down);
             }
@@ -493,14 +488,12 @@ struct Platform::ImplState {
     void RecordMouseButton(const SDL_MouseButtonEvent& Event, bool Down, InputFrame& Frame) {
         const KeyCode Button = MapSdlMouseButtonToKeyCode(Event.button);
         if (Button != KeyCode::Count) {
-            SetKeyBit(KeyboardMouseKeysDownMask, Button, Down);
+            SetKeyboardMouseKey(Button, Down);
             Frame.RecordKeyEvent(Button, Down);
         }
-        const auto IsHeld = [&](KeyCode Key) {
-            const auto BitIndex = static_cast<usize>(Key);
-            return (KeyboardMouseKeysDownMask[BitIndex / 64u] & (1ULL << (BitIndex % 64u))) != 0;
-        };
-        SDL_CaptureMouse(IsHeld(KeyCode::MouseLeft) || IsHeld(KeyCode::MouseRight));
+        SDL_CaptureMouse(
+            KeyboardMouseKeysDown.Contains(KeyCode::MouseLeft) || KeyboardMouseKeysDown.Contains(KeyCode::MouseRight)
+        );
     }
 
     struct GamepadButtonKey {
@@ -548,10 +541,6 @@ struct Platform::ImplState {
     }
 
     void ReadGamepad(InputFrame& Frame) {
-        const auto WasHeld = [this](KeyCode Key) {
-            const auto BitIndex = static_cast<usize>(Key);
-            return (GamepadKeysDownMask[BitIndex / 64u] & (1ULL << (BitIndex % 64u))) != 0;
-        };
         const auto ReadAxis = [this](SDL_GamepadAxis Axis) {
             return NormalizeGamepadAxis(SDL_GetGamepadAxis(ActiveGamepad, Axis));
         };
@@ -562,25 +551,22 @@ struct Platform::ImplState {
         Frame.RawRightTrigger = std::max(0.0f, ReadAxis(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER));
         Frame.HasGamepadAnalog = true;
 
-        std::array<u64, KeyBitWordCount> GamepadKeysMask{};
+        KeySet KeysDown;
         for (const GamepadButtonKey& Mapping : GamepadButtonKeys) {
             if (SDL_GetGamepadButton(ActiveGamepad, Mapping.Button)) {
-                SetKeyBit(GamepadKeysMask, Mapping.Key, true);
+                KeysDown.Add(Mapping.Key);
             }
         }
-        SetKeyBit(
-            GamepadKeysMask,
-            KeyCode::GamepadLeftTrigger,
-            IsAnalogKeyHeld(TriggerKey, Frame.RawLeftTrigger, WasHeld(KeyCode::GamepadLeftTrigger))
-        );
-        SetKeyBit(
-            GamepadKeysMask,
-            KeyCode::GamepadRightTrigger,
-            IsAnalogKeyHeld(TriggerKey, Frame.RawRightTrigger, WasHeld(KeyCode::GamepadRightTrigger))
-        );
+        const auto AddTrigger = [&](KeyCode Key, f32 Value) {
+            if (IsAnalogKeyHeld(TriggerKey, Value, GamepadKeysDown.Contains(Key))) {
+                KeysDown.Add(Key);
+            }
+        };
+        AddTrigger(KeyCode::GamepadLeftTrigger, Frame.RawLeftTrigger);
+        AddTrigger(KeyCode::GamepadRightTrigger, Frame.RawRightTrigger);
         StickDirectionKey = FindStickDirectionKey(Frame.RawLeftStick, StickDirectionKey);
-        SetKeyBit(GamepadKeysMask, StickDirectionKey, true);
-        GamepadKeysDownMask = GamepadKeysMask;
+        KeysDown.Add(StickDirectionKey);
+        GamepadKeysDown = KeysDown;
     }
 #endif
 };
@@ -602,10 +588,9 @@ core::Result<void> Platform::Initialize(const PlatformConfig& Config) {
     Impl->CloseAsks = false;
     Impl->CloseRequested = false;
     Impl->LastPolledTick = 0;
-    Impl->KeyboardMouseKeysDownMask = {};
-    Impl->GamepadKeysDownMask = {};
-    Impl->CurrentKeysDownMask = {};
-    Impl->PreviousKeysDownMask = {};
+    Impl->KeyboardMouseKeysDown = {};
+    Impl->GamepadKeysDown = {};
+    Impl->PreviousKeysDown = {};
     Impl->PointerPosition = core::Vec2{0.0f, 0.0f};
     {
         std::scoped_lock Lock(Impl->InjectedMutex);
@@ -687,7 +672,7 @@ core::Result<void> Platform::Initialize(const PlatformConfig& Config) {
 }
 
 void Platform::Shutdown() {
-    if (!Impl || !Impl->Initialized) {
+    if (!Impl->Initialized) {
         return;
     }
 
@@ -717,7 +702,7 @@ void Platform::Shutdown() {
 }
 
 bool Platform::IsInitialized() const noexcept {
-    return Impl && Impl->Initialized;
+    return Impl->Initialized;
 }
 
 InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
@@ -733,7 +718,7 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
 #if !defined(PLANA_HEADLESS_ONLY)
     if (Impl->Config.Mode == PlatformMode::Window && Impl->SdlWindow != nullptr) {
         const auto ReleaseHeldInput = [this] {
-            Impl->KeyboardMouseKeysDownMask = {};
+            Impl->KeyboardMouseKeysDown = {};
             Impl->ReleaseGamepadKeys();
             SDL_CaptureMouse(false);
             UnlockMouse();
@@ -855,12 +840,7 @@ void Platform::InjectInput(const InputFrame& Frame) {
 }
 
 bool Platform::ConsumeScreenshotKeyPress() noexcept {
-    if (!Impl) {
-        return false;
-    }
-    const bool Pressed = Impl->ScreenshotKeyPressed;
-    Impl->ScreenshotKeyPressed = false;
-    return Pressed;
+    return std::exchange(Impl->ScreenshotKeyPressed, false);
 }
 
 #if !defined(PLANA_HEADLESS_ONLY)
@@ -904,7 +884,7 @@ core::Result<void> Platform::CopyImageToClipboard(
 #if defined(PLANA_HEADLESS_ONLY)
     return core::Fail(core::ErrorCode::Unsupported, "this build has no window or clipboard");
 #else
-    if (!Impl || !Impl->SdlInitialized || Impl->Config.Mode != PlatformMode::Window) {
+    if (!Impl->SdlInitialized || Impl->Config.Mode != PlatformMode::Window) {
         return core::Fail(core::ErrorCode::Refused, "the clipboard is reached only in window mode");
     }
     auto Image = std::make_unique<ClipboardImage>();
@@ -994,12 +974,12 @@ void Platform::UnlockMouse() noexcept {
 }
 
 bool Platform::IsMouseLocked() const noexcept {
-    return Impl && Impl->MouseLocked;
+    return Impl->MouseLocked;
 }
 
 GamepadFamily Platform::GetGamepadFamily() const noexcept {
 #if !defined(PLANA_HEADLESS_ONLY)
-    if (Impl && Impl->ActiveGamepad != nullptr) {
+    if (Impl->ActiveGamepad != nullptr) {
         switch (SDL_GetGamepadType(Impl->ActiveGamepad)) {
             case SDL_GAMEPAD_TYPE_PS3:
             case SDL_GAMEPAD_TYPE_PS4:
@@ -1020,7 +1000,7 @@ GamepadFamily Platform::GetGamepadFamily() const noexcept {
 
 bool Platform::HasWindowFocus() const noexcept {
 #if !defined(PLANA_HEADLESS_ONLY)
-    if (Impl && Impl->SdlWindow != nullptr) {
+    if (Impl->SdlWindow != nullptr) {
         return (SDL_GetWindowFlags(Impl->SdlWindow) & SDL_WINDOW_INPUT_FOCUS) != 0;
     }
 #endif
@@ -1029,7 +1009,7 @@ bool Platform::HasWindowFocus() const noexcept {
 
 void Platform::SetWindowTitle([[maybe_unused]] const std::string& Title) noexcept {
 #if !defined(PLANA_HEADLESS_ONLY)
-    if (Impl && Impl->SdlWindow != nullptr) {
+    if (Impl->SdlWindow != nullptr) {
         SDL_SetWindowTitle(Impl->SdlWindow, Title.c_str());
     }
 #endif
@@ -1037,7 +1017,7 @@ void Platform::SetWindowTitle([[maybe_unused]] const std::string& Title) noexcep
 
 void Platform::SetWindowFullScreen([[maybe_unused]] bool FullScreen) noexcept {
 #if !defined(PLANA_HEADLESS_ONLY)
-    if (Impl && Impl->SdlWindow != nullptr && !SDL_SetWindowFullscreen(Impl->SdlWindow, FullScreen)) {
+    if (Impl->SdlWindow != nullptr && !SDL_SetWindowFullscreen(Impl->SdlWindow, FullScreen)) {
         PLANA_LOG_WARN("The window could not {} full screen: {}", FullScreen ? "enter" : "leave", SDL_GetError());
     }
 #endif
@@ -1045,7 +1025,7 @@ void Platform::SetWindowFullScreen([[maybe_unused]] bool FullScreen) noexcept {
 
 bool Platform::IsWindowFullScreen() const noexcept {
 #if !defined(PLANA_HEADLESS_ONLY)
-    if (Impl && Impl->SdlWindow != nullptr) {
+    if (Impl->SdlWindow != nullptr) {
         return (SDL_GetWindowFlags(Impl->SdlWindow) & SDL_WINDOW_FULLSCREEN) != 0;
     }
 #endif
@@ -1053,9 +1033,7 @@ bool Platform::IsWindowFullScreen() const noexcept {
 }
 
 void Platform::SetFullScreenKeyEnabled(bool Enabled) noexcept {
-    if (Impl) {
-        Impl->FullScreenKeyEnabled = Enabled;
-    }
+    Impl->FullScreenKeyEnabled = Enabled;
 }
 
 void Platform::SetCloseAsks(bool Asks) noexcept {
@@ -1071,21 +1049,18 @@ void Platform::RequestQuit() noexcept {
 }
 
 bool Platform::ShouldQuit() const noexcept {
-    return Impl && Impl->QuitRequested;
+    return Impl->QuitRequested;
 }
 
 u32 Platform::GetWindowWidth() const noexcept {
-    return Impl ? Impl->Width : 0u;
+    return Impl->Width;
 }
 
 u32 Platform::GetWindowHeight() const noexcept {
-    return Impl ? Impl->Height : 0u;
+    return Impl->Height;
 }
 
 WindowSafeArea Platform::GetWindowSafeArea() const noexcept {
-    if (!Impl) {
-        return WindowSafeArea{};
-    }
 #if !defined(PLANA_HEADLESS_ONLY)
     SDL_Rect Safe{};
     if (Impl->SdlWindow != nullptr) {
@@ -1114,7 +1089,7 @@ WindowSafeArea Platform::GetWindowSafeArea() const noexcept {
 std::vector<std::string> Platform::GetPreferredLanguages() const {
     std::vector<std::string> Languages;
 #if !defined(PLANA_HEADLESS_ONLY)
-    if (!Impl || Impl->SdlWindow == nullptr) {
+    if (Impl->SdlWindow == nullptr) {
         return Languages;
     }
     i32 Count = 0;
@@ -1143,7 +1118,7 @@ std::vector<std::string> Platform::GetPreferredLanguages() const {
 
 void* Platform::GetNativeWindowHandle() const noexcept {
 #if !defined(PLANA_HEADLESS_ONLY)
-    return Impl ? Impl->SdlWindow : nullptr;
+    return Impl->SdlWindow;
 #else
     return nullptr;
 #endif

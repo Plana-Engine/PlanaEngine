@@ -321,7 +321,7 @@ struct LauncherWindow::ImplState {
                 [this](ICoreWebView2*, ICoreWebView2WebMessageReceivedEventArgs* Event) -> HRESULT {
                     LPWSTR Text = nullptr;
                     if (SUCCEEDED(Event->get_WebMessageAsJson(&Text))) {
-                        if (const std::optional<core::Json> Message = core::Json::Parse(ToUtf8(Text))) {
+                        if (const core::Result<core::Json> Message = core::Json::Parse(ToUtf8(Text))) {
                             OnMessage(*Message);
                         }
                         CoTaskMemFree(Text);

@@ -118,7 +118,7 @@ core::Result<void> Runtime::SendRequestJson(std::string_view TypeName, const cor
     if (core::Result<void> Sent = Self->ActiveWorld.SendRequestJson(TypeName, Fields); !Sent) {
         return Sent;
     }
-    RecordRepeatedChange(core::Json{{"request", TypeName}, {"fields", Fields}});
+    RecordRepeatedChange({.What = RepeatedChange::Kind::Request, .Name = std::string(TypeName), .Value = Fields});
     return {};
 }
 

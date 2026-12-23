@@ -9,6 +9,7 @@
 #include <string_view>
 #include <utility>
 
+#include "plana/core/JsonObjectReader.h"
 #include "plana/world/Components.h"
 
 namespace plana::core {
@@ -178,68 +179,26 @@ Json FieldCodec<ui::UiClipKey>::ToJson(const ui::UiClipKey& Value) {
     return Out;
 }
 
-namespace {
-
-template <typename ValueType>
-Result<void> ReadClipKeyField(const Json& Key, std::string_view Name, ValueType& Out) {
-    if (!Key.Contains(Name)) {
-        return {};
-    }
-    Result<ValueType> Read = FieldCodec<ValueType>::FromJson(Key[Name]);
-    if (!Read) {
-        return Fail(std::move(Read).error().WithContext(std::format("UiClip key '{}'", Name)));
-    }
-    Out = *std::move(Read);
-    return {};
-}
-
-}  // namespace
-
 Result<ui::UiClipKey> FieldCodec<ui::UiClipKey>::FromJson(const Json& Value) {
-    constexpr std::array<std::string_view, 9> Known{
-        "time_sec",
-        "translation_pixels",
-        "scale",
-        "rotation",
-        "opacity",
-        "fill_color",
-        "border_color",
-        "text_color",
-        "easing"
-    };
     if (!Value.IsObject()) {
         return Fail(
             ErrorCode::InvalidData,
             R"(expected a key such as {"time_sec": 1, "translation_pixels": [100, 0]})"
         );
     }
-    for (const auto& [Name, Field] : Value.Members()) {
-        if (std::ranges::find(Known, std::string_view(Name)) == Known.end()) {
-            return Fail(
-                ErrorCode::InvalidData,
-                std::format(
-                    "UiClip key has no field '{}' (known: time_sec, translation_pixels, scale, rotation, opacity, "
-                    "fill_color, border_color, text_color, easing)",
-                    Name
-                )
-            );
-        }
-    }
+    JsonObjectReader Reader(Value, "UiClip key");
     ui::UiClipKey Parsed;
-    for (const Result<void>& Read : {
-             ReadClipKeyField(Value, "time_sec", Parsed.TimeSec),
-             ReadClipKeyField(Value, "translation_pixels", Parsed.TranslationPixels),
-             ReadClipKeyField(Value, "scale", Parsed.Scale),
-             ReadClipKeyField(Value, "rotation", Parsed.Rotation),
-             ReadClipKeyField(Value, "opacity", Parsed.Opacity),
-             ReadClipKeyField(Value, "fill_color", Parsed.FillColor),
-             ReadClipKeyField(Value, "border_color", Parsed.BorderColor),
-             ReadClipKeyField(Value, "text_color", Parsed.TextColor),
-             ReadClipKeyField(Value, "easing", Parsed.Easing),
-         }) {
-        if (!Read) {
-            return Fail(Read.error());
-        }
+    Reader.Read("time_sec", Parsed.TimeSec);
+    Reader.Read("translation_pixels", Parsed.TranslationPixels);
+    Reader.Read("scale", Parsed.Scale);
+    Reader.Read("rotation", Parsed.Rotation.Value);
+    Reader.Read("opacity", Parsed.Opacity);
+    Reader.Read("fill_color", Parsed.FillColor);
+    Reader.Read("border_color", Parsed.BorderColor);
+    Reader.Read("text_color", Parsed.TextColor);
+    Reader.Read("easing", Parsed.Easing);
+    if (Result<void> Read = Reader.Finish(); !Read) {
+        return Fail(std::move(Read).error());
     }
     if (Parsed.TimeSec < 0.0f || Parsed.Opacity < 0.0f || Parsed.Opacity > 1.0f) {
         return Fail(ErrorCode::InvalidData, "UiClip key: time_sec is at least 0 and opacity is from 0 to 1");
@@ -313,9 +272,9 @@ std::string UiTextArgs::FormatValue(const core::Json& Value) {
 const core::TypeDescriptor& NodeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<NodeComponent>("A UI box laid out by flexbox inside its parent or the safe area")
-            .EnumField("Display", &NodeComponent::Display)
+            .Field("Display", &NodeComponent::Display)
             .Describe("None removes it and children")
-            .EnumField("PositionType", &NodeComponent::PositionType)
+            .Field("PositionType", &NodeComponent::PositionType)
             .Describe("Relative or Absolute")
             .Field("Left", &NodeComponent::Left)
             .Describe("Offset from the left edge")
@@ -331,8 +290,8 @@ const core::TypeDescriptor& NodeComponent::DescribeType() {
             .Field("MinHeight", &NodeComponent::MinHeight)
             .Field("MaxWidth", &NodeComponent::MaxWidth)
             .Field("MaxHeight", &NodeComponent::MaxHeight)
-            .EnumField("FlexDirection", &NodeComponent::FlexDirection)
-            .EnumField("FlexWrap", &NodeComponent::FlexWrap)
+            .Field("FlexDirection", &NodeComponent::FlexDirection)
+            .Field("FlexWrap", &NodeComponent::FlexWrap)
             .Field("FlexGrowFactor", &NodeComponent::FlexGrowFactor)
             .Describe("Share of the parent's spare main-axis space")
             .AtLeast(0.0)
@@ -340,10 +299,10 @@ const core::TypeDescriptor& NodeComponent::DescribeType() {
             .Describe("Share of the parent's main-axis overflow it gives up")
             .AtLeast(0.0)
             .Field("FlexBasis", &NodeComponent::FlexBasis)
-            .EnumField("AlignItems", &NodeComponent::AlignItems)
-            .EnumField("AlignSelf", &NodeComponent::AlignSelf)
-            .EnumField("AlignContent", &NodeComponent::AlignContent)
-            .EnumField("JustifyContent", &NodeComponent::JustifyContent)
+            .Field("AlignItems", &NodeComponent::AlignItems)
+            .Field("AlignSelf", &NodeComponent::AlignSelf)
+            .Field("AlignContent", &NodeComponent::AlignContent)
+            .Field("JustifyContent", &NodeComponent::JustifyContent)
             .Field("Margin.Left", &NodeComponent::Margin, &UiEdges::Left)
             .Field("Margin.Right", &NodeComponent::Margin, &UiEdges::Right)
             .Field("Margin.Top", &NodeComponent::Margin, &UiEdges::Top)
@@ -365,8 +324,8 @@ const core::TypeDescriptor& NodeComponent::DescribeType() {
             .Field("BorderRadiusPixels", &NodeComponent::BorderRadiusPixels)
             .Describe("Corner radii: top-left, top-right, bottom-right, bottom-left")
             .AtLeast(0.0)
-            .EnumField("OverflowX", &NodeComponent::OverflowX)
-            .EnumField("OverflowY", &NodeComponent::OverflowY)
+            .Field("OverflowX", &NodeComponent::OverflowX)
+            .Field("OverflowY", &NodeComponent::OverflowY)
             .Build();
     return Description;
 }
@@ -613,7 +572,7 @@ const core::TypeDescriptor& UiTransitionComponent::DescribeType() {
             .Field("DurationSec", &UiTransitionComponent::DurationSec)
             .Describe("UI clock seconds")
             .Range(0.001, 60.0)
-            .EnumField("Easing", &UiTransitionComponent::Easing)
+            .Field("Easing", &UiTransitionComponent::Easing)
             .Build();
     return Description;
 }
@@ -660,7 +619,7 @@ const core::TypeDescriptor& ButtonComponent::DescribeType() {
 const core::TypeDescriptor& InteractionRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<InteractionRuntimeComponent>("Where the pointer is on a Button")
-            .EnumField("Value", &InteractionRuntimeComponent::Value)
+            .Field("Value", &InteractionRuntimeComponent::Value)
             .Build();
     return Description;
 }
@@ -905,8 +864,8 @@ const core::TypeDescriptor& TextLayoutComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<TextLayoutComponent>("How a Text's lines break and align")
             .Requires<TextComponent>()
-            .EnumField("Justify", &TextLayoutComponent::Justify)
-            .EnumField("LineBreak", &TextLayoutComponent::LineBreak)
+            .Field("Justify", &TextLayoutComponent::Justify)
+            .Field("LineBreak", &TextLayoutComponent::LineBreak)
             .Build();
     return Description;
 }

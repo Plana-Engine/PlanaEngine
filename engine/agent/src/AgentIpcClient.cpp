@@ -186,7 +186,7 @@ core::Result<std::string> AgentIpcClient::SendRawRequest(std::string_view Reques
 
     bool ExpectResponse = true;
     {
-        const std::optional<core::Json> MaybeParsed = core::Json::Parse(RequestJsonLine);
+        const core::Result<core::Json> MaybeParsed = core::Json::Parse(RequestJsonLine);
         if (MaybeParsed) {
             const core::Json& OutParsed = *MaybeParsed;
             if (OutParsed.IsObject() && OutParsed.Contains("method") && OutParsed["method"].IsString() &&
@@ -266,14 +266,15 @@ core::Result<core::Json> AgentIpcClient::Call(std::string_view Method, const cor
         return core::Fail(std::move(RawResponse).error());
     }
 
-    std::optional<core::Json> ParsedResponse = core::Json::Parse(*RawResponse);
+    core::Result<core::Json> ParsedResponse = core::Json::Parse(*RawResponse);
     if (!ParsedResponse) {
         return core::Fail(
-            core::ErrorCode::InvalidData,
-            std::format("received malformed JSON from IPC server: {}", *RawResponse)
+            std::move(ParsedResponse)
+                .error()
+                .WithContext(std::format("received malformed JSON from IPC server: {}", *RawResponse))
         );
     }
-    return *std::move(ParsedResponse);
+    return ParsedResponse;
 }
 
 }  // namespace plana::agent

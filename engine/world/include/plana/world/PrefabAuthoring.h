@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -26,7 +27,7 @@ struct PrefabInstanceInfo {
     usize LiveInstanceCount = 0;
 };
 
-[[nodiscard]] bool FindPrefabInstanceOf(const World& Source, EntityId Entity, PrefabInstanceInfo& OutInfo);
+[[nodiscard]] std::optional<PrefabInstanceInfo> FindPrefabInstanceOf(const World& Source, EntityId Entity);
 
 [[nodiscard]] bool IsPrefabInstanceMember(const World& Source, EntityId Entity);
 

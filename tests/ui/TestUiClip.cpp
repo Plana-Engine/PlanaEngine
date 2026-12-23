@@ -73,7 +73,7 @@ struct ClipTestWorld {
     }
 
     void AddClip(world::EntityId Entity, const char* ClipJson) {
-        const std::optional<core::Json> Components = core::Json::Parse(ClipJson);
+        const core::Result<core::Json> Components = core::Json::Parse(ClipJson);
         REQUIRE(Components.has_value());
         REQUIRE(Entities().ApplyEntityComponentsJson(Entity, test::ValueOf(Components), core::FieldFilter::All));
     }
