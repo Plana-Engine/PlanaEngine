@@ -31,6 +31,7 @@ flowchart LR
   기준 PC(RTX 5080 · i7-14700KF)의 `windows-release`에서 `scripts/capture/benchmark.ps1`로 Stage 끝마다 잽니다.
 - 6.0 ms는 최소 사양 RTX 4060급의 근사값(RTX 5080이 2.5~3배 빠름)이고, 실기기는 Stage 6부터 패키지로 확인합니다.
 - CI에는 시간으로 실패하는 테스트를 두지 않습니다: 러너마다 속도가 달라 코드가 아니라 서버 때문에 깨집니다.
+  대신 적 무리에서 방문한 엔티티와 메모리 할당 횟수를 셉니다(`tests/runtime/TestWorkCounts.cpp`).
 - 기준이 바뀌면 이 절과 스크립트 기본값을 함께 고치고 이전 벤치마크를 다시 잽니다.
 
 ---

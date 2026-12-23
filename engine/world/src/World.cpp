@@ -169,6 +169,7 @@ void World::AppendDescendants(std::vector<EntityId>& Entities) const {
     std::vector<EntityId> Level;
     while (true) {
         Level.clear();
+        VisitedEntityCount += DenseEntities.size();
         for (usize Index = 0; Index < DenseEntities.size(); ++Index) {
             const core::Uuid& ParentUuid = DenseParents[Index].Parent.Id;
             if (ParentUuid.IsValid() && Included.contains(ParentUuid) &&
@@ -501,6 +502,7 @@ EntityId World::FindEntityByName(std::string_view Name) const noexcept {
     EntityId BestMatch{};
     const auto Entities = NamePool->GetDenseEntities();
     const auto Components = NamePool->GetDenseComponents();
+    VisitedEntityCount += Entities.size();
     for (usize Index = 0; Index < Entities.size(); ++Index) {
         if (Components[Index].Name == Name && IsAlive(Entities[Index])) {
             if (!BestMatch.IsValid() || Entities[Index] < BestMatch) {
@@ -514,6 +516,7 @@ EntityId World::FindEntityByName(std::string_view Name) const noexcept {
 std::vector<EntityId> World::GetAliveEntitiesSorted() const {
     std::vector<EntityId> Result;
     Result.reserve(AliveCount);
+    VisitedEntityCount += Slots.size();
     for (u32 Index = 0; Index < static_cast<u32>(Slots.size()); ++Index) {
         const EntitySlot& Slot = Slots[Index];
         if (Slot.Alive) {
@@ -969,6 +972,7 @@ u32 World::MeasureSubtreeHeight(EntityId Entity) const {
     u32 Height = 0;
     while (Height <= MaxTransformParentDepth) {
         std::unordered_set<core::Uuid, core::UuidHasher> NextLevel;
+        VisitedEntityCount += Children.size();
         for (usize Index = 0; Index < Children.size(); ++Index) {
             if (Level.contains(Links[Index].Parent.Id)) {
                 NextLevel.insert(GetUuid(Children[Index]));
