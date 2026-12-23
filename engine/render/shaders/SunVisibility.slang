@@ -225,8 +225,8 @@ float2 FilterMain(FullscreenOutput Input) : SV_Target0 {
         BlockedCount += select(Traced.ga > 0.0, float2(1.0), float2(0.0));
     }
     const float2 PenumbraPixels = PenumbraSum / max(BlockedCount, 1.0) * StoredPenumbraPixels;
-    const float2 RadiusPixels = select(Highest > Lowest, min(PenumbraPixels * FilterShareOfPenumbra, FilterMaxRadiusPixels),
-                                       float2(0.0));
+    const float2 WantedRadiusPixels = min(PenumbraPixels * FilterShareOfPenumbra, FilterMaxRadiusPixels);
+    const float2 RadiusPixels = select(Highest > Lowest, WantedRadiusPixels, float2(0.0));
     if (all(RadiusPixels <= 0.5) || SampleDeviceDepth(Uv) >= 1.0) {
         return Center.rb;
     }
