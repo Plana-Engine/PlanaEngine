@@ -10,6 +10,7 @@
 #include <utility>
 
 #include "CookerFiles.h"
+#include "WaterSurface.h"
 #include "plana/asset/AssetFormat.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/ByteIo.h"
@@ -23,7 +24,7 @@ namespace plana::cooker {
 namespace {
 
 constexpr std::string_view WaterFlowSuffix = ".water.json";
-constexpr u32 BakeVersion = 1;  // raise it when the same file and terrain give another flow, so that they cook again
+constexpr u32 BakeVersion = 2;  // raise it when the same file and terrain give another flow, so that they cook again
 constexpr u64 MaxCells = 16'000'000;
 constexpr f32 MinWaterDepthM = 0.005f;  // a thinner film is left out
 
@@ -255,6 +256,7 @@ core::Result<BakedWaterFlow> BakeWaterFlow(
         }
         Baked.Map.Cells.push_back(Cell);
     }
+    SpreadFoam(Baked.Map);
     return Baked;
 }
 
@@ -270,6 +272,7 @@ core::Result<WaterFlowCookSummary> CookWaterFlowFile(
             ? "engine://water/" + FileName.substr(0, FileName.size() - WaterFlowSuffix.size())
             : Options.LogicalKey,
     };
+    Summary.SurfaceMeshKey = Summary.LogicalKey + "/surface";
     if (!HasContentRoot(Summary.LogicalKey)) {
         return core::Fail(core::ErrorCode::InvalidData, MissingContentRootError(Summary.LogicalKey));
     }
@@ -292,8 +295,10 @@ core::Result<WaterFlowCookSummary> CookWaterFlowFile(
     const std::string Source = std::format("water flow {}\n{}{}", BakeVersion, core::AsText(*Text), Terrain->Identity);
     const core::Uuid SourceHash = asset::ComputeContentHash128(core::TextBytes(Source));
     if (!Options.ForceRecook) {
-        if (std::optional<std::string> CookedPath =
-                FindCookedPathMadeFrom(OutputDirectory, Summary.LogicalKey, asset::AssetKind::WaterFlow, SourceHash)) {
+        std::optional<std::string> CookedPath =
+            FindCookedPathMadeFrom(OutputDirectory, Summary.LogicalKey, asset::AssetKind::WaterFlow, SourceHash);
+        if (CookedPath &&
+            FindCookedPathMadeFrom(OutputDirectory, Summary.SurfaceMeshKey, asset::AssetKind::Mesh, SourceHash)) {
             Summary.SkippedUpToDate = true;
             Summary.CookedRelativePath = std::move(*CookedPath);
             Summary.ManifestPath = PathToUtf8(ManifestPathIn(OutputDirectory));
@@ -308,6 +313,21 @@ core::Result<WaterFlowCookSummary> CookWaterFlowFile(
     const core::Result<asset::SerializedAssetContainer> Container = PackWaterFlowMap(Baked->Map, SourceHash);
     if (!Container) {
         return core::Fail(Container.error());
+    }
+    const core::Result<CookedMesh> Surface = CookMeshData(MakeWaterSurfaceMesh(Baked->Map), SourceHash, true);
+    if (!Surface) {
+        return core::Fail(Surface.error().WithContext("water surface"));
+    }
+    const core::Result<CookedFile> WrittenSurface = WriteCookedAsset(
+        OutputDirectory,
+        Summary.SurfaceMeshKey,
+        asset::AssetKind::Mesh,
+        Surface->ContentHash,
+        Surface->ContainerBytes,
+        Options.ForceRecook
+    );
+    if (!WrittenSurface) {
+        return core::Fail(WrittenSurface.error());
     }
     const core::Result<CookedFile> Written = WriteCookedAsset(
         OutputDirectory,
