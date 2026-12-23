@@ -82,7 +82,8 @@ void EditorSession::ImplState::ChangePlaySpeed(bool Faster) {
 
 void EditorSession::ImplState::PauseIfEditorStart() {
     if (Config.StartPaused) {
-        SetPaused(true);
+        // An effect shows nothing until it plays.
+        SetPaused(RuntimePtr->FindOpenParticleEffect().empty());
     }
 }
 
@@ -419,7 +420,7 @@ void EditorSession::ImplState::OpenSelectedPrefab() {
     if (ContentBrowser == nullptr || !Instance.has_value()) {
         return;
     }
-    ContentBrowser->OpenPrefabWindow(Instance->Prefab);
+    ContentBrowser->OpenFileWindow(Instance->Prefab.GetPath());
     StatusBanner = ContentBrowser->GetStatus();
 }
 

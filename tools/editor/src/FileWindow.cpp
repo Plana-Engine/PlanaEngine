@@ -1,4 +1,4 @@
-#include "PrefabWindow.h"
+#include "FileWindow.h"
 
 #include <filesystem>
 #include <format>
@@ -16,24 +16,24 @@ namespace plana::editor {
 
 namespace {
 
-// Longer than a new Editor takes to load its prefab and mark it as open.
+// Longer than a new Editor takes to load its file and mark it as open.
 constexpr f64 StartingWindowSec = 15.0;
 
 [[nodiscard]] core::Result<platform::ExclusiveFileLock> MarkAsOpen(
     const runtime::Runtime& Engine,
-    std::string_view PrefabPath
+    std::string_view FilePath
 ) {
     std::error_code Error;
-    const std::filesystem::path Folder = std::filesystem::temp_directory_path(Error) / "plana_open_prefabs";
-    const std::string Physical = Engine.GetVfs().LooseFilePath(PrefabPath);
+    const std::filesystem::path Folder = std::filesystem::temp_directory_path(Error) / "plana_open_files";
+    const std::string Physical = Engine.GetVfs().LooseFilePath(FilePath);
     return platform::ExclusiveFileLock::TryAcquire(Folder / std::format("{:016x}.lock", core::HashString64(Physical)));
 }
 
 }  // namespace
 
-platform::ProcessLaunchRequest BuildPrefabWindowLaunch(
+platform::ProcessLaunchRequest BuildFileWindowLaunch(
     const runtime::RuntimeConfig& Config,
-    const core::PrefabPath& Prefab,
+    const std::string& Path,
     std::string ExecutablePath
 ) {
     runtime::RuntimeConfig WindowConfig = Config;
@@ -42,7 +42,7 @@ platform::ProcessLaunchRequest BuildPrefabWindowLaunch(
     WindowConfig.Window.Maximized = false;
     platform::ProcessLaunchRequest Launch{
         .ExecutablePath = std::move(ExecutablePath),
-        .Arguments = BuildSceneHandoffArguments(WindowConfig, Prefab.GetPath()),
+        .Arguments = BuildSceneHandoffArguments(WindowConfig, Path),
     };
     if (!Config.GameContentRootDirectory.empty()) {
         Launch.Arguments.insert(Launch.Arguments.end(), {"--game-content-root", Config.GameContentRootDirectory});
@@ -51,13 +51,12 @@ platform::ProcessLaunchRequest BuildPrefabWindowLaunch(
     return Launch;
 }
 
-core::Result<void> PrefabWindows::Open(
+core::Result<void> FileWindows::Open(
     const runtime::Runtime& Engine,
-    const core::PrefabPath& Prefab,
+    const std::string& Path,
     const std::string& ExecutablePath,
     f64 NowSec
 ) {
-    const std::string& Path = Prefab.GetPath();
     const auto Started = StartedAtSec.find(Path);
     if (Started != StartedAtSec.end() && NowSec - Started->second < StartingWindowSec) {
         return core::Fail(core::ErrorCode::Refused, std::format("'{}' is already opening in its own window", Path));
@@ -66,7 +65,7 @@ core::Result<void> PrefabWindows::Open(
         return core::Fail(core::ErrorCode::Refused, std::format("'{}' is already open in another window", Path));
     }
     if (core::Result<void> Launched =
-            platform::LaunchProcess(BuildPrefabWindowLaunch(Engine.GetConfig(), Prefab, ExecutablePath));
+            platform::LaunchProcess(BuildFileWindowLaunch(Engine.GetConfig(), Path, ExecutablePath));
         !Launched) {
         return Launched;
     }
@@ -74,7 +73,7 @@ core::Result<void> PrefabWindows::Open(
     return {};
 }
 
-void PrefabWindows::ShowLoadedFile(runtime::Runtime& Engine) {
+void FileWindows::ShowLoadedFile(runtime::Runtime& Engine) {
     const std::string& Path = Engine.GetLoadedScenePath();
     if (Path == ShownPath) {
         return;
@@ -85,14 +84,14 @@ void PrefabWindows::ShowLoadedFile(runtime::Runtime& Engine) {
     Engine.GetPlatform().SetWindowTitle(
         Name.empty() ? std::string("Plana Editor") : std::format("{} - Plana Editor", Name)
     );
-    if (!Engine.FindOpenPrefabRoot().IsValid()) {
+    if (!Engine.IsPreviewStageShown()) {
         return;
     }
     core::Result<platform::ExclusiveFileLock> Mark = MarkAsOpen(Engine, Path);
     if (Mark) {
         LoadedMark.emplace(*std::move(Mark));
     } else {
-        PLANA_LOG_WARN("Prefab '{}' is not marked as open here: {}", Path, Mark.error().Message);
+        PLANA_LOG_WARN("'{}' is not marked as open here: {}", Path, Mark.error().Message);
     }
 }
 

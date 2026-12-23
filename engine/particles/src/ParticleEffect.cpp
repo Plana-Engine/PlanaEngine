@@ -7,6 +7,7 @@
 #include <utility>
 #include <vector>
 
+#include "ParticleSections.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
@@ -25,329 +26,61 @@ bool Require(Reader& Object, std::string_view Key) {
     return false;
 }
 
-[[nodiscard]] std::optional<core::Vec4> AsColor(const core::Json& Value) {
-    if (!Value.IsArray() || Value.Size() != 4u) {
-        return std::nullopt;
+[[nodiscard]] std::string DescribeLimits(const core::FieldDescriptor& Field) {
+    if (Field.Minimum.has_value() && Field.Maximum.has_value()) {
+        return std::format("expected {} to {}", *Field.Minimum, *Field.Maximum);
     }
-    core::Vec4 Color{};
-    for (usize Index = 0; Index < 4u; ++Index) {
-        const std::optional<f32> Channel = Value[Index].AsF32();
-        if (!Channel) {
-            return std::nullopt;
-        }
-        Color[static_cast<glm::length_t>(Index)] = *Channel;
-    }
-    return Color;
+    return Field.Minimum.has_value() ? std::format("expected >= {}", *Field.Minimum)
+                                     : std::format("expected <= {}", Field.Maximum.value_or(0.0));
 }
 
-void ReadRange(Reader& Object, std::string_view Key, ParticleRange& Out) {
-    const core::Json* Value = Object.Find(Key);
-    if (Value == nullptr) {
-        return;
-    }
-    if (!Value->IsObject()) {
-        f32 Constant = 0.0f;
-        Object.Read(Key, Constant);
-        Out = ParticleRange{.Min = Constant, .Max = Constant};
-        return;
-    }
-    Object.ReadObject(Key, [&Out](Reader& Random) {
-        std::vector<f32> Bounds;
-        if (!Require(Random, "random")) {
-            return;
+void ReadFields(Reader& Object, const ParticleSection& Section, ParticleEmitterDescription& Emitter) {
+    void* const Values = Section.GetValues(Emitter);
+    for (const core::FieldDescriptor& Field : Section.Fields.Fields) {
+        const core::Json* const Value = Object.Find(Field.JsonKey);
+        if (Value == nullptr) {
+            if (core::HasFieldFlag(Field.Flags, core::FieldFlags::Required)) {
+                Object.Fail(Field.JsonKey, "is required");
+            }
+            continue;
         }
-        Random.Read("random", Bounds);
-        if (Random.HasError()) {
-            return;
-        }
-        if (Bounds.size() != 2u) {
-            Random.Fail("random", "must be [min, max]");
-        } else if (Bounds[0] > Bounds[1]) {
-            Random.Fail("random", "min is larger than max");
-        } else {
-            Out = ParticleRange{.Min = Bounds[0], .Max = Bounds[1]};
-        }
-    });
-}
-
-void ReadColorRange(Reader& Object, std::string_view Key, ParticleColorRange& Out) {
-    const core::Json* Value = Object.Find(Key);
-    if (Value == nullptr) {
-        return;
-    }
-    if (!Value->IsObject()) {
-        core::Vec4 Constant{};
-        Object.Read(Key, Constant);
-        Out = ParticleColorRange{.Min = Constant, .Max = Constant};
-        return;
-    }
-    Object.ReadObject(Key, [&Out](Reader& Random) {
-        if (!Require(Random, "random")) {
-            return;
-        }
-        const core::Json& Bounds = *Random.Find("random");
-        const std::optional<core::Vec4> Min =
-            Bounds.IsArray() && Bounds.Size() == 2u ? AsColor(Bounds[0]) : std::nullopt;
-        const std::optional<core::Vec4> Max =
-            Bounds.IsArray() && Bounds.Size() == 2u ? AsColor(Bounds[1]) : std::nullopt;
-        if (!Min || !Max) {
-            Random.Fail("random", "must be [color, color] of linear RGBA colors [r, g, b, a]");
-            return;
-        }
-        Out = ParticleColorRange{.Min = *Min, .Max = *Max};
-    });
-}
-
-template <typename KeyType, typename ReadValueFunction>
-void ReadLifeKeys(Reader& Object, std::string_view Key, std::vector<KeyType>& Out, ReadValueFunction ReadValue) {
-    if (!Require(Object, Key)) {
-        return;
-    }
-    const core::Json& Keys = *Object.Find(Key);
-    if (!Keys.IsArray() || Keys.IsEmpty() || Keys.Size() > ParticleCurveMaxKeys) {
-        Object.Fail(Key, std::format("must be 1 to {} keys [life_fraction, value]", ParticleCurveMaxKeys));
-        return;
-    }
-    std::vector<KeyType> Parsed;
-    for (usize Index = 0; Index < Keys.Size(); ++Index) {
-        const std::string KeyName = std::format("{}[{}]", Key, Index);
-        const core::Json& Pair = Keys[Index];
-        KeyType Entry{};
-        const std::optional<f32> LifeFraction =
-            Pair.IsArray() && Pair.Size() == 2u ? Pair[0].AsF32() : std::optional<f32>{};
-        if (!LifeFraction || !ReadValue(Pair[1], Entry)) {
-            Object.Fail(KeyName, "must be [life_fraction, value]");
-            return;
-        }
-        Entry.LifeFraction = *LifeFraction;
-        if (Entry.LifeFraction < 0.0f || Entry.LifeFraction > 1.0f ||
-            (!Parsed.empty() && Entry.LifeFraction <= Parsed.back().LifeFraction)) {
-            Object.Fail(KeyName, "life fractions must rise from 0 to 1");
-            return;
-        }
-        Parsed.push_back(Entry);
-    }
-    Out = std::move(Parsed);
-}
-
-void ReadCurve(Reader& Object, std::string_view Key, ParticleCurve& Out) {
-    const core::Json* Value = Object.Find(Key);
-    if (Value == nullptr) {
-        return;
-    }
-    if (!Value->IsObject()) {
-        f32 Constant = 1.0f;
-        Object.Read(Key, Constant);
-        Out.Keys = {ParticleCurveKey{.LifeFraction = 0.0f, .Value = Constant}};
-        return;
-    }
-    Object.ReadObject(Key, [&Out](Reader& Curve) {
-        ReadLifeKeys(Curve, "over_life", Out.Keys, [](const core::Json& KeyValue, ParticleCurveKey& CurveKey) {
-            const std::optional<f32> Number = KeyValue.AsF32();
-            CurveKey.Value = Number.value_or(0.0f);
-            return Number.has_value();
-        });
-    });
-}
-
-void ReadGradient(Reader& Object, std::string_view Key, ParticleGradient& Out) {
-    const core::Json* Value = Object.Find(Key);
-    if (Value == nullptr) {
-        return;
-    }
-    if (!Value->IsObject()) {
-        core::Vec4 Constant{};
-        Object.Read(Key, Constant);
-        Out.Keys = {ParticleGradientKey{.LifeFraction = 0.0f, .Color = Constant}};
-        return;
-    }
-    Object.ReadObject(Key, [&Out](Reader& Gradient) {
-        ReadLifeKeys(Gradient, "gradient", Out.Keys, [](const core::Json& KeyColor, ParticleGradientKey& GradientKey) {
-            const std::optional<core::Vec4> Color = AsColor(KeyColor);
-            GradientKey.Color = Color.value_or(core::Vec4{});
-            return Color.has_value();
-        });
-    });
-}
-
-void ReadBetween(Reader& Object, std::string_view Key, f32 Min, f32 Max, f32& Out) {
-    if (Require(Object, Key)) {
-        Object.Read(Key, Out);
-        if (!Object.HasError() && !(Out >= Min && Out <= Max)) {
-            Object.Fail(Key, std::format("expected {} to {}", Min, Max));
+        if (const std::string* const Text = Value->AsString(); Text != nullptr && Text->empty()) {
+            Object.Fail(Field.JsonKey, "expected a value, not an empty text");
+        } else if (
+            Field.HasRange() && Value->IsNumber() &&
+            !core::FieldDescriptor::CheckLimits(Field.Minimum, Field.Maximum, *Value)
+        ) {
+            Object.Fail(Field.JsonKey, DescribeLimits(Field));
+        } else if (const core::Result<void> Written = Field.WriteJson(Values, *Value); !Written) {
+            Object.Fail(Field.JsonKey, Written.error().Message);
         }
     }
 }
 
-void ReadSpawn(Reader& Spawn, ParticleEmitterDescription& Emitter) {
-    Spawn.Read("rate_per_sec", Emitter.SpawnRatePerSec);
-    Spawn.Read("burst_count", Emitter.BurstCount);
-    Spawn.Read("burst_interval_sec", Emitter.BurstIntervalSec);
-    Spawn.Read("duration_sec", Emitter.DurationSec);
-    for (const auto& [Key, Value] : {
-             std::pair{"rate_per_sec", Emitter.SpawnRatePerSec},
-             std::pair{"burst_interval_sec", Emitter.BurstIntervalSec},
-             std::pair{"duration_sec", Emitter.DurationSec},
-         }) {
-        if (Value < 0.0f) {
-            Spawn.Fail(Key, "expected >= 0");
-        }
+void ReadSection(Reader& Object, ParticleSectionKind Kind, std::string_view Name, ParticleEmitterDescription& Emitter) {
+    if (const ParticleSection* const Section = FindParticleSection(Kind, Name); Section != nullptr) {
+        ReadFields(Object, *Section, Emitter);
     }
 }
 
-enum class ParticleStartModule : u8 {
-    Lifetime,
-    SpawnSphere,
-    ConeVelocity,
-    Size,
-    Color,
-    Rotation,
-};
-
-enum class ParticleUpdateModule : u8 {
-    Acceleration,
-    Drag,
-    SizeOverLife,
-    ColorOverLife,
-    DepthCollision,
-    Dissolve,
-};
-
-void ReadStartModule(Reader& Module, ParticleStartModule Type, ParticleEmitterDescription& Emitter) {
-    switch (Type) {
-        case ParticleStartModule::Lifetime: {
-            if (Require(Module, "sec")) {
-                ReadRange(Module, "sec", Emitter.LifetimeSec);
-            }
-            return;
-        }
-        case ParticleStartModule::SpawnSphere: {
-            if (Require(Module, "radius_m")) {
-                Module.Read("radius_m", Emitter.SpawnSphereRadiusM);
-            }
-            return;
-        }
-        case ParticleStartModule::ConeVelocity: {
-            f32 AngleDeg = 0.0f;
-            ReadBetween(Module, "angle_deg", 0.0f, 180.0f, AngleDeg);
-            Emitter.ConeAngleDeg = core::Degrees{AngleDeg};
-            if (Require(Module, "speed_mps")) {
-                ReadRange(Module, "speed_mps", Emitter.SpeedMps);
-            }
-            return;
-        }
-        case ParticleStartModule::Size: {
-            if (Require(Module, "m")) {
-                ReadRange(Module, "m", Emitter.SizeM);
-            }
-            return;
-        }
-        case ParticleStartModule::Color: {
-            if (Require(Module, "color")) {
-                ReadColorRange(Module, "color", Emitter.Color);
-            }
-            return;
-        }
-        case ParticleStartModule::Rotation: {
-            if (Emitter.Renderer == ParticleRendererType::Ribbon) {
-                Module.Fail("type", "Rotation does not apply to a Ribbon");
-                return;
-            }
-            if (Require(Module, "angle_deg") && Require(Module, "speed_deg_per_sec")) {
-                ReadRange(Module, "angle_deg", Emitter.RotationDeg);
-                ReadRange(Module, "speed_deg_per_sec", Emitter.RotationSpeedDegPerSec);
-            }
-            return;
-        }
+[[nodiscard]] std::string DescribeRenderers(const std::vector<ParticleRendererType>& Renderers) {
+    std::string Names;
+    for (const ParticleRendererType Renderer : Renderers) {
+        Names += std::format("{}a {}", Names.empty() ? "" : " or ", core::EnumName(Renderer));
     }
+    return Names;
 }
 
-void ReadDissolve(Reader& Module, ParticleEmitterDescription& Emitter) {
-    if (Emitter.Renderer != ParticleRendererType::Sprite) {
-        Module.Fail("type", "Dissolve applies to a Sprite only");
-        return;
-    }
-    ParticleDissolve& Dissolve = Emitter.Dissolve;
-    Module.ReadRequired("texture", Dissolve.TexturePath);
-    if (Require(Module, "amount")) {
-        ReadCurve(Module, "amount", Dissolve.Amount);
-    }
-    Module.Read("edge_width", Dissolve.EdgeWidth);
-    if (!(Dissolve.EdgeWidth >= 0.0f && Dissolve.EdgeWidth <= 1.0f)) {
-        Module.Fail("edge_width", "expected 0 to 1");
-    }
-    Module.Read("edge_color", Dissolve.EdgeColor);
-    Module.Read("edge_nits", Dissolve.EdgeNits);
-    if (Dissolve.EdgeNits < 0.0f) {
-        Module.Fail("edge_nits", "expected >= 0");
-    }
-    Dissolve.Enabled = true;
-}
-
-void ReadUpdateModule(Reader& Module, ParticleUpdateModule Type, ParticleEmitterDescription& Emitter) {
-    switch (Type) {
-        case ParticleUpdateModule::Acceleration: {
-            if (Require(Module, "mps2")) {
-                Module.Read("mps2", Emitter.AccelerationMps2);
-            }
-            return;
-        }
-        case ParticleUpdateModule::Drag: {
-            if (Require(Module, "per_sec")) {
-                Module.Read("per_sec", Emitter.DragPerSec);
-                if (Emitter.DragPerSec < 0.0f) {
-                    Module.Fail("per_sec", "expected >= 0");
-                }
-            }
-            return;
-        }
-        case ParticleUpdateModule::SizeOverLife: {
-            if (Require(Module, "scale")) {
-                ReadCurve(Module, "scale", Emitter.SizeOverLife);
-            }
-            return;
-        }
-        case ParticleUpdateModule::ColorOverLife: {
-            if (Require(Module, "color")) {
-                ReadGradient(Module, "color", Emitter.ColorOverLife);
-            }
-            return;
-        }
-        case ParticleUpdateModule::DepthCollision: {
-            if (Emitter.Renderer == ParticleRendererType::Mesh) {
-                Module.Fail("type", "DepthCollision does not apply to a Mesh");
-                return;
-            }
-            ParticleDepthCollision& Collision = Emitter.DepthCollision;
-            ReadBetween(Module, "bounce", 0.0f, 1.0f, Collision.Bounce);
-            ReadBetween(Module, "friction", 0.0f, 1.0f, Collision.Friction);
-            ReadBetween(Module, "lifetime_loss", 0.0f, 1.0f, Collision.LifetimeLoss);
-            if (Require(Module, "surface_thickness_m")) {
-                Module.Read("surface_thickness_m", Collision.SurfaceThicknessM);
-                if (!(Collision.SurfaceThicknessM > 0.0f)) {
-                    Module.Fail("surface_thickness_m", "expected > 0");
-                }
-            }
-            Collision.Enabled = true;
-            return;
-        }
-        case ParticleUpdateModule::Dissolve: {
-            ReadDissolve(Module, Emitter);
-            return;
-        }
-    }
-}
-
-template <typename ModuleType, typename ReadModuleFunction>
-void ReadStage(
+template <typename ModuleType>
+void ReadModules(
     Reader& Object,
     std::string_view Key,
+    ParticleSectionKind Kind,
     ParticleEmitterDescription& Emitter,
-    ReadModuleFunction ReadModule
+    std::vector<ModuleType>& Listed
 ) {
     std::vector<ModuleType> Modules;
-    std::vector<ModuleType> Listed;
-    Object.ReadArray(Key, Modules, [&Emitter, &Listed, ReadModule](Reader& Module, ModuleType& Type) {
+    Object.ReadArray(Key, Modules, [&Emitter, &Listed, Kind](Reader& Module, ModuleType& Type) {
         if (!Require(Module, "type")) {
             return;
         }
@@ -355,95 +88,93 @@ void ReadStage(
         if (Module.HasError()) {
             return;
         }
-        if (std::ranges::find(Listed, Type) != Listed.end()) {
-            Module.Fail("type", std::format("module '{}' is listed twice", core::EnumName(Type)));
+        const std::string_view Name = core::EnumName(Type);
+        if (std::ranges::contains(Listed, Type)) {
+            Module.Fail("type", std::format("module '{}' is listed twice", Name));
             return;
         }
         Listed.push_back(Type);
-        ReadModule(Module, Type, Emitter);
+        const ParticleSection* const Section = FindParticleSection(Kind, Name);
+        if (Section == nullptr) {
+            return;
+        }
+        if (!Section->AppliesTo(Emitter.Render.Type)) {
+            Module.Fail(
+                "type",
+                Section->Renderers.size() == 1u
+                    ? std::format("{} applies to {} only", Name, DescribeRenderers(Section->Renderers))
+                    : std::format("{} does not apply to a {}", Name, core::EnumName(Emitter.Render.Type))
+            );
+            return;
+        }
+        ReadFields(Module, *Section, Emitter);
     });
 }
 
-void ReadMeshRender(Reader& Render, ParticleEmitterDescription& Emitter) {
-    for (const std::string_view FacingOnly :
-         {"blend_mode", "lighting", "emissive_nits", "texture", "flipbook", "velocity_stretch_sec", "sort_priority"}) {
-        if (Render.Has(FacingOnly)) {
-            Render.Fail(FacingOnly, "applies to a Sprite or a Ribbon, not a Mesh (the mesh's material sets its look)");
-            return;
+void CheckKeysFitRenderer(Reader& Render, ParticleRendererType Renderer) {
+    for (const std::string& Key : Render.Keys()) {
+        const std::vector<ParticleRendererType> Owners = ListRenderersWithKey(Key);
+        if (Owners.empty() || std::ranges::contains(Owners, Renderer)) {
+            continue;
         }
-    }
-    Render.ReadRequired("mesh", Emitter.MeshPath);
-    Render.Read("material", Emitter.MaterialPath);
-}
-
-void ReadFlipbook(Reader& Flipbook, ParticleEmitterDescription& Emitter) {
-    for (const auto& [Key, Field] : {
-             std::pair{"columns", &ParticleEmitterDescription::FlipbookColumns},
-             std::pair{"rows", &ParticleEmitterDescription::FlipbookRows},
-         }) {
-        if (Require(Flipbook, Key)) {
-            Flipbook.Read(Key, Emitter.*Field);
-            if (!Flipbook.HasError() && (Emitter.*Field < 1u || Emitter.*Field > ParticleFlipbookMaxSide)) {
-                Flipbook.Fail(Key, std::format("expected a whole number from 1 to {}", ParticleFlipbookMaxSide));
-            }
-        }
-    }
-    Flipbook.Read("frames_per_sec", Emitter.FlipbookFramesPerSec);
-    if (Emitter.FlipbookFramesPerSec < 0.0f) {
-        Flipbook.Fail("frames_per_sec", "expected >= 0");
-    }
-    Flipbook.Read("random_start_frame", Emitter.FlipbookRandomStartFrame);
-}
-
-void ReadUvMotion(Reader& Render, ParticleEmitterDescription& Emitter) {
-    for (const std::string_view SpriteOnly : {"uv_scroll", "uv_distortion", "alpha_mask"}) {
-        if (Render.Has(SpriteOnly) && Emitter.Renderer != ParticleRendererType::Sprite) {
-            Render.Fail(SpriteOnly, "applies to a Sprite only");
-            return;
-        }
-    }
-    if (Render.Has("uv_scroll")) {
-        if (!Emitter.TexturePath.IsSet() || Emitter.FlipbookColumns * Emitter.FlipbookRows > 1u) {
-            Render.Fail("uv_scroll", R"(needs a "texture" without a "flipbook")");
-            return;
-        }
-        Render.Read("uv_scroll", Emitter.UvScrollPerSec);
-    }
-    Render.ReadObject("uv_distortion", [&Emitter](Reader& Distortion) {
-        Distortion.ReadRequired("texture", Emitter.UvDistortion.TexturePath);
-        ReadBetween(Distortion, "strength", 0.0f, 1.0f, Emitter.UvDistortion.Strength);
-        Distortion.Read("scroll", Emitter.UvDistortion.ScrollPerSec);
-    });
-    if (Render.Has("uv_distortion") && !Emitter.TexturePath.IsSet()) {
-        Render.Fail("uv_distortion", R"(needs a "texture" to distort)");
-    }
-    Render.Read("alpha_mask", Emitter.AlphaMaskPath);
-}
-
-void ReadRefraction(Reader& Render, ParticleEmitterDescription& Emitter) {
-    if (Render.HasError()) {
+        Render.Fail(
+            Key,
+            Owners.size() == 1u
+                ? std::format("applies to {} only", DescribeRenderers(Owners))
+                : std::format("applies to {}, not a {}", DescribeRenderers(Owners), core::EnumName(Renderer))
+        );
         return;
     }
-    if (Emitter.BlendMode != ParticleBlendMode::Distortion) {
-        if (Render.Has("refraction_strength")) {
-            Render.Fail("refraction_strength", R"(needs "blend_mode": "Distortion")");
+}
+
+[[nodiscard]] bool IsText(Reader& Object, std::string_view Key, std::string_view Wanted) {
+    const core::Json* const Value = Object.Find(Key);
+    const std::string* const Text = Value != nullptr ? Value->AsString() : nullptr;
+    return Text != nullptr && *Text == Wanted;
+}
+
+void CheckDistortion(Reader& Render, ParticleRendererType Renderer) {
+    constexpr std::string_view Strength = "refraction_strength";
+    if (!IsText(Render, "blend_mode", core::EnumName(ParticleBlendMode::Distortion))) {
+        if (Render.Has(Strength)) {
+            Render.Fail(Strength, R"(needs "blend_mode": "Distortion")");
         }
         return;
     }
-    if (Emitter.Renderer != ParticleRendererType::Sprite) {
+    if (Renderer != ParticleRendererType::Sprite) {
         Render.Fail("blend_mode", "Distortion applies to a Sprite only");
         return;
     }
-    if (Emitter.Lighting == ParticleLighting::Lit) {
+    if (IsText(Render, "lighting", core::EnumName(ParticleLighting::Lit))) {
         Render.Fail("lighting", "a Distortion sprite bends the view behind it and takes no light");
         return;
     }
-    if (!Require(Render, "refraction_strength")) {
+    if (!Require(Render, Strength)) {
         return;
     }
-    Render.Read("refraction_strength", Emitter.RefractionStrength);
-    if (!Render.HasError() && !(Emitter.RefractionStrength > 0.0f && Emitter.RefractionStrength <= 0.2f)) {
-        Render.Fail("refraction_strength", "expected more than 0 and at most 0.2 (a fraction of the view height)");
+    const std::optional<f32> Value = Render.Find(Strength)->AsF32();
+    if (!Value.has_value() || !(*Value > 0.0f && *Value <= ParticleMaxRefractionStrength)) {
+        Render.Fail(
+            Strength,
+            std::format(
+                "expected more than 0 and at most {} (a fraction of the view height)",
+                ParticleMaxRefractionStrength
+            )
+        );
+    }
+}
+
+void CheckTextureUse(Reader& Render, const ParticleEmitterDescription& Emitter) {
+    const bool HasTexture = Emitter.Render.Texture.IsSet();
+    if (Render.Has("flipbook") && !HasTexture) {
+        Render.Fail("flipbook", R"(needs a "texture")");
+    }
+    if (Render.Has("uv_scroll") &&
+        (!HasTexture || Emitter.Render.Flipbook.Columns * Emitter.Render.Flipbook.Rows > 1u)) {
+        Render.Fail("uv_scroll", R"(needs a "texture" without a "flipbook")");
+    }
+    if (Render.Has("uv_distortion") && !HasTexture) {
+        Render.Fail("uv_distortion", R"(needs a "texture" to distort)");
     }
 }
 
@@ -451,45 +182,24 @@ void ReadRender(Reader& Render, ParticleEmitterDescription& Emitter) {
     if (!Require(Render, "type")) {
         return;
     }
-    Render.Read("type", Emitter.Renderer);
+    Render.Read("type", Emitter.Render.Type);
     if (Render.HasError()) {
         return;
     }
-    if (Emitter.Renderer == ParticleRendererType::Mesh) {
-        ReadMeshRender(Render, Emitter);
+    CheckDistortion(Render, Emitter.Render.Type);
+    CheckKeysFitRenderer(Render, Emitter.Render.Type);
+    if (Render.HasError()) {
         return;
     }
-    for (const std::string_view MeshOnly : {"mesh", "material"}) {
-        if (Render.Has(MeshOnly)) {
-            Render.Fail(MeshOnly, "applies to a Mesh only");
-            return;
+    ReadSection(Render, ParticleSectionKind::Render, core::EnumName(Emitter.Render.Type), Emitter);
+    for (const ParticleSection& Option : ListParticleSections()) {
+        if (Option.Kind == ParticleSectionKind::RenderOption) {
+            Render.ReadObject(Option.Name, [&Emitter, &Option](Reader& Object) {
+                ReadFields(Object, Option, Emitter);
+            });
         }
     }
-    if (Emitter.Renderer == ParticleRendererType::Ribbon) {
-        for (const std::string_view SpriteOnly : {"flipbook", "velocity_stretch_sec"}) {
-            if (Render.Has(SpriteOnly)) {
-                Render.Fail(SpriteOnly, "applies to a Sprite, not a Ribbon");
-                return;
-            }
-        }
-    }
-    Render.Read("blend_mode", Emitter.BlendMode);
-    Render.Read("lighting", Emitter.Lighting);
-    Render.Read("emissive_nits", Emitter.EmissiveNits);
-    Render.Read("texture", Emitter.TexturePath);
-    if (Render.Has("flipbook") && !Emitter.TexturePath.IsSet()) {
-        Render.Fail("flipbook", R"(needs a "texture")");
-    }
-    Render.ReadObject("flipbook", [&Emitter](Reader& Flipbook) {
-        ReadFlipbook(Flipbook, Emitter);
-    });
-    Render.Read("velocity_stretch_sec", Emitter.VelocityStretchSec);
-    if (Emitter.VelocityStretchSec < 0.0f) {
-        Render.Fail("velocity_stretch_sec", "expected >= 0");
-    }
-    ReadUvMotion(Render, Emitter);
-    ReadRefraction(Render, Emitter);
-    Render.Read("sort_priority", Emitter.SortPriority);
+    CheckTextureUse(Render, Emitter);
 }
 
 void ReadEmitter(Reader& Object, ParticleEmitterDescription& Emitter) {
@@ -504,22 +214,22 @@ void ReadEmitter(Reader& Object, ParticleEmitterDescription& Emitter) {
             ReadRender(Render, Emitter);
         });
     }
-    const u32 MostParticles =
-        Emitter.Renderer == ParticleRendererType::Mesh ? ParticleMeshEmitterMaxParticles : ParticleEmitterMaxParticles;
-    Object.Read("max_particles", Emitter.MaxParticles);
-    if (!Object.HasError() && (Emitter.MaxParticles < 1u || Emitter.MaxParticles > MostParticles)) {
+    ReadSection(Object, ParticleSectionKind::Emitter, {}, Emitter);
+    if (Emitter.Render.Type == ParticleRendererType::Mesh && Emitter.MaxParticles > ParticleMeshEmitterMaxParticles) {
         Object.Fail(
             "max_particles",
-            Emitter.Renderer == ParticleRendererType::Mesh
-                ? std::format("a Mesh emitter draws at most {} particles", ParticleMeshEmitterMaxParticles)
-                : std::format("expected a whole number from 1 to {}", ParticleEmitterMaxParticles)
+            std::format("a Mesh emitter draws at most {} particles", ParticleMeshEmitterMaxParticles)
         );
     }
     Object.ReadObject("spawn", [&Emitter](Reader& Spawn) {
-        ReadSpawn(Spawn, Emitter);
+        ReadSection(Spawn, ParticleSectionKind::Spawn, {}, Emitter);
     });
-    ReadStage<ParticleStartModule>(Object, "init", Emitter, ReadStartModule);
-    ReadStage<ParticleUpdateModule>(Object, "update", Emitter, ReadUpdateModule);
+    std::vector<ParticleStartModule> StartModules;
+    ReadModules(Object, "init", ParticleSectionKind::Init, Emitter, StartModules);
+    std::vector<ParticleUpdateModule> UpdateModules;
+    ReadModules(Object, "update", ParticleSectionKind::Update, Emitter, UpdateModules);
+    Emitter.DepthCollision.Enabled = std::ranges::contains(UpdateModules, ParticleUpdateModule::DepthCollision);
+    Emitter.Dissolve.Enabled = std::ranges::contains(UpdateModules, ParticleUpdateModule::Dissolve);
 }
 
 }  // namespace

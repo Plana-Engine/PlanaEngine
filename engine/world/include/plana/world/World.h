@@ -322,11 +322,11 @@ public:
 
     template <ReflectableComponent RuntimeType>
         requires RuntimeComponent<RuntimeType>
-    [[nodiscard]] ComponentAccess<RuntimeType>* GetOrAddRuntime(
+    [[nodiscard]] ComponentAccess<RuntimeType>* TryGetOrAddRuntime(
         const typename RuntimeType::WriteKey&,
         EntityId Entity
     ) {
-        return GetOrAddRuntimeComponent<RuntimeType>(Entity);
+        return TryGetOrAddRuntimeComponent<RuntimeType>(Entity);
     }
 
     template <std::movable ResourceType>
@@ -746,7 +746,7 @@ private:
 
     template <ReflectableComponent RuntimeType>
         requires RuntimeComponent<RuntimeType>
-    [[nodiscard]] ComponentAccess<RuntimeType>* GetOrAddRuntimeComponent(EntityId Entity) {
+    [[nodiscard]] ComponentAccess<RuntimeType>* TryGetOrAddRuntimeComponent(EntityId Entity) {
         if (!Has<typename RuntimeType::RuntimeOf>(Entity)) {
             return nullptr;
         }

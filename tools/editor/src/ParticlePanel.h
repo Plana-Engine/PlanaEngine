@@ -1,0 +1,100 @@
+#pragma once
+
+// The Details rows of the particle effect that is open by itself. Emitters are sections and their modules groups, all
+// made from the effect and the schema particle_inspect gives, so a new module needs no Editor code. An edit becomes a
+// particle_patch, as an agent would send it.
+
+#include <map>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+#include "FieldRows.h"
+#include "plana/core/Json.h"
+#include "plana/core/Reflection.h"
+#include "plana/core/Types.h"
+#include "plana/ui/UiWorld.h"
+
+namespace plana::editor {
+
+class EditorShell;
+
+class ParticlePanel {
+public:
+    // One thing that can be added to the effect.
+    struct Addition {
+        std::string Label;
+        std::string Detail;
+        core::Json Patch;
+    };
+
+    // Schema is particle_inspect's; Textures are the paths a texture value offers.
+    void Open(const core::Json& Schema, std::vector<std::string> Textures);
+    [[nodiscard]] bool IsOpen() const noexcept {
+        return !Sections.empty();
+    }
+    void Close();
+
+    // Adds the rows of the effect's emitters, or of Only alone when it names one.
+    void AddRows(
+        const core::Json& Effect,
+        std::string_view Only,
+        const FieldSections& Shown,
+        FieldRows& Rows,
+        EditorShell& Shell
+    ) const;
+
+    // The patch that Action asks for on Row, or nothing.
+    [[nodiscard]] std::optional<core::Json> ReadEdit(const FieldRowSource& Row, const ui::UiRequestedAction& Action);
+    // The patch that takes Row's emitter, module or key away.
+    [[nodiscard]] static core::Json MakeRemoval(const FieldRowSource& Row, const ParticleValuePlace& Place);
+    // The patch that gives Row's value one more key.
+    [[nodiscard]] static core::Json MakeKeyAdded(const FieldRowSource& Row, const ParticleValuePlace& Place);
+    // A slider without limits starts over at the next press.
+    void EndDrag() {
+        Drag.reset();
+    }
+
+    // The modules and render options the emitter does not have and its renderer can take.
+    [[nodiscard]] std::vector<Addition> ListAdditions(const core::Json& Effect, std::string_view Emitter) const;
+    [[nodiscard]] static Addition MakeNewEmitter(const core::Json& Effect);
+
+private:
+    struct Value {
+        core::FieldDescriptor Field;
+        ParticleValueShape Shape = ParticleValueShape::Single;
+        core::Json Default;
+    };
+    struct Section {
+        std::vector<Value> Values;
+        std::vector<std::string> Renderers;
+    };
+    struct ScaleDrag {
+        f32 StartFraction = 0.0f;
+        core::Json Start;
+    };
+
+    [[nodiscard]] static Section ReadSection(const core::Json& Schema, const std::vector<std::string>& Textures);
+    void AddSectionRows(
+        const std::string& Name,
+        const ParticleValuePlace& Place,
+        const core::Json& Values,
+        FieldRows& Rows,
+        EditorShell& Shell
+    ) const;
+    void AddModuleRows(
+        std::string_view List,
+        const std::string& Emitter,
+        const core::Json& Values,
+        const FieldSections& Shown,
+        FieldRows& Rows,
+        EditorShell& Shell
+    ) const;
+
+    // By "<list>/<name>", such as "init/Size"; "emitter" and "spawn" alone.
+    std::map<std::string, Section, std::less<>> Sections;
+    std::optional<ScaleDrag> Drag;
+};
+
+}  // namespace plana::editor

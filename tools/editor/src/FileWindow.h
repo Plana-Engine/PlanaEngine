@@ -4,7 +4,6 @@
 #include <optional>
 #include <string>
 
-#include "plana/core/AssetPath.h"
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/platform/FileUtility.h"
@@ -17,23 +16,24 @@ struct RuntimeConfig;
 
 namespace plana::editor {
 
-// A second Editor with only this prefab open: this Editor's content folders, but its own agent port and window.
-[[nodiscard]] platform::ProcessLaunchRequest BuildPrefabWindowLaunch(
+// A second Editor with only this file open: this Editor's content folders, but its own agent port and window.
+[[nodiscard]] platform::ProcessLaunchRequest BuildFileWindowLaunch(
     const runtime::RuntimeConfig& Config,
-    const core::PrefabPath& Prefab,
+    const std::string& Path,
     std::string ExecutablePath
 );
 
-// Prefabs open by themselves, each in one Editor window at a time across every Editor on this computer.
-class PrefabWindows {
+// Prefabs and particle effects open by themselves, each in one Editor window at a time across every Editor on this
+// computer.
+class FileWindows {
 public:
     [[nodiscard]] core::Result<void> Open(
         const runtime::Runtime& Engine,
-        const core::PrefabPath& Prefab,
+        const std::string& Path,
         const std::string& ExecutablePath,
         f64 NowSec
     );
-    // Names this window after the file it has loaded and marks that prefab as open, while it stays loaded.
+    // Names this window after the file it has loaded and marks a prefab or an effect as open, while it stays loaded.
     void ShowLoadedFile(runtime::Runtime& Engine);
 
 private:

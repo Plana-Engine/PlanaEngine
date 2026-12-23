@@ -197,26 +197,26 @@ TEST_CASE("Particles: an effect file folds its modules into emitters", "[render]
     const particles::ParticleEmitterDescription& Flash = Defaults[0];
     CHECK(Flash.Name == "flash");
     CHECK(Flash.MaxParticles == 32u);
-    CHECK(Flash.BurstCount == 6u);
-    CHECK(Flash.SpawnRatePerSec == Catch::Approx(10.0f));
-    CHECK(Flash.DurationSec == Catch::Approx(0.5f));
-    CHECK(Flash.LifetimeSec.Min == Catch::Approx(0.1f));
-    CHECK(Flash.LifetimeSec.Max == Catch::Approx(0.3f));
-    CHECK(Flash.SpawnSphereRadiusM == Catch::Approx(0.2f));
-    CHECK(Flash.ConeAngleDeg.Value == Catch::Approx(20.0f));
-    CHECK(Flash.SpeedMps.Min == Catch::Approx(3.0f));
-    CHECK(Flash.Color.Min.y == Catch::Approx(0.5f));
-    CHECK(Flash.AccelerationMps2.y == Catch::Approx(-9.81f));
-    CHECK(Flash.DragPerSec == Catch::Approx(2.0f));
-    CHECK(Flash.BlendMode == particles::ParticleBlendMode::Additive);
-    CHECK(Flash.Lighting == particles::ParticleLighting::Lit);
-    CHECK(Flash.EmissiveNits == Catch::Approx(5000.0f));
-    CHECK(Flash.SortPriority == 2);
-    CHECK(Flash.SizeOverLife.Evaluate(0.25f) == Catch::Approx(0.75f));
-    CHECK(Flash.ColorOverLife.Evaluate(0.5f).w == Catch::Approx(0.5f));
-    CHECK(Flash.ColorOverLife.Evaluate(2.0f).w == Catch::Approx(0.0f));
-    CHECK(Defaults[1].BurstCount == 0u);
-    CHECK(Defaults[1].SizeOverLife.Evaluate(0.5f) == Catch::Approx(1.0f));
+    CHECK(Flash.Spawn.BurstCount == 6u);
+    CHECK(Flash.Spawn.RatePerSec == Catch::Approx(10.0f));
+    CHECK(Flash.Spawn.DurationSec == Catch::Approx(0.5f));
+    CHECK(Flash.Lifetime.Sec.Min == Catch::Approx(0.1f));
+    CHECK(Flash.Lifetime.Sec.Max == Catch::Approx(0.3f));
+    CHECK(Flash.SpawnSphere.RadiusM == Catch::Approx(0.2f));
+    CHECK(Flash.ConeVelocity.AngleDeg.Value == Catch::Approx(20.0f));
+    CHECK(Flash.ConeVelocity.SpeedMps.Min == Catch::Approx(3.0f));
+    CHECK(Flash.Color.Color.Min.y == Catch::Approx(0.5f));
+    CHECK(Flash.Acceleration.Mps2.y == Catch::Approx(-9.81f));
+    CHECK(Flash.Drag.PerSec == Catch::Approx(2.0f));
+    CHECK(Flash.Render.BlendMode == particles::ParticleBlendMode::Additive);
+    CHECK(Flash.Render.Lighting == particles::ParticleLighting::Lit);
+    CHECK(Flash.Render.EmissiveNits == Catch::Approx(5000.0f));
+    CHECK(Flash.Render.SortPriority == 2);
+    CHECK(Flash.SizeOverLife.Scale.Evaluate(0.25f) == Catch::Approx(0.75f));
+    CHECK(Flash.ColorOverLife.Color.Evaluate(0.5f).w == Catch::Approx(0.5f));
+    CHECK(Flash.ColorOverLife.Color.Evaluate(2.0f).w == Catch::Approx(0.0f));
+    CHECK(Defaults[1].Spawn.BurstCount == 0u);
+    CHECK(Defaults[1].SizeOverLife.Scale.Evaluate(0.5f) == Catch::Approx(1.0f));
 }
 
 TEST_CASE("Particles: a wrong effect file names the place of its first problem", "[render][particles][world]") {
@@ -344,19 +344,19 @@ TEST_CASE(
     );
     const particles::ParticleEffectDescription Parsed = ParseValid(Effect);
     const particles::ParticleEmitterDescription& Emitter = Parsed.Emitters.at(0);
-    CHECK(Emitter.RotationDeg.Max == Catch::Approx(360.0f));
-    CHECK(Emitter.RotationSpeedDegPerSec.Min == Catch::Approx(-90.0f));
-    CHECK(Emitter.TexturePath.GetPath() == "engine://particles/textures/smoke_puff_4x4");
-    CHECK(Emitter.FlipbookColumns == 4u);
-    CHECK(Emitter.FlipbookRows == 4u);
-    CHECK(Emitter.FlipbookFramesPerSec == Catch::Approx(12.0f));
-    CHECK(Emitter.FlipbookRandomStartFrame);
-    CHECK(Emitter.VelocityStretchSec == Catch::Approx(0.02f));
+    CHECK(Emitter.Rotation.AngleDeg.Max == Catch::Approx(360.0f));
+    CHECK(Emitter.Rotation.SpeedDegPerSec.Min == Catch::Approx(-90.0f));
+    CHECK(Emitter.Render.Texture.GetPath() == "engine://particles/textures/smoke_puff_4x4");
+    CHECK(Emitter.Render.Flipbook.Columns == 4u);
+    CHECK(Emitter.Render.Flipbook.Rows == 4u);
+    CHECK(Emitter.Render.Flipbook.FramesPerSec == Catch::Approx(12.0f));
+    CHECK(Emitter.Render.Flipbook.RandomStartFrame);
+    CHECK(Emitter.Render.VelocityStretchSec == Catch::Approx(0.02f));
 
     const particles::ParticleEmitterDescription Plain = particles::ParticleEmitterDescription{};
-    CHECK_FALSE(Plain.TexturePath.IsSet());
-    CHECK(Plain.FlipbookColumns == 1u);
-    CHECK(Plain.VelocityStretchSec == 0.0f);
+    CHECK_FALSE(Plain.Render.Texture.IsSet());
+    CHECK(Plain.Render.Flipbook.Columns == 1u);
+    CHECK(Plain.Render.VelocityStretchSec == 0.0f);
 
     const auto WithRender = [](const core::Json& Render) {
         return OneEmitterEffect(core::Json::MakeObject(), core::Json::MakeArray(), core::Json::MakeArray(), Render);
@@ -398,11 +398,11 @@ TEST_CASE("Particles: a ribbon renderer draws a strip without sprite-only keys",
     );
     const particles::ParticleEffectDescription Parsed = ParseValid(Effect);
     const particles::ParticleEmitterDescription& Emitter = Parsed.Emitters.at(0);
-    CHECK(Emitter.Renderer == particles::ParticleRendererType::Ribbon);
-    CHECK(Emitter.BlendMode == particles::ParticleBlendMode::Additive);
-    CHECK(Emitter.TexturePath.GetPath() == "engine://particles/textures/spark_streak");
-    CHECK(Emitter.SortPriority == 2);
-    CHECK(particles::ParticleEmitterDescription{}.Renderer == particles::ParticleRendererType::Sprite);
+    CHECK(Emitter.Render.Type == particles::ParticleRendererType::Ribbon);
+    CHECK(Emitter.Render.BlendMode == particles::ParticleBlendMode::Additive);
+    CHECK(Emitter.Render.Texture.GetPath() == "engine://particles/textures/spark_streak");
+    CHECK(Emitter.Render.SortPriority == 2);
+    CHECK(particles::ParticleEmitterDescription{}.Render.Type == particles::ParticleRendererType::Sprite);
 
     CHECK(ParseError(
               WithRender(
@@ -434,10 +434,10 @@ TEST_CASE("Particles: a mesh renderer names a mesh and leaves the look to its ma
         WithRender({{"type", "Mesh"}, {"mesh", "engine://primitives/box"}, {"material", "engine://materials/checker"}})
     );
     const particles::ParticleEmitterDescription& Emitter = Parsed.Emitters.at(0);
-    CHECK(Emitter.Renderer == particles::ParticleRendererType::Mesh);
-    CHECK(Emitter.MeshPath.GetPath() == "engine://primitives/box");
-    CHECK(Emitter.MaterialPath.GetPath() == "engine://materials/checker");
-    CHECK(Emitter.RotationSpeedDegPerSec.Min == Catch::Approx(360.0f));
+    CHECK(Emitter.Render.Type == particles::ParticleRendererType::Mesh);
+    CHECK(Emitter.Render.Mesh.GetPath() == "engine://primitives/box");
+    CHECK(Emitter.Render.Material.GetPath() == "engine://materials/checker");
+    CHECK(Emitter.Rotation.SpeedDegPerSec.Min == Catch::Approx(360.0f));
 
     CHECK(ParseError(WithRender({{"type", "Mesh"}})).starts_with("emitters[0].render.mesh: is required"));
     CHECK(ParseError(WithRender({{"type", "Mesh"}, {"mesh", ""}})).starts_with("emitters[0].render.mesh: expected"));
@@ -702,7 +702,7 @@ TEST_CASE("Particles: pauses, reloads and destroyed effect entities", "[render][
     LoadEffect(Simulation, Effect);
     StepFrames(Simulation, SimWorld, 1);
     const particles::ParticleEffectInstance& Reloaded = Instances(SimWorld).EntityInstances.begin()->second;
-    CHECK(Reloaded.Emitters[0].DragPerSec == Catch::Approx(3.0f));
+    CHECK(Reloaded.Emitters[0].Drag.PerSec == Catch::Approx(3.0f));
     CHECK(Reloaded.States[0].RenderKey != FirstKey);
     CHECK(Reloaded.States[0].SpawnedTotal == 0u);
     CHECK(Reloaded.AgeSec == Catch::Approx(TickSec));
@@ -952,7 +952,7 @@ TEST_CASE("Particles: the sample effect files load", "[render][particles][world]
         REQUIRE(Root.IsObject());
         const particles::ParticleEffectDescription Parsed = ParseValid(Root, Relative);
         for (const particles::ParticleEmitterDescription& Emitter : Parsed.Emitters) {
-            const std::string& TexturePath = Emitter.TexturePath.GetPath();
+            const std::string& TexturePath = Emitter.Render.Texture.GetPath();
             if (TexturePath.empty()) {
                 continue;
             }
@@ -1869,16 +1869,16 @@ TEST_CASE(
     );
     const particles::ParticleEmitterDescription& Emitter = Parsed.Emitters.at(0);
     CHECK(Emitter.Dissolve.Enabled);
-    CHECK(Emitter.Dissolve.TexturePath.GetPath() == "engine://particles/textures/noise_perlin");
+    CHECK(Emitter.Dissolve.Texture.GetPath() == "engine://particles/textures/noise_perlin");
     CHECK(Emitter.Dissolve.Amount.Evaluate(0.5f) == Catch::Approx(0.5f));
     CHECK(Emitter.Dissolve.EdgeWidth == Catch::Approx(0.1f));
     CHECK(Emitter.Dissolve.EdgeColor == core::Vec3{1.0f, 0.5f, 0.2f});
     CHECK(Emitter.Dissolve.EdgeNits == Catch::Approx(800.0f));
-    CHECK(Emitter.UvScrollPerSec == core::Vec2{0.0f, 0.5f});
-    CHECK(Emitter.UvDistortion.TexturePath.GetPath() == "engine://particles/textures/noise_voronoi");
-    CHECK(Emitter.UvDistortion.Strength == Catch::Approx(0.05f));
-    CHECK(Emitter.UvDistortion.ScrollPerSec == core::Vec2{0.1f, 0.0f});
-    CHECK(Emitter.AlphaMaskPath.GetPath() == "engine://particles/textures/soft_circle");
+    CHECK(Emitter.Render.UvScroll == core::Vec2{0.0f, 0.5f});
+    CHECK(Emitter.Render.UvDistortion.Texture.GetPath() == "engine://particles/textures/noise_voronoi");
+    CHECK(Emitter.Render.UvDistortion.Strength == Catch::Approx(0.05f));
+    CHECK(Emitter.Render.UvDistortion.Scroll == core::Vec2{0.1f, 0.0f});
+    CHECK(Emitter.Render.AlphaMask.GetPath() == "engine://particles/textures/soft_circle");
     CHECK_FALSE(particles::ParticleEmitterDescription{}.Dissolve.Enabled);
 
     const auto WithRender = [](const core::Json& Update, const core::Json& RenderBlock) {
@@ -2095,8 +2095,8 @@ TEST_CASE(
          {"refraction_strength", 0.02},
          {"texture", "engine://particles/textures/noise_perlin"}}
     ));
-    CHECK(Parsed.Emitters.at(0).BlendMode == particles::ParticleBlendMode::Distortion);
-    CHECK(Parsed.Emitters.at(0).RefractionStrength == Catch::Approx(0.02f));
+    CHECK(Parsed.Emitters.at(0).Render.BlendMode == particles::ParticleBlendMode::Distortion);
+    CHECK(Parsed.Emitters.at(0).Render.RefractionStrength == Catch::Approx(0.02f));
 
     CHECK(ParseError(WithRender({{"type", "Sprite"}, {"blend_mode", "Distortion"}}))
               .starts_with("emitters[0].render.refraction_strength: is required"));

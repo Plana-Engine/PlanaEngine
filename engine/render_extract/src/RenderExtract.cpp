@@ -369,15 +369,15 @@ void ExtractInstanceParticles(
             .Key = Instance.States[Index].RenderKey,
             .MaxParticles = Emitter.MaxParticles,
             .Origin = Instance.Origin,
-            .ConeHalfAngleRadians = core::ToRadians(Emitter.ConeAngleDeg).Value,
-            .SpawnSphereRadiusM = std::max(Emitter.SpawnSphereRadiusM, 0.0f),
-            .SpeedMps = core::Vec2{Emitter.SpeedMps.Min, Emitter.SpeedMps.Max},
-            .LifetimeSec = core::Vec2{Emitter.LifetimeSec.Min, Emitter.LifetimeSec.Max},
-            .SizeM = core::Vec2{Emitter.SizeM.Min, Emitter.SizeM.Max},
-            .ColorMin = Emitter.Color.Min,
-            .ColorMax = Emitter.Color.Max,
-            .AccelerationMps2 = Emitter.AccelerationMps2,
-            .DragPerSec = std::max(Emitter.DragPerSec, 0.0f),
+            .ConeHalfAngleRadians = core::ToRadians(Emitter.ConeVelocity.AngleDeg).Value,
+            .SpawnSphereRadiusM = std::max(Emitter.SpawnSphere.RadiusM, 0.0f),
+            .SpeedMps = core::Vec2{Emitter.ConeVelocity.SpeedMps.Min, Emitter.ConeVelocity.SpeedMps.Max},
+            .LifetimeSec = core::Vec2{Emitter.Lifetime.Sec.Min, Emitter.Lifetime.Sec.Max},
+            .SizeM = core::Vec2{Emitter.Size.M.Min, Emitter.Size.M.Max},
+            .ColorMin = Emitter.Color.Color.Min,
+            .ColorMax = Emitter.Color.Color.Max,
+            .AccelerationMps2 = Emitter.Acceleration.Mps2,
+            .DragPerSec = std::max(Emitter.Drag.PerSec, 0.0f),
             .DepthCollision = Emitter.DepthCollision.Enabled,
             .CollisionBounce = Emitter.DepthCollision.Bounce,
             .CollisionFriction = Emitter.DepthCollision.Friction,
@@ -385,37 +385,37 @@ void ExtractInstanceParticles(
             .CollisionSurfaceThicknessM = Emitter.DepthCollision.SurfaceThicknessM,
             .RotationRadians =
                 core::Vec2{
-                    core::ToRadians(core::Degrees{Emitter.RotationDeg.Min}).Value,
-                    core::ToRadians(core::Degrees{Emitter.RotationDeg.Max}).Value,
+                    core::ToRadians(core::Degrees{Emitter.Rotation.AngleDeg.Min}).Value,
+                    core::ToRadians(core::Degrees{Emitter.Rotation.AngleDeg.Max}).Value,
                 },
             .RotationSpeedRadiansPerSec =
                 core::Vec2{
-                    core::ToRadians(core::Degrees{Emitter.RotationSpeedDegPerSec.Min}).Value,
-                    core::ToRadians(core::Degrees{Emitter.RotationSpeedDegPerSec.Max}).Value,
+                    core::ToRadians(core::Degrees{Emitter.Rotation.SpeedDegPerSec.Min}).Value,
+                    core::ToRadians(core::Degrees{Emitter.Rotation.SpeedDegPerSec.Max}).Value,
                 },
-            .EmissiveScale = std::max(Emitter.EmissiveNits, 0.0f) * Exposure,
-            .Lit = Emitter.Lighting == particles::ParticleLighting::Lit,
-            .Additive = Emitter.BlendMode == particles::ParticleBlendMode::Additive,
-            .RefractionStrength = Emitter.RefractionStrength,
-            .TexturePath = Emitter.TexturePath.GetPath(),
-            .FlipbookColumns = Emitter.FlipbookColumns,
-            .FlipbookRows = Emitter.FlipbookRows,
-            .FlipbookFramesPerSec = Emitter.FlipbookFramesPerSec,
-            .FlipbookRandomStartFrame = Emitter.FlipbookRandomStartFrame,
-            .VelocityStretchSec = std::max(Emitter.VelocityStretchSec, 0.0f),
-            .UvScrollPerSec = Emitter.UvScrollPerSec,
-            .AlphaMaskPath = Emitter.AlphaMaskPath.GetPath(),
-            .DistortionTexturePath = Emitter.UvDistortion.TexturePath.GetPath(),
-            .DistortionStrength = Emitter.UvDistortion.Strength,
-            .DistortionScrollPerSec = Emitter.UvDistortion.ScrollPerSec,
-            .DissolveTexturePath = Emitter.Dissolve.Enabled ? Emitter.Dissolve.TexturePath.GetPath() : std::string{},
+            .EmissiveScale = std::max(Emitter.Render.EmissiveNits, 0.0f) * Exposure,
+            .Lit = Emitter.Render.Lighting == particles::ParticleLighting::Lit,
+            .Additive = Emitter.Render.BlendMode == particles::ParticleBlendMode::Additive,
+            .RefractionStrength = Emitter.Render.RefractionStrength,
+            .TexturePath = Emitter.Render.Texture.GetPath(),
+            .FlipbookColumns = Emitter.Render.Flipbook.Columns,
+            .FlipbookRows = Emitter.Render.Flipbook.Rows,
+            .FlipbookFramesPerSec = Emitter.Render.Flipbook.FramesPerSec,
+            .FlipbookRandomStartFrame = Emitter.Render.Flipbook.RandomStartFrame,
+            .VelocityStretchSec = std::max(Emitter.Render.VelocityStretchSec, 0.0f),
+            .UvScrollPerSec = Emitter.Render.UvScroll,
+            .AlphaMaskPath = Emitter.Render.AlphaMask.GetPath(),
+            .DistortionTexturePath = Emitter.Render.UvDistortion.Texture.GetPath(),
+            .DistortionStrength = Emitter.Render.UvDistortion.Strength,
+            .DistortionScrollPerSec = Emitter.Render.UvDistortion.Scroll,
+            .DissolveTexturePath = Emitter.Dissolve.Enabled ? Emitter.Dissolve.Texture.GetPath() : std::string{},
             .DissolveEdgeWidth = Emitter.Dissolve.EdgeWidth,
             .DissolveEdgeRadiance = Emitter.Dissolve.EdgeColor * (std::max(Emitter.Dissolve.EdgeNits, 0.0f) * Exposure),
-            .Ribbon = Emitter.Renderer == particles::ParticleRendererType::Ribbon,
-            .SortPriority = Emitter.SortPriority,
-            .MeshPath =
-                Emitter.Renderer == particles::ParticleRendererType::Mesh ? Emitter.MeshPath.GetPath() : std::string{},
-            .MaterialPath = Emitter.MaterialPath.GetPath(),
+            .Ribbon = Emitter.Render.Type == particles::ParticleRendererType::Ribbon,
+            .SortPriority = Emitter.Render.SortPriority,
+            .MeshPath = Emitter.Render.Type == particles::ParticleRendererType::Mesh ? Emitter.Render.Mesh.GetPath()
+                                                                                     : std::string{},
+            .MaterialPath = Emitter.Render.Material.GetPath(),
         };
         const usize DissolveKeys = std::min(Emitter.Dissolve.Amount.Keys.size(), render::RenderParticleCurveMaxKeys);
         Out.DissolveKeyCount = static_cast<u32>(DissolveKeys);
@@ -423,16 +423,16 @@ void ExtractInstanceParticles(
             const particles::ParticleCurveKey& Value = Emitter.Dissolve.Amount.Keys[Key];
             Out.DissolveKeys[Key] = core::Vec2{Value.LifeFraction, Value.Value};
         }
-        const usize SizeKeys = std::min(Emitter.SizeOverLife.Keys.size(), render::RenderParticleCurveMaxKeys);
+        const usize SizeKeys = std::min(Emitter.SizeOverLife.Scale.Keys.size(), render::RenderParticleCurveMaxKeys);
         for (usize Key = 0; Key < SizeKeys; ++Key) {
-            const particles::ParticleCurveKey& Value = Emitter.SizeOverLife.Keys[Key];
+            const particles::ParticleCurveKey& Value = Emitter.SizeOverLife.Scale.Keys[Key];
             Out.SizeKeys[Key] = core::Vec2{Value.LifeFraction, Value.Value};
         }
         Out.SizeKeyCount = static_cast<u32>(SizeKeys);
-        const usize ColorKeys = std::min(Emitter.ColorOverLife.Keys.size(), render::RenderParticleCurveMaxKeys);
+        const usize ColorKeys = std::min(Emitter.ColorOverLife.Color.Keys.size(), render::RenderParticleCurveMaxKeys);
         for (usize Key = 0; Key < ColorKeys; ++Key) {
-            Out.ColorKeyLifeFractions[Key] = Emitter.ColorOverLife.Keys[Key].LifeFraction;
-            Out.ColorKeys[Key] = Emitter.ColorOverLife.Keys[Key].Color;
+            Out.ColorKeyLifeFractions[Key] = Emitter.ColorOverLife.Color.Keys[Key].LifeFraction;
+            Out.ColorKeys[Key] = Emitter.ColorOverLife.Color.Keys[Key].Color;
         }
         Out.ColorKeyCount = static_cast<u32>(ColorKeys);
         Scene.ParticleEmitters.push_back(Out);

@@ -107,6 +107,12 @@ enum class UiDrawLayer : u8 {
     Tools,
 };
 
+// What a captured frame shows: the whole window with its tools, or only the game's view in it.
+enum class CaptureSource : u8 {
+    Window,
+    Viewport,
+};
+
 class Renderer {
 public:
     Renderer();
@@ -142,7 +148,7 @@ public:
 
     void SetSelectedEntityIds(std::vector<u64> EntityIds);
 
-    [[nodiscard]] bool RenderFrame(bool CaptureFrame = false);
+    [[nodiscard]] bool RenderFrame(bool CaptureFrame = false, CaptureSource Source = CaptureSource::Window);
 
     [[nodiscard]] bool ReadLastFrameImage(ImageRgba8& OutImage);
 

@@ -508,8 +508,10 @@ void DrawPictures(
     }
     if (const auto* Texture = World.TryGet<TextureNodeComponent>(Entity); Texture != nullptr) {
         const auto& Named = World.GetResource<UiTextures>().Textures;
-        if (const auto Found = Named.find(Texture->Texture);
-            Found != Named.end() && Found->second.BindlessTextureIndex != core::UiNoTexture) {
+        if (const auto Found = Named.find(Texture->Texture); Found != Named.end() &&
+            (Found->second.BindlessTextureIndex != core::UiNoTexture || Found->second.Color.has_value())) {
+            const core::Vec4 Color = Found->second.Color.value_or(core::Vec4{1.0f});
+            Picture.FillColorRgba8 = PackColor(core::Vec4{core::Vec3(Color), Color.a * Place.Opacity});
             Picture.BindlessTextureIndex = Found->second.BindlessTextureIndex;
             Out.AddRect(Picture);
         }

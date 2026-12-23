@@ -230,6 +230,8 @@ using UiFileReader = std::function<core::Result<std::vector<u8>>(std::string_vie
 struct UiImageInfo {
     u32 BindlessTextureIndex = core::UiNoTexture;
     core::Vec2 SizePixels{0.0f, 0.0f};
+    // Tints the texture, or fills the node by itself when there is no texture.
+    std::optional<core::Vec4> Color;
 };
 
 struct UiNodeRect {

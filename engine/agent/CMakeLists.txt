@@ -11,6 +11,7 @@ add_library(plana_agent STATIC
     src/AgentDebugTools.cpp
     src/AgentDispatcher.cpp
     src/AgentEntityTools.cpp
+    src/AgentParticleTools.cpp
     src/AgentPlaytest.cpp
     src/AgentPrefabTools.cpp
     src/AgentReplay.cpp
@@ -21,11 +22,13 @@ add_library(plana_agent STATIC
     src/UndoStack.cpp
     src/UnsavedEditsFile.cpp
     src/WorldEditor.cpp
+    src/ImageSheet.cpp
     src/JsonRpcFraming.cpp
     src/AgentIpcClient.cpp
     src/AgentIpcServer.cpp
     src/MaterialOverrides.cpp
     src/McpServerBridge.cpp
+    src/SceneRecorder.cpp
     src/Socket.cpp
 )
 add_library(plana::agent ALIAS plana_agent)

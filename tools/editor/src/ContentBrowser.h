@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-#include "PrefabWindow.h"
+#include "FileWindow.h"
 #include "plana/core/Math.h"
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
@@ -39,8 +39,8 @@ class EditorShell;
     f32 NdcY
 );
 
-// The Content Browser page: one tile per prefab (thumbnail rendered by a child Editor process, name, path as tooltip)
-// that a person drags onto the 3D Viewport to spawn it there.
+// The Content Browser page: one tile per prefab and particle effect (thumbnail rendered by a child Editor process,
+// name, path as tooltip) that a person drags onto the 3D Viewport to spawn it there.
 class ContentBrowserPanel {
 public:
     ContentBrowserPanel(
@@ -55,19 +55,20 @@ public:
 
     // Renders missing thumbnails one at a time and writes the page's tiles into Shell; Shown: its tab is selected.
     void Update(bool Shown, EditorShell& Shell, f64 FrameDeltaSec);
-    // The page's Refresh button, "Show engine content" checkbox and tiles (a double click opens the prefab).
+    // The page's Refresh button, "Show engine content" checkbox and tiles (a double click opens the file).
     void RunAction(const ui::UiRequestedAction& Action);
-    // Opens Prefab in its own Editor window; the status says when it cannot.
-    void OpenPrefabWindow(const core::PrefabPath& Prefab);
+    // Opens a prefab or an effect in its own Editor window; the status says when it cannot.
+    void OpenFileWindow(const std::string& Path);
     [[nodiscard]] const std::string& GetStatus() const noexcept {
         return StatusLine;
     }
-    // Lists the prefabs again (after an import adds one).
+    // Lists the files again (after an import adds one).
     void Refresh();
     [[nodiscard]] usize CountShownThumbnails() const noexcept;
     [[nodiscard]] bool IsShowingContents() const noexcept;
-    // Spawns Prefab where the 3D view's ray through (NdcX, NdcY) hits the scene, or a few meters ahead.
-    void SpawnAtViewportPoint(const core::PrefabPath& Prefab, f32 NdcX, f32 NdcY);
+    // Spawns the prefab or the effect where the 3D view's ray through (NdcX, NdcY) hits the scene, or a few meters
+    // ahead.
+    void SpawnAtViewportPoint(const std::string& Path, f32 NdcX, f32 NdcY);
 
 private:
     enum class ThumbnailState : u8 { Waiting, Rendering, Ready, Failed };
@@ -82,7 +83,7 @@ private:
     void ClickTile(usize Index);
     [[nodiscard]] bool HasChangedPrefab() const;
     void UpdateThumbnails();
-    void StartThumbnailRender(const core::PrefabPath& Prefab, Thumbnail& Entry);
+    void StartThumbnailRender(const std::string& Path, Thumbnail& Entry);
     [[nodiscard]] bool UploadThumbnail(Thumbnail& Entry);
     void ReleaseThumbnail(Thumbnail& Entry);
 
@@ -90,15 +91,16 @@ private:
     runtime::Runtime* RuntimePtr = nullptr;
     rhi::SamplerHandle ThumbnailSampler{};
     std::string EditorExecutablePath;
-    std::vector<core::PrefabPath> Prefabs;
+    // The prefabs, then the particle effects.
+    std::vector<std::string> Files;
     std::map<std::string, Thumbnail, std::less<>> Thumbnails;
     std::unique_ptr<platform::ChildProcess> RenderProcess;
-    std::string RenderingPrefab;
+    std::string RenderingFile;
     bool Listed = false;
     bool ShowEngineContent = false;
     bool ShowingContents = false;
     std::string StatusLine;
-    PrefabWindows Windows;
+    FileWindows Windows;
     f64 NowSec = 0.0;
     std::string ClickedPath;
     f64 ClickedAtSec = 0.0;

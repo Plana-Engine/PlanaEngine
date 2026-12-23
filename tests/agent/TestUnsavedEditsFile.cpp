@@ -113,6 +113,35 @@ struct YardRun {
 
 }  // namespace
 
+TEST_CASE("Unsaved particle effect edits of a crashed run come back, still unsaved", "[agent][unsaved_edits]") {
+    constexpr std::string_view FirePath = "game://particles/fire.particle.json";
+    const CrashedYard Yard;
+    std::filesystem::create_directories(Yard.GameRoot / "particles");
+    std::ofstream(Yard.GameRoot / "particles" / "fire.particle.json") << core::ToCanonicalJsonText({
+        {"schema_version", 1},
+        {"emitters",
+         core::Json::MakeArray({
+             {{"name", "flames"},
+              {"spawn", {{"rate_per_sec", 60.0}}},
+              {"init", core::Json::MakeArray({{{"type", "Lifetime"}, {"sec", 0.5}}, {{"type", "Size"}, {"m", 0.2}}})},
+              {"render", {{"type", "Sprite"}}}},
+         })},
+    });
+    {
+        YardRun Crashed(Yard);
+        REQUIRE(Crashed.Engine.LoadScene(FirePath));
+        Crashed.Run("particle_patch", {{"patch", {{"emitters", {{"flames", {{"spawn", {{"rate_per_sec", 90.0}}}}}}}}}});
+        Crashed.Keep();
+    }
+    YardRun Next(Yard);
+    REQUIRE(Next.Kept.GetLeftover().has_value());
+    Next.Run("scene_recover", core::Json::MakeObject());
+    CHECK(Next.Engine.FindOpenParticleEffect() == FirePath);
+    const runtime::ParticleEffectState Effect = test::ValueOf(Next.Engine.ReadParticleEffect(FirePath));
+    CHECK(Effect.Unsaved);
+    CHECK(test::ValueOf(Effect.Root["emitters"][0u]["spawn"]["rate_per_sec"].AsF64()) == 90.0);
+}
+
 TEST_CASE("Unsaved scene and tuning edits of a crashed run come back, still unsaved", "[agent][unsaved_edits]") {
     const CrashedYard Yard;
     core::Json Edits;

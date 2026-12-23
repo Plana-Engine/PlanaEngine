@@ -56,7 +56,7 @@ const core::TypeDescriptor& SceneLoadParams::DescribeType() {
         core::TypeBuilder<SceneLoadParams>()
             .Field("Path", &SceneLoadParams::Path)
             .Required()
-            .Describe("Logical VFS path of the .scene.json or .prefab.json file")
+            .Describe("Logical VFS path of the .scene.json, .prefab.json or .particle.json file")
             .Build();
     return Descriptor;
 }
@@ -185,6 +185,9 @@ core::Result<core::Json> EditorCommandRegistry::HandleSceneSave(const SceneSaveP
     std::vector<world::PrefabPatchBack> Prefabs;
     if (core::Result<void> Saved = TargetRuntime.SaveScene(Path, &Skipped, &Prefabs, *Picked); !Saved) {
         return core::Fail(core::ErrorCode::IoFailed, std::move(Saved).error().Message);
+    }
+    if (!TargetRuntime.FindOpenParticleEffect().empty()) {
+        return core::Json{{"saved", true}, {"path", *PhysicalPath}};
     }
     core::Json PrefabsJson = core::Json::MakeArray();
     for (const world::PrefabPatchBack& Patch : Prefabs) {

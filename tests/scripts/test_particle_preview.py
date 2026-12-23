@@ -114,16 +114,16 @@ class SceneTest(unittest.TestCase):
         self.assertEqual(wall["name"], "Backdrop")
         self.assertLess(wall["components"]["Transform"]["position"][2], 0.0)
 
-    def test_window_scene_repeats_a_once_effect(self):
+    def test_a_once_effect_ends_after_playing(self):
         with tempfile.TemporaryDirectory() as directory:
             path = os.path.join(directory, "spark.scene.json")
             camera = particle_preview.camera_transform(5.0, 1.2, 8.0)
-            particle_preview.write_scene(path, "night", "game://spark.particle.json", True, camera, 0.0, repeat=True)
+            particle_preview.write_scene(path, "night", "game://spark.particle.json", True, camera, 0.0)
             with open(path, encoding="utf-8") as handle:
                 scene = json.load(handle)
         self.assertEqual(
             scene["entities"][2]["components"]["ParticleEffect"],
-            {"effect_path": "game://spark.particle.json", "playback": "Repeat"},
+            {"effect_path": "game://spark.particle.json", "playback": "Once"},
         )
 
 
