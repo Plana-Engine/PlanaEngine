@@ -195,6 +195,41 @@ TEST_CASE("Sun shadows leave out what is cut away and what casts none", "[render
     Stage.ShutdownCleanly();
 }
 
+TEST_CASE("Mesh particles throw a sun shadow for as long as they live", "[render][shadow][particles]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    SunStage Stage;
+    if (!Stage.Initialize()) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping particle sun shadow test");
+    }
+    const bool RayTraced = GENERATE(true, false);
+    render::RenderScene Scene = MakeScene();
+    Scene.PostProcess.RayTracedSunShadows = RayTraced;
+    render::RenderParticleEmitter Chunks{};
+    Chunks.Key = 1u;
+    Chunks.MaxParticles = 8u;
+    Chunks.MeshPath = "engine://primitives/box";
+    Chunks.LifetimeSec = core::Vec2{4.0f, 4.0f};
+    Chunks.SizeM = core::Vec2{20.0f, 20.0f};
+    Scene.ParticleEmitters.push_back(Chunks);
+    // A block whose bottom hangs above the camera, over the left half of the view.
+    const render::RenderParticleSpawn Block{
+        .EmitterKey = Chunks.Key,
+        .Count = 1u,
+        .Origin = core::WorldPosition64{-10.0, 15.0, 0.0},
+    };
+    const auto ShadeAfter = [&](f32 Seconds, std::vector<render::RenderParticleSpawn> Spawns) {
+        // The frames that draw the picture share this number, so only the first of them moves the particles.
+        ++Scene.ParticleFrame;
+        Scene.ParticleSteps = {render::RenderParticleStep{.DeltaSec = Seconds, .Spawns = std::move(Spawns)}};
+        return ShadeOverSun(Stage.DrawColumns(Scene));
+    };
+    INFO("ray traced " << RayTraced);
+    CHECK(ShadeAfter(0.0f, {}) > 0.98);
+    CHECK(ShadeAfter(0.0f, {Block}) < 0.6);
+    CHECK(ShadeAfter(5.0f, {}) > 0.98);
+    Stage.ShutdownCleanly();
+}
+
 TEST_CASE("Without rays or TAA the sun shadow comes from the shadow maps", "[render][shadow]") {
     const test::ScopedConsoleSilence ConsoleSilence;
     SunStage Stage;

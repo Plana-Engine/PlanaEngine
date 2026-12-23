@@ -322,6 +322,8 @@ struct Renderer::ImplState {
     void AddScreenReflectionPasses(FrameState& F);
     [[nodiscard]] bool EnsureScreenReflectionTargets(core::UVec2 ViewSize);
     void DestroyScreenReflectionTargets();
+    [[nodiscard]] std::vector<RayMeshSlice> MakeRaySlices(std::span<const GpuInstanceData> Submeshes) const;
+    void AppendRayParticles(const FrameState& F);
     [[nodiscard]] bool PrepareRayScene(const FrameState& F);
     void AppendRaySceneInstance(std::span<const GpuInstanceData> Submeshes, u32 FirstInstance);
     [[nodiscard]] bool EnsureRaySceneTopLevel(u32 InstanceCount);
