@@ -24,7 +24,7 @@ float SampleDeviceDepth(float2 Uv) {
 
 // The centre of the depth pixel that a point of the picture stands for. The centre of a half resolution pixel lies
 // between two depth pixels, where rounding would pick either.
-float2 SurfaceUv(float2 Uv) {
+float2 DepthPixelUv(float2 Uv) {
     return (floor(Uv / Push.DepthInverseResolution - 0.25) + 0.5) * Push.DepthInverseResolution;
 }
 
@@ -197,7 +197,7 @@ ReflectionRay MakeReflectionRay(GpuSceneGlobals Globals, uint2 Pixel) {
     Ray.RoughnessFade = 0.0;
     Ray.MirrorDirection = float3(0.0, 0.0, 1.0);
     Ray.Roughness = 1.0;
-    float2 Uv = SurfaceUv((float2(Pixel) + 0.5) * Push.OutputInverseResolution);
+    float2 Uv = DepthPixelUv((float2(Pixel) + 0.5) * Push.OutputInverseResolution);
     float DeviceDepth = SampleDeviceDepth(Uv);
     if (DeviceDepth >= 1.0) {
         return Ray;
@@ -350,11 +350,11 @@ float4 FilterTrace(float2 Uv, float3 Position, float3 ViewNormal, float4 CenterN
                 continue;
             }
             const float2 TapUv = Uv + float2(float(Dx), float(Dy)) * Radius * Push.OutputInverseResolution;
-            const float2 TapSurfaceUv = SurfaceUv(TapUv);
-            const float TapZ = ViewDepthFromDevice(SampleDeviceDepth(TapSurfaceUv));
-            const float3 TapPosition = ViewPositionFromUv(TapSurfaceUv, TapZ);
+            const float2 TapDepthUv = DepthPixelUv(TapUv);
+            const float TapZ = ViewDepthFromDevice(SampleDeviceDepth(TapDepthUv));
+            const float3 TapPosition = ViewPositionFromUv(TapDepthUv, TapZ);
             const float Weight = Spread * SamePlaneShare(TapPosition, Position, ViewNormal) *
-                                 SameLobeShare(SampleNormalRoughness(TapSurfaceUv), CenterNormalRoughness);
+                                 SameLobeShare(SampleNormalRoughness(TapDepthUv), CenterNormalRoughness);
             Sum += LoadReflection(Push.SourceBindless, TapUv) * Weight;
             WeightSum += Weight;
         }
@@ -367,7 +367,7 @@ float4 FilterTrace(float2 Uv, float3 Position, float3 ViewNormal, float4 CenterN
 [shader("fragment")]
 AccumulatedReflection ResolveMain(FullscreenOutput Input) {
     const float2 Uv = (float2(int2(Input.Position.xy)) + 0.5) * Push.OutputInverseResolution;
-    const float2 CenterUv = SurfaceUv(Uv);
+    const float2 CenterUv = DepthPixelUv(Uv);
     const float CenterZ = ViewDepthFromDevice(SampleDeviceDepth(CenterUv));
     const float4 CenterNormalRoughness = SampleNormalRoughness(CenterUv);
     // A mirror has no noise, so it takes neither neighbours nor history.
@@ -412,7 +412,7 @@ AccumulatedReflection ResolveMain(FullscreenOutput Input) {
         const float2 Offset = float2(cos(Angle), sin(Angle)) * Distance * Push.OutputInverseResolution;
         const float4 Tap = LoadReflection(Push.RecentBindless, HistoryUv + Offset);
         const float Weight = SamePlaneShare(ViewPositionFromUv(CenterUv + Offset, Tap.a), RecentPosition, ViewNormal) *
-                             SameLobeShare(SampleNormalRoughness(SurfaceUv(Uv + Offset)), CenterNormalRoughness);
+                             SameLobeShare(SampleNormalRoughness(DepthPixelUv(Uv + Offset)), CenterNormalRoughness);
         Sum += Tap.rgb * Weight;
         SquareSum += Tap.rgb * Tap.rgb * Weight;
         WeightSum += Weight;
