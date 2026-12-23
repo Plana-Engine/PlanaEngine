@@ -236,7 +236,7 @@ TEST_CASE("plana::editor shell lays out the menu bar and one page per region", "
     CHECK(View.SizePixels.y > 100.0f);
     CHECK_FALSE(Test.Session.FindShellNode("page_content_browser").has_value());
     CHECK_FALSE(Test.Session.FindShellNode("page_profiler").has_value());
-    CHECK_FALSE(Test.Session.FindShellNode("page_environment").has_value());
+    CHECK_FALSE(Test.Session.FindShellNode("page_env_mixer").has_value());
     CHECK_FALSE(Test.Session.FindShellNode("project_settings_window").has_value());
     CHECK_FALSE(Test.Session.FindShellNode("menu_file_popup").has_value());
     // The status bar spans the bottom edge under the regions.
@@ -547,8 +547,8 @@ TEST_CASE("plana::editor shell tabs switch pages and splitters resize regions", 
     CHECK_FALSE(Test.Session.IsContentBrowserShown());
     CHECK(Test.Session.FindShellNode("output_log_rows").has_value());
 
-    Test.Click(ShellTestEditor::Center(Test.Node("tab_environment")));
-    CHECK(Test.Session.FindShellNode("page_environment").has_value());
+    Test.Click(ShellTestEditor::Center(Test.Node("tab_env_mixer")));
+    CHECK(Test.Session.FindShellNode("page_env_mixer").has_value());
     CHECK_FALSE(Test.Session.FindShellNode("page_details").has_value());
 
     const f32 Height = Test.Node("page_outliner").SizePixels.y;
@@ -953,47 +953,43 @@ TEST_CASE("plana::editor a slider drag is one undo step and keeps agents off the
     CHECK(Test.Commands.Invoke("entity_patch", Rename, Agent).has_value());
 }
 
-TEST_CASE("plana::editor Environment edits the scene look without a selection", "[editor][shell][undo]") {
+TEST_CASE("plana::editor Env. Mixer edits the scene look without a selection", "[editor][shell][undo]") {
     ShellTestEditor Test;
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
     Test.Engine.ClearWorldScene("empty");
     world::World& World = Test.Engine.GetWorld();
-    const auto SpawnCamera = [&World](std::string_view Name, i32 Order) {
-        const world::EntityId Camera = World.Spawn(Name);
-        World.AddOrReplace<world::TransformComponent>(Camera);
-        World.AddOrReplace<world::CameraComponent>(Camera).Order = Order;
-        World.AddOrReplace<world::ProjectionComponent>(Camera);
-        World.AddOrReplace<world::ExposureComponent>(Camera);
-        return Camera;
-    };
-    const world::EntityId OtherCamera = SpawnCamera("other_camera", 0);
-    const world::EntityId ActiveCamera = SpawnCamera("active_camera", 10);
-    const f32 Start = World.Get<world::ExposureComponent>(ActiveCamera).Ev100;
+    const world::EntityId Sky = World.Spawn("sky");
+    const f32 Start = World.AddOrReplace<world::EnvironmentComponent>(Sky).SkyYawDeg.Value;
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     Test.Session.SelectEntity({});
-    Test.Click(ShellTestEditor::Center(Test.Node("tab_environment")));
+    Test.Click(ShellTestEditor::Center(Test.Node("tab_env_mixer")));
     Test.Click(ShellTestEditor::Center(Test.Node("details_search")));
-    Test.Engine.GetPlatform().InjectTextInput("active_camera");
+    Test.Engine.GetPlatform().InjectTextInput("Sky Yaw");
     REQUIRE(Test.Engine.StepFrames(2) == 2);
 
-    // Only the active camera's Exposure section is left: its category, its header, then Ev100. Rows are 24 px tall.
-    const ui::UiNodeRect List = Test.Node("environment_rows");
-    Test.Click(List.MinPixels + core::Vec2{List.SizePixels.x * 0.5f, (24.0f * 2.0f) + 12.0f});
+    // Only the Sky section is left: its header, then the slider, whose left end is at 44% of the row. Rows are 24 px
+    // tall.
+    const ui::UiNodeRect List = Test.Node("env_mixer_rows");
+    Test.Click(List.MinPixels + core::Vec2{List.SizePixels.x * 0.5f, 24.0f + 12.0f});
     REQUIRE(Test.Engine.StepFrames(1) == 1);
-    CHECK(World.Get<world::ExposureComponent>(ActiveCamera).Ev100 != Start);
-    CHECK(World.Get<world::ExposureComponent>(OtherCamera).Ev100 == Start);
+    const auto SkyYawDeg = [&] {
+        return World.Get<world::EnvironmentComponent>(Sky).SkyYawDeg.Value;
+    };
+    CHECK(SkyYawDeg() < Start);
+    // The slider spans the usual values, not every valid one.
+    CHECK(SkyYawDeg() >= -180.0f);
     CHECK_FALSE(Test.Session.GetSelectedEntity().IsValid());
 
     // The edit is the same undoable step as one made in Details.
     CHECK(Test.Commands.GetUndoStack().GetSteps().size() == 1u);
     REQUIRE(Test.Commands.Invoke("edit_undo", core::Json::MakeObject(), agent::EditSource::Human()).has_value());
-    CHECK(World.Get<world::ExposureComponent>(ActiveCamera).Ev100 == Start);
+    CHECK(SkyYawDeg() == Start);
 }
 
-TEST_CASE("plana::editor Environment adds a missing look component to the entity it belongs to", "[editor][shell]") {
+TEST_CASE("plana::editor Env. Mixer adds a missing look component to the entity it belongs to", "[editor][shell]") {
     ShellTestEditor Test;
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
@@ -1004,66 +1000,61 @@ TEST_CASE("plana::editor Environment adds a missing look component to the entity
     World.AddOrReplace<world::EnvironmentComponent>(Sky);
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
-    Test.Click(ShellTestEditor::Center(Test.Node("tab_environment")));
+    Test.Click(ShellTestEditor::Center(Test.Node("tab_env_mixer")));
     Test.Click(ShellTestEditor::Center(Test.Node("details_search")));
     Test.Engine.GetPlatform().InjectTextInput("Add Fog");
     REQUIRE(Test.Engine.StepFrames(2) == 2);
 
-    // The category, then the button. Rows are 24 px tall.
-    const ui::UiNodeRect List = Test.Node("environment_rows");
-    Test.Click(List.MinPixels + core::Vec2{60.0f, 24.0f + 12.0f});
+    // The Sky header and the button under it are left. Rows are 24 px tall.
+    const ui::UiNodeRect List = Test.Node("env_mixer_rows");
+    Test.Click(List.MinPixels + core::Vec2{60.0f, 36.0f});
     REQUIRE(Test.Engine.StepFrames(1) == 1);
     CHECK(World.Has<render_extract::FogComponent>(Sky));
 }
 
-TEST_CASE("plana::editor Environment opens a group of fields with its row", "[editor][shell]") {
+TEST_CASE("plana::editor Env. Mixer opens a group of fields with its row", "[editor][shell]") {
     ShellTestEditor Test;
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
     }
     Test.Engine.ClearWorldScene("empty");
     world::World& World = Test.Engine.GetWorld();
-    const world::EntityId Camera = World.Spawn("camera");
-    World.AddOrReplace<world::TransformComponent>(Camera);
-    World.AddOrReplace<world::CameraComponent>(Camera);
-    World.AddOrReplace<world::ProjectionComponent>(Camera);
-    const bool Start = World.AddOrReplace<render_extract::PostProcessComponent>(Camera).MotionBlur.Enabled;
+    const world::EntityId Sky = World.Spawn("sky");
+    World.AddOrReplace<world::EnvironmentComponent>(Sky);
+    const f32 Start = World.AddOrReplace<render_extract::ToonComponent>(Sky).RampDefault.ShadowThresholdRatio;
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
-    Test.Click(ShellTestEditor::Center(Test.Node("tab_environment")));
+    Test.Click(ShellTestEditor::Center(Test.Node("tab_env_mixer")));
     REQUIRE(Test.Engine.StepFrames(1) == 1);
 
-    // PostProcess is the only look component: its category, its header, its usual plain fields, then one closed row per
-    // group, MotionBlur first. Rows are 24 px tall.
-    const std::vector<core::FieldDescriptor>& Fields = render_extract::PostProcessComponent::DescribeType().Fields;
-    const auto GroupRow = static_cast<f32>(2 + std::ranges::count_if(Fields, [](const core::FieldDescriptor& Field) {
-                                               return !Field.CppName.contains('.') &&
-                                                   !core::HasFieldFlag(Field.Flags, core::FieldFlags::Advanced);
-                                           }));
-    const ui::UiNodeRect List = Test.Node("environment_rows");
-    const core::Vec2 OnGroup = List.MinPixels + core::Vec2{60.0f, (24.0f * GroupRow) + 12.0f};
-    // The check box of the row under it starts right after the label (44% of the row).
-    const core::Vec2 OnEnabled =
-        List.MinPixels + core::Vec2{(List.SizePixels.x * 0.44f) + 12.0f, (24.0f * (GroupRow + 1.0f)) + 12.0f};
-    const auto MotionBlurEnabled = [&] {
-        return World.Get<render_extract::PostProcessComponent>(Camera).MotionBlur.Enabled;
+    // Rows are 24 px tall. With the Sky section closed they are Sky, the Add Fog button, Toon Shading, then one closed
+    // row per group, RampDefault first.
+    const ui::UiNodeRect List = Test.Node("env_mixer_rows");
+    const auto OnRow = [&](f32 Row, f32 Part) {
+        return List.MinPixels + core::Vec2{List.SizePixels.x * Part, (24.0f * Row) + 12.0f};
     };
-    Test.Click(OnGroup);
-    Test.Click(OnEnabled);
+    const auto ShadowThresholdRatio = [&] {
+        return World.Get<render_extract::ToonComponent>(Sky).RampDefault.ShadowThresholdRatio;
+    };
+    Test.Click(OnRow(0.0f, 0.2f));
+    Test.Click(OnRow(3.0f, 0.2f));
+    // The slider under it starts right after the label (44% of the row).
+    Test.Click(OnRow(4.0f, 0.48f));
     REQUIRE(Test.Engine.StepFrames(1) == 1);
-    CHECK(MotionBlurEnabled() != Start);
+    const f32 Edited = ShadowThresholdRatio();
+    CHECK(Edited != Start);
     render::ImageRgba8 Image{};
     REQUIRE(Test.Engine.RenderAndCaptureOffscreen(Image, true));
-    test::SaveTestImage("editor_environment_group", Image);
+    test::SaveTestImage("editor_env_mixer_group", Image);
 
     // Closed again, the same place holds the next group's row.
-    Test.Click(OnGroup);
-    Test.Click(OnEnabled);
+    Test.Click(OnRow(3.0f, 0.2f));
+    Test.Click(OnRow(4.0f, 0.7f));
     REQUIRE(Test.Engine.StepFrames(1) == 1);
-    CHECK(MotionBlurEnabled() != Start);
+    CHECK(ShadowThresholdRatio() == Edited);
 }
 
-TEST_CASE("plana::editor Project Settings lists the tunings, Environment does not", "[editor][shell]") {
+TEST_CASE("plana::editor Project Settings lists the tunings, Env. Mixer does not", "[editor][shell]") {
     ShellTestEditor Test;
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
@@ -1099,12 +1090,12 @@ TEST_CASE("plana::editor Project Settings lists the tunings, Environment does no
     Test.Click(ShellTestEditor::Center(Test.Node("project_settings_close")));
     CHECK_FALSE(Test.Session.IsProjectSettingsOpen());
 
-    Test.Click(ShellTestEditor::Center(Test.Node("tab_environment")));
+    Test.Click(ShellTestEditor::Center(Test.Node("tab_env_mixer")));
     REQUIRE(Test.Engine.StepFrames(1) == 1);
     Test.Click(ShellTestEditor::Center(Test.Node("details_search")));
     Test.Engine.GetPlatform().InjectTextInput("AutoExposureEnabled");
     REQUIRE(Test.Engine.StepFrames(2) == 2);
-    ClickField("environment_rows");
+    ClickField("env_mixer_rows");
     CHECK(Tuning.AutoExposureEnabled != Start);
 }
 

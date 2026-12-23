@@ -20,7 +20,7 @@ namespace plana::editor {
 
 const core::TypeDescriptor& EditorFieldItem::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<EditorFieldItem>("One row of the Editor's Details, Environment or Project Settings list")
+        core::TypeBuilder<EditorFieldItem>("One row of the Editor's Details, Env. Mixer or Project Settings list")
             .Field("Template", &EditorFieldItem::Template)
             .Field("Label", &EditorFieldItem::Label)
             .Field("LabelStyle", &EditorFieldItem::LabelStyle)
@@ -325,16 +325,14 @@ std::optional<core::Json> ReadTextEdit(const core::FieldDescriptor& Field, const
 // How deep a row that has rows under it stands, outermost 0; nothing for any other row.
 std::optional<usize> DepthOf(FieldRowKind Kind) {
     switch (Kind) {
-        case FieldRowKind::Category:
-            return 0;
         case FieldRowKind::Header:
-            return 1;
+            return 0;
         case FieldRowKind::Group:
-            return 2;
+            return 1;
         case FieldRowKind::Subgroup:
-            return 3;
+            return 2;
         case FieldRowKind::KeysHeading:
-            return 4;
+            return 3;
         case FieldRowKind::Field:
         case FieldRowKind::Keys:
         case FieldRowKind::Button:
@@ -346,8 +344,7 @@ std::optional<usize> DepthOf(FieldRowKind Kind) {
 }  // namespace
 
 bool FieldRowSource::OpensRows() const noexcept {
-    return Kind == FieldRowKind::Category || Kind == FieldRowKind::Header || Kind == FieldRowKind::Group ||
-        Kind == FieldRowKind::Subgroup;
+    return Kind == FieldRowKind::Header || Kind == FieldRowKind::Group || Kind == FieldRowKind::Subgroup;
 }
 
 bool FieldRowSource::IsColor() const noexcept {
@@ -436,19 +433,6 @@ void FieldSections::Flip(const std::string& Name) {
     if (Flipped.erase(Name) == 0u) {
         Flipped.insert(Name);
     }
-}
-
-bool FieldRows::AddCategory(std::string_view Category, std::string_view Label, const FieldSections& Sections) {
-    const bool Open = Sections.IsSectionOpen(Category);
-    Items.push_back(
-        EditorFieldItem{
-            .Template = FieldRowFile("category"),
-            .Label = std::string(Label),
-            .Value = std::string(Arrow(Open))
-        }
-    );
-    Sources.push_back(FieldRowSource{.Kind = FieldRowKind::Category, .Owner = std::string(Category)});
-    return Open;
 }
 
 bool FieldRows::AddHeader(std::string_view Section, std::string_view Label, const FieldSections& Sections) {
@@ -610,8 +594,8 @@ void FieldRows::KeepMatching(std::string_view Search) {
     }
     // Per depth (DepthOf), the row above the current one that is not kept yet, and whether its name matches. The first
     // row kept under such rows adds them.
-    std::array<std::optional<usize>, 5> Pending;
-    std::array<bool, 5> Whole{};
+    std::array<std::optional<usize>, 4> Pending;
+    std::array<bool, 4> Whole{};
     FieldRows Kept;
     const auto Keep = [&](usize Row) {
         Kept.Items.push_back(Items[Row]);
@@ -627,7 +611,7 @@ void FieldRows::KeepMatching(std::string_view Search) {
             ExactName = std::string_view(Source.Owner).substr(Source.Owner.rfind('/') + 1u);
         }
         const bool Matches = MatchesSearch(Items[Index].Label, Search) || MatchesSearch(ExactName, Search) ||
-            MatchesSearch(Items[Index].Note, Search);
+            MatchesSearch(SpaceWords(ExactName), Search) || MatchesSearch(Items[Index].Note, Search);
         const std::optional<usize> Depth = DepthOf(Source.Kind);
         if (Depth.has_value()) {
             std::ranges::fill(std::span(Pending).subspan(*Depth), std::nullopt);

@@ -1,6 +1,6 @@
 #pragma once
 
-// The rows of the Details, Environment and Project Settings pages: one header row per component or tuning, then one
+// The rows of the Details, Env. Mixer and Project Settings pages: one header row per component or tuning, then one
 // row per reflected field, each copying the row file that fits the field (engine://editor/ui/field_rows/). A row never
 // writes the value: ReadFieldEdit turns the row's action into the field's new JSON value, which the Editor sends
 // through the edit command, as an agent would (AGENTS.md rule `shared-editor-commands`).
@@ -49,8 +49,6 @@ struct EditorFieldItem {
 };
 
 enum class FieldRowKind : u8 {
-    // A closable heading over several sections.
-    Category,
     Header,
     Group,
     // The closable row over a group's own advanced fields.
@@ -157,9 +155,6 @@ struct FieldRows {
     std::vector<EditorFieldItem> Items;
     std::vector<FieldRowSource> Sources;
 
-    // Adds a category's heading and returns whether its sections are to follow.
-    [[nodiscard]] bool AddCategory(std::string_view Category, std::string_view Label, const FieldSections& Sections);
-
     // Adds a section's header and returns whether its rows are to follow.
     [[nodiscard]] bool AddHeader(std::string_view Section, std::string_view Label, const FieldSections& Sections);
     // Adds a section's header and, when it is open, one row per field of Instance: first the plain fields, then the
@@ -193,8 +188,8 @@ struct FieldRows {
     void AddField(const FieldSection& Section, const core::FieldDescriptor& Field, const void* Instance);
     void AddButton(FieldOwnerKind OwnerKind, std::string_view Owner, FieldButton Button, std::string Label);
 
-    // Keeps the rows that match Search (MatchesSearch): a category, section or group whose name matches keeps all its
-    // rows, any other keeps its matching rows and its header only if one is left. An empty Search keeps everything.
+    // Keeps the rows that match Search (MatchesSearch): a section or group whose name matches keeps all its rows, any
+    // other keeps its matching rows and its header only if one is left. An empty Search keeps everything.
     void KeepMatching(std::string_view Search);
 
     [[nodiscard]] const FieldRowSource* Find(const ui::UiRequestedAction& Action) const;

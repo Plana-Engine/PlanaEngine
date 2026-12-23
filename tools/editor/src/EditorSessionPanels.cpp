@@ -507,15 +507,15 @@ std::vector<EditorSession::ImplState::DialogChoice> EditorSession::ImplState::Li
     return Choices;
 }
 
-void EditorSession::ImplState::UpdateEnvironmentRows() {
-    if (Shell.GetSelectedTab("details") != "environment"_id) {
+void EditorSession::ImplState::UpdateEnvMixerRows() {
+    if (Shell.GetSelectedTab("details") != "env_mixer"_id) {
         return;
     }
-    EnvironmentRows = FieldRows{};
+    EnvMixerRows = FieldRows{};
     AddLookRows();
-    EnvironmentRows.KeepMatching(DetailsSearch);
-    DrawValuePreviews("environment", EnvironmentRows, Shell);
-    Shell.GetResource().EnvironmentRows = std::move(EnvironmentRows.Items);
+    EnvMixerRows.KeepMatching(DetailsSearch);
+    DrawValuePreviews("env_mixer", EnvMixerRows, Shell);
+    Shell.GetResource().EnvMixerRows = std::move(EnvMixerRows.Items);
 }
 
 void EditorSession::ImplState::AddLookRows() {
@@ -525,77 +525,52 @@ void EditorSession::ImplState::AddLookRows() {
         std::string_view Component;
     };
     const world::World& WorldRef = RuntimePtr->GetWorld();
-    // The entities the renderer takes the scene's look from.
+    // The entities the renderer takes the scene's light from. What a camera does to the picture is in its Details.
     const world::EntityId Sun = FindSun(WorldRef);
     const world::EntityId Sky = WorldRef.Find<world::EnvironmentComponent>();
-    const world::EntityId Camera = world::ActiveCameraOf(WorldRef);
-    const std::array<LookSection, 3> Light{{
-        {"Sun", Sun, world::DirectionalLightComponent::DescribeType().Name},
-        {"Sky", Sky, world::EnvironmentComponent::DescribeType().Name},
-        {"Fog", Sky, render_extract::FogComponent::DescribeType().Name},
+    const std::array<LookSection, 4> Looks{{
+        {.Label = "Sun", .Entity = Sun, .Component = world::DirectionalLightComponent::DescribeType().Name},
+        {.Label = "Sky", .Entity = Sky, .Component = world::EnvironmentComponent::DescribeType().Name},
+        {.Label = "Fog", .Entity = Sky, .Component = render_extract::FogComponent::DescribeType().Name},
+        {.Label = "Toon Shading", .Entity = Sky, .Component = render_extract::ToonComponent::DescribeType().Name},
     }};
-    const std::array<LookSection, 3> PostProcess{{
-        {"Exposure", Camera, world::ExposureComponent::DescribeType().Name},
-        {"Effects", Camera, render_extract::PostProcessComponent::DescribeType().Name},
-        {"Toon Shading", Sky, render_extract::ToonComponent::DescribeType().Name},
-    }};
-    const bool OnPreviewStage = RuntimePtr->IsPreviewStageShown();
-    const auto FindPool = [&](const LookSection& Look) -> const world::IComponentPool* {
+    for (const LookSection& Look : Looks) {
         if (!WorldRef.IsAlive(Look.Entity)) {
-            return nullptr;
+            continue;
         }
-        for (const world::IComponentPool* Pool : WorldRef.GetEntityComponentPools(Look.Entity)) {
-            if (Pool->GetTypeDescriptor().Name == Look.Component) {
-                return Pool;
-            }
-        }
-        return nullptr;
-    };
-    const auto AddCategory = [&](std::string_view Category, std::span<const LookSection> Looks) {
-        const bool Empty = std::ranges::none_of(Looks, [&](const LookSection& Look) {
-            return FindPool(Look) != nullptr;
+        const bool OnlyPreview = RuntimePtr->IsPreviewStageShown() && WorldRef.IsSpawnedAtRuntime(Look.Entity);
+        const std::vector<const world::IComponentPool*> Pools = WorldRef.GetEntityComponentPools(Look.Entity);
+        const auto Pool = std::ranges::find(Pools, Look.Component, [](const world::IComponentPool* Candidate) {
+            return std::string_view(Candidate->GetTypeDescriptor().Name);
         });
-        if (Empty || !EnvironmentRows.AddCategory(Category, Category, Sections)) {
-            return;
-        }
-        for (const LookSection& Look : Looks) {
-            if (!WorldRef.IsAlive(Look.Entity)) {
-                continue;
+        if (Pool == Pools.end()) {
+            if (!OnlyPreview) {
+                EnvMixerRows.AddButton(
+                    FieldOwnerKind::Component,
+                    Look.Component,
+                    FieldButton::Add,
+                    std::format("+ Add {}", Look.Label)
+                );
+                EnvMixerRows.Sources.back().Entity = WorldRef.GetUuid(Look.Entity);
             }
-            const bool OnlyPreview = OnPreviewStage && WorldRef.IsSpawnedAtRuntime(Look.Entity);
-            const world::IComponentPool* const Pool = FindPool(Look);
-            if (Pool == nullptr) {
-                if (!OnlyPreview) {
-                    EnvironmentRows.AddButton(
-                        FieldOwnerKind::Component,
-                        Look.Component,
-                        FieldButton::Add,
-                        std::format("+ Add {}", Look.Label)
-                    );
-                    EnvironmentRows.Sources.back().Entity = WorldRef.GetUuid(Look.Entity);
-                }
-                continue;
-            }
-            const usize First = EnvironmentRows.Items.size();
-            EnvironmentRows.AddSection(
-                FieldSection{
-                    .Section = std::format("{}/{}", Category, Look.Component),
-                    .Label = std::string(Look.Label),
-                    .OwnerKind = FieldOwnerKind::Component,
-                    .Owner = std::string(Look.Component),
-                    .Entity = WorldRef.GetUuid(Look.Entity),
-                },
-                Pool->GetTypeDescriptor(),
-                Pool->GetRaw(Look.Entity),
-                Sections
-            );
-            EnvironmentRows.Items[First].Note =
-                OnlyPreview ? "preview only, not saved" : EntityLabel(WorldRef, Look.Entity);
-            MarkUnsavedFields(EnvironmentRows, First);
+            continue;
         }
-    };
-    AddCategory("Env. Light", Light);
-    AddCategory("Post Process", PostProcess);
+        const usize First = EnvMixerRows.Items.size();
+        EnvMixerRows.AddSection(
+            FieldSection{
+                .Section = std::format("Env. Mixer/{}", Look.Component),
+                .Label = std::string(Look.Label),
+                .OwnerKind = FieldOwnerKind::Component,
+                .Owner = std::string(Look.Component),
+                .Entity = WorldRef.GetUuid(Look.Entity),
+            },
+            (*Pool)->GetTypeDescriptor(),
+            (*Pool)->GetRaw(Look.Entity),
+            Sections
+        );
+        EnvMixerRows.Items[First].Note = OnlyPreview ? "preview only, not saved" : EntityLabel(WorldRef, Look.Entity);
+        MarkUnsavedFields(EnvMixerRows, First);
+    }
 }
 
 void EditorSession::ImplState::UpdateProjectSettingsWindow() {
@@ -740,7 +715,7 @@ bool EditorSession::ImplState::TakeAddedKey(const platform::InputFrame& Keys) {
 
 void EditorSession::ImplState::RunFieldRowAction(const ui::UiRequestedAction& Action) {
     const FieldRows* const Rows = Action.List == "inspector_rows"_id ? &InspectorRows
-        : Action.List == "environment_rows"_id                       ? &EnvironmentRows
+        : Action.List == "env_mixer_rows"_id                         ? &EnvMixerRows
         : Action.List == "project_settings_rows"_id                  ? &ProjectSettingsRows
                                                                      : nullptr;
     const FieldRowSource* const Row = Rows != nullptr ? Rows->Find(Action) : nullptr;
@@ -822,8 +797,8 @@ EditorSession::ImplState::ShownFieldRows EditorSession::ImplState::GetShownField
         return {.List = "project_settings_rows", .Sources = ProjectSettingsRows.Sources};
     }
     const core::StringId Page = Shell.GetSelectedTab("details");
-    if (Page == "environment"_id) {
-        return {.List = "environment_rows", .Sources = EnvironmentRows.Sources};
+    if (Page == "env_mixer"_id) {
+        return {.List = "env_mixer_rows", .Sources = EnvMixerRows.Sources};
     }
     return {.List = "inspector_rows", .Sources = InspectorRows.Sources};
 }

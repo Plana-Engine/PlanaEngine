@@ -82,14 +82,14 @@ struct EditorSession::ImplState {
     u64 OutputLogClearedAfter = 0;
     std::optional<u64> OutputLogShownSequence;
     FieldRows InspectorRows;
-    FieldRows EnvironmentRows;
+    FieldRows EnvMixerRows;
     // Kept until a tuning changes.
     FieldRows ProjectSettingsRows;
     // The input binding row (FieldRowSource::Path) that takes the next key pressed.
     std::optional<std::vector<std::string>> AddingKeyTo;
     // Slots are append-only within a World. A closed section shows no fields and needs no revision.
     std::vector<std::optional<u64>> ShownTuningRevisions;
-    // Which sections of Details and Environment, and of Project Settings, a person opened or closed.
+    // Which sections of Details and Env. Mixer, and of Project Settings, a person opened or closed.
     FieldSections Sections;
     FieldSections ProjectSections;
     // Project Settings: the picked category, its search text, and whether the search covers every category, as it does
@@ -240,7 +240,7 @@ struct EditorSession::ImplState {
     static constexpr std::array<ShellPage, 9> ShellPages = {{
         {.Label = "editor.panel.outliner", .Page = "page_outliner"},
         {.Label = "editor.panel.details", .Page = "page_details"},
-        {.Label = "editor.panel.environment", .Page = "page_environment"},
+        {.Label = "editor.panel.env_mixer", .Page = "page_env_mixer"},
         {.Label = "editor.panel.ai_chat", .Page = "page_ai_chat"},
         {.Label = "editor.panel.content_browser", .Page = "page_content_browser"},
         {.Label = "editor.panel.output_log", .Page = "page_output_log"},
@@ -380,7 +380,7 @@ struct EditorSession::ImplState {
     // File > Import...: the OS dialog that picks files to import.
     void PickFilesToImport();
 
-    // Outliner, Details, Environment, Project Settings and Output Log rows (EditorSessionPanels.cpp).
+    // Outliner, Details, Env. Mixer, Project Settings and Output Log rows (EditorSessionPanels.cpp).
     // Sends the fields the person changed in a component's rows through entity_patch, the edit command agents use, so
     // the edit is checked, saved and followed by physics the same way (AGENTS.md rule `shared-editor-commands`).
     void EditComponent(const core::Uuid& Entity, const std::string& ComponentName, core::Json Changed);
@@ -397,15 +397,15 @@ struct EditorSession::ImplState {
     void MarkUnsavedFields(FieldRows& Rows, usize First) const;
     void AddMaterialRows();
     void RunFieldButton(const FieldRowSource& Row);
-    // Environment: the light and post-process look that the open scene saves.
-    void UpdateEnvironmentRows();
+    // Env. Mixer: the light, fog and toon look that the open scene saves.
+    void UpdateEnvMixerRows();
     // Project Settings: what every scene of the game shares, the tunings by category.
     void UpdateProjectSettingsWindow();
     void RunProjectSettingsAction(const ui::UiRequestedAction& Action);
     void EditTuning(const std::string& Name, const std::vector<std::string>& Path, core::Json Value);
     // Gives the waiting input binding row the key pressed this frame; true while the keys are its own.
     [[nodiscard]] bool TakeAddedKey(const platform::InputFrame& Keys);
-    // One section per look component of the scene: its environment, its sun and its active camera.
+    // One section per look component of the scene's sun and sky, or a button that adds the missing one.
     void AddLookRows();
     void SaveTuning(std::string_view Name);
     // A row of the Inspector or Tuning list asked for its action: open or close a section, save a tuning, or edit a
