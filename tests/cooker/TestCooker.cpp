@@ -378,6 +378,52 @@ TEST_CASE("A game's cooked images load from its own content/cooked next to the e
 #endif
 }
 
+TEST_CASE("A compressed cook keeps an image of unrelated channels uncompressed and linear", "[cooker][asset]") {
+#if defined(PLANA_HAS_COOKER)
+    plana::test::ScopedTemporaryDirectory Temporary("plana_unrelated_channels_test");
+    const std::filesystem::path Source = Temporary.Path / "noise.png";
+    std::filesystem::copy_file(
+        plana::test::GetContentDirectory() / "particles" / "textures" / "sparkle_star.png",
+        Source
+    );
+    const std::filesystem::path Sidecar = Temporary.Path / "noise.cook.json";
+    const auto Cook = [&] {
+        return plana::cooker::CookImageFile(
+            Source.string(),
+            (Temporary.Path / "cooked").string(),
+            "engine://noise",
+            true,
+            false,
+            true
+        );
+    };
+    std::ofstream(Sidecar) << R"({"unrelated_channel": true})";
+    const plana::core::Result<plana::cooker::ImageCookSummary> Misspelled = Cook();
+    REQUIRE_FALSE(Misspelled);
+    CHECK(Misspelled.error().Message.contains("unrelated_channel"));
+    CHECK(Misspelled.error().Message.contains("noise.cook.json"));
+
+    std::ofstream(Sidecar) << R"({"unrelated_channels": true})";
+    REQUIRE(Cook());
+    plana::platform::VirtualFileSystem Vfs;
+    REQUIRE(Vfs.Initialize(plana::platform::VfsConfig{.CustomContentRoot = Temporary.Path.string()}));
+    plana::core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    plana::asset::AssetManager Assets;
+    REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
+    const plana::asset::TextureLease Texture = Assets.LoadTextureSync("engine://noise");
+    const plana::asset::TextureAssetPtr Loaded = Assets.GetTexture(Texture.Get());
+    REQUIRE(Loaded != nullptr);
+    CHECK(Loaded->Header.PixelFormat == plana::asset::CookedPixelFormat::RGBA8Unorm);
+    CHECK(Loaded->Header.IsSrgb == 0u);
+    Assets.Shutdown();
+    Jobs.Shutdown();
+    Vfs.Shutdown();
+#else
+    SKIP("Built without the cooker");
+#endif
+}
+
 TEST_CASE("Compressed cooks store color as BC7 and normal maps as BC5; HDR stays half float", "[cooker][asset]") {
 #if defined(PLANA_HAS_COOKER)
     plana::test::ScopedTemporaryDirectory Temporary("plana_block_cooker_test");
