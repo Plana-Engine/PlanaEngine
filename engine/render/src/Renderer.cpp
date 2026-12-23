@@ -47,20 +47,9 @@ core::Result<void> Renderer::Initialize(const RendererConfig& Config) {
         ? Impl->RhiDevice.GetSwapchainHeight()
         : std::max<u32>(1u, Config.Height);
 
-    if (!Impl->RecreateRenderTargets(InitialWidth, InitialHeight) ||
-        !Impl->EnsureShadowMapArray(Impl->Shadows.ShadowMapResolution) ||
-        !Impl->AssetCache.Initialize(
-            Impl->RhiDevice,
-            Impl->EnsureMaterialSampler(RenderPostProcessSettings{}.TextureMaxAnisotropy)
-        )) {
+    if (!Impl->CreateInitialGpuResources(core::UVec2{InitialWidth, InitialHeight})) {
         Shutdown();
-        return core::Fail(core::ErrorCode::DeviceLost, "the render targets or the GPU asset buffers were not created");
-    }
-
-    if (!Impl->CreateIblTextures() || !Impl->CreateDrawCountBuffers() || !Impl->CreateAutoExposureBuffers() ||
-        !Impl->EnsureInstanceAndIndirectCapacity(InitialMaxInstances)) {
-        Shutdown();
-        return core::Fail(core::ErrorCode::DeviceLost, "the renderer's GPU buffers were not created");
+        return core::Fail(core::ErrorCode::DeviceLost, "the render targets or the GPU buffers were not created");
     }
     if (core::Result<void> Built = Impl->LoadShadersAndPipelines(); !Built) {
         Shutdown();
@@ -353,7 +342,7 @@ ShaderReloadResult Renderer::ReloadShaders() {
     RendererPipelines FreshPipelines;
     core::Result<void> Built = Impl->PipelineRecipes.LoadShaders(Impl->RhiDevice, Impl->ShaderFiles, FreshShaders);
     if (Built) {
-        Built = Impl->PipelineRecipes.CreatePipelines(Impl->RhiDevice, FreshShaders, FreshPipelines, &Impl->Pipelines);
+        Built = Impl->PipelineRecipes.CreatePipelines(Impl->RhiDevice, FreshShaders, FreshPipelines);
     }
     if (!Built) {
         Result.Diagnostics = std::move(Built).error().Message;

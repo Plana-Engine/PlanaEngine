@@ -250,6 +250,7 @@ struct Renderer::ImplState {
     void CreateSharedSamplers();
     [[nodiscard]] rhi::SamplerHandle EnsureMaterialSampler(u32 MaxAnisotropy);
     [[nodiscard]] bool CreateIblTextures();
+    [[nodiscard]] bool CreateInitialGpuResources(core::UVec2 TargetSize);
     [[nodiscard]] bool CreateDrawCountBuffers();
     [[nodiscard]] bool CreateAutoExposureBuffers();
     [[nodiscard]] bool EnsureCasterMap(CasterMap& Map, u32 Resolution);
@@ -303,10 +304,12 @@ struct Renderer::ImplState {
     [[nodiscard]] ScreenOcclusionPushConstants MakeScreenOcclusionSettings(const FrameState& F) const;
     void AddScreenOcclusionPasses(FrameState& F);
     [[nodiscard]] PrepassPipelineSet SelectPrepassPipelines(const FrameState& F) const;
+    [[nodiscard]] ScreenReflectionPushConstants MakeScreenReflectionSettings(const FrameState& F) const;
     void AddScreenReflectionPasses(FrameState& F);
     [[nodiscard]] bool EnsureScreenReflectionTargets(core::UVec2 ViewSize);
     void DestroyScreenReflectionTargets();
     [[nodiscard]] bool PrepareRayScene(const FrameState& F);
+    void AppendRaySceneInstance(std::span<const GpuInstanceData> Submeshes, u32 FirstInstance);
     [[nodiscard]] bool EnsureRaySceneTopLevel(u32 InstanceCount);
     [[nodiscard]] rhi::AccelerationStructureHandle FindOrBuildRayMesh(
         const std::vector<RayMeshSlice>& Slices,
@@ -316,6 +319,8 @@ struct Renderer::ImplState {
     void AddRayScenePass();
     [[nodiscard]] bool WantsProbeGi() const;
     [[nodiscard]] std::vector<GiVolumeKey> LayOutGiVolumes(const CameraData& Camera);
+    [[nodiscard]] bool EnsureProbeGiResources(u32 AtlasRows);
+    [[nodiscard]] bool IsProbeGiMemoryNew() const;
     [[nodiscard]] bool PrepareProbeGi(FrameState& F, GpuSceneGlobals& Globals);
     [[nodiscard]] bool EnsureProbeGiAtlas(
         ProbeGiAtlas& Atlas,
@@ -381,13 +386,7 @@ struct Renderer::ImplState {
     [[nodiscard]] const UiTexture* FindUiTexture(u32 BindlessIndex) const;
     [[nodiscard]] core::Result<UiImageTextureInfo> LoadUiImage(const std::string& CookedTextureKey, UiImage& Image);
     void AddUiPasses(FrameState& F);
-    void DrawUiLayer(
-        rhi::CommandList& PassCommand,
-        const FrameState& F,
-        const UiLayerDraws& Layer,
-        u32 OutW,
-        u32 OutH
-    );
+    void DrawUiLayer(rhi::CommandList& PassCommand, const FrameState& F, const UiLayerDraws& Layer, u32 OutW, u32 OutH);
     void AddOutputPasses(const FrameState& F);
 
     // DeclareInputs names what the pass reads and writes, and returns the push constants.

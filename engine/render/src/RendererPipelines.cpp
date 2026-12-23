@@ -40,7 +40,7 @@ ShaderRecipe RayQueryStage(
     rhi::ShaderHandle Shaders::* Slot
 ) {
     ShaderRecipe Recipe = Stage(ModuleName, FileName, EntryPoint, StageKind, DebugName, Slot);
-    Recipe.NeedsRayQuery = true;
+    Recipe.Needs = DeviceNeed::RayQuery;
     return Recipe;
 }
 
@@ -71,14 +71,12 @@ rhi::GraphicsPipelineDescription FullscreenDescription(
 PipelineRecipe Graphics(
     std::string_view Name,
     rhi::GraphicsPipelineHandle Pipes::* Slot,
-    std::function<rhi::GraphicsPipelineDescription(const Shaders&)> Make,
-    bool RequiredForInitialize
+    std::function<rhi::GraphicsPipelineDescription(const Shaders&)> Make
 ) {
     return PipelineRecipe{
         .Name = Name,
         .MakeGraphicsDescription = std::move(Make),
         .GraphicsSlot = Slot,
-        .RequiredForInitialize = RequiredForInitialize,
     };
 }
 
@@ -97,6 +95,18 @@ PipelineRecipe Compute(
 }  // namespace pipeline_recipes
 
 namespace {
+
+[[nodiscard]] bool Meets(const rhi::DeviceProperties& Device, DeviceNeed Need) {
+    switch (Need) {
+        case DeviceNeed::Nothing:
+            return true;
+        case DeviceNeed::RayQuery:
+            return Device.SupportsRayQuery;
+        case DeviceNeed::Wireframe:
+            return Device.SupportsWireframe;
+    }
+    return false;
+}
 
 template <typename Recipe>
 [[nodiscard]] std::vector<Recipe> JoinGroups(std::initializer_list<std::vector<Recipe>> Groups) {
@@ -136,7 +146,7 @@ core::Result<void> PipelineRegistry::LoadShaders(
 ) const {
     std::string Failures;
     for (const ShaderRecipe& Recipe : Shaders) {
-        if (Recipe.NeedsRayQuery && !Device.GetProperties().SupportsRayQuery) {
+        if (!Meets(Device.GetProperties(), Recipe.Needs)) {
             OutShaders.*Recipe.Slot = {};
             continue;
         }
@@ -163,12 +173,11 @@ core::Result<void> PipelineRegistry::LoadShaders(
 core::Result<void> PipelineRegistry::CreatePipelines(
     rhi::Device& Device,
     const RendererShaders& ShaderSet,
-    RendererPipelines& OutPipelines,
-    const RendererPipelines* MustCover
+    RendererPipelines& OutPipelines
 ) const {
     std::string Failures;
     for (const PipelineRecipe& Recipe : Pipelines) {
-        if (Recipe.NeedsRayQuery && !Device.GetProperties().SupportsRayQuery) {
+        if (!Meets(Device.GetProperties(), Recipe.Needs)) {
             continue;
         }
         bool Created = false;
@@ -180,13 +189,7 @@ core::Result<void> PipelineRegistry::CreatePipelines(
             OutPipelines.*Recipe.ComputeSlot = Device.CreateComputePipeline(Recipe.MakeComputeDescription(ShaderSet));
             Created = (OutPipelines.*Recipe.ComputeSlot).IsValid();
         }
-        bool Required = Recipe.RequiredForInitialize;
-        if (MustCover != nullptr) {
-            Required = Required ||
-                ((Recipe.GraphicsSlot != nullptr) ? (MustCover->*Recipe.GraphicsSlot).IsValid()
-                                                  : (MustCover->*Recipe.ComputeSlot).IsValid());
-        }
-        if (!Created && Required) {
+        if (!Created) {
             PLANA_LOG_ERROR("Pipeline creation failed: {}", Recipe.Name);
             Failures += std::format("pipeline creation failed: {}\n", Recipe.Name);
         }
@@ -199,28 +202,16 @@ core::Result<void> PipelineRegistry::CreatePipelines(
 
 void PipelineRegistry::DestroyShaders(rhi::Device& Device, RendererShaders& InOutShaders) const {
     for (const ShaderRecipe& Recipe : Shaders) {
-        rhi::ShaderHandle& Slot = InOutShaders.*Recipe.Slot;
-        if (Slot.IsValid()) {
-            Device.DestroyShader(Slot);
-        }
-        Slot = {};
+        Device.DestroyShader(std::exchange(InOutShaders.*Recipe.Slot, {}));
     }
 }
 
 void PipelineRegistry::DestroyPipelines(rhi::Device& Device, RendererPipelines& InOutPipelines) const {
     for (const PipelineRecipe& Recipe : Pipelines) {
         if (Recipe.GraphicsSlot != nullptr) {
-            rhi::GraphicsPipelineHandle& Slot = InOutPipelines.*Recipe.GraphicsSlot;
-            if (Slot.IsValid()) {
-                Device.DestroyGraphicsPipeline(Slot);
-            }
-            Slot = {};
-        } else if (Recipe.ComputeSlot != nullptr) {
-            rhi::ComputePipelineHandle& Slot = InOutPipelines.*Recipe.ComputeSlot;
-            if (Slot.IsValid()) {
-                Device.DestroyComputePipeline(Slot);
-            }
-            Slot = {};
+            Device.DestroyGraphicsPipeline(std::exchange(InOutPipelines.*Recipe.GraphicsSlot, {}));
+        } else {
+            Device.DestroyComputePipeline(std::exchange(InOutPipelines.*Recipe.ComputeSlot, {}));
         }
     }
 }

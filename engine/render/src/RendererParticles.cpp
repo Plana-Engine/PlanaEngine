@@ -439,7 +439,7 @@ void Renderer::ImplState::AppendParticleMeshInstances(FrameState& F) {
 
 void Renderer::ImplState::HideIdleParticleMeshInstances(FrameState& F) {
     ParticleGpuState& State = Particles;
-    if (State.FrameEmitterCount > 0u && Pipelines.ParticleMeshUpdatePipeline.IsValid()) {
+    if (State.FrameEmitterCount > 0u) {
         return;
     }
     for (const ParticleMeshInstanceRange& Range : State.MeshInstances) {
@@ -524,7 +524,7 @@ void Renderer::ImplState::AddParticleStepPasses(FrameState& F) {
             }
         }
     );
-    if (!State.FrameHasMeshes || !Pipelines.ParticleMeshUpdatePipeline.IsValid()) {
+    if (!State.FrameHasMeshes) {
         return;
     }
 

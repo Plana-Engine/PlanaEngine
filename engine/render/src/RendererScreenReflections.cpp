@@ -72,21 +72,9 @@ void Renderer::ImplState::DestroyScreenReflectionTargets() {
     Targets.ScreenReflectionAccumulatedFrame.reset();
 }
 
-void Renderer::ImplState::AddScreenReflectionPasses(FrameState& F) {
-    if (!F.RunScreenReflections) {
-        return;
-    }
+ScreenReflectionPushConstants Renderer::ImplState::MakeScreenReflectionSettings(const FrameState& F) const {
     const RenderScreenReflectionSettings& ReflectionConfig = ActiveScene.PostProcess.ScreenReflections;
     const ScreenReflectionTraceShape Shape = ScreenReflectionTraceShapeFor(ReflectionConfig.Quality);
-    const u32 OutputW = Targets.ScreenReflectionWidth;
-    const u32 OutputH = Targets.ScreenReflectionHeight;
-
-    const u32 PreviousIndex = 1u - static_cast<u32>(RenderedFrames % 2ULL);
-    const bool HasAccumulated =
-        RenderedFrames > 0u && Targets.ScreenReflectionAccumulatedFrame == std::optional{RenderedFrames - 1u};
-    Targets.ScreenReflectionAccumulatedFrame = RenderedFrames;
-    LastStats.ScreenReflectionsRendered = true;
-
     ScreenReflectionPushConstants Shared{};
     Shared.GlobalsBindless = FrameBuffers.Globals.GetBindlessIndex(F.RingSlot);
     Shared.StepCount = Shape.StepCount;
@@ -94,7 +82,7 @@ void Renderer::ImplState::AddScreenReflectionPasses(FrameState& F) {
     Shared.MaxRoughness = std::clamp(ReflectionConfig.MaxRoughness, 0.0f, 1.0f);
     Shared.DepthInverseResolution = F.InverseViewSize;
     Shared.OutputInverseResolution =
-        core::Vec2{1.0f / static_cast<f32>(std::max(1u, OutputW)), 1.0f / static_cast<f32>(std::max(1u, OutputH))};
+        1.0f / core::Vec2{core::UVec2{Targets.ScreenReflectionWidth, Targets.ScreenReflectionHeight}};
     Shared.NearPlane = F.Camera.NearPlane;
     Shared.FarPlane = F.Camera.FarPlane;
     const ViewShape View = F.Camera.ComputeViewShape();
@@ -116,7 +104,23 @@ void Renderer::ImplState::AddScreenReflectionPasses(FrameState& F) {
     Shared.RefineStepCount = std::min(Advanced.ScreenReflectionRefineSteps, 16u);
     Shared.ScreenEdgeFade = std::max(Advanced.ScreenReflectionEdgeFadeFraction, 0.001f);
     Shared.ThicknessPerM = Advanced.ScreenReflectionThicknessPerM;
+    return Shared;
+}
 
+void Renderer::ImplState::AddScreenReflectionPasses(FrameState& F) {
+    if (!F.RunScreenReflections) {
+        return;
+    }
+    const u32 OutputW = Targets.ScreenReflectionWidth;
+    const u32 OutputH = Targets.ScreenReflectionHeight;
+
+    const u32 PreviousIndex = 1u - static_cast<u32>(RenderedFrames % 2ULL);
+    const bool HasAccumulated =
+        RenderedFrames > 0u && Targets.ScreenReflectionAccumulatedFrame == std::optional{RenderedFrames - 1u};
+    Targets.ScreenReflectionAccumulatedFrame = RenderedFrames;
+    LastStats.ScreenReflectionsRendered = true;
+
+    const ScreenReflectionPushConstants Shared = MakeScreenReflectionSettings(F);
     const rhi::GraphicsPipelineHandle TracePipeline =
         RayScene.Active ? Pipelines.ScreenReflectionTraceWithRaysPipeline : Pipelines.ScreenReflectionTracePipeline;
     AddFullscreenPass(

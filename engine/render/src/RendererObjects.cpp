@@ -176,6 +176,28 @@ void SetToonFaceFrame(
     Instance.FaceRight = core::Vec4{SafeNormalize(FaceRight, core::Axis::Right), 0.0f};
 }
 
+GpuInstanceData MakeSliceInstance(
+    const RenderObject& Object,
+    const GpuSubmeshDrawSlice& Slice,
+    const ObjectFrame& Frame,
+    const SliceBounds& Bounds,
+    u32 Lod
+) {
+    GpuInstanceData Instance{};
+    Instance.CameraRelativeModel = Frame.CameraRelativeModel;
+    Instance.PreviousCameraRelativeModel = Frame.PreviousCameraRelativeModel;
+    Instance.BoundingSphere = core::Vec4{Bounds.Center, Bounds.Radius};
+    Instance.TintColor = Object.TintColor;
+    Instance.ShaderParams = Object.ShaderParams;
+    Instance.UvScale = Object.UvScale;
+    Instance.FirstIndex = Slice.Lods[Lod].FirstIndex;
+    Instance.IndexCount = Slice.Lods[Lod].IndexCount;
+    Instance.BaseVertex = Slice.BaseVertex;
+    Instance.ExtraVertexBase = Slice.ExtraVertexBase;
+    Instance.MaterialIndex = Slice.MaterialIndex;
+    return Instance;
+}
+
 constexpr f32 MinMorphWeight = 1.0e-4f;
 
 bool IsActiveMorph(const GpuActiveMorphChannel& Channel) {
@@ -417,19 +439,8 @@ void Renderer::ImplState::AppendSliceInstance(
         AppendDeformJob(F, Object, Slice, UseSkinning, Morphs);
     }
 
-    GpuInstanceData Instance{};
-    Instance.CameraRelativeModel = Frame.CameraRelativeModel;
-    Instance.PreviousCameraRelativeModel = Frame.PreviousCameraRelativeModel;
-    Instance.BoundingSphere = core::Vec4{Bounds.Center, Bounds.Radius};
-    Instance.TintColor = Object.TintColor;
-    Instance.ShaderParams = Object.ShaderParams;
-    Instance.FirstIndex = Slice.Lods[Lod].FirstIndex;
-    Instance.IndexCount = IndexCount;
-    Instance.BaseVertex = Slice.BaseVertex;
-    Instance.MaterialIndex = Slice.MaterialIndex;
-    Instance.UvScale = Object.UvScale;
+    GpuInstanceData Instance = MakeSliceInstance(Object, Slice, Frame, Bounds, Lod);
     Instance.Flags = Flags;
-    Instance.ExtraVertexBase = Slice.ExtraVertexBase;
     Instance.DeformedVertexBase = DeformedVertexBase;
     Instance.FaceForward.w = static_cast<f32>(Prepared.ShadowCharacterId.value_or(0u));
     if (Shading.IsToon) {

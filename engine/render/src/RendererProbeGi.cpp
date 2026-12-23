@@ -48,9 +48,7 @@ bool Renderer::ImplState::EnsureProbeGiAtlas(
 }
 
 bool Renderer::ImplState::WantsProbeGi() const {
-    return ActiveScene.PostProcess.Gi.Enabled && !ActiveScene.GiVolumes.empty() &&
-        Pipelines.GiTracePipeline.IsValid() && Pipelines.GiIrradianceBlendPipeline.IsValid() &&
-        Pipelines.GiDistanceBlendPipeline.IsValid() && Pipelines.GiRelocatePipeline.IsValid();
+    return ActiveScene.PostProcess.Gi.Enabled && !ActiveScene.GiVolumes.empty();
 }
 
 // The keys tell whether the probes can keep what they gathered.
@@ -80,56 +78,64 @@ std::vector<GiVolumeKey> Renderer::ImplState::LayOutGiVolumes(const CameraData& 
     return Keys;
 }
 
+bool Renderer::ImplState::EnsureProbeGiResources(u32 AtlasRows) {
+    const usize ProbeCount = ProbeGi.TotalProbes;
+    const usize IrradianceTexels = static_cast<usize>(interop::GiIrradianceTexels) * interop::GiIrradianceTexels;
+    const usize DistanceTexels = static_cast<usize>(interop::GiDistanceTexels) * interop::GiDistanceTexels;
+    const usize Rays = static_cast<usize>(ProbeGi.Update.ProbeCount) * ProbeGi.RaysPerProbe;
+    return EnsureStorageBuffer(
+               ProbeGi.Irradiance,
+               ProbeCount * IrradianceTexels * sizeof(core::Vec4),
+               "GiIrradiance"
+           ) &&
+        EnsureStorageBuffer(ProbeGi.Distance, ProbeCount * DistanceTexels * sizeof(core::Vec2), "GiDistance") &&
+        EnsureStorageBuffer(ProbeGi.ProbeStates, ProbeCount * sizeof(core::Vec4), "GiProbeStates") &&
+        EnsureStorageBuffer(ProbeGi.Rays, std::max<usize>(Rays, 1u) * sizeof(core::Vec4), "GiRays") &&
+        EnsureProbeGiAtlas(
+               ProbeGi.IrradianceAtlas,
+               AtlasRows,
+               interop::GiIrradianceTexels,
+               GiIrradianceAtlasFormat,
+               "GiIrradianceAtlas"
+        ) &&
+        EnsureProbeGiAtlas(
+               ProbeGi.DistanceAtlas,
+               AtlasRows,
+               interop::GiDistanceTexels,
+               GiDistanceAtlasFormat,
+               "GiDistanceAtlas"
+        );
+}
+
+bool Renderer::ImplState::IsProbeGiMemoryNew() const {
+    constexpr rhi::ResourceState NeverWritten = rhi::ResourceState::Undefined;
+    return ProbeGi.Irradiance.GetState() == NeverWritten || ProbeGi.Distance.GetState() == NeverWritten ||
+        ProbeGi.ProbeStates.GetState() == NeverWritten || ProbeGi.IrradianceAtlas.Texture.GetState() == NeverWritten ||
+        ProbeGi.DistanceAtlas.Texture.GetState() == NeverWritten;
+}
+
 bool Renderer::ImplState::PrepareProbeGi(FrameState& F, GpuSceneGlobals& Globals) {
     ProbeGi.Active = false;
     if (!RayScene.Active || !WantsProbeGi()) {
         return true;
     }
-    const RenderGiSettings& Settings = ActiveScene.PostProcess.Gi;
     PLANA_PROFILE_SCOPE("Renderer::PrepareProbeGi");
-
     const std::vector<GiVolumeKey> Keys = LayOutGiVolumes(F.Camera);
     if (ProbeGi.TotalProbes == 0u) {
         return true;
     }
-    ProbeGi.RaysPerProbe = RoundGiRaysPerProbe(ActiveScene.PostProcess.Advanced.GiRaysPerProbe);
-    ProbeGi.Update = ScheduleGiProbeUpdates(ProbeGi.TotalProbes, Settings.ProbesPerFrame, RenderedFrames);
-
-    const usize ProbeCount = ProbeGi.TotalProbes;
-    const usize IrradianceTexels = static_cast<usize>(interop::GiIrradianceTexels) * interop::GiIrradianceTexels;
-    const usize DistanceTexels = static_cast<usize>(interop::GiDistanceTexels) * interop::GiDistanceTexels;
-    const usize Rays = static_cast<usize>(ProbeGi.Update.ProbeCount) * ProbeGi.RaysPerProbe;
+    const RenderPostProcessSettings& Post = ActiveScene.PostProcess;
+    ProbeGi.RaysPerProbe = RoundGiRaysPerProbe(Post.Advanced.GiRaysPerProbe);
+    ProbeGi.Update = ScheduleGiProbeUpdates(ProbeGi.TotalProbes, Post.Gi.ProbesPerFrame, RenderedFrames);
     const u32 AtlasRows = (ProbeGi.TotalProbes + interop::GiAtlasProbesPerRow - 1u) / interop::GiAtlasProbesPerRow;
     for (GpuGiVolume& Volume : ProbeGi.CpuVolumes) {
         Volume.Origin.w = 1.0f / static_cast<f32>(AtlasRows);
     }
-    if (!EnsureStorageBuffer(ProbeGi.Irradiance, ProbeCount * IrradianceTexels * sizeof(core::Vec4), "GiIrradiance") ||
-        !EnsureStorageBuffer(ProbeGi.Distance, ProbeCount * DistanceTexels * sizeof(core::Vec2), "GiDistance") ||
-        !EnsureStorageBuffer(ProbeGi.ProbeStates, ProbeCount * sizeof(core::Vec4), "GiProbeStates") ||
-        !EnsureStorageBuffer(ProbeGi.Rays, std::max<usize>(Rays, 1u) * sizeof(core::Vec4), "GiRays") ||
-        !EnsureProbeGiAtlas(
-            ProbeGi.IrradianceAtlas,
-            AtlasRows,
-            interop::GiIrradianceTexels,
-            GiIrradianceAtlasFormat,
-            "GiIrradianceAtlas"
-        ) ||
-        !EnsureProbeGiAtlas(
-            ProbeGi.DistanceAtlas,
-            AtlasRows,
-            interop::GiDistanceTexels,
-            GiDistanceAtlasFormat,
-            "GiDistanceAtlas"
-        ) ||
+    if (!EnsureProbeGiResources(AtlasRows) ||
         !ProbeGi.VolumeRing.Upload(RhiDevice, F.RingSlot, std::as_bytes(std::span(ProbeGi.CpuVolumes)))) {
         return false;
     }
-    ProbeGi.ResetProbes = Keys != ProbeGi.LayoutKeys ||
-        ProbeGi.Irradiance.GetState() == rhi::ResourceState::Undefined ||
-        ProbeGi.Distance.GetState() == rhi::ResourceState::Undefined ||
-        ProbeGi.ProbeStates.GetState() == rhi::ResourceState::Undefined ||
-        ProbeGi.IrradianceAtlas.Texture.GetState() == rhi::ResourceState::Undefined ||
-        ProbeGi.DistanceAtlas.Texture.GetState() == rhi::ResourceState::Undefined;
+    ProbeGi.ResetProbes = Keys != ProbeGi.LayoutKeys || IsProbeGiMemoryNew();
     ProbeGi.LayoutKeys = Keys;
 
     Globals.GiVolumeBufferBindless = ProbeGi.VolumeRing.GetBindlessIndex(F.RingSlot);

@@ -64,34 +64,20 @@ void Renderer::ImplState::ChooseDepthPasses(FrameState& F) const {
     const RenderPostProcessSettings& Post = ActiveScene.PostProcess;
     const ToonShadingParams& Toon = F.ToonConfig.Shading;
     const bool HasInstances = F.PbrInstanceCount > 0u;
-    const bool HasToonHair = F.ToonInstanceCount > 0u && F.HairStencilInstanceCount > 0u;
+    const bool HasToonHair = F.HairStencilInstanceCount > 0u;
 
-    const bool WantsSeeThrough = Toon.SeeThroughEnabled && HasToonHair && !F.SeeThroughDraws.empty() &&
-        Pipelines.PrepassHairStencilPipeline.IsValid() && Pipelines.SeeThroughSingleSidedPipeline.IsValid() &&
-        Pipelines.SeeThroughDoubleSidedPipeline.IsValid();
-    const bool WantsScreenOcclusion = HasInstances &&
-        (Post.AmbientOcclusion.Enabled || ActiveScene.Environment.ContactShadowLengthM > 0.0f) &&
-        Pipelines.ScreenOcclusionPipeline.IsValid() && Pipelines.ScreenOcclusionDenoisePipeline.IsValid();
-    const bool WantsScreenReflections = HasInstances &&
-        Post.ScreenReflections.Quality != ScreenReflectionQuality::Off && Post.ScreenReflections.MaxRoughness > 0.0f &&
-        Post.AntiAliasing == AntiAliasingMode::Taa && Pipelines.PrepassNormalRoughnessSingleSidedPipeline.IsValid() &&
-        Pipelines.PrepassNormalRoughnessDoubleSidedPipeline.IsValid() &&
-        Pipelines.PrepassNormalRoughnessHairStencilPipeline.IsValid() &&
-        Pipelines.ScreenReflectionTracePipeline.IsValid() && Pipelines.ScreenReflectionResolvePipeline.IsValid();
-    F.RunHairDepth =
-        HasToonHair && (Toon.HairShadowEnabled || WantsSeeThrough) && Pipelines.HairDepthOnlyPipeline.IsValid();
-    const bool ToonReadsDepth =
-        F.ToonInstanceCount > 0u && (Toon.RimEnabled || (Toon.HairShadowEnabled && !F.RunHairDepth) || WantsSeeThrough);
+    F.RunSeeThrough = Toon.SeeThroughEnabled && HasToonHair && !F.SeeThroughDraws.empty();
+    F.RunHairDepth = HasToonHair && (Toon.HairShadowEnabled || F.RunSeeThrough);
+    F.RunScreenOcclusion =
+        HasInstances && (Post.AmbientOcclusion.Enabled || ActiveScene.Environment.ContactShadowLengthM > 0.0f);
+    F.RunScreenReflections = HasInstances && Post.ScreenReflections.Quality != ScreenReflectionQuality::Off &&
+        Post.ScreenReflections.MaxRoughness > 0.0f && Post.AntiAliasing == AntiAliasingMode::Taa;
+    F.RunOcclusionCulling = HasInstances && Post.GpuCullingEnabled && Post.OcclusionCullingEnabled;
 
-    const bool PrepassAvailable =
-        Pipelines.PrepassSingleSidedPipeline.IsValid() && Pipelines.PrepassDoubleSidedPipeline.IsValid();
-    F.RunDepthPrepass = PrepassAvailable && (ToonReadsDepth || WantsScreenOcclusion || WantsScreenReflections);
-    F.RunScreenOcclusion = F.RunDepthPrepass && WantsScreenOcclusion;
-    F.RunSeeThrough = F.RunDepthPrepass && WantsSeeThrough;
-    F.RunScreenReflections = F.RunDepthPrepass && WantsScreenReflections;
-    F.RunOcclusionCulling = PrepassAvailable && HasInstances && Post.GpuCullingEnabled &&
-        Post.OcclusionCullingEnabled && Pipelines.OcclusionCullPipeline.IsValid() &&
-        Pipelines.DepthPyramidBuildPipeline.IsValid();
+    const bool ToonRimReadsDepth = F.ToonInstanceCount > 0u && Toon.RimEnabled;
+    const bool ToonHairShadowReadsDepth = F.ToonInstanceCount > 0u && Toon.HairShadowEnabled && !F.RunHairDepth;
+    F.RunDepthPrepass = ToonRimReadsDepth || ToonHairShadowReadsDepth || F.RunSeeThrough || F.RunScreenOcclusion ||
+        F.RunScreenReflections;
 }
 
 bool Renderer::ImplState::UploadInstances(const FrameState& F) {

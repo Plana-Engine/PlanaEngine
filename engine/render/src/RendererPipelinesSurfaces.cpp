@@ -203,21 +203,16 @@ std::vector<PipelineRecipe> SurfacesPipelineRecipes() {
             return PbrWithoutToonDescription(S, CullMode::None, "PbrWithoutToonDoubleSidedPipeline");
         })
     );
-    Out.push_back(Graphics(
-        "PbrWireframePipeline",
-        &Pipes::PbrWireframePipeline,
-        [](const Shaders& S) {
-            rhi::GraphicsPipelineDescription Description =
-                PbrOpaqueDescription(S, CullMode::None, "PbrWireframePipeline");
-            Description.Wireframe = true;
-            Description.DepthWriteEnable = false;
-            Description.DepthBiasEnable = true;
-            Description.DepthBiasConstantFactor = -4.0f;
-            Description.DepthBiasSlopeFactor = -1.5f;
-            return Description;
-        },
-        false
-    ));
+    Out.push_back(Graphics("PbrWireframePipeline", &Pipes::PbrWireframePipeline, [](const Shaders& S) {
+        rhi::GraphicsPipelineDescription Description = PbrOpaqueDescription(S, CullMode::None, "PbrWireframePipeline");
+        Description.Wireframe = true;
+        Description.DepthWriteEnable = false;
+        Description.DepthBiasEnable = true;
+        Description.DepthBiasConstantFactor = -4.0f;
+        Description.DepthBiasSlopeFactor = -1.5f;
+        return Description;
+    }));
+    Out.back().Needs = DeviceNeed::Wireframe;
     Out.push_back(
         Graphics("PbrTransparentSingleSidedPipeline", &Pipes::PbrTransparentSingleSidedPipeline, [](const Shaders& S) {
             return PbrTransparentDescription(S, CullMode::Back, "PbrTransparentSingleSidedPipeline");
@@ -228,41 +223,21 @@ std::vector<PipelineRecipe> SurfacesPipelineRecipes() {
             return PbrTransparentDescription(S, CullMode::None, "PbrTransparentDoubleSidedPipeline");
         })
     );
-    Out.push_back(Graphics(
-        "PrepassSingleSidedPipeline",
-        &Pipes::PrepassSingleSidedPipeline,
-        [](const Shaders& S) {
-            return PrepassDescription(S, CullMode::Back, false, false, "PrepassSingleSidedPipeline");
-        },
-        false
-    ));
-    Out.push_back(Graphics(
-        "PrepassDoubleSidedPipeline",
-        &Pipes::PrepassDoubleSidedPipeline,
-        [](const Shaders& S) {
-            return PrepassDescription(S, CullMode::None, false, false, "PrepassDoubleSidedPipeline");
-        },
-        false
-    ));
-    Out.push_back(Graphics(
-        "PrepassHairStencilPipeline",
-        &Pipes::PrepassHairStencilPipeline,
-        [](const Shaders& S) {
-            return PrepassDescription(S, CullMode::None, true, false, "PrepassHairStencilPipeline");
-        },
-        false
-    ));
-    Out.push_back(Graphics(
-        "ToonHairDepthOnlyPipeline",
-        &Pipes::HairDepthOnlyPipeline,
-        [](const Shaders& S) {
-            rhi::GraphicsPipelineDescription Description =
-                PrepassDescription(S, CullMode::None, false, false, "ToonHairDepthOnlyPipeline");
-            Description.DepthAttachmentFormat = rhi::Format::D32Float;
-            return Description;
-        },
-        false
-    ));
+    Out.push_back(Graphics("PrepassSingleSidedPipeline", &Pipes::PrepassSingleSidedPipeline, [](const Shaders& S) {
+        return PrepassDescription(S, CullMode::Back, false, false, "PrepassSingleSidedPipeline");
+    }));
+    Out.push_back(Graphics("PrepassDoubleSidedPipeline", &Pipes::PrepassDoubleSidedPipeline, [](const Shaders& S) {
+        return PrepassDescription(S, CullMode::None, false, false, "PrepassDoubleSidedPipeline");
+    }));
+    Out.push_back(Graphics("PrepassHairStencilPipeline", &Pipes::PrepassHairStencilPipeline, [](const Shaders& S) {
+        return PrepassDescription(S, CullMode::None, true, false, "PrepassHairStencilPipeline");
+    }));
+    Out.push_back(Graphics("ToonHairDepthOnlyPipeline", &Pipes::HairDepthOnlyPipeline, [](const Shaders& S) {
+        rhi::GraphicsPipelineDescription Description =
+            PrepassDescription(S, CullMode::None, false, false, "ToonHairDepthOnlyPipeline");
+        Description.DepthAttachmentFormat = rhi::Format::D32Float;
+        return Description;
+    }));
     struct NormalRoughnessPrepass {
         std::string_view Name;
         rhi::GraphicsPipelineHandle Pipes::* Slot;
@@ -284,14 +259,9 @@ std::vector<PipelineRecipe> SurfacesPipelineRecipes() {
          .WriteHairStencil = true},
     }};
     for (const NormalRoughnessPrepass& Prepass : NormalRoughnessPrepasses) {
-        Out.push_back(Graphics(
-            Prepass.Name,
-            Prepass.Slot,
-            [Prepass](const Shaders& S) {
-                return PrepassDescription(S, Prepass.Cull, Prepass.WriteHairStencil, true, Prepass.Name);
-            },
-            false
-        ));
+        Out.push_back(Graphics(Prepass.Name, Prepass.Slot, [Prepass](const Shaders& S) {
+            return PrepassDescription(S, Prepass.Cull, Prepass.WriteHairStencil, true, Prepass.Name);
+        }));
     }
     Out.push_back(Graphics("CharacterOutlinePipeline", &Pipes::CharacterOutlinePipeline, [](const Shaders& S) {
         rhi::GraphicsPipelineDescription Description =
@@ -300,22 +270,16 @@ std::vector<PipelineRecipe> SurfacesPipelineRecipes() {
         Description.FragmentShader = S.OutlineFs;
         return Description;
     }));
-    Out.push_back(Graphics(
-        "ToonSeeThroughSingleSidedPipeline",
-        &Pipes::SeeThroughSingleSidedPipeline,
-        [](const Shaders& S) {
+    Out.push_back(
+        Graphics("ToonSeeThroughSingleSidedPipeline", &Pipes::SeeThroughSingleSidedPipeline, [](const Shaders& S) {
             return SeeThroughDescription(S, CullMode::Back, "ToonSeeThroughSingleSidedPipeline");
-        },
-        false
-    ));
-    Out.push_back(Graphics(
-        "ToonSeeThroughDoubleSidedPipeline",
-        &Pipes::SeeThroughDoubleSidedPipeline,
-        [](const Shaders& S) {
+        })
+    );
+    Out.push_back(
+        Graphics("ToonSeeThroughDoubleSidedPipeline", &Pipes::SeeThroughDoubleSidedPipeline, [](const Shaders& S) {
             return SeeThroughDescription(S, CullMode::None, "ToonSeeThroughDoubleSidedPipeline");
-        },
-        false
-    ));
+        })
+    );
     return Out;
 }
 
