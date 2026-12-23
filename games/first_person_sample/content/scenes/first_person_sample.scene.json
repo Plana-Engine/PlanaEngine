@@ -38,18 +38,6 @@
       }
     },
     {
-      "name": "Gun",
-      "components": {
-        "Transform": {},
-        "ChildOf": {
-          "parent": "PlayerCamera"
-        },
-        "Prefab": {
-          "path": "game://prefabs/first_person_gun.prefab.json"
-        }
-      }
-    },
-    {
       "name": "WallBlock1_1",
       "components": {
         "Prefab": {
