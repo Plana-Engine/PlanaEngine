@@ -149,12 +149,16 @@ public:
         return Engine.GetWorld();
     }
 
-    [[nodiscard]] render::ImageRgba8 Render(std::string_view Name) {
+    void Settle() {
         REQUIRE(Engine.StepFrames(8) == 8ULL);
+    }
+
+    [[nodiscard]] render::ImageRgba8 Render(std::string_view Name) {
+        Settle();
         render::ImageRgba8 Image{};
         REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
         CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
-        (void)plana::test::SaveTestImage(std::string(Name), Image);
+        plana::test::SaveTestImage(Name, Image);
         return Image;
     }
 
@@ -394,7 +398,7 @@ TEST_CASE("A light says why it cannot use its source mesh", "[render][lights][co
     if (!Room.IsReady()) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping light source error test");
     }
-    (void)Room.Render("light_source_errors");
+    Room.Settle();
     CHECK(Errors.Count("First", "source_mesh") + Errors.Count("Second", "source_mesh") == 1);
     CHECK(Errors.Count("", "another light already has this source") == 1);
     CHECK(Errors.Count("OfStretched", "scaled differently along its axes") == 1);
