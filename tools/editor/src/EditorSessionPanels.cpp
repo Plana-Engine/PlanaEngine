@@ -72,7 +72,7 @@ bool AddMeshMaterials(asset::AssetManager& Assets, std::string_view Mesh, std::v
         return Loaded;
     }
     const asset::MeshLease Lease = Assets.LoadMeshAsync(Mesh);
-    if (!Lease.IsValid()) {
+    if (!Lease.HoldsSlot()) {
         return true;
     }
     const asset::AssetLoadState State = Assets.GetState(Lease.Get());
@@ -709,7 +709,7 @@ void EditorSession::ImplState::AddMaterialRows() {
     const std::shared_ptr<const render::MaterialOverrideMap> Overrides = RuntimePtr->GetMaterialOverrides();
     for (const std::string& Path : SelectedMaterials) {
         const asset::MaterialLease Lease = Assets.LoadMaterialAsync(Path);
-        const asset::MaterialAssetPtr Material = Lease.IsValid() ? Assets.GetMaterial(Lease.Get()) : nullptr;
+        const asset::MaterialAssetPtr Material = Lease.HoldsSlot() ? Assets.GetMaterial(Lease.Get()) : nullptr;
         if (Material == nullptr) {
             continue;
         }

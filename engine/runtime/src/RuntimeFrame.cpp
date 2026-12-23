@@ -352,7 +352,7 @@ std::optional<Runtime::FixedTicksResult> Runtime::RunFixedTicks(
 
     FinishReplayIfDone();
 
-    if (TicksRun == 0 && !RunAnimationWithoutTick(Clock.Deterministic)) {
+    if (TicksRun == 0 && !RerunAnimationStage(Clock.Deterministic)) {
         return std::nullopt;
     }
     return FixedTicksResult{
@@ -505,7 +505,7 @@ void Runtime::PublishTickResources(
     );
 }
 
-bool Runtime::RunAnimationWithoutTick(bool WaitForAssets) {
+bool Runtime::RerunAnimationStage(bool WaitForAssets) {
     const world::FixedTime LatestTick = *std::as_const(Self->ActiveWorld).TryGetResource<world::FixedTime>();
     world::FixedTime Still = LatestTick;
     Still.DeltaSec = 0.0f;

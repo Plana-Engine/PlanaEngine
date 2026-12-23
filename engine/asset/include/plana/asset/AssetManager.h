@@ -55,7 +55,7 @@ public:
         return Handle;
     }
     [[nodiscard]] HandleType Get() const&& = delete;
-    [[nodiscard]] constexpr bool IsValid() const noexcept {
+    [[nodiscard]] constexpr bool HoldsSlot() const noexcept {
         return Handle.IsValid();
     }
 

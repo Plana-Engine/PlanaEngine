@@ -287,7 +287,7 @@ core::Result<std::string> Runtime::CookNavigation() {
 }
 
 core::Result<void> Runtime::LoadScene(std::string_view LogicalOrPhysicalPath) {
-    if (core::Result<void> Loaded = LoadSceneFile(LogicalOrPhysicalPath, nullptr); !Loaded) {
+    if (core::Result<void> Loaded = ReplaceWorldFromSceneFile(LogicalOrPhysicalPath, nullptr); !Loaded) {
         return Loaded;
     }
     StopReplay();
@@ -296,7 +296,7 @@ core::Result<void> Runtime::LoadScene(std::string_view LogicalOrPhysicalPath) {
     return {};
 }
 
-core::Result<void> Runtime::LoadSceneFile(
+core::Result<void> Runtime::ReplaceWorldFromSceneFile(
     std::string_view LogicalOrPhysicalPath,
     const gameplay::SaveGameContents* Save
 ) {
@@ -304,10 +304,10 @@ core::Result<void> Runtime::LoadSceneFile(
     if (!File) {
         return core::Fail(std::move(File).error());
     }
-    return LoadSceneJson(LogicalOrPhysicalPath, File->Root, std::move(File->Text), Save);
+    return ReplaceWorldFromSceneJson(LogicalOrPhysicalPath, File->Root, std::move(File->Text), Save);
 }
 
-core::Result<void> Runtime::LoadSceneJson(
+core::Result<void> Runtime::ReplaceWorldFromSceneJson(
     std::string_view LogicalPath,
     const core::Json& Root,
     std::string Text,
@@ -380,7 +380,7 @@ core::Result<std::vector<core::Uuid>> Runtime::LoadSceneWithUnsavedEdits(
     }
     world::SceneEditSet LeftEdits = Self->SceneEdits;
     if (core::Result<void> Loaded =
-            LoadSceneJson(LogicalPath, File->Root, File->Text, Edits.IsEmpty() ? Save : nullptr);
+            ReplaceWorldFromSceneJson(LogicalPath, File->Root, File->Text, Edits.IsEmpty() ? Save : nullptr);
         !Loaded) {
         return core::Fail(std::move(Loaded).error());
     }
@@ -426,7 +426,8 @@ core::Result<std::vector<core::Uuid>> Runtime::PutEditsOnLoadedScene(
     world::SceneEditSet SceneFileEdits = Edits;
     const core::Json InstanceEdits = world::TakeInstanceEdits(Self->ActiveWorld, SceneFileEdits);
     std::vector<core::Uuid> Skipped = SceneFileEdits.ApplyTo(File.Root);
-    core::Result<void> Loaded = LoadSceneJson(LogicalPath, File.Root, std::move(File.Text), Save, InstanceEdits);
+    core::Result<void> Loaded =
+        ReplaceWorldFromSceneJson(LogicalPath, File.Root, std::move(File.Text), Save, InstanceEdits);
     Self->SceneEdits = std::move(Edits);
     if (!Loaded) {
         return core::Fail(std::move(Loaded).error().WithContext("scene with its unsaved edits"));
@@ -445,7 +446,7 @@ core::Result<std::vector<core::Uuid>> Runtime::LoadSceneWithEdits(
     if (!File) {
         return core::Fail(std::move(File).error());
     }
-    if (core::Result<void> Loaded = LoadSceneJson(LogicalPath, File->Root, File->Text); !Loaded) {
+    if (core::Result<void> Loaded = ReplaceWorldFromSceneJson(LogicalPath, File->Root, File->Text); !Loaded) {
         return core::Fail(std::move(Loaded).error());
     }
     core::Result<std::vector<core::Uuid>> Skipped =
@@ -645,7 +646,7 @@ core::Result<std::vector<std::string>> Runtime::RestoreFastRestart(core::Json Ro
     };
     world::SceneEditSet Edits = ReadEdits(Contents->Run.SceneEdits);
     world::SceneEditSet PlayStartEdits = ReadEdits(Contents->Run.PlayStartSceneEdits);
-    if (core::Result<void> Loaded = LoadSceneFile(Contents->Scene.GetPath(), &*Contents); !Loaded) {
+    if (core::Result<void> Loaded = ReplaceWorldFromSceneFile(Contents->Scene.GetPath(), &*Contents); !Loaded) {
         return core::Fail(std::move(Loaded).error().WithContext(Source));
     }
     for (const auto& [Domain, Fields] : Contents->Run.UnsavedTuning.Members()) {

@@ -1092,7 +1092,7 @@ TEST_CASE("AssetManager fails the requests its job system refuses and still shut
     const auto CheckRefusedLoad = [&Assets](auto LoadAsync) {
         CHECK_FALSE((Assets.*LoadAsync)("").IsValid());
         const auto Lease = (Assets.*LoadAsync)("engine://refused/asset");
-        REQUIRE(Lease.IsValid());
+        REQUIRE(Lease.HoldsSlot());
         CHECK(Assets.GetState(Lease.Get()) == plana::asset::AssetLoadState::Failed);
         CHECK(Assets.GetPendingAsyncCount() == 0u);
     };

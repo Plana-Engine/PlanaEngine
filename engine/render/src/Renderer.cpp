@@ -165,7 +165,7 @@ std::optional<UiImageTextureInfo> Renderer::ResolveUiImage(std::string_view Cook
         Found = Impl->Overlay.UiImages.emplace(std::string(CookedTextureKey), UiImage{}).first;
     }
     UiImage& Image = Found->second;
-    if (Image.Lease.IsValid() && Impl->Assets->GetState(Image.Lease.Get()) == asset::AssetLoadState::Unloaded) {
+    if (Image.Lease.HoldsSlot() && Impl->Assets->GetState(Image.Lease.Get()) == asset::AssetLoadState::Unloaded) {
         if (Image.Info.has_value()) {
             DestroyUiTexture(Image.Info->BindlessTextureIndex);
         }

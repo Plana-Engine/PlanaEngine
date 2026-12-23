@@ -498,7 +498,7 @@ private:
     );
     [[nodiscard]] bool RunFixedTickStages(StageTimes& Stages);
     [[nodiscard]] bool RunSystemStage(world::SystemStage Stage, world::SystemContext& Context);
-    [[nodiscard]] bool RunAnimationWithoutTick(bool WaitForAssets);
+    [[nodiscard]] bool RerunAnimationStage(bool WaitForAssets);
     void TakeTickEndRequests();
     void DropUntakenRequests(u64 Tick);
     void ApplyPendingSaveGame();
@@ -532,11 +532,11 @@ private:
     void ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaSec);
     void UpdateMouseLock(platform::InputFrame& Input);
 
-    [[nodiscard]] core::Result<void> LoadSceneFile(
+    [[nodiscard]] core::Result<void> ReplaceWorldFromSceneFile(
         std::string_view LogicalOrPhysicalPath,
         const gameplay::SaveGameContents* Save
     );
-    [[nodiscard]] core::Result<void> LoadSceneJson(
+    [[nodiscard]] core::Result<void> ReplaceWorldFromSceneJson(
         std::string_view LogicalPath,
         const core::Json& Root,
         std::string Text,

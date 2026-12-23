@@ -58,7 +58,7 @@ struct PlayerTick {
         return nullptr;
     }
     const asset::AssetLoadState State =
-        Lease.IsValid() ? Assets.GetState(Lease.Get()) : asset::AssetLoadState::Unloaded;
+        Lease.HoldsSlot() ? Assets.GetState(Lease.Get()) : asset::AssetLoadState::Unloaded;
     if (State == asset::AssetLoadState::Unloaded) {
         Lease = SyncAssets ? Assets.LoadAnimationSync(Path.GetPath()) : Assets.LoadAnimationAsync(Path.GetPath());
     } else if (SyncAssets && State == asset::AssetLoadState::Loading) {

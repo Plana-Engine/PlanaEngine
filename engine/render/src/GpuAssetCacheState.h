@@ -78,7 +78,7 @@ using EntriesByPath = std::unordered_map<std::string, EntryType, TransparentStri
 template <typename LeaseType, typename LoadFunction>
 void EnsureLoading(asset::AssetManager& Assets, LeaseType& Lease, bool WaitIfLoading, LoadFunction Load) {
     const asset::AssetLoadState State =
-        Lease.IsValid() ? Assets.GetState(Lease.Get()) : asset::AssetLoadState::Unloaded;
+        Lease.HoldsSlot() ? Assets.GetState(Lease.Get()) : asset::AssetLoadState::Unloaded;
     if (State == asset::AssetLoadState::Unloaded) {
         Lease = Load();
     } else if (WaitIfLoading && State == asset::AssetLoadState::Loading) {

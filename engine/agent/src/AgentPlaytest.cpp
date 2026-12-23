@@ -65,7 +65,7 @@ struct PlaytestStep {
     std::string Label;
     f64 DurationSec = 0.0;
     core::Json Input = core::Json::MakeObject();
-    std::vector<std::string> Press;
+    std::vector<std::string> PressRepeatedly;
     std::optional<core::Vec3> Position;
     std::string Entity;
     f32 WithinM = 0.3f;
@@ -136,7 +136,7 @@ void ReadHeldInput(core::JsonObjectReader& Reader, PlaytestStep& Out) {
         }
         Out.Input = *Input;
     }
-    Reader.Read("press", Out.Press);
+    Reader.Read("press_repeatedly", Out.PressRepeatedly);
 }
 
 void ReadTarget(core::JsonObjectReader& Reader, PlaytestStep& Out) {
@@ -517,7 +517,7 @@ private:
 
     [[nodiscard]] static core::Json PressFrame(const PlaytestStep& Step) {
         core::Json Frame = Step.Input;
-        for (const std::string& Action : Step.Press) {
+        for (const std::string& Action : Step.PressRepeatedly) {
             Frame["actions"].PushBack(Action);
         }
         return Frame;

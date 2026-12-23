@@ -331,7 +331,7 @@ core::Result<core::Json> Runtime::RestoreRecordedStart(const PlayRecording& Reco
     WarnAboutChangedPrefabs(Self->ActiveWorld, Recording.PrefabHashes, Warnings);
 
     world::SceneEditSet KeptEdits = Self->SceneEdits;
-    if (core::Result<void> Loaded = LoadSceneJson(
+    if (core::Result<void> Loaded = ReplaceWorldFromSceneJson(
             Start.ScenePath,
             Start.Scene,
             core::ToCanonicalJsonText(Start.Scene),

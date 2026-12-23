@@ -150,14 +150,14 @@ struct StepStats {
     bool WaitForAssets
 ) {
     const asset::AssetLoadState LoadState =
-        Lease.IsValid() ? Assets.GetState(Lease.Get()) : asset::AssetLoadState::Unloaded;
+        Lease.HoldsSlot() ? Assets.GetState(Lease.Get()) : asset::AssetLoadState::Unloaded;
     if (LoadedPath != Path || LoadState == asset::AssetLoadState::Unloaded) {
         LoadedPath = Path;
         Lease = WaitForAssets ? Assets.LoadSkeletonSync(Path) : Assets.LoadSkeletonAsync(Path);
     } else if (WaitForAssets && LoadState == asset::AssetLoadState::Loading) {
         Assets.Wait(Lease.Get());
     }
-    return Lease.IsValid() ? Assets.GetSkeleton(Lease.Get()) : nullptr;
+    return Lease.HoldsSlot() ? Assets.GetSkeleton(Lease.Get()) : nullptr;
 }
 
 [[nodiscard]] const AnimationStateClipDescription* FindTargetStateClip(
@@ -321,7 +321,7 @@ struct AnimationEngine::ImplState {
         }
 
         const asset::AssetLoadState ClipState =
-            Slot.Lease.IsValid() ? Assets.GetState(Slot.Lease.Get()) : asset::AssetLoadState::Unloaded;
+            Slot.Lease.HoldsSlot() ? Assets.GetState(Slot.Lease.Get()) : asset::AssetLoadState::Unloaded;
         if (Slot.Path != LogicalPath || ClipState == asset::AssetLoadState::Unloaded) {
             Slot.Path = std::string(LogicalPath);
             Slot.Lease = WaitIfLoading ? Assets.LoadAnimationSync(LogicalPath) : Assets.LoadAnimationAsync(LogicalPath);
@@ -329,7 +329,7 @@ struct AnimationEngine::ImplState {
         } else if (WaitIfLoading && ClipState == asset::AssetLoadState::Loading) {
             Assets.Wait(Slot.Lease.Get());
         }
-        if (!Slot.Lease.IsValid()) {
+        if (!Slot.Lease.HoldsSlot()) {
             return Out;
         }
         Out.Clip = Assets.GetAnimation(Slot.Lease.Get());
@@ -896,7 +896,7 @@ namespace {
             SocketScale = Description->LocalScale;
         }
     }
-    if (JointIndex < 0 && HostState->SkeletonLease.IsValid()) {
+    if (JointIndex < 0 && HostState->SkeletonLease.HoldsSlot()) {
         if (const asset::SkeletonAssetPtr HostSkeleton = Assets.GetSkeleton(HostState->SkeletonLease.Get())) {
             JointIndex = HostSkeleton->FindJointIndexByName(SocketName.GetText());
         }
