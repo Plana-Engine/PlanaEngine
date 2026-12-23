@@ -288,7 +288,7 @@ jobs:
           ctest --preset $env:PRESET
           exit $LASTEXITCODE
 
-      # The sample games as Windows shipping games, packaged (plana_cooker --package) outside the checkout, like the
+      # The sample games as Windows shipping games, packaged (package_game.py) outside the checkout, like the
       # Linux shipping step. Shipping builds link every library and the Visual C++ runtime statically (/MT), so their
       # objects do not come from the windows-release build's sccache; that build's plana cooks the shaders. The runner
       # has no Vulkan driver, so the packages run without --render. Standing in for "a PC without the SDK": every DLL
@@ -301,20 +301,14 @@ jobs:
         if: matrix.preset == 'windows-release' && matrix.name == 'build' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
         shell: pwsh
         run: |
-          cmake --preset windows-shipping
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cmake --build --preset windows-shipping
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          build/windows-release/bin/plana.exe --cook-shaders build/windows-shipping/bin/shaders/cooked
+          $packages = Join-Path $env:RUNNER_TEMP "package"
+          python scripts/dev/package_game.py --all --output $packages
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           # Every game the build made (games/*/plana_project.json), from the build's own game registry.
           $projects = (Get-Content build/windows-shipping/bin/projects.json -Raw | ConvertFrom-Json).projects
           foreach ($project in $projects) {
             $game = [IO.Path]::GetFileNameWithoutExtension($project.executable)
-            $package = Join-Path $env:RUNNER_TEMP "package/$game"
-            build/windows-shipping/bin/plana_cooker.exe --package $project.name --input build/windows-shipping/bin `
-              --output $package
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            $package = Join-Path $packages $project.name
             $binaries = @(Get-ChildItem $package -Recurse -File -Include *.exe, *.dll)
             $packaged = $binaries | ForEach-Object { $_.Name.ToLowerInvariant() }
             foreach ($binary in $binaries) {
@@ -556,9 +550,9 @@ jobs:
           # vcpkg builds vulkan-validationlayers from source on Linux; its CMakeLists enables all WSI
           # backends by default and pkg_check_modules() requires xcb, x11, xrandr, and wayland-client.
           # dav1d's port needs the system nasm on Linux (vcpkg downloads it only on Windows); the video cooker tests
-          # need ffmpeg.
+          # need ffmpeg. The motion judge's script test needs numpy and Pillow.
           packages="ninja-build pkg-config curl zip unzip tar nasm ffmpeg libvulkan1 mesa-vulkan-drivers libxcb1-dev libx11-dev \
-            libx11-xcb-dev libxrandr-dev libwayland-dev"
+            libx11-xcb-dev libxrandr-dev libwayland-dev python3-numpy python3-pil"
           echo "packages=$(echo $packages)" >> "$GITHUB_OUTPUT"
           # The .deb file names carry the versions, so the hash changes exactly when apt would fetch new files.
           debs=$(sudo apt-get install -y --no-install-recommends --print-uris -qq $packages | awk '{print $2}' | sort)
@@ -702,13 +696,11 @@ jobs:
       # or shader compiler), so game code that reaches for a development tool fails to link here. The engine objects
       # other than rhi and render match this job's headless-release build above, so they come from its sccache. The shaders
       # are cooked by that build's plana and drawn once (--render) from the cooked SPIR-V, then again from the game's
-      # package (plana_cooker --package).
+      # package (scripts/dev/package_game.py builds the games and the packages).
       - name: Build and run the shipping games
         if: matrix.name == 'shipping games'
         run: |
-          cmake --preset headless-shipping
-          cmake --build --preset headless-shipping
-          build/headless-release/bin/plana --cook-shaders build/headless-shipping/bin/shaders/cooked
+          python3 -B scripts/dev/package_game.py --all --output "$RUNNER_TEMP/package"
           # Every game the build made (games/*/plana_project.json), from the build's own game registry.
           games=$(python3 -c 'import json, sys; print(*(p["executable"] for p in json.load(open(sys.argv[1]))["projects"]))' \
             build/headless-shipping/bin/projects.json)
@@ -723,10 +715,7 @@ jobs:
               exit 1
             fi
             # The game package runs from a folder outside the checkout, so its content comes only from its .pak.
-            package="$RUNNER_TEMP/package/$game"
-            build/headless-shipping/bin/plana_cooker --package "${game#plana_}" --input build/headless-shipping/bin \
-              --output "$package"
-            "$package/$game" --frames 2 --render
+            "$RUNNER_TEMP/package/${game#plana_}/$game" --frames 2 --render
           done
 
       # Every sample game's AI playtests (games/<game>/content/playtests) from start to goal, unattended, soaked over

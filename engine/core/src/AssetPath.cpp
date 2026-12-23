@@ -1,8 +1,8 @@
 #include "plana/core/AssetPath.h"
 
-#include <algorithm>
-#include <array>
 #include <format>
+#include <initializer_list>
+#include <optional>
 
 namespace plana::core {
 
@@ -46,85 +46,83 @@ std::string_view DescribeAssetPathKind(AssetPathKind Kind) {
     return "a content";
 }
 
+namespace {
+
+// Empty for a kind whose files can have any extension.
+[[nodiscard]] std::string_view RequiredFileSuffix(AssetPathKind Kind) {
+    switch (Kind) {
+        case AssetPathKind::SoundCue:
+            return SoundCueFileSuffix;
+        case AssetPathKind::AnimationGraph:
+            return AnimationGraphFileSuffix;
+        case AssetPathKind::Prefab:
+            return PrefabFileSuffix;
+        case AssetPathKind::Behavior:
+            return BehaviorFileSuffix;
+        case AssetPathKind::UiScreen:
+            return UiScreenFileSuffix;
+        case AssetPathKind::Sequence:
+            return SequenceFileSuffix;
+        case AssetPathKind::Mesh:
+        case AssetPathKind::Material:
+        case AssetPathKind::Texture:
+        case AssetPathKind::LightProfile:
+        case AssetPathKind::ColorLut:
+        case AssetPathKind::AnimationClip:
+        case AssetPathKind::Sound:
+        case AssetPathKind::Skeleton:
+        case AssetPathKind::Avatar:
+        case AssetPathKind::ParticleEffect:
+        case AssetPathKind::Scene:
+            return {};
+    }
+    return {};
+}
+
+// The path without the first of these prefixes it starts with; nothing when it starts with none or ends there.
+[[nodiscard]] std::optional<std::string_view> TextAfterAnyPrefix(
+    std::string_view Path,
+    std::initializer_list<std::string_view> Prefixes
+) {
+    for (const std::string_view Prefix : Prefixes) {
+        if (Path.starts_with(Prefix) && Path.size() > Prefix.size()) {
+            return Path.substr(Prefix.size());
+        }
+    }
+    return std::nullopt;
+}
+
+}  // namespace
+
 Result<void> CheckAssetPathForm(AssetPathKind Kind, std::string_view Path) {
+    const auto Refuse = [Kind, Path](std::string_view Reason) {
+        return Fail(
+            ErrorCode::InvalidData,
+            std::format("'{}' is not {} path: {}", Path, DescribeAssetPathKind(Kind), Reason)
+        );
+    };
+    if (Path.contains('\\')) {
+        return Refuse("use forward slashes");
+    }
+    if (!TextAfterAnyPrefix(Path, {"engine://", "game://"})) {
+        return Refuse(
+            "it does not name its content root; write it as 'engine://...' or 'game://...' "
+            "(python scripts/content/migrate_scenes.py converts old scenes)"
+        );
+    }
+    const std::string_view Suffix = RequiredFileSuffix(Kind);
+    if (!Path.ends_with(Suffix)) {
+        return Refuse(std::format("its file name must end in {}", Suffix));
+    }
     if (Kind == AssetPathKind::Prefab) {
-        constexpr std::array<std::string_view, 3> Folders = {
-            "engine://prefabs/",
-            "game://prefabs/",
-            "engine://local/prefabs/"
-        };
-        const auto Folder = std::ranges::find_if(Folders, [Path](std::string_view Prefix) {
-            return Path.starts_with(Prefix);
-        });
-        if (Folder == Folders.end() || !Path.ends_with(PrefabFileSuffix) ||
-            Path.size() <= Folder->size() + PrefabFileSuffix.size() || Path.find('\\') != std::string_view::npos) {
-            return Fail(
-                ErrorCode::InvalidData,
-                std::format(
-                    "'{}' is not a prefab path: prefabs live in engine://prefabs/, game://prefabs/ or "
-                    "engine://local/prefabs/, end in {} and use forward slashes",
-                    Path,
-                    PrefabFileSuffix
-                )
-            );
-        }
-        return {};
-    }
-    const bool HasRoot =
-        (Path.starts_with("engine://") && Path.size() > 9u) || (Path.starts_with("game://") && Path.size() > 7u);
-    if (!HasRoot || Path.find('\\') != std::string_view::npos) {
-        return Fail(
-            ErrorCode::InvalidData,
-            std::format(
-                "'{}' is not {} path: it does not name its content root; write it as 'engine://...' or 'game://...' "
-                "with "
-                "forward slashes "
-                "(python scripts/content/migrate_scenes.py converts old scenes)",
-                Path,
-                DescribeAssetPathKind(Kind)
-            )
-        );
-    }
-    if (Kind == AssetPathKind::AnimationGraph && !Path.ends_with(AnimationGraphFileSuffix)) {
-        return Fail(
-            ErrorCode::InvalidData,
-            std::format("'{}' is not an animation graph path: graphs end in {}", Path, AnimationGraphFileSuffix)
-        );
-    }
-    if (Kind == AssetPathKind::SoundCue && !Path.ends_with(SoundCueFileSuffix)) {
-        return Fail(
-            ErrorCode::InvalidData,
-            std::format("'{}' is not a sound cue path: sound cues end in {}", Path, SoundCueFileSuffix)
-        );
-    }
-    if (Kind == AssetPathKind::Behavior && !Path.ends_with(BehaviorFileSuffix)) {
-        return Fail(
-            ErrorCode::InvalidData,
-            std::format("'{}' is not a behavior path: behaviors end in {}", Path, BehaviorFileSuffix)
-        );
-    }
-    if (Kind == AssetPathKind::UiScreen) {
-        if (!Path.ends_with(UiScreenFileSuffix)) {
-            return Fail(
-                ErrorCode::InvalidData,
-                std::format("'{}' is not a UI screen path: screens end in {}", Path, UiScreenFileSuffix)
-            );
-        }
-        if (IsEditorUiPath(Path)) {
-            return Fail(
-                ErrorCode::InvalidData,
-                std::format(
-                    "'{}' is an Editor UI screen path (engine://ui/editor/...), not a runtime UI screen path",
-                    Path
-                )
-            );
+        const std::optional<std::string_view> File =
+            TextAfterAnyPrefix(Path, {"engine://prefabs/", "game://prefabs/", "engine://local/prefabs/"});
+        if (!File || File->size() <= Suffix.size()) {
+            return Refuse("prefabs live in engine://prefabs/, game://prefabs/ or engine://local/prefabs/");
         }
     }
-    if (Kind == AssetPathKind::Sequence && !Path.ends_with(SequenceFileSuffix)) {
-        return Fail(
-            ErrorCode::InvalidData,
-            std::format("'{}' is not a sequence path: sequences end in {}", Path, SequenceFileSuffix)
-        );
+    if (Kind == AssetPathKind::UiScreen && IsEditorUiPath(Path)) {
+        return Refuse("engine://ui/editor/... holds Editor UI screens, not runtime ones");
     }
     return {};
 }

@@ -125,7 +125,7 @@ TEST_CASE("Slang GPU struct layouts match their C++ mirrors field by field", "[r
                     DecalBuffers[0][Tid.x].Params.x +
                     ReflectionProbeBuffers[0][Tid.x].CenterAndBlendDistance.x +
                     OcclusionCullParamsBuffers[0][Tid.x].DepthSize.x +
-                    GiVolumeLayoutBuffers[0][Tid.x].Origin.x + ParticleEmitterBuffers[0][Tid.x].Acceleration.x
+                    GiVolumeLayoutBuffers[0][Tid.x].Origin.x + ParticleEmitterBuffers[0][Tid.x].AccelerationAndTurbulence.x
             );
         }
     )";

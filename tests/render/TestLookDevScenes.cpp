@@ -162,7 +162,7 @@ TEST_CASE("Look-dev day golden image with the content read from a .pak", "[rende
     REQUIRE(platform::WritePakFile(PakPath.generic_string(), Sources));
     REQUIRE(Engine.GetVfs().MountPak(PakPath.generic_string(), 200));
     constexpr std::string_view Scene = "engine://scenes/lookdev_day.scene.json";
-    CHECK(Engine.GetVfs().ResolveReadPath(Scene).empty());
+    CHECK(Engine.GetVfs().LooseFilePath(Scene).empty());
     REQUIRE(Engine.LoadScene(Scene));
     test::TurnOffAntiAliasingForGolden(Engine);
     MakeActive(Engine.GetWorld(), "Shot_Medium");

@@ -15,7 +15,7 @@ const core::TypeDescriptor& InteractionActionItem::DescribeType() {
             .Describe("Localization string-table key shown while this option is selected")
             .Field("InputAction", &InteractionActionItem::InputAction)
             .Describe("Player input action that triggers this option")
-            .EnumField("Availability", &InteractionActionItem::Availability)
+            .Field("Availability", &InteractionActionItem::Availability)
             .Describe("Available, Disabled (shown with DisabledReason) or Hidden")
             .Field("DisabledReason", &InteractionActionItem::DisabledReason)
             .Describe("Localization string-table key shown when Availability is Disabled")
@@ -24,7 +24,7 @@ const core::TypeDescriptor& InteractionActionItem::DescribeType() {
             .Field("DurationSec", &InteractionActionItem::DurationSec)
             .Describe("Zero completes at once; above zero runs over fixed ticks")
             .AtLeast(0.0)
-            .EnumField("InputMode", &InteractionActionItem::InputMode)
+            .Field("InputMode", &InteractionActionItem::InputMode)
             .Describe("Hold requires keeping the input down; Toggle runs after one press")
             .Field("OneTakerPerTick", &InteractionActionItem::OneTakerPerTick)
             .Describe("When several interactors complete this action on the same tick, only the first gets it")
@@ -57,7 +57,7 @@ const core::TypeDescriptor& InteractionSlotStateItem::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<InteractionSlotStateItem>("Live reservation state of one slot on an interactable")
             .Field("Slot", &InteractionSlotStateItem::Slot)
-            .EnumField("Phase", &InteractionSlotStateItem::Phase)
+            .Field("Phase", &InteractionSlotStateItem::Phase)
             .Field("User", &InteractionSlotStateItem::User)
             .Build();
     return Descriptor;
@@ -70,7 +70,7 @@ const core::TypeDescriptor& InteractionOverrideItem::DescribeType() {
         )
             .Field("Action", &InteractionOverrideItem::Action)
             .Field("Slot", &InteractionOverrideItem::Slot)
-            .EnumField("Availability", &InteractionOverrideItem::Availability)
+            .Field("Availability", &InteractionOverrideItem::Availability)
             .Field("Prompt", &InteractionOverrideItem::Prompt)
             .Field("DisabledReason", &InteractionOverrideItem::DisabledReason)
             .Build();
@@ -85,11 +85,11 @@ const core::TypeDescriptor& InteractionOptionItem::DescribeType() {
             .Field("InputAction", &InteractionOptionItem::InputAction)
             .Field("Prompt", &InteractionOptionItem::Prompt)
             .Field("DisabledReason", &InteractionOptionItem::DisabledReason)
-            .EnumField("Availability", &InteractionOptionItem::Availability)
+            .Field("Availability", &InteractionOptionItem::Availability)
             .Field("Priority", &InteractionOptionItem::Priority)
             .Field("DurationSec", &InteractionOptionItem::DurationSec)
             .AtLeast(0.0)
-            .EnumField("InputMode", &InteractionOptionItem::InputMode)
+            .Field("InputMode", &InteractionOptionItem::InputMode)
             .Build();
     return Descriptor;
 }
@@ -126,7 +126,7 @@ const core::TypeDescriptor& InteractableRuntimeComponent::DescribeType() {
 const core::TypeDescriptor& InteractorComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<InteractorComponent>("A character or actor that discovers and uses interactables")
-            .EnumField("ProbeMode", &InteractorComponent::ProbeMode)
+            .Field("ProbeMode", &InteractorComponent::ProbeMode)
             .Describe("How candidates are discovered each tick (Manual for NPCs using InteractRequest)")
             .Field("ReachM", &InteractorComponent::ReachM)
             .Describe("Maximum interaction distance from this interactor")
@@ -175,7 +175,7 @@ const core::TypeDescriptor& InteractorRuntimeComponent::DescribeType() {
             .Field("SelectedIndex", &InteractorRuntimeComponent::SelectedIndex)
             .Field("SelectedAction", &InteractorRuntimeComponent::SelectedAction)
             .Field("SelectedSlot", &InteractorRuntimeComponent::SelectedSlot)
-            .EnumField("SelectedAvailability", &InteractorRuntimeComponent::SelectedAvailability)
+            .Field("SelectedAvailability", &InteractorRuntimeComponent::SelectedAvailability)
             .Field("Prompt", &InteractorRuntimeComponent::Prompt)
             .Field("DisabledReason", &InteractorRuntimeComponent::DisabledReason)
             .Field("InProgress", &InteractorRuntimeComponent::InProgress)
@@ -272,7 +272,7 @@ const core::TypeDescriptor& InteractionCanceledMessage::DescribeType() {
             .Field("Target", &InteractionCanceledMessage::Target)
             .Field("Action", &InteractionCanceledMessage::Action)
             .Field("Slot", &InteractionCanceledMessage::Slot)
-            .EnumField("Reason", &InteractionCanceledMessage::Reason)
+            .Field("Reason", &InteractionCanceledMessage::Reason)
             .Build();
     return Descriptor;
 }

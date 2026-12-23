@@ -37,9 +37,9 @@ core::Result<core::Json> Runtime::Impl::ReadParticleFile(std::string_view Path, 
     if (!Text) {
         return core::Fail(std::move(Text).error().WithContext("particle effect"));
     }
-    std::optional<core::Json> Root = core::Json::Parse(*Text);
-    if (!Root.has_value()) {
-        return core::Fail(core::ErrorCode::InvalidData, std::format("'{}' is not valid JSON", Path));
+    core::Result<core::Json> Root = core::Json::Parse(*Text);
+    if (!Root) {
+        return core::Fail(std::move(Root).error().WithContext(std::format("'{}' is not valid JSON", Path)));
     }
     if (const auto Parsed = particles::ParseParticleEffect(*Root, Path); !Parsed) {
         return core::Fail(Parsed.error().WithContext(std::format("particle effect '{}'", Path)));
@@ -202,7 +202,7 @@ core::Result<void> Runtime::SaveParticleEffect(std::string_view Path, std::strin
     Edit.FileText = std::move(Text);
     Edit.FileRoot = Edit.Root;
     if (Self->Config.EnableHotReload) {
-        WatchForHotReload(Self->Watcher, Path, Self->Vfs.ResolveReadPath(Path));
+        WatchForHotReload(Self->Watcher, Path, Self->Vfs.LooseFilePath(Path));
     }
     return {};
 }

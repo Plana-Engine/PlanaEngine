@@ -421,7 +421,7 @@ if(PLANA_BUILD_COOKER)
     find_package(Stb REQUIRED)
 endif()
 
-# Locate vcpkg-installed runtime assets (Validation Layers + Slang standard modules & plugins)
+# Locate vcpkg-installed runtime assets (Validation Layers + the Slang SPIR-V optimizer)
 set(_plana_vcpkg_prefix "")
 if(DEFINED _VCPKG_INSTALLED_DIR AND DEFINED VCPKG_TARGET_TRIPLET)
     set(_plana_vcpkg_prefix "${_VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}")
@@ -475,36 +475,17 @@ if(NOT "${_plana_vcpkg_prefix}" STREQUAL "")
         unset(_plana_port)
     endif()
 
-    # Stage Slang standard modules and dynamic compiler plugins beside runtime executables
-    set(_plana_slang_runtime_dir "${_plana_vcpkg_prefix}/lib")
-    if(WIN32)
-        set(_plana_slang_runtime_dir "${_plana_vcpkg_prefix}/bin")
-    endif()
-
-    if(EXISTS "${_plana_slang_runtime_dir}" AND NOT PLANA_SHIPPING)
-        file(MAKE_DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
-        file(GLOB _plana_slang_dirs LIST_DIRECTORIES true
-             "${_plana_slang_runtime_dir}/slang-standard-module-*")
-        foreach(_slang_mod_dir IN LISTS _plana_slang_dirs)
-            if(IS_DIRECTORY "${_slang_mod_dir}")
-                file(COPY "${_slang_mod_dir}" DESTINATION "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
-            endif()
-        endforeach()
-
-        file(GLOB _plana_slang_files LIST_DIRECTORIES false
-             "${_plana_slang_runtime_dir}/*.slang"
-             "${_plana_slang_runtime_dir}/slang*.dll"
-             "${_plana_slang_runtime_dir}/gfx.dll")
-        if(_plana_slang_files)
-            file(COPY ${_plana_slang_files} DESTINATION "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
-        endif()
+    # vcpkg copies the DLLs plana.exe links beside it, but slang-compiler.dll loads slang-glslang.dll (the SPIR-V
+    # optimizer) by name at run time. The rest of Slang is 120 MB no engine shader uses: slang-llvm.dll (CPU targets),
+    # slang-standard-module-* and gfx.dll.
+    if(WIN32 AND NOT PLANA_SHIPPING)
+        file(COPY "${_plana_vcpkg_prefix}/bin/slang-glslang.dll" DESTINATION "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
     endif()
 endif()
 unset(_plana_vcpkg_prefix)
 
 # Stage the engine shader folder (Slang sources and shader data files; shipping builds, which compile no Slang: the
-# data files only, packed whole into the game's .pak) and, in shipping builds, declarative content next to binaries
-# for CWD-independent execution
+# data files only, packed whole into the game's .pak) next to binaries for CWD-independent execution
 file(MAKE_DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/shaders")
 file(GLOB _plana_engine_shaders "${CMAKE_SOURCE_DIR}/engine/render/shaders/*.dds")
 if(NOT PLANA_SHIPPING)
@@ -517,23 +498,19 @@ if(_plana_engine_shaders)
 endif()
 unset(_plana_engine_shaders)
 
-set(_plana_staged_content "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/content")
-if(EXISTS "${_plana_staged_content}")
-    file(GLOB_RECURSE _plana_staged_files RELATIVE "${_plana_staged_content}" "${_plana_staged_content}/*")
-    foreach(_plana_staged_rel IN LISTS _plana_staged_files)
-        if(NOT _plana_staged_rel MATCHES "^cooked/" AND NOT EXISTS "${CMAKE_SOURCE_DIR}/content/${_plana_staged_rel}")
-            file(REMOVE "${_plana_staged_content}/${_plana_staged_rel}")
-        endif()
-    endforeach()
-    unset(_plana_staged_files)
-    unset(_plana_staged_rel)
-endif()
+# Shipping builds also stage the engine content, which plana_cooker --package reads there; development runs read the
+# checkout's.
 if(PLANA_SHIPPING)
-    file(COPY "${CMAKE_SOURCE_DIR}/content" DESTINATION "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}" PATTERN "cooked" EXCLUDE)
-    include(cmake/CheckStagedContent.cmake)
-    plana_check_staged_content("${CMAKE_SOURCE_DIR}/content" "${_plana_staged_content}")
+    add_custom_target(plana_stage_engine_content ALL
+        COMMAND "${CMAKE_COMMAND}"
+            "-DPLANA_SOURCE=${CMAKE_SOURCE_DIR}/content"
+            "-DPLANA_DESTINATION=${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/content"
+            "-DPLANA_COOKED_EXTENSIONS=gltf,glb,vrm,bin,json.gz,png,hdr,ies"
+            -P "${CMAKE_SOURCE_DIR}/cmake/MirrorContent.cmake"
+        COMMENT "Staging the engine content"
+        VERBATIM
+    )
 endif()
-unset(_plana_staged_content)
 
 add_subdirectory(engine/core)
 add_subdirectory(engine/platform)

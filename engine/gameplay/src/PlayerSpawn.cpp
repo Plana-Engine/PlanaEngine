@@ -72,24 +72,16 @@ world::EntityRef SpawnAtPlayerStart(PlayerStartWorld World, const core::PrefabPa
 }
 
 core::Result<void> AddPlayerJoinSystems(world::SystemScheduler& Systems) {
-    if (core::Result<void> Added = Systems.AddSystem(
-            world::MakeSystem(
-                {.Name = "gameplay.end_player_joins", .Stage = world::SystemStage::Input},
-                &EndPlayerJoins
-            )
-        );
-        !Added) {
-        return Added;
-    }
-    return Systems.AddSystem(
+    return Systems.AddSystems({
+        world::MakeSystem({.Name = "gameplay.end_player_joins", .Stage = world::SystemStage::Input}, &EndPlayerJoins),
         world::MakeSystem(
             {.Name = "gameplay.player_start_debug_draw",
              .Stage = world::SystemStage::Extract,
              .After = {"gameplay.locomotion_debug_draw"},
              .Before = {"render_extract.extract"}},
             &EmitPlayerStartDebugDraw
-        )
-    );
+        ),
+    });
 }
 
 }  // namespace plana::gameplay

@@ -46,7 +46,7 @@ struct SpawnWorld {
         std::ofstream(Directory.Path / "prefabs" / "hero.prefab.json") << core::ToCompactJsonText(Hero);
         platform::VfsConfig Config{};
         Config.GameContentRoot = Directory.Path.string();
-        REQUIRE(Vfs.Initialize(Config));
+        Vfs.Initialize(Config);
         runtime::Runtime::RegisterEngineComponents(World);
         World.GetPrefabs().SetFileSystem(&Vfs);
         World.SetSceneName("arena");

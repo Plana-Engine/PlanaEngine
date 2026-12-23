@@ -237,7 +237,7 @@ struct GiPushConstants {
     u32 FirstProbe = 0;
     u32 ProbeCount = 0;
     u32 RaysPerProbe = 128;
-    f32 HistoryWeight = 0.95f;
+    f32 HistoryWeight = 0.98f;
     f32 FastHistoryWeight = 0.8f;
     Vec4 RayRotation = {0.0f, 0.0f, 0.0f, 1.0f};
 };

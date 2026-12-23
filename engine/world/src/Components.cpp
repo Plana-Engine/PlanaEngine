@@ -165,7 +165,7 @@ const core::TypeDescriptor& MaterialOverrideComponent::DescribeType() {
             .Describe("Linear RGBA albedo tint [r, g, b, a]")
             .Field("UvScale", &MaterialOverrideComponent::UvScale)
             .Describe("Texture UV tiling factor [u, v]; for engine://materials/grid, checker squares per meter")
-            .EnumField("ShadingModel", &MaterialOverrideComponent::ShadingModel)
+            .Field("ShadingModel", &MaterialOverrideComponent::ShadingModel)
             .Describe("Debug/preview shading override; keep FromMaterial for unified scene materials")
             .Field("ShaderParams", &MaterialOverrideComponent::ShaderParams)
             .Describe("Per-entity custom shader parameters [x, y, z, w] passed to surface shaders")
@@ -178,7 +178,7 @@ const core::TypeDescriptor& VisibilityComponent::DescribeType() {
         core::TypeBuilder<VisibilityComponent>(
             "Whether the entity is drawn: Inherited from its parent (without this component), Visible or Hidden"
         )
-            .EnumField("Value", &VisibilityComponent::Value)
+            .Field("Value", &VisibilityComponent::Value)
             .Describe(
                 "Inherited follows the ChildOf parent, Visible shows it anyway, Hidden hides it and inheriting "
                 "children"
@@ -254,7 +254,7 @@ const core::TypeDescriptor& ProjectionComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<ProjectionComponent>("Perspective or orthographic projection of a camera")
             .Requires<CameraComponent>()
-            .EnumField("Kind", &ProjectionComponent::Kind)
+            .Field("Kind", &ProjectionComponent::Kind)
             .Describe("Perspective (field of view) or Orthographic (fixed view height, no foreshortening)")
             .Field("FovYDeg", &ProjectionComponent::FovYDeg)
             .Describe("Vertical field of view in degrees (Perspective)")
@@ -578,7 +578,7 @@ const core::TypeDescriptor& LightFlickerComponent::DescribeType() {
             "values"
         )
             .Requires<TransformComponent>()
-            .Field("Amount", &LightFlickerComponent::Amount)
+            .Field("SwingRatio", &LightFlickerComponent::SwingRatio)
             .Describe("How far the brightness swings to either side, as a share of it")
             .Range(0.0, 1.0)
             .Step(0.05)
@@ -718,7 +718,7 @@ const core::TypeDescriptor& ParticleEffectComponent::DescribeType() {
             .Requires<TransformComponent>()
             .Field("EffectPath", &ParticleEffectComponent::EffectPath)
             .Describe("Content path of the .particle.json effect file")
-            .EnumField("Playback", &ParticleEffectComponent::Playback)
+            .Field("Playback", &ParticleEffectComponent::Playback)
             .Describe(
                 "Continuous: emits while visible. Once: plays the effect once (a burst, then each emitter's duration) "
                 "and despawns the entity. Repeat: plays it once, then again after its last particle has died"

@@ -57,6 +57,7 @@ class PhysicsWorld;
 
 namespace plana::gameplay {
 class IGameModule;
+struct PlayerInputs;
 struct SaveGameContents;
 struct UiActionRequest;
 }  // namespace plana::gameplay
@@ -114,6 +115,11 @@ struct ParticleEffectState {
 
 inline constexpr u64 DefaultRandomSeed = 0x504C414E415F4D30ULL;
 
+enum class GameQuitMode : u8 {
+    EndProgram,
+    StopPlay,
+};
+
 struct RuntimeConfig {
     std::string InstanceName = "plana-0";
     std::string UiLanguage;
@@ -152,6 +158,7 @@ struct RuntimeConfig {
     bool AllowPhysicalPaths = true;
     bool EnableHotReload = true;
     InputRecordingMode InputRecording = InputRecordingMode::InputAndKeyframes;
+    GameQuitMode GameQuit = GameQuitMode::EndProgram;
     std::optional<u32> HotReloadPollIntervalMs;
     std::optional<bool> EnableShaderHotReload{};
     std::optional<bool> EnableAssetRecook{};
@@ -198,6 +205,10 @@ struct PerformanceSnapshotOptions {
     bool ResetPeaks = false;
     u32 TopSystems = 5;
 };
+
+struct PlayRecording;
+struct RecordedStart;
+struct RepeatedChange;
 
 struct RewindTimeline {
     f64 LengthSec = 0.0;
@@ -359,14 +370,19 @@ public:
 
     [[nodiscard]] render::RenderScene BuildWorldRenderScene(const render_extract::RenderExtractOptions& Options = {});
 
-    [[nodiscard]] bool RenderAndCaptureOffscreen(render::ImageRgba8& OutImage, bool WaitForAssets = true);
+    [[nodiscard]] bool RenderAndCaptureOffscreen(
+        render::ImageRgba8& OutImage,
+        bool WaitForAssets = true,
+        render::CaptureSource Source = render::CaptureSource::Window
+    );
     // The same moment always gives the same image, whatever was drawn before. RenderAndCaptureOffscreen is the next
     // frame of the live view instead.
     [[nodiscard]] bool RenderAndCaptureSettled(render::ImageRgba8& OutImage);
     [[nodiscard]] bool RenderAndCaptureFromView(render::ImageRgba8& OutImage, const world::TransformComponent& View);
 
     // Until StopFrameRecording, every frame moves the game on by exactly FrameSec however long it takes to draw, looks
-    // from View when one is given, and hands what the viewport shows to OnImage.
+    // from View when one is given, and hands what the viewport shows to OnImage. In a window no frame takes less than
+    // FrameSec, so a person can play the game while it is recorded.
     void StartFrameRecording(
         f64 FrameSec,
         const std::optional<world::TransformComponent>& View,
@@ -432,7 +448,7 @@ public:
     [[nodiscard]] std::vector<SystemTimingInfo> GetSystemsByTotalTime(u32 Count) const;
     [[nodiscard]] core::Json CapturePerformanceSnapshot(const PerformanceSnapshotOptions& Options = {});
     [[nodiscard]] core::Json BuildCaptureMetadata();
-    [[nodiscard]] core::Result<core::Json> BuildInputRecording();
+    [[nodiscard]] core::Result<core::Json> BuildInputRecording() const;
     [[nodiscard]] core::Result<core::Json> StartReplay(const core::Json& Recording, f64 WatchLastSec);
     void StopReplay() noexcept;
     [[nodiscard]] bool IsReplayActive() const noexcept;
@@ -507,10 +523,15 @@ private:
     void LatchViewerFrameInput(platform::InputFrame& Input, const FrameClock& Clock);
     void LatchFrameInput(platform::InputFrame& Input, const FrameClock& Clock);
     void RunCaptureHooksAndUi();
+    enum class CaptureUi : u8 {
+        Shown,
+        Hidden,
+    };
     [[nodiscard]] bool CaptureSettled(
         render::ImageRgba8& OutImage,
         render::RenderScene Still,
-        render::RenderScene Shown
+        render::RenderScene Shown,
+        CaptureUi Ui
     );
     [[nodiscard]] std::optional<FixedTicksResult> RunFixedTicks(
         FrameContext& Context,
@@ -525,7 +546,7 @@ private:
         u32 TickOffset,
         StageTimes& Stages
     );
-    [[nodiscard]] platform::ResolvedInputActions ResolveTickInput(
+    [[nodiscard]] gameplay::PlayerInputs ResolveTickInput(
         platform::InputFrame& Input,
         const FrameClock& Clock,
         const TickPace& Pace,
@@ -537,7 +558,11 @@ private:
         const FrameClock& Clock,
         const TickPace& Pace,
         const TickTime& Time,
-        platform::ResolvedInputActions&& TickInput
+        gameplay::PlayerInputs&& TickInputs
+    );
+    [[nodiscard]] gameplay::PlayerInputs EvaluatePlayerInputs(
+        const platform::InputFrame& Input,
+        core::Vec2 RigLookDelta
     );
     [[nodiscard]] bool RunFixedTickStages(StageTimes& Stages);
     [[nodiscard]] bool RunSystemStage(world::SystemStage Stage, world::SystemContext& Context);
@@ -551,6 +576,8 @@ private:
     [[nodiscard]] core::Result<void> LoadSaveSlot(core::StringId Slot);
     void ApplyPendingSceneLoad();
     void ApplyPendingUiScreens();
+    void ApplyPendingGameQuit();
+    void SetLocalPlayers(u32 Count);
     [[nodiscard]] core::Result<void> RestoreUiScreens(const std::vector<std::string>& Paths);
     void ResetRuntimeSession();
     [[nodiscard]] core::Result<core::Json> ReadAndWatchUiScreenFile(std::string_view Path);
@@ -598,21 +625,22 @@ private:
         const gameplay::SaveGameContents* Save
     );
     void BeginInputRecording();
-    [[nodiscard]] core::Result<core::Json> StartReplayOf(
-        const core::Json& Recording,
-        f64 WatchLastSec,
-        std::optional<f64> RewindToSec
-    );
+    [[nodiscard]] RecordedStart CaptureRecordedStart() const;
+    [[nodiscard]] core::Result<PlayRecording> FinishRecording() const;
+    // Gives warnings about what could not be put back.
+    [[nodiscard]] core::Result<core::Json> RestoreRecordedStart(const PlayRecording& Recording);
     [[nodiscard]] bool HasRewindTimeline() const noexcept;
-    void RecordTickInput(const platform::ResolvedInputActions& Actions, f64 SimDeltaSec);
-    void RecordRepeatedChange(core::Json Change);
+    void RecordTickInput(const gameplay::PlayerInputs& Inputs, f64 SimDeltaSec);
+    void RecordRepeatedChange(RepeatedChange Change);
     [[nodiscard]] u32 GetReplayTicksThisFrame(u32 SteppedTicks) const noexcept;
     [[nodiscard]] bool IsReplayCatchingUp() const noexcept;
-    void ReadReplayTick(platform::ResolvedInputActions& InOutActions, f64& OutSimDeltaSec);
+    void RepeatChange(const RepeatedChange& Change);
+    void ReadReplayTick(gameplay::PlayerInputs& InOutInputs, f64& OutSimDeltaSec);
     void FinishReplayIfDone();
     void CaptureKeyframeIfDue();
     [[nodiscard]] core::Result<void> RestoreKeyframe(usize Index);
-    [[nodiscard]] core::Result<core::Json> RewindFromKeyframe(f64 TargetSec);
+    // The index of the keyframe the world went back to, when one fits.
+    [[nodiscard]] std::optional<usize> RestoreKeyframeBefore(u64 EndTick);
 
     struct Impl;
     std::unique_ptr<Impl> Self;

@@ -34,7 +34,7 @@ TEST_CASE("A Hidden parent hides the children that inherit; Visible shows a chil
     REQUIRE(World.Has<world::GlobalVisibilityComponent>(Root));
     World.SyncTransforms();
     for (const world::EntityId Entity : {Root, Child, Grandchild, Shown}) {
-        CHECK(World.IsVisible(Entity));
+        CHECK(world::IsShown(World, Entity));
     }
 
     World.AddOrReplace<world::VisibilityComponent>(
@@ -42,10 +42,10 @@ TEST_CASE("A Hidden parent hides the children that inherit; Visible shows a chil
         world::VisibilityComponent{.Value = world::Visibility::Hidden}
     );
     World.SyncTransforms();
-    CHECK_FALSE(World.IsVisible(Root));
-    CHECK_FALSE(World.IsVisible(Child));
-    CHECK_FALSE(World.IsVisible(Grandchild));
-    CHECK(World.IsVisible(Shown));
+    CHECK_FALSE(world::IsShown(World, Root));
+    CHECK_FALSE(world::IsShown(World, Child));
+    CHECK_FALSE(world::IsShown(World, Grandchild));
+    CHECK(world::IsShown(World, Shown));
 
     World.AddOrReplace<world::VisibilityComponent>(
         Child,
@@ -53,8 +53,8 @@ TEST_CASE("A Hidden parent hides the children that inherit; Visible shows a chil
     );
     World.Remove<world::VisibilityComponent>(Root);
     World.SyncTransforms();
-    CHECK(World.IsVisible(Child));
-    CHECK(World.IsVisible(Grandchild));
+    CHECK(world::IsShown(World, Child));
+    CHECK(world::IsShown(World, Grandchild));
 
     const world::EntityId Late = World.Spawn("Late");
     World.AddOrReplace<world::VisibilityComponent>(
@@ -62,10 +62,10 @@ TEST_CASE("A Hidden parent hides the children that inherit; Visible shows a chil
         world::VisibilityComponent{.Value = world::Visibility::Hidden}
     );
     World.AddOrReplace<world::TransformComponent>(Late);
-    CHECK_FALSE(World.IsVisible(Late));
+    CHECK_FALSE(world::IsShown(World, Late));
     World.Remove<world::TransformComponent>(Late);
     CHECK_FALSE(World.Has<world::GlobalVisibilityComponent>(Late));
-    CHECK(World.IsVisible(Late));
+    CHECK(world::IsShown(World, Late));
 }
 
 TEST_CASE("GlobalVisibility is runtime only and refuses name-based writes", "[world][visibility]") {
@@ -87,5 +87,5 @@ TEST_CASE("GlobalVisibility is runtime only and refuses name-based writes", "[wo
     CHECK_FALSE(
         World.ApplyEntityComponentsJson(Entity, {{"GlobalVisibility", {{"visible", true}}}}, core::FieldFilter::All)
     );
-    CHECK_FALSE(World.IsVisible(Entity));
+    CHECK_FALSE(world::IsShown(World, Entity));
 }

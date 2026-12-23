@@ -3,34 +3,18 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <cstdio>
-#include <cstring>
-#include <format>
 #include <limits>
-#include <map>
-#include <mutex>
-#include <string>
-#include <string_view>
+#include <optional>
 #include <tuple>
 
 #include "PhysicsWorldInternal.h"
-#include "PhysicsWriteKey.h"
-#include "plana/asset/BuiltinPrimitives.h"
-#include "plana/core/Assert.h"
-#include "plana/core/EnumNames.h"
-#include "plana/core/Json.h"
-#include "plana/core/Log.h"
-#include "plana/core/Profiler.h"
-#include "plana/physics/PhysicsRequests.h"
 #include "plana/physics/PhysicsWorld.h"
-#include "plana/world/Components.h"
-#include "plana/world/DebugDrawBuffer.h"
 
 namespace plana::physics {
 
 bool IsNavigationGeometry(const TrackedBodyRecord& Record) noexcept {
     return Record.Owner == BodyOwnerKind::StandaloneCollider && !Record.IsSensor &&
-        Record.MotionKind == BodyMotionKind::Static;
+        Record.MotionKind() == BodyMotionKind::Static;
 }
 
 NavigationGeometry PhysicsWorld::CollectNavigationGeometry() const {
@@ -114,123 +98,135 @@ u32 PhysicsWorld::LayerMask(std::span<const core::StringId> Layers) const {
     return Mask;
 }
 
-RaycastHit PhysicsWorld::RaycastClosest(const RaycastQuery& Query) const {
+namespace {
+
+constexpr f64 MaxRayLengthM = 1.0e6;
+
+[[nodiscard]] std::optional<JPH::RRayCast> BuildRay(const RaycastQuery& Query) {
+    const f32 DirectionLength = glm::length(Query.Direction);
+    if (!std::isfinite(Query.MaxDistance) || Query.MaxDistance <= 0.0 || !IsFiniteWorldPosition(Query.Origin) ||
+        !std::isfinite(DirectionLength) || DirectionLength <= 1e-6f) {
+        return std::nullopt;
+    }
+    const auto LengthM = static_cast<f32>(std::min(Query.MaxDistance, MaxRayLengthM));
+    return JPH::RRayCast(ToJoltRVec3(Query.Origin), ToJoltVec3(Query.Direction / DirectionLength * LengthM));
+}
+
+[[nodiscard]] RaycastHit BuildRaycastHit(
+    const JoltSimulationState& Sim,
+    const CompiledPhysicsLayers& Layers,
+    const RaycastQuery& Query,
+    const JPH::RRayCast& Ray,
+    const JPH::RayCastResult& Result
+) {
+    const JPH::RVec3 Position = Ray.GetPointOnRay(Result.mFraction);
     RaycastHit Out{};
-    if (!IsInitialized() || !std::isfinite(Query.MaxDistance) || Query.MaxDistance <= 0.0 ||
-        !IsFiniteWorldPosition(Query.Origin) || !IsFiniteVec3(Query.Direction)) {
-        return Out;
-    }
-
-    const f32 DirectionLengthSquared = glm::dot(Query.Direction, Query.Direction);
-    if (!std::isfinite(DirectionLengthSquared) || DirectionLengthSquared <= 1e-12f) {
-        return Out;
-    }
-    const f64 SafeMaxDistance = std::min(Query.MaxDistance, 1.0e6);
-    const core::Vec3 UnitDirection = Query.Direction / std::sqrt(DirectionLengthSquared);
-    const core::Vec3 ScaledDirection = UnitDirection * static_cast<f32>(SafeMaxDistance);
-
-    const JPH::RRayCast Ray(ToJoltRVec3(Query.Origin), ToJoltVec3(ScaledDirection));
-    JPH::RayCastResult HitResult{};
-
-    const JoltSimulationState& Sim = *Impl->Sim;
-    const MaskedObjectLayerFilter LayerFilter(Query.Filter.LayerMask);
-    const QueryBodyExclusionFilter BodyFilter(Query.Filter);
-
-    if (!Sim.JoltSystem.GetNarrowPhaseQuery()
-             .CastRay(Ray, HitResult, JPH::BroadPhaseLayerFilter{}, LayerFilter, BodyFilter)) {
-        return Out;
-    }
-
     Out.Hit = true;
-    Out.Fraction = static_cast<f64>(HitResult.mFraction);
-    Out.Distance = Out.Fraction * SafeMaxDistance;
-    Out.Position = FromJoltRVec3(Ray.GetPointOnRay(HitResult.mFraction));
+    Out.Fraction = static_cast<f64>(Result.mFraction);
+    Out.Distance = Out.Fraction * std::min(Query.MaxDistance, MaxRayLengthM);
+    Out.Position = FromJoltRVec3(Position);
 
-    const JPH::BodyLockRead Lock(Sim.JoltSystem.GetBodyLockInterface(), HitResult.mBodyID);
+    const JPH::BodyLockRead Lock(Sim.JoltSystem.GetBodyLockInterface(), Result.mBodyID);
     if (Lock.Succeeded()) {
         const JPH::Body& HitBody = Lock.GetBody();
         Out.Entity = world::EntityId::Unpack64(HitBody.GetUserData());
-        Out.Normal = FromJoltVec3(
-            HitBody.GetWorldSpaceSurfaceNormal(HitResult.mSubShapeID2, Ray.GetPointOnRay(HitResult.mFraction))
-        );
-        Out.Surface = Sim.ResolveSubShapeSurface(HitBody, HitResult.mSubShapeID2);
-        Out.Layer = Impl->CompiledLayers.NameFromObjectLayer(HitBody.GetObjectLayer());
+        Out.Normal = FromJoltVec3(HitBody.GetWorldSpaceSurfaceNormal(Result.mSubShapeID2, Position));
+        Out.Surface = Sim.ResolveSubShapeSurface(HitBody, Result.mSubShapeID2);
+        Out.Layer = Layers.NameFromObjectLayer(HitBody.GetObjectLayer());
         Out.IsSensor = HitBody.IsSensor();
     }
     return Out;
 }
 
-std::vector<RaycastHit> PhysicsWorld::RaycastAll(const RaycastQuery& Query) const {
-    std::vector<RaycastHit> Hits;
-    if (!IsInitialized() || !std::isfinite(Query.MaxDistance) || Query.MaxDistance <= 0.0 ||
-        !IsFiniteWorldPosition(Query.Origin) || !IsFiniteVec3(Query.Direction)) {
-        return Hits;
+}  // namespace
+
+RaycastHit PhysicsWorld::RaycastClosest(const RaycastQuery& Query) const {
+    const std::optional<JPH::RRayCast> Ray = IsInitialized() ? BuildRay(Query) : std::nullopt;
+    if (!Ray) {
+        return RaycastHit{};
     }
-
-    const f32 DirectionLengthSquared = glm::dot(Query.Direction, Query.Direction);
-    if (!std::isfinite(DirectionLengthSquared) || DirectionLengthSquared <= 1e-12f) {
-        return Hits;
-    }
-    const f64 SafeMaxDistance = std::min(Query.MaxDistance, 1.0e6);
-    const core::Vec3 UnitDirection = Query.Direction / std::sqrt(DirectionLengthSquared);
-    const core::Vec3 ScaledDirection = UnitDirection * static_cast<f32>(SafeMaxDistance);
-
-    const JPH::RRayCast Ray(ToJoltRVec3(Query.Origin), ToJoltVec3(ScaledDirection));
-    JPH::RayCastSettings RaySettings{};
-    RaySettings.mBackFaceModeTriangles = JPH::EBackFaceMode::CollideWithBackFaces;
-    JPH::AllHitCollisionCollector<JPH::CastRayCollector> Collector;
-
     const JoltSimulationState& Sim = *Impl->Sim;
     const MaskedObjectLayerFilter LayerFilter(Query.Filter.LayerMask);
     const QueryBodyExclusionFilter BodyFilter(Query.Filter);
+    JPH::RayCastResult Result{};
+    if (!Sim.JoltSystem.GetNarrowPhaseQuery()
+             .CastRay(*Ray, Result, JPH::BroadPhaseLayerFilter{}, LayerFilter, BodyFilter)) {
+        return RaycastHit{};
+    }
+    return BuildRaycastHit(Sim, Impl->CompiledLayers, Query, *Ray, Result);
+}
 
+std::vector<RaycastHit> PhysicsWorld::RaycastAll(const RaycastQuery& Query) const {
+    const std::optional<JPH::RRayCast> Ray = IsInitialized() ? BuildRay(Query) : std::nullopt;
+    if (!Ray) {
+        return {};
+    }
+    const JoltSimulationState& Sim = *Impl->Sim;
+    const MaskedObjectLayerFilter LayerFilter(Query.Filter.LayerMask);
+    const QueryBodyExclusionFilter BodyFilter(Query.Filter);
+    JPH::RayCastSettings RaySettings{};
+    RaySettings.mBackFaceModeTriangles = JPH::EBackFaceMode::CollideWithBackFaces;
+    JPH::AllHitCollisionCollector<JPH::CastRayCollector> Collector;
     Sim.JoltSystem.GetNarrowPhaseQuery()
-        .CastRay(Ray, RaySettings, Collector, JPH::BroadPhaseLayerFilter{}, LayerFilter, BodyFilter);
+        .CastRay(*Ray, RaySettings, Collector, JPH::BroadPhaseLayerFilter{}, LayerFilter, BodyFilter);
 
+    std::vector<RaycastHit> Hits;
     Hits.reserve(Collector.mHits.size());
-    for (const JPH::RayCastResult& Entry : Collector.mHits) {
-        RaycastHit Item{};
-        Item.Hit = true;
-        Item.Fraction = static_cast<f64>(Entry.mFraction);
-        Item.Distance = Item.Fraction * SafeMaxDistance;
-        Item.Position = FromJoltRVec3(Ray.GetPointOnRay(Entry.mFraction));
-
-        const JPH::BodyLockRead Lock(Sim.JoltSystem.GetBodyLockInterface(), Entry.mBodyID);
-        if (Lock.Succeeded()) {
-            const JPH::Body& HitBody = Lock.GetBody();
-            Item.Entity = world::EntityId::Unpack64(HitBody.GetUserData());
-            Item.Normal = FromJoltVec3(
-                HitBody.GetWorldSpaceSurfaceNormal(Entry.mSubShapeID2, Ray.GetPointOnRay(Entry.mFraction))
-            );
-            Item.Surface = Sim.ResolveSubShapeSurface(HitBody, Entry.mSubShapeID2);
-            Item.Layer = Impl->CompiledLayers.NameFromObjectLayer(HitBody.GetObjectLayer());
-            Item.IsSensor = HitBody.IsSensor();
-        }
-        Hits.push_back(Item);
+    for (const JPH::RayCastResult& Result : Collector.mHits) {
+        Hits.push_back(BuildRaycastHit(Sim, Impl->CompiledLayers, Query, *Ray, Result));
     }
     std::ranges::sort(Hits, [](const RaycastHit& Lhs, const RaycastHit& Rhs) {
-        if (Lhs.Fraction != Rhs.Fraction) {
-            return Lhs.Fraction < Rhs.Fraction;
-        }
-        return Lhs.Entity < Rhs.Entity;
+        return std::tie(Lhs.Fraction, Lhs.Entity) < std::tie(Rhs.Fraction, Rhs.Entity);
     });
     return Hits;
 }
 
 namespace {
 
+struct ShapeSweep {
+    const JPH::Shape& Shape;
+    JPH::Quat Rotation = JPH::Quat::sIdentity();
+    core::WorldPosition64 Start;
+    core::DVec3 Delta;
+};
+
+[[nodiscard]] core::DVec3 SweepDelta(const core::WorldPosition64& Start, const core::WorldPosition64& End) {
+    return glm::clamp(End.OffsetFrom(Start), core::DVec3{-1.0e5}, core::DVec3{1.0e5});
+}
+
+void CastShape(
+    const JoltSimulationState& Sim,
+    const ShapeSweep& Sweep,
+    const PhysicsQueryFilter& Filter,
+    JPH::CastShapeCollector& Collector
+) {
+    const JPH::RVec3 Start = ToJoltRVec3(Sweep.Start);
+    const JPH::RShapeCast Cast(
+        &Sweep.Shape,
+        JPH::Vec3::sReplicate(1.0f),
+        JPH::RMat44::sRotationTranslation(Sweep.Rotation, Start),
+        ToJoltVec3(core::Vec3{Sweep.Delta})
+    );
+    JPH::ShapeCastSettings CastSettings{};
+    CastSettings.mBackFaceModeConvex = JPH::EBackFaceMode::CollideWithBackFaces;
+    CastSettings.mBackFaceModeTriangles = JPH::EBackFaceMode::CollideWithBackFaces;
+    const MaskedObjectLayerFilter LayerFilter(Filter.LayerMask);
+    const QueryBodyExclusionFilter BodyFilter(Filter);
+    Sim.JoltSystem.GetNarrowPhaseQuery()
+        .CastShape(Cast, CastSettings, Start, Collector, JPH::BroadPhaseLayerFilter{}, LayerFilter, BodyFilter);
+}
+
 [[nodiscard]] SweepHit BuildSweepHit(
     const JoltSimulationState& Sim,
     const CompiledPhysicsLayers& Layers,
-    const core::WorldPosition64& Start,
-    const core::DVec3& Delta,
+    const ShapeSweep& Sweep,
     const JPH::ShapeCastResult& Result
 ) {
     SweepHit Out{};
     Out.Hit = true;
     Out.Fraction = static_cast<f64>(Result.mFraction);
-    Out.CentroidAtHit = Start.Translated(Delta * Out.Fraction);
-    Out.ContactPoint = FromJoltRVec3(ToJoltRVec3(Start) + JPH::RVec3(Result.mContactPointOn2));
+    Out.CentroidAtHit = Sweep.Start.Translated(Sweep.Delta * Out.Fraction);
+    Out.ContactPoint = FromJoltRVec3(ToJoltRVec3(Sweep.Start) + JPH::RVec3(Result.mContactPointOn2));
     Out.Normal = FromJoltVec3(-Result.mPenetrationAxis.NormalizedOr(JPH::Vec3::sAxisY()));
 
     const JPH::BodyLockRead Lock(Sim.JoltSystem.GetBodyLockInterface(), Result.mBodyID2);
@@ -246,102 +242,46 @@ namespace {
 
 [[nodiscard]] SweepHit SweepShapeClosest(
     const PhysicsWorld::ImplState& State,
-    const JPH::Shape& ProbeShape,
-    const JPH::RMat44& StartTransform,
-    const core::WorldPosition64& Start,
-    const core::WorldPosition64& End,
+    const ShapeSweep& Sweep,
     const PhysicsQueryFilter& Filter
 ) {
-    const core::DVec3 Delta = glm::clamp(End.OffsetFrom(Start), core::DVec3{-1.0e5}, core::DVec3{1.0e5});
-    const JPH::Vec3 SweepVector(static_cast<f32>(Delta.x), static_cast<f32>(Delta.y), static_cast<f32>(Delta.z));
-    const JPH::RShapeCast Cast(&ProbeShape, JPH::Vec3::sReplicate(1.0f), StartTransform, SweepVector);
-    JPH::ShapeCastSettings CastSettings{};
-    CastSettings.mBackFaceModeConvex = JPH::EBackFaceMode::CollideWithBackFaces;
-    CastSettings.mBackFaceModeTriangles = JPH::EBackFaceMode::CollideWithBackFaces;
     JPH::ClosestHitCollisionCollector<JPH::CastShapeCollector> Collector;
+    CastShape(*State.Sim, Sweep, Filter, Collector);
+    return Collector.HadHit() ? BuildSweepHit(*State.Sim, State.CompiledLayers, Sweep, Collector.mHit) : SweepHit{};
+}
 
-    const JoltSimulationState& Sim = *State.Sim;
-    const MaskedObjectLayerFilter LayerFilter(Filter.LayerMask);
-    const QueryBodyExclusionFilter BodyFilter(Filter);
-    Sim.JoltSystem.GetNarrowPhaseQuery().CastShape(
-        Cast,
-        CastSettings,
-        ToJoltRVec3(Start),
-        Collector,
-        JPH::BroadPhaseLayerFilter{},
-        LayerFilter,
-        BodyFilter
-    );
-    if (!Collector.HadHit()) {
-        return SweepHit{};
-    }
-    return BuildSweepHit(Sim, State.CompiledLayers, Start, Delta, Collector.mHit);
+[[nodiscard]] auto SortKey(const core::WorldPosition64& Position) {
+    return std::tie(Position.X, Position.Y, Position.Z);
 }
 
 [[nodiscard]] std::vector<SweepHit> SweepShapeAll(
     const PhysicsWorld::ImplState& State,
-    const JPH::Shape& ProbeShape,
-    const JPH::RMat44& StartTransform,
-    const core::WorldPosition64& Start,
-    const core::WorldPosition64& End,
+    const ShapeSweep& Sweep,
     const PhysicsQueryFilter& Filter
 ) {
-    const core::DVec3 Delta = glm::clamp(End.OffsetFrom(Start), core::DVec3{-1.0e5}, core::DVec3{1.0e5});
-    const JPH::Vec3 SweepVector(static_cast<f32>(Delta.x), static_cast<f32>(Delta.y), static_cast<f32>(Delta.z));
-    const JPH::RShapeCast Cast(&ProbeShape, JPH::Vec3::sReplicate(1.0f), StartTransform, SweepVector);
-    JPH::ShapeCastSettings CastSettings{};
-    CastSettings.mBackFaceModeConvex = JPH::EBackFaceMode::CollideWithBackFaces;
-    CastSettings.mBackFaceModeTriangles = JPH::EBackFaceMode::CollideWithBackFaces;
     JPH::AllHitCollisionCollector<JPH::CastShapeCollector> Collector;
+    CastShape(*State.Sim, Sweep, Filter, Collector);
 
-    const JoltSimulationState& Sim = *State.Sim;
-    const MaskedObjectLayerFilter LayerFilter(Filter.LayerMask);
-    const QueryBodyExclusionFilter BodyFilter(Filter);
-    Sim.JoltSystem.GetNarrowPhaseQuery().CastShape(
-        Cast,
-        CastSettings,
-        ToJoltRVec3(Start),
-        Collector,
-        JPH::BroadPhaseLayerFilter{},
-        LayerFilter,
-        BodyFilter
-    );
-
-    std::vector<SweepHit> RawHits;
-    RawHits.reserve(Collector.mHits.size());
-    for (const JPH::ShapeCastResult& Entry : Collector.mHits) {
-        SweepHit Item = BuildSweepHit(Sim, State.CompiledLayers, Start, Delta, Entry);
-        if (Item.Entity.IsValid()) {
-            RawHits.push_back(Item);
+    std::vector<SweepHit> Contacts;
+    Contacts.reserve(Collector.mHits.size());
+    for (const JPH::ShapeCastResult& Result : Collector.mHits) {
+        const SweepHit Contact = BuildSweepHit(*State.Sim, State.CompiledLayers, Sweep, Result);
+        if (Contact.Entity.IsValid()) {
+            Contacts.push_back(Contact);
         }
     }
-    std::ranges::sort(RawHits, [](const SweepHit& Lhs, const SweepHit& Rhs) {
-        if (Lhs.Fraction != Rhs.Fraction) {
-            return Lhs.Fraction < Rhs.Fraction;
-        }
-        if (Lhs.Entity != Rhs.Entity) {
-            return Lhs.Entity < Rhs.Entity;
-        }
-        if (Lhs.ContactPoint.X != Rhs.ContactPoint.X) {
-            return Lhs.ContactPoint.X < Rhs.ContactPoint.X;
-        }
-        if (Lhs.ContactPoint.Y != Rhs.ContactPoint.Y) {
-            return Lhs.ContactPoint.Y < Rhs.ContactPoint.Y;
-        }
-        return Lhs.ContactPoint.Z < Rhs.ContactPoint.Z;
+    std::ranges::sort(Contacts, [](const SweepHit& Lhs, const SweepHit& Rhs) {
+        return std::tuple(Lhs.Fraction, Lhs.Entity, SortKey(Lhs.ContactPoint)) <
+            std::tuple(Rhs.Fraction, Rhs.Entity, SortKey(Rhs.ContactPoint));
     });
 
-    std::vector<SweepHit> Deduped;
-    Deduped.reserve(RawHits.size());
-    for (const SweepHit& Item : RawHits) {
-        const bool AlreadySeen = std::ranges::any_of(Deduped, [&](const SweepHit& Existing) {
-            return Existing.Entity == Item.Entity;
-        });
-        if (!AlreadySeen) {
-            Deduped.push_back(Item);
+    std::vector<SweepHit> FirstPerEntity;
+    for (const SweepHit& Contact : Contacts) {
+        if (!std::ranges::contains(FirstPerEntity, Contact.Entity, &SweepHit::Entity)) {
+            FirstPerEntity.push_back(Contact);
         }
     }
-    return Deduped;
+    return FirstPerEntity;
 }
 
 [[nodiscard]] std::vector<OverlapHit> OverlapShapeAll(
@@ -371,8 +311,8 @@ namespace {
         BodyFilter
     );
 
-    std::vector<OverlapHit> RawHits;
-    RawHits.reserve(Collector.mHits.size());
+    std::vector<OverlapHit> Hits;
+    Hits.reserve(Collector.mHits.size());
     for (const JPH::CollideShapeResult& Result : Collector.mHits) {
         const JPH::BodyLockRead Lock(Sim.JoltSystem.GetBodyLockInterface(), Result.mBodyID2);
         if (!Lock.Succeeded()) {
@@ -383,7 +323,7 @@ namespace {
         if (!Entity.IsValid()) {
             continue;
         }
-        RawHits.push_back(
+        Hits.push_back(
             OverlapHit{
                 .Entity = Entity,
                 .ContactPoint = FromJoltRVec3(BaseOffset + JPH::RVec3(Result.mContactPointOn2)),
@@ -396,99 +336,105 @@ namespace {
         );
     }
 
-    std::ranges::sort(RawHits, [](const OverlapHit& Lhs, const OverlapHit& Rhs) {
-        if (Lhs.Entity != Rhs.Entity) {
-            return Lhs.Entity < Rhs.Entity;
-        }
-        if (Lhs.PenetrationDepthM != Rhs.PenetrationDepthM) {
-            return Lhs.PenetrationDepthM > Rhs.PenetrationDepthM;
-        }
-        if (Lhs.ContactPoint.X != Rhs.ContactPoint.X) {
-            return Lhs.ContactPoint.X < Rhs.ContactPoint.X;
-        }
-        if (Lhs.ContactPoint.Y != Rhs.ContactPoint.Y) {
-            return Lhs.ContactPoint.Y < Rhs.ContactPoint.Y;
-        }
-        return Lhs.ContactPoint.Z < Rhs.ContactPoint.Z;
+    std::ranges::sort(Hits, [](const OverlapHit& Lhs, const OverlapHit& Rhs) {
+        return std::tuple(Lhs.Entity, -Lhs.PenetrationDepthM, SortKey(Lhs.ContactPoint)) <
+            std::tuple(Rhs.Entity, -Rhs.PenetrationDepthM, SortKey(Rhs.ContactPoint));
     });
+    const auto Duplicates = std::ranges::unique(Hits, {}, &OverlapHit::Entity);
+    Hits.erase(Duplicates.begin(), Duplicates.end());
+    return Hits;
+}
 
-    std::vector<OverlapHit> Deduped;
-    Deduped.reserve(RawHits.size());
-    for (const OverlapHit& Item : RawHits) {
-        if (Deduped.empty() || Deduped.back().Entity != Item.Entity) {
-            Deduped.push_back(Item);
-        }
-    }
-    return Deduped;
+[[nodiscard]] JPH::SphereShape MakeSphereProbe(f32 Radius) {
+    return JPH::SphereShape(std::clamp(Radius, 0.01f, 1000.0f));
+}
+
+[[nodiscard]] JPH::CapsuleShape MakeCapsuleProbe(f32 HalfHeight, f32 Radius) {
+    return {std::clamp(HalfHeight, 0.005f, 1000.0f), std::clamp(Radius, 0.01f, 1000.0f)};
+}
+
+[[nodiscard]] bool IsUsable(const SphereSweepQuery& Query) {
+    return IsFiniteWorldPosition(Query.Start) && IsFiniteWorldPosition(Query.End) && std::isfinite(Query.Radius);
+}
+
+[[nodiscard]] bool IsUsable(const CapsuleSweepQuery& Query) {
+    return IsFiniteWorldPosition(Query.Start) && IsFiniteWorldPosition(Query.End) && std::isfinite(Query.Radius) &&
+        std::isfinite(Query.HalfHeight);
 }
 
 }  // namespace
 
 SweepHit PhysicsWorld::SweepSphereClosest(const SphereSweepQuery& Query) const {
-    if (!IsInitialized() || !IsFiniteWorldPosition(Query.Start) || !IsFiniteWorldPosition(Query.End) ||
-        !std::isfinite(Query.Radius)) {
-        return SweepHit{};
+    if (!IsInitialized() || !IsUsable(Query)) {
+        return {};
     }
-    const JPH::SphereShape ProbeShape(std::clamp(Query.Radius, 0.01f, 1000.0f));
+    const auto Probe = MakeSphereProbe(Query.Radius);
     return SweepShapeClosest(
         *Impl,
-        ProbeShape,
-        JPH::RMat44::sTranslation(ToJoltRVec3(Query.Start)),
-        Query.Start,
-        Query.End,
+        ShapeSweep{
+            .Shape = Probe,
+            .Start = Query.Start,
+            .Delta = SweepDelta(Query.Start, Query.End),
+        },
         Query.Filter
     );
 }
 
 std::vector<SweepHit> PhysicsWorld::SweepSphereAll(const SphereSweepQuery& Query) const {
-    if (!IsInitialized() || !IsFiniteWorldPosition(Query.Start) || !IsFiniteWorldPosition(Query.End) ||
-        !std::isfinite(Query.Radius)) {
+    if (!IsInitialized() || !IsUsable(Query)) {
         return {};
     }
-    const JPH::SphereShape ProbeShape(std::clamp(Query.Radius, 0.01f, 1000.0f));
+    const auto Probe = MakeSphereProbe(Query.Radius);
     return SweepShapeAll(
         *Impl,
-        ProbeShape,
-        JPH::RMat44::sTranslation(ToJoltRVec3(Query.Start)),
-        Query.Start,
-        Query.End,
+        ShapeSweep{
+            .Shape = Probe,
+            .Start = Query.Start,
+            .Delta = SweepDelta(Query.Start, Query.End),
+        },
         Query.Filter
     );
 }
 
 SweepHit PhysicsWorld::SweepCapsuleClosest(const CapsuleSweepQuery& Query) const {
-    if (!IsInitialized() || !IsFiniteWorldPosition(Query.Start) || !IsFiniteWorldPosition(Query.End) ||
-        !std::isfinite(Query.Radius) || !std::isfinite(Query.HalfHeight)) {
-        return SweepHit{};
+    if (!IsInitialized() || !IsUsable(Query)) {
+        return {};
     }
-    const JPH::CapsuleShape ProbeShape(
-        std::clamp(Query.HalfHeight, 0.005f, 1000.0f),
-        std::clamp(Query.Radius, 0.01f, 1000.0f)
+    const auto Probe = MakeCapsuleProbe(Query.HalfHeight, Query.Radius);
+    return SweepShapeClosest(
+        *Impl,
+        ShapeSweep{
+            .Shape = Probe,
+            .Rotation = ToJoltQuat(Query.Rotation),
+            .Start = Query.Start,
+            .Delta = SweepDelta(Query.Start, Query.End),
+        },
+        Query.Filter
     );
-    const JPH::RMat44 StartTransform =
-        JPH::RMat44::sRotationTranslation(ToJoltQuat(Query.Rotation), ToJoltRVec3(Query.Start));
-    return SweepShapeClosest(*Impl, ProbeShape, StartTransform, Query.Start, Query.End, Query.Filter);
 }
 
 std::vector<SweepHit> PhysicsWorld::SweepCapsuleAll(const CapsuleSweepQuery& Query) const {
-    if (!IsInitialized() || !IsFiniteWorldPosition(Query.Start) || !IsFiniteWorldPosition(Query.End) ||
-        !std::isfinite(Query.Radius) || !std::isfinite(Query.HalfHeight)) {
+    if (!IsInitialized() || !IsUsable(Query)) {
         return {};
     }
-    const JPH::CapsuleShape ProbeShape(
-        std::clamp(Query.HalfHeight, 0.005f, 1000.0f),
-        std::clamp(Query.Radius, 0.01f, 1000.0f)
+    const auto Probe = MakeCapsuleProbe(Query.HalfHeight, Query.Radius);
+    return SweepShapeAll(
+        *Impl,
+        ShapeSweep{
+            .Shape = Probe,
+            .Rotation = ToJoltQuat(Query.Rotation),
+            .Start = Query.Start,
+            .Delta = SweepDelta(Query.Start, Query.End),
+        },
+        Query.Filter
     );
-    const JPH::RMat44 StartTransform =
-        JPH::RMat44::sRotationTranslation(ToJoltQuat(Query.Rotation), ToJoltRVec3(Query.Start));
-    return SweepShapeAll(*Impl, ProbeShape, StartTransform, Query.Start, Query.End, Query.Filter);
 }
 
 std::vector<OverlapHit> PhysicsWorld::OverlapSphere(const SphereOverlapQuery& Query) const {
     if (!IsInitialized() || !IsFiniteWorldPosition(Query.Center) || !std::isfinite(Query.Radius)) {
         return {};
     }
-    const JPH::SphereShape ProbeShape(std::clamp(Query.Radius, 0.01f, 1000.0f));
+    const JPH::SphereShape ProbeShape = MakeSphereProbe(Query.Radius);
     return OverlapShapeAll(
         *Impl,
         ProbeShape,
@@ -515,10 +461,7 @@ std::vector<OverlapHit> PhysicsWorld::OverlapCapsule(const CapsuleOverlapQuery& 
         !std::isfinite(Query.HalfHeight)) {
         return {};
     }
-    const JPH::CapsuleShape ProbeShape(
-        std::clamp(Query.HalfHeight, 0.005f, 1000.0f),
-        std::clamp(Query.Radius, 0.01f, 1000.0f)
-    );
+    const JPH::CapsuleShape ProbeShape = MakeCapsuleProbe(Query.HalfHeight, Query.Radius);
     const JPH::RMat44 ShapeTransform =
         JPH::RMat44::sRotationTranslation(ToJoltQuat(Query.Rotation), ToJoltRVec3(Query.Center));
     return OverlapShapeAll(*Impl, ProbeShape, ShapeTransform, Query.Center, Query.Filter);

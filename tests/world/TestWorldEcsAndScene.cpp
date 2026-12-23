@@ -18,6 +18,7 @@
 #include "TestJsonText.h"
 #include "TestSystem.h"
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationGraph.h"
 #include "plana/anim/AnimationTuning.h"
@@ -977,7 +978,7 @@ TEST_CASE("Meta-contract audit across all registered engine ECS components", "[w
         INFO("Auditing ECS component: " << Description->Name);
         CHECK_FALSE(Description->Name.empty());
         CHECK(Description->SizeBytes > 0u);
-        CHECK(static_cast<bool>(Description->RunTransactional));
+        CHECK(static_cast<bool>(Description->EditCopyThenCommit));
         CHECK(ComponentNames.insert(Description->Name).second);
         std::unordered_set<std::string> JsonKeys;
         std::unordered_set<std::string> CppNames;
@@ -990,7 +991,7 @@ TEST_CASE("Meta-contract audit across all registered engine ECS components", "[w
             CHECK(JsonKeys.insert(Field.JsonKey).second);
             CHECK(CppNames.insert(Field.CppName).second);
             CHECK(static_cast<bool>(Field.ReadJson));
-            CHECK(static_cast<bool>(Field.WriteJson));
+            CHECK(static_cast<bool>(Field.AssignJson));
 
             if (Field.Kind == plana::core::FieldKind::Enum) {
                 CHECK_FALSE(Field.EnumOptions.empty());
@@ -1019,7 +1020,8 @@ TEST_CASE("Meta-contract audit across all registered engine ECS components", "[w
         REQUIRE(RegisteredPool != nullptr);
         auto ClonedPool = RegisteredPool->CloneEmpty();
         REQUIRE(ClonedPool != nullptr);
-        REQUIRE(ClonedPool->EmplaceDefault(ProbeEntity) != nullptr);
+        ClonedPool->AddDefaultIfMissing(ProbeEntity);
+        REQUIRE(ClonedPool->Contains(ProbeEntity));
         if (!RegisteredPool->HasWriteOwner()) {
             REQUIRE(StagingWorld.ApplyEntityComponentsJson(
                 ProbeEntity,
@@ -1028,8 +1030,8 @@ TEST_CASE("Meta-contract audit across all registered engine ECS components", "[w
             ));
         }
 
-        plana::core::Json DefaultSerialized;
-        REQUIRE(ClonedPool->SerializeEntityJson(ProbeEntity, DefaultSerialized, plana::core::FieldFilter::Saved));
+        const plana::core::Json DefaultSerialized =
+            plana::test::ValueOf(ClonedPool->SerializeEntityJson(ProbeEntity, plana::core::FieldFilter::Saved));
         CHECK(ClonedPool->ValidatePatchJson(ProbeEntity, DefaultSerialized, plana::core::FieldFilter::Saved));
         CHECK(ClonedPool->ValidatePatchJson(ProbeEntity, DefaultSerialized, plana::core::FieldFilter::Editable));
     }
@@ -1131,10 +1133,10 @@ TEST_CASE(
 
             plana::platform::VirtualFileSystem GameVfs;
             if (Module != nullptr) {
-                REQUIRE(GameVfs.Initialize({
+                GameVfs.Initialize({
                     .CustomContentRoot = ContentRoot.generic_string(),
                     .GameContentRoot = Root.generic_string(),
-                }));
+                });
             }
             const plana::platform::VirtualFileSystem& SceneVfs = Module != nullptr ? GameVfs : Vfs;
             plana::world::World Staging(0x5CE4EULL);
@@ -1172,7 +1174,7 @@ TEST_CASE(
             const plana::core::Result<std::string> RawTextRead = Vfs.ReadText(LogicalPath);
             REQUIRE(RawTextRead);
             const std::string& RawText = *RawTextRead;
-            const std::optional<plana::core::Json> MaybeParsed = plana::core::Json::Parse(RawText);
+            const plana::core::Result<plana::core::Json> MaybeParsed = plana::core::Json::Parse(RawText);
             REQUIRE(MaybeParsed.has_value());
             const plana::core::Json Parsed = MaybeParsed.value_or(plana::core::Json());
             REQUIRE(Parsed.IsObject());

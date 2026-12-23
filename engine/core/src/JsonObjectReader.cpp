@@ -49,7 +49,7 @@ JsonObjectReader::JsonObjectReader(const Json& InObject, std::string InPath, Unk
     , Path(std::move(InPath))
     , Unknown(InUnknownKeys) {
     if (!Object.IsObject()) {
-        Error = std::format("{} must be an object", Path);
+        Error = std::format("{} must be an object", Path.empty() ? "the file" : Path);
     }
 }
 
@@ -133,7 +133,7 @@ std::string JsonObjectReader::ElementPath(std::string_view Key, usize Index) con
     return std::format("{}[{}]", ChildPath(Key), Index);
 }
 
-void JsonObjectReader::ReadRaw(std::string_view Key, Json& OutValue) {
+void JsonObjectReader::Read(std::string_view Key, Json& OutValue) {
     if (const Json* Value = Take(Key)) {
         OutValue = *Value;
     }

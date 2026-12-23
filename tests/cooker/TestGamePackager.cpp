@@ -1,4 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -129,6 +130,30 @@ TEST_CASE("Packaging refuses a game whose content names local-only assets, and w
         plana::cooker::PackageGame(Bin.string(), "other", Out.string());
     REQUIRE_FALSE(Unknown);
     CHECK(Unknown.error().Code == plana::core::ErrorCode::NotFound);
+#else
+    SKIP("Built without the cooker");
+#endif
+}
+
+TEST_CASE(
+    "Packaging a build without shaders or content says how to make a package, and writes nothing",
+    "[cooker][pak]"
+) {
+#if defined(PLANA_HAS_COOKER)
+    const std::filesystem::path Missing =
+        GENERATE(std::filesystem::path("shaders") / "cooked", std::filesystem::path("content") / "cooked");
+    CAPTURE(Missing);
+    plana::test::ScopedTemporaryDirectory Temporary("plana_package_missing_test");
+    const std::filesystem::path Bin = MakeShippingBin(Temporary.Path);
+    std::filesystem::remove_all(Bin / Missing);
+    const std::filesystem::path Out = Temporary.Path / "package";
+
+    const plana::core::Result<plana::cooker::GamePackageSummary> Packaged =
+        plana::cooker::PackageGame(Bin.string(), "demo", Out.string());
+    REQUIRE_FALSE(Packaged);
+    CHECK(Packaged.error().Code == plana::core::ErrorCode::NotFound);
+    CHECK(Packaged.error().Message.contains("scripts/dev/package_game.py"));
+    CHECK_FALSE(std::filesystem::exists(Out));
 #else
     SKIP("Built without the cooker");
 #endif

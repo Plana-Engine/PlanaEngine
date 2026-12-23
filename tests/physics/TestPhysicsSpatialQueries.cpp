@@ -37,12 +37,10 @@ struct PhysicsTestHarness {
 
     PhysicsTestHarness() {
         Jobs.Initialize(2);
-        REQUIRE(
-            Vfs.Initialize(plana::platform::VfsConfig{.CustomContentRoot = plana::test::GetContentDirectory().string()})
-        );
+        Vfs.Initialize(plana::platform::VfsConfig{.CustomContentRoot = plana::test::GetContentDirectory().string()});
         REQUIRE(Assets.Initialize(Vfs, Jobs));
         plana::physics::PhysicsWorld::RegisterComponents(World);
-        REQUIRE(Physics.Initialize(Jobs, &Assets));
+        Physics.Initialize(Jobs, &Assets);
     }
 
     PhysicsTestHarness(const PhysicsTestHarness&) = delete;

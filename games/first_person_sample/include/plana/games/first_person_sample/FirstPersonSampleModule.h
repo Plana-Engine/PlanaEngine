@@ -12,6 +12,12 @@
 
 namespace plana::games::first_person_sample {
 
+struct WeaponHolderComponent {
+    world::EntityRef Equipped{};
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 struct ProjectileLauncherComponent {
     bool Enabled = true;
     f32 LaunchSpeedMps = 32.0f;
@@ -21,11 +27,18 @@ struct ProjectileLauncherComponent {
     f32 FireIntervalSec = 0.15f;
     f32 MuzzleDistanceM = 0.7f;
     u32 MaxLiveProjectiles = 24;
-    world::EntityRef MuzzleFlash{};
+    core::PrefabPath FirstPersonModel;
     core::PrefabPath ImpactEffect;
 
     f32 CooldownRemainingSec = 0.0f;
     u32 ShotsFired = 0;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct FirstPersonModelComponent {
+    world::EntityRef Weapon{};
+    world::EntityRef MuzzleFlash{};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

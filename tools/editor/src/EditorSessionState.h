@@ -89,8 +89,14 @@ struct EditorSession::ImplState {
     std::optional<std::vector<std::string>> AddingKeyTo;
     // Slots are append-only within a World. A closed section shows no fields and needs no revision.
     std::vector<std::optional<u64>> ShownTuningRevisions;
-    // Which sections of Details, World Settings and Project Settings a person opened or closed.
+    // Which sections of Details and World Settings, and of Project Settings, a person opened or closed.
     FieldSections Sections;
+    FieldSections ProjectSections;
+    // Project Settings: the picked category, its search text, and whether the search covers every category, as it does
+    // until a category is picked.
+    std::string ProjectCategory = "Rendering";
+    std::string ProjectSearch;
+    bool SearchesEveryCategory = true;
     // The color, curve or gradient that is open under the rows.
     ValueEditor OpenValue;
     // Its panel takes room from the rows, so its row is scrolled back into view once the panel is laid out.
@@ -122,13 +128,14 @@ struct EditorSession::ImplState {
     bool WasRunning = true;
     world::DebugDrawParams HiddenDebugDraw;
     std::string StatusBanner;
+    bool CaptureAsked = false;
     u64 BuiltFrames = 0;
     u64 SavedOperationsCount = 0;
     // The frame's keys, taken before the ticks and run as shortcuts with the frame's UI (OnBeforeRender).
     platform::InputFrame FrameKeys;
     std::array<ChordRepeat, EditorShortcuts.size()> ShortcutRepeats{};
     // The window open over the panels.
-    enum class EditorWindow : u8 { None, Preferences, Help };
+    enum class EditorWindow : u8 { None, Preferences, ProjectSettings, Help };
     EditorWindow OpenWindow = EditorWindow::None;
     // Editor Preferences: the person's settings and the file that keeps them (none = not saved), what the search field
     // holds, the EditorShortcuts row of each shown line (nothing for a heading), the row waiting for its new key and
@@ -230,11 +237,10 @@ struct EditorSession::ImplState {
         const char* Label;
         const char* Page;
     };
-    static constexpr std::array<ShellPage, 10> ShellPages = {{
+    static constexpr std::array<ShellPage, 9> ShellPages = {{
         {.Label = "editor.panel.outliner", .Page = "page_outliner"},
         {.Label = "editor.panel.details", .Page = "page_details"},
         {.Label = "editor.panel.world_settings", .Page = "page_world_settings"},
-        {.Label = "editor.panel.project_settings", .Page = "page_project_settings"},
         {.Label = "editor.panel.ai_chat", .Page = "page_ai_chat"},
         {.Label = "editor.panel.content_browser", .Page = "page_content_browser"},
         {.Label = "editor.panel.output_log", .Page = "page_output_log"},
@@ -394,7 +400,8 @@ struct EditorSession::ImplState {
     // World Settings: what the open scene saves, the Scene Look sections.
     void UpdateWorldSettingsRows();
     // Project Settings: what every scene of the game shares, the tunings by category.
-    void UpdateProjectSettingsRows();
+    void UpdateProjectSettingsWindow();
+    void RunProjectSettingsAction(const ui::UiRequestedAction& Action);
     void EditTuning(const std::string& Name, const std::vector<std::string>& Path, core::Json Value);
     // Gives the waiting input binding row the key pressed this frame; true while the keys are its own.
     [[nodiscard]] bool TakeAddedKey(const platform::InputFrame& Keys);
@@ -441,8 +448,15 @@ struct EditorSession::ImplState {
     void ShowOnlyEmitters(const std::vector<std::string>& Names);
     // The eye of an emitter's row.
     void ToggleEmitter(const std::string& Name);
-    // Records what the viewport shows, in a scene too, through the recorder behind render_record.
-    void RecordViewport();
+    // Plays the effect from its start for a recording of a few seconds.
+    void RecordEffect();
+
+    // Pictures and videos of what the 3D Viewport shows (EditorSessionCapture.cpp).
+    void CaptureIfAsked();
+    [[nodiscard]] bool IsRecording();
+    void ToggleRecording();
+    // Through the recorder behind render_record.
+    void StartRecording(agent::SceneRecording Wanted);
     void UpdateRecording();
 
     // The 3D view (EditorSessionViewport.cpp).

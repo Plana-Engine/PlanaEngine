@@ -4,48 +4,65 @@
 
 namespace plana::core {
 
+namespace {
+
+constexpr f32 NoMotionMps = 1e-4f;
+constexpr f32 SmallestSwingRad = 0.01f;
+
+// The angle that turns From toward To the short way; positive turns the same way as +yaw.
+[[nodiscard]] f32 TurnBetweenRad(Vec2 FromXz, Vec2 ToXz) {
+    return std::atan2(FromXz.y * ToXz.x - FromXz.x * ToXz.y, glm::dot(FromXz, ToXz));
+}
+
+[[nodiscard]] Vec2 TurnedBy(Vec2 DirectionXz, f32 TurnRad) {
+    const f32 Cos = std::cos(TurnRad);
+    const f32 Sin = std::sin(TurnRad);
+    return Vec2{DirectionXz.x * Cos + DirectionXz.y * Sin, -DirectionXz.x * Sin + DirectionXz.y * Cos};
+}
+
+[[nodiscard]] Vec2 MovedToward(Vec2 Current, Vec2 Target, f32 MaxStep) {
+    const Vec2 Remaining = Target - Current;
+    const f32 Distance = glm::length(Remaining);
+    if (Distance <= MaxStep || Distance <= 1e-5f) {
+        return Target;
+    }
+    return Current + Remaining / Distance * MaxStep;
+}
+
+}  // namespace
+
 Vec2 StepGroundVelocity(
-    Vec2 Velocity,
-    Vec2 Desired,
-    Vec2 Facing,
+    Vec2 VelocityXz,
+    Vec2 DesiredXz,
+    Vec2 FacingXz,
     bool HasInput,
     const GroundMoveLimits& Limits,
     f32 DeltaSec
 ) {
-    if (Limits.FaceBeforeAccelerating && HasInput && glm::length(Desired) > 1e-4f) {
-        Desired *= std::clamp(glm::dot(Facing, glm::normalize(Desired)), 0.0f, 1.0f);
+    if (Limits.FaceBeforeAccelerating && HasInput && glm::length(DesiredXz) > NoMotionMps) {
+        DesiredXz *= std::clamp(glm::dot(FacingXz, glm::normalize(DesiredXz)), 0.0f, 1.0f);
     }
-    const f32 DesiredSpeedMps = glm::length(Desired);
-    const f32 SpeedMps = glm::length(Velocity);
-    const bool SlowingDown = !HasInput || (DesiredSpeedMps < SpeedMps && glm::dot(Desired, Velocity) > 0.0f);
+    const f32 DesiredSpeedMps = glm::length(DesiredXz);
+    const f32 SpeedMps = glm::length(VelocityXz);
+    const bool SlowingDown = !HasInput || (DesiredSpeedMps < SpeedMps && glm::dot(DesiredXz, VelocityXz) > 0.0f);
     const f32 SpeedStepMps = (SlowingDown ? Limits.DecelerationMps2 : Limits.AccelerationMps2) * DeltaSec;
 
-    if (Limits.TurnFrictionPerSec > 0.0f && Limits.TurnRateRadPerSec > 0.0f && DesiredSpeedMps > 1e-4f &&
-        SpeedMps > 1e-4f) {
-        constexpr f32 MinSwingRad = 0.01f;
-        const f32 TurnRad = std::atan2(Velocity.y * Desired.x - Velocity.x * Desired.y, glm::dot(Velocity, Desired));
-        if (std::abs(TurnRad) < GroundMaxSwingRad && std::abs(TurnRad) > MinSwingRad) {
-            const f32 MaxStepRad = Limits.TurnRateRadPerSec * DeltaSec;
-            const f32 StepRad =
-                std::clamp(TurnRad * std::min(1.0f, Limits.TurnFrictionPerSec * DeltaSec), -MaxStepRad, MaxStepRad);
-            const f32 Cos = std::cos(StepRad);
-            const f32 Sin = std::sin(StepRad);
-            const Vec2 Swung{Velocity.x * Cos + Velocity.y * Sin, -Velocity.x * Sin + Velocity.y * Cos};
-            const f32 NextSpeedMps = SpeedMps + std::clamp(DesiredSpeedMps - SpeedMps, -SpeedStepMps, SpeedStepMps);
-            return Swung * (NextSpeedMps / SpeedMps);
-        }
+    const bool CanSwing = Limits.TurnFrictionPerSec > 0.0f && Limits.TurnRateRadPerSec > 0.0f &&
+        DesiredSpeedMps > NoMotionMps && SpeedMps > NoMotionMps;
+    const f32 TurnRad = CanSwing ? TurnBetweenRad(VelocityXz, DesiredXz) : 0.0f;
+    if (std::abs(TurnRad) > SmallestSwingRad && std::abs(TurnRad) < GroundReverseTurnRad) {
+        const f32 MaxTurnStepRad = Limits.TurnRateRadPerSec * DeltaSec;
+        const f32 TurnStepRad =
+            std::clamp(TurnRad * std::min(1.0f, Limits.TurnFrictionPerSec * DeltaSec), -MaxTurnStepRad, MaxTurnStepRad);
+        const f32 NextSpeedMps = SpeedMps + std::clamp(DesiredSpeedMps - SpeedMps, -SpeedStepMps, SpeedStepMps);
+        return TurnedBy(VelocityXz, TurnStepRad) * (NextSpeedMps / SpeedMps);
     }
-
-    const Vec2 Delta = Desired - Velocity;
-    const f32 DeltaLength = glm::length(Delta);
-    if (DeltaLength <= SpeedStepMps || DeltaLength <= 1e-5f) {
-        return Desired;
-    }
-    return Velocity + Delta / DeltaLength * SpeedStepMps;
+    return MovedToward(VelocityXz, DesiredXz, SpeedStepMps);
 }
 
 f32 FacingTurnStepRad(f32 RemainingRad, f32 TurnRateRadPerSec, f32 DeltaSec) {
     const f32 MaxStepRad = TurnRateRadPerSec * DeltaSec;
+    // Turns at full rate until 60 degrees remain, then slows down with the angle that remains.
     const f32 EaseFraction = std::min(1.0f, 3.0f * MaxStepRad / std::numbers::pi_v<f32>);
     return std::clamp(RemainingRad * EaseFraction, -MaxStepRad, MaxStepRad);
 }

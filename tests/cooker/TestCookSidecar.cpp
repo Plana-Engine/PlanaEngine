@@ -77,6 +77,19 @@ TEST_CASE("Cook sidecar reads the toon test kit rules and rejects malformed ones
         CHECK(Empty->Materials.empty());
     }
 
+    SECTION("humanoid bones name the model's own joints") {
+        const core::Result<cooker::CookSidecar> Bones =
+            cooker::ParseCookSidecar(R"({"humanoid_bones": {"leftHand": "Paw_L", "jaw": ""}})");
+        REQUIRE(Bones);
+        REQUIRE(Bones->HumanoidBones.size() == 2u);
+        CHECK(SidecarError(R"({"humanoid_bones": {"tail": "Tail"}})").find("humanoid_bones.tail") != std::string::npos);
+        CHECK(
+            SidecarError(R"({"humanoid_bones": {"leftHand": "Paw", "rightHand": "Paw"}})").find("another bone") !=
+            std::string::npos
+        );
+        CHECK(SidecarError(R"({"humanoid_bones": {"leftHand": 3}})").find("leftHand") != std::string::npos);
+    }
+
     SECTION("malformed sidecars name the bad key") {
         CHECK(SidecarError("{").find("not valid JSON") != std::string::npos);
         CHECK(SidecarError("[]").find("must be an object") != std::string::npos);
