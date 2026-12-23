@@ -321,6 +321,7 @@ std::string HumanoidAvatarToJsonText(const HumanoidAvatarData& Avatar) {
         {"reference_hips_height_m", Avatar.ReferenceHipsHeightM},
         {"total_height_m", Avatar.TotalHeightM},
         {"turned_to_engine_forward", Avatar.TurnedToEngineForward},
+        {"arm_spread_deg", Avatar.ArmSpreadDeg},
         {"bones", BonesToJson(Avatar)},
         {"sockets", SocketsToJson(Avatar)},
         {"expressions", ExpressionsToJson(Avatar)},
@@ -350,6 +351,7 @@ core::Result<HumanoidAvatarData> HumanoidAvatarFromJsonText(
     Reader.Read("reference_hips_height_m", Parsed.ReferenceHipsHeightM);
     Reader.Read("total_height_m", Parsed.TotalHeightM);
     Reader.Read("turned_to_engine_forward", Parsed.TurnedToEngineForward);
+    Reader.Read("arm_spread_deg", Parsed.ArmSpreadDeg);
     Parsed.ReferenceHipsHeightM = std::max(0.10f, Parsed.ReferenceHipsHeightM);
     Parsed.TotalHeightM = std::max(0.20f, Parsed.TotalHeightM);
 

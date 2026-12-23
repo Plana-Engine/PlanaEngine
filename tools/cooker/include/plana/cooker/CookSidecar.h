@@ -23,11 +23,13 @@ struct CookSidecarMaterialRule {
 };
 
 // `<model>.cook.json`: per-material Toon role / texture overrides, Lit PBR detail normals, outline options and the
-// standard humanoid bones the cooker did not find itself: what the model file cannot express.
+// standard humanoid bones the cooker did not find itself, how far the arms stay off the body: what the model file
+// cannot express.
 struct CookSidecar {
     bool OutlineNormals = false;
     std::vector<CookSidecarMaterialRule> Materials;
     std::vector<HumanoidBoneOverride> HumanoidBones;
+    f32 ArmSpreadDeg = 0.0f;
 };
 
 [[nodiscard]] core::Result<CookSidecar> ParseCookSidecar(std::string_view Text);

@@ -73,6 +73,7 @@ core::Result<CookSidecar> ParseCookSidecar(std::string_view Text) {
     Reader.ReadObject("humanoid_bones", [&Parsed](core::JsonObjectReader& Bones) {
         ReadHumanoidBones(Bones, Parsed.HumanoidBones);
     });
+    Reader.Read("arm_spread_deg", Parsed.ArmSpreadDeg);
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(std::move(Read).error());
     }
