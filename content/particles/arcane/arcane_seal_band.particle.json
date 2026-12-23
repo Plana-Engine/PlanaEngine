@@ -338,6 +338,82 @@
       ]
     },
     {
+      "name": "comet",
+      "max_particles": 1,
+      "spawn": {
+        "burst_count": 1,
+        "delay_sec": 0.95
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 3.1500000000000004
+        },
+        {
+          "type": "Size",
+          "m": 2.05
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": 0,
+          "speed_deg_per_sec": 150
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "sort_priority": 2,
+        "emissive_nits": 85,
+        "texture": "engine://particles/textures/arcane_seal_comet",
+        "facing": "Effect"
+      },
+      "update": [
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [
+                  0.92,
+                  0.96,
+                  1,
+                  0
+                ]
+              ],
+              [
+                0.15,
+                [
+                  0.92,
+                  0.96,
+                  1,
+                  0.8
+                ]
+              ],
+              [
+                0.8253968253968254,
+                [
+                  0.92,
+                  0.96,
+                  1,
+                  1.6
+                ]
+              ],
+              [
+                1,
+                [
+                  0.92,
+                  0.96,
+                  1,
+                  0
+                ]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
       "name": "snap",
       "max_particles": 1,
       "spawn": {

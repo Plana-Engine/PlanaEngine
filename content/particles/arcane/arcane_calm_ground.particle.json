@@ -29,7 +29,7 @@
           "speed_mps": {
             "random": [
               0.2,
-              1.2
+              1.0
             ]
           }
         },
@@ -91,11 +91,11 @@
       "update": [
         {
           "type": "Drag",
-          "per_sec": 1.9
+          "per_sec": 2.4
         },
         {
           "type": "Vortex",
-          "pull_mps2": -14,
+          "pull_mps2": -6,
           "swirl_mps2": 0.6,
           "end_radius_m": 0.01
         },

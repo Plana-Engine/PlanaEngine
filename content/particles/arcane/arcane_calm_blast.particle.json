@@ -328,32 +328,32 @@
     },
     {
       "name": "smoke",
-      "max_particles": 26,
+      "max_particles": 36,
       "spawn": {
-        "burst_count": 24,
-        "delay_sec": 0.12
+        "burst_count": 34,
+        "delay_sec": 0.1
       },
       "init": [
         {
           "type": "Lifetime",
           "sec": {
             "random": [
-              2.4,
-              4.2
+              1.8,
+              3.4
             ]
           }
         },
         {
           "type": "SpawnSphere",
-          "radius_m": 2.2
+          "radius_m": 2.4
         },
         {
           "type": "ConeVelocity",
-          "angle_deg": 80,
+          "angle_deg": 95,
           "speed_mps": {
             "random": [
-              1.5,
-              6
+              2,
+              8
             ]
           }
         },
@@ -361,8 +361,8 @@
           "type": "Size",
           "m": {
             "random": [
-              2.6,
-              4.6
+              2.2,
+              3.8
             ]
           }
         },
@@ -374,13 +374,13 @@
                 0.34,
                 0.37,
                 0.46,
-                0.3
+                0.1
               ],
               [
                 0.5,
                 0.54,
                 0.66,
-                0.5
+                0.19
               ]
             ]
           }
@@ -395,8 +395,8 @@
           },
           "speed_deg_per_sec": {
             "random": [
-              -12,
-              12
+              -16,
+              16
             ]
           }
         }
@@ -417,13 +417,18 @@
           "type": "Acceleration",
           "mps2": [
             0,
-            0.35,
+            0.5,
             0
           ]
         },
         {
           "type": "Drag",
-          "per_sec": 2.0
+          "per_sec": 2.4
+        },
+        {
+          "type": "Turbulence",
+          "strength_mps2": 1.6,
+          "scale_m": 1.6
         },
         {
           "type": "SizeOverLife",
@@ -434,8 +439,12 @@
                 0.5
               ],
               [
+                0.3,
+                1.5
+              ],
+              [
                 1,
-                2.2
+                2.7
               ]
             ]
           }
@@ -454,7 +463,7 @@
                 ]
               ],
               [
-                0.14,
+                0.1,
                 [
                   1,
                   1,
@@ -463,12 +472,12 @@
                 ]
               ],
               [
-                0.45,
+                0.4,
                 [
                   1,
                   1,
                   1,
-                  0.6
+                  0.42
                 ]
               ],
               [
