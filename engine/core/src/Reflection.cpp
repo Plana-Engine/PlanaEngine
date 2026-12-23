@@ -32,8 +32,8 @@ Json BuildKindSchema(FieldKind Kind, FieldKind ElementKind) {
         case FieldKind::StringId:
         case FieldKind::Enum:
             return Json{{"type", "string"}};
-        case FieldKind::Uuid:
-            return Json{{"type", "string"}, {"format", "uuid"}};
+        case FieldKind::EntityRef:
+            return Json{{"type", "string"}, {"format", "entity name or uuid"}};
         case FieldKind::Vector2:
             return NumberListSchema(2);
         case FieldKind::Vector3:
@@ -72,7 +72,7 @@ namespace {
         case FieldKind::StringId:
         case FieldKind::Quaternion:
         case FieldKind::WorldPosition64:
-        case FieldKind::Uuid:
+        case FieldKind::EntityRef:
         case FieldKind::Enum:
         case FieldKind::Object:
             return false;

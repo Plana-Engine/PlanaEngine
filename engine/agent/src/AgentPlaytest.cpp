@@ -642,7 +642,7 @@ private:
             return core::Fail(std::move(Player).error());
         }
         PlayerView View;
-        View.CharacterUuid = (*Player)["components"]["Player"].StringOr("controlled");
+        View.CharacterUuid = (*Player)["components"]["Player"]["controlled"].StringOr("uuid");
         if (View.CharacterUuid.empty()) {
             return core::Fail(core::ErrorCode::NotFound, "the player controls no character");
         }
@@ -663,7 +663,8 @@ private:
             for (const core::Json& Camera : (*Rigs)["entities"].Elements()) {
                 const core::Json& Fields = Camera["components"][Rig];
                 const core::Json& Followed = Camera["components"][std::string(Rig) + "Runtime"];
-                if (Followed.StringOr("followed") != View.CharacterUuid || Fields["enabled"].AsBool() == false) {
+                if (Followed["followed"].StringOr("uuid") != View.CharacterUuid ||
+                    Fields["enabled"].AsBool() == false) {
                     continue;
                 }
                 const core::Json& Global = Camera["components"]["GlobalTransform"];

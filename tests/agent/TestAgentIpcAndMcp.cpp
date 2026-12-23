@@ -2301,7 +2301,8 @@ TEST_CASE("world_read_messages reads the messages systems wrote in the last tick
         );
         bool ReadBack = false;
         for (const plana::core::Json& Message : Result["messages"].Elements()) {
-            ReadBack = ReadBack || (Message["entity_a"] == MoverUuid && Message["relative_speed_mps"].AsF32() == 3.0f);
+            ReadBack =
+                ReadBack || (Message["entity_a"]["uuid"] == MoverUuid && Message["relative_speed_mps"].AsF32() == 3.0f);
         }
         CHECK(ReadBack);
 

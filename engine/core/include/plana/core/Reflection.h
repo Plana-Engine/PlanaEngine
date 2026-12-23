@@ -70,7 +70,7 @@ enum class FieldKind : u8 {
     Vector4 = 10,
     Quaternion = 11,
     WorldPosition64 = 12,
-    Uuid = 13,
+    EntityRef = 13,
     Enum = 14,
     Array = 15,
     Object = 16,
@@ -231,7 +231,7 @@ struct FieldCodec<WorldPosition64> {
 
 template <>
 struct FieldCodec<Uuid> {
-    static constexpr FieldKind Kind = FieldKind::Uuid;
+    // No Kind, so a Uuid cannot be a reflected field: a link to an entity is a world::EntityRef.
 
     [[nodiscard]] static Json ToJson(const Uuid& Value);
 
