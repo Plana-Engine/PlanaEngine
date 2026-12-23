@@ -18,7 +18,7 @@ using namespace plana;
 namespace {
 
 core::Json ParseJson(const char* Text) {
-    const std::optional<core::Json> Parsed = core::Json::Parse(Text);
+    const core::Result<core::Json> Parsed = core::Json::Parse(Text);
     REQUIRE(Parsed.has_value());
     return Parsed.value_or(core::Json());
 }
@@ -58,9 +58,15 @@ TEST_CASE("A UiClip key reads its fields and writes back only the colors it name
     CHECK(test::ValueOf(ReadBack).Rotation.Value == 45.0f);
 }
 
+TEST_CASE("A null color in a UiClip key is no color", "[ui][clip]") {
+    const core::Result<ui::UiClipKey> Read =
+        core::FieldCodec<ui::UiClipKey>::FromJson(ParseJson(R"({"time_sec": 0, "fill_color": null})"));
+    CHECK_FALSE(test::ValueOf(Read).FillColor.has_value());
+}
+
 TEST_CASE("A UiClip key that is not one, names an unknown field or holds a bad value is refused", "[ui][clip]") {
     CHECK(RefusalOf("[1, 2]").contains("expected a key"));
-    CHECK(RefusalOf(R"({"time_sec": 0, "color": [1, 0, 0, 1]})").contains("no field 'color'"));
+    CHECK(RefusalOf(R"({"time_sec": 0, "color": [1, 0, 0, 1]})").contains("unknown key 'color'"));
     CHECK(RefusalOf(R"({"time_sec": 0, "easing": "Bouncy"})").contains("easing"));
     CHECK(RefusalOf(R"({"time_sec": 0, "fill_color": "red"})").contains("fill_color"));
     CHECK(RefusalOf(R"({"time_sec": 0, "opacity": 2})").contains("opacity is from 0 to 1"));

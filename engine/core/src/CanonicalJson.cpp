@@ -4,6 +4,7 @@
 #include <array>
 #include <charconv>
 #include <cmath>
+#include <format>
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <string>
@@ -17,67 +18,36 @@
 namespace plana::core {
 namespace {
 
-constexpr i32 MinFixedExponent = -5;
-constexpr i32 MaxFixedExponent = 15;
+constexpr f64 MinFixedMagnitude = 1e-5;
+constexpr f64 MaxFixedMagnitude = 1e16;
 
 constexpr std::array<std::string_view, 5> LeadKeys{"schema_version", "name", "type", "do", "tool"};
 
-[[nodiscard]] std::string FormatFloat(double Value) {
+// The shortest text that reads back as the same number, always with a decimal point so it stays a float.
+[[nodiscard]] std::string FormatFloat(f64 Value) {
     if (!std::isfinite(Value)) {
         return "null";
     }
     if (Value == 0.0) {
         return "0.0";
     }
-    const bool Negative = Value < 0.0;
     std::array<char, 64> Buffer{};
-    const std::to_chars_result Written =
-        std::to_chars(Buffer.data(), Buffer.data() + Buffer.size(), std::fabs(Value), std::chars_format::scientific);
-    const std::string_view Scientific(Buffer.data(), static_cast<usize>(Written.ptr - Buffer.data()));
-
-    const usize ExponentPosition = Scientific.find('e');
-    std::string Digits;
-    for (usize Index = 0; Index < ExponentPosition; ++Index) {
-        if (Scientific[Index] != '.') {
-            Digits.push_back(Scientific[Index]);
-        }
+    const auto Write = [&Buffer, Value](std::chars_format Format) {
+        const std::to_chars_result Written = std::to_chars(Buffer.data(), Buffer.data() + Buffer.size(), Value, Format);
+        return std::string(Buffer.data(), Written.ptr);
+    };
+    const f64 Magnitude = std::fabs(Value);
+    if (Magnitude >= MinFixedMagnitude && Magnitude < MaxFixedMagnitude) {
+        std::string Fixed = Write(std::chars_format::fixed);
+        return Fixed.contains('.') ? Fixed : Fixed + ".0";
     }
-    while (Digits.size() > 1 && Digits.back() == '0') {
-        Digits.pop_back();
-    }
+    const std::string Scientific = Write(std::chars_format::scientific);
+    const usize ExponentMark = Scientific.find('e');
+    const std::string Digits = Scientific.substr(0, ExponentMark);
     i32 Exponent = 0;
-    const char* ExponentBegin = Scientific.data() + ExponentPosition + 1;
-    if (*ExponentBegin == '+') {
-        ++ExponentBegin;
-    }
-    std::from_chars(ExponentBegin, Scientific.data() + Scientific.size(), Exponent);
-
-    std::string Out = Negative ? "-" : "";
-    if (Exponent >= MinFixedExponent && Exponent <= MaxFixedExponent) {
-        if (Exponent >= 0) {
-            const usize IntLength = static_cast<usize>(Exponent) + 1;
-            if (Digits.size() <= IntLength) {
-                Out += Digits;
-                Out.append(IntLength - Digits.size(), '0');
-                Out += ".0";
-            } else {
-                Out += Digits.substr(0, IntLength);
-                Out += '.';
-                Out += Digits.substr(IntLength);
-            }
-        } else {
-            Out += "0.";
-            Out.append(static_cast<usize>(-Exponent - 1), '0');
-            Out += Digits;
-        }
-    } else {
-        Out += Digits[0];
-        Out += '.';
-        Out += Digits.size() > 1 ? Digits.substr(1) : std::string("0");
-        Out += 'e';
-        Out += std::to_string(Exponent);
-    }
-    return Out;
+    const usize ExponentBegin = ExponentMark + (Scientific[ExponentMark + 1] == '+' ? 2 : 1);
+    std::from_chars(Scientific.data() + ExponentBegin, Scientific.data() + Scientific.size(), Exponent);
+    return std::format("{}{}e{}", Digits, Digits.contains('.') ? "" : ".0", Exponent);
 }
 
 [[nodiscard]] std::string DumpWithNlohmann(const nlohmann::json& Value) {

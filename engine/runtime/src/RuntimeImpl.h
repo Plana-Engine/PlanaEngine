@@ -12,6 +12,7 @@
 
 #include "AssetRecooker.h"
 #include "AudioSystems.h"
+#include "PlayRecording.h"
 #include "SequenceSystems.h"
 #include "UiVideoPlayers.h"
 #include "plana/ai/Behavior.h"
@@ -41,7 +42,6 @@
 #include "plana/render_extract/GraphicsSettings.h"
 #include "plana/render_extract/RenderExtract.h"
 #include "plana/render_extract/RenderLookTuning.h"
-#include "plana/runtime/InputTickLog.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiWorld.h"
 #include "plana/world/AudioClock.h"
@@ -226,36 +226,26 @@ struct Runtime::Impl {
 
     struct InputRecordingState {
         bool StartPending = true;
-        u64 StartTick = 0;
-        std::string ScenePath;
-        core::Json StartScene;
-        core::Json StartSave;
-        core::Json StartUiScreens = core::Json::MakeArray();
-        core::StringId StartGameState;
-        core::Json StartInstanceEdits;
-        core::Json Tuning;
-        u64 WorldSeed = 0;
+        PlayRecording Recorded;
         u64 SceneEditRecordCount = 0;
         u64 HotReloadEvents = 0;
-        core::Json UnrepeatedChanges = core::Json::MakeArray();
-        core::Json RepeatedChanges = core::Json::MakeArray();
-        InputTickLog Ticks;
         f64 SimTimeSec = 0.0;
         KeyframeList Keyframes;
         f64 KeyframeEverySec = 2.0;
+
+        [[nodiscard]] f64 GetPlayedSec() const noexcept {
+            return StartPending ? 0.0 : Recorded.Ticks.GetSimTimeSec(Recorded.Ticks.GetTickCount());
+        }
     };
     InputRecordingState Recording;
 
     struct ReplayState {
         ReplayPhase Phase = ReplayPhase::Idle;
-        std::string Source;
-        InputTickLog Ticks;
+        std::shared_ptr<const PlayRecording> Recorded;  // set unless Idle
         u64 NextTick = 0;
-        core::Json RepeatedChanges = core::Json::MakeArray();
         usize NextRepeatedChange = 0;
         u64 FastUntilTick = 0;
         u64 EndTick = 0;
-        std::string ExpectedStateHash;
         core::Json Result = core::Json::MakeObject();
 
         [[nodiscard]] bool IsRunning() const noexcept {
@@ -263,10 +253,10 @@ struct Runtime::Impl {
         }
     };
     ReplayState Replay;
+    [[nodiscard]] core::Json StartReplayTicks(ReplayState Started);
 
     struct RewindState {
-        core::Json Timeline;
-        InputTickLog Ticks;
+        std::shared_ptr<const PlayRecording> Recorded;
         KeyframeList Keyframes;
         f64 KeyframeEverySec = 0.0;
         f64 LengthSec = 0.0;

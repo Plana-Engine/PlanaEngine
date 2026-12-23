@@ -434,15 +434,11 @@ core::Result<void> EditorShell::Initialize(runtime::Runtime& Engine) {
     if (core::Result<void> Language = Ui.SetLanguage(ui::EngineContentLanguage); !Language) {
         return core::Fail(std::move(Language).error().WithContext("Editor shell strings"));
     }
-    core::Result<std::string> Screen = Engine.GetVfs().ReadText(EditorShellScreen);
+    const core::Result<core::Json> Screen = Engine.GetVfs().ReadJson(EditorShellScreen);
     if (!Screen) {
-        return core::Fail(std::move(Screen).error().WithContext(EditorShellScreen));
+        return core::Fail(Screen.error().WithContext("Editor shell"));
     }
-    std::optional<core::Json> Parsed = core::Json::Parse(*Screen);
-    if (!Parsed.has_value()) {
-        return core::Fail(core::ErrorCode::InvalidData, std::format("'{}' is not JSON", EditorShellScreen));
-    }
-    if (core::Result<void> Opened = Ui.OpenScreen(EditorShellScreen, *Parsed); !Opened) {
+    if (core::Result<void> Opened = Ui.OpenScreen(EditorShellScreen, *Screen); !Opened) {
         return core::Fail(std::move(Opened).error().WithContext(EditorShellScreen));
     }
     const ui::UiGlyphAtlasInfo Atlas = Ui.GetGlyphAtlas();

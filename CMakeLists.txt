@@ -503,8 +503,7 @@ endif()
 unset(_plana_vcpkg_prefix)
 
 # Stage the engine shader folder (Slang sources and shader data files; shipping builds, which compile no Slang: the
-# data files only, packed whole into the game's .pak) and, in shipping builds, declarative content next to binaries
-# for CWD-independent execution
+# data files only, packed whole into the game's .pak) next to binaries for CWD-independent execution
 file(MAKE_DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/shaders")
 file(GLOB _plana_engine_shaders "${CMAKE_SOURCE_DIR}/engine/render/shaders/*.dds")
 if(NOT PLANA_SHIPPING)
@@ -517,23 +516,19 @@ if(_plana_engine_shaders)
 endif()
 unset(_plana_engine_shaders)
 
-set(_plana_staged_content "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/content")
-if(EXISTS "${_plana_staged_content}")
-    file(GLOB_RECURSE _plana_staged_files RELATIVE "${_plana_staged_content}" "${_plana_staged_content}/*")
-    foreach(_plana_staged_rel IN LISTS _plana_staged_files)
-        if(NOT _plana_staged_rel MATCHES "^cooked/" AND NOT EXISTS "${CMAKE_SOURCE_DIR}/content/${_plana_staged_rel}")
-            file(REMOVE "${_plana_staged_content}/${_plana_staged_rel}")
-        endif()
-    endforeach()
-    unset(_plana_staged_files)
-    unset(_plana_staged_rel)
-endif()
+# Shipping builds also stage the engine content, which plana_cooker --package reads there; development runs read the
+# checkout's.
 if(PLANA_SHIPPING)
-    file(COPY "${CMAKE_SOURCE_DIR}/content" DESTINATION "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}" PATTERN "cooked" EXCLUDE)
-    include(cmake/CheckStagedContent.cmake)
-    plana_check_staged_content("${CMAKE_SOURCE_DIR}/content" "${_plana_staged_content}")
+    add_custom_target(plana_stage_engine_content ALL
+        COMMAND "${CMAKE_COMMAND}"
+            "-DPLANA_SOURCE=${CMAKE_SOURCE_DIR}/content"
+            "-DPLANA_DESTINATION=${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/content"
+            "-DPLANA_COOKED_EXTENSIONS=gltf,glb,vrm,bin"
+            -P "${CMAKE_SOURCE_DIR}/cmake/MirrorContent.cmake"
+        COMMENT "Staging the engine content"
+        VERBATIM
+    )
 endif()
-unset(_plana_staged_content)
 
 add_subdirectory(engine/core)
 add_subdirectory(engine/platform)

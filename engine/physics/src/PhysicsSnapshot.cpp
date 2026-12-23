@@ -41,16 +41,9 @@ namespace {
 
 // A body is kept as it is only when nothing that made it changed since the snapshot; otherwise it is made again.
 [[nodiscard]] bool MadeTheSameWay(const TrackedBodyRecord& Current, const TrackedBodyRecord& Saved) {
-    return Current.BodyId == Saved.BodyId && Current.Owner == Saved.Owner && Current.MotionKind == Saved.MotionKind &&
-        Current.LayerIndex == Saved.LayerIndex && Current.IsSensor == Saved.IsSensor &&
-        Current.LastCollider == Saved.LastCollider && Current.LastSettings == Saved.LastSettings &&
-        Current.LastScale == Saved.LastScale;
-}
-
-void RemoveBody(JoltSimulationState& Sim, const TrackedBodyRecord& Record) {
-    JPH::BodyInterface& Bodies = Sim.JoltSystem.GetBodyInterface();
-    Bodies.RemoveBody(Record.BodyId);
-    Bodies.DestroyBody(Record.BodyId);
+    return Current.BodyId == Saved.BodyId && Current.Owner == Saved.Owner && Current.LayerIndex == Saved.LayerIndex &&
+        Current.IsSensor == Saved.IsSensor && Current.LastCollider == Saved.LastCollider &&
+        Current.LastSettings == Saved.LastSettings && Current.LastScale == Saved.LastScale;
 }
 
 [[nodiscard]] bool MakeBodyAgain(

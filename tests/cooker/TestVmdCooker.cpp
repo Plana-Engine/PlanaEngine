@@ -389,7 +389,7 @@ TEST_CASE("VMD cook writes a loadable clip with its cut list", "[cooker][anim]")
     platform::VirtualFileSystem Vfs;
     platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = Directory.string();
-    REQUIRE(Vfs.Initialize(VfsConfig));
+    Vfs.Initialize(VfsConfig);
     core::JobSystem Jobs;
     Jobs.Initialize(2);
     {

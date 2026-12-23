@@ -85,7 +85,7 @@ struct WatcherScene {
 };
 
 core::Result<ai::BehaviorDescription> ParseBehavior(std::string_view Text) {
-    const std::optional<core::Json> Root = core::Json::Parse(Text);
+    const core::Result<core::Json> Root = core::Json::Parse(Text);
     REQUIRE(Root.has_value());
     return ai::BehaviorFormat::Parse(Root.value_or(core::Json{}), "test.behavior.json");
 }
@@ -227,5 +227,10 @@ TEST_CASE("A behavior file is read, and refused when it cannot run", "[ai][behav
         R"({"schema_version": 1, "initial_state": "a",
             "transitions": [{"from": "a", "to": "b", "when": "Arrived", "event": "x"}]})",
         "event"
+    );
+    CheckRefused(
+        R"({"schema_version": 1, "initial_state": "a",
+            "transitions": [{"from": "a", "to": "b", "when": "Arrived"}, {"from": "old", "to": "a", "when": "Arrived"}]})",
+        "no transition leads to state 'old'"
     );
 }

@@ -125,14 +125,14 @@ TEST_CASE("Transform sync observes replacements, reparenting and loss of a paren
     World.SyncTransforms();
     CHECK(Global.Position.X == 12.0);
     CHECK(Global.TeleportSerial == 1);
-    CHECK_FALSE(World.IsVisible(Child));
+    CHECK_FALSE(world::IsShown(World, Child));
     World.Set(Child, world::ChildOfComponent{.Parent = World.MakeRef(Root)});
     World.SyncTransforms();
     CHECK(Global.Position.X == 10.0);
     World.Remove<world::TransformComponent>(Root);
     World.SyncTransforms();
     CHECK(World.Get<world::GlobalTransformComponent>(Child).Position.X == 1.0);
-    CHECK(World.IsVisible(Child));
+    CHECK(world::IsShown(World, Child));
 }
 
 TEST_CASE("Transform sync sees only committed edits when membership stays fixed", "[world][hierarchy]") {
@@ -160,7 +160,7 @@ TEST_CASE("Transform sync sees only committed edits when membership stays fixed"
     Visibility.Value = world::Visibility::Hidden;
     World.Set(Parent, Visibility);
     World.SyncTransforms();
-    CHECK_FALSE(World.IsVisible(Child));
+    CHECK_FALSE(world::IsShown(World, Child));
     Socket.Found = true;
     Socket.OffsetM.x = 2.0f;
     World.Set(anim::AnimationWrite, Child, Socket);

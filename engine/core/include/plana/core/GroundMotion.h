@@ -13,12 +13,13 @@ struct GroundMoveLimits {
     bool FaceBeforeAccelerating = false;
 };
 
-inline constexpr f32 GroundMaxSwingRad = 1.75f;
+// Asked to turn by less than this, a moving character swings its velocity around. Above it, it brakes and reverses.
+inline constexpr f32 GroundReverseTurnRad = 1.75f;
 
 [[nodiscard]] Vec2 StepGroundVelocity(
-    Vec2 Velocity,
-    Vec2 Desired,
-    Vec2 Facing,
+    Vec2 VelocityXz,
+    Vec2 DesiredXz,
+    Vec2 FacingXz,
     bool HasInput,
     const GroundMoveLimits& Limits,
     f32 DeltaSec

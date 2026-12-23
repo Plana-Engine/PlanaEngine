@@ -75,7 +75,7 @@ TEST_CASE("Project gravity and physics capacities reach the physics world", "[ru
     REQUIRE(Engine.Initialize(Config));
     Engine.ClearWorldScene("empty");
 
-    const core::Json Physics = Engine.GetPhysicsWorld().Inspect();
+    const core::Json Physics = Engine.GetPhysicsWorld().Inspect(Engine.GetWorld());
     CHECK(Physics["max_bodies"] == 2048u);
     CHECK(Physics["max_contacts"] == 1024u);
     const f64 DropM = DropAfterOneSecond(Engine, 60u);

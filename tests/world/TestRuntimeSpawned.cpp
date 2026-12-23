@@ -79,12 +79,13 @@ TEST_CASE("A scene save leaves out what the running game made and unsets links t
     Edits.RecordName(World, Made);
     const std::vector<std::string> TransformFields = {"position"};
     Edits.RecordFields(World, Made, "Transform", TransformFields);
+    Edits.RecordComponentRemoved(World, Made, "Transform");
+    Edits.RecordDestroyed(World, Made);
     CHECK(Edits.IsEmpty());
     const std::vector<std::string> FocusFields = {"focus_target"};
     Edits.RecordFields(World, OnMade, "DepthOfField", FocusFields);
     core::Json Scene = Saved;
-    std::vector<core::Uuid> Skipped;
-    Edits.ApplyTo(Scene, Skipped);
+    const std::vector<core::Uuid> Skipped = Edits.ApplyTo(Scene);
     CHECK(Skipped.empty());
     CHECK(
         (*FindEntry(Scene, World.GetUuid(OnMade)))["components"]["DepthOfField"].StringOr("focus_target") == UnsetUuid
@@ -112,7 +113,7 @@ TEST_CASE("Commands.SpawnPrefab marks every entity of the instance spawned at ru
     platform::VirtualFileSystem Vfs;
     platform::VfsConfig Config{};
     Config.GameContentRoot = Directory.Path.string();
-    REQUIRE(Vfs.Initialize(Config));
+    Vfs.Initialize(Config);
 
     ComponentWorld Components;
     world::World& World = Components.World;
