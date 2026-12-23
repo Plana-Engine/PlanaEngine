@@ -107,6 +107,62 @@ void GraphTexture::ReleaseShaderIndex(rhi::Device& RhiDevice) {
     ShaderIndex = rhi::Device::InvalidBindlessIndex;
 }
 
+bool GraphBuffer::Create(rhi::Device& RhiDevice, const rhi::BufferDescription& Description) {
+    Destroy(RhiDevice);
+    Handle = RhiDevice.CreateBuffer(Description);
+    if (!Handle.IsValid()) {
+        return false;
+    }
+    Size = Description.SizeBytes;
+    UploadedState = rhi::StateAfterUpload(Description.Usage);
+    if (rhi::HasBufferUsage(Description.Usage, rhi::BufferUsage::Storage)) {
+        ShaderIndex = RhiDevice.RegisterBindlessStorageBuffer(Handle);
+        return ShaderIndex != rhi::Device::InvalidBindlessIndex;
+    }
+    return true;
+}
+
+bool GraphBuffer::Grow(rhi::Device& RhiDevice, const rhi::BufferDescription& Description, u64 KeptBytes) {
+    GraphBuffer Grown;
+    if (!Grown.Create(RhiDevice, Description)) {
+        Grown.Destroy(RhiDevice);
+        return false;
+    }
+    if (KeptBytes > 0u) {
+        const bool Copied = RhiDevice.ImmediateSubmit([&](rhi::CommandList& Command) {
+            Command.BufferTransition(Handle, State, rhi::ResourceState::TransferSource);
+            Command.CopyBuffer(Handle, Grown.Handle, KeptBytes, 0, 0);
+            Command.BufferTransition(Grown.Handle, rhi::ResourceState::TransferDestination, Grown.UploadedState);
+        });
+        if (!Copied) {
+            Grown.Destroy(RhiDevice);
+            return false;
+        }
+        Grown.State = Grown.UploadedState;
+    }
+    Destroy(RhiDevice);
+    *this = std::move(Grown);
+    return true;
+}
+
+bool GraphBuffer::Upload(rhi::Device& RhiDevice, const void* Data, usize SizeBytes, usize OffsetBytes) {
+    if (!RhiDevice.UploadBufferData(Handle, Data, SizeBytes, OffsetBytes)) {
+        return false;
+    }
+    State = UploadedState;
+    return true;
+}
+
+void GraphBuffer::Destroy(rhi::Device& RhiDevice) {
+    if (ShaderIndex != rhi::Device::InvalidBindlessIndex) {
+        RhiDevice.UnregisterBindlessStorageBuffer(ShaderIndex);
+    }
+    if (Handle.IsValid()) {
+        RhiDevice.DestroyBuffer(Handle);
+    }
+    *this = GraphBuffer{};
+}
+
 void RenderGraph::PassBuilder::WriteClearedColor(GraphTexture& Target, core::Vec4 ClearColor) {
     AddColorAttachment(Target, ColorAttachmentBinding{.LoadClear = true, .ClearColor = ClearColor});
 }
@@ -207,38 +263,33 @@ u32 RenderGraph::PassBuilder::ReadTexture(GraphTexture& Texture, rhi::ResourceSt
     return Texture.ShaderIndex;
 }
 
-void RenderGraph::PassBuilder::ReadBuffer(RenderGraphBufferHandle Buffer, rhi::ResourceState ReadState) {
-    PLANA_ASSERT(
-        Buffer.IsValid() && Buffer.Index < Graph.Buffers.size(),
-        "Invalid RenderGraphBufferHandle in ReadBuffer"
-    );
+u32 RenderGraph::PassBuilder::ReadBuffer(GraphBuffer& Buffer, rhi::ResourceState ReadState) {
+    const u32 BufferIndex = Graph.IndexOfBuffer(Buffer);
     auto& Accesses = Graph.Passes[PassIndex].BufferAccesses;
     const bool Duplicate = std::ranges::any_of(Accesses, [&](const BufferAccess& Existing) {
-        return Existing.Resource == Buffer && Existing.State == ReadState && !Existing.IsWrite;
+        return Existing.Buffer == BufferIndex && Existing.State == ReadState && !Existing.IsWrite;
     });
     if (!Duplicate) {
         Accesses.push_back(
             BufferAccess{
-                .Resource = Buffer,
+                .Buffer = BufferIndex,
                 .State = ReadState,
                 .IsWrite = false,
             }
         );
     }
+    return Buffer.ShaderIndex;
 }
 
-void RenderGraph::PassBuilder::WriteBuffer(RenderGraphBufferHandle Buffer, rhi::ResourceState WriteState) {
-    PLANA_ASSERT(
-        Buffer.IsValid() && Buffer.Index < Graph.Buffers.size(),
-        "Invalid RenderGraphBufferHandle in WriteBuffer"
-    );
+u32 RenderGraph::PassBuilder::WriteBuffer(GraphBuffer& Buffer, rhi::ResourceState WriteState) {
     Graph.Passes[PassIndex].BufferAccesses.push_back(
         BufferAccess{
-            .Resource = Buffer,
+            .Buffer = Graph.IndexOfBuffer(Buffer),
             .State = WriteState,
             .IsWrite = true,
         }
     );
+    return Buffer.ShaderIndex;
 }
 
 void RenderGraph::PassBuilder::MarkSideEffect() noexcept {
@@ -265,21 +316,14 @@ u32 RenderGraph::IndexOfTexture(GraphTexture& Texture) {
     return Index;
 }
 
-RenderGraphBufferHandle RenderGraph::ImportBuffer(
-    std::string Name,
-    rhi::BufferHandle Handle,
-    rhi::ResourceState InitialState
-) {
-    Compiled = false;
-    const auto Index = static_cast<u32>(Buffers.size());
-    Buffers.push_back(
-        BufferNode{
-            .Name = std::move(Name),
-            .Handle = Handle,
-            .InitialState = InitialState,
-        }
-    );
-    return RenderGraphBufferHandle{.Index = Index};
+u32 RenderGraph::IndexOfBuffer(GraphBuffer& Buffer) {
+    PLANA_ASSERT(Buffer.IsValid(), "a pass uses a buffer that was not created");
+    const auto Found = std::ranges::find(Buffers, &Buffer);
+    const auto Index = static_cast<u32>(Found - Buffers.begin());
+    if (Found == Buffers.end()) {
+        Buffers.push_back(&Buffer);
+    }
+    return Index;
 }
 
 u32 RenderGraph::BeginPass(std::string Name) {
@@ -418,7 +462,7 @@ RenderGraph::PassEdges RenderGraph::BuildPassEdges(std::span<const u32> TextureS
         }
         for (const BufferAccess& Access : Passes[PassIndex].BufferAccesses) {
             if (Access.IsWrite) {
-                BufferHazards.NoteWriter(Access.Resource.Index, PassIndex);
+                BufferHazards.NoteWriter(Access.Buffer, PassIndex);
             }
         }
     }
@@ -436,11 +480,11 @@ RenderGraph::PassEdges RenderGraph::BuildPassEdges(std::span<const u32> TextureS
             });
         }
         for (const BufferAccess& Access : Pass.BufferAccesses) {
-            const u32 BufferIndex = Access.Resource.Index;
+            const u32 BufferIndex = Access.Buffer;
             if (Access.IsWrite) {
                 BufferHazards.Write(BufferIndex, PassIndex, AddEdge);
             } else {
-                const bool StartsUndefined = Buffers[BufferIndex].InitialState == rhi::ResourceState::Undefined;
+                const bool StartsUndefined = Buffers[BufferIndex]->State == rhi::ResourceState::Undefined;
                 BufferHazards.Read(BufferIndex, PassIndex, StartsUndefined, AddEdge);
             }
         }
@@ -666,7 +710,7 @@ void RenderGraph::SynthesizeBarriers(std::span<const u32> TextureSubOffsets) {
 
     std::vector<rhi::ResourceState> CurrentBufferState(Buffers.size());
     for (usize Index = 0; Index < Buffers.size(); ++Index) {
-        CurrentBufferState[Index] = Buffers[Index].InitialState;
+        CurrentBufferState[Index] = Buffers[Index]->State;
     }
 
     for (u32 PassIndex : ScheduledPassOrder) {
@@ -675,11 +719,11 @@ void RenderGraph::SynthesizeBarriers(std::span<const u32> TextureSubOffsets) {
             TransitionTexture(Pass, Access, TextureSubOffsets[Access.Texture], CurrentTextureSubStates);
         }
         for (const BufferAccess& Access : Pass.BufferAccesses) {
-            const u32 BufferIndex = Access.Resource.Index;
+            const u32 BufferIndex = Access.Buffer;
             const rhi::ResourceState PreviousState = CurrentBufferState[BufferIndex];
             if (NeedsBarrier(PreviousState, Access.State, Access.IsWrite)) {
                 CurrentBufferState[BufferIndex] =
-                    EmitOrMergeBufferBarrier(Pass, Buffers[BufferIndex].Handle, PreviousState, Access.State);
+                    EmitOrMergeBufferBarrier(Pass, Buffers[BufferIndex]->Handle, PreviousState, Access.State);
             }
         }
     }
@@ -696,6 +740,9 @@ void RenderGraph::SynthesizeBarriers(std::span<const u32> TextureSubOffsets) {
             }
         }
         Textures[TextureIndex]->State = AllSame ? FirstState : rhi::ResourceState::Undefined;
+    }
+    for (usize Index = 0; Index < Buffers.size(); ++Index) {
+        Buffers[Index]->State = CurrentBufferState[Index];
     }
 }
 

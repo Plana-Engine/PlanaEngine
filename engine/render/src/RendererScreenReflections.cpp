@@ -126,12 +126,8 @@ void Renderer::ImplState::AddScreenReflectionPasses(FrameState& F) {
             Push.DepthBindless = Builder.ReadTexture(*F.PrepassDepth);
             Push.NormalRoughnessBindless = Builder.ReadTexture(Targets.PrepassNormalRoughness);
             Push.HistoryBindless = Builder.ReadTexture(Targets.TaaHistory[PreviousIndex]);
-            Builder.ReadBuffer(F.RenderGraphGlobals, rhi::ResourceState::ShaderRead);
             if (RayScene.Active) {
-                Builder.ReadBuffer(F.RenderGraphInstances, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(F.RenderGraphVertices, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(F.RenderGraphMaterials, rhi::ResourceState::ShaderRead);
-                ReadProbeGi(F, Builder);
+                ReadRayHitGeometry(F, Builder);
             }
             Builder.WriteOverColor(Targets.ScreenReflection[TracedReflectionIndex]);
             Builder.WriteOverColor(Targets.ScreenReflection[ReflectionHitDistanceIndex]);
@@ -154,7 +150,6 @@ void Renderer::ImplState::AddScreenReflectionPasses(FrameState& F) {
             ScreenReflectionPushConstants Push = Shared;
             Push.DepthBindless = Builder.ReadTexture(*F.PrepassDepth);
             Push.NormalRoughnessBindless = Builder.ReadTexture(Targets.PrepassNormalRoughness);
-            Builder.ReadBuffer(F.RenderGraphGlobals, rhi::ResourceState::ShaderRead);
             Push.SourceBindless = Builder.ReadTexture(Targets.ScreenReflection[TracedReflectionIndex]);
             Push.HitDistanceBindless = Builder.ReadTexture(Targets.ScreenReflection[ReflectionHitDistanceIndex]);
             Push.HistoryBindless = rhi::Device::InvalidBindlessIndex;
