@@ -173,6 +173,8 @@ namespace {
 
 struct MirrorFloorOptions {
     f32 FloorRoughness = 0.0f;
+    // Below 1 the floor is a pane of glass over the black sky.
+    f32 FloorOpacity = 1.0f;
     f32 CameraPitchDegrees = 0.0f;
     f32 WallHeightM = 8.0f;
     f32 WallWidthM = 40.0f;
@@ -208,8 +210,10 @@ struct MirrorFloorResult {
     WriteText(
         "materials/mirror.material.json",
         std::format(
-            R"({{"schema_version": 1, "base_color": [1.0, 1.0, 1.0, 1.0], "metallic": 1.0, "roughness": {}}})",
-            Options.FloorRoughness
+            R"({{"schema_version": 1, "base_color": [1.0, 1.0, 1.0, {}], "metallic": 1.0, "roughness": {}, "alpha_mode": "{}"}})",
+            Options.FloorOpacity,
+            Options.FloorRoughness,
+            Options.FloorOpacity < 1.0f ? "Blend" : "Opaque"
         )
     );
     WriteText(
@@ -397,7 +401,10 @@ TEST_CASE("A rough floor spreads a small bright light smoothly", "[render][refle
     CHECK(Grain < 0.05);
 }
 
-TEST_CASE("A reflection next to a rough floor keeps its light while the camera walks", "[render][reflections][cooker]") {
+TEST_CASE(
+    "A reflection next to a rough floor keeps its light while the camera walks",
+    "[render][reflections][cooker]"
+) {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     constexpr f32 RoughLeftOfM = -0.3f;
@@ -416,6 +423,29 @@ TEST_CASE("A reflection next to a rough floor keeps its light while the camera w
     INFO("the darkest place keeps " << KeptLight << " of its light");
     CHECK(FloorRed(Result->HeldImage).Brightest > 100);
     CHECK(KeptLight > 0.85);
+}
+
+TEST_CASE("Glass reflects as much light as an opaque surface", "[render][reflections][cooker]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    const std::optional<MirrorFloorResult> Opaque = RenderMirrorFloor({.FloorRoughness = 0.2f, .Quality = "High"});
+    if (!Opaque) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping glass reflection test");
+    }
+    const std::optional<MirrorFloorResult> Glass =
+        RenderMirrorFloor({.FloorRoughness = 0.2f, .FloorOpacity = 0.35f, .Quality = "High"});
+    REQUIRE(Glass.has_value());
+    test::SaveTestImage("screen_reflections_glass", Glass->Image);
+    CHECK(Glass->ScreenReflectionsRendered);
+    CHECK(Glass->ValidationErrorCount == 0u);
+
+    const RedRange OpaqueRed = FloorRed(Opaque->Image);
+    const RedRange GlassRed = FloorRed(Glass->Image);
+    INFO("opaque " << OpaqueRed.Darkest << " to " << OpaqueRed.Brightest);
+    INFO("glass " << GlassRed.Darkest << " to " << GlassRed.Brightest);
+    CHECK(OpaqueRed.Darkest > 100);
+    CHECK(GlassRed.Darkest > OpaqueRed.Darkest * 9 / 10);
+    CHECK(GlassRed.Brightest < OpaqueRed.Brightest * 11 / 10);
 }
 
 TEST_CASE("A floor reflects a wall outside the picture when the GPU traces rays", "[render][reflections][cooker]") {
