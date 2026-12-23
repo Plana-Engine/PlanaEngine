@@ -64,12 +64,10 @@ inline constexpr std::array<std::string_view, 14> MaterialInstanceOwnKeys = {
         );
     }
     std::string Text((std::istreambuf_iterator<char>(Input)), std::istreambuf_iterator<char>());
-    std::string ParseError;
-    std::optional<core::Json> Parsed = core::Json::Parse(Text, &ParseError);
+    core::Result<core::Json> Parsed = core::Json::Parse(Text);
     if (!Parsed) {
         return core::Fail(
-            core::ErrorCode::InvalidData,
-            std::format("Invalid JSON in '{}': {}", PathToUtf8(FilePath), ParseError)
+            std::move(Parsed).error().WithContext(std::format("Invalid JSON in '{}'", PathToUtf8(FilePath)))
         );
     }
     if (!Parsed->IsObject()) {

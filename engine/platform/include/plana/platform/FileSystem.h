@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -32,12 +33,12 @@ public:
     [[nodiscard]] static std::string GetExecutableDirectory();
     [[nodiscard]] static std::string GetUserDataDirectory(std::string_view AppFolderName);
 
-    [[nodiscard]] bool Initialize(const VfsConfig& Config = {});
+    void Initialize(const VfsConfig& Config = {});
     void Shutdown();
 
     [[nodiscard]] bool IsInitialized() const noexcept;
 
-    [[nodiscard]] bool MountDirectory(
+    void MountDirectory(
         std::string_view Alias,
         std::string_view PhysicalDirectory,
         i32 Priority = 0,
@@ -46,14 +47,15 @@ public:
 
     [[nodiscard]] core::Result<void> MountPak(std::string_view PakFilePath, i32 Priority = 0);
 
-    [[nodiscard]] std::string ResolveReadPath(std::string_view LogicalOrPhysicalPath) const;
-    [[nodiscard]] std::string ResolveWritePath(std::string_view LogicalOrPhysicalPath) const;
+    // Empty when the file is missing, and also when it exists only inside a .pak: a packed file has no path of its own.
+    [[nodiscard]] std::string LooseFilePath(std::string_view LogicalOrPhysicalPath) const;
+    [[nodiscard]] std::string MountedLooseFilePath(std::string_view LogicalPath) const;
 
-    [[nodiscard]] std::string ResolveMountedReadPath(std::string_view LogicalPath) const;
+    [[nodiscard]] std::string ResolveWritePath(std::string_view LogicalOrPhysicalPath) const;
     [[nodiscard]] std::string ResolveMountedWritePath(std::string_view LogicalPath) const;
 
     [[nodiscard]] bool Exists(std::string_view LogicalOrPhysicalPath) const;
-    [[nodiscard]] bool GetFileSize(std::string_view LogicalOrPhysicalPath, u64& OutSizeBytes) const;
+    [[nodiscard]] std::optional<u64> FindFileSizeBytes(std::string_view LogicalOrPhysicalPath) const;
 
     [[nodiscard]] std::vector<std::string> ListFiles(
         std::string_view LogicalDirectory,
@@ -62,6 +64,7 @@ public:
     ) const;
 
     [[nodiscard]] core::Result<std::string> ReadText(std::string_view LogicalOrPhysicalPath) const;
+    [[nodiscard]] core::Result<core::Json> ReadJson(std::string_view LogicalOrPhysicalPath) const;
     [[nodiscard]] core::Result<std::vector<u8>> ReadBytes(std::string_view LogicalOrPhysicalPath) const;
 
     [[nodiscard]] core::Result<usize> ReadRange(
@@ -77,8 +80,6 @@ public:
     [[nodiscard]] core::Json Inspect() const;
 
 private:
-    [[nodiscard]] std::string ResolveWritePathImpl(std::string_view LogicalOrPhysicalPath, bool AllowPhysical) const;
-
     struct ImplState;
     std::unique_ptr<ImplState> Impl;
 };

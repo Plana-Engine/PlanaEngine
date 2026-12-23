@@ -15,6 +15,7 @@
 #include "plana/asset/AssetManager.h"
 #include "plana/core/Json.h"
 #include "plana/gameplay/CameraRig.h"
+#include "plana/gameplay/CameraShake.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/Interaction.h"
 #include "plana/gameplay/KinematicMover.h"
@@ -33,6 +34,7 @@ void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
     physics::PhysicsWorld::RegisterComponents(TargetWorld);
     anim::AnimationEngine::RegisterComponents(TargetWorld);
     gameplay::RegisterCameraRigComponents(TargetWorld);
+    gameplay::RegisterCameraShakeTypes(TargetWorld);
     gameplay::RegisterPlayerComponents(TargetWorld);
     gameplay::RegisterGameStateTypes(TargetWorld);
     gameplay::RegisterSaveGameTypes(TargetWorld);
@@ -109,7 +111,7 @@ bool Runtime::SubmitPlayerInput(u32 Slot, const platform::ResolvedInputActions& 
     if (Slot == 0u || Slot >= gameplay::MaxPlayerSlots) {
         return false;
     }
-    Self->SubmittedPlayerInputs.Slots[Slot] = Actions;
+    Self->SubmittedPlayerInputs[Slot] = Actions;
     Self->PlayerInputSubmitted = true;
     return true;
 }
@@ -118,7 +120,7 @@ core::Result<void> Runtime::SendRequestJson(std::string_view TypeName, const cor
     if (core::Result<void> Sent = Self->ActiveWorld.SendRequestJson(TypeName, Fields); !Sent) {
         return Sent;
     }
-    RecordRepeatedChange(core::Json{{"request", TypeName}, {"fields", Fields}});
+    RecordRepeatedChange({.What = RepeatedChange::Kind::Request, .Name = std::string(TypeName), .Value = Fields});
     return {};
 }
 
@@ -235,7 +237,7 @@ bool Runtime::IsSceneGameModuleMismatched() const noexcept {
 }
 
 const platform::InputActionMap& Runtime::GetInputActionMap() const noexcept {
-    return Self->InputActions;
+    return Self->InputActions[0];
 }
 
 physics::PhysicsWorld& Runtime::GetPhysicsWorld() noexcept {
@@ -398,8 +400,7 @@ bool Runtime::RenderAndCaptureSettled(render::ImageRgba8& OutImage) {
     }
     render::RenderScene Still = BuildWorldRenderScene({.WaitForAssets = true, .HoldStill = true});
     render::RenderScene Shown = BuildWorldRenderScene({.WaitForAssets = true});
-    RunCaptureHooksAndUi();
-    return CaptureSettled(OutImage, std::move(Still), std::move(Shown));
+    return CaptureSettled(OutImage, std::move(Still), std::move(Shown), CaptureUi::Shown);
 }
 
 bool Runtime::RenderAndCaptureFromView(render::ImageRgba8& OutImage, const world::TransformComponent& View) {
@@ -413,14 +414,18 @@ bool Runtime::RenderAndCaptureFromView(render::ImageRgba8& OutImage, const world
     Viewer.Pose = View;
     render::RenderScene Scene = BuildWorldRenderScene({.WaitForAssets = true, .HoldStill = true});
     Viewer = Saved;
-    Self->RendererLayer->SetUiDrawList(render::UiDrawLayer::Game, {});
     render::RenderScene Shown = Scene;
-    return CaptureSettled(OutImage, std::move(Scene), std::move(Shown));
+    return CaptureSettled(OutImage, std::move(Scene), std::move(Shown), CaptureUi::Hidden);
 }
 
 // The image depends on the scene alone, not on the frames drawn before: the capture is a cut, and one full cycle of
 // the anti-aliasing jitter gives it the image a settled frame has. The next live frame is a cut back.
-bool Runtime::CaptureSettled(render::ImageRgba8& OutImage, render::RenderScene Still, render::RenderScene Shown) {
+bool Runtime::CaptureSettled(
+    render::ImageRgba8& OutImage,
+    render::RenderScene Still,
+    render::RenderScene Shown,
+    CaptureUi Ui
+) {
     constexpr u32 SettleFrames = 7;
     constexpr u64 CaptureCutSalt = 0x9E3779B97F4A7C15ULL;
     const u64 CutKey = ++Self->CapturesTaken * CaptureCutSalt;
@@ -436,6 +441,12 @@ bool Runtime::CaptureSettled(render::ImageRgba8& OutImage, render::RenderScene S
         }
     }
     Target.SetRenderScene(std::move(Shown));
+    // Every frame uses up the UI it is given, so the UI is drawn for the captured frame, after the settling ones.
+    if (Ui == CaptureUi::Shown) {
+        RunCaptureHooksAndUi();
+    } else {
+        Target.SetUiDrawList(render::UiDrawLayer::Game, {});
+    }
     return Target.RenderFrame(true) && Target.CaptureOffscreenImage(OutImage);
 }
 

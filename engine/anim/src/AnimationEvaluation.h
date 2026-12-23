@@ -32,19 +32,6 @@ struct ResolvedClipRef {
     RetargetRigPairPtr RigPair;
 };
 
-struct ClipLeaseSlot {
-    std::string Path;
-    asset::AnimationLease Lease;
-    std::string CachedSourceAvatarPath;
-    asset::HumanoidAvatarPtr CachedSourceAvatar;
-    std::string SourceSkeletonPath;
-    asset::SkeletonLease SourceSkeletonLease;
-    core::Uuid CachedSourceSkeletonHash{};
-    core::Uuid CachedTargetSkeletonHash{};
-    asset::HumanoidAvatarPtr CachedTargetAvatar;
-    RetargetRigPairPtr CachedRigPair;
-};
-
 struct RetargetPairKey {
     core::Uuid SourceSkeletonHash{};
     core::Uuid TargetSkeletonHash{};
@@ -67,6 +54,17 @@ struct RetargetPairKeyHasher {
         }
         return Hash;
     }
+};
+
+struct ClipLeaseSlot {
+    std::string Path;
+    asset::AnimationLease Lease;
+    std::string SourceAvatarPath;
+    asset::HumanoidAvatarPtr SourceAvatar;
+    std::string SourceSkeletonPath;
+    asset::SkeletonLease SourceSkeletonLease;
+    RetargetPairKey RigPairKey;
+    RetargetRigPairPtr RigPair;
 };
 
 struct CachedHumanoidJoints {
@@ -112,9 +110,10 @@ struct EntityAnimationCache {
     f32 RootYawBaseRad = 0.0f;
 
     CachedHumanoidJoints Joints{};
-    core::SkeletonPath CachedSkeletonPath;
+    std::string SkeletonPath;
     std::string CachedAvatarPath;
     asset::SkeletonLease SkeletonLease;
+    asset::SkeletonAssetPtr Skeleton;
     asset::HumanoidAvatarPtr Avatar;
 
     world::EntityId LeaderEntity{};
@@ -150,6 +149,9 @@ struct EvaluateSampleInput {
     return Input != nullptr ? *Input : Standing;
 }
 
+inline const AnimationStateClipDescription DefaultStateClip{};
+inline const AnimationUpperLayerDescription DefaultUpperLayer{};
+
 struct EvaluationWorkItem {
     world::EntityId Entity{};
     f32 EffectiveDeltaSec = 0.0f;
@@ -183,28 +185,21 @@ struct EvaluationWorkItem {
     asset::SkeletonAssetPtr Skeleton;
     std::shared_ptr<const AnimationGraph> Graph;
 
+    // Entries of Graph, or the defaults when no entry applies.
+    const AnimationStateClipDescription* StateSettings = &DefaultStateClip;
+    const AnimationStateClipDescription* LandingSettings = &DefaultStateClip;
+    const AnimationUpperLayerDescription* UpperLayerSettings = &DefaultUpperLayer;
+
     ResolvedClipRef PlayerClip{};
 
     std::vector<EvaluateSampleInput> GraphSamples2D;
     ResolvedClipRef ActiveStateClip{};
     std::vector<ResolvedClipRef> MovingStateClips;
-    f32 MovingStateSpeedMps = 0.0f;
-    f32 FallStartSec = 0.0f;
     ResolvedClipRef AirStateClip{};
     std::vector<ResolvedClipRef> MovingAirClips;
-    f32 AirStartSec = 0.0f;
-    f32 AirBlendSec = 0.1f;
-    f32 AirRiseSpeedMps = 5.0f;
-    f32 AirFallSpeedMps = 6.0f;
     ResolvedClipRef LandClip{};
     std::vector<ResolvedClipRef> MovingLandClips;
-    f32 LandContactSec = 0.0f;
-    f32 LandBlendOutSec = 0.2f;
     bool PendingClipTransition = false;
-    bool ActiveStateLooping = false;
-    bool ActiveStateExtractsRootMotion = false;
-    core::StringId ActiveStateOnFinish;
-    f32 ActiveStateEnterHalfLifeSec = 0.0f;
 
     std::vector<ResolvedClipRef> MotionClips;
     std::shared_ptr<const MotionDatabase> MotionDatabasePtr;
@@ -212,10 +207,6 @@ struct EvaluationWorkItem {
     std::vector<ResolvedClipRef> TurnAroundClips;
 
     ResolvedClipRef UpperLayerClip{};
-    bool UpperLayerAdditive = false;
-    bool UpperLayerLooping = true;
-    f32 UpperSpineFeather = 0.45f;
-    f32 UpperChestFeather = 0.85f;
 
     const SpringBoneComponent* SpringComponent = nullptr;
     SpringBoneRuntimeComponent* SpringRun = nullptr;
@@ -237,6 +228,17 @@ struct EvaluationWorkItem {
 ) noexcept {
     return Run.BasePoses.empty() ? MeshRun.LocalPoses : Run.BasePoses;
 }
+
+[[nodiscard]] inline bool IsStanding(const EvaluateSampleInput& Sample) noexcept {
+    return glm::length(Sample.VelocityLocal) <= 0.1f;
+}
+
+// A looping clip shows the same pose a whole number of clip lengths earlier, where an f32 still holds each tick
+// exactly.
+[[nodiscard]] f32 KeepLoopTimePrecise(f32 TimeSec, f32 ClipDurationSec) noexcept;
+
+// Forgets the motion of the character on its feet: a ragdoll moves it another way.
+void ResetGroundedMotion(AnimatorRuntimeComponent& Run);
 
 [[nodiscard]] AnimationWorkerScratch& WorkerScratch() noexcept;
 [[nodiscard]] MmdSolveScratch& MmdWorkerScratch() noexcept;

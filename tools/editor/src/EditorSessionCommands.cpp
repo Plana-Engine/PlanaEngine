@@ -231,6 +231,11 @@ void EditorSession::ImplState::RunCommand(ShortcutCommand Command) {
         case ShortcutCommand::OpenPreferences:
             ShowWindow(OpenWindow == EditorWindow::Preferences ? EditorWindow::None : EditorWindow::Preferences);
             return;
+        case ShortcutCommand::OpenProjectSettings:
+            ShowWindow(
+                OpenWindow == EditorWindow::ProjectSettings ? EditorWindow::None : EditorWindow::ProjectSettings
+            );
+            return;
         case ShortcutCommand::ViewWireframe:
         case ShortcutCommand::ViewUnlit:
         case ShortcutCommand::ViewLit:
@@ -420,12 +425,11 @@ void EditorSession::ImplState::FocusSelection() {
 }
 
 void EditorSession::ImplState::OpenSelectedPrefab() {
-    world::PrefabInstanceInfo Instance;
-    if (ContentBrowser == nullptr ||
-        !world::FindPrefabInstanceOf(RuntimePtr->GetWorld(), Selection.GetActive(), Instance)) {
+    const auto Instance = world::FindPrefabInstanceOf(RuntimePtr->GetWorld(), Selection.GetActive());
+    if (ContentBrowser == nullptr || !Instance.has_value()) {
         return;
     }
-    ContentBrowser->OpenFileWindow(Instance.Prefab.GetPath());
+    ContentBrowser->OpenFileWindow(Instance->Prefab.GetPath());
     StatusBanner = ContentBrowser->GetStatus();
 }
 

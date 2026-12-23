@@ -25,6 +25,7 @@ template <typename ValuesType, typename GetValuesType>
 [[nodiscard]] ParticleSection MakeSection(
     ParticleSectionKind Kind,
     std::string_view Name,
+    std::string_view Description,
     const std::vector<ParticleRendererType>& Renderers,
     GetValuesType GetValues,
     core::TypeBuilder<ValuesType>&& Described,
@@ -42,6 +43,7 @@ template <typename ValuesType, typename GetValuesType>
         .Example = Example,
     };
     Section.Fields.Name = Section.Name;
+    Section.Fields.Description = std::string(Description);
     return Section;
 }
 
@@ -49,6 +51,7 @@ template <typename ValuesType, typename GetValuesType>
     return MakeSection(
         ParticleSectionKind::Emitter,
         {},
+        "One stream of particles that share a look; an effect plays all of its emitters together",
         AnyRenderer,
         std::identity{},
         std::move(
@@ -66,6 +69,7 @@ template <typename ValuesType, typename GetValuesType>
     return MakeSection(
         ParticleSectionKind::Spawn,
         {},
+        "When particles appear and how many",
         AnyRenderer,
         &Emitter::Spawn,
         std::move(
@@ -96,6 +100,7 @@ template <typename ValuesType, typename GetValuesType>
             return MakeSection(
                 Kind,
                 Name,
+                "How long each particle lives",
                 AnyRenderer,
                 &Emitter::Lifetime,
                 std::move(
@@ -109,6 +114,7 @@ template <typename ValuesType, typename GetValuesType>
             return MakeSection(
                 Kind,
                 Name,
+                "Starts particles inside a sphere instead of at one point",
                 AnyRenderer,
                 &Emitter::SpawnSphere,
                 std::move(
@@ -141,6 +147,7 @@ template <typename ValuesType, typename GetValuesType>
             return MakeSection(
                 Kind,
                 Name,
+                "Throws particles out in a cone, such as sparks or a fountain",
                 AnyRenderer,
                 &Emitter::ConeVelocity,
                 std::move(
@@ -159,6 +166,7 @@ template <typename ValuesType, typename GetValuesType>
             return MakeSection(
                 Kind,
                 Name,
+                "How big each particle starts",
                 AnyRenderer,
                 &Emitter::Size,
                 std::move(
@@ -172,6 +180,7 @@ template <typename ValuesType, typename GetValuesType>
             return MakeSection(
                 Kind,
                 Name,
+                "The color each particle starts with",
                 AnyRenderer,
                 &Emitter::Color,
                 std::move(
@@ -186,6 +195,7 @@ template <typename ValuesType, typename GetValuesType>
             return MakeSection(
                 Kind,
                 Name,
+                "Starts particles turned, and keeps them turning",
                 {ParticleRendererType::Sprite, ParticleRendererType::Mesh},
                 &Emitter::Rotation,
                 std::move(
@@ -217,6 +227,7 @@ template <typename ValuesType, typename GetValuesType>
             return MakeSection(
                 Kind,
                 Name,
+                "Pushes particles steadily one way, such as gravity, wind or rising smoke",
                 AnyRenderer,
                 &Emitter::Acceleration,
                 std::move(
@@ -231,6 +242,7 @@ template <typename ValuesType, typename GetValuesType>
             return MakeSection(
                 Kind,
                 Name,
+                "Slows particles down, as air does",
                 AnyRenderer,
                 &Emitter::Drag,
                 std::move(
@@ -285,6 +297,7 @@ template <typename ValuesType, typename GetValuesType>
             return MakeSection(
                 Kind,
                 Name,
+                "Grows or shrinks particles as they age",
                 AnyRenderer,
                 &Emitter::SizeOverLife,
                 std::move(
@@ -299,6 +312,7 @@ template <typename ValuesType, typename GetValuesType>
             return MakeSection(
                 Kind,
                 Name,
+                "Changes color as particles age, such as a fade out",
                 AnyRenderer,
                 &Emitter::ColorOverLife,
                 std::move(
@@ -318,10 +332,11 @@ template <typename ValuesType, typename GetValuesType>
             return MakeSection(
                 Kind,
                 Name,
+                "Bounces particles off what the camera sees",
                 {ParticleRendererType::Sprite, ParticleRendererType::Ribbon},
                 &Emitter::DepthCollision,
                 std::move(
-                    core::TypeBuilder<ParticleDepthCollision>("Bounces particles off what the camera sees")
+                    core::TypeBuilder<ParticleDepthCollision>()
                         .Field("Bounce", &ParticleDepthCollision::Bounce)
                         .Required()
                         .Range(0.0, 1.0)
@@ -342,10 +357,11 @@ template <typename ValuesType, typename GetValuesType>
             return MakeSection(
                 Kind,
                 Name,
+                "Eats the sprite away along a noise texture",
                 {ParticleRendererType::Sprite},
                 &Emitter::Dissolve,
                 std::move(
-                    core::TypeBuilder<ParticleDissolve>("Eats the sprite away along a noise texture")
+                    core::TypeBuilder<ParticleDissolve>()
                         .Field("Texture", &ParticleDissolve::Texture)
                         .Required()
                         .Field("Amount", &ParticleDissolve::Amount)
@@ -373,8 +389,8 @@ template <typename ValuesType, typename GetValuesType>
 
 [[nodiscard]] core::TypeBuilder<ParticleRender> DescribeSpriteAndRibbonLook() {
     core::TypeBuilder<ParticleRender> Look;
-    Look.EnumField("BlendMode", &ParticleRender::BlendMode)
-        .EnumField("Lighting", &ParticleRender::Lighting)
+    Look.Field("BlendMode", &ParticleRender::BlendMode)
+        .Field("Lighting", &ParticleRender::Lighting)
         .Field("EmissiveNits", &ParticleRender::EmissiveNits)
         .AtLeast(0.0)
         .Describe("Light the particle gives off, in nits")
@@ -392,6 +408,7 @@ template <typename ValuesType, typename GetValuesType>
             return MakeSection(
                 Kind,
                 Name,
+                "Draws each particle as a flat picture that faces the camera, such as smoke, fire or sparks",
                 {Type},
                 &Emitter::Render,
                 std::move(
@@ -410,11 +427,20 @@ template <typename ValuesType, typename GetValuesType>
                 )
             );
         case ParticleRendererType::Ribbon:
-            return MakeSection(Kind, Name, {Type}, &Emitter::Render, DescribeSpriteAndRibbonLook());
+            return MakeSection(
+                Kind,
+                Name,
+                "Joins the emitter's particles into one band in spawn order: a trail behind a moving thing, such as a "
+                "ball, sword or bullet. An emitter that jumps to a new place draws the band across the gap",
+                {Type},
+                &Emitter::Render,
+                DescribeSpriteAndRibbonLook()
+            );
         case ParticleRendererType::Mesh:
             return MakeSection(
                 Kind,
                 Name,
+                "Draws each particle as a 3D model, such as debris",
                 {Type},
                 &Emitter::Render,
                 std::move(
@@ -435,12 +461,13 @@ template <typename ValuesType, typename GetValuesType>
     return MakeSection(
         ParticleSectionKind::RenderOption,
         "flipbook",
+        "Plays the texture as a grid of frames",
         {ParticleRendererType::Sprite},
         [](Emitter& Owner) -> ParticleFlipbook& {
             return Owner.Render.Flipbook;
         },
         std::move(
-            core::TypeBuilder<ParticleFlipbook>("Plays the texture as a grid of frames")
+            core::TypeBuilder<ParticleFlipbook>()
                 .Field("Columns", &ParticleFlipbook::Columns)
                 .Required()
                 .Range(1.0, ParticleFlipbookMaxSide)
@@ -482,12 +509,13 @@ template <typename ValuesType, typename GetValuesType>
     return MakeSection(
         ParticleSectionKind::RenderOption,
         "uv_distortion",
+        "Warps the texture with a noise texture",
         {ParticleRendererType::Sprite},
         [](Emitter& Owner) -> ParticleUvDistortion& {
             return Owner.Render.UvDistortion;
         },
         std::move(
-            core::TypeBuilder<ParticleUvDistortion>("Warps the texture with a noise texture")
+            core::TypeBuilder<ParticleUvDistortion>()
                 .Field("Texture", &ParticleUvDistortion::Texture)
                 .Required()
                 .Field("Strength", &ParticleUvDistortion::Strength)

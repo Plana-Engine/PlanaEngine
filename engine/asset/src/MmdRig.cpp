@@ -114,8 +114,11 @@ std::string MmdRigToJsonText(const MmdRigData& Rig) {
 }
 
 core::Result<MmdRigData> MmdRigFromJsonText(std::string_view Text, u32 JointCount) {
-    const core::Json Root = core::Json::Parse(Text).value_or(core::Json());
-    core::JsonObjectReader Reader(Root, "MMD rig");
+    const core::Result<core::Json> Root = core::Json::Parse(Text);
+    if (!Root) {
+        return core::Fail(Root.error().WithContext("MMD rig"));
+    }
+    core::JsonObjectReader Reader(*Root, "MMD rig");
     u32 Version = 0;
     Reader.ReadRequired("version", Version);
     if (!Reader.HasError() && Version != MmdRigVersion) {

@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <format>
 #include <mutex>
+#include <ranges>
 #include <system_error>
 #include <thread>
 #include <utility>
@@ -105,25 +106,18 @@ std::string FindExecutableOnPath(std::string_view Name) {
     constexpr char PathSeparator = ':';
     const std::vector<std::string> Extensions{""};
 #endif
-    const std::string PathValue = ReadEnvironmentVariable("PATH");
-    const std::string_view PathList(PathValue);
-    std::size_t Start = 0;
-    while (Start <= PathList.size()) {
-        std::size_t End = PathList.find(PathSeparator, Start);
-        if (End == std::string_view::npos) {
-            End = PathList.size();
+    const std::string PathList = ReadEnvironmentVariable("PATH");
+    for (const auto DirectoryRange : std::views::split(PathList, PathSeparator)) {
+        const std::filesystem::path Directory{std::string_view(DirectoryRange)};
+        if (Directory.empty()) {
+            continue;
         }
-        const std::string_view Directory = PathList.substr(Start, End - Start);
-        if (!Directory.empty()) {
-            for (const std::string& Extension : Extensions) {
-                const std::filesystem::path Candidate =
-                    std::filesystem::path(Directory) / (std::string(Name) + Extension);
-                if (std::filesystem::is_regular_file(Candidate, Error)) {
-                    return Candidate.string();
-                }
+        for (const std::string& Extension : Extensions) {
+            const std::filesystem::path Candidate = Directory / (std::string(Name) + Extension);
+            if (std::filesystem::is_regular_file(Candidate, Error)) {
+                return Candidate.string();
             }
         }
-        Start = End + 1u;
     }
     return {};
 }

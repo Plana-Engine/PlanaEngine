@@ -31,6 +31,20 @@ ClipKeySegment FindClipKeySegment(
     return Segment;
 }
 
+std::optional<std::span<const f32>> FindChannelTimes(
+    const asset::AnimationAssetData& Clip,
+    const asset::AnimationChannelBinaryDescription& Channel,
+    u32 ValuesPerKey
+) noexcept {
+    const u64 ValueCount = static_cast<u64>(Channel.SampleCount) * ValuesPerKey;
+    if (ValueCount == 0u ||
+        static_cast<u64>(Channel.FirstTimeIndex) + Channel.SampleCount > Clip.KeyframeTimes.size() ||
+        static_cast<u64>(Channel.FirstValueIndex) + ValueCount > Clip.KeyframeValues.size()) {
+        return std::nullopt;
+    }
+    return std::span<const f32>(Clip.KeyframeTimes).subspan(Channel.FirstTimeIndex, Channel.SampleCount);
+}
+
 f32 ResolveClipTime(const asset::AnimationAssetData& Clip, f32 TimeSec, bool Looping) noexcept {
     const f32 SafeTime = std::isfinite(TimeSec) ? TimeSec : 0.0f;
     f32 EvaluationTime = 0.0f;
@@ -80,16 +94,13 @@ bool SampleClipChannel(
     }
     const asset::AnimationChannelBinaryDescription& Channel = Clip.Channels[ChannelIndex];
     const u32 Stride = Channel.ValueArity;
-    if (Channel.SampleCount == 0u || Stride == 0u ||
-        static_cast<u64>(Channel.FirstTimeIndex) + Channel.SampleCount > Clip.KeyframeTimes.size() ||
-        static_cast<u64>(Channel.FirstValueIndex) + (static_cast<u64>(Channel.SampleCount) * Stride) >
-            Clip.KeyframeValues.size()) {
+    const std::optional<std::span<const f32>> Times = FindChannelTimes(Clip, Channel, Stride);
+    if (!Times) {
         return false;
     }
-    const std::span<const f32> Times(Clip.KeyframeTimes.data() + Channel.FirstTimeIndex, Channel.SampleCount);
     const f32 Time = std::isfinite(TimeSec) ? TimeSec : 0.0f;
 
-    const ClipKeySegment Segment = FindClipKeySegment(Times, Time, Channel.Interpolation);
+    const ClipKeySegment Segment = FindClipKeySegment(*Times, Time, Channel.Interpolation);
     const usize Count = std::min<usize>(Stride, Out.size());
     const usize Base0 = Channel.FirstValueIndex + (static_cast<usize>(Segment.Frame0) * Stride);
     const usize Base1 = Channel.FirstValueIndex + (static_cast<usize>(Segment.Frame1) * Stride);
