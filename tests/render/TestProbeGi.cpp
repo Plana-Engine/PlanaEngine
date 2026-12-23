@@ -2,6 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <set>
+#include <string>
 #include <vector>
 
 #include "TestConsoleSilence.h"
@@ -9,6 +10,7 @@
 #include "TestTemporaryPath.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/JobSystem.h"
+#include "plana/core/Log.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/ProbeGiPlan.h"
@@ -437,6 +439,39 @@ TEST_CASE("Probe GI gives the same light with fewer or more rays per probe", "[r
     CHECK(Validation.ErrorCount == 0u);
     CHECK(Validation.WarningCount == 0u);
     TargetRenderer.Shutdown();
+}
+
+TEST_CASE("A GI volume that needs too many probes is named in one warning", "[render][gi]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    MaterialRooms Rooms;
+    if (!Rooms.Initialize()) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping probe GI budget test");
+    }
+    if (!Rooms.SupportsRayQuery()) {
+        Rooms.TargetRenderer.Shutdown();
+        SKIP("The device has no ray queries, so probe GI is off");
+    }
+    std::vector<std::string> Warnings;
+    const u64 Sink = core::Logger::AddSink([&](const core::LogRecord& Record) {
+        if (Record.Message.contains("GI volume")) {
+            Warnings.emplace_back(Record.Message);
+        }
+    });
+    const auto RenderWith = [&](render::RenderGiVolume Volume) {
+        render::RenderScene Scene = MakeTwoRooms(0.0, true);
+        Scene.GiVolumes = {Volume};
+        Rooms.TargetRenderer.SetRenderScene(std::move(Scene));
+        for (u32 Frame = 0; Frame < 3u; ++Frame) {
+            REQUIRE(Rooms.TargetRenderer.RenderFrame(true));
+        }
+    };
+    RenderWith(MakeVolume(1u, core::Vec3{18.0f, 1.5f, 10.0f}, 0.5f));
+    CHECK(Warnings.empty());
+    RenderWith(MakeVolume(1u, core::Vec3{18.0f, 1.5f, 10.0f}, 0.4f));
+    core::Logger::RemoveSink(Sink);
+    REQUIRE(Warnings.size() == 1u);
+    CHECK(Warnings.front().contains("16384"));
+    Rooms.ShutdownCleanly();
 }
 
 namespace {

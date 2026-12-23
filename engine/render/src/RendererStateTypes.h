@@ -381,6 +381,7 @@ struct ProbeGiState {
     FrameRingBuffer VolumeRing{"GiVolumes"};
     std::vector<GpuGiVolume> CpuVolumes;
     std::vector<GiVolumeKey> LayoutKeys;
+    std::vector<GiVolumeKey> UnlitVolumes;
     bool ResetProbes = false;
     u32 TotalProbes = 0;
     GiProbeUpdateRange Update{};

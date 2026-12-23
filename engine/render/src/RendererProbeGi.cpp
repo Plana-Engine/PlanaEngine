@@ -20,6 +20,15 @@ namespace {
     };
 }
 
+[[nodiscard]] GiVolumeKey MakeGiVolumeKey(const RenderGiVolume& Volume) {
+    return GiVolumeKey{
+        .EntityId = Volume.EntityId,
+        .WorldPosition = {Volume.WorldPosition.X, Volume.WorldPosition.Y, Volume.WorldPosition.Z},
+        .HalfExtentsM = Volume.HalfExtentsM,
+        .ProbeSpacingM = Volume.ProbeSpacingM,
+    };
+}
+
 }  // namespace
 
 bool Renderer::ImplState::EnsureProbeGiAtlas(
@@ -51,12 +60,40 @@ bool Renderer::ImplState::WantsProbeGi() const {
     return ActiveScene.PostProcess.Gi.Enabled && !ActiveScene.GiVolumes.empty();
 }
 
+// Says once which volumes get no probes, and again when that changes.
+void Renderer::ImplState::ReportUnlitGiVolumes(std::span<const u32> Selected) {
+    std::vector<GiVolumeKey> Unlit;
+    for (u32 Index = 0; Index < ActiveScene.GiVolumes.size(); ++Index) {
+        if (!std::ranges::contains(Selected, Index)) {
+            Unlit.push_back(MakeGiVolumeKey(ActiveScene.GiVolumes[Index]));
+        }
+    }
+    if (Unlit == ProbeGi.UnlitVolumes) {
+        return;
+    }
+    for (const GiVolumeKey& Volume : Unlit) {
+        PLANA_LOG_WARN(
+            "The GI volume at ({:.1f}, {:.1f}, {:.1f}) is off: it needs {} probes, and all volumes together get {} "
+            "probes and {} volumes. A larger probe_spacing_m needs fewer",
+            Volume.WorldPosition[0],
+            Volume.WorldPosition[1],
+            Volume.WorldPosition[2],
+            ComputeGiVolumeLayout(Volume.HalfExtentsM, Volume.ProbeSpacingM).GetProbeCount(),
+            interop::GiMaxProbes,
+            interop::GiMaxVolumes
+        );
+    }
+    ProbeGi.UnlitVolumes = std::move(Unlit);
+}
+
 // The keys tell whether the probes can keep what they gathered.
 std::vector<GiVolumeKey> Renderer::ImplState::LayOutGiVolumes(const CameraData& Camera) {
     std::vector<GiVolumeKey> Keys;
     ProbeGi.CpuVolumes.clear();
     ProbeGi.TotalProbes = 0;
-    for (const u32 Index : SelectGiVolumes(ActiveScene.GiVolumes)) {
+    const std::vector<u32> Selected = SelectGiVolumes(ActiveScene.GiVolumes);
+    ReportUnlitGiVolumes(Selected);
+    for (const u32 Index : Selected) {
         const RenderGiVolume& Volume = ActiveScene.GiVolumes[Index];
         const GiVolumeLayout Layout = ComputeGiVolumeLayout(Volume.HalfExtentsM, Volume.ProbeSpacingM);
         const core::Vec3 Center = Volume.WorldPosition.ToCameraRelative(Camera.WorldOrigin);
@@ -66,14 +103,7 @@ std::vector<GiVolumeKey> Renderer::ImplState::LayOutGiVolumes(const CameraData& 
         Gpu.CountsAndFirst = {Layout.ProbeCounts[0], Layout.ProbeCounts[1], Layout.ProbeCounts[2], ProbeGi.TotalProbes};
         ProbeGi.CpuVolumes.push_back(Gpu);
         ProbeGi.TotalProbes += Layout.GetProbeCount();
-        Keys.push_back(
-            GiVolumeKey{
-                .EntityId = Volume.EntityId,
-                .WorldPosition = {Volume.WorldPosition.X, Volume.WorldPosition.Y, Volume.WorldPosition.Z},
-                .HalfExtentsM = Volume.HalfExtentsM,
-                .ProbeSpacingM = Volume.ProbeSpacingM,
-            }
-        );
+        Keys.push_back(MakeGiVolumeKey(Volume));
     }
     return Keys;
 }

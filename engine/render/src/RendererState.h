@@ -329,6 +329,7 @@ struct Renderer::ImplState {
     void ReleaseRayMeshes(u64 LastUsedBefore);
     void AddRayScenePass();
     [[nodiscard]] bool WantsProbeGi() const;
+    void ReportUnlitGiVolumes(std::span<const u32> Selected);
     [[nodiscard]] std::vector<GiVolumeKey> LayOutGiVolumes(const CameraData& Camera);
     [[nodiscard]] bool EnsureProbeGiResources(u32 AtlasRows);
     [[nodiscard]] bool IsProbeGiMemoryNew() const;
