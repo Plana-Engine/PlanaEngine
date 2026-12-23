@@ -55,6 +55,7 @@ struct EditRevertParams;
 struct EngineQuitParams;
 struct EngineRebuildRestartParams;
 struct RenderCaptureParams;
+struct CaptureCompareParams;
 struct RenderTurnaroundParams;
 struct RenderRecordParams;
 struct CaptureReadParams;
@@ -281,6 +282,7 @@ private:
     );
     [[nodiscard]] core::Result<core::Json> HandleSimStep(const SimStepParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleRenderCapture(const RenderCaptureParams& Params);
+    [[nodiscard]] core::Result<core::Json> HandleCaptureCompare(const CaptureCompareParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleRenderTurnaround(const RenderTurnaroundParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleRenderRecord(const RenderRecordParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleCaptureRead(const CaptureReadParams& Params);

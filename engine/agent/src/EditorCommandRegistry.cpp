@@ -370,8 +370,8 @@ void EditorCommandRegistry::AddCaptureAndLogCommands(std::vector<EditorCommand>&
     Table.push_back(
         MakeCommand<EditorCommandKind::Control, RenderCaptureParams, &EditorCommandRegistry::HandleRenderCapture>(
             "render_capture",
-            "Render the current scene offscreen, save PNG, and optionally run Golden Image "
-            "SSIM/RMSE verification. Paths are logical VFS paths only: write PNGs under "
+            "Render the current scene offscreen and save PNG; capture_compare shows what changed between two of them. "
+            "Paths are logical VFS paths only: write PNGs under "
             "'capture/<name>.png' (absolute and '..' paths are rejected). visualization_mode renders "
             "this one capture in a Visualization mode and then restores the current one: Lit, Unlit, "
             "BaseColor, LightingOnly, DetailLighting, WorldNormal, OrmMaterial, Roughness, Metallic, "
@@ -380,6 +380,17 @@ void EditorCommandRegistry::AddCaptureAndLogCommands(std::vector<EditorCommand>&
             "world_query include_resources: render visualization_mode description). To keep a mode on, "
             "tuning_patch render {\"visualization_mode\": ...}. The PNG metadata records the mode",
             RenderCaptureParams::DescribeType().BuildJsonSchema()
+        )
+    );
+
+    Table.push_back(
+        MakeCommand<EditorCommandKind::Control, CaptureCompareParams, &EditorCommandRegistry::HandleCaptureCompare>(
+            "capture_compare",
+            "See what an edit changed: writes one PNG with the changed part of two render_capture PNGs, before, after "
+            "and difference (4x, red = changed). Refuses captures that differ in more than the edit (scene, game "
+            "time, camera, image size, visualization mode) and says how to take 'after' again. To judge an edit, look "
+            "at the PNG; the numbers only say how much changed, not whether it is better",
+            CaptureCompareParams::DescribeType().BuildJsonSchema()
         )
     );
 
