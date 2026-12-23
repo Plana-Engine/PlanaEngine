@@ -129,7 +129,7 @@ void Renderer::ImplState::AppendRayParticles(const FrameState& F, std::vector<Ra
                     .Transform = rhi::InactiveInstanceTransform,
                     .CustomIndex = Range.First + Particle * Range.PerParticle,
                     // Particles move like characters do, so probe rays pass through them too.
-                    .Mask = static_cast<u8>(RayMaskMoving | RayMaskShadowCaster),
+                    .Mask = static_cast<u8>(RayMaskMoving | RayMaskShadowCaster | RayMaskLocalShadowCaster),
                     .BottomLevel = BottomLevel,
                 }
             );
@@ -187,7 +187,11 @@ bool Renderer::ImplState::PrepareRayScene(const FrameState& F) {
             rhi::AccelerationStructureInstance{
                 .Transform = ToRowMajor3x4(Instance.CameraRelativeModel),
                 .CustomIndex = static_cast<u32>(First),
-                .Mask = static_cast<u8>(RayMaskOf(Instance.Flags) | (CastsShadow ? RayMaskShadowCaster : 0u)),
+                .Mask = static_cast<u8>(
+                    RayMaskOf(Instance.Flags) | (CastsShadow ? RayMaskShadowCaster : 0u) |
+                    (CastsShadow && (Instance.Flags & interop::InstanceFlagLightSource) == 0u ? RayMaskLocalShadowCaster
+                                                                                                 : 0u)
+                ),
                 .BottomLevel = BottomLevel,
             }
         );

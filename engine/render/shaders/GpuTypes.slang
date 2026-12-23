@@ -44,6 +44,8 @@ static const u32 RayMaskStatic = 1u;
 static const u32 RayMaskMoving = 2u;
 static const u32 RayMaskShadowCaster = 8u;
 static const u32 RayMaskLightSource = 4u;
+// Casts shadows and is no light source, which local shadow maps leave out too.
+static const u32 RayMaskLocalShadowCaster = 16u;
 
 // RadianceAndType.w of a local light. The radiance is candelas, or nits for a rectangle.
 static const f32 LocalLightPoint = 0.0f;

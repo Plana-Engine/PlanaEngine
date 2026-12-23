@@ -734,9 +734,15 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
 
         FinalHdr = DirectLighting + Ambient + Emissive;
         if (Globals.LocalLightCount > 0u) {
+            Optional<float> RectShadow = none;
+            if (IsOpaque && Globals.SunVisibilityBindless != 0xFFFFFFFFu) {
+                RectShadow = BindlessTextures[NonUniformResourceIndex(Globals.SunVisibilityBindless)]
+                                 .Load(int3(int2(Input.Position.xy), 0))
+                                 .g;
+            }
             FinalHdr +=
                 EvaluateLocalLightsPbr(Globals, Input.Position.xy, Input.CameraRelativePosition, GeomN, Surface,
-                                       ScreenReflection.a);
+                                       ScreenReflection.a, RectShadow);
         }
     }
 

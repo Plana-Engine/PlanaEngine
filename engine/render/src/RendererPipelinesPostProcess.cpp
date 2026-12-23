@@ -333,7 +333,7 @@ std::vector<PipelineRecipe> PostProcessPipelineRecipes() {
             return FullscreenDescription(
                 S.SunVisibilityVs,
                 S.SunVisibilityTraceFs,
-                rhi::Format::RG8Unorm,
+                rhi::Format::RGBA8Unorm,
                 sizeof(SunVisibilityPushConstants),
                 "SunVisibilityTracePipeline"
             );
@@ -348,7 +348,7 @@ std::vector<PipelineRecipe> PostProcessPipelineRecipes() {
             return FullscreenDescription(
                 S.SunVisibilityVs,
                 S.SunVisibilityFilterFs,
-                rhi::Format::R8Unorm,
+                rhi::Format::RG8Unorm,
                 sizeof(SunVisibilityPushConstants),
                 "SunVisibilityFilterPipeline"
             );

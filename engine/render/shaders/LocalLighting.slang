@@ -218,7 +218,7 @@ float3 EvaluatePointAndSpotLightsPbr<let HasSource : bool>(GpuSceneGlobals Globa
 }
 
 float3 EvaluateRectLightsPbr(GpuSceneGlobals Globals, float3 P, float3 GeomN, PbrSurface ReceivingSurface,
-                             float ReflectedShare, uint EndItem, uint Item) {
+                             float ReflectedShare, uint EndItem, uint Item, Optional<float> TracedShadow) {
     PbrSurface Surface = ReceivingSurface;
     float3 Sum = float3(0.0, 0.0, 0.0);
     for (; Item < EndItem; ++Item) {
@@ -227,7 +227,7 @@ float3 EvaluateRectLightsPbr(GpuSceneGlobals Globals, float3 P, float3 GeomN, Pb
         if (Reach <= 0.0 || !IsRectLit(Light, P) || !IsRectAboveHorizon(Light, P, Surface.N)) {
             continue;
         }
-        Reach *= EvaluateLocalShadow(Globals, Light, P, GeomN);
+        Reach *= TracedShadow.hasValue ? TracedShadow.value : EvaluateLocalShadow(Globals, Light, P, GeomN);
         if (Reach <= 0.0) {
             continue;
         }
@@ -241,7 +241,7 @@ float3 EvaluateRectLightsPbr(GpuSceneGlobals Globals, float3 P, float3 GeomN, Pb
 // The renderer sorts the lights by kind and a cluster keeps that order, so that each kind has a loop without the code
 // the others need: plain points and spots, points and spots with a source mesh, rectangles.
 float3 EvaluateLocalLightsPbr(GpuSceneGlobals Globals, float2 FragmentCoordinate, float3 P, float3 GeomN,
-                              PbrSurface Surface, float ReflectedShare) {
+                              PbrSurface Surface, float ReflectedShare, Optional<float> TracedRectShadow) {
     const uint2 OffsetCount = LoadLocalLightCluster(Globals, FragmentCoordinate, P);
     const uint EndItem = OffsetCount.x + OffsetCount.y;
     uint Item = OffsetCount.x;
@@ -249,7 +249,7 @@ float3 EvaluateLocalLightsPbr(GpuSceneGlobals Globals, float2 FragmentCoordinate
                                                       Globals.FirstLightWithSource, EndItem, Item);
     Sum += EvaluatePointAndSpotLightsPbr<true>(Globals, P, GeomN, Surface, ReflectedShare, Globals.FirstRectLight,
                                                EndItem, Item);
-    return Sum + EvaluateRectLightsPbr(Globals, P, GeomN, Surface, ReflectedShare, EndItem, Item);
+    return Sum + EvaluateRectLightsPbr(Globals, P, GeomN, Surface, ReflectedShare, EndItem, Item, TracedRectShadow);
 }
 
 float3 CombineToonLocalLight(float3 Accumulated, float3 Contribution, float ValuePreserve) {
