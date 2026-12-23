@@ -439,6 +439,37 @@ bool Runtime::CaptureSettled(render::ImageRgba8& OutImage, render::RenderScene S
     return Target.RenderFrame(true) && Target.ReadLastFrameImage(OutImage);
 }
 
+void Runtime::StartFrameRecording(
+    f64 FrameSec,
+    const std::optional<world::TransformComponent>& View,
+    FrameImageHook OnImage
+) {
+    StopFrameRecording();
+    FrameRecordingState& Recording = Self->FrameRecording.emplace();
+    Recording.FrameSec = FrameSec;
+    Recording.OnImage = std::move(OnImage);
+    if (View.has_value()) {
+        render_extract::ViewerCameraState& Viewer = Self->ViewerCamera;
+        Recording.ReplacedView = Viewer;
+        Viewer.Enabled = true;
+        Viewer.Placed = true;
+        Viewer.Pose = *View;
+        ++Viewer.CutSerial;
+    }
+}
+
+void Runtime::StopFrameRecording() {
+    if (!Self->FrameRecording.has_value()) {
+        return;
+    }
+    if (Self->FrameRecording->ReplacedView.has_value()) {
+        const u32 CutSerial = Self->ViewerCamera.CutSerial;
+        Self->ViewerCamera = *Self->FrameRecording->ReplacedView;
+        Self->ViewerCamera.CutSerial = CutSerial + 1u;
+    }
+    Self->FrameRecording.reset();
+}
+
 u64 Runtime::StepFrames(u64 FrameCount) {
     u64 Executed = 0;
     for (u64 Index = 0; Index < FrameCount; ++Index) {

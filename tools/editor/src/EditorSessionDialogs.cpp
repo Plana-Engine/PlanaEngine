@@ -70,7 +70,9 @@ void EditorSession::ImplState::OpenDialog(EditorDialog Kind) {
         DialogError.clear();
         Shell.EditText("dialog_field", DialogText);
     } else if (Kind == EditorDialog::AddComponent || Kind == EditorDialog::SearchCommands) {
-        DialogChoices = Kind == EditorDialog::AddComponent ? ListAddableComponents() : ListCommandChoices();
+        DialogChoices = Kind == EditorDialog::SearchCommands ? ListCommandChoices()
+            : EffectPath.empty()                             ? ListAddableComponents()
+                                                             : ListEffectAdditions();
         DialogPicked = 0;
         DialogText.clear();
         Shell.EditText("dialog_field", DialogText);
@@ -80,7 +82,8 @@ void EditorSession::ImplState::OpenDialog(EditorDialog Kind) {
 }
 
 void EditorSession::ImplState::OpenForSelected(EditorDialog Kind) {
-    if (RuntimePtr->GetWorld().IsAlive(Selection.GetActive())) {
+    if (RuntimePtr->GetWorld().IsAlive(Selection.GetActive()) ||
+        (Kind == EditorDialog::AddComponent && !EffectPath.empty())) {
         OpenDialog(Kind);
     } else {
         StatusBanner = "Select an entity first";
@@ -157,7 +160,8 @@ void EditorSession::ImplState::MakePrefabOfSelected() {
 }
 
 void EditorSession::ImplState::AskAboutUnsaved(bool LeavesEditor, std::function<void()> Then) {
-    if (RuntimePtr->GetSceneEdits().IsEmpty() && (!LeavesEditor || DirtyTuningDomains.empty())) {
+    if (RuntimePtr->GetSceneEdits().IsEmpty() && RuntimePtr->ListUnsavedParticleEffects().empty() &&
+        (!LeavesEditor || DirtyTuningDomains.empty())) {
         Then();
         return;
     }
@@ -208,6 +212,9 @@ void EditorSession::ImplState::ListLeftover(EditorShellResource& State) const {
     if (const usize Materials = Leftover->Materials.Size(); Materials > 0u) {
         Line(std::format("  {} material look(s)", Materials));
     }
+    for (const auto& [Path, Values] : Leftover->ParticleEffects.Members()) {
+        Line(std::format("  particle effect {}", Path));
+    }
 }
 
 void EditorSession::ImplState::RecoverLeftoverEdits() {
@@ -249,6 +256,9 @@ void EditorSession::ImplState::ListUnsaved(EditorShellResource& State) const {
     if (Edits.size() > ShownEntities) {
         Line(std::format("  and {} more", Edits.size() - ShownEntities), "editor_muted");
     }
+    for (const std::string& Path : RuntimePtr->ListUnsavedParticleEffects()) {
+        Line(std::format("The particle effect {} has unsaved changes.", Path));
+    }
     if (!DirtyTuningDomains.empty()) {
         Line(std::format("{} tuning file(s) have unsaved changes.", DirtyTuningDomains.size()));
     }
@@ -263,7 +273,8 @@ void EditorSession::ImplState::RunAfterUnsaved() {
 
 void EditorSession::ImplState::SaveUnsavedAndGoOn() {
     SaveSceneAndModifiedTuning();
-    if (!RuntimePtr->GetSceneEdits().IsEmpty() || !DirtyTuningDomains.empty()) {
+    if (!RuntimePtr->GetSceneEdits().IsEmpty() || !RuntimePtr->ListUnsavedParticleEffects().empty() ||
+        !DirtyTuningDomains.empty()) {
         DialogError = StatusBanner;
         Dialog = EditorDialog::Unsaved;
         return;
@@ -358,7 +369,10 @@ void EditorSession::ImplState::UpdateDialog() {
         }
         case EditorDialog::AddComponent:
         case EditorDialog::SearchCommands:
-            State.DialogTitle = Dialog == EditorDialog::AddComponent ? "Add component" : "Search commands";
+            State.DialogTitle = Dialog == EditorDialog::SearchCommands ? "Search commands"
+                : EffectPath.empty()                                   ? "Add component"
+                : SelectedEmitter.empty()                              ? std::string("Add to the effect")
+                                                                       : std::format("Add to {}", SelectedEmitter);
             State.DialogShowField = true;
             State.DialogHint = "editor.dialog.search_hint";
             State.DialogShowChoices = true;
@@ -530,6 +544,9 @@ void EditorSession::ImplState::RunDialogAction(const ui::UiRequestedAction& Acti
         RunDialogChoice(*Action.Item);
     } else if (Action.Action == "editor.dialog_discard"_id && Dialog == EditorDialog::Unsaved) {
         Dialog = EditorDialog::None;
+        for (const std::string& Path : RuntimePtr->ListUnsavedParticleEffects()) {
+            RunAsPerson("particle_reset", {{"path", Path}});
+        }
         RunAfterUnsaved();
     } else if (Action.Action == "editor.dialog_discard"_id && Dialog == EditorDialog::Recover) {
         Dialog = EditorDialog::None;

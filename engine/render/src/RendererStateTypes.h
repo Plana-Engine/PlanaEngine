@@ -453,6 +453,7 @@ struct CameraHistoryState {
 
 struct FrameState {
     bool DoCapture{false};
+    bool CaptureViewport{false};
     // The depth-tested lines come first in the debug line buffer.
     u32 DepthTestedLineVertices{0};
     u32 LineVertices{0};

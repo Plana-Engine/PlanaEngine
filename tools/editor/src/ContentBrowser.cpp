@@ -33,21 +33,59 @@ constexpr f64 DropRayLengthM = 500.0;
 constexpr std::string_view ThumbnailStageScene = "engine://scenes/prefab_thumbnail.scene.json";
 constexpr std::string_view ThumbnailFolder = "capture/thumbnails";
 constexpr u32 ThumbnailPixels = 128;
+constexpr f64 LongestThumbnailWaitSec = 2.0;
 constexpr f64 DoubleClickSec = 0.5;
 
-[[nodiscard]] std::string TileLabel(const core::PrefabPath& Prefab) {
-    std::string_view Name = Prefab.GetPath();
+[[nodiscard]] bool IsParticleEffect(std::string_view Path) {
+    return Path.ends_with(core::ParticleEffectFileSuffix);
+}
+
+[[nodiscard]] std::string TileLabel(std::string_view Path) {
+    std::string_view Name = Path;
     if (const usize Slash = Name.rfind('/'); Slash != std::string_view::npos) {
         Name.remove_prefix(Slash + 1u);
     }
-    if (Name.ends_with(core::PrefabFileSuffix)) {
-        Name.remove_suffix(core::PrefabFileSuffix.size());
+    for (const std::string_view Suffix : {core::PrefabFileSuffix, core::ParticleEffectFileSuffix}) {
+        if (Name.ends_with(Suffix)) {
+            Name.remove_suffix(Suffix.size());
+        }
     }
     return std::string(Name);
 }
 
-[[nodiscard]] std::string ThumbnailPrefix(const core::PrefabPath& Prefab) {
-    return std::format("{}-{:08x}-", TileLabel(Prefab), core::HashString64(Prefab.GetPath()) & 0xFFFFFFFFULL);
+[[nodiscard]] std::string ThumbnailPrefix(std::string_view Path) {
+    return std::format("{}-{:08x}-", TileLabel(Path), core::HashString64(Path) & 0xFFFFFFFFULL);
+}
+
+// What a file's thumbnail was made from; nothing when the file cannot be read.
+[[nodiscard]] std::optional<u64> HashFile(runtime::Runtime& Engine, const std::string& Path) {
+    if (IsParticleEffect(Path)) {
+        const core::Result<std::string> Text = Engine.GetVfs().ReadText(Path);
+        return Text ? std::optional(core::HashString64(*Text)) : std::nullopt;
+    }
+    world::World& World = Engine.GetWorld();
+    const auto Template = World.GetPrefabs().GetOrLoad(World, core::PrefabPath(Path));
+    return Template ? std::optional((*Template)->ContentHash) : std::nullopt;
+}
+
+// Half the life of the emitter whose particles end first, so every emitter of the effect shows.
+[[nodiscard]] f64 FindThumbnailTimeSec(const platform::VirtualFileSystem& Vfs, const std::string& Effect) {
+    f64 TimeSec = LongestThumbnailWaitSec;
+    const core::Result<core::Json> Root = Vfs.ReadJson(Effect);
+    if (!Root) {
+        return TimeSec;
+    }
+    for (const core::Json& Emitter : (*Root)["emitters"].Elements()) {
+        for (const core::Json& Module : Emitter["init"].Elements()) {
+            if (Module.StringOr("type") != "Lifetime") {
+                continue;
+            }
+            const core::Json* const Random = Module["sec"].Find("random");
+            const core::Json& LongestSec = Random != nullptr ? (*Random)[1u] : Module["sec"];
+            TimeSec = std::min(TimeSec, LongestSec.AsF64().value_or(TimeSec) * 0.5);
+        }
+    }
+    return TimeSec;
 }
 
 void RemoveOlderThumbnails(const std::filesystem::path& KeepPath, std::string_view Prefix) {
@@ -96,35 +134,42 @@ ContentBrowserPanel::~ContentBrowserPanel() {
 }
 
 void ContentBrowserPanel::Refresh() {
-    Prefabs = world::ListPrefabPaths(RuntimePtr->GetVfs());
+    Files.clear();
+    for (const core::PrefabPath& Prefab : world::ListPrefabPaths(RuntimePtr->GetVfs())) {
+        Files.push_back(Prefab.GetPath());
+    }
+    for (const std::string_view Folder : {"game://particles", "engine://particles"}) {
+        for (std::string& Effect : RuntimePtr->GetVfs().ListFiles(Folder, core::ParticleEffectFileSuffix, true)) {
+            Files.push_back(std::move(Effect));
+        }
+    }
     if (!ShowEngineContent) {
-        std::erase_if(Prefabs, [](const core::PrefabPath& Prefab) {
-            return Prefab.GetPath().starts_with("engine://");
+        std::erase_if(Files, [](const std::string& Path) {
+            return Path.starts_with("engine://");
         });
     }
     Listed = true;
 
     std::map<std::string, Thumbnail, std::less<>> Previous = std::move(Thumbnails);
     Thumbnails.clear();
-    world::World& WorldRef = RuntimePtr->GetWorld();
-    for (const core::PrefabPath& Prefab : Prefabs) {
+    for (const std::string& Path : Files) {
         Thumbnail Entry;
-        if (const auto Template = WorldRef.GetPrefabs().GetOrLoad(WorldRef, Prefab)) {
-            Entry.ContentHash = (*Template)->ContentHash;
+        if (const std::optional<u64> Hash = HashFile(*RuntimePtr, Path)) {
+            Entry.ContentHash = *Hash;
             const std::string Logical =
-                std::format("{}/{}{:016x}.png", ThumbnailFolder, ThumbnailPrefix(Prefab), Entry.ContentHash);
+                std::format("{}/{}{:016x}.png", ThumbnailFolder, ThumbnailPrefix(Path), Entry.ContentHash);
             Entry.ImagePath = RuntimePtr->GetVfs().ResolveMountedWritePath(Logical);
         }
         if (Entry.ImagePath.empty()) {
             Entry.State = ThumbnailState::Failed;
         } else if (
-            const auto Found = Previous.find(Prefab.GetPath());
+            const auto Found = Previous.find(Path);
             Found != Previous.end() && Found->second.ImagePath == Entry.ImagePath
         ) {
             Entry = std::move(Found->second);
             Previous.erase(Found);
         }
-        Thumbnails.emplace(Prefab.GetPath(), std::move(Entry));
+        Thumbnails.emplace(Path, std::move(Entry));
     }
     for (auto& [Path, Entry] : Previous) {
         ReleaseThumbnail(Entry);
@@ -134,9 +179,10 @@ void ContentBrowserPanel::Refresh() {
 // Hot reload took a new version of a listed prefab, such as one saved in its own window.
 bool ContentBrowserPanel::HasChangedPrefab() const {
     const world::PrefabLibrary& Library = RuntimePtr->GetWorld().GetPrefabs();
-    return std::ranges::any_of(Prefabs, [&](const core::PrefabPath& Prefab) {
-        const std::shared_ptr<const world::PrefabTemplate> Template = Library.Find(Prefab);
-        const auto Found = Thumbnails.find(Prefab.GetPath());
+    return std::ranges::any_of(Files, [&](const std::string& Path) {
+        const std::shared_ptr<const world::PrefabTemplate> Template =
+            IsParticleEffect(Path) ? nullptr : Library.Find(core::PrefabPath(Path));
+        const auto Found = Thumbnails.find(Path);
         return Template != nullptr && Found != Thumbnails.end() && Found->second.ContentHash != Template->ContentHash;
     });
 }
@@ -149,23 +195,23 @@ void ContentBrowserPanel::UpdateThumbnails() {
         }
         const std::vector<std::string> ErrorLines = RenderProcess->TakeErrorLines();
         RenderProcess.reset();
-        if (const auto Found = Thumbnails.find(RenderingPrefab); Found != Thumbnails.end()) {
+        if (const auto Found = Thumbnails.find(RenderingFile); Found != Thumbnails.end()) {
             Thumbnail& Entry = Found->second;
             std::error_code Error;
             if (*ExitCode == 0 && std::filesystem::exists(Entry.ImagePath, Error)) {
-                RemoveOlderThumbnails(Entry.ImagePath, ThumbnailPrefix(core::PrefabPath(RenderingPrefab)));
+                RemoveOlderThumbnails(Entry.ImagePath, ThumbnailPrefix(RenderingFile));
                 Entry.State = ThumbnailState::Waiting;
             } else {
                 Entry.State = ThumbnailState::Failed;
                 PLANA_LOG_WARN(
                     "Thumbnail of '{}' was not rendered (exit code {}): {}",
-                    RenderingPrefab,
+                    RenderingFile,
                     *ExitCode,
                     ErrorLines.empty() ? std::string("no error output") : ErrorLines.back()
                 );
             }
         }
-        RenderingPrefab.clear();
+        RenderingFile.clear();
     }
 
     for (auto& [Path, Entry] : Thumbnails) {
@@ -177,21 +223,28 @@ void ContentBrowserPanel::UpdateThumbnails() {
             Entry.State = UploadThumbnail(Entry) ? ThumbnailState::Ready : ThumbnailState::Failed;
             continue;
         }
-        StartThumbnailRender(core::PrefabPath(Path), Entry);
+        StartThumbnailRender(Path, Entry);
         return;
     }
 }
 
-void ContentBrowserPanel::StartThumbnailRender(const core::PrefabPath& Prefab, Thumbnail& Entry) {
+void ContentBrowserPanel::StartThumbnailRender(const std::string& Path, Thumbnail& Entry) {
     const std::filesystem::path ImagePath(Entry.ImagePath);
     std::error_code DirectoryError;
     std::filesystem::create_directories(ImagePath.parent_path(), DirectoryError);
 
+    const std::string Output = "capture/" + ImagePath.filename().string();
+    // An effect is opened by itself and shown a moment after it starts.
+    const bool Effect = IsParticleEffect(Path);
     const core::Json Request{
         {"jsonrpc", "2.0"},
         {"id", 1},
-        {"method", "prefab_thumbnail"},
-        {"params", {{"prefab", Prefab.GetPath()}, {"output_path", "capture/" + ImagePath.filename().string()}}},
+        {"method", Effect ? "render_record" : "prefab_thumbnail"},
+        {"params",
+         Effect
+             ? core::
+                   Json{{"output_path", Output}, {"duration_sec", FindThumbnailTimeSec(RuntimePtr->GetVfs(), Path)}, {"stills", 1}}
+             : core::Json{{"prefab", Path}, {"output_path", Output}}},
     };
     platform::ProcessLaunchRequest Launch{
         .ExecutablePath = EditorExecutablePath,
@@ -200,7 +253,7 @@ void ContentBrowserPanel::StartThumbnailRender(const core::PrefabPath& Prefab, T
             "--no-validation",
             "--no-hot-reload",
             "--scene",
-            std::string(ThumbnailStageScene),
+            Effect ? Path : std::string(ThumbnailStageScene),
             "--width",
             std::to_string(ThumbnailPixels),
             "--height",
@@ -222,14 +275,14 @@ void ContentBrowserPanel::StartThumbnailRender(const core::PrefabPath& Prefab, T
     }
     RenderProcess = std::make_unique<platform::ChildProcess>();
     if (const core::Result<void> Started = RenderProcess->Start(Launch, {}); !Started) {
-        PLANA_LOG_WARN("Cannot start the thumbnail render for '{}': {}", Prefab.GetPath(), Started.error().Message);
+        PLANA_LOG_WARN("Cannot start the thumbnail render for '{}': {}", Path, Started.error().Message);
         RenderProcess.reset();
         Entry.State = ThumbnailState::Failed;
         return;
     }
     RenderProcess->CloseInput();
     Entry.State = ThumbnailState::Rendering;
-    RenderingPrefab = Prefab.GetPath();
+    RenderingFile = Path;
 }
 
 bool ContentBrowserPanel::UploadThumbnail(Thumbnail& Entry) {
@@ -239,7 +292,7 @@ bool ContentBrowserPanel::UploadThumbnail(Thumbnail& Entry) {
     }
     const core::Result<render::ImageRgba8> Loaded = render::LoadPng(Entry.ImagePath);
     if (!Loaded) {
-        PLANA_LOG_WARN("Prefab thumbnail: {}", Loaded.error().Message);
+        PLANA_LOG_WARN("Thumbnail: {}", Loaded.error().Message);
         return false;
     }
     const render::ImageRgba8& Image = *Loaded;
@@ -250,7 +303,7 @@ bool ContentBrowserPanel::UploadThumbnail(Thumbnail& Entry) {
             .Height = Image.Height,
             .PixelFormat = rhi::Format::RGBA8Unorm,
             .Usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::TransferDestination,
-            .DebugName = "PrefabThumbnail",
+            .DebugName = "ContentThumbnail",
         }
     );
     if (!Entry.Texture.IsValid() ||
@@ -299,18 +352,18 @@ void ContentBrowserPanel::Update(bool Shown, EditorShell& Shell, f64 FrameDeltaS
     State.ContentTiles.clear();
     State.ContentShowEngine = ShowEngineContent;
     State.ContentStatus = StatusLine;
-    if (!Prefabs.empty()) {
+    if (!Files.empty()) {
         State.ContentNote = "editor.field.empty";
     } else {
         State.ContentNote = ShowEngineContent ? "editor.content.no_prefabs" : "editor.content.no_game_prefabs";
     }
-    State.ContentTiles.reserve(Prefabs.size());
-    for (const core::PrefabPath& Prefab : Prefabs) {
-        EditorContentItem Tile{.Path = Prefab.GetPath(), .Label = TileLabel(Prefab), .Mark = "?"};
-        if (const auto Found = Thumbnails.find(Prefab.GetPath()); Found != Thumbnails.end()) {
+    State.ContentTiles.reserve(Files.size());
+    for (const std::string& Path : Files) {
+        EditorContentItem Tile{.Path = Path, .Label = TileLabel(Path), .Mark = "?"};
+        if (const auto Found = Thumbnails.find(Path); Found != Thumbnails.end()) {
             const Thumbnail& Entry = Found->second;
             if (Entry.State == ThumbnailState::Ready) {
-                Tile.Texture = std::format("thumbnail:{}", Prefab.GetPath());
+                Tile.Texture = std::format("thumbnail:{}", Path);
                 Shell.SetTexture(
                     core::StringId::FromText(Tile.Texture),
                     ui::UiImageInfo{
@@ -333,24 +386,24 @@ void ContentBrowserPanel::RunAction(const ui::UiRequestedAction& Action) {
     } else if (Action.Action == "editor.content_engine"_id) {
         ShowEngineContent = Action.Input != 0.0f;
         Refresh();
-    } else if (Action.Action == "editor.content_tile"_id && Action.Item.has_value() && *Action.Item < Prefabs.size()) {
+    } else if (Action.Action == "editor.content_tile"_id && Action.Item.has_value() && *Action.Item < Files.size()) {
         ClickTile(*Action.Item);
     }
 }
 
 void ContentBrowserPanel::ClickTile(usize Index) {
-    const core::PrefabPath& Prefab = Prefabs[Index];
-    const bool DoubleClick = ClickedPath == Prefab.GetPath() && NowSec - ClickedAtSec <= DoubleClickSec;
-    ClickedPath = DoubleClick ? std::string{} : Prefab.GetPath();
+    const std::string& Path = Files[Index];
+    const bool DoubleClick = ClickedPath == Path && NowSec - ClickedAtSec <= DoubleClickSec;
+    ClickedPath = DoubleClick ? std::string{} : Path;
     ClickedAtSec = NowSec;
     if (DoubleClick) {
-        OpenPrefabWindow(Prefab);
+        OpenFileWindow(Path);
     }
 }
 
-void ContentBrowserPanel::OpenPrefabWindow(const core::PrefabPath& Prefab) {
-    const core::Result<void> Opened = Windows.Open(*RuntimePtr, Prefab, EditorExecutablePath, NowSec);
-    StatusLine = Opened ? std::format("Opening {} in its own window", TileLabel(Prefab)) : Opened.error().Message;
+void ContentBrowserPanel::OpenFileWindow(const std::string& Path) {
+    const core::Result<void> Opened = Windows.Open(*RuntimePtr, Path, EditorExecutablePath, NowSec);
+    StatusLine = Opened ? std::format("Opening {} in its own window", TileLabel(Path)) : Opened.error().Message;
 }
 
 bool ContentBrowserPanel::IsShowingContents() const noexcept {
@@ -363,19 +416,26 @@ usize ContentBrowserPanel::CountShownThumbnails() const noexcept {
     }));
 }
 
-void ContentBrowserPanel::SpawnAtViewportPoint(const core::PrefabPath& Prefab, f32 NdcX, f32 NdcY) {
+void ContentBrowserPanel::SpawnAtViewportPoint(const std::string& Path, f32 NdcX, f32 NdcY) {
     const std::optional<core::WorldPosition64> Found = FindViewportPoint(*RuntimePtr, NdcX, NdcY);
     if (!Found.has_value()) {
         return;
     }
     const core::WorldPosition64& Point = *Found;
-    const core::Json Params{{"prefab", Prefab.GetPath()}, {"position", {Point.X, Point.Y, Point.Z}}};
-    if (const core::Result<core::Json> Spawned = Commands.Invoke("prefab_spawn", Params, agent::EditSource::Human());
+    const core::Json Position{Point.X, Point.Y, Point.Z};
+    const bool Effect = IsParticleEffect(Path);
+    // An effect's particles start toward its forward, which points up here.
+    const core::Json Params = Effect
+        ? core::
+              Json{{"name", TileLabel(Path)}, {"components", {{"Transform", {{"position", Position}, {"rotation", {90.0, 0.0, 0.0}}}}, {"ParticleEffect", {{"effect_path", Path}}}}}}
+        : core::Json{{"prefab", Path}, {"position", Position}};
+    if (const core::Result<core::Json> Spawned =
+            Commands.Invoke(Effect ? "entity_spawn" : "prefab_spawn", Params, agent::EditSource::Human());
         !Spawned) {
         StatusLine = std::format("Spawn failed: {}", Spawned.error().Message);
         return;
     }
-    StatusLine = std::format("Spawned {} at ({:.2f}, {:.2f}, {:.2f})", TileLabel(Prefab), Point.X, Point.Y, Point.Z);
+    StatusLine = std::format("Spawned {} at ({:.2f}, {:.2f}, {:.2f})", TileLabel(Path), Point.X, Point.Y, Point.Z);
 }
 
 }  // namespace plana::editor

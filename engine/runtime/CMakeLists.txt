@@ -19,6 +19,7 @@ add_library(plana_runtime STATIC
     src/RuntimeInput.cpp
     src/RuntimeInspect.cpp
     src/RuntimeKeyframes.cpp
+    src/RuntimeParticles.cpp
     src/RuntimeReplay.cpp
     src/RuntimeScene.cpp
     src/RuntimeSystems.cpp
