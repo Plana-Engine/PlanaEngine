@@ -51,7 +51,8 @@ f32 LimitedSlope(f32 Before, f32 Center, f32 After) noexcept {
     const f32 Backward = MinmodSharpness * (Center - Before);
     const f32 Forward = MinmodSharpness * (After - Center);
     const f32 Central = 0.5f * (After - Before);
-    const f32 Smallest = std::min(std::min(std::abs(Backward), std::abs(Forward)), std::abs(Central));
+    const f32 SmallerSide = std::min(std::abs(Backward), std::abs(Forward));
+    const f32 Smallest = std::min(SmallerSide, std::abs(Central));
     return Backward * Forward > 0.0f ? std::copysign(Smallest, Central) : 0.0f;
 }
 
@@ -146,10 +147,8 @@ struct WaterFlowSimulation::Kernel {
     static FaceFlux FluxOverGround(const CellSides& BeforeCell, const CellSides& AfterCell) noexcept {
         const FaceSide& Before = BeforeCell.High;
         const FaceSide& After = AfterCell.Low;
-        const f32 Bed = std::min(
-            std::max(Before.Surface - Before.Depth, After.Surface - After.Depth),
-            std::min(Before.Surface, After.Surface)
-        );
+        const f32 LowerSurface = std::min(Before.Surface, After.Surface);
+        const f32 Bed = std::min(std::max(Before.Surface - Before.Depth, After.Surface - After.Depth), LowerSurface);
         const f32 DepthBefore = std::clamp(Before.Surface - Bed, 0.0f, Before.Depth);
         const f32 DepthAfter = std::clamp(After.Surface - Bed, 0.0f, After.Depth);
         const f32 WaveBefore = std::sqrt(GravityMps2 * DepthBefore);
@@ -248,7 +247,7 @@ core::Result<WaterFlowSimulation> WaterFlowSimulation::Create(
         }
         const f32 AreaM2 = static_cast<f32>(Cells.size()) * Terrain.CellSizeM * Terrain.CellSizeM;
         for (const usize Index : Cells) {
-            Simulation.SourceDepthPerSec[Index] += Source.FlowM3PerSec / AreaM2;
+            Simulation.SourceDepthPerSec[Index] += Source.FlowCubicMPerSec / AreaM2;
         }
     }
     return Simulation;
@@ -263,7 +262,7 @@ void WaterFlowSimulation::FillTo(f32 SurfaceHeightM) {
     NextStepSec = 0.0f;
 }
 
-f64 WaterFlowSimulation::MeasureVolumeM3() const {
+f64 WaterFlowSimulation::MeasureVolumeCubicM() const {
     f64 DepthSum = 0.0;
     for (const State& Cell : Current) {
         DepthSum += static_cast<f64>(Cell.Depth);
@@ -298,7 +297,11 @@ void WaterFlowSimulation::MeasureFluxes(std::span<const State> From, usize Begin
          ++Index) {
         const State& Cell = From[Index];
         const f32 PerDepth = Cell.Depth > DryDepthM ? 1.0f / Cell.Depth : 0.0f;
-        Rows.Flows[Index] = Flow{Cell.Depth, Cell.DischargeX * PerDepth, Cell.DischargeZ * PerDepth};
+        Rows.Flows[Index] = Flow{
+            .Depth = Cell.Depth,
+            .VelocityX = Cell.DischargeX * PerDepth,
+            .VelocityZ = Cell.DischargeZ * PerDepth,
+        };
     }
 
     const auto MeasureRow = [&](usize Row, std::vector<CellSides>& Out) {
@@ -428,7 +431,7 @@ std::vector<WaterAverageCell> WaterFlowSimulation::Advance(f64 DurationSec) {
             Average.push_back(
                 WaterAverageCell{
                     .DepthM = static_cast<f32>(Cell.Depth),
-                    .DischargeXzM2PerSec =
+                    .DischargeXzSquareMPerSec =
                         core::Vec2{static_cast<f32>(Cell.DischargeX), static_cast<f32>(Cell.DischargeZ)},
                 }
             );
@@ -439,7 +442,7 @@ std::vector<WaterAverageCell> WaterFlowSimulation::Advance(f64 DurationSec) {
 
 core::Result<SettledWaterFlow> SettleWaterFlow(
     WaterFlowSimulation& Simulation,
-    f64 InflowM3PerSec,
+    f64 InflowCubicMPerSec,
     f64 MaxDurationSec
 ) {
     f64 WindowSec = FirstAverageSec;
@@ -448,15 +451,16 @@ core::Result<SettledWaterFlow> SettleWaterFlow(
     Flow.SimulatedSec = WindowSec;
     while (Flow.SimulatedSec < MaxDurationSec) {
         WindowSec *= 2.0;
-        const f64 VolumeBefore = Simulation.MeasureVolumeM3();
+        const f64 VolumeBefore = Simulation.MeasureVolumeCubicM();
         std::vector<WaterAverageCell> Next = Simulation.Advance(WindowSec);
         Flow.SimulatedSec += WindowSec;
-        Flow.InflowImbalance = std::abs(Simulation.MeasureVolumeM3() - VolumeBefore) / (InflowM3PerSec * WindowSec);
+        Flow.InflowImbalance =
+            std::abs(Simulation.MeasureVolumeCubicM() - VolumeBefore) / (InflowCubicMPerSec * WindowSec);
         f64 Change = 0.0;
         f64 Total = 0.0;
         for (usize Index = 0; Index < Next.size(); ++Index) {
-            const core::Vec2& New = Next[Index].DischargeXzM2PerSec;
-            Change += static_cast<f64>(glm::distance(New, Flow.Cells[Index].DischargeXzM2PerSec));
+            const core::Vec2& New = Next[Index].DischargeXzSquareMPerSec;
+            Change += static_cast<f64>(glm::distance(New, Flow.Cells[Index].DischargeXzSquareMPerSec));
             Total += static_cast<f64>(glm::length(New));
         }
         Flow.FlowChange = Total > 0.0 ? Change / Total : 0.0;

@@ -42,13 +42,15 @@ void RaiseGround(WaterTerrain& Terrain, std::span<const core::Vec3> Face) {
     if (Area == 0.0f) {
         return;  // a wall seen from above
     }
-    const core::Vec2 Low = glm::max(glm::ceil(glm::min(A, glm::min(B, C))), core::Vec2{0.0f});
-    const core::Vec2 High = glm::min(
-        glm::floor(glm::max(A, glm::max(B, C))),
-        core::Vec2{static_cast<f32>(Terrain.CellCountX), static_cast<f32>(Terrain.CellCountZ)} - 1.0f
+    const core::IVec2 Low = glm::max(core::IVec2{glm::ceil(glm::min(A, glm::min(B, C)))}, core::IVec2{0});
+    const core::IVec2 High = glm::min(
+        core::IVec2{glm::floor(glm::max(A, glm::max(B, C)))},
+        core::IVec2{glm::uvec2{Terrain.CellCountX, Terrain.CellCountZ}} - 1
     );
-    for (f32 Z = Low.y; Z <= High.y; Z += 1.0f) {
-        for (f32 X = Low.x; X <= High.x; X += 1.0f) {
+    for (i32 Row = Low.y; Row <= High.y; ++Row) {
+        for (i32 Column = Low.x; Column <= High.x; ++Column) {
+            const f32 X = static_cast<f32>(Column);
+            const f32 Z = static_cast<f32>(Row);
             const f32 WeightB = ((X - A.x) * (C.y - A.y) - (C.x - A.x) * (Z - A.y)) / Area;
             const f32 WeightC = ((B.x - A.x) * (Z - A.y) - (X - A.x) * (B.y - A.y)) / Area;
             constexpr f32 Slack = 1e-4f;  // a cell center on the edge between two faces belongs to both, not to neither
@@ -57,7 +59,7 @@ void RaiseGround(WaterTerrain& Terrain, std::span<const core::Vec3> Face) {
             }
             const f32 Height = Face[0].y + WeightB * (Face[1].y - Face[0].y) + WeightC * (Face[2].y - Face[0].y);
             std::optional<f32>& Ground =
-                Terrain.GroundHeightsM[static_cast<usize>(Z) * Terrain.CellCountX + static_cast<usize>(X)];
+                Terrain.GroundHeightsM[static_cast<usize>(Row) * Terrain.CellCountX + static_cast<usize>(Column)];
             Ground = std::max(Ground.value_or(Height), Height);
         }
     }
@@ -185,9 +187,9 @@ core::Result<WaterFlowDescription> ParseWaterFlowDescription(std::string_view Js
     Reader.ReadArray("sources", Description.Sources, [](core::JsonObjectReader& Item, WaterSource& Source) {
         Item.ReadRequired("position_xz_m", Source.PositionXzM);
         Item.ReadRequired("radius_m", Source.RadiusM);
-        Item.ReadRequired("flow_m3_per_sec", Source.FlowM3PerSec);
-        if (!Item.HasError() && !(IsPositive(Source.RadiusM) && IsPositive(Source.FlowM3PerSec))) {
-            Item.Fail("flow_m3_per_sec", "and radius_m must be above 0");
+        Item.ReadRequired("flow_cubic_m_per_sec", Source.FlowCubicMPerSec);
+        if (!Item.HasError() && !(IsPositive(Source.RadiusM) && IsPositive(Source.FlowCubicMPerSec))) {
+            Item.Fail("flow_cubic_m_per_sec", "and radius_m must be above 0");
         }
     });
     if (!Reader.HasError() && Description.Sources.empty()) {
@@ -219,12 +221,12 @@ core::Result<BakedWaterFlow> BakeWaterFlow(
     if (!Simulation) {
         return core::Fail(Simulation.error());
     }
-    f64 InflowM3PerSec = 0.0;
+    f64 InflowCubicMPerSec = 0.0;
     for (const WaterSource& Source : Description.Sources) {
-        InflowM3PerSec += static_cast<f64>(Source.FlowM3PerSec);
+        InflowCubicMPerSec += static_cast<f64>(Source.FlowCubicMPerSec);
     }
     const core::Result<SettledWaterFlow> Settled =
-        SettleWaterFlow(*Simulation, InflowM3PerSec, static_cast<f64>(Description.MaxDurationSec));
+        SettleWaterFlow(*Simulation, InflowCubicMPerSec, static_cast<f64>(Description.MaxDurationSec));
     if (!Settled) {
         return core::Fail(Settled.error());
     }
@@ -247,8 +249,8 @@ core::Result<BakedWaterFlow> BakeWaterFlow(
         if (Average.DepthM >= MinWaterDepthM) {
             Cell.SurfaceHeightM += Average.DepthM;
             Cell.DepthM = Average.DepthM;
-            Cell.VelocityXMps = Average.DischargeXzM2PerSec.x / Average.DepthM;
-            Cell.VelocityZMps = Average.DischargeXzM2PerSec.y / Average.DepthM;
+            Cell.VelocityXMps = Average.DischargeXzSquareMPerSec.x / Average.DepthM;
+            Cell.VelocityZMps = Average.DischargeXzSquareMPerSec.y / Average.DepthM;
         }
         Baked.Map.Cells.push_back(Cell);
     }

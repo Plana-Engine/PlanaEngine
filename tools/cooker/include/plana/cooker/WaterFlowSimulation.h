@@ -27,12 +27,12 @@ struct WaterTerrain {
 struct WaterSource {
     core::Vec2 PositionXzM{0.0f, 0.0f};
     f32 RadiusM = 0.0f;
-    f32 FlowM3PerSec = 0.0f;
+    f32 FlowCubicMPerSec = 0.0f;
 };
 
 struct WaterAverageCell {
     f32 DepthM = 0.0f;
-    core::Vec2 DischargeXzM2PerSec{0.0f, 0.0f};  // depth times velocity
+    core::Vec2 DischargeXzSquareMPerSec{0.0f, 0.0f};  // depth times velocity
 };
 
 class WaterFlowSimulation final {
@@ -50,7 +50,7 @@ public:
     // The average over the advanced time.
     [[nodiscard]] std::vector<WaterAverageCell> Advance(f64 DurationSec);
 
-    [[nodiscard]] f64 MeasureVolumeM3() const;
+    [[nodiscard]] f64 MeasureVolumeCubicM() const;
 
 private:
     struct State {
@@ -132,7 +132,7 @@ struct SettledWaterFlow {
 // same and as much water leaves as comes in.
 [[nodiscard]] core::Result<SettledWaterFlow> SettleWaterFlow(
     WaterFlowSimulation& Simulation,
-    f64 InflowM3PerSec,
+    f64 InflowCubicMPerSec,
     f64 MaxDurationSec
 );
 

@@ -108,7 +108,7 @@ TEST_CASE("A baked river runs down its channel and around a rock", "[cooker][wat
     const cooker::WaterFlowDescription Description{
         .Terrain = "game://models/channel",
         .CellSizeM = 0.25f,
-        .Sources = {{.PositionXzM = {2.0f, 1.5f}, .RadiusM = 0.8f, .FlowM3PerSec = 0.6f}},
+        .Sources = {{.PositionXzM = {2.0f, 1.5f}, .RadiusM = 0.8f, .FlowCubicMPerSec = 0.6f}},
     };
     const core::Result<cooker::BakedWaterFlow> Baked = cooker::BakeWaterFlow(Description, MakeChannel(), Jobs);
     REQUIRE(Baked);
@@ -136,7 +136,7 @@ TEST_CASE("The cooker bakes a .water.json over a cooked terrain model", "[cooker
     const std::filesystem::path Water = Temporary.Path / "channel.water.json";
     // A cooked model faces the other way than its glTF, so the head of the channel is at -Z.
     WriteFile(Water, R"({"terrain": "game://models/channel", "cell_size_m": 0.25,
-        "sources": [{"position_xz_m": [-2.0, -1.5], "radius_m": 0.8, "flow_m3_per_sec": 0.6}]})");
+        "sources": [{"position_xz_m": [-2.0, -1.5], "radius_m": 0.8, "flow_cubic_m_per_sec": 0.6}]})");
 
     CHECK(RunCooker(Water, Cooked, "game://water/channel") == 1);  // the terrain is not cooked yet
     WriteChannelModel(Temporary.Path);
@@ -167,7 +167,7 @@ TEST_CASE("The cooker bakes a .water.json over a cooked terrain model", "[cooker
 }
 
 TEST_CASE("A water flow file with a mistake is refused", "[cooker][water]") {
-    constexpr std::string_view Source = R"({"position_xz_m": [0, 0], "radius_m": 1, "flow_m3_per_sec": 1})";
+    constexpr std::string_view Source = R"({"position_xz_m": [0, 0], "radius_m": 1, "flow_cubic_m_per_sec": 1})";
     CHECK(
         cooker::ParseWaterFlowDescription(
             std::format(R"({{"terrain": "game://a", "cell_size_m": 0.1, "sources": [{}]}})", Source)
@@ -188,7 +188,7 @@ TEST_CASE("A water flow file with a mistake is refused", "[cooker][water]") {
     CHECK_FALSE(
         cooker::ParseWaterFlowDescription(
             R"({"terrain": "game://a", "cell_size_m": 0.1,
-            "sources": [{"position_xz_m": [0, 0], "radius_m": 1, "flow_m3_per_sec": -1}]})"
+            "sources": [{"position_xz_m": [0, 0], "radius_m": 1, "flow_cubic_m_per_sec": -1}]})"
         )
     );
 }

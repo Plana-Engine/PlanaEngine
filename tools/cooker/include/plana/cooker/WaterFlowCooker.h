@@ -4,7 +4,7 @@
 // model and the places where water rises; the cook runs WaterFlowSimulation on it until the flow settles and stores
 // height, depth and velocity per cell (plana/asset/WaterFlowMap.h):
 //   {"terrain": "game://models/stream", "cell_size_m": 0.1,
-//    "sources": [{"position_xz_m": [1.8, 2.2], "radius_m": 1.2, "flow_m3_per_sec": 1.4}]}
+//    "sources": [{"position_xz_m": [1.8, 2.2], "radius_m": 1.2, "flow_cubic_m_per_sec": 1.4}]}
 // Only the highest ground at each spot counts, so a bridge or an overhang in the terrain model blocks the water.
 
 #include <span>
