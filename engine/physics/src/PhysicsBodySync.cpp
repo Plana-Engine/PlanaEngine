@@ -721,6 +721,7 @@ void PhysicsWorld::SyncFromWorld(PhysicsSourceWorld TargetWorld, f32 FixedDeltaS
     }
     JoltSimulationState& Sim = *Impl->Sim;
     Sim.TickDeltaSec = FixedDeltaSec;
+    Sim.Synced.emplace(TargetWorld);
 
     ApplyStartedRagdolls(Sim, TargetWorld);
     RefreshPhysicsLayers(*Impl, TargetWorld);
@@ -808,7 +809,7 @@ void WarnNearCapacity(JoltSimulationState& Sim, const PhysicsWorldConfig& Config
         .MotionMask = KinematicBodyMotionMask | DynamicBodyMotionMask,
         .IgnoreSensors = true,
     };
-    const QueryBodyExclusionFilter BodyFilter(Filter, SensorBody);
+    const QueryBodyExclusionFilter BodyFilter(Sim.Synced, Filter, SensorBody);
     Sim.JoltSystem.GetNarrowPhaseQuery().CollideShape(
         Shape,
         JPH::Vec3::sReplicate(1.0f),
