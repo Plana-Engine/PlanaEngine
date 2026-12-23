@@ -25,15 +25,26 @@ std::vector<std::string_view> CollectRuleFieldKeys() {
 }
 
 // Rule files may write a name in any case ("toon").
-[[nodiscard]] core::Json WithEnumNameCase(const core::FieldDescriptor& Field, const core::Json& Value) {
-    if (const std::string* const Text = Value.AsString()) {
-        for (const core::EnumEntry& Option : Field.EnumOptions) {
-            if (core::ToLowerAscii(*Text) == core::ToLowerAscii(Option.Name)) {
-                return core::Json(Option.Name);
+void ReadLookEnum(
+    core::JsonObjectReader& Reader,
+    const core::FieldDescriptor& Field,
+    const core::Json& Value,
+    MaterialLook& Look
+) {
+    const std::string* const Text = Value.AsString();
+    std::string KnownNames;
+    for (usize Index = 0; Index < Field.EnumOptions.size(); ++Index) {
+        const std::string& KnownName = Field.EnumOptions[Index].Name;
+        if (Text != nullptr && core::ToLowerAscii(*Text) == core::ToLowerAscii(KnownName)) {
+            if (const core::Result<void> Written = Field.WriteJson(&Look, core::Json(KnownName)); !Written) {
+                Reader.Fail(Field.JsonKey, Written.error().Message);
             }
+            return;
         }
+        const std::string_view Separator = Index == 0u ? "" : Index + 1u < Field.EnumOptions.size() ? ", " : " or ";
+        KnownNames += std::format("{}{}", Separator, KnownName);
     }
-    return Value;
+    Reader.Fail(Field.JsonKey, "must be " + KnownNames);
 }
 
 // A shorter list changes only its first numbers. A base or emissive color is always written whole.
@@ -42,12 +53,16 @@ void ReadLookField(core::JsonObjectReader& Reader, const core::FieldDescriptor& 
     if (Value == nullptr) {
         return;
     }
-    core::Json Whole = WithEnumNameCase(Field, *Value);
+    if (!Field.EnumOptions.empty()) {
+        ReadLookEnum(Reader, Field, *Value, Look);
+        return;
+    }
+    core::Json Whole = *Value;
     if (Whole.IsArray()) {
         const core::Json Current = Field.ReadJson(&Look, core::FieldFilter::All);
         const usize MinCount = Field.JsonKey == "base_color" || Field.JsonKey == "emissive" ? 3u : 1u;
-        if (Whole.Size() < MinCount) {
-            Reader.Fail(Field.JsonKey, std::format("must have at least {} numbers", MinCount));
+        if (Whole.Size() < MinCount || Whole.Size() > Current.Size()) {
+            Reader.Fail(Field.JsonKey, std::format("must have {} to {} numbers", MinCount, Current.Size()));
             return;
         }
         for (usize Index = Whole.Size(); Index < Current.Size(); ++Index) {
