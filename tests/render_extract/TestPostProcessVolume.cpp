@@ -201,9 +201,9 @@ TEST_CASE("Post-process volume: the extraction blends volumes over the camera's 
     World.Get<PostProcessVolumeComponent>(High).BlendWeight = 0.5f;
     CHECK(Test.DrawnSaturation() == Approx(0.4f));
 
-    World.AddOrReplace<world::VisibilityComponent>(High).Value = world::Visibility::Hidden;
+    World.AddOrReplace<world::VisibilityComponent>(High, world::VisibilityComponent{.Value = world::Visibility::Hidden});
     CHECK(Test.DrawnSaturation() == Approx(0.6f));
-    World.Get<world::TransformComponent>(Low).Position.X = 5.5;
+    World.AddOrReplace<world::TransformComponent>(Low, world::TransformComponent{.Position = core::WorldPosition64{5.5, 0.0, 0.0}});
     CHECK(Test.DrawnSaturation() == Approx(0.8f));
 
     CHECK(World.Get<PostProcessComponent>(Test.Camera).ColorGrading.Saturation == 1.0f);
