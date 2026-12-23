@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
 #include <fstream>
@@ -24,11 +25,21 @@ TEST_CASE("Cooking writes one SPIR-V file for every shader the renderer loads", 
     REQUIRE(Cooked);
 
     const plana::render::PipelineRegistry Recipes;
+    const std::filesystem::path CustomShaders = std::filesystem::path(PLANA_TEST_CONTENT_DIR) / "shaders";
     std::set<std::string> FileNames;
     for (const plana::render::ShaderRecipe& Recipe : Recipes.GetShaderRecipes()) {
         FileNames.insert(plana::render::CookedShaderFileName(Recipe));
     }
-    CHECK(*Cooked == Recipes.GetShaderRecipes().size());
+    const plana::usize RecipeFileCount = FileNames.size();
+    for (const auto& Entry : std::filesystem::recursive_directory_iterator(CustomShaders)) {
+        if (Entry.path().extension() == ".slang") {
+            const std::string LogicalPath =
+                "engine://shaders/" + std::filesystem::relative(Entry.path(), CustomShaders).generic_string();
+            FileNames.insert(plana::render::CookedCustomShaderFileName(LogicalPath, "FragmentMain"));
+            FileNames.insert(plana::render::CookedCustomShaderFileName(LogicalPath, "FragmentMainTransparent"));
+        }
+    }
+    CHECK(*Cooked == Recipes.GetShaderRecipes().size() + FileNames.size() - RecipeFileCount);
     for (const std::string& FileName : FileNames) {
         INFO(FileName);
         std::ifstream File(Output / FileName, std::ios::binary);
@@ -37,8 +48,13 @@ TEST_CASE("Cooking writes one SPIR-V file for every shader the renderer loads", 
         CHECK(plana::core::ReadPod<plana::u32>(Bytes) == std::optional{SpirvMagic});
         CHECK(Bytes.size() % sizeof(plana::u32) == 0u);
     }
+    const auto IsFile = [](const std::filesystem::directory_entry& Entry) {
+        return Entry.is_regular_file();
+    };
     CHECK(
-        static_cast<plana::usize>(std::distance(std::filesystem::directory_iterator(Output), {})) == FileNames.size()
+        static_cast<plana::usize>(
+            std::ranges::count_if(std::filesystem::recursive_directory_iterator(Output), IsFile)
+        ) == FileNames.size()
     );
 
     std::filesystem::remove_all(Output, Ec);
