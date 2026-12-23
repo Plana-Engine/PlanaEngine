@@ -16,6 +16,8 @@
 #include <utility>
 #include <vector>
 
+#include "FieldRows.h"
+#include "InputRows.h"
 #include "TestDetailsRows.h"
 #include "TestGpu.h"
 #include "TestKeys.h"
@@ -24,9 +26,12 @@
 #include "plana/agent/EditSource.h"
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/agent/UndoStack.h"
+#include "plana/core/EnumNames.h"
+#include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Math.h"
 #include "plana/editor/EditorApp.h"
+#include "plana/platform/InputActionMap.h"
 #include "plana/platform/InputFrame.h"
 #include "plana/platform/Platform.h"
 #include "plana/render/GoldenImage.h"
@@ -927,6 +932,70 @@ TEST_CASE("plana::editor Project Settings lists the tunings, World Settings does
     REQUIRE(Test.Engine.StepFrames(1) == 1);
     ClickField("world_settings_rows");
     CHECK(Tuning.AutoExposureEnabled != Start);
+}
+
+TEST_CASE("plana::editor input key lists read and write as words", "[editor]") {
+    const platform::InputKeyList Keys{
+        {platform::KeyCode::KeyW, platform::KeyCode::Digit1, platform::KeyCode::LeftShift, platform::KeyCode::F10}
+    };
+    CHECK(editor::KeyListText(Keys) == "W, 1, Left Shift, F10");
+    CHECK(
+        editor::ReadKeyListText("w, 1,left shift , F10,") ==
+        core::Json::MakeArray({"KeyW", "Digit1", "LeftShift", "F10"})
+    );
+    CHECK(editor::ReadKeyListText("GamepadSouth, Jmp") == core::Json::MakeArray({"GamepadSouth", "Jmp"}));
+    CHECK(editor::ReadKeyListText("") == core::Json::MakeArray());
+    // Every key's text names that key and no other.
+    for (const platform::KeyCode Key : core::EnumValues<platform::KeyCode>) {
+        CHECK(editor::ReadKeyListText(editor::KeyText(Key)) == core::Json::MakeArray({core::EnumName(Key)}));
+    }
+
+    const core::Json Live{{"xbox", core::Json::MakeArray({core::Json{{"key", "F1"}}, core::Json{{"key", "F2"}}})}};
+    const core::Json Patch = editor::MakeTuningPatch(Live, {"xbox", "1", "key"}, core::Json("F3"));
+    CHECK(Patch == core::Json{{"xbox", core::Json::MakeArray({core::Json{{"key", "F1"}}, core::Json{{"key", "F3"}}})}});
+}
+
+TEST_CASE("plana::editor Project Settings adds a pressed key to an action", "[editor][shell][undo]") {
+    ShellTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    const auto& Bindings = Test.Engine.GetWorld().GetTuning<platform::InputBindingsParams>();
+    const auto FlyUpKeys = [&Bindings] {
+        return Bindings.Contexts.at(platform::FreeCameraInputContext).Actions.at("fly_up"_id).Keys;
+    };
+    const auto Press = [&Test](platform::KeyCode Key) {
+        for (const bool Down : {true, false}) {
+            platform::InputFrame Frame{};
+            Frame.SetKeyDown(Key, Down);
+            Frame.RecordKeyEvent(Key, Down);
+            Test.Engine.GetPlatform().InjectInput(Frame);
+            REQUIRE(Test.Engine.StepFrames(1) == 1);
+        }
+    };
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.Click(ShellTestEditor::Center(Test.Node("tab_project_settings")));
+    Test.Click(ShellTestEditor::Center(Test.Node("details_search")));
+    Test.Engine.GetPlatform().InjectTextInput("fly_up");
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+
+    // The section's header, the context's group, then the action; its add button is at the row's right end.
+    const ui::UiNodeRect List = Test.Node("project_settings_rows");
+    const core::Vec2 AddButton = List.MinPixels + core::Vec2{List.SizePixels.x - 24.0f, (24.0f * 2.0f) + 12.0f};
+    const std::vector<platform::KeyCode> Start = FlyUpKeys();
+    Test.Click(AddButton);
+    Press(platform::KeyCode::Escape);
+    CHECK(FlyUpKeys() == Start);
+    Test.Click(AddButton);
+    Press(platform::KeyCode::KeyT);
+    std::vector<platform::KeyCode> Added = Start;
+    Added.push_back(platform::KeyCode::KeyT);
+    CHECK(FlyUpKeys() == Added);
+    // The row waits for one key only, and the other actions keep theirs.
+    Press(platform::KeyCode::KeyY);
+    CHECK(FlyUpKeys() == Added);
+    CHECK(Bindings.Contexts.at(platform::FreeCameraInputContext).Actions.contains("fly_down"_id));
 }
 
 TEST_CASE("plana::editor Profiler graph bars pick a frame to break down", "[editor][shell]") {

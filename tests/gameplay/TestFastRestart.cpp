@@ -12,7 +12,6 @@
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
 #include "plana/agent/EditorCommandRegistry.h"
-#include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
 #include "plana/gameplay/GameModule.h"
@@ -67,14 +66,14 @@ struct FastRestartDoorComponent {
 
 }  // namespace second_build
 
-struct FastRestartLeverComponent {
-    bool IsPulled = false;
+// The door under another name, so the number of component types stays the same.
+struct RenamedDoorComponent {
+    bool IsOpen = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
-        static const core::TypeDescriptor Descriptor =
-            core::TypeBuilder<FastRestartLeverComponent>("Test lever, in the door's place")
-                .Field("IsPulled", &FastRestartLeverComponent::IsPulled)
-                .Build();
+        static const core::TypeDescriptor Descriptor = core::TypeBuilder<RenamedDoorComponent>("Test door, renamed")
+                                                           .Field("IsOpen", &RenamedDoorComponent::IsOpen)
+                                                           .Build();
         return Descriptor;
     }
 };
@@ -213,26 +212,27 @@ TEST_CASE("Game code whose systems do not build leaves the running game untouche
     Engine.Shutdown();
 }
 
-TEST_CASE("Tool schemas name the components of the swapped-in game code", "[gameplay][runtime][agent]") {
+TEST_CASE("Swapped game code that renames a component is in the command list at once", "[gameplay][runtime][agent]") {
     const test::ScopedConsoleSilence ConsoleSilence;
-    DoorModule<DoorV1Component> Doors;
-    DoorModule<FastRestartLeverComponent> Levers;
+    DoorModule<DoorV1Component> Module;
+    DoorModule<RenamedDoorComponent> Renamed;
     runtime::RuntimeConfig Config =
-        test::MakeHeadlessConfig("plana-swap-schemas", "engine://scenes/default_sandbox.scene.json");
-    Config.GameModule = &Doors;
+        test::MakeHeadlessConfig("plana-swap-renamed", "engine://scenes/default_sandbox.scene.json");
+    Config.GameModule = &Module;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
+    REQUIRE(Engine.StepFrame());
     agent::EditorCommandRegistry Commands(Engine);
-    const auto SpawnSchema = [&Commands] {
-        const std::vector<agent::EditorCommand>& Listed = Commands.ListCommands();
-        const auto Spawn = std::ranges::find(Listed, "entity_spawn", &agent::EditorCommand::Name);
-        REQUIRE(Spawn != Listed.end());
-        return core::ToCompactJsonText(Spawn->InputSchema);
+    const auto SpawnTakes = [&Commands](std::string_view Component) {
+        const agent::EditorCommand* const Spawn = Commands.FindCommand("entity_spawn");
+        return Spawn != nullptr && Spawn->InputSchema["properties"]["components"]["properties"].Contains(Component);
     };
-    CHECK(SpawnSchema().contains("FastRestartDoor"));
+    REQUIRE(SpawnTakes("FastRestartDoor"));
+    const usize TypeCount = Engine.GetWorld().GetRegisteredComponents().size();
 
-    REQUIRE(Engine.SwapGameModule(&Levers));
-    CHECK(SpawnSchema().contains("FastRestartLever"));
-    CHECK_FALSE(SpawnSchema().contains("FastRestartDoor"));
+    REQUIRE(Engine.SwapGameModule(&Renamed));
+    REQUIRE(Engine.GetWorld().GetRegisteredComponents().size() == TypeCount);
+    CHECK(SpawnTakes("RenamedDoor"));
+    CHECK_FALSE(SpawnTakes("FastRestartDoor"));
     Engine.Shutdown();
 }
