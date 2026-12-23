@@ -277,15 +277,14 @@ void EditorCommandRegistry::AddSimulationCommands(std::vector<EditorCommand>& Ta
             "sim_step",
             "Advance deterministic fixed-timestep simulation by N frames with optional per-frame inputs, "
             "then optionally observe the result in the same call. Each inputs[] entry is one frame "
-            "(repeat=N for N frames): raw fields (move_axis, look_delta, triggers, keys: KeyCode names such as "
-            "\"KeyW\", \"Space\", \"GamepadSouth\", \"MouseLeft\"; pointer: [x, y] display pixels, so a UI "
+            "(repeat=N for N frames): move_axis, look_delta (mouse), keys (KeyCode names such as "
+            "\"KeyW\", \"Space\", \"GamepadSouth\", \"MouseLeft\"), pointer ([x, y] display pixels, so a UI "
             "button is clicked with keys [\"MouseLeft\"] and pointer inside its NodeRuntime box, then a frame "
             "with the same pointer and no key) and/or "
             "input action names (actions: [\"jump\"], axes: {\"move_forward\": 1.0}), resolved against the "
             "active input context, then Default, then other contexts. observe: {entities (uuids), "
             "query (world_query params), engine_state (part names), input, capture}. While the simulation is "
-            "paused (Editor), each frame advances one tick and the simulation stays paused. queue: true "
-            "(paused only) hands the ticks to the running engine's next frames and returns at once.",
+            "paused (Editor), each frame advances one tick and the simulation stays paused",
             SimStepParams::DescribeType().BuildJsonSchema()
         )
     );
@@ -347,7 +346,7 @@ void EditorCommandRegistry::AddSimulationCommands(std::vector<EditorCommand>& Ta
             "runtime: rewind.length_sec is the latest). The scene's start loads again and the recorded input "
             "replays up to that moment, then the simulation pauses; unsaved scene edits stay unsaved. Later "
             "moments stay reachable until a tick moves game time again (play or sim_step), which starts a new "
-            "play from there. queue: true hands the replay to the running engine's next frames",
+            "play from there",
             SimRewindParams::DescribeType().BuildJsonSchema()
         )
     );
@@ -628,7 +627,8 @@ void EditorCommandRegistry::AddEngineAndMaterialCommands(std::vector<EditorComma
     Table.push_back(
         MakeCommand<EditorCommandKind::Control, DebugDrawParams, &EditorCommandRegistry::HandleDebugDraw>(
             "debug_draw",
-            "Emit WorldPosition64 debug lines, wire boxes, wire spheres, or axes",
+            "Draw debug shapes in WorldPosition64 coordinates: give the shapes to draw (line, box, sphere, axes), "
+            "each with its own fields. Returns what is drawn now",
             DebugDrawParams::DescribeType().BuildJsonSchema()
         )
     );

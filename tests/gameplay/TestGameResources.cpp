@@ -15,6 +15,7 @@
 #include "plana/core/Reflection.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/platform/InputActionMap.h"
+#include "plana/render_extract/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/TuningFile.h"
@@ -224,6 +225,29 @@ TEST_CASE("A game's tuning resource loads from game://config and its systems rea
     CHECK_FALSE(Engine.PatchTuning("key_balance", core::Json{{"keys_to_win", 0}}));
     REQUIRE(Engine.StepFrames(2) == 2);
     CHECK(Seen->SeenKeysToWin == 7u);
+    Engine.Shutdown();
+}
+
+TEST_CASE("Each game has its own render tuning file", "[gameplay][runtime][tuning]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory GameContent("plana_game_render_tuning");
+    std::filesystem::create_directories(GameContent.Path / "config");
+    {
+        std::ofstream File(GameContent.Path / "config" / "render.json");
+        File << R"({"schema_version": 1, "values": {"max_decals": 7}})";
+    }
+
+    KeyBalanceGameModule Module;
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-game-render-tuning");
+    Config.GameContentRootDirectory = GameContent.Path.generic_string();
+    Config.GameModule = &Module;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+
+    const world::TuningSlot* const Domain = Engine.GetWorld().FindTuning("render");
+    REQUIRE(Domain != nullptr);
+    CHECK(world::TuningConfigPath(*Domain) == "game://config/render.json");
+    CHECK(Engine.GetWorld().GetTuning<render_extract::RenderTuningParams>().MaxDecals == 7);
     Engine.Shutdown();
 }
 
