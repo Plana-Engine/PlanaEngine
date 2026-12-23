@@ -270,6 +270,7 @@ void Renderer::ImplState::BuildParticleEmitters(const CameraData& Camera, u32 Ri
             if (Index < State.MeshInstances.size() && State.MeshInstances[Index].Particles == Range.Capacity) {
                 Gpu.FirstMeshInstance = State.MeshInstances[Index].First;
                 Gpu.InstancesPerParticle = State.MeshInstances[Index].PerParticle;
+                Gpu.FirstRayInstance = State.MeshInstances[Index].FirstRayInstance;
             }
         }
         Gpu.SlotOffset = Range.Offset;
@@ -407,6 +408,7 @@ void Renderer::ImplState::AppendParticleMeshInstances(FrameState& F) {
     ParticleGpuState& State = Particles;
     State.MeshInstances.assign(ActiveScene.ParticleEmitters.size(), ParticleMeshInstanceRange{});
     State.FrameCameraMove = F.Camera.WorldOrigin.ToCameraRelative(F.PreviousCameraOrigin);
+    u32 RayInstanceCount = 0;
     for (usize Index = 0; Index < ActiveScene.ParticleEmitters.size(); ++Index) {
         const RenderParticleEmitter& Emitter = ActiveScene.ParticleEmitters[Index];
         if (Emitter.MeshPath.empty()) {
@@ -415,6 +417,9 @@ void Renderer::ImplState::AppendParticleMeshInstances(FrameState& F) {
         std::vector<GpuInstanceData> OneParticle;
         for (const GpuSubmeshDrawSlice& Slice : ResolveParticleMeshSlices(Emitter)) {
             OneParticle.push_back(MakeParticleMeshInstance(Slice));
+        }
+        if (OneParticle.empty()) {
+            continue;
         }
         const u32 Capacity = std::max(Emitter.MaxParticles, 1u);
         const u64 InstanceCount = static_cast<u64>(Capacity) * OneParticle.size();
@@ -428,10 +433,12 @@ void Renderer::ImplState::AppendParticleMeshInstances(FrameState& F) {
             continue;
         }
         State.MeshInstances[Index] = ParticleMeshInstanceRange{
+            .FirstRayInstance = RayInstanceCount,
             .First = static_cast<u32>(F.CpuInstances.size()),
             .PerParticle = static_cast<u32>(OneParticle.size()),
             .Particles = Capacity,
         };
+        RayInstanceCount += Capacity;
         for (const GpuInstanceData& Instance : OneParticle) {
             F.MainViewHasInstances[MainViewOf(Instance.Flags)] = true;
         }
@@ -543,6 +550,8 @@ void Renderer::ImplState::AddParticleStepPasses(FrameState& F) {
             ParticleSimulatePushConstants Push = UseParticleStepBuffers(F, Builder);
             Push.InstanceBufferBindless = Builder.WriteBuffer(FrameBuffers.InstanceBuffers[F.RingSlot]);
             Push.MeshPass = 1u;
+            Push.RayInstancesBindless =
+                RayScene.Active ? RhiDevice.GetBindlessInstances(RayScene.TopLevel) : rhi::Device::InvalidBindlessIndex;
             return Push;
         },
         [this](rhi::CommandList& PassCommand, const ParticleSimulatePushConstants& Push) {
