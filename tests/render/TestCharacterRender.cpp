@@ -59,6 +59,7 @@ TEST_CASE("Close-up character schedules every Toon / post pass with VVL=0", "[re
     REQUIRE(TargetRenderer != nullptr);
 
     CHECK(plana::test::GraphHasPass(*TargetRenderer, "DepthStencilPrepass"));
+    CHECK(plana::test::GraphHasPass(*TargetRenderer, "SceneDepthCopyPass"));
     CHECK(plana::test::GraphHasPass(*TargetRenderer, "ToonHairDepthPass"));
     CHECK(plana::test::GraphHasPass(*TargetRenderer, "CharacterOutlinePass"));
     CHECK(plana::test::GraphHasPass(*TargetRenderer, "ToonSeeThroughPass"));
