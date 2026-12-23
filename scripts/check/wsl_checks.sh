@@ -48,7 +48,7 @@ setup() {
             if ! dpkg -s mull-19 > /dev/null 2>&1; then
                 curl -1sLf 'https://dl.cloudsmith.io/public/mull-project/mull-stable/setup.deb.sh' | bash
             fi
-            apt-get install -y --no-install-recommends clang-19 libclang-rt-19-dev llvm-19 mull-19=0.39.1 mull=0.39.1 gdb
+            apt-get install -y --no-install-recommends clang-19 libclang-rt-19-dev llvm-19 mull-19=0.39.1 mull=0.39.1
             mull-runner --version
             ;;
         *)
