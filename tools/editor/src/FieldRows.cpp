@@ -444,6 +444,7 @@ void FieldRows::KeepMatching(std::string_view Search) {
     // The header or group rows above the current row that are not kept yet: the first row kept under them adds them.
     std::optional<usize> PendingHeader;
     std::optional<usize> PendingGroup;
+    std::optional<usize> PendingKeysHeading;
     bool WholeSection = false;
     bool WholeGroup = false;
     FieldRows Kept;
@@ -465,13 +466,18 @@ void FieldRows::KeepMatching(std::string_view Search) {
             WholeGroup = false;
             PendingHeader = std::exchange(Row, std::nullopt);
             PendingGroup.reset();
+            PendingKeysHeading.reset();
         } else if (Sources[Index].Kind == FieldRowKind::Group) {
             WholeGroup = Matches;
             PendingGroup = std::exchange(Row, std::nullopt);
+            PendingKeysHeading.reset();
+        } else if (Sources[Index].Kind == FieldRowKind::KeysHeading) {
+            PendingKeysHeading = std::exchange(Row, std::nullopt);
         }
         if (Matches || WholeSection || WholeGroup) {
             Keep(PendingHeader);
             Keep(PendingGroup);
+            Keep(PendingKeysHeading);
             Keep(Row);
         }
     }
@@ -497,9 +503,13 @@ core::Json MakeTuningPatch(const core::Json& Live, const std::vector<std::string
 
 std::optional<core::Json> ReadFieldEdit(const FieldRowSource& Row, const ui::UiRequestedAction& Action) {
     if (Row.Kind == FieldRowKind::Keys) {
-        return Action.Action == "editor.field_text"_id && Action.Input != 0.0f
-            ? std::optional(ReadKeyListText(Action.Text))
-            : std::nullopt;
+        const bool Gamepad = Action.Action == "editor.field_y"_id;
+        if (Action.Input == 0.0f || (!Gamepad && Action.Action != "editor.field_x"_id)) {
+            return std::nullopt;
+        }
+        const platform::InputDeviceKind Device =
+            Gamepad ? platform::InputDeviceKind::Gamepad : platform::InputDeviceKind::KeyboardMouse;
+        return ReplaceDeviceKeys(Row.Current, Device, Action.Text);
     }
     if (Row.Kind != FieldRowKind::Field || Row.Field == nullptr) {
         return std::nullopt;

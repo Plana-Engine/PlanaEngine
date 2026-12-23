@@ -24,6 +24,8 @@ constexpr std::string_view HeadingRow = "engine://ui/editor/key_rows/heading.ui.
 void EditorSession::ImplState::ShowWindow(EditorWindow Window) {
     OpenWindow = Window;
     CapturingKey.reset();
+    AddingKeyTo.reset();
+    ShownTuningRevisions.clear();
     PreferencesNote.clear();
     if (Window == EditorWindow::None) {
         return;

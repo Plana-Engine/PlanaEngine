@@ -83,6 +83,7 @@ public:
 
     [[nodiscard]] EditorPlayState GetPlayState() const noexcept;
     [[nodiscard]] bool IsPreferencesOpen() const noexcept;
+    [[nodiscard]] bool IsProjectSettingsOpen() const noexcept;
     [[nodiscard]] bool IsHelpOpen() const noexcept;
     void FocusViewport() noexcept;
     [[nodiscard]] bool IsViewportFocused() const noexcept;
