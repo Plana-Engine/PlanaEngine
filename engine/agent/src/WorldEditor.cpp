@@ -676,7 +676,7 @@ core::Result<world::EntityId> WorldEditor::SaveAsPrefab(world::EntityId Root, co
 
     world::SceneSerializer::ToFileForm(TargetWorld, *Prefab);
     UndoStep& Step = RecordStep();
-    Step.BeforePrefabFileWrite(Physical);
+    Step.BeforePrefabFileWrite(TargetRuntime.GetVfs(), Path.GetPath());
     if (core::Result<void> Written =
             TargetRuntime.GetVfs().WriteTextAtomic(Path.GetPath(), core::ToCanonicalJsonText(*Prefab));
         !Written) {

@@ -161,7 +161,7 @@ void RecordPrefabFilesOfSave(runtime::Runtime& TargetRuntime, std::span<const co
         return;
     }
     for (const world::PrefabPatchBack& Patch : *Planned) {
-        Step.BeforePrefabFileWrite(Vfs.ResolveMountedWritePath(Patch.Prefab.GetPath()));
+        Step.BeforePrefabFileWrite(Vfs, Patch.Prefab.GetPath());
     }
 }
 
