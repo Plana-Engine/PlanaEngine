@@ -268,6 +268,7 @@ public:
 
     void SetViewerCameraEnabled(bool Enabled) noexcept;
     [[nodiscard]] ViewerCameraInfo GetViewerCameraInfo() const noexcept;
+    void PlaceViewerCamera(const core::WorldPosition64& Position, const core::Quat& Rotation) noexcept;
     void FocusViewerCamera(const core::WorldPosition64& Center, f32 RadiusM) noexcept;
 
     void SetSimulationInputSuppressed(bool Suppressed) noexcept;

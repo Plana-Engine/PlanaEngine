@@ -42,6 +42,14 @@ world::EntityId Runtime::UpdateActiveCamera() {
     return world::UpdateActiveCamera(Self->ActiveWorld);
 }
 
+void Runtime::PlaceViewerCamera(const core::WorldPosition64& Position, const core::Quat& Rotation) noexcept {
+    render_extract::ViewerCameraState& Viewer = Self->ViewerCamera;
+    Viewer.Pose.Position = Position;
+    Viewer.Pose.Rotation = Rotation;
+    Viewer.Placed = true;
+    ++Viewer.CutSerial;
+}
+
 void Runtime::FocusViewerCamera(const core::WorldPosition64& Center, f32 RadiusM) noexcept {
     const world::World& World = Self->ActiveWorld;
     const auto* const Projection = World.TryGet<world::ProjectionComponent>(world::ActiveCameraOf(World));

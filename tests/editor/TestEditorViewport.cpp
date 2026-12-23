@@ -133,6 +133,15 @@ TEST_CASE("plana::editor a click on the 3D view selects the entity drawn there",
     Test.Click(Test.PixelsOf(World.Get<world::GlobalTransformComponent>(Right).Position));
     CHECK(Test.Session.GetSelectedEntity() == Right);
 
+    // The help window covers the box now.
+    test::PressKey(Test.Engine.GetPlatform(), platform::KeyCode::F1);
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    REQUIRE(Test.Session.IsHelpOpen());
+    Test.Click(Test.PixelsOf(World.Get<world::GlobalTransformComponent>(Left).Position));
+    CHECK(Test.Session.GetSelectedEntity() == Right);
+    test::PressKey(Test.Engine.GetPlatform(), platform::KeyCode::F1);
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+
     const std::optional<ui::UiNodeRect> Image = Test.Session.FindShellNode("viewport_image");
     REQUIRE(Image.has_value());
     const core::Vec2 Corner = Image.value_or(ui::UiNodeRect{}).MinPixels + core::Vec2{3.0f, 3.0f};
