@@ -21,17 +21,10 @@ const core::TypeDescriptor& SimInputFrameParams::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<SimInputFrameParams>("One frame of input; repeat sends it N frames")
             .Field("MoveAxis", &SimInputFrameParams::MoveAxis)
+            .Describe("[right, forward], each -1 to 1")
             .Field("LookDelta", &SimInputFrameParams::LookDelta)
             .Field("Pointer", &SimInputFrameParams::Pointer)
             .Describe("[x, y] display pixels")
-            .Field("LeftTrigger", &SimInputFrameParams::LeftTrigger)
-            .Field("RightTrigger", &SimInputFrameParams::RightTrigger)
-            .Field("RawLeftTrigger", &SimInputFrameParams::RawLeftTrigger)
-            .Field("RawRightTrigger", &SimInputFrameParams::RawRightTrigger)
-            .Field("HasGamepadAnalog", &SimInputFrameParams::HasGamepadAnalog)
-            .Describe("Default: true when a raw trigger or stick is given")
-            .Field("RawLeftStick", &SimInputFrameParams::RawLeftStick)
-            .Field("RawRightStick", &SimInputFrameParams::RawRightStick)
             .Field("Keys", &SimInputFrameParams::Keys)
             .Describe("KeyCode names held this frame")
             .Field("Actions", &SimInputFrameParams::Actions)
@@ -63,7 +56,6 @@ const core::TypeDescriptor& SimStepParams::DescribeType() {
     static const core::TypeDescriptor Descriptor = core::TypeBuilder<SimStepParams>()
                                                        .Field("Frames", &SimStepParams::Frames)
                                                        .Range(0.0, 100000.0)
-                                                       .Field("Queue", &SimStepParams::Queue)
                                                        .Field("Inputs", &SimStepParams::Inputs)
                                                        .Field("Observe", &SimStepParams::Observe)
                                                        .Build();
@@ -82,7 +74,6 @@ const core::TypeDescriptor& SimRewindParams::DescribeType() {
                                                        .Required()
                                                        .Range(0.0, 3600.0)
                                                        .Describe("Game seconds since the scene started running")
-                                                       .Field("Queue", &SimRewindParams::Queue)
                                                        .Build();
     return Descriptor;
 }
@@ -118,17 +109,6 @@ struct StagedFrame {
     Frame.MoveAxis = Input.MoveAxis;
     Frame.LookDelta = Input.LookDelta;
     Frame.PointerPosition = Input.Pointer;
-    Frame.LeftTrigger = Input.LeftTrigger;
-    Frame.RightTrigger = Input.RightTrigger;
-    Frame.RawLeftTrigger = Input.RawLeftTrigger.value_or(0.0f);
-    Frame.RawRightTrigger = Input.RawRightTrigger.value_or(0.0f);
-    Frame.HasGamepadAnalog =
-        Input.HasGamepadAnalog.value_or(Input.RawLeftTrigger.has_value() || Input.RawRightTrigger.has_value());
-    if (Input.RawLeftStick.has_value() || Input.RawRightStick.has_value()) {
-        Frame.RawLeftStick = Input.RawLeftStick.value_or(core::Vec2{0.0f, 0.0f});
-        Frame.RawRightStick = Input.RawRightStick.value_or(core::Vec2{0.0f, 0.0f});
-        Frame.HasGamepadAnalog = true;
-    }
     for (const std::string& KeyName : Input.Keys) {
         const std::optional<platform::KeyCode> Key = core::EnumFromName<platform::KeyCode>(KeyName);
         if (!Key) {
@@ -162,19 +142,6 @@ struct StagedFrame {
 
 core::Result<core::Json> EditorCommandRegistry::HandleSimStep(const SimStepParams& Params) {
     const u64 Frames = Params.Frames;
-    if (Params.Queue) {
-        if (!TargetRuntime.IsSimulationPaused()) {
-            return core::Fail(core::ErrorCode::Refused, "queue steps a paused simulation; pause it first");
-        }
-        if (!Params.Inputs.empty() || Params.Observe.has_value()) {
-            return core::Fail(
-                core::ErrorCode::InvalidData,
-                "queue takes no inputs or observe: no frame runs in the call"
-            );
-        }
-        TargetRuntime.RequestSimulationStep(static_cast<u32>(Frames));
-        return core::Json{{"queued_ticks", Frames}, {"simulation_paused", true}};
-    }
     const auto& Bindings = TargetRuntime.GetWorld().GetTuning<platform::InputBindingsParams>();
     core::Json ActionContexts = core::Json::MakeObject();
     core::Json AxisContexts = core::Json::MakeObject();
@@ -288,7 +255,7 @@ core::Result<core::Json> EditorCommandRegistry::HandleSimSetPaused(const SimSetP
 
 core::Result<core::Json> EditorCommandRegistry::HandleSimRewind(const SimRewindParams& Params) {
     core::Result<core::Json> Started = TargetRuntime.RewindTo(Params.TimeSec);
-    if (!Started || Params.Queue) {
+    if (!Started) {
         return Started;
     }
     constexpr u32 MaxFrames = 100000;

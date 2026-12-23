@@ -356,6 +356,7 @@ void EditorSession::ImplState::UpdateShellState(f64 FrameDeltaSec) {
         UpdateInspectorRows();
     }
     UpdateWorldSettingsRows();
+    UpdateProjectSettingsRows();
     // Runtime keeps the frame history independently of the graph's lifetime.
     const core::StringId Tool = Shell.GetSelectedTab("tools");
     if (Tool == "timeline"_id) {
