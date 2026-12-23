@@ -506,10 +506,15 @@ private:
     void LatchViewerFrameInput(platform::InputFrame& Input, const FrameClock& Clock);
     void LatchFrameInput(platform::InputFrame& Input, const FrameClock& Clock);
     void RunCaptureHooksAndUi();
+    enum class CaptureUi : u8 {
+        Shown,
+        Hidden,
+    };
     [[nodiscard]] bool CaptureSettled(
         render::ImageRgba8& OutImage,
         render::RenderScene Still,
-        render::RenderScene Shown
+        render::RenderScene Shown,
+        CaptureUi Ui
     );
     [[nodiscard]] std::optional<FixedTicksResult> RunFixedTicks(
         FrameContext& Context,
