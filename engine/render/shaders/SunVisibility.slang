@@ -39,6 +39,16 @@ float2 SunNoise(uint2 Pixel) {
                 InQuad * float2(0.25, 0.3819660113));
 }
 
+// Which panel, and where on it: three numbers that move independently of each other.
+float3 PanelNoise(uint2 Pixel) {
+    const float2 Quad = float2(Pixel >> 1u);
+    const float InQuad = float((Pixel.x & 1u) + 2u * (Pixel.y & 1u));
+    const float3 Offset = float3(InterleavedGradientNoise(Quad + float2(113.0, 71.0)),
+                                 InterleavedGradientNoise(Quad.yx + float2(29.0, 151.0)),
+                                 InterleavedGradientNoise(Quad + float2(5.0, 211.0)));
+    return frac(Offset + (float(Push.NoiseFrame) * 4.0 + InQuad) * float3(0.8191725134, 0.6710436067, 0.5497004779));
+}
+
 float PixelSizeAt(float ViewZ) {
     return 2.0 * HalfExtentAt(ViewZ).y * Push.DepthInverseResolution.y;
 }
@@ -142,7 +152,7 @@ float4 TraceMain(FullscreenOutput Input) : SV_Target0 {
         const float Angle = Noise.y * 2.0 * Pi;
         const float3 Direction = normalize(L + (Side * cos(Angle) + cross(L, Side) * sin(Angle)) * Radius);
         Optional<float> BlockerDistance = 0.0;
-        if (dot(N, L) > 0.0) {
+        if (dot(N, L) > 0.0 && Globals.SunDirectionAndIntensity.w > 0.0) {
             BlockerDistance = TraceBlocker(Globals, Origin, Direction, RayLengthM, SceneRayMask);
         }
         if (BlockerDistance.hasValue) {
@@ -151,8 +161,8 @@ float4 TraceMain(FullscreenOutput Input) : SV_Target0 {
         }
         if (Globals.FirstRectLight < Globals.LocalLightCount) {
             const float3 Way = CameraRelativeFromViewPosition(Globals, P);
-            const float2 Other = SunNoise(Pixel + uint2(57u, 131u) * 2u);
-            Panels = TracePanels(Globals, Input.Position.xy, Way, Origin, N, SunNoise(Pixel + uint2(211u, 83u) * 2u).x, Other);
+            const float3 Panel = PanelNoise(Pixel);
+            Panels = TracePanels(Globals, Input.Position.xy, Way, Origin, N, Panel.x, Panel.yz);
         }
     }
     TracedLight Sun;

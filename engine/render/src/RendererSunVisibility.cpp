@@ -4,9 +4,12 @@ namespace plana::render {
 
 bool Renderer::ImplState::WantsSunVisibility(const FrameState& F) const {
     const RenderPostProcessSettings& PostProcess = ActiveScene.PostProcess;
+    const bool AnyPanel = std::ranges::any_of(ActiveScene.LocalLights, [](const RenderLocalLight& Light) {
+        return Light.Type == RenderLocalLightType::Rect && Light.CastShadows;
+    });
     // One ray per pixel is noise until TAA blends the frames.
     return PostProcess.RayTracedSunShadows && PostProcess.AntiAliasing == AntiAliasingMode::Taa &&
-        !F.CpuInstances.empty() && ActiveScene.Environment.SunIntensity > 0.0f &&
+        !F.CpuInstances.empty() && (ActiveScene.Environment.SunIntensity > 0.0f || AnyPanel) &&
         RhiDevice.GetProperties().SupportsRayQuery && Pipelines.SunVisibilityTracePipeline.IsValid() &&
         Pipelines.SunVisibilityFilterPipeline.IsValid();
 }
