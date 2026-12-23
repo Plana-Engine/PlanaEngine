@@ -34,8 +34,7 @@ namespace {
     constexpr std::chrono::seconds GiveUpAfter{60};
     const std::chrono::steady_clock::time_point Deadline = std::chrono::steady_clock::now() + GiveUpAfter;
     while (true) {
-        core::Result<platform::ExclusiveFileLock> Lock =
-            platform::ExclusiveFileLock::TryAcquire(LockFile);
+        core::Result<platform::ExclusiveFileLock> Lock = platform::ExclusiveFileLock::TryAcquire(LockFile);
         const bool HeldByAnother = !Lock && Lock.error().Code == core::ErrorCode::Refused;
         if (!HeldByAnother || std::chrono::steady_clock::now() >= Deadline) {
             return Lock;
