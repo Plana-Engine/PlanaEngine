@@ -20,7 +20,8 @@ Usage:
 import struct
 import sys
 import typing
-import zlib
+
+from png_writer import encode_png
 
 
 class Image:
@@ -326,27 +327,6 @@ def decode_tga(data):
     return _finish(width, header.height, rows, has_alpha, zero_alpha_means_opaque=False)
 
 
-def encode_png(image):
-    color_type = 6 if image.channels == 4 else 2
-    row_bytes = image.width * image.channels
-    raw = bytearray()
-    for y in range(image.height):
-        raw.append(0)  # filter: none
-        raw += image.pixels[y * row_bytes : (y + 1) * row_bytes]
-
-    def chunk(kind, payload):
-        body = kind + payload
-        return struct.pack(">I", len(payload)) + body + struct.pack(">I", zlib.crc32(body) & 0xFFFFFFFF)
-
-    header = struct.pack(">IIBBBBB", image.width, image.height, 8, color_type, 0, 0, 0)
-    return (
-        b"\x89PNG\r\n\x1a\n"
-        + chunk(b"IHDR", header)
-        + chunk(b"IDAT", zlib.compress(bytes(raw), 6))
-        + chunk(b"IEND", b"")
-    )
-
-
 def decode(path):
     with open(path, "rb") as handle:
         data = handle.read()
@@ -360,7 +340,7 @@ def convert_file(input_path, output_path):
     """Writes input_path (BMP / TGA) as a PNG at output_path. Returns True when the PNG has alpha."""
     image = decode(input_path)
     with open(output_path, "wb") as handle:
-        handle.write(encode_png(image))
+        handle.write(encode_png(image.width, image.height, image.pixels, compression_level=6))
     return image.channels == 4
 
 

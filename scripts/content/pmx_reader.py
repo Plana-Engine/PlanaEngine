@@ -124,10 +124,6 @@ class PmxBone:
     ik: PmxIk = None
 
     @property
-    def is_ik(self):
-        return self.ik is not None
-
-    @property
     def after_physics(self):
         return (self.flags & BONE_AFTER_PHYSICS) != 0
 
