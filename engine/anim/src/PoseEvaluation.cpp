@@ -234,6 +234,15 @@ f32 PlaybackDelta(const AnimatorComponent& Animation, f32 DeltaSec) noexcept {
     return std::isfinite(Animation.PlaybackSpeedScale) ? DeltaSec * Animation.PlaybackSpeedScale : DeltaSec;
 }
 
+// A graph plays the clip of a standing character at the animator's own time; its other clips follow other clocks.
+const asset::AnimationAssetData* FindLoopOfCurrentTime(const EvaluationWorkItem& Item) {
+    if (Item.ClipPlayer != nullptr) {
+        return Item.ClipPlayer->Looping ? Item.PlayerClip.Clip.get() : nullptr;
+    }
+    const auto Standing = std::ranges::find_if(Item.GraphSamples2D, IsStanding);
+    return Standing != Item.GraphSamples2D.end() ? Standing->Ref.Clip.get() : nullptr;
+}
+
 void AdvanceClocks(EvaluationWorkItem& Item) {
     AnimatorRuntimeComponent& Run = *Item.Carried;
     ResetIfNotFinite(Run.CurrentTimeSec);
@@ -242,8 +251,8 @@ void AdvanceClocks(EvaluationWorkItem& Item) {
 
     Item.PreviousGlobalTime = Run.CurrentTimeSec;
     Run.CurrentTimeSec += Item.PlaybackDeltaSec;
-    if (Item.ClipPlayer != nullptr && Item.ClipPlayer->Looping && Item.PlayerClip.Clip) {
-        const f32 PreciseSec = KeepLoopTimePrecise(Run.CurrentTimeSec, Item.PlayerClip.Clip->DurationSec);
+    if (const asset::AnimationAssetData* const Loop = FindLoopOfCurrentTime(Item)) {
+        const f32 PreciseSec = KeepLoopTimePrecise(Run.CurrentTimeSec, Loop->DurationSec);
         Item.PreviousGlobalTime += PreciseSec - Run.CurrentTimeSec;
         Run.CurrentTimeSec = PreciseSec;
     }
@@ -310,6 +319,9 @@ void AdvanceAnimatorState(EvaluationWorkItem& Item) {
         SwitchToTargetState(Item);
     } else {
         Run.StateLocalTimeSec += PlaybackDeltaSec;
+        if (Item.StateSettings->Looping && Item.ActiveStateClip.Clip) {
+            Run.StateLocalTimeSec = KeepLoopTimePrecise(Run.StateLocalTimeSec, Item.ActiveStateClip.Clip->DurationSec);
+        }
         if (Run.LandingTimeSec >= 0.0f) {
             Run.LandingTimeSec += PlaybackDeltaSec;
         }

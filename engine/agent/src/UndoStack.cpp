@@ -196,9 +196,9 @@ void UndoStep::BeforeEntityDestroyed(const world::World& SourceWorld, world::Ent
     Record.SpawnedAtRuntime = SourceWorld.IsSpawnedAtRuntime(Entity);
 }
 
-void UndoStep::BeforeEntitySpawned(const core::Uuid& Id) {
+void UndoStep::BeforeEntitySpawned(const core::Uuid& Id, bool SpawnedAtRuntime) {
     if (std::ranges::find(Entities, Id, &EntityBefore::Id) == Entities.end()) {
-        Entities.push_back(EntityBefore{.Id = Id, .Existed = false});
+        Entities.push_back(EntityBefore{.Id = Id, .Existed = false, .SpawnedAtRuntime = SpawnedAtRuntime});
     }
 }
 
@@ -347,7 +347,7 @@ UndoStep UndoStep::MakeInverse(runtime::Runtime& TargetRuntime) const {
         const world::EntityId Entity = SourceWorld.FindEntityByUuid(Before.Id);
         if (!SourceWorld.IsAlive(Entity)) {
             if (!Before.Destroyed.IsNull()) {
-                Inverse.BeforeEntitySpawned(Before.Id);
+                Inverse.BeforeEntitySpawned(Before.Id, Before.SpawnedAtRuntime);
             }
             continue;
         }
@@ -488,14 +488,11 @@ void UndoStep::RestoreEntity(runtime::Runtime& TargetRuntime, const EntityBefore
 
 void UndoStep::RestoreEntities(runtime::Runtime& TargetRuntime, UndoResult& Result) const {
     world::World& TargetWorld = TargetRuntime.GetWorld();
+    RecordRemovalsAsSceneEdits(TargetRuntime);
     for (const EntityBefore& Before : Entities) {
-        const world::EntityId Live = TargetWorld.FindEntityByUuid(Before.Id);
-        const bool WasReplaced = Before.Existed && !Before.Destroyed.IsNull();
-        if (TargetWorld.IsAlive(Live) && (WasReplaced || !Before.Existed)) {
-            TargetRuntime.GetSceneEdits().RecordDestroyed(TargetWorld, Live);
-        }
-        if (TargetWorld.IsAlive(Live) && WasReplaced) {
-            TargetWorld.Despawn(Live);
+        const world::EntityId Replacement = TargetWorld.FindEntityByUuid(Before.Id);
+        if (!Before.Destroyed.IsNull() && TargetWorld.IsAlive(Replacement)) {
+            TargetWorld.Despawn(Replacement);
         }
     }
     for (const EntityBefore& Before : std::views::reverse(Entities)) {
@@ -503,6 +500,21 @@ void UndoStep::RestoreEntities(runtime::Runtime& TargetRuntime, UndoResult& Resu
     }
     TargetWorld.SyncTransforms();
     RecordRestoredAsSceneEdits(TargetRuntime);
+}
+
+// Runs before the first despawn, which takes the children along.
+void UndoStep::RecordRemovalsAsSceneEdits(runtime::Runtime& TargetRuntime) const {
+    const world::World& TargetWorld = TargetRuntime.GetWorld();
+    world::SceneEditSet& SceneEdits = TargetRuntime.GetSceneEdits();
+    for (const EntityBefore& Before : Entities) {
+        const world::EntityId Entity = TargetWorld.FindEntityByUuid(Before.Id);
+        const bool GameRemovedIt = !TargetWorld.IsAlive(Entity);
+        if (!GameRemovedIt && (!Before.Existed || !Before.Destroyed.IsNull())) {
+            SceneEdits.RecordDestroyed(TargetWorld, Entity);
+        } else if (GameRemovedIt && !Before.Existed && !Before.SpawnedAtRuntime) {
+            SceneEdits.RecordDestroyed(Before.Id, {});
+        }
+    }
 }
 
 void UndoStep::RecordRestoredAsSceneEdits(runtime::Runtime& TargetRuntime) const {

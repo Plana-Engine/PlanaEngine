@@ -145,7 +145,9 @@ void SoundPlayer::Step(PlaySoundsWorld& World) {
 }
 
 const std::vector<u8>& SoundPlayer::GetOrLoadFile(const asset::AssetManager& Assets, const core::SoundPath& Sound) {
-    const auto [Found, IsNew] = Files.try_emplace(Sound.GetPath());
+    // A sound cooked again has a new cooked path, so its old bytes are not found.
+    const std::string Cooked = Assets.ResolveCookedPath(Sound.GetPath());
+    const auto [Found, IsNew] = Files.try_emplace(Cooked.empty() ? Sound.GetPath() : Cooked);
     if (IsNew) {
         if (core::Result<std::vector<u8>> Bytes = ReadSoundFile(Vfs, Assets, Sound)) {
             Found->second = *std::move(Bytes);
