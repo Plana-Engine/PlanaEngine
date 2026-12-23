@@ -51,6 +51,15 @@ void DecomposeTrs(const core::Mat4& Matrix, core::Vec3& OutT, core::Quat& OutR, 
 
 struct MeshCookWork;
 
+// A glTF skin on the model's one skeleton.
+struct SkinBinding {
+    // The skeleton joint of each entry of the skin's joints list.
+    std::vector<u16> SkeletonJoints;
+    // Per skeleton joint: from the skin's own vertex space to the model space that the skeleton's inverse bind matrices
+    // start from. Empty when the vertices are already there.
+    std::vector<core::Mat4> JointToModel;
+};
+
 // One CookGltfFile call. The stages run in Run() order and share the state below; a stage's failure stops the cook.
 // CookGltfTexture and CookSidecarTexture leave a texture that does not cook out: they warn and write no output.
 struct AnimationChannelSource {
@@ -88,7 +97,7 @@ private:
     [[nodiscard]] core::Result<void> AnalyzeNodesAndSkins();
     [[nodiscard]] core::Result<void> ReadNodes();
     [[nodiscard]] core::Result<void> MergeSkinsIntoOneSkeleton();
-    void ReadInverseBindMatrices(const fastgltf::Skin& Skin);
+    void PlaceSkinsInModelSpace();
     [[nodiscard]] core::Result<void> SaveCookedContainer(
         const std::string& LogicalKey,
         asset::AssetKind Kind,
@@ -185,7 +194,7 @@ private:
     std::vector<usize> UnifiedJointNodes;
     std::unordered_map<usize, u32> UnifiedNodeToJointIndex;
     std::unordered_map<usize, core::Mat4> NodeInverseBindMatrices;
-    std::vector<std::vector<u16>> SkinJointRemap;
+    std::vector<SkinBinding> SkinBindings;
 
     // This model's own manifest entries. The manifest is read only when they are written into it, so that what another
     // cook wrote meanwhile stays.

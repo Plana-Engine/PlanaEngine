@@ -258,7 +258,7 @@ bool VisitAttribute(
     const fastgltf::Asset& Gltf,
     const fastgltf::Primitive& Primitive,
     usize VertexCount,
-    const std::vector<u16>* JointRemap
+    const SkinBinding* Skin
 ) {
     std::vector<asset::SkinnedVertexBinary> Vertices(VertexCount);
     std::vector<glm::uvec4> Joints(VertexCount);
@@ -281,10 +281,11 @@ bool VisitAttribute(
     }
     for (usize Vertex = 0; Vertex < VertexCount; ++Vertex) {
         glm::uvec4 VertexJoints = Joints[Vertex];
-        if (JointRemap != nullptr) {
+        if (Skin != nullptr) {
             for (i32 Component = 0; Component < 4; ++Component) {
                 const u32 SkinJoint = VertexJoints[Component];
-                VertexJoints[Component] = SkinJoint < JointRemap->size() ? (*JointRemap)[SkinJoint] : 0u;
+                VertexJoints[Component] =
+                    SkinJoint < Skin->SkeletonJoints.size() ? Skin->SkeletonJoints[SkinJoint] : 0u;
             }
         }
         Vertices[Vertex] = PackSkinWeights(VertexJoints, Weights[Vertex]);
@@ -345,6 +346,56 @@ bool VisitAttribute(
     return Deltas;
 }
 
+// Moves a skin's vertices and morph deltas to model space, with the same matrix rules as DeformMesh.slang so that the
+// skinned result stays the same.
+void MoveToModelSpace(
+    std::span<const core::Mat4> JointToModel,
+    std::span<const asset::SkinnedVertexBinary> SkinVertices,
+    std::span<asset::PbrStaticVertex> Vertices,
+    std::span<asset::MorphDeltaVertexBinary> TargetMajorDeltas
+) {
+    const auto Move = [](const core::Mat3& Matrix, auto& Xyz) {
+        const core::Vec3 Moved = Matrix * ToVec3(Xyz);
+        Xyz = {Moved.x, Moved.y, Moved.z};
+    };
+    for (usize Index = 0; Index < Vertices.size(); ++Index) {
+        core::Mat4 ToModel{0.0f};
+        for (usize Influence = 0; Influence < 4u; ++Influence) {
+            const f32 Weight = static_cast<f32>(SkinVertices[Index].WeightsUnorm16[Influence]) / 65535.0f;
+            ToModel += JointToModel[SkinVertices[Index].JointIndices[Influence]] * Weight;
+        }
+        const core::Mat3 Linear{ToModel};
+        const core::Mat3 Cofactors{
+            glm::cross(Linear[1], Linear[2]),
+            glm::cross(Linear[2], Linear[0]),
+            glm::cross(Linear[0], Linear[1]),
+        };
+        const f32 Determinant = glm::dot(Linear[0], Cofactors[0]);
+        if (!std::isnormal(Determinant)) {
+            continue;
+        }
+        // Without the scale, so that a morph's normal delta still fits its unit normal.
+        const core::Mat3 NormalToModel = Cofactors / std::cbrt(Determinant * Determinant);
+
+        asset::PbrStaticVertex& Vertex = Vertices[Index];
+        const core::Vec3 Position{ToModel * core::Vec4{ToVec3(Vertex.Position), 1.0f}};
+        const core::Vec3 Normal = core::SafeNormalize(NormalToModel * ToVec3(Vertex.Normal), core::Axis::Up);
+        const core::Vec3 Tangent = core::SafeNormalize(Linear * ToVec3(Vertex.Tangent), core::Axis::Right);
+        Vertex.Position = {Position.x, Position.y, Position.z};
+        Vertex.Normal = {Normal.x, Normal.y, Normal.z};
+        Vertex.Tangent = {
+            Tangent.x,
+            Tangent.y,
+            Tangent.z,
+            Determinant < 0.0f ? -Vertex.Tangent[3] : Vertex.Tangent[3],
+        };
+        for (usize Delta = Index; Delta < TargetMajorDeltas.size(); Delta += Vertices.size()) {
+            Move(Linear, TargetMajorDeltas[Delta].DeltaPosition);
+            Move(NormalToModel, TargetMajorDeltas[Delta].DeltaNormal);
+        }
+    }
+}
+
 [[nodiscard]] u32 FindVertexFlags(const fastgltf::Mesh& Mesh) {
     u32 Flags = asset::MeshVertexFlags::None;
     for (const fastgltf::Primitive& Primitive : Mesh.primitives) {
@@ -387,7 +438,9 @@ struct MeshCookWork {
     RawMeshCookInput Mesh;
     usize MorphTargetCount = 0;
     std::vector<PrimitiveMorph> PrimitiveMorphs;
-    const std::vector<u16>* JointRemap = nullptr;
+    const SkinBinding* Skin = nullptr;
+    // The mesh is drawn by its skeleton, not by a node's own transform.
+    bool DrawnSkinned = false;
     bool UsesToonMaterial = false;
 
     [[nodiscard]] bool Has(u32 VertexFlag) const noexcept {
@@ -434,8 +487,9 @@ core::Result<void> GltfCookJob::CookMesh(usize MeshIndex) {
     NameMorphTargets(MeshIndex, Work.MorphTargetCount, Mesh);
     CookedMeshMorphNames[MeshIndex] = Mesh.MorphTargetNames;
     const i32 SkinOfNode = MeshIndex < MeshToSkinIndex.size() ? MeshToSkinIndex[MeshIndex] : -1;
-    if (const auto Skin = static_cast<usize>(std::max(SkinOfNode, 0)); Skin < SkinJointRemap.size()) {
-        Work.JointRemap = &SkinJointRemap[Skin];
+    if (const auto Skin = static_cast<usize>(std::max(SkinOfNode, 0)); Skin < SkinBindings.size()) {
+        Work.Skin = &SkinBindings[Skin];
+        Work.DrawnSkinned = SkinOfNode >= 0;
     }
 
     for (const fastgltf::Primitive& Primitive : SourceMesh.primitives) {
@@ -530,18 +584,20 @@ core::Result<void> GltfCookJob::AppendPrimitive(const fastgltf::Primitive& Primi
     for (const u32 Index : Indices) {
         Mesh.Indices.push_back(FirstVertex + Index);
     }
+    PrimitiveMorph Morph = ReadMorph(Gltf, Primitive, VertexCount, Work.MorphTargetCount, TurnedToEngineForward);
+    if (Work.Has(asset::MeshVertexFlags::HasSkinning)) {
+        const std::vector<asset::SkinnedVertexBinary> SkinVertices =
+            ReadSkinVertices(Gltf, Primitive, VertexCount, Work.Skin);
+        if (Work.DrawnSkinned && !Work.Skin->JointToModel.empty()) {
+            MoveToModelSpace(Work.Skin->JointToModel, SkinVertices, Vertices, Morph.TargetMajorDeltas);
+        }
+        Append(Mesh.SkinVertices, SkinVertices);
+    }
     Append(Mesh.Vertices, Vertices);
     if (Work.Has(asset::MeshVertexFlags::HasExtraStream)) {
         Append(Mesh.ExtraVertices, ReadExtraVertices(Gltf, Primitive, VertexCount));
     }
-    if (Work.Has(asset::MeshVertexFlags::HasSkinning)) {
-        Append(Mesh.SkinVertices, ReadSkinVertices(Gltf, Primitive, VertexCount, Work.JointRemap));
-    }
-    if (Work.MorphTargetCount > 0) {
-        Work.PrimitiveMorphs.push_back(
-            ReadMorph(Gltf, Primitive, VertexCount, Work.MorphTargetCount, TurnedToEngineForward)
-        );
-    }
+    Work.PrimitiveMorphs.push_back(std::move(Morph));
     return {};
 }
 
