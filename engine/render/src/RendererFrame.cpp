@@ -85,15 +85,16 @@ void Renderer::ImplState::AddFramePasses(FrameState& F) {
         AddOverlayCompositionPass(F);
     }
     if (F.DoCapture) {
+        GraphTexture* const Captured = F.CaptureViewport ? &Targets.ViewportColor : &Targets.SceneColor;
         Graph.AddPass(
             "OffscreenReadbackPass",
             [&](RenderGraph::PassBuilder& Builder) {
-                Builder.ReadTexture(Targets.SceneColor, rhi::ResourceState::TransferSource);
+                Builder.ReadTexture(*Captured, rhi::ResourceState::TransferSource);
                 Builder.WriteBuffer(Targets.ReadbackBuffer, rhi::ResourceState::TransferDestination);
                 Builder.MarkSideEffect();
             },
-            [this](rhi::CommandList& PassCommand) {
-                PassCommand.CopyTextureToBuffer(Targets.SceneColor.GetHandle(), Targets.ReadbackBuffer.GetHandle());
+            [this, Captured](rhi::CommandList& PassCommand) {
+                PassCommand.CopyTextureToBuffer(Captured->GetHandle(), Targets.ReadbackBuffer.GetHandle());
             }
         );
     }

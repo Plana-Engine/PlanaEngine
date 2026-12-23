@@ -150,7 +150,9 @@ Runtime::FrameClock Runtime::AdvanceFrameClock() {
         };
         FrameDeltaSec *= audio::ComputeAudioPaceScale(Self->Audio.GetOutputBufferedFrames(), PacerConfig);
     }
-    if (Deterministic) {
+    if (Self->FrameRecording.has_value()) {
+        FrameDeltaSec = Self->FrameRecording->FrameSec;
+    } else if (Deterministic) {
         FrameDeltaSec = Self->Config.GetDeterministicFrameSec();
     } else if (UsePacer) {
         FrameDeltaSec = Self->Pacer.Advance(FrameDeltaSec);
@@ -629,9 +631,18 @@ bool Runtime::RunFrameStages(const FrameContext& Context, StageTimes& Stages) {
             if (ReleaseUnusedAssets) {
                 Cache.MarkAllUnused();
             }
-            if (!Self->RendererLayer->RenderFrame(false)) {
+            const bool Recorded = Self->FrameRecording.has_value();
+            if (!Self->RendererLayer->RenderFrame(Recorded, render::CaptureSource::Viewport)) {
                 PLANA_LOG_ERROR("Renderer::RenderFrame failed on frame {}", Context.FrameIndex);
                 return false;
+            }
+            if (Recorded) {
+                render::ImageRgba8 Image;
+                if (Self->RendererLayer->CaptureOffscreenImage(Image)) {
+                    // A copy, because the hook may stop the recording that holds it.
+                    const FrameImageHook OnImage = Self->FrameRecording->OnImage;
+                    OnImage(Image);
+                }
             }
             std::vector<particles::ParticleLiveCount> Counts;
             for (const render::RenderParticleLiveCount& Count : Self->RendererLayer->GetParticleLiveCounts()) {

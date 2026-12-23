@@ -1,20 +1,27 @@
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
+#include <filesystem>
 #include <format>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
 
 #include "AgentToolParams.h"
+#include "ImageSheet.h"
 #include "plana/agent/EditorCommandRegistry.h"
+#include "plana/agent/SceneRecorder.h"
+#include "plana/core/AsciiText.h"
 #include "plana/core/BuildInfo.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
+#include "plana/platform/FileUtility.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render_extract/RenderLookTuning.h"
 #include "plana/runtime/EntityBounds.h"
@@ -243,6 +250,16 @@ constexpr u32 MaxClipWaitFrames = 120;
     };
 }
 
+[[nodiscard]] core::Result<world::TransformComponent> MakeViewPose(const CaptureViewParams& View) {
+    constexpr f64 MinLookDistanceM = 1e-3;
+    if (glm::length(View.LookAt.OffsetFrom(View.Position)) < MinLookDistanceM) {
+        return core::Fail(core::ErrorCode::InvalidData, "view: 'position' and 'look_at' are the same point");
+    }
+    world::TransformComponent Pose{.Position = View.Position};
+    Pose.SetLookAt(View.LookAt);
+    return Pose;
+}
+
 [[nodiscard]] core::Result<void> RenderCaptureImage(
     runtime::Runtime& TargetRuntime,
     const std::optional<CaptureViewParams>& View,
@@ -250,13 +267,11 @@ constexpr u32 MaxClipWaitFrames = 120;
 ) {
     bool Rendered = false;
     if (View.has_value()) {
-        constexpr f64 MinLookDistanceM = 1e-3;
-        if (glm::length(View->LookAt.OffsetFrom(View->Position)) < MinLookDistanceM) {
-            return core::Fail(core::ErrorCode::InvalidData, "view: 'position' and 'look_at' are the same point");
+        const core::Result<world::TransformComponent> Pose = MakeViewPose(*View);
+        if (!Pose) {
+            return core::Fail(Pose.error());
         }
-        world::TransformComponent Pose{.Position = View->Position};
-        Pose.SetLookAt(View->LookAt);
-        Rendered = TargetRuntime.RenderAndCaptureFromView(OutImage, Pose);
+        Rendered = TargetRuntime.RenderAndCaptureFromView(OutImage, *Pose);
     } else {
         Rendered = TargetRuntime.RenderAndCaptureSettled(OutImage);
     }
@@ -300,36 +315,27 @@ constexpr std::array<TurnaroundView, 6> TurnaroundViews{{
     {.Name = "top", .Side = {0.0f, 1.0f, -0.01f}},
 }};
 constexpr u32 MaxTurnaroundCellPixels = 512;
+constexpr f64 MaxRecordSec = 30.0;
 
-// The middle square of Source, averaged down to CellPixels.
+// The middle square of Source.
 void DrawTurnaroundCell(const render::ImageRgba8& Source, u32 CellPixels, u32 Index, render::ImageRgba8& Sheet) {
     const u32 Square = std::min(Source.Width, Source.Height);
-    const u32 Left = (Source.Width - Square) / 2u;
-    const u32 Top = (Source.Height - Square) / 2u;
-    const u32 SheetLeft = (Index % TurnaroundColumns) * CellPixels;
-    const u32 SheetTop = (Index / TurnaroundColumns) * CellPixels;
-    for (u32 Y = 0; Y < CellPixels; ++Y) {
-        const u32 FromY = Y * Square / CellPixels;
-        const u32 ToY = (Y + 1u) * Square / CellPixels;
-        for (u32 X = 0; X < CellPixels; ++X) {
-            const u32 FromX = X * Square / CellPixels;
-            const u32 ToX = (X + 1u) * Square / CellPixels;
-            std::array<u32, 4> Sum{};
-            for (u32 SourceY = FromY; SourceY < ToY; ++SourceY) {
-                for (u32 SourceX = FromX; SourceX < ToX; ++SourceX) {
-                    const usize Pixel = (static_cast<usize>(Top + SourceY) * Source.Width + Left + SourceX) * 4u;
-                    for (usize Channel = 0; Channel < 4u; ++Channel) {
-                        Sum[Channel] += Source.Pixels[Pixel + Channel];
-                    }
-                }
-            }
-            const u32 Count = std::max(1u, (ToY - FromY) * (ToX - FromX));
-            const usize Pixel = (static_cast<usize>(SheetTop + Y) * Sheet.Width + SheetLeft + X) * 4u;
-            for (usize Channel = 0; Channel < 4u; ++Channel) {
-                Sheet.Pixels[Pixel + Channel] = static_cast<u8>((Sum[Channel] + Count / 2u) / Count);
-            }
+    DrawSheetCell(
+        Source,
+        {
+            .Left = (Source.Width - Square) / 2u,
+            .Top = (Source.Height - Square) / 2u,
+            .Width = Square,
+            .Height = Square,
+        },
+        Sheet,
+        {
+            .Left = (Index % TurnaroundColumns) * CellPixels,
+            .Top = (Index / TurnaroundColumns) * CellPixels,
+            .Width = CellPixels,
+            .Height = CellPixels,
         }
-    }
+    );
 }
 
 [[nodiscard]] core::Quat HeadingOf(const world::World& Source, world::EntityId Entity) {
@@ -378,6 +384,28 @@ const core::TypeDescriptor& RenderTurnaroundParams::DescribeType() {
             .Describe("The entity to look at, with its children; empty is the open prefab")
             .Field("VisualizationMode", &RenderTurnaroundParams::VisualizationMode)
             .Describe("As in render_capture, e.g. WorldNormal or Roughness")
+            .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& RenderRecordParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<RenderRecordParams>()
+            .Field("OutputPath", &RenderRecordParams::OutputPath)
+            .Required()
+            .Describe(
+                "'capture/<name>.png' for the sheet of stills alone, 'capture/<name>.mp4' for a video too (its sheet "
+                "is <name>.png beside it)"
+            )
+            .Field("DurationSec", &RenderRecordParams::DurationSec)
+            .Range(0.01, MaxRecordSec)
+            .Field("FramesPerSec", &RenderRecordParams::FramesPerSec)
+            .Range(10.0, 60.0)
+            .Field("Stills", &RenderRecordParams::Stills)
+            .Range(1.0, 16.0)
+            .Describe("Images on the sheet, spread evenly over the time, left to right and then down")
+            .Field("View", &RenderRecordParams::View)
+            .Describe("Look from here for the whole recording (default: what the viewport shows)")
             .Build();
     return Descriptor;
 }
@@ -578,9 +606,10 @@ core::Result<core::Json> EditorCommandRegistry::HandleRenderTurnaround(const Ren
         }
         if (Index == 0u) {
             CellPixels = std::min({Image.Width, Image.Height, MaxTurnaroundCellPixels});
-            Sheet.Width = CellPixels * TurnaroundColumns;
-            Sheet.Height = CellPixels * static_cast<u32>(TurnaroundViews.size() / TurnaroundColumns);
-            Sheet.Pixels.resize(static_cast<usize>(Sheet.Width) * Sheet.Height * 4u);
+            Sheet = MakeBlankSheet(
+                CellPixels * TurnaroundColumns,
+                CellPixels * static_cast<u32>(TurnaroundViews.size() / TurnaroundColumns)
+            );
         }
         DrawTurnaroundCell(Image, CellPixels, Index, Sheet);
         Views.PushBack({
@@ -605,6 +634,57 @@ core::Result<core::Json> EditorCommandRegistry::HandleRenderTurnaround(const Ren
         {"bounds_min", {Bounds->Min.x, Bounds->Min.y, Bounds->Min.z}},
         {"bounds_max", {Bounds->Max.x, Bounds->Max.y, Bounds->Max.z}},
     };
+}
+
+core::Result<void> EditorCommandRegistry::StartRecording(const std::string& OutputPath, SceneRecording Wanted) {
+    const std::filesystem::path Asked(OutputPath);
+    const bool Video = core::ToLowerAscii(Asked.extension().string()) == ".mp4";
+    core::Result<std::string> SheetPath = ResolveAgentCapturePngPath(
+        TargetRuntime,
+        Video ? std::filesystem::path(Asked).replace_extension(".png").generic_string() : OutputPath
+    );
+    if (!SheetPath) {
+        return core::Fail(std::move(SheetPath).error().WithContext("output_path (.png or .mp4)"));
+    }
+    Wanted.SheetPath = *SheetPath;
+    if (Video) {
+        Wanted.VideoPath = platform::PathToUtf8(platform::Utf8ToPath(*SheetPath).replace_extension(".mp4"));
+    }
+    core::Result<void> Started = Recorder->Start(Wanted);
+    if (Started && !TargetRuntime.FindOpenParticleEffect().empty()) {
+        TargetRuntime.RestartParticleEffects();
+    }
+    return Started;
+}
+
+core::Result<core::Json> EditorCommandRegistry::HandleRenderRecord(const RenderRecordParams& Params) {
+    SceneRecording Wanted{
+        .FramesPerSec = Params.FramesPerSec,
+        .FrameCount = std::max(
+            Params.Stills,
+            static_cast<u32>(std::lround(Params.DurationSec * static_cast<f64>(Params.FramesPerSec)))
+        ),
+        .StillCount = Params.Stills,
+    };
+    if (Params.View.has_value()) {
+        const core::Result<world::TransformComponent> Pose = MakeViewPose(*Params.View);
+        if (!Pose) {
+            return core::Fail(Pose.error());
+        }
+        Wanted.View = *Pose;
+    }
+    if (core::Result<void> Started = StartRecording(Params.OutputPath, std::move(Wanted)); !Started) {
+        return core::Fail(std::move(Started).error());
+    }
+    while (Recorder->GetPhase() == SceneRecorderPhase::Recording) {
+        if (!TargetRuntime.StepFrame()) {
+            Recorder->Cancel();
+        }
+    }
+    while (!Recorder->Poll()) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    return Recorder->GetResult();
 }
 
 core::Result<core::Json> EditorCommandRegistry::HandleCaptureRead(const CaptureReadParams& Params) {

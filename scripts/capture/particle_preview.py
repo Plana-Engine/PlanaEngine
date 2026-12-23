@@ -6,7 +6,6 @@
     python scripts/capture/particle_preview.py fire_a.particle.json fire_b.particle.json fire_c.particle.json --name
     fire_pick
     python scripts/capture/particle_preview.py fire_a.particle.json --reference reference/fire.mp4 --name fire_vs_ref
-    python scripts/capture/particle_preview.py scratch/fx/fire_a.particle.json --window
 
 Each effect plays at the world origin, pointing up, in one headless engine run on the deterministic clock
 (`plana --write-movie`, fixed seed and frame rate), so the same file always gives the same frames.
@@ -15,18 +14,15 @@ Everything goes to scratch/particle_preview/<name>/:
 - sheet.jpg: 8 stills of that row in time order (left to right, then down), for an AI or a quick look on a phone.
 - <effect>/: the engine's movie folder (frames, movie.json) for each effect.
 
-With --window the one effect plays on the same stage in a window and keeps playing until the window is closed: saving
-the file plays it again from the start, the same way, and agent tools (render_capture, sim_step, engine_state
-particles) reach it like any engine in a window.
 An effect file is played where it is, as game://<file> with its folder as the game content root; its textures must be
 engine:// ones. An effect whose emitters only burst (no rate and no burst interval, or every emitter with a duration)
-plays once: the clip loops until --seconds is filled, and in a window the effect plays again once its last particle has
-died. --once / --looping overrides that guess.
+plays once and the clip loops until --seconds is filled. --once / --looping overrides that guess.
 
-From a request to a picked effect:
-1. Copy the closest content/particles/showcase/*.particle.json to scratch/fx/ and edit it there. Drafts never go to
-   content/. engine/particles/src/ParticleEffect.cpp holds every key and its range.
-2. Preview it, look at sheet.jpg, change one or two things, preview again. If it does not fit the picture, change the
+One effect is made and changed in the engine, not here: scene_load opens it by itself, particle_patch changes it while
+it plays, render_record shows it over time. This script puts candidates, or a candidate and a reference, side by side:
+1. Copy the closest content/particles/showcase/*.particle.json to scratch/fx/ for each candidate. Drafts never go to
+   content/. particle_inspect with include_schema lists every value and its range.
+2. Preview them, look at sheet.jpg, change one or two things, preview again. If it does not fit the picture, change the
    camera (--distance, --target-height), not the effect.
 3. Show the user 2 or 3 candidates that go in different directions, side by side, and let them pick.
 4. Move the picked file to content/particles/ (of the game, if only that game uses it) and point the prefab at it.
@@ -115,15 +111,14 @@ BACKDROP_ENTITY = {
 }
 
 
-def write_scene(path, stage, effect_path, once, camera, effect_height_m, backdrop=False, repeat=False):
+def write_scene(path, stage, effect_path, once, camera, effect_height_m, backdrop=False):
     """Writes the preview scene: the stage's camera and stage prefabs plus one entity playing the effect.
 
     With backdrop, a checkered wall stands behind the effect, so screen distortion and thin smoke show.
-    With repeat, a once effect plays again after its last particle dies instead of ending (the window).
     """
     effect_component = {"effect_path": effect_path}
     if once:
-        effect_component["playback"] = "Repeat" if repeat else "Once"
+        effect_component["playback"] = "Once"
     write_json(
         path,
         {
@@ -177,14 +172,14 @@ def effect_content(source):
     return f"game://{os.path.basename(source)}", os.path.dirname(os.path.abspath(source))
 
 
-def prepare_effect(args, source, label, output_directory, repeat=False):
+def prepare_effect(args, source, label, output_directory):
     """Writes one effect's preview scene; returns (engine arguments that open it, effect JSON, once)."""
     effect = read_effect(source)
     once = plays_once(effect) if args.mode == "auto" else args.mode == "once"
     effect_path, game_content_root = effect_content(source)
     scene = os.path.join(output_directory, "scenes", f"{label}.scene.json")
     camera = camera_transform(args.distance, args.target_height, args.tilt_down)
-    write_scene(scene, args.stage, effect_path, once, camera, args.effect_height, args.backdrop, repeat)
+    write_scene(scene, args.stage, effect_path, once, camera, args.effect_height, args.backdrop)
     command = ["--scene", scene]
     if game_content_root is not None:
         command += ["--game-content-root", game_content_root]
@@ -269,23 +264,6 @@ def build_sheet_command(args, preview, output, column_count):
     ]
 
 
-def play_in_window(args, exe):
-    """Opens the one effect on the stage in a window; returns plana's exit code once the window is closed."""
-    if len(args.effects) != 1 or args.reference is not None:
-        print("particle_preview: --window plays one effect, without --reference", file=sys.stderr)
-        return 1
-    label = effect_label(args.effects[0], set())
-    output_directory = os.path.join(ROOT, "scratch", "particle_preview", args.name or label)
-    try:
-        opening, _, _ = prepare_effect(args, args.effects[0], label, output_directory, repeat=True)
-    except (OSError, ValueError) as error:
-        print(f"particle_preview: {error}", file=sys.stderr)
-        return 1
-    command = [exe, "--window", *opening]
-    print(subprocess.list2cmdline(command))
-    return subprocess.run(command, check=False).returncode
-
-
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("effects", nargs="+", help=".particle.json files or engine:// paths (several: side by side)")
@@ -305,7 +283,6 @@ def main(argv=None):
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--once", dest="mode", action="store_const", const="once", help="play once and loop the clip")
     mode.add_argument("--looping", dest="mode", action="store_const", const="looping", help="play continuously")
-    parser.add_argument("--window", action="store_true", help="play one effect in a window until it is closed")
     parser.add_argument("--exe", default=None, help="plana executable (default: build/<preset>/bin/plana)")
     parser.set_defaults(mode="auto")
     args = parser.parse_args(argv)
@@ -314,8 +291,6 @@ def main(argv=None):
     if exe is None:
         print("particle_preview: no built plana found; build first or pass --exe", file=sys.stderr)
         return 1
-    if args.window:
-        return play_in_window(args, exe)
     if shutil.which("ffmpeg") is None:
         print("particle_preview: ffmpeg not found on PATH", file=sys.stderr)
         return 1

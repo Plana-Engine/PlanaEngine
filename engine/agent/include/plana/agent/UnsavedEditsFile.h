@@ -19,8 +19,9 @@ namespace plana::agent {
 
 class UndoStack;
 
-// A copy on disk of the edits no content file has yet (scene edits, tunings, material looks), so a crash does not lose
-// them. A run that ends normally deletes it, so a file found at the start is what a crashed run left over.
+// A copy on disk of the edits no content file has yet (scene edits, tunings, material looks, particle effects), so a
+// crash does not lose them. A run that ends normally deletes it, so a file found at the start is what a crashed run
+// left over.
 class UnsavedEditsFile {
 public:
     using TimePoint = std::chrono::steady_clock::time_point;
@@ -32,6 +33,7 @@ public:
         core::Json SceneEdits;
         core::Json Tunings;
         core::Json Materials;
+        core::Json ParticleEffects = core::Json::MakeObject();
 
         [[nodiscard]] usize CountEntities() const;
     };

@@ -13,16 +13,18 @@ add_library(plana_editor_lib STATIC
     src/EditorSessionGizmo.cpp
     src/EditorSessionMenus.cpp
     src/EditorSessionPanels.cpp
+    src/EditorSessionParticles.cpp
     src/EditorSessionPreferences.cpp
     src/EditorSessionScenes.cpp
     src/EditorSessionViewport.cpp
     src/EntitySelection.cpp
+    src/FileWindow.cpp
     src/FocusSelection.cpp
     src/HelpTopics.cpp
     src/InputRows.cpp
+    src/ParticlePanel.cpp
     src/PerformancePanel.cpp
     src/CrashRelaunch.cpp
-    src/PrefabWindow.cpp
     src/Shortcuts.cpp
     src/TimelinePanel.cpp
     src/TransformGizmo.cpp

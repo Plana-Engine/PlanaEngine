@@ -434,6 +434,7 @@ struct CameraHistoryState {
 
 struct FrameState {
     bool DoCapture{false};
+    bool CaptureViewport{false};
     u32 DepthLineVertexCount{0};
     u32 OverlayLineVertexCount{0};
     std::vector<DebugLineGpuVertex> DepthVertices{};

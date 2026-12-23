@@ -47,17 +47,17 @@ void MarkUndrawnEntity(world::World& WorldRef, world::EntityId Entity) {
     }
 }
 
-// A prefab's own window has a file per prefab, so its edits wait until that prefab is opened again.
+// A prefab's or an effect's own window has a file of its own, so its edits wait until that file is opened again.
 [[nodiscard]] std::filesystem::path GetUnsavedEditsPath(
     const std::filesystem::path& ChatDirectory,
     std::string_view GameName,
     const runtime::Runtime& Engine
 ) {
     const std::string_view Game = GameName.empty() ? std::string_view("engine") : GameName;
-    if (!Engine.FindOpenPrefabRoot().IsValid()) {
+    if (!Engine.IsPreviewStageShown()) {
         return ChatDirectory / std::format("unsaved_edits_{}.json", Game);
     }
-    return ChatDirectory.parent_path() / "unsaved_prefab_edits" /
+    return ChatDirectory.parent_path() / "unsaved_window_edits" /
         std::format("{}_{:016x}.json", Game, core::HashString64(Engine.GetLoadedScenePath()));
 }
 
@@ -90,6 +90,7 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
         EndPointerDrag();
         Timeline.EndDrag();
     }
+    UpdateRecording();
     UpdateShellState(FrameContext.FrameDeltaSec);
     const bool BottomShown = Shell.GetResource().BottomPanelShown;
     const core::StringId BottomTab = Shell.GetSelectedTab("tools");
@@ -122,7 +123,7 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
         InitialSelectionDone = true;
     }
     WasRunning = Running;
-    RuntimePtr->SetViewerCameraEnabled(CurrentPlayState() == EditorPlayState::Editing);
+    RuntimePtr->SetViewerCameraEnabled(IsViewerCameraUsed());
 
     world::World& WorldRef = RuntimePtr->GetWorld();
     std::vector<u64> Outlined;
@@ -162,6 +163,8 @@ AiChatContextInfo EditorSession::ImplState::MakeChatContext() const {
     if (const world::EntityId PrefabRoot = RuntimePtr->FindOpenPrefabRoot(); PrefabRoot.IsValid()) {
         Info.PrefabRootUuid = RuntimePtr->GetWorld().GetUuid(PrefabRoot).ToString();
     }
+    Info.ParticleEffectOpen = !EffectPath.empty();
+    Info.SelectedEmitter = SelectedEmitter;
     Info.SimTick = RuntimePtr->GetStats().SimTicksExecuted;
     Info.SimulationPaused = RuntimePtr->IsSimulationPaused();
     Info.PlaySpeed = RuntimePtr->GetPlaySpeed();
@@ -224,7 +227,7 @@ void EditorSession::ImplState::OnInputStage(const runtime::FrameContext& Frame) 
     const bool SuppressSimInput = !ViewportFocused || IsTyping() || EditorChordHeld;
     RuntimePtr->SetSimulationInputSuppressed(SuppressSimInput);
     RuntimePtr->SetFreeCameraEnabled(!SuppressSimInput);
-    RuntimePtr->SetViewerCameraEnabled(CurrentPlayState() == EditorPlayState::Editing);
+    RuntimePtr->SetViewerCameraEnabled(IsViewerCameraUsed());
     world::World& WorldRef = RuntimePtr->GetWorld();
     const world::EntityId PrefabRoot = RuntimePtr->FindOpenPrefabRoot();
     for (const world::EntityId Entity : Selection.GetAll()) {
@@ -299,7 +302,7 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
         Config.GameLibrary,
         Config.CrashedProcess
     );
-    TargetRuntime.SetViewerCameraEnabled(Impl->CurrentPlayState() == EditorPlayState::Editing);
+    TargetRuntime.SetViewerCameraEnabled(Impl->IsViewerCameraUsed());
     const std::string& LoadedPath = TargetRuntime.GetLoadedScenePath();
     Impl->SetScenePathText(LoadedPath.empty() ? std::string_view("engine://scenes/untitled.scene.json") : LoadedPath);
 

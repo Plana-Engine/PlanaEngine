@@ -28,6 +28,7 @@ struct UndoSummary {
     u32 EntityCount = 0;
     u32 TuningDomainCount = 0;
     bool ChangedMaterials = false;
+    u32 ParticleEffectCount = 0;
     u32 PrefabFileCount = 0;
     bool SceneReplaced = false;
 };
@@ -37,6 +38,7 @@ struct UndoResult {
     u32 EntitiesRemoved = 0;
     std::vector<std::string> TuningDomainsRestored;
     bool MaterialsRestored = false;
+    std::vector<std::string> ParticleEffectsRestored;
     u32 PrefabFilesRestored = 0;
     std::vector<std::string> Problems;
 
@@ -66,6 +68,7 @@ public:
     void BeforeEntitySpawned(const core::Uuid& Id);
     void AfterTuningPatch(std::string_view Domain, const core::Json& Before, const core::Json& Now);
     void AfterMaterialChange(std::string_view Path, const core::Json& LookBefore, const core::Json& LookNow);
+    void AfterParticleEffectEdit(std::string_view Path, const core::Json& Before, const core::Json& Now);
     void BeforePrefabFileWrite(const std::string& PhysicalPath);
 
     [[nodiscard]] const EditSource& GetSource() const noexcept {
@@ -106,6 +109,11 @@ private:
         std::map<std::string, ComponentBefore, std::less<>> Components;
     };
 
+    struct ParticleEffectEdit {
+        core::Json Before;
+        core::Json After;
+    };
+
     [[nodiscard]] EntityBefore& Touch(const core::Uuid& Id);
     [[nodiscard]] UndoStep MakeInverse(runtime::Runtime& TargetRuntime) const;
     void RestoreEntities(runtime::Runtime& TargetRuntime, UndoResult& Result) const;
@@ -116,6 +124,12 @@ private:
         const std::string& Component,
         const ComponentBefore& Before,
         UndoResult& Result
+    );
+    [[nodiscard]] static core::Result<void> RevertParticleEffect(
+        runtime::Runtime& TargetRuntime,
+        const std::string& Path,
+        const ParticleEffectEdit& Edit,
+        UndoStep& Inverse
     );
     void RecordRestoredAsSceneEdits(
         runtime::Runtime& TargetRuntime,
@@ -129,6 +143,7 @@ private:
     std::vector<EntityBefore> Entities;
     std::map<std::string, core::Json, std::less<>> TuningFieldsBefore;  // by domain
     std::map<std::string, core::Json, std::less<>> LookFieldsBefore;  // by material path; null = the field was absent
+    std::map<std::string, ParticleEffectEdit, std::less<>> ParticleEffectEdits;
     std::map<std::string, std::optional<std::vector<u8>>, std::less<>> PrefabFilesBefore;
 };
 

@@ -540,13 +540,13 @@ void EditorSession::ImplState::AddSceneLookRows() {
           render_extract::PostProcessComponent::DescribeType().Name,
           world::DepthOfFieldComponent::DescribeType().Name}},
     }};
-    const bool PrefabOpen = RuntimePtr->FindOpenPrefabRoot().IsValid();
+    const bool OnPreviewStage = RuntimePtr->IsPreviewStageShown();
     for (const auto& [Entity, Components] : Looks) {
         if (!WorldRef.IsAlive(Entity)) {
             continue;
         }
         const std::string_view Kept =
-            PrefabOpen && WorldRef.IsSpawnedAtRuntime(Entity) ? "preview only, not saved" : "";
+            OnPreviewStage && WorldRef.IsSpawnedAtRuntime(Entity) ? "preview only, not saved" : "";
         for (const world::IComponentPool* Pool : WorldRef.GetEntityComponentPools(Entity)) {
             const core::TypeDescriptor& Component = Pool->GetTypeDescriptor();
             if (!std::ranges::contains(Components, Component.Name)) {
@@ -683,7 +683,9 @@ void EditorSession::ImplState::RunFieldRowAction(const ui::UiRequestedAction& Ac
         return;
     }
     if (Action.Action == "editor.field_remove"_id) {
-        if (Row->Entity.has_value()) {
+        if (Row->Particle.has_value()) {
+            PatchEffect(ParticlePanel::MakeRemoval(*Row, *Row->Particle));
+        } else if (Row->Entity.has_value()) {
             const core::Json Params{{"uuid", Row->Entity->ToString()}, {"remove_components", {Row->Owner}}};
             if (InvokeAsPerson("entity_patch", Params)) {
                 StatusBanner = std::format("Removed {}", Row->Owner);
@@ -701,6 +703,15 @@ void EditorSession::ImplState::RunFieldRowAction(const ui::UiRequestedAction& Ac
     }
     if (Row->Kind == FieldRowKind::Button) {
         RunFieldButton(*Row);
+        return;
+    }
+    if (Row->OwnerKind == FieldOwnerKind::Particle) {
+        if (std::optional<core::Json> Patch = Particles.ReadEdit(*Row, Action)) {
+            if (Action.Action == "editor.field_slider"_id) {
+                BeginPointerDrag({});
+            }
+            PatchEffect(*std::move(Patch));
+        }
         return;
     }
     if (Action.Action == "editor.field_key_add"_id) {
@@ -736,6 +747,8 @@ void EditorSession::ImplState::RunFieldRowAction(const ui::UiRequestedAction& Ac
         case FieldOwnerKind::Material:
             RunAsPerson("material_patch", {{"path", Row->Owner}, {"fields", std::move(Changed)}});
             return;
+        case FieldOwnerKind::Particle:
+            return;
     }
 }
 
@@ -750,6 +763,9 @@ void EditorSession::ImplState::RunFieldButton(const FieldRowSource& Row) {
             } else if (const core::Result<core::Json> Saved = InvokeAsPerson("material_save", {{"path", Row.Owner}})) {
                 StatusBanner = std::format("Saved {}", Saved->StringOr("file"));
             }
+            return;
+        case FieldOwnerKind::Particle:
+            RunEffectButton(Row);
             return;
         case FieldOwnerKind::Component:
             return;
@@ -808,6 +824,7 @@ void EditorSession::ImplState::BeginPointerDrag(std::vector<core::Uuid> Held) {
 }
 
 void EditorSession::ImplState::EndPointerDrag() {
+    Particles.EndDrag();
     if (PointerDragging) {
         PointerDragging = false;
         Commands->GetUndoStack().EndGroup(agent::EditSource::Human());
@@ -841,6 +858,10 @@ void EditorSession::ImplState::UpdateOutputLogRows() {
 void EditorSession::ImplState::ToggleVisibility(const ui::UiRequestedAction& Action) {
     const std::vector<EditorEntityItem>& Rows = Shell.GetResource().Entities;
     if (!Action.Item.has_value() || *Action.Item >= Rows.size()) {
+        return;
+    }
+    if (!EffectPath.empty()) {
+        ToggleEmitter(Rows[*Action.Item].Name);
         return;
     }
     world::World& WorldRef = RuntimePtr->GetWorld();

@@ -33,11 +33,16 @@ namespace {
     Reader.ReadRaw("scene_edits", Read.SceneEdits);
     Reader.ReadRaw("tunings", Read.Tunings);
     Reader.ReadRaw("materials", Read.Materials);
+    Reader.ReadRaw("particle_effects", Read.ParticleEffects);
     if (core::Result<void> Done = Reader.Finish(); !Done) {
         return core::Fail(std::move(Done).error());
     }
-    if (!Read.SceneEdits.IsObject() || !Read.Tunings.IsObject() || !Read.Materials.IsObject()) {
-        return core::Fail(core::ErrorCode::InvalidData, "scene_edits, tunings and materials must be objects");
+    if (!Read.SceneEdits.IsObject() || !Read.Tunings.IsObject() || !Read.Materials.IsObject() ||
+        !Read.ParticleEffects.IsObject()) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            "scene_edits, tunings, materials and particle_effects must be objects"
+        );
     }
     return Read;
 }
@@ -137,8 +142,8 @@ void UnsavedEditsFile::Update(
         }
     }
     const core::Json Edits = Describe(SourceRuntime);
-    const bool NothingUnsaved =
-        SourceRuntime.GetUnsavedScene().Edits.IsEmpty() && Edits["tunings"].IsEmpty() && Edits["materials"].IsEmpty();
+    const bool NothingUnsaved = SourceRuntime.GetUnsavedScene().Edits.IsEmpty() && Edits["tunings"].IsEmpty() &&
+        Edits["materials"].IsEmpty() && Edits["particle_effects"].IsEmpty();
     const std::string Text = NothingUnsaved ? std::string() : core::ToCanonicalJsonText(Edits);
     if (Text != Written) {
         Write(Text);
@@ -152,6 +157,7 @@ core::Json UnsavedEditsFile::Describe(const runtime::Runtime& SourceRuntime) con
         {"scene_edits", Scene.Edits.ToJson()},
         {"tunings", DescribeTunings(SourceRuntime, ChangedTunings)},
         {"materials", CaptureMaterialOverrides(SourceRuntime)},
+        {"particle_effects", SourceRuntime.DescribeUnsavedParticleEffects()},
     };
 }
 
@@ -203,12 +209,16 @@ core::Result<core::Json> UnsavedEditsFile::RestoreLeftover(runtime::Runtime& Tar
             Problems.PushBack(Restored.error().Message);
         }
     }
+    for (std::string& Problem : TargetRuntime.RestoreUnsavedParticleEffects(Found->ParticleEffects)) {
+        Problems.PushBack(std::move(Problem));
+    }
     core::Json Result{
         {"scene_path", Found->ScenePath},
         {"edited_entities", TargetRuntime.GetSceneEdits().GetEntityCount()},
         {"skipped_edit_entities", std::move(SkippedJson)},
         {"tunings", std::move(TuningNames)},
         {"materials", CaptureMaterialOverrides(TargetRuntime).Size()},
+        {"particle_effects", TargetRuntime.ListUnsavedParticleEffects()},
         {"problems", std::move(Problems)},
     };
     Found.reset();

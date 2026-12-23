@@ -238,6 +238,12 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListCreateRows() {
 std::vector<ShellMenuRow> EditorSession::ImplState::ListViewRows() {
     return {
         CommandRow("editor.item.immersive", ShortcutCommand::ToggleImmersive, true),
+        ShellMenuRow{
+            .Item = EditorMenuItem{.Label = "editor.item.record_viewport"},
+            .Run = [this] {
+                RecordViewport();
+            },
+        },
     };
 }
 
@@ -342,8 +348,13 @@ void EditorSession::ImplState::UpdateShellState(f64 FrameDeltaSec) {
     if (MenuOpen) {
         UpdateMenus(State);
     }
-    UpdateHierarchyRows();
-    UpdateInspectorRows();
+    if (ReadOpenEffect()) {
+        UpdateEmitterRows();
+        UpdateEffectRows();
+    } else {
+        UpdateHierarchyRows();
+        UpdateInspectorRows();
+    }
     UpdateWorldSettingsRows();
     UpdateProjectSettingsRows();
     // Runtime keeps the frame history independently of the graph's lifetime.
@@ -444,8 +455,12 @@ void EditorSession::ImplState::RunShellAction(const ui::UiRequestedAction& Actio
     } else if (
         Action.Action == "editor.select_entity"_id && Action.Item.has_value() && *Action.Item < Entities.size()
     ) {
-        const world::EntityId Picked = RuntimePtr->GetWorld().Resolve(Entities[*Action.Item].Target);
-        SelectOutlinerRow(*Action.Item, Picked);
+        if (!EffectPath.empty()) {
+            const std::string& Name = Entities[*Action.Item].Name;
+            SelectedEmitter = Name == SelectedEmitter ? std::string() : Name;
+        } else {
+            SelectOutlinerRow(*Action.Item, RuntimePtr->GetWorld().Resolve(Entities[*Action.Item].Target));
+        }
         InitialSelectionDone = true;
     } else if (Action.Item.has_value()) {
         RunFieldRowAction(Action);
@@ -469,7 +484,7 @@ void EditorSession::ImplState::RunShellAction(const ui::UiRequestedAction& Actio
     if (ContentBrowser != nullptr) {
         ContentBrowser->RunAction(Action);
         if (Action.Action == "editor.drop_prefab"_id) {
-            DropPrefabOnViewport(core::PrefabPath(Action.Text));
+            DropFileOnViewport(Action.Text);
         }
     }
     static constexpr std::array<std::pair<core::StringId, ShortcutCommand>, 9> ToolbarActions = {{
