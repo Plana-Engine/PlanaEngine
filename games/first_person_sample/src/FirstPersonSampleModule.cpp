@@ -41,6 +41,15 @@ void SpawnPlayer(SpawnPlayersWorld& World, gameplay::PlayerComponent& Player) {
     World.SendRequest(gameplay::OpenScreenRequest{.Path = core::UiScreenPath(CrosshairScreen)});
 }
 
+using FirstPersonModelsWorld = gameplay::GameWorld<
+    world::Reads<
+        gameplay::FirstPersonCameraComponent,
+        gameplay::PlayerComponent,
+        WeaponHolderComponent,
+        ProjectileLauncherComponent,
+        FirstPersonModelComponent,
+        world::ChildOfComponent>,
+    world::Writes<>>;
 using FireWorld = gameplay::GameWorld<
     world::Reads<
         world::FixedTime,
@@ -48,7 +57,8 @@ using FireWorld = gameplay::GameWorld<
         gameplay::FirstPersonCameraComponent,
         gameplay::PlayerComponent,
         physics::CharacterControllerComponent,
-        world::ChildOfComponent,
+        WeaponHolderComponent,
+        FirstPersonModelComponent,
         world::TransformComponent>,
     world::Writes<ProjectileLauncherComponent, ProjectileComponent>,
     world::Sends<world::ParticleBurstRequest>>;
@@ -90,29 +100,66 @@ struct LauncherBalls {
     return Balls;
 }
 
-[[nodiscard]] const platform::ResolvedInputActions* FindCameraPlayerInput(
-    FireWorld& World,
-    const gameplay::FirstPersonCameraComponent& Camera
-) {
-    const world::EntityId Character = gameplay::FindFollowedEntity(World, Camera);
-    const auto* Controller = World.TryGet<physics::CharacterControllerComponent>(Character);
-    if (Controller == nullptr || !Controller->Enabled) {
-        return nullptr;
-    }
-    const auto* Player = World.TryGet<gameplay::PlayerComponent>(gameplay::FindControllingPlayer(World, Character));
-    return Player != nullptr ? &World.GetResource<gameplay::PlayerInputs>().ForPlayer(*Player) : nullptr;
+template <typename SourceType>
+[[nodiscard]] world::EntityId FindEquippedWeapon(const SourceType& World, world::EntityId Character) {
+    const auto* const Holder = World.template TryGet<WeaponHolderComponent>(Character);
+    return Holder != nullptr ? World.Resolve(Holder->Equipped) : world::EntityId{};
+}
+
+void ShowFirstPersonModels(FirstPersonModelsWorld& World) {
+    World.Each<gameplay::FirstPersonCameraComponent>([&](world::EntityId CameraEntity,
+                                                         const gameplay::FirstPersonCameraComponent& Camera) {
+        const world::EntityId Weapon =
+            Camera.Enabled ? FindEquippedWeapon(World, gameplay::FindFollowedEntity(World, Camera)) : world::EntityId{};
+        bool IsShown = false;
+        World.Each<FirstPersonModelComponent, world::ChildOfComponent>([&](world::EntityId ModelEntity,
+                                                                           const FirstPersonModelComponent& Model,
+                                                                           const world::ChildOfComponent& ChildOf) {
+            if (World.Resolve(ChildOf.Parent) != CameraEntity) {
+                return;
+            }
+            if (Weapon.IsValid() && World.Resolve(Model.Weapon) == Weapon) {
+                IsShown = true;
+            } else {
+                World.GetCommands().Despawn(ModelEntity);
+            }
+        });
+        const auto* const Launcher = World.TryGet<ProjectileLauncherComponent>(Weapon);
+        if (IsShown || Launcher == nullptr || !Launcher->FirstPersonModel.IsSet()) {
+            return;
+        }
+        world::PrefabSpawnOptions Options{.Parent = World.MakeRef(CameraEntity)};
+        Options.SetRootField(&FirstPersonModelComponent::Weapon, World.MakeRef(Weapon));
+        World.GetCommands().SpawnPrefab(Launcher->FirstPersonModel, std::move(Options));
+    });
+}
+
+[[nodiscard]] world::EntityId FindFirstPersonCamera(const FireWorld& World, world::EntityId Character) {
+    return World.Find<gameplay::FirstPersonCameraComponent, world::TransformComponent>(
+        [&](world::EntityId, const gameplay::FirstPersonCameraComponent& Camera, const world::TransformComponent&) {
+            return Camera.Enabled && gameplay::FindFollowedEntity(World, Camera) == Character;
+        }
+    );
+}
+
+void FlashMuzzle(const FireWorld& World, world::EntityId Weapon) {
+    World.Each<FirstPersonModelComponent>([&](world::EntityId, const FirstPersonModelComponent& Model) {
+        if (World.Resolve(Model.Weapon) == Weapon) {
+            World.SendRequest(world::ParticleBurstRequest{.Effect = Model.MuzzleFlash});
+        }
+    });
 }
 
 void SpawnBall(
     FireWorld& World,
     world::EntityId LauncherEntity,
     const ProjectileLauncherComponent& Launcher,
-    const world::TransformComponent& CameraTransform
+    const world::TransformComponent& Aim
 ) {
     const f32 DiameterM = Launcher.ProjectileRadiusM * 2.0f;
-    const core::Vec3 Forward = CameraTransform.GetForward();
+    const core::Vec3 Forward = Aim.GetForward();
     world::PrefabSpawnOptions Options{
-        .Position = CameraTransform.Position.Translated(Forward * Launcher.MuzzleDistanceM),
+        .Position = Aim.Position.Translated(Forward * Launcher.MuzzleDistanceM),
         .Scale = core::Vec3{DiameterM, DiameterM, DiameterM},
         .Name = std::format("Projectile{}", Launcher.ShotsFired),
     };
@@ -132,33 +179,37 @@ void FireProjectiles(FireWorld& World) {
     const f32 DeltaSec = World.GetResource<world::FixedTime>().DeltaSec;
     std::vector<LauncherBalls> Balls = AgeProjectiles(World, DeltaSec);
 
-    World.Each<ProjectileLauncherComponent, world::ChildOfComponent>([&](world::EntityId LauncherEntity,
-                                                                         ProjectileLauncherComponent& Launcher,
-                                                                         const world::ChildOfComponent& Gun) {
+    World.Each<ProjectileLauncherComponent>([&](world::EntityId, ProjectileLauncherComponent& Launcher) {
         Launcher.CooldownRemainingSec = std::max(0.0f, Launcher.CooldownRemainingSec - DeltaSec);
-        const world::EntityId CameraEntity = World.Resolve(Gun.Parent);
-        const auto* Camera = World.TryGet<gameplay::FirstPersonCameraComponent>(CameraEntity);
-        const auto* CameraTransform = World.TryGet<world::TransformComponent>(CameraEntity);
-        if (!Launcher.Enabled || Camera == nullptr || CameraTransform == nullptr || !Camera->Enabled ||
-            Launcher.CooldownRemainingSec > 0.0f) {
+    });
+
+    World.Each<gameplay::PlayerComponent>([&](world::EntityId, const gameplay::PlayerComponent& Player) {
+        const world::EntityId Character = World.Resolve(Player.Controlled);
+        const auto* const Controller = World.TryGet<physics::CharacterControllerComponent>(Character);
+        const world::EntityId Weapon = FindEquippedWeapon(World, Character);
+        auto* const Launcher = World.TryGet<ProjectileLauncherComponent>(Weapon);
+        if (Controller == nullptr || !Controller->Enabled || Launcher == nullptr || !Launcher->Enabled ||
+            Launcher->CooldownRemainingSec > 0.0f ||
+            !World.GetResource<gameplay::PlayerInputs>().ForPlayer(Player).WasActionPressed(FireAction)) {
             return;
         }
-        const platform::ResolvedInputActions* const Input = FindCameraPlayerInput(World, *Camera);
-        if (Input == nullptr || !Input->WasActionPressed(FireAction)) {
+        const auto* const Aim = World.TryGet<world::TransformComponent>(FindFirstPersonCamera(World, Character));
+        if (Aim == nullptr) {
             return;
         }
-        const auto Live = std::ranges::find(Balls, LauncherEntity, &LauncherBalls::Launcher);
-        if (Live != Balls.end() && Launcher.MaxLiveProjectiles > 0u && Live->LiveCount >= Launcher.MaxLiveProjectiles) {
+        const auto Live = std::ranges::find(Balls, Weapon, &LauncherBalls::Launcher);
+        if (Live != Balls.end() && Launcher->MaxLiveProjectiles > 0u &&
+            Live->LiveCount >= Launcher->MaxLiveProjectiles) {
             if (auto* Oldest = World.TryGet<ProjectileComponent>(Live->Oldest)) {
                 Oldest->RemainingLifetimeSec = 0.0f;
             }
             World.GetCommands().Despawn(Live->Oldest);
         }
 
-        ++Launcher.ShotsFired;
-        Launcher.CooldownRemainingSec = Launcher.FireIntervalSec;
-        World.SendRequest(world::ParticleBurstRequest{.Effect = Launcher.MuzzleFlash});
-        SpawnBall(World, LauncherEntity, Launcher, *CameraTransform);
+        ++Launcher->ShotsFired;
+        Launcher->CooldownRemainingSec = Launcher->FireIntervalSec;
+        FlashMuzzle(World, Weapon);
+        SpawnBall(World, Weapon, *Launcher, *Aim);
     });
 }
 
@@ -191,11 +242,21 @@ void RecordProjectileHits(HitsWorld& World) {
 
 }  // namespace
 
+const core::TypeDescriptor& WeaponHolderComponent::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<WeaponHolderComponent>(
+            "First-person sample character that carries weapons as its ChildOf children and fires the equipped one."
+        )
+            .Field("Equipped", &WeaponHolderComponent::Equipped)
+            .Build();
+    return Descriptor;
+}
+
 const core::TypeDescriptor& ProjectileLauncherComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<ProjectileLauncherComponent>(
-            "First-person sample gun under a FirstPersonCamera entity (its ChildOf parent): fires physical balls along "
-            "the camera's view on the primary_action input."
+            "First-person sample weapon: while a player's character has it equipped (WeaponHolder), primary_action "
+            "fires physical balls along that character's first-person view."
         )
             .Field("Enabled", &ProjectileLauncherComponent::Enabled)
             .Field("LaunchSpeedMps", &ProjectileLauncherComponent::LaunchSpeedMps)
@@ -208,12 +269,24 @@ const core::TypeDescriptor& ProjectileLauncherComponent::DescribeType() {
             .Field("FireIntervalSec", &ProjectileLauncherComponent::FireIntervalSec)
             .Field("MuzzleDistanceM", &ProjectileLauncherComponent::MuzzleDistanceM)
             .Field("MaxLiveProjectiles", &ProjectileLauncherComponent::MaxLiveProjectiles)
-            .Field("MuzzleFlash", &ProjectileLauncherComponent::MuzzleFlash)
+            .Field("FirstPersonModel", &ProjectileLauncherComponent::FirstPersonModel)
             .Field("ImpactEffect", &ProjectileLauncherComponent::ImpactEffect)
             .Field("CooldownRemainingSec", &ProjectileLauncherComponent::CooldownRemainingSec)
             .ReadOnlyNotSaved()
             .Field("ShotsFired", &ProjectileLauncherComponent::ShotsFired)
             .ReadOnlyNotSaved()
+            .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& FirstPersonModelComponent::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<FirstPersonModelComponent>(
+            "What a first-person camera shows of the weapon its character has equipped; looks only, spawned under the "
+            "camera from the weapon's first_person_model prefab."
+        )
+            .Field("Weapon", &FirstPersonModelComponent::Weapon)
+            .Field("MuzzleFlash", &FirstPersonModelComponent::MuzzleFlash)
             .Build();
     return Descriptor;
 }
@@ -233,7 +306,9 @@ const core::TypeDescriptor& ProjectileComponent::DescribeType() {
 }
 
 void FirstPersonSampleModule::OnRegisterComponents(gameplay::GameComponentRegistrar& Components) {
+    Components.RegisterComponent<WeaponHolderComponent>();
     Components.RegisterComponent<ProjectileLauncherComponent>();
+    Components.RegisterComponent<FirstPersonModelComponent>();
     Components.RegisterComponent<ProjectileComponent>();
 }
 
@@ -243,6 +318,11 @@ void FirstPersonSampleModule::OnRegisterSystems(gameplay::GameSystemRegistrar& S
     Systems.Add(
         {.Name = "first_person_sample.apply_player_character_input", .Stage = world::SystemStage::Input},
         gameplay::ApplyPlayerCharacterInput
+    );
+
+    Systems.Add(
+        {.Name = "first_person_sample.show_first_person_models", .Stage = world::SystemStage::PrePhysics},
+        ShowFirstPersonModels
     );
 
     Systems.Add(

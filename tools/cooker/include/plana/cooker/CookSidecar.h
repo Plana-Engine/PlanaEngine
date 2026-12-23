@@ -5,6 +5,7 @@
 #include <string_view>
 #include <vector>
 
+#include "plana/cooker/HumanoidAutoMapper.h"
 #include "plana/core/Json.h"
 #include "plana/core/Result.h"
 
@@ -21,11 +22,12 @@ struct CookSidecarMaterialRule {
     core::Json LookFields = core::Json::MakeObject();
 };
 
-// `<model>.cook.json`: per-material Toon role / texture overrides, Lit PBR detail normals and outline options that
-// glTF / VRM cannot express.
+// `<model>.cook.json`: per-material Toon role / texture overrides, Lit PBR detail normals, outline options and the
+// standard humanoid bones the cooker did not find itself: what the model file cannot express.
 struct CookSidecar {
     bool OutlineNormals = false;
     std::vector<CookSidecarMaterialRule> Materials;
+    std::vector<HumanoidBoneOverride> HumanoidBones;
 };
 
 [[nodiscard]] core::Result<CookSidecar> ParseCookSidecar(std::string_view Text);

@@ -125,7 +125,10 @@ core::Result<GamePackageSummary> PackageGame(
     if (fs::is_empty(CookedShaders, Ec) || Ec) {
         return core::Fail(
             core::ErrorCode::NotFound,
-            std::format("{} holds no shaders: run plana --cook-shaders into it first", PathToUtf8(CookedShaders))
+            std::format(
+                "{} holds no shaders: make packages with scripts/dev/package_game.py",
+                PathToUtf8(CookedShaders)
+            )
         );
     }
 
@@ -145,7 +148,10 @@ core::Result<GamePackageSummary> PackageGame(
         if (!fs::is_directory(Root, Ec)) {
             return core::Fail(
                 core::ErrorCode::NotFound,
-                std::format("the content folder {} is missing", Source.Directory)
+                std::format(
+                    "the content folder {} is missing: make packages with scripts/dev/package_game.py",
+                    Source.Directory
+                )
             );
         }
         const core::Result<std::vector<fs::path>> Files = ListPackedFiles(Root, Source.SkipFolders);
