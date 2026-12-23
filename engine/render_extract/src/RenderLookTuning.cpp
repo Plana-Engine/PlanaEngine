@@ -464,6 +464,11 @@ const core::TypeDescriptor& RenderTuningParams::DescribeType() {
                 "Skip main view objects hidden behind nearer geometry (two-phase depth pyramid test; needs GPU culling "
                 "and adds a depth prepass)"
             )
+            .Field("RayTracedShadows", &Self::RayTracedShadows)
+            .Describe(
+                "Trace the sun's shadows so that their edges widen with the distance to what casts them (needs Taa and "
+                "a GPU with ray tracing; otherwise, and on Toon surfaces, the cascaded shadow map is used)"
+            )
             .Field("SunShadowMapResolution", &Self::SunShadowMapResolution)
             .Describe("Sun cascaded shadow map size in texels per cascade (512..8192)")
             .Range(512.0, 8192.0)
@@ -568,6 +573,7 @@ void RenderTuningParams::ApplyTo(render::RenderPostProcessSettings& Settings) co
     Settings.AdaptationSpeed = ExposureAdaptationPerSec;
     Settings.GpuCullingEnabled = GpuCullingEnabled;
     Settings.OcclusionCullingEnabled = OcclusionCullingEnabled;
+    Settings.RayTracedShadows = RayTracedShadows;
     Settings.TextureMaxAnisotropy = static_cast<u32>(std::clamp(TextureMaxAnisotropy, 1, 16));
     Settings.ReflectionProbeResolution = static_cast<u32>(std::clamp(ReflectionProbeResolution, 32, 1024));
     Settings.ScreenReflections = ScreenReflection;

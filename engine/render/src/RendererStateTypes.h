@@ -195,6 +195,8 @@ struct RenderTargetState {
     GraphTexture ToonHairDepth;
     GraphTexture ToonFaceDepth;
     std::array<GraphTexture, 2> ScreenOcclusion{};
+    GraphTexture TracedSunVisibility;
+    GraphTexture SunVisibility;
     std::array<GraphTexture, ScreenReflectionTargetCount> ScreenReflection{};
     u32 ScreenReflectionWidth = 0;
     u32 ScreenReflectionHeight = 0;
@@ -484,6 +486,7 @@ struct FrameState {
     bool RunFaceDepth{false};
     bool RunScreenOcclusion{false};
     bool RunScreenReflections{false};
+    bool RunSunVisibility{false};
     core::Vec2 ScreenJitterNdc{0.0f, 0.0f};
     const RendererPipelines* SurfacePipelines = nullptr;
     RenderToonSettings ToonConfig{};

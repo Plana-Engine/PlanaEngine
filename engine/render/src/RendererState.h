@@ -317,6 +317,8 @@ struct Renderer::ImplState {
     [[nodiscard]] ScreenOcclusionPushConstants MakeScreenOcclusionSettings(const FrameState& F) const;
     void AddScreenOcclusionPasses(FrameState& F);
     [[nodiscard]] PrepassPipelineSet SelectPrepassPipelines(const FrameState& F) const;
+    [[nodiscard]] bool WantsSunVisibility() const;
+    void AddSunVisibilityPasses(const FrameState& F);
     [[nodiscard]] ScreenReflectionPushConstants MakeScreenReflectionSettings(const FrameState& F) const;
     void AddScreenReflectionPasses(FrameState& F);
     [[nodiscard]] bool EnsureScreenReflectionTargets(core::UVec2 ViewSize);

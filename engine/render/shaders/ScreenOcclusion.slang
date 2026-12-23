@@ -7,66 +7,7 @@ import PbrCommon;
 
 [[vk::push_constant]] ConstantBuffer<ScreenOcclusionPushConstants> Push;
 
-struct FullscreenOutput {
-    float4 Position : SV_Position;
-    [[vk::location(0)]] float2 Uv : TEXCOORD0;
-};
-
-[shader("vertex")]
-FullscreenOutput VertexMain(uint VertexId : SV_VertexID) {
-    FullscreenOutput Out;
-    Out.Uv = float2((VertexId << 1u) & 2u, VertexId & 2u);
-    Out.Position = float4(Out.Uv * 2.0 - 1.0, 0.0, 1.0);
-    return Out;
-}
-
-float SampleDeviceDepth(float2 Uv) {
-    return BindlessTextures[NonUniformResourceIndex(Push.DepthBindless)].SampleLevel(Uv, 0.0).r;
-}
-
-float2 HalfExtentAt(float ViewZ) {
-    return float2(Push.HalfSlopeX, Push.HalfSlopeY) * ViewZ + float2(Push.HalfOffsetX, Push.HalfOffsetY);
-}
-
-float3 TowardEye(float3 P) {
-    return (Push.Orthographic != 0u) ? float3(0.0, 0.0, -1.0) : normalize(-P);
-}
-
-float ViewDepthFromDevice(float DeviceDepth) {
-    return LinearizeViewDepth(DeviceDepth, Push.NearPlane, Push.FarPlane, Push.Orthographic != 0u);
-}
-
-float3 ViewPositionFromUv(float2 Uv, float ViewZ) {
-    float2 Ndc = float2(Uv.x * 2.0 - 1.0, 1.0 - Uv.y * 2.0) - Push.JitterNdc;
-    return float3(Ndc * HalfExtentAt(ViewZ), ViewZ);
-}
-
-float2 UvFromViewPosition(float3 P) {
-    float2 Ndc = P.xy / HalfExtentAt(P.z) + Push.JitterNdc;
-    return float2(Ndc.x * 0.5 + 0.5, 0.5 - Ndc.y * 0.5);
-}
-
-float3 LoadViewPosition(float2 Uv) {
-    return ViewPositionFromUv(Uv, ViewDepthFromDevice(SampleDeviceDepth(Uv)));
-}
-
-float3 ReconstructViewNormal(float2 Uv, float3 P) {
-    float2 Px = float2(Push.InverseResolution.x, 0.0);
-    float2 Py = float2(0.0, Push.InverseResolution.y);
-    float3 Left = LoadViewPosition(Uv - Px);
-    float3 Right = LoadViewPosition(Uv + Px);
-    float3 Up = LoadViewPosition(Uv - Py);
-    float3 Down = LoadViewPosition(Uv + Py);
-    float3 Dx = (abs(Right.z - P.z) < abs(P.z - Left.z)) ? (Right - P) : (P - Left);
-    float3 DyDown = (abs(Down.z - P.z) < abs(P.z - Up.z)) ? (Down - P) : (P - Up);
-    float3 N = cross(DyDown, Dx);
-    float LengthSquared = dot(N, N);
-    if (LengthSquared < 1e-20) {
-        return TowardEye(P);
-    }
-    N *= rsqrt(LengthSquared);
-    return (dot(N, P) > 0.0) ? -N : N;
-}
+#include "ScreenSpace.slang"
 
 static const uint Bayer4x4[16] = { 0u, 8u, 2u, 10u, 12u, 4u, 14u, 6u, 3u, 11u, 1u, 9u, 15u, 7u, 13u, 5u };
 
@@ -205,7 +146,7 @@ float4 OcclusionMain(FullscreenOutput Input) : SV_Target0 {
         return float4(1.0, 1.0, 0.0, 0.0);
     }
     float3 P = ViewPositionFromUv(Uv, ViewDepthFromDevice(DeviceDepth));
-    float3 N = ReconstructViewNormal(Uv, P);
+    float3 N = ReconstructViewNormal(Uv, P, Push.InverseResolution);
     float2 Noise = SpatialNoise(Pixel);
 
     float Ao = ((Push.Flags & ScreenOcclusionFlagAo) != 0u) ? ComputeGtao(Uv, P, N, Noise) : 1.0;
