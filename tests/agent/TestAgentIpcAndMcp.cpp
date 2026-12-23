@@ -639,9 +639,7 @@ TEST_CASE(
         10,
         "debug_draw",
         {
-            {"kind", "axes"},
-            {"origin", {0.0, 0.05, 0.0}},
-            {"length", 1.8},
+            {"axes", {{"origin", {0.0, 0.05, 0.0}}, {"length", 1.8}}},
             {"duration_frames", 0},
         }
     );
@@ -1643,7 +1641,7 @@ TEST_CASE("Agent tool kinds: only edit tools record scene changes", "[agent][sce
         (void)Invoke("perf_inspect", plana::core::Json::MakeObject());
         (void)Invoke("world_query", {{"include_resources", true}, {"limit", 0}});
         (void)Invoke("tuning_patch", {{"domain", "animation"}, {"patch", {{"lod_half_rate_distance_m", 28.0}}}});
-        (void)Invoke("debug_draw", {{"kind", "axes"}, {"origin", {0.0, 0.0, 0.0}}, {"length", 1.0}});
+        (void)Invoke("debug_draw", {{"axes", {{"origin", {0.0, 0.0, 0.0}}, {"length", 1.0}}}});
         (void)Invoke("sim_step", {{"frames", 5}});
         CHECK(Fixture.Engine.GetSceneEdits().IsEmpty());
 

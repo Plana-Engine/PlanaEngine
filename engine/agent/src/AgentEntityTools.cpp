@@ -118,6 +118,25 @@ namespace {
     return nullptr;
 }
 
+[[nodiscard]] core::Result<std::vector<const world::IComponentPool*>> FindPools(
+    const world::World& Source,
+    std::string_view ParameterName,
+    const std::vector<std::string>& ComponentNames
+) {
+    std::vector<const world::IComponentPool*> Pools;
+    for (const std::string& Name : ComponentNames) {
+        const world::IComponentPool* const Pool = Source.FindPoolByName(Name);
+        if (Pool == nullptr) {
+            return core::Fail(
+                core::ErrorCode::NotFound,
+                std::format("{}: unknown component type '{}'", ParameterName, Name)
+            );
+        }
+        Pools.push_back(Pool);
+    }
+    return Pools;
+}
+
 [[nodiscard]] core::Json KeepComponents(core::Json Entity, const std::vector<std::string>& Names) {
     core::Json Kept = core::Json::MakeObject();
     for (const std::string& Name : Names) {
@@ -139,8 +158,6 @@ core::Result<core::Json> EditorCommandRegistry::HandleWorldQuery(const WorldQuer
     }
     const world::World& WorldRef = *Target;
 
-    const std::vector<std::string>& WithComponents = Params.WithComponents;
-    const std::vector<std::string>& WithoutComponents = Params.WithoutComponents;
     const std::string& ExactName = Params.Name;
     const std::string& NameContains = Params.NameContains;
     const std::string& ExactTag = Params.Tag;
@@ -149,12 +166,15 @@ core::Result<core::Json> EditorCommandRegistry::HandleWorldQuery(const WorldQuer
     const auto Limit = static_cast<usize>(Params.Limit);
     const auto Offset = static_cast<usize>(Params.Offset);
 
-    for (const std::string& ComponentName : Params.Components) {
-        if (WorldRef.FindPoolByName(ComponentName) == nullptr) {
-            return core::Fail(
-                core::ErrorCode::NotFound,
-                std::format("components: unknown component type '{}'", ComponentName)
-            );
+    const core::Result<std::vector<const world::IComponentPool*>> Required =
+        FindPools(WorldRef, "with_components", Params.WithComponents);
+    const core::Result<std::vector<const world::IComponentPool*>> Excluded =
+        FindPools(WorldRef, "without_components", Params.WithoutComponents);
+    const core::Result<std::vector<const world::IComponentPool*>> Shown =
+        FindPools(WorldRef, "components", Params.Components);
+    for (const auto* const Pools : {&Required, &Excluded, &Shown}) {
+        if (!*Pools) {
+            return core::Fail(Pools->error());
         }
     }
     core::Json Schemas = core::Json::MakeObject();
@@ -193,35 +213,18 @@ core::Result<core::Json> EditorCommandRegistry::HandleWorldQuery(const WorldQuer
             continue;
         }
 
-        bool HasRequired = true;
-        for (const std::string& RequestName : WithComponents) {
-            const world::IComponentPool* Pool = WorldRef.FindPoolByName(RequestName);
-            if (Pool == nullptr || !Pool->Contains(Entity)) {
-                HasRequired = false;
-                break;
-            }
-        }
-        if (!HasRequired) {
-            continue;
-        }
-
-        bool HasExcluded = false;
-        for (const std::string& ExcludedName : WithoutComponents) {
-            const world::IComponentPool* Pool = WorldRef.FindPoolByName(ExcludedName);
-            if (Pool != nullptr && Pool->Contains(Entity)) {
-                HasExcluded = true;
-                break;
-            }
-        }
-        if (HasExcluded) {
+        const auto HasEntity = [Entity](const world::IComponentPool* Pool) {
+            return Pool->Contains(Entity);
+        };
+        if (!std::ranges::all_of(*Required, HasEntity) || std::ranges::any_of(*Excluded, HasEntity)) {
             continue;
         }
 
         if (MatchIndex >= Offset && MatchedEntities.Size() < Limit) {
             if (Params.IncludeComponents) {
-                core::Json Shown = WorldRef.SerializeEntity(Entity, core::FieldFilter::All);
+                core::Json Values = WorldRef.SerializeEntity(Entity, core::FieldFilter::All);
                 MatchedEntities.PushBack(
-                    Params.Components.empty() ? std::move(Shown) : KeepComponents(std::move(Shown), Params.Components)
+                    Params.Components.empty() ? std::move(Values) : KeepComponents(std::move(Values), Params.Components)
                 );
             } else {
                 MatchedEntities.PushBack({
