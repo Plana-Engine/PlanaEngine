@@ -3,7 +3,9 @@ add_library(plana_platform STATIC
     src/FileSystem.cpp
     src/FileUtility.cpp
     src/FileWatcher.cpp
+    src/GamepadSeats.cpp
     src/InputActionMap.cpp
+    src/InputFrame.cpp
     src/InputPrompt.cpp
     src/PakFile.cpp
     src/Platform.cpp
