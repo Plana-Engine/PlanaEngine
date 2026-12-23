@@ -397,7 +397,10 @@ TEST_CASE("A rough floor spreads a small bright light smoothly", "[render][refle
     CHECK(Grain < 0.05);
 }
 
-TEST_CASE("A reflection next to a rough floor keeps its light while the camera walks", "[render][reflections][cooker]") {
+TEST_CASE(
+    "A reflection next to a rough floor keeps its light while the camera walks",
+    "[render][reflections][cooker]"
+) {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     constexpr f32 RoughLeftOfM = -0.3f;
