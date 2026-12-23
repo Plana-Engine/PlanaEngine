@@ -221,6 +221,8 @@ struct GpuSceneGlobals {
     u32 GiProbeStateBindless = InvalidBindlessIndex;
     f32 GiSurfaceBias = 0.3f;
     f32 LocalShadowFilterScale = 1.0f;
+    // Counts up from 1 where TAA averages the frames, else 0.
+    u32 TemporalNoiseFrame = 0;
     u32 ExposureBufferBindless = InvalidBindlessIndex;
     Array<u32, 4> CascadeCasterMapBindless = {
         InvalidBindlessIndex,

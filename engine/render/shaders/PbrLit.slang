@@ -534,6 +534,25 @@ PixelFootprint MeasurePixelFootprint(float3 GeomNDx, float3 GeomNDy, float3 V) {
     return Footprint;
 }
 
+// A mip level mixes the holes of a mask with what is between them, so its alpha says how much of the pixel is covered. A
+// fixed cutoff then keeps nothing or everything. The cutoff turns into noise instead, and TAA averages the frames
+// (after Wyman and McGuire, "Hashed Alpha Testing", 2017).
+bool IsCutOut(GpuSceneGlobals Globals, GpuMaterialData Material, float Alpha, float2 AlbedoUv, float2 Pixel) {
+    if ((Material.MaterialFlags & MaterialFlagAlphaMask) == 0u) {
+        return false;
+    }
+    float Cutoff = Material.GetAlphaCutoff();
+    if (Globals.TemporalNoiseFrame != 0u) {
+        const float Mip =
+            BindlessTextures[NonUniformResourceIndex(Material.AlbedoBindlessIndex)].CalculateLevelOfDetailUnclamped(
+                AlbedoUv);
+        const float Offset = frac(52.9829189 * frac(dot(floor(Pixel), float2(0.06711056, 0.00583715))));
+        const float Noise = frac(Offset + float(Globals.TemporalNoiseFrame) * 0.6180339887);
+        Cutoff = lerp(Cutoff, clamp(Noise, 0.01, 0.99), saturate(Mip));
+    }
+    return Alpha < Cutoff;
+}
+
 struct MaterialSurface {
     SurfaceFrame Frame;
     float2 AlbedoUv;
@@ -606,8 +625,7 @@ MaterialSurface EvaluateMaterialSurface<TSurface : ISurfaceMaterial>(
     Surface.Ao = saturate(EvaluationOutput.Ao);
     Surface.DielectricF0 = saturate(EvaluationOutput.DielectricF0);
 
-    if ((Material.MaterialFlags & MaterialFlagAlphaMask) != 0u &&
-        Surface.BaseColor.a < Material.GetAlphaCutoff()) {
+    if (IsCutOut(Globals, Material, Surface.BaseColor.a, Surface.AlbedoUv, Input.Position.xy)) {
         discard;
     }
     return Surface;
@@ -987,7 +1005,7 @@ void FragmentMainDepthOnly(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontF
         float Alpha =
             BindlessTextures[NonUniformResourceIndex(Material.AlbedoBindlessIndex)].Sample(AlbedoUv).a *
             Material.BaseColorFactor.a * Input.VertexColor.a;
-        if (Alpha < Material.GetAlphaCutoff()) {
+        if (IsCutOut(Globals, Material, Alpha, AlbedoUv, Input.Position.xy)) {
             discard;
         }
     }

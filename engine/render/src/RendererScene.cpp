@@ -173,6 +173,9 @@ void Renderer::ImplState::FillEnvironmentGlobals(const FrameState& F, GpuSceneGl
     Globals.ShadowPcfRadius =
         Advanced.SunShadowFilterScale / static_cast<f32>(std::max(1u, Shadows.ShadowMapResolution));
     Globals.LocalShadowFilterScale = Advanced.LocalShadowFilterScale;
+    Globals.TemporalNoiseFrame = (ActiveScene.PostProcess.AntiAliasing == AntiAliasingMode::Taa)
+        ? static_cast<u32>(TemporalFrame() % 64ULL) + 1u
+        : 0u;
     Globals.GiSurfaceBias = Advanced.GiSurfaceBiasFraction;
     Globals.VisualizationMode = ActiveScene.PostProcess.VisualizationMode;
 }
