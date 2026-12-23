@@ -38,6 +38,7 @@ add_library(plana_cooker_lib STATIC
     src/StbImageUsage.cpp
     src/TextureBlockEncoder.cpp
     src/TextureCooker.cpp
+    src/UsedEngineAssets.cpp
     src/VideoCooker.cpp
     src/VmdCooker.cpp
 )

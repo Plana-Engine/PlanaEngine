@@ -124,6 +124,11 @@ core::Json ManifestAssetEntry(const core::Uuid& ContentHash, asset::AssetKind Ki
     };
 }
 
+std::string CookedPathOf(const core::Json& ManifestAsset) {
+    const std::string* const Path = ManifestAsset.AsString();
+    return Path != nullptr ? *Path : ManifestAsset.StringOr("cooked_path");
+}
+
 core::Result<void> WriteManifest(const std::filesystem::path& ManifestFile, const core::Json& Manifest) {
     const std::string Text = core::ToCanonicalJsonText(Manifest);
     return WriteFileAtomic(ManifestFile, core::TextBytes(Text));

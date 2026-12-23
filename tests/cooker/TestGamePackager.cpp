@@ -12,10 +12,15 @@
 #if defined(PLANA_HAS_COOKER)
 #include <algorithm>
 #include <array>
+#include <format>
+#include <span>
 #include <vector>
 
+#include "plana/asset/AssetFormat.h"
 #include "plana/cooker/CookerApp.h"
 #include "plana/cooker/GamePackager.h"
+#include "plana/core/CanonicalJson.h"
+#include "plana/core/Json.h"
 #endif
 
 #if defined(PLANA_HAS_COOKER)
@@ -25,6 +30,31 @@ void WriteTestFile(const std::filesystem::path& Path, std::string_view Text) {
     std::filesystem::create_directories(Path.parent_path());
     std::ofstream Stream(Path, std::ios::binary);
     Stream << Text;
+}
+
+struct TestAsset {
+    std::string Key;
+    std::string CookedText;  // names other assets like the metadata of a real cooked file
+};
+
+// Writes the assets as cooked/asset<n>.passet with their manifest, and a cooked file of an older build.
+void WriteCookedAssets(const std::filesystem::path& Content, std::span<const TestAsset> Assets) {
+    plana::core::Json Manifest{
+        {"schema_version", plana::asset::AssetManifestSchemaVersion},
+        {"assets", plana::core::Json::MakeObject()},
+        {"models", plana::core::Json::MakeObject()},
+    };
+    for (plana::usize Index = 0; Index < Assets.size(); ++Index) {
+        const std::string CookedPath = std::format("cooked/asset{}.passet", Index);
+        const std::string& Key = Assets[Index].Key;
+        WriteTestFile(Content / CookedPath, Assets[Index].CookedText);
+        Manifest["assets"][Key] = plana::core::Json{{"cooked_path", CookedPath}, {"kind", "Mesh"}};
+        if (Key.ends_with("/mesh_0")) {
+            Manifest["models"][Key.substr(0, Key.rfind('/'))]["nodes"][0]["mesh"] = Key;
+        }
+    }
+    WriteTestFile(Content / "cooked" / "asset_manifest.json", plana::core::ToCompactJsonText(Manifest));
+    WriteTestFile(Content / "cooked" / "older_build.passet", "stale");
 }
 
 std::filesystem::path MakeShippingBin(const std::filesystem::path& Root) {
@@ -41,11 +71,40 @@ std::filesystem::path MakeShippingBin(const std::filesystem::path& Root) {
     WriteTestFile(Bin / "content" / "scenes" / "menu.scene.json", R"({"prefab": "engine://prefabs/door.prefab.json"})");
     WriteTestFile(Bin / "content" / "models" / "kit" / "LICENSE.txt", "CC0");
     WriteTestFile(Bin / "content" / "local" / "models" / "private.glb", "not redistributable");
-    WriteTestFile(Bin / "content" / "cooked" / "asset_manifest.json", "{}");
+    WriteCookedAssets(Bin / "content", {});
     WriteTestFile(Bin / "games" / "demo" / "content" / "scenes" / "level.scene.json", "{}");
-    WriteTestFile(Bin / "games" / "demo" / "content" / "cooked" / "asset_manifest.json", "{}");
+    WriteCookedAssets(Bin / "games" / "demo" / "content", {});
     WriteTestFile(Bin / "games" / "demo" / "content" / "local" / "scenes" / "test.scene.json", "{}");
+    WriteTestFile(Root / "source" / "src" / "DemoModule.cpp", "int Demo();");
     return Bin;
+}
+
+plana::core::Result<plana::cooker::GamePackageSummary> PackageTestGame(
+    const std::filesystem::path& Root,
+    const std::string& GameName = "demo"
+) {
+    return plana::cooker::PackageGame(
+        {.BinDirectory = (Root / "bin").string(),
+         .GameName = GameName,
+         .GameSourceDirectory = (Root / "source").string(),
+         .OutputDirectory = (Root / "package").string()}
+    );
+}
+
+std::vector<std::string> PackedCookedAssets(const std::filesystem::path& Root, std::span<const TestAsset> Assets) {
+    const plana::core::Result<plana::platform::PakIndex> Index = plana::platform::ReadPakIndex(
+        (Root / "package" / plana::platform::PackageDataFolderName / "demo.pak").string()
+    );
+    REQUIRE(Index);
+    CHECK_FALSE(Index->Files.contains("cooked://older_build.passet"));
+    CHECK_FALSE(Index->Files.contains("game://cooked/older_build.passet"));
+    std::vector<std::string> Packed;
+    for (plana::usize AssetIndex = 0; AssetIndex < Assets.size(); ++AssetIndex) {
+        if (Index->Files.contains(std::format("cooked://asset{}.passet", AssetIndex))) {
+            Packed.push_back(Assets[AssetIndex].Key);
+        }
+    }
+    return Packed;
 }
 
 }  // namespace
@@ -60,14 +119,15 @@ TEST_CASE(
     const std::filesystem::path Bin = MakeShippingBin(Temporary.Path);
     const std::filesystem::path Out = Temporary.Path / "package";
 
-    const plana::core::Result<plana::cooker::GamePackageSummary> Packaged =
-        plana::cooker::PackageGame(Bin.string(), "demo", Out.string());
+    const plana::core::Result<plana::cooker::GamePackageSummary> Packaged = PackageTestGame(Temporary.Path);
     if (!Packaged) {
         FAIL(Packaged.error().Message);
     }
     const std::string BinText = Bin.string();
     const std::string CliOut = (Temporary.Path / "cli_package").string();
-    const std::array<std::string_view, 6> Args{"--package", "demo", "--input", BinText, "--output", CliOut};
+    const std::string Source = (Temporary.Path / "source").string();
+    const std::array<std::string_view, 8>
+        Args{"--package", "demo", "--game-source", Source, "--input", BinText, "--output", CliOut};
     CHECK(plana::cooker::RunCookerCli(Args) == 0);
     const std::filesystem::path Data = Out / plana::platform::PackageDataFolderName;
     CHECK(
@@ -96,8 +156,7 @@ TEST_CASE(
     CHECK_FALSE(Index->Files.contains("engine://cooked/asset_manifest.json"));
     CHECK(Packaged->PackedFileCount == Index->Files.size());
 
-    const plana::core::Result<plana::cooker::GamePackageSummary> Again =
-        plana::cooker::PackageGame(Bin.string(), "demo", Out.string());
+    const plana::core::Result<plana::cooker::GamePackageSummary> Again = PackageTestGame(Temporary.Path);
     REQUIRE_FALSE(Again);
     CHECK(Again.error().Code == plana::core::ErrorCode::Refused);
 #else
@@ -115,19 +174,19 @@ TEST_CASE("Packaging refuses a game whose content names local-only assets, and w
     );
     const std::filesystem::path Out = Temporary.Path / "package";
 
-    const plana::core::Result<plana::cooker::GamePackageSummary> Packaged =
-        plana::cooker::PackageGame(Bin.string(), "demo", Out.string());
+    const plana::core::Result<plana::cooker::GamePackageSummary> Packaged = PackageTestGame(Temporary.Path);
     REQUIRE_FALSE(Packaged);
     CHECK(Packaged.error().Code == plana::core::ErrorCode::Refused);
     CHECK(Packaged.error().Message.find("game://scenes/level.scene.json") != std::string::npos);
     CHECK_FALSE(std::filesystem::exists(Out));
     const std::string BinText = Bin.string();
     const std::string OutText = Out.string();
-    const std::array<std::string_view, 6> Args{"--package", "demo", "--input", BinText, "--output", OutText};
+    const std::string Source = (Temporary.Path / "source").string();
+    const std::array<std::string_view, 8>
+        Args{"--package", "demo", "--game-source", Source, "--input", BinText, "--output", OutText};
     CHECK(plana::cooker::RunCookerCli(Args) == 1);
 
-    const plana::core::Result<plana::cooker::GamePackageSummary> Unknown =
-        plana::cooker::PackageGame(Bin.string(), "other", Out.string());
+    const plana::core::Result<plana::cooker::GamePackageSummary> Unknown = PackageTestGame(Temporary.Path, "other");
     REQUIRE_FALSE(Unknown);
     CHECK(Unknown.error().Code == plana::core::ErrorCode::NotFound);
 #else
@@ -148,12 +207,72 @@ TEST_CASE(
     std::filesystem::remove_all(Bin / Missing);
     const std::filesystem::path Out = Temporary.Path / "package";
 
-    const plana::core::Result<plana::cooker::GamePackageSummary> Packaged =
-        plana::cooker::PackageGame(Bin.string(), "demo", Out.string());
+    const plana::core::Result<plana::cooker::GamePackageSummary> Packaged = PackageTestGame(Temporary.Path);
     REQUIRE_FALSE(Packaged);
     CHECK(Packaged.error().Code == plana::core::ErrorCode::NotFound);
     CHECK(Packaged.error().Message.contains("scripts/dev/package_game.py"));
     CHECK_FALSE(std::filesystem::exists(Out));
+#else
+    SKIP("Built without the cooker");
+#endif
+}
+
+TEST_CASE("A package holds the cooked engine assets that the game names, and what those name", "[cooker][pak]") {
+#if defined(PLANA_HAS_COOKER)
+    plana::test::ScopedTemporaryDirectory Temporary("plana_package_used_test");
+    const std::filesystem::path Bin = MakeShippingBin(Temporary.Path);
+    const std::vector<TestAsset> Assets{
+        {.Key = "engine://ui/input_prompts/xbox/a", .CookedText = ""},
+        {.Key = "engine://models/hero/mesh_0", .CookedText = "\x01 engine://models/hero/mat_0\x02"},
+        {.Key = "engine://models/hero/mat_0", .CookedText = "\"engine://models/hero/tex_0\""},
+        {.Key = "engine://models/hero/tex_0", .CookedText = ""},
+        {.Key = "engine://models/hero/skeleton", .CookedText = ""},
+        {.Key = "engine://models/hero/anim_Walk", .CookedText = ""},
+        {.Key = "engine://models/hero/anim_WalkFast", .CookedText = ""},
+        {.Key = "engine://models/unused/mesh_0", .CookedText = "engine://models/unused/mat_0"},
+        {.Key = "engine://models/unused/mat_0", .CookedText = ""},
+        {.Key = "engine://skies/dawn", .CookedText = ""},
+    };
+    WriteCookedAssets(Bin / "content", Assets);
+    const std::filesystem::path Level = Bin / "games" / "demo" / "content" / "scenes" / "level.scene.json";
+    const std::filesystem::path Code = Temporary.Path / "source" / "src" / "DemoModule.cpp";
+    const auto Package = [&] {
+        std::filesystem::remove_all(Temporary.Path / "package");
+        const plana::core::Result<plana::cooker::GamePackageSummary> Packaged = PackageTestGame(Temporary.Path);
+        if (!Packaged) {
+            FAIL(Packaged.error().Message);
+        }
+        return PackedCookedAssets(Temporary.Path, Assets);
+    };
+    const std::string Prompt = Assets[0].Key;
+
+    CHECK(Package() == std::vector<std::string>{Prompt});
+
+    // A placed model, its materials, textures and skeleton, but none of its clips.
+    WriteTestFile(Level, R"({"model": "engine://models/hero"})");
+    const std::vector<std::string> Hero{Prompt, Assets[1].Key, Assets[2].Key, Assets[3].Key, Assets[4].Key};
+    CHECK(Package() == Hero);
+
+    // An engine file that names a clip.
+    WriteTestFile(Bin / "content" / "graphs" / "walk.animgraph.json", R"({"clip": "engine://models/hero/anim_Walk"})");
+    WriteTestFile(Level, R"({"graph": "engine://graphs/walk.animgraph.json"})");
+    CHECK(Package() == std::vector<std::string>{Prompt, Assets[5].Key});
+
+    WriteTestFile(Level, "{}");
+    WriteTestFile(Bin / "content" / "prefabs" / "day" / "dawn_sky.prefab.json", R"({"sky": "engine://skies/dawn"})");
+    const auto [Source, Expected] = GENERATE(
+        table<std::string, std::vector<std::string>>({
+            {R"(Play("engine://models/hero/anim_Walk");)", {"engine://models/hero/anim_Walk"}},
+            {R"(Play(std::format("engine://models/hero/anim_{}", Name));)",
+             {"engine://models/hero/anim_Walk", "engine://models/hero/anim_WalkFast"}},
+            {"Spawn(prefabs::engine::day::DawnSky());", {"engine://skies/dawn"}},
+        })
+    );
+    CAPTURE(Source);
+    WriteTestFile(Code, Source);
+    std::vector<std::string> WithPrompt{Prompt};
+    WithPrompt.insert(WithPrompt.end(), Expected.begin(), Expected.end());
+    CHECK(Package() == WithPrompt);
 #else
     SKIP("Built without the cooker");
 #endif

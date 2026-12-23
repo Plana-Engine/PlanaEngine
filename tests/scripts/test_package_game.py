@@ -69,7 +69,7 @@ class MirrorContent(unittest.TestCase):
 class PackageGame(unittest.TestCase):
     def test_finds_every_game_with_its_executable(self) -> None:
         games = package_game.find_games(REPO_ROOT / "games")
-        self.assertEqual(games["template_3d"], "plana_template_3d")
+        self.assertEqual(games["template_3d"], ("plana_template_3d", REPO_ROOT / "games" / "template_3d"))
 
     def test_refuses_an_output_that_would_hide_or_mix_files(self) -> None:
         with tempfile.TemporaryDirectory() as folder:

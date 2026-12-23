@@ -51,6 +51,9 @@ enum class CookedFileWrite : u8 {
 
 [[nodiscard]] core::Json ManifestAssetEntry(const core::Uuid& ContentHash, asset::AssetKind Kind);
 
+// "cooked/<file>" of an entry in the manifest's "assets".
+[[nodiscard]] std::string CookedPathOf(const core::Json& ManifestAsset);
+
 [[nodiscard]] core::Result<void> WriteManifest(const std::filesystem::path& ManifestFile, const core::Json& Manifest);
 
 struct CookedFile {

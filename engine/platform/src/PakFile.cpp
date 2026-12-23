@@ -31,10 +31,13 @@ struct PakIndexRecord {
 };
 static_assert(sizeof(PakIndexRecord) == 24);
 
-core::Result<void> CollectSourceFiles(
-    const PakSource& Source,
-    std::map<std::string, std::filesystem::path, std::less<>>& OutFiles
-) {
+void AppendBytes(std::vector<u8>& Out, std::span<const u8> Bytes) {
+    Out.insert(Out.end(), Bytes.begin(), Bytes.end());
+}
+
+}  // namespace
+
+core::Result<PakFileList> ListPakFiles(const PakSource& Source) {
     if (Source.Alias.empty() || Source.Alias.find_first_of(":/\\") != std::string::npos) {
         return core::Fail(core::ErrorCode::InvalidData, std::format("'{}' is not a mount alias", Source.Alias));
     }
@@ -43,6 +46,7 @@ core::Result<void> CollectSourceFiles(
     if (!std::filesystem::is_directory(Root, Ec)) {
         return core::Fail(core::ErrorCode::NotFound, std::format("'{}' is not a folder", Source.Directory));
     }
+    PakFileList Files;
     std::filesystem::recursive_directory_iterator It(Root, Ec);
     for (; !Ec && It != std::filesystem::recursive_directory_iterator(); It.increment(Ec)) {
         const std::string Relative = PathToUtf8(It->path().lexically_relative(Root));
@@ -50,31 +54,29 @@ core::Result<void> CollectSourceFiles(
             It.disable_recursion_pending();
             continue;
         }
-        if (!It->is_regular_file(Ec)) {
-            continue;
-        }
-        std::string LogicalPath = Source.Alias + "://" + Relative;
-        if (!OutFiles.emplace(LogicalPath, It->path()).second) {
-            return core::Fail(core::ErrorCode::InvalidData, std::format("two sources give '{}'", LogicalPath));
+        if (It->is_regular_file(Ec) && !Source.SkipFiles.contains(Relative)) {
+            Files.emplace(Source.Alias + "://" + Relative, It->path());
         }
     }
     if (Ec) {
         return core::Fail(core::ErrorCode::IoFailed, std::format("'{}' cannot be listed", Source.Directory));
     }
-    return {};
+    return Files;
 }
-
-void AppendBytes(std::vector<u8>& Out, std::span<const u8> Bytes) {
-    Out.insert(Out.end(), Bytes.begin(), Bytes.end());
-}
-
-}  // namespace
 
 core::Result<void> WritePakFile(std::string_view PakPath, std::span<const PakSource> Sources) {
-    std::map<std::string, std::filesystem::path, std::less<>> Files;
+    PakFileList Files;
     for (const PakSource& Source : Sources) {
-        if (core::Result<void> Collected = CollectSourceFiles(Source, Files); !Collected) {
-            return Collected;
+        core::Result<PakFileList> Listed = ListPakFiles(Source);
+        if (!Listed) {
+            return core::Fail(std::move(Listed).error());
+        }
+        Files.merge(*Listed);
+        if (!Listed->empty()) {
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format("two sources give '{}'", Listed->begin()->first)
+            );
         }
     }
 

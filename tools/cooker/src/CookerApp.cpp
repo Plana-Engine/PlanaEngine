@@ -51,7 +51,8 @@ std::string GetCookerUsageText() {
            "  --compress-textures        Store textures as BC7 (BC5 normal maps): shipping cooks; slow to encode\n"
            "  --package <GAME>           Package GAME of the shipping build whose bin folder is --input into the new\n"
            "                             folder --output: the executable and Data/ (<GAME>.pak with the cooked\n"
-           "                             shaders, licenses)\n"
+           "                             shaders and the engine assets the game names, licenses)\n"
+           "  --game-source <DIR>        With --package: games/<GAME> of the checkout, whose C++ names assets too\n"
            "  --json                     Print structured JSON cook report to stdout\n"
            "  -h, --help                 Show this help message\n";
 }
@@ -88,6 +89,8 @@ core::Result<CookerCliOptions> ParseCookerArgs(std::span<const std::string_view>
             ValueTarget = &Options.ModelPrefix;
         } else if (Arg == "--package") {
             ValueTarget = &Options.PackageGame;
+        } else if (Arg == "--game-source") {
+            ValueTarget = &Options.GameSourceDirectory;
         } else if (Arg == "--no-lods") {
             Options.GenerateLods = false;
         } else if (Arg == "--no-mips") {
@@ -112,6 +115,9 @@ core::Result<CookerCliOptions> ParseCookerArgs(std::span<const std::string_view>
 
     if (Options.InputPath.empty()) {
         return core::Fail(core::ErrorCode::InvalidData, "--input <FILE|DIR> is required");
+    }
+    if (!Options.PackageGame.empty() && Options.GameSourceDirectory.empty()) {
+        return core::Fail(core::ErrorCode::InvalidData, "--package needs --game-source <DIR>, the game's games/<name>");
     }
     if (Options.OutputCookedDirectory.empty()) {
         if (!Options.PackageGame.empty()) {
@@ -321,8 +327,12 @@ i32 RunMaterialCook(const CookerCliOptions& Options, const std::filesystem::path
 }
 
 i32 RunPackage(const CookerCliOptions& Options) {
-    const core::Result<GamePackageSummary> Packaged =
-        PackageGame(Options.InputPath, Options.PackageGame, Options.OutputCookedDirectory);
+    const core::Result<GamePackageSummary> Packaged = PackageGame(
+        {.BinDirectory = Options.InputPath,
+         .GameName = Options.PackageGame,
+         .GameSourceDirectory = Options.GameSourceDirectory,
+         .OutputDirectory = Options.OutputCookedDirectory}
+    );
     if (!Packaged) {
         std::cerr << "Error packaging '" << Options.PackageGame << "': " << Packaged.error().Message << "\n";
         return 1;

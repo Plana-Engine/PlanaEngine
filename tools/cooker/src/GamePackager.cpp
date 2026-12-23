@@ -1,16 +1,20 @@
 #include "plana/cooker/GamePackager.h"
 
-#include <algorithm>
 #include <filesystem>
 #include <format>
 #include <fstream>
 #include <iterator>
 #include <optional>
+#include <set>
+#include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
 #include "CookerFiles.h"
+#include "UsedEngineAssets.h"
 #include "plana/core/JsonObjectReader.h"
+#include "plana/core/Log.h"
 #include "plana/platform/PakFile.h"
 
 namespace plana::cooker {
@@ -55,31 +59,37 @@ core::Result<std::string> FindGameExecutable(const fs::path& BinDirectory, std::
     );
 }
 
-core::Result<std::vector<fs::path>> ListPackedFiles(
-    const fs::path& Directory,
-    const std::vector<std::string>& SkipFolders
+// Keeps out of Source the files in Content/cooked that UsedPaths ("cooked/<file>") does not name. That folder also
+// holds what older builds cooked and the build's stamps.
+core::Result<void> SkipUnusedCookedFiles(
+    platform::PakSource& Source,
+    const fs::path& Content,
+    const std::set<std::string>& UsedPaths
 ) {
-    std::vector<fs::path> Files;
-    std::error_code Ec;
-    for (auto It = fs::recursive_directory_iterator(Directory, Ec); !Ec && It != fs::recursive_directory_iterator();
-         It.increment(Ec)) {
-        std::error_code EntryEc;
-        if (It.depth() == 0 && It->is_directory(EntryEc) &&
-            std::ranges::find(SkipFolders, PathToUtf8(It->path().filename())) != SkipFolders.end()) {
-            It.disable_recursion_pending();
-            continue;
-        }
-        if (It->is_regular_file(EntryEc)) {
-            Files.push_back(It->path());
+    const core::Result<platform::PakFileList> Files =
+        platform::ListPakFiles({.Alias = "cooked", .Directory = PathToUtf8(Content / "cooked")});
+    if (!Files) {
+        return core::Fail(Files.error());
+    }
+    const fs::path Manifest = ManifestPathIn(Content / "cooked");
+    for (const auto& [LogicalPath, File] : *Files) {
+        if (File != Manifest && !UsedPaths.contains(PathToUtf8(File.lexically_relative(Content)))) {
+            Source.SkipFiles.insert(PathToUtf8(File.lexically_relative(Utf8ToPath(Source.Directory))));
         }
     }
-    if (Ec) {
-        return core::Fail(
-            core::ErrorCode::IoFailed,
-            std::format("cannot list the files in {}: {}", PathToUtf8(Directory), Ec.message())
-        );
+    return {};
+}
+
+core::Result<std::set<std::string>> ListCookedPaths(const fs::path& Content) {
+    const core::Result<core::Json> Manifest = LoadManifest(ManifestPathIn(Content / "cooked"));
+    if (!Manifest) {
+        return core::Fail(Manifest.error());
     }
-    return Files;
+    std::set<std::string> Paths;
+    for (const auto& [Key, Asset] : (*Manifest)["assets"].Members()) {
+        Paths.insert(CookedPathOf(Asset));
+    }
+    return Paths;
 }
 
 bool IsLicenseFile(const fs::path& File) {
@@ -100,13 +110,9 @@ core::Result<void> CopyInto(const fs::path& From, const fs::path& To) {
 
 }  // namespace
 
-core::Result<GamePackageSummary> PackageGame(
-    std::string_view BinDirectory,
-    std::string_view GameName,
-    std::string_view OutputDirectory
-) {
-    const fs::path Bin = Utf8ToPath(BinDirectory);
-    const fs::path Out = Utf8ToPath(OutputDirectory);
+core::Result<GamePackageSummary> PackageGame(const GamePackageRequest& Request) {
+    const fs::path Bin = Utf8ToPath(Request.BinDirectory);
+    const fs::path Out = Utf8ToPath(Request.OutputDirectory);
     std::error_code Ec;
     if (fs::exists(Out, Ec) && !fs::is_empty(Out, Ec)) {
         return core::Fail(
@@ -114,7 +120,7 @@ core::Result<GamePackageSummary> PackageGame(
             std::format("{} already holds files: package into a new or empty folder", PathToUtf8(Out))
         );
     }
-    const core::Result<std::string> Executable = FindGameExecutable(Bin, GameName);
+    const core::Result<std::string> Executable = FindGameExecutable(Bin, Request.GameName);
     if (!Executable) {
         return core::Fail(Executable.error());
     }
@@ -132,36 +138,67 @@ core::Result<GamePackageSummary> PackageGame(
         );
     }
 
+    const fs::path EngineContent = Bin / "content";
+    const fs::path GameContent = Bin / "games" / Utf8ToPath(Request.GameName) / "content";
+    for (const fs::path& Folder : {EngineContent / "cooked", GameContent}) {
+        if (!fs::is_directory(Folder, Ec)) {
+            return core::Fail(
+                core::ErrorCode::NotFound,
+                std::format(
+                    "the content folder {} is missing: make packages with scripts/dev/package_game.py",
+                    PathToUtf8(Folder)
+                )
+            );
+        }
+    }
+    const core::Result<UsedEngineAssets> EngineAssets = FindUsedEngineAssets(
+        {.EngineContent = EngineContent,
+         .GameContent = GameContent,
+         .GameSource = Utf8ToPath(Request.GameSourceDirectory)}
+    );
+    if (!EngineAssets) {
+        return core::Fail(EngineAssets.error());
+    }
+    for (const std::string& Start : EngineAssets->NameStarts) {
+        PLANA_LOG_INFO(
+            "The game's C++ puts names together from '{}': every engine asset with that start is packed",
+            Start
+        );
+    }
+    const core::Result<std::set<std::string>> GameAssets = ListCookedPaths(GameContent);
+    if (!GameAssets) {
+        return core::Fail(GameAssets.error());
+    }
+
+    platform::PakSource CookedSource{.Alias = "cooked", .Directory = PathToUtf8(EngineContent / "cooked")};
+    platform::PakSource GameSource{.Alias = "game", .Directory = PathToUtf8(GameContent), .SkipFolders = {"local"}};
+    if (core::Result<void> Skipped = SkipUnusedCookedFiles(CookedSource, EngineContent, EngineAssets->CookedPaths);
+        !Skipped) {
+        return core::Fail(std::move(Skipped).error());
+    }
+    if (fs::is_directory(GameContent / "cooked", Ec)) {
+        if (core::Result<void> Skipped = SkipUnusedCookedFiles(GameSource, GameContent, *GameAssets); !Skipped) {
+            return core::Fail(std::move(Skipped).error());
+        }
+    }
     const std::vector<platform::PakSource> Sources{
         {.Alias = "shader", .Directory = PathToUtf8(Bin / "shaders")},
-        {.Alias = "engine", .Directory = PathToUtf8(Bin / "content"), .SkipFolders = {"local", "cooked"}},
-        {.Alias = "cooked", .Directory = PathToUtf8(Bin / "content" / "cooked")},
-        {.Alias = "game",
-         .Directory = PathToUtf8(Bin / "games" / Utf8ToPath(GameName) / "content"),
-         .SkipFolders = {"local"}},
+        {.Alias = "engine", .Directory = PathToUtf8(EngineContent), .SkipFolders = {"local", "cooked"}},
+        std::move(CookedSource),
+        std::move(GameSource),
     };
     u32 PackedFileCount = 0;
     std::vector<std::string> LocalReferences;
     std::vector<std::pair<fs::path, fs::path>> LicenseFiles;
     for (const platform::PakSource& Source : Sources) {
-        const fs::path Root = Utf8ToPath(Source.Directory);
-        if (!fs::is_directory(Root, Ec)) {
-            return core::Fail(
-                core::ErrorCode::NotFound,
-                std::format(
-                    "the content folder {} is missing: make packages with scripts/dev/package_game.py",
-                    Source.Directory
-                )
-            );
-        }
-        const core::Result<std::vector<fs::path>> Files = ListPackedFiles(Root, Source.SkipFolders);
+        const core::Result<platform::PakFileList> Files = platform::ListPakFiles(Source);
         if (!Files) {
             return core::Fail(Files.error());
         }
-        for (const fs::path& File : *Files) {
+        for (const auto& [LogicalPath, File] : *Files) {
             ++PackedFileCount;
-            const fs::path Relative = File.lexically_relative(Root);
             if (IsLicenseFile(File)) {
+                const fs::path Relative = File.lexically_relative(Utf8ToPath(Source.Directory));
                 LicenseFiles.emplace_back(File, fs::path("content") / Source.Alias / Relative);
             }
             if (File.extension() != ".json") {
@@ -170,7 +207,7 @@ core::Result<GamePackageSummary> PackageGame(
             std::ifstream Stream(File, std::ios::binary);
             const std::string Text{std::istreambuf_iterator<char>(Stream), std::istreambuf_iterator<char>()};
             if (Text.contains("engine://local/") || Text.contains("game://local/")) {
-                LocalReferences.push_back(Source.Alias + "://" + PathToUtf8(Relative));
+                LocalReferences.push_back(LogicalPath);
             }
         }
     }
@@ -192,7 +229,7 @@ core::Result<GamePackageSummary> PackageGame(
     const fs::path Data = Out / platform::PackageDataFolderName;
     GamePackageSummary Summary{};
     Summary.PackedFileCount = PackedFileCount;
-    Summary.PakPath = PathToUtf8(Data / (std::string(GameName) + ".pak"));
+    Summary.PakPath = PathToUtf8(Data / (Request.GameName + ".pak"));
     fs::create_directories(Data, Ec);
     if (core::Result<void> Written = platform::WritePakFile(Summary.PakPath, Sources); !Written) {
         return core::Fail(Written.error());
@@ -202,11 +239,12 @@ core::Result<GamePackageSummary> PackageGame(
     std::vector<std::pair<fs::path, fs::path>> Copies{{Bin / *Executable, *Executable}};
     // Third-party notices the build staged (CMakeLists.txt: shipping builds copy each library's copyright file).
     if (const fs::path Notices = Bin / "licenses"; fs::is_directory(Notices, Ec)) {
-        const core::Result<std::vector<fs::path>> StagedNotices = ListPackedFiles(Notices, {});
+        const core::Result<platform::PakFileList> StagedNotices =
+            platform::ListPakFiles({.Alias = "licenses", .Directory = PathToUtf8(Notices)});
         if (!StagedNotices) {
             return core::Fail(StagedNotices.error());
         }
-        for (const fs::path& Notice : *StagedNotices) {
+        for (const auto& [LogicalPath, Notice] : *StagedNotices) {
             Copies.emplace_back(Notice, Licenses / Notice.lexically_relative(Notices));
         }
     }
