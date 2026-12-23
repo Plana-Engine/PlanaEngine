@@ -365,17 +365,17 @@ void ParticlePanel::AddModuleRows(
 ) const {
     const bool Options = List == "render_options";
     for (const auto& [Name, Module] : Values.Members()) {
-        const std::string Section = std::format("{}/{}", List, Name);
-        if (!Sections.contains(Section)) {
+        const std::string Key = std::format("{}/{}", List, Name);
+        if (!Sections.contains(Key)) {
             continue;
         }
         const ParticleValuePlace Place{.Emitter = Emitter, .Section = {Options ? "render" : std::string(List), Name}};
-        const bool Open = Rows.AddGroup(std::format("{}/{}", Emitter, Section), Name, Shown);
+        const bool Open = Rows.AddGroup(std::format("{}/{}", Emitter, Key), Name, Shown);
         Rows.Items.back().Checked = true;
         Rows.Sources.back().OwnerKind = FieldOwnerKind::Particle;
         Rows.Sources.back().Particle = Place;
         if (Open) {
-            AddSectionRows(Section, Place, Module, Rows, Shell);
+            AddSectionRows(Key, Place, Module, Rows, Shell);
         }
     }
 }
@@ -434,12 +434,12 @@ std::optional<Json> ParticlePanel::ReadEdit(const FieldRowSource& Row, const ui:
     const core::FieldDescriptor& Field = *Row.Field;
     const ParticleValuePlace& Place = *Row.Particle;
     const Json& Written = Row.Current;
-    const auto Patch = [&](Json Value) -> std::optional<Json> {
-        if (Value == Written) {
+    const auto Patch = [&](Json Changed) -> std::optional<Json> {
+        if (Changed == Written) {
             return std::nullopt;
         }
-        const bool NoTexture = Value.IsString() && Value.AsString()->empty();
-        return MakePatch(Place, Field.JsonKey, NoTexture ? Json() : std::move(Value));
+        const bool NoTexture = Changed.IsString() && Changed.AsString()->empty();
+        return MakePatch(Place, Field.JsonKey, NoTexture ? Json() : std::move(Changed));
     };
     const bool Sliding = Action.Action == "editor.field_slider"_id;
     if (Sliding && !Drag.has_value()) {
@@ -453,8 +453,8 @@ std::optional<Json> ParticlePanel::ReadEdit(const FieldRowSource& Row, const ui:
             if (Sliding && DragScales(Field)) {
                 return Patch(Scale(Drag->Start));
             }
-            std::optional<Json> Value = ReadFieldEdit(Row, Action);
-            return Value.has_value() ? Patch(*std::move(Value)) : std::nullopt;
+            std::optional<Json> Changed = ReadFieldEdit(Row, Action);
+            return Changed.has_value() ? Patch(*std::move(Changed)) : std::nullopt;
         }
         case ParticleValueShape::Range: {
             Json Ends = ReadEnds(Sliding ? Drag->Start : Written);
