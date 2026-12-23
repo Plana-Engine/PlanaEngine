@@ -550,7 +550,6 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
     float3 L = normalize(Globals.SunDirectionAndIntensity.xyz);
     float SunIntensity = Globals.SunDirectionAndIntensity.w;
     float3 SunRadiance = Globals.SunColorAndIblIntensity.rgb * SunIntensity;
-    float IblIntensity = Globals.SunColorAndIblIntensity.w;
 
     float3 FinalHdr = float3(0.0, 0.0, 0.0);
     float3 ToonDebugColor = float3(0.0, 0.0, 0.0);
@@ -647,7 +646,7 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
         float3 FresnelAverage = F0 + (1.0 - F0) / 21.0;
         float3 MultiScatter = SpecularWeight * FresnelAverage * Ems / (1.0 - Ems * FresnelAverage);
         float3 DiffuseIrradiance =
-            BlendGiIrradiance(Globals, Input.CameraRelativePosition, N, V, Irradiance * IblIntensity);
+            BlendGiIrradiance(Globals, Input.CameraRelativePosition, N, V, Irradiance);
         float3 AmbientDiffuse =
             (max(1.0 - SpecularWeight - MultiScatter, 0.0) * Surface.DiffuseAlbedo + MultiScatter) *
             DiffuseIrradiance;
@@ -658,7 +657,7 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
         float BaseScreenReflection = HasClearcoat ? 0.0 : ScreenReflection.a;
         float3 Ambient = (AmbientDiffuse * ScreenAo + AmbientSpecular *
                                                           ComputeSpecularOcclusion(NdotV, ScreenAo, Roughness) *
-                                                          ((1.0 - BaseScreenReflection) * IblIntensity)) *
+                                                          (1.0 - BaseScreenReflection)) *
                              Ao +
                          ScreenReflection.rgb * SpecularWeight * (BaseScreenReflection * Ao);
         if (HasClearcoat) {
@@ -668,7 +667,7 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
                 SampleBlendedSpecular(Globals, Probes, Input.CameraRelativePosition, CoatR,
                                       Surface.ClearcoatRoughness * PrefilteredCubeMaxLod, Irradiance) *
                 ComputeSpecularOcclusion(Surface.ClearcoatNdotV, ScreenAo, Surface.ClearcoatRoughness);
-            float3 Coat = (CoatProbe * ((1.0 - ScreenReflection.a) * IblIntensity) +
+            float3 Coat = (CoatProbe * (1.0 - ScreenReflection.a) +
                            ScreenReflection.rgb * ScreenReflection.a) *
                           (CoatFresnel * Ao);
             Ambient = Ambient * (1.0 - CoatFresnel) + Coat;

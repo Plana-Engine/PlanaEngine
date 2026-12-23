@@ -1,5 +1,7 @@
 #include <array>
 #include <catch2/catch_test_macros.hpp>
+#include <cmath>
+#include <utility>
 #include <vector>
 
 #include "TestConsoleSilence.h"
@@ -172,6 +174,47 @@ TEST_CASE("A reflection probe inside a closed room replaces the sky light", "[re
     const rhi::ValidationStats Validation = TargetRenderer.GetDevice().GetValidationStats();
     CHECK(Validation.ErrorCount == 0u);
     CHECK(Validation.WarningCount == 0u);
+
+    TargetRenderer.Shutdown();
+}
+
+TEST_CASE("A reflection probe lights a room with a lamp the same under a black sky", "[render][probes]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    render::Renderer TargetRenderer;
+    render::RendererConfig Config{};
+    Config.Width = 320;
+    Config.Height = 240;
+    Config.EnableValidation = true;
+    Config.EnableSwapchain = false;
+    Config.EnableReadback = true;
+    if (!TargetRenderer.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping reflection probe test");
+    }
+
+    const auto RenderRoom = [&TargetRenderer](bool WithProbe, f32 SkyIntensity) {
+        render::RenderScene Scene = MakeClosedRoom(WithProbe);
+        Scene.Environment.IblIntensity = SkyIntensity;
+        render::RenderLocalLight Lamp{};
+        Lamp.Type = render::RenderLocalLightType::Point;
+        Lamp.WorldPosition = core::WorldPosition64{0.0, 2.5, 0.0};
+        Lamp.Intensity = 2.0f;
+        Lamp.RangeM = 10.0f;
+        Scene.LocalLights.push_back(Lamp);
+        TargetRenderer.SetRenderScene(std::move(Scene));
+        for (u32 Frame = 0; Frame < 10u; ++Frame) {
+            REQUIRE(TargetRenderer.RenderFrame(true));
+        }
+        render::ImageRgba8 Image{};
+        REQUIRE(TargetRenderer.ReadLastFrameImage(Image));
+        return MeanLuminance(Image);
+    };
+    const f64 LampOnly = RenderRoom(false, 0.0f);
+    const f64 BlackSky = RenderRoom(true, 0.0f);
+    const f64 FaintSky = RenderRoom(true, 0.01f);
+    INFO("lamp only " << LampOnly << ", probe under a black sky " << BlackSky << ", under a faint sky " << FaintSky);
+    CHECK(BlackSky > LampOnly * 1.05);
+    CHECK(std::abs(BlackSky - FaintSky) < FaintSky * 0.02);
 
     TargetRenderer.Shutdown();
 }
