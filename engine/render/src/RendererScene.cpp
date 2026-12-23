@@ -29,6 +29,7 @@ bool Renderer::ImplState::PreparePbrFrame(FrameState& F) {
     if (!EnsureShadowMapArray(ActiveScene.Environment.ShadowMapResolution)) {
         return false;
     }
+    F.SurfacePipelines = &SelectSurfacePipelines();
     BakeIblEnvironmentIfNeeded(F.SafeSun);
     UpdateToonRampAtlas(F.ToonConfig);
     EnsureToonMatCap();

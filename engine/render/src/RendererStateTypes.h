@@ -483,6 +483,7 @@ struct FrameState {
     bool RunScreenOcclusion{false};
     bool RunScreenReflections{false};
     core::Vec2 ScreenJitterNdc{0.0f, 0.0f};
+    const RendererPipelines* SurfacePipelines = nullptr;
     RenderToonSettings ToonConfig{};
     u32 RingSlot{0};
     u32 ViewW{0};

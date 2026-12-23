@@ -118,6 +118,7 @@ namespace {
 // The Vulkan create info points at these arrays, so they live until the pipeline is made.
 struct GraphicsPipelineArrays {
     std::vector<VkPipelineShaderStageCreateInfo> Stages;
+    std::vector<VkSpecializationMapEntry> FragmentConstantEntries;
     VkVertexInputBindingDescription VertexBinding{};
     std::vector<VkVertexInputAttributeDescription> VertexAttributes;
     std::vector<VkFormat> ColorFormats;
@@ -133,6 +134,15 @@ struct GraphicsPipelineArrays {
     Arrays.Stages.push_back(MakeShaderStage(VertexShader));
     if (FragmentShader != nullptr) {
         Arrays.Stages.push_back(MakeShaderStage(*FragmentShader));
+        for (u32 Id = 0; Id < Description.FragmentConstants.size(); ++Id) {
+            Arrays.FragmentConstantEntries.push_back(
+                VkSpecializationMapEntry{
+                    .constantID = Id,
+                    .offset = Id * static_cast<u32>(sizeof(u32)),
+                    .size = sizeof(u32),
+                }
+            );
+        }
     }
     Arrays.VertexBinding = {
         .binding = 0,
@@ -159,9 +169,18 @@ struct GraphicsPipelineArrays {
 [[nodiscard]] VkPipeline CreateNativeGraphicsPipeline(
     const DeviceImplState& State,
     const GraphicsPipelineDescription& Description,
-    const GraphicsPipelineArrays& Arrays,
+    GraphicsPipelineArrays Arrays,
     VkPipelineLayout Layout
 ) {
+    const VkSpecializationInfo FragmentConstants{
+        .mapEntryCount = static_cast<u32>(Arrays.FragmentConstantEntries.size()),
+        .pMapEntries = Arrays.FragmentConstantEntries.data(),
+        .dataSize = Description.FragmentConstants.size() * sizeof(u32),
+        .pData = Description.FragmentConstants.data(),
+    };
+    if (!Arrays.FragmentConstantEntries.empty()) {
+        Arrays.Stages.back().pSpecializationInfo = &FragmentConstants;
+    }
     const bool ReadsVertexBuffer = !Arrays.VertexAttributes.empty() && Description.VertexStrideBytes > 0;
     const VkPipelineVertexInputStateCreateInfo VertexInput{
         .sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO,
@@ -262,8 +281,8 @@ GraphicsPipelineHandle Device::CreateGraphicsPipeline(const GraphicsPipelineDesc
         PLANA_LOG_ERROR("vkCreatePipelineLayout failed for '{}'", Description.DebugName);
         return {};
     }
-    const GraphicsPipelineArrays Arrays = MakePipelineArrays(Description, *VertexShader, FragmentShader);
-    Pipeline.Pipeline = CreateNativeGraphicsPipeline(*Impl, Description, Arrays, Pipeline.Layout);
+    GraphicsPipelineArrays Arrays = MakePipelineArrays(Description, *VertexShader, FragmentShader);
+    Pipeline.Pipeline = CreateNativeGraphicsPipeline(*Impl, Description, std::move(Arrays), Pipeline.Layout);
     if (Pipeline.Pipeline == VK_NULL_HANDLE) {
         PLANA_LOG_ERROR("vkCreateGraphicsPipelines failed for '{}'", Description.DebugName);
         DestroyObject(*Impl, Pipeline);

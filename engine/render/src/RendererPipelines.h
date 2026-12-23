@@ -181,6 +181,11 @@ struct ShaderRecipe {
     DeviceNeed Needs = DeviceNeed::Nothing;
 };
 
+// The fragment constants of PbrLit.slang: `HasDebugViews`.
+[[nodiscard]] inline std::vector<u32> PbrFragmentConstants(bool HasDebugViews) {
+    return {HasDebugViews ? 1u : 0u};
+}
+
 struct PipelineRecipe {
     std::string_view Name;
     std::function<rhi::GraphicsPipelineDescription(const RendererShaders&)> MakeGraphicsDescription{};
@@ -188,6 +193,7 @@ struct PipelineRecipe {
     std::function<rhi::ComputePipelineDescription(const RendererShaders&)> MakeComputeDescription{};
     rhi::ComputePipelineHandle RendererPipelines::* ComputeSlot = nullptr;
     DeviceNeed Needs = DeviceNeed::Nothing;
+    bool ShowsDebugViews = false;
 };
 
 class ShaderLoader;
@@ -210,6 +216,13 @@ public:
     ) const;
 
     [[nodiscard]] core::Result<void> CreatePipelines(
+        rhi::Device& Device,
+        const RendererShaders& Shaders,
+        RendererPipelines& OutPipelines
+    ) const;
+
+    // The pipelines of the recipes that show debug views, with the debug view code in them.
+    [[nodiscard]] core::Result<void> CreateDebugViewPipelines(
         rhi::Device& Device,
         const RendererShaders& Shaders,
         RendererPipelines& OutPipelines
