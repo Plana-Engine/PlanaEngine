@@ -863,6 +863,106 @@
       "find_loop": false,
       "in_place": true,
       "name": "GetUpFaceDownCMU140_01"
+    },
+    {
+      "name": "StrafeRightFast",
+      "cut_from_clip": "MM_O3DE_FreeRoaming2",
+      "travel": [
+        -1.0,
+        0.0
+      ],
+      "window_sec": [
+        68.0,
+        68.85
+      ],
+      "min_loop_sec": 0.55,
+      "max_turn_deg": 25.0,
+      "ground_feet": true,
+      "license": "Apache-2.0 OR MIT",
+      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take FreeRoaming2",
+      "face_yaw_deg": -14.0
+    },
+    {
+      "name": "StrafeLeftFast",
+      "cut_from_clip": "MM_O3DE_FreeRoaming2Mirror",
+      "travel": [
+        1.0,
+        0.0
+      ],
+      "window_sec": [
+        68.0,
+        68.85
+      ],
+      "min_loop_sec": 0.55,
+      "max_turn_deg": 25.0,
+      "ground_feet": true,
+      "license": "Apache-2.0 OR MIT",
+      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take FreeRoaming2, mirrored left-right",
+      "face_yaw_deg": 14.0
+    },
+    {
+      "name": "WalkBackFast",
+      "cut_from_clip": "MM_O3DE_FreeRoaming2",
+      "travel": [
+        0.0,
+        -1.0
+      ],
+      "window_sec": [
+        43.05,
+        43.9
+      ],
+      "min_loop_sec": 0.63,
+      "max_turn_deg": 25.0,
+      "ground_feet": true,
+      "license": "Apache-2.0 OR MIT",
+      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take FreeRoaming2",
+      "face_yaw_deg": 6.0
+    },
+    {
+      "name": "JogBack",
+      "cut_from_clip": "MM_O3DE_FreeRoaming2",
+      "travel": [
+        0.0,
+        -1.0
+      ],
+      "window_sec": [
+        5.8,
+        6.65
+      ],
+      "min_loop_sec": 0.55,
+      "max_turn_deg": 25.0,
+      "ground_feet": true,
+      "license": "Apache-2.0 OR MIT",
+      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take FreeRoaming2",
+      "face_yaw_deg": 0.0
+    },
+    {
+      "name": "TurnOnSpot90",
+      "cut_from_clip": "MM_O3DE_TurnOnSpot1",
+      "window_sec": [
+        65.5,
+        66.75
+      ],
+      "loop": false,
+      "find_loop": false,
+      "in_place": false,
+      "mirror": true,
+      "license": "Apache-2.0 OR MIT",
+      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take TurnOnSpot1"
+    },
+    {
+      "name": "TurnOnSpot180",
+      "cut_from_clip": "MM_O3DE_TurnOnSpot1",
+      "window_sec": [
+        41.5,
+        42.95
+      ],
+      "loop": false,
+      "find_loop": false,
+      "in_place": false,
+      "mirror": true,
+      "license": "Apache-2.0 OR MIT",
+      "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take TurnOnSpot1"
     }
   ]
 }

@@ -24,8 +24,15 @@ struct TurnAroundDescription {
     f32 ContactHeightM = 0.07f;
     f32 StrideReturnSec = 0.25f;
 
+    std::vector<std::string> StandingClips;
+    core::Degrees StandingMinAngleDeg{50.0f};
+    f32 StandingPlaybackScale = 1.6f;
+    f32 StandingFollowDegPerSec = 360.0f;
+    core::Degrees StandingMaxTwistDeg{60.0f};
+    f32 StandingReturnHalfLifeSec = 0.08f;
+
     [[nodiscard]] bool IsEnabled() const noexcept {
-        return !Clips.empty();
+        return !Clips.empty() || !StandingClips.empty();
     }
 };
 
@@ -34,9 +41,17 @@ struct TurnAroundState {
     i32 ClipIndex = -1;
     f32 StartTimeSec = 0.0f;
     f32 ElapsedSec = 0.0f;
+    f32 DurationSec = 0.0f;
+    bool Standing = false;
     f32 StartYawRad = 0.0f;
     f32 TurnYawRad = 0.0f;
     bool OwnsTransition = false;
+};
+
+// Where the hips of a character that stands and looks around point, until it steps after its facing.
+struct StanceState {
+    bool Held = false;
+    f32 YawRad = 0.0f;
 };
 
 struct FootPoseFeature {

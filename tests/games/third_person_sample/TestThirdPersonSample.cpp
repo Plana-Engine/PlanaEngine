@@ -556,3 +556,63 @@ TEST_CASE(
         CHECK(SlideM * 60.0 / PlantedTicks < 0.1);  // m/s
     }
 }
+
+TEST_CASE(
+    "Third Person Sample: a standing character steps around to its facing, and only twists for a small look",
+    "[third_person_sample][game_project][anim]"
+) {
+    using namespace plana;
+    test::ThirdPersonSampleSession Session(false);
+    REQUIRE(Session.Player.IsValid());
+    Session.PlacePlayer(core::WorldPosition64{20.0, 0.05, 10.0}, 0.0f);
+    Session.Step(90);
+    world::World& World = Session.Engine.GetWorld();
+    const auto Face = [&](f32 YawDeg) {
+        World.Get<physics::CharacterMoveInputComponent>(Session.Player).FacingYawRad =
+            core::Radians{glm::radians(YawDeg)};
+    };
+    const auto SideYawDeg = [&](asset::HumanoidBoneId Left, asset::HumanoidBoneId Right) {
+        const core::WorldPosition64 L = *Session.BoneWorldPosition(Left);
+        const core::WorldPosition64 R = *Session.BoneWorldPosition(Right);
+        return static_cast<f32>(glm::degrees(std::atan2(-(R.Z - L.Z), R.X - L.X)));
+    };
+    const auto HipsYawDeg = [&] {
+        return SideYawDeg(asset::HumanoidBoneId::LeftUpperLeg, asset::HumanoidBoneId::RightUpperLeg);
+    };
+    const auto ShouldersYawDeg = [&] {
+        return SideYawDeg(asset::HumanoidBoneId::LeftUpperArm, asset::HumanoidBoneId::RightUpperArm);
+    };
+    Face(0.0f);
+    Session.Step(30);
+    const f32 HipsBeforeDeg = HipsYawDeg();
+    const f32 ShouldersBeforeDeg = ShouldersYawDeg();
+    const core::WorldPosition64 ToesBefore = *Session.BoneWorldPosition(asset::HumanoidBoneId::LeftToes);
+
+    Face(30.0f);
+    for (plana::i32 Tick = 0; Tick < 60; ++Tick) {
+        Session.Step(1);
+        CHECK_FALSE(World.Get<anim::AnimatorRuntimeComponent>(Session.Player).TurnAround.Active);
+    }
+    const core::WorldPosition64 ToesAfter = *Session.BoneWorldPosition(asset::HumanoidBoneId::LeftToes);
+    CHECK(std::hypot(ToesAfter.X - ToesBefore.X, ToesAfter.Z - ToesBefore.Z) < 0.02);
+    CHECK(std::abs(HipsYawDeg() - HipsBeforeDeg) < 5.0f);
+    CHECK(std::abs(ShouldersYawDeg() - ShouldersBeforeDeg - 30.0f) < 8.0f);
+
+    for (const f32 YawDeg : {90.0f, -90.0f}) {
+        CAPTURE(YawDeg);
+        Face(YawDeg);
+        std::array<f64, 2> HighestM{};
+        bool Turned = false;
+        for (plana::i32 Tick = 0; Tick < 120; ++Tick) {
+            Session.Step(1);
+            Turned = Turned || World.Get<anim::AnimatorRuntimeComponent>(Session.Player).TurnAround.Active;
+            HighestM[0] = std::max(HighestM[0], Session.BoneWorldPosition(asset::HumanoidBoneId::LeftFoot)->Y);
+            HighestM[1] = std::max(HighestM[1], Session.BoneWorldPosition(asset::HumanoidBoneId::RightFoot)->Y);
+        }
+        CHECK(Turned);
+        CHECK(std::min(HighestM[0], HighestM[1]) > 0.1);
+        CHECK_FALSE(World.Get<anim::AnimatorRuntimeComponent>(Session.Player).TurnAround.Active);
+        CHECK(std::abs(HipsYawDeg() - HipsBeforeDeg - YawDeg) < 8.0f);
+        CHECK(std::abs(ShouldersYawDeg() - ShouldersBeforeDeg - YawDeg) < 8.0f);
+    }
+}

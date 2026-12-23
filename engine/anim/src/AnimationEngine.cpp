@@ -377,7 +377,7 @@ struct AnimationEngine::ImplState {
     ) {
         bool AllLoaded = true;
         const TurnAroundDescription& Settings = Item.Graph->TurnAround;
-        for (const std::vector<std::string>* Paths : {&Settings.Clips, &Settings.RunClips}) {
+        for (const std::vector<std::string>* Paths : {&Settings.Clips, &Settings.RunClips, &Settings.StandingClips}) {
             for (const std::string& ClipPath : *Paths) {
                 ClipLeaseSlot& Slot = State.GraphClipLeases[ClipPath];
                 Item.TurnAroundClips.push_back(

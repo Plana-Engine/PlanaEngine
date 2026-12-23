@@ -65,6 +65,7 @@ struct AnimatorRuntimeComponent {
     std::vector<f32> BlendWeights;
     std::vector<f32> BlendWeightsLeading;
     TurnAroundState TurnAround;
+    StanceState Stance;
     bool RagdollDriven = false;
 
     RootMotionDelta PendingRootMotion{};

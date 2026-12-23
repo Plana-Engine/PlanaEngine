@@ -24,6 +24,8 @@ How the source is read:
   character controller's jump arc already makes.
 - Mirror: a spec entry with "mirror": true also writes <name>Mirror, the clip mirrored left-right (motion matching
   takes, so turns and strides exist both ways).
+- Cut from a clip: an entry with "cut_from_clip" instead of "file" takes a clip already in clips/ as its source, so a
+  loop or a turn can be cut out of a long take without the raw downloads.
 
 Usage (raw downloads stay in the gitignored downloads/ folder at the repository root):
   python scripts/content/retarget_humanoid_clips.py --spec scripts/content/humanoid_clip_sources.json
@@ -901,6 +903,14 @@ def local_deltas(deltas: dict[str, Quat]) -> dict[str, Quat]:
     return result
 
 
+def world_deltas(local: dict[str, Quat]) -> dict[str, Quat]:
+    world: dict[str, Quat] = {}
+    for bone in HUMANOID_ORDER:
+        parent = HUMANOID_PARENT[bone]
+        world[bone] = q_normalize(q_multiply(world[parent], local[bone])) if parent else local[bone]
+    return world
+
+
 SMOOTHED_LIMB_BONES = (
     "neck",
     "head",
@@ -936,10 +946,7 @@ def smooth_arms_and_head(motion: HumanoidMotion, cutoff_hz: float) -> None:
                 total = [t + weight * c for t, c in zip(total, sample, strict=True)]
             locals_[index][bone] = q_normalize(total)
     for frame, local in zip(motion.deltas, locals_, strict=True):
-        world: dict[str, Quat] = {}
-        for bone in HUMANOID_ORDER:
-            parent = HUMANOID_PARENT[bone]
-            world[bone] = q_normalize(q_multiply(world[parent], local[bone])) if parent else local[bone]
+        world = world_deltas(local)
         for bone in SMOOTHED_LIMB_BONES:
             if bone in frame:
                 frame[bone] = world[bone]
@@ -1372,6 +1379,22 @@ def load_take(entry: dict, base_directory: pathlib.Path, fps: float) -> Take:
     return read_glb_take(path, entry["animation"], fps)
 
 
+def read_clip(path: pathlib.Path, mannequin: Mannequin) -> HumanoidMotion:
+    """A clip this script wrote earlier, read back as motion so that a shorter clip can be cut out of it."""
+    clip = json.loads(gzip.decompress(path.read_bytes()))
+    to_metres = mannequin.pelvis_height_m / STANDING_HIPS_NORMALIZED
+    motion = HumanoidMotion()
+    motion.fps = clip["fps"]
+    for frame in clip["frames"]:
+        hips = v_scale(frame["hips"], to_metres)
+        local = frame["rotations"]
+        hip, thigh, shin, _, _ = leg_segments(hips, local, mannequin, "left")
+        motion.deltas.append(world_deltas(local))
+        motion.hips.append(hips)
+        motion.left_foot.append(v_add(hip, v_add(thigh, shin)))
+    return motion
+
+
 def main() -> None:
     repo_root = pathlib.Path(__file__).resolve().parents[2]
     sys.dont_write_bytecode = True
@@ -1394,13 +1417,16 @@ def main() -> None:
     for entry in clip_source["clips"]:
         if args.only and entry["name"] not in args.only:
             continue
-        take = load_take(entry, args.downloads, entry.get("fps", 30.0))
-        if args.list:
-            rest_positions, _ = take.world(take.rest_translation, take.rest_rotation)
-            mapping = map_humanoid(take, rest_positions)
-            print(entry["name"], {k: take.names[v] for k, v in mapping.items()})
-            continue
-        motion = retarget(take, mannequin, match_lean=entry.get("match_torso_lean", False))
+        if "cut_from_clip" in entry:
+            motion = read_clip(args.out / f"{entry['cut_from_clip']}.json.gz", mannequin)
+        else:
+            take = load_take(entry, args.downloads, entry.get("fps", 30.0))
+            if args.list:
+                rest_positions, _ = take.world(take.rest_translation, take.rest_rotation)
+                mapping = map_humanoid(take, rest_positions)
+                print(entry["name"], {k: take.names[v] for k, v in mapping.items()})
+                continue
+            motion = retarget(take, mannequin, match_lean=entry.get("match_torso_lean", False))
         if "smooth_arms_hz" in entry:
             smooth_arms_and_head(motion, entry["smooth_arms_hz"])
         clip = build_clip(motion, entry, mannequin)

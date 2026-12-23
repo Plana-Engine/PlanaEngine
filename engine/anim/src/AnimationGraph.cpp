@@ -111,6 +111,12 @@ void ReadTurnAround(core::JsonObjectReader& Reader, TurnAroundDescription& Out) 
     ReadPositive(Reader, "contact_speed_mps", Out.ContactSpeedMps);
     ReadPositive(Reader, "contact_height_m", Out.ContactHeightM);
     ReadPositive(Reader, "stride_return_sec", Out.StrideReturnSec);
+    Reader.Read("standing_clips", Out.StandingClips);
+    ReadPositive(Reader, "standing_min_angle_deg", Out.StandingMinAngleDeg.Value);
+    ReadPositive(Reader, "standing_playback_scale", Out.StandingPlaybackScale);
+    ReadNonNegative(Reader, "standing_follow_deg_per_sec", Out.StandingFollowDegPerSec);
+    ReadNonNegative(Reader, "standing_max_twist_deg", Out.StandingMaxTwistDeg.Value);
+    ReadPositive(Reader, "standing_return_half_life_sec", Out.StandingReturnHalfLifeSec);
 }
 
 void ReadBlendSample(core::JsonObjectReader& Reader, BlendSpaceSample2D& Out) {

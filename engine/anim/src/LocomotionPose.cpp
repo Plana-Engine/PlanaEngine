@@ -567,7 +567,7 @@ void SmoothBlendWeights(f32 HalfLifeSec, f32 DeltaSec, AnimatorRuntimeComponent&
     InOutWeights = Run.BlendWeights;
 }
 
-f32 SampleTurnAroundClip(
+MotionRoot SampleTurnAroundClip(
     const EvaluationWorkItem& Item,
     usize ClipIndex,
     f32 TimeSec,
@@ -581,13 +581,49 @@ f32 SampleTurnAroundClip(
     ComputeModelMatrices(Skeleton, OutPose, Scratch.SourceModelMatrices);
     MotionRoot Root =
         ComputeMotionRoot(Scratch.SourceModelMatrices[static_cast<usize>(Hips)], BindModelRotation(Skeleton, Hips));
-    const f32 ClipYawRad = Root.YawRad;
+    const MotionRoot ClipRoot = Root;
     Root.YawRad -= FacingYawRad;
     RemoveMotionRoot(Skeleton, Hips, Root, Scratch.SourceModelMatrices, OutPose);
-    return ClipYawRad;
+    return ClipRoot;
 }
 
-void StartTurnAround(EvaluationWorkItem& Item, f32 TurnRad, f32 PlaybackDeltaSec) {
+struct TurnClipRange {
+    usize First = 0;
+    usize End = 0;
+};
+
+[[nodiscard]] TurnClipRange FindMovingTurnClips(const EvaluationWorkItem& Item) {
+    const TurnAroundDescription& Settings = Item.Graph->TurnAround;
+    const usize RunEnd = Settings.Clips.size() + Settings.RunClips.size();
+    const bool Running = !Settings.RunClips.empty() && Item.Input->LocomotionSpeedMps >= Settings.RunSpeedMps;
+    return Running ? TurnClipRange{Settings.Clips.size(), RunEnd} : TurnClipRange{0, Settings.Clips.size()};
+}
+
+// The standing clip whose own turn is the nearest to the asked one.
+[[nodiscard]] TurnClipRange FindStandingTurnClip(const EvaluationWorkItem& Item, f32 TurnRad) {
+    AnimationWorkerScratch& Scratch = WorkerScratch();
+    const TurnAroundDescription& Settings = Item.Graph->TurnAround;
+    const f32 Sign = TurnRad >= 0.0f ? 1.0f : -1.0f;
+    f32 BestErrorRad = std::numeric_limits<f32>::infinity();
+    TurnClipRange Best{};
+    for (usize Index = Settings.Clips.size() + Settings.RunClips.size(); Index < Item.TurnAroundClips.size(); ++Index) {
+        const f32 ClipSec = Item.TurnAroundClips[Index].Clip->DurationSec;
+        const f32 StartYaw = SampleTurnAroundClip(Item, Index, 0.0f, 0.0f, Scratch.PoseA, Scratch).YawRad;
+        const f32 MiddleYaw = SampleTurnAroundClip(Item, Index, ClipSec * 0.5f, 0.0f, Scratch.PoseA, Scratch).YawRad;
+        const f32 EndYaw = SampleTurnAroundClip(Item, Index, ClipSec, 0.0f, Scratch.PoseA, Scratch).YawRad;
+        if (core::WrapSignedRad(MiddleYaw - StartYaw) * Sign <= 0.0f) {
+            continue;
+        }
+        const f32 ErrorRad = std::abs(ContinuousTurnRad(EndYaw, StartYaw, Sign) - TurnRad);
+        if (ErrorRad < BestErrorRad) {
+            BestErrorRad = ErrorRad;
+            Best = TurnClipRange{Index, Index + 1};
+        }
+    }
+    return Best;
+}
+
+void StartTurnAround(EvaluationWorkItem& Item, const TurnClipRange& Clips, f32 TurnRad, f32 PlaybackDeltaSec) {
     constexpr f32 EntryStepSec = 1.0f / 30.0f;
     AnimationWorkerScratch& Scratch = WorkerScratch();
     AnimatorRuntimeComponent& Run = *Item.Carried;
@@ -596,13 +632,11 @@ void StartTurnAround(EvaluationWorkItem& Item, f32 TurnRad, f32 PlaybackDeltaSec
     f32 BestDistanceM = std::numeric_limits<f32>::infinity();
     TurnAroundState Best{};
     const TurnAroundDescription& Settings = Item.Graph->TurnAround;
-    const bool Running = !Settings.RunClips.empty() && Item.Input->LocomotionSpeedMps >= Settings.RunSpeedMps;
-    const usize FirstClip = Running ? Settings.Clips.size() : 0u;
-    const usize EndClip = Running ? Item.TurnAroundClips.size() : Settings.Clips.size();
-    for (usize ClipIndex = FirstClip; ClipIndex < EndClip; ++ClipIndex) {
+    for (usize ClipIndex = Clips.First; ClipIndex < Clips.End; ++ClipIndex) {
         const f32 ClipSec = Item.TurnAroundClips[ClipIndex].Clip->DurationSec;
-        const f32 StartYaw = SampleTurnAroundClip(Item, ClipIndex, 0.0f, 0.0f, Scratch.PoseA, Scratch);
-        const f32 MiddleYaw = SampleTurnAroundClip(Item, ClipIndex, ClipSec * 0.5f, 0.0f, Scratch.PoseA, Scratch);
+        const f32 StartYaw = SampleTurnAroundClip(Item, ClipIndex, 0.0f, 0.0f, Scratch.PoseA, Scratch).YawRad;
+        const f32 MiddleYaw =
+            SampleTurnAroundClip(Item, ClipIndex, ClipSec * 0.5f, 0.0f, Scratch.PoseA, Scratch).YawRad;
         if (core::WrapSignedRad(MiddleYaw - StartYaw) * Sign <= 0.0f) {
             continue;
         }
@@ -627,8 +661,88 @@ void StartTurnAround(EvaluationWorkItem& Item, f32 TurnRad, f32 PlaybackDeltaSec
         const core::Vec3 Forward = Item.EntityWorldRotation * core::Axis::Forward;
         Best.StartYawRad = core::YawOf(Forward);
         Best.TurnYawRad = TurnRad;
+        Best.DurationSec = Settings.DurationSec;
         Run.TurnAround = Best;
     }
+}
+
+// False once a reloaded graph has other clips at the turn's index.
+[[nodiscard]] bool PlaysOwnTurnClip(const EvaluationWorkItem& Item) {
+    const TurnAroundState& Turn = Item.Carried->TurnAround;
+    const usize FirstStanding = Item.Graph->TurnAround.Clips.size() + Item.Graph->TurnAround.RunClips.size();
+    if (Turn.Standing) {
+        return std::cmp_greater_equal(Turn.ClipIndex, FirstStanding) &&
+            std::cmp_less(Turn.ClipIndex, Item.TurnAroundClips.size());
+    }
+    return std::cmp_less(Turn.ClipIndex, FirstStanding);
+}
+
+[[nodiscard]] bool LooksAroundStanding(const EvaluationWorkItem& Item) {
+    constexpr f32 StandingSpeedMps = 0.1f;
+    return Item.Input->LocalFacingYawRad.has_value() && !Item.Input->Crouching &&
+        glm::length(Item.Input->LocalMoveInput) <= 0.05f && Item.Input->LocomotionSpeedMps < StandingSpeedMps;
+}
+
+// Turns the hips after the asked facing in steps; between them the feet stand and only the torso follows.
+// Returns whether the pose source changed.
+bool UpdateStandingTurn(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
+    AnimatorRuntimeComponent& Run = *Item.Carried;
+    const TurnAroundDescription& Settings = Item.Graph->TurnAround;
+    TurnAroundState& Turn = Run.TurnAround;
+    const f32 EntityYawRad = core::YawOf(Item.EntityWorldRotation * core::Axis::Forward);
+    if (!LooksAroundStanding(Item)) {
+        Run.Stance.YawRad = EntityYawRad +
+            core::WrapSignedRad(Run.Stance.YawRad - EntityYawRad) *
+                std::exp2(-PlaybackDeltaSec / Settings.StandingReturnHalfLifeSec);
+        const bool WasTurning = Turn.Active && Turn.Standing;
+        if (WasTurning) {
+            Turn = TurnAroundState{};
+        }
+        return WasTurning;
+    }
+    if (!Run.Stance.Held) {
+        Run.Stance = StanceState{.Held = true, .YawRad = EntityYawRad};
+    }
+    const f32 GoalYawRad = EntityYawRad + Item.Input->LocalFacingYawRad->Value;
+    if (Turn.Active) {
+        const f32 StepRad = glm::radians(Settings.StandingFollowDegPerSec) * PlaybackDeltaSec;
+        const f32 GoalErrorRad = core::WrapSignedRad(GoalYawRad - Turn.StartYawRad - Turn.TurnYawRad);
+        Turn.TurnYawRad += std::clamp(GoalErrorRad, -StepRad, StepRad);
+        if (Turn.ElapsedSec < Turn.DurationSec) {
+            return false;
+        }
+        Run.Stance.YawRad = Turn.StartYawRad + Turn.TurnYawRad;
+        Turn = TurnAroundState{};
+        return true;
+    }
+    const f32 TurnRad = core::WrapSignedRad(GoalYawRad - Run.Stance.YawRad);
+    if (std::abs(TurnRad) < core::ToRadians(Settings.StandingMinAngleDeg).Value) {
+        return false;
+    }
+    StartTurnAround(Item, FindStandingTurnClip(Item, TurnRad), TurnRad, PlaybackDeltaSec);
+    if (Turn.Active) {
+        const f32 ClipSec = Item.TurnAroundClips[static_cast<usize>(Turn.ClipIndex)].Clip->DurationSec;
+        Turn.Standing = true;
+        Turn.StartYawRad = Run.Stance.YawRad;
+        Turn.DurationSec = (ClipSec - Turn.StartTimeSec) / Settings.StandingPlaybackScale;
+    }
+    return Turn.Active;
+}
+
+void ApplyStanceYaw(EvaluationWorkItem& Item) {
+    constexpr f32 OnCapsuleRad = 1e-3f;
+    StanceState& Stance = Item.Carried->Stance;
+    if (!Stance.Held) {
+        return;
+    }
+    const f32 OffsetRad =
+        core::WrapSignedRad(Stance.YawRad - core::YawOf(Item.EntityWorldRotation * core::Axis::Forward));
+    if (std::abs(OffsetRad) < OnCapsuleRad && !LooksAroundStanding(Item)) {
+        Stance = StanceState{};
+        return;
+    }
+    Item.HasRootOffset = true;
+    Item.RootYawOffsetRad = OffsetRad;
 }
 
 }  // namespace
@@ -933,9 +1047,10 @@ void UpdateTurnAround(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
         Item.GraphPlayer != nullptr && !Run.PendingInertialization && Joints.Hips >= 0 && Joints.LeftFoot >= 0 &&
         Joints.RightFoot >= 0 && Item.MeshRun->LocalPoses.size() == Item.Skeleton->Joints.size() &&
         Run.PreviousLocalPoses.size() == Item.MeshRun->LocalPoses.size() && Item.MotionDatabasePtr == nullptr &&
-        std::cmp_less(Run.TurnAround.ClipIndex, Item.TurnAroundClips.size());
+        PlaysOwnTurnClip(Item);
     if (!Usable) {
         Run.TurnAround = TurnAroundState{};
+        Run.Stance = StanceState{};
         return;
     }
     if (PlaybackDeltaSec <= 0.0f) {
@@ -947,14 +1062,17 @@ void UpdateTurnAround(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
     const f32 IntentTurnRad = RemainingTurnRad(Intent);
     bool PoseJumps = false;
     Run.TurnAround.ElapsedSec += PlaybackDeltaSec;
-    if (Run.TurnAround.Active) {
+    if (!Item.Graph->TurnAround.StandingClips.empty()) {
+        PoseJumps = UpdateStandingTurn(Item, PlaybackDeltaSec);
+    }
+    if (Run.TurnAround.Active && !Run.TurnAround.Standing) {
         const core::Vec3 Forward = Item.EntityWorldRotation * core::Axis::Forward;
         const f32 GoalErrorRad = core::WrapSignedRad(
             core::YawOf(Forward) + IntentTurnRad - Run.TurnAround.StartYawRad - Run.TurnAround.TurnYawRad
         );
         const bool Changed =
             !TurnsTowardMove || std::abs(GoalErrorRad) > core::ToRadians(Settings.CancelAngleDeg).Value;
-        if (Changed || Run.TurnAround.ElapsedSec >= Settings.DurationSec) {
+        if (Changed || Run.TurnAround.ElapsedSec >= Run.TurnAround.DurationSec) {
             Run.TurnAround = TurnAroundState{};
             MatchPhaseToShownPose(Item, PlaybackDeltaSec);
             PoseJumps = true;
@@ -965,7 +1083,7 @@ void UpdateTurnAround(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
     if (!Run.TurnAround.Active && !Crouching && TurnsTowardMove && Opposed &&
         Item.Input->LocomotionSpeedMps >= Settings.MinSpeedMps &&
         std::abs(IntentTurnRad) >= glm::radians(Settings.MinAngleDeg.Value)) {
-        StartTurnAround(Item, IntentTurnRad, PlaybackDeltaSec);
+        StartTurnAround(Item, FindMovingTurnClips(Item), IntentTurnRad, PlaybackDeltaSec);
         PoseJumps = PoseJumps || Run.TurnAround.Active;
     }
     if (PoseJumps) {
@@ -1025,16 +1143,25 @@ void ApplyTurnAroundPose(EvaluationWorkItem& Item) {
     }
     const auto ClipIndex = static_cast<usize>(Turn.ClipIndex);
     const f32 EndSec = Item.TurnAroundClips[ClipIndex].Clip->DurationSec;
-    const f32 Fraction = std::clamp(Turn.ElapsedSec / Item.Graph->TurnAround.DurationSec, 0.0f, 1.0f);
+    const f32 Fraction = std::clamp(Turn.ElapsedSec / Turn.DurationSec, 0.0f, 1.0f);
     const f32 TimeSec = Turn.StartTimeSec + (EndSec - Turn.StartTimeSec) * Fraction;
     const f32 Sign = Turn.TurnYawRad >= 0.0f ? 1.0f : -1.0f;
-    const f32 StartYaw = SampleTurnAroundClip(Item, ClipIndex, Turn.StartTimeSec, 0.0f, Scratch.PoseA, Scratch);
-    const f32 EndYaw = SampleTurnAroundClip(Item, ClipIndex, EndSec, 0.0f, Scratch.PoseA, Scratch);
-    const f32 NowYaw = SampleTurnAroundClip(Item, ClipIndex, TimeSec, 0.0f, Scratch.PoseA, Scratch);
-    const f32 ClipTurnRad = ContinuousTurnRad(EndYaw, StartYaw, Sign);
-    const f32 Progress = ContinuousTurnRad(NowYaw, StartYaw, Sign) / (Sign * std::max(0.5f, Sign * ClipTurnRad));
+    const MotionRoot Start = SampleTurnAroundClip(Item, ClipIndex, Turn.StartTimeSec, 0.0f, Scratch.PoseA, Scratch);
+    const MotionRoot End = SampleTurnAroundClip(Item, ClipIndex, EndSec, 0.0f, Scratch.PoseA, Scratch);
+    const MotionRoot Now = SampleTurnAroundClip(Item, ClipIndex, TimeSec, 0.0f, Scratch.PoseA, Scratch);
+    const f32 ClipTurnRad = ContinuousTurnRad(End.YawRad, Start.YawRad, Sign);
+    const f32 Progress =
+        ContinuousTurnRad(Now.YawRad, Start.YawRad, Sign) / (Sign * std::max(0.5f, Sign * ClipTurnRad));
     const core::Vec3 Forward = Item.EntityWorldRotation * core::Axis::Forward;
-    const f32 FacingYaw = Turn.StartYawRad + Turn.TurnYawRad * Progress - core::YawOf(Forward);
+    f32 FacingYaw = Turn.StartYawRad + Turn.TurnYawRad * Progress - core::YawOf(Forward);
+    if (Turn.Standing) {
+        Item.Carried->Stance.YawRad = Turn.StartYawRad + Turn.TurnYawRad * Progress;
+        FacingYaw = 0.0f;
+        // The hips swing around the standing foot as in the clip, and end over the capsule.
+        const core::Vec3 Swing = Now.PositionM - glm::mix(Start.PositionM, End.PositionM, Fraction);
+        const f32 ClipToModelRad = Turn.StartYawRad - Start.YawRad - core::YawOf(Forward);
+        Item.RootOffsetModelM = glm::angleAxis(ClipToModelRad, core::Axis::Up) * core::Vec3{Swing.x, 0.0f, Swing.z};
+    }
     SampleTurnAroundClip(Item, ClipIndex, TimeSec, FacingYaw, Item.MeshRun->LocalPoses, Scratch);
     Item.Carried->PoseOutput.ClipContacts = FindClipContacts(Item, Item.TurnAroundClips[ClipIndex], TimeSec, Scratch);
     Item.Carried->PoseOutput.ClipSpeedMps = 0.0f;
@@ -1155,6 +1282,7 @@ void SampleBlendSpacePose(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
     }
     BlendSamplePoses(Item, Weights);
     ApplyTurnAroundPose(Item);
+    ApplyStanceYaw(Item);
 }
 
 [[nodiscard]] std::optional<RootMotionSpan> SampleActiveStatePose(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {

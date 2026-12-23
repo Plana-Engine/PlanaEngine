@@ -41,6 +41,26 @@
       "clip": "engine://models/mpfb2_human/anim_RunFwd",
       "playback_scale": 1.0,
       "velocity": [0.0, -2.7]
+    },
+    {
+      "clip": "engine://models/mpfb2_human/anim_StrafeLeftFast",
+      "playback_scale": 1.0,
+      "velocity": [-1.46, 0.0]
+    },
+    {
+      "clip": "engine://models/mpfb2_human/anim_StrafeRightFast",
+      "playback_scale": 1.0,
+      "velocity": [1.46, 0.0]
+    },
+    {
+      "clip": "engine://models/mpfb2_human/anim_WalkBackFast",
+      "playback_scale": 1.0,
+      "velocity": [0.0, 1.34]
+    },
+    {
+      "clip": "engine://models/mpfb2_human/anim_JogBack",
+      "playback_scale": 1.0,
+      "velocity": [0.0, 2.19]
     }
   ],
   "locomotion_notifies": [
@@ -90,7 +110,8 @@
     "min_angle_deg": 130.0,
     "min_speed_mps": 0.8,
     "run_clips": ["engine://models/mpfb2_human/anim_TurnAroundRunA", "engine://models/mpfb2_human/anim_TurnAroundRunAMirror", "engine://models/mpfb2_human/anim_TurnAroundRunB", "engine://models/mpfb2_human/anim_TurnAroundRunBMirror"],
-    "run_speed_mps": 2.6
+    "run_speed_mps": 2.6,
+    "standing_clips": ["engine://models/mpfb2_human/anim_TurnOnSpot90", "engine://models/mpfb2_human/anim_TurnOnSpot90Mirror", "engine://models/mpfb2_human/anim_TurnOnSpot180", "engine://models/mpfb2_human/anim_TurnOnSpot180Mirror"]
   },
   "upper_body_layers": {
     "HitRecoil": {

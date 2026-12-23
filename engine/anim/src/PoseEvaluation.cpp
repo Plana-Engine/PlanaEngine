@@ -9,9 +9,19 @@ namespace plana::anim {
 
 namespace {
 
+[[nodiscard]] f32 TorsoLeadRad(const EvaluationWorkItem& Item, f32 YawLagRad) {
+    f32 Ratio = 1.0f;
+    f32 MaxRad = Item.Graph != nullptr ? core::ToRadians(Item.Graph->TurnAround.StandingMaxTwistDeg).Value : 0.0f;
+    if (const MotionMatchingDescription* Settings = Item.MotionSettings; Settings != nullptr) {
+        Ratio = Settings->TorsoLeadRatio;
+        MaxRad = glm::radians(Settings->MaxTorsoLeadDeg);
+    }
+    return std::clamp(-YawLagRad * Ratio, -MaxRad, MaxRad);
+}
+
 void LeadTorsoTowardFacing(EvaluationWorkItem& Item, f32 YawLagRad) {
-    const MotionMatchingDescription* Settings = Item.MotionSettings;
-    if (Settings == nullptr || Settings->TorsoLeadRatio <= 0.0f) {
+    const f32 TotalRad = TorsoLeadRad(Item, YawLagRad);
+    if (TotalRad == 0.0f) {
         return;
     }
     const EntityAnimationCache& State = *Item.State;
@@ -25,8 +35,6 @@ void LeadTorsoTowardFacing(EvaluationWorkItem& Item, f32 YawLagRad) {
     if (Valid == 0) {
         return;
     }
-    const f32 MaxRad = glm::radians(Settings->MaxTorsoLeadDeg);
-    const f32 TotalRad = std::clamp(-YawLagRad * Settings->TorsoLeadRatio, -MaxRad, MaxRad);
     const core::Quat Twist = glm::angleAxis(TotalRad / static_cast<f32>(Valid), core::Axis::Up);
     AnimationWorkerScratch& Scratch = WorkerScratch();
     ComputeModelMatrices(Skeleton, Poses, Scratch.SourceModelMatrices);
