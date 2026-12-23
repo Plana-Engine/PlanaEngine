@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cmath>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -17,6 +18,14 @@ namespace plana::anim {
 
 [[nodiscard]] constexpr bool IsValidJointIndex(i32 Index, usize Count) noexcept {
     return Index >= 0 && std::cmp_less(Index, Count);
+}
+
+// 1 / Scale, with 1 for an axis that is flattened to nothing.
+[[nodiscard]] inline core::Vec3 SafeInverseScale(const core::Vec3& Scale) noexcept {
+    const auto Invert = [](f32 Axis) {
+        return std::abs(Axis) > 1e-5f ? 1.0f / Axis : 1.0f;
+    };
+    return core::Vec3{Invert(Scale.x), Invert(Scale.y), Invert(Scale.z)};
 }
 
 struct JointLocalTransform {

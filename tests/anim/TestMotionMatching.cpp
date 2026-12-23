@@ -409,7 +409,6 @@ TEST_CASE("Motion database root path filters out the gait sway and labels runnin
         {WalkerClip{.SpeedMps = 1.0f, .SwayM = 0.05f}, WalkerClip{.SpeedMps = 2.5f, .Hops = true}}
     );
     REQUIRE(Database.SourceRoots.size() == 2u);
-    REQUIRE(Database.FrameRunning.size() == Database.Frames.size());
 
     const std::vector<anim::MotionRoot>& Roots = Database.SourceRoots[0];
     REQUIRE(Roots.size() > 60u);
@@ -424,7 +423,7 @@ TEST_CASE("Motion database root path filters out the gait sway and labels runnin
     bool AnyWalkRunning = false;
     bool AnyHopRunning = false;
     for (usize Frame = 0; Frame < Database.Frames.size(); ++Frame) {
-        const bool Running = Database.FrameRunning[Frame] != 0;
+        const bool Running = Database.Frames[Frame].Running;
         if (Database.Frames[Frame].ClipIndex == 0) {
             AnyWalkRunning = AnyWalkRunning || Running;
         } else {
@@ -457,7 +456,7 @@ TEST_CASE("Motion database root path filters out the gait sway and labels runnin
     REQUIRE(Walk.FrameIndex >= 0);
     REQUIRE(Run.FrameIndex >= 0);
     CHECK(Database.Frames[static_cast<usize>(Walk.FrameIndex)].ClipIndex == 0u);
-    CHECK(Database.FrameRunning[static_cast<usize>(Run.FrameIndex)] == 1u);
+    CHECK(Database.Frames[static_cast<usize>(Run.FrameIndex)].Running);
     CHECK(
         Run.Cost ==
         Approx(
@@ -501,32 +500,30 @@ TEST_CASE("Motion database gait by future speed and the clip end margin", "[anim
         Skeleton,
         {WalkerClip{.SpeedMps = 1.0f}, WalkerClip{.SpeedMps = 3.0f}, WalkerClip{.SpeedMps = 1.0f, .Hops = true}}
     );
-    REQUIRE(Database.FrameEndSpeedMps.size() == Database.Frames.size());
-    REQUIRE(Database.FrameRemainingSec.size() == Database.Frames.size());
 
     usize SlowHopRunningFrame = Database.Frames.size();
     for (usize Frame = 0; Frame < Database.Frames.size(); ++Frame) {
         const u32 Clip = Database.Frames[Frame].ClipIndex;
-        if (Database.FrameRemainingSec[Frame] > 0.5f) {
-            CHECK(Database.FrameEndSpeedMps[Frame] == Approx(Clip == 1u ? 3.0f : 1.0f).margin(0.05f));
+        if (Database.Frames[Frame].RemainingSec > 0.5f) {
+            CHECK(Database.Frames[Frame].EndSpeedMps == Approx(Clip == 1u ? 3.0f : 1.0f).margin(0.05f));
         }
         const bool LastOfClip = Frame + 1 == Database.Frames.size() || Database.Frames[Frame + 1].ClipIndex != Clip;
         if (LastOfClip) {
-            CHECK(Database.FrameRemainingSec[Frame] == 0.0f);
+            CHECK(Database.Frames[Frame].RemainingSec == 0.0f);
         } else {
             CHECK(
-                Database.FrameRemainingSec[Frame] ==
+                Database.Frames[Frame].RemainingSec ==
                 Approx(
-                    Database.FrameRemainingSec[Frame + 1] +
+                    Database.Frames[Frame + 1].RemainingSec +
                     (Database.Frames[Frame + 1].TimeSec - Database.Frames[Frame].TimeSec)
                 )
             );
         }
-        if (Clip == 2u && Database.FrameRunning[Frame] != 0 && SlowHopRunningFrame == Database.Frames.size()) {
+        if (Clip == 2u && Database.Frames[Frame].Running && SlowHopRunningFrame == Database.Frames.size()) {
             SlowHopRunningFrame = Frame;
         }
     }
-    CHECK(Database.FrameRemainingSec[0] > 1.0f);
+    CHECK(Database.Frames[0].RemainingSec > 1.0f);
     REQUIRE(SlowHopRunningFrame < Database.Frames.size());
 
     const anim::MotionTrajectoryQuery Path =
@@ -563,7 +560,7 @@ TEST_CASE("Motion database gait by future speed and the clip end margin", "[anim
     Late.MinRemainingSec = 1.5f;
     const anim::MotionSearchResult Kept = anim::SearchMotionDatabase(Database, Query, -1, 0.0f, 0.0f, Late);
     REQUIRE(Kept.FrameIndex >= 0);
-    CHECK(Database.FrameRemainingSec[static_cast<usize>(Kept.FrameIndex)] >= 1.5f);
+    CHECK(Database.Frames[static_cast<usize>(Kept.FrameIndex)].RemainingSec >= 1.5f);
     Late.MinRemainingSec = 100.0f;
     CHECK(anim::SearchMotionDatabase(Database, Query, -1, 0.0f, 0.0f, Late).FrameIndex == -1);
 
@@ -1246,8 +1243,7 @@ TEST_CASE("Motion database labels standing, setting off and stopping from the ro
 
     const asset::SkeletonAssetData Skeleton = MakeWalkerSkeleton();
     const anim::MotionDatabase Database = BuildWalkerDatabase(Skeleton, {WalkerClip{.SpeedMps = 1.0f}});
-    REQUIRE(Database.FramePhases.size() == Database.Frames.size());
-    CHECK(Database.FramePhases[20] == anim::MotionPhase::Moving);
+    CHECK(Database.Frames[20].Phase == anim::MotionPhase::Moving);
     std::array<f32, anim::MotionFeatureCount> Query{};
     anim::BuildMotionQuery(
         Database,

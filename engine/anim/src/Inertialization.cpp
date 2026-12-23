@@ -17,6 +17,25 @@ core::Quat ShortestWay(const core::Quat& Rotation) noexcept {
     return (Rotation.w < 0.0f) ? -Rotation : Rotation;
 }
 
+template <typename ValueType>
+void DecaySpringOf(ValueType& Offset, ValueType& Velocity, f32 HalfLifeSec, f32 DeltaSec) noexcept {
+    if (!(DeltaSec > 0.0f)) {
+        return;
+    }
+    const f32 HalfDamping = HalfLifeToDamping(HalfLifeSec) * 0.5f;
+    const ValueType J1 = Velocity + Offset * HalfDamping;
+    const f32 Decay = std::exp(-HalfDamping * DeltaSec);
+    Offset = Decay * (Offset + J1 * DeltaSec);
+    Velocity = Decay * (Velocity - J1 * HalfDamping * DeltaSec);
+}
+
+template <typename ValueType>
+void DampSpringOf(ValueType& Value, ValueType& Velocity, const ValueType& Goal, f32 HalfLifeSec, f32 DeltaSec) noexcept {
+    ValueType Offset = Value - Goal;
+    DecaySpringOf(Offset, Velocity, HalfLifeSec, DeltaSec);
+    Value = Goal + Offset;
+}
+
 }  // namespace
 
 f32 HalfLifeToDamping(f32 HalfLifeSec) noexcept {
@@ -24,14 +43,19 @@ f32 HalfLifeToDamping(f32 HalfLifeSec) noexcept {
 }
 
 void DecaySpring(core::Vec3& Offset, core::Vec3& Velocity, f32 HalfLifeSec, f32 DeltaSec) noexcept {
-    if (!(DeltaSec > 0.0f)) {
-        return;
-    }
-    const f32 HalfDamping = HalfLifeToDamping(HalfLifeSec) * 0.5f;
-    const core::Vec3 J1 = Velocity + Offset * HalfDamping;
-    const f32 Decay = std::exp(-HalfDamping * DeltaSec);
-    Offset = Decay * (Offset + J1 * DeltaSec);
-    Velocity = Decay * (Velocity - J1 * HalfDamping * DeltaSec);
+    DecaySpringOf(Offset, Velocity, HalfLifeSec, DeltaSec);
+}
+
+void DecaySpring(f32& Offset, f32& Velocity, f32 HalfLifeSec, f32 DeltaSec) noexcept {
+    DecaySpringOf(Offset, Velocity, HalfLifeSec, DeltaSec);
+}
+
+void DampSpring(f32& Value, f32& Velocity, f32 Goal, f32 HalfLifeSec, f32 DeltaSec) noexcept {
+    DampSpringOf(Value, Velocity, Goal, HalfLifeSec, DeltaSec);
+}
+
+void DampSpring(core::Vec2& Value, core::Vec2& Velocity, const core::Vec2& Goal, f32 HalfLifeSec, f32 DeltaSec) noexcept {
+    DampSpringOf(Value, Velocity, Goal, HalfLifeSec, DeltaSec);
 }
 
 void DampSpring(
@@ -41,9 +65,7 @@ void DampSpring(
     f32 HalfLifeSec,
     f32 DeltaSec
 ) noexcept {
-    core::Vec3 Offset = Value - Goal;
-    DecaySpring(Offset, Velocity, HalfLifeSec, DeltaSec);
-    Value = Goal + Offset;
+    DampSpringOf(Value, Velocity, Goal, HalfLifeSec, DeltaSec);
 }
 
 core::Vec3 QuatToScaledAngleAxis(const core::Quat& Rotation) noexcept {

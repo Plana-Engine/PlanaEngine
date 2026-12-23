@@ -904,9 +904,6 @@ struct AssetKindApi {
     LeaseType (plana::asset::AssetManager::*RegisterMemory)(std::string_view, DataType);
     LeaseType (plana::asset::AssetManager::*LoadAsync)(std::string_view);
     LeaseType (plana::asset::AssetManager::*LoadSync)(std::string_view);
-    void (plana::asset::AssetManager::*Wait)(HandleType);
-    plana::asset::AssetLoadState (plana::asset::AssetManager::*GetState)(HandleType) const;
-    plana::u32 (plana::asset::AssetManager::*GetRefCount)(HandleType) const;
 };
 
 template <typename HandleType, typename DataType>
@@ -919,42 +916,42 @@ void CheckAssetKindCacheContract(plana::asset::AssetManager& Assets, const Asset
     LeaseType First = (Assets.*Api.RegisterMemory)(MemoryKey, DataType{});
     REQUIRE(First.IsValid());
     const HandleType FirstHandle = First.Get();
-    CHECK((Assets.*Api.GetState)(FirstHandle) == AssetLoadState::Ready);
-    CHECK((Assets.*Api.GetRefCount)(FirstHandle) == 1u);
+    CHECK(Assets.GetState(FirstHandle) == AssetLoadState::Ready);
+    CHECK(Assets.GetRefCount(FirstHandle) == 1u);
     {
         const LeaseType Again = (Assets.*Api.LoadAsync)(MemoryKey);
         CHECK(Again.Get() == FirstHandle);
         const std::vector<LeaseType> Copies{First};
         CHECK(Copies.front().Get() == FirstHandle);
-        CHECK((Assets.*Api.GetRefCount)(FirstHandle) == 3u);
+        CHECK(Assets.GetRefCount(FirstHandle) == 3u);
     }
-    CHECK((Assets.*Api.GetRefCount)(FirstHandle) == 1u);
+    CHECK(Assets.GetRefCount(FirstHandle) == 1u);
 
     LeaseType Second = (Assets.*Api.RegisterMemory)(MemoryKey, DataType{});
     REQUIRE(Second.IsValid());
     const HandleType SecondHandle = Second.Get();
     CHECK_FALSE(SecondHandle == FirstHandle);
-    CHECK((Assets.*Api.GetState)(FirstHandle) == AssetLoadState::Unloaded);
-    CHECK((Assets.*Api.GetRefCount)(FirstHandle) == 0u);
-    CHECK((Assets.*Api.GetRefCount)(SecondHandle) == 1u);
+    CHECK(Assets.GetState(FirstHandle) == AssetLoadState::Unloaded);
+    CHECK(Assets.GetRefCount(FirstHandle) == 0u);
+    CHECK(Assets.GetRefCount(SecondHandle) == 1u);
 
     First.Reset();
-    CHECK((Assets.*Api.GetRefCount)(SecondHandle) == 1u);
+    CHECK(Assets.GetRefCount(SecondHandle) == 1u);
     Second.Reset();
-    CHECK((Assets.*Api.GetRefCount)(SecondHandle) == 0u);
+    CHECK(Assets.GetRefCount(SecondHandle) == 0u);
     CHECK(Assets.CollectUnreferenced() == 1u);
-    CHECK((Assets.*Api.GetState)(SecondHandle) == AssetLoadState::Unloaded);
+    CHECK(Assets.GetState(SecondHandle) == AssetLoadState::Unloaded);
 
     const std::string MissingKey = std::string("engine://missing/") + Api.Name;
     {
-        (Assets.*Api.Wait)(HandleType{});
+        Assets.Wait(HandleType{});
         const LeaseType Missing = (Assets.*Api.LoadAsync)(MissingKey);
         REQUIRE(Missing.IsValid());
-        (Assets.*Api.Wait)(Missing.Get());
-        CHECK((Assets.*Api.GetState)(Missing.Get()) == AssetLoadState::Failed);
+        Assets.Wait(Missing.Get());
+        CHECK(Assets.GetState(Missing.Get()) == AssetLoadState::Failed);
         const LeaseType MissingAgain = (Assets.*Api.LoadSync)(MissingKey);
         CHECK(MissingAgain.Get() == Missing.Get());
-        CHECK((Assets.*Api.GetRefCount)(Missing.Get()) == 2u);
+        CHECK(Assets.GetRefCount(Missing.Get()) == 2u);
         CHECK(Assets.CollectUnreferenced() == 0u);
     }
     CHECK(Assets.CollectUnreferenced() == 1u);
@@ -983,9 +980,6 @@ TEST_CASE("AssetManager applies one cache contract to every asset kind", "[asset
             .RegisterMemory = &AssetManager::RegisterMemoryMesh,
             .LoadAsync = &AssetManager::LoadMeshAsync,
             .LoadSync = &AssetManager::LoadMeshSync,
-            .Wait = static_cast<void (AssetManager::*)(plana::asset::MeshAssetHandle)>(&AssetManager::Wait),
-            .GetState = &AssetManager::GetMeshState,
-            .GetRefCount = &AssetManager::GetMeshRefCount,
         }
     );
     CheckAssetKindCacheContract(
@@ -995,9 +989,6 @@ TEST_CASE("AssetManager applies one cache contract to every asset kind", "[asset
             .RegisterMemory = &AssetManager::RegisterMemoryTexture,
             .LoadAsync = &AssetManager::LoadTextureAsync,
             .LoadSync = &AssetManager::LoadTextureSync,
-            .Wait = static_cast<void (AssetManager::*)(plana::asset::TextureAssetHandle)>(&AssetManager::Wait),
-            .GetState = &AssetManager::GetTextureState,
-            .GetRefCount = &AssetManager::GetTextureRefCount,
         }
     );
     CheckAssetKindCacheContract(
@@ -1007,9 +998,6 @@ TEST_CASE("AssetManager applies one cache contract to every asset kind", "[asset
             .RegisterMemory = &AssetManager::RegisterMemoryMaterial,
             .LoadAsync = &AssetManager::LoadMaterialAsync,
             .LoadSync = &AssetManager::LoadMaterialSync,
-            .Wait = static_cast<void (AssetManager::*)(plana::asset::MaterialAssetHandle)>(&AssetManager::Wait),
-            .GetState = &AssetManager::GetMaterialState,
-            .GetRefCount = &AssetManager::GetMaterialRefCount,
         }
     );
     CheckAssetKindCacheContract(
@@ -1019,9 +1007,6 @@ TEST_CASE("AssetManager applies one cache contract to every asset kind", "[asset
             .RegisterMemory = &AssetManager::RegisterMemorySkeleton,
             .LoadAsync = &AssetManager::LoadSkeletonAsync,
             .LoadSync = &AssetManager::LoadSkeletonSync,
-            .Wait = static_cast<void (AssetManager::*)(plana::asset::SkeletonAssetHandle)>(&AssetManager::Wait),
-            .GetState = &AssetManager::GetSkeletonState,
-            .GetRefCount = &AssetManager::GetSkeletonRefCount,
         }
     );
     CheckAssetKindCacheContract(
@@ -1031,9 +1016,6 @@ TEST_CASE("AssetManager applies one cache contract to every asset kind", "[asset
             .RegisterMemory = &AssetManager::RegisterMemoryAnimation,
             .LoadAsync = &AssetManager::LoadAnimationAsync,
             .LoadSync = &AssetManager::LoadAnimationSync,
-            .Wait = static_cast<void (AssetManager::*)(plana::asset::AnimationAssetHandle)>(&AssetManager::Wait),
-            .GetState = &AssetManager::GetAnimationState,
-            .GetRefCount = &AssetManager::GetAnimationRefCount,
         }
     );
 
@@ -1067,19 +1049,19 @@ TEST_CASE("AssetManager fails the requests its job system refuses and still shut
     REQUIRE(Assets.Initialize(Vfs, Jobs));
     Jobs.Shutdown();
 
-    const auto CheckRefusedLoad = [&Assets](auto LoadAsync, auto GetState) {
+    const auto CheckRefusedLoad = [&Assets](auto LoadAsync) {
         CHECK_FALSE((Assets.*LoadAsync)("").IsValid());
         const auto Lease = (Assets.*LoadAsync)("engine://refused/asset");
         REQUIRE(Lease.IsValid());
-        CHECK((Assets.*GetState)(Lease.Get()) == plana::asset::AssetLoadState::Failed);
+        CHECK(Assets.GetState(Lease.Get()) == plana::asset::AssetLoadState::Failed);
         CHECK(Assets.GetPendingAsyncCount() == 0u);
     };
     using plana::asset::AssetManager;
-    CheckRefusedLoad(&AssetManager::LoadMeshAsync, &AssetManager::GetMeshState);
-    CheckRefusedLoad(&AssetManager::LoadTextureAsync, &AssetManager::GetTextureState);
-    CheckRefusedLoad(&AssetManager::LoadMaterialAsync, &AssetManager::GetMaterialState);
-    CheckRefusedLoad(&AssetManager::LoadSkeletonAsync, &AssetManager::GetSkeletonState);
-    CheckRefusedLoad(&AssetManager::LoadAnimationAsync, &AssetManager::GetAnimationState);
+    CheckRefusedLoad(&AssetManager::LoadMeshAsync);
+    CheckRefusedLoad(&AssetManager::LoadTextureAsync);
+    CheckRefusedLoad(&AssetManager::LoadMaterialAsync);
+    CheckRefusedLoad(&AssetManager::LoadSkeletonAsync);
+    CheckRefusedLoad(&AssetManager::LoadAnimationAsync);
 
     bool CallbackRan = false;
     plana::asset::ChunkReadResult Chunk{.Success = true};

@@ -3,7 +3,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <format>
+#include <string>
+#include <string_view>
 #include <utility>
 
 #include "plana/core/Json.h"
@@ -13,277 +14,165 @@ namespace plana::anim {
 
 namespace {
 
-core::Result<MotionMatchingDescription> ParseMotionMatching(const core::Json& Object, const std::string& Path) {
-    core::JsonObjectReader Reader(Object, Path);
-    MotionMatchingDescription Parsed{};
-    Reader.Read("clips", Parsed.Clips);
-    Reader.Read("turn_clips", Parsed.TurnClips);
-    if (!std::ranges::all_of(Parsed.TurnClips, [&](const std::string& Clip) {
-            return std::ranges::find(Parsed.Clips, Clip) != Parsed.Clips.end();
+void ReadNonNegative(core::JsonObjectReader& Reader, std::string_view Key, f32& InOutValue) {
+    Reader.Read(Key, InOutValue);
+    if (InOutValue < 0.0f) {
+        Reader.Fail(Key, "must be >= 0");
+    }
+}
+
+void ReadPositive(core::JsonObjectReader& Reader, std::string_view Key, f32& InOutValue) {
+    Reader.Read(Key, InOutValue);
+    if (InOutValue <= 0.0f) {
+        Reader.Fail(Key, "must be > 0");
+    }
+}
+
+void ReadFraction(core::JsonObjectReader& Reader, std::string_view Key, f32& InOutValue) {
+    Reader.Read(Key, InOutValue);
+    if (InOutValue < 0.0f || InOutValue > 1.0f) {
+        Reader.Fail(Key, "must be from 0 to 1");
+    }
+}
+
+void ReadPlaybackVariant(core::JsonObjectReader& Reader, MotionPlaybackVariant& Out) {
+    ReadPositive(Reader, "time_scale", Out.TimeScale);
+    ReadPositive(Reader, "speed_scale", Out.SpeedScale);
+}
+
+void ReadMotionMatching(core::JsonObjectReader& Reader, MotionMatchingDescription& Out) {
+    Reader.Read("clips", Out.Clips);
+    Reader.Read("turn_clips", Out.TurnClips);
+    if (!std::ranges::all_of(Out.TurnClips, [&Out](const std::string& Clip) {
+            return std::ranges::contains(Out.Clips, Clip);
         })) {
         Reader.Fail("turn_clips", "every clip must also be in clips");
     }
-    if (const core::Json* Variants = Reader.Find("variants")) {
-        if (!Variants->IsArray()) {
-            Reader.Fail("variants", "must be an array");
-        } else {
-            for (usize Index = 0; Index < Variants->Size(); ++Index) {
-                core::JsonObjectReader VariantReader(
-                    Variants->Elements()[Index],
-                    std::format("{}.variants[{}]", Path, Index)
-                );
-                MotionPlaybackVariant Variant{};
-                VariantReader.Read("time_scale", Variant.TimeScale);
-                VariantReader.Read("speed_scale", Variant.SpeedScale);
-                if (Variant.TimeScale <= 0.0f || Variant.SpeedScale <= 0.0f) {
-                    VariantReader.Fail("time_scale", "time_scale and speed_scale must be > 0");
-                }
-                if (core::Result<void> Read = VariantReader.Finish(); !Read) {
-                    return core::Fail(std::move(Read).error());
-                }
-                Parsed.Variants.push_back(Variant);
-            }
-        }
-    }
-    Reader.Read("predict_from_intent", Parsed.PredictFromIntent);
-    Reader.Read("steady_gait_blend", Parsed.SteadyGaitBlend);
-    Reader.Read("gait_from_speed", Parsed.GaitFromSpeed);
-    Reader.Read("gait_flight_also_runs", Parsed.GaitFlightAlsoRuns);
-    MotionFeatureWeights& Weights = Parsed.Weights;
+    Reader.ReadArray("variants", Out.Variants, ReadPlaybackVariant);
+    Reader.Read("predict_from_intent", Out.PredictFromIntent);
+    Reader.Read("steady_gait_blend", Out.SteadyGaitBlend);
+    Reader.Read("gait_from_speed", Out.GaitFromSpeed);
+    Reader.Read("gait_flight_also_runs", Out.GaitFlightAlsoRuns);
+    MotionFeatureWeights& Weights = Out.Weights;
     const std::array<std::pair<std::string_view, f32*>, 34> NonNegativeValues{{
-        {"search_interval_sec", &Parsed.SearchIntervalSec},
-        {"min_cost_improvement", &Parsed.MinCostImprovement},
-        {"upper_body_jump_half_life_sec", &Parsed.UpperBodyJumpHalfLifeSec},
-        {"velocity_half_life_sec", &Parsed.VelocityHalfLifeSec},
-        {"turn_half_life_sec", &Parsed.TurnHalfLifeSec},
-        {"acceleration_lookahead_sec", &Parsed.AccelerationLookaheadSec},
-        {"root_follow_half_life_sec", &Parsed.RootFollowHalfLifeSec},
-        {"root_yaw_follow_half_life_sec", &Parsed.RootYawFollowHalfLifeSec},
-        {"max_root_offset_m", &Parsed.MaxRootOffsetM},
-        {"max_root_yaw_offset_deg", &Parsed.MaxRootYawOffsetDeg},
-        {"torso_lead_ratio", &Parsed.TorsoLeadRatio},
-        {"max_torso_lead_deg", &Parsed.MaxTorsoLeadDeg},
-        {"root_pull_ratio", &Parsed.RootPullRatio},
-        {"idle_pull_speed_mps", &Parsed.IdlePullSpeedMps},
-        {"idle_yaw_pull_deg_per_sec", &Parsed.IdleYawPullDegPerSec},
-        {"run_speed_mps", &Parsed.RunSpeedMps},
-        {"gait_mismatch_cost", &Parsed.GaitMismatchCost},
-        {"phase_mismatch_cost", &Parsed.PhaseMismatchCost},
-        {"min_remaining_sec", &Parsed.MinRemainingSec},
-        {"turn_clip_min_deg", &Parsed.TurnClipMinDeg},
-        {"steady_gait_hold_sec", &Parsed.SteadyGaitHoldSec},
-        {"steady_gait_turn_deg", &Parsed.SteadyGaitTurnDeg},
-        {"steady_gait_root_offset_m", &Parsed.SteadyGaitRootOffsetM},
+        {"search_interval_sec", &Out.SearchIntervalSec},
+        {"min_cost_improvement", &Out.MinCostImprovement},
+        {"upper_body_jump_half_life_sec", &Out.UpperBodyJumpHalfLifeSec},
+        {"velocity_half_life_sec", &Out.VelocityHalfLifeSec},
+        {"turn_half_life_sec", &Out.TurnHalfLifeSec},
+        {"acceleration_lookahead_sec", &Out.AccelerationLookaheadSec},
+        {"root_follow_half_life_sec", &Out.RootFollowHalfLifeSec},
+        {"root_yaw_follow_half_life_sec", &Out.RootYawFollowHalfLifeSec},
+        {"max_root_offset_m", &Out.MaxRootOffsetM},
+        {"max_root_yaw_offset_deg", &Out.MaxRootYawOffsetDeg},
+        {"torso_lead_ratio", &Out.TorsoLeadRatio},
+        {"max_torso_lead_deg", &Out.MaxTorsoLeadDeg},
+        {"root_pull_ratio", &Out.RootPullRatio},
+        {"idle_pull_speed_mps", &Out.IdlePullSpeedMps},
+        {"idle_yaw_pull_deg_per_sec", &Out.IdleYawPullDegPerSec},
+        {"run_speed_mps", &Out.RunSpeedMps},
+        {"gait_mismatch_cost", &Out.GaitMismatchCost},
+        {"phase_mismatch_cost", &Out.PhaseMismatchCost},
+        {"min_remaining_sec", &Out.MinRemainingSec},
+        {"turn_clip_min_deg", &Out.TurnClipMinDeg},
+        {"steady_gait_hold_sec", &Out.SteadyGaitHoldSec},
+        {"steady_gait_turn_deg", &Out.SteadyGaitTurnDeg},
+        {"steady_gait_root_offset_m", &Out.SteadyGaitRootOffsetM},
         {"foot_position_weight", &Weights.FootPositionWeight},
         {"foot_velocity_weight", &Weights.FootVelocityWeight},
         {"hips_velocity_weight", &Weights.HipsVelocityWeight},
         {"trajectory_position_weight", &Weights.TrajectoryPositionWeight},
         {"trajectory_direction_weight", &Weights.TrajectoryDirectionWeight},
         {"past_trajectory_weight", &Weights.PastTrajectoryWeight},
-        {"standing_speed_mps", &Parsed.Phases.StandingSpeedMps},
-        {"phase_window_sec", &Parsed.Phases.WindowSec},
-        {"starting_speed_ratio", &Parsed.Phases.StartingSpeedRatio},
-        {"resting_travel_m", &Parsed.RestingTravelM},
-        {"footstep_margin_m", &Parsed.FootstepMarginM},
+        {"standing_speed_mps", &Out.Phases.StandingSpeedMps},
+        {"phase_window_sec", &Out.Phases.WindowSec},
+        {"starting_speed_ratio", &Out.Phases.StartingSpeedRatio},
+        {"resting_travel_m", &Out.RestingTravelM},
+        {"footstep_margin_m", &Out.FootstepMarginM},
     }};
     for (const auto& [Key, Value] : NonNegativeValues) {
-        Reader.Read(Key, *Value);
-        if (*Value < 0.0f) {
-            Reader.Fail(Key, "must be >= 0");
-        }
+        ReadNonNegative(Reader, Key, *Value);
     }
-    if (core::Result<void> Read = Reader.Finish(); !Read) {
-        return core::Fail(std::move(Read).error());
-    }
-    return Parsed;
 }
 
-core::Result<TurnAroundDescription> ParseTurnAround(const core::Json& Object, const std::string& Path) {
-    core::JsonObjectReader Reader(Object, Path);
-    TurnAroundDescription Parsed{};
-    Reader.Read("clips", Parsed.Clips);
-    Reader.Read("run_clips", Parsed.RunClips);
-    Reader.Read("run_speed_mps", Parsed.RunSpeedMps);
-    Reader.Read("duration_sec", Parsed.DurationSec);
-    Reader.Read("min_speed_mps", Parsed.MinSpeedMps);
-    Reader.Read("min_angle_deg", Parsed.MinAngleDeg.Value);
-    Reader.Read("blend_half_life_sec", Parsed.BlendHalfLifeSec);
-    Reader.Read("entry_window_sec", Parsed.EntryWindowSec);
-    Reader.Read("cancel_angle_deg", Parsed.CancelAngleDeg.Value);
-    Reader.Read("contact_speed_mps", Parsed.ContactSpeedMps);
-    Reader.Read("contact_height_m", Parsed.ContactHeightM);
-    Reader.Read("stride_return_sec", Parsed.StrideReturnSec);
-    for (const auto& [Key, Value] :
-         {std::pair{"entry_window_sec", Parsed.EntryWindowSec},
-          std::pair{"cancel_angle_deg", Parsed.CancelAngleDeg.Value},
-          std::pair{"contact_speed_mps", Parsed.ContactSpeedMps},
-          std::pair{"contact_height_m", Parsed.ContactHeightM},
-          std::pair{"stride_return_sec", Parsed.StrideReturnSec}}) {
-        if (Value <= 0.0f) {
-            Reader.Fail(Key, "must be > 0");
-        }
-    }
-    if (Parsed.DurationSec < 0.05f) {
+void ReadTurnAround(core::JsonObjectReader& Reader, TurnAroundDescription& Out) {
+    Reader.Read("clips", Out.Clips);
+    Reader.Read("run_clips", Out.RunClips);
+    Reader.Read("run_speed_mps", Out.RunSpeedMps);
+    Reader.Read("duration_sec", Out.DurationSec);
+    if (Out.DurationSec < 0.05f) {
         Reader.Fail("duration_sec", "must be >= 0.05");
     }
-    if (Parsed.MinSpeedMps < 0.0f) {
-        Reader.Fail("min_speed_mps", "must be >= 0");
-    }
-    if (Parsed.MinAngleDeg.Value <= 0.0f) {
-        Reader.Fail("min_angle_deg", "must be > 0");
-    }
-    if (Parsed.BlendHalfLifeSec < 0.0f) {
-        Reader.Fail("blend_half_life_sec", "must be >= 0");
-    }
-    if (core::Result<void> Read = Reader.Finish(); !Read) {
-        return core::Fail(std::move(Read).error());
-    }
-    return Parsed;
+    ReadNonNegative(Reader, "min_speed_mps", Out.MinSpeedMps);
+    ReadPositive(Reader, "min_angle_deg", Out.MinAngleDeg.Value);
+    ReadNonNegative(Reader, "blend_half_life_sec", Out.BlendHalfLifeSec);
+    ReadPositive(Reader, "entry_window_sec", Out.EntryWindowSec);
+    ReadPositive(Reader, "cancel_angle_deg", Out.CancelAngleDeg.Value);
+    ReadPositive(Reader, "contact_speed_mps", Out.ContactSpeedMps);
+    ReadPositive(Reader, "contact_height_m", Out.ContactHeightM);
+    ReadPositive(Reader, "stride_return_sec", Out.StrideReturnSec);
 }
 
-core::Result<void> ParseBlendSamples(const core::Json& Array, const std::string& Path, AnimationGraph& Parsed) {
-    if (!Array.IsArray()) {
-        return core::Fail(core::ErrorCode::InvalidData, std::format("{} must be an array", Path));
-    }
-    for (usize Index = 0; Index < Array.Size(); ++Index) {
-        core::JsonObjectReader Reader(Array[Index], std::format("{}[{}]", Path, Index));
-        BlendSpaceSample2D Sample{};
-        Reader.ReadRequired("clip", Sample.ClipPath);
-        Reader.Read("velocity", Sample.VelocityLocal);
-        Reader.Read("playback_scale", Sample.PlaybackScale);
-        if (core::Result<void> Read = Reader.Finish(); !Read) {
-            return core::Fail(std::move(Read).error());
-        }
-        Parsed.LocomotionSamples2D.push_back(std::move(Sample));
-    }
-    return {};
+void ReadBlendSample(core::JsonObjectReader& Reader, BlendSpaceSample2D& Out) {
+    Reader.ReadRequired("clip", Out.ClipPath);
+    Reader.Read("velocity", Out.VelocityLocal);
+    Reader.Read("playback_scale", Out.PlaybackScale);
 }
 
-core::Result<void> ParseNotifies(const core::Json& Array, const std::string& Path, AnimationGraph& Parsed) {
-    if (!Array.IsArray()) {
-        return core::Fail(core::ErrorCode::InvalidData, std::format("{} must be an array", Path));
+void ReadNotify(core::JsonObjectReader& Reader, AnimationNotifyTriggerDescription& Out) {
+    Reader.ReadRequired("event", Out.EventName);
+    ReadFraction(Reader, "phase", Out.NormalizedPhase);
+    ReadNonNegative(Reader, "min_speed_mps", Out.MinSpeedMps);
+    std::string Foot;
+    Reader.Read("foot", Foot);
+    if (Foot == "left") {
+        Out.Foot = AnimationNotifyFoot::Left;
+    } else if (Foot == "right") {
+        Out.Foot = AnimationNotifyFoot::Right;
+    } else if (!Foot.empty()) {
+        Reader.Fail("foot", "must be left or right");
     }
-    for (usize Index = 0; Index < Array.Size(); ++Index) {
-        core::JsonObjectReader Reader(Array[Index], std::format("{}[{}]", Path, Index));
-        AnimationNotifyTriggerDescription Notify{};
-        Reader.ReadRequired("event", Notify.EventName);
-        Reader.Read("phase", Notify.NormalizedPhase);
-        Reader.Read("min_speed_mps", Notify.MinSpeedMps);
-        std::string Foot;
-        Reader.Read("foot", Foot);
-        if (Foot == "left") {
-            Notify.Foot = AnimationNotifyFoot::Left;
-        } else if (Foot == "right") {
-            Notify.Foot = AnimationNotifyFoot::Right;
-        } else if (!Foot.empty()) {
-            Reader.Fail("foot", "must be left or right");
-        }
-        if (Notify.NormalizedPhase < 0.0f || Notify.NormalizedPhase > 1.0f) {
-            Reader.Fail("phase", "must be from 0 to 1");
-        }
-        if (Notify.MinSpeedMps < 0.0f) {
-            Reader.Fail("min_speed_mps", "must be >= 0");
-        }
-        if (core::Result<void> Read = Reader.Finish(); !Read) {
-            return core::Fail(std::move(Read).error());
-        }
-        Parsed.LocomotionNotifies.push_back(Notify);
-    }
-    return {};
 }
 
-core::Result<void> ParseStates(const core::Json& Object, const std::string& Path, AnimationGraph& Parsed) {
-    if (!Object.IsObject()) {
-        return core::Fail(core::ErrorCode::InvalidData, std::format("{} must be an object", Path));
+void ReadState(core::JsonObjectReader& Reader, AnimationStateClipDescription& Out) {
+    Reader.ReadRequired("clip", Out.ClipPath);
+    Reader.Read("looping", Out.Looping);
+    Reader.Read("extract_root_motion", Out.ExtractRootMotion);
+    Reader.Read("on_finish", Out.OnFinishState);
+    ReadNonNegative(Reader, "enter_half_life_sec", Out.EnterHalfLifeSec);
+    Reader.Read("moving_clips", Out.MovingClips);
+    Reader.Read("moving_speed_mps", Out.MovingSpeedMps);
+    ReadNonNegative(Reader, "fall_start_sec", Out.FallStartSec);
+
+    Reader.Read("air_clip", Out.AirClipPath);
+    Reader.Read("moving_air_clips", Out.MovingAirClips);
+    ReadNonNegative(Reader, "air_start_sec", Out.AirStartSec);
+    ReadPositive(Reader, "air_blend_sec", Out.AirBlendSec);
+    Reader.Read("air_rise_speed_mps", Out.AirRiseSpeedMps);
+    Reader.Read("air_fall_speed_mps", Out.AirFallSpeedMps);
+    if (Out.AirRiseSpeedMps <= 0.0f || Out.AirFallSpeedMps <= 0.0f) {
+        Reader.Fail("air_rise_speed_mps", "air_rise_speed_mps and air_fall_speed_mps must be > 0");
     }
-    for (const auto& [StateKey, StateValue] : Object.Members()) {
-        core::JsonObjectReader Reader(StateValue, std::format("{}.{}", Path, StateKey));
-        AnimationStateClipDescription Description{};
-        Reader.ReadRequired("clip", Description.ClipPath);
-        Reader.Read("looping", Description.Looping);
-        Reader.Read("extract_root_motion", Description.ExtractRootMotion);
-        Reader.Read("on_finish", Description.OnFinishState);
-        if (!Description.OnFinishState.IsEmpty() && Object.Find(Description.OnFinishState.GetText()) == nullptr) {
-            Reader.Fail("on_finish", "must be a state of this graph (leave it out to end the action)");
-        }
-        Reader.Read("enter_half_life_sec", Description.EnterHalfLifeSec);
-        if (Description.EnterHalfLifeSec < 0.0f) {
-            Reader.Fail("enter_half_life_sec", "must be >= 0");
-        }
-        Reader.Read("moving_clips", Description.MovingClips);
-        Reader.Read("moving_speed_mps", Description.MovingSpeedMps);
-        Reader.Read("fall_start_sec", Description.FallStartSec);
-        if (Description.FallStartSec < 0.0f) {
-            Reader.Fail("fall_start_sec", "must be >= 0");
-        }
-        Reader.Read("air_clip", Description.AirClipPath);
-        Reader.Read("moving_air_clips", Description.MovingAirClips);
-        Reader.Read("air_start_sec", Description.AirStartSec);
-        Reader.Read("air_blend_sec", Description.AirBlendSec);
-        Reader.Read("air_rise_speed_mps", Description.AirRiseSpeedMps);
-        Reader.Read("air_fall_speed_mps", Description.AirFallSpeedMps);
-        Reader.Read("land_clip", Description.LandClipPath);
-        Reader.Read("moving_land_clips", Description.MovingLandClips);
-        Reader.Read("land_contact_sec", Description.LandContactSec);
-        Reader.Read("land_blend_out_sec", Description.LandBlendOutSec);
-        if (Description.LandContactSec < 0.0f) {
-            Reader.Fail("land_contact_sec", "must be >= 0");
-        }
-        if (Description.LandBlendOutSec <= 0.0f) {
-            Reader.Fail("land_blend_out_sec", "must be > 0");
-        }
-        if (!Description.MovingLandClips.empty() &&
-            (!Description.LandClipPath.IsSet() ||
-             Description.MovingLandClips.size() != Description.MovingClips.size())) {
-            Reader.Fail("moving_land_clips", "needs land_clip and one entry for each of moving_clips");
-        }
-        if (Description.AirStartSec < 0.0f) {
-            Reader.Fail("air_start_sec", "must be >= 0");
-        }
-        if (Description.AirBlendSec <= 0.0f) {
-            Reader.Fail("air_blend_sec", "must be > 0");
-        }
-        if (Description.AirRiseSpeedMps <= 0.0f || Description.AirFallSpeedMps <= 0.0f) {
-            Reader.Fail("air_rise_speed_mps", "air_rise_speed_mps and air_fall_speed_mps must be > 0");
-        }
-        if (!Description.MovingAirClips.empty() &&
-            (!Description.AirClipPath.IsSet() || Description.MovingAirClips.size() != Description.MovingClips.size())) {
-            Reader.Fail("moving_air_clips", "needs air_clip and one entry for each of moving_clips");
-        }
-        if (core::Result<void> Read = Reader.Finish(); !Read) {
-            return core::Fail(std::move(Read).error());
-        }
-        Parsed.StateClips.insert_or_assign(core::StringId::FromText(StateKey), std::move(Description));
+    const usize MovingCount = Out.MovingClips.size();
+    if (!Out.MovingAirClips.empty() && (!Out.AirClipPath.IsSet() || Out.MovingAirClips.size() != MovingCount)) {
+        Reader.Fail("moving_air_clips", "needs air_clip and one entry for each of moving_clips");
     }
-    return {};
+
+    Reader.Read("land_clip", Out.LandClipPath);
+    Reader.Read("moving_land_clips", Out.MovingLandClips);
+    ReadNonNegative(Reader, "land_contact_sec", Out.LandContactSec);
+    ReadPositive(Reader, "land_blend_out_sec", Out.LandBlendOutSec);
+    if (!Out.MovingLandClips.empty() && (!Out.LandClipPath.IsSet() || Out.MovingLandClips.size() != MovingCount)) {
+        Reader.Fail("moving_land_clips", "needs land_clip and one entry for each of moving_clips");
+    }
 }
 
-core::Result<void> ParseUpperBodyLayers(const core::Json& Object, const std::string& Path, AnimationGraph& Parsed) {
-    if (!Object.IsObject()) {
-        return core::Fail(core::ErrorCode::InvalidData, std::format("{} must be an object", Path));
-    }
-    for (const auto& [LayerKey, LayerValue] : Object.Members()) {
-        core::JsonObjectReader Reader(LayerValue, std::format("{}.{}", Path, LayerKey));
-        AnimationUpperLayerDescription Description{};
-        Description.Name = core::StringId::FromText(LayerKey);
-        Reader.ReadRequired("clip", Description.ClipPath);
-        Reader.Read("additive", Description.Additive);
-        Reader.Read("looping", Description.Looping);
-        Reader.Read("spine_feather", Description.SpineFeatherWeight);
-        Reader.Read("chest_feather", Description.ChestFeatherWeight);
-        for (const auto& [Key, Value] :
-             {std::pair{"spine_feather", Description.SpineFeatherWeight},
-              std::pair{"chest_feather", Description.ChestFeatherWeight}}) {
-            if (Value < 0.0f || Value > 1.0f) {
-                Reader.Fail(Key, "must be from 0 to 1");
-            }
-        }
-        if (core::Result<void> Read = Reader.Finish(); !Read) {
-            return core::Fail(std::move(Read).error());
-        }
-        Parsed.UpperBodyLayers.insert_or_assign(Description.Name, std::move(Description));
-    }
-    return {};
+void ReadUpperBodyLayer(core::JsonObjectReader& Reader, AnimationUpperLayerDescription& Out) {
+    Reader.ReadRequired("clip", Out.ClipPath);
+    Reader.Read("additive", Out.Additive);
+    Reader.Read("looping", Out.Looping);
+    ReadFraction(Reader, "spine_feather", Out.SpineFeatherWeight);
+    ReadFraction(Reader, "chest_feather", Out.ChestFeatherWeight);
 }
 
 }  // namespace
@@ -296,61 +185,38 @@ core::Result<AnimationGraph> ParseAnimationGraph(const core::Json& Root) {
     if (SchemaVersion != 1) {
         Reader.Fail("schema_version", "must be 1");
     }
-    Reader.Read("blend_weight_half_life_sec", Parsed.BlendWeightHalfLifeSec);
-    if (Parsed.BlendWeightHalfLifeSec < 0.0f) {
-        Reader.Fail("blend_weight_half_life_sec", "must be >= 0");
-    }
-    Reader.Read("first_step_turn_deg", Parsed.FirstStepTurnDeg.Value);
-    if (Parsed.FirstStepTurnDeg.Value < 0.0f) {
-        Reader.Fail("first_step_turn_deg", "must be >= 0");
-    }
-    const core::Json* Samples = Reader.Find("locomotion_blend_space_2d");
-    const core::Json* Notifies = Reader.Find("locomotion_notifies");
-    const core::Json* States = Reader.Find("states");
-    const core::Json* Layers = Reader.Find("upper_body_layers");
-    const core::Json* MotionMatching = Reader.Find("motion_matching");
-    const core::Json* TurnAround = Reader.Find("turn_around");
+    ReadNonNegative(Reader, "blend_weight_half_life_sec", Parsed.BlendWeightHalfLifeSec);
+    ReadNonNegative(Reader, "first_step_turn_deg", Parsed.FirstStepTurnDeg.Value);
+    Reader.ReadArray("locomotion_blend_space_2d", Parsed.LocomotionSamples2D, ReadBlendSample);
+    Reader.ReadArray("locomotion_notifies", Parsed.LocomotionNotifies, ReadNotify);
+    Reader.ReadObject("states", [&Parsed](core::JsonObjectReader& States) {
+        for (const std::string& Name : States.Keys()) {
+            AnimationStateClipDescription& State = Parsed.StateClips[core::StringId::FromText(Name)];
+            States.ReadObject(Name, [&State, &States](core::JsonObjectReader& Reader) {
+                ReadState(Reader, State);
+                if (!State.OnFinishState.IsEmpty() && !States.Has(State.OnFinishState.GetText())) {
+                    Reader.Fail("on_finish", "must be a state of this graph (leave it out to end the action)");
+                }
+            });
+        }
+    });
+    Reader.ReadObject("upper_body_layers", [&Parsed](core::JsonObjectReader& Layers) {
+        for (const std::string& Name : Layers.Keys()) {
+            AnimationUpperLayerDescription& Layer = Parsed.UpperBodyLayers[core::StringId::FromText(Name)];
+            Layer.Name = core::StringId::FromText(Name);
+            Layers.ReadObject(Name, [&Layer](core::JsonObjectReader& Reader) {
+                ReadUpperBodyLayer(Reader, Layer);
+            });
+        }
+    });
+    Reader.ReadObject("motion_matching", [&Parsed](core::JsonObjectReader& MotionMatching) {
+        ReadMotionMatching(MotionMatching, Parsed.MotionMatching);
+    });
+    Reader.ReadObject("turn_around", [&Parsed](core::JsonObjectReader& TurnAround) {
+        ReadTurnAround(TurnAround, Parsed.TurnAround);
+    });
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(std::move(Read).error());
-    }
-    if (Samples != nullptr) {
-        if (core::Result<void> Read =
-                ParseBlendSamples(*Samples, Reader.ChildPath("locomotion_blend_space_2d"), Parsed);
-            !Read) {
-            return core::Fail(std::move(Read).error());
-        }
-    }
-    if (Notifies != nullptr) {
-        if (core::Result<void> Read = ParseNotifies(*Notifies, Reader.ChildPath("locomotion_notifies"), Parsed);
-            !Read) {
-            return core::Fail(std::move(Read).error());
-        }
-    }
-    if (States != nullptr) {
-        if (core::Result<void> Read = ParseStates(*States, Reader.ChildPath("states"), Parsed); !Read) {
-            return core::Fail(std::move(Read).error());
-        }
-    }
-    if (Layers != nullptr) {
-        if (core::Result<void> Read = ParseUpperBodyLayers(*Layers, Reader.ChildPath("upper_body_layers"), Parsed);
-            !Read) {
-            return core::Fail(std::move(Read).error());
-        }
-    }
-    if (MotionMatching != nullptr) {
-        core::Result<MotionMatchingDescription> Read =
-            ParseMotionMatching(*MotionMatching, Reader.ChildPath("motion_matching"));
-        if (!Read) {
-            return core::Fail(std::move(Read).error());
-        }
-        Parsed.MotionMatching = std::move(*Read);
-    }
-    if (TurnAround != nullptr) {
-        core::Result<TurnAroundDescription> Read = ParseTurnAround(*TurnAround, Reader.ChildPath("turn_around"));
-        if (!Read) {
-            return core::Fail(std::move(Read).error());
-        }
-        Parsed.TurnAround = std::move(*Read);
     }
     return Parsed;
 }
@@ -462,70 +328,35 @@ void BuildUpperBodyBoneMask(
         return;
     }
 
-    i32 SpineJoint = -1;
-    i32 ChestJoint = -1;
-    i32 UpperChestJoint = -1;
-    if (OptionalAvatar != nullptr) {
-        SpineJoint = OptionalAvatar->FindJointIndex(asset::HumanoidBoneId::Spine);
-        ChestJoint = OptionalAvatar->FindJointIndex(asset::HumanoidBoneId::Chest);
-        UpperChestJoint = OptionalAvatar->FindJointIndex(asset::HumanoidBoneId::UpperChest);
-    }
-    if (SpineJoint < 0) {
-        SpineJoint = Skeleton.FindJointIndexByName("Spine");
-        if (SpineJoint < 0) {
-            SpineJoint = Skeleton.FindJointIndexByName("spine");
+    const f32 SpineWeight = std::clamp(SpineFeather, 0.0f, 1.0f);
+    const f32 ChestWeight = std::clamp(ChestFeather, 0.0f, 1.0f);
+    const auto WeightOfBone = [SpineWeight, ChestWeight](asset::HumanoidBoneId Bone) {
+        if (Bone == asset::HumanoidBoneId::Spine) {
+            return SpineWeight;
         }
+        if (Bone == asset::HumanoidBoneId::Chest) {
+            return ChestWeight;
+        }
+        return asset::IsUpperBodyHumanoidBone(Bone) ? 1.0f : 0.0f;
+    };
+    i32 SpineByName = Skeleton.FindJointIndexByName("Spine");
+    if (SpineByName < 0) {
+        SpineByName = Skeleton.FindJointIndexByName("spine");
     }
 
+    // A joint that is no humanoid bone itself takes the weight of the nearest one above it.
     for (usize JIndex = 0; JIndex < JointCount; ++JIndex) {
-        if (OptionalAvatar != nullptr) {
-            const asset::HumanoidBoneId Bone = OptionalAvatar->FindBoneByJointIndex(static_cast<u32>(JIndex));
-            if (Bone != asset::HumanoidBoneId::Invalid) {
-                if (!asset::IsUpperBodyHumanoidBone(Bone)) {
-                    OutMask[JIndex] = 0.0f;
-                    continue;
-                }
-                if (Bone == asset::HumanoidBoneId::Spine) {
-                    OutMask[JIndex] = std::clamp(SpineFeather, 0.0f, 1.0f);
-                    continue;
-                }
-                if (Bone == asset::HumanoidBoneId::Chest) {
-                    OutMask[JIndex] = std::clamp(ChestFeather, 0.0f, 1.0f);
-                    continue;
-                }
-                OutMask[JIndex] = 1.0f;
-                continue;
-            }
-        }
-
         i32 Cursor = static_cast<i32>(JIndex);
-        while (Cursor >= 0 && std::cmp_less(Cursor, JointCount)) {
-            if (OptionalAvatar != nullptr) {
-                const asset::HumanoidBoneId AncestorBone =
-                    OptionalAvatar->FindBoneByJointIndex(static_cast<u32>(Cursor));
-                if (AncestorBone != asset::HumanoidBoneId::Invalid) {
-                    if (!asset::IsUpperBodyHumanoidBone(AncestorBone)) {
-                        OutMask[JIndex] = 0.0f;
-                    } else if (AncestorBone == asset::HumanoidBoneId::Spine) {
-                        OutMask[JIndex] = std::clamp(SpineFeather, 0.0f, 1.0f);
-                    } else if (AncestorBone == asset::HumanoidBoneId::Chest) {
-                        OutMask[JIndex] = std::clamp(ChestFeather, 0.0f, 1.0f);
-                    } else {
-                        OutMask[JIndex] = 1.0f;
-                    }
-                    break;
-                }
-            }
-            if (Cursor == UpperChestJoint && UpperChestJoint >= 0) {
-                OutMask[JIndex] = 1.0f;
+        while (IsValidJointIndex(Cursor, JointCount)) {
+            const asset::HumanoidBoneId Bone = OptionalAvatar != nullptr
+                ? OptionalAvatar->FindBoneByJointIndex(static_cast<u32>(Cursor))
+                : asset::HumanoidBoneId::Invalid;
+            if (Bone != asset::HumanoidBoneId::Invalid) {
+                OutMask[JIndex] = WeightOfBone(Bone);
                 break;
             }
-            if (Cursor == ChestJoint && ChestJoint >= 0) {
-                OutMask[JIndex] = std::clamp(ChestFeather, 0.0f, 1.0f);
-                break;
-            }
-            if (Cursor == SpineJoint && SpineJoint >= 0) {
-                OutMask[JIndex] = std::cmp_equal(Cursor, JIndex) ? std::clamp(SpineFeather, 0.0f, 1.0f) : 1.0f;
+            if (Cursor == SpineByName) {
+                OutMask[JIndex] = std::cmp_equal(Cursor, JIndex) ? SpineWeight : 1.0f;
                 break;
             }
             Cursor = Skeleton.Joints[static_cast<usize>(Cursor)].ParentIndex;

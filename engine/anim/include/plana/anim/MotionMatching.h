@@ -55,7 +55,6 @@ struct MotionPlaybackVariant {
 
 struct MotionDatabaseClip {
     u32 SourceIndex = 0;
-    f32 DurationSec = 0.0f;
     MotionPlaybackVariant Variant{};
 };
 
@@ -69,6 +68,13 @@ enum class MotionPhase : u8 {
 struct MotionDatabaseFrame {
     u32 ClipIndex = 0;
     f32 TimeSec = 0.0f;
+    // Near a moment with both feet off the ground.
+    bool Running = false;
+    // Speed at the end of the trajectory that this frame's features describe.
+    f32 EndSpeedMps = 0.0f;
+    // Clip time left after this frame, up to the last frame in the database.
+    f32 RemainingSec = 0.0f;
+    MotionPhase Phase = MotionPhase::Moving;
 };
 
 struct MotionRoot {
@@ -85,10 +91,6 @@ struct MotionDatabase {
     std::array<f32, MotionFeatureCount> Offset{};
     std::array<f32, MotionFeatureCount> Scale{};
     std::vector<std::vector<MotionRoot>> SourceRoots;
-    std::vector<u8> FrameRunning;
-    std::vector<f32> FrameEndSpeedMps;
-    std::vector<f32> FrameRemainingSec;
-    std::vector<MotionPhase> FramePhases;
     core::Quat HipsBindModelRotation{1.0f, 0.0f, 0.0f, 0.0f};
 
     [[nodiscard]] bool IsEmpty() const noexcept {
