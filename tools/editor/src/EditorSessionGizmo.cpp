@@ -106,7 +106,7 @@ void EditorSession::ImplState::UpdateViewportPointer(const platform::InputFrame&
         return;
     }
     if (Immersive || CurrentPlayState() == EditorPlayState::Playing || !IsPointerOnViewport() ||
-        Input.IsKeyDown(platform::KeyCode::MouseRight)) {
+        Input.IsKeyDown(platform::KeyCode::MouseRight) || OrbitPivot.has_value()) {
         return;
     }
     if (Pose.has_value()) {

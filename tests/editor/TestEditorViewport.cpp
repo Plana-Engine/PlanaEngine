@@ -3,6 +3,7 @@
 
 #if defined(PLANA_BUILD_EDITOR)
 #include <cmath>
+#include <initializer_list>
 #include <optional>
 #include <string_view>
 
@@ -338,5 +339,88 @@ TEST_CASE("plana::editor turning several selected entities turns them around the
     const glm::dquat Turned{RightNow.Rotation * glm::inverse(RightStart.Rotation)};
     const core::DVec3 Expected = Turned * LeftStart.Position.OffsetFrom(RightStart.Position);
     CHECK(glm::length(LeftNow.Position.OffsetFrom(RightNow.Position) - Expected) < 2e-3);
+}
+
+TEST_CASE("plana::editor the mouse moves the viewer camera over the 3D view only", "[editor][viewport][camera]") {
+    ViewportTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor viewport test");
+    }
+    using platform::KeyCode;
+    world::World& World = Test.Engine.GetWorld();
+    const world::EntityId Left = Test.SpawnBox("left", -0.4);
+    const world::EntityId Right = Test.SpawnBox("right", 0.4);
+    Test.Session.SelectEntity(Left);
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    const auto Seen = [&Test] {
+        return Test.Engine.GetViewerCameraInfo();
+    };
+    const auto Mouse = [&Test](core::Vec2 At, std::initializer_list<KeyCode> Held, core::Vec2 Moved, f32 Wheel) {
+        platform::InputFrame Frame{};
+        Frame.PointerPosition = At;
+        Frame.LookDelta = Moved;
+        Frame.ScrollDelta = Wheel;
+        for (const KeyCode Key : Held) {
+            Frame.SetKeyDown(Key, true);
+        }
+        Test.Engine.GetPlatform().InjectInput(Frame);
+        REQUIRE(Test.Engine.StepFrames(1) == 1);
+    };
+    const auto Press = [&Test](core::Vec2 At, KeyCode Button, bool Alt) {
+        platform::InputFrame Frame{};
+        Frame.PointerPosition = At;
+        Frame.SetKeyDown(KeyCode::LeftAlt, Alt);
+        Frame.SetKeyDown(Button, true);
+        Frame.RecordKeyEvent(Button, true);
+        Test.Engine.GetPlatform().InjectInput(Frame);
+        REQUIRE(Test.Engine.StepFrames(1) == 1);
+    };
+    const core::Vec2 None{0.0f, 0.0f};
+    const core::Vec2 View = Test.Middle("viewport_image");
+    const core::Vec2 Outliner = Test.Middle("outliner_rows");
+
+    const runtime::ViewerCameraInfo Start = Seen();
+    Mouse(Outliner, {}, None, 1.0f);
+    Mouse(View, {KeyCode::MouseRight}, None, 1.0f);
+    CHECK(Seen().Position == Start.Position);
+    Mouse(View, {}, None, -1.0f);
+    const core::DVec3 Back = Seen().Position.OffsetFrom(Start.Position);
+    CHECK(glm::dot(Back, core::DVec3{Start.Rotation * core::Axis::Forward}) < -0.5);
+
+    // A pan that began on the view goes on outside it, one that began outside does nothing.
+    const runtime::ViewerCameraInfo Zoomed = Seen();
+    Press(Outliner, KeyCode::MouseMiddle, false);
+    Mouse(View, {KeyCode::MouseMiddle}, core::Vec2{50.0f, 0.0f}, 0.0f);
+    CHECK(Seen().Position == Zoomed.Position);
+    Mouse(View, {}, None, 0.0f);
+    Press(View, KeyCode::MouseMiddle, false);
+    Mouse(Outliner, {KeyCode::MouseMiddle}, core::Vec2{50.0f, 0.0f}, 0.0f);
+    const core::DVec3 Panned = Seen().Position.OffsetFrom(Zoomed.Position);
+    CHECK(glm::dot(Panned, core::DVec3{Start.Rotation * core::Axis::Right}) > 0.1);
+    Mouse(View, {}, None, 0.0f);
+
+    // Alt + left drag on another entity, then on the selected one's gizmo: it only orbits.
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    const core::WorldPosition64 Box = World.Get<world::GlobalTransformComponent>(Left).Position;
+    const f64 DistanceM = Seen().Position.DistanceTo(Box);
+    for (const world::EntityId Under : {Right, Left}) {
+        const core::WorldPosition64 From = Seen().Position;
+        const core::Vec2 At = Test.PixelsOf(World.Get<world::GlobalTransformComponent>(Under).Position);
+        Press(At, KeyCode::MouseLeft, true);
+        Mouse(At + core::Vec2{60.0f, 0.0f}, {KeyCode::MouseLeft, KeyCode::LeftAlt}, core::Vec2{60.0f, 0.0f}, 0.0f);
+        Mouse(At, {}, None, 0.0f);
+        REQUIRE(Test.Engine.StepFrames(1) == 1);
+        CHECK(Seen().Position.DistanceTo(From) > 0.1);
+        CHECK(Seen().Position.DistanceTo(Box) == Approx(DistanceM).epsilon(1e-3));
+    }
+    CHECK(Test.Session.GetSelectedEntity() == Left);
+    CHECK(World.Get<world::GlobalTransformComponent>(Left).Position == Box);
+
+    // Playing, the view is the game's.
+    const runtime::ViewerCameraInfo Edited = Seen();
+    Test.Engine.SetSimulationPaused(false);
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    Mouse(View, {}, None, 3.0f);
+    CHECK(Seen().Position == Edited.Position);
 }
 #endif

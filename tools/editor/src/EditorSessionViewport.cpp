@@ -2,6 +2,7 @@
 #include <optional>
 
 #include "EditorSessionState.h"
+#include "FocusSelection.h"
 #include "plana/render/Renderer.h"
 
 namespace plana::editor {
@@ -96,6 +97,45 @@ void EditorSession::ImplState::UpdateViewportFocus(const platform::InputFrame& I
     }
     if (!RuntimePtr->GetPlatform().HasWindowFocus() || IsTyping()) {
         ViewportFocused = false;
+    }
+}
+
+std::optional<core::WorldPosition64> EditorSession::ImplState::FindOrbitPivot() const {
+    if (const std::optional<EntityBounds> Selected = MeasureEntityBounds(*RuntimePtr, Selection.GetAll())) {
+        return Selected->Center;
+    }
+    return FindViewportPoint(*RuntimePtr, 0.0f, 0.0f);
+}
+
+// The mouse moves the viewer camera as in Unreal's viewport; the runtime flies it while the right button is held.
+void EditorSession::ImplState::UpdateViewportCamera(const platform::InputFrame& Input) {
+    using platform::KeyCode;
+    const bool CanMove = IsViewerCameraUsed();
+    if (!CanMove || !Input.IsKeyDown(KeyCode::MouseLeft)) {
+        OrbitPivot.reset();
+    }
+    PanningCamera = PanningCamera && CanMove && Input.IsKeyDown(KeyCode::MouseMiddle);
+    if (!CanMove) {
+        return;
+    }
+    const bool RightDown = Input.IsKeyDown(KeyCode::MouseRight);
+    if (RightDown && ViewportFocused) {
+        RuntimePtr->ScaleViewerCameraSpeed(Input.ScrollDelta);
+    }
+    if (IsPointerOnViewport()) {
+        const bool Alt = Input.IsKeyDown(KeyCode::LeftAlt) || Input.IsKeyDown(KeyCode::RightAlt);
+        if (Alt && !RightDown && Input.WasKeyPressed(KeyCode::MouseLeft)) {
+            OrbitPivot = FindOrbitPivot();
+        }
+        PanningCamera = PanningCamera || Input.WasKeyPressed(KeyCode::MouseMiddle);
+        if (!RightDown) {
+            RuntimePtr->ZoomViewerCamera(Input.ScrollDelta);
+        }
+    }
+    if (OrbitPivot.has_value()) {
+        RuntimePtr->OrbitViewerCamera(*OrbitPivot, Input.LookDelta);
+    } else if (PanningCamera) {
+        RuntimePtr->PanViewerCamera(Input.LookDelta);
     }
 }
 

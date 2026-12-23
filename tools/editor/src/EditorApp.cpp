@@ -214,6 +214,7 @@ void EditorSession::ImplState::OnInputStage(const runtime::FrameContext& Frame) 
     FrameKeys.KeysDown = Frame.Input.KeysDown;
     FrameKeys.AddKeyTransitions(Frame.Input);
     UpdateViewportFocus(Frame.Input);
+    UpdateViewportCamera(Frame.Input);
     UpdateViewportPointer(Frame.Input);
     // A chord the Editor takes over the game or the free camera must not also reach them (Ctrl+S flies back, Shift+F1
     // is the game's F1).

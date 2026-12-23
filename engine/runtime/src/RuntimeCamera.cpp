@@ -14,6 +14,12 @@ namespace {
 
 constexpr f32 MinFocusRadiusM = 0.1f;
 
+// Unreal's viewport: a wheel step moves a fixed distance, and the fly speed also sets how far a pan goes.
+constexpr f32 ZoomStepM = 1.0f;
+constexpr f32 SpeedPerWheelStep = 1.2f;
+constexpr f32 SpeedRange = 10.0f;
+constexpr f32 PanSecPerPixel = 0.00125f;
+
 struct FreeCameraInput {
     core::Vec2 Move{0.0f, 0.0f};
     f32 Climb = 0.0f;
@@ -101,6 +107,35 @@ void Runtime::FocusViewerCamera(const core::WorldPosition64& Center, f32 RadiusM
     Viewer.Pose.Position = Center.Translated(-Viewer.Pose.GetForward() * DistanceM);
     Viewer.Placed = true;
     ++Viewer.CutSerial;
+}
+
+void Runtime::ZoomViewerCamera(f32 WheelSteps) noexcept {
+    world::TransformComponent& Pose = Self->ViewerCamera.Pose;
+    Pose.Position = Pose.Position.Translated(Pose.GetForward() * (WheelSteps * ZoomStepM));
+}
+
+void Runtime::ScaleViewerCameraSpeed(f32 WheelSteps) noexcept {
+    constexpr f32 DefaultSpeedMps = world::FreeFlyCameraComponent{}.MoveSpeedMps;
+    f32& SpeedMps = Self->ViewerCamera.Controls.MoveSpeedMps;
+    SpeedMps = std::clamp(
+        SpeedMps * std::pow(SpeedPerWheelStep, WheelSteps),
+        DefaultSpeedMps / SpeedRange,
+        DefaultSpeedMps * SpeedRange
+    );
+}
+
+void Runtime::PanViewerCamera(core::Vec2 MousePixels) noexcept {
+    render_extract::ViewerCameraState& Viewer = Self->ViewerCamera;
+    const core::Vec3 Direction = Viewer.Pose.GetRight() * MousePixels.x - core::Axis::Up * MousePixels.y;
+    Viewer.Pose.Position = Viewer.Pose.Position.Translated(Direction * (Viewer.Controls.MoveSpeedMps * PanSecPerPixel));
+}
+
+void Runtime::OrbitViewerCamera(const core::WorldPosition64& Pivot, core::Vec2 MousePixels) noexcept {
+    render_extract::ViewerCameraState& Viewer = Self->ViewerCamera;
+    const core::Quat Turned = TurnFreeCamera(Viewer.Pose, MousePixels * Viewer.Controls.LookTurnPerPixelRad);
+    const glm::dquat Turn{Turned * glm::inverse(Viewer.Pose.Rotation)};
+    Viewer.Pose.Position = Pivot.Translated(Turn * Viewer.Pose.Position.OffsetFrom(Pivot));
+    Viewer.Pose.Rotation = Turned;
 }
 
 void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaSec) {
