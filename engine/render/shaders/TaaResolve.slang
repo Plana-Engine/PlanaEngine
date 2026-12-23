@@ -40,8 +40,8 @@ float LanczosWeight(float Distance) {
 }
 
 // The history is resampled again every frame, so the filter's loss compounds, and a sharp filter keeps more of a moving
-// view. Its negative weights also draw dark and bright rims along edges, so the result stays within the four texels
-// around the sample.
+// view. Its negative weights also draw dark and bright rims along edges, so the result stays within the 4x4 texels
+// around the sample. Fewer texels would also cut off detail whose peak lies between them.
 float3 SampleHistoryLanczos(float2 Uv) {
     const float2 SamplePosition = Uv / Push.InverseResolution - 0.5;
     const int2 Base = int2(floor(SamplePosition));
@@ -64,7 +64,7 @@ float3 SampleHistoryLanczos(float2 Uv) {
                 BindlessTextures[NonUniformResourceIndex(Push.PreviousHistoryBindless)].Load(int3(Texel, 0)).rgb;
             Sum += History * (Weights[X].x * Weights[Y].y);
             const bool AroundSample =
-                X >= LanczosRadius - 1 && X <= LanczosRadius && Y >= LanczosRadius - 1 && Y <= LanczosRadius;
+                X >= LanczosRadius - 2 && X <= LanczosRadius + 1 && Y >= LanczosRadius - 2 && Y <= LanczosRadius + 1;
             if (AroundSample) {
                 Darkest = min(Darkest, History);
                 Brightest = max(Brightest, History);
