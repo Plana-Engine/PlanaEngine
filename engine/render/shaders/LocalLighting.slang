@@ -42,8 +42,13 @@ float EvaluateSpotIesProfile(GpuLocalLight Light, float3 P) {
     float3 Direction = normalize(P - Light.PositionAndRange.xyz);
     float Vertical = acos(clamp(dot(Direction, Forward), -1.0, 1.0)) * (1.0 / Pi);
     float Horizontal = atan2(dot(Direction, Up), dot(Direction, Right)) * (0.5 / Pi);
-    float2 Uv = float2(Vertical, Horizontal < 0.0 ? Horizontal + 1.0 : Horizontal);
     uint Texture = uint(Slot) - 1u;
+    uint Width;
+    uint Height;
+    BindlessTextures[NonUniformResourceIndex(Texture)].GetDimensions(Width, Height);
+    // The sampler repeats: right around the light, but the axis must not blend with the angle behind the light.
+    float HalfTexel = 0.5 / float(Width);
+    float2 Uv = float2(clamp(Vertical, HalfTexel, 1.0 - HalfTexel), Horizontal);
     return BindlessTextures[NonUniformResourceIndex(Texture)].SampleLevel(Uv, 0.0).r;
 }
 

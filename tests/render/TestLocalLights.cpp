@@ -2,6 +2,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "TestConsoleSilence.h"
@@ -11,7 +12,9 @@
 #include "TestValueOf.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
+#include "plana/core/Math.h"
 #include "plana/render/GoldenImage.h"
+#include "plana/render/RenderScene.h"
 #include "plana/render/Renderer.h"
 #include "plana/render_extract/RenderLookTuning.h"
 #include "plana/rhi/Device.h"
@@ -230,5 +233,62 @@ TEST_CASE("An IES profile shapes the brightness of a spot light", "[render][ligh
     );
 
     CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
+    Engine.Shutdown();
+}
+
+TEST_CASE("An IES profile is as bright on the axis of the light as beside it", "[render][lights]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(
+            plana::test::MakeGpuSceneConfig("plana-ies-axis", PLANA_TEST_SCENE_DIR "/spot_shadow.scene.json", 160, 120)
+        )) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping IES axis test");
+    }
+    render::Renderer& TargetRenderer = *Engine.TryGetRenderer();
+
+    // The camera sits in the light and looks along its axis at a wall.
+    render::RenderScene Scene{};
+    Scene.Camera.WorldOrigin = core::WorldPosition64{0.0, 0.0, 0.0};
+    Scene.Camera.Forward = core::Axis::Forward;
+    Scene.Camera.AspectRatio = 160.0f / 120.0f;
+    Scene.Camera.FovYRadians = glm::radians(8.0f);
+    Scene.PostProcess.ToneMapper = render::ToneMapOperator::Neutral;
+    Scene.PostProcess.AntiAliasing = render::AntiAliasingMode::None;
+    Scene.PostProcess.AutoExposureEnabled = false;
+    Scene.PostProcess.Bloom.Enabled = false;
+    Scene.Environment.SunIntensity = 0.0f;
+    Scene.Environment.IblIntensity = 0.0f;
+    render::RenderObject Wall{};
+    Wall.MeshKind = render::RenderMeshKind::Box;
+    Wall.UseBindlessChecker = false;
+    Wall.WorldPosition = core::WorldPosition64{0.0, 0.0, -5.5};
+    Wall.Scale = core::Vec3{20.0f, 20.0f, 1.0f};
+    Wall.TintColor = core::Vec4{0.8f, 0.8f, 0.8f, 1.0f};
+    Scene.Objects.push_back(Wall);
+    render::RenderLocalLight Light{};
+    Light.Type = render::RenderLocalLightType::Spot;
+    Light.WorldPosition = core::WorldPosition64{0.0, 0.0, 0.0};
+    Light.Intensity = 40.0f;
+    Light.RangeM = 20.0f;
+    Light.InnerConeRadians = 0.7f;
+    Light.OuterConeRadians = 0.8f;
+    Light.IesProfilePath = "engine://lights/ies/halo_rings";
+    Scene.LocalLights.push_back(Light);
+    TargetRenderer.SetRenderScene(std::move(Scene));
+    for (u32 Frame = 0; Frame < 4u; ++Frame) {
+        REQUIRE(TargetRenderer.RenderFrame(true));
+    }
+    render::ImageRgba8 Image{};
+    REQUIRE(TargetRenderer.ReadLastFrameImage(Image));
+    test::SaveTestImage("spot_ies_axis", Image);
+    const double OnAxis = plana::test::MeanLuma(Image, 79, 59, 81, 61);
+    const double TwoDegreesBeside = plana::test::MeanLuma(Image, 109, 59, 111, 61);
+    INFO("on the axis " << OnAxis << ", two degrees beside it " << TwoDegreesBeside);
+    REQUIRE(TwoDegreesBeside > 0.1);
+    REQUIRE(TwoDegreesBeside < 0.95);
+    CHECK(OnAxis > TwoDegreesBeside * 0.97);
+
+    CHECK(TargetRenderer.GetDevice().GetValidationStats().ErrorCount == 0u);
     Engine.Shutdown();
 }
