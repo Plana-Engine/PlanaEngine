@@ -328,7 +328,8 @@ core::Result<u32> Installation::MarkDamagedPacks() const {
             return !Hash || *Hash != File.Sha256;
         });
         if (IsDamaged) {
-            Pack.Archive.Sha256.clear();
+            // The hash of no archive, so the pack counts as missing.
+            Pack.Archive.Sha256.assign(Pack.Archive.Sha256.size(), '0');
             ++DamagedCount;
         }
     }

@@ -85,9 +85,15 @@ core::Json ToPageJson(const LauncherState& State) {
     return Out;
 }
 
-LauncherSession::LauncherSession(Installation InInstall, fs::path InLauncherProgram, IReleaseSource& InSource)
+LauncherSession::LauncherSession(
+    Installation InInstall,
+    fs::path InLauncherProgram,
+    std::string InLauncherVersion,
+    IReleaseSource& InSource
+)
     : Install(std::move(InInstall))
     , LauncherProgram(std::move(InLauncherProgram))
+    , LauncherVersion(std::move(InLauncherVersion))
     , Source(InSource) {
     SettlePhase({});
 }
@@ -243,7 +249,7 @@ void LauncherSession::SettlePhase(core::Result<void> Outcome) {
 core::Result<void> LauncherSession::FetchLatest() {
     core::Result<std::string> Text = Source.FetchLatestManifest();
     ChangeState([&Text](LauncherState& Changed) {
-        Changed.IsOffline = !Text.has_value();
+        Changed.IsOffline = !Text && Text.error().Code == core::ErrorCode::NotFound;
     });
     if (!Text) {
         return core::Fail(std::move(Text).error());
@@ -251,6 +257,15 @@ core::Result<void> LauncherSession::FetchLatest() {
     core::Result<ReleaseManifest> Latest = ParseReleaseManifest(*Text);
     if (!Latest) {
         return core::Fail(std::move(Latest).error());
+    }
+    // An old release stays signed: whoever offers it again would bring back what a newer one fixed.
+    for (const std::string& Present : {LauncherVersion, GetState().InstalledVersion}) {
+        if (IsOlderVersion(Latest->Version, Present)) {
+            return core::Fail(
+                core::ErrorCode::Unsupported,
+                std::format("the offered release {} is older than {}, which is here", Latest->Version, Present)
+            );
+        }
     }
     ChangeState([&Latest](LauncherState& Changed) {
         Changed.Latest = *std::move(Latest);

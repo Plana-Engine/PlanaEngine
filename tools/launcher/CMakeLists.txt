@@ -21,6 +21,11 @@ target_link_libraries(plana_launcher_lib
         plana::platform
 )
 
+if(WIN32)
+    target_sources(plana_launcher_lib PRIVATE src/ReleaseSignature.cpp)
+    target_link_libraries(plana_launcher_lib PRIVATE bcrypt crypt32)
+endif()
+
 if(NOT PLANA_BUILD_LAUNCHER)
     return()
 endif()
@@ -50,7 +55,25 @@ file(CONFIGURE OUTPUT "${_plana_launcher_rc}" CONTENT "${_plana_launcher_resourc
 set_source_files_properties("${_plana_launcher_rc}" PROPERTIES OBJECT_DEPENDS "${_plana_launcher_page}")
 target_sources(plana_launcher PRIVATE "${_plana_launcher_rc}")
 
-target_compile_definitions(plana_launcher PRIVATE UNICODE)
+# What this launcher trusts. Without the key file, which scripts/release/make_release_key.ps1 writes, it accepts nothing.
+set(PLANA_RELEASE_VERSION "0.0.0" CACHE STRING "Release the launcher is built for (.github/workflows/release.yml)")
+set(_plana_release_key_file "${CMAKE_CURRENT_SOURCE_DIR}/release_public_key.txt")
+set(_plana_release_key "")
+if(EXISTS "${_plana_release_key_file}")
+    file(STRINGS "${_plana_release_key_file}" _plana_release_key LIMIT_COUNT 1)
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${_plana_release_key_file}")
+endif()
+
+target_compile_definitions(plana_launcher PRIVATE
+    UNICODE
+    "PLANA_RELEASE_PUBLIC_KEY=\"${_plana_release_key}\""
+    "PLANA_RELEASE_VERSION=\"${PLANA_RELEASE_VERSION}\""
+)
+if(PLANA_SHIPPING)
+    # Windows takes the DLLs the program names from System32 only, not from the folder it runs in: the same as
+    # SetDefaultDllDirectories in Main.cpp, before the first line of ours runs. 0x800 = LOAD_LIBRARY_SEARCH_SYSTEM32.
+    target_link_options(plana_launcher PRIVATE "/DEPENDENTLOADFLAG:0x800")
+endif()
 target_link_libraries(plana_launcher
     PRIVATE
         plana::compiler_options

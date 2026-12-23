@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "WideText.h"
+#include "plana/launcher/ReleaseSignature.h"
 
 namespace plana::launcher {
 
@@ -118,10 +119,7 @@ core::Result<void> ReadBody(const Response& From, ChunkFunction&& OnChunk) {
     }
 }
 
-}  // namespace
-
-core::Result<std::string> GitHubReleaseSource::FetchLatestManifest() {
-    const std::string Path = std::format("{}/latest/download/manifest.json", ReleasesPath);
+core::Result<std::string> FetchText(const std::string& Path) {
     const core::Result<Response> Answer = SendGet(Path, 0);
     if (!Answer) {
         return core::Fail(Answer.error());
@@ -138,6 +136,24 @@ core::Result<std::string> GitHubReleaseSource::FetchLatestManifest() {
         return core::Fail(Read.error());
     }
     return Text;
+}
+
+}  // namespace
+
+core::Result<std::string> GitHubReleaseSource::FetchLatestManifest() {
+    const std::string Path = std::format("{}/latest/download/manifest.json", ReleasesPath);
+    core::Result<std::string> Manifest = FetchText(Path);
+    if (!Manifest) {
+        return Manifest;
+    }
+    const core::Result<std::string> Signature = FetchText(Path + ".sig");
+    if (!Signature) {
+        return core::Fail(Signature.error());
+    }
+    if (!IsSignatureValid(*Manifest, *Signature, PLANA_RELEASE_PUBLIC_KEY)) {
+        return core::Fail(core::ErrorCode::Unsupported, "the newest release is not signed with our key");
+    }
+    return Manifest;
 }
 
 core::Result<void> GitHubReleaseSource::Download(

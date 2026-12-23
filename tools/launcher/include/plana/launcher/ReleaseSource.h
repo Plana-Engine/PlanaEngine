@@ -20,7 +20,8 @@ public:
     IReleaseSource& operator=(const IReleaseSource&) = delete;
     virtual ~IReleaseSource() = default;
 
-    // The text of the newest release's manifest.json.
+    // The text of the newest release's manifest.json, once its signature proves that we made it.
+    // Returns ErrorCode::NotFound when the releases cannot be reached and ErrorCode::Unsupported without that proof.
     [[nodiscard]] virtual core::Result<std::string> FetchLatestManifest() = 0;
 
     // Appends what Destination lacks of Asset. OnBytes gets the size of each piece as it arrives.

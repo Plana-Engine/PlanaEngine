@@ -66,7 +66,13 @@ enum class ProductMode : u8 {
 class LauncherSession final {
 public:
     // InLauncherProgram: the installed launcher, which a check replaces when the newest release has another one.
-    LauncherSession(Installation InInstall, std::filesystem::path InLauncherProgram, IReleaseSource& InSource);
+    // InLauncherVersion: the release this launcher came with; it refuses older ones.
+    LauncherSession(
+        Installation InInstall,
+        std::filesystem::path InLauncherProgram,
+        std::string InLauncherVersion,
+        IReleaseSource& InSource
+    );
     ~LauncherSession();
     LauncherSession(const LauncherSession&) = delete;
     LauncherSession& operator=(const LauncherSession&) = delete;
@@ -105,6 +111,7 @@ private:
 
     Installation Install;
     std::filesystem::path LauncherProgram;
+    std::string LauncherVersion;
     IReleaseSource& Source;
 
     mutable std::mutex StateMutex;

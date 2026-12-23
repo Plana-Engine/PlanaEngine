@@ -46,6 +46,7 @@ struct ReleaseProduct {
 // manifest.json of a release, written by scripts/release/build_release.py. installed.json keeps the same format for
 // what is on disk.
 struct ReleaseManifest {
+    // Numbers with dots, such as 0.1.12. Empty in installed.json while the first install is unfinished.
     std::string Version;
     std::string ReleaseDate;
     std::string Title;
@@ -58,6 +59,8 @@ struct ReleaseManifest {
 
 [[nodiscard]] core::Result<ReleaseManifest> ParseReleaseManifest(std::string_view Text);
 [[nodiscard]] std::string WriteReleaseManifest(const ReleaseManifest& Manifest);
+
+[[nodiscard]] bool IsOlderVersion(std::string_view Version, std::string_view Than);
 
 [[nodiscard]] const ReleasePack* FindPack(const ReleaseManifest& Manifest, std::string_view Name);
 

@@ -111,7 +111,8 @@ public:
 private:
     void OpenSession(fs::path Folder) {
         const fs::path Program = Folder / LauncherFileName;
-        Session = std::make_unique<LauncherSession>(Installation(std::move(Folder)), Program, Source);
+        Session =
+            std::make_unique<LauncherSession>(Installation(std::move(Folder)), Program, PLANA_RELEASE_VERSION, Source);
     }
 
     [[nodiscard]] const fs::path& GetInstallFolder() const {
@@ -271,6 +272,8 @@ i32 RunLauncher() {
 
 // NOLINTNEXTLINE(readability-identifier-naming,custom-fixed-width-integers): Windows starts a window program by this.
 int WINAPI wWinMain(HINSTANCE, HINSTANCE, PWSTR, int) {
+    // The installer runs from the downloads folder, where any web page can leave a DLL.
+    SetDefaultDllDirectories(LOAD_LIBRARY_SEARCH_SYSTEM32);
     SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
     if (LauncherWindow::FocusOpenLauncher()) {
         return 0;

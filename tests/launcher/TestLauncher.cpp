@@ -24,6 +24,7 @@
 #include "plana/launcher/Installation.h"
 #include "plana/launcher/LauncherSession.h"
 #include "plana/launcher/ReleaseManifest.h"
+#include "plana/launcher/ReleaseSignature.h"
 #include "plana/launcher/ReleaseSource.h"
 #include "plana/launcher/Sha256.h"
 #include "plana/platform/ChildProcess.h"
@@ -68,7 +69,7 @@ public:
 
     core::Result<std::string> FetchLatestManifest() override {
         if (IsOffline) {
-            return core::Fail(core::ErrorCode::IoFailed, "no network");
+            return core::Fail(core::ErrorCode::NotFound, "no network");
         }
         return launcher::WriteReleaseManifest(Latest);
     }
@@ -138,11 +139,13 @@ private:
     fs::path Folder;
 };
 
+const std::string SomeHash(64, 'a');
+
 ReleaseManifest MakeRelease(std::string Version) {
     ReleaseManifest Manifest;
     Manifest.Version = std::move(Version);
     Manifest.ReleaseDate = "2030-01-02";
-    Manifest.Launcher = {.ReleaseTag = "v1", .FileName = "Setup.exe", .Size = 1, .Sha256 = "00"};
+    Manifest.Launcher = {.ReleaseTag = "v1", .FileName = "Setup.exe", .Size = 1, .Sha256 = SomeHash};
     Manifest.Products = {
         {.Name = "editor", .DisplayName = "Editor", .Executable = "plana.exe", .DefaultScene = "engine://a.scene.json"}
     };
@@ -153,7 +156,7 @@ struct InstalledEngine {
     explicit InstalledEngine(std::string_view Name)
         : Folder(Name)
         , Source(Folder.Path / "releases")
-        , Session(launcher::Installation(Folder.Path / "install"), Folder.Path / "PlanaLauncher.exe", Source) {
+        , Session(launcher::Installation(Folder.Path / "install"), Folder.Path / "PlanaLauncher.exe", "1", Source) {
         Source.Latest = MakeRelease("1");
         Source.AddPack(Source.Latest, "program", {{"plana.exe", "program 1"}, {"old.dll", "library"}});
         Source.AddPack(Source.Latest, "content", {{"content/a.json", "a 1"}, {"content/b.json", "b 1"}});
@@ -197,13 +200,29 @@ TEST_CASE("SHA-256 matches the published test vectors", "[launcher]") {
     );
 }
 
+#if defined(_WIN32)
+TEST_CASE("Only a text that our key signed counts as ours", "[launcher]") {
+    // Made with OpenSSL, for a key that was thrown away.
+    constexpr std::string_view Key =
+        "RUNTMSAAAAAsOgsnyixqp1lhaX/w+aYO0KsLY+gaScUjn68CP9b7EC9++HNZVhnGJrA6PoQW6GFEnp0ChSQm4Ff9wm51AAkf";
+    constexpr std::string_view Signature =
+        "zeYzH1pZt1Va9xSYb1b1K20Lw0+XBLnf8iPI4O4Efb2RJq9WZoYOieFzwD6m32Zqx+bl0MJeLMLhePqaIU/o6g==\r\n";
+    CHECK(launcher::IsSignatureValid(R"({"version": "1"})", Signature, Key));
+    CHECK_FALSE(launcher::IsSignatureValid(R"({"version": "2"})", Signature, Key));
+    CHECK_FALSE(launcher::IsSignatureValid(R"({"version": "1"})", "", Key));
+    CHECK_FALSE(launcher::IsSignatureValid(R"({"version": "1"})", "not base64!", Key));
+    CHECK_FALSE(launcher::IsSignatureValid(R"({"version": "1"})", Key, Key));
+    CHECK_FALSE(launcher::IsSignatureValid(R"({"version": "1"})", Signature, ""));
+}
+#endif
+
 TEST_CASE("A release manifest survives writing and reading", "[launcher]") {
     ReleaseManifest Manifest = MakeRelease("3");
     Manifest.Notes = {"first", "second"};
     Manifest.Packs = {
         {.Name = "program",
-         .Archive = {.ReleaseTag = "v2", .FileName = "program.tar.gz", .Size = 5'000'000'000U, .Sha256 = "ab"},
-         .Files = {{.Path = "a/b.txt", .Size = 3, .Sha256 = "cd"}}}
+         .Archive = {.ReleaseTag = "v2", .FileName = "program.tar.gz", .Size = 5'000'000'000U, .Sha256 = SomeHash},
+         .Files = {{.Path = "a/b.txt", .Size = 3, .Sha256 = SomeHash}}}
     };
     const ReleaseManifest Read =
         test::ValueOf(launcher::ParseReleaseManifest(launcher::WriteReleaseManifest(Manifest)));
@@ -220,11 +239,31 @@ TEST_CASE("A release manifest cannot name a file outside the engine folder", "[l
         ReleaseManifest Manifest = MakeRelease("1");
         Manifest.Packs = {
             {.Name = "program",
-             .Archive = {.ReleaseTag = "v1", .FileName = "p", .Size = 1, .Sha256 = "ab"},
-             .Files = {{.Path = std::string(Path), .Size = 3, .Sha256 = "cd"}}}
+             .Archive = {.ReleaseTag = "v1", .FileName = "p", .Size = 1, .Sha256 = SomeHash},
+             .Files = {{.Path = std::string(Path), .Size = 3, .Sha256 = SomeHash}}}
         };
         INFO(Path);
         CHECK_FALSE(launcher::ParseReleaseManifest(launcher::WriteReleaseManifest(Manifest)));
+    }
+}
+
+TEST_CASE("A release manifest cannot use a hash that is not one", "[launcher]") {
+    for (const std::string& Hash : {std::string("../a"), std::string{}, std::string(63, 'a'), std::string(64, 'g')}) {
+        ReleaseManifest Manifest = MakeRelease("1");
+        Manifest.Launcher.Sha256 = Hash;
+        INFO(Hash);
+        CHECK_FALSE(launcher::ParseReleaseManifest(launcher::WriteReleaseManifest(Manifest)));
+    }
+}
+
+TEST_CASE("Release versions compare as numbers", "[launcher]") {
+    CHECK(launcher::IsOlderVersion("0.1.9", "0.1.10"));
+    CHECK(launcher::IsOlderVersion("", "0.1.1"));
+    CHECK_FALSE(launcher::IsOlderVersion("0.1.10", "0.1.10"));
+    CHECK_FALSE(launcher::IsOlderVersion("0.2.0", "0.1.10"));
+    for (const std::string_view Version : {"1.", ".1", "1..2", "a", "-1", "1 ", "99999999999"}) {
+        INFO(Version);
+        CHECK_FALSE(launcher::ParseReleaseManifest(launcher::WriteReleaseManifest(MakeRelease(std::string(Version)))));
     }
 }
 
@@ -386,6 +425,35 @@ TEST_CASE("A check replaces an older launcher", "[launcher]") {
     Engine.Session.CheckForUpdate();
     Engine.Session.WaitUntilIdle();
     CHECK(Engine.Source.Downloaded.empty());
+}
+
+TEST_CASE("A launcher refuses a release older than itself or the installed engine", "[launcher]") {
+    InstalledEngine Engine("launcher_refuses_older");
+    const auto IsRefused = [&Engine] {
+        const std::optional<core::Error> Failure = Engine.Session.GetState().Failure;
+        return Failure.has_value() && Failure->Code == core::ErrorCode::Unsupported;
+    };
+    Engine.Source.Latest.Version = "0.9";
+    Engine.Update();
+    CHECK(IsRefused());
+    CHECK(Engine.Session.GetState().Phase == LauncherPhase::NotInstalled);
+
+    Engine.Source.Latest.Version = "3";
+    Engine.Update();
+    CHECK(Engine.Session.GetState().InstalledVersion == "3");
+
+    const fs::path Program = Engine.Folder.Path / "PlanaLauncher.exe";
+    WriteText(Program, "launcher 3");
+    Engine.Source.Latest.Version = "2";
+    Engine.Source.Downloaded.clear();
+    Engine.Session.CheckForUpdate();
+    Engine.Session.WaitUntilIdle();
+    CHECK(IsRefused());
+    Engine.Update();
+    CHECK(IsRefused());
+    CHECK(Engine.Source.Downloaded.empty());
+    CHECK(ReadText(Program) == "launcher 3");
+    CHECK(Engine.Session.GetState().InstalledVersion == "3");
 }
 
 TEST_CASE("Uninstalling keeps what the user made", "[launcher]") {

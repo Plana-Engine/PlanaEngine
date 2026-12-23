@@ -1,8 +1,10 @@
 #include "plana/launcher/ReleaseManifest.h"
 
 #include <algorithm>
+#include <charconv>
 #include <format>
 #include <optional>
+#include <system_error>
 #include <utility>
 
 #include "plana/core/CanonicalJson.h"
@@ -40,11 +42,39 @@ void ReadInsidePath(core::JsonObjectReader& Reader, std::string_view Key, std::s
     }
 }
 
+// The launcher names a download by its hash before it can compare the two.
+void ReadSha256(core::JsonObjectReader& Reader, std::string& OutSha256) {
+    constexpr usize HexLength = 64;
+    Reader.ReadRequired("sha256", OutSha256);
+    const bool IsHash =
+        OutSha256.size() == HexLength && OutSha256.find_first_not_of("0123456789abcdef") == std::string::npos;
+    if (!Reader.HasError() && !IsHash) {
+        Reader.Fail("sha256", std::format("'{}' is not a SHA-256 hash", OutSha256));
+    }
+}
+
+// Nothing when Version is not numbers with dots.
+std::optional<std::vector<u32>> ParseVersion(std::string_view Version) {
+    std::vector<u32> Numbers;
+    while (!Version.empty()) {
+        u32 Number = 0;
+        const char* End = Version.data() + Version.size();
+        const std::from_chars_result Read = std::from_chars(Version.data(), End, Number);
+        const bool IsLast = Read.ptr == End;
+        if (Read.ec != std::errc{} || (!IsLast && (*Read.ptr != '.' || Read.ptr + 1 == End))) {
+            return std::nullopt;
+        }
+        Numbers.push_back(Number);
+        Version.remove_prefix(static_cast<usize>(Read.ptr - Version.data()) + (IsLast ? 0U : 1U));
+    }
+    return Numbers;
+}
+
 void ReadAsset(core::JsonObjectReader& Reader, ReleaseAsset& Out) {
     ReadInsidePath(Reader, "release_tag", Out.ReleaseTag);
     ReadInsidePath(Reader, "file_name", Out.FileName);
     Reader.ReadRequired("size", Out.Size);
-    Reader.ReadRequired("sha256", Out.Sha256);
+    ReadSha256(Reader, Out.Sha256);
 }
 
 core::Json WriteAsset(const ReleaseAsset& Asset) {
@@ -79,6 +109,9 @@ core::Result<ReleaseManifest> ParseReleaseManifest(std::string_view Text) {
     }
     ReleaseManifest Manifest;
     Reader.ReadRequired("version", Manifest.Version);
+    if (!Reader.HasError() && !ParseVersion(Manifest.Version).has_value()) {
+        Reader.Fail("version", std::format("'{}' is not numbers with dots", Manifest.Version));
+    }
     Reader.ReadRequired("release_date", Manifest.ReleaseDate);
     Reader.Read("title", Manifest.Title);
     Reader.Read("notes", Manifest.Notes);
@@ -101,7 +134,7 @@ core::Result<ReleaseManifest> ParseReleaseManifest(std::string_view Text) {
         Item.ReadArray("files", Out.Files, [](core::JsonObjectReader& FileItem, ReleaseFile& File) {
             ReadInsidePath(FileItem, "path", File.Path);
             FileItem.ReadRequired("size", File.Size);
-            FileItem.ReadRequired("sha256", File.Sha256);
+            ReadSha256(FileItem, File.Sha256);
         });
     });
     if (core::Result<void> Read = Reader.Finish(); !Read) {
@@ -148,6 +181,10 @@ std::string WriteReleaseManifest(const ReleaseManifest& Manifest) {
     }
     Root["packs"] = std::move(Packs);
     return core::ToCanonicalJsonText(Root);
+}
+
+bool IsOlderVersion(std::string_view Version, std::string_view Than) {
+    return ParseVersion(Version) < ParseVersion(Than);
 }
 
 const ReleasePack* FindPack(const ReleaseManifest& Manifest, std::string_view Name) {
