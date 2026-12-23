@@ -9,6 +9,7 @@ capture folders. Standard library only; no engine run.
 
 import argparse
 import filecmp
+import importlib
 import json
 import os
 import struct
@@ -18,6 +19,7 @@ import tempfile
 import unittest
 import zlib
 from pathlib import Path
+from unittest import mock
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 CAPTURE_DIRECTORY = os.path.join(ROOT, "scripts", "capture")
@@ -172,6 +174,41 @@ class MaterialSamplesTest(unittest.TestCase):
             with open(physical, "w", encoding="utf-8") as handle:
                 json.dump(scene, handle)
             self.assertEqual(len(lookdev_capture.shot_cameras(physical, content_root)), 8)
+
+
+class MaterialLibraryTest(unittest.TestCase):
+    def setUp(self):
+        self.library = importlib.import_module("material_library")
+
+    def test_every_scan_is_pinned_and_nothing_else_is(self):
+        scans = {base.scan for base in self.library.LIBRARY_BASES if base.scan is not None}
+        self.assertEqual(scans, set(self.library.PINS))
+        for scan in scans:
+            downloads = self.library.Scan(scan).downloads()
+            self.assertEqual(len({name for name, _, _ in downloads}), len(self.library.SCAN_MAPS))
+            for name, url, sha256 in downloads:
+                self.assertTrue(url.endswith(f"/{scan}/{name}"), url)
+                self.assertRegex(sha256, "^[0-9a-f]{64}$")
+
+    def test_variants_differ_only_in_their_small_material_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            for base in self.library.LIBRARY_BASES:
+                materials = [
+                    json.loads(self.library.write_variant(base, variant, Path(directory)).read_text(encoding="utf-8"))
+                    for variant in base.variants
+                ]
+                self.assertEqual(len({json.dumps(material) for material in materials}), len(materials), base.name)
+                for material in materials:
+                    shader = material["custom_shader"].removeprefix("engine://")
+                    self.assertTrue(os.path.isfile(os.path.join(ROOT, "content", shader)), shader)
+                    self.assertEqual(material.get("albedo_texture"), materials[0].get("albedo_texture"))
+
+    def test_showroom_has_a_camera_for_every_material(self):
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(self.library, "SCENES", Path(directory)):
+            self.library.write_scene("day", 14.3, self.library.day_lights())
+            path = os.path.join(directory, "lookdev_day.scene.json")
+            cameras = lookdev_capture.shot_cameras(path, directory)
+        self.assertEqual(len(cameras), 2 * len(self.library.LIBRARY_BASES))
 
 
 class CityAlleyTest(unittest.TestCase):
