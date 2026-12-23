@@ -37,19 +37,24 @@ TEST_CASE("The Editor starts again after a crash where it was, once", "[editor][
 
     const editor::CrashRelaunch::TimePoint Start{};
     editor::CrashRelaunch Relaunch;
-    CHECK_FALSE(Relaunch.Update("engine://scenes/a.scene.json", Start));
+    Relaunch.Update("engine://scenes/a.scene.json", Start);
+    CHECK_FALSE(Relaunch.IsReady());
     SECTION("a normal run is ready at once") {
         Relaunch.Start("ai_chat", 0, false, Start);
-        CHECK(Relaunch.Update("engine://scenes/a.scene.json", Start));
+        Relaunch.Update("engine://scenes/a.scene.json", Start);
+        CHECK(Relaunch.IsReady());
     }
     SECTION("a run started after a crash has to last first") {
         Relaunch.Start("ai_chat", 0, true, Start);
         const auto Proven = Start + editor::CrashRelaunch::ProvenRunTime;
-        CHECK_FALSE(Relaunch.Update("engine://scenes/a.scene.json", Proven - std::chrono::milliseconds(1)));
-        CHECK(Relaunch.Update("engine://scenes/a.scene.json", Proven));
+        Relaunch.Update("engine://scenes/a.scene.json", Proven - std::chrono::milliseconds(1));
+        CHECK_FALSE(Relaunch.IsReady());
+        Relaunch.Update("engine://scenes/a.scene.json", Proven);
+        CHECK(Relaunch.IsReady());
     }
     Relaunch.Stop();
-    CHECK_FALSE(Relaunch.Update("engine://scenes/a.scene.json", Start + std::chrono::hours(1)));
+    Relaunch.Update("engine://scenes/a.scene.json", Start + std::chrono::hours(1));
+    CHECK_FALSE(Relaunch.IsReady());
 }
 
 #endif

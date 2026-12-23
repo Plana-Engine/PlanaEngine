@@ -29,8 +29,12 @@ public:
     static constexpr std::chrono::seconds ProvenRunTime{60};
 
     void Start(std::string InChatDirectory, u16 InAgentPort, bool StartedAfterCrash, TimePoint Now);
-    // Every frame; true while a crash now would start the Editor again.
-    bool Update(std::string_view ScenePath, TimePoint Now);
+    // Every frame.
+    void Update(std::string_view ScenePath, TimePoint Now);
+    // A crash now would start the Editor again.
+    [[nodiscard]] bool IsReady() const noexcept {
+        return ReadyScene.has_value();
+    }
     void Stop();
 
 private:

@@ -184,7 +184,7 @@ void EditorSession::ImplState::OnInputStage(const runtime::FrameContext& Frame) 
     // Before the ticks, so an edit that makes one crash is already kept.
     const auto Now = std::chrono::steady_clock::now();
     Commands->KeepUnsavedEdits(Now);
-    (void)Relaunch.Update(RuntimePtr->GetLoadedScenePath(), Now);
+    Relaunch.Update(RuntimePtr->GetLoadedScenePath(), Now);
     // Before the runtime takes the frame's input from an Editor that does not give it to the game; the buttons
     // and shortcuts run with the frame's UI (OnBeforeRender).
     if (Dialog != EditorDialog::None) {

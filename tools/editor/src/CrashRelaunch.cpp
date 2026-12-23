@@ -32,26 +32,23 @@ void CrashRelaunch::Start(std::string InChatDirectory, u16 InAgentPort, bool Sta
     ReadyAt = StartedAfterCrash ? Now + ProvenRunTime : Now;
 }
 
-bool CrashRelaunch::Update(std::string_view ScenePath, TimePoint Now) {
-    if (!ReadyAt.has_value() || Now < *ReadyAt) {
-        return false;
+void CrashRelaunch::Update(std::string_view ScenePath, TimePoint Now) {
+    if (!ReadyAt.has_value() || Now < *ReadyAt || ReadyScene == ScenePath) {
+        return;
     }
-    if (ReadyScene != ScenePath) {
-        ReadyScene = std::string(ScenePath);
-        platform::SetCrashRelaunch(
-            platform::ProcessLaunchRequest{
-                .ExecutablePath = platform::GetCurrentExecutablePath(),
-                .Arguments = BuildCrashRelaunchArguments(
-                    platform::GetCurrentProcessArguments(),
-                    ScenePath,
-                    ChatDirectory,
-                    AgentPort,
-                    platform::GetCurrentProcessIdentifier()
-                ),
-            }
-        );
-    }
-    return true;
+    ReadyScene = std::string(ScenePath);
+    platform::SetCrashRelaunch(
+        platform::ProcessLaunchRequest{
+            .ExecutablePath = platform::GetCurrentExecutablePath(),
+            .Arguments = BuildCrashRelaunchArguments(
+                platform::GetCurrentProcessArguments(),
+                ScenePath,
+                ChatDirectory,
+                AgentPort,
+                platform::GetCurrentProcessIdentifier()
+            ),
+        }
+    );
 }
 
 void CrashRelaunch::Stop() {
