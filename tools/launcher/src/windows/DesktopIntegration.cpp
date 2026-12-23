@@ -2,6 +2,7 @@
 
 #include <ShObjIdl.h>
 #include <ShlObj.h>
+#include <dxgi.h>
 #include <shellapi.h>
 #include <wrl/client.h>
 
@@ -199,6 +200,31 @@ std::optional<fs::path> AskForFolder(HWND Owner, const fs::path& Start) {
     fs::path Folder(Text);
     CoTaskMemFree(Text);
     return Folder;
+}
+
+GraphicsAdapter FindGraphicsAdapter() {
+    ComPtr<IDXGIFactory1> Factory;
+    ComPtr<IDXGIAdapter1> Adapter;
+    DXGI_ADAPTER_DESC1 Description{};
+    if (SUCCEEDED(CreateDXGIFactory1(IID_IDXGIFactory1, reinterpret_cast<void**>(Factory.GetAddressOf()))) &&
+        SUCCEEDED(Factory->EnumAdapters1(0, &Adapter))) {
+        Adapter->GetDesc1(&Description);
+    }
+    GraphicsAdapter Found{.Name = ToUtf8(Description.Description), .DriverPage = L"ms-settings:windowsupdate"};
+    switch (Description.VendorId) {
+        case 0x10DE:
+            Found.DriverPage = L"https://www.nvidia.com/ko-kr/drivers/";
+            break;
+        case 0x1002:
+            Found.DriverPage = L"https://www.amd.com/en/support/download/drivers.html";
+            break;
+        case 0x8086:
+            Found.DriverPage = L"https://www.intel.com/content/www/us/en/support/detect.html";
+            break;
+        default:
+            break;
+    }
+    return Found;
 }
 
 u64 GetFreeBytes(const fs::path& Folder) {

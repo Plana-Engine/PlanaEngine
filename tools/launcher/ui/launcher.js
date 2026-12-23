@@ -217,6 +217,15 @@ function getMainButton() {
   }
 }
 
+function drawGraphics() {
+  byId("graphics").hidden = !state.is_graphics_unsupported || state.mode === "uninstall";
+  const adapter = state.graphics_adapter ? `(${state.graphics_adapter})` : "";
+  setText(
+    "graphics-text",
+    `지금 그래픽 드라이버${adapter}로는 엔진을 실행할 수 없습니다. 드라이버를 업데이트하고 런처를 다시 켜 주세요. 그래도 같으면 그래픽카드가 Vulkan 1.3을 지원하지 않는 것입니다.`,
+  );
+}
+
 function drawAction() {
   const isWorking = state.phase in PHASE_NAMES;
   drawProgress(isWorking);
@@ -260,6 +269,7 @@ function draw() {
   drawNews();
   drawFolder();
   drawUninstall();
+  drawGraphics();
   drawAction();
   drawMenu();
 }
@@ -283,6 +293,7 @@ function ask(action) {
 
 byId("main-button").addEventListener("click", () => mainAction());
 byId("folder-button").addEventListener("click", () => send("choose_folder"));
+byId("driver-button").addEventListener("click", () => send("update_driver"));
 byId("minimize-button").addEventListener("click", () => send("minimize"));
 byId("close-button").addEventListener("click", () => send("close"));
 byId("confirm-cancel").addEventListener("click", () => byId("confirm").close());

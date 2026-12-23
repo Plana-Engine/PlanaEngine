@@ -255,6 +255,7 @@ EXTERNAL_NAMES: frozenset[str] = frozenset(
         "DeleteProcThreadAttributeList",
         "CoTaskMemFree",
         "DefWindowProcW",
+        "GetDesc1",
         "SetWindowPos",
         "SHCreateMemStream",
         "ShlObj",

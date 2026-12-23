@@ -2,6 +2,7 @@
 #include <objbase.h>
 
 #include <algorithm>
+#include <atomic>
 #include <filesystem>
 #include <format>
 #include <memory>
@@ -9,6 +10,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -23,6 +25,7 @@
 #include "plana/launcher/LauncherSession.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/platform/Process.h"
+#include "plana/rhi/GraphicsSupport.h"
 
 namespace {
 
@@ -95,6 +98,10 @@ public:
             return 1;
         }
         if (Mode != PageMode::Uninstall) {
+            // Loading the graphics driver can take a second.
+            GraphicsCheck = std::jthread([this] {
+                IsGraphicsUnsupported = !rhi::CanRunEngine();
+            });
             Session->CheckForUpdate();
         }
         Window.RunUntilClosed();
@@ -134,6 +141,8 @@ private:
         Page["install_folder"] = ToUtf8(GetInstallFolder().wstring());
         Page["free_bytes"] = GetFreeBytes(GetInstallFolder());
         Page["start_error"] = StartError;
+        Page["is_graphics_unsupported"] = IsGraphicsUnsupported.load();
+        Page["graphics_adapter"] = Adapter.Name;
         std::string Text = core::ToCompactJsonText(Page);
         if (Text != LastPageText) {
             Window.SendToPage(Page);
@@ -167,6 +176,8 @@ private:
             StartProduct(Message.StringOr("product"), ProductMode::Edit);
         } else if (Action == "choose_folder") {
             ChooseInstallFolder();
+        } else if (Action == "update_driver") {
+            OpenInShell(Adapter.DriverPage);
         } else if (Action == "open_folder") {
             OpenInShell(GetInstallFolder());
         } else if (Action == "open_kept_changes") {
@@ -232,6 +243,9 @@ private:
     std::string LastPageText;
     std::string StartError;
     bool IsUninstalled = false;
+    GraphicsAdapter Adapter = FindGraphicsAdapter();
+    std::atomic<bool> IsGraphicsUnsupported{false};
+    std::jthread GraphicsCheck;
 };
 
 // Outside the installation this program is the installer; with an engine already installed it opens its launcher.

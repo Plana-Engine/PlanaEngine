@@ -4,6 +4,7 @@
 
 #include <filesystem>
 #include <optional>
+#include <string>
 #include <string_view>
 
 #include "plana/core/Result.h"
@@ -27,6 +28,14 @@ void UnregisterInstall();
 void DeleteLauncherAfterExit(const std::filesystem::path& InstallFolder);
 
 [[nodiscard]] std::optional<std::filesystem::path> AskForFolder(HWND Owner, const std::filesystem::path& Start);
+struct GraphicsAdapter {
+    std::string Name;
+    // Where its maker hands out drivers, or Windows Update for makers without such a page.
+    const wchar_t* DriverPage = nullptr;
+};
+// The adapter Windows draws the desktop with. Known without any Vulkan driver.
+[[nodiscard]] GraphicsAdapter FindGraphicsAdapter();
+
 [[nodiscard]] u64 GetFreeBytes(const std::filesystem::path& Folder);
 void OpenInShell(const std::filesystem::path& FolderOrAddress);
 

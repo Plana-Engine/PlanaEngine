@@ -390,6 +390,22 @@ dd {
   background: var(--panel);
 }
 
+#graphics {
+  margin-bottom: 10px;
+  padding: 12px 14px 14px;
+  border-radius: 4px;
+  background: #8c2331;
+}
+
+#graphics .plain {
+  margin-top: 10px;
+  background: #5f1620;
+}
+
+#graphics .plain:hover {
+  background: #4b1019;
+}
+
 #message:empty {
   display: none;
 }

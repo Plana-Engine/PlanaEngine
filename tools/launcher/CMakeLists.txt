@@ -56,9 +56,11 @@ target_link_libraries(plana_launcher
         plana::compiler_options
         plana::launcher_lib
         plana::platform
+        plana::rhi
         unofficial::webview2::webview2
         advapi32
         dwmapi
+        dxgi
         ole32
         shell32
         shlwapi
