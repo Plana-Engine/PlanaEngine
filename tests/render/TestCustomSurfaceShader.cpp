@@ -1,5 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <string>
 
@@ -169,6 +171,103 @@ public struct CustomSurface : ISurfaceMaterial {
 
     const rhi::ValidationStats Validation = Engine.TryGetRenderer()->GetDevice().GetValidationStats();
     CHECK(Validation.ErrorCount == 0u);
+    Engine.Shutdown();
+}
+
+TEST_CASE(
+    "Reflections see the roughness and F0 a custom surface shader sets",
+    "[render][shader][cooker][reflections]"
+) {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    plana::test::ScopedTemporaryDirectory Temporary("custom_surface_reflections");
+    const std::filesystem::path GameContentRoot = Temporary.Path / "content";
+    WriteTextFile(
+        GameContentRoot / "shaders" / "WetSurface.slang",
+        R"(import SurfaceMaterial;
+
+public struct CustomSurface : ISurfaceMaterial {
+    public __init() {}
+
+    public SurfaceEvaluationOutput EvaluateSurface(SurfaceEvaluationInput Input) {
+        SurfaceEvaluationOutput Out = DefaultSurfaceMaterial().EvaluateSurface(Input);
+        Out.Roughness = 0.1;
+        Out.DielectricF0 = float3(1.0 / 9.0);
+        return Out;
+    }
+};
+)"
+    );
+    const std::string AlphaMode = GENERATE("Opaque", "Blend");
+    CAPTURE(AlphaMode);
+    const auto CookMaterial = [&](const std::string& Name, f64 Roughness, f64 Ior, bool UsesCustomShader) {
+        const std::filesystem::path File = GameContentRoot / "materials" / (Name + ".material.json");
+        WriteTextFile(
+            File,
+            std::format(
+                R"({{"schema_version": 1, "base_color": [0.05, 0.05, 0.05, 0.6], "roughness": {}, "ior": {}, "alpha_mode": "{}"{}}})",
+                Roughness,
+                Ior,
+                AlphaMode,
+                UsesCustomShader ? R"(, "custom_shader": "game://shaders/WetSurface.slang")" : ""
+            )
+        );
+        REQUIRE(
+            cooker::CookMaterialFile(
+                platform::PathToUtf8(File),
+                platform::PathToUtf8(GameContentRoot / "cooked"),
+                cooker::MaterialCookOptions{.LogicalKey = "game://materials/" + Name}
+            )
+        );
+    };
+    CookMaterial("dry", 0.9, 1.5, false);
+    CookMaterial("smooth", 0.1, 2.0, false);
+    CookMaterial("wet", 0.9, 1.5, true);
+
+    runtime::RuntimeConfig Config =
+        plana::test::MakeGpuSceneConfig("plana-custom-surface-wet", "engine://scenes/default_sandbox.scene.json");
+    Config.GameContentRootDirectory = platform::PathToUtf8(GameContentRoot);
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping custom surface reflection test");
+    }
+    REQUIRE(Engine.PatchTuning(
+        "render",
+        core::Json{{"auto_exposure_enabled", false}, {"screen_reflection_quality", "High"}}
+    ));
+
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Box = World.FindEntityByName("CenterBox");
+    const world::EntityId Camera = World.FindEntityByName("MainCamera");
+    REQUIRE(Box.IsValid());
+    REQUIRE(Camera.IsValid());
+    auto BoxTransform = World.Get<world::TransformComponent>(Box);
+    BoxTransform.Position = core::WorldPosition64{0.0, 0.1, 1.5};
+    BoxTransform.Scale = core::Vec3{6.0f, 0.1f, 4.0f};
+    World.Set(Box, BoxTransform);
+    auto CameraTransform = World.Get<world::TransformComponent>(Camera);
+    CameraTransform.Position = core::WorldPosition64{0.0, 1.2, 5.0};
+    CameraTransform.Rotation = core::QuatFromPitchYawRollDeg(core::Vec3{-12.0f, 0.0f, 0.0f});
+    World.Set(Camera, CameraTransform);
+
+    const auto CaptureWithMaterial = [&](const char* Name) {
+        World.Get<world::MaterialOverrideComponent>(Box).MaterialAssetPath =
+            core::MaterialPath(std::string("game://materials/") + Name);
+        REQUIRE(Engine.StepFrames(60) == 60ULL);
+        render::ImageRgba8 Image{};
+        REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
+        return Image;
+    };
+    const render::ImageRgba8 Dry = CaptureWithMaterial("dry");
+    const render::ImageRgba8 Smooth = CaptureWithMaterial("smooth");
+    const render::ImageRgba8 Wet = CaptureWithMaterial("wet");
+
+    const f64 SmoothToDry = plana::test::MeanAbsoluteDifference(Smooth, Dry);
+    const f64 SmoothToWet = plana::test::MeanAbsoluteDifference(Smooth, Wet);
+    INFO("smooth to dry " << SmoothToDry << ", smooth to wet " << SmoothToWet);
+    CHECK(SmoothToDry > 0.01);
+    CHECK(SmoothToWet < 0.001);
+    CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
     Engine.Shutdown();
 }
 #endif

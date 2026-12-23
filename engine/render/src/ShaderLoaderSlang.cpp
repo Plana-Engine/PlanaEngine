@@ -120,6 +120,22 @@ namespace {
             "    return EvaluatePbrTransparentWithSurface<CustomSurface>(Input, IsFrontFace, CustomSurface());\n"
             "}\n"
         );
+    } else if (EntryPoint == "FragmentMainNormalRoughness") {
+        Combined.append(
+            "[shader(\"fragment\")]\n"
+            "float4 FragmentMainNormalRoughness(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace)\n"
+            "    : SV_Target0 {\n"
+            "    return EvaluateOpaqueNormalRoughnessWithSurface<CustomSurface>(Input, IsFrontFace, CustomSurface());\n"
+            "}\n"
+        );
+    } else if (EntryPoint == "FragmentMainGlassNormalRoughness") {
+        Combined.append(
+            "[shader(\"fragment\")]\n"
+            "float4 FragmentMainGlassNormalRoughness(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace)\n"
+            "    : SV_Target0 {\n"
+            "    return EvaluateGlassNormalRoughnessWithSurface<CustomSurface>(Input, IsFrontFace, CustomSurface());\n"
+            "}\n"
+        );
     } else {
         Combined.append(
             "[shader(\"fragment\")]\n"
@@ -182,7 +198,12 @@ namespace {
     std::ranges::sort(Files);
 
     u32 Written = 0;
-    constexpr std::array<std::string_view, 2> EntryPoints = {"FragmentMain", "FragmentMainTransparent"};
+    constexpr std::array<std::string_view, 4> EntryPoints = {
+        "FragmentMain",
+        "FragmentMainTransparent",
+        "FragmentMainNormalRoughness",
+        "FragmentMainGlassNormalRoughness",
+    };
     for (const std::filesystem::path& File : Files) {
         std::ifstream Input(File, std::ios::binary);
         if (!Input.is_open()) {
