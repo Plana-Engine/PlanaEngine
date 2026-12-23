@@ -187,8 +187,8 @@ float ComputeContactShadow(float3 P, float3 N, float Noise) {
     return 1.0 - Occlusion * smoothstep(0.0, 0.15, NdotL);
 }
 
-// Half of the pixels are computed each frame, in a checkerboard that swaps every frame, packed into the left half of the
-// target. The denoise reads the computed half of each pixel's neighbours.
+// Half of the pixels are computed each frame, in a checkerboard that swaps every frame, packed into the left half of
+// the target. The denoise reads the computed half of each pixel's neighbours.
 bool IsComputed(uint2 Pixel) {
     return ((Pixel.x + Pixel.y + Push.NoiseFrame) & 1u) == 0u;
 }
@@ -229,7 +229,8 @@ float4 DenoiseMain(FullscreenOutput Input) : SV_Target0 {
             float2 TapUv = (float2(Tap) + 0.5) * Push.InverseResolution;
             float TapZ = ViewDepthFromDevice(SampleDeviceDepth(TapUv));
             float Weight = saturate(1.0 - abs(TapZ - CenterZ) / DepthTolerance) + 1e-3;
-            Sum += BindlessTextures[NonUniformResourceIndex(Push.SourceBindless)].Load(int3(max(Tap.x, 0) / 2, max(Tap.y, 0), 0)).rg * Weight;
+            const int3 Packed = int3(max(Tap.x, 0) / 2, max(Tap.y, 0), 0);
+            Sum += BindlessTextures[NonUniformResourceIndex(Push.SourceBindless)].Load(Packed).rg * Weight;
             WeightSum += Weight;
         }
     }
