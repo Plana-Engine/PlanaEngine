@@ -6,7 +6,7 @@ name: cloud build cache
 # include. Only the newest waiting push runs. Not a required check, and separate from the Actions cache.
 on:
   push:
-    branches: [main, claude/project-thread-v2t58c]
+    branches: [main]
     paths-ignore:
       - "**.md"
   workflow_dispatch:
