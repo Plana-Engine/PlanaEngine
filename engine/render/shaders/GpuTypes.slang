@@ -384,7 +384,7 @@ struct IblBakePushConstants {
     u32 SkyTextureBindless = InvalidBindlessIndex;
     f32 SkyYawRadians = 0.0f;
     u32 PanoramaCubeDimension = 0;
-    u32 Reserved0 = 0;
+    u32 SunLit = 0;
 };
 
 struct SkyboxPushConstants {

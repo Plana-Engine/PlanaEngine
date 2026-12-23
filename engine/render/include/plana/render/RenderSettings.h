@@ -59,7 +59,7 @@ struct RenderEnvironmentSettings {
     std::string SkyTexturePath;
     f32 SkyYawRadians = 0.0f;
     core::Vec3 SunColor{1.0f, 0.96f, 0.90f};
-    f32 SunIntensity = 3.2f;
+    f32 SunIntensity = 0.0f;
     f32 IblIntensity = 1.0f;
     f32 ShadowMaxDistanceM = 85.0f;
     f32 ShadowNormalBiasM = 0.025f;
