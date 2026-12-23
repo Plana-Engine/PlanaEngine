@@ -638,7 +638,7 @@ bool Runtime::RunFrameStages(const FrameContext& Context, StageTimes& Stages) {
             }
             if (Recorded) {
                 render::ImageRgba8 Image;
-                if (Self->RendererLayer->CaptureOffscreenImage(Image)) {
+                if (Self->RendererLayer->ReadLastFrameImage(Image)) {
                     // A copy, because the hook may stop the recording that holds it.
                     const FrameImageHook OnImage = Self->FrameRecording->OnImage;
                     OnImage(Image);
