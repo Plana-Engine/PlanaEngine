@@ -334,4 +334,76 @@ public struct CustomSurface : ISurfaceMaterial {
     CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
     Engine.Shutdown();
 }
+
+TEST_CASE("A hole a custom surface shader cuts shows what is behind it", "[render][shader][cooker][occlusion]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    plana::test::ScopedTemporaryDirectory Temporary("custom_surface_hole");
+    const std::filesystem::path GameContentRoot = Temporary.Path / "content";
+    WriteTextFile(
+        GameContentRoot / "shaders" / "HoleSurface.slang",
+        R"(import SurfaceMaterial;
+
+public struct CustomSurface : ISurfaceMaterial {
+    public __init() {}
+
+    public SurfaceEvaluationOutput EvaluateSurface(SurfaceEvaluationInput Input) {
+        SurfaceEvaluationOutput Out = DefaultSurfaceMaterial().EvaluateSurface(Input);
+        Out.BaseColor.a = Input.ShaderParams.x;
+        return Out;
+    }
+};
+)"
+    );
+    const std::filesystem::path MaterialFile = GameContentRoot / "materials" / "hole.material.json";
+    WriteTextFile(
+        MaterialFile,
+        R"({"schema_version": 1, "alpha_mode": "Mask", "custom_shader": "game://shaders/HoleSurface.slang"})"
+    );
+    REQUIRE(
+        cooker::CookMaterialFile(
+            platform::PathToUtf8(MaterialFile),
+            platform::PathToUtf8(GameContentRoot / "cooked"),
+            cooker::MaterialCookOptions{.LogicalKey = "game://materials/hole"}
+        )
+    );
+
+    runtime::RuntimeConfig Config =
+        plana::test::MakeGpuSceneConfig("plana-custom-surface-hole", "engine://scenes/default_sandbox.scene.json");
+    Config.GameContentRootDirectory = platform::PathToUtf8(GameContentRoot);
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping custom surface hole test");
+    }
+    const bool OcclusionCulling = GENERATE(true, false);
+    CAPTURE(OcclusionCulling);
+    REQUIRE(Engine.PatchTuning(
+        "render",
+        core::Json{{"auto_exposure_enabled", false}, {"occlusion_culling_enabled", OcclusionCulling}}
+    ));
+    plana::test::TurnOffAntiAliasingForGolden(Engine);
+
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Box = World.FindEntityByName("CenterBox");
+    REQUIRE(Box.IsValid());
+    World.Get<world::MeshComponent>(Box).CastShadows = false;
+    World.Get<world::MaterialOverrideComponent>(Box).MaterialAssetPath = core::MaterialPath("game://materials/hole");
+    const auto CaptureBox = [&](f32 Alpha, f64 HeightM) {
+        World.Get<world::MaterialOverrideComponent>(Box).ShaderParams = core::Vec4{Alpha, 0.0f, 0.0f, 0.0f};
+        auto Transform = World.Get<world::TransformComponent>(Box);
+        Transform.Position = core::WorldPosition64{0.0, HeightM, 0.0};
+        World.Set(Box, Transform);
+        REQUIRE(Engine.StepFrames(4) == 4ULL);
+        render::ImageRgba8 Image{};
+        REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
+        return Image;
+    };
+    const render::ImageRgba8 Solid = CaptureBox(1.0f, 1.0);
+    const render::ImageRgba8 Hole = CaptureBox(0.0f, 1.0);
+    const render::ImageRgba8 WithoutBox = CaptureBox(1.0f, -1000.0);
+    CHECK(plana::test::MeanAbsoluteDifference(Solid, WithoutBox) > 0.005);
+    CHECK(plana::test::MeanAbsoluteDifference(Hole, WithoutBox) < 0.0005);
+    CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
+    Engine.Shutdown();
+}
 #endif
