@@ -44,6 +44,7 @@ public:
     void RecordComponentRemoved(const World& SourceWorld, EntityId Entity, std::string_view Component);
     // Called while the entity is still alive.
     void RecordDestroyed(const World& SourceWorld, EntityId Entity);
+    void RecordDestroyed(const core::Uuid& EntityUuid, std::string_view Name);
     void RecordDiscarded(const core::Uuid& EntityUuid);
 
     [[nodiscard]] bool IsEmpty() const noexcept {

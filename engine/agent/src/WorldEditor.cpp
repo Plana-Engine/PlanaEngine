@@ -284,7 +284,7 @@ core::Result<void> WorldEditor::CheckChanges(world::EntityId Entity, const Entit
 }
 
 void WorldEditor::RecordSpawned(UndoStep& Step, world::EntityId Entity) {
-    Step.BeforeEntitySpawned(GetWorld().GetUuid(Entity));
+    Step.BeforeEntitySpawned(GetWorld().GetUuid(Entity), GetWorld().IsSpawnedAtRuntime(Entity));
     if (!world::IsPrefabInstanceMember(GetWorld(), Entity)) {
         TargetRuntime.GetSceneEdits().RecordSpawn(GetWorld(), Entity);
     }
@@ -611,7 +611,7 @@ core::Result<std::vector<core::Uuid>> WorldEditor::Discard(std::span<const core:
     for (const core::Uuid& Id : FromFile) {
         const core::Json Whole = Saved.SerializeEntity(Saved.FindEntityByUuid(Id), core::FieldFilter::Saved);
         const world::EntityId Entity = TargetWorld.SpawnWithUuid(Whole.StringOr("name"), Id);
-        Step.BeforeEntitySpawned(Id);
+        Step.BeforeEntitySpawned(Id, false);
         if (core::Result<void> Applied =
                 TargetWorld.ApplyEntityComponentsJson(Entity, Whole["components"], core::FieldFilter::All);
             !Applied) {

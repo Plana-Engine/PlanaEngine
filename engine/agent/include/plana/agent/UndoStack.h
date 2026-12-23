@@ -65,7 +65,7 @@ public:
     void BeforeComponentRemoved(const world::World& SourceWorld, world::EntityId Entity, std::string_view Component);
     void BeforeName(const world::World& SourceWorld, world::EntityId Entity);
     void BeforeEntityDestroyed(const world::World& SourceWorld, world::EntityId Entity);
-    void BeforeEntitySpawned(const core::Uuid& Id);
+    void BeforeEntitySpawned(const core::Uuid& Id, bool SpawnedAtRuntime);
     void AfterTuningPatch(std::string_view Domain, const core::Json& Before, const core::Json& Now);
     void AfterMaterialChange(std::string_view Path, const core::Json& LookBefore, const core::Json& LookNow);
     void AfterParticleEffectEdit(std::string_view Path, const core::Json& Before, const core::Json& Now);
@@ -139,6 +139,7 @@ private:
         const ParticleEffectEdit& Edit,
         UndoStep& Inverse
     );
+    void RecordRemovalsAsSceneEdits(runtime::Runtime& TargetRuntime) const;
     void RecordRestoredAsSceneEdits(runtime::Runtime& TargetRuntime) const;
 
     EditSource Source;

@@ -122,18 +122,25 @@ void SceneEditSet::RecordComponentRemoved(const World& SourceWorld, EntityId Ent
 }
 
 void SceneEditSet::RecordDestroyed(const World& SourceWorld, EntityId Entity) {
+    if (SourceWorld.IsSpawnedAtRuntime(Entity)) {
+        ++RecordCount;
+        return;
+    }
+    const auto* const Name = SourceWorld.TryGet<NameComponent>(Entity);
+    RecordDestroyed(SourceWorld.GetUuid(Entity), Name != nullptr ? Name->Name : std::string_view{});
+}
+
+void SceneEditSet::RecordDestroyed(const core::Uuid& EntityUuid, std::string_view Name) {
     ++RecordCount;
-    EntityEdits* const Edits = FindOrAddEdits(SourceWorld, Entity);
-    if (Edits == nullptr) {
+    EntityEdits& Edits = Entities[EntityUuid];
+    const bool FileHasIt = !Edits.Spawned || Edits.ReplacesFileEntry;
+    if (!FileHasIt) {
+        Entities.erase(EntityUuid);
         return;
     }
-    if (Edits->Spawned && !Edits->ReplacesFileEntry) {
-        Entities.erase(SourceWorld.GetUuid(Entity));
-        return;
-    }
-    *Edits = EntityEdits{.Destroyed = true};
-    if (const auto* const Name = SourceWorld.TryGet<NameComponent>(Entity)) {
-        Edits->Header["name"] = Name->Name;
+    Edits = EntityEdits{.Destroyed = true};
+    if (!Name.empty()) {
+        Edits.Header["name"] = std::string(Name);
     }
 }
 

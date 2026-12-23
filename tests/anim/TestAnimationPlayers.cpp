@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "AnimationEvaluation.h"
+#include "TestAnimationGraphs.h"
 #include "TestAnimationTick.h"
 #include "TestJsonText.h"
 #include "plana/anim/AnimationComponents.h"
@@ -117,6 +118,35 @@ TEST_CASE("A long-running loop time wraps by whole clips, so it keeps its place 
     CHECK(anim::KeepLoopTimePrecise(100.0f, 1.5f) == 100.0f);
     CHECK(anim::KeepLoopTimePrecise(3601.0f, 1.5f) == 1.0f);
     CHECK(anim::KeepLoopTimePrecise(-3601.0f, 1.5f) == -1.0f);
+}
+
+TEST_CASE("A character that has been standing for days still moves at its normal speed", "[anim][players]") {
+    core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    platform::VirtualFileSystem Vfs;
+    Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR});
+    asset::AssetManager Assets;
+    REQUIRE(Assets.Initialize(Vfs, Jobs));
+    world::World World;
+    anim::AnimationEngine Animation;
+    anim::AnimationEngine::RegisterComponents(World);
+    Animation.GetAnimationGraphs().SetFileSystem(&Vfs);
+    const world::EntityId Guard = World.Spawn("Guard");
+    World.AddOrReplace<world::TransformComponent>(Guard);
+    World.AddOrReplace<world::MeshComponent>(Guard);
+    World.AddOrReplace<anim::SkinnedMeshComponent>(Guard).SkeletonAssetPath =
+        core::SkeletonPath("engine://models/mpfb2_human/skeleton");
+    World.AddOrReplace<anim::AnimatorComponent>(Guard).StartTimeSec = 600'000.0f;
+    World.AddOrReplace<anim::AnimationGraphPlayerComponent>(Guard).Graph =
+        core::AnimationGraphPath(test::BlendSpaceGraph);
+
+    test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
+    const f32 StartSec = World.Get<anim::AnimatorRuntimeComponent>(Guard).CurrentTimeSec;
+    for (i32 Tick = 0; Tick < 60; ++Tick) {
+        test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
+    }
+    const f32 ElapsedSec = World.Get<anim::AnimatorRuntimeComponent>(Guard).CurrentTimeSec - StartSec;
+    CHECK(std::abs(ElapsedSec - 1.0f) < 0.01f);
 }
 
 TEST_CASE("SpringBoneRuntime follows the SpringBone component and is never saved", "[anim][springbone][players]") {

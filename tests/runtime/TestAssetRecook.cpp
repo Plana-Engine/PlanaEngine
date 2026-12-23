@@ -7,6 +7,7 @@
 #include <functional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <vector>
 
@@ -17,6 +18,7 @@
 #include "TestTemporaryPath.h"
 #include "TestValueOf.h"
 #include "plana/asset/AssetManager.h"
+#include "plana/audio/AudioEngine.h"
 #include "plana/core/ByteIo.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
@@ -26,6 +28,7 @@
 #include "plana/runtime/AssetCooking.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
+#include "plana/world/Sound.h"
 #include "plana/world/World.h"
 
 using namespace plana;
@@ -69,6 +72,7 @@ public:
         // The build cooks a game's first assets; here the running engine does.
         std::filesystem::create_directories(Game.Path / "models" / "floor");
         std::filesystem::create_directories(Game.Path / "materials");
+        std::filesystem::create_directories(Game.Path / "sounds");
         runtime::RuntimeConfig Config{};
         Config.InstanceName = "plana-asset-recook";
         Config.Graphics = Graphics;
@@ -125,6 +129,32 @@ public:
             Tga.insert(Tga.end(), {u8{0}, u8{0}, Red});
         }
         WriteBytes(Game.Path / "materials" / "paint.tga", Tga);
+    }
+
+    void WriteSound(f32 DurationSec) const {
+        constexpr u32 SampleRate = 48000;
+        const std::vector<u8> Samples(static_cast<usize>(DurationSec * f32{SampleRate}) * sizeof(i16));
+        std::vector<u8> Wav;
+        const auto PutText = [&Wav](std::string_view Text) {
+            Wav.insert(Wav.end(), Text.begin(), Text.end());
+        };
+        const auto PutU32 = [&Wav](u32 Value) {
+            for (const u32 Shift : {0u, 8u, 16u, 24u}) {
+                Wav.push_back(static_cast<u8>(Value >> Shift));
+            }
+        };
+        PutText("RIFF");
+        PutU32(36u + static_cast<u32>(Samples.size()));
+        PutText("WAVEfmt ");
+        PutU32(16);
+        PutU32(0x0001'0001u);  // PCM, one channel
+        PutU32(SampleRate);
+        PutU32(SampleRate * sizeof(i16));
+        PutU32(0x0010'0002u);  // 2 bytes a frame, 16 bits a sample
+        PutText("data");
+        PutU32(static_cast<u32>(Samples.size()));
+        Wav.insert(Wav.end(), Samples.begin(), Samples.end());
+        WriteBytes(Game.Path / "sounds" / "beep.wav", Wav);
     }
 
     static void WriteBytes(const std::filesystem::path& Path, std::span<const u8> Bytes) {
@@ -221,6 +251,35 @@ TEST_CASE("A changed model and texture are cooked and swapped while the game run
     REQUIRE(Session.StepUntil([&] {
         return TopRed() == 30 && Failed().IsEmpty();
     }));
+}
+
+TEST_CASE("A sound changed while the game runs plays its new version", "[runtime][asset][audio][cooker]") {
+    RecookSession Session(runtime::GraphicsMode::Disabled);
+    REQUIRE(Session.Started);
+    std::ofstream(Session.Game.Path / "sounds" / "beep.soundcue.json")
+        << R"({"schema_version": 1, "sounds": ["game://sounds/beep.wav"]})";
+    const asset::AssetManager& Assets = Session.Engine.GetAssetManager();
+    const auto PlayedFrames = [&] {
+        Session.Engine.GetWorld().SendRequest(
+            world::SoundPlayRequest{.Cue = core::SoundCuePath("game://sounds/beep.soundcue.json"), .Spatial = false}
+        );
+        REQUIRE(Session.Engine.StepFrame());
+        const core::Json Streams = Session.Engine.GetAudioEngine().Inspect()["streams"];
+        REQUIRE_FALSE(Streams.IsEmpty());
+        return test::ValueOf(Streams[Streams.Size() - 1u]["length_frames"].AsU64());
+    };
+
+    Session.WriteSound(0.5f);
+    REQUIRE(Session.StepUntilCooked(1u));
+    const std::string OldCooked = Assets.ResolveCookedPath("game://sounds/beep.wav");
+    REQUIRE_FALSE(OldCooked.empty());
+    const u64 OldFrames = PlayedFrames();
+
+    Session.WriteSound(2.0f);
+    REQUIRE(Session.StepUntil([&] {
+        return Assets.ResolveCookedPath("game://sounds/beep.wav") != OldCooked;
+    }));
+    CHECK(PlayedFrames() > 3u * OldFrames);
 }
 
 TEST_CASE("A swapped asset replaces its GPU copy", "[runtime][asset][cooker][gpu]") {

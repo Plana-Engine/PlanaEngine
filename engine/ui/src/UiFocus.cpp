@@ -37,6 +37,7 @@ using FocusWorld = world::SystemWorld<
         UiInput,
         UiScreens,
         UiStyles,
+        UiFileOrder,
         UiScale>,
     world::Writes<
         NodeComponent,
@@ -83,10 +84,12 @@ usize ListRowIndex(auto& World, world::EntityId Entity) {
     return 0;
 }
 
-// Storage order changes as rows despawn, so options made by a UiList follow the list's own item order.
-void SortByListRow(auto& World, std::vector<world::EntityId>& Options) {
-    std::ranges::stable_sort(Options, {}, [&World](world::EntityId Option) {
-        return ListRowIndex(World, Option);
+// The order they are shown in: by their row in a UiList, or by their place in the screen file.
+void SortAsShown(auto& World, std::vector<world::EntityId>& Options) {
+    const std::unordered_map<u64, usize>& FilePlaces = World.template GetResource<UiFileOrder>().PlaceOf;
+    std::ranges::stable_sort(Options, {}, [&](world::EntityId Option) {
+        const auto Place = FilePlaces.find(Option.Pack64());
+        return std::pair(ListRowIndex(World, Option), Place != FilePlaces.end() ? Place->second : usize{0});
     });
 }
 
@@ -98,7 +101,7 @@ std::vector<world::EntityId> FindPopupOptions(WorldType& World, world::EntityId 
             Options.push_back(Entity);
         }
     });
-    SortByListRow(World, Options);
+    SortAsShown(World, Options);
     return Options;
 }
 
@@ -997,6 +1000,7 @@ using ButtonLookWorld = world::SystemWorld<
         InteractionRuntimeComponent,
         InputFocus,
         UiStyles,
+        UiFileOrder,
         world::ChildOfComponent,
         NodeComponent,
         DropdownComponent,
@@ -1066,7 +1070,7 @@ std::unordered_map<u64, world::EntityId> FindChosenDropdownOptions(ButtonLookWor
         }
     });
     for (auto& [_, Selection] : Dropdowns) {
-        SortByListRow(World, Selection.Options);
+        SortAsShown(World, Selection.Options);
         if (Selection.Selected < Selection.Options.size()) {
             Chosen.insert_or_assign(Selection.Options[Selection.Selected].Pack64(), Selection.Dropdown);
         }

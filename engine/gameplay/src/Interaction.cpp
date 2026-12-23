@@ -63,6 +63,14 @@ using EvaluatedActions = std::vector<EvaluatedAction>;
     return Found != Runtime.Slots.end() ? &*Found : nullptr;
 }
 
+[[nodiscard]] InteractionSlotStateItem* FindSlotOfAction(
+    InteractableRuntimeComponent& Runtime,
+    core::StringId ActionSlot
+) noexcept {
+    const bool UsesNoSlot = ActionSlot.IsEmpty();
+    return UsesNoSlot ? nullptr : FindSlotState(Runtime, ActionSlot);
+}
+
 [[nodiscard]] bool HoldsSlot(
     const InteractionWorld& World,
     const InteractionSlotStateItem& Slot,
@@ -158,7 +166,7 @@ void CancelProgress(
     InteractionCancelReason Reason
 ) {
     if (auto* Runtime = World.TryGet<InteractableRuntimeComponent>(Focus.Focused)) {
-        InteractionSlotStateItem* Slot = FindSlotState(*Runtime, Focus.SelectedSlot);
+        InteractionSlotStateItem* Slot = FindSlotOfAction(*Runtime, Focus.SelectedSlot);
         if (Slot != nullptr && Slot->Phase == InteractionSlotPhase::Claimed && HoldsSlot(World, *Slot, Interactor)) {
             FreeSlot(*Slot);
         }
@@ -337,12 +345,13 @@ void CompleteInteraction(
     if (Chosen.OneTakerPerTick) {
         TargetRuntime.ActionsTakenThisTick.push_back(Chosen.Option.Action);
     }
-    if (InteractionSlotStateItem* Slot = FindSlotState(TargetRuntime, Chosen.Option.Slot)) {
+    if (InteractionSlotStateItem* Slot = FindSlotOfAction(TargetRuntime, Chosen.Option.Slot)) {
         const InteractionSlotItem* Definition =
             FindInteractionSlot(World.Get<InteractableComponent>(Target), Chosen.Option.Slot);
         if (Definition != nullptr && Definition->HoldAfterComplete) {
             Slot->Phase = InteractionSlotPhase::Occupied;
-        } else {
+            Slot->User = World.MakeRef(Interactor);
+        } else if (HoldsSlot(World, *Slot, Interactor)) {
             FreeSlot(*Slot);
         }
     }
@@ -387,7 +396,7 @@ void StartInteraction(
     InteractorRuntimeComponent& Focus
 ) {
     if (InteractionSlotStateItem* Slot =
-            FindSlotState(World.Get<InteractableRuntimeComponent>(Target), Chosen.Option.Slot);
+            FindSlotOfAction(World.Get<InteractableRuntimeComponent>(Target), Chosen.Option.Slot);
         Slot != nullptr && Slot->Phase == InteractionSlotPhase::Free) {
         Slot->Phase = InteractionSlotPhase::Claimed;
         Slot->User = World.MakeRef(Interactor);
