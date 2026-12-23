@@ -113,12 +113,142 @@ bool EvaluateLocalLight(GpuLocalLight Light, float3 P, out float3 OutL, out floa
     return Size > 0.0;
 }
 
+#ifdef SOFT_SHADOWS
+static const bool RECT_SOFT = true;
+static const bool RECT_TRACE = true;
+static const int RECT_RAYS = 4;
+static const int RECT_STEPS = 4;
+static const bool RECT_EARLY = true;
+static bool RectFaint = false;
+static const float RECT_MIN = 0.002;
+static const bool RECT_JITTER = true;
+static const int RECT_SEARCH = 12;
+static const int RECT_TAPS = 6;
+static const float RECT_REACH = 2.0;
+
+// A point in the light's rectangle, from its center: a disc sample moved out to the square around it.
+float3 RectSample(GpuLocalLight Light, float Fraction, float Angle) {
+    float2 D = float2(cos(Angle), sin(Angle));
+    D *= Fraction / max(abs(D.x), abs(D.y));
+    float3 Up = cross(Light.CookieRightAndTexture.xyz, Light.DirectionAndCosOuter.xyz);
+    return Light.CookieRightAndTexture.xyz * (D.x * Light.RectSizeAndSource.x) + Up * (D.y * Light.RectSizeAndSource.y);
+}
+
+// Where a direction from the light meets its cube shadow map: atlas UV and the distance along the face's axis.
+float3 CubeShadowUv(GpuSceneGlobals Globals, uint FirstTile, float InvTangent, float3 D) {
+    const float3 A = abs(D);
+    float3 Face;  // right, up, face
+    float W;
+    if (A.x >= A.y && A.x >= A.z) {
+        W = A.x;
+        Face = D.x >= 0.0 ? float3(D.z, D.y, 0.0) : float3(-D.z, D.y, 1.0);
+    } else if (A.y >= A.z) {
+        W = A.y;
+        Face = D.y >= 0.0 ? float3(D.x, D.z, 2.0) : float3(-D.x, D.z, 3.0);
+    } else {
+        W = A.z;
+        Face = D.z >= 0.0 ? float3(-D.x, D.y, 4.0) : float3(D.x, D.y, 5.0);
+    }
+    const float4 Rect = LocalShadowBuffers[NonUniformResourceIndex(Globals.LocalShadowBufferBindless)]
+                                          [FirstTile + uint(Face.z)].AtlasRect;
+    const float2 Uv = Rect.xy + (float2(Face.x, -Face.y) * (InvTangent / W) * 0.5 + 0.5) * Rect.zw;
+    return float3(Uv, W);
+}
+
+float EvaluateRectShadow(GpuSceneGlobals Globals, GpuLocalLight Light, float3 P, float3 GeomN, uint ReceiverCharacter) {
+    const float3 FromLight = P - Light.PositionAndRange.xyz;
+    const uint FirstTile = uint(Light.SpotParams.w + 0.5);
+    const float Far = Light.PositionAndRange.w;
+    const float Near = max(0.05, Far * 0.002);
+    const float TileTexels =
+        max(LocalShadowBuffers[NonUniformResourceIndex(Globals.LocalShadowBufferBindless)][FirstTile].AtlasRect.z /
+                Globals.LocalShadowAtlasTexel, 1.0);
+    const float InvTangent = 1.0 / LocalShadowTangentHalfFov(Light, TileTexels);
+    const float3 Start = FromLight + GeomN * (length(FromLight) * 3.0 / TileTexels);
+    const float Plane = dot(Start, GeomN);
+    const float Turn = frac(52.9829189 * frac(dot(ShadowPixel, float2(0.06711056, 0.00583715))) +
+                            Globals.GroundAlbedoColor.w * 0.61803399) * 6.2831853;
+    const float Step = RECT_JITTER ? frac(52.9829189 * frac(dot(ShadowPixel + float2(47.0, 17.0), float2(0.06711056, 0.00583715))) + Globals.GroundAlbedoColor.w * 0.75487767) : 0.5;
+    if (RECT_TRACE) {
+        const float StepShift = frac(52.9829189 * frac(dot(ShadowPixel + float2(11.0, 83.0), float2(0.06711056, 0.00583715))) + Globals.GroundAlbedoColor.w * 0.56984029);
+        float Open = 0.0;
+        for (int R = 0; R < RECT_RAYS; ++R) {
+            const float2 Sample = frac(float2(Step, StepShift) + float2(float(R) * 0.75487767, float(R) * 0.56984029)) * 2.0 - 1.0;
+            const float3 Up = cross(Light.CookieRightAndTexture.xyz, Light.DirectionAndCosOuter.xyz);
+            const float3 Target = Light.CookieRightAndTexture.xyz * (Sample.x * Light.RectSizeAndSource.x) + Up * (Sample.y * Light.RectSizeAndSource.y);
+            const float Edge = frac(Turn * 0.15915494 + float(R) * 0.61803399);
+            float From = 0.0;
+            bool Blocked = false;
+            for (int K = 0; K < RECT_STEPS && !Blocked; ++K) {
+                const float To = min((float(K) + 0.5 + Edge) / float(RECT_STEPS), 1.0);
+                const float Along = lerp(From, To, frac(Edge * 7.0 + float(K) * 0.61803399 + StepShift));
+                const float3 Ray = lerp(Start, Target, Along);
+                const float3 At = CubeShadowUv(Globals, FirstTile, InvTangent, Ray);
+                const float RayPlane = dot(Ray, GeomN) / Plane;
+                const float OwnW = RayPlane > 1e-4 ? At.z / RayPlane : 1e10;
+                const float Depth = BindlessShadowDepthArrays[NonUniformResourceIndex(Globals.LocalShadowAtlasBindless)]
+                                        .Load(int4(int2(At.xy / Globals.LocalShadowAtlasTexel), 0, 0)).r;
+                const float BlockerW = Far * Near / (Far - Depth * (Far - Near));
+                // Where along the ray it reaches the depth of that blocker.
+                const float Meets = 1.0 - (BlockerW / At.z) * (1.0 - Along);
+                Blocked = Meets > max(From, 0.0005) && Meets <= To && BlockerW < OwnW * 0.9995;
+                From = To;
+            }
+            Open += Blocked ? 0.0 : 1.0;
+        }
+        return Open / float(RECT_RAYS);
+    }
+    float HitSum = 0.0;
+    float Blockers = 0.0;
+    int I;
+    for (I = 0; I < RECT_SEARCH; ++I) {
+        const float Reach = (float(I) + Step) / float(RECT_SEARCH) * RECT_REACH;
+        float3 Ray = Start + RectSample(Light, 1.0, float(I) * 2.39996323 + Turn) * Reach;
+        const float Along = dot(Ray, GeomN);
+        Ray *= (Along * Plane > 0.0) ? min(Plane / Along, 4.0) : 1.0;
+        const float3 At = CubeShadowUv(Globals, FirstTile, InvTangent, Ray);
+        const float Depth = BindlessShadowDepthArrays[NonUniformResourceIndex(Globals.LocalShadowAtlasBindless)]
+                                .Load(int4(int2(At.xy / Globals.LocalShadowAtlasTexel), 0, 0)).r;
+        const float BlockerW = Far * Near / (Far - Depth * (Far - Near));
+        const float Hit = (At.z - BlockerW) / BlockerW;
+        if (Hit > 0.0005 && Reach <= Hit) {
+            HitSum += min(Hit, 16.0);
+            Blockers += 1.0;
+        }
+    }
+    if (Blockers == 0.0) {
+        return 1.0;
+    }
+    if (RECT_EARLY && Blockers == float(RECT_SEARCH) && ReceiverCharacter == NoCharacter) {
+        return 0.0;
+    }
+    const float Radius = HitSum / Blockers;
+    float Lit = 0.0;
+    for (I = 0; I < RECT_TAPS; ++I) {
+        const float Fraction = sqrt((float(I) + Step) / float(RECT_TAPS));
+        float3 Ray = Start + RectSample(Light, Fraction, float(I) * 2.39996323 + Turn) * Radius;
+        const float Along = dot(Ray, GeomN);
+        Ray *= (Along * Plane > 0.0) ? min(Plane / Along, 4.0) : 1.0;
+        const float3 At = CubeShadowUv(Globals, FirstTile, InvTangent, Ray);
+        const float Ref = Far * (At.z - Near) / (At.z * (Far - Near));
+        Lit += SampleShadowTap(Globals.LocalShadowAtlasBindless, Globals.LocalCasterMapBindless, At.xy, 0.0,
+                               saturate(Ref - 0.00005), ReceiverCharacter);
+    }
+    return Lit / float(RECT_TAPS);
+}
+#endif
+
 float EvaluateLocalShadow(GpuSceneGlobals Globals, GpuLocalLight Light, float3 P, float3 GeomN,
                           uint ReceiverCharacter = NoCharacter) {
     uint Tile = SelectLocalShadowTile(Light, P, Globals.LocalShadowCount);
     if (Tile == 0xFFFFFFFFu) {
         return 1.0;
     }
+#ifdef SOFT_SHADOWS
+    if (RECT_SOFT && !RectFaint && IsRectLocalLight(Light)) {
+        return EvaluateRectShadow(Globals, Light, P, GeomN, ReceiverCharacter);
+    }
+#endif
     GpuLocalShadow Shadow = LocalShadowBuffers[NonUniformResourceIndex(Globals.LocalShadowBufferBindless)][Tile];
     float Texel = Globals.LocalShadowAtlasTexel;
     float FilterRadius = Globals.LocalShadowFilterScale;
@@ -227,6 +357,14 @@ float3 EvaluateRectLightsPbr(GpuSceneGlobals Globals, float3 P, float3 GeomN, Pb
         if (Reach <= 0.0 || !IsRectLit(Light, P) || !IsRectAboveHorizon(Light, P, Surface.N)) {
             continue;
         }
+#ifdef SOFT_SHADOWS
+        LeaveOutTracedHighlight(Light, P, ReflectedShare, Surface);
+        const float3 Arriving = EvaluateRectLightPbr(Globals.AreaLightTableBindless, Light, P, Surface) *
+                                (Light.RadianceAndType.rgb * Reach);
+        RectFaint = max(Arriving.r, max(Arriving.g, Arriving.b)) < RECT_MIN;
+        Sum += Arriving * EvaluateLocalShadow(Globals, Light, P, GeomN);
+        RectFaint = false;
+#else
         Reach *= EvaluateLocalShadow(Globals, Light, P, GeomN);
         if (Reach <= 0.0) {
             continue;
@@ -234,6 +372,7 @@ float3 EvaluateRectLightsPbr(GpuSceneGlobals Globals, float3 P, float3 GeomN, Pb
         LeaveOutTracedHighlight(Light, P, ReflectedShare, Surface);
         Sum += EvaluateRectLightPbr(Globals.AreaLightTableBindless, Light, P, Surface) *
                (Light.RadianceAndType.rgb * Reach);
+#endif
     }
     return Sum;
 }

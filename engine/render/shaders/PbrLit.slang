@@ -17,6 +17,7 @@ static const uint PassFlagApplyFog = 16u;
 [[vk::binding(1, 0)]] StructuredBuffer<GpuDeformedVertex> DeformedVertexBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuLocalLight> LocalLightBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<uint> ClusterUintBuffers[];
+[[vk::binding(1, 0)]] StructuredBuffer<uint> GiUintBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuLocalShadow> LocalShadowBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuDecal> DecalBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuReflectionProbe> ReflectionProbeBuffers[];
@@ -26,6 +27,8 @@ static const uint PassFlagApplyFog = 16u;
 [[vk::binding(1, 0)]] StructuredBuffer<GpuFogParams> FogParamsBuffers[];
 [[vk::binding(2, 0)]] SamplerCube BindlessCubemaps[];
 [[vk::binding(3, 0)]] Sampler2DArrayShadow BindlessShadowArrays[];
+[[vk::binding(3, 0)]] Sampler2DArray BindlessShadowDepthArrays[];
+static float2 ShadowPixel;
 
 [[vk::push_constant]] ConstantBuffer<PbrPushConstants> Push;
 
@@ -37,11 +40,15 @@ uint ActiveVisualizationMode(GpuSceneGlobals Globals) {
     return HasDebugViews ? Globals.VisualizationMode : VisualizationModeLit;
 }
 
+#define SOFT_SHADOWS
 #include "LocalLighting.slang"
 #include "Decals.slang"
 #include "ReflectionProbes.slang"
 #include "ProbeGi.slang"
 #include "ToonShading.slang"
+[[vk::binding(4, 0)]] RaytracingAccelerationStructure SceneAccelerationStructure;
+static const uint SceneRayMask = RayMaskStatic | RayMaskDeformed | RayMaskLightSource;
+#include "RayHitShading.slang"
 
 struct PbrVertexInput {
     [[vk::location(0)]] float3 Position : POSITION;
@@ -295,6 +302,12 @@ float SampleShadowCascadePcf(GpuSceneGlobals Globals, uint CascadeIndex, float3 
         return 1.0;
     }
 
+    static const bool EARLY = true;
+    static const bool SOFT = true;
+    static const int SEARCH = 8;
+    static const int TAPS = 8;
+    static const float MAX_BLOCKER_M = 30.0;
+    static const float SunHalfAngleTangent = 0.004625;
     float TexelRadius = Globals.ShadowPcfRadius;
     float4 ClipAlongLight = mul(Globals.CascadeViewProj[CascadeIndex], float4(BiasedPosition + LightDirection, 1.0));
     float3 Across =
@@ -303,27 +316,123 @@ float SampleShadowCascadePcf(GpuSceneGlobals Globals, uint CascadeIndex, float3 
     float4 ClipAcross = mul(Globals.CascadeViewProj[CascadeIndex], float4(BiasedPosition + Across, 1.0));
     float DepthPerMeter = abs(ClipAlongLight.z - ShadowClip.z);
     float UvPerMeter = 0.5 * length(ClipAcross.xy - ShadowClip.xy);
-    float TexelMeters = (TexelRadius / 1.25) / max(UvPerMeter, 1e-6);
     float NdotL = saturate(dot(GeomNormal, LightDirection));
     float TangentAngle = min(sqrt(max(1.0 - NdotL * NdotL, 0.0)) / max(NdotL, 1e-3), 5.0);
-    float SlopeBiasMeters = TexelMeters * (0.5 + 2.0 * TangentAngle);
-    float RefDepth = saturate(ShadowNdc.z - SlopeBiasMeters * DepthPerMeter);
+    float TexelMeters = (TexelRadius / 1.25) / max(UvPerMeter, 1e-6);
 
-    float Sum = 0.0;
-    [unroll]
-    for (int Dy = -1; Dy <= 1; ++Dy) {
-        [unroll]
-        for (int Dx = -1; Dx <= 1; ++Dx) {
-            float2 Offset = float2(float(Dx), float(Dy)) * TexelRadius;
-            Sum += SampleShadowTap(Globals.ShadowArrayBindless, Globals.CascadeCasterMapBindless[CascadeIndex],
-                                   ShadowUv + Offset, float(CascadeIndex), RefDepth, ReceiverCharacter);
+    if (!SOFT) {
+        float RefDepth = saturate(ShadowNdc.z - TexelMeters * (0.5 + 2.0 * TangentAngle) * DepthPerMeter);
+        float Sum = 0.0;
+        for (int Dy = -1; Dy <= 1; ++Dy) {
+            for (int Dx = -1; Dx <= 1; ++Dx) {
+                Sum += SampleShadowTap(Globals.ShadowArrayBindless, Globals.CascadeCasterMapBindless[CascadeIndex],
+                                       ShadowUv + float2(float(Dx), float(Dy)) * TexelRadius, float(CascadeIndex), RefDepth, ReceiverCharacter);
+            }
+        }
+        return Sum / 9.0;
+    }
+
+    float Noise = frac(52.9829189 * frac(dot(ShadowPixel, float2(0.06711056, 0.00583715))) + Globals.GroundAlbedoColor.w * 0.61803399);
+    static const bool JITTER = true;
+    float Turn = Noise * 6.2831853;
+    float Step = JITTER ? frac(52.9829189 * frac(dot(ShadowPixel + float2(47.0, 17.0), float2(0.06711056, 0.00583715))) + Globals.GroundAlbedoColor.w * 0.75487767) : 0.5;
+    float SearchMeters = max(SunHalfAngleTangent * MAX_BLOCKER_M, TexelMeters * 1.25);
+    uint W; uint H; uint Layers;
+    BindlessShadowDepthArrays[NonUniformResourceIndex(Globals.ShadowArrayBindless)].GetDimensions(W, H, Layers);
+    static const bool TRACE = true;
+    static const bool EDGES = true;
+    static const float OVERLAP = 1.0;
+    static const int SUNRAYS = 4;
+    static const int SUNSTEPS = 4;
+    static const float FIRST_M = 0.5;
+    if (TRACE) {
+        const float StepShift = frac(52.9829189 * frac(dot(ShadowPixel + float2(11.0, 83.0), float2(0.06711056, 0.00583715))) + Globals.GroundAlbedoColor.w * 0.56984029);
+        const float Growth = pow(MAX_BLOCKER_M / FIRST_M, 1.0 / float(SUNSTEPS - 1));
+        float Open = 0.0;
+        for (int Ray = 0; Ray < SUNRAYS; ++Ray) {
+            const float Fraction = sqrt((float(Ray) + Step) / float(SUNRAYS));
+            const float A = float(Ray) * 2.39996323 + Turn;
+            const float2 Way = float2(cos(A), sin(A)) * Fraction;
+            float From = 0.0;
+            float To = FIRST_M * (EDGES ? pow(Growth, frac(Turn * 0.15915494 * 7.0 + float(Ray) * 0.75487767) - 0.5) : 1.0);
+            bool Blocked = false;
+            for (int I = 0; I < SUNSTEPS && !Blocked; ++I) {
+                const float Middle = lerp(From, To, frac(StepShift + float(Ray) * 0.61803399));
+                const float Offset = Middle * SunHalfAngleTangent + TexelMeters * 1.25;
+                const float2 Uv = ShadowUv + Way * (Offset * UvPerMeter);
+                const int2 Texel = clamp(int2(Uv * float2(W, H)), int2(0, 0), int2(W, H) - 1);
+                const float Depth = BindlessShadowDepthArrays[NonUniformResourceIndex(Globals.ShadowArrayBindless)].Load(int4(Texel, int(CascadeIndex), 0)).r;
+                const float Gap = (ShadowNdc.z - Depth) / DepthPerMeter;
+                const float Slack = (Offset * Fraction + TexelMeters) * TangentAngle + TexelMeters * 0.5;
+                Blocked = Gap > max(From / OVERLAP, Slack) && (Gap <= To * OVERLAP || I == SUNSTEPS - 1);
+                if (Blocked && ReceiverCharacter != NoCharacter) {
+                    Blocked = LoadCasterCharacter(Globals.CascadeCasterMapBindless[CascadeIndex], Texel, int2(W, H)) != ReceiverCharacter;
+                }
+                From = To;
+                To *= Growth;
+            }
+            Open += Blocked ? 0.0 : 1.0;
+        }
+        return Open / float(SUNRAYS);
+    }
+    float BlockerSum = 0.0;
+    float Blockers = 0.0;
+    int Covered = 0;
+    for (int I = 0; I < SEARCH; ++I) {
+        float R = (float(I) + Step) / float(SEARCH);
+        float A = float(I) * 2.39996323 + Turn;
+        float2 Uv = ShadowUv + float2(cos(A), sin(A)) * (R * SearchMeters * UvPerMeter);
+        int2 Texel = clamp(int2(Uv * float2(W, H)), int2(0, 0), int2(W, H) - 1);
+        float Depth = BindlessShadowDepthArrays[NonUniformResourceIndex(Globals.ShadowArrayBindless)].Load(int4(Texel, int(CascadeIndex), 0)).r;
+        float Gap = (ShadowNdc.z - Depth) / DepthPerMeter;
+        float Slack = (R * SearchMeters + TexelMeters) * TangentAngle + TexelMeters * 0.5;
+        Covered += Gap > Slack ? 1 : 0;
+        if (Gap > Slack && R * SearchMeters <= Gap * SunHalfAngleTangent + TexelMeters * 1.75) {
+            BlockerSum += Gap;
+            Blockers += 1.0;
         }
     }
-    return Sum / 9.0;
+    if (Blockers == 0.0) {
+        return 1.0;
+    }
+    if (EARLY && Covered == SEARCH && ReceiverCharacter == NoCharacter) {
+        return 0.0;
+    }
+    float Radius = max(BlockerSum / Blockers * SunHalfAngleTangent, TexelMeters * 1.25);
+    float Lit = 0.0;
+    for (int J = 0; J < TAPS; ++J) {
+        float R = sqrt((float(J) + Step) / float(TAPS)) * Radius;
+        float A = float(J) * 2.39996323 + Turn;
+        float Ref = saturate(ShadowNdc.z - (TexelMeters * 0.5 + (R + TexelMeters) * TangentAngle) * DepthPerMeter);
+        Lit += SampleShadowTap(Globals.ShadowArrayBindless, Globals.CascadeCasterMapBindless[CascadeIndex],
+                               ShadowUv + float2(cos(A), sin(A)) * (R * UvPerMeter), float(CascadeIndex), Ref, ReceiverCharacter);
+    }
+    return Lit / float(TAPS);
+}
+
+float SunHardwareRays(GpuSceneGlobals Globals, float3 P, float3 N, float3 L) {
+    static const int HWRAYS = 1;
+    static const float HWBIAS = 0.005;
+    const float3 Side = normalize(cross(L, abs(L.y) < 0.99 ? float3(0, 1, 0) : float3(1, 0, 0)));
+    const float3 Up = cross(L, Side);
+    float Open = 0.0;
+    for (int I = 0; I < HWRAYS; ++I) {
+        const float A = frac(52.9829189 * frac(dot(ShadowPixel, float2(0.06711056, 0.00583715))) + Globals.GroundAlbedoColor.w * 0.75487767) ;
+        const float B = frac(52.9829189 * frac(dot(ShadowPixel + float2(47.0, 17.0), float2(0.06711056, 0.00583715))) + Globals.GroundAlbedoColor.w * 0.56984029);
+        const float R = sqrt((float(I) + A) / float(HWRAYS)) * 0.004625;
+        const float T = (B + float(I) * 0.38196601) * 6.2831853;
+        const float3 D = normalize(L + (Side * cos(T) + Up * sin(T)) * R);
+        Open += IsOccluded(Globals, P + N * HWBIAS, D, 200.0, SceneRayMask) ? 0.0 : 1.0;
+    }
+    return Open / float(HWRAYS);
 }
 
 float EvaluateDirectionalShadow(GpuSceneGlobals Globals, float3 CameraRelativePosition, float3 GeomNormal,
                                 float3 LightDirection, uint ReceiverCharacter = NoCharacter) {
+    static const bool HARDWARE = false;
+    if (HARDWARE && ReceiverCharacter == NoCharacter) {
+        return dot(GeomNormal, LightDirection) > 0.0 ? SunHardwareRays(Globals, CameraRelativePosition, GeomNormal, LightDirection) : 0.0;
+    }
     if (Globals.ShadowArrayBindless == 0xFFFFFFFFu || Globals.CascadeCount == 0u) {
         return 1.0;
     }
@@ -798,17 +907,20 @@ public float4 EvaluatePbrTransparentWithSurface<TSurface : ISurfaceMaterial>(
 
 [shader("fragment")]
 PbrFragmentOutput FragmentMain(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace) {
+    ShadowPixel = Input.Position.xy;
     return EvaluatePbrFragmentWithSurface<DefaultSurfaceMaterial, true>(Input, IsFrontFace, DefaultSurfaceMaterial());
 }
 
 [shader("fragment")]
 PbrFragmentOutput FragmentMainWithoutToon(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace) {
+    ShadowPixel = Input.Position.xy;
     return EvaluatePbrFragmentWithSurface<DefaultSurfaceMaterial, false>(Input, IsFrontFace, DefaultSurfaceMaterial());
 }
 
 [shader("fragment")]
 float4 FragmentMainTransparent(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace)
     : SV_Target0 {
+    ShadowPixel = Input.Position.xy;
     return EvaluatePbrTransparentWithSurface<DefaultSurfaceMaterial>(Input, IsFrontFace, DefaultSurfaceMaterial());
 }
 
