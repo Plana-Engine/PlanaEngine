@@ -500,10 +500,11 @@ void EditorShell::Update(f64 DeltaSec, u32 Width, u32 Height) {
         return;
     }
     if (const ui::UiGlyphAtlasInfo Atlas = Ui.GetGlyphAtlas(); Atlas.Revision != Self->UploadedGlyphAtlasRevision) {
-        if (!Self->Engine->TryGetRenderer()->UploadUiTexture(Self->GlyphAtlasTexture, Atlas.Pixels)) {
-            PLANA_LOG_WARN("Editor shell glyph atlas upload failed: new glyphs draw blank this frame");
+        if (Self->Engine->TryGetRenderer()->UploadUiTexture(Self->GlyphAtlasTexture, Atlas.Pixels)) {
+            Self->UploadedGlyphAtlasRevision = Atlas.Revision;
+        } else {
+            PLANA_LOG_WARN("Editor shell glyph atlas upload failed: new glyphs draw blank until the next frame");
         }
-        Self->UploadedGlyphAtlasRevision = Atlas.Revision;
     }
 }
 

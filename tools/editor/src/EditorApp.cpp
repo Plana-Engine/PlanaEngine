@@ -303,8 +303,6 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
         Config.CrashedProcess
     );
     TargetRuntime.SetViewerCameraEnabled(Impl->IsViewerCameraUsed());
-    const std::string& LoadedPath = TargetRuntime.GetLoadedScenePath();
-    Impl->SetScenePathText(LoadedPath.empty() ? std::string_view("engine://scenes/untitled.scene.json") : LoadedPath);
 
     rhi::Device& Device = TargetRuntime.TryGetRenderer()->GetDevice();
     Impl->UiLinearSampler = Device.CreateSampler(
@@ -403,16 +401,6 @@ world::EntityId EditorSession::GetSelectedEntity() const noexcept {
 
 std::span<const world::EntityId> EditorSession::GetSelectedEntities() const noexcept {
     return Impl ? Impl->Selection.GetAll() : std::span<const world::EntityId>{};
-}
-
-void EditorSession::SetScenePath(std::string_view LogicalOrPhysicalPath) noexcept {
-    if (Impl) {
-        Impl->SetScenePathText(LogicalOrPhysicalPath);
-    }
-}
-
-std::string EditorSession::GetScenePath() const {
-    return Impl ? std::string(Impl->ScenePathBuffer.data()) : std::string{};
 }
 
 std::vector<std::string> EditorSession::ListLoadableScenes() const {

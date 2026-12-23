@@ -81,8 +81,6 @@ public:
     [[nodiscard]] world::EntityId GetSelectedEntity() const noexcept;
     [[nodiscard]] std::span<const world::EntityId> GetSelectedEntities() const noexcept;
 
-    void SetScenePath(std::string_view LogicalOrPhysicalPath) noexcept;
-    [[nodiscard]] std::string GetScenePath() const;
     [[nodiscard]] EditorPlayState GetPlayState() const noexcept;
     [[nodiscard]] bool IsPreferencesOpen() const noexcept;
     [[nodiscard]] bool IsHelpOpen() const noexcept;
