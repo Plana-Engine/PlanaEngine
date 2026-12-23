@@ -22,6 +22,9 @@ namespace {
 [[nodiscard]] core::Result<void> CheckTrackContent(const SequenceTrack& Track) {
     const bool HasClip = Track.Clip.IsSet();
     const bool HasKeys = !Track.Keys.empty();
+    if (Track.PreviewPrefab.IsSet() && Track.Type != SequenceTrackType::Animation) {
+        return Refuse("only an Animation track has a preview_prefab");
+    }
     if (Track.Type == SequenceTrackType::Audio) {
         return Track.Sound.IsSet() && !HasClip && !HasKeys ? core::Result<void>{}
                                                            : Refuse("an Audio track has a sound and no clip or keys");
@@ -99,6 +102,7 @@ void ReadTrack(core::JsonObjectReader& Reader, SequenceTrack& Out) {
     Reader.Read("clip", Out.Clip);
     Reader.Read("sound", Out.Sound);
     Reader.Read("offset_sec", Out.OffsetSec);
+    Reader.Read("preview_prefab", Out.PreviewPrefab);
     Reader.ReadArray("keys", Out.Keys, ReadKey);
 }
 

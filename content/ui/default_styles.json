@@ -386,7 +386,8 @@
       "background_color": "editor_question"
     },
     "editor_timeline_span": {
-      "background_color": "editor_timeline_span"
+      "background_color": "editor_timeline_span",
+      "border_color": "editor_field"
     },
     "editor_tool": {
       "background_color": "editor_tool"

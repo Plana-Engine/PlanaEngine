@@ -127,7 +127,7 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
 
     world::World& WorldRef = RuntimePtr->GetWorld();
     std::vector<u64> Outlined;
-    for (const world::EntityId Entity : Selection.GetAll()) {
+    for (const world::EntityId Entity : ListMarkedEntities()) {
         if (WorldRef.IsAlive(Entity)) {
             Outlined.push_back(Entity.Pack64());
         }
@@ -230,7 +230,7 @@ void EditorSession::ImplState::OnInputStage(const runtime::FrameContext& Frame) 
     RuntimePtr->SetViewerCameraEnabled(IsViewerCameraUsed());
     world::World& WorldRef = RuntimePtr->GetWorld();
     const world::EntityId PrefabRoot = RuntimePtr->FindOpenPrefabRoot();
-    for (const world::EntityId Entity : Selection.GetAll()) {
+    for (const world::EntityId Entity : ListMarkedEntities()) {
         if (WorldRef.IsAlive(Entity) && Entity != PrefabRoot) {
             MarkUndrawnEntity(WorldRef, Entity);
         }

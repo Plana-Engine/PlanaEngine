@@ -375,6 +375,86 @@ TEST_CASE(
     CHECK(Test.Engine.IsSimulationPaused());
 }
 
+TEST_CASE("plana::editor Timeline tab plays and scrubs a cutscene before play", "[editor][shell][sequence]") {
+    const test::ScopedTemporaryDirectory GameRoot{"plana_editor_cutscene_test"};
+    std::filesystem::create_directories(GameRoot.Path / "scenes");
+    std::filesystem::create_directories(GameRoot.Path / "sequences");
+    std::ofstream(GameRoot.Path / "scenes/cutscene.scene.json")
+        << R"({"schema_version": 5, "scene_name": "cutscene", "entities": [
+            {"name": "ShotCamera", "components": {
+                "Transform": {"position": [9.0, 9.0, 9.0]},
+                "Camera": {"is_active": false, "order": 1}, "Projection": {"fov_y_deg": 45.0}}},
+            {"name": "Cutscene", "components": {
+                "Transform": {},
+                "SequencePlayer": {
+                    "sequence": "game://sequences/cutscene.sequence.json",
+                    "bindings": {"Camera": "ShotCamera"}}}}]})";
+    std::ofstream(GameRoot.Path / "sequences/cutscene.sequence.json")
+        << R"({"schema_version": 1, "tracks": [{"name": "Camera", "type": "Camera", "keys": [
+            {"time_sec": 0.0, "position": [0, 0, 0], "fov_y_deg": 20},
+            {"time_sec": 2.0, "position": [2, 0, 0], "fov_y_deg": 60}]}]})";
+    ShellTestEditor Test(GameRoot.Path.generic_string());
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Engine.LoadScene("game://scenes/cutscene.scene.json"));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.Click(ShellTestEditor::Center(Test.Node("tab_timeline")));
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+
+    const world::World& World = Test.Engine.GetWorld();
+    const auto CameraX = [&World] {
+        return World.Get<world::TransformComponent>(World.FindEntityByName("ShotCamera"))
+            .Position.ToCameraRelative(core::WorldPosition64{})
+            .x;
+    };
+    const auto ViewX = [&Test] {
+        return Test.Engine.TryGetRenderer()->GetRenderCamera().WorldOrigin.ToCameraRelative(core::WorldPosition64{}).x;
+    };
+    const ui::UiNodeRect Ruler = Test.Node("timeline_scrub");
+    const auto OnRuler = [&Ruler](f32 Fraction) {
+        return Ruler.MinPixels + (Ruler.SizePixels * core::Vec2{Fraction, 0.5f});
+    };
+
+    // The scene follows the held pointer in both directions, and the view looks through the cutscene's camera.
+    Test.Pointer(OnRuler(0.75f), true, true);
+    Test.Pointer(OnRuler(0.75f), true, false);
+    CHECK(CameraX() == Catch::Approx(1.5f).margin(0.02));
+    Test.Pointer(OnRuler(0.25f), true, false);
+    Test.Pointer(OnRuler(0.25f), true, false);
+    CHECK(CameraX() == Catch::Approx(0.5f).margin(0.02));
+    Test.Pointer(OnRuler(0.25f), false, true);
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    CHECK(ViewX() == Catch::Approx(CameraX()).margin(1.0e-4));
+    CHECK(Test.Session.GetPlayState() == editor::EditorPlayState::Editing);
+
+    Test.Click(ShellTestEditor::Center(Test.Node("timeline_play")));
+    REQUIRE(Test.Engine.StepFrames(30) == 30);
+    CHECK(CameraX() > 0.7f);
+    CHECK(Test.Session.GetPlayState() == editor::EditorPlayState::Editing);
+    Test.Click(ShellTestEditor::Center(Test.Node("timeline_play")));
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    const f32 HeldX = CameraX();
+    REQUIRE(Test.Engine.StepFrames(5) == 5);
+    CHECK(CameraX() == HeldX);
+
+    // With the camera button off the view is the Editor's own again, while the cutscene still moves.
+    Test.Click(ShellTestEditor::Center(Test.Node("timeline_camera")));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    const f32 FreeX = ViewX();
+    const f32 FreeFov = Test.Engine.TryGetRenderer()->GetRenderCamera().FovYRadians;
+    Test.Click(ShellTestEditor::Center(Test.Node("timeline_to_end")));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    CHECK(CameraX() == Catch::Approx(2.0f));
+    CHECK(ViewX() == FreeX);
+    CHECK(Test.Engine.TryGetRenderer()->GetRenderCamera().FovYRadians == FreeFov);
+
+    Test.Click(ShellTestEditor::Center(Test.Node("stop")));
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK(CameraX() == 9.0f);
+}
+
 TEST_CASE("plana::editor shell menus open on click and close on a click elsewhere", "[editor][shell]") {
     ShellTestEditor Test;
     if (!Test.Started) {

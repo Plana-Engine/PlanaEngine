@@ -221,6 +221,8 @@ struct EditorSession::ImplState {
     PerformancePanel Performance;
     ChangesPanel UnsavedChanges;
     TimelinePanel Timeline;
+    // Off: look around freely while a cutscene is shown.
+    bool FollowSequenceCamera = true;
     ParticlePanel Particles;
     // The particle effect open by itself, as particle_inspect shows it; the path is empty while something else is open.
     std::string EffectPath;
@@ -300,6 +302,12 @@ struct EditorSession::ImplState {
     // The Timeline page over the play a rewind goes back over; its requests rewind, pause or step.
     [[nodiscard]] TimelineView DescribeRewindTimeline() const;
     void RunTimelineRequest(const TimelineRequest& Request);
+    // The Timeline page while editing: a cutscene of the scene, shown without playing the game
+    // (EditorSessionSequence.cpp). The selected entity's, or else the first one; invalid for a scene without one.
+    [[nodiscard]] world::EntityId FindTimelineSequence() const;
+    [[nodiscard]] TimelineView DescribeSequenceTimeline(world::EntityId Player) const;
+    void RunSequenceRequest(world::EntityId Player, const TimelineRequest& Request);
+    [[nodiscard]] bool IsSequenceCameraUsed() const;
     // The mouse wheel over the Timeline page moves its window sideways.
     void ScrollTimeline(const platform::InputFrame& Input);
     void RunCommand(ShortcutCommand Command);
@@ -473,6 +481,8 @@ struct EditorSession::ImplState {
     // A press of the left button drags the gizmo's handle under the pointer, or selects the entity there.
     void UpdateViewportPointer(const platform::InputFrame& Input);
     [[nodiscard]] std::optional<ViewportView> FindViewportView() const;
+    // The selected entities; none through a cutscene's camera, which shows the picture alone.
+    [[nodiscard]] std::span<const world::EntityId> ListMarkedEntities() const;
     // Nothing while the gizmo is not shown.
     [[nodiscard]] std::optional<GizmoPose> FindGizmoPose() const;
     void BeginGizmoDrag(const ViewportView& View, const GizmoPose& Pose, GizmoHandle Handle, core::Vec2 Pointer);

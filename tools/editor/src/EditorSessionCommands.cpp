@@ -53,13 +53,15 @@ void EditorSession::ImplState::SetPaused(bool Paused) {
 
 void EditorSession::ImplState::StopPlay() {
     ViewportFocused = false;
-    if (CurrentPlayState() == EditorPlayState::Editing) {
+    const bool Editing = CurrentPlayState() == EditorPlayState::Editing;
+    if (Editing && !RuntimePtr->GetSequencePreview().has_value()) {
         return;
     }
     if (InvokeAsPerson("sim_stop")) {
         Selection.Clear();
         InitialSelectionDone = true;
-        StatusBanner = "Stopped: the world is back as it was at Play, with your unsaved edits";
+        StatusBanner = Editing ? "The cutscene preview ended: the scene is as it was, with your unsaved edits"
+                               : "Stopped: the world is back as it was at Play, with your unsaved edits";
     }
 }
 
@@ -168,7 +170,8 @@ TimelineView EditorSession::ImplState::DescribeRewindTimeline() const {
         );
     }
     if (!Recorded.Changes.empty()) {
-        TimelineTrack& Changes = View.Tracks.emplace_back(TimelineTrack{.Name = "changes"});
+        TimelineTrack& Changes =
+            View.Tracks.emplace_back(TimelineTrack{.Name = "changes", .Icon = "editor.icon.details"});
         for (const runtime::RecordedChange& Change : Recorded.Changes) {
             Changes.Items.push_back(
                 TimelineItem{.StartSec = Change.TimeSec, .EndSec = Change.TimeSec, .Label = Change.Label}
@@ -191,6 +194,10 @@ void EditorSession::ImplState::ScrollTimeline(const platform::InputFrame& Input)
 }
 
 void EditorSession::ImplState::RunTimelineRequest(const TimelineRequest& Request) {
+    if (const world::EntityId Sequence = FindTimelineSequence(); Sequence.IsValid()) {
+        RunSequenceRequest(Sequence, Request);
+        return;
+    }
     const runtime::RewindTimeline Rewind = RuntimePtr->GetRewindTimeline();
     const f64 TickSec = RuntimePtr->GetConfig().GetFixedTimestepSec();
     switch (Request.Action) {

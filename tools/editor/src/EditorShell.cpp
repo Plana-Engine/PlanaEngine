@@ -100,6 +100,7 @@ const core::TypeDescriptor& EditorTimelineItem::DescribeType() {
             .Field("Left", &EditorTimelineItem::Left)
             .Field("Top", &EditorTimelineItem::Top)
             .Field("Width", &EditorTimelineItem::Width)
+            .Field("Icon", &EditorTimelineItem::Icon)
             .Field("Label", &EditorTimelineItem::Label)
             .Build();
     return Descriptor;
@@ -166,6 +167,8 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("TimelineItems", &EditorShellResource::TimelineItems)
             .Field("TimelineScrollShown", &EditorShellResource::TimelineScrollShown)
             .Field("TimelineScroll", &EditorShellResource::TimelineScroll)
+            .Field("TimelineCameraShown", &EditorShellResource::TimelineCameraShown)
+            .Field("TimelineCameraOn", &EditorShellResource::TimelineCameraOn)
             .Field("StepBackKeys", &EditorShellResource::StepBackKeys)
             .Field("PlayState", &EditorShellResource::PlayState)
             .Field("PlayStateStyle", &EditorShellResource::PlayStateStyle)
@@ -293,6 +296,7 @@ const std::vector<core::StringId>& ShellActions() {
         "editor.timeline_play"_id,
         "editor.timeline_step_forward"_id,
         "editor.timeline_to_end"_id,
+        "editor.timeline_camera"_id,
         "editor.deselect"_id,
         "editor.select_entity"_id,
         "editor.toggle_children"_id,

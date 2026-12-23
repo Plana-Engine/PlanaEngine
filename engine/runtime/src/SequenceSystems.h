@@ -2,6 +2,7 @@
 
 #include <map>
 #include <memory>
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -29,6 +30,7 @@ class World;
 namespace plana::runtime {
 
 struct RuntimeConfig;
+struct SequenceInfo;
 
 struct SequenceTrackCache {
     asset::AnimationLease Clip;
@@ -88,6 +90,11 @@ public:
 
     // Whether a player shows its camera, which it gives back when the sequence ends.
     [[nodiscard]] bool HoldsViewCamera() const noexcept;
+    [[nodiscard]] std::optional<SequenceInfo> Describe(
+        world::EntityId Player,
+        const asset::AssetManager& Assets,
+        const audio::AudioEngine& Audio
+    ) const;
     [[nodiscard]] bool LocksPlayerInput(const world::World& SourceWorld) const;
 
 private:

@@ -6,9 +6,11 @@
       "name": "span",
       "components": {
         "Node": {
+          "border_right_pixels": 1,
           "height": "16px",
           "left": "0%",
           "min_width": "2px",
+          "overflow_x": "Clip",
           "position_type": "Absolute",
           "top": "0px",
           "width": "0%"
@@ -29,6 +31,34 @@
             {
               "from": "item.width",
               "to": "Node.width"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "label",
+      "components": {
+        "ChildOf": {
+          "parent": "span"
+        },
+        "Node": {
+          "left": "5px",
+          "position_type": "Absolute",
+          "top": "0px"
+        },
+        "Text": {
+          "key": "editor.text",
+          "style": "editor_body"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.label",
+              "to": "Text.args.text"
             }
           ]
         }

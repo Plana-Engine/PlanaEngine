@@ -120,6 +120,14 @@ struct SimStopParams {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+struct SequencePreviewParams {
+    std::string Uuid;
+    f64 TimeSec = 0.0;
+    bool Playing = false;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 struct SimSetSpeedParams {
     f64 Speed = 1.0;
 

@@ -361,7 +361,10 @@ void EditorSession::ImplState::UpdateShellState(f64 FrameDeltaSec) {
     // Runtime keeps the frame history independently of the graph's lifetime.
     const core::StringId Tool = Shell.GetSelectedTab("tools");
     if (Tool == "timeline"_id) {
-        Timeline.Update(DescribeRewindTimeline(), State);
+        const world::EntityId Sequence = FindTimelineSequence();
+        Timeline.Update(Sequence.IsValid() ? DescribeSequenceTimeline(Sequence) : DescribeRewindTimeline(), State);
+        State.TimelineCameraShown = Sequence.IsValid();
+        State.TimelineCameraOn = FollowSequenceCamera;
         if (const std::optional<TimelineRequest> Seek = Timeline.TakeSeek()) {
             RunTimelineRequest(*Seek);
         }

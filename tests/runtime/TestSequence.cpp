@@ -271,6 +271,10 @@ TEST_CASE("Sequence files read every track type and refuse what cannot play", "[
     CheckRefused(R"({"type": "Animation", "clip": "engine://a"})", "name: names the entity");
     CheckRefused(R"({"name": "A", "type": "Animation"})", "has a clip and no keys");
     CheckRefused(R"({"type": "Audio"})", "has a sound");
+    CheckRefused(
+        R"({"name": "L", "type": "Light", "clip": "engine://a", "preview_prefab": "game://prefabs/b.prefab.json"})",
+        "only an Animation track has a preview_prefab"
+    );
     CheckRefused(R"({"name": "A", "type": "Animation", "clip": "engine://a", "sound": "engine://b"})", "only an Audio");
     CheckRefused(
         R"({"name": "A", "type": "Animation", "clip": "engine://a"}, {"name": "A", "type": "Light", "clip": "engine://a"})",
@@ -632,6 +636,15 @@ TEST_CASE("Sequence pose holds through zero-dt refreshes between ticks", "[runti
 
     test::RunAnimationTick(S.Engine.GetAnimationEngine(), World, Assets, S.Engine.GetJobSystem(), 0.0f);
     CHECK(HipsX() == Catch::Approx(TickX).margin(1e-4f));
+
+    // A seek while the simulation is paused holds as well.
+    S.Engine.SetSimulationPaused(true);
+    S.Play(3.0f, true);
+    REQUIRE(S.Engine.StepFrames(1) == 1ULL);
+    CHECK(HipsX() == Catch::Approx(3.0f).margin(1e-4f));
+    test::RunAnimationTick(S.Engine.GetAnimationEngine(), World, Assets, S.Engine.GetJobSystem(), 0.0f);
+    CHECK(HipsX() == Catch::Approx(3.0f).margin(1e-4f));
+    S.Engine.SetSimulationPaused(false);
 
     World.Remove<world::SequencePlayerComponent>(S.Player);
     REQUIRE(S.Engine.StepFrames(1) == 1ULL);

@@ -24,9 +24,34 @@
           "parent": "row"
         },
         "Node": {
+          "align_items": "Center",
           "flex_shrink_factor": 0,
           "overflow_x": "Clip",
           "width": "196px"
+        }
+      }
+    },
+    {
+      "name": "icon",
+      "components": {
+        "ChildOf": {
+          "parent": "label_box"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "margin_right": "6px"
+        },
+        "Text": {
+          "key": "editor.icon.timeline",
+          "style": "editor_icon_muted"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.icon",
+              "to": "Text.key"
+            }
+          ]
         }
       }
     },

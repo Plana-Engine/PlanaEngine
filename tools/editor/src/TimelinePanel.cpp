@@ -60,7 +60,7 @@ void WriteTracks(const std::vector<TimelineTrack>& Tracks, f64 StartSec, f64 Win
     State.TimelineItems.clear();
     const f64 EndSec = StartSec + WindowSec;
     for (usize Row = 0; Row < Tracks.size(); ++Row) {
-        State.TimelineTracks.push_back(EditorTimelineItem{.Label = Tracks[Row].Name});
+        State.TimelineTracks.push_back(EditorTimelineItem{.Icon = Tracks[Row].Icon, .Label = Tracks[Row].Name});
         const std::string Top = std::format("{:.0f}px", (static_cast<f64>(Row) * TrackPitchPixels) + BlockInsetPixels);
         for (const TimelineItem& Item : Tracks[Row].Items) {
             if (Item.EndSec < StartSec || Item.StartSec > EndSec) {

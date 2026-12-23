@@ -270,6 +270,14 @@ struct Runtime::Impl {
         world::SceneEditSet SceneEdits;
     };
     PlayStartState PlayStart;
+
+    struct SequencePreviewState {
+        core::Uuid Player;
+        bool Playing = false;
+        std::optional<f64> SeekSec;  // until a tick takes it
+    };
+    std::optional<SequencePreviewState> Preview;
+    [[nodiscard]] core::Degrees GameCameraFovY() const;
     bool Initialized = false;
 
     void ResetAfterWorldReplacement();

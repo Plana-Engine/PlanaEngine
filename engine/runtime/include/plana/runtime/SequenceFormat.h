@@ -37,6 +37,8 @@ struct SequenceTrack {
     std::vector<SequenceKey> Keys;
     core::SoundPath Sound;
     f32 OffsetSec = 0.0f;
+    // Only for a preview: what stands in for an entity that the game spawns and binds while it plays.
+    core::PrefabPath PreviewPrefab;
 };
 
 struct SequenceDescription {

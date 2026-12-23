@@ -68,6 +68,9 @@ void DrawFromViewerCamera(render::RenderScene& Scene, const ViewerCameraState& V
     Scene.Camera.Forward = Viewer.Pose.GetForward();
     Scene.Camera.Up = Viewer.Pose.GetUp();
     Scene.Camera.Orthographic = false;
+    if (Viewer.FovY.has_value()) {
+        Scene.Camera.FovYRadians = core::ToRadians(*Viewer.FovY).Value;
+    }
     Scene.PostProcess.DepthOfField.Enabled = false;
 }
 

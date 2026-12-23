@@ -10,9 +10,11 @@
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Types.h"
+#include "plana/core/Uuid.h"
 #include "plana/platform/InputActionMap.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
+#include "plana/world/SequencePlayer.h"
 #include "plana/world/World.h"
 
 namespace plana::agent {
@@ -80,6 +82,18 @@ const core::TypeDescriptor& SimRewindParams::DescribeType() {
 
 const core::TypeDescriptor& SimStopParams::DescribeType() {
     static const core::TypeDescriptor Descriptor = core::TypeBuilder<SimStopParams>().Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& SequencePreviewParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<SequencePreviewParams>()
+                                                       .Field("Uuid", &SequencePreviewParams::Uuid)
+                                                       .Required()
+                                                       .Describe("Entity with the SequencePlayer")
+                                                       .Field("TimeSec", &SequencePreviewParams::TimeSec)
+                                                       .Range(0.0, 86400.0)
+                                                       .Field("Playing", &SequencePreviewParams::Playing)
+                                                       .Build();
     return Descriptor;
 }
 
@@ -275,6 +289,37 @@ core::Result<core::Json> EditorCommandRegistry::HandleSimRewind(const SimRewindP
 
 core::Result<core::Json> EditorCommandRegistry::HandleSimStop(const SimStopParams&) {
     return TargetRuntime.StopPlay();
+}
+
+core::Result<core::Json> EditorCommandRegistry::HandleSequencePreview(const SequencePreviewParams& Params) {
+    const core::Uuid Player = core::Uuid::Parse(Params.Uuid).value_or(core::Uuid{});
+    if (core::Result<void> Started = TargetRuntime.PreviewSequence(Player, Params.TimeSec, Params.Playing); !Started) {
+        return core::Fail(std::move(Started).error());
+    }
+    const world::World& World = TargetRuntime.GetWorld();
+    const auto IsShown = [&] {
+        const auto* const Run = World.TryGet<world::SequencePlayerRuntimeComponent>(World.FindEntityByUuid(Player));
+        return Run != nullptr && Run->Started && Run->ClipsReady;
+    };
+    // The next tick takes the jump, and clips may still load after it.
+    constexpr u32 MaxFrames = 600;
+    for (u32 Frame = 0; Frame < MaxFrames && (Frame == 0 || !IsShown()); ++Frame) {
+        if (!TargetRuntime.StepFrame()) {
+            return core::Fail(core::ErrorCode::Internal, "the engine stopped while the sequence loaded");
+        }
+    }
+    const std::optional<runtime::SequencePreview> Preview = TargetRuntime.GetSequencePreview();
+    if (!Preview.has_value()) {
+        return core::Fail(core::ErrorCode::Internal, "the scene loaded again, which ended the preview");
+    }
+    const std::optional<runtime::SequenceInfo> Sequence =
+        TargetRuntime.DescribeSequence(World.FindEntityByUuid(Player));
+    return core::Json{
+        {"time_sec", Preview->TimeSec},
+        {"length_sec", Sequence.has_value() ? Sequence->LengthSec : 0.0},
+        {"playing", Preview->Playing},
+        {"clips_ready", IsShown()},
+    };
 }
 
 core::Result<core::Json> EditorCommandRegistry::HandleSimSetSpeed(const SimSetSpeedParams& Params) {

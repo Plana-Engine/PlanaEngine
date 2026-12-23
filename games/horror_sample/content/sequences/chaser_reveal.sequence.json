@@ -71,7 +71,8 @@
     {
       "name": "Chaser",
       "type": "Animation",
-      "clip": "engine://models/mpfb2_human/anim_GetUpFaceDownCMU140_01"
+      "clip": "engine://models/mpfb2_human/anim_GetUpFaceDownCMU140_01",
+      "preview_prefab": "game://prefabs/chaser.prefab.json"
     },
     {
       "type": "Audio",

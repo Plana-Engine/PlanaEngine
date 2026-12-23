@@ -359,8 +359,20 @@ void EditorCommandRegistry::AddSimulationCommands(std::vector<EditorCommand>& Ta
             "file play started in, with every unsaved scene edit, those made while playing included) and the "
             "simulation pauses, ready for editing. What the game itself changed (movement, spawns, health, "
             "game state) is gone; unsaved edits stay unsaved (scene_save keeps them). stopped is false when "
-            "play had not started",
+            "play had not started. It also ends a sequence_preview",
             SimStopParams::DescribeType().BuildJsonSchema()
+        )
+    );
+
+    Table.push_back(
+        MakeCommand<EditorCommandKind::Control, SequencePreviewParams, &EditorCommandRegistry::HandleSequencePreview>(
+            "sequence_preview",
+            "Show one moment of a cutscene without starting the game, like dragging Editor's Timeline: the entity "
+            "uuid's SequencePlayer goes to time_sec and its camera, animation and lights show that moment "
+            "(render_capture to see it); playing true lets it play on from there with its sound. Only while editing "
+            "(sim_stop first). Nothing else in the scene moves, and no save keeps what it moved. Hair and cloth "
+            "start from rest at every jump. sim_stop ends it; so does starting play",
+            SequencePreviewParams::DescribeType().BuildJsonSchema()
         )
     );
 }

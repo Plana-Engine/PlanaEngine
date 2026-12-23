@@ -17,6 +17,7 @@ add_library(plana_editor_lib STATIC
     src/EditorSessionParticles.cpp
     src/EditorSessionPreferences.cpp
     src/EditorSessionScenes.cpp
+    src/EditorSessionSequence.cpp
     src/EditorSessionViewport.cpp
     src/EntitySelection.cpp
     src/FileWindow.cpp

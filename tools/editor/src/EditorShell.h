@@ -135,6 +135,7 @@ struct EditorTimelineItem {
     std::string Left = "0%";
     std::string Top = "0px";
     std::string Width = "0%";
+    std::string Icon = "editor.icon.timeline";
     std::string Label;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
@@ -199,6 +200,9 @@ struct EditorShellResource {
     // window starts, 0 to 1.
     bool TimelineScrollShown = false;
     f32 TimelineScroll = 0.0f;
+    // The button that looks through a cutscene's camera.
+    bool TimelineCameraShown = false;
+    bool TimelineCameraOn = true;
     std::string StepBackKeys;
     std::string PlayState = "editor.state.editing";
     std::string PlayStateStyle = "editor_muted";

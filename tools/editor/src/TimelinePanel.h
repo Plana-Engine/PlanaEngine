@@ -20,8 +20,10 @@ struct TimelineItem {
     bool operator==(const TimelineItem&) const = default;
 };
 
+// Icon is a string key.
 struct TimelineTrack {
     std::string Name;
+    std::string Icon = "editor.icon.timeline";
     std::vector<TimelineItem> Items;
 
     bool operator==(const TimelineTrack&) const = default;
