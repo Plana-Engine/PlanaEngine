@@ -918,13 +918,16 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
     };
     Globals.SkyHorizonColor = core::Vec4{ActiveScene.Environment.SkyHorizonColor, 1.0f};
     Globals.SkyZenithColor = core::Vec4{ActiveScene.Environment.SkyZenithColor, 1.0f};
-    Globals.GroundAlbedoColor = core::Vec4{ActiveScene.Environment.GroundColor, ActiveScene.PostProcess.AntiAliasing == AntiAliasingMode::Taa ? static_cast<f32>(TemporalFrame() % 64ULL) : 0.0f};
+    Globals.GroundAlbedoColor = core::Vec4{ActiveScene.Environment.GroundColor, 1.0f};
     Globals.PatternOriginAndTime = core::Vec4{WrapToWorldPatternPeriod(Camera.WorldOrigin), ActiveScene.ElapsedSec};
     Globals.IrradianceCubeBindless = Ibl.IrradianceCubeBindless;
     Globals.PrefilteredCubeBindless = Ibl.PrefilteredCubeBindless;
     Globals.SkyCubeBindless = Ibl.SkyCubeBindless;
     Globals.BrdfLutBindless = Ibl.BrdfLutBindless;
     Globals.ShadowArrayBindless = Shadows.ShadowArray.GetIndexForGpuTable();
+    Globals.NoiseFrame = ActiveScene.PostProcess.AntiAliasing == AntiAliasingMode::Taa
+        ? static_cast<u32>(TemporalFrame() % 64ULL)
+        : 0u;
     Globals.CascadeCount = ActiveCascadeCount;
     for (u32 Index = 0; Index < MaxShadowCascades; ++Index) {
         Globals.CascadeCasterMapBindless[Index] = Shadows.CascadeCasterMaps[Index].Texture.GetIndexForGpuTable();
@@ -982,6 +985,7 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
     if (!PrepareRayScene(F) || !PrepareProbeGi(F, Globals)) {
         return false;
     }
+    Globals.HasRayScene = RayScene.Active ? 1u : 0u;
     PrepareOcclusionCulling(F);
 
     if (void* MappedGlobals = RhiDevice.MapBuffer(FrameBuffers.GlobalsBuffers[RingSlot]); MappedGlobals != nullptr) {

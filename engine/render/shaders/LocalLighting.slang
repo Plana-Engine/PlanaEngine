@@ -156,6 +156,10 @@ float3 CubeShadowUv(GpuSceneGlobals Globals, uint FirstTile, float InvTangent, f
 }
 
 float EvaluateRectShadow(GpuSceneGlobals Globals, GpuLocalLight Light, float3 P, float3 GeomN, uint ReceiverCharacter) {
+    static const bool RECT_HARDWARE = true;
+    if (RECT_HARDWARE && Globals.HasRayScene != 0u && ReceiverCharacter == NoCharacter) {
+        return RectHardwareRays(Globals, Light, P, GeomN);
+    }
     const float3 FromLight = P - Light.PositionAndRange.xyz;
     const uint FirstTile = uint(Light.SpotParams.w + 0.5);
     const float Far = Light.PositionAndRange.w;
@@ -167,10 +171,10 @@ float EvaluateRectShadow(GpuSceneGlobals Globals, GpuLocalLight Light, float3 P,
     const float3 Start = FromLight + GeomN * (length(FromLight) * 3.0 / TileTexels);
     const float Plane = dot(Start, GeomN);
     const float Turn = frac(52.9829189 * frac(dot(ShadowPixel, float2(0.06711056, 0.00583715))) +
-                            Globals.GroundAlbedoColor.w * 0.61803399) * 6.2831853;
-    const float Step = RECT_JITTER ? frac(52.9829189 * frac(dot(ShadowPixel + float2(47.0, 17.0), float2(0.06711056, 0.00583715))) + Globals.GroundAlbedoColor.w * 0.75487767) : 0.5;
+                            float(Globals.NoiseFrame) * 0.61803399) * 6.2831853;
+    const float Step = RECT_JITTER ? frac(52.9829189 * frac(dot(ShadowPixel + float2(47.0, 17.0), float2(0.06711056, 0.00583715))) + float(Globals.NoiseFrame) * 0.75487767) : 0.5;
     if (RECT_TRACE) {
-        const float StepShift = frac(52.9829189 * frac(dot(ShadowPixel + float2(11.0, 83.0), float2(0.06711056, 0.00583715))) + Globals.GroundAlbedoColor.w * 0.56984029);
+        const float StepShift = frac(52.9829189 * frac(dot(ShadowPixel + float2(11.0, 83.0), float2(0.06711056, 0.00583715))) + float(Globals.NoiseFrame) * 0.56984029);
         float Open = 0.0;
         for (int R = 0; R < RECT_RAYS; ++R) {
             const float2 Sample = frac(float2(Step, StepShift) + float2(float(R) * 0.75487767, float(R) * 0.56984029)) * 2.0 - 1.0;

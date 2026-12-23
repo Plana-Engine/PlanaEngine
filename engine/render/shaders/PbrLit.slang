@@ -284,6 +284,77 @@ float ComputeSpecularOcclusion(float NdotV, float Ao, float Roughness) {
     return saturate(pow(NdotV + Ao, exp2(-16.0 * Roughness - 1.0)) - 1.0 + Ao);
 }
 
+// 0 when the way along the ray is open, otherwise the distance to something that blocks it.
+float BlockerDistance(GpuSceneGlobals Globals, float3 Origin, float3 Direction, float Distance, uint Mask) {
+    RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> Query;
+    RayDesc Ray;
+    Ray.Origin = Origin;
+    Ray.Direction = Direction;
+    Ray.TMin = 0.0;
+    Ray.TMax = Distance;
+    TraceScene(Globals, Ray, Mask, Query);
+    return Query.CommittedStatus() == COMMITTED_TRIANGLE_HIT ? max(Query.CommittedRayT(), 1e-6) : 0.0;
+}
+
+static const float HWBIAS = 0.005;
+static const bool QUAD = true;
+
+// Two numbers from 0 to 1 that place this pixel's ray on the light. The four pixels of a quad cover the light together,
+// and the frames cover it further.
+float2 LightSamplePoint(GpuSceneGlobals Globals) {
+    const uint2 Pixel = uint2(ShadowPixel);
+    const float2 Quad = float2(Pixel >> 1u);
+    const float InQuad = float((Pixel.x & 1u) + 2u * (Pixel.y & 1u));
+    const float2 Noise = float2(frac(52.9829189 * frac(dot(Quad, float2(0.06711056, 0.00583715)))),
+                                frac(52.9829189 * frac(dot(Quad + float2(47.0, 17.0), float2(0.06711056, 0.00583715)))));
+    return frac(Noise + float(Globals.NoiseFrame) * float2(0.75487767, 0.56984029) + InQuad * float2(0.25, 0.38196601));
+}
+
+// The four pixels of a quad share their rays where the penumbra is wider than they are.
+float ShareInQuad(GpuSceneGlobals Globals, float3 P, float Open, float PenumbraM) {
+    const float OpenAll = 0.25 * (Open + QuadReadAcrossX(Open) + QuadReadAcrossY(Open) + QuadReadAcrossDiagonal(Open));
+    const float Widest = max(max(PenumbraM, QuadReadAcrossX(PenumbraM)),
+                             max(QuadReadAcrossY(PenumbraM), QuadReadAcrossDiagonal(PenumbraM)));
+    const float QuadM = length(P) * 4.0 * tan(Globals.CameraParams.z) * Globals.ViewportSizeAndInverse.w;
+    return QUAD ? lerp(Open, OpenAll, saturate(Widest / max(QuadM, 1e-6) - 1.0)) : Open;
+}
+
+float SunHardwareRays(GpuSceneGlobals Globals, float3 P, float3 N, float3 L, int HWRAYS) {
+    const float3 Side = normalize(cross(L, abs(L.y) < 0.99 ? float3(0, 1, 0) : float3(1, 0, 0)));
+    const float3 Up = cross(L, Side);
+    const float2 Point = LightSamplePoint(Globals);
+    float Open = 0.0;
+    float Blocker = 0.0;
+    for (int I = 0; I < HWRAYS; ++I) {
+        const float R = sqrt((float(I) + Point.x) / float(HWRAYS)) * Globals.SunHalfAngleTangent;
+        const float T = (Point.y + float(I) * 0.38196601) * 6.2831853;
+        const float Hit = BlockerDistance(Globals, P + N * HWBIAS, normalize(L + (Side * cos(T) + Up * sin(T)) * R), 200.0, SceneRayMask);
+        Open += Hit > 0.0 ? 0.0 : 1.0;
+        Blocker = max(Blocker, Hit);
+    }
+    return ShareInQuad(Globals, P, Open / float(HWRAYS), Blocker * 2.0 * Globals.SunHalfAngleTangent);
+}
+
+float RectHardwareRays(GpuSceneGlobals Globals, GpuLocalLight Light, float3 P, float3 N) {
+    static const int RECTHW = 1;
+    const float2 Size = Light.RectSizeAndSource.xy;
+    const float3 Up = cross(Light.CookieRightAndTexture.xyz, Light.DirectionAndCosOuter.xyz);
+    const float2 Point = LightSamplePoint(Globals);
+    const uint Mask = HasSourceMesh(Light) ? SceneRayMask & ~RayMaskLightSource : SceneRayMask;
+    const float3 Origin = P + N * HWBIAS;
+    float Open = 0.0;
+    float Penumbra = 0.0;
+    for (int I = 0; I < RECTHW; ++I) {
+        const float2 At = frac(Point + float(I) * float2(0.75487767, 0.56984029)) * 2.0 - 1.0;
+        const float3 Way = Light.PositionAndRange.xyz + Light.CookieRightAndTexture.xyz * (At.x * Size.x) + Up * (At.y * Size.y) - Origin;
+        const float Distance = length(Way);
+        const float Hit = BlockerDistance(Globals, Origin, Way / Distance, Distance - 0.01, Mask);
+        Open += Hit > 0.0 ? 0.0 : 1.0;
+        Penumbra = max(Penumbra, 2.0 * max(Size.x, Size.y) * Hit / max(Distance - Hit, 0.01));
+    }
+    return ShareInQuad(Globals, P, Open / float(RECTHW), Penumbra);
+}
+
 float SampleShadowCascadePcf(GpuSceneGlobals Globals, uint CascadeIndex, float3 CameraRelativePosition,
                              float3 GeomNormal, float3 LightDirection, uint ReceiverCharacter) {
     if (Globals.ShadowArrayBindless == 0xFFFFFFFFu || CascadeIndex >= Globals.CascadeCount) {
@@ -320,6 +391,11 @@ float SampleShadowCascadePcf(GpuSceneGlobals Globals, uint CascadeIndex, float3 
     float TangentAngle = min(sqrt(max(1.0 - NdotL * NdotL, 0.0)) / max(NdotL, 1e-3), 5.0);
     float TexelMeters = (TexelRadius / 1.25) / max(UvPerMeter, 1e-6);
 
+    static const bool HARDWARE = true;
+    static const int SPREADRAYS = 1;
+    if (SOFT && HARDWARE && Globals.HasRayScene != 0u && ReceiverCharacter == NoCharacter) {
+        return SunHardwareRays(Globals, CameraRelativePosition, GeomNormal, LightDirection, SPREADRAYS);
+    }
     if (!SOFT) {
         float RefDepth = saturate(ShadowNdc.z - TexelMeters * (0.5 + 2.0 * TangentAngle) * DepthPerMeter);
         float Sum = 0.0;
@@ -332,10 +408,10 @@ float SampleShadowCascadePcf(GpuSceneGlobals Globals, uint CascadeIndex, float3 
         return Sum / 9.0;
     }
 
-    float Noise = frac(52.9829189 * frac(dot(ShadowPixel, float2(0.06711056, 0.00583715))) + Globals.GroundAlbedoColor.w * 0.61803399);
+    float Noise = frac(52.9829189 * frac(dot(ShadowPixel, float2(0.06711056, 0.00583715))) + float(Globals.NoiseFrame) * 0.61803399);
     static const bool JITTER = true;
     float Turn = Noise * 6.2831853;
-    float Step = JITTER ? frac(52.9829189 * frac(dot(ShadowPixel + float2(47.0, 17.0), float2(0.06711056, 0.00583715))) + Globals.GroundAlbedoColor.w * 0.75487767) : 0.5;
+    float Step = JITTER ? frac(52.9829189 * frac(dot(ShadowPixel + float2(47.0, 17.0), float2(0.06711056, 0.00583715))) + float(Globals.NoiseFrame) * 0.75487767) : 0.5;
     float SearchMeters = max(SunHalfAngleTangent * MAX_BLOCKER_M, TexelMeters * 1.25);
     uint W; uint H; uint Layers;
     BindlessShadowDepthArrays[NonUniformResourceIndex(Globals.ShadowArrayBindless)].GetDimensions(W, H, Layers);
@@ -346,7 +422,7 @@ float SampleShadowCascadePcf(GpuSceneGlobals Globals, uint CascadeIndex, float3 
     static const int SUNSTEPS = 4;
     static const float FIRST_M = 0.5;
     if (TRACE) {
-        const float StepShift = frac(52.9829189 * frac(dot(ShadowPixel + float2(11.0, 83.0), float2(0.06711056, 0.00583715))) + Globals.GroundAlbedoColor.w * 0.56984029);
+        const float StepShift = frac(52.9829189 * frac(dot(ShadowPixel + float2(11.0, 83.0), float2(0.06711056, 0.00583715))) + float(Globals.NoiseFrame) * 0.56984029);
         const float Growth = pow(MAX_BLOCKER_M / FIRST_M, 1.0 / float(SUNSTEPS - 1));
         float Open = 0.0;
         for (int Ray = 0; Ray < SUNRAYS; ++Ray) {
@@ -410,29 +486,8 @@ float SampleShadowCascadePcf(GpuSceneGlobals Globals, uint CascadeIndex, float3 
     return Lit / float(TAPS);
 }
 
-float SunHardwareRays(GpuSceneGlobals Globals, float3 P, float3 N, float3 L) {
-    static const int HWRAYS = 1;
-    static const float HWBIAS = 0.005;
-    const float3 Side = normalize(cross(L, abs(L.y) < 0.99 ? float3(0, 1, 0) : float3(1, 0, 0)));
-    const float3 Up = cross(L, Side);
-    float Open = 0.0;
-    for (int I = 0; I < HWRAYS; ++I) {
-        const float A = frac(52.9829189 * frac(dot(ShadowPixel, float2(0.06711056, 0.00583715))) + Globals.GroundAlbedoColor.w * 0.75487767) ;
-        const float B = frac(52.9829189 * frac(dot(ShadowPixel + float2(47.0, 17.0), float2(0.06711056, 0.00583715))) + Globals.GroundAlbedoColor.w * 0.56984029);
-        const float R = sqrt((float(I) + A) / float(HWRAYS)) * 0.004625;
-        const float T = (B + float(I) * 0.38196601) * 6.2831853;
-        const float3 D = normalize(L + (Side * cos(T) + Up * sin(T)) * R);
-        Open += IsOccluded(Globals, P + N * HWBIAS, D, 200.0, SceneRayMask) ? 0.0 : 1.0;
-    }
-    return Open / float(HWRAYS);
-}
-
 float EvaluateDirectionalShadow(GpuSceneGlobals Globals, float3 CameraRelativePosition, float3 GeomNormal,
                                 float3 LightDirection, uint ReceiverCharacter = NoCharacter) {
-    static const bool HARDWARE = false;
-    if (HARDWARE && ReceiverCharacter == NoCharacter) {
-        return dot(GeomNormal, LightDirection) > 0.0 ? SunHardwareRays(Globals, CameraRelativePosition, GeomNormal, LightDirection) : 0.0;
-    }
     if (Globals.ShadowArrayBindless == 0xFFFFFFFFu || Globals.CascadeCount == 0u) {
         return 1.0;
     }
