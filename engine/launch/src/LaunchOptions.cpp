@@ -6,6 +6,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "plana/core/EnumNames.h"
@@ -113,6 +114,18 @@ core::Result<void> ReadUiScreen(LaunchOptions& Options, std::string_view Value) 
     return {};
 }
 
+template <auto Field>
+core::Result<void> SetText(LaunchOptions& Options, std::string_view Value) {
+    Options.*Field = std::string(Value);
+    return {};
+}
+
+template <auto Field>
+core::Result<void> TurnOn(LaunchOptions& Options, std::string_view) {
+    Options.*Field = true;
+    return {};
+}
+
 using enum LaunchFlagGroup;
 
 constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
@@ -146,10 +159,7 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
                 "holds it); a rebuild-and-restart passes it on",
         .Group = WindowAndRendering,
         .DevelopmentOnly = true,
-        .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
-            Options.AiChatDirectory = std::string(Value);
-            return {};
-        },
+        .Apply = SetText<&LaunchOptions::AiChatDirectory>,
     },
     LaunchFlag{
         .Name = "--render",
@@ -157,10 +167,7 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
         .Help = "Render headless frames offscreen (a window always renders)",
         .Group = WindowAndRendering,
         .DevelopmentOnly = false,
-        .Apply = [](LaunchOptions& Options, std::string_view) -> core::Result<void> {
-            Options.Render = true;
-            return {};
-        },
+        .Apply = TurnOn<&LaunchOptions::Render>,
     },
     LaunchFlag{
         .Name = "--no-validation",
@@ -179,10 +186,7 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
         .Help = "Open the window maximized",
         .Group = WindowAndRendering,
         .DevelopmentOnly = false,
-        .Apply = [](LaunchOptions& Options, std::string_view) -> core::Result<void> {
-            Options.Maximized = true;
-            return {};
-        },
+        .Apply = TurnOn<&LaunchOptions::Maximized>,
     },
     LaunchFlag{
         .Name = "--width",
@@ -228,10 +232,7 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
         .Help = "Folder behind engine:// (default: the content/ found next to the executable)",
         .Group = SceneAndContent,
         .DevelopmentOnly = false,
-        .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
-            Options.ContentRootDirectory = std::string(Value);
-            return {};
-        },
+        .Apply = SetText<&LaunchOptions::ContentRootDirectory>,
     },
     LaunchFlag{
         .Name = "--game-content-root",
@@ -239,10 +240,7 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
         .Help = "Folder behind game:// (default: the game project's content/)",
         .Group = SceneAndContent,
         .DevelopmentOnly = false,
-        .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
-            Options.GameContentRootDirectory = std::string(Value);
-            return {};
-        },
+        .Apply = SetText<&LaunchOptions::GameContentRootDirectory>,
     },
     LaunchFlag{
         .Name = "--capture-dir",
@@ -250,10 +248,7 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
         .Help = "Folder behind the writable capture/ mount (default <repo>/scratch/captures)",
         .Group = SceneAndContent,
         .DevelopmentOnly = true,
-        .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
-            Options.CaptureDirectory = std::string(Value);
-            return {};
-        },
+        .Apply = SetText<&LaunchOptions::CaptureDirectory>,
     },
     LaunchFlag{
         .Name = "--save-dir",
@@ -261,10 +256,7 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
         .Help = "Folder behind the writable save/ mount (default <repo>/scratch/saves/<game>)",
         .Group = SceneAndContent,
         .DevelopmentOnly = true,
-        .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
-            Options.SaveDirectory = std::string(Value);
-            return {};
-        },
+        .Apply = SetText<&LaunchOptions::SaveDirectory>,
     },
     LaunchFlag{
         .Name = "--language",
@@ -273,10 +265,7 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
                 "language)",
         .Group = SceneAndContent,
         .DevelopmentOnly = false,
-        .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
-            Options.UiLanguage = std::string(Value);
-            return {};
-        },
+        .Apply = SetText<&LaunchOptions::UiLanguage>,
     },
     LaunchFlag{
         .Name = "--pseudo-localize",
@@ -284,10 +273,7 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
         .Help = "Show every UI string 40% longer and between [ ], to find text that would not fit",
         .Group = SceneAndContent,
         .DevelopmentOnly = true,
-        .Apply = [](LaunchOptions& Options, std::string_view) -> core::Result<void> {
-            Options.UiPseudoLocalized = true;
-            return {};
-        },
+        .Apply = TurnOn<&LaunchOptions::UiPseudoLocalized>,
     },
     LaunchFlag{
         .Name = "--no-hot-reload",
@@ -387,10 +373,7 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
         .Help = "Instance name in logs and Inspect() (default plana-0)",
         .Group = FramesAndDeterminism,
         .DevelopmentOnly = false,
-        .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
-            Options.InstanceName = std::string(Value);
-            return {};
-        },
+        .Apply = SetText<&LaunchOptions::InstanceName>,
     },
     LaunchFlag{
         .Name = "--log-level",
@@ -407,10 +390,7 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
         .Help = "Save the last frame as a PNG with capture metadata (renders)",
         .Group = ImageOutput,
         .DevelopmentOnly = true,
-        .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
-            Options.CapturePath = std::string(Value);
-            return {};
-        },
+        .Apply = SetText<&LaunchOptions::CapturePath>,
     },
     LaunchFlag{
         .Name = "--golden",
@@ -418,10 +398,7 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
         .Help = "Compare the last frame with a golden PNG; exit code 3 when it differs (renders)",
         .Group = ImageOutput,
         .DevelopmentOnly = true,
-        .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
-            Options.GoldenPath = std::string(Value);
-            return {};
-        },
+        .Apply = SetText<&LaunchOptions::GoldenPath>,
     },
     LaunchFlag{
         .Name = "--golden-diff",
@@ -429,10 +406,7 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
         .Help = "Save the --golden difference heatmap",
         .Group = ImageOutput,
         .DevelopmentOnly = true,
-        .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
-            Options.GoldenDiffPath = std::string(Value);
-            return {};
-        },
+        .Apply = SetText<&LaunchOptions::GoldenDiffPath>,
     },
     LaunchFlag{
         .Name = "--write-movie",
@@ -442,10 +416,7 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
                 "MP4: python scripts/capture/encode_movie.py <DIR>",
         .Group = ImageOutput,
         .DevelopmentOnly = true,
-        .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
-            Options.MovieDirectory = std::string(Value);
-            return {};
-        },
+        .Apply = SetText<&LaunchOptions::MovieDirectory>,
     },
     LaunchFlag{
         .Name = "--cook-shaders",
@@ -454,10 +425,7 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
                 "(<shipping executable dir>/shaders/cooked), then exit",
         .Group = ImageOutput,
         .DevelopmentOnly = true,
-        .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
-            Options.ShaderCookDirectory = std::string(Value);
-            return {};
-        },
+        .Apply = SetText<&LaunchOptions::ShaderCookDirectory>,
     },
     LaunchFlag{
         .Name = "--inspect",
@@ -465,10 +433,7 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
         .Help = "Print Runtime::Inspect() JSON, with the perf_inspect result under \"performance\", to stdout on exit",
         .Group = ImageOutput,
         .DevelopmentOnly = true,
-        .Apply = [](LaunchOptions& Options, std::string_view) -> core::Result<void> {
-            Options.PrintInspectJson = true;
-            return {};
-        },
+        .Apply = TurnOn<&LaunchOptions::PrintInspectJson>,
     },
     LaunchFlag{
         .Name = "--agent-port",
@@ -502,10 +467,7 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
         .Help = "Run the JSON-RPC requests of a file, one per line ('#' lines skipped)",
         .Group = Agent,
         .DevelopmentOnly = true,
-        .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
-            Options.RpcFilePath = std::string(Value);
-            return {};
-        },
+        .Apply = SetText<&LaunchOptions::RpcFilePath>,
     },
     LaunchFlag{
         .Name = "--mcp",
@@ -513,10 +475,7 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
         .Help = "Serve the Model Context Protocol over stdio",
         .Group = Agent,
         .DevelopmentOnly = true,
-        .Apply = [](LaunchOptions& Options, std::string_view) -> core::Result<void> {
-            Options.RunMcpStdio = true;
-            return {};
-        },
+        .Apply = TurnOn<&LaunchOptions::RunMcpStdio>,
     },
     LaunchFlag{
         .Name = "--help",
@@ -524,10 +483,7 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
         .Help = "Show this help (also -h)",
         .Group = WindowAndRendering,
         .DevelopmentOnly = false,
-        .Apply = [](LaunchOptions& Options, std::string_view) -> core::Result<void> {
-            Options.ShowHelp = true;
-            return {};
-        },
+        .Apply = TurnOn<&LaunchOptions::ShowHelp>,
     },
     LaunchFlag{
         .Name = "-h",
@@ -535,10 +491,7 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
         .Help = "",
         .Group = WindowAndRendering,
         .DevelopmentOnly = false,
-        .Apply = [](LaunchOptions& Options, std::string_view) -> core::Result<void> {
-            Options.ShowHelp = true;
-            return {};
-        },
+        .Apply = TurnOn<&LaunchOptions::ShowHelp>,
     },
 });
 
@@ -564,7 +517,7 @@ std::string_view GetGroupTitle(LaunchFlagGroup Group) {
         case LaunchFlagGroup::Agent:
             return "Agent control: JSON-RPC and MCP (development builds)";
     }
-    return "";
+    std::unreachable();
 }
 
 core::Result<void> ResolveOptions(LaunchOptions& Options) {
