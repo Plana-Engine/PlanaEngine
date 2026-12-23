@@ -16,7 +16,7 @@ constexpr std::array<const char*, ScreenReflectionTargetCount> ScreenReflectionT
 }  // namespace
 
 PrepassPipelineSet Renderer::ImplState::SelectPrepassPipelines(const FrameState& F) const {
-    if (F.RunScreenReflections) {
+    if (F.NeedsNormalRoughness()) {
         return PrepassPipelineSet{
             .SingleSided = Pipelines.PrepassNormalRoughnessSingleSidedPipeline,
             .DoubleSided = Pipelines.PrepassNormalRoughnessDoubleSidedPipeline,
@@ -80,20 +80,11 @@ ScreenReflectionPushConstants Renderer::ImplState::MakeScreenReflectionSettings(
     Shared.StepCount = Shape.StepCount;
     Shared.NoiseFrame = static_cast<u32>(TemporalFrame() % 64ULL);
     Shared.MaxRoughness = std::clamp(ReflectionConfig.MaxRoughness, 0.0f, 1.0f);
-    Shared.DepthInverseResolution = F.InverseViewSize;
+    SetViewShape(Shared, F);
     Shared.OutputInverseResolution =
         1.0f / core::Vec2{core::UVec2{Targets.ScreenReflectionWidth, Targets.ScreenReflectionHeight}};
-    Shared.NearPlane = F.Camera.NearPlane;
-    Shared.FarPlane = F.Camera.FarPlane;
-    const ViewShape View = F.Camera.ComputeViewShape();
-    Shared.HalfSlopeX = View.HalfSlope.x;
-    Shared.HalfSlopeY = View.HalfSlope.y;
-    Shared.HalfOffsetX = View.HalfOffset.x;
-    Shared.HalfOffsetY = View.HalfOffset.y;
-    Shared.Orthographic = F.Camera.Orthographic ? 1u : 0u;
     Shared.MaxDistanceM = std::max(ReflectionConfig.MaxDistanceM, 0.0f);
     Shared.ThicknessM = std::max(ReflectionConfig.ThicknessM, 0.0f);
-    Shared.JitterNdc = F.ScreenJitterNdc;
     Shared.CameraOriginDelta = core::Vec4{
         static_cast<f32>(F.Camera.WorldOrigin.X - CameraHistory.PreviousCameraOrigin.X),
         static_cast<f32>(F.Camera.WorldOrigin.Y - CameraHistory.PreviousCameraOrigin.Y),
