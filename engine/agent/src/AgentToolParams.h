@@ -245,6 +245,16 @@ struct RenderCaptureParams {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+struct RenderRecordParams {
+    std::string OutputPath;
+    f64 DurationSec = 3.0;
+    u32 FramesPerSec = 30;
+    u32 Stills = 8;
+    std::optional<CaptureViewParams> View;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 struct CaptureCompareParams {
     std::string Before;
     std::string After;
@@ -302,6 +312,40 @@ struct MaterialResetParams {
 
 struct MaterialSaveParams {
     std::string Path;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct ParticleInspectParams {
+    std::string Path;
+    bool IncludeSchema = false;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct ParticlePatchParams {
+    std::string Path;
+    core::Json Patch;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct ParticleResetParams {
+    std::string Path;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct ParticleSaveParams {
+    std::string Path;
+    std::string TargetPath;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct ParticlePlayParams {
+    std::string Path;
+    std::vector<std::string> OnlyEmitters;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -446,6 +490,11 @@ struct PlaytestRunParams {
 [[nodiscard]] core::Result<std::string> ResolveAgentWritePath(
     const runtime::Runtime& Engine,
     std::string_view LogicalPath
+);
+// The asked path, or the effect that is open by itself for no path.
+[[nodiscard]] core::Result<std::string> ResolveParticleEffectPath(
+    const runtime::Runtime& Engine,
+    std::string_view Path
 );
 [[nodiscard]] core::Result<std::string> ResolveAgentCapturePngPath(
     const runtime::Runtime& Engine,

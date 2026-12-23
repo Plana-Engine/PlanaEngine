@@ -101,6 +101,8 @@ struct Renderer::ImplState {
     RenderFrameStats LastStats{};
     u64 RenderedFrames = 0;
     bool LastFrameCaptured = false;
+    u32 CapturedWidth = 0;
+    u32 CapturedHeight = 0;
     bool Initialized = false;
 
     void DestroyBloomChain(BloomChainTargets& Chain) {
