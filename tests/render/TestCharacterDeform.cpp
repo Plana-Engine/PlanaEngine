@@ -270,8 +270,8 @@ TEST_CASE("Characters that share a mesh are each drawn in their own pose", "[ren
 
     const render::ImageRgba8 DeformedImage = Stage.Draw(Deformed);
     const render::ImageRgba8 ExpectedImage = Stage.Draw(Expected);
-    (void)test::SaveTestImage("character_deform", DeformedImage);
-    (void)test::SaveTestImage("character_deform_expected", ExpectedImage);
+    test::SaveTestImage("character_deform", DeformedImage);
+    test::SaveTestImage("character_deform_expected", ExpectedImage);
     CHECK(DifferentShare(DeformedImage, ExpectedImage) <= EdgePixelShare);
     CHECK(DifferentShare(DeformedImage, Stage.Draw(Straight)) > VisibleShare);
     Stage.ShutdownCleanly();
@@ -326,7 +326,9 @@ TEST_CASE("Characters keep their poses when many more appear", "[render][skinnin
         ColumnStage::AddDeformed(Many, PositionOf(Index), PoseOf(Index));
         Stage.AddExpected(Expected, PositionOf(Index), PoseOf(Index));
     }
-    (void)Stage.Draw(One);
-    CHECK(DifferentShare(Stage.Draw(Many), Stage.Draw(Expected)) <= EdgePixelShare);
+    const render::ImageRgba8 OneImage = Stage.Draw(One);
+    const render::ImageRgba8 ManyImage = Stage.Draw(Many);
+    CHECK(DifferentShare(ManyImage, Stage.Draw(Expected)) <= EdgePixelShare);
+    CHECK(DifferentShare(ManyImage, OneImage) > VisibleShare);
     Stage.ShutdownCleanly();
 }

@@ -132,7 +132,7 @@ void UnsavedEditsFile::Update(
     Changed = false;
     NextWrite = Now + WriteInterval;
     for (const UndoStep& Step : Undo.GetSteps()) {
-        for (const auto& [Name, Before] : Step.GetTuningBefore()) {
+        for (const auto& [Name, Fields] : Step.GetTuningFieldsBefore()) {
             ChangedTunings.insert(Name);
         }
     }
@@ -197,8 +197,11 @@ core::Result<core::Json> UnsavedEditsFile::RestoreLeftover(runtime::Runtime& Tar
             Problems.PushBack(Replaced.error().Message);
         }
     }
-    if (const core::Result<void> Restored = RestoreMaterialOverrides(TargetRuntime, Found->Materials); !Restored) {
-        Problems.PushBack(Restored.error().Message);
+    ResetMaterialOverrides(TargetRuntime, {});
+    for (const auto& [Path, Look] : std::as_const(Found->Materials).Members()) {
+        if (const core::Result<void> Restored = RestoreMaterialLook(TargetRuntime, Path, Look); !Restored) {
+            Problems.PushBack(Restored.error().Message);
+        }
     }
     core::Json Result{
         {"scene_path", Found->ScenePath},

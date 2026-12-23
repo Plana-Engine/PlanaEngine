@@ -82,8 +82,8 @@ public:
         Entities.clear();
     }
 
-    [[nodiscard]] const std::map<std::string, core::Json, std::less<>>& GetTuningBefore() const noexcept {
-        return TuningBefore;
+    [[nodiscard]] const std::map<std::string, core::Json, std::less<>>& GetTuningFieldsBefore() const noexcept {
+        return TuningFieldsBefore;
     }
 
     [[nodiscard]] bool Changed(const core::Uuid& Entity, std::string_view Component, std::string_view Field) const;

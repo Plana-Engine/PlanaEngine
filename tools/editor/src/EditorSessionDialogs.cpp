@@ -519,7 +519,7 @@ void EditorSession::ImplState::RunDialogAction(const ui::UiRequestedAction& Acti
         std::exchange(AfterUnsaved, nullptr)();
     } else if (Action.Action == "editor.dialog_discard"_id && Dialog == EditorDialog::Recover) {
         Dialog = EditorDialog::None;
-        (void)InvokeAsPerson("scene_recover", {{"discard", true}});
+        RunAsPerson("scene_recover", {{"discard", true}});
     } else if (Action.Action == "editor.dialog_confirm"_id) {
         ConfirmIfAllowed();
     }

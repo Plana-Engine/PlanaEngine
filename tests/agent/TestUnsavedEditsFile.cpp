@@ -91,18 +91,17 @@ struct YardRun {
         return *std::move(Done);
     }
     void MovePost(f64 X) {
-        (void)Run("entity_patch", {{"uuid", PostUuid}, {"components", {{"Transform", {{"position", {X, 0.0, 0.0}}}}}}});
+        Run("entity_patch", {{"uuid", PostUuid}, {"components", {{"Transform", {{"position", {X, 0.0, 0.0}}}}}}});
     }
     void SetLodDistance(f64 Meters) {
-        (void)Run("tuning_patch", {{"domain", "animation"}, {"patch", {{"lod_half_rate_distance_m", Meters}}}});
+        Run("tuning_patch", {{"domain", "animation"}, {"patch", {{"lod_half_rate_distance_m", Meters}}}});
     }
     void Keep() {
         Now += agent::UnsavedEditsFile::WriteInterval;
         Commands.KeepUnsavedEdits(Now);
     }
     [[nodiscard]] f64 GetPostX() const {
-        core::Uuid Id;
-        REQUIRE(core::Uuid::TryParse(PostUuid, Id));
+        const core::Uuid Id = test::ValueOf(core::Uuid::Parse(PostUuid));
         const world::World& World = Engine.GetWorld();
         return World.Get<world::TransformComponent>(World.FindEntityByUuid(Id)).Position.X;
     }
@@ -120,7 +119,7 @@ TEST_CASE("Unsaved scene and tuning edits of a crashed run come back, still unsa
     {
         YardRun Crashed(Yard);
         Crashed.MovePost(3.0);
-        (void)Crashed.Run("entity_spawn", {{"name", "Fence"}});
+        Crashed.Run("entity_spawn", {{"name", "Fence"}});
         Crashed.SetLodDistance(77.0);
         Crashed.Keep();
         Edits = Crashed.Engine.GetSceneEdits().ToJson();
@@ -161,11 +160,11 @@ TEST_CASE("The kept file goes once nothing is unsaved and with a normal end", "[
     REQUIRE(std::filesystem::exists(Yard.KeptFile));
 
     SECTION("saving the scene") {
-        (void)Run.Run("scene_save", {{"path", YardPath}});
+        Run.Run("scene_save", {{"path", YardPath}});
         Run.Keep();
     }
     SECTION("undoing the edit") {
-        (void)Run.Run("edit_undo", core::Json::MakeObject());
+        Run.Run("edit_undo", core::Json::MakeObject());
         Run.Keep();
     }
     SECTION("closing the Editor") {
@@ -202,7 +201,7 @@ TEST_CASE("Leftover edits can be discarded, and wait when their scene cannot ope
     }
     SECTION("discard") {
         YardRun Next(Yard);
-        (void)Next.Run("scene_recover", {{"discard", true}});
+        Next.Run("scene_recover", {{"discard", true}});
         CHECK_FALSE(std::filesystem::exists(Yard.KeptFile));
         CHECK(Next.GetPostX() == 0.0);
     }
@@ -247,7 +246,7 @@ TEST_CASE("Edits of the scene Play began in are kept while the game is in anothe
     }
     YardRun Next(Yard);
     REQUIRE(Next.Engine.LoadScene(RoomPath));
-    (void)Next.Run("scene_recover", core::Json::MakeObject());
+    Next.Run("scene_recover", core::Json::MakeObject());
     CHECK(Next.Engine.GetLoadedScenePath() == YardPath);
     CHECK(Next.GetPostX() == 3.0);
 }
@@ -259,7 +258,7 @@ TEST_CASE("Unsaved material looks come back after a crash", "[agent][unsaved_edi
     {
         YardRun Crashed(Yard);
         REQUIRE(Crashed.Engine.LoadScene(Scene));
-        (void)Crashed.Run("material_patch", {{"path", Cloth}, {"fields", {{"role", "Hair"}}}});
+        Crashed.Run("material_patch", {{"path", Cloth}, {"fields", {{"role", "Hair"}}}});
         Crashed.Keep();
     }
     YardRun Next(Yard);
