@@ -344,7 +344,7 @@ TEST_CASE("Slang GPU struct layouts match their C++ mirrors field by field", "[r
         sizeof(GpuReflectionProbe),
         {
             PLANA_CPP_FIELD(GpuReflectionProbe, CenterAndBlendDistance),
-            PLANA_CPP_FIELD(GpuReflectionProbe, HalfExtentsAndIntensity),
+            PLANA_CPP_FIELD(GpuReflectionProbe, HalfExtents),
             PLANA_CPP_FIELD(GpuReflectionProbe, PrefilteredCubeBindless),
             PLANA_CPP_FIELD(GpuReflectionProbe, IrradianceCubeBindless),
             PLANA_CPP_FIELD(GpuReflectionProbe, Reserved0),
