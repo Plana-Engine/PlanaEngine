@@ -75,10 +75,21 @@
       }
     },
     {
-      "name": "label_text",
+      "name": "label_box",
       "components": {
         "ChildOf": {
           "parent": "label"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        }
+      }
+    },
+    {
+      "name": "label_text",
+      "components": {
+        "ChildOf": {
+          "parent": "label_box"
         },
         "Node": {
           "flex_shrink_factor": 0
