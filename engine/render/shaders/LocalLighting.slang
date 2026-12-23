@@ -181,7 +181,7 @@ void LeaveOutTracedHighlight(GpuLocalLight Light, float3 P, float ReflectedShare
         return;
     }
     const bool CoatReflects = Surface.ClearcoatFactor > 0.0;
-    const float3 N = CoatReflects ? Surface.ClearcoatN : Surface.N;
+    const float3 N = CoatReflects ? Surface.GeomN : Surface.N;
     const float Roughness = CoatReflects ? Surface.ClearcoatRoughness : Surface.Roughness;
     const float Share = 1.0 - ReflectedShare * TracedHighlightShare(Light, P, N, reflect(-Surface.V, N), Roughness);
     if (CoatReflects) {
@@ -205,7 +205,7 @@ float3 EvaluatePointAndSpotLightsPbr<let HasSource : bool>(GpuSceneGlobals Globa
         GpuLocalLight Light = LoadLocalLight(Globals, LightIndex);
         float3 L;
         float3 Radiance;
-        if (!EvaluatePointOrSpotLight(Light, P, L, Radiance) || dot(Surface.N, L) <= 0.0) {
+        if (!EvaluatePointOrSpotLight(Light, P, L, Radiance) || dot(Surface.N, L) <= 0.0 || dot(GeomN, L) <= 0.0) {
             continue;
         }
         Radiance *= EvaluateLocalShadow(Globals, Light, P, GeomN);
