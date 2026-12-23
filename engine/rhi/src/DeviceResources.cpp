@@ -149,7 +149,7 @@ BufferHandle CreateBufferWithUsage(
     }
 
     const VkBufferUsageFlags UploadUsage =
-        Description.Memory == MemoryUsage::GpuOnly ? VK_BUFFER_USAGE_TRANSFER_DST_BIT : 0u;
+        Description.Memory == MemoryUsage::GpuOnly ? VkBufferUsageFlags{VK_BUFFER_USAGE_TRANSFER_DST_BIT} : 0u;
     const VkBufferCreateInfo BufferInfo{
         .sType = VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO,
         .size = Description.SizeBytes,
