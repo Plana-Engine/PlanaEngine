@@ -127,6 +127,10 @@ public:
         const auto Found = Templates.find(Path.GetPath());
         return Found != Templates.end() ? Found->second : nullptr;
     }
+    // The next GetOrLoad of it reads the file again.
+    void Forget(const core::PrefabPath& Path) {
+        Templates.erase(Path.GetPath());
+    }
     void Clear() noexcept {
         Templates.clear();
         NewlyReadPaths.clear();

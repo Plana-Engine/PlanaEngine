@@ -10,8 +10,42 @@ namespace plana::video {
 
 namespace {
 
-[[nodiscard]] bool FitsIn(const asset::AssetChunkEntry& Chunk, usize TotalBytes) noexcept {
-    return Chunk.OffsetBytes <= TotalBytes && Chunk.SizeBytes <= TotalBytes - Chunk.OffsetBytes;
+// nullptr when the chunk is not listed or runs past the end of the file.
+[[nodiscard]] const asset::AssetChunkEntry* FindWholeChunk(
+    const asset::AssetContainerDirectory& Directory,
+    u32 ChunkId,
+    usize FileBytes
+) noexcept {
+    const asset::AssetChunkEntry* const Chunk = asset::FindChunkEntry(Directory.Chunks, ChunkId);
+    const bool Whole =
+        Chunk != nullptr && Chunk->OffsetBytes <= FileBytes && Chunk->SizeBytes <= FileBytes - Chunk->OffsetBytes;
+    return Whole ? Chunk : nullptr;
+}
+
+constexpr u32 MaxPictureSide = 8192;
+
+[[nodiscard]] bool IsPictureSide(u32 Pixels) noexcept {
+    return Pixels > 0u && Pixels % 2u == 0u && Pixels <= MaxPictureSide;
+}
+
+[[nodiscard]] core::Result<void> CheckFrames(
+    std::span<const asset::VideoFrameBinaryDescription> Frames,
+    u64 DataBytes
+) {
+    u64 PreviousTime = 0;
+    for (usize Index = 0; Index < Frames.size(); ++Index) {
+        const asset::VideoFrameBinaryDescription& Frame = Frames[Index];
+        const bool InsideData =
+            Frame.SizeBytes > 0u && Frame.OffsetBytes <= DataBytes && Frame.SizeBytes <= DataBytes - Frame.OffsetBytes;
+        if (!InsideData || Frame.TimeMicroseconds < PreviousTime) {
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format("cooked video frame {} is out of order or runs past the frame data", Index)
+            );
+        }
+        PreviousTime = Frame.TimeMicroseconds;
+    }
+    return {};
 }
 
 }  // namespace
@@ -24,21 +58,17 @@ core::Result<VideoClip> VideoClip::Read(std::vector<u8> ContainerBytes) {
     if (Directory->Header.Kind != asset::AssetKind::Video) {
         return core::Fail(core::ErrorCode::InvalidData, "not a cooked video");
     }
-    const std::vector<asset::AssetChunkEntry>& Chunks = Directory->Chunks;
-    const asset::AssetChunkEntry* const HeaderChunk = asset::FindChunkEntry(Chunks, asset::ChunkVideoHeader);
-    const asset::AssetChunkEntry* const FrameChunk = asset::FindChunkEntry(Chunks, asset::ChunkVideoFrames);
-    const asset::AssetChunkEntry* const DataChunk = asset::FindChunkEntry(Chunks, asset::ChunkVideoData);
-    const asset::AssetChunkEntry* const SoundChunk = asset::FindChunkEntry(Chunks, asset::ChunkVideoSound);
-    if (HeaderChunk == nullptr || FrameChunk == nullptr || DataChunk == nullptr || SoundChunk == nullptr ||
-        !FitsIn(*HeaderChunk, ContainerBytes.size()) || !FitsIn(*FrameChunk, ContainerBytes.size()) ||
-        !FitsIn(*DataChunk, ContainerBytes.size()) || !FitsIn(*SoundChunk, ContainerBytes.size())) {
+    const usize FileBytes = ContainerBytes.size();
+    const auto* const HeaderChunk = FindWholeChunk(*Directory, asset::ChunkVideoHeader, FileBytes);
+    const auto* const FrameChunk = FindWholeChunk(*Directory, asset::ChunkVideoFrames, FileBytes);
+    const auto* const DataChunk = FindWholeChunk(*Directory, asset::ChunkVideoData, FileBytes);
+    const auto* const SoundChunk = FindWholeChunk(*Directory, asset::ChunkVideoSound, FileBytes);
+    if (HeaderChunk == nullptr || FrameChunk == nullptr || DataChunk == nullptr || SoundChunk == nullptr) {
         return core::Fail(core::ErrorCode::InvalidData, "cooked video is missing a chunk");
     }
     const std::optional<asset::VideoHeaderBinaryDescription> Header =
         core::ReadPod<asset::VideoHeaderBinaryDescription>(ContainerBytes, HeaderChunk->OffsetBytes);
-    constexpr u32 MaxPictureSide = 8192;
-    if (!Header || Header->Width == 0u || Header->Height == 0u || Header->Width % 2u != 0u ||
-        Header->Height % 2u != 0u || Header->Width > MaxPictureSide || Header->Height > MaxPictureSide) {
+    if (!Header || !IsPictureSide(Header->Width) || !IsPictureSide(Header->Height)) {
         return core::Fail(
             core::ErrorCode::InvalidData,
             std::format("cooked video needs an even picture size up to {0}x{0}", MaxPictureSide)
@@ -49,17 +79,8 @@ core::Result<VideoClip> VideoClip::Read(std::vector<u8> ContainerBytes) {
         !core::ReadPodArray(ContainerBytes, FrameChunk->OffsetBytes, FrameChunk->Param0, Clip.Frames)) {
         return core::Fail(core::ErrorCode::InvalidData, "cooked video frame table is empty or cut short");
     }
-    u64 PreviousTime = 0;
-    for (usize Index = 0; Index < Clip.Frames.size(); ++Index) {
-        const asset::VideoFrameBinaryDescription& Frame = Clip.Frames[Index];
-        if (Frame.SizeBytes == 0u || Frame.OffsetBytes > DataChunk->SizeBytes ||
-            Frame.SizeBytes > DataChunk->SizeBytes - Frame.OffsetBytes || Frame.TimeMicroseconds < PreviousTime) {
-            return core::Fail(
-                core::ErrorCode::InvalidData,
-                std::format("cooked video frame {} is out of order or runs past the frame data", Index)
-            );
-        }
-        PreviousTime = Frame.TimeMicroseconds;
+    if (const core::Result<void> Checked = CheckFrames(Clip.Frames, DataChunk->SizeBytes); !Checked) {
+        return core::Fail(Checked.error());
     }
     Clip.Header = *Header;
     Clip.DataOffset = DataChunk->OffsetBytes;

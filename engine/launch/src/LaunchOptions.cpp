@@ -725,6 +725,7 @@ runtime::RuntimeConfig BuildRuntimeConfig(
     Config.SaveDirectory = Options.SaveDirectory;
     Config.EnableHotReload = Options.EnableHotReload;
     Config.InputRecording = Options.InputRecording;
+    Config.GameQuit = Options.LaunchEditor ? runtime::GameQuitMode::StopPlay : runtime::GameQuitMode::EndProgram;
     Config.UiLanguage = Options.UiLanguage;
     Config.UiPseudoLocalized = Options.UiPseudoLocalized;
     Config.EnableAgentIpc = Options.AgentPort.has_value();

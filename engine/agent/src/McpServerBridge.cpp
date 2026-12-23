@@ -64,64 +64,42 @@ core::Json MakeMcpError(const core::Json& Id, i32 Code, std::string_view Message
     };
 }
 
-bool ReadNextMcpMessage(std::istream& Input, std::string& OutPayload, bool& OutUseContentLength) {
-    OutPayload.clear();
-    OutUseContentLength = false;
+[[nodiscard]] bool ReadLine(std::istream& Input, std::string& OutLine) {
+    if (!std::getline(Input, OutLine)) {
+        return false;
+    }
+    if (OutLine.ends_with('\r')) {
+        OutLine.pop_back();
+    }
+    return true;
+}
 
+// False at the end of the input and at a header block without a usable Content-Length.
+[[nodiscard]] bool ReadNextMcpMessage(std::istream& Input, std::string& OutPayload, bool& OutUsedHeaders) {
     std::string Line;
-    while (std::getline(Input, Line)) {
-        if (!Line.empty() && Line.back() == '\r') {
-            Line.pop_back();
+    do {
+        if (!ReadLine(Input, Line)) {
+            return false;
         }
-        if (Line.empty()) {
-            continue;
-        }
+    } while (Line.empty());
 
-        if (IsJsonRpcFramingHeader(Line)) {
-            usize ContentLength = 0;
-            usize ContentLengthCount = 0;
-
-            const auto TryParseContentLengthLine = [&](std::string_view HeaderText) -> bool {
-                const ContentLengthHeader Header = ParseContentLengthHeader(HeaderText, ContentLength);
-                ContentLengthCount += (Header == ContentLengthHeader::Valid) ? 1u : 0u;
-                return Header != ContentLengthHeader::Invalid;
-            };
-
-            if (!TryParseContentLengthLine(Line)) {
-                return false;
-            }
-
-            std::string HeaderLine;
-            while (std::getline(Input, HeaderLine)) {
-                if (!HeaderLine.empty() && HeaderLine.back() == '\r') {
-                    HeaderLine.pop_back();
-                }
-                if (HeaderLine.empty()) {
-                    break;
-                }
-                if (!TryParseContentLengthLine(HeaderLine)) {
-                    return false;
-                }
-            }
-
-            if (ContentLengthCount != 1) {
-                return false;
-            }
-
-            OutPayload.resize(ContentLength);
-            if (ContentLength > 0 && !Input.read(OutPayload.data(), static_cast<std::streamsize>(ContentLength))) {
-                return false;
-            }
-            OutUseContentLength = true;
-            return true;
-        }
-
+    OutUsedHeaders = IsJsonRpcFramingHeader(Line);
+    if (!OutUsedHeaders) {
         OutPayload = std::move(Line);
-        OutUseContentLength = false;
         return true;
     }
 
-    return false;
+    std::string HeaderBlock = Line;
+    while (ReadLine(Input, Line) && !Line.empty()) {
+        HeaderBlock += "\r\n" + Line;
+    }
+    const std::optional<usize> ContentLength = ReadContentLength(HeaderBlock);
+    if (!ContentLength) {
+        return false;
+    }
+    OutPayload.resize(*ContentLength);
+    Input.read(OutPayload.data(), static_cast<std::streamsize>(*ContentLength));
+    return Input.good();
 }
 
 // The image block carries the picture, so the text beside it must not repeat it: some clients pass that text to the
@@ -212,9 +190,9 @@ core::Json McpServerBridge::DescribeServer() const {
 
 i32 McpServerBridge::RunStreamLoop(std::istream& Input, std::ostream& Output) {
     std::string RawPayload;
-    bool UseContentLength = false;
+    bool UsedHeaders = false;
 
-    while (ReadNextMcpMessage(Input, RawPayload, UseContentLength)) {
+    while (ReadNextMcpMessage(Input, RawPayload, UsedHeaders)) {
         const core::Result<core::Json> Parsed = core::Json::Parse(RawPayload);
         core::Json Response;
         if (!Parsed) {
@@ -224,13 +202,7 @@ i32 McpServerBridge::RunStreamLoop(std::istream& Input, std::ostream& Output) {
         }
 
         if (!Response.IsNull()) {
-            const std::string Body = core::ToCompactJsonText(Response);
-            if (UseContentLength) {
-                Output << "Content-Length: " << Body.size() << "\r\n\r\n" << Body;
-            } else {
-                Output << Body << '\n';
-            }
-            Output.flush();
+            Output << FrameJsonRpcMessage(core::ToCompactJsonText(Response), UsedHeaders) << std::flush;
         }
 
         if (Dispatcher.GetCommands().IsQuitRequested()) {
@@ -308,19 +280,9 @@ core::Json McpServerBridge::HandleToolsCall(const core::Json& Id, const core::Js
         return MakeMcpError(Id, RpcInvalidParams, "tools/call 'arguments' must be a JSON object");
     }
 
-    core::Json ToolResult;
-    bool IsError = false;
-    std::string ErrorMessage;
-
-    if (core::Result<core::Json> Called = Dispatcher.InvokeMethod(ToolName, Arguments); !Called) {
-        IsError = true;
-        ErrorMessage = std::move(Called).error().Message;
-    } else {
-        ToolResult = *std::move(Called);
-    }
-
-    if (IsError) {
-        core::Json ErrorObject{{"error", ErrorMessage}};
+    core::Result<core::Json> Called = Dispatcher.InvokeMethod(ToolName, Arguments);
+    if (!Called) {
+        core::Json ErrorObject{{"error", Called.error().Message}};
         AddNewProblems(ErrorObject);
         return MakeMcpResult(
             Id,
@@ -335,6 +297,7 @@ core::Json McpServerBridge::HandleToolsCall(const core::Json& Id, const core::Js
         );
     }
 
+    core::Json ToolResult = *std::move(Called);
     AddNewProblems(ToolResult);
     core::Json ContentBlocks = core::Json::MakeArray();
     const std::string Base64Png = TakeBase64Png(ToolResult);

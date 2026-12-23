@@ -101,6 +101,10 @@ public:
         return Window.PollEvents(++Tick, 1.0f / 60.0f);
     }
 
+    void SetLocalPlayers(u32 Count) {
+        Window.SetLocalPlayers(Count);
+    }
+
     [[nodiscard]] GamepadFamily Family() const {
         return Window.GetGamepadFamily();
     }
@@ -191,6 +195,35 @@ TEST_CASE("A left stick push moves a menu by one step", "[input][gamepad]") {
 
     Gamepad.Stick(SDL_GAMEPAD_AXIS_LEFTY, 0.0f);
     CHECK(Moved(platform::UiRightAction, Window.Poll()));
+}
+
+TEST_CASE("Two local players each play with their own gamepad", "[input][gamepad]") {
+    GamepadWindow Window;
+    VirtualGamepad First(XboxOne);
+    VirtualGamepad Second(DualSense);
+    Window.Poll();
+    First.Button(SDL_GAMEPAD_BUTTON_WEST, true);
+    CHECK_FALSE(Window.Poll().PlayerGamepads[0].Connected);
+
+    Window.SetLocalPlayers(2u);
+    First.Button(SDL_GAMEPAD_BUTTON_SOUTH, true);
+    Second.Stick(SDL_GAMEPAD_AXIS_LEFTY, -1.0f);
+    const InputFrame Both = Window.Poll();
+    const bool FirstIsPlayer0 = Both.ForLocalPlayer(0u).WasKeyPressed(KeyCode::GamepadSouth);
+    const u32 FirstPlayer = FirstIsPlayer0 ? 0u : 1u;
+    const u32 SecondPlayer = 1u - FirstPlayer;
+    CHECK(Both.ForLocalPlayer(FirstPlayer).WasKeyPressed(KeyCode::GamepadSouth));
+    CHECK(Both.ForLocalPlayer(FirstPlayer).RawLeftStick.y == 0.0f);
+    CHECK_FALSE(Both.ForLocalPlayer(SecondPlayer).IsKeyDown(KeyCode::GamepadSouth));
+    CHECK(Both.ForLocalPlayer(SecondPlayer).RawLeftStick.y > 0.9f);
+
+    First.Button(SDL_GAMEPAD_BUTTON_SOUTH, false);
+    CHECK(Window.Poll().ForLocalPlayer(FirstPlayer).WasKeyReleased(KeyCode::GamepadSouth));
+
+    First.Unplug();
+    const InputFrame Unplugged = Window.Poll();
+    CHECK_FALSE(Unplugged.ForLocalPlayer(FirstPlayer).HasGamepadAnalog);
+    CHECK(Unplugged.ForLocalPlayer(SecondPlayer).HasGamepadAnalog);
 }
 
 #endif

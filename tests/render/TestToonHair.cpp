@@ -92,7 +92,7 @@ TEST_CASE("The highlight ring of toon hair takes half of the hair color", "[rend
             REQUIRE(TargetRenderer.RenderFrame(true));
         }
         render::ImageRgba8 Image{};
-        REQUIRE(TargetRenderer.CaptureOffscreenImage(Image));
+        REQUIRE(TargetRenderer.ReadLastFrameImage(Image));
         return Image;
     };
     const std::array<f64, 2> Ring =

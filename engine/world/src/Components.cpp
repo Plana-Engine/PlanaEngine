@@ -114,17 +114,17 @@ const core::TypeDescriptor& GlobalTransformComponent::DescribeType() {
     return Description;
 }
 
-const core::TypeDescriptor& GlobalTransformRuntimeComponent::DescribeType() {
+const core::TypeDescriptor& PreviousGlobalTransformRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<GlobalTransformRuntimeComponent>(
+        core::TypeBuilder<PreviousGlobalTransformRuntimeComponent>(
             "GlobalTransform when the latest tick started; frames between ticks blend from it (runtime only)"
         )
-            .Field("Position", &GlobalTransformRuntimeComponent::Position)
-            .Field("Rotation", &GlobalTransformRuntimeComponent::Rotation)
-            .Field("Scale", &GlobalTransformRuntimeComponent::Scale)
-            .Field("TeleportSerial", &GlobalTransformRuntimeComponent::TeleportSerial)
-            .Field("CameraCutSerial", &GlobalTransformRuntimeComponent::CameraCutSerial)
-            .Field("Tick", &GlobalTransformRuntimeComponent::Tick)
+            .Field("Position", &PreviousGlobalTransformRuntimeComponent::Position)
+            .Field("Rotation", &PreviousGlobalTransformRuntimeComponent::Rotation)
+            .Field("Scale", &PreviousGlobalTransformRuntimeComponent::Scale)
+            .Field("TeleportSerial", &PreviousGlobalTransformRuntimeComponent::TeleportSerial)
+            .Field("CameraCutSerial", &PreviousGlobalTransformRuntimeComponent::CameraCutSerial)
+            .Field("Tick", &PreviousGlobalTransformRuntimeComponent::Tick)
             .Build();
     return Description;
 }
@@ -567,6 +567,29 @@ const core::TypeDescriptor& SpotLightComponent::DescribeType() {
                 "Cooked key of an IES light profile scaling the light's brightness per direction (its brightest "
                 "direction at full intensity), e.g. engine://lights/ies/downlight (empty = none)"
             )
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& LightFlickerComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<LightFlickerComponent>(
+            "Makes this entity's point or spot light flicker like a flame; only what is drawn changes, not the light's "
+            "values"
+        )
+            .Requires<TransformComponent>()
+            .Field("SwingRatio", &LightFlickerComponent::SwingRatio)
+            .Describe("How far the brightness swings to either side, as a share of it")
+            .Range(0.0, 1.0)
+            .Step(0.05)
+            .Field("SpeedHz", &LightFlickerComponent::SpeedHz)
+            .Describe("Slowest swings per second; faster, weaker ones ride on top")
+            .AtLeast(0.0)
+            .Step(0.1)
+            .Field("SwayM", &LightFlickerComponent::SwayM)
+            .Describe("How far the light wanders from its place in meters, which makes shadows dance")
+            .AtLeast(0.0)
+            .Step(0.005)
             .Build();
     return Description;
 }

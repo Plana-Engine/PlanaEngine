@@ -9,75 +9,24 @@
 
 namespace plana::rhi {
 
-struct BufferHandle {
+template <typename Kind>
+struct GpuHandle {
     u32 Index = 0;
     u32 Generation = 0;
 
     [[nodiscard]] constexpr bool IsValid() const noexcept {
         return Generation != 0;
     }
-    constexpr bool operator==(const BufferHandle&) const noexcept = default;
+    constexpr bool operator==(const GpuHandle&) const noexcept = default;
 };
 
-struct TextureHandle {
-    u32 Index = 0;
-    u32 Generation = 0;
-
-    [[nodiscard]] constexpr bool IsValid() const noexcept {
-        return Generation != 0;
-    }
-    constexpr bool operator==(const TextureHandle&) const noexcept = default;
-};
-
-struct SamplerHandle {
-    u32 Index = 0;
-    u32 Generation = 0;
-
-    [[nodiscard]] constexpr bool IsValid() const noexcept {
-        return Generation != 0;
-    }
-    constexpr bool operator==(const SamplerHandle&) const noexcept = default;
-};
-
-struct ShaderHandle {
-    u32 Index = 0;
-    u32 Generation = 0;
-
-    [[nodiscard]] constexpr bool IsValid() const noexcept {
-        return Generation != 0;
-    }
-    constexpr bool operator==(const ShaderHandle&) const noexcept = default;
-};
-
-struct GraphicsPipelineHandle {
-    u32 Index = 0;
-    u32 Generation = 0;
-
-    [[nodiscard]] constexpr bool IsValid() const noexcept {
-        return Generation != 0;
-    }
-    constexpr bool operator==(const GraphicsPipelineHandle&) const noexcept = default;
-};
-
-struct ComputePipelineHandle {
-    u32 Index = 0;
-    u32 Generation = 0;
-
-    [[nodiscard]] constexpr bool IsValid() const noexcept {
-        return Generation != 0;
-    }
-    constexpr bool operator==(const ComputePipelineHandle&) const noexcept = default;
-};
-
-struct AccelerationStructureHandle {
-    u32 Index = 0;
-    u32 Generation = 0;
-
-    [[nodiscard]] constexpr bool IsValid() const noexcept {
-        return Generation != 0;
-    }
-    constexpr bool operator==(const AccelerationStructureHandle&) const noexcept = default;
-};
+using BufferHandle = GpuHandle<struct BufferKind>;
+using TextureHandle = GpuHandle<struct TextureKind>;
+using SamplerHandle = GpuHandle<struct SamplerKind>;
+using ShaderHandle = GpuHandle<struct ShaderKind>;
+using GraphicsPipelineHandle = GpuHandle<struct GraphicsPipelineKind>;
+using ComputePipelineHandle = GpuHandle<struct ComputePipelineKind>;
+using AccelerationStructureHandle = GpuHandle<struct AccelerationStructureKind>;
 
 enum class Format : u8 {
     Undefined = 0,
@@ -441,7 +390,6 @@ struct RenderingInfo {
 struct ValidationStats {
     u64 ErrorCount = 0;
     u64 WarningCount = 0;
-    u64 InfoCount = 0;
     std::vector<std::string> Messages;
 };
 

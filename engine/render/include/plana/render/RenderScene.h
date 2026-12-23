@@ -170,6 +170,8 @@ struct RenderParticleEmitter {
     core::Vec4 ColorMax{1.0f, 1.0f, 1.0f, 1.0f};
     core::Vec3 AccelerationMps2{0.0f, 0.0f, 0.0f};
     f32 DragPerSec = 0.0f;
+    f32 TurbulenceStrengthMps2 = 0.0f;
+    f32 TurbulenceScaleM = 0.5f;
     u32 SizeKeyCount = 0;
     std::array<core::Vec2, RenderParticleCurveMaxKeys> SizeKeys{};
     u32 ColorKeyCount = 0;
@@ -191,6 +193,7 @@ struct RenderParticleEmitter {
     u32 FlipbookRows = 1;
     f32 FlipbookFramesPerSec = 0.0f;
     bool FlipbookRandomStartFrame = false;
+    f32 StandingHeightRatio = 0.0f;
     f32 VelocityStretchSec = 0.0f;
     core::Vec2 UvScrollPerSec{0.0f, 0.0f};
     std::string AlphaMaskPath;

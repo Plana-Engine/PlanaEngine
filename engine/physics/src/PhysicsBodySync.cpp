@@ -362,7 +362,7 @@ void ApplyTeleportRequests(JoltSimulationState& Sim, PhysicsSourceWorld TargetWo
             Body->second.LastPosition = Request.Position;
             Body->second.LastRotation = Rotation;
             if (auto* BodyRun = TargetWorld.TryGet<RigidBodyRuntimeComponent>(Entity)) {
-                *BodyRun = RigidBodyRuntimeComponent{.HasBody = true};
+                *BodyRun = RigidBodyRuntimeComponent{.HadBody = true};
             }
         }
         if (const auto* CurrentTransform = TargetWorld.TryGet<world::TransformComponent>(Entity)) {
@@ -470,7 +470,7 @@ struct WantedBody {
         Wanted.IsSensor
     );
     if (RigidBody.MotionKind == BodyMotionKind::Dynamic) {
-        const bool Resumes = BodyRun != nullptr && BodyRun->HasBody;
+        const bool Resumes = BodyRun != nullptr && BodyRun->HadBody;
         Settings.mLinearVelocity =
             ToJoltVec3(Resumes ? BodyRun->LinearVelocityMps : RigidBody.InitialLinearVelocityMps);
         Settings.mAngularVelocity =
@@ -492,7 +492,7 @@ struct WantedBody {
         return false;
     }
     if (BodyRun != nullptr) {
-        BodyRun->HasBody = true;
+        BodyRun->HadBody = true;
     }
     Sim.BodiesByEntity.emplace(
         Entity,
@@ -557,13 +557,11 @@ void ApplyStartedRagdolls(JoltSimulationState& Sim, PhysicsSourceWorld TargetWor
 }
 
 void RefreshPhysicsLayers(PhysicsWorld::ImplState& State, PhysicsSourceWorld TargetWorld) {
-    JoltSimulationState& Sim = *State.Sim;
     const u64 IncomingLayersRevision = TargetWorld.GetTuningRevision<PhysicsLayersTuningParams>();
-    if (State.LayersRevision != IncomingLayersRevision || Sim.AppliedLayersRevision != IncomingLayersRevision) {
+    if (State.LayersRevision != IncomingLayersRevision) {
         State.LayerTuning = TargetWorld.GetResource<PhysicsLayersTuningParams>();
         State.CompiledLayers = CompiledPhysicsLayers::Compile(State.LayerTuning);
         State.LayersRevision = IncomingLayersRevision;
-        Sim.AppliedLayersRevision = IncomingLayersRevision;
         std::scoped_lock Lock(State.WarnedLayersMutex);
         State.WarnedUnknownLayers.clear();
     }
@@ -660,7 +658,7 @@ void UpdateStandaloneBody(
     f32 FixedDeltaSec
 ) {
     const bool MeshSwapped =
-        Record.ShapeMesh.IsValid() && Sim.Assets->GetState(Record.ShapeMesh.Get()) == asset::AssetLoadState::Unloaded;
+        Record.ShapeMesh.HoldsSlot() && Sim.Assets->GetState(Record.ShapeMesh.Get()) == asset::AssetLoadState::Unloaded;
     const bool ShapeChanged =
         MeshSwapped || Record.LastScale != Transform.Scale || ShapeInputs(Record.LastCollider) != ShapeInputs(Collider);
     if (ShapeChanged) {

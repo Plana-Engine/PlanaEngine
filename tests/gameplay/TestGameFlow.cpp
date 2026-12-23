@@ -198,7 +198,7 @@ struct RoundSession {
 
     // As a tool sends it, so that a recording repeats it.
     void Send(std::string_view Request, const core::Json& Fields) {
-        REQUIRE(Engine.SendRequestJson(Request, Fields));
+        REQUIRE(Engine.SendRecordedRequest(Request, Fields));
     }
 
     void GoTo(RoundState Next) {

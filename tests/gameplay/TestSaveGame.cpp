@@ -287,7 +287,7 @@ TEST_CASE("A replay starts from the save the game loaded and the state it asked 
     u32 ExpectedKeys = 0;
 
     SECTION("a request sent before the first tick") {
-        REQUIRE(Engine.SendRequestJson("GameStateChangeRequest", {{"next", "Playing"}}));
+        REQUIRE(Engine.SendRecordedRequest("GameStateChangeRequest", {{"next", "Playing"}}));
     }
     SECTION("a scene the game loads with a next state") {
         REQUIRE(Engine.StepFrame());

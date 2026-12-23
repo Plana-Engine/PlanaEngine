@@ -100,12 +100,22 @@ const core::TypeDescriptor& SceneLoadRequest::DescribeType() {
     return Descriptor;
 }
 
+const core::TypeDescriptor& GameQuitRequest::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<GameQuitRequest>(
+            "Quits the game, as a menu's Quit button does: the program ends after the frame; in the Editor play stops"
+        )
+            .Build();
+    return Descriptor;
+}
+
 void RegisterGameStateTypes(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<GameStartComponent>();
     TargetWorld.RegisterComponent<DespawnOnExitComponent>();
     TargetWorld.RegisterRequest<GameStateChangeRequest>();
     TargetWorld.RegisterRequest<GamePauseRequest>();
     TargetWorld.RegisterRequest<SceneLoadRequest>();
+    TargetWorld.RegisterRequest<GameQuitRequest>();
 }
 
 namespace {

@@ -41,10 +41,10 @@ struct AssetManager::ImplState {
     mutable std::shared_mutex TableMutex;
 
     std::unordered_map<std::string, std::string> LogicalToCookedPath;
-    std::unordered_map<std::string, std::unique_ptr<const CookedModelEntry>> ModelPrefabs;
-    std::vector<std::unique_ptr<const CookedModelEntry>> RetiredModelPrefabs;
+    std::unordered_map<std::string, std::unique_ptr<const CookedModelEntry>> CookedModels;
+    std::vector<std::unique_ptr<const CookedModelEntry>> RetiredCookedModels;
     std::unordered_map<std::string, HumanoidAvatarPtr> AvatarsByKey;
-    std::unordered_map<std::string, HumanoidAvatarPtr> UnresolvedAvatarsByKey;
+    std::unordered_map<std::string, HumanoidAvatarPtr> AvatarsAwaitingSkeleton;
     std::unordered_map<std::string, HumanoidAvatarPtr> MemoryAvatars;
 
     AssetTable<MeshAssetData, MeshAssetHandle> Meshes;
@@ -157,7 +157,7 @@ struct AssetManager::ImplState {
         if (ModelKey.empty()) {
             return Sources;
         }
-        if (const auto Model = ModelPrefabs.find(ModelKey); Model != ModelPrefabs.end()) {
+        if (const auto Model = CookedModels.find(ModelKey); Model != CookedModels.end()) {
             AddFilePath(ResolveCookedUnlocked(Model->second->AvatarLogicalPath));
             AddFilePath(Model->second->AvatarLogicalPath);
             if (!Model->second->SkeletonLogicalPath.empty()) {
@@ -173,8 +173,8 @@ struct AssetManager::ImplState {
 
     // An avatar read before its skeleton gets its joint indices once the skeleton is ready.
     [[nodiscard]] HumanoidAvatarPtr ResolvePendingAvatarUnlocked(const std::string& Key, SkeletonAssetPtr Skeleton) {
-        const auto Found = UnresolvedAvatarsByKey.find(Key);
-        if (Found == UnresolvedAvatarsByKey.end()) {
+        const auto Found = AvatarsAwaitingSkeleton.find(Key);
+        if (Found == AvatarsAwaitingSkeleton.end()) {
             return nullptr;
         }
         HumanoidAvatarPtr Unresolved = Found->second;
@@ -188,7 +188,7 @@ struct AssetManager::ImplState {
         Resolved.ResolveJointIndices(*Skeleton);
         auto Avatar = std::make_shared<const HumanoidAvatarData>(std::move(Resolved));
         AvatarsByKey[Key] = Avatar;
-        UnresolvedAvatarsByKey.erase(Found);
+        AvatarsAwaitingSkeleton.erase(Found);
         return Avatar;
     }
 
@@ -374,10 +374,10 @@ void AssetManager::Shutdown() {
     {
         std::unique_lock Lock(Impl->TableMutex);
         Impl->LogicalToCookedPath.clear();
-        Impl->ModelPrefabs.clear();
-        Impl->RetiredModelPrefabs.clear();
+        Impl->CookedModels.clear();
+        Impl->RetiredCookedModels.clear();
         Impl->AvatarsByKey.clear();
-        Impl->UnresolvedAvatarsByKey.clear();
+        Impl->AvatarsAwaitingSkeleton.clear();
         Impl->MemoryAvatars.clear();
         Impl->Meshes.Clear();
         Impl->Textures.Clear();
@@ -422,14 +422,14 @@ core::Result<void> AssetManager::ReloadManifest(std::string_view ManifestLogical
         }
         std::ranges::sort(Moved, {}, &MovedAssetRoute::Key);
         for (auto& [Key, Model] : Manifest->ModelsByKey) {
-            std::unique_ptr<const CookedModelEntry>& Slot = Impl->ModelPrefabs[Key];
+            std::unique_ptr<const CookedModelEntry>& Slot = Impl->CookedModels[Key];
             if (Slot != nullptr) {
-                Impl->RetiredModelPrefabs.push_back(std::move(Slot));
+                Impl->RetiredCookedModels.push_back(std::move(Slot));
             }
             Slot = std::make_unique<const CookedModelEntry>(std::move(Model));
         }
         Impl->AvatarsByKey.clear();
-        Impl->UnresolvedAvatarsByKey.clear();
+        Impl->AvatarsAwaitingSkeleton.clear();
         InUse = Impl->FreeMoved(Moved);
 
         Impl->Meshes.PurgeFailed();
@@ -521,22 +521,22 @@ core::JobHandle AssetManager::ReadChunkAsync(
     return Handle;
 }
 
-std::string AssetManager::ResolveCookedPath(std::string_view LogicalOrHashKey) const {
+std::string AssetManager::ResolveCookedPath(std::string_view AssetKey) const {
     if (!IsInitialized()) {
         return {};
     }
     std::shared_lock Lock(Impl->TableMutex);
-    return Impl->ResolveCookedUnlocked(LogicalOrHashKey);
+    return Impl->ResolveCookedUnlocked(AssetKey);
 }
 
-const CookedModelEntry* AssetManager::FindModelPrefab(std::string_view SourceLogicalPath) const {
+const CookedModelEntry* AssetManager::FindCookedModel(std::string_view SourceLogicalPath) const {
     if (!IsInitialized()) {
         return nullptr;
     }
     std::shared_lock Lock(Impl->TableMutex);
     const std::string Clean = CheckAssetKey(SourceLogicalPath);
-    const auto Found = Impl->ModelPrefabs.find(Clean);
-    return Found != Impl->ModelPrefabs.end() ? Found->second.get() : nullptr;
+    const auto Found = Impl->CookedModels.find(Clean);
+    return Found != Impl->CookedModels.end() ? Found->second.get() : nullptr;
 }
 
 HumanoidAvatarPtr AssetManager::FindOrLoadAvatar(std::string_view AvatarOrSkeletonKey) {
@@ -581,10 +581,10 @@ HumanoidAvatarPtr AssetManager::FindOrLoadAvatar(std::string_view AvatarOrSkelet
         auto Avatar = std::make_shared<const HumanoidAvatarData>(*std::move(Read));
         std::unique_lock Lock(Impl->TableMutex);
         if (HasUnresolvedJoints) {
-            Impl->UnresolvedAvatarsByKey[Clean] = Avatar;
+            Impl->AvatarsAwaitingSkeleton[Clean] = Avatar;
         } else {
             Impl->AvatarsByKey[Clean] = Avatar;
-            Impl->UnresolvedAvatarsByKey.erase(Clean);
+            Impl->AvatarsAwaitingSkeleton.erase(Clean);
         }
         return Avatar;
     }
@@ -610,7 +610,7 @@ void AssetManager::RegisterMemoryAvatar(std::string_view LogicalKey, HumanoidAva
     std::unique_lock Lock(Impl->TableMutex);
     Impl->MemoryAvatars[Clean] = Ptr;
     Impl->AvatarsByKey[Clean] = Ptr;
-    Impl->UnresolvedAvatarsByKey.erase(Clean);
+    Impl->AvatarsAwaitingSkeleton.erase(Clean);
 }
 
 template <typename HandleType>
@@ -621,12 +621,12 @@ AssetLease<HandleType> AssetManager::Adopt(HandleType Handle) const noexcept {
     return {Impl->LeaseToken, Handle};
 }
 
-MeshLease AssetManager::LoadMeshAsync(std::string_view LogicalOrHashKey) {
-    return Adopt(Impl->RequestAsync(Impl->Meshes, LogicalOrHashKey, "mesh", &ReadCookedMesh));
+MeshLease AssetManager::LoadMeshAsync(std::string_view AssetKey) {
+    return Adopt(Impl->RequestAsync(Impl->Meshes, AssetKey, "mesh", &ReadCookedMesh));
 }
 
-MeshLease AssetManager::LoadMeshSync(std::string_view LogicalOrHashKey) {
-    MeshLease Lease = LoadMeshAsync(LogicalOrHashKey);
+MeshLease AssetManager::LoadMeshSync(std::string_view AssetKey) {
+    MeshLease Lease = LoadMeshAsync(AssetKey);
     Wait(Lease.Get());
     return Lease;
 }
@@ -640,12 +640,12 @@ MeshAssetPtr AssetManager::GetMesh(MeshAssetHandle Handle) const {
     return Impl->Meshes.Get(Handle);
 }
 
-TextureLease AssetManager::LoadTextureAsync(std::string_view LogicalOrHashKey) {
-    return Adopt(Impl->RequestAsync(Impl->Textures, LogicalOrHashKey, "texture", &ReadCookedTexture));
+TextureLease AssetManager::LoadTextureAsync(std::string_view AssetKey) {
+    return Adopt(Impl->RequestAsync(Impl->Textures, AssetKey, "texture", &ReadCookedTexture));
 }
 
-TextureLease AssetManager::LoadTextureSync(std::string_view LogicalOrHashKey) {
-    TextureLease Lease = LoadTextureAsync(LogicalOrHashKey);
+TextureLease AssetManager::LoadTextureSync(std::string_view AssetKey) {
+    TextureLease Lease = LoadTextureAsync(AssetKey);
     Wait(Lease.Get());
     return Lease;
 }
@@ -659,12 +659,12 @@ TextureAssetPtr AssetManager::GetTexture(TextureAssetHandle Handle) const {
     return Impl->Textures.Get(Handle);
 }
 
-MaterialLease AssetManager::LoadMaterialAsync(std::string_view LogicalOrHashKey) {
-    return Adopt(Impl->RequestAsync(Impl->Materials, LogicalOrHashKey, "material", &ReadCookedMaterial));
+MaterialLease AssetManager::LoadMaterialAsync(std::string_view AssetKey) {
+    return Adopt(Impl->RequestAsync(Impl->Materials, AssetKey, "material", &ReadCookedMaterial));
 }
 
-MaterialLease AssetManager::LoadMaterialSync(std::string_view LogicalOrHashKey) {
-    MaterialLease Lease = LoadMaterialAsync(LogicalOrHashKey);
+MaterialLease AssetManager::LoadMaterialSync(std::string_view AssetKey) {
+    MaterialLease Lease = LoadMaterialAsync(AssetKey);
     Wait(Lease.Get());
     return Lease;
 }
@@ -678,12 +678,12 @@ MaterialAssetPtr AssetManager::GetMaterial(MaterialAssetHandle Handle) const {
     return Impl->Materials.Get(Handle);
 }
 
-SkeletonLease AssetManager::LoadSkeletonAsync(std::string_view LogicalOrHashKey) {
-    return Adopt(Impl->RequestAsync(Impl->Skeletons, LogicalOrHashKey, "skeleton", &ReadCookedSkeleton));
+SkeletonLease AssetManager::LoadSkeletonAsync(std::string_view AssetKey) {
+    return Adopt(Impl->RequestAsync(Impl->Skeletons, AssetKey, "skeleton", &ReadCookedSkeleton));
 }
 
-SkeletonLease AssetManager::LoadSkeletonSync(std::string_view LogicalOrHashKey) {
-    SkeletonLease Lease = LoadSkeletonAsync(LogicalOrHashKey);
+SkeletonLease AssetManager::LoadSkeletonSync(std::string_view AssetKey) {
+    SkeletonLease Lease = LoadSkeletonAsync(AssetKey);
     Wait(Lease.Get());
     return Lease;
 }
@@ -697,12 +697,12 @@ SkeletonAssetPtr AssetManager::GetSkeleton(SkeletonAssetHandle Handle) const {
     return Impl->Skeletons.Get(Handle);
 }
 
-AnimationLease AssetManager::LoadAnimationAsync(std::string_view LogicalOrHashKey) {
-    return Adopt(Impl->RequestAsync(Impl->Animations, LogicalOrHashKey, "animation", &ReadCookedAnimation));
+AnimationLease AssetManager::LoadAnimationAsync(std::string_view AssetKey) {
+    return Adopt(Impl->RequestAsync(Impl->Animations, AssetKey, "animation", &ReadCookedAnimation));
 }
 
-AnimationLease AssetManager::LoadAnimationSync(std::string_view LogicalOrHashKey) {
-    AnimationLease Lease = LoadAnimationAsync(LogicalOrHashKey);
+AnimationLease AssetManager::LoadAnimationSync(std::string_view AssetKey) {
+    AnimationLease Lease = LoadAnimationAsync(AssetKey);
     Wait(Lease.Get());
     return Lease;
 }
@@ -794,7 +794,7 @@ core::Json AssetManager::Inspect() const {
         {"subsystem", "plana::asset::AssetManager"},
         {"initialized", Impl->Initialized.load(std::memory_order_acquire)},
         {"manifest_routes", Impl->LogicalToCookedPath.size()},
-        {"model_prefabs", Impl->ModelPrefabs.size()},
+        {"model_prefabs", Impl->CookedModels.size()},
         {"alive_meshes", Impl->Meshes.CountAlive()},
         {"alive_textures", Impl->Textures.CountAlive()},
         {"alive_materials", Impl->Materials.CountAlive()},
