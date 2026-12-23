@@ -128,7 +128,7 @@
       }
     },
     {
-      "name": "value",
+      "name": "value_x",
       "components": {
         "ScrollPosition": {},
         "Button": {
@@ -160,12 +160,12 @@
           "style": "editor_field"
         },
         "UiAction": {
-          "name": "editor.field_text"
+          "name": "editor.field_x"
         },
         "UiBind": {
           "bindings": [
             {
-              "from": "item.value",
+              "from": "item.x",
               "to": "TextInput.text"
             }
           ]
@@ -173,10 +173,73 @@
       }
     },
     {
-      "name": "value_text",
+      "name": "value_x_text",
       "components": {
         "ChildOf": {
-          "parent": "value"
+          "parent": "value_x"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.field.empty",
+          "style": "editor_body"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "value_y",
+      "components": {
+        "ScrollPosition": {},
+        "Button": {
+          "style": "editor_field"
+        },
+        "ChildOf": {
+          "parent": "row"
+        },
+        "Node": {
+          "align_items": "Center",
+          "border_bottom_pixels": 1,
+          "border_left_pixels": 1,
+          "border_right_pixels": 1,
+          "border_top_pixels": 1,
+          "flex_basis": "0px",
+          "flex_grow_factor": 1,
+          "flex_shrink_factor": 1,
+          "height": "20px",
+          "margin_left": "2px",
+          "overflow_x": "Scroll",
+          "padding_left": "4px",
+          "padding_right": "4px"
+        },
+        "Panel": {
+          "style": "editor_field"
+        },
+        "TextInput": {
+          "max_characters": 4096,
+          "style": "editor_field"
+        },
+        "UiAction": {
+          "name": "editor.field_y"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.y",
+              "to": "TextInput.text"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "value_y_text",
+      "components": {
+        "ChildOf": {
+          "parent": "value_y"
         },
         "Node": {
           "flex_shrink_factor": 0
