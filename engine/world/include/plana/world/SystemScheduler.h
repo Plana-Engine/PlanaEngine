@@ -162,6 +162,19 @@ struct SystemCase {
     }
 };
 
+enum class ScopeOrder : u8 {
+    AfterOthers,
+    BeforeOthers,
+};
+
+// For a system that writes only entities with one of these components: the camera rig moves cameras, nothing else.
+// A system that writes the same data and names none of them means other entities, so it needs no After or Before; this
+// system runs on the side given here.
+struct WriteScope {
+    SystemAccess OnlyWith{};
+    ScopeOrder Order = ScopeOrder::AfterOthers;
+};
+
 // Only for a fixed-tick system: the systems of a per-frame stage run in every pause. It stops with the simulation
 // unless it says how much further it runs. GamePause: a menu or another paused game state. AnyPause: also a pause from
 // the Editor or an agent, and a frame that shows edits without a tick.
@@ -181,6 +194,7 @@ struct BasicSystemDescription {
     SystemAccess Writes{};
     SystemAccess Sends{};
     SystemAccess Takes{};
+    WriteScope WritesOnly{};
     SystemCase OnlyIn{};
     WhilePaused InPause = WhilePaused::Stops;
     std::function<void(BasicSystemContext<StageType>&)> Run{};
@@ -288,6 +302,7 @@ private:
     [[nodiscard]] core::Result<void> AddMessageEdges(std::vector<OrderEdge>& OutEdges) const;
     [[nodiscard]] core::Result<void> AddRequestEdges(std::vector<OrderEdge>& OutEdges) const;
     void AddAccessEdges(const std::vector<std::vector<usize>>& Order, std::vector<OrderEdge>& OutEdges) const;
+    [[nodiscard]] core::Result<void> AddScopeEdges(std::vector<OrderEdge>& OutEdges) const;
     // The system indices of each stage in the order they run.
     using StageOrders = std::vector<std::vector<usize>>;
     [[nodiscard]] core::Result<StageOrders> SortStages(const std::vector<OrderEdge>& UsedEdges) const;

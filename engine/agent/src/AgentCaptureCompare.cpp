@@ -248,7 +248,7 @@ const core::TypeDescriptor& CaptureCompareParams::DescribeType() {
                                                        .Field("After", &CaptureCompareParams::After)
                                                        .Required()
                                                        .Describe("A render_capture PNG from after it")
-                                                       .Field("OutputPath", &CaptureCompareParams::OutputPath)
+                                                       .Field("Path", &CaptureCompareParams::Path)
                                                        .Required()
                                                        .Describe("PNG to write, e.g. 'capture/<name>.png'")
                                                        .Build();
@@ -288,12 +288,12 @@ core::Result<core::Json> EditorCommandRegistry::HandleCaptureCompare(const Captu
     if (!After) {
         return core::Fail(After.error());
     }
-    const core::Result<std::string> OutputPath = ResolveAgentCapturePngPath(TargetRuntime, Params.OutputPath);
+    const core::Result<std::string> OutputPath = ResolveAgentCapturePngPath(TargetRuntime, Params.Path);
     if (!OutputPath) {
         return core::Fail(OutputPath.error());
     }
     if (*OutputPath == Before->PhysicalPath || *OutputPath == After->PhysicalPath) {
-        return core::Fail(core::ErrorCode::Refused, "output_path would overwrite one of the two captures");
+        return core::Fail(core::ErrorCode::Refused, "path would overwrite one of the two captures");
     }
 
     const std::vector<std::string> Unlike =
@@ -328,7 +328,7 @@ core::Result<core::Json> EditorCommandRegistry::HandleCaptureCompare(const Captu
     }
 
     core::Json Response{
-        {"output_path", *OutputPath},
+        {"path", *OutputPath},
         {"width", Sheet.Width},
         {"height", Sheet.Height},
         {"order", SideBySide ? "left to right: before, after, difference" : "top to bottom: before, after, difference"},

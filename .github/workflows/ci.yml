@@ -334,6 +334,8 @@ jobs:
               Write-Output "::error::$game package holds the Slang compiler or a Vulkan layer: $packaged"
               exit 1
             }
+            & "$package/$game.exe" --check-content
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
             & "$package/$game.exe" --frames 2
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
@@ -726,6 +728,7 @@ jobs:
             package="$RUNNER_TEMP/package/$game"
             build/headless-shipping/bin/plana_cooker --package "${game#plana_}" --input build/headless-shipping/bin \
               --output "$package"
+            "$package/$game" --check-content
             "$package/$game" --frames 2 --render
           done
 

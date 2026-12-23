@@ -26,6 +26,17 @@
       }
     },
     {
+      "name": "Crate",
+      "components": {
+        "Prefab": {
+          "path": "game://prefabs/crate.prefab.json"
+        },
+        "Transform": {
+          "position": [2.0, 0.5, -5.0]
+        }
+      }
+    },
+    {
       "name": "PlayerCamera",
       "components": {
         "Prefab": {

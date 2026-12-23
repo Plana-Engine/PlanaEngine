@@ -284,6 +284,10 @@ struct Runtime::Impl {
     [[nodiscard]] core::Result<void> ReloadParticleFile(std::string_view Path, const core::Json& Root);
 };
 
+// Every tuning at its defaults, then as its config file says; the error names each wrong file, which keeps the
+// defaults.
+[[nodiscard]] core::Result<void> LoadTuningConfigs(world::World& Target, const platform::VirtualFileSystem& Vfs);
+
 void WatchForHotReload(platform::FileWatcher& Watcher, std::string_view LogicalPath, std::string_view PhysicalPath);
 
 }  // namespace plana::runtime

@@ -268,6 +268,11 @@ i32 RunCli(
     }
 
     agent::EditorCommandRegistry Commands(EngineRuntime);
+    if (Parsed->CheckContent) {
+        const i32 ExitCode = launch::ReportContentCheck(Commands.CheckContent());
+        EngineRuntime.Shutdown();
+        return ExitCode;
+    }
     // Before the Editor, whose rebuild-and-restart keeps this port so a relay holding it finds the engine again.
     std::unique_ptr<agent::AgentIpcServer> IpcServer;
     if (Parsed->AgentPort.has_value()) {

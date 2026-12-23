@@ -225,6 +225,12 @@ world::SystemDescription DescribeCameraRigSystem() {
     return world::MakeSystem(
         {.Name = "gameplay.camera_rig",
          .Stage = world::SystemStage::Gameplay,
+         .WritesOnly =
+             {.OnlyWith = world::Access<
+                  world::CameraComponent,
+                  ThirdPersonCameraComponent,
+                  FirstPersonCameraComponent,
+                  FixedAngleCameraComponent>()},
          .InPause = world::WhilePaused::RunsInAnyPause},
         &StepCameraRigs,
         GameplayWrite

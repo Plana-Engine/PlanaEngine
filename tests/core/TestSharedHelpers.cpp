@@ -12,6 +12,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "TestTemporaryPath.h"
@@ -20,6 +21,7 @@
 #include "plana/core/AsciiText.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
+#include "plana/core/UnknownName.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/render/RenderScene.h"
 #include "plana/render_extract/RenderLookTuning.h"
@@ -161,4 +163,28 @@ TEST_CASE("Toon look component and render settings share one set of shading defa
     CHECK(Saved.Contains("ramp_hair_deep_shadow_tint"));
     CHECK_FALSE(Saved.Contains("Shading"));
     CHECK_FALSE(Saved.Contains("RampSkin"));
+}
+
+TEST_CASE("An unknown name shows the known ones, and from a long list the closest", "[core]") {
+    using plana::core::DescribeUnknownName;
+    constexpr std::array<std::string_view, 2> Few = {"clip", "weight"};
+    CHECK(DescribeUnknownName("key", "wieght", Few) == "unknown key 'wieght' (known: clip, weight)");
+
+    constexpr std::array<std::string_view, 13> Many = {
+        "alpha",
+        "bravo",
+        "charlie",
+        "delta",
+        "echo",
+        "foxtrot",
+        "golf",
+        "hotel",
+        "india",
+        "juliet",
+        "kilo",
+        "lima",
+        "mike"
+    };
+    CHECK(DescribeUnknownName("key", "foxtrott", Many).ends_with("; did you mean 'foxtrot'?"));
+    CHECK_FALSE(DescribeUnknownName("key", "zzzzzzzz", Many).contains("did you mean"));
 }

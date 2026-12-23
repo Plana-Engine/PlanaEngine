@@ -833,3 +833,58 @@ TEST_CASE("SystemScheduler runs another World kind's stages by their own rules",
     CHECK(Inspected["stages"].Contains("Layout"));
     CHECK(Inspected["stages"]["Draw"].Size() == 2);
 }
+
+TEST_CASE("SystemScheduler orders a system that writes only its own kind of entity by itself", "[world][scheduler]") {
+    const plana::test::ScopedConsoleSilence Silence;
+    using plana::world::Access;
+    using plana::world::ScopeOrder;
+    using plana::world::TransformComponent;
+    SystemScheduler Scheduler;
+    std::vector<std::string> Log;
+    const auto Add = [&](const std::string& Name,
+                         plana::world::SystemAccess Reads,
+                         plana::world::WriteScope Scope = {},
+                         std::vector<std::string> After = {}) {
+        SystemDescription Description = MakeLoggingSystem(Name, SystemStage::Gameplay, Log, std::move(After));
+        Description.Reads = std::move(Reads);
+        Description.Writes = Access<TransformComponent>();
+        Description.WritesOnly = std::move(Scope);
+        REQUIRE(Scheduler.AddSystem(std::move(Description)));
+    };
+    const plana::world::SystemAccess Cameras = Access<plana::world::CameraComponent>();
+    const auto Order = [&Scheduler] {
+        return Scheduler.GetStageOrder(SystemStage::Gameplay);
+    };
+
+    SECTION("it runs after the others unless it says before") {
+        Add("engine.camera", Cameras, {.OnlyWith = Cameras});
+        Add("game.move", {});
+        REQUIRE(Scheduler.Build());
+        CHECK(Order() == std::vector<std::string>{"game.move", "engine.camera"});
+        const plana::core::Json RunsAfter = Scheduler.Inspect()["stages"]["Gameplay"][1]["runs_after"];
+        REQUIRE(RunsAfter.Size() == 1u);
+        CHECK(RunsAfter[0]["because"] == "'engine.camera' writes Transform only with Camera");
+    }
+
+    SECTION("before the others") {
+        Add("game.move", {});
+        Add("engine.camera", Cameras, {.OnlyWith = Cameras, .Order = ScopeOrder::BeforeOthers});
+        REQUIRE(Scheduler.Build());
+        CHECK(Order() == std::vector<std::string>{"engine.camera", "game.move"});
+    }
+
+    SECTION("an order a system gives itself wins") {
+        Add("engine.camera", Cameras, {.OnlyWith = Cameras});
+        Add("game.move", {}, {}, {"engine.camera"});
+        REQUIRE(Scheduler.Build());
+        CHECK(Order() == std::vector<std::string>{"engine.camera", "game.move"});
+    }
+
+    SECTION("a system that names the same kind of entity still needs an order") {
+        Add("engine.camera", Cameras, {.OnlyWith = Cameras});
+        Add("game.shake", Cameras);
+        const std::string Error = plana::test::FailureMessage(Scheduler.Build());
+        CHECK(Error.contains("'engine.camera' and 'game.shake'"));
+        CHECK(Error.contains("both write Transform"));
+    }
+}

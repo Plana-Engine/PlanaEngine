@@ -26,6 +26,7 @@
 #include "plana/core/JobSystem.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
+#include "plana/core/LogHistory.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsRequests.h"
 #include "plana/physics/PhysicsWorld.h"
@@ -1139,4 +1140,67 @@ TEST_CASE(
 
     Assets.Shutdown();
     Jobs.Shutdown();
+}
+
+TEST_CASE("An action asked for in the air plays there; one begun on the ground ends with the ground", "[anim]") {
+    using namespace plana;
+
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-air-action");
+    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
+    Config.DeterministicClock = true;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(Engine.StepFrames(4) == 4ULL);
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Hero = World.FindEntityByName("VrmHeroine");
+    REQUIRE(Hero.IsValid());
+    const auto Run = [&World, Hero]() -> const anim::AnimatorRuntimeComponent& {
+        return World.Get<anim::AnimatorRuntimeComponent>(Hero);
+    };
+    const auto SendRoll = [&World, Hero] {
+        World.SendRequest(anim::AnimationActionRequest{.Target = World.MakeRef(Hero), .StateName = "Rolling"_id});
+    };
+
+    SendRoll();
+    REQUIRE(Engine.StepFrames(2) == 2ULL);
+    REQUIRE(Run().ActionStateName == "Rolling"_id);
+    core::WorldPosition64 Above = World.Get<world::TransformComponent>(Hero).Position;
+    Above.Y += 40.0;
+    World.SendRequest(physics::TeleportRequest{.Target = World.MakeRef(Hero), .Position = Above});
+    REQUIRE(Engine.StepFrames(4) == 4ULL);
+    CHECK(Run().ActiveState == anim::LocomotionAnimationState::Jumping);
+    CHECK(Run().ActionStateName.IsEmpty());
+
+    SendRoll();
+    REQUIRE(Engine.StepFrames(4) == 4ULL);
+    CHECK(Run().ActionStateName == "Rolling"_id);
+    CHECK(Run().ActionInAir);
+}
+
+TEST_CASE("A BoneSocket whose name the parent's skeleton lacks says so once", "[anim]") {
+    using namespace plana;
+
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-bone-socket-name");
+    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
+    Config.DeterministicClock = true;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Hero = World.FindEntityByName("VrmHeroine");
+    REQUIRE(Hero.IsValid());
+    const world::EntityId Sword = World.Spawn("Sword");
+    World.AddOrReplace<world::TransformComponent>(Sword);
+    World.AddOrReplace<world::ChildOfComponent>(Sword, world::ChildOfComponent{.Parent = World.MakeRef(Hero)});
+    World.AddOrReplace<world::BoneSocketComponent>(Sword).SocketName = "RigthHandSocket"_id;
+    REQUIRE(Engine.StepFrames(6) == 6ULL);
+
+    const core::LogHistoryReadResult Logs = Engine.GetLogHistory().Read(0, core::LogLevel::Warn, 256);
+    CHECK(std::ranges::count_if(Logs.Entries, [](const core::LogHistoryEntry& Entry) {
+              return Entry.Message.contains("RigthHandSocket");
+          }) == 1);
+    CHECK_FALSE(World.Get<world::BoneSocketRuntimeComponent>(Sword).Found);
 }

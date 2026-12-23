@@ -155,7 +155,7 @@ core::Result<core::Json> EditorCommandRegistry::HandleWorldQuery(const WorldQuer
     const bool UiWorld = Params.World == "ui";
     const world::World* Target = UiWorld ? TargetRuntime.TryGetUiWorld() : &TargetRuntime.GetWorld();
     if (Target == nullptr) {
-        return core::Fail(core::ErrorCode::Refused, "this runtime has no UI (no graphics)");
+        return core::Fail(core::ErrorCode::Refused, "this runtime has not started its UI");
     }
     const world::World& WorldRef = *Target;
 

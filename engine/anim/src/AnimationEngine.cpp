@@ -1,6 +1,7 @@
 #include "plana/anim/AnimationEngine.h"
 
 #include <map>
+#include <set>
 #include <utility>
 
 #include "AnimationEvaluation.h"
@@ -108,6 +109,7 @@ bool ApplyTickRequests(
             Action != Requests.Actions.end() && CanPlayAction(Graph, GraphPlayer, Action->second)) {
             Run.ActionRestart = Action->second == Run.ActionStateName;
             Run.ActionStateName = Action->second;
+            Run.ActionInAir = Posture == LocomotionAnimationState::Jumping;
         }
         if (const auto Upper = Requests.UpperBodyActions.find(Entity);
             Upper != Requests.UpperBodyActions.end() && CanPlayUpperBodyAction(Graph, Upper->second.ActionName)) {
@@ -267,6 +269,7 @@ struct AnimationEngine::ImplState {
     };
     std::unordered_map<std::string, CachedMotionDatabase> MotionDatabases;
     std::vector<world::EntityId> RequiredPoseEntities;
+    std::set<std::string> ReportedSockets;
     u64 AssetManifestRevision = 0;
 
     core::WorldPosition64 ViewerWorldPosition{0.0, 0.0, 0.0};
@@ -740,7 +743,8 @@ namespace {
     const EntityAnimationCache* HostState,
     std::span<const core::Mat4> HostModelMatrices,
     asset::AssetManager& Assets,
-    core::StringId SocketName
+    core::StringId SocketName,
+    std::set<std::string>& ReportedSockets
 ) {
     if (HostState == nullptr || HostModelMatrices.empty() || SocketName.IsEmpty()) {
         return {};
@@ -760,6 +764,14 @@ namespace {
     if (JointIndex < 0 && HostState->SkeletonLease.IsValid()) {
         if (const asset::SkeletonAssetPtr HostSkeleton = Assets.GetSkeleton(HostState->SkeletonLease.Get())) {
             JointIndex = HostSkeleton->FindJointIndexByName(SocketName.GetText());
+            if (JointIndex < 0 &&
+                ReportedSockets.insert(std::format("{} {}", HostSkeleton->LogicalPath, SocketName.GetText())).second) {
+                PLANA_LOG_WARN(
+                    "BoneSocket stays at its parent's origin: skeleton '{}' has no socket or joint '{}'",
+                    HostSkeleton->LogicalPath,
+                    SocketName.GetText()
+                );
+            }
         }
     }
     if (JointIndex < 0 || std::cmp_greater_equal(JointIndex, HostModelMatrices.size())) {
@@ -1119,7 +1131,8 @@ void AnimationEngine::Finish(AnimationFinishWorld TargetWorld, asset::AssetManag
                   Impl->FindResolvedState(HostEntity),
                   FindModelSpaceMatrices(TargetWorld, HostEntity),
                   Assets,
-                  Socket.SocketName
+                  Socket.SocketName,
+                  Impl->ReportedSockets
               )
             : world::BoneSocketRuntimeComponent{};
         TargetWorld.Set(AttachEntity, Placed);
