@@ -894,7 +894,7 @@ struct AssetManager::ImplState {
     }
 
     // An avatar read before its skeleton gets its joint indices once the skeleton is ready.
-    [[nodiscard]] HumanoidAvatarPtr FindUnresolvedAvatarUnlocked(const std::string& Key, SkeletonAssetPtr Skeleton) {
+    [[nodiscard]] HumanoidAvatarPtr ResolvePendingAvatarUnlocked(const std::string& Key, SkeletonAssetPtr Skeleton) {
         const auto Found = UnresolvedAvatarsByKey.find(Key);
         if (Found == UnresolvedAvatarsByKey.end()) {
             return nullptr;
@@ -1339,7 +1339,7 @@ HumanoidAvatarPtr AssetManager::FindOrLoadAvatar(std::string_view AvatarOrSkelet
         if (Skeleton == nullptr) {
             Skeleton = Impl->FindReadySkeletonUnlocked(Sources.SkeletonKey);
         }
-        if (HumanoidAvatarPtr Avatar = Impl->FindUnresolvedAvatarUnlocked(Clean, Skeleton)) {
+        if (HumanoidAvatarPtr Avatar = Impl->ResolvePendingAvatarUnlocked(Clean, Skeleton)) {
             return Avatar;
         }
     }

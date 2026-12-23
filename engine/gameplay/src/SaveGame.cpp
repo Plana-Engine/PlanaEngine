@@ -190,7 +190,7 @@ void SplitEngineState(SaveGameContents::Entity& Entry, const world::World& Targe
     const core::FieldFilter Filter = GetSaveFieldFilter(Contents.Scope);
     world::World Staging(Target.GetDeterministicSeed());
     Target.CloneRegisteredComponentsTo(Staging);
-    Staging.GetPrefabs() = Target.GetPrefabs();
+    Staging.SetPrefabs(Target.GetPrefabs());
     std::unordered_set<core::Uuid, core::UuidHasher> Saved;
     for (usize Index = 0; Index < EntitiesJson.Size(); ++Index) {
         const std::string Path = std::format("save.entities[{}]", Index);

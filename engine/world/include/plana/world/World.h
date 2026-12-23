@@ -180,6 +180,9 @@ public:
     [[nodiscard]] const PrefabLibrary& GetPrefabs() const noexcept {
         return Prefabs;
     }
+    void SetPrefabs(PrefabLibrary Library) {
+        Prefabs = std::move(Library);
+    }
 
     template <ReflectableComponent ComponentType>
     const ComponentPool<ComponentType>& RegisterComponent() {
