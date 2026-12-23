@@ -187,6 +187,9 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
             if (F.ReflectionDepth != nullptr) {
                 Builder.ReadTexture(*F.ReflectionDepth);
             }
+            if (F.RunSunVisibility) {
+                Builder.ReadTexture(Targets.SunVisibility);
+            }
             Builder.ReadTexture(Shadows.ShadowArray);
             if (F.LocalShadowAtlas != nullptr) {
                 Builder.ReadTexture(*F.LocalShadowAtlas);

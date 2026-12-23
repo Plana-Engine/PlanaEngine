@@ -165,6 +165,7 @@ struct AccelerationStructureSlot {
     BottomLevelDescription BottomLevel{};
     u32 MaxInstances = 0;
     std::array<BufferHandle, 2> InstanceBuffers{};
+    std::array<u32, 2> BindlessInstances{Device::InvalidBindlessIndex, Device::InvalidBindlessIndex};
     u32 Generation = 1;
     bool Alive = false;
 };

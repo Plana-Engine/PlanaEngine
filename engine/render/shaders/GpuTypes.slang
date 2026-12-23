@@ -41,7 +41,8 @@ static const u32 ParticleFlagRefraction = 32u;
 static const u32 ParticleRibbonDrawBit = 0x80000000u;
 
 static const u32 RayMaskStatic = 1u;
-static const u32 RayMaskDeformed = 2u;
+static const u32 RayMaskMoving = 2u;
+static const u32 RayMaskShadowCaster = 4u;
 
 static const u32 ScreenOcclusionFlagAo = 1u;
 static const u32 ScreenOcclusionFlagContact = 2u;
@@ -221,6 +222,10 @@ struct GpuSceneGlobals {
     // Depth of the surfaces the reflections were traced from: the front pane of glass where there is one. Unset when
     // the frame has no glass, and then every reflection belongs to the opaque surface.
     u32 ReflectionDepthBindless = InvalidBindlessIndex;
+    u32 SunVisibilityBindless = InvalidBindlessIndex;
+    u32 ReservedA = 0;
+    u32 ReservedB = 0;
+    u32 ReservedC = 0;
 
     Vec4 PatternOriginAndTime = {0.0f, 0.0f, 0.0f, 0.0f};
 };
@@ -524,8 +529,8 @@ struct GpuParticleEmitter {
     Vec4 DepthCollision = {0.0f, 0.0f, 0.0f, 0.0f};
     u32 FirstMeshInstance = 0u;
     u32 InstancesPerParticle = 0u;
+    u32 FirstRayInstance = 0u;
     u32 Reserved0 = 0u;
-    u32 Reserved1 = 0u;
     u32 DissolveMaskBindless = InvalidBindlessIndex;
     u32 DistortionMaskBindless = InvalidBindlessIndex;
     u32 DissolveKeyCount = 0u;
@@ -575,6 +580,7 @@ struct ParticleSimulatePushConstants {
     u32 SpawnBufferBindless = InvalidBindlessIndex;
     u32 FirstSpawn = 0;
     u32 LastStep = 1;
+    u32 RayInstancesBindless = InvalidBindlessIndex;
 };
 
 struct ParticlePushConstants {
@@ -718,6 +724,22 @@ struct ScreenReflectionPushConstants {
     f32 HalfOffsetY = 0.0f;
     u32 RecentBindless = InvalidBindlessIndex;
     u32 HitDistanceBindless = InvalidBindlessIndex;
+};
+
+struct SunVisibilityPushConstants {
+    u32 GlobalsBindless = 0;
+    u32 DepthBindless = 0;
+    u32 SourceBindless = 0;
+    u32 NoiseFrame = 0;
+    Vec2 DepthInverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
+    Vec2 JitterNdc = {0.0f, 0.0f};
+    f32 NearPlane = 0.1f;
+    f32 FarPlane = 1000.0f;
+    f32 HalfSlopeX = 1.0f;
+    f32 HalfSlopeY = 1.0f;
+    f32 HalfOffsetX = 0.0f;
+    f32 HalfOffsetY = 0.0f;
+    u32 Orthographic = 0;
 };
 
 struct BloomPushConstants {

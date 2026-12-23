@@ -302,10 +302,14 @@ struct Renderer::ImplState {
     void AddToonHairDepthPass(FrameState& F);
     void AddPrepassAndOcclusionPasses(FrameState& F);
     [[nodiscard]] PrepassPipelineSet SelectPrepassPipelines(const FrameState& F) const;
+    [[nodiscard]] bool WantsSunVisibility(const FrameState& F) const;
+    void AddSunVisibilityPasses(const FrameState& F);
     void AddScreenReflectionPasses(FrameState& F);
     void AddGlassReflectorPasses(FrameState& F, const ScreenReflectionPushConstants& Shared);
     [[nodiscard]] bool EnsureScreenReflectionTargets(u32 Width, u32 Height);
     void DestroyScreenReflectionTargets();
+    void GatherRaySlices(const FrameState& F, usize First, usize Count, std::vector<RayMeshSlice>& OutSlices) const;
+    void AppendRayParticles(const FrameState& F, std::vector<RayMeshSlice>& Slices);
     [[nodiscard]] bool PrepareRayScene(const FrameState& F);
     [[nodiscard]] bool EnsureRaySceneTopLevel(u32 InstanceCount);
     [[nodiscard]] rhi::AccelerationStructureHandle FindOrBuildRayMesh(

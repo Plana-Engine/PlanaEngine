@@ -379,6 +379,17 @@ float EvaluateDirectionalShadow(GpuSceneGlobals Globals, float3 CameraRelativePo
     return Shadow;
 }
 
+// Traced where the frame has rays and this surface is the one in the depth image, otherwise from the shadow maps.
+float EvaluateSunVisibility(GpuSceneGlobals Globals, float2 FragmentCoordinate, float3 CameraRelativePosition,
+                            float3 GeomNormal, float3 LightDirection) {
+    if (Globals.SunVisibilityBindless == 0xFFFFFFFFu || (Push.PassFlags & PassFlagNoScreenSpaceTextures) != 0u) {
+        return EvaluateDirectionalShadow(Globals, CameraRelativePosition, GeomNormal, LightDirection);
+    }
+    return BindlessTextures[NonUniformResourceIndex(Globals.SunVisibilityBindless)]
+        .Load(int3(int2(FragmentCoordinate), 0))
+        .r;
+}
+
 struct SurfaceFrame {
     float3 GeomN;
     float3 T;
@@ -652,7 +663,8 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
 
         float Shadow =
             (dot(N, L) > 0.0)
-                ? EvaluateDirectionalShadow(Globals, Input.CameraRelativePosition, GeomN, L) * ScreenOcclusion.y
+                ? EvaluateSunVisibility(Globals, Input.Position.xy, Input.CameraRelativePosition, GeomN, L) *
+                      ScreenOcclusion.y
                 : 0.0;
         float3 DirectLighting = EvaluatePbrDirectLight(Surface, L, SunRadiance * Shadow);
 
