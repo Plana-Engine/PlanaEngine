@@ -89,7 +89,12 @@ using PhysicsStepWorld = world::SystemWorld<
         SensorEnteredMessage,
         SensorExitedMessage>,
     world::Sends<>,
-    world::Takes<BodyImpulseRequest, CharacterJumpRequest, CharacterRootMotionRequest, CharacterAnimationTurnRequest>>;
+    world::Takes<
+        BodyImpulseRequest,
+        CharacterJumpRequest,
+        CharacterLaunchRequest,
+        CharacterRootMotionRequest,
+        CharacterAnimationTurnRequest>>;
 using PhysicsResultWorld = world::SystemWorld<
     world::Reads<CharacterControllerComponent, CharacterExternalControlComponent, RagdollComponent>,
     world::Writes<

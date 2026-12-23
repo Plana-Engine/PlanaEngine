@@ -9,6 +9,7 @@
 
 #include "plana/anim/AnimationTypes.h"
 #include "plana/asset/AssetTypes.h"
+#include "plana/core/Angle.h"
 #include "plana/core/GroundMotion.h"
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
@@ -164,6 +165,7 @@ void ReadMotionRootHistory(const MotionRootHistory& History, MotionTrajectoryQue
 [[nodiscard]] MotionTrajectoryQuery PredictGroundTrajectory(
     core::Vec2 Velocity,
     core::Vec2 Intent,
+    std::optional<core::Radians> FacingYawRad,
     f32 GoalSpeedMps,
     const core::GroundMoveLimits& Limits
 );

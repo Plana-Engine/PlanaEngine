@@ -55,7 +55,12 @@ using StepSystemWorld = world::SystemWorld<
         SensorEnteredMessage,
         SensorExitedMessage>,
     world::Sends<>,
-    world::Takes<BodyImpulseRequest, CharacterJumpRequest, CharacterRootMotionRequest, CharacterAnimationTurnRequest>>;
+    world::Takes<
+        BodyImpulseRequest,
+        CharacterJumpRequest,
+        CharacterLaunchRequest,
+        CharacterRootMotionRequest,
+        CharacterAnimationTurnRequest>>;
 
 void Step(StepSystemWorld& World) {
     World.GetResource<PhysicsWorld>().Step(World, World.GetResource<world::FixedTime>().DeltaSec);

@@ -135,12 +135,17 @@ void WriteLocomotionInput(HumanoidPostPhysicsWorld& ActiveWorld) {
             glm::inverse(Transform.Rotation) * (CharacterRun.VelocityMps - CharacterRun.BlockedVelocityMps);
         Input.LocalMoveVelocityMps = core::Vec2{LocalVelocity.x, LocalVelocity.z};
         Input.LocomotionSpeedMps = std::min(CharacterRun.HorizontalSpeedMps, glm::length(Input.LocalMoveVelocityMps));
-        Input.LocalMoveInput = core::Vec2{0.0f, 0.0f};
-        if (const auto* MoveIntent = ActiveWorld.TryGet<physics::CharacterMoveInputComponent>(Entity)) {
-            const core::Vec3 LocalIntent = glm::inverse(Transform.Rotation) * MoveIntent->WorldMoveInput();
-            Input.LocalMoveInput = core::Vec2{LocalIntent.x, LocalIntent.z};
+        const auto* AskedMoveInput = ActiveWorld.TryGet<physics::CharacterMoveInputComponent>(Entity);
+        const physics::CharacterMoveInputComponent MoveIntent =
+            AskedMoveInput != nullptr ? *AskedMoveInput : physics::CharacterMoveInputComponent{};
+        const core::Vec3 LocalIntent = glm::inverse(Transform.Rotation) * MoveIntent.WorldMoveInput();
+        Input.LocalMoveInput = core::Vec2{LocalIntent.x, LocalIntent.z};
+        Input.LocalFacingYawRad.reset();
+        if (MoveIntent.FacingYawRad.has_value()) {
+            const core::Vec3 WantedFacing = core::YawForward(MoveIntent.FacingYawRad->Value);
+            Input.LocalFacingYawRad = core::Radians{core::YawOf(glm::inverse(Transform.Rotation) * WantedFacing)};
         }
-        Input.LocalMoveLimits = physics::GroundMoveLimitsOf(Character);
+        Input.LocalMoveLimits = physics::GroundMoveLimitsOf(Character, MoveIntent);
         Input.Crouching = CharacterRun.State == physics::CharacterMovementState::Crouching;
         const BodyPosture Body = DecideBodyPosture(ActiveWorld, Entity, &CharacterRun);
         Input.Posture = Body.Posture;

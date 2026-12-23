@@ -279,6 +279,7 @@ void PhysicsWorld::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterTuning<SurfaceMaterialsTuningParams>();
     TargetWorld.RegisterTuning<PhysicsLayersTuningParams>();
     TargetWorld.RegisterRequest<CharacterJumpRequest>();
+    TargetWorld.RegisterRequest<CharacterLaunchRequest>();
     TargetWorld.RegisterRequest<CharacterRootMotionRequest>();
     TargetWorld.RegisterRequest<CharacterAnimationTurnRequest>();
     TargetWorld.RegisterRequest<RagdollActivateRequest>();

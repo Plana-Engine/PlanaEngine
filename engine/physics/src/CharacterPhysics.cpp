@@ -23,13 +23,17 @@
 
 namespace plana::physics {
 
-core::GroundMoveLimits GroundMoveLimitsOf(const CharacterControllerComponent& Character) {
+core::GroundMoveLimits GroundMoveLimitsOf(
+    const CharacterControllerComponent& Character,
+    const CharacterMoveInputComponent& MoveInput
+) {
     return core::GroundMoveLimits{
         .AccelerationMps2 = Character.GroundAccelerationMps2,
         .DecelerationMps2 = Character.GroundDecelerationMps2,
         .TurnRateRadPerSec = glm::radians(Character.TurnSpeedDegPerSec),
         .TurnFrictionPerSec = Character.GroundTurnFrictionPerSec,
-        .FaceBeforeAccelerating = Character.FaceBeforeAccelerating,
+        // A character asked to face elsewhere never faces its move, so waiting for that would hold it in place.
+        .FaceBeforeAccelerating = Character.FaceBeforeAccelerating && !MoveInput.FacingYawRad.has_value(),
     };
 }
 
@@ -142,6 +146,8 @@ const core::TypeDescriptor& CharacterMoveInputComponent::DescribeType() {
             .Field("MoveInput", &CharacterMoveInputComponent::MoveInput)
             .Transient()
             .Field("ReferenceYawRad", &CharacterMoveInputComponent::ReferenceYawRad)
+            .Transient()
+            .Field("FacingYawRad", &CharacterMoveInputComponent::FacingYawRad)
             .Transient()
             .Field("MoveSpeedMps", &CharacterMoveInputComponent::MoveSpeedMps)
             .Transient()
@@ -498,6 +504,7 @@ namespace {
 
 struct CharacterStepRequests {
     std::set<world::EntityId> Jumps;
+    std::map<world::EntityId, CharacterLaunchRequest> Launches;
     std::map<world::EntityId, CharacterRootMotionRequest> RootMotions;
     std::map<world::EntityId, f32> Turns;
 };
@@ -506,6 +513,9 @@ struct CharacterStepRequests {
     CharacterStepRequests Requests;
     for (const CharacterJumpRequest& Jump : TargetWorld.TakeRequests<CharacterJumpRequest>()) {
         Requests.Jumps.insert(TargetWorld.Resolve(Jump.Target));
+    }
+    for (const CharacterLaunchRequest& Launch : TargetWorld.TakeRequests<CharacterLaunchRequest>()) {
+        Requests.Launches.insert_or_assign(TargetWorld.Resolve(Launch.Target), Launch);
     }
     for (const CharacterRootMotionRequest& Motion : TargetWorld.TakeRequests<CharacterRootMotionRequest>()) {
         CharacterRootMotionRequest& Sum = Requests.RootMotions[TargetWorld.Resolve(Motion.Target)];
@@ -662,6 +672,7 @@ void UpdateCrouchShape(
 [[nodiscard]] core::Vec3 AccelerateRelativeHorizontal(
     const PhysicsWorld::ImplState& State,
     const CharacterControllerComponent& Tuning,
+    const CharacterMoveInputComponent& MoveIntent,
     const core::Quat& Rotation,
     const core::Vec3& RelativeHorizontal,
     const core::Vec3& DesiredHorizontalVelocity,
@@ -675,7 +686,7 @@ void UpdateCrouchShape(
     };
     if (GroundSurface.has_value()) {
         const f32 SurfaceTraction = std::clamp(State.Surfaces.Get(*GroundSurface).TractionScale, 0.15f, 1.5f);
-        Limits = GroundMoveLimitsOf(Tuning);
+        Limits = GroundMoveLimitsOf(Tuning, MoveIntent);
         Limits.AccelerationMps2 *= SurfaceTraction;
         Limits.DecelerationMps2 *= SurfaceTraction;
     }
@@ -691,15 +702,30 @@ void UpdateCrouchShape(
     return core::Vec3{Planar.x, 0.0f, Planar.y};
 }
 
-void TurnTowardMove(
+// The direction the character turns toward this tick, or nothing when it keeps its facing.
+[[nodiscard]] std::optional<core::Vec3> FindWantedFacing(
+    const CharacterMoveInputComponent& MoveIntent,
+    const CharacterMoveDirection& Move,
+    bool IsRecoveringRagdoll
+) {
+    if (IsRecoveringRagdoll) {
+        return std::nullopt;
+    }
+    if (MoveIntent.FacingYawRad.has_value()) {
+        return core::YawForward(MoveIntent.FacingYawRad->Value);
+    }
+    return Move.ClampedMagnitude > 0.05f ? std::optional{Move.Direction} : std::nullopt;
+}
+
+void TurnToward(
     TrackedCharacterRecord& Record,
     const CharacterControllerComponent& Tuning,
-    const core::Vec3& MoveDirection,
+    const core::Vec3& WantedFacing,
     std::optional<f32> AnimationTurnRad,
     f32 DeltaSec
 ) {
     const core::Quat Rotation = SafeNormalizeQuat(Record.LastRotation);
-    const core::Vec3 LocalTarget = glm::inverse(Rotation) * MoveDirection;
+    const core::Vec3 LocalTarget = glm::inverse(Rotation) * WantedFacing;
     const f32 RemainingRad = core::YawOf(LocalTarget);
     const f32 OwnStepRad = core::FacingTurnStepRad(RemainingRad, glm::radians(Tuning.TurnSpeedDegPerSec), DeltaSec);
     const f32 StepRad = AnimationTurnRad.has_value()
@@ -795,8 +821,8 @@ void StoreCharacterStepResults(
 [[nodiscard]] core::Vec3 FindHorizontalVelocity(
     const PhysicsWorld::ImplState& State,
     TrackedCharacterRecord& Record,
+    const CharacterMoveInputComponent& MoveIntent,
     const CharacterMoveDirection& Move,
-    f32 TargetSpeedMps,
     const CharacterRootMotionRequest* RootMotion,
     std::optional<f32> AnimationTurnRad,
     std::optional<SurfaceType> Ground,
@@ -807,19 +833,39 @@ void StoreCharacterStepResults(
         return ApplyRootMotion(Record, *RootMotion, DeltaSec);
     }
     const CharacterControllerComponent& Tuning = Record.ActiveTuning;
-    const core::Vec3 Direction = AnimationTurnRad.has_value()
+    const core::Vec3 Direction = AnimationTurnRad.has_value() && !MoveIntent.FacingYawRad.has_value()
         ? MoveDirectionFollowingFacing(Move.Direction, Record.LastRotation, Tuning.TurnFollowsAnimationBlend)
         : Move.Direction;
     return AccelerateRelativeHorizontal(
         State,
         Tuning,
+        MoveIntent,
         Record.LastRotation,
         core::Vec3{CurrentVelocityMps.x, 0.0f, CurrentVelocityMps.z},
-        Direction * (TargetSpeedMps * Move.ClampedMagnitude),
+        Direction * (std::max(0.0f, MoveIntent.MoveSpeedMps) * Move.ClampedMagnitude),
         Ground,
         Move.ClampedMagnitude,
         DeltaSec
     );
+}
+
+// Half a tick of gravity: the character then flies the same arc at every tick rate.
+[[nodiscard]] f32 TakeOffVelocityMps(f32 VelocityMps, const core::Vec3& GravityMps2, f32 DeltaSec) {
+    return VelocityMps + 0.5f * GravityMps2.y * DeltaSec;
+}
+
+[[nodiscard]] core::Vec3 LaunchVelocity(
+    const CharacterLaunchRequest& Launch,
+    const core::Vec3& CurrentVelocityMps,
+    const core::Vec3& GravityMps2,
+    f32 DeltaSec
+) {
+    core::Vec3 VelocityMps = Launch.VelocityMps;
+    if (Launch.KeepHorizontal) {
+        VelocityMps += core::Vec3{CurrentVelocityMps.x, 0.0f, CurrentVelocityMps.z};
+    }
+    VelocityMps.y = TakeOffVelocityMps(VelocityMps.y, GravityMps2, DeltaSec);
+    return VelocityMps;
 }
 
 void SlideThroughWorld(
@@ -827,7 +873,7 @@ void SlideThroughWorld(
     TrackedCharacterRecord& Record,
     const core::Vec3& VelocityMps,
     const core::Vec3& GravityMps2,
-    bool DidJump,
+    bool LeavesGround,
     const JPH::ObjectLayerFilter& ObjectFilter,
     const JPH::BodyFilter& BodyFilter,
     f32 DeltaSec
@@ -842,7 +888,7 @@ void SlideThroughWorld(
     const CharacterControllerComponent& Tuning = Record.ActiveTuning;
     JPH::CharacterVirtual::ExtendedUpdateSettings Settings{};
     Settings.mStickToFloorStepDown =
-        DidJump ? JPH::Vec3::sZero() : JPH::Vec3(0.0f, -Tuning.StickToFloorStepDownM, 0.0f);
+        LeavesGround ? JPH::Vec3::sZero() : JPH::Vec3(0.0f, -Tuning.StickToFloorStepDownM, 0.0f);
     Settings.mWalkStairsStepUp = JPH::Vec3(0.0f, Tuning.MaxStepHeightM, 0.0f);
     Character.ExtendedUpdate(
         DeltaSec,
@@ -901,8 +947,8 @@ void MoveCharacter(
     const core::Vec3 Horizontal = FindHorizontalVelocity(
         State,
         Record,
+        MoveIntent,
         Move,
-        std::max(0.0f, MoveIntent.MoveSpeedMps),
         RootMotion != Requests.RootMotions.end() ? &RootMotion->second : nullptr,
         AnimationTurnRad,
         Ground,
@@ -911,31 +957,32 @@ void MoveCharacter(
     );
 
     const core::Vec3 GravityMps2 = State.Config.Gravity * Tuning.GravityScale;
-    const bool DidJump =
-        WantsJump && (Ground.has_value() || CharacterRun.CoyoteTimerSec > 0.0f) && !CharacterRun.UsingCrouchShape;
-    f32 VerticalMps = Ground.has_value() ? GroundVelocity.y : PreviousVelocity.y;
-    if (DidJump) {
-        // Half a tick of gravity: the jump then follows the same arc at every tick rate.
-        VerticalMps = GroundVelocity.y + Tuning.JumpVelocityMps + 0.5f * GravityMps2.y * DeltaSec;
+    const auto Launch = Requests.Launches.find(Entity);
+    const bool Launched = Launch != Requests.Launches.end();
+    const bool DidJump = !Launched && WantsJump && (Ground.has_value() || CharacterRun.CoyoteTimerSec > 0.0f) &&
+        !CharacterRun.UsingCrouchShape;
+    core::Vec3 VelocityMps = GroundVelocity + Horizontal;
+    if (Launched) {
+        VelocityMps = LaunchVelocity(Launch->second, PreviousVelocity, GravityMps2, DeltaSec);
+    } else if (DidJump) {
+        VelocityMps.y = TakeOffVelocityMps(GroundVelocity.y + Tuning.JumpVelocityMps, GravityMps2, DeltaSec);
+    } else {
+        VelocityMps.y = Ground.has_value() ? GroundVelocity.y : PreviousVelocity.y;
+        if (!Ground.has_value() || glm::length(Horizontal) > 1e-3f) {
+            VelocityMps.y += GravityMps2.y * DeltaSec;
+        }
+    }
+    const bool LeavesGround = Launched || DidJump;
+    if (LeavesGround) {
         CharacterRun.JumpBufferTimerSec = 0.0f;
         CharacterRun.CoyoteTimerSec = 0.0f;
-    } else if (!Ground.has_value() || glm::length(Horizontal) > 1e-3f) {
-        VerticalMps += GravityMps2.y * DeltaSec;
+        CharacterRun.JumpTakeoffTimerSec = 0.0f;
     }
 
     const core::WorldPosition64 StartPosition = FromJoltRVec3(Record.Character->GetPosition());
-    SlideThroughWorld(
-        Sim,
-        Record,
-        core::Vec3{GroundVelocity.x + Horizontal.x, VerticalMps, GroundVelocity.z + Horizontal.z},
-        GravityMps2,
-        DidJump,
-        ObjectFilter,
-        BodyFilter,
-        DeltaSec
-    );
-    if (Move.ClampedMagnitude > 0.05f) {
-        TurnTowardMove(Record, Tuning, Move.Direction, AnimationTurnRad, DeltaSec);
+    SlideThroughWorld(Sim, Record, VelocityMps, GravityMps2, LeavesGround, ObjectFilter, BodyFilter, DeltaSec);
+    if (const auto WantedFacing = FindWantedFacing(MoveIntent, Move, IsRecoveringRagdoll)) {
+        TurnToward(Record, Tuning, *WantedFacing, AnimationTurnRad, DeltaSec);
     }
     Record.LastPosition = FromJoltRVec3(Record.Character->GetPosition());
     StopRiseAtCeiling(Record, StartPosition, DeltaSec);

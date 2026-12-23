@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include "plana/core/Angle.h"
 #include "plana/core/GroundMotion.h"
 #include "plana/core/Math.h"
@@ -59,11 +61,11 @@ struct CharacterControllerComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-[[nodiscard]] core::GroundMoveLimits GroundMoveLimitsOf(const CharacterControllerComponent& Character);
-
 struct CharacterMoveInputComponent {
     core::Vec2 MoveInput{0.0f, 0.0f};
     core::Radians ReferenceYawRad{0.0f};
+    // World yaw to face whatever the move direction, also while standing still. Empty: turns toward the move.
+    std::optional<core::Radians> FacingYawRad;
     f32 MoveSpeedMps = 1.6f;
     bool Crouch = false;
 
@@ -74,6 +76,11 @@ struct CharacterMoveInputComponent {
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
+
+[[nodiscard]] core::GroundMoveLimits GroundMoveLimitsOf(
+    const CharacterControllerComponent& Character,
+    const CharacterMoveInputComponent& MoveInput
+);
 
 struct CharacterExternalControlComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();

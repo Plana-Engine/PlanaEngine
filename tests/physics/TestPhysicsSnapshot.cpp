@@ -8,6 +8,7 @@
 #include "plana/core/Math.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
+#include "plana/physics/PhysicsRequests.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
@@ -116,6 +117,16 @@ TEST_CASE("Ticks after a physics snapshot restore run as they did the first time
             }
             if (Index == 70) {
                 SimWorld.Get<physics::CharacterMoveInputComponent>(Walker).MoveInput = core::Vec2{1.0f, 0.0f};
+                SimWorld.Get<physics::CharacterMoveInputComponent>(Walker).FacingYawRad = core::Radians{0.5f};
+            }
+            if (Index == 90) {
+                SimWorld.SendRequest(
+                    physics::CharacterLaunchRequest{
+                        .Target = SimWorld.MakeRef(Walker),
+                        .VelocityMps = core::Vec3{0.0f, 5.0f, 0.0f},
+                        .KeepHorizontal = true,
+                    }
+                );
             }
             Tick();
             Record(SimWorld, Out);

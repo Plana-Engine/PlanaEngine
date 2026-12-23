@@ -569,6 +569,7 @@ MotionTrajectoryQuery PredictMotionTrajectory(
 MotionTrajectoryQuery PredictGroundTrajectory(
     core::Vec2 Velocity,
     core::Vec2 Intent,
+    std::optional<core::Radians> FacingYawRad,
     f32 GoalSpeedMps,
     const core::GroundMoveLimits& Limits
 ) {
@@ -578,13 +579,14 @@ MotionTrajectoryQuery PredictGroundTrajectory(
     const f32 IntentLength = glm::length(Intent);
     const bool HasInput = IntentLength > 0.1f;
     const core::Vec2 Desired = HasInput ? Intent / IntentLength * GoalSpeedMps : core::Vec2{0.0f, 0.0f};
-    const f32 TargetYawRad = HasInput ? core::YawOfXz(Intent) : 0.0f;
+    const f32 MoveYawRad = HasInput ? core::YawOfXz(Intent) : 0.0f;
+    const f32 TargetYawRad = FacingYawRad.has_value() ? FacingYawRad->Value : MoveYawRad;
     core::Vec2 PositionM{0.0f, 0.0f};
     f32 YawRad = 0.0f;
     f32 TimeSec = 0.0f;
     for (usize Point = 0; Point < MotionTrajectoryTimesSec.size();) {
         Velocity = core::StepGroundVelocity(Velocity, Desired, core::YawForwardXz(YawRad), HasInput, Limits, StepSec);
-        if (HasInput) {
+        if (HasInput || FacingYawRad.has_value()) {
             const f32 RemainingRad = std::atan2(std::sin(TargetYawRad - YawRad), std::cos(TargetYawRad - YawRad));
             YawRad += core::FacingTurnStepRad(RemainingRad, Limits.TurnRateRadPerSec, StepSec);
         }

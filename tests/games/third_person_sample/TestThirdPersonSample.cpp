@@ -320,6 +320,63 @@ TEST_CASE(
 }
 
 TEST_CASE(
+    "Third Person Sample: a character asked to face sideways walks on with its strafing clip",
+    "[third_person_sample][game_project][anim]"
+) {
+    using namespace plana;
+    const bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
+    plana::core::Logger::SetConsoleEnabled(false);
+
+    games::third_person_sample::ThirdPersonSampleModule Module;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(MakeSampleConfig(Module)));
+    test::StepJoinTick(Engine);
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Character = World.FindEntityByName("PlayerMannequin");
+    REQUIRE(Character.IsValid());
+    // The rig's player input would write MoveInput again every tick.
+    World.Get<gameplay::PlayerComponent>(World.FindEntityByName("PlayerSlot0")).Controlled = {};
+    const std::shared_ptr<const anim::AnimationGraph> Graph =
+        Engine.GetAnimationEngine().GetAnimationGraphs().GetOrLoad(
+            World.Get<anim::AnimationGraphPlayerComponent>(Character).Graph.GetPath()
+        );
+    REQUIRE(Graph != nullptr);
+
+    auto& MoveInput = World.Get<physics::CharacterMoveInputComponent>(Character);
+    MoveInput.ReferenceYawRad = core::Radians{0.0f};
+    MoveInput.MoveInput = core::Vec2{0.0f, 1.0f};
+    MoveInput.MoveSpeedMps = 0.8f;
+    const auto HeaviestClipVelocity = [&] {
+        const std::vector<f32>& Weights = World.Get<anim::AnimatorRuntimeComponent>(Character).BlendWeights;
+        REQUIRE(Weights.size() == Graph->LocomotionSamples2D.size());
+        const auto Heaviest = std::ranges::max_element(Weights) - Weights.begin();
+        return Graph->LocomotionSamples2D[static_cast<usize>(Heaviest)].VelocityLocal;
+    };
+    for (const f32 FacingDeg : {-90.0f, 90.0f}) {
+        CAPTURE(FacingDeg);
+        World.Get<physics::CharacterMoveInputComponent>(Character).FacingYawRad =
+            core::Radians{glm::radians(FacingDeg)};
+        REQUIRE(Engine.StepFrames(60) == 60u);
+        CHECK(World.Get<physics::CharacterControllerRuntimeComponent>(Character).VelocityMps.z < -0.7f);
+        CHECK(HeaviestClipVelocity().x * FacingDeg > 0.0f);  // Facing right (-yaw), the character walks to its left.
+        CHECK_FALSE(World.Get<anim::AnimatorRuntimeComponent>(Character).TurnAround.Active);
+    }
+    // Reversing the walk while facing elsewhere walks backward instead of turning around.
+    World.Get<physics::CharacterMoveInputComponent>(Character).FacingYawRad = core::Radians{0.0f};
+    World.Get<physics::CharacterMoveInputComponent>(Character).MoveSpeedMps = 1.6f;
+    REQUIRE(Engine.StepFrames(60) == 60u);
+    World.Get<physics::CharacterMoveInputComponent>(Character).MoveInput = core::Vec2{0.0f, -1.0f};
+    for (plana::i32 Tick = 0; Tick < 40; ++Tick) {
+        REQUIRE(Engine.StepFrames(1) == 1u);
+        CHECK_FALSE(World.Get<anim::AnimatorRuntimeComponent>(Character).TurnAround.Active);
+    }
+    CHECK(HeaviestClipVelocity().y > 0.0f);
+
+    Engine.Shutdown();
+    plana::core::Logger::SetConsoleEnabled(PreviousConsole);
+}
+
+TEST_CASE(
     "Third Person Sample: a fallen player gets a new character at the start, and its camera follows the new one",
     "[third_person_sample][game_project][player]"
 ) {

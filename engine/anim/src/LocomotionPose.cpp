@@ -51,7 +51,7 @@ MotionTrajectoryQuery PredictEntityTrajectory(EvaluationWorkItem& Item) {
     }
     const core::GroundMoveLimits& Limits = Item.Input->LocalMoveLimits;
     if (Settings.PredictFromIntent && Limits.AccelerationMps2 > 0.0f) {
-        return PredictGroundTrajectory(Velocity, Intent, glm::length(Goal), Limits);
+        return PredictGroundTrajectory(Velocity, Intent, Item.Input->LocalFacingYawRad, glm::length(Goal), Limits);
     }
     MotionTrajectoryQuery Query = PredictMotionTrajectory(
         Velocity,
@@ -789,8 +789,13 @@ core::Vec2 BlendSpaceVelocity(const LocomotionInputRuntimeComponent& Input) {
     if (glm::dot(VelocityMps, VelocityMps) <= 1e-4f && Input.LocomotionSpeedMps > 0.02f) {
         return core::YawForwardXz(0.0f) * Input.LocomotionSpeedMps;
     }
-    return glm::length(Input.LocalMoveInput) > 0.05f ? core::YawForwardXz(0.0f) * glm::length(VelocityMps)
-                                                     : VelocityMps;
+    const bool TurnsTowardMove = !Input.LocalFacingYawRad.has_value() && glm::length(Input.LocalMoveInput) > 0.05f;
+    return TurnsTowardMove ? core::YawForwardXz(0.0f) * glm::length(VelocityMps) : VelocityMps;
+}
+
+f32 WantedTurnRad(const LocomotionInputRuntimeComponent& Input) {
+    return Input.LocalFacingYawRad.has_value() ? Input.LocalFacingYawRad->Value
+                                               : RemainingTurnRad(Input.LocalMoveInput);
 }
 
 }  // namespace
@@ -839,9 +844,9 @@ void MatchPhaseToShownPose(EvaluationWorkItem& Item, f32 PlaybackDeltaSec, bool 
         );
         FootPoseFeature Candidate = MeasureFootPose(Item, Scratch.PoseA, Scratch.PoseB, PlaybackDeltaSec, Scratch);
         if (Standing) {
-            const core::Vec2& Intent = Item.Input->LocalMoveInput;
-            const usize FootOnTurnSide = Intent.x < 0.0f ? 0u : 1u;
-            if (std::abs(RemainingTurnRad(Intent)) > core::ToRadians(Item.Graph->FirstStepTurnDeg).Value &&
+            const f32 TurnRad = WantedTurnRad(*Item.Input);
+            const usize FootOnTurnSide = TurnRad > 0.0f ? 0u : 1u;
+            if (std::abs(TurnRad) > core::ToRadians(Item.Graph->FirstStepTurnDeg).Value &&
                 glm::dot(Candidate.VelocitiesMps[FootOnTurnSide], core::Axis::Forward) <=
                     glm::dot(Candidate.VelocitiesMps[1u - FootOnTurnSide], core::Axis::Forward)) {
                 continue;
@@ -938,7 +943,7 @@ void UpdateTurnAround(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
     }
     const TurnAroundDescription& Settings = Item.Graph->TurnAround;
     const core::Vec2 Intent = Item.Input->LocalMoveInput;
-    const bool HasIntent = glm::length(Intent) > 0.05f;
+    const bool TurnsTowardMove = glm::length(Intent) > 0.05f && !Item.Input->LocalFacingYawRad.has_value();
     const f32 IntentTurnRad = RemainingTurnRad(Intent);
     bool PoseJumps = false;
     Run.TurnAround.ElapsedSec += PlaybackDeltaSec;
@@ -947,7 +952,8 @@ void UpdateTurnAround(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
         const f32 GoalErrorRad = core::WrapSignedRad(
             core::YawOf(Forward) + IntentTurnRad - Run.TurnAround.StartYawRad - Run.TurnAround.TurnYawRad
         );
-        const bool Changed = !HasIntent || std::abs(GoalErrorRad) > core::ToRadians(Settings.CancelAngleDeg).Value;
+        const bool Changed =
+            !TurnsTowardMove || std::abs(GoalErrorRad) > core::ToRadians(Settings.CancelAngleDeg).Value;
         if (Changed || Run.TurnAround.ElapsedSec >= Settings.DurationSec) {
             Run.TurnAround = TurnAroundState{};
             MatchPhaseToShownPose(Item, PlaybackDeltaSec);
@@ -956,7 +962,7 @@ void UpdateTurnAround(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
     }
     const bool Opposed = glm::dot(Item.Input->LocalMoveVelocityMps, Intent) < 0.0f;
     const bool Crouching = Item.Crouch != nullptr && Item.Crouch->Enabled && Item.Input->Crouching;
-    if (!Run.TurnAround.Active && !Crouching && HasIntent && Opposed &&
+    if (!Run.TurnAround.Active && !Crouching && TurnsTowardMove && Opposed &&
         Item.Input->LocomotionSpeedMps >= Settings.MinSpeedMps &&
         std::abs(IntentTurnRad) >= glm::radians(Settings.MinAngleDeg.Value)) {
         StartTurnAround(Item, IntentTurnRad, PlaybackDeltaSec);
