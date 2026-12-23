@@ -1,0 +1,365 @@
+{
+  "schema_version": 5,
+  "cancel_action": "ui_showcase.open_menu",
+  "input_mode": "menu",
+  "screen": "minimal_bag",
+  "entities": [
+    {
+      "name": "minimal_bag",
+      "components": {
+        "Node": {
+          "height": "100%",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
+        },
+        "UiClip": {
+          "keys": [
+            {
+              "opacity": 0.0,
+              "time_sec": 0
+            },
+            {
+              "time_sec": 0.5
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "labels",
+      "components": {
+        "ChildOf": {
+          "parent": "minimal_bag"
+        },
+        "Node": {
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px"
+        },
+        "UiList": {
+          "from": "Bag.items",
+          "template": "game://ui/ui_showcase/minimal_label.ui.json"
+        }
+      }
+    },
+    {
+      "name": "ring_place",
+      "components": {
+        "UiWorldAnchor": {},
+        "ChildOf": {
+          "parent": "minimal_bag"
+        },
+        "Node": {
+          "height": "0px",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "0px"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Bag.position",
+              "to": "UiWorldAnchor.position"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "ring",
+      "components": {
+        "ChildOf": {
+          "parent": "ring_place"
+        },
+        "Node": {
+          "border_bottom_pixels": 2,
+          "border_left_pixels": 2,
+          "border_radius_pixels": [125, 125, 125, 125],
+          "border_right_pixels": 2,
+          "border_top_pixels": 2,
+          "height": "250px",
+          "left": "-125px",
+          "position_type": "Absolute",
+          "top": "-125px",
+          "width": "250px"
+        },
+        "Panel": {
+          "style": "min_ring"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Bag.selections",
+              "to": "UiClip.play_count"
+            }
+          ]
+        },
+        "UiClip": {
+          "keys": [
+            {
+              "easing": "EaseOut",
+              "opacity": 0.0,
+              "scale": [1.5, 1.5],
+              "time_sec": 0
+            },
+            {
+              "time_sec": 0.45
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "detail",
+      "components": {
+        "ChildOf": {
+          "parent": "minimal_bag"
+        },
+        "Node": {
+          "flex_direction": "Column",
+          "left": "1284px",
+          "position_type": "Absolute",
+          "top": "300px",
+          "width": "500px"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Bag.selections",
+              "to": "UiClip.play_count"
+            }
+          ]
+        },
+        "UiClip": {
+          "keys": [
+            {
+              "opacity": 0.0,
+              "time_sec": 0
+            },
+            {
+              "time_sec": 0.5
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "name",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "detail"
+        },
+        "Text": {
+          "key": "item.compass",
+          "style": "min_name"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Bag.name_key",
+              "to": "Text.key"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "facts",
+      "components": {
+        "ChildOf": {
+          "parent": "detail"
+        },
+        "Node": {
+          "column_gap": "34px",
+          "margin_top": "6px",
+          "row_gap": "34px"
+        }
+      }
+    },
+    {
+      "name": "sort",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "facts"
+        },
+        "Text": {
+          "key": "sort.tool",
+          "style": "min_small"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Bag.sort_key",
+              "to": "Text.key"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "mass",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "facts"
+        },
+        "Text": {
+          "key": "minimal_bag.mass",
+          "style": "min_small",
+          "args": {
+            "weight": ""
+          }
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Bag.item_weight",
+              "to": "Text.args.weight"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "hair",
+      "components": {
+        "ChildOf": {
+          "parent": "detail"
+        },
+        "Node": {
+          "height": "1px",
+          "margin_bottom": "26px",
+          "margin_top": "26px",
+          "width": "500px"
+        },
+        "Panel": {
+          "style": "min_line"
+        }
+      }
+    },
+    {
+      "name": "note",
+      "components": {
+        "ChildOf": {
+          "parent": "detail"
+        },
+        "Node": {
+          "width": "500px"
+        },
+        "Text": {
+          "key": "item.compass.note",
+          "style": "min_body"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Bag.note_key",
+              "to": "Text.key"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "load",
+      "components": {
+        "ChildOf": {
+          "parent": "minimal_bag"
+        },
+        "Node": {
+          "column_gap": "12px",
+          "flex_direction": "Column",
+          "left": "1284px",
+          "position_type": "Absolute",
+          "row_gap": "12px",
+          "top": "880px",
+          "width": "500px"
+        }
+      }
+    },
+    {
+      "name": "load_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "load"
+        },
+        "Text": {
+          "key": "minimal_bag.load_text",
+          "style": "min_small",
+          "args": {
+            "limit": "",
+            "weight": ""
+          }
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Bag.weight",
+              "to": "Text.args.weight"
+            },
+            {
+              "from": "Bag.limit",
+              "to": "Text.args.limit"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "load_track",
+      "components": {
+        "ChildOf": {
+          "parent": "load"
+        },
+        "Node": {
+          "height": "3px",
+          "width": "500px"
+        },
+        "Panel": {
+          "style": "min_line"
+        }
+      }
+    },
+    {
+      "name": "load_fill",
+      "components": {
+        "ChildOf": {
+          "parent": "load_track"
+        },
+        "Node": {
+          "height": "3px",
+          "width": "60%"
+        },
+        "Panel": {
+          "style": "min_solid"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Bag.fill",
+              "to": "Node.width"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

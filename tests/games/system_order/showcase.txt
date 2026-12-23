@@ -1,0 +1,20 @@
+Gameplay gameplay.camera_rig
+    <- showcase.turn_page (reads Camera)
+Gameplay showcase.choose_level
+Gameplay showcase.turn_page
+Gameplay showcase.update_bag
+    <- showcase.update_scan (reads Transform)
+Gameplay showcase.update_departures
+    <- showcase.turn_page (After in showcase.update_departures)
+Gameplay showcase.update_dialogue
+    <- showcase.turn_page (After in showcase.update_dialogue)
+Gameplay showcase.update_report
+    <- showcase.turn_page (After in showcase.update_report)
+Gameplay showcase.update_scan
+    <- gameplay.camera_rig (After in showcase.update_scan)
+Gameplay showcase.update_settings
+Gameplay showcase.update_shop
+Gameplay showcase.update_storage
+Gameplay showcase.update_upgrade
+Gameplay world.sync_camera_transforms
+    <- showcase.update_scan (reads Transform)

@@ -1,0 +1,288 @@
+{
+  "schema_version": 5,
+  "cancel_action": "ui_showcase.open_menu",
+  "input_mode": "menu",
+  "screen": "poster_departures",
+  "entities": [
+    {
+      "name": "poster_departures",
+      "components": {
+        "Node": {
+          "height": "100%",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
+        },
+        "Panel": {
+          "style": "blue"
+        }
+      }
+    },
+    {
+      "name": "back_word",
+      "components": {
+        "ChildOf": {
+          "parent": "poster_departures"
+        },
+        "Node": {
+          "left": "760px",
+          "position_type": "Absolute",
+          "top": "-190px"
+        },
+        "Text": {
+          "key": "poster_departures.back_word",
+          "style": "poster_back"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiOpacity": {
+          "value": 0.9
+        },
+        "UiTransform": {
+          "rotation": -8
+        }
+      }
+    },
+    {
+      "name": "slab",
+      "components": {
+        "ChildOf": {
+          "parent": "poster_departures"
+        },
+        "Node": {
+          "height": "490px",
+          "left": "-300px",
+          "position_type": "Absolute",
+          "top": "-250px",
+          "width": "1500px"
+        },
+        "Panel": {
+          "style": "yellow"
+        },
+        "UiTransform": {
+          "rotation": -6
+        }
+      }
+    },
+    {
+      "name": "title",
+      "components": {
+        "ChildOf": {
+          "parent": "poster_departures"
+        },
+        "Node": {
+          "left": "70px",
+          "position_type": "Absolute",
+          "top": "16px"
+        },
+        "Text": {
+          "key": "poster_departures.title",
+          "style": "poster_board_title"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiClip": {
+          "keys": [
+            {
+              "easing": "EaseOut",
+              "opacity": 0.0,
+              "time_sec": 0,
+              "translation_pixels": [-700, 0]
+            },
+            {
+              "time_sec": 0.35
+            }
+          ]
+        },
+        "UiTransform": {
+          "rotation": -6
+        }
+      }
+    },
+    {
+      "name": "boat",
+      "components": {
+        "ChildOf": {
+          "parent": "poster_departures"
+        },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/items/lantern"
+        },
+        "Node": {
+          "height": "330px",
+          "left": "1450px",
+          "position_type": "Absolute",
+          "top": "-36px",
+          "width": "330px"
+        },
+        "UiClip": {
+          "keys": [
+            {
+              "easing": "EaseOut",
+              "opacity": 0.0,
+              "scale": [0.6, 0.6],
+              "time_sec": 0
+            },
+            {
+              "easing": "EaseOut",
+              "opacity": 0.0,
+              "scale": [0.6, 0.6],
+              "time_sec": 0.2
+            },
+            {
+              "easing": "EaseInOut",
+              "scale": [1.06, 1.06],
+              "time_sec": 0.38
+            },
+            {
+              "time_sec": 0.5
+            }
+          ]
+        },
+        "UiTransform": {
+          "rotation": 8
+        }
+      }
+    },
+    {
+      "name": "board",
+      "components": {
+        "ChildOf": {
+          "parent": "poster_departures"
+        },
+        "Node": {
+          "border_radius_pixels": [10, 10, 10, 10],
+          "column_gap": "10px",
+          "flex_direction": "Column",
+          "left": "150px",
+          "padding_bottom": "30px",
+          "padding_left": "44px",
+          "padding_right": "44px",
+          "padding_top": "30px",
+          "position_type": "Absolute",
+          "row_gap": "10px",
+          "top": "300px",
+          "width": "1620px"
+        },
+        "Panel": {
+          "style": "board"
+        },
+        "UiClip": {
+          "keys": [
+            {
+              "easing": "EaseOut",
+              "time_sec": 0,
+              "translation_pixels": [0, 900]
+            },
+            {
+              "time_sec": 0.45
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "heads",
+      "components": {
+        "ChildOf": {
+          "parent": "board"
+        },
+        "Node": {
+          "margin_bottom": "2px"
+        }
+      }
+    },
+    {
+      "name": "head_time",
+      "components": {
+        "ChildOf": {
+          "parent": "heads"
+        },
+        "Node": {
+          "width": "370px"
+        },
+        "Text": {
+          "key": "poster_departures.head_time",
+          "style": "poster_head"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "head_place",
+      "components": {
+        "ChildOf": {
+          "parent": "heads"
+        },
+        "Node": {
+          "width": "620px"
+        },
+        "Text": {
+          "key": "poster_departures.head_place",
+          "style": "poster_head"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "head_pier",
+      "components": {
+        "ChildOf": {
+          "parent": "heads"
+        },
+        "Node": {
+          "width": "160px"
+        },
+        "Text": {
+          "key": "poster_departures.head_pier",
+          "style": "poster_head"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "head_remark",
+      "components": {
+        "ChildOf": {
+          "parent": "heads"
+        },
+        "Node": {
+          "width": "370px"
+        },
+        "Text": {
+          "key": "poster_departures.head_remark",
+          "style": "poster_head"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "rows",
+      "components": {
+        "ChildOf": {
+          "parent": "board"
+        },
+        "Node": {
+          "column_gap": "10px",
+          "flex_direction": "Column",
+          "row_gap": "10px"
+        },
+        "UiList": {
+          "from": "Departures.rows",
+          "template": "game://ui/ui_showcase/poster_departures_row.ui.json"
+        }
+      }
+    }
+  ]
+}

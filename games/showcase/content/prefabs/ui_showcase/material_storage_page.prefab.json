@@ -1,0 +1,248 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "material_storage_page",
+  "entities": [
+    {
+      "name": "MaterialStoragePage",
+      "components": {
+        "Transform": {},
+        "Camera": {
+          "blend_in_sec": 0.8,
+          "is_active": false
+        },
+        "Exposure": {
+          "ev100": 3.2
+        },
+        "PostProcess": {
+          "ao_enabled": true,
+          "bloom_enabled": true,
+          "bloom_intensity_scale": 0.06,
+          "color_grading_enabled": true,
+          "screen_effects_film_grain_strength": 0.03,
+          "screen_effects_vignette_strength": 0.35
+        },
+        "Projection": {
+          "far_plane_m": 50.0,
+          "fov_y_deg": 25.0,
+          "near_plane_m": 0.02
+        },
+        "UiPage": {
+          "order": 8,
+          "screen": "game://ui/ui_showcase/material_storage.ui.json",
+          "style": "material",
+          "title": "storage"
+        }
+      }
+    },
+    {
+      "name": "Chest",
+      "components": {
+        "Transform": {},
+        "ChildOf": {
+          "parent": "MaterialStoragePage"
+        },
+        "Storage": {
+          "drawers": 24,
+          "selected": 1
+        }
+      }
+    },
+    {
+      "name": "StoredLantern",
+      "components": {
+        "Transform": {},
+        "ChildOf": {
+          "parent": "MaterialStoragePage"
+        },
+        "StoredItem": {
+          "count": 1,
+          "drawer": 0,
+          "kind": "lantern"
+        }
+      }
+    },
+    {
+      "name": "StoredCompass",
+      "components": {
+        "Transform": {},
+        "ChildOf": {
+          "parent": "MaterialStoragePage"
+        },
+        "StoredItem": {
+          "count": 1,
+          "drawer": 1,
+          "kind": "compass"
+        }
+      }
+    },
+    {
+      "name": "StoredRadio",
+      "components": {
+        "Transform": {},
+        "ChildOf": {
+          "parent": "MaterialStoragePage"
+        },
+        "StoredItem": {
+          "count": 1,
+          "drawer": 2,
+          "kind": "radio"
+        }
+      }
+    },
+    {
+      "name": "StoredPostcard",
+      "components": {
+        "Transform": {},
+        "ChildOf": {
+          "parent": "MaterialStoragePage"
+        },
+        "StoredItem": {
+          "count": 8,
+          "drawer": 4,
+          "kind": "postcard"
+        }
+      }
+    },
+    {
+      "name": "StoredBinoculars",
+      "components": {
+        "Transform": {},
+        "ChildOf": {
+          "parent": "MaterialStoragePage"
+        },
+        "StoredItem": {
+          "count": 1,
+          "drawer": 7,
+          "kind": "binoculars"
+        }
+      }
+    },
+    {
+      "name": "StoredBoots",
+      "components": {
+        "Transform": {},
+        "ChildOf": {
+          "parent": "MaterialStoragePage"
+        },
+        "StoredItem": {
+          "count": 1,
+          "drawer": 8,
+          "kind": "boots"
+        }
+      }
+    },
+    {
+      "name": "StoredBread",
+      "components": {
+        "Transform": {},
+        "ChildOf": {
+          "parent": "MaterialStoragePage"
+        },
+        "StoredItem": {
+          "count": 3,
+          "drawer": 9,
+          "kind": "bread"
+        }
+      }
+    },
+    {
+      "name": "StoredWatch",
+      "components": {
+        "Transform": {},
+        "ChildOf": {
+          "parent": "MaterialStoragePage"
+        },
+        "StoredItem": {
+          "count": 1,
+          "drawer": 11,
+          "kind": "watch"
+        }
+      }
+    },
+    {
+      "name": "StoredParcel",
+      "components": {
+        "Transform": {},
+        "ChildOf": {
+          "parent": "MaterialStoragePage"
+        },
+        "StoredItem": {
+          "count": 2,
+          "drawer": 13,
+          "kind": "parcel"
+        }
+      }
+    },
+    {
+      "name": "StoredMagnifier",
+      "components": {
+        "Transform": {},
+        "ChildOf": {
+          "parent": "MaterialStoragePage"
+        },
+        "StoredItem": {
+          "count": 1,
+          "drawer": 14,
+          "kind": "magnifier"
+        }
+      }
+    },
+    {
+      "name": "StoredHat",
+      "components": {
+        "Transform": {},
+        "ChildOf": {
+          "parent": "MaterialStoragePage"
+        },
+        "StoredItem": {
+          "count": 1,
+          "drawer": 16,
+          "kind": "hat"
+        }
+      }
+    },
+    {
+      "name": "StoredLighter",
+      "components": {
+        "Transform": {},
+        "ChildOf": {
+          "parent": "MaterialStoragePage"
+        },
+        "StoredItem": {
+          "count": 2,
+          "drawer": 18,
+          "kind": "lighter"
+        }
+      }
+    },
+    {
+      "name": "StoredFlashlight",
+      "components": {
+        "Transform": {},
+        "ChildOf": {
+          "parent": "MaterialStoragePage"
+        },
+        "StoredItem": {
+          "count": 1,
+          "drawer": 21,
+          "kind": "flashlight"
+        }
+      }
+    },
+    {
+      "name": "StoredOilLamp",
+      "components": {
+        "Transform": {},
+        "ChildOf": {
+          "parent": "MaterialStoragePage"
+        },
+        "StoredItem": {
+          "count": 1,
+          "drawer": 23,
+          "kind": "oil_lamp"
+        }
+      }
+    }
+  ]
+}

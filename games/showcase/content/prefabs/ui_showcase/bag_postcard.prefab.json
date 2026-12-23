@@ -1,0 +1,29 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "bag_postcard",
+  "entities": [
+    {
+      "name": "BagPostcard",
+      "components": {
+        "Transform": {},
+        "BagItem": {
+          "count": 8,
+          "kind": "postcard",
+          "label_offset_m": [0.0, 0.0, 0.1],
+          "order": 6,
+          "sort": "mail",
+          "weight_kg": 0.1
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/postcard_3/postcard_3/mesh_0"
+        },
+        "ScanTarget": {
+          "height_m": 0.023,
+          "kind": "postcard",
+          "size_m": 0.14
+        }
+      }
+    }
+  ]
+}

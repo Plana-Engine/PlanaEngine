@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "values": {
+    "contexts": {
+      "Default": {
+        "actions": {
+          "menu": ["Escape", "GamepadStart"],
+          "next_page": ["KeyE", "GamepadRightShoulder"],
+          "previous_page": ["KeyQ", "GamepadLeftShoulder"],
+          "take_hit": ["Space", "GamepadSouth"]
+        },
+        "move": {
+          "backward": ["KeyS"],
+          "forward": ["KeyW"],
+          "left": ["KeyA"],
+          "right": ["KeyD"]
+        }
+      }
+    }
+  }
+}

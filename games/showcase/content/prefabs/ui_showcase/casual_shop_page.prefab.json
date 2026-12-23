@@ -1,0 +1,149 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "casual_shop_page",
+  "entities": [
+    {
+      "name": "CasualShopPage",
+      "components": {
+        "Transform": {},
+        "Camera": {
+          "blend_in_sec": 0.8,
+          "is_active": false
+        },
+        "Exposure": {
+          "ev100": 3.2
+        },
+        "PostProcess": {
+          "ao_enabled": true,
+          "bloom_enabled": true,
+          "bloom_intensity_scale": 0.06,
+          "color_grading_enabled": true,
+          "screen_effects_film_grain_strength": 0.03,
+          "screen_effects_vignette_strength": 0.35
+        },
+        "Projection": {
+          "far_plane_m": 50.0,
+          "fov_y_deg": 25.0,
+          "near_plane_m": 0.02
+        },
+        "UiPage": {
+          "order": 11,
+          "screen": "game://ui/ui_showcase/casual_shop.ui.json",
+          "style": "casual",
+          "title": "shop"
+        }
+      }
+    },
+    {
+      "name": "Wallet",
+      "components": {
+        "Transform": {},
+        "ChildOf": {
+          "parent": "CasualShopPage"
+        },
+        "Wallet": {
+          "coins": 1250,
+          "count_sec": 0.5,
+          "gift": 500
+        }
+      }
+    },
+    {
+      "name": "OfferBread",
+      "components": {
+        "Transform": {},
+        "ChildOf": {
+          "parent": "CasualShopPage"
+        },
+        "ShopOffer": {
+          "best": true,
+          "kind": "bread",
+          "order": 0,
+          "owned": 2,
+          "price": 120
+        }
+      }
+    },
+    {
+      "name": "OfferHat",
+      "components": {
+        "Transform": {},
+        "ChildOf": {
+          "parent": "CasualShopPage"
+        },
+        "ShopOffer": {
+          "best": false,
+          "kind": "hat",
+          "order": 1,
+          "owned": 0,
+          "price": 480
+        }
+      }
+    },
+    {
+      "name": "OfferBoots",
+      "components": {
+        "Transform": {},
+        "ChildOf": {
+          "parent": "CasualShopPage"
+        },
+        "ShopOffer": {
+          "best": false,
+          "kind": "boots",
+          "order": 2,
+          "owned": 0,
+          "price": 650
+        }
+      }
+    },
+    {
+      "name": "OfferOilLamp",
+      "components": {
+        "Transform": {},
+        "ChildOf": {
+          "parent": "CasualShopPage"
+        },
+        "ShopOffer": {
+          "best": false,
+          "kind": "oil_lamp",
+          "order": 3,
+          "owned": 0,
+          "price": 900
+        }
+      }
+    },
+    {
+      "name": "OfferMagnifier",
+      "components": {
+        "Transform": {},
+        "ChildOf": {
+          "parent": "CasualShopPage"
+        },
+        "ShopOffer": {
+          "best": false,
+          "kind": "magnifier",
+          "order": 4,
+          "owned": 1,
+          "price": 300
+        }
+      }
+    },
+    {
+      "name": "OfferSuitcase",
+      "components": {
+        "Transform": {},
+        "ChildOf": {
+          "parent": "CasualShopPage"
+        },
+        "ShopOffer": {
+          "best": false,
+          "kind": "suitcase",
+          "order": 5,
+          "owned": 0,
+          "price": 2400
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,105 @@
+{
+  "schema_version": 5,
+  "screen": "flap_place",
+  "entities": [
+    {
+      "name": "flap_place",
+      "components": {
+        "Node": {
+          "align_items": "Center",
+          "border_radius_pixels": [6, 6, 6, 6],
+          "height": "82px",
+          "justify_content": "Center",
+          "width": "596px"
+        },
+        "Panel": {
+          "style": "black_soft"
+        }
+      }
+    },
+    {
+      "name": "leaf",
+      "components": {
+        "UiTransform": {},
+        "ChildOf": {
+          "parent": "flap_place"
+        },
+        "Node": {
+          "align_items": "Center",
+          "border_radius_pixels": [6, 6, 6, 6],
+          "height": "100%",
+          "left": "0px",
+          "padding_left": "30px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
+        },
+        "Panel": {
+          "style": "flap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.flap_scale",
+              "to": "UiTransform.scale"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "leaf_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "leaf"
+        },
+        "Text": {
+          "key": "place.gull",
+          "style": "poster_flap_yellow",
+          "args": {
+            "digit": ""
+          }
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.key",
+              "to": "Text.key"
+            },
+            {
+              "from": "item.digit",
+              "to": "Text.args.digit"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "hinge",
+      "components": {
+        "ChildOf": {
+          "parent": "flap_place"
+        },
+        "Node": {
+          "height": "2px",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "40px",
+          "width": "100%"
+        },
+        "Panel": {
+          "style": "hinge"
+        }
+      }
+    }
+  ],
+  "preview_item": {
+    "digit": "",
+    "flap_scale": [1, 1],
+    "key": "place.gull"
+  }
+}

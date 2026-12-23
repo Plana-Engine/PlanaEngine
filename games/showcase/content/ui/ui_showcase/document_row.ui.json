@@ -1,0 +1,207 @@
+{
+  "schema_version": 5,
+  "screen": "document_row",
+  "entities": [
+    {
+      "name": "document_row",
+      "components": {
+        "Node": {
+          "flex_direction": "Column"
+        }
+      }
+    },
+    {
+      "name": "row_button",
+      "components": {
+        "Button": {
+          "style": "doc_row"
+        },
+        "ChildOf": {
+          "parent": "document_row"
+        },
+        "Node": {
+          "align_items": "Center",
+          "height": "66px"
+        },
+        "Panel": {
+          "style": "doc_none"
+        },
+        "UiAction": {
+          "name": "ui_showcase.select_item"
+        },
+        "UiTransition": {
+          "duration_sec": 0.12
+        }
+      }
+    },
+    {
+      "name": "mark",
+      "components": {
+        "Visibility": {},
+        "ChildOf": {
+          "parent": "row_button"
+        },
+        "Node": {
+          "height": "48px",
+          "left": "-6px",
+          "position_type": "Absolute",
+          "top": "9px",
+          "width": "700px"
+        },
+        "Panel": {
+          "style": "doc_mark"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.selected",
+              "to": "Visibility.value"
+            }
+          ]
+        },
+        "UiTransform": {
+          "rotation": -0.4
+        }
+      }
+    },
+    {
+      "name": "cell_number",
+      "components": {
+        "ChildOf": {
+          "parent": "row_button"
+        },
+        "Node": {
+          "padding_left": "14px",
+          "width": "94px"
+        },
+        "Text": {
+          "key": "document_row.cell_number",
+          "style": "doc_pen",
+          "args": {
+            "value": ""
+          }
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.number",
+              "to": "Text.args.value"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "cell_name",
+      "components": {
+        "ChildOf": {
+          "parent": "row_button"
+        },
+        "Node": {
+          "padding_left": "14px",
+          "width": "370px"
+        },
+        "Text": {
+          "key": "item.compass",
+          "style": "doc_pen"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.name_key",
+              "to": "Text.key"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "cell_count",
+      "components": {
+        "ChildOf": {
+          "parent": "row_button"
+        },
+        "Node": {
+          "padding_left": "14px",
+          "width": "110px"
+        },
+        "Text": {
+          "key": "document_row.cell_count",
+          "style": "doc_pen",
+          "args": {
+            "value": ""
+          }
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.count",
+              "to": "Text.args.value"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "cell_mass",
+      "components": {
+        "ChildOf": {
+          "parent": "row_button"
+        },
+        "Node": {
+          "padding_left": "14px",
+          "width": "116px"
+        },
+        "Text": {
+          "key": "document_row.cell_mass",
+          "style": "doc_pen",
+          "args": {
+            "value": ""
+          }
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.weight",
+              "to": "Text.args.value"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "row_rule",
+      "components": {
+        "ChildOf": {
+          "parent": "document_row"
+        },
+        "Node": {
+          "height": "1px",
+          "width": "100%"
+        },
+        "Panel": {
+          "style": "doc_rule"
+        }
+      }
+    }
+  ],
+  "preview_item": {
+    "count": 1,
+    "name_key": "item.compass",
+    "number": "1",
+    "selected": true,
+    "weight": "0.3"
+  }
+}

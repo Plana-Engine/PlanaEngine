@@ -1,0 +1,207 @@
+{
+  "schema_version": 5,
+  "cancel_action": "showcase.open_level_menu",
+  "input_mode": "menu",
+  "screen": "menu",
+  "entities": [
+    {
+      "name": "menu",
+      "components": {
+        "Node": {
+          "height": "100%",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
+        },
+        "Panel": {
+          "style": "yellow"
+        }
+      }
+    },
+    {
+      "name": "slab",
+      "components": {
+        "ChildOf": {
+          "parent": "menu"
+        },
+        "Node": {
+          "height": "1800px",
+          "left": "1010px",
+          "position_type": "Absolute",
+          "top": "-300px",
+          "width": "1500px"
+        },
+        "Panel": {
+          "style": "ivory"
+        },
+        "UiTransform": {
+          "rotation": 12
+        }
+      }
+    },
+    {
+      "name": "cover",
+      "components": {
+        "ChildOf": {
+          "parent": "menu"
+        },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/items/compass"
+        },
+        "Node": {
+          "height": "860px",
+          "left": "1060px",
+          "position_type": "Absolute",
+          "top": "150px",
+          "width": "860px"
+        },
+        "UiClip": {
+          "keys": [
+            {
+              "easing": "EaseOut",
+              "opacity": 0.0,
+              "scale": [0.6, 0.6],
+              "time_sec": 0
+            },
+            {
+              "easing": "EaseOut",
+              "opacity": 0.0,
+              "scale": [0.6, 0.6],
+              "time_sec": 0.1
+            },
+            {
+              "easing": "EaseInOut",
+              "scale": [1.06, 1.06],
+              "time_sec": 0.28
+            },
+            {
+              "time_sec": 0.4
+            }
+          ]
+        },
+        "UiTransform": {
+          "rotation": 14
+        }
+      }
+    },
+    {
+      "name": "title",
+      "components": {
+        "ChildOf": {
+          "parent": "menu"
+        },
+        "Node": {
+          "left": "1000px",
+          "position_type": "Absolute",
+          "top": "-20px"
+        },
+        "Text": {
+          "key": "menu.title",
+          "style": "poster_giant"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiClip": {
+          "keys": [
+            {
+              "easing": "EaseOut",
+              "opacity": 0.0,
+              "time_sec": 0,
+              "translation_pixels": [300, 0]
+            },
+            {
+              "easing": "EaseOut",
+              "opacity": 0.0,
+              "time_sec": 0.05,
+              "translation_pixels": [300, 0]
+            },
+            {
+              "time_sec": 0.39999999999999997
+            }
+          ]
+        },
+        "UiTransform": {
+          "rotation": -8
+        }
+      }
+    },
+    {
+      "name": "pages",
+      "components": {
+        "ChildOf": {
+          "parent": "menu"
+        },
+        "Node": {
+          "flex_direction": "Column",
+          "left": "-40px",
+          "position_type": "Absolute",
+          "top": "26px",
+          "width": "980px"
+        },
+        "UiClip": {
+          "keys": [
+            {
+              "easing": "EaseOut",
+              "opacity": 0.0,
+              "time_sec": 0,
+              "translation_pixels": [-260, 0]
+            },
+            {
+              "time_sec": 0.35
+            }
+          ]
+        },
+        "UiList": {
+          "from": "UiPages.pages",
+          "template": "game://ui/ui_showcase/page_row.ui.json"
+        },
+        "UiTransform": {
+          "rotation": -4
+        }
+      }
+    },
+    {
+      "name": "note",
+      "components": {
+        "ChildOf": {
+          "parent": "menu"
+        },
+        "Node": {
+          "height": "150px",
+          "left": "1130px",
+          "padding_bottom": "30px",
+          "padding_left": "48px",
+          "padding_right": "48px",
+          "padding_top": "30px",
+          "position_type": "Absolute",
+          "top": "890px",
+          "width": "840px"
+        },
+        "Panel": {
+          "style": "black"
+        },
+        "UiTransform": {
+          "rotation": -4
+        }
+      }
+    },
+    {
+      "name": "note_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "note"
+        },
+        "Text": {
+          "key": "menu.note_text",
+          "style": "poster_body"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    }
+  ]
+}

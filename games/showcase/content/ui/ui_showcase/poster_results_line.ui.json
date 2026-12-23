@@ -1,0 +1,142 @@
+{
+  "schema_version": 5,
+  "screen": "poster_results_line",
+  "entities": [
+    {
+      "name": "poster_results_line",
+      "components": {
+        "Node": {
+          "align_items": "Center",
+          "height": "94px",
+          "width": "800px"
+        },
+        "UiClip": {
+          "keys": [
+            {
+              "easing": "EaseOut",
+              "opacity": 0.0,
+              "time_sec": 0,
+              "translation_pixels": [300, 0]
+            },
+            {
+              "time_sec": 0.35
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "line_name",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "poster_results_line"
+        },
+        "Text": {
+          "key": "report.letters",
+          "style": "poster_line"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.name_key",
+              "to": "Text.key"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "record",
+      "components": {
+        "Visibility": {},
+        "ChildOf": {
+          "parent": "poster_results_line"
+        },
+        "Node": {
+          "margin_left": "22px",
+          "padding_bottom": "4px",
+          "padding_left": "12px",
+          "padding_right": "12px",
+          "padding_top": "4px"
+        },
+        "Panel": {
+          "style": "yellow"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.record",
+              "to": "Visibility.value"
+            }
+          ]
+        },
+        "UiTransform": {
+          "rotation": -4
+        }
+      }
+    },
+    {
+      "name": "record_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "record"
+        },
+        "Text": {
+          "key": "poster_results_line.record_text",
+          "style": "poster_style"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "space",
+      "components": {
+        "ChildOf": {
+          "parent": "poster_results_line"
+        },
+        "Node": {
+          "flex_grow_factor": 1.0
+        }
+      }
+    },
+    {
+      "name": "line_amount",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "poster_results_line"
+        },
+        "Text": {
+          "key": "poster_results_line.line_amount",
+          "style": "poster_amount",
+          "args": {
+            "amount": ""
+          }
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.amount",
+              "to": "Text.args.amount"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "preview_item": {
+    "amount": "62",
+    "name_key": "report.letters",
+    "record": true
+  }
+}

@@ -1,0 +1,1600 @@
+{
+  "schema_version": 5,
+  "screen": "scan_hud",
+  "entities": [
+    {
+      "name": "scan_hud",
+      "components": {
+        "Node": {
+          "height": "100%",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
+        }
+      }
+    },
+    {
+      "name": "visor",
+      "components": {
+        "ChildOf": {
+          "parent": "scan_hud"
+        },
+        "Node": {
+          "height": "100%",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Scan.hits",
+              "to": "UiClip.play_count"
+            }
+          ]
+        },
+        "UiClip": {
+          "autoplay": false,
+          "keys": [
+            {
+              "time_sec": 0
+            },
+            {
+              "rotation": 0.8,
+              "time_sec": 0.04,
+              "translation_pixels": [26, -14]
+            },
+            {
+              "rotation": -0.6,
+              "time_sec": 0.09,
+              "translation_pixels": [-20, 10]
+            },
+            {
+              "rotation": 0.3,
+              "time_sec": 0.15,
+              "translation_pixels": [11, 6]
+            },
+            {
+              "time_sec": 0.22,
+              "translation_pixels": [-6, -3]
+            },
+            {
+              "time_sec": 0.3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "targets",
+      "components": {
+        "ChildOf": {
+          "parent": "visor"
+        },
+        "Node": {
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px"
+        },
+        "UiList": {
+          "from": "Scan.targets",
+          "template": "game://ui/ui_showcase/scan_target.ui.json"
+        }
+      }
+    },
+    {
+      "name": "tape",
+      "components": {
+        "ChildOf": {
+          "parent": "visor"
+        },
+        "Node": {
+          "height": "64px",
+          "left": "510px",
+          "overflow_x": "Clip",
+          "overflow_y": "Clip",
+          "position_type": "Absolute",
+          "top": "50px",
+          "width": "900px"
+        }
+      }
+    },
+    {
+      "name": "tape_marks",
+      "components": {
+        "UiTransform": {},
+        "ChildOf": {
+          "parent": "tape"
+        },
+        "Node": {
+          "height": "64px",
+          "left": "450px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "0px"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Scan.tape_offset",
+              "to": "UiTransform.translation_pixels"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "mark_285",
+      "components": {
+        "ChildOf": {
+          "parent": "tape_marks"
+        },
+        "Node": {
+          "height": "22px",
+          "left": "-601px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "2px"
+        },
+        "Panel": {
+          "style": "scan_line"
+        }
+      }
+    },
+    {
+      "name": "mark_285_place",
+      "components": {
+        "ChildOf": {
+          "parent": "tape_marks"
+        },
+        "Node": {
+          "height": "30px",
+          "justify_content": "Center",
+          "left": "-640px",
+          "position_type": "Absolute",
+          "top": "26px",
+          "width": "80px"
+        }
+      }
+    },
+    {
+      "name": "mark_285_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "mark_285_place"
+        },
+        "Text": {
+          "key": "scan_hud.degrees",
+          "style": "scan_tick",
+          "args": {
+            "degrees": "285"
+          }
+        }
+      }
+    },
+    {
+      "name": "mark_290",
+      "components": {
+        "ChildOf": {
+          "parent": "tape_marks"
+        },
+        "Node": {
+          "height": "10px",
+          "left": "-561px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "2px"
+        },
+        "Panel": {
+          "style": "scan_dim"
+        }
+      }
+    },
+    {
+      "name": "mark_295",
+      "components": {
+        "ChildOf": {
+          "parent": "tape_marks"
+        },
+        "Node": {
+          "height": "10px",
+          "left": "-521px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "2px"
+        },
+        "Panel": {
+          "style": "scan_dim"
+        }
+      }
+    },
+    {
+      "name": "mark_300",
+      "components": {
+        "ChildOf": {
+          "parent": "tape_marks"
+        },
+        "Node": {
+          "height": "22px",
+          "left": "-481px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "2px"
+        },
+        "Panel": {
+          "style": "scan_line"
+        }
+      }
+    },
+    {
+      "name": "mark_300_place",
+      "components": {
+        "ChildOf": {
+          "parent": "tape_marks"
+        },
+        "Node": {
+          "height": "30px",
+          "justify_content": "Center",
+          "left": "-520px",
+          "position_type": "Absolute",
+          "top": "26px",
+          "width": "80px"
+        }
+      }
+    },
+    {
+      "name": "mark_300_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "mark_300_place"
+        },
+        "Text": {
+          "key": "scan_hud.degrees",
+          "style": "scan_tick",
+          "args": {
+            "degrees": "300"
+          }
+        }
+      }
+    },
+    {
+      "name": "mark_305",
+      "components": {
+        "ChildOf": {
+          "parent": "tape_marks"
+        },
+        "Node": {
+          "height": "10px",
+          "left": "-441px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "2px"
+        },
+        "Panel": {
+          "style": "scan_dim"
+        }
+      }
+    },
+    {
+      "name": "mark_310",
+      "components": {
+        "ChildOf": {
+          "parent": "tape_marks"
+        },
+        "Node": {
+          "height": "10px",
+          "left": "-401px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "2px"
+        },
+        "Panel": {
+          "style": "scan_dim"
+        }
+      }
+    },
+    {
+      "name": "mark_315",
+      "components": {
+        "ChildOf": {
+          "parent": "tape_marks"
+        },
+        "Node": {
+          "height": "22px",
+          "left": "-361px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "2px"
+        },
+        "Panel": {
+          "style": "scan_line"
+        }
+      }
+    },
+    {
+      "name": "mark_315_place",
+      "components": {
+        "ChildOf": {
+          "parent": "tape_marks"
+        },
+        "Node": {
+          "height": "30px",
+          "justify_content": "Center",
+          "left": "-400px",
+          "position_type": "Absolute",
+          "top": "26px",
+          "width": "80px"
+        }
+      }
+    },
+    {
+      "name": "mark_315_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "mark_315_place"
+        },
+        "Text": {
+          "key": "scan_hud.degrees",
+          "style": "scan_tick",
+          "args": {
+            "degrees": "315"
+          }
+        }
+      }
+    },
+    {
+      "name": "mark_320",
+      "components": {
+        "ChildOf": {
+          "parent": "tape_marks"
+        },
+        "Node": {
+          "height": "10px",
+          "left": "-321px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "2px"
+        },
+        "Panel": {
+          "style": "scan_dim"
+        }
+      }
+    },
+    {
+      "name": "mark_325",
+      "components": {
+        "ChildOf": {
+          "parent": "tape_marks"
+        },
+        "Node": {
+          "height": "10px",
+          "left": "-281px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "2px"
+        },
+        "Panel": {
+          "style": "scan_dim"
+        }
+      }
+    },
+    {
+      "name": "mark_330",
+      "components": {
+        "ChildOf": {
+          "parent": "tape_marks"
+        },
+        "Node": {
+          "height": "22px",
+          "left": "-241px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "2px"
+        },
+        "Panel": {
+          "style": "scan_line"
+        }
+      }
+    },
+    {
+      "name": "mark_330_place",
+      "components": {
+        "ChildOf": {
+          "parent": "tape_marks"
+        },
+        "Node": {
+          "height": "30px",
+          "justify_content": "Center",
+          "left": "-280px",
+          "position_type": "Absolute",
+          "top": "26px",
+          "width": "80px"
+        }
+      }
+    },
+    {
+      "name": "mark_330_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "mark_330_place"
+        },
+        "Text": {
+          "key": "scan_hud.degrees",
+          "style": "scan_tick",
+          "args": {
+            "degrees": "330"
+          }
+        }
+      }
+    },
+    {
+      "name": "mark_335",
+      "components": {
+        "ChildOf": {
+          "parent": "tape_marks"
+        },
+        "Node": {
+          "height": "10px",
+          "left": "-201px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "2px"
+        },
+        "Panel": {
+          "style": "scan_dim"
+        }
+      }
+    },
+    {
+      "name": "mark_340",
+      "components": {
+        "ChildOf": {
+          "parent": "tape_marks"
+        },
+        "Node": {
+          "height": "10px",
+          "left": "-161px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "2px"
+        },
+        "Panel": {
+          "style": "scan_dim"
+        }
+      }
+    },
+    {
+      "name": "mark_345",
+      "components": {
+        "ChildOf": {
+          "parent": "tape_marks"
+        },
+        "Node": {
+          "height": "22px",
+          "left": "-121px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "2px"
+        },
+        "Panel": {
+          "style": "scan_line"
+        }
+      }
+    },
+    {
+      "name": "mark_345_place",
+      "components": {
+        "ChildOf": {
+          "parent": "tape_marks"
+        },
+        "Node": {
+          "height": "30px",
+          "justify_content": "Center",
+          "left": "-160px",
+          "position_type": "Absolute",
+          "top": "26px",
+          "width": "80px"
+        }
+      }
+    },
+    {
+      "name": "mark_345_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "mark_345_place"
+        },
+        "Text": {
+          "key": "scan_hud.degrees",
+          "style": "scan_tick",
+          "args": {
+            "degrees": "345"
+          }
+        }
+      }
+    },
+    {
+      "name": "mark_350",
+      "components": {
+        "ChildOf": {
+          "parent": "tape_marks"
+        },
+        "Node": {
+          "height": "10px",
+          "left": "-81px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "2px"
+        },
+        "Panel": {
+          "style": "scan_dim"
+        }
+      }
+    },
+    {
+      "name": "mark_355",
+      "components": {
+        "ChildOf": {
+          "parent": "tape_marks"
+        },
+        "Node": {
+          "height": "10px",
+          "left": "-41px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "2px"
+        },
+        "Panel": {
+          "style": "scan_dim"
+        }
+      }
+    },
+    {
+      "name": "mark_000",
+      "components": {
+        "ChildOf": {
+          "parent": "tape_marks"
+        },
+        "Node": {
+          "height": "22px",
+          "left": "-1px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "2px"
+        },
+        "Panel": {
+          "style": "scan_line"
+        }
+      }
+    },
+    {
+      "name": "mark_000_place",
+      "components": {
+        "ChildOf": {
+          "parent": "tape_marks"
+        },
+        "Node": {
+          "height": "30px",
+          "justify_content": "Center",
+          "left": "-40px",
+          "position_type": "Absolute",
+          "top": "26px",
+          "width": "80px"
+        }
+      }
+    },
+    {
+      "name": "mark_000_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "mark_000_place"
+        },
+        "Text": {
+          "key": "scan_hud.degrees",
+          "style": "scan_tick",
+          "args": {
+            "degrees": "000"
+          }
+        }
+      }
+    },
+    {
+      "name": "mark_005",
+      "components": {
+        "ChildOf": {
+          "parent": "tape_marks"
+        },
+        "Node": {
+          "height": "10px",
+          "left": "39px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "2px"
+        },
+        "Panel": {
+          "style": "scan_dim"
+        }
+      }
+    },
+    {
+      "name": "mark_010",
+      "components": {
+        "ChildOf": {
+          "parent": "tape_marks"
+        },
+        "Node": {
+          "height": "10px",
+          "left": "79px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "2px"
+        },
+        "Panel": {
+          "style": "scan_dim"
+        }
+      }
+    },
+    {
+      "name": "mark_015",
+      "components": {
+        "ChildOf": {
+          "parent": "tape_marks"
+        },
+        "Node": {
+          "height": "22px",
+          "left": "119px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "2px"
+        },
+        "Panel": {
+          "style": "scan_line"
+        }
+      }
+    },
+    {
+      "name": "mark_015_place",
+      "components": {
+        "ChildOf": {
+          "parent": "tape_marks"
+        },
+        "Node": {
+          "height": "30px",
+          "justify_content": "Center",
+          "left": "80px",
+          "position_type": "Absolute",
+          "top": "26px",
+          "width": "80px"
+        }
+      }
+    },
+    {
+      "name": "mark_015_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "mark_015_place"
+        },
+        "Text": {
+          "key": "scan_hud.degrees",
+          "style": "scan_tick",
+          "args": {
+            "degrees": "015"
+          }
+        }
+      }
+    },
+    {
+      "name": "mark_020",
+      "components": {
+        "ChildOf": {
+          "parent": "tape_marks"
+        },
+        "Node": {
+          "height": "10px",
+          "left": "159px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "2px"
+        },
+        "Panel": {
+          "style": "scan_dim"
+        }
+      }
+    },
+    {
+      "name": "mark_025",
+      "components": {
+        "ChildOf": {
+          "parent": "tape_marks"
+        },
+        "Node": {
+          "height": "10px",
+          "left": "199px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "2px"
+        },
+        "Panel": {
+          "style": "scan_dim"
+        }
+      }
+    },
+    {
+      "name": "mark_030",
+      "components": {
+        "ChildOf": {
+          "parent": "tape_marks"
+        },
+        "Node": {
+          "height": "22px",
+          "left": "239px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "2px"
+        },
+        "Panel": {
+          "style": "scan_line"
+        }
+      }
+    },
+    {
+      "name": "mark_030_place",
+      "components": {
+        "ChildOf": {
+          "parent": "tape_marks"
+        },
+        "Node": {
+          "height": "30px",
+          "justify_content": "Center",
+          "left": "200px",
+          "position_type": "Absolute",
+          "top": "26px",
+          "width": "80px"
+        }
+      }
+    },
+    {
+      "name": "mark_030_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "mark_030_place"
+        },
+        "Text": {
+          "key": "scan_hud.degrees",
+          "style": "scan_tick",
+          "args": {
+            "degrees": "030"
+          }
+        }
+      }
+    },
+    {
+      "name": "mark_035",
+      "components": {
+        "ChildOf": {
+          "parent": "tape_marks"
+        },
+        "Node": {
+          "height": "10px",
+          "left": "279px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "2px"
+        },
+        "Panel": {
+          "style": "scan_dim"
+        }
+      }
+    },
+    {
+      "name": "mark_040",
+      "components": {
+        "ChildOf": {
+          "parent": "tape_marks"
+        },
+        "Node": {
+          "height": "10px",
+          "left": "319px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "2px"
+        },
+        "Panel": {
+          "style": "scan_dim"
+        }
+      }
+    },
+    {
+      "name": "mark_045",
+      "components": {
+        "ChildOf": {
+          "parent": "tape_marks"
+        },
+        "Node": {
+          "height": "22px",
+          "left": "359px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "2px"
+        },
+        "Panel": {
+          "style": "scan_line"
+        }
+      }
+    },
+    {
+      "name": "mark_045_place",
+      "components": {
+        "ChildOf": {
+          "parent": "tape_marks"
+        },
+        "Node": {
+          "height": "30px",
+          "justify_content": "Center",
+          "left": "320px",
+          "position_type": "Absolute",
+          "top": "26px",
+          "width": "80px"
+        }
+      }
+    },
+    {
+      "name": "mark_045_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "mark_045_place"
+        },
+        "Text": {
+          "key": "scan_hud.degrees",
+          "style": "scan_tick",
+          "args": {
+            "degrees": "045"
+          }
+        }
+      }
+    },
+    {
+      "name": "mark_050",
+      "components": {
+        "ChildOf": {
+          "parent": "tape_marks"
+        },
+        "Node": {
+          "height": "10px",
+          "left": "399px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "2px"
+        },
+        "Panel": {
+          "style": "scan_dim"
+        }
+      }
+    },
+    {
+      "name": "mark_055",
+      "components": {
+        "ChildOf": {
+          "parent": "tape_marks"
+        },
+        "Node": {
+          "height": "10px",
+          "left": "439px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "2px"
+        },
+        "Panel": {
+          "style": "scan_dim"
+        }
+      }
+    },
+    {
+      "name": "mark_060",
+      "components": {
+        "ChildOf": {
+          "parent": "tape_marks"
+        },
+        "Node": {
+          "height": "22px",
+          "left": "479px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "2px"
+        },
+        "Panel": {
+          "style": "scan_line"
+        }
+      }
+    },
+    {
+      "name": "mark_060_place",
+      "components": {
+        "ChildOf": {
+          "parent": "tape_marks"
+        },
+        "Node": {
+          "height": "30px",
+          "justify_content": "Center",
+          "left": "440px",
+          "position_type": "Absolute",
+          "top": "26px",
+          "width": "80px"
+        }
+      }
+    },
+    {
+      "name": "mark_060_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "mark_060_place"
+        },
+        "Text": {
+          "key": "scan_hud.degrees",
+          "style": "scan_tick",
+          "args": {
+            "degrees": "060"
+          }
+        }
+      }
+    },
+    {
+      "name": "mark_065",
+      "components": {
+        "ChildOf": {
+          "parent": "tape_marks"
+        },
+        "Node": {
+          "height": "10px",
+          "left": "519px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "2px"
+        },
+        "Panel": {
+          "style": "scan_dim"
+        }
+      }
+    },
+    {
+      "name": "mark_070",
+      "components": {
+        "ChildOf": {
+          "parent": "tape_marks"
+        },
+        "Node": {
+          "height": "10px",
+          "left": "559px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "2px"
+        },
+        "Panel": {
+          "style": "scan_dim"
+        }
+      }
+    },
+    {
+      "name": "mark_075",
+      "components": {
+        "ChildOf": {
+          "parent": "tape_marks"
+        },
+        "Node": {
+          "height": "22px",
+          "left": "599px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "2px"
+        },
+        "Panel": {
+          "style": "scan_line"
+        }
+      }
+    },
+    {
+      "name": "mark_075_place",
+      "components": {
+        "ChildOf": {
+          "parent": "tape_marks"
+        },
+        "Node": {
+          "height": "30px",
+          "justify_content": "Center",
+          "left": "560px",
+          "position_type": "Absolute",
+          "top": "26px",
+          "width": "80px"
+        }
+      }
+    },
+    {
+      "name": "mark_075_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "mark_075_place"
+        },
+        "Text": {
+          "key": "scan_hud.degrees",
+          "style": "scan_tick",
+          "args": {
+            "degrees": "075"
+          }
+        }
+      }
+    },
+    {
+      "name": "needle",
+      "components": {
+        "ChildOf": {
+          "parent": "visor"
+        },
+        "Node": {
+          "height": "16px",
+          "left": "958px",
+          "position_type": "Absolute",
+          "top": "38px",
+          "width": "4px"
+        },
+        "Panel": {
+          "style": "scan_warn"
+        }
+      }
+    },
+    {
+      "name": "heading_place",
+      "components": {
+        "ChildOf": {
+          "parent": "visor"
+        },
+        "Node": {
+          "height": "40px",
+          "justify_content": "Center",
+          "left": "860px",
+          "position_type": "Absolute",
+          "top": "112px",
+          "width": "200px"
+        }
+      }
+    },
+    {
+      "name": "heading",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "heading_place"
+        },
+        "Text": {
+          "key": "scan_hud.heading",
+          "style": "scan_number",
+          "args": {
+            "heading": ""
+          }
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Scan.heading",
+              "to": "Text.args.heading"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "cross_h",
+      "components": {
+        "ChildOf": {
+          "parent": "visor"
+        },
+        "Node": {
+          "height": "2px",
+          "left": "944px",
+          "position_type": "Absolute",
+          "top": "539px",
+          "width": "32px"
+        },
+        "Panel": {
+          "style": "scan_line"
+        }
+      }
+    },
+    {
+      "name": "cross_v",
+      "components": {
+        "ChildOf": {
+          "parent": "visor"
+        },
+        "Node": {
+          "height": "32px",
+          "left": "959px",
+          "position_type": "Absolute",
+          "top": "524px",
+          "width": "2px"
+        },
+        "Panel": {
+          "style": "scan_line"
+        }
+      }
+    },
+    {
+      "name": "reading",
+      "components": {
+        "Visibility": {},
+        "ChildOf": {
+          "parent": "visor"
+        },
+        "Node": {
+          "flex_direction": "Column",
+          "left": "1420px",
+          "padding_bottom": "22px",
+          "padding_left": "28px",
+          "padding_right": "28px",
+          "padding_top": "22px",
+          "position_type": "Absolute",
+          "top": "560px",
+          "width": "420px"
+        },
+        "Panel": {
+          "style": "scan_dark"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Scan.locking",
+              "to": "Visibility.value"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "reading_edge",
+      "components": {
+        "ChildOf": {
+          "parent": "reading"
+        },
+        "Node": {
+          "height": "100%",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "4px"
+        },
+        "Panel": {
+          "style": "scan_line"
+        }
+      }
+    },
+    {
+      "name": "reading_name",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "reading"
+        },
+        "Text": {
+          "key": "item.compass",
+          "style": "scan_text"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Scan.lock_key",
+              "to": "Text.key"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "track",
+      "components": {
+        "ChildOf": {
+          "parent": "reading"
+        },
+        "Node": {
+          "height": "4px",
+          "margin_bottom": "14px",
+          "margin_top": "14px",
+          "width": "364px"
+        },
+        "Panel": {
+          "style": "scan_dim"
+        }
+      }
+    },
+    {
+      "name": "track_fill",
+      "components": {
+        "ChildOf": {
+          "parent": "track"
+        },
+        "Node": {
+          "height": "4px",
+          "width": "60%"
+        },
+        "Panel": {
+          "style": "scan_line"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Scan.lock_fill",
+              "to": "Node.width"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "reading_note",
+      "components": {
+        "ChildOf": {
+          "parent": "reading"
+        },
+        "Node": {
+          "width": "364px"
+        },
+        "Text": {
+          "key": "scan.reading",
+          "style": "scan_note"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Scan.note_key",
+              "to": "Text.key"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "shield",
+      "components": {
+        "ChildOf": {
+          "parent": "visor"
+        },
+        "Node": {
+          "column_gap": "8px",
+          "flex_direction": "Column",
+          "left": "110px",
+          "position_type": "Absolute",
+          "row_gap": "8px",
+          "top": "800px",
+          "width": "440px"
+        },
+        "UiTransform": {
+          "rotation": -3
+        }
+      }
+    },
+    {
+      "name": "shield_head",
+      "components": {
+        "ChildOf": {
+          "parent": "shield"
+        },
+        "Node": {
+          "align_items": "FlexEnd",
+          "justify_content": "SpaceBetween"
+        }
+      }
+    },
+    {
+      "name": "shield_label",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "shield_head"
+        },
+        "Text": {
+          "key": "scan_hud.shield_label",
+          "style": "scan_text"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "shield_value",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "shield_head"
+        },
+        "Text": {
+          "key": "scan_hud.shield_value",
+          "style": "scan_big",
+          "args": {
+            "percent": ""
+          }
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Scan.shield_percent",
+              "to": "Text.args.percent"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "shield_track",
+      "components": {
+        "ChildOf": {
+          "parent": "shield"
+        },
+        "Node": {
+          "height": "14px",
+          "width": "440px"
+        },
+        "Panel": {
+          "style": "scan_dim"
+        }
+      }
+    },
+    {
+      "name": "shield_fill",
+      "components": {
+        "ChildOf": {
+          "parent": "shield_track"
+        },
+        "Node": {
+          "height": "14px",
+          "width": "100%"
+        },
+        "Panel": {
+          "style": "scan_line"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Scan.shield_fill",
+              "to": "Node.width"
+            }
+          ]
+        },
+        "UiTransition": {
+          "duration_sec": 0.2
+        }
+      }
+    },
+    {
+      "name": "warning",
+      "components": {
+        "Visibility": {},
+        "ChildOf": {
+          "parent": "visor"
+        },
+        "Node": {
+          "align_items": "Center",
+          "height": "56px",
+          "justify_content": "Center",
+          "left": "760px",
+          "position_type": "Absolute",
+          "top": "880px",
+          "width": "400px"
+        },
+        "Panel": {
+          "style": "scan_warn"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Scan.shield_low",
+              "to": "Visibility.value"
+            }
+          ]
+        },
+        "UiClip": {
+          "loop": true,
+          "keys": [
+            {
+              "time_sec": 0
+            },
+            {
+              "opacity": 0.25,
+              "time_sec": 0.3
+            },
+            {
+              "time_sec": 0.6
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "warning_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "warning"
+        },
+        "Text": {
+          "key": "scan_hud.warning_text",
+          "style": "scan_warn"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "controls",
+      "components": {
+        "ChildOf": {
+          "parent": "visor"
+        },
+        "Node": {
+          "align_items": "Center",
+          "column_gap": "14px",
+          "left": "1420px",
+          "position_type": "Absolute",
+          "row_gap": "14px",
+          "top": "870px"
+        }
+      }
+    },
+    {
+      "name": "hit",
+      "components": {
+        "Button": {
+          "style": "scan_button"
+        },
+        "ChildOf": {
+          "parent": "controls"
+        },
+        "Node": {
+          "align_items": "Center",
+          "border_bottom_pixels": 2,
+          "border_left_pixels": 2,
+          "border_right_pixels": 2,
+          "border_top_pixels": 2,
+          "height": "56px",
+          "justify_content": "Center",
+          "padding_left": "24px",
+          "padding_right": "24px"
+        },
+        "Panel": {
+          "style": "scan_frame_dim"
+        },
+        "UiAction": {
+          "name": "ui_showcase.take_hit"
+        },
+        "UiTransition": {
+          "duration_sec": 0.12
+        }
+      }
+    },
+    {
+      "name": "hit_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "hit"
+        },
+        "Text": {
+          "key": "scan_hud.hit_text",
+          "style": "scan_text"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "key_a",
+      "components": {
+        "ChildOf": {
+          "parent": "controls"
+        },
+        "ImageNode": {
+          "image": "engine://ui/input_prompts/keyboard/a"
+        },
+        "Node": {
+          "height": "38px",
+          "width": "38px"
+        }
+      }
+    },
+    {
+      "name": "key_d",
+      "components": {
+        "ChildOf": {
+          "parent": "controls"
+        },
+        "ImageNode": {
+          "image": "engine://ui/input_prompts/keyboard/d"
+        },
+        "Node": {
+          "height": "38px",
+          "width": "38px"
+        }
+      }
+    },
+    {
+      "name": "turn",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "controls"
+        },
+        "Text": {
+          "key": "scan_hud.turn",
+          "style": "scan_text"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "flash",
+      "components": {
+        "ChildOf": {
+          "parent": "scan_hud"
+        },
+        "Node": {
+          "height": "100%",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
+        },
+        "Panel": {
+          "style": "scan_flash"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Scan.hits",
+              "to": "UiClip.play_count"
+            }
+          ]
+        },
+        "UiClip": {
+          "autoplay": false,
+          "keys": [
+            {
+              "opacity": 0.0,
+              "time_sec": 0
+            },
+            {
+              "opacity": 1.0,
+              "time_sec": 0.03
+            },
+            {
+              "opacity": 0.0,
+              "time_sec": 0.35
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

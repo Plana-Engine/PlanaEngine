@@ -1,0 +1,158 @@
+{
+  "schema_version": 5,
+  "screen": "page_row",
+  "entities": [
+    {
+      "name": "page_row",
+      "components": {
+        "Button": {
+          "style": "poster_page"
+        },
+        "Node": {
+          "align_items": "Center",
+          "column_gap": "26px",
+          "height": "72px",
+          "padding_left": "110px"
+        },
+        "Panel": {
+          "style": "clear"
+        },
+        "UiAction": {
+          "name": "ui_showcase.choose_page"
+        },
+        "UiTransition": {
+          "duration_sec": 0.12
+        }
+      }
+    },
+    {
+      "name": "page_number",
+      "components": {
+        "ChildOf": {
+          "parent": "page_row"
+        },
+        "Node": {
+          "width": "78px"
+        },
+        "Text": {
+          "key": "page_row.page_number",
+          "style": "poster_page",
+          "args": {
+            "number": ""
+          }
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.number",
+              "to": "Text.args.number"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "page_title",
+      "components": {
+        "ChildOf": {
+          "parent": "page_row"
+        },
+        "Node": {
+          "width": "470px"
+        },
+        "Text": {
+          "key": "page.title",
+          "style": "poster_page"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.title_key",
+              "to": "Text.key"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "style_box",
+      "components": {
+        "ChildOf": {
+          "parent": "page_row"
+        },
+        "Node": {
+          "padding_bottom": "6px",
+          "padding_left": "14px",
+          "padding_right": "14px",
+          "padding_top": "6px"
+        },
+        "Panel": {
+          "style": "red"
+        }
+      }
+    },
+    {
+      "name": "page_style",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "style_box"
+        },
+        "Text": {
+          "key": "style.poster",
+          "style": "bar_text"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.style_key",
+              "to": "Text.key"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "current_mark",
+      "components": {
+        "Visibility": {},
+        "ChildOf": {
+          "parent": "page_row"
+        },
+        "Node": {
+          "height": "18px",
+          "width": "18px"
+        },
+        "Panel": {
+          "style": "red"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.current",
+              "to": "Visibility.value"
+            }
+          ]
+        },
+        "UiTransform": {
+          "rotation": 45
+        }
+      }
+    }
+  ],
+  "preview_item": {
+    "current": true,
+    "number": "01",
+    "style_key": "style.poster",
+    "title_key": "page.title"
+  }
+}

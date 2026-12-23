@@ -1,0 +1,39 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "minimal_bag_page",
+  "entities": [
+    {
+      "name": "MinimalBagPage",
+      "components": {
+        "Transform": {},
+        "Camera": {
+          "blend_in_sec": 0.8,
+          "is_active": false
+        },
+        "Exposure": {
+          "ev100": 3.2
+        },
+        "PostProcess": {
+          "ao_enabled": true,
+          "bloom_enabled": true,
+          "bloom_intensity_scale": 0.06,
+          "color_grading_enabled": true,
+          "screen_effects_film_grain_strength": 0.03,
+          "screen_effects_vignette_strength": 0.35
+        },
+        "Projection": {
+          "far_plane_m": 50.0,
+          "fov_y_deg": 25.0,
+          "near_plane_m": 0.02
+        },
+        "UiPage": {
+          "order": 5,
+          "screen": "game://ui/ui_showcase/minimal_bag.ui.json",
+          "style": "minimal",
+          "title": "bag"
+        }
+      }
+    }
+  ]
+}

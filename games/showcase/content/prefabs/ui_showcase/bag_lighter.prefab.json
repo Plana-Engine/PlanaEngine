@@ -1,0 +1,29 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "bag_lighter",
+  "entities": [
+    {
+      "name": "BagLighter",
+      "components": {
+        "Transform": {},
+        "BagItem": {
+          "count": 1,
+          "kind": "lighter",
+          "label_offset_m": [0.0, 0.0, 0.05],
+          "order": 5,
+          "sort": "keepsake",
+          "weight_kg": 0.1
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/vintage_lighter/vintage_lighter/mesh_0"
+        },
+        "ScanTarget": {
+          "height_m": 0.045,
+          "kind": "lighter",
+          "size_m": 0.09
+        }
+      }
+    }
+  ]
+}

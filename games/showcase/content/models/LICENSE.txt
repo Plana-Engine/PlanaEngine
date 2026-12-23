@@ -1,0 +1,5 @@
+The models in this folder are from Poly Haven (https://polyhaven.com), CC0 1.0 (public domain).
+Each was joined into one mesh, set on the ground and exported as a .glb.
+
+seadogs_compass, Lantern_01, vintage_binocular, vintage_pocket_watch, vintage_lighter, signal_flashlight,
+postcard_3 and postcard_7 (both from postcard_set_01), wooden_table_02

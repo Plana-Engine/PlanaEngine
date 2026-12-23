@@ -1,0 +1,778 @@
+{
+  "schema_version": 5,
+  "cancel_action": "ui_showcase.open_menu",
+  "input_mode": "menu",
+  "screen": "document_bag",
+  "entities": [
+    {
+      "name": "document_bag",
+      "components": {
+        "Node": {
+          "height": "100%",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
+        },
+        "Panel": {
+          "style": "doc_desk"
+        }
+      }
+    },
+    {
+      "name": "stack",
+      "components": {
+        "ChildOf": {
+          "parent": "document_bag"
+        },
+        "Node": {
+          "height": "870px",
+          "left": "190px",
+          "position_type": "Absolute",
+          "top": "80px",
+          "width": "1420px"
+        },
+        "UiClip": {
+          "keys": [
+            {
+              "easing": "EaseOut",
+              "rotation": 5.0,
+              "time_sec": 0,
+              "translation_pixels": [0, 1000]
+            },
+            {
+              "time_sec": 0.4
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "shadow",
+      "components": {
+        "ChildOf": {
+          "parent": "stack"
+        },
+        "Node": {
+          "height": "884px",
+          "left": "14px",
+          "position_type": "Absolute",
+          "top": "30px",
+          "width": "1464px"
+        },
+        "Panel": {
+          "style": "doc_shadow"
+        },
+        "UiTransform": {
+          "rotation": -0.6
+        }
+      }
+    },
+    {
+      "name": "copy_blue",
+      "components": {
+        "ChildOf": {
+          "parent": "stack"
+        },
+        "Node": {
+          "height": "870px",
+          "left": "27px",
+          "position_type": "Absolute",
+          "top": "24px",
+          "width": "1456px"
+        },
+        "Panel": {
+          "style": "doc_blue"
+        },
+        "UiTransform": {
+          "rotation": 1.1
+        }
+      }
+    },
+    {
+      "name": "tab_blue",
+      "components": {
+        "ChildOf": {
+          "parent": "copy_blue"
+        },
+        "Node": {
+          "align_items": "Center",
+          "height": "150px",
+          "justify_content": "Center",
+          "left": "1446px",
+          "position_type": "Absolute",
+          "top": "400px",
+          "width": "74px"
+        },
+        "Panel": {
+          "style": "doc_blue"
+        }
+      }
+    },
+    {
+      "name": "tab_blue_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "tab_blue"
+        },
+        "Text": {
+          "key": "document_bag.tab_blue_text",
+          "style": "doc_tab"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "copy_yellow",
+      "components": {
+        "ChildOf": {
+          "parent": "stack"
+        },
+        "Node": {
+          "height": "870px",
+          "left": "18px",
+          "position_type": "Absolute",
+          "top": "16px",
+          "width": "1456px"
+        },
+        "Panel": {
+          "style": "doc_yellow"
+        },
+        "UiTransform": {
+          "rotation": -0.5
+        }
+      }
+    },
+    {
+      "name": "tab_yellow",
+      "components": {
+        "ChildOf": {
+          "parent": "copy_yellow"
+        },
+        "Node": {
+          "align_items": "Center",
+          "height": "150px",
+          "justify_content": "Center",
+          "left": "1446px",
+          "position_type": "Absolute",
+          "top": "230px",
+          "width": "74px"
+        },
+        "Panel": {
+          "style": "doc_yellow"
+        }
+      }
+    },
+    {
+      "name": "tab_yellow_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "tab_yellow"
+        },
+        "Text": {
+          "key": "document_bag.tab_yellow_text",
+          "style": "doc_tab"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "copy_pink",
+      "components": {
+        "ChildOf": {
+          "parent": "stack"
+        },
+        "Node": {
+          "height": "870px",
+          "left": "9px",
+          "position_type": "Absolute",
+          "top": "8px",
+          "width": "1456px"
+        },
+        "Panel": {
+          "style": "doc_pink"
+        },
+        "UiTransform": {
+          "rotation": 0.7
+        }
+      }
+    },
+    {
+      "name": "tab_pink",
+      "components": {
+        "ChildOf": {
+          "parent": "copy_pink"
+        },
+        "Node": {
+          "align_items": "Center",
+          "height": "150px",
+          "justify_content": "Center",
+          "left": "1446px",
+          "position_type": "Absolute",
+          "top": "60px",
+          "width": "74px"
+        },
+        "Panel": {
+          "style": "doc_pink"
+        }
+      }
+    },
+    {
+      "name": "tab_pink_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "tab_pink"
+        },
+        "Text": {
+          "key": "document_bag.tab_pink_text",
+          "style": "doc_tab"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "sheet",
+      "components": {
+        "ChildOf": {
+          "parent": "stack"
+        },
+        "Node": {
+          "flex_direction": "Column",
+          "height": "870px",
+          "left": "0px",
+          "padding_bottom": "34px",
+          "padding_left": "56px",
+          "padding_right": "56px",
+          "padding_top": "34px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "1420px"
+        },
+        "Panel": {
+          "style": "doc_paper"
+        }
+      }
+    },
+    {
+      "name": "grain",
+      "components": {
+        "ChildOf": {
+          "parent": "sheet"
+        },
+        "Node": {
+          "height": "100%",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
+        },
+        "Panel": {
+          "style": "doc_grain"
+        }
+      }
+    },
+    {
+      "name": "head",
+      "components": {
+        "ChildOf": {
+          "parent": "sheet"
+        },
+        "Node": {
+          "align_items": "Center",
+          "column_gap": "56px",
+          "height": "92px"
+        }
+      }
+    },
+    {
+      "name": "title",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "head"
+        },
+        "Text": {
+          "key": "document_bag.title",
+          "style": "doc_head"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "number",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "head"
+        },
+        "Text": {
+          "key": "document_bag.number",
+          "style": "doc_no"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "head_space",
+      "components": {
+        "ChildOf": {
+          "parent": "head"
+        },
+        "Node": {
+          "flex_grow_factor": 1.0
+        }
+      }
+    },
+    {
+      "name": "barcode",
+      "components": {
+        "ChildOf": {
+          "parent": "head"
+        },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/barcode"
+        },
+        "Node": {
+          "height": "64px",
+          "width": "400px"
+        }
+      }
+    },
+    {
+      "name": "head_rule",
+      "components": {
+        "ChildOf": {
+          "parent": "sheet"
+        },
+        "Node": {
+          "height": "3px",
+          "margin_bottom": "14px",
+          "width": "100%"
+        },
+        "Panel": {
+          "style": "doc_rule"
+        }
+      }
+    },
+    {
+      "name": "body",
+      "components": {
+        "ChildOf": {
+          "parent": "sheet"
+        },
+        "Node": {
+          "column_gap": "44px"
+        }
+      }
+    },
+    {
+      "name": "table",
+      "components": {
+        "ChildOf": {
+          "parent": "body"
+        },
+        "Node": {
+          "flex_direction": "Column",
+          "width": "690px"
+        }
+      }
+    },
+    {
+      "name": "table_head",
+      "components": {
+        "ChildOf": {
+          "parent": "table"
+        },
+        "Node": {
+          "align_items": "Center",
+          "height": "42px"
+        },
+        "Panel": {
+          "style": "doc_tint"
+        }
+      }
+    },
+    {
+      "name": "head_number",
+      "components": {
+        "ChildOf": {
+          "parent": "table_head"
+        },
+        "Node": {
+          "padding_left": "12px",
+          "width": "94px"
+        },
+        "Text": {
+          "key": "document_bag.head_number",
+          "style": "doc_print"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "head_name",
+      "components": {
+        "ChildOf": {
+          "parent": "table_head"
+        },
+        "Node": {
+          "padding_left": "12px",
+          "width": "370px"
+        },
+        "Text": {
+          "key": "document_bag.head_name",
+          "style": "doc_print"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "head_count",
+      "components": {
+        "ChildOf": {
+          "parent": "table_head"
+        },
+        "Node": {
+          "padding_left": "12px",
+          "width": "110px"
+        },
+        "Text": {
+          "key": "document_bag.head_count",
+          "style": "doc_print"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "head_mass",
+      "components": {
+        "ChildOf": {
+          "parent": "table_head"
+        },
+        "Node": {
+          "padding_left": "12px",
+          "width": "116px"
+        },
+        "Text": {
+          "key": "document_bag.head_mass",
+          "style": "doc_print"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "rows",
+      "components": {
+        "ChildOf": {
+          "parent": "table"
+        },
+        "Node": {
+          "flex_direction": "Column"
+        },
+        "UiList": {
+          "from": "Bag.items",
+          "template": "game://ui/ui_showcase/document_row.ui.json"
+        }
+      }
+    },
+    {
+      "name": "total",
+      "components": {
+        "ChildOf": {
+          "parent": "table"
+        },
+        "Node": {
+          "align_items": "Center",
+          "border_bottom_pixels": 2,
+          "border_left_pixels": 2,
+          "border_right_pixels": 2,
+          "border_top_pixels": 2,
+          "height": "84px",
+          "justify_content": "SpaceBetween",
+          "margin_top": "24px",
+          "padding_left": "20px",
+          "padding_right": "20px"
+        },
+        "Panel": {
+          "style": "doc_frame"
+        }
+      }
+    },
+    {
+      "name": "total_label",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "total"
+        },
+        "Text": {
+          "key": "document_bag.total_label",
+          "style": "doc_print",
+          "args": {
+            "limit": ""
+          }
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Bag.limit",
+              "to": "Text.args.limit"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "total_value",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "total"
+        },
+        "Text": {
+          "key": "document_bag.total_value",
+          "style": "doc_pen",
+          "args": {
+            "weight": ""
+          }
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Bag.weight",
+              "to": "Text.args.weight"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "side",
+      "components": {
+        "ChildOf": {
+          "parent": "body"
+        },
+        "Node": {
+          "flex_direction": "Column",
+          "width": "574px"
+        }
+      }
+    },
+    {
+      "name": "photo",
+      "components": {
+        "ChildOf": {
+          "parent": "side"
+        },
+        "Node": {
+          "border_bottom_pixels": 2,
+          "border_left_pixels": 2,
+          "border_right_pixels": 2,
+          "border_top_pixels": 2,
+          "height": "430px",
+          "justify_content": "Center"
+        },
+        "Panel": {
+          "style": "doc_frame"
+        }
+      }
+    },
+    {
+      "name": "photo_label",
+      "components": {
+        "ChildOf": {
+          "parent": "photo"
+        },
+        "Node": {
+          "left": "14px",
+          "position_type": "Absolute",
+          "top": "8px"
+        },
+        "Text": {
+          "key": "document_bag.photo_label",
+          "style": "doc_print"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "photo_ink",
+      "components": {
+        "ChildOf": {
+          "parent": "photo"
+        },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/items_ink/compass"
+        },
+        "Node": {
+          "height": "420px",
+          "width": "420px"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Bag.ink_picture",
+              "to": "ImageNode.image"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "note_label",
+      "components": {
+        "ChildOf": {
+          "parent": "side"
+        },
+        "Node": {
+          "margin_top": "18px"
+        },
+        "Text": {
+          "key": "document_bag.note_label",
+          "style": "doc_print"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "note_box",
+      "components": {
+        "ChildOf": {
+          "parent": "side"
+        },
+        "Node": {
+          "height": "170px"
+        }
+      }
+    },
+    {
+      "name": "note_rule_1",
+      "components": {
+        "ChildOf": {
+          "parent": "note_box"
+        },
+        "Node": {
+          "height": "1px",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "50px",
+          "width": "574px"
+        },
+        "Panel": {
+          "style": "doc_rule"
+        }
+      }
+    },
+    {
+      "name": "note_rule_2",
+      "components": {
+        "ChildOf": {
+          "parent": "note_box"
+        },
+        "Node": {
+          "height": "1px",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "102px",
+          "width": "574px"
+        },
+        "Panel": {
+          "style": "doc_rule"
+        }
+      }
+    },
+    {
+      "name": "note_rule_3",
+      "components": {
+        "ChildOf": {
+          "parent": "note_box"
+        },
+        "Node": {
+          "height": "1px",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "154px",
+          "width": "574px"
+        },
+        "Panel": {
+          "style": "doc_rule"
+        }
+      }
+    },
+    {
+      "name": "note",
+      "components": {
+        "ChildOf": {
+          "parent": "note_box"
+        },
+        "Node": {
+          "width": "560px"
+        },
+        "Text": {
+          "key": "item.compass.note",
+          "style": "doc_pen_body"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Bag.note_key",
+              "to": "Text.key"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "stamp",
+      "components": {
+        "ChildOf": {
+          "parent": "sheet"
+        },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/stamp_fragile"
+        },
+        "Node": {
+          "height": "104px",
+          "left": "1110px",
+          "position_type": "Absolute",
+          "top": "500px",
+          "width": "290px"
+        },
+        "UiTransform": {
+          "rotation": -14
+        }
+      }
+    }
+  ]
+}

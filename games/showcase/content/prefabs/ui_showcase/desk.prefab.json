@@ -1,0 +1,107 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "desk",
+  "entities": [
+    {
+      "name": "Desk",
+      "components": {
+        "Transform": {},
+        "Bag": {
+          "limit_kg": 5.0
+        }
+      }
+    },
+    {
+      "name": "WindowSky",
+      "components": {
+        "ChildOf": {
+          "parent": "Desk"
+        },
+        "Environment": {
+          "ground_color": [0.05, 0.05, 0.05],
+          "sky_horizon_color": [0.25, 0.3, 0.4],
+          "sky_luminance_nits": 0.35,
+          "sky_zenith_color": [0.3, 0.42, 0.6]
+        },
+        "Transform": {
+          "rotation": [-40.0, 30.0, 0.0]
+        }
+      }
+    },
+    {
+      "name": "CeilingLamp",
+      "components": {
+        "ChildOf": {
+          "parent": "Desk"
+        },
+        "SpotLight": {
+          "cast_shadows": true,
+          "color": [1.0, 0.86, 0.68],
+          "inner_cone_deg": 7.0,
+          "intensity_lm": 420.0,
+          "outer_cone_deg": 22.0,
+          "range_m": 6.0,
+          "volumetric_scale": 0.0
+        },
+        "Transform": {
+          "position": [-0.5, 2.5, -0.5],
+          "rotation": [-69.361, -141.34, 0.0]
+        }
+      }
+    },
+    {
+      "name": "WindowLight",
+      "components": {
+        "ChildOf": {
+          "parent": "Desk"
+        },
+        "SpotLight": {
+          "cast_shadows": true,
+          "color": [0.62, 0.78, 1.0],
+          "inner_cone_deg": 10.0,
+          "intensity_lm": 110.0,
+          "outer_cone_deg": 24.0,
+          "range_m": 8.0,
+          "volumetric_scale": 0.0
+        },
+        "Transform": {
+          "position": [1.5, 2.3, -1.4],
+          "rotation": [-36.169, 133.025, 0.0]
+        }
+      }
+    },
+    {
+      "name": "LanternFlame",
+      "components": {
+        "ChildOf": {
+          "parent": "Desk"
+        },
+        "PointLight": {
+          "color": [1.0, 0.66, 0.36],
+          "intensity_lm": 10.0,
+          "range_m": 3.0,
+          "volumetric_scale": 0.0
+        },
+        "Transform": {
+          "position": [-0.4, 0.92, -0.17]
+        }
+      }
+    },
+    {
+      "name": "Table",
+      "components": {
+        "ChildOf": {
+          "parent": "Desk"
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/wooden_table_02/wooden_table_02/mesh_0"
+        },
+        "Transform": {
+          "position": [0.25, 0, 0],
+          "scale": [1.5, 1, 1.5]
+        }
+      }
+    }
+  ]
+}

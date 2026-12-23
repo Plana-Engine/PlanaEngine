@@ -1,0 +1,419 @@
+{
+  "schema_version": 5,
+  "cancel_action": "ui_showcase.open_menu",
+  "input_mode": "menu",
+  "screen": "poster_results",
+  "entities": [
+    {
+      "name": "poster_results",
+      "components": {
+        "Node": {
+          "height": "100%",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
+        },
+        "Panel": {
+          "style": "red"
+        }
+      }
+    },
+    {
+      "name": "slab",
+      "components": {
+        "ChildOf": {
+          "parent": "poster_results"
+        },
+        "Node": {
+          "height": "1800px",
+          "left": "880px",
+          "position_type": "Absolute",
+          "top": "-300px",
+          "width": "1500px"
+        },
+        "Panel": {
+          "style": "black"
+        },
+        "UiClip": {
+          "keys": [
+            {
+              "easing": "EaseOut",
+              "time_sec": 0,
+              "translation_pixels": [1200, 0]
+            },
+            {
+              "time_sec": 0.35
+            }
+          ]
+        },
+        "UiTransform": {
+          "rotation": 9
+        }
+      }
+    },
+    {
+      "name": "headline",
+      "components": {
+        "ChildOf": {
+          "parent": "poster_results"
+        },
+        "Node": {
+          "flex_direction": "Column",
+          "left": "70px",
+          "position_type": "Absolute",
+          "top": "20px"
+        },
+        "UiClip": {
+          "keys": [
+            {
+              "easing": "EaseOut",
+              "opacity": 0.0,
+              "time_sec": 0,
+              "translation_pixels": [-900, 0]
+            },
+            {
+              "time_sec": 0.35
+            }
+          ]
+        },
+        "UiTransform": {
+          "rotation": -7
+        }
+      }
+    },
+    {
+      "name": "headline_first",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "headline"
+        },
+        "Text": {
+          "key": "poster_results.headline_first",
+          "style": "poster_giant_ivory"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "headline_second",
+      "components": {
+        "ChildOf": {
+          "parent": "headline"
+        },
+        "Node": {
+          "margin_left": "150px",
+          "margin_top": "-100px"
+        },
+        "Text": {
+          "key": "poster_results.headline_second",
+          "style": "poster_giant_ivory"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "lines",
+      "components": {
+        "ChildOf": {
+          "parent": "poster_results"
+        },
+        "Node": {
+          "column_gap": "8px",
+          "flex_direction": "Column",
+          "left": "1010px",
+          "position_type": "Absolute",
+          "row_gap": "8px",
+          "top": "90px",
+          "width": "800px"
+        },
+        "UiList": {
+          "from": "Report.lines",
+          "template": "game://ui/ui_showcase/poster_results_line.ui.json"
+        }
+      }
+    },
+    {
+      "name": "score",
+      "components": {
+        "Visibility": {},
+        "ChildOf": {
+          "parent": "poster_results"
+        },
+        "Node": {
+          "flex_direction": "Column",
+          "left": "1010px",
+          "position_type": "Absolute",
+          "top": "640px",
+          "width": "800px"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Report.score_shown",
+              "to": "Visibility.value"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "score_rule",
+      "components": {
+        "ChildOf": {
+          "parent": "score"
+        },
+        "Node": {
+          "height": "6px",
+          "width": "800px"
+        },
+        "Panel": {
+          "style": "red"
+        }
+      }
+    },
+    {
+      "name": "score_label",
+      "components": {
+        "ChildOf": {
+          "parent": "score"
+        },
+        "Node": {
+          "margin_top": "20px"
+        },
+        "Text": {
+          "key": "poster_results.score_label",
+          "style": "poster_small_ivory"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "score_value",
+      "components": {
+        "ChildOf": {
+          "parent": "score"
+        },
+        "Node": {
+          "margin_top": "-24px"
+        },
+        "Text": {
+          "key": "poster_results.score_value",
+          "style": "poster_score",
+          "args": {
+            "score": ""
+          }
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Report.score",
+              "to": "Text.args.score"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "grade_place",
+      "components": {
+        "Visibility": {},
+        "ChildOf": {
+          "parent": "poster_results"
+        },
+        "Node": {
+          "height": "420px",
+          "left": "560px",
+          "position_type": "Absolute",
+          "top": "570px",
+          "width": "420px"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Report.grade_shown",
+              "to": "Visibility.value"
+            }
+          ]
+        },
+        "UiTransform": {
+          "rotation": -10
+        }
+      }
+    },
+    {
+      "name": "grade_plate",
+      "components": {
+        "ChildOf": {
+          "parent": "grade_place"
+        },
+        "Node": {
+          "align_items": "Center",
+          "border_radius_pixels": [210, 210, 210, 210],
+          "height": "420px",
+          "justify_content": "Center",
+          "width": "420px"
+        },
+        "Panel": {
+          "style": "yellow"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Report.grade_plays",
+              "to": "UiClip.play_count"
+            }
+          ]
+        },
+        "UiClip": {
+          "keys": [
+            {
+              "easing": "EaseIn",
+              "opacity": 0.0,
+              "rotation": 26.0,
+              "scale": [3.2, 3.2],
+              "time_sec": 0
+            },
+            {
+              "easing": "EaseOut",
+              "scale": [0.9, 0.9],
+              "time_sec": 0.16
+            },
+            {
+              "easing": "EaseInOut",
+              "scale": [1.04, 1.04],
+              "time_sec": 0.26
+            },
+            {
+              "time_sec": 0.36
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "grade",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "grade_plate"
+        },
+        "Text": {
+          "key": "grade.s",
+          "style": "poster_grade_letter"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Report.grade_key",
+              "to": "Text.key"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "again",
+      "components": {
+        "Button": {
+          "style": "poster_button"
+        },
+        "ChildOf": {
+          "parent": "poster_results"
+        },
+        "Node": {
+          "align_items": "Center",
+          "height": "96px",
+          "justify_content": "Center",
+          "left": "1010px",
+          "position_type": "Absolute",
+          "top": "900px",
+          "width": "290px"
+        },
+        "Panel": {
+          "style": "black_soft"
+        },
+        "UiAction": {
+          "name": "ui_showcase.report_again"
+        },
+        "UiTransition": {
+          "duration_sec": 0.12
+        }
+      }
+    },
+    {
+      "name": "again_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "again"
+        },
+        "Text": {
+          "key": "poster_results.again_text",
+          "style": "poster_button"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "go_on",
+      "components": {
+        "Button": {
+          "style": "poster_button_yellow"
+        },
+        "ChildOf": {
+          "parent": "poster_results"
+        },
+        "Node": {
+          "align_items": "Center",
+          "height": "96px",
+          "justify_content": "Center",
+          "left": "1330px",
+          "position_type": "Absolute",
+          "top": "900px",
+          "width": "290px"
+        },
+        "Panel": {
+          "style": "yellow"
+        },
+        "UiAction": {
+          "name": "ui_showcase.next_page"
+        },
+        "UiTransition": {
+          "duration_sec": 0.12
+        }
+      }
+    },
+    {
+      "name": "go_on_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "go_on"
+        },
+        "Text": {
+          "key": "poster_results.go_on_text",
+          "style": "poster_button_black"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    }
+  ]
+}

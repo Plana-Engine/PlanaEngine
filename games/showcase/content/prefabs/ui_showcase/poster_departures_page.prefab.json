@@ -1,0 +1,200 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "poster_departures_page",
+  "entities": [
+    {
+      "name": "PosterDeparturesPage",
+      "components": {
+        "Transform": {},
+        "Camera": {
+          "blend_in_sec": 0.8,
+          "is_active": false
+        },
+        "Exposure": {
+          "ev100": 3.2
+        },
+        "PostProcess": {
+          "ao_enabled": true,
+          "bloom_enabled": true,
+          "bloom_intensity_scale": 0.06,
+          "color_grading_enabled": true,
+          "screen_effects_film_grain_strength": 0.03,
+          "screen_effects_vignette_strength": 0.35
+        },
+        "Projection": {
+          "far_plane_m": 50.0,
+          "fov_y_deg": 25.0,
+          "near_plane_m": 0.02
+        },
+        "UiPage": {
+          "order": 3,
+          "screen": "game://ui/ui_showcase/poster_departures.ui.json",
+          "style": "poster",
+          "title": "departures"
+        }
+      }
+    },
+    {
+      "name": "DepartureBoard",
+      "components": {
+        "Transform": {},
+        "ChildOf": {
+          "parent": "PosterDeparturesPage"
+        },
+        "DepartureBoard": {
+          "flap_sec": 0.09,
+          "places": ["gull", "lighthouse", "salt", "camellia", "whale", "pine", "harbour"],
+          "remarks": ["on_time", "boarding", "last_call", "delayed", "fog"],
+          "row_delay_sec": 0.22,
+          "rows": 6,
+          "stay_sec": 7.0
+        }
+      }
+    },
+    {
+      "name": "Boat0640",
+      "components": {
+        "Transform": {},
+        "ChildOf": {
+          "parent": "PosterDeparturesPage"
+        },
+        "Departure": {
+          "order": 0,
+          "pier": 1,
+          "place": "harbour",
+          "remark": "last_call",
+          "time": "0640"
+        }
+      }
+    },
+    {
+      "name": "Boat0715",
+      "components": {
+        "Transform": {},
+        "ChildOf": {
+          "parent": "PosterDeparturesPage"
+        },
+        "Departure": {
+          "order": 1,
+          "pier": 3,
+          "place": "gull",
+          "remark": "boarding",
+          "time": "0715"
+        }
+      }
+    },
+    {
+      "name": "Boat0750",
+      "components": {
+        "Transform": {},
+        "ChildOf": {
+          "parent": "PosterDeparturesPage"
+        },
+        "Departure": {
+          "order": 2,
+          "pier": 2,
+          "place": "lighthouse",
+          "remark": "on_time",
+          "time": "0750"
+        }
+      }
+    },
+    {
+      "name": "Boat0830",
+      "components": {
+        "Transform": {},
+        "ChildOf": {
+          "parent": "PosterDeparturesPage"
+        },
+        "Departure": {
+          "order": 3,
+          "pier": 5,
+          "place": "salt",
+          "remark": "on_time",
+          "time": "0830"
+        }
+      }
+    },
+    {
+      "name": "Boat0905",
+      "components": {
+        "Transform": {},
+        "ChildOf": {
+          "parent": "PosterDeparturesPage"
+        },
+        "Departure": {
+          "order": 4,
+          "pier": 1,
+          "place": "camellia",
+          "remark": "delayed",
+          "time": "0905"
+        }
+      }
+    },
+    {
+      "name": "Boat0940",
+      "components": {
+        "Transform": {},
+        "ChildOf": {
+          "parent": "PosterDeparturesPage"
+        },
+        "Departure": {
+          "order": 5,
+          "pier": 4,
+          "place": "whale",
+          "remark": "on_time",
+          "time": "0940"
+        }
+      }
+    },
+    {
+      "name": "Boat1020",
+      "components": {
+        "Transform": {},
+        "ChildOf": {
+          "parent": "PosterDeparturesPage"
+        },
+        "Departure": {
+          "order": 6,
+          "pier": 2,
+          "place": "pine",
+          "remark": "fog",
+          "time": "1020"
+        }
+      }
+    },
+    {
+      "name": "Boat1115",
+      "components": {
+        "Transform": {},
+        "ChildOf": {
+          "parent": "PosterDeparturesPage"
+        },
+        "Departure": {
+          "order": 7,
+          "pier": 3,
+          "place": "gull",
+          "remark": "on_time",
+          "time": "1115"
+        }
+      }
+    },
+    {
+      "name": "Boat1240",
+      "components": {
+        "Transform": {},
+        "ChildOf": {
+          "parent": "PosterDeparturesPage"
+        },
+        "Departure": {
+          "order": 8,
+          "pier": 5,
+          "place": "salt",
+          "remark": "on_time",
+          "time": "1240"
+        }
+      }
+    }
+  ]
+}

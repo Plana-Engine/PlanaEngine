@@ -1,0 +1,2 @@
+items/, items_ink/ and chest.png are renders of Poly Haven models and textures (https://polyhaven.com), CC0 1.0.
+All other pictures in this folder were drawn for Plana Engine.

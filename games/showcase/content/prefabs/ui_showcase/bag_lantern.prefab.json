@@ -1,0 +1,29 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "bag_lantern",
+  "entities": [
+    {
+      "name": "BagLantern",
+      "components": {
+        "Transform": {},
+        "BagItem": {
+          "count": 1,
+          "kind": "lantern",
+          "label_offset_m": [0.0, 0.0, 0.13],
+          "order": 1,
+          "sort": "tool",
+          "weight_kg": 1.2
+        },
+        "Mesh": {
+          "mesh_asset_path": "game://models/Lantern_01/Lantern_01/mesh_0"
+        },
+        "ScanTarget": {
+          "height_m": 0.144,
+          "kind": "lantern",
+          "size_m": 0.3
+        }
+      }
+    }
+  ]
+}

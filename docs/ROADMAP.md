@@ -46,6 +46,7 @@ flowchart LR
   후보: 화면 밖 충돌, 이벤트·서브 이미터, 발광, 왜곡.
 - **M12 Prefabs (확정)**: 실행 중 만드는 물체와 커밋된 씬의 모든 엔티티는 `.prefab.json` 인스턴스이고, 게임 C++는 `Prefabs.h` 이름으로만 가리킵니다([조사](research/PREFAB_SCENE_FORMAT_COMPARISON.md)).
 - **Stage 2 샘플 2종**: 새 게임은 `games/template_3d/`를 복사해 시작하고, 샘플 둘은 1인칭·3인칭 예시입니다.
+  엔진 기능 하나를 보여 주는 예제는 게임을 새로 만들지 않고 `games/showcase/`에 레벨로 넣습니다.
 - **M13 Interaction & Game Flow (확정)**: 게임이 정의하는 요청은 두지 않고 컴포넌트 필드와 메시지로만 주고받습니다.
   후보: 엔티티 출처(씬·셀) 표시와 다중 씬 병합(Stage 11).
 - **M14 Game Audio**: 후보: 립싱크는 대사가 있는 타이틀이 생길 때.

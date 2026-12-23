@@ -1,0 +1,92 @@
+{
+  "schema_version": 5,
+  "required_game_module": "showcase",
+  "scene_name": "pixel_dialogue_page",
+  "entities": [
+    {
+      "name": "PixelDialoguePage",
+      "components": {
+        "Transform": {},
+        "Camera": {
+          "blend_in_sec": 0.8,
+          "is_active": false
+        },
+        "Exposure": {
+          "ev100": 3.2
+        },
+        "PostProcess": {
+          "ao_enabled": true,
+          "bloom_enabled": true,
+          "bloom_intensity_scale": 0.06,
+          "color_grading_enabled": true,
+          "screen_effects_film_grain_strength": 0.03,
+          "screen_effects_vignette_strength": 0.35
+        },
+        "Projection": {
+          "far_plane_m": 50.0,
+          "fov_y_deg": 25.0,
+          "near_plane_m": 0.02
+        },
+        "UiPage": {
+          "order": 12,
+          "screen": "game://ui/ui_showcase/pixel_dialogue.ui.json",
+          "style": "pixel",
+          "title": "dialogue"
+        }
+      }
+    },
+    {
+      "name": "HarbourTalk",
+      "components": {
+        "Transform": {},
+        "ChildOf": {
+          "parent": "PixelDialoguePage"
+        },
+        "Dialogue": {
+          "lines": [
+            {
+              "next": 1,
+              "reveal_sec": 1.6,
+              "speaker": "gull",
+              "text": "dialogue.hello"
+            },
+            {
+              "next": 2,
+              "reveal_sec": 2.2,
+              "speaker": "gull",
+              "text": "dialogue.cargo",
+              "choices": [
+                {
+                  "next": 2,
+                  "text": "dialogue.answer_yes"
+                },
+                {
+                  "next": 3,
+                  "text": "dialogue.answer_no"
+                }
+              ]
+            },
+            {
+              "next": 4,
+              "reveal_sec": 2.4,
+              "speaker": "keeper",
+              "text": "dialogue.thanks"
+            },
+            {
+              "next": 1,
+              "reveal_sec": 2.2,
+              "speaker": "keeper",
+              "text": "dialogue.worry"
+            },
+            {
+              "next": 0,
+              "reveal_sec": 1.8,
+              "speaker": "gull",
+              "text": "dialogue.leave"
+            }
+          ]
+        }
+      }
+    }
+  ]
+}

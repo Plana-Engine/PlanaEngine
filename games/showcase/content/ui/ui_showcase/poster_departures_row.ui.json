@@ -1,0 +1,119 @@
+{
+  "schema_version": 5,
+  "screen": "poster_departures_row",
+  "entities": [
+    {
+      "name": "poster_departures_row",
+      "components": {
+        "Node": {}
+      }
+    },
+    {
+      "name": "digits",
+      "components": {
+        "ChildOf": {
+          "parent": "poster_departures_row"
+        },
+        "Node": {
+          "column_gap": "8px",
+          "row_gap": "8px",
+          "width": "370px"
+        },
+        "UiList": {
+          "from": "item.digits",
+          "template": "game://ui/ui_showcase/flap_digit.ui.json"
+        }
+      }
+    },
+    {
+      "name": "place",
+      "components": {
+        "ChildOf": {
+          "parent": "poster_departures_row"
+        },
+        "Node": {
+          "width": "620px"
+        },
+        "UiList": {
+          "from": "item.place",
+          "template": "game://ui/ui_showcase/flap_place.ui.json"
+        }
+      }
+    },
+    {
+      "name": "pier",
+      "components": {
+        "ChildOf": {
+          "parent": "poster_departures_row"
+        },
+        "Node": {
+          "width": "160px"
+        },
+        "UiList": {
+          "from": "item.pier",
+          "template": "game://ui/ui_showcase/flap_digit.ui.json"
+        }
+      }
+    },
+    {
+      "name": "remark",
+      "components": {
+        "ChildOf": {
+          "parent": "poster_departures_row"
+        },
+        "Node": {
+          "width": "370px"
+        },
+        "UiList": {
+          "from": "item.remark",
+          "template": "game://ui/ui_showcase/flap_remark.ui.json"
+        }
+      }
+    }
+  ],
+  "preview_item": {
+    "digits": [
+      {
+        "digit": "7",
+        "flap_scale": [1, 1],
+        "key": "board.digit"
+      },
+      {
+        "digit": "7",
+        "flap_scale": [1, 1],
+        "key": "board.digit"
+      },
+      {
+        "digit": "7",
+        "flap_scale": [1, 1],
+        "key": "board.digit"
+      },
+      {
+        "digit": "7",
+        "flap_scale": [1, 1],
+        "key": "board.digit"
+      }
+    ],
+    "pier": [
+      {
+        "digit": "7",
+        "flap_scale": [1, 1],
+        "key": "board.digit"
+      }
+    ],
+    "place": [
+      {
+        "digit": "",
+        "flap_scale": [1, 1],
+        "key": "place.gull"
+      }
+    ],
+    "remark": [
+      {
+        "digit": "",
+        "flap_scale": [1, 1],
+        "key": "remark.on_time"
+      }
+    ]
+  }
+}

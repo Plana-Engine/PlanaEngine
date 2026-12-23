@@ -1,0 +1,409 @@
+{
+  "schema_version": 5,
+  "cancel_action": "ui_showcase.open_menu",
+  "input_mode": "menu",
+  "screen": "casual_shop",
+  "entities": [
+    {
+      "name": "casual_shop",
+      "components": {
+        "Node": {
+          "height": "100%",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
+        },
+        "Panel": {
+          "style": "shop_back"
+        }
+      }
+    },
+    {
+      "name": "stripe_1",
+      "components": {
+        "ChildOf": {
+          "parent": "casual_shop"
+        },
+        "Node": {
+          "height": "2000px",
+          "left": "-200px",
+          "position_type": "Absolute",
+          "top": "-400px",
+          "width": "190px"
+        },
+        "Panel": {
+          "style": "shop_wave"
+        },
+        "UiTransform": {
+          "rotation": 18
+        }
+      }
+    },
+    {
+      "name": "stripe_2",
+      "components": {
+        "ChildOf": {
+          "parent": "casual_shop"
+        },
+        "Node": {
+          "height": "2000px",
+          "left": "200px",
+          "position_type": "Absolute",
+          "top": "-400px",
+          "width": "190px"
+        },
+        "Panel": {
+          "style": "shop_wave"
+        },
+        "UiTransform": {
+          "rotation": 18
+        }
+      }
+    },
+    {
+      "name": "stripe_3",
+      "components": {
+        "ChildOf": {
+          "parent": "casual_shop"
+        },
+        "Node": {
+          "height": "2000px",
+          "left": "600px",
+          "position_type": "Absolute",
+          "top": "-400px",
+          "width": "190px"
+        },
+        "Panel": {
+          "style": "shop_wave"
+        },
+        "UiTransform": {
+          "rotation": 18
+        }
+      }
+    },
+    {
+      "name": "stripe_4",
+      "components": {
+        "ChildOf": {
+          "parent": "casual_shop"
+        },
+        "Node": {
+          "height": "2000px",
+          "left": "1000px",
+          "position_type": "Absolute",
+          "top": "-400px",
+          "width": "190px"
+        },
+        "Panel": {
+          "style": "shop_wave"
+        },
+        "UiTransform": {
+          "rotation": 18
+        }
+      }
+    },
+    {
+      "name": "stripe_5",
+      "components": {
+        "ChildOf": {
+          "parent": "casual_shop"
+        },
+        "Node": {
+          "height": "2000px",
+          "left": "1400px",
+          "position_type": "Absolute",
+          "top": "-400px",
+          "width": "190px"
+        },
+        "Panel": {
+          "style": "shop_wave"
+        },
+        "UiTransform": {
+          "rotation": 18
+        }
+      }
+    },
+    {
+      "name": "stripe_6",
+      "components": {
+        "ChildOf": {
+          "parent": "casual_shop"
+        },
+        "Node": {
+          "height": "2000px",
+          "left": "1800px",
+          "position_type": "Absolute",
+          "top": "-400px",
+          "width": "190px"
+        },
+        "Panel": {
+          "style": "shop_wave"
+        },
+        "UiTransform": {
+          "rotation": 18
+        }
+      }
+    },
+    {
+      "name": "sign_edge",
+      "components": {
+        "ChildOf": {
+          "parent": "casual_shop"
+        },
+        "Node": {
+          "border_radius_pixels": [34, 34, 34, 34],
+          "height": "118px",
+          "left": "690px",
+          "position_type": "Absolute",
+          "top": "40px",
+          "width": "540px"
+        },
+        "Panel": {
+          "style": "shop_brown_edge"
+        },
+        "UiClip": {
+          "keys": [
+            {
+              "easing": "EaseOut",
+              "time_sec": 0,
+              "translation_pixels": [0, -240]
+            },
+            {
+              "easing": "EaseInOut",
+              "time_sec": 0.3,
+              "translation_pixels": [0, 14]
+            },
+            {
+              "time_sec": 0.42
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "sign",
+      "components": {
+        "ChildOf": {
+          "parent": "sign_edge"
+        },
+        "Node": {
+          "align_items": "Center",
+          "border_radius_pixels": [34, 34, 34, 34],
+          "height": "106px",
+          "justify_content": "Center",
+          "width": "540px"
+        },
+        "Panel": {
+          "style": "shop_brown"
+        }
+      }
+    },
+    {
+      "name": "title",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "sign"
+        },
+        "Text": {
+          "key": "casual_shop.title",
+          "style": "shop_title"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "purse_edge",
+      "components": {
+        "ChildOf": {
+          "parent": "casual_shop"
+        },
+        "Node": {
+          "border_radius_pixels": [44, 44, 44, 44],
+          "height": "88px",
+          "left": "1480px",
+          "position_type": "Absolute",
+          "top": "52px",
+          "width": "360px"
+        },
+        "Panel": {
+          "style": "shop_brown_edge"
+        }
+      }
+    },
+    {
+      "name": "purse",
+      "components": {
+        "ChildOf": {
+          "parent": "purse_edge"
+        },
+        "Node": {
+          "align_items": "Center",
+          "border_radius_pixels": [40, 40, 40, 40],
+          "column_gap": "16px",
+          "height": "80px",
+          "padding_left": "14px",
+          "padding_right": "14px",
+          "row_gap": "16px",
+          "width": "360px"
+        },
+        "Panel": {
+          "style": "shop_brown"
+        }
+      }
+    },
+    {
+      "name": "coin",
+      "components": {
+        "ChildOf": {
+          "parent": "purse"
+        },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/coin"
+        },
+        "Node": {
+          "height": "56px",
+          "width": "56px"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Shop.coin_plays",
+              "to": "UiClip.play_count"
+            }
+          ]
+        },
+        "UiClip": {
+          "autoplay": false,
+          "keys": [
+            {
+              "time_sec": 0
+            },
+            {
+              "easing": "EaseOut",
+              "rotation": -14.0,
+              "scale": [1.35, 1.35],
+              "time_sec": 0.1
+            },
+            {
+              "time_sec": 0.3
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "coins",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "purse"
+        },
+        "Text": {
+          "key": "casual_shop.coins",
+          "style": "shop_coins",
+          "args": {
+            "coins": ""
+          }
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Shop.coins",
+              "to": "Text.args.coins"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "offers",
+      "components": {
+        "ChildOf": {
+          "parent": "casual_shop"
+        },
+        "Node": {
+          "column_gap": "30px",
+          "flex_wrap": "Wrap",
+          "left": "210px",
+          "position_type": "Absolute",
+          "row_gap": "30px",
+          "top": "200px",
+          "width": "1500px"
+        },
+        "UiList": {
+          "from": "Shop.offers",
+          "template": "game://ui/ui_showcase/shop_card.ui.json"
+        }
+      }
+    },
+    {
+      "name": "gift_edge",
+      "components": {
+        "ChildOf": {
+          "parent": "casual_shop"
+        },
+        "Node": {
+          "border_radius_pixels": [30, 30, 30, 30],
+          "height": "88px",
+          "left": "90px",
+          "position_type": "Absolute",
+          "top": "52px",
+          "width": "270px"
+        },
+        "Panel": {
+          "style": "shop_orange_edge"
+        }
+      }
+    },
+    {
+      "name": "gift",
+      "components": {
+        "Button": {
+          "style": "shop_buy"
+        },
+        "ChildOf": {
+          "parent": "gift_edge"
+        },
+        "Node": {
+          "align_items": "Center",
+          "border_radius_pixels": [30, 30, 30, 30],
+          "height": "78px",
+          "justify_content": "Center",
+          "width": "270px"
+        },
+        "Panel": {
+          "style": "shop_orange"
+        },
+        "UiAction": {
+          "name": "ui_showcase.take_gift"
+        },
+        "UiTransition": {
+          "duration_sec": 0.12
+        }
+      }
+    },
+    {
+      "name": "gift_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "gift"
+        },
+        "Text": {
+          "key": "casual_shop.gift_text",
+          "style": "shop_price"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    }
+  ]
+}

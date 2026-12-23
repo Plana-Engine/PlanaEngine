@@ -1,0 +1,1203 @@
+{
+  "button_styles": {
+    "bar": {
+      "disabled": {
+        "panel": "black_soft",
+        "text": "bar_text"
+      },
+      "hovered": {
+        "panel": "yellow",
+        "text": "bar_text_on"
+      },
+      "normal": {
+        "panel": "black_soft",
+        "text": "bar_text"
+      },
+      "pressed": {
+        "panel": "yellow",
+        "text": "bar_text_on"
+      }
+    },
+    "doc_button": {
+      "disabled": {
+        "panel": "doc_frame",
+        "text": "doc_print"
+      },
+      "hovered": {
+        "panel": "doc_tint",
+        "text": "doc_print"
+      },
+      "normal": {
+        "panel": "doc_frame",
+        "text": "doc_print"
+      },
+      "pressed": {
+        "panel": "doc_tint",
+        "text": "doc_print"
+      }
+    },
+    "doc_plain": {
+      "disabled": {
+        "panel": "doc_none",
+        "text": "doc_pen"
+      },
+      "hovered": {
+        "panel": "doc_none",
+        "text": "doc_pen"
+      },
+      "normal": {
+        "panel": "doc_none",
+        "text": "doc_pen"
+      },
+      "pressed": {
+        "panel": "doc_none",
+        "text": "doc_pen"
+      }
+    },
+    "doc_row": {
+      "disabled": {
+        "panel": "doc_none",
+        "text": "doc_pen"
+      },
+      "hovered": {
+        "panel": "doc_tint",
+        "text": "doc_pen"
+      },
+      "normal": {
+        "panel": "doc_none",
+        "text": "doc_pen"
+      },
+      "pressed": {
+        "panel": "doc_tint",
+        "text": "doc_pen"
+      }
+    },
+    "doc_submit": {
+      "disabled": {
+        "panel": "doc_rule",
+        "text": "doc_paper_text"
+      },
+      "hovered": {
+        "panel": "doc_ink",
+        "text": "doc_paper_text"
+      },
+      "normal": {
+        "panel": "doc_rule",
+        "text": "doc_paper_text"
+      },
+      "pressed": {
+        "panel": "doc_ink",
+        "text": "doc_paper_text"
+      }
+    },
+    "min_label": {
+      "disabled": {
+        "panel": "min_none",
+        "text": "min_label"
+      },
+      "hovered": {
+        "panel": "min_none",
+        "text": "min_label_on"
+      },
+      "normal": {
+        "panel": "min_none",
+        "text": "min_label"
+      },
+      "pressed": {
+        "panel": "min_none",
+        "text": "min_label_on"
+      }
+    },
+    "min_menu": {
+      "disabled": {
+        "panel": "min_none",
+        "text": "min_menu"
+      },
+      "hovered": {
+        "panel": "min_none",
+        "text": "min_menu_on"
+      },
+      "normal": {
+        "panel": "min_none",
+        "text": "min_menu"
+      },
+      "pressed": {
+        "panel": "min_none",
+        "text": "min_menu_on"
+      }
+    },
+    "pixel_box": {
+      "disabled": {
+        "panel": "pixel_box",
+        "text": "pixel_text"
+      },
+      "hovered": {
+        "panel": "pixel_box",
+        "text": "pixel_text"
+      },
+      "normal": {
+        "panel": "pixel_box",
+        "text": "pixel_text"
+      },
+      "pressed": {
+        "panel": "pixel_box",
+        "text": "pixel_text"
+      }
+    },
+    "pixel_choice": {
+      "disabled": {
+        "panel": "clear",
+        "text": "pixel_choice"
+      },
+      "hovered": {
+        "panel": "pixel_blue",
+        "text": "pixel_choice_on"
+      },
+      "normal": {
+        "panel": "clear",
+        "text": "pixel_choice"
+      },
+      "pressed": {
+        "panel": "pixel_blue",
+        "text": "pixel_choice_on"
+      }
+    },
+    "poster_button": {
+      "disabled": {
+        "panel": "black",
+        "text": "poster_button"
+      },
+      "hovered": {
+        "panel": "red",
+        "text": "poster_button_ivory"
+      },
+      "normal": {
+        "panel": "black_soft",
+        "text": "poster_button"
+      },
+      "pressed": {
+        "panel": "red",
+        "text": "poster_button_ivory"
+      }
+    },
+    "poster_button_yellow": {
+      "disabled": {
+        "panel": "yellow",
+        "text": "poster_button_black"
+      },
+      "hovered": {
+        "panel": "ivory",
+        "text": "poster_button_black"
+      },
+      "normal": {
+        "panel": "yellow",
+        "text": "poster_button_black"
+      },
+      "pressed": {
+        "panel": "ivory",
+        "text": "poster_button_black"
+      }
+    },
+    "poster_level": {
+      "disabled": {
+        "panel": "black",
+        "text": "poster_level"
+      },
+      "hovered": {
+        "panel": "red",
+        "text": "poster_level_on"
+      },
+      "normal": {
+        "panel": "black",
+        "text": "poster_level"
+      },
+      "pressed": {
+        "panel": "red",
+        "text": "poster_level_on"
+      }
+    },
+    "poster_menu": {
+      "disabled": {
+        "panel": "clear",
+        "text": "poster_menu"
+      },
+      "hovered": {
+        "panel": "black",
+        "text": "poster_menu_on"
+      },
+      "normal": {
+        "panel": "clear",
+        "text": "poster_menu"
+      },
+      "pressed": {
+        "panel": "black",
+        "text": "poster_menu_on"
+      }
+    },
+    "poster_page": {
+      "disabled": {
+        "panel": "clear",
+        "text": "poster_page"
+      },
+      "hovered": {
+        "panel": "black",
+        "text": "poster_page_on"
+      },
+      "normal": {
+        "panel": "clear",
+        "text": "poster_page"
+      },
+      "pressed": {
+        "panel": "black",
+        "text": "poster_page_on"
+      }
+    },
+    "poster_row": {
+      "disabled": {
+        "panel": "invisible",
+        "text": "poster_row"
+      },
+      "hovered": {
+        "panel": "invisible",
+        "text": "poster_row"
+      },
+      "normal": {
+        "panel": "invisible",
+        "text": "poster_row"
+      },
+      "pressed": {
+        "panel": "invisible",
+        "text": "poster_row"
+      }
+    },
+    "scan_button": {
+      "disabled": {
+        "panel": "scan_frame_dim",
+        "text": "scan_text"
+      },
+      "hovered": {
+        "panel": "scan_line",
+        "text": "scan_button_on"
+      },
+      "normal": {
+        "panel": "scan_frame_dim",
+        "text": "scan_text"
+      },
+      "pressed": {
+        "panel": "scan_line",
+        "text": "scan_button_on"
+      }
+    },
+    "shop_buy": {
+      "disabled": {
+        "panel": "shop_grey",
+        "text": "shop_gone"
+      },
+      "hovered": {
+        "panel": "shop_red",
+        "text": "shop_price"
+      },
+      "normal": {
+        "panel": "shop_orange",
+        "text": "shop_price"
+      },
+      "pressed": {
+        "panel": "shop_red",
+        "text": "shop_price"
+      }
+    },
+    "up_button": {
+      "disabled": {
+        "panel": "up_track",
+        "text": "up_disabled"
+      },
+      "hovered": {
+        "panel": "up_coral",
+        "text": "up_button"
+      },
+      "normal": {
+        "panel": "up_yellow",
+        "text": "up_button"
+      },
+      "pressed": {
+        "panel": "up_coral",
+        "text": "up_button"
+      }
+    },
+    "up_small": {
+      "disabled": {
+        "panel": "up_sky",
+        "text": "up_small"
+      },
+      "hovered": {
+        "panel": "up_ink",
+        "text": "up_small"
+      },
+      "normal": {
+        "panel": "up_sky",
+        "text": "up_small"
+      },
+      "pressed": {
+        "panel": "up_ink",
+        "text": "up_small"
+      }
+    },
+    "wood_button": {
+      "disabled": {
+        "panel": "wood_brass",
+        "text": "wood_button"
+      },
+      "hovered": {
+        "panel": "wood_cream",
+        "text": "wood_button"
+      },
+      "normal": {
+        "panel": "wood_brass",
+        "text": "wood_button"
+      },
+      "pressed": {
+        "panel": "wood_cream",
+        "text": "wood_button"
+      }
+    },
+    "wood_drawer": {
+      "disabled": {
+        "panel": "wood_none",
+        "text": "wood_count"
+      },
+      "hovered": {
+        "panel": "wood_glow",
+        "text": "wood_count"
+      },
+      "normal": {
+        "panel": "wood_none",
+        "text": "wood_count"
+      },
+      "pressed": {
+        "panel": "wood_glow",
+        "text": "wood_count"
+      }
+    }
+  },
+  "checkbox_styles": {
+    "doc_checkbox": {
+      "border_pixels": 3,
+      "box": "doc_frame",
+      "box_size_pixels": 42,
+      "check": "doc_pen",
+      "check_inset_pixels": 9,
+      "corner_radius_pixels": 0
+    }
+  },
+  "palette": {
+    "black": [0.0745, 0.0745, 0.0745, 1.0],
+    "black_soft": [0.1647, 0.1647, 0.1647, 1.0],
+    "blue": [0.1098, 0.2745, 0.7843, 1.0],
+    "blue_deep": [0.0902, 0.2314, 0.6706, 1.0],
+    "clear": [0.0, 0.0, 0.0, 0],
+    "doc_blue": [0.6627, 0.7961, 0.8784, 1],
+    "doc_desk": [0.1843, 0.2902, 0.2706, 1],
+    "doc_ink": [0.1686, 0.1765, 0.2, 1],
+    "doc_mark": [1.0, 0.8863, 0.2392, 0.62],
+    "doc_paper": [0.9647, 0.9647, 0.9451, 1],
+    "doc_pen": [0.1373, 0.251, 0.6039, 1],
+    "doc_pen_soft": [0.1373, 0.251, 0.6039, 0.45],
+    "doc_pink": [0.9412, 0.7255, 0.7059, 1],
+    "doc_rule": [0.8353, 0.251, 0.1647, 1],
+    "doc_shadow": [0.0392, 0.0784, 0.0706, 0.35],
+    "doc_tint": [0.8353, 0.251, 0.1647, 0.12],
+    "doc_yellow": [0.9529, 0.8627, 0.5137, 1],
+    "flap": [0.2118, 0.2118, 0.2118, 1.0],
+    "hinge": [0.0745, 0.0745, 0.0745, 0.55],
+    "ivory": [0.9843, 0.9686, 0.9176, 1.0],
+    "min_line": [0.9255, 0.902, 0.8549, 0.28],
+    "min_muted": [0.9255, 0.902, 0.8549, 0.62],
+    "min_solid": [0.9255, 0.902, 0.8549, 1.0],
+    "min_text": [0.9255, 0.902, 0.8549, 1.0],
+    "pixel_blue": [0.2314, 0.3647, 0.7882, 1.0],
+    "pixel_ink": [0.102, 0.1098, 0.1725, 1.0],
+    "pixel_white": [0.9569, 0.9569, 0.9569, 1.0],
+    "pixel_yellow": [1.0, 0.8039, 0.4588, 1.0],
+    "red": [0.9098, 0.2157, 0.102, 1.0],
+    "red_deep": [0.8118, 0.1725, 0.0706, 1.0],
+    "scan_dark": [0.0157, 0.0667, 0.051, 0.72],
+    "scan_dim": [0.7216, 0.9608, 0.8627, 0.35],
+    "scan_flash": [1.0, 0.2902, 0.1569, 0.5],
+    "scan_ink": [0.0157, 0.0667, 0.051, 1.0],
+    "scan_line": [0.7216, 0.9608, 0.8627, 1],
+    "scan_warn": [1.0, 0.4157, 0.2392, 1],
+    "shop_back": [0.5608, 0.8392, 0.7686, 1],
+    "shop_brown": [0.4196, 0.2588, 0.149, 1],
+    "shop_brown_edge": [0.302, 0.1765, 0.0941, 1],
+    "shop_card": [1.0, 0.9804, 0.9412, 1],
+    "shop_edge": [0.9059, 0.8275, 0.6902, 1],
+    "shop_grey": [0.8471, 0.8118, 0.7608, 1],
+    "shop_orange": [1.0, 0.5412, 0.2353, 1],
+    "shop_orange_edge": [0.851, 0.3922, 0.1098, 1],
+    "shop_plate": [0.9843, 0.902, 0.7412, 1],
+    "shop_red": [1.0, 0.3529, 0.3725, 1],
+    "shop_shade": [0.6588, 0.4078, 0.2353, 1],
+    "shop_soft": [0.6431, 0.4902, 0.3608, 1],
+    "shop_wave": [0.6627, 0.8863, 0.8275, 1],
+    "shop_white": [1.0, 1.0, 1.0, 1],
+    "up_coral": [1.0, 0.4196, 0.3686, 1],
+    "up_ghost": [1.0, 1.0, 1.0, 0.32],
+    "up_ink": [0.1216, 0.1647, 0.2392, 1],
+    "up_muted": [0.4196, 0.4784, 0.5647, 1],
+    "up_pale": [0.9137, 0.9333, 0.9608, 1],
+    "up_sky": [0.1843, 0.5608, 0.8784, 1],
+    "up_soft": [1.0, 0.8235, 0.2471, 0.75],
+    "up_track": [0.8353, 0.8667, 0.9098, 1],
+    "up_white": [1.0, 1.0, 1.0, 1],
+    "up_yellow": [1.0, 0.8235, 0.2471, 1],
+    "wood_brass": [0.851, 0.6627, 0.3059, 1],
+    "wood_cream": [0.9451, 0.8745, 0.7529, 1],
+    "wood_dark": [0.1137, 0.0667, 0.0431, 1],
+    "wood_glow": [1.0, 0.8118, 0.4784, 0.28],
+    "wood_muted": [0.9451, 0.8745, 0.7529, 0.7],
+    "wood_tag": [0.1137, 0.0667, 0.0431, 0.78],
+    "yellow": [1.0, 0.7686, 0.0, 1.0],
+    "yellow_deep": [0.9412, 0.6902, 0.0, 1.0]
+  },
+  "panel_styles": {
+    "black": {
+      "background_color": "black"
+    },
+    "black_soft": {
+      "background_color": "black_soft"
+    },
+    "blue": {
+      "background_color": "blue"
+    },
+    "board": {
+      "background_color": "black"
+    },
+    "clear": {
+      "background_color": "clear"
+    },
+    "doc_blue": {
+      "background_color": "doc_blue"
+    },
+    "doc_desk": {
+      "background_color": "doc_desk"
+    },
+    "doc_frame": {
+      "border_color": "doc_rule"
+    },
+    "doc_grain": {
+      "image": "game://ui/ui_showcase/grain"
+    },
+    "doc_ink": {
+      "background_color": "doc_ink"
+    },
+    "doc_mark": {
+      "background_color": "doc_mark"
+    },
+    "doc_none": {
+      "background_color": "clear"
+    },
+    "doc_paper": {
+      "background_color": "doc_paper"
+    },
+    "doc_paper_frame": {
+      "background_color": "doc_paper",
+      "border_color": "doc_rule"
+    },
+    "doc_pen": {
+      "background_color": "doc_pen"
+    },
+    "doc_pen_soft": {
+      "background_color": "doc_pen_soft"
+    },
+    "doc_pink": {
+      "background_color": "doc_pink"
+    },
+    "doc_rule": {
+      "background_color": "doc_rule"
+    },
+    "doc_shadow": {
+      "background_color": "doc_shadow"
+    },
+    "doc_thumb": {
+      "background_color": "doc_pen"
+    },
+    "doc_tint": {
+      "background_color": "doc_tint"
+    },
+    "doc_track": {
+      "background_color": "doc_pen_soft"
+    },
+    "doc_yellow": {
+      "background_color": "doc_yellow"
+    },
+    "flap": {
+      "background_color": "flap"
+    },
+    "hinge": {
+      "background_color": "hinge"
+    },
+    "invisible": {
+      "background_color": "clear"
+    },
+    "ivory": {
+      "background_color": "ivory"
+    },
+    "min_line": {
+      "background_color": "min_line"
+    },
+    "min_none": {
+      "background_color": "clear"
+    },
+    "min_ring": {
+      "border_color": "min_solid"
+    },
+    "min_solid": {
+      "background_color": "min_solid"
+    },
+    "pixel_blue": {
+      "background_color": "pixel_blue"
+    },
+    "pixel_box": {
+      "image": "game://ui/ui_showcase/pixel/frame",
+      "slice_pixels": [30, 30, 30, 30]
+    },
+    "pixel_ink": {
+      "background_color": "pixel_ink"
+    },
+    "pixel_white": {
+      "background_color": "pixel_white"
+    },
+    "pixel_yellow": {
+      "background_color": "pixel_yellow"
+    },
+    "red": {
+      "background_color": "red"
+    },
+    "red_deep": {
+      "background_color": "red_deep"
+    },
+    "scan_dark": {
+      "background_color": "scan_dark"
+    },
+    "scan_dim": {
+      "background_color": "scan_dim"
+    },
+    "scan_flash": {
+      "background_color": "scan_flash"
+    },
+    "scan_frame": {
+      "border_color": "scan_line"
+    },
+    "scan_frame_dim": {
+      "border_color": "scan_dim"
+    },
+    "scan_line": {
+      "background_color": "scan_line"
+    },
+    "scan_warn": {
+      "background_color": "scan_warn"
+    },
+    "shop_back": {
+      "background_color": "shop_back"
+    },
+    "shop_brown": {
+      "background_color": "shop_brown"
+    },
+    "shop_brown_edge": {
+      "background_color": "shop_brown_edge"
+    },
+    "shop_card": {
+      "background_color": "shop_card"
+    },
+    "shop_edge": {
+      "background_color": "shop_edge"
+    },
+    "shop_grey": {
+      "background_color": "shop_grey"
+    },
+    "shop_orange": {
+      "background_color": "shop_orange"
+    },
+    "shop_orange_edge": {
+      "background_color": "shop_orange_edge"
+    },
+    "shop_plate": {
+      "background_color": "shop_plate"
+    },
+    "shop_red": {
+      "background_color": "shop_red"
+    },
+    "shop_ribbon": {
+      "background_color": "shop_red"
+    },
+    "shop_shade": {
+      "background_color": "shop_shade"
+    },
+    "shop_soft": {
+      "background_color": "shop_soft"
+    },
+    "shop_wave": {
+      "background_color": "shop_wave"
+    },
+    "shop_white": {
+      "background_color": "shop_white"
+    },
+    "up_coral": {
+      "background_color": "up_coral"
+    },
+    "up_ghost": {
+      "background_color": "up_ghost"
+    },
+    "up_ink": {
+      "background_color": "up_ink"
+    },
+    "up_muted": {
+      "background_color": "up_muted"
+    },
+    "up_pale": {
+      "background_color": "up_pale"
+    },
+    "up_sky": {
+      "background_color": "up_sky"
+    },
+    "up_soft": {
+      "background_color": "up_soft"
+    },
+    "up_track": {
+      "background_color": "up_track"
+    },
+    "up_white": {
+      "background_color": "up_white"
+    },
+    "up_yellow": {
+      "background_color": "up_yellow"
+    },
+    "wood_brass": {
+      "background_color": "wood_brass"
+    },
+    "wood_cream": {
+      "background_color": "wood_cream"
+    },
+    "wood_dark": {
+      "background_color": "wood_dark"
+    },
+    "wood_glow": {
+      "background_color": "wood_glow"
+    },
+    "wood_muted": {
+      "background_color": "wood_muted"
+    },
+    "wood_none": {
+      "background_color": "clear"
+    },
+    "wood_pick": {
+      "border_color": "wood_brass"
+    },
+    "wood_tag": {
+      "background_color": "wood_tag"
+    },
+    "yellow": {
+      "background_color": "yellow"
+    },
+    "yellow_deep": {
+      "background_color": "yellow_deep"
+    }
+  },
+  "slider_styles": {
+    "doc_slider": {
+      "corner_radius_pixels": 1,
+      "fill": "doc_pen",
+      "thumb": "doc_thumb",
+      "thumb_size_pixels": [12, 40],
+      "track": "doc_track",
+      "track_thickness_pixels": 4
+    }
+  },
+  "text_input_styles": {
+    "doc_input": {
+      "caret": "doc_pen",
+      "caret_width_pixels": 3,
+      "placeholder": "doc_placeholder",
+      "selection": "doc_mark"
+    }
+  },
+  "text_styles": {
+    "bar_muted": {
+      "color": "ivory",
+      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "size_pixels": 18
+    },
+    "bar_number": {
+      "color": "yellow",
+      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 24
+    },
+    "bar_text": {
+      "color": "ivory",
+      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "size_pixels": 22
+    },
+    "bar_text_on": {
+      "color": "black",
+      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "size_pixels": 22
+    },
+    "doc_check": {
+      "color": "doc_pen",
+      "font": "game://ui/fonts/NanumPenScript-Regular.ttf",
+      "size_pixels": 96
+    },
+    "doc_field": {
+      "color": "doc_pen",
+      "font": "game://ui/fonts/NanumPenScript-Regular.ttf",
+      "size_pixels": 58
+    },
+    "doc_head": {
+      "color": "doc_rule",
+      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "size_pixels": 64
+    },
+    "doc_no": {
+      "color": "doc_rule",
+      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "size_pixels": 34
+    },
+    "doc_paper_text": {
+      "color": "doc_paper",
+      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "size_pixels": 30
+    },
+    "doc_pen": {
+      "color": "doc_pen",
+      "font": "game://ui/fonts/NanumPenScript-Regular.ttf",
+      "size_pixels": 46
+    },
+    "doc_pen_body": {
+      "color": "doc_pen",
+      "font": "game://ui/fonts/NanumPenScript-Regular.ttf",
+      "line_height_factor": 1.25,
+      "size_pixels": 42
+    },
+    "doc_placeholder": {
+      "color": "doc_pen_soft",
+      "font": "game://ui/fonts/NanumPenScript-Regular.ttf",
+      "size_pixels": 46
+    },
+    "doc_print": {
+      "color": "doc_rule",
+      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "size_pixels": 23
+    },
+    "doc_tab": {
+      "color": "doc_ink",
+      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "size_pixels": 26
+    },
+    "min_body": {
+      "color": "min_text",
+      "font": "game://ui/fonts/IBMPlexSansKR-Light.ttf",
+      "line_height_factor": 1.65,
+      "size_pixels": 27
+    },
+    "min_label": {
+      "color": "min_text",
+      "font": "game://ui/fonts/IBMPlexSansKR-Light.ttf",
+      "size_pixels": 25
+    },
+    "min_label_on": {
+      "color": "min_text",
+      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "size_pixels": 25
+    },
+    "min_menu": {
+      "color": "min_text",
+      "font": "game://ui/fonts/IBMPlexSansKR-Light.ttf",
+      "size_pixels": 40
+    },
+    "min_menu_on": {
+      "color": "min_text",
+      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "size_pixels": 40
+    },
+    "min_name": {
+      "color": "min_text",
+      "font": "game://ui/fonts/IBMPlexSansKR-Light.ttf",
+      "size_pixels": 84
+    },
+    "min_small": {
+      "color": "min_muted",
+      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "size_pixels": 20
+    },
+    "min_title": {
+      "color": "min_text",
+      "font": "game://ui/fonts/IBMPlexSansKR-Light.ttf",
+      "size_pixels": 132
+    },
+    "pixel_choice": {
+      "color": "pixel_white",
+      "font": "game://ui/fonts/Galmuri11-Bold.ttf",
+      "size_pixels": 33
+    },
+    "pixel_choice_on": {
+      "color": "pixel_yellow",
+      "font": "game://ui/fonts/Galmuri11-Bold.ttf",
+      "size_pixels": 33
+    },
+    "pixel_name": {
+      "color": "pixel_yellow",
+      "font": "game://ui/fonts/Galmuri11-Bold.ttf",
+      "size_pixels": 33
+    },
+    "pixel_text": {
+      "color": "pixel_white",
+      "font": "game://ui/fonts/Galmuri11-Bold.ttf",
+      "line_height_factor": 1.45,
+      "size_pixels": 44
+    },
+    "poster_amount": {
+      "color": "yellow",
+      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 58
+    },
+    "poster_back": {
+      "color": "blue_deep",
+      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 900
+    },
+    "poster_board_title": {
+      "color": "black",
+      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 170
+    },
+    "poster_body": {
+      "color": "yellow",
+      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "line_height_factor": 1.5,
+      "size_pixels": 29
+    },
+    "poster_button": {
+      "color": "yellow",
+      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 42
+    },
+    "poster_button_black": {
+      "color": "black",
+      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 42
+    },
+    "poster_button_ivory": {
+      "color": "ivory",
+      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 42
+    },
+    "poster_count": {
+      "color": "black",
+      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 36
+    },
+    "poster_count_on": {
+      "color": "ivory",
+      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 52
+    },
+    "poster_cover": {
+      "color": "black",
+      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 350
+    },
+    "poster_flap": {
+      "color": "ivory",
+      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 54
+    },
+    "poster_flap_yellow": {
+      "color": "yellow",
+      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 50
+    },
+    "poster_giant": {
+      "color": "black",
+      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 400
+    },
+    "poster_giant_ivory": {
+      "color": "ivory",
+      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 310
+    },
+    "poster_grade": {
+      "color": "yellow",
+      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 520
+    },
+    "poster_grade_letter": {
+      "color": "black",
+      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 330
+    },
+    "poster_head": {
+      "color": "yellow",
+      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 30
+    },
+    "poster_huge": {
+      "color": "ivory",
+      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 250
+    },
+    "poster_level": {
+      "color": "yellow",
+      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 110
+    },
+    "poster_level_note": {
+      "color": "ivory",
+      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "size_pixels": 34
+    },
+    "poster_level_on": {
+      "color": "ivory",
+      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 110
+    },
+    "poster_line": {
+      "color": "ivory",
+      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 50
+    },
+    "poster_menu": {
+      "color": "black",
+      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 58
+    },
+    "poster_menu_ivory": {
+      "color": "ivory",
+      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 44
+    },
+    "poster_menu_on": {
+      "color": "yellow",
+      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 58
+    },
+    "poster_page": {
+      "color": "black",
+      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 44
+    },
+    "poster_page_on": {
+      "color": "yellow",
+      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 44
+    },
+    "poster_row": {
+      "color": "black",
+      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 62
+    },
+    "poster_row_on": {
+      "color": "yellow",
+      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 86
+    },
+    "poster_score": {
+      "color": "yellow",
+      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 150
+    },
+    "poster_small": {
+      "color": "black",
+      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 30
+    },
+    "poster_small_ivory": {
+      "color": "ivory",
+      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 30
+    },
+    "poster_style": {
+      "color": "black",
+      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "size_pixels": 22
+    },
+    "poster_style_on": {
+      "color": "ivory",
+      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "size_pixels": 22
+    },
+    "poster_title": {
+      "color": "black",
+      "font": "game://ui/fonts/GasoekOne-Regular.ttf",
+      "size_pixels": 440
+    },
+    "scan_big": {
+      "color": "scan_line",
+      "font": "game://ui/fonts/ChakraPetch-Medium.ttf",
+      "size_pixels": 64
+    },
+    "scan_button_on": {
+      "color": "scan_ink",
+      "font": "game://ui/fonts/Orbit-Regular.ttf",
+      "size_pixels": 24
+    },
+    "scan_note": {
+      "color": "scan_line",
+      "font": "game://ui/fonts/Orbit-Regular.ttf",
+      "line_height_factor": 1.5,
+      "size_pixels": 24
+    },
+    "scan_number": {
+      "color": "scan_line",
+      "font": "game://ui/fonts/ChakraPetch-Medium.ttf",
+      "size_pixels": 26
+    },
+    "scan_small": {
+      "color": "scan_dim",
+      "font": "game://ui/fonts/Orbit-Regular.ttf",
+      "size_pixels": 19
+    },
+    "scan_text": {
+      "color": "scan_line",
+      "font": "game://ui/fonts/Orbit-Regular.ttf",
+      "size_pixels": 24
+    },
+    "scan_tick": {
+      "color": "scan_line",
+      "font": "game://ui/fonts/ChakraPetch-Medium.ttf",
+      "size_pixels": 20
+    },
+    "scan_warn": {
+      "color": "scan_ink",
+      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "size_pixels": 28
+    },
+    "shop_coins": {
+      "color": "shop_white",
+      "font": "game://ui/fonts/Jua-Regular.ttf",
+      "size_pixels": 46
+    },
+    "shop_gone": {
+      "color": "shop_soft",
+      "font": "game://ui/fonts/Jua-Regular.ttf",
+      "size_pixels": 36
+    },
+    "shop_name": {
+      "color": "shop_brown",
+      "font": "game://ui/fonts/Jua-Regular.ttf",
+      "size_pixels": 36
+    },
+    "shop_owned": {
+      "color": "shop_white",
+      "font": "game://ui/fonts/Jua-Regular.ttf",
+      "size_pixels": 26
+    },
+    "shop_price": {
+      "color": "shop_white",
+      "font": "game://ui/fonts/Jua-Regular.ttf",
+      "size_pixels": 36
+    },
+    "shop_tag": {
+      "color": "shop_white",
+      "font": "game://ui/fonts/Jua-Regular.ttf",
+      "size_pixels": 26
+    },
+    "shop_title": {
+      "color": "shop_white",
+      "font": "game://ui/fonts/Jua-Regular.ttf",
+      "size_pixels": 76
+    },
+    "up_button": {
+      "color": "up_ink",
+      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "size_pixels": 38
+    },
+    "up_disabled": {
+      "color": "up_muted",
+      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "size_pixels": 38
+    },
+    "up_ghost": {
+      "color": "up_ghost",
+      "font": "game://ui/fonts/ChakraPetch-Medium.ttf",
+      "size_pixels": 300
+    },
+    "up_label": {
+      "color": "up_muted",
+      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "size_pixels": 24
+    },
+    "up_level": {
+      "color": "up_ink",
+      "font": "game://ui/fonts/ChakraPetch-Medium.ttf",
+      "size_pixels": 96
+    },
+    "up_level_max": {
+      "color": "up_muted",
+      "font": "game://ui/fonts/ChakraPetch-Medium.ttf",
+      "size_pixels": 40
+    },
+    "up_name": {
+      "color": "up_ink",
+      "font": "game://ui/fonts/Orbit-Regular.ttf",
+      "size_pixels": 68
+    },
+    "up_next": {
+      "color": "up_sky",
+      "font": "game://ui/fonts/ChakraPetch-Medium.ttf",
+      "size_pixels": 36
+    },
+    "up_note": {
+      "color": "up_muted",
+      "font": "game://ui/fonts/Orbit-Regular.ttf",
+      "line_height_factor": 1.5,
+      "size_pixels": 26
+    },
+    "up_popup": {
+      "color": "up_ink",
+      "font": "game://ui/fonts/Orbit-Regular.ttf",
+      "size_pixels": 54
+    },
+    "up_small": {
+      "color": "up_white",
+      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "size_pixels": 22
+    },
+    "up_stat": {
+      "color": "up_ink",
+      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "size_pixels": 28
+    },
+    "up_value": {
+      "color": "up_ink",
+      "font": "game://ui/fonts/ChakraPetch-Medium.ttf",
+      "size_pixels": 36
+    },
+    "wood_body": {
+      "color": "wood_cream",
+      "font": "game://ui/fonts/SongMyung-Regular.ttf",
+      "line_height_factor": 1.55,
+      "size_pixels": 30
+    },
+    "wood_button": {
+      "color": "wood_dark",
+      "font": "game://ui/fonts/SongMyung-Regular.ttf",
+      "size_pixels": 34
+    },
+    "wood_count": {
+      "color": "wood_cream",
+      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "size_pixels": 24
+    },
+    "wood_small": {
+      "color": "wood_muted",
+      "font": "game://ui/fonts/SongMyung-Regular.ttf",
+      "size_pixels": 26
+    },
+    "wood_title": {
+      "color": "wood_cream",
+      "font": "game://ui/fonts/SongMyung-Regular.ttf",
+      "size_pixels": 58
+    }
+  }
+}
