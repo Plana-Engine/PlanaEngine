@@ -34,8 +34,9 @@ core::Result<NodeTree> BuildNodeTree(std::span<const std::vector<usize>> NodeChi
         }
     }
     for (usize Placed = 0; Placed < Tree.ParentsFirst.size(); ++Placed) {
-        const std::vector<usize>& Children = NodeChildren[Tree.ParentsFirst[Placed]];
-        Tree.ParentsFirst.insert(Tree.ParentsFirst.end(), Children.begin(), Children.end());
+        for (const usize Child : NodeChildren[Tree.ParentsFirst[Placed]]) {
+            Tree.ParentsFirst.push_back(Child);
+        }
     }
     // With one parent per node, only the nodes of a loop cannot be reached from a root.
     if (Tree.ParentsFirst.size() != NodeCount) {
