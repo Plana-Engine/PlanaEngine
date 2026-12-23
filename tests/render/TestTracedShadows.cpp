@@ -1,5 +1,5 @@
-// The camera looks straight down at a floor under a vertical sun. A plate above the camera covers the left half of the
-// view, so its edge throws a penumbra as wide as the sun looks from the floor: the height times the width of the sun.
+// The camera looks straight down at a floor under a vertical sun or a panel. A plate above the camera covers the left
+// half of the view, so its edge throws a penumbra as wide as the light looks from the floor.
 
 #include <algorithm>
 #include <catch2/catch_approx.hpp>
@@ -29,6 +29,7 @@ constexpr u32 ViewHeight = 240u;
 constexpr f32 ViewWidthM = 1.6f;
 constexpr const char* PlainMaterial = "engine://test/plain";
 constexpr const char* CutAwayMaterial = "engine://test/cut_away";
+constexpr const char* GlossyMaterial = "engine://test/glossy";
 
 [[nodiscard]] render::RenderObject MakePlate(core::Vec3 Center, core::Vec3 Size, const char* Material) {
     render::RenderObject Plate{};
@@ -63,7 +64,34 @@ constexpr const char* CutAwayMaterial = "engine://test/cut_away";
     return Scene;
 }
 
-struct SunStage {
+// A rectangle that shines straight down.
+[[nodiscard]] render::RenderLocalLight MakePanel(core::Vec3 Center, core::Vec2 HalfSizeM, core::Vec3 Radiance) {
+    render::RenderLocalLight Panel{};
+    Panel.Type = render::RenderLocalLightType::Rect;
+    Panel.WorldPosition = core::WorldPosition64{Center.x, Center.y, Center.z};
+    Panel.Direction = -core::Axis::Up;
+    Panel.Color = Radiance;
+    Panel.RectHalfSizeM = HalfSizeM;
+    Panel.RangeM = 60.0f;
+    Panel.CastShadows = true;
+    return Panel;
+}
+
+constexpr f32 PanelHeightM = 8.0f;
+constexpr f32 PanelWidthM = 1.0f;
+
+// Only a panel above the middle of the view lights the floor.
+[[nodiscard]] render::RenderScene MakePanelScene() {
+    render::RenderScene Scene = MakeScene();
+    Scene.Environment.SunIntensity = 0.0f;
+    Scene.Environment.IblIntensity = 0.0f;
+    Scene.LocalLights.push_back(
+        MakePanel({0.0f, PanelHeightM, 0.0f}, {0.5f * PanelWidthM, 0.5f * PanelWidthM}, core::Vec3{160.0f})
+    );
+    return Scene;
+}
+
+struct ShadowStage {
     test::ScopedTemporaryDirectory Temporary{"plana_sun_shadow_test"};
     platform::VirtualFileSystem Files;
     core::JobSystem Jobs;
@@ -80,6 +108,9 @@ struct SunStage {
         CutAway.Description.AlphaMode = asset::MaterialAlphaMode::Mask;
         CutAway.Description.BaseColorFactor[3] = 0.0f;
         Materials.push_back(Assets.RegisterMemoryMaterial(CutAwayMaterial, std::move(CutAway)));
+        asset::MaterialAssetData Glossy{};
+        Glossy.Description.RoughnessFactor = 0.2f;
+        Materials.push_back(Assets.RegisterMemoryMaterial(GlossyMaterial, std::move(Glossy)));
         render::RendererConfig Config{};
         Config.Width = ViewWidth;
         Config.Height = ViewHeight;
@@ -95,14 +126,19 @@ struct SunStage {
         return TargetRenderer.GetDevice().GetProperties().SupportsRayQuery;
     }
 
-    // The light of each column of the picture, from the left.
-    [[nodiscard]] std::vector<double> DrawColumns(const render::RenderScene& Scene) {
+    [[nodiscard]] render::ImageRgba8 Draw(const render::RenderScene& Scene) {
         TargetRenderer.SetRenderScene(Scene);
         for (u32 Frame = 0; Frame < 48u; ++Frame) {
             REQUIRE(TargetRenderer.RenderFrame(true));
         }
         render::ImageRgba8 Image{};
         REQUIRE(TargetRenderer.ReadLastFrameImage(Image));
+        return Image;
+    }
+
+    // The light of each column of the picture, from the left.
+    [[nodiscard]] std::vector<double> DrawColumns(const render::RenderScene& Scene) {
+        const render::ImageRgba8 Image = Draw(Scene);
         std::vector<double> Columns;
         for (u32 X = 0; X < ViewWidth; ++X) {
             Columns.push_back(std::pow(test::MeanLuma(Image, X, 0u, X + 1u, ViewHeight), 2.2));
@@ -126,8 +162,8 @@ struct SunStage {
     return Sum / static_cast<double>(End - First);
 }
 
-// The left edge of the view lies in the shade of the caster and the right edge in the sun.
-[[nodiscard]] double ShadeOverSun(const std::vector<double>& Columns) {
+// The left edge of the view lies in the shade of the caster and the right edge in the light.
+[[nodiscard]] double ShadeOverLit(const std::vector<double>& Columns) {
     return MeanOf(Columns, 0u, 20u) / MeanOf(Columns, ViewWidth - 20u, ViewWidth);
 }
 
@@ -147,7 +183,7 @@ struct SunStage {
 
 TEST_CASE("The edge of a sun shadow is as wide as the sun looks from the ground", "[render][shadow]") {
     const test::ScopedConsoleSilence ConsoleSilence;
-    SunStage Stage;
+    ShadowStage Stage;
     if (!Stage.Initialize()) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping sun shadow width test");
     }
@@ -175,7 +211,7 @@ TEST_CASE("The edge of a sun shadow is as wide as the sun looks from the ground"
 
 TEST_CASE("Sun shadows leave out what is cut away and what casts none", "[render][shadow]") {
     const test::ScopedConsoleSilence ConsoleSilence;
-    SunStage Stage;
+    ShadowStage Stage;
     if (!Stage.Initialize()) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping sun shadow caster test");
     }
@@ -184,7 +220,7 @@ TEST_CASE("Sun shadows leave out what is cut away and what casts none", "[render
         render::RenderScene Scene = MakeScene();
         Scene.PostProcess.RayTracedShadows = RayTraced;
         Scene.Objects.push_back(Caster);
-        return ShadeOverSun(Stage.DrawColumns(Scene));
+        return ShadeOverLit(Stage.DrawColumns(Scene));
     };
     render::RenderObject Unshadowed = MakeCaster(5.0f);
     Unshadowed.CastShadows = false;
@@ -197,7 +233,7 @@ TEST_CASE("Sun shadows leave out what is cut away and what casts none", "[render
 
 TEST_CASE("Mesh particles throw a sun shadow for as long as they live", "[render][shadow][particles]") {
     const test::ScopedConsoleSilence ConsoleSilence;
-    SunStage Stage;
+    ShadowStage Stage;
     if (!Stage.Initialize()) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping particle sun shadow test");
     }
@@ -221,7 +257,7 @@ TEST_CASE("Mesh particles throw a sun shadow for as long as they live", "[render
         // The frames that draw the picture share this number, so only the first of them moves the particles.
         ++Scene.ParticleFrame;
         Scene.ParticleSteps = {render::RenderParticleStep{.DeltaSec = DeltaSec, .Spawns = std::move(Spawns)}};
-        return ShadeOverSun(Stage.DrawColumns(Scene));
+        return ShadeOverLit(Stage.DrawColumns(Scene));
     };
     INFO("ray traced " << RayTraced);
     CHECK(ShadeAfter(0.0f, {}) > 0.98);
@@ -232,7 +268,7 @@ TEST_CASE("Mesh particles throw a sun shadow for as long as they live", "[render
 
 TEST_CASE("Without rays or TAA the sun shadow comes from the shadow maps", "[render][shadow]") {
     const test::ScopedConsoleSilence ConsoleSilence;
-    SunStage Stage;
+    ShadowStage Stage;
     if (!Stage.Initialize()) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping sun shadow fallback test");
     }
@@ -241,8 +277,115 @@ TEST_CASE("Without rays or TAA the sun shadow comes from the shadow maps", "[ren
         Scene.PostProcess.AntiAliasing = AntiAliasing;
         Scene.PostProcess.RayTracedShadows = RayTraced;
         Scene.Objects.push_back(MakeCaster(5.0f));
-        CHECK(ShadeOverSun(Stage.DrawColumns(Scene)) < 0.6);
+        CHECK(ShadeOverLit(Stage.DrawColumns(Scene)) < 0.6);
         CHECK(test::GraphHasPass(Stage.TargetRenderer, "SunVisibilityTracePass") == ExpectsRays);
+    };
+    CheckShadow(render::AntiAliasingMode::Taa, true, Stage.SupportsRayQuery());
+    CheckShadow(render::AntiAliasingMode::Taa, false, false);
+    CheckShadow(render::AntiAliasingMode::Fxaa, true, false);
+    Stage.ShutdownCleanly();
+}
+
+TEST_CASE("The edge of a panel's shadow is as wide as the panel looks from the caster", "[render][shadow][lights]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    ShadowStage Stage;
+    if (!Stage.Initialize()) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping panel shadow width test");
+    }
+    if (!Stage.SupportsRayQuery()) {
+        Stage.TargetRenderer.Shutdown();
+        SKIP("The device has no ray queries, so panel shadows come from the shadow maps");
+    }
+    const auto WidthUnder = [&](f32 HeightM) {
+        render::RenderScene Scene = MakePanelScene();
+        Scene.Objects.push_back(MakeCaster(HeightM));
+        return EdgeWidthM(Stage.DrawColumns(Scene));
+    };
+    // The light of a square panel grows evenly across the penumbra.
+    const auto ExpectedWidth = [](double HeightM) {
+        return 0.8 * PanelWidthM * HeightM / (PanelHeightM - HeightM);
+    };
+    const double Near = WidthUnder(0.6f);
+    const double Far = WidthUnder(2.0f);
+    INFO("edge width under 0.6 m " << Near << ", 2 m " << Far);
+    CHECK(Near == Catch::Approx(ExpectedWidth(0.6)).epsilon(0.2));
+    CHECK(Far == Catch::Approx(ExpectedWidth(2.0)).epsilon(0.2));
+    Stage.ShutdownCleanly();
+}
+
+TEST_CASE("A blocked panel leaves neither its colour nor its highlight", "[render][shadow][lights]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    ShadowStage Stage;
+    if (!Stage.Initialize()) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping overlapping panel shadow test");
+    }
+    const char* const Floor = GENERATE(PlainMaterial, GlossyMaterial);
+    // The red panel is mirrored into the camera and has a plate in its way; the blue one lights the floor from the
+    // side.
+    render::RenderScene Blocked = MakePanelScene();
+    Blocked.Objects.front().MaterialOverridePath = Floor;
+    Blocked.LocalLights = {
+        MakePanel({6.0f, 4.0f, 0.0f}, {1.0f, 1.0f}, {0.0f, 0.0f, 12.0f}),
+        MakePanel({0.0f, 4.0f, 0.0f}, {0.3f, 0.3f}, {12.0f, 0.0f, 0.0f}),
+    };
+    Blocked.Objects.push_back(MakePlate({0.0f, 3.0f, 0.0f}, {2.0f, 0.02f, 2.0f}, PlainMaterial));
+    render::RenderScene Alone = Blocked;
+    Alone.LocalLights.pop_back();
+    render::RenderScene Open = Blocked;
+    Open.Objects.pop_back();
+
+    const render::ImageRgba8 AloneImage = Stage.Draw(Alone);
+    const double FromBlocked = test::MeanAbsoluteDifference(Stage.Draw(Blocked), AloneImage);
+    const double FromOpen = test::MeanAbsoluteDifference(Stage.Draw(Open), AloneImage);
+    INFO("floor " << Floor << ", difference blocked " << FromBlocked << ", open " << FromOpen);
+    CHECK(FromOpen > 10.0 * FromBlocked);
+    CHECK(FromBlocked * 255.0 < 0.5);
+    Stage.ShutdownCleanly();
+}
+
+TEST_CASE(
+    "Panel shadows leave out what is cut away, what casts none and the light's own source",
+    "[render][shadow][lights]"
+) {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    ShadowStage Stage;
+    if (!Stage.Initialize()) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping panel shadow caster test");
+    }
+    const bool RayTraced = GENERATE(true, false);
+    const auto ShadeUnder = [&](const render::RenderObject& Caster, f32 SourceAreaM2) {
+        render::RenderScene Scene = MakePanelScene();
+        Scene.PostProcess.RayTracedShadows = RayTraced;
+        Scene.LocalLights.front().SourceAreaM2 = SourceAreaM2;
+        Scene.Objects.push_back(Caster);
+        return ShadeOverLit(Stage.DrawColumns(Scene));
+    };
+    render::RenderObject Unshadowed = MakeCaster(2.0f);
+    Unshadowed.CastShadows = false;
+    render::RenderObject Glowing = MakeCaster(2.0f);
+    Glowing.SourceOfLight = 0u;
+    INFO("ray traced " << RayTraced);
+    CHECK(ShadeUnder(MakeCaster(2.0f), 0.0f) < 0.1);
+    CHECK(ShadeUnder(MakeCaster(2.0f, CutAwayMaterial), 0.0f) > 0.98);
+    CHECK(ShadeUnder(Unshadowed, 0.0f) > 0.98);
+    CHECK(ShadeUnder(Glowing, 1.0f) > 0.98);
+    CHECK(ShadeUnder(Glowing, 0.0f) < 0.1);
+    Stage.ShutdownCleanly();
+}
+
+TEST_CASE("Without rays or TAA a panel's shadow comes from its shadow map", "[render][shadow][lights]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    ShadowStage Stage;
+    if (!Stage.Initialize()) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping panel shadow fallback test");
+    }
+    const auto CheckShadow = [&](render::AntiAliasingMode AntiAliasing, bool RayTraced, bool ExpectsRays) {
+        render::RenderScene Scene = MakePanelScene();
+        Scene.PostProcess.AntiAliasing = AntiAliasing;
+        Scene.PostProcess.RayTracedShadows = RayTraced;
+        Scene.Objects.push_back(MakeCaster(2.0f));
+        CHECK(ShadeOverLit(Stage.DrawColumns(Scene)) < 0.1);
+        CHECK(test::GraphHasPass(Stage.TargetRenderer, "PanelVisibilityTracePass") == ExpectsRays);
     };
     CheckShadow(render::AntiAliasingMode::Taa, true, Stage.SupportsRayQuery());
     CheckShadow(render::AntiAliasingMode::Taa, false, false);
