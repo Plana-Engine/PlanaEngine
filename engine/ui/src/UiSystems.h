@@ -222,6 +222,13 @@ struct UiPointer {
     std::optional<core::Vec2> LastPixels;
 };
 
+// Where each entity of the open screens stands in its screen file.
+struct UiFileOrder {
+    static constexpr std::string_view ResourceName = "UiFileOrder";
+
+    std::unordered_map<u64, usize> PlaceOf;
+};
+
 struct UiPreviewItem {
     static constexpr std::string_view ResourceName = "UiPreviewItem";
 

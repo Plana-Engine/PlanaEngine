@@ -9,6 +9,7 @@
 #include <string_view>
 #include <utility>
 
+#include "plana/core/JsonObjectReader.h"
 #include "plana/world/Components.h"
 
 namespace plana::core {
@@ -177,71 +178,26 @@ Json FieldCodec<ui::UiClipKey>::ToJson(const ui::UiClipKey& Value) {
     return Out;
 }
 
-namespace {
-
-template <typename ValueType>
-Result<void> ReadClipKeyField(const Json& Key, std::string_view Name, ValueType& Out) {
-    if (!Key.Contains(Name)) {
-        return {};
-    }
-    Result<ValueType> Read = FieldCodec<ValueType>::FromJson(Key[Name]);
-    if (!Read) {
-        return Fail(std::move(Read).error().WithContext(std::format("UiClip key '{}'", Name)));
-    }
-    Out = *std::move(Read);
-    return {};
-}
-
-}  // namespace
-
 Result<ui::UiClipKey> FieldCodec<ui::UiClipKey>::FromJson(const Json& Value) {
-    constexpr std::array<std::string_view, 9> Known{
-        "time_sec",
-        "translation_pixels",
-        "scale",
-        "rotation",
-        "opacity",
-        "fill_color",
-        "border_color",
-        "text_color",
-        "easing"
-    };
-    if (!Value.IsObject()) {
-        return Fail(
-            ErrorCode::InvalidData,
-            R"(expected a key such as {"time_sec": 1, "translation_pixels": [100, 0]})"
-        );
-    }
-    for (const auto& [Name, Field] : Value.Members()) {
-        if (std::ranges::find(Known, std::string_view(Name)) == Known.end()) {
-            return Fail(
-                ErrorCode::InvalidData,
-                std::format(
-                    "UiClip key has no field '{}' (known: time_sec, translation_pixels, scale, rotation, opacity, "
-                    "fill_color, border_color, text_color, easing)",
-                    Name
-                )
-            );
-        }
-    }
+    JsonObjectReader Reader(Value, "UiClip key");
     ui::UiClipKey Parsed;
-    for (const Result<void>& Read : {
-             ReadClipKeyField(Value, "time_sec", Parsed.TimeSec),
-             ReadClipKeyField(Value, "translation_pixels", Parsed.TranslationPixels),
-             ReadClipKeyField(Value, "scale", Parsed.Scale),
-             ReadClipKeyField(Value, "rotation", Parsed.Rotation),
-             ReadClipKeyField(Value, "opacity", Parsed.Opacity),
-             ReadClipKeyField(Value, "fill_color", Parsed.FillColor),
-             ReadClipKeyField(Value, "border_color", Parsed.BorderColor),
-             ReadClipKeyField(Value, "text_color", Parsed.TextColor),
-             ReadClipKeyField(Value, "easing", Parsed.Easing),
-         }) {
-        if (!Read) {
-            return Fail(Read.error());
-        }
+    Reader.Read("time_sec", Parsed.TimeSec);
+    Reader.Read("translation_pixels", Parsed.TranslationPixels);
+    Reader.Read("scale", Parsed.Scale);
+    Reader.Read("rotation", Parsed.Rotation);
+    Reader.Read("opacity", Parsed.Opacity);
+    Reader.Read("fill_color", Parsed.FillColor);
+    Reader.Read("border_color", Parsed.BorderColor);
+    Reader.Read("text_color", Parsed.TextColor);
+    Reader.Read("easing", Parsed.Easing);
+    if (Parsed.TimeSec < 0.0f) {
+        Reader.Fail("time_sec", "must be 0 or more");
     }
-    if (Parsed.TimeSec < 0.0f || Parsed.Opacity < 0.0f || Parsed.Opacity > 1.0f) {
-        return Fail(ErrorCode::InvalidData, "UiClip key: time_sec is at least 0 and opacity is from 0 to 1");
+    if (Parsed.Opacity < 0.0f || Parsed.Opacity > 1.0f) {
+        Reader.Fail("opacity", "must be from 0 to 1");
+    }
+    if (Result<void> Read = Reader.Finish(); !Read) {
+        return Fail(std::move(Read).error());
     }
     return Parsed;
 }

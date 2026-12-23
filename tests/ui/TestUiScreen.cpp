@@ -172,6 +172,8 @@ TEST_CASE(
     CHECK(Test.Find("footer").IsValid());
     CHECK(Test.Ui.GetWorld().Get<ui::PanelComponent>(Title).Style == "button_pressed"_id);
     CHECK(Test.Ui.GetWorld().Get<ui::NodeRuntimeComponent>(Title).SizePixels.y == 200.0f);
+    CHECK(Test.Ui.GetWorld().Get<ui::NodeRuntimeComponent>(Test.Find("footer")).PositionPixels.y == 0.0f);
+    CHECK(Test.Ui.GetWorld().Get<ui::NodeRuntimeComponent>(Title).PositionPixels.y == 80.0f);
 
     constexpr const char* Other =
         R"({"schema_version": 5, "screen": "hud", "entities": [{"name": "root", "components": {"Node": {}}}]})";

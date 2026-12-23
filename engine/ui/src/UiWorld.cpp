@@ -340,6 +340,16 @@ core::Json MergeScenes(const std::vector<ScreenFile>& Open) {
     return Scene;
 }
 
+UiFileOrder ReadFileOrder(const world::World& Entities, const core::Json& Scene) {
+    UiFileOrder Order;
+    for (const core::Json& Entity : Scene["entities"].Elements()) {
+        if (const std::optional<core::Uuid> Id = core::Uuid::Parse(*Entity["uuid"].AsString()); Id.has_value()) {
+            Order.PlaceOf.emplace(Entities.FindEntityByUuid(*Id).Pack64(), Order.PlaceOf.size());
+        }
+    }
+    return Order;
+}
+
 UiScreenLayer MakeLayer(const world::World& Entities, const ScreenFile& Screen) {
     UiScreenLayer Layer{.Path = Screen.Path, .InputMode = Screen.InputMode, .CancelAction = Screen.CancelAction};
     for (const core::Json& Entity : Screen.Scene["entities"].Elements()) {
@@ -402,6 +412,7 @@ core::Result<void> UiWorld::Impl::ShowScreens(std::vector<ScreenFile> Next) {
     MoveFocusToTop(Shown, Layers, *Entities.TryGetResource<InputFocus>());
     Shown.Layers = std::move(Layers);
     Entities.TryGetResource<UiPreviewItem>()->Value = std::move(PreviewItem);
+    *Entities.TryGetResource<UiFileOrder>() = ReadFileOrder(Entities, Scene);
     Screens = std::move(Next);
     StackScene = std::move(Scene);
     Templates = std::move(OpenTemplates);
@@ -696,6 +707,7 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     Entities.SetResource(UiStyles{});
     Entities.SetResource(UiBindingFrame{});
     Entities.SetResource(UiPreviewItem{});
+    Entities.SetResource(UiFileOrder{});
     Entities.SetResource(UiTextures{});
     Entities.SetResource(UiDrag{});
     Entities.SetResource(UiScrollBarDrag{});
