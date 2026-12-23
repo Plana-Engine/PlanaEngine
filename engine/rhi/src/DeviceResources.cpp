@@ -348,8 +348,8 @@ bool Device::UploadTextureSubresources(
     for (usize Index = 0; Uploaded && Index < Slices.size(); ++Index) {
         Uploaded = UploadBufferData(Staging, Slices[Index].Pixels, Slices[Index].SizeBytes, Offsets[Index]);
     }
-    Uploaded =
-        Uploaded && ImmediateSubmit([&](CommandList& Command) {
+    if (Uploaded) {
+        Uploaded = ImmediateSubmit([&](CommandList& Command) {
             Command.TextureTransition(DestinationTexture, ResourceState::Undefined, ResourceState::TransferDestination);
             for (usize Index = 0; Index < Slices.size(); ++Index) {
                 Command.CopyBufferToTextureSubresource(
@@ -362,6 +362,7 @@ bool Device::UploadTextureSubresources(
             }
             Command.TextureTransition(DestinationTexture, ResourceState::TransferDestination, FinalState);
         });
+    }
     DestroyBuffer(Staging);
     return Uploaded;
 }

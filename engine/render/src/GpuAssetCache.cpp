@@ -98,10 +98,19 @@ core::Result<void> GpuAssetCache::ImplState::CreateBuiltinTextures() {
         rhi::Format PixelFormat;
     };
     const std::array<SinglePixelTexture, 4> SinglePixelTextures = {{
-        {White, "DefaultWhiteTexture", {255, 255, 255, 255}, rhi::Format::RGBA8Srgb},
-        {Black, "DefaultBlackTexture", {0, 0, 0, 255}, rhi::Format::RGBA8Srgb},
-        {FlatNormal, "DefaultFlatNormalTexture", {128, 128, 255, 255}, rhi::Format::RGBA8Unorm},
-        {NeutralOrm, "DefaultOrmTexture", {255, 255, 255, 255}, rhi::Format::RGBA8Unorm},
+        {.Target = White,
+         .Name = "DefaultWhiteTexture",
+         .Rgba = {255, 255, 255, 255},
+         .PixelFormat = rhi::Format::RGBA8Srgb},
+        {.Target = Black, .Name = "DefaultBlackTexture", .Rgba = {0, 0, 0, 255}, .PixelFormat = rhi::Format::RGBA8Srgb},
+        {.Target = FlatNormal,
+         .Name = "DefaultFlatNormalTexture",
+         .Rgba = {128, 128, 255, 255},
+         .PixelFormat = rhi::Format::RGBA8Unorm},
+        {.Target = NeutralOrm,
+         .Name = "DefaultOrmTexture",
+         .Rgba = {255, 255, 255, 255},
+         .PixelFormat = rhi::Format::RGBA8Unorm},
     }};
     for (const SinglePixelTexture& Each : SinglePixelTextures) {
         const core::Result<SampledTexture> Created = CreateSampledTexture2D(
@@ -120,6 +129,7 @@ core::Result<void> GpuAssetCache::ImplState::CreateBuiltinTextures() {
 
     const std::vector<std::vector<u8>> CheckerMips = BuildCheckerMipChain();
     std::vector<rhi::TextureUploadSlice> CheckerSlices;
+    CheckerSlices.reserve(CheckerMips.size());
     for (usize Mip = 0; Mip < CheckerMips.size(); ++Mip) {
         CheckerSlices.push_back(
             rhi::TextureUploadSlice{

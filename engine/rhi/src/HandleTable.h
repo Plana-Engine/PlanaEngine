@@ -27,9 +27,9 @@ public:
     }
 
     [[nodiscard]] auto* Find(this auto& Self, HandleType Handle) noexcept {
-        const bool Found = Handle.Index < Self.Slots.size() && Self.Slots[Handle.Index].Object.has_value() &&
-            Self.Slots[Handle.Index].Generation == Handle.Generation;
-        return Found ? &*Self.Slots[Handle.Index].Object : nullptr;
+        auto* const Held = Handle.Index < Self.Slots.size() ? &Self.Slots[Handle.Index] : nullptr;
+        return Held != nullptr && Held->Generation == Handle.Generation && Held->Object.has_value() ? &*Held->Object
+                                                                                                    : nullptr;
     }
 
     [[nodiscard]] std::optional<ObjectType> Take(HandleType Handle) {

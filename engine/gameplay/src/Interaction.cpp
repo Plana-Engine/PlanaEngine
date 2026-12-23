@@ -435,18 +435,17 @@ void StartInteraction(
 [[nodiscard]] std::optional<InteractionCancelReason> FindCancelReason(
     const InteractionWorld& World,
     const InteractorBody& Interactor,
-    const EvaluatedActions& Options,
-    std::optional<usize> Held,
+    const EvaluatedAction* Held,
     const InteractorRuntimeComponent& Focus
 ) {
     const world::EntityId Target = World.Resolve(Focus.Focused);
     if (!FindEnabledTarget(World, Target)) {
         return InteractionCancelReason::TargetUnavailable;
     }
-    if (!Held || !Options[*Held].IsAvailable()) {
+    if (Held == nullptr || !Held->IsAvailable()) {
         return InteractionCancelReason::ConditionFailed;
     }
-    if (!CanReach(World, Interactor, Target, Options[*Held])) {
+    if (!CanReach(World, Interactor, Target, *Held)) {
         return InteractionCancelReason::OutOfReach;
     }
     return FindInputCancelReason(World, Interactor.Entity, Focus);
@@ -479,13 +478,15 @@ enum class HoldStep : u8 {
         return HoldStep::KeepsInteractorBusy;
     }
     if (const std::optional<InteractionCancelReason> Reason =
-            FindCancelReason(World, Interactor, Options, Held, Focus)) {
+            FindCancelReason(World, Interactor, Held ? &Options[*Held] : nullptr, Focus)) {
         CancelProgress(World, Interactor.Entity, Focus, *Reason);
         return *Reason == InteractionCancelReason::Canceled ? HoldStep::KeepsInteractorBusy
                                                             : HoldStep::LetsInteractorAct;
     }
-    ShowOptions(World, Target, Options, *Held, Focus);
-    AdvanceProgress(World, Interactor.Entity, Target, Options[*Held], Time.DeltaSec, Focus);
+    if (Held) {
+        ShowOptions(World, Target, Options, *Held, Focus);
+        AdvanceProgress(World, Interactor.Entity, Target, Options[*Held], Time.DeltaSec, Focus);
+    }
     return Focus.InProgress ? HoldStep::KeepsInteractorBusy : HoldStep::LetsInteractorAct;
 }
 
