@@ -6,8 +6,12 @@
 #include "plana/core/BuildInfo.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
+#include "plana/core/Math.h"
+#include "plana/core/Reflection.h"
 #include "plana/core/Uuid.h"
 #include "plana/gameplay/GameModule.h"
+#include "plana/render/CameraData.h"
+#include "plana/render/Renderer.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/SequencePlayer.h"
@@ -18,6 +22,17 @@ namespace {
 
 constexpr std::array<std::string_view, 5>
     CameraViewComponents{"Transform", "Camera", "Projection", "Exposure", "DepthOfField"};
+
+[[nodiscard]] core::Json ToJson(const render::CameraData& Camera) {
+    return core::Json{
+        {"position", core::FieldCodec<core::WorldPosition64>::ToJson(Camera.WorldOrigin)},
+        {"forward", core::FieldCodec<core::Vec3>::ToJson(Camera.Forward)},
+        {"up", core::FieldCodec<core::Vec3>::ToJson(Camera.Up)},
+        {"orthographic", Camera.Orthographic},
+        {"fov_y_deg", glm::degrees(Camera.FovYRadians)},
+        {"orthographic_height_m", Camera.OrthographicHeight},
+    };
+}
 
 }  // namespace
 
@@ -78,6 +93,8 @@ core::Json Runtime::BuildCaptureMetadata() {
         {"sim_tick", Self->Stats.SimTicksExecuted},
         {"fixed_tick_hz", Self->Config.Project.FixedTickHz},
         {"sim_paused", Self->SimulationPaused},
+        {"time_sec", GetRewindTimeline().CurrentSec},
+        {"drawn_camera", IsGraphicsActive() ? ToJson(Self->RendererLayer->GetRenderCamera()) : core::Json(nullptr)},
         {"camera", std::move(CameraJson)},
         {"sequences", std::move(Sequences)},
         {"tuning", std::move(Tuning)},

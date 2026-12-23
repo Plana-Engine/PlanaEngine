@@ -1,5 +1,6 @@
 #include "plana/cli/CliApp.h"
 
+#include <chrono>
 #include <cstdio>
 #include <format>
 #include <fstream>
@@ -256,6 +257,11 @@ i32 RunCli(
         }
     }
 
+    if (Parsed->CrashedProcess.has_value() &&
+        !platform::WaitForProcessExit(*Parsed->CrashedProcess, std::chrono::seconds(30))) {
+        PLANA_LOG_WARN("The crashed process {} has not ended; its agent port may be taken", *Parsed->CrashedProcess);
+    }
+
     runtime::Runtime EngineRuntime;
     if (!launch::StartRuntime(EngineRuntime, *Parsed, GameModule, Project)) {
         return 1;
@@ -283,6 +289,9 @@ i32 RunCli(
         ToolsConfig.ConnectAiChatAtStart = true;
         ToolsConfig.StartPaused = true;
         ToolsConfig.KeepUnsavedEdits = true;
+        // A run with an end of its own (--frames, --rpc) reports the crash and stops.
+        ToolsConfig.RelaunchAfterCrash = Parsed->GetFrames() == 0 && BatchCommands.empty();
+        ToolsConfig.CrashedProcess = Parsed->CrashedProcess;
         ToolsConfig.GameLibrary = Library;
         ToolsConfig.AiChatStateDirectory = Parsed->AiChatDirectory;
         ToolsConfig.PreferencesFile = editor::GetDefaultPreferencesFile();

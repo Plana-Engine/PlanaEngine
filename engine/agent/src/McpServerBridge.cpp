@@ -351,13 +351,10 @@ core::Json McpServerBridge::HandleToolsCall(const core::Json& Id, const core::Js
         });
     }
 
-    const bool GoldenFailed = ToolResult.IsObject() && ToolResult.Contains("golden_diff") &&
-        ToolResult["golden_diff"].IsObject() && !ToolResult["golden_diff"]["passed"].AsBool().value_or(true);
-
     return MakeMcpResult(
         Id,
         core::Json{
-            {"isError", GoldenFailed},
+            {"isError", false},
             {"content", std::move(ContentBlocks)},
             {"structuredContent", ToolResult},
         }
