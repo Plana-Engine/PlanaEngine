@@ -51,6 +51,7 @@ public:
     [[nodiscard]] core::Result<world::EntityId> Spawn(
         const core::Uuid& Id,
         const std::string& Name,
+        std::string_view PrimitiveMeshPath,
         const core::Json& Components,
         const std::optional<core::WorldPosition64>& LookAt
     );

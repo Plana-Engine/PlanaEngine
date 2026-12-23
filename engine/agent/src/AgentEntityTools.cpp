@@ -9,6 +9,7 @@
 #include "AgentToolParams.h"
 #include "WorldEditor.h"
 #include "plana/agent/EditorCommandRegistry.h"
+#include "plana/asset/BuiltinPrimitives.h"
 #include "plana/core/Log.h"
 #include "plana/core/Math.h"
 #include "plana/core/Types.h"
@@ -79,13 +80,21 @@ const core::TypeDescriptor& EntityLocalToWorldParams::DescribeType() {
 }
 
 const core::TypeDescriptor& EntitySpawnParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<EntitySpawnParams>()
-                                                       .Field("Name", &EntitySpawnParams::Name)
-                                                       .Field("Uuid", &EntitySpawnParams::Uuid)
-                                                       .Describe("Empty picks a new random uuid")
-                                                       .Field("Components", &EntitySpawnParams::Components)
-                                                       .Field("LookAt", &EntitySpawnParams::LookAt)
-                                                       .Build();
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<EntitySpawnParams>()
+            .Field("Name", &EntitySpawnParams::Name)
+            .Field("Uuid", &EntitySpawnParams::Uuid)
+            .Describe("Empty picks a new random uuid")
+            .Field("Primitive", &EntitySpawnParams::Primitive)
+            .OneOf(asset::BuiltinPrimitiveMeshPaths)
+            .Describe(
+                "Built-in shape to draw and collide with, 1 m wide: adds "
+                "Transform, Mesh and a fitting Collider (none on an entity with a "
+                "parent); components changes their fields"
+            )
+            .Field("Components", &EntitySpawnParams::Components)
+            .Field("LookAt", &EntitySpawnParams::LookAt)
+            .Build();
     return Descriptor;
 }
 
@@ -348,7 +357,8 @@ core::Result<core::Json> EditorCommandRegistry::HandleEntitySpawn(
     if (!Id.IsValid()) {
         return core::Fail(core::ErrorCode::InvalidData, "invalid 'uuid' format (expected non-zero 8-4-4-4-12 hex)");
     }
-    const core::Result<world::EntityId> Created = Editor.Spawn(Id, Params.Name, Params.Components, Params.LookAt);
+    const core::Result<world::EntityId> Created =
+        Editor.Spawn(Id, Params.Name, Params.Primitive, Params.Components, Params.LookAt);
     if (!Created) {
         return core::Fail(Created.error());
     }

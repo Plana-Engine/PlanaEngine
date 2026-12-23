@@ -419,6 +419,7 @@ struct EntityLocalToWorldParams {
 struct EntitySpawnParams {
     std::string Name;
     std::string Uuid;
+    std::string Primitive;
     core::Json Components;
     std::optional<core::WorldPosition64> LookAt;
 

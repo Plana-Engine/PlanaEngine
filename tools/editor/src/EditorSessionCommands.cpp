@@ -377,11 +377,14 @@ void EditorSession::ImplState::DuplicateSelected() {
                                        : std::format("Duplicated {} entities", Copies.size());
 }
 
-void EditorSession::ImplState::CreateEntity(std::string_view Name, core::Json Components) {
+void EditorSession::ImplState::CreateEntity(std::string_view Name, std::string_view Primitive, core::Json Components) {
     const core::WorldPosition64 Point =
         FindViewportPoint(*RuntimePtr, 0.0f, 0.0f).value_or(core::WorldPosition64{0.0, 0.0, 0.0});
     Components["Transform"] = core::Json{{"position", {Point.X, Point.Y, Point.Z}}};
-    const core::Json Params{{"name", Name}, {"components", std::move(Components)}};
+    core::Json Params{{"name", Name}, {"components", std::move(Components)}};
+    if (!Primitive.empty()) {
+        Params["primitive"] = Primitive;
+    }
     if (const core::Result<core::Json> Spawned = InvokeAsPerson("entity_spawn", Params)) {
         Selection.Set(FindEntityOf(RuntimePtr->GetWorld(), *Spawned));
         InitialSelectionDone = true;

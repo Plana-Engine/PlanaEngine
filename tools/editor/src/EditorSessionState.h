@@ -310,9 +310,9 @@ struct EditorSession::ImplState {
     [[nodiscard]] std::vector<core::Json> EditEachSelected(std::string_view CommandName);
     void DuplicateSelected();
     void DeleteSelected();
-    // Create menu: spawns an entity with these components where the middle of the 3D view hits the scene, and
-    // selects it.
-    void CreateEntity(std::string_view Name, core::Json Components);
+    // Create menu: spawns an entity (a built-in primitive's mesh path, or empty) with these components where the
+    // middle of the 3D view hits the scene, and selects it.
+    void CreateEntity(std::string_view Name, std::string_view Primitive, core::Json Components);
     // Runs edit_undo or edit_redo and says in the status bar what changed.
     void TakeBackEdit(std::string_view CommandName, std::string_view Label);
     void SetImmersive(bool On);

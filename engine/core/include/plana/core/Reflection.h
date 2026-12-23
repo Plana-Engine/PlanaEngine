@@ -647,6 +647,10 @@ public:
     }
 
     TypeBuilder& OneOf(std::initializer_list<std::string_view> Values) {
+        return OneOf(std::span<const std::string_view>(Values.begin(), Values.size()));
+    }
+
+    TypeBuilder& OneOf(std::span<const std::string_view> Values) {
         FieldDescriptor& Last = LastField();
         PLANA_ASSERT(
             Last.Kind == FieldKind::String,

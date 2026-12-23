@@ -9,6 +9,7 @@
 
 #include "AgentToolParams.h"
 #include "plana/agent/MaterialOverrides.h"
+#include "plana/asset/BuiltinPrimitives.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/runtime/Runtime.h"
@@ -118,6 +119,27 @@ void LookAt(world::World& TargetWorld, world::EntityId Entity, const core::World
     }
     const core::Result<core::Uuid> Id = core::FieldCodec<core::Uuid>::FromJson(*Parent);
     return Id && !Id->IsValid();
+}
+
+// The Collider fields that differ from its defaults, which fit the box.
+[[nodiscard]] core::Json MakePrimitiveCollider(std::string_view MeshAssetPath) {
+    if (MeshAssetPath == asset::BuiltinSphereMeshPath) {
+        return {{"shape", "Sphere"}};
+    }
+    if (MeshAssetPath == asset::BuiltinCapsuleMeshPath) {
+        return {{"shape", "Capsule"}};
+    }
+    if (MeshAssetPath == asset::BuiltinCylinderMeshPath) {
+        return {{"shape", "Cylinder"}};
+    }
+    if (MeshAssetPath == asset::BuiltinPlaneMeshPath) {
+        // The plane has no thickness: a thin box whose top is the plane.
+        return {{"half_extents_m", {0.5, 0.05, 0.5}}, {"local_offset_m", {0.0, -0.05, 0.0}}};
+    }
+    if (MeshAssetPath == asset::BuiltinConeMeshPath || MeshAssetPath == asset::BuiltinRampMeshPath) {
+        return {{"shape", "ConvexHull"}, {"mesh_asset_path", MeshAssetPath}};
+    }
+    return core::Json::MakeObject();
 }
 
 }  // namespace
@@ -275,6 +297,7 @@ void WorldEditor::RecordDestroyed(UndoStep& Step, world::EntityId Entity) {
 core::Result<world::EntityId> WorldEditor::Spawn(
     const core::Uuid& Id,
     const std::string& Name,
+    std::string_view PrimitiveMeshPath,
     const core::Json& AskedComponents,
     const std::optional<core::WorldPosition64>& LookAtPoint
 ) {
@@ -289,6 +312,20 @@ core::Result<world::EntityId> WorldEditor::Spawn(
             Components = core::Json::MakeObject();
         }
         Components["ChildOf"] = core::Json{{"parent", TargetWorld.GetUuid(PrefabRoot).ToString()}};
+    }
+    if (!PrimitiveMeshPath.empty()) {
+        core::Json WithPrimitive{
+            {"Transform", core::Json::MakeObject()},
+            {"Mesh", {{"mesh_asset_path", PrimitiveMeshPath}}},
+        };
+        // A Collider works only on an entity without a parent.
+        if (SetsNoParent(Components)) {
+            WithPrimitive["Collider"] = MakePrimitiveCollider(PrimitiveMeshPath);
+        }
+        if (!Components.IsNull()) {
+            WithPrimitive.MergePatch(Components);
+        }
+        Components = std::move(WithPrimitive);
     }
     if (core::Result<void> Checked =
             CheckChanges(world::EntityId{}, EntityChanges{.Components = Components, .LookAt = LookAtPoint});

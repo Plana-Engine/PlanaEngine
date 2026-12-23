@@ -9,6 +9,7 @@
 
 #include "EditorSessionState.h"
 #include "ViewMenu.h"
+#include "plana/asset/BuiltinPrimitives.h"
 #include "plana/platform/InputActionMap.h"
 
 namespace plana::editor {
@@ -174,45 +175,25 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListEditRows() {
 std::vector<ShellMenuRow> EditorSession::ImplState::ListCreateRows() {
     struct CreateKind {
         const char* Label;
-        const char* Name;
-        const char* Component;
-        const char* Mesh;
-        bool GroupStart;
+        std::string_view Name;
+        std::string_view Primitive{};
+        std::string_view Component{};
+        bool GroupStart = false;
     };
-    // Primitives draw with the engine's built-in meshes; lights and the camera start with their defaults.
-    static constexpr std::array<CreateKind, 8> Kinds = {{
-        {.Label = "editor.item.empty_entity", .Name = "Entity", .Component = "", .Mesh = "", .GroupStart = false},
-        {.Label = "editor.item.cube",
-         .Name = "Cube",
-         .Component = "Mesh",
-         .Mesh = "engine://primitives/box",
-         .GroupStart = true},
-        {.Label = "editor.item.sphere",
-         .Name = "Sphere",
-         .Component = "Mesh",
-         .Mesh = "engine://primitives/sphere",
-         .GroupStart = false},
-        {.Label = "editor.item.plane",
-         .Name = "Plane",
-         .Component = "Mesh",
-         .Mesh = "engine://primitives/plane",
-         .GroupStart = false},
-        {.Label = "editor.item.point_light",
-         .Name = "Point Light",
-         .Component = "PointLight",
-         .Mesh = "",
-         .GroupStart = true},
-        {.Label = "editor.item.spot_light",
-         .Name = "Spot Light",
-         .Component = "SpotLight",
-         .Mesh = "",
-         .GroupStart = false},
-        {.Label = "editor.item.directional_light",
-         .Name = "Directional Light",
-         .Component = "DirectionalLight",
-         .Mesh = "",
-         .GroupStart = false},
-        {.Label = "editor.item.camera", .Name = "Camera", .Component = "Camera", .Mesh = "", .GroupStart = true},
+    // Primitives come with their mesh and collider; lights and the camera start with their defaults.
+    static constexpr std::array<CreateKind, 12> Kinds = {{
+        {.Label = "editor.item.empty_entity", .Name = "Entity"},
+        {.Label = "editor.item.cube", .Name = "Cube", .Primitive = asset::BuiltinBoxMeshPath, .GroupStart = true},
+        {.Label = "editor.item.sphere", .Name = "Sphere", .Primitive = asset::BuiltinSphereMeshPath},
+        {.Label = "editor.item.cylinder", .Name = "Cylinder", .Primitive = asset::BuiltinCylinderMeshPath},
+        {.Label = "editor.item.cone", .Name = "Cone", .Primitive = asset::BuiltinConeMeshPath},
+        {.Label = "editor.item.capsule", .Name = "Capsule", .Primitive = asset::BuiltinCapsuleMeshPath},
+        {.Label = "editor.item.plane", .Name = "Plane", .Primitive = asset::BuiltinPlaneMeshPath},
+        {.Label = "editor.item.ramp", .Name = "Ramp", .Primitive = asset::BuiltinRampMeshPath},
+        {.Label = "editor.item.point_light", .Name = "Point Light", .Component = "PointLight", .GroupStart = true},
+        {.Label = "editor.item.spot_light", .Name = "Spot Light", .Component = "SpotLight"},
+        {.Label = "editor.item.directional_light", .Name = "Directional Light", .Component = "DirectionalLight"},
+        {.Label = "editor.item.camera", .Name = "Camera", .Component = "Camera", .GroupStart = true},
     }};
     std::vector<ShellMenuRow> Rows;
     Rows.reserve(Kinds.size());
@@ -222,12 +203,10 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListCreateRows() {
                 .Item = EditorMenuItem{.Label = Kind.Label, .GroupStart = Kind.GroupStart},
                 .Run = [this, Kind] {
                     core::Json Components = core::Json::MakeObject();
-                    if (Kind.Mesh[0] != '\0') {
-                        Components[Kind.Component] = core::Json{{"mesh_asset_path", Kind.Mesh}};
-                    } else if (Kind.Component[0] != '\0') {
+                    if (!Kind.Component.empty()) {
                         Components[Kind.Component] = core::Json::MakeObject();
                     }
-                    CreateEntity(Kind.Name, std::move(Components));
+                    CreateEntity(Kind.Name, Kind.Primitive, std::move(Components));
                 },
             }
         );

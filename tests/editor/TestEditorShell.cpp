@@ -4,6 +4,7 @@
 #include <array>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_range_equals.hpp>
 
 #if defined(PLANA_BUILD_EDITOR)
 #include <algorithm>
@@ -26,11 +27,13 @@
 #include "plana/agent/EditSource.h"
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/agent/UndoStack.h"
+#include "plana/asset/BuiltinPrimitives.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Math.h"
 #include "plana/editor/EditorApp.h"
+#include "plana/physics/PhysicsComponents.h"
 #include "plana/platform/InputActionMap.h"
 #include "plana/platform/InputFrame.h"
 #include "plana/platform/Platform.h"
@@ -440,8 +443,21 @@ TEST_CASE("plana::editor every Create menu item spawns its entity", "[editor][sh
     world::World& World = Test.Engine.GetWorld();
 
     // Rows start under the popup's border and padding; a row that starts a group has a separator line above it.
-    constexpr std::array<std::string_view, 8> Names =
-        {"Entity", "Cube", "Sphere", "Plane", "Point Light", "Spot Light", "Directional Light", "Camera"};
+    constexpr std::array<std::string_view, 12> Names = {
+        "Entity",
+        "Cube",
+        "Sphere",
+        "Cylinder",
+        "Cone",
+        "Capsule",
+        "Plane",
+        "Ramp",
+        "Point Light",
+        "Spot Light",
+        "Directional Light",
+        "Camera",
+    };
+    std::vector<std::string> MadeMeshes;
     for (usize Row = 0; Row < Names.size(); ++Row) {
         Test.Click(ShellTestEditor::Center(Test.Node("menu_create")));
         const ui::UiNodeRect Popup = Test.Node("menu_create_popup");
@@ -452,7 +468,13 @@ TEST_CASE("plana::editor every Create menu item spawns its entity", "[editor][sh
         const world::EntityId Made = Test.Session.GetSelectedEntity();
         REQUIRE(World.IsAlive(Made));
         CHECK(World.Get<world::NameComponent>(Made).Name == Names[Row]);
+        const auto* const Mesh = World.TryGet<world::MeshComponent>(Made);
+        CHECK(World.Has<physics::ColliderComponent>(Made) == (Mesh != nullptr));
+        if (Mesh != nullptr) {
+            MadeMeshes.push_back(Mesh->MeshAssetPath.GetPath());
+        }
     }
+    CHECK_THAT(MadeMeshes, Catch::Matchers::UnorderedRangeEquals(asset::BuiltinPrimitiveMeshPaths));
 }
 
 TEST_CASE("plana::editor play options drop-down changes the play speed", "[editor][shell]") {
