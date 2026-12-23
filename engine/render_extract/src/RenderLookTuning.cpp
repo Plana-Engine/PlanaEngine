@@ -260,6 +260,15 @@ void RegisterAdvanced(core::TypeBuilder<RenderTuningParams>& Builder) {
         )
         .Range(0.25, 4.0)
         .Field(
+            "Advanced.TaaMotionSharpenStrength",
+            &Self::Advanced,
+            &render::RenderAdvancedSettings::TaaMotionSharpenStrength
+        )
+        .Describe(
+            "Sharpening that gives back the detail Taa loses where the image moves (0 = off, a still is not touched)"
+        )
+        .Range(0.0, 1.0)
+        .Field(
             "Advanced.ScreenReflectionRefineSteps",
             &Self::Advanced,
             &render::RenderAdvancedSettings::ScreenReflectionRefineSteps
