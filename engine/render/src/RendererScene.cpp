@@ -907,6 +907,12 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
     Globals.ScreenReflectionBindless = F.RunScreenReflections
         ? Targets.ScreenReflection[AccumulatedReflectionIndex(RenderedFrames)].GetIndexForGpuTable()
         : rhi::Device::InvalidBindlessIndex;
+    if (F.RunScreenReflections && std::ranges::any_of(F.TransparentDraws, [](const TransparentDrawItem& Item) {
+            return Item.CustomShaderPath.empty();
+        })) {
+        F.ReflectionDepth = &Targets.ReflectionDepth;
+        Globals.ReflectionDepthBindless = Targets.ReflectionDepth.GetIndexForGpuTable();
+    }
     OrderTransparentRuns(F);
     if (!PrepareLocalLights(Camera, RingSlot, Globals) || !PrepareDecals(Camera, RingSlot, Globals) ||
         !PrepareVolumetrics(Camera, RingSlot, ViewW, ViewH) || !PrepareParticles(Camera, RingSlot)) {

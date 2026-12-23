@@ -303,6 +303,7 @@ struct Renderer::ImplState {
     void AddPrepassAndOcclusionPasses(FrameState& F);
     [[nodiscard]] PrepassPipelineSet SelectPrepassPipelines(const FrameState& F) const;
     void AddScreenReflectionPasses(FrameState& F);
+    void AddGlassReflectorPasses(FrameState& F, const ScreenReflectionPushConstants& Shared);
     [[nodiscard]] bool EnsureScreenReflectionTargets(u32 Width, u32 Height);
     void DestroyScreenReflectionTargets();
     [[nodiscard]] bool PrepareRayScene(const FrameState& F);
