@@ -1928,11 +1928,11 @@ namespace {
          core::Json::MakeArray({
              {{"name", "PreviewCamera"},
               {"components",
-               {{"Prefab", {{"path", "engine://prefabs/particle_preview/night_camera.prefab.json"}}},
+               {{"Prefab", {{"path", "engine://editor/prefabs/particle_preview/night_camera.prefab.json"}}},
                 {"Transform", {{"position", {0.0, 1.0, 3.0}}}}}}},
              {{"name", "Stage"},
               {"components",
-               {{"Prefab", {{"path", "engine://prefabs/particle_preview/night_stage.prefab.json"}}},
+               {{"Prefab", {{"path", "engine://editor/prefabs/particle_preview/night_stage.prefab.json"}}},
                 {"Transform", core::Json::MakeObject()}}}},
              {{"name", "Effect"},
               {"components",

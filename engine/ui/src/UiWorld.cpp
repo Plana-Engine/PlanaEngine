@@ -35,14 +35,29 @@ bool IsLanguageCode(std::string_view Code) {
     });
 }
 
-core::Result<UiStrings> LoadLanguageStrings(const UiFileReader& ReadFile, std::string_view Language) {
+std::vector<std::string> ListStringTables(UiPurpose Purpose, std::string_view Language) {
+    if (Purpose == UiPurpose::Editor) {
+        return {std::format("engine://editor/localization/{}.json", Language)};
+    }
+    return {
+        std::format("engine://localization/engine_{}.json", Language),
+        std::format("game://localization/{}.json", Language)
+    };
+}
+
+core::Result<UiStrings> LoadLanguageStrings(
+    const UiFileReader& ReadFile,
+    UiPurpose Purpose,
+    std::string_view Language
+) {
     UiStrings Strings;
     bool AnyTable = false;
-    for (const std::string_view PathFormat : {"engine://localization/engine_{}.json", "game://localization/{}.json"}) {
-        const std::string Path = std::vformat(PathFormat, std::make_format_args(Language));
+    std::string Missing;
+    for (const std::string& Path : ListStringTables(Purpose, Language)) {
         const core::Result<std::vector<u8>> Bytes = ReadFile(Path);
         if (!Bytes) {
             if (Bytes.error().Code == core::ErrorCode::NotFound) {
+                Missing += std::format("{}{}", Missing.empty() ? "" : ", ", Path);
                 continue;
             }
             return core::Fail(Bytes.error().Code, std::format("string table '{}': {}", Path, Bytes.error().Message));
@@ -63,11 +78,7 @@ core::Result<UiStrings> LoadLanguageStrings(const UiFileReader& ReadFile, std::s
     if (!AnyTable) {
         return core::Fail(
             core::ErrorCode::NotFound,
-            std::format(
-                "language '{0}' has no string table: neither engine://localization/engine_{0}.json nor "
-                "game://localization/{0}.json exists",
-                Language
-            )
+            std::format("language '{}' has no string table (looked for {})", Language, Missing)
         );
     }
     return Strings;
@@ -123,12 +134,12 @@ struct UiWorld::Impl {
 
 namespace {
 
-core::Result<UiStyles> ReadStyleFiles(const UiFileReader& ReadFile) {
+core::Result<UiStyles> ReadStyleFiles(const UiFileReader& ReadFile, UiPurpose Purpose) {
     std::vector<core::Json> Files;
-    for (const std::string_view Path : UiStyleFiles) {
+    for (const std::string_view Path : Purpose == UiPurpose::Editor ? EditorUiStyleFiles : UiStyleFiles) {
         const core::Result<std::vector<u8>> Bytes = ReadFile(Path);
         if (!Bytes) {
-            if (Bytes.error().Code == core::ErrorCode::NotFound && Path != UiStyleFiles.front()) {
+            if (Bytes.error().Code == core::ErrorCode::NotFound && Path.starts_with("game://")) {
                 continue;
             }
             return core::Fail(Bytes.error().Code, std::format("style file '{}': {}", Path, Bytes.error().Message));
@@ -436,7 +447,7 @@ core::Result<void> UiWorld::LoadStyles() {
     if (!Self->ReadFile) {
         return core::Fail(core::ErrorCode::Refused, "the UI has no file reader (UiWorldConfig::ReadFile)");
     }
-    core::Result<UiStyles> Loaded = ReadStyleFiles(Self->ReadFile);
+    core::Result<UiStyles> Loaded = ReadStyleFiles(Self->ReadFile, Self->Purpose);
     if (!Loaded) {
         return core::Fail(std::move(Loaded).error());
     }
@@ -496,13 +507,13 @@ core::Result<void> UiWorld::SetLanguage(std::string_view Language) {
             std::format(R"('{}' is not a language code: lowercase letters, digits and '-', such as "ko")", Language)
         );
     }
-    auto Shown = LoadLanguageStrings(Self->ReadFile, Language);
+    auto Shown = LoadLanguageStrings(Self->ReadFile, Self->Purpose, Language);
     if (!Shown) {
         return core::Fail(Shown.error().Code, Shown.error().Message);
     }
     UiStringTable Loaded;
     if (Language != Self->DefaultLanguage) {
-        auto Fallback = LoadLanguageStrings(Self->ReadFile, Self->DefaultLanguage);
+        auto Fallback = LoadLanguageStrings(Self->ReadFile, Self->Purpose, Self->DefaultLanguage);
         if (!Fallback) {
             return core::Fail(Fallback.error().Code, std::format("default language: {}", Fallback.error().Message));
         }

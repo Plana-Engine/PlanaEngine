@@ -73,6 +73,22 @@ class CheckLocalizationTest(unittest.TestCase):
                 errors, ["forest: 'hud.amo' is in localization/en.json but not in the default language 'ko'"]
             )
 
+    def test_the_editor_has_its_own_table(self):
+        with tempfile.TemporaryDirectory() as root:
+            make_repository(root)
+            write(root, "content/editor/localization/ko.json", {"editor.save": "저장", "editor.old": "옛날"})
+            write(root, "tools/editor/src/Shell.cpp", 'const char* Key = "editor.save";\n')
+            write(
+                root,
+                "content/editor/ui/shell.ui.json",
+                {"entities": [{"name": "open", "components": {"Text": {"key": "editor.open"}}}]},
+            )
+            errors, notes = check_localization.check_repository(root)
+            self.assertEqual(len(errors), 1)
+            self.assertIn("shell.ui.json", errors[0])
+            self.assertIn("entity 'open' shows key 'editor.open'", errors[0])
+            self.assertIn("editor: 1 key(s) nothing names: editor.old", notes)
+
     def test_the_game_default_language_comes_from_its_project(self):
         with tempfile.TemporaryDirectory() as root:
             make_repository(root, game_language="en")

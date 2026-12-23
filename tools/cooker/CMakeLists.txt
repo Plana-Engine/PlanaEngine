@@ -89,12 +89,14 @@ set(_plana_pbr_material_kit_gltf "${CMAKE_SOURCE_DIR}/content/models/pbr_materia
 set(_plana_showcase_glass_gltf
     "${CMAKE_SOURCE_DIR}/content/models/particle_showcase_glass/particle_showcase_glass.gltf"
 )
-set(_plana_editor_camera_gltf "${CMAKE_SOURCE_DIR}/content/models/editor_camera/editor_camera.gltf")
+set(_plana_editor_camera_gltf "${CMAKE_SOURCE_DIR}/content/editor/models/editor_camera/editor_camera.gltf")
 # Shipping games load block-compressed textures (BC7 color, BC5 normal maps: a quarter of the GPU memory). Encoding
 # takes minutes, so development builds cook RGBA8 into the shared content/cooked and shipping builds cook their own.
 if(PLANA_SHIPPING)
     set(_plana_cooked_dir "${CMAKE_BINARY_DIR}/cooked")
     set(_plana_texture_compression --compress-textures)
+    # A packaged game has no Editor content.
+    set(_plana_editor_camera_command "")
     # plana_cooker --package reads <bin>/content/cooked.
     set(_plana_stage_cooked_commands
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/content/cooked"
@@ -105,6 +107,12 @@ if(PLANA_SHIPPING)
 else()
     set(_plana_cooked_dir "${CMAKE_SOURCE_DIR}/content/cooked")
     set(_plana_texture_compression "")
+    set(_plana_editor_camera_command
+        COMMAND $<TARGET_FILE:plana_cooker>
+            --input "${_plana_editor_camera_gltf}"
+            --output "${_plana_cooked_dir}"
+            --prefix engine://editor/models/editor_camera
+    )
     # Development runs read the source content/cooked (the VFS mounts the checkout above <bin>/content).
     set(_plana_stage_cooked_commands "")
 endif()
@@ -120,7 +128,7 @@ if(EXISTS "${_plana_default_gltf}")
         "${CMAKE_SOURCE_DIR}/content/models/lookdev_kit/*"
         "${CMAKE_SOURCE_DIR}/content/models/pbr_material_kit/*"
         "${CMAKE_SOURCE_DIR}/content/models/particle_showcase_glass/*"
-        "${CMAKE_SOURCE_DIR}/content/models/editor_camera/*"
+        "${CMAKE_SOURCE_DIR}/content/editor/models/editor_camera/*"
     )
     # Engine sample decal textures (content/decals/<name>.png -> cooked key engine://decals/<name>).
     file(GLOB _plana_decal_textures CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/content/decals/*.png")
@@ -244,11 +252,7 @@ if(EXISTS "${_plana_default_gltf}")
             --output "${_plana_cooked_dir}"
             --prefix engine://models/particle_showcase_glass
             ${_plana_texture_compression}
-        COMMAND $<TARGET_FILE:plana_cooker>
-            --input "${_plana_editor_camera_gltf}"
-            --output "${_plana_cooked_dir}"
-            --prefix engine://models/editor_camera
-            ${_plana_texture_compression}
+        ${_plana_editor_camera_command}
         ${_plana_decal_texture_commands}
         ${_plana_particle_texture_commands}
         ${_plana_light_cookie_commands}

@@ -76,9 +76,12 @@ class SceneTest(unittest.TestCase):
                 scene = json.load(handle)
         entities = {entity["name"]: entity["components"] for entity in scene["entities"]}
         self.assertEqual(
-            entities["PreviewCamera"]["Prefab"]["path"], "engine://prefabs/particle_preview/day_camera.prefab.json"
+            entities["PreviewCamera"]["Prefab"]["path"],
+            "engine://editor/prefabs/particle_preview/day_camera.prefab.json",
         )
-        self.assertEqual(entities["Stage"]["Prefab"]["path"], "engine://prefabs/particle_preview/day_stage.prefab.json")
+        self.assertEqual(
+            entities["Stage"]["Prefab"]["path"], "engine://editor/prefabs/particle_preview/day_stage.prefab.json"
+        )
         self.assertEqual(
             entities["Effect"]["ParticleEffect"],
             {"effect_path": "game://particles/fire.particle.json", "playback": "Once"},

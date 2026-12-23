@@ -88,7 +88,7 @@ public:
     void FocusViewport() noexcept;
     [[nodiscard]] bool IsViewportFocused() const noexcept;
     [[nodiscard]] bool IsImmersive() const noexcept;
-    // Where a node of the Editor shell (engine://ui/editor/shell.ui.json) is on screen, by its name; nothing while
+    // Where a node of the Editor shell (engine://editor/ui/shell.ui.json) is on screen, by its name; nothing while
     // it is hidden (a closed menu, a tab that is not selected).
     [[nodiscard]] std::optional<ui::UiNodeRect> FindShellNode(std::string_view Name) const;
     [[nodiscard]] std::vector<ShortcutInfo> ListShortcuts() const;

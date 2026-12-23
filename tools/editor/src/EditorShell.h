@@ -1,7 +1,7 @@
 #pragma once
 
 // The Editor's frame drawn with plana::ui: the menu bar, the Main Toolbar (save, undo, play controls), the fixed panel
-// regions (tab rows and splitters) and the status bar from engine://ui/editor/shell.ui.json. The 3D view fills the
+// regions (tab rows and splitters) and the status bar from engine://editor/ui/shell.ui.json. The 3D view fills the
 // center over the bottom panel (AI Chat, Content Browser, Output Log, Changes, Timeline, Profiler), which
 // can be hidden (the status bar then shows the buttons that bring it back); the right column stacks Outliner and
 // Details / World Settings / Project Settings. It has its own UiWorld, which reads EditorShellResource from a small
@@ -310,7 +310,7 @@ struct EditorShellResource {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-inline constexpr std::string_view EditorShellScreen = "engine://ui/editor/shell.ui.json";
+inline constexpr std::string_view EditorShellScreen = "engine://editor/ui/shell.ui.json";
 
 class EditorShell {
 public:
@@ -352,7 +352,7 @@ public:
     // Where the pointer was in the last input, in display pixels; nothing while the game holds the mouse.
     [[nodiscard]] std::optional<core::Vec2> GetPointer() const noexcept;
 
-    // The rect of a shell node by name, such as a region page ("page_inspector"); nothing while it is hidden (its tab
+    // The rect of a shell node by name, such as a region page ("page_details"); nothing while it is hidden (its tab
     // is not selected).
     [[nodiscard]] std::optional<ui::UiNodeRect> FindNode(std::string_view Name) const;
     // Current selection, including tab changes since the last layout.

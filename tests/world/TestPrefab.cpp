@@ -217,6 +217,12 @@ TEST_CASE("Prefab: paths say where prefabs live and the codec refuses other stri
             "engine://local/prefabs/stage/lights.prefab.json"
         )
     );
+    CHECK(
+        plana::core::CheckAssetPathForm(
+            plana::core::AssetPathKind::Prefab,
+            "engine://editor/prefabs/prefab_thumbnail/sun_and_sky.prefab.json"
+        )
+    );
     CHECK_FALSE(
         plana::core::CheckAssetPathForm(plana::core::AssetPathKind::Prefab, "engine://local/scenes/lights.prefab.json")
     );

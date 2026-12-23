@@ -1,6 +1,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <string>
 #include <string_view>
@@ -41,6 +42,7 @@ std::filesystem::path MakeShippingBin(const std::filesystem::path& Root) {
     WriteTestFile(Bin / "content" / "scenes" / "menu.scene.json", R"({"prefab": "engine://prefabs/door.prefab.json"})");
     WriteTestFile(Bin / "content" / "models" / "kit" / "LICENSE.txt", "CC0");
     WriteTestFile(Bin / "content" / "local" / "models" / "private.glb", "not redistributable");
+    WriteTestFile(Bin / "content" / "editor" / "ui" / "shell.ui.json", "{}");
     WriteTestFile(Bin / "content" / "cooked" / "asset_manifest.json", "{}");
     WriteTestFile(Bin / "games" / "demo" / "content" / "scenes" / "level.scene.json", "{}");
     WriteTestFile(Bin / "games" / "demo" / "content" / "cooked" / "asset_manifest.json", "{}");
@@ -94,6 +96,7 @@ TEST_CASE(
     CHECK_FALSE(Index->Files.contains("engine://local/models/private.glb"));
     CHECK_FALSE(Index->Files.contains("game://local/scenes/test.scene.json"));
     CHECK_FALSE(Index->Files.contains("engine://cooked/asset_manifest.json"));
+    CHECK_FALSE(Index->Files.contains("engine://editor/ui/shell.ui.json"));
     CHECK(Packaged->PackedFileCount == Index->Files.size());
 
     const plana::core::Result<plana::cooker::GamePackageSummary> Again =
@@ -105,13 +108,17 @@ TEST_CASE(
 #endif
 }
 
-TEST_CASE("Packaging refuses a game whose content names local-only assets, and writes nothing", "[cooker][pak]") {
+TEST_CASE("Packaging refuses a game whose content names files the package lacks, and writes nothing", "[cooker][pak]") {
 #if defined(PLANA_HAS_COOKER)
     plana::test::ScopedTemporaryDirectory Temporary("plana_package_local_test");
     const std::filesystem::path Bin = MakeShippingBin(Temporary.Path);
+    const std::string Prefab = GENERATE(
+        "engine://local/prefabs/private.prefab.json",
+        "engine://editor/prefabs/prefab_thumbnail/sun_and_sky.prefab.json"
+    );
     WriteTestFile(
         Bin / "games" / "demo" / "content" / "scenes" / "level.scene.json",
-        R"({"prefab": "engine://local/prefabs/private.prefab.json"})"
+        std::format(R"({{"prefab": "{}"}})", Prefab)
     );
     const std::filesystem::path Out = Temporary.Path / "package";
 

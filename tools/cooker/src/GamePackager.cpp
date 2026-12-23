@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "CookerFiles.h"
+#include "plana/core/AssetPath.h"
 #include "plana/core/JsonObjectReader.h"
 #include "plana/platform/PakFile.h"
 
@@ -134,14 +135,14 @@ core::Result<GamePackageSummary> PackageGame(
 
     const std::vector<platform::PakSource> Sources{
         {.Alias = "shader", .Directory = PathToUtf8(Bin / "shaders")},
-        {.Alias = "engine", .Directory = PathToUtf8(Bin / "content"), .SkipFolders = {"local", "cooked"}},
+        {.Alias = "engine", .Directory = PathToUtf8(Bin / "content"), .SkipFolders = {"local", "cooked", "editor"}},
         {.Alias = "cooked", .Directory = PathToUtf8(Bin / "content" / "cooked")},
         {.Alias = "game",
          .Directory = PathToUtf8(Bin / "games" / Utf8ToPath(GameName) / "content"),
          .SkipFolders = {"local"}},
     };
     u32 PackedFileCount = 0;
-    std::vector<std::string> LocalReferences;
+    std::vector<std::string> UnpackedReferences;
     std::vector<std::pair<fs::path, fs::path>> LicenseFiles;
     for (const platform::PakSource& Source : Sources) {
         const fs::path Root = Utf8ToPath(Source.Directory);
@@ -169,21 +170,23 @@ core::Result<GamePackageSummary> PackageGame(
             }
             std::ifstream Stream(File, std::ios::binary);
             const std::string Text{std::istreambuf_iterator<char>(Stream), std::istreambuf_iterator<char>()};
-            if (Text.contains("engine://local/") || Text.contains("game://local/")) {
-                LocalReferences.push_back(Source.Alias + "://" + PathToUtf8(Relative));
+            if (Text.contains("engine://local/") || Text.contains("game://local/") ||
+                Text.contains(core::EditorContentPrefix)) {
+                UnpackedReferences.push_back(Source.Alias + "://" + PathToUtf8(Relative));
             }
         }
     }
-    if (!LocalReferences.empty()) {
+    if (!UnpackedReferences.empty()) {
         std::string List;
-        for (const std::string& Reference : LocalReferences) {
+        for (const std::string& Reference : UnpackedReferences) {
             List += "\n  " + Reference;
         }
         return core::Fail(
             core::ErrorCode::Refused,
             std::format(
-                "these files name local-only content (engine://local/ or game://local/), which a package may not "
-                "hold:{}",
+                "these files name local-only content (engine://local/ or game://local/) or Editor content ({}), which "
+                "a package may not hold:{}",
+                core::EditorContentPrefix,
                 List
             )
         );
