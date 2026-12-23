@@ -350,7 +350,7 @@ void CastShape(
 }
 
 [[nodiscard]] JPH::CapsuleShape MakeCapsuleProbe(f32 HalfHeight, f32 Radius) {
-    return JPH::CapsuleShape(std::clamp(HalfHeight, 0.005f, 1000.0f), std::clamp(Radius, 0.01f, 1000.0f));
+    return {std::clamp(HalfHeight, 0.005f, 1000.0f), std::clamp(Radius, 0.01f, 1000.0f)};
 }
 
 [[nodiscard]] bool IsUsable(const SphereSweepQuery& Query) {

@@ -1201,8 +1201,8 @@ void PoseFromLimbs(
             Parent >= 0 ? MeshRun.ModelSpaceMatrices[static_cast<usize>(Parent)] : core::Mat4{1.0f};
         JointLocalTransform& Local = MeshRun.LocalPoses[Joint];
         core::Mat4& Model = MeshRun.ModelSpaceMatrices[Joint];
-        if (LimbModels[Joint].has_value()) {
-            Model = *LimbModels[Joint];
+        if (const std::optional<core::Mat4>& LimbModel = LimbModels[Joint]; LimbModel.has_value()) {
+            Model = *LimbModel;
             const core::Mat4 LocalMatrix = glm::inverse(ParentModel) * Model;
             Local.Translation = core::Vec3{LocalMatrix[3]};
             Local.Rotation = core::ExtractRotation(LocalMatrix);
