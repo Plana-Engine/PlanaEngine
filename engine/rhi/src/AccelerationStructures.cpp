@@ -223,8 +223,8 @@ AccelerationStructureHandle Device::CreateTopLevelAccelerationStructure(u32 MaxI
                 .Memory = MemoryUsage::CpuToGpu,
                 .DebugName = Name + "Instances" + std::to_string(Index),
             },
-            VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR |
-                VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT
+            VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR | VK_BUFFER_USAGE_STORAGE_BUFFER_BIT |
+                VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT
         );
         Created = Created && Impl->Buffers.Find(Structure.InstanceBuffers[Index]) != nullptr;
     }
