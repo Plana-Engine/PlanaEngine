@@ -851,16 +851,11 @@ float4 FragmentMainNormalRoughness(PbrVertexOutput Input, bool IsFrontFace : SV_
     return SampleNormalAndRoughness(Input, IsFrontFace);
 }
 
-// Glass too rough for traced reflections leaves the pixel to the surface behind it.
-static const float MaxGlassRoughness = 0.5;
-
+// The minus sign marks glass, whose reflections are traced at any roughness.
 [shader("fragment")]
 float4 FragmentMainGlassNormalRoughness(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace) : SV_Target0 {
     const float4 NormalRoughness = SampleNormalAndRoughness(Input, IsFrontFace);
-    if (NormalRoughness.a >= MaxGlassRoughness) {
-        discard;
-    }
-    return NormalRoughness;
+    return float4(NormalRoughness.rgb, -max(NormalRoughness.a, 1e-3));
 }
 
 float4 SampleNormalAndRoughness(PbrVertexOutput Input, bool IsFrontFace) {
