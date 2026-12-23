@@ -135,7 +135,8 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **조명 경로 하나**: Clustered Forward+이고 G-버퍼는 없습니다.
   PBR, Toon, 반투명이 라이팅 코드를 공유하므로 광원·그림자·IBL·SSR은 한 곳만 고칩니다.
   간접광은 굽지 않고 실시간 프로브 GI 하나로 하며, 레이 트레이싱이 없는 GPU는 IBL만 씁니다.
-  반사는 화면에서 먼저 찾고, 못 찾으면 GI와 같은 레이 장면을 추적합니다.
+  반사는 GI와 같은 레이 장면을 추적하고, 광선이 닿은 곳이 지난 프레임에 보였으면 그 색을 씁니다.
+  안 보인 곳만 조명을 계산합니다.
   레이 트레이싱이 없으면 화면 안의 반사와 IBL만 남습니다.
 - **캐릭터 변형은 프레임마다 한 번**: 컴퓨트 패스 하나가 모프와 스키닝을 계산해 정점 버퍼에 씁니다.
   그림자, 깊이, 메인 패스는 캐릭터를 움직이지 않는 메시와 똑같이 읽으므로, 버텍스 셰이더에 스키닝 코드를 넣지 않습니다.
@@ -352,6 +353,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | Visual Studio 솔루션 만들고 열기 | `open_solution.bat` (`build/visual-studio`, 커밋하지 않음) |
 | 게임을 Editor로 열기 | `scripts/dev/launcher.ps1 -Action game:<이름>` |
 | 새 게임 | `scripts/dev/new_game.py <이름>` |
+| 게임 패키지 (셰이더 굽기까지, 출력은 체크아웃 밖) | `scripts/dev/package_game.py <이름> --output <폴더>` |
 | 성능 게이트 (`windows-release`) | `scripts/capture/benchmark.ps1` |
 | 시스템별 프레임 시간 (`windows-profile`) | Tracy 프로파일러를 실행 중인 `plana.exe`에 연결 |
 | 룩데브 전후 비교 | `scripts/capture/lookdev_capture.py`, `lookdev_compare.py` |
@@ -369,16 +371,6 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | UI 화면 미리보기 | `plana --window --ui-screen engine://ui/<화면>.ui.json` (바인딩이 있으면 그 게임 실행 파일) |
 
 인자가 하나라도 있으면 `--window`나 `--editor` 없이는 Headless로 돕니다.
-
-게임 패키지 (Windows는 `windows-shipping`과 `windows-release`):
-
-```bash
-cmake --preset headless-shipping && cmake --build --preset headless-shipping
-cmake --build --preset headless-release --target plana_cli   # 셰이더를 굽는 plana, 소스와 맞게 바로 전에 빌드
-build/headless-release/bin/plana --cook-shaders build/headless-shipping/bin/shaders/cooked
-# 출력은 체크아웃 밖에: 안에서 실행한 게임은 저장소의 content도 읽음
-build/headless-shipping/bin/plana_cooker --package horror_sample --input build/headless-shipping/bin --output ../package/horror_sample
-```
 
 골든은 안티에일리어싱을 끈 Lavapipe 프레임이고, 의도한 화면 변경일 때만 다시 만들어 커밋에 이유를 적습니다.
 PNG를 지우고 CI를 돌리면 실패하면서 새 이미지를 `test-images`와 `GOLDEN64` 로그 줄로 남깁니다.
