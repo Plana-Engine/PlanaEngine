@@ -97,7 +97,7 @@ class RestartPlanTest(unittest.TestCase):
                 "targets": [],
                 "executable": sys.executable,
                 "argument_line": "--version",
-                "working_directory": temporary,
+                "working_directory": ROOT,
                 "log_path": os.path.join(temporary, "build.log"),
                 "result_path": os.path.join(temporary, "result.json"),
             }
