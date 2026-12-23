@@ -219,6 +219,15 @@ void EvaluateAnimatedPose(EvaluationWorkItem& Item, f32 PlaybackDeltaSec, f32 Pr
     Run.PoseOutput.CapturedTurnLean = Run.MotionMatching.Active;
 }
 
+// A graph plays the clip of a standing character at the animator's own time; its other clips follow other clocks.
+const asset::AnimationAssetData* FindLoopOfCurrentTime(const EvaluationWorkItem& Item) {
+    if (Item.ClipPlayer != nullptr) {
+        return Item.ClipPlayer->Looping ? Item.PlayerClip.Clip.get() : nullptr;
+    }
+    const auto Standing = std::ranges::find_if(Item.GraphSamples2D, IsStanding);
+    return Standing != Item.GraphSamples2D.end() ? Standing->Ref.Clip.get() : nullptr;
+}
+
 void AdvanceAnimatorState(EvaluationWorkItem& Item) {
     AnimatorRuntimeComponent& Run = *Item.Carried;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
@@ -240,8 +249,8 @@ void AdvanceAnimatorState(EvaluationWorkItem& Item) {
         (Animation.Playing && std::isfinite(DeltaSec) && DeltaSec > 0.0f) ? (DeltaSec * SafeSpeed) : 0.0f;
     f32 PreviousGlobalTime = Run.CurrentTimeSec;
     Run.CurrentTimeSec += PlaybackDeltaSec;
-    if (Item.ClipPlayer != nullptr && Item.ClipPlayer->Looping && Item.PlayerClip.Clip) {
-        const f32 PreciseSec = KeepLoopTimePrecise(Run.CurrentTimeSec, Item.PlayerClip.Clip->DurationSec);
+    if (const asset::AnimationAssetData* const Loop = FindLoopOfCurrentTime(Item)) {
+        const f32 PreciseSec = KeepLoopTimePrecise(Run.CurrentTimeSec, Loop->DurationSec);
         PreviousGlobalTime += PreciseSec - Run.CurrentTimeSec;
         Run.CurrentTimeSec = PreciseSec;
     }
@@ -279,6 +288,9 @@ void AdvanceAnimatorState(EvaluationWorkItem& Item) {
         Run.StateLocalTimeSec = StartSec;
     } else if (Animation.Playing && DeltaSec > 0.0f) {
         Run.StateLocalTimeSec += PlaybackDeltaSec;
+        if (Item.StateSettings->Looping && Item.ActiveStateClip.Clip) {
+            Run.StateLocalTimeSec = KeepLoopTimePrecise(Run.StateLocalTimeSec, Item.ActiveStateClip.Clip->DurationSec);
+        }
         if (Run.LandingTimeSec >= 0.0f) {
             Run.LandingTimeSec += PlaybackDeltaSec;
         }

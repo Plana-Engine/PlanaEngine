@@ -228,4 +228,9 @@ TEST_CASE("A behavior file is read, and refused when it cannot run", "[ai][behav
             "transitions": [{"from": "a", "to": "b", "when": "Arrived", "event": "x"}]})",
         "event"
     );
+    CheckRefused(
+        R"({"schema_version": 1, "initial_state": "a",
+            "transitions": [{"from": "a", "to": "b", "when": "Arrived"}, {"from": "old", "to": "a", "when": "Arrived"}]})",
+        "no transition leads to state 'old'"
+    );
 }

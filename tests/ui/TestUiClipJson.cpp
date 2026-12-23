@@ -58,6 +58,12 @@ TEST_CASE("A UiClip key reads its fields and writes back only the colors it name
     CHECK(test::ValueOf(ReadBack).Rotation.Value == 45.0f);
 }
 
+TEST_CASE("A null color in a UiClip key is no color", "[ui][clip]") {
+    const core::Result<ui::UiClipKey> Read =
+        core::FieldCodec<ui::UiClipKey>::FromJson(ParseJson(R"({"time_sec": 0, "fill_color": null})"));
+    CHECK_FALSE(test::ValueOf(Read).FillColor.has_value());
+}
+
 TEST_CASE("A UiClip key that is not one, names an unknown field or holds a bad value is refused", "[ui][clip]") {
     CHECK(RefusalOf("[1, 2]").contains("expected a key"));
     CHECK(RefusalOf(R"({"time_sec": 0, "color": [1, 0, 0, 1]})").contains("unknown key 'color'"));

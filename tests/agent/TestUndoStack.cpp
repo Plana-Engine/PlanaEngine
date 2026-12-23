@@ -560,3 +560,37 @@ TEST_CASE("Undoing the removal of a game-spawned entity leaves nothing for the s
     CHECK(World.IsSpawnedAtRuntime(Restored));
     CHECK(Yard.Capture() == Before);
 }
+
+TEST_CASE("Taking back a replaced parent also forgets its new child, so a save does not write it", "[agent][undo]") {
+    YardEditor Yard;
+    const core::Json Transform{{"Transform", core::Json::MakeObject()}};
+    core::Json UnderPost = Transform;
+    UnderPost["ChildOf"] = {{"parent", PostUuid}};
+    Yard.Undo.BeginGroup(Yard.Chat);
+    Yard.Run("entity_despawn", {{"uuid", PostUuid}}, Yard.Chat);
+    Yard.Run("entity_spawn", {{"uuid", PostUuid}, {"name", "Post"}, {"components", Transform}}, Yard.Chat);
+    Yard.Run("entity_spawn", {{"uuid", SparkUuid}, {"name", "Spark"}, {"components", UnderPost}}, Yard.Chat);
+    Yard.Undo.EndGroup(Yard.Chat);
+
+    Yard.Run("edit_revert", {{"step", 0}}, Yard.Chat);
+    Yard.Run("scene_save", {{"path", ScenePath}}, Yard.Chat);
+    REQUIRE(Yard.Engine.LoadScene(ScenePath));
+    CHECK(Yard.Engine.GetWorld().FindEntityByName("Lamp").IsValid());
+    CHECK_FALSE(Yard.Engine.GetWorld().FindEntityByName("Spark").IsValid());
+}
+
+TEST_CASE("Undoing the spawn of a saved entity that the game removed takes it out of the scene file", "[agent][undo]") {
+    YardEditor Yard;
+    Yard.Run("entity_spawn", {{"name", "Key"}}, Yard.Person);
+    Yard.Run("scene_save", {{"path", ScenePath}}, Yard.Person);
+    world::World& World = Yard.Engine.GetWorld();
+    const world::EntityId Key = World.FindEntityByName("Key");
+    REQUIRE(World.IsAlive(Key));
+    World.Despawn(Key);
+
+    Yard.Run("edit_undo", core::Json::MakeObject(), Yard.Person);
+    Yard.Run("scene_save", {{"path", ScenePath}}, Yard.Person);
+    REQUIRE(Yard.Engine.LoadScene(ScenePath));
+    CHECK(World.FindEntityByName("Post").IsValid());
+    CHECK_FALSE(World.FindEntityByName("Key").IsValid());
+}

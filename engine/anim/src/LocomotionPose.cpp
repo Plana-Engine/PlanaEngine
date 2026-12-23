@@ -1042,10 +1042,6 @@ void ApplyTurnAroundPose(EvaluationWorkItem& Item) {
     return Velocity;
 }
 
-[[nodiscard]] bool IsStanding(const EvaluateSampleInput& Sample) {
-    return glm::length(Sample.VelocityLocal) <= 0.1f;
-}
-
 [[nodiscard]] f32 BlendedCycleSec(const EvaluationWorkItem& Item, std::span<const f32> Weights) {
     f32 WeightedDuration = 0.0f;
     f32 MovingWeight = 0.0f;

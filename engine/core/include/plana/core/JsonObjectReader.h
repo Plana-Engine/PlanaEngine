@@ -94,7 +94,7 @@ public:
 
     template <typename ValueType>
     void Read(std::string_view Key, std::optional<ValueType>& OutValue) {
-        if (!Has(Key)) {
+        if (Object[Key].IsNull()) {
             ReadKeys.emplace_back(Key);
         } else {
             ValueType Parsed{};

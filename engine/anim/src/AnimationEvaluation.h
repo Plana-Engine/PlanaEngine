@@ -229,6 +229,10 @@ struct EvaluationWorkItem {
     return Run.BasePoses.empty() ? MeshRun.LocalPoses : Run.BasePoses;
 }
 
+[[nodiscard]] inline bool IsStanding(const EvaluateSampleInput& Sample) noexcept {
+    return glm::length(Sample.VelocityLocal) <= 0.1f;
+}
+
 // A looping clip shows the same pose a whole number of clip lengths earlier, where an f32 still holds each tick
 // exactly.
 [[nodiscard]] f32 KeepLoopTimePrecise(f32 TimeSec, f32 ClipDurationSec) noexcept;
