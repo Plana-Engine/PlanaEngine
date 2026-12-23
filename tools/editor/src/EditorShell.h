@@ -223,7 +223,7 @@ struct EditorShellResource {
     bool InspectorCanAdd = false;
     bool InspectorCanOpenPrefab = false;
     std::vector<EditorFieldItem> InspectorRows;
-    std::vector<EditorFieldItem> EnvMixerRows;
+    std::vector<EditorFieldItem> EnvironmentMixerRows;
     // The value editor under the rows (ValueEditor): the field, which of its parts show, and their texts. ValueTop is
     // the number at the top of the graph.
     bool ValueShown = false;

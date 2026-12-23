@@ -82,7 +82,7 @@ struct EditorSession::ImplState {
     u64 OutputLogClearedAfter = 0;
     std::optional<u64> OutputLogShownSequence;
     FieldRows InspectorRows;
-    FieldRows EnvMixerRows;
+    FieldRows EnvironmentMixerRows;
     // Kept until a tuning changes.
     FieldRows ProjectSettingsRows;
     // The input binding row (FieldRowSource::Path) that takes the next key pressed.
@@ -398,7 +398,7 @@ struct EditorSession::ImplState {
     void AddMaterialRows();
     void RunFieldButton(const FieldRowSource& Row);
     // Env. Mixer: the light, fog and toon look that the open scene saves.
-    void UpdateEnvMixerRows();
+    void UpdateEnvironmentMixerRows();
     // Project Settings: what every scene of the game shares, the tunings by category.
     void UpdateProjectSettingsWindow();
     void RunProjectSettingsAction(const ui::UiRequestedAction& Action);

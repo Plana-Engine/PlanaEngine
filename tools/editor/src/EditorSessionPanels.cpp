@@ -507,15 +507,15 @@ std::vector<EditorSession::ImplState::DialogChoice> EditorSession::ImplState::Li
     return Choices;
 }
 
-void EditorSession::ImplState::UpdateEnvMixerRows() {
+void EditorSession::ImplState::UpdateEnvironmentMixerRows() {
     if (Shell.GetSelectedTab("details") != "env_mixer"_id) {
         return;
     }
-    EnvMixerRows = FieldRows{};
+    EnvironmentMixerRows = FieldRows{};
     AddLookRows();
-    EnvMixerRows.KeepMatching(DetailsSearch);
-    DrawValuePreviews("env_mixer", EnvMixerRows, Shell);
-    Shell.GetResource().EnvMixerRows = std::move(EnvMixerRows.Items);
+    EnvironmentMixerRows.KeepMatching(DetailsSearch);
+    DrawValuePreviews("env_mixer", EnvironmentMixerRows, Shell);
+    Shell.GetResource().EnvironmentMixerRows = std::move(EnvironmentMixerRows.Items);
 }
 
 void EditorSession::ImplState::AddLookRows() {
@@ -545,18 +545,18 @@ void EditorSession::ImplState::AddLookRows() {
         });
         if (Pool == Pools.end()) {
             if (!OnlyPreview) {
-                EnvMixerRows.AddButton(
+                EnvironmentMixerRows.AddButton(
                     FieldOwnerKind::Component,
                     Look.Component,
                     FieldButton::Add,
                     std::format("+ Add {}", Look.Label)
                 );
-                EnvMixerRows.Sources.back().Entity = WorldRef.GetUuid(Look.Entity);
+                EnvironmentMixerRows.Sources.back().Entity = WorldRef.GetUuid(Look.Entity);
             }
             continue;
         }
-        const usize First = EnvMixerRows.Items.size();
-        EnvMixerRows.AddSection(
+        const usize First = EnvironmentMixerRows.Items.size();
+        EnvironmentMixerRows.AddSection(
             FieldSection{
                 .Section = std::format("Env. Mixer/{}", Look.Component),
                 .Label = std::string(Look.Label),
@@ -568,8 +568,9 @@ void EditorSession::ImplState::AddLookRows() {
             (*Pool)->GetRaw(Look.Entity),
             Sections
         );
-        EnvMixerRows.Items[First].Note = OnlyPreview ? "preview only, not saved" : EntityLabel(WorldRef, Look.Entity);
-        MarkUnsavedFields(EnvMixerRows, First);
+        EnvironmentMixerRows.Items[First].Note =
+            OnlyPreview ? "preview only, not saved" : EntityLabel(WorldRef, Look.Entity);
+        MarkUnsavedFields(EnvironmentMixerRows, First);
     }
 }
 
@@ -715,7 +716,7 @@ bool EditorSession::ImplState::TakeAddedKey(const platform::InputFrame& Keys) {
 
 void EditorSession::ImplState::RunFieldRowAction(const ui::UiRequestedAction& Action) {
     const FieldRows* const Rows = Action.List == "inspector_rows"_id ? &InspectorRows
-        : Action.List == "env_mixer_rows"_id                         ? &EnvMixerRows
+        : Action.List == "env_mixer_rows"_id                         ? &EnvironmentMixerRows
         : Action.List == "project_settings_rows"_id                  ? &ProjectSettingsRows
                                                                      : nullptr;
     const FieldRowSource* const Row = Rows != nullptr ? Rows->Find(Action) : nullptr;
@@ -798,7 +799,7 @@ EditorSession::ImplState::ShownFieldRows EditorSession::ImplState::GetShownField
     }
     const core::StringId Page = Shell.GetSelectedTab("details");
     if (Page == "env_mixer"_id) {
-        return {.List = "env_mixer_rows", .Sources = EnvMixerRows.Sources};
+        return {.List = "env_mixer_rows", .Sources = EnvironmentMixerRows.Sources};
     }
     return {.List = "inspector_rows", .Sources = InspectorRows.Sources};
 }
