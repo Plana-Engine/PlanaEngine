@@ -389,10 +389,11 @@ jobs:
           key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
 
   # Mutation testing (scripts/ci/mutation_changed_lines.py): Mull plants small faults in the engine/tools/games lines
-  # changed since the previous nightly run (rendering and Editor left out) and reports how many of them the tests that
-  # cover those files notice (fewer than 60% shows as a failed job). Report only: not part of the "CI" check. It ran on
-  # every pull request until Dec 2026, where it failed (not required) in 29 of 70 failed runs and was the last job of
-  # most runs. A manual run on a branch mutates the lines of its last commit.
+  # changed since the previous nightly run (rendering and Editor left out) and reports how many of them the tests of
+  # their own file notice (fewer than 60% shows as a failed job). The script stops by itself before the timeout below
+  # and reports what it checked until then. Report only: not part of the "CI" check. It ran on every pull request until
+  # Dec 2026, where it failed (not required) in 29 of 70 failed runs and was the last job of most runs. A manual run on
+  # a branch mutates the lines of its last commit.
   # The Clang build has no build cache entry of its own, to keep the shared cache small. This job runs on ubuntu-24.04
   # (Clang 19 and Mull packages) while the other Linux jobs use ubuntu-latest, so it keeps its own vcpkg archives.
   mutation:
@@ -449,7 +450,7 @@ jobs:
           curl -1sLf 'https://dl.cloudsmith.io/public/mull-project/mull-stable/setup.deb.sh' | sudo -E bash
           # mull-19 needs the mull package of its own version, and the repository can publish a newer mull before the
           # matching mull-19 (0.39.2 came without one), so both are pinned; scripts/check/wsl_checks.sh pins the same.
-          sudo apt-get install -y --no-install-recommends clang-19 libclang-rt-19-dev llvm-19 mull-19=0.39.1 mull=0.39.1 gdb ninja-build pkg-config curl zip unzip tar nasm ffmpeg \
+          sudo apt-get install -y --no-install-recommends clang-19 libclang-rt-19-dev llvm-19 mull-19=0.39.1 mull=0.39.1 ninja-build pkg-config curl zip unzip tar nasm ffmpeg \
             libvulkan1 libxcb1-dev libx11-dev libx11-xcb-dev libxrandr-dev libwayland-dev
           mull-runner --version
           ls -l /usr/lib/mull-ir-frontend-19
