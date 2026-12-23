@@ -329,6 +329,7 @@ struct EditorSession::ImplState {
     // tuning, which opening another scene keeps.
     void AskAboutUnsaved(bool LeavesEditor, std::function<void()> Then);
     void ListUnsaved(EditorShellResource& State) const;
+    void RunAfterUnsaved();
     void SaveUnsavedAndGoOn();
     void UpdateDialog();
     void ConfirmDialog();
