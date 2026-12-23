@@ -75,7 +75,7 @@ static_assert(sizeof(GpuParticleRibbonSegment) == 112, "GpuParticleRibbonSegment
 static_assert(sizeof(GpuParticleEmitter) == 560, "GpuParticleEmitter must be 560 bytes");
 static_assert(sizeof(GpuParticleSpawn) == 64, "GpuParticleSpawn must be 64 bytes");
 static_assert(sizeof(GpuParticleState) == 48, "GpuParticleState must be 48 bytes");
-static_assert(sizeof(ParticleSimulatePushConstants) == 88, "ParticleSimulatePushConstants must be 88 bytes");
+static_assert(sizeof(ParticleSimulatePushConstants) == 92, "ParticleSimulatePushConstants must be 92 bytes");
 static_assert(sizeof(ParticlePushConstants) == 88, "ParticlePushConstants must be 88 bytes");
 static_assert(sizeof(RenderToneCurveSettings) == 68, "ToneCurveSettings in ToneMap.slang must mirror this struct");
 static_assert(sizeof(LocalExposurePushConstants) == 36, "LocalExposurePushConstants must be 36 bytes");
@@ -84,6 +84,7 @@ static_assert(sizeof(DofPushConstants) == 48, "DofPushConstants must be 48 bytes
 static_assert(sizeof(MotionBlurPushConstants) == 64, "MotionBlurPushConstants must be 64 bytes");
 static_assert(sizeof(ScreenOcclusionPushConstants) == 112, "ScreenOcclusionPushConstants must be 112 bytes");
 static_assert(sizeof(ScreenReflectionPushConstants) == 128, "ScreenReflectionPushConstants must be 128 bytes");
+static_assert(sizeof(SunVisibilityPushConstants) == 60, "SunVisibilityPushConstants must be 60 bytes");
 static_assert(sizeof(BloomPushConstants) == 48, "BloomPushConstants must be 48 bytes");
 static_assert(sizeof(ParticleRefractionPushConstants) == 16, "ParticleRefractionPushConstants must be 16 bytes");
 static_assert(sizeof(OverlayPushConstants) == 88, "OverlayPushConstants must match Overlay2D.slang");

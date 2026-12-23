@@ -540,6 +540,7 @@ void Renderer::ImplState::AppendObjectInstances(
 }
 
 bool Renderer::ImplState::PreparePbrFrame(FrameState& F) {
+    F.SurfacePipelines = &SelectSurfacePipelines();
     core::Vec3& SafeSun = F.SafeSun;
     u32& PbrInstanceCount = F.PbrInstanceCount;
     std::vector<GpuInstanceData>& CpuInstances = F.CpuInstances;
@@ -607,7 +608,8 @@ bool Renderer::ImplState::PreparePbrFrame(FrameState& F) {
 
     const bool WantsSeeThrough = ToonConfig.Shading.SeeThroughEnabled && HairStencilInstanceCount > 0u &&
         !SeeThroughDraws.empty() && Pipelines.PrepassHairStencilPipeline.IsValid() &&
-        Pipelines.SeeThroughSingleSidedPipeline.IsValid() && Pipelines.SeeThroughDoubleSidedPipeline.IsValid();
+        F.SurfacePipelines->SeeThroughSingleSidedPipeline.IsValid() &&
+        F.SurfacePipelines->SeeThroughDoubleSidedPipeline.IsValid();
     const bool PrepassAvailable =
         Pipelines.PrepassSingleSidedPipeline.IsValid() && Pipelines.PrepassDoubleSidedPipeline.IsValid();
     const bool WantsScreenOcclusion = !CpuInstances.empty() &&
@@ -628,10 +630,11 @@ bool Renderer::ImplState::PreparePbrFrame(FrameState& F) {
         ((ToonInstanceCount > 0u &&
           (ToonConfig.Shading.RimEnabled || (ToonConfig.Shading.HairShadowEnabled && !WantsHairDepth) ||
            WantsSeeThrough)) ||
-         WantsScreenOcclusion || WantsScreenReflections);
+         WantsScreenOcclusion || WantsScreenReflections || WantsSunVisibility(F));
     RunScreenOcclusion = RunDepthPrepass && WantsScreenOcclusion;
     RunSeeThrough = RunDepthPrepass && WantsSeeThrough;
     F.RunScreenReflections = RunDepthPrepass && WantsScreenReflections;
+    F.RunSunVisibility = RunDepthPrepass && WantsSunVisibility(F);
     F.RunOcclusionCulling = PrepassAvailable && !CpuInstances.empty() && ActiveScene.PostProcess.GpuCullingEnabled &&
         ActiveScene.PostProcess.OcclusionCullingEnabled && Pipelines.OcclusionCullPipeline.IsValid() &&
         Pipelines.DepthPyramidBuildPipeline.IsValid();
@@ -800,6 +803,8 @@ void Renderer::ImplState::PopulateToonSceneGlobals(
         F.RunDepthPrepass ? Targets.PrepassDepth.GetIndexForGpuTable() : rhi::Device::InvalidBindlessIndex;
     Globals.ToonHairDepthBindless =
         F.RunHairDepth ? Targets.ToonHairDepth.GetIndexForGpuTable() : rhi::Device::InvalidBindlessIndex;
+    Globals.SunVisibilityBindless =
+        F.RunSunVisibility ? Targets.SunVisibility.GetIndexForGpuTable() : rhi::Device::InvalidBindlessIndex;
     Globals.ScreenOcclusionBindless =
         F.RunScreenOcclusion ? Targets.ScreenOcclusion[1].GetIndexForGpuTable() : rhi::Device::InvalidBindlessIndex;
     Globals.ToonScreenAoStrength = ToonConfig.Shading.ScreenAoStrength;

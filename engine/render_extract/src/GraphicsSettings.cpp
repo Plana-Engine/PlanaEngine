@@ -13,6 +13,7 @@ namespace plana::render_extract {
 namespace {
 
 struct QualityCaps {
+    bool RayTracedSunShadows = false;
     i32 SunShadowMapResolution = 0;
     i32 LocalShadowMaxLights = 0;
     i32 LocalShadowAtlasResolution = 0;
@@ -22,6 +23,7 @@ struct QualityCaps {
 };
 
 constexpr QualityCaps LowCaps{
+    .RayTracedSunShadows = false,
     .SunShadowMapResolution = 1024,
     .LocalShadowMaxLights = 2,
     .LocalShadowAtlasResolution = 1024,
@@ -31,6 +33,7 @@ constexpr QualityCaps LowCaps{
 };
 
 constexpr QualityCaps MediumCaps{
+    .RayTracedSunShadows = true,
     .SunShadowMapResolution = 2048,
     .LocalShadowMaxLights = 4,
     .LocalShadowAtlasResolution = 2048,
@@ -40,6 +43,7 @@ constexpr QualityCaps MediumCaps{
 };
 
 RenderTuningParams Capped(RenderTuningParams Params, const QualityCaps& Caps) {
+    Params.RayTracedSunShadows = Params.RayTracedSunShadows && Caps.RayTracedSunShadows;
     Params.SunShadowMapResolution = std::min(Params.SunShadowMapResolution, Caps.SunShadowMapResolution);
     Params.LocalShadowMaxLights = std::min(Params.LocalShadowMaxLights, Caps.LocalShadowMaxLights);
     Params.LocalShadowAtlasResolution = std::min(Params.LocalShadowAtlasResolution, Caps.LocalShadowAtlasResolution);

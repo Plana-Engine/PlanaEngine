@@ -17,11 +17,30 @@ namespace {
 
 }  // namespace
 
+const RendererPipelines& Renderer::ImplState::SelectSurfacePipelines() {
+    if (ActiveScene.PostProcess.VisualizationMode == interop::VisualizationModeLit) {
+        return Pipelines;
+    }
+    if (!DebugViewPipelinesReady) {
+        PLANA_PROFILE_SCOPE("Renderer::CreateDebugViewPipelines");
+        const core::Result<void> Created =
+            PipelineRecipes.CreateDebugViewPipelines(RhiDevice, Shaders, DebugViewPipelines);
+        if (!Created) {
+            PLANA_LOG_ERROR("Debug views show the lit picture: {}", Created.error().Message);
+        }
+        DebugViewPipelinesReady = Created.has_value();
+    }
+    return *DebugViewPipelinesReady ? DebugViewPipelines : Pipelines;
+}
+
 const CustomSurfacePipelineSet* Renderer::ImplState::ResolveCustomSurfacePipelines(std::string_view CustomShaderPath) {
     if (CustomShaderPath.empty()) {
         return nullptr;
     }
-    if (const auto Found = CustomSurfacePipelines.find(CustomShaderPath); Found != CustomSurfacePipelines.end()) {
+    const bool ShowsDebugView = ActiveScene.PostProcess.VisualizationMode != interop::VisualizationModeLit;
+    auto& Variants = CustomSurfacePipelines[ShowsDebugView ? 1u : 0u];
+    const std::vector<u32> FragmentConstants = ShowsDebugView ? WithDebugViews : std::vector<u32>{};
+    if (const auto Found = Variants.find(CustomShaderPath); Found != Variants.end()) {
         return Found->second.Failed ? nullptr : &Found->second;
     }
 
@@ -41,7 +60,7 @@ const CustomSurfacePipelineSet* Renderer::ImplState::ResolveCustomSurfacePipelin
             TransparentDiagnostics
         );
         Set.Failed = true;
-        CustomSurfacePipelines.emplace(std::string(CustomShaderPath), Set);
+        Variants.emplace(std::string(CustomShaderPath), Set);
         return nullptr;
     }
 
@@ -61,6 +80,7 @@ const CustomSurfacePipelineSet* Renderer::ImplState::ResolveCustomSurfacePipelin
             rhi::GraphicsPipelineDescription{
                 .VertexShader = Shaders.PbrVs,
                 .FragmentShader = Set.OpaqueFs,
+                .FragmentConstants = FragmentConstants,
                 .VertexAttributes = Attributes,
                 .VertexStrideBytes = sizeof(asset::PbrStaticVertex),
                 .ColorAttachmentFormats = {rhi::Format::RGBA16Float, rhi::Format::RG16Float},
@@ -79,6 +99,7 @@ const CustomSurfacePipelineSet* Renderer::ImplState::ResolveCustomSurfacePipelin
             rhi::GraphicsPipelineDescription{
                 .VertexShader = Shaders.PbrVs,
                 .FragmentShader = Set.TransparentFs,
+                .FragmentConstants = FragmentConstants,
                 .VertexAttributes = Attributes,
                 .VertexStrideBytes = sizeof(asset::PbrStaticVertex),
                 .ColorAttachmentFormats = {rhi::Format::RGBA16Float},
@@ -104,33 +125,32 @@ const CustomSurfacePipelineSet* Renderer::ImplState::ResolveCustomSurfacePipelin
         Set.Failed = true;
     }
 
-    const CustomSurfacePipelineSet& Added =
-        CustomSurfacePipelines.emplace(std::string(CustomShaderPath), Set).first->second;
+    const CustomSurfacePipelineSet& Added = Variants.emplace(std::string(CustomShaderPath), Set).first->second;
     return Added.Failed ? nullptr : &Added;
 }
 
-void Renderer::ImplState::DestroyCustomSurfacePipelines() {
-    for (CustomSurfacePipelineSet& Set : CustomSurfacePipelines | std::views::values) {
-        const auto DestroyPipe = [&](rhi::GraphicsPipelineHandle& Handle) {
-            if (Handle.IsValid()) {
-                RhiDevice.DestroyGraphicsPipeline(Handle);
-                Handle = {};
+void Renderer::ImplState::DestroySurfaceVariants() {
+    PipelineRecipes.DestroyPipelines(RhiDevice, DebugViewPipelines);
+    DebugViewPipelinesReady.reset();
+    for (auto& Variants : CustomSurfacePipelines) {
+        for (CustomSurfacePipelineSet& Set : std::views::values(Variants)) {
+            for (const rhi::GraphicsPipelineHandle Pipeline :
+                 {Set.OpaqueSingleSided,
+                  Set.OpaqueDoubleSided,
+                  Set.TransparentSingleSided,
+                  Set.TransparentDoubleSided}) {
+                if (Pipeline.IsValid()) {
+                    RhiDevice.DestroyGraphicsPipeline(Pipeline);
+                }
             }
-        };
-        DestroyPipe(Set.OpaqueSingleSided);
-        DestroyPipe(Set.OpaqueDoubleSided);
-        DestroyPipe(Set.TransparentSingleSided);
-        DestroyPipe(Set.TransparentDoubleSided);
-        if (Set.OpaqueFs.IsValid()) {
-            RhiDevice.DestroyShader(Set.OpaqueFs);
-            Set.OpaqueFs = {};
+            for (const rhi::ShaderHandle Shader : {Set.OpaqueFs, Set.TransparentFs}) {
+                if (Shader.IsValid()) {
+                    RhiDevice.DestroyShader(Shader);
+                }
+            }
         }
-        if (Set.TransparentFs.IsValid()) {
-            RhiDevice.DestroyShader(Set.TransparentFs);
-            Set.TransparentFs = {};
-        }
+        Variants.clear();
     }
-    CustomSurfacePipelines.clear();
 }
 
 void Renderer::ImplState::AddOpaquePass(FrameState& F) {
@@ -143,7 +163,7 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
 
     const bool RunOcclusionCulling = F.RunOcclusionCulling;
     const bool DrawWireframe = ActiveScene.PostProcess.VisualizationMode == interop::VisualizationModeWireframe &&
-        Pipelines.PbrWireframePipeline.IsValid();
+        F.SurfacePipelines->PbrWireframePipeline.IsValid();
     const std::vector<CustomOpaqueDrawItem> CustomOpaqueDraws = F.CustomOpaqueDraws;
 
     Graph.AddPass(
@@ -166,6 +186,9 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
             }
             if (F.ReflectionDepth != nullptr) {
                 Builder.ReadTexture(*F.ReflectionDepth);
+            }
+            if (F.RunSunVisibility) {
+                Builder.ReadTexture(Targets.SunVisibility);
             }
             Builder.ReadTexture(Shadows.ShadowArray);
             if (F.LocalShadowAtlas != nullptr) {
@@ -202,10 +225,10 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
                     .SliceCapacity = IndirectSliceCapacity,
                 };
                 const std::array<rhi::GraphicsPipelineHandle, interop::MainViewCount> MainViewPipelines{
-                    Pipelines.PbrWithoutToonSingleSidedPipeline,
-                    Pipelines.PbrWithoutToonDoubleSidedPipeline,
-                    Pipelines.PbrSingleSidedPipeline,
-                    Pipelines.PbrDoubleSidedPipeline,
+                    F.SurfacePipelines->PbrWithoutToonSingleSidedPipeline,
+                    F.SurfacePipelines->PbrWithoutToonDoubleSidedPipeline,
+                    F.SurfacePipelines->PbrSingleSidedPipeline,
+                    F.SurfacePipelines->PbrDoubleSidedPipeline,
                 };
                 std::vector<u32> FirstViews{interop::IndirectViewMain0};
                 if (RunOcclusionCulling) {
@@ -233,7 +256,7 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
                                 DrawIndirectView(
                                     PassCommand,
                                     Draws,
-                                    Pipelines.PbrWireframePipeline,
+                                    F.SurfacePipelines->PbrWireframePipeline,
                                     WireframePush,
                                     FirstView + MainView
                                 );
@@ -250,7 +273,8 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
                             ResolveCustomSurfacePipelines(Item.CustomShaderPath);
                         const rhi::GraphicsPipelineHandle DesiredPipe = (CustomSet != nullptr)
                             ? (Item.DoubleSided ? CustomSet->OpaqueDoubleSided : CustomSet->OpaqueSingleSided)
-                            : (Item.DoubleSided ? Pipelines.PbrDoubleSidedPipeline : Pipelines.PbrSingleSidedPipeline);
+                            : (Item.DoubleSided ? F.SurfacePipelines->PbrDoubleSidedPipeline
+                                                : F.SurfacePipelines->PbrSingleSidedPipeline);
                         if (BoundPipe.Index != DesiredPipe.Index || BoundPipe.Generation != DesiredPipe.Generation) {
                             PassCommand.BindGraphicsPipeline(DesiredPipe);
                             BoundPipe = DesiredPipe;
@@ -356,8 +380,8 @@ void Renderer::ImplState::AddOutlineAndSeeThroughPasses(FrameState& F) {
                 bool HasBoundPipeline = false;
                 for (const TransparentDrawItem& Item : SeeThroughDraws) {
                     const rhi::GraphicsPipelineHandle DesiredPipe = Item.DoubleSided
-                        ? Pipelines.SeeThroughDoubleSidedPipeline
-                        : Pipelines.SeeThroughSingleSidedPipeline;
+                        ? F.SurfacePipelines->SeeThroughDoubleSidedPipeline
+                        : F.SurfacePipelines->SeeThroughSingleSidedPipeline;
                     if (!HasBoundPipeline || BoundDoubleSided != Item.DoubleSided) {
                         PassCommand.BindGraphicsPipeline(DesiredPipe);
                         HasBoundPipeline = true;
@@ -490,8 +514,8 @@ void Renderer::ImplState::AddTransparentSurfacePass(FrameState& F, const std::ve
                 const CustomSurfacePipelineSet* CustomSet = ResolveCustomSurfacePipelines(Item.CustomShaderPath);
                 const rhi::GraphicsPipelineHandle DesiredPipe = (CustomSet != nullptr)
                     ? (Item.DoubleSided ? CustomSet->TransparentDoubleSided : CustomSet->TransparentSingleSided)
-                    : (Item.DoubleSided ? Pipelines.PbrTransparentDoubleSidedPipeline
-                                        : Pipelines.PbrTransparentSingleSidedPipeline);
+                    : (Item.DoubleSided ? F.SurfacePipelines->PbrTransparentDoubleSidedPipeline
+                                        : F.SurfacePipelines->PbrTransparentSingleSidedPipeline);
                 if (BoundPipe.Index != DesiredPipe.Index || BoundPipe.Generation != DesiredPipe.Generation) {
                     PassCommand.BindGraphicsPipeline(DesiredPipe);
                     BoundPipe = DesiredPipe;

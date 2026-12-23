@@ -29,6 +29,14 @@ static const uint PassFlagApplyFog = 16u;
 
 [[vk::push_constant]] ConstantBuffer<PbrPushConstants> Push;
 
+// The debug views have pipelines of their own, because the values they show would take registers in every lit pixel.
+[vk::constant_id(0)]
+const bool HasDebugViews = false;
+
+uint ActiveVisualizationMode(GpuSceneGlobals Globals) {
+    return HasDebugViews ? Globals.VisualizationMode : VisualizationModeLit;
+}
+
 #include "LocalLighting.slang"
 #include "Decals.slang"
 #include "ReflectionProbes.slang"
@@ -371,6 +379,17 @@ float EvaluateDirectionalShadow(GpuSceneGlobals Globals, float3 CameraRelativePo
     return Shadow;
 }
 
+// Traced where the frame has rays and this surface is the one in the depth image, otherwise from the shadow maps.
+float EvaluateSunVisibility(GpuSceneGlobals Globals, float2 FragmentCoordinate, float3 CameraRelativePosition,
+                            float3 GeomNormal, float3 LightDirection) {
+    if (Globals.SunVisibilityBindless == 0xFFFFFFFFu || (Push.PassFlags & PassFlagNoScreenSpaceTextures) != 0u) {
+        return EvaluateDirectionalShadow(Globals, CameraRelativePosition, GeomNormal, LightDirection);
+    }
+    return BindlessTextures[NonUniformResourceIndex(Globals.SunVisibilityBindless)]
+        .Load(int3(int2(FragmentCoordinate), 0))
+        .r;
+}
+
 struct SurfaceFrame {
     float3 GeomN;
     float3 T;
@@ -553,14 +572,14 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
         }
     }
 
-    bool NeutralMaterial = Globals.VisualizationMode == VisualizationModeLightingOnly ||
-                           Globals.VisualizationMode == VisualizationModeDetailLighting;
+    const uint Mode = ActiveVisualizationMode(Globals);
+    bool NeutralMaterial = Mode == VisualizationModeLightingOnly || Mode == VisualizationModeDetailLighting;
     float3 MaterialBaseColor = BaseColor.rgb;
     if (NeutralMaterial) {
         BaseColor.rgb = float3(0.5, 0.5, 0.5);
         Metallic = 0.0;
         Emissive = float3(0.0, 0.0, 0.0);
-        if (Globals.VisualizationMode == VisualizationModeLightingOnly) {
+        if (Mode == VisualizationModeLightingOnly) {
             N = GeomN;
         }
     }
@@ -644,7 +663,8 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
 
         float Shadow =
             (dot(N, L) > 0.0)
-                ? EvaluateDirectionalShadow(Globals, Input.CameraRelativePosition, GeomN, L) * ScreenOcclusion.y
+                ? EvaluateSunVisibility(Globals, Input.Position.xy, Input.CameraRelativePosition, GeomN, L) *
+                      ScreenOcclusion.y
                 : 0.0;
         float3 DirectLighting = EvaluatePbrDirectLight(Surface, L, SunRadiance * Shadow);
 
@@ -715,7 +735,6 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
         Velocity = CurrentUv - PreviousUv;
     }
 
-    uint Mode = Globals.VisualizationMode;
     float VisualizationShape = 0.35 + 0.65 * saturate(dot(N, V));
     if (Mode == VisualizationModeWorldNormal) {
         FinalHdr = N * 0.5 + 0.5;

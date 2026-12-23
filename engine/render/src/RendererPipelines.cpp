@@ -197,6 +197,30 @@ core::Result<void> PipelineRegistry::CreatePipelines(
     return {};
 }
 
+core::Result<void> PipelineRegistry::CreateDebugViewPipelines(
+    rhi::Device& Device,
+    const RendererShaders& ShaderSet,
+    RendererPipelines& OutPipelines
+) const {
+    std::string Failures;
+    for (const PipelineRecipe& Recipe : Pipelines) {
+        if (!Recipe.ShowsDebugViews) {
+            continue;
+        }
+        rhi::GraphicsPipelineDescription Description = Recipe.MakeGraphicsDescription(ShaderSet);
+        Description.FragmentConstants = WithDebugViews;
+        Description.DebugName += "WithDebugViews";
+        OutPipelines.*Recipe.GraphicsSlot = Device.CreateGraphicsPipeline(Description);
+        if (!(OutPipelines.*Recipe.GraphicsSlot).IsValid()) {
+            Failures += std::format("debug view pipeline creation failed: {}\n", Recipe.Name);
+        }
+    }
+    if (!Failures.empty()) {
+        return core::Fail(core::ErrorCode::DeviceLost, std::move(Failures));
+    }
+    return {};
+}
+
 void PipelineRegistry::DestroyShaders(rhi::Device& Device, RendererShaders& InOutShaders) const {
     for (const ShaderRecipe& Recipe : Shaders) {
         rhi::ShaderHandle& Slot = InOutShaders.*Recipe.Slot;

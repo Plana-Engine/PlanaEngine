@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -341,6 +342,8 @@ struct VertexAttribute {
 struct GraphicsPipelineDescription {
     ShaderHandle VertexShader{};
     ShaderHandle FragmentShader{};
+    // Values for the fragment shader's `[vk::constant_id(N)]` constants, by N. The others keep their defaults.
+    std::vector<u32> FragmentConstants;
     std::vector<VertexAttribute> VertexAttributes;
     u32 VertexStrideBytes = 0;
     std::vector<Format> ColorAttachmentFormats;
@@ -385,6 +388,9 @@ struct BottomLevelBuild {
     AccelerationStructureHandle BottomLevel{};
     bool Refit = false;
 };
+
+// A transform whose first value is NaN: rays never meet such an instance.
+inline constexpr std::array<f32, 12> InactiveInstanceTransform{std::numeric_limits<f32>::quiet_NaN()};
 
 struct AccelerationStructureInstance {
     std::array<f32, 12> Transform{1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 0.0f};
