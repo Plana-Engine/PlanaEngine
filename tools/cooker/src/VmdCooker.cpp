@@ -583,12 +583,36 @@ struct BindModelSource {
     return Out;
 }
 
+<<<<<<< HEAD
 // The joint indices of the skeleton that the glTF cooker writes for this model.
 [[nodiscard]] core::Result<SkeletonJointOrder> FindJointOrder(
     const BindModelSource& Source,
     const NodeTree& Nodes,
     const core::Json& Gltf
 ) {
+=======
+[[nodiscard]] core::Result<ModelBinding> BindModel(std::string_view GltfJson) {
+    const core::Result<core::Json> Gltf = core::Json::Parse(GltfJson);
+    if (!Gltf || !Gltf->IsObject()) {
+        return core::Fail(core::ErrorCode::InvalidData, "model is not valid glTF JSON");
+    }
+    core::Result<BindModelSource> ReadSource = ReadBindModelSource(*Gltf);
+    if (!ReadSource) {
+        return core::Fail(std::move(ReadSource).error());
+    }
+    BindModelSource& Source = *ReadSource;
+    ModelBinding Out{};
+    const usize NodeCount = Source.Nodes.size();
+    // Joint indices must match the skeleton the glTF cooker writes for this model, so use its ordering rule.
+    std::vector<i32> NodeParents(NodeCount, -1);
+    for (usize NodeIndex = 0; NodeIndex < NodeCount; ++NodeIndex) {
+        for (const u32 Child : Source.Nodes[NodeIndex].Children) {
+            if (Child < NodeCount) {
+                NodeParents[Child] = static_cast<i32>(NodeIndex);
+            }
+        }
+    }
+>>>>>>> pr-a
     std::vector<std::vector<usize>> SkinJoints;
     SkinJoints.reserve(Source.SkinJoints.size());
     for (const std::vector<u32>& Joints : Source.SkinJoints) {
