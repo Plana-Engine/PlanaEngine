@@ -65,7 +65,8 @@ const CustomSurfacePipelineSet* Renderer::ImplState::ResolveCustomSurfacePipelin
     if (OpaqueSpirv.empty() || TransparentSpirv.empty() || NormalRoughnessSpirv.empty() ||
         GlassNormalRoughnessSpirv.empty()) {
         PLANA_LOG_ERROR(
-            "Custom surface shader '{}' failed to load (opaque: {}, transparent: {}, normal and roughness: {}, glass: {})",
+            "Custom surface shader '{}' failed to load (opaque: {}, transparent: {}, normal and roughness: {}, glass: "
+            "{})",
             CustomShaderPath,
             OpaqueDiagnostics,
             TransparentDiagnostics,
@@ -198,7 +199,7 @@ void Renderer::ImplState::DestroySurfaceVariants() {
                     RhiDevice.DestroyGraphicsPipeline(Pipeline);
                 }
             }
-            for (const rhi::ShaderHandle Shader : 
+            for (const rhi::ShaderHandle Shader :
                  {Set.OpaqueFs, Set.TransparentFs, Set.NormalRoughnessFs, Set.GlassNormalRoughnessFs}) {
                 if (Shader.IsValid()) {
                     RhiDevice.DestroyShader(Shader);

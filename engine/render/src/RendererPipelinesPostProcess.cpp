@@ -99,7 +99,7 @@ std::vector<ShaderRecipe> PostProcessShaderRecipes() {
             &Shaders::ReflectionDepthCopyFs
         ),
         Stage("GiLookup", "GiLookup.slang", "LookupMain", ShaderStage::Fragment, "GiLookupFS", &Shaders::GiLookupFs),
-                RayQueryStage(
+        RayQueryStage(
             "SunVisibility",
             "SunVisibility.slang",
             "VertexMain",

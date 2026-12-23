@@ -190,7 +190,7 @@ bool Renderer::ImplState::PrepareRayScene(const FrameState& F) {
                 .Mask = static_cast<u8>(
                     RayMaskOf(Instance.Flags) | (CastsShadow ? RayMaskShadowCaster : 0u) |
                     (CastsShadow && (Instance.Flags & interop::InstanceFlagLightSource) == 0u ? RayMaskLocalShadowCaster
-                                                                                                 : 0u)
+                                                                                              : 0u)
                 ),
                 .BottomLevel = BottomLevel,
             }
