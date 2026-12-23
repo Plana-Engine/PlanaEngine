@@ -340,7 +340,7 @@ struct RenderToonSettings {
 
 struct RenderLocalLightSettings {
     u32 MaxShadowedLights = 8;
-    u32 ShadowAtlasResolution = 2048;
+    u32 ShadowAtlasResolution = 4096;
 };
 
 struct RenderDecalSettings {
