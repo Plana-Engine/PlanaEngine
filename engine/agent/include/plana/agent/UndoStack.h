@@ -116,6 +116,13 @@ private:
     };
 
     [[nodiscard]] EntityBefore& Touch(const core::Uuid& Id);
+    [[nodiscard]] static std::vector<UndoChange> ListEntityChanges(
+        const world::World& SourceWorld,
+        world::EntityId Entity,
+        const EntityBefore& Before
+    );
+    // Remembers the present state of what restoring Before would change.
+    void RecordPresentOf(const world::World& SourceWorld, const EntityBefore& Before);
     [[nodiscard]] UndoStep MakeInverse(runtime::Runtime& TargetRuntime) const;
     void RestoreEntities(runtime::Runtime& TargetRuntime, UndoResult& Result) const;
     static void RestoreEntity(runtime::Runtime& TargetRuntime, const EntityBefore& Before, UndoResult& Result);

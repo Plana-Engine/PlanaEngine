@@ -27,10 +27,8 @@ const std::array<std::string, 1> RotationField = {"rotation"};
 
 [[nodiscard]] std::vector<std::string> KeysOf(const core::Json& Payload) {
     std::vector<std::string> Keys;
-    if (Payload.IsObject()) {
-        for (const auto& [Key, _] : Payload.Members()) {
-            Keys.push_back(Key);
-        }
+    for (const auto& [Key, _] : Payload.Members()) {
+        Keys.push_back(Key);
     }
     return Keys;
 }
@@ -53,30 +51,50 @@ void LookAt(world::World& TargetWorld, world::EntityId Entity, const core::World
     return core::Json{{world::TransformComponent::DescribeType().Name, core::Json{{"rotation", Fields["rotation"]}}}};
 }
 
+// The parent Entity has once Components are applied, or an id that is not valid.
+[[nodiscard]] core::Result<core::Uuid> FindParentAfter(
+    const world::World& TargetWorld,
+    world::EntityId Entity,
+    const core::Json& Components
+) {
+    if (const core::Json* const Parent = Components["ChildOf"].Find("parent")) {
+        return core::FieldCodec<core::Uuid>::FromJson(*Parent);
+    }
+    const auto* const Current = TargetWorld.TryGet<world::ChildOfComponent>(Entity);
+    return Current != nullptr ? Current->Parent.Id : core::Uuid{};
+}
+
+// A component of Entity, or one that Components add, that only works without a parent. Empty when there is none.
+[[nodiscard]] std::string FindRootOnlyAfter(
+    const world::World& TargetWorld,
+    world::EntityId Entity,
+    const core::Json& Components
+) {
+    if (Entity.IsValid()) {
+        if (std::string Current = TargetWorld.FindRootOnlyComponent(Entity); !Current.empty()) {
+            return Current;
+        }
+    }
+    for (const auto& [Component, Fields] : Components.Members()) {
+        const world::IComponentPool* const Pool = TargetWorld.FindPoolByName(Component);
+        if (Pool != nullptr && Pool->GetTypeDescriptor().RootOnly) {
+            return Component;
+        }
+    }
+    return {};
+}
+
 [[nodiscard]] core::Result<void> ValidateTransformParenting(
     const world::World& TargetWorld,
     world::EntityId Entity,
-    const core::Json& ComponentsJson,
+    const core::Json& Components,
     bool HasLookAt
 ) {
-    const core::Json* ChildOfJson = nullptr;
-    if (ComponentsJson.IsObject() && ComponentsJson.Contains("ChildOf") && ComponentsJson["ChildOf"].IsObject()) {
-        ChildOfJson = &ComponentsJson["ChildOf"];
-    }
-    core::Uuid ParentId{};
-    if (ChildOfJson != nullptr && ChildOfJson->Contains("parent")) {
-        const core::Result<core::Uuid> Parsed = core::FieldCodec<core::Uuid>::FromJson((*ChildOfJson)["parent"]);
-        if (!Parsed) {
-            return {};
-        }
-        ParentId = *Parsed;
-    } else if (const auto* Current = TargetWorld.TryGet<world::ChildOfComponent>(Entity)) {
-        ParentId = Current->Parent.Id;
-    }
-    if (!ParentId.IsValid()) {
+    const core::Result<core::Uuid> Parent = FindParentAfter(TargetWorld, Entity, Components);
+    // ValidateEntityComponentsJson names a parent that is not a uuid.
+    if (!Parent || !Parent->IsValid()) {
         return {};
     }
-
     if (HasLookAt) {
         return core::Fail(
             core::ErrorCode::InvalidData,
@@ -84,18 +102,7 @@ void LookAt(world::World& TargetWorld, world::EntityId Entity, const core::World
             "Transform.rotation in the parent's space instead"
         );
     }
-
-    std::string RootOnly = Entity.IsValid() ? TargetWorld.FindRootOnlyComponent(Entity) : std::string{};
-    if (RootOnly.empty() && ComponentsJson.IsObject()) {
-        for (const auto& [ComponentName, Payload] : ComponentsJson.Members()) {
-            const world::IComponentPool* Pool = TargetWorld.FindPoolByName(ComponentName);
-            if (Pool != nullptr && Pool->GetTypeDescriptor().RootOnly) {
-                RootOnly = ComponentName;
-                break;
-            }
-        }
-    }
-    if (!RootOnly.empty()) {
+    if (const std::string RootOnly = FindRootOnlyAfter(TargetWorld, Entity, Components); !RootOnly.empty()) {
         return core::Fail(
             core::ErrorCode::InvalidData,
             std::format(
@@ -104,15 +111,34 @@ void LookAt(world::World& TargetWorld, world::EntityId Entity, const core::World
             )
         );
     }
-    if (core::Result<void> Valid = TargetWorld.ValidateParent(Entity, ParentId); !Valid) {
+    if (core::Result<void> Valid = TargetWorld.ValidateParent(Entity, *Parent); !Valid) {
         return core::Fail(core::ErrorCode::InvalidData, std::move(Valid).error().Message);
     }
     return {};
 }
 
+void RecordBefore(
+    UndoStep& Step,
+    const world::World& SourceWorld,
+    world::EntityId Entity,
+    const EntityChanges& Changes
+) {
+    if (Changes.Name.has_value()) {
+        Step.BeforeName(SourceWorld, Entity);
+    }
+    for (const auto& [Component, Fields] : Changes.Components.Members()) {
+        Step.BeforeComponentFields(SourceWorld, Entity, Component, KeysOf(Fields));
+    }
+    for (const std::string& Component : Changes.RemoveComponents) {
+        Step.BeforeComponentRemoved(SourceWorld, Entity, Component);
+    }
+    if (Changes.LookAt.has_value()) {
+        Step.BeforeComponentFields(SourceWorld, Entity, "Transform", RotationField);
+    }
+}
+
 [[nodiscard]] bool SetsNoParent(const core::Json& Components) {
-    const core::Json* const ChildOf = Components.IsObject() ? Components.Find("ChildOf") : nullptr;
-    const core::Json* const Parent = ChildOf != nullptr && ChildOf->IsObject() ? ChildOf->Find("parent") : nullptr;
+    const core::Json* const Parent = Components["ChildOf"].Find("parent");
     if (Parent == nullptr) {
         return true;
     }
@@ -184,12 +210,12 @@ core::Result<void> WorldEditor::CheckStaysInOpenPrefab(world::EntityId Entity, c
     if (!Root.IsValid() || (Entity.IsValid() && SourceWorld.IsSpawnedAtRuntime(Entity))) {
         return {};
     }
-    const bool SetsParent = Changes.Components.IsObject() && Changes.Components.Contains("ChildOf");
+    const bool SetsParent = Changes.Components.Contains("ChildOf");
     if (Entity == Root) {
         if (SetsParent) {
             return CheckNotOpenPrefabRoot(Entity, "put under a parent");
         }
-        if (Changes.LookAt.has_value() || (Changes.Components.IsObject() && Changes.Components.Contains("Transform"))) {
+        if (Changes.LookAt.has_value() || Changes.Components.Contains("Transform")) {
             return core::Fail(
                 core::ErrorCode::Refused,
                 "the root's Transform is not part of a prefab: each placed instance has its own; move, turn or scale "
@@ -232,14 +258,11 @@ core::Result<void> WorldEditor::CheckChanges(world::EntityId Entity, const Entit
             return core::Fail(core::ErrorCode::InvalidData, std::move(Valid).error().Message);
         }
     }
-    if (Changes.LookAt.has_value() && Changes.Components.IsObject()) {
-        const core::Json* const Transform = Changes.Components.Find("Transform");
-        if (Transform != nullptr && Transform->Contains("rotation")) {
-            return core::Fail(
-                core::ErrorCode::InvalidData,
-                "look_at and Transform.rotation both set the entity's rotation; give only one of them"
-            );
-        }
+    if (Changes.LookAt.has_value() && Changes.Components["Transform"].Contains("rotation")) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            "look_at and Transform.rotation both set the entity's rotation; give only one of them"
+        );
     }
     if (core::Result<void> Removable = SourceWorld.CheckComponentsRemovable(Changes.RemoveComponents); !Removable) {
         return Removable;
@@ -390,22 +413,7 @@ core::Result<void> WorldEditor::Change(world::EntityId Entity, const EntityChang
     }
     world::World& TargetWorld = MutableWorld();
     world::SceneEditSet& SceneEdits = TargetRuntime.GetSceneEdits();
-    UndoStep& Step = RecordStep();
-    if (Changes.Name.has_value()) {
-        Step.BeforeName(TargetWorld, Entity);
-    }
-    if (!Changes.Components.IsNull()) {
-        for (const auto& [Component, Fields] : Changes.Components.Members()) {
-            Step.BeforeComponentFields(TargetWorld, Entity, Component, KeysOf(Fields));
-        }
-    }
-    for (const std::string& Component : Changes.RemoveComponents) {
-        Step.BeforeComponentRemoved(TargetWorld, Entity, Component);
-    }
-    if (Changes.LookAt.has_value()) {
-        Step.BeforeComponentFields(TargetWorld, Entity, "Transform", RotationField);
-    }
-
+    RecordBefore(RecordStep(), TargetWorld, Entity, Changes);
     if (Changes.Name.has_value()) {
         TargetWorld.GetOrAdd<world::NameComponent>(Entity).Name = *Changes.Name;
         SceneEdits.RecordName(TargetWorld, Entity);
@@ -460,10 +468,10 @@ std::vector<core::Uuid> WorldEditor::ListDiscardedWith(
     const world::SceneEditSet& SceneEdits = TargetRuntime.GetSceneEdits();
     std::vector<core::Uuid> Discarded;
     const auto Add = [&](const core::Uuid& Id) {
-        const bool Listed = std::ranges::any_of(Discarded, [&Id](const core::Uuid& Other) {
+        const auto IsId = [&Id](const core::Uuid& Other) {
             return Other == Id;
-        });
-        if (!Listed && SceneEdits.FindEntityEdits(Id) != nullptr) {
+        };
+        if (SceneEdits.FindEntityEdits(Id) != nullptr && std::ranges::none_of(Discarded, IsId)) {
             Discarded.push_back(Id);
         }
     };
@@ -552,6 +560,8 @@ core::Result<std::vector<core::Uuid>> WorldEditor::Discard(std::span<const core:
     }
     world::SceneEditSet& SceneEdits = TargetRuntime.GetSceneEdits();
     std::vector<core::Uuid> Discarded = ListDiscardedWith(Saved, Picked);
+    std::vector<core::Uuid> Spawned;
+    std::vector<core::Uuid> Changed;
     std::vector<core::Uuid> FromFile;
     for (const core::Uuid& Id : Discarded) {
         const world::SceneEditSet::EntityEdits& Edits = *SceneEdits.FindEntityEdits(Id);
@@ -562,31 +572,36 @@ core::Result<std::vector<core::Uuid>> WorldEditor::Discard(std::span<const core:
             }
         }
         const bool InFile = Saved.FindEntityByUuid(Id).IsValid();
+        if (Edits.Spawned && Entity.IsValid()) {
+            Spawned.push_back(Id);
+        }
         if (InFile && (Edits.Destroyed || Edits.ReplacesFileEntry)) {
             FromFile.push_back(Id);
-        } else if (!InFile && !Edits.Spawned && Entity.IsValid()) {
+        }
+        if (Edits.Spawned || Edits.Destroyed || !Entity.IsValid()) {
+            continue;
+        }
+        if (!InFile) {
             return core::Fail(
                 core::ErrorCode::NotFound,
                 std::format("the scene file has no entity {} to go back to; scene_reload loads it again", Id.ToString())
             );
         }
+        Changed.push_back(Id);
     }
 
     UndoStep& Step = RecordStep();
-    for (const core::Uuid& Id : Discarded) {
-        const world::SceneEditSet::EntityEdits& Edits = *SceneEdits.FindEntityEdits(Id);
+    for (const core::Uuid& Id : Changed) {
         const world::EntityId Entity = TargetWorld.FindEntityByUuid(Id);
-        if (Edits.Spawned || Edits.Destroyed || !Entity.IsValid()) {
-            continue;
-        }
-        if (core::Result<void> Restored = RestoreSavedFields(Step, Saved, Entity, Edits); !Restored) {
+        if (core::Result<void> Restored = RestoreSavedFields(Step, Saved, Entity, *SceneEdits.FindEntityEdits(Id));
+            !Restored) {
             return core::Fail(std::move(Restored).error().WithContext(Id.ToString()));
         }
     }
-    for (const core::Uuid& Id : Discarded) {
+    for (const core::Uuid& Id : Spawned) {
         const world::EntityId Entity = TargetWorld.FindEntityByUuid(Id);
-        if (!SceneEdits.FindEntityEdits(Id)->Spawned || !Entity.IsValid()) {
-            continue;
+        if (!Entity.IsValid()) {
+            continue;  // left with its parent
         }
         for (const world::EntityId Member : TargetWorld.CollectWithDescendants(Entity)) {
             Step.BeforeEntityDestroyed(TargetWorld, Member);

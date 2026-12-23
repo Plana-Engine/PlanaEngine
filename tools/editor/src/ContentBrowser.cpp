@@ -71,9 +71,8 @@ constexpr f64 DoubleClickSec = 0.5;
 // Half the life of the emitter whose particles end first, so every emitter of the effect shows.
 [[nodiscard]] f64 FindThumbnailTimeSec(const platform::VirtualFileSystem& Vfs, const std::string& Effect) {
     f64 TimeSec = LongestThumbnailWaitSec;
-    const core::Result<std::string> Text = Vfs.ReadText(Effect);
-    const std::optional<core::Json> Root = Text ? core::Json::Parse(*Text) : std::nullopt;
-    if (!Root.has_value()) {
+    const core::Result<core::Json> Root = Vfs.ReadJson(Effect);
+    if (!Root) {
         return TimeSec;
     }
     for (const core::Json& Emitter : (*Root)["emitters"].Elements()) {
