@@ -115,8 +115,9 @@ struct CookedTerrain {
 ) {
     platform::VirtualFileSystem Files;
     asset::AssetManager Assets;
-    if (!Files.Initialize() || !Files.MountDirectory("cooked", PathToUtf8(CookedDirectory), 1000) ||
-        !Assets.Initialize(Files, Jobs)) {
+    Files.Initialize();
+    Files.MountDirectory("cooked", PathToUtf8(CookedDirectory), 1000);
+    if (!Assets.Initialize(Files, Jobs)) {
         return core::Fail(
             core::ErrorCode::IoFailed,
             std::format("cannot read the cooked assets in '{}'", PathToUtf8(CookedDirectory))
@@ -174,9 +175,9 @@ bool IsWaterFlowFileName(std::string_view FileName) {
 }
 
 core::Result<WaterFlowDescription> ParseWaterFlowDescription(std::string_view JsonText) {
-    const std::optional<core::Json> Root = core::Json::Parse(JsonText);
+    const core::Result<core::Json> Root = core::Json::Parse(JsonText);
     if (!Root) {
-        return core::Fail(core::ErrorCode::InvalidData, "not valid JSON");
+        return core::Fail(Root.error());
     }
     WaterFlowDescription Description{};
     core::JsonObjectReader Reader(*Root, "water flow");
