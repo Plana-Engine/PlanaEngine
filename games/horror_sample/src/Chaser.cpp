@@ -170,7 +170,7 @@ void UpdateLastKnownPosition(SteerWorld& World, world::EntityId Body, ChaserComp
         Stop = NearestPatrolStop(World, From);
     }
     const auto* Place = World.TryGet<world::TransformComponent>(Stop);
-    if (Place != nullptr && HasArrivedAt(Chaser, Walk, Place->Position)) {
+    if (Place != nullptr && HasWalkEndedAt(Chaser, Walk, Place->Position)) {
         const auto* Point = World.TryGet<ChaserPatrolPointComponent>(Stop);
         const world::EntityId Next = Point != nullptr ? World.Resolve(Point->Next) : world::EntityId{};
         if (Next.IsValid()) {
@@ -203,7 +203,7 @@ void SteerChaser(SteerWorld& World) {
             const auto* Walk = World.TryGet<navigation::NavigationAgentRuntimeComponent>(Body);
             Move->MoveSpeedMps = ChaserSpeedMps(Chaser, State);
             UpdateLastKnownPosition(World, Body, Chaser);
-            const bool AtSpot = HasArrivedAt(Chaser, Walk, SearchSpotPosition(Chaser, Chaser.SearchSpot));
+            const bool AtSpot = HasWalkEndedAt(Chaser, Walk, SearchSpotPosition(Chaser, Chaser.SearchSpot));
             Chaser.SearchSpot = NextSearchSpot(State, Chaser.SearchSpot, AtSpot);
 
             std::optional<core::WorldPosition64> Destination;
@@ -415,7 +415,7 @@ u32 NextSearchSpot(ChaserState State, u32 Spot, bool ArrivedAtSpot) {
     return ArrivedAtSpot ? Spot % SearchSpotsAround + 1u : Spot;
 }
 
-bool HasArrivedAt(
+bool HasWalkEndedAt(
     const ChaserComponent& Chaser,
     const navigation::NavigationAgentRuntimeComponent* Walk,
     const core::WorldPosition64& Place

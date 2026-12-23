@@ -657,16 +657,16 @@ TEST_CASE("Horror Sample: a search goes on to the next spot only once the walk t
         .Destination = Spot
     };
     const ChaserComponent Chaser{};
-    CHECK(HasArrivedAt(Chaser, &Walk, Spot));
-    CHECK_FALSE(HasArrivedAt(Chaser, &Walk, {8.0, 0.0, 5.0}));
-    CHECK(HasArrivedAt(ChaserComponent{.RetargetM = 1.5}, &Walk, {8.0, 0.0, 5.0}));
+    CHECK(HasWalkEndedAt(Chaser, &Walk, Spot));
+    CHECK_FALSE(HasWalkEndedAt(Chaser, &Walk, {8.0, 0.0, 5.0}));
+    CHECK(HasWalkEndedAt(ChaserComponent{.RetargetM = 1.5}, &Walk, {8.0, 0.0, 5.0}));
     Walk.Status = navigation::NavigationAgentStatus::Unreachable;
-    CHECK(HasArrivedAt(Chaser, &Walk, Spot));
+    CHECK(HasWalkEndedAt(Chaser, &Walk, Spot));
     Walk.Status = navigation::NavigationAgentStatus::Moving;
-    CHECK_FALSE(HasArrivedAt(Chaser, &Walk, Spot));
+    CHECK_FALSE(HasWalkEndedAt(Chaser, &Walk, Spot));
     Walk.Status = navigation::NavigationAgentStatus::Idle;
-    CHECK_FALSE(HasArrivedAt(Chaser, &Walk, Spot));
-    CHECK_FALSE(HasArrivedAt(Chaser, nullptr, Spot));
+    CHECK_FALSE(HasWalkEndedAt(Chaser, &Walk, Spot));
+    CHECK_FALSE(HasWalkEndedAt(Chaser, nullptr, Spot));
 }
 
 TEST_CASE(

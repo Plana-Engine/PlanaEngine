@@ -1702,7 +1702,7 @@ world::EntityId SpawnSpringDancer(world::World& W, i32 Index) {
     Animator.StartTimeSec = 0.11f * static_cast<f32>(Index);
     W.AddOrReplace<anim::AnimatorRuntimeComponent>(anim::AnimationWrite, Entity, anim::MakeAnimatorRuntime(&Animator));
     auto& Motion = W.AddOrReplace<anim::LocomotionInputRuntimeComponent>(gameplay::GameplayWrite, Entity);
-    Motion.LocalMoveVelocityMps = core::Vec2{0.0f, -(1.2f + 0.6f * static_cast<f32>(Index))};  // Forward is -Z.
+    Motion.LocalMoveVelocityXzMps = core::Vec2{0.0f, -(1.2f + 0.6f * static_cast<f32>(Index))};  // Forward is -Z.
     Motion.LocomotionSpeedMps = 1.2f + 0.6f * static_cast<f32>(Index);
     auto& Spring = W.AddOrReplace<anim::SpringBoneComponent>(Entity);
     Spring.WindScale = 0.5f + 0.25f * static_cast<f32>(Index);

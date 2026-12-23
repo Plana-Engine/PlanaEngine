@@ -9,7 +9,7 @@ namespace plana::anim {
 
 namespace {
 
-void LeadTorsoTowardFacing(EvaluationWorkItem& Item, f32 YawLagRad) {
+void LeadTorsoTowardFacing(EvaluationWorkItem& Item, f32 RootYawOffsetRad) {
     const MotionMatchingDescription* Settings = Item.MotionSettings;
     if (Settings == nullptr || Settings->TorsoLeadRatio <= 0.0f) {
         return;
@@ -26,7 +26,7 @@ void LeadTorsoTowardFacing(EvaluationWorkItem& Item, f32 YawLagRad) {
         return;
     }
     const f32 MaxRad = glm::radians(Settings->MaxTorsoLeadDeg);
-    const f32 TotalRad = std::clamp(-YawLagRad * Settings->TorsoLeadRatio, -MaxRad, MaxRad);
+    const f32 TotalRad = std::clamp(-RootYawOffsetRad * Settings->TorsoLeadRatio, -MaxRad, MaxRad);
     const core::Quat Twist = glm::angleAxis(TotalRad / static_cast<f32>(Valid), core::Axis::Up);
     AnimationWorkerScratch& Scratch = WorkerScratch();
     ComputeModelMatrices(Skeleton, Poses, Scratch.SourceModelMatrices);

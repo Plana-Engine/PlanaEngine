@@ -27,7 +27,7 @@ MotionTrajectoryQuery PredictEntityTrajectory(EvaluationWorkItem& Item) {
     const f32 DeltaSec = Item.EffectiveDeltaSec;
     LocomotionTrajectoryState& Motion = Item.Carried->Trajectory;
     const MotionMatchingDescription& Settings = *Item.MotionSettings;
-    const core::Vec2 Velocity = Item.Input->LocalMoveVelocityMps;
+    const core::Vec2 Velocity = Item.Input->LocalMoveVelocityXzMps;
     const core::Vec3 Forward = Item.EntityWorldRotation * core::Axis::Forward;
     const f32 YawRad = core::YawOf(Forward);
     core::Vec2 Acceleration{0.0f, 0.0f};
@@ -94,7 +94,7 @@ void EmitMotionMatchingFootsteps(
         return;
     }
     const AnimationNotifyFoot Foot = Lower == 0 ? AnimationNotifyFoot::Left : AnimationNotifyFoot::Right;
-    const f32 SpeedMps = glm::length(Item.Input->LocalMoveVelocityMps);
+    const f32 SpeedMps = glm::length(Item.Input->LocalMoveVelocityXzMps);
     for (const AnimationNotifyTriggerDescription& Notify : Item.Graph->LocomotionNotifies) {
         if (Notify.Foot == Foot && SpeedMps >= Notify.MinSpeedMps) {
             Item.State->LocalNotifies.push_back(
@@ -365,7 +365,7 @@ std::optional<MotionShownPose> MeasureShownMotionPose(const EvaluationWorkItem& 
     AnimationWorkerScratch& Scratch = WorkerScratch();
     const std::array<core::Mat4, 3> Previous = MeasureFeatureJoints(Item, Run.PreviousLocalPoses, Scratch);
     const std::array<core::Mat4, 3> Now = MeasureFeatureJoints(Item, Pose, Scratch);
-    const core::Vec2 VelocityMps = Item.Input->LocalMoveVelocityMps;
+    const core::Vec2 VelocityMps = Item.Input->LocalMoveVelocityXzMps;
     const core::Vec3 TravelM = core::Vec3{VelocityMps.x, 0.0f, VelocityMps.y} * DeltaSec;
     return MotionShownPose{
         .HipsModel = Now[0],
@@ -834,7 +834,7 @@ i32 ChooseMovingStateClip(const EvaluationWorkItem& Item, f32 StartSec, f32 Play
 namespace {
 
 core::Vec2 BlendSpaceVelocity(const LocomotionInputRuntimeComponent& Input) {
-    const core::Vec2& VelocityMps = Input.LocalMoveVelocityMps;
+    const core::Vec2& VelocityMps = Input.LocalMoveVelocityXzMps;
     if (glm::dot(VelocityMps, VelocityMps) <= 1e-4f && Input.LocomotionSpeedMps > 0.02f) {
         return core::YawForwardXz(0.0f) * Input.LocomotionSpeedMps;
     }
@@ -1026,7 +1026,7 @@ bool WantsTurnAround(const EvaluationWorkItem& Item) {
     const TurnAroundDescription& Settings = Item.Graph->TurnAround;
     const LocomotionInputRuntimeComponent& Input = *Item.Input;
     const bool Crouching = Item.Crouch != nullptr && Item.Crouch->Enabled && Input.Crouching;
-    const bool MovesAgainstIntent = glm::dot(Input.LocalMoveVelocityMps, Input.LocalMoveInput) < 0.0f;
+    const bool MovesAgainstIntent = glm::dot(Input.LocalMoveVelocityXzMps, Input.LocalMoveInput) < 0.0f;
     return !Crouching && HasMoveIntent(Item) && MovesAgainstIntent &&
         Input.LocomotionSpeedMps >= Settings.MinSpeedMps &&
         std::abs(RemainingTurnRad(Input.LocalMoveInput)) >= glm::radians(Settings.MinAngleDeg.Value);

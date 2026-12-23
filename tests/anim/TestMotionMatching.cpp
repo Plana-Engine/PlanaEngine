@@ -913,7 +913,7 @@ MatchedWalk RunMatchedWalk(const char* GraphPatch = nullptr, std::string_view Gr
         EditedTransform.Rotation = Rotation;
         World.Set(Entity, EditedTransform);
         auto& Motion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(gameplay::GameplayWrite, Entity);
-        Motion.LocalMoveVelocityMps = core::Vec2{0.0f, -Speed};
+        Motion.LocalMoveVelocityXzMps = core::Vec2{0.0f, -Speed};
         Motion.LocalMoveInput = core::Vec2{0.0f, TimeSec < 6.5f ? -1.0f : 0.0f};
         Motion.LocomotionSpeedMps = Speed;
         World.ClearMessages();
@@ -1156,7 +1156,7 @@ TEST_CASE(
         EditedTransform.Position = core::WorldPosition64{0.0, HeightM, -Distance};
         World.Set(Entity, EditedTransform);
         auto& Motion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(gameplay::GameplayWrite, Entity);
-        Motion.LocalMoveVelocityMps = core::Vec2{0.0f, -Speed};
+        Motion.LocalMoveVelocityXzMps = core::Vec2{0.0f, -Speed};
         Motion.LocalMoveInput = core::Vec2{0.0f, -1.0f};
         Motion.LocomotionSpeedMps = Speed;
         Motion.OnGround = !InAir;

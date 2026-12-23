@@ -91,7 +91,7 @@ struct TwoRigs {
     void WalkVroidForward() {
         using namespace plana;
         auto& Motion = World.GetOrAdd<anim::LocomotionInputRuntimeComponent>(gameplay::GameplayWrite, Vroid);
-        Motion.LocalMoveVelocityMps = core::Vec2{0.0f, -2.5f};  // [x, z] character frame: forward -Z
+        Motion.LocalMoveVelocityXzMps = core::Vec2{0.0f, -2.5f};  // [x, z] character frame: forward -Z
         Motion.LocomotionSpeedMps = 2.5f;
         auto& Animator = World.Get<anim::AnimatorComponent>(Vroid);
         Animator.UpperBodyAction = {};
