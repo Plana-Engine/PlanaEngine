@@ -74,12 +74,12 @@ core::Result<BehaviorDescription> BehaviorFormat::Parse(const core::Json& Root, 
             );
         }
         const bool Waits =
-            Transition.When == BehaviorCondition::LostTarget || Transition.When == BehaviorCondition::TimeInState;
+            Transition.When == BehaviorCondition::NotSeenFor || Transition.When == BehaviorCondition::TimeInState;
         if (!Waits && Transition.AfterSec > 0.0f) {
             return core::Fail(
                 core::ErrorCode::InvalidData,
                 std::format(
-                    "{}.transitions[{}].after_sec: only LostTarget and TimeInState wait, {} holds at once",
+                    "{}.transitions[{}].after_sec: only NotSeenFor and TimeInState wait, {} holds at once",
                     Path,
                     Index,
                     core::EnumName(Transition.When)
@@ -202,7 +202,7 @@ bool Holds(
     switch (Transition.When) {
         case BehaviorCondition::SeesTarget:
             return Entity.SeesTarget();
-        case BehaviorCondition::LostTarget:
+        case BehaviorCondition::NotSeenFor:
             return Behavior.SinceSeenSec > 0.0f && Lasted(Behavior.SinceSeenSec, Transition.AfterSec, DeltaSec);
         case BehaviorCondition::HearsNoise:
             return Entity.HearsNoise();
