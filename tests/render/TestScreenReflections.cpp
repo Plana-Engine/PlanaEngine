@@ -351,7 +351,7 @@ TEST_CASE("A rough floor spreads a small bright light smoothly", "[render][refle
     const double Grain = FloorGrain(Result->Image);
     INFO("grain " << Grain << ", brightest floor red " << FloorRed(Result->Image).Brightest);
     CHECK(FloorRed(Result->Image).Brightest > 20);
-    CHECK(Grain < 0.12);
+    CHECK(Grain < 0.05);
 }
 
 TEST_CASE("A floor reflects a wall outside the picture when the GPU traces rays", "[render][reflections][cooker]") {
