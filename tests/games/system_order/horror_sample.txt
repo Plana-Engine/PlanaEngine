@@ -1,12 +1,12 @@
 Input gameplay.end_player_joins
     <- horror_sample.spawn_player (Before in horror_sample.spawn_player)
 Input horror_sample.apply_player_character_input
-    <- gameplay.end_player_joins (reads Player)
+    <- horror_sample.spawn_player (reads Player)
 Input horror_sample.open_settings
-    <- gameplay.end_player_joins (reads Player)
+    <- horror_sample.spawn_player (reads Player)
 Input horror_sample.spawn_player
 Input horror_sample.start_round
-    <- gameplay.end_player_joins (reads Player)
+    <- horror_sample.spawn_player (reads Player)
 Input horror_sample.steer_chaser
     <- horror_sample.apply_player_character_input (After in horror_sample.steer_chaser)
     <- runtime.sequences (reads SequencePlayerRuntime, Transform)

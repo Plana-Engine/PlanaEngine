@@ -39,9 +39,7 @@ world::EntityId JoinPlayer(world::World& TargetWorld, u32 Slot) {
         return Existing;
     }
     const world::EntityId Entity = SpawnPlayer(TargetWorld, Slot);
-    if (auto* const Player = TargetWorld.TryGet<gameplay::PlayerComponent>(Entity)) {
-        Player->Joining = true;
-    }
+    gameplay::BeginPlayerJoin(TargetWorld, Entity);
     return Entity;
 }
 

@@ -1,5 +1,5 @@
 Input gameplay.end_player_joins
     <- template_3d.spawn_player (Before in template_3d.spawn_player)
 Input template_3d.apply_player_character_input
-    <- gameplay.end_player_joins (reads Player)
+    <- template_3d.spawn_player (reads Player)
 Input template_3d.spawn_player

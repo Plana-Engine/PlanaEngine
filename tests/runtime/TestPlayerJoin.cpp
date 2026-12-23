@@ -20,7 +20,7 @@ TEST_CASE("JoinPlayer makes the slot's Player once, controlling nothing", "[runt
     REQUIRE(Player != nullptr);
     CHECK(Player->Slot == 0u);
     CHECK_FALSE(World.Resolve(Player->Controlled).IsValid());
-    CHECK(Player->Joining);
+    CHECK(World.Get<gameplay::PlayerRuntimeComponent>(Joined).Joining);
 
     CHECK(runtime::JoinPlayer(World, 0) == Joined);
     usize PlayerCount = 0;

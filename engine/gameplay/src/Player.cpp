@@ -1,5 +1,6 @@
 #include "plana/gameplay/Player.h"
 
+#include "GameplayWriteKey.h"
 #include "plana/gameplay/PlayerSpawn.h"
 #include "plana/world/World.h"
 
@@ -18,14 +19,28 @@ const core::TypeDescriptor& PlayerComponent::DescribeType() {
             .AtMost(static_cast<f64>(MaxPlayerSlots - 1))
             .Field("Controlled", &PlayerComponent::Controlled)
             .Describe("Uuid of the entity this player steers now; unset = none")
-            .Field("Joining", &PlayerComponent::Joining)
+            .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& PlayerRuntimeComponent::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<PlayerRuntimeComponent>("What the engine tracks about a player (runtime only)")
+            .Field("Joining", &PlayerRuntimeComponent::Joining)
             .Describe("True from the join until the game's player-joined systems ran for this player")
             .Build();
     return Descriptor;
 }
 
+void BeginPlayerJoin(world::World& TargetWorld, world::EntityId Player) {
+    if (auto* const Runtime = TargetWorld.TryGetOrAddRuntime<PlayerRuntimeComponent>(GameplayWrite, Player)) {
+        Runtime->Joining = true;
+    }
+}
+
 void RegisterPlayerComponents(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<PlayerComponent>();
+    TargetWorld.RegisterComponent<PlayerRuntimeComponent>();
     TargetWorld.RegisterComponent<PlayerStartComponent>();
 }
 

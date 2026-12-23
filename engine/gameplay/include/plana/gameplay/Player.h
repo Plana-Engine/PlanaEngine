@@ -19,15 +19,27 @@ namespace plana::gameplay {
 
 inline constexpr u32 MaxPlayerSlots = 4;
 
+struct GameplayWriteKey;
+
 struct PlayerComponent {
     u32 Slot = 0;
     world::EntityRef Controlled{};
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct PlayerRuntimeComponent {
+    using WriteKey = GameplayWriteKey;
+    using RuntimeOf = PlayerComponent;
+
     // From the join until the game's player-joined systems ran. On the player, so a Fast Restart before the first tick
     // keeps the join waiting.
     bool Joining = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
+
+void BeginPlayerJoin(world::World& TargetWorld, world::EntityId Player);
 
 struct PlayerInputs {
     static constexpr std::string_view ResourceName = "PlayerInputs";

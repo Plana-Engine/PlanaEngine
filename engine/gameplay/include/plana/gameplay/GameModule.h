@@ -185,7 +185,7 @@ public:
         AddErased(
             ToPlayerJoined(std::move(Placement)),
             RunCondition{.When = RunWhen::OnPlayerJoined},
-            GameWorldType::ReadAccess(),
+            GameWorldType::ReadAccess().With(world::SystemAccess::Of<PlayerRuntimeComponent>()),
             GameWorldType::WriteAccess(),
             GameWorldType::SendAccess(),
             [Run](world::World& Target) {

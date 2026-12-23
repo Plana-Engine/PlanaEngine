@@ -95,11 +95,13 @@ void GameSystemRegistrar::ForEachJoiningPlayer(
     const std::function<void(PlayerComponent&)>& Function
 ) {
     std::vector<world::EntityId> Joining;
-    std::as_const(Target).Each<PlayerComponent>([&Joining](world::EntityId Entity, const PlayerComponent& Player) {
-        if (Player.Joining) {
-            Joining.push_back(Entity);
+    std::as_const(Target).Each<PlayerRuntimeComponent>(
+        [&Joining](world::EntityId Entity, const PlayerRuntimeComponent& Player) {
+            if (Player.Joining) {
+                Joining.push_back(Entity);
+            }
         }
-    });
+    );
     for (const world::EntityId Entity : Joining) {
         if (auto* const Player = Target.TryGet<PlayerComponent>(Entity)) {
             Function(*Player);
