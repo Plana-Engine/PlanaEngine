@@ -44,6 +44,7 @@ add_library(plana_render STATIC
     src/RendererScene.cpp
     src/RendererScreenReflections.cpp
     src/RendererShadows.cpp
+    src/RendererPanelVisibility.cpp
     src/RendererSunVisibility.cpp
     src/RendererSurfaces.cpp
     src/RendererVolumetrics.cpp

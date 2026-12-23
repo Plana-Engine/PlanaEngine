@@ -217,31 +217,43 @@ float3 EvaluatePointAndSpotLightsPbr<let HasSource : bool>(GpuSceneGlobals Globa
     return Sum;
 }
 
+// How much of the light of all panels arrives, by colour channel.
+struct TracedPanelShadow {
+    float3 Diffuse;
+    float3 Specular;
+};
+
 float3 EvaluateRectLightsPbr(GpuSceneGlobals Globals, float3 P, float3 GeomN, PbrSurface ReceivingSurface,
-                             float ReflectedShare, uint EndItem, uint Item) {
+                             float ReflectedShare, uint EndItem, uint Item, Optional<TracedPanelShadow> TracedShadow) {
     PbrSurface Surface = ReceivingSurface;
-    float3 Sum = float3(0.0, 0.0, 0.0);
+    RectReflection Sum;
+    Sum.Diffuse = 0.0;
+    Sum.Specular = 0.0;
     for (; Item < EndItem; ++Item) {
         GpuLocalLight Light = LoadLocalLight(Globals, LoadClusterLightIndex(Globals, Item));
         float Reach = EvaluateRangeWindow(Light, P);
         if (Reach <= 0.0 || !IsRectLit(Light, P) || !IsRectAboveHorizon(Light, P, Surface.N)) {
             continue;
         }
-        Reach *= EvaluateLocalShadow(Globals, Light, P, GeomN);
+        Reach *= TracedShadow.hasValue ? 1.0 : EvaluateLocalShadow(Globals, Light, P, GeomN);
         if (Reach <= 0.0) {
             continue;
         }
         LeaveOutTracedHighlight(Light, P, ReflectedShare, Surface);
-        Sum += EvaluateRectLightPbr(Globals.AreaLightTableBindless, Light, P, Surface) *
-               (Light.RadianceAndType.rgb * Reach);
+        const RectReflection One = EvaluateRectLightPbr(Globals.AreaLightTableBindless, Light, P, Surface);
+        Sum.Diffuse += One.Diffuse * (Light.RadianceAndType.rgb * Reach);
+        Sum.Specular += One.Specular * (Light.RadianceAndType.rgb * Reach);
     }
-    return Sum;
+    if (TracedShadow.hasValue) {
+        return Sum.Diffuse * TracedShadow.value.Diffuse + Sum.Specular * TracedShadow.value.Specular;
+    }
+    return Sum.Diffuse + Sum.Specular;
 }
 
 // The renderer sorts the lights by kind and a cluster keeps that order, so that each kind has a loop without the code
 // the others need: plain points and spots, points and spots with a source mesh, rectangles.
 float3 EvaluateLocalLightsPbr(GpuSceneGlobals Globals, float2 FragmentCoordinate, float3 P, float3 GeomN,
-                              PbrSurface Surface, float ReflectedShare) {
+                              PbrSurface Surface, float ReflectedShare, Optional<TracedPanelShadow> TracedRectShadow) {
     const uint2 OffsetCount = LoadLocalLightCluster(Globals, FragmentCoordinate, P);
     const uint EndItem = OffsetCount.x + OffsetCount.y;
     uint Item = OffsetCount.x;
@@ -249,7 +261,7 @@ float3 EvaluateLocalLightsPbr(GpuSceneGlobals Globals, float2 FragmentCoordinate
                                                       Globals.FirstLightWithSource, EndItem, Item);
     Sum += EvaluatePointAndSpotLightsPbr<true>(Globals, P, GeomN, Surface, ReflectedShare, Globals.FirstRectLight,
                                                EndItem, Item);
-    return Sum + EvaluateRectLightsPbr(Globals, P, GeomN, Surface, ReflectedShare, EndItem, Item);
+    return Sum + EvaluateRectLightsPbr(Globals, P, GeomN, Surface, ReflectedShare, EndItem, Item, TracedRectShadow);
 }
 
 float3 CombineToonLocalLight(float3 Accumulated, float3 Contribution, float ValuePreserve) {

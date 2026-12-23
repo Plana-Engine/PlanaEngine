@@ -45,6 +45,8 @@ static const u32 RayMaskStatic = 1u;
 static const u32 RayMaskMoving = 2u;
 static const u32 RayMaskShadowCaster = 8u;
 static const u32 RayMaskLightSource = 4u;
+// Casts shadows and is no light source, which the shadow maps of the local lights leave out too.
+static const u32 RayMaskLocalShadowCaster = 16u;
 
 // RadianceAndType.w of a local light. The radiance is candelas, or nits for a rectangle.
 static const f32 LocalLightPoint = 0.0f;
@@ -240,9 +242,10 @@ struct GpuSceneGlobals {
     u32 FirstRectLight = 0;
     // How much of the glow of a mesh shows when a light already shines from that mesh.
     f32 LightSourceShare = 1.0f;
-    u32 ReservedA = 0;
-    u32 ReservedB = 0;
-    u32 ReservedC = 0;
+    // Images of the visible surfaces: the light of the probes, and how much of the panels' light arrives.
+    u32 GiLookupBindless = InvalidBindlessIndex;
+    u32 PanelDiffuseBindless = InvalidBindlessIndex;
+    u32 PanelSpecularBindless = InvalidBindlessIndex;
 
     Vec4 PatternOriginAndTime = {0.0f, 0.0f, 0.0f, 0.0f};
 };
@@ -756,6 +759,40 @@ struct SunVisibilityPushConstants {
     u32 DepthBindless = 0;
     u32 SourceBindless = 0;
     u32 NoiseFrame = 0;
+    Vec2 DepthInverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
+    Vec2 JitterNdc = {0.0f, 0.0f};
+    f32 NearPlane = 0.1f;
+    f32 FarPlane = 1000.0f;
+    f32 HalfSlopeX = 1.0f;
+    f32 HalfSlopeY = 1.0f;
+    f32 HalfOffsetX = 0.0f;
+    f32 HalfOffsetY = 0.0f;
+    u32 Orthographic = 0;
+};
+
+struct PanelVisibilityPushConstants {
+    u32 GlobalsBindless = 0;
+    u32 DepthBindless = 0;
+    u32 NormalRoughnessBindless = InvalidBindlessIndex;
+    // What the filter reads.
+    u32 DiffuseBindless = InvalidBindlessIndex;
+    u32 SpecularBindless = InvalidBindlessIndex;
+    u32 NoiseFrame = 0;
+    Vec2 DepthInverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
+    Vec2 JitterNdc = {0.0f, 0.0f};
+    f32 NearPlane = 0.1f;
+    f32 FarPlane = 1000.0f;
+    f32 HalfSlopeX = 1.0f;
+    f32 HalfSlopeY = 1.0f;
+    f32 HalfOffsetX = 0.0f;
+    f32 HalfOffsetY = 0.0f;
+    u32 Orthographic = 0;
+};
+
+struct GiLookupPushConstants {
+    u32 GlobalsBindless = 0;
+    u32 DepthBindless = 0;
+    u32 NormalRoughnessBindless = 0;
     Vec2 DepthInverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
     Vec2 JitterNdc = {0.0f, 0.0f};
     f32 NearPlane = 0.1f;
