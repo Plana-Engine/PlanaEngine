@@ -134,7 +134,7 @@ struct RendererPipelines {
     rhi::GraphicsPipelineHandle PrepassNormalRoughnessSingleSidedPipeline{};
     rhi::GraphicsPipelineHandle PrepassNormalRoughnessDoubleSidedPipeline{};
     rhi::GraphicsPipelineHandle PrepassNormalRoughnessHairStencilPipeline{};
-    rhi::GraphicsPipelineHandle ReflectionDepthCopyPipeline{};
+    rhi::GraphicsPipelineHandle DepthCopyPipeline{};
     rhi::GraphicsPipelineHandle GlassNormalRoughnessSingleSidedPipeline{};
     rhi::GraphicsPipelineHandle GlassNormalRoughnessDoubleSidedPipeline{};
     rhi::GraphicsPipelineHandle CharacterOutlinePipeline{};
