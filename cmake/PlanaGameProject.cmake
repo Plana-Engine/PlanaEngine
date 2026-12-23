@@ -147,30 +147,27 @@ function(plana_add_game_projects)
     endforeach()
 endfunction()
 
-function(_plana_mirror_game_content SRC_DIR DST_DIR)
-    if(EXISTS "${DST_DIR}")
-        file(GLOB_RECURSE _staged RELATIVE "${DST_DIR}" "${DST_DIR}/*")
-        foreach(_rel IN LISTS _staged)
-            if(NOT _rel MATCHES "^cooked/" AND NOT EXISTS "${SRC_DIR}/${_rel}")
-                file(REMOVE "${DST_DIR}/${_rel}")
-            endif()
-        endforeach()
+# A game target builds all its package and its runs need: its content beside the executable as it is now, and the cooked
+# engine assets.
+function(_plana_stage_game_content NAME EXECUTABLE CONTENT_DIR)
+    foreach(_engine_target IN ITEMS plana_stage_engine_content plana_cook_default_assets)
+        if(TARGET ${_engine_target})
+            add_dependencies(${EXECUTABLE} ${_engine_target})
+        endif()
+    endforeach()
+    if(NOT CONTENT_DIR)
+        return()
     endif()
-    # Source models (.gltf/.glb/.vrm), sounds and videos are only read cooked; a copy would put them in a package twice.
-    file(COPY "${SRC_DIR}/" DESTINATION "${DST_DIR}"
-        PATTERN "cooked" EXCLUDE
-        PATTERN "*.gltf" EXCLUDE
-        PATTERN "*.glb" EXCLUDE
-        PATTERN "*.vrm" EXCLUDE
-        PATTERN "*.bin" EXCLUDE
-        PATTERN "*.material.json" EXCLUDE
-        PATTERN "*.wav" EXCLUDE
-        PATTERN "*.mp3" EXCLUDE
-        PATTERN "*.flac" EXCLUDE
-        PATTERN "*.mp4" EXCLUDE
-        PATTERN "*.mov" EXCLUDE
-        PATTERN "*.webm" EXCLUDE
-        PATTERN "*.mkv" EXCLUDE)
+    add_custom_target(plana_stage_${NAME}_content
+        COMMAND "${CMAKE_COMMAND}"
+            "-DPLANA_SOURCE=${CONTENT_DIR}"
+            "-DPLANA_DESTINATION=${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/games/${NAME}/content"
+            "-DPLANA_COOKED_EXTENSIONS=gltf,glb,vrm,bin,material.json,wav,mp3,flac,mp4,mov,webm,mkv"
+            -P "${CMAKE_SOURCE_DIR}/cmake/MirrorContent.cmake"
+        COMMENT "Staging the content of game project '${NAME}'"
+        VERBATIM
+    )
+    add_dependencies(${EXECUTABLE} plana_stage_${NAME}_content)
 endfunction()
 
 function(_plana_check_game_project_layout PROJECT_DIR DESCRIPTOR_REL)
@@ -291,8 +288,8 @@ function(_plana_cook_game_content NAME MODULE_TARGET CONTENT_DIR)
         return()
     endif()
     list(SORT _sources_rel)
-    # A model's <model>.cook.json (its material overrides) is read by the model's cook, so a change to it alone must
-    # cook again.
+    # A model's <model>.cook.json (its material and humanoid bone overrides) is read by the model's cook, so a change
+    # to it alone must cook again.
     file(GLOB_RECURSE _sidecars CONFIGURE_DEPENDS "${CONTENT_DIR}/*.cook.json")
     list(FILTER _sidecars EXCLUDE REGEX "/content/(local|cooked)/")
     # Without ffmpeg the video cook fails deep in the build; say so here, before anything builds.
@@ -466,9 +463,9 @@ function(plana_add_game_project)
     set(_content_dir "")
     if(IS_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/content")
         set(_content_dir "${CMAKE_CURRENT_SOURCE_DIR}/content")
-        _plana_mirror_game_content("${_content_dir}" "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/games/${_name}/content")
         _plana_cook_game_content("${_name}" "${_module_target}" "${_content_dir}")
     endif()
+    _plana_stage_game_content("${_name}" "${_executable}" "${_content_dir}")
 
     set_property(GLOBAL APPEND PROPERTY PLANA_GAME_PROJECTS "${_name}")
     foreach(_key IN ITEMS display_name description executable module_target module_header module_class default_scene content_dir)
