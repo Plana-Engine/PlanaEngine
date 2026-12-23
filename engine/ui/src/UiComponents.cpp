@@ -179,25 +179,28 @@ Json FieldCodec<ui::UiClipKey>::ToJson(const ui::UiClipKey& Value) {
 }
 
 Result<ui::UiClipKey> FieldCodec<ui::UiClipKey>::FromJson(const Json& Value) {
+    if (!Value.IsObject()) {
+        return Fail(
+            ErrorCode::InvalidData,
+            R"(expected a key such as {"time_sec": 1, "translation_pixels": [100, 0]})"
+        );
+    }
     JsonObjectReader Reader(Value, "UiClip key");
     ui::UiClipKey Parsed;
     Reader.Read("time_sec", Parsed.TimeSec);
     Reader.Read("translation_pixels", Parsed.TranslationPixels);
     Reader.Read("scale", Parsed.Scale);
-    Reader.Read("rotation", Parsed.Rotation);
+    Reader.Read("rotation", Parsed.Rotation.Value);
     Reader.Read("opacity", Parsed.Opacity);
     Reader.Read("fill_color", Parsed.FillColor);
     Reader.Read("border_color", Parsed.BorderColor);
     Reader.Read("text_color", Parsed.TextColor);
     Reader.Read("easing", Parsed.Easing);
-    if (Parsed.TimeSec < 0.0f) {
-        Reader.Fail("time_sec", "must be 0 or more");
-    }
-    if (Parsed.Opacity < 0.0f || Parsed.Opacity > 1.0f) {
-        Reader.Fail("opacity", "must be from 0 to 1");
-    }
     if (Result<void> Read = Reader.Finish(); !Read) {
         return Fail(std::move(Read).error());
+    }
+    if (Parsed.TimeSec < 0.0f || Parsed.Opacity < 0.0f || Parsed.Opacity > 1.0f) {
+        return Fail(ErrorCode::InvalidData, "UiClip key: time_sec is at least 0 and opacity is from 0 to 1");
     }
     return Parsed;
 }

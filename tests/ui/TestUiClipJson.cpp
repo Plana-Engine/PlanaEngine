@@ -60,7 +60,7 @@ TEST_CASE("A UiClip key reads its fields and writes back only the colors it name
 
 TEST_CASE("A UiClip key that is not one, names an unknown field or holds a bad value is refused", "[ui][clip]") {
     CHECK(RefusalOf("[1, 2]").contains("expected a key"));
-    CHECK(RefusalOf(R"({"time_sec": 0, "color": [1, 0, 0, 1]})").contains("no field 'color'"));
+    CHECK(RefusalOf(R"({"time_sec": 0, "color": [1, 0, 0, 1]})").contains("unknown key 'color'"));
     CHECK(RefusalOf(R"({"time_sec": 0, "easing": "Bouncy"})").contains("easing"));
     CHECK(RefusalOf(R"({"time_sec": 0, "fill_color": "red"})").contains("fill_color"));
     CHECK(RefusalOf(R"({"time_sec": 0, "opacity": 2})").contains("opacity is from 0 to 1"));
