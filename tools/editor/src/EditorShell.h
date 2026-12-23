@@ -277,6 +277,9 @@ struct EditorShellResource {
     bool DialogConfirmDisabled = false;
     // The third button of the unsaved changes dialog.
     bool DialogShowDiscard = false;
+    // String key of its label.
+    std::string DialogDiscard = "editor.dialog.discard";
+    bool DialogShowCancel = true;
     // Editor Preferences: the key list and the line under it.
     bool PreferencesShown = false;
     std::vector<EditorKeyItem> KeyRows;

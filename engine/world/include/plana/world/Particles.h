@@ -13,7 +13,6 @@ struct RenderExtractWriteKey;
 namespace plana::world {
 
 struct ParticleEffectComponent {
-    bool Enabled = true;
     core::ParticleEffectPath EffectPath;
     core::ParticlePlayback Playback = core::ParticlePlayback::Continuous;
 

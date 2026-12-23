@@ -141,20 +141,23 @@ bool ListEntityMaterials(
     return Loaded;
 }
 
-// The light the scene's sun comes from: the first enabled DirectionalLight, or the first one while all are off.
+// The light the scene's sun comes from: the first visible DirectionalLight, or the first one while all are hidden.
 world::EntityId FindSun(const world::World& WorldRef) {
     world::EntityId First{};
-    world::EntityId Enabled{};
-    WorldRef.Each<world::DirectionalLightComponent>([&](world::EntityId Entity,
-                                                        const world::DirectionalLightComponent& Light) {
-        if (!First.IsValid()) {
-            First = Entity;
+    world::EntityId Shown{};
+    WorldRef.Each<world::DirectionalLightComponent, world::GlobalVisibilityComponent>(
+        [&](world::EntityId Entity,
+            const world::DirectionalLightComponent&,
+            const world::GlobalVisibilityComponent& Visibility) {
+            if (!First.IsValid()) {
+                First = Entity;
+            }
+            if (Visibility.Visible && !Shown.IsValid()) {
+                Shown = Entity;
+            }
         }
-        if (Light.Enabled && !Enabled.IsValid()) {
-            Enabled = Entity;
-        }
-    });
-    return Enabled.IsValid() ? Enabled : First;
+    );
+    return Shown.IsValid() ? Shown : First;
 }
 
 // What the Outliner lists: the entities attached to nothing, and under each entity's index the ones attached to it.

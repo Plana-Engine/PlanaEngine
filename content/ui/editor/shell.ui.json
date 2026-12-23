@@ -7099,6 +7099,14 @@
         },
         "TextLayout": {
           "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorShell.dialog_discard",
+              "to": "Text.key"
+            }
+          ]
         }
       }
     },
@@ -7124,6 +7132,14 @@
         },
         "UiAction": {
           "name": "editor.dialog_cancel"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "EditorShell.dialog_show_cancel",
+              "to": "Node.display"
+            }
+          ]
         }
       }
     },
