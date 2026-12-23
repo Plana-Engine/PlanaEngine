@@ -73,10 +73,59 @@
       }
     },
     {
-      "name": "label_text",
+      "name": "set",
+      "components": {
+        "Button": {
+          "style": "editor_item"
+        },
+        "Checkbox": {
+          "style": "editor_checkbox"
+        },
+        "ChildOf": {
+          "parent": "label"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "height": "22px",
+          "margin_right": "2px",
+          "width": "22px"
+        },
+        "Panel": {
+          "style": "row"
+        },
+        "UiAction": {
+          "name": "editor.field_set"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.is_optional",
+              "to": "Node.display"
+            },
+            {
+              "from": "item.is_set",
+              "to": "Checkbox.checked"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "label_box",
       "components": {
         "ChildOf": {
           "parent": "label"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        }
+      }
+    },
+    {
+      "name": "label_text",
+      "components": {
+        "ChildOf": {
+          "parent": "label_box"
         },
         "Node": {
           "flex_shrink_factor": 0
@@ -92,6 +141,10 @@
             {
               "from": "item.label",
               "to": "Text.args.text"
+            },
+            {
+              "from": "item.label_style",
+              "to": "Text.style"
             }
           ]
         }

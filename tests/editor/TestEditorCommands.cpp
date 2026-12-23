@@ -31,6 +31,7 @@
 #include "plana/editor/EditorApp.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/platform/InputFrame.h"
+#include "plana/render_extract/PostProcessVolume.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiWorld.h"
 #include "plana/world/Components.h"
@@ -292,6 +293,44 @@ TEST_CASE(
     CHECK(World.TryGet<world::PointLightComponent>(Probe) != nullptr);
     Test.Press(platform::KeyCode::KeyZ, {platform::KeyCode::LeftControl});
     CHECK(World.TryGet<world::PointLightComponent>(Probe) == nullptr);
+}
+
+TEST_CASE("plana::editor an optional field is edited only while its tick is on", "[editor][shell][undo]") {
+    CommandTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+    world::World& World = Test.Engine.GetWorld();
+    const world::EntityId Probe = World.Spawn("probe");
+    World.AddOrReplace<world::TransformComponent>(Probe);
+    World.AddOrReplace<render_extract::PostProcessVolumeComponent>(Probe);
+    Test.Session.SelectEntity(Probe);
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    const ui::UiNodeRect Search = Test.Node("details_search");
+    Test.Click(Search.MinPixels + (Search.SizePixels * 0.5f));
+    Test.Engine.GetPlatform().InjectTextInput("saturation");
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    const auto Saturation = [&] {
+        return World.Get<render_extract::PostProcessVolumeComponent>(Probe).ColorGrading.Saturation;
+    };
+
+    // The component header, the ColorGrading group, then the field: its tick starts the label.
+    const ui::UiNodeRect Rows = Test.Node("inspector_rows");
+    const f32 RowY = (24.0f * 2.0f) + 12.0f;
+    const core::Vec2 Tick = Rows.MinPixels + core::Vec2{18.0f, RowY};
+    const core::Vec2 Slider = Rows.MinPixels + core::Vec2{Rows.SizePixels.x * 0.5f, RowY};
+    Test.Click(Slider);
+    CHECK_FALSE(Saturation().has_value());
+    Test.Click(Tick);
+    CHECK(Saturation() == 1.0f);
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    Test.Click(Slider);
+    CHECK(Saturation().has_value());
+    CHECK(Saturation() != 1.0f);
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    Test.Click(Tick);
+    CHECK_FALSE(Saturation().has_value());
 }
 
 TEST_CASE("plana::editor the command search finds a menu row by name and runs it", "[editor][shell]") {
