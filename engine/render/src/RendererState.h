@@ -316,7 +316,7 @@ struct Renderer::ImplState {
     void DrawPrepassHairStencil(rhi::CommandList& PassCommand, const FrameState& F, const PbrPushConstants& Push);
     void AddDepthPrepass(FrameState& F);
     void AddPrepassAndOcclusionPasses(FrameState& F);
-    void AddCustomNormalRoughnessPass(const FrameState& F);
+    void DrawPrepassCustomSurfaces(rhi::CommandList& PassCommand, const FrameState& F, const PbrPushConstants& Push);
     [[nodiscard]] ScreenOcclusionPushConstants MakeScreenOcclusionSettings(const FrameState& F) const;
     void AddScreenOcclusionPasses(FrameState& F);
     [[nodiscard]] PrepassPipelineSet SelectPrepassPipelines(const FrameState& F) const;
