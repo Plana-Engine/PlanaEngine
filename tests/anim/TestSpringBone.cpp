@@ -385,13 +385,17 @@ TEST_CASE("A model turned to face forward turns its spring gravity and colliders
     CHECK(Flipped.Colliders[0].Offset.z == Catch::Approx(0.02f));
 }
 
-TEST_CASE("Cooked spring bones survive a round trip through the avatar file", "[asset][cooker][springbone]") {
+TEST_CASE(
+    "Cooked spring bones and the arm spread survive a round trip through the avatar file",
+    "[asset][cooker][springbone]"
+) {
     const asset::SkeletonAssetData Skeleton = MakeHairSkeleton();
     const cooker::VrmRawSpringBoneData Raw = ExtractSpringBones(Vrm1HairSprings);
     const asset::SpringBoneSetDescription Set = cooker::BuildCookedSpringBones(Raw, Skeleton, HairNodeToJoint(), false);
     asset::HumanoidAvatarData Avatar{};
     Avatar.SkeletonLogicalPath = Skeleton.LogicalPath;
     Avatar.SpringBones = Set;
+    Avatar.ArmSpreadDeg = 8.0f;
     const std::string JsonText = asset::HumanoidAvatarToJsonText(Avatar);
     const core::Json Parsed = plana::test::ParseJsonText(JsonText);
     REQUIRE(Parsed.Contains("spring_bones"));
@@ -412,6 +416,7 @@ TEST_CASE("Cooked spring bones survive a round trip through the avatar file", "[
         FAIL(ReloadedAvatar.error().Message);
     }
     const asset::HumanoidAvatarData Reloaded = std::move(ReloadedAvatar).value();
+    CHECK(Reloaded.ArmSpreadDeg == 8.0f);
     REQUIRE(Reloaded.SpringBones.Springs.size() == 1u);
     CHECK(Reloaded.SpringBones.TotalJointCount() == 3u);
     CHECK(Reloaded.SpringBones.Colliders.size() == 2u);

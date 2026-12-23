@@ -75,6 +75,27 @@ void SampleMorphWeightChannels(
     return core::Vec3{BindMatrices[static_cast<usize>(Hips)][3]};
 }
 
+[[nodiscard]] core::Quat ComputeArmSpread(asset::HumanoidBoneId Bone, f32 SpreadDeg) {
+    using enum asset::HumanoidBoneId;
+    const auto IsInArm = [Bone](
+                             asset::HumanoidBoneId UpperArm,
+                             asset::HumanoidBoneId LowerArm,
+                             asset::HumanoidBoneId Hand,
+                             asset::HumanoidBoneId FirstFingerBone,
+                             asset::HumanoidBoneId LastFingerBone
+                         ) {
+        return Bone == UpperArm || Bone == LowerArm || Bone == Hand ||
+            (Bone >= FirstFingerBone && Bone <= LastFingerBone);
+    };
+    if (IsInArm(LeftUpperArm, LeftLowerArm, LeftHand, LeftThumbMetacarpal, LeftLittleDistal)) {
+        return glm::angleAxis(glm::radians(SpreadDeg), core::Axis::Forward);
+    }
+    if (IsInArm(RightUpperArm, RightLowerArm, RightHand, RightThumbMetacarpal, RightLittleDistal)) {
+        return glm::angleAxis(glm::radians(-SpreadDeg), core::Axis::Forward);
+    }
+    return core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+}
+
 }  // namespace
 
 RetargetRigPair BuildRetargetRigPair(
@@ -119,7 +140,10 @@ RetargetRigPair BuildRetargetRigPair(
         Destination.IsHips = (static_cast<asset::HumanoidBoneId>(BoneIndex) == asset::HumanoidBoneId::Hips);
         Destination.SourceJointIndex = SourceMap.JointIndex;
         Destination.SourceInverseTPoseModelRotation = glm::normalize(glm::inverse(SourceMap.TPoseModelRotation));
-        Destination.TargetTPoseModelRotation = glm::normalize(TargetMap.TPoseModelRotation);
+        Destination.TargetTPoseModelRotation = glm::normalize(
+            ComputeArmSpread(static_cast<asset::HumanoidBoneId>(BoneIndex), TargetAvatar.ArmSpreadDeg) *
+            TargetMap.TPoseModelRotation
+        );
     }
 
     return Pair;
