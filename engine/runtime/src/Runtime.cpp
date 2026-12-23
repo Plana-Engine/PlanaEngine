@@ -373,7 +373,7 @@ bool Runtime::RenderAndCaptureOffscreen(render::ImageRgba8& OutImage, bool WaitF
     }
     Self->RendererLayer->SetRenderScene(std::move(Scene));
     RunCaptureHooksAndUi();
-    return Self->RendererLayer->RenderFrame(true) && Self->RendererLayer->CaptureOffscreenImage(OutImage);
+    return Self->RendererLayer->RenderFrame(true) && Self->RendererLayer->ReadLastFrameImage(OutImage);
 }
 
 void Runtime::RunCaptureHooksAndUi() {
@@ -436,7 +436,7 @@ bool Runtime::CaptureSettled(render::ImageRgba8& OutImage, render::RenderScene S
         }
     }
     Target.SetRenderScene(std::move(Shown));
-    return Target.RenderFrame(true) && Target.CaptureOffscreenImage(OutImage);
+    return Target.RenderFrame(true) && Target.ReadLastFrameImage(OutImage);
 }
 
 u64 Runtime::StepFrames(u64 FrameCount) {

@@ -103,7 +103,7 @@ struct SelectedOutlineDrawItem {
 struct ExplicitDraw {
     u32 InstanceIndex = 0;
     bool DoubleSided = false;
-    f32 CameraDepthSquared = 0.0f;
+    f32 CameraDistanceSquared = 0.0f;
     u64 TieKey = 0;
     std::string CustomShaderPath;
 };

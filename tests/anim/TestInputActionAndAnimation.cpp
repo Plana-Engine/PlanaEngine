@@ -379,12 +379,12 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     const asset::AnimationLease WalkH = Assets.LoadAnimationSync("engine://models/mpfb2_human/anim_WalkFwd");
     const asset::AnimationLease RunH = Assets.LoadAnimationSync("engine://models/mpfb2_human/anim_RunFwd");
 
-    REQUIRE(MeshH.IsValid());
-    REQUIRE(MeshSkeletonH.IsValid());
-    REQUIRE(SkeletonH.IsValid());
-    REQUIRE(IdleH.IsValid());
-    REQUIRE(WalkH.IsValid());
-    REQUIRE(RunH.IsValid());
+    REQUIRE(MeshH.HoldsSlot());
+    REQUIRE(MeshSkeletonH.HoldsSlot());
+    REQUIRE(SkeletonH.HoldsSlot());
+    REQUIRE(IdleH.HoldsSlot());
+    REQUIRE(WalkH.HoldsSlot());
+    REQUIRE(RunH.HoldsSlot());
 
     const auto MeshData = Assets.GetMesh(MeshH.Get());
     const auto MeshSkeletonData = Assets.GetSkeleton(MeshSkeletonH.Get());
@@ -495,8 +495,8 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
     {
         const asset::SkeletonLease SkeletonH = Assets.LoadSkeletonSync("engine://models/mpfb2_human/skeleton");
         const asset::AnimationLease WalkH = Assets.LoadAnimationSync("engine://models/mpfb2_human/anim_WalkFwd");
-        REQUIRE(SkeletonH.IsValid());
-        REQUIRE(WalkH.IsValid());
+        REQUIRE(SkeletonH.HoldsSlot());
+        REQUIRE(WalkH.HoldsSlot());
 
         const auto SkeletonData = Assets.GetSkeleton(SkeletonH.Get());
         const auto WalkClip = Assets.GetAnimation(WalkH.Get());

@@ -13,9 +13,9 @@ namespace {
 }
 
 bool DrawsBefore(const ExplicitDraw& Left, const ExplicitDraw& Right) {
-    const f32 LeftDepth = std::isfinite(Left.CameraDepthSquared) ? Left.CameraDepthSquared : 0.0f;
-    const f32 RightDepth = std::isfinite(Right.CameraDepthSquared) ? Right.CameraDepthSquared : 0.0f;
-    return LeftDepth != RightDepth ? LeftDepth > RightDepth : Left.TieKey < Right.TieKey;
+    const f32 LeftDistance = std::isfinite(Left.CameraDistanceSquared) ? Left.CameraDistanceSquared : 0.0f;
+    const f32 RightDistance = std::isfinite(Right.CameraDistanceSquared) ? Right.CameraDistanceSquared : 0.0f;
+    return LeftDistance != RightDistance ? LeftDistance > RightDistance : Left.TieKey < Right.TieKey;
 }
 
 }  // namespace
@@ -156,7 +156,7 @@ void Renderer::ImplState::FillEnvironmentGlobals(const FrameState& F, GpuSceneGl
     Globals.BrdfLutBindless = Ibl.BrdfLut.BindlessIndex;
 
     Globals.CascadeViewProj = F.CascadeMatrices;
-    Globals.CascadeSplitsViewZ = F.CascadeSplits;
+    Globals.CascadeEndDistances = F.CascadeSplits;
     Globals.CascadeCount = F.ActiveCascadeCount;
     Globals.ShadowArrayBindless = Shadows.ShadowArray.GetIndexForGpuTable();
     for (u32 Cascade = 0; Cascade < MaxShadowCascades; ++Cascade) {

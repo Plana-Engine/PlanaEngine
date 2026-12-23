@@ -70,6 +70,7 @@ struct ReflectionProbeSlot {
     GraphTexture Irradiance;
     GraphTexture Prefiltered;
     u64 CapturedKey = 0;
+    u64 CapturedEntityId = 0;
 };
 
 struct ReflectionProbeCapturePlan {

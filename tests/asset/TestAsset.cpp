@@ -691,9 +691,9 @@ TEST_CASE("VFS ReadRange and AssetManager ReadChunkAsync stream cooked glTF 2.0 
     plana::asset::MeshLease MeshHandle = Assets.LoadMeshAsync("engine://models/test_kit/mesh_1");
     plana::asset::MaterialLease MaterialHandle = Assets.LoadMaterialAsync("engine://models/test_kit/mat_0");
     plana::asset::TextureLease TextureHandle = Assets.LoadTextureAsync("engine://models/test_kit/tex_0_albedo");
-    REQUIRE(MeshHandle.IsValid());
-    REQUIRE(MaterialHandle.IsValid());
-    REQUIRE(TextureHandle.IsValid());
+    REQUIRE(MeshHandle.HoldsSlot());
+    REQUIRE(MaterialHandle.HoldsSlot());
+    REQUIRE(TextureHandle.HoldsSlot());
 
     Assets.WaitAllPending();
     REQUIRE(Assets.GetState(MeshHandle.Get()) == plana::asset::AssetLoadState::Ready);
@@ -717,7 +717,7 @@ TEST_CASE("VFS ReadRange and AssetManager ReadChunkAsync stream cooked glTF 2.0 
         [&Assets, CallbackLoaded](plana::asset::ChunkReadResult&& Result) {
             if (Result.Success) {
                 const auto SyncHandle = Assets.LoadMeshSync("engine://models/test_kit/mesh_0");
-                if (SyncHandle.IsValid() && Assets.GetMesh(SyncHandle.Get()) != nullptr) {
+                if (SyncHandle.HoldsSlot() && Assets.GetMesh(SyncHandle.Get()) != nullptr) {
                     CallbackLoaded->store(true, std::memory_order_release);
                 }
             }
@@ -795,7 +795,7 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
     RouteCookedFile("engine://test/bad_mip", "cooked/bad_mip.passet");
 
     const auto BadTextureHandle = Assets.LoadTextureSync("engine://test/bad_mip");
-    REQUIRE(BadTextureHandle.IsValid());
+    REQUIRE(BadTextureHandle.HoldsSlot());
     REQUIRE(Assets.GetState(BadTextureHandle.Get()) == plana::asset::AssetLoadState::Failed);
     REQUIRE(Assets.GetTexture(BadTextureHandle.Get()) == nullptr);
 
@@ -837,7 +837,7 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
     RouteCookedFile("engine://test/bad_mesh", "cooked/bad_mesh.passet");
 
     const auto BadMeshHandle = Assets.LoadMeshSync("engine://test/bad_mesh");
-    REQUIRE(BadMeshHandle.IsValid());
+    REQUIRE(BadMeshHandle.HoldsSlot());
     REQUIRE(Assets.GetState(BadMeshHandle.Get()) == plana::asset::AssetLoadState::Failed);
 
     std::vector<plana::u8> ForgedGiantBytes = BadMeshBytes;
@@ -853,7 +853,7 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
     RouteCookedFile("engine://test/forged_giant", "cooked/forged_giant.passet");
 
     const auto ForgedHandle = Assets.LoadMeshSync("engine://test/forged_giant");
-    REQUIRE(ForgedHandle.IsValid());
+    REQUIRE(ForgedHandle.HoldsSlot());
     REQUIRE(Assets.GetState(ForgedHandle.Get()) == plana::asset::AssetLoadState::Failed);
 
     const plana::asset::SkeletonHeaderBinaryDescription RigSkeletonHdr{.JointCount = 1u};
@@ -883,7 +883,7 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
     REQUIRE(Vfs.WriteBytesAtomic("cooked/broken_rig.passet", BrokenRigBytes));
     RouteCookedFile("engine://test/broken_rig", "cooked/broken_rig.passet");
     const plana::asset::SkeletonLease BrokenRigSkeleton = Assets.LoadSkeletonSync("engine://test/broken_rig");
-    REQUIRE(BrokenRigSkeleton.IsValid());
+    REQUIRE(BrokenRigSkeleton.HoldsSlot());
     CHECK(Assets.GetState(BrokenRigSkeleton.Get()) == plana::asset::AssetLoadState::Failed);
 
 #if defined(PLANA_HAS_COOKER)
@@ -911,10 +911,10 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
     RouteCookedFile("engine://textures/odd", CookedRelative);
 
     plana::asset::TextureLease H1 = Assets.LoadTextureAsync("engine://textures/odd");
-    REQUIRE(H1.IsValid());
-    CHECK_FALSE(Assets.LoadTextureAsync(CookedOdd->ContentHash.ToString()).IsValid());
-    CHECK_FALSE(Assets.LoadTextureAsync("textures/odd").IsValid());
-    CHECK_FALSE(Assets.LoadTextureAsync("engine://textures\\odd").IsValid());
+    REQUIRE(H1.HoldsSlot());
+    CHECK_FALSE(Assets.LoadTextureAsync(CookedOdd->ContentHash.ToString()).HoldsSlot());
+    CHECK_FALSE(Assets.LoadTextureAsync("textures/odd").HoldsSlot());
+    CHECK_FALSE(Assets.LoadTextureAsync("engine://textures\\odd").HoldsSlot());
     REQUIRE(Assets.GetRefCount(H1.Get()) == 1u);
     Assets.WaitAllPending();
 
@@ -954,7 +954,7 @@ void CheckAssetKindCacheContract(plana::asset::AssetManager& Assets, const Asset
     const std::string MemoryKey = std::string("engine://memory/") + Api.Name;
 
     LeaseType First = (Assets.*Api.RegisterMemory)(MemoryKey, DataType{});
-    REQUIRE(First.IsValid());
+    REQUIRE(First.HoldsSlot());
     const HandleType FirstHandle = First.Get();
     CHECK(Assets.GetState(FirstHandle) == AssetLoadState::Ready);
     CHECK(Assets.GetRefCount(FirstHandle) == 1u);
@@ -968,7 +968,7 @@ void CheckAssetKindCacheContract(plana::asset::AssetManager& Assets, const Asset
     CHECK(Assets.GetRefCount(FirstHandle) == 1u);
 
     LeaseType Second = (Assets.*Api.RegisterMemory)(MemoryKey, DataType{});
-    REQUIRE(Second.IsValid());
+    REQUIRE(Second.HoldsSlot());
     const HandleType SecondHandle = Second.Get();
     CHECK_FALSE(SecondHandle == FirstHandle);
     CHECK(Assets.GetState(FirstHandle) == AssetLoadState::Unloaded);
@@ -986,7 +986,7 @@ void CheckAssetKindCacheContract(plana::asset::AssetManager& Assets, const Asset
     {
         Assets.Wait(HandleType{});
         const LeaseType Missing = (Assets.*Api.LoadAsync)(MissingKey);
-        REQUIRE(Missing.IsValid());
+        REQUIRE(Missing.HoldsSlot());
         Assets.Wait(Missing.Get());
         CHECK(Assets.GetState(Missing.Get()) == AssetLoadState::Failed);
         const LeaseType MissingAgain = (Assets.*Api.LoadSync)(MissingKey);
@@ -1090,7 +1090,7 @@ TEST_CASE("AssetManager fails the requests its job system refuses and still shut
     Jobs.Shutdown();
 
     const auto CheckRefusedLoad = [&Assets](auto LoadAsync) {
-        CHECK_FALSE((Assets.*LoadAsync)("").IsValid());
+        CHECK_FALSE((Assets.*LoadAsync)("").HoldsSlot());
         const auto Lease = (Assets.*LoadAsync)("engine://refused/asset");
         REQUIRE(Lease.HoldsSlot());
         CHECK(Assets.GetState(Lease.Get()) == plana::asset::AssetLoadState::Failed);
@@ -1122,7 +1122,7 @@ TEST_CASE("AssetManager fails the requests its job system refuses and still shut
     CHECK(RefusedDispatches == 6u);
 
     Assets.Shutdown();
-    CHECK_FALSE(Assets.LoadMeshAsync("engine://refused/asset").IsValid());
+    CHECK_FALSE(Assets.LoadMeshAsync("engine://refused/asset").HoldsSlot());
     Vfs.Shutdown();
 }
 
@@ -1312,7 +1312,7 @@ TEST_CASE("AssetManager Wait finishes one handle without waiting on unrelated jo
     }
 
     const MeshLease Mesh = Assets.LoadMeshAsync("engine://test/single_read_mesh");
-    REQUIRE(Mesh.IsValid());
+    REQUIRE(Mesh.HoldsSlot());
     Assets.Wait(Mesh.Get());
 
     CHECK(Assets.GetState(Mesh.Get()) == AssetLoadState::Ready);

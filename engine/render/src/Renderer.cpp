@@ -277,7 +277,7 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
     return true;
 }
 
-bool Renderer::CaptureOffscreenImage(ImageRgba8& OutImage) {
+bool Renderer::ReadLastFrameImage(ImageRgba8& OutImage) {
     OutImage = ImageRgba8{};
     if (!IsInitialized()) {
         return false;
@@ -379,7 +379,7 @@ core::Json Renderer::Inspect() const {
         {"viewport_composition_mode", Impl->ViewportCompositionMode},
         {"rendered_frames", Impl->RenderedFrames},
         {"camera_cuts", Impl->CameraHistory.CameraCuts},
-        {"csm_splits_view_z", std::array{Splits.x, Splits.y, Splits.z, Splits.w}},
+        {"csm_split_distances_m", std::array{Splits.x, Splits.y, Splits.z, Splits.w}},
         {"shadow_map_resolution", Impl->Shadows.ShadowMapResolution},
         {"ibl_baked", Impl->Ibl.BakedFrom.has_value()},
         {"exposure",
@@ -471,7 +471,7 @@ core::Json Renderer::Inspect() const {
              {"local_shadow_tiles", Impl->LastStats.LocalShadowTiles},
              {"volumetric_froxels", Impl->LastStats.VolumetricFroxels},
              {"volumetric_beams", Impl->LastStats.VolumetricBeams},
-             {"particles", Impl->LastStats.Particles},
+             {"particle_slots", Impl->LastStats.ParticleSlots},
              {"particle_emitters", Impl->LastStats.ParticleEmitters},
              {"reflection_probes", Impl->LastStats.ReflectionProbes},
              {"reflection_probe_captured", Impl->LastStats.ReflectionProbeCaptured},

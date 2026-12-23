@@ -63,7 +63,7 @@ struct RenderFrameStats {
     u32 LocalShadowTiles = 0;
     u32 VolumetricFroxels = 0;
     u32 VolumetricBeams = 0;
-    u32 Particles = 0;
+    u32 ParticleSlots = 0;
     u32 ParticleEmitters = 0;
     u32 ReflectionProbes = 0;
     bool ReflectionProbeCaptured = false;
@@ -144,7 +144,7 @@ public:
 
     [[nodiscard]] bool RenderFrame(bool CaptureFrame = false);
 
-    [[nodiscard]] bool CaptureOffscreenImage(ImageRgba8& OutImage);
+    [[nodiscard]] bool ReadLastFrameImage(ImageRgba8& OutImage);
 
     [[nodiscard]] u32 GetTargetWidth() const noexcept;
     [[nodiscard]] u32 GetTargetHeight() const noexcept;

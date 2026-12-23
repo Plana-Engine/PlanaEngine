@@ -726,13 +726,14 @@ void StoreCharacterStepResults(
     const core::WorldPosition64& StartPosition,
     f32 DeltaSec
 ) {
-    const core::Vec3 SolvedVelocity = FromJoltVec3(Record.Character->GetLinearVelocity());
-    CharacterRun.VelocityMps = SolvedVelocity;
+    const core::Vec3 RequestedVelocity = FromJoltVec3(Record.Character->GetLinearVelocity());
+    CharacterRun.VelocityMps = RequestedVelocity;
     CharacterRun.HorizontalSpeedMps =
-        std::sqrt(SolvedVelocity.x * SolvedVelocity.x + SolvedVelocity.z * SolvedVelocity.z);
+        std::sqrt(RequestedVelocity.x * RequestedVelocity.x + RequestedVelocity.z * RequestedVelocity.z);
     if (DeltaSec > 0.0f) {
         constexpr f32 HalfLifeSec = 0.05f;
-        core::Vec3 BlockedMps = SolvedVelocity - core::Vec3{Record.LastPosition.OffsetFrom(StartPosition)} / DeltaSec;
+        core::Vec3 BlockedMps =
+            RequestedVelocity - core::Vec3{Record.LastPosition.OffsetFrom(StartPosition)} / DeltaSec;
         BlockedMps.y = 0.0f;
         CharacterRun.BlockedVelocityMps =
             glm::mix(BlockedMps, CharacterRun.BlockedVelocityMps, std::exp2(-DeltaSec / HalfLifeSec));
@@ -742,7 +743,7 @@ void StoreCharacterStepResults(
         PostGrounded ? ExtractMaterialSurface(Record.Character->GetGroundMaterial()) : SurfaceType::Default;
 
     if (CharacterRun.State != CharacterMovementState::RecoveringFromRagdoll) {
-        if (DidJump || (!PostGrounded && SolvedVelocity.y > 0.25f)) {
+        if (DidJump || (!PostGrounded && RequestedVelocity.y > 0.25f)) {
             CharacterRun.State = CharacterMovementState::Jumping;
         } else if (!PostGrounded) {
             CharacterRun.State = CharacterMovementState::Falling;

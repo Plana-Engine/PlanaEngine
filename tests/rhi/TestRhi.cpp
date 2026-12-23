@@ -197,7 +197,7 @@ TEST_CASE(
     OffscreenRenderer.SetRenderScene(MakeLwcScene({0.0, 0.0, 0.0}));
     REQUIRE(OffscreenRenderer.RenderFrame(true));
     plana::render::ImageRgba8 OriginImage{};
-    REQUIRE(OffscreenRenderer.CaptureOffscreenImage(OriginImage));
+    REQUIRE(OffscreenRenderer.ReadLastFrameImage(OriginImage));
     REQUIRE(OriginImage.IsValid());
     bool HasVariation = false;
     for (plana::usize Index = 4; Index < OriginImage.Pixels.size(); ++Index) {
@@ -211,7 +211,7 @@ TEST_CASE(
     OffscreenRenderer.SetRenderScene(MakeLwcScene({1000000.0, -500000.0, 750000.0}));
     REQUIRE(OffscreenRenderer.RenderFrame(true));
     plana::render::ImageRgba8 FarWorldImage{};
-    REQUIRE(OffscreenRenderer.CaptureOffscreenImage(FarWorldImage));
+    REQUIRE(OffscreenRenderer.ReadLastFrameImage(FarWorldImage));
 
     const auto LwcDiff = plana::render::CompareGoldenImage(FarWorldImage, OriginImage);
     REQUIRE(LwcDiff.MaxChannelDelta == 0);

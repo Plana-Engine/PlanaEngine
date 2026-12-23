@@ -224,7 +224,7 @@ core::Result<void> MovieRecorder::CaptureNewFrames() {
     }
 
     render::ImageRgba8 Image{};
-    if (!Engine->TryGetRenderer()->CaptureOffscreenImage(Image)) {
+    if (!Engine->TryGetRenderer()->ReadLastFrameImage(Image)) {
         return Stop(
             {.Code = core::ErrorCode::DeviceLost,
              .Message = std::format("Reading back frame {} failed", FramesExecuted)}

@@ -462,7 +462,7 @@ void Renderer::ImplState::AppendSliceInstance(
         ExplicitDraw{
             .InstanceIndex = InstanceIndex,
             .DoubleSided = Slice.DoubleSided,
-            .CameraDepthSquared = glm::dot(Bounds.Center, Bounds.Center),
+            .CameraDistanceSquared = glm::dot(Bounds.Center, Bounds.Center),
             .TieKey = (static_cast<u64>(Prepared.ObjectIndex) << 16u) | (static_cast<u64>(SliceIndex) & 0xFFFFULL),
             .CustomShaderPath = std::string(CustomShaderPath),
         },

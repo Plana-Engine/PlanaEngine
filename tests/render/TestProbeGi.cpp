@@ -84,7 +84,7 @@ namespace {
         REQUIRE(TargetRenderer.RenderFrame(true));
     }
     render::ImageRgba8 Image{};
-    REQUIRE(TargetRenderer.CaptureOffscreenImage(Image));
+    REQUIRE(TargetRenderer.ReadLastFrameImage(Image));
     return Image;
 }
 

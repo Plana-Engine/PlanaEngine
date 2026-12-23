@@ -287,7 +287,7 @@ void Renderer::ImplState::OrderTransparentRuns(FrameState& F) {
         Items.push_back(
             TransparentOrderItem{
                 .SortPriority = 0,
-                .CameraDistanceSquared = Draw.CameraDepthSquared,
+                .CameraDistanceSquared = Draw.CameraDistanceSquared,
                 .TieKey = Draw.TieKey,
                 .ParticleEmitter = false,
                 .Index = static_cast<u32>(Index),
@@ -323,13 +323,13 @@ void Renderer::ImplState::OrderTransparentRuns(FrameState& F) {
 }
 
 void Renderer::ImplState::AddTransparentAndParticlePasses(FrameState& F) {
-    LastStats.Particles = 0;
+    LastStats.ParticleSlots = 0;
     LastStats.ParticleEmitters = 0;
     ParticleGpuState& State = Particles;
     const bool DrawParticles = State.FrameEmitterCount > 0u;
     if (DrawParticles) {
         AddParticleSimulatePass(F);
-        LastStats.Particles = State.FrameSlotCount;
+        LastStats.ParticleSlots = State.FrameSlotCount;
         LastStats.ParticleEmitters = State.FrameEmitterCount;
     }
 
