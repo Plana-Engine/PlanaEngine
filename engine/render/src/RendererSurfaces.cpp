@@ -39,7 +39,7 @@ const CustomSurfacePipelineSet* Renderer::ImplState::ResolveCustomSurfacePipelin
     }
     const bool ShowsDebugView = ActiveScene.PostProcess.VisualizationMode != interop::VisualizationModeLit;
     auto& Variants = CustomSurfacePipelines[ShowsDebugView ? 1u : 0u];
-    const std::vector<u32> FragmentConstants = ShowsDebugView ? WithDebugViews : std::vector<u32>{};
+    const std::vector<u32> FragmentConstants = PbrFragmentConstants(ShowsDebugView);
     if (const auto Found = Variants.find(CustomShaderPath); Found != Variants.end()) {
         return Found->second.Failed ? nullptr : &Found->second;
     }

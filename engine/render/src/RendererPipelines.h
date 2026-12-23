@@ -174,8 +174,10 @@ struct ShaderRecipe {
     bool NeedsRayQuery = false;
 };
 
-// The fragment constants that turn on `HasDebugViews` in PbrLit.slang.
-inline const std::vector<u32> WithDebugViews{1u};
+// The fragment constants of PbrLit.slang: `HasDebugViews`.
+[[nodiscard]] inline std::vector<u32> PbrFragmentConstants(bool HasDebugViews) {
+    return {HasDebugViews ? 1u : 0u};
+}
 
 struct PipelineRecipe {
     std::string_view Name;

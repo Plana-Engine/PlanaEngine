@@ -208,7 +208,7 @@ core::Result<void> PipelineRegistry::CreateDebugViewPipelines(
             continue;
         }
         rhi::GraphicsPipelineDescription Description = Recipe.MakeGraphicsDescription(ShaderSet);
-        Description.FragmentConstants = WithDebugViews;
+        Description.FragmentConstants = PbrFragmentConstants(true);
         Description.DebugName += "WithDebugViews";
         OutPipelines.*Recipe.GraphicsSlot = Device.CreateGraphicsPipeline(Description);
         if (!(OutPipelines.*Recipe.GraphicsSlot).IsValid()) {

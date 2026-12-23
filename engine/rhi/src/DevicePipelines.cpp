@@ -132,6 +132,7 @@ GraphicsPipelineHandle Device::CreateGraphicsPipeline(const GraphicsPipelineDesc
     }
 
     std::vector<VkSpecializationMapEntry> ConstantEntries;
+    ConstantEntries.reserve(Description.FragmentConstants.size());
     for (u32 Id = 0; Id < Description.FragmentConstants.size(); ++Id) {
         ConstantEntries.push_back(
             VkSpecializationMapEntry{
