@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
+#include <fstream>
 #include <string>
 #include <system_error>
 
@@ -50,6 +51,7 @@ struct ViewCaptureFixture {
         Config.EnableGpuValidation = true;
         Config.ContentRootDirectory = test::GetContentDirectory().string();
         Config.CaptureDirectory = CaptureRoot.generic_string();
+        Config.GameContentRootDirectory = CaptureRoot.generic_string();
         Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/local_lights.scene.json";
         Config.Window.Width = 192;
         Config.Window.Height = 128;
@@ -173,6 +175,44 @@ TEST_CASE("render_capture looks from a chosen view and leaves the camera alone",
     const rhi::ValidationStats Validation = Engine.TryGetRenderer()->GetDevice().GetValidationStats();
     CHECK(Validation.ErrorCount == 0u);
     CHECK(Validation.WarningCount == 0u);
+}
+
+TEST_CASE(
+    "A capture of the game's camera shows the game UI and one from a chosen view does not",
+    "[render][ui][capture]"
+) {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    ViewCaptureFixture Fixture;
+    if (!Fixture.Start(runtime::GraphicsMode::Enabled)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping UI capture test");
+    }
+    runtime::Runtime& Engine = Fixture.Engine;
+    std::filesystem::create_directories(Fixture.CaptureRoot / "ui");
+    std::ofstream(Fixture.CaptureRoot / "ui" / "cover.ui.json", std::ios::binary) << R"({
+      "schema_version": 5,
+      "screen": "cover",
+      "entities": [
+        {"name": "cover", "components": {
+          "Node": {"position_type": "Absolute", "left": "0px", "top": "0px", "width": "100%", "height": "100%"},
+          "Panel": {"style": "button"}}}
+      ]
+    })";
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"anti_aliasing", "Fxaa"}}));
+    REQUIRE(Engine.StepFrames(3) == 3ULL);
+    const world::TransformComponent CameraPose = Fixture.GetCameraPose();
+
+    render::ImageRgba8 WithoutUi;
+    REQUIRE(Engine.RenderAndCaptureSettled(WithoutUi));
+
+    REQUIRE(Engine.LoadUiScreen("game://ui/cover.ui.json"));
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    render::ImageRgba8 FromCamera;
+    render::ImageRgba8 FromView;
+    REQUIRE(Engine.RenderAndCaptureSettled(FromCamera));
+    REQUIRE(Engine.RenderAndCaptureFromView(FromView, CameraPose));
+
+    CHECK_FALSE(render::CompareGoldenImage(FromCamera, WithoutUi).Passed);
+    CHECK(render::CompareGoldenImage(FromView, WithoutUi).Passed);
 }
 
 TEST_CASE("A scene extracted to hold still has no object motion", "[render_extract][capture]") {

@@ -540,6 +540,7 @@ void Renderer::ImplState::AppendObjectInstances(
 }
 
 bool Renderer::ImplState::PreparePbrFrame(FrameState& F) {
+    F.SurfacePipelines = &SelectSurfacePipelines();
     core::Vec3& SafeSun = F.SafeSun;
     u32& PbrInstanceCount = F.PbrInstanceCount;
     std::vector<GpuInstanceData>& CpuInstances = F.CpuInstances;
@@ -607,7 +608,8 @@ bool Renderer::ImplState::PreparePbrFrame(FrameState& F) {
 
     const bool WantsSeeThrough = ToonConfig.Shading.SeeThroughEnabled && HairStencilInstanceCount > 0u &&
         !SeeThroughDraws.empty() && Pipelines.PrepassHairStencilPipeline.IsValid() &&
-        Pipelines.SeeThroughSingleSidedPipeline.IsValid() && Pipelines.SeeThroughDoubleSidedPipeline.IsValid();
+        F.SurfacePipelines->SeeThroughSingleSidedPipeline.IsValid() &&
+        F.SurfacePipelines->SeeThroughDoubleSidedPipeline.IsValid();
     const bool PrepassAvailable =
         Pipelines.PrepassSingleSidedPipeline.IsValid() && Pipelines.PrepassDoubleSidedPipeline.IsValid();
     const bool WantsScreenOcclusion = !CpuInstances.empty() &&
