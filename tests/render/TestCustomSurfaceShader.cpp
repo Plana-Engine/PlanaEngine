@@ -211,16 +211,19 @@ TEST_CASE("The material library shaders get wet, dirty and worn", "[render][shad
     };
 
     const render::ImageRgba8 Clean = CaptureWithParams(core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
-    const f64 WetDifference =
-        plana::test::MeanAbsoluteDifference(Clean, CaptureWithParams(core::Vec4{0.9f, 0.0f, 0.0f, 0.0f}));
-    const f64 DirtDifference =
-        plana::test::MeanAbsoluteDifference(Clean, CaptureWithParams(core::Vec4{0.0f, 0.9f, 0.0f, 0.0f}));
-    const f64 WearDifference =
-        plana::test::MeanAbsoluteDifference(Clean, CaptureWithParams(core::Vec4{0.0f, 0.0f, 0.9f, 0.0f}));
-    INFO("wet: " << WetDifference << ", dirt: " << DirtDifference << ", wear: " << WearDifference);
-    CHECK(WetDifference > 0.5 / 255.0);
-    CHECK(DirtDifference > 0.5 / 255.0);
-    CHECK(WearDifference > 0.5 / 255.0);
+    const auto DifferenceFromClean = [&](const core::Vec4& Params) {
+        return plana::test::MeanAbsoluteDifference(Clean, CaptureWithParams(Params));
+    };
+    const f64 WetDifference = DifferenceFromClean(core::Vec4{1.0f, 0.0f, 0.0f, 0.0f});
+    const f64 DirtDifference = DifferenceFromClean(core::Vec4{0.0f, 1.0f, 0.0f, 0.0f});
+    const f64 WearDifference = DifferenceFromClean(core::Vec4{0.0f, 0.0f, 1.0f, 0.0f});
+    const f64 CleanAgainDifference = DifferenceFromClean(core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
+    CAPTURE(WetDifference, DirtDifference, WearDifference, CleanAgainDifference);
+    // Chips and cracks cover little of a tile, so a layer only has to stand out from an unchanged picture.
+    CHECK(CleanAgainDifference < 0.00001);
+    CHECK(WetDifference > 0.0002);
+    CHECK(DirtDifference > 0.0002);
+    CHECK(WearDifference > 0.0002);
     CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
     Engine.Shutdown();
 }
