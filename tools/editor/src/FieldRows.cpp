@@ -162,7 +162,7 @@ std::string_view NameInGroup(const core::FieldDescriptor& Field) {
 
 EditorFieldItem MakeFieldItem(const core::FieldDescriptor& Field, const core::Json& Current) {
     EditorFieldItem Item{
-        .Label = std::string(NameInGroup(Field)),
+        .Label = SpaceWords(NameInGroup(Field)),
         .Tip = Field.Description.empty() ? Field.JsonKey : std::format("{}: {}", NameInGroup(Field), Field.Description),
     };
     if (const usize Size = VectorSize(Field.Kind); Size > 0) {
@@ -224,7 +224,7 @@ EditorFieldItem MakeFieldItem(const core::FieldDescriptor& Field, const core::Js
 }
 
 std::string_view Arrow(bool Open) {
-    return Open ? "▼" : "▶";
+    return Open ? "editor.icon.open" : "editor.icon.closed";
 }
 
 std::optional<core::Json> ReadTextEdit(const core::FieldDescriptor& Field, const std::string& Text) {
@@ -284,6 +284,23 @@ f64 KeepThreeDigits(f64 Value) {
     const f64 Unit = std::pow(10.0, std::floor(std::log10(std::abs(Value))) - 2.0);
     // Dividing by a whole number keeps 0.3 from becoming 0.30000000000000004.
     return Unit < 1.0 ? std::round(Value / Unit) / std::round(1.0 / Unit) : std::round(Value / Unit) * Unit;
+}
+
+std::string SpaceWords(std::string_view Name) {
+    const auto IsUpper = [](char Letter) {
+        return Letter >= 'A' && Letter <= 'Z';
+    };
+    std::string Spaced;
+    for (usize Index = 0; Index < Name.size(); ++Index) {
+        // The last capital of a run starts the next word: "UIScale" is "UI Scale".
+        const bool StartsWord = Index > 0u && IsUpper(Name[Index]) &&
+            (!IsUpper(Name[Index - 1u]) || (Index + 1u < Name.size() && !IsUpper(Name[Index + 1u])));
+        if (StartsWord) {
+            Spaced += ' ';
+        }
+        Spaced += Name[Index];
+    }
+    return Spaced;
 }
 
 std::string ShowNumber(f32 Value) {
@@ -365,7 +382,7 @@ void FieldRows::AddSection(
         if (Group.empty()) {
             continue;
         }
-        if (AddGroup(std::format("{}/{}", Section.Section, Group), Group, Sections)) {
+        if (AddGroup(std::format("{}/{}", Section.Section, Group), SpaceWords(Group), Sections)) {
             AddGroupFields(Group);
         }
     }
@@ -458,10 +475,15 @@ void FieldRows::KeepMatching(std::string_view Search) {
         }
     };
     for (usize Index = 0; Index < Items.size(); ++Index) {
-        // A field is also found by its full name, "Group.Field".
-        const core::FieldDescriptor* Field = Sources[Index].Field;
-        const bool Matches =
-            MatchesSearch(Items[Index].Label, Search) || (Field != nullptr && MatchesSearch(Field->CppName, Search));
+        // A field is also found by its full name, "Group.Field", and a header by its name without spaces.
+        const FieldRowSource& Source = Sources[Index];
+        std::string_view ExactName;
+        if (Source.Field != nullptr) {
+            ExactName = Source.Field->CppName;
+        } else if (Source.Kind == FieldRowKind::Header) {
+            ExactName = Source.Owner;
+        }
+        const bool Matches = MatchesSearch(Items[Index].Label, Search) || MatchesSearch(ExactName, Search);
         std::optional<usize> Row = Index;
         if (Sources[Index].Kind == FieldRowKind::Header) {
             WholeSection = Matches;

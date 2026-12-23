@@ -861,6 +861,35 @@ TEST_CASE("plana::editor Details lists only the fields a save keeps", "[editor][
     CHECK(World.Has<world::GlobalTransformComponent>(Box));
 }
 
+TEST_CASE("plana::editor Details names read as words and are found with or without the spaces", "[editor][shell]") {
+    CHECK(editor::SpaceWords("SkyYawDeg") == "Sky Yaw Deg");
+    CHECK(editor::SpaceWords("UIScale") == "UI Scale");
+    CHECK(editor::SpaceWords("Ev100") == "Ev100");
+    CHECK(editor::SpaceWords("") == "");
+
+    ShellTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    Test.Engine.ClearWorldScene("empty");
+    world::World& World = Test.Engine.GetWorld();
+    const world::EntityId Sun = World.Spawn("sun");
+    World.AddOrReplace<world::TransformComponent>(Sun);
+    World.AddOrReplace<world::DirectionalLightComponent>(Sun);
+    for (const std::string_view Search :
+         {"IlluminanceLux", "Illuminance Lux", "DirectionalLight", "Directional Light"}) {
+        INFO(Search);
+        REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+        Test.Session.SelectEntity(Sun);
+        REQUIRE(Test.Engine.StepFrames(2) == 2);
+        Test.Click(ShellTestEditor::Center(Test.Node("details_search")));
+        Test.Engine.GetPlatform().InjectTextInput(Search);
+        REQUIRE(Test.Engine.StepFrames(2) == 2);
+        CHECK(Test.Session.FindShellNode("arrow").has_value());
+        Test.Session.Shutdown();
+    }
+}
+
 TEST_CASE("plana::editor a slider drag is one undo step and keeps agents off the entity", "[editor][shell][undo]") {
     ShellTestEditor Test;
     if (!Test.Started) {

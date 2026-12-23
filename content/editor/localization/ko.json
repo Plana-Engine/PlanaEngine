@@ -1,4 +1,6 @@
 {
+  "editor.asset.particle": "Particle Effect",
+  "editor.asset.prefab": "Prefab",
   "editor.bottom_panel.hide": "Hide",
   "editor.changes.discard": "Discard",
   "editor.changes.discard_all": "Discard All",

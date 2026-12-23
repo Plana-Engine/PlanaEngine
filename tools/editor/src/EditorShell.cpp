@@ -89,6 +89,8 @@ const core::TypeDescriptor& EditorContentItem::DescribeType() {
             .Field("Label", &EditorContentItem::Label)
             .Field("Texture", &EditorContentItem::Texture)
             .Field("Mark", &EditorContentItem::Mark)
+            .Field("Kind", &EditorContentItem::Kind)
+            .Field("KindStyle", &EditorContentItem::KindStyle)
             .Build();
     return Descriptor;
 }
@@ -146,6 +148,7 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("RecordIconStyle", &EditorShellResource::RecordIconStyle)
             .Field("RecordTip", &EditorShellResource::RecordTip)
             .Field("UndoDisabled", &EditorShellResource::UndoDisabled)
+            .Field("StopDisabled", &EditorShellResource::StopDisabled)
             .Field("RedoDisabled", &EditorShellResource::RedoDisabled)
             .Field("GizmoMoveOn", &EditorShellResource::GizmoMoveOn)
             .Field("GizmoRotateOn", &EditorShellResource::GizmoRotateOn)

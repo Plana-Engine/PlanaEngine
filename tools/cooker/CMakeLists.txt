@@ -157,10 +157,12 @@ if(NOT PLANA_SHIPPING)
     _plana_cook_engine_asset(
         "editor/models/editor_camera/editor_camera.gltf" "editor/models/editor_camera" ${_plana_editor_camera_files}
     )
+    file(GLOB _plana_editor_images CONFIGURE_DEPENDS RELATIVE "${CMAKE_SOURCE_DIR}/content"
+        "${CMAKE_SOURCE_DIR}/content/editor/ui/images/*.png")
 endif()
 
-# Decals, particle textures, light cookies, input prompt icons (scripts/content/generate_input_prompt_icons.py) and IES
-# light profiles: the key is the path in content/ without the extension.
+# Decals, particle textures, light cookies, input prompt icons (scripts/content/generate_input_prompt_icons.py), IES
+# light profiles and the Editor's images: the key is the path in content/ without the extension.
 file(GLOB _plana_single_files CONFIGURE_DEPENDS RELATIVE "${CMAKE_SOURCE_DIR}/content"
     "${CMAKE_SOURCE_DIR}/content/decals/*.png"
     "${CMAKE_SOURCE_DIR}/content/particles/textures/*.png"
@@ -168,7 +170,7 @@ file(GLOB _plana_single_files CONFIGURE_DEPENDS RELATIVE "${CMAKE_SOURCE_DIR}/co
     "${CMAKE_SOURCE_DIR}/content/ui/input_prompts/*/*.png"
     "${CMAKE_SOURCE_DIR}/content/lights/ies/*.ies"
 )
-foreach(_plana_file IN LISTS _plana_single_files)
+foreach(_plana_file IN LISTS _plana_single_files _plana_editor_images)
     string(REGEX REPLACE "\\.[A-Za-z0-9]+$" "" _plana_key "${_plana_file}")
     _plana_cook_engine_asset("${_plana_file}" "${_plana_key}")
 endforeach()

@@ -103,6 +103,9 @@ struct EditorContentItem {
     std::string Label;
     std::string Texture;
     std::string Mark;
+    // String key of what the file is and the panel style of its color strip.
+    std::string Kind = "editor.asset.prefab";
+    std::string KindStyle = "editor_asset_prefab";
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -168,6 +171,8 @@ struct EditorShellResource {
     std::string UndoKeys;
     std::string RedoKeys;
     bool UndoDisabled = true;
+    // Nothing plays, so there is nothing to stop.
+    bool StopDisabled = true;
     bool RedoDisabled = true;
     // The capture button's shortcut, and the record button, which stops a running recording.
     std::string CaptureKeys;

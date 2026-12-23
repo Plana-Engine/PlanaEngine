@@ -187,6 +187,9 @@ struct FieldRows {
 // Three digits are finer than a pointer can aim, and keep saved numbers short.
 [[nodiscard]] f64 KeepThreeDigits(f64 Value);
 
+// A C++ name as people read it: "SkyYawDeg" is "Sky Yaw Deg".
+[[nodiscard]] std::string SpaceWords(std::string_view Name);
+
 // The shortest text that reads back as the same f32 (0.05, not 0.0500000007).
 [[nodiscard]] std::string ShowNumber(f32 Value);
 [[nodiscard]] std::optional<f64> ParseNumber(std::string_view Text);

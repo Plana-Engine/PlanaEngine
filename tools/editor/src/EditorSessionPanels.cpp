@@ -427,7 +427,7 @@ void EditorSession::ImplState::UpdateInspectorRows() {
         InspectorRows.AddSection(
             FieldSection{
                 .Section = Component.Name,
-                .Label = Component.Name,
+                .Label = SpaceWords(Component.Name),
                 .OwnerKind = FieldOwnerKind::Component,
                 .Owner = Component.Name,
                 .Entity = WorldRef.GetUuid(SelectedEntity),
@@ -550,7 +550,7 @@ void EditorSession::ImplState::AddSceneLookRows() {
                     .Section = std::format("Scene Look/{}", Component.Name),
                     .Label = std::format(
                         "Scene Look: {} ({})",
-                        Component.Name,
+                        SpaceWords(Component.Name),
                         Kept.empty() ? EntityLabel(WorldRef, Entity) : std::string(Kept)
                     ),
                     .OwnerKind = FieldOwnerKind::Component,
