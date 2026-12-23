@@ -1,6 +1,7 @@
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
+#include <cmath>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -173,6 +174,8 @@ struct MirrorFloorOptions {
     f32 FloorRoughness = 0.0f;
     f32 CameraPitchDegrees = 0.0f;
     f32 WallHeightM = 8.0f;
+    f32 WallWidthM = 40.0f;
+    f32 WallGlow = 0.5f;
     std::string_view Quality = "Medium";
 };
 
@@ -204,7 +207,10 @@ struct MirrorFloorResult {
     );
     WriteText(
         "materials/glow.material.json",
-        R"({"schema_version": 1, "base_color": [0.0, 0.0, 0.0, 1.0], "roughness": 1.0, "emissive": [0.5, 0.0, 0.0]})"
+        std::format(
+            R"({{"schema_version": 1, "base_color": [0.0, 0.0, 0.0, 1.0], "roughness": 1.0, "emissive": [{}, 0.0, 0.0]}})",
+            Options.WallGlow
+        )
     );
     WriteText(
         "scenes/mirror.scene.json",
@@ -226,12 +232,13 @@ struct MirrorFloorResult {
             {{"name": "Wall", "components": {{
                 "Mesh": {{"mesh_asset_path": "engine://primitives/box"}},
                 "MaterialOverride": {{"material_asset_path": "game://materials/glow"}},
-                "Transform": {{"position": [0.0, {}, -10.0], "scale": [40.0, {}, 0.02]}}
+                "Transform": {{"position": [0.0, {}, -10.0], "scale": [{}, {}, 0.02]}}
             }}}}
         ]
     }})",
             Options.CameraPitchDegrees,
             Options.WallHeightM * 0.5f,
+            Options.WallWidthM,
             Options.WallHeightM
         )
     );
@@ -287,6 +294,26 @@ struct RedRange {
     return Range;
 }
 
+// How much a floor pixel differs from the mean of its neighbours, as a share of the light on the floor.
+[[nodiscard]] double FloorGrain(const render::ImageRgba8& Image) {
+    constexpr u32 Reach = 3u;
+    double Difference = 0.0;
+    double Light = 0.0;
+    for (u32 Y = Image.Height * 5u / 8u; Y < Image.Height * 7u / 8u; ++Y) {
+        for (u32 X = Image.Width / 4u; X < Image.Width * 3u / 4u; ++X) {
+            double Neighbours = 0.0;
+            for (u32 TapY = Y - Reach; TapY <= Y + Reach; ++TapY) {
+                for (u32 TapX = X - Reach; TapX <= X + Reach; ++TapX) {
+                    Neighbours += RedAt(Image, TapX, TapY);
+                }
+            }
+            Difference += std::abs(RedAt(Image, X, Y) - Neighbours / ((2.0 * Reach + 1.0) * (2.0 * Reach + 1.0)));
+            Light += RedAt(Image, X, Y);
+        }
+    }
+    return Difference / Light;
+}
+
 }  // namespace
 
 TEST_CASE("Every pixel of a mirror floor reflects the far wall it faces", "[render][reflections][cooker]") {
@@ -306,6 +333,25 @@ TEST_CASE("Every pixel of a mirror floor reflects the far wall it faces", "[rend
     CHECK(Wall > 100);
     CHECK(Darkest > Wall * 9 / 10);
     CHECK(Result->ValidationErrorCount == 0u);
+}
+
+TEST_CASE("A rough floor spreads a small bright light smoothly", "[render][reflections][cooker]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    // Only a few rays of each pixel find so small a light, and each of them is very bright.
+    const std::optional<MirrorFloorResult> Result =
+        RenderMirrorFloor({.FloorRoughness = 0.4f, .WallHeightM = 3.0f, .WallWidthM = 0.3f, .WallGlow = 20.0f});
+    if (!Result) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping rough floor test");
+    }
+    test::SaveTestImage("screen_reflections_small_bright_light", Result->Image);
+    CHECK(Result->ScreenReflectionsRendered);
+    CHECK(Result->ValidationErrorCount == 0u);
+
+    const double Grain = FloorGrain(Result->Image);
+    INFO("grain " << Grain << ", brightest floor red " << FloorRed(Result->Image).Brightest);
+    CHECK(FloorRed(Result->Image).Brightest > 20);
+    CHECK(Grain < 0.12);
 }
 
 TEST_CASE("A floor reflects a wall outside the picture when the GPU traces rays", "[render][reflections][cooker]") {
