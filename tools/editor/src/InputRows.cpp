@@ -1,0 +1,241 @@
+#include "InputRows.h"
+
+#include <algorithm>
+#include <array>
+#include <format>
+#include <utility>
+
+#include "plana/core/AsciiText.h"
+#include "plana/core/EnumNames.h"
+
+namespace plana::editor {
+
+namespace {
+
+constexpr std::string_view KeysRow = "engine://ui/editor/field_rows/keys.ui.json";
+constexpr std::string_view ImageRow = "engine://ui/editor/field_rows/image.ui.json";
+
+std::string WithoutSpaces(std::string_view Text) {
+    std::string Result = core::ToLowerAscii(Text);
+    std::erase(Result, ' ');
+    return Result;
+}
+
+std::vector<std::string> Under(const std::vector<std::string>& Path, std::string_view Key) {
+    std::vector<std::string> Result = Path;
+    Result.emplace_back(Key);
+    return Result;
+}
+
+template <typename ValueType>
+std::vector<core::StringId> SortedNames(const platform::InputNameMap<ValueType>& Map) {
+    std::vector<core::StringId> Names;
+    for (const auto& [Name, _] : Map) {
+        Names.push_back(Name);
+    }
+    std::ranges::sort(Names, {}, &core::StringId::GetText);
+    return Names;
+}
+
+class BindingRows {
+public:
+    BindingRows(
+        FieldRows& InRows,
+        const FieldSections& InSections,
+        const std::optional<std::vector<std::string>>& InAddingKeyTo
+    )
+        : Rows(InRows)
+        , Sections(InSections)
+        , AddingKeyTo(InAddingKeyTo) {}
+
+    void AddContext(core::StringId Name, const platform::InputContextBindings& Context) {
+        const std::string Text(Name.GetText());
+        const bool EngineOwn = Name == platform::FreeCameraInputContext || Name == platform::UiInputContext;
+        if (!Rows.AddGroup(GroupName(Text), std::format("{} keys", Text), Sections, !EngineOwn)) {
+            return;
+        }
+        const std::vector<std::string> Path{"contexts", Text};
+        AddPlainFields(platform::InputContextBindings::DescribeType(), &Context, Path);
+        if (Context.Move.has_value()) {
+            const std::vector<std::string> Move = Under(Path, "move");
+            AddKeys("Move Forward", Under(Move, "forward"), Context.Move->Forward);
+            AddKeys("Move Backward", Under(Move, "backward"), Context.Move->Backward);
+            AddKeys("Move Left", Under(Move, "left"), Context.Move->Left);
+            AddKeys("Move Right", Under(Move, "right"), Context.Move->Right);
+        }
+        for (const core::StringId Action : SortedNames(Context.Actions)) {
+            AddKeys(
+                std::string(Action.GetText()),
+                Under(Under(Path, "actions"), Action.GetText()),
+                Context.Actions.at(Action)
+            );
+        }
+        for (const core::StringId AxisName : SortedNames(Context.Axes)) {
+            const std::string Axis(AxisName.GetText());
+            if (Rows.AddGroup(
+                    GroupName(std::format("{}/{}", Text, Axis)),
+                    std::format("{} axis: {}", Text, Axis),
+                    Sections
+                )) {
+                AddAxis(Context.Axes.at(AxisName), Under(Under(Path, "axes"), Axis));
+            }
+        }
+    }
+
+    // The fields of Type that are not maps, lists or structures; those get rows of their own.
+    void AddPlainFields(const core::TypeDescriptor& Type, const void* Instance, std::vector<std::string> Path) {
+        const FieldSection Section{
+            .Owner = std::string(platform::InputBindingsParams::TuningName),
+            .Path = std::move(Path),
+        };
+        for (const core::FieldDescriptor& Field : Type.Fields) {
+            if (IsShownField(Field) && Field.Kind != core::FieldKind::Object && Field.Kind != core::FieldKind::Array) {
+                Rows.AddField(Section, Field, Instance);
+            }
+        }
+    }
+
+    [[nodiscard]] static std::string GroupName(std::string_view Name) {
+        return std::format("{}/{}", platform::InputBindingsParams::TuningName, Name);
+    }
+
+private:
+    void AddAxis(const platform::InputAxisBinding& Axis, const std::vector<std::string>& Path) {
+        AddKeys("Positive Keys", Under(Path, "positive_keys"), Axis.PositiveKeys);
+        AddKeys("Negative Keys", Under(Path, "negative_keys"), Axis.NegativeKeys);
+        AddPlainFields(platform::InputAxisBinding::DescribeType(), &Axis, Path);
+    }
+
+    void AddKeys(std::string Label, std::vector<std::string> Path, const platform::InputKeyList& Keys) {
+        const bool Waiting = AddingKeyTo == Path;
+        std::string Text = KeyListText(Keys);
+        Rows.Items.push_back(
+            EditorFieldItem{
+                .Template = std::string(KeysRow),
+                .Label = Label,
+                .LabelStyle = Waiting ? "editor_question" : "editor_body",
+                .Tip = std::format("{}: {}", Label, Text.empty() ? "no key" : Text),
+                .Value = Text,
+            }
+        );
+        Rows.Sources.push_back(
+            FieldRowSource{
+                .Kind = FieldRowKind::Keys,
+                .Owner = std::string(platform::InputBindingsParams::TuningName),
+                .Path = std::move(Path),
+                .Current = core::FieldCodec<platform::InputKeyList>::ToJson(Keys),
+            }
+        );
+    }
+
+    FieldRows& Rows;
+    const FieldSections& Sections;
+    const std::optional<std::vector<std::string>>& AddingKeyTo;
+};
+
+}  // namespace
+
+std::string KeyText(platform::KeyCode Key) {
+    std::string_view Name = core::EnumName(Key);
+    for (const std::string_view Prefix : {std::string_view("Key"), std::string_view("Digit")}) {
+        if (Name.size() == Prefix.size() + 1u && Name.starts_with(Prefix)) {
+            return std::string(Name.substr(Prefix.size()));
+        }
+    }
+    std::string Text;
+    for (const char Letter : Name) {
+        if (!Text.empty() && Letter >= 'A' && Letter <= 'Z') {
+            Text += ' ';
+        }
+        Text += Letter;
+    }
+    return Text;
+}
+
+std::string KeyListText(const platform::InputKeyList& Keys) {
+    std::string Text;
+    for (const platform::KeyCode Key : Keys.Keys) {
+        Text += Text.empty() ? "" : ", ";
+        Text += KeyText(Key);
+    }
+    return Text;
+}
+
+core::Json ReadKeyListText(std::string_view Text) {
+    core::Json Names = core::Json::MakeArray();
+    while (!Text.empty()) {
+        const usize Comma = Text.find(',');
+        std::string_view Word = Text.substr(0, Comma);
+        while (Word.starts_with(' ')) {
+            Word.remove_prefix(1);
+        }
+        Text = Comma == std::string_view::npos ? std::string_view{} : Text.substr(Comma + 1u);
+        const std::string Wanted = WithoutSpaces(Word);
+        if (Wanted.empty()) {
+            continue;
+        }
+        std::string Name(Word);
+        for (const platform::KeyCode Key : core::EnumValues<platform::KeyCode>) {
+            if (Wanted == WithoutSpaces(KeyText(Key)) || Wanted == core::ToLowerAscii(core::EnumName(Key))) {
+                Name = core::EnumName(Key);
+                break;
+            }
+        }
+        Names.PushBack(std::move(Name));
+    }
+    return Names;
+}
+
+void AddInputBindingRows(
+    FieldRows& Rows,
+    const platform::InputBindingsParams& Bindings,
+    const FieldSections& Sections,
+    const std::optional<std::vector<std::string>>& AddingKeyTo
+) {
+    BindingRows Adder(Rows, Sections, AddingKeyTo);
+    Adder.AddPlainFields(platform::InputBindingsParams::DescribeType(), &Bindings, {});
+    std::vector<core::StringId> Names = Bindings.ListContextNames();
+    // The game's own contexts first, then the engine's free camera and UI keys.
+    std::ranges::stable_partition(Names, [](core::StringId Name) {
+        return Name != platform::FreeCameraInputContext && Name != platform::UiInputContext;
+    });
+    for (const core::StringId Name : Names) {
+        Adder.AddContext(Name, Bindings.Contexts.at(Name));
+    }
+    if (Rows.AddGroup(BindingRows::GroupName("gamepad"), "Gamepad sticks and triggers", Sections)) {
+        Adder.AddPlainFields(platform::GamepadCurveParams::DescribeType(), &Bindings.Gamepad, {"gamepad"});
+    }
+}
+
+void AddInputPromptRows(FieldRows& Rows, const platform::InputPromptParams& Prompts, const FieldSections& Sections) {
+    struct Device {
+        std::string_view Label;
+        std::string_view Key;
+        const std::vector<platform::InputPromptImage>& Images;
+    };
+    const std::array<Device, 4> Devices{{
+        {.Label = "Keyboard and mouse", .Key = "keyboard_mouse", .Images = Prompts.KeyboardMouse},
+        {.Label = "Xbox", .Key = "xbox", .Images = Prompts.Xbox},
+        {.Label = "PlayStation", .Key = "play_station", .Images = Prompts.PlayStation},
+        {.Label = "Switch", .Key = "switch", .Images = Prompts.Switch},
+    }};
+    const core::FieldDescriptor* const ImageField = platform::InputPromptImage::DescribeType().FindField("image");
+    const std::string Owner(platform::InputPromptParams::TuningName);
+    for (const Device& Shown : Devices) {
+        if (!Rows.AddGroup(std::format("{}/{}", Owner, Shown.Key), Shown.Label, Sections)) {
+            continue;
+        }
+        for (usize Index = 0; Index < Shown.Images.size(); ++Index) {
+            const platform::InputPromptImage& Prompt = Shown.Images[Index];
+            Rows.AddField(
+                FieldSection{.Owner = Owner, .Path = {std::string(Shown.Key), std::format("{}", Index)}},
+                *ImageField,
+                &Prompt
+            );
+            Rows.Items.back().Template = ImageRow;
+            Rows.Items.back().Label = KeyText(Prompt.Key);
+        }
+    }
+}
+
+}  // namespace plana::editor

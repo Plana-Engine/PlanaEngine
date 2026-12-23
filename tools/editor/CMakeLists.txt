@@ -19,6 +19,7 @@ add_library(plana_editor_lib STATIC
     src/EntitySelection.cpp
     src/FocusSelection.cpp
     src/HelpTopics.cpp
+    src/InputRows.cpp
     src/PerformancePanel.cpp
     src/CrashRelaunch.cpp
     src/PrefabWindow.cpp
