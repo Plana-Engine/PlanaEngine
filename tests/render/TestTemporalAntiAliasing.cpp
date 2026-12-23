@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
@@ -22,9 +23,8 @@ constexpr f32 VerticalFovRadians = 1.0f;
     return 2.0f * WallDistanceM * std::tan(VerticalFovRadians * 0.5f) / static_cast<f32>(ImageHeight);
 }
 
-[[nodiscard]] render::RenderScene MakeStripedWall(f32 CameraOffsetPixels) {
+[[nodiscard]] render::RenderScene MakeStripedWall(f32 StripePeriodPixels, f32 CameraOffsetPixels) {
     constexpr i32 StripeCount = 60;
-    constexpr f32 StripePeriodPixels = 4.0f;
 
     render::RenderScene Scene{};
     Scene.Environment.SunIntensity = 3.2f;
@@ -61,29 +61,39 @@ constexpr f32 VerticalFovRadians = 1.0f;
     return Scene;
 }
 
-[[nodiscard]] double StripeContrast(render::Renderer& TargetRenderer, f32 PixelsPerFrame) {
+struct StripeView {
+    double Contrast = 0.0;
+    i32 Darkest = 255;
+    i32 Brightest = 0;
+};
+
+[[nodiscard]] StripeView RenderStripes(render::Renderer& TargetRenderer, f32 StripePeriodPixels, f32 PixelsPerFrame) {
     constexpr u32 FrameCount = 48;
     for (u32 Frame = 0; Frame < FrameCount; ++Frame) {
-        TargetRenderer.SetRenderScene(MakeStripedWall(PixelsPerFrame * static_cast<f32>(Frame)));
+        TargetRenderer.SetRenderScene(MakeStripedWall(StripePeriodPixels, PixelsPerFrame * static_cast<f32>(Frame)));
         REQUIRE(TargetRenderer.RenderFrame(true));
     }
     render::ImageRgba8 Image{};
     REQUIRE(TargetRenderer.CaptureOffscreenImage(Image));
 
     constexpr u32 MarginPixels = 80;
+    StripeView View{};
     double Sum = 0.0;
     double SumOfSquares = 0.0;
     for (u32 X = MarginPixels; X < ImageWidth - MarginPixels; ++X) {
-        const double Value = Image.Pixels[(usize{ImageHeight / 2u} * ImageWidth + X) * 4u];
+        const u8 Value = Image.Pixels[(usize{ImageHeight / 2u} * ImageWidth + X) * 4u];
+        View.Darkest = std::min(View.Darkest, i32{Value});
+        View.Brightest = std::max(View.Brightest, i32{Value});
         Sum += Value;
-        SumOfSquares += Value * Value;
+        SumOfSquares += static_cast<double>(Value) * Value;
     }
     constexpr double Count = ImageWidth - 2u * MarginPixels;
-    return std::sqrt(SumOfSquares / Count - (Sum / Count) * (Sum / Count));
+    View.Contrast = std::sqrt(SumOfSquares / Count - (Sum / Count) * (Sum / Count));
+    return View;
 }
 
 [[nodiscard]] render::RenderScene MakeMovingBox(f32 BoxOffsetPixels, f32 PreviousBoxOffsetPixels) {
-    render::RenderScene Scene = MakeStripedWall(0.0f);
+    render::RenderScene Scene = MakeStripedWall(4.0f, 0.0f);
     Scene.Objects.resize(1);
 
     render::RenderObject Box{};
@@ -147,7 +157,7 @@ constexpr f32 VerticalFovRadians = 1.0f;
 
 }  // namespace
 
-TEST_CASE("Temporal anti-aliasing keeps fine detail and smooth edges in motion", "[render][antialiasing]") {
+TEST_CASE("Temporal anti-aliasing keeps fine detail and clean edges in motion", "[render][antialiasing]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     render::Renderer TargetRenderer;
@@ -161,11 +171,21 @@ TEST_CASE("Temporal anti-aliasing keeps fine detail and smooth edges in motion",
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping temporal anti-aliasing test");
     }
 
-    const double Still = StripeContrast(TargetRenderer, 0.0f);
-    const double Moving = StripeContrast(TargetRenderer, 0.37f);
-    CAPTURE(Still, Moving);
-    REQUIRE(Still > 20.0);
-    CHECK(Moving > Still * 0.8);
+    {
+        // Half a pixel a frame is the step that blurs a resampled history the most.
+        const StripeView Still = RenderStripes(TargetRenderer, 4.0f, 0.0f);
+        const StripeView Moving = RenderStripes(TargetRenderer, 4.0f, 0.5f);
+        CAPTURE(Still.Contrast, Moving.Contrast);
+        REQUIRE(Still.Contrast > 20.0);
+        CHECK(Moving.Contrast > Still.Contrast * 0.6);
+    }
+    {
+        const StripeView Still = RenderStripes(TargetRenderer, 6.0f, 0.0f);
+        const StripeView Moving = RenderStripes(TargetRenderer, 6.0f, 0.37f);
+        CAPTURE(Still.Darkest, Moving.Darkest, Still.Brightest, Moving.Brightest);
+        CHECK(Moving.Darkest >= Still.Darkest - 2);
+        CHECK(Moving.Brightest <= Still.Brightest + 2);
+    }
 
     const double EdgeRoughness = TrailingEdgeRoughness(TargetRenderer);
     CAPTURE(EdgeRoughness);
