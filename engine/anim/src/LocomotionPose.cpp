@@ -901,7 +901,8 @@ void UpdateGroundedSource(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
         (glm::length(Motion.RootOffsetM) <= Settings.SteadyGaitRootOffsetM &&
          std::abs(Motion.RootYawOffsetRad) <= glm::radians(Settings.SteadyGaitTurnDeg) * 0.5f);
     const bool Steady =
-        HasNoGaitChangeAhead(Run.Trajectory.Path, glm::radians(Settings.SteadyGaitTurnDeg), Settings.Phases) && RootOnCapsule;
+        HasNoGaitChangeAhead(Run.Trajectory.Path, glm::radians(Settings.SteadyGaitTurnDeg), Settings.Phases) &&
+        RootOnCapsule;
     Motion.SteadyGaitSec = Steady ? Motion.SteadyGaitSec + PlaybackDeltaSec : 0.0f;
     const bool WantBlend = Motion.SteadyGaitBlend ? Steady : Motion.SteadyGaitSec >= Settings.SteadyGaitHoldSec;
     if (WantBlend == Motion.SteadyGaitBlend) {

@@ -145,7 +145,9 @@ constexpr usize BonesPerFinger = 3;
             return HumanoidBoneId::Invalid;
         }
         const auto BoneInFinger = static_cast<usize>(Number.front() - '1');
-        return static_cast<HumanoidBoneId>(static_cast<usize>(FirstFingerBone) + Finger * BonesPerFinger + BoneInFinger);
+        return static_cast<HumanoidBoneId>(
+            static_cast<usize>(FirstFingerBone) + Finger * BonesPerFinger + BoneInFinger
+        );
     }
     return HumanoidBoneId::Invalid;
 }

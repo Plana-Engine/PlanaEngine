@@ -205,16 +205,34 @@ TEST_CASE("A steady gait is a path with no start, stop or turn ahead", "[anim][m
     const auto Predict = [](core::Vec2 VelocityMps, core::Vec2 GoalMps, f32 YawRateRadPerSec) {
         return anim::PredictMotionTrajectory(VelocityMps, GoalMps, 0.25f, YawRateRadPerSec, 0.3f);
     };
-    CHECK(anim::HasNoGaitChangeAhead(Predict({0.0f, -1.6f}, {0.0f, -1.6f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{}));
-    CHECK(anim::HasNoGaitChangeAhead(Predict({-1.0f, 0.0f}, {-1.0f, 0.0f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{}));
-    CHECK(anim::HasNoGaitChangeAhead(Predict({0.0f, 0.0f}, {0.0f, 0.0f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{}));
-    CHECK_FALSE(anim::HasNoGaitChangeAhead(Predict({0.0f, 0.0f}, {0.0f, -1.6f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{}));
-    CHECK_FALSE(anim::HasNoGaitChangeAhead(Predict({0.0f, -1.6f}, {0.0f, 0.0f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{}));
-    CHECK_FALSE(anim::HasNoGaitChangeAhead(Predict({0.0f, -1.6f}, {0.0f, -1.6f}, 3.0f), MaxTurnRad, anim::MotionPhaseRules{}));
-    CHECK_FALSE(anim::HasNoGaitChangeAhead(Predict({0.0f, -1.6f}, {-1.6f, 0.0f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{}));
-    CHECK(anim::HasNoGaitChangeAhead(Predict({0.0f, -1.6f}, {-0.2f, -1.6f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{}));
     CHECK(
-        anim::HasNoGaitChangeAhead(Predict({0.0f, -1.6f}, {0.0f, -1.6f}, 0.3f), glm::radians(60.0f), anim::MotionPhaseRules{})
+        anim::HasNoGaitChangeAhead(Predict({0.0f, -1.6f}, {0.0f, -1.6f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{})
+    );
+    CHECK(
+        anim::HasNoGaitChangeAhead(Predict({-1.0f, 0.0f}, {-1.0f, 0.0f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{})
+    );
+    CHECK(anim::HasNoGaitChangeAhead(Predict({0.0f, 0.0f}, {0.0f, 0.0f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{}));
+    CHECK_FALSE(
+        anim::HasNoGaitChangeAhead(Predict({0.0f, 0.0f}, {0.0f, -1.6f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{})
+    );
+    CHECK_FALSE(
+        anim::HasNoGaitChangeAhead(Predict({0.0f, -1.6f}, {0.0f, 0.0f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{})
+    );
+    CHECK_FALSE(
+        anim::HasNoGaitChangeAhead(Predict({0.0f, -1.6f}, {0.0f, -1.6f}, 3.0f), MaxTurnRad, anim::MotionPhaseRules{})
+    );
+    CHECK_FALSE(
+        anim::HasNoGaitChangeAhead(Predict({0.0f, -1.6f}, {-1.6f, 0.0f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{})
+    );
+    CHECK(
+        anim::HasNoGaitChangeAhead(Predict({0.0f, -1.6f}, {-0.2f, -1.6f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{})
+    );
+    CHECK(
+        anim::HasNoGaitChangeAhead(
+            Predict({0.0f, -1.6f}, {0.0f, -1.6f}, 0.3f),
+            glm::radians(60.0f),
+            anim::MotionPhaseRules{}
+        )
     );
 }
 

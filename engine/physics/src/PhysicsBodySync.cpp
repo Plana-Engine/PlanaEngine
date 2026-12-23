@@ -122,11 +122,7 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
         }
     }
     if (const usize Skipped = TriangleCount - Triangles.size(); Skipped > 0u) {
-        WarnColliderOnce(
-            Sim,
-            MeshPath,
-            std::format("has {} triangles with out-of-range indices (skipped)", Skipped)
-        );
+        WarnColliderOnce(Sim, MeshPath, std::format("has {} triangles with out-of-range indices (skipped)", Skipped));
     }
     JPH::PhysicsMaterialList MaterialList;
     MaterialList.push_back(MaterialPtr);
@@ -663,15 +659,14 @@ void UpdateStandaloneBody(
     const AppliedBodySettings& Settings,
     f32 FixedDeltaSec
 ) {
-    const bool MeshSwapped = Record.ShapeMesh.IsValid() &&
-        Sim.Assets->GetState(Record.ShapeMesh.Get()) == asset::AssetLoadState::Unloaded;
+    const bool MeshSwapped =
+        Record.ShapeMesh.IsValid() && Sim.Assets->GetState(Record.ShapeMesh.Get()) == asset::AssetLoadState::Unloaded;
     const bool ShapeChanged =
         MeshSwapped || Record.LastScale != Transform.Scale || ShapeInputs(Record.LastCollider) != ShapeInputs(Collider);
     if (ShapeChanged) {
         ColliderShape Built = BuildJoltShape(Sim, Collider, Transform.Scale, Settings.Body.MotionKind);
         WakeBodiesTouching(Sim, Record.BodyId);
-        Sim.JoltSystem.GetBodyInterface()
-            .SetShape(Record.BodyId, Built.Shape, false, JPH::EActivation::Activate);
+        Sim.JoltSystem.GetBodyInterface().SetShape(Record.BodyId, Built.Shape, false, JPH::EActivation::Activate);
         WakeBodiesTouching(Sim, Record.BodyId);
         Record.ShapeMesh = std::move(Built.Mesh);
         Record.LastCollider = Collider;

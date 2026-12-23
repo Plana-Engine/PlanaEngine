@@ -19,11 +19,7 @@ struct BoneMetaEntry {
     const char* VrmName;
     bool Required;
 
-    constexpr BoneMetaEntry(
-        HumanoidBoneId InId,
-        const char* InVrmName,
-        bool InRequired
-    ) noexcept
+    constexpr BoneMetaEntry(HumanoidBoneId InId, const char* InVrmName, bool InRequired) noexcept
         : Id(InId)
         , VrmName(InVrmName)
         , Required(InRequired) {}

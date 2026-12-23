@@ -9,9 +9,9 @@
 #include <utility>
 #include <vector>
 
+#include "TestJsonText.h"
 #include "TestResult.h"
 #include "TestValueOf.h"
-#include "TestJsonText.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Types.h"

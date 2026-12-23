@@ -212,10 +212,8 @@ void ReadSpringBones(core::JsonObjectReader& Reader, SpringBoneSetDescription& O
         BonesObject[HumanoidBoneIdToVrmName(BoneId)] = {
             {"joint_index", Entry.JointIndex},
             {"joint_name", Entry.JointName},
-            {"bind_model_rotation",
-             QuatToJsonWxyz(Entry.BindModelRotation)},
-            {"tpose_model_rotation",
-             QuatToJsonWxyz(Entry.TPoseModelRotation)},
+            {"bind_model_rotation", QuatToJsonWxyz(Entry.BindModelRotation)},
+            {"tpose_model_rotation", QuatToJsonWxyz(Entry.TPoseModelRotation)},
         };
     }
     return BonesObject;
@@ -229,8 +227,7 @@ void ReadSpringBones(core::JsonObjectReader& Reader, SpringBoneSetDescription& O
             {"joint_name", Socket.JointName},
             {"joint_index", Socket.JointIndex},
             {"local_offset", Vec3ToJson(Socket.LocalOffset)},
-            {"local_rotation",
-             QuatToJsonWxyz(Socket.LocalRotation)},
+            {"local_rotation", QuatToJsonWxyz(Socket.LocalRotation)},
             {"local_scale", Vec3ToJson(Socket.LocalScale)},
         };
         if (Socket.ParentBone != HumanoidBoneId::Invalid) {

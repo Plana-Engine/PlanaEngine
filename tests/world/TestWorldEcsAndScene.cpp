@@ -13,12 +13,12 @@
 #include <utility>
 #include <vector>
 
-#include "TestValueOf.h"
 #include "TestAgentTools.h"
 #include "TestConsoleSilence.h"
 #include "TestJsonText.h"
 #include "TestSystem.h"
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationGraph.h"
 #include "plana/anim/AnimationTuning.h"

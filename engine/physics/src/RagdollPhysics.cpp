@@ -463,10 +463,9 @@ struct PosedBone {
     ResolvedLimbFrames Frames{};
     for (usize Index = 0; Index < RagdollLimbCount; ++Index) {
         const RagdollPart& Part = RagdollParts[Index];
-        const std::optional<PosedBone> Start =
-            FindPosedBone(Avatar, ModelSpaceMatrices, Part.Bone).or_else([&] {
-                return FindPosedBone(Avatar, ModelSpaceMatrices, Part.FallbackBone);
-            });
+        const std::optional<PosedBone> Start = FindPosedBone(Avatar, ModelSpaceMatrices, Part.Bone).or_else([&] {
+            return FindPosedBone(Avatar, ModelSpaceMatrices, Part.FallbackBone);
+        });
         const i32 JointIndex = Start ? Start->JointIndex : -1;
         const core::Quat TPoseModelRotation = Start.value_or(PosedBone{}).TPoseModelRotation;
         const i32 EndJointIndex =
@@ -489,8 +488,7 @@ struct PosedBone {
             const core::Mat4& EndMatrix = ModelSpaceMatrices[static_cast<usize>(EndJointIndex)];
             EndModel = core::Vec3{EndMatrix[3].x, EndMatrix[3].y, EndMatrix[3].z} * AbsoluteScale;
         } else if (JointIndex >= 0) {
-            const core::Vec3 DefaultSpan =
-                (Part.DefaultEndModel - Part.DefaultStartModel) * AbsoluteScale;
+            const core::Vec3 DefaultSpan = (Part.DefaultEndModel - Part.DefaultStartModel) * AbsoluteScale;
             EndModel = StartModel + (CanonicalDeltaModelRotation * DefaultSpan);
         }
 
@@ -614,7 +612,8 @@ void ApplyActivationImpulse(
 
 [[nodiscard]] std::optional<f32> FindUprightYaw(const TrackedRagdollRecord& Record) {
     const core::Vec3 Forward = PelvisForward(Record);
-    const core::DVec3 Spine = Record.LimbPoses[static_cast<usize>(Limb::Chest)].WorldPosition.OffsetFrom(Record.HipsPose().WorldPosition);
+    const core::DVec3 Spine =
+        Record.LimbPoses[static_cast<usize>(Limb::Chest)].WorldPosition.OffsetFrom(Record.HipsPose().WorldPosition);
     core::Vec2 FacingXz{static_cast<f32>(Spine.x), static_cast<f32>(Spine.z)};
     if (Forward.y >= 0.0f) {
         FacingXz = -FacingXz;
@@ -697,7 +696,16 @@ bool PhysicsWorld::ActivateRagdoll(
             Record->GroupId,
             static_cast<JPH::CollisionGroup::SubGroupID>(Index)
         );
-        SetUpRagdollPart(Sim, Tuning, RagdollParts[Index], Frames[Index], AbsoluteScale, EntityKey, CollisionGroup, Part);
+        SetUpRagdollPart(
+            Sim,
+            Tuning,
+            RagdollParts[Index],
+            Frames[Index],
+            AbsoluteScale,
+            EntityKey,
+            CollisionGroup,
+            Part
+        );
         if (const std::optional<RagdollJoint>& Joint = RagdollParts[Index].Joint) {
             Part.mToParent =
                 MakeLimbConstraint(Tuning, *Joint, Frames[Index], Frames[static_cast<usize>(Joint->Parent)]);

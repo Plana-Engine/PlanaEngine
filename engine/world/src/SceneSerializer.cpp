@@ -736,7 +736,8 @@ void RemoveComponentsMissingInFile(
     if (Entry.Components.Contains("Prefab")) {
         const core::Json FromPrefab = FindPrefabRootComponents(Target, Entity);
         if (PreviousComponents != nullptr) {
-            Changed = RestoreDroppedReferences(Target, FromPrefab, *PreviousComponents, Entry.Components, std::move(Changed));
+            Changed =
+                RestoreDroppedReferences(Target, FromPrefab, *PreviousComponents, Entry.Components, std::move(Changed));
         }
         for (const auto& [ComponentName, Fields] : FromPrefab.Members()) {
             if (!IsPrefabInstanceRootComponent(ComponentName)) {

@@ -237,10 +237,7 @@ CompiledPhysicsLayers CompiledPhysicsLayers::Compile(const PhysicsLayersTuningPa
     return Out;
 }
 
-std::optional<u8> PhysicsWorld::ImplState::FindLayerOrWarn(
-    core::StringId Layer,
-    std::string_view Consequence
-) const {
+std::optional<u8> PhysicsWorld::ImplState::FindLayerOrWarn(core::StringId Layer, std::string_view Consequence) const {
     const core::StringId Effective = Layer.IsEmpty() ? DefaultPhysicsLayer : Layer;
     const std::optional<u8> Found = CompiledLayers.FindIndex(Effective);
     if (!Found) {

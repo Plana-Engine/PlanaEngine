@@ -37,7 +37,8 @@ std::optional<std::span<const f32>> FindChannelTimes(
     u32 ValuesPerKey
 ) noexcept {
     const u64 ValueCount = static_cast<u64>(Channel.SampleCount) * ValuesPerKey;
-    if (ValueCount == 0u || static_cast<u64>(Channel.FirstTimeIndex) + Channel.SampleCount > Clip.KeyframeTimes.size() ||
+    if (ValueCount == 0u ||
+        static_cast<u64>(Channel.FirstTimeIndex) + Channel.SampleCount > Clip.KeyframeTimes.size() ||
         static_cast<u64>(Channel.FirstValueIndex) + ValueCount > Clip.KeyframeValues.size()) {
         return std::nullopt;
     }

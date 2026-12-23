@@ -187,9 +187,8 @@ void ResolveStateClips(
         std::ranges::transform(ClipPaths, std::back_inserter(Clips), ResolveGraphClip);
         return Clips;
     };
-    const core::StringId LandingKey = Run.LandingTimeSec >= 0.0f
-        ? Run.LandingStateKey
-        : GraphStateKey(Run.ActiveState, Run.ActiveCustomStateName);
+    const core::StringId LandingKey =
+        Run.LandingTimeSec >= 0.0f ? Run.LandingStateKey : GraphStateKey(Run.ActiveState, Run.ActiveCustomStateName);
     const AnimationStateClipDescription* Target = FindTargetStateClip(*Item.Graph, Run);
     for (const auto& [StateKey, StateClip] : Item.Graph->StateClips) {
         ResolvedClipRef Clip = ResolveIfSet(StateClip.ClipPath);
@@ -237,9 +236,8 @@ void BindPoseSettings(const WorldType& TargetWorld, EvaluationWorkItem& Item) {
     const SkinnedMeshComponent& Mesh
 ) {
     const auto* Follower = TargetWorld.TryGet<LeaderPoseComponent>(Entity);
-    const world::EntityId Leader = Follower != nullptr && Follower->Leader.IsSet()
-        ? TargetWorld.Resolve(Follower->Leader)
-        : world::EntityId{};
+    const world::EntityId Leader =
+        Follower != nullptr && Follower->Leader.IsSet() ? TargetWorld.Resolve(Follower->Leader) : world::EntityId{};
     if (!Leader.IsValid() || Leader == Entity) {
         return {};
     }
@@ -1192,8 +1190,8 @@ void AnimationEngine::ApplyRagdollWorldPoses(
         const core::Vec3 ModelPosition = (InverseEntityRotation * RelativeWorldF) * InverseScale;
         const core::Quat ModelRotation = glm::normalize(InverseEntityRotation * Limb.WorldRotation);
 
-        LimbModelMatrices[JIndex] = glm::translate(core::Mat4{1.0f}, ModelPosition) *
-            glm::mat4_cast(ModelRotation) * glm::scale(core::Mat4{1.0f}, SkeletonPtr->Joints[JIndex].BindScale);
+        LimbModelMatrices[JIndex] = glm::translate(core::Mat4{1.0f}, ModelPosition) * glm::mat4_cast(ModelRotation) *
+            glm::scale(core::Mat4{1.0f}, SkeletonPtr->Joints[JIndex].BindScale);
     }
 
     for (usize JIndex = 0; JIndex < JointCount; ++JIndex) {
@@ -1330,8 +1328,7 @@ core::Json MotionMatchingToJson(const AnimatorRuntimeComponent& Run, u32 Databas
 
 core::Json BlendSpaceToJson(const EntityAnimationCache& State) {
     core::Json BlendArray = core::Json::MakeArray();
-    const usize BlendCount =
-        std::min(State.LastBlendWeights2D.size(), State.LastBlendClips2D.size());
+    const usize BlendCount = std::min(State.LastBlendWeights2D.size(), State.LastBlendClips2D.size());
     for (usize Index = 0; Index < BlendCount; ++Index) {
         BlendArray.PushBack({
             {"clip", State.LastBlendClips2D[Index]},
@@ -1391,8 +1388,7 @@ core::Json SpringBonesToJson(
     const auto* SpringRun = TargetWorld.TryGet<SpringBoneRuntimeComponent>(StateEntity);
     const SpringBoneSimState NoSimulation{};
     const SpringBoneSimState& SpringSim = SpringRun != nullptr ? SpringRun->Simulation : NoSimulation;
-    const bool AvatarHasSprings =
-        State.Avatar != nullptr && !State.Avatar->SpringBones.IsEmpty();
+    const bool AvatarHasSprings = State.Avatar != nullptr && !State.Avatar->SpringBones.IsEmpty();
     return {
         {"has_component", SpringComponent != nullptr},
         {"enabled",

@@ -524,7 +524,11 @@ std::optional<MotionPhase> WantedMotionPhase(
     return std::nullopt;
 }
 
-bool HasNoGaitChangeAhead(const MotionTrajectoryQuery& Trajectory, f32 MaxTurnRad, const MotionPhaseRules& Rules) noexcept {
+bool HasNoGaitChangeAhead(
+    const MotionTrajectoryQuery& Trajectory,
+    f32 MaxTurnRad,
+    const MotionPhaseRules& Rules
+) noexcept {
     constexpr usize Last = MotionTrajectoryTimesSec.size() - 1;
     const std::optional<MotionPhase> Phase = WantedMotionPhase(Trajectory, Rules);
     if (Phase.has_value()) {

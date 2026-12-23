@@ -30,7 +30,13 @@ void DecaySpringOf(ValueType& Offset, ValueType& Velocity, f32 HalfLifeSec, f32 
 }
 
 template <typename ValueType>
-void DampSpringOf(ValueType& Value, ValueType& Velocity, const ValueType& Goal, f32 HalfLifeSec, f32 DeltaSec) noexcept {
+void DampSpringOf(
+    ValueType& Value,
+    ValueType& Velocity,
+    const ValueType& Goal,
+    f32 HalfLifeSec,
+    f32 DeltaSec
+) noexcept {
     ValueType Offset = Value - Goal;
     DecaySpringOf(Offset, Velocity, HalfLifeSec, DeltaSec);
     Value = Goal + Offset;
@@ -54,7 +60,13 @@ void DampSpring(f32& Value, f32& Velocity, f32 Goal, f32 HalfLifeSec, f32 DeltaS
     DampSpringOf(Value, Velocity, Goal, HalfLifeSec, DeltaSec);
 }
 
-void DampSpring(core::Vec2& Value, core::Vec2& Velocity, const core::Vec2& Goal, f32 HalfLifeSec, f32 DeltaSec) noexcept {
+void DampSpring(
+    core::Vec2& Value,
+    core::Vec2& Velocity,
+    const core::Vec2& Goal,
+    f32 HalfLifeSec,
+    f32 DeltaSec
+) noexcept {
     DampSpringOf(Value, Velocity, Goal, HalfLifeSec, DeltaSec);
 }
 

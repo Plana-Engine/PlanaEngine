@@ -6,11 +6,11 @@
 #include <string>
 #include <string_view>
 
-#include "TestValueOf.h"
 #include "TestAgentTools.h"
 #include "TestConsoleSilence.h"
 #include "TestPaths.h"
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/MaterialOverrides.h"
 #include "plana/asset/AssetFormat.h"

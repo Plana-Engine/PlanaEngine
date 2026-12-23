@@ -494,8 +494,7 @@ core::JobHandle AssetManager::ReadChunkAsync(
         Result.OffsetBytes = OffsetBytes;
         Result.Bytes.resize(SizeBytes);
 
-        if (const core::Result<usize> BytesRead =
-                Impl->Vfs->ReadRange(Path, OffsetBytes, SizeBytes, Result.Bytes);
+        if (const core::Result<usize> BytesRead = Impl->Vfs->ReadRange(Path, OffsetBytes, SizeBytes, Result.Bytes);
             BytesRead) {
             Result.Bytes.resize(*BytesRead);
             Result.Success = true;

@@ -162,8 +162,9 @@ struct SystemCase {
     }
 };
 
-// Only for a fixed-tick system: the systems of a per-frame stage run in every pause. It stops with the simulation unless it says how much further it runs. GamePause: a menu or another
-// paused game state. AnyPause: also a pause from the Editor or an agent, and a frame that shows edits without a tick.
+// Only for a fixed-tick system: the systems of a per-frame stage run in every pause. It stops with the simulation
+// unless it says how much further it runs. GamePause: a menu or another paused game state. AnyPause: also a pause from
+// the Editor or an agent, and a frame that shows edits without a tick.
 enum class WhilePaused : u8 {
     Stops,
     RunsInGamePause,

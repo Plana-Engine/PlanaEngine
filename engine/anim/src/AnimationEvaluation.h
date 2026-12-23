@@ -229,7 +229,8 @@ struct EvaluationWorkItem {
     return Run.BasePoses.empty() ? MeshRun.LocalPoses : Run.BasePoses;
 }
 
-// A looping clip shows the same pose a whole number of clip lengths earlier, where an f32 still holds each tick exactly.
+// A looping clip shows the same pose a whole number of clip lengths earlier, where an f32 still holds each tick
+// exactly.
 [[nodiscard]] f32 KeepLoopTimePrecise(f32 TimeSec, f32 ClipDurationSec) noexcept;
 
 // Forgets the motion of the character on its feet: a ragdoll moves it another way.
