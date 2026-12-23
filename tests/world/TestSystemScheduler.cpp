@@ -187,6 +187,9 @@ TEST_CASE("SystemScheduler rejects invalid registrations and unbuildable schedul
         SystemDescription NoRun{};
         NoRun.Name = "a.no_run";
         CHECK_FALSE(Scheduler.AddSystem(NoRun));
+        SystemDescription FrameSystemWithPause = MakeLoggingSystem("a.draw", SystemStage::Extract, Log);
+        FrameSystemWithPause.InPause = plana::world::WhilePaused::RunsInAnyPause;
+        CHECK(plana::test::FailureMessage(Scheduler.AddSystem(FrameSystemWithPause)).contains("leave InPause out"));
         CHECK(Scheduler.GetSystemCount() == 1);
     }
 

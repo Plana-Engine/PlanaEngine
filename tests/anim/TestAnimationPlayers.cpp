@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "AnimationEvaluation.h"
 #include "TestAnimationTick.h"
 #include "TestJsonText.h"
 #include "plana/anim/AnimationComponents.h"
@@ -110,6 +111,12 @@ TEST_CASE("A clip player poses the skeleton; an Animator without a player holds 
         Difference += glm::length(core::Vec3{StillPose[Joint][3]} - core::Vec3{RunningPose[Joint][3]});
     }
     CHECK(Difference > 0.1f);
+}
+
+TEST_CASE("A long-running loop time wraps by whole clips, so it keeps its place in the clip", "[anim][players]") {
+    CHECK(anim::KeepLoopTimePrecise(100.0f, 1.5f) == 100.0f);
+    CHECK(anim::KeepLoopTimePrecise(3601.0f, 1.5f) == 1.0f);
+    CHECK(anim::KeepLoopTimePrecise(-3601.0f, 1.5f) == -1.0f);
 }
 
 TEST_CASE("SpringBoneRuntime follows the SpringBone component and is never saved", "[anim][springbone][players]") {

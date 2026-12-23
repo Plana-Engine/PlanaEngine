@@ -128,6 +128,10 @@ TEST_CASE("An observer hears the loudest noise, fainter far away and through wal
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     CHECK(Perception(World, Observer).HeardLevelFraction == Catch::Approx(0.3f));
 
+    TestNoise.Position = {0.0, 1.6, 2.0};
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    CHECK(Perception(World, Observer).HeardLevelFraction == Catch::Approx(0.8f));
+
     TestNoise.Position = {0.0, 1.6, 9.0};
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(Perception(World, Observer).HeardLevelFraction == 0.0f);

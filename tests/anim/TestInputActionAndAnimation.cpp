@@ -691,6 +691,12 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
         test::RunAnimationTick(Animation, World, Assets, Jobs, 0.0f);
         CHECK(Animation.Inspect()["last_throttled_entities"] == 0u);
         CHECK(Animation.Inspect()["steps_executed"] == 5ULL);
+
+        const anim::AnimationSnapshot AfterFiveSteps = Animation.CaptureSnapshot();
+        Animation.ResetState();
+        CHECK(Animation.Inspect()["steps_executed"] == 0ULL);
+        Animation.RestoreSnapshot(AfterFiveSteps);
+        CHECK(Animation.Inspect()["steps_executed"] == 5ULL);
     }
 
     SECTION("stage order") {
