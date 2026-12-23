@@ -37,9 +37,8 @@ template <usize Count>
     for (f32& Number : Numbers) {
         Text = TrimAscii(Text);
         const std::string_view Word = Text.substr(0, Text.find_first_of(" \t"));
-        const char* const WordEnd = Word.data() + Word.size();
-        const auto [ParsedEnd, Error] = std::from_chars(Word.data(), WordEnd, Number);
-        if (Error != std::errc{} || ParsedEnd != WordEnd || !std::isfinite(Number)) {
+        const auto [ParsedEnd, Error] = std::from_chars(Word.data(), Word.data() + Word.size(), Number);
+        if (Error != std::errc{} || ParsedEnd != Word.data() + Word.size() || !std::isfinite(Number)) {
             return std::nullopt;
         }
         Text.remove_prefix(Word.size());
