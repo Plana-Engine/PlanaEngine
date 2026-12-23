@@ -393,7 +393,6 @@ struct JoltSimulationState {
     core::JobSystem* Jobs = nullptr;
     asset::AssetManager* Assets = nullptr;
     SyncedWorld Synced;
-    u64 AppliedLayersRevision = 0;
     u32 NextCharacterId = 1u;
     u32 NextRagdollGroupId = 1u;
     std::set<std::string, std::less<>> WarnedColliderMeshes;

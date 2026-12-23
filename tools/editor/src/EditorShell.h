@@ -169,6 +169,12 @@ struct EditorShellResource {
     std::string RedoKeys;
     bool UndoDisabled = true;
     bool RedoDisabled = true;
+    // The capture button's shortcut, and the record button, which stops a running recording.
+    std::string CaptureKeys;
+    std::string RecordKeys;
+    std::string RecordIcon = "editor.icon.record";
+    std::string RecordIconStyle = "editor_icon";
+    std::string RecordTip = "editor.tip.record";
     // The gizmo's buttons: which mode is on, the axes its handles follow, and snapping.
     bool GizmoMoveOn = true;
     bool GizmoRotateOn = false;

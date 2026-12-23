@@ -24,6 +24,8 @@ public:
 
     [[nodiscard]] core::Result<void> Start(const ProcessLaunchRequest& Request, std::string_view WorkingDirectory);
 
+    // Waits while the child is behind with reading.
+    [[nodiscard]] bool Write(std::string_view Data);
     [[nodiscard]] bool WriteLine(std::string_view Line);
     void CloseInput();
 
