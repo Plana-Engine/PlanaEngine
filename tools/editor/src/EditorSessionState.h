@@ -21,7 +21,6 @@
 #include <unordered_set>
 #include <vector>
 
-#include "ActivityPanel.h"
 #include "AiChatPanel.h"
 #include "ChangesPanel.h"
 #include "ContentBrowser.h"
@@ -207,7 +206,6 @@ struct EditorSession::ImplState {
     std::unique_ptr<AiChatPanel> ChatPanel;
     std::unique_ptr<ContentBrowserPanel> ContentBrowser;
     PerformancePanel Performance;
-    ActivityPanel Activity;
     ChangesPanel UnsavedChanges;
     TimelinePanel Timeline;
     ParticlePanel Particles;
@@ -225,14 +223,13 @@ struct EditorSession::ImplState {
         const char* Label;
         const char* Page;
     };
-    static constexpr std::array<ShellPage, 10> ShellPages = {{
+    static constexpr std::array<ShellPage, 9> ShellPages = {{
         {.Label = "editor.panel.outliner", .Page = "page_outliner"},
         {.Label = "editor.panel.details", .Page = "page_details"},
         {.Label = "editor.panel.world_settings", .Page = "page_world_settings"},
         {.Label = "editor.panel.ai_chat", .Page = "page_ai_chat"},
         {.Label = "editor.panel.content_browser", .Page = "page_content_browser"},
         {.Label = "editor.panel.output_log", .Page = "page_output_log"},
-        {.Label = "editor.panel.activity", .Page = "page_activity"},
         {.Label = "editor.panel.changes", .Page = "page_changes"},
         {.Label = "editor.panel.timeline", .Page = "page_timeline"},
         {.Label = "editor.panel.profiler", .Page = "page_profiler"},

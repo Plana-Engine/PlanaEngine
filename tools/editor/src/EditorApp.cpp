@@ -79,7 +79,6 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
         UpdateOutputLogRows();
     }
     UnsavedChanges.Update(*Commands, Shell.GetResource(), BottomShown && BottomTab == "changes"_id);
-    Activity.Update(*Commands, Shell.GetResource(), BottomShown && BottomTab == "activity"_id);
 
     const platform::InputFrame Keys = std::exchange(FrameKeys, {});
     const bool Typing = IsTyping();
