@@ -136,6 +136,14 @@ namespace {
             "    return EvaluateGlassNormalRoughnessWithSurface<CustomSurface>(Input, IsFrontFace, CustomSurface());\n"
             "}\n"
         );
+    } else if (EntryPoint == "FragmentMainWithoutToon") {
+        Combined.append(
+            "[shader(\"fragment\")]\n"
+            "PbrFragmentOutput FragmentMainWithoutToon(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace) {\n"
+            "    return EvaluatePbrFragmentWithSurface<CustomSurface, false, true>(Input, IsFrontFace, "
+            "CustomSurface());\n"
+            "}\n"
+        );
     } else {
         Combined.append(
             "[shader(\"fragment\")]\n"
@@ -198,8 +206,9 @@ namespace {
     std::ranges::sort(Files);
 
     u32 Written = 0;
-    constexpr std::array<std::string_view, 4> EntryPoints = {
+    constexpr std::array<std::string_view, 5> EntryPoints = {
         "FragmentMain",
+        "FragmentMainWithoutToon",
         "FragmentMainTransparent",
         "FragmentMainNormalRoughness",
         "FragmentMainGlassNormalRoughness",
