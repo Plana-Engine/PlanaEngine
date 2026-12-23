@@ -43,7 +43,7 @@ using InteractionWorld = world::SystemWorld<
     world::
         Takes<InteractRequest, InteractionCancelRequest, InteractionClaimSlotRequest, InteractionReleaseSlotRequest>>;
 
-struct EvaluatedOption {
+struct EvaluatedAction {
     InteractionOptionItem Option{};
     bool OneTakerPerTick = false;
     bool RequiresLineOfSight = true;
@@ -53,7 +53,7 @@ struct EvaluatedOption {
     }
 };
 
-using EvaluatedOptions = std::vector<EvaluatedOption>;
+using EvaluatedActions = std::vector<EvaluatedAction>;
 
 [[nodiscard]] InteractionSlotStateItem* FindSlotState(
     InteractableRuntimeComponent& Runtime,
@@ -203,7 +203,7 @@ void CancelProgress(
 }
 
 // None when the action is not to be shown at all: hidden, already taken this tick, or without its slot.
-[[nodiscard]] std::optional<EvaluatedOption> EvaluateAction(
+[[nodiscard]] std::optional<EvaluatedAction> EvaluateAction(
     const InteractionWorld& World,
     const InteractorBody& Interactor,
     const InteractionTarget& Target,
@@ -216,7 +216,7 @@ void CancelProgress(
         return std::nullopt;
     }
     const bool TogglesInstead = Interactor.Settings.ToggleSustainedInteractions && Authored.DurationSec > 0.0f;
-    EvaluatedOption Evaluated{
+    EvaluatedAction Evaluated{
         .Option =
             {.Action = Authored.Action,
              .Slot = Authored.Slot,
@@ -254,7 +254,7 @@ void CancelProgress(
 }
 
 // What the target offers this interactor now, highest priority first; empty when it offers nothing or is disabled.
-[[nodiscard]] EvaluatedOptions EvaluateOptions(
+[[nodiscard]] EvaluatedActions EvaluateOptions(
     const InteractionWorld& World,
     const InteractorBody& Interactor,
     world::EntityId TargetEntity
@@ -264,26 +264,26 @@ void CancelProgress(
     if (!Target || TargetRuntime == nullptr) {
         return {};
     }
-    EvaluatedOptions Options;
+    EvaluatedActions Options;
     Options.reserve(Target->Settings.Actions.size());
     for (const InteractionActionItem& Authored : Target->Settings.Actions) {
-        if (std::optional<EvaluatedOption> Option =
+        if (std::optional<EvaluatedAction> Option =
                 EvaluateAction(World, Interactor, *Target, *TargetRuntime, Authored)) {
             Options.push_back(std::move(*Option));
         }
     }
-    std::ranges::stable_sort(Options, std::ranges::greater{}, [](const EvaluatedOption& Entry) {
+    std::ranges::stable_sort(Options, std::ranges::greater{}, [](const EvaluatedAction& Entry) {
         return Entry.Option.Priority;
     });
     return Options;
 }
 
 [[nodiscard]] std::optional<usize> FindOption(
-    const EvaluatedOptions& Options,
+    const EvaluatedActions& Options,
     core::StringId Action,
     core::StringId Slot
 ) {
-    const auto Found = std::ranges::find_if(Options, [&](const EvaluatedOption& Entry) {
+    const auto Found = std::ranges::find_if(Options, [&](const EvaluatedAction& Entry) {
         return Entry.Option.Action == Action && Entry.Option.Slot == Slot;
     });
     return Found != Options.end() ? std::optional(static_cast<usize>(Found - Options.begin())) : std::nullopt;
@@ -293,7 +293,7 @@ void CancelProgress(
     const InteractionWorld& World,
     const InteractorBody& Interactor,
     world::EntityId TargetEntity,
-    const EvaluatedOption& Option
+    const EvaluatedAction& Option
 ) {
     const std::optional<InteractionTarget> Target = FindEnabledTarget(World, TargetEntity);
     return Target && DistanceToTargetM(Interactor, *Target) <= AllowedReachM(Interactor, Target->Settings) &&
@@ -304,12 +304,12 @@ void CancelProgress(
 void ShowOptions(
     const InteractionWorld& World,
     world::EntityId Target,
-    const EvaluatedOptions& Options,
+    const EvaluatedActions& Options,
     usize SelectedIndex,
     InteractorRuntimeComponent& Focus
 ) {
     Focus.Options.clear();
-    for (const EvaluatedOption& Entry : Options) {
+    for (const EvaluatedAction& Entry : Options) {
         Focus.Options.push_back(Entry.Option);
     }
     const InteractionOptionItem Selected = Options.empty()
@@ -329,7 +329,7 @@ void CompleteInteraction(
     InteractionWorld& World,
     world::EntityId Interactor,
     world::EntityId Target,
-    const EvaluatedOption& Chosen,
+    const EvaluatedAction& Chosen,
     world::EntityRef Player,
     InteractorRuntimeComponent& Focus
 ) {
@@ -363,7 +363,7 @@ void AdvanceProgress(
     InteractionWorld& World,
     world::EntityId Interactor,
     world::EntityId Target,
-    const EvaluatedOption& Held,
+    const EvaluatedAction& Held,
     f32 DeltaSec,
     InteractorRuntimeComponent& Focus
 ) {
@@ -380,7 +380,7 @@ void StartInteraction(
     InteractionWorld& World,
     world::EntityId Interactor,
     world::EntityId Target,
-    const EvaluatedOption& Chosen,
+    const EvaluatedAction& Chosen,
     world::EntityRef Player,
     core::StringId PressedInput,
     f32 DeltaSec,
@@ -435,7 +435,7 @@ void StartInteraction(
 [[nodiscard]] std::optional<InteractionCancelReason> FindCancelReason(
     const InteractionWorld& World,
     const InteractorBody& Interactor,
-    const EvaluatedOptions& Options,
+    const EvaluatedActions& Options,
     std::optional<usize> Held,
     const InteractorRuntimeComponent& Focus
 ) {
@@ -466,7 +466,7 @@ enum class HoldStep : u8 {
 ) {
     const world::FixedTime& Time = World.GetResource<world::FixedTime>();
     const world::EntityId Target = World.Resolve(Focus.Focused);
-    const EvaluatedOptions Options = EvaluateOptions(World, Interactor, Target);
+    const EvaluatedActions Options = EvaluateOptions(World, Interactor, Target);
     const std::optional<usize> Held = FindOption(Options, Focus.SelectedAction, Focus.SelectedSlot);
     if (Time.IsPaused()) {
         if (Interactor.Settings.CancelOnPause) {
@@ -491,7 +491,7 @@ enum class HoldStep : u8 {
 
 // Stays on the previously selected option of the same target, else takes the first available one.
 [[nodiscard]] usize ChooseSelectedOption(
-    const EvaluatedOptions& Options,
+    const EvaluatedActions& Options,
     bool SameTarget,
     core::StringId PreviousAction,
     core::StringId PreviousSlot
@@ -501,15 +501,15 @@ enum class HoldStep : u8 {
             return *Previous;
         }
     }
-    const auto Available = std::ranges::find_if(Options, &EvaluatedOption::IsAvailable);
+    const auto Available = std::ranges::find_if(Options, &EvaluatedAction::IsAvailable);
     return Available != Options.end() ? static_cast<usize>(Available - Options.begin()) : 0u;
 }
 
 [[nodiscard]] std::optional<usize> FindRequestedOption(
-    const EvaluatedOptions& Options,
+    const EvaluatedActions& Options,
     const InteractRequest& Request
 ) {
-    const auto Found = std::ranges::find_if(Options, [&](const EvaluatedOption& Entry) {
+    const auto Found = std::ranges::find_if(Options, [&](const EvaluatedAction& Entry) {
         const bool ActionMatches = Request.Action.IsEmpty() || Entry.Option.Action == Request.Action;
         const bool SlotMatches = Request.Slot.IsEmpty() || Entry.Option.Slot == Request.Slot;
         return Entry.IsAvailable() && ActionMatches && SlotMatches;
@@ -525,7 +525,7 @@ enum class HoldStep : u8 {
     InteractorRuntimeComponent& Focus
 ) {
     const world::EntityId Target = World.Resolve(Request.Target);
-    const EvaluatedOptions Options = EvaluateOptions(World, Interactor, Target);
+    const EvaluatedActions Options = EvaluateOptions(World, Interactor, Target);
     const std::optional<usize> Chosen = FindRequestedOption(Options, Request);
     if (!Chosen || !CanReach(World, Interactor, Target, Options[*Chosen])) {
         PLANA_LOG_DEBUG(
@@ -548,19 +548,19 @@ enum class HoldStep : u8 {
 
 // The selected option wins when several options answer to the pressed input.
 [[nodiscard]] std::optional<usize> FindPressedOption(
-    const EvaluatedOptions& Options,
+    const EvaluatedActions& Options,
     usize SelectedIndex,
     const platform::ResolvedInputActions& Input
 ) {
-    const auto IsPressed = [&](const EvaluatedOption& Entry) {
+    const auto IsPressed = [&](const EvaluatedAction& Entry) {
         return Entry.IsAvailable() && !Entry.Option.InputAction.IsEmpty() &&
             Input.WasActionPressed(Entry.Option.InputAction);
     };
-    const EvaluatedOption& Selected = Options[SelectedIndex];
+    const EvaluatedAction& Selected = Options[SelectedIndex];
     if (IsPressed(Selected)) {
         return SelectedIndex;
     }
-    const auto Pressed = std::ranges::find_if(Options, [&](const EvaluatedOption& Entry) {
+    const auto Pressed = std::ranges::find_if(Options, [&](const EvaluatedAction& Entry) {
         return Entry.Option.InputAction != Selected.Option.InputAction && IsPressed(Entry);
     });
     return Pressed != Options.end() ? std::optional(static_cast<usize>(Pressed - Options.begin())) : std::nullopt;
@@ -572,7 +572,7 @@ void ShowCandidateOptions(
     world::EntityId Candidate,
     InteractorRuntimeComponent& Focus
 ) {
-    const EvaluatedOptions Options = EvaluateOptions(World, Interactor, Candidate);
+    const EvaluatedActions Options = EvaluateOptions(World, Interactor, Candidate);
     const usize Selected = ChooseSelectedOption(Options, true, Focus.SelectedAction, Focus.SelectedSlot);
     ShowOptions(World, Candidate, Options, Selected, Focus);
 }
@@ -584,7 +584,7 @@ void ShowCandidateOptions(
     world::EntityId Player,
     const platform::ResolvedInputActions& Input,
     world::EntityId Candidate,
-    const EvaluatedOptions& Options,
+    const EvaluatedActions& Options,
     InteractorRuntimeComponent& Focus
 ) {
     if (Options.empty()) {
@@ -595,7 +595,7 @@ void ShowCandidateOptions(
         return false;
     }
     ShowOptions(World, Candidate, Options, *Pressed, Focus);
-    const EvaluatedOption& Chosen = Options[*Pressed];
+    const EvaluatedAction& Chosen = Options[*Pressed];
     const f32 DeltaSec = World.GetResource<world::FixedTime>().DeltaSec;
     StartInteraction(
         World,
@@ -625,7 +625,7 @@ void StepInteractor(
 
     const world::FixedTime& Time = World.GetResource<world::FixedTime>();
     const world::EntityId Candidate = World.Resolve(Focus.Candidate);
-    const EvaluatedOptions Options = EvaluateOptions(World, Interactor, Candidate);
+    const EvaluatedActions Options = EvaluateOptions(World, Interactor, Candidate);
     const bool SameTarget = Candidate == PreviousFocused;
     usize Selected = ChooseSelectedOption(Options, SameTarget, PreviousAction, PreviousSlot);
 

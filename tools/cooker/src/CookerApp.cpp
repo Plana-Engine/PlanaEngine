@@ -59,12 +59,12 @@ std::string GetCookerUsageText() {
 
 namespace {
 
-struct ValueOption {
+struct ValueArgument {
     std::string_view Name;
     std::string CookerCliOptions::* Target = nullptr;
 };
 
-constexpr std::array<ValueOption, 8> ValueOptions{{
+constexpr std::array<ValueArgument, 8> ValueArguments{{
     {.Name = "--input", .Target = &CookerCliOptions::InputPath},
     {.Name = "-i", .Target = &CookerCliOptions::InputPath},
     {.Name = "--output", .Target = &CookerCliOptions::OutputCookedDirectory},
@@ -75,13 +75,13 @@ constexpr std::array<ValueOption, 8> ValueOptions{{
     {.Name = "--package", .Target = &CookerCliOptions::PackageGame},
 }};
 
-struct SwitchOption {
+struct SwitchArgument {
     std::string_view Name;
     bool CookerCliOptions::* Target = nullptr;
     bool Value = true;
 };
 
-constexpr std::array<SwitchOption, 7> SwitchOptions{{
+constexpr std::array<SwitchArgument, 7> SwitchArguments{{
     {.Name = "-h", .Target = &CookerCliOptions::ShowHelp},
     {.Name = "--help", .Target = &CookerCliOptions::ShowHelp},
     {.Name = "--no-lods", .Target = &CookerCliOptions::GenerateLods, .Value = false},
@@ -97,13 +97,13 @@ core::Result<CookerCliOptions> ParseCookerArgs(std::span<const std::string_view>
     CookerCliOptions Options{};
     for (usize Index = 0; Index < Args.size() && !Options.ShowHelp; ++Index) {
         const std::string_view Arg = Args[Index];
-        if (const auto Switch = std::ranges::find(SwitchOptions, Arg, &SwitchOption::Name);
-            Switch != SwitchOptions.end()) {
+        if (const auto Switch = std::ranges::find(SwitchArguments, Arg, &SwitchArgument::Name);
+            Switch != SwitchArguments.end()) {
             Options.*(Switch->Target) = Switch->Value;
             continue;
         }
-        const auto Option = std::ranges::find(ValueOptions, Arg, &ValueOption::Name);
-        if (Option == ValueOptions.end()) {
+        const auto Option = std::ranges::find(ValueArguments, Arg, &ValueArgument::Name);
+        if (Option == ValueArguments.end()) {
             return core::Fail(core::ErrorCode::InvalidData, std::format("Unknown option: '{}'", Arg));
         }
         if (Index + 1 == Args.size()) {
