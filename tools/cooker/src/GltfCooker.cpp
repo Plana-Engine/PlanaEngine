@@ -46,18 +46,17 @@ GltfCookJob::GltfCookJob(
     , OutputDirectory(std::move(InOutputDirectory))
     , Options(InOptions)
     , Summary(OutSummary)
-    , Stem(PathToUtf8(GltfPath.stem()))
     , Prefix(ResolveModelPrefix(Options.LogicalPrefix, GltfPath)) {}
 
 core::Result<void> GltfCookJob::Run() {
+    if (core::Result<void> Step = LoadCookSidecar(); !Step) {
+        return Step;
+    }
     if (core::Result<void> Step = AnalyzeNodesAndSkins(); !Step) {
         return Step;
     }
     ManifestFile = ManifestPathIn(OutputDirectory);
     Summary.ManifestPath = PathToUtf8(ManifestFile);
-    if (core::Result<void> Step = LoadCookSidecar(); !Step) {
-        return Step;
-    }
     if (core::Result<void> Step = CookMaterials(); !Step) {
         return Step;
     }

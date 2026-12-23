@@ -381,7 +381,7 @@ void Renderer::ImplState::AddScreenOcclusionPasses(FrameState& F) {
     AddFullscreenPass(
         "ScreenOcclusionPass",
         Pipelines.ScreenOcclusionPipeline,
-        F.ViewW,
+        (F.ViewW + 1u) / 2u,
         F.ViewH,
         [&](RenderGraph::PassBuilder& Builder) {
             ScreenOcclusionPushConstants Push = Shared;

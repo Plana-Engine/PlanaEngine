@@ -17,6 +17,7 @@
 #include "TestGpu.h"
 #include "TestJsonText.h"
 #include "TestPaths.h"
+#include "TestPlayerJoin.h"
 #include "TestTemporaryPath.h"
 #include "TestValueOf.h"
 #include "plana/agent/AgentDispatcher.h"
@@ -1152,6 +1153,7 @@ template <typename ModuleType>
             return std::nullopt;
         }
         REQUIRE(Session.Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
+        test::StepJoinTick(Session.Engine);  // The gun and its muzzle flash spawn with the player's character.
         Session.SetAllEffectsEnabled(WithParticles);
         for (usize Index = 0; Index < Script.size(); ++Index) {
             REQUIRE(Session.Step(Script[Index].Frames, Script[Index].Inputs).Contains("result"));
