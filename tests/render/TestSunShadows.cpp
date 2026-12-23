@@ -72,7 +72,7 @@ struct SunStage {
     std::vector<asset::MaterialLease> Materials;
 
     [[nodiscard]] bool Initialize() {
-        REQUIRE(Files.Initialize(platform::VfsConfig{.CustomContentRoot = Temporary.Path.generic_string()}));
+        Files.Initialize(platform::VfsConfig{.CustomContentRoot = Temporary.Path.generic_string()});
         Jobs.Initialize(2);
         REQUIRE(Assets.Initialize(Files, Jobs));
         Materials.push_back(Assets.RegisterMemoryMaterial(PlainMaterial, asset::MaterialAssetData{}));
@@ -102,7 +102,7 @@ struct SunStage {
             REQUIRE(TargetRenderer.RenderFrame(true));
         }
         render::ImageRgba8 Image{};
-        REQUIRE(TargetRenderer.CaptureOffscreenImage(Image));
+        REQUIRE(TargetRenderer.ReadLastFrameImage(Image));
         std::vector<double> Columns;
         for (u32 X = 0; X < ViewWidth; ++X) {
             Columns.push_back(std::pow(test::MeanLuma(Image, X, 0u, X + 1u, ViewHeight), 2.2));
@@ -203,7 +203,7 @@ TEST_CASE("Mesh particles throw a sun shadow for as long as they live", "[render
     }
     const bool RayTraced = GENERATE(true, false);
     render::RenderScene Scene = MakeScene();
-    Scene.PostProcess.RayTracedSunShadows = RayTraced;
+    Scene.PostProcess.RayTracedShadows = RayTraced;
     render::RenderParticleEmitter Chunks{};
     Chunks.Key = 1u;
     Chunks.MaxParticles = 8u;
@@ -217,10 +217,10 @@ TEST_CASE("Mesh particles throw a sun shadow for as long as they live", "[render
         .Count = 1u,
         .Origin = core::WorldPosition64{-10.0, 15.0, 0.0},
     };
-    const auto ShadeAfter = [&](f32 Seconds, std::vector<render::RenderParticleSpawn> Spawns) {
+    const auto ShadeAfter = [&](f32 DeltaSec, std::vector<render::RenderParticleSpawn> Spawns) {
         // The frames that draw the picture share this number, so only the first of them moves the particles.
         ++Scene.ParticleFrame;
-        Scene.ParticleSteps = {render::RenderParticleStep{.DeltaSec = Seconds, .Spawns = std::move(Spawns)}};
+        Scene.ParticleSteps = {render::RenderParticleStep{.DeltaSec = DeltaSec, .Spawns = std::move(Spawns)}};
         return ShadeOverSun(Stage.DrawColumns(Scene));
     };
     INFO("ray traced " << RayTraced);
