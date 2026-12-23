@@ -332,12 +332,17 @@ std::vector<GpuSubmeshDrawSlice> Renderer::ImplState::ResolveParticleMeshSlices(
     std::vector<GpuSubmeshDrawSlice> Slices;
     if (const std::optional<RenderMeshKind> Primitive = FindBuiltinMesh(Emitter.MeshPath)) {
         const bool Checker = Emitter.MaterialPath == BuiltinCheckerMaterialPath;
-        Slices.push_back(
-            ResolveProceduralSlice(*Primitive, Checker, Checker ? std::string{} : Emitter.MaterialPath, false)
-        );
+        Slices.push_back(ResolveProceduralSlice(
+            *Primitive,
+            Checker,
+            Checker ? std::string{} : Emitter.MaterialPath,
+            MeshWinding::AsCooked,
+            false
+        ));
     } else if (
         Assets == nullptr ||
-        !AssetCache.ResolveCookedMesh(*Assets, Emitter.MeshPath, Emitter.MaterialPath, false, Slices)
+        !AssetCache
+             .ResolveCookedMesh(*Assets, Emitter.MeshPath, Emitter.MaterialPath, MeshWinding::AsCooked, false, Slices)
     ) {
         return {};
     }

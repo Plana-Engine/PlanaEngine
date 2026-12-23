@@ -22,6 +22,13 @@ struct GpuMaterialData;
 
 [[nodiscard]] core::Vec4 ComputeDielectricSpecular(const asset::MaterialBinaryDescription& Description) noexcept;
 
+// Which way round the triangles of a mesh are drawn. A transform that mirrors turns them over, so it needs Reversed to
+// show the outside.
+enum class MeshWinding : u8 {
+    AsCooked,
+    Reversed,
+};
+
 struct GpuLodDrawRange {
     u32 FirstIndex = 0;
     u32 IndexCount = 0;
@@ -69,7 +76,11 @@ public:
 
     void SetMaterialSampler(rhi::SamplerHandle MaterialSampler);
 
-    [[nodiscard]] GpuSubmeshDrawSlice GetProceduralSlice(RenderMeshKind Kind, bool UseCheckerboard) const noexcept;
+    [[nodiscard]] GpuSubmeshDrawSlice GetProceduralSlice(
+        RenderMeshKind Kind,
+        bool UseCheckerboard,
+        MeshWinding Winding
+    ) const noexcept;
     [[nodiscard]] u32 ResolveMaterial(asset::AssetManager& Assets, std::string_view MaterialPath, bool WaitIfLoading);
     [[nodiscard]] u32 ResolveTexture(asset::AssetManager& Assets, std::string_view LogicalPath, bool WaitIfLoading);
     [[nodiscard]] bool IsMaterialDoubleSided(u32 MaterialIndex) const noexcept;
@@ -86,6 +97,7 @@ public:
         asset::AssetManager& Assets,
         std::string_view MeshLogicalPath,
         std::string_view MaterialOverridePath,
+        MeshWinding Winding,
         bool WaitIfLoading,
         std::vector<GpuSubmeshDrawSlice>& OutSlices
     );

@@ -90,18 +90,12 @@ PbrVertexOutput EvaluatePbrVertex(PbrVertexInput Input, uint VertexId, uint Inst
     float4 PreviousCameraRelativePosition =
         mul(Instance.PreviousCameraRelativeModel, float4(PreviousLocalPosition, 1.0));
 
-    float3 Column0 = mul(Instance.CameraRelativeModel, float4(1.0, 0.0, 0.0, 0.0)).xyz;
-    float3 Column1 = mul(Instance.CameraRelativeModel, float4(0.0, 1.0, 0.0, 0.0)).xyz;
-    float3 Column2 = mul(Instance.CameraRelativeModel, float4(0.0, 0.0, 1.0, 0.0)).xyz;
-    float3 Cof0 = cross(Column1, Column2);
-    float3 Cof1 = cross(Column2, Column0);
-    float3 Cof2 = cross(Column0, Column1);
-    float Determinant = dot(Column0, Cof0);
-    float3 RawN = Cof0 * Input.Normal.x + Cof1 * Input.Normal.y + Cof2 * Input.Normal.z;
+    const DirectionTransform ModelDirections = DirectionTransform(Instance.CameraRelativeModel);
+    float3 RawN = ModelDirections.TransformNormal(Input.Normal);
     float3 N = (dot(RawN, RawN) > 1e-12) ? normalize(RawN) : float3(0.0, 1.0, 0.0);
-    float3 RawT = Column0 * Input.Tangent.x + Column1 * Input.Tangent.y + Column2 * Input.Tangent.z;
+    float3 RawT = ModelDirections.TransformDirection(Input.Tangent.xyz);
     float3 T = (dot(RawT, RawT) > 1e-12) ? normalize(RawT) : float3(1.0, 0.0, 0.0);
-    float HandednessSign = (Determinant < 0.0) ? -Input.Tangent.w : Input.Tangent.w;
+    float HandednessSign = Input.Tangent.w * ModelDirections.MirrorSign;
 
     float4 VColor = float4(1.0, 1.0, 1.0, 1.0);
     float2 Uv1 = Input.Uv0;
@@ -125,8 +119,7 @@ PbrVertexOutput EvaluatePbrVertex(PbrVertexInput Input, uint VertexId, uint Inst
         MaterialBuffers[NonUniformResourceIndex(Globals.MaterialBufferBindless)][Instance.MaterialIndex];
     float OutlineDepthBias = 0.0;
     if (OutlinePass) {
-        float3 RawOutlineN =
-            Cof0 * OutlineLocalN.x + Cof1 * OutlineLocalN.y + Cof2 * OutlineLocalN.z;
+        float3 RawOutlineN = ModelDirections.TransformNormal(OutlineLocalN);
         float3 OutlineN = (dot(RawOutlineN, RawOutlineN) > 1e-12) ? normalize(RawOutlineN) : N;
 
         float FlattenViewZ = saturate(Globals.ToonIndirectRangeAndOutline.w);

@@ -94,17 +94,11 @@ void ComputeMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         Position = mul(Bone, float4(Position, 1.0)).xyz;
         PreviousPosition = mul(PreviousBone, float4(PreviousPosition, 1.0)).xyz;
 
-        const float3 Column0 = float3(Bone[0][0], Bone[1][0], Bone[2][0]);
-        const float3 Column1 = float3(Bone[0][1], Bone[1][1], Bone[2][1]);
-        const float3 Column2 = float3(Bone[0][2], Bone[1][2], Bone[2][2]);
-        const float3 Cofactor0 = cross(Column1, Column2);
-        const float3 Cofactor1 = cross(Column2, Column0);
-        const float3 Cofactor2 = cross(Column0, Column1);
-        Normal = NormalizeOrZero(Cofactor0 * Normal.x + Cofactor1 * Normal.y + Cofactor2 * Normal.z);
-        OutlineNormal =
-            NormalizeOrZero(Cofactor0 * OutlineNormal.x + Cofactor1 * OutlineNormal.y + Cofactor2 * OutlineNormal.z);
-        Tangent = NormalizeOrZero(Column0 * Tangent.x + Column1 * Tangent.y + Column2 * Tangent.z);
-        TangentSign = dot(Column0, Cofactor0) < 0.0 ? -TangentSign : TangentSign;
+        const DirectionTransform BoneDirections = DirectionTransform(Bone);
+        Normal = NormalizeOrZero(BoneDirections.TransformNormal(Normal));
+        OutlineNormal = NormalizeOrZero(BoneDirections.TransformNormal(OutlineNormal));
+        Tangent = NormalizeOrZero(BoneDirections.TransformDirection(Tangent));
+        TangentSign *= BoneDirections.MirrorSign;
     }
 
     Mesh.Position = { Position.x, Position.y, Position.z };

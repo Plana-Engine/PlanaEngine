@@ -251,9 +251,10 @@ struct Renderer::ImplState {
         RenderMeshKind Mesh,
         bool Checker,
         const std::string& MaterialPath,
+        MeshWinding Winding,
         bool WaitForAssetLoad
     );
-    [[nodiscard]] std::vector<GpuSubmeshDrawSlice> ResolveObjectSlices(const RenderObject& Object);
+    [[nodiscard]] std::vector<GpuSubmeshDrawSlice> ResolveObjectSlices(const RenderObject& Object, MeshWinding Winding);
     void AppendDeformJob(
         FrameState& F,
         const RenderObject& Object,
