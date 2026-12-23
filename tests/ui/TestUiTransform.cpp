@@ -252,7 +252,7 @@ TEST_CASE("Easing curves start at 0, end at 1 and differ in between", "[ui][tran
 TEST_CASE("UiTransform, UiOpacity and UiTransition read from screen JSON", "[ui][transform]") {
     TransformTestWorld Test;
     const world::EntityId Node = Test.Spawn(Box(10.0f, 10.0f));
-    const std::optional<core::Json> Components = core::Json::Parse(
+    const core::Result<core::Json> Components = core::Json::Parse(
         R"({"UiTransform": {"translation_pixels": [4, 5], "scale": [2, 3], "rotation": 30},
             "UiOpacity": {"value": 0.25},
             "UiTransition": {"duration_sec": 0.5, "easing": "EaseInOut"}})"

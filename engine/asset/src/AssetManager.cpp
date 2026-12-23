@@ -61,8 +61,12 @@ std::string CheckAssetKey(std::string_view Key) {
     std::string_view What,
     std::vector<std::string>& Out
 ) {
+    core::Result<core::Json> List = core::Json::Parse(core::AsText(Bytes));
+    if (!List) {
+        return core::Fail(std::move(List).error().WithContext(What));
+    }
     core::Json Root = core::Json::MakeObject();
-    Root[What] = core::Json::Parse(core::AsText(Bytes)).value_or(core::Json());
+    Root[What] = *std::move(List);
     core::JsonObjectReader Reader(Root, "");
     Reader.Read(What, Out);
     if (core::Result<void> Read = Reader.Finish(); !Read) {
@@ -73,8 +77,11 @@ std::string CheckAssetKey(std::string_view Key) {
 
 template <typename ReadFunction>
 [[nodiscard]] core::Result<void> ReadCookedMetadata(std::span<const u8> Bytes, ReadFunction&& ReadFields) {
-    const core::Json Root = core::Json::Parse(core::AsText(Bytes)).value_or(core::Json());
-    core::JsonObjectReader Reader(Root, "metadata");
+    const core::Result<core::Json> Root = core::Json::Parse(core::AsText(Bytes));
+    if (!Root) {
+        return core::Fail(Root.error().WithContext("metadata"));
+    }
+    core::JsonObjectReader Reader(*Root, "metadata");
     std::forward<ReadFunction>(ReadFields)(Reader);
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(std::move(Read).error());
@@ -1140,13 +1147,11 @@ core::Result<void> AssetManager::ReloadManifest(std::string_view ManifestLogical
         return core::Fail(core::ErrorCode::Internal, "the asset manager reloads a manifest only once initialized");
     }
 
-    const core::Result<std::string> RawText = Impl->Vfs->ReadText(ManifestLogicalPath);
-    if (!RawText) {
-        return core::Fail(RawText.error().WithContext("asset manifest"));
+    const core::Result<core::Json> Root = Impl->Vfs->ReadJson(ManifestLogicalPath);
+    if (!Root) {
+        return core::Fail(Root.error().WithContext("asset manifest"));
     }
-
-    const core::Json Root = core::Json::Parse(*RawText).value_or(core::Json());
-    core::JsonObjectReader Reader(Root, "asset manifest");
+    core::JsonObjectReader Reader(*Root, "asset manifest");
     u32 SchemaVersion = 0;
     Reader.Read("schema_version", SchemaVersion);
     if (!Reader.HasError() && SchemaVersion != AssetManifestSchemaVersion) {

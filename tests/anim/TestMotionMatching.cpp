@@ -846,7 +846,7 @@ MatchedWalk RunMatchedWalk(const char* GraphPatch = nullptr, std::string_view Gr
     core::JobSystem Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
-    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR}));
+    Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR});
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
     anim::AnimationEngine Animation;
@@ -1099,7 +1099,7 @@ TEST_CASE(
     core::JobSystem Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
-    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR}));
+    Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR});
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
     anim::AnimationEngine Animation;

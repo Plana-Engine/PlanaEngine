@@ -456,22 +456,17 @@ u32 NearestCaretByte(const std::vector<UiCaretStop>& Stops, f32 XPixels) {
 }
 
 core::Result<void> AddTextInputSystems(UiScheduler& Systems) {
-    if (core::Result<void> Added = Systems.AddSystem(
-            world::MakeSystem<UiStage>(
-                {.Name = "ui.text_input", .Stage = UiStage::Focus, .After = {"ui.focus"}},
-                &TextInputSystem,
-                UiWrite
-            )
-        );
-        !Added) {
-        return Added;
-    }
-    return Systems.AddSystem(
+    return Systems.AddSystems({
+        world::MakeSystem<UiStage>(
+            {.Name = "ui.text_input", .Stage = UiStage::Focus, .After = {"ui.focus"}},
+            &TextInputSystem,
+            UiWrite
+        ),
         world::MakeSystem<UiStage>(
             {.Name = "ui.text_input_view", .Stage = UiStage::PostLayout, .After = {"ui.text_layout"}},
             &TextInputViewSystem
-        )
-    );
+        ),
+    });
 }
 
 }  // namespace plana::ui

@@ -214,7 +214,7 @@ std::vector<std::string> GetCurrentProcessArguments() {
     return Out;
 }
 
-core::Result<void> LaunchDetachedProcess(const ProcessLaunchRequest& Request) {
+core::Result<void> LaunchProcess(const ProcessLaunchRequest& Request) {
     if (Request.ExecutablePath.empty()) {
         return core::Fail(core::ErrorCode::InvalidData, "executable path is empty");
     }
@@ -255,18 +255,11 @@ std::vector<std::string> GetCurrentProcessArguments() {
     std::ifstream Stream("/proc/self/cmdline", std::ios::binary);
     const std::string Data((std::istreambuf_iterator<char>(Stream)), std::istreambuf_iterator<char>());
     std::vector<std::string> Out;
-    std::size_t Start = 0;
-    bool First = true;
-    while (Start < Data.size()) {
-        std::size_t End = Data.find('\0', Start);
-        if (End == std::string::npos) {
-            End = Data.size();
-        }
-        if (!First) {
-            Out.emplace_back(Data.substr(Start, End - Start));
-        }
-        First = false;
-        Start = End + 1u;
+    std::size_t Start = Data.find('\0');
+    while (Start != std::string::npos && Start + 1u < Data.size()) {
+        const std::size_t End = Data.find('\0', Start + 1u);
+        Out.push_back(Data.substr(Start + 1u, End - Start - 1u));
+        Start = End;
     }
     return Out;
 }
@@ -285,7 +278,7 @@ std::vector<char*> BuildSpawnArgv(const ProcessLaunchRequest& Request, std::vect
     return Argv;
 }
 
-core::Result<void> LaunchDetachedProcess(const ProcessLaunchRequest& Request) {
+core::Result<void> LaunchProcess(const ProcessLaunchRequest& Request) {
     if (Request.ExecutablePath.empty()) {
         return core::Fail(core::ErrorCode::InvalidData, "executable path is empty");
     }

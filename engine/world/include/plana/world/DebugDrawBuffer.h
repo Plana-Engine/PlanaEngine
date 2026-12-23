@@ -30,6 +30,9 @@ struct DebugDrawParams {
 };
 
 struct DebugLineCommand {
+    // A line with this many frames stays until DebugDrawBuffer::Clear.
+    static constexpr u32 UntilCleared = 0;
+
     core::WorldPosition64 Start{};
     core::WorldPosition64 End{};
     core::Vec4 Color{1.0f, 1.0f, 1.0f, 1.0f};

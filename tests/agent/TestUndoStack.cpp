@@ -33,6 +33,7 @@ namespace {
 
 constexpr const char* PostUuid = "018f3a10-0000-4000-8000-0000000000d1";
 constexpr const char* LampUuid = "018f3a10-0000-4000-8000-0000000000d2";
+constexpr const char* SparkUuid = "018f3a10-0000-4000-8000-0000000000d3";
 constexpr std::string_view ScenePath = "game://scenes/yard.scene.json";
 
 // A scene file with a Post and a Lamp under it, its Runtime and the commands that edit it.
@@ -540,4 +541,22 @@ TEST_CASE("Discarding one entity keeps the changes of the others", "[agent][undo
     CHECK(Yard.GetX(PostUuid) == 0.0);
     CHECK(Yard.GetX(LampUuid) == 2.0);
     CHECK(Yard.Engine.GetSceneEdits().GetEntityCount() == 1u);
+}
+
+TEST_CASE("Undoing the removal of a game-spawned entity leaves nothing for the scene file", "[agent][undo]") {
+    YardEditor Yard;
+    world::World& World = Yard.Engine.GetWorld();
+    const world::EntityId Spark = World.SpawnWithUuid("Spark", test::ValueOf(core::Uuid::Parse(SparkUuid)));
+    World.AddOrReplace<world::RuntimeSpawnedComponent>(Spark);
+    const core::Json Before = Yard.Capture();
+
+    Yard.Run("entity_despawn", {{"uuid", SparkUuid}}, Yard.Person);
+    CHECK_FALSE(World.IsAlive(Spark));
+    CHECK(Yard.Engine.GetSceneEdits().IsEmpty());
+
+    Yard.Run("edit_undo", core::Json::MakeObject(), Yard.Person);
+    const world::EntityId Restored = World.FindEntityByUuid(test::ValueOf(core::Uuid::Parse(SparkUuid)));
+    REQUIRE(Restored.IsValid());
+    CHECK(World.IsSpawnedAtRuntime(Restored));
+    CHECK(Yard.Capture() == Before);
 }

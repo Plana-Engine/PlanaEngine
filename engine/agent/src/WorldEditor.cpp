@@ -248,11 +248,7 @@ void WorldEditor::RecordSpawned(UndoStep& Step, world::EntityId Entity) {
 
 void WorldEditor::RecordDestroyed(UndoStep& Step, world::EntityId Entity) {
     Step.BeforeEntityDestroyed(GetWorld(), Entity);
-    const auto* const Name = GetWorld().TryGet<world::NameComponent>(Entity);
-    TargetRuntime.GetSceneEdits().RecordDestroyed(
-        GetWorld().GetUuid(Entity),
-        Name != nullptr ? std::string_view(Name->Name) : std::string_view{}
-    );
+    TargetRuntime.GetSceneEdits().RecordDestroyed(GetWorld(), Entity);
 }
 
 core::Result<world::EntityId> WorldEditor::Spawn(
@@ -395,7 +391,7 @@ core::Result<void> WorldEditor::Change(world::EntityId Entity, const EntityChang
             return core::Fail(core::ErrorCode::Refused, std::move(Removed).error().Message);
         }
         for (const std::string& Component : Changes.RemoveComponents) {
-            SceneEdits.RecordComponentRemoved(TargetWorld.GetUuid(Entity), Component);
+            SceneEdits.RecordComponentRemoved(TargetWorld, Entity, Component);
         }
         TargetWorld.SyncTransforms();
     }

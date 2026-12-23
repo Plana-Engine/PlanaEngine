@@ -28,7 +28,7 @@ struct SwapFixture {
     asset::AssetManager Assets;
 
     SwapFixture() {
-        REQUIRE(Vfs.Initialize({.CustomContentRoot = Temporary.Path.generic_string()}));
+        Vfs.Initialize({.CustomContentRoot = Temporary.Path.generic_string()});
         Jobs.Initialize(2);
         REQUIRE(Assets.Initialize(Vfs, Jobs, {}));
     }

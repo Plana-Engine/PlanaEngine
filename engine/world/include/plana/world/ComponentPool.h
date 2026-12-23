@@ -5,6 +5,7 @@
 #include <concepts>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <type_traits>
@@ -74,22 +75,14 @@ public:
 
     [[nodiscard]] virtual std::span<const EntityId> GetOrderedEntities() const = 0;
 
-    virtual const void* EmplaceDefault(EntityId Entity) = 0;
+    virtual void AddDefaultIfMissing(EntityId Entity) = 0;
     [[nodiscard]] virtual core::Result<void> ValidatePatchJson(
         EntityId Entity,
         const core::Json& Json,
         core::FieldFilter Filter
     ) const = 0;
-    [[nodiscard]] core::Result<void> PatchOrEmplaceJson(
+    [[nodiscard]] virtual std::optional<core::Json> SerializeEntityJson(
         EntityId Entity,
-        const core::Json& Json,
-        core::FieldFilter Filter
-    ) {
-        return PatchJson(Entity, Json, Filter, nullptr);
-    }
-    [[nodiscard]] virtual bool SerializeEntityJson(
-        EntityId Entity,
-        core::Json& OutJson,
         core::FieldFilter Filter
     ) const = 0;
     [[nodiscard]] virtual core::Json SerializeDefaultJson() const = 0;
@@ -108,11 +101,11 @@ private:
 
     [[nodiscard]] virtual u64 GetMembershipRevision() const noexcept = 0;
 
-    [[nodiscard]] virtual core::Result<void> PatchJson(
+    // Checks the patch now and returns the write, so that a patch of several components changes all of them or none.
+    [[nodiscard]] virtual core::Result<std::function<void()>> CheckPatchJson(
         EntityId Entity,
         const core::Json& Json,
-        core::FieldFilter Filter,
-        std::function<void()>* Deferred
+        core::FieldFilter Filter
     ) = 0;
 };
 
@@ -270,11 +263,10 @@ public:
         return DenseData.back();
     }
 
-    const void* EmplaceDefault(EntityId Entity) override {
-        if (const auto* Existing = TryGet(Entity)) {
-            return Existing;
+    void AddDefaultIfMissing(EntityId Entity) override {
+        if (!Contains(Entity)) {
+            EmplaceOrReplace(Entity);
         }
-        return &EmplaceOrReplace(Entity);
     }
 
     [[nodiscard]] core::Result<void> ValidatePatchJson(
@@ -286,17 +278,12 @@ public:
         return Descriptor.PatchFromJson(&Staged, Json, Filter);
     }
 
-    [[nodiscard]] bool SerializeEntityJson(
+    [[nodiscard]] std::optional<core::Json> SerializeEntityJson(
         EntityId Entity,
-        core::Json& OutJson,
         core::FieldFilter Filter
     ) const override {
         const ComponentType* Existing = TryGet(Entity);
-        if (Existing == nullptr) {
-            return false;
-        }
-        OutJson = Descriptor.ToJson(Existing, Filter);
-        return true;
+        return Existing != nullptr ? std::optional(Descriptor.ToJson(Existing, Filter)) : std::nullopt;
     }
 
     [[nodiscard]] core::Json SerializeDefaultJson() const override {
@@ -372,24 +359,18 @@ private:
         return Existing != nullptr ? *Existing : ComponentType{};
     }
 
-    [[nodiscard]] core::Result<void> PatchJson(
+    [[nodiscard]] core::Result<std::function<void()>> CheckPatchJson(
         EntityId Entity,
         const core::Json& Json,
-        core::FieldFilter Filter,
-        std::function<void()>* Deferred
+        core::FieldFilter Filter
     ) override {
         auto Patched = CurrentOrDefault(Entity);
-        if (auto Written = Descriptor.PatchFromJson(&Patched, Json, Filter); !Written) {
-            return Written;
+        if (core::Result<void> Checked = Descriptor.PatchFromJson(&Patched, Json, Filter); !Checked) {
+            return core::Fail(std::move(Checked).error());
         }
-        if (Deferred == nullptr) {
-            EmplaceOrReplace(Entity, std::move(Patched));
-        } else {
-            *Deferred = [this, Entity, Value = std::move(Patched)]() mutable {
-                EmplaceOrReplace(Entity, std::move(Value));
-            };
-        }
-        return {};
+        return std::function<void()>([this, Entity, Value = std::move(Patched)]() mutable {
+            EmplaceOrReplace(Entity, std::move(Value));
+        });
     }
 
     void Assign(ComponentType& Stored, const ComponentType& Value)

@@ -363,9 +363,9 @@ const core::TypeDescriptor& RenderTuningParams::DescribeType() {
             "Engine-wide render settings: tone mapping, anti-aliasing, auto exposure, culling, mesh LOD, local shadow "
             "budget, screen-space reflections, realtime probe GI and the viewport debug view."
         )
-            .EnumField("ToneMapper", &Self::ToneMapper)
+            .Field("ToneMapper", &Self::ToneMapper)
             .Describe("HDR tone mapping operator (Aces, Agx, AgxPunchy, Neutral, Gt, Gt7, TonyMcMapface)")
-            .EnumField("AntiAliasing", &Self::AntiAliasing)
+            .Field("AntiAliasing", &Self::AntiAliasing)
             .Describe("Post-process anti-aliasing mode (None, Fxaa, Taa)")
             .Field("TaaReactiveCurrentWeight", &Self::TaaReactiveCurrentWeight)
             .Describe(
@@ -400,7 +400,7 @@ const core::TypeDescriptor& RenderTuningParams::DescribeType() {
             .Field("LocalShadowAtlasResolution", &Self::LocalShadowAtlasResolution)
             .Describe("Square local light shadow atlas size in texels (512..8192)")
             .Range(512.0, 8192.0)
-            .EnumField(
+            .Field(
                 "ScreenReflection.Quality",
                 &Self::ScreenReflection,
                 &render::RenderScreenReflectionSettings::Quality
@@ -459,7 +459,7 @@ const core::TypeDescriptor& RenderTuningParams::DescribeType() {
             .Field("Gi.HistoryWeight", &Self::Gi, &render::RenderGiSettings::HistoryWeight)
             .Describe("Share of its old light a GI probe keeps per update (higher = steadier, slower to follow lights)")
             .Range(0.0, 0.99)
-            .EnumField("VisualizationMode", &Self::VisualizationMode)
+            .Field("VisualizationMode", &Self::VisualizationMode)
             .Describe(
                 "What the viewport shows. Lit: final image. CsmCascades: lit, tinted per sun shadow cascade. "
                 "LightingOnly: lighting on gray surfaces without normal maps; DetailLighting: the same with normal "
@@ -916,7 +916,7 @@ const core::TypeDescriptor& FogComponent::DescribeType() {
             .Range(0.0, 64.0)
             .Field("Fog.BeamSteps", &Self::Fog, &render::RenderVolumetricSettings::BeamSteps)
             .Range(4.0, 128.0)
-            .EnumField("Fog.BeamMethod", &Self::Fog, &render::RenderVolumetricSettings::BeamMethod)
+            .Field("Fog.BeamMethod", &Self::Fog, &render::RenderVolumetricSettings::BeamMethod)
             .Describe("How beams are drawn: Analytic (default) or Raymarch (quality reference)")
             .Build();
     return Descriptor;

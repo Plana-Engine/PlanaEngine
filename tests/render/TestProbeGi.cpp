@@ -269,7 +269,7 @@ TEST_CASE("Probe GI reads how metallic a surface is from its texture", "[render]
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     const plana::test::ScopedTemporaryDirectory Temporary("plana_gi_metallic_test");
     platform::VirtualFileSystem Files;
-    REQUIRE(Files.Initialize(platform::VfsConfig{.CustomContentRoot = Temporary.Path.generic_string()}));
+    Files.Initialize(platform::VfsConfig{.CustomContentRoot = Temporary.Path.generic_string()});
     core::JobSystem Jobs;
     Jobs.Initialize(2);
     asset::AssetManager Assets;

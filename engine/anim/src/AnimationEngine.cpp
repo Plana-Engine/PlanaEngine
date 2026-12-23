@@ -899,7 +899,7 @@ void AnimationEngine::Prepare(
         Impl->SpringSimTimeSec += static_cast<f64>(DeltaSec);
     }
     Impl->SpringTuningSnapshot = TargetWorld.GetResource<SpringBoneTuningParams>();
-    Impl->SpringTuningRevision = TargetWorld.GetResourceRevision<SpringBoneTuningParams>();
+    Impl->SpringTuningRevision = TargetWorld.GetTuningRevision<SpringBoneTuningParams>();
     Impl->SpringEntities = 0;
     Impl->SpringJoints = 0;
     Impl->SpringJointsOverBudget = 0;
@@ -1475,7 +1475,7 @@ core::Json AnimationEngine::InspectEntity(const world::World& TargetWorld, world
             {"last_penetrations", SpringSim.LastPenetrations},
             {"last_angle_clamps", SpringSim.LastAngleClamps},
             {"last_max_angular_speed_rad_per_s", SpringSim.LastMaxAngularSpeedRadPerSec},
-            {"tuning_revision", TargetWorld.GetResourceRevision<SpringBoneTuningParams>()},
+            {"tuning_revision", TargetWorld.GetTuningRevision<SpringBoneTuningParams>()},
         };
     }
 

@@ -172,27 +172,22 @@ void DespawnOnExit(DespawnOnExitWorld& World) {
 }  // namespace
 
 core::Result<void> AddGameStateSystems(world::SystemScheduler& Systems) {
-    if (core::Result<void> Added = Systems.AddSystem(
-            world::MakeSystem(
-                {.Name = "gameplay.state_transition",
-                 .Stage = world::SystemStage::StateTransition,
-                 .InPause = world::WhilePaused::RunsInGamePause},
-                &TransitionGameState
-            )
-        );
-        !Added) {
-        return Added;
-    }
-    if (core::Result<void> Added = Systems.AddSystem(
-            world::MakeSystem(
-                {.Name = "gameplay.despawn_on_exit",
-                 .Stage = world::SystemStage::StateTransition,
-                 .Before = {"gameplay.apply_state_exit"},
-                 .InPause = world::WhilePaused::RunsInGamePause},
-                &DespawnOnExit
-            )
-        );
-        !Added) {
+    core::Result<void> Added = Systems.AddSystems({
+        world::MakeSystem(
+            {.Name = "gameplay.state_transition",
+             .Stage = world::SystemStage::StateTransition,
+             .InPause = world::WhilePaused::RunsInGamePause},
+            &TransitionGameState
+        ),
+        world::MakeSystem(
+            {.Name = "gameplay.despawn_on_exit",
+             .Stage = world::SystemStage::StateTransition,
+             .Before = {"gameplay.apply_state_exit"},
+             .InPause = world::WhilePaused::RunsInGamePause},
+            &DespawnOnExit
+        ),
+    });
+    if (!Added) {
         return Added;
     }
     return Systems.AddSyncPoint("gameplay.apply_state_exit", world::SystemStage::StateTransition);

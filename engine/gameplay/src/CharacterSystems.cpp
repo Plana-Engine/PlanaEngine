@@ -335,57 +335,37 @@ void SyncPostPhysicsHumanoidState(HumanoidPostPhysicsWorld& ActiveWorld) {
 }  // namespace
 
 core::Result<void> AddCharacterSystems(world::SystemScheduler& Systems) {
-    if (core::Result<void> Added = Systems.AddSystem(
-            world::MakeSystem(
-                {.Name = "gameplay.root_motion_handoff", .Stage = world::SystemStage::PrePhysics},
-                &HandOffRootMotionToPhysics
-            )
-        );
-        !Added) {
-        return Added;
-    }
-    if (core::Result<void> Added = Systems.AddSystem(
-            world::MakeSystem(
-                {.Name = "gameplay.ragdoll_activation",
-                 .Stage = world::SystemStage::PrePhysics,
-                 .Before = {"gameplay.kinematic_mover"}},
-                &ActivateRequestedRagdolls
-            )
-        );
-        !Added) {
-        return Added;
-    }
-    if (core::Result<void> Added = Systems.AddSystem(
-            world::MakeSystem(
-                {.Name = "gameplay.humanoid_post_physics",
-                 .Stage = world::SystemStage::Physics,
-                 .Before = {"anim.ragdoll_pose"}},
-                &SyncPostPhysicsHumanoidState,
-                GameplayWrite
-            )
-        );
-        !Added) {
-        return Added;
-    }
-    if (core::Result<void> Added = Systems.AddSystem(
-            world::MakeSystem(
-                {.Name = "gameplay.skeleton_debug_draw",
-                 .Stage = world::SystemStage::Extract,
-                 .After = {"physics.debug_draw"}},
-                &EmitSkeletonDebugDraw
-            )
-        );
-        !Added) {
-        return Added;
-    }
-    return Systems.AddSystem(
+    return Systems.AddSystems({
+        world::MakeSystem(
+            {.Name = "gameplay.root_motion_handoff", .Stage = world::SystemStage::PrePhysics},
+            &HandOffRootMotionToPhysics
+        ),
+        world::MakeSystem(
+            {.Name = "gameplay.ragdoll_activation",
+             .Stage = world::SystemStage::PrePhysics,
+             .Before = {"gameplay.kinematic_mover"}},
+            &ActivateRequestedRagdolls
+        ),
+        world::MakeSystem(
+            {.Name = "gameplay.humanoid_post_physics",
+             .Stage = world::SystemStage::Physics,
+             .Before = {"anim.ragdoll_pose"}},
+            &SyncPostPhysicsHumanoidState,
+            GameplayWrite
+        ),
+        world::MakeSystem(
+            {.Name = "gameplay.skeleton_debug_draw",
+             .Stage = world::SystemStage::Extract,
+             .After = {"physics.debug_draw"}},
+            &EmitSkeletonDebugDraw
+        ),
         world::MakeSystem(
             {.Name = "gameplay.locomotion_debug_draw",
              .Stage = world::SystemStage::Extract,
              .After = {"gameplay.skeleton_debug_draw"}},
             &EmitLocomotionDebugDraw
-        )
-    );
+        ),
+    });
 }
 
 }  // namespace plana::gameplay

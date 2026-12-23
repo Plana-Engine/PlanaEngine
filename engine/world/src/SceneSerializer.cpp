@@ -11,9 +11,11 @@
 #include <utility>
 #include <vector>
 
+#include "ChangedFields.h"
 #include "EntityLinks.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
+#include "plana/core/JsonObjectReader.h"
 #include "plana/core/Log.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/world/Prefab.h"
@@ -23,109 +25,88 @@ namespace plana::world {
 
 namespace {
 
-struct SceneHeader {
-    std::string SceneName;
-    std::string RequiredGameModule;
-};
-
-core::Result<SceneHeader> ValidateSceneHeader(const core::Json& RootJson) {
-    if (!RootJson.IsObject()) {
-        return core::Fail(core::ErrorCode::InvalidData, "scene root must be a JSON object");
-    }
-
-    if (!RootJson.Contains("schema_version") || !RootJson["schema_version"].IsInteger() ||
-        RootJson["schema_version"].AsI32().value_or(0) != SceneSerializer::CurrentSchemaVersion) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            std::format(
-                "scene schema_version must be {} (found {}); convert an older scene with python "
-                "scripts/content/migrate_scenes.py",
-                SceneSerializer::CurrentSchemaVersion,
-                RootJson.Contains("schema_version") ? core::ToCompactJsonText(RootJson["schema_version"])
-                                                    : std::string("none")
-            )
-        );
-    }
-
-    if (RootJson.Contains("scene_name") && !RootJson["scene_name"].IsString()) {
-        return core::Fail(core::ErrorCode::InvalidData, "'scene_name' must be a string");
-    }
-    SceneHeader Header;
-    Header.SceneName = RootJson.Contains("scene_name") ? *RootJson["scene_name"].AsString() : std::string("untitled");
-
-    if (RootJson.Contains("required_game_module") && !RootJson["required_game_module"].IsString()) {
-        return core::Fail(core::ErrorCode::InvalidData, "'required_game_module' must be a string");
-    }
-    Header.RequiredGameModule = RootJson.StringOr("required_game_module");
-
-    if (!RootJson.Contains("entities") || !RootJson["entities"].IsArray()) {
-        return core::Fail(core::ErrorCode::InvalidData, "scene must contain an 'entities' array");
-    }
-
-    return Header;
-}
-
 struct SceneEntry {
     core::Uuid Id;
     std::string Name;
-    const core::Json* Components = nullptr;
+    core::Json Components = core::Json::MakeObject();
 };
 
-core::Result<SceneEntry> ParseEntityEntry(const core::Json& EntryJson) {
-    if (!EntryJson.IsObject()) {
-        return core::Fail(core::ErrorCode::InvalidData, "entity entry must be a JSON object");
-    }
+struct SceneFile {
+    std::string SceneName = "untitled";
+    std::string RequiredGameModule;
+    std::vector<SceneEntry> Entities;
+};
 
-    SceneEntry Entry;
-    if (EntryJson.Contains("uuid")) {
-        const std::string* const UuidText = EntryJson["uuid"].AsString();
-        Entry.Id = UuidText != nullptr ? core::Uuid::Parse(*UuidText).value_or(core::Uuid{}) : core::Uuid{};
-        if (!Entry.Id.IsValid()) {
-            return core::Fail(core::ErrorCode::InvalidData, "entity 'uuid' is invalid");
+[[nodiscard]] core::Result<void> CheckSchemaVersion(const core::Json& RootJson) {
+    const core::Json* const Version = RootJson.Find("schema_version");
+    if (Version != nullptr && Version->IsInteger() && Version->AsI32() == SceneSerializer::CurrentSchemaVersion) {
+        return {};
+    }
+    return core::Fail(
+        core::ErrorCode::InvalidData,
+        std::format(
+            "scene schema_version must be {} (found {}); convert an older scene with python "
+            "scripts/content/migrate_scenes.py",
+            SceneSerializer::CurrentSchemaVersion,
+            Version != nullptr ? core::ToCompactJsonText(*Version) : std::string("none")
+        )
+    );
+}
+
+void ReadSceneEntry(core::JsonObjectReader& Entry, SceneEntry& Out) {
+    if (Entry.Has("tag")) {
+        Entry.Fail("tag", "is now the Tag component; run scripts/content/migrate_scenes.py on the scene");
+        return;
+    }
+    std::string UuidText;
+    Entry.Read("uuid", UuidText);
+    Entry.Read("name", Out.Name);
+    if (const core::Json* const Components = Entry.Find("components")) {
+        if (!Components->IsObject()) {
+            Entry.Fail("components", "must be a JSON object");
+            return;
         }
+        Out.Components = *Components;
     }
-
-    if (EntryJson.Contains("name") && !EntryJson["name"].IsString()) {
-        return core::Fail(core::ErrorCode::InvalidData, "entity 'name' must be a string");
+    Out.Id = core::Uuid::Parse(UuidText).value_or(core::Uuid{});
+    if (Entry.HasError() || Out.Id.IsValid()) {
+        return;
     }
-    if (EntryJson.Contains("tag")) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            "entity 'tag' is now the Tag component; run scripts/content/migrate_scenes.py on the scene"
-        );
-    }
-    Entry.Name = EntryJson.Contains("name") ? *EntryJson["name"].AsString() : std::string{};
-
-    static const core::Json EmptyObject = core::Json::MakeObject();
-    if (EntryJson.Contains("components")) {
-        if (!EntryJson["components"].IsObject()) {
-            return core::Fail(core::ErrorCode::InvalidData, "entity 'components' must be a JSON object");
-        }
-        Entry.Components = &EntryJson["components"];
+    if (Entry.Has("uuid")) {
+        Entry.Fail("uuid", std::format("'{}' is not a valid uuid", UuidText));
     } else {
-        Entry.Components = &EmptyObject;
-    }
-    if (!Entry.Id.IsValid()) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
+        Entry.Fail(
+            "uuid",
             std::format(
-                "entity '{}' has no uuid: an entity without \"uuid\" needs a name no other entity of the file has",
-                Entry.Name
+                "is missing: entity '{}' has no uuid, so it needs a name no other entity of the file has",
+                Out.Name
             )
         );
     }
-    return Entry;
 }
 
-[[nodiscard]] core::Json MakeSceneEntry(const World& SourceWorld, EntityId Entity, const std::string& UuidText) {
-    core::Json Full = SourceWorld.SerializeEntity(Entity, core::FieldFilter::Saved);
-    core::Json Components = SceneSerializer::SceneComponentsOf(SourceWorld, Entity, Full["components"]);
-    SceneSerializer::ClearRuntimeLinks(SourceWorld, Components);
-    return core::Json{
-        {"uuid", UuidText},
-        {"name", Full.StringOr("name")},
-        {"components", std::move(Components)},
-    };
+// Takes the file with its names already resolved (SceneSerializer::ResolveFileNames).
+[[nodiscard]] core::Result<SceneFile> ReadSceneFile(const core::Json& RootJson) {
+    if (!RootJson.IsObject()) {
+        return core::Fail(core::ErrorCode::InvalidData, "scene root must be a JSON object");
+    }
+    if (core::Result<void> Checked = CheckSchemaVersion(RootJson); !Checked) {
+        return core::Fail(std::move(Checked).error());
+    }
+    SceneFile File;
+    i32 SchemaVersion = 0;
+    core::JsonObjectReader Root(RootJson, "scene");
+    Root.Read("schema_version", SchemaVersion);
+    Root.Read("scene_name", File.SceneName);
+    Root.Read("required_game_module", File.RequiredGameModule);
+    if (!Root.Has("entities")) {
+        Root.Fail("entities", "is required");
+    }
+    Root.ReadArray("entities", File.Entities, ReadSceneEntry);
+    if (core::Result<void> Read = Root.Finish(); !Read) {
+        return core::Fail(std::move(Read).error());
+    }
+    return File;
 }
 
 void ClearLinksIn(core::Json& Value, const std::unordered_set<std::string>& RuntimeUuids, const std::string& Unset) {
@@ -204,18 +185,6 @@ void ClearLinksIn(core::Json& Value, const std::unordered_set<std::string>& Runt
     return {};
 }
 
-[[nodiscard]] core::Result<std::vector<SceneEntry>> ParseEntityEntries(const core::Json& RootJson) {
-    std::vector<SceneEntry> Entries;
-    for (const core::Json& EntryJson : RootJson["entities"].Elements()) {
-        core::Result<SceneEntry> Parsed = ParseEntityEntry(EntryJson);
-        if (!Parsed) {
-            return core::Fail(std::move(Parsed).error());
-        }
-        Entries.push_back(std::move(Parsed).value());
-    }
-    return Entries;
-}
-
 [[nodiscard]] core::Result<void> CheckEntries(const World& Registry, const std::vector<SceneEntry>& Entries) {
     std::unordered_set<core::Uuid, core::UuidHasher> SeenUuids;
     for (const SceneEntry& Entry : Entries) {
@@ -225,11 +194,10 @@ void ClearLinksIn(core::Json& Value, const std::unordered_set<std::string>& Runt
                 std::format("duplicate entity uuid '{}' in scene", Entry.Id.ToString())
             );
         }
-        if (core::Result<void> Checked = CheckInstanceRootEntry(Registry, Entry.Id, *Entry.Components); !Checked) {
+        if (core::Result<void> Checked = CheckInstanceRootEntry(Registry, Entry.Id, Entry.Components); !Checked) {
             return Checked;
         }
-        if (core::Result<void> Checked = CheckNoRuntimeOnlyComponents(Registry, Entry.Id, *Entry.Components);
-            !Checked) {
+        if (core::Result<void> Checked = CheckNoRuntimeOnlyComponents(Registry, Entry.Id, Entry.Components); !Checked) {
             return Checked;
         }
     }
@@ -255,7 +223,7 @@ struct PlacedPrefab {
     std::vector<PlacedPrefab>& InOutPlacedPrefabs
 ) {
     const EntityId Created = Target.SpawnWithUuid(Entry.Name, Entry.Id);
-    core::Json Components = *Entry.Components;
+    core::Json Components = Entry.Components;
     if (Components.Contains("Prefab")) {
         InOutPlacedPrefabs.push_back(PlacedPrefab{.Root = Created, .SceneReferences = TakeSceneReferences(Components)});
     }
@@ -335,6 +303,15 @@ void WarnAboutMissingParents(const World& Loaded) {
     return Members;
 }
 
+[[nodiscard]] core::Json FindPrefabRootComponents(const World& Source, EntityId InstanceRoot) {
+    const auto* const Marker = Source.TryGet<PrefabComponent>(InstanceRoot);
+    const std::shared_ptr<const PrefabTemplate> Template =
+        Marker != nullptr ? Source.GetPrefabs().Find(Marker->Path) : nullptr;
+    return Template != nullptr
+        ? MakePrefabInstanceEntities(Source, *Template, Source.GetUuid(InstanceRoot)).front().Components
+        : core::Json::MakeObject();
+}
+
 [[nodiscard]] std::string PrefabPathOf(const core::Json& Components) {
     const core::Json* const Prefab = Components.Find("Prefab");
     return Prefab != nullptr ? Prefab->StringOr("path") : std::string{};
@@ -370,7 +347,7 @@ core::Json SceneSerializer::ToJson(const World& SourceWorld) {
 
     core::Json EntitiesArray = core::Json::MakeArray();
     for (const SortedEntityRecord& Record : Sorted) {
-        EntitiesArray.PushBack(MakeSceneEntry(SourceWorld, Record.Id, Record.UuidText));
+        EntitiesArray.PushBack(MakeSceneEntry(SourceWorld, Record.Id));
     }
 
     core::Json Root{
@@ -437,6 +414,14 @@ void DropDefaultFields(const World& SourceWorld, core::Json& Entities) {
 }
 
 }  // namespace
+
+core::Json SceneSerializer::MakeSceneEntry(const World& SourceWorld, EntityId Entity) {
+    core::Json Full = SourceWorld.SerializeEntity(Entity, core::FieldFilter::Saved);
+    core::Json Components = SceneComponentsOf(SourceWorld, Entity, Full["components"]);
+    ClearRuntimeLinks(SourceWorld, Components);
+    Full["components"] = std::move(Components);
+    return Full;
+}
 
 void SceneSerializer::ToFileForm(const World& ComponentSource, core::Json& Document, std::string_view NamePrefix) {
     core::Json* const Entities = Document.Find("entities");
@@ -561,10 +546,7 @@ core::Json SceneSerializer::SceneComponentsOf(
     if (Marker == nullptr) {
         return SerializedComponents;
     }
-    const std::shared_ptr<const PrefabTemplate> Template = SourceWorld.GetPrefabs().Find(Marker->Path);
-    const core::Json FromPrefab = Template != nullptr
-        ? MakePrefabInstanceEntities(SourceWorld, *Template, SourceWorld.GetUuid(Entity))[0]["components"]
-        : core::Json::MakeObject();
+    const core::Json FromPrefab = FindPrefabRootComponents(SourceWorld, Entity);
     core::Json Kept = core::Json::MakeObject();
     for (const auto& [ComponentName, Value] : SerializedComponents.Members()) {
         if (IsPrefabInstanceRootComponent(ComponentName)) {
@@ -589,26 +571,18 @@ core::Result<void> SceneSerializer::FromJson(World& TargetWorld, const core::Jso
     if (core::Result<void> Resolved = ResolveFileNames(TargetWorld, RootJson); !Resolved) {
         return Resolved;
     }
-    core::Result<SceneHeader> HeaderRead = ValidateSceneHeader(RootJson);
-    if (!HeaderRead) {
-        return core::Fail(std::move(HeaderRead).error());
-    }
-    const SceneHeader Header = std::move(*HeaderRead);
-
-    const core::Result<std::vector<SceneEntry>> Entries = ParseEntityEntries(RootJson);
-    if (!Entries) {
-        return core::Fail(Entries.error());
+    const core::Result<SceneFile> File = ReadSceneFile(RootJson);
+    if (!File) {
+        return core::Fail(File.error());
     }
 
     World Staging(TargetWorld.GetDeterministicSeed());
     TargetWorld.CloneRegisteredComponentsTo(Staging);
-    Staging.SetSceneName(Header.SceneName);
-    Staging.SetRequiredGameModule(Header.RequiredGameModule);
     Staging.SetPrefabs(TargetWorld.GetPrefabs());
-    if (core::Result<void> Checked = CheckEntries(Staging, *Entries); !Checked) {
+    if (core::Result<void> Checked = CheckEntries(Staging, File->Entities); !Checked) {
         return Checked;
     }
-    if (core::Result<void> Spawned = SpawnEntries(Staging, *Entries); !Spawned) {
+    if (core::Result<void> Spawned = SpawnEntries(Staging, File->Entities); !Spawned) {
         return Spawned;
     }
     if (core::Result<void> Checked = CheckHierarchy(Staging); !Checked) {
@@ -622,10 +596,10 @@ core::Result<void> SceneSerializer::FromJson(World& TargetWorld, const core::Jso
     }
 
     TargetWorld.Clear();
-    TargetWorld.SetSceneName(Header.SceneName);
-    TargetWorld.SetRequiredGameModule(Header.RequiredGameModule);
+    TargetWorld.SetSceneName(File->SceneName);
+    TargetWorld.SetRequiredGameModule(File->RequiredGameModule);
     TargetWorld.SetPrefabs(std::move(Staging.GetPrefabs()));
-    if (core::Result<void> Spawned = SpawnEntries(TargetWorld, *Entries); !Spawned) {
+    if (core::Result<void> Spawned = SpawnEntries(TargetWorld, File->Entities); !Spawned) {
         return Spawned;
     }
     WarnAboutMissingParents(TargetWorld);
@@ -669,7 +643,7 @@ void DespawnEntitiesOfChangedPrefabs(
         if (!Entity.IsValid()) {
             continue;
         }
-        const std::string NewPath = PrefabPathOf(*Entry.Components);
+        const std::string NewPath = PrefabPathOf(Entry.Components);
         const auto* const Live = std::as_const(Target).TryGet<PrefabComponent>(Entity);
         const std::string LivePath = Live != nullptr ? Live->Path.GetPath() : std::string{};
         const core::Json* const PreviousEntry = FindEntry(PreviousEntries, Entry.Id);
@@ -678,27 +652,6 @@ void DespawnEntitiesOfChangedPrefabs(
             Target.Despawn(Entity);
         }
     }
-}
-
-[[nodiscard]] core::Json FindChangedFields(
-    const core::Json& Previous,
-    const core::Json& Current,
-    const IComponentPool* Pool
-) {
-    core::Json Changed = core::Json::MakeObject();
-    for (const auto& [Key, Value] : Current.Members()) {
-        if (const core::Json* const PreviousValue = Previous.Find(Key);
-            PreviousValue == nullptr || *PreviousValue != Value) {
-            Changed[Key] = Value;
-        }
-    }
-    const core::Json Defaults = Pool != nullptr ? Pool->SerializeDefaultJson() : core::Json::MakeObject();
-    for (const auto& [Key, DefaultValue] : Defaults.Members()) {
-        if (Previous.Contains(Key) && !Current.Contains(Key)) {
-            Changed[Key] = DefaultValue;
-        }
-    }
-    return Changed;
 }
 
 [[nodiscard]] core::Json FindChangedComponents(
@@ -713,7 +666,7 @@ void DespawnEntitiesOfChangedPrefabs(
             Changed[Name] = Value;
             continue;
         }
-        core::Json ChangedFields = FindChangedFields(*PreviousValue, Value, Registry.FindPoolByName(Name));
+        core::Json ChangedFields = FindChangedFields(Registry, Name, *PreviousValue, Value);
         if (!ChangedFields.IsEmpty()) {
             Changed[Name] = std::move(ChangedFields);
         }
@@ -727,20 +680,42 @@ void RemoveComponentsMissingInFile(
     const core::Json& Components,
     const core::Json* PreviousComponents
 ) {
-    const bool IsInstanceRoot = Components.Contains("Prefab");
     for (const core::TypeDescriptor* Description : Target.GetRegisteredComponents()) {
-        if (Description->Name == "Name" || Description->RuntimeOnly ||
-            (IsInstanceRoot && !IsPrefabInstanceRootComponent(Description->Name))) {
+        const std::string& Name = Description->Name;
+        const bool AddedWhileLive = PreviousComponents != nullptr && !PreviousComponents->Contains(Name);
+        if (Name == "Name" || Description->RuntimeOnly || Components.Contains(Name) || AddedWhileLive) {
             continue;
         }
-        const bool AddedLive = PreviousComponents != nullptr && !PreviousComponents->Contains(Description->Name);
-        if (!Components.Contains(Description->Name) && !AddedLive) {
-            if (core::Result<void> Removed = Target.RemoveEntityComponentsByName(Entity, {Description->Name});
-                !Removed) {
-                PLANA_LOG_WARN("Scene reload kept {}: {}", Description->Name, Removed.error().Message);
+        if (core::Result<void> Removed = Target.RemoveEntityComponentsByName(Entity, {Name}); !Removed) {
+            PLANA_LOG_WARN("Scene reload kept {}: {}", Name, Removed.error().Message);
+        }
+    }
+}
+
+// What the scene file no longer sets on the instance goes back to what the prefab says.
+[[nodiscard]] core::Json RestoreDroppedReferences(
+    const World& Registry,
+    const core::Json& FromPrefab,
+    const core::Json& Previous,
+    const core::Json& Current,
+    core::Json Changed
+) {
+    for (const auto& [ComponentName, PreviousFields] : Previous.Members()) {
+        const core::Json* const PrefabFields = FromPrefab.Find(ComponentName);
+        if (PrefabFields == nullptr || IsPrefabInstanceRootComponent(ComponentName)) {
+            continue;
+        }
+        const core::Json* const CurrentFields = Current.Find(ComponentName);
+        const core::Json Defaults =
+            FindChangedFields(Registry, ComponentName, PreviousFields, core::Json::MakeObject());
+        for (const auto& [FieldKey, Default] : Defaults.Members()) {
+            if (CurrentFields == nullptr || !CurrentFields->Contains(FieldKey)) {
+                const core::Json* const PrefabValue = PrefabFields->Find(FieldKey);
+                Changed[ComponentName][FieldKey] = PrefabValue != nullptr ? *PrefabValue : Default;
             }
         }
     }
+    return Changed;
 }
 
 [[nodiscard]] core::Result<void> PatchEntityFromEntry(
@@ -757,13 +732,25 @@ void RemoveComponentsMissingInFile(
         }
     }
     const core::Json* const PreviousComponents = PreviousEntry != nullptr ? PreviousEntry->Find("components") : nullptr;
-    const core::Json Changed = PreviousComponents != nullptr
-        ? FindChangedComponents(Target, *PreviousComponents, *Entry.Components)
-        : *Entry.Components;
+    core::Json Changed = PreviousComponents != nullptr
+        ? FindChangedComponents(Target, *PreviousComponents, Entry.Components)
+        : Entry.Components;
+    core::Json Expected = Entry.Components;
+    if (Entry.Components.Contains("Prefab")) {
+        const core::Json FromPrefab = FindPrefabRootComponents(Target, Entity);
+        if (PreviousComponents != nullptr) {
+            Changed = RestoreDroppedReferences(Target, FromPrefab, *PreviousComponents, Entry.Components, std::move(Changed));
+        }
+        for (const auto& [ComponentName, Fields] : FromPrefab.Members()) {
+            if (!IsPrefabInstanceRootComponent(ComponentName)) {
+                Expected[ComponentName] = Fields;
+            }
+        }
+    }
     if (core::Result<void> Applied = ApplySavedComponents(Target, Entity, Changed); !Applied) {
         return Applied;
     }
-    RemoveComponentsMissingInFile(Target, Entity, *Entry.Components, PreviousComponents);
+    RemoveComponentsMissingInFile(Target, Entity, Expected, PreviousComponents);
     return {};
 }
 
@@ -782,11 +769,10 @@ core::Result<void> SceneSerializer::HotReloadFromJson(
     if (core::Result<void> Resolved = ResolveFileNames(TargetWorld, PreviousJson); !Resolved) {
         PLANA_LOG_WARN("The scene text before this reload has a broken link: {}", Resolved.error().Message);
     }
-    core::Result<SceneHeader> HeaderRead = ValidateSceneHeader(RootJson);
-    if (!HeaderRead) {
-        return core::Fail(std::move(HeaderRead).error());
+    const core::Result<SceneFile> File = ReadSceneFile(RootJson);
+    if (!File) {
+        return core::Fail(File.error());
     }
-    const SceneHeader Header = std::move(*HeaderRead);
 
     World ValidationWorld(TargetWorld.GetDeterministicSeed());
     TargetWorld.CloneRegisteredComponentsTo(ValidationWorld);
@@ -795,18 +781,14 @@ core::Result<void> SceneSerializer::HotReloadFromJson(
         return Validated;
     }
 
-    const core::Result<std::vector<SceneEntry>> Entries = ParseEntityEntries(RootJson);
-    if (!Entries) {
-        return core::Fail(Entries.error());
-    }
     const EntriesByUuid PreviousEntries = IndexEntriesByUuid(PreviousJson);
 
-    TargetWorld.SetSceneName(Header.SceneName);
-    TargetWorld.SetRequiredGameModule(Header.RequiredGameModule);
-    DespawnEntitiesOfChangedPrefabs(TargetWorld, *Entries, PreviousEntries);
+    TargetWorld.SetSceneName(File->SceneName);
+    TargetWorld.SetRequiredGameModule(File->RequiredGameModule);
+    DespawnEntitiesOfChangedPrefabs(TargetWorld, File->Entities, PreviousEntries);
 
     std::vector<PlacedPrefab> PlacedPrefabs;
-    for (const SceneEntry& Entry : *Entries) {
+    for (const SceneEntry& Entry : File->Entities) {
         const EntityId Existing = TargetWorld.FindEntityByUuid(Entry.Id);
         core::Result<void> Reloaded = Existing.IsValid()
             ? PatchEntityFromEntry(TargetWorld, Existing, Entry, FindEntry(PreviousEntries, Entry.Id))
@@ -820,7 +802,7 @@ core::Result<void> SceneSerializer::HotReloadFromJson(
     }
 
     std::unordered_set<core::Uuid, core::UuidHasher> KeptUuids = CollectInstanceMembers(TargetWorld);
-    for (const SceneEntry& Entry : *Entries) {
+    for (const SceneEntry& Entry : File->Entities) {
         KeptUuids.insert(Entry.Id);
     }
     for (const EntityId Entity : TargetWorld.GetAliveEntitiesSorted()) {
@@ -840,19 +822,11 @@ core::Result<void> SceneSerializer::LoadSceneFile(
     const platform::VirtualFileSystem& Vfs,
     std::string_view LogicalOrPhysicalPath
 ) {
-    const core::Result<std::string> RawText = Vfs.ReadText(LogicalOrPhysicalPath);
-    if (!RawText) {
-        return core::Fail(RawText.error().WithContext("scene"));
+    const core::Result<core::Json> Root = Vfs.ReadJson(LogicalOrPhysicalPath);
+    if (!Root) {
+        return core::Fail(Root.error().WithContext("scene"));
     }
-
-    std::optional<core::Json> ParsedText = core::Json::Parse(*RawText);
-    if (!ParsedText.has_value()) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            std::format("invalid JSON syntax in scene file '{}'", LogicalOrPhysicalPath)
-        );
-    }
-    return FromJson(TargetWorld, *ParsedText);
+    return FromJson(TargetWorld, *Root);
 }
 
 }  // namespace plana::world

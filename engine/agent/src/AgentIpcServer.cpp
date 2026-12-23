@@ -144,7 +144,7 @@ AuthOutcome CheckAuthRequest(
     u64 ConnectionId,
     std::string& OutResponse
 ) {
-    std::optional<core::Json> ParsedRequest = core::Json::Parse(Payload);
+    const core::Result<core::Json> ParsedRequest = core::Json::Parse(Payload);
     if (!ParsedRequest.has_value() || !ParsedRequest->IsObject()) {
         OutResponse.clear();
         return AuthOutcome::Rejected;

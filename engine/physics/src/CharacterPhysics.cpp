@@ -168,12 +168,12 @@ const core::TypeDescriptor& CharacterControllerRuntimeComponent::DescribeType() 
         core::TypeBuilder<CharacterControllerRuntimeComponent>(
             "Character movement physics produced (runtime only, added by physics): state, velocity, ground, timers"
         )
-            .EnumField("State", &CharacterControllerRuntimeComponent::State)
+            .Field("State", &CharacterControllerRuntimeComponent::State)
             .Field("VelocityMps", &CharacterControllerRuntimeComponent::VelocityMps)
             .Field("HorizontalSpeedMps", &CharacterControllerRuntimeComponent::HorizontalSpeedMps)
             .Field("IsGrounded", &CharacterControllerRuntimeComponent::IsGrounded)
             .Field("SteppingDown", &CharacterControllerRuntimeComponent::SteppingDown)
-            .EnumField("GroundSurface", &CharacterControllerRuntimeComponent::GroundSurface)
+            .Field("GroundSurface", &CharacterControllerRuntimeComponent::GroundSurface)
             .Field("CoyoteTimerSec", &CharacterControllerRuntimeComponent::CoyoteTimerSec)
             .Field("JumpBufferTimerSec", &CharacterControllerRuntimeComponent::JumpBufferTimerSec)
             .Field("JumpTakeoffTimerSec", &CharacterControllerRuntimeComponent::JumpTakeoffTimerSec)
@@ -985,7 +985,7 @@ void StepCharacters(
     for (const auto& [Entity, RecordPtr] : Sim.CharactersByEntity) {
         TrackedCharacterRecord& Record = *RecordPtr;
         const auto* Character = TargetWorld.TryGet<CharacterControllerComponent>(Record.Entity);
-        auto* CharacterRun = TargetWorld.RuntimeOf<CharacterControllerRuntimeComponent>(Record.Entity);
+        auto* CharacterRun = TargetWorld.GetOrAddRuntime<CharacterControllerRuntimeComponent>(Record.Entity);
         if (Character == nullptr || CharacterRun == nullptr || !Character->Enabled || Record.Character == nullptr) {
             continue;
         }

@@ -1163,8 +1163,11 @@ core::Result<HumanoidAvatarData> HumanoidAvatarFromJsonText(
     std::string_view JsonText,
     const SkeletonAssetData* OptionalSkeleton
 ) {
-    const core::Json Root = core::Json::Parse(JsonText).value_or(core::Json());
-    core::JsonObjectReader Reader(Root, "avatar");
+    const core::Result<core::Json> Root = core::Json::Parse(JsonText);
+    if (!Root) {
+        return core::Fail(Root.error().WithContext("avatar"));
+    }
+    core::JsonObjectReader Reader(*Root, "avatar");
     HumanoidAvatarData Parsed{};
     u32 SchemaVersion = 1;
     Reader.Read("schema_version", SchemaVersion);

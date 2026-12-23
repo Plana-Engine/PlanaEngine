@@ -103,6 +103,7 @@ private:
         bool Existed = true;
         std::optional<std::string> Name;
         core::Json Destroyed;
+        bool SpawnedAtRuntime = false;
         std::map<std::string, ComponentBefore, std::less<>> Components;
     };
 
@@ -117,10 +118,7 @@ private:
         const ComponentBefore& Before,
         UndoResult& Result
     );
-    void RecordRestoredAsSceneEdits(
-        runtime::Runtime& TargetRuntime,
-        const std::map<core::Uuid, std::string>& Names
-    ) const;
+    void RecordRestoredAsSceneEdits(runtime::Runtime& TargetRuntime) const;
 
     EditSource Source;
     u64 Group = 0;

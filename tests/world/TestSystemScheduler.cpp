@@ -712,7 +712,7 @@ TEST_CASE("SystemScheduler owns the sync points that apply queued commands", "[w
     CHECK_FALSE(World.IsAlive(Late));
 
     World.GetCommands().Despawn(Framed);
-    Scheduler.RunFrameStartSyncPoint(World);
+    World.ApplyCommands();
     CHECK_FALSE(World.IsAlive(Framed));
 
     const plana::core::Json Inspected = Scheduler.Inspect();

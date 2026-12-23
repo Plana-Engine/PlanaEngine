@@ -413,12 +413,11 @@ void EditorSession::ImplState::FocusSelection() {
 }
 
 void EditorSession::ImplState::OpenSelectedPrefab() {
-    world::PrefabInstanceInfo Instance;
-    if (ContentBrowser == nullptr ||
-        !world::FindPrefabInstanceOf(RuntimePtr->GetWorld(), Selection.GetActive(), Instance)) {
+    const auto Instance = world::FindPrefabInstanceOf(RuntimePtr->GetWorld(), Selection.GetActive());
+    if (ContentBrowser == nullptr || !Instance.has_value()) {
         return;
     }
-    ContentBrowser->OpenPrefabWindow(Instance.Prefab);
+    ContentBrowser->OpenPrefabWindow(Instance->Prefab);
     StatusBanner = ContentBrowser->GetStatus();
 }
 

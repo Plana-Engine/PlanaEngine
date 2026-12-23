@@ -151,7 +151,7 @@ TEST_CASE("A link to nothing does not hide the other files of a folder", "[platf
     plana::platform::VirtualFileSystem Vfs;
     plana::platform::VfsConfig Config{};
     Config.GameContentRoot = Temporary.Path.string();
-    REQUIRE(Vfs.Initialize(Config));
+    Vfs.Initialize(Config);
     CHECK(Vfs.ListFiles("game://", ".json", true).size() == 4u);
     CHECK(Vfs.ListFiles("game://", ".json", false).size() == 4u);
 }

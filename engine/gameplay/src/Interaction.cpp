@@ -1377,19 +1377,14 @@ void StepInteraction(InteractionWorld& World) {
 }  // namespace
 
 core::Result<void> AddInteractionSystems(world::SystemScheduler& Systems) {
-    if (core::Result<void> Added = Systems.AddSystem(
-            world::MakeSystem(
-                {.Name = "gameplay.interaction_candidates",
-                 .Stage = world::SystemStage::Gameplay,
-                 .InPause = world::WhilePaused::RunsInAnyPause},
-                &StepInteractionCandidates,
-                GameplayWrite
-            )
-        );
-        !Added) {
-        return Added;
-    }
-    return Systems.AddSystem(
+    return Systems.AddSystems({
+        world::MakeSystem(
+            {.Name = "gameplay.interaction_candidates",
+             .Stage = world::SystemStage::Gameplay,
+             .InPause = world::WhilePaused::RunsInAnyPause},
+            &StepInteractionCandidates,
+            GameplayWrite
+        ),
         world::MakeSystem(
             {.Name = "gameplay.interaction",
              .Stage = world::SystemStage::Gameplay,
@@ -1397,8 +1392,8 @@ core::Result<void> AddInteractionSystems(world::SystemScheduler& Systems) {
              .InPause = world::WhilePaused::RunsInAnyPause},
             &StepInteraction,
             GameplayWrite
-        )
-    );
+        ),
+    });
 }
 
 }  // namespace plana::gameplay

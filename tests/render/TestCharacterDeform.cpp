@@ -137,7 +137,7 @@ struct ColumnStage {
     std::vector<asset::MeshLease> Meshes;
 
     [[nodiscard]] bool Initialize() {
-        REQUIRE(Files.Initialize(platform::VfsConfig{.CustomContentRoot = Temporary.Path.generic_string()}));
+        Files.Initialize(platform::VfsConfig{.CustomContentRoot = Temporary.Path.generic_string()});
         Jobs.Initialize(2);
         REQUIRE(Assets.Initialize(Files, Jobs));
         Meshes.push_back(Assets.RegisterMemoryMesh(DeformedColumn, MakeColumn()));

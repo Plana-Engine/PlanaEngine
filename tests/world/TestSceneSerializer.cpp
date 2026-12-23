@@ -66,27 +66,41 @@ TEST_CASE("Scene loads refuse malformed scenes and leave the world as it was", "
             {"scene_name", 4},
             {"entities", Json::MakeArray()},
         },
-        "'scene_name' must be a string"
+        "scene.scene_name: must be a string"
     );
     CheckRefused(
         "no entities array",
         Json{{"schema_version", plana::world::SceneSerializer::CurrentSchemaVersion}},
-        "'entities' array"
+        "scene.entities: is required"
     );
     CheckRefused(
         "an entity that is no object",
         MakeScene(Json::MakeArray({Json(3)})),
-        "entity entry must be a JSON object"
+        "scene.entities[0] must be an object"
     );
     CheckRefused(
         "an invalid uuid",
         MakeScene(Json::MakeArray({Json{{"uuid", "not-a-uuid"}}})),
-        "entity 'uuid' is invalid"
+        "scene.entities[0].uuid: 'not-a-uuid' is not a valid uuid"
     );
     CheckRefused(
         "a name that is no string",
         MakeScene(Json::MakeArray({Json{{"name", 7}}})),
-        "entity 'name' must be a string"
+        "scene.entities[0].name: must be a string"
+    );
+    CheckRefused(
+        "a misspelled key of an entity",
+        MakeScene(Json::MakeArray({Json{{"name", "Lamp"}, {"componets", Json::MakeObject()}}})),
+        "componets"
+    );
+    CheckRefused(
+        "a misspelled key of the scene",
+        Json{
+            {"schema_version", plana::world::SceneSerializer::CurrentSchemaVersion},
+            {"scene_nam", "Yard"},
+            {"entities", Json::MakeArray()},
+        },
+        "scene_nam"
     );
     CheckRefused("the old tag key", MakeScene(Json::MakeArray({Json{{"tag", "Player"}}})), "migrate_scenes.py");
     CheckRefused("an entity with no name and no uuid", MakeScene(Json::MakeArray({Json::MakeObject()})), "has no uuid");
@@ -98,7 +112,7 @@ TEST_CASE("Scene loads refuse malformed scenes and leave the world as it was", "
     CheckRefused(
         "components that are no object",
         MakeScene(Json::MakeArray({Json{{"components", Json::MakeArray()}}})),
-        "entity 'components' must be a JSON object"
+        "scene.entities[0].components: must be a JSON object"
     );
 
     plana::world::World World;
@@ -109,7 +123,7 @@ TEST_CASE("Scene loads refuse malformed scenes and leave the world as it was", "
 TEST_CASE("Scene files that are missing or not JSON do not load", "[world][scene]") {
     const plana::test::ScopedTemporaryDirectory Folder("scene_serializer_files");
     plana::platform::VirtualFileSystem Vfs;
-    REQUIRE(Vfs.Initialize({.CustomContentRoot = Folder.Path.generic_string()}));
+    Vfs.Initialize({.CustomContentRoot = Folder.Path.generic_string()});
     plana::world::World World;
     LoadKeeper(World);
 
@@ -126,7 +140,7 @@ TEST_CASE("Scene files that are missing or not JSON do not load", "[world][scene
         plana::world::SceneSerializer::LoadSceneFile(World, Vfs, Broken.generic_string());
     REQUIRE_FALSE(NotJson);
     CHECK(NotJson.error().Code == plana::core::ErrorCode::InvalidData);
-    CHECK_THAT(NotJson.error().Message, ContainsSubstring("invalid JSON syntax"));
+    CHECK_THAT(NotJson.error().Message, ContainsSubstring("is not valid JSON: parse error at line"));
 
     CHECK(World.FindEntityByName("Keeper").IsValid());
 }

@@ -25,7 +25,7 @@ constexpr f64 StartingWindowSec = 15.0;
 ) {
     std::error_code Error;
     const std::filesystem::path Folder = std::filesystem::temp_directory_path(Error) / "plana_open_prefabs";
-    const std::string Physical = Engine.GetVfs().ResolveReadPath(PrefabPath);
+    const std::string Physical = Engine.GetVfs().LooseFilePath(PrefabPath);
     return platform::ExclusiveFileLock::TryAcquire(Folder / std::format("{:016x}.lock", core::HashString64(Physical)));
 }
 
@@ -66,7 +66,7 @@ core::Result<void> PrefabWindows::Open(
         return core::Fail(core::ErrorCode::Refused, std::format("'{}' is already open in another window", Path));
     }
     if (core::Result<void> Launched =
-            platform::LaunchDetachedProcess(BuildPrefabWindowLaunch(Engine.GetConfig(), Prefab, ExecutablePath));
+            platform::LaunchProcess(BuildPrefabWindowLaunch(Engine.GetConfig(), Prefab, ExecutablePath));
         !Launched) {
         return Launched;
     }

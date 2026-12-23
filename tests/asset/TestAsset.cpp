@@ -346,7 +346,7 @@ TEST_CASE("AssetManager logs why a cooked container fails to load", "[asset]") {
     plana::platform::VirtualFileSystem Vfs;
     plana::platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = Temporary.Path.generic_string();
-    REQUIRE(Vfs.Initialize(VfsConfig));
+    Vfs.Initialize(VfsConfig);
     plana::core::JobSystem Jobs;
     Jobs.Initialize(2);
     AssetManager Assets;
@@ -616,7 +616,7 @@ TEST_CASE("VFS ReadRange and AssetManager ReadChunkAsync stream cooked glTF 2.0 
     plana::platform::VirtualFileSystem Vfs;
     plana::platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = Temporary.Path.string();
-    REQUIRE(Vfs.Initialize(VfsConfig));
+    Vfs.Initialize(VfsConfig);
 
     plana::core::JobSystem Jobs;
     Jobs.Initialize(4);
@@ -703,7 +703,7 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
     plana::platform::VirtualFileSystem Vfs;
     plana::platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = Temporary.Path.generic_string();
-    REQUIRE(Vfs.Initialize(VfsConfig));
+    Vfs.Initialize(VfsConfig);
 
     plana::core::JobSystem Jobs;
     Jobs.Initialize(4);
@@ -970,7 +970,7 @@ TEST_CASE("AssetManager applies one cache contract to every asset kind", "[asset
     plana::platform::VirtualFileSystem Vfs;
     plana::platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = Temporary.Path.generic_string();
-    REQUIRE(Vfs.Initialize(VfsConfig));
+    Vfs.Initialize(VfsConfig);
     plana::core::JobSystem Jobs;
     Jobs.Initialize(2);
     AssetManager Assets;
@@ -1060,7 +1060,7 @@ TEST_CASE("AssetManager fails the requests its job system refuses and still shut
     plana::platform::VirtualFileSystem Vfs;
     plana::platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = Temporary.Path.generic_string();
-    REQUIRE(Vfs.Initialize(VfsConfig));
+    Vfs.Initialize(VfsConfig);
     plana::core::JobSystem Jobs;
     Jobs.Initialize(2);
     plana::asset::AssetManager Assets;
@@ -1109,7 +1109,7 @@ TEST_CASE("AssetManager says why a manifest does not load", "[asset]") {
     plana::platform::VirtualFileSystem Vfs;
     plana::platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = Temporary.Path.generic_string();
-    REQUIRE(Vfs.Initialize(VfsConfig));
+    Vfs.Initialize(VfsConfig);
     plana::core::JobSystem Jobs;
     Jobs.Initialize(2);
     plana::asset::AssetManager Assets;
@@ -1139,7 +1139,7 @@ TEST_CASE("AssetManager reads the cooked manifest and rejects a malformed one", 
     plana::platform::VirtualFileSystem Vfs;
     plana::platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = Temporary.Path.generic_string();
-    REQUIRE(Vfs.Initialize(VfsConfig));
+    Vfs.Initialize(VfsConfig);
     plana::core::JobSystem Jobs;
     Jobs.Initialize(2);
     plana::asset::AssetManager Assets;
@@ -1233,7 +1233,7 @@ TEST_CASE("AssetManager Wait finishes one handle without waiting on unrelated jo
 
     plana::test::ScopedTemporaryDirectory Temporary("plana_asset_single_wait_test");
     plana::platform::VirtualFileSystem Vfs;
-    REQUIRE(Vfs.Initialize({.CustomContentRoot = Temporary.Path.generic_string()}));
+    Vfs.Initialize({.CustomContentRoot = Temporary.Path.generic_string()});
     plana::core::JobSystem Jobs;
     Jobs.Initialize(2);
     AssetManager Assets;

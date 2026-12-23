@@ -31,9 +31,8 @@ core::Json Runtime::BuildCaptureMetadata() {
         core::Json Components = core::Json::MakeObject();
         for (const std::string_view ComponentName : CameraViewComponents) {
             const world::IComponentPool* Pool = WorldRef.FindPoolByName(ComponentName);
-            core::Json ComponentJson;
-            if (Pool != nullptr && Pool->SerializeEntityJson(Camera, ComponentJson, core::FieldFilter::Saved)) {
-                Components[std::string{ComponentName}] = std::move(ComponentJson);
+            if (Pool != nullptr && Pool->Contains(Camera)) {
+                Components[std::string{ComponentName}] = *Pool->SerializeEntityJson(Camera, core::FieldFilter::Saved);
             }
         }
         const auto* EntityName = WorldRef.TryGet<world::NameComponent>(Camera);

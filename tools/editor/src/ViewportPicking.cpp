@@ -165,14 +165,13 @@ world::EntityId FindEntityAlongRay(runtime::Runtime& Engine, const WorldRay& Ray
 }
 
 world::EntityId ChooseClicked(const world::World& World, world::EntityId Hit, world::EntityId Selected) {
-    world::PrefabInstanceInfo Clicked;
-    if (!World.IsAlive(Hit) || !world::FindPrefabInstanceOf(World, Hit, Clicked)) {
+    const auto Clicked = world::FindPrefabInstanceOf(World, Hit);
+    if (!Clicked.has_value()) {
         return Hit;
     }
-    world::PrefabInstanceInfo Current;
-    const bool SameInstance = World.IsAlive(Selected) && world::FindPrefabInstanceOf(World, Selected, Current) &&
-        Current.Root == Clicked.Root;
-    return SameInstance ? Hit : Clicked.Root;
+    const auto Current = world::FindPrefabInstanceOf(World, Selected);
+    const bool SameInstance = Current.has_value() && Current->Root == Clicked->Root;
+    return SameInstance ? Hit : Clicked->Root;
 }
 
 }  // namespace plana::editor

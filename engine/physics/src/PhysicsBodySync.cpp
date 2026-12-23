@@ -528,14 +528,14 @@ namespace {
 
 void ApplyStartedRagdolls(JoltSimulationState& Sim, PhysicsSourceWorld TargetWorld) {
     for (const auto& [Entity, InheritedVelocity] : Sim.StartedRagdolls) {
-        if (auto* RagdollRun = TargetWorld.RuntimeOf<RagdollRuntimeComponent>(Entity)) {
+        if (auto* RagdollRun = TargetWorld.GetOrAddRuntime<RagdollRuntimeComponent>(Entity)) {
             RagdollRun->State = RagdollState::ActivePhysics;
             RagdollRun->ActiveTimerSec = 0.0f;
             RagdollRun->SettledTimerSec = 0.0f;
             RagdollRun->RecoveryTimerSec = 0.0f;
             RagdollRun->MaxLimbLinearSpeedMps = glm::length(InheritedVelocity);
         }
-        if (auto* CharacterRun = TargetWorld.RuntimeOf<CharacterControllerRuntimeComponent>(Entity)) {
+        if (auto* CharacterRun = TargetWorld.GetOrAddRuntime<CharacterControllerRuntimeComponent>(Entity)) {
             CharacterRun->State = CharacterMovementState::Ragdoll;
             CharacterRun->StateTimerSec = 0.0f;
             CharacterRun->IsGrounded = false;
@@ -547,7 +547,7 @@ void ApplyStartedRagdolls(JoltSimulationState& Sim, PhysicsSourceWorld TargetWor
 
 void RefreshPhysicsLayers(PhysicsWorld::ImplState& State, PhysicsSourceWorld TargetWorld) {
     JoltSimulationState& Sim = *State.Sim;
-    const u64 IncomingLayersRevision = TargetWorld.GetResourceRevision<PhysicsLayersTuningParams>();
+    const u64 IncomingLayersRevision = TargetWorld.GetTuningRevision<PhysicsLayersTuningParams>();
     if (State.LayersRevision != IncomingLayersRevision || Sim.AppliedLayersRevision != IncomingLayersRevision) {
         State.LayerTuning = TargetWorld.GetResource<PhysicsLayersTuningParams>();
         State.CompiledLayers = CompiledPhysicsLayers::Compile(State.LayerTuning);
@@ -754,7 +754,7 @@ void PhysicsWorld::SyncFromWorld(PhysicsSourceWorld TargetWorld, f32 FixedDeltaS
     SyncRagdollsFromWorld(*this, Sim, TargetWorld, FixedDeltaSec);
 
     Impl->Surfaces = TargetWorld.GetResource<SurfaceMaterialsTuningParams>();
-    Impl->SurfacesRevision = TargetWorld.GetResourceRevision<SurfaceMaterialsTuningParams>();
+    Impl->SurfacesRevision = TargetWorld.GetTuningRevision<SurfaceMaterialsTuningParams>();
 
     DestroyStaleStandaloneBodies(*Impl, TargetWorld);
     bool AddedNewBodies = false;

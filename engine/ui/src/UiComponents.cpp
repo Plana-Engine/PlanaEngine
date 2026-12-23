@@ -312,9 +312,9 @@ std::string UiTextArgs::FormatValue(const core::Json& Value) {
 const core::TypeDescriptor& NodeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<NodeComponent>("A UI box laid out by flexbox inside its parent or the safe area")
-            .EnumField("Display", &NodeComponent::Display)
+            .Field("Display", &NodeComponent::Display)
             .Describe("None removes it and children")
-            .EnumField("PositionType", &NodeComponent::PositionType)
+            .Field("PositionType", &NodeComponent::PositionType)
             .Describe("Relative or Absolute")
             .Field("Left", &NodeComponent::Left)
             .Describe("Offset from the left edge")
@@ -330,8 +330,8 @@ const core::TypeDescriptor& NodeComponent::DescribeType() {
             .Field("MinHeight", &NodeComponent::MinHeight)
             .Field("MaxWidth", &NodeComponent::MaxWidth)
             .Field("MaxHeight", &NodeComponent::MaxHeight)
-            .EnumField("FlexDirection", &NodeComponent::FlexDirection)
-            .EnumField("FlexWrap", &NodeComponent::FlexWrap)
+            .Field("FlexDirection", &NodeComponent::FlexDirection)
+            .Field("FlexWrap", &NodeComponent::FlexWrap)
             .Field("FlexGrowFactor", &NodeComponent::FlexGrowFactor)
             .Describe("Share of the parent's spare main-axis space")
             .AtLeast(0.0)
@@ -339,10 +339,10 @@ const core::TypeDescriptor& NodeComponent::DescribeType() {
             .Describe("Share of the parent's main-axis overflow it gives up")
             .AtLeast(0.0)
             .Field("FlexBasis", &NodeComponent::FlexBasis)
-            .EnumField("AlignItems", &NodeComponent::AlignItems)
-            .EnumField("AlignSelf", &NodeComponent::AlignSelf)
-            .EnumField("AlignContent", &NodeComponent::AlignContent)
-            .EnumField("JustifyContent", &NodeComponent::JustifyContent)
+            .Field("AlignItems", &NodeComponent::AlignItems)
+            .Field("AlignSelf", &NodeComponent::AlignSelf)
+            .Field("AlignContent", &NodeComponent::AlignContent)
+            .Field("JustifyContent", &NodeComponent::JustifyContent)
             .Field("Margin.Left", &NodeComponent::Margin, &UiEdges::Left)
             .Field("Margin.Right", &NodeComponent::Margin, &UiEdges::Right)
             .Field("Margin.Top", &NodeComponent::Margin, &UiEdges::Top)
@@ -364,8 +364,8 @@ const core::TypeDescriptor& NodeComponent::DescribeType() {
             .Field("BorderRadiusPixels", &NodeComponent::BorderRadiusPixels)
             .Describe("Corner radii: top-left, top-right, bottom-right, bottom-left")
             .AtLeast(0.0)
-            .EnumField("OverflowX", &NodeComponent::OverflowX)
-            .EnumField("OverflowY", &NodeComponent::OverflowY)
+            .Field("OverflowX", &NodeComponent::OverflowX)
+            .Field("OverflowY", &NodeComponent::OverflowY)
             .Build();
     return Description;
 }
@@ -612,7 +612,7 @@ const core::TypeDescriptor& UiTransitionComponent::DescribeType() {
             .Field("DurationSec", &UiTransitionComponent::DurationSec)
             .Describe("UI clock seconds")
             .Range(0.001, 60.0)
-            .EnumField("Easing", &UiTransitionComponent::Easing)
+            .Field("Easing", &UiTransitionComponent::Easing)
             .Build();
     return Description;
 }
@@ -659,7 +659,7 @@ const core::TypeDescriptor& ButtonComponent::DescribeType() {
 const core::TypeDescriptor& InteractionRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<InteractionRuntimeComponent>("Where the pointer is on a Button")
-            .EnumField("Value", &InteractionRuntimeComponent::Value)
+            .Field("Value", &InteractionRuntimeComponent::Value)
             .Build();
     return Description;
 }
@@ -894,8 +894,8 @@ const core::TypeDescriptor& TextLayoutComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<TextLayoutComponent>("How a Text's lines break and align")
             .Requires<TextComponent>()
-            .EnumField("Justify", &TextLayoutComponent::Justify)
-            .EnumField("LineBreak", &TextLayoutComponent::LineBreak)
+            .Field("Justify", &TextLayoutComponent::Justify)
+            .Field("LineBreak", &TextLayoutComponent::LineBreak)
             .Build();
     return Description;
 }

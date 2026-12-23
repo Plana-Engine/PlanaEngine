@@ -263,9 +263,10 @@ TEST_CASE("Scheduler lists the components a stage writes", "[runtime][replay][wo
 TEST_CASE("Scene edit set counts every recorded change", "[runtime][replay][world]") {
     world::SceneEditSet Edits;
     CHECK(Edits.GetRecordCount() == 0u);
-    const core::Uuid Entity = core::Uuid::FromName("replay-test-entity");
-    Edits.RecordComponentRemoved(Entity, "Transform");
-    Edits.RecordDestroyed(Entity);
+    world::World World;
+    const world::EntityId Entity = World.Spawn("replay-test-entity");
+    Edits.RecordComponentRemoved(World, Entity, "Transform");
+    Edits.RecordDestroyed(World, Entity);
     CHECK(Edits.GetRecordCount() == 2u);
     Edits.Clear();
     CHECK(Edits.GetRecordCount() == 2u);

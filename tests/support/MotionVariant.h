@@ -95,7 +95,7 @@ struct MotionVariant {
         return std::nullopt;
     }
     const std::string Text{std::istreambuf_iterator<char>(File), std::istreambuf_iterator<char>()};
-    const std::optional<core::Json> Root = core::Json::Parse(Text);
+    const core::Result<core::Json> Root = core::Json::Parse(Text);
     if (!Root) {
         OutError = std::format("{} is not valid JSON", Path.string());
         return std::nullopt;

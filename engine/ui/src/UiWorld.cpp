@@ -14,6 +14,7 @@
 #include "UiText.h"
 #include "UiWriteKey.h"
 #include "plana/core/AssetPath.h"
+#include "plana/core/ByteIo.h"
 #include "plana/core/Profiler.h"
 #include "plana/core/Uuid.h"
 #include "plana/ui/UiComponents.h"
@@ -49,9 +50,9 @@ core::Result<UiStrings> LoadLanguageStrings(const UiFileReader& ReadFile, std::s
             return core::Fail(Bytes.error().Code, std::format("string table '{}': {}", Path, Bytes.error().Message));
         }
         AnyTable = true;
-        const std::optional<core::Json> Parsed = core::Json::Parse(std::string(Bytes->begin(), Bytes->end()));
-        if (!Parsed.has_value()) {
-            return core::Fail(core::ErrorCode::InvalidData, std::format("string table '{}': invalid JSON", Path));
+        const core::Result<core::Json> Parsed = core::Json::Parse(core::AsText(*Bytes));
+        if (!Parsed) {
+            return core::Fail(Parsed.error().WithContext(std::format("string table '{}' is not valid JSON", Path)));
         }
         core::Result<UiStringTable> Table = UiStringTable::FromJson(*Parsed);
         if (!Table) {
@@ -487,9 +488,9 @@ core::Result<UiStyles> ReadStyleFiles(const UiFileReader& ReadFile) {
             }
             return core::Fail(Bytes.error().Code, std::format("style file '{}': {}", Path, Bytes.error().Message));
         }
-        std::optional<core::Json> Parsed = core::Json::Parse(std::string(Bytes->begin(), Bytes->end()));
-        if (!Parsed.has_value()) {
-            return core::Fail(core::ErrorCode::InvalidData, std::format("style file '{}': invalid JSON", Path));
+        core::Result<core::Json> Parsed = core::Json::Parse(core::AsText(*Bytes));
+        if (!Parsed) {
+            return core::Fail(Parsed.error().WithContext(std::format("style file '{}' is not valid JSON", Path)));
         }
         Files.push_back(std::move(*Parsed));
     }
@@ -508,11 +509,11 @@ core::Result<core::Json> ReadTemplate(const UiFileReader& ReadFile, std::string_
     if (!Bytes) {
         return core::Fail(Bytes.error().Code, std::format("template '{}': {}", Path, Bytes.error().Message));
     }
-    std::optional<core::Json> Parsed = core::Json::Parse(std::string(Bytes->begin(), Bytes->end()));
-    if (!Parsed.has_value()) {
-        return core::Fail(core::ErrorCode::InvalidData, std::format("template '{}': invalid JSON", Path));
+    core::Result<core::Json> Parsed = core::Json::Parse(core::AsText(*Bytes));
+    if (!Parsed) {
+        return core::Fail(Parsed.error().WithContext(std::format("template '{}' is not valid JSON", Path)));
     }
-    return std::move(*Parsed);
+    return Parsed;
 }
 
 core::Result<UiListItemKind> ReadPreviewItemKind(const core::Json& Value) {
@@ -773,7 +774,7 @@ UiInputUse UiWorld::HandleInput(const UiInput& Input) {
     }
     *Current = Input;
     *Use = UiInputUse{};
-    Self->Systems.RunFrameStartSyncPoint(Entities);
+    Entities.ApplyCommands();
     world::BasicSystemContext<UiStage> Context{.TargetWorld = &Entities, .Stage = UiStage::Focus};
     if (!Self->Systems.RunStage(UiStage::Focus, Context)) {
         return {};
@@ -812,7 +813,7 @@ bool UiWorld::Update(const UiFrameOptions& Options) {
             SyncListItems(Entities, Self->Templates, *Frame);
         }
     }
-    Self->Systems.RunFrameStartSyncPoint(Entities);
+    Entities.ApplyCommands();
     for (const UiStage Stage : world::StagesOf<UiStage>) {
         if (Stage == UiStage::Focus) {
             continue;

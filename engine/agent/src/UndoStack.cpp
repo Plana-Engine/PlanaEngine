@@ -37,12 +37,8 @@ namespace {
     std::string_view Component
 ) {
     const world::IComponentPool* Pool = SourceWorld.FindPoolByName(Component);
-    core::Json Value;
-    if (Pool == nullptr || !Pool->Contains(Entity) ||
-        !Pool->SerializeEntityJson(Entity, Value, core::FieldFilter::Editable)) {
-        return core::Json{};
-    }
-    return Value;
+    return Pool != nullptr ? Pool->SerializeEntityJson(Entity, core::FieldFilter::Editable).value_or(core::Json{})
+                           : core::Json{};
 }
 
 void KeepFirstValueOfChanged(core::Json& FieldsBefore, const core::Json& Before, const core::Json& Now) {
@@ -194,6 +190,7 @@ void UndoStep::BeforeEntityDestroyed(const world::World& SourceWorld, world::Ent
         }
     }
     Record.Destroyed = std::move(Whole);
+    Record.SpawnedAtRuntime = SourceWorld.IsSpawnedAtRuntime(Entity);
 }
 
 void UndoStep::BeforeEntitySpawned(const core::Uuid& Id) {
@@ -454,6 +451,9 @@ void UndoStep::RestoreEntity(runtime::Runtime& TargetRuntime, const EntityBefore
             );
             return;
         }
+        if (Before.SpawnedAtRuntime) {
+            TargetWorld.AddOrReplace<world::RuntimeSpawnedComponent>(Entity);
+        }
         if (!Components.IsNull()) {
             if (const core::Result<void> Applied =
                     TargetWorld.ApplyEntityComponentsJson(Entity, Components, core::FieldFilter::All);
@@ -476,34 +476,29 @@ void UndoStep::RestoreEntity(runtime::Runtime& TargetRuntime, const EntityBefore
 
 void UndoStep::RestoreEntities(runtime::Runtime& TargetRuntime, UndoResult& Result) const {
     world::World& TargetWorld = TargetRuntime.GetWorld();
-    std::map<core::Uuid, std::string> Names;
     for (const EntityBefore& Before : Entities) {
-        const world::EntityId Replacement = TargetWorld.FindEntityByUuid(Before.Id);
-        if (const auto* const Name = std::as_const(TargetWorld).TryGet<world::NameComponent>(Replacement)) {
-            Names.emplace(Before.Id, Name->Name);
+        const world::EntityId Live = TargetWorld.FindEntityByUuid(Before.Id);
+        const bool WasReplaced = Before.Existed && !Before.Destroyed.IsNull();
+        if (TargetWorld.IsAlive(Live) && (WasReplaced || !Before.Existed)) {
+            TargetRuntime.GetSceneEdits().RecordDestroyed(TargetWorld, Live);
         }
-        if (Before.Existed && !Before.Destroyed.IsNull() && TargetWorld.IsAlive(Replacement)) {
-            TargetWorld.Despawn(Replacement);
+        if (TargetWorld.IsAlive(Live) && WasReplaced) {
+            TargetWorld.Despawn(Live);
         }
     }
     for (const EntityBefore& Before : std::views::reverse(Entities)) {
         RestoreEntity(TargetRuntime, Before, Result);
     }
     TargetWorld.SyncTransforms();
-    RecordRestoredAsSceneEdits(TargetRuntime, Names);
+    RecordRestoredAsSceneEdits(TargetRuntime);
 }
 
-void UndoStep::RecordRestoredAsSceneEdits(
-    runtime::Runtime& TargetRuntime,
-    const std::map<core::Uuid, std::string>& Names
-) const {
+void UndoStep::RecordRestoredAsSceneEdits(runtime::Runtime& TargetRuntime) const {
     const world::World& RestoredWorld = TargetRuntime.GetWorld();
     world::SceneEditSet& SceneEdits = TargetRuntime.GetSceneEdits();
     for (const EntityBefore& Before : Entities) {
         const world::EntityId Entity = RestoredWorld.FindEntityByUuid(Before.Id);
         if (!RestoredWorld.IsAlive(Entity)) {
-            const auto Name = Names.find(Before.Id);
-            SceneEdits.RecordDestroyed(Before.Id, Name != Names.end() ? Name->second : std::string());
             continue;
         }
         if (!Before.Destroyed.IsNull()) {
@@ -514,7 +509,7 @@ void UndoStep::RecordRestoredAsSceneEdits(
         }
         for (const auto& [Component, Values] : Before.Components) {
             if (!Values.Existed) {
-                SceneEdits.RecordComponentRemoved(Before.Id, Component);
+                SceneEdits.RecordComponentRemoved(RestoredWorld, Entity, Component);
                 continue;
             }
             std::vector<std::string> Fields;

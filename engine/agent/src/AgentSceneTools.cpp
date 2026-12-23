@@ -242,8 +242,8 @@ core::Result<core::Json> EditorCommandRegistry::HandleSceneChanges(const SceneCh
                                    : "changed"},
             {"changes", std::move(Changes)},
         };
-        if (world::PrefabInstanceInfo Instance; world::FindPrefabInstanceOf(SourceWorld, Entity, Instance)) {
-            Item["prefab"] = Instance.Prefab.GetPath();
+        if (const auto Instance = world::FindPrefabInstanceOf(SourceWorld, Entity)) {
+            Item["prefab"] = Instance->Prefab.GetPath();
         }
         Entities.PushBack(std::move(Item));
     }

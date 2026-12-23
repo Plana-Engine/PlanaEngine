@@ -29,7 +29,7 @@ core::Result<world::EntityId> ResolveTargetEntity(const world::World& TargetWorl
 }
 
 core::Result<std::string> ResolveAgentReadPath(const runtime::Runtime& Engine, std::string_view LogicalPath) {
-    std::string Physical = Engine.GetVfs().ResolveMountedReadPath(LogicalPath);
+    std::string Physical = Engine.GetVfs().MountedLooseFilePath(LogicalPath);
     if (Physical.empty()) {
         return core::Fail(
             core::ErrorCode::NotFound,

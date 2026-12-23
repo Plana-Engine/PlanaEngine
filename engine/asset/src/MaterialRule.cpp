@@ -128,8 +128,8 @@ bool ReadNumbers(core::JsonObjectReader& Reader, std::string_view Key, std::span
 const core::TypeDescriptor& MaterialLook::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<MaterialLook>("A material's look in the cook.json / .material.json rule vocabulary")
-            .EnumField("ShadingModel", &MaterialLook::ShadingModel)
-            .EnumField("Role", &MaterialLook::Role)
+            .Field("ShadingModel", &MaterialLook::ShadingModel)
+            .Field("Role", &MaterialLook::Role)
             .Field("BaseColor", &MaterialLook::BaseColor)
             .Describe("Base color rgb and alpha, multiplied with the albedo texture")
             .Field("Emissive", &MaterialLook::Emissive)
@@ -140,7 +140,7 @@ const core::TypeDescriptor& MaterialLook::DescribeType() {
             .Field("NormalScale", &MaterialLook::NormalScale)
             .Field("OcclusionStrength", &MaterialLook::OcclusionStrength)
             .Range(0.0, 1.0)
-            .EnumField("AlphaMode", &MaterialLook::AlphaMode)
+            .Field("AlphaMode", &MaterialLook::AlphaMode)
             .Field("AlphaCutoff", &MaterialLook::AlphaCutoff)
             .Range(0.0, 1.0)
             .Field("DoubleSided", &MaterialLook::DoubleSided)

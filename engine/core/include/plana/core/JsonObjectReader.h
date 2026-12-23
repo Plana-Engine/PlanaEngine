@@ -86,7 +86,7 @@ public:
             }
             Parsed.emplace_back(Text);
         }
-        if (!Texts.empty()) {
+        if (Has(Key) && !HasError()) {
             InOutValue = std::move(Parsed);
         }
     }

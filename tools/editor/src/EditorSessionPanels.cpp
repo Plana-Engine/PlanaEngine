@@ -396,11 +396,11 @@ void EditorSession::ImplState::UpdateInspectorRows() {
     if (SelectedEntity == RuntimePtr->FindOpenPrefabRoot()) {
         State.InspectorNote = "Prefab root  ·  its place comes from each instance";
     }
-    if (world::PrefabInstanceInfo Instance; world::FindPrefabInstanceOf(WorldRef, SelectedEntity, Instance)) {
+    if (const auto Instance = world::FindPrefabInstanceOf(WorldRef, SelectedEntity)) {
         State.InspectorCanOpenPrefab = true;
-        const std::string_view Prefab = FileName(Instance.Prefab.GetPath());
-        State.InspectorNote = Instance.LiveInstanceCount > 1u
-            ? std::format("{}  ·  edits change all {} instances", Prefab, Instance.LiveInstanceCount)
+        const std::string_view Prefab = FileName(Instance->Prefab.GetPath());
+        State.InspectorNote = Instance->LiveInstanceCount > 1u
+            ? std::format("{}  ·  edits change all {} instances", Prefab, Instance->LiveInstanceCount)
             : std::string(Prefab);
     }
     for (const world::IComponentPool* Pool : ListDetailsPools(WorldRef, SelectedEntity)) {

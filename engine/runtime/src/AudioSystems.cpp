@@ -370,31 +370,19 @@ core::Result<void> AddAudioSystems(
 ) {
     TargetWorld.SetService(Audio);
     TargetWorld.SetService(Sounds);
-    if (core::Result<void> Added = Systems.AddSystem(
-            world::MakeSystem(
-                {.Name = "audio.update",
-                 .Stage = world::SystemStage::Input,
-                 .InPause = world::WhilePaused::RunsInAnyPause},
-                &UpdateAudio
-            )
-        );
-        !Added) {
-        return Added;
-    }
-    if (core::Result<void> Added = Systems.AddSystem(
-            world::MakeSystem({.Name = "audio.footsteps", .Stage = world::SystemStage::Animation}, &PlayFootsteps)
-        );
-        !Added) {
-        return Added;
-    }
-    return Systems.AddSystem(
+    return Systems.AddSystems({
+        world::MakeSystem(
+            {.Name = "audio.update", .Stage = world::SystemStage::Input, .InPause = world::WhilePaused::RunsInAnyPause},
+            &UpdateAudio
+        ),
+        world::MakeSystem({.Name = "audio.footsteps", .Stage = world::SystemStage::Animation}, &PlayFootsteps),
         world::MakeSystem(
             {.Name = "audio.play_sounds",
              .Stage = world::SystemStage::Animation,
              .InPause = world::WhilePaused::RunsInAnyPause},
             &PlaySounds
-        )
-    );
+        ),
+    });
 }
 
 }  // namespace plana::runtime

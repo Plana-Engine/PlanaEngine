@@ -418,21 +418,16 @@ void InputPromptSystem(InputPromptWorld& World) {
 }  // namespace
 
 core::Result<void> AddBindSystems(UiScheduler& Systems) {
-    if (core::Result<void> Added = Systems.AddSystem(
-            world::MakeSystem<UiStage>(
-                {.Name = "ui.bind", .Stage = UiStage::Prepare, .Before = {"ui.text_resolve"}},
-                &BindSystem
-            )
-        );
-        !Added) {
-        return Added;
-    }
-    return Systems.AddSystem(
+    return Systems.AddSystems({
+        world::MakeSystem<UiStage>(
+            {.Name = "ui.bind", .Stage = UiStage::Prepare, .Before = {"ui.text_resolve"}},
+            &BindSystem
+        ),
         world::MakeSystem<UiStage>(
             {.Name = "ui.input_prompt", .Stage = UiStage::Prepare, .After = {"ui.bind"}},
             &InputPromptSystem
-        )
-    );
+        ),
+    });
 }
 
 core::Result<core::FieldKind> FindListElementKind(const world::World* Game, const UiBindSource& Source) {

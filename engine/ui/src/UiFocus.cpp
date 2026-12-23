@@ -1038,18 +1038,13 @@ void ButtonLookSystem(ButtonLookWorld& World) {
 }  // namespace
 
 core::Result<void> AddFocusSystems(UiScheduler& Systems) {
-    if (core::Result<void> Added = Systems.AddSystem(
-            world::MakeSystem<UiStage>({.Name = "ui.focus", .Stage = UiStage::Focus}, &FocusSystem, UiWrite)
-        );
-        !Added) {
-        return Added;
-    }
-    return Systems.AddSystem(
+    return Systems.AddSystems({
+        world::MakeSystem<UiStage>({.Name = "ui.focus", .Stage = UiStage::Focus}, &FocusSystem, UiWrite),
         world::MakeSystem<UiStage>(
             {.Name = "ui.button_look", .Stage = UiStage::Prepare, .After = {"ui.bind"}, .Before = {"ui.text_resolve"}},
             &ButtonLookSystem
-        )
-    );
+        ),
+    });
 }
 
 }  // namespace plana::ui

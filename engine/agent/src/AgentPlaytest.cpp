@@ -848,14 +848,9 @@ core::Result<core::Json> EditorCommandRegistry::HandlePlaytestRun(const Playtest
     if (!Physical) {
         return core::Fail(std::move(Physical).error());
     }
-    const core::Result<std::string> Text = TargetRuntime.GetVfs().ReadText(*Physical);
-    if (!Text) {
-        return core::Fail(Text.error().WithContext("playtest"));
-    }
-    std::string ParseError;
-    const std::optional<core::Json> Root = core::Json::Parse(*Text, &ParseError);
-    if (!Root.has_value()) {
-        return core::Fail(core::ErrorCode::InvalidData, std::format("{}: {}", Path, ParseError));
+    const core::Result<core::Json> Root = TargetRuntime.GetVfs().ReadJson(*Physical);
+    if (!Root) {
+        return core::Fail(Root.error().WithContext("playtest"));
     }
     core::Result<PlaytestScenario> Scenario = ParseScenario(*Root, Path, ListCommands());
     if (!Scenario) {

@@ -186,25 +186,20 @@ void ResolveDrawnCamera(DrawnCameraSystemWorld& World) {
 }  // namespace
 
 core::Result<void> AddCameraRigSystems(world::SystemScheduler& Systems) {
-    if (core::Result<void> Added = Systems.AddSystem(
-            world::MakeSystem(
-                {.Name = "gameplay.camera_rig",
-                 .Stage = world::SystemStage::Gameplay,
-                 .InPause = world::WhilePaused::RunsInAnyPause},
-                &RunCameraRigs,
-                GameplayWrite
-            )
-        );
-        !Added) {
-        return Added;
-    }
-    return Systems.AddSystem(
+    return Systems.AddSystems({
+        world::MakeSystem(
+            {.Name = "gameplay.camera_rig",
+             .Stage = world::SystemStage::Gameplay,
+             .InPause = world::WhilePaused::RunsInAnyPause},
+            &RunCameraRigs,
+            GameplayWrite
+        ),
         world::MakeSystem(
             {.Name = "gameplay.drawn_camera", .Stage = world::SystemStage::Extract},
             &ResolveDrawnCamera,
             GameplayWrite
-        )
-    );
+        ),
+    });
 }
 
 }  // namespace plana::gameplay

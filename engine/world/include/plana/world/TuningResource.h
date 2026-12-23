@@ -21,13 +21,18 @@ concept TuningResource =
         { TuningType::DescribeType() } -> std::same_as<const core::TypeDescriptor&>;
     };
 
+enum class TuningWriteStart : u8 {
+    CurrentValues,
+    Defaults,
+};
+
 struct TuningSlot {
     std::type_index Type;
     std::string_view Name;
     const core::TypeDescriptor* Descriptor = nullptr;
     core::Json Defaults;
     std::function<const void*(const World&)> Find;
-    std::function<core::Result<void>(World&, const core::Json& Values, bool OverDefaults)> Write;
+    std::function<core::Result<void>(World&, const core::Json& Values, TuningWriteStart Start)> Write;
     bool GameOwned = false;
     u64 Revision = 1;
 };

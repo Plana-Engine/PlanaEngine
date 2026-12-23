@@ -52,7 +52,7 @@ const core::TypeDescriptor& NavigationAgentRuntimeComponent::DescribeType() {
         core::TypeBuilder<NavigationAgentRuntimeComponent>(
             "Where a navigation agent is going and the way it found (runtime only)"
         )
-            .EnumField("Status", &NavigationAgentRuntimeComponent::Status)
+            .Field("Status", &NavigationAgentRuntimeComponent::Status)
             .Field("Destination", &NavigationAgentRuntimeComponent::Destination)
             .Field("Corners", &NavigationAgentRuntimeComponent::Corners)
             .Field("NextCorner", &NavigationAgentRuntimeComponent::NextCorner)
@@ -395,25 +395,20 @@ core::Result<void> AddNavigationSystems(
     NavigationService& Navigation
 ) {
     TargetWorld.SetService(Navigation);
-    if (core::Result<void> Added = Systems.AddSystem(
-            world::MakeSystem(
-                {.Name = "navigation.build_navmesh",
-                 .Stage = world::SystemStage::Physics,
-                 .Before = {"physics.step", "world.sync_transforms"},
-                 .InPause = world::WhilePaused::RunsInAnyPause},
-                &BuildNavigationMesh
-            )
-        );
-        !Added) {
-        return Added;
-    }
-    return Systems.AddSystem(
+    return Systems.AddSystems({
+        world::MakeSystem(
+            {.Name = "navigation.build_navmesh",
+             .Stage = world::SystemStage::Physics,
+             .Before = {"physics.step", "world.sync_transforms"},
+             .InPause = world::WhilePaused::RunsInAnyPause},
+            &BuildNavigationMesh
+        ),
         world::MakeSystem(
             {.Name = "navigation.follow_paths", .Stage = world::SystemStage::PrePhysics},
             &FollowPaths,
             NavigationWrite
-        )
-    );
+        ),
+    });
 }
 
 }  // namespace plana::navigation

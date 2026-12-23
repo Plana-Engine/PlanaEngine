@@ -22,6 +22,6 @@ struct ProcessLaunchRequest {
 [[nodiscard]] std::vector<std::string> GetCurrentProcessArguments();
 [[nodiscard]] std::string ReadEnvironmentVariable(std::string_view Name);
 
-[[nodiscard]] core::Result<void> LaunchDetachedProcess(const ProcessLaunchRequest& Request);
+[[nodiscard]] core::Result<void> LaunchProcess(const ProcessLaunchRequest& Request);
 
 }  // namespace plana::platform

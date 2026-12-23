@@ -187,7 +187,7 @@ core::Json McpServerBridge::HandleMessage(const core::Json& Message) {
 }
 
 std::string McpServerBridge::HandleMessageText(std::string_view MessageText) {
-    const std::optional<core::Json> Parsed = core::Json::Parse(MessageText);
+    const core::Result<core::Json> Parsed = core::Json::Parse(MessageText);
     if (!Parsed.has_value()) {
         return Dispatcher.ExecuteRequestText(MessageText);
     }
@@ -215,10 +215,10 @@ i32 McpServerBridge::RunStreamLoop(std::istream& Input, std::ostream& Output) {
     bool UseContentLength = false;
 
     while (ReadNextMcpMessage(Input, RawPayload, UseContentLength)) {
-        const std::optional<core::Json> Parsed = core::Json::Parse(RawPayload);
+        const core::Result<core::Json> Parsed = core::Json::Parse(RawPayload);
         core::Json Response;
         if (!Parsed) {
-            Response = MakeMcpError(nullptr, RpcParseError, "JSON parse error");
+            Response = MakeMcpError(nullptr, RpcParseError, "JSON parse error: " + Parsed.error().Message);
         } else {
             Response = HandleMessage(*Parsed);
         }

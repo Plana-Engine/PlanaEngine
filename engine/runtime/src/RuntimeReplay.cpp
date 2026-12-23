@@ -194,10 +194,14 @@ void Runtime::BeginInputRecording() {
             StartScene = Self->SceneRootForEdits({}, {});
         }
         Recording.StartScene = *std::move(StartScene);
-        std::vector<core::Uuid> Skipped;
         world::SceneEditSet Edits = Self->SceneEdits;
         Recording.StartInstanceEdits = world::TakeInstanceEdits(Self->ActiveWorld, Edits);
-        Edits.ApplyTo(Recording.StartScene, Skipped);
+        if (const std::vector<core::Uuid> Skipped = Edits.ApplyTo(Recording.StartScene); !Skipped.empty()) {
+            PLANA_LOG_WARN(
+                "Input recording leaves out edits of {} entities the scene file does not have",
+                Skipped.size()
+            );
+        }
     }
     Recording.StartSave = Self->LoadedSave;
     Recording.StartUiScreens = core::Json::MakeArray();

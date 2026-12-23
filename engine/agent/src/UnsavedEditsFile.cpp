@@ -23,8 +23,11 @@ namespace plana::agent {
 namespace {
 
 [[nodiscard]] core::Result<UnsavedEditsFile::Leftover> ReadLeftover(const std::string& Text) {
-    const std::optional<core::Json> Root = core::Json::Parse(Text);
-    if (!Root.has_value() || !Root->IsObject()) {
+    const core::Result<core::Json> Root = core::Json::Parse(Text);
+    if (!Root) {
+        return core::Fail(Root.error());
+    }
+    if (!Root->IsObject()) {
         return core::Fail(core::ErrorCode::InvalidData, "not a JSON object");
     }
     UnsavedEditsFile::Leftover Read;
@@ -51,8 +54,8 @@ namespace {
     if (!SourceRuntime.GetVfs().Exists(Path)) {
         return FileJson["values"].IsEmpty();
     }
-    const core::Result<std::string> Text = SourceRuntime.GetVfs().ReadText(Path);
-    return Text && core::Json::Parse(*Text) == FileJson;
+    const core::Result<core::Json> InFile = SourceRuntime.GetVfs().ReadJson(Path);
+    return InFile && *InFile == FileJson;
 }
 
 [[nodiscard]] core::Json DescribeTunings(

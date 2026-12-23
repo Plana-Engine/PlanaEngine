@@ -141,9 +141,7 @@ core::Result<void> Runtime::StartFileServices(StartedServices& Started) {
         (Self->Config.GameModule != nullptr) ? std::string(Self->Config.GameModule->GetName()) : std::string{};
     VfsConfig.GameContentRoot = Self->Config.GameContentRootDirectory;
     VfsConfig.AllowPhysicalPathFallback = Self->Config.AllowPhysicalPaths;
-    if (!Self->Vfs.Initialize(VfsConfig)) {
-        return core::Fail(core::ErrorCode::Internal, "the virtual file system did not start");
-    }
+    Self->Vfs.Initialize(VfsConfig);
     Started.VfsUp = true;
     Self->Watcher.Clear();
     Self->Particles.GetEffects().Clear();
@@ -215,7 +213,7 @@ void Runtime::LoadTuningConfigs() {
             continue;
         }
         if (Self->Config.EnableHotReload) {
-            const std::string ConfigFilePath = Self->Vfs.ResolveReadPath(ConfigPath);
+            const std::string ConfigFilePath = Self->Vfs.LooseFilePath(ConfigPath);
             if (!ConfigFilePath.empty()) {
                 WatchForHotReload(Self->Watcher, ConfigPath, ConfigFilePath);
             }
@@ -365,7 +363,7 @@ core::Result<void> Runtime::StartUi() {
     CandidateUi->SetPseudoLocalized(Self->Config.UiPseudoLocalized);
     if (Self->Config.EnableHotReload) {
         for (const std::string_view StylePath : ui::UiStyleFiles) {
-            if (const std::string Physical = Self->Vfs.ResolveReadPath(StylePath); !Physical.empty()) {
+            if (const std::string Physical = Self->Vfs.LooseFilePath(StylePath); !Physical.empty()) {
                 WatchForHotReload(Self->Watcher, StylePath, Physical);
             }
         }

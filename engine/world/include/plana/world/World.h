@@ -87,6 +87,15 @@ public:
         }
     }
 
+    [[nodiscard]] bool IsEmpty() const noexcept {
+        return PendingPrefabSpawns.empty() && PendingComponentEdits.empty() && PendingDespawns.empty();
+    }
+    void Clear() noexcept {
+        PendingPrefabSpawns.clear();
+        PendingComponentEdits.clear();
+        PendingDespawns.clear();
+    }
+
 private:
     friend class World;
 
@@ -140,9 +149,9 @@ public:
         return RequiredGameModule;
     }
 
-    // Everything the World holds between ticks, copied: entities (ids, generations, Uuids, the free list),
-    // every component pool, every copyable resource and every request/message queue.
-    // Restoring it makes the World what it was, so entities and Uuids spawned afterwards come out the same again.
+    // A copy of the entities (ids, generations, Uuids, the free list), every component pool, every copyable resource
+    // and every request/message queue. Not in it: the seed, the scene name, services and move-only resources.
+    // Entities and Uuids spawned after a restore come out the same again.
     class Snapshot;
     [[nodiscard]] core::Result<Snapshot> CaptureSnapshot() const;
     [[nodiscard]] core::Result<void> RestoreSnapshot(const Snapshot& Saved);
@@ -313,8 +322,11 @@ public:
 
     template <ReflectableComponent RuntimeType>
         requires RuntimeComponent<RuntimeType>
-    [[nodiscard]] ComponentAccess<RuntimeType>* RuntimeOf(const typename RuntimeType::WriteKey&, EntityId Entity) {
-        return RuntimeOfMutable<RuntimeType>(Entity);
+    [[nodiscard]] ComponentAccess<RuntimeType>* GetOrAddRuntime(
+        const typename RuntimeType::WriteKey&,
+        EntityId Entity
+    ) {
+        return GetOrAddRuntimeComponent<RuntimeType>(Entity);
     }
 
     template <std::movable ResourceType>
@@ -457,7 +469,7 @@ public:
     }
 
     template <TuningResource TuningType>
-    [[nodiscard]] u64 GetResourceRevision() const noexcept {
+    [[nodiscard]] u64 GetTuningRevision() const noexcept {
         const TuningSlot* const Slot = FindTuning(TuningType::TuningName);
         return Slot != nullptr ? Slot->Revision : 0u;
     }
@@ -485,7 +497,7 @@ public:
     template <ReflectableRequest RequestType>
     [[nodiscard]] std::vector<RequestType> TakeRequests() {
         EventQueue<RequestType>& Queue = GetEventQueue<RequestType>();
-        Queue.CarriedCount = 0;
+        Queue.WaitedOneTickCount = 0;
         return std::exchange(Queue.Entries, {});
     }
 
@@ -597,7 +609,6 @@ public:
     );
 
     void SyncTransforms();
-    [[nodiscard]] bool IsVisible(EntityId Entity) const;
     static constexpr u32 MaxTransformParentDepth = 8u;
     [[nodiscard]] core::Result<void> ValidateParent(EntityId Entity, const core::Uuid& ParentUuid) const;
     [[nodiscard]] std::string FindRootOnlyComponent(EntityId Entity) const;
@@ -607,10 +618,7 @@ public:
         std::span<const std::string> RemovedComponents = {}
     ) const;
     [[nodiscard]] std::string FindAllComponentRuleErrors() const;
-    [[nodiscard]] std::string RecheckComponentRules() const;
-    void MatchGlobalTransform(EntityId Entity);
-    void MatchRuntimeFollowers(usize InputPool, EntityId Entity);
-    void AddRuntimeFollower(usize InputPool, usize RuntimePool);
+    [[nodiscard]] std::string RecheckComponentRules();
 
     [[nodiscard]] DebugDrawBuffer& GetDebugDraw() noexcept {
         return DebugDraws;
@@ -646,9 +654,9 @@ private:
                 .Find = [](const World& Source) -> const void* {
                     return Source.TryGetResource<TuningType>();
                 },
-                .Write = [](World& Target, const core::Json& Values, bool OverDefaults) -> core::Result<void> {
+                .Write = [](World& Target, const core::Json& Values, TuningWriteStart Start) -> core::Result<void> {
                     auto* const Current = Target.template TryGetResource<TuningType>();
-                    TuningType Candidate = OverDefaults ? TuningType{} : *Current;
+                    TuningType Candidate = Start == TuningWriteStart::Defaults ? TuningType{} : *Current;
                     if (core::Result<void> Written =
                             TuningType::DescribeType().PatchFromJson(&Candidate, Values, core::FieldFilter::Editable);
                         !Written) {
@@ -738,7 +746,7 @@ private:
 
     template <ReflectableComponent RuntimeType>
         requires RuntimeComponent<RuntimeType>
-    [[nodiscard]] ComponentAccess<RuntimeType>* RuntimeOfMutable(EntityId Entity) {
+    [[nodiscard]] ComponentAccess<RuntimeType>* GetOrAddRuntimeComponent(EntityId Entity) {
         if (!Has<typename RuntimeType::RuntimeOf>(Entity)) {
             return nullptr;
         }
@@ -747,7 +755,14 @@ private:
 
     void AppendDescendants(std::vector<EntityId>& Entities) const;
     void DespawnSingle(EntityId Entity);
+    void SpawnPendingPrefabs();
     void ApplyComponentEdits();
+    void DespawnPending();
+    void MatchGlobalTransform(EntityId Entity);
+    void MatchRuntimeFollowers(usize InputPool, EntityId Entity);
+    void AddRuntimeFollower(usize InputPool, usize RuntimePool);
+    [[nodiscard]] core::Result<u32> CountAncestors(EntityId Entity, const core::Uuid& ParentUuid) const;
+    [[nodiscard]] u32 MeasureSubtreeHeight(EntityId Entity) const;
     [[nodiscard]] std::set<std::string> GetComponentNames(EntityId Entity) const;
     [[nodiscard]] std::string CheckComponentRules(const std::set<std::string>& Held) const;
 
@@ -849,6 +864,13 @@ private:
         u32 Generation = 1;
         bool Alive = false;
         core::Uuid Id{};
+
+        void Release() noexcept {
+            Alive = false;
+            Id = core::Uuid{};
+            // Generation 0 is an invalid EntityId.
+            Generation = std::max(Generation + 1u, 1u);
+        }
     };
 
     [[nodiscard]] EntityId SpawnUnchecked(std::string_view Name, core::Uuid AssignedUuid);
@@ -856,7 +878,7 @@ private:
 
     std::string SceneName = "untitled";
     std::string RequiredGameModule;
-    mutable std::vector<u64> CheckedMembershipRevisions;
+    std::vector<u64> CheckedMembershipRevisions;
     u64 DeterministicSeed = 0x504C414E415F5732ULL;
     u64 NextUuidCounter = 0;
     u32 UuidNamespace = 0;
@@ -897,7 +919,7 @@ private:
         virtual void RestoreEntries(const IEventQueue& Saved) = 0;
         const core::TypeDescriptor* Descriptor = nullptr;
         bool IsMessage = false;
-        usize CarriedCount = 0;
+        usize WaitedOneTickCount = 0;
     };
     template <typename EventType>
     struct EventQueue final : IEventQueue {
@@ -913,7 +935,7 @@ private:
         }
         void Clear() noexcept override {
             Entries.clear();
-            CarriedCount = 0;
+            WaitedOneTickCount = 0;
         }
         void DropOldest(usize Count) noexcept override {
             Entries.erase(
@@ -944,7 +966,7 @@ private:
             } else if (!Entries.empty()) {
                 return nullptr;
             }
-            Copy->CarriedCount = CarriedCount;
+            Copy->WaitedOneTickCount = WaitedOneTickCount;
             return Copy;
         }
         void RestoreEntries(const IEventQueue& Saved) override {
@@ -954,7 +976,7 @@ private:
             } else {
                 Entries.clear();
             }
-            CarriedCount = Source.CarriedCount;
+            WaitedOneTickCount = Source.WaitedOneTickCount;
         }
     };
     template <typename EventType>

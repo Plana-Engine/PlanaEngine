@@ -186,7 +186,7 @@ std::optional<FrameContext> Runtime::BeginFrame(const FrameClock& Clock, StageTi
         .Input = Input,
     };
     RunFrameHooks(FrameHookPoint::BeforeTicks, Context);
-    Self->Systems.RunFrameStartSyncPoint(Self->ActiveWorld);
+    Self->ActiveWorld.ApplyCommands();
     UpdateInputPrompts(Context.Input);
     HandleUiInput(Context.Input);
     LatchFrameInput(Context.Input, Clock);
@@ -197,8 +197,8 @@ std::optional<FrameContext> Runtime::BeginFrame(const FrameClock& Clock, StageTi
 void Runtime::UpdateInputPrompts(const platform::InputFrame& Input) {
     Self->LastInputDevice = platform::ResolveInputDevice(Input, Self->LastInputDevice);
     const platform::GamepadFamily Family = Self->PlatformLayer.GetGamepadFamily();
-    const u64 BindingsRevision = Self->ActiveWorld.GetResourceRevision<platform::InputBindingsParams>();
-    const u64 ImagesRevision = Self->ActiveWorld.GetResourceRevision<platform::InputPromptParams>();
+    const u64 BindingsRevision = Self->ActiveWorld.GetTuningRevision<platform::InputBindingsParams>();
+    const u64 ImagesRevision = Self->ActiveWorld.GetTuningRevision<platform::InputPromptParams>();
     if (const auto* Built = Self->ActiveWorld.TryGetResource<world::InputPrompts>(); Built != nullptr &&
         Built->Device == Self->LastInputDevice && Built->Family == Family &&
         Self->InputPromptBindingsRevision == BindingsRevision && Self->InputPromptImagesRevision == ImagesRevision) {
@@ -458,7 +458,7 @@ platform::ResolvedInputActions Runtime::ResolveTickInput(
     ActionInput.LookDelta = TickRigLookDelta;
     platform::ResolvedInputActions TickInput = Self->InputActions.Evaluate(
         Self->ActiveWorld.GetTuning<platform::InputBindingsParams>(),
-        Self->ActiveWorld.GetResourceRevision<platform::InputBindingsParams>(),
+        Self->ActiveWorld.GetTuningRevision<platform::InputBindingsParams>(),
         ActionInput
     );
     InputTickLog::ClearNegativeZeros(TickInput);
@@ -583,7 +583,7 @@ void Runtime::SetRenderInterpolation(FrameContext& Context, const FrameClock& Cl
 
 void Runtime::UpdateDrawnCameraInput(const platform::InputFrame& Input, f64 InterpolationAlpha) {
     gameplay::DrawnCameraInput Drawn{.FreeFlyMovesPerFrame = FreeFlyMovesPerFrame()};
-    if (InterpolationAlpha < 1.0 && !SequenceLocksPlayerInput(Self->ActiveWorld, Self->Sequences)) {
+    if (InterpolationAlpha < 1.0 && !Self->Sequences.LocksPlayerInput(Self->ActiveWorld)) {
         platform::InputFrame LookInput = Input;
         LookInput.LookDelta = Self->Latch.RigLookDelta;
         LookInput.DeltaSec = static_cast<f32>(Self->Config.GetFixedTimestepSec() * InterpolationAlpha);

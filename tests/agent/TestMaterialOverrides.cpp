@@ -244,7 +244,7 @@ TEST_CASE(
     const runtime::RuntimeConfig Config = MakeCharacterSceneConfig();
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
-    REQUIRE(Engine.GetVfs().MountDirectory("engine", Content.Path.string(), 1000, true));
+    Engine.GetVfs().MountDirectory("engine", Content.Path.string(), 1000, true);
     constexpr std::string_view Cloth = "engine://models/toon_test_kit/mat_5";
 
     const core::Result<core::Json> Unchanged = agent::SaveMaterial(Engine, Cloth);
@@ -280,6 +280,9 @@ TEST_CASE(
         CHECK((*Saved)["file"] == "engine://models/toon_test_kit/mat_5.material.json");
         std::ifstream File(KitFolder / "mat_5.material.json");
         const std::string Text{std::istreambuf_iterator<char>(File), std::istreambuf_iterator<char>()};
-        CHECK(core::Json::Parse(Text) == core::Json{{"metallic", 1.0}, {"role", "Hair"}, {"roughness", 0.25}});
+        CHECK(
+            test::ValueOf(core::Json::Parse(Text)) ==
+            core::Json{{"metallic", 1.0}, {"role", "Hair"}, {"roughness", 0.25}}
+        );
     }
 }

@@ -416,9 +416,9 @@ bool AiChatPanel::SendInput(const AiChatContextInfo& Info, std::string_view Type
 std::string AiChatPanel::MakeContextHeader(const AiChatContextInfo& Info) {
     std::string Header = BuildAiChatContextHeader(Info);
     const core::LogHistory& History = RuntimePtr->GetLogHistory();
-    const u64 Errors = History.CountAfter(LogSequenceSeen, core::LogLevel::Error) +
-        History.CountAfter(LogSequenceSeen, core::LogLevel::Fatal);
-    const u64 Warnings = History.CountAfter(LogSequenceSeen, core::LogLevel::Warn);
+    const u64 Errors = History.CountOfLevelAfter(LogSequenceSeen, core::LogLevel::Error) +
+        History.CountOfLevelAfter(LogSequenceSeen, core::LogLevel::Fatal);
+    const u64 Warnings = History.CountOfLevelAfter(LogSequenceSeen, core::LogLevel::Warn);
     if (Errors + Warnings > 0u) {
         Header += std::format(
             "\n[Plana Editor] log: {} new errors, {} new warnings (log_read after_sequence={})",
@@ -847,7 +847,7 @@ bool AiChatPanel::StartRebuildRestart(agent::RebuildRestartOptions Options) {
         agent::BuildRebuildRestartLaunchRequest(RepositoryRoot.string(), PlanPath);
     core::Result<void> Started = agent::WriteAiChatRestartPlan(PlanPath, Plan);
     if (Started) {
-        Started = platform::LaunchDetachedProcess(Script);
+        Started = platform::LaunchProcess(Script);
     }
     if (!Started) {
         std::error_code RemoveError;
@@ -1099,9 +1099,9 @@ void AiChatPanel::UpdateToolbar(EditorShellResource& State) {
         ToUndo == nullptr ? std::string("Takes back the AI's last reply (nothing to undo yet)") : DescribeUndo(*ToUndo);
 
     const core::LogHistory& History = RuntimePtr->GetLogHistory();
-    State.ChatLogErrors = History.CountAfter(LogSequenceSeen, core::LogLevel::Error) +
-        History.CountAfter(LogSequenceSeen, core::LogLevel::Fatal);
-    State.ChatLogWarnings = History.CountAfter(LogSequenceSeen, core::LogLevel::Warn);
+    State.ChatLogErrors = History.CountOfLevelAfter(LogSequenceSeen, core::LogLevel::Error) +
+        History.CountOfLevelAfter(LogSequenceSeen, core::LogLevel::Fatal);
+    State.ChatLogWarnings = History.CountOfLevelAfter(LogSequenceSeen, core::LogLevel::Warn);
     State.ChatShowLog = State.ChatLogErrors + State.ChatLogWarnings > 0u;
     State.ChatLogStyle = State.ChatLogErrors > 0u ? "editor_error" : "editor_question";
 }

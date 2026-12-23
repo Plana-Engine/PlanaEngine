@@ -82,13 +82,12 @@ core::Result<core::Json> LoadManifest(const std::filesystem::path& ManifestFile)
     if (!Bytes) {
         return core::Fail(Bytes.error());
     }
-    const std::optional<core::Json> Parsed =
+    const core::Result<core::Json> Parsed =
         core::Json::Parse({reinterpret_cast<const char*>(Bytes->data()), Bytes->size()});
     if (!Parsed) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
+        return core::Fail(Parsed.error().WithContext(
             std::format("'{}' is not valid JSON; delete its folder and cook again", PathToUtf8(ManifestFile))
-        );
+        ));
     }
     core::JsonObjectReader Reader(*Parsed, "asset manifest");
     u32 SchemaVersion = 0;

@@ -140,5 +140,5 @@ TEST_CASE("A rejected component batch leaves values, membership and derived pose
     CHECK(Pool.GetRevision() == Before + 1);
     World.SyncTransforms();
     CHECK(World.Get<world::GlobalTransformComponent>(Entity).Position.X == 2.0);
-    CHECK_FALSE(World.IsVisible(Entity));
+    CHECK_FALSE(world::IsShown(World, Entity));
 }

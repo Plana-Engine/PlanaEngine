@@ -1,7 +1,10 @@
 #include "plana/platform/FileWatcher.h"
 
+#include <algorithm>
 #include <filesystem>
 #include <format>
+#include <optional>
+#include <span>
 
 #include "plana/core/ByteIo.h"
 #include "plana/core/Json.h"
@@ -10,17 +13,44 @@
 
 namespace plana::platform {
 
-struct WatchedSlot {
+namespace {
+
+struct FileMetadata {
+    std::filesystem::file_time_type WriteTime{};
+    u64 SizeBytes = 0;
+
+    [[nodiscard]] bool operator==(const FileMetadata&) const = default;
+};
+
+struct WatchedFile {
     std::string LogicalPath;
     std::filesystem::path PhysicalPath;
-    std::filesystem::file_time_type LastWriteTime{};
-    u64 LastFileSize = 0;
+    FileMetadata LastMetadata;
     u64 LastContentHash = 0;
     u64 Revision = 0;
 };
 
+[[nodiscard]] std::optional<FileMetadata> ReadMetadata(const std::filesystem::path& Path) {
+    std::error_code Ec;
+    const auto WriteTime = std::filesystem::last_write_time(Path, Ec);
+    if (Ec) {
+        return std::nullopt;
+    }
+    const std::uintmax_t SizeBytes = std::filesystem::file_size(Path, Ec);
+    if (Ec) {
+        return std::nullopt;
+    }
+    return FileMetadata{.WriteTime = WriteTime, .SizeBytes = SizeBytes};
+}
+
+[[nodiscard]] u64 HashContent(std::span<const u8> Content) {
+    return core::HashString64(core::AsText(Content));
+}
+
+}  // namespace
+
 struct FileWatcher::ImplState {
-    std::vector<WatchedSlot> Slots;
+    std::vector<WatchedFile> Files;
     u64 TotalEventsEmitted = 0;
 };
 
@@ -34,111 +64,75 @@ core::Result<void> FileWatcher::WatchFile(std::string_view LogicalPath, std::str
         return core::Fail(core::ErrorCode::Internal, "a watched file needs a logical and a physical path");
     }
 
-    std::error_code Ec;
+    // The metadata is read first: a write that comes in between then still shows up as a change.
     const std::filesystem::path Target = Utf8ToPath(PhysicalPath);
-    if (!std::filesystem::is_regular_file(Target, Ec)) {
+    const std::optional<FileMetadata> Metadata = ReadMetadata(Target);
+    if (!Metadata) {
         return core::Fail(core::ErrorCode::NotFound, std::format("'{}' is not a file", PhysicalPath));
     }
-
-    const auto WriteTime = std::filesystem::last_write_time(Target, Ec);
-    const core::Result<std::vector<u8>> InitialContent = ReadFileBytes(Target);
-    if (!InitialContent) {
-        return core::Fail(InitialContent.error());
+    const core::Result<std::vector<u8>> Content = ReadFileBytes(Target);
+    if (!Content) {
+        return core::Fail(Content.error());
     }
 
-    const u64 SizeBytes = static_cast<u64>(InitialContent->size());
-    const u64 Hash = core::HashString64(core::AsText(*InitialContent));
-
-    for (WatchedSlot& Existing : Impl->Slots) {
-        if (Existing.LogicalPath == LogicalPath) {
-            Existing.PhysicalPath = Target;
-            Existing.LastWriteTime = WriteTime;
-            Existing.LastFileSize = SizeBytes;
-            Existing.LastContentHash = Hash;
-            return {};
-        }
+    auto Watched = std::ranges::find(Impl->Files, LogicalPath, &WatchedFile::LogicalPath);
+    if (Watched == Impl->Files.end()) {
+        Watched = Impl->Files.insert(Watched, WatchedFile{.LogicalPath = std::string(LogicalPath)});
     }
-
-    Impl->Slots.push_back(
-        WatchedSlot{
-            .LogicalPath = std::string(LogicalPath),
-            .PhysicalPath = Target,
-            .LastWriteTime = WriteTime,
-            .LastFileSize = SizeBytes,
-            .LastContentHash = Hash,
-            .Revision = 0,
-        }
-    );
+    Watched->PhysicalPath = Target;
+    Watched->LastMetadata = *Metadata;
+    Watched->LastContentHash = HashContent(*Content);
     return {};
 }
 
 void FileWatcher::UnwatchFile(std::string_view LogicalPath) {
-    std::erase_if(Impl->Slots, [LogicalPath](const WatchedSlot& Slot) {
-        return Slot.LogicalPath == LogicalPath;
+    std::erase_if(Impl->Files, [LogicalPath](const WatchedFile& File) {
+        return File.LogicalPath == LogicalPath;
     });
 }
 
 void FileWatcher::Clear() {
-    Impl->Slots.clear();
+    Impl->Files.clear();
 }
 
 usize FileWatcher::GetWatchedCount() const noexcept {
-    return Impl->Slots.size();
+    return Impl->Files.size();
 }
 
 std::vector<WatchedFileEvent> FileWatcher::PollChanges(bool ForceContentRead) {
     std::vector<WatchedFileEvent> Events;
-    std::error_code Ec;
-
-    for (WatchedSlot& Slot : Impl->Slots) {
-        if (!std::filesystem::exists(Slot.PhysicalPath, Ec)) {
+    for (WatchedFile& File : Impl->Files) {
+        const std::optional<FileMetadata> Metadata = ReadMetadata(File.PhysicalPath);
+        if (!Metadata || (*Metadata == File.LastMetadata && !ForceContentRead)) {
+            continue;
+        }
+        const bool WriterHasOnlyTruncatedIt = Metadata->SizeBytes == 0 && File.LastMetadata.SizeBytes > 0;
+        if (WriterHasOnlyTruncatedIt) {
             continue;
         }
 
-        const auto CurrentWriteTime = std::filesystem::last_write_time(Slot.PhysicalPath, Ec);
-        if (Ec) {
-            Ec.clear();
-            continue;
-        }
-        const u64 CurrentSize = std::filesystem::file_size(Slot.PhysicalPath, Ec);
-        if (Ec) {
-            Ec.clear();
-            continue;
-        }
-
-        if (CurrentSize == 0 && Slot.LastFileSize > 0) {
-            continue;
-        }
-
-        const bool MetadataChanged = (CurrentWriteTime != Slot.LastWriteTime) || (CurrentSize != Slot.LastFileSize);
-        if (!MetadataChanged && !ForceContentRead) {
-            continue;
-        }
-
-        const core::Result<std::vector<u8>> Content = ReadFileBytes(Slot.PhysicalPath);
+        const core::Result<std::vector<u8>> Content = ReadFileBytes(File.PhysicalPath);
         if (!Content) {
             continue;
         }
 
-        const u64 NewHash = core::HashString64(core::AsText(*Content));
-        Slot.LastWriteTime = CurrentWriteTime;
-        Slot.LastFileSize = CurrentSize;
-
-        if (NewHash == Slot.LastContentHash) {
+        const u64 NewHash = HashContent(*Content);
+        File.LastMetadata = *Metadata;
+        if (NewHash == File.LastContentHash) {
             continue;
         }
 
-        Slot.LastContentHash = NewHash;
-        ++Slot.Revision;
+        File.LastContentHash = NewHash;
+        ++File.Revision;
         ++Impl->TotalEventsEmitted;
 
         Events.push_back(
             WatchedFileEvent{
-                .LogicalPath = Slot.LogicalPath,
-                .PhysicalPath = PathToUtf8(Slot.PhysicalPath),
+                .LogicalPath = File.LogicalPath,
+                .PhysicalPath = PathToUtf8(File.PhysicalPath),
                 .Content = std::string(core::AsText(*Content)),
                 .ContentHash = NewHash,
-                .Revision = Slot.Revision,
+                .Revision = File.Revision,
             }
         );
     }
@@ -147,22 +141,22 @@ std::vector<WatchedFileEvent> FileWatcher::PollChanges(bool ForceContentRead) {
 }
 
 core::Json FileWatcher::Inspect() const {
-    core::Json Files = core::Json::MakeArray();
-    for (const WatchedSlot& Slot : Impl->Slots) {
-        Files.PushBack({
-            {"logical_path", Slot.LogicalPath},
-            {"physical_path", PathToUtf8(Slot.PhysicalPath)},
-            {"size_bytes", Slot.LastFileSize},
-            {"content_hash", Slot.LastContentHash},
-            {"revision", Slot.Revision},
+    core::Json FilesJson = core::Json::MakeArray();
+    for (const WatchedFile& File : Impl->Files) {
+        FilesJson.PushBack({
+            {"logical_path", File.LogicalPath},
+            {"physical_path", PathToUtf8(File.PhysicalPath)},
+            {"size_bytes", File.LastMetadata.SizeBytes},
+            {"content_hash", File.LastContentHash},
+            {"revision", File.Revision},
         });
     }
 
     return core::Json{
         {"subsystem", "plana::platform::FileWatcher"},
-        {"watched_count", Impl->Slots.size()},
+        {"watched_count", Impl->Files.size()},
         {"total_events_emitted", Impl->TotalEventsEmitted},
-        {"files", std::move(Files)},
+        {"files", std::move(FilesJson)},
     };
 }
 

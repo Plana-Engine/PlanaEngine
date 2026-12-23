@@ -31,11 +31,7 @@ std::string EditorSession::ImplState::ReadSceneRequiredModule(std::string_view S
     if (RuntimePtr == nullptr) {
         return {};
     }
-    const core::Result<std::string> Text = RuntimePtr->GetVfs().ReadText(ScenePath);
-    if (!Text) {
-        return {};
-    }
-    const core::Json Root = core::Json::Parse(*Text).value_or(core::Json());
+    const core::Json Root = RuntimePtr->GetVfs().ReadJson(ScenePath).value_or(core::Json());
     if (Root.IsObject() && Root.Contains("required_game_module") && Root["required_game_module"].IsString()) {
         return *Root["required_game_module"].AsString();
     }
@@ -59,12 +55,7 @@ core::Result<core::Json> EditorSession::ImplState::ReadProjectRegistry() const {
         );
     }
     const std::string Text{std::istreambuf_iterator<char>(Stream), std::istreambuf_iterator<char>()};
-    std::string ParseError;
-    std::optional<core::Json> Parsed = core::Json::Parse(Text, &ParseError);
-    if (!Parsed.has_value()) {
-        return core::Fail(core::ErrorCode::InvalidData, std::move(ParseError));
-    }
-    return *std::move(Parsed);
+    return core::Json::Parse(Text);
 }
 
 std::vector<GameProjectScene> EditorSession::ImplState::ListOtherProjectScenes() const {

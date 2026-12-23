@@ -206,7 +206,7 @@ void EditorSession::ImplState::OnInputStage(const runtime::FrameContext& Frame) 
     }
     PointerDown = Frame.Input.IsKeyDown(platform::KeyCode::MouseLeft);
     ScrollTimeline(Frame.Input);
-    FrameKeys.KeysDownMask = Frame.Input.KeysDownMask;
+    FrameKeys.KeysDown = Frame.Input.KeysDown;
     FrameKeys.AddKeyTransitions(Frame.Input);
     UpdateViewportFocus(Frame.Input);
     UpdateViewportPointer(Frame.Input);
