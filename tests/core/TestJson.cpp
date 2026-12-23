@@ -10,6 +10,8 @@
 #include <vector>
 
 #include "TestJsonText.h"
+#include "TestResult.h"
+#include "TestValueOf.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Types.h"
@@ -17,10 +19,10 @@
 using plana::core::Json;
 
 TEST_CASE("Json preserves comment delimiters inside strings while skipping surrounding comments", "[core]") {
-    const auto Parsed = Json::Parse(R"({
+    const Json Parsed = plana::test::ValueOf(Json::Parse(R"({
         /* asset */ "path": "engine://textures/stone",
         "pattern": "a/*b*/c" // literal delimiters
-    })");
+    })"));
     CHECK(Parsed == Json{{"path", "engine://textures/stone"}, {"pattern", "a/*b*/c"}});
 }
 
@@ -138,7 +140,7 @@ TEST_CASE("Json compares numbers by value and parses text without exceptions", "
     CHECK(Json{{"a", 1}} != Json{{"b", 1}});
     CHECK(Json{{"a", 1}} != Json::MakeArray({1}));
 
-    const std::optional<Json> ParsedText =
+    const plana::core::Result<Json> ParsedText =
         Json::Parse(R"({"b": [1, -2, 3.5, null, true, "s"], "a": {"c": 18446744073709551615}})");
     REQUIRE(ParsedText.has_value());
     const Json Document = ParsedText.value_or(Json());
@@ -151,13 +153,12 @@ TEST_CASE("Json compares numbers by value and parses text without exceptions", "
     CHECK(Parsed->Find("b")->Element(4)->IsBool());
     CHECK(Parsed->Find("b")->Element(5)->IsString());
     CHECK(Parsed->Find("a")->Find("c")->AsU64() == std::numeric_limits<u64>::max());
-    CHECK(Json::Parse("[1, [2, [3]]]") == Json{1, Json{2, Json::MakeArray({3})}});
+    CHECK(plana::test::ValueOf(Json::Parse("[1, [2, [3]]]")) == Json{1, Json{2, Json::MakeArray({3})}});
     const Json Duplicates = Json::Parse(R"({"k": 1, "k": 2})").value_or(Json());
     CHECK(Duplicates.Find("k")->AsI32() == 2);
 
-    std::string Error;
-    CHECK_FALSE(Json::Parse("{\"a\": }", &Error).has_value());
-    CHECK(Error.find("parse error") != std::string::npos);
+    const std::string Error = plana::test::FailureMessage(Json::Parse("{\n  \"a\": }"));
+    CHECK(Error == R"(parse error at line 2, column 8 near '"a": }')");
     CHECK_FALSE(Json::Parse("[1] trailing").has_value());
     CHECK_FALSE(Json::Parse("").has_value());
     const Json Commented = Json::Parse("// header\n{\"a\": 1 /* inline */}").value_or(Json());
@@ -201,14 +202,14 @@ TEST_CASE("Json merge patch follows RFC 7386", "[core]") {
 TEST_CASE("Json parses and writes text: integer kinds, big numbers, non-finite floats, one-item braces", "[core]") {
     using namespace plana;
 
-    const std::optional<Json> ParsedText =
+    const plana::core::Result<Json> ParsedText =
         Json::Parse(R"({"a": [1, -2, 2.5, "s", true, null], "o": {"k": 18446744073709551615}})");
     REQUIRE(ParsedText.has_value());
     const Json Parsed = ParsedText.value_or(Json());
     CHECK(Parsed.Find("a")->Element(0)->GetKind() == Json::Kind::Unsigned);
     CHECK(Parsed.Find("a")->Element(1)->GetKind() == Json::Kind::Integer);
     CHECK(core::ToCompactJsonText(Parsed) == "{\"a\":[1,-2,2.5,\"s\",true,null],\"o\":{\"k\":18446744073709551615}}");
-    CHECK(Json::Parse(core::ToCompactJsonText(Parsed)) == ParsedText);
+    CHECK(plana::test::ValueOf(Json::Parse(core::ToCompactJsonText(Parsed))) == Parsed);
     CHECK(core::ToCompactJsonText(Json(std::nan(""))) == "null");
     CHECK(core::ToCompactJsonText(Json("tab\there")) == "\"tab\\there\"");
     CHECK_FALSE(Json::Parse("{").has_value());

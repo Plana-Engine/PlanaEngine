@@ -67,6 +67,11 @@ struct CharacterMoveInputComponent {
     f32 MoveSpeedMps = 1.6f;
     bool Crouch = false;
 
+    [[nodiscard]] core::Vec3 WorldMoveInput() const noexcept {
+        return (core::YawRight(ReferenceYawRad.Value) * MoveInput.x) +
+            (core::YawForward(ReferenceYawRad.Value) * MoveInput.y);
+    }
+
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 

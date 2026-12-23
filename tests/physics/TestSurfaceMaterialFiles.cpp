@@ -23,7 +23,7 @@ TEST_CASE("Surface material files save, load and refuse bad content", "[physics]
     using plana::physics::SurfaceType;
     const plana::test::ScopedTemporaryDirectory Folder("surface_material_files");
     plana::platform::VirtualFileSystem Vfs;
-    REQUIRE(Vfs.Initialize({.CustomContentRoot = Folder.Path.generic_string()}));
+    Vfs.Initialize({.CustomContentRoot = Folder.Path.generic_string()});
 
     plana::world::World Saved;
     plana::physics::PhysicsWorld::RegisterComponents(Saved);

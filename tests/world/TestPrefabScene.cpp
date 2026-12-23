@@ -113,7 +113,7 @@ struct TurretContent {
             << plana::core::ToCompactJsonText(MakeSpotterPrefab());
         plana::platform::VfsConfig Config{};
         Config.GameContentRoot = Directory.Path.string();
-        REQUIRE(Vfs.Initialize(Config));
+        Vfs.Initialize(Config);
         plana::runtime::Runtime::RegisterEngineComponents(Target);
         Target.GetPrefabs().SetFileSystem(&Vfs);
     }
@@ -281,7 +281,7 @@ TEST_CASE("Prefab scenes: instance edits a scene cannot hold are taken out and m
     World.Set(Barrel, Moved);
     const std::vector<std::string> PositionField = {"position"};
     Edits.RecordFields(World, Barrel, "Transform", PositionField);
-    Edits.RecordComponentRemoved(World.GetUuid(Barrel), "ChildOf");
+    Edits.RecordComponentRemoved(World, Barrel, "ChildOf");
 
     const plana::core::Json Taken = plana::world::TakeInstanceEdits(World, Edits);
     const plana::core::Json& SpotterEdits = Taken[FirstRootUuid];
@@ -348,4 +348,20 @@ TEST_CASE("Scene hot reload keeps a component added live and removes one the fil
     REQUIRE(plana::world::SceneSerializer::HotReloadFromJson(World, Second, &First));
     CHECK(World.Has<plana::world::DepthOfFieldComponent>(Target));
     CHECK_FALSE(World.Has<plana::world::CameraComponent>(Target));
+}
+
+TEST_CASE("Hot reload puts back the prefab's own link when the scene file drops it", "[world][prefab][scene]") {
+    TurretContent Content;
+    plana::world::World& World = Content.Target;
+    const plana::core::Json Linked = MakeScene({MakeSpotterEntry(TargetUuid), MakeTargetEntry()});
+    const plana::core::Json Unlinked = MakeScene({MakeSpotterEntry(nullptr), MakeTargetEntry()});
+    REQUIRE(plana::world::SceneSerializer::FromJson(World, Linked));
+    const plana::world::EntityId Spotter = World.FindEntityByUuid(ParseUuid(FirstRootUuid));
+    REQUIRE(World.Get<plana::world::DepthOfFieldComponent>(Spotter).FocusTarget.Id == ParseUuid(TargetUuid));
+    World.Get<plana::world::DepthOfFieldComponent>(Spotter).ApertureFStop = 9.0f;
+
+    REQUIRE(plana::world::SceneSerializer::HotReloadFromJson(World, Unlinked, &Linked));
+    const auto& Lens = World.Get<plana::world::DepthOfFieldComponent>(Spotter);
+    CHECK_FALSE(Lens.FocusTarget.IsSet());
+    CHECK(Lens.ApertureFStop == 9.0f);
 }

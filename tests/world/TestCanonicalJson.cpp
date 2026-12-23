@@ -88,7 +88,7 @@ TEST_CASE("Committed content JSON files are in canonical form", "[world][core][j
             continue;
         }
         const std::string Text = ReadWholeFile(DirectoryEntry.path());
-        const std::optional<plana::core::Json> Parsed = plana::core::Json::Parse(Text);
+        const plana::core::Result<plana::core::Json> Parsed = plana::core::Json::Parse(Text);
         if (!Parsed.has_value() || plana::core::ToCanonicalJsonText(*Parsed) != Text) {
             NotCanonical.push_back(Relative);
         }
@@ -98,7 +98,7 @@ TEST_CASE("Committed content JSON files are in canonical form", "[world][core][j
             continue;
         }
         const std::string Text = ReadWholeFile(DirectoryEntry.path());
-        const std::optional<plana::core::Json> Parsed = plana::core::Json::Parse(Text);
+        const plana::core::Result<plana::core::Json> Parsed = plana::core::Json::Parse(Text);
         if (!Parsed.has_value() || plana::core::ToCanonicalJsonText(*Parsed) != Text) {
             NotCanonical.push_back("tests/scenes/" + DirectoryEntry.path().filename().generic_string());
         }
@@ -121,7 +121,7 @@ TEST_CASE("Scene saves write only edited fields and keep other changes on disk",
     plana::platform::VirtualFileSystem Vfs;
     plana::platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = TemporaryDirectory.generic_string();
-    REQUIRE(Vfs.Initialize(VfsConfig));
+    Vfs.Initialize(VfsConfig);
 
     plana::world::World LiveWorld(0x5EEDULL);
     LiveWorld.SetSceneName("patch_back");
@@ -164,8 +164,7 @@ TEST_CASE("Scene saves write only edited fields and keep other changes on disk",
     LiveWorld.Set(Crate, EditedCrateTransform);
 
     plana::core::Json ToSave = OnDisk;
-    std::vector<plana::core::Uuid> Skipped;
-    Edits.ApplyTo(ToSave, Skipped);
+    const std::vector<plana::core::Uuid> Skipped = Edits.ApplyTo(ToSave);
     CHECK(Skipped.empty());
     REQUIRE(Vfs.WriteTextAtomic(Path, plana::core::ToCanonicalJsonText(ToSave)));
 

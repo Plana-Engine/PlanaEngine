@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 #include <span>
 #include <string_view>
 #include <vector>
@@ -51,7 +52,7 @@ struct NavigationAgentRuntimeComponent {
     core::WorldPosition64 Destination{0.0, 0.0, 0.0};
     std::vector<core::WorldPosition64> Corners;
     u32 NextCorner = 0;
-    u64 PlannedMeshVersion = 0;
+    std::optional<u64> PlannedMeshVersion;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

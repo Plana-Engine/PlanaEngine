@@ -23,17 +23,20 @@ namespace plana::agent {
 namespace {
 
 [[nodiscard]] core::Result<UnsavedEditsFile::Leftover> ReadLeftover(const std::string& Text) {
-    const std::optional<core::Json> Root = core::Json::Parse(Text);
-    if (!Root.has_value() || !Root->IsObject()) {
+    const core::Result<core::Json> Root = core::Json::Parse(Text);
+    if (!Root) {
+        return core::Fail(Root.error());
+    }
+    if (!Root->IsObject()) {
         return core::Fail(core::ErrorCode::InvalidData, "not a JSON object");
     }
     UnsavedEditsFile::Leftover Read;
     core::JsonObjectReader Reader(*Root, "unsaved edits");
     Reader.ReadRequired("scene_path", Read.ScenePath);
-    Reader.ReadRaw("scene_edits", Read.SceneEdits);
-    Reader.ReadRaw("tunings", Read.Tunings);
-    Reader.ReadRaw("materials", Read.Materials);
-    Reader.ReadRaw("particle_effects", Read.ParticleEffects);
+    Reader.Read("scene_edits", Read.SceneEdits);
+    Reader.Read("tunings", Read.Tunings);
+    Reader.Read("materials", Read.Materials);
+    Reader.Read("particle_effects", Read.ParticleEffects);
     if (core::Result<void> Done = Reader.Finish(); !Done) {
         return core::Fail(std::move(Done).error());
     }
@@ -56,8 +59,8 @@ namespace {
     if (!SourceRuntime.GetVfs().Exists(Path)) {
         return FileJson["values"].IsEmpty();
     }
-    const core::Result<std::string> Text = SourceRuntime.GetVfs().ReadText(Path);
-    return Text && core::Json::Parse(*Text) == FileJson;
+    const core::Result<core::Json> InFile = SourceRuntime.GetVfs().ReadJson(Path);
+    return InFile && *InFile == FileJson;
 }
 
 [[nodiscard]] core::Json DescribeTunings(

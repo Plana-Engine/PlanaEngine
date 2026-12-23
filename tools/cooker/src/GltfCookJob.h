@@ -90,8 +90,7 @@ private:
         std::string& OutLogicalPath,
         std::array<u64, 2>& OutHash
     );
-    // Optional `<model>.cook.json` sidecar: per-material Toon role / texture overrides (FaceSdf, Ramp, MatCap)
-    // and outline options that plain glTF / VRM cannot express.
+    // Optional `<model>.cook.json` sidecar. The skeleton stages read its humanoid bones, so it loads first.
     [[nodiscard]] core::Result<void> LoadCookSidecar();
     void CookSidecarTexture(
         const std::string& RelativeFile,
@@ -158,7 +157,6 @@ private:
     const std::filesystem::path OutputDirectory;
     const GltfCookOptions& Options;
     GltfCookSummary& Summary;
-    const std::string Stem;
     const std::string Prefix;
 
     std::vector<i32> NodeParentIndices;

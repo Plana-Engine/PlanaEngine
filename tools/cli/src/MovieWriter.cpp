@@ -64,8 +64,7 @@ core::Result<void> PrepareMovieDirectory(const std::filesystem::path& Directory)
 namespace {
 
 core::Json ParseCaptureMetadata(const std::string& Text) {
-    std::optional<core::Json> Parsed = core::Json::Parse(Text);
-    return Parsed.has_value() ? std::move(*Parsed) : core::Json::MakeObject();
+    return core::Json::Parse(Text).value_or(core::Json::MakeObject());
 }
 
 u64 AudioFramesBefore(u64 FrameNumber, f64 FrameDurationSec, u32 SampleRate) {

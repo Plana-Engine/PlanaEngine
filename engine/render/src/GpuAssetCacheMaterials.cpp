@@ -89,9 +89,8 @@ u32 GpuAssetCache::ImplState::ResolveMaterialIndex(
 
         It = MaterialsByPath.emplace(Key, std::move(NewMaterial)).first;
     } else {
-        const asset::AssetLoadState State = It->second.CpuLease.IsValid()
-            ? Assets.GetMaterialState(It->second.CpuLease.Get())
-            : asset::AssetLoadState::Unloaded;
+        const asset::AssetLoadState State = It->second.CpuLease.IsValid() ? Assets.GetState(It->second.CpuLease.Get())
+                                                                          : asset::AssetLoadState::Unloaded;
         if (State == asset::AssetLoadState::Unloaded) {
             It->second.CpuLease = WaitIfLoading ? Assets.LoadMaterialSync(Key) : Assets.LoadMaterialAsync(Key);
         } else if (WaitIfLoading && State == asset::AssetLoadState::Loading) {

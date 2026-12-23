@@ -12,59 +12,62 @@ namespace plana::gameplay {
 
 namespace {
 
-struct RigLookYaw {
+struct FollowingCamera {
     world::EntityId Camera{};
     world::EntityId Followed{};
-    core::Radians Yaw{0.0f};
+    core::Radians LookYaw{0.0f};
 };
+
+// The active camera comes first, so it wins when several cameras follow one character.
+[[nodiscard]] std::vector<FollowingCamera> ListFollowingCameras(const PlayerCharacterInputWorld& World) {
+    std::vector<FollowingCamera> Cameras;
+    const auto AddEnabled = [&](world::EntityId Camera, const auto& Rig, core::Degrees LookYawDeg) {
+        if (Rig.Enabled) {
+            Cameras.push_back(
+                {.Camera = Camera, .Followed = FindFollowedEntity(World, Rig), .LookYaw = core::ToRadians(LookYawDeg)}
+            );
+        }
+    };
+    World.Each<ThirdPersonCameraComponent, ThirdPersonCameraRuntimeComponent>(
+        [&](world::EntityId Camera,
+            const ThirdPersonCameraComponent& Rig,
+            const ThirdPersonCameraRuntimeComponent& Run) {
+            AddEnabled(Camera, Rig, Run.OrbitYawDeg);
+        }
+    );
+    World.Each<FirstPersonCameraComponent, FirstPersonCameraRuntimeComponent>(
+        [&](world::EntityId Camera,
+            const FirstPersonCameraComponent& Rig,
+            const FirstPersonCameraRuntimeComponent& Run) {
+            AddEnabled(Camera, Rig, Run.YawDeg);
+        }
+    );
+    World.Each<FixedAngleCameraComponent>([&](world::EntityId Camera, const FixedAngleCameraComponent& Rig) {
+        AddEnabled(Camera, Rig, Rig.YawDeg);
+    });
+    const world::EntityId Active = world::ActiveCameraOf(World);
+    std::ranges::stable_partition(Cameras, [Active](const FollowingCamera& Entry) {
+        return Entry.Camera == Active;
+    });
+    return Cameras;
+}
 
 }  // namespace
 
 void ApplyPlayerCharacterInput(PlayerCharacterInputWorld& World) {
-    std::vector<RigLookYaw> LookYaws;
-    World.Each<ThirdPersonCameraComponent>([&](world::EntityId Camera, const ThirdPersonCameraComponent& Rig) {
-        const auto* RigRun = World.TryGet<ThirdPersonCameraRuntimeComponent>(Camera);
-        if (Rig.Enabled && RigRun != nullptr) {
-            LookYaws.push_back(
-                {.Camera = Camera,
-                 .Followed = FindFollowedEntity(World, Rig),
-                 .Yaw = core::ToRadians(RigRun->OrbitYawDeg)}
-            );
-        }
-    });
-    World.Each<FirstPersonCameraComponent>([&](world::EntityId Camera, const FirstPersonCameraComponent& Rig) {
-        const auto* Look = World.TryGet<FirstPersonCameraRuntimeComponent>(Camera);
-        if (Rig.Enabled && Look != nullptr) {
-            LookYaws.push_back(
-                {.Camera = Camera, .Followed = FindFollowedEntity(World, Rig), .Yaw = core::ToRadians(Look->YawDeg)}
-            );
-        }
-    });
-    World.Each<FixedAngleCameraComponent>([&](world::EntityId Camera, const FixedAngleCameraComponent& Rig) {
-        if (Rig.Enabled) {
-            LookYaws.push_back(
-                {.Camera = Camera, .Followed = FindFollowedEntity(World, Rig), .Yaw = core::ToRadians(Rig.YawDeg)}
-            );
-        }
-    });
-    const world::EntityId ActiveCamera = world::ActiveCameraOf(World);
-    std::ranges::stable_partition(LookYaws, [&](const auto& Entry) {
-        return Entry.Camera == ActiveCamera;
-    });
+    const std::vector<FollowingCamera> Cameras = ListFollowingCameras(World);
     World.Each<PlayerComponent>([&](world::EntityId, const PlayerComponent& Player) {
         const world::EntityId Entity = World.Resolve(Player.Controlled);
-        const auto* const Character = World.TryGet<physics::CharacterControllerComponent>(Entity);
-        auto* const MoveIntent = World.TryGet<physics::CharacterMoveInputComponent>(Entity);
+        const auto* Character = World.TryGet<physics::CharacterControllerComponent>(Entity);
+        auto* MoveIntent = World.TryGet<physics::CharacterMoveInputComponent>(Entity);
         if (Character == nullptr || MoveIntent == nullptr || !Character->Enabled) {
             return;
         }
-        const platform::ResolvedInputActions& Input = World.GetResource<PlayerInputs>().ForPlayer(Player);
-        for (const RigLookYaw& Rig : LookYaws) {
-            if (Rig.Followed == Entity) {
-                MoveIntent->ReferenceYawRad = Rig.Yaw;
-                break;
-            }
+        if (const auto Camera = std::ranges::find(Cameras, Entity, &FollowingCamera::Followed);
+            Camera != Cameras.end()) {
+            MoveIntent->ReferenceYawRad = Camera->LookYaw;
         }
+        const platform::ResolvedInputActions& Input = World.GetResource<PlayerInputs>().ForPlayer(Player);
         MoveIntent->MoveInput = Input.MoveVector;
         MoveIntent->Crouch = Input.IsActionDown("crouch"_id);
         const auto* CharacterRun = World.TryGet<physics::CharacterControllerRuntimeComponent>(Entity);

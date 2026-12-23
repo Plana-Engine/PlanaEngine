@@ -291,7 +291,10 @@ private:
     [[nodiscard]] core::Result<core::Json> HandleRenderRecord(const RenderRecordParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleCaptureRead(const CaptureReadParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleCaptureRestore(const CaptureRestoreParams& Params);
-    [[nodiscard]] core::Result<core::Json> ReadCaptureMetadata(const std::string& Path);
+    [[nodiscard]] core::Result<core::Json> ReadCaptureMetadata(
+        const std::string& Path,
+        std::optional<f64> AtSec = std::nullopt
+    );
     [[nodiscard]] core::Result<core::Json> HandlePerformanceSnapshot(const PerformanceInspectParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleSceneLoad(const SceneLoadParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleSceneSave(const SceneSaveParams& Params);
@@ -343,6 +346,8 @@ private:
     [[nodiscard]] core::Result<core::Json> HandleParticlePlay(const ParticlePlayParams& Params);
 
     [[nodiscard]] core::Result<core::Json> HandleReplaySave(const ReplaySaveParams& Params);
+    // A .replay.json file, or the play inside a recording.
+    [[nodiscard]] core::Result<core::Json> ReadReplay(const std::string& Path);
     [[nodiscard]] core::Result<core::Json> HandleReplayPlay(const ReplayPlayParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleReplayInspect(const ReplayInspectParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleReplayStop(const ReplayStopParams& Params);

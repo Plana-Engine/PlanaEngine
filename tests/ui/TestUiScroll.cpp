@@ -155,7 +155,7 @@ TEST_CASE("A scrolling Node moves its children by its ScrollPosition, kept insid
 
 TEST_CASE("The wheel scrolls a list only when no button outside the list covers it", "[ui][scroll][focus]") {
     ScrollTestWorld Test;
-    const std::optional<core::Json> Screen = core::Json::Parse(R"({
+    const core::Result<core::Json> Screen = core::Json::Parse(R"({
       "schema_version": 5,
       "screen": "covered",
       "input_mode": "menu",
@@ -314,7 +314,7 @@ TEST_CASE("A panel style image draws as a 9-slice over the fill", "[ui][image]")
 
 TEST_CASE("Panel style images read from the style files", "[ui][image][style]") {
     const auto Read = [](const char* Panel) {
-        std::optional<core::Json> File = core::Json::Parse(
+        core::Result<core::Json> File = core::Json::Parse(
             std::string(R"({"palette": {"gold": [1, 0.8, 0, 1]}, "panel_styles": {"framed": )") + Panel + "}}"
         );
         REQUIRE(File.has_value());

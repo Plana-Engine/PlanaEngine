@@ -3,8 +3,12 @@
 #include <algorithm>
 #include <optional>
 
+#include "CameraRigSystem.h"
+#include "CameraShakePose.h"
 #include "GameplayWriteKey.h"
+#include "RigLook.h"
 #include "plana/gameplay/CameraRig.h"
+#include "plana/gameplay/CameraShake.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/DrawPose.h"
@@ -15,28 +19,6 @@
 namespace plana::gameplay {
 
 namespace {
-
-using CameraRigSystemWorld = world::SystemWorld<
-    world::Reads<
-        world::CameraComponent,
-        ThirdPersonCameraComponent,
-        FirstPersonCameraComponent,
-        FixedAngleCameraComponent,
-        PlayerComponent,
-        PlayerInputs,
-        world::FixedTime,
-        physics::PhysicsWorld>,
-    world::Writes<
-        world::TransformComponent,
-        world::ProjectionComponent,
-        ThirdPersonCameraRuntimeComponent,
-        FirstPersonCameraRuntimeComponent>,
-    world::Sends<>,
-    world::Takes<CameraAimRequest>>;
-
-void RunCameraRigs(CameraRigSystemWorld& World) {
-    StepCameraRigs(World);
-}
 
 using DrawnCameraSystemWorld = world::SystemWorld<
     world::Reads<
@@ -55,43 +37,75 @@ using DrawnCameraSystemWorld = world::SystemWorld<
         ThirdPersonCameraRuntimeComponent,
         FirstPersonCameraComponent,
         FirstPersonCameraRuntimeComponent,
+        CameraShakeComponent,
+        CameraShakeRuntimeComponent,
         PlayerComponent>,
     world::Writes<world::DrawnCamera>>;
 
-std::optional<CameraRigView> ResolveThirdPersonDrawView(
+struct DrawnView {
+    core::WorldPosition64 Position{};
+    core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
+};
+
+// Look input that no tick has used yet turns the drawn view of the camera that follows this machine's player.
+template <typename RigComponent>
+[[nodiscard]] core::Vec2 PendingLookOf(const DrawnCameraSystemWorld& World, const RigComponent& Rig) {
+    const world::EntityId Player = FindControllingPlayer(World, FindFollowedEntity(World, Rig));
+    const auto* Local = World.TryGet<PlayerComponent>(Player);
+    return Local != nullptr && Local->Slot == 0u ? World.GetResource<DrawnCameraInput>().PendingLook
+                                                 : core::Vec2{0.0f, 0.0f};
+}
+
+[[nodiscard]] std::optional<DrawnView> ResolveThirdPersonView(
     const DrawnCameraSystemWorld& World,
     const world::FrameTime& Time,
-    const core::Vec2& PendingLook,
-    world::EntityId CameraEntity
+    world::EntityId Camera
 ) {
-    const world::EntityId Pivot = FindThirdPersonPivot(World, CameraEntity);
-    const auto* PivotTick = World.TryGet<world::GlobalTransformComponent>(Pivot);
+    const auto* Rig = World.TryGet<ThirdPersonCameraComponent>(Camera);
+    const auto* Run = World.TryGet<ThirdPersonCameraRuntimeComponent>(Camera);
+    const auto* Transform = World.TryGet<world::TransformComponent>(Camera);
+    if (Rig == nullptr || !Rig->Enabled || Run == nullptr || !Run->HasStarted || Transform == nullptr ||
+        World.Has<world::ChildOfComponent>(Camera)) {
+        return std::nullopt;
+    }
+    const world::EntityId PivotEntity = FindOrbitPivot(World, *Rig);
+    const auto* PivotTick = World.TryGet<world::GlobalTransformComponent>(PivotEntity);
     if (PivotTick == nullptr) {
         return std::nullopt;
     }
-    const core::DVec3 PivotDrawOffset =
-        world::BlendBetweenTicks(World, Time, Pivot, *PivotTick).Position.OffsetFrom(PivotTick->Position);
-    return ResolveThirdPersonView(
-        World,
+    const core::DVec3 PivotMovedM =
+        world::BlendBetweenTicks(World, Time, PivotEntity, *PivotTick).Position.OffsetFrom(PivotTick->Position);
+    const RigLook TickLook{.YawDeg = Run->OrbitYawDeg, .PitchDeg = Run->OrbitPitchDeg};
+    const RigLook Look = TurnedBy(TickLook, PendingLookOf(World, *Rig), *Rig);
+    const core::Vec3 ShoulderMovedM = (Look.HorizontalRight() - TickLook.HorizontalRight()) * Rig->ShoulderOffsetM.x;
+    const core::WorldPosition64 Pivot = Transform->Position.Translated(TickLook.Forward() * Run->CurrentArmLengthM)
+                                            .Translated(PivotMovedM)
+                                            .Translated(ShoulderMovedM);
+    const SpringArm Arm = FitArmToWalls(
         World.GetResource<physics::PhysicsWorld>(),
-        CameraEntity,
-        PendingLook,
-        PivotDrawOffset
+        *Rig,
+        Pivot,
+        Look.Forward(),
+        {FindFollowedEntity(World, *Rig), PivotEntity}
     );
+    const f32 ArmLengthM = std::min(Run->CurrentArmLengthM, Arm.LengthM);
+    return DrawnView{.Position = Pivot.Translated(-Look.Forward() * ArmLengthM), .Rotation = Look.Rotation()};
 }
 
-std::optional<core::Quat> ResolveFirstPersonDrawLook(
+[[nodiscard]] std::optional<core::Quat> ResolveFirstPersonRotation(
     const DrawnCameraSystemWorld& World,
-    const core::Vec2& PendingLook,
-    world::EntityId CameraEntity,
-    const world::GlobalTransformComponent& TickTransform
+    world::EntityId Camera,
+    const world::GlobalTransformComponent& Tick
 ) {
-    const auto* Local = World.TryGet<world::TransformComponent>(CameraEntity);
-    const std::optional<core::Quat> Turned = ResolveFirstPersonLook(World, CameraEntity, PendingLook);
-    if (Local == nullptr || !Turned.has_value()) {
+    const auto* Rig = World.TryGet<FirstPersonCameraComponent>(Camera);
+    const auto* Run = World.TryGet<FirstPersonCameraRuntimeComponent>(Camera);
+    const auto* Transform = World.TryGet<world::TransformComponent>(Camera);
+    if (Rig == nullptr || !Rig->Enabled || Run == nullptr || !Run->HasStarted || Transform == nullptr) {
         return std::nullopt;
     }
-    return glm::normalize(TickTransform.Rotation * glm::inverse(Local->Rotation) * *Turned);
+    const RigLook Look = TurnedBy({.YawDeg = Run->YawDeg, .PitchDeg = Run->PitchDeg}, PendingLookOf(World, *Rig), *Rig);
+    const core::Quat ParentRotation = Tick.Rotation * glm::inverse(Transform->Rotation);
+    return glm::normalize(ParentRotation * Look.Rotation());
 }
 
 world::GlobalTransformComponent ResolveRigPose(
@@ -100,18 +114,16 @@ world::GlobalTransformComponent ResolveRigPose(
     const world::GlobalTransformComponent& Tick
 ) {
     const world::FrameTime& Time = World.GetResource<world::FrameTime>();
-    const DrawnCameraInput& Input = World.GetResource<DrawnCameraInput>();
     world::GlobalTransformComponent Pose = world::BlendBetweenTicks(World, Time, CameraEntity, Tick);
-    if (Input.FreeFlyMovesPerFrame && World.Has<world::FreeFlyCameraComponent>(CameraEntity)) {
+    if (World.GetResource<DrawnCameraInput>().FreeFlyMovesPerFrame &&
+        World.Has<world::FreeFlyCameraComponent>(CameraEntity)) {
         Pose = Tick;
     } else if (Time.InterpolationAlpha < 1.0 && Time.LatestTick != 0u) {
-        if (const std::optional<CameraRigView> View =
-                ResolveThirdPersonDrawView(World, Time, Input.PendingLook, CameraEntity)) {
+        if (const std::optional<DrawnView> View = ResolveThirdPersonView(World, Time, CameraEntity)) {
             Pose.Position = View->Position;
             Pose.Rotation = View->Rotation;
         } else {
-            Pose.Rotation =
-                ResolveFirstPersonDrawLook(World, Input.PendingLook, CameraEntity, Tick).value_or(Pose.Rotation);
+            Pose.Rotation = ResolveFirstPersonRotation(World, CameraEntity, Tick).value_or(Pose.Rotation);
         }
     }
     return Pose;
@@ -161,6 +173,18 @@ void ApplyCameraBlend(world::DrawnCamera& Drawn) {
         glm::mix(Drawn.BlendFromProjection.OrthographicHeightM, Drawn.Projection.OrthographicHeightM, Eased);
 }
 
+void ApplyCameraShake(const DrawnCameraSystemWorld& World, world::DrawnCamera& Drawn) {
+    const auto* Shake = World.TryGet<CameraShakeComponent>(Drawn.Entity);
+    const auto* Run = World.TryGet<CameraShakeRuntimeComponent>(Drawn.Entity);
+    if (Shake == nullptr || Run == nullptr) {
+        return;
+    }
+    const CameraShakePose Added =
+        ResolveCameraShake(*Shake, *Run, World.GetResource<world::FrameTime>().InterpolationAlpha);
+    Drawn.Pose.Position = Drawn.Pose.Position.Translated(Drawn.Pose.Rotation * Added.OffsetM);
+    Drawn.Pose.Rotation = glm::normalize(Drawn.Pose.Rotation * Added.Turn);
+}
+
 void ResolveDrawnCamera(DrawnCameraSystemWorld& World) {
     world::DrawnCamera& Drawn = World.GetResource<world::DrawnCamera>();
     const world::DrawnCamera Previous = Drawn;
@@ -180,31 +204,21 @@ void ResolveDrawnCamera(DrawnCameraSystemWorld& World) {
     Drawn.Projection = Projection != nullptr ? *Projection : world::ProjectionComponent{};
     TrackCameraSwitch(Drawn, Previous, *Camera, Time);
     ApplyCameraBlend(Drawn);
+    ApplyCameraShake(World, Drawn);
     Drawn.AheadOfTicks = Drawn.Pose.Position != Blended.Position || Drawn.Pose.Rotation != Blended.Rotation;
 }
 
 }  // namespace
 
 core::Result<void> AddCameraRigSystems(world::SystemScheduler& Systems) {
-    if (core::Result<void> Added = Systems.AddSystem(
-            world::MakeSystem(
-                {.Name = "gameplay.camera_rig",
-                 .Stage = world::SystemStage::Gameplay,
-                 .InPause = world::WhilePaused::RunsInAnyPause},
-                &RunCameraRigs,
-                GameplayWrite
-            )
-        );
-        !Added) {
-        return Added;
-    }
-    return Systems.AddSystem(
+    return Systems.AddSystems({
+        DescribeCameraRigSystem(),
         world::MakeSystem(
             {.Name = "gameplay.drawn_camera", .Stage = world::SystemStage::Extract},
             &ResolveDrawnCamera,
             GameplayWrite
-        )
-    );
+        ),
+    });
 }
 
 }  // namespace plana::gameplay

@@ -34,6 +34,9 @@ template <typename IntegerType>
 
 class JsonSaxBuilder final {
 public:
+    explicit JsonSaxBuilder(std::string_view ParsedText) noexcept
+        : Text(ParsedText) {}
+
     // NOLINTBEGIN(readability-identifier-naming)
     bool null() {
         return Add(Json{});
@@ -75,8 +78,16 @@ public:
     bool end_array() {
         return Close();
     }
-    bool parse_error(usize Position, const std::string& LastToken, const nlohmann::detail::exception&) {
-        Error = std::format("parse error at byte {} near '{}'", Position, LastToken);
+    // what() of the exception is already freed text on MSVC with _HAS_EXCEPTIONS=0.
+    bool parse_error(usize CharactersRead, const std::string& LastToken, const nlohmann::detail::exception&) {
+        const std::string_view Before = Text.substr(0, CharactersRead - 1);
+        const usize LineBegin = Before.rfind('\n') + 1;
+        Error = std::format(
+            "parse error at line {}, column {} near '{}'",
+            std::ranges::count(Before, '\n') + 1,
+            Before.size() - LineBegin + 1,
+            LastToken
+        );
         return false;
     }
 
@@ -112,6 +123,7 @@ private:
         return Add(std::move(Finished));
     }
 
+    std::string_view Text;
     std::vector<Frame> Stack;
     Json Result;
     std::string Error;
@@ -182,14 +194,10 @@ Json Json::MakeObject() {
     return Result;
 }
 
-std::optional<Json> Json::Parse(std::string_view Text, std::string* OutError) {
-    JsonSaxBuilder Builder;
-    const bool Parsed = nlohmann::json::sax_parse(Text, &Builder, nlohmann::json::input_format_t::json, true, true);
-    if (!Parsed) {
-        if (OutError != nullptr) {
-            *OutError = Builder.GetError().empty() ? std::string("not valid JSON") : Builder.GetError();
-        }
-        return std::nullopt;
+Result<Json> Json::Parse(std::string_view Text) {
+    JsonSaxBuilder Builder(Text);
+    if (!nlohmann::json::sax_parse(Text, &Builder, nlohmann::json::input_format_t::json, true, true)) {
+        return Fail(ErrorCode::InvalidData, Builder.GetError());
     }
     return Builder.TakeResult();
 }

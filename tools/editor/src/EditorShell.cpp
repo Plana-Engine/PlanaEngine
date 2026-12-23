@@ -140,6 +140,11 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("SaveKeys", &EditorShellResource::SaveKeys)
             .Field("UndoKeys", &EditorShellResource::UndoKeys)
             .Field("RedoKeys", &EditorShellResource::RedoKeys)
+            .Field("CaptureKeys", &EditorShellResource::CaptureKeys)
+            .Field("RecordKeys", &EditorShellResource::RecordKeys)
+            .Field("RecordIcon", &EditorShellResource::RecordIcon)
+            .Field("RecordIconStyle", &EditorShellResource::RecordIconStyle)
+            .Field("RecordTip", &EditorShellResource::RecordTip)
             .Field("UndoDisabled", &EditorShellResource::UndoDisabled)
             .Field("RedoDisabled", &EditorShellResource::RedoDisabled)
             .Field("GizmoMoveOn", &EditorShellResource::GizmoMoveOn)
@@ -178,7 +183,6 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("InspectorCanOpenPrefab", &EditorShellResource::InspectorCanOpenPrefab)
             .Field("InspectorRows", &EditorShellResource::InspectorRows)
             .Field("WorldSettingsRows", &EditorShellResource::WorldSettingsRows)
-            .Field("ProjectSettingsRows", &EditorShellResource::ProjectSettingsRows)
             .Field("ValueShown", &EditorShellResource::ValueShown)
             .Field("ValueTitle", &EditorShellResource::ValueTitle)
             .Field("ValueHasKeys", &EditorShellResource::ValueHasKeys)
@@ -247,6 +251,9 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("PreferencesShown", &EditorShellResource::PreferencesShown)
             .Field("KeyRows", &EditorShellResource::KeyRows)
             .Field("PreferencesNote", &EditorShellResource::PreferencesNote)
+            .Field("ProjectSettingsShown", &EditorShellResource::ProjectSettingsShown)
+            .Field("ProjectCategories", &EditorShellResource::ProjectCategories)
+            .Field("ProjectSettingsRows", &EditorShellResource::ProjectSettingsRows)
             .Field("HelpShown", &EditorShellResource::HelpShown)
             .Field("HelpTopics", &EditorShellResource::HelpTopics)
             .Field("HelpLines", &EditorShellResource::HelpLines)
@@ -284,6 +291,8 @@ const std::vector<core::StringId>& ShellActions() {
         "editor.play_pause"_id,
         "editor.stop"_id,
         "editor.step"_id,
+        "editor.capture"_id,
+        "editor.record"_id,
         "editor.timeline_scrub"_id,
         "editor.timeline_scroll"_id,
         "editor.timeline_to_start"_id,
@@ -347,6 +356,8 @@ const std::vector<core::StringId>& ShellActions() {
         "editor.key_reset"_id,
         "editor.key_reset_all"_id,
         "editor.help_topic"_id,
+        "editor.project_category"_id,
+        "editor.project_search"_id,
         "editor.bottom_panel_hide"_id,
         "editor.bottom_panel_ai_chat"_id,
         "editor.bottom_panel_content_browser"_id,
@@ -423,15 +434,11 @@ core::Result<void> EditorShell::Initialize(runtime::Runtime& Engine) {
     if (core::Result<void> Language = Ui.SetLanguage(ui::EngineContentLanguage); !Language) {
         return core::Fail(std::move(Language).error().WithContext("Editor shell strings"));
     }
-    core::Result<std::string> Screen = Engine.GetVfs().ReadText(EditorShellScreen);
+    const core::Result<core::Json> Screen = Engine.GetVfs().ReadJson(EditorShellScreen);
     if (!Screen) {
-        return core::Fail(std::move(Screen).error().WithContext(EditorShellScreen));
+        return core::Fail(Screen.error().WithContext("Editor shell"));
     }
-    std::optional<core::Json> Parsed = core::Json::Parse(*Screen);
-    if (!Parsed.has_value()) {
-        return core::Fail(core::ErrorCode::InvalidData, std::format("'{}' is not JSON", EditorShellScreen));
-    }
-    if (core::Result<void> Opened = Ui.OpenScreen(EditorShellScreen, *Parsed); !Opened) {
+    if (core::Result<void> Opened = Ui.OpenScreen(EditorShellScreen, *Screen); !Opened) {
         return core::Fail(std::move(Opened).error().WithContext(EditorShellScreen));
     }
     const ui::UiGlyphAtlasInfo Atlas = Ui.GetGlyphAtlas();
@@ -596,6 +603,19 @@ void EditorShell::ScrollIntoView(std::string_view Name, f32 TopPixels, f32 Botto
     if (auto* const Scroll = Shell.TryGet<ui::ScrollPositionComponent>(Shell.FindEntityByName(Name))) {
         Scroll->OffsetPixels.y =
             std::min(std::max(Scroll->OffsetPixels.y, BottomPixels - Node->SizePixels.y), TopPixels);
+    }
+}
+
+void EditorShell::MoveNode(std::string_view Name, std::string_view Parent) {
+    if (Self->Ui == nullptr) {
+        return;
+    }
+    world::World& Shell = Self->Ui->GetWorld();
+    const world::EntityId Node = Shell.FindEntityByName(Name);
+    const world::EntityId NewParent = Shell.FindEntityByName(Parent);
+    if (const auto* const Now = std::as_const(Shell).TryGet<world::ChildOfComponent>(Node);
+        Now != nullptr && NewParent.IsValid() && Shell.Resolve(Now->Parent) != NewParent) {
+        Shell.AddOrReplace<world::ChildOfComponent>(Node, world::ChildOfComponent{.Parent = Shell.MakeRef(NewParent)});
     }
 }
 

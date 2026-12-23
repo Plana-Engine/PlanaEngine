@@ -506,7 +506,7 @@ void Renderer::ImplState::AddPrepassAndOcclusionPasses(FrameState& F) {
                 return Push;
             },
             [this, ViewW, ViewH](rhi::CommandList& PassCommand, const ScreenOcclusionPushConstants& Push) {
-                PassCommand.SetFullscreenViewport(ViewW, ViewH);
+                PassCommand.SetFullscreenViewport((ViewW + 1u) / 2u, ViewH);
                 PassCommand.BindGraphicsPipeline(Pipelines.ScreenOcclusionPipeline);
                 PassCommand.PushConstants(Pipelines.ScreenOcclusionPipeline, &Push, sizeof(Push), 0);
                 PassCommand.Draw(3, 1, 0, 0);

@@ -26,8 +26,11 @@ core::Result<EditorPreferences> ReadEditorPreferences(const std::filesystem::pat
     if (!Bytes) {
         return core::Fail(Bytes.error());
     }
-    const std::optional<core::Json> Parsed = core::Json::Parse(std::string(Bytes->begin(), Bytes->end()));
-    if (!Parsed.has_value() || !Parsed->IsObject()) {
+    const core::Result<core::Json> Parsed = core::Json::Parse(std::string(Bytes->begin(), Bytes->end()));
+    if (!Parsed) {
+        return core::Fail(Parsed.error().WithContext(platform::PathToUtf8(File) + " is not valid JSON"));
+    }
+    if (!Parsed->IsObject()) {
         return core::Fail(core::ErrorCode::InvalidData, platform::PathToUtf8(File) + " is not a JSON object");
     }
     if (const core::Json* const Shortcuts = Parsed->Find("shortcuts"); Shortcuts != nullptr && Shortcuts->IsObject()) {

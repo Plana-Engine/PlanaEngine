@@ -21,7 +21,7 @@ TEST_CASE("Prefab: ListPrefabPaths lists the prefab files of the content roots",
     plana::platform::VirtualFileSystem Vfs;
     plana::platform::VfsConfig Config{};
     Config.GameContentRoot = Content.Path.string();
-    REQUIRE(Vfs.Initialize(Config));
+    Vfs.Initialize(Config);
 
     std::vector<std::string> Engine;
     std::vector<std::string> Game;

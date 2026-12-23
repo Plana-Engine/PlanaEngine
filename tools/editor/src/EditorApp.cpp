@@ -200,8 +200,8 @@ void EditorSession::ImplState::OnInputStage(const runtime::FrameContext& Frame) 
         }
         MoveDialogPick(Frame.Input);
     } else if (
-        OpenWindow != EditorWindow::None && !CapturingKey.has_value() && !GameHasInput() && !Shell.IsEditingText() &&
-        WasChordPressed(Frame.Input, KeyChord{.Key = platform::KeyCode::Escape})
+        OpenWindow != EditorWindow::None && !CapturingKey.has_value() && !AddingKeyTo.has_value() && !GameHasInput() &&
+        !Shell.IsEditingText() && WasChordPressed(Frame.Input, KeyChord{.Key = platform::KeyCode::Escape})
     ) {
         PendingShellActions.push_back(ui::UiRequestedAction{.Action = "editor.window_close"_id});
     }
@@ -211,7 +211,7 @@ void EditorSession::ImplState::OnInputStage(const runtime::FrameContext& Frame) 
     }
     PointerDown = Frame.Input.IsKeyDown(platform::KeyCode::MouseLeft);
     ScrollTimeline(Frame.Input);
-    FrameKeys.KeysDownMask = Frame.Input.KeysDownMask;
+    FrameKeys.KeysDown = Frame.Input.KeysDown;
     FrameKeys.AddKeyTransitions(Frame.Input);
     UpdateViewportFocus(Frame.Input);
     UpdateViewportPointer(Frame.Input);
@@ -334,6 +334,7 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
 
     Impl->BetweenFramesCallbackId = TargetRuntime.RegisterFrameBoundaryHook([this] {
         Impl->SwapGameCodeIfBuilt();
+        Impl->CaptureIfAsked();
     });
 
     Impl->Initialized = true;
@@ -472,6 +473,10 @@ bool EditorSession::IsImmersive() const noexcept {
 
 bool EditorSession::IsPreferencesOpen() const noexcept {
     return Impl && Impl->OpenWindow == ImplState::EditorWindow::Preferences;
+}
+
+bool EditorSession::IsProjectSettingsOpen() const noexcept {
+    return Impl && Impl->OpenWindow == ImplState::EditorWindow::ProjectSettings;
 }
 
 bool EditorSession::IsHelpOpen() const noexcept {

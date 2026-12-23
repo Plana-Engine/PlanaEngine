@@ -1,42 +1,24 @@
 #include "plana/audio/SoundCue.h"
 
 #include <algorithm>
-#include <array>
 #include <format>
 #include <limits>
-#include <optional>
 #include <string>
 #include <utility>
+
+#include "plana/core/JsonObjectReader.h"
 
 namespace plana::audio {
 
 namespace {
 
-constexpr std::array<std::string_view, 8> CueKeys = {
-    "schema_version",
-    "sounds",
-    "volume_db",
-    "volume_variation_db",
-    "min_distance_m",
-    "max_distance_m",
-    "occluded_volume_db",
-    "occluded_low_pass_hz"
-};
 constexpr f32 MinLowPassHz = 20.0f;
 
-core::Result<f32> ReadNumber(const core::Json& Root, std::string_view Key, f32 Default, f32 Minimum) {
-    const core::Json* Value = Root.Find(Key);
-    if (Value == nullptr) {
-        return Default;
+void ReadAtLeast(core::JsonObjectReader& Reader, std::string_view Key, f32 Minimum, f32& InOutValue) {
+    Reader.Read(Key, InOutValue);
+    if (InOutValue < Minimum) {
+        Reader.Fail(Key, std::format("expected a number of at least {}", Minimum));
     }
-    const std::optional<f32> Number = Value->AsF32();
-    if (!Number.has_value() || *Number < Minimum) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            std::format("{}: expected a number of at least {}", Key, Minimum)
-        );
-    }
-    return *Number;
 }
 
 }  // namespace
@@ -51,56 +33,29 @@ SoundCueChoice ChooseSoundCuePlay(const SoundCueDescription& Cue, u32 Draw) {
 }
 
 core::Result<SoundCueDescription> SoundCueFormat::Parse(const core::Json& Root, std::string_view) {
-    if (!Root.IsObject()) {
-        return core::Fail(core::ErrorCode::InvalidData, "(root): expected an object");
-    }
-    for (const auto& [Key, Value] : Root.Members()) {
-        if (std::ranges::find(CueKeys, Key) == CueKeys.end()) {
-            return core::Fail(core::ErrorCode::InvalidData, std::format("{}: not a sound cue key", Key));
-        }
-    }
-    if (Root["schema_version"].AsI32() != SoundCueSchemaVersion) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            std::format("schema_version: expected {}", SoundCueSchemaVersion)
-        );
-    }
-    const core::Json& Sounds = Root["sounds"];
-    if (!Sounds.IsArray() || Sounds.IsEmpty()) {
-        return core::Fail(core::ErrorCode::InvalidData, "sounds: expected a list of at least one sound file");
+    core::JsonObjectReader Reader(Root, "");
+    i32 SchemaVersion = 0;
+    Reader.ReadRequired("schema_version", SchemaVersion);
+    if (SchemaVersion != SoundCueSchemaVersion) {
+        Reader.Fail("schema_version", std::format("expected {}", SoundCueSchemaVersion));
     }
     SoundCueDescription Cue{};
-    for (const core::Json& Sound : Sounds.Elements()) {
-        const std::string* Text = Sound.AsString();
-        if (Text == nullptr) {
-            return core::Fail(core::ErrorCode::InvalidData, "sounds: expected sound file paths");
-        }
-        if (core::Result<void> Checked = core::CheckAssetPathForm(core::AssetPathKind::Sound, *Text); !Checked) {
-            return core::Fail(std::move(Checked).error().WithContext("sounds"));
-        }
-        Cue.Sounds.emplace_back(*Text);
+    Reader.ReadRequired("sounds", Cue.Sounds);
+    if (Cue.Sounds.empty()) {
+        Reader.Fail("sounds", "expected a list of at least one sound file");
     }
-    const core::Result<f32> VolumeDb = ReadNumber(Root, "volume_db", 0.0f, std::numeric_limits<f32>::lowest());
-    const core::Result<f32> VariationDb = ReadNumber(Root, "volume_variation_db", 0.0f, 0.0f);
-    const core::Result<f32> MinDistanceM = ReadNumber(Root, "min_distance_m", 1.0f, MinAttenuationDistanceM);
-    const core::Result<f32> MaxDistanceM = ReadNumber(Root, "max_distance_m", 30.0f, MinAttenuationDistanceM);
-    const core::Result<f32> OccludedDb =
-        ReadNumber(Root, "occluded_volume_db", -12.0f, std::numeric_limits<f32>::lowest());
-    const core::Result<f32> OccludedHz = ReadNumber(Root, "occluded_low_pass_hz", 1000.0f, MinLowPassHz);
-    for (const core::Result<f32>* Read :
-         {&VolumeDb, &VariationDb, &MinDistanceM, &MaxDistanceM, &OccludedDb, &OccludedHz}) {
-        if (!*Read) {
-            return core::Fail(Read->error());
-        }
+    Reader.Read("volume_db", Cue.VolumeDb);
+    ReadAtLeast(Reader, "volume_variation_db", 0.0f, Cue.VolumeVariationDb);
+    ReadAtLeast(Reader, "min_distance_m", MinAttenuationDistanceM, Cue.Attenuation.MinDistanceM);
+    ReadAtLeast(Reader, "max_distance_m", MinAttenuationDistanceM, Cue.Attenuation.MaxDistanceM);
+    if (Cue.Attenuation.MaxDistanceM <= Cue.Attenuation.MinDistanceM) {
+        Reader.Fail("max_distance_m", "expected more than min_distance_m");
     }
-    if (*MaxDistanceM <= *MinDistanceM) {
-        return core::Fail(core::ErrorCode::InvalidData, "max_distance_m: expected more than min_distance_m");
+    Reader.Read("occluded_volume_db", Cue.OccludedVolumeDb);
+    ReadAtLeast(Reader, "occluded_low_pass_hz", MinLowPassHz, Cue.OccludedLowPassHz);
+    if (core::Result<void> Read = Reader.Finish(); !Read) {
+        return core::Fail(std::move(Read).error());
     }
-    Cue.VolumeDb = *VolumeDb;
-    Cue.VolumeVariationDb = *VariationDb;
-    Cue.Attenuation = {.MinDistanceM = *MinDistanceM, .MaxDistanceM = *MaxDistanceM};
-    Cue.OccludedVolumeDb = *OccludedDb;
-    Cue.OccludedLowPassHz = *OccludedHz;
     return Cue;
 }
 
