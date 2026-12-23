@@ -27,7 +27,7 @@ const core::TypeDescriptor& GameStateResource::DescribeType() {
             .Field("States", &GameStateResource::States)
             .Describe("Every state of the game, in order")
             .Field("Initial", &GameStateResource::Initial)
-            .Describe("State the first tick enters")
+            .Describe("State a scene with a GameStart enters on its first tick")
             .Field("PausedStates", &GameStateResource::PausedStates)
             .Describe("States that pause the game while it is in them")
             .Field("Current", &GameStateResource::Current)
@@ -36,6 +36,16 @@ const core::TypeDescriptor& GameStateResource::DescribeType() {
             .Describe("State left this tick")
             .Field("Entered", &GameStateResource::Entered)
             .Describe("State entered this tick")
+            .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& GameStartComponent::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<GameStartComponent>(
+            "Starts the game in this scene: the first tick enters the game's initial state (its title, for example). A "
+            "scene without one stays in no game state until the game asks for one."
+        )
             .Build();
     return Descriptor;
 }
@@ -72,6 +82,7 @@ const core::TypeDescriptor& SceneLoadRequest::DescribeType() {
 }
 
 void RegisterGameStateTypes(world::World& TargetWorld) {
+    TargetWorld.RegisterComponent<GameStartComponent>();
     TargetWorld.RegisterComponent<DespawnOnExitComponent>();
     TargetWorld.RegisterRequest<GameStateChangeRequest>();
     TargetWorld.RegisterRequest<SceneLoadRequest>();
@@ -119,8 +130,11 @@ core::Result<void> SetGameStates(
 
 namespace {
 
-using StateTransitionWorld = world::
-    SystemWorld<world::Reads<>, world::Writes<GameStateResource>, world::Sends<>, world::Takes<GameStateChangeRequest>>;
+using StateTransitionWorld = world::SystemWorld<
+    world::Reads<GameStartComponent>,
+    world::Writes<GameStateResource>,
+    world::Sends<>,
+    world::Takes<GameStateChangeRequest>>;
 
 void TransitionGameState(StateTransitionWorld& World) {
     std::vector<GameStateChangeRequest> Requests = World.TakeRequests<GameStateChangeRequest>();
@@ -133,7 +147,10 @@ void TransitionGameState(StateTransitionWorld& World) {
     }
     State->Exited = {};
     State->Entered = {};
-    core::StringId Next = State->Current.IsEmpty() ? State->Initial : State->Current;
+    core::StringId Next = State->Current;
+    if (Next.IsEmpty() && World.Find<GameStartComponent>().IsValid()) {
+        Next = State->Initial;
+    }
     if (Requests.size() > 1) {
         PLANA_LOG_WARN(
             "{} GameStateChangeRequests in one tick; the last one ('{}') wins",
