@@ -24,6 +24,7 @@
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
+#include "plana/core/PathText.h"
 #include "plana/core/Reflection.h"
 #include "plana/games/first_person_sample/FirstPersonSampleModule.h"
 #include "plana/particles/ParticleEffect.h"
@@ -90,7 +91,7 @@ world::EntityId AddEffectEntity(
     const world::EntityId Entity = SimWorld.Spawn("Effect");
     SimWorld.AddOrReplace<world::TransformComponent>(Entity, Transform);
     world::ParticleEffectComponent Component{};
-    Component.EffectPath = core::ParticleEffectPath(Path);
+    Component.EffectPath = core::ParticleEffectPath(core::PathText{Path});
     Component.Playback = Playback;
     SimWorld.AddOrReplace<world::ParticleEffectComponent>(Entity, Component);
     return Entity;

@@ -15,7 +15,9 @@
 #include "CameraLensSystems.h"
 #include "RenderExtractWorld.h"
 #include "SceneToon.h"
+#include "plana/asset/BuiltinPrimitives.h"
 #include "plana/core/Assert.h"
+#include "plana/core/EngineAssets.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
@@ -502,7 +504,7 @@ void ExtractRigidMeshes(RenderExtractContext& Context, render::MotionHistoryCach
             if (const std::optional<render::RenderMeshKind> Primitive =
                     render::FindBuiltinMesh(Mesh.MeshAssetPath.GetPath())) {
                 Object.MeshKind = *Primitive;
-                const bool Checker = (Material.MaterialAssetPath.GetPath() == render::BuiltinCheckerMaterialPath);
+                const bool Checker = (Material.MaterialAssetPath.GetPath() == asset::BuiltinCheckerMaterialPath);
                 Object.UseBindlessChecker = Checker;
                 if (!Checker) {
                     Object.MaterialOverridePath = Material.MaterialAssetPath.GetPath();
@@ -997,9 +999,7 @@ void ExtractCameraPreviews(RenderExtractContext& Context, render::MotionHistoryC
         (Context.Time.SceneStarted && !ViewerCameraActive)) {
         return;
     }
-    constexpr std::string_view EditorCameraModelPath = "engine://models/editor_camera";
-    constexpr std::string_view EditorCameraFallbackMeshPath = "engine://models/editor_camera/mesh_0";
-    const asset::CookedModelEntry* const Prefab = Context.Assets.FindModelPrefab(EditorCameraModelPath);
+    const asset::CookedModelEntry* const Prefab = Context.Assets.FindModelPrefab(core::EditorCameraModel);
     Context.ActiveWorld.Each<world::GlobalTransformComponent, world::CameraComponent, world::GlobalVisibilityComponent>(
         [&](world::EntityId Entity,
             const world::GlobalTransformComponent& TickTransform,
@@ -1032,7 +1032,7 @@ void ExtractCameraPreviews(RenderExtractContext& Context, render::MotionHistoryC
                     Part.LocalMatrix = Node.LocalToModel;
                 }
             } else {
-                Parts.emplace_back(BaseObject).CookedMeshPath = std::string(EditorCameraFallbackMeshPath);
+                Parts.emplace_back(BaseObject).CookedMeshPath = std::string(core::EditorCameraMesh);
             }
 
             if (!std::ranges::all_of(Parts, [&](const render::RenderObject& Part) {

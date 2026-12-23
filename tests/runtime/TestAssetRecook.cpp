@@ -219,7 +219,7 @@ TEST_CASE("A changed model and texture are cooked and swapped while the game run
         Floor,
         physics::ColliderComponent{
             .Shape = physics::ColliderShapeKind::StaticTriangleMesh,
-            .MeshAssetPath = core::MeshPath(std::string(FloorKey)),
+            .MeshAssetPath = core::MeshPath(FloorKey),
         }
     );
     REQUIRE(Session.Engine.StepFrames(2) == 2);

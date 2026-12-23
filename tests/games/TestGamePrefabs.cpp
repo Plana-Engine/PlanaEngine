@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "TestPaths.h"
+#include "plana/core/PathText.h"
 #include "plana/games/first_person_sample/FirstPersonSampleModule.h"
 #include "plana/games/first_person_sample/Prefabs.h"
 #include "plana/games/template_3d/Template3dModule.h"
@@ -56,7 +57,8 @@ std::vector<std::string> CheckGamePrefabs(plana::gameplay::IGameModule& Module, 
     All.insert(All.end(), EnginePaths.begin(), EnginePaths.end());
     for (const std::string& Path : All) {
         CAPTURE(Path);
-        const auto Read = plana::world::ReadPrefabFile(Components, Vfs, plana::core::PrefabPath(Path));
+        const auto Read =
+            plana::world::ReadPrefabFile(Components, Vfs, plana::core::PrefabPath(plana::core::PathText{Path}));
         CHECK(Read);
         if (!Read) {
             CAPTURE(Read.error().Message);

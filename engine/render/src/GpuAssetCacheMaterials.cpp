@@ -5,6 +5,7 @@
 #include <string_view>
 
 #include "GpuAssetCacheState.h"
+#include "plana/asset/BuiltinPrimitives.h"
 #include "plana/core/Profiler.h"
 #include "plana/render/ProceduralGeometry.h"
 #include "plana/render/ShaderInterop.h"
@@ -50,10 +51,10 @@ u32 GpuAssetCache::ImplState::ResolveMaterialIndex(
     if (MaterialPath.empty()) {
         return DefaultSolidMaterialIndex;
     }
-    if (MaterialPath == BuiltinCheckerMaterialPath) {
+    if (MaterialPath == asset::BuiltinCheckerMaterialPath) {
         return DefaultCheckerMaterialIndex;
     }
-    if (MaterialPath == BuiltinGridMaterialPath) {
+    if (MaterialPath == asset::BuiltinGridMaterialPath) {
         return DefaultGridMaterialIndex;
     }
 

@@ -27,6 +27,14 @@ inline constexpr std::array<std::string_view, 7> BuiltinPrimitiveMeshPaths = {
     BuiltinRampMeshPath,
 };
 
+inline constexpr std::string_view BuiltinCheckerMaterialPath = "engine://materials/checker";
+inline constexpr std::string_view BuiltinGridMaterialPath = "engine://materials/grid";
+
+inline constexpr std::array<std::string_view, 2> BuiltinMaterialPaths = {
+    BuiltinCheckerMaterialPath,
+    BuiltinGridMaterialPath,
+};
+
 struct BuiltinPrimitiveVertex {
     core::Vec3 Position{};
     core::Vec3 Normal{};

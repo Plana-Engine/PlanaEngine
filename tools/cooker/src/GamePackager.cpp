@@ -14,7 +14,6 @@
 #include "CookerFiles.h"
 #include "UsedEngineAssets.h"
 #include "plana/core/JsonObjectReader.h"
-#include "plana/core/Log.h"
 #include "plana/platform/PakFile.h"
 
 namespace plana::cooker {
@@ -151,19 +150,13 @@ core::Result<GamePackageSummary> PackageGame(const GamePackageRequest& Request) 
             );
         }
     }
-    const core::Result<UsedEngineAssets> EngineAssets = FindUsedEngineAssets(
+    const core::Result<std::set<std::string>> EngineAssets = FindUsedEngineAssets(
         {.EngineContent = EngineContent,
          .GameContent = GameContent,
          .GameSource = Utf8ToPath(Request.GameSourceDirectory)}
     );
     if (!EngineAssets) {
         return core::Fail(EngineAssets.error());
-    }
-    for (const std::string& Start : EngineAssets->NameStarts) {
-        PLANA_LOG_INFO(
-            "The game's C++ puts names together from '{}': every engine asset with that start is packed",
-            Start
-        );
     }
     const core::Result<std::set<std::string>> GameAssets = ListCookedPaths(GameContent);
     if (!GameAssets) {
@@ -172,8 +165,7 @@ core::Result<GamePackageSummary> PackageGame(const GamePackageRequest& Request) 
 
     platform::PakSource CookedSource{.Alias = "cooked", .Directory = PathToUtf8(EngineContent / "cooked")};
     platform::PakSource GameSource{.Alias = "game", .Directory = PathToUtf8(GameContent), .SkipFolders = {"local"}};
-    if (core::Result<void> Skipped = SkipUnusedCookedFiles(CookedSource, EngineContent, EngineAssets->CookedPaths);
-        !Skipped) {
+    if (core::Result<void> Skipped = SkipUnusedCookedFiles(CookedSource, EngineContent, *EngineAssets); !Skipped) {
         return core::Fail(std::move(Skipped).error());
     }
     if (fs::is_directory(GameContent / "cooked", Ec)) {

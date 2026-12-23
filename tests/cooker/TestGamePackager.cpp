@@ -261,18 +261,93 @@ TEST_CASE("A package holds the cooked engine assets that the game names, and wha
     WriteTestFile(Level, "{}");
     WriteTestFile(Bin / "content" / "prefabs" / "day" / "dawn_sky.prefab.json", R"({"sky": "engine://skies/dawn"})");
     const auto [Source, Expected] = GENERATE(
-        table<std::string, std::vector<std::string>>({
-            {R"(Play("engine://models/hero/anim_Walk");)", {"engine://models/hero/anim_Walk"}},
-            {R"(Play(std::format("engine://models/hero/anim_{}", Name));)",
-             {"engine://models/hero/anim_Walk", "engine://models/hero/anim_WalkFast"}},
-            {"Spawn(prefabs::engine::day::DawnSky());", {"engine://skies/dawn"}},
-        })
+        table<std::string, std::string>(
+            {{R"(Play(core::AnimationClipPath("engine://models/hero/anim_Walk"));)", "engine://models/hero/anim_Walk"},
+             {"Spawn(prefabs::engine::day::DawnSky());", "engine://skies/dawn"}}
+        )
     );
     CAPTURE(Source);
     WriteTestFile(Code, Source);
-    std::vector<std::string> WithPrompt{Prompt};
-    WithPrompt.insert(WithPrompt.end(), Expected.begin(), Expected.end());
-    CHECK(Package() == WithPrompt);
+    CHECK(Package() == std::vector<std::string>{Prompt, Expected});
+#else
+    SKIP("Built without the cooker");
+#endif
+}
+
+TEST_CASE("A game that names an engine asset that does not exist fails its check and its package", "[cooker][pak]") {
+#if defined(PLANA_HAS_COOKER)
+    plana::test::ScopedTemporaryDirectory Temporary("plana_check_game_test");
+    const std::filesystem::path Bin = MakeShippingBin(Temporary.Path);
+    const std::vector<TestAsset> Assets{
+        {.Key = "engine://models/hero/mesh_0", .CookedText = ""},
+        {.Key = "engine://models/hero/anim_Walk", .CookedText = ""},
+    };
+    WriteCookedAssets(Bin / "content", Assets);
+    const std::filesystem::path Game = Temporary.Path / "source";
+    const std::string GameText = Game.string();
+    const std::string ContentText = (Bin / "content").string();
+    const auto Check = [&] {
+        const std::array<std::string_view, 4> Args{"--check-game", GameText, "--input", ContentText};
+        return plana::cooker::RunCookerCli(Args);
+    };
+    WriteTestFile(
+        Game / "content" / "scenes" / "level.scene.json",
+        R"({"model": "engine://models/hero", "mesh": "engine://primitives/box", "material": "engine://materials/grid"})"
+    );
+    WriteTestFile(Game / "src" / "Hero.cpp", R"(// Not a name: engine://models/...
+        Play(core::AnimationClipPath("engine://models/hero/anim_Walk")); Draw(std::format("game://ui/{}", Name));)");
+    CHECK(Check() == 0);
+
+    const auto [File, Text, Name] = GENERATE(
+        table<std::string, std::string, std::string>(
+            {{"src/Hero.cpp",
+              R"(Play(std::format("engine://models/hero/anim_{}", Name));)",
+              "engine://models/hero/anim_"},
+             {"src/Hero.cpp",
+              R"(Icon.Image = std::string("engine://models/hero") + "/anim_Walk";)",
+              "engine://models/hero"},
+             {"content/scenes/level.scene.json",
+              R"({"mesh": "engine://models/hreo/mesh_0"})",
+              "engine://models/hreo/mesh_0"}}
+        )
+    );
+    CAPTURE(File, Text);
+    WriteTestFile(Game / File, Text);
+    CHECK(Check() == 1);
+    WriteTestFile(
+        Bin / "games" / "demo" / "content" / "scenes" / "level.scene.json",
+        File.ends_with(".json") ? Text : "{}"
+    );
+    const plana::core::Result<plana::cooker::GamePackageSummary> Packaged = PackageTestGame(Temporary.Path);
+    REQUIRE_FALSE(Packaged);
+    CHECK(Packaged.error().Message.contains("'" + Name + "'"));
+    CHECK_FALSE(std::filesystem::exists(Temporary.Path / "package"));
+#else
+    SKIP("Built without the cooker");
+#endif
+}
+
+TEST_CASE("Engine code names cooked engine assets only in EngineAssets.h", "[cooker][pak]") {
+#if defined(PLANA_HAS_COOKER)
+    plana::test::ScopedTemporaryDirectory Temporary("plana_check_engine_test");
+    const std::vector<TestAsset> Assets{{.Key = "engine://particles/smoke", .CookedText = ""}};
+    WriteCookedAssets(Temporary.Path / "content", Assets);
+    const std::filesystem::path Engine = Temporary.Path / "engine";
+    const std::string EngineText = Engine.string();
+    const std::string ContentText = (Temporary.Path / "content").string();
+    const auto Check = [&] {
+        const std::array<std::string_view, 4> Args{"--check-engine", EngineText, "--input", ContentText};
+        return plana::cooker::RunCookerCli(Args);
+    };
+    WriteTestFile(Engine / "core" / "EngineAssets.h", R"(Smoke = "engine://particles/smoke";)");
+    WriteTestFile(Engine / "ui" / "Text.cpp", R"(Path.starts_with("engine://"); Load("engine://fonts/a.otf");)");
+    CHECK(Check() == 0);
+
+    WriteTestFile(
+        Engine / "ui" / "Text.cpp",
+        GENERATE(R"(Load("engine://particles/smoke");)", R"("engine://particles/")")
+    );
+    CHECK(Check() == 1);
 #else
     SKIP("Built without the cooker");
 #endif

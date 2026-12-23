@@ -21,6 +21,7 @@
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
+#include "plana/core/PathText.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/runtime/AssetCooking.h"
@@ -486,7 +487,9 @@ core::Result<void> WriteModelPrefab(
     }
     Written.Add(platform::Utf8ToPath(Job.PrefabPhysical));
     world::World& WorldRef = TargetRuntime.GetWorld();
-    if (const auto ReadBack = WorldRef.GetPrefabs().GetOrLoad(WorldRef, core::PrefabPath(Job.PrefabPath)); !ReadBack) {
+    if (const auto ReadBack =
+            WorldRef.GetPrefabs().GetOrLoad(WorldRef, core::PrefabPath(core::PathText{Job.PrefabPath}));
+        !ReadBack) {
         return core::Fail(ReadBack.error().WithContext("the new prefab does not read back, so nothing was imported"));
     }
     return {};

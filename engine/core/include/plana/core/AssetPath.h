@@ -1,5 +1,6 @@
 #pragma once
 
+#include <concepts>
 #include <string>
 #include <string_view>
 
@@ -9,6 +10,8 @@
 #include "plana/core/Types.h"
 
 namespace plana::core {
+
+class JsonObjectReader;
 
 enum class AssetPathKind : u8 {
     Mesh,
@@ -30,12 +33,41 @@ enum class AssetPathKind : u8 {
     Sequence,
 };
 
+// A path written out in the source: the compiler refuses text made at run time.
+class PathLiteral {
+public:
+    template <std::convertible_to<std::string_view> TextType>
+    // NOLINTNEXTLINE(google-explicit-constructor): stands in for the literal in AssetPath("engine://...")
+    consteval PathLiteral(const TextType& InText)
+        : Text(InText) {}
+
+    [[nodiscard]] constexpr std::string_view GetText() const noexcept {
+        return Text;
+    }
+
+private:
+    std::string_view Text;
+};
+
+struct PathText;
+
+// Game code names an engine asset only with a literal, so that packaging finds every one of them in the source
+// (plana_cooker --package). A name put together at run time is InGame: packages hold all of the game's own content.
 template <AssetPathKind Kind>
 class AssetPath {
 public:
     AssetPath() = default;
-    explicit AssetPath(std::string_view InPath)
-        : Path(InPath) {}
+    explicit AssetPath(PathLiteral InPath)
+        : Path(InPath.GetText()) {}
+    // For paths read from data and tools; plana/core/PathText.h, which game code may not include.
+    explicit AssetPath(const PathText& InPath);
+
+    // PathInGame is relative to the game's content folder: InGame("ui/cards/" + Name) is "game://ui/cards/<Name>".
+    [[nodiscard]] static AssetPath InGame(std::string_view PathInGame) {
+        AssetPath Made;
+        Made.Path = "game://" + std::string(PathInGame);
+        return Made;
+    }
 
     [[nodiscard]] const std::string& GetPath() const noexcept {
         return Path;
@@ -47,6 +79,15 @@ public:
     bool operator==(const AssetPath&) const = default;
 
 private:
+    friend struct FieldCodec<AssetPath>;
+    friend class JsonObjectReader;
+
+    [[nodiscard]] static AssetPath FromData(std::string_view Text) {
+        AssetPath Read;
+        Read.Path = Text;
+        return Read;
+    }
+
     std::string Path;
 };
 
@@ -106,7 +147,7 @@ struct FieldCodec<AssetPath<PathKind>> {
                 return Fail(std::move(Checked).error());
             }
         }
-        return AssetPath<PathKind>(*Text);
+        return AssetPath<PathKind>::FromData(*Text);
     }
 };
 

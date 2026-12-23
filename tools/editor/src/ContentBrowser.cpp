@@ -14,6 +14,7 @@
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
+#include "plana/core/PathText.h"
 #include "plana/core/Uuid.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/ChildProcess.h"
@@ -64,7 +65,7 @@ constexpr f64 DoubleClickSec = 0.5;
         return Text ? std::optional(core::HashString64(*Text)) : std::nullopt;
     }
     world::World& World = Engine.GetWorld();
-    const auto Template = World.GetPrefabs().GetOrLoad(World, core::PrefabPath(Path));
+    const auto Template = World.GetPrefabs().GetOrLoad(World, core::PrefabPath(core::PathText{Path}));
     return Template ? std::optional((*Template)->ContentHash) : std::nullopt;
 }
 
@@ -181,7 +182,7 @@ bool ContentBrowserPanel::HasChangedPrefab() const {
     const world::PrefabLibrary& Library = RuntimePtr->GetWorld().GetPrefabs();
     return std::ranges::any_of(Files, [&](const std::string& Path) {
         const std::shared_ptr<const world::PrefabTemplate> Template =
-            IsParticleEffect(Path) ? nullptr : Library.Find(core::PrefabPath(Path));
+            IsParticleEffect(Path) ? nullptr : Library.Find(core::PrefabPath(core::PathText{Path}));
         const auto Found = Thumbnails.find(Path);
         return Template != nullptr && Found != Thumbnails.end() && Found->second.ContentHash != Template->ContentHash;
     });

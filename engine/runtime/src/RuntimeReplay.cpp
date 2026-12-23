@@ -13,6 +13,7 @@
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
+#include "plana/core/PathText.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/GameState.h"
 #include "plana/gameplay/SaveGame.h"
@@ -47,7 +48,7 @@ constexpr usize MaxUnrepeatedChanges = 64;
 
 void WarnAboutChangedPrefabs(world::World& Target, const core::Json& RecordedHashes, core::Json& OutWarnings) {
     for (const auto& [Path, RecordedHash] : RecordedHashes.Members()) {
-        const auto Template = Target.GetPrefabs().GetOrLoad(Target, core::PrefabPath(Path));
+        const auto Template = Target.GetPrefabs().GetOrLoad(Target, core::PrefabPath(core::PathText{Path}));
         if (!Template) {
             OutWarnings.PushBack(std::format("prefab '{}' cannot be read now: {}", Path, Template.error().Message));
         } else if (RecordedHash != std::format("{:016x}", (*Template)->ContentHash)) {

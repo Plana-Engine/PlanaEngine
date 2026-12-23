@@ -50,8 +50,7 @@ struct MovingScene {
         Scene.Box,
         world::TransformComponent{.Position = core::WorldPosition64{0.0, 0.5, 0.0}}
     );
-    World.AddOrReplace<world::MeshComponent>(Scene.Box).MeshAssetPath =
-        core::MeshPath(std::string(asset::BuiltinBoxMeshPath));
+    World.AddOrReplace<world::MeshComponent>(Scene.Box).MeshAssetPath = core::MeshPath(asset::BuiltinBoxMeshPath);
     return Scene;
 }
 
@@ -241,8 +240,7 @@ TEST_CASE("A first-person view turns with the mouse on frames without a tick", "
         Held,
         world::TransformComponent{.Position = core::WorldPosition64{0.2, -0.2, -0.5}}
     );
-    World.AddOrReplace<world::MeshComponent>(Held).MeshAssetPath =
-        core::MeshPath(std::string(asset::BuiltinBoxMeshPath));
+    World.AddOrReplace<world::MeshComponent>(Held).MeshAssetPath = core::MeshPath(asset::BuiltinBoxMeshPath);
     World.AddOrReplace<world::ChildOfComponent>(Held, world::ChildOfComponent{.Parent = World.MakeRef(Camera)});
     World.AddOrReplace<gameplay::PlayerComponent>(World.Spawn("LocalPlayer")).Controlled = World.MakeRef(Player);
     REQUIRE(Engine.StepFrames(4) == 4);

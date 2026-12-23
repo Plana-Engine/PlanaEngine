@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "plana/core/PathText.h"
 #include "plana/core/Uuid.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/world/Components.h"
@@ -457,7 +458,8 @@ core::Result<std::vector<PrefabPatchBack>> TakePrefabPatchBacks(
             }
             EraseDescendants(File, std::move(Deleted));
         }
-        if (const core::Result<PrefabTemplate> Checked = ReadPrefabJson(Source, core::PrefabPath(Path), File);
+        if (const core::Result<PrefabTemplate> Checked =
+                ReadPrefabJson(Source, core::PrefabPath(core::PathText{Path}), File);
             !Checked) {
             return core::Fail(
                 Checked.error().WithContext(std::format("instance edits cannot be saved into prefab '{}'", Path))
@@ -465,7 +467,7 @@ core::Result<std::vector<PrefabPatchBack>> TakePrefabPatchBacks(
         }
         Patches.push_back(
             PrefabPatchBack{
-                .Prefab = core::PrefabPath(Path),
+                .Prefab = core::PrefabPath(core::PathText{Path}),
                 .NewFile = std::move(File),
                 .InstanceCount = InstanceCounts[Path],
             }

@@ -281,4 +281,14 @@ if(EXISTS "${_plana_default_gltf}")
     add_custom_target(plana_cook_default_assets ALL
         DEPENDS "${_plana_cooked_manifest}"
     )
+    if(NOT PLANA_SHIPPING)
+        add_custom_target(plana_check_engine_names ALL
+            COMMAND $<TARGET_FILE:plana_cooker>
+                --check-engine "${CMAKE_SOURCE_DIR}/engine"
+                --input "${CMAKE_SOURCE_DIR}/content"
+            COMMENT "Checking the cooked engine assets that engine code names"
+            VERBATIM
+        )
+        add_dependencies(plana_check_engine_names plana_cooker plana_cook_default_assets)
+    endif()
 endif()

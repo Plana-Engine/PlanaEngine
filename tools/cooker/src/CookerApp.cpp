@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "CookerFiles.h"
+#include "UsedEngineAssets.h"
 #include "plana/cooker/AudioCooker.h"
 #include "plana/cooker/GamePackager.h"
 #include "plana/cooker/GltfCooker.h"
@@ -53,6 +54,10 @@ std::string GetCookerUsageText() {
            "                             folder --output: the executable and Data/ (<GAME>.pak with the cooked\n"
            "                             shaders and the engine assets the game names, licenses)\n"
            "  --game-source <DIR>        With --package: games/<GAME> of the checkout, whose C++ names assets too\n"
+           "  --check-game <DIR>         Fail when a package of games/<GAME> could miss an engine asset the game "
+           "names;\n"
+           "                             --input is the engine's content folder with its cooked/\n"
+           "  --check-engine <DIR>       The same for the C++ in engine/\n"
            "  --json                     Print structured JSON cook report to stdout\n"
            "  -h, --help                 Show this help message\n";
 }
@@ -91,6 +96,10 @@ core::Result<CookerCliOptions> ParseCookerArgs(std::span<const std::string_view>
             ValueTarget = &Options.PackageGame;
         } else if (Arg == "--game-source") {
             ValueTarget = &Options.GameSourceDirectory;
+        } else if (Arg == "--check-game") {
+            ValueTarget = &Options.CheckedGame;
+        } else if (Arg == "--check-engine") {
+            ValueTarget = &Options.CheckedEngine;
         } else if (Arg == "--no-lods") {
             Options.GenerateLods = false;
         } else if (Arg == "--no-mips") {
@@ -348,6 +357,19 @@ i32 RunPackage(const CookerCliOptions& Options) {
     return 0;
 }
 
+i32 RunNameCheck(const CookerCliOptions& Options) {
+    const std::filesystem::path Content = Utf8ToPath(Options.InputPath);
+    const std::filesystem::path Game = Utf8ToPath(Options.CheckedGame);
+    const core::Result<void> Checked = Options.CheckedGame.empty()
+        ? CheckEngineCode(Content, Utf8ToPath(Options.CheckedEngine))
+        : CheckEngineNames({.EngineContent = Content, .GameContent = Game / "content", .GameSource = Game});
+    if (!Checked) {
+        std::cerr << "Error: " << Checked.error().Message << "\n";
+        return 1;
+    }
+    return 0;
+}
+
 struct GltfSource {
     std::filesystem::path File;
     std::string LogicalPrefix;
@@ -488,6 +510,9 @@ i32 RunCookerCli(std::span<const std::string_view> Args) {
     if (!std::filesystem::exists(Input, Ec)) {
         std::cerr << "Error: Input path not found: " << PathToUtf8(Input) << "\n";
         return 1;
+    }
+    if (!Options.CheckedGame.empty() || !Options.CheckedEngine.empty()) {
+        return RunNameCheck(Options);
     }
     if (!Options.PackageGame.empty()) {
         return RunPackage(Options);

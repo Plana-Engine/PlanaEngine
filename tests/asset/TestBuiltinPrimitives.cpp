@@ -14,6 +14,7 @@
 #include "plana/core/JobSystem.h"
 #include "plana/core/Log.h"
 #include "plana/core/Math.h"
+#include "plana/core/PathText.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/render/ProceduralGeometry.h"
@@ -195,7 +196,7 @@ TEST_CASE("Colliders can use built-in ramp, cone and cylinder keys as mesh shape
         SimWorld.AddOrReplace<plana::world::TransformComponent>(Entity, Transform);
         auto& Collider = SimWorld.AddOrReplace<plana::physics::ColliderComponent>(Entity);
         Collider.Shape = Shape;
-        Collider.MeshAssetPath = plana::core::MeshPath(MeshAssetPath);
+        Collider.MeshAssetPath = plana::core::MeshPath(plana::core::PathText{MeshAssetPath});
         return Entity;
     };
 

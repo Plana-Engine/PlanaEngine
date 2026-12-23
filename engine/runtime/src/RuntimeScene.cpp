@@ -30,6 +30,7 @@
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
+#include "plana/core/PathText.h"
 #include "plana/core/Profiler.h"
 #include "plana/core/Uuid.h"
 #include "plana/gameplay/GameModule.h"
@@ -97,7 +98,7 @@ constexpr std::string_view ShaderPathPrefix = "shader/";
     if (!IsPrefabFile(Path)) {
         return {};
     }
-    if (const auto Read = world::ReadPrefabJson(Source, core::PrefabPath(Path), Root); !Read) {
+    if (const auto Read = world::ReadPrefabJson(Source, core::PrefabPath(core::PathText{Path}), Root); !Read) {
         return core::Fail(Read.error().WithContext(std::format("prefab '{}'", Path)));
     }
     return {};
@@ -111,7 +112,7 @@ constexpr std::string_view ShaderPathPrefix = "shader/";
     if (!IsPrefabFile(Path) || !Target.GetPrefabs().Contains(Path)) {
         return {};
     }
-    return Target.GetPrefabs().Reload(Target, core::PrefabPath(Path), Root);
+    return Target.GetPrefabs().Reload(Target, core::PrefabPath(core::PathText{Path}), Root);
 }
 
 [[nodiscard]] world::EntityId FindAuthoredRoot(const world::World& Source) {
@@ -1321,7 +1322,7 @@ u32 Runtime::PollHotReload() {
                 },
             .Reload =
                 [&Prefabs, &Target = Self->ActiveWorld](std::string_view Path, const core::Json& Root) {
-                    return Prefabs.Reload(Target, core::PrefabPath(Path), Root);
+                    return Prefabs.Reload(Target, core::PrefabPath(core::PathText{Path}), Root);
                 },
         },
     };

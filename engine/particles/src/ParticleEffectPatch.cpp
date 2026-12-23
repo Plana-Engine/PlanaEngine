@@ -9,6 +9,7 @@
 #include <utility>
 
 #include "ParticleSections.h"
+#include "plana/core/EngineAssets.h"
 #include "plana/core/EnumNames.h"
 #include "plana/particles/ParticleEffect.h"
 
@@ -158,7 +159,7 @@ void SwitchRenderer(Json& Emitter, ParticleRendererType Renderer) {
         {"max_particles", 256},
         {"spawn", Json{{"rate_per_sec", 30.0}}},
         {"init", Json::MakeArray()},
-        {"render", Json{{"type", "Sprite"}, {"texture", "engine://particles/textures/soft_circle"}}},
+        {"render", Json{{"type", "Sprite"}, {"texture", core::DefaultParticleTexture}}},
     };
     for (const std::string_view Type : {"Lifetime", "ConeVelocity", "Size"}) {
         Json Module = StartingValues(ParticleSectionKind::Init, Type);

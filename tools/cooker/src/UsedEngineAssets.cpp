@@ -1,13 +1,16 @@
 #include "UsedEngineAssets.h"
 
 #include <algorithm>
-#include <array>
 #include <format>
+#include <span>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 #include "CookerFiles.h"
+#include "plana/asset/BuiltinPrimitives.h"
 #include "plana/core/CanonicalJson.h"
+#include "plana/core/EngineAssets.h"
 #include "plana/core/Json.h"
 #include "plana/core/Types.h"
 #include "plana/platform/PakFile.h"
@@ -19,37 +22,48 @@ namespace {
 namespace fs = std::filesystem;
 
 constexpr std::string_view EngineRoot = "engine://";
+constexpr std::string_view EngineLocalRoot = "engine://local/";
 constexpr std::string_view PrefabSuffix = ".prefab.json";
-
-// What engine code itself loads: key icons follow the player's keys and gamepad, and the particle textures are
-// defaults.
-constexpr std::array<std::string_view, 3> EngineCodeNames{
-    "engine://ui/input_prompts/",
-    "engine://particles/textures/noise_perlin",
-    "engine://particles/textures/soft_circle",
-};
-
-enum class NamedBy : u8 {
-    Content,
-    Code,
-};
 
 [[nodiscard]] constexpr bool IsNameCharacter(char Letter) noexcept {
     return (Letter >= 'a' && Letter <= 'z') || (Letter >= 'A' && Letter <= 'Z') || (Letter >= '0' && Letter <= '9') ||
         Letter == '_' || Letter == '-' || Letter == '.' || Letter == '/';
 }
 
-[[nodiscard]] std::vector<std::string> FindEngineNames(std::string_view Text) {
-    std::vector<std::string> Names;
+struct EngineName {
+    std::string Name;
+    std::string_view Before;  // the text in front of the name
+};
+
+[[nodiscard]] std::vector<EngineName> FindEngineNames(std::string_view Text) {
+    std::vector<EngineName> Names;
     for (usize Start = Text.find(EngineRoot); Start != std::string_view::npos; Start = Text.find(EngineRoot, Start)) {
         usize End = Start + EngineRoot.size();
         while (End < Text.size() && IsNameCharacter(Text[End])) {
             ++End;
         }
-        Names.emplace_back(Text.substr(Start, End - Start));
+        Names.push_back({.Name = std::string(Text.substr(Start, End - Start)), .Before = Text.substr(0, Start)});
         Start = End;
     }
     return Names;
+}
+
+// The names that start a string: what comments and messages mention does not count.
+[[nodiscard]] std::vector<EngineName> FindQuotedNames(std::string_view Text) {
+    std::vector<EngineName> Names = FindEngineNames(Text);
+    std::erase_if(Names, [](const EngineName& Found) {
+        return !Found.Before.ends_with('"');
+    });
+    return Names;
+}
+
+// Whether a name in C++ is written straight into a path type, as in MeshPath("engine://..."): in a plain string, code
+// could still put more text behind it.
+[[nodiscard]] bool IsInPathType(const EngineName& Found) {
+    std::string_view Before = Found.Before;
+    Before.remove_suffix(1);
+    Before = Before.substr(0, Before.find_last_not_of(" \t\r\n") + 1);
+    return Before.ends_with("Path(") || Before.ends_with("PathLiteral(");
 }
 
 [[nodiscard]] core::Result<std::string> ReadText(const fs::path& File) {
@@ -76,163 +90,198 @@ enum class NamedBy : u8 {
     return Call + "(";
 }
 
+struct EngineContent {
+    fs::path Folder;
+    core::Json Manifest;
+
+    [[nodiscard]] const core::Json& Assets() const noexcept {
+        return Manifest["assets"];
+    }
+    [[nodiscard]] const core::Json& Models() const noexcept {
+        return Manifest["models"];
+    }
+    [[nodiscard]] fs::path FileOf(std::string_view Name) const {
+        return Folder / Utf8ToPath(Name.substr(EngineRoot.size()));
+    }
+    [[nodiscard]] bool HasFile(std::string_view Name) const {
+        std::error_code Ec;
+        return fs::is_regular_file(FileOf(Name), Ec);
+    }
+};
+
+[[nodiscard]] core::Result<EngineContent> OpenEngineContent(const fs::path& Folder) {
+    core::Result<core::Json> Manifest = LoadManifest(ManifestPathIn(Folder / "cooked"));
+    if (!Manifest) {
+        return core::Fail(std::move(Manifest).error());
+    }
+    return EngineContent{.Folder = Folder, .Manifest = *std::move(Manifest)};
+}
+
+struct GameFile {
+    std::string LogicalPath;
+    std::string Text;
+    bool IsCode = false;
+};
+
+[[nodiscard]] core::Result<std::vector<GameFile>> ReadGameFiles(const GameFolders& Folders) {
+    std::vector<GameFile> Read;
+    const std::vector<platform::PakSource> Sources{
+        {.Alias = "game", .Directory = PathToUtf8(Folders.GameContent), .SkipFolders = {"local"}},
+        {.Alias = "source", .Directory = PathToUtf8(Folders.GameSource), .SkipFolders = {"content", "tests"}},
+    };
+    for (const platform::PakSource& Source : Sources) {
+        const core::Result<platform::PakFileList> Files = platform::ListPakFiles(Source);
+        if (!Files) {
+            return core::Fail(Files.error());
+        }
+        for (const auto& [LogicalPath, File] : *Files) {
+            const bool IsCode = LogicalPath.ends_with(".cpp") || LogicalPath.ends_with(".h");
+            if (!IsCode && !LogicalPath.ends_with(".json") && !LogicalPath.ends_with(".passet")) {
+                continue;
+            }
+            core::Result<std::string> Text = ReadText(File);
+            if (!Text) {
+                return core::Fail(std::move(Text).error());
+            }
+            Read.push_back({.LogicalPath = LogicalPath, .Text = *std::move(Text), .IsCode = IsCode});
+        }
+    }
+    return Read;
+}
+
+[[nodiscard]] bool IsAsset(const EngineContent& Engine, std::string_view Name) {
+    // Local-only content is on some computers only; packaging refuses it.
+    return Engine.Assets().Contains(Name) || Engine.HasFile(Name) || asset::IsBuiltinPrimitiveMeshPath(Name) ||
+        std::ranges::contains(asset::BuiltinMaterialPaths, Name) || Name.starts_with(EngineLocalRoot) ||
+        Engine.Models().Contains(Name);
+}
+
+[[nodiscard]] core::Result<void> CheckNames(const EngineContent& Engine, std::span<const GameFile> Files) {
+    std::string Problems;
+    for (const GameFile& File : Files) {
+        if (File.LogicalPath.ends_with(".passet")) {
+            continue;
+        }
+        for (const EngineName& Found : FindQuotedNames(File.Text)) {
+            if (!IsAsset(Engine, Found.Name)) {
+                Problems += std::format("\n  {}: '{}' does not exist", File.LogicalPath, Found.Name);
+            } else if (File.IsCode && !IsInPathType(Found)) {
+                Problems += std::format("\n  {}: '{}' is in a plain string", File.LogicalPath, Found.Name);
+            }
+        }
+    }
+    if (Problems.empty()) {
+        return {};
+    }
+    return core::Fail(
+        core::ErrorCode::NotFound,
+        std::format(
+            "packaging cannot find these engine assets. Write the whole name, in C++ straight into its path type "
+            "(MeshPath(\"engine://...\")); only names of the game's own content can be put together "
+            "(AssetPath::InGame):{}",
+            Problems
+        )
+    );
+}
+
+// Collects the cooked assets behind names, and behind what those name in turn.
 class AssetFollower {
 public:
-    AssetFollower(const fs::path& InContent, const core::Json& Manifest)
-        : Content(InContent)
-        , Assets(Manifest["assets"])
-        , Models(Manifest["models"]) {
-        for (const std::string_view Name : EngineCodeNames) {
-            Add(std::string(Name), NamedBy::Code);
+    explicit AssetFollower(const EngineContent& InEngine)
+        : Engine(InEngine) {}
+
+    void AddNames(std::string_view Text) {
+        for (EngineName& Found : FindEngineNames(Text)) {
+            Add(std::move(Found.Name));
         }
     }
 
-    void AddNames(std::string_view Text, NamedBy By) {
-        for (std::string& Name : FindEngineNames(Text)) {
-            Add(std::move(Name), By);
+    void Add(std::string Name) {
+        if (Seen.insert(Name).second) {
+            Waiting.push_back(std::move(Name));
         }
     }
 
-    void Add(std::string Name, NamedBy By) {
-        if (Seen.emplace(Name, By).second) {
-            Waiting.emplace_back(std::move(Name), By);
+    void AddAssetsUnder(std::string_view Start) {
+        for (const auto& [Key, Asset] : Engine.Assets().Members()) {
+            if (Key.starts_with(Start)) {
+                Add(Key);
+            }
         }
     }
 
-    [[nodiscard]] core::Result<UsedEngineAssets> Follow() {
+    [[nodiscard]] core::Result<std::set<std::string>> Follow() {
         while (!Waiting.empty()) {
-            const auto [Name, By] = std::move(Waiting.back());
+            const std::string Name = std::move(Waiting.back());
             Waiting.pop_back();
-            if (core::Result<void> Followed = FollowName(Name, By); !Followed) {
+            if (core::Result<void> Followed = FollowName(Name); !Followed) {
                 return core::Fail(std::move(Followed).error());
             }
         }
-        return std::move(Used);
+        return std::move(CookedPaths);
     }
 
 private:
-    [[nodiscard]] core::Result<void> FollowName(const std::string& Name, NamedBy By) {
-        bool Known = false;
-        if (const core::Json* Asset = Assets.Find(Name); Asset != nullptr) {
-            Known = true;
-            if (core::Result<void> Followed = FollowAsset(Name, *Asset); !Followed) {
-                return Followed;
+    [[nodiscard]] core::Result<void> FollowName(const std::string& Name) {
+        if (const core::Json* Asset = Engine.Assets().Find(Name); Asset != nullptr) {
+            CookedPaths.insert(CookedPathOf(*Asset));
+            AddSkeletonAndAvatar(Name);
+            // A cooked mesh names its materials and a material its textures, in the metadata of the cooked file.
+            if (core::Result<void> Read = AddNamesInFile(Engine.Folder / Utf8ToPath(CookedPathOf(*Asset))); !Read) {
+                return Read;
             }
         }
-        if (const core::Json* Model = Models.Find(Name); Model != nullptr) {
-            Known = true;
-            AddNames(core::ToCompactJsonText(*Model), NamedBy::Content);
-            // Code can put "/anim_<clip>" behind a model's name.
-            if (By == NamedBy::Code) {
-                AddAssetsStartingWith(Name + "/");
-            }
+        if (const core::Json* Model = Engine.Models().Find(Name); Model != nullptr) {
+            AddNames(core::ToCompactJsonText(*Model));
         }
-        const fs::path File = Content / Utf8ToPath(std::string_view(Name).substr(EngineRoot.size()));
-        std::error_code Ec;
-        if (fs::is_regular_file(File, Ec)) {
-            Known = true;
-            if (File.extension() == ".json") {
-                const core::Result<std::string> Text = ReadText(File);
-                if (!Text) {
-                    return core::Fail(Text.error());
-                }
-                AddNames(*Text, NamedBy::Content);
-            }
-        }
-        if (!Known && By == NamedBy::Code && AddAssetsStartingWith(Name) &&
-            !std::ranges::contains(EngineCodeNames, Name)) {
-            Used.NameStarts.push_back(Name);
+        if (Name.ends_with(".json") && Engine.HasFile(Name)) {
+            return AddNamesInFile(Engine.FileOf(Name));
         }
         return {};
     }
 
-    [[nodiscard]] core::Result<void> FollowAsset(const std::string& Key, const core::Json& Asset) {
-        const std::string CookedPath = CookedPathOf(Asset);
-        Used.CookedPaths.insert(CookedPath);
-        // A cooked mesh names its materials and a material its textures, in the metadata of the cooked file.
-        const core::Result<std::string> Bytes = ReadText(Content / Utf8ToPath(CookedPath));
+    [[nodiscard]] core::Result<void> AddNamesInFile(const fs::path& File) {
+        const core::Result<std::string> Bytes = ReadText(File);
         if (!Bytes) {
             return core::Fail(Bytes.error());
         }
-        AddNames(*Bytes, NamedBy::Content);
-        // The engine finds a character's skeleton and avatar by the name of the mesh or of each other.
-        if (const usize Slash = Key.rfind('/'); Models.Contains(Key.substr(0, Slash)) && !Key.contains("/anim_")) {
-            const std::string Model = Key.substr(0, Slash);
-            AddAssetsStartingWith(Model + "/skeleton");
-            AddAssetsStartingWith(Model + "/avatar");
-        }
+        AddNames(*Bytes);
         return {};
     }
 
-    bool AddAssetsStartingWith(std::string_view Prefix) {
-        bool Found = false;
-        for (const auto& [Key, Asset] : Assets.Members()) {
-            if (Key.starts_with(Prefix)) {
-                Add(Key, NamedBy::Content);
-                Found = true;
-            }
+    // The engine finds a character's skeleton and avatar by the name of its mesh or of each other.
+    void AddSkeletonAndAvatar(const std::string& Key) {
+        const std::string Model = Key.substr(0, Key.rfind('/'));
+        if (Engine.Models().Contains(Model) && !Key.contains("/anim_")) {
+            AddAssetsUnder(Model + "/skeleton");
+            AddAssetsUnder(Model + "/avatar");
         }
-        return Found;
     }
 
-    const fs::path& Content;
-    const core::Json& Assets;
-    const core::Json& Models;
-    std::set<std::pair<std::string, NamedBy>> Seen;
-    std::vector<std::pair<std::string, NamedBy>> Waiting;
-    UsedEngineAssets Used;
+    const EngineContent& Engine;
+    std::set<std::string> Seen;
+    std::vector<std::string> Waiting;
+    std::set<std::string> CookedPaths;
 };
 
-[[nodiscard]] core::Result<void> AddContentNames(const fs::path& GameContent, AssetFollower& Follower) {
-    const core::Result<platform::PakFileList> Files =
-        platform::ListPakFiles({.Alias = "game", .Directory = PathToUtf8(GameContent), .SkipFolders = {"local"}});
-    if (!Files) {
-        return core::Fail(Files.error());
-    }
-    for (const auto& [LogicalPath, File] : *Files) {
-        const core::Result<std::string> Text = ReadText(File);
-        if (!Text) {
-            return core::Fail(Text.error());
-        }
-        Follower.AddNames(*Text, NamedBy::Content);
-    }
-    return {};
-}
-
-[[nodiscard]] core::Result<void> AddCodeNames(const GameFolders& Folders, AssetFollower& Follower) {
-    const core::Result<platform::PakFileList> Files = platform::ListPakFiles(
-        {.Alias = "source", .Directory = PathToUtf8(Folders.GameSource), .SkipFolders = {"content"}}
-    );
-    if (!Files) {
-        return core::Fail(Files.error());
-    }
-    std::string Code;
-    for (const auto& [LogicalPath, File] : *Files) {
-        if (!LogicalPath.ends_with(".cpp") && !LogicalPath.ends_with(".h") && !LogicalPath.ends_with(".json")) {
-            continue;
-        }
-        const core::Result<std::string> Text = ReadText(File);
-        if (!Text) {
-            return core::Fail(Text.error());
-        }
-        Code += *Text;
-        Code += '\n';
-    }
-    Follower.AddNames(Code, NamedBy::Code);
-
-    // Prefabs.h names engine prefabs as functions: prefabs::engine::preview_stage::Floor().
-    if (!Code.contains("engine::")) {
-        return {};
-    }
+// Prefabs.h names engine prefabs as functions: prefabs::engine::preview_stage::Floor().
+[[nodiscard]] core::Result<void> AddCalledPrefabs(
+    const EngineContent& Engine,
+    std::span<const GameFile> Files,
+    AssetFollower& Follower
+) {
     const core::Result<platform::PakFileList> EngineFiles = platform::ListPakFiles(
-        {.Alias = "engine", .Directory = PathToUtf8(Folders.EngineContent), .SkipFolders = {"local", "cooked"}}
+        {.Alias = "engine", .Directory = PathToUtf8(Engine.Folder), .SkipFolders = {"local", "cooked"}}
     );
     if (!EngineFiles) {
         return core::Fail(EngineFiles.error());
     }
     for (const auto& [LogicalPath, File] : *EngineFiles) {
-        if (LogicalPath.ends_with(PrefabSuffix) && Code.contains(PrefabFunctionCall(LogicalPath))) {
-            Follower.Add(LogicalPath, NamedBy::Code);
+        if (LogicalPath.ends_with(PrefabSuffix) &&
+            std::ranges::any_of(Files, [Call = PrefabFunctionCall(LogicalPath)](const GameFile& Code) {
+                return Code.IsCode && Code.Text.contains("engine::") && Code.Text.contains(Call);
+            })) {
+            Follower.Add(LogicalPath);
         }
     }
     return {};
@@ -240,16 +289,80 @@ private:
 
 }  // namespace
 
-core::Result<UsedEngineAssets> FindUsedEngineAssets(const GameFolders& Folders) {
-    const core::Result<core::Json> Manifest = LoadManifest(ManifestPathIn(Folders.EngineContent / "cooked"));
-    if (!Manifest) {
-        return core::Fail(Manifest.error());
+core::Result<void> CheckEngineNames(const GameFolders& Folders) {
+    const core::Result<EngineContent> Engine = OpenEngineContent(Folders.EngineContent);
+    if (!Engine) {
+        return core::Fail(Engine.error());
     }
-    AssetFollower Follower(Folders.EngineContent, *Manifest);
-    if (core::Result<void> Added = AddContentNames(Folders.GameContent, Follower); !Added) {
-        return core::Fail(std::move(Added).error());
+    const core::Result<std::vector<GameFile>> Files = ReadGameFiles(Folders);
+    if (!Files) {
+        return core::Fail(Files.error());
     }
-    if (core::Result<void> Added = AddCodeNames(Folders, Follower); !Added) {
+    return CheckNames(*Engine, *Files);
+}
+
+core::Result<void> CheckEngineCode(const fs::path& EngineContentFolder, const fs::path& EngineSource) {
+    const core::Result<EngineContent> Engine = OpenEngineContent(EngineContentFolder);
+    if (!Engine) {
+        return core::Fail(Engine.error());
+    }
+    const core::Result<platform::PakFileList> Files =
+        platform::ListPakFiles({.Alias = "engine", .Directory = PathToUtf8(EngineSource)});
+    if (!Files) {
+        return core::Fail(Files.error());
+    }
+    std::string Problems;
+    for (const auto& [LogicalPath, File] : *Files) {
+        if ((!LogicalPath.ends_with(".cpp") && !LogicalPath.ends_with(".h")) ||
+            LogicalPath.ends_with("/EngineAssets.h")) {
+            continue;
+        }
+        const core::Result<std::string> Text = ReadText(File);
+        if (!Text) {
+            return core::Fail(Text.error());
+        }
+        for (const EngineName& Found : FindQuotedNames(*Text)) {
+            const bool NamesCookedAsset = std::ranges::any_of(Engine->Assets().Members(), [&Found](const auto& Asset) {
+                return Found.Name != EngineRoot && Asset.first.starts_with(Found.Name);
+            });
+            if (NamesCookedAsset) {
+                Problems += std::format("\n  {}: '{}'", PathToUtf8(File), Found.Name);
+            }
+        }
+    }
+    if (Problems.empty()) {
+        return {};
+    }
+    return core::Fail(
+        core::ErrorCode::Refused,
+        std::format(
+            "engine C++ names cooked engine assets only in plana/core/EngineAssets.h, from which game packages take "
+            "them:{}",
+            Problems
+        )
+    );
+}
+
+core::Result<std::set<std::string>> FindUsedEngineAssets(const GameFolders& Folders) {
+    const core::Result<EngineContent> Engine = OpenEngineContent(Folders.EngineContent);
+    if (!Engine) {
+        return core::Fail(Engine.error());
+    }
+    const core::Result<std::vector<GameFile>> Files = ReadGameFiles(Folders);
+    if (!Files) {
+        return core::Fail(Files.error());
+    }
+    if (core::Result<void> Checked = CheckNames(*Engine, *Files); !Checked) {
+        return core::Fail(std::move(Checked).error());
+    }
+    AssetFollower Follower(*Engine);
+    for (const std::string_view Name : core::EngineCodeAssets) {
+        Follower.AddAssetsUnder(Name);
+    }
+    for (const GameFile& File : *Files) {
+        Follower.AddNames(File.Text);
+    }
+    if (core::Result<void> Added = AddCalledPrefabs(*Engine, *Files, Follower); !Added) {
         return core::Fail(std::move(Added).error());
     }
     return Follower.Follow();

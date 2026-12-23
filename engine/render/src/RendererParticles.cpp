@@ -1,4 +1,5 @@
 #include "RendererState.h"
+#include "plana/asset/BuiltinPrimitives.h"
 #include "plana/render/ProceduralGeometry.h"
 
 namespace plana::render {
@@ -375,7 +376,7 @@ void Renderer::ImplState::AppendParticleMeshInstances(FrameState& F) {
         }
         Slices.clear();
         if (const std::optional<RenderMeshKind> Primitive = FindBuiltinMesh(Emitter.MeshPath)) {
-            const bool Checker = Emitter.MaterialPath == BuiltinCheckerMaterialPath;
+            const bool Checker = Emitter.MaterialPath == asset::BuiltinCheckerMaterialPath;
             GpuSubmeshDrawSlice Slice = AssetCache.GetProceduralSlice(*Primitive, Checker);
             if (!Checker && !Emitter.MaterialPath.empty() && Assets != nullptr) {
                 Slice.MaterialIndex = AssetCache.ResolveMaterial(*Assets, Emitter.MaterialPath, false);

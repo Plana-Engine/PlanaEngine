@@ -110,6 +110,14 @@ file(GLOB_RECURSE _plana_game_sources CONFIGURE_DEPENDS
     "${CMAKE_SOURCE_DIR}/games/*.cpp"
 )
 foreach(_path IN LISTS _plana_game_sources)
+    file(STRINGS "${_path}" _plana_path_text REGEX "^[ \t]*#[ \t]*include[ \t]*[<\"]plana/core/PathText\\.h")
+    if(_plana_path_text)
+        file(RELATIVE_PATH _relative "${CMAKE_SOURCE_DIR}" "${_path}")
+        message(FATAL_ERROR
+            "${_relative} includes plana/core/PathText.h. Game code names an asset with a literal "
+            "(MeshPath(\"engine://...\")) or puts the name of one of its own together with AssetPath::InGame, so that "
+            "packages hold every asset the game loads.")
+    endif()
     file(STRINGS "${_path}" _plana_include_lines REGEX "^[ \t]*#[ \t]*include[ \t]*[<\"]plana/[a-z_]+/")
     foreach(_line IN LISTS _plana_include_lines)
         string(REGEX MATCH "plana/([a-z_]+)/" _ "${_line}")

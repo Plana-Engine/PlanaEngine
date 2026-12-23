@@ -10,6 +10,7 @@
 #include "TestValueOf.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
+#include "plana/core/PathText.h"
 #include "plana/core/Reflection.h"
 #include "plana/physics/PhysicsComponents.h"
 #include "plana/platform/FileSystem.h"
@@ -262,7 +263,7 @@ TEST_CASE("Prefab: reading a file names the path in every error", "[world][prefa
 
     const auto ReadFails = [&](const char* Path, plana::core::ErrorCode Code = plana::core::ErrorCode::InvalidData) {
         const plana::core::Result<PrefabTemplate> Read =
-            plana::world::ReadPrefabFile(Components.World, Vfs, PrefabPath(Path));
+            plana::world::ReadPrefabFile(Components.World, Vfs, PrefabPath(plana::core::PathText{Path}));
         REQUIRE_FALSE(Read);
         CHECK(Read.error().Code == Code);
         return Read.error().Message;

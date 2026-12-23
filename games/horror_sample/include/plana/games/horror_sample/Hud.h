@@ -14,6 +14,7 @@
 #include <string_view>
 #include <vector>
 
+#include "plana/core/AssetPath.h"
 #include "plana/core/Math.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/StringId.h"
@@ -46,7 +47,7 @@ struct HorrorHudResource {
 };
 
 // The screen of State ("game://ui/hud.ui.json" for Playing).
-[[nodiscard]] std::string_view ScreenOf(HorrorState State);
+[[nodiscard]] core::UiScreenPath ScreenOf(HorrorState State);
 // The string-table key of the name of Key: "item.<Key>".
 [[nodiscard]] std::string KeyTextKey(core::StringId Key);
 
