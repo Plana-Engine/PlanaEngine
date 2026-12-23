@@ -113,7 +113,7 @@
     "run_speed_mps": 2.6,
     "running_hips_max_turn_deg": 90.0,
     "standing_clips": ["engine://models/mpfb2_human/anim_TurnOnSpot90", "engine://models/mpfb2_human/anim_TurnOnSpot90Mirror", "engine://models/mpfb2_human/anim_TurnOnSpot180", "engine://models/mpfb2_human/anim_TurnOnSpot180Mirror"],
-    "standing_max_twist_deg": 90.0
+    "standing_max_twist_deg": 65.0
   },
   "upper_body_layers": {
     "HitRecoil": {

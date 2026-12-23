@@ -22,6 +22,13 @@ void ComputeModelAndSkinningMatrices(
     std::vector<core::Mat4>& OutSkinningMatrices
 );
 
+// The way the pelvis faces, so that a knee bends with a pelvis that is turned away from the entity's facing.
+[[nodiscard]] core::Quat PelvisTurnFromBind(
+    const asset::SkeletonAssetData& Skeleton,
+    i32 ThighJoint,
+    const std::vector<core::Mat4>& ModelMatrices
+) noexcept;
+
 void SolveTwoBoneIk(
     const asset::SkeletonAssetData& Skeleton,
     std::vector<JointLocalTransform>& InOutLocalPoses,

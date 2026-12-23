@@ -116,7 +116,7 @@ void SolveLegTo(
             .MidJointIndex = Leg.Calf,
             .EndJointIndex = Leg.Foot,
             .TargetModelPosition = TargetModel,
-            .PoleVectorModelDirection = core::Axis::Forward,
+            .PoleVectorModelDirection = PelvisTurnFromBind(Skeleton, Leg.Thigh, ModelMatrices) * core::Axis::Forward,
             .Weight = 1.0f,
             .OverrideEndModelRotation = true,
             .TargetEndModelRotation = FootModelRotation,

@@ -248,6 +248,22 @@ void ComputeModelAndSkinningMatrices(
     }
 }
 
+core::Quat PelvisTurnFromBind(
+    const asset::SkeletonAssetData& Skeleton,
+    i32 ThighJoint,
+    const std::vector<core::Mat4>& ModelMatrices
+) noexcept {
+    const usize Count = std::min(Skeleton.Joints.size(), ModelMatrices.size());
+    const i32 Pelvis =
+        IsValidJointIndex(ThighJoint, Count) ? Skeleton.Joints[static_cast<usize>(ThighJoint)].ParentIndex : -1;
+    if (!IsValidJointIndex(Pelvis, Count)) {
+        return core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+    }
+    const auto PelvisIndex = static_cast<usize>(Pelvis);
+    return core::ExtractRotation(ModelMatrices[PelvisIndex]) *
+        glm::inverse(ComputeBindModelRotation(Skeleton, PelvisIndex));
+}
+
 void SolveTwoBoneIk(
     const asset::SkeletonAssetData& Skeleton,
     std::vector<JointLocalTransform>& InOutLocalPoses,

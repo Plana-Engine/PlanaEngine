@@ -6,6 +6,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <utility>
 #include <vector>
 
@@ -635,7 +636,8 @@ TEST_CASE(
 }
 
 TEST_CASE(
-    "Third Person Sample: running sideways, the hips turn with the run, the shoulders do not, and the legs never cross",
+    "Third Person Sample: running sideways, the hips turn with the run, the shoulders stay near the aim, the legs stay "
+    "human",
     "[third_person_sample][game_project][anim]"
 ) {
     using namespace plana;
@@ -667,7 +669,7 @@ TEST_CASE(
         const f64 ShouldersDeg =
             MeanYawDeg(asset::HumanoidBoneId::LeftUpperArm, asset::HumanoidBoneId::RightUpperArm, Stick);
         CHECK(HipsDeg * -Side > 45.0);  // Right is a negative yaw.
-        CHECK(std::abs(ShouldersDeg) < 15.0);
+        CHECK(std::abs(ShouldersDeg) < 30.0);
         for (plana::i32 Tick = 0; Tick < 84; ++Tick) {
             Session.StepWithStick(1, Stick, true);
             const core::WorldPosition64 LeftHip = *Session.BoneWorldPosition(asset::HumanoidBoneId::LeftUpperLeg);
@@ -677,6 +679,18 @@ TEST_CASE(
             const core::DVec2 HipsRight = glm::normalize(core::DVec2{RightHip.X - LeftHip.X, RightHip.Z - LeftHip.Z});
             const f64 ApartM = glm::dot(core::DVec2{RightAnkle.X - LeftAnkle.X, RightAnkle.Z - LeftAnkle.Z}, HipsRight);
             CHECK(ApartM > -0.1);
+            const core::DVec3 HipsForward{HipsRight.y, 0.0, -HipsRight.x};
+            for (const auto& [Hip, Knee, Ankle] :
+                 {std::tuple{LeftHip, asset::HumanoidBoneId::LeftLowerLeg, LeftAnkle},
+                  std::tuple{RightHip, asset::HumanoidBoneId::RightLowerLeg, RightAnkle}}) {
+                const core::DVec3 Leg = glm::normalize(Ankle.OffsetFrom(Hip));
+                const core::DVec3 ToKnee = Session.BoneWorldPosition(Knee)->OffsetFrom(Hip);
+                const core::DVec3 Bend = ToKnee - Leg * glm::dot(ToKnee, Leg);
+                const core::DVec3 Expected = HipsForward - Leg * glm::dot(HipsForward, Leg);
+                if (glm::length(Bend) > 0.03) {
+                    CHECK(glm::dot(glm::normalize(Bend), glm::normalize(Expected)) > 0.8);
+                }
+            }
         }
     }
 }

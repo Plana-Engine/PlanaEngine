@@ -475,6 +475,8 @@ void PlaceFoot(EvaluationWorkItem& Item, const FootPlacementLeg& Leg, f32 Pelvis
         TargetPosition = {AnimatedFoot.x, TargetPosition.y + ClipSwingLift, AnimatedFoot.z};
     }
     const f32 SwivelRad = core::ToRadians(Foot.KneeSwivelAngleDeg).Value;
+    const core::Vec3 KneeDirection =
+        (core::Axis::Forward * std::cos(SwivelRad)) - (core::Axis::Right * (std::sin(SwivelRad) * Leg.OutwardSign));
     SolveTwoBoneIk(
         *Item.Skeleton,
         Shown.LocalPoses,
@@ -486,8 +488,8 @@ void PlaceFoot(EvaluationWorkItem& Item, const FootPlacementLeg& Leg, f32 Pelvis
             .MidJointIndex = Leg.Calf,
             .EndJointIndex = Leg.Foot,
             .TargetModelPosition = TargetPosition,
-            .PoleVectorModelDirection = (core::Axis::Forward * std::cos(SwivelRad)) -
-                (core::Axis::Right * (std::sin(SwivelRad) * Leg.OutwardSign)),
+            .PoleVectorModelDirection =
+                PelvisTurnFromBind(*Item.Skeleton, Leg.Thigh, Shown.ModelSpaceMatrices) * KneeDirection,
             .Weight = Item.FootRun->Weight,
             .AlignEndNormal = true,
             .TargetEndModelNormal = Leg.NormalModel,
