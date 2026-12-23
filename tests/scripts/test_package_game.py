@@ -37,7 +37,7 @@ class MirrorContent(unittest.TestCase):
                 "cmake",
                 f"-DPLANA_SOURCE={self.source.as_posix()}",
                 f"-DPLANA_DESTINATION={self.staged.as_posix()}",
-                "-DPLANA_COOKED_EXTENSIONS=glb,material.json",
+                "-DPLANA_COOKED_EXTENSIONS=glb,json.gz,material.json",
                 "-P",
                 str(REPO_ROOT / "cmake" / "MirrorContent.cmake"),
             ],
@@ -45,7 +45,8 @@ class MirrorContent(unittest.TestCase):
         )
 
     def test_holds_only_what_a_game_reads_uncooked(self) -> None:
-        for name in ("scenes/a.scene.json", "ui/font.otf", "models/a.glb", "materials/a.material.json"):
+        cooked_only = ("models/a.glb", "models/clips/walk.json.gz", "materials/a.material.json")
+        for name in ("scenes/a.scene.json", "ui/font.otf", *cooked_only):
             write(self.source / name, "source")
         write(self.source / "local" / "scenes" / "private.scene.json", "private")
         write(self.source / "cooked" / "asset_manifest.json", "the checkout's")

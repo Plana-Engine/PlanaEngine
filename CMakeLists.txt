@@ -431,7 +431,7 @@ if(PLANA_BUILD_COOKER)
     find_package(Stb REQUIRED)
 endif()
 
-# Locate vcpkg-installed runtime assets (Validation Layers + Slang standard modules & plugins)
+# Locate vcpkg-installed runtime assets (Validation Layers + the Slang SPIR-V optimizer)
 set(_plana_vcpkg_prefix "")
 if(DEFINED _VCPKG_INSTALLED_DIR AND DEFINED VCPKG_TARGET_TRIPLET)
     set(_plana_vcpkg_prefix "${_VCPKG_INSTALLED_DIR}/${VCPKG_TARGET_TRIPLET}")
@@ -485,29 +485,11 @@ if(NOT "${_plana_vcpkg_prefix}" STREQUAL "")
         unset(_plana_port)
     endif()
 
-    # Stage Slang standard modules and dynamic compiler plugins beside runtime executables
-    set(_plana_slang_runtime_dir "${_plana_vcpkg_prefix}/lib")
-    if(WIN32)
-        set(_plana_slang_runtime_dir "${_plana_vcpkg_prefix}/bin")
-    endif()
-
-    if(EXISTS "${_plana_slang_runtime_dir}" AND NOT PLANA_SHIPPING)
-        file(MAKE_DIRECTORY "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
-        file(GLOB _plana_slang_dirs LIST_DIRECTORIES true
-             "${_plana_slang_runtime_dir}/slang-standard-module-*")
-        foreach(_slang_mod_dir IN LISTS _plana_slang_dirs)
-            if(IS_DIRECTORY "${_slang_mod_dir}")
-                file(COPY "${_slang_mod_dir}" DESTINATION "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
-            endif()
-        endforeach()
-
-        file(GLOB _plana_slang_files LIST_DIRECTORIES false
-             "${_plana_slang_runtime_dir}/*.slang"
-             "${_plana_slang_runtime_dir}/slang*.dll"
-             "${_plana_slang_runtime_dir}/gfx.dll")
-        if(_plana_slang_files)
-            file(COPY ${_plana_slang_files} DESTINATION "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
-        endif()
+    # vcpkg copies the DLLs plana.exe links beside it, but slang-compiler.dll loads slang-glslang.dll (the SPIR-V
+    # optimizer) by name at run time. The rest of Slang is 120 MB no engine shader uses: slang-llvm.dll (CPU targets),
+    # slang-standard-module-* and gfx.dll.
+    if(WIN32 AND NOT PLANA_SHIPPING)
+        file(COPY "${_plana_vcpkg_prefix}/bin/slang-glslang.dll" DESTINATION "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}")
     endif()
 endif()
 unset(_plana_vcpkg_prefix)
@@ -533,7 +515,7 @@ if(PLANA_SHIPPING)
         COMMAND "${CMAKE_COMMAND}"
             "-DPLANA_SOURCE=${CMAKE_SOURCE_DIR}/content"
             "-DPLANA_DESTINATION=${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/content"
-            "-DPLANA_COOKED_EXTENSIONS=gltf,glb,vrm,bin"
+            "-DPLANA_COOKED_EXTENSIONS=gltf,glb,vrm,bin,json.gz,png,hdr,ies"
             -P "${CMAKE_SOURCE_DIR}/cmake/MirrorContent.cmake"
         COMMENT "Staging the engine content"
         VERBATIM
