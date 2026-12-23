@@ -1,0 +1,58 @@
+#pragma once
+
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "plana/core/Json.h"
+#include "plana/core/Result.h"
+#include "plana/core/StringId.h"
+#include "plana/core/Types.h"
+#include "plana/runtime/InputTickLog.h"
+
+namespace plana::runtime {
+
+// What the world was made from when the recording began.
+struct RecordedStart {
+    u64 SimTick = 0;
+    std::string ScenePath;
+    core::Json Scene = core::Json::MakeObject();
+    core::Json InstanceEdits = core::Json::MakeObject();
+    core::Json Save;  // null when no save was loaded
+    std::vector<std::string> UiScreens;
+    core::Json Tuning = core::Json::MakeObject();
+    u64 WorldSeed = 0;
+    core::StringId GameState;
+};
+
+struct RepeatedChange {
+    enum class Kind : u8 { Request, TuningPatch, TuningReplace };
+
+    u64 RecordingTick = 0;
+    Kind What = Kind::Request;
+    std::string Name;  // the request type or the tuning domain
+    core::Json Value;
+};
+
+struct UnrepeatedChange {
+    u64 SimTick = 0;
+    std::string What;
+};
+
+[[nodiscard]] core::Json UnrepeatedChangesToJson(const std::vector<UnrepeatedChange>& Changes);
+
+struct PlayRecording {
+    RecordedStart Start;
+    InputTickLog Ticks;
+    std::vector<RepeatedChange> RepeatedChanges;
+    std::vector<UnrepeatedChange> UnrepeatedChanges;
+    f64 FixedTimestepSec = 0.0;
+    std::string GameModule;
+    core::Json PrefabHashes = core::Json::MakeObject();
+    std::string EndStateHash;  // empty when it is not known
+
+    [[nodiscard]] core::Json ToJson() const;
+    [[nodiscard]] static core::Result<PlayRecording> FromJson(const core::Json& Root);
+};
+
+}  // namespace plana::runtime
