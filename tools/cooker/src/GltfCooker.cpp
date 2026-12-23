@@ -132,45 +132,50 @@ core::Result<void> GltfCookJob::SaveCookedContainer(
     return {};
 }
 
+void GltfCookJob::AppendModelNodes(
+    usize NodeIndex,
+    const core::Mat4& ParentTransform,
+    u32 Depth,
+    std::vector<u8>& ActiveAncestors
+) {
+    if (NodeIndex >= Gltf.nodes.size() || Depth > 256u || ActiveAncestors[NodeIndex] != 0u) {
+        return;
+    }
+    ActiveAncestors[NodeIndex] = 1u;
+    const fastgltf::Node& Node = Gltf.nodes[NodeIndex];
+    const core::Mat4 WorldMatrix = ParentTransform * NodeLocalMatrix(Node);
+
+    if (Node.meshIndex.has_value() && *Node.meshIndex < CookedMeshPaths.size() &&
+        !CookedMeshPaths[*Node.meshIndex].empty()) {
+        asset::CookedModelNodeDescription NodeDescription{};
+        NodeDescription.Name = Node.name.empty() ? ("node_" + std::to_string(NodeIndex)) : Node.name;
+        // Per glTF 2.0 §3.7.3.3, skinned mesh nodes ignore their own node transform.
+        const bool IsSkinnedNode = Node.skinIndex.has_value() && *Node.skinIndex < CookedSkinPaths.size() &&
+            !CookedSkinPaths[*Node.skinIndex].empty();
+        NodeDescription.LocalToModel = IsSkinnedNode
+            ? core::Mat4{1.0f}
+            : (TurnedToEngineForward ? (CoordinateFix * WorldMatrix * CoordinateFix) : WorldMatrix);
+        NodeDescription.MeshLogicalPath = CookedMeshPaths[*Node.meshIndex];
+        if (IsSkinnedNode) {
+            NodeDescription.SkeletonLogicalPath = CookedSkinPaths[*Node.skinIndex];
+        }
+        Summary.ModelPrefab.Nodes.push_back(std::move(NodeDescription));
+    }
+
+    for (usize ChildIndex : Node.children) {
+        AppendModelNodes(ChildIndex, WorldMatrix, Depth + 1u, ActiveAncestors);
+    }
+    ActiveAncestors[NodeIndex] = 0u;
+}
+
 void GltfCookJob::BuildModelPrefab() {
     Summary.ModelPrefab.SourceLogicalPath = Prefix;
     std::vector<u8> ActiveAncestors(Gltf.nodes.size(), 0u);
-    auto VisitNodeRecursive = [&](auto&& Self, usize NodeIndex, const core::Mat4& ParentTransform, u32 Depth) -> void {
-        if (NodeIndex >= Gltf.nodes.size() || Depth > 256u || ActiveAncestors[NodeIndex] != 0u) {
-            return;
-        }
-        ActiveAncestors[NodeIndex] = 1u;
-        const fastgltf::Node& Node = Gltf.nodes[NodeIndex];
-        const core::Mat4 WorldMatrix = ParentTransform * NodeLocalMatrix(Node);
-
-        if (Node.meshIndex.has_value() && *Node.meshIndex < CookedMeshPaths.size() &&
-            !CookedMeshPaths[*Node.meshIndex].empty()) {
-            asset::CookedModelNodeDescription NodeDescription{};
-            NodeDescription.Name = Node.name.empty() ? ("node_" + std::to_string(NodeIndex)) : Node.name;
-            // Per glTF 2.0 §3.7.3.3, skinned mesh nodes ignore their own node transform.
-            const bool IsSkinnedNode = Node.skinIndex.has_value() && *Node.skinIndex < CookedSkinPaths.size() &&
-                !CookedSkinPaths[*Node.skinIndex].empty();
-            NodeDescription.LocalToModel = IsSkinnedNode
-                ? core::Mat4{1.0f}
-                : (TurnedToEngineForward ? (CoordinateFix * WorldMatrix * CoordinateFix) : WorldMatrix);
-            NodeDescription.MeshLogicalPath = CookedMeshPaths[*Node.meshIndex];
-            if (IsSkinnedNode) {
-                NodeDescription.SkeletonLogicalPath = CookedSkinPaths[*Node.skinIndex];
-            }
-            Summary.ModelPrefab.Nodes.push_back(std::move(NodeDescription));
-        }
-
-        for (usize ChildIndex : Node.children) {
-            Self(Self, ChildIndex, WorldMatrix, Depth + 1u);
-        }
-        ActiveAncestors[NodeIndex] = 0u;
-    };
-
     if (!Gltf.scenes.empty()) {
         const usize SceneIndex = Gltf.defaultScene.value_or(0);
         const fastgltf::Scene& Scene = Gltf.scenes[std::min(SceneIndex, Gltf.scenes.size() - 1u)];
         for (usize RootNodeIndex : Scene.nodeIndices) {
-            VisitNodeRecursive(VisitNodeRecursive, RootNodeIndex, core::Mat4{1.0f}, 0u);
+            AppendModelNodes(RootNodeIndex, core::Mat4{1.0f}, 0u, ActiveAncestors);
         }
     } else {
         std::vector<u8> HasParent(Gltf.nodes.size(), 0u);
@@ -183,7 +188,7 @@ void GltfCookJob::BuildModelPrefab() {
         }
         for (usize NodeIndex = 0; NodeIndex < Gltf.nodes.size(); ++NodeIndex) {
             if (HasParent[NodeIndex] == 0u) {
-                VisitNodeRecursive(VisitNodeRecursive, NodeIndex, core::Mat4{1.0f}, 0u);
+                AppendModelNodes(NodeIndex, core::Mat4{1.0f}, 0u, ActiveAncestors);
             }
         }
     }

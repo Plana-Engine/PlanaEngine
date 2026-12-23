@@ -1,6 +1,7 @@
 #pragma once
 
-// The cooked skeleton's joint order, derived from glTF nodes. The glTF cooker writes skeletons in this order and the
+// The cooked skeleton's joint order, derived from glTF nodes: every joint comes after its parent, so readers build pose
+// matrices in one pass over the joints. The glTF cooker writes skeletons in this order and the
 // VMD cooker targets joints by index in it, so both must call BuildSkeletonJointOrder; a private copy of the rule
 // in either cooker would let their indices disagree.
 

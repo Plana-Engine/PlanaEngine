@@ -4,6 +4,8 @@
 #include <cmath>
 #include <utility>
 
+#include "plana/core/Assert.h"
+
 namespace plana::anim {
 
 namespace {
@@ -15,11 +17,9 @@ namespace {
     }
     core::Quat ModelRotation = Skeleton.Joints[JointIndex].BindRotation;
     i32 ParentIndex = Skeleton.Joints[JointIndex].ParentIndex;
-    usize GuardHops = 0u;
-    while (IsValidJointIndex(ParentIndex, JointCount) && GuardHops < JointCount) {
+    while (IsValidJointIndex(ParentIndex, JointCount)) {
         ModelRotation = glm::normalize(Skeleton.Joints[static_cast<usize>(ParentIndex)].BindRotation * ModelRotation);
         ParentIndex = Skeleton.Joints[static_cast<usize>(ParentIndex)].ParentIndex;
-        ++GuardHops;
     }
     return ModelRotation;
 }
@@ -45,21 +45,19 @@ public:
         const asset::SkeletonAssetData& InSkeleton,
         std::vector<JointLocalTransform>& InOutLocalPoses,
         std::vector<core::Mat4>& InOutModelMatrices,
-        std::vector<core::Mat4>& InOutSkinningMatrices,
-        std::vector<u8>& VisitScratch
+        std::vector<core::Mat4>& InOutSkinningMatrices
     )
         : Skeleton(InSkeleton)
         , LocalPoses(InOutLocalPoses)
         , ModelMatrices(InOutModelMatrices)
-        , SkinningMatrices(InOutSkinningMatrices)
-        , VisitState(VisitScratch) {
+        , SkinningMatrices(InOutSkinningMatrices) {
         if (ModelMatrices.size() < Skeleton.Joints.size()) {
             RefreshMatrices();
         }
     }
 
     void RefreshMatrices() {
-        ComputeModelAndSkinningMatrices(Skeleton, LocalPoses, ModelMatrices, SkinningMatrices, VisitState);
+        ComputeModelAndSkinningMatrices(Skeleton, LocalPoses, ModelMatrices, SkinningMatrices);
     }
 
     [[nodiscard]] core::Vec3 ModelPosition(usize Joint) const {
@@ -89,7 +87,6 @@ public:
 private:
     std::vector<core::Mat4>& ModelMatrices;
     std::vector<core::Mat4>& SkinningMatrices;
-    std::vector<u8>& VisitState;
 };
 
 [[nodiscard]] f32 InteriorAngleRad(f32 LengthAb, f32 LengthBc, f32 LengthAc) {
@@ -212,45 +209,25 @@ void TurnInModelSpace(SkeletonPoseEdit& Pose, i32 Joint, const core::Quat& Model
 
 }  // namespace
 
-void ComputeModelAndSkinningMatrices(
+void ComputeModelMatrices(
     const asset::SkeletonAssetData& Skeleton,
     std::span<const JointLocalTransform> LocalPoses,
-    std::vector<core::Mat4>& OutModelMatrices,
-    std::vector<core::Mat4>& OutSkinningMatrices,
-    std::vector<u8>& ScratchVisitState
+    std::vector<core::Mat4>& OutModelMatrices
 ) {
     const usize JointCount = Skeleton.Joints.size();
     OutModelMatrices.resize(JointCount, core::Mat4{1.0f});
-    OutSkinningMatrices.resize(JointCount, core::Mat4{1.0f});
-    if (JointCount == 0 || LocalPoses.size() < JointCount) {
+    if (LocalPoses.size() < JointCount) {
         return;
     }
-
-    ScratchVisitState.assign(JointCount, 0u);
-    auto EvaluateJoint = [&](auto&& Self, usize JIndex) -> void {
-        if (ScratchVisitState[JIndex] == 2u) {
-            return;
-        }
-        if (ScratchVisitState[JIndex] == 1u) {
-            OutModelMatrices[JIndex] = LocalPoses[JIndex].ToMatrix();
-            ScratchVisitState[JIndex] = 2u;
-            return;
-        }
-        ScratchVisitState[JIndex] = 1u;
+    for (usize JIndex = 0; JIndex < JointCount; ++JIndex) {
         const i32 ParentIndex = Skeleton.Joints[JIndex].ParentIndex;
         const core::Mat4 LocalMatrix = LocalPoses[JIndex].ToMatrix();
-        if (IsValidJointIndex(ParentIndex, JointCount)) {
-            Self(Self, static_cast<usize>(ParentIndex));
-            OutModelMatrices[JIndex] = OutModelMatrices[static_cast<usize>(ParentIndex)] * LocalMatrix;
-        } else {
+        if (ParentIndex < 0) {
             OutModelMatrices[JIndex] = LocalMatrix;
+            continue;
         }
-        ScratchVisitState[JIndex] = 2u;
-    };
-
-    for (usize JIndex = 0; JIndex < JointCount; ++JIndex) {
-        EvaluateJoint(EvaluateJoint, JIndex);
-        OutSkinningMatrices[JIndex] = OutModelMatrices[JIndex] * Skeleton.Joints[JIndex].InverseBindMatrix;
+        PLANA_ASSERT(std::cmp_less(ParentIndex, JIndex), "joint {} comes before its parent {}", JIndex, ParentIndex);
+        OutModelMatrices[JIndex] = OutModelMatrices[static_cast<usize>(ParentIndex)] * LocalMatrix;
     }
 }
 
@@ -260,8 +237,15 @@ void ComputeModelAndSkinningMatrices(
     std::vector<core::Mat4>& OutModelMatrices,
     std::vector<core::Mat4>& OutSkinningMatrices
 ) {
-    std::vector<u8> LocalScratch;
-    ComputeModelAndSkinningMatrices(Skeleton, LocalPoses, OutModelMatrices, OutSkinningMatrices, LocalScratch);
+    const usize JointCount = Skeleton.Joints.size();
+    ComputeModelMatrices(Skeleton, LocalPoses, OutModelMatrices);
+    OutSkinningMatrices.resize(JointCount, core::Mat4{1.0f});
+    if (LocalPoses.size() < JointCount) {
+        return;
+    }
+    for (usize JIndex = 0; JIndex < JointCount; ++JIndex) {
+        OutSkinningMatrices[JIndex] = OutModelMatrices[JIndex] * Skeleton.Joints[JIndex].InverseBindMatrix;
+    }
 }
 
 void SolveTwoBoneIk(
@@ -269,8 +253,7 @@ void SolveTwoBoneIk(
     std::vector<JointLocalTransform>& InOutLocalPoses,
     std::vector<core::Mat4>& InOutModelMatrices,
     std::vector<core::Mat4>& InOutSkinningMatrices,
-    const TwoBoneIkTarget& Target,
-    std::vector<u8>* OptionalVisitScratch
+    const TwoBoneIkTarget& Target
 ) {
     const usize JointCount = Skeleton.Joints.size();
     if (!Target.Enabled || !std::isfinite(Target.Weight) || Target.Weight <= 1e-4f ||
@@ -288,9 +271,7 @@ void SolveTwoBoneIk(
     const auto RootIndex = static_cast<usize>(Target.RootJointIndex);
     const auto MidIndex = static_cast<usize>(Target.MidJointIndex);
     const auto EndIndex = static_cast<usize>(Target.EndJointIndex);
-    std::vector<u8> OwnVisitScratch;
-    std::vector<u8>& VisitScratch = OptionalVisitScratch != nullptr ? *OptionalVisitScratch : OwnVisitScratch;
-    SkeletonPoseEdit Pose(Skeleton, InOutLocalPoses, InOutModelMatrices, InOutSkinningMatrices, VisitScratch);
+    SkeletonPoseEdit Pose(Skeleton, InOutLocalPoses, InOutModelMatrices, InOutSkinningMatrices);
     const core::Quat AnimatedEndRotation = Pose.ModelRotation(EndIndex);
     const core::Vec3 Root = Pose.ModelPosition(RootIndex);
     const core::Vec3 Mid = Pose.ModelPosition(MidIndex);
@@ -334,8 +315,7 @@ void SolveLookAtIk(
     std::vector<JointLocalTransform>& InOutLocalPoses,
     std::vector<core::Mat4>& InOutModelMatrices,
     std::vector<core::Mat4>& InOutSkinningMatrices,
-    const LookAtIkTarget& Target,
-    std::vector<u8>* OptionalVisitScratch
+    const LookAtIkTarget& Target
 ) {
     const usize JointCount = Skeleton.Joints.size();
     if (!Target.Enabled || !std::isfinite(Target.Weight) || Target.Weight <= 1e-4f ||
@@ -344,9 +324,7 @@ void SolveLookAtIk(
         return;
     }
 
-    std::vector<u8> OwnVisitScratch;
-    std::vector<u8>& VisitScratch = OptionalVisitScratch != nullptr ? *OptionalVisitScratch : OwnVisitScratch;
-    SkeletonPoseEdit Pose(Skeleton, InOutLocalPoses, InOutModelMatrices, InOutSkinningMatrices, VisitScratch);
+    SkeletonPoseEdit Pose(Skeleton, InOutLocalPoses, InOutModelMatrices, InOutSkinningMatrices);
     const auto HeadIndex = static_cast<usize>(Target.HeadJointIndex);
     const core::Vec3 ToTarget = Target.TargetModelPosition - Pose.ModelPosition(HeadIndex);
     const f32 Distance = glm::length(ToTarget);

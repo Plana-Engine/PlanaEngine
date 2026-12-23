@@ -1200,22 +1200,10 @@ void AnimationEngine::ApplyRagdollWorldPoses(
             glm::mat4_cast(ModelRotation) * glm::scale(core::Mat4{1.0f}, SkeletonPtr->Joints[JIndex].BindScale);
     }
 
-    std::vector<u8> Visited(JointCount, 0u);
-    auto EvaluateRagdollJoint = [&](auto&& Self, usize JIndex) -> void {
-        if (Visited[JIndex] == 2u) {
-            return;
-        }
-        if (Visited[JIndex] == 1u) {
-            Visited[JIndex] = 2u;
-            return;
-        }
-        Visited[JIndex] = 1u;
+    for (usize JIndex = 0; JIndex < JointCount; ++JIndex) {
         const i32 PIndex = SkeletonPtr->Joints[JIndex].ParentIndex;
-        core::Mat4 ParentModel{1.0f};
-        if (IsValidJointIndex(PIndex, JointCount)) {
-            Self(Self, static_cast<usize>(PIndex));
-            ParentModel = MeshRun.ModelSpaceMatrices[static_cast<usize>(PIndex)];
-        }
+        const core::Mat4 ParentModel =
+            PIndex >= 0 ? MeshRun.ModelSpaceMatrices[static_cast<usize>(PIndex)] : core::Mat4{1.0f};
         if (HasRagdollOverride[JIndex] != 0u) {
             MeshRun.ModelSpaceMatrices[JIndex] = OverrideModelMatrices[JIndex];
             const core::Mat4 LocalMatrix = glm::inverse(ParentModel) * OverrideModelMatrices[JIndex];
@@ -1226,11 +1214,6 @@ void AnimationEngine::ApplyRagdollWorldPoses(
         }
         MeshRun.SkinningMatrices[JIndex] =
             MeshRun.ModelSpaceMatrices[JIndex] * SkeletonPtr->Joints[JIndex].InverseBindMatrix;
-        Visited[JIndex] = 2u;
-    };
-
-    for (usize JIndex = 0; JIndex < JointCount; ++JIndex) {
-        EvaluateRagdollJoint(EvaluateRagdollJoint, JIndex);
     }
 
     Run.RagdollDriven = true;

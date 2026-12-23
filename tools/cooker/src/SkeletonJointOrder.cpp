@@ -1,6 +1,7 @@
 #include "SkeletonJointOrder.h"
 
 #include <format>
+#include <ranges>
 #include <utility>
 
 namespace plana::cooker {
@@ -46,43 +47,30 @@ SkeletonJointOrder BuildSkeletonJointOrder(const SkeletonJointOrderInput& Input)
         }
     }
 
-    const auto Emit = [&](usize Node) {
-        Order.JointOfNode[Node] = static_cast<u32>(Order.JointNodes.size());
-        Order.JointNodes.push_back(Node);
-    };
-    bool KeepSkin0Order = Input.SkinJoints.size() == 1u;
-    if (KeepSkin0Order) {
-        usize Marked = 0;
-        for (const u8 Flag : IsJoint) {
-            Marked += (Flag != 0u) ? 1u : 0u;
-        }
-        KeepSkin0Order = Marked == Input.SkinJoints[0].size();
-    }
-    if (KeepSkin0Order) {
-        for (const usize Node : Input.SkinJoints[0]) {
-            if (Node < NodeCount && !Order.JointOfNode.contains(Node)) {
-                Emit(Node);
-            }
-        }
-        return Order;
-    }
-    std::vector<u8> Visited(NodeCount, 0u);
-    const auto EmitWithJointAncestors = [&](auto&& Self, usize Node) -> void {
-        if (Node >= NodeCount || Visited[Node] != 0u) {
-            return;
-        }
-        Visited[Node] = 1u;
-        const i32 Parent = Input.NodeParents[Node];
-        if (Parent >= 0 && std::cmp_less(Parent, NodeCount)) {
-            Self(Self, static_cast<usize>(Parent));
-        }
-        if (IsJoint[Node] != 0u) {
-            Emit(Node);
-        }
-    };
+    std::vector<usize> Joints;
     for (usize Node = 0; Node < NodeCount; ++Node) {
         if (IsJoint[Node] != 0u) {
-            EmitWithJointAncestors(EmitWithJointAncestors, Node);
+            Joints.push_back(Node);
+        }
+    }
+    if (Input.SkinJoints.size() == 1u && Joints.size() == Input.SkinJoints[0].size()) {
+        Joints = Input.SkinJoints[0];
+    }
+    std::vector<u8> Visited(NodeCount, 0u);
+    std::vector<usize> UnvisitedChain;
+    for (const usize Joint : Joints) {
+        UnvisitedChain.clear();
+        for (usize Node = Joint; Node < NodeCount && Visited[Node] == 0u;) {
+            Visited[Node] = 1u;
+            UnvisitedChain.push_back(Node);
+            const i32 Parent = Input.NodeParents[Node];
+            Node = Parent >= 0 ? static_cast<usize>(Parent) : NodeCount;
+        }
+        for (const usize Node : std::views::reverse(UnvisitedChain)) {
+            if (IsJoint[Node] != 0u) {
+                Order.JointOfNode[Node] = static_cast<u32>(Order.JointNodes.size());
+                Order.JointNodes.push_back(Node);
+            }
         }
     }
     return Order;
