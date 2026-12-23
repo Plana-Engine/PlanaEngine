@@ -108,6 +108,17 @@ core::Result<void> BasicSystemScheduler<StageType>::AddSystem(DescriptionType De
             std::format("system '{}' has no Run function", Description.Name)
         );
     }
+    if (!IsFixedTickStage(Description.Stage) && Description.InPause != WhilePaused::Stops) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(
+                "system '{}' sets InPause, but it is in the per-frame stage {}, which runs in every pause: leave "
+                "InPause out",
+                Description.Name,
+                core::EnumName(Description.Stage)
+            )
+        );
+    }
     if (FindEntry(Description.Name) != nullptr) {
         return core::Fail(core::ErrorCode::Refused, std::format("system '{}' is already registered", Description.Name));
     }
@@ -117,6 +128,16 @@ core::Result<void> BasicSystemScheduler<StageType>::AddSystem(DescriptionType De
     Entry.Description = std::move(Description);
     Systems.push_back(std::move(Entry));
     Dirty = true;
+    return {};
+}
+
+template <typename StageType>
+core::Result<void> BasicSystemScheduler<StageType>::AddSystems(std::vector<DescriptionType> Descriptions) {
+    for (DescriptionType& Description : Descriptions) {
+        if (core::Result<void> Added = AddSystem(std::move(Description)); !Added) {
+            return Added;
+        }
+    }
     return {};
 }
 
@@ -135,7 +156,7 @@ core::Result<void> BasicSystemScheduler<StageType>::AddSyncPoint(std::string Nam
     DescriptionType Description{
         .Name = std::move(Name),
         .Stage = Stage,
-        .InPause = WhilePaused::RunsInAnyPause,
+        .InPause = IsFixedTickStage(Stage) ? WhilePaused::RunsInAnyPause : WhilePaused::Stops,
         .Run = [](ContextType& Context) {
             Context.TargetWorld->ApplyCommands();
         },
@@ -148,25 +169,16 @@ core::Result<void> BasicSystemScheduler<StageType>::AddSyncPoint(std::string Nam
 }
 
 template <typename StageType>
-void BasicSystemScheduler<StageType>::RunFrameStartSyncPoint(World& TargetWorld) {
-    TargetWorld.ApplyCommands();
-}
-
-template <typename StageType>
 bool BasicSystemScheduler<StageType>::RemoveSystem(std::string_view Name) {
     if (Running) {
         PLANA_LOG_IN_CATEGORY(Error, World, "Cannot remove system '{}' while a stage is running", Name);
         return false;
     }
-    const auto Found = std::ranges::find_if(Systems, [&](const SystemEntry& Entry) {
+    const usize Removed = std::erase_if(Systems, [&](const SystemEntry& Entry) {
         return Entry.Description.Name == Name;
     });
-    if (Found == Systems.end()) {
-        return false;
-    }
-    Systems.erase(Found);
-    Dirty = true;
-    return true;
+    Dirty = Dirty || Removed > 0;
+    return Removed > 0;
 }
 
 template <typename StageType>
@@ -178,9 +190,7 @@ usize BasicSystemScheduler<StageType>::RemoveSystemsWithPrefix(std::string_view 
     const usize Removed = std::erase_if(Systems, [&](const SystemEntry& Entry) {
         return Entry.Description.Name.starts_with(Prefix);
     });
-    if (Removed > 0) {
-        Dirty = true;
-    }
+    Dirty = Dirty || Removed > 0;
     return Removed;
 }
 
@@ -212,36 +222,41 @@ core::Result<void> BasicSystemScheduler<StageType>::Build() {
     }
 
     std::vector<OrderEdge> NewEdges;
-    std::vector<std::vector<usize>> NewOrder;
-    const auto BuildAll = [&]() -> core::Result<void> {
+    const auto OrderSystems = [&]() -> core::Result<StageOrders> {
         if (core::Result<void> Added = AddDeclaredEdges(NewEdges); !Added) {
-            return Added;
+            return core::Fail(std::move(Added).error());
         }
         if (core::Result<void> Added = AddMessageEdges(NewEdges); !Added) {
-            return Added;
+            return core::Fail(std::move(Added).error());
         }
         if (core::Result<void> Added = AddRequestEdges(NewEdges); !Added) {
-            return Added;
+            return core::Fail(std::move(Added).error());
         }
-        if (core::Result<void> Sorted = SortStages(NewEdges, NewOrder); !Sorted) {
-            return Sorted;
+        core::Result<StageOrders> ByDeclaration = SortStages(NewEdges);
+        if (!ByDeclaration) {
+            return ByDeclaration;
         }
-        AddAccessEdges(NewOrder, NewEdges);
-        if (core::Result<void> Sorted = SortStages(NewEdges, NewOrder); !Sorted) {
-            return Sorted;
+        AddAccessEdges(*ByDeclaration, NewEdges);
+        core::Result<StageOrders> ByAccess = SortStages(NewEdges);
+        if (!ByAccess) {
+            return ByAccess;
         }
-        return CheckSharersAreOrdered(NewOrder, NewEdges);
+        if (core::Result<void> Checked = CheckSharersAreOrdered(*ByAccess, NewEdges); !Checked) {
+            return core::Fail(std::move(Checked).error());
+        }
+        return ByAccess;
     };
-    if (core::Result<void> Built = BuildAll(); !Built) {
-        LastBuildError = Built.error().Message;
+    core::Result<StageOrders> Ordered = OrderSystems();
+    if (!Ordered) {
+        LastBuildError = Ordered.error().Message;
         StageOrder.clear();
         Edges.clear();
         Dirty = true;
         PLANA_LOG_IN_CATEGORY(Error, World, "System schedule build failed: {}", LastBuildError);
-        return Built;
+        return core::Fail(std::move(Ordered).error());
     }
 
-    StageOrder = std::move(NewOrder);
+    StageOrder = *std::move(Ordered);
     Edges = std::move(NewEdges);
     LastBuildError.clear();
     Dirty = false;
@@ -408,10 +423,8 @@ void BasicSystemScheduler<StageType>::AddAccessEdges(
 }
 
 template <typename StageType>
-core::Result<void> BasicSystemScheduler<StageType>::SortStages(
-    const std::vector<OrderEdge>& UsedEdges,
-    std::vector<std::vector<usize>>& OutOrder
-) const {
+auto BasicSystemScheduler<StageType>::SortStages(const std::vector<OrderEdge>& UsedEdges) const
+    -> core::Result<StageOrders> {
     const usize Count = Systems.size();
     std::vector<std::vector<usize>> Successors(Count);
     std::vector<usize> InDegree(Count, 0);
@@ -425,7 +438,7 @@ core::Result<void> BasicSystemScheduler<StageType>::SortStages(
             ? core::RandomStream::FromKeys({*TieOrderSeed, static_cast<u64>(Index)}).NextU64()
             : static_cast<u64>(Index);
     }
-    OutOrder.assign(StageCount<StageType>, {});
+    StageOrders Order(StageCount<StageType>);
     std::vector<bool> Placed(Count, false);
     for (usize StageIndex = 0; StageIndex < StageCount<StageType>; ++StageIndex) {
         const auto Stage = StagesOf<StageType>[StageIndex];
@@ -449,13 +462,13 @@ core::Result<void> BasicSystemScheduler<StageType>::SortStages(
                 break;
             }
             Placed[Chosen] = true;
-            OutOrder[StageIndex].push_back(Chosen);
+            Order[StageIndex].push_back(Chosen);
             for (const usize Next : Successors[Chosen]) {
                 --InDegree[Next];
             }
         }
     }
-    return {};
+    return Order;
 }
 
 template <typename StageType>
@@ -741,30 +754,6 @@ void BasicSystemScheduler<StageType>::SetTieOrderSeed(std::optional<u64> Seed) n
         TieOrderSeed = Seed;
         Dirty = true;
     }
-}
-
-template <typename StageType>
-typename BasicSystemScheduler<StageType>::SystemEntry* BasicSystemScheduler<StageType>::FindEntry(
-    std::string_view Name
-) noexcept {
-    for (SystemEntry& Entry : Systems) {
-        if (Entry.Description.Name == Name) {
-            return &Entry;
-        }
-    }
-    return nullptr;
-}
-
-template <typename StageType>
-const typename BasicSystemScheduler<StageType>::SystemEntry* BasicSystemScheduler<StageType>::FindEntry(
-    std::string_view Name
-) const noexcept {
-    for (const SystemEntry& Entry : Systems) {
-        if (Entry.Description.Name == Name) {
-            return &Entry;
-        }
-    }
-    return nullptr;
 }
 
 }  // namespace plana::world

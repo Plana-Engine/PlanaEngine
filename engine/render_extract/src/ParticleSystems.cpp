@@ -115,25 +115,20 @@ core::Result<void> AddParticleSystems(
 ) {
     TargetWorld.SetService(Particles);
     TargetWorld.SetResource(particles::ParticleInstances{});
-    if (core::Result<void> Added = Systems.AddSystem(
-            world::MakeSystem(
-                {.Name = "render_extract.particles_step",
-                 .Stage = world::SystemStage::Animation,
-                 .InPause = world::WhilePaused::RunsInAnyPause},
-                &StepParticles,
-                RenderExtractWrite
-            )
-        );
-        !Added) {
-        return Added;
-    }
-    return Systems.AddSystem(
+    return Systems.AddSystems({
+        world::MakeSystem(
+            {.Name = "render_extract.particles_step",
+             .Stage = world::SystemStage::Animation,
+             .InPause = world::WhilePaused::RunsInAnyPause},
+            &StepParticles,
+            RenderExtractWrite
+        ),
         world::MakeSystem(
             {.Name = "render_extract.particles_frame", .Stage = world::SystemStage::FrameUpdate},
             &AdvanceParticleFrame,
             RenderExtractWrite
-        )
-    );
+        ),
+    });
 }
 
 }  // namespace plana::render_extract

@@ -189,7 +189,8 @@ core::Result<void> GltfCookJob::AnalyzeNodesAndSkins() {
 
     // glTF models face +Z; only humanoids found facing -Z (VRM 0.x, some Mixamo exports) already face the engine's
     // forward (AGENTS.md rule `axis-convention`).
-    TurnedToEngineForward = Gltf.skins.empty() || !HumanoidFacesNegativeZ(VrmMeta, NodeNames, NodeGlobalBindMatrices);
+    TurnedToEngineForward = Gltf.skins.empty() ||
+        !HumanoidFacesNegativeZ(VrmMeta, Sidecar.HumanoidBones, NodeNames, NodeGlobalBindMatrices);
     CoordinateFix = TurnedToEngineForward ? conventions::TurnToEngineForwardMatrix() : core::Mat4{1.0f};
 
     SkinJointRemap.assign(Gltf.skins.size(), std::vector<u16>{});
@@ -259,6 +260,12 @@ core::Result<void> GltfCookJob::AnalyzeNodesAndSkins() {
 core::Result<void> GltfCookJob::CookSkeletonAndAvatar() {
     CookedSkinPaths.assign(Gltf.skins.size(), std::string{});
     if (UnifiedJointNodes.empty()) {
+        if (!Sidecar.HumanoidBones.empty()) {
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format("the cook sidecar has humanoid_bones, but '{}' has no skeleton", PathToUtf8(GltfPath))
+            );
+        }
         return {};
     }
     {
@@ -347,9 +354,8 @@ core::Result<void> GltfCookJob::CookSkeletonAndAvatar() {
             CookedSkinPaths[SkinIndex] = PrimarySkeletonKey;
         }
 
-        const std::filesystem::path SidecarAvatar = BaseDirectory / (Stem + ".avatar.json");
         SkeletonData.LogicalPath = PrimarySkeletonKey;
-        CookedAvatar = BuildCookedHumanoidAvatar(
+        core::Result<asset::HumanoidAvatarData> Avatar = BuildCookedHumanoidAvatar(
             SkeletonData,
             VrmMeta,
             UnifiedNodeToJointIndex,
@@ -357,19 +363,25 @@ core::Result<void> GltfCookJob::CookSkeletonAndAvatar() {
             NodeToMeshIndex,
             CookedMeshMorphNames,
             TurnedToEngineForward,
-            SidecarAvatar
+            Sidecar.HumanoidBones
         );
-        // VRM 1.0 `VRMC_springBone` / VRM 0.x `secondaryAnimation` secondary physics (a sidecar avatar
-        // that authors its own "spring_bones" block stays authoritative).
-        if (CookedAvatar.SpringBones.IsEmpty()) {
-            core::Result<VrmRawSpringBoneData> Extracted = ExtractVrmSpringBones(RawGltfJson);
-            if (!Extracted) {
-                PLANA_LOG_WARN("Spring bones skipped: {}", Extracted.error().Message);
-            }
-            const VrmRawSpringBoneData RawSpringBones = std::move(Extracted).value_or(VrmRawSpringBoneData{});
-            CookedAvatar.SpringBones =
-                BuildCookedSpringBones(RawSpringBones, SkeletonData, UnifiedNodeToJointIndex, TurnedToEngineForward);
+        if (!Avatar) {
+            return core::Fail(std::move(Avatar).error().WithContext(PathToUtf8(GltfPath)));
         }
+        CookedAvatar = *std::move(Avatar);
+        Summary.Humanoid = HumanoidCookSummary{
+            .Model = Prefix,
+            .MappedBones = CookedAvatar.MappedBoneCount(),
+            .MissingRequiredBones = CookedAvatar.ListMissingRequiredBones(),
+        };
+        // VRM 1.0 `VRMC_springBone` / VRM 0.x `secondaryAnimation` secondary physics.
+        core::Result<VrmRawSpringBoneData> Extracted = ExtractVrmSpringBones(RawGltfJson);
+        if (!Extracted) {
+            PLANA_LOG_WARN("Spring bones skipped: {}", Extracted.error().Message);
+        }
+        const VrmRawSpringBoneData RawSpringBones = std::move(Extracted).value_or(VrmRawSpringBoneData{});
+        CookedAvatar.SpringBones =
+            BuildCookedSpringBones(RawSpringBones, SkeletonData, UnifiedNodeToJointIndex, TurnedToEngineForward);
         if (CookedAvatar.MappedBoneCount() > 0u || !CookedAvatar.Expressions.empty()) {
             HasCookedAvatar = true;
             // File name from the key without "://" or '/' (engine://models/x -> engine_models_x.avatar.json).

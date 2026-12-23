@@ -25,7 +25,7 @@ constexpr f64 StartingWindowSec = 15.0;
 ) {
     std::error_code Error;
     const std::filesystem::path Folder = std::filesystem::temp_directory_path(Error) / "plana_open_files";
-    const std::string Physical = Engine.GetVfs().ResolveReadPath(FilePath);
+    const std::string Physical = Engine.GetVfs().LooseFilePath(FilePath);
     return platform::ExclusiveFileLock::TryAcquire(Folder / std::format("{:016x}.lock", core::HashString64(Physical)));
 }
 
@@ -65,7 +65,7 @@ core::Result<void> FileWindows::Open(
         return core::Fail(core::ErrorCode::Refused, std::format("'{}' is already open in another window", Path));
     }
     if (core::Result<void> Launched =
-            platform::LaunchDetachedProcess(BuildFileWindowLaunch(Engine.GetConfig(), Path, ExecutablePath));
+            platform::LaunchProcess(BuildFileWindowLaunch(Engine.GetConfig(), Path, ExecutablePath));
         !Launched) {
         return Launched;
     }

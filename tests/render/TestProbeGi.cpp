@@ -99,7 +99,7 @@ struct MaterialRooms {
     u64 NextVolumeId = 1;
 
     [[nodiscard]] bool Initialize() {
-        REQUIRE(Files.Initialize(platform::VfsConfig{.CustomContentRoot = Temporary.Path.generic_string()}));
+        Files.Initialize(platform::VfsConfig{.CustomContentRoot = Temporary.Path.generic_string()});
         Jobs.Initialize(2);
         REQUIRE(Assets.Initialize(Files, Jobs));
         render::RendererConfig Config{};

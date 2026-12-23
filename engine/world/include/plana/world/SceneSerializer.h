@@ -21,6 +21,7 @@ public:
     static constexpr i32 CurrentSchemaVersion = 5;
 
     [[nodiscard]] static core::Json ToJson(const World& SourceWorld);
+    [[nodiscard]] static core::Json MakeSceneEntry(const World& SourceWorld, EntityId Entity);
     static void ClearRuntimeLinks(const World& SourceWorld, core::Json& Components);
     static void ToFileForm(const World& ComponentSource, core::Json& Document, std::string_view NamePrefix = {});
     [[nodiscard]] static core::Result<void> ResolveFileNames(

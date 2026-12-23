@@ -63,7 +63,7 @@ TEST_CASE("Ticks after a physics snapshot restore run as they did the first time
     world::World SimWorld;
     physics::PhysicsWorld::RegisterComponents(SimWorld);
     physics::PhysicsWorld Physics;
-    REQUIRE(Physics.Initialize(Jobs));
+    Physics.Initialize(Jobs);
 
     const world::EntityId Floor = SimWorld.Spawn("Floor");
     SimWorld.AddOrReplace<world::TransformComponent>(

@@ -61,12 +61,12 @@ TEST_CASE("A custom surface shader that is missing or does not compile says why"
     WithoutFiles.Shutdown();
 
     plana::platform::VirtualFileSystem Files;
-    REQUIRE(Files.Initialize(
+    Files.Initialize(
         plana::platform::VfsConfig{
             .CustomContentRoot = PLANA_TEST_CONTENT_DIR,
             .GameContentRoot = GameContent.Path.string()
         }
-    ));
+    );
     plana::render::ShaderLoader Loader;
     REQUIRE(Loader.Initialize({}, &Files));
     Diagnostics.clear();

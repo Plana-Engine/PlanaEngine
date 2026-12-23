@@ -1,6 +1,5 @@
-#include <array>
+#include <algorithm>
 #include <format>
-#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -8,8 +7,8 @@
 #include <utility>
 #include <vector>
 
+#include "ChangedFields.h"
 #include "plana/core/Json.h"
-#include "plana/core/Log.h"
 #include "plana/world/Components.h"
 #include "plana/world/Prefab.h"
 #include "plana/world/World.h"
@@ -19,67 +18,32 @@ namespace plana::world {
 namespace {
 
 constexpr std::string_view ChildOfComponentName = "ChildOf";
-constexpr std::array<std::string_view, 3> RootPlacementKeys = {"position", "rotation", "scale"};
-
-[[nodiscard]] core::Json ComponentsOf(const core::Json& Entry) {
-    const core::Json* const Components = Entry.Find("components");
-    return Components != nullptr ? *Components : core::Json::MakeObject();
-}
-
-[[nodiscard]] core::Json ChangedFields(
-    const World& Target,
-    std::string_view ComponentName,
-    const core::Json& OldFields,
-    const core::Json& NewFields
-) {
-    core::Json Changed = core::Json::MakeObject();
-    for (const auto& [Key, Value] : NewFields.Members()) {
-        const core::Json* const OldValue = OldFields.Find(Key);
-        if (OldValue == nullptr || *OldValue != Value) {
-            Changed[Key] = Value;
-        }
-    }
-    const IComponentPool* const Pool = Target.FindPoolByName(ComponentName);
-    const core::Json Defaults = (Pool != nullptr) ? Pool->SerializeDefaultJson() : core::Json::MakeObject();
-    for (const auto& [Key, Value] : OldFields.Members()) {
-        if (NewFields.Find(Key) == nullptr) {
-            if (const core::Json* const Default = Defaults.Find(Key); Default != nullptr) {
-                Changed[Key] = *Default;
-            }
-        }
-    }
-    return Changed;
-}
 
 [[nodiscard]] core::Result<void> PatchEntity(
     World& Target,
     EntityId Entity,
     bool IsRoot,
-    const core::Json& OldEntry,
-    const core::Json& NewEntry
+    const PrefabInstanceEntity& Old,
+    const PrefabInstanceEntity& New
 ) {
-    const core::Json OldComponents = ComponentsOf(OldEntry);
-    const core::Json NewComponents = ComponentsOf(NewEntry);
     core::Json Patch = core::Json::MakeObject();
-    for (const auto& [ComponentName, NewFields] : NewComponents.Members()) {
+    for (const auto& [ComponentName, NewFields] : New.Components.Members()) {
         if (IsRoot && ComponentName == ChildOfComponentName) {
             continue;
         }
-        const core::Json* const OldFields = OldComponents.Find(ComponentName);
+        const core::Json* const OldFields = Old.Components.Find(ComponentName);
         core::Json Changed =
-            (OldFields != nullptr) ? ChangedFields(Target, ComponentName, *OldFields, NewFields) : NewFields;
+            (OldFields != nullptr) ? FindChangedFields(Target, ComponentName, *OldFields, NewFields) : NewFields;
         if (IsRoot && ComponentName == "Transform") {
-            for (const std::string_view Key : RootPlacementKeys) {
-                Changed.Erase(std::string(Key));
-            }
+            ErasePlacement(Changed);
         }
         if (!Changed.IsEmpty() || OldFields == nullptr) {
             Patch[ComponentName] = std::move(Changed);
         }
     }
     std::vector<std::string> Removed;
-    for (const auto& [ComponentName, OldFields] : OldComponents.Members()) {
-        if (NewComponents.Find(ComponentName) == nullptr && !(IsRoot && ComponentName == ChildOfComponentName)) {
+    for (const auto& [ComponentName, OldFields] : Old.Components.Members()) {
+        if (!New.Components.Contains(ComponentName) && !(IsRoot && ComponentName == ChildOfComponentName)) {
             Removed.push_back(ComponentName);
         }
     }
@@ -94,35 +58,28 @@ constexpr std::array<std::string_view, 3> RootPlacementKeys = {"position", "rota
             return core::Fail(core::ErrorCode::InvalidData, std::move(Dropped).error().Message);
         }
     }
-    const std::string NewName = NewEntry.StringOr("name", "");
-    if (!IsRoot && NewName != OldEntry.StringOr("name", "")) {
-        Target.GetOrAdd<NameComponent>(Entity).Name = NewName;
+    if (!IsRoot && New.Name != Old.Name) {
+        Target.GetOrAdd<NameComponent>(Entity).Name = New.Name;
     }
     return {};
 }
 
-[[nodiscard]] core::Result<void> SpawnAddedEntity(World& Target, const core::Json& NewEntry) {
-    const std::string UuidText = NewEntry.StringOr("uuid", "");
-    const std::optional<core::Uuid> EntityUuid = core::Uuid::Parse(UuidText);
-    if (!EntityUuid.has_value()) {
-        return core::Fail(core::ErrorCode::InvalidData, std::format("'{}' is not a uuid", UuidText));
-    }
-    const core::Json Components = ComponentsOf(NewEntry);
-    const core::Json* const ChildOf = Components.Find(ChildOfComponentName);
-    const std::string ParentText = (ChildOf != nullptr) ? ChildOf->StringOr("parent", "") : "";
-    if (const std::optional<core::Uuid> ParentUuid = core::Uuid::Parse(ParentText);
-        ParentUuid.has_value() && !Target.FindEntityByUuid(*ParentUuid).IsValid()) {
+[[nodiscard]] core::Result<void> SpawnAddedEntity(World& Target, const PrefabInstanceEntity& Added) {
+    const core::Json* const ChildOf = Added.Components.Find(ChildOfComponentName);
+    const std::optional<core::Uuid> ParentUuid =
+        ChildOf != nullptr ? core::Uuid::Parse(ChildOf->StringOr("parent")) : std::nullopt;
+    if (ParentUuid.has_value() && !Target.FindEntityByUuid(*ParentUuid).IsValid()) {
         return {};
     }
-    const std::string Name = NewEntry.StringOr("name", "");
-    const EntityId Spawned = Target.SpawnWithUuid(Name, *EntityUuid);
+    const EntityId Spawned = Target.SpawnWithUuid(Added.Name, Added.Id);
     if (!Spawned.IsValid()) {
         return core::Fail(
             core::ErrorCode::Refused,
-            std::format("uuid {} for new entity '{}' is already used", UuidText, Name)
+            std::format("uuid {} for new entity '{}' is already used", Added.Id.ToString(), Added.Name)
         );
     }
-    if (core::Result<void> Applied = Target.ApplyEntityComponentsJson(Spawned, Components, core::FieldFilter::Saved);
+    if (core::Result<void> Applied =
+            Target.ApplyEntityComponentsJson(Spawned, Added.Components, core::FieldFilter::Saved);
         !Applied) {
         return core::Fail(core::ErrorCode::InvalidData, std::move(Applied).error().Message);
     }
@@ -135,38 +92,26 @@ constexpr std::array<std::string_view, 3> RootPlacementKeys = {"position", "rota
     const PrefabTemplate& New,
     const core::Uuid& InstanceRoot
 ) {
-    const core::Json OldEntries = MakePrefabInstanceEntities(Target, Old, InstanceRoot);
-    const core::Json NewEntries = MakePrefabInstanceEntities(Target, New, InstanceRoot);
-    std::map<std::string, const core::Json*, std::less<>> OldByUuid;
-    for (const core::Json& Entry : OldEntries.Elements()) {
-        OldByUuid.emplace(Entry.StringOr("uuid", ""), &Entry);
-    }
-    for (const core::Json& Entry : NewEntries.Elements()) {
-        const std::string UuidText = Entry.StringOr("uuid", "");
-        const auto Found = OldByUuid.find(UuidText);
-        if (Found == OldByUuid.end()) {
-            if (core::Result<void> Spawned = SpawnAddedEntity(Target, Entry); !Spawned) {
-                return Spawned;
-            }
-            continue;
+    const std::vector<PrefabInstanceEntity> OldEntities = MakePrefabInstanceEntities(Target, Old, InstanceRoot);
+    const std::vector<PrefabInstanceEntity> NewEntities = MakePrefabInstanceEntities(Target, New, InstanceRoot);
+    for (const PrefabInstanceEntity& NewEntity : NewEntities) {
+        const auto OldEntity = std::ranges::find(OldEntities, NewEntity.Id, &PrefabInstanceEntity::Id);
+        const EntityId Live = Target.FindEntityByUuid(NewEntity.Id);
+        core::Result<void> Reloaded;
+        if (OldEntity == OldEntities.end()) {
+            Reloaded = SpawnAddedEntity(Target, NewEntity);
+        } else if (Live.IsValid()) {
+            Reloaded = PatchEntity(Target, Live, NewEntity.Id == InstanceRoot, *OldEntity, NewEntity);
         }
-        const core::Json& OldEntry = *Found->second;
-        OldByUuid.erase(Found);
-        const std::optional<core::Uuid> EntityUuid = core::Uuid::Parse(UuidText);
-        const EntityId Entity = EntityUuid.has_value() ? Target.FindEntityByUuid(*EntityUuid) : EntityId{};
-        if (!Entity.IsValid()) {
-            continue;
-        }
-        if (core::Result<void> Patched = PatchEntity(Target, Entity, EntityUuid == InstanceRoot, OldEntry, Entry);
-            !Patched) {
-            return Patched;
+        if (!Reloaded) {
+            return Reloaded;
         }
     }
-    for (const auto& [UuidText, Entry] : OldByUuid) {
-        const std::optional<core::Uuid> EntityUuid = core::Uuid::Parse(UuidText);
-        const EntityId Entity = EntityUuid.has_value() ? Target.FindEntityByUuid(*EntityUuid) : EntityId{};
-        if (Entity.IsValid()) {
-            Target.Despawn(Entity);
+    for (const PrefabInstanceEntity& OldEntity : OldEntities) {
+        const bool Dropped = !std::ranges::contains(NewEntities, OldEntity.Id, &PrefabInstanceEntity::Id);
+        const EntityId Live = Target.FindEntityByUuid(OldEntity.Id);
+        if (Dropped && Live.IsValid()) {
+            Target.Despawn(Live);
         }
     }
     return {};

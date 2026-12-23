@@ -61,7 +61,16 @@ struct PrefabTemplate {
     const core::Uuid& LocalUuid
 );
 
-[[nodiscard]] core::Json MakePrefabInstanceEntities(
+struct PrefabInstanceEntity {
+    core::Uuid Id{};
+    std::string Name;
+    core::Json Components;
+
+    bool operator==(const PrefabInstanceEntity&) const = default;
+};
+
+// One for each entity of the template, in the same order: the root first.
+[[nodiscard]] std::vector<PrefabInstanceEntity> MakePrefabInstanceEntities(
     const World& ComponentSource,
     const PrefabTemplate& Template,
     const core::Uuid& InstanceRootUuid
@@ -153,5 +162,7 @@ private:
 }
 [[nodiscard]] bool IsReferenceField(const World& Source, std::string_view Component, std::string_view JsonKey);
 [[nodiscard]] core::Json TakeSceneReferences(core::Json& Components);
+// The scene places an instance's root, not the prefab.
+void ErasePlacement(core::Json& Transform);
 [[nodiscard]] std::vector<core::Uuid> ListPrefabInstanceMembers(const World& Source, EntityId Root);
 }  // namespace plana::world

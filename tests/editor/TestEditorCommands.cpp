@@ -362,8 +362,7 @@ TEST_CASE("plana::editor Make Prefab turns the selected entity into an instance"
     CHECK_FALSE(Test.Session.FindShellNode("dialog_box").has_value());
     const std::filesystem::path File = GameRoot.Path / "prefabs" / "my_probe.prefab.json";
     CHECK(std::filesystem::exists(File));
-    world::PrefabInstanceInfo Instance;
-    CHECK(world::FindPrefabInstanceOf(World, World.FindEntityByUuid(ProbeId), Instance));
+    CHECK(world::FindPrefabInstanceOf(World, World.FindEntityByUuid(ProbeId)).has_value());
     CHECK(Test.Session.GetSelectedEntity() == World.FindEntityByUuid(ProbeId));
 
     // An instance cannot become a second prefab: the dialog stays open and says why.

@@ -97,7 +97,7 @@ std::optional<EntityBounds> MeasureEntityBounds(
         const core::DVec3 Origin = ToVector(Global->Position);
         FirstPosition = FirstPosition.value_or(Origin);
         const auto* const Mesh = SourceWorld.TryGet<world::MeshComponent>(Entity);
-        if (Mesh == nullptr || !SourceWorld.IsVisible(Entity)) {
+        if (Mesh == nullptr || !world::IsShown(SourceWorld, Entity)) {
             continue;
         }
         LocalBox Box = MeasureMesh(Assets, Mesh->MeshAssetPath.GetPath());

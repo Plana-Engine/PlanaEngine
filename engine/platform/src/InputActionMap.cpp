@@ -42,14 +42,35 @@ void SortByText(std::vector<core::StringId>& Names) {
     return core::Vec2{Held(Move.Right) - Held(Move.Left), Held(Move.Forward) - Held(Move.Backward)};
 }
 
-[[nodiscard]] core::Vec2 CombineMoveVector(
-    const InputMoveBinding& Move,
+[[nodiscard]] core::Vec2 ShapeStick(
+    const GamepadCurveParams& Curve,
     const InputFrame& Frame,
-    const core::Vec2& ShapedLeftStick
+    core::Vec2 RawStick
 ) noexcept {
+    if (!Frame.HasGamepadAnalog) {
+        return core::Vec2{0.0f, 0.0f};
+    }
+    return InputActionMap::ApplyStickDeadzoneAndCurve(
+        RawStick,
+        Curve.RadialDeadzone,
+        Curve.AxialDeadzone,
+        Curve.StickResponseExponent
+    );
+}
+
+[[nodiscard]] f32 ShapeTrigger(const GamepadCurveParams& Curve, const InputFrame& Frame, f32 RawTrigger) noexcept {
+    return Frame.HasGamepadAnalog ? InputActionMap::ApplyTriggerDeadzone(RawTrigger, Curve.TriggerDeadzone) : 0.0f;
+}
+
+[[nodiscard]] core::Vec2 CombineMoveVector(
+    const GamepadCurveParams& Curve,
+    const InputMoveBinding& Move,
+    const InputFrame& Frame
+) noexcept {
+    const core::Vec2 LeftStick = ShapeStick(Curve, Frame, Frame.RawLeftStick);
     core::Vec2 Vector = Frame.MoveAxis;
-    if (glm::length(ShapedLeftStick) > glm::length(Vector)) {
-        Vector = ShapedLeftStick;
+    if (glm::length(LeftStick) > glm::length(Vector)) {
+        Vector = LeftStick;
     }
     if (glm::dot(Vector, Vector) < 1e-8f) {
         Vector = MoveVectorFromKeys(Move, Frame);
@@ -60,44 +81,28 @@ void SortByText(std::vector<core::StringId>& Names) {
     return Vector;
 }
 
-[[nodiscard]] core::Vec2 ShapeStick(const GamepadCurveParams& Curve, core::Vec2 RawStick) noexcept {
-    return InputActionMap::ApplyStickDeadzoneAndCurve(
-        RawStick,
-        Curve.RadialDeadzone,
-        Curve.AxialDeadzone,
-        Curve.StickResponseExponent
-    );
-}
-
 [[nodiscard]] core::Vec2 CombineLook(
     const GamepadCurveParams& Curve,
     const InputContextBindings& Bindings,
-    const InputFrame& Frame,
-    core::Vec2 ShapedRightStick
+    const InputFrame& Frame
 ) noexcept {
     if (!Bindings.CameraLook) {
         return core::Vec2{0.0f, 0.0f};
     }
     constexpr f32 LookReferenceHz = 60.0f;
-    const f32 DeltaScale = (Frame.DeltaSec > 0.0f) ? (Frame.DeltaSec * LookReferenceHz) : 1.0f;
-    core::Vec2 CombinedLook =
-        Frame.LookDelta + ShapedRightStick * (Curve.GamepadLookSensitivityScale * 12.0f * DeltaScale);
+    constexpr f32 FullStickMousePixelsPerReferenceFrame = 12.0f;
+    const f32 ReferenceFrames = (Frame.DeltaSec > 0.0f) ? (Frame.DeltaSec * LookReferenceHz) : 1.0f;
+    const core::Vec2 RightStick = ShapeStick(Curve, Frame, Frame.RawRightStick);
+    core::Vec2 CombinedLook = Frame.LookDelta +
+        RightStick * (Curve.GamepadLookSensitivityScale * FullStickMousePixelsPerReferenceFrame * ReferenceFrames);
     if (Curve.InvertLookY) {
         CombinedLook.y = -CombinedLook.y;
     }
     return CombinedLook;
 }
 
-[[nodiscard]] const InputContextBindings* FindActiveContext(
-    const InputBindingsParams& Bindings,
-    core::StringId& OutName
-) {
-    OutName = Bindings.ActiveContext;
-    if (const InputContextBindings* Active = Bindings.FindContext(OutName); Active != nullptr) {
-        return Active;
-    }
-    OutName = DefaultInputContext;
-    return Bindings.FindContext(OutName);
+[[nodiscard]] core::StringId ActiveOrDefaultContext(const InputBindingsParams& Bindings) {
+    return Bindings.FindContext(Bindings.ActiveContext) != nullptr ? Bindings.ActiveContext : DefaultInputContext;
 }
 
 [[nodiscard]] std::vector<core::StringId> ContextsInLookupOrder(const InputBindingsParams& Bindings) {
@@ -113,17 +118,15 @@ void SortByText(std::vector<core::StringId>& Names) {
     return Names;
 }
 
-[[nodiscard]] std::string ListNamesForError(const InputBindingsParams& Bindings, bool Axes) {
+template <typename BoundType>
+[[nodiscard]] std::string ListNamesForError(
+    const InputBindingsParams& Bindings,
+    InputNameMap<BoundType> InputContextBindings::* NamedBindings
+) {
     std::vector<std::string> Names;
     for (const auto& [ContextName, Context] : Bindings.Contexts) {
-        if (Axes) {
-            for (const auto& [Name, _] : Context.Axes) {
-                Names.push_back(std::format("{}:{}", ContextName.GetText(), Name.GetText()));
-            }
-        } else {
-            for (const auto& [Name, _] : Context.Actions) {
-                Names.push_back(std::format("{}:{}", ContextName.GetText(), Name.GetText()));
-            }
+        for (const core::StringId Name : Context.*NamedBindings | std::views::keys) {
+            Names.push_back(std::format("{}:{}", ContextName.GetText(), Name.GetText()));
         }
     }
     std::ranges::sort(Names);
@@ -281,22 +284,18 @@ const InputContextBindings* InputBindingsParams::FindContext(core::StringId Name
     return (It != Contexts.end()) ? &It->second : nullptr;
 }
 
-std::vector<KeyCode> InputBindingsParams::ListActionKeys(core::StringId Action) const {
-    const auto KeysIn = [&](core::StringId ContextName) -> const InputKeyList* {
-        const InputContextBindings* Context = FindContext(ContextName);
-        if (Context == nullptr) {
-            return nullptr;
-        }
-        const auto Found = Context->Actions.find(Action);
-        return Found != Context->Actions.end() ? &Found->second : nullptr;
-    };
-    for (const core::StringId Name : {ActiveContext, DefaultInputContext}) {
-        if (const InputKeyList* Keys = KeysIn(Name); Keys != nullptr) {
-            return Keys->Keys;
-        }
+const InputKeyList* InputBindingsParams::FindActionKeys(core::StringId ContextName, core::StringId Action) const {
+    const InputContextBindings* Context = FindContext(ContextName);
+    if (Context == nullptr) {
+        return nullptr;
     }
-    for (const core::StringId Name : ListContextNames()) {
-        if (const InputKeyList* Keys = KeysIn(Name); Keys != nullptr) {
+    const auto Found = Context->Actions.find(Action);
+    return Found != Context->Actions.end() ? &Found->second : nullptr;
+}
+
+std::vector<KeyCode> InputBindingsParams::ListActionKeys(core::StringId Action) const {
+    for (const core::StringId ContextName : ContextsInLookupOrder(*this)) {
+        if (const InputKeyList* Keys = FindActionKeys(ContextName, Action); Keys != nullptr) {
             return Keys->Keys;
         }
     }
@@ -319,12 +318,8 @@ bool InputActionMap::IsContextActionDown(
     core::StringId ActionName,
     const InputFrame& Frame
 ) {
-    const InputContextBindings* Context = Bindings.FindContext(ContextName);
-    if (Context == nullptr) {
-        return false;
-    }
-    const auto It = Context->Actions.find(ActionName);
-    return It != Context->Actions.end() && AnyKeyDown(Frame, It->second);
+    const InputKeyList* Keys = Bindings.FindActionKeys(ContextName, ActionName);
+    return Keys != nullptr && AnyKeyDown(Frame, *Keys);
 }
 
 bool InputActionMap::WasContextActionPressed(
@@ -333,12 +328,8 @@ bool InputActionMap::WasContextActionPressed(
     core::StringId ActionName,
     const InputFrame& Frame
 ) {
-    const InputContextBindings* Context = Bindings.FindContext(ContextName);
-    if (Context == nullptr) {
-        return false;
-    }
-    const auto It = Context->Actions.find(ActionName);
-    return It != Context->Actions.end() && AnyKeyPressed(Frame, It->second);
+    const InputKeyList* Keys = Bindings.FindActionKeys(ContextName, ActionName);
+    return Keys != nullptr && AnyKeyPressed(Frame, *Keys);
 }
 
 void InputActionMap::ConsumeContextActionPress(
@@ -347,12 +338,8 @@ void InputActionMap::ConsumeContextActionPress(
     core::StringId ActionName,
     InputFrame& Frame
 ) {
-    const InputContextBindings* Context = Bindings.FindContext(ContextName);
-    if (Context == nullptr) {
-        return;
-    }
-    if (const auto It = Context->Actions.find(ActionName); It != Context->Actions.end()) {
-        for (const KeyCode Key : It->second.Keys) {
+    if (const InputKeyList* Keys = Bindings.FindActionKeys(ContextName, ActionName); Keys != nullptr) {
+        for (const KeyCode Key : Keys->Keys) {
             Frame.ConsumeKeyPress(Key);
         }
     }
@@ -367,9 +354,7 @@ core::Vec2 InputActionMap::EvaluateContextMoveVector(
     if (Context == nullptr || !Context->Move.has_value()) {
         return core::Vec2{0.0f, 0.0f};
     }
-    const core::Vec2 ShapedLeftStick =
-        Frame.HasGamepadAnalog ? ShapeStick(Bindings.Gamepad, Frame.RawLeftStick) : core::Vec2{0.0f, 0.0f};
-    return CombineMoveVector(*Context->Move, Frame, ShapedLeftStick);
+    return CombineMoveVector(Bindings.Gamepad, *Context->Move, Frame);
 }
 
 core::Vec2 InputActionMap::ApplyStickDeadzoneAndCurve(
@@ -378,23 +363,12 @@ core::Vec2 InputActionMap::ApplyStickDeadzoneAndCurve(
     f32 AxialDeadzone,
     f32 Exponent
 ) noexcept {
-    RawStick.x = std::clamp(RawStick.x, -1.0f, 1.0f);
-    RawStick.y = std::clamp(RawStick.y, -1.0f, 1.0f);
-
     const f32 SafeAxial = std::clamp(AxialDeadzone, 0.0f, 0.50f);
-    if (std::abs(RawStick.x) <= SafeAxial) {
-        RawStick.x = 0.0f;
-    } else {
-        const f32 SignX = (RawStick.x >= 0.0f) ? 1.0f : -1.0f;
-        RawStick.x = SignX * (std::abs(RawStick.x) - SafeAxial) / (1.0f - SafeAxial);
-    }
-
-    if (std::abs(RawStick.y) <= SafeAxial) {
-        RawStick.y = 0.0f;
-    } else {
-        const f32 SignY = (RawStick.y >= 0.0f) ? 1.0f : -1.0f;
-        RawStick.y = SignY * (std::abs(RawStick.y) - SafeAxial) / (1.0f - SafeAxial);
-    }
+    const auto WithoutAxialDeadzone = [SafeAxial](f32 Raw) {
+        const f32 Pushed = std::min(std::abs(Raw), 1.0f);
+        return Pushed <= SafeAxial ? 0.0f : std::copysign((Pushed - SafeAxial) / (1.0f - SafeAxial), Raw);
+    };
+    RawStick = core::Vec2{WithoutAxialDeadzone(RawStick.x), WithoutAxialDeadzone(RawStick.y)};
 
     const f32 Magnitude = glm::length(RawStick);
     const f32 SafeRadial = std::clamp(RadialDeadzone, 0.0f, 0.85f);
@@ -418,29 +392,25 @@ f32 InputActionMap::ApplyTriggerDeadzone(f32 RawTrigger, f32 Deadzone) noexcept 
     return std::clamp((Clamped - SafeDz) / (1.0f - SafeDz), 0.0f, 1.0f);
 }
 
-void ResolvedInputActions::CheckKnownName(core::StringId Name, bool IsAxis) const {
-    if (KnownNames == nullptr) {
-        return;
-    }
-    const std::unordered_set<core::StringId, core::StringIdHasher>& Known =
-        IsAxis ? KnownNames->Axes : KnownNames->Actions;
+void ResolvedInputActions::CheckKnownAction(core::StringId Name) const {
     PLANA_ASSERT(
-        Known.contains(Name),
-        "input {} '{}' is not defined in any input context (typo, or a context that was never registered)",
-        IsAxis ? "axis" : "action",
+        KnownNames == nullptr || KnownNames->Actions.contains(Name),
+        "input action '{}' is not defined in any input context (typo, or a context that was never registered)",
+        Name.GetText()
+    );
+}
+
+void ResolvedInputActions::CheckKnownAxis(core::StringId Name) const {
+    PLANA_ASSERT(
+        KnownNames == nullptr || KnownNames->Axes.contains(Name),
+        "input axis '{}' is not defined in any input context (typo, or a context that was never registered)",
         Name.GetText()
     );
 }
 
 core::Vec2 InputActionMap::ResolveLookDelta(const InputBindingsParams& Bindings, const InputFrame& Frame) {
-    core::StringId ContextName;
-    const InputContextBindings* Context = FindActiveContext(Bindings, ContextName);
-    if (Context == nullptr) {
-        return core::Vec2{0.0f, 0.0f};
-    }
-    const core::Vec2 ShapedRightStick =
-        Frame.HasGamepadAnalog ? ShapeStick(Bindings.Gamepad, Frame.RawRightStick) : core::Vec2{0.0f, 0.0f};
-    return CombineLook(Bindings.Gamepad, *Context, Frame, ShapedRightStick);
+    const InputContextBindings* Context = Bindings.FindContext(ActiveOrDefaultContext(Bindings));
+    return Context != nullptr ? CombineLook(Bindings.Gamepad, *Context, Frame) : core::Vec2{0.0f, 0.0f};
 }
 
 namespace {
@@ -458,18 +428,8 @@ namespace {
     return Catalog;
 }
 
-struct ShapedTriggers {
-    f32 Left = 0.0f;
-    f32 Right = 0.0f;
-};
-
 // Every source of an axis competes and the one pushed furthest wins.
-[[nodiscard]] f32 ResolveAxis(
-    const InputAxisBinding& Axis,
-    const GamepadCurveParams& Curve,
-    const InputFrame& Frame,
-    const ShapedTriggers& Triggers
-) {
+[[nodiscard]] f32 ResolveAxis(const InputAxisBinding& Axis, const GamepadCurveParams& Curve, const InputFrame& Frame) {
     f32 Value = 0.0f;
     const auto Offer = [&](f32 Candidate) {
         const f32 InRange = std::clamp(Candidate, Axis.MinValue, Axis.MaxValue);
@@ -488,10 +448,12 @@ struct ShapedTriggers {
             .x;
     };
     if (Axis.UseRightTrigger) {
-        Offer(std::max(Frame.RightTrigger, Triggers.Right));
+        Offer(Frame.RightTrigger);
+        Offer(ShapeTrigger(Curve, Frame, Frame.RawRightTrigger));
     }
     if (Axis.UseLeftTrigger) {
-        Offer(std::max(Frame.LeftTrigger, Triggers.Left));
+        Offer(Frame.LeftTrigger);
+        Offer(ShapeTrigger(Curve, Frame, Frame.RawLeftTrigger));
     }
     if (Axis.UseMoveAxisX) {
         Offer(Frame.MoveAxis.x);
@@ -506,7 +468,7 @@ struct ShapedTriggers {
         Offer(ShapeStickAxis(Frame.RawLeftStick.y));
     }
     Offer((AnyKeyDown(Frame, Axis.PositiveKeys) ? 1.0f : 0.0f) - (AnyKeyDown(Frame, Axis.NegativeKeys) ? 1.0f : 0.0f));
-    return std::clamp(Value, Axis.MinValue, Axis.MaxValue);
+    return Value;
 }
 
 }  // namespace
@@ -524,34 +486,23 @@ ResolvedInputActions InputActionMap::Evaluate(
     ResolvedInputActions Out{};
     Out.KnownNames = NameCatalog;
     Out.UiOverlayActive = Bindings.ActiveContext == UiInputContext;
-    core::StringId ContextName;
-    const InputContextBindings* Context = FindActiveContext(Bindings, ContextName);
-    Out.ActiveContext = ContextName;
+    Out.ActiveContext = ActiveOrDefaultContext(Bindings);
+    const InputContextBindings* Context = Bindings.FindContext(Out.ActiveContext);
     if (Context == nullptr) {
         LastResolved = Out;
         return Out;
     }
 
-    core::Vec2 LeftStick{0.0f, 0.0f};
-    core::Vec2 RightStick{0.0f, 0.0f};
-    ShapedTriggers Triggers;
-    const GamepadCurveParams& Curve = Bindings.Gamepad;
-    if (Frame.HasGamepadAnalog) {
-        LeftStick = ShapeStick(Curve, Frame.RawLeftStick);
-        RightStick = ShapeStick(Curve, Frame.RawRightStick);
-        Triggers.Left = ApplyTriggerDeadzone(Frame.RawLeftTrigger, Curve.TriggerDeadzone);
-        Triggers.Right = ApplyTriggerDeadzone(Frame.RawRightTrigger, Curve.TriggerDeadzone);
-    }
-    Out.LookDelta = CombineLook(Curve, *Context, Frame, RightStick);
+    Out.LookDelta = CombineLook(Bindings.Gamepad, *Context, Frame);
     if (Context->Move.has_value()) {
-        Out.MoveVector = CombineMoveVector(*Context->Move, Frame, LeftStick);
+        Out.MoveVector = CombineMoveVector(Bindings.Gamepad, *Context->Move, Frame);
     }
     for (const auto& [ActionName, Keys] : Context->Actions) {
         Out.ActionDown[ActionName] = AnyKeyDown(Frame, Keys);
         Out.ActionPressed[ActionName] = AnyKeyPressed(Frame, Keys);
     }
     for (const auto& [AxisName, Axis] : Context->Axes) {
-        Out.Axes[AxisName] = ResolveAxis(Axis, Curve, Frame, Triggers);
+        Out.Axes[AxisName] = ResolveAxis(Axis, Bindings.Gamepad, Frame);
     }
 
     LastResolved = Out;
@@ -564,26 +515,18 @@ core::Result<core::StringId> InputActionMap::ApplyActionToFrame(
     InputFrame& Frame
 ) {
     for (const core::StringId ContextName : ContextsInLookupOrder(Bindings)) {
-        const InputContextBindings* Context = Bindings.FindContext(ContextName);
-        if (Context == nullptr) {
-            continue;
+        const InputKeyList* Keys = Bindings.FindActionKeys(ContextName, ActionName);
+        if (Keys != nullptr && !Keys->Keys.empty()) {
+            Frame.SetKeyDown(Keys->Keys.front(), true);
+            return ContextName;
         }
-        const auto It = Context->Actions.find(ActionName);
-        if (It == Context->Actions.end()) {
-            continue;
-        }
-        if (It->second.Keys.empty()) {
-            continue;
-        }
-        Frame.SetKeyDown(It->second.Keys.front(), true);
-        return ContextName;
     }
     return core::Fail(
         core::ErrorCode::NotFound,
         std::format(
             "unknown input action '{}' (available: {})",
             ActionName.GetText(),
-            ListNamesForError(Bindings, false)
+            ListNamesForError(Bindings, &InputContextBindings::Actions)
         )
     );
 }
@@ -647,7 +590,11 @@ core::Result<core::StringId> InputActionMap::ApplyAxisToFrame(
     }
     return core::Fail(
         core::ErrorCode::NotFound,
-        std::format("unknown input axis '{}' (available: {})", AxisName.GetText(), ListNamesForError(Bindings, true))
+        std::format(
+            "unknown input axis '{}' (available: {})",
+            AxisName.GetText(),
+            ListNamesForError(Bindings, &InputContextBindings::Axes)
+        )
     );
 }
 

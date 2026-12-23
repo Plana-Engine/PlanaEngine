@@ -21,7 +21,7 @@ TEST_CASE("A kinematic body stops where its Transform stops", "[physics][kinemat
     physics::PhysicsWorld::RegisterComponents(SimWorld);
 
     physics::PhysicsWorld Physics;
-    REQUIRE(Physics.Initialize(Jobs, nullptr, {.Gravity = core::Vec3{0.0f, 0.0f, 0.0f}}));
+    Physics.Initialize(Jobs, nullptr, {.Gravity = core::Vec3{0.0f, 0.0f, 0.0f}});
 
     const world::EntityId Platform = SimWorld.Spawn("Platform");
     SimWorld.AddOrReplace<world::TransformComponent>(

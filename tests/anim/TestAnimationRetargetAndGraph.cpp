@@ -15,6 +15,7 @@
 #include "TestAnimationTick.h"
 #include "TestConsoleSilence.h"
 #include "TestPaths.h"
+#include "TestRuntimeConfig.h"
 #include "TestSystem.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationComponents.h"
@@ -42,7 +43,7 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     core::JobSystem Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
-    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = plana::test::GetContentDirectory().string()}));
+    Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = plana::test::GetContentDirectory().string()});
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
 
@@ -322,7 +323,7 @@ TEST_CASE("Retargeting builds one rig pair per target avatar on the same skeleto
     core::JobSystem Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
-    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = plana::test::GetContentDirectory().string()}));
+    Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = plana::test::GetContentDirectory().string()});
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
 
@@ -489,6 +490,39 @@ TEST_CASE("A one-shot action goes on to its on_finish state, and ends with a cli
     CHECK(Played == std::vector<std::string>{"Rolling", "GetUpBack", ""});
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(WorldRef.Get<anim::AnimatorRuntimeComponent>(Hero).ActiveState == anim::LocomotionAnimationState::Grounded);
+}
+
+TEST_CASE("A state plays clips that were loaded before it; an action the graph does not have is ignored", "[anim]") {
+    using namespace plana;
+
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-action-requests");
+    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
+    Config.DeterministicClock = true;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(Engine.StepFrames(4) == 4ULL);
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Hero = World.FindEntityByName("VrmHeroine");
+    REQUIRE(Hero.IsValid());
+    const auto CountAnimations = [&Engine] {
+        return Engine.GetAssetManager().Inspect()["alive_animations"].AsU64().value();
+    };
+    const u64 LoadedBeforeAnyAction = CountAnimations();
+
+    World.SendRequest(anim::AnimationActionRequest{.Target = World.MakeRef(Hero), .StateName = "Rolling"_id});
+    REQUIRE(Engine.StepFrames(2) == 2ULL);
+    CHECK(World.Get<anim::AnimatorRuntimeComponent>(Hero).ActionStateName == "Rolling"_id);
+    CHECK(CountAnimations() == LoadedBeforeAnyAction);
+
+    World.SendRequest(anim::AnimationActionRequest{.Target = World.MakeRef(Hero), .StateName = "Roling"_id});
+    World.SendRequest(
+        anim::AnimationUpperBodyActionRequest{.Target = World.MakeRef(Hero), .ActionName = "HitRecol"_id}
+    );
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    CHECK(World.Get<anim::AnimatorRuntimeComponent>(Hero).ActionStateName == "Rolling"_id);
+    CHECK(World.Get<anim::AnimatorRuntimeComponent>(Hero).UpperBodyActionName.IsEmpty());
 }
 
 TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning", "[anim][agent][tuning]") {
@@ -979,7 +1013,7 @@ TEST_CASE(
     core::JobSystem Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
-    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = plana::test::GetContentDirectory().string()}));
+    Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = plana::test::GetContentDirectory().string()});
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
 
