@@ -169,7 +169,6 @@ using RunBehaviorsWorld = world::SystemWorld<
 struct BehaviorEvent {
     world::EntityId Agent;
     core::StringId Event;
-    bool operator==(const BehaviorEvent&) const = default;
 };
 
 struct Senses {
@@ -213,7 +212,9 @@ bool Holds(
         case BehaviorCondition::TimeInState:
             return Lasted(Behavior.StateSec, Transition.AfterSec, DeltaSec);
         case BehaviorCondition::Event:
-            return std::ranges::contains(Events, BehaviorEvent{.Agent = Agent, .Event = Transition.Event});
+            return std::ranges::any_of(Events, [&](const BehaviorEvent& Sent) {
+                return Sent.Agent == Agent && Sent.Event == Transition.Event;
+            });
     }
     return false;
 }
