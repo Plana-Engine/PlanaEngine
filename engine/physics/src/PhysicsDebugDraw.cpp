@@ -1,27 +1,10 @@
 // PhysicsWorld::EmitDebugDraw: collider wireframes, contacts, characters and ragdolls as debug lines.
 
 #include <algorithm>
-#include <array>
 #include <cmath>
-#include <cstdio>
-#include <cstring>
-#include <format>
-#include <limits>
-#include <map>
-#include <mutex>
-#include <string>
-#include <string_view>
-#include <tuple>
 
 #include "PhysicsWorldInternal.h"
 #include "PhysicsWriteKey.h"
-#include "plana/asset/BuiltinPrimitives.h"
-#include "plana/core/Assert.h"
-#include "plana/core/EnumNames.h"
-#include "plana/core/Json.h"
-#include "plana/core/Log.h"
-#include "plana/core/Profiler.h"
-#include "plana/physics/PhysicsRequests.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/world/Components.h"
 #include "plana/world/DebugDrawBuffer.h"

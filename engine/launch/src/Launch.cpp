@@ -9,14 +9,7 @@
 
 namespace plana::launch {
 
-namespace {
-
-i32 RunShippingGame(
-    i32 Argc,
-    char** Argv,
-    gameplay::IGameModule& GameModule,
-    const runtime::GameProjectConfig& Project
-) {
+i32 RunGame(i32 Argc, char** Argv, gameplay::IGameModule& GameModule, const runtime::GameProjectConfig& Project) {
 #if defined(PLANA_HEADLESS_ONLY)
     constexpr bool BareRunOpensWindow = false;
 #else
@@ -43,12 +36,6 @@ i32 RunShippingGame(
     EngineRuntime.Run();
     EngineRuntime.Shutdown();
     return 0;
-}
-
-}  // namespace
-
-i32 RunGame(i32 Argc, char** Argv, gameplay::IGameModule& GameModule, const runtime::GameProjectConfig& Project) {
-    return RunShippingGame(Argc, Argv, GameModule, Project);
 }
 
 }  // namespace plana::launch

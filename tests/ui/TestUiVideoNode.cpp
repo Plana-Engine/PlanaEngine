@@ -24,7 +24,7 @@ constexpr const char* Popup = R"({
 })";
 
 core::Json Parse(const char* Text) {
-    std::optional<core::Json> Parsed = core::Json::Parse(Text);
+    core::Result<core::Json> Parsed = core::Json::Parse(Text);
     REQUIRE(Parsed.has_value());
     return std::move(Parsed).value_or(core::Json());
 }

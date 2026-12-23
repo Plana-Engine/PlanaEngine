@@ -163,10 +163,10 @@ core::Result<core::Json> EditorCommandRegistry::HandleLogRead(const LogReadParam
         {"last_sequence", Read.LastSequence},
         {"omitted", Read.OmittedCount},
         {"dropped", Read.DroppedCount},
-        {"warnings_since", History.CountAfter(AfterSequence, core::LogLevel::Warn)},
+        {"warnings_since", History.CountOfLevelAfter(AfterSequence, core::LogLevel::Warn)},
         {"errors_since",
-         History.CountAfter(AfterSequence, core::LogLevel::Error) +
-             History.CountAfter(AfterSequence, core::LogLevel::Fatal)},
+         History.CountOfLevelAfter(AfterSequence, core::LogLevel::Error) +
+             History.CountOfLevelAfter(AfterSequence, core::LogLevel::Fatal)},
         {"min_levels", LogMinLevelsJson()},
     };
 }

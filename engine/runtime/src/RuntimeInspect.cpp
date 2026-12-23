@@ -128,7 +128,7 @@ std::optional<core::Json> Runtime::InspectEngineState(std::string_view Name) con
         };
     }
     if (Name == "physics") {
-        return Self->Physics.Inspect();
+        return Self->Physics.Inspect(Self->ActiveWorld);
     }
     if (Name == "anim") {
         return Self->Animation.Inspect();
@@ -408,7 +408,7 @@ core::Json Runtime::Inspect() const {
     Json["file_watcher"] = Self->Watcher.Inspect();
     Json["asset_manager"] = Self->Assets.Inspect();
     Json["input"] = Self->InputActions.InspectLastResolved();
-    Json["physics"] = Self->Physics.Inspect();
+    Json["physics"] = Self->Physics.Inspect(Self->ActiveWorld);
     Json["animation"] = Self->Animation.Inspect();
     Json["audio"] = InspectOne("audio");
     Json["camera_rig"] = gameplay::InspectCameraRigs(Self->ActiveWorld);

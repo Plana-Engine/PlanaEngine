@@ -1,0 +1,111 @@
+{
+  "schema_version": 5,
+  "screen": "editor_field_keys_heading_row",
+  "entities": [
+    {
+      "name": "row",
+      "components": {
+        "Node": {
+          "align_items": "Center",
+          "flex_direction": "Row",
+          "height": "24px",
+          "padding_left": "4px",
+          "padding_right": "4px"
+        }
+      }
+    },
+    {
+      "name": "label",
+      "components": {
+        "ChildOf": {
+          "parent": "row"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "width": "34%"
+        }
+      }
+    },
+    {
+      "name": "keyboard_mouse",
+      "components": {
+        "ChildOf": {
+          "parent": "row"
+        },
+        "Node": {
+          "flex_basis": "0px",
+          "flex_grow_factor": 1,
+          "flex_shrink_factor": 1,
+          "margin_left": "2px",
+          "overflow_x": "Clip",
+          "padding_left": "5px"
+        }
+      }
+    },
+    {
+      "name": "keyboard_mouse_text",
+      "components": {
+        "ChildOf": {
+          "parent": "keyboard_mouse"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.input.keyboard_mouse",
+          "style": "editor_muted"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "gamepad",
+      "components": {
+        "ChildOf": {
+          "parent": "row"
+        },
+        "Node": {
+          "flex_basis": "0px",
+          "flex_grow_factor": 1,
+          "flex_shrink_factor": 1,
+          "margin_left": "2px",
+          "overflow_x": "Clip",
+          "padding_left": "5px"
+        }
+      }
+    },
+    {
+      "name": "gamepad_text",
+      "components": {
+        "ChildOf": {
+          "parent": "gamepad"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.input.gamepad",
+          "style": "editor_muted"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "add",
+      "components": {
+        "ChildOf": {
+          "parent": "row"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "margin_left": "2px",
+          "width": "22px"
+        }
+      }
+    }
+  ]
+}

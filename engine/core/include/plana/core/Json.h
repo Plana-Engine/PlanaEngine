@@ -1,4 +1,5 @@
 #pragma once
+
 #include <array>
 #include <concepts>
 #include <cstddef>
@@ -13,6 +14,7 @@
 #include <variant>
 #include <vector>
 
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 
 namespace plana::core {
@@ -63,7 +65,7 @@ public:
     [[nodiscard]] static Json MakeArray(std::initializer_list<Json> Elements = {});
     [[nodiscard]] static Json MakeObject();
 
-    [[nodiscard]] static std::optional<Json> Parse(std::string_view Text, std::string* OutError = nullptr);
+    [[nodiscard]] static Result<Json> Parse(std::string_view Text);
 
     [[nodiscard]] Kind GetKind() const noexcept {
         return static_cast<Kind>(Storage.index());

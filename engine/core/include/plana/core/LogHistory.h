@@ -45,7 +45,7 @@ public:
     void Add(const LogRecord& Record);
 
     [[nodiscard]] LogHistoryReadResult Read(u64 AfterSequence, LogLevel MinLevel, usize Limit) const;
-    [[nodiscard]] u64 CountAfter(u64 AfterSequence, LogLevel Level) const;
+    [[nodiscard]] u64 CountOfLevelAfter(u64 AfterSequence, LogLevel ExactLevel) const;
     [[nodiscard]] u64 GetLastSequence() const;
 
 private:

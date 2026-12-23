@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <concepts>
 #include <functional>
 #include <optional>
@@ -26,10 +27,10 @@ class World;
 enum class SystemStage : u8 {
     Input = 0,  // turn input, UI and cutscenes into what characters should do
     PrePhysics = 1,  // move things physics must see this tick
-    Physics = 2,  // engine only: Transforms into physics, the step, and back
+    Physics = 2,  // Transforms into physics, the step, and back
     PostPhysics = 3,  // correct what physics placed, before the camera and the game rules see it
     Gameplay = 4,  // the camera, interaction, AI and the game rules
-    Animation = 5,  // engine only: poses, then the particles and sounds they place
+    Animation = 5,  // poses, then the particles and sounds they place
     StateTransition = 6,  // game state changes (AddOnEnter, AddOnExit)
     FrameUpdate = 7,  // engine only, once per frame: what to draw between two ticks
     Extract = 8,  // engine only: the data the renderer takes
@@ -161,8 +162,9 @@ struct SystemCase {
     }
 };
 
-// A fixed-tick system stops with the simulation unless it says how much further it runs. GamePause: a menu or another
-// paused game state. AnyPause: also a pause from the Editor or an agent, and a frame that shows edits without a tick.
+// Only for a fixed-tick system: the systems of a per-frame stage run in every pause. It stops with the simulation
+// unless it says how much further it runs. GamePause: a menu or another paused game state. AnyPause: also a pause from
+// the Editor or an agent, and a frame that shows edits without a tick.
 enum class WhilePaused : u8 {
     Stops,
     RunsInGamePause,
@@ -212,6 +214,8 @@ public:
     BasicSystemScheduler& operator=(const BasicSystemScheduler&) = delete;
 
     [[nodiscard]] core::Result<void> AddSystem(DescriptionType Description);
+    // Adds them in this order and stops at the first one it refuses.
+    [[nodiscard]] core::Result<void> AddSystems(std::vector<DescriptionType> Descriptions);
     [[nodiscard]] bool RemoveSystem(std::string_view Name);
     usize RemoveSystemsWithPrefix(std::string_view Prefix);
     [[nodiscard]] bool SetSystemEnabled(std::string_view Name, bool Enabled);
@@ -223,7 +227,6 @@ public:
     }
 
     [[nodiscard]] core::Result<void> AddSyncPoint(std::string Name, StageType Stage);
-    void RunFrameStartSyncPoint(World& TargetWorld);
 
     [[nodiscard]] core::Result<void> Build();
     [[nodiscard]] bool IsBuilt() const noexcept {
@@ -285,10 +288,9 @@ private:
     [[nodiscard]] core::Result<void> AddMessageEdges(std::vector<OrderEdge>& OutEdges) const;
     [[nodiscard]] core::Result<void> AddRequestEdges(std::vector<OrderEdge>& OutEdges) const;
     void AddAccessEdges(const std::vector<std::vector<usize>>& Order, std::vector<OrderEdge>& OutEdges) const;
-    [[nodiscard]] core::Result<void> SortStages(
-        const std::vector<OrderEdge>& UsedEdges,
-        std::vector<std::vector<usize>>& OutOrder
-    ) const;
+    // The system indices of each stage in the order they run.
+    using StageOrders = std::vector<std::vector<usize>>;
+    [[nodiscard]] core::Result<StageOrders> SortStages(const std::vector<OrderEdge>& UsedEdges) const;
     [[nodiscard]] std::string DescribeCycle(
         usize Waiting,
         const std::vector<bool>& Placed,
@@ -303,12 +305,16 @@ private:
         const std::vector<OrderEdge>& UsedEdges
     ) const;
     [[nodiscard]] core::Json DescribeRunsAfter(usize Index, const std::vector<std::vector<bool>>& RunsBefore) const;
-    [[nodiscard]] SystemEntry* FindEntry(std::string_view Name) noexcept;
-    [[nodiscard]] const SystemEntry* FindEntry(std::string_view Name) const noexcept;
+    [[nodiscard]] auto* FindEntry(this auto& Self, std::string_view Name) noexcept {
+        const auto Found = std::ranges::find(Self.Systems, Name, [](const SystemEntry& Entry) -> std::string_view {
+            return Entry.Description.Name;
+        });
+        return Found != Self.Systems.end() ? &*Found : nullptr;
+    }
 
     std::vector<SystemEntry> Systems;
     std::vector<OrderEdge> Edges;
-    std::vector<std::vector<usize>> StageOrder;
+    StageOrders StageOrder;
     bool Dirty = true;
     bool Running = false;
     std::optional<u64> TieOrderSeed;

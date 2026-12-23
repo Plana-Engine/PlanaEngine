@@ -29,6 +29,14 @@ namespace {
     return -1;
 }
 
+// Marks the 128 bits as an RFC 9562 UUID: version 4 is random, version 5 comes from a name.
+[[nodiscard]] constexpr Uuid WithVersion(u64 Version, u64 High, u64 Low) noexcept {
+    return Uuid{
+        (High & 0xFFFFFFFFFFFF0FFFULL) | (Version << 12u),
+        (Low & 0x3FFFFFFFFFFFFFFFULL) | 0x8000000000000000ULL,
+    };
+}
+
 }  // namespace
 
 Uuid Uuid::FromSeed(u64 Seed, u64 Counter) noexcept {
@@ -46,12 +54,7 @@ Uuid Uuid::FromSeed(u64 Seed, u64 Counter) noexcept {
         Left = Right;
         Right = Next;
     }
-    u64 WordHigh = Left;
-    u64 WordLow = Right;
-
-    WordHigh = (WordHigh & 0xFFFFFFFFFFFF0FFFULL) | 0x0000000000004000ULL;
-    WordLow = (WordLow & 0x3FFFFFFFFFFFFFFFULL) | 0x8000000000000000ULL;
-    return Uuid{WordHigh, WordLow};
+    return WithVersion(4, Left, Right);
 }
 
 Uuid Uuid::NewRandom() {
@@ -59,11 +62,9 @@ Uuid Uuid::NewRandom() {
     const auto NextWord = [&Device]() {
         return (static_cast<u64>(Device()) << 32u) | static_cast<u64>(Device());
     };
-    u64 WordHigh = NextWord();
-    u64 WordLow = NextWord();
-    WordHigh = (WordHigh & 0xFFFFFFFFFFFF0FFFULL) | 0x0000000000004000ULL;
-    WordLow = (WordLow & 0x3FFFFFFFFFFFFFFFULL) | 0x8000000000000000ULL;
-    return Uuid{WordHigh, WordLow};
+    const u64 WordHigh = NextWord();
+    const u64 WordLow = NextWord();
+    return WithVersion(4, WordHigh, WordLow);
 }
 
 Uuid Uuid::FromName(std::string_view LogicalName) noexcept {
@@ -73,11 +74,7 @@ Uuid Uuid::FromName(std::string_view LogicalName) noexcept {
         Secondary ^= static_cast<u64>(static_cast<u8>(Ch)) + 0x9E3779B97F4A7C15ULL;
         Secondary = SplitMix64(Secondary);
     }
-    u64 WordHigh = BaseHash;
-    u64 WordLow = Secondary;
-    WordHigh = (WordHigh & 0xFFFFFFFFFFFF0FFFULL) | 0x0000000000005000ULL;
-    WordLow = (WordLow & 0x3FFFFFFFFFFFFFFFULL) | 0x8000000000000000ULL;
-    return Uuid{WordHigh, WordLow};
+    return WithVersion(5, BaseHash, Secondary);
 }
 
 std::optional<Uuid> Uuid::Parse(std::string_view Text) noexcept {

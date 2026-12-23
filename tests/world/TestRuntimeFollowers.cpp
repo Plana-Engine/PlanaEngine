@@ -151,7 +151,7 @@ TEST_CASE("A spawned prefab has its runtime components before the first tick", "
     platform::VirtualFileSystem Vfs;
     platform::VfsConfig Config{};
     Config.GameContentRoot = Directory.Path.string();
-    REQUIRE(Vfs.Initialize(Config));
+    Vfs.Initialize(Config);
 
     LensPairWorld Pair;
     world::World& World = Pair.World;
@@ -171,7 +171,7 @@ TEST_CASE("A system reaches the runtime component while it walks the game compon
     const LensWorld View(World, render_extract::RenderExtractWrite);
     u32 Reached = 0;
     View.Each<world::DepthOfFieldComponent>([&](world::EntityId Entity, const world::DepthOfFieldComponent&) {
-        if (View.RuntimeOf<world::DepthOfFieldRuntimeComponent>(Entity) != nullptr) {
+        if (View.TryGetOrAddRuntime<world::DepthOfFieldRuntimeComponent>(Entity) != nullptr) {
             ++Reached;
         }
     });

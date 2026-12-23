@@ -1,5 +1,7 @@
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
+#include <filesystem>
+#include <fstream>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -8,6 +10,7 @@
 #include "TestConsoleSilence.h"
 #include "TestResult.h"
 #include "TestRuntimeConfig.h"
+#include "TestTemporaryPath.h"
 #include "plana/core/Json.h"
 #include "plana/core/LogHistory.h"
 #include "plana/core/Reflection.h"
@@ -143,6 +146,7 @@ TEST_CASE(
     CHECK(State->States == std::vector<core::StringId>{"Menu"_id, "Playing"_id, "GameOver"_id});
     CHECK(State->Current.IsEmpty());
 
+    LiveWorld.AddOrReplace<gameplay::GameStartComponent>(LiveWorld.Spawn("GameStart"));
     const world::EntityId MenuCamera = LiveWorld.Spawn("MenuCamera");
     LiveWorld.AddOrReplace<gameplay::DespawnOnExitComponent>(MenuCamera).State = "Menu"_id;
     const world::EntityId Level = LiveWorld.Spawn("Level");
@@ -222,14 +226,42 @@ TEST_CASE("Game state: a request before the first tick enters the requested stat
     UnknownConfig.GameModule = &UnknownModule;
     runtime::Runtime UnknownEngine;
     REQUIRE(UnknownEngine.Initialize(UnknownConfig));
-    REQUIRE(UnknownEngine.GetWorld().SendRequestJson("GameStateChangeRequest", {{"next", "Paused"}}));
+    world::World& UnknownWorld = UnknownEngine.GetWorld();
+    UnknownWorld.AddOrReplace<gameplay::GameStartComponent>(UnknownWorld.Spawn("GameStart"));
+    REQUIRE(UnknownWorld.SendRequestJson("GameStateChangeRequest", {{"next", "Paused"}}));
     REQUIRE(UnknownEngine.StepFrame());
-    const auto* UnknownState = std::as_const(UnknownEngine.GetWorld()).TryGetResource<gameplay::GameStateResource>();
+    const auto* UnknownState = std::as_const(UnknownWorld).TryGetResource<gameplay::GameStateResource>();
     REQUIRE(UnknownState != nullptr);
     CHECK(UnknownState->Current == "Menu"_id);
     CHECK(FlowLogOf(UnknownEngine).MenuEntered == 1);
 
     UnknownEngine.Shutdown();
+    Engine.Shutdown();
+}
+
+TEST_CASE("Game state: a new level without a GameStart enters no state until the game asks", "[gameplay][runtime]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    FlowGameModule Module;
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-game-state-new-level");
+    Config.GameModule = &Module;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    world::World& LiveWorld = Engine.GetWorld();
+    const auto* State = std::as_const(LiveWorld).TryGetResource<gameplay::GameStateResource>();
+    REQUIRE(State != nullptr);
+    LiveWorld.AddOrReplace<gameplay::GameStartComponent>(LiveWorld.Spawn("GameStart"));
+    REQUIRE(Engine.StepFrame());
+    REQUIRE(State->Current == "Menu"_id);
+
+    Engine.ClearWorldScene("empty");
+    REQUIRE(Engine.StepFrames(3) == 3);
+    CHECK(State->Current.IsEmpty());
+    CHECK(FlowLogOf(Engine).MenuEntered == 0);
+
+    LiveWorld.SendRequest(gameplay::ChangeGameState(FlowState::Playing));
+    REQUIRE(Engine.StepFrame());
+    CHECK(State->Current == "Playing"_id);
+    CHECK(FlowLogOf(Engine).PlayingEntered == 1);
     Engine.Shutdown();
 }
 
@@ -329,6 +361,7 @@ TEST_CASE(
     CHECK(State->Current == "Playing"_id);
     REQUIRE(Engine.LoadScene(ScenePath));
     CHECK(State->Current.IsEmpty());
+    LiveWorld.AddOrReplace<gameplay::GameStartComponent>(LiveWorld.Spawn("GameStart"));
     REQUIRE(Engine.StepFrame());
     CHECK(State->Current == "Menu"_id);
 
@@ -416,13 +449,27 @@ public:
     }
 };
 
+constexpr std::string_view PauseScenePath = "game://scenes/pause.scene.json";
+constexpr std::string_view PauseScene = R"({
+  "schema_version": 5,
+  "scene_name": "pause",
+  "entities": [
+    {"uuid": "00000000-0000-4000-8000-00000000000a", "name": "GameStart", "components": {"GameStart": {}}}
+  ]
+})";
+
 struct PauseSession {
+    test::ScopedTemporaryDirectory GameRoot{"plana_pause_game"};
     PauseGameModule Module;
     runtime::Runtime Engine;
     world::EntityId Crate{};
 
     explicit PauseSession(std::string_view Name) {
         runtime::RuntimeConfig Config = test::MakeHeadlessConfig(Name);
+        std::filesystem::create_directories(GameRoot.Path / "scenes");
+        std::ofstream(GameRoot.Path / "scenes" / "pause.scene.json", std::ios::binary) << PauseScene;
+        Config.InitialScenePath = PauseScenePath;
+        Config.GameContentRootDirectory = GameRoot.Path.string();
         Config.GameModule = &Module;
         REQUIRE(Engine.Initialize(Config));
         REQUIRE(Engine.PatchTuning(
@@ -546,9 +593,7 @@ TEST_CASE(
     const test::ScopedConsoleSilence ConsoleSilence;
     PauseSession Session("plana-game-pause-replay");
     runtime::Runtime& Engine = Session.Engine;
-    Engine.GetWorld().SendRequest(
-        gameplay::SceneLoadRequest{.Path = core::ScenePath("engine://scenes/default_sandbox.scene.json")}
-    );
+    Engine.GetWorld().SendRequest(gameplay::SceneLoadRequest{.Path = core::ScenePath(PauseScenePath)});
     REQUIRE(Engine.StepFrame());
     REQUIRE(Engine.StepFrames(5) == 5);
     Session.Press(platform::KeyCode::Space);
@@ -580,7 +625,7 @@ TEST_CASE(
     Engine.SetSimulationPaused(false);
     Session.Press(platform::KeyCode::Space);
     REQUIRE(Engine.IsGamePaused());
-    REQUIRE(Engine.LoadScene("engine://scenes/default_sandbox.scene.json"));
+    REQUIRE(Engine.LoadScene(PauseScenePath));
     CHECK_FALSE(Engine.IsGamePaused());
     REQUIRE(Engine.StepFrames(4) == 4);
     const core::Result<core::Json> FreshRecording = Engine.BuildInputRecording();

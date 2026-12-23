@@ -1,81 +1,56 @@
 #include "plana/core/Reflection.h"
 
+#include <algorithm>
+#include <format>
+
 #include "plana/core/CanonicalJson.h"
 
 namespace plana::core {
 
-Json BuildKindSchema(FieldKind Kind, FieldKind ElementKind, const std::vector<EnumEntry>& EnumOptions) {
-    Json Schema = Json::MakeObject();
+namespace {
+
+[[nodiscard]] Json NumberListSchema(i32 Count) {
+    return Json{{"type", "array"}, {"items", Json{{"type", "number"}}}, {"minItems", Count}, {"maxItems", Count}};
+}
+
+}  // namespace
+
+Json BuildKindSchema(FieldKind Kind, FieldKind ElementKind) {
     switch (Kind) {
         case FieldKind::Bool:
-            Schema["type"] = "boolean";
-            break;
+            return Json{{"type", "boolean"}};
         case FieldKind::Int32:
         case FieldKind::Int64:
-            Schema["type"] = "integer";
-            break;
+            return Json{{"type", "integer"}};
         case FieldKind::UInt32:
         case FieldKind::UInt64:
-            Schema["type"] = "integer";
-            Schema["minimum"] = 0;
-            break;
+            return Json{{"type", "integer"}, {"minimum", 0}};
         case FieldKind::Float32:
         case FieldKind::Float64:
-            Schema["type"] = "number";
-            break;
+            return Json{{"type", "number"}};
         case FieldKind::String:
         case FieldKind::StringId:
-            Schema["type"] = "string";
-            break;
+        case FieldKind::Enum:
+            return Json{{"type", "string"}};
         case FieldKind::Uuid:
-            Schema["type"] = "string";
-            Schema["format"] = "uuid";
-            break;
+            return Json{{"type", "string"}, {"format", "uuid"}};
         case FieldKind::Vector2:
-            Schema["type"] = "array";
-            Schema["items"] = Json{{"type", "number"}};
-            Schema["minItems"] = 2;
-            Schema["maxItems"] = 2;
-            break;
+            return NumberListSchema(2);
         case FieldKind::Vector3:
         case FieldKind::WorldPosition64:
         case FieldKind::Quaternion:
-            Schema["type"] = "array";
-            Schema["items"] = Json{{"type", "number"}};
-            Schema["minItems"] = 3;
-            Schema["maxItems"] = 3;
-            break;
+            return NumberListSchema(3);
         case FieldKind::Vector4:
-            Schema["type"] = "array";
-            Schema["items"] = Json{{"type", "number"}};
-            Schema["minItems"] = 4;
-            Schema["maxItems"] = 4;
-            break;
-        case FieldKind::Enum: {
-            Schema["type"] = "string";
-            Json EnumValues = Json::MakeArray();
-            for (const EnumEntry& Option : EnumOptions) {
-                EnumValues.PushBack(Option.Name);
-            }
-            Schema["enum"] = std::move(EnumValues);
-            break;
-        }
+            return NumberListSchema(4);
         case FieldKind::Array:
-            Schema["type"] = "array";
-            Schema["items"] = BuildKindSchema(ElementKind, FieldKind::Int32, EnumOptions);
-            break;
-        case FieldKind::Object: {
-            Schema["type"] = "object";
-            Json ValueTypes = Json::MakeArray();
-            ValueTypes.PushBack("string");
-            ValueTypes.PushBack("number");
-            ValueTypes.PushBack("boolean");
-            Schema["additionalProperties"] = Json{{"type", std::move(ValueTypes)}};
-            break;
-        }
+            return Json{{"type", "array"}, {"items", BuildKindSchema(ElementKind, FieldKind::Int32)}};
+        case FieldKind::Object:
+            return Json{
+                {"type", "object"},
+                {"additionalProperties", Json{{"type", Json::MakeArray({"string", "number", "boolean"})}}},
+            };
     }
-
-    return Schema;
+    return Json::MakeObject();
 }
 
 namespace {
@@ -110,7 +85,7 @@ namespace {
 }  // namespace
 
 Json FieldDescriptor::BuildJsonSchema() const {
-    Json Schema = ValueSchema ? ValueSchema() : BuildKindSchema(Kind, ElementKind, EnumOptions);
+    Json Schema = ValueSchema ? ValueSchema() : BuildKindSchema(Kind, ElementKind);
     if (!Description.empty()) {
         Schema["description"] = Description;
     }
@@ -163,6 +138,22 @@ bool FieldDescriptor::PassesFilter(FieldFilter Filter) const noexcept {
     return false;
 }
 
+Result<void> FieldDescriptor::WriteJson(void* Instance, const Json& Value) const {
+    const std::string* Text = Value.AsString();
+    if (!AllowedStrings.empty() && Text != nullptr &&
+        std::ranges::find(AllowedStrings, *Text) == AllowedStrings.end()) {
+        std::string Known;
+        for (const std::string& Name : AllowedStrings) {
+            Known += Known.empty() ? Name : ", " + Name;
+        }
+        return Fail(ErrorCode::InvalidData, std::format("unknown value '{}' (known: {})", *Text, Known));
+    }
+    if (Result<void> Within = CheckLimits(Minimum, Maximum, Value); !Within) {
+        return Within;
+    }
+    return AssignJson(Instance, Value);
+}
+
 bool FieldDescriptor::SupportsRange() const noexcept {
     return KindSupportsRange(Kind, ElementKind);
 }
@@ -199,41 +190,6 @@ Result<void> FieldDescriptor::CheckLimits(std::optional<f64> Min, std::optional<
         return {};
     }
     return CheckOne(Value);
-}
-
-namespace {
-
-template <typename NumberType>
-[[nodiscard]] NumberArrayRead ReadNumbers(const Json& Value, std::span<NumberType> Out) {
-    const std::span<const Json> Elements = Value.Elements();
-    if (!Value.IsArray() || Elements.size() != Out.size()) {
-        return NumberArrayRead::WrongShape;
-    }
-    bool AllFinite = true;
-    for (usize Index = 0; Index < Out.size(); ++Index) {
-        if (!Elements[Index].IsNumber()) {
-            return NumberArrayRead::WrongShape;
-        }
-        std::optional<NumberType> Number;
-        if constexpr (std::is_same_v<NumberType, f32>) {
-            Number = Elements[Index].AsF32();
-        } else {
-            Number = Elements[Index].AsF64();
-        }
-        AllFinite = AllFinite && Number.has_value();
-        Out[Index] = Number.value_or(NumberType{});
-    }
-    return AllFinite ? NumberArrayRead::Ok : NumberArrayRead::NotFinite;
-}
-
-}  // namespace
-
-NumberArrayRead ReadNumberArray(const Json& Value, std::span<f32> Out) {
-    return ReadNumbers(Value, Out);
-}
-
-NumberArrayRead ReadNumberArray(const Json& Value, std::span<f64> Out) {
-    return ReadNumbers(Value, Out);
 }
 
 std::string JsonKeyFromCppName(std::string_view CppName) {
@@ -331,23 +287,15 @@ Result<void> TypeDescriptor::PatchFromJson(void* Instance, const Json& PatchJson
         );
     }
 
-    Result<void> Written;
-    const auto ApplyWrites = [&](void* TargetInstance) -> bool {
+    const auto ApplyWrites = [&](void* TargetInstance) -> Result<void> {
         for (const ResolvedFieldWrite& Item : Writes) {
-            if (Result<void> Field = Item.Field->WriteJson(TargetInstance, *Item.Value); !Field) {
-                Written = Fail(std::move(Field).error().WithContext(std::format("{}.{}", Name, Item.Key)));
-                return false;
+            if (Result<void> Written = Item.Field->WriteJson(TargetInstance, *Item.Value); !Written) {
+                return Fail(std::move(Written).error().WithContext(std::format("{}.{}", Name, Item.Key)));
             }
         }
-        return true;
+        return {};
     };
-
-    if (RunTransactional) {
-        RunTransactional(Instance, ApplyWrites);
-    } else {
-        ApplyWrites(Instance);
-    }
-    return Written;
+    return EditCopyThenCommit ? EditCopyThenCommit(Instance, ApplyWrites) : ApplyWrites(Instance);
 }
 
 Result<void> TypeDescriptor::CheckRequiredFields(const Json& Object) const {

@@ -130,7 +130,7 @@ core::Result<core::Json> EditorCommandRegistry::HandleReplayPlay(const ReplayPla
             "use either run_to_end (no watching) or watch_last_sec, not both"
         );
     }
-    if (TargetRuntime.GetVfs().ResolveMountedReadPath(Path).empty()) {
+    if (TargetRuntime.GetVfs().MountedLooseFilePath(Path).empty()) {
         return core::Fail(
             core::ErrorCode::NotFound,
             std::format(
@@ -140,13 +140,9 @@ core::Result<core::Json> EditorCommandRegistry::HandleReplayPlay(const ReplayPla
             )
         );
     }
-    const core::Result<std::string> Text = TargetRuntime.GetVfs().ReadText(Path);
-    if (!Text) {
-        return core::Fail(Text.error().WithContext("replay"));
-    }
-    std::optional<core::Json> ParsedRecording = core::Json::Parse(*Text);
-    if (!ParsedRecording.has_value()) {
-        return core::Fail(core::ErrorCode::InvalidData, std::format("'{}' is not valid JSON", Path));
+    const core::Result<core::Json> ParsedRecording = TargetRuntime.GetVfs().ReadJson(Path);
+    if (!ParsedRecording) {
+        return core::Fail(ParsedRecording.error().WithContext("replay"));
     }
     const core::Json& Recording = *ParsedRecording;
     const f64 WatchLastSec = RunToEnd ? 0.0 : Params.WatchLastSec.value_or(-1.0);

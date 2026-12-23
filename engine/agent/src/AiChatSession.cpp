@@ -227,7 +227,11 @@ core::Result<std::vector<AiChatAgentConfig>> LoadAiChatAgents(std::string_view A
     }
     std::stringstream Text;
     Text << Stream.rdbuf();
-    const core::Json Root = core::Json::Parse(Text.str()).value_or(core::Json());
+    const core::Result<core::Json> ParsedText = core::Json::Parse(Text.str());
+    if (!ParsedText) {
+        return core::Fail(ParsedText.error().WithContext(std::format("'{}' is not valid JSON", AgentsFilePath)));
+    }
+    const core::Json& Root = *ParsedText;
     if (!Root.IsObject() || !Root.Contains("agents") || !Root["agents"].IsArray()) {
         return core::Fail(core::ErrorCode::InvalidData, std::format("'{}' needs an \"agents\" array", AgentsFilePath));
     }

@@ -188,6 +188,25 @@ world::EntityId SpawnInteractingNpc(world::World& World, std::string_view Name, 
     return Npc;
 }
 
+world::EntityId SpawnChair(
+    world::World& WorldRef,
+    gameplay::InteractionActionItem Action,
+    gameplay::InteractionSlotItem Slot
+) {
+    const world::EntityId Chair = WorldRef.Spawn("Chair");
+    WorldRef.AddOrReplace<world::TransformComponent>(
+        Chair,
+        world::TransformComponent{.Position = core::WorldPosition64{0.0, 0.5, 0.5}}
+    );
+    WorldRef.AddOrReplace<physics::ColliderComponent>(Chair).HalfExtentsM = core::Vec3{0.35f, 0.5f, 0.35f};
+    WorldRef.AddOrReplace<gameplay::InteractableComponent>(Chair) = gameplay::InteractableComponent{
+        .Actions = {std::move(Action)},
+        .Slots = {std::move(Slot)},
+        .MaxDistanceM = 3.0f,
+    };
+    return Chair;
+}
+
 }  // namespace
 
 TEST_CASE(
@@ -749,27 +768,15 @@ TEST_CASE("A seat is claimed, refuses a rival, is occupied, and is free again on
     WorldRef.Get<world::CameraComponent>(Scene.Camera).IsActive = false;
     const world::EntityId FirstNpc = SpawnInteractingNpc(WorldRef, "FirstNpc", core::Uuid{1, 10}, -0.5);
     const world::EntityId SecondNpc = SpawnInteractingNpc(WorldRef, "SecondNpc", core::Uuid{1, 20}, 0.5);
-    const world::EntityId Chair = WorldRef.Spawn("Chair");
-    WorldRef.AddOrReplace<world::TransformComponent>(
-        Chair,
-        world::TransformComponent{.Position = core::WorldPosition64{0.0, 0.5, 0.5}}
+    const world::EntityId Chair = SpawnChair(
+        WorldRef,
+        {.Action = "sit"_id, .Prompt = "prompt.sit", .Slot = "seat"_id},
+        {.Slot = "seat"_id,
+         .LocalOffsetM = core::Vec3{0.0f, 0.0f, 0.4f},
+         .LocalYawDeg = core::Degrees{180.0f},
+         .HoldAfterComplete = true,
+         .BusyReason = "prompt.seat_taken"}
     );
-    WorldRef.AddOrReplace<physics::ColliderComponent>(Chair).HalfExtentsM = core::Vec3{0.35f, 0.5f, 0.35f};
-    WorldRef.AddOrReplace<gameplay::InteractableComponent>(Chair) = gameplay::InteractableComponent{
-        .Actions = {gameplay::InteractionActionItem{
-            .Action = "sit"_id,
-            .Prompt = "prompt.sit",
-            .Slot = "seat"_id,
-        }},
-        .Slots = {gameplay::InteractionSlotItem{
-            .Slot = "seat"_id,
-            .LocalOffsetM = core::Vec3{0.0f, 0.0f, 0.4f},
-            .LocalYawDeg = core::Degrees{180.0f},
-            .HoldAfterComplete = true,
-            .BusyReason = "prompt.seat_taken",
-        }},
-        .MaxDistanceM = 3.0f,
-    };
 
     CHECK(Scene.Step().empty());
     const auto ReadSeat = [&]() -> gameplay::InteractionSlotStateItem {
@@ -849,4 +856,72 @@ TEST_CASE("A seat is claimed, refuses a rival, is occupied, and is free again on
     );
     CHECK(Scene.Step().empty());
     CHECK(ReadSeat().Phase == gameplay::InteractionSlotPhase::Free);
+}
+
+TEST_CASE("A finished hold takes its slot again when it was released half way", "[gameplay]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    InteractionScene Scene;
+    world::World& WorldRef = Scene.Engine.GetWorld();
+    WorldRef.Get<world::CameraComponent>(Scene.Camera).IsActive = false;
+    const world::EntityId Npc = SpawnInteractingNpc(WorldRef, "Npc", core::Uuid{1, 10}, 0.0);
+    const world::EntityId Chair = SpawnChair(
+        WorldRef,
+        {.Action = "sit"_id, .Prompt = "prompt.sit", .DurationSec = 0.2f, .Slot = "seat"_id},
+        {.Slot = "seat"_id, .HoldAfterComplete = true}
+    );
+    CHECK(Scene.Step().empty());
+    WorldRef.SendRequest(
+        gameplay::InteractRequest{
+            .Interactor = WorldRef.MakeRef(Npc),
+            .Target = WorldRef.MakeRef(Chair),
+            .Action = "sit"_id,
+        }
+    );
+    CHECK(Scene.Step().empty());
+    WorldRef.SendRequest(
+        gameplay::InteractionReleaseSlotRequest{
+            .Interactor = WorldRef.MakeRef(Npc),
+            .Target = WorldRef.MakeRef(Chair),
+            .Slot = "seat"_id,
+        }
+    );
+    usize Completed = 0;
+    for (u32 Tick = 0; Tick < 30u; ++Tick) {
+        Completed += Scene.Step().size();
+    }
+    CHECK(Completed == 1u);
+    const gameplay::InteractionSlotStateItem& Seat =
+        WorldRef.Get<gameplay::InteractableRuntimeComponent>(Chair).Slots.front();
+    CHECK(Seat.Phase == gameplay::InteractionSlotPhase::Occupied);
+    CHECK(WorldRef.Resolve(Seat.User) == Npc);
+}
+
+TEST_CASE("An action without a slot leaves an unnamed slot to its holder", "[gameplay]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    InteractionScene Scene;
+    world::World& WorldRef = Scene.Engine.GetWorld();
+    WorldRef.Get<world::CameraComponent>(Scene.Camera).IsActive = false;
+    const world::EntityId Holder = SpawnInteractingNpc(WorldRef, "Holder", core::Uuid{1, 10}, -0.5);
+    const world::EntityId Reader = SpawnInteractingNpc(WorldRef, "Reader", core::Uuid{1, 20}, 0.5);
+    const world::EntityId Chair = SpawnChair(WorldRef, {.Action = "read"_id, .Prompt = "prompt.read"}, {});
+    CHECK(Scene.Step().empty());
+    WorldRef.SendRequest(
+        gameplay::InteractionClaimSlotRequest{
+            .Interactor = WorldRef.MakeRef(Holder),
+            .Target = WorldRef.MakeRef(Chair),
+        }
+    );
+    CHECK(Scene.Step().empty());
+    WorldRef.SendRequest(
+        gameplay::InteractRequest{
+            .Interactor = WorldRef.MakeRef(Reader),
+            .Target = WorldRef.MakeRef(Chair),
+            .Action = "read"_id,
+        }
+    );
+    CHECK(Scene.Step().size() == 1u);
+    const gameplay::InteractionSlotStateItem& Slot =
+        WorldRef.Get<gameplay::InteractableRuntimeComponent>(Chair).Slots.front();
+    CHECK(Slot.Phase == gameplay::InteractionSlotPhase::Claimed);
+    CHECK(WorldRef.Resolve(Slot.User) == Holder);
 }

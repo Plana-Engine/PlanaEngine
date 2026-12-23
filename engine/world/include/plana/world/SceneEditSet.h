@@ -23,9 +23,14 @@ public:
         bool Spawned = false;
         bool Destroyed = false;
         bool ReplacesFileEntry = false;
+        // The whole file entry of a spawned entity; of any other, only its name once that changed.
         core::Json Header = core::Json::MakeObject();
         std::map<std::string, core::Json> ChangedFields;
         std::set<std::string> RemovedComponents;
+
+        [[nodiscard]] bool IsEmpty() const noexcept {
+            return !Spawned && !Destroyed && Header.IsEmpty() && ChangedFields.empty() && RemovedComponents.empty();
+        }
     };
 
     void RecordSpawn(const World& SourceWorld, EntityId Entity);
@@ -36,8 +41,10 @@ public:
         std::span<const std::string> Fields
     );
     void RecordName(const World& SourceWorld, EntityId Entity);
-    void RecordComponentRemoved(const core::Uuid& EntityUuid, std::string_view Component);
-    void RecordDestroyed(const core::Uuid& EntityUuid, std::string_view Name = {});
+    void RecordComponentRemoved(const World& SourceWorld, EntityId Entity, std::string_view Component);
+    // Called while the entity is still alive.
+    void RecordDestroyed(const World& SourceWorld, EntityId Entity);
+    void RecordDestroyed(const core::Uuid& EntityUuid, std::string_view Name);
     void RecordDiscarded(const core::Uuid& EntityUuid);
 
     [[nodiscard]] bool IsEmpty() const noexcept {
@@ -73,7 +80,8 @@ public:
         std::span<const core::Uuid> Picked
     ) const;
 
-    void ApplyTo(core::Json& SceneRoot, std::vector<core::Uuid>& OutSkipped) const;
+    // Returns the edited entities that the file does not have; their edits were left out.
+    [[nodiscard]] std::vector<core::Uuid> ApplyTo(core::Json& SceneRoot) const;
 
     [[nodiscard]] core::Json Inspect() const;
 
@@ -81,6 +89,9 @@ public:
     [[nodiscard]] static core::Result<SceneEditSet> FromJson(const core::Json& Root);
 
 private:
+    // The edits of an entity the scene file holds; null for one the game spawned, which no save writes.
+    [[nodiscard]] EntityEdits* FindOrAddEdits(const World& SourceWorld, EntityId Entity);
+
     std::map<core::Uuid, EntityEdits> Entities;
     u64 RecordCount = 0;
     u64 FileRevision = 0;

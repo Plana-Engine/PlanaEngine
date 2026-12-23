@@ -199,6 +199,10 @@ struct PerformanceSnapshotOptions {
     u32 TopSystems = 5;
 };
 
+struct PlayRecording;
+struct RecordedStart;
+struct RepeatedChange;
+
 struct RewindTimeline {
     f64 LengthSec = 0.0;
     f64 CurrentSec = 0.0;
@@ -432,7 +436,7 @@ public:
     [[nodiscard]] std::vector<SystemTimingInfo> GetSystemsByTotalTime(u32 Count) const;
     [[nodiscard]] core::Json CapturePerformanceSnapshot(const PerformanceSnapshotOptions& Options = {});
     [[nodiscard]] core::Json BuildCaptureMetadata();
-    [[nodiscard]] core::Result<core::Json> BuildInputRecording();
+    [[nodiscard]] core::Result<core::Json> BuildInputRecording() const;
     [[nodiscard]] core::Result<core::Json> StartReplay(const core::Json& Recording, f64 WatchLastSec);
     void StopReplay() noexcept;
     [[nodiscard]] bool IsReplayActive() const noexcept;
@@ -507,10 +511,15 @@ private:
     void LatchViewerFrameInput(platform::InputFrame& Input, const FrameClock& Clock);
     void LatchFrameInput(platform::InputFrame& Input, const FrameClock& Clock);
     void RunCaptureHooksAndUi();
+    enum class CaptureUi : u8 {
+        Shown,
+        Hidden,
+    };
     [[nodiscard]] bool CaptureSettled(
         render::ImageRgba8& OutImage,
         render::RenderScene Still,
-        render::RenderScene Shown
+        render::RenderScene Shown,
+        CaptureUi Ui
     );
     [[nodiscard]] std::optional<FixedTicksResult> RunFixedTicks(
         FrameContext& Context,
@@ -598,21 +607,22 @@ private:
         const gameplay::SaveGameContents* Save
     );
     void BeginInputRecording();
-    [[nodiscard]] core::Result<core::Json> StartReplayOf(
-        const core::Json& Recording,
-        f64 WatchLastSec,
-        std::optional<f64> RewindToSec
-    );
+    [[nodiscard]] RecordedStart CaptureRecordedStart() const;
+    [[nodiscard]] core::Result<PlayRecording> FinishRecording() const;
+    // Gives warnings about what could not be put back.
+    [[nodiscard]] core::Result<core::Json> RestoreRecordedStart(const PlayRecording& Recording);
     [[nodiscard]] bool HasRewindTimeline() const noexcept;
     void RecordTickInput(const platform::ResolvedInputActions& Actions, f64 SimDeltaSec);
-    void RecordRepeatedChange(core::Json Change);
+    void RecordRepeatedChange(RepeatedChange Change);
     [[nodiscard]] u32 GetReplayTicksThisFrame(u32 SteppedTicks) const noexcept;
     [[nodiscard]] bool IsReplayCatchingUp() const noexcept;
+    void RepeatChange(const RepeatedChange& Change);
     void ReadReplayTick(platform::ResolvedInputActions& InOutActions, f64& OutSimDeltaSec);
     void FinishReplayIfDone();
     void CaptureKeyframeIfDue();
     [[nodiscard]] core::Result<void> RestoreKeyframe(usize Index);
-    [[nodiscard]] core::Result<core::Json> RewindFromKeyframe(f64 TargetSec);
+    // The index of the keyframe the world went back to, when one fits.
+    [[nodiscard]] std::optional<usize> RestoreKeyframeBefore(u64 EndTick);
 
     struct Impl;
     std::unique_ptr<Impl> Self;
