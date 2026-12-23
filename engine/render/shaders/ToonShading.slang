@@ -192,7 +192,7 @@ float3 EvaluateToonHairSpecular(GpuSceneGlobals Globals, GpuInstanceData Instanc
 }
 
 float3 SampleToonIrradiance(GpuSceneGlobals Globals, ProbeBlend Probes, float3 P, float3 V, float3 Direction) {
-    float3 OutsideVolumes = SampleBlendedIrradiance(Globals, Probes, Direction) * Globals.SunColorAndIblIntensity.w;
+    float3 OutsideVolumes = SampleBlendedIrradiance(Globals, Probes, Direction);
     return BlendGiIrradiance(Globals, P, Direction, V, OutsideVolumes);
 }
 
