@@ -102,6 +102,11 @@ struct Axis {
 
 inline constexpr Vec3 FlatTangentSpaceNormal{0.0f, 0.0f, 1.0f};
 
+// How much of the way to its target a value goes in one step; the same speed at every step length.
+[[nodiscard]] inline f32 SmoothingBlend(f32 RatePerSec, f32 DeltaSec) noexcept {
+    return 1.0f - std::exp(-RatePerSec * DeltaSec);
+}
+
 [[nodiscard]] inline Vec3 YawForward(f32 YawRad) noexcept {
     return Vec3{-std::sin(YawRad), 0.0f, -std::cos(YawRad)};
 }

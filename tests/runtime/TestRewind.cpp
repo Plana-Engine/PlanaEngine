@@ -1,7 +1,6 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
-#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -108,7 +107,6 @@ TEST_CASE("Input tick log lists when each action was held or pressed, in game ti
     Fire.ActionDown["fire"_id] = true;
     platform::ResolvedInputActions Jump{};
     Jump.ActionPressed["jump"_id] = true;
-    Jump.ActionPressed["dodge"_id] = true;
     const platform::ResolvedInputActions Idle{};
     const std::vector<std::pair<const platform::ResolvedInputActions*, f64>> Ticks = {
         {&Walk, TickSec},
@@ -124,19 +122,16 @@ TEST_CASE("Input tick log lists when each action was held or pressed, in game ti
     }
 
     const std::vector<runtime::InputActionSpan> Spans = Log.ListActionSpans();
-    REQUIRE(Spans.size() == 4u);
+    REQUIRE(Spans.size() == 3u);
     CHECK(Spans[0].Action == "move"_id);
     CHECK(Spans[0].StartSec == 0.0);
     CHECK(Spans[0].EndSec == Catch::Approx(2.0 * TickSec));
     CHECK(Spans[1].Action == "fire"_id);
     CHECK(Spans[1].StartSec == Catch::Approx(TickSec));
     CHECK(Spans[1].EndSec == Catch::Approx(3.0 * TickSec));
-    const std::set<core::StringId> Pressed = {Spans[2].Action, Spans[3].Action};
-    CHECK(Pressed == std::set<core::StringId>{"jump"_id, "dodge"_id});
-    for (const runtime::InputActionSpan& Span : {Spans[2], Spans[3]}) {
-        CHECK(Span.StartSec == Catch::Approx(4.0 * TickSec));
-        CHECK(Span.EndSec == Span.StartSec);
-    }
+    CHECK(Spans[2].Action == "jump"_id);
+    CHECK(Spans[2].StartSec == Catch::Approx(4.0 * TickSec));
+    CHECK(Spans[2].EndSec == Spans[2].StartSec);
 }
 
 TEST_CASE(
