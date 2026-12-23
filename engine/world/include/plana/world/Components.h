@@ -369,6 +369,7 @@ struct DecalComponent {
     f32 Opacity = 1.0f;
     f32 Roughness = 0.5f;
     f32 RoughnessBlend = 0.0f;
+    f32 WetnessRatio = 0.0f;
     core::Vec3 SizeM{1.0f, 1.0f, 0.5f};
     core::Degrees FadeStartAngleDeg{60.0f};
     core::Degrees FadeEndAngleDeg{80.0f};
