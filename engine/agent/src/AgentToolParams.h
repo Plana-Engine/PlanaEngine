@@ -218,13 +218,17 @@ struct CaptureViewParams {
 
 struct RenderCaptureParams {
     std::string OutputPath;
-    std::string GoldenPath;
-    std::string DiffOutputPath;
-    std::optional<f64> MaxRmse;
-    std::optional<f64> MinSsim;
     bool IncludeBase64 = false;
     std::optional<std::string> VisualizationMode;
     std::optional<CaptureViewParams> View;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct CaptureCompareParams {
+    std::string Before;
+    std::string After;
+    std::string OutputPath;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
