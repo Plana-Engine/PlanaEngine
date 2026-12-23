@@ -129,10 +129,11 @@ template <typename ValuesType, typename GetValuesType>
             return MakeSection(
                 Kind,
                 Name,
+                "Starts particles on a ring around the effect's forward",
                 AnyRenderer,
                 &Emitter::SpawnRing,
                 std::move(
-                    core::TypeBuilder<ParticleSpawnRing>("Starts particles on a ring around the effect's forward")
+                    core::TypeBuilder<ParticleSpawnRing>()
                         .Field("RadiusM", &ParticleSpawnRing::RadiusM)
                         .Required()
                         .AtLeast(0.0)
@@ -258,10 +259,11 @@ template <typename ValuesType, typename GetValuesType>
             return MakeSection(
                 Kind,
                 Name,
+                "Swirls particles like moving air does; add Drag to hold it",
                 AnyRenderer,
                 &Emitter::Turbulence,
                 std::move(
-                    core::TypeBuilder<ParticleTurbulence>("Swirls particles like moving air does; add Drag to hold it")
+                    core::TypeBuilder<ParticleTurbulence>()
                         .Field("StrengthMps2", &ParticleTurbulence::StrengthMps2)
                         .Required()
                         .AtLeast(0.0)
@@ -277,11 +279,12 @@ template <typename ValuesType, typename GetValuesType>
             return MakeSection(
                 Kind,
                 Name,
+                "Draws particles to the effect's position, turning around its forward; add Drag to keep them from "
+                "flying past",
                 AnyRenderer,
                 &Emitter::Vortex,
                 std::move(
-                    core::TypeBuilder<ParticleVortex>("Draws particles to the effect's position, turning around its "
-                                                      "forward; add Drag to keep them from flying past")
+                    core::TypeBuilder<ParticleVortex>()
                         .Field("PullMps2", &ParticleVortex::PullMps2)
                         .Required()
                         .Describe("How hard the effect's position pulls, in m/s^2; negative pushes away")
@@ -374,7 +377,10 @@ template <typename ValuesType, typename GetValuesType>
                         .Field("EdgeNits", &ParticleDissolve::EdgeNits)
                         .AtLeast(0.0)
                         .Field("Aligned", &ParticleDissolve::Aligned)
-                        .Describe("Lay the texture exactly over the sprite, so it can draw a pattern in order; off shifts it per particle")
+                        .Describe(
+                            "Lay the texture exactly over the sprite, so it can draw a pattern in order; off shifts it "
+                            "per particle"
+                        )
                 ),
                 Emitter{
                     .Dissolve = {
@@ -413,7 +419,7 @@ template <typename ValuesType, typename GetValuesType>
                 &Emitter::Render,
                 std::move(
                     DescribeSpriteAndRibbonLook()
-                        .EnumField("Facing", &ParticleRender::Facing)
+                        .Field("Facing", &ParticleRender::Facing)
                         .Field("VelocityStretchSec", &ParticleRender::VelocityStretchSec)
                         .AtLeast(0.0)
                         .Describe("Stretches the sprite along its path by the distance moved in this time")
@@ -487,15 +493,14 @@ template <typename ValuesType, typename GetValuesType>
     return MakeSection(
         ParticleSectionKind::RenderOption,
         "standing",
+        "Stands the sprite on its particle like a flame: its foot stays there, it points where the particle "
+        "moves (up at rest) and turns to the camera around that direction only",
         {ParticleRendererType::Sprite},
         [](Emitter& Owner) -> ParticleStanding& {
             return Owner.Render.Standing;
         },
         std::move(
-            core::TypeBuilder<ParticleStanding>(
-                "Stands the sprite on its particle like a flame: its foot stays there, it points where the particle "
-                "moves (up at rest) and turns to the camera around that direction only"
-            )
+            core::TypeBuilder<ParticleStanding>()
                 .Field("HeightRatio", &ParticleStanding::HeightRatio)
                 .Required()
                 .AtLeast(0.01)
