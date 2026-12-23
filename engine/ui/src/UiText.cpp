@@ -704,10 +704,10 @@ enum class WhenAtlasFull : u8 {
 bool PlaceGlyphs(
     UiTextService& Service,
     const UiTextService::Entry& Item,
+    const UiTextService::Placement& Placed,
     WhenAtlasFull Full,
     TextRuntimeComponent& Out
 ) {
-    const UiTextService::Placement& Placed = *Item.Placed;
     const f32 Em = Placed.Measured.EmPixels;
     const f32 LineHeight = Placed.Measured.LineHeightPixels;
     const f32 MaxWidthEm = Em > 0.0f ? (Placed.WidthPixels + 1.0f) / Em : 0.0f;
@@ -788,10 +788,10 @@ bool PlaceTexts(TextLayoutWorld& World, UiTextService& Service, WhenAtlasFull Fu
         if (Item->Placed == Wanted) {
             return;
         }
-        Item->Placed = Wanted;
-        if (!PlaceGlyphs(Service, *Item, Full, Runtime)) {
+        if (!PlaceGlyphs(Service, *Item, Wanted, Full, Runtime)) {
             AllFit = false;
         }
+        Item->Placed = Wanted;
     });
     return AllFit;
 }

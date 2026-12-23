@@ -232,7 +232,7 @@ core::Result<void> BasicSystemScheduler<StageType>::Build() {
         if (core::Result<void> Added = AddRequestEdges(NewEdges); !Added) {
             return core::Fail(std::move(Added).error());
         }
-        const core::Result<StageOrders> ByDeclaration = SortStages(NewEdges);
+        core::Result<StageOrders> ByDeclaration = SortStages(NewEdges);
         if (!ByDeclaration) {
             return ByDeclaration;
         }
