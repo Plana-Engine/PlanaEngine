@@ -64,18 +64,18 @@ struct FileHeader {
     return Parsed;
 }
 
-}  // namespace
-
-u64 HashText(std::string_view Text) noexcept {
-    return core::HashString64(Text);
-}
-
-std::optional<u64> HashFile(const std::filesystem::path& Path) {
+[[nodiscard]] std::optional<u64> HashFile(const std::filesystem::path& Path) {
     const core::Result<std::vector<u8>> Bytes = platform::ReadFileBytes(Path);
     if (!Bytes) {
         return std::nullopt;
     }
     return HashText(core::AsText(*Bytes));
+}
+
+}  // namespace
+
+u64 HashText(std::string_view Text) noexcept {
+    return core::HashString64(Text);
 }
 
 std::filesystem::path EntryPath(

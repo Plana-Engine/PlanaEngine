@@ -1,8 +1,12 @@
+#include <atomic>
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
 #include <fstream>
 #include <string>
 #include <string_view>
+#include <system_error>
+#include <thread>
+#include <vector>
 
 #include "TestConsoleSilence.h"
 #include "TestTemporaryPath.h"
@@ -140,6 +144,49 @@ TEST_CASE("A cached shader is used until a file it imports or includes changes",
         REQUIRE(Repaired.Blob.Success);
         CHECK(Repaired.Compiled == 1u);
         CHECK(Repaired.Blob.SpirvWords == First.Blob.SpirvWords);
+    }
+}
+
+TEST_CASE(
+    "The cache never keeps a shader under the text its import got while it compiled",
+    "[rhi][slang][shader_cache]"
+) {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    const ShaderFolder Folder;
+    const std::filesystem::path Imported = Folder.Sources.Path / "CacheImported.slang";
+    const auto SaveImport = [&](std::string_view Scale) {
+        // Replaced in one step, as an editor saves it.
+        const std::filesystem::path Saved = Folder.Sources.Path / "CacheImported.saved";
+        WriteText(
+            Saved,
+            std::string("module CacheImported;\npublic float ImportedScale() { return ") + std::string(Scale) + "; }\n"
+        );
+        std::error_code Ec;
+        std::filesystem::rename(Saved, Imported, Ec);
+    };
+
+    std::vector<ShaderCompileRequest> Requests(16, Folder.Request());
+    for (plana::usize Index = 0; Index < Requests.size(); ++Index) {
+        Requests[Index].ModuleName += std::to_string(Index);
+    }
+    {
+        std::atomic<bool> Compiling = true;
+        std::thread Editor([&] {
+            while (Compiling) {
+                SaveImport("3.0");
+                SaveImport("2.0");
+            }
+        });
+        for (const ShaderCompileRequest& Request : Requests) {
+            CHECK(CompileOnce(Folder.Cache.Path, Request).Blob.Success);
+        }
+        Compiling = false;
+        Editor.join();
+    }
+    SaveImport("2.0");
+
+    for (const ShaderCompileRequest& Request : Requests) {
+        CHECK(CompileOnce(Folder.Cache.Path, Request).Blob.SpirvWords == CompileOnce({}, Request).Blob.SpirvWords);
     }
 }
 

@@ -35,6 +35,4 @@ struct Entry {
 
 [[nodiscard]] core::Result<void> Store(const std::filesystem::path& Path, const Entry& Value);
 
-[[nodiscard]] std::optional<u64> HashFile(const std::filesystem::path& Path);
-
 }  // namespace plana::rhi::shader_cache
