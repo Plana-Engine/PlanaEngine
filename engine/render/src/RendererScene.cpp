@@ -74,13 +74,18 @@ void Renderer::ImplState::ChooseDepthPasses(FrameState& F) const {
         HasInstances && (Post.AmbientOcclusion.Enabled || ActiveScene.Environment.ContactShadowLengthM > 0.0f);
     F.RunScreenReflections = HasInstances && Post.ScreenReflections.Quality != ScreenReflectionQuality::Off &&
         Post.ScreenReflections.MaxRoughness > 0.0f && Post.AntiAliasing == AntiAliasingMode::Taa;
-    F.RunSunVisibility = HasInstances && WantsSunVisibility();
+    F.RunSunVisibility = HasInstances && WantsTracedShadows() && ActiveScene.Environment.SunIntensity > 0.0f;
+    F.RunPanelVisibility = HasInstances && WantsTracedShadows() &&
+        std::ranges::any_of(ActiveScene.LocalLights, [](const RenderLocalLight& Light) {
+                               return Light.Type == RenderLocalLightType::Rect && Light.CastShadows;
+                           });
+    F.RunGiLookup = HasInstances && WantsProbeGi() && RhiDevice.GetProperties().SupportsRayQuery;
     F.RunOcclusionCulling = HasInstances && Post.GpuCullingEnabled && Post.OcclusionCullingEnabled;
 
     const bool ToonRimReadsDepth = F.ToonInstanceCount > 0u && Toon.RimEnabled;
     const bool ToonHairShadowReadsDepth = F.ToonInstanceCount > 0u && Toon.HairShadowEnabled && !F.RunHairDepth;
     F.RunDepthPrepass = ToonRimReadsDepth || ToonHairShadowReadsDepth || F.RunSeeThrough || F.RunScreenOcclusion ||
-        F.RunScreenReflections || F.RunSunVisibility;
+        F.RunSunVisibility || F.NeedsNormalRoughness();
 }
 
 bool Renderer::ImplState::UploadInstances(const FrameState& F) {
@@ -201,6 +206,10 @@ void Renderer::ImplState::FillScreenTextureGlobals(const FrameState& F, GpuScene
     }
     if (F.RunSunVisibility) {
         Globals.SunVisibilityBindless = Targets.SunVisibility.GetIndexForGpuTable();
+    }
+    if (F.RunPanelVisibility) {
+        Globals.PanelDiffuseBindless = Targets.PanelVisibility[0].GetIndexForGpuTable();
+        Globals.PanelSpecularBindless = Targets.PanelVisibility[1].GetIndexForGpuTable();
     }
     if (F.RunScreenReflections) {
         Globals.ScreenReflectionBindless =
@@ -344,6 +353,10 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
     PrepareReflectionProbes(F.Camera, F.RingSlot, F.SafeSun, Globals);
     if (!PrepareRayScene(F) || !PrepareProbeGi(F, Globals)) {
         return false;
+    }
+    F.RunGiLookup = F.RunGiLookup && ProbeGi.Active;
+    if (F.RunGiLookup) {
+        Globals.GiLookupBindless = Targets.GiLookup.GetIndexForGpuTable();
     }
     F.RunOcclusionCulling = F.RunOcclusionCulling && PrepareOcclusionCulling(F);
     const RenderToneCurveSettings& ToneCurve = ActiveScene.PostProcess.ToneCurve;

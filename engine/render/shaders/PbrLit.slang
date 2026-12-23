@@ -255,6 +255,27 @@ PbrVertexOutput OutlineVertexMain(PbrVertexInput Input,
     return EvaluatePbrVertex(Input, VertexId, InstanceIndex, true);
 }
 
+float3 LoadGiLookup(GpuSceneGlobals Globals, float2 FragmentCoordinate, float3 IrradianceOutsideVolumes) {
+    if (Globals.GiLookupBindless == 0xFFFFFFFFu) {
+        return IrradianceOutsideVolumes;
+    }
+    const float4 Light = BindlessTextures[NonUniformResourceIndex(Globals.GiLookupBindless)].Load(
+        int3(int2(FragmentCoordinate), 0));
+    return Light.rgb + IrradianceOutsideVolumes * (1.0 - Light.a);
+}
+
+// Without rays every panel takes its shadow from its shadow map.
+Optional<TracedPanelShadow> LoadPanelShadow(GpuSceneGlobals Globals, float2 FragmentCoordinate) {
+    if (Globals.PanelDiffuseBindless == 0xFFFFFFFFu) {
+        return none;
+    }
+    const int3 At = int3(int2(FragmentCoordinate), 0);
+    TracedPanelShadow Shadow;
+    Shadow.Diffuse = BindlessTextures[NonUniformResourceIndex(Globals.PanelDiffuseBindless)].Load(At).rgb;
+    Shadow.Specular = BindlessTextures[NonUniformResourceIndex(Globals.PanelSpecularBindless)].Load(At).rgb;
+    return Shadow;
+}
+
 float2 SampleScreenOcclusion(GpuSceneGlobals Globals, float2 FragmentCoordinate) {
     if (Globals.ScreenOcclusionBindless == 0xFFFFFFFFu || (Push.PassFlags & PassFlagNoScreenSpaceTextures) != 0u) {
         return float2(1.0, 1.0);
@@ -460,7 +481,10 @@ uint ResolveShadingModel(GpuInstanceData Instance, GpuMaterialData Material) {
     return Material.ShadingModel;
 }
 
-public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bool>(
+// ReadsScreenLight: the surface is the one in the depth and normal prepass, so the light that passes gathered for that
+// image is its own.
+public PbrFragmentOutput
+EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bool, let ReadsScreenLight : bool>(
     PbrVertexOutput Input,
     bool IsFrontFace,
     TSurface SurfaceShader
@@ -671,7 +695,8 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
         float3 FresnelAverage = F0 + (1.0 - F0) / 21.0;
         float3 MultiScatter = SpecularWeight * FresnelAverage * Ems / (1.0 - Ems * FresnelAverage);
         float3 DiffuseIrradiance =
-            BlendGiIrradiance(Globals, Input.CameraRelativePosition, N, V, Irradiance);
+            ReadsScreenLight ? LoadGiLookup(Globals, Input.Position.xy, Irradiance)
+                             : BlendGiIrradiance(Globals, Input.CameraRelativePosition, N, V, Irradiance);
         float3 AmbientDiffuse =
             (max(1.0 - SpecularWeight - MultiScatter, 0.0) * Surface.DiffuseAlbedo + MultiScatter) *
             DiffuseIrradiance;
@@ -700,9 +725,13 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
 
         FinalHdr = DirectLighting + Ambient + Emissive;
         if (Globals.LocalLightCount > 0u) {
+            Optional<TracedPanelShadow> PanelShadow = none;
+            if (ReadsScreenLight) {
+                PanelShadow = LoadPanelShadow(Globals, Input.Position.xy);
+            }
             FinalHdr +=
                 EvaluateLocalLightsPbr(Globals, Input.Position.xy, Input.CameraRelativePosition, GeomN, Surface,
-                                       ScreenReflection.a);
+                                       ScreenReflection.a, PanelShadow);
         }
     }
 
@@ -785,7 +814,7 @@ public float4 EvaluatePbrTransparentWithSurface<TSurface : ISurfaceMaterial>(
     bool IsFrontFace,
     TSurface SurfaceShader
 ) {
-    PbrFragmentOutput Output = EvaluatePbrFragmentWithSurface<TSurface, true>(Input, IsFrontFace, SurfaceShader);
+    PbrFragmentOutput Output = EvaluatePbrFragmentWithSurface<TSurface, true, false>(Input, IsFrontFace, SurfaceShader);
     float Alpha = saturate(Output.HdrColor.a);
     if ((Push.PassFlags & PassFlagSeeThrough) != 0u) {
         GpuSceneGlobals SeeThroughGlobals =
@@ -809,12 +838,14 @@ public float4 EvaluatePbrTransparentWithSurface<TSurface : ISurfaceMaterial>(
 
 [shader("fragment")]
 PbrFragmentOutput FragmentMain(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace) {
-    return EvaluatePbrFragmentWithSurface<DefaultSurfaceMaterial, true>(Input, IsFrontFace, DefaultSurfaceMaterial());
+    return EvaluatePbrFragmentWithSurface<DefaultSurfaceMaterial, true, false>(Input, IsFrontFace,
+                                                                               DefaultSurfaceMaterial());
 }
 
 [shader("fragment")]
 PbrFragmentOutput FragmentMainWithoutToon(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace) {
-    return EvaluatePbrFragmentWithSurface<DefaultSurfaceMaterial, false>(Input, IsFrontFace, DefaultSurfaceMaterial());
+    return EvaluatePbrFragmentWithSurface<DefaultSurfaceMaterial, false, true>(Input, IsFrontFace,
+                                                                               DefaultSurfaceMaterial());
 }
 
 [shader("fragment")]

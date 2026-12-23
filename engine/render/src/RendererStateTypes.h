@@ -200,6 +200,10 @@ struct RenderTargetState {
     std::array<GraphTexture, 2> ScreenOcclusion{};
     GraphTexture TracedSunVisibility;
     GraphTexture SunVisibility;
+    // What surfaces scatter and what they reflect, in this order.
+    std::array<GraphTexture, 2> TracedPanelVisibility{};
+    std::array<GraphTexture, 2> PanelVisibility{};
+    GraphTexture GiLookup;
     std::array<GraphTexture, ScreenReflectionTargetCount> ScreenReflection{};
     u32 ScreenReflectionWidth = 0;
     u32 ScreenReflectionHeight = 0;
@@ -491,6 +495,8 @@ struct FrameState {
     bool RunScreenOcclusion{false};
     bool RunScreenReflections{false};
     bool RunSunVisibility{false};
+    bool RunPanelVisibility{false};
+    bool RunGiLookup{false};
     core::Vec2 ScreenJitterNdc{0.0f, 0.0f};
     const RendererPipelines* SurfacePipelines = nullptr;
     RenderToonSettings ToonConfig{};
@@ -517,7 +523,27 @@ struct FrameState {
     RenderPostProcessSettings PostConfig{};
     bool RawVisualizationMode{false};
     bool RunLocalExposure{false};
+
+    // Whether the depth prepass also writes the normal and the roughness of each surface.
+    [[nodiscard]] bool NeedsNormalRoughness() const noexcept {
+        return RunScreenReflections || RunPanelVisibility || RunGiLookup;
+    }
 };
+
+// What ScreenSpace.slang needs from the push constants of a pass to turn the depth image into positions.
+template <typename PushType>
+void SetViewShape(PushType& Push, const FrameState& F) {
+    const ViewShape View = F.Camera.ComputeViewShape();
+    Push.DepthInverseResolution = F.InverseViewSize;
+    Push.JitterNdc = F.ScreenJitterNdc;
+    Push.NearPlane = F.Camera.NearPlane;
+    Push.FarPlane = F.Camera.FarPlane;
+    Push.HalfSlopeX = View.HalfSlope.x;
+    Push.HalfSlopeY = View.HalfSlope.y;
+    Push.HalfOffsetX = View.HalfOffset.x;
+    Push.HalfOffsetY = View.HalfOffset.y;
+    Push.Orthographic = F.Camera.Orthographic ? 1u : 0u;
+}
 
 struct ActiveMorphRange {
     u32 Offset = 0u;
