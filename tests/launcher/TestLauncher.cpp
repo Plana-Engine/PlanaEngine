@@ -409,9 +409,10 @@ TEST_CASE("An update waits for the engine to close", "[launcher]") {
     InstalledEngine Engine("launcher_running");
     Engine.Update();
     const fs::path Program = Engine.Session.GetInstallation().GetEngineFolder() / "plana.exe";
-    fs::copy_file("/bin/sleep", Program, fs::copy_options::overwrite_existing);
+    // Waits for its input. Not one of the coreutils: those may be one program that acts by the name it is run with.
+    fs::copy_file("/bin/bash", Program, fs::copy_options::overwrite_existing);
     platform::ChildProcess Running;
-    REQUIRE(Running.Start({.ExecutablePath = Program.string(), .Arguments = {"60"}}, {}));
+    REQUIRE(Running.Start({.ExecutablePath = Program.string(), .Arguments = {"-c", "read -r Line"}}, {}));
     Engine.Session.RefreshEngineRunning();
     CHECK(Engine.Session.GetState().IsEngineRunning);
 
