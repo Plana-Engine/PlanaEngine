@@ -99,6 +99,19 @@
       }
     },
     {
+      "name": "visual-studio",
+      "displayName": "Visual Studio solution to read and debug the code (open_solution.bat)",
+      "inherits": "windows-debug",
+      "generator": "Visual Studio 18 2026",
+      "architecture": "x64",
+      "cacheVariables": {
+        "CMAKE_CONFIGURATION_TYPES": "Debug",
+        "CMAKE_LIBRARY_OUTPUT_DIRECTORY_DEBUG": "${sourceDir}/build/${presetName}/bin",
+        "CMAKE_RUNTIME_OUTPUT_DIRECTORY_DEBUG": "${sourceDir}/build/${presetName}/bin",
+        "PLANA_PRECOMPILED_HEADERS": "ON"
+      }
+    },
+    {
       "name": "windows-release",
       "displayName": "Windows Release (SDL3 + Headless)",
       "inherits": "base",
