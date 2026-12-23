@@ -3,7 +3,6 @@
 #include <array>
 #include <optional>
 #include <tuple>
-#include <utility>
 
 #include "plana/world/Components.h"
 #include "plana/world/SystemWorld.h"
@@ -38,7 +37,11 @@ public:
 
     [[nodiscard]] bool Refresh() {
         const auto Current = Sources.GetRevisions();
-        return std::exchange(Previous, Current) != Current;
+        if (Previous == Current) {
+            return false;
+        }
+        Previous = Current;
+        return true;
     }
 
     void Invalidate() {

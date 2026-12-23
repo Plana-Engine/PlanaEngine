@@ -139,31 +139,32 @@ public:
     }
 
     void Append(EntityId Entity) {
-        Edit(Values.empty() || (DenseIsOrdered && Values.back() < Entity)).push_back(Entity);
+        DenseIsOrdered = Values.empty() || (DenseIsOrdered && Values.back() < Entity);
+        Values.push_back(Entity);
+        ++Revision;
     }
 
     void RemoveAt(u32 Index) {
-        auto& Entries = Edit(Values.size() <= 2 || (DenseIsOrdered && Index + 2u >= Values.size()));
-        Entries[Index] = Entries.back();
-        Entries.pop_back();
+        DenseIsOrdered = Values.size() <= 2 || (DenseIsOrdered && Index + 2u >= Values.size());
+        Values[Index] = Values.back();
+        Values.pop_back();
+        ++Revision;
     }
 
     void Clear() {
-        Edit(true).clear();
+        Values.clear();
+        DenseIsOrdered = true;
+        ++Revision;
     }
 
     // Puts back the members and their order as saved; the revision still moves on, so caches keyed on it refresh.
     void RestoreFrom(const ComponentEntities& Saved) {
-        Edit(Saved.DenseIsOrdered) = Saved.Values;
+        Values = Saved.Values;
+        DenseIsOrdered = Saved.DenseIsOrdered;
+        ++Revision;
     }
 
 private:
-    std::vector<EntityId>& Edit(bool OrderedAfterEdit) noexcept {
-        DenseIsOrdered = OrderedAfterEdit;
-        ++Revision;
-        return Values;
-    }
-
     std::vector<EntityId> Values;
     bool DenseIsOrdered = true;
     u64 Revision = 0;

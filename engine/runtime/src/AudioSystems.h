@@ -19,6 +19,7 @@ class VirtualFileSystem;
 }  // namespace plana::platform
 
 namespace plana::world {
+struct ReverbZoneComponent;
 class World;
 }  // namespace plana::world
 
@@ -58,15 +59,13 @@ public:
         return Cues;
     }
     [[nodiscard]] u32 NextDraw() noexcept;
-    [[nodiscard]] u32& GetDrawCount() noexcept {
+    [[nodiscard]] u32 GetDrawCount() const noexcept {
         return DrawCount;
     }
-    [[nodiscard]] f32& GetReverbDecaySec() noexcept {
-        return ReverbDecaySec;
+    void SetDrawCount(u32 Count) noexcept {
+        DrawCount = Count;
     }
-    [[nodiscard]] f32& GetReverbWetGain() noexcept {
-        return ReverbWetGain;
-    }
+    void UpdateReverb(audio::AudioEngine& Audio, const world::ReverbZoneComponent* Zone, f32 DeltaSec);
     [[nodiscard]] std::map<world::EntityId, AmbientEmitter>& GetAmbientEmitters() noexcept {
         return AmbientEmitters;
     }

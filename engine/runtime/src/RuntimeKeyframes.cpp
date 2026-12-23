@@ -96,7 +96,7 @@ core::Result<void> Runtime::RestoreKeyframe(usize Index) {
     Self->Animation.RestoreSnapshot(Saved.Animation);
     Self->Navigation.RestoreSnapshot(Saved.Navigation);
     Self->Sounds.ReleaseScene(Self->Audio);
-    Self->Sounds.GetDrawCount() = Saved.SoundDraws;
+    Self->Sounds.SetDrawCount(Saved.SoundDraws);
     Self->Sequences.Release(Self->Audio);
     if (core::Result<void> Restored = RestoreUiScreens(Saved.UiScreens); !Restored) {
         return Restored;

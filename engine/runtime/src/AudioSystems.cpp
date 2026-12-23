@@ -268,20 +268,6 @@ const world::ReverbZoneComponent* FindReverbZone(PlaySoundsWorld& World, const c
     return Found;
 }
 
-void UpdateRoomReverb(PlaySoundsWorld& World, const world::GlobalTransformComponent* Listener, f32 DeltaSec) {
-    SoundPlayer& Sounds = World.GetResource<SoundPlayer>();
-    const world::ReverbZoneComponent* Zone = Listener != nullptr ? FindReverbZone(World, Listener->Position) : nullptr;
-    f32 TargetWet = 0.0f;
-    if (Zone != nullptr) {
-        TargetWet = audio::DecibelsToGain(Zone->WetDb);
-        Sounds.GetReverbDecaySec() = Zone->DecaySec;
-    }
-    f32& Wet = Sounds.GetReverbWetGain();
-    const f32 Step = DeltaSec / ReverbChangeSec;
-    Wet = TargetWet > Wet ? std::min(TargetWet, Wet + Step) : std::max(TargetWet, Wet - Step);
-    World.GetResource<audio::AudioEngine>().SetEffectsReverb(Sounds.GetReverbDecaySec(), Wet);
-}
-
 void PlaySounds(PlaySoundsWorld& World) {
     audio::AudioEngine& Audio = World.GetResource<audio::AudioEngine>();
     const std::vector<world::SoundPlayRequest> Requests = World.TakeRequests<world::SoundPlayRequest>();
@@ -297,7 +283,8 @@ void PlaySounds(PlaySoundsWorld& World) {
     const physics::PhysicsWorld* Physics = World.TryGetResource<physics::PhysicsWorld>();
     const f32 DeltaSec = World.GetResource<world::FixedTime>().DeltaSec;
     UpdateAmbientSounds(World, Listener, DeltaSec);
-    UpdateRoomReverb(World, Listener, DeltaSec);
+    const world::ReverbZoneComponent* Zone = Listener != nullptr ? FindReverbZone(World, Listener->Position) : nullptr;
+    World.GetResource<SoundPlayer>().UpdateReverb(Audio, Zone, DeltaSec);
     const f32 OcclusionStep = DeltaSec / OcclusionChangeSec;
     std::vector<SoundVoice>& Voices = World.GetResource<SoundPlayer>().GetVoices();
     std::erase_if(Voices, [&](SoundVoice& Voice) {
@@ -344,6 +331,18 @@ u32 SoundPlayer::NextDraw() noexcept {
     Value *= 0x846CA68Bu;
     Value ^= Value >> 16u;
     return Value;
+}
+
+void SoundPlayer::UpdateReverb(audio::AudioEngine& Audio, const world::ReverbZoneComponent* Zone, f32 DeltaSec) {
+    f32 TargetWetGain = 0.0f;
+    if (Zone != nullptr) {
+        TargetWetGain = audio::DecibelsToGain(Zone->WetDb);
+        ReverbDecaySec = Zone->DecaySec;
+    }
+    const f32 Step = DeltaSec / ReverbChangeSec;
+    ReverbWetGain = TargetWetGain > ReverbWetGain ? std::min(TargetWetGain, ReverbWetGain + Step)
+                                                  : std::max(TargetWetGain, ReverbWetGain - Step);
+    Audio.SetEffectsReverb(ReverbDecaySec, ReverbWetGain);
 }
 
 void SoundPlayer::Release(audio::AudioEngine& Audio) {
