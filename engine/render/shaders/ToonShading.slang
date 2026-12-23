@@ -183,10 +183,8 @@ float3 EvaluateToonHairSpecular(GpuSceneGlobals Globals, GpuInstanceData Instanc
                   smoothstep(-1.0, 0.0, TdotH1);
     float Lobe2 = pow(sqrt(saturate(1.0 - TdotH2 * TdotH2)), max(Globals.ToonHairSpecularParams2.y, 1.0));
     float AngelRing = smoothstep(0.20, 0.90, Lobe1);
-    float HairPeak = max(S.BaseColor.r, max(S.BaseColor.g, S.BaseColor.b));
-    float3 RingColor = lerp(float3(1.0, 1.0, 1.0), S.BaseColor / max(HairPeak, 1e-3), 0.5);
     float PolarityGate = lerp(0.30, 1.0, RampLit) * smoothstep(-0.25, 0.35, NdotL);
-    return (RingColor * (AngelRing * Globals.ToonHairSpecularParams.x) +
+    return (ToonHighlightTint(S.BaseColor) * (AngelRing * Globals.ToonHairSpecularParams.x) +
             S.BaseColor * (Lobe2 * Globals.ToonHairSpecularParams2.x)) *
            (PolarityGate * Control.SpecularAndRimMask);
 }
@@ -446,7 +444,7 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
                 smoothstep(-0.1 - 0.7 * BackLit, 0.5, dot(Direction, ScreenL / max(ScreenLLength, 1e-4)));
             float FacingMask = lerp(1.0, Facing, saturate(ScreenLLength * 2.0) * Globals.ToonLightLimitParams.y);
             Rim = Globals.ToonRimColorAndStrength.rgb *
-                  lerp(S.BaseColor, float3(1.0, 1.0, 1.0), 0.5) *
+                  lerp(S.BaseColor, ToonHighlightTint(S.BaseColor), 0.5) *
                   (Globals.ToonRimColorAndStrength.w * RimMask * SideScale * FacingMask * Material.GetRimScale());
 
             float DarkRim =
