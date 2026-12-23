@@ -29,7 +29,6 @@
 #include "plana/render/LightClusters.h"
 #include "plana/render/LocalShadowAtlas.h"
 #include "plana/render/MeshLod.h"
-#include "plana/render/ParticleSlots.h"
 #include "plana/render/ProbeGiPlan.h"
 #include "plana/render/ReflectionProbePlan.h"
 #include "plana/render/Renderer.h"

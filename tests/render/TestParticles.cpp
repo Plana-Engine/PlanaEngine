@@ -13,6 +13,7 @@
 #include <utility>
 #include <vector>
 
+#include "GpuArena.h"
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "TestJsonText.h"
@@ -29,7 +30,6 @@
 #include "plana/particles/ParticleEffect.h"
 #include "plana/particles/ParticleSimulation.h"
 #include "plana/render/GoldenImage.h"
-#include "plana/render/ParticleSlots.h"
 #include "plana/render/Renderer.h"
 #include "plana/render/TransparentOrder.h"
 #include "plana/render_extract/ParticleSystems.h"
@@ -851,21 +851,25 @@ TEST_CASE("Particles: a hidden effect emits nothing, not even its burst", "[rend
 }
 
 TEST_CASE("Particles: GPU slot ranges are first fit and merge when freed", "[render][particles]") {
-    render::ParticleSlotAllocator Slots;
-    Slots.Reset(100u);
-    CHECK(Slots.Allocate(40u) == std::optional<u32>{0u});
-    CHECK(Slots.Allocate(40u) == std::optional<u32>{40u});
-    CHECK_FALSE(Slots.Allocate(40u).has_value());
-    CHECK(Slots.GetFreeSlotCount() == 20u);
-    Slots.Free(0u, 40u);
-    CHECK(Slots.Allocate(30u) == std::optional<u32>{0u});
-    Slots.Free(40u, 40u);
-    CHECK(Slots.GetFreeSlotCount() == 70u);
-    CHECK(Slots.Allocate(70u) == std::optional<u32>{30u});
-    CHECK(Slots.GetFreeSlotCount() == 0u);
-    Slots.Free(30u, 70u);
-    Slots.Free(0u, 30u);
-    CHECK(Slots.Allocate(100u) == std::optional<u32>{0u});
+    render::RangeAllocator Slots{100u};
+    const auto Allocate = [&Slots](u32 Count) {
+        return Slots.Allocate(Count).transform([](render::ArenaRange Range) {
+            return Range.Offset;
+        });
+    };
+    CHECK(Allocate(40u) == std::optional<u32>{0u});
+    CHECK(Allocate(40u) == std::optional<u32>{40u});
+    CHECK_FALSE(Allocate(40u).has_value());
+    CHECK(Slots.GetUsedEnd() == 80u);
+    Slots.Free({.Offset = 0u, .Count = 40u});
+    CHECK(Allocate(30u) == std::optional<u32>{0u});
+    Slots.Free({.Offset = 40u, .Count = 40u});
+    CHECK(Slots.GetUsedEnd() == 30u);
+    CHECK(Allocate(70u) == std::optional<u32>{30u});
+    CHECK_FALSE(Allocate(1u).has_value());
+    Slots.Free({.Offset = 30u, .Count = 70u});
+    Slots.Free({.Offset = 0u, .Count = 30u});
+    CHECK(Allocate(100u) == std::optional<u32>{0u});
 }
 
 TEST_CASE("Particles: emitters draw between transparent surfaces by priority, then distance", "[render][particles]") {
@@ -2176,4 +2180,63 @@ TEST_CASE("Particles: a Distortion sprite bends the view behind it and adds no l
     REQUIRE(RenderMaterialEffect(GameRoot.Path, MaterialSprite(core::Json::MakeArray(), Haze), OverEmpty));
     UNSCOPED_INFO("difference over a flat view " << test::MeanAbsoluteDifference(Empty, OverEmpty));
     CHECK(test::MeanAbsoluteDifference(Empty, OverEmpty) < 2e-4);
+}
+
+TEST_CASE("Particles: living particles stay when new emitters need more room", "[render][particles][gpu]") {
+    render::Renderer TargetRenderer;
+    render::RendererConfig Config{};
+    Config.Width = 160;
+    Config.Height = 120;
+    Config.EnableValidation = true;
+    Config.EnableSwapchain = false;
+    Config.EnableReadback = true;
+    if (!TargetRenderer.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping particle growth test");
+    }
+    render::RenderScene Scene{};
+    Scene.PostProcess.AntiAliasing = render::AntiAliasingMode::None;
+    const auto RenderFrames = [&](const std::vector<render::RenderParticleEmitter>& Emitters, u32 SpawnedByLast) {
+        Scene.ParticleEmitters = Emitters;
+        for (u32 Frame = 0; Frame < 5u; ++Frame) {
+            Scene.ParticleSteps = {render::RenderParticleStep{.DeltaSec = TickSec}};
+            if (Frame == 0u && SpawnedByLast > 0u) {
+                Scene.ParticleSteps = {StepSpawning({Emitters.back()}, SpawnedByLast)};
+            }
+            ++Scene.ParticleFrame;
+            TargetRenderer.SetRenderScene(Scene);
+            REQUIRE(TargetRenderer.RenderFrame(true));
+        }
+    };
+    const auto LiveOf = [&](u64 Key) {
+        const auto& Counts = TargetRenderer.GetParticleLiveCounts();
+        const auto Found = std::ranges::find(Counts, Key, &render::RenderParticleLiveCount::Key);
+        return Found != Counts.end() ? Found->Live : 0u;
+    };
+    const auto Emitter = [](u64 Key, u32 MaxParticles) {
+        render::RenderParticleEmitter Sprite = TestSprite(Key);
+        Sprite.MaxParticles = MaxParticles;
+        return Sprite;
+    };
+
+    std::vector<render::RenderParticleEmitter> Emitters;
+    for (u64 Key = 1; Key <= 4u; ++Key) {
+        Emitters.push_back(Emitter(Key, 10000u));
+        RenderFrames(Emitters, 100u);
+        for (u64 Living = 1; Living <= Key; ++Living) {
+            INFO("emitter " << Living << " of " << Key);
+            CHECK(LiveOf(Living) == 100u);
+        }
+    }
+
+    // Enough slots are free on both sides of the one that stays, but not in one piece.
+    const render::RenderParticleEmitter Left = Emitter(10u, 60000u);
+    const render::RenderParticleEmitter Middle = Emitter(11u, 64u);
+    const render::RenderParticleEmitter Right = Emitter(12u, 60000u);
+    RenderFrames({Left, Right, Middle}, 7u);
+    RenderFrames({Middle}, 0u);
+    RenderFrames({Middle, Emitter(13u, 100000u)}, 5u);
+    CHECK(LiveOf(11u) == 7u);
+    CHECK(LiveOf(13u) == 5u);
+
+    CHECK(TargetRenderer.GetDevice().GetValidationStats().ErrorCount == 0u);
 }

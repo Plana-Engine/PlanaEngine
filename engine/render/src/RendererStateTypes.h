@@ -4,6 +4,7 @@
 // one struct per group of GPU resources.
 
 #include "FrameRingBuffer.h"
+#include "GpuArena.h"
 #include "RendererPassHelpers.h"
 #include "SampledTexture.h"
 
@@ -123,8 +124,7 @@ struct LocalShadowView {
 };
 
 struct ParticleSlotRange {
-    u32 Offset = 0;
-    u32 Capacity = 0;
+    ArenaRange Slots;
     u32 NextParticle = 0;
     u32 EmitterIndex = 0;
     core::WorldPosition64 Anchor{0.0, 0.0, 0.0};
@@ -147,9 +147,16 @@ struct ParticleGpuStep {
 
 struct ParticleGpuState {
     std::map<u64, ParticleSlotRange> Ranges;
-    ParticleSlotAllocator Slots;
-    std::vector<std::array<u32, 2>> PendingClears;
-    GraphBuffer StateBuffer;
+    // The state of every living particle, so growing must keep it.
+    GpuArena StateArena{ArenaDescription{
+        .InitialCapacity = 16384,
+        .ElementBytes = sizeof(GpuParticleState),
+        .Usage =
+            rhi::BufferUsage::Storage | rhi::BufferUsage::StagingDestination | rhi::BufferUsage::ShaderDeviceAddress,
+        .LimitToStorageRange = true,
+        .DebugName = "ParticleState",
+    }};
+    std::vector<ArenaRange> PendingClears;
     GraphBuffer DrawBuffer;
     GraphBuffer RibbonBuffer;
     GraphBuffer SortKeyBuffer;

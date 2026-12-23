@@ -179,8 +179,7 @@ struct Renderer::ImplState {
     [[nodiscard]] bool PrepareParticles(const CameraData& Camera, u32 RingSlot);
     void ReadParticleLiveCounts(u32 RingSlot);
     [[nodiscard]] bool LayOutParticleSlots();
-    [[nodiscard]] bool EnsureParticleBuffers(u32 SlotCapacity, u32 SortCount);
-    [[nodiscard]] bool EnsureParticleRibbonBuffer();
+    [[nodiscard]] bool EnsureParticleFrameBuffers();
     void BuildParticleEmitters(const CameraData& Camera, u32 RingSlot);
     void BuildParticleSteps(bool Simulate);
     [[nodiscard]] u32 ResolveParticleTexture(const std::string& TexturePath);
