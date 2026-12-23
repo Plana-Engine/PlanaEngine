@@ -123,11 +123,14 @@ RecordedStart Runtime::CaptureRecordedStart() const {
         PLANA_LOG_ERROR("Input recording starts from an empty scene: {}", Scene.error().Message);
         Scene = Self->SceneRootForEdits({}, {});
     }
-    Start.Scene = *std::move(Scene);
-    world::SceneEditSet Edits = Self->SceneEdits;
-    Start.InstanceEdits = world::TakeInstanceEdits(StartWorld, Edits);
-    if (const std::vector<core::Uuid> Skipped = Edits.ApplyTo(Start.Scene); !Skipped.empty()) {
-        PLANA_LOG_WARN("Input recording leaves out edits of {} entities the scene file does not have", Skipped.size());
+    world::EditedScene Edited = world::PutEditsIntoScene(StartWorld, Self->Vfs, *std::move(Scene), Self->SceneEdits);
+    Start.Scene = std::move(Edited.Scene);
+    Start.InstanceEdits = std::move(Edited.InstanceEdits);
+    if (!Edited.Skipped.empty()) {
+        PLANA_LOG_WARN(
+            "Input recording leaves out edits of {} entities the scene file does not have",
+            Edited.Skipped.size()
+        );
     }
     if (Self->Ui != nullptr) {
         Start.UiScreens = Self->Ui->GetOpenScreens();
@@ -330,7 +333,6 @@ core::Result<core::Json> Runtime::RestoreRecordedStart(const PlayRecording& Reco
     }
     WarnAboutChangedPrefabs(Self->ActiveWorld, Recording.PrefabHashes, Warnings);
 
-    world::SceneEditSet KeptEdits = Self->SceneEdits;
     if (core::Result<void> Loaded = ReplaceWorldFromSceneJson(
             Start.ScenePath,
             Start.Scene,
@@ -339,7 +341,6 @@ core::Result<core::Json> Runtime::RestoreRecordedStart(const PlayRecording& Reco
             Start.InstanceEdits
         );
         !Loaded) {
-        Self->SceneEdits = std::move(KeptEdits);
         return core::Fail(std::move(Loaded).error().WithContext("replay file: start_scene with start_instance_edits"));
     }
     Self->LoadedSave = Start.Save;

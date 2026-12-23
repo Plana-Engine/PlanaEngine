@@ -3,6 +3,7 @@
 #include <filesystem>
 #include <fstream>
 #include <initializer_list>
+#include <set>
 #include <string>
 
 #include "TestTemporaryPath.h"
@@ -283,12 +284,15 @@ TEST_CASE("Prefab scenes: instance edits a scene cannot hold are taken out and m
     Edits.RecordFields(World, Barrel, "Transform", PositionField);
     Edits.RecordComponentRemoved(World, Barrel, "ChildOf");
 
-    const plana::core::Json Taken = plana::world::TakeInstanceEdits(World, Edits);
-    const plana::core::Json& SpotterEdits = Taken[FirstRootUuid];
-    CHECK(SpotterEdits["components"] == plana::core::Json{{"DepthOfField", {{"aperture_f_stop", 8.0}}}});
-    const plana::core::Json& BarrelEdits = Taken[World.GetUuid(Barrel).ToString()];
-    CHECK(BarrelEdits["components"]["Transform"].Contains("position"));
-    CHECK(BarrelEdits["removed_components"] == plana::core::Json::MakeArray({"ChildOf"}));
+    const plana::world::SceneEditSet Taken = plana::world::TakeInstanceEdits(World, Content.Vfs, Edits);
+    const auto* const SpotterEdits = Taken.FindEntityEdits(ParseUuid(FirstRootUuid));
+    REQUIRE(SpotterEdits != nullptr);
+    REQUIRE(SpotterEdits->ChangedFields.size() == 1u);
+    CHECK(SpotterEdits->ChangedFields.at("DepthOfField") == plana::core::Json{{"aperture_f_stop", 8.0}});
+    const auto* const BarrelEdits = Taken.FindEntityEdits(World.GetUuid(Barrel));
+    REQUIRE(BarrelEdits != nullptr);
+    CHECK(BarrelEdits->ChangedFields.at("Transform").Contains("position"));
+    CHECK(BarrelEdits->RemovedComponents == std::set<std::string>{"ChildOf"});
     REQUIRE(Edits.GetEntityEdits().size() == 1u);
     CHECK(Edits.GetEntityEdits().begin()->second.ChangedFields.at("DepthOfField").Contains("focus_target"));
 

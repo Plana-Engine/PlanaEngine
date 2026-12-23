@@ -10,7 +10,7 @@ namespace plana::runtime {
 
 namespace {
 
-constexpr u64 ReplaySchemaVersion = 3;
+constexpr u64 ReplaySchemaVersion = 4;
 
 void ReadRequiredJsonObject(core::JsonObjectReader& Reader, std::string_view Key, core::Json& OutValue) {
     Reader.ReadRequired(Key, OutValue);
@@ -68,7 +68,7 @@ core::Json PlayRecording::ToJson() const {
         {"schema_version", ReplaySchemaVersion},
         {"scene_path", Start.ScenePath},
         {"start_scene", Start.Scene},
-        {"start_instance_edits", Start.InstanceEdits},
+        {"start_instance_edits", Start.InstanceEdits.ToJson()},
         {"start_save", Start.Save},
         {"start_ui_screens", std::move(UiScreens)},
         {"tuning", Start.Tuning},
@@ -111,7 +111,8 @@ core::Result<PlayRecording> PlayRecording::FromJson(const core::Json& Root) {
     RecordedStart& Start = Recording.Start;
     Reader.ReadRequired("scene_path", Start.ScenePath);
     ReadRequiredJsonObject(Reader, "start_scene", Start.Scene);
-    ReadRequiredJsonObject(Reader, "start_instance_edits", Start.InstanceEdits);
+    core::Json InstanceEdits;
+    ReadRequiredJsonObject(Reader, "start_instance_edits", InstanceEdits);
     Reader.Read("start_save", Start.Save);
     Reader.Read("start_ui_screens", Start.UiScreens);
     ReadRequiredJsonObject(Reader, "tuning", Start.Tuning);
@@ -136,6 +137,11 @@ core::Result<PlayRecording> PlayRecording::FromJson(const core::Json& Root) {
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(std::move(Read).error());
     }
+    core::Result<world::SceneEditSet> ReadEdits = world::SceneEditSet::FromJson(InstanceEdits);
+    if (!ReadEdits) {
+        return core::Fail(std::move(ReadEdits).error().WithContext("replay file: start_instance_edits"));
+    }
+    Start.InstanceEdits = *std::move(ReadEdits);
     if (core::Result<void> Read = Recording.Ticks.FromJson(Ticks, Recording.FixedTimestepSec); !Read) {
         return core::Fail(std::move(Read).error().WithContext("replay file"));
     }
