@@ -43,6 +43,8 @@ public struct SurfaceEvaluationInput {
     public float Metallic;
     public float Roughness;
     public float Ao;
+    // Reflectance seen head-on where the surface is not metal.
+    public float3 DielectricF0;
     public float TimeSec;
     public GpuMaterialData Material;
 };
@@ -54,6 +56,7 @@ public struct SurfaceEvaluationOutput {
     public float Metallic;
     public float Roughness;
     public float Ao;
+    public float3 DielectricF0;
 };
 
 public interface ISurfaceMaterial {
@@ -71,6 +74,7 @@ public struct DefaultSurfaceMaterial : ISurfaceMaterial {
         Out.Metallic = Input.Metallic;
         Out.Roughness = Input.Roughness;
         Out.Ao = Input.Ao;
+        Out.DielectricF0 = Input.DielectricF0;
         return Out;
     }
 };
