@@ -401,8 +401,8 @@ AccumulatedReflection ResolveMain(FullscreenOutput Input) {
     float3 Sum = PreviousRecent.rgb;
     float3 SquareSum = PreviousRecent.rgb * PreviousRecent.rgb;
     float WeightSum = 1.0;
-    // A disc that turns from frame to frame, and the same way for every pixel, so the texture cache serves its taps. Over
-    // the frames it leaves no gaps.
+    // A disc that turns from frame to frame, and the same way for every pixel, so the texture cache serves its taps.
+    // Over the frames it leaves no gaps.
     const float WantedRadius = LobeRadiusPixels(CenterNormalRoughness.a, CenterZ, HitDistance) * RecentRadiusLobeShare;
     const float DiscRadius = clamp(WantedRadius, RecentRadiusMinPixels, RecentRadiusMaxPixels);
     const float FirstAngle = 2.0 * Pi * frac(float(Push.NoiseFrame) * 0.61803399);
