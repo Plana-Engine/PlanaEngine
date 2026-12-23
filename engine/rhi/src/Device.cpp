@@ -641,24 +641,10 @@ void EnableOptionalCoreFeatures(
     PoolInfo.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
     PoolInfo.queueFamilyIndex = State.GraphicsQueueFamily;
 
-    if (vkCreateCommandPool(State.LogicalDevice, &PoolInfo, nullptr, &State.ImmediatePool) != VK_SUCCESS) {
-        return core::Fail(core::ErrorCode::DeviceLost, "vkCreateCommandPool failed");
-    }
-
     VkCommandBufferAllocateInfo CommandAllocateInfo{};
     CommandAllocateInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
-    CommandAllocateInfo.commandPool = State.ImmediatePool;
     CommandAllocateInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
     CommandAllocateInfo.commandBufferCount = 1;
-    if (vkAllocateCommandBuffers(State.LogicalDevice, &CommandAllocateInfo, &State.ImmediateCommand) != VK_SUCCESS) {
-        return core::Fail(core::ErrorCode::DeviceLost, "vkAllocateCommandBuffers failed");
-    }
-
-    VkFenceCreateInfo ImmediateFenceInfo{};
-    ImmediateFenceInfo.sType = VK_STRUCTURE_TYPE_FENCE_CREATE_INFO;
-    if (vkCreateFence(State.LogicalDevice, &ImmediateFenceInfo, nullptr, &State.ImmediateFence) != VK_SUCCESS) {
-        return core::Fail(core::ErrorCode::DeviceLost, "vkCreateFence failed");
-    }
 
     VkSemaphoreTypeCreateInfo TimelineType{};
     TimelineType.sType = VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO;
@@ -1023,15 +1009,11 @@ void Device::Shutdown() {
             vkDestroySemaphore(Impl->LogicalDevice, Impl->TimelineSemaphore, nullptr);
             Impl->TimelineSemaphore = VK_NULL_HANDLE;
         }
-        if (Impl->ImmediateFence != VK_NULL_HANDLE) {
-            vkDestroyFence(Impl->LogicalDevice, Impl->ImmediateFence, nullptr);
-            Impl->ImmediateFence = VK_NULL_HANDLE;
+        for (const PreFrameBatch& Batch : Impl->PreFrameBatches) {
+            vkDestroyCommandPool(Impl->LogicalDevice, Batch.Pool, nullptr);
         }
-        if (Impl->ImmediatePool != VK_NULL_HANDLE) {
-            vkDestroyCommandPool(Impl->LogicalDevice, Impl->ImmediatePool, nullptr);
-            Impl->ImmediatePool = VK_NULL_HANDLE;
-            Impl->ImmediateCommand = VK_NULL_HANDLE;
-        }
+        Impl->PreFrameBatches.clear();
+        Impl->OpenPreFrameBatch.reset();
     }
 
     if (Impl->Allocator != VK_NULL_HANDLE) {

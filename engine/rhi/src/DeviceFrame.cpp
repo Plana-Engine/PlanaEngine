@@ -71,85 +71,132 @@ void AbandonAcquiredSwapchainImage(DeviceImplState& State, FrameSyncSlot& Frame)
     State.SwapchainNeedsRecreate = true;
 }
 
-}  // namespace
+// Everything recorded before a frame must be visible to all that runs after it, whatever it wrote.
+void RecordFullBarrier(VkCommandBuffer Command) {
+    VkMemoryBarrier2 Barrier{};
+    Barrier.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER_2;
+    Barrier.srcStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+    Barrier.srcAccessMask = VK_ACCESS_2_MEMORY_WRITE_BIT;
+    Barrier.dstStageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
+    Barrier.dstAccessMask = VK_ACCESS_2_MEMORY_READ_BIT | VK_ACCESS_2_MEMORY_WRITE_BIT;
+    VkDependencyInfo Dependency{};
+    Dependency.sType = VK_STRUCTURE_TYPE_DEPENDENCY_INFO;
+    Dependency.memoryBarrierCount = 1;
+    Dependency.pMemoryBarriers = &Barrier;
+    vkCmdPipelineBarrier2(Command, &Dependency);
+}
 
-bool Device::ImmediateSubmit(const std::function<void(CommandList&)>& RecordFunction) {
-    PLANA_PROFILE_SCOPE("Rhi::ImmediateSubmit");
-    if (!IsInitialized() || Impl->DeviceLost || !RecordFunction) {
+[[nodiscard]] bool CreatePreFrameBatch(DeviceImplState& State) {
+    PreFrameBatch Batch{};
+    VkCommandPoolCreateInfo PoolInfo{};
+    PoolInfo.sType = VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO;
+    PoolInfo.queueFamilyIndex = State.GraphicsQueueFamily;
+    if (vkCreateCommandPool(State.LogicalDevice, &PoolInfo, nullptr, &Batch.Pool) != VK_SUCCESS) {
         return false;
     }
-
-    if (vkResetCommandPool(Impl->LogicalDevice, Impl->ImmediatePool, 0) != VK_SUCCESS) {
+    VkCommandBufferAllocateInfo AllocateInfo{};
+    AllocateInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
+    AllocateInfo.commandPool = Batch.Pool;
+    AllocateInfo.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
+    AllocateInfo.commandBufferCount = 1;
+    if (vkAllocateCommandBuffers(State.LogicalDevice, &AllocateInfo, &Batch.Command) != VK_SUCCESS) {
+        vkDestroyCommandPool(State.LogicalDevice, Batch.Pool, nullptr);
         return false;
     }
+    State.PreFrameBatches.push_back(Batch);
+    return true;
+}
 
+[[nodiscard]] bool OpenPreFrameBatch(DeviceImplState& State, u64 CompletedTimelineValue) {
+    if (State.OpenPreFrameBatch.has_value()) {
+        return true;
+    }
+    auto Free = std::ranges::find_if(State.PreFrameBatches, [&](const PreFrameBatch& Batch) {
+        return Batch.RetireTimelineValue <= CompletedTimelineValue;
+    });
+    if (Free == State.PreFrameBatches.end()) {
+        if (!CreatePreFrameBatch(State)) {
+            return false;
+        }
+        Free = std::prev(State.PreFrameBatches.end());
+    }
     VkCommandBufferBeginInfo BeginInfo{};
     BeginInfo.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO;
     BeginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-    if (vkBeginCommandBuffer(Impl->ImmediateCommand, &BeginInfo) != VK_SUCCESS) {
+    if (vkResetCommandPool(State.LogicalDevice, Free->Pool, 0) != VK_SUCCESS ||
+        vkBeginCommandBuffer(Free->Command, &BeginInfo) != VK_SUCCESS) {
         return false;
     }
+    State.OpenPreFrameBatch = static_cast<usize>(std::distance(State.PreFrameBatches.begin(), Free));
+    return true;
+}
 
-    CommandList Command(*this, Impl->ImmediateCommand);
-    RecordFunction(Command);
-
-    if (vkEndCommandBuffer(Impl->ImmediateCommand) != VK_SUCCESS) {
-        return false;
+// Ends the open batch for the submit that signals TimelineValue; null when nothing was recorded.
+[[nodiscard]] VkCommandBuffer ClosePreFrameBatch(DeviceImplState& State, u64 TimelineValue) {
+    if (!State.OpenPreFrameBatch.has_value()) {
+        return VK_NULL_HANDLE;
     }
+    PreFrameBatch& Batch = State.PreFrameBatches[*State.OpenPreFrameBatch];
+    State.OpenPreFrameBatch.reset();
+    State.OpenPreFrameStagingBytes = 0;
+    Batch.RetireTimelineValue = TimelineValue;
+    if (vkEndCommandBuffer(Batch.Command) != VK_SUCCESS) {
+        PLANA_LOG_ERROR("vkEndCommandBuffer failed for the work before a frame; its uploads are lost");
+        return VK_NULL_HANDLE;
+    }
+    return Batch.Command;
+}
 
-    const u64 PreviousTimelineValue = Impl->NextTimelineValue;
+void SubmitPreFrameBatch(DeviceImplState& State) {
+    if (!State.OpenPreFrameBatch.has_value() || State.FrameActive || State.DeviceLost) {
+        return;
+    }
+    const u64 PreviousTimelineValue = State.NextTimelineValue;
     const u64 SignalValue = PreviousTimelineValue + 1ULL;
+    const VkCommandBuffer Commands = ClosePreFrameBatch(State, SignalValue);
 
     VkCommandBufferSubmitInfo CommandSubmit{};
     CommandSubmit.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO;
-    CommandSubmit.commandBuffer = Impl->ImmediateCommand;
+    CommandSubmit.commandBuffer = Commands;
 
     VkSemaphoreSubmitInfo WaitSubmit{};
     WaitSubmit.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO;
-    WaitSubmit.semaphore = Impl->TimelineSemaphore;
+    WaitSubmit.semaphore = State.TimelineSemaphore;
     WaitSubmit.value = PreviousTimelineValue;
     WaitSubmit.stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
 
-    VkSemaphoreSubmitInfo SignalSubmit{};
-    SignalSubmit.sType = VK_STRUCTURE_TYPE_SEMAPHORE_SUBMIT_INFO;
-    SignalSubmit.semaphore = Impl->TimelineSemaphore;
+    VkSemaphoreSubmitInfo SignalSubmit = WaitSubmit;
     SignalSubmit.value = SignalValue;
-    SignalSubmit.stageMask = VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT;
 
-    VkSubmitInfo2 Submit2{};
-    Submit2.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2;
-    Submit2.waitSemaphoreInfoCount = (PreviousTimelineValue > 0) ? 1u : 0u;
-    Submit2.pWaitSemaphoreInfos = (PreviousTimelineValue > 0) ? &WaitSubmit : nullptr;
-    Submit2.commandBufferInfoCount = 1;
-    Submit2.pCommandBufferInfos = &CommandSubmit;
-    Submit2.signalSemaphoreInfoCount = 1;
-    Submit2.pSignalSemaphoreInfos = &SignalSubmit;
+    VkSubmitInfo2 Submit{};
+    Submit.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2;
+    Submit.waitSemaphoreInfoCount = (PreviousTimelineValue > 0) ? 1u : 0u;
+    Submit.pWaitSemaphoreInfos = (PreviousTimelineValue > 0) ? &WaitSubmit : nullptr;
+    Submit.commandBufferInfoCount = Commands != VK_NULL_HANDLE ? 1u : 0u;
+    Submit.pCommandBufferInfos = &CommandSubmit;
+    Submit.signalSemaphoreInfoCount = 1;
+    Submit.pSignalSemaphoreInfos = &SignalSubmit;
+    State.DeviceLost = vkQueueSubmit2(State.GraphicsQueue, 1, &Submit, VK_NULL_HANDLE) != VK_SUCCESS;
+    if (State.DeviceLost) {
+        PLANA_LOG_ERROR("vkQueueSubmit2 failed for the work before a frame; the device submits no more work");
+        return;
+    }
+    State.NextTimelineValue = SignalValue;
+}
 
-    vkResetFences(Impl->LogicalDevice, 1, &Impl->ImmediateFence);
-    Impl->DeviceLost = vkQueueSubmit2(Impl->GraphicsQueue, 1, &Submit2, Impl->ImmediateFence) != VK_SUCCESS;
-    if (Impl->DeviceLost) {
-        PLANA_LOG_ERROR("vkQueueSubmit2 failed in ImmediateSubmit; the device submits no more work");
+}  // namespace
+
+bool Device::RecordBeforeFrame(const std::function<void(CommandList&)>& RecordFunction) {
+    PLANA_PROFILE_SCOPE("Rhi::RecordBeforeFrame");
+    if (!IsInitialized() || Impl->DeviceLost || !RecordFunction ||
+        !OpenPreFrameBatch(*Impl, GetCompletedTimelineValue())) {
         return false;
     }
-    Impl->NextTimelineValue = SignalValue;
-
-    if (Impl->FrameActive) {
-        for (DeferredDeletionEntry& Item : Impl->PendingDeletions) {
-            if (Item.RetireTimelineValue == SignalValue) {
-                Item.RetireTimelineValue = SignalValue + 1ULL;
-            }
-        }
-        for (DeferredBindlessFreeEntry& Item : Impl->PendingBindlessFrees) {
-            if (Item.RetireTimelineValue == SignalValue) {
-                Item.RetireTimelineValue = SignalValue + 1ULL;
-            }
-        }
-    }
-
-    const bool WaitOk =
-        vkWaitForFences(Impl->LogicalDevice, 1, &Impl->ImmediateFence, VK_TRUE, UINT64_MAX) == VK_SUCCESS;
-    CollectGarbage();
-    return WaitOk;
+    const VkCommandBuffer Native = Impl->PreFrameBatches[*Impl->OpenPreFrameBatch].Command;
+    CommandList Command(*this, Native);
+    RecordFunction(Command);
+    RecordFullBarrier(Native);
+    return true;
 }
 
 bool Device::BeginFrame(CommandList& OutCommand) {
@@ -299,9 +346,15 @@ bool Device::EndFrame(CommandList& Command) {
     const u64 PreviousTimelineValue = Impl->NextTimelineValue;
     const u64 TimelineValue = PreviousTimelineValue + 1ULL;
 
-    VkCommandBufferSubmitInfo CommandSubmit{};
-    CommandSubmit.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO;
-    CommandSubmit.commandBuffer = Frame.CommandBuffer;
+    std::vector<VkCommandBufferSubmitInfo> CommandSubmits;
+    for (const VkCommandBuffer Commands : {ClosePreFrameBatch(*Impl, TimelineValue), Frame.CommandBuffer}) {
+        if (Commands != VK_NULL_HANDLE) {
+            CommandSubmits.push_back({
+                .sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO,
+                .commandBuffer = Commands,
+            });
+        }
+    }
 
     std::vector<VkSemaphoreSubmitInfo> WaitSemaphores;
     std::vector<VkSemaphoreSubmitInfo> SignalSemaphores;
@@ -344,8 +397,8 @@ bool Device::EndFrame(CommandList& Command) {
     Submit2.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO_2;
     Submit2.waitSemaphoreInfoCount = static_cast<u32>(WaitSemaphores.size());
     Submit2.pWaitSemaphoreInfos = WaitSemaphores.empty() ? nullptr : WaitSemaphores.data();
-    Submit2.commandBufferInfoCount = 1;
-    Submit2.pCommandBufferInfos = &CommandSubmit;
+    Submit2.commandBufferInfoCount = static_cast<u32>(CommandSubmits.size());
+    Submit2.pCommandBufferInfos = CommandSubmits.data();
     Submit2.signalSemaphoreInfoCount = static_cast<u32>(SignalSemaphores.size());
     Submit2.pSignalSemaphoreInfos = SignalSemaphores.data();
 
@@ -389,6 +442,7 @@ void Device::WaitIdle() {
     if (IsInitialized() && Impl->LogicalDevice != VK_NULL_HANDLE) {
         PLANA_PROFILE_SCOPE("Rhi::WaitIdle");
         ++Impl->WaitIdleCount;
+        SubmitPreFrameBatch(*Impl);
         vkDeviceWaitIdle(Impl->LogicalDevice);
         HarvestFrameTimestamps(*Impl, Impl->Frames[Impl->LastSubmittedFrameSlot]);
         CollectGarbage();
@@ -419,10 +473,10 @@ void Device::CancelFrame() noexcept {
         }
         Impl->FrameActive = false;
         for (DeferredDeletionEntry& Item : Impl->PendingDeletions) {
-            Item.RetireTimelineValue = std::min(Item.RetireTimelineValue, Impl->NextTimelineValue);
+            Item.RetireTimelineValue = std::min(Item.RetireTimelineValue, Impl->GetSafeRetireTimelineValue());
         }
         for (DeferredBindlessFreeEntry& Item : Impl->PendingBindlessFrees) {
-            Item.RetireTimelineValue = std::min(Item.RetireTimelineValue, Impl->NextTimelineValue);
+            Item.RetireTimelineValue = std::min(Item.RetireTimelineValue, Impl->GetSafeRetireTimelineValue());
         }
     }
 }

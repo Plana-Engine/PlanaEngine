@@ -129,7 +129,7 @@ bool GraphBuffer::Grow(rhi::Device& RhiDevice, const rhi::BufferDescription& Des
         return false;
     }
     if (KeptBytes > 0u) {
-        const bool Copied = RhiDevice.ImmediateSubmit([&](rhi::CommandList& Command) {
+        const bool Copied = RhiDevice.RecordBeforeFrame([&](rhi::CommandList& Command) {
             Command.BufferTransition(Handle, State, rhi::ResourceState::TransferSource);
             Command.CopyBuffer(Handle, Grown.Handle, KeptBytes, 0, 0);
             Command.BufferTransition(Grown.Handle, rhi::ResourceState::TransferDestination, Grown.UploadedState);

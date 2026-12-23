@@ -211,11 +211,12 @@ bool Device::UploadBufferData(
     vmaFlushAllocation(Impl->Allocator, StagingSlot->Allocation, 0, SizeBytes);
     UnmapBuffer(Staging);
 
-    const bool Ok = ImmediateSubmit([&](CommandList& Command) {
+    const bool Ok = RecordBeforeFrame([&](CommandList& Command) {
         Command.CopyBuffer(Staging, DestinationBuffer, SizeBytes, 0, DestinationOffsetBytes);
         Command.BufferTransition(DestinationBuffer, ResourceState::TransferDestination, PostUploadState);
     });
     DestroyBuffer(Staging);
+    LimitPendingStaging(SizeBytes);
     return Ok;
 }
 
@@ -486,7 +487,7 @@ bool Device::UploadTextureSubresources(
     vmaFlushAllocation(Impl->Allocator, StagingSlot->Allocation, 0, TotalBytes);
     UnmapBuffer(Staging);
 
-    const bool Ok = ImmediateSubmit([&](CommandList& Command) {
+    const bool Ok = RecordBeforeFrame([&](CommandList& Command) {
         Command.TextureTransition(DestinationTexture, ResourceState::Undefined, ResourceState::TransferDestination);
         for (usize Index = 0; Index < Slices.size(); ++Index) {
             Command.CopyBufferToTextureSubresource(
@@ -501,7 +502,18 @@ bool Device::UploadTextureSubresources(
     });
 
     DestroyBuffer(Staging);
+    LimitPendingStaging(TotalBytes);
     return Ok;
+}
+
+void Device::LimitPendingStaging(u64 AddedBytes) {
+    // Several frames of streaming uploads (GpuAssetCache's budget is 16 MB a frame) stay below this; only loading a
+    // whole scene reaches it.
+    constexpr u64 MaxPendingStagingBytes = 64ULL * 1024ULL * 1024ULL;
+    Impl->OpenPreFrameStagingBytes += AddedBytes;
+    if (Impl->OpenPreFrameStagingBytes > MaxPendingStagingBytes && !Impl->FrameActive) {
+        WaitIdle();
+    }
 }
 
 TextureDescription Device::GetTextureDescription(TextureHandle Handle) const {

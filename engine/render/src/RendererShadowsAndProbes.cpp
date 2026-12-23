@@ -337,7 +337,7 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(
         PLANA_LOG_ERROR("Failed to create the sky cubemaps");
         return;
     }
-    const bool Baked = RhiDevice.ImmediateSubmit([&](rhi::CommandList& BakeCommand) {
+    const bool Baked = RhiDevice.RecordBeforeFrame([&](rhi::CommandList& BakeCommand) {
         BakeCommand
             .TextureTransition(Ibl.SkyCubeTexture, rhi::ResourceState::Undefined, rhi::ResourceState::ColorAttachment);
         for (u32 Mip = 0; Mip < Cubes.SkyMips; ++Mip) {

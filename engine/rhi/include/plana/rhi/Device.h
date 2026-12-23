@@ -141,7 +141,9 @@ public:
     [[nodiscard]] u32 GetPendingDeletionCount() const noexcept;
     [[nodiscard]] u32 GetFreeBindlessTextureSlotCount() const noexcept;
 
-    [[nodiscard]] bool ImmediateSubmit(const std::function<void(CommandList&)>& RecordFunction);
+    // Records GPU work that runs before the frame being recorded, or before the next one between frames. Nothing waits
+    // for it: a resource it uses may be destroyed right after, and a CPU readback of its result needs WaitIdle.
+    [[nodiscard]] bool RecordBeforeFrame(const std::function<void(CommandList&)>& RecordFunction);
 
     [[nodiscard]] bool BeginFrame(CommandList& OutCommand);
     [[nodiscard]] bool EndFrame(CommandList& Command);
@@ -159,6 +161,8 @@ public:
 
 private:
     friend class CommandList;
+    void LimitPendingStaging(u64 AddedBytes);
+
     struct ImplState;
     std::unique_ptr<ImplState> Impl;
 };

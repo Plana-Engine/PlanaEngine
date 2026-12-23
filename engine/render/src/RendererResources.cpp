@@ -52,11 +52,11 @@ bool Renderer::ImplState::ReplaceLutTexture(
         }
         return false;
     }
-    if (BindlessSlot == rhi::Device::InvalidBindlessIndex) {
-        BindlessSlot = RhiDevice.RegisterBindlessTexture(NewTexture, LinearClampSampler);
-    } else {
-        RhiDevice.UpdateBindlessTexture(BindlessSlot, NewTexture, LinearClampSampler);
+    // Frames the GPU still draws read the old slot.
+    if (BindlessSlot != rhi::Device::InvalidBindlessIndex) {
+        RhiDevice.UnregisterBindlessTexture(BindlessSlot);
     }
+    BindlessSlot = RhiDevice.RegisterBindlessTexture(NewTexture, LinearClampSampler);
     if (Texture.IsValid()) {
         RhiDevice.DestroyTexture(Texture);
     }
