@@ -32,46 +32,64 @@ namespace plana::runtime {
 
 namespace {
 
-[[nodiscard]] std::string CheckTrack(const SequenceTrack& Track) {
+[[nodiscard]] core::Result<void> CheckTrack(const SequenceTrack& Track) {
     const bool Clip = Track.Clip.IsSet();
     const bool Keys = !Track.Keys.empty();
     switch (Track.Type) {
         case SequenceTrackType::Camera:
             if (Clip == Keys) {
-                return "a Camera track has either clip or keys";
+                return core::Fail(core::ErrorCode::InvalidData, "a Camera track has either clip or keys");
             }
             break;
         case SequenceTrackType::Animation:
         case SequenceTrackType::Light:
             if (!Clip || Keys) {
-                return std::format("a {} track has a clip and no keys", core::EnumName(Track.Type));
+                return core::Fail(
+                    core::ErrorCode::InvalidData,
+                    std::format("a {} track has a clip and no keys", core::EnumName(Track.Type))
+                );
             }
             break;
         case SequenceTrackType::Audio:
             if (!Track.Sound.IsSet() || Clip || Keys) {
-                return "an Audio track has a sound and no clip or keys";
+                return core::Fail(core::ErrorCode::InvalidData, "an Audio track has a sound and no clip or keys");
             }
             break;
     }
     if (Track.Type != SequenceTrackType::Audio && Track.Name.IsEmpty()) {
-        return "name: names the entity it moves, as the player's Bindings link it";
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            "name: names the entity it moves, as the player's Bindings link it"
+        );
     }
     if (Track.Type != SequenceTrackType::Audio && Track.Sound.IsSet()) {
-        return "only an Audio track has a sound";
+        return core::Fail(core::ErrorCode::InvalidData, "only an Audio track has a sound");
     }
     for (usize Index = 0; Index < Track.Keys.size(); ++Index) {
         const SequenceKey& Key = Track.Keys[Index];
         if (!std::isfinite(Key.TimeSec) || Key.TimeSec < 0.0f) {
-            return std::format("keys[{}].time_sec: must be a time from 0", Index);
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format("keys[{}].time_sec: must be a time from 0", Index)
+            );
         }
         if (Index > 0 && Key.TimeSec < Track.Keys[Index - 1].TimeSec) {
-            return std::format("keys[{}].time_sec: keys go in time order", Index);
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format("keys[{}].time_sec: keys go in time order", Index)
+            );
         }
         if (Index > 1 && Key.TimeSec == Track.Keys[Index - 2].TimeSec) {
-            return std::format("keys[{}].time_sec: at most two keys (a cut) share a time", Index);
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format("keys[{}].time_sec: at most two keys (a cut) share a time", Index)
+            );
         }
         if (Key.FovYDeg.has_value() && (Track.Type != SequenceTrackType::Camera || !(*Key.FovYDeg > 0.0f))) {
-            return std::format("keys[{}].fov_y_deg: only a Camera key has one, above 0", Index);
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format("keys[{}].fov_y_deg: only a Camera key has one, above 0", Index)
+            );
         }
     }
     return {};
@@ -117,8 +135,8 @@ core::Result<SequenceDescription> SequenceFormat::Parse(const core::Json& Root, 
     u32 Cameras = 0;
     for (usize Index = 0; Index < Out.Tracks.size(); ++Index) {
         const SequenceTrack& Track = Out.Tracks[Index];
-        if (std::string Problem = CheckTrack(Track); !Problem.empty()) {
-            return core::Fail(core::ErrorCode::InvalidData, std::format("{}.tracks[{}]: {}", Path, Index, Problem));
+        if (core::Result<void> Checked = CheckTrack(Track); !Checked) {
+            return core::Fail(std::move(Checked).error().WithContext(std::format("{}.tracks[{}]", Path, Index)));
         }
         if (!Track.Name.IsEmpty() && !Names.insert(Track.Name).second) {
             return core::Fail(

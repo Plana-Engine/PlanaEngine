@@ -284,9 +284,8 @@ core::Result<PrefabTemplate> ReadPrefabFile(
     const platform::VirtualFileSystem& Vfs,
     const core::PrefabPath& Path
 ) {
-    if (std::string FormError = core::CheckAssetPathForm(core::AssetPathKind::Prefab, Path.GetPath());
-        !FormError.empty()) {
-        return core::Fail(core::ErrorCode::InvalidData, std::move(FormError));
+    if (core::Result<void> Checked = core::CheckAssetPathForm(core::AssetPathKind::Prefab, Path.GetPath()); !Checked) {
+        return core::Fail(std::move(Checked).error());
     }
     const core::Result<std::string> Text = Vfs.ReadText(Path.GetPath());
     if (!Text && Text.error().Code == core::ErrorCode::NotFound) {

@@ -230,10 +230,8 @@ core::Result<void> GltfCookJob::AnalyzeNodesAndSkins() {
              .SkinJoints = SkinJoints,
              .ExtraJointNodes = VrmMeta.ExplicitBoneNodeIndices}
         );
-        if (std::string LimitError = SkeletonJointLimitError(Order); !LimitError.empty()) {
-            return core::Fail(
-                core::Error{.Code = core::ErrorCode::Unsupported, .Message = PathToUtf8(GltfPath) + ": " + LimitError}
-            );
+        if (core::Result<void> Checked = CheckSkeletonJointLimit(Order); !Checked) {
+            return core::Fail(std::move(Checked).error().WithContext(PathToUtf8(GltfPath)));
         }
         // VRM humanoid bones and in-between nodes have no skin inverse bind; they invert their bind pose.
         for (usize NodeIndex = 0; NodeIndex < Order.IsJointNode.size(); ++NodeIndex) {

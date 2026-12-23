@@ -6,11 +6,11 @@
 // in either cooker would let their indices disagree.
 
 #include <span>
-#include <string>
 #include <unordered_map>
 #include <vector>
 
 #include "plana/asset/AssetFormat.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 
 namespace plana::cooker {
@@ -33,6 +33,6 @@ struct SkeletonJointOrder {
 
 [[nodiscard]] SkeletonJointOrder BuildSkeletonJointOrder(const SkeletonJointOrderInput& Input);
 
-[[nodiscard]] std::string SkeletonJointLimitError(const SkeletonJointOrder& Order);
+[[nodiscard]] core::Result<void> CheckSkeletonJointLimit(const SkeletonJointOrder& Order);
 
 }  // namespace plana::cooker

@@ -76,14 +76,17 @@ SkeletonJointOrder BuildSkeletonJointOrder(const SkeletonJointOrderInput& Input)
     return Order;
 }
 
-std::string SkeletonJointLimitError(const SkeletonJointOrder& Order) {
+core::Result<void> CheckSkeletonJointLimit(const SkeletonJointOrder& Order) {
     if (Order.JointNodes.size() <= MaxSkeletonJoints) {
         return {};
     }
-    return std::format(
-        "skeleton has {} joints, more than the cooked limit of {} (asset::MaxSkeletonJoints)",
-        Order.JointNodes.size(),
-        MaxSkeletonJoints
+    return core::Fail(
+        core::ErrorCode::Unsupported,
+        std::format(
+            "skeleton has {} joints, more than the cooked limit of {} (asset::MaxSkeletonJoints)",
+            Order.JointNodes.size(),
+            MaxSkeletonJoints
+        )
     );
 }
 

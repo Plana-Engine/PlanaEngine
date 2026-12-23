@@ -82,7 +82,7 @@ inline constexpr std::string_view SequenceFileSuffix = ".sequence.json";
 
 [[nodiscard]] std::string_view DescribeAssetPathKind(AssetPathKind Kind);
 
-[[nodiscard]] std::string CheckAssetPathForm(AssetPathKind Kind, std::string_view Path);
+[[nodiscard]] Result<void> CheckAssetPathForm(AssetPathKind Kind, std::string_view Path);
 
 template <AssetPathKind PathKind>
 struct FieldCodec<AssetPath<PathKind>> {
@@ -101,8 +101,8 @@ struct FieldCodec<AssetPath<PathKind>> {
             );
         }
         if (!Text->empty()) {
-            if (std::string FormError = CheckAssetPathForm(PathKind, *Text); !FormError.empty()) {
-                return Fail(ErrorCode::InvalidData, std::move(FormError));
+            if (Result<void> Checked = CheckAssetPathForm(PathKind, *Text); !Checked) {
+                return Fail(std::move(Checked).error());
             }
         }
         return AssetPath<PathKind>(*Text);
