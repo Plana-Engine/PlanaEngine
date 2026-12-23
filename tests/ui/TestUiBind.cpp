@@ -631,10 +631,11 @@ constexpr const char* MeterScreen = R"({
     {"name": "tile", "components": {
       "ChildOf": {"parent": "track"},
       "Node": {"position_type": "Absolute", "width": "20px", "height": "20px"}, "Button": {"style": "button"},
-      "DragSource": {"payload": ""}, "TextureNode": {"texture": ""},
+      "DragSource": {"payload": ""}, "TextureNode": {"texture": ""}, "DrawingNode": {"drawing": ""},
       "UiBind": {"bindings": [{"to": "Node.left", "from": "Meter.left"}, {"to": "Node.top", "from": "Meter.top"},
         {"to": "DragSource.payload", "from": "Meter.payload"},
-        {"to": "TextureNode.texture", "from": "Meter.texture"}, {"to": "Button.disabled", "from": "Meter.disabled"}]}}}
+        {"to": "TextureNode.texture", "from": "Meter.texture"},
+        {"to": "DrawingNode.drawing", "from": "Meter.texture"}, {"to": "Button.disabled", "from": "Meter.disabled"}]}}}
   ]
 })";
 
@@ -734,7 +735,10 @@ TEST_CASE("A binding takes a Node out of the layout and puts it back", "[ui][bin
     CHECK(World.Get<ui::NodeRuntimeComponent>(World.FindEntityByName("view")).SizePixels.y == 200.0f);
 }
 
-TEST_CASE("A binding sets a DragSource's payload, a TextureNode's texture name and a Button's disabled", "[ui][bind]") {
+TEST_CASE(
+    "A binding sets a DragSource's payload, a TextureNode's and DrawingNode's name and a Button's disabled",
+    "[ui][bind]"
+) {
     world::World Game;
     Game.RegisterGameResource<MeterResource>();
     ui::UiWorld Ui{ui::UiWorldConfig{.ReadFile = test::MakeContentFileReader()}};
@@ -749,6 +753,7 @@ TEST_CASE("A binding sets a DragSource's payload, a TextureNode's texture name a
     const world::EntityId Tile = World.FindEntityByName("tile");
     CHECK(World.Get<ui::DragSourceComponent>(Tile).Payload == "game://prefabs/crate.prefab.json");
     CHECK(World.Get<ui::TextureNodeComponent>(Tile).Texture == "thumbnail_crate"_id);
+    CHECK(World.Get<ui::DrawingNodeComponent>(Tile).Drawing == "thumbnail_crate"_id);
     CHECK(World.Get<ui::ButtonComponent>(Tile).Disabled);
 }
 

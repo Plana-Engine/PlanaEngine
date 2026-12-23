@@ -120,6 +120,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **잡 풀 둘**: 프레임 작업은 `Jobs`, 에셋 로드는 `BackgroundJobs`에서 돕니다.
   기다리는 스레드가 같은 풀의 일을 대신 하므로, 긴 디코드를 프레임 풀에 넣으면 그 프레임이 늦어집니다.
 - **리플렉션**: 직렬화, Inspector, 에이전트 스키마가 타입 정의 하나에서 나옵니다.
+  색 필드는 `LinearColor()`로 표시하며, 색 고르기와 스키마의 `x_linear_color`가 이 표시만 봅니다.
 - **로그**: 엔진은 `PLANA_LOG_*`, 게임은 `PLANA_GAME_LOG_*`이고, 분류는 호출이 아니라 모듈의 `CMakeLists.txt`(`PLANA_LOG_CATEGORY`)가 정합니다.
 - **예외 없음** (AGENTS.md 규칙 `exception-boundary`): 예외는 보이지 않는 제어 흐름이라 AI가 코드만 읽고 실패 경로를 따라갈 수 없습니다.
   실패는 `core::Fail`로 만들고, 전달할 때 `WithContext`로 맥락을 붙입니다.
@@ -305,7 +306,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   키프레임은 씬 시작부터 다시 돌린 결과와 같아야 하므로, 다시 돌릴 수 없는 변경(플레이 중 편집, 핫 리로드) 뒤와 래그돌·시퀀스·내비 메시 재빌드가 도는 동안에는 남기지 않습니다.
   개수가 상한을 넘으면 하나 걸러 버리고 간격을 두 배로 늘려, 긴 플레이도 메모리가 일정합니다.
   키프레임은 `World::CaptureSnapshot`(엔티티 할당 상태·컴포넌트 풀·복사할 수 있는 리소스·요청 큐)과 물리·애니메이션·내비게이션 모듈의 스냅샷을 함께 담습니다.
-- **Editor의 상한선**: 손으로 만드는 UI는 리플렉션 Inspector, 튜닝 슬라이더, 진단, 피킹·기즈모·스냅, 복제·삭제, Content Browser, 되돌리기까지입니다.
+- **Editor의 상한선**: 손으로 만드는 UI는 리플렉션 Inspector, 튜닝 슬라이더, 색·커브 편집, 진단, 피킹·기즈모·스냅, 복제·삭제, Content Browser, 되돌리기까지입니다.
   컴포넌트별 패널, 종류마다 따로 만든 프리뷰 창(에셋 하나를 여는 창은 모두 같은 에디터와 `PreviewStage`), 지형·스플라인·노드 그래프·시퀀서 편집 UI는 두지 않습니다: AI가 텍스트로 더 잘하고 명령 대칭을 깨기 쉽습니다.
   Editor는 게임·출시 빌드에서 빠지고(`PLANA_BUILD_EDITOR`), 엔진은 Editor 없이 빌드됩니다.
 - **Editor Preferences**: 사람마다 다른 Editor 설정(단축키)은 사용자 데이터 폴더의 `editor_preferences.json`에 있고 프로젝트와 git에는 들어가지 않습니다.

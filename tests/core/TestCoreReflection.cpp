@@ -430,6 +430,12 @@ TEST_CASE("Reflected field ranges reject out-of-range writes and appear in the s
     CHECK_FALSE(Schema["properties"]["free"].Contains("x_step"));
 }
 
+TEST_CASE("The schema says which fields are linear colors", "[core][reflection]") {
+    const plana::core::Json Light = plana::world::PointLightComponent::DescribeType().BuildJsonSchema();
+    CHECK(Light["properties"]["color"]["x_linear_color"] == true);
+    CHECK_FALSE(Light["properties"]["range_m"].Contains("x_linear_color"));
+}
+
 TEST_CASE("Engine fields with physical limits declare ranges", "[core][reflection]") {
     const plana::core::Json Light = plana::world::SpotLightComponent::DescribeType().BuildJsonSchema();
     CHECK(Light["properties"]["outer_cone_deg"]["maximum"] == 90.0);

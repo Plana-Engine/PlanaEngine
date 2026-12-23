@@ -109,6 +109,7 @@ bool FitsTarget(UiBindTarget Target, core::FieldKind Kind) {
         case UiBindTarget::NodeHeight:
         case UiBindTarget::DragPayload:
         case UiBindTarget::Texture:
+        case UiBindTarget::Drawing:
             return Kind == core::FieldKind::String || Kind == core::FieldKind::StringId;
         case UiBindTarget::Visibility:
         case UiBindTarget::NodeDisplay:
@@ -162,6 +163,8 @@ std::string_view TargetComponent(UiBindTarget Target) {
             return DragSourceComponent::DescribeType().Name;
         case UiBindTarget::Texture:
             return TextureNodeComponent::DescribeType().Name;
+        case UiBindTarget::Drawing:
+            return DrawingNodeComponent::DescribeType().Name;
     }
     return {};
 }
@@ -182,7 +185,8 @@ using BindWorld = world::SystemWorld<
         NodeComponent,
         ButtonComponent,
         DragSourceComponent,
-        TextureNodeComponent>>;
+        TextureNodeComponent,
+        DrawingNodeComponent>>;
 
 const core::Json* FindItem(BindWorld& World, const UiBindingFrame& Frame, world::EntityId Entity) {
     for (u32 Depth = 0; Depth < world::World::MaxTransformParentDepth && Entity.IsValid(); ++Depth) {
@@ -314,6 +318,11 @@ void ApplyBinding(BindWorld& World, world::EntityId Entity, const UiBinding& Bin
         case UiBindTarget::Texture:
             if (auto* Texture = World.TryGet<TextureNodeComponent>(Entity); Texture != nullptr && Value.IsString()) {
                 Texture->Texture = core::StringId::FromText(*Value.AsString());
+            }
+            return;
+        case UiBindTarget::Drawing:
+            if (auto* Drawing = World.TryGet<DrawingNodeComponent>(Entity); Drawing != nullptr && Value.IsString()) {
+                Drawing->Drawing = core::StringId::FromText(*Value.AsString());
             }
             return;
     }

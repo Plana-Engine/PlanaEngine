@@ -16,6 +16,7 @@
 #include <memory>
 #include <optional>
 #include <set>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_set>
@@ -35,6 +36,7 @@
 #include "Shortcuts.h"
 #include "TimelinePanel.h"
 #include "TransformGizmo.h"
+#include "ValueEditor.h"
 #include "ViewportView.h"
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/core/AssetPath.h"
@@ -94,6 +96,10 @@ struct EditorSession::ImplState {
     std::vector<std::optional<u64>> ShownTuningRevisions;
     // Which sections of Details, World Settings and Project Settings a person opened or closed.
     FieldSections Sections;
+    // The color, curve or gradient that is open under the rows.
+    ValueEditor OpenValue;
+    // Its panel takes room from the rows, so its row is scrolled back into view once the panel is laid out.
+    bool RevealOpenValue = false;
     bool PointerDown = false;
     bool PointerDragging = false;
     // The gizmo over the selected entity, and what it moves in while snapping.
@@ -396,6 +402,19 @@ struct EditorSession::ImplState {
     // A row of the Inspector or Tuning list asked for its action: open or close a section, save a tuning, or edit a
     // field through the same command an agent uses.
     void RunFieldRowAction(const ui::UiRequestedAction& Action);
+    // Makes Row's field show Shown.
+    void WriteFieldValue(const FieldRowSource& Row, core::Json Shown);
+    // The value open under the rows of the shown page: follows the pointer on it, and closes once its row is gone.
+    void UpdateOpenValue();
+    // A field or button of the open value asked for its action.
+    void EditOpenValue(const ui::UiRequestedAction& Action);
+    [[nodiscard]] const FieldRowSource* FindOpenValueRow() const;
+    // The rows of the shown page beside the viewport, and the UI list that shows them.
+    struct ShownFieldRows {
+        std::string_view List;
+        std::span<const FieldRowSource> Sources;
+    };
+    [[nodiscard]] ShownFieldRows GetShownFieldRows() const;
     // A drag of a slider or the gizmo is one undo step, and agents cannot edit the entities until the pointer lets go.
     void BeginPointerDrag(std::vector<core::Uuid> Held);
     void EndPointerDrag();
