@@ -227,6 +227,16 @@ bool HumanoidAvatarData::HasRequiredHumanoidBones() const noexcept {
     return true;
 }
 
+std::vector<std::string> HumanoidAvatarData::ListMissingRequiredBones() const {
+    std::vector<std::string> Missing;
+    for (const BoneMetaEntry& Entry : BoneTable) {
+        if (Entry.Required && !Bones[static_cast<usize>(Entry.Id)].IsMapped()) {
+            Missing.emplace_back(Entry.VrmName);
+        }
+    }
+    return Missing;
+}
+
 i32 HumanoidAvatarData::FindJointIndex(HumanoidBoneId Bone) const noexcept {
     const auto Index = static_cast<usize>(Bone);
     if (Index < Bones.size()) {
