@@ -16,11 +16,11 @@ struct VolumeKey {
 };
 
 constexpr std::array VolumeKeys{
-    VolumeKey{"master_volume", &SoundSettingsResource::MasterVolume},
-    VolumeKey{"music_volume", &SoundSettingsResource::MusicVolume},
-    VolumeKey{"effects_volume", &SoundSettingsResource::EffectsVolume},
-    VolumeKey{"ambience_volume", &SoundSettingsResource::AmbienceVolume},
-    VolumeKey{"ui_volume", &SoundSettingsResource::UiVolume},
+    VolumeKey{.Name = "master_volume", .Volume = &SoundSettingsResource::MasterVolume},
+    VolumeKey{.Name = "music_volume", .Volume = &SoundSettingsResource::MusicVolume},
+    VolumeKey{.Name = "effects_volume", .Volume = &SoundSettingsResource::EffectsVolume},
+    VolumeKey{.Name = "ambience_volume", .Volume = &SoundSettingsResource::AmbienceVolume},
+    VolumeKey{.Name = "ui_volume", .Volume = &SoundSettingsResource::UiVolume},
 };
 
 }  // namespace
