@@ -1,0 +1,140 @@
+{
+  "schema_version": 5,
+  "scene_name": "campfire",
+  "entities": [
+    {
+      "name": "Campfire",
+      "components": {
+        "Transform": {}
+      }
+    },
+    {
+      "name": "FirePit",
+      "components": {
+        "Transform": {},
+        "ChildOf": {
+          "parent": "Campfire"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "engine://models/campfire/mat_0"
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://models/campfire/mesh_0"
+        }
+      }
+    },
+    {
+      "name": "Wood",
+      "components": {
+        "Transform": {},
+        "ChildOf": {
+          "parent": "Campfire"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "engine://models/campfire/mat_1"
+        },
+        "Mesh": {
+          "cast_shadows": true,
+          "mesh_asset_path": "engine://models/campfire/mesh_1"
+        }
+      }
+    },
+    {
+      "name": "Coals",
+      "components": {
+        "Transform": {},
+        "ChildOf": {
+          "parent": "Campfire"
+        },
+        "MaterialOverride": {
+          "material_asset_path": "engine://models/campfire/mat_2"
+        },
+        "Mesh": {
+          "cast_shadows": false,
+          "mesh_asset_path": "engine://models/campfire/mesh_2"
+        }
+      }
+    },
+    {
+      "name": "Flames",
+      "components": {
+        "ChildOf": {
+          "parent": "Campfire"
+        },
+        "ParticleEffect": {
+          "effect_path": "engine://particles/showcase/campfire.particle.json"
+        },
+        "Transform": {
+          "position": [0, 0.06, 0],
+          "rotation": [90, 0, 0]
+        }
+      }
+    },
+    {
+      "name": "FireLightLow",
+      "components": {
+        "ChildOf": {
+          "parent": "Campfire"
+        },
+        "LightFlicker": {
+          "amount": 0.28,
+          "speed_hz": 3.5,
+          "sway_m": 0.05
+        },
+        "PointLight": {
+          "cast_shadows": true,
+          "color": [1, 0.42, 0.13],
+          "intensity_lm": 850.0,
+          "range_m": 14.0
+        },
+        "Transform": {
+          "position": [-0.06, 0.58, 0.05]
+        }
+      }
+    },
+    {
+      "name": "FireLightHigh",
+      "components": {
+        "ChildOf": {
+          "parent": "Campfire"
+        },
+        "LightFlicker": {
+          "amount": 0.28,
+          "speed_hz": 2.9,
+          "sway_m": 0.05
+        },
+        "PointLight": {
+          "cast_shadows": true,
+          "color": [1, 0.42, 0.13],
+          "intensity_lm": 1100.0,
+          "range_m": 14.0
+        },
+        "Transform": {
+          "position": [0.02, 0.84, -0.02]
+        }
+      }
+    },
+    {
+      "name": "CoalLight",
+      "components": {
+        "ChildOf": {
+          "parent": "Campfire"
+        },
+        "LightFlicker": {
+          "amount": 0.15,
+          "speed_hz": 0.8
+        },
+        "PointLight": {
+          "cast_shadows": false,
+          "color": [1, 0.24, 0.05],
+          "intensity_lm": 60.0,
+          "range_m": 1.2
+        },
+        "Transform": {
+          "position": [0, 0.13, 0]
+        }
+      }
+    }
+  ]
+}
