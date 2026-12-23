@@ -57,6 +57,14 @@ std::vector<std::string> CollectWorldAssetPaths(const world::World& SourceWorld)
     return Paths;
 }
 
+// Keeps to the schedule, so a sleep that takes too long shortens the next one; a late frame moves the schedule.
+void WaitForRecordedFrame(FrameRecordingState& Recording) {
+    std::this_thread::sleep_until(Recording.NextFrame);
+    const std::chrono::duration<f64> Frame(Recording.FrameSec);
+    const auto Step = std::chrono::duration_cast<std::chrono::steady_clock::duration>(Frame);
+    Recording.NextFrame = std::max(Recording.NextFrame + Step, std::chrono::steady_clock::now());
+}
+
 }  // namespace
 
 struct Runtime::FrameClock {
@@ -152,6 +160,9 @@ Runtime::FrameClock Runtime::AdvanceFrameClock() {
     }
     if (Self->FrameRecording.has_value()) {
         FrameDeltaSec = Self->FrameRecording->FrameSec;
+        if (Self->Config.Mode == RuntimeMode::Window) {
+            WaitForRecordedFrame(*Self->FrameRecording);
+        }
     } else if (Deterministic) {
         FrameDeltaSec = Self->Config.GetDeterministicFrameSec();
     } else if (UsePacer) {

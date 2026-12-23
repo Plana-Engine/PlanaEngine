@@ -133,8 +133,11 @@ void CloseHandleIfValid(HANDLE& Handle) noexcept {
     Handle = nullptr;
 }
 
+// Images go through it, and the default size would pass them on in pieces of 4 KiB.
+constexpr DWORD PipeBytes = 1u << 20u;
+
 [[nodiscard]] bool CreatePrivatePipe(HANDLE& OutRead, HANDLE& OutWrite) {
-    return CreatePipe(&OutRead, &OutWrite, nullptr, 0) != FALSE;
+    return CreatePipe(&OutRead, &OutWrite, nullptr, PipeBytes) != FALSE;
 }
 
 }  // namespace
@@ -235,13 +238,11 @@ struct ChildProcess::ImplState {
         return {};
     }
 
-    [[nodiscard]] bool Write(std::string_view Line) {
+    [[nodiscard]] bool Write(std::string_view Data) {
         const std::scoped_lock Lock(InputMutex);
         if (InputWrite == nullptr) {
             return false;
         }
-        std::string Data(Line);
-        Data.push_back('\n');
         std::size_t Offset = 0;
         while (Offset < Data.size()) {
             DWORD Written = 0;
@@ -408,13 +409,11 @@ struct ChildProcess::ImplState {
         return {};
     }
 
-    [[nodiscard]] bool Write(std::string_view Line) {
+    [[nodiscard]] bool Write(std::string_view Data) {
         const std::scoped_lock Lock(InputMutex);
         if (InputWrite < 0) {
             return false;
         }
-        std::string Data(Line);
-        Data.push_back('\n');
         sigset_t PipeSignal{};
         sigemptyset(&PipeSignal);
         sigaddset(&PipeSignal, SIGPIPE);
@@ -520,8 +519,14 @@ core::Result<void> ChildProcess::Start(const ProcessLaunchRequest& Request, std:
     return Impl->Launch(Request, WorkingDirectory);
 }
 
+bool ChildProcess::Write(std::string_view Data) {
+    return Impl->Started && Impl->Write(Data);
+}
+
 bool ChildProcess::WriteLine(std::string_view Line) {
-    return Impl->Started && Impl->Write(Line);
+    std::string Data(Line);
+    Data.push_back('\n');
+    return Write(Data);
 }
 
 void ChildProcess::CloseInput() {

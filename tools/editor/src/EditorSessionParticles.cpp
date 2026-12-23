@@ -1,5 +1,4 @@
 #include <algorithm>
-#include <chrono>
 #include <format>
 #include <string>
 #include <string_view>
@@ -10,7 +9,6 @@
 #include "plana/agent/SceneRecorder.h"
 #include "plana/core/AssetPath.h"
 #include "plana/core/Json.h"
-#include "plana/platform/ChildProcess.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/runtime/Runtime.h"
 
@@ -18,7 +16,7 @@ namespace plana::editor {
 
 namespace {
 
-constexpr u32 RecordedSec = 3;
+constexpr u32 EffectRecordingSec = 3;
 
 // The cooked paths of the images in the particle texture folders.
 [[nodiscard]] std::vector<std::string> ListParticleTextures(const platform::VirtualFileSystem& Vfs) {
@@ -29,13 +27,6 @@ constexpr u32 RecordedSec = 3;
         }
     }
     return Textures;
-}
-
-// "campfire" of "engine://particles/campfire.particle.json"; "scene" while nothing is loaded.
-[[nodiscard]] std::string RecordingName(std::string_view LoadedPath) {
-    const std::string_view File = LoadedPath.substr(LoadedPath.find_last_of('/') + 1u);
-    const std::string_view Name = File.substr(0, File.find('.'));
-    return Name.empty() ? "scene" : std::string(Name);
 }
 
 }  // namespace
@@ -108,7 +99,7 @@ void EditorSession::ImplState::UpdateEffectRows() {
         {},
         FieldButton::Record,
         Recorder.GetPhase() == agent::SceneRecorderPhase::Idle
-            ? std::format("Record {} seconds", RecordedSec)
+            ? std::format("Record {} seconds", EffectRecordingSec)
             : std::format("Recording... {:.0f}%", Recorder.GetProgress() * 100.0f)
     );
     InspectorRows.AddButton(FieldOwnerKind::Particle, {}, FieldButton::Add, "Add an emitter");
@@ -138,7 +129,7 @@ void EditorSession::ImplState::RunEffectButton(const FieldRowSource& Row) {
             SetPaused(false);
             return;
         case FieldButton::Record:
-            RecordViewport();
+            RecordEffect();
             return;
         case FieldButton::Add:
             if (Row.Owner.empty()) {
@@ -149,6 +140,12 @@ void EditorSession::ImplState::RunEffectButton(const FieldRowSource& Row) {
             }
             return;
     }
+}
+
+void EditorSession::ImplState::RecordEffect() {
+    agent::SceneRecording Wanted;
+    Wanted.FrameCount = EffectRecordingSec * Wanted.FramesPerSec;
+    StartRecording(std::move(Wanted));
 }
 
 std::vector<EditorSession::ImplState::DialogChoice> EditorSession::ImplState::ListEffectAdditions() {
@@ -197,35 +194,6 @@ void EditorSession::ImplState::ToggleEmitter(const std::string& Name) {
         Shown.push_back(Name);
     }
     ShowOnlyEmitters(Shown);
-}
-
-void EditorSession::ImplState::RecordViewport() {
-    // A name of its own each time, so an earlier recording stays to compare with.
-    const auto Now = std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now());
-    const std::string Path = std::format(
-        "capture/{}_{:%Y%m%d_%H%M%S}.{}",
-        RecordingName(RuntimePtr->GetLoadedScenePath()),
-        Now,
-        platform::FindExecutableOnPath("ffmpeg").empty() ? "png" : "mp4"
-    );
-    agent::SceneRecording Wanted;
-    Wanted.FrameCount = RecordedSec * Wanted.FramesPerSec;
-    const core::Result<void> Started = Commands->StartRecording(Path, std::move(Wanted));
-    StatusBanner = Started ? std::format("Recording {} seconds of the viewport", RecordedSec)
-                           : std::format("Recording failed: {}", Started.error().Message);
-}
-
-void EditorSession::ImplState::UpdateRecording() {
-    agent::SceneRecorder& Recorder = Commands->GetRecorder();
-    if (!Recorder.Poll()) {
-        return;
-    }
-    if (const core::Result<core::Json>& Done = Recorder.GetResult(); !Done) {
-        StatusBanner = std::format("Recording failed: {}", Done.error().Message);
-    } else {
-        const std::string Sheet = Done->StringOr("sheet_path");
-        StatusBanner = std::format("Recorded {}", Done->StringOr("video_path", Sheet));
-    }
 }
 
 }  // namespace plana::editor

@@ -9,6 +9,7 @@ add_library(plana_editor_lib STATIC
     src/EditorApp.cpp
     src/EditorKeymap.cpp
     src/EditorPreferences.cpp
+    src/EditorSessionCapture.cpp
     src/EditorSessionCommands.cpp
     src/EditorSessionDialogs.cpp
     src/EditorSessionGizmo.cpp

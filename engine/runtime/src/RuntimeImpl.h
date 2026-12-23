@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <chrono>
 #include <map>
 #include <memory>
 #include <optional>
@@ -66,6 +67,7 @@ struct PendingUiScreens {
 
 struct FrameRecordingState {
     f64 FrameSec = 0.0;
+    std::chrono::steady_clock::time_point NextFrame;
     std::optional<render_extract::ViewerCameraState> ReplacedView;
     FrameImageHook OnImage;
 };

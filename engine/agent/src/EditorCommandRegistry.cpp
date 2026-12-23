@@ -419,10 +419,13 @@ void EditorCommandRegistry::AddCaptureAndLogCommands(std::vector<EditorCommand>&
     Table.push_back(
         MakeCommand<EditorCommandKind::Query, CaptureReadParams, &EditorCommandRegistry::HandleCaptureRead>(
             "capture_read",
-            "Read the reproduction info inside an engine capture PNG (render_capture or the PrtScr key "
-            "in a window): build commit/config, scene, frame/sim_tick, camera Transform/Camera, "
-            "timeline times, engine and render Tuning (tone_mapper, visualization_mode, ...). path is a "
-            "logical VFS path such as 'capture/<name>.png'",
+            "Read the reproduction info inside an engine capture PNG (render_capture, the PrtScr key or the "
+            "Editor's capture button): build commit/config, scene, frame/sim_tick, camera Transform/Camera, "
+            "timeline times, engine and render Tuning (tone_mapper, visualization_mode, ...). A recording "
+            "(render_record or the Editor's record button) also has the input, the log and, every tenth of a "
+            "second, the camera, the game time, the frame time and where the moving entities were: start here "
+            "when a person shows a bug in a video, then at_sec for the moment it happens and replay_play for "
+            "the same play again. path is a logical VFS path such as 'capture/<name>.png'",
             CaptureReadParams::DescribeType().BuildJsonSchema()
         )
     );
@@ -433,7 +436,8 @@ void EditorCommandRegistry::AddCaptureAndLogCommands(std::vector<EditorCommand>&
             "loaded one), applies its engine and render Tuning, seeks its sequences to the captured time "
             "(paused) and moves the camera there; then render_capture shows the same view. Live only "
             "(never saved by scene_save). Physics and SpringBone state are not restored, and live "
-            "material_patch / unsaved entity edits are only reported in warnings. Check same_commit "
+            "material_patch / unsaved entity edits are only reported in warnings. A picture taken through the "
+            "Editor's own camera needs render_capture with view = drawn_view of the reply. Check same_commit "
             "and same_config in the reply before comparing pixels",
             CaptureRestoreParams::DescribeType().BuildJsonSchema()
         )
@@ -790,7 +794,9 @@ void EditorCommandRegistry::AddReplayCommands(std::vector<EditorCommand>& Table)
     Table.push_back(
         MakeCommand<EditorCommandKind::Control, ReplayPlayParams, &EditorCommandRegistry::HandleReplayPlay>(
             "replay_play",
-            "Replay a .replay.json file: restore its start state (like scene_reload, unsaved scene "
+            "Replay a .replay.json file or the play inside a recording (.mp4 or .png of render_record or the "
+            "Editor's record button; sim_rewind with a time_sec of capture_read then shows any moment of it "
+            "with every entity's state): restore its start state (like scene_reload, unsaved scene "
             "changes are dropped) and feed its recorded input tick by tick instead of live input. "
             "watch_last_sec: run everything before the last N seconds fast and play those at the play "
             "speed (default: play all). run_to_end: run the whole replay inside this call (no "
