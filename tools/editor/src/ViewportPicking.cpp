@@ -135,9 +135,9 @@ world::EntityId FindEntityAlongRay(runtime::Runtime& Engine, const WorldRay& Ray
     asset::AssetManager& Assets = Engine.GetAssetManager();
     f32 Nearest = Missed;
     u64 Found = 0;
-    const bool PrefabOpen = Engine.FindOpenPrefabRoot().IsValid();
+    const bool OnPreviewStage = Engine.IsPreviewStageShown();
     for (const render::RenderObject& Object : Scene.Objects) {
-        if (PrefabOpen && Engine.GetWorld().IsSpawnedAtRuntime(world::EntityId::Unpack64(Object.EntityId))) {
+        if (OnPreviewStage && Engine.GetWorld().IsSpawnedAtRuntime(world::EntityId::Unpack64(Object.EntityId))) {
             continue;
         }
         const core::Mat4 ToLocal = glm::inverse(Object.BuildCameraRelativeModelMatrix(Ray.Origin));

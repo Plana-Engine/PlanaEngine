@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -9,6 +10,7 @@
 #include "plana/core/AssetPath.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
+#include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/platform/JsonFileLibrary.h"
@@ -143,6 +145,33 @@ struct ParticleEffectDescription {
     u32 MaxInstances = 16;
     f32 CullDistanceM = 150.0f;
 };
+
+// The JSON object an emitter's values sit in: the emitter itself, "spawn", one module of "init" or "update", "render",
+// or an object inside "render".
+enum class ParticleSectionKind : u8 {
+    Emitter,
+    Spawn,
+    Init,
+    Update,
+    Render,
+    RenderOption,
+};
+
+// What a section may hold: the file reader, the Editor's rows and the schema an agent reads all come from Fields, which
+// describes members of ParticleEmitterDescription. Name is a module's or a renderer's type, or a render option's key.
+struct ParticleSection {
+    ParticleSectionKind Kind = ParticleSectionKind::Emitter;
+    std::string Name;
+    std::vector<ParticleRendererType> Renderers;
+    core::TypeDescriptor Fields;
+    // The values a section starts with when it is added to an emitter.
+    ParticleEmitterDescription Example;
+
+    [[nodiscard]] bool AppliesTo(ParticleRendererType Renderer) const;
+};
+
+[[nodiscard]] std::span<const ParticleSection> ListParticleSections();
+[[nodiscard]] const ParticleSection* FindParticleSection(ParticleSectionKind Kind, std::string_view Name);
 
 [[nodiscard]] core::Result<ParticleEffectDescription> ParseParticleEffect(
     const core::Json& Root,

@@ -64,6 +64,12 @@ struct PendingUiScreens {
     std::vector<gameplay::OpenScreenRequest> Opens;
 };
 
+struct FrameRecordingState {
+    f64 FrameSec = 0.0;
+    std::optional<render_extract::ViewerCameraState> ReplacedView;
+    FrameImageHook OnImage;
+};
+
 struct Runtime::Impl {
     core::LogHistory Logs;
     RuntimeConfig Config{};
@@ -88,6 +94,18 @@ struct Runtime::Impl {
     anim::AnimationEngine Animation;
     audio::AudioEngine Audio;
     particles::ParticleSimulation Particles;
+    // An effect file open for editing: how it plays now, and the file it is saved over.
+    struct ParticleEdit {
+        core::Json Root;
+        core::Json FileRoot;
+        std::string FileText;
+        std::set<std::string, std::less<>> HiddenEmitters;
+
+        [[nodiscard]] bool IsUnsaved() const {
+            return !(Root == FileRoot);
+        }
+    };
+    std::map<std::string, ParticleEdit, std::less<>> ParticleEdits;
     std::unordered_set<std::string> ReportedUntakenRequests;
     world::SystemScheduler Systems;
     std::shared_ptr<const render::MaterialOverrideMap> MaterialOverrides;
@@ -176,6 +194,8 @@ struct Runtime::Impl {
     world::GraphicsQuality SettingsFileQuality = world::GraphicsQuality::High;
     PendingUiScreens UiScreenChanges;
 
+    std::optional<FrameRecordingState> FrameRecording;
+
     // Everything the next tick reads, saved every few seconds of a recorded play so a rewind replays from the nearest
     // one instead of the scene start.
     struct Keyframe {
@@ -254,8 +274,14 @@ struct Runtime::Impl {
     bool Initialized = false;
 
     void ResetAfterWorldReplacement();
-    // The scene file as SceneEditSet::ApplyTo needs it: every entity with its uuid. An empty scene for an empty path.
+    // The scene file as SceneEditSet::ApplyTo needs it: every entity with its uuid. An empty scene for no path and
+    // for a particle effect, which holds no entities.
     [[nodiscard]] core::Result<core::Json> SceneRootForEdits(std::string_view ScenePath, std::string_view Text) const;
+    void StopWatchingScene();
+    [[nodiscard]] core::Result<core::Json> ReadParticleFile(std::string_view Path, std::string& OutText) const;
+    [[nodiscard]] core::Result<ParticleEdit*> OpenParticleEdit(std::string_view Path);
+    [[nodiscard]] core::Result<void> ShowParticleEdit(std::string_view Path, const ParticleEdit& Edit);
+    [[nodiscard]] core::Result<void> ReloadParticleFile(std::string_view Path, const core::Json& Root);
 };
 
 void WatchForHotReload(platform::FileWatcher& Watcher, std::string_view LogicalPath, std::string_view PhysicalPath);

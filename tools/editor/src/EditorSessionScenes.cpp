@@ -228,7 +228,8 @@ core::Result<void> EditorSession::ImplState::SaveSceneOrEdits(bool& OutSceneWrit
         return core::Fail(core::ErrorCode::InvalidData, "Scene path is empty");
     }
     const bool IsLoadedFile = Path == RuntimePtr->GetLoadedScenePath();
-    if (IsLoadedFile && RuntimePtr->GetVfs().Exists(Path) && RuntimePtr->GetSceneEdits().IsEmpty()) {
+    if (IsLoadedFile && RuntimePtr->GetVfs().Exists(Path) && RuntimePtr->GetSceneEdits().IsEmpty() &&
+        !std::ranges::contains(RuntimePtr->ListUnsavedParticleEffects(), Path)) {
         return {};
     }
     core::Result<core::Json> Saved =
@@ -260,6 +261,14 @@ bool EditorSession::ImplState::SaveSceneAndModifiedTuning() {
         StatusBanner = std::format("Save failed: {}", Saved.error().Message);
         return false;
     }
+    std::string EffectText;
+    for (const std::string& Path : RuntimePtr->ListUnsavedParticleEffects()) {
+        if (const core::Result<core::Json> Saved = InvokeAsPerson("particle_save", {{"path", Path}}); !Saved) {
+            StatusBanner = std::format("Save failed: {}", Saved.error().Message);
+            return false;
+        }
+        EffectText += std::format(" + '{}'", Path);
+    }
 
     std::string TuningWarning;
     u32 SavedTuningCount = 0;
@@ -277,8 +286,9 @@ bool EditorSession::ImplState::SaveSceneAndModifiedTuning() {
     }
 
     ++SavedOperationsCount;
-    const std::string SceneText = SceneWritten ? std::format("Saved '{}'{}", ScenePathBuffer.data(), PrefabText)
-                                               : std::format("Scene '{}' unchanged", ScenePathBuffer.data());
+    const std::string SceneText = SceneWritten
+        ? std::format("Saved '{}'{}{}", ScenePathBuffer.data(), PrefabText, EffectText)
+        : std::format("Scene '{}' unchanged{}", ScenePathBuffer.data(), EffectText);
     if (!TuningWarning.empty()) {
         StatusBanner = std::format("{} (tuning warning: {})", SceneText, TuningWarning);
     } else if (SavedTuningCount > 0) {

@@ -61,7 +61,8 @@ void EditorSession::ImplState::ChangePlaySpeed(bool Faster) {
 
 void EditorSession::ImplState::PauseIfEditorStart() {
     if (Config.StartPaused) {
-        SetPaused(true);
+        // An effect shows nothing until it plays.
+        SetPaused(RuntimePtr->FindOpenParticleEffect().empty());
     }
 }
 
@@ -401,7 +402,7 @@ void EditorSession::ImplState::OpenSelectedPrefab() {
         !world::FindPrefabInstanceOf(RuntimePtr->GetWorld(), Selection.GetActive(), Instance)) {
         return;
     }
-    const core::Result<void> Opened = ContentBrowser->OpenPrefabWindow(Instance.Prefab);
+    const core::Result<void> Opened = ContentBrowser->OpenFileWindow(Instance.Prefab.GetPath());
     StatusBanner =
         Opened ? std::format("Opening '{}' in its own window", Instance.Prefab.GetPath()) : Opened.error().Message;
 }

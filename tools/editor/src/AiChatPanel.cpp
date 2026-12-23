@@ -198,13 +198,22 @@ std::string BuildAiChatContextHeader(const AiChatContextInfo& Info) {
     const std::string Simulation = Info.SimulationPaused ? std::string("paused")
         : (std::abs(Info.PlaySpeed - 1.0) < 1.0e-6)      ? std::string("running")
                                                          : std::format("running at {:g}x speed", Info.PlaySpeed);
-    const std::string Document = Info.PrefabRootUuid.empty()
-        ? std::format("scene={}", Info.ScenePath.empty() ? std::string("none") : Info.ScenePath)
-        : std::format(
-              "open prefab={} (root uuid {}; edits and scene_save go to this file, render_turnaround shows it)",
-              Info.ScenePath,
-              Info.PrefabRootUuid
-          );
+    std::string Document = std::format("scene={}", Info.ScenePath.empty() ? std::string("none") : Info.ScenePath);
+    if (!Info.PrefabRootUuid.empty()) {
+        Document = std::format(
+            "open prefab={} (root uuid {}; edits and scene_save go to this file, render_turnaround shows it)",
+            Info.ScenePath,
+            Info.PrefabRootUuid
+        );
+    } else if (Info.ParticleEffectOpen) {
+        Document = std::format(
+            "open particle effect={} (particle_inspect reads it, particle_patch changes it live, render_record shows "
+            "it "
+            "over time, scene_save writes it){}",
+            Info.ScenePath,
+            Info.SelectedEmitter.empty() ? std::string() : std::format("; selected emitter={}", Info.SelectedEmitter)
+        );
+    }
     return std::format(
         "[Plana Editor] game={}; {}; selected={}; tick={}; simulation={}",
         Info.GameProject.empty() ? std::string("none (engine viewer)") : Info.GameProject,
@@ -526,12 +535,14 @@ std::string AiChatPanel::DescribeUndo(const UndoTurn& Turn) const {
     u32 Entities = 0;
     u32 TuningDomains = 0;
     bool Materials = false;
+    u32 ParticleEffects = 0;
     for (const agent::UndoStep& Step : Commands.GetUndoStack().GetSteps()) {
         if (Step.GetGroup() == Turn.Group) {
             const agent::UndoSummary Summary = Step.Summarize(*RuntimePtr);
             Entities += Summary.EntityCount;
             TuningDomains += Summary.TuningDomainCount;
             Materials = Materials || Summary.ChangedMaterials;
+            ParticleEffects += Summary.ParticleEffectCount;
         }
     }
     std::vector<std::string> Parts;
@@ -543,6 +554,9 @@ std::string AiChatPanel::DescribeUndo(const UndoTurn& Turn) const {
     }
     if (Materials) {
         Parts.emplace_back("material looks");
+    }
+    if (ParticleEffects > 0u) {
+        Parts.push_back(std::format("{} particle effects", ParticleEffects));
     }
     if (Turn.Code.has_value()) {
         Parts.push_back(

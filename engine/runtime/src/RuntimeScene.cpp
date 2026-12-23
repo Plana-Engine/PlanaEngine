@@ -68,6 +68,27 @@ constexpr std::string_view ShaderPathPrefix = "shader/";
     return Path.ends_with(core::PrefabFileSuffix);
 }
 
+[[nodiscard]] bool IsParticleEffectFile(std::string_view Path) {
+    return Path.ends_with(core::ParticleEffectFileSuffix);
+}
+
+[[nodiscard]] core::Json MakeEmptyScene(std::string_view Name, std::string_view RequiredGameModule) {
+    core::Json Empty{
+        {"schema_version", world::SceneSerializer::CurrentSchemaVersion},
+        {"scene_name", Name},
+        {"entities", core::Json::MakeArray()},
+    };
+    if (!RequiredGameModule.empty()) {
+        Empty["required_game_module"] = RequiredGameModule;
+    }
+    return Empty;
+}
+
+[[nodiscard]] std::string ParticleEffectName(std::string_view Path) {
+    Path.remove_suffix(core::ParticleEffectFileSuffix.size());
+    return std::string(Path.substr(Path.find_last_of('/') + 1u));
+}
+
 [[nodiscard]] core::Result<void> CheckPrefabFile(
     const world::World& Source,
     std::string_view Path,
@@ -141,6 +162,7 @@ template <typename FormatTraits>
 struct SceneFile {
     core::Json Root;
     std::string Text;
+    std::optional<core::Json> Effect{};  // a particle effect file, opened in a scene without entities
 };
 
 [[nodiscard]] core::Result<SceneFile> ReadSceneFile(
@@ -151,14 +173,22 @@ struct SceneFile {
     if (!Text) {
         return core::Fail(std::move(Text).error().WithContext("scene"));
     }
-    std::optional<core::Json> Root = core::Json::Parse(*Text);
-    if (!Root.has_value()) {
+    std::optional<core::Json> Parsed = core::Json::Parse(*Text);
+    if (!Parsed.has_value()) {
         return core::Fail(
             core::ErrorCode::InvalidData,
             std::format("invalid JSON syntax in scene file '{}'", LogicalOrPhysicalPath)
         );
     }
-    return SceneFile{.Root = *std::move(Root), .Text = *std::move(Text)};
+    core::Json Root = *std::move(Parsed);
+    if (IsParticleEffectFile(LogicalOrPhysicalPath)) {
+        return SceneFile{
+            .Root = MakeEmptyScene(ParticleEffectName(LogicalOrPhysicalPath), {}),
+            .Text = *std::move(Text),
+            .Effect = std::move(Root),
+        };
+    }
+    return SceneFile{.Root = std::move(Root), .Text = *std::move(Text)};
 }
 
 template <typename RequestType, typename DescribeFunction>
@@ -304,6 +334,17 @@ core::Result<void> Runtime::LoadSceneFile(
     if (!File) {
         return core::Fail(std::move(File).error());
     }
+    if (File->Effect.has_value()) {
+        if (core::Result<void> Read = Self->Particles.GetEffects().FromJson(LogicalOrPhysicalPath, *File->Effect);
+            !Read) {
+            return core::Fail(
+                std::move(Read).error().WithContext(std::format("particle effect '{}'", LogicalOrPhysicalPath))
+            );
+        }
+        if (const auto Edit = Self->ParticleEdits.find(LogicalOrPhysicalPath); Edit != Self->ParticleEdits.end()) {
+            Self->ParticleEdits.erase(Edit);
+        }
+    }
     return LoadSceneJson(LogicalOrPhysicalPath, File->Root, std::move(File->Text), Save);
 }
 
@@ -329,6 +370,11 @@ core::Result<void> Runtime::LoadSceneJson(
             MeasureEntityBounds(Self->ActiveWorld, Self->Assets, Parts).value_or(EntityBounds{})
         );
     }
+    if (IsParticleEffectFile(LogicalPath)) {
+        if (const auto Effect = Self->Particles.GetEffects().Get(LogicalPath); Effect != nullptr) {
+            SpawnParticlePreview(Self->ActiveWorld, *Effect);
+        }
+    }
     if (Save != nullptr) {
         RestoreSaveGame(Self->ActiveWorld, *Save);
     }
@@ -338,8 +384,8 @@ core::Result<void> Runtime::LoadSceneJson(
         Self->ViewerCamera.Placed = false;
         Self->ViewerCamera.ScenePath = std::string(LogicalPath);
     }
-    if (!Self->WatchedSceneLogicalPath.empty() && Self->WatchedSceneLogicalPath != LogicalPath) {
-        Self->Watcher.UnwatchFile(Self->WatchedSceneLogicalPath);
+    if (Self->WatchedSceneLogicalPath != LogicalPath) {
+        Self->StopWatchingScene();
     }
     Self->WatchedSceneLogicalPath = std::string(LogicalPath);
     Self->LastLoadedSceneText = std::move(Text);
@@ -559,6 +605,12 @@ core::Result<core::Json> Runtime::SaveFastRestart() const {
     if (GetLoadedScenePath().empty()) {
         return core::Fail(core::ErrorCode::Refused, "no scene is loaded; a Fast Restart names the scene to load again");
     }
+    core::Json UnsavedEffects = core::Json::MakeObject();
+    for (const auto& [Path, Edit] : Self->ParticleEdits) {
+        if (Edit.IsUnsaved()) {
+            UnsavedEffects[Path] = Edit.Root;
+        }
+    }
     const gameplay::FastRestartRun Run{
         .Tick = Self->Stats.SimTicksExecuted,
         .Paused = Self->SimulationPaused,
@@ -567,6 +619,7 @@ core::Result<core::Json> Runtime::SaveFastRestart() const {
         .PlayStartScene = Self->PlayStart.ScenePath,
         .PlayStartTick = Self->PlayStart.Tick,
         .PlayStartSceneEdits = Self->PlayStart.SceneEdits.ToJson(),
+        .UnsavedParticleEffects = std::move(UnsavedEffects),
     };
     return gameplay::SaveGameToJson(Self->ActiveWorld, GetLoadedScenePath(), Run);
 }
@@ -616,6 +669,11 @@ core::Result<std::vector<std::string>> Runtime::RestoreFastRestart(core::Json Ro
     }
     Self->LoadedSave = std::move(Root);
     Self->SceneEdits = std::move(Edits);
+    for (const auto& [Path, Effect] : std::as_const(Contents->Run.UnsavedParticleEffects).Members()) {
+        if (const core::Result<void> Edited = EditParticleEffect(Path, Effect); !Edited) {
+            Dropped.push_back(std::format("unsaved changes to '{}': {}", Path, Edited.error().Message));
+        }
+    }
     Self->Stats.SimTicksExecuted = Contents->Run.Tick;
     SetSimulationPaused(Contents->Run.Paused);
     Self->PlayStart = Impl::PlayStartState{
@@ -717,16 +775,8 @@ void Runtime::CheckSceneGameModuleRequirement() {
 }
 
 core::Result<core::Json> Runtime::Impl::SceneRootForEdits(std::string_view ScenePath, std::string_view Text) const {
-    if (ScenePath.empty()) {
-        core::Json Empty{
-            {"schema_version", world::SceneSerializer::CurrentSchemaVersion},
-            {"scene_name", ActiveWorld.GetSceneName()},
-            {"entities", core::Json::MakeArray()},
-        };
-        if (!ActiveWorld.GetRequiredGameModule().empty()) {
-            Empty["required_game_module"] = ActiveWorld.GetRequiredGameModule();
-        }
-        return Empty;
+    if (ScenePath.empty() || IsParticleEffectFile(ScenePath)) {
+        return MakeEmptyScene(ActiveWorld.GetSceneName(), ActiveWorld.GetRequiredGameModule());
     }
     std::optional<core::Json> Root = core::Json::Parse(Text);
     if (!Root.has_value() || !Root->IsObject()) {
@@ -806,6 +856,9 @@ core::Result<void> Runtime::SaveScene(
     std::vector<world::PrefabPatchBack>* OutPrefabs,
     std::span<const core::Uuid> OnlyEntities
 ) {
+    if (IsParticleEffectFile(Self->WatchedSceneLogicalPath)) {
+        return SaveParticleEffect(Self->WatchedSceneLogicalPath, LogicalOrPhysicalPath);
+    }
     core::Result<core::Json> Read = ReadLoadedSceneFile();
     if (!Read) {
         return core::Fail(std::move(Read).error());
@@ -942,6 +995,15 @@ u64 Runtime::GetSceneGeneration() const noexcept {
     return Self->SceneGeneration;
 }
 
+// Prefabs and particle effects stay watched: the next scene may use the file that was open by itself.
+void Runtime::Impl::StopWatchingScene() {
+    if (!WatchedSceneLogicalPath.empty() && !ActiveWorld.GetPrefabs().Contains(WatchedSceneLogicalPath) &&
+        !Particles.GetEffects().Contains(WatchedSceneLogicalPath)) {
+        Watcher.UnwatchFile(WatchedSceneLogicalPath);
+    }
+    WatchedSceneLogicalPath.clear();
+}
+
 void Runtime::RefreshWatchedSceneAfterWrite(std::string_view LogicalOrPhysicalPath) {
     const bool MatchesWatched = !Self->WatchedSceneLogicalPath.empty() &&
         (Self->WatchedSceneLogicalPath == LogicalOrPhysicalPath ||
@@ -958,10 +1020,7 @@ void Runtime::RefreshWatchedSceneAfterWrite(std::string_view LogicalOrPhysicalPa
 }
 
 void Runtime::ClearWorldScene(std::string_view NewSceneName) {
-    if (!Self->WatchedSceneLogicalPath.empty()) {
-        Self->Watcher.UnwatchFile(Self->WatchedSceneLogicalPath);
-        Self->WatchedSceneLogicalPath.clear();
-    }
+    Self->StopWatchingScene();
     Self->LastLoadedSceneText.clear();
     Self->ActiveWorld.Clear();
     Self->ResetAfterWorldReplacement();
@@ -1192,7 +1251,21 @@ u32 Runtime::PollHotReload() {
 
     world::PrefabLibrary& Prefabs = Self->ActiveWorld.GetPrefabs();
     const std::array<HotReloadLibrary, 6> Libraries{
-        MakeHotReloadLibrary(Self->Particles.GetEffects()),
+        HotReloadLibrary{
+            .Kind = "Particle effect",
+            .TakeNewlyReadPaths =
+                [&Effects = Self->Particles.GetEffects()] {
+                    return Effects.TakeNewlyReadPaths();
+                },
+            .Contains =
+                [&Effects = Self->Particles.GetEffects()](std::string_view Path) {
+                    return Effects.Contains(Path);
+                },
+            .Reload =
+                [this](std::string_view Path, const core::Json& Root) {
+                    return Self->ReloadParticleFile(Path, Root);
+                },
+        },
         MakeHotReloadLibrary(Self->Sounds.GetCues()),
         MakeHotReloadLibrary(Self->Behaviors.GetBehaviors()),
         MakeHotReloadLibrary(Self->Sequences.GetSequences()),
@@ -1240,7 +1313,7 @@ u32 Runtime::PollHotReload() {
         }
         const core::Json& Parsed = *ParsedText;
 
-        if (!Self->WatchedSceneLogicalPath.empty() && Event.LogicalPath == Self->WatchedSceneLogicalPath) {
+        if (Event.LogicalPath == Self->WatchedSceneLogicalPath && !IsParticleEffectFile(Event.LogicalPath)) {
             core::Json PreviousSceneJson;
             const core::Json* PreviousPtr = nullptr;
             if (!Self->LastLoadedSceneText.empty()) {

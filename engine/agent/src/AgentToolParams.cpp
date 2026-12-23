@@ -59,6 +59,17 @@ core::Result<std::string> ResolveAgentWritePath(const runtime::Runtime& Engine, 
     return Physical;
 }
 
+core::Result<std::string> ResolveParticleEffectPath(const runtime::Runtime& Engine, std::string_view Path) {
+    std::string Resolved = Path.empty() ? Engine.FindOpenParticleEffect() : std::string(Path);
+    if (Resolved.empty()) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            "'path' of the .particle.json effect is required while no effect is open by itself (scene_load opens one)"
+        );
+    }
+    return Resolved;
+}
+
 core::Result<std::string> ResolveAgentCapturePngPath(const runtime::Runtime& Engine, std::string_view LogicalPath) {
     const bool InCaptureMount = LogicalPath.starts_with("capture/") || LogicalPath.starts_with("capture://");
     const bool IsPng = core::ToLowerAscii(std::filesystem::path(LogicalPath).extension().string()) == ".png";

@@ -6,6 +6,7 @@
 #include <format>
 #include <utility>
 
+#include "AgentToolParams.h"
 #include "plana/agent/MaterialOverrides.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/platform/FileUtility.h"
@@ -137,6 +138,17 @@ UndoStep& WorldEditor::RecordStep() {
     return Undo.RecordStep(Source, TargetRuntime);
 }
 
+core::Result<void> WorldEditor::CheckHoldsEntities() const {
+    if (TargetRuntime.FindOpenParticleEffect().empty()) {
+        return {};
+    }
+    return core::Fail(
+        core::ErrorCode::Refused,
+        "a particle effect is open, and its file holds emitters, not entities: change them with particle_patch, or "
+        "load a scene to place entities"
+    );
+}
+
 core::Result<void> WorldEditor::CheckNotHeld(world::EntityId Entity) const {
     const world::World& SourceWorld = GetWorld();
     if (!Undo.IsHeldByOther(SourceWorld.GetUuid(Entity), Source)) {
@@ -261,6 +273,9 @@ core::Result<world::EntityId> WorldEditor::Spawn(
     const core::Json& AskedComponents,
     const std::optional<core::WorldPosition64>& LookAtPoint
 ) {
+    if (core::Result<void> Allowed = CheckHoldsEntities(); !Allowed) {
+        return core::Fail(std::move(Allowed).error());
+    }
     world::World& TargetWorld = MutableWorld();
     core::Json Components = AskedComponents;
     if (const world::EntityId PrefabRoot = TargetRuntime.FindOpenPrefabRoot();
@@ -302,6 +317,9 @@ core::Result<world::EntityId> WorldEditor::SpawnPrefab(
     const world::PendingPrefabSpawn& Spawn,
     const std::optional<core::WorldPosition64>& LookAtPoint
 ) {
+    if (core::Result<void> Allowed = CheckHoldsEntities(); !Allowed) {
+        return core::Fail(std::move(Allowed).error());
+    }
     world::World& TargetWorld = MutableWorld();
     if (TargetRuntime.FindOpenPrefabRoot().IsValid()) {
         return core::Fail(
@@ -329,6 +347,9 @@ core::Result<world::EntityId> WorldEditor::SpawnPrefab(
 }
 
 core::Result<std::vector<world::EntityId>> WorldEditor::Duplicate(world::EntityId Root) {
+    if (core::Result<void> Allowed = CheckHoldsEntities(); !Allowed) {
+        return core::Fail(std::move(Allowed).error());
+    }
     if (core::Result<void> Allowed = CheckNotOpenPrefabRoot(Root, "duplicated"); !Allowed) {
         return core::Fail(std::move(Allowed).error());
     }
@@ -692,6 +713,41 @@ u32 WorldEditor::ResetMaterials(std::string_view Path) {
         RecordStep().AfterMaterialChange(std::move(Before));
     }
     return ResetCount;
+}
+
+core::Result<std::string> WorldEditor::PatchParticleEffect(std::string_view AskedPath, const core::Json& Patch) {
+    core::Result<std::string> Path = ResolveParticleEffectPath(TargetRuntime, AskedPath);
+    if (!Path) {
+        return Path;
+    }
+    const core::Result<runtime::ParticleEffectState> Before = TargetRuntime.ReadParticleEffect(*Path);
+    if (!Before) {
+        return core::Fail(Before.error());
+    }
+    if (core::Result<void> Patched = TargetRuntime.PatchParticleEffect(*Path, Patch); !Patched) {
+        return core::Fail(std::move(Patched).error());
+    }
+    RecordStep().AfterParticleEffectEdit(*Path, Before->Root);
+    return Path;
+}
+
+core::Result<std::string> WorldEditor::ResetParticleEffect(std::string_view AskedPath) {
+    core::Result<std::string> Path = ResolveParticleEffectPath(TargetRuntime, AskedPath);
+    if (!Path) {
+        return Path;
+    }
+    const core::Result<runtime::ParticleEffectState> Before = TargetRuntime.ReadParticleEffect(*Path);
+    if (!Before) {
+        return core::Fail(Before.error());
+    }
+    const core::Result<bool> Reset = TargetRuntime.ResetParticleEffect(*Path);
+    if (!Reset) {
+        return core::Fail(Reset.error());
+    }
+    if (*Reset) {
+        RecordStep().AfterParticleEffectEdit(*Path, Before->Root);
+    }
+    return Path;
 }
 
 }  // namespace plana::agent

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -25,6 +26,7 @@ class World;
 namespace plana::agent {
 
 class EditorCommandRegistry;
+class SceneRecorder;
 class WorldEditor;
 struct SceneLoadParams;
 struct SceneSaveParams;
@@ -52,6 +54,7 @@ struct EngineQuitParams;
 struct EngineRebuildRestartParams;
 struct RenderCaptureParams;
 struct RenderTurnaroundParams;
+struct RenderRecordParams;
 struct CaptureReadParams;
 struct CaptureRestoreParams;
 struct PerformanceInspectParams;
@@ -59,6 +62,11 @@ struct MaterialInspectParams;
 struct MaterialPatchParams;
 struct MaterialResetParams;
 struct MaterialSaveParams;
+struct ParticleInspectParams;
+struct ParticlePatchParams;
+struct ParticleResetParams;
+struct ParticleSaveParams;
+struct ParticlePlayParams;
 struct ReplaySaveParams;
 struct ReplayPlayParams;
 struct ReplayInspectParams;
@@ -147,7 +155,7 @@ struct EditorCommand {
 class EditorCommandRegistry {
 public:
     explicit EditorCommandRegistry(runtime::Runtime& InRuntime) noexcept;
-    ~EditorCommandRegistry() = default;
+    ~EditorCommandRegistry();
 
     EditorCommandRegistry(const EditorCommandRegistry&) = delete;
     EditorCommandRegistry& operator=(const EditorCommandRegistry&) = delete;
@@ -181,6 +189,10 @@ public:
         return Undo;
     }
 
+    [[nodiscard]] SceneRecorder& GetRecorder() noexcept {
+        return *Recorder;
+    }
+
     [[nodiscard]] AgentSessionClaim& GetAgentSessionClaim() noexcept {
         return SessionClaim;
     }
@@ -197,6 +209,7 @@ private:
     static void AddCaptureAndLogCommands(std::vector<EditorCommand>& Table);
     static void AddSceneCommands(std::vector<EditorCommand>& Table);
     static void AddEngineAndMaterialCommands(std::vector<EditorCommand>& Table);
+    static void AddParticleCommands(std::vector<EditorCommand>& Table);
     static void AddReplayCommands(std::vector<EditorCommand>& Table);
     template <typename ParamsType>
     using EditHandler = core::Result<core::Json> (*)(WorldEditor& Editor, const ParamsType& Params);
@@ -259,6 +272,7 @@ private:
     [[nodiscard]] core::Result<core::Json> HandleSimStep(const SimStepParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleRenderCapture(const RenderCaptureParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleRenderTurnaround(const RenderTurnaroundParams& Params);
+    [[nodiscard]] core::Result<core::Json> HandleRenderRecord(const RenderRecordParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleCaptureRead(const CaptureReadParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleCaptureRestore(const CaptureRestoreParams& Params);
     [[nodiscard]] core::Result<core::Json> ReadCaptureMetadata(const std::string& Path);
@@ -299,6 +313,18 @@ private:
     );
     [[nodiscard]] core::Result<core::Json> HandleMaterialSave(const MaterialSaveParams& Params);
 
+    [[nodiscard]] core::Result<core::Json> HandleParticleInspect(const ParticleInspectParams& Params);
+    [[nodiscard]] static core::Result<core::Json> HandleParticlePatch(
+        WorldEditor& Editor,
+        const ParticlePatchParams& Params
+    );
+    [[nodiscard]] static core::Result<core::Json> HandleParticleReset(
+        WorldEditor& Editor,
+        const ParticleResetParams& Params
+    );
+    [[nodiscard]] core::Result<core::Json> HandleParticleSave(const ParticleSaveParams& Params);
+    [[nodiscard]] core::Result<core::Json> HandleParticlePlay(const ParticlePlayParams& Params);
+
     [[nodiscard]] core::Result<core::Json> HandleReplaySave(const ReplaySaveParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleReplayPlay(const ReplayPlayParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleReplayInspect(const ReplayInspectParams& Params);
@@ -315,6 +341,7 @@ private:
     bool QuitRequested = false;
     RebuildRestartSwitch RebuildRestart;
     AgentSessionClaim SessionClaim;
+    std::unique_ptr<SceneRecorder> Recorder;
     std::vector<EditorCommand> CachedCommands;
     usize CachedTypeCount = 0;
 };

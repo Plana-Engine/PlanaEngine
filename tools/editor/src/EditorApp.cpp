@@ -71,6 +71,7 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
         EndPointerDrag();
         Timeline.EndDrag();
     }
+    UpdateRecording();
     UpdateShellState(FrameContext.FrameDeltaSec);
     const bool BottomShown = Shell.GetResource().BottomPanelShown;
     const core::StringId BottomTab = Shell.GetSelectedTab("tools");
@@ -104,7 +105,7 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
         InitialSelectionDone = true;
     }
     WasRunning = Running;
-    RuntimePtr->SetViewerCameraEnabled(CurrentPlayState() == EditorPlayState::Editing);
+    RuntimePtr->SetViewerCameraEnabled(IsViewerCameraUsed());
 
     world::World& WorldRef = RuntimePtr->GetWorld();
     std::vector<u64> Outlined;
@@ -143,6 +144,8 @@ AiChatContextInfo EditorSession::ImplState::MakeChatContext() const {
     if (const world::EntityId PrefabRoot = RuntimePtr->FindOpenPrefabRoot(); PrefabRoot.IsValid()) {
         Info.PrefabRootUuid = RuntimePtr->GetWorld().GetUuid(PrefabRoot).ToString();
     }
+    Info.ParticleEffectOpen = !EffectPath.empty();
+    Info.SelectedEmitter = SelectedEmitter;
     Info.SimTick = RuntimePtr->GetStats().SimTicksExecuted;
     Info.SimulationPaused = RuntimePtr->IsSimulationPaused();
     Info.PlaySpeed = RuntimePtr->GetPlaySpeed();
@@ -201,7 +204,7 @@ void EditorSession::ImplState::OnInputStage(const runtime::FrameContext& Frame) 
     const bool SuppressSimInput = !ViewportFocused || IsTyping() || EditorChordHeld;
     RuntimePtr->SetSimulationInputSuppressed(SuppressSimInput);
     RuntimePtr->SetFreeCameraEnabled(!SuppressSimInput);
-    RuntimePtr->SetViewerCameraEnabled(CurrentPlayState() == EditorPlayState::Editing);
+    RuntimePtr->SetViewerCameraEnabled(IsViewerCameraUsed());
     world::World& WorldRef = RuntimePtr->GetWorld();
     const world::EntityId PrefabRoot = RuntimePtr->FindOpenPrefabRoot();
     for (const world::EntityId Entity : Selection.GetAll()) {
@@ -260,7 +263,7 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
         Config.ConnectAiChatAtStart,
         Config.GameLibrary
     );
-    TargetRuntime.SetViewerCameraEnabled(Impl->CurrentPlayState() == EditorPlayState::Editing);
+    TargetRuntime.SetViewerCameraEnabled(Impl->IsViewerCameraUsed());
     const std::string& LoadedPath = TargetRuntime.GetLoadedScenePath();
     Impl->SetScenePathText(LoadedPath.empty() ? std::string_view("engine://scenes/untitled.scene.json") : LoadedPath);
 

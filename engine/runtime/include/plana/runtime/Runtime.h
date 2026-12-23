@@ -98,6 +98,13 @@ struct FrameContext {
     platform::InputFrame Input{};
 };
 
+// A particle effect file's JSON as it plays now, with the changes that are not saved yet.
+struct ParticleEffectState {
+    core::Json Root;
+    bool Unsaved = false;
+    std::vector<std::string> HiddenEmitters;
+};
+
 inline constexpr u64 DefaultRandomSeed = 0x504C414E415F4D30ULL;
 
 struct RuntimeConfig {
@@ -214,6 +221,7 @@ enum class FrameHookPoint : u8 {
 };
 using FrameHook = std::function<void(const FrameContext&)>;
 using FrameBoundaryHook = std::function<void()>;
+using FrameImageHook = std::function<void(const render::ImageRgba8& Image)>;
 
 struct ViewerCameraInfo {
     bool Enabled = false;
@@ -285,6 +293,26 @@ public:
     // LoadScene also opens a prefab file by itself, on a preview stage no save keeps: its root entity, or an invalid id
     // while a scene is loaded.
     [[nodiscard]] world::EntityId FindOpenPrefabRoot() const;
+    // LoadScene opens a particle effect the same way: it plays on the preview stage and SaveScene writes its values.
+    // Empty while something else is loaded.
+    [[nodiscard]] std::string FindOpenParticleEffect() const;
+    // A prefab or an effect is open by itself, so the entities spawned at runtime are only its stage.
+    [[nodiscard]] bool IsPreviewStageShown() const {
+        return FindOpenPrefabRoot().IsValid() || !FindOpenParticleEffect().empty();
+    }
+    // Any effect file can be changed live: every place that plays it shows the change at once, and only
+    // SaveParticleEffect writes it.
+    [[nodiscard]] core::Result<ParticleEffectState> ReadParticleEffect(std::string_view Path) const;
+    [[nodiscard]] core::Result<void> EditParticleEffect(std::string_view Path, const core::Json& Root);
+    // The patch is keyed by emitter name and module type, as KeyParticleEffectByName gives it.
+    [[nodiscard]] core::Result<void> PatchParticleEffect(std::string_view Path, const core::Json& Patch);
+    [[nodiscard]] core::Result<void> SaveParticleEffect(std::string_view Path, std::string_view TargetPath);
+    [[nodiscard]] core::Result<bool> ResetParticleEffect(std::string_view Path);
+    [[nodiscard]] std::vector<std::string> ListUnsavedParticleEffects() const;
+    [[nodiscard]] core::Result<void> HideParticleEmitters(std::string_view Path, const std::vector<std::string>& Names);
+    void RestartParticleEffects();
+    [[nodiscard]] static core::Json DescribeParticleEffectValues();
+    [[nodiscard]] static core::Json KeyParticleEffectByName(const core::Json& Root);
     [[nodiscard]] core::Result<void> WriteFastRestart(std::string_view LogicalOrPhysicalPath) const;
     [[nodiscard]] core::Result<std::vector<std::string>> LoadFastRestart(std::string_view LogicalOrPhysicalPath);
     [[nodiscard]] core::Result<std::vector<std::string>> RebuildWorld();
@@ -304,6 +332,15 @@ public:
     // frame of the live view instead.
     [[nodiscard]] bool RenderAndCaptureSettled(render::ImageRgba8& OutImage);
     [[nodiscard]] bool RenderAndCaptureFromView(render::ImageRgba8& OutImage, const world::TransformComponent& View);
+
+    // Until StopFrameRecording, every frame moves the game on by exactly FrameSec however long it takes to draw, looks
+    // from View when one is given, and hands what the viewport shows to OnImage.
+    void StartFrameRecording(
+        f64 FrameSec,
+        const std::optional<world::TransformComponent>& View,
+        FrameImageHook OnImage
+    );
+    void StopFrameRecording();
 
     [[nodiscard]] bool StepFrame();
 

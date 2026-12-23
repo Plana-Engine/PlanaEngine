@@ -387,6 +387,17 @@ TEST_CASE("A texture node draws the texture its program names", "[ui][texture]")
     Test.Update();
     CHECK(Draws(7u));
 
+    const auto DrawsRed = [&] {
+        return std::ranges::any_of(Test.Ui.GetDrawList().Vertices, [](const core::UiVertex& Vertex) {
+            return Vertex.ColorRgba8 == 0xFF0000FFu;
+        });
+    };
+    CHECK_FALSE(DrawsRed());
+    Test.Ui.SetTexture("viewport"_id, ui::UiImageInfo{.Color = core::Vec4{1.0f, 0.0f, 0.0f, 1.0f}});
+    Test.Update();
+    CHECK_FALSE(Draws(7u));
+    CHECK(DrawsRed());
+
     const ui::UiNodeRect View = Test.Ui.FindNodeRect("view").value_or(ui::UiNodeRect{});
     CHECK(View.MinPixels == core::Vec2{1200.0f, 600.0f});
     CHECK(View.SizePixels == core::Vec2{320.0f, 180.0f});

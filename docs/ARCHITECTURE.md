@@ -138,7 +138,8 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **파티클**: 저작 컴포넌트는 `world`에, 스폰과 수명은 `render_extract`에 있습니다.
   파티클 하나하나는 GPU에만 있는 표시용이라 저장·네트워크·결정성 대상이 아닙니다.
   한 번 터지는 효과도 엔티티입니다.
-  만드는 순서는 `scripts/capture/particle_preview.py` 머리말에 있습니다.
+  파일에 쓸 수 있는 값은 `ParticleSections` 표 하나가 정하고, 파일 읽기, `particle_patch`, AI가 보는 스키마, Editor의 Details가 모두 이 표에서 나옵니다.
+  후보 여러 개를 나란히 비교하는 순서는 `scripts/capture/particle_preview.py` 머리말에 있습니다.
 
 ### 3.3 `plana::world` (ECS)
 - **무엇이 ECS인가**: 씬에 저장되거나, 월드 좌표가 있거나, 많이 생기고 사라지는 게임 객체입니다.
@@ -278,6 +279,11 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **프리팹 편집**: 프리팹은 따로 만든 편집기가 아니라 `scene_load`로 연 씬과 같은 길을 씁니다.
   둘레의 조명·바닥·카메라(`PreviewStage`)는 실행 중 생성 엔티티라 어떤 저장에도 들어가지 않습니다.
   루트의 `Transform`은 놓인 인스턴스마다 다르므로 여기서 고칠 수 없습니다.
+- **파티클 편집**: 파티클도 `scene_load`로 파일 하나만 열고, 같은 `PreviewStage` 위에서 바로 재생됩니다.
+  효과는 엔티티가 아니라 파일의 값이라 변경 세트에 들어가지 않습니다: 머티리얼처럼 켠 채로 바꾸고(`particle_patch`) 저장할 때만 파일에 씁니다.
+  이미터는 이름, 모듈은 종류로 가리키므로 순서가 바뀌어도 같은 값을 고칩니다.
+  저장 안 된 값이 있으면 디스크에서 바뀐 파일로 덮지 않고, 저장도 그 파일을 덮어쓰지 않습니다.
+- **짧은 녹화** (`render_record`): 뷰포트에 보이는 그림을 고정 간격으로 녹화해 시간별 그림 한 장과 MP4를 만들고, Editor의 녹화 버튼과 에이전트가 같은 명령을 씁니다.
 - **편집/플레이 분리** (`sim_stop`): Stop은 플레이를 시작한 씬을 다시 불러오고 저장 안 된 편집을 얹습니다.
   시뮬레이션이 바꾼 것은 사라지고, 플레이 중에 명령으로 한 편집은 남습니다.
 - **되감기와 리플레이** (`sim_rewind`, `replay_play`): 기록한 입력을 다시 돌립니다.
@@ -334,7 +340,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | 성능 게이트 (`windows-release`) | `scripts/capture/benchmark.ps1` |
 | 시스템별 프레임 시간 (`windows-profile`) | Tracy 프로파일러를 실행 중인 `plana.exe`에 연결 |
 | 룩데브 전후 비교 | `scripts/capture/lookdev_capture.py`, `lookdev_compare.py` |
-| 파티클 미리보기 | `scripts/capture/particle_preview.py` |
+| 파티클 후보 나란히 비교 | `scripts/capture/particle_preview.py` |
 | 오프라인 영상 → MP4 | `plana --scene <씬> --write-movie <폴더> --frames <N>`, `scripts/capture/encode_movie.py <폴더>` |
 | 실시간 창 녹화 (소리 포함) | `scripts/capture/record_realtime.ps1` |
 | 캡처 PNG의 재현 정보 | `scripts/capture/capture_info.py` |

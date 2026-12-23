@@ -6,7 +6,8 @@
 // shell's menus and buttons), EditorSessionDialogs.cpp, EditorSessionPreferences.cpp (Editor Preferences and the
 // engine help), EditorSessionPanels.cpp (Outliner, Details, World
 // Settings and Output Log rows), EditorSessionViewport.cpp (the 3D view) and EditorSessionGizmo.cpp (selecting and
-// moving entities in it). Only the Editor's own sources include this.
+// moving entities in it), EditorSessionParticles.cpp (an open particle effect and recording). Only the Editor's own
+// sources include this.
 
 #include <array>
 #include <deque>
@@ -29,6 +30,7 @@
 #include "EntitySelection.h"
 #include "FieldRows.h"
 #include "HelpTopics.h"
+#include "ParticlePanel.h"
 #include "PerformancePanel.h"
 #include "Shortcuts.h"
 #include "TimelinePanel.h"
@@ -208,6 +210,14 @@ struct EditorSession::ImplState {
     ActivityPanel Activity;
     ChangesPanel UnsavedChanges;
     TimelinePanel Timeline;
+    ParticlePanel Particles;
+    // The particle effect open by itself, as particle_inspect shows it; the path is empty while something else is open.
+    std::string EffectPath;
+    core::Json Effect;
+    bool EffectUnsaved = false;
+    std::vector<std::string> HiddenEmitters;
+    // Details shows only this emitter; empty shows all.
+    std::string SelectedEmitter;
 
     static constexpr std::array<f64, 8> PlaySpeedSteps = {0.1, 0.25, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0};
 
@@ -377,9 +387,27 @@ struct EditorSession::ImplState {
     // The eye of an Outliner row: hides the row's entity or shows it again, through entity_patch.
     void ToggleVisibility(const ui::UiRequestedAction& Action);
 
+    // The particle effect that is open by itself (EditorSessionParticles.cpp).
+    // Reads the open effect for this frame; false while something else is open.
+    [[nodiscard]] bool ReadOpenEffect();
+    // The Outliner lists its emitters and Details their modules and values.
+    void UpdateEmitterRows();
+    void UpdateEffectRows();
+    void PatchEffect(core::Json Patch);
+    void RunEffectButton(const FieldRowSource& Row);
+    // What can be added to the selected emitter and the effect, for the Add dialog.
+    [[nodiscard]] std::vector<DialogChoice> ListEffectAdditions();
+    [[nodiscard]] std::vector<std::string> ListShownEmitters() const;
+    void ShowOnlyEmitters(const std::vector<std::string>& Names);
+    // The eye of an emitter's row.
+    void ToggleEmitter(const std::string& Name);
+    // Records what the viewport shows, in a scene too, with the command agents use.
+    void RecordViewport();
+    void UpdateRecording();
+
     // The 3D view (EditorSessionViewport.cpp).
-    // Spawns the prefab dropped on the 3D view where the pointer let go of it.
-    void DropPrefabOnViewport(const core::PrefabPath& Prefab);
+    // Spawns the prefab or the effect dropped on the 3D view where the pointer let go of it.
+    void DropFileOnViewport(const std::string& Path);
     // Sizes the 3D view to the shell's viewport node as just laid out (the whole window while immersive) and hands the
     // shell its texture.
     void PlaceViewport();
@@ -391,6 +419,9 @@ struct EditorSession::ImplState {
     // Keys type into a text field, so they are not shortcuts or game input.
     [[nodiscard]] bool IsTyping() const noexcept;
     [[nodiscard]] bool GameHasInput() const;
+    // The view is the Editor's own camera: while editing, and always over an open effect, which has no game to look
+    // through.
+    [[nodiscard]] bool IsViewerCameraUsed() const;
 
     // Selecting and moving entities in the 3D view (EditorSessionGizmo.cpp).
     // A press of the left button drags the gizmo's handle under the pointer, or selects the entity there.

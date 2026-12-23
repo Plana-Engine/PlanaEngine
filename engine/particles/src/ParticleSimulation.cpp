@@ -140,6 +140,20 @@ void AppendSpawns(const ParticleEffectInstance& Instance, std::vector<ParticleSp
     };
 }
 
+// Whether the emitters keep their particle slots on the GPU, so an edit does not have to start them over.
+[[nodiscard]] bool HasSameEmitters(
+    const std::vector<ParticleEmitterDescription>& Left,
+    const std::vector<ParticleEmitterDescription>& Right
+) {
+    return std::ranges::equal(
+        Left,
+        Right,
+        [](const ParticleEmitterDescription& Old, const ParticleEmitterDescription& New) {
+            return Old.Name == New.Name && Old.MaxParticles == New.MaxParticles && Old.Renderer == New.Renderer;
+        }
+    );
+}
+
 }  // namespace
 
 f32 ParticleEffectInstance::GetLongestLifetimeSec() const noexcept {
@@ -261,6 +275,25 @@ void ParticleSimulation::Step(
             );
         }
     }
+}
+
+core::Result<void> ParticleSimulation::EditEffect(
+    ParticleInstances& Instances,
+    std::string_view Path,
+    const core::Json& Root
+) {
+    if (core::Result<void> Edited = Effects.FromJson(Path, Root); !Edited) {
+        return Edited;
+    }
+    const std::shared_ptr<const ParticleEffectDescription> Current = Effects.Get(Path);
+    for (auto& [Id, Instance] : Instances.EntityInstances) {
+        if (Instance.EffectPath.GetPath() == Path && Instance.Source != nullptr &&
+            HasSameEmitters(Instance.Emitters, Current->Emitters)) {
+            Instance.Emitters = Current->Emitters;
+            Instance.Source = Current;
+        }
+    }
+    return {};
 }
 
 void ParticleSimulation::AdvanceFrame(ParticleInstances& Instances, f32 FrameDeltaSec, u64 Frame) {

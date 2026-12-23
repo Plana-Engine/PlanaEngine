@@ -474,12 +474,12 @@ void DrawNode(
     }
     if (const auto* Texture = World.TryGet<TextureNodeComponent>(Entity); Texture != nullptr) {
         const auto& Named = World.GetResource<UiTextures>().Textures;
-        if (const auto Found = Named.find(Texture->Texture);
-            Found != Named.end() && Found->second.BindlessTextureIndex != core::UiNoTexture) {
+        if (const auto Found = Named.find(Texture->Texture); Found != Named.end() &&
+            (Found->second.BindlessTextureIndex != core::UiNoTexture || Found->second.Color.has_value())) {
             Out.AddRect(
                 core::UiRectDrawOptions{
                     .Rect = PlacedRect(Placed, Place),
-                    .FillColorRgba8 = PackColor(Fade),
+                    .FillColorRgba8 = PackColor(Found->second.Color.value_or(core::Vec4{1.0f}) * Fade),
                     .BindlessTextureIndex = Found->second.BindlessTextureIndex,
                     .Scissor = Scissor,
                 }

@@ -40,6 +40,9 @@ struct AiChatContextInfo {
     std::string ScenePath;
     // Set while a prefab is open by itself.
     std::string PrefabRootUuid;
+    // ScenePath is a particle effect open by itself, and the emitter its Details page shows alone.
+    bool ParticleEffectOpen = false;
+    std::string SelectedEmitter;
     // The active one last.
     std::vector<AiChatSelectedEntity> Selected;
     u64 SimTick = 0;

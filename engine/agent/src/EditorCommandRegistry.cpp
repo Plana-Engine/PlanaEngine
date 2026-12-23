@@ -9,6 +9,7 @@
 
 #include "AgentToolParams.h"
 #include "WorldEditor.h"
+#include "plana/agent/SceneRecorder.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Log.h"
 #include "plana/core/Types.h"
@@ -395,6 +396,17 @@ void EditorCommandRegistry::AddCaptureAndLogCommands(std::vector<EditorCommand>&
     );
 
     Table.push_back(
+        MakeCommand<EditorCommandKind::Control, RenderRecordParams, &EditorCommandRegistry::HandleRenderRecord>(
+            "render_record",
+            "Record a few seconds of the viewport: one PNG sheet of stills spread over the time, which shows how "
+            "something moves at a glance, and an .mp4 beside it when output_path ends in .mp4 (needs ffmpeg; no "
+            "sound). The game runs on at its exact speed however slowly the frames draw, and pauses again if it was "
+            "paused. An effect open by itself starts from its first frame, so two recordings compare",
+            RenderRecordParams::DescribeType().BuildJsonSchema()
+        )
+    );
+
+    Table.push_back(
         MakeCommand<EditorCommandKind::Query, CaptureReadParams, &EditorCommandRegistry::HandleCaptureRead>(
             "capture_read",
             "Read the reproduction info inside an engine capture PNG (render_capture or the PrtScr key "
@@ -506,7 +518,9 @@ void EditorCommandRegistry::AddSceneCommands(std::vector<EditorCommand>& Table) 
             "'game://scenes/<name>.scene.json'. A prefab ('game://prefabs/<name>.prefab.json') opens by itself "
             "on a preview stage (light, floor, camera) that is never saved: its parts are edited with the same "
             "entity commands, entity_spawn adds a part under its root, render_turnaround shows it from every "
-            "side, and scene_save writes the prefab for every place that uses it",
+            "side, and scene_save writes the prefab for every place that uses it. A particle effect "
+            "('engine://particles/<name>.particle.json') opens the same way and plays over and over: particle_patch "
+            "changes it, render_record shows how it moves",
             SceneLoadParams::DescribeType().BuildJsonSchema()
         )
     );
@@ -691,6 +705,55 @@ void EditorCommandRegistry::AddEngineAndMaterialCommands(std::vector<EditorComma
     );
 }
 
+void EditorCommandRegistry::AddParticleCommands(std::vector<EditorCommand>& Table) {
+    Table.push_back(
+        MakeCommand<EditorCommandKind::Query, ParticleInspectParams, &EditorCommandRegistry::HandleParticleInspect>(
+            "particle_inspect",
+            "Read a particle effect as it plays now, unsaved changes included: emitters by name, their init and "
+            "update modules by type. include_schema adds every module, renderer and value there is, with limits, "
+            "meaning and the values each starts with",
+            ParticleInspectParams::DescribeType().BuildJsonSchema()
+        )
+    );
+    Table.push_back(
+        MakeCommand<EditorCommandKind::Control, ParticlePatchParams, &EditorCommandRegistry::HandleParticlePatch>(
+            "particle_patch",
+            "Change a particle effect live, everywhere it plays: the living particles stay while values change, and "
+            "the effect starts over when emitters, max_particles or a renderer change. patch has the shape "
+            "particle_inspect returns and only what changes; a value replaces the old one whole (a curve or a "
+            "random range too), null removes an emitter, module or value, and a new emitter or module name is added "
+            "with its starting values. A wrong value is refused and nothing changes. Not written to the file until "
+            "particle_save. scene_load of the .particle.json shows the effect alone on a preview stage; "
+            "render_record shows how it moves",
+            ParticlePatchParams::DescribeType().BuildJsonSchema()
+        )
+    );
+    Table.push_back(
+        MakeCommand<EditorCommandKind::Control, ParticleResetParams, &EditorCommandRegistry::HandleParticleReset>(
+            "particle_reset",
+            "Drop an effect's unsaved particle_patch changes: it plays from its file again. edit_undo brings them "
+            "back",
+            ParticleResetParams::DescribeType().BuildJsonSchema()
+        )
+    );
+    Table.push_back(
+        MakeCommand<EditorCommandKind::Control, ParticleSaveParams, &EditorCommandRegistry::HandleParticleSave>(
+            "particle_save",
+            "Write an effect's particle_patch changes into its .particle.json, or a copy to target_path. Refused "
+            "when the file changed on disk meanwhile. Save only when the user asks",
+            ParticleSaveParams::DescribeType().BuildJsonSchema()
+        )
+    );
+    Table.push_back(
+        MakeCommand<EditorCommandKind::Control, ParticlePlayParams, &EditorCommandRegistry::HandleParticlePlay>(
+            "particle_play",
+            "Start every playing effect over from its first frame. only_emitters shows just those emitters of this "
+            "effect until the next particle_play without it",
+            ParticlePlayParams::DescribeType().BuildJsonSchema()
+        )
+    );
+}
+
 void EditorCommandRegistry::AddReplayCommands(std::vector<EditorCommand>& Table) {
     Table.push_back(
         MakeCommand<EditorCommandKind::Control, ReplaySaveParams, &EditorCommandRegistry::HandleReplaySave>(
@@ -757,6 +820,7 @@ std::vector<EditorCommand> EditorCommandRegistry::BuildCommands(const world::Wor
     AddCaptureAndLogCommands(Table);
     AddSceneCommands(Table);
     AddEngineAndMaterialCommands(Table);
+    AddParticleCommands(Table);
     AddReplayCommands(Table);
     for (EditorCommand& Command : Table) {
         switch (Command.Kind) {
@@ -787,7 +851,10 @@ const char* EditorCommandKindToString(EditorCommandKind Kind) noexcept {
 }
 
 EditorCommandRegistry::EditorCommandRegistry(runtime::Runtime& InRuntime) noexcept
-    : TargetRuntime(InRuntime) {}
+    : TargetRuntime(InRuntime)
+    , Recorder(std::make_unique<SceneRecorder>(InRuntime)) {}
+
+EditorCommandRegistry::~EditorCommandRegistry() = default;
 
 const std::vector<EditorCommand>& EditorCommandRegistry::ListCommands() {
     const world::World& SourceWorld = TargetRuntime.GetWorld();
@@ -842,11 +909,17 @@ core::Result<core::Json> EditorCommandRegistry::Invoke(
 }
 
 core::Json EditorCommandRegistry::Inspect() const {
+    Recorder->UpdateEncoding();
     return core::Json{
         {"subsystem", "plana::agent::EditorCommandRegistry"},
         {"commands_run", CommandsRun},
         {"commands_failed", CommandsFailed},
         {"quit_requested", QuitRequested},
+        {"recording",
+         {{"phase", core::EnumName(Recorder->GetPhase())},
+          {"progress", Recorder->GetProgress()},
+          {"last",
+           Recorder->GetResult() ? *Recorder->GetResult() : core::Json(Recorder->GetResult().error().Message)}}},
     };
 }
 

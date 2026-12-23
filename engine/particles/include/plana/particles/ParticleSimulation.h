@@ -12,6 +12,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/core/ParticlePlayback.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/core/Uuid.h"
 #include "plana/particles/ParticleEffect.h"
@@ -108,6 +109,14 @@ public:
     }
 
     void Step(ParticleInstances& Instances, std::span<ParticleSourceState> Sources, f32 TickSec, bool Paused);
+
+    // Changes an effect while it plays: running instances keep their particles as long as the emitters stay the same
+    // ones, and start over otherwise. A changed file always starts over (GetEffects().FromJson).
+    [[nodiscard]] core::Result<void> EditEffect(
+        ParticleInstances& Instances,
+        std::string_view Path,
+        const core::Json& Root
+    );
 
     static void AdvanceFrame(ParticleInstances& Instances, f32 FrameDeltaSec, u64 Frame);
 

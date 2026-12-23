@@ -28,6 +28,7 @@ struct UndoSummary {
     u32 EntityCount = 0;
     u32 TuningDomainCount = 0;
     bool ChangedMaterials = false;
+    u32 ParticleEffectCount = 0;
     u32 PrefabFileCount = 0;
     bool SceneReplaced = false;
 };
@@ -37,6 +38,7 @@ struct UndoResult {
     u32 EntitiesRemoved = 0;
     std::vector<std::string> TuningDomainsRestored;
     bool MaterialsRestored = false;
+    std::vector<std::string> ParticleEffectsRestored;
     u32 PrefabFilesRestored = 0;
     std::vector<std::string> Problems;
 
@@ -66,6 +68,7 @@ public:
     void BeforeEntitySpawned(const core::Uuid& Id);
     void AfterTuningPatch(std::string_view Domain, const core::Json& Before);
     void AfterMaterialChange(core::Json OverridesBefore);
+    void AfterParticleEffectEdit(std::string_view Path, const core::Json& Before);
     void BeforePrefabFileWrite(const std::string& PhysicalPath);
 
     [[nodiscard]] const EditSource& GetSource() const noexcept {
@@ -125,6 +128,7 @@ private:
     std::vector<EntityBefore> Entities;
     std::map<std::string, core::Json, std::less<>> TuningBefore;
     std::optional<core::Json> MaterialsBefore;
+    std::map<std::string, core::Json, std::less<>> ParticleEffectsBefore;
     std::map<std::string, std::optional<std::vector<u8>>, std::less<>> PrefabFilesBefore;
 };
 
