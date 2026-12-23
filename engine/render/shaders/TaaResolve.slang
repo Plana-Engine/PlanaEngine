@@ -39,8 +39,9 @@ float LanczosWeight(float Distance) {
     return Sinc(Distance) * Sinc(Distance / float(LanczosRadius));
 }
 
-// The history is resampled again every frame, so the filter's loss compounds: Catmull-Rom keeps about half of the
-// detail of a moving view, Lanczos-3 about two thirds.
+// The history is resampled again every frame, so the filter's loss compounds, and a sharp filter keeps more of a moving
+// view. Its negative weights also draw dark and bright rims along edges, so the result stays within the four texels
+// around the sample.
 float3 SampleHistoryLanczos(float2 Uv) {
     const float2 SamplePosition = Uv / Push.InverseResolution - 0.5;
     const int2 Base = int2(floor(SamplePosition));
@@ -54,14 +55,23 @@ float3 SampleHistoryLanczos(float2 Uv) {
         WeightSum += Weights[Tap];
     }
     float3 Sum = float3(0.0, 0.0, 0.0);
+    float3 Darkest = float3(1e30, 1e30, 1e30);
+    float3 Brightest = float3(0.0, 0.0, 0.0);
     for (int Y = 0; Y < 2 * LanczosRadius; ++Y) {
         for (int X = 0; X < 2 * LanczosRadius; ++X) {
             const int2 Texel = clamp(Base + int2(X, Y) - LanczosRadius + 1, int2(0, 0), LastTexel);
-            Sum += BindlessTextures[NonUniformResourceIndex(Push.PreviousHistoryBindless)].Load(int3(Texel, 0)).rgb *
-                   (Weights[X].x * Weights[Y].y);
+            const float3 History =
+                BindlessTextures[NonUniformResourceIndex(Push.PreviousHistoryBindless)].Load(int3(Texel, 0)).rgb;
+            Sum += History * (Weights[X].x * Weights[Y].y);
+            const bool AroundSample =
+                X >= LanczosRadius - 1 && X <= LanczosRadius && Y >= LanczosRadius - 1 && Y <= LanczosRadius;
+            if (AroundSample) {
+                Darkest = min(Darkest, History);
+                Brightest = max(Brightest, History);
+            }
         }
     }
-    return max(Sum / (WeightSum.x * WeightSum.y), float3(0.0, 0.0, 0.0));
+    return clamp(Sum / (WeightSum.x * WeightSum.y), Darkest, Brightest);
 }
 
 // An edge pixel is part object and part background, so it follows the nearest surface around it. Following its own
