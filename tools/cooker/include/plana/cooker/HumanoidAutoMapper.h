@@ -63,7 +63,7 @@ struct HumanoidBoneOverride {
     std::string JointName;
 };
 
-[[nodiscard]] core::Result<core::Json> ExtractRawGltfJsonFromFile(const std::filesystem::path& FilePath);
+[[nodiscard]] core::Result<core::Json> ExtractRawGltfJson(std::span<const u8> GltfOrGlb);
 
 // Reads morph target names and default weights from glTF meshes[], MToon hints from materials[], and the humanoid
 // bones and expressions of VRM 1.0 (`extensions.VRMC_vrm`) or VRM 0.x (`extensions.VRM`). A wrong type in the parts

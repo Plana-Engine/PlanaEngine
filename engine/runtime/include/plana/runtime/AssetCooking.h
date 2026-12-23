@@ -1,5 +1,6 @@
 #pragma once
 
+#include <array>
 #include <chrono>
 #include <filesystem>
 #include <memory>
@@ -18,6 +19,9 @@ class ChildProcess;
 namespace plana::runtime {
 
 inline constexpr std::string_view GameAssetManifestPath = "game://cooked/asset_manifest.json";
+
+// The models plana_cooker reads.
+inline constexpr std::array<std::string_view, 4> ModelExtensions = {".gltf", ".glb", ".vrm", ".fbx"};
 
 [[nodiscard]] bool IsModelSource(std::string_view ContentPath);
 
@@ -38,6 +42,9 @@ public:
         std::string_view Key
     );
 
+    // Reports the image files an .fbx needs beside it: {"found": [paths], "missing": [names]}.
+    [[nodiscard]] static core::Result<CookProcess> StartFbxTextureList(const std::filesystem::path& Fbx);
+
     CookProcess(const CookProcess&) = delete;
     CookProcess& operator=(const CookProcess&) = delete;
     CookProcess(CookProcess&&) noexcept;
@@ -48,6 +55,7 @@ public:
     [[nodiscard]] std::optional<core::Result<core::Json>> TryGetReport();
 
 private:
+    [[nodiscard]] static core::Result<CookProcess> StartCooker(std::vector<std::string> Arguments);
     explicit CookProcess(std::unique_ptr<platform::ChildProcess> InProcess);
 
     std::unique_ptr<platform::ChildProcess> Process;

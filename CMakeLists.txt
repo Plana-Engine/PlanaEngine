@@ -418,6 +418,7 @@ if(PLANA_BUILD_COOKER)
     find_package(directxtex CONFIG REQUIRED)
     find_package(fastgltf CONFIG REQUIRED)
     find_package(meshoptimizer CONFIG REQUIRED)
+    find_package(ufbx CONFIG REQUIRED)
     find_package(Stb REQUIRED)
 endif()
 
