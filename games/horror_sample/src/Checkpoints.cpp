@@ -22,7 +22,7 @@ using RestoreWorld = gameplay::GameWorld<
     world::Writes<CheckpointResource, DoorComponent, DrawerComponent, gameplay::InteractableComponent>,
     world::Sends<gameplay::MoverMoveRequest>>;
 using SaveWorld = gameplay::GameWorld<
-    world::Reads<KeyPickedUpMessage, DoorComponent, DrawerComponent>,
+    world::Reads<KeyPickedUpMessage, PlayerCaughtMessage, PlayerEscapedMessage, DoorComponent, DrawerComponent>,
     world::Writes<CheckpointResource>,
     world::Sends<gameplay::SaveGameRequest>>;
 
@@ -62,8 +62,11 @@ void RestoreCheckpoint(RestoreWorld& World) {
     );
 }
 
+// A checkpoint is a moment of play, so a key taken as the round ends saves none.
 void SaveCheckpoint(SaveWorld& World) {
-    if (World.ReadMessages<KeyPickedUpMessage>().empty()) {
+    const bool RoundEnds =
+        !World.ReadMessages<PlayerCaughtMessage>().empty() || !World.ReadMessages<PlayerEscapedMessage>().empty();
+    if (World.ReadMessages<KeyPickedUpMessage>().empty() || RoundEnds) {
         return;
     }
     CheckpointResource& Checkpoint = World.GetResource<CheckpointResource>();
