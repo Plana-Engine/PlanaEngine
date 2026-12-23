@@ -228,6 +228,12 @@ public float2 SceneViewHalfExtentAt(GpuSceneGlobals Globals, float Depth) {
     return float2(Globals.CameraParams.z * Globals.CameraParams.w, Globals.CameraParams.z) * Depth;
 }
 
+// White highlights turn dark colored hair gray, so a highlight takes half of the surface's hue.
+public float3 ToonHighlightTint(float3 BaseColor) {
+    const float Peak = max(BaseColor.r, max(BaseColor.g, BaseColor.b));
+    return lerp(float3(1.0, 1.0, 1.0), BaseColor / max(Peak, 1e-3), 0.5);
+}
+
 public float3 ToonRgbToHsv(float3 C) {
     float MaxC = max(C.r, max(C.g, C.b));
     float MinC = min(C.r, min(C.g, C.b));

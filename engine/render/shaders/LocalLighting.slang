@@ -307,7 +307,7 @@ float3 EvaluateLocalLightsToon(GpuSceneGlobals Globals, float2 FragmentCoordinat
         float BackLight = saturate(dot(L, -V) * 0.5 + 0.5);
         float Rim = RimShape * BackLight;
         float3 Contribution = Radiance * (BaseColor * (Wrap * DiffuseScale) +
-                                          lerp(BaseColor, float3(1.0, 1.0, 1.0), 0.5) * (Rim * 0.35));
+                                          lerp(BaseColor, ToonHighlightTint(BaseColor), 0.5) * (Rim * 0.35));
         Accumulated = CombineToonLocalLight(Accumulated, Contribution, ValuePreserve);
     }
     return Accumulated;
