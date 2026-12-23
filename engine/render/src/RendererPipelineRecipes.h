@@ -25,6 +25,7 @@ using rhi::ShaderStage;
     std::string_view ModuleName,
     std::string_view FileName,
     std::string_view EntryPoint,
+    ShaderStage StageKind,
     std::string_view DebugName,
     rhi::ShaderHandle Shaders::* Slot
 );

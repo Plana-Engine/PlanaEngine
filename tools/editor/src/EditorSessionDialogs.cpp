@@ -171,6 +171,14 @@ void EditorSession::ImplState::AskAboutUnsaved(bool LeavesEditor, std::function<
 }
 
 void EditorSession::ImplState::AskAboutLeftoverEdits() {
+    if (std::exchange(ReturnsFromCrash, false)) {
+        StatusBanner = "The Editor crashed and started again; AI Chat has the crash report";
+        if (Commands->GetUnsavedEditsFile().GetLeftover().has_value()) {
+            const std::string Crashed = std::move(StatusBanner);
+            RecoverLeftoverEdits();
+            StatusBanner = std::format("{}. {}", Crashed, StatusBanner);
+        }
+    }
     const bool Waiting = Commands->GetUnsavedEditsFile().GetLeftover().has_value();
     if (Waiting && Dialog == EditorDialog::None) {
         DialogError.clear();

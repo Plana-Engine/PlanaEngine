@@ -68,6 +68,7 @@ struct Renderer::ImplState {
     VolumetricFogState VolumetricFog{};
 
     ProbeGiState ProbeGi{};
+    RaySceneState RayScene{};
 
     DeformState Deform{};
     AutoExposureState AutoExposure{};
@@ -295,11 +296,17 @@ struct Renderer::ImplState {
     void AddScreenReflectionPasses(FrameState& F);
     [[nodiscard]] bool EnsureScreenReflectionTargets(u32 Width, u32 Height);
     void DestroyScreenReflectionTargets();
+    [[nodiscard]] bool PrepareRayScene(const FrameState& F);
+    [[nodiscard]] bool EnsureRaySceneTopLevel(u32 InstanceCount);
+    [[nodiscard]] rhi::AccelerationStructureHandle FindOrBuildRayMesh(
+        const std::vector<RayMeshSlice>& Slices,
+        bool Deformed
+    );
+    void ReleaseRayMeshes(u64 LastUsedBefore);
+    void AddRayScenePass(const FrameState& F);
+    [[nodiscard]] bool WantsProbeGi(const FrameState& F) const;
     [[nodiscard]] bool PrepareProbeGi(FrameState& F, GpuSceneGlobals& Globals);
     [[nodiscard]] bool EnsureProbeGiBuffer(ProbeGiBuffer& Target, usize SizeBytes, const char* Name);
-    [[nodiscard]] bool EnsureProbeGiTopLevel(u32 InstanceCount);
-    [[nodiscard]] rhi::AccelerationStructureHandle FindOrCreateGiBottomLevel(const GiMeshSlice& Slice);
-    void ReleaseProbeGiBottomLevels();
     [[nodiscard]] bool EnsureProbeGiAtlas(
         ProbeGiAtlas& Atlas,
         u32 Rows,
@@ -352,6 +359,7 @@ struct Renderer::ImplState {
         u64 UploadedIndexCount
     );
     void DeclarePbrGeometryReads(const FrameState& F, RenderGraph::PassBuilder& Builder);
+    void ReadProbeGi(const FrameState& F, RenderGraph::PassBuilder& Builder);
 };
 
 }  // namespace plana::render

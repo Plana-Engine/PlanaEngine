@@ -23,6 +23,7 @@ add_library(plana_editor_lib STATIC
     src/HelpTopics.cpp
     src/ParticlePanel.cpp
     src/PerformancePanel.cpp
+    src/CrashRelaunch.cpp
     src/Shortcuts.cpp
     src/TimelinePanel.cpp
     src/TransformGizmo.cpp

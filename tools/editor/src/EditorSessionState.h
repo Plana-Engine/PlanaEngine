@@ -24,6 +24,7 @@
 #include "AiChatPanel.h"
 #include "ChangesPanel.h"
 #include "ContentBrowser.h"
+#include "CrashRelaunch.h"
 #include "EditorPreferences.h"
 #include "EditorShell.h"
 #include "EntitySelection.h"
@@ -132,6 +133,9 @@ struct EditorSession::ImplState {
     // the line under the list.
     EditorPreferences Preferences;
     std::filesystem::path PreferencesFile;
+    CrashRelaunch Relaunch;
+    // This run was started after a crash and its first frame has not come yet.
+    bool ReturnsFromCrash = false;
     std::string PreferencesSearch;
     std::vector<std::optional<usize>> ShownKeyRows;
     std::optional<usize> CapturingKey;
@@ -344,7 +348,8 @@ struct EditorSession::ImplState {
     // tuning, which opening another scene keeps.
     void AskAboutUnsaved(bool LeavesEditor, std::function<void()> Then);
     void ListUnsaved(EditorShellResource& State) const;
-    // After a crash: asks whether to restore the edits it left unsaved.
+    // After a crash: asks whether to restore the edits it left unsaved, or restores them when the Editor started
+    // again by itself.
     void AskAboutLeftoverEdits();
     void ListLeftover(EditorShellResource& State) const;
     void RecoverLeftoverEdits();

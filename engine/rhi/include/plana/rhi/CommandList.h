@@ -67,7 +67,7 @@ public:
         u32 StrideBytes = sizeof(DrawIndexedIndirectCommand)
     );
 
-    void BuildBottomLevelAccelerationStructure(AccelerationStructureHandle BottomLevel);
+    void BuildBottomLevelAccelerationStructures(std::span<const BottomLevelBuild> Builds);
     void BuildTopLevelAccelerationStructure(
         AccelerationStructureHandle TopLevel,
         std::span<const AccelerationStructureInstance> Instances
