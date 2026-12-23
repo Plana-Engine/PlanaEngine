@@ -102,26 +102,46 @@ struct LengthSetters {
     f32 AutoPixels = YGUndefined;  // Auto for a length Yoga has no auto of
 };
 
-constexpr LengthSetters<> SetWidth{&YGNodeStyleSetWidth, &YGNodeStyleSetWidthPercent, &YGNodeStyleSetWidthAuto};
-constexpr LengthSetters<> SetHeight{&YGNodeStyleSetHeight, &YGNodeStyleSetHeightPercent, &YGNodeStyleSetHeightAuto};
-constexpr LengthSetters<> SetMinWidth{&YGNodeStyleSetMinWidth, &YGNodeStyleSetMinWidthPercent};
-constexpr LengthSetters<> SetMinHeight{&YGNodeStyleSetMinHeight, &YGNodeStyleSetMinHeightPercent};
-constexpr LengthSetters<> SetMaxWidth{&YGNodeStyleSetMaxWidth, &YGNodeStyleSetMaxWidthPercent};
-constexpr LengthSetters<> SetMaxHeight{&YGNodeStyleSetMaxHeight, &YGNodeStyleSetMaxHeightPercent};
+constexpr LengthSetters<> SetWidth{
+    .SetPixels = &YGNodeStyleSetWidth,
+    .SetPercent = &YGNodeStyleSetWidthPercent,
+    .SetAuto = &YGNodeStyleSetWidthAuto,
+};
+constexpr LengthSetters<> SetHeight{
+    .SetPixels = &YGNodeStyleSetHeight,
+    .SetPercent = &YGNodeStyleSetHeightPercent,
+    .SetAuto = &YGNodeStyleSetHeightAuto,
+};
+constexpr LengthSetters<> SetMinWidth{
+    .SetPixels = &YGNodeStyleSetMinWidth,
+    .SetPercent = &YGNodeStyleSetMinWidthPercent,
+};
+constexpr LengthSetters<> SetMinHeight{
+    .SetPixels = &YGNodeStyleSetMinHeight,
+    .SetPercent = &YGNodeStyleSetMinHeightPercent,
+};
+constexpr LengthSetters<> SetMaxWidth{
+    .SetPixels = &YGNodeStyleSetMaxWidth,
+    .SetPercent = &YGNodeStyleSetMaxWidthPercent,
+};
+constexpr LengthSetters<> SetMaxHeight{
+    .SetPixels = &YGNodeStyleSetMaxHeight,
+    .SetPercent = &YGNodeStyleSetMaxHeightPercent,
+};
 constexpr LengthSetters<> SetFlexBasis{
-    &YGNodeStyleSetFlexBasis,
-    &YGNodeStyleSetFlexBasisPercent,
-    &YGNodeStyleSetFlexBasisAuto,
+    .SetPixels = &YGNodeStyleSetFlexBasis,
+    .SetPercent = &YGNodeStyleSetFlexBasisPercent,
+    .SetAuto = &YGNodeStyleSetFlexBasisAuto,
 };
 constexpr LengthSetters<YGEdge> SetPosition{
-    &YGNodeStyleSetPosition,
-    &YGNodeStyleSetPositionPercent,
-    &YGNodeStyleSetPositionAuto,
+    .SetPixels = &YGNodeStyleSetPosition,
+    .SetPercent = &YGNodeStyleSetPositionPercent,
+    .SetAuto = &YGNodeStyleSetPositionAuto,
 };
 constexpr LengthSetters<YGEdge> SetMargin{
-    &YGNodeStyleSetMargin,
-    &YGNodeStyleSetMarginPercent,
-    &YGNodeStyleSetMarginAuto,
+    .SetPixels = &YGNodeStyleSetMargin,
+    .SetPercent = &YGNodeStyleSetMarginPercent,
+    .SetAuto = &YGNodeStyleSetMarginAuto,
 };
 constexpr LengthSetters<YGEdge> SetPadding{
     .SetPixels = &YGNodeStyleSetPadding,
