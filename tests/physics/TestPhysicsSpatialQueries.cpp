@@ -13,6 +13,7 @@
 #include "plana/core/StringId.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/physics/CharacterComponents.h"
+#include "plana/physics/PhysicsRequests.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/world/Components.h"
@@ -397,6 +398,24 @@ TEST_CASE("StaticTriangleMesh collider loads geometry from AssetManager mesh ass
     CHECK(AllFromBehind[0].Entity == Wall);
 }
 
+namespace {
+
+plana::world::EntityId SpawnBox(
+    PhysicsTestHarness& Harness,
+    const char* Name,
+    const plana::core::WorldPosition64& Position
+) {
+    const plana::world::EntityId Box = Harness.World.Spawn(Name);
+    Harness.World.AddOrReplace<plana::world::TransformComponent>(
+        Box,
+        plana::world::TransformComponent{.Position = Position}
+    );
+    Harness.World.AddOrReplace<plana::physics::ColliderComponent>(Box);
+    return Box;
+}
+
+}  // namespace
+
 TEST_CASE("A new shape or gravity wakes a sleeping body, a new friction does not", "[physics]") {
     PhysicsTestHarness Harness;
     const auto Entity = Harness.World.Spawn();
@@ -422,21 +441,29 @@ TEST_CASE("A new shape or gravity wakes a sleeping body, a new friction does not
     CHECK(Harness.World.Get<plana::world::TransformComponent>(Entity).Position.Y < -0.5);
 }
 
+TEST_CASE("A sleeping body falls once the body under it is teleported away", "[physics]") {
+    PhysicsTestHarness Harness;
+    SpawnBox(Harness, "Floor", {0.0, 0.0, 0.0});
+    const plana::world::EntityId Lower = SpawnBox(Harness, "Lower", {0.0, 1.0, 0.0});
+    const plana::world::EntityId Upper = SpawnBox(Harness, "Upper", {0.0, 2.0, 0.0});
+    Harness.World.AddOrReplace<plana::physics::RigidBodyComponent>(Lower);
+    Harness.World.AddOrReplace<plana::physics::RigidBodyComponent>(Upper);
+    Harness.StepTicks(180);
+    REQUIRE(Harness.Physics.GetActiveBodyCount() == 0u);
+
+    Harness.World.SendRequest(
+        plana::physics::TeleportRequest{.Target = Harness.World.MakeRef(Lower), .Position = {10.0, 1.0, 0.0}}
+    );
+    Harness.StepTicks(60);
+    CHECK(Harness.World.Get<plana::world::TransformComponent>(Upper).Position.Y == Catch::Approx(1.0).margin(0.05));
+}
+
 TEST_CASE("A sleeping body falls once what it rests on is removed or moved away", "[physics]") {
     PhysicsTestHarness Harness;
-    const auto SpawnBox = [&](const char* Name, const plana::core::WorldPosition64& Position) {
-        const plana::world::EntityId Box = Harness.World.Spawn(Name);
-        Harness.World.AddOrReplace<plana::world::TransformComponent>(
-            Box,
-            plana::world::TransformComponent{.Position = Position}
-        );
-        Harness.World.AddOrReplace<plana::physics::ColliderComponent>(Box);
-        return Box;
-    };
-    const plana::world::EntityId RemovedFloor = SpawnBox("RemovedFloor", {0.0, 0.0, 0.0});
-    const plana::world::EntityId MovedFloor = SpawnBox("MovedFloor", {10.0, 0.0, 0.0});
-    const plana::world::EntityId OnRemoved = SpawnBox("OnRemoved", {0.0, 1.0, 0.0});
-    const plana::world::EntityId OnMoved = SpawnBox("OnMoved", {10.0, 1.0, 0.0});
+    const plana::world::EntityId RemovedFloor = SpawnBox(Harness, "RemovedFloor", {0.0, 0.0, 0.0});
+    const plana::world::EntityId MovedFloor = SpawnBox(Harness, "MovedFloor", {10.0, 0.0, 0.0});
+    const plana::world::EntityId OnRemoved = SpawnBox(Harness, "OnRemoved", {0.0, 1.0, 0.0});
+    const plana::world::EntityId OnMoved = SpawnBox(Harness, "OnMoved", {10.0, 1.0, 0.0});
     Harness.World.AddOrReplace<plana::physics::RigidBodyComponent>(OnRemoved);
     Harness.World.AddOrReplace<plana::physics::RigidBodyComponent>(OnMoved);
     Harness.StepTicks(120);
