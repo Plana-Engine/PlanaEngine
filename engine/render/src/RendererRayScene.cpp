@@ -96,7 +96,7 @@ void Renderer::ImplState::ReleaseRayMeshes(u64 LastUsedBefore) {
 
 bool Renderer::ImplState::PrepareRayScene(const FrameState& F) {
     RayScene.Active = false;
-    if (!RhiDevice.GetProperties().SupportsRayQuery || (!F.RunScreenReflections && !WantsProbeGi(F))) {
+    if (!RhiDevice.GetProperties().SupportsRayQuery || (!F.RunScreenReflections && !F.RunLightVisibility && !WantsProbeGi(F))) {
         return true;
     }
     PLANA_PROFILE_SCOPE("Renderer::PrepareRayScene");
@@ -113,9 +113,9 @@ bool Renderer::ImplState::PrepareRayScene(const FrameState& F) {
     const auto IsHit = [&](usize Index) {
         const GpuInstanceData& Instance = F.CpuInstances[Index];
         const bool Deformed = (Instance.Flags & interop::InstanceFlagDeformed) != 0u;
-        // Only reflection rays hit characters, so probe rays alone need no structure for them.
+        // Only reflection and shadow rays hit characters, so probe rays alone need no structure for them.
         return (Instance.Flags & InstanceFlagsNotInRayScene) == 0u && Instance.IndexCount > 0u &&
-            (!Deformed || F.RunScreenReflections);
+            (!Deformed || F.RunScreenReflections || F.RunLightVisibility);
     };
     std::vector<RayMeshSlice> Slices;
     for (usize First = 0, Next = 0; First < F.CpuInstances.size(); First = Next) {

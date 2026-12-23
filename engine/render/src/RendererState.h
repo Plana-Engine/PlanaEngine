@@ -312,6 +312,7 @@ struct Renderer::ImplState {
     void AddToonHairDepthPass(FrameState& F);
     void AddPrepassAndOcclusionPasses(FrameState& F);
     [[nodiscard]] PrepassPipelineSet SelectPrepassPipelines(const FrameState& F) const;
+    void AddLightVisibilityPasses(const FrameState& F);
     void AddScreenReflectionPasses(FrameState& F);
     [[nodiscard]] bool EnsureScreenReflectionTargets(u32 Width, u32 Height);
     void DestroyScreenReflectionTargets();

@@ -681,6 +681,9 @@ bool Renderer::ImplState::PreparePbrFrame(FrameState& F) {
         Pipelines.PrepassNormalRoughnessDoubleSidedPipeline.IsValid() &&
         Pipelines.PrepassNormalRoughnessHairStencilPipeline.IsValid() &&
         Pipelines.ScreenReflectionTracePipeline.IsValid() && Pipelines.ScreenReflectionResolvePipeline.IsValid();
+    const bool WantsLightVisibility = !CpuInstances.empty() && RhiDevice.GetProperties().SupportsRayQuery &&
+        ActiveScene.PostProcess.AntiAliasing == AntiAliasingMode::Taa && Pipelines.LightVisibilityPipeline.IsValid() &&
+        Pipelines.LightVisibilityFilterPipeline.IsValid();
     const bool WantsHairDepth = ToonInstanceCount > 0u && HairStencilInstanceCount > 0u &&
         (ToonConfig.Shading.HairShadowEnabled || WantsSeeThrough) && Pipelines.HairDepthOnlyPipeline.IsValid();
     F.RunHairDepth = WantsHairDepth;
@@ -688,10 +691,11 @@ bool Renderer::ImplState::PreparePbrFrame(FrameState& F) {
         ((ToonInstanceCount > 0u &&
           (ToonConfig.Shading.RimEnabled || (ToonConfig.Shading.HairShadowEnabled && !WantsHairDepth) ||
            WantsSeeThrough)) ||
-         WantsScreenOcclusion || WantsScreenReflections);
+         WantsScreenOcclusion || WantsScreenReflections || WantsLightVisibility);
     RunScreenOcclusion = RunDepthPrepass && WantsScreenOcclusion;
     RunSeeThrough = RunDepthPrepass && WantsSeeThrough;
     F.RunScreenReflections = RunDepthPrepass && WantsScreenReflections;
+    F.RunLightVisibility = RunDepthPrepass && WantsLightVisibility;
     F.RunOcclusionCulling = PrepassAvailable && !CpuInstances.empty() && ActiveScene.PostProcess.GpuCullingEnabled &&
         ActiveScene.PostProcess.OcclusionCullingEnabled && Pipelines.OcclusionCullPipeline.IsValid() &&
         Pipelines.DepthPyramidBuildPipeline.IsValid();
@@ -987,7 +991,7 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
     }
     Globals.HasRayScene = RayScene.Active ? 1u : 0u;
     Globals.LightVisibilityBindless =
-        RayScene.Active && F.RunScreenReflections ? Targets.LightVisibility.GetIndexForGpuTable() : rhi::Device::InvalidBindlessIndex;
+        RayScene.Active && F.RunLightVisibility ? Targets.LightVisibility.GetIndexForGpuTable() : rhi::Device::InvalidBindlessIndex;
     PrepareOcclusionCulling(F);
 
     if (void* MappedGlobals = RhiDevice.MapBuffer(FrameBuffers.GlobalsBuffers[RingSlot]); MappedGlobals != nullptr) {

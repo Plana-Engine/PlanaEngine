@@ -502,6 +502,7 @@ struct FrameState {
     bool RunSeeThrough{false};
     bool RunScreenOcclusion{false};
     bool RunScreenReflections{false};
+    bool RunLightVisibility{false};
     core::Vec2 ScreenJitterNdc{0.0f, 0.0f};
     RenderToonSettings ToonConfig{};
     u32 RingSlot{0};

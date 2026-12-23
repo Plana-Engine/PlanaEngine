@@ -70,6 +70,59 @@ void Renderer::ImplState::DestroyScreenReflectionTargets() {
     Targets.ScreenReflectionAccumulatedFrame.reset();
 }
 
+void Renderer::ImplState::AddLightVisibilityPasses(const FrameState& F) {
+    if (!F.RunLightVisibility || !RayScene.Active) {
+        return;
+    }
+    ScreenReflectionPushConstants Visibility{};
+    Visibility.GlobalsBindless = FrameBuffers.GlobalsBindless[F.RingSlot];
+    Visibility.NoiseFrame = static_cast<u32>(TemporalFrame() % 64ULL);
+    Visibility.OutputInverseResolution =
+        core::Vec2{1.0f / static_cast<f32>(std::max(1u, F.ViewW)), 1.0f / static_cast<f32>(std::max(1u, F.ViewH))};
+    Visibility.DepthInverseResolution = Visibility.OutputInverseResolution;
+    Visibility.NearPlane = F.Camera.NearPlane;
+    Visibility.FarPlane = F.Camera.FarPlane;
+    const ViewShape View = F.Camera.ComputeViewShape();
+    Visibility.HalfSlopeX = View.HalfSlope.x;
+    Visibility.HalfSlopeY = View.HalfSlope.y;
+    Visibility.HalfOffsetX = View.HalfOffset.x;
+    Visibility.HalfOffsetY = View.HalfOffset.y;
+    Visibility.Orthographic = F.Camera.Orthographic ? 1u : 0u;
+    Visibility.JitterNdc = F.ScreenJitterNdc;
+    Graph.AddPass(
+        "LightVisibilityPass",
+        [&](RenderGraph::PassBuilder& Builder) {
+            Visibility.DepthBindless = Builder.ReadTexture(*F.PrepassDepth);
+            ReadRayHitGeometry(F, Builder);
+            Builder.WriteOverColor(Targets.TracedLightVisibility);
+            return Visibility;
+        },
+        [this, W = F.ViewW, H = F.ViewH](rhi::CommandList& PassCommand, const ScreenReflectionPushConstants& Push) {
+            PassCommand.SetFullscreenViewport(W, H);
+            PassCommand.BindGraphicsPipeline(Pipelines.LightVisibilityPipeline);
+            PassCommand.PushConstants(Pipelines.LightVisibilityPipeline, &Push, sizeof(Push), 0);
+            PassCommand.Draw(3, 1, 0, 0);
+            ++LastStats.DrawCalls;
+        }
+    );
+    Graph.AddPass(
+        "LightVisibilityFilterPass",
+        [&](RenderGraph::PassBuilder& Builder) {
+            Visibility.DepthBindless = Builder.ReadTexture(*F.PrepassDepth);
+            Visibility.SourceBindless = Builder.ReadTexture(Targets.TracedLightVisibility);
+            Builder.WriteOverColor(Targets.LightVisibility);
+            return Visibility;
+        },
+        [this, W = F.ViewW, H = F.ViewH](rhi::CommandList& PassCommand, const ScreenReflectionPushConstants& Push) {
+            PassCommand.SetFullscreenViewport(W, H);
+            PassCommand.BindGraphicsPipeline(Pipelines.LightVisibilityFilterPipeline);
+            PassCommand.PushConstants(Pipelines.LightVisibilityFilterPipeline, &Push, sizeof(Push), 0);
+            PassCommand.Draw(3, 1, 0, 0);
+            ++LastStats.DrawCalls;
+        }
+    );
+}
+
 void Renderer::ImplState::AddScreenReflectionPasses(FrameState& F) {
     if (!F.RunScreenReflections) {
         return;
@@ -116,43 +169,6 @@ void Renderer::ImplState::AddScreenReflectionPasses(FrameState& F) {
     Shared.RefineStepCount = std::min(Advanced.ScreenReflectionRefineSteps, 16u);
     Shared.ScreenEdgeFade = std::max(Advanced.ScreenReflectionEdgeFadeFraction, 0.001f);
     Shared.ThicknessPerM = Advanced.ScreenReflectionThicknessPerM;
-
-    if (RayScene.Active) {
-        ScreenReflectionPushConstants Visibility = Shared;
-        Visibility.OutputInverseResolution = Shared.DepthInverseResolution;
-        Graph.AddPass(
-            "LightVisibilityPass",
-            [&](RenderGraph::PassBuilder& Builder) {
-                Visibility.DepthBindless = Builder.ReadTexture(*F.PrepassDepth);
-                ReadRayHitGeometry(F, Builder);
-                Builder.WriteOverColor(Targets.TracedLightVisibility);
-                return Visibility;
-            },
-            [this, W = F.ViewW, H = F.ViewH](rhi::CommandList& PassCommand, const ScreenReflectionPushConstants& Push) {
-                PassCommand.SetFullscreenViewport(W, H);
-                PassCommand.BindGraphicsPipeline(Pipelines.LightVisibilityPipeline);
-                PassCommand.PushConstants(Pipelines.LightVisibilityPipeline, &Push, sizeof(Push), 0);
-                PassCommand.Draw(3, 1, 0, 0);
-                ++LastStats.DrawCalls;
-            }
-        );
-        Graph.AddPass(
-            "LightVisibilityFilterPass",
-            [&](RenderGraph::PassBuilder& Builder) {
-                Visibility.DepthBindless = Builder.ReadTexture(*F.PrepassDepth);
-                Visibility.SourceBindless = Builder.ReadTexture(Targets.TracedLightVisibility);
-                Builder.WriteOverColor(Targets.LightVisibility);
-                return Visibility;
-            },
-            [this, W = F.ViewW, H = F.ViewH](rhi::CommandList& PassCommand, const ScreenReflectionPushConstants& Push) {
-                PassCommand.SetFullscreenViewport(W, H);
-                PassCommand.BindGraphicsPipeline(Pipelines.LightVisibilityFilterPipeline);
-                PassCommand.PushConstants(Pipelines.LightVisibilityFilterPipeline, &Push, sizeof(Push), 0);
-                PassCommand.Draw(3, 1, 0, 0);
-                ++LastStats.DrawCalls;
-            }
-        );
-    }
 
     const rhi::GraphicsPipelineHandle TracePipeline =
         RayScene.Active ? Pipelines.ScreenReflectionTraceWithRaysPipeline : Pipelines.ScreenReflectionTracePipeline;
