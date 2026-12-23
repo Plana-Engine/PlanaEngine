@@ -416,6 +416,28 @@ TEST_CASE(
     );
 }
 
+TEST_CASE("Particles: six-way light brings its own textures", "[render][particles][world]") {
+    const auto WithRender = [](core::Json Render) {
+        Render["type"] = "Sprite";
+        return OneEmitterEffect(core::Json::MakeObject(), core::Json::MakeArray(), core::Json::MakeArray(), Render);
+    };
+    const core::Json Smoke = {
+        {"flipbook", {{"columns", 8}, {"rows", 8}, {"motion_texture", "engine://motion"}}},
+        {"six_way_light",
+         {{"positive_texture", "engine://positive"}, {"negative_texture", "engine://negative"}, {"self_shadow", 0.5}}},
+    };
+    const auto Render = ParseValid(WithRender(Smoke)).Emitters.at(0).Render;
+    CHECK(Render.SixWayLight.PositiveTexture.GetPath() == "engine://positive");
+    CHECK(Render.SixWayLight.NegativeTexture.GetPath() == "engine://negative");
+    CHECK(Render.SixWayLight.SelfShadow == Catch::Approx(0.5f));
+    CHECK(Render.Flipbook.MotionTexture.GetPath() == "engine://motion");
+    CHECK_FALSE(particles::ParticleEmitterDescription{}.Render.SixWayLight.PositiveTexture.IsSet());
+
+    core::Json OneSided = Smoke;
+    OneSided["six_way_light"] = {{"positive_texture", "engine://positive"}};
+    CHECK(ParseError(WithRender(OneSided)).find(".negative_texture: is required") != std::string::npos);
+}
+
 TEST_CASE("Particles: a ribbon renderer draws a strip without sprite-only keys", "[render][particles][world]") {
     const auto WithRender = [](core::Json Init, const core::Json& Render) {
         return OneEmitterEffect({{"rate_per_sec", 60.0}}, std::move(Init), core::Json::MakeArray(), Render);
@@ -2270,6 +2292,100 @@ TEST_CASE(
               )
     )
               .starts_with("emitters[0].render.lighting: a Distortion sprite bends the view behind it"));
+}
+
+namespace {
+
+[[nodiscard]] core::Json SmokeSceneLitFromTheRight() {
+    return {
+        {"schema_version", 5},
+        {"scene_name", "particle_material"},
+        {"entities",
+         core::Json::MakeArray({
+             {{"name", "PreviewCamera"},
+              {"components",
+               {{"Prefab", {{"path", "engine://prefabs/particle_preview/night_camera.prefab.json"}}},
+                {"Transform", {{"position", {0.0, 1.0, 3.0}}}}}}},
+             {{"name", "Sun"},
+              {"components",
+               {{"DirectionalLight", {{"illuminance_lux", 400.0}}}, {"Transform", {{"rotation", {0.0, 90.0, 0.0}}}}}}},
+             {{"name", "Effect"},
+              {"components",
+               {{"ParticleEffect", {{"effect_path", "game://particles/material.particle.json"}}},
+                {"Transform", {{"position", {0.0, 1.0, 0.0}}, {"rotation", {90.0, 0.0, 0.0}}}}}}},
+         })},
+    };
+}
+
+[[nodiscard]] core::Json SmokePuffs(u32 Count, f64 Alpha, f64 SelfShadow) {
+    return OneEmitterEffect(
+        {{"burst_count", Count}},
+        core::Json::MakeArray({
+            {{"type", "Lifetime"}, {"sec", 1.5}},
+            {{"type", "Size"}, {"m", 1.5}},
+            {{"type", "SpawnSphere"}, {"radius_m", 0.4}},
+            {{"type", "Color"}, {"color", {0.8, 0.8, 0.8, Alpha}}},
+        }),
+        core::Json::MakeArray(),
+        {{"type", "Sprite"},
+         {"flipbook",
+          {{"columns", 8}, {"rows", 8}, {"motion_texture", "engine://particles/textures/smoke_billow_8x8_motion"}}},
+         {"six_way_light",
+          {{"positive_texture", "engine://particles/textures/smoke_billow_8x8_positive"},
+           {"negative_texture", "engine://particles/textures/smoke_billow_8x8_negative"},
+           {"self_shadow", SelfShadow}}}}
+    );
+}
+
+[[nodiscard]] f64 MeanGreen(const render::ImageRgba8& Image, u32 FirstColumn, u32 EndColumn) {
+    f64 Sum = 0.0;
+    for (u32 Row = 0; Row < Image.Height; ++Row) {
+        for (u32 Column = FirstColumn; Column < EndColumn; ++Column) {
+            Sum += Image.Pixels[(((static_cast<usize>(Row) * Image.Width) + Column) * 4u) + 1u];
+        }
+    }
+    return Sum / (static_cast<f64>(EndColumn - FirstColumn) * Image.Height);
+}
+
+}  // namespace
+
+TEST_CASE("Particles: six-way lit smoke is bright toward the light and shades itself", "[render][particles][gpu]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory GameRoot("plana_particle_smoke");
+    std::filesystem::create_directories(GameRoot.Path / "particles");
+    std::filesystem::create_directories(GameRoot.Path / "scenes");
+    std::ofstream(GameRoot.Path / "scenes" / "particle_material.scene.json")
+        << plana::core::ToCanonicalJsonText(SmokeSceneLitFromTheRight());
+
+    render::ImageRgba8 Shaded{};
+    if (!RenderMaterialEffect(GameRoot.Path, SmokePuffs(24u, 1.0, 1.0), Shaded)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping six-way light test");
+    }
+    render::ImageRgba8 Unshaded{};
+    render::ImageRgba8 Thin{};
+    REQUIRE(RenderMaterialEffect(GameRoot.Path, SmokePuffs(24u, 1.0, 0.0), Unshaded));
+    REQUIRE(RenderMaterialEffect(GameRoot.Path, SmokePuffs(24u, 0.05, 0.0), Thin));
+    test::SaveTestImage("particles_smoke_self_shadow_with", Shaded);
+    test::SaveTestImage("particles_smoke_self_shadow_without", Unshaded);
+    test::SaveTestImage("particles_smoke_thin", Thin);
+    const u32 Middle = Shaded.Width / 2u;
+    const f64 Left = MeanGreen(Shaded, 0u, Middle);
+    const f64 Right = MeanGreen(Shaded, Middle, Shaded.Width);
+    UNSCOPED_INFO("shaded left " << Left << ", right " << Right);
+    CHECK(Right > Left * 1.3);
+    const f64 ShadedMean = MeanGreen(Shaded, 0u, Shaded.Width);
+    const f64 UnshadedMean = MeanGreen(Unshaded, 0u, Shaded.Width);
+    const f64 ThinMean = MeanGreen(Thin, 0u, Shaded.Width);
+    UNSCOPED_INFO("shaded " << ShadedMean << ", unshaded " << UnshadedMean << ", thin " << ThinMean);
+    CHECK(ShadedMean < UnshadedMean * 0.9);
+    CHECK(ThinMean < UnshadedMean * 0.8);
+
+    core::Json CrossFaded = SmokePuffs(24u, 1.0, 1.0);
+    CrossFaded["emitters"][0]["render"]["flipbook"] = {{"columns", 8}, {"rows", 8}};
+    render::ImageRgba8 Faded{};
+    REQUIRE(RenderMaterialEffect(GameRoot.Path, CrossFaded, Faded));
+    UNSCOPED_INFO("motion difference " << test::MeanAbsoluteDifference(Shaded, Faded));
+    CHECK(test::MeanAbsoluteDifference(Shaded, Faded) > 1e-4);
 }
 
 TEST_CASE("Particles: a Distortion sprite bends the view behind it and adds no light", "[render][particles][gpu]") {

@@ -150,6 +150,13 @@ struct ParticleFlipbook {
     u32 Rows = 1;
     f32 FramesPerSec = 0.0f;
     bool RandomStartFrame = false;
+    core::TexturePath MotionTexture;
+};
+
+struct ParticleSixWayLight {
+    core::TexturePath PositiveTexture;
+    core::TexturePath NegativeTexture;
+    f32 SelfShadow = 1.0f;
 };
 
 struct ParticleUvDistortion {
@@ -168,6 +175,7 @@ struct ParticleRender {
     ParticleLighting Lighting = ParticleLighting::Unlit;
     f32 EmissiveNits = 0.0f;
     core::TexturePath Texture;
+    ParticleSixWayLight SixWayLight{};
     ParticleFlipbook Flipbook{};
     ParticleStanding Standing{};
     f32 VelocityStretchSec = 0.0f;

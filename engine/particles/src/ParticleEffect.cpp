@@ -165,7 +165,7 @@ void CheckDistortion(Reader& Render, ParticleRendererType Renderer) {
 }
 
 void CheckTextureUse(Reader& Render, const ParticleEmitterDescription& Emitter) {
-    const bool HasTexture = Emitter.Render.Texture.IsSet();
+    const bool HasTexture = Emitter.Render.Texture.IsSet() || Emitter.Render.SixWayLight.PositiveTexture.IsSet();
     if (Render.Has("flipbook") && !HasTexture) {
         Render.Fail("flipbook", R"(needs a "texture")");
     }

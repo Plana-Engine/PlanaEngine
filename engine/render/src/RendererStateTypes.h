@@ -152,6 +152,7 @@ struct ParticleGpuState {
     std::vector<std::array<u32, 2>> PendingClears;
     GraphBuffer StateBuffer;
     GraphBuffer DrawBuffer;
+    GraphBuffer PuffBuffer;
     GraphBuffer RibbonBuffer;
     GraphBuffer SortKeyBuffer;
     RingStorageBuffer<FrameRingSlots> Emitters;
@@ -170,6 +171,7 @@ struct ParticleGpuState {
     bool FrameHasRibbons = false;
     bool FrameHasMeshes = false;
     bool FrameHasRefraction = false;
+    bool FrameHasSixWayLight = false;
     std::vector<ParticleMeshInstanceRange> MeshInstances;
     core::Vec3 FrameCameraMove{0.0f, 0.0f, 0.0f};
     std::vector<u32> EmitterRuns;

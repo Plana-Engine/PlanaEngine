@@ -424,6 +424,9 @@ TEST_CASE("Slang GPU struct layouts match their C++ mirrors field by field", "[r
             PLANA_CPP_FIELD(GpuParticleEmitter, DissolveEdge),
             PLANA_CPP_FIELD(GpuParticleEmitter, UvMotion),
             PLANA_CPP_FIELD(GpuParticleEmitter, Distortion),
+            PLANA_CPP_FIELD(GpuParticleEmitter, SixWayNegativeBindless),
+            PLANA_CPP_FIELD(GpuParticleEmitter, FlipbookMotionBindless),
+            PLANA_CPP_FIELD(GpuParticleEmitter, SelfShadow),
         }
     );
 

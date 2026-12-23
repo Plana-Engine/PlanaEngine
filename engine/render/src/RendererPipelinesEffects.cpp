@@ -128,6 +128,14 @@ std::vector<ShaderRecipe> EffectsShaderRecipes() {
         Stage(
             "ParticleSimulate",
             "ParticleSimulate.slang",
+            "SixWayLightMain",
+            ShaderStage::Compute,
+            "ParticleSixWayLightCS",
+            &Shaders::ParticleSixWayLightCs
+        ),
+        Stage(
+            "ParticleSimulate",
+            "ParticleSimulate.slang",
             "RunRangesMain",
             ShaderStage::Compute,
             "ParticleRunRangesCS",
@@ -267,6 +275,13 @@ std::vector<PipelineRecipe> EffectsPipelineRecipes() {
             .ComputeShader = S.ParticleSortMergeCs,
             .PushConstantBytes = sizeof(ParticleSimulatePushConstants),
             .DebugName = "ParticleSortMergePipeline",
+        };
+    }));
+    Out.push_back(Compute("ParticleSixWayLightPipeline", &Pipes::ParticleSixWayLightPipeline, [](const Shaders& S) {
+        return rhi::ComputePipelineDescription{
+            .ComputeShader = S.ParticleSixWayLightCs,
+            .PushConstantBytes = sizeof(ParticleSimulatePushConstants),
+            .DebugName = "ParticleSixWayLightPipeline",
         };
     }));
     Out.push_back(Compute("ParticleRunRangesPipeline", &Pipes::ParticleRunRangesPipeline, [](const Shaders& S) {

@@ -13,6 +13,9 @@ static const float NearFadeDistanceM = 0.25;
 #include "FogVolume.slang"
 [[vk::binding(1, 0)]] StructuredBuffer<GpuFogParams> FogParamsBuffers[];
 
+#include "SixWayLight.slang"
+#include "SpriteAxes.slang"
+
 [[vk::push_constant]] ConstantBuffer<ParticlePushConstants> Push;
 
 static const float2 QuadCorners[6] = {
@@ -27,6 +30,8 @@ struct ParticleVertexOutput {
     [[vk::location(2)]] float3 DepthFadeAndBlend : TEXCOORD1;
     [[vk::location(3)]] nointerpolation uint4 Sprite : TEXCOORD2;
     [[vk::location(4)]] nointerpolation float4 Material : TEXCOORD3;
+    [[vk::location(5)]] nointerpolation uint3 LightFromRightUpFront : TEXCOORD4;
+    [[vk::location(6)]] nointerpolation uint3 LightFromLeftDownBack : TEXCOORD5;
 };
 
 struct ParticleFragmentOutput {
@@ -43,6 +48,8 @@ ParticleVertexOutput HiddenVertex() {
     Out.DepthFadeAndBlend = float3(0.0, 1.0, 0.0);
     Out.Sprite = uint4(InvalidBindlessIndex, 0u, 0u, 0u);
     Out.Material = float4(0.0, 0.0, 0.0, 0.0);
+    Out.LightFromRightUpFront = uint3(0u, 0u, 0u);
+    Out.LightFromLeftDownBack = uint3(0u, 0u, 0u);
     return Out;
 }
 
@@ -64,6 +71,8 @@ ParticleVertexOutput RibbonVertex(GpuSceneGlobals Globals, uint SegmentIndex, fl
         (Segment.Texture.y & ParticleFlagAdditive) != 0u ? 1.0 : 0.0);
     Out.Sprite = uint4(Segment.Texture.x, 1u | (1u << 16u), 0u, Segment.Texture.y);
     Out.Material = float4(0.0, 0.0, 0.0, 0.0);
+    Out.LightFromRightUpFront = uint3(0u, 0u, 0u);
+    Out.LightFromLeftDownBack = uint3(0u, 0u, 0u);
     return Out;
 }
 
@@ -84,35 +93,9 @@ ParticleVertexOutput VertexMain(uint VertexId : SV_VertexID) {
     GpuParticle Particle = ParticleBuffers[NonUniformResourceIndex(Push.DrawBufferBindless)][DrawIndex];
 
     float Radius = Particle.PositionAndSize.w * 0.5;
-    float3 Center = Particle.PositionAndSize.xyz;
-    float3 Stretch = Particle.StretchAndRotation.xyz;
-    float3 ViewDirection = normalize(Center);
-    float3 Across = Stretch - ViewDirection * dot(Stretch, ViewDirection);
-    float AcrossLength = length(Across);
-    float3 AxisX;
-    float3 AxisY;
-    float HalfLength = Radius;
     bool Standing = (Particle.Sprite.w & ParticleFlagStanding) != 0u;
-    if (Standing) {
-        float Height = length(Stretch);
-        AxisY = Stretch / max(Height, 1e-6);
-        float3 Side = cross(ViewDirection, AxisY);
-        AxisX = dot(Side, Side) > 1e-6 ? normalize(Side) : Push.CameraRight.xyz;
-        HalfLength = Height * 0.5;
-        Center += Stretch * 0.5;
-    } else if (AcrossLength > Radius * 0.05) {
-        AxisY = Across / AcrossLength;
-        AxisX = normalize(cross(ViewDirection, AxisY));
-        HalfLength = Radius + AcrossLength * 0.5;
-        Center -= Across * 0.5;
-    } else {
-        float Angle = Particle.StretchAndRotation.w;
-        float CosAngle = cos(Angle);
-        float SinAngle = sin(Angle);
-        AxisX = Push.CameraRight.xyz * CosAngle + Push.CameraUp.xyz * SinAngle;
-        AxisY = Push.CameraUp.xyz * CosAngle - Push.CameraRight.xyz * SinAngle;
-    }
-    float3 Position = Center + AxisX * (Corner.x * Radius) + AxisY * (Corner.y * HalfLength);
+    SpriteAxes Axes = MakeSpriteAxes(Particle, Push.CameraRight.xyz, Push.CameraUp.xyz);
+    float3 Position = Axes.Center + Axes.X * (Corner.x * Radius) + Axes.Y * (Corner.y * Axes.HalfLength);
 
     ParticleVertexOutput Out;
     Out.Position = mul(Globals.CameraRelativeViewProj, float4(Position, 1.0));
@@ -124,12 +107,60 @@ ParticleVertexOutput VertexMain(uint VertexId : SV_VertexID) {
         (Particle.Sprite.w & ParticleFlagAdditive) != 0u ? 1.0 : 0.0);
     Out.Sprite = Particle.Sprite;
     Out.Material = Particle.Material;
+    Out.LightFromRightUpFront = Particle.LightFromRightUpFront.xyz;
+    Out.LightFromLeftDownBack = Particle.LightFromLeftDownBack.xyz;
     return Out;
+}
+
+GpuParticleEmitter SpriteEmitter(ParticleVertexOutput Input) {
+    return EmitterBuffers[NonUniformResourceIndex(Push.EmitterBufferBindless)][asuint(Input.Material.w)];
 }
 
 float2 FlipbookUv(float2 Uv, uint Frame, uint Columns, uint Rows) {
     float2 Cell = float2(float(Frame % Columns), float((Frame / Columns) % Rows));
     return (Cell + Uv) / float2(float(Columns), float(Rows));
+}
+
+// Two neighbour frames of a flipbook and how far to blend from the first to the second.
+struct FlipbookSample {
+    float2 FirstUv;
+    float2 SecondUv;
+    float Blend;
+};
+
+// A motion texture says how far the picture moves by the next frame. Each frame is shifted to where its smoke is at the
+// blended time, so shapes travel instead of fading over each other. It holds 0 to 1 for -0.1 to 0.1 of a frame's side.
+static const float FlipbookMotionRange = 0.1;
+
+FlipbookSample LocateFlipbook(ParticleVertexOutput Input, float2 Uv) {
+    uint Columns = max(Input.Sprite.y & 0xFFFFu, 1u);
+    uint Rows = max(Input.Sprite.y >> 16u, 1u);
+    uint FrameCount = Columns * Rows;
+    float Frame = asfloat(Input.Sprite.z);
+    uint First = uint(Frame) % FrameCount;
+    uint Second = (First + 1u) % FrameCount;
+    FlipbookSample Out;
+    Out.Blend = FrameCount > 1u ? frac(Frame) : 0.0;
+    Out.FirstUv = FlipbookUv(Uv, First, Columns, Rows);
+    Out.SecondUv = FlipbookUv(Uv, Second, Columns, Rows);
+    uint MotionTexture = SpriteEmitter(Input).FlipbookMotionBindless;
+    if (MotionTexture != InvalidBindlessIndex && Out.Blend > 0.0) {
+        Sampler2D Motion = BindlessTextures[NonUniformResourceIndex(MotionTexture)];
+        float2 FromFirst = (Motion.Sample(Out.FirstUv).rg - 0.5) * (2.0 * FlipbookMotionRange);
+        float2 ToSecond = (Motion.Sample(Out.SecondUv).rg - 0.5) * (2.0 * FlipbookMotionRange);
+        Out.FirstUv = FlipbookUv(saturate(Uv - FromFirst * Out.Blend), First, Columns, Rows);
+        Out.SecondUv = FlipbookUv(saturate(Uv + ToSecond * (1.0 - Out.Blend)), Second, Columns, Rows);
+    }
+    return Out;
+}
+
+float4 SampleFlipbook(uint TextureIndex, FlipbookSample At) {
+    Sampler2D Texture = BindlessTextures[NonUniformResourceIndex(TextureIndex)];
+    float4 Sample = Texture.Sample(At.FirstUv);
+    if (At.Blend > 0.0) {
+        Sample = lerp(Sample, Texture.Sample(At.SecondUv), At.Blend);
+    }
+    return Sample;
 }
 
 float4 SpriteShape(ParticleVertexOutput Input, float2 Uv) {
@@ -141,19 +172,41 @@ float4 SpriteShape(ParticleVertexOutput Input, float2 Uv) {
         float Falloff = saturate(1.0 - RadiusSquared);
         return float4(1.0, 1.0, 1.0, Falloff * Falloff);
     }
-    uint Columns = max(Input.Sprite.y & 0xFFFFu, 1u);
-    uint Rows = max(Input.Sprite.y >> 16u, 1u);
-    uint FrameCount = Columns * Rows;
-    float Frame = asfloat(Input.Sprite.z);
-    uint First = uint(Frame) % FrameCount;
-    uint Second = (First + 1u) % FrameCount;
-    float Blend = frac(Frame);
-    Sampler2D Texture = BindlessTextures[NonUniformResourceIndex(Input.Sprite.x)];
-    float4 Sample = Texture.Sample(FlipbookUv(Uv, First, Columns, Rows));
-    if (FrameCount > 1u && Blend > 0.0) {
-        Sample = lerp(Sample, Texture.Sample(FlipbookUv(Uv, Second, Columns, Rows)), Blend);
+    if ((Input.Sprite.w & ParticleFlagRibbon) != 0u) {
+        return BindlessTextures[NonUniformResourceIndex(Input.Sprite.x)].Sample(Uv);
     }
-    return Sample;
+    return SampleFlipbook(Input.Sprite.x, LocateFlipbook(Input, Uv));
+}
+
+struct SpriteSurface {
+    float3 Radiance;
+    float Opacity;
+};
+
+SpriteSurface ShadeSixWaySprite(ParticleVertexOutput Input, float2 Uv) {
+    FlipbookSample At = LocateFlipbook(Input, Uv);
+    float4 Positive = SampleFlipbook(Input.Sprite.x, At);
+    float3 Negative = SampleFlipbook(SpriteEmitter(Input).SixWayNegativeBindless, At).rgb;
+    SpriteSurface Out;
+    // The particle's alpha thins the smoke itself, so a fading puff loses its edges before its middle.
+    Out.Opacity = 1.0 - pow(1.0 - min(Positive.a, 0.996), Input.RadianceAndOpacity.a);
+    Out.Radiance = Input.RadianceAndOpacity.rgb;
+    for (uint Side = 0u; Side < 3u; ++Side) {
+        Out.Radiance += UnpackSharedExponent(Input.LightFromRightUpFront[Side]) * Positive[Side] +
+            UnpackSharedExponent(Input.LightFromLeftDownBack[Side]) * Negative[Side];
+    }
+    return Out;
+}
+
+SpriteSurface ShadeSprite(ParticleVertexOutput Input, float2 Uv) {
+    if ((Input.Sprite.w & ParticleFlagSixWayLight) != 0u) {
+        return ShadeSixWaySprite(Input, Uv);
+    }
+    float4 Shape = SpriteShape(Input, Uv);
+    SpriteSurface Out;
+    Out.Radiance = Input.RadianceAndOpacity.rgb * Shape.rgb;
+    Out.Opacity = Shape.a * Input.RadianceAndOpacity.a;
+    return Out;
 }
 
 struct SpriteMaterial {
@@ -161,10 +214,6 @@ struct SpriteMaterial {
     float Visible;
     float3 EdgeRadiance;
 };
-
-GpuParticleEmitter SpriteEmitter(ParticleVertexOutput Input) {
-    return EmitterBuffers[NonUniformResourceIndex(Push.EmitterBufferBindless)][asuint(Input.Material.w)];
-}
 
 SpriteMaterial ApplySpriteMaterial(ParticleVertexOutput Input, float2 Uv) {
     SpriteMaterial Out;
@@ -208,7 +257,7 @@ float2 RefractionShift(ParticleVertexOutput Input, float2 Uv) {
 ParticleFragmentOutput FragmentMain(ParticleVertexOutput Input) {
     SpriteMaterial Material =
         ApplySpriteMaterial(Input, float2(Input.Corner.x * 0.5 + 0.5, 0.5 - Input.Corner.y * 0.5));
-    float4 Shape = SpriteShape(Input, Material.Uv);
+    SpriteSurface Surface = ShadeSprite(Input, Material.Uv);
     GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
     float Near = Globals.CameraParams.x;
 
@@ -219,7 +268,7 @@ ParticleFragmentOutput FragmentMain(ParticleVertexOutput Input) {
     float Fade = saturate((SceneViewDepth - ParticleViewDepth) / Input.DepthFadeAndBlend.y);
     Fade *= saturate((ParticleViewDepth - Near) / NearFadeDistanceM);
 
-    float Alpha = Input.RadianceAndOpacity.a * Shape.a * Material.Visible * Fade;
+    float Alpha = Surface.Opacity * Material.Visible * Fade;
     if (Alpha <= 1e-4) {
         discard;
     }
@@ -232,7 +281,7 @@ ParticleFragmentOutput FragmentMain(ParticleVertexOutput Input) {
     }
     bool Additive = Input.DepthFadeAndBlend.z > 0.5;
     float Transmittance = Additive ? 1.0 : 1.0 - Alpha;
-    float3 Color = Input.RadianceAndOpacity.rgb * Shape.rgb + Material.EdgeRadiance;
+    float3 Color = Surface.Radiance + Material.EdgeRadiance;
     if (Globals.FogParamsBindless != 0xFFFFFFFFu) {
         GpuFogParams Fog = FogParamsBuffers[NonUniformResourceIndex(Globals.FogParamsBindless)][0];
         float4 Volume = FogInFrontOf(Fog, Globals.FogIntegratedBindless, Input.Position.xy, ParticleViewDepth);

@@ -39,6 +39,7 @@ static const u32 ParticleFlagMesh = 8u;
 static const u32 ParticleFlagMaterial = 16u;
 static const u32 ParticleFlagRefraction = 32u;
 static const u32 ParticleFlagStanding = 64u;
+static const u32 ParticleFlagSixWayLight = 128u;
 static const u32 ParticleRibbonDrawBit = 0x80000000u;
 
 static const u32 RayMaskStatic = 1u;
@@ -484,6 +485,17 @@ struct GpuParticle {
     Vec4 StretchAndRotation = {0.0f, 0.0f, 0.0f, 0.0f};
     UVec4 Sprite = {0u, 0u, 0u, 0u};
     Vec4 Material = {0.0f, 0.0f, 0.0f, 0.0f};
+    UVec4 LightFromRightUpFront = {0u, 0u, 0u, 0u};
+    UVec4 LightFromLeftDownBack = {0u, 0u, 0u, 0u};
+};
+
+struct GpuParticlePuff {
+    Vec4 PositionAndRadius = {0.0f, 0.0f, 0.0f, 0.0f};
+    Vec4 ColorAndOpticalDepth = {0.0f, 0.0f, 0.0f, 0.0f};
+    u32 DrawIndex = InvalidBindlessIndex;
+    u32 Reserved0 = 0u;
+    u32 Reserved1 = 0u;
+    u32 Reserved2 = 0u;
 };
 
 struct GpuParticleRibbonSegment {
@@ -533,6 +545,10 @@ struct GpuParticleEmitter {
     Vec4 DissolveEdge = {0.0f, 0.0f, 0.0f, 0.0f};
     Vec4 UvMotion = {0.0f, 0.0f, 0.0f, 0.0f};
     Vec4 Distortion = {0.0f, 0.0f, 0.0f, 0.0f};
+    u32 SixWayNegativeBindless = InvalidBindlessIndex;
+    u32 FlipbookMotionBindless = InvalidBindlessIndex;
+    f32 SelfShadow = 0.0f;
+    u32 Reserved0 = 0u;
 };
 
 struct GpuParticleSpawn {
@@ -575,6 +591,7 @@ struct ParticleSimulatePushConstants {
     u32 FirstSpawn = 0;
     u32 LastStep = 1;
     f32 TimeSec = 0.0f;
+    u32 PuffBufferBindless = InvalidBindlessIndex;
 };
 
 struct ParticlePushConstants {

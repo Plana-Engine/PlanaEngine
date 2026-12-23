@@ -405,8 +405,50 @@ template <typename ValuesType, typename GetValuesType>
                 .AtLeast(0.0)
                 .Describe("0 plays every frame once over the particle's life")
                 .Field("RandomStartFrame", &ParticleFlipbook::RandomStartFrame)
+                .Field("MotionTexture", &ParticleFlipbook::MotionTexture)
+                .Describe(
+                    "Same grid of frames; linear red and green say how far right and down the picture moves by the "
+                    "next frame, 0 to 1 for -0.1 to 0.1 of a frame, so frames flow into each other instead of fading"
+                )
         ),
         Emitter{.Render = {.Flipbook = {.Columns = 4, .Rows = 4}}}
+    );
+}
+
+[[nodiscard]] ParticleSection DescribeSixWayLight() {
+    return MakeSection(
+        ParticleSectionKind::RenderOption,
+        "six_way_light",
+        {ParticleRendererType::Sprite},
+        [](Emitter& Owner) -> ParticleSixWayLight& {
+            return Owner.Render.SixWayLight;
+        },
+        std::move(
+            core::TypeBuilder<ParticleSixWayLight>(
+                "Lights the sprite as a volume, for smoke and clouds: two textures baked with light from six sides "
+                "take the place of \"texture\" and \"lighting\""
+            )
+                .Field("PositiveTexture", &ParticleSixWayLight::PositiveTexture)
+                .Required()
+                .Describe(
+                    "Red, green, blue: light from the right, from above, from the viewer; alpha: opacity, which the "
+                    "particle's alpha lowers by thinning the smoke"
+                )
+                .Field("NegativeTexture", &ParticleSixWayLight::NegativeTexture)
+                .Required()
+                .Describe("Red, green, blue: light from the left, from below, from behind")
+                .Field("SelfShadow", &ParticleSixWayLight::SelfShadow)
+                .AtLeast(0.0)
+                .Describe("How much the emitter's particles shade each other; 0 is not at all")
+        ),
+        Emitter{
+            .Render = {
+                .SixWayLight = {
+                    .PositiveTexture = core::TexturePath("engine://particles/textures/smoke_billow_8x8_positive"),
+                    .NegativeTexture = core::TexturePath("engine://particles/textures/smoke_billow_8x8_negative"),
+                },
+            }
+        }
     );
 }
 
@@ -475,6 +517,7 @@ template <typename ValuesType, typename GetValuesType>
         Sections.push_back(DescribeRenderer(Type));
     }
     Sections.push_back(DescribeFlipbook());
+    Sections.push_back(DescribeSixWayLight());
     Sections.push_back(DescribeStanding());
     Sections.push_back(DescribeUvDistortion());
     return Sections;

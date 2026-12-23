@@ -44,6 +44,7 @@ constexpr u32 ParticleSortStepGroupSize = 256u;
         (Emitter.Ribbon ? ParticleFlagRibbon : 0u) | (Emitter.MeshPath.empty() ? 0u : ParticleFlagMesh) |
         (Emitter.RefractionStrength > 0.0f ? ParticleFlagRefraction : 0u) |
         (Emitter.StandingHeightRatio > 0.0f ? ParticleFlagStanding : 0u);
+    Gpu.SelfShadow = std::max(Emitter.SelfShadow, 0.0f);
     for (u32 Key = 0; Key < SizeKeyCount; ++Key) {
         const u32 Lane = (Key % 2u) * 2u;
         Gpu.SizeKeys[Key / 2u][static_cast<i32>(Lane)] = Emitter.SizeKeys[Key].x;
@@ -155,6 +156,11 @@ bool Renderer::ImplState::EnsureParticleRibbonBuffer() {
     return !Particles.FrameHasRibbons || EnsureStorageBuffer(Particles.RibbonBuffer, Bytes, "ParticleRibbonSegments");
 }
 
+bool Renderer::ImplState::EnsureParticlePuffBuffer() {
+    const usize Bytes = Particles.Slots.GetCapacity() * sizeof(GpuParticlePuff);
+    return !Particles.FrameHasSixWayLight || EnsureStorageBuffer(Particles.PuffBuffer, Bytes, "ParticlePuffs");
+}
+
 bool Renderer::ImplState::LayOutParticleSlots() {
     ParticleGpuState& State = Particles;
     const std::vector<RenderParticleEmitter>& Emitters = ActiveScene.ParticleEmitters;
@@ -234,6 +240,7 @@ void Renderer::ImplState::BuildParticleEmitters(const CameraData& Camera, u32 Ri
     State.FrameSlotCount = 0;
     State.FrameHasRibbons = false;
     State.FrameHasRefraction = false;
+    State.FrameHasSixWayLight = false;
     State.FrameHasMeshes = false;
     std::ranges::fill(State.RunSlotCounts, 0u);
     for (usize Index = 0; Index < ActiveScene.ParticleEmitters.size(); ++Index) {
@@ -255,6 +262,12 @@ void Renderer::ImplState::BuildParticleEmitters(const CameraData& Camera, u32 Ri
                 .Alpha = ResolveParticleTexture(Emitter.AlphaMaskPath),
             }
         );
+        Gpu.FlipbookMotionBindless = ResolveParticleTexture(Emitter.FlipbookMotionPath);
+        Gpu.SixWayNegativeBindless = ResolveParticleTexture(Emitter.SixWayNegativePath);
+        if (Gpu.SixWayNegativeBindless != InvalidBindlessIndex && Gpu.TextureBindless != InvalidBindlessIndex) {
+            Gpu.Flags |= ParticleFlagSixWayLight;
+            State.FrameHasSixWayLight = true;
+        }
         const u32 Run = State.EmitterRuns[Index];
         Gpu.DrawRun = Run;
         State.FrameHasRibbons = State.FrameHasRibbons || Emitter.Ribbon;
@@ -348,7 +361,8 @@ bool Renderer::ImplState::PrepareParticles(const CameraData& Camera, u32 RingSlo
     BuildParticleEmitters(Camera, RingSlot);
     BuildParticleSteps(Simulate);
     State.FrameSortCount = std::max(ParticleSortBlock, std::bit_ceil(State.FrameSlotCount));
-    if (!EnsureParticleBuffers(0u, State.FrameSortCount) || !EnsureParticleRibbonBuffer()) {
+    if (!EnsureParticleBuffers(0u, State.FrameSortCount) || !EnsureParticleRibbonBuffer() ||
+        !EnsureParticlePuffBuffer()) {
         return false;
     }
     const usize EmitterBytes = State.CpuEmitters.size() * sizeof(GpuParticleEmitter);
@@ -575,11 +589,16 @@ void Renderer::ImplState::AddParticleSimulatePass(FrameState& F) {
             if (State.FrameHasRibbons) {
                 Push.RibbonBufferBindless = Builder.WriteBuffer(State.RibbonBuffer);
             }
+            if (State.FrameHasSixWayLight) {
+                Push.PuffBufferBindless = Builder.WriteBuffer(State.PuffBuffer);
+            }
             return Push;
         },
         [this,
          UpdateGroups,
          StateBuffer = State.StateBuffer.GetHandle(),
+         DrawBuffer = State.DrawBuffer.GetHandle(),
+         PuffBuffer = State.PuffBuffer.GetHandle(),
          SortBuffer = State.SortKeyBuffer.GetHandle(),
          StatsBuffer = State.Stats[F.RingSlot].GetHandle()](
             rhi::CommandList& PassCommand,
@@ -588,6 +607,13 @@ void Renderer::ImplState::AddParticleSimulatePass(FrameState& F) {
             constexpr rhi::ResourceState ReadWrite = rhi::ResourceState::StorageReadWrite;
             RecordParticleSteps(PassCommand, Push, Pipelines.ParticleUpdatePipeline);
             PassCommand.BufferTransition(StatsBuffer, ReadWrite, ReadWrite);
+            if (Push.PuffBufferBindless != rhi::Device::InvalidBindlessIndex) {
+                PassCommand.BufferTransition(DrawBuffer, ReadWrite, ReadWrite);
+                PassCommand.BufferTransition(PuffBuffer, ReadWrite, ReadWrite);
+                PassCommand.BindComputePipeline(Pipelines.ParticleSixWayLightPipeline);
+                PassCommand.PushComputeConstants(Pipelines.ParticleSixWayLightPipeline, &Push, sizeof(Push), 0);
+                PassCommand.Dispatch(UpdateGroups, Push.EmitterCount, 1);
+            }
             if (Push.RibbonBufferBindless != rhi::Device::InvalidBindlessIndex) {
                 PassCommand.BufferTransition(StateBuffer, ReadWrite, ReadWrite);
                 PassCommand.BindComputePipeline(Pipelines.ParticleRibbonPipeline);

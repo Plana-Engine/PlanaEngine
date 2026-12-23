@@ -446,9 +446,14 @@ void ExtractInstanceParticles(
             .Lit = Emitter.Render.Lighting == particles::ParticleLighting::Lit,
             .Additive = Emitter.Render.BlendMode == particles::ParticleBlendMode::Additive,
             .RefractionStrength = Emitter.Render.RefractionStrength,
-            .TexturePath = Emitter.Render.Texture.GetPath(),
+            .TexturePath = Emitter.Render.SixWayLight.PositiveTexture.IsSet()
+                ? Emitter.Render.SixWayLight.PositiveTexture.GetPath()
+                : Emitter.Render.Texture.GetPath(),
+            .SixWayNegativePath = Emitter.Render.SixWayLight.NegativeTexture.GetPath(),
+            .SelfShadow = std::max(Emitter.Render.SixWayLight.SelfShadow, 0.0f),
             .FlipbookColumns = Emitter.Render.Flipbook.Columns,
             .FlipbookRows = Emitter.Render.Flipbook.Rows,
+            .FlipbookMotionPath = Emitter.Render.Flipbook.MotionTexture.GetPath(),
             .FlipbookFramesPerSec = Emitter.Render.Flipbook.FramesPerSec,
             .FlipbookRandomStartFrame = Emitter.Render.Flipbook.RandomStartFrame,
             .StandingHeightRatio = std::max(Emitter.Render.Standing.HeightRatio, 0.0f),
