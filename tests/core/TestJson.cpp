@@ -9,6 +9,8 @@
 #include <utility>
 #include <vector>
 
+#include "TestResult.h"
+#include "TestValueOf.h"
 #include "TestJsonText.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
@@ -17,10 +19,10 @@
 using plana::core::Json;
 
 TEST_CASE("Json preserves comment delimiters inside strings while skipping surrounding comments", "[core]") {
-    const auto Parsed = Json::Parse(R"({
+    const Json Parsed = plana::test::ValueOf(Json::Parse(R"({
         /* asset */ "path": "engine://textures/stone",
         "pattern": "a/*b*/c" // literal delimiters
-    })");
+    })"));
     CHECK(Parsed == Json{{"path", "engine://textures/stone"}, {"pattern", "a/*b*/c"}});
 }
 

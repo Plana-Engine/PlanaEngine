@@ -289,14 +289,11 @@ void ParticleSimulation::SetLiveParticleCounts(
     for (const ParticleLiveCount& Count : Counts) {
         ByKey[Count.RenderKey] = Count.LiveParticles;
     }
-    const auto Apply = [&ByKey](ParticleEffectInstance& Instance) {
+    for (auto& [Id, Instance] : Instances.EntityInstances) {
         for (ParticleEmitterState& State : Instance.States) {
             const auto Found = ByKey.find(State.RenderKey);
             State.LiveParticles = (Found != ByKey.end()) ? Found->second : 0u;
         }
-    };
-    for (auto& [Id, Instance] : Instances.EntityInstances) {
-        Apply(Instance);
     }
 }
 

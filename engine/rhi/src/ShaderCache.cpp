@@ -52,7 +52,7 @@ struct FileHeader {
         Item.ReadRequired("path", Out.Path);
         Item.ReadRequired("hash", Out.ContentHash);
     });
-    Reader.ReadRaw("reflection", ReflectionJson);
+    Reader.Read("reflection", ReflectionJson);
     if (!Reader.Finish()) {
         return std::nullopt;
     }

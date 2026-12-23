@@ -70,10 +70,7 @@ void ReadEntityEntry(core::JsonObjectReader& Entry, PrefabEntity& Out) {
     Root.ReadRequired("schema_version", SchemaVersion);
     Root.Read("scene_name", SceneName);
     Root.Read("required_game_module", OutRequiredGameModule);
-    Root.ReadArray("entities", OutEntities, ReadEntityEntry);
-    if (!Root.Has("entities")) {
-        Root.Fail("entities", "is required (a prefab is a scene file with one root entity)");
-    }
+    Root.ReadRequiredArray("entities", OutEntities, ReadEntityEntry);
     if (core::Result<void> Read = Root.Finish(); !Read) {
         return core::Fail(std::move(Read).error());
     }

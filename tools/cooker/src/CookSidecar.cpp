@@ -24,7 +24,7 @@ void ReadCookSidecarRule(core::JsonObjectReader& Reader, CookSidecarMaterialRule
     Reader.Read("toon_control", Rule.ToonControl);
     for (const std::string& Key : Reader.Keys()) {
         if (asset::IsMaterialRuleField(Key)) {
-            Reader.ReadRaw(Key, Rule.LookFields[Key]);
+            Reader.Read(Key, Rule.LookFields[Key]);
         }
     }
 }

@@ -79,11 +79,7 @@ core::Result<PlayerSettings> PlayerSettingsFromJson(
     core::Json GraphicsSection;
     core::JsonObjectReader Reader(Root, "settings");
     Reader.Read("schema_version", Version);
-    if (!Reader.Has("graphics")) {
-        Reader.Fail("graphics", "is required");
-    } else {
-        Reader.ReadRaw("graphics", GraphicsSection);
-    }
+    Reader.ReadRequired("graphics", GraphicsSection);
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(std::move(Read).error());
     }

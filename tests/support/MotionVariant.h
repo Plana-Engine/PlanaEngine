@@ -51,13 +51,13 @@ struct MotionVariant {
     Parsed.Id = std::move(Id);
     core::JsonObjectReader Reader(Root, Parsed.Id);
     Reader.ReadRequired("title", Parsed.Title);
-    Reader.ReadRaw("player_components", Parsed.PlayerComponents);
+    Reader.Read("player_components", Parsed.PlayerComponents);
     Reader.Read("flat_only", Parsed.FlatOnly);
     Reader.ReadArray("tuning_patches", Parsed.TuningPatches, [](core::JsonObjectReader& Item, MotionTuningPatch& Out) {
         Item.ReadRequired("domain", Out.Domain);
-        Item.ReadRaw("fields", Out.Fields);
+        Item.Read("fields", Out.Fields);
     });
-    Reader.ReadRaw("graph_patch", Parsed.GraphPatch);
+    Reader.Read("graph_patch", Parsed.GraphPatch);
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         OutError = std::move(Read).error().Message;
         return false;

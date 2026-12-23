@@ -134,7 +134,7 @@ void UndoStep::BeforeComponentFields(
     core::JsonObjectReader Reader(Value, std::string(Component), core::JsonObjectReader::UnknownKeys::Allow);
     for (const std::string& Field : Fields) {
         if (Reader.Has(Field) && !Before.Fields.Contains(Field)) {
-            Reader.ReadRaw(Field, Before.Fields[Field]);
+            Reader.Read(Field, Before.Fields[Field]);
         }
     }
 }
@@ -177,7 +177,7 @@ void UndoStep::BeforeEntityDestroyed(const world::World& SourceWorld, world::Ent
     const core::Json Live = SourceWorld.SerializeEntity(Entity, core::FieldFilter::Editable);
     core::JsonObjectReader LiveReader(Live, "entity", core::JsonObjectReader::UnknownKeys::Allow);
     core::Json LiveComponents = core::Json::MakeObject();
-    LiveReader.ReadRaw("components", LiveComponents);
+    LiveReader.Read("components", LiveComponents);
     if (LiveComponents.IsObject()) {
         for (const auto& [Component, Values] : LiveComponents.Members()) {
             if (!Whole["components"].Contains(Component)) {
@@ -443,7 +443,7 @@ void UndoStep::RestoreEntity(runtime::Runtime& TargetRuntime, const EntityBefore
         std::string Name;
         core::Json Components;
         DestroyedReader.Read("name", Name);
-        DestroyedReader.ReadRaw("components", Components);
+        DestroyedReader.Read("components", Components);
         Entity = TargetWorld.SpawnWithUuid(Name, Before.Id);
         if (!Entity.IsValid()) {
             Result.Problems.push_back(

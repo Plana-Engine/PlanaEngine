@@ -330,7 +330,7 @@ core::Result<SceneEditSet> SceneEditSet::FromJson(const core::Json& Root) {
     SceneEditSet Set;
     core::Json List = core::Json::MakeArray();
     core::JsonObjectReader RootReader(Root, "scene_edits");
-    RootReader.ReadRaw("entities", List);
+    RootReader.Read("entities", List);
     if (core::Result<void> Read = RootReader.Finish(); !Read) {
         return core::Fail(std::move(Read).error());
     }
@@ -348,8 +348,8 @@ core::Result<SceneEditSet> SceneEditSet::FromJson(const core::Json& Root) {
         Reader.Read("spawned", Edits.Spawned);
         Reader.Read("destroyed", Edits.Destroyed);
         Reader.Read("replaces_file_entry", Edits.ReplacesFileEntry);
-        Reader.ReadRaw("header", Edits.Header);
-        Reader.ReadRaw("changed_fields", Changed);
+        Reader.Read("header", Edits.Header);
+        Reader.Read("changed_fields", Changed);
         Reader.Read("removed_components", Removed);
         if (core::Result<void> Read = Reader.Finish(); !Read) {
             return core::Fail(std::move(Read).error());

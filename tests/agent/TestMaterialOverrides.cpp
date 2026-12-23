@@ -6,6 +6,7 @@
 #include <string>
 #include <string_view>
 
+#include "TestValueOf.h"
 #include "TestAgentTools.h"
 #include "TestConsoleSilence.h"
 #include "TestPaths.h"

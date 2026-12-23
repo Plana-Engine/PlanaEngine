@@ -191,14 +191,14 @@ TEST_CASE("JsonObjectReader allow-unknown mode and raw passthrough", "[core][jso
     Json Extras;
     JsonObjectReader Reader(Object, "spring", JsonObjectReader::UnknownKeys::Allow);
     Reader.Read("name", Name);
-    Reader.ReadRaw("extras", Extras);
+    Reader.Read("extras", Extras);
     CHECK(FinishError(Reader).empty());
     CHECK(Name == "hair");
     CHECK(Extras == Json{{"note", "kept"}});
 
     JsonObjectReader Strict(Object, "spring");
     Strict.Read("name", Name);
-    Strict.ReadRaw("extras", Extras);
+    Strict.Read("extras", Extras);
     CHECK(FinishError(Strict) == "spring: unknown key 'vendor_extension' (known: name, extras)");
 
     const Json MapJson = {{"weights", {{"2", 0.5}, {"7", 1.0}}}};

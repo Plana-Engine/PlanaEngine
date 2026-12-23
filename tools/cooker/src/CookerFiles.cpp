@@ -94,8 +94,8 @@ core::Result<core::Json> LoadManifest(const std::filesystem::path& ManifestFile)
     core::Json Assets = core::Json::MakeObject();
     core::Json Models = core::Json::MakeObject();
     Reader.Read("schema_version", SchemaVersion);
-    Reader.ReadRaw("assets", Assets);
-    Reader.ReadRaw("models", Models);
+    Reader.Read("assets", Assets);
+    Reader.Read("models", Models);
     if (const core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(Read.error());
     }

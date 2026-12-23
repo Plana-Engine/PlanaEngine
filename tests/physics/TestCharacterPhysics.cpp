@@ -212,9 +212,9 @@ TEST_CASE(
     REQUIRE(Assets.Initialize(Vfs, Jobs));
 
     physics::PhysicsWorld Physics;
-    REQUIRE(Physics.Initialize(Jobs, &Assets));
+    Physics.Initialize(Jobs, &Assets);
     Physics.Shutdown();
-    REQUIRE(Physics.Initialize(Jobs, &Assets));
+    Physics.Initialize(Jobs, &Assets);
 
     world::World World;
     physics::PhysicsWorld::RegisterComponents(World);
@@ -277,7 +277,7 @@ TEST_CASE(
     REQUIRE(World.IsAlive(ZoneTrigger));
     World.Despawn(ZoneTrigger);
 
-    const core::Json PhysicsInspect = Physics.Inspect();
+    const core::Json PhysicsInspect = Physics.Inspect(World);
     REQUIRE(PhysicsInspect["tracked_characters"] == 1u);
     REQUIRE(PhysicsInspect["characters"].Size() == 1u);
     CHECK(PhysicsInspect["characters"][0]["state"] == "Grounded");

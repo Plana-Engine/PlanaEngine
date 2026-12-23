@@ -33,9 +33,9 @@ namespace {
     UnsavedEditsFile::Leftover Read;
     core::JsonObjectReader Reader(*Root, "unsaved edits");
     Reader.ReadRequired("scene_path", Read.ScenePath);
-    Reader.ReadRaw("scene_edits", Read.SceneEdits);
-    Reader.ReadRaw("tunings", Read.Tunings);
-    Reader.ReadRaw("materials", Read.Materials);
+    Reader.Read("scene_edits", Read.SceneEdits);
+    Reader.Read("tunings", Read.Tunings);
+    Reader.Read("materials", Read.Materials);
     if (core::Result<void> Done = Reader.Finish(); !Done) {
         return core::Fail(std::move(Done).error());
     }

@@ -99,10 +99,7 @@ void ReadSceneEntry(core::JsonObjectReader& Entry, SceneEntry& Out) {
     Root.Read("schema_version", SchemaVersion);
     Root.Read("scene_name", File.SceneName);
     Root.Read("required_game_module", File.RequiredGameModule);
-    if (!Root.Has("entities")) {
-        Root.Fail("entities", "is required");
-    }
-    Root.ReadArray("entities", File.Entities, ReadSceneEntry);
+    Root.ReadRequiredArray("entities", File.Entities, ReadSceneEntry);
     if (core::Result<void> Read = Root.Finish(); !Read) {
         return core::Fail(std::move(Read).error());
     }

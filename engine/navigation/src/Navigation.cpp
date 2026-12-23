@@ -161,8 +161,13 @@ void NavigationService::FinishRebuild(core::JobSystem& Jobs) {
     }
     auto& BuildResult = *FinishedBuild->Result;
     if (!BuildResult) {
-        if (BuildResult.error().Code != core::ErrorCode::InvalidData) {
-            PLANA_LOG_WARN("Navigation rebuild failed: {}", BuildResult.error().Message);
+        const bool NothingWalkableLeft = BuildResult.error().Code == core::ErrorCode::InvalidData;
+        PLANA_LOG_WARN(
+            "Navigation rebuild: {}; {}",
+            BuildResult.error().Message,
+            NothingWalkableLeft ? "the scene has no navigation mesh now" : "the old navigation mesh stays"
+        );
+        if (!NothingWalkableLeft) {
             return;
         }
         Mesh.reset();
@@ -251,13 +256,13 @@ void BuildNavigationMesh(BuildNavigationMeshWorld& World) {
     }
     auto& Jobs = World.GetResource<core::JobSystem>();
     Navigation.FinishRebuild(Jobs);
-    if (!Navigation.IsBuilt()) {
-        const physics::NavigationGeometry Level =
-            World.GetResource<physics::PhysicsWorld>().CollectNavigationGeometry();
-        Navigation.Build(Level.Origin, Level.Triangles, &Jobs);
-    } else if (Rebuild) {
+    if (!Navigation.IsBuilt() || Rebuild) {
         physics::NavigationGeometry Level = World.GetResource<physics::PhysicsWorld>().CollectNavigationGeometry();
-        Navigation.BeginRebuild(Level.Origin, std::move(Level.Triangles), Jobs);
+        if (Navigation.IsBuilt()) {
+            Navigation.BeginRebuild(Level.Origin, std::move(Level.Triangles), Jobs);
+        } else {
+            Navigation.Build(Level.Origin, Level.Triangles, &Jobs);
+        }
     }
     std::vector<NavigationObstacle> Boxes;
     World.Each<NavigationObstacleComponent, world::GlobalTransformComponent>(
@@ -286,6 +291,11 @@ void Halt(physics::CharacterMoveInputComponent* MoveInput) {
     }
 }
 
+[[nodiscard]] core::Vec2 GroundOffset(const core::WorldPosition64& From, const core::WorldPosition64& To) {
+    const core::Vec3 Offset{To.OffsetFrom(From)};
+    return {Offset.x, Offset.z};
+}
+
 void Steer(
     NavigationAgentRuntimeComponent& Agent,
     const NavigationAgentComponent& Settings,
@@ -308,17 +318,8 @@ void Steer(
             return;
         }
     }
-    while (Agent.NextCorner < Agent.Corners.size()) {
-        const core::Vec3 Offset{Agent.Corners[Agent.NextCorner].OffsetFrom(Position)};
-        const f32 Across = glm::length(core::Vec2{Offset.x, Offset.z});
-        const bool IsLast = Agent.NextCorner + 1 == Agent.Corners.size();
-        if (Across > Settings.ArriveDistanceM) {
-            break;
-        }
-        if (IsLast) {
-            Agent.NextCorner = static_cast<u32>(Agent.Corners.size());
-            break;
-        }
+    while (Agent.NextCorner < Agent.Corners.size() &&
+           glm::length(GroundOffset(Position, Agent.Corners[Agent.NextCorner])) <= Settings.ArriveDistanceM) {
         ++Agent.NextCorner;
     }
     if (Agent.NextCorner >= Agent.Corners.size()) {
@@ -329,8 +330,8 @@ void Steer(
     if (MoveInput == nullptr) {
         return;
     }
-    const core::Vec3 Offset{Agent.Corners[Agent.NextCorner].OffsetFrom(Position)};
-    const core::Vec3 Direction = glm::normalize(core::Vec3{Offset.x, 0.0f, Offset.z});
+    const core::Vec2 Offset = GroundOffset(Position, Agent.Corners[Agent.NextCorner]);
+    const core::Vec3 Direction = glm::normalize(core::Vec3{Offset.x, 0.0f, Offset.y});
     MoveInput->ReferenceYawRad = core::Radians{0.0f};
     MoveInput->MoveInput = core::Vec2{glm::dot(Direction, core::Axis::Right), glm::dot(Direction, core::Axis::Forward)};
 }
@@ -361,7 +362,7 @@ void FollowPaths(FollowPathsWorld& World) {
                     Agent.Status = NavigationAgentStatus::Moving;
                     Agent.Destination = Move.Destination;
                     Agent.Corners.clear();
-                    Agent.PlannedMeshVersion = 0;
+                    Agent.PlannedMeshVersion.reset();
                 }
             }
             for (const world::EntityId Target : Stops) {

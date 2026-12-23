@@ -116,7 +116,7 @@ void ReadCheck(core::JsonObjectReader& Reader, PlaytestCheck& Out, const std::ve
         if (Reader.Has(Key)) {
             ++Found;
             Out.Compare = Compare;
-            Reader.ReadRaw(Key, Out.Value);
+            Reader.Read(Key, Out.Value);
         }
     }
     if (Found != 1) {
@@ -163,10 +163,7 @@ void ReadStep(core::JsonObjectReader& Reader, PlaytestStep& Out, const std::vect
             break;
         case PlaytestAction::WaitUntil:
         case PlaytestAction::Check:
-            if (!Reader.Has("check")) {
-                Reader.Fail("check", "is required");
-            }
-            Reader.ReadObject("check", [&Out, &Tools](core::JsonObjectReader& Check) {
+            Reader.ReadRequiredObject("check", [&Out, &Tools](core::JsonObjectReader& Check) {
                 ReadCheck(Check, Out.Condition, Tools);
             });
             if (Out.Do == PlaytestAction::WaitUntil) {

@@ -13,6 +13,7 @@
 #include <utility>
 #include <vector>
 
+#include "TestValueOf.h"
 #include "TestAgentTools.h"
 #include "TestConsoleSilence.h"
 #include "TestJsonText.h"

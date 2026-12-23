@@ -45,6 +45,7 @@ public:
     void Read(std::string_view Key, std::vector<f32>& InOutValue);
     void Read(std::string_view Key, std::vector<i32>& InOutValue);
     void Read(std::string_view Key, std::vector<u32>& InOutValue);
+    void Read(std::string_view Key, Json& InOutValue);  // any value, unchecked
 
     template <typename EnumType>
         requires std::is_enum_v<EnumType>
@@ -131,19 +132,25 @@ public:
         }
     }
 
-    void ReadRaw(std::string_view Key, Json& OutValue);
-
     [[nodiscard]] bool Has(std::string_view Key) const;
 
     [[nodiscard]] std::vector<std::string> Keys() const;
 
+    // Reads as the function without "Required" does, and fails when the key is missing.
     template <typename ValueType>
     void ReadRequired(std::string_view Key, ValueType& OutValue) {
-        if (!Has(Key)) {
-            Fail(Key, "is required");
-            return;
-        }
+        FailIfMissing(Key);
         Read(Key, OutValue);
+    }
+    template <typename ParseFunction>
+    void ReadRequiredObject(std::string_view Key, ParseFunction&& Parse) {
+        FailIfMissing(Key);
+        ReadObject(Key, std::forward<ParseFunction>(Parse));
+    }
+    template <typename ElementType, typename ParseFunction>
+    void ReadRequiredArray(std::string_view Key, std::vector<ElementType>& OutValue, ParseFunction&& Parse) {
+        FailIfMissing(Key);
+        ReadArray(Key, OutValue, std::forward<ParseFunction>(Parse));
     }
 
     [[nodiscard]] const Json* Find(std::string_view Key);
@@ -168,6 +175,11 @@ private:
     [[nodiscard]] const Json* TakeObject(std::string_view Key);
     [[nodiscard]] const Json* TakeArray(std::string_view Key);
     void Absorb(JsonObjectReader& Child);
+    void FailIfMissing(std::string_view Key) {
+        if (!Has(Key)) {
+            Fail(Key, "is required");
+        }
+    }
     void FailUnknownName(std::string_view Key, std::string_view Name, std::span<const std::string_view> Known);
 
     template <typename EnumType>

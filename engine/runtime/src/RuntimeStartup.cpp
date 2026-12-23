@@ -182,9 +182,7 @@ core::Result<void> Runtime::StartSimulationServices(StartedServices& Started) {
         .MaxBodies = Project.MaxPhysicsBodies,
         .MaxContactConstraints = Project.MaxContacts,
     };
-    if (!Self->Physics.Initialize(Self->Jobs, &Self->Assets, PhysicsConfig)) {
-        return core::Fail(core::ErrorCode::Internal, "the physics world did not start");
-    }
+    Self->Physics.Initialize(Self->Jobs, &Self->Assets, PhysicsConfig);
     Started.PhysicsUp = true;
 
     if (core::Result<void> AudioUp = Self->Audio.Initialize(audio::AudioEngineConfig{}); !AudioUp) {
