@@ -45,6 +45,7 @@ enum class FieldRowKind : u8 {
     Header,
     Group,
     Field,
+    Keys,
     Button,
 };
 
@@ -85,19 +86,23 @@ struct FieldSection {
     FieldOwnerKind OwnerKind = FieldOwnerKind::Tuning;
     std::string Owner;
     std::optional<core::Uuid> Entity;
+    // Where the fields are inside a tuning's JSON, outermost key first; empty for the tuning's own fields.
+    std::vector<std::string> Path;
     // The header has a button that takes the component off the entity.
     bool Removable = false;
 };
 
 // What a row stands for: Owner is the component or tuning name or the material path, and the name in FieldSections on
-// Header and Group rows; Field and Current are set on Field rows, with Entity when the field is a component's
-// (also on the header of one that can be removed), and Button on Button rows.
+// Header and Group rows; Field and Current are set on Field rows (a Keys row, an input key list, has no Field), with
+// Entity when the field is a component's (also on the header of one that can be removed), and Button on Button rows.
 struct FieldRowSource {
     FieldRowKind Kind = FieldRowKind::Field;
     FieldOwnerKind OwnerKind = FieldOwnerKind::Tuning;
     std::string Owner;
     std::optional<core::Uuid> Entity;
     const core::FieldDescriptor* Field = nullptr;
+    // The value's place in the owner's JSON, outermost key first; a list element is its index.
+    std::vector<std::string> Path;
     core::Json Current;
     FieldButton Button = FieldButton::Save;
 };
@@ -116,10 +121,16 @@ struct FieldRows {
         const void* Instance,
         const FieldSections& Sections
     );
-    // Adds a closable group row (closed until a person opens it) and returns whether its rows are to follow.
-    [[nodiscard]] bool AddGroup(std::string_view Group, std::string_view Label, const FieldSections& Sections);
+    // Adds a closable group row and returns whether its rows are to follow.
+    [[nodiscard]] bool AddGroup(
+        std::string_view Group,
+        std::string_view Label,
+        const FieldSections& Sections,
+        bool StartsOpen = false
+    );
     // Adds one row per field of Instance, all in the current section or group.
     void AddFields(const FieldSection& Section, const core::TypeDescriptor& Type, const void* Instance);
+    void AddField(const FieldSection& Section, const core::FieldDescriptor& Field, const void* Instance);
     void AddButton(FieldOwnerKind OwnerKind, std::string_view Owner, FieldButton Button, std::string Label);
 
     // Keeps the rows that match Search (MatchesSearch): a section or group whose name matches keeps all its rows, any
@@ -127,9 +138,6 @@ struct FieldRows {
     void KeepMatching(std::string_view Search);
 
     [[nodiscard]] const FieldRowSource* Find(const ui::UiRequestedAction& Action) const;
-
-private:
-    void AddField(const FieldSection& Section, const core::FieldDescriptor& Field, const void* Instance);
 };
 
 // Only fields a save keeps get a row: a transient or read-only one holds what the running game computes.
@@ -137,6 +145,13 @@ private:
 
 // True when Text contains Search, ignoring ASCII case; an empty Search matches everything.
 [[nodiscard]] bool MatchesSearch(std::string_view Text, std::string_view Search);
+
+// The tuning_patch fields that set the value at Path to Value; Live is the tuning's JSON now.
+[[nodiscard]] core::Json MakeTuningPatch(
+    const core::Json& Live,
+    const std::vector<std::string>& Path,
+    core::Json Value
+);
 
 // The field's new value that Action asks for, or nothing: a text field applies its text when editing ends, and text
 // that is not a value of the field's kind is ignored.
