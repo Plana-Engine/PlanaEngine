@@ -348,12 +348,12 @@ TEST_CASE(
         // Plana extension: MMD joint rotation limit carried by the PMX converter.
         CHECK(Spring.Joints[0].MaxAngleRad == 0.0f);
         CHECK(Spring.Joints[1].MaxAngleRad == Catch::Approx(0.5f));
-        CHECK(Spring.Joints[0].PosePull == 0.0f);
-        CHECK(Spring.Joints[1].PosePull == Catch::Approx(0.1f));
+        CHECK(Spring.Joints[0].PullTowardPose == 0.0f);
+        CHECK(Spring.Joints[1].PullTowardPose == Catch::Approx(0.1f));
         CHECK(Spring.Joints[0].SideJointNames.empty());
         CHECK(Spring.Joints[1].SideJointNames == std::vector<std::string>{"HairA"});
-        CHECK_FALSE(Spring.Joints[1].Rigid);
-        CHECK(Spring.Joints[2].Rigid);
+        CHECK_FALSE(Spring.Joints[1].TurnsWithParent);
+        CHECK(Spring.Joints[2].TurnsWithParent);
         // VRM 1.0 defaults for omitted joint parameters.
         CHECK(Spring.Joints[2].JointName == "HairC");
         CHECK(Spring.Joints[2].Stiffness == Catch::Approx(1.0f));
@@ -406,10 +406,10 @@ TEST_CASE(
         CHECK(Reloaded.SpringBones.Springs[0].Joints[0].GravityDirection.x == Catch::Approx(0.6f));
         CHECK(Reloaded.SpringBones.Springs[0].Joints[0].MaxAngleRad == 0.0f);
         CHECK(Reloaded.SpringBones.Springs[0].Joints[1].MaxAngleRad == Catch::Approx(0.5f));
-        CHECK(Reloaded.SpringBones.Springs[0].Joints[1].PosePull == Catch::Approx(0.1f));
+        CHECK(Reloaded.SpringBones.Springs[0].Joints[1].PullTowardPose == Catch::Approx(0.1f));
         CHECK(Reloaded.SpringBones.Springs[0].Joints[1].SideJointNames == std::vector<std::string>{"HairA"});
-        CHECK_FALSE(Reloaded.SpringBones.Springs[0].Joints[1].Rigid);
-        CHECK(Reloaded.SpringBones.Springs[0].Joints[2].Rigid);
+        CHECK_FALSE(Reloaded.SpringBones.Springs[0].Joints[1].TurnsWithParent);
+        CHECK(Reloaded.SpringBones.Springs[0].Joints[2].TurnsWithParent);
 
         core::Json LegacyJson = Parsed;
         LegacyJson.Erase("spring_bones");
@@ -1003,18 +1003,19 @@ TEST_CASE("SpringBone chains ride their anchor bone by the anchor inertia share"
 }
 
 TEST_CASE("SpringBone pose pull returns soft chains to the animated pose", "[anim][springbone]") {
-    // KawaiiPhysics-style pull: with no VRM stiffness a shoved chain only comes back through PosePull, which moves
-    // the tail a fixed share of the way to its animated position each 60 Hz step (rate-independent under substeps).
-    const auto ShoveAndSettle = [](f32 PosePull, f32& OutPeak) {
+    // KawaiiPhysics-style pull: with no VRM stiffness a shoved chain only comes back through PullTowardPose, which
+    // moves the tail a fixed share of the way to its animated position each 60 Hz step (rate-independent under
+    // substeps).
+    const auto ShoveAndSettle = [](f32 PullTowardPose, f32& OutPeak) {
         asset::SpringBoneSetDescription Description{};
         Description.Springs.push_back(MakeHairSpring(0.0f, 0.0f, 0.3f));
         for (asset::SpringBoneJointDescription& Joint : Description.Springs[0].Joints) {
-            Joint.PosePull = PosePull;
+            Joint.PullTowardPose = PullTowardPose;
         }
         SolverHarness Harness(Description);
         REQUIRE(Harness.Rig.RigBuilt);
         for (const anim::SpringBoneSimJoint& Joint : Harness.Rig.SimJoints) {
-            CHECK(Joint.PosePull == Catch::Approx(PosePull));
+            CHECK(Joint.PullTowardPose == Catch::Approx(PullTowardPose));
         }
         OutPeak = 0.0f;
         for (i32 Tick = 0; Tick < 12; ++Tick) {
@@ -1041,11 +1042,11 @@ TEST_CASE("SpringBone pose pull returns soft chains to the animated pose", "[ani
 
     asset::SpringBoneSetDescription Bad{};
     Bad.Springs.push_back(MakeHairSpring(0.0f, 0.0f, 0.3f));
-    Bad.Springs[0].Joints[0].PosePull = 4.0f;
-    Bad.Springs[0].Joints[1].PosePull = std::numeric_limits<f32>::quiet_NaN();
+    Bad.Springs[0].Joints[0].PullTowardPose = 4.0f;
+    Bad.Springs[0].Joints[1].PullTowardPose = std::numeric_limits<f32>::quiet_NaN();
     SolverHarness Clamped(Bad);
-    CHECK(Clamped.Rig.SimJoints[0].PosePull == 1.0f);
-    CHECK(Clamped.Rig.SimJoints[1].PosePull == 0.0f);
+    CHECK(Clamped.Rig.SimJoints[0].PullTowardPose == 1.0f);
+    CHECK(Clamped.Rig.SimJoints[1].PullTowardPose == 0.0f);
 }
 
 TEST_CASE("SpringBone linked strands clear a collider together", "[anim][springbone]") {
@@ -1155,7 +1156,7 @@ TEST_CASE("SpringBone locked rigid chains only move for colliders", "[anim][spri
     Description.Springs.push_back(MakeHairSpring(1.0f, 1.0f, 0.5f));
     Description.Springs[0].ColliderGroupIndices.push_back(0u);
     for (asset::SpringBoneJointDescription& Joint : Description.Springs[0].Joints) {
-        Joint.Rigid = true;
+        Joint.TurnsWithParent = true;
     }
     SolverHarness Harness(Description);
     REQUIRE(Harness.Rig.SimJoints.size() == 1u);
@@ -1200,7 +1201,7 @@ TEST_CASE("SpringBone locked rods collide along their length and carry their col
     Description.Springs.push_back(MakeHairSpring(1.0f, 1.0f, 0.5f));
     Description.Springs[0].ColliderGroupIndices = {0u, 1u};
     for (asset::SpringBoneJointDescription& Joint : Description.Springs[0].Joints) {
-        Joint.Rigid = true;
+        Joint.TurnsWithParent = true;
     }
     asset::SpringBoneSpringDescription Ribbon{};
     Ribbon.Name = "Ribbon";
@@ -1242,8 +1243,8 @@ TEST_CASE("SpringBone rigid joints swing with the joint above them", "[anim][spr
     // bones stay a straight rod while sideways gravity swings it.
     asset::SpringBoneSetDescription Description{};
     Description.Springs.push_back(MakeHairSpring(0.05f, 0.0f, 0.4f));
-    Description.Springs[0].Joints[1].Rigid = true;
-    Description.Springs[0].Joints[2].Rigid = true;
+    Description.Springs[0].Joints[1].TurnsWithParent = true;
+    Description.Springs[0].Joints[2].TurnsWithParent = true;
     for (asset::SpringBoneJointDescription& Joint : Description.Springs[0].Joints) {
         Joint.GravityPower = 2.0f;
         Joint.GravityDirection = core::Vec3{1.0f, 0.0f, 0.0f};
@@ -1268,7 +1269,7 @@ TEST_CASE("SpringBone rigid joints swing with the joint above them", "[anim][spr
 
     asset::SpringBoneSetDescription AllRigid = Description;
     for (asset::SpringBoneJointDescription& Joint : AllRigid.Springs[0].Joints) {
-        Joint.Rigid = true;
+        Joint.TurnsWithParent = true;
     }
     SolverHarness Frozen(AllRigid);
     CHECK(Frozen.Rig.SimJoints.empty());
@@ -1278,7 +1279,7 @@ TEST_CASE("SpringBone rigid joints swing with the joint above them", "[anim][spr
 
     asset::SpringBoneSetDescription VirtualEnd{};
     VirtualEnd.Springs.push_back(MakeHairSpring(0.05f, 2.0f, 0.4f));
-    VirtualEnd.Springs[0].Joints[3].Rigid = true;
+    VirtualEnd.Springs[0].Joints[3].TurnsWithParent = true;
     VirtualEnd.Springs[0].EndTailLocalOffset = core::Vec3{0.0f, -0.1f, 0.0f};
     SolverHarness Tailed(VirtualEnd);
     REQUIRE(Tailed.Rig.SimJoints.size() == 3u);

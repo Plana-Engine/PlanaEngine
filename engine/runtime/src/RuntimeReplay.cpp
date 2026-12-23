@@ -149,8 +149,7 @@ void Runtime::BeginInputRecording() {
         .StartPending = false,
         .Recorded =
             {
-                .Start = Self->Replay.Phase == ReplayPhase::Rewinding ? Self->Replay.Recorded->Start
-                                                                      : CaptureRecordedStart(),
+                .Start = Self->Replay.IsRunning() ? Self->Replay.Recorded->Start : CaptureRecordedStart(),
                 .FixedTimestepSec = TimestepSec,
                 .GameModule = Module != nullptr ? std::string(Module->GetName()) : std::string(),
             },
@@ -419,7 +418,7 @@ void Runtime::RepeatChange(const RepeatedChange& Change) {
     const auto Repeat = [&]() -> core::Result<void> {
         switch (Change.What) {
             case RepeatedChange::Kind::Request:
-                return SendRequestJson(Change.Name, Change.Value);
+                return SendRecordedRequest(Change.Name, Change.Value);
             case RepeatedChange::Kind::TuningReplace:
                 return ReplaceTuning(Change.Name, Change.Value);
             case RepeatedChange::Kind::TuningPatch:

@@ -458,7 +458,7 @@ core::Result<core::Json> EditorCommandRegistry::HandleWorldSendRequest(const Wor
     world::World& WorldRef = TargetRuntime.GetWorld();
     const std::string& TypeName = Params.Type;
     const core::Json& Fields = Params.Fields;
-    if (core::Result<void> Sent = TargetRuntime.SendRequestJson(TypeName, Fields); !Sent) {
+    if (core::Result<void> Sent = TargetRuntime.SendRecordedRequest(TypeName, Fields); !Sent) {
         const std::string& Error = Sent.error().Message;
         std::string Known;
         for (const core::TypeDescriptor* Description : WorldRef.GetRequestTypes()) {

@@ -114,7 +114,7 @@ bool Runtime::SubmitPlayerInput(u32 Slot, const platform::ResolvedInputActions& 
     return true;
 }
 
-core::Result<void> Runtime::SendRequestJson(std::string_view TypeName, const core::Json& Fields) {
+core::Result<void> Runtime::SendRecordedRequest(std::string_view TypeName, const core::Json& Fields) {
     if (core::Result<void> Sent = Self->ActiveWorld.SendRequestJson(TypeName, Fields); !Sent) {
         return Sent;
     }

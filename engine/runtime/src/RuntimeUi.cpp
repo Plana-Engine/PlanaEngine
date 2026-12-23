@@ -83,7 +83,7 @@ void Runtime::SendUiAction(const gameplay::UiActionRequest& Request) {
         return;
     }
     const core::TypeDescriptor& Type = gameplay::UiActionRequest::DescribeType();
-    if (const core::Result<void> Sent = SendRequestJson(Type.Name, Type.ToJson(&Request, core::FieldFilter::Saved));
+    if (const core::Result<void> Sent = SendRecordedRequest(Type.Name, Type.ToJson(&Request, core::FieldFilter::Saved));
         !Sent) {
         PLANA_LOG_ERROR("UI action '{}' was not sent: {}", Request.Action.GetText(), Sent.error().Message);
     }
