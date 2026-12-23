@@ -629,7 +629,7 @@ TEST_CASE("Collider lines run between the corners of the shape that collides", "
          .LineCount = 64},
         {.MeshAssetPath = plana::asset::BuiltinCylinderMeshPath,
          .Shape = plana::physics::ColliderShapeKind::Cylinder,
-         .LineCount = 68},
+         .LineCount = 72},
     }};
     for (const DrawnCollider& Drawn : Colliders) {
         INFO(Drawn.MeshAssetPath);

@@ -48,8 +48,11 @@ void DrawWireCylinder(
     const core::WorldPosition64 Bottom = Center.Translated(-Up * HalfHeight);
     DrawWireCircle(OutDebug, Top, Right, Forward, Radius, Color, 32);
     DrawWireCircle(OutDebug, Bottom, Right, Forward, Radius, Color, 32);
-    for (const core::Vec3& Side : {Right, -Right, Forward, -Forward}) {
-        OutDebug.AddLine(Top.Translated(Side * Radius), Bottom.Translated(Side * Radius), Color);
+    constexpr u32 SideCount = 8;
+    for (u32 Index = 0; Index < SideCount; ++Index) {
+        const f32 AngleRad = glm::two_pi<f32>() * static_cast<f32>(Index) / static_cast<f32>(SideCount);
+        const core::Vec3 Side = (Right * std::cos(AngleRad) + Forward * std::sin(AngleRad)) * Radius;
+        OutDebug.AddLine(Top.Translated(Side), Bottom.Translated(Side), Color);
     }
 }
 

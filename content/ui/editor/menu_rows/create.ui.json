@@ -63,13 +63,24 @@
       }
     },
     {
-      "name": "icon",
+      "name": "icon_box",
       "components": {
         "ChildOf": {
           "parent": "row"
         },
         "Node": {
           "width": "24px"
+        }
+      }
+    },
+    {
+      "name": "icon",
+      "components": {
+        "ChildOf": {
+          "parent": "icon_box"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
         },
         "Text": {
           "key": "editor.icon.entity",

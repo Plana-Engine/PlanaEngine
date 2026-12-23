@@ -15,7 +15,10 @@ struct LineVertexOutput {
 [shader("vertex")]
 LineVertexOutput VertexMain(LineVertexInput Input) {
     LineVertexOutput Output;
-    Output.Position = mul(Push.CameraRelativeViewProj, float4(Input.Position, 1.0));
+    // Positions are relative to the camera, so this keeps the line's place on screen and moves it in front of the
+    // surface that it lies on.
+    static const float SurfaceClearance = 0.998;
+    Output.Position = mul(Push.CameraRelativeViewProj, float4(Input.Position * SurfaceClearance, 1.0));
     Output.Color = Input.Color;
     return Output;
 }
