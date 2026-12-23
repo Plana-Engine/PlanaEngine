@@ -47,6 +47,11 @@ float3 PixelViewDirection(GpuSceneGlobals Globals, float2 PixelPosition) {
     return float3(Ndc.x * HalfFovSlopeX, Ndc.y * HalfFovSlopeY, -1.0);
 }
 
+// Offset is the place inside the froxel, from 0 to 1.
+float2 FroxelPixel(GpuFogParams Fog, GpuSceneGlobals Globals, uint2 Froxel, float2 Offset) {
+    return min((float2(Froxel) + Offset) * float(Fog.TilePixels), Globals.ViewportSizeAndInverse.xy - 0.5);
+}
+
 float HaltonValue(uint Index, uint Base) {
     float Fraction = 1.0;
     float Result = 0.0;
@@ -91,8 +96,7 @@ void InjectFroxels(uint3 Id : SV_DispatchThreadID) {
     }
     GpuSceneGlobals Globals = LoadGlobals();
 
-    float2 PixelPosition =
-        min((float2(Id.xy) + FroxelJitterXy(Fog)) * float(Fog.TilePixels), Globals.ViewportSizeAndInverse.xy - 0.5);
+    float2 PixelPosition = FroxelPixel(Fog, Globals, Id.xy, FroxelJitterXy(Fog));
     float Depth = SliceToDepth(Fog, float(Id.z) + Fog.AmbientAndJitter.w);
     float3 ViewPosition = PixelViewDirection(Globals, PixelPosition) * Depth;
     float3 P = mul(Fog.ViewToCameraRelative, float4(ViewPosition, 1.0)).xyz;
@@ -151,8 +155,7 @@ void TemporalFroxels(uint3 Id : SV_DispatchThreadID) {
     float Blend = Fog.LightScales.z;
     if (Fog.LightScales.w > 0.5 && Blend > 0.0) {
         GpuSceneGlobals Globals = LoadGlobals();
-        float2 PixelPosition =
-            min((float2(Id.xy) + 0.5) * float(Fog.TilePixels), Globals.ViewportSizeAndInverse.xy - 0.5);
+        float2 PixelPosition = FroxelPixel(Fog, Globals, Id.xy, float2(0.5, 0.5));
         float Depth = SliceToDepth(Fog, float(Id.z) + 0.5);
         float3 ViewPosition = PixelViewDirection(Globals, PixelPosition) * Depth;
         float3 P = mul(Fog.ViewToCameraRelative, float4(ViewPosition, 1.0)).xyz;
@@ -195,6 +198,8 @@ void IntegrateFroxels(uint3 Id : SV_DispatchThreadID) {
     if (Id.x >= Fog.GridX || Id.y >= Fog.GridY) {
         return;
     }
+    GpuSceneGlobals Globals = LoadGlobals();
+    float DistancePerDepth = length(PixelViewDirection(Globals, FroxelPixel(Fog, Globals, Id.xy, float2(0.5, 0.5))));
     float3 Accumulated = float3(0.0, 0.0, 0.0);
     float Transmittance = 1.0;
     float PreviousDepth = SliceToDepth(Fog, 0.0);
@@ -202,7 +207,7 @@ void IntegrateFroxels(uint3 Id : SV_DispatchThreadID) {
         uint Index = FroxelIndex(Fog, Id.x, Id.y, Z);
         float4 Value = FroxelReadBuffers[NonUniformResourceIndex(Push.ScatterCurrentBindless)][Index];
         float NextDepth = SliceToDepth(Fog, float(Z + 1u));
-        float Thickness = NextDepth - PreviousDepth;
+        float Thickness = (NextDepth - PreviousDepth) * DistancePerDepth;
         PreviousDepth = NextDepth;
         float Sigma = max(Value.w, 1e-6);
         float SliceT = exp(-Sigma * Thickness);
