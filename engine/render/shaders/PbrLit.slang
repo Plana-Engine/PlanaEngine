@@ -506,6 +506,46 @@ float2 ComputeAlbedoUv(PbrVertexOutput Input, GpuSceneGlobals Globals, GpuMateri
                                                 Frame.B, Frame.GeomN);
 }
 
+float SampleDepthBelowSurface(GpuMaterialData Material, float2 Uv, float Lod) {
+    return 1.0 - BindlessTextures[NonUniformResourceIndex(Material.CustomBindlessIndex)].SampleLevel(Uv, Lod).a;
+}
+
+// PROTOTYPE: parallax occlusion mapping; CustomParams.z is the depth in metres.
+float2 TraceRelief(PbrVertexOutput Input, GpuMaterialData Material, float3 GeomN, float3 V) {
+    const float DepthM = Material.CustomParams.z;
+    const float DistanceM = length(Input.CameraRelativePosition);
+    const float Fade = 1.0 - smoothstep(10.0, 16.0, DistanceM);
+    const float3 Dpdx = ddx(Input.CameraRelativePosition);
+    const float3 Dpdy = ddy(Input.CameraRelativePosition);
+    const float2 Duvdx = ddx(Input.Uv0);
+    const float2 Duvdy = ddy(Input.Uv0);
+    if (DepthM <= 0.0 || Fade <= 0.0 || Material.ShadingModel == ShadingModelToon) {
+        return Input.Uv0;
+    }
+    const float NdotV = max(dot(GeomN, V), 0.12);
+    const float3 Along = (GeomN * dot(GeomN, V) - V) / NdotV * DepthM * Fade;
+    const float A = dot(Dpdx, Dpdx), B = dot(Dpdx, Dpdy), C = dot(Dpdy, Dpdy);
+    const float Determinant = max(A * C - B * B, 1e-20);
+    const float X = dot(Along, Dpdx), Y = dot(Along, Dpdy);
+    const float2 FullOffset = ((C * X - B * Y) * Duvdx + (A * Y - B * X) * Duvdy) / Determinant;
+    float Width, Height;
+    BindlessTextures[NonUniformResourceIndex(Material.CustomBindlessIndex)].GetDimensions(Width, Height);
+    const float2 Size = float2(Width, Height);
+    const float Lod = 0.5 * log2(max(max(dot(Duvdx * Size, Duvdx * Size), dot(Duvdy * Size, Duvdy * Size)), 1.0));
+    const uint Steps = uint(clamp(length(FullOffset * Size) * exp2(-Lod) * 0.7, 4.0, 32.0));
+    const float Step = 1.0 / float(Steps);
+    float Ray = 0.0;
+    float PreviousGap = SampleDepthBelowSurface(Material, Input.Uv0, Lod);
+    float Gap = PreviousGap;
+    for (uint Index = 0u; Index < Steps && Gap > 0.0; ++Index) {
+        PreviousGap = Gap;
+        Ray += Step;
+        Gap = SampleDepthBelowSurface(Material, Input.Uv0 + FullOffset * Ray, Lod) - Ray;
+    }
+    const float Hit = Ray - Step * saturate(Gap / min(Gap - PreviousGap, -1e-5));
+    return Input.Uv0 + FullOffset * saturate(Hit);
+}
+
 struct MaterialSurface {
     SurfaceFrame Frame;
     float2 AlbedoUv;
@@ -521,7 +561,7 @@ struct MaterialSurface {
 
 // The lit passes and the normal and roughness passes all read a surface here, so they always agree about it.
 MaterialSurface EvaluateMaterialSurface<TSurface : ISurfaceMaterial>(
-    PbrVertexOutput Input,
+    PbrVertexOutput SurfaceInput,
     bool IsFrontFace,
     GpuSceneGlobals Globals,
     GpuInstanceData Instance,
@@ -529,7 +569,10 @@ MaterialSurface EvaluateMaterialSurface<TSurface : ISurfaceMaterial>(
     TSurface SurfaceShader
 ) {
     MaterialSurface Surface;
+    PbrVertexOutput Input = SurfaceInput;
     Surface.Frame = ComputeSurfaceFrame(Input, Material, IsFrontFace);
+    Input.Uv0 = TraceRelief(Input, Material, Surface.Frame.GeomN,
+                            normalize(Globals.ShadingEyePosition.xyz - Input.CameraRelativePosition));
     Surface.AlbedoUv = ComputeAlbedoUv(Input, Globals, Material, Surface.Frame);
     Surface.V = (Globals.CameraOrthographic != 0u)
         ? Globals.CameraRelativeView[2].xyz
