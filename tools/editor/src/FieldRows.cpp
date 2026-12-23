@@ -30,6 +30,7 @@ const core::TypeDescriptor& EditorFieldItem::DescribeType() {
             .Field("W", &EditorFieldItem::W)
             .Field("Checked", &EditorFieldItem::Checked)
             .Field("Fraction", &EditorFieldItem::Fraction)
+            .Field("Swatch", &EditorFieldItem::Swatch)
             .Field("Options", &EditorFieldItem::Options)
             .Field("Selected", &EditorFieldItem::Selected)
             .Build();
@@ -45,10 +46,6 @@ constexpr std::array<core::StringId, 4> AxisActions = {
     "editor.field_z"_id,
     "editor.field_w"_id,
 };
-
-std::string RowFile(std::string_view Kind) {
-    return std::format("{}{}.ui.json", RowFiles, Kind);
-}
 
 // The shortest text that reads back as the same value; Single is true for an f32 field (0.05, not 0.0500000007).
 std::string ShowNumber(const core::Json& Value, bool Single) {
@@ -185,7 +182,7 @@ EditorFieldItem MakeFieldItem(const core::FieldDescriptor& Field, const core::Js
         .Tip = Field.Description.empty() ? Field.JsonKey : std::format("{}: {}", NameInGroup(Field), Field.Description),
     };
     if (const usize Size = VectorSize(Field.Kind); Size > 0) {
-        Item.Template = RowFile(std::format("vector{}", Size));
+        Item.Template = FieldRowFile(std::format("vector{}", Size));
         std::array<std::string*, 4> Parts = {&Item.X, &Item.Y, &Item.Z, &Item.W};
         for (usize Index = 0; Index < Size && Index < Current.Size(); ++Index) {
             *Parts[Index] = ShowNumber(Current[Index], Field.Kind != core::FieldKind::WorldPosition64);
@@ -194,11 +191,11 @@ EditorFieldItem MakeFieldItem(const core::FieldDescriptor& Field, const core::Js
     }
     switch (Field.Kind) {
         case core::FieldKind::Bool:
-            Item.Template = RowFile("bool");
+            Item.Template = FieldRowFile("bool");
             Item.Checked = Current.AsBool().value_or(false);
             return Item;
         case core::FieldKind::Enum:
-            Item.Template = RowFile("enum");
+            Item.Template = FieldRowFile("enum");
             Item.Value = Current.IsString() ? *Current.AsString() : "";
             for (const core::EnumEntry& Option : Field.EnumOptions) {
                 if (Option.Name == Item.Value) {
@@ -224,7 +221,7 @@ EditorFieldItem MakeFieldItem(const core::FieldDescriptor& Field, const core::Js
         case core::FieldKind::Float64:
             Item.Value = ShowNumber(Current, Field.Kind == core::FieldKind::Float32);
             if (const std::optional<Limits> Range = FindLimits(Field); Range.has_value()) {
-                Item.Template = RowFile("range");
+                Item.Template = FieldRowFile("range");
                 const f64 Span = Range->Maximum - Range->Minimum;
                 Item.Fraction =
                     static_cast<f32>(std::clamp((Current.AsF64().value_or(0.0) - Range->Minimum) / Span, 0.0, 1.0));
@@ -277,6 +274,10 @@ std::optional<core::Json> ReadTextEdit(const core::FieldDescriptor& Field, const
 
 }  // namespace
 
+std::string FieldRowFile(std::string_view Kind) {
+    return std::format("{}{}.ui.json", RowFiles, Kind);
+}
+
 void FieldSections::Flip(const std::string& Name) {
     if (Flipped.erase(Name) == 0u) {
         Flipped.insert(Name);
@@ -286,7 +287,11 @@ void FieldSections::Flip(const std::string& Name) {
 bool FieldRows::AddHeader(std::string_view Section, std::string_view Label, const FieldSections& Sections) {
     const bool Open = Sections.IsSectionOpen(Section);
     Items.push_back(
-        EditorFieldItem{.Template = RowFile("header"), .Label = std::string(Label), .Value = std::string(Arrow(Open))}
+        EditorFieldItem{
+            .Template = FieldRowFile("header"),
+            .Label = std::string(Label),
+            .Value = std::string(Arrow(Open))
+        }
     );
     Sources.push_back(FieldRowSource{.Kind = FieldRowKind::Header, .Owner = std::string(Section)});
     return Open;
@@ -343,7 +348,11 @@ bool FieldRows::AddGroup(
 ) {
     const bool Open = StartsOpen ? Sections.IsSectionOpen(Group) : Sections.IsGroupOpen(Group);
     Items.push_back(
-        EditorFieldItem{.Template = RowFile("group"), .Label = std::string(Label), .Value = std::string(Arrow(Open))}
+        EditorFieldItem{
+            .Template = FieldRowFile("group"),
+            .Label = std::string(Label),
+            .Value = std::string(Arrow(Open))
+        }
     );
     Sources.push_back(FieldRowSource{.Kind = FieldRowKind::Group, .Owner = std::string(Group)});
     return Open;
@@ -358,11 +367,9 @@ void FieldRows::AddFields(const FieldSection& Section, const core::TypeDescripto
 }
 
 void FieldRows::AddField(const FieldSection& Section, const core::FieldDescriptor& Field, const void* Instance) {
-    core::Json Current = Field.ReadJson(Instance, core::FieldFilter::Saved);
     std::vector<std::string> Path = Section.Path;
     Path.push_back(Field.JsonKey);
-    Items.push_back(MakeFieldItem(Field, Current));
-    Sources.push_back(
+    AddValue(
         FieldRowSource{
             .Kind = FieldRowKind::Field,
             .OwnerKind = Section.OwnerKind,
@@ -370,13 +377,19 @@ void FieldRows::AddField(const FieldSection& Section, const core::FieldDescripto
             .Entity = Section.Entity,
             .Field = &Field,
             .Path = std::move(Path),
-            .Current = std::move(Current),
+            .Current = Field.ReadJson(Instance, core::FieldFilter::Saved),
         }
     );
 }
 
+EditorFieldItem& FieldRows::AddValue(FieldRowSource Source) {
+    Items.push_back(MakeFieldItem(*Source.Field, Source.Current));
+    Sources.push_back(std::move(Source));
+    return Items.back();
+}
+
 void FieldRows::AddButton(FieldOwnerKind OwnerKind, std::string_view Owner, FieldButton Button, std::string Label) {
-    Items.push_back(EditorFieldItem{.Template = RowFile("button"), .Label = std::move(Label)});
+    Items.push_back(EditorFieldItem{.Template = FieldRowFile("button"), .Label = std::move(Label)});
     Sources.push_back(
         FieldRowSource{
             .Kind = FieldRowKind::Button,

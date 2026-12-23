@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -68,10 +69,18 @@ public:
     [[nodiscard]] core::Result<core::Json> PatchTuning(std::string_view Domain, const core::Json& Patch);
     [[nodiscard]] core::Result<core::Json> PatchMaterial(std::string_view Path, const core::Json& Fields);
     [[nodiscard]] u32 ResetMaterials(std::string_view Path);
+    // No path is the open effect; both answer with the effect's path.
+    [[nodiscard]] core::Result<std::string> PatchParticleEffect(std::string_view Path, const core::Json& Patch);
+    [[nodiscard]] core::Result<std::string> ResetParticleEffect(std::string_view Path);
 
 private:
+    [[nodiscard]] core::Result<std::string> ChangeParticleEffect(
+        std::string_view AskedPath,
+        const std::function<core::Result<void>(const std::string&)>& Change
+    );
     [[nodiscard]] world::World& MutableWorld() const noexcept;
     [[nodiscard]] UndoStep& RecordStep();
+    [[nodiscard]] core::Result<void> CheckHoldsEntities() const;
     [[nodiscard]] core::Result<void> CheckNotHeld(world::EntityId Entity) const;
     [[nodiscard]] core::Result<void> CheckStaysInOpenPrefab(world::EntityId Entity, const EntityChanges& Changes) const;
     [[nodiscard]] core::Result<void> CheckNotOpenPrefabRoot(world::EntityId Entity, std::string_view Verb) const;

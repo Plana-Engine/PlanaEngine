@@ -14,7 +14,7 @@
 #include <vector>
 
 #include "AiChatPanel.h"
-#include "PrefabWindow.h"
+#include "FileWindow.h"
 #include "TestGpu.h"
 #include "TestKeys.h"
 #include "TestPaths.h"
@@ -137,7 +137,7 @@ TEST_CASE("A prefab window launches with this Editor's content and its own agent
     Config.InstanceName = "main";
     Config.Window.Maximized = true;
     const platform::ProcessLaunchRequest Launch =
-        editor::BuildPrefabWindowLaunch(Config, core::PrefabPath(CratePath), "plana");
+        editor::BuildFileWindowLaunch(Config, std::string(CratePath), "plana");
     CHECK(Launch.ExecutablePath == "plana");
     const auto ValueAfter = [&Launch](std::string_view Option) {
         const auto Found = std::ranges::find(Launch.Arguments, Option);

@@ -1,0 +1,13 @@
+{
+  "schema_version": 5,
+  "scene_name": "effect",
+  "entities": [
+    {
+      "name": "Effect",
+      "components": {
+        "ParticleEffect": {},
+        "Transform": {}
+      }
+    }
+  ]
+}

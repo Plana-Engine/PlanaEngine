@@ -35,6 +35,8 @@ struct EditorFieldItem {
     std::string W;
     bool Checked = false;
     f32 Fraction = 0.0f;
+    // The texture name of a color's swatch.
+    std::string Swatch;
     std::vector<std::string> Options;
     u32 Selected = 0;
 
@@ -49,18 +51,39 @@ enum class FieldRowKind : u8 {
     Button,
 };
 
-// What a section's edits go to: a tuning (tuning_patch), an entity's component (entity_patch) or a cooked material's
-// live look (material_patch).
+// What a section's edits go to: a tuning (tuning_patch), an entity's component (entity_patch), a cooked material's
+// live look (material_patch) or the open particle effect (particle_patch).
 enum class FieldOwnerKind : u8 {
     Tuning,
     Component,
     Material,
+    Particle,
 };
 
 // What a button row does to its owner.
 enum class FieldButton : u8 {
     Save,
     Reset,
+    Add,
+    Play,
+    Record,
+};
+
+// How a particle value is written: alone, as a random range, or as keys over the particle's life. A range or a set of
+// keys that holds only one value is written as that value.
+enum class ParticleValueShape : u8 {
+    Single,
+    Range,
+    Keys,
+};
+
+// Which value of the open effect a row edits: the emitter, the objects down to the section that holds it, and which
+// key or range end. ParticlePanel fills and reads it.
+struct ParticleValuePlace {
+    std::string Emitter;
+    std::vector<std::string> Section;
+    ParticleValueShape Shape = ParticleValueShape::Single;
+    usize Part = 0;
 };
 
 // Which sections and groups show their rows. Sections start open and groups closed; a click on the header flips one.
@@ -105,6 +128,7 @@ struct FieldRowSource {
     std::vector<std::string> Path;
     core::Json Current;
     FieldButton Button = FieldButton::Save;
+    std::optional<ParticleValuePlace> Particle;
 };
 
 struct FieldRows {
@@ -128,6 +152,8 @@ struct FieldRows {
         const FieldSections& Sections,
         bool StartsOpen = false
     );
+    // Adds the row of the value that Source, a Field row, stands for, and returns it to be changed further.
+    EditorFieldItem& AddValue(FieldRowSource Source);
     // Adds one row per field of Instance, all in the current section or group.
     void AddFields(const FieldSection& Section, const core::TypeDescriptor& Type, const void* Instance);
     void AddField(const FieldSection& Section, const core::FieldDescriptor& Field, const void* Instance);
@@ -142,6 +168,9 @@ struct FieldRows {
 
 // Only fields a save keeps get a row: a transient or read-only one holds what the running game computes.
 [[nodiscard]] bool IsShownField(const core::FieldDescriptor& Field);
+
+// A row file of engine://ui/editor/field_rows/, for EditorFieldItem::Template.
+[[nodiscard]] std::string FieldRowFile(std::string_view Kind);
 
 // True when Text contains Search, ignoring ASCII case; an empty Search matches everything.
 [[nodiscard]] bool MatchesSearch(std::string_view Text, std::string_view Search);

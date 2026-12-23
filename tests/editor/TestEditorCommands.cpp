@@ -571,7 +571,7 @@ TEST_CASE("plana::editor keeps the edits of a prefab window apart from the scene
     REQUIRE(Test.Commands.Invoke("entity_spawn", {{"name", "Extra"}}, agent::EditSource::Human()).has_value());
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     CHECK_FALSE(std::filesystem::exists(ChatRoot.Path / "ai_chat_2" / "unsaved_edits_engine.json"));
-    CHECK_FALSE(std::filesystem::is_empty(ChatRoot.Path / "unsaved_prefab_edits"));
+    CHECK_FALSE(std::filesystem::is_empty(ChatRoot.Path / "unsaved_window_edits"));
 }
 
 #endif

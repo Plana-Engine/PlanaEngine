@@ -1,0 +1,473 @@
+#include "ParticleSections.h"
+
+#include <algorithm>
+#include <functional>
+#include <string>
+#include <utility>
+
+#include "ParticleFieldCodecs.h"
+#include "plana/core/EnumNames.h"
+
+namespace plana::particles {
+
+namespace {
+
+using Emitter = ParticleEmitterDescription;
+
+const std::vector<ParticleRendererType> AnyRenderer = {
+    ParticleRendererType::Sprite,
+    ParticleRendererType::Ribbon,
+    ParticleRendererType::Mesh,
+};
+
+// GetValues finds the section's struct in an emitter: a member of Emitter, or a function.
+template <typename ValuesType, typename GetValuesType>
+[[nodiscard]] ParticleSection MakeSection(
+    ParticleSectionKind Kind,
+    std::string_view Name,
+    const std::vector<ParticleRendererType>& Renderers,
+    GetValuesType GetValues,
+    core::TypeBuilder<ValuesType>&& Described,
+    const Emitter& Example = {}
+) {
+    ParticleSection Section{
+        .Kind = Kind,
+        .Name = std::string(Name),
+        .Renderers = Renderers,
+        .Fields = Described.Build(),
+        .GetValues = [GetValues](Emitter& Owner) -> void* {
+            ValuesType& Values = std::invoke(GetValues, Owner);
+            return &Values;
+        },
+        .Example = Example,
+    };
+    Section.Fields.Name = Section.Name;
+    return Section;
+}
+
+[[nodiscard]] ParticleSection DescribeEmitter() {
+    return MakeSection(
+        ParticleSectionKind::Emitter,
+        {},
+        AnyRenderer,
+        std::identity{},
+        std::move(
+            core::TypeBuilder<Emitter>()
+                .Field("MaxParticles", &Emitter::MaxParticles)
+                .Range(1.0, ParticleEmitterMaxParticles)
+                .Describe("Most particles alive at a time; more are not spawned")
+        )
+    );
+}
+
+[[nodiscard]] ParticleSection DescribeSpawn() {
+    return MakeSection(
+        ParticleSectionKind::Spawn,
+        {},
+        AnyRenderer,
+        &Emitter::Spawn,
+        std::move(
+            core::TypeBuilder<ParticleSpawnSettings>()
+                .Field("RatePerSec", &ParticleSpawnSettings::RatePerSec)
+                .AtLeast(0.0)
+                .Describe("Particles spawned each second while the effect emits")
+                .Field("BurstCount", &ParticleSpawnSettings::BurstCount)
+                .Describe("Particles spawned at once when a Once effect starts, and at each burst interval")
+                .Field("BurstIntervalSec", &ParticleSpawnSettings::BurstIntervalSec)
+                .AtLeast(0.0)
+                .Describe("Seconds between repeated bursts; 0 does not repeat")
+                .Field("DurationSec", &ParticleSpawnSettings::DurationSec)
+                .AtLeast(0.0)
+                .Describe("How long a Once effect keeps emitting")
+        )
+    );
+}
+
+[[nodiscard]] ParticleSection DescribeModule(ParticleStartModule Type) {
+    constexpr ParticleSectionKind Kind = ParticleSectionKind::Init;
+    const std::string_view Name = core::EnumName(Type);
+    switch (Type) {
+        case ParticleStartModule::Lifetime:
+            return MakeSection(
+                Kind,
+                Name,
+                AnyRenderer,
+                &Emitter::Lifetime,
+                std::move(
+                    core::TypeBuilder<ParticleLifetime>()
+                        .Field("Sec", &ParticleLifetime::Sec)
+                        .Required()
+                        .Describe("Seconds a particle lives")
+                )
+            );
+        case ParticleStartModule::SpawnSphere:
+            return MakeSection(
+                Kind,
+                Name,
+                AnyRenderer,
+                &Emitter::SpawnSphere,
+                std::move(
+                    core::TypeBuilder<ParticleSpawnSphere>()
+                        .Field("RadiusM", &ParticleSpawnSphere::RadiusM)
+                        .Required()
+                        .Describe("Particles start anywhere inside this sphere, in meters")
+                ),
+                Emitter{.SpawnSphere = {.RadiusM = 0.2f}}
+            );
+        case ParticleStartModule::ConeVelocity:
+            return MakeSection(
+                Kind,
+                Name,
+                AnyRenderer,
+                &Emitter::ConeVelocity,
+                std::move(
+                    core::TypeBuilder<ParticleConeVelocity>()
+                        .Field("AngleDeg", &ParticleConeVelocity::AngleDeg)
+                        .Required()
+                        .Range(0.0, 180.0)
+                        .Describe("How far from the effect's forward a particle may start; 180 is every way")
+                        .Field("SpeedMps", &ParticleConeVelocity::SpeedMps)
+                        .Required()
+                        .Describe("Starting speed in meters per second")
+                ),
+                Emitter{.ConeVelocity = {.AngleDeg = core::Degrees{20.0f}, .SpeedMps = {.Min = 0.5f, .Max = 1.0f}}}
+            );
+        case ParticleStartModule::Size:
+            return MakeSection(
+                Kind,
+                Name,
+                AnyRenderer,
+                &Emitter::Size,
+                std::move(
+                    core::TypeBuilder<ParticleSize>()
+                        .Field("M", &ParticleSize::M)
+                        .Required()
+                        .Describe("Starting size in meters")
+                )
+            );
+        case ParticleStartModule::Color:
+            return MakeSection(
+                Kind,
+                Name,
+                AnyRenderer,
+                &Emitter::Color,
+                std::move(
+                    core::TypeBuilder<ParticleColor>()
+                        .Field("Color", &ParticleColor::Color)
+                        .Required()
+                        .Describe("Starting linear RGBA color")
+                )
+            );
+        case ParticleStartModule::Rotation:
+            return MakeSection(
+                Kind,
+                Name,
+                {ParticleRendererType::Sprite, ParticleRendererType::Mesh},
+                &Emitter::Rotation,
+                std::move(
+                    core::TypeBuilder<ParticleRotation>()
+                        .Field("AngleDeg", &ParticleRotation::AngleDeg)
+                        .Required()
+                        .Describe("Starting turn in degrees")
+                        .Field("SpeedDegPerSec", &ParticleRotation::SpeedDegPerSec)
+                        .Required()
+                        .Describe("Turning speed in degrees per second")
+                ),
+                Emitter{.Rotation = {.AngleDeg = {.Min = 0.0f, .Max = 360.0f}}}
+            );
+    }
+    return {};
+}
+
+[[nodiscard]] ParticleCurve MakeRamp(f32 From, f32 To) {
+    return ParticleCurve{
+        .Keys = {{.LifeFraction = 0.0f, .Value = From}, {.LifeFraction = 1.0f, .Value = To}},
+    };
+}
+
+[[nodiscard]] ParticleSection DescribeModule(ParticleUpdateModule Type) {
+    constexpr ParticleSectionKind Kind = ParticleSectionKind::Update;
+    const std::string_view Name = core::EnumName(Type);
+    switch (Type) {
+        case ParticleUpdateModule::Acceleration:
+            return MakeSection(
+                Kind,
+                Name,
+                AnyRenderer,
+                &Emitter::Acceleration,
+                std::move(
+                    core::TypeBuilder<ParticleAcceleration>()
+                        .Field("Mps2", &ParticleAcceleration::Mps2)
+                        .Required()
+                        .Describe("World acceleration in m/s^2; gravity is [0, -9.81, 0]")
+                ),
+                Emitter{.Acceleration = {.Mps2 = {0.0f, -9.81f, 0.0f}}}
+            );
+        case ParticleUpdateModule::Drag:
+            return MakeSection(
+                Kind,
+                Name,
+                AnyRenderer,
+                &Emitter::Drag,
+                std::move(
+                    core::TypeBuilder<ParticleDrag>()
+                        .Field("PerSec", &ParticleDrag::PerSec)
+                        .Required()
+                        .AtLeast(0.0)
+                        .Describe("Share of the speed lost each second")
+                ),
+                Emitter{.Drag = {.PerSec = 1.0f}}
+            );
+        case ParticleUpdateModule::SizeOverLife:
+            return MakeSection(
+                Kind,
+                Name,
+                AnyRenderer,
+                &Emitter::SizeOverLife,
+                std::move(
+                    core::TypeBuilder<ParticleSizeOverLife>()
+                        .Field("Scale", &ParticleSizeOverLife::Scale)
+                        .Required()
+                        .Describe("Multiplies the starting size")
+                ),
+                Emitter{.SizeOverLife = {.Scale = MakeRamp(1.0f, 0.0f)}}
+            );
+        case ParticleUpdateModule::ColorOverLife:
+            return MakeSection(
+                Kind,
+                Name,
+                AnyRenderer,
+                &Emitter::ColorOverLife,
+                std::move(
+                    core::TypeBuilder<ParticleColorOverLife>()
+                        .Field("Color", &ParticleColorOverLife::Color)
+                        .Required()
+                        .Describe("Multiplies the starting linear RGBA color")
+                ),
+                Emitter{
+                    .ColorOverLife = {
+                        .Color = {.Keys = {{}, {.LifeFraction = 1.0f, .Color = {1.0f, 1.0f, 1.0f, 0.0f}}}},
+                    }
+                }
+            );
+        case ParticleUpdateModule::DepthCollision:
+            return MakeSection(
+                Kind,
+                Name,
+                {ParticleRendererType::Sprite, ParticleRendererType::Ribbon},
+                &Emitter::DepthCollision,
+                std::move(
+                    core::TypeBuilder<ParticleDepthCollision>("Bounces particles off what the camera sees")
+                        .Field("Bounce", &ParticleDepthCollision::Bounce)
+                        .Required()
+                        .Range(0.0, 1.0)
+                        .Field("Friction", &ParticleDepthCollision::Friction)
+                        .Required()
+                        .Range(0.0, 1.0)
+                        .Field("LifetimeLoss", &ParticleDepthCollision::LifetimeLoss)
+                        .Required()
+                        .Range(0.0, 1.0)
+                        .Describe("Share of the lifetime a hit takes away")
+                        .Field("SurfaceThicknessM", &ParticleDepthCollision::SurfaceThicknessM)
+                        .Required()
+                        .AtLeast(0.001)
+                        .Describe("How deep behind a surface still counts as a hit, in meters")
+                )
+            );
+        case ParticleUpdateModule::Dissolve:
+            return MakeSection(
+                Kind,
+                Name,
+                {ParticleRendererType::Sprite},
+                &Emitter::Dissolve,
+                std::move(
+                    core::TypeBuilder<ParticleDissolve>("Eats the sprite away along a noise texture")
+                        .Field("Texture", &ParticleDissolve::Texture)
+                        .Required()
+                        .Field("Amount", &ParticleDissolve::Amount)
+                        .Required()
+                        .Describe("0 is whole, 1 is gone")
+                        .Field("EdgeWidth", &ParticleDissolve::EdgeWidth)
+                        .Range(0.0, 1.0)
+                        .Field("EdgeColor", &ParticleDissolve::EdgeColor)
+                        .Field("EdgeNits", &ParticleDissolve::EdgeNits)
+                        .AtLeast(0.0)
+                ),
+                Emitter{
+                    .Dissolve = {
+                        .Texture = core::TexturePath("engine://particles/textures/noise_perlin"),
+                        .Amount = MakeRamp(0.0f, 1.0f),
+                    }
+                }
+            );
+    }
+    return {};
+}
+
+[[nodiscard]] core::TypeBuilder<ParticleRender> DescribeSpriteAndRibbonLook() {
+    core::TypeBuilder<ParticleRender> Look;
+    Look.EnumField("BlendMode", &ParticleRender::BlendMode)
+        .EnumField("Lighting", &ParticleRender::Lighting)
+        .Field("EmissiveNits", &ParticleRender::EmissiveNits)
+        .AtLeast(0.0)
+        .Describe("Light the particle gives off, in nits")
+        .Field("Texture", &ParticleRender::Texture)
+        .Field("SortPriority", &ParticleRender::SortPriority)
+        .Describe("A higher one draws over a lower one");
+    return Look;
+}
+
+[[nodiscard]] ParticleSection DescribeRenderer(ParticleRendererType Type) {
+    constexpr ParticleSectionKind Kind = ParticleSectionKind::Render;
+    const std::string_view Name = core::EnumName(Type);
+    switch (Type) {
+        case ParticleRendererType::Sprite:
+            return MakeSection(
+                Kind,
+                Name,
+                {Type},
+                &Emitter::Render,
+                std::move(
+                    DescribeSpriteAndRibbonLook()
+                        .Field("VelocityStretchSec", &ParticleRender::VelocityStretchSec)
+                        .AtLeast(0.0)
+                        .Describe("Stretches the sprite along its path by the distance moved in this time")
+                        .Field("UvScroll", &ParticleRender::UvScroll)
+                        .Describe("Texture widths moved each second; needs a texture without a flipbook")
+                        .Field("AlphaMask", &ParticleRender::AlphaMask)
+                        .Describe("A texture whose alpha stays still while the main one moves")
+                        .Field("RefractionStrength", &ParticleRender::RefractionStrength)
+                        .Range(0.0, ParticleMaxRefractionStrength)
+                        .Describe("Only with blend_mode Distortion: the bend, as a fraction of the view height")
+                )
+            );
+        case ParticleRendererType::Ribbon:
+            return MakeSection(Kind, Name, {Type}, &Emitter::Render, DescribeSpriteAndRibbonLook());
+        case ParticleRendererType::Mesh:
+            return MakeSection(
+                Kind,
+                Name,
+                {Type},
+                &Emitter::Render,
+                std::move(
+                    core::TypeBuilder<ParticleRender>()
+                        .Field("Mesh", &ParticleRender::Mesh)
+                        .Required()
+                        .Field("Material", &ParticleRender::Material)
+                ),
+                Emitter{
+                    .Render = {.Type = ParticleRendererType::Mesh, .Mesh = core::MeshPath("engine://primitives/box")}
+                }
+            );
+    }
+    return {};
+}
+
+[[nodiscard]] ParticleSection DescribeFlipbook() {
+    return MakeSection(
+        ParticleSectionKind::RenderOption,
+        "flipbook",
+        {ParticleRendererType::Sprite},
+        [](Emitter& Owner) -> ParticleFlipbook& {
+            return Owner.Render.Flipbook;
+        },
+        std::move(
+            core::TypeBuilder<ParticleFlipbook>("Plays the texture as a grid of frames")
+                .Field("Columns", &ParticleFlipbook::Columns)
+                .Required()
+                .Range(1.0, ParticleFlipbookMaxSide)
+                .Field("Rows", &ParticleFlipbook::Rows)
+                .Required()
+                .Range(1.0, ParticleFlipbookMaxSide)
+                .Field("FramesPerSec", &ParticleFlipbook::FramesPerSec)
+                .AtLeast(0.0)
+                .Describe("0 plays every frame once over the particle's life")
+                .Field("RandomStartFrame", &ParticleFlipbook::RandomStartFrame)
+        ),
+        Emitter{.Render = {.Flipbook = {.Columns = 4, .Rows = 4}}}
+    );
+}
+
+[[nodiscard]] ParticleSection DescribeUvDistortion() {
+    return MakeSection(
+        ParticleSectionKind::RenderOption,
+        "uv_distortion",
+        {ParticleRendererType::Sprite},
+        [](Emitter& Owner) -> ParticleUvDistortion& {
+            return Owner.Render.UvDistortion;
+        },
+        std::move(
+            core::TypeBuilder<ParticleUvDistortion>("Warps the texture with a noise texture")
+                .Field("Texture", &ParticleUvDistortion::Texture)
+                .Required()
+                .Field("Strength", &ParticleUvDistortion::Strength)
+                .Required()
+                .Range(0.0, 1.0)
+                .Field("Scroll", &ParticleUvDistortion::Scroll)
+        ),
+        Emitter{
+            .Render = {
+                .UvDistortion = {
+                    .Texture = core::TexturePath("engine://particles/textures/noise_perlin"),
+                    .Strength = 0.05f,
+                    .Scroll = {0.0f, 0.2f},
+                },
+            }
+        }
+    );
+}
+
+[[nodiscard]] std::vector<ParticleSection> DescribeSections() {
+    std::vector<ParticleSection> Sections;
+    Sections.push_back(DescribeEmitter());
+    Sections.push_back(DescribeSpawn());
+    for (const ParticleStartModule Type : core::EnumValues<ParticleStartModule>) {
+        Sections.push_back(DescribeModule(Type));
+    }
+    for (const ParticleUpdateModule Type : core::EnumValues<ParticleUpdateModule>) {
+        Sections.push_back(DescribeModule(Type));
+    }
+    for (const ParticleRendererType Type : core::EnumValues<ParticleRendererType>) {
+        Sections.push_back(DescribeRenderer(Type));
+    }
+    Sections.push_back(DescribeFlipbook());
+    Sections.push_back(DescribeUvDistortion());
+    return Sections;
+}
+
+}  // namespace
+
+bool ParticleSection::AppliesTo(ParticleRendererType Renderer) const {
+    return std::ranges::contains(Renderers, Renderer);
+}
+
+core::Json ParticleSection::ReadField(const core::FieldDescriptor& Field, ParticleEmitterDescription Emitter) const {
+    return Field.ReadJson(GetValues(Emitter), core::FieldFilter::All);
+}
+
+std::span<const ParticleSection> ListParticleSections() {
+    static const std::vector<ParticleSection> Sections = DescribeSections();
+    return Sections;
+}
+
+const ParticleSection* FindParticleSection(ParticleSectionKind Kind, std::string_view Name) {
+    const std::span<const ParticleSection> Sections = ListParticleSections();
+    const auto Found = std::ranges::find_if(Sections, [Kind, Name](const ParticleSection& Section) {
+        return Section.Kind == Kind && Section.Name == Name;
+    });
+    return Found != Sections.end() ? &*Found : nullptr;
+}
+
+std::vector<ParticleRendererType> ListRenderersWithKey(std::string_view Key) {
+    std::vector<ParticleRendererType> Renderers;
+    for (const ParticleSection& Section : ListParticleSections()) {
+        const bool HasKey = (Section.Kind == ParticleSectionKind::Render && Section.Fields.FindField(Key) != nullptr) ||
+            (Section.Kind == ParticleSectionKind::RenderOption && Section.Name == Key);
+        if (HasKey) {
+            Renderers.insert(Renderers.end(), Section.Renderers.begin(), Section.Renderers.end());
+        }
+    }
+    return Renderers;
+}
+
+}  // namespace plana::particles
