@@ -19,6 +19,7 @@ Usage:
 
 import struct
 import sys
+import typing
 import zlib
 
 
@@ -65,208 +66,264 @@ def _mask_shift(mask):
     return shift, bin(mask).count("1")
 
 
-def decode_bmp(data):
+def _interleave(red, green, blue, alpha):
+    row = bytearray(len(red) * 4)
+    row[0::4], row[1::4], row[2::4], row[3::4] = red, green, blue, alpha
+    return row
+
+
+def _swap_bgr_row(row, width):
+    """A row of 24-bit BGR or 32-bit BGRA pixels as RGBA."""
+    size = len(row) // width
+    alpha = row[3::4] if size == 4 else b"\xff" * width
+    return _interleave(row[2::size], row[1::size], row[0::size], alpha)
+
+
+def _bottom_up(rows, top_down):
+    return rows if top_down else rows[::-1]
+
+
+class BmpHeader(typing.NamedTuple):
+    width: int
+    height: int
+    top_down: bool
+    bits_per_pixel: int
+    has_masks: bool  # the file names the bits of each color
+    colors_used: int
+    palette_entry_size: int
+    header_end: int
+    pixel_offset: int
+
+
+BMP_BGRA_MASKS = (0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000)
+BMP_555_MASKS = (0x7C00, 0x03E0, 0x001F, 0)
+
+
+def _read_bmp_header(data):
     if data[:2] != b"BM":
         raise ValueError("not a BMP file")
-    pixel_offset = struct.unpack_from("<I", data, 10)[0]
-    header_size = struct.unpack_from("<I", data, 14)[0]
+    pixel_offset, header_size = struct.unpack_from("<II", data, 10)
     if header_size == 12:  # BITMAPCOREHEADER
-        width, height, _, bpp = struct.unpack_from("<HhHH", data, 18)
-        compression, colors_used, palette_entry = 0, 0, 3
+        width, height, _, bits_per_pixel = struct.unpack_from("<HhHH", data, 18)
+        compression, colors_used, palette_entry_size = 0, 0, 3
     else:
-        width, height, _, bpp, compression = struct.unpack_from("<iiHHI", data, 18)
+        width, height, _, bits_per_pixel, compression = struct.unpack_from("<iiHHI", data, 18)
         colors_used = struct.unpack_from("<I", data, 46)[0]
-        palette_entry = 4
+        palette_entry_size = 4
     if compression not in (0, 3, 6):
         raise ValueError(f"unsupported BMP compression {compression}")
-    top_down = height < 0
-    height = abs(height)
     if width <= 0 or height == 0:
         raise ValueError("empty BMP")
+    return BmpHeader(
+        width=width,
+        height=abs(height),
+        top_down=height < 0,
+        bits_per_pixel=bits_per_pixel,
+        has_masks=compression != 0,
+        colors_used=colors_used,
+        palette_entry_size=palette_entry_size,
+        header_end=14 + header_size,
+        pixel_offset=pixel_offset,
+    )
 
-    masks = None
+
+def _read_bmp_masks(data, header):
+    """The bits of red, green, blue and alpha in a 16 or 32-bit pixel; an alpha mask of 0 is an opaque image."""
+    if not header.has_masks:
+        return BMP_555_MASKS if header.bits_per_pixel == 16 else BMP_BGRA_MASKS
+    masks_offset = 54  # after a 40-byte header, or the next fields of a longer one
+    if header.header_end >= 14 + 56:
+        return struct.unpack_from("<IIII", data, masks_offset)
+    return (*struct.unpack_from("<III", data, masks_offset), 0)
+
+
+def _read_bmp_palette(data, header):
+    """The palette as RGBA colors."""
+    colors = []
+    for index in range(header.colors_used or (1 << header.bits_per_pixel)):
+        blue, green, red = data[header.header_end + index * header.palette_entry_size :][:3]
+        colors.append((red, green, blue, 255))
+    return colors
+
+
+def _decode_masked_row(row, width, pixel_size, masks):
+    fields = [_mask_shift(mask) for mask in masks]
+    out = bytearray()
+    for x in range(width):
+        value = int.from_bytes(row[x * pixel_size : (x + 1) * pixel_size], "little")
+        for shift, bits in fields:
+            out.append(_expand_bits((value >> shift) & ((1 << bits) - 1), bits) if bits else 255)
+    return out
+
+
+def _decode_indexed_row(row, width, bits_per_pixel, palette):
+    pixels_per_byte = 8 // bits_per_pixel
+    index_mask = (1 << bits_per_pixel) - 1
+    out = bytearray()
+    for x in range(width):
+        shift = 8 - bits_per_pixel * (x % pixels_per_byte + 1)
+        index = (row[x // pixels_per_byte] >> shift) & index_mask
+        out += bytes(palette[index] if index < len(palette) else (0, 0, 0, 255))
+    return out
+
+
+def decode_bmp(data):
+    header = _read_bmp_header(data)
+    width, bits = header.width, header.bits_per_pixel
     has_alpha = False
-    if bpp in (16, 32):
-        if compression in (3, 6):
-            if header_size >= 52:
-                masks = struct.unpack_from("<IIII" if header_size >= 56 else "<III", data, 54)
-            else:  # masks follow a 40-byte header
-                masks = struct.unpack_from("<III", data, 14 + header_size)
-            if len(masks) == 3:
-                masks = masks + (0,)
-        elif bpp == 16:
-            masks = (0x7C00, 0x03E0, 0x001F, 0)
-        else:
-            masks = (0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000)
+    if bits in (16, 32):
+        masks = _read_bmp_masks(data, header)
         has_alpha = masks[3] != 0
 
-    palette = None
-    if bpp <= 8:
-        count = colors_used or (1 << bpp)
-        start = 14 + header_size
-        palette = [data[start + i * palette_entry : start + i * palette_entry + 3] for i in range(count)]
-        tables = [bytearray(256), bytearray(256), bytearray(256)]
-        for i, (b, g, r) in enumerate(palette[:256]):
-            tables[0][i], tables[1][i], tables[2][i] = r, g, b
+        def decode_row(row):
+            if bits == 32 and masks == BMP_BGRA_MASKS:
+                return _swap_bgr_row(row, width)
+            return _decode_masked_row(row, width, bits // 8, masks)
 
-    stride = ((width * bpp + 31) // 32) * 4
-    rows = []
-    for y in range(height):
-        source_row = y if top_down else height - 1 - y
-        row = data[pixel_offset + source_row * stride : pixel_offset + (source_row + 1) * stride]
-        out = bytearray(width * 4)
-        if bpp == 24:
-            out[0::4] = row[2 : width * 3 : 3]
-            out[1::4] = row[1 : width * 3 : 3]
-            out[2::4] = row[0 : width * 3 : 3]
-            out[3::4] = b"\xff" * width
-        elif bpp == 32 and masks == (0x00FF0000, 0x0000FF00, 0x000000FF, 0xFF000000):
-            out[0::4] = row[2 : width * 4 : 4]
-            out[1::4] = row[1 : width * 4 : 4]
-            out[2::4] = row[0 : width * 4 : 4]
-            out[3::4] = row[3 : width * 4 : 4]
-        elif bpp in (16, 32):
-            size = bpp // 8
-            fields = [_mask_shift(mask) for mask in masks]
-            for x in range(width):
-                value = int.from_bytes(row[x * size : (x + 1) * size], "little")
-                for channel, (shift, bits) in enumerate(fields):
-                    if channel == 3 and bits == 0:
-                        out[x * 4 + 3] = 255
-                    else:
-                        out[x * 4 + channel] = _expand_bits((value >> shift) & ((1 << bits) - 1), bits)
-        elif bpp == 8:
-            indices = bytes(row[:width])
-            out[0::4] = indices.translate(tables[0])
-            out[1::4] = indices.translate(tables[1])
-            out[2::4] = indices.translate(tables[2])
-            out[3::4] = b"\xff" * width
-        elif bpp in (1, 4):
-            per_byte = 8 // bpp
-            mask = (1 << bpp) - 1
-            for x in range(width):
-                byte = row[x // per_byte]
-                index = (byte >> (8 - bpp * (x % per_byte + 1))) & mask
-                b, g, r = palette[index]
-                out[x * 4 : x * 4 + 4] = bytes((r, g, b, 255))
-        else:
-            raise ValueError(f"unsupported BMP bit depth {bpp}")
-        rows.append(out)
-    return _finish(width, height, rows, has_alpha, zero_alpha_means_opaque=True)
+    elif bits == 24:
+
+        def decode_row(row):
+            return _swap_bgr_row(row, width)
+
+    elif bits in (1, 4, 8):
+        palette = _read_bmp_palette(data, header)
+
+        def decode_row(row):
+            return _decode_indexed_row(row, width, bits, palette)
+
+    else:
+        raise ValueError(f"unsupported BMP bit depth {bits}")
+
+    stride = ((width * bits + 31) // 32) * 4
+    row_size = (width * bits + 7) // 8
+    stored_rows = [data[header.pixel_offset + y * stride :][:row_size] for y in range(header.height)]
+    if len(stored_rows[-1]) < row_size:
+        raise ValueError("truncated BMP")
+    rows = [decode_row(row) for row in _bottom_up(stored_rows, header.top_down)]
+    return _finish(width, header.height, rows, has_alpha, zero_alpha_means_opaque=True)
+
+
+TGA_INDEXED, TGA_TRUE_COLOR, TGA_GRAY, TGA_RLE_BIT = 1, 2, 3, 8
+
+
+class TgaHeader(typing.NamedTuple):
+    id_length: int
+    has_palette: int
+    image_type: int
+    palette_first: int
+    palette_length: int
+    palette_bits: int
+    x_origin: int
+    y_origin: int
+    width: int
+    height: int
+    bits_per_pixel: int
+    descriptor: int
+
+    @property
+    def base_type(self):
+        return self.image_type & ~TGA_RLE_BIT
+
+    @property
+    def alpha_bits(self):
+        return self.descriptor & 0x0F
+
+    @property
+    def top_down(self):
+        return bool(self.descriptor & 0x20)
+
+
+def _read_tga_header(data):
+    if len(data) < 18:
+        raise ValueError("not a TGA file")
+    header = TgaHeader(*struct.unpack_from("<BBBHHBHHHHBB", data, 0))
+    if header.base_type not in (TGA_INDEXED, TGA_TRUE_COLOR, TGA_GRAY):
+        raise ValueError(f"unsupported TGA image type {header.image_type}")
+    if header.descriptor & 0x10:
+        raise ValueError("right-to-left TGA is not supported")
+    if header.width == 0 or header.height == 0:
+        raise ValueError("empty TGA")
+    return header
+
+
+def _tga_color(raw, bits):
+    """raw little-endian pixel bytes -> (r, g, b, a)."""
+    if bits == 8:
+        return raw[0], raw[0], raw[0], 255
+    if bits in (15, 16):
+        value = raw[0] | (raw[1] << 8)
+        alpha = 255 if bits == 15 or (value & 0x8000) else 0
+        red, green, blue = (_expand_bits((value >> shift) & 31, 5) for shift in (10, 5, 0))
+        return red, green, blue, alpha
+    if bits == 24:
+        return raw[2], raw[1], raw[0], 255
+    if bits == 32:
+        return raw[2], raw[1], raw[0], raw[3]
+    raise ValueError(f"unsupported TGA pixel depth {bits}")
+
+
+def _read_tga_pixels(data, offset, size, pixel_size, is_run_length_encoded):
+    """size bytes of pixels, unpacked."""
+    if not is_run_length_encoded:
+        pixels = data[offset : offset + size]
+    else:
+        pixels = bytearray()
+        while len(pixels) < size:
+            packet = data[offset]
+            count = (packet & 0x7F) + 1
+            offset += 1
+            if packet & 0x80:  # one pixel, repeated
+                pixels += data[offset : offset + pixel_size] * count
+                offset += pixel_size
+            else:
+                pixels += data[offset : offset + count * pixel_size]
+                offset += count * pixel_size
+        pixels = bytes(pixels[:size])
+    if len(pixels) < size:
+        raise ValueError("truncated TGA")
+    return pixels
 
 
 def decode_tga(data):
-    if len(data) < 18:
-        raise ValueError("not a TGA file")
-    (
-        id_length,
-        colormap_type,
-        image_type,
-        map_first,
-        map_length,
-        map_entry_bits,
-        _,
-        _,
-        width,
-        height,
-        bpp,
-        descriptor,
-    ) = struct.unpack_from("<BBBHHBHHHHBB", data, 0)
-    base_type = image_type & ~8
-    if base_type not in (1, 2, 3):
-        raise ValueError(f"unsupported TGA image type {image_type}")
-    if descriptor & 0x10:
-        raise ValueError("right-to-left TGA is not supported")
-    if width == 0 or height == 0:
-        raise ValueError("empty TGA")
-    offset = 18 + id_length
-
-    def color_of(raw, bits):
-        """raw little-endian pixel bytes -> (r, g, b, a)."""
-        if bits == 8:
-            return raw[0], raw[0], raw[0], 255
-        if bits in (15, 16):
-            value = raw[0] | (raw[1] << 8)
-            alpha = 255 if bits == 15 or (value & 0x8000) else 0
-            return (
-                _expand_bits((value >> 10) & 31, 5),
-                _expand_bits((value >> 5) & 31, 5),
-                _expand_bits(value & 31, 5),
-                alpha,
-            )
-        if bits == 24:
-            return raw[2], raw[1], raw[0], 255
-        if bits == 32:
-            return raw[2], raw[1], raw[0], raw[3]
-        raise ValueError(f"unsupported TGA pixel depth {bits}")
-
+    header = _read_tga_header(data)
+    width, bits = header.width, header.bits_per_pixel
+    offset = 18 + header.id_length
     palette = None
-    if colormap_type == 1:
-        entry_size = (map_entry_bits + 7) // 8
+    if header.has_palette == 1:
+        entry_size = (header.palette_bits + 7) // 8
         palette = [
-            color_of(data[offset + i * entry_size : offset + (i + 1) * entry_size], map_entry_bits)
-            for i in range(map_length)
+            _tga_color(data[offset + index * entry_size :][:entry_size], header.palette_bits)
+            for index in range(header.palette_length)
         ]
-        offset += map_length * entry_size
+        offset += header.palette_length * entry_size
 
-    pixel_size = (bpp + 7) // 8
-    count = width * height
-    if image_type & 8:  # RLE
-        raw = bytearray()
-        while len(raw) < count * pixel_size:
-            header = data[offset]
-            offset += 1
-            run = (header & 0x7F) + 1
-            if header & 0x80:
-                raw += data[offset : offset + pixel_size] * run
-                offset += pixel_size
-            else:
-                raw += data[offset : offset + run * pixel_size]
-                offset += run * pixel_size
-        raw = bytes(raw[: count * pixel_size])
-    else:
-        raw = data[offset : offset + count * pixel_size]
-    if len(raw) < count * pixel_size:
-        raise ValueError("truncated TGA")
+    pixel_size = (bits + 7) // 8
+    row_size = width * pixel_size
+    is_run_length_encoded = bool(header.image_type & TGA_RLE_BIT)
+    pixels = _read_tga_pixels(data, offset, row_size * header.height, pixel_size, is_run_length_encoded)
 
-    alpha_bits = descriptor & 0x0F
-    has_alpha = (bpp == 32 or (bpp == 16 and alpha_bits > 0)) and base_type == 2
-    if palette is not None:
-        has_alpha = map_entry_bits == 32 or (map_entry_bits == 16 and alpha_bits > 0)
+    def decode_pixel(pixel):
+        if palette is None:
+            return _tga_color(pixel, 15 if bits == 16 and not header.alpha_bits else bits)
+        index = int.from_bytes(pixel, "little") - header.palette_first
+        return palette[index] if 0 <= index < len(palette) else (0, 0, 0, 255)
 
-    top_down = bool(descriptor & 0x20)
-    rows = []
-    row_bytes = width * pixel_size
-    for y in range(height):
-        source_row = y if top_down else height - 1 - y
-        row = raw[source_row * row_bytes : (source_row + 1) * row_bytes]
-        out = bytearray(width * 4)
-        if base_type == 2 and bpp == 24:
-            out[0::4] = row[2::3]
-            out[1::4] = row[1::3]
-            out[2::4] = row[0::3]
-            out[3::4] = b"\xff" * width
-        elif base_type == 2 and bpp == 32:
-            out[0::4] = row[2::4]
-            out[1::4] = row[1::4]
-            out[2::4] = row[0::4]
-            out[3::4] = row[3::4]
-        elif base_type == 3 and bpp == 8:
-            out[0::4] = row
-            out[1::4] = row
-            out[2::4] = row
-            out[3::4] = b"\xff" * width
-        else:
-            for x in range(width):
-                pixel = row[x * pixel_size : (x + 1) * pixel_size]
-                if palette is not None:
-                    index = int.from_bytes(pixel, "little") - map_first
-                    rgba = palette[index] if 0 <= index < len(palette) else (0, 0, 0, 255)
-                else:
-                    rgba = color_of(pixel, bpp if bpp != 16 or alpha_bits else 15)
-                out[x * 4 : x * 4 + 4] = bytes(rgba)
-        rows.append(out)
-    return _finish(width, height, rows, has_alpha, zero_alpha_means_opaque=False)
+    def decode_row(row):
+        if header.base_type == TGA_TRUE_COLOR and bits in (24, 32):
+            return _swap_bgr_row(row, width)
+        if header.base_type == TGA_GRAY and bits == 8:
+            return _interleave(row, row, row, b"\xff" * width)
+        out = bytearray()
+        for x in range(width):
+            out += bytes(decode_pixel(row[x * pixel_size : (x + 1) * pixel_size]))
+        return out
+
+    color_bits = header.palette_bits if palette is not None else bits
+    may_have_alpha = palette is not None or header.base_type == TGA_TRUE_COLOR
+    has_alpha = may_have_alpha and (color_bits == 32 or (color_bits == 16 and header.alpha_bits > 0))
+    stored_rows = [pixels[y * row_size : (y + 1) * row_size] for y in range(header.height)]
+    rows = [decode_row(row) for row in _bottom_up(stored_rows, header.top_down)]
+    return _finish(width, header.height, rows, has_alpha, zero_alpha_means_opaque=False)
 
 
 def encode_png(image):

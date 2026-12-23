@@ -164,6 +164,13 @@ struct RendererPipelines {
     rhi::GraphicsPipelineHandle GiDistanceAtlasPipeline{};
 };
 
+// What a device must support for a shader or pipeline to be made at all.
+enum class DeviceNeed : u8 {
+    Nothing,
+    RayQuery,
+    Wireframe,
+};
+
 struct ShaderRecipe {
     std::string_view ModuleName;
     std::string_view FileName;
@@ -171,7 +178,7 @@ struct ShaderRecipe {
     rhi::ShaderStage Stage = rhi::ShaderStage::Vertex;
     std::string_view DebugName;
     rhi::ShaderHandle RendererShaders::* Slot = nullptr;
-    bool NeedsRayQuery = false;
+    DeviceNeed Needs = DeviceNeed::Nothing;
 };
 
 // The fragment constants of PbrLit.slang: `HasDebugViews`.
@@ -185,8 +192,7 @@ struct PipelineRecipe {
     rhi::GraphicsPipelineHandle RendererPipelines::* GraphicsSlot = nullptr;
     std::function<rhi::ComputePipelineDescription(const RendererShaders&)> MakeComputeDescription{};
     rhi::ComputePipelineHandle RendererPipelines::* ComputeSlot = nullptr;
-    bool RequiredForInitialize = true;
-    bool NeedsRayQuery = false;
+    DeviceNeed Needs = DeviceNeed::Nothing;
     bool ShowsDebugViews = false;
 };
 
@@ -212,8 +218,7 @@ public:
     [[nodiscard]] core::Result<void> CreatePipelines(
         rhi::Device& Device,
         const RendererShaders& Shaders,
-        RendererPipelines& OutPipelines,
-        const RendererPipelines* MustCover = nullptr
+        RendererPipelines& OutPipelines
     ) const;
 
     // The pipelines of the recipes that show debug views, with the debug view code in them.

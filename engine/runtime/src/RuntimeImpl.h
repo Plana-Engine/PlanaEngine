@@ -1,6 +1,7 @@
 #pragma once
 
 #include <array>
+#include <chrono>
 #include <map>
 #include <memory>
 #include <optional>
@@ -66,6 +67,7 @@ struct PendingUiScreens {
 
 struct FrameRecordingState {
     f64 FrameSec = 0.0;
+    std::chrono::steady_clock::time_point NextFrame;
     std::optional<render_extract::ViewerCameraState> ReplacedView;
     FrameImageHook OnImage;
 };
@@ -75,6 +77,14 @@ enum class ReplayPhase : u8 { Idle, Playing, Rewinding, Finished, Stopped };
 struct Runtime::SceneFileForEdits {
     core::Json Root;
     std::string Text;
+};
+
+// Files of one kind that are read on first use and again when they change on disk.
+struct HotReloadLibrary {
+    std::string_view Kind;
+    std::function<std::vector<std::string>()> TakeNewlyReadPaths;
+    std::function<bool(std::string_view)> Contains;
+    std::function<core::Result<void>(std::string_view, const core::Json&)> Reload;
 };
 
 struct Runtime::Impl {
@@ -95,7 +105,8 @@ struct Runtime::Impl {
     std::map<std::string, std::string> ReloadFailures;
     asset::AssetManager Assets;
     world::World ActiveWorld;
-    platform::InputActionMap InputActions;
+    u32 LocalPlayers = 1;
+    std::array<platform::InputActionMap, gameplay::MaxPlayerSlots> InputActions;
     physics::PhysicsWorld Physics;
     gameplay::GamePhysics GamePhysicsService{Physics};
     anim::AnimationEngine Animation;
@@ -158,7 +169,7 @@ struct Runtime::Impl {
     };
 
     core::Vec2 AccumulatedLookDelta{0.0f, 0.0f};
-    gameplay::PlayerInputs SubmittedPlayerInputs;
+    std::array<std::optional<platform::ResolvedInputActions>, gameplay::MaxPlayerSlots> SubmittedPlayerInputs;
     bool PlayerInputSubmitted = false;
     InputLatch Latch;
     platform::InputDeviceKind LastInputDevice = platform::InputDeviceKind::KeyboardMouse;
@@ -198,6 +209,7 @@ struct Runtime::Impl {
     ai::BehaviorService Behaviors;
     PendingSceneLoad SceneLoad;
     PendingSaveGame SaveGame;
+    bool GameQuitPending = false;
     world::GraphicsQuality SettingsFileQuality = world::GraphicsQuality::High;
     PendingUiScreens UiScreenChanges;
 
@@ -209,6 +221,7 @@ struct Runtime::Impl {
         u64 Tick = 0;
         f64 SimTimeSec = 0.0;
         u64 SimTicksExecuted = 0;
+        u32 LocalPlayers = 1;
         usize RepeatedChanges = 0;
         world::World::Snapshot World;
         physics::PhysicsSnapshot Physics;
@@ -278,6 +291,10 @@ struct Runtime::Impl {
     [[nodiscard]] core::Result<core::Json> SceneRootForEdits(std::string_view ScenePath, std::string_view Text) const;
     [[nodiscard]] core::Result<SceneFileForEdits> ReadSceneFileForEdits(std::string_view LogicalPath) const;
     void StopWatchingScene();
+    [[nodiscard]] std::vector<HotReloadLibrary> ListHotReloadLibraries();
+    [[nodiscard]] core::Json InspectHotReload() const;
+    [[nodiscard]] core::Json InspectGame() const;
+    [[nodiscard]] core::Json InspectAudio() const;
     [[nodiscard]] core::Result<core::Json> ReadParticleFile(std::string_view Path, std::string& OutText) const;
     [[nodiscard]] core::Result<ParticleEdit*> OpenParticleEdit(std::string_view Path);
     [[nodiscard]] core::Result<void> ShowParticleEdit(std::string_view Path, const ParticleEdit& Edit);

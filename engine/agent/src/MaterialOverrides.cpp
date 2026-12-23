@@ -38,7 +38,7 @@ namespace {
 
 [[nodiscard]] std::vector<std::string> ResolveMaterialTargets(asset::AssetManager& Assets, std::string_view Target) {
     std::vector<std::string> Paths;
-    const asset::CookedModelEntry* Model = Assets.FindModelPrefab(Target);
+    const asset::CookedModelEntry* Model = Assets.FindCookedModel(Target);
     if (Model == nullptr) {
         Paths.emplace_back(Target);
         return Paths;
@@ -88,7 +88,7 @@ struct MaterialSource {
         return std::nullopt;
     }
     const std::string_view Model = Path.substr(0, Slash);
-    if (TargetRuntime.GetAssetManager().FindModelPrefab(Model) == nullptr) {
+    if (TargetRuntime.GetAssetManager().FindCookedModel(Model) == nullptr) {
         return std::nullopt;
     }
     const std::string_view Name = Model.substr(Model.find_last_of('/') + 1u);

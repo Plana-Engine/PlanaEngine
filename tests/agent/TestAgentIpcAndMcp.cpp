@@ -463,44 +463,9 @@ TEST_CASE("MCP stdio stops at a frame whose Content-Length is not a whole number
     EngineRuntime.Shutdown();
 }
 
-TEST_CASE(
-    "AI Agent populates empty scene, moves camera, steps, and captures "
-    "verified PNG via MCP",
-    "[agent][mcp][render][golden][e2e]"
-) {
-    const plana::test::ScopedConsoleSilence ConsoleSilence;
+namespace {
 
-    plana::runtime::Runtime EngineRuntime;
-    plana::runtime::RuntimeConfig Config{};
-    Config.InstanceName = "agent-e2e";
-    Config.Mode = plana::runtime::RuntimeMode::Headless;
-    Config.Graphics = plana::runtime::GraphicsMode::Enabled;
-    Config.EnableGpuValidation = true;
-    Config.Window.Width = 320;
-    Config.Window.Height = 240;
-    Config.DeterministicClock = true;
-    Config.WorkerThreads = 2;
-    const std::filesystem::path CaptureDirectory = plana::test::MakeUniqueTemporaryPath("plana_agent_captures");
-    Config.CaptureDirectory = CaptureDirectory.string();
-
-    if (!EngineRuntime.Initialize(Config)) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 adapter available; skipping GPU E2E visual test");
-    }
-    EngineRuntime.ClearWorldScene("agent_e2e_empty");
-    REQUIRE(EngineRuntime.GetWorld().GetAliveEntityCount() == 0);
-
-    plana::agent::EditorCommandRegistry Commands(EngineRuntime);
-    plana::agent::AgentDispatcher Dispatcher(Commands, "test");
-    plana::agent::McpServerBridge Mcp(Dispatcher);
-
-    const auto InitializeResponse = Mcp.HandleMessage({
-        {"jsonrpc", "2.0"},
-        {"id", 1},
-        {"method", "initialize"},
-        {"params", {{"protocolVersion", "2024-11-05"}}},
-    });
-    REQUIRE(InitializeResponse.Contains("result"));
-
+void TuneAnimationAndRender(plana::agent::McpServerBridge& Mcp) {
     const plana::core::Json TuneAnimation = CallMcpTool(
         Mcp,
         100,
@@ -521,7 +486,9 @@ TEST_CASE(
         }
     );
     REQUIRE(TuneRender["isError"] == false);
+}
 
+std::string SpawnSunGroundBoxSphereAndCamera(plana::agent::McpServerBridge& Mcp) {
     const plana::core::Quat SunRotation = plana::core::RotationFacing(-plana::core::Vec3{0.52f, 0.80f, 0.42f});
     const plana::core::Json SpawnSun = CallMcpTool(
         Mcp,
@@ -614,18 +581,10 @@ TEST_CASE(
         }
     );
     REQUIRE(SpawnCamera["isError"] == false);
-    const std::string CameraUuid = *SpawnCamera["structuredContent"]["uuid"].AsString();
+    return *SpawnCamera["structuredContent"]["uuid"].AsString();
+}
 
-    const auto StepResult = CallMcpTool(Mcp, 7, "sim_step", {{"frames", 10}});
-    REQUIRE(StepResult["isError"] == false);
-    REQUIRE(StepResult["structuredContent"]["frames_executed"] == 10);
-    REQUIRE(StepResult["structuredContent"]["sim_ticks"] == 10);
-
-    const std::filesystem::path BeforeCameraPng = CaptureDirectory / "before_cam_move.png";
-    const auto CapBefore = CallMcpTool(Mcp, 8, "render_capture", {{"path", "capture/before_cam_move.png"}});
-    REQUIRE(CapBefore["isError"] == false);
-    REQUIRE(std::filesystem::exists(BeforeCameraPng));
-
+void CheckCaptureRefusesPathsOutsideItsFolder(plana::agent::McpServerBridge& Mcp) {
     const std::filesystem::path OutsidePng = plana::test::MakeUniqueTemporaryPath("plana_outside_capture", ".png");
     for (const std::string& BadPath :
          {OutsidePng.generic_string(),
@@ -637,8 +596,63 @@ TEST_CASE(
         REQUIRE(Rejected["isError"] == true);
     }
     REQUIRE_FALSE(std::filesystem::exists(OutsidePng));
+}
+
+}  // namespace
+
+TEST_CASE(
+    "An agent fills an empty scene, moves the camera, steps and captures it over MCP",
+    "[agent][mcp][render][golden][e2e]"
+) {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    plana::runtime::Runtime EngineRuntime;
+    plana::runtime::RuntimeConfig Config{};
+    Config.InstanceName = "agent-e2e";
+    Config.Mode = plana::runtime::RuntimeMode::Headless;
+    Config.Graphics = plana::runtime::GraphicsMode::Enabled;
+    Config.EnableGpuValidation = true;
+    Config.Window.Width = 320;
+    Config.Window.Height = 240;
+    Config.DeterministicClock = true;
+    Config.WorkerThreads = 2;
+    const std::filesystem::path CaptureDirectory = plana::test::MakeUniqueTemporaryPath("plana_agent_captures");
+    Config.CaptureDirectory = CaptureDirectory.string();
+
+    if (!EngineRuntime.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 adapter available; skipping GPU E2E visual test");
+    }
+    EngineRuntime.ClearWorldScene("agent_e2e_empty");
+    REQUIRE(EngineRuntime.GetWorld().GetAliveEntityCount() == 0);
+
+    plana::agent::EditorCommandRegistry Commands(EngineRuntime);
+    plana::agent::AgentDispatcher Dispatcher(Commands, "test");
+    plana::agent::McpServerBridge Mcp(Dispatcher);
+
+    const auto InitializeResponse = Mcp.HandleMessage({
+        {"jsonrpc", "2.0"},
+        {"id", 1},
+        {"method", "initialize"},
+        {"params", {{"protocolVersion", "2024-11-05"}}},
+    });
+    REQUIRE(InitializeResponse.Contains("result"));
+
+    TuneAnimationAndRender(Mcp);
+    const std::string CameraUuid = SpawnSunGroundBoxSphereAndCamera(Mcp);
+
+    const auto StepResult = CallMcpTool(Mcp, 7, "sim_step", {{"frames", 10}});
+    REQUIRE(StepResult["isError"] == false);
+    REQUIRE(StepResult["structuredContent"]["frames_executed"] == 10);
+    REQUIRE(StepResult["structuredContent"]["sim_ticks"] == 10);
+
+    const std::filesystem::path BeforeCameraPng = CaptureDirectory / "before_cam_move.png";
+    const auto CapBefore = CallMcpTool(Mcp, 8, "render_capture", {{"path", "capture/before_cam_move.png"}});
+    REQUIRE(CapBefore["isError"] == false);
+    REQUIRE(std::filesystem::exists(BeforeCameraPng));
+
     REQUIRE(plana::test::ValueOf(CapBefore["structuredContent"]["non_background_pixels"].AsU64()) > 5000);
 
+    CheckCaptureRefusesPathsOutsideItsFolder(Mcp);
     const plana::core::Json MoveCamera = CallMcpTool(
         Mcp,
         9,
@@ -717,6 +731,12 @@ TEST_CASE(
 
     EngineRuntime.Shutdown();
 
+    std::error_code Ec;
+    std::filesystem::remove_all(CaptureDirectory, Ec);
+}
+
+TEST_CASE("The command line runs several --rpc requests in order", "[agent][cli][e2e]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
     const std::string RpcSpawn =
         R"({"jsonrpc":"2.0","id":1,"method":"entity_spawn","params":{"name":"CliBox","components":{"Transform":{"position":[0,1,0]},"Mesh":{"mesh_asset_path":"engine://primitives/box"}}}})";
     const std::string RpcQuery = R"({"jsonrpc":"2.0","id":2,"method":"world_query","params":{"name":"CliBox"}})";
@@ -727,9 +747,6 @@ TEST_CASE(
         RpcQuery,
     };
     REQUIRE(plana::cli::RunCli(CliRpcArgs) == 0);
-
-    std::error_code Ec;
-    std::filesystem::remove_all(CaptureDirectory, Ec);
 }
 
 TEST_CASE("AgentDispatcher enforces transactional entity mutations and complete MCP tool catalog", "[agent][mcp]") {

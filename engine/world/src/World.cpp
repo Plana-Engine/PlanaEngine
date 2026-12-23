@@ -29,7 +29,7 @@ World::World(u64 InDeterministicSeed)
     RegisterComponent<TagComponent>();
     RegisterComponent<TransformComponent>();
     RegisterComponent<GlobalTransformComponent>();
-    RegisterComponent<GlobalTransformRuntimeComponent>();
+    RegisterComponent<PreviousGlobalTransformRuntimeComponent>();
     RegisterComponent<ChildOfComponent>();
     RegisterComponent<BoneSocketComponent>();
     RegisterComponent<BoneSocketRuntimeComponent>();
@@ -48,6 +48,7 @@ World::World(u64 InDeterministicSeed)
     RegisterComponent<DirectionalLightRuntimeComponent>();
     RegisterComponent<PointLightComponent>();
     RegisterComponent<SpotLightComponent>();
+    RegisterComponent<LightFlickerComponent>();
     RegisterComponent<DecalComponent>();
     RegisterComponent<SequencePlayerComponent>();
     RegisterComponent<FootstepSoundComponent>();

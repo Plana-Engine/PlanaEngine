@@ -17,6 +17,7 @@ add_library(plana_runtime STATIC
     src/RuntimeCapture.cpp
     src/RuntimeContentCheck.cpp
     src/RuntimeFrame.cpp
+    src/OtherPlayersTickLog.cpp
     src/RuntimeInput.cpp
     src/RuntimeInspect.cpp
     src/RuntimeKeyframes.cpp

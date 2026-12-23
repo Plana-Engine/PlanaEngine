@@ -277,12 +277,14 @@ struct RenderTurnaroundParams {
 
 struct CaptureReadParams {
     std::string Path;
+    std::optional<f64> AtSec;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
 struct CaptureRestoreParams {
     std::string Path;
+    std::optional<f64> AtSec;
     bool LoadScene = true;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();

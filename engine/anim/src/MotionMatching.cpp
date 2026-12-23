@@ -459,6 +459,43 @@ MotionDatabase BuildMotionDatabase(
     return Database;
 }
 
+namespace {
+
+[[nodiscard]] std::vector<bool> FindStandingSamples(
+    std::span<const MotionRoot> Roots,
+    f32 SampleRateHz,
+    f32 StandingSpeedMps
+) {
+    std::vector<bool> Standing(Roots.size());
+    for (usize Sample = 0; Sample < Roots.size(); ++Sample) {
+        const usize Before = Sample > 0 ? Sample - 1 : 0;
+        const usize After = std::min(Roots.size() - 1, Sample + 1);
+        const core::Vec3 Travel = Roots[After].PositionM - Roots[Before].PositionM;
+        const f32 SpeedMps = std::hypot(Travel.x, Travel.z) * SampleRateHz / static_cast<f32>(After - Before);
+        Standing[Sample] = SpeedMps < StandingSpeedMps;
+    }
+    return Standing;
+}
+
+constexpr usize Never = std::numeric_limits<usize>::max();
+
+// Per sample, how many samples ago it stood still. The order of Standing decides which way time runs.
+[[nodiscard]] std::vector<usize> SamplesSinceStanding(const std::vector<bool>& Standing) {
+    std::vector<usize> Since(Standing.size(), Never);
+    usize Samples = Never;
+    for (usize Sample = 0; Sample < Standing.size(); ++Sample) {
+        if (Standing[Sample]) {
+            Samples = 0;
+        } else if (Samples != Never) {
+            ++Samples;
+        }
+        Since[Sample] = Samples;
+    }
+    return Since;
+}
+
+}  // namespace
+
 std::vector<MotionPhase> LabelMotionPhases(
     std::span<const MotionRoot> Roots,
     f32 SampleRateHz,
@@ -469,34 +506,13 @@ std::vector<MotionPhase> LabelMotionPhases(
     if (Count < 2 || SampleRateHz <= 0.0f) {
         return Phases;
     }
-    std::vector<u8> Standing(Count, 0);
-    for (usize Sample = 0; Sample < Count; ++Sample) {
-        const usize Before = Sample > 0 ? Sample - 1 : 0;
-        const usize After = std::min(Count - 1, Sample + 1);
-        const core::Vec3 Travel = Roots[After].PositionM - Roots[Before].PositionM;
-        const f32 SpeedMps = std::hypot(Travel.x, Travel.z) * SampleRateHz / static_cast<f32>(After - Before);
-        Standing[Sample] = SpeedMps < Rules.StandingSpeedMps ? 1 : 0;
-    }
+    const std::vector<bool> Standing = FindStandingSamples(Roots, SampleRateHz, Rules.StandingSpeedMps);
+    const std::vector<usize> SinceStanding = SamplesSinceStanding(Standing);
+    std::vector<usize> UntilStanding = SamplesSinceStanding({Standing.rbegin(), Standing.rend()});
+    std::ranges::reverse(UntilStanding);
     const auto Window = static_cast<usize>(std::lround(Rules.WindowSec * SampleRateHz));
-    constexpr usize Never = std::numeric_limits<usize>::max();
-    std::vector<usize> SinceStanding(Count, Never);
-    std::vector<usize> UntilStanding(Count, Never);
     for (usize Sample = 0; Sample < Count; ++Sample) {
-        if (Standing[Sample] != 0) {
-            SinceStanding[Sample] = 0;
-        } else if (Sample > 0 && SinceStanding[Sample - 1] != Never) {
-            SinceStanding[Sample] = SinceStanding[Sample - 1] + 1;
-        }
-    }
-    for (usize Sample = Count; Sample-- > 0;) {
-        if (Standing[Sample] != 0) {
-            UntilStanding[Sample] = 0;
-        } else if (Sample + 1 < Count && UntilStanding[Sample + 1] != Never) {
-            UntilStanding[Sample] = UntilStanding[Sample + 1] + 1;
-        }
-    }
-    for (usize Sample = 0; Sample < Count; ++Sample) {
-        if (Standing[Sample] != 0) {
+        if (Standing[Sample]) {
             Phases[Sample] = MotionPhase::Idle;
         } else if (UntilStanding[Sample] <= Window && UntilStanding[Sample] <= SinceStanding[Sample]) {
             Phases[Sample] = MotionPhase::Stopping;
