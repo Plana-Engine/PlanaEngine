@@ -141,7 +141,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   그림자, 깊이, 메인 패스는 캐릭터를 움직이지 않는 메시와 똑같이 읽으므로, 버텍스 셰이더에 스키닝 코드를 넣지 않습니다.
 - **렌더 설정의 자리**: 한 게임의 모든 씬이 함께 쓰는 값은 World 튜닝 `"render"`(`game://config/render.json`), 씬마다 다른 룩은 환경 엔티티의 `Toon`·`Fog`와 카메라 엔티티의 `PostProcess`·`Exposure`·`Projection`·`DepthOfField`, 재질 값은 쿠킹된 재질에 있습니다.
   무엇을 그려 볼지(디버그 보기)도 튜닝 `"render"`의 `visualization_mode` 하나입니다.
-  Editor도 저장되는 곳으로 나눕니다: World Settings는 씬에 저장되는 룩, Project Settings는 `config/`에 저장되는 튜닝입니다.
+  Editor도 저장되는 곳으로 나눕니다: World Settings는 씬에 저장되는 룩, Project Settings 창은 `config/`에 저장되는 튜닝입니다.
 - **파티클**: 저작 컴포넌트는 `world`에, 스폰과 수명은 `render_extract`에 있습니다.
   파티클 하나하나는 GPU에만 있는 표시용이라 저장·네트워크·결정성 대상이 아닙니다.
   한 번 터지는 효과도 엔티티입니다.

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <format>
+#include <iterator>
 #include <utility>
 
 #include "plana/core/AsciiText.h"
@@ -13,6 +14,8 @@ namespace plana::editor {
 namespace {
 
 constexpr std::string_view KeysRow = "engine://ui/editor/field_rows/keys.ui.json";
+constexpr std::string_view KeysHeadingRow = "engine://ui/editor/field_rows/keys_heading.ui.json";
+constexpr std::string_view StickNote = " (the gamepad's left stick always moves too)";
 constexpr std::string_view ImageRow = "engine://ui/editor/field_rows/image.ui.json";
 
 std::string WithoutSpaces(std::string_view Text) {
@@ -25,6 +28,14 @@ std::vector<std::string> Under(const std::vector<std::string>& Path, std::string
     std::vector<std::string> Result = Path;
     Result.emplace_back(Key);
     return Result;
+}
+
+platform::InputKeyList KeysOf(const platform::InputKeyList& Keys, platform::InputDeviceKind Device) {
+    platform::InputKeyList Found;
+    std::ranges::copy_if(Keys.Keys, std::back_inserter(Found.Keys), [Device](platform::KeyCode Key) {
+        return platform::IsGamepadKey(Key) == (Device == platform::InputDeviceKind::Gamepad);
+    });
+    return Found;
 }
 
 template <typename ValueType>
@@ -56,12 +67,13 @@ public:
         }
         const std::vector<std::string> Path{"contexts", Text};
         AddPlainFields(platform::InputContextBindings::DescribeType(), &Context, Path);
+        AddKeysHeading();
         if (Context.Move.has_value()) {
             const std::vector<std::string> Move = Under(Path, "move");
-            AddKeys("Move Forward", Under(Move, "forward"), Context.Move->Forward);
-            AddKeys("Move Backward", Under(Move, "backward"), Context.Move->Backward);
-            AddKeys("Move Left", Under(Move, "left"), Context.Move->Left);
-            AddKeys("Move Right", Under(Move, "right"), Context.Move->Right);
+            AddKeys("Move Forward", Under(Move, "forward"), Context.Move->Forward, StickNote);
+            AddKeys("Move Backward", Under(Move, "backward"), Context.Move->Backward, StickNote);
+            AddKeys("Move Left", Under(Move, "left"), Context.Move->Left, StickNote);
+            AddKeys("Move Right", Under(Move, "right"), Context.Move->Right, StickNote);
         }
         for (const core::StringId Action : SortedNames(Context.Actions)) {
             AddKeys(
@@ -100,22 +112,34 @@ public:
     }
 
 private:
+    void AddKeysHeading() {
+        Rows.Items.push_back(EditorFieldItem{.Template = std::string(KeysHeadingRow)});
+        Rows.Sources.push_back(FieldRowSource{.Kind = FieldRowKind::KeysHeading});
+    }
+
     void AddAxis(const platform::InputAxisBinding& Axis, const std::vector<std::string>& Path) {
+        AddKeysHeading();
         AddKeys("Positive Keys", Under(Path, "positive_keys"), Axis.PositiveKeys);
         AddKeys("Negative Keys", Under(Path, "negative_keys"), Axis.NegativeKeys);
         AddPlainFields(platform::InputAxisBinding::DescribeType(), &Axis, Path);
     }
 
-    void AddKeys(std::string Label, std::vector<std::string> Path, const platform::InputKeyList& Keys) {
+    void AddKeys(
+        std::string Label,
+        std::vector<std::string> Path,
+        const platform::InputKeyList& Keys,
+        std::string_view Note = ""
+    ) {
         const bool Waiting = AddingKeyTo == Path;
-        std::string Text = KeyListText(Keys);
+        const std::string Text = KeyListText(Keys);
         Rows.Items.push_back(
             EditorFieldItem{
                 .Template = std::string(KeysRow),
                 .Label = Label,
                 .LabelStyle = Waiting ? "editor_question" : "editor_body",
-                .Tip = std::format("{}: {}", Label, Text.empty() ? "no key" : Text),
-                .Value = Text,
+                .Tip = std::format("{}: {}{}", Label, Text.empty() ? "no key" : Text, Note),
+                .X = KeyListText(KeysOf(Keys, platform::InputDeviceKind::KeyboardMouse)),
+                .Y = KeyListText(KeysOf(Keys, platform::InputDeviceKind::Gamepad)),
             }
         );
         Rows.Sources.push_back(
@@ -182,6 +206,28 @@ core::Json ReadKeyListText(std::string_view Text) {
             }
         }
         Names.PushBack(std::move(Name));
+    }
+    return Names;
+}
+
+core::Json ReplaceDeviceKeys(const core::Json& Current, platform::InputDeviceKind Device, std::string_view Text) {
+    using Codec = core::FieldCodec<platform::InputKeyList>;
+    const core::Result<platform::InputKeyList> Keys = Codec::FromJson(Current);
+    const core::Json Typed = ReadKeyListText(Text);
+    if (!Keys || Typed == Codec::ToJson(KeysOf(*Keys, Device))) {
+        return Current;
+    }
+    const bool Gamepad = Device == platform::InputDeviceKind::Gamepad;
+    const core::Json Others = Codec::ToJson(
+        KeysOf(*Keys, Gamepad ? platform::InputDeviceKind::KeyboardMouse : platform::InputDeviceKind::Gamepad)
+    );
+    core::Json Names = core::Json::MakeArray();
+    for (const core::Json* Part : {Gamepad ? &Others : &Typed, Gamepad ? &Typed : &Others}) {
+        for (const core::Json& Name : Part->Elements()) {
+            if (!std::ranges::contains(Names.Elements(), Name)) {
+                Names.PushBack(Name);
+            }
+        }
     }
     return Names;
 }
