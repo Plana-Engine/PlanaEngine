@@ -441,6 +441,21 @@ TEST_CASE("A new shape or gravity wakes a sleeping body, a new friction does not
     CHECK(Harness.World.Get<plana::world::TransformComponent>(Entity).Position.Y < -0.5);
 }
 
+TEST_CASE("A sleeping body falls once an axis that held it is set free", "[physics]") {
+    PhysicsTestHarness Harness;
+    const plana::world::EntityId Box = Harness.World.Spawn("Box");
+    Harness.World.AddOrReplace<plana::world::TransformComponent>(Box);
+    Harness.World.AddOrReplace<plana::physics::ColliderComponent>(Box);
+    Harness.World.AddOrReplace<plana::physics::RigidBodyComponent>(Box);
+    Harness.World.AddOrReplace<plana::physics::LockedAxesComponent>(Box).LockTranslationY = true;
+    Harness.StepTicks(120);
+    REQUIRE_FALSE(Harness.Physics.IsBodyActive(Box));
+
+    Harness.World.Get<plana::physics::LockedAxesComponent>(Box).LockTranslationY = false;
+    Harness.StepTicks(30);
+    CHECK(Harness.World.Get<plana::world::TransformComponent>(Box).Position.Y < -0.5);
+}
+
 TEST_CASE("A sleeping body falls once the body under it is teleported away", "[physics]") {
     PhysicsTestHarness Harness;
     SpawnBox(Harness, "Floor", {0.0, 0.0, 0.0});

@@ -605,10 +605,7 @@ void UpdateBodySettings(JoltSimulationState& Sim, TrackedBodyRecord& Record, con
     JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
     BodyInterface.SetFriction(Record.BodyId, Applied.Friction);
     BodyInterface.SetRestitution(Record.BodyId, Applied.Restitution);
-    if (Record.LastSettings.Body.GravityFactor != Applied.Body.GravityFactor) {
-        BodyInterface.SetGravityFactor(Record.BodyId, Applied.Body.GravityFactor);
-        BodyInterface.ActivateBody(Record.BodyId);
-    }
+    BodyInterface.SetGravityFactor(Record.BodyId, Applied.Body.GravityFactor);
     BodyInterface.SetMotionQuality(
         Record.BodyId,
         Applied.Body.ContinuousCollisionDetection ? JPH::EMotionQuality::LinearCast : JPH::EMotionQuality::Discrete
@@ -624,6 +621,10 @@ void UpdateBodySettings(JoltSimulationState& Sim, TrackedBodyRecord& Record, con
             JoltBody.GetMotionProperties()->SetAngularDamping(Applied.Body.AngularDampingPerSec);
             JoltBody.SetAllowSleeping(Applied.Body.AllowSleeping);
         }
+    }
+    // A body that fell asleep under the old rules may have to move under the new ones, such as an axis set free.
+    if (Record.LastSettings.Body != Applied.Body || Record.LastSettings.Locked != Applied.Locked) {
+        BodyInterface.ActivateBody(Record.BodyId);
     }
     Record.LastSettings = Applied;
 }
