@@ -645,161 +645,198 @@ SharedBonePaletteSlice AcquireSharedPalette(
     return Slice;
 }
 
-bool ResolveSkinnedPoseOwner(
-    RenderExtractContext& Context,
-    world::EntityId Entity,
+struct PoseSource {
+    world::EntityId Owner;
+    world::GlobalTransformComponent Transform;  // as drawn this frame
+};
+
+[[nodiscard]] bool CanUsePoseOf(
+    const RenderExtractContext& Context,
     const world::MeshComponent& Mesh,
     const anim::SkinnedMeshComponent& SkeletonMesh,
-    world::EntityId& PoseOwner,
-    const world::GlobalTransformComponent*& EffectiveTransform
+    world::EntityId Leader
 ) {
-    const auto* Follower = Context.ActiveWorld.TryGet<anim::LeaderPoseComponent>(Entity);
-    if (Follower != nullptr && Follower->Leader.IsSet()) {
-        const world::EntityId LeaderEntity = Context.ActiveWorld.Resolve(Follower->Leader);
-        if (Context.ActiveWorld.IsAlive(LeaderEntity) && LeaderEntity != Entity) {
-            const auto* LeaderSkeletonMesh = Context.ActiveWorld.TryGet<anim::SkinnedMeshComponent>(LeaderEntity);
-            const std::string_view LeaderSkeletonPath = (LeaderSkeletonMesh != nullptr)
-                ? std::string_view(LeaderSkeletonMesh->SkeletonAssetPath.GetPath())
-                : std::string_view{};
-            bool CompatibleLeader = true;
-            if (SkeletonMesh.SkeletonAssetPath.IsSet() && !LeaderSkeletonPath.empty()) {
-                CompatibleLeader = Context.Assets.ResolveCookedPath(SkeletonMesh.SkeletonAssetPath.GetPath()) ==
-                    Context.Assets.ResolveCookedPath(LeaderSkeletonPath);
-            } else if (Mesh.MeshAssetPath.IsSet() && !LeaderSkeletonPath.empty()) {
-                CompatibleLeader =
-                    IsPartMeshCompatibleWithSkeleton(Context.Assets, Mesh.MeshAssetPath.GetPath(), LeaderSkeletonPath);
-            }
-            if (CompatibleLeader) {
-                PoseOwner = LeaderEntity;
-                if (const auto* LeaderTransform =
-                        Context.ActiveWorld.TryGet<world::GlobalTransformComponent>(LeaderEntity)) {
-                    EffectiveTransform = LeaderTransform;
-                }
-            } else {
-                const auto* EntityName = Context.ActiveWorld.TryGet<world::NameComponent>(Entity);
-                PLANA_LOG_WARN(
-                    "Rejected LeaderPose palette sharing for entity '{}' due to incompatible skeleton",
-                    (EntityName != nullptr) ? EntityName->Name : std::string{}
-                );
-                if (!SkeletonMesh.SkeletonAssetPath.IsSet()) {
-                    return false;
-                }
-            }
-        }
+    const auto* const LeaderMesh = Context.ActiveWorld.TryGet<anim::SkinnedMeshComponent>(Leader);
+    if (LeaderMesh == nullptr || !LeaderMesh->SkeletonAssetPath.IsSet()) {
+        return true;
     }
-    return true;
+    const std::string_view LeaderSkeleton = LeaderMesh->SkeletonAssetPath.GetPath();
+    if (SkeletonMesh.SkeletonAssetPath.IsSet()) {
+        return Context.Assets.ResolveCookedPath(SkeletonMesh.SkeletonAssetPath.GetPath()) ==
+            Context.Assets.ResolveCookedPath(LeaderSkeleton);
+    }
+    return IsPartMeshCompatibleWithSkeleton(Context.Assets, Mesh.MeshAssetPath.GetPath(), LeaderSkeleton);
 }
 
-void ComputeFaceFrame(
-    RenderExtractContext& Context,
-    const ToonComponent& SceneToon,
-    world::EntityId PoseOwner,
-    const world::GlobalTransformComponent* EffectiveTransform,
-    bool& HasFaceFrame,
-    core::WorldPosition64& FaceCenterWorld,
-    core::Vec3& FaceForward,
-    core::Vec3& FaceRight,
-    f32& FaceRadius
+// The leader of a LeaderPose, else Entity itself. Nothing when Entity can take the pose of neither.
+[[nodiscard]] std::optional<PoseSource> FindPoseSource(
+    const RenderExtractContext& Context,
+    world::EntityId Entity,
+    const world::GlobalTransformComponent& Transform,
+    const world::MeshComponent& Mesh,
+    const anim::SkinnedMeshComponent& SkeletonMesh
 ) {
-    if (const asset::HumanoidAvatarData* Avatar = anim::FindEntityAvatar(Context.ActiveWorld, PoseOwner);
-        Avatar != nullptr) {
-        const auto ModelMatrices = anim::FindModelSpaceMatrices(Context.ActiveWorld, PoseOwner);
-        const i32 HeadJoint = Avatar->Bones[static_cast<usize>(asset::HumanoidBoneId::Head)].JointIndex;
-        if (HeadJoint >= 0 && std::cmp_less(HeadJoint, ModelMatrices.size())) {
-            const core::Mat4 EntityMatrix =
-                glm::mat4_cast(EffectiveTransform->Rotation) * glm::scale(core::Mat4{1.0f}, EffectiveTransform->Scale);
-            const core::Mat4 HeadMatrix = EntityMatrix * ModelMatrices[static_cast<usize>(HeadJoint)];
-            const core::Mat3 BindRotation =
-                glm::mat3_cast(Avatar->Bones[static_cast<usize>(asset::HumanoidBoneId::Head)].BindModelRotation);
-            core::Mat3 CurrentRotation{HeadMatrix};
-            for (i32 Column = 0; Column < 3; ++Column) {
-                const f32 ColumnLength = glm::length(CurrentRotation[Column]);
-                CurrentRotation[Column] =
-                    (ColumnLength > 1e-6f) ? (CurrentRotation[Column] / ColumnLength) : core::Mat3{1.0f}[Column];
-            }
-            const core::Mat3 BindToCurrent = CurrentRotation * glm::transpose(BindRotation);
-            const core::Vec3 HeadUp = BindToCurrent * core::Axis::Up;
-            const f32 UpLength = glm::length(HeadUp);
-            const f32 ScaleY = std::max(std::abs(EffectiveTransform->Scale.y), 1e-4f);
-            if (UpLength > 1e-6f) {
-                const core::Vec3 CenterOffset =
-                    core::Vec3{HeadMatrix[3]} + (HeadUp / UpLength) * (SceneToon.Shading.FaceCenterHeightM * ScaleY);
-                FaceCenterWorld = EffectiveTransform->Position;
-                FaceCenterWorld.X += static_cast<f64>(CenterOffset.x);
-                FaceCenterWorld.Y += static_cast<f64>(CenterOffset.y);
-                FaceCenterWorld.Z += static_cast<f64>(CenterOffset.z);
-                FaceForward = BindToCurrent * core::Axis::Forward;
-                FaceRight = BindToCurrent * core::Axis::Right;
-                FaceRadius = SceneToon.Shading.FaceRadiusM * ScaleY;
-                HasFaceFrame = true;
-            }
-        }
+    const PoseSource Own{.Owner = Entity, .Transform = DrawTransformOf(Context, Entity, Transform)};
+    const auto* const Follower = Context.ActiveWorld.TryGet<anim::LeaderPoseComponent>(Entity);
+    const world::EntityId Leader =
+        Follower != nullptr ? Context.ActiveWorld.Resolve(Follower->Leader) : world::EntityId{};
+    if (!Context.ActiveWorld.IsAlive(Leader) || Leader == Entity) {
+        return Own;
     }
+    if (CanUsePoseOf(Context, Mesh, SkeletonMesh, Leader)) {
+        const auto* const LeaderTransform = Context.ActiveWorld.TryGet<world::GlobalTransformComponent>(Leader);
+        return PoseSource{
+            .Owner = Leader,
+            .Transform =
+                LeaderTransform != nullptr ? DrawTransformOf(Context, Leader, *LeaderTransform) : Own.Transform,
+        };
+    }
+    const auto* const Name = Context.ActiveWorld.TryGet<world::NameComponent>(Entity);
+    PLANA_LOG_WARN(
+        "Rejected LeaderPose palette sharing for entity '{}' due to incompatible skeleton",
+        Name != nullptr ? Name->Name : std::string{}
+    );
+    return SkeletonMesh.SkeletonAssetPath.IsSet() ? std::optional(Own) : std::nullopt;
 }
 
+// Leaves Object without a face frame when the pose has no humanoid head.
+void SetFaceFrame(
+    const RenderExtractContext& Context,
+    const render::ToonShadingParams& Toon,
+    const PoseSource& Pose,
+    render::RenderObject& Object
+) {
+    const asset::HumanoidAvatarData* const Avatar = anim::FindEntityAvatar(Context.ActiveWorld, Pose.Owner);
+    if (Avatar == nullptr) {
+        return;
+    }
+    const auto& Head = Avatar->Bones[static_cast<usize>(asset::HumanoidBoneId::Head)];
+    const auto ModelMatrices = anim::FindModelSpaceMatrices(Context.ActiveWorld, Pose.Owner);
+    if (Head.JointIndex < 0 || !std::cmp_less(Head.JointIndex, ModelMatrices.size())) {
+        return;
+    }
+    const core::Mat4 EntityMatrix =
+        glm::mat4_cast(Pose.Transform.Rotation) * glm::scale(core::Mat4{1.0f}, Pose.Transform.Scale);
+    const core::Mat4 HeadMatrix = EntityMatrix * ModelMatrices[static_cast<usize>(Head.JointIndex)];
+    core::Mat3 CurrentRotation{HeadMatrix};
+    for (i32 Column = 0; Column < 3; ++Column) {
+        const f32 ColumnLength = glm::length(CurrentRotation[Column]);
+        CurrentRotation[Column] =
+            (ColumnLength > 1e-6f) ? (CurrentRotation[Column] / ColumnLength) : core::Mat3{1.0f}[Column];
+    }
+    const core::Mat3 BindToCurrent = CurrentRotation * glm::transpose(glm::mat3_cast(Head.BindModelRotation));
+    const core::Vec3 HeadUp = BindToCurrent * core::Axis::Up;
+    const f32 UpLength = glm::length(HeadUp);
+    if (UpLength <= 1e-6f) {
+        return;
+    }
+    const f32 ScaleY = std::max(std::abs(Pose.Transform.Scale.y), 1e-4f);
+    const core::Vec3 CenterOffset = core::Vec3{HeadMatrix[3]} + (HeadUp / UpLength) * (Toon.FaceCenterHeightM * ScaleY);
+    Object.HasFaceFrame = true;
+    Object.FaceCenterWorld = Pose.Transform.Position;
+    Object.FaceCenterWorld.X += static_cast<f64>(CenterOffset.x);
+    Object.FaceCenterWorld.Y += static_cast<f64>(CenterOffset.y);
+    Object.FaceCenterWorld.Z += static_cast<f64>(CenterOffset.z);
+    Object.FaceForward = BindToCurrent * core::Axis::Forward;
+    Object.FaceRight = BindToCurrent * core::Axis::Right;
+    Object.FaceRadius = Toon.FaceRadiusM * ScaleY;
+}
+
+[[nodiscard]] bool IsSameMorph(const anim::ActiveMorphWeightEntry& Lhs, const render::MotionMorphWeight& Rhs) {
+    if (!Lhs.MorphTargetName.empty() || !Rhs.MorphTargetName.empty()) {
+        return Lhs.MorphTargetName == Rhs.MorphTargetName;
+    }
+    return Lhs.MorphTargetIndex == Rhs.MorphTargetIndex;
+}
+
+// Previous is null when the last frame recorded no weights; the morphs then count as not moving.
 void AppendSkinnedPartMorphs(
     render::RenderScene& Scene,
     std::string_view MeshPath,
-    std::span<const anim::ActiveMorphWeightEntry> CurrentMorphs,
-    std::span<const render::MotionMorphWeight> PreviousMorphs,
-    bool HasPreviousMorphHistory,
+    std::span<const anim::ActiveMorphWeightEntry> Current,
+    const std::vector<render::MotionMorphWeight>* Previous,
     render::RenderObject& Object
 ) {
-    const auto MorphEntriesMatch = [](const anim::ActiveMorphWeightEntry& Lhs, const render::MotionMorphWeight& Rhs) {
-        if (!Lhs.MorphTargetName.empty() || !Rhs.MorphTargetName.empty()) {
-            return Lhs.MorphTargetName == Rhs.MorphTargetName;
-        }
-        return Lhs.MorphTargetIndex == Rhs.MorphTargetIndex;
+    const auto IsOfMesh = [MeshPath](const auto& Morph) {
+        return Morph.MeshLogicalPath.empty() || Morph.MeshLogicalPath == MeshPath;
     };
-    const auto StartOffset = static_cast<u32>(Scene.MorphChannels.size());
-    for (const anim::ActiveMorphWeightEntry& Cm : CurrentMorphs) {
-        if (!Cm.MeshLogicalPath.empty() && Cm.MeshLogicalPath != MeshPath) {
-            continue;
-        }
-        f32 PreviousValue = HasPreviousMorphHistory ? 0.0f : Cm.Weight;
-        if (HasPreviousMorphHistory) {
-            for (const render::MotionMorphWeight& Pm : PreviousMorphs) {
-                if ((Pm.MeshLogicalPath.empty() || Pm.MeshLogicalPath == MeshPath) && MorphEntriesMatch(Cm, Pm)) {
-                    PreviousValue = Pm.Weight;
-                    break;
+    const auto FindPreviousWeight = [&](const anim::ActiveMorphWeightEntry& Morph) {
+        const auto Found = std::ranges::find_if(*Previous, [&](const render::MotionMorphWeight& Other) {
+            return IsOfMesh(Other) && IsSameMorph(Morph, Other);
+        });
+        return Found != Previous->end() ? Found->Weight : 0.0f;
+    };
+    const auto FirstChannel = static_cast<u32>(Scene.MorphChannels.size());
+    for (const anim::ActiveMorphWeightEntry& Morph : Current) {
+        if (IsOfMesh(Morph)) {
+            Scene.MorphChannels.push_back(
+                render::RenderMorphWeight{
+                    .TargetName = Morph.MorphTargetName,
+                    .TargetIndex = Morph.MorphTargetIndex,
+                    .Weight = Morph.Weight,
+                    .PreviousWeight = Previous != nullptr ? FindPreviousWeight(Morph) : Morph.Weight,
                 }
-            }
+            );
         }
-        Scene.MorphChannels.push_back(
-            render::RenderMorphWeight{
-                .TargetName = Cm.MorphTargetName,
-                .TargetIndex = Cm.MorphTargetIndex,
-                .Weight = Cm.Weight,
-                .PreviousWeight = PreviousValue,
-            }
-        );
     }
-    if (HasPreviousMorphHistory) {
-        for (const render::MotionMorphWeight& Pm : PreviousMorphs) {
-            if (std::abs(Pm.Weight) <= 1e-4f || (!Pm.MeshLogicalPath.empty() && Pm.MeshLogicalPath != MeshPath)) {
-                continue;
-            }
-            bool StillActive = false;
-            for (const anim::ActiveMorphWeightEntry& Cm : CurrentMorphs) {
-                if ((Cm.MeshLogicalPath.empty() || Cm.MeshLogicalPath == MeshPath) && MorphEntriesMatch(Cm, Pm)) {
-                    StillActive = true;
-                    break;
-                }
-            }
-            if (!StillActive) {
+    if (Previous != nullptr) {
+        for (const render::MotionMorphWeight& Morph : *Previous) {
+            const bool StillActive = std::ranges::any_of(Current, [&](const anim::ActiveMorphWeightEntry& Other) {
+                return IsOfMesh(Other) && IsSameMorph(Other, Morph);
+            });
+            if (IsOfMesh(Morph) && std::abs(Morph.Weight) > 1e-4f && !StillActive) {
                 Scene.MorphChannels.push_back(
                     render::RenderMorphWeight{
-                        .TargetName = Pm.MorphTargetName,
-                        .TargetIndex = Pm.MorphTargetIndex,
+                        .TargetName = Morph.MorphTargetName,
+                        .TargetIndex = Morph.MorphTargetIndex,
                         .Weight = 0.0f,
-                        .PreviousWeight = Pm.Weight,
+                        .PreviousWeight = Morph.Weight,
                     }
                 );
             }
         }
     }
-    Object.MorphChannelOffset = StartOffset;
-    Object.MorphChannelCount = static_cast<u32>(Scene.MorphChannels.size()) - StartOffset;
+    Object.MorphChannelOffset = FirstChannel;
+    Object.MorphChannelCount = static_cast<u32>(Scene.MorphChannels.size()) - FirstChannel;
+}
+
+void RecordMorphWeights(
+    render::MotionHistoryCache& Motion,
+    u64 PoseKey,
+    std::span<const anim::ActiveMorphWeightEntry> Morphs
+) {
+    if (!Motion.NeedsMorphWeights(PoseKey)) {
+        return;
+    }
+    std::vector<render::MotionMorphWeight> Recorded;
+    Recorded.reserve(Morphs.size());
+    for (const anim::ActiveMorphWeightEntry& Morph : Morphs) {
+        Recorded.push_back(
+            render::MotionMorphWeight{
+                .MeshLogicalPath = Morph.MeshLogicalPath,
+                .MorphTargetName = Morph.MorphTargetName,
+                .MorphTargetIndex = Morph.MorphTargetIndex,
+                .Weight = Morph.Weight,
+            }
+        );
+    }
+    Motion.RecordMorphWeights(PoseKey, std::move(Recorded));
+}
+
+// Each mesh of the model once; the mesh itself when the path names one mesh.
+[[nodiscard]] std::vector<std::string_view> ListMeshPaths(const asset::AssetManager& Assets, std::string_view Path) {
+    const asset::CookedModelEntry* const Model = Assets.FindCookedModel(Path);
+    if (Model == nullptr || Model->Nodes.empty()) {
+        return {Path};
+    }
+    std::vector<std::string_view> Paths;
+    for (const asset::CookedModelNodeDescription& Node : Model->Nodes) {
+        const std::string_view Mesh = Node.MeshLogicalPath;
+        if (!Mesh.empty() && !std::ranges::contains(Paths, Mesh)) {
+            Paths.push_back(Mesh);
+        }
+    }
+    return Paths;
 }
 
 void AppendSkinnedMeshObjects(
@@ -812,134 +849,54 @@ void AppendSkinnedMeshObjects(
     const world::MeshComponent& Mesh,
     const anim::SkinnedMeshComponent& SkeletonMesh
 ) {
-    render::RenderScene& Scene = Context.Scene;
-    const RenderTuningParams& RenderParams = Context.RenderParams;
-    const bool WaitForAssets = Context.WaitForAssets;
-    const auto PopulatePreviousTransform = [&](render::RenderObject& Object, u32 SubNodeIndex) {
-        Motion.TrackObject(Object, SubNodeIndex);
-    };
-
     PLANA_PROFILE_SCOPE("RenderExtract::BuildSkeletalRenderObjects");
     if (!Mesh.MeshAssetPath.IsSet()) {
         return;
     }
-    const world::MaterialOverrideComponent& Material = FindMaterialOverride(Context.ActiveWorld, Entity);
-
-    world::EntityId PoseOwner = Entity;
-    const world::GlobalTransformComponent* EffectiveTransform = &Transform;
-    if (!ResolveSkinnedPoseOwner(Context, Entity, Mesh, SkeletonMesh, PoseOwner, EffectiveTransform)) {
+    const std::optional<PoseSource> Pose = FindPoseSource(Context, Entity, Transform, Mesh, SkeletonMesh);
+    if (!Pose) {
         return;
     }
-    const world::GlobalTransformComponent DrawnTransform =
-        DrawTransformOf(Context, EffectiveTransform == &Transform ? Entity : PoseOwner, *EffectiveTransform);
-    EffectiveTransform = &DrawnTransform;
+    const u64 PoseKey = Pose->Owner.Pack64();
+    const world::MaterialOverrideComponent& Material = FindMaterialOverride(Context.ActiveWorld, Entity);
+    const auto* const Ragdoll = Context.ActiveWorld.TryGet<physics::RagdollRuntimeComponent>(Pose->Owner);
 
-    const SharedBonePaletteSlice SharedPalette =
-        AcquireSharedPalette(Context, Motion, SharedPalettesByOwner, PoseOwner);
-    const auto CurrentMorphs = anim::FindActiveMorphWeights(Context.ActiveWorld, PoseOwner);
-    const u64 PoseKey = PoseOwner.Pack64();
-    const std::vector<render::MotionMorphWeight>* PreviousMorphHistory = Motion.FindPreviousMorphWeights(PoseKey);
-    const bool HasPreviousMorphHistory = (PreviousMorphHistory != nullptr);
-    const std::span<const render::MotionMorphWeight> PreviousMorphs = HasPreviousMorphHistory
-        ? std::span<const render::MotionMorphWeight>(*PreviousMorphHistory)
-        : std::span<const render::MotionMorphWeight>{};
-    if (Motion.NeedsMorphWeights(PoseKey)) {
-        std::vector<render::MotionMorphWeight> Recorded;
-        Recorded.reserve(CurrentMorphs.size());
-        for (const anim::ActiveMorphWeightEntry& Cm : CurrentMorphs) {
-            Recorded.push_back(
-                render::MotionMorphWeight{
-                    .MeshLogicalPath = Cm.MeshLogicalPath,
-                    .MorphTargetName = Cm.MorphTargetName,
-                    .MorphTargetIndex = Cm.MorphTargetIndex,
-                    .Weight = Cm.Weight,
-                }
-            );
-        }
-        Motion.RecordMorphWeights(PoseKey, std::move(Recorded));
+    render::RenderObject Part{};
+    Part.EntityId = Entity.Pack64();
+    Part.MaterialOverridePath = Material.MaterialAssetPath.GetPath();
+    Part.WorldPosition = Pose->Transform.Position;
+    Part.Rotation = Pose->Transform.Rotation;
+    Part.Scale = Pose->Transform.Scale;
+    Part.TintColor = Material.TintColor;
+    Part.ShaderParams = Material.ShaderParams;
+    Part.UvScale = Material.UvScale;
+    Part.CastShadows = Mesh.CastShadows;
+    Part.ShadingOverride = ToRenderShadingOverride(Material.ShadingModel);
+    Part.WaitForAssetLoad = Context.WaitForAssets;
+    Part.BoundsRadiusOverride = Ragdoll != nullptr ? Ragdoll->GetDrawBoundsRadiusM() : 0.0f;
+    Part.LodBias = Context.RenderParams.MeshLodDistanceScale;
+    Part.ForcedLodLevel = Context.RenderParams.ForceMeshLod;
+    Part.CharacterEntityId = PoseKey;
+    Part.FaceRadius = SceneToon.Shading.FaceRadiusM;
+    SetFaceFrame(Context, SceneToon.Shading, *Pose, Part);
+    const SharedBonePaletteSlice Palette = AcquireSharedPalette(Context, Motion, SharedPalettesByOwner, Pose->Owner);
+    if (Palette.HasPalette) {
+        Part.HasSkinning = true;
+        Part.BonePaletteOffset = Palette.Offset;
+        Part.PreviousBonePaletteOffset = Palette.PreviousOffset;
+        Part.BoneCount = Palette.Count;
     }
 
-    const auto* Ragdoll = Context.ActiveWorld.TryGet<physics::RagdollRuntimeComponent>(PoseOwner);
-    const f32 RagdollBoundsOverride = Ragdoll != nullptr ? Ragdoll->GetDrawBoundsRadiusM() : 0.0f;
-
-    bool HasFaceFrame = false;
-    core::WorldPosition64 FaceCenterWorld{};
-    core::Vec3 FaceForward = core::Axis::Forward;
-    core::Vec3 FaceRight = core::Axis::Right;
-    f32 FaceRadius = SceneToon.Shading.FaceRadiusM;
-    ComputeFaceFrame(
-        Context,
-        SceneToon,
-        PoseOwner,
-        EffectiveTransform,
-        HasFaceFrame,
-        FaceCenterWorld,
-        FaceForward,
-        FaceRight,
-        FaceRadius
-    );
-
-    u32 PartSubIndex = 0u;
-    const auto EmitSkinnedPart = [&](std::string_view MeshPath) {
-        if (MeshPath.empty()) {
-            return;
-        }
-        render::RenderObject Object{};
-        Object.EntityId = Entity.Pack64();
+    const auto Morphs = anim::FindActiveMorphWeights(Context.ActiveWorld, Pose->Owner);
+    const std::vector<render::MotionMorphWeight>* const PreviousMorphs = Motion.FindPreviousMorphWeights(PoseKey);
+    RecordMorphWeights(Motion, PoseKey, Morphs);
+    u32 PartIndex = 0;
+    for (const std::string_view MeshPath : ListMeshPaths(Context.Assets, Mesh.MeshAssetPath.GetPath())) {
+        render::RenderObject Object = Part;
         Object.CookedMeshPath = std::string(MeshPath);
-        Object.MaterialOverridePath = Material.MaterialAssetPath.GetPath();
-        Object.WorldPosition = EffectiveTransform->Position;
-        Object.Rotation = EffectiveTransform->Rotation;
-        Object.Scale = EffectiveTransform->Scale;
-        Object.TintColor = Material.TintColor;
-        Object.ShaderParams = Material.ShaderParams;
-        Object.UvScale = Material.UvScale;
-        Object.CastShadows = Mesh.CastShadows;
-        Object.ShadingOverride = ToRenderShadingOverride(Material.ShadingModel);
-        Object.WaitForAssetLoad = WaitForAssets;
-        Object.BoundsRadiusOverride = RagdollBoundsOverride;
-        Object.LodBias = Context.RenderParams.MeshLodDistanceScale;
-        Object.ForcedLodLevel = RenderParams.ForceMeshLod;
-        Object.CharacterEntityId = PoseOwner.Pack64();
-        Object.HasFaceFrame = HasFaceFrame;
-        Object.FaceCenterWorld = FaceCenterWorld;
-        Object.FaceForward = FaceForward;
-        Object.FaceRight = FaceRight;
-        Object.FaceRadius = FaceRadius;
-
-        if (SharedPalette.HasPalette) {
-            Object.HasSkinning = true;
-            Object.BonePaletteOffset = SharedPalette.Offset;
-            Object.PreviousBonePaletteOffset = SharedPalette.PreviousOffset;
-            Object.BoneCount = SharedPalette.Count;
-        }
-
-        if (!CurrentMorphs.empty() || !PreviousMorphs.empty()) {
-            AppendSkinnedPartMorphs(Scene, MeshPath, CurrentMorphs, PreviousMorphs, HasPreviousMorphHistory, Object);
-        }
-
-        PopulatePreviousTransform(Object, PartSubIndex++);
-        Scene.Objects.push_back(std::move(Object));
-    };
-
-    {
-        const asset::CookedModelEntry* Prefab = Context.Assets.FindCookedModel(Mesh.MeshAssetPath.GetPath());
-        if (Prefab != nullptr && !Prefab->Nodes.empty()) {
-            std::vector<std::string_view> EmittedPaths;
-            EmittedPaths.reserve(Prefab->Nodes.size());
-            for (const asset::CookedModelNodeDescription& Node : Prefab->Nodes) {
-                if (Node.MeshLogicalPath.empty()) {
-                    continue;
-                }
-                if (std::ranges::find(EmittedPaths, std::string_view(Node.MeshLogicalPath)) != EmittedPaths.end()) {
-                    continue;
-                }
-                EmittedPaths.push_back(Node.MeshLogicalPath);
-                EmitSkinnedPart(Node.MeshLogicalPath);
-            }
-        } else {
-            EmitSkinnedPart(Mesh.MeshAssetPath.GetPath());
-        }
+        AppendSkinnedPartMorphs(Context.Scene, MeshPath, Morphs, PreviousMorphs, Object);
+        Motion.TrackObject(Object, PartIndex++);
+        Context.Scene.Objects.push_back(std::move(Object));
     }
 }
 
