@@ -733,6 +733,11 @@ void Navigate(FocusWorld& World, InputTargets& Targets, const UiInput& Input, In
     } else if (const std::optional<core::Vec2> Direction = NavigationDirection(Input); Direction.has_value()) {
         Focused = MoveFocus(World, Targets, Focused, *Direction, Focus);
         Use.NavigationUsed = Use.NavigationUsed || Focused.IsValid();
+    } else if (Input.GamepadInUse && !Focused.IsValid()) {
+        if (const world::EntityId First = FindFirst(World, Targets); First.IsValid()) {
+            Focused = First;
+            Focus.Focused = World.MakeRef(First);
+        }
     }
     if (Input.ConfirmPressed && Focused.IsValid()) {
         Activate(World, Targets, Focused, Focus, Use, /*KeepFocus=*/true);

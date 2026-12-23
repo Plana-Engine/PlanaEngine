@@ -117,6 +117,7 @@ void Runtime::HandleUiInput(platform::InputFrame& Input) {
         .RightPressed = Pressed(platform::UiRightAction),
         .ConfirmPressed = Pressed(platform::UiConfirmAction),
         .CancelPressed = Pressed(platform::UiCancelAction),
+        .GamepadInUse = Self->LastInputDevice == platform::InputDeviceKind::Gamepad,
     };
     TakeUiTextInput(Self->PlatformLayer, UiFrameInput);
     const ui::UiInputUse Used = Self->Ui->HandleInput(UiFrameInput);

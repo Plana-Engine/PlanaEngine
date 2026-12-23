@@ -78,6 +78,10 @@ target_link_libraries(plana_tests_objects
         $<$<BOOL:${PLANA_BUILD_COOKER}>:plana::cooker_lib>
         $<$<BOOL:${PLANA_BUILD_EDITOR}>:plana::editor>
 )
+# TestGamepad.cpp plugs SDL's virtual gamepads into the real Platform.
+if(NOT PLANA_HEADLESS_ONLY)
+    target_link_libraries(plana_tests_objects PUBLIC SDL3::SDL3)
+endif()
 plana_link_all_game_modules(plana_tests_objects)
 
 add_dependencies(plana_tests plana_test_fake_acp_agent plana_test_crash_probe plana_cli)
