@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <limits>
 #include <optional>
 #include <set>
 #include <string>
@@ -247,8 +248,8 @@ TEST_CASE("Particles: a wrong effect file names the place of its first problem",
             core::Json::MakeArray(),
             core::Json::MakeArray({{{"type", "Size"}}})
         )) ==
-        "emitters[0].update[0].type: unknown value 'Size' (known: Acceleration, Drag, SizeOverLife, "
-        "ColorOverLife, DepthCollision, Dissolve)"
+        "emitters[0].update[0].type: unknown value 'Size' (known: Acceleration, Drag, Turbulence, "
+        "SizeOverLife, ColorOverLife, DepthCollision, Dissolve)"
     );
     CHECK(ParseError(WithStartModule({{"type", "Size"}, {"m", 0.1}, {"color", 1.0}}))
               .starts_with("emitters[0].init[0]: unknown key 'color'"));
@@ -324,6 +325,36 @@ TEST_CASE(
     core::Json Missing = Collision;
     Missing.Erase("friction");
     CHECK(ParseError(WithUpdateModule(Missing)).find(".friction: is required") != std::string::npos);
+}
+
+TEST_CASE("Particles: turbulence and a standing sprite read their values", "[render][particles][world]") {
+    const auto WithUpdateAndRender = [](const core::Json& Module, const core::Json& Render) {
+        return OneEmitterEffect(
+            core::Json::MakeObject(),
+            core::Json::MakeArray(),
+            core::Json::MakeArray({Module}),
+            Render
+        );
+    };
+    const core::Json Swirl = {{"type", "Turbulence"}, {"strength_mps2", 3.0}, {"scale_m", 0.4}};
+    const core::Json Flame = {{"type", "Sprite"}, {"standing", {{"height_ratio", 2.5}}}};
+    const particles::ParticleEffectDescription Parsed = ParseValid(WithUpdateAndRender(Swirl, Flame));
+    CHECK(Parsed.Emitters[0].Turbulence.StrengthMps2 == Catch::Approx(3.0f));
+    CHECK(Parsed.Emitters[0].Turbulence.ScaleM == Catch::Approx(0.4f));
+    CHECK(Parsed.Emitters[0].Render.Standing.HeightRatio == Catch::Approx(2.5f));
+    CHECK(particles::ParticleEmitterDescription{}.Render.Standing.HeightRatio == 0.0f);
+
+    core::Json NoScale = Swirl;
+    NoScale["scale_m"] = 0.0;
+    CHECK(ParseError(WithUpdateAndRender(NoScale, Flame)).starts_with("emitters[0].update[0].scale_m"));
+    core::Json Stretched = Flame;
+    Stretched["velocity_stretch_sec"] = 0.1;
+    CHECK(ParseError(WithUpdateAndRender(Swirl, Stretched)).starts_with("emitters[0].render.standing: has a fixed"));
+    core::Json Strip = Flame;
+    Strip["type"] = "Ribbon";
+    CHECK(
+        ParseError(WithUpdateAndRender(Swirl, Strip)).starts_with("emitters[0].render.standing: applies to a Sprite")
+    );
 }
 
 TEST_CASE(
@@ -1341,6 +1372,135 @@ TEST_CASE(
 
     const rhi::ValidationStats Validation = TargetRenderer.GetDevice().GetValidationStats();
     CHECK(Validation.ErrorCount == 0u);
+}
+
+namespace {
+
+struct LitRows {
+    u32 Top = std::numeric_limits<u32>::max();
+    u32 Bottom = 0;
+};
+
+[[nodiscard]] LitRows FindLitRows(const render::ImageRgba8& Image) {
+    LitRows Rows;
+    for (u32 Y = 0; Y < Image.Height; ++Y) {
+        for (u32 X = 0; X < Image.Width; ++X) {
+            if (Image.Pixels[((static_cast<usize>(Y) * Image.Width) + X) * 4u] > 100u) {
+                Rows.Top = std::min(Rows.Top, Y);
+                Rows.Bottom = std::max(Rows.Bottom, Y);
+            }
+        }
+    }
+    return Rows;
+}
+
+// Runs one emitter's burst for Ticks, drawn after each tick or, as a rewind does, all in one frame.
+[[nodiscard]] render::ImageRgba8 RenderBurst(
+    render::Renderer& TargetRenderer,
+    const render::RenderParticleEmitter& Emitter,
+    u32 Ticks,
+    bool InOneFrame
+) {
+    render::RenderScene Scene{};
+    Scene.Camera.WorldOrigin = core::WorldPosition64{0.0, 0.0, 0.0};
+    Scene.Camera.Forward = core::Vec3{0.0f, 0.0f, -1.0f};
+    Scene.Camera.AspectRatio = 320.0f / 240.0f;
+    Scene.PostProcess.AntiAliasing = render::AntiAliasingMode::None;
+    Scene.PostProcess.AutoExposureEnabled = false;
+    Scene.PostProcess.Bloom.Enabled = false;
+    Scene.Environment.SunIntensity = 0.0f;
+    Scene.Environment.IblIntensity = 0.0f;
+    Scene.ParticleEmitters = {Emitter};
+    for (u32 Tick = 1; Tick <= Ticks; ++Tick) {
+        if (Tick == 1u) {
+            Scene.ParticleSteps = {StepSpawning({Emitter}, Emitter.MaxParticles, core::Axis::Up)};
+        } else if (InOneFrame) {
+            Scene.ParticleSteps.push_back(render::RenderParticleStep{.DeltaSec = TickSec});
+        } else {
+            Scene.ParticleSteps = {render::RenderParticleStep{.DeltaSec = TickSec}};
+        }
+        if (InOneFrame && Tick < Ticks) {
+            continue;
+        }
+        Scene.ElapsedSec = static_cast<f32>(Tick) * TickSec;
+        Scene.ParticleFrame = Emitter.Key * 1000u + Tick;
+        TargetRenderer.SetRenderScene(Scene);
+        REQUIRE(TargetRenderer.RenderFrame(true));
+    }
+    render::ImageRgba8 Image{};
+    REQUIRE(TargetRenderer.CaptureOffscreenImage(Image));
+    return Image;
+}
+
+}  // namespace
+
+TEST_CASE("Particles: a standing sprite rises from its position", "[render][particles][gpu]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    render::Renderer TargetRenderer;
+    render::RendererConfig Config{};
+    Config.Width = 320;
+    Config.Height = 240;
+    Config.EnableValidation = true;
+    Config.EnableSwapchain = false;
+    Config.EnableReadback = true;
+    if (!TargetRenderer.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping standing sprite test");
+    }
+    render::RenderParticleEmitter Flame = TestSprite(40u);
+    Flame.Lit = false;
+    Flame.EmissiveScale = 8.0f;
+    Flame.SizeM = core::Vec2{0.4f, 0.4f};
+    const LitRows Centered = FindLitRows(RenderBurst(TargetRenderer, Flame, 2u, false));
+    Flame.Key = 41u;
+    Flame.StandingHeightRatio = 2.0f;
+    const render::ImageRgba8 Image = RenderBurst(TargetRenderer, Flame, 2u, false);
+    test::SaveTestImage("particles_standing", Image);
+    const LitRows Standing = FindLitRows(Image);
+
+    const u32 Middle = Image.Height / 2u;
+    CHECK(Centered.Top < Middle);
+    CHECK(Centered.Bottom > Middle);
+    CHECK(Standing.Bottom <= Middle);
+    CHECK(Standing.Bottom - Standing.Top > (Centered.Bottom - Centered.Top) * 3u / 2u);
+    CHECK(TargetRenderer.GetDevice().GetValidationStats().ErrorCount == 0u);
+}
+
+TEST_CASE(
+    "Particles: turbulence scatters particles, the same way when many ticks run in one frame",
+    "[render][particles][gpu]"
+) {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    render::Renderer TargetRenderer;
+    render::RendererConfig Config{};
+    Config.Width = 320;
+    Config.Height = 240;
+    Config.EnableValidation = true;
+    Config.EnableSwapchain = false;
+    Config.EnableReadback = true;
+    if (!TargetRenderer.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping particle turbulence test");
+    }
+    constexpr u32 Ticks = 30;
+    render::RenderParticleEmitter Embers = TestSprite(50u);
+    Embers.MaxParticles = 48u;
+    Embers.Lit = false;
+    Embers.EmissiveScale = 8.0f;
+    Embers.SizeM = core::Vec2{0.06f, 0.06f};
+    Embers.SpawnSphereRadiusM = 0.3f;
+    const render::ImageRgba8 Still = RenderBurst(TargetRenderer, Embers, Ticks, false);
+    Embers.Key = 51u;
+    Embers.TurbulenceStrengthMps2 = 8.0f;
+    Embers.TurbulenceScaleM = 0.4f;
+    const render::ImageRgba8 Swirled = RenderBurst(TargetRenderer, Embers, Ticks, false);
+    Embers.Key = 52u;
+    const render::ImageRgba8 CaughtUp = RenderBurst(TargetRenderer, Embers, Ticks, true);
+    test::SaveTestImage("particles_turbulence_without", Still);
+    test::SaveTestImage("particles_turbulence_with", Swirled);
+    test::SaveTestImage("particles_turbulence_caught_up", CaughtUp);
+
+    CHECK(test::MeanAbsoluteDifference(Swirled, Still) > 0.004);
+    CHECK(test::MeanAbsoluteDifference(Swirled, CaughtUp) < 0.0004);
+    CHECK(TargetRenderer.GetDevice().GetValidationStats().ErrorCount == 0u);
 }
 
 namespace {
