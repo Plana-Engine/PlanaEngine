@@ -170,6 +170,11 @@ public:
     [[nodiscard]] usize GetAliveEntityCount() const noexcept {
         return AliveCount;
     }
+    // Entities looked at so far by Each, Find and the searches by name or parent: work that tests can count, because it
+    // does not depend on the machine's speed (tests/runtime/TestWorkCounts.cpp).
+    [[nodiscard]] u64 GetVisitedEntityCount() const noexcept {
+        return VisitedEntityCount;
+    }
 
     [[nodiscard]] core::Uuid GetUuid(EntityId Entity) const noexcept;
     [[nodiscard]] EntityId FindEntityByUuid(const core::Uuid& Id) const noexcept;
@@ -793,6 +798,7 @@ private:
                 }
                 const IterationGuard Guard(Owner, AllPools);
                 for (const EntityId Entity : Candidates) {
+                    ++Owner.VisitedEntityCount;
                     if (Owner.IsAlive(Entity) && Matches(Predicate, Entity, Pool->TryGet(Entity)...)) {
                         return Entity;
                     }
@@ -1007,6 +1013,7 @@ private:
     Commands PendingCommands{*this};
     PrefabLibrary Prefabs;
     mutable u32 IterationLockDepth = 0;
+    mutable u64 VisitedEntityCount = 0;
 
     DebugDrawBuffer DebugDraws;
 };
