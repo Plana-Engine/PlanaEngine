@@ -12,6 +12,7 @@ namespace {
 
 [[nodiscard]] render::RenderScene MakeBoxField(u32 BoxCount, u32 LineCount) {
     render::RenderScene Scene{};
+    Scene.Environment.SunIntensity = 3.2f;
     Scene.Camera.WorldOrigin = core::WorldPosition64{0.0, 2.0, 12.0};
     Scene.Camera.AspectRatio = 320.0f / 240.0f;
     Scene.PostProcess.AntiAliasing = render::AntiAliasingMode::None;

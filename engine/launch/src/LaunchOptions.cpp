@@ -152,6 +152,22 @@ constexpr auto LaunchFlagTable = std::to_array<LaunchFlag>({
         },
     },
     LaunchFlag{
+        .Name = "--after-crash",
+        .ValueName = "<PID>",
+        .Help = "The Editor passes this when it starts again after its process <PID> crashed: restores the unsaved\n"
+                "edits and gives the crash report to the AI chat",
+        .Group = WindowAndRendering,
+        .DevelopmentOnly = true,
+        .Apply = [](LaunchOptions& Options, std::string_view Value) -> core::Result<void> {
+            u32 Process = 0;
+            if (core::Result<void> Read = ReadNumber("--after-crash", Value, Process); !Read) {
+                return Read;
+            }
+            Options.CrashedProcess = Process;
+            return {};
+        },
+    },
+    LaunchFlag{
         .Name = "--render",
         .ValueName = "",
         .Help = "Render headless frames offscreen (a window always renders)",

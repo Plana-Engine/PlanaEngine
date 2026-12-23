@@ -143,6 +143,8 @@ TEST_CASE("Options parse into LaunchOptions and resolve their defaults", "[launc
         CHECK(Parse({"--window", "--maximized"}).Options.Maximized);
         CHECK(Editor.Options.AiChatDirectory.empty());
         CHECK(Parse({"--editor", "--ai-chat-dir", "chat_2"}).Options.AiChatDirectory == "chat_2");
+        CHECK_FALSE(Editor.Options.CrashedProcess.has_value());
+        CHECK(Parse({"--editor", "--after-crash", "4711"}).Options.CrashedProcess == std::optional<plana::u32>{4711});
         CHECK(
             plana::launch::BuildRuntimeConfig(Parse({"--save-dir", "saves_a"}).Options, nullptr).SaveDirectory ==
             "saves_a"

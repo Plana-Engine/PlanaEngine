@@ -248,6 +248,9 @@ public float4 UnpackRgba8Unorm(uint Packed) {
         float((Packed >> 24u) & 0xFFu) / 255.0);
 }
 
+// The roughness 1 level of the baked reflection cubes.
+public static const float PrefilteredCubeMaxLod = 4.0;
+
 public float DistributionGgx(float NdotH, float Roughness) {
     float A = Roughness * Roughness;
     float A2 = A * A;
@@ -325,15 +328,17 @@ public float3 EvaluatePbrDirectLight(PbrSurface Surface, float3 L, float3 Radian
     return (Base * (1.0 - Fc) + CoatD * CoatVisibility * Fc * CoatNdotL) * Radiance;
 }
 
-public float3 EvaluateAnalyticalSky(float3 Direction, float3 SunDirection, float3 ZenithColor,
-                                    float3 HorizonColor, float3 GroundColor) {
+public float3 EvaluateAnalyticalSky(float3 Direction, float3 SunDirection, bool SunLit,
+                                    float3 ZenithColor, float3 HorizonColor, float3 GroundColor) {
     float3 V = normalize(Direction);
     float3 L = normalize(SunDirection);
     float UpFactor = saturate(V.y);
     float3 SkyGrad = lerp(HorizonColor, ZenithColor, pow(UpFactor, 0.65));
 
     float SunCos = max(dot(V, L), 0.0);
-    float3 MieGlow = float3(1.0, 0.86, 0.66) * (pow(SunCos, 12.0) * 0.35 + pow(SunCos, 256.0) * 2.5);
+    float3 MieGlow = SunLit
+        ? float3(1.0, 0.86, 0.66) * (pow(SunCos, 12.0) * 0.35 + pow(SunCos, 256.0) * 2.5)
+        : float3(0.0, 0.0, 0.0);
     float3 Upper = SkyGrad + MieGlow * smoothstep(-0.08, 0.05, V.y);
 
     float DownFactor = saturate(-V.y);

@@ -1,8 +1,10 @@
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <thread>
 #include <vector>
@@ -155,4 +157,30 @@ TEST_CASE("Crash handler reports each kind of crash with a callstack", "[platfor
 #endif
         }
     }
+}
+
+TEST_CASE("A crash starts the asked program, which finds the report and can crash in turn", "[platform][crash]") {
+    if (!plana::platform::IsCrashHandlerAvailable()) {
+        SKIP("sanitizer builds report crashes with the sanitizer's own handler");
+    }
+    const plana::test::ScopedTemporaryDirectory Directory("crash_handler_relaunch");
+    const CrashProbeResult Crashed = RunCrashProbe(Directory.Path, "relaunch");
+    CHECK(Crashed.ExitCode != 0);
+
+    const auto CountReports = [&Directory] {
+        const std::filesystem::directory_iterator Files(Directory.Path);
+        return std::ranges::count_if(Files, [](const std::filesystem::directory_entry& File) {
+            return File.path().extension() == ".txt" && File.path().filename() != "relaunched.txt";
+        });
+    };
+    const auto Deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+    while (CountReports() < 2 && std::chrono::steady_clock::now() < Deadline) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    CHECK(CountReports() == 2);
+    std::ostringstream Found;
+    Found << std::ifstream(Directory.Path / "relaunched.txt").rdbuf();
+    INFO(Found.str());
+    CHECK(std::filesystem::path(Found.str()).parent_path() == Directory.Path);
+    CHECK(std::filesystem::is_regular_file(Found.str()));
 }

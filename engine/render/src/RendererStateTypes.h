@@ -7,6 +7,21 @@
 
 namespace plana::render {
 
+// Traced colour, traced hit distance, then the long and the recent history, each a pair that swaps every frame.
+inline constexpr u32 TracedReflectionIndex = 0;
+inline constexpr u32 ReflectionHitDistanceIndex = 1;
+inline constexpr u32 FirstAccumulatedReflectionIndex = 2;
+inline constexpr u32 FirstRecentReflectionIndex = 4;
+inline constexpr u32 ScreenReflectionTargetCount = 6;
+
+[[nodiscard]] constexpr u32 AccumulatedReflectionIndex(u64 FrameIndex) noexcept {
+    return FirstAccumulatedReflectionIndex + static_cast<u32>(FrameIndex % 2ULL);
+}
+
+[[nodiscard]] constexpr u32 RecentReflectionIndex(u64 FrameIndex) noexcept {
+    return FirstRecentReflectionIndex + static_cast<u32>(FrameIndex % 2ULL);
+}
+
 inline constexpr u32 FrameRingSlots = 2;
 inline constexpr u32 MaxShadowCascades = 4;
 inline constexpr u32 MaxBloomMips = 6;
@@ -195,9 +210,10 @@ struct RenderTargetState {
     GraphTexture PrepassNormalRoughness;
     GraphTexture ToonHairDepth;
     std::array<GraphTexture, 2> ScreenOcclusion{};
-    std::array<GraphTexture, 2> ScreenReflection{};
+    std::array<GraphTexture, ScreenReflectionTargetCount> ScreenReflection{};
     u32 ScreenReflectionWidth = 0;
     u32 ScreenReflectionHeight = 0;
+    std::optional<u64> ScreenReflectionAccumulatedFrame;
     GraphTexture DofColor;
     GraphTexture MotionBlurColor;
     BloomChainTargets BloomChain{};
@@ -234,6 +250,7 @@ struct IblState {
     bool BrdfLutBaked = false;
     bool IblDirty = true;
     core::Vec3 BakedSunDirection = core::Axis::Up;
+    bool BakedSunLit = false;
     core::Vec3 BakedZenith{-1.0f, -1.0f, -1.0f};
     core::Vec3 BakedHorizon{-1.0f, -1.0f, -1.0f};
     core::Vec3 BakedGround{-1.0f, -1.0f, -1.0f};
@@ -350,12 +367,13 @@ struct ProbeGiBuffer {
     usize SizeBytes = 0;
 };
 
-struct GiMeshSlice {
+struct RayMeshSlice {
     u32 FirstIndex = 0;
     u32 IndexCount = 0;
     i32 BaseVertex = 0;
+    bool AlphaMask = false;
 
-    auto operator<=>(const GiMeshSlice&) const = default;
+    auto operator<=>(const RayMeshSlice&) const = default;
 };
 
 struct GiVolumeKey {
@@ -387,8 +405,19 @@ struct ProbeGiState {
     GiProbeUpdateRange Update{};
     u32 RaysPerProbe = 0;
     bool Active = false;
-    std::map<GiMeshSlice, rhi::AccelerationStructureHandle> BottomLevels;
-    std::vector<rhi::AccelerationStructureHandle> PendingBottomLevelBuilds;
+};
+
+struct RayMesh {
+    rhi::AccelerationStructureHandle BottomLevel{};
+    u64 LastUsedFrame = 0;
+};
+
+// The meshes rays can hit. Probe GI and reflections trace it, and it is built when either of them runs.
+struct RaySceneState {
+    bool Active = false;
+    std::map<std::vector<RayMeshSlice>, RayMesh> Meshes;
+    std::vector<rhi::BottomLevelBuild> Builds;
+    rhi::BufferHandle VertexBuffer{};
     u64 GeometryRevision = 0;
     rhi::AccelerationStructureHandle TopLevel{};
     u32 TopLevelCapacity = 0;

@@ -48,6 +48,9 @@ private:
     const std::vector<std::string>& Dropped
 );
 
+// ReportPath: the crash handler's text report; empty when there is none.
+[[nodiscard]] std::string BuildAiChatCrashMessage(std::string_view ReportPath);
+
 struct AiChatRestartPlan {
     std::uint32_t WaitProcessId = 0;
     std::string BuildDirectory;

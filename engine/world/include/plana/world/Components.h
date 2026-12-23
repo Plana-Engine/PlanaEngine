@@ -316,7 +316,6 @@ struct FreeFlyCameraComponent {
 };
 
 struct DirectionalLightComponent {
-    bool Enabled = true;
     core::Vec3 Color{1.0f, 0.97f, 0.92f};
     f32 IlluminanceLux = 100000.0f;
     f32 ShadowMaxDistanceM = 85.0f;
@@ -340,7 +339,6 @@ struct DirectionalLightRuntimeComponent {
 };
 
 struct PointLightComponent {
-    bool Enabled = true;
     core::Vec3 Color{1.0f, 1.0f, 1.0f};
     f32 IntensityLm = 1000.0f;
     f32 RangeM = 8.0f;
@@ -351,7 +349,6 @@ struct PointLightComponent {
 };
 
 struct SpotLightComponent {
-    bool Enabled = true;
     core::Vec3 Color{1.0f, 1.0f, 1.0f};
     f32 IntensityLm = 1000.0f;
     f32 RangeM = 12.0f;
@@ -367,12 +364,12 @@ struct SpotLightComponent {
 };
 
 struct DecalComponent {
-    bool Enabled = true;
     core::TexturePath BaseColorTexturePath;
     core::Vec3 Color{1.0f, 1.0f, 1.0f};
     f32 Opacity = 1.0f;
     f32 Roughness = 0.5f;
     f32 RoughnessBlend = 0.0f;
+    f32 WetnessRatio = 0.0f;
     core::Vec3 SizeM{1.0f, 1.0f, 0.5f};
     core::Degrees FadeStartAngleDeg{60.0f};
     core::Degrees FadeEndAngleDeg{80.0f};
@@ -382,7 +379,6 @@ struct DecalComponent {
 };
 
 struct ReflectionProbeComponent {
-    bool Enabled = true;
     core::Vec3 HalfExtentsM{5.0f, 3.0f, 5.0f};
     f32 BlendDistanceM = 1.0f;
     u32 RecaptureSerial = 0;
@@ -395,7 +391,6 @@ struct ReflectionProbeComponent {
 };
 
 struct GiVolumeComponent {
-    bool Enabled = true;
     core::Vec3 HalfExtentsM{5.0f, 2.0f, 5.0f};
     f32 ProbeSpacingM = 1.0f;
 

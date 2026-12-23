@@ -516,11 +516,21 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
     float3 PositionDy = ddy(Input.CameraRelativePosition);
     float3 SurfaceBaseColor = BaseColor.rgb;
     DecalBlend Decals = NoDecals();
+    float WetDarkening = 1.0;
+    float WaterCoverage = 0.0;
     if (Globals.DecalCount > 0u) {
         Decals = EvaluateDecals(Globals, Input.Position.xy, Input.CameraRelativePosition, GeomN, PositionDx,
                                 PositionDy);
         BaseColor.rgb = lerp(BaseColor.rgb, Decals.Color, Decals.Coverage);
         Roughness = lerp(Roughness, Decals.Roughness, Decals.RoughnessWeight);
+        if (Decals.Wetness > 0.0) {
+            const WetSurface Wet = WetTheSurface(N, Decals.WaterNormal, Roughness, Metallic, Decals.Wetness);
+            N = Wet.N;
+            Roughness = Wet.Roughness;
+            WetDarkening = Wet.Darkening;
+            WaterCoverage = Wet.WaterCoverage;
+            BaseColor.rgb *= WetDarkening;
+        }
     }
 
     bool NeutralMaterial = Globals.VisualizationMode == VisualizationModeLightingOnly ||
@@ -555,7 +565,8 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
         Surface.ShadeTextureColor =
             BindlessTextures[NonUniformResourceIndex(Material.CustomBindlessIndex)].Sample(AlbedoUv).rgb;
         float3 ShadeRatio = saturate(Surface.ShadeTextureColor / max(SurfaceBaseColor, float3(1e-3, 1e-3, 1e-3)));
-        Surface.ShadeTextureColor = lerp(Surface.ShadeTextureColor, Decals.Color * ShadeRatio, Decals.Coverage);
+        Surface.ShadeTextureColor = lerp(Surface.ShadeTextureColor, Decals.Color * ShadeRatio, Decals.Coverage) *
+                                    WetDarkening;
         if (NeutralMaterial) {
             Surface.ShadeTextureColor = BaseColor.rgb;
         }
@@ -588,8 +599,8 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
         }
     } else {
         float NdotV = max(dot(N, V), 1e-4);
-        float3 F0 = lerp(Material.DielectricSpecular.rgb, BaseColor.rgb, Metallic);
-        float F90 = lerp(Material.DielectricSpecular.a, 1.0, Metallic);
+        float3 F0 = lerp(lerp(Material.DielectricSpecular.rgb, BaseColor.rgb, Metallic), WaterSpecular, WaterCoverage);
+        float F90 = lerp(lerp(Material.DielectricSpecular.a, 1.0, Metallic), 1.0, WaterCoverage);
 
         float2 EnvironmentBrdf = float2(1.0 - Roughness, 0.02);
         if (Globals.BrdfLutBindless != 0xFFFFFFFFu) {
@@ -624,9 +635,8 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
         float3 Irradiance = SampleBlendedIrradiance(Globals, Probes, N);
 
         float3 R = reflect(-V, N);
-        float MaxReflectionLod = 4.0;
         float3 PrefilteredSpecular =
-            SampleBlendedSpecular(Globals, Probes, Input.CameraRelativePosition, R, Roughness * MaxReflectionLod,
+            SampleBlendedSpecular(Globals, Probes, Input.CameraRelativePosition, R, Roughness * PrefilteredCubeMaxLod,
                                   Irradiance);
 
         float HorizonOcclusion = saturate(1.0 + dot(R, GeomN));
@@ -656,7 +666,7 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
             float3 CoatR = reflect(-V, Surface.ClearcoatN);
             float3 CoatProbe =
                 SampleBlendedSpecular(Globals, Probes, Input.CameraRelativePosition, CoatR,
-                                      Surface.ClearcoatRoughness * MaxReflectionLod, Irradiance) *
+                                      Surface.ClearcoatRoughness * PrefilteredCubeMaxLod, Irradiance) *
                 ComputeSpecularOcclusion(Surface.ClearcoatNdotV, ScreenAo, Surface.ClearcoatRoughness);
             float3 Coat = (CoatProbe * ((1.0 - ScreenReflection.a) * IblIntensity) +
                            ScreenReflection.rgb * ScreenReflection.a) *
@@ -839,6 +849,14 @@ float4 FragmentMainNormalRoughness(PbrVertexOutput Input, bool IsFrontFace : SV_
         DecalBlend Decals = EvaluateDecals(Globals, Input.Position.xy, Input.CameraRelativePosition, Frame.GeomN,
                                            PositionDx, PositionDy);
         Roughness = lerp(Roughness, Decals.Roughness, Decals.RoughnessWeight);
+        if (Decals.Wetness > 0.0) {
+            const float Metallic = saturate(
+                BindlessTextures[NonUniformResourceIndex(Material.OrmBindlessIndex)].Sample(Input.Uv0).b *
+                Material.GetMetallicFactor());
+            const WetSurface Wet = WetTheSurface(N, Decals.WaterNormal, Roughness, Metallic, Decals.Wetness);
+            N = Wet.N;
+            Roughness = Wet.Roughness;
+        }
     }
     return float4(N, Roughness);
 }

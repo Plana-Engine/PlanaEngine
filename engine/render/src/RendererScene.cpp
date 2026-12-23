@@ -871,6 +871,9 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
     for (u32 Index = 0; Index < MaxShadowCascades; ++Index) {
         Globals.CascadeCasterMapBindless[Index] = Shadows.CascadeCasterMaps[Index].Texture.GetIndexForGpuTable();
     }
+    Globals.VertexBufferBindless = AssetCache.GetVertexBindlessIndex();
+    Globals.InstanceBufferBindless = FrameBuffers.InstanceBindless[RingSlot];
+    Globals.IndexBufferBindless = AssetCache.GetIndexBindlessIndex();
     Globals.ExtraVertexBufferBindless = AssetCache.GetExtraVertexBindlessIndex();
     Globals.MaterialBufferBindless = AssetCache.GetMaterialBindlessIndex();
     Globals.ShadowNormalBias = ActiveScene.Environment.ShadowNormalBiasM;
@@ -901,8 +904,9 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
         F.RunScreenReflections = Targets.TaaHistoryValid && CameraHistory.HasPreviousCamera &&
             EnsureScreenReflectionTargets(ViewW / Shape.ResolutionDivisor, ViewH / Shape.ResolutionDivisor);
     }
-    Globals.ScreenReflectionBindless =
-        F.RunScreenReflections ? Targets.ScreenReflection[1].GetIndexForGpuTable() : rhi::Device::InvalidBindlessIndex;
+    Globals.ScreenReflectionBindless = F.RunScreenReflections
+        ? Targets.ScreenReflection[AccumulatedReflectionIndex(RenderedFrames)].GetIndexForGpuTable()
+        : rhi::Device::InvalidBindlessIndex;
     OrderTransparentRuns(F);
     if (!PrepareLocalLights(Camera, RingSlot, Globals) || !PrepareDecals(Camera, RingSlot, Globals) ||
         !PrepareVolumetrics(Camera, RingSlot, ViewW, ViewH) || !PrepareParticles(Camera, RingSlot)) {
@@ -915,7 +919,7 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
         Globals.FogIntegratedBindless = VolumetricFog.FogIntegratedBindless;
     }
     PrepareReflectionProbes(Camera, RingSlot, SafeSun, Globals);
-    if (!PrepareProbeGi(F, Globals)) {
+    if (!PrepareRayScene(F) || !PrepareProbeGi(F, Globals)) {
         return false;
     }
     PrepareOcclusionCulling(F);
@@ -994,6 +998,10 @@ void Renderer::ImplState::DeclarePbrGeometryReads(const FrameState& F, RenderGra
     if (Shadows.LocalCasterMap.Texture.IsValid()) {
         Builder.ReadTexture(Shadows.LocalCasterMap.Texture);
     }
+    ReadProbeGi(F, Builder);
+}
+
+void Renderer::ImplState::ReadProbeGi(const FrameState& F, RenderGraph::PassBuilder& Builder) {
     if (F.RenderGraphGiIrradiance.IsValid()) {
         Builder.ReadBuffer(F.RenderGraphGiVolumes, rhi::ResourceState::ShaderRead);
         Builder.ReadTexture(ProbeGi.IrradianceAtlas.Texture);

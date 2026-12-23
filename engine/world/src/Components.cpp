@@ -350,8 +350,6 @@ const core::TypeDescriptor& DirectionalLightComponent::DescribeType() {
             "Scene directional sun light, shining along its entity's forward (-Z of its Transform rotation)"
         )
             .Requires<TransformComponent>()
-            .Field("Enabled", &DirectionalLightComponent::Enabled)
-            .Describe("Light is on")
             .Field("Color", &DirectionalLightComponent::Color)
             .Describe("RGB light color")
             .AtLeast(0.0)
@@ -399,8 +397,6 @@ const core::TypeDescriptor& PointLightComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<PointLightComponent>("Omnidirectional local light at the entity position")
             .Requires<TransformComponent>()
-            .Field("Enabled", &PointLightComponent::Enabled)
-            .Describe("Light is on")
             .Field("Color", &PointLightComponent::Color)
             .Describe("RGB light color")
             .AtLeast(0.0)
@@ -428,8 +424,6 @@ const core::TypeDescriptor& ReflectionProbeComponent::DescribeType() {
             "Axis-aligned box that lights its inside with cubemaps captured at the entity position"
         )
             .Requires<TransformComponent>()
-            .Field("Enabled", &ReflectionProbeComponent::Enabled)
-            .Describe("Probe is used")
             .Field("HalfExtentsM", &ReflectionProbeComponent::HalfExtentsM)
             .Describe("Half size of the influence box in meters (world axes; rotation and scale are ignored)")
             .AtLeast(0.0)
@@ -451,8 +445,6 @@ const core::TypeDescriptor& GiVolumeComponent::DescribeType() {
             "Axis-aligned box of realtime GI probes that light its inside with bounced light (needs GPU ray tracing)"
         )
             .Requires<TransformComponent>()
-            .Field("Enabled", &GiVolumeComponent::Enabled)
-            .Describe("Volume is used")
             .Field("HalfExtentsM", &GiVolumeComponent::HalfExtentsM)
             .Describe("Half size of the probe box in meters (world axes; rotation and scale are ignored)")
             .AtLeast(0.0)
@@ -471,8 +463,6 @@ const core::TypeDescriptor& DecalComponent::DescribeType() {
             "Texture projected along the entity's forward (local -Z) onto the surfaces inside a box"
         )
             .Requires<TransformComponent>()
-            .Field("Enabled", &DecalComponent::Enabled)
-            .Describe("Decal is drawn")
             .Field("BaseColorTexturePath", &DecalComponent::BaseColorTexturePath)
             .Describe(
                 "Cooked texture key whose color replaces the surface's base color where its alpha covers, image top "
@@ -491,6 +481,13 @@ const core::TypeDescriptor& DecalComponent::DescribeType() {
             .Step(0.05)
             .Field("RoughnessBlend", &DecalComponent::RoughnessBlend)
             .Describe("How far the covered surface's roughness moves toward Roughness (0 = keeps its own)")
+            .Range(0.0, 1.0)
+            .Step(0.05)
+            .Field("WetnessRatio", &DecalComponent::WetnessRatio)
+            .Describe(
+                "How wet the texture's coverage makes the surface: damp ground darkens first, then turns glossy, and "
+                "1 is standing water. Set Opacity to 0 for clear water"
+            )
             .Range(0.0, 1.0)
             .Step(0.05)
             .Field("SizeM", &DecalComponent::SizeM)
@@ -521,8 +518,6 @@ const core::TypeDescriptor& SpotLightComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<SpotLightComponent>("Cone light shining along the entity's forward (local -Z)")
             .Requires<TransformComponent>()
-            .Field("Enabled", &SpotLightComponent::Enabled)
-            .Describe("Light is on")
             .Field("Color", &SpotLightComponent::Color)
             .Describe("RGB light color")
             .AtLeast(0.0)
@@ -686,17 +681,15 @@ const core::TypeDescriptor& SequencePlayerRuntimeComponent::DescribeType() {
 const core::TypeDescriptor& ParticleEffectComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<ParticleEffectComponent>(
-            "Particle effect file played along the entity's forward (local -Z): continuous emission while enabled and "
+            "Particle effect file played along the entity's forward (local -Z): continuous emission while visible and "
             "bursts requested by game code. Particles are visual only and are not entities"
         )
             .Requires<TransformComponent>()
-            .Field("Enabled", &ParticleEffectComponent::Enabled)
-            .Describe("Effect is emitting")
             .Field("EffectPath", &ParticleEffectComponent::EffectPath)
             .Describe("Content path of the .particle.json effect file")
             .EnumField("Playback", &ParticleEffectComponent::Playback)
             .Describe(
-                "Continuous: emits while enabled. Once: plays the effect once (a burst, then each emitter's duration) "
+                "Continuous: emits while visible. Once: plays the effect once (a burst, then each emitter's duration) "
                 "and despawns the entity. Repeat: plays it once, then again after its last particle has died"
             )
             .Build();
