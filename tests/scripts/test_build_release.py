@@ -1,0 +1,114 @@
+#!/usr/bin/env python3
+"""Test for scripts/release/build_release.py: what a release holds and what an update downloads."""
+
+import argparse
+import json
+import subprocess
+import sys
+import tarfile
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "scripts" / "release"))
+import build_release  # noqa: E402
+
+GAME = {
+    "name": "sample",
+    "display_name": "Sample",
+    "description": "",
+    "executable": "plana_sample",
+    "default_scene": "game://a.scene.json",
+}
+
+
+def write(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+
+
+class BuildReleaseTest(unittest.TestCase):
+    def setUp(self) -> None:
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        self.root = self.folder / "repo"
+        write(self.root / "content/scenes/a.scene.json", "{}")
+        write(self.root / "content/models/mpfb2_human/clips/idle.json.gz", "only for making the model")
+        write(self.root / "games/sample/content/a.scene.json", "{}")
+        write(self.root / "games/sample/plana_project.json", json.dumps(GAME))
+        subprocess.run(["git", "init", "--quiet"], cwd=self.root, check=True)
+        subprocess.run(["git", "add", "."], cwd=self.root, check=True)
+        write(self.root / "content/untracked.txt", "left behind by someone")
+        write(self.root / "content/cooked/a.passet", "cooked")
+        write(self.root / "games/sample/content/cooked/b.passet", "cooked")
+        for name in ["plana.exe", "plana_cooker.exe", "plana_sample.exe", "plana_tests.exe", "slang.dll"]:
+            write(self.folder / "bin" / name, name)
+        write(self.folder / "bin/shaders/pbr.slang", "shader")
+        write(self.folder / "libraries/share/yoga/copyright", "notice")
+        write(self.folder / "runtime/vcruntime140.dll", "runtime")
+        write(self.folder / "launcher.exe", "launcher")
+
+    def build(self, version: str, previous: Path | None = None) -> dict:
+        arguments = argparse.Namespace(
+            version=version,
+            title="title",
+            notes="one; two ;",
+            bin=self.folder / "bin",
+            launcher=self.folder / "launcher.exe",
+            libraries=self.folder / "libraries",
+            runtime=self.folder / "runtime",
+            previous=previous,
+            output=self.folder / version,
+        )
+        return build_release.build_release(arguments, self.root)
+
+    def test_release_holds_only_what_a_user_needs(self) -> None:
+        manifest = self.build("1")
+        paths = {pack["name"]: [file["path"] for file in pack["files"]] for pack in manifest["packs"]}
+        self.assertEqual(
+            paths,
+            {
+                "program": ["plana.exe", "plana_cooker.exe", "plana_sample.exe", "shaders/pbr.slang"],
+                "libraries": ["licenses/third_party/yoga.txt", "slang.dll", "vcruntime140.dll"],
+                "content": ["content/scenes/a.scene.json"],
+                "cooked": ["content/cooked/a.passet"],
+                "sample": ["games/sample/content/a.scene.json", "games/sample/content/cooked/b.passet"],
+            },
+        )
+        self.assertEqual(manifest["notes"], ["one", "two"])
+        self.assertEqual([product["name"] for product in manifest["products"]], ["editor", "sample"])
+        with tarfile.open(self.folder / "1/sample.tar.gz") as archive:
+            self.assertEqual(archive.getnames(), paths["sample"])
+
+    def test_unchanged_pack_points_to_the_release_that_has_it(self) -> None:
+        self.build("1")
+        write(self.root / "content/scenes/a.scene.json", '{"changed": 1}')
+        manifest = self.build("2", self.folder / "1/manifest.json")
+        tags = {pack["name"]: pack["archive"]["release_tag"] for pack in manifest["packs"]}
+        self.assertEqual(tags, {"program": "v1", "libraries": "v1", "content": "v2", "cooked": "v1", "sample": "v1"})
+        self.assertTrue((self.folder / "2/content.tar.gz").exists())
+        self.assertFalse((self.folder / "2/program.tar.gz").exists())
+
+    def test_same_files_give_the_same_archive(self) -> None:
+        first = self.build("1")
+        second = self.build("2")
+        self.assertEqual(
+            [pack["archive"]["sha256"] for pack in first["packs"]],
+            [pack["archive"]["sha256"] for pack in second["packs"]],
+        )
+
+    def test_local_only_content_stops_the_release(self) -> None:
+        write(self.root / "content/local/model.vrm", "may not be redistributed")
+        with self.assertRaisesRegex(ValueError, "may not be redistributed"):
+            self.build("1")
+
+    def test_missing_program_stops_the_release(self) -> None:
+        (self.folder / "bin/plana.exe").unlink()
+        with self.assertRaises(FileNotFoundError):
+            self.build("1")
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>프라나 엔진</title>
+<link rel="stylesheet" href="launcher.css">
+</head>
+<body>
+<div id="stage">
+  <div id="art" aria-hidden="true"></div>
+  <div class="shade" aria-hidden="true"></div>
+
+  <header>
+    <div class="brand">
+      <svg viewBox="28 28 200 200" aria-hidden="true">
+        <path fill="#fff" d="M128 128V28l-22 78zM128 128H28l78-22z"/>
+        <path fill="#d9d6e0" d="M128 128V28l22 78zM128 128H28l78 22zM128 128h100l-78-22zM128 128v100l-22-78z"/>
+        <path fill="#aaa5b5" d="M128 128h100l-78 22zM128 128v100l22-78z"/>
+        <path fill="#f5a3b5" d="m204 36 6 20 20 6-20 6-6 20-6-20-20-6 20-6z"/>
+      </svg>
+      프라나 엔진
+    </div>
+    <div class="window-buttons">
+      <button id="minimize-button" aria-label="최소화"><svg viewBox="0 0 20 20"><path d="M4 10.5h12"/></svg></button>
+      <button id="close-button" aria-label="닫기"><svg viewBox="0 0 20 20"><path d="m4.5 4.5 11 11m0-11-11 11"/></svg></button>
+    </div>
+  </header>
+
+  <nav id="products" class="for-launcher" aria-label="실행할 프로그램"></nav>
+
+  <main>
+    <section class="for-launcher product">
+      <h1 id="product-title"></h1>
+      <div class="panel">
+        <p id="product-description"></p>
+        <div id="news">
+          <h2><span id="news-title"></span><time id="news-date"></time></h2>
+          <ul id="news-notes"></ul>
+        </div>
+      </div>
+    </section>
+
+    <section class="for-setup setup">
+      <div class="for-install">
+        <h1>프라나 엔진 설치</h1>
+        <p>에디터와 샘플 게임을 설치합니다. 새 버전은 런처가 받아 줍니다.</p>
+        <h2>설치 위치</h2>
+        <div class="folder">
+          <span id="install-folder"></span>
+          <button id="folder-button" class="plain">변경</button>
+        </div>
+        <dl>
+          <dt>필요한 공간</dt><dd id="needed-space"></dd>
+          <dt>남은 공간</dt><dd id="free-space"></dd>
+        </dl>
+      </div>
+      <div class="for-uninstall">
+        <h1 id="uninstall-title"></h1>
+        <p id="uninstall-text"></p>
+      </div>
+    </section>
+
+    <section class="action">
+      <p id="message" role="status"></p>
+      <div id="progress" hidden>
+        <p><span id="progress-name"></span><strong id="progress-percent"></strong></p>
+        <div class="bar"><i id="progress-bar"></i></div>
+        <p class="small"><span id="progress-bytes"></span><span id="progress-speed"></span></p>
+      </div>
+      <div class="buttons">
+        <button id="main-button" class="main"></button>
+        <button id="menu-button" class="for-launcher" aria-label="메뉴" aria-expanded="false" aria-controls="menu">
+          <svg viewBox="0 0 20 20"><path d="M4 6h12M4 10h12M4 14h12"/></svg>
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <div id="menu" hidden>
+    <button data-action="edit" id="edit-button">에디터로 열기</button>
+    <button data-action="check">업데이트 확인</button>
+    <button data-action="open_folder">설치 폴더 열기</button>
+    <button data-action="open_kept_changes" id="kept-button">보관된 파일 열기</button>
+    <button data-confirm="repair">파일 검사 및 복구</button>
+    <button data-confirm="uninstall">제거</button>
+    <p id="version"></p>
+  </div>
+
+  <dialog id="confirm">
+    <h2 id="confirm-title"></h2>
+    <p id="confirm-text"></p>
+    <div class="buttons">
+      <button id="confirm-cancel" class="plain">취소</button>
+      <button id="confirm-accept" class="main"></button>
+    </div>
+  </dialog>
+</div>
+<script src="launcher.js"></script>
+</body>
+</html>
