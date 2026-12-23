@@ -24,7 +24,9 @@ constexpr u32 MaxFoamSweeps = 400;
 constexpr f32 FoamSweepTolerance = 1e-4f;
 
 constexpr u32 BankRings = 2;  // cells the surface mesh reaches into the bank
-constexpr f32 BankSinkM = 0.02f;  // how far under dry ground that lies lower than the water the mesh is pushed
+constexpr f32 BankSinkM = 0.02f;  // how far under the bank the mesh stays where the ground lies lower than the water
+// Shallower water belongs to the bank: it creeps up the rocks, and a mesh that followed it would wrap them.
+constexpr f32 ThinFilmM = 0.03f;
 
 struct Grid {
     i64 CountX = 0;
@@ -119,7 +121,7 @@ std::vector<std::optional<f32>> ExtendSurface(const asset::WaterFlowMap& Map) {
     const Grid Cells = GridOf(Map);
     std::vector<std::optional<f32>> HeightsM(Map.Cells.size());
     for (usize Index = 0; Index < Map.Cells.size(); ++Index) {
-        if (Map.Cells[Index].DepthM > 0.0f) {
+        if (Map.Cells[Index].DepthM >= ThinFilmM) {
             HeightsM[Index] = Map.Cells[Index].SurfaceHeightM;
         }
     }
@@ -142,7 +144,8 @@ std::vector<std::optional<f32>> ExtendSurface(const asset::WaterFlowMap& Map) {
                     }
                 }
                 if (Count > 0.0f) {
-                    HeightsM[Index] = std::min(Sum / Count, Map.Cells[Index].SurfaceHeightM - BankSinkM);
+                    const f32 GroundHeightM = Map.Cells[Index].SurfaceHeightM - Map.Cells[Index].DepthM;
+                    HeightsM[Index] = std::min(Sum / Count, GroundHeightM - BankSinkM);
                 }
             }
         }
@@ -302,7 +305,7 @@ RawMeshCookInput MakeWaterSurfaceMesh(const asset::WaterFlowMap& Map) {
     for (asset::PbrStaticVertex& Vertex : Mesh.Vertices) {
         const core::Vec3 Normal =
             core::SafeNormalize(core::Vec3{Vertex.Normal[0], Vertex.Normal[1], Vertex.Normal[2]}, core::Axis::Up);
-        const core::Vec3 Tangent = glm::normalize(core::Vec3{Normal.y, -Normal.x, 0.0f});
+        const core::Vec3 Tangent = glm::normalize(glm::cross(core::Axis::Forward, Normal));
         Vertex.Normal = {Normal.x, Normal.y, Normal.z};
         Vertex.Tangent = {Tangent.x, Tangent.y, Tangent.z, 1.0f};
     }

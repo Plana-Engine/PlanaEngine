@@ -19,6 +19,7 @@
 #include "plana/cooker/CookerApp.h"
 #include "plana/cooker/WaterFlowCooker.h"
 #include "plana/core/JobSystem.h"
+#include "plana/core/Json.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/FileUtility.h"
 
@@ -191,6 +192,19 @@ TEST_CASE("The cooker bakes a .water.json over a cooked terrain model", "[cooker
     REQUIRE(Again);
     CHECK(Again->SkippedUpToDate);
     CHECK(Again->CookedRelativePath == First->CookedRelativePath);
+
+    const core::Result<std::vector<u8>> ManifestBytes = platform::ReadFileBytes(First->ManifestPath);
+    REQUIRE(ManifestBytes);
+    const core::Result<core::Json> Manifest =
+        core::Json::Parse(std::string(ManifestBytes->begin(), ManifestBytes->end()));
+    REQUIRE(Manifest);
+    const std::string* const SurfacePath = (*Manifest)["assets"][First->SurfaceMeshKey]["cooked_path"].AsString();
+    REQUIRE(SurfacePath != nullptr);
+    REQUIRE(std::filesystem::remove(Temporary.Path / *SurfacePath));
+    const core::Result<cooker::WaterFlowCookSummary> WithoutSurface =
+        cooker::CookWaterFlowFile(Water.string(), Cooked.string(), Options);
+    REQUIRE(WithoutSurface);
+    CHECK_FALSE(WithoutSurface->SkippedUpToDate);
 }
 
 TEST_CASE("A water flow file with a mistake is refused", "[cooker][water]") {
