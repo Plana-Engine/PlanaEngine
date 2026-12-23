@@ -186,6 +186,11 @@ TEST_CASE("AI chat turns ACP messages into chat entries", "[agent][ai_chat]") {
     Chunk("끝");
     CHECK(EntriesOfKind(Session, AiChatEntryKind::Assistant).size() == 2u);
 
+    Session.AddNote(AiChatEntryKind::Status, "a note while the AI is still writing");
+    Chunk("까지");
+    REQUIRE(EntriesOfKind(Session, AiChatEntryKind::Assistant).size() == 2u);
+    CHECK(EntriesOfKind(Session, AiChatEntryKind::Assistant)[1].Text == "끝까지");
+
     const std::size_t Count = Session.GetEntries().size();
     Session.ApplyOutputLine("not json at all");  // agent log noise on stdout is not a chat entry
     CHECK(Session.GetEntries().size() == Count);

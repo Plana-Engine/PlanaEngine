@@ -678,7 +678,7 @@ struct AiChatSession::ImplState {
             return;
         }
         ReplayUserEntry.reset();
-        if (!StreamingEntry.has_value() || *StreamingEntry + 1u != Entries.size()) {
+        if (!StreamingEntry.has_value()) {
             Push(AiChatEntryKind::Assistant, {});
             StreamingEntry = Entries.size() - 1u;
         }
