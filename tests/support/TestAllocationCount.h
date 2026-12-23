@@ -1,7 +1,5 @@
 #pragma once
 
-#include <cstddef>
-
 #include "plana/core/Types.h"
 
 // Off in sanitizer builds, which need their own operator new to check how memory is freed, and in MSVC debug builds,
@@ -13,10 +11,8 @@
 #define PLANA_TEST_COUNTS_ALLOCATIONS 0
 #endif
 #endif
-#if defined(_ITERATOR_DEBUG_LEVEL)
-#if _ITERATOR_DEBUG_LEVEL != 0
+#if defined(_MSC_VER) && defined(_DEBUG)
 #define PLANA_TEST_COUNTS_ALLOCATIONS 0
-#endif
 #endif
 #ifndef PLANA_TEST_COUNTS_ALLOCATIONS
 #define PLANA_TEST_COUNTS_ALLOCATIONS 1
