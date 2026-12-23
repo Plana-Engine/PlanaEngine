@@ -1,4 +1,5 @@
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -160,6 +161,70 @@ public struct CustomSurface : ISurfaceMaterial {
 
     const rhi::ValidationStats Validation = Engine.TryGetRenderer()->GetDevice().GetValidationStats();
     CHECK(Validation.ErrorCount == 0u);
+    Engine.Shutdown();
+}
+
+TEST_CASE("The material library shaders get wet, dirty and worn", "[render][shader][cooker]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    const std::string Shader = GENERATE("LayeredSurface", "CeramicTile");
+    CAPTURE(Shader);
+
+    plana::test::ScopedTemporaryDirectory Temporary("material_library_shaders");
+    const std::filesystem::path GameContentRoot = Temporary.Path / "content";
+    const std::filesystem::path MaterialFile = GameContentRoot / "materials" / "surface.material.json";
+    // Without textures the pattern noise is an even 1, so the layers cover the whole surface.
+    WriteTextFile(
+        MaterialFile,
+        R"({"schema_version": 1, "base_color": [0.6, 0.6, 0.6, 1.0], "roughness": 0.8,)"
+        R"( "custom_shader": "engine://shaders/)" +
+            Shader + R"(.slang"})"
+    );
+    REQUIRE(
+        cooker::CookMaterialFile(
+            platform::PathToUtf8(MaterialFile),
+            platform::PathToUtf8(GameContentRoot / "cooked"),
+            cooker::MaterialCookOptions{.LogicalKey = "game://materials/surface"}
+        )
+    );
+
+    runtime::RuntimeConfig Config =
+        plana::test::MakeGpuSceneConfig("plana-material-library", "engine://scenes/default_sandbox.scene.json");
+    Config.GameContentRootDirectory = platform::PathToUtf8(GameContentRoot);
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping material library shader test");
+    }
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"visualization_mode", "BaseColor"}}));
+    plana::test::TurnOffAntiAliasingForGolden(Engine);
+
+    world::World& World = Engine.GetWorld();
+    const world::EntityId Box = World.FindEntityByName("CenterBox");
+    REQUIRE(Box.IsValid());
+    World.Get<world::MaterialOverrideComponent>(Box).MaterialAssetPath = core::MaterialPath("game://materials/surface");
+    const auto CaptureWithParams = [&](const core::Vec4& Params) {
+        World.Get<world::MaterialOverrideComponent>(Box).ShaderParams = Params;
+        REQUIRE(Engine.StepFrames(2) == 2ULL);
+        render::ImageRgba8 Image{};
+        REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
+        return Image;
+    };
+
+    const render::ImageRgba8 Clean = CaptureWithParams(core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
+    const auto DifferenceFromClean = [&](const core::Vec4& Params) {
+        return plana::test::MeanAbsoluteDifference(Clean, CaptureWithParams(Params));
+    };
+    const f64 WetDifference = DifferenceFromClean(core::Vec4{1.0f, 0.0f, 0.0f, 0.0f});
+    const f64 DirtDifference = DifferenceFromClean(core::Vec4{0.0f, 1.0f, 0.0f, 0.0f});
+    const f64 WearDifference = DifferenceFromClean(core::Vec4{0.0f, 0.0f, 1.0f, 0.0f});
+    const f64 CleanAgainDifference = DifferenceFromClean(core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
+    CAPTURE(WetDifference, DirtDifference, WearDifference, CleanAgainDifference);
+    // Chips and cracks cover little of a tile, so a layer only has to stand out from an unchanged picture.
+    CHECK(CleanAgainDifference < 0.00001);
+    CHECK(WetDifference > 0.0002);
+    CHECK(DirtDifference > 0.0002);
+    CHECK(WearDifference > 0.0002);
+    CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
     Engine.Shutdown();
 }
 #endif

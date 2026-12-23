@@ -85,8 +85,6 @@ def collect_packs(root: Path, bin_folder: Path, libraries: Path, runtime: Path) 
     packs["program"] |= {path.relative_to(bin_folder).as_posix(): path for path in files_below(bin_folder / "shaders")}
 
     packs["libraries"] = {path.name: path for folder in (bin_folder, runtime) for path in folder.glob("*.dll")}
-    for module in bin_folder.glob("slang-standard-module-*"):
-        packs["libraries"] |= {path.relative_to(bin_folder).as_posix(): path for path in files_below(module)}
     for notice in libraries.glob("share/*/copyright"):
         port = notice.parent.name
         if not port.startswith("vcpkg-"):
