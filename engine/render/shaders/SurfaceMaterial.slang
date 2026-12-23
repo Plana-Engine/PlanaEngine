@@ -39,7 +39,7 @@ public struct SurfaceEvaluationInput {
     public float4 VertexColor;
     public float4 ShaderParams;
     public float4 BaseColor;
-    public float3 Emissive;
+    public float3 EmissiveNits;
     public float Metallic;
     public float Roughness;
     public float Ao;
@@ -49,7 +49,7 @@ public struct SurfaceEvaluationInput {
 
 public struct SurfaceEvaluationOutput {
     public float4 BaseColor;
-    public float3 Emissive;
+    public float3 EmissiveNits;
     public float3 ShadingNormal;
     public float Metallic;
     public float Roughness;
@@ -66,7 +66,7 @@ public struct DefaultSurfaceMaterial : ISurfaceMaterial {
     public SurfaceEvaluationOutput EvaluateSurface(SurfaceEvaluationInput Input) {
         SurfaceEvaluationOutput Out;
         Out.BaseColor = Input.BaseColor;
-        Out.Emissive = Input.Emissive;
+        Out.EmissiveNits = Input.EmissiveNits;
         Out.ShadingNormal = Input.ShadingNormal;
         Out.Metallic = Input.Metallic;
         Out.Roughness = Input.Roughness;

@@ -46,6 +46,7 @@ using RenderExtractWorld = world::SystemWorld<
         world::PointLightComponent,
         world::SpotLightComponent,
         world::LightFlickerComponent,
+        world::RectLightComponent,
         world::DecalComponent,
         world::ReflectionProbeComponent,
         world::GiVolumeComponent,

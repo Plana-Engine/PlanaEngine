@@ -27,6 +27,7 @@
 #include "plana/core/Profiler.h"
 #include "plana/platform/Platform.h"
 #include "plana/render/LightClusters.h"
+#include "plana/render/LocalLightOrder.h"
 #include "plana/render/LocalShadowAtlas.h"
 #include "plana/render/MeshLod.h"
 #include "plana/render/ParticleSlots.h"

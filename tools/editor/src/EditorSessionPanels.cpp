@@ -193,7 +193,8 @@ std::string_view PickKindIcon(const world::World& WorldRef, world::EntityId Enti
     if (WorldRef.Has<world::DirectionalLightComponent>(Entity)) {
         return "editor.icon.entity_sun";
     }
-    if (WorldRef.Has<world::PointLightComponent>(Entity) || WorldRef.Has<world::SpotLightComponent>(Entity)) {
+    if (WorldRef.Has<world::PointLightComponent>(Entity) || WorldRef.Has<world::RectLightComponent>(Entity) ||
+        WorldRef.Has<world::SpotLightComponent>(Entity)) {
         return "editor.icon.entity_light";
     }
     if (WorldRef.Has<gameplay::PlayerStartComponent>(Entity)) {

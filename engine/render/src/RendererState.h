@@ -125,6 +125,7 @@ struct Renderer::ImplState {
 
     void EnsureTonyLut();
     [[nodiscard]] core::Result<SampledTexture> LoadTonyLut();
+    [[nodiscard]] bool EnsureAreaLightTable();
 
     // The pipelines that draw surfaces in the visualization mode of the scene.
     [[nodiscard]] const RendererPipelines& SelectSurfacePipelines();

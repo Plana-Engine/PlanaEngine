@@ -10,7 +10,7 @@
 [[vk::binding(3, 0)]] Sampler2DArrayShadow BindlessShadowArrays[];
 [[vk::binding(4, 0)]] RaytracingAccelerationStructure SceneAccelerationStructure;
 
-static const uint SceneRayMask = RayMaskStatic | RayMaskMoving;
+static const uint SceneRayMask = RayMaskStatic | RayMaskMoving | RayMaskLightSource;
 
 #include "ProbeGi.slang"
 #include "LocalLighting.slang"
@@ -51,7 +51,7 @@ ReflectionOutput TraceSceneReflection(GpuSceneGlobals Globals, ReflectionRay Ref
     Ray.TMin = 0.0;
     Ray.TMax = GiMissDistance;
     RayQuery<RAY_FLAG_NONE> Query;
-    TraceScene(Globals, Ray, Query);
+    TraceScene(Globals, Ray, SceneRayMask, Query);
     if (Query.CommittedStatus() != COMMITTED_TRIANGLE_HIT) {
         ReflectionOutput Sky;
         Sky.Color = float4(SampleReflectedSky(Globals, Reflection, Ray.Direction), 1.0);
@@ -60,14 +60,26 @@ ReflectionOutput TraceSceneReflection(GpuSceneGlobals Globals, ReflectionRay Ref
     }
     ReflectionOutput Out;
     Out.HitDistance = Query.CommittedRayT();
+    const uint InstanceIndex = Query.CommittedInstanceID() + Query.CommittedGeometryIndex();
+    const uint SourceOfLight =
+        InstanceBuffers[NonUniformResourceIndex(Globals.InstanceBufferBindless)][InstanceIndex].SourceOfLight;
+    const bool IsLightSource = SourceOfLight < Globals.LocalLightCount;
     const float3 HitView = ViewFromWorldDirection(Globals, Ray.Origin + Ray.Direction * Out.HitDistance);
-    Out.Color = SampleVisibleHit(Globals, HitView, Reflection.Direction);
+    // The last frame shows the whole glow of a light's mesh, not the share the light leaves over.
+    Out.Color = IsLightSource ? float4(0.0, 0.0, 0.0, 0.0) : SampleVisibleHit(Globals, HitView, Reflection.Direction);
     // Lighting a hit takes a shadow ray per light, so only hits that the camera does not see are lit.
     if (Out.Color.a < 1.0) {
+        float SourceShare = 1.0;
+        if (IsLightSource) {
+            const float3 N = CameraRelativeFromViewPosition(Globals, Reflection.Normal);
+            const float3 Mirror = CameraRelativeFromViewPosition(Globals, Reflection.MirrorDirection);
+            SourceShare = TracedHighlightShare(LoadLocalLight(Globals, SourceOfLight), Ray.Origin, N, Mirror,
+                                               Reflection.Roughness);
+        }
         bool BackFace;
-        const float3 Lit = ShadeHit(Globals, Ray.Direction, ReflectionTextureLod,
-                                    Query.CommittedInstanceID() + Query.CommittedGeometryIndex(),
-                                    Query.CommittedPrimitiveIndex(), Query.CommittedTriangleBarycentrics(), BackFace);
+        const float3 Lit = ShadeHit(Globals, Ray.Direction, ReflectionTextureLod, InstanceIndex,
+                                    Query.CommittedPrimitiveIndex(), Query.CommittedTriangleBarycentrics(), SourceShare,
+                                    BackFace);
         Out.Color.rgb = lerp(Lit, Out.Color.rgb, Out.Color.a);
     }
     return Out;

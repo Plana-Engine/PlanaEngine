@@ -77,8 +77,9 @@ GROUND_MATERIALS = {
 # fmt: on
 
 # glTF cannot say what these materials need: Poly Haven ships cut-out masks as separate files, and its previews show
-# glass opaque and lamps unlit. "cutout" is (base color, mask), "glass" an opacity, "glow" how bright a lamp looks: the
-# renderer adds emission after the exposure, so 1 is display white at every exposure.
+# glass opaque and lamps unlit. "cutout" is (base color, mask), "glass" an opacity, "glow" a lamp's nits. The
+# lamps are far dimmer than real bulbs (about 15000 and 64000 nits): their light entity already lights the scene, and
+# rays that hit a real bulb would add the same light again.
 MATERIAL_EDITS = {
     "exterior_aircon_unit": {
         "exterior_aircon_unit_02": {"cutout": ("02_diff_2k.jpg", "01_opacity_2k.png")},
@@ -92,10 +93,10 @@ MATERIAL_EDITS = {
     "modular_factory_facade": {"modular_factory_facade_windows_glass": {"glass": 0.35}},
     "security_camera_01": {"security_camera_01_glass": {"glass": 0.3}},
     "industrial_wall_lamp": {
-        "industrial_wall_lamp": {"glow": 5.0},
+        "industrial_wall_lamp": {"glow": 127.0},
         "industrial_wall_lamp_glass": {"glass": 0.25},
     },
-    "security_light": {"security_light_bulb": {"glow": 8.0}, "security_light_glass": {"glass": 0.3}},
+    "security_light": {"security_light_bulb": {"glow": 203.0}, "security_light_glass": {"glass": 0.3}},
 }
 
 
@@ -613,7 +614,8 @@ def build_lighting(level):
             },
         )
         left, right = -kit.HALF_ALLEY_M, kit.HALF_ALLEY_M
-        for x, z in ((left + 1.12, -4.4), (right - 1.12, 8.6)):
+        # Each lamp stands in the order of build_street, so that the light names the bulb that shines.
+        for source, x, z in (("security_light", left + 1.12, -4.4), ("security_light_2", right - 1.12, 8.6)):
             lamp = {
                 "cast_shadows": True,
                 "color": [1.0, 0.84, 0.62],
@@ -621,20 +623,34 @@ def build_lighting(level):
                 "intensity_lm": 5200.0,
                 "outer_cone_deg": 68.0,
                 "range_m": 16.0,
+                "source_mesh": source,
                 "toon_key_light": True,
             }
             light(level, "StreetLamp", "SpotLight", [x, 4.55, z], lamp, [x * 0.55, 0.0, z])
-        for x, y, z in (
-            (right - 0.28, 2.75, 2.5),
-            (left + 0.28, 2.65, -1.0),
-            (right - 0.28, 2.75, -9.5),
-            (left + 0.28, 2.65, 4.45),
+        for source, x, y, z in (
+            ("industrial_wall_lamp", right - 0.28, 2.75, 2.5),
+            ("industrial_wall_lamp_2", left + 0.28, 2.65, -1.0),
+            ("industrial_wall_lamp_3", right - 0.28, 2.75, -9.5),
+            ("industrial_wall_lamp_4", left + 0.28, 2.65, 4.45),
         ):
-            lamp = {"cast_shadows": True, "color": [1.0, 0.7, 0.42], "intensity_lm": 700.0, "range_m": 7.0}
+            lamp = {
+                "cast_shadows": True,
+                "color": [1.0, 0.7, 0.42],
+                "intensity_lm": 700.0,
+                "range_m": 7.0,
+                "source_mesh": source,
+            }
             light(level, "WallLamp", "PointLight", [x, y, z], lamp)
-        sign = {"color": [1.0, 0.28, 0.45], "intensity_lm": 260.0, "range_m": 6.0}
-        for z in (-2.2, -3.0):
-            light(level, "SignGlow", "PointLight", [right - 0.45, 2.95, z], sign)
+        # The lit faces of the sign: the lumens follow from their size and the luminance of the painted face.
+        sign = {
+            "cast_shadows": True,
+            "intensity_lm": 91.6,
+            "range_m": 14.0,
+            "size_m": [0.54, 0.84],
+            "source_mesh": "sign_board_lit",
+            "two_sided": True,
+        }
+        light(level, "SignLight", "RectLight", [right - 0.44, 2.95, -2.6], sign)
         shop = {"cast_shadows": True, "color": [0.45, 0.85, 1.0], "intensity_lm": 420.0, "range_m": 6.0}
         light(level, "AwningLight", "PointLight", [left + 0.45, 2.25, 8.5], shop)
         light(

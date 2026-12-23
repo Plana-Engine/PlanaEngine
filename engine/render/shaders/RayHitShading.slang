@@ -30,7 +30,7 @@ float3 EvaluateDirectIrradiance(GpuSceneGlobals Globals, float3 P, float3 N) {
     float3 SunL = normalize(Globals.SunDirectionAndIntensity.xyz);
     float SunNdotL = dot(N, SunL);
     if (Globals.SunDirectionAndIntensity.w > 0.0 && SunNdotL > 0.0 &&
-        !TraceBlocker(Globals, Origin, SunL, GiMissDistance).hasValue) {
+        !TraceBlocker(Globals, Origin, SunL, GiMissDistance, SceneRayMask).hasValue) {
         Sum += Globals.SunColorAndIblIntensity.rgb * (Globals.SunDirectionAndIntensity.w * SunNdotL);
     }
     for (uint LightIndex = 0u; LightIndex < Globals.LocalLightCount; ++LightIndex) {
@@ -45,15 +45,17 @@ float3 EvaluateDirectIrradiance(GpuSceneGlobals Globals, float3 P, float3 N) {
             continue;
         }
         float LightDistance = length(Light.PositionAndRange.xyz - Origin);
-        if (!TraceBlocker(Globals, Origin, L, max(LightDistance - ShadowRayBias, 0.0)).hasValue) {
+        uint Mask = HasSourceMesh(Light) ? SceneRayMask & ~RayMaskLightSource : SceneRayMask;
+        if (!TraceBlocker(Globals, Origin, L, max(LightDistance - ShadowRayBias, 0.0), Mask).hasValue) {
             Sum += Radiance * NdotL;
         }
     }
     return Sum;
 }
 
+// LightSourceShare is how much of the glow of a mesh the ray brings when a light already shines from that mesh.
 float3 ShadeHit(GpuSceneGlobals Globals, float3 RayDirection, float TextureLod, uint InstanceIndex,
-                uint PrimitiveIndex, float2 Barycentrics, out bool OutBackFace) {
+                uint PrimitiveIndex, float2 Barycentrics, float LightSourceShare, out bool OutBackFace) {
     GpuInstanceData Instance = InstanceBuffers[NonUniformResourceIndex(Globals.InstanceBufferBindless)][InstanceIndex];
     GpuMaterialData Material =
         MaterialBuffers[NonUniformResourceIndex(Globals.MaterialBufferBindless)][Instance.MaterialIndex];
@@ -98,7 +100,10 @@ float3 ShadeHit(GpuSceneGlobals Globals, float3 RayDirection, float TextureLod, 
     float3 Emissive = BindlessTextures[NonUniformResourceIndex(Material.EmissiveBindlessIndex)]
                           .SampleLevel(Uv, TextureLod)
                           .rgb *
-                      Material.EmissiveAndNormalScale.xyz;
+                      Material.EmissiveNitsAndNormalScale.xyz * Instance.EmissionScale * Globals.CameraExposure;
+    if ((Instance.Flags & InstanceFlagLightSource) != 0u) {
+        Emissive *= LightSourceShare;
+    }
     if (Material.ShadingModel == ShadingModelUnlit) {
         return BaseColor + Emissive;
     }
