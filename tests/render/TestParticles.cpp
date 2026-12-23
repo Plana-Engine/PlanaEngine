@@ -832,6 +832,24 @@ TEST_CASE("Particles: a Repeat effect plays again the same way after its last pa
     CHECK(particles::MakeParticleSpawnSeed(OnlyInstance(SimWorld), 0u) == FirstSeed);
 }
 
+TEST_CASE("Particles: a hidden effect emits nothing, not even its burst", "[render][particles][world]") {
+    for (const core::ParticlePlayback Playback : {core::ParticlePlayback::Once, core::ParticlePlayback::Repeat}) {
+        particles::ParticleSimulation Simulation;
+        world::World SimWorld;
+        SimWorld.SetResource(particles::ParticleInstances{});
+        LoadEffect(Simulation, BurstOnlyEffect());
+        const world::EntityId Entity = AddEffectEntity(SimWorld, TestEffectPath, Playback);
+        SimWorld.AddOrReplace<world::VisibilityComponent>(
+            Entity,
+            world::VisibilityComponent{.Value = world::Visibility::Hidden}
+        );
+        StepFrames(Simulation, SimWorld, 1);
+        CHECK(OnlyInstance(SimWorld).States[0].SpawnedTotal == 0u);
+        StepFrames(Simulation, SimWorld, 20);
+        CHECK(OnlyInstance(SimWorld).States[0].SpawnedTotal == 0u);
+    }
+}
+
 TEST_CASE("Particles: GPU slot ranges are first fit and merge when freed", "[render][particles]") {
     render::ParticleSlotAllocator Slots;
     Slots.Reset(100u);
