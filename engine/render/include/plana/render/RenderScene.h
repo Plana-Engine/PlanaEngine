@@ -57,6 +57,10 @@ struct RenderObject {
     core::Vec4 TintColor{1.0f, 1.0f, 1.0f, 1.0f};
     core::Vec4 ShaderParams{0.0f, 0.0f, 0.0f, 0.0f};
     core::Vec2 UvScale{1.0f, 1.0f};
+    // What the materials' nits are multiplied by.
+    core::Vec3 EmissionScale{1.0f, 1.0f, 1.0f};
+    // Index in RenderScene::LocalLights of the light that shines from this mesh.
+    std::optional<u32> SourceOfLight;
     bool UseBindlessChecker = true;
     bool CastShadows = true;
     bool WaitForAssetLoad = false;
@@ -117,6 +121,7 @@ struct DebugLineSegment {
 enum class RenderLocalLightType : u8 {
     Point = 0,
     Spot = 1,
+    Rect = 2,
 };
 
 struct RenderLocalLight {
@@ -125,7 +130,10 @@ struct RenderLocalLight {
     core::Vec3 Direction = core::Axis::Forward;
     core::Vec3 Right = core::Axis::Right;
     core::Vec3 Color{1.0f, 1.0f, 1.0f};
+    // Candelas, or nits for a rectangle, times the camera exposure.
     f32 Intensity = 1.0f;
+    core::Vec2 RectHalfSizeM{0.0f, 0.0f};
+    bool RectTwoSided = false;
     f32 RangeM = 8.0f;
     f32 InnerConeRadians = 0.0f;
     f32 OuterConeRadians = 0.0f;
@@ -134,6 +142,8 @@ struct RenderLocalLight {
     bool ToonKeyLight = false;
     std::string CookieTexturePath;
     std::string IesProfilePath;
+    // Glowing area of the mesh the light shines from; 0 without such a mesh.
+    f32 SourceAreaM2 = 0.0f;
     u64 EntityId = 0;
 };
 
@@ -247,6 +257,8 @@ struct RenderScene {
     u64 CameraCutKey = 0;
     core::Vec3 SunDirection = glm::normalize(core::Vec3{0.55f, 0.80f, 0.65f});
     RenderEnvironmentSettings Environment{};
+    // Lights, sky and particles arrive multiplied by this already; materials keep their nits.
+    f32 CameraExposure = 1.0f;
     RenderPostProcessSettings PostProcess{};
     RenderToonSettings Toon{};
     std::vector<RenderObject> Objects;

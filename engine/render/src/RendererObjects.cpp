@@ -79,6 +79,7 @@ u32 SliceInstanceFlags(const RenderObject& Object, const GpuSubmeshDrawSlice& Sl
         InstanceFlags |= interop::InstanceFlagOverrideShading |
             ((OverrideModel & interop::InstanceOverrideModelMask) << interop::InstanceOverrideModelShift);
     }
+    InstanceFlags |= Object.SourceOfLight ? interop::InstanceFlagLightSource : 0u;
     InstanceFlags |= Slice.DoubleSided ? interop::InstanceFlagDoubleSided : 0u;
     InstanceFlags |= Slice.AlphaBlend ? interop::InstanceFlagAlphaBlend : 0u;
     if ((Slice.VertexFlags & asset::MeshVertexFlags::HasOutlineNormal) != 0u) {
@@ -190,6 +191,8 @@ GpuInstanceData MakeSliceInstance(
     Instance.TintColor = Object.TintColor;
     Instance.ShaderParams = Object.ShaderParams;
     Instance.UvScale = Object.UvScale;
+    Instance.EmissionScale = Object.EmissionScale;
+    Instance.SourceOfLight = Object.SourceOfLight.value_or(Instance.SourceOfLight);
     Instance.FirstIndex = Slice.Lods[Lod].FirstIndex;
     Instance.IndexCount = Slice.Lods[Lod].IndexCount;
     Instance.BaseVertex = Slice.BaseVertex;

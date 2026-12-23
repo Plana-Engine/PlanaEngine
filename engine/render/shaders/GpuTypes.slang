@@ -42,7 +42,14 @@ static const u32 ParticleRibbonDrawBit = 0x80000000u;
 
 static const u32 RayMaskStatic = 1u;
 static const u32 RayMaskMoving = 2u;
-static const u32 RayMaskShadowCaster = 4u;
+static const u32 RayMaskShadowCaster = 8u;
+static const u32 RayMaskLightSource = 4u;
+
+// RadianceAndType.w of a local light. The radiance is candelas, or nits for a rectangle.
+static const f32 LocalLightPoint = 0.0f;
+static const f32 LocalLightSpot = 1.0f;
+static const f32 LocalLightSpotBeam = 2.0f;
+static const f32 LocalLightRect = 3.0f;
 
 static const u32 ScreenOcclusionFlagAo = 1u;
 static const u32 ScreenOcclusionFlagContact = 2u;
@@ -53,7 +60,7 @@ static const u32 LocalExposureSlices = 32u;
 
 struct GpuMaterialData {
     Vec4 BaseColorFactor = {1.0f, 1.0f, 1.0f, 1.0f};
-    Vec4 EmissiveAndNormalScale = {0.0f, 0.0f, 0.0f, 1.0f};
+    Vec4 EmissiveNitsAndNormalScale = {0.0f, 0.0f, 0.0f, 1.0f};
     Vec4 PbrFactors = {0.0f, 0.85f, 1.0f, 0.5f};
     u32 AlbedoBindlessIndex = 0;
     u32 NormalBindlessIndex = 0;
@@ -103,6 +110,10 @@ struct GpuInstanceData {
     u32 Flags = 0;
     u32 ExtraVertexBase = 0;
     u32 DeformedVertexBase = 0;
+    // What the material's nits are multiplied by.
+    Vec3 EmissionScale = {1.0f, 1.0f, 1.0f};
+    // Index of the light that shines from this mesh.
+    u32 SourceOfLight = 0xFFFFFFFFu;
     Vec4 FaceCenterAndRadius = {0.0f, 0.0f, 0.0f, 0.0f};
     Vec4 FaceForward = {0.0f, 0.0f, -1.0f, 0.0f}; // w: this frame's character id, 0 for none
     Vec4 FaceRight = {1.0f, 0.0f, 0.0f, 0.0f};
@@ -220,6 +231,17 @@ struct GpuSceneGlobals {
     u32 IndexBufferBindless = InvalidBindlessIndex;
     u32 InstanceBufferBindless = InvalidBindlessIndex;
     u32 SunVisibilityBindless = InvalidBindlessIndex;
+    // Turns nits into the units of the lights and the HDR image.
+    f32 CameraExposure = 1.0f;
+    u32 AreaLightTableBindless = InvalidBindlessIndex;
+    // The local lights stand in this order: plain points and spots, points and spots with a source mesh, rectangles.
+    u32 FirstLightWithSource = 0;
+    u32 FirstRectLight = 0;
+    // How much of the glow of a mesh shows when a light already shines from that mesh.
+    f32 LightSourceShare = 1.0f;
+    u32 ReservedA = 0;
+    u32 ReservedB = 0;
+    u32 ReservedC = 0;
 
     Vec4 PatternOriginAndTime = {0.0f, 0.0f, 0.0f, 0.0f};
 };
@@ -266,6 +288,9 @@ struct GpuLocalLight {
     Vec4 SpotParams = {1.0f, 1.0f, 1.0f, -1.0f};
     Vec4 CookieRightAndTexture = {1.0f, 0.0f, 0.0f, 0.0f};
     Vec4 IesProfile = {0.0f, 0.0f, 0.0f, 0.0f};
+    // Half width, half height and number of lit sides of a rectangle, and the glowing area in square meters of the mesh
+    // the light shines from (0 for none).
+    Vec4 RectSizeAndSource = {0.0f, 0.0f, 0.0f, 0.0f};
 };
 
 struct GpuDecal {

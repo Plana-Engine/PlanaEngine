@@ -117,7 +117,7 @@ void InjectFroxels(uint3 Id : SV_DispatchThreadID) {
         uint Count = ClusterUintBuffers[NonUniformResourceIndex(Globals.ClusterGridBindless)][OffsetSlot + 1u];
         for (uint Item = 0u; Item < Count; ++Item) {
             GpuLocalLight Light = LoadLocalLight(Globals, LoadClusterLightIndex(Globals, Offset + Item));
-            if (Light.RadianceAndType.w > 1.5 || Light.SpotParams.z <= 0.0) {
+            if (Light.RadianceAndType.w == LocalLightSpotBeam || Light.SpotParams.z <= 0.0) {
                 continue;
             }
             float3 L;
