@@ -211,6 +211,9 @@ void Renderer::ImplState::FillScreenTextureGlobals(const FrameState& F, GpuScene
         Globals.ScreenReflectionBindless =
             Targets.ScreenReflection[AccumulatedReflectionIndex(RenderedFrames)].GetIndexForGpuTable();
     }
+    if (F.ReflectionDepth != nullptr) {
+        Globals.ReflectionDepthBindless = F.ReflectionDepth->GetIndexForGpuTable();
+    }
     if (VolumetricFog.FogActive) {
         Globals.FogParamsBindless = VolumetricFog.FogParamsRing.GetBindlessIndex(F.RingSlot);
         Globals.FogIntegratedBindless = VolumetricFog.FogIntegrated.GetIndexForGpuTable();
@@ -330,6 +333,9 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
     // The trace reads the previous frame's image.
     F.RunScreenReflections = F.RunScreenReflections && Targets.TaaHistoryValid && CameraHistory.HasPreviousCamera &&
         EnsureScreenReflectionTargets(core::UVec2{F.ViewW, F.ViewH});
+    if (F.RunScreenReflections && std::ranges::any_of(F.TransparentDraws, IsTracedGlass)) {
+        F.ReflectionDepth = &Targets.ReflectionDepth;
+    }
 
     GpuSceneGlobals Globals{};
     FillCameraGlobals(F, Globals);

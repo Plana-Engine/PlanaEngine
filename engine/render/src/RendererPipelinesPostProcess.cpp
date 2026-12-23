@@ -140,6 +140,14 @@ std::vector<ShaderRecipe> PostProcessShaderRecipes() {
         ),
         Stage("GiLookup", "GiLookup.slang", "VertexMain", ShaderStage::Vertex, "GiLookupVS", &Shaders::GiLookupVs),
         Stage("GiLookup", "GiLookup.slang", "LookupMain", ShaderStage::Fragment, "GiLookupFS", &Shaders::GiLookupFs),
+        Stage(
+            "ScreenReflections",
+            "ScreenReflections.slang",
+            "CopyDepthMain",
+            ShaderStage::Fragment,
+            "ReflectionDepthCopyFS",
+            &Shaders::ReflectionDepthCopyFs
+        ),
         Stage("Bloom", "Bloom.slang", "VertexMain", ShaderStage::Vertex, "BloomVS", &Shaders::BloomVs),
         Stage("Bloom", "Bloom.slang", "FragmentMain", ShaderStage::Fragment, "BloomFS", &Shaders::BloomFs),
         Stage(
@@ -281,6 +289,21 @@ std::vector<PipelineRecipe> PostProcessPipelineRecipes() {
         }
     ));
     Out.back().Needs = DeviceNeed::RayQuery;
+    Out.push_back(Graphics("ReflectionDepthCopyPipeline", &Pipes::ReflectionDepthCopyPipeline, [](const Shaders& S) {
+        rhi::GraphicsPipelineDescription Description = FullscreenDescription(
+            S.ScreenReflectionVs,
+            S.ReflectionDepthCopyFs,
+            ScreenReflectionFormat,
+            sizeof(ScreenReflectionPushConstants),
+            "ReflectionDepthCopyPipeline"
+        );
+        Description.ColorAttachmentFormats = {};
+        Description.DepthAttachmentFormat = rhi::Format::D32Float;
+        Description.DepthTestEnable = true;
+        Description.DepthWriteEnable = true;
+        Description.DepthCompare = rhi::CompareOp::Always;
+        return Description;
+    }));
     Out.push_back(
         Graphics("ScreenReflectionResolvePipeline", &Pipes::ScreenReflectionResolvePipeline, [](const Shaders& S) {
             rhi::GraphicsPipelineDescription Description = FullscreenDescription(

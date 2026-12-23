@@ -195,6 +195,9 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
             if (F.RunScreenReflections) {
                 Builder.ReadTexture(Targets.ScreenReflection[AccumulatedReflectionIndex(RenderedFrames)]);
             }
+            if (F.ReflectionDepth != nullptr) {
+                Builder.ReadTexture(*F.ReflectionDepth);
+            }
             if (F.RunSunVisibility) {
                 Builder.ReadTexture(Targets.SunVisibility);
             }
@@ -399,6 +402,10 @@ void Renderer::ImplState::AddTransparentSurfacePass(FrameState& F, std::vector<E
         [&](RenderGraph::PassBuilder& Builder) {
             Builder.WriteOverColor(Targets.HdrSceneColor);
             Builder.WriteOverDepth(*F.ViewportDepth);
+            if (F.ReflectionDepth != nullptr) {
+                Builder.ReadTexture(Targets.ScreenReflection[AccumulatedReflectionIndex(RenderedFrames)]);
+                Builder.ReadTexture(*F.ReflectionDepth);
+            }
             if (F.PrepassDepth != nullptr) {
                 Builder.ReadTexture(*F.PrepassDepth);
             }
