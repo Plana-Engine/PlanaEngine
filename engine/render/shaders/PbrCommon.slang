@@ -297,6 +297,9 @@ public float3 FresnelSchlickRoughness(float CosTheta, float3 F0, float Roughness
 
 public struct PbrSurface {
     public float3 N;
+    // Without the normal map; the clear coat lies on it.
+    public float3 GeomN;
+    public float BumpAlphaSquared;
     public float3 V;
     public float NdotV;
     public float3 DiffuseAlbedo;
@@ -306,7 +309,6 @@ public struct PbrSurface {
     public float3 EnergyCompensation;
     public float ClearcoatFactor;
     public float ClearcoatRoughness;
-    public float3 ClearcoatN;
     public float ClearcoatNdotV;
     // The part of the base and the coat highlight that reflections do not already show.
     public float HighlightShare;
@@ -316,6 +318,24 @@ public struct PbrSurface {
 public float3 ComputeEnergyCompensation(float3 F0, float2 EnvironmentBrdf) {
     float SingleScatteringEnergy = max(EnvironmentBrdf.x + EnvironmentBrdf.y, 1e-3);
     return 1.0 + F0 * (1.0 / SingleScatteringEnergy - 1.0);
+}
+
+// The squared roughness of the bumps around one that leans from GeomN to N.
+public float ComputeBumpAlphaSquared(float3 GeomN, float3 N) {
+    const float CosLean = clamp(dot(GeomN, N), 1e-3, 1.0);
+    return saturate(0.125 / (CosLean * CosLean) - 0.125);
+}
+
+// How much of a light reaches the slope of a normal map's bump past the bumps beside it. Without it a light level with
+// the surface, or behind it, lights every bump that leans toward it (Conty Estevez et al. 2019, "A Microfacet-Based
+// Shadowing Function to Solve the Bump Terminator Problem").
+public float EvaluateBumpShadowing(PbrSurface Surface, float3 L) {
+    const float CosLight = dot(Surface.GeomN, L);
+    if (CosLight <= 0.0) {
+        return 0.0;
+    }
+    const float CosSquared = CosLight * CosLight;
+    return 2.0 * CosLight / (CosLight + sqrt(CosSquared + Surface.BumpAlphaSquared * saturate(1.0 - CosSquared)));
 }
 
 public float3 EvaluatePbrDirectLight(PbrSurface Surface, float3 L, float3 Radiance) {
@@ -331,12 +351,13 @@ public float3 EvaluatePbrDirectLight(PbrSurface Surface, float3 L, float3 Radian
     float3 F = FresnelSchlick(VdotH, Surface.F0, Surface.F90);
     float3 Kd = 1.0 - F;
     float3 Highlight = D * Visibility * F * Surface.EnergyCompensation * Surface.HighlightShare;
-    float3 Base = (Kd * (Surface.DiffuseAlbedo / Pi) + Highlight) * NdotL;
+    float3 Base = (Kd * (Surface.DiffuseAlbedo / Pi) + Highlight) *
+                  (NdotL * EvaluateBumpShadowing(Surface, L));
     if (Surface.ClearcoatFactor <= 0.0) {
         return Base * Radiance;
     }
-    float CoatNdotL = saturate(dot(Surface.ClearcoatN, L));
-    float CoatNdotH = saturate(dot(Surface.ClearcoatN, H));
+    float CoatNdotL = saturate(dot(Surface.GeomN, L));
+    float CoatNdotH = saturate(dot(Surface.GeomN, H));
     float Fc = ClearcoatFresnel(VdotH, Surface.ClearcoatFactor);
     float CoatD = DistributionGgx(CoatNdotH, Surface.ClearcoatRoughness);
     float CoatVisibility =
