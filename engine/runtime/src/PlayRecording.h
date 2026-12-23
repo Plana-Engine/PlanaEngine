@@ -8,6 +8,7 @@
 #include "plana/core/Result.h"
 #include "plana/core/StringId.h"
 #include "plana/core/Types.h"
+#include "plana/gameplay/SaveGame.h"
 #include "plana/runtime/InputTickLog.h"
 
 namespace plana::runtime {
@@ -23,6 +24,9 @@ struct RecordedStart {
     core::Json Tuning = core::Json::MakeObject();
     u64 WorldSeed = 0;
     core::StringId GameState;
+    core::StringId GamePause;
+    std::vector<gameplay::SaveSlotItem> SaveSlots;
+    core::Json KeptResources = core::Json::MakeObject();  // the game resources that outlive a scene
 };
 
 struct RepeatedChange {

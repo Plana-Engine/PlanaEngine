@@ -28,6 +28,7 @@
 #include "plana/gameplay/KinematicMover.h"
 #include "plana/gameplay/Player.h"
 #include "plana/gameplay/PlayerSpawn.h"
+#include "plana/gameplay/SaveGame.h"
 #include "plana/gameplay/UiAction.h"
 #include "plana/navigation/Navigation.h"
 #include "plana/physics/CharacterComponents.h"
@@ -78,6 +79,7 @@ core::Result<void> Runtime::RegisterGameAndSystems(
     AddModule(gameplay::AddPlayerJoinSystems(Systems));
     AddModule(gameplay::AddInteractionSystems(Systems));
     AddModule(gameplay::AddUiActionSystems(Systems));
+    AddModule(gameplay::AddSaveGameSystems(Systems));
     AddModule(gameplay::AddKinematicMoverSystems(Systems));
     AddModule(navigation::AddNavigationSystems(Systems, TargetWorld, Self->Navigation));
     AddModule(ai::AddPerceptionSystems(Systems));

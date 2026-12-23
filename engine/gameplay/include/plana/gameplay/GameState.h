@@ -24,22 +24,32 @@ template <typename StateEnum>
     return core::StringId::FromText(core::EnumName(State));
 }
 
+// Two states side by side: the flow state the game is in, and the pause over it (its menu, settings or bag), if any. A
+// paused game is still in its flow state, so pausing and resuming run only the pause's own OnEnter and OnExit. A pause
+// lives inside a flow state and ends when that state changes.
 struct GameStateResource {
     static constexpr std::string_view ResourceName = "GameState";
 
     std::vector<core::StringId> States;
     core::StringId Initial;
-    std::vector<core::StringId> PausedStates;
     core::StringId Current;
     core::StringId Exited;
     core::StringId Entered;
 
+    std::vector<core::StringId> PauseStates;
+    core::StringId Pause;  // empty while the game runs
+    core::StringId PauseExited;
+    core::StringId PauseEntered;
+
     [[nodiscard]] bool Has(core::StringId State) const;
-    [[nodiscard]] bool IsPaused() const;
+    [[nodiscard]] bool HasPause(core::StringId State) const;
+    [[nodiscard]] bool IsPaused() const noexcept {
+        return !Pause.IsEmpty();
+    }
     template <typename StateEnum>
         requires std::is_enum_v<StateEnum>
     [[nodiscard]] bool IsIn(StateEnum State) const {
-        return Current == GameStateName(State);
+        return Current == GameStateName(State) || Pause == GameStateName(State);
     }
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
@@ -62,6 +72,22 @@ template <typename StateEnum>
     return GameStateChangeRequest{.Next = GameStateName(Next)};
 }
 
+struct GamePauseRequest {
+    core::StringId Next;  // empty resumes
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+template <typename PauseEnum>
+    requires std::is_enum_v<PauseEnum>
+[[nodiscard]] GamePauseRequest PauseGame(PauseEnum Next) {
+    return GamePauseRequest{.Next = GameStateName(Next)};
+}
+
+[[nodiscard]] inline GamePauseRequest ResumeGame() {
+    return GamePauseRequest{};
+}
+
 struct SceneLoadRequest {
     core::ScenePath Path;
     core::StringId NextState;
@@ -80,9 +106,10 @@ void RegisterGameStateTypes(world::World& TargetWorld);
 [[nodiscard]] core::Result<void> SetGameStates(
     world::World& TargetWorld,
     std::vector<core::StringId> StateNames,
-    core::StringId Initial,
-    std::vector<core::StringId> PausedStates = {}
+    core::StringId Initial
 );
+
+[[nodiscard]] core::Result<void> SetPauseStates(world::World& TargetWorld, std::vector<core::StringId> StateNames);
 
 [[nodiscard]] core::Result<void> AddGameStateSystems(world::SystemScheduler& Systems);
 

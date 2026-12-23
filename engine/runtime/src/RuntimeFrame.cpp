@@ -418,6 +418,7 @@ std::optional<f64> Runtime::RunFixedTick(
     ApplyPendingSaveGame();
     WritePlayerSettingsIfChanged();
     ApplyPendingSceneLoad();
+    AnswerSaveSlotRequests();
     ApplyPendingUiScreens();
 
     Context.Input.ClearKeyTransitions();

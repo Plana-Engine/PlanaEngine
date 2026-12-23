@@ -28,6 +28,7 @@
 #include "plana/core/Assert.h"
 #include "plana/core/AssetPath.h"
 #include "plana/core/CanonicalJson.h"
+#include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
@@ -283,6 +284,7 @@ void RestoreSaveGame(world::World& TargetWorld, const gameplay::SaveGameContents
     if (auto* const State = TargetWorld.TryGetResource<gameplay::GameStateResource>();
         State != nullptr && Save.Scope == gameplay::SaveScope::FastRestart && !Save.GameState.IsEmpty()) {
         State->Current = Save.GameState;
+        State->Pause = Save.GamePause;
     }
     TargetWorld.SyncTransforms();
 }
@@ -513,6 +515,9 @@ void Runtime::TakeTickEndRequests() {
     const auto SlotText = [](const auto& Request) {
         return std::format("slot '{}'", Request.Slot.GetText());
     };
+    for (const gameplay::DeleteSaveRequest& Delete : Source.TakeRequests<gameplay::DeleteSaveRequest>()) {
+        Self->SaveGame.DeleteSlots.push_back(Delete.Slot);
+    }
     if (std::optional<gameplay::SaveGameRequest> Save = TakeLastRequest<gameplay::SaveGameRequest>(Source, SlotText)) {
         Self->SaveGame.SaveSlot = Save->Slot;
     }
@@ -534,20 +539,95 @@ void Runtime::TakeTickEndRequests() {
 }
 
 void Runtime::ApplyPendingSaveGame() {
-    if (const std::optional<core::StringId> Slot = std::exchange(Self->SaveGame.SaveSlot, std::nullopt)) {
-        if (const core::Result<void> Saved = WriteSaveSlot(*Slot); !Saved) {
-            PLANA_LOG_ERROR("SaveGameRequest for slot '{}' failed: {}", Slot->GetText(), Saved.error().Message);
+    using enum gameplay::SaveSlotOperation;
+    const PendingSaveGame Pending = std::exchange(Self->SaveGame, PendingSaveGame{});
+    // The player's files are not part of the play: a replay gets the recorded answers (RepeatSaveSlotAnswers).
+    const bool Replaying = Self->Replay.IsRunning();
+    if (!Replaying) {
+        for (const core::StringId Slot : Pending.DeleteSlots) {
+            NoteSaveSlotResult(Slot, Delete, DeleteSaveSlot(Slot));
+        }
+        if (Pending.SaveSlot.has_value()) {
+            NoteSaveSlotResult(*Pending.SaveSlot, Save, WriteSaveSlot(*Pending.SaveSlot));
         }
     }
-    if (const std::optional<core::StringId> Slot = std::exchange(Self->SaveGame.LoadSlot, std::nullopt)) {
+    if (const std::optional<core::StringId>& Slot = Pending.LoadSlot) {
         if (Self->SceneLoad.Request.has_value()) {
             PLANA_LOG_WARN("LoadGameRequest for slot '{}' drops this tick's SceneLoadRequest", Slot->GetText());
             Self->SceneLoad.Request.reset();
         }
-        if (const core::Result<void> Loaded = LoadSaveSlot(*Slot); !Loaded) {
-            PLANA_LOG_ERROR("LoadGameRequest for slot '{}' failed: {}", Slot->GetText(), Loaded.error().Message);
+        if (!Replaying) {
+            NoteSaveSlotResult(*Slot, Load, LoadSaveSlot(*Slot));
         }
     }
+}
+
+void Runtime::NoteSaveSlotResult(
+    core::StringId Slot,
+    gameplay::SaveSlotOperation Operation,
+    const core::Result<void>& Outcome
+) {
+    gameplay::SaveSlotResultMessage Result{.Slot = Slot, .Operation = Operation};
+    if (!Outcome) {
+        const core::Error& Error = Outcome.error();
+        Result.Error = Error.Message;
+        if (Error.Code == core::ErrorCode::NotFound) {
+            PLANA_LOG_INFO("{} of save slot '{}': {}", core::EnumName(Operation), Slot.GetText(), Error.Message);
+        } else {
+            PLANA_LOG_ERROR(
+                "{} of save slot '{}' failed: {}",
+                core::EnumName(Operation),
+                Slot.GetText(),
+                Error.Message
+            );
+        }
+    }
+    Self->SaveGame.Results.push_back(std::move(Result));
+}
+
+// After the tick's scene load: loading a scene empties the World's requests.
+void Runtime::AnswerSaveSlotRequests() {
+    if (Self->Replay.IsRunning()) {
+        RepeatSaveSlotAnswers();
+        return;
+    }
+    for (const gameplay::SaveSlotResultMessage& Result : std::exchange(Self->SaveGame.Results, {})) {
+        SendSaveSlotsUpdate(Result);
+    }
+}
+
+void Runtime::SendSaveSlotsUpdate(const gameplay::SaveSlotResultMessage& Result) {
+    const gameplay::SaveSlotsUpdateRequest Update{
+        .Slots = ListSaveSlots(),
+        .AnsweredSlot = Result.Slot,
+        .Operation = Result.Operation,
+        .Error = Result.Error,
+    };
+    const core::TypeDescriptor& Type = gameplay::SaveSlotsUpdateRequest::DescribeType();
+    if (const core::Result<void> Sent = SendRequestJson(Type.Name, Type.ToJson(&Update, core::FieldFilter::Saved));
+        !Sent) {
+        PLANA_LOG_ERROR("The save slots were not updated: {}", Sent.error().Message);
+    }
+}
+
+std::vector<gameplay::SaveSlotItem> Runtime::ListSaveSlots() const {
+    std::vector<gameplay::SaveSlotItem> Slots;
+    for (const std::string& Path : Self->Vfs.ListFiles("save://", gameplay::SaveSlotFileSuffix)) {
+        const core::StringId Slot = gameplay::FindSlotOfSaveFile(Path);
+        const std::optional<i64> WrittenUnixSec = Self->Vfs.FindWriteTimeUnixSec(Path);
+        if (!Slot.IsEmpty() && WrittenUnixSec.has_value()) {
+            Slots.push_back({.Slot = Slot, .WrittenUnixSec = *WrittenUnixSec});
+        }
+    }
+    return Slots;
+}
+
+core::Result<void> Runtime::DeleteSaveSlot(core::StringId Slot) {
+    const core::Result<std::string> Path = gameplay::GetSaveSlotPath(Slot);
+    if (!Path) {
+        return core::Fail(Path.error());
+    }
+    return Self->Vfs.RemoveFile(*Path);
 }
 
 namespace {
@@ -625,7 +705,8 @@ core::Result<void> Runtime::LoadSaveSlot(core::StringId Slot) {
     if (const core::Result<std::vector<core::Uuid>> Loaded =
             LoadSceneWithUnsavedEdits(Contents->Scene.GetPath(), &*Contents);
         !Loaded) {
-        return core::Fail(Loaded.error().WithContext(*Path));
+        // Not the scene's own code: a missing scene is a broken save, a missing slot is not.
+        return core::Fail(core::ErrorCode::InvalidData, Loaded.error().WithContext(*Path).Message);
     }
     Self->LoadedSave = *std::move(Root);
     if (!Contents->GameState.IsEmpty()) {
@@ -779,7 +860,12 @@ void Runtime::ApplyPendingSceneLoad() {
         PLANA_LOG_ERROR("SceneLoadRequest refused: it names no scene and none is loaded");
         return;
     }
-    if (const core::Result<std::vector<core::Uuid>> Loaded = LoadSceneWithUnsavedEdits(Path, nullptr); !Loaded) {
+    const std::vector<world::GameResourceSetter> KeptResources = Self->ActiveWorld.CopyResourcesKeptAcrossScenes();
+    const core::Result<std::vector<core::Uuid>> Loaded = LoadSceneWithUnsavedEdits(Path, nullptr);
+    for (const world::GameResourceSetter& Set : KeptResources) {
+        Set(Self->ActiveWorld);
+    }
+    if (!Loaded) {
         PLANA_LOG_ERROR("SceneLoadRequest for '{}' failed: {}", Path, Loaded.error().Message);
         return;
     }
@@ -1091,6 +1177,9 @@ void Runtime::ResetRuntimeSession() {
         State->Current = {};
         State->Exited = {};
         State->Entered = {};
+        State->Pause = {};
+        State->PauseExited = {};
+        State->PauseEntered = {};
     }
 }
 

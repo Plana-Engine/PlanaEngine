@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -501,6 +502,21 @@ std::optional<u64> VirtualFileSystem::FindFileSizeBytes(std::string_view Logical
     return Location ? std::optional(Location->SizeBytes) : std::nullopt;
 }
 
+std::optional<i64> VirtualFileSystem::FindWriteTimeUnixSec(std::string_view LogicalOrPhysicalPath) const {
+    const std::optional<FileLocation> Location =
+        Impl->Locate(LogicalOrPhysicalPath, Impl->Config.AllowPhysicalPathFallback);
+    if (!Location) {
+        return std::nullopt;
+    }
+    std::error_code Ec;
+    const std::filesystem::file_time_type WriteTime = std::filesystem::last_write_time(Location->PhysicalPath, Ec);
+    if (Ec) {
+        return std::nullopt;
+    }
+    const auto SystemTime = std::chrono::clock_cast<std::chrono::system_clock>(WriteTime);
+    return std::chrono::floor<std::chrono::seconds>(SystemTime.time_since_epoch()).count();
+}
+
 std::vector<std::string> VirtualFileSystem::ListFiles(
     std::string_view LogicalDirectory,
     std::string_view SuffixFilter,
@@ -697,6 +713,23 @@ core::Result<void> VirtualFileSystem::WriteBytesAtomic(
         return core::Fail(Written.error().WithContext(std::format("atomic write failed for '{}'", Physical)));
     }
     Impl->WriteCount.fetch_add(1, std::memory_order_relaxed);
+    return {};
+}
+
+core::Result<void> VirtualFileSystem::RemoveFile(std::string_view LogicalPath) {
+    const std::string Physical = ResolveMountedWritePath(LogicalPath);
+    if (Physical.empty()) {
+        return core::Fail(core::ErrorCode::Refused, std::format("'{}' resolves to no writable location", LogicalPath));
+    }
+    const std::filesystem::path Path = Utf8ToPath(Physical);
+    if (!FindLooseFile(Path)) {
+        return core::Fail(core::ErrorCode::NotFound, std::format("'{}': file not found", LogicalPath));
+    }
+    std::error_code Ec;
+    std::filesystem::remove(Path, Ec);
+    if (Ec) {
+        return core::Fail(core::ErrorCode::IoFailed, std::format("'{}' was not deleted: {}", Physical, Ec.message()));
+    }
     return {};
 }
 

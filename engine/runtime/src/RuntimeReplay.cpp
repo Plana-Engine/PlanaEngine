@@ -137,7 +137,12 @@ RecordedStart Runtime::CaptureRecordedStart() const {
     }
     if (const auto* const GameState = StartWorld.TryGetResource<gameplay::GameStateResource>()) {
         Start.GameState = GameState->Current;
+        Start.GamePause = GameState->Pause;
     }
+    if (const auto* const SaveSlots = StartWorld.TryGetResource<gameplay::SaveSlotsResource>()) {
+        Start.SaveSlots = SaveSlots->Slots;
+    }
+    Start.KeptResources = StartWorld.SerializeResourcesKeptAcrossScenes();
     return Start;
 }
 
@@ -171,6 +176,9 @@ void Runtime::RecordTickInput(const platform::ResolvedInputActions& Actions, f64
     const bool PlayerInputSubmitted = std::exchange(Self->PlayerInputSubmitted, false);
     if (!Self->Replay.IsRunning() && SimDeltaSec > 0.0) {
         Self->Rewind = {};
+        if (std::exchange(Self->SaveSlotsAreRecorded, false)) {
+            SendSaveSlotsUpdate({});
+        }
     }
     if (SimDeltaSec > 0.0 && !Self->PlayStart.Started) {
         Self->PlayStart = Impl::PlayStartState{
@@ -289,6 +297,7 @@ core::Json Runtime::Impl::StartReplayTicks(ReplayState Started) {
     Replay = std::move(Started);
     SimulationPaused = false;
     PendingSimulationSteps = 0;
+    SaveSlotsAreRecorded = true;
     return core::Json{
         {"tick_count", Replay.EndTick - Replay.NextTick},
         {"start_tick", Stats.SimTicksExecuted},
@@ -329,6 +338,11 @@ core::Result<core::Json> Runtime::RestoreRecordedStart(const PlayRecording& Reco
         }
         Save = *std::move(Read);
     }
+    const core::Result<std::vector<world::GameResourceSetter>> KeptResources =
+        Self->ActiveWorld.ReadGameResources(Start.KeptResources, core::FieldFilter::All);
+    if (!KeptResources) {
+        return core::Fail(KeptResources.error().WithContext("replay file: start_kept_resources"));
+    }
     WarnAboutChangedPrefabs(Self->ActiveWorld, Recording.PrefabHashes, Warnings);
 
     world::SceneEditSet KeptEdits = Self->SceneEdits;
@@ -344,6 +358,10 @@ core::Result<core::Json> Runtime::RestoreRecordedStart(const PlayRecording& Reco
         return core::Fail(std::move(Loaded).error().WithContext("replay file: start_scene with start_instance_edits"));
     }
     Self->LoadedSave = Start.Save;
+    for (const world::GameResourceSetter& Set : *KeptResources) {
+        Set(Self->ActiveWorld);
+    }
+    Self->ActiveWorld.SetResource(gameplay::SaveSlotsResource{.Slots = Start.SaveSlots});
     for (const auto& [Domain, Snapshot] : Start.Tuning.Members()) {
         if (const core::Result<void> Restored = ReplaceTuning(Domain, Snapshot); !Restored) {
             Warnings.PushBack(std::format("tuning '{}' was not restored: {}", Domain, Restored.error().Message));
@@ -356,6 +374,9 @@ core::Result<core::Json> Runtime::RestoreRecordedStart(const PlayRecording& Reco
         GameState->Current = Start.GameState;
         GameState->Exited = {};
         GameState->Entered = {};
+        GameState->Pause = Start.GamePause;
+        GameState->PauseExited = {};
+        GameState->PauseEntered = {};
     }
     Self->ActiveWorld.SetDeterministicSeed(Start.WorldSeed);
     Self->Stats.SimTicksExecuted = Start.SimTick;
@@ -437,6 +458,20 @@ void Runtime::RepeatChange(const RepeatedChange& Change) {
             Change.Name,
             Repeated.error().Message
         );
+    }
+}
+
+void Runtime::RepeatSaveSlotAnswers() {
+    Impl::ReplayState& Replay = Self->Replay;
+    const std::vector<RepeatedChange>& Changes = Replay.Recorded->RepeatedChanges;
+    while (Replay.NextRepeatedChange < Changes.size()) {
+        const RepeatedChange& Next = Changes[Replay.NextRepeatedChange];
+        if (Next.RecordingTick > Replay.NextTick || Next.What != RepeatedChange::Kind::Request ||
+            Next.Name != gameplay::SaveSlotsUpdateRequest::DescribeType().Name) {
+            return;
+        }
+        RepeatChange(Next);
+        ++Replay.NextRepeatedChange;
     }
 }
 

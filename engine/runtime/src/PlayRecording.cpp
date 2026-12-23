@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "plana/core/JsonObjectReader.h"
+#include "plana/core/Reflection.h"
 
 namespace plana::runtime {
 
@@ -74,6 +75,10 @@ core::Json PlayRecording::ToJson() const {
         {"tuning", Start.Tuning},
         {"world_seed", Start.WorldSeed},
         {"start_game_state", Start.GameState.GetText()},
+        {"start_game_pause", Start.GamePause.GetText()},
+        {"start_save_slots",
+         core::FieldCodec<std::vector<gameplay::SaveSlotItem>>::ToJson(Start.SaveSlots, core::FieldFilter::All)},
+        {"start_kept_resources", Start.KeptResources},
         {"fixed_timestep_sec", FixedTimestepSec},
         {"start_tick", Start.SimTick},
         {"tick_count", Ticks.GetTickCount()},
@@ -117,6 +122,10 @@ core::Result<PlayRecording> PlayRecording::FromJson(const core::Json& Root) {
     ReadRequiredJsonObject(Reader, "tuning", Start.Tuning);
     Reader.ReadRequired("world_seed", Start.WorldSeed);
     Reader.Read("start_game_state", Start.GameState);
+    Reader.Read("start_game_pause", Start.GamePause);
+    core::Json SaveSlots = core::Json::MakeArray();
+    Reader.Read("start_save_slots", SaveSlots);
+    Reader.Read("start_kept_resources", Start.KeptResources);
     Reader.ReadRequired("start_tick", Start.SimTick);
     Reader.ReadRequired("fixed_timestep_sec", Recording.FixedTimestepSec);
     Reader.Read("game_module", Recording.GameModule);
@@ -139,6 +148,12 @@ core::Result<PlayRecording> PlayRecording::FromJson(const core::Json& Root) {
     if (core::Result<void> Read = Recording.Ticks.FromJson(Ticks, Recording.FixedTimestepSec); !Read) {
         return core::Fail(std::move(Read).error().WithContext("replay file"));
     }
+    core::Result<std::vector<gameplay::SaveSlotItem>> Slots =
+        core::FieldCodec<std::vector<gameplay::SaveSlotItem>>::FromJson(SaveSlots);
+    if (!Slots) {
+        return core::Fail(std::move(Slots).error().WithContext("replay file: start_save_slots"));
+    }
+    Start.SaveSlots = *std::move(Slots);
     if (Recording.Ticks.GetTickCount() == 0) {
         return core::Fail(core::ErrorCode::InvalidData, "replay file: no ticks");
     }

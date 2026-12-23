@@ -421,6 +421,12 @@ public:
                     [](World& Target) {
                         Target.SetResource(ResourceType{});
                     },
+                .KeepsAcrossScenes = ResourceKeepsAcrossScenes<ResourceType>(),
+                .Copy = [](const World& Source) -> GameResourceSetter {
+                    return [Value = *Source.TryGetResource<ResourceType>()](World& Target) {
+                        Target.SetResource(Value);
+                    };
+                },
                 .Read = [](const core::Json& Fields, core::FieldFilter Filter) -> core::Result<GameResourceSetter> {
                     ResourceType Value{};
                     if (core::Result<void> Patched = ResourceType::DescribeType().PatchFromJson(&Value, Fields, Filter);
@@ -479,6 +485,8 @@ public:
     [[nodiscard]] core::Json TuningToJson(std::string_view Name, core::FieldFilter Filter) const;
 
     [[nodiscard]] core::Json SerializeGameResources(core::FieldFilter Filter) const;
+    [[nodiscard]] core::Json SerializeResourcesKeptAcrossScenes() const;
+    [[nodiscard]] std::vector<GameResourceSetter> CopyResourcesKeptAcrossScenes() const;
     [[nodiscard]] core::Result<std::vector<GameResourceSetter>> ReadGameResources(
         const core::Json& Values,
         core::FieldFilter Filter

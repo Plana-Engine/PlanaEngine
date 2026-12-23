@@ -54,7 +54,11 @@ TEST_CASE("Engine module register functions pass a refused system up", "[runtime
 
     CheckEveryNameTaken(
         &gameplay::AddGameStateSystems,
-        {"gameplay.state_transition", "gameplay.despawn_on_exit", "gameplay.apply_state_exit"}
+        {"gameplay.state_transition",
+         "gameplay.despawn_on_exit",
+         "gameplay.apply_pause_exit",
+         "gameplay.apply_state_exit",
+         "gameplay.apply_state_enter"}
     );
 
     anim::AnimationEngine Animation;

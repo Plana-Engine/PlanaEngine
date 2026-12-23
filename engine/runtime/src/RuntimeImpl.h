@@ -55,8 +55,10 @@ struct PendingSceneLoad {
 };
 
 struct PendingSaveGame {
+    std::vector<core::StringId> DeleteSlots;
     std::optional<core::StringId> SaveSlot;
     std::optional<core::StringId> LoadSlot;
+    std::vector<gameplay::SaveSlotResultMessage> Results;
 };
 
 struct PendingUiScreens {
@@ -198,6 +200,8 @@ struct Runtime::Impl {
     ai::BehaviorService Behaviors;
     PendingSceneLoad SceneLoad;
     PendingSaveGame SaveGame;
+    // A replay shows the slots of the recorded play; the first tick played after it looks at the files again.
+    bool SaveSlotsAreRecorded = false;
     world::GraphicsQuality SettingsFileQuality = world::GraphicsQuality::High;
     PendingUiScreens UiScreenChanges;
 

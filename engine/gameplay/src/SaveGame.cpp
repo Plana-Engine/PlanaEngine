@@ -17,6 +17,8 @@
 #include "plana/gameplay/GameState.h"
 #include "plana/gameplay/Player.h"
 #include "plana/world/ComponentPool.h"
+#include "plana/world/SystemScheduler.h"
+#include "plana/world/SystemWorld.h"
 #include "plana/world/World.h"
 
 namespace plana::gameplay {
@@ -107,6 +109,17 @@ template <typename CheckType>
                 )
             );
             Root.Erase("game_state");
+            Root.Erase("game_pause");
+        }
+    }
+    if (const core::Json* const StateJson = Root.Find("game_pause"); StateJson != nullptr) {
+        const std::string* const StateName = StateJson->AsString();
+        const auto* const State = Target.TryGetResource<GameStateResource>();
+        if (StateName != nullptr && (State == nullptr || !State->HasPause(core::StringId::FromText(*StateName)))) {
+            Dropped.insert(
+                std::format("game pause '{}': not a pause of this game; the game starts unpaused", *StateName)
+            );
+            Root.Erase("game_pause");
         }
     }
     if (const core::Json* const Resources = Root.Find("game_resources");
@@ -279,6 +292,9 @@ void SplitEngineState(SaveGameContents::Entity& Entry, const world::World& Targe
     if (const auto* const State = Source.TryGetResource<GameStateResource>();
         State != nullptr && !State->Current.IsEmpty()) {
         Root["game_state"] = std::string(State->Current.GetText());
+        if (Scope == SaveScope::FastRestart && State->IsPaused()) {
+            Root["game_pause"] = std::string(State->Pause.GetText());
+        }
     }
 
     const std::vector<world::EntityId> SavedEntities = CollectSavedEntities(Source, Scope);
@@ -334,6 +350,61 @@ const core::TypeDescriptor& LoadGameRequest::DescribeType() {
     return Descriptor;
 }
 
+const core::TypeDescriptor& DeleteSaveRequest::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<DeleteSaveRequest>("Deletes a save slot once the tick ends")
+            .Field("Slot", &DeleteSaveRequest::Slot)
+            .Describe("Save slot name (a-z, 0-9, '_', '-'): the file save://<slot>.save.json")
+            .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& SaveSlotResultMessage::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<SaveSlotResultMessage>("A save slot was saved, loaded or deleted, or could not be")
+            .Field("Slot", &SaveSlotResultMessage::Slot)
+            .Describe("The slot the request named")
+            .Field("Operation", &SaveSlotResultMessage::Operation)
+            .Describe("What the request asked for")
+            .Field("Error", &SaveSlotResultMessage::Error)
+            .Describe("Why it failed; empty when it worked")
+            .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& SaveSlotItem::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<SaveSlotItem>("A save file the player has")
+            .Field("Slot", &SaveSlotItem::Slot)
+            .Describe("Save slot name")
+            .Field("WrittenUnixSec", &SaveSlotItem::WrittenUnixSec)
+            .Describe("When the file was written: seconds since 1970-01-01 UTC")
+            .Build();
+    return Descriptor;
+}
+
+const SaveSlotItem* SaveSlotsResource::Find(core::StringId Slot) const {
+    const auto Found = std::ranges::find(Slots, Slot, &SaveSlotItem::Slot);
+    return Found == Slots.end() ? nullptr : &*Found;
+}
+
+const core::TypeDescriptor& SaveSlotsUpdateRequest::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<SaveSlotsUpdateRequest>(
+            "Sent by the runtime alone: the save files there are now, and how a save, load or delete went"
+        )
+            .Field("Slots", &SaveSlotsUpdateRequest::Slots)
+            .Describe("Every save file")
+            .Field("AnsweredSlot", &SaveSlotsUpdateRequest::AnsweredSlot)
+            .Describe("The slot a request named; empty when only the list changed")
+            .Field("Operation", &SaveSlotsUpdateRequest::Operation)
+            .Describe("What that request asked for")
+            .Field("Error", &SaveSlotsUpdateRequest::Error)
+            .Describe("Why it failed; empty when it worked")
+            .Build();
+    return Descriptor;
+}
+
 std::span<const core::SchemaUpgradeStep> GetSaveUpgradeSteps() noexcept {
     return SaveUpgradeSteps;
 }
@@ -350,7 +421,16 @@ core::Result<std::string> GetSaveSlotPath(core::StringId Slot) {
             std::format("save slot '{}': expected 1 to {} of a-z, 0-9, '_' and '-'", Name, MaxSlotNameLength)
         );
     }
-    return std::format("save://{}.save.json", Name);
+    return std::format("save://{}{}", Name, SaveSlotFileSuffix);
+}
+
+core::StringId FindSlotOfSaveFile(std::string_view Path) {
+    if (!Path.ends_with(SaveSlotFileSuffix)) {
+        return {};
+    }
+    Path.remove_suffix(SaveSlotFileSuffix.size());
+    const core::StringId Slot = core::StringId::FromText(Path.substr(Path.rfind('/') + 1));
+    return GetSaveSlotPath(Slot) ? Slot : core::StringId{};
 }
 
 core::Result<core::Json> SaveGameToJson(const world::World& Source, std::string_view Scene) {
@@ -400,6 +480,7 @@ core::Result<SaveGameContents> SaveGameFromJson(
     i32 Version = 0;
     std::string Scene;
     std::string StateName;
+    std::string PauseName;
     std::string ScopeText;
     core::Json Resources = core::Json::MakeObject();
     core::Json EntitiesJson = core::Json::MakeArray();
@@ -418,6 +499,7 @@ core::Result<SaveGameContents> SaveGameFromJson(
         Contents.Run.UnsavedTuning = core::Json::MakeObject();
         Contents.Run.UnsavedParticleEffects = core::Json::MakeObject();
         Reader.Read("scope", ScopeText);
+        Reader.Read("game_pause", PauseName);
         Reader.Read("tick", Contents.Run.Tick);
         Reader.Read("paused", Contents.Run.Paused);
         Reader.Read("played", Contents.Run.Played);
@@ -443,6 +525,7 @@ core::Result<SaveGameContents> SaveGameFromJson(
         );
     }
     Contents.Scene = *std::move(ScenePath);
+    Contents.GamePause = core::StringId::FromText(PauseName);
     if (!StateName.empty()) {
         Contents.GameState = core::StringId::FromText(StateName);
         const auto* const State = Target.TryGetResource<GameStateResource>();
@@ -473,6 +556,46 @@ void RegisterSaveGameTypes(world::World& TargetWorld) {
     TargetWorld.RegisterComponent<SavedComponent>();
     TargetWorld.RegisterRequest<SaveGameRequest>();
     TargetWorld.RegisterRequest<LoadGameRequest>();
+    TargetWorld.RegisterRequest<DeleteSaveRequest>();
+    TargetWorld.RegisterRequest<SaveSlotsUpdateRequest>();
+    TargetWorld.RegisterMessage<SaveSlotResultMessage>();
+    TargetWorld.SetResource(SaveSlotsResource{});
+}
+
+namespace {
+
+using SaveSlotsWorld = world::SystemWorld<
+    world::Reads<>,
+    world::Writes<SaveSlotsResource, SaveSlotResultMessage>,
+    world::Sends<>,
+    world::Takes<SaveSlotsUpdateRequest>>;
+
+void UpdateSaveSlots(SaveSlotsWorld& World) {
+    for (SaveSlotsUpdateRequest& Update : World.TakeRequests<SaveSlotsUpdateRequest>()) {
+        World.GetResource<SaveSlotsResource>().Slots = std::move(Update.Slots);
+        if (!Update.AnsweredSlot.IsEmpty()) {
+            World.WriteMessage(
+                SaveSlotResultMessage{
+                    .Slot = Update.AnsweredSlot,
+                    .Operation = Update.Operation,
+                    .Error = std::move(Update.Error),
+                }
+            );
+        }
+    }
+}
+
+}  // namespace
+
+core::Result<void> AddSaveGameSystems(world::SystemScheduler& Systems) {
+    return Systems.AddSystem(
+        world::MakeSystem(
+            {.Name = "gameplay.update_save_slots",
+             .Stage = world::SystemStage::Input,
+             .InPause = world::WhilePaused::RunsInGamePause},
+            &UpdateSaveSlots
+        )
+    );
 }
 
 }  // namespace plana::gameplay
