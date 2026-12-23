@@ -518,6 +518,34 @@ float2 ComputeAlbedoUv(PbrVertexOutput Input, GpuSceneGlobals Globals, GpuMateri
                                                 Frame.B, Frame.GeomN);
 }
 
+// How a surface that turns within the pixel, such as a distant wire, reflects its surroundings on average. The grazing
+// rim that mirrors them is then thinner than a pixel, and a single sample would give the whole pixel its brightness.
+struct PixelFootprint {
+    float NdotVSpread; // half of how much N.V changes across the pixel
+    float NormalVariance;
+
+    float AverageNdotV(float NdotV) {
+        const float Mean = (abs(NdotV) < NdotVSpread)
+            ? (NdotV + NdotVSpread) * (NdotV + NdotVSpread) / (4.0 * NdotVSpread)
+            : NdotV;
+        return max(Mean, 1e-4);
+    }
+
+    // Y. Tokuyoshi and A. S. Kaplanyan, "Improved Geometric Specular Antialiasing" (2019).
+    float WidenRoughness(float Roughness) {
+        const float MostAddedAlphaSquared = 0.18;
+        const float Alpha = Roughness * Roughness;
+        return sqrt(sqrt(saturate(Alpha * Alpha + min(2.0 * NormalVariance, MostAddedAlphaSquared))));
+    }
+};
+
+PixelFootprint MeasurePixelFootprint(float3 GeomNDx, float3 GeomNDy, float3 V) {
+    PixelFootprint Footprint;
+    Footprint.NdotVSpread = 0.5 * (abs(dot(GeomNDx, V)) + abs(dot(GeomNDy, V)));
+    Footprint.NormalVariance = (dot(GeomNDx, GeomNDx) + dot(GeomNDy, GeomNDy)) / 12.0;
+    return Footprint;
+}
+
 struct MaterialSurface {
     SurfaceFrame Frame;
     float2 AlbedoUv;
@@ -529,6 +557,7 @@ struct MaterialSurface {
     float Roughness;
     float Ao;
     float3 DielectricF0;
+    PixelFootprint Footprint;
 };
 
 // The lit passes and the normal and roughness passes all read a surface here, so they always agree about it.
@@ -542,10 +571,13 @@ MaterialSurface EvaluateMaterialSurface<TSurface : ISurfaceMaterial>(
 ) {
     MaterialSurface Surface;
     Surface.Frame = ComputeSurfaceFrame(Input, Material, IsFrontFace);
+    const float3 GeomNDx = ddx(Surface.Frame.GeomN);
+    const float3 GeomNDy = ddy(Surface.Frame.GeomN);
     Surface.AlbedoUv = ComputeAlbedoUv(Input, Globals, Material, Surface.Frame);
     Surface.V = (Globals.CameraOrthographic != 0u)
         ? Globals.CameraRelativeView[2].xyz
         : normalize(Globals.ShadingEyePosition.xyz - Input.CameraRelativePosition);
+    Surface.Footprint = MeasurePixelFootprint(GeomNDx, GeomNDy, Surface.V);
 
     float3 OrmSample =
         BindlessTextures[NonUniformResourceIndex(Material.OrmBindlessIndex)].Sample(Input.Uv0).rgb;
@@ -730,14 +762,14 @@ EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bo
                                                 BaseColor.rgb, Key.LightIndex, ToonLightMax(Globals));
         }
     } else {
-        float NdotV = max(dot(N, V), 1e-4);
+        float NdotV = Evaluated.Footprint.AverageNdotV(dot(N, V));
         float3 F0 = lerp(lerp(Evaluated.DielectricF0, BaseColor.rgb, Metallic), WaterSpecular, WaterCoverage);
         float F90 = lerp(lerp(Material.DielectricSpecular.a, 1.0, Metallic), 1.0, WaterCoverage);
 
         float2 EnvironmentBrdf = float2(1.0 - Roughness, 0.02);
         if (Globals.BrdfLutBindless != 0xFFFFFFFFu) {
             EnvironmentBrdf = BindlessTextures[NonUniformResourceIndex(Globals.BrdfLutBindless)]
-                          .SampleLevel(float2(NdotV, Roughness), 0.0)
+                          .SampleLevel(float2(NdotV, Evaluated.Footprint.WidenRoughness(Roughness)), 0.0)
                           .rg;
         }
 
