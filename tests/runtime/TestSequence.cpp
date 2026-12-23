@@ -32,6 +32,7 @@
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Math.h"
+#include "plana/gameplay/GameState.h"
 #include "plana/gameplay/Player.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/runtime/SequenceFormat.h"
@@ -461,6 +462,37 @@ TEST_CASE("Sequence seek that pauses also pauses the music", "[runtime][sequence
     S.Play(0.0f);
     REQUIRE(S.Engine.StepFrames(1) == 1ULL);
     CHECK(MusicState()["playing"] == true);
+}
+
+TEST_CASE("A paused game holds the music with its sequence and plays on in time", "[runtime][sequence][audio]") {
+    const test::ScopedConsoleSilence Quiet;
+    Stage S(StageSequence(R"(, {"type": "Audio", "sound": "engine://audio/test_tone.wav"})"));
+    world::World& World = S.Engine.GetWorld();
+    REQUIRE(gameplay::SetGameStates(World, {"Playing"_id}, "Playing"_id));
+    REQUIRE(gameplay::SetPauseStates(World, {"Menu"_id}));
+    const auto Music = [&S]() {
+        const core::Json Streams = S.Engine.GetAudioEngine().Inspect()["streams"];
+        REQUIRE(Streams.Size() == 1u);
+        return Streams[0];
+    };
+    World.SendRequest(gameplay::GameStateChangeRequest{.Next = "Playing"_id});
+    REQUIRE(S.Engine.StepFrames(10) == 10ULL);
+    World.SendRequest(gameplay::GamePauseRequest{.Next = "Menu"_id});
+    REQUIRE(S.Engine.StepFrames(2) == 2ULL);
+    REQUIRE(S.Engine.IsGamePaused());
+    CHECK(Music()["playing"] == false);
+    const f32 HeldSec = S.GetRun().TimeSec;
+    const core::Json HeldCursor = Music()["cursor_frames"];
+    REQUIRE(S.Engine.StepFrames(10) == 10ULL);
+    CHECK(S.GetRun().TimeSec == HeldSec);
+    CHECK(Music()["cursor_frames"] == HeldCursor);
+
+    World.SendRequest(gameplay::ResumeGame());
+    REQUIRE(S.Engine.StepFrames(4) == 4ULL);
+    CHECK(Music()["playing"] == true);
+    CHECK(S.GetRun().TimeSec > HeldSec);
+    const f32 CursorSec = test::ValueOf(Music()["cursor_frames"].AsF32()) / static_cast<f32>(core::AudioSampleRateHz);
+    CHECK(CursorSec == Catch::Approx(S.GetRun().TimeSec).margin(1.0e-3f));
 }
 
 #if defined(PLANA_HAS_COOKER)

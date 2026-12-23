@@ -21,6 +21,7 @@ struct FixedTime {
     f64 Speed = 1.0;
     bool RealTime = true;
     bool Deterministic = false;
+    // DeltaSec is 0, but real time goes on at Speed: the UI and its sounds play.
     bool PausedByGame = false;
 
     [[nodiscard]] bool IsPaused() const noexcept {

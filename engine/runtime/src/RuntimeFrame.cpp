@@ -473,7 +473,6 @@ platform::ResolvedInputActions Runtime::ResolveTickInput(
     RecordTickInput(TickInput, InOutTime.DeltaSec);
     if (IsGamePaused() && InOutTime.DeltaSec > 0.0) {
         InOutTime.DeltaSec = 0.0;
-        InOutTime.Speed = 0.0;
         InOutTime.PausedByGame = true;
     }
     Self->SceneStarted = Self->SceneStarted || InOutTime.DeltaSec > 0.0 || InOutTime.PausedByGame;
