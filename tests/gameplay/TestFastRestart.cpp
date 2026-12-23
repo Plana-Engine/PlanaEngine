@@ -10,6 +10,7 @@
 #include "TestResult.h"
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
+#include "plana/agent/EditorCommandRegistry.h"
 #include "plana/core/Reflection.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/runtime/Runtime.h"
@@ -62,6 +63,18 @@ struct FastRestartDoorComponent {
 };
 
 }  // namespace second_build
+
+// The door under another name, so the number of component types stays the same.
+struct RenamedDoorComponent {
+    bool IsOpen = false;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor = core::TypeBuilder<RenamedDoorComponent>("Test door, renamed")
+                                                           .Field("IsOpen", &RenamedDoorComponent::IsOpen)
+                                                           .Build();
+        return Descriptor;
+    }
+};
 
 using DoorV1Component = first_build::FastRestartDoorComponent;
 using DoorV2Component = second_build::FastRestartDoorComponent;
@@ -191,5 +204,30 @@ TEST_CASE("Game code whose systems do not build leaves the running game untouche
     CHECK(LiveWorld.Get<DoorV1Component>(Door).Code == 1234);
     CHECK(Engine.StepFrame());
     CHECK(Engine.GetStats().SimTicksExecuted == Tick + 1u);
+    Engine.Shutdown();
+}
+
+TEST_CASE("Swapped game code that renames a component is in the command list at once", "[gameplay][runtime][agent]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    DoorModule<DoorV1Component> Module;
+    DoorModule<RenamedDoorComponent> Renamed;
+    runtime::RuntimeConfig Config =
+        test::MakeHeadlessConfig("plana-swap-renamed", "engine://scenes/default_sandbox.scene.json");
+    Config.GameModule = &Module;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    REQUIRE(Engine.StepFrame());
+    agent::EditorCommandRegistry Commands(Engine);
+    const auto SpawnTakes = [&Commands](std::string_view Component) {
+        const agent::EditorCommand* const Spawn = Commands.FindCommand("entity_spawn");
+        return Spawn != nullptr && Spawn->InputSchema["properties"]["components"]["properties"].Contains(Component);
+    };
+    REQUIRE(SpawnTakes("FastRestartDoor"));
+    const usize TypeCount = Engine.GetWorld().GetRegisteredComponents().size();
+
+    REQUIRE(Engine.SwapGameModule(&Renamed));
+    REQUIRE(Engine.GetWorld().GetRegisteredComponents().size() == TypeCount);
+    CHECK(SpawnTakes("RenamedDoor"));
+    CHECK_FALSE(SpawnTakes("FastRestartDoor"));
     Engine.Shutdown();
 }
