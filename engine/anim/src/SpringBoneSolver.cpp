@@ -605,7 +605,8 @@ private:
         Params.Retention = std::pow(std::clamp(1.0f - Joint.DragForce * DragMultiplier, 0.0f, 1.0f), RetentionExponent);
         Params.HitRadius = Joint.HitRadius * Tuning.HitRadiusScale;
         Params.HasAngleLimit = Joint.MaxAngleRad > 0.0f;
-        Params.PullStep = Joint.PosePull > 0.0f ? 1.0f - std::pow(1.0f - Joint.PosePull, RetentionExponent) : 0.0f;
+        Params.PullStep =
+            Joint.PullTowardPose > 0.0f ? 1.0f - std::pow(1.0f - Joint.PullTowardPose, RetentionExponent) : 0.0f;
         Params.CosMaxAngle = Params.HasAngleLimit ? std::cos(Joint.MaxAngleRad) : -1.0f;
 
         Params.Linked = Joint.SideCount > 0u;

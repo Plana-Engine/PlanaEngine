@@ -64,7 +64,7 @@ constexpr std::array<EngineTuning, 8> EngineTunings = {{
 // Adds the material paths Mesh draws with: a cooked mesh's slots, or every mesh's slots of a cooked model. None while a
 // mesh is still loading.
 void AddMeshMaterials(asset::AssetManager& Assets, std::string_view Mesh, std::vector<std::string>& Out) {
-    if (const asset::CookedModelEntry* Model = Assets.FindModelPrefab(Mesh); Model != nullptr) {
+    if (const asset::CookedModelEntry* Model = Assets.FindCookedModel(Mesh); Model != nullptr) {
         for (const asset::CookedModelNodeDescription& Node : Model->Nodes) {
             if (!Node.MeshLogicalPath.empty()) {
                 AddMeshMaterials(Assets, Node.MeshLogicalPath, Out);
@@ -73,7 +73,7 @@ void AddMeshMaterials(asset::AssetManager& Assets, std::string_view Mesh, std::v
         return;
     }
     const asset::MeshLease Lease = Assets.LoadMeshAsync(Mesh);
-    if (!Lease.IsValid() || Assets.GetState(Lease.Get()) != asset::AssetLoadState::Ready) {
+    if (!Lease.HoldsSlot() || Assets.GetState(Lease.Get()) != asset::AssetLoadState::Ready) {
         return;
     }
     if (const asset::MeshAssetPtr Data = Assets.GetMesh(Lease.Get()); Data != nullptr) {
@@ -883,7 +883,7 @@ void EditorSession::ImplState::AddMaterialRows() {
     const std::shared_ptr<const render::MaterialOverrideMap> Overrides = RuntimePtr->GetMaterialOverrides();
     for (const std::string& Path : SelectedMaterials) {
         const asset::MaterialLease Lease = Assets.LoadMaterialAsync(Path);
-        const asset::MaterialAssetPtr Material = Lease.IsValid() ? Assets.GetMaterial(Lease.Get()) : nullptr;
+        const asset::MaterialAssetPtr Material = Lease.HoldsSlot() ? Assets.GetMaterial(Lease.Get()) : nullptr;
         if (Material == nullptr) {
             continue;
         }

@@ -55,7 +55,7 @@ public:
         return Handle;
     }
     [[nodiscard]] HandleType Get() const&& = delete;
-    [[nodiscard]] constexpr bool IsValid() const noexcept {
+    [[nodiscard]] constexpr bool HoldsSlot() const noexcept {
         return Handle.IsValid();
     }
 
@@ -108,34 +108,34 @@ public:
         const std::function<void(ChunkReadResult&&)>& CompletionCallback
     );
 
-    [[nodiscard]] std::string ResolveCookedPath(std::string_view LogicalOrHashKey) const;
-    [[nodiscard]] const CookedModelEntry* FindModelPrefab(std::string_view SourceLogicalPath) const;
+    [[nodiscard]] std::string ResolveCookedPath(std::string_view AssetKey) const;
+    [[nodiscard]] const CookedModelEntry* FindCookedModel(std::string_view SourceLogicalPath) const;
 
     [[nodiscard]] HumanoidAvatarPtr FindOrLoadAvatar(std::string_view AvatarOrSkeletonKey);
     void RegisterMemoryAvatar(std::string_view LogicalKey, HumanoidAvatarData Avatar);
 
-    [[nodiscard]] MeshLease LoadMeshAsync(std::string_view LogicalOrHashKey);
-    [[nodiscard]] MeshLease LoadMeshSync(std::string_view LogicalOrHashKey);
+    [[nodiscard]] MeshLease LoadMeshAsync(std::string_view AssetKey);
+    [[nodiscard]] MeshLease LoadMeshSync(std::string_view AssetKey);
     MeshLease RegisterMemoryMesh(std::string_view LogicalKey, MeshAssetData Data);
     [[nodiscard]] MeshAssetPtr GetMesh(MeshAssetHandle Handle) const;
 
-    [[nodiscard]] TextureLease LoadTextureAsync(std::string_view LogicalOrHashKey);
-    [[nodiscard]] TextureLease LoadTextureSync(std::string_view LogicalOrHashKey);
+    [[nodiscard]] TextureLease LoadTextureAsync(std::string_view AssetKey);
+    [[nodiscard]] TextureLease LoadTextureSync(std::string_view AssetKey);
     TextureLease RegisterMemoryTexture(std::string_view LogicalKey, TextureAssetData Data);
     [[nodiscard]] TextureAssetPtr GetTexture(TextureAssetHandle Handle) const;
 
-    [[nodiscard]] MaterialLease LoadMaterialAsync(std::string_view LogicalOrHashKey);
-    [[nodiscard]] MaterialLease LoadMaterialSync(std::string_view LogicalOrHashKey);
+    [[nodiscard]] MaterialLease LoadMaterialAsync(std::string_view AssetKey);
+    [[nodiscard]] MaterialLease LoadMaterialSync(std::string_view AssetKey);
     MaterialLease RegisterMemoryMaterial(std::string_view LogicalKey, MaterialAssetData Data);
     [[nodiscard]] MaterialAssetPtr GetMaterial(MaterialAssetHandle Handle) const;
 
-    [[nodiscard]] SkeletonLease LoadSkeletonAsync(std::string_view LogicalOrHashKey);
-    [[nodiscard]] SkeletonLease LoadSkeletonSync(std::string_view LogicalOrHashKey);
+    [[nodiscard]] SkeletonLease LoadSkeletonAsync(std::string_view AssetKey);
+    [[nodiscard]] SkeletonLease LoadSkeletonSync(std::string_view AssetKey);
     SkeletonLease RegisterMemorySkeleton(std::string_view LogicalKey, SkeletonAssetData Data);
     [[nodiscard]] SkeletonAssetPtr GetSkeleton(SkeletonAssetHandle Handle) const;
 
-    [[nodiscard]] AnimationLease LoadAnimationAsync(std::string_view LogicalOrHashKey);
-    [[nodiscard]] AnimationLease LoadAnimationSync(std::string_view LogicalOrHashKey);
+    [[nodiscard]] AnimationLease LoadAnimationAsync(std::string_view AssetKey);
+    [[nodiscard]] AnimationLease LoadAnimationSync(std::string_view AssetKey);
     AnimationLease RegisterMemoryAnimation(std::string_view LogicalKey, AnimationAssetData Data);
     [[nodiscard]] AnimationAssetPtr GetAnimation(AnimationAssetHandle Handle) const;
 

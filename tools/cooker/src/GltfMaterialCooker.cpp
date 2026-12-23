@@ -6,6 +6,7 @@
 #include <format>
 #include <fstream>
 #include <iterator>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -20,129 +21,123 @@
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
+#include "plana/platform/FileUtility.h"
 
 namespace plana::cooker {
 
 namespace {
 
-bool ExtractEncodedImageBytes(
-    const fastgltf::Asset& GltfAsset,
-    usize ImageIndex,
-    const std::filesystem::path& BaseDirectory,
-    std::vector<u8>& OutBytes
-) {
-    OutBytes.clear();
-    if (ImageIndex >= GltfAsset.images.size()) {
-        return false;
-    }
-
-    const fastgltf::Image& Image = GltfAsset.images[ImageIndex];
+// The bytes of a glTF data source that is in memory; empty for one that is not.
+[[nodiscard]] std::span<const std::byte> LoadedBytes(const fastgltf::DataSource& Source) {
     return std::visit(
-        [&](const auto& Source) -> bool {
-            using SourceType = std::decay_t<decltype(Source)>;
-            if constexpr (
-                std::is_same_v<SourceType, fastgltf::sources::Array> ||
-                std::is_same_v<SourceType, fastgltf::sources::Vector> ||
-                std::is_same_v<SourceType, fastgltf::sources::ByteView>
-            ) {
-                OutBytes.resize(Source.bytes.size());
-                if (!Source.bytes.empty()) {
-                    std::memcpy(OutBytes.data(), Source.bytes.data(), Source.bytes.size());
-                }
-                return !OutBytes.empty();
-            } else if constexpr (std::is_same_v<SourceType, fastgltf::sources::BufferView>) {
-                if (Source.bufferViewIndex >= GltfAsset.bufferViews.size()) {
-                    return false;
-                }
-                const fastgltf::BufferView& View = GltfAsset.bufferViews[Source.bufferViewIndex];
-                if (View.bufferIndex >= GltfAsset.buffers.size()) {
-                    return false;
-                }
-                const fastgltf::Buffer& Buffer = GltfAsset.buffers[View.bufferIndex];
-                return std::visit(
-                    [&](const auto& BufferData) -> bool {
-                        using BufferSourceType = std::decay_t<decltype(BufferData)>;
-                        if constexpr (
-                            std::is_same_v<BufferSourceType, fastgltf::sources::Array> ||
-                            std::is_same_v<BufferSourceType, fastgltf::sources::Vector> ||
-                            std::is_same_v<BufferSourceType, fastgltf::sources::ByteView>
-                        ) {
-                            if (View.byteOffset + View.byteLength > BufferData.bytes.size()) {
-                                return false;
-                            }
-                            OutBytes.resize(View.byteLength);
-                            std::memcpy(OutBytes.data(), BufferData.bytes.data() + View.byteOffset, View.byteLength);
-                            return !OutBytes.empty();
-                        } else {
-                            return false;
-                        }
-                    },
-                    Buffer.data
-                );
-            } else if constexpr (std::is_same_v<SourceType, fastgltf::sources::URI>) {
-                const std::filesystem::path RelativeUri = Source.uri->fspath();
-                if (RelativeUri.empty() || RelativeUri.is_absolute() || RelativeUri.has_root_name() ||
-                    RelativeUri.has_root_directory()) {
-                    return false;
-                }
-                for (const auto& Part : RelativeUri) {
-                    if (Part == "..") {
-                        return false;
-                    }
-                }
-                const std::filesystem::path Candidate = BaseDirectory / RelativeUri;
-                std::ifstream File(Candidate, std::ios::binary | std::ios::ate);
-                if (!File.is_open()) {
-                    return false;
-                }
-                const std::streamsize Size = File.tellg();
-                if (Size <= 0) {
-                    return false;
-                }
-                OutBytes.resize(static_cast<usize>(Size));
-                File.seekg(0, std::ios::beg);
-                return static_cast<bool>(File.read(reinterpret_cast<char*>(OutBytes.data()), Size));
+        [](const auto& Data) -> std::span<const std::byte> {
+            if constexpr (requires { Data.bytes.data(); }) {
+                return {reinterpret_cast<const std::byte*>(Data.bytes.data()), Data.bytes.size()};
             } else {
-                return false;
+                return {};
             }
         },
-        Image.data
+        Source
     );
+}
+
+[[nodiscard]] core::Result<std::vector<u8>> CopyImageBytes(std::span<const std::byte> Bytes) {
+    if (Bytes.empty()) {
+        return core::Fail(core::ErrorCode::InvalidData, "it holds no data");
+    }
+    std::vector<u8> Copied(Bytes.size());
+    std::memcpy(Copied.data(), Bytes.data(), Bytes.size());
+    return Copied;
+}
+
+[[nodiscard]] core::Result<std::vector<u8>> ReadBufferView(const fastgltf::Asset& Gltf, usize ViewIndex) {
+    if (ViewIndex >= Gltf.bufferViews.size() || Gltf.bufferViews[ViewIndex].bufferIndex >= Gltf.buffers.size()) {
+        return core::Fail(core::ErrorCode::InvalidData, std::format("buffer view {} does not exist", ViewIndex));
+    }
+    const fastgltf::BufferView& View = Gltf.bufferViews[ViewIndex];
+    const std::span<const std::byte> Buffer = LoadedBytes(Gltf.buffers[View.bufferIndex].data);
+    if (View.byteOffset > Buffer.size() || View.byteLength > Buffer.size() - View.byteOffset) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("buffer view {} reaches past the end of its buffer", ViewIndex)
+        );
+    }
+    return CopyImageBytes(Buffer.subspan(View.byteOffset, View.byteLength));
+}
+
+// Only files in or below the model's folder are read.
+[[nodiscard]] core::Result<std::vector<u8>> ReadImageFile(
+    const std::filesystem::path& ModelDirectory,
+    const std::filesystem::path& RelativeFile
+) {
+    const bool LeavesFolder =
+        RelativeFile.has_root_path() || std::ranges::any_of(RelativeFile, [](const std::filesystem::path& Part) {
+            return Part == "..";
+        });
+    if (RelativeFile.empty() || LeavesFolder) {
+        return core::Fail(
+            core::ErrorCode::Refused,
+            std::format("'{}' is not a file in the model's folder", PathToUtf8(RelativeFile))
+        );
+    }
+    return platform::ReadFileBytes(ModelDirectory / RelativeFile);
+}
+
+[[nodiscard]] core::Result<std::vector<u8>> ReadEncodedImage(
+    const fastgltf::Asset& Gltf,
+    usize ImageIndex,
+    const std::filesystem::path& ModelDirectory
+) {
+    if (ImageIndex >= Gltf.images.size()) {
+        return core::Fail(core::ErrorCode::InvalidData, "it does not exist");
+    }
+    const fastgltf::DataSource& Source = Gltf.images[ImageIndex].data;
+    if (const auto* const View = std::get_if<fastgltf::sources::BufferView>(&Source)) {
+        return ReadBufferView(Gltf, View->bufferViewIndex);
+    }
+    if (const auto* const Uri = std::get_if<fastgltf::sources::URI>(&Source)) {
+        return ReadImageFile(ModelDirectory, Uri->uri->fspath());
+    }
+    return CopyImageBytes(LoadedBytes(Source));
+}
+
+// A material whose lowercase name holds one of the words gets the role; the first row that fits wins.
+struct PartRoleWords {
+    asset::MaterialPartRole Role = asset::MaterialPartRole::None;
+    std::vector<std::string_view> Words;
+};
+
+const std::vector<PartRoleWords>& PartRolesByName() {
+    using Role = asset::MaterialPartRole;
+    static const std::vector<PartRoleWords> Rows{
+        // Eyebrow / eyelash / eyeline overlays are tested before the generic eye & face keywords.
+        {.Role = Role::Brow, .Words = {"brow", "lash", "eyeline"}},
+        {.Role = Role::Eye, .Words = {"_eye", "eye_", "iris", "pupil", "sclera"}},
+        {.Role = Role::Hair, .Words = {"hair", "bangs", "ponytail"}},
+        // VRoid: `F00_000_00_Face_00_SKIN` is the face skin, `F00_000_00_FaceMouth_00_FACE` the mouth interior.
+        {.Role = Role::Skin, .Words = {"mouth", "teeth", "tongue"}},
+        {.Role = Role::Face, .Words = {"face", "head"}},
+        {.Role = Role::Skin, .Words = {"skin", "body"}},
+        {.Role = Role::Metal, .Words = {"metal", "armor", "buckle", "zipper"}},
+        {.Role = Role::Cloth, .Words = {"cloth", "tops", "bottoms", "shoes", "onepiece", "accessory"}},
+    };
+    return Rows;
 }
 
 }  // namespace
 
 asset::MaterialPartRole InferMaterialPartRole(std::string_view MaterialName) {
-    const std::string Lower = ToLowerAscii(MaterialName);
-    const auto Has = [&Lower](std::string_view Token) {
-        return Lower.find(Token) != std::string::npos;
-    };
-
-    // Eyebrow / eyelash / eyeline overlays are tested before the generic eye & face keywords.
-    if (Has("brow") || Has("eyelash") || Has("eyeline") || Has("lash")) {
-        return asset::MaterialPartRole::Brow;
-    }
-    if (Has("_eye") || Has("eye_") || Has("iris") || Has("pupil") || Has("sclera") || Lower == "eye") {
+    const std::string Name = ToLowerAscii(MaterialName);
+    if (Name == "eye") {
         return asset::MaterialPartRole::Eye;
     }
-    if (Has("hair") || Has("bangs") || Has("ponytail")) {
-        return asset::MaterialPartRole::Hair;
-    }
-    // VRoid: `F00_000_00_Face_00_SKIN` is the face skin, `F00_000_00_FaceMouth_00_FACE` the mouth interior.
-    if (Has("facemouth") || Has("mouth") || Has("teeth") || Has("tongue")) {
-        return asset::MaterialPartRole::Skin;
-    }
-    if (Has("face") || Has("head")) {
-        return asset::MaterialPartRole::Face;
-    }
-    if (Has("skin") || Has("body")) {
-        return asset::MaterialPartRole::Skin;
-    }
-    if (Has("metal") || Has("armor") || Has("buckle") || Has("zipper")) {
-        return asset::MaterialPartRole::Metal;
-    }
-    if (Has("cloth") || Has("tops") || Has("bottoms") || Has("shoes") || Has("onepiece") || Has("accessory")) {
-        return asset::MaterialPartRole::Cloth;
+    for (const PartRoleWords& Row : PartRolesByName()) {
+        const bool Fits = std::ranges::any_of(Row.Words, [&Name](std::string_view Word) {
+            return Name.contains(Word);
+        });
+        if (Fits) {
+            return Row.Role;
+        }
     }
     return asset::MaterialPartRole::None;
 }
@@ -198,12 +193,12 @@ const DecodedImageRgba* GltfCookJob::TryGetDecodedGltfTextureImage(usize GltfTex
     if (const auto Found = DecodedImages.find(ImageIndex); Found != DecodedImages.end()) {
         return &Found->second;
     }
-    std::vector<u8> Encoded;
-    if (!ExtractEncodedImageBytes(Gltf, ImageIndex, BaseDirectory, Encoded)) {
-        PLANA_LOG_WARN("Image {} of '{}' is left out: its data cannot be read", ImageIndex, Prefix);
+    const core::Result<std::vector<u8>> Encoded = ReadEncodedImage(Gltf, ImageIndex, BaseDirectory);
+    if (!Encoded) {
+        PLANA_LOG_WARN("Image {} of '{}' is left out: {}", ImageIndex, Prefix, Encoded.error().Message);
         return nullptr;
     }
-    core::Result<DecodedImageRgba> Decoded = DecodeImageBytes(Encoded);
+    core::Result<DecodedImageRgba> Decoded = DecodeImageBytes(*Encoded);
     if (!Decoded) {
         PLANA_LOG_WARN("Image {} of '{}' is left out: {}", ImageIndex, Prefix, Decoded.error().Message);
         return nullptr;
@@ -482,7 +477,7 @@ void GltfCookJob::ApplyVrmMaterialHint(const VrmMaterialHint& Hint, asset::Mater
     asset::MaterialBinaryDescription& Material = MaterialData.Description;
     if (Hint.IsMToon) {
         Material.ShadingModel = asset::ShadingModelId::Toon;
-        Material.CustomParams = Hint.CustomParams;
+        Material.CustomParams = {Hint.ShadingShift, Hint.ShadingToony, Hint.ShadeLuminance, 0.0f};
         if (Hint.HasShadeColor) {
             Material.ShadeColorFactor = {Hint.ShadeColor[0], Hint.ShadeColor[1], Hint.ShadeColor[2], 1.0f};
             Material.ToonFlags |= asset::MaterialToonFlags::HasShadeColor;

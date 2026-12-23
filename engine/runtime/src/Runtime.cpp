@@ -117,7 +117,7 @@ bool Runtime::SubmitPlayerInput(u32 Slot, const platform::ResolvedInputActions& 
     return true;
 }
 
-core::Result<void> Runtime::SendRequestJson(std::string_view TypeName, const core::Json& Fields) {
+core::Result<void> Runtime::SendRecordedRequest(std::string_view TypeName, const core::Json& Fields) {
     if (core::Result<void> Sent = Self->ActiveWorld.SendRequestJson(TypeName, Fields); !Sent) {
         return Sent;
     }
@@ -371,7 +371,7 @@ bool Runtime::RenderAndCaptureOffscreen(
     bool WaitForAssets,
     render::CaptureSource Source
 ) {
-    if (!IsGraphicsActive() || !RunAnimationWithoutTick(WaitForAssets)) {
+    if (!IsGraphicsActive() || !RerunAnimationStage(WaitForAssets)) {
         return false;
     }
     render::RenderScene Scene = BuildWorldRenderScene({.WaitForAssets = WaitForAssets});
@@ -380,7 +380,7 @@ bool Runtime::RenderAndCaptureOffscreen(
     }
     Self->RendererLayer->SetRenderScene(std::move(Scene));
     RunCaptureHooksAndUi();
-    return Self->RendererLayer->RenderFrame(true, Source) && Self->RendererLayer->CaptureOffscreenImage(OutImage);
+    return Self->RendererLayer->RenderFrame(true, Source) && Self->RendererLayer->ReadLastFrameImage(OutImage);
 }
 
 void Runtime::RunCaptureHooksAndUi() {
@@ -400,7 +400,7 @@ void Runtime::RunCaptureHooksAndUi() {
 }
 
 bool Runtime::RenderAndCaptureSettled(render::ImageRgba8& OutImage) {
-    if (!IsGraphicsActive() || !RunAnimationWithoutTick(true)) {
+    if (!IsGraphicsActive() || !RerunAnimationStage(true)) {
         return false;
     }
     render::RenderScene Still = BuildWorldRenderScene({.WaitForAssets = true, .HoldStill = true});
@@ -409,7 +409,7 @@ bool Runtime::RenderAndCaptureSettled(render::ImageRgba8& OutImage) {
 }
 
 bool Runtime::RenderAndCaptureFromView(render::ImageRgba8& OutImage, const world::TransformComponent& View) {
-    if (!IsGraphicsActive() || !RunAnimationWithoutTick(true)) {
+    if (!IsGraphicsActive() || !RerunAnimationStage(true)) {
         return false;
     }
     render_extract::ViewerCameraState& Viewer = Self->ViewerCamera;
@@ -452,7 +452,7 @@ bool Runtime::CaptureSettled(
     } else {
         Target.SetUiDrawList(render::UiDrawLayer::Game, {});
     }
-    return Target.RenderFrame(true) && Target.CaptureOffscreenImage(OutImage);
+    return Target.RenderFrame(true) && Target.ReadLastFrameImage(OutImage);
 }
 
 void Runtime::StartFrameRecording(

@@ -22,7 +22,7 @@ const core::TypeDescriptor& GraphicsSettingsResource::DescribeType() {
         )
             .Field("Quality", &GraphicsSettingsResource::Quality)
             .Describe("Low and Medium cap the costly render tuning values; High keeps them")
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Build();
     return Descriptor;
 }

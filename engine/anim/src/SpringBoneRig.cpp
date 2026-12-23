@@ -100,7 +100,8 @@ void CopySanitizedJointParams(const asset::SpringBoneJointDescription& Source, S
         (std::isfinite(Source.MaxAngleRad) && Source.MaxAngleRad > 0.0f && Source.MaxAngleRad < std::numbers::pi_v<f32>)
         ? Source.MaxAngleRad
         : 0.0f;
-    Destination.PosePull = std::isfinite(Source.PosePull) ? std::clamp(Source.PosePull, 0.0f, 1.0f) : 0.0f;
+    Destination.PullTowardPose =
+        std::isfinite(Source.PullTowardPose) ? std::clamp(Source.PullTowardPose, 0.0f, 1.0f) : 0.0f;
 }
 
 [[nodiscard]] bool AddSpringSimJoints(
@@ -115,6 +116,10 @@ void CopySanitizedJointParams(const asset::SpringBoneJointDescription& Source, S
     const usize Count = Chain.size();
     const bool HasVirtualTail = Count == Spring.Joints.size() && core::IsFiniteVec3(Spring.EndTailLocalOffset) &&
         glm::dot(Spring.EndTailLocalOffset, Spring.EndTailLocalOffset) > MinBoneLength * MinBoneLength;
+    // A chain of rigid joints only turns as one piece at its first joint, and only when it can hit something.
+    const bool TurnsAsOnePiece = RefCount > 0u && Count > 0u &&
+        std::ranges::all_of(std::span(Spring.Joints).first(Count - 1u),
+                            &asset::SpringBoneJointDescription::TurnsWithParent);
     bool AnySimulated = false;
     for (usize Index = 0; Index < Count; ++Index) {
         const asset::SpringBoneJointDescription& Source = Spring.Joints[Index];
@@ -122,13 +127,8 @@ void CopySanitizedJointParams(const asset::SpringBoneJointDescription& Source, S
         if (IsLast && !HasVirtualTail) {
             break;
         }
-        const bool Locked = Source.Rigid && Index == 0u && RefCount > 0u &&
-            std::all_of(Spring.Joints.begin(),
-                        Spring.Joints.begin() + static_cast<std::ptrdiff_t>(Count - 1u),
-                        [](const asset::SpringBoneJointDescription& Joint) {
-                            return Joint.Rigid;
-                        });
-        if (Source.Rigid && !Locked) {
+        const bool Locked = Source.TurnsWithParent && Index == 0u && TurnsAsOnePiece;
+        if (Source.TurnsWithParent && !Locked) {
             continue;
         }
         if (OutRig.SimJoints.size() >= MaxJoints) {
@@ -138,11 +138,11 @@ void CopySanitizedJointParams(const asset::SpringBoneJointDescription& Source, S
         SpringBoneSimJoint Destination{};
         Destination.JointIndex = Chain[Index];
         usize TailIndex = Index;
-        while (TailIndex + 1u < Count && (TailIndex == Index || Spring.Joints[TailIndex].Rigid)) {
+        while (TailIndex + 1u < Count && (TailIndex == Index || Spring.Joints[TailIndex].TurnsWithParent)) {
             ++TailIndex;
         }
-        const bool EndsInVirtualTail =
-            HasVirtualTail && (TailIndex == Index || (TailIndex + 1u == Count && Spring.Joints[TailIndex].Rigid));
+        const bool EndsInVirtualTail = HasVirtualTail &&
+            (TailIndex == Index || (TailIndex + 1u == Count && Spring.Joints[TailIndex].TurnsWithParent));
         Destination.TailPathBegin = static_cast<u32>(OutRig.TailPaths.size());
         Destination.TailPathCount = static_cast<u32>(TailIndex - Index);
         OutRig.TailPaths.insert(
