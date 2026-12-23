@@ -74,26 +74,46 @@ float3 SampleHistoryLanczos(float2 Uv) {
     return clamp(Sum / (WeightSum.x * WeightSum.y), Darkest, Brightest);
 }
 
+float LoadDepth(int2 Pixel) {
+    const int2 LastTexel = int2(round(1.0 / Push.InverseResolution)) - 1;
+    return BindlessTextures[NonUniformResourceIndex(Push.DepthBindless)]
+        .Load(int3(clamp(Pixel, int2(0, 0), LastTexel), 0))
+        .r;
+}
+
 // An edge pixel is part object and part background, so it follows the nearest surface around it. Following its own
 // surface instead leaves the object's outline behind on the background.
-float2 LoadNearestSurfaceVelocity(int2 Pixel) {
-    const int2 LastTexel = int2(round(1.0 / Push.InverseResolution)) - 1;
+int2 FindNearestSurface(int2 Pixel) {
     int2 NearestTexel = Pixel;
     float NearestDepth = 1.0;
     [unroll]
     for (int Dy = -1; Dy <= 1; ++Dy) {
         [unroll]
         for (int Dx = -1; Dx <= 1; ++Dx) {
-            const int2 Texel = clamp(Pixel + int2(Dx, Dy), int2(0, 0), LastTexel);
-            const float Depth =
-                BindlessTextures[NonUniformResourceIndex(Push.DepthBindless)].Load(int3(Texel, 0)).r;
+            const float Depth = LoadDepth(Pixel + int2(Dx, Dy));
             if (Depth < NearestDepth) {
                 NearestDepth = Depth;
-                NearestTexel = Texel;
+                NearestTexel = Pixel + int2(Dx, Dy);
             }
         }
     }
-    return BindlessTextures[NonUniformResourceIndex(Push.VelocityBindless)].Load(int3(NearestTexel, 0)).xy;
+    return clamp(NearestTexel, int2(0, 0), int2(round(1.0 / Push.InverseResolution)) - 1);
+}
+
+// Whether the surface is a wire or bar a few pixels wide: what lies on both sides of it is farther away.
+bool IsThinSurface(int2 Texel) {
+    static const int2 Across[4] = {int2(3, 0), int2(0, 3), int2(2, 2), int2(2, -2)};
+    static const float FartherRatio = 1.1;
+    // Depth goes to 1 far away, and 1 - depth is nearly inversely proportional to the distance.
+    const float NearestSide = (1.0 - LoadDepth(Texel)) / FartherRatio;
+    for (int Direction = 0; Direction < 4; ++Direction) {
+        const float FirstSide = 1.0 - LoadDepth(Texel + Across[Direction]);
+        const float SecondSide = 1.0 - LoadDepth(Texel - Across[Direction]);
+        if (max(FirstSide, SecondSide) < NearestSide) {
+            return true;
+        }
+    }
+    return false;
 }
 
 [shader("fragment")]
@@ -109,7 +129,9 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
         return float4(CurrentRgb, 1.0);
     }
 
-    float2 Velocity = LoadNearestSurfaceVelocity(int2(Input.Position.xy));
+    const int2 NearestSurface = FindNearestSurface(int2(Input.Position.xy));
+    float2 Velocity =
+        BindlessTextures[NonUniformResourceIndex(Push.VelocityBindless)].Load(int3(NearestSurface, 0)).xy;
     if (any(isnan(Velocity)) || any(isinf(Velocity))) {
         return float4(CurrentRgb, 1.0);
     }
@@ -157,7 +179,10 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     float WCurrent = 1.0 / (1.0 + max(dot(CurrentRgb, float3(0.2126, 0.7152, 0.0722)), 0.0));
     float WHist = 1.0 / (1.0 + max(dot(ClampedHistory, float3(0.2126, 0.7152, 0.0722)), 0.0));
     float MotionLength = length(Velocity / max(Push.InverseResolution, float2(1e-5, 1e-5)));
-    float Alpha = clamp(Push.BlendFactor + saturate(MotionLength * 0.05) * Push.MotionCurrentWeight, 0.05, 0.5);
+    // A single frame hits only parts of a wire, so it needs more frames than a surface to look unbroken.
+    static const float ThinSurfaceCurrentWeight = 0.03;
+    const float StillWeight = IsThinSurface(NearestSurface) ? ThinSurfaceCurrentWeight : max(Push.BlendFactor, 0.05);
+    float Alpha = min(StillWeight + saturate(MotionLength * 0.05) * Push.MotionCurrentWeight, 0.5);
     float Blend = (Alpha * WCurrent) / max((1.0 - Alpha) * WHist + Alpha * WCurrent, 1e-5);
     if (Push.ReactiveBindless != 0xFFFFFFFFu) {
         float Reactive =
