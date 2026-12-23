@@ -182,6 +182,7 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
                 Builder.ReadTexture(Targets.ScreenOcclusion[1]);
             }
             if (F.RunScreenReflections) {
+                Builder.ReadTexture(Targets.GiLookup);
                 Builder.ReadTexture(Targets.ScreenReflection[AccumulatedReflectionIndex(RenderedFrames)]);
             }
             if (F.ReflectionDepth != nullptr) {
@@ -482,6 +483,7 @@ void Renderer::ImplState::AddTransparentSurfacePass(FrameState& F, const std::ve
             Builder.WriteOverColor(Targets.HdrSceneColor);
             Builder.WriteOverDepth(*F.ViewportDepth);
             if (F.ReflectionDepth != nullptr) {
+                Builder.ReadTexture(Targets.GiLookup);
                 Builder.ReadTexture(Targets.ScreenReflection[AccumulatedReflectionIndex(RenderedFrames)]);
                 Builder.ReadTexture(*F.ReflectionDepth);
             }

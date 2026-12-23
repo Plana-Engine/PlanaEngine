@@ -32,6 +32,7 @@ struct RendererShaders {
     rhi::ShaderHandle PbrNormalRoughnessFs{};
     rhi::ShaderHandle PbrGlassNormalRoughnessFs{};
     rhi::ShaderHandle ReflectionDepthCopyFs{};
+    rhi::ShaderHandle GiLookupFs{};
     rhi::ShaderHandle OutlineVs{};
     rhi::ShaderHandle OutlineFs{};
     rhi::ShaderHandle DofVs{};
@@ -129,6 +130,7 @@ struct RendererPipelines {
     rhi::GraphicsPipelineHandle PrepassNormalRoughnessDoubleSidedPipeline{};
     rhi::GraphicsPipelineHandle PrepassNormalRoughnessHairStencilPipeline{};
     rhi::GraphicsPipelineHandle ReflectionDepthCopyPipeline{};
+    rhi::GraphicsPipelineHandle GiLookupPipeline{};
     rhi::GraphicsPipelineHandle GlassNormalRoughnessSingleSidedPipeline{};
     rhi::GraphicsPipelineHandle GlassNormalRoughnessDoubleSidedPipeline{};
     rhi::GraphicsPipelineHandle CharacterOutlinePipeline{};

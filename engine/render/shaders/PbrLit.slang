@@ -255,6 +255,12 @@ PbrVertexOutput OutlineVertexMain(PbrVertexInput Input,
     return EvaluatePbrVertex(Input, VertexId, InstanceIndex, true);
 }
 
+float3 LoadGiLookup(GpuSceneGlobals Globals, float2 FragmentCoordinate, float3 IrradianceOutsideVolumes) {
+    const float4 Light = BindlessTextures[NonUniformResourceIndex(Globals.GiLookupBindless)].Load(
+        int3(int2(FragmentCoordinate), 0));
+    return Light.rgb + IrradianceOutsideVolumes * (1.0 - Light.a);
+}
+
 float2 SampleScreenOcclusion(GpuSceneGlobals Globals, float2 FragmentCoordinate) {
     if (Globals.ScreenOcclusionBindless == 0xFFFFFFFFu || (Push.PassFlags & PassFlagNoScreenSpaceTextures) != 0u) {
         return float2(1.0, 1.0);
@@ -691,7 +697,7 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
         float3 FresnelAverage = F0 + (1.0 - F0) / 21.0;
         float3 MultiScatter = SpecularWeight * FresnelAverage * Ems / (1.0 - Ems * FresnelAverage);
         float3 DiffuseIrradiance =
-            BlendGiIrradiance(Globals, Input.CameraRelativePosition, N, V, Irradiance);
+            LoadGiLookup(Globals, Input.Position.xy, Irradiance);
         float3 AmbientDiffuse =
             (max(1.0 - SpecularWeight - MultiScatter, 0.0) * Surface.DiffuseAlbedo + MultiScatter) *
             DiffuseIrradiance;

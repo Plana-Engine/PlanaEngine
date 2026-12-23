@@ -242,7 +242,7 @@ struct GpuSceneGlobals {
     u32 FirstRectLight = 0;
     // How much of the glow of a mesh shows when a light already shines from that mesh.
     f32 LightSourceShare = 1.0f;
-    u32 ReservedA = 0;
+    u32 GiLookupBindless = InvalidBindlessIndex;
     u32 ReservedB = 0;
 
     Vec4 PatternOriginAndTime = {0.0f, 0.0f, 0.0f, 0.0f};

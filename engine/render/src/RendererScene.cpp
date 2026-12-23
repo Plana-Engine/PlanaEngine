@@ -934,6 +934,9 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
         F.ReflectionDepth = &Targets.ReflectionDepth;
         Globals.ReflectionDepthBindless = Targets.ReflectionDepth.GetIndexForGpuTable();
     }
+    if (F.RunScreenReflections) {
+        Globals.GiLookupBindless = Targets.GiLookup.GetIndexForGpuTable();
+    }
     OrderTransparentRuns(F);
     if (!PrepareLocalLights(Camera, RingSlot, Globals) || !PrepareDecals(Camera, RingSlot, Globals) ||
         !PrepareVolumetrics(Camera, RingSlot, ViewW, ViewH) || !PrepareParticles(Camera, RingSlot)) {

@@ -197,6 +197,7 @@ struct RenderTargetState {
     GraphTexture PrepassDepth;
     GraphTexture PrepassNormalRoughness;
     GraphTexture ReflectionDepth;
+    GraphTexture GiLookup;
     GraphTexture ToonHairDepth;
     std::array<GraphTexture, 2> ScreenOcclusion{};
     GraphTexture TracedSunVisibility;

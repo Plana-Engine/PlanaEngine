@@ -98,6 +98,7 @@ std::vector<ShaderRecipe> PostProcessShaderRecipes() {
             "ReflectionDepthCopyFS",
             &Shaders::ReflectionDepthCopyFs
         ),
+        Stage("GiLookup", "GiLookup.slang", "LookupMain", ShaderStage::Fragment, "GiLookupFS", &Shaders::GiLookupFs),
                 RayQueryStage(
             "SunVisibility",
             "SunVisibility.slang",
@@ -292,6 +293,20 @@ std::vector<PipelineRecipe> PostProcessPipelineRecipes() {
             Description.DepthWriteEnable = true;
             Description.DepthCompare = rhi::CompareOp::Always;
             return Description;
+        },
+        false
+    ));
+    Out.push_back(Graphics(
+        "GiLookupPipeline",
+        &Pipes::GiLookupPipeline,
+        [](const Shaders& S) {
+            return FullscreenDescription(
+                S.ScreenReflectionVs,
+                S.GiLookupFs,
+                rhi::Format::RGBA16Float,
+                sizeof(ScreenReflectionPushConstants),
+                "GiLookupPipeline"
+            );
         },
         false
     ));

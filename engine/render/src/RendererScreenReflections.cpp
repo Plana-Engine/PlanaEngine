@@ -170,6 +170,27 @@ void Renderer::ImplState::AddScreenReflectionPasses(FrameState& F) {
     Shared.ScreenEdgeFade = std::max(Advanced.ScreenReflectionEdgeFadeFraction, 0.001f);
     Shared.ThicknessPerM = Advanced.ScreenReflectionThicknessPerM;
 
+    if (ProbeGi.Active) {
+        Graph.AddPass(
+            "GiLookupPass",
+            [&](RenderGraph::PassBuilder& Builder) {
+                ScreenReflectionPushConstants Push = Shared;
+                Push.DepthBindless = Builder.ReadTexture(*F.PrepassDepth);
+                Push.NormalRoughnessBindless = Builder.ReadTexture(Targets.PrepassNormalRoughness);
+                Builder.ReadBuffer(ProbeGi.ProbeStates);
+                Builder.ReadTexture(ProbeGi.IrradianceAtlas.Texture);
+                Builder.ReadTexture(ProbeGi.DistanceAtlas.Texture);
+                Builder.WriteOverColor(Targets.GiLookup);
+                return Push;
+            },
+            [this, W = F.ViewW, H = F.ViewH](rhi::CommandList& PassCommand, const ScreenReflectionPushConstants& Push) {
+                PassCommand.SetFullscreenViewport(W, H);
+                PassCommand.BindGraphicsPipeline(Pipelines.GiLookupPipeline);
+                PassCommand.PushConstants(Pipelines.GiLookupPipeline, &Push, sizeof(Push), 0);
+                PassCommand.Draw(3, 1, 0, 0);
+            }
+        );
+    }
     AddGlassReflectorPasses(F, Shared);
     GraphTexture& SurfaceDepth = F.ReflectionDepth != nullptr ? *F.ReflectionDepth : *F.PrepassDepth;
 
