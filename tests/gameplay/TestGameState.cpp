@@ -537,7 +537,7 @@ TEST_CASE("A paused game state stops the game while its own systems and the fram
     REQUIRE(Tick != nullptr);
     CHECK(Tick->IsPaused());
     CHECK(Tick->PausedByGame);
-    CHECK_FALSE(Tick->RealTime);
+    CHECK(Tick->RealTime);
     const auto* Frame = std::as_const(Engine.GetWorld()).TryGetResource<world::FrameTime>();
     REQUIRE(Frame != nullptr);
     CHECK(Frame->DeltaSec > 0.0);
