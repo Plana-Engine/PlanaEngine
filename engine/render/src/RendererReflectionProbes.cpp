@@ -152,8 +152,9 @@ void Renderer::ImplState::PrepareReflectionProbes(
         if (Slot.CapturedKey != Key && CaptureAllowed && !Probes.Capture.Active) {
             PlanReflectionProbeCapture(Camera, SlotIndex, Center);
             Slot.CapturedKey = Key;
+            Slot.CapturedEntityId = Probe.EntityId;
         }
-        if (Slot.CapturedKey == 0) {
+        if (Slot.CapturedKey == 0 || Slot.CapturedEntityId != Probe.EntityId) {
             continue;
         }
         Probes.CpuProbes.push_back(
