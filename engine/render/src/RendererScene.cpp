@@ -376,6 +376,7 @@ void Renderer::ImplState::ReadRayHitGeometry(const FrameState& F, RenderGraph::P
     Builder.ReadBuffer(AssetCache.GetVertexBuffer());
     Builder.ReadBuffer(AssetCache.GetIndexBuffer());
     Builder.ReadBuffer(AssetCache.GetMaterialBuffer());
+    Builder.ReadBuffer(AssetCache.GetExtraVertexBuffer());
     ReadProbeGi(Builder);
 }
 

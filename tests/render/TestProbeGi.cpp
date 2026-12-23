@@ -438,3 +438,85 @@ TEST_CASE("Probe GI gives the same light with fewer or more rays per probe", "[r
     CHECK(Validation.WarningCount == 0u);
     TargetRenderer.Shutdown();
 }
+
+namespace {
+
+// A sheet of 6 x 6 m with an upper and a lower side and one colour on all its vertices.
+[[nodiscard]] asset::MeshAssetData MakeColoredSheet(u32 ColorRgba8) {
+    asset::MeshAssetData Mesh{};
+    for (const f32 Side : {1.0f, -1.0f}) {
+        const u32 First = static_cast<u32>(Mesh.Vertices.size());
+        for (const core::Vec2 Corner :
+             {core::Vec2{-3.0f, -3.0f}, core::Vec2{-3.0f, 3.0f}, core::Vec2{3.0f, 3.0f}, core::Vec2{3.0f, -3.0f}}) {
+            Mesh.Vertices.push_back(
+                asset::PbrStaticVertex{
+                    .Position = {Corner.x * Side, Side * 0.005f, Corner.y},
+                    .Normal = {0.0f, Side, 0.0f},
+                }
+            );
+            Mesh.ExtraVertices.push_back(asset::ExtraMeshVertex{.Color0Rgba8 = ColorRgba8});
+        }
+        for (const u32 Index : {0u, 1u, 2u, 0u, 2u, 3u}) {
+            Mesh.Indices.push_back(First + Index);
+        }
+    }
+    Mesh.Header.VertexFlags = asset::MeshVertexFlags::HasExtraStream | asset::MeshVertexFlags::HasColor0;
+    Mesh.Header.TotalVertexCount = static_cast<u32>(Mesh.Vertices.size());
+    Mesh.Header.TotalIndexCount = static_cast<u32>(Mesh.Indices.size());
+    Mesh.Header.SubmeshCount = 1;
+    Mesh.Header.BoundingSphere = {0.0f, 0.0f, 0.0f, 4.5f};
+    asset::SubmeshBinaryDescription Submesh{};
+    Submesh.VertexCount = Mesh.Header.TotalVertexCount;
+    Submesh.BoundingSphere = Mesh.Header.BoundingSphere;
+    Submesh.Lods[0].IndexCount = Mesh.Header.TotalIndexCount;
+    Mesh.Submeshes.push_back(Submesh);
+    return Mesh;
+}
+
+}  // namespace
+
+TEST_CASE("Probe GI sees the vertex colours and the vertex alpha of a mesh", "[render][gi]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    MaterialRooms Rooms;
+    if (!Rooms.Initialize()) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping vertex colour probe GI test");
+    }
+    if (!Rooms.SupportsRayQuery()) {
+        Rooms.TargetRenderer.Shutdown();
+        SKIP("The device has no ray queries, so probe GI is off");
+    }
+    Rooms.RegisterMaterial("engine://test/plain", {});
+    asset::MaterialAssetData Mask{};
+    Mask.Description.AlphaMode = asset::MaterialAlphaMode::Mask;
+    Rooms.RegisterMaterial("engine://test/mask", std::move(Mask));
+    const std::vector<asset::MeshLease> Sheets{
+        Rooms.Assets.RegisterMemoryMesh("engine://test/white_sheet", MakeColoredSheet(0xFFFFFFFFu)),
+        Rooms.Assets.RegisterMemoryMesh("engine://test/black_sheet", MakeColoredSheet(0xFF000000u)),
+        Rooms.Assets.RegisterMemoryMesh("engine://test/clear_sheet", MakeColoredSheet(0x00FFFFFFu)),
+    };
+    const auto CeilingLuma = [&](const char* Sheet, const char* Material, f64 SheetY, f64 LampY) {
+        render::RenderScene Scene = MakeTwoRooms(0.0, true);
+        Scene.LocalLights[0].WorldPosition = core::WorldPosition64{0.0, LampY, 0.0};
+        if (Sheet != nullptr) {
+            render::RenderObject Object = MakeBox({0.0f, 0.0f, 0.0f}, {1.0f, 1.0f, 1.0f});
+            Object.WorldPosition.Y = SheetY;
+            Object.CookedMeshPath = Sheet;
+            Object.MaterialOverridePath = Material;
+            Scene.Objects.push_back(Object);
+        }
+        return Rooms.CeilingLuma(std::move(Scene));
+    };
+    // A carpet under the lamp: the ceiling only gets the light that the carpet bounces.
+    const double WhiteCarpet = CeilingLuma("engine://test/white_sheet", "engine://test/plain", 0.02, 2.8);
+    const double BlackCarpet = CeilingLuma("engine://test/black_sheet", "engine://test/plain", 0.02, 2.8);
+    // A sheet above the lamp and the camera.
+    const double NoSheet = CeilingLuma(nullptr, nullptr, 2.0, 1.8);
+    const double ClearSheet = CeilingLuma("engine://test/clear_sheet", "engine://test/mask", 2.0, 1.8);
+    INFO("ceiling luma over a white carpet=" << WhiteCarpet << ", a black one=" << BlackCarpet);
+    INFO("ceiling luma without a sheet=" << NoSheet << ", behind a clear one=" << ClearSheet);
+    CHECK(WhiteCarpet > 0.05);
+    CHECK(BlackCarpet < WhiteCarpet * 0.5);
+    CHECK(NoSheet > 0.05);
+    CHECK(std::abs(ClearSheet - NoSheet) < 0.01);
+    Rooms.ShutdownCleanly();
+}
