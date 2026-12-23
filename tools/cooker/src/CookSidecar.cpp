@@ -1,8 +1,11 @@
 #include "plana/cooker/CookSidecar.h"
 
+#include <algorithm>
+#include <string>
 #include <utility>
 
 #include "plana/asset/AssetFormat.h"
+#include "plana/asset/HumanoidTypes.h"
 #include "plana/asset/MaterialRule.h"
 #include "plana/core/JsonObjectReader.h"
 #include "plana/core/Types.h"
@@ -29,6 +32,25 @@ void ReadCookSidecarRule(core::JsonObjectReader& Reader, CookSidecarMaterialRule
     }
 }
 
+void ReadHumanoidBones(core::JsonObjectReader& Reader, std::vector<HumanoidBoneOverride>& Out) {
+    for (const std::string& Key : Reader.Keys()) {
+        HumanoidBoneOverride Override{.Bone = asset::ParseHumanoidBoneId(Key)};
+        if (Override.Bone == asset::HumanoidBoneId::Invalid) {
+            Reader.Fail(Key, "is not a humanoid bone name (VRM 1.0, such as leftUpperArm)");
+            return;
+        }
+        Reader.Read(Key, Override.JointName);
+        if (std::ranges::contains(Out, Override.Bone, &HumanoidBoneOverride::Bone)) {
+            Reader.Fail(Key, "names a bone given twice");
+        }
+        if (!Override.JointName.empty() &&
+            std::ranges::contains(Out, Override.JointName, &HumanoidBoneOverride::JointName)) {
+            Reader.Fail(Key, "uses the joint of another bone");
+        }
+        Out.push_back(std::move(Override));
+    }
+}
+
 }  // namespace
 
 core::Result<CookSidecar> ParseCookSidecar(std::string_view Text) {
@@ -48,6 +70,9 @@ core::Result<CookSidecar> ParseCookSidecar(std::string_view Text) {
             ReadCookSidecarRule(RuleReader, Rule);
         }
     );
+    Reader.ReadObject("humanoid_bones", [&Parsed](core::JsonObjectReader& Bones) {
+        ReadHumanoidBones(Bones, Parsed.HumanoidBones);
+    });
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(std::move(Read).error());
     }

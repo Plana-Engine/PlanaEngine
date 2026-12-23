@@ -378,6 +378,7 @@ i32 RunGltfCook(const CookerCliOptions& Options, const std::vector<GltfSource>& 
         return 1;
     }
     GltfCookSummary Total{};
+    core::Json Humanoids = core::Json::MakeArray();
     for (const GltfSource& Source : Sources) {
         GltfCookOptions GltfOptions{};
         GltfOptions.GenerateLods = Options.GenerateLods;
@@ -398,6 +399,13 @@ i32 RunGltfCook(const CookerCliOptions& Options, const std::vector<GltfSource>& 
         Total.AnimationsCooked += Cooked->AnimationsCooked;
         Total.SkippedUpToDateCount += Cooked->SkippedUpToDateCount;
         Total.ManifestPath = Cooked->ManifestPath;
+        if (Cooked->Humanoid.has_value()) {
+            Humanoids.PushBack({
+                {"model", Cooked->Humanoid->Model},
+                {"mapped_bones", Cooked->Humanoid->MappedBones},
+                {"missing_required_bones", Cooked->Humanoid->MissingRequiredBones},
+            });
+        }
     }
     if (Options.PrintJson) {
         const core::Json Report{
@@ -408,6 +416,7 @@ i32 RunGltfCook(const CookerCliOptions& Options, const std::vector<GltfSource>& 
             {"materials_cooked", Total.MaterialsCooked},
             {"skeletons_cooked", Total.SkeletonsCooked},
             {"animations_cooked", Total.AnimationsCooked},
+            {"humanoids", std::move(Humanoids)},
             {"skipped_up_to_date", Total.SkippedUpToDateCount},
             {"manifest_path", Total.ManifestPath},
         };
