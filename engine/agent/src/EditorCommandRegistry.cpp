@@ -549,6 +549,15 @@ void EditorCommandRegistry::AddSceneCommands(std::vector<EditorCommand>& Table) 
     );
 
     Table.push_back(
+        MakeCommand<EditorCommandKind::Control, SceneRecoverParams, &EditorCommandRegistry::HandleSceneRecover>(
+            "scene_recover",
+            "After the Editor crashed: open the scene it had and put back the scene, tuning and material "
+            "edits that were not saved. They stay unsaved. Replaces the loaded scene and its unsaved "
+            "edits. Fails when no such edits are waiting",
+            SceneRecoverParams::DescribeType().BuildJsonSchema()
+        )
+    );
+    Table.push_back(
         MakeCommand<EditorCommandKind::Control, NavigationBakeParams, &EditorCommandRegistry::HandleNavigationBake>(
             "navigation_bake",
             "Write the current static navigation mesh to cooked content for reuse on scene load. "

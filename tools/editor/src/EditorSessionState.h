@@ -177,6 +177,7 @@ struct EditorSession::ImplState {
         Rename,
         Import,
         MakePrefab,
+        Recover,
         AddComponent,
         SearchCommands,
         Unsaved
@@ -330,6 +331,10 @@ struct EditorSession::ImplState {
     void AskAboutUnsaved(bool LeavesEditor, std::function<void()> Then);
     void ListUnsaved(EditorShellResource& State) const;
     void RunAfterUnsaved();
+    // After a crash: asks whether to restore the edits it left unsaved.
+    void AskAboutLeftoverEdits();
+    void ListLeftover(EditorShellResource& State) const;
+    void RecoverLeftoverEdits();
     void SaveUnsavedAndGoOn();
     void UpdateDialog();
     void ConfirmDialog();

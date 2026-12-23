@@ -282,6 +282,7 @@ i32 RunCli(
         editor::EditorConfig ToolsConfig{};
         ToolsConfig.ConnectAiChatAtStart = true;
         ToolsConfig.StartPaused = true;
+        ToolsConfig.KeepUnsavedEdits = true;
         ToolsConfig.GameLibrary = Library;
         ToolsConfig.AiChatStateDirectory = Parsed->AiChatDirectory;
         ToolsConfig.PreferencesFile = editor::GetDefaultPreferencesFile();

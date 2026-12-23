@@ -44,6 +44,7 @@ struct RenderFrameStats {
     u32 ToonInstances = 0;
     u32 OutlineInstances = 0;
     u32 HairStencilInstances = 0;
+    u32 DeformedVertices = 0;
     u32 SeeThroughDraws = 0;
     u32 BloomMipsRendered = 0;
     u32 BloomDiffusionMipsRendered = 0;

@@ -66,6 +66,11 @@ struct PendingUiScreens {
 
 enum class ReplayPhase : u8 { Idle, Playing, Rewinding, Finished, Stopped };
 
+struct Runtime::SceneFileForEdits {
+    core::Json Root;
+    std::string Text;
+};
+
 struct Runtime::Impl {
     core::LogHistory Logs;
     RuntimeConfig Config{};
@@ -260,6 +265,7 @@ struct Runtime::Impl {
     void ResetAfterWorldReplacement();
     // The scene file as SceneEditSet::ApplyTo needs it: every entity with its uuid. An empty scene for an empty path.
     [[nodiscard]] core::Result<core::Json> SceneRootForEdits(std::string_view ScenePath, std::string_view Text) const;
+    [[nodiscard]] core::Result<SceneFileForEdits> ReadSceneFileForEdits(std::string_view LogicalPath) const;
 };
 
 void WatchForHotReload(platform::FileWatcher& Watcher, std::string_view LogicalPath, std::string_view PhysicalPath);
