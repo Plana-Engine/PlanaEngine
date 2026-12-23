@@ -26,7 +26,7 @@ void Runtime::CaptureKeyframeIfDue() {
     Impl::InputRecordingState& Recording = Self->Recording;
     // A keyframe after an unrepeated change would hold what replaying from the scene start can't reproduce.
     if (Self->Config.InputRecording != InputRecordingMode::InputAndKeyframes || Recording.StartPending ||
-        Self->Replay.Phase == ReplayPhase::Rewinding || !Recording.UnrepeatedChanges.IsEmpty()) {
+        Self->Replay.Phase == ReplayPhase::Rewinding || !Recording.Recorded.UnrepeatedChanges.empty()) {
         return;
     }
     const f64 LastSec = Recording.Keyframes.empty() ? 0.0 : Recording.Keyframes.back()->SimTimeSec;
@@ -58,10 +58,10 @@ void Runtime::CaptureKeyframeIfDue() {
     const f64 ParticleLifetimeSec = Particles != nullptr ? static_cast<f64>(Particles->GetLongestLifetimeSec()) : 0.0;
     Recording.Keyframes.push_back(
         std::make_shared<const Impl::Keyframe>(Impl::Keyframe{
-            .Tick = Recording.Ticks.GetTickCount(),
+            .Tick = Recording.Recorded.Ticks.GetTickCount(),
             .SimTimeSec = Recording.SimTimeSec,
             .SimTicksExecuted = Self->Stats.SimTicksExecuted,
-            .RepeatedChanges = Recording.RepeatedChanges.Size(),
+            .RepeatedChanges = Recording.Recorded.RepeatedChanges.size(),
             .World = *std::move(World),
             .Physics = *std::move(Physics),
             .Animation = Self->Animation.CaptureSnapshot(),
@@ -115,76 +115,38 @@ core::Result<void> Runtime::RestoreKeyframe(usize Index) {
     return {};
 }
 
-core::Result<core::Json> Runtime::RewindFromKeyframe(f64 TargetSec) {
-    Impl::RewindState& Rewind = Self->Rewind;
-    const u64 EndTick = Rewind.Ticks.CountTicksForSimTime(TargetSec);
-    usize Found = Rewind.Keyframes.size();
-    const f64 EndSec = Rewind.Ticks.GetSimTimeSec(EndTick);
+std::optional<usize> Runtime::RestoreKeyframeBefore(u64 EndTick) {
+    const Impl::RewindState& Rewind = Self->Rewind;
+    const f64 EndSec = Rewind.Recorded->Ticks.GetSimTimeSec(EndTick);
+    std::optional<usize> Found;
     for (usize Index = 0; Index < Rewind.Keyframes.size() && Rewind.Keyframes[Index]->Tick <= EndTick; ++Index) {
         if (Rewind.Keyframes[Index]->ParticlesGoneAtSec <= EndSec) {
             Found = Index;
         }
     }
-    if (Found == Rewind.Keyframes.size()) {
-        return core::Fail(core::ErrorCode::NotFound, "no keyframe before that time");
+    if (!Found.has_value()) {
+        return std::nullopt;
     }
-    if (core::Result<void> Restored = RestoreKeyframe(Found); !Restored) {
+    if (const core::Result<void> Restored = RestoreKeyframe(*Found); !Restored) {
         PLANA_LOG_WARN("Rewind replays from the scene start: a keyframe did not restore: {}", Restored.error().Message);
-        return core::Fail(std::move(Restored).error());
+        return std::nullopt;
     }
-    const Impl::Keyframe& From = *Rewind.Keyframes[Found];
-    const core::Json& Timeline = Rewind.Timeline;
-    const core::Json& RepeatedChanges = Timeline["repeated_changes"];
-
-    Impl::InputRecordingState& Recording = Self->Recording;
-    Recording.StartPending = false;
-    Recording.StartTick = Timeline["start_tick"].AsU64().value_or(0);
-    Recording.ScenePath = Timeline.StringOr("scene_path");
-    Recording.StartScene = Timeline["start_scene"];
-    Recording.StartInstanceEdits = Timeline["start_instance_edits"];
-    Recording.StartSave = Timeline["start_save"];
-    Recording.StartUiScreens = Timeline["start_ui_screens"];
-    Recording.StartGameState = core::StringId::FromText(Timeline.StringOr("start_game_state"));
-    Recording.Tuning = Timeline["tuning"];
-    Recording.WorldSeed = Timeline["world_seed"].AsU64().value_or(0);
-    Recording.SceneEditRecordCount = Self->SceneEdits.GetRecordCount();
-    Recording.HotReloadEvents = Self->Stats.HotReloadEventsApplied;
-    Recording.UnrepeatedChanges = core::Json::MakeArray();
-    Recording.RepeatedChanges = core::Json::MakeArray();
-    for (usize Index = 0; Index < From.RepeatedChanges; ++Index) {
-        Recording.RepeatedChanges.PushBack(RepeatedChanges[Index]);
-    }
-    Recording.Ticks = Rewind.Ticks;
-    Recording.Ticks.KeepFirst(From.Tick);
-    Recording.SimTimeSec = From.SimTimeSec;
-    Recording.Keyframes.assign(
-        Rewind.Keyframes.begin(),
-        Rewind.Keyframes.begin() + static_cast<std::ptrdiff_t>(Found + 1)
-    );
-    Recording.KeyframeEverySec = Rewind.KeyframeEverySec;
-
-    Self->SimulationPaused = false;
-    Self->PendingSimulationSteps = 0;
-    Impl::ReplayState& Replay = Self->Replay;
-    Replay.Ticks = Rewind.Ticks;
-    Replay.RepeatedChanges = RepeatedChanges;
-    Replay.NextRepeatedChange = From.RepeatedChanges;
-    Replay.EndTick = EndTick;
-    Replay.FastUntilTick = EndTick;
-    Replay.Phase = ReplayPhase::Rewinding;
-    Replay.NextTick = From.Tick;
-    Replay.Source = Recording.ScenePath;
-    Replay.ExpectedStateHash.clear();
-    Replay.Result = core::Json::MakeObject();
-    return core::Json{
-        {"tick_count", EndTick - From.Tick},
-        {"duration_sec", Rewind.Ticks.GetSimTimeSec(EndTick) - From.SimTimeSec},
-        {"start_tick", Self->Stats.SimTicksExecuted},
-        {"watch_from_tick", Self->Stats.SimTicksExecuted + (EndTick - From.Tick)},
-        {"warnings", core::Json::MakeArray()},
-        {"time_sec", Rewind.Ticks.GetSimTimeSec(EndTick)},
-        {"from_keyframe_sec", From.SimTimeSec},
+    const Impl::Keyframe& From = *Rewind.Keyframes[*Found];
+    PlayRecording UntilKeyframe = *Rewind.Recorded;
+    UntilKeyframe.Ticks.KeepFirst(From.Tick);
+    UntilKeyframe.RepeatedChanges.resize(From.RepeatedChanges);
+    UntilKeyframe.UnrepeatedChanges.clear();
+    Self->Recording = Impl::InputRecordingState{
+        .StartPending = false,
+        .Recorded = std::move(UntilKeyframe),
+        .SceneEditRecordCount = Self->SceneEdits.GetRecordCount(),
+        .HotReloadEvents = Self->Stats.HotReloadEventsApplied,
+        .SimTimeSec = From.SimTimeSec,
+        .Keyframes = Rewind.Keyframes,
+        .KeyframeEverySec = Rewind.KeyframeEverySec,
     };
+    Self->Recording.Keyframes.resize(*Found + 1);
+    return Found;
 }
 
 }  // namespace plana::runtime

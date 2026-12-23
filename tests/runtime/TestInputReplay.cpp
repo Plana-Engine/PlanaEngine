@@ -263,9 +263,10 @@ TEST_CASE("Scheduler lists the components a stage writes", "[runtime][replay][wo
 TEST_CASE("Scene edit set counts every recorded change", "[runtime][replay][world]") {
     world::SceneEditSet Edits;
     CHECK(Edits.GetRecordCount() == 0u);
-    const core::Uuid Entity = core::Uuid::FromName("replay-test-entity");
-    Edits.RecordComponentRemoved(Entity, "Transform");
-    Edits.RecordDestroyed(Entity);
+    world::World World;
+    const world::EntityId Entity = World.Spawn("replay-test-entity");
+    Edits.RecordComponentRemoved(World, Entity, "Transform");
+    Edits.RecordDestroyed(World, Entity);
     CHECK(Edits.GetRecordCount() == 2u);
     Edits.Clear();
     CHECK(Edits.GetRecordCount() == 2u);
@@ -581,7 +582,8 @@ TEST_CASE("Replay reports changes it does not repeat and refuses files it cannot
 
     PlayScript(Engine, 10);
     REQUIRE(Engine.PatchTuning("animation", core::Json::MakeObject()));
-    Engine.GetSceneEdits().RecordComponentRemoved(core::Uuid::FromName("replay-test-entity"), "Transform");
+    const world::World& World = Engine.GetWorld();
+    Engine.GetSceneEdits().RecordComponentRemoved(World, World.FindEntityByName("Crate1"), "Transform");
     PlayScript(Engine, 10);
 
     core::Result<core::Json> Built = Engine.BuildInputRecording();

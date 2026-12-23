@@ -86,7 +86,7 @@ constexpr const char* LanguageMenu = R"({
 })";
 
 core::Json Parse(std::string_view Text) {
-    std::optional<core::Json> Parsed = core::Json::Parse(Text);
+    core::Result<core::Json> Parsed = core::Json::Parse(Text);
     REQUIRE(Parsed.has_value());
     return std::move(Parsed).value_or(core::Json());
 }
@@ -506,4 +506,31 @@ TEST_CASE("A list in a list row lists an array field of its row's item, one leve
     CHECK_FALSE(Test.Ui.LoadScreen("game://ui/settings.ui.json", Parse(SettingsScreen)));
     Test.OptionTemplate = SettingOptionTemplate;
     CHECK(Test.Ui.LoadScreen("game://ui/settings.ui.json", Parse(SettingsScreen)));
+}
+
+TEST_CASE(
+    "Options swapped in the file while the screen is open are chosen by the place they show at",
+    "[ui][dropdown]"
+) {
+    LanguageWorld Test;
+    core::Json Swapped = Parse(LanguageMenu);
+    core::Json& Entities = Swapped["entities"];
+    const auto IndexOf = [&Entities](std::string_view Name) {
+        usize Index = 0;
+        while (Entities[Index]["name"] != core::Json(std::string(Name))) {
+            ++Index;
+        }
+        return Index;
+    };
+    std::swap(Entities[IndexOf("korean")], Entities[IndexOf("japanese")]);
+    REQUIRE(Test.Ui.ReloadScreen("game://ui/language.ui.json", Swapped));
+    Test.Update();
+    Test.Click(OnDropdown);
+    Test.Update();
+    REQUIRE(Test.Placed("japanese").PositionPixels.y < Test.Placed("korean").PositionPixels.y);
+
+    Test.Click(Test.Placed("japanese").PositionPixels + core::Vec2{10.0f, 10.0f});
+    CHECK(Test.Selected() == 1u);
+    Test.Update();
+    CHECK(Test.Face().Key == "lang.ja"_id);
 }

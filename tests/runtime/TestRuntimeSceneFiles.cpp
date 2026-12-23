@@ -48,7 +48,7 @@ TEST_CASE("Runtime scene and tuning files say why they cannot be loaded or saved
     CheckFails(
         Engine.LoadScene("engine://scenes/broken.scene.json"),
         core::ErrorCode::InvalidData,
-        "invalid JSON syntax"
+        "is not valid JSON: parse error at line"
     );
     REQUIRE(Vfs.WriteTextAtomic("engine://scenes/array.scene.json", "[]"));
     REQUIRE_FALSE(Engine.LoadScene("engine://scenes/array.scene.json"));

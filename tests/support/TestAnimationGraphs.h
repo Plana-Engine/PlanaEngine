@@ -29,7 +29,7 @@ inline constexpr std::string_view BasicMotionMatchingGraph =
     if (!Text) {
         return core::Fail(Text.error());
     }
-    std::optional<core::Json> Root = core::Json::Parse(*Text);
+    core::Result<core::Json> Root = core::Json::Parse(*Text);
     if (!Root.has_value()) {
         return core::Fail(core::ErrorCode::InvalidData, std::format("'{}' is not valid JSON", Path));
     }

@@ -30,7 +30,7 @@ TEST_CASE("Jolt JPH_DOUBLE_PRECISION large-world collision, raycasts, sweeps, an
     plana::physics::PhysicsWorld::RegisterComponents(SimWorld);
 
     plana::physics::PhysicsWorld Physics;
-    REQUIRE(Physics.Initialize(Jobs));
+    Physics.Initialize(Jobs);
     REQUIRE(plana::physics::PhysicsWorld::IsDoublePrecision());
 
     const plana::core::WorldPosition64 BaseAnchor{50000.0, 100.0, -50000.0};
@@ -132,7 +132,7 @@ TEST_CASE("Jolt JPH_DOUBLE_PRECISION large-world collision, raycasts, sweeps, an
             .TractionScale == Catch::Approx(1.25f)
     );
 
-    const plana::core::Json Inspected = Physics.Inspect();
+    const plana::core::Json Inspected = Physics.Inspect(SimWorld);
     CHECK(Inspected["initialized"] == true);
     CHECK(Inspected["double_precision"] == true);
     CHECK(Inspected["total_bodies"] == 2);
@@ -156,8 +156,8 @@ TEST_CASE("Multi-instance PhysicsWorld concurrent isolation", "[physics][multiin
 
     plana::physics::PhysicsWorld PhysicsA;
     plana::physics::PhysicsWorld PhysicsB;
-    REQUIRE(PhysicsA.Initialize(JobsA));
-    REQUIRE(PhysicsB.Initialize(JobsB, nullptr, {.Gravity = plana::core::Vec3{0.0f, 0.0f, 0.0f}}));
+    PhysicsA.Initialize(JobsA);
+    PhysicsB.Initialize(JobsB, nullptr, {.Gravity = plana::core::Vec3{0.0f, 0.0f, 0.0f}});
 
     const auto SpawnBall = [](plana::world::World& TargetWorld) {
         const plana::world::EntityId Ball = TargetWorld.Spawn("Ball");
@@ -206,7 +206,7 @@ TEST_CASE("Character facing matches TransformComponent::GetForward (-Z forward c
     physics::PhysicsWorld::RegisterComponents(SimWorld);
 
     physics::PhysicsWorld Physics;
-    REQUIRE(Physics.Initialize(Jobs));
+    Physics.Initialize(Jobs);
 
     const world::EntityId Floor = SimWorld.Spawn("Floor");
     SimWorld.AddOrReplace<world::TransformComponent>(
@@ -295,7 +295,7 @@ TEST_CASE(
         world::World SimWorld;
         physics::PhysicsWorld::RegisterComponents(SimWorld);
         physics::PhysicsWorld Physics;
-        REQUIRE(Physics.Initialize(Jobs));
+        Physics.Initialize(Jobs);
 
         const world::EntityId Floor = SimWorld.Spawn("Floor");
         SimWorld.AddOrReplace<world::TransformComponent>(
@@ -362,7 +362,7 @@ TEST_CASE(
     physics::PhysicsWorld::RegisterComponents(SimWorld);
 
     physics::PhysicsWorld Physics;
-    REQUIRE(Physics.Initialize(Jobs));
+    Physics.Initialize(Jobs);
 
     const world::EntityId Floor = SimWorld.Spawn("Floor");
     SimWorld.AddOrReplace<world::TransformComponent>(
@@ -410,7 +410,7 @@ TEST_CASE(
     // Drop every Jolt record (as a scene reload or Fast Restart would) and rebuild from the world alone: standing up
     // on the next tick must fire the buffered jump.
     Physics.ResetSimulationState();
-    CHECK(Physics.Inspect().Find("tracked_characters")->AsU64() == 0u);
+    CHECK(Physics.Inspect(SimWorld).Find("tracked_characters")->AsU64() == 0u);
     CharacterOf().Crouch = false;
     StepTicks(1);
     CHECK_FALSE(CharacterRunOf().UsingCrouchShape);
@@ -434,7 +434,7 @@ TEST_CASE("A character rising past a ledge edge cannot jump again in the air", "
         world::World SimWorld;
         physics::PhysicsWorld::RegisterComponents(SimWorld);
         physics::PhysicsWorld Physics;
-        REQUIRE(Physics.Initialize(Jobs));
+        Physics.Initialize(Jobs);
 
         const world::EntityId Floor = SimWorld.Spawn("Floor");
         SimWorld.AddOrReplace<world::TransformComponent>(
@@ -518,7 +518,7 @@ TEST_CASE("Walking off a step is a step down, walking off a drop is a fall", "[p
         world::World SimWorld;
         physics::PhysicsWorld::RegisterComponents(SimWorld);
         physics::PhysicsWorld Physics;
-        REQUIRE(Physics.Initialize(Jobs));
+        Physics.Initialize(Jobs);
 
         const world::EntityId Floor = SimWorld.Spawn("Floor");
         SimWorld.AddOrReplace<world::TransformComponent>(
@@ -583,7 +583,7 @@ TEST_CASE("A changed character field reaches that character only, while it runs"
     world::World SimWorld;
     physics::PhysicsWorld::RegisterComponents(SimWorld);
     physics::PhysicsWorld Physics;
-    REQUIRE(Physics.Initialize(Jobs));
+    Physics.Initialize(Jobs);
 
     const world::EntityId Floor = SimWorld.Spawn("Floor");
     SimWorld.AddOrReplace<world::TransformComponent>(
@@ -655,7 +655,7 @@ TEST_CASE("A jump with a takeoff delay leaves the ground once the push-off is ov
     world::World SimWorld;
     physics::PhysicsWorld::RegisterComponents(SimWorld);
     physics::PhysicsWorld Physics;
-    REQUIRE(Physics.Initialize(Jobs));
+    Physics.Initialize(Jobs);
 
     const world::EntityId Floor = SimWorld.Spawn("Floor");
     SimWorld.AddOrReplace<world::TransformComponent>(
@@ -711,7 +711,7 @@ TEST_CASE("A jump under a low ceiling falls at once instead of hanging on it", "
     world::World SimWorld;
     physics::PhysicsWorld::RegisterComponents(SimWorld);
     physics::PhysicsWorld Physics;
-    REQUIRE(Physics.Initialize(Jobs));
+    Physics.Initialize(Jobs);
 
     for (const f64 CenterY : {-0.5, 2.9}) {
         const world::EntityId Slab = SimWorld.Spawn(CenterY < 0.0 ? "Floor" : "Ceiling");
@@ -772,7 +772,7 @@ TEST_CASE("A character's facing follows the animation's own turn as far as its t
         world::World SimWorld;
         physics::PhysicsWorld::RegisterComponents(SimWorld);
         physics::PhysicsWorld Physics;
-        REQUIRE(Physics.Initialize(Jobs));
+        Physics.Initialize(Jobs);
 
         const world::EntityId Floor = SimWorld.Spawn("Floor");
         SimWorld.AddOrReplace<world::TransformComponent>(
@@ -844,7 +844,7 @@ TEST_CASE("Physics owns what it moves: teleport and velocity go through requests
     physics::PhysicsWorld::RegisterComponents(SimWorld);
 
     physics::PhysicsWorld Physics;
-    REQUIRE(Physics.Initialize(Jobs, nullptr, {.Gravity = plana::core::Vec3{0.0f, 0.0f, 0.0f}}));
+    Physics.Initialize(Jobs, nullptr, {.Gravity = plana::core::Vec3{0.0f, 0.0f, 0.0f}});
 
     const auto SpawnBody = [&](const char* Name, physics::BodyMotionKind Motion, f64 X) {
         const world::EntityId Body = SimWorld.Spawn(Name);
@@ -995,7 +995,7 @@ TEST_CASE("LockedAxes keeps a body from moving or turning along its locked world
     physics::PhysicsWorld::RegisterComponents(SimWorld);
 
     physics::PhysicsWorld Physics;
-    REQUIRE(Physics.Initialize(Jobs));
+    Physics.Initialize(Jobs);
 
     const auto SpawnBall = [&](const char* Name, f64 X) {
         const world::EntityId Ball = SimWorld.Spawn(Name);
@@ -1057,7 +1057,7 @@ TEST_CASE("A body rebuilt for a new layer keeps its velocity and matches a body 
     physics::PhysicsWorld::RegisterComponents(SimWorld);
 
     physics::PhysicsWorld Physics;
-    REQUIRE(Physics.Initialize(Jobs));
+    Physics.Initialize(Jobs);
 
     const auto SpawnBall = [&](const char* Name, const core::WorldPosition64& Position, core::StringId Layer) {
         const world::EntityId Ball = SimWorld.Spawn(Name);
@@ -1148,7 +1148,7 @@ TEST_CASE("Repeated static body sync follows collider edits, scaling and removal
     world::World World;
     physics::PhysicsWorld::RegisterComponents(World);
     physics::PhysicsWorld Physics;
-    REQUIRE(Physics.Initialize(Jobs));
+    Physics.Initialize(Jobs);
     const auto Entity = World.Spawn();
     auto Transform = World.AddOrReplace<world::TransformComponent>(Entity);
     auto& Collider = World.AddOrReplace<physics::ColliderComponent>(Entity);
@@ -1187,7 +1187,7 @@ TEST_CASE("Live body settings match newly applied settings without replaying ini
     world::World World;
     physics::PhysicsWorld::RegisterComponents(World);
     physics::PhysicsWorld Physics;
-    REQUIRE(Physics.Initialize(Jobs));
+    Physics.Initialize(Jobs);
     const auto Entity = World.Spawn();
     World.AddOrReplace<world::TransformComponent>(Entity);
     World.AddOrReplace<physics::ColliderComponent>(Entity);
@@ -1230,7 +1230,7 @@ TEST_CASE("A tilted cylinder collider is drawn around its own axis", "[physics][
     physics::PhysicsWorld::RegisterComponents(SimWorld);
 
     physics::PhysicsWorld Physics;
-    REQUIRE(Physics.Initialize(Jobs));
+    Physics.Initialize(Jobs);
 
     // Pitch +90 tilts the cylinder's up axis onto world +Z.
     const core::WorldPosition64 Center{3.0, 2.0, -1.0};

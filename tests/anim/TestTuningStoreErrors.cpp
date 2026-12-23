@@ -38,7 +38,7 @@ namespace {
 TEST_CASE("Animation graph files refuse bad content and name where it is", "[anim][tuning]") {
     const plana::test::ScopedTemporaryDirectory Folder("animation_graph_files");
     plana::platform::VirtualFileSystem Vfs;
-    REQUIRE(Vfs.Initialize({.CustomContentRoot = Folder.Path.generic_string()}));
+    Vfs.Initialize({.CustomContentRoot = Folder.Path.generic_string()});
     plana::anim::AnimationGraphLibrary Graphs;
     Graphs.SetFileSystem(&Vfs);
     CHECK(Graphs.GetOrLoad("engine://missing.animgraph.json") == nullptr);
@@ -53,7 +53,7 @@ TEST_CASE("Animation graph files refuse bad content and name where it is", "[ani
     CHECK_THAT(Inspected[0].StringOr("error"), ContainsSubstring("engine://bad.animgraph.json: "));
     CHECK_THAT(Inspected[0].StringOr("error"), ContainsSubstring("schema_version"));
     CHECK_THAT(Inspected[1].StringOr("error"), ContainsSubstring("file not found"));
-    CHECK_THAT(Inspected[2].StringOr("error"), ContainsSubstring("malformed JSON"));
+    CHECK_THAT(Inspected[2].StringOr("error"), ContainsSubstring("is not valid JSON: parse error at line"));
 
     const plana::core::Json Fixed{{"blend_weight_half_life_sec", 0.1}};
     REQUIRE(Graphs.FromJson("engine://bad.animgraph.json", Fixed));
@@ -68,15 +68,15 @@ TEST_CASE("Animation graph files refuse bad content and name where it is", "[ani
 
     CHECK_THAT(
         GraphRefusal(R"({"locomotion_blend_space_2d": 3})"),
-        ContainsSubstring("locomotion_blend_space_2d must be an array")
+        ContainsSubstring("locomotion_blend_space_2d: must be an array")
     );
     CHECK_THAT(GraphRefusal(R"({"locomotion_blend_space_2d": [{"velocity": [0, 0]}]})"), ContainsSubstring("clip"));
     CHECK_THAT(
         GraphRefusal(R"({"locomotion_notifies": {}})"),
-        ContainsSubstring("locomotion_notifies must be an array")
+        ContainsSubstring("locomotion_notifies: must be an array")
     );
-    CHECK_THAT(GraphRefusal(R"({"states": []})"), ContainsSubstring("states must be an object"));
-    CHECK_THAT(GraphRefusal(R"({"upper_body_layers": []})"), ContainsSubstring("upper_body_layers must be an object"));
+    CHECK_THAT(GraphRefusal(R"({"states": []})"), ContainsSubstring("states: must be an object"));
+    CHECK_THAT(GraphRefusal(R"({"upper_body_layers": []})"), ContainsSubstring("upper_body_layers: must be an object"));
     CHECK_THAT(
         GraphRefusal(R"({"upper_body_layers": {"wave": {"clip": "engine://a/wave",
             "spine_feather": 2}}})"),

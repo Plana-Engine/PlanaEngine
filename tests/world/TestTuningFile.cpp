@@ -60,24 +60,24 @@ TEST_CASE("Tuning stores load only their file format and patch only fields", "[w
         REQUIRE(Target.PatchTuning(Name, Json{{"lod_half_rate_distance_m", 20.0}}));
         CHECK(Distance() == Approx(20.0f));
 
-        plana::u64 Revision = Target.GetResourceRevision<AnimationTuningParams>();
+        plana::u64 Revision = Target.GetTuningRevision<AnimationTuningParams>();
         CHECK_FALSE(Target.PatchTuning(Name, Json{{"lod_half_rate_distance_m", 0.5}}));
-        CHECK(Target.GetResourceRevision<AnimationTuningParams>() == Revision);
+        CHECK(Target.GetTuningRevision<AnimationTuningParams>() == Revision);
         REQUIRE(Target.PatchTuning(Name, Json{{"lod_half_rate_distance_m", 30.0}}));
-        CHECK(Target.GetResourceRevision<AnimationTuningParams>() > Revision);
-        Revision = Target.GetResourceRevision<AnimationTuningParams>();
+        CHECK(Target.GetTuningRevision<AnimationTuningParams>() > Revision);
+        Revision = Target.GetTuningRevision<AnimationTuningParams>();
         REQUIRE(plana::world::ReplaceTuningFromFileJson(Target, Name, Json{{"schema_version", 1}}));
         CHECK(Distance() == Approx(28.0f));
-        CHECK(Target.GetResourceRevision<AnimationTuningParams>() > Revision);
+        CHECK(Target.GetTuningRevision<AnimationTuningParams>() > Revision);
         REQUIRE(Target.PatchTuning(Name, Json{{"lod_half_rate_distance_m", 50.0}}));
-        Revision = Target.GetResourceRevision<AnimationTuningParams>();
+        Revision = Target.GetTuningRevision<AnimationTuningParams>();
         REQUIRE(Target.ReplaceTuning(Name, Json::MakeObject()));
-        CHECK(Target.GetResourceRevision<AnimationTuningParams>() > Revision);
+        CHECK(Target.GetTuningRevision<AnimationTuningParams>() > Revision);
         CHECK(Distance() == Approx(28.0f));
 
         const plana::test::ScopedTemporaryDirectory Folder("tuning_files");
         plana::platform::VirtualFileSystem Vfs;
-        REQUIRE(Vfs.Initialize({.CustomContentRoot = Folder.Path.generic_string()}));
+        Vfs.Initialize({.CustomContentRoot = Folder.Path.generic_string()});
         REQUIRE(Target.PatchTuning(Name, Json{{"lod_half_rate_distance_m", 55.0}}));
         REQUIRE(plana::world::SaveTuningFile(Target, Name, Vfs, "engine://config/animation.json"));
         const std::string SavedText = plana::test::ValueOf(Vfs.ReadText("engine://config/animation.json"));

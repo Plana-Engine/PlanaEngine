@@ -114,40 +114,25 @@ core::Result<void> AddPhysicsSystems(
     PhysicsWorld& Physics
 ) {
     TargetWorld.SetService(Physics);
-    if (core::Result<void> Added = Systems.AddSystem(
-            world::MakeSystem(
-                {.Name = "physics.sync_from_world",
-                 .Stage = world::SystemStage::Physics,
-                 .InPause = world::WhilePaused::RunsInAnyPause},
-                &SyncFromWorld,
-                PhysicsWrite
-            )
-        );
-        !Added) {
-        return Added;
-    }
-    if (core::Result<void> Added = Systems.AddSystem(
-            world::MakeSystem({.Name = "physics.step", .Stage = world::SystemStage::Physics}, &Step, PhysicsWrite)
-        );
-        !Added) {
-        return Added;
-    }
-    if (core::Result<void> Added = Systems.AddSystem(
-            world::MakeSystem(
-                {.Name = "physics.sync_to_world",
-                 .Stage = world::SystemStage::Physics,
-                 .After = {"physics.step"},
-                 .InPause = world::WhilePaused::RunsInAnyPause},
-                &SyncToWorld,
-                PhysicsWrite
-            )
-        );
-        !Added) {
-        return Added;
-    }
-    return Systems.AddSystem(
-        world::MakeSystem({.Name = "physics.debug_draw", .Stage = world::SystemStage::Extract}, &EmitDebugDraw)
-    );
+    return Systems.AddSystems({
+        world::MakeSystem(
+            {.Name = "physics.sync_from_world",
+             .Stage = world::SystemStage::Physics,
+             .InPause = world::WhilePaused::RunsInAnyPause},
+            &SyncFromWorld,
+            PhysicsWrite
+        ),
+        world::MakeSystem({.Name = "physics.step", .Stage = world::SystemStage::Physics}, &Step, PhysicsWrite),
+        world::MakeSystem(
+            {.Name = "physics.sync_to_world",
+             .Stage = world::SystemStage::Physics,
+             .After = {"physics.step"},
+             .InPause = world::WhilePaused::RunsInAnyPause},
+            &SyncToWorld,
+            PhysicsWrite
+        ),
+        world::MakeSystem({.Name = "physics.debug_draw", .Stage = world::SystemStage::Extract}, &EmitDebugDraw),
+    });
 }
 
 }  // namespace plana::physics

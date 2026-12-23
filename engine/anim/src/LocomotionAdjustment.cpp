@@ -74,14 +74,6 @@ core::Vec3 JointModelPosition(const std::vector<core::Mat4>& ModelMatrices, i32 
     return core::Vec3{Matrix[3].x, Matrix[3].y, Matrix[3].z};
 }
 
-core::Vec3 SafeInverseScale(const core::Vec3& Scale) noexcept {
-    return core::Vec3{
-        (std::abs(Scale.x) > 1e-5f) ? (1.0f / Scale.x) : 1.0f,
-        (std::abs(Scale.y) > 1e-5f) ? (1.0f / Scale.y) : 1.0f,
-        (std::abs(Scale.z) > 1e-5f) ? (1.0f / Scale.z) : 1.0f,
-    };
-}
-
 core::WorldPosition64 ModelToWorld(const LocomotionFrameInfo& Frame, const core::Vec3& ModelPosition) noexcept {
     return Frame.EntityWorldPosition.Translated(Frame.EntityWorldRotation * (ModelPosition * Frame.EntityWorldScale));
 }
@@ -341,11 +333,8 @@ void DampLift(
     const f32 GoalM = Frame.Grounded ? std::max(SwingLiftM, -Animated.HeightM) : SwingLiftM;
     const bool BelowFloor = Frame.Grounded && Animated.HeightM + Foot.LiftM < 0.0f;
     const f32 HalfLifeSec = BelowFloor ? Settings.OutOfFloorHalfLifeSec : Settings.LiftHalfLifeSec;
-    core::Vec3 Lift{0.0f, Foot.LiftM, 0.0f};
-    core::Vec3 LiftVelocity{0.0f, Foot.LiftVelocityMps, 0.0f};
-    DampSpring(Lift, LiftVelocity, core::Vec3{0.0f, GoalM, 0.0f}, HalfLifeSec, Frame.DeltaSec);
-    Foot.LiftM = std::max(0.0f, Lift.y);
-    Foot.LiftVelocityMps = LiftVelocity.y;
+    DampSpring(Foot.LiftM, Foot.LiftVelocityMps, GoalM, HalfLifeSec, Frame.DeltaSec);
+    Foot.LiftM = std::max(0.0f, Foot.LiftM);
 }
 
 void RememberShownFoot(
@@ -457,6 +446,15 @@ void UpdateFootLock(
     SolveLegTo(Skeleton, Leg, AnkleTarget, FootRotation, Pose, ModelMatrices, SkinningMatrices);
 }
 
+[[nodiscard]] bool StandsStill(
+    const FootLockComponent& Settings,
+    const LocomotionFrameInfo& Frame,
+    const LocomotionAdjustmentState& State
+) {
+    return Frame.Grounded && !Frame.UsesClipContacts && State.HasPreviousVelocity &&
+        glm::length(State.PreviousVelocityMps) < Settings.StandingSpeedMps;
+}
+
 void StartSettlingStep(
     const FootLockComponent& Settings,
     const LocomotionFrameInfo& Frame,
@@ -465,8 +463,7 @@ void StartSettlingStep(
     if (!(Frame.DeltaSec > 0.0f)) {
         return;
     }
-    const bool Standing = Frame.Grounded && !Frame.UsesClipContacts && State.HasPreviousVelocity &&
-        glm::length(State.PreviousVelocityMps) < Settings.StandingSpeedMps;
+    const bool Standing = StandsStill(Settings, Frame, State);
     State.StandingSec = Standing ? State.StandingSec + Frame.DeltaSec : 0.0f;
     if (!Standing) {
         State.LeftFoot.Settling = false;
@@ -517,15 +514,14 @@ void MoveHipsOverFeet(
     }
     InOutLocalPoses[HipsIndex].Translation += LocalDrop;
     RotateJointInModelSpace(Skeleton, Joints.Spine, glm::angleAxis(SpineBendRad, LeftAxis), InOutLocalPoses);
-    const core::Vec3 SideAxis = LeftAxis;
-    const core::Quat Arms = glm::angleAxis(-SpineBendRad * ArmHangRatio, SideAxis);
+    const core::Quat Arms = glm::angleAxis(-SpineBendRad * ArmHangRatio, LeftAxis);
     for (const i32 Arm : {Joints.LeftUpperArm, Joints.RightUpperArm}) {
         if (IsValidJointIndex(Arm, Count)) {
             RotateJointInModelSpace(Skeleton, Arm, Arms, InOutLocalPoses);
         }
     }
     if (IsValidJointIndex(Joints.Neck, Count)) {
-        RotateJointInModelSpace(Skeleton, Joints.Neck, glm::angleAxis(-HeadUpRad, SideAxis), InOutLocalPoses);
+        RotateJointInModelSpace(Skeleton, Joints.Neck, glm::angleAxis(-HeadUpRad, LeftAxis), InOutLocalPoses);
     }
     ComputeModelAndSkinningMatrices(Skeleton, InOutLocalPoses, InOutModelMatrices, InOutSkinningMatrices);
     SolveLegTo(Skeleton, Left, LeftAnkle, InOutLocalPoses, InOutModelMatrices, InOutSkinningMatrices);
@@ -629,17 +625,13 @@ void ApplyLocomotionLean(
         const f32 ForwardMps2 = glm::dot(Local, core::Axis::Forward);
         const f32 TargetRightRad = Leans ? std::clamp(RightMps2 * RadPerMps2, -MaxLeanRad, MaxLeanRad) : 0.0f;
         const f32 TargetForwardRad = Leans ? std::clamp(ForwardMps2 * RadPerMps2, -MaxLeanRad, MaxLeanRad) : 0.0f;
-        core::Vec3 Lean{State.LeanRad.x, State.LeanRad.y, 0.0f};
-        core::Vec3 Velocity{State.LeanVelocityPerSec.x, State.LeanVelocityPerSec.y, 0.0f};
         DampSpring(
-            Lean,
-            Velocity,
-            core::Vec3{TargetRightRad + UphillRad.x, TargetForwardRad + UphillRad.y, 0.0f},
+            State.LeanRad,
+            State.LeanVelocityPerSec,
+            core::Vec2{TargetRightRad, TargetForwardRad} + UphillRad,
             Settings.LeanHalfLifeSec,
             Frame.DeltaSec
         );
-        State.LeanRad = core::Vec2{Lean.x, Lean.y};
-        State.LeanVelocityPerSec = core::Vec2{Velocity.x, Velocity.y};
     }
     if (std::abs(State.LeanRad.x) < 1e-5f && std::abs(State.LeanRad.y) < 1e-5f) {
         return;
@@ -696,11 +688,12 @@ void ApplyLandingAbsorption(
             State.LandingDropVelocityMps = -KickMps * std::lerp(1.0f, Settings.RunningScale, Running * (1.0f - Hard));
             State.FallSpeedMps = 0.0f;
         }
-        core::Vec3 Drop{0.0f, State.LandingDropM, 0.0f};
-        core::Vec3 DropVelocity{0.0f, State.LandingDropVelocityMps, 0.0f};
-        DecaySpring(Drop, DropVelocity, Settings.RecoverHalfLifeSec, Frame.DeltaSec);
-        State.LandingDropM = Frame.Grounded ? Drop.y : 0.0f;
-        State.LandingDropVelocityMps = Frame.Grounded ? DropVelocity.y : 0.0f;
+        if (Frame.Grounded) {
+            DecaySpring(State.LandingDropM, State.LandingDropVelocityMps, Settings.RecoverHalfLifeSec, Frame.DeltaSec);
+        } else {
+            State.LandingDropM = 0.0f;
+            State.LandingDropVelocityMps = 0.0f;
+        }
     }
     if (std::abs(State.LandingDropM) < 1e-4f) {
         return;
@@ -729,12 +722,8 @@ void ApplyCrouchPose(
     std::vector<core::Mat4>& InOutSkinningMatrices
 ) {
     if (Frame.DeltaSec > 0.0f) {
-        core::Vec3 Crouch{State.Crouch, 0.0f, 0.0f};
-        core::Vec3 Velocity{State.CrouchVelocityPerSec, 0.0f, 0.0f};
         const f32 Target = (Frame.Crouching && Frame.Grounded) ? 1.0f : 0.0f;
-        DampSpring(Crouch, Velocity, core::Vec3{Target, 0.0f, 0.0f}, Settings.HalfLifeSec, Frame.DeltaSec);
-        State.Crouch = Crouch.x;
-        State.CrouchVelocityPerSec = Velocity.x;
+        DampSpring(State.Crouch, State.CrouchVelocityPerSec, Target, Settings.HalfLifeSec, Frame.DeltaSec);
     }
     if (State.Crouch < 1e-3f) {
         return;
@@ -833,8 +822,7 @@ void ApplyFootLock(
         .Toes = Joints.RightToes
     };
     StartSettlingStep(Settings, Frame, State);
-    const bool BodyStanding = Frame.Grounded && !Frame.UsesClipContacts && State.HasPreviousVelocity &&
-        glm::length(State.PreviousVelocityMps) < Settings.StandingSpeedMps;
+    const bool BodyStanding = StandsStill(Settings, Frame, State);
     if (State.PinnedHipsDropM > 1e-4f) {
         MoveHipsOverFeet(
             Skeleton,
@@ -874,11 +862,14 @@ void ApplyFootLock(
     if (Frame.DeltaSec > 0.0f) {
         const f32 NeededM = State.PinnedHipsDropM + std::max(HipsDropM[0], HipsDropM[1]);
         const f32 GoalM = BodyStanding ? std::max(0.0f, NeededM) : 0.0f;
-        core::Vec3 Drop{0.0f, State.PinnedHipsDropM, 0.0f};
-        core::Vec3 Velocity{0.0f, State.PinnedHipsDropVelocityMps, 0.0f};
-        DampSpring(Drop, Velocity, core::Vec3{0.0f, GoalM, 0.0f}, Settings.PinnedHipsHalfLifeSec, Frame.DeltaSec);
-        State.PinnedHipsDropM = std::max(0.0f, Drop.y);
-        State.PinnedHipsDropVelocityMps = Velocity.y;
+        DampSpring(
+            State.PinnedHipsDropM,
+            State.PinnedHipsDropVelocityMps,
+            GoalM,
+            Settings.PinnedHipsHalfLifeSec,
+            Frame.DeltaSec
+        );
+        State.PinnedHipsDropM = std::max(0.0f, State.PinnedHipsDropM);
     }
 }
 

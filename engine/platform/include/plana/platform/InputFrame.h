@@ -144,8 +144,51 @@ enum class KeyCode : u8 {
     Count = 122,
 };
 
-inline constexpr usize KeyBitWordCount = 2;
-static_assert(static_cast<usize>(KeyCode::Count) <= KeyBitWordCount * 64u);
+class KeySet {
+public:
+    [[nodiscard]] constexpr bool Contains(KeyCode Key) const noexcept {
+        return Key < KeyCode::Count && (Words[WordIndex(Key)] & Bit(Key)) != 0;
+    }
+
+    constexpr void Add(KeyCode Key) noexcept {
+        if (Key < KeyCode::Count) {
+            Words[WordIndex(Key)] |= Bit(Key);
+        }
+    }
+
+    constexpr void Remove(KeyCode Key) noexcept {
+        if (Key < KeyCode::Count) {
+            Words[WordIndex(Key)] &= ~Bit(Key);
+        }
+    }
+
+    constexpr void AddAll(const KeySet& Other) noexcept {
+        for (usize Word = 0; Word < Words.size(); ++Word) {
+            Words[Word] |= Other.Words[Word];
+        }
+    }
+
+    [[nodiscard]] constexpr KeySet Without(const KeySet& Other) const noexcept {
+        KeySet Rest = *this;
+        for (usize Word = 0; Word < Words.size(); ++Word) {
+            Rest.Words[Word] &= ~Other.Words[Word];
+        }
+        return Rest;
+    }
+
+private:
+    static constexpr usize BitsPerWord = 64;
+
+    [[nodiscard]] static constexpr usize WordIndex(KeyCode Key) noexcept {
+        return static_cast<usize>(Key) / BitsPerWord;
+    }
+
+    [[nodiscard]] static constexpr u64 Bit(KeyCode Key) noexcept {
+        return 1ULL << (static_cast<usize>(Key) % BitsPerWord);
+    }
+
+    std::array<u64, (static_cast<usize>(KeyCode::Count) + BitsPerWord - 1) / BitsPerWord> Words{};
+};
 
 struct InputFrame {
     u64 Tick = 0;
@@ -166,54 +209,54 @@ struct InputFrame {
     bool HasGamepadAnalog = false;
     bool LastGamepadUnplugged = false;
 
-    std::array<u64, KeyBitWordCount> KeysDownMask{};
-    std::array<u64, KeyBitWordCount> KeysPressedMask{};
-    std::array<u64, KeyBitWordCount> KeysReleasedMask{};
+    KeySet KeysDown;
+    KeySet KeysPressed;
+    KeySet KeysReleased;
 
     bool QuitRequested = false;
     bool Injected = false;
 
     [[nodiscard]] constexpr bool IsKeyDown(KeyCode Key) const noexcept {
-        return HasKeyBit(KeysDownMask, Key);
+        return KeysDown.Contains(Key);
     }
 
     [[nodiscard]] constexpr bool WasKeyPressed(KeyCode Key) const noexcept {
-        return HasKeyBit(KeysPressedMask, Key);
+        return KeysPressed.Contains(Key);
     }
 
     [[nodiscard]] constexpr bool WasKeyReleased(KeyCode Key) const noexcept {
-        return HasKeyBit(KeysReleasedMask, Key);
+        return KeysReleased.Contains(Key);
     }
 
-    constexpr void AddKeyDownChanges(const std::array<u64, KeyBitWordCount>& PreviousKeysDownMask) noexcept {
-        for (usize Word = 0; Word < KeyBitWordCount; ++Word) {
-            KeysPressedMask[Word] |= KeysDownMask[Word] & ~PreviousKeysDownMask[Word];
-            KeysReleasedMask[Word] |= ~KeysDownMask[Word] & PreviousKeysDownMask[Word];
-        }
+    constexpr void AddKeyDownChanges(const KeySet& PreviousKeysDown) noexcept {
+        KeysPressed.AddAll(KeysDown.Without(PreviousKeysDown));
+        KeysReleased.AddAll(PreviousKeysDown.Without(KeysDown));
     }
 
     constexpr void RecordKeyEvent(KeyCode Key, bool Down) noexcept {
-        SetKeyBit(Down ? KeysPressedMask : KeysReleasedMask, Key, true);
+        (Down ? KeysPressed : KeysReleased).Add(Key);
     }
 
     constexpr void SetKeyDown(KeyCode Key, bool Down) noexcept {
-        SetKeyBit(KeysDownMask, Key, Down);
+        if (Down) {
+            KeysDown.Add(Key);
+        } else {
+            KeysDown.Remove(Key);
+        }
     }
 
     constexpr void ConsumeKeyPress(KeyCode Key) noexcept {
-        SetKeyBit(KeysPressedMask, Key, false);
+        KeysPressed.Remove(Key);
     }
 
     constexpr void ClearKeyTransitions() noexcept {
-        KeysPressedMask = {};
-        KeysReleasedMask = {};
+        KeysPressed = {};
+        KeysReleased = {};
     }
 
     constexpr void AddKeyTransitions(const InputFrame& Other) noexcept {
-        for (usize Word = 0; Word < KeyBitWordCount; ++Word) {
-            KeysPressedMask[Word] |= Other.KeysPressedMask[Word];
-            KeysReleasedMask[Word] |= Other.KeysReleasedMask[Word];
-        }
+        KeysPressed.AddAll(Other.KeysPressed);
+        KeysReleased.AddAll(Other.KeysReleased);
     }
 
     constexpr void ClearControls() noexcept {
@@ -227,30 +270,8 @@ struct InputFrame {
         RawLeftTrigger = 0.0f;
         RawRightTrigger = 0.0f;
         HasGamepadAnalog = false;
-        KeysDownMask = {};
+        KeysDown = {};
         ClearKeyTransitions();
-    }
-
-private:
-    [[nodiscard]] static constexpr bool HasKeyBit(const std::array<u64, KeyBitWordCount>& Mask, KeyCode Key) noexcept {
-        const auto BitIndex = static_cast<usize>(Key);
-        if (BitIndex >= static_cast<usize>(KeyCode::Count)) {
-            return false;
-        }
-        return (Mask[BitIndex / 64u] & (1ULL << (BitIndex % 64u))) != 0;
-    }
-
-    static constexpr void SetKeyBit(std::array<u64, KeyBitWordCount>& Mask, KeyCode Key, bool Set) noexcept {
-        const auto BitIndex = static_cast<usize>(Key);
-        if (BitIndex >= static_cast<usize>(KeyCode::Count)) {
-            return;
-        }
-        const u64 Bit = 1ULL << (BitIndex % 64u);
-        if (Set) {
-            Mask[BitIndex / 64u] |= Bit;
-        } else {
-            Mask[BitIndex / 64u] &= ~Bit;
-        }
     }
 };
 

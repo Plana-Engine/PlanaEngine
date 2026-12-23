@@ -2,8 +2,12 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <span>
+#include <string>
+#include <vector>
 
+#include "AnimationEvaluation.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/anim/ClipChannels.h"
 #include "plana/anim/TwoBoneIk.h"
@@ -19,25 +23,18 @@ void SampleMorphWeightChannels(
     std::vector<ActiveMorphWeightEntry>& OutMorphWeights
 ) {
     OutMorphWeights.clear();
-    if (Clip.Channels.empty()) {
-        return;
-    }
-
     const f32 EvaluationTime = ResolveClipTime(Clip, TimeSec, Looping);
 
     for (const asset::AnimationChannelBinaryDescription& Ch : Clip.Channels) {
-        if (Ch.TargetProperty != asset::AnimationTargetProperty::MorphWeights || Ch.SampleCount == 0) {
+        if (Ch.TargetProperty != asset::AnimationTargetProperty::MorphWeights) {
             continue;
         }
         const u32 Arity = std::max<u32>(1u, Ch.ValueArity);
-        if (static_cast<u64>(Ch.FirstTimeIndex) + Ch.SampleCount > Clip.KeyframeTimes.size() ||
-            static_cast<u64>(Ch.FirstValueIndex) + static_cast<u64>(Ch.SampleCount) * Arity >
-                Clip.KeyframeValues.size()) {
+        const std::optional<std::span<const f32>> Times = FindChannelTimes(Clip, Ch, Arity);
+        if (!Times) {
             continue;
         }
-
-        const std::span<const f32> Times(Clip.KeyframeTimes.data() + Ch.FirstTimeIndex, Ch.SampleCount);
-        const auto [Frame0, Frame1, Alpha] = FindClipKeySegment(Times, EvaluationTime, Ch.Interpolation);
+        const auto [Frame0, Frame1, Alpha] = FindClipKeySegment(*Times, EvaluationTime, Ch.Interpolation);
 
         std::string MeshPath;
         if ((Ch.ChannelFlags & asset::AnimationChannelFlags::HasTargetName) != 0 &&
@@ -65,6 +62,19 @@ void SampleMorphWeightChannels(
     }
 }
 
+[[nodiscard]] std::optional<core::Vec3> FindHipsBindPosition(
+    const asset::SkeletonAssetData* OptionalSkeleton,
+    const asset::HumanoidAvatarData& Avatar
+) {
+    const i32 Hips = Avatar.FindJointIndex(asset::HumanoidBoneId::Hips);
+    if (OptionalSkeleton == nullptr || !IsValidJointIndex(Hips, OptionalSkeleton->Joints.size())) {
+        return std::nullopt;
+    }
+    std::vector<core::Mat4> BindMatrices;
+    asset::ComputeSkeletonBindModelMatrices(*OptionalSkeleton, BindMatrices);
+    return core::Vec3{BindMatrices[static_cast<usize>(Hips)][3]};
+}
+
 }  // namespace
 
 RetargetRigPair BuildRetargetRigPair(
@@ -83,32 +93,14 @@ RetargetRigPair BuildRetargetRigPair(
         return Pair;
     }
 
-    Pair.IsIdentityPassThrough = false;
     const f32 SafeSourceHips = std::max(0.15f, SourceAvatar.ReferenceHipsHeightM);
     const f32 SafeTargetHips = std::max(0.15f, TargetAvatar.ReferenceHipsHeightM);
     Pair.HipsHeightScale = std::clamp(SafeTargetHips / SafeSourceHips, 0.2f, 5.0f);
 
-    std::vector<core::Mat4> TargetBindMatrices;
-    asset::ComputeSkeletonBindModelMatrices(TargetSkeleton, TargetBindMatrices);
-    if (const i32 TargetHips = TargetAvatar.FindJointIndex(asset::HumanoidBoneId::Hips);
-        IsValidJointIndex(TargetHips, TargetBindMatrices.size())) {
-        Pair.TargetHipsBindModelPosition = core::Vec3{TargetBindMatrices[static_cast<usize>(TargetHips)][3]};
-    } else {
-        Pair.TargetHipsBindModelPosition = core::Vec3{0.0f, SafeTargetHips, 0.0f};
-    }
-
-    if (OptionalSourceSkeleton != nullptr) {
-        std::vector<core::Mat4> SourceBindMatrices;
-        asset::ComputeSkeletonBindModelMatrices(*OptionalSourceSkeleton, SourceBindMatrices);
-        if (const i32 SourceHips = SourceAvatar.FindJointIndex(asset::HumanoidBoneId::Hips);
-            IsValidJointIndex(SourceHips, SourceBindMatrices.size())) {
-            Pair.SourceHipsBindModelPosition = core::Vec3{SourceBindMatrices[static_cast<usize>(SourceHips)][3]};
-        } else {
-            Pair.SourceHipsBindModelPosition = core::Vec3{0.0f, SafeSourceHips, 0.0f};
-        }
-    } else {
-        Pair.SourceHipsBindModelPosition = core::Vec3{0.0f, SafeSourceHips, 0.0f};
-    }
+    Pair.TargetHipsBindModelPosition =
+        FindHipsBindPosition(&TargetSkeleton, TargetAvatar).value_or(core::Vec3{0.0f, SafeTargetHips, 0.0f});
+    Pair.SourceHipsBindModelPosition =
+        FindHipsBindPosition(OptionalSourceSkeleton, SourceAvatar).value_or(core::Vec3{0.0f, SafeSourceHips, 0.0f});
 
     for (usize BoneIndex = 0; BoneIndex < asset::HumanoidBoneCount; ++BoneIndex) {
         const asset::HumanoidBoneMapping& SourceMap = SourceAvatar.Bones[BoneIndex];
@@ -158,15 +150,7 @@ void SampleClipRetargeted(
     ComputeModelMatrices(*OptionalSourceSkeleton, Scratch.SourceLocalPose, Scratch.SourceModelMatrices);
 
     const usize TargetJointCount = TargetSkeleton.Joints.size();
-    OutLocalPoses.resize(TargetJointCount);
-    for (usize JIndex = 0; JIndex < TargetJointCount; ++JIndex) {
-        const asset::SkeletonJointDescription& Joint = TargetSkeleton.Joints[JIndex];
-        OutLocalPoses[JIndex] = JointLocalTransform{
-            .Translation = Joint.BindTranslation,
-            .Rotation = Joint.BindRotation,
-            .Scale = Joint.BindScale,
-        };
-    }
+    InitializeBindPose(TargetSkeleton, OutLocalPoses);
 
     Scratch.TargetModelRotations.assign(TargetJointCount, core::Quat{1.0f, 0.0f, 0.0f, 0.0f});
     Scratch.TargetModelScales.assign(TargetJointCount, core::Vec3{1.0f, 1.0f, 1.0f});
@@ -204,13 +188,8 @@ void SampleClipRetargeted(
                 if (!HasParent) {
                     OutLocalPoses[JIndex].Translation = DesiredModelPosition;
                 } else {
-                    const core::Vec3 InverseParentScale{
-                        (std::abs(ParentModelScale.x) > 1e-5f) ? (1.0f / ParentModelScale.x) : 1.0f,
-                        (std::abs(ParentModelScale.y) > 1e-5f) ? (1.0f / ParentModelScale.y) : 1.0f,
-                        (std::abs(ParentModelScale.z) > 1e-5f) ? (1.0f / ParentModelScale.z) : 1.0f,
-                    };
                     OutLocalPoses[JIndex].Translation = TargetJoint.BindTranslation +
-                        ((glm::inverse(ParentModelRotation) * ScaledDelta) * InverseParentScale);
+                        ((glm::inverse(ParentModelRotation) * ScaledDelta) * SafeInverseScale(ParentModelScale));
                 }
             }
         } else {
