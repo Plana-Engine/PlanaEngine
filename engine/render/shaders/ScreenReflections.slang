@@ -104,6 +104,11 @@ float DepthBehindScene(float2 Uv, float RayZ) {
     return RayZ - ViewDepthFromDevice(SampleDeviceDepth(Uv));
 }
 
+[shader("fragment")]
+float CopyDepthMain(FullscreenOutput Input) : SV_Depth {
+    return SampleDeviceDepth(Input.Uv);
+}
+
 struct RayHit {
     bool Hit;
     float2 Uv;

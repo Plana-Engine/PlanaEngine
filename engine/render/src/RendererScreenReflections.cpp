@@ -70,6 +70,59 @@ void Renderer::ImplState::DestroyScreenReflectionTargets() {
     Targets.ScreenReflectionAccumulatedFrame.reset();
 }
 
+void Renderer::ImplState::AddGlassReflectorPasses(FrameState& F, const ScreenReflectionPushConstants& Shared) {
+    if (F.ReflectionDepth == nullptr) {
+        return;
+    }
+    const u32 ViewW = F.ViewW;
+    const u32 ViewH = F.ViewH;
+    Graph.AddPass(
+        "ReflectionDepthCopyPass",
+        [&](RenderGraph::PassBuilder& Builder) {
+            ScreenReflectionPushConstants Push = Shared;
+            Push.DepthBindless = Builder.ReadTexture(*F.PrepassDepth);
+            Builder.WriteClearedDepth(*F.ReflectionDepth);
+            return Push;
+        },
+        [this, ViewW, ViewH](rhi::CommandList& PassCommand, const ScreenReflectionPushConstants& Push) {
+            PassCommand.SetFullscreenViewport(ViewW, ViewH);
+            PassCommand.BindGraphicsPipeline(Pipelines.ReflectionDepthCopyPipeline);
+            PassCommand.PushConstants(Pipelines.ReflectionDepthCopyPipeline, &Push, sizeof(Push), 0);
+            PassCommand.Draw(3, 1, 0, 0);
+            ++LastStats.DrawCalls;
+        }
+    );
+    Graph.AddPass(
+        "GlassNormalRoughnessPass",
+        [&](RenderGraph::PassBuilder& Builder) {
+            Builder.WriteOverDepth(*F.ReflectionDepth);
+            Builder.WriteOverColor(Targets.PrepassNormalRoughness);
+            PbrPushConstants Push = ReadPbrGeometry(F, Builder);
+            Push.UseExplicitInstance = 1u;
+            Push.PassFlags = interop::PassFlagNoSceneDepth;
+            return Push;
+        },
+        [this, &F, ViewW, ViewH](rhi::CommandList& PassCommand, PbrPushConstants Push) {
+            PassCommand.SetSceneViewport(ViewW, ViewH);
+            PassCommand.BindVertexBuffer(AssetCache.GetVertexBuffer().GetHandle());
+            PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer().GetHandle());
+            for (const TransparentDrawItem& Item : F.TransparentDraws) {
+                if (!Item.CustomShaderPath.empty()) {
+                    continue;
+                }
+                const rhi::GraphicsPipelineHandle Pipeline = Item.DoubleSided
+                    ? Pipelines.GlassNormalRoughnessDoubleSidedPipeline
+                    : Pipelines.GlassNormalRoughnessSingleSidedPipeline;
+                PassCommand.BindGraphicsPipeline(Pipeline);
+                Push.ExplicitInstanceIndex = Item.InstanceIndex;
+                PassCommand.PushConstants(Pipeline, &Push, sizeof(Push), 0);
+                DrawInstance(PassCommand, F.CpuInstances[Item.InstanceIndex]);
+                ++LastStats.DrawCalls;
+            }
+        }
+    );
+}
+
 void Renderer::ImplState::AddScreenReflectionPasses(FrameState& F) {
     if (!F.RunScreenReflections) {
         return;
@@ -117,13 +170,16 @@ void Renderer::ImplState::AddScreenReflectionPasses(FrameState& F) {
     Shared.ScreenEdgeFade = std::max(Advanced.ScreenReflectionEdgeFadeFraction, 0.001f);
     Shared.ThicknessPerM = Advanced.ScreenReflectionThicknessPerM;
 
+    AddGlassReflectorPasses(F, Shared);
+    GraphTexture& SurfaceDepth = F.ReflectionDepth != nullptr ? *F.ReflectionDepth : *F.PrepassDepth;
+
     const rhi::GraphicsPipelineHandle TracePipeline =
         RayScene.Active ? Pipelines.ScreenReflectionTraceWithRaysPipeline : Pipelines.ScreenReflectionTracePipeline;
     Graph.AddPass(
         "ScreenReflectionTracePass",
         [&](RenderGraph::PassBuilder& Builder) {
             ScreenReflectionPushConstants Push = Shared;
-            Push.DepthBindless = Builder.ReadTexture(*F.PrepassDepth);
+            Push.DepthBindless = Builder.ReadTexture(SurfaceDepth);
             Push.NormalRoughnessBindless = Builder.ReadTexture(Targets.PrepassNormalRoughness);
             Push.HistoryBindless = Builder.ReadTexture(Targets.TaaHistory[PreviousIndex]);
             if (RayScene.Active) {
@@ -148,7 +204,7 @@ void Renderer::ImplState::AddScreenReflectionPasses(FrameState& F) {
         "ScreenReflectionResolvePass",
         [&](RenderGraph::PassBuilder& Builder) {
             ScreenReflectionPushConstants Push = Shared;
-            Push.DepthBindless = Builder.ReadTexture(*F.PrepassDepth);
+            Push.DepthBindless = Builder.ReadTexture(SurfaceDepth);
             Push.NormalRoughnessBindless = Builder.ReadTexture(Targets.PrepassNormalRoughness);
             Push.SourceBindless = Builder.ReadTexture(Targets.ScreenReflection[TracedReflectionIndex]);
             Push.HitDistanceBindless = Builder.ReadTexture(Targets.ScreenReflection[ReflectionHitDistanceIndex]);
