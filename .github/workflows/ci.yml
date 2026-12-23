@@ -288,7 +288,7 @@ jobs:
           ctest --preset $env:PRESET
           exit $LASTEXITCODE
 
-      # The sample games as Windows shipping games, packaged (plana_cooker --package) outside the checkout, like the
+      # The sample games as Windows shipping games, packaged (package_game.py) outside the checkout, like the
       # Linux shipping step. Shipping builds link every library and the Visual C++ runtime statically (/MT), so their
       # objects do not come from the windows-release build's sccache; that build's plana cooks the shaders. The runner
       # has no Vulkan driver, so the packages run without --render. Standing in for "a PC without the SDK": every DLL
@@ -301,20 +301,14 @@ jobs:
         if: matrix.preset == 'windows-release' && matrix.name == 'build' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
         shell: pwsh
         run: |
-          cmake --preset windows-shipping
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          cmake --build --preset windows-shipping
-          if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          build/windows-release/bin/plana.exe --cook-shaders build/windows-shipping/bin/shaders/cooked
+          $packages = Join-Path $env:RUNNER_TEMP "package"
+          python scripts/dev/package_game.py --all --output $packages
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           # Every game the build made (games/*/plana_project.json), from the build's own game registry.
           $projects = (Get-Content build/windows-shipping/bin/projects.json -Raw | ConvertFrom-Json).projects
           foreach ($project in $projects) {
             $game = [IO.Path]::GetFileNameWithoutExtension($project.executable)
-            $package = Join-Path $env:RUNNER_TEMP "package/$game"
-            build/windows-shipping/bin/plana_cooker.exe --package $project.name --input build/windows-shipping/bin `
-              --output $package
-            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            $package = Join-Path $packages $project.name
             $binaries = @(Get-ChildItem $package -Recurse -File -Include *.exe, *.dll)
             $packaged = $binaries | ForEach-Object { $_.Name.ToLowerInvariant() }
             foreach ($binary in $binaries) {
@@ -389,10 +383,11 @@ jobs:
           key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
 
   # Mutation testing (scripts/ci/mutation_changed_lines.py): Mull plants small faults in the engine/tools/games lines
-  # changed since the previous nightly run (rendering and Editor left out) and reports how many of them the tests that
-  # cover those files notice (fewer than 60% shows as a failed job). Report only: not part of the "CI" check. It ran on
-  # every pull request until Dec 2026, where it failed (not required) in 29 of 70 failed runs and was the last job of
-  # most runs. A manual run on a branch mutates the lines of its last commit.
+  # changed since the previous nightly run (rendering and Editor left out) and reports how many of them the tests of
+  # their own file notice (fewer than 60% shows as a failed job). The script stops by itself before the timeout below
+  # and reports what it checked until then. Report only: not part of the "CI" check. It ran on every pull request until
+  # Dec 2026, where it failed (not required) in 29 of 70 failed runs and was the last job of most runs. A manual run on
+  # a branch mutates the lines of its last commit.
   # The Clang build has no build cache entry of its own, to keep the shared cache small. This job runs on ubuntu-24.04
   # (Clang 19 and Mull packages) while the other Linux jobs use ubuntu-latest, so it keeps its own vcpkg archives.
   mutation:
@@ -449,7 +444,7 @@ jobs:
           curl -1sLf 'https://dl.cloudsmith.io/public/mull-project/mull-stable/setup.deb.sh' | sudo -E bash
           # mull-19 needs the mull package of its own version, and the repository can publish a newer mull before the
           # matching mull-19 (0.39.2 came without one), so both are pinned; scripts/check/wsl_checks.sh pins the same.
-          sudo apt-get install -y --no-install-recommends clang-19 libclang-rt-19-dev llvm-19 mull-19=0.39.1 mull=0.39.1 gdb ninja-build pkg-config curl zip unzip tar nasm ffmpeg \
+          sudo apt-get install -y --no-install-recommends clang-19 libclang-rt-19-dev llvm-19 mull-19=0.39.1 mull=0.39.1 ninja-build pkg-config curl zip unzip tar nasm ffmpeg \
             libvulkan1 libxcb1-dev libx11-dev libx11-xcb-dev libxrandr-dev libwayland-dev
           mull-runner --version
           ls -l /usr/lib/mull-ir-frontend-19
@@ -701,13 +696,11 @@ jobs:
       # or shader compiler), so game code that reaches for a development tool fails to link here. The engine objects
       # other than rhi and render match this job's headless-release build above, so they come from its sccache. The shaders
       # are cooked by that build's plana and drawn once (--render) from the cooked SPIR-V, then again from the game's
-      # package (plana_cooker --package).
+      # package (scripts/dev/package_game.py builds the games and the packages).
       - name: Build and run the shipping games
         if: matrix.name == 'shipping games'
         run: |
-          cmake --preset headless-shipping
-          cmake --build --preset headless-shipping
-          build/headless-release/bin/plana --cook-shaders build/headless-shipping/bin/shaders/cooked
+          python3 -B scripts/dev/package_game.py --all --output "$RUNNER_TEMP/package"
           # Every game the build made (games/*/plana_project.json), from the build's own game registry.
           games=$(python3 -c 'import json, sys; print(*(p["executable"] for p in json.load(open(sys.argv[1]))["projects"]))' \
             build/headless-shipping/bin/projects.json)
@@ -722,10 +715,7 @@ jobs:
               exit 1
             fi
             # The game package runs from a folder outside the checkout, so its content comes only from its .pak.
-            package="$RUNNER_TEMP/package/$game"
-            build/headless-shipping/bin/plana_cooker --package "${game#plana_}" --input build/headless-shipping/bin \
-              --output "$package"
-            "$package/$game" --frames 2 --render
+            "$RUNNER_TEMP/package/${game#plana_}/$game" --frames 2 --render
           done
 
       # Every sample game's AI playtests (games/<game>/content/playtests) from start to goal, unattended, soaked over

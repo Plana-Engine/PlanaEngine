@@ -72,6 +72,7 @@ enum class ShortcutCommand : u8 {
     GizmoScale,
     SearchCommands,
     OpenPreferences,
+    OpenProjectSettings,
     ViewWireframe,
     ViewUnlit,
     ViewLit,
@@ -107,7 +108,7 @@ struct EditorShortcut {
 // lists it. Add an Editor key here, never as a bare key check. Only rows marked InTextInput work while a text box has
 // focus, and only rows marked WhileGameHasInput while the game plays with the input: every other key, function keys
 // included, is then the game's.
-inline constexpr std::array<EditorShortcut, 35> EditorShortcuts = {{
+inline constexpr std::array<EditorShortcut, 36> EditorShortcuts = {{
     {.Command = ShortcutCommand::ShowHelp,
      .Name = "show_help",
      .Group = ShortcutGroup::General,
@@ -124,6 +125,11 @@ inline constexpr std::array<EditorShortcut, 35> EditorShortcuts = {{
      .Group = ShortcutGroup::General,
      .Chord = {.Key = platform::KeyCode::Comma, .Ctrl = true},
      .Action = "Editor Preferences: show / hide"},
+    {.Command = ShortcutCommand::OpenProjectSettings,
+     .Name = "open_project_settings",
+     .Group = ShortcutGroup::General,
+     .Chord = {.Key = platform::KeyCode::Comma, .Ctrl = true, .Shift = true},
+     .Action = "Project Settings: show / hide"},
     {.Command = ShortcutCommand::RenameSelected,
      .Name = "rename_selected",
      .Group = ShortcutGroup::Edit,
