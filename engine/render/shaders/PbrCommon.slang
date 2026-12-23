@@ -167,7 +167,7 @@ public uint SelectLocalShadowTile(GpuLocalLight Light, float3 P, uint LocalShado
 
 public float LocalShadowTangentHalfFov(GpuLocalLight Light, float TileTexels) {
     if (!IsSpotLocalLight(Light)) {
-        return 1.0 + 6.0 / max(TileTexels, 8.0);
+        return 1.0 + 2.0 * PointShadowGuardTexels / max(TileTexels, 8.0);
     }
     float CosOuter = clamp(Light.DirectionAndCosOuter.w, 0.05, 1.0);
     return sqrt(max(1.0 - CosOuter * CosOuter, 0.0)) / CosOuter;
