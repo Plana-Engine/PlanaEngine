@@ -17,7 +17,7 @@ namespace plana::editor {
 
 const core::TypeDescriptor& EditorFieldItem::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<EditorFieldItem>("One row of the Editor's Details or World Settings list")
+        core::TypeBuilder<EditorFieldItem>("One row of the Editor's Details, World Settings or Project Settings list")
             .Field("Template", &EditorFieldItem::Template)
             .Field("Label", &EditorFieldItem::Label)
             .Field("LabelStyle", &EditorFieldItem::LabelStyle)
@@ -386,11 +386,6 @@ bool IsShownField(const core::FieldDescriptor& Field) {
 
 bool MatchesSearch(std::string_view Text, std::string_view Search) {
     return Search.empty() || core::ToLowerAscii(Text).contains(core::ToLowerAscii(Search));
-}
-
-void FieldRows::Append(const FieldRows& Other) {
-    Items.insert(Items.end(), Other.Items.begin(), Other.Items.end());
-    Sources.insert(Sources.end(), Other.Sources.begin(), Other.Sources.end());
 }
 
 void FieldRows::KeepMatching(std::string_view Search) {

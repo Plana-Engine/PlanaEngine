@@ -250,11 +250,10 @@ void GpuAssetCache::SyncMaterialBuffer() {
         return;
     }
     PLANA_PROFILE_SCOPE("GpuAssetCache::SyncMaterialBuffer");
-    const bool Uploaded = Impl->Device->UploadBufferData(
-        Impl->MaterialBuffer,
+    const bool Uploaded = Impl->MaterialBuffer.Upload(
+        *Impl->Device,
         Impl->MaterialCpuTable.data(),
-        Impl->MaterialCpuTable.size() * sizeof(GpuMaterialData),
-        0
+        Impl->MaterialCpuTable.size() * sizeof(GpuMaterialData)
     );
     Impl->MaterialsDirty = !Uploaded;
 }

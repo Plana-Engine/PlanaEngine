@@ -214,12 +214,15 @@ struct Renderer::ImplState {
 
     void UploadReflectionProbeFaceGlobals(u32 RingSlot, const GpuSceneGlobals& MainGlobals);
 
-    [[nodiscard]] bool EnsureGpuStorageBuffer(
-        rhi::BufferHandle& Buffer,
-        u32& Bindless,
+    // Loses the contents when the buffer is too small.
+    [[nodiscard]] bool EnsureStorageBuffer(
+        GraphBuffer& Buffer,
         usize SizeBytes,
-        const char* Name
+        const char* Name,
+        rhi::MemoryUsage Memory = rhi::MemoryUsage::GpuOnly
     );
+    // For counters the GPU writes and the CPU reads a few frames later.
+    [[nodiscard]] bool ClearStatsBuffer(GraphBuffer& Buffer, usize WordCount, const char* Name);
 
     void AppendObjectInstances(
         FrameState& F,
@@ -275,7 +278,6 @@ struct Renderer::ImplState {
     void UploadInstanceBuffers(const FrameState& F);
     void PopulateToonSceneGlobals(const FrameState& F, f32 PixelScale, GpuSceneGlobals& Globals) const;
     [[nodiscard]] bool UploadPbrFrameData(FrameState& F);
-    void ImportPbrResources(FrameState& F);
     void AddCullPasses(FrameState& F);
     void AddShadowPasses(FrameState& F);
 
@@ -301,10 +303,9 @@ struct Renderer::ImplState {
         bool Deformed
     );
     void ReleaseRayMeshes(u64 LastUsedBefore);
-    void AddRayScenePass(const FrameState& F);
+    void AddRayScenePass();
     [[nodiscard]] bool WantsProbeGi(const FrameState& F) const;
     [[nodiscard]] bool PrepareProbeGi(FrameState& F, GpuSceneGlobals& Globals);
-    [[nodiscard]] bool EnsureProbeGiBuffer(ProbeGiBuffer& Target, usize SizeBytes, const char* Name);
     [[nodiscard]] bool EnsureProbeGiAtlas(
         ProbeGiAtlas& Atlas,
         u32 Rows,
@@ -329,7 +330,14 @@ struct Renderer::ImplState {
     void AppendParticleMeshInstances(FrameState& F);
     void HideIdleParticleMeshInstances(FrameState& F);
     void AddParticleStepPasses(FrameState& F);
-    [[nodiscard]] ParticleSimulatePushConstants MakeParticleSimulatePush(const FrameState& F) const;
+    [[nodiscard]] OcclusionCullPushConstants UseOcclusionCullBuffers(
+        const FrameState& F,
+        RenderGraph::PassBuilder& Builder
+    );
+    [[nodiscard]] ParticleSimulatePushConstants UseParticleStepBuffers(
+        const FrameState& F,
+        RenderGraph::PassBuilder& Builder
+    );
     void RecordParticleSteps(
         rhi::CommandList& PassCommand,
         ParticleSimulatePushConstants Push,
@@ -356,8 +364,12 @@ struct Renderer::ImplState {
         u32 OutH,
         u64 UploadedIndexCount
     );
-    void DeclarePbrGeometryReads(const FrameState& F, RenderGraph::PassBuilder& Builder);
-    void ReadProbeGi(const FrameState& F, RenderGraph::PassBuilder& Builder);
+    // Declares everything a pass that draws or shades the scene's meshes reads.
+    PbrPushConstants ReadPbrGeometry(const FrameState& F, RenderGraph::PassBuilder& Builder);
+    [[nodiscard]] ShadowPushConstants ReadShadowGeometry(const FrameState& F, RenderGraph::PassBuilder& Builder);
+    void ReadRayHitGeometry(const FrameState& F, RenderGraph::PassBuilder& Builder);
+    void ReadIndirectDraws(const FrameState& F, RenderGraph::PassBuilder& Builder);
+    void ReadProbeGi(RenderGraph::PassBuilder& Builder);
 };
 
 }  // namespace plana::render

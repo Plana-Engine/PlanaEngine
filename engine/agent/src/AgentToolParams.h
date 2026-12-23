@@ -78,13 +78,6 @@ struct SimInputFrameParams {
     core::Vec2 MoveAxis{0.0f, 0.0f};
     core::Vec2 LookDelta{0.0f, 0.0f};
     core::Vec2 Pointer{0.0f, 0.0f};
-    f32 LeftTrigger = 0.0f;
-    f32 RightTrigger = 0.0f;
-    std::optional<f32> RawLeftTrigger;
-    std::optional<f32> RawRightTrigger;
-    std::optional<bool> HasGamepadAnalog;
-    std::optional<core::Vec2> RawLeftStick;
-    std::optional<core::Vec2> RawRightStick;
     std::vector<std::string> Keys;
     std::vector<std::string> Actions;
     std::unordered_map<core::StringId, f32, core::StringIdHasher> Axes;
@@ -105,7 +98,6 @@ struct SimObserveParams {
 
 struct SimStepParams {
     u64 Frames = 1;
-    bool Queue = false;
     std::vector<SimInputFrameParams> Inputs;
     std::optional<SimObserveParams> Observe;
 
@@ -120,7 +112,6 @@ struct SimSetPausedParams {
 
 struct SimRewindParams {
     f64 TimeSec = 0.0;
-    bool Queue = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -165,16 +156,45 @@ struct LogSetLevelParams {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-struct DebugDrawParams {
-    std::string Kind = "line";
-    std::optional<core::WorldPosition64> Start;
-    std::optional<core::WorldPosition64> End;
+inline constexpr core::Vec4 DefaultDebugDrawColor{0.25f, 0.95f, 0.40f, 1.0f};
+
+struct DebugDrawLineParams {
+    core::WorldPosition64 Start{};
+    core::WorldPosition64 End{};
+    core::Vec4 Color = DefaultDebugDrawColor;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct DebugDrawBoxParams {
     core::WorldPosition64 Center{};
-    core::WorldPosition64 Origin{};
     core::Vec3 HalfExtents{0.5f, 0.5f, 0.5f};
+    core::Vec4 Color = DefaultDebugDrawColor;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct DebugDrawSphereParams {
+    core::WorldPosition64 Center{};
     f32 Radius = 0.5f;
+    core::Vec4 Color = DefaultDebugDrawColor;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct DebugDrawAxesParams {
+    core::WorldPosition64 Origin{};
     f32 Length = 1.5f;
-    core::Vec4 Color{0.25f, 0.95f, 0.40f, 1.0f};
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct DebugDrawParams {
+    bool Clear = false;
+    std::optional<DebugDrawLineParams> Line;
+    std::optional<DebugDrawBoxParams> Box;
+    std::optional<DebugDrawSphereParams> Sphere;
+    std::optional<DebugDrawAxesParams> Axes;
     bool DepthTest = true;
     u32 DurationFrames = 1;
 

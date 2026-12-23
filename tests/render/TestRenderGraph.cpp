@@ -15,8 +15,7 @@ TEST_CASE("Render Graph v1 schedules passes, culls dead passes, and synthesizes 
     GraphTexture DepthTarget(plana::rhi::TextureHandle{.Index = 2, .Generation = 1});
     GraphTexture PostColorTarget(plana::rhi::TextureHandle{.Index = 4, .Generation = 1});
     GraphTexture DeadTexture(plana::rhi::TextureHandle{.Index = 3, .Generation = 1});
-    const auto ReadbackBuffer =
-        Graph.ImportBuffer("Readback", plana::rhi::BufferHandle{.Index = 1, .Generation = 1}, ResourceState::Undefined);
+    plana::render::GraphBuffer ReadbackBuffer(plana::rhi::BufferHandle{.Index = 1, .Generation = 1});
 
     Graph.AddPass(
         "DeadUnusedPass",
@@ -103,8 +102,7 @@ TEST_CASE("RenderGraph synthesizes disjoint subresource barriers and merges same
     const plana::rhi::BufferHandle DummyBuffer{.Index = 2, .Generation = 1};
 
     plana::render::GraphTexture RenderGraphArray(DummyArrayTexture, 1u, 4u);
-    const auto RenderGraphBuffer =
-        Graph.ImportBuffer("ScratchBuffer", DummyBuffer, plana::rhi::ResourceState::Undefined);
+    plana::render::GraphBuffer ScratchBuffer(DummyBuffer);
 
     Graph.AddPass(
         "WriteLayer0",
@@ -126,8 +124,8 @@ TEST_CASE("RenderGraph synthesizes disjoint subresource barriers and merges same
         "ReadWholeArrayAndDoubleTouchBuffer",
         [&](plana::render::RenderGraph::PassBuilder& Builder) {
             Builder.ReadTexture(RenderGraphArray, plana::rhi::ResourceState::ShaderRead);
-            Builder.ReadBuffer(RenderGraphBuffer, plana::rhi::ResourceState::ShaderRead);
-            Builder.WriteBuffer(RenderGraphBuffer, plana::rhi::ResourceState::StorageReadWrite);
+            Builder.ReadBuffer(ScratchBuffer, plana::rhi::ResourceState::ShaderRead);
+            Builder.WriteBuffer(ScratchBuffer, plana::rhi::ResourceState::StorageReadWrite);
             Builder.MarkSideEffect();
         },
         [](plana::rhi::CommandList&) {}
@@ -136,6 +134,7 @@ TEST_CASE("RenderGraph synthesizes disjoint subresource barriers and merges same
     REQUIRE(Graph.Compile());
     REQUIRE(Graph.GetCulledPassCount() == 0u);
     REQUIRE(RenderGraphArray.GetState() == plana::rhi::ResourceState::ShaderRead);
+    REQUIRE(ScratchBuffer.GetState() == plana::rhi::ResourceState::StorageReadWrite);
 
     const plana::core::Json Inspected = Graph.Inspect();
     const auto& Scheduled = Inspected["scheduled_passes"];
@@ -146,25 +145,25 @@ TEST_CASE("RenderGraph synthesizes disjoint subresource barriers and merges same
     REQUIRE(Scheduled[2]["barriers"].Size() == 3u);
 
     plana::render::RenderGraph OrderGraph;
-    const auto RenderGraphReadWriteBuffer =
-        OrderGraph.ImportBuffer("ReadWriteBuffer", DummyBuffer, plana::rhi::ResourceState::ShaderRead);
+    plana::render::GraphBuffer ReadWriteBuffer(DummyBuffer, plana::rhi::ResourceState::ShaderRead);
     OrderGraph.AddPass(
         "ComputeWriteThenRead",
         [&](plana::render::RenderGraph::PassBuilder& Builder) {
-            Builder.WriteBuffer(RenderGraphReadWriteBuffer, plana::rhi::ResourceState::StorageReadWrite);
-            Builder.ReadBuffer(RenderGraphReadWriteBuffer, plana::rhi::ResourceState::ShaderRead);
+            Builder.WriteBuffer(ReadWriteBuffer, plana::rhi::ResourceState::StorageReadWrite);
+            Builder.ReadBuffer(ReadWriteBuffer, plana::rhi::ResourceState::ShaderRead);
         },
         [](plana::rhi::CommandList&) {}
     );
     OrderGraph.AddPass(
         "DownstreamConsumer",
         [&](plana::render::RenderGraph::PassBuilder& Builder) {
-            Builder.ReadBuffer(RenderGraphReadWriteBuffer, plana::rhi::ResourceState::IndirectArgument);
+            Builder.ReadBuffer(ReadWriteBuffer, plana::rhi::ResourceState::IndirectArgument);
             Builder.MarkSideEffect();
         },
         [](plana::rhi::CommandList&) {}
     );
     REQUIRE(OrderGraph.Compile());
+    REQUIRE(ReadWriteBuffer.GetState() == plana::rhi::ResourceState::IndirectArgument);
     const plana::core::Json OrderJson = OrderGraph.Inspect();
     REQUIRE(OrderJson["scheduled_passes"][0]["barriers"][0]["after"] == "StorageReadWrite");
     REQUIRE(OrderJson["scheduled_passes"][1]["barriers"][0]["before"] == "StorageReadWrite");

@@ -188,10 +188,7 @@ bool Device::UploadBufferData(
     }
 
     // CreateBuffer can grow the buffer table, which would leave DestinationSlot dangling, so read it before.
-    const ResourceState PostUploadState =
-        HasBufferUsage(DestinationSlot->Description.Usage, BufferUsage::Vertex | BufferUsage::Index)
-        ? ResourceState::VertexAndIndexBuffer
-        : ResourceState::ShaderRead;
+    const ResourceState PostUploadState = StateAfterUpload(DestinationSlot->Description.Usage);
     const BufferHandle Staging = CreateBuffer(
         BufferDescription{
             .SizeBytes = SizeBytes,

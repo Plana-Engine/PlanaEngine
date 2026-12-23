@@ -85,70 +85,52 @@ GpuAssetCache::~GpuAssetCache() {
 }
 
 bool GpuAssetCache::ImplState::CreateArenaBuffers() {
-    VertexBuffer = Device->CreateBuffer(
-        rhi::BufferDescription{
-            .SizeBytes = static_cast<u64>(InitialMaxVertices) * sizeof(asset::PbrStaticVertex),
-            .Usage = VertexArenaUsage | rhi::BufferUsage::StagingSource,
-            .Memory = rhi::MemoryUsage::GpuOnly,
-            .DebugName = "GlobalPbrVertexArena",
-        }
-    );
-    ExtraVertexBuffer = Device->CreateBuffer(
-        rhi::BufferDescription{
-            .SizeBytes = static_cast<u64>(InitialMaxExtraVertices) * sizeof(asset::ExtraMeshVertex),
-            .Usage =
-                rhi::BufferUsage::Storage | rhi::BufferUsage::StagingSource | rhi::BufferUsage::ShaderDeviceAddress,
-            .Memory = rhi::MemoryUsage::GpuOnly,
-            .DebugName = "GlobalExtraVertexArena",
-        }
-    );
-    SkinVertexBuffer = Device->CreateBuffer(
-        rhi::BufferDescription{
-            .SizeBytes = static_cast<u64>(InitialMaxSkinVertices) * sizeof(asset::SkinnedVertexBinary),
-            .Usage =
-                rhi::BufferUsage::Storage | rhi::BufferUsage::StagingSource | rhi::BufferUsage::ShaderDeviceAddress,
-            .Memory = rhi::MemoryUsage::GpuOnly,
-            .DebugName = "GlobalSkinVertexArena",
-        }
-    );
-    MorphDeltaBuffer = Device->CreateBuffer(
-        rhi::BufferDescription{
-            .SizeBytes = static_cast<u64>(InitialMaxMorphDeltas) * sizeof(asset::MorphDeltaVertexBinary),
-            .Usage =
-                rhi::BufferUsage::Storage | rhi::BufferUsage::StagingSource | rhi::BufferUsage::ShaderDeviceAddress,
-            .Memory = rhi::MemoryUsage::GpuOnly,
-            .DebugName = "GlobalMorphDeltaArena",
-        }
-    );
-    IndexBuffer = Device->CreateBuffer(
-        rhi::BufferDescription{
-            .SizeBytes = static_cast<u64>(InitialMaxIndices) * sizeof(u32),
-            .Usage = IndexArenaUsage | rhi::BufferUsage::StagingSource,
-            .Memory = rhi::MemoryUsage::GpuOnly,
-            .DebugName = "GlobalPbrIndexArena",
-        }
-    );
-    MaterialBuffer = Device->CreateBuffer(
-        rhi::BufferDescription{
-            .SizeBytes = static_cast<u64>(MaxMaterials) * sizeof(GpuMaterialData),
-            .Usage = rhi::BufferUsage::Storage | rhi::BufferUsage::ShaderDeviceAddress,
-            .Memory = rhi::MemoryUsage::GpuOnly,
-            .DebugName = "GlobalPbrMaterialTable",
-        }
-    );
-
-    if (!VertexBuffer.IsValid() || !ExtraVertexBuffer.IsValid() || !SkinVertexBuffer.IsValid() ||
-        !MorphDeltaBuffer.IsValid() || !IndexBuffer.IsValid() || !MaterialBuffer.IsValid()) {
-        return false;
-    }
-
-    VertexBindlessIndex = Device->RegisterBindlessStorageBuffer(VertexBuffer);
-    IndexBindlessIndex = Device->RegisterBindlessStorageBuffer(IndexBuffer);
-    ExtraVertexBindlessIndex = Device->RegisterBindlessStorageBuffer(ExtraVertexBuffer);
-    SkinVertexBindlessIndex = Device->RegisterBindlessStorageBuffer(SkinVertexBuffer);
-    MorphDeltaBindlessIndex = Device->RegisterBindlessStorageBuffer(MorphDeltaBuffer);
-    MaterialBindlessIndex = Device->RegisterBindlessStorageBuffer(MaterialBuffer);
-    return true;
+    constexpr rhi::BufferUsage StorageArenaUsage =
+        rhi::BufferUsage::Storage | rhi::BufferUsage::ShaderDeviceAddress | rhi::BufferUsage::StagingSource;
+    const auto Create =
+        [&](GraphBuffer& Buffer, u32 Count, usize ElementBytes, rhi::BufferUsage Usage, const char* DebugName) {
+            return Buffer.Create(
+                *Device,
+                rhi::BufferDescription{
+                    .SizeBytes = static_cast<u64>(Count) * ElementBytes,
+                    .Usage = Usage,
+                    .Memory = rhi::MemoryUsage::GpuOnly,
+                    .DebugName = DebugName,
+                }
+            );
+        };
+    return Create(
+               VertexBuffer,
+               InitialMaxVertices,
+               sizeof(asset::PbrStaticVertex),
+               VertexArenaUsage | rhi::BufferUsage::StagingSource,
+               "GlobalPbrVertexArena"
+           ) &&
+        Create(ExtraVertexBuffer,
+               InitialMaxExtraVertices,
+               sizeof(asset::ExtraMeshVertex),
+               StorageArenaUsage,
+               "GlobalExtraVertexArena") &&
+        Create(SkinVertexBuffer,
+               InitialMaxSkinVertices,
+               sizeof(asset::SkinnedVertexBinary),
+               StorageArenaUsage,
+               "GlobalSkinVertexArena") &&
+        Create(MorphDeltaBuffer,
+               InitialMaxMorphDeltas,
+               sizeof(asset::MorphDeltaVertexBinary),
+               StorageArenaUsage,
+               "GlobalMorphDeltaArena") &&
+        Create(IndexBuffer,
+               InitialMaxIndices,
+               sizeof(u32),
+               IndexArenaUsage | rhi::BufferUsage::StagingSource,
+               "GlobalPbrIndexArena") &&
+        Create(MaterialBuffer,
+               MaxMaterials,
+               sizeof(GpuMaterialData),
+               rhi::BufferUsage::Storage | rhi::BufferUsage::ShaderDeviceAddress,
+               "GlobalPbrMaterialTable");
 }
 
 bool GpuAssetCache::ImplState::CreateDefaultTextures() {
@@ -264,14 +246,14 @@ bool GpuAssetCache::ImplState::UploadProceduralGeometry() {
         return false;
     }
 
-    if (!Device->UploadBufferData(
-            VertexBuffer,
+    if (!VertexBuffer.Upload(
+            *Device,
             ProceduralVertices.data(),
             ProceduralVertices.size() * sizeof(asset::PbrStaticVertex),
             static_cast<usize>(ProceduralVertexOffset) * sizeof(asset::PbrStaticVertex)
         ) ||
-        !Device->UploadBufferData(
-            IndexBuffer,
+        !IndexBuffer.Upload(
+            *Device,
             Atlas.Indices.data(),
             Atlas.Indices.size() * sizeof(u32),
             static_cast<usize>(ProceduralIndexOffset) * sizeof(u32)
@@ -398,41 +380,15 @@ void GpuAssetCache::Shutdown() {
     CleanupDefaultTexture(Impl->DefaultOrmTexture, Impl->DefaultOrmBindless);
     CleanupDefaultTexture(Impl->CheckerTexture, Impl->CheckerBindless);
 
-    for (u32* Slot : {&Impl->VertexBindlessIndex, &Impl->IndexBindlessIndex}) {
-        if (*Slot != rhi::Device::InvalidBindlessIndex) {
-            Device.UnregisterBindlessStorageBuffer(*Slot);
-            *Slot = rhi::Device::InvalidBindlessIndex;
-        }
+    for (GraphBuffer* Buffer :
+         {&Impl->VertexBuffer,
+          &Impl->ExtraVertexBuffer,
+          &Impl->SkinVertexBuffer,
+          &Impl->MorphDeltaBuffer,
+          &Impl->IndexBuffer,
+          &Impl->MaterialBuffer}) {
+        Buffer->Destroy(Device);
     }
-    if (Impl->ExtraVertexBindlessIndex != rhi::Device::InvalidBindlessIndex) {
-        Device.UnregisterBindlessStorageBuffer(Impl->ExtraVertexBindlessIndex);
-        Impl->ExtraVertexBindlessIndex = rhi::Device::InvalidBindlessIndex;
-    }
-    if (Impl->SkinVertexBindlessIndex != rhi::Device::InvalidBindlessIndex) {
-        Device.UnregisterBindlessStorageBuffer(Impl->SkinVertexBindlessIndex);
-        Impl->SkinVertexBindlessIndex = rhi::Device::InvalidBindlessIndex;
-    }
-    if (Impl->MorphDeltaBindlessIndex != rhi::Device::InvalidBindlessIndex) {
-        Device.UnregisterBindlessStorageBuffer(Impl->MorphDeltaBindlessIndex);
-        Impl->MorphDeltaBindlessIndex = rhi::Device::InvalidBindlessIndex;
-    }
-    if (Impl->MaterialBindlessIndex != rhi::Device::InvalidBindlessIndex) {
-        Device.UnregisterBindlessStorageBuffer(Impl->MaterialBindlessIndex);
-        Impl->MaterialBindlessIndex = rhi::Device::InvalidBindlessIndex;
-    }
-
-    Device.DestroyBuffer(Impl->VertexBuffer);
-    Device.DestroyBuffer(Impl->ExtraVertexBuffer);
-    Device.DestroyBuffer(Impl->SkinVertexBuffer);
-    Device.DestroyBuffer(Impl->MorphDeltaBuffer);
-    Device.DestroyBuffer(Impl->IndexBuffer);
-    Device.DestroyBuffer(Impl->MaterialBuffer);
-    Impl->VertexBuffer = {};
-    Impl->ExtraVertexBuffer = {};
-    Impl->SkinVertexBuffer = {};
-    Impl->MorphDeltaBuffer = {};
-    Impl->IndexBuffer = {};
-    Impl->MaterialBuffer = {};
 
     Impl->Device = nullptr;
     Impl->Initialized = false;
@@ -538,36 +494,28 @@ u32 GpuAssetCache::ReleaseUnused(std::span<const std::string> ReferencedPaths) {
            });
 }
 
-rhi::BufferHandle GpuAssetCache::GetVertexBuffer() const noexcept {
-    return Impl ? Impl->VertexBuffer : rhi::BufferHandle{};
+GraphBuffer& GpuAssetCache::GetVertexBuffer() noexcept {
+    return Impl->VertexBuffer;
 }
 
-rhi::BufferHandle GpuAssetCache::GetIndexBuffer() const noexcept {
-    return Impl ? Impl->IndexBuffer : rhi::BufferHandle{};
+GraphBuffer& GpuAssetCache::GetIndexBuffer() noexcept {
+    return Impl->IndexBuffer;
 }
 
-rhi::BufferHandle GpuAssetCache::GetExtraVertexBuffer() const noexcept {
-    return Impl ? Impl->ExtraVertexBuffer : rhi::BufferHandle{};
+GraphBuffer& GpuAssetCache::GetExtraVertexBuffer() noexcept {
+    return Impl->ExtraVertexBuffer;
 }
 
-rhi::BufferHandle GpuAssetCache::GetSkinVertexBuffer() const noexcept {
-    return Impl ? Impl->SkinVertexBuffer : rhi::BufferHandle{};
+GraphBuffer& GpuAssetCache::GetSkinVertexBuffer() noexcept {
+    return Impl->SkinVertexBuffer;
 }
 
-rhi::BufferHandle GpuAssetCache::GetMorphDeltaBuffer() const noexcept {
-    return Impl ? Impl->MorphDeltaBuffer : rhi::BufferHandle{};
+GraphBuffer& GpuAssetCache::GetMorphDeltaBuffer() noexcept {
+    return Impl->MorphDeltaBuffer;
 }
 
-rhi::BufferHandle GpuAssetCache::GetMaterialBuffer() const noexcept {
-    return Impl ? Impl->MaterialBuffer : rhi::BufferHandle{};
-}
-
-u32 GpuAssetCache::GetVertexBindlessIndex() const noexcept {
-    return Impl ? Impl->VertexBindlessIndex : rhi::Device::InvalidBindlessIndex;
-}
-
-u32 GpuAssetCache::GetIndexBindlessIndex() const noexcept {
-    return Impl ? Impl->IndexBindlessIndex : rhi::Device::InvalidBindlessIndex;
+GraphBuffer& GpuAssetCache::GetMaterialBuffer() noexcept {
+    return Impl->MaterialBuffer;
 }
 
 u32 GpuAssetCache::GetVertexCapacity() const noexcept {
@@ -576,22 +524,6 @@ u32 GpuAssetCache::GetVertexCapacity() const noexcept {
 
 u64 GpuAssetCache::GetGeometryRevision() const noexcept {
     return Impl ? Impl->GeometryRevision : 0u;
-}
-
-u32 GpuAssetCache::GetExtraVertexBindlessIndex() const noexcept {
-    return Impl ? Impl->ExtraVertexBindlessIndex : rhi::Device::InvalidBindlessIndex;
-}
-
-u32 GpuAssetCache::GetSkinVertexBindlessIndex() const noexcept {
-    return Impl ? Impl->SkinVertexBindlessIndex : rhi::Device::InvalidBindlessIndex;
-}
-
-u32 GpuAssetCache::GetMorphDeltaBindlessIndex() const noexcept {
-    return Impl ? Impl->MorphDeltaBindlessIndex : rhi::Device::InvalidBindlessIndex;
-}
-
-u32 GpuAssetCache::GetMaterialBindlessIndex() const noexcept {
-    return Impl ? Impl->MaterialBindlessIndex : rhi::Device::InvalidBindlessIndex;
 }
 
 u32 GpuAssetCache::GetDefaultWhiteBindlessIndex() const noexcept {

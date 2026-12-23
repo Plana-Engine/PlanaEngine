@@ -138,8 +138,9 @@ TEST_CASE("VRM 0.x metadata: humanoid bones, blend shape groups and MToon materi
     REQUIRE(Meta.MaterialHints.size() == 3u);
     const cooker::VrmMaterialHint& Hair = Meta.MaterialHints[0];
     CHECK(Hair.IsMToon);
-    CHECK(Hair.CustomParams[0] == Approx(0.2f));
-    CHECK(Hair.CustomParams[1] == Approx(0.9f));
+    // VRM 0.x shades from 0.2 and is fully lit from 0.28; as VRM 1.0 that is a shift of -0.24.
+    CHECK(Hair.CustomParams[0] == Approx(-0.24f));
+    CHECK(Hair.CustomParams[1] == Approx(0.96f));
     CHECK(Hair.OverrideAlphaMode);
     CHECK(Hair.AlphaMode == asset::MaterialAlphaMode::Mask);
     CHECK(Hair.AlphaCutoff == Approx(0.3f));
@@ -149,9 +150,25 @@ TEST_CASE("VRM 0.x metadata: humanoid bones, blend shape groups and MToon materi
     CHECK(Hair.ShadeColor[0] == Approx(std::pow(0.5f, 2.2f)));
     CHECK(Hair.ShadeMultiplyTextureIndex == 7);
     const cooker::VrmMaterialHint& Cloth = Meta.MaterialHints[1];
+    CHECK(Cloth.CustomParams[0] == Approx(-0.05f));
+    CHECK(Cloth.CustomParams[1] == Approx(0.95f));
     CHECK(Cloth.AlphaMode == asset::MaterialAlphaMode::Blend);
     CHECK_FALSE(Cloth.DoubleSided);
     CHECK_FALSE(Meta.MaterialHints[2].IsMToon);
+}
+
+TEST_CASE("A VRM 0.x material that is always lit stays always lit", "[cooker][vrm]") {
+    const core::Result<cooker::VrmExtractedMetadata> Extracted =
+        cooker::ExtractVrmAndMorphMetadata(plana::test::ParseJsonText(R"({
+        "materials": [{"name": "Face"}],
+        "extensions": {"VRM": {"materialProperties": [
+            {"shader": "VRM/MToon", "floatProperties": {"_ShadeShift": -1.0, "_ShadeToony": 1.0}}
+        ]}}
+    })"));
+    REQUIRE(Extracted);
+    REQUIRE(Extracted->MaterialHints.size() == 1u);
+    CHECK(Extracted->MaterialHints[0].CustomParams[0] == Approx(1.0f));
+    CHECK(Extracted->MaterialHints[0].CustomParams[1] == Approx(1.0f));
 }
 
 TEST_CASE("VRM metadata with a wrong type fails with the JSON path", "[cooker][vrm]") {
