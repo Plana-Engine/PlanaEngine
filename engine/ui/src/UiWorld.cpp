@@ -1267,58 +1267,64 @@ core::Result<UiStringTable> UiStringTable::FromJson(const core::Json& Table) {
     return Out;
 }
 
+namespace {
+
+template <typename ComponentType>
+void RegisterScreenComponent(world::World& Entities, std::set<std::string, std::less<>>& ScreenComponents) {
+    Entities.RegisterComponent<ComponentType>();
+    ScreenComponents.insert(ComponentType::DescribeType().Name);
+}
+
+}  // namespace
+
 core::Result<void> RegisterUi(UiWorld& Ui) {
     world::World& Entities = Ui.GetWorld();
     std::set<std::string, std::less<>>& ScreenComponents = Ui.Self->ScreenComponents;
-    const auto RegisterScreenComponent = [&]<typename ComponentType>() {
-        Entities.RegisterComponent<ComponentType>();
-        ScreenComponents.insert(ComponentType::DescribeType().Name);
-    };
-    RegisterScreenComponent.operator()<NodeComponent>();
+    RegisterScreenComponent<NodeComponent>(Entities, ScreenComponents);
     Entities.RegisterComponent<NodeRuntimeComponent>();
-    RegisterScreenComponent.operator()<PanelComponent>();
-    RegisterScreenComponent.operator()<ZIndexComponent>();
-    RegisterScreenComponent.operator()<ScrollPositionComponent>();
-    RegisterScreenComponent.operator()<ImageNodeComponent>();
-    RegisterScreenComponent.operator()<InputPromptComponent>();
-    RegisterScreenComponent.operator()<VideoNodeComponent>();
-    RegisterScreenComponent.operator()<UiTransformComponent>();
-    RegisterScreenComponent.operator()<UiOpacityComponent>();
-    RegisterScreenComponent.operator()<UiWorldAnchorComponent>();
-    RegisterScreenComponent.operator()<UiTransitionComponent>();
+    RegisterScreenComponent<PanelComponent>(Entities, ScreenComponents);
+    RegisterScreenComponent<ZIndexComponent>(Entities, ScreenComponents);
+    RegisterScreenComponent<ScrollPositionComponent>(Entities, ScreenComponents);
+    RegisterScreenComponent<ImageNodeComponent>(Entities, ScreenComponents);
+    RegisterScreenComponent<InputPromptComponent>(Entities, ScreenComponents);
+    RegisterScreenComponent<VideoNodeComponent>(Entities, ScreenComponents);
+    RegisterScreenComponent<UiTransformComponent>(Entities, ScreenComponents);
+    RegisterScreenComponent<UiOpacityComponent>(Entities, ScreenComponents);
+    RegisterScreenComponent<UiWorldAnchorComponent>(Entities, ScreenComponents);
+    RegisterScreenComponent<UiTransitionComponent>(Entities, ScreenComponents);
     Entities.RegisterComponent<UiTransitionRuntimeComponent>();
-    RegisterScreenComponent.operator()<UiClipComponent>();
+    RegisterScreenComponent<UiClipComponent>(Entities, ScreenComponents);
     Entities.RegisterComponent<UiClipRuntimeComponent>();
-    RegisterScreenComponent.operator()<TextComponent>();
-    RegisterScreenComponent.operator()<TextLayoutComponent>();
-    RegisterScreenComponent.operator()<UiBindComponent>();
-    RegisterScreenComponent.operator()<UiListComponent>();
+    RegisterScreenComponent<TextComponent>(Entities, ScreenComponents);
+    RegisterScreenComponent<TextLayoutComponent>(Entities, ScreenComponents);
+    RegisterScreenComponent<UiBindComponent>(Entities, ScreenComponents);
+    RegisterScreenComponent<UiListComponent>(Entities, ScreenComponents);
     Entities.RegisterComponent<UiListRuntimeComponent>();
-    RegisterScreenComponent.operator()<UiTreeComponent>();
+    RegisterScreenComponent<UiTreeComponent>(Entities, ScreenComponents);
     Entities.RegisterComponent<UiTreeRuntimeComponent>();
-    RegisterScreenComponent.operator()<TreeToggleComponent>();
-    RegisterScreenComponent.operator()<ButtonComponent>();
+    RegisterScreenComponent<TreeToggleComponent>(Entities, ScreenComponents);
+    RegisterScreenComponent<ButtonComponent>(Entities, ScreenComponents);
     Entities.RegisterComponent<InteractionRuntimeComponent>();
-    RegisterScreenComponent.operator()<UiActionComponent>();
-    RegisterScreenComponent.operator()<CheckboxComponent>();
-    RegisterScreenComponent.operator()<SliderComponent>();
-    RegisterScreenComponent.operator()<DropdownComponent>();
+    RegisterScreenComponent<UiActionComponent>(Entities, ScreenComponents);
+    RegisterScreenComponent<CheckboxComponent>(Entities, ScreenComponents);
+    RegisterScreenComponent<SliderComponent>(Entities, ScreenComponents);
+    RegisterScreenComponent<DropdownComponent>(Entities, ScreenComponents);
     Entities.RegisterComponent<DropdownRuntimeComponent>();
-    RegisterScreenComponent.operator()<PopupComponent>();
-    RegisterScreenComponent.operator()<MenuComponent>();
+    RegisterScreenComponent<PopupComponent>(Entities, ScreenComponents);
+    RegisterScreenComponent<MenuComponent>(Entities, ScreenComponents);
     Entities.RegisterComponent<MenuRuntimeComponent>();
-    RegisterScreenComponent.operator()<TooltipComponent>();
-    RegisterScreenComponent.operator()<TabsComponent>();
-    RegisterScreenComponent.operator()<TabPageComponent>();
-    RegisterScreenComponent.operator()<TabButtonComponent>();
-    RegisterScreenComponent.operator()<SplitterComponent>();
+    RegisterScreenComponent<TooltipComponent>(Entities, ScreenComponents);
+    RegisterScreenComponent<TabsComponent>(Entities, ScreenComponents);
+    RegisterScreenComponent<TabPageComponent>(Entities, ScreenComponents);
+    RegisterScreenComponent<TabButtonComponent>(Entities, ScreenComponents);
+    RegisterScreenComponent<SplitterComponent>(Entities, ScreenComponents);
     Entities.RegisterComponent<SplitterRuntimeComponent>();
-    RegisterScreenComponent.operator()<TextureNodeComponent>();
-    RegisterScreenComponent.operator()<DragSourceComponent>();
-    RegisterScreenComponent.operator()<DropTargetComponent>();
-    RegisterScreenComponent.operator()<TextInputComponent>();
+    RegisterScreenComponent<TextureNodeComponent>(Entities, ScreenComponents);
+    RegisterScreenComponent<DragSourceComponent>(Entities, ScreenComponents);
+    RegisterScreenComponent<DropTargetComponent>(Entities, ScreenComponents);
+    RegisterScreenComponent<TextInputComponent>(Entities, ScreenComponents);
     Entities.RegisterComponent<TextInputRuntimeComponent>();
-    RegisterScreenComponent.operator()<GlobalZIndexComponent>();
+    RegisterScreenComponent<GlobalZIndexComponent>(Entities, ScreenComponents);
     Entities.RegisterComponent<TextRuntimeComponent>();
     ScreenComponents.insert(world::ChildOfComponent::DescribeType().Name);
     ScreenComponents.insert(world::VisibilityComponent::DescribeType().Name);
