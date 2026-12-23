@@ -21,6 +21,7 @@ run ("Original test failed") on tests that pass in CI.
 
 from __future__ import annotations
 
+import dataclasses
 import os
 import re
 import shutil
@@ -118,6 +119,127 @@ def write_mull_config(build_directory: Path, base: str, files: list[str]) -> Pat
     return config
 
 
+@dataclasses.dataclass
+class MutationBuild:
+    """The instrumented test program and how the selected tests are run with it."""
+
+    directory: Path
+    environment: dict[str, str]
+    test_filter: str
+
+    @property
+    def test_program(self) -> Path:
+        return self.directory / "bin" / "plana_tests"
+
+    @property
+    def test_arguments(self) -> list[str]:
+        return [str(self.test_program), self.test_filter, "--filenames-as-tags"]
+
+    def execute(
+        self, command: list[str], extra_environment: dict[str, str] | None = None
+    ) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(
+            command,
+            cwd=self.directory / "tests",
+            env={**self.environment, **(extra_environment or {})},
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+    def run_tests(self, extra_environment: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
+        return self.execute([sys.executable, str(SEPARATE_RUNNER), *self.test_arguments], extra_environment)
+
+
+def build_mutated_tests(build_directory: Path, base: str, files: list[str], test_files: list[str]) -> MutationBuild:
+    environment = dict(os.environ)
+    environment["MULL_CONFIG"] = str(write_mull_config(build_directory, base, files))
+    for command in (
+        ["cmake", "--preset", "headless-mutation"],
+        ["cmake", "--build", "--preset", "headless-mutation", "--target", "plana_tests"],
+    ):
+        subprocess.run(command, cwd=REPOSITORY_ROOT, env=environment, check=True)
+    # No Vulkan driver: GPU tests skip instead of running on the software rasterizer once per mutant.
+    environment["VK_DRIVER_FILES"] = "/nonexistent/no_vulkan_driver.json"
+    environment.pop("PLANA_REQUIRE_GPU", None)
+    test_filter = ",".join(f"[#{stem}]~[perf]" for stem in test_files)
+    return MutationBuild(build_directory, environment, test_filter)
+
+
+def print_backtrace(build: MutationBuild, test_name: str) -> None:
+    test = run_test_cases_separately.exact_name_specification(test_name)
+    subprocess.run(
+        ["gdb", "-batch", "-ex", "run", "-ex", "bt 40", "--args", str(build.test_program), test],
+        cwd=build.directory / "tests",
+        env=build.environment,
+        check=False,
+    )
+
+
+def measure_coverage(build: MutationBuild) -> tuple[Path, float] | None:
+    """Runs the tests without any mutant. Returns the merged profile and the run's seconds, or None if a test failed."""
+    profile_directory = build.directory / "mull-profiles"
+    shutil.rmtree(profile_directory, ignore_errors=True)
+    profile_directory.mkdir(parents=True)
+    started = time.monotonic()
+    tests = build.run_tests({"LLVM_PROFILE_FILE": str(profile_directory / "%p.profraw")})
+    duration_sec = time.monotonic() - started
+    print(f"Coverage run of the selected tests ({duration_sec:.1f} s):", *tests.stdout.splitlines()[-3:], sep="\n  ")
+    if tests.returncode != 0:
+        print(tests.stdout, tests.stderr, sep="\n", file=sys.stderr)
+        failed_names = [
+            line.removeprefix("failed: ") for line in tests.stdout.splitlines() if line.startswith("failed: ")
+        ]
+        if failed_names and shutil.which("gdb"):
+            print_backtrace(build, failed_names[0])
+        print("error: the selected tests fail before any mutant is planted", file=sys.stderr)
+        return None
+    profile_data = build.directory / "mull.profdata"
+    profiles = [str(profile) for profile in sorted(profile_directory.glob("*.profraw"))]
+    subprocess.run(["llvm-profdata-19", "merge", "-sparse", *profiles, "-o", str(profile_data)], check=True)
+    return profile_data, duration_sec
+
+
+def run_mutants(build: MutationBuild, profile_data: Path, timeout_sec: float) -> subprocess.CompletedProcess[str]:
+    result = build.execute(
+        [
+            "mull-runner",
+            *("--coverage-info", str(profile_data)),
+            *("--reporters", "IDE", "--reporters", "GithubAnnotations"),
+            *("--mutation-score-threshold", str(MIN_SCORE_PERCENT)),
+            "--no-test-output",
+            *("--timeout", str(int(timeout_sec * 1000))),
+            *("--test-program", sys.executable),
+            str(build.test_program),
+            "--",
+            str(SEPARATE_RUNNER),
+            "--stop-at-first-failure",
+            *("--case-timeout-sec", str(int(timeout_sec))),
+            *build.test_arguments,
+        ]
+    )
+    print(result.stdout)
+    print(result.stderr, file=sys.stderr)
+    return result
+
+
+def explain_failure(build: MutationBuild, mutants_were_scored: bool) -> None:
+    if mutants_were_scored:
+        print(
+            f"error: the tests notice fewer than {MIN_SCORE_PERCENT}% of the mutants on the changed lines. Each "
+            "survivor above is a changed line whose behavior no test checks: add a test that fails when it changes.",
+            file=sys.stderr,
+        )
+        return
+    rerun = build.run_tests()
+    print(rerun.stdout, rerun.stderr, sep="\n", file=sys.stderr)
+    if rerun.returncode != 0:
+        reason = "a test above failed again without any mutant after passing in the coverage run: it is flaky"
+    else:
+        reason = "the tests passed when run again: a test is flaky, or Mull's run timed out (see its output)"
+    print(f"error: mull-runner stopped before scoring the mutants; {reason}", file=sys.stderr)
+
+
 def run(build_directory: Path, base: str) -> int:
     files = changed_files(base)
     if not files:
@@ -128,134 +250,21 @@ def run(build_directory: Path, base: str) -> int:
         print("error: no test file includes the changed modules", file=sys.stderr)
         return 1
 
-    environment = dict(os.environ)
-    environment["MULL_CONFIG"] = str(write_mull_config(build_directory, base, files))
-    subprocess.run(["cmake", "--preset", "headless-mutation"], cwd=REPOSITORY_ROOT, env=environment, check=True)
-    subprocess.run(
-        ["cmake", "--build", "--preset", "headless-mutation", "--target", "plana_tests"],
-        cwd=REPOSITORY_ROOT,
-        env=environment,
-        check=True,
-    )
-
-    test_filter = ",".join(f"[#{stem}]~[perf]" for stem in test_files)
-    # No Vulkan driver: GPU tests skip instead of running on the software rasterizer once per mutant.
-    environment["VK_DRIVER_FILES"] = "/nonexistent/no_vulkan_driver.json"
-    environment.pop("PLANA_REQUIRE_GPU", None)
-    test_program = build_directory / "bin" / "plana_tests"
-    test_arguments = [str(test_program), test_filter, "--filenames-as-tags"]
-    runner_arguments = [str(SEPARATE_RUNNER), *test_arguments]
-    profile_directory = build_directory / "mull-profiles"
-    shutil.rmtree(profile_directory, ignore_errors=True)
-    profile_directory.mkdir(parents=True)
-    profile_data = build_directory / "mull.profdata"
-    coverage_started = time.monotonic()
-    coverage_run = subprocess.run(
-        [sys.executable, *runner_arguments],
-        cwd=build_directory / "tests",
-        env={**environment, "LLVM_PROFILE_FILE": str(profile_directory / "%p.profraw")},
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    coverage_sec = time.monotonic() - coverage_started
-    print(
-        f"Coverage run of the selected tests ({coverage_sec:.1f} s):",
-        *coverage_run.stdout.splitlines()[-3:],
-        sep="\n  ",
-    )
-    if coverage_run.returncode != 0:
-        print(coverage_run.stdout, coverage_run.stderr, sep="\n", file=sys.stderr)
-        failed_names = [
-            line.removeprefix("failed: ") for line in coverage_run.stdout.splitlines() if line.startswith("failed: ")
-        ]
-        if failed_names and shutil.which("gdb"):
-            subprocess.run(
-                [
-                    "gdb",
-                    "-batch",
-                    "-ex",
-                    "run",
-                    "-ex",
-                    "bt 40",
-                    "--args",
-                    str(test_program),
-                    run_test_cases_separately.exact_name_specification(failed_names[0]),
-                ],
-                cwd=build_directory / "tests",
-                env=environment,
-                check=False,
-            )
-        print("error: the selected tests fail before any mutant is planted", file=sys.stderr)
+    build = build_mutated_tests(build_directory, base, files, test_files)
+    coverage = measure_coverage(build)
+    if coverage is None:
         return 1
-    subprocess.run(
-        [
-            "llvm-profdata-19",
-            "merge",
-            "-sparse",
-            *map(str, sorted(profile_directory.glob("*.profraw"))),
-            "-o",
-            str(profile_data),
-        ],
-        check=True,
-    )
-    timeout_sec = max(MIN_TIMEOUT_SEC, TIMEOUT_FACTOR * coverage_sec)
-    command = [
-        "mull-runner",
-        "--coverage-info",
-        str(profile_data),
-        "--reporters",
-        "IDE",
-        "--reporters",
-        "GithubAnnotations",
-        "--mutation-score-threshold",
-        str(MIN_SCORE_PERCENT),
-        "--no-test-output",
-        "--timeout",
-        str(int(timeout_sec * 1000)),
-        "--test-program",
-        sys.executable,
-        str(test_program),
-        "--",
-        str(SEPARATE_RUNNER),
-        "--stop-at-first-failure",
-        "--case-timeout-sec",
-        str(int(timeout_sec)),
-        *test_arguments,
-    ]
+    profile_data, coverage_sec = coverage
     print("Mutated files:", *files, sep="\n  ")
     print("Test files:", *test_files, sep="\n  ")
-    result = subprocess.run(
-        command, cwd=build_directory / "tests", env=environment, capture_output=True, text=True, check=False
-    )
-    print(result.stdout)
-    print(result.stderr, file=sys.stderr)
+    result = run_mutants(build, profile_data, max(MIN_TIMEOUT_SEC, TIMEOUT_FACTOR * coverage_sec))
     report = [line for line in result.stdout.splitlines() if not line.startswith("::")]
     write_summary(
         f"## Mutation testing (minimum score {MIN_SCORE_PERCENT}%)\n"
         f"Mutated: {', '.join(files)}\n\nTests: {', '.join(test_files)}\n\n```\n" + "\n".join(report[-80:]) + "\n```"
     )
-    if result.returncode != 0 and "Mutation score" not in result.stdout:
-        rerun = subprocess.run(
-            [sys.executable, *runner_arguments],
-            cwd=build_directory / "tests",
-            env=environment,
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        print(rerun.stdout, rerun.stderr, sep="\n", file=sys.stderr)
-        if rerun.returncode != 0:
-            reason = "a test above failed again without any mutant after passing in the coverage run: it is flaky"
-        else:
-            reason = "the tests passed when run again: a test is flaky, or Mull's run timed out (see its output)"
-        print(f"error: mull-runner stopped before scoring the mutants; {reason}", file=sys.stderr)
-    elif result.returncode != 0:
-        print(
-            f"error: the tests notice fewer than {MIN_SCORE_PERCENT}% of the mutants on the changed lines. Each "
-            "survivor above is a changed line whose behavior no test checks: add a test that fails when it changes.",
-            file=sys.stderr,
-        )
+    if result.returncode != 0:
+        explain_failure(build, mutants_were_scored="Mutation score" in result.stdout)
     return result.returncode
 
 
