@@ -26,6 +26,7 @@ namespace {
 constexpr std::string_view WaterFlowSuffix = ".water.json";
 constexpr u32 BakeVersion = 2;  // raise it when the same file and terrain give another flow, so that they cook again
 constexpr u64 MaxCells = 16'000'000;
+constexpr usize MinCellsForCoarseStart = 10'000;
 constexpr f32 MinWaterDepthM = 0.005f;  // a thinner film is left out
 
 [[nodiscard]] bool IsPositive(f32 Value) {
@@ -102,6 +103,45 @@ void RaiseGround(WaterTerrain& Terrain, std::span<const core::Vec3> Face) {
         RaiseGround(Terrain, Triangles.subspan(Index, 3u));
     }
     return Terrain;
+}
+
+struct RiverOnGrid {
+    WaterTerrain Terrain;
+    SettledWaterFlow Flow;
+};
+
+// Cells of half the size take eight times as long, so a large grid starts from the river settled on cells of twice the
+// size. Where that one does not settle, the grid starts dry.
+[[nodiscard]] core::Result<RiverOnGrid> SettleRiver(
+    const WaterFlowDescription& Description,
+    std::span<const core::Vec3> Triangles,
+    f32 CellSizeM,
+    core::JobSystem& Jobs
+) {
+    core::Result<WaterTerrain> Terrain = MeasureTerrain(Triangles, CellSizeM);
+    if (!Terrain) {
+        return core::Fail(Terrain.error());
+    }
+    core::Result<WaterFlowSimulation> Simulation =
+        WaterFlowSimulation::Create(*Terrain, Description.Sources, Description.ManningRoughness, Jobs);
+    if (!Simulation) {
+        return core::Fail(Simulation.error());
+    }
+    if (Terrain->GroundHeightsM.size() >= MinCellsForCoarseStart) {
+        if (const core::Result<RiverOnGrid> Coarse = SettleRiver(Description, Triangles, 2.0f * CellSizeM, Jobs)) {
+            Simulation->StartFrom(Coarse->Terrain, Coarse->Flow.Cells);
+        }
+    }
+    f64 InflowCubicMPerSec = 0.0;
+    for (const WaterSource& Source : Description.Sources) {
+        InflowCubicMPerSec += static_cast<f64>(Source.FlowCubicMPerSec);
+    }
+    core::Result<SettledWaterFlow> Settled =
+        SettleWaterFlow(*Simulation, InflowCubicMPerSec, static_cast<f64>(Description.MaxDurationSec));
+    if (!Settled) {
+        return core::Fail(Settled.error());
+    }
+    return RiverOnGrid{.Terrain = std::move(*Terrain), .Flow = std::move(*Settled)};
 }
 
 struct CookedTerrain {
@@ -214,40 +254,28 @@ core::Result<BakedWaterFlow> BakeWaterFlow(
     std::span<const core::Vec3> Triangles,
     core::JobSystem& Jobs
 ) {
-    const core::Result<WaterTerrain> Terrain = MeasureTerrain(Triangles, Description.CellSizeM);
-    if (!Terrain) {
-        return core::Fail(Terrain.error());
+    const core::Result<RiverOnGrid> River = SettleRiver(Description, Triangles, Description.CellSizeM, Jobs);
+    if (!River) {
+        return core::Fail(River.error());
     }
-    core::Result<WaterFlowSimulation> Simulation =
-        WaterFlowSimulation::Create(*Terrain, Description.Sources, Description.ManningRoughness, Jobs);
-    if (!Simulation) {
-        return core::Fail(Simulation.error());
-    }
-    f64 InflowCubicMPerSec = 0.0;
-    for (const WaterSource& Source : Description.Sources) {
-        InflowCubicMPerSec += static_cast<f64>(Source.FlowCubicMPerSec);
-    }
-    const core::Result<SettledWaterFlow> Settled =
-        SettleWaterFlow(*Simulation, InflowCubicMPerSec, static_cast<f64>(Description.MaxDurationSec));
-    if (!Settled) {
-        return core::Fail(Settled.error());
-    }
+    const WaterTerrain& Terrain = River->Terrain;
+    const SettledWaterFlow& Settled = River->Flow;
 
     BakedWaterFlow Baked{
         .Map =
             {.Header =
-                 {.CellCountX = Terrain->CellCountX,
-                  .CellCountZ = Terrain->CellCountZ,
-                  .CellSizeM = Terrain->CellSizeM,
-                  .MinXM = Terrain->MinXzM.x,
-                  .MinZM = Terrain->MinXzM.y},
+                 {.CellCountX = Terrain.CellCountX,
+                  .CellCountZ = Terrain.CellCountZ,
+                  .CellSizeM = Terrain.CellSizeM,
+                  .MinXM = Terrain.MinXzM.x,
+                  .MinZM = Terrain.MinXzM.y},
              .Cells = {}},
-        .SimulatedSec = Settled->SimulatedSec,
+        .SimulatedSec = Settled.SimulatedSec,
     };
-    Baked.Map.Cells.reserve(Settled->Cells.size());
-    for (usize Index = 0; Index < Settled->Cells.size(); ++Index) {
-        const WaterAverageCell& Average = Settled->Cells[Index];
-        asset::WaterFlowCell Cell{.SurfaceHeightM = Terrain->GroundHeightsM[Index].value_or(0.0f)};
+    Baked.Map.Cells.reserve(Settled.Cells.size());
+    for (usize Index = 0; Index < Settled.Cells.size(); ++Index) {
+        const WaterAverageCell& Average = Settled.Cells[Index];
+        asset::WaterFlowCell Cell{.SurfaceHeightM = Terrain.GroundHeightsM[Index].value_or(0.0f)};
         if (Average.DepthM >= MinWaterDepthM) {
             Cell.SurfaceHeightM += Average.DepthM;
             Cell.DepthM = Average.DepthM;
