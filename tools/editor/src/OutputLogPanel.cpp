@@ -51,7 +51,8 @@ void OutputLogPanel::Update() {
         State.Rows.push_back(EditorReportItem{.Label = std::move(Line), .Style = Style});
     }
     const u64 Older = Read.OmittedCount + Read.DroppedCount;
-    State.Note = Older > 0u ? std::format("Newest {} lines", State.Rows.size()) : std::string();
+    State.Note =
+        Older > 0u ? Editor.Translate("editor.output_log.newest", {{"count", State.Rows.size()}}) : std::string();
 }
 
 void OutputLogPanel::Clear() {

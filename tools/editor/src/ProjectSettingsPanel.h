@@ -62,9 +62,10 @@ private:
     // Slots are append-only within a World. A closed section shows no fields and needs no revision.
     std::vector<std::optional<u64>> ShownTuningRevisions;
     FieldSections Sections;
-    // The picked category, the search text, and whether the search covers every category, as it does until a category
-    // is picked.
-    std::string PickedCategory = "Rendering";
+    // The string keys of the listed categories and of the picked one, the search text, and whether the search covers
+    // every category, as it does until a category is picked.
+    std::vector<std::string_view> ShownCategories;
+    std::string_view PickedCategory = "editor.project_category.rendering";
     std::string Search;
     bool SearchesEveryCategory = true;
     // The input binding row (FieldRowSource::Path) that takes the next key pressed.

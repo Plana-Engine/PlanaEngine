@@ -366,9 +366,11 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **Editor의 상한선**: 손으로 만드는 UI는 리플렉션 Inspector, 튜닝 슬라이더, 색·커브 편집, 진단, 피킹·기즈모·스냅, 복제·삭제, Content Browser, 되돌리기까지입니다.
   컴포넌트별 패널, 종류마다 따로 만든 프리뷰 창(에셋 하나를 여는 창은 모두 같은 에디터와 `PreviewStage`), 지형·스플라인·노드 그래프·시퀀서 편집 UI는 두지 않습니다: AI가 텍스트로 더 잘하고 명령 대칭을 깨기 쉽습니다.
   Editor는 게임·출시 빌드에서 빠지고(`PLANA_BUILD_EDITOR`), 엔진은 Editor 없이 빌드됩니다.
-- **Editor Preferences**: 사람마다 다른 Editor 설정(단축키)은 사용자 데이터 폴더의 `editor_preferences.json`에 있고 프로젝트와 git에는 들어가지 않습니다.
+- **Editor Preferences**: 사람마다 다른 Editor 설정(언어, 단축키)은 사용자 데이터 폴더의 `editor_preferences.json`에 있고 프로젝트와 git에는 들어가지 않습니다.
   게임 결과를 바꾸는 값은 여기에 두지 않습니다.
-- **엔진 도움말**: 내용은 [help.md](../content/editor/ui/help.md) 하나이고, 단축키는 글자로 적지 않고 `{keys:save_scene}`처럼 `Shortcuts.h`의 이름으로 적어 바꾼 키가 그대로 나옵니다.
+- **Editor 언어**: 언어를 고르지 않으면 운영체제 언어를 따르고, 사람에게 보이는 문장은 `content/editor/localization/<언어>.json`에 모두 둡니다.
+  컴포넌트와 필드 이름, 로그, AI에게 보내는 글은 코드와 AI가 같은 말을 쓰도록 영어로 둡니다.
+- **엔진 도움말**: 언어마다 파일이 하나이고([한국어](../content/editor/ui/help_ko.md), [영어](../content/editor/ui/help_en.md)), 단축키는 글자로 적지 않고 `{keys:save_scene}`처럼 `Shortcuts.h`의 이름으로 적어 바꾼 키가 그대로 나옵니다.
 - **AI 연결**: Editor AI 채팅은 사용자의 로컬 에이전트를 Agent Client Protocol로 연결하고, 엔진은 LLM을 부르거나 API 키를 다루지 않습니다.
   PC에 없는 에이전트는 공식 ACP 목록에서 실행 파일 옆 `ai_agents/`로 받고 PC에는 아무것도 설치하지 않습니다.
   목록에 실행 파일이 없는 에이전트만 같은 폴더에 받은 Node.js로 실행하고, 런처의 제거가 이 폴더도 지웁니다.

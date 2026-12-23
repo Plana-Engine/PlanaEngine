@@ -10,6 +10,17 @@
 
 namespace plana::editor {
 
+std::string EditorContext::Translate(
+    std::string_view Key,
+    std::initializer_list<std::pair<std::string_view, core::Json>> Args
+) const {
+    return Shell.Translate(Key, Args);
+}
+
+std::string EditorContext::DescribeKey(ShortcutCommand Command) const {
+    return Preferences.Keys.DescribeFor(Command, Translate("editor.shortcut.no_key"));
+}
+
 core::Result<core::Json> EditorContext::InvokeAsPerson(std::string_view CommandName, const core::Json& Params) {
     core::Result<core::Json> Done = Commands->Invoke(CommandName, Params, agent::EditSource::Human());
     if (!Done) {
@@ -46,7 +57,7 @@ void EditorContext::EditTuning(const std::string& Name, const std::vector<std::s
 void EditorContext::SaveTuning(std::string_view Name) {
     if (const core::Result<core::Json> Saved = InvokeAsPerson("tuning_save", {{"domain", std::string(Name)}})) {
         DirtyTuningDomains.erase(std::string(Name));
-        StatusBanner = std::format("Saved {}", Saved->StringOr("path"));
+        StatusBanner = Translate("editor.status.saved", {{"name", Saved->StringOr("path")}});
     }
 }
 

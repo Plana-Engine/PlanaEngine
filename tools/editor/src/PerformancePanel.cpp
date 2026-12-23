@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "EditorContext.h"
 #include "EditorShell.h"
 #include "plana/core/EnumNames.h"
 #include "plana/render/Renderer.h"
@@ -85,16 +86,16 @@ EditorReportItem Line(std::string Text, std::string Style = "editor_body") {
     return EditorReportItem{.Label = std::move(Text), .Style = std::move(Style)};
 }
 
-void AddFrameBreakdown(const runtime::FrameSample& Frame, bool Picked, std::vector<EditorReportItem>& Rows) {
-    Rows.push_back(Line(
-        std::format(
-            "{} frame {}: {:.2f} ms, {} tick(s)",
-            Picked ? "Picked" : "Slowest recent",
-            Frame.FrameIndex,
-            Frame.WallMs,
-            Frame.Ticks
-        )
-    ));
+void AddFrameBreakdown(
+    const EditorContext& Editor,
+    const runtime::FrameSample& Frame,
+    bool Picked,
+    std::vector<EditorReportItem>& Rows
+) {
+    Rows.push_back(Line(Editor.Translate(
+        Picked ? "editor.profiler.picked_frame" : "editor.profiler.slowest_frame",
+        {{"frame", Frame.FrameIndex}, {"ms", std::format("{:.2f}", Frame.WallMs)}, {"ticks", Frame.Ticks}}
+    )));
     for (const world::SystemStage Stage : world::StagesOf<world::SystemStage>) {
         const f64 Ms = Frame.StageMs[static_cast<usize>(Stage)];
         Rows.push_back(
@@ -106,7 +107,7 @@ void AddFrameBreakdown(const runtime::FrameSample& Frame, bool Picked, std::vect
             }
         );
     }
-    Rows.push_back(Line("Slowest systems in this frame:", "editor_muted"));
+    Rows.push_back(Line(Editor.Translate("editor.profiler.slowest_systems"), "editor_muted"));
     for (const runtime::FrameSystemTime& System : Frame.SlowestSystems) {
         if (System.System.IsEmpty()) {
             break;
@@ -117,24 +118,24 @@ void AddFrameBreakdown(const runtime::FrameSample& Frame, bool Picked, std::vect
 
 }  // namespace
 
-void PerformancePanel::Update(const runtime::Runtime& Engine, f32 GraphWidthPixels, EditorProfilerResource& State) {
+void PerformancePanel::Update(f32 GraphWidthPixels) {
+    const runtime::Runtime& Engine = *Editor.RuntimePtr;
+    auto& State = Editor.Shell.GetResource<EditorProfilerResource>();
     const runtime::FrameHistory& Frames = Engine.GetFrameHistory();
     const runtime::RuntimeStats& Stats = Engine.GetStats();
     const f64 Average = Stats.AverageFrameTimeMs;
     std::vector<EditorReportItem>& Rows = State.Rows;
     Rows.clear();
-    Rows.push_back(Line(
-        std::format(
-            "Frame {:.2f} ms ({:.0f} FPS) | avg {:.2f} | p50 {:.2f} | p95 {:.2f} | p99 {:.2f} | long frames {}",
-            Stats.LastFrameTimeMs,
-            Average > 0.001 ? 1000.0 / Average : 0.0,
-            Average,
-            Frames.GetWallMsPercentile(0.50),
-            Frames.GetWallMsPercentile(0.95),
-            Frames.GetWallMsPercentile(0.99),
-            Stats.LongFrames
-        )
-    ));
+    Rows.push_back(Line(Editor.Translate(
+        "editor.profiler.frame",
+        {{"ms", std::format("{:.2f}", Stats.LastFrameTimeMs)},
+         {"fps", std::format("{:.0f}", Average > 0.001 ? 1000.0 / Average : 0.0)},
+         {"average", std::format("{:.2f}", Average)},
+         {"p50", std::format("{:.2f}", Frames.GetWallMsPercentile(0.50))},
+         {"p95", std::format("{:.2f}", Frames.GetWallMsPercentile(0.95))},
+         {"p99", std::format("{:.2f}", Frames.GetWallMsPercentile(0.99))},
+         {"long", Stats.LongFrames}}
+    )));
 
     const usize TotalFrames = Frames.GetCount();
     const usize ShownBars = std::min(TotalFrames, MaxShownBars(GraphWidthPixels));
@@ -168,18 +169,23 @@ void PerformancePanel::Update(const runtime::Runtime& Engine, f32 GraphWidthPixe
     }
     if (Shown != nullptr) {
         if (Picked) {
-            Rows.push_back(EditorReportItem{.Template = std::string(ButtonRow), .Label = "Show slowest"});
+            Rows.push_back(
+                EditorReportItem{
+                    .Template = std::string(ButtonRow),
+                    .Label = Editor.Translate("editor.profiler.show_slowest")
+                }
+            );
         }
-        AddFrameBreakdown(*Shown, Picked, Rows);
+        AddFrameBreakdown(Editor, *Shown, Picked, Rows);
     }
 
     Rows.push_back(
         EditorReportItem{
             .Template = std::string(ColumnsRow),
-            .Label = "System",
-            .Value = "Total ms",
-            .Third = "Avg ms",
-            .Fourth = "Max ms",
+            .Label = Editor.Translate("editor.profiler.system"),
+            .Value = Editor.Translate("editor.profiler.total_ms"),
+            .Third = Editor.Translate("editor.profiler.average_ms"),
+            .Fourth = Editor.Translate("editor.profiler.longest_ms"),
             .Style = "editor_muted",
         }
     );
@@ -198,7 +204,7 @@ void PerformancePanel::Update(const runtime::Runtime& Engine, f32 GraphWidthPixe
     if (const render::Renderer* const Renderer = Engine.TryGetRenderer(); Renderer != nullptr) {
         const rhi::Device& Device = Renderer->GetDevice();
         Rows.push_back(Line(
-            std::format("GPU frame {:.2f} ms (last measured frame)", Device.GetLastGpuFrameTimeMs()),
+            Editor.Translate("editor.profiler.gpu", {{"ms", std::format("{:.2f}", Device.GetLastGpuFrameTimeMs())}}),
             "editor_muted"
         ));
         for (const rhi::GpuPassTiming& Pass : Device.GetLastGpuPassTimings()) {

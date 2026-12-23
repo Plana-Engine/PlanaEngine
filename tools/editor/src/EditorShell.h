@@ -9,13 +9,17 @@
 // panels' resources from a small world of its own (UiBind), and draws on the Tools layer. Every panel is one of its
 // pages; the 3D view is a TextureNode, and the dialogs, Editor Preferences and the engine help lie over the regions.
 
+#include <array>
 #include <functional>
+#include <initializer_list>
 #include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
+#include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
 #include "plana/core/StringId.h"
@@ -160,6 +164,19 @@ public:
     void ScrollToStart(std::string_view Name);
     // How far the node named Name is scrolled down, in display pixels.
     [[nodiscard]] f32 GetScrollPixels(std::string_view Name) const;
+    // The languages the Editor has string tables for: code and its own name, English first.
+    static constexpr std::array<std::pair<std::string_view, std::string_view>, 2> Languages = {{
+        {"en", "English"},
+        {"ko", "한국어"},
+    }};
+    // Shows the Editor in one of Languages.
+    [[nodiscard]] core::Result<void> SetLanguage(std::string_view Language);
+    [[nodiscard]] std::string_view GetLanguage() const;
+    // The text of a string key in the shown language, with its {arguments} filled in.
+    [[nodiscard]] std::string Translate(
+        std::string_view Key,
+        std::initializer_list<std::pair<std::string_view, core::Json>> Args = {}
+    ) const;
     // The menu row's label as shown.
     [[nodiscard]] std::string DescribeMenuItem(const EditorMenuItem& Item) const;
     // Where the pointer was in the last input, in display pixels; nothing while the game holds the mouse.

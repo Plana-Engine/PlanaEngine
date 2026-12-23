@@ -138,10 +138,10 @@ struct EditorSession::ImplState {
     DialogPanel Dialog{Editor};
     std::unique_ptr<AiChatPanel> ChatPanel;
     std::unique_ptr<ContentBrowserPanel> ContentBrowser;
-    PerformancePanel Performance;
-    ChangesPanel UnsavedChanges;
+    PerformancePanel Performance{Editor};
+    ChangesPanel UnsavedChanges{Editor};
     TimelinePanel Timeline;
-    ParticlePanel Particles;
+    ParticlePanel Particles{Editor.Shell};
     OpenParticleEffect Effect;
 
     static constexpr std::array<f64, 8> PlaySpeedSteps = {0.1, 0.25, 0.5, 1.0, 1.5, 2.0, 3.0, 4.0};

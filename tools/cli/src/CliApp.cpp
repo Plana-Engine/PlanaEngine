@@ -307,6 +307,7 @@ enum class ExitCode : i32 {
 
 #if defined(PLANA_BUILD_EDITOR)
 [[nodiscard]] editor::EditorConfig MakeEditorConfig(
+    const runtime::Runtime& EngineRuntime,
     const launch::LaunchOptions& Options,
     bool HasRpcCommands,
     runtime::GameLibrary* Library,
@@ -322,6 +323,7 @@ enum class ExitCode : i32 {
     Config.GameLibrary = Library;
     Config.AiChatStateDirectory = Options.AiChatDirectory;
     Config.PreferencesFile = editor::GetDefaultPreferencesFile();
+    Config.OsLanguages = EngineRuntime.GetPlatform().GetPreferredLanguages();
     Config.AgentPort = AgentPort;
     return Config;
 }
@@ -354,7 +356,10 @@ enum class ExitCode : i32 {
     if (Options.LaunchEditor) {
         const u16 AgentPort = AgentServer != nullptr ? AgentServer->GetBoundPort() : u16{0};
         Editor = std::make_unique<editor::EditorSession>();
-        if (!Editor->Initialize(Commands, MakeEditorConfig(Options, !RpcCommands.empty(), Library, AgentPort))) {
+        if (!Editor->Initialize(
+                Commands,
+                MakeEditorConfig(EngineRuntime, Options, !RpcCommands.empty(), Library, AgentPort)
+            )) {
             return ExitCode::RuntimeFailed;
         }
     }

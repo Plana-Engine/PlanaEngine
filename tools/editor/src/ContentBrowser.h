@@ -71,12 +71,13 @@ public:
 
     ContentBrowserPanel(
         agent::EditorCommandRegistry& InCommands,
+        EditorShell& InShell,
         rhi::SamplerHandle InThumbnailSampler,
         std::string ExecutablePath
     );
 
-    // Renders missing thumbnails one at a time and writes the page's tiles into Shell; Shown: its tab is selected.
-    void Update(bool Shown, EditorShell& Shell, f64 FrameDeltaSec);
+    // Renders missing thumbnails one at a time and writes the page's tiles into the shell; Shown: its tab is selected.
+    void Update(bool Shown, f64 FrameDeltaSec);
     // The page's Refresh button, "Show engine content" checkbox and tiles (a double click opens the file).
     void RunAction(const ui::UiRequestedAction& Action);
     // Opens a prefab or an effect in its own Editor window; the status says when it cannot.
@@ -99,6 +100,7 @@ private:
     [[nodiscard]] bool HasChangedPrefab() const;
 
     agent::EditorCommandRegistry& Commands;
+    EditorShell& Shell;
     runtime::Runtime* RuntimePtr = nullptr;
     ThumbnailCache Thumbnails;
     // The prefabs, then the particle effects.
@@ -107,7 +109,7 @@ private:
     bool ShowEngineContent = false;
     bool ShowingContents = false;
     std::string StatusLine;
-    FileWindows Windows;
+    FileWindows Windows{Shell};
     f64 NowSec = 0.0;
     DoubleClick TileClicks;
 };

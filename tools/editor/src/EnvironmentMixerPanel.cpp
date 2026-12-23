@@ -67,7 +67,7 @@ void EnvironmentMixerPanel::Update(std::string_view Search, const FieldSections&
 
 void EnvironmentMixerPanel::AddLookRows(const FieldSections& Sections) {
     struct LookSection {
-        std::string_view Label;
+        std::string Label;
         world::EntityId Entity;
         std::string_view Component;
     };
@@ -76,10 +76,18 @@ void EnvironmentMixerPanel::AddLookRows(const FieldSections& Sections) {
     const world::EntityId Sun = FindSun(WorldRef);
     const world::EntityId Sky = WorldRef.Find<world::EnvironmentComponent>();
     const std::array<LookSection, 4> Looks{{
-        {.Label = "Sun", .Entity = Sun, .Component = world::DirectionalLightComponent::DescribeType().Name},
-        {.Label = "Sky", .Entity = Sky, .Component = world::EnvironmentComponent::DescribeType().Name},
-        {.Label = "Fog", .Entity = Sky, .Component = render_extract::FogComponent::DescribeType().Name},
-        {.Label = "Toon Shading", .Entity = Sky, .Component = render_extract::ToonComponent::DescribeType().Name},
+        {.Label = Editor.Translate("editor.env_mixer.sun"),
+         .Entity = Sun,
+         .Component = world::DirectionalLightComponent::DescribeType().Name},
+        {.Label = Editor.Translate("editor.env_mixer.sky"),
+         .Entity = Sky,
+         .Component = world::EnvironmentComponent::DescribeType().Name},
+        {.Label = Editor.Translate("editor.env_mixer.fog"),
+         .Entity = Sky,
+         .Component = render_extract::FogComponent::DescribeType().Name},
+        {.Label = Editor.Translate("editor.env_mixer.toon"),
+         .Entity = Sky,
+         .Component = render_extract::ToonComponent::DescribeType().Name},
     }};
     for (const LookSection& Look : Looks) {
         if (!WorldRef.IsAlive(Look.Entity)) {
@@ -96,7 +104,7 @@ void EnvironmentMixerPanel::AddLookRows(const FieldSections& Sections) {
                     FieldOwnerKind::Component,
                     Look.Component,
                     FieldButton::Add,
-                    std::format("+ Add {}", Look.Label)
+                    Editor.Translate("editor.env_mixer.add", {{"name", Look.Label}})
                 );
                 Rows.Sources.back().Entity = WorldRef.GetUuid(Look.Entity);
             }
@@ -106,7 +114,7 @@ void EnvironmentMixerPanel::AddLookRows(const FieldSections& Sections) {
         Rows.AddSection(
             FieldSection{
                 .Section = std::format("Env. Mixer/{}", Look.Component),
-                .Label = std::string(Look.Label),
+                .Label = Look.Label,
                 .OwnerKind = FieldOwnerKind::Component,
                 .Owner = std::string(Look.Component),
                 .Entity = WorldRef.GetUuid(Look.Entity),
@@ -115,7 +123,8 @@ void EnvironmentMixerPanel::AddLookRows(const FieldSections& Sections) {
             (*Pool)->GetRaw(Look.Entity),
             Sections
         );
-        Rows.Items[First].Note = OnlyPreview ? "preview only, not saved" : EntityLabel(WorldRef, Look.Entity);
+        Rows.Items[First].Note =
+            OnlyPreview ? Editor.Translate("editor.env_mixer.preview_only") : EntityLabel(WorldRef, Look.Entity);
         MarkUnsavedFields(Editor, Rows, First);
     }
 }

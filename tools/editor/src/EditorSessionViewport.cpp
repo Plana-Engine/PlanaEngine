@@ -67,9 +67,9 @@ void EditorSession::ImplState::UpdateViewportHint() {
             State.ViewportFrame = ViewportFocused ? "editor_view_focused" : "editor_view_editing";
             break;
     }
-    State.HelpKeys = Editor.Preferences.Keys.DescribeFor(ShortcutCommand::ShowHelp);
-    State.ReleaseKeys = Editor.Preferences.Keys.DescribeFor(ShortcutCommand::ReleaseViewportFocus);
-    State.ImmersiveKeys = Editor.Preferences.Keys.DescribeFor(ShortcutCommand::ToggleImmersive);
+    State.HelpKeys = Editor.DescribeKey(ShortcutCommand::ShowHelp);
+    State.ReleaseKeys = Editor.DescribeKey(ShortcutCommand::ReleaseViewportFocus);
+    State.ImmersiveKeys = Editor.DescribeKey(ShortcutCommand::ToggleImmersive);
 }
 
 bool EditorSession::ImplState::IsPointerOnViewport() const {

@@ -1,6 +1,7 @@
 #include "HelpPanel.h"
 
 #include <array>
+#include <format>
 #include <string>
 
 #include "EditorContext.h"
@@ -33,13 +34,13 @@ ShellPanel HelpPanel::DescribePanel() {
 }
 
 core::Result<void> HelpPanel::Open() {
-    if (Topics.empty()) {
-        const core::Result<std::string> Text = Editor.RuntimePtr->GetVfs().ReadText(HelpFile);
-        if (!Text) {
-            return core::Fail(Text.error());
-        }
-        Topics = ParseHelpTopics(*Text);
+    const core::Result<std::string> Text =
+        Editor.RuntimePtr->GetVfs().ReadText(GetHelpFile(Editor.Shell.GetLanguage()));
+    if (!Text) {
+        return core::Fail(Text.error());
     }
+    Topics = ParseHelpTopics(*Text);
+    ShownTopic = ShownTopic < Topics.size() ? ShownTopic : 0u;
     return {};
 }
 
@@ -59,11 +60,12 @@ void HelpPanel::Update() {
             }
         );
     }
+    const std::string NoKey = std::format("({})", Editor.Translate("editor.shortcut.no_key"));
     for (const HelpLine& Line : Topics[ShownTopic].Lines) {
         const bool Bullet = Line.Shape == HelpLine::Kind::Bullet;
         State.Lines.push_back(
             EditorReportItem{
-                .Label = (Bullet ? "•  " : "") + FillHelpKeys(Line.Text, Editor.Preferences.Keys),
+                .Label = (Bullet ? "•  " : "") + FillHelpKeys(Line.Text, Editor.Preferences.Keys, NoKey),
                 .Style = Line.Shape == HelpLine::Kind::Heading ? "editor_heading" : "editor_body",
             }
         );

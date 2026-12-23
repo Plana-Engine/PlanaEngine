@@ -43,7 +43,7 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListFileRows() {
                             return;
                         }
                         PauseIfEditorStart();
-                        Editor.StatusBanner = "Created new empty scene";
+                        Editor.StatusBanner = Editor.Translate("editor.status.new_scene");
                         Editor.Selection.Clear();
                         Outliner.SelectFirstEntity(true);
                     });
@@ -229,16 +229,16 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListWindowRows() {
 
 std::vector<DialogChoice> EditorSession::ImplState::ListCommandChoices() {
     static constexpr std::array<std::pair<ShellMenu, std::string_view>, static_cast<usize>(ShellMenu::Count)> Names = {{
-        {ShellMenu::File, "File"},
-        {ShellMenu::Edit, "Edit"},
-        {ShellMenu::Create, "Create"},
-        {ShellMenu::View, "View"},
-        {ShellMenu::Visualization, "Visualization Mode"},
-        {ShellMenu::Show, "Show"},
-        {ShellMenu::Window, "Window"},
-        {ShellMenu::Help, "Help"},
-        {ShellMenu::PlayOptions, "Play"},
-        {ShellMenu::Snap, "Snap"},
+        {ShellMenu::File, "editor.menu.file"},
+        {ShellMenu::Edit, "editor.menu.edit"},
+        {ShellMenu::Create, "editor.menu.create"},
+        {ShellMenu::View, "editor.menu.view"},
+        {ShellMenu::Visualization, "editor.menu.visualization"},
+        {ShellMenu::Show, "editor.menu.show"},
+        {ShellMenu::Window, "editor.menu.window"},
+        {ShellMenu::Help, "editor.menu.help"},
+        {ShellMenu::PlayOptions, "editor.menu.play"},
+        {ShellMenu::Snap, "editor.menu.snap"},
     }};
     UpdateMenus(Editor.Shell.GetResource());
     std::vector<DialogChoice> Choices;
@@ -246,7 +246,7 @@ std::vector<DialogChoice> EditorSession::ImplState::ListCommandChoices() {
         for (const ShellMenuRow& Row : ShellMenus[static_cast<usize>(Menu)]) {
             Choices.push_back(
                 DialogChoice{
-                    .Label = std::format("{}: {}", Name, Editor.Shell.DescribeMenuItem(Row.Item)),
+                    .Label = std::format("{}: {}", Editor.Translate(Name), Editor.Shell.DescribeMenuItem(Row.Item)),
                     .Detail = Row.Item.Keys,
                     .Run = Row.Run,
                 }
@@ -327,16 +327,16 @@ void EditorSession::ImplState::UpdateShellState(f64 FrameDeltaSec) {
         const f32 GraphWidthPixels = Graph.has_value() ? Graph->SizePixels.x
             : Region.has_value()                       ? std::max(0.0f, Region->SizePixels.x - PagePaddingPixels)
                                                        : 0.0f;
-        Performance.Update(*Editor.RuntimePtr, GraphWidthPixels, Editor.Shell.GetResource<EditorProfilerResource>());
+        Performance.Update(GraphWidthPixels);
     }
     UpdateViewportHint();
     Dialog.AdvanceTime(FrameDeltaSec);
     // It waits under a dialog that renders pictures itself.
     if (ContentBrowser != nullptr && !Dialog.ShowsTiles()) {
-        ContentBrowser->Update(Tool == "content_browser"_id, Editor.Shell, FrameDeltaSec);
+        ContentBrowser->Update(Tool == "content_browser"_id, FrameDeltaSec);
     }
     if (ChatPanel != nullptr) {
-        ChatPanel->Update(Editor.Shell.FindNode("page_ai_chat").has_value(), MakeChatContext(), Editor.Shell);
+        ChatPanel->Update(Editor.Shell.FindNode("page_ai_chat").has_value(), MakeChatContext());
     }
     UpdateDialog();
     PreferencesWindow.Update();
@@ -347,16 +347,16 @@ void EditorSession::ImplState::UpdateShellState(f64 FrameDeltaSec) {
     const bool Running = Play == EditorPlayState::Playing;
     State.PlayIcon = Running ? "editor.icon.pause" : "editor.icon.play";
     State.PlayTip = Running ? "editor.tip.pause" : "editor.tip.play";
-    State.PlayKeys = Editor.Preferences.Keys.DescribeFor(ShortcutCommand::TogglePause);
-    State.StopKeys = Editor.Preferences.Keys.DescribeFor(ShortcutCommand::StopPlay);
-    State.StepKeys = Editor.Preferences.Keys.DescribeFor(ShortcutCommand::StepOneTick);
-    State.StepBackKeys = Editor.Preferences.Keys.DescribeFor(ShortcutCommand::StepBackOneTick);
-    State.SaveKeys = Editor.Preferences.Keys.DescribeFor(ShortcutCommand::SaveScene);
-    State.UndoKeys = Editor.Preferences.Keys.DescribeFor(ShortcutCommand::Undo);
-    State.RedoKeys = Editor.Preferences.Keys.DescribeFor(ShortcutCommand::Redo);
+    State.PlayKeys = Editor.DescribeKey(ShortcutCommand::TogglePause);
+    State.StopKeys = Editor.DescribeKey(ShortcutCommand::StopPlay);
+    State.StepKeys = Editor.DescribeKey(ShortcutCommand::StepOneTick);
+    State.StepBackKeys = Editor.DescribeKey(ShortcutCommand::StepBackOneTick);
+    State.SaveKeys = Editor.DescribeKey(ShortcutCommand::SaveScene);
+    State.UndoKeys = Editor.DescribeKey(ShortcutCommand::Undo);
+    State.RedoKeys = Editor.DescribeKey(ShortcutCommand::Redo);
     const bool Recording = IsRecording();
-    State.CaptureKeys = Editor.Preferences.Keys.DescribeFor(ShortcutCommand::CaptureViewport);
-    State.RecordKeys = Editor.Preferences.Keys.DescribeFor(ShortcutCommand::ToggleRecording);
+    State.CaptureKeys = Editor.DescribeKey(ShortcutCommand::CaptureViewport);
+    State.RecordKeys = Editor.DescribeKey(ShortcutCommand::ToggleRecording);
     State.RecordIcon = Recording ? "editor.icon.record_stop" : "editor.icon.record";
     State.RecordIconStyle = Recording ? "editor_icon_recording" : "editor_icon";
     State.RecordTip = Recording ? "editor.tip.record_stop" : "editor.tip.record";
@@ -384,27 +384,26 @@ void EditorSession::ImplState::UpdateShellState(f64 FrameDeltaSec) {
         State.Status += Part;
     };
     if (Recording) {
-        AddStatus(
-            std::format(
-                "Recording {:.0f} s of at most {}",
-                Editor.Commands->GetRecorder().GetRecordedSec(),
-                agent::MaxRecordingSec
-            )
-        );
+        AddStatus(Editor.Translate(
+            "editor.status.recording",
+            {{"seconds", std::format("{:.0f}", Editor.Commands->GetRecorder().GetRecordedSec())},
+             {"limit", agent::MaxRecordingSec}}
+        ));
     }
     if (const char* ModeBadge = GetVisualizationModeBadge(*Editor.RuntimePtr); ModeBadge[0] != '\0') {
-        AddStatus(std::format("View: {}", ModeBadge));
+        AddStatus(Editor.Translate("editor.status.view_mode", {{"mode", ModeBadge}}));
     }
     if (Editor.RuntimePtr->GetPlaySpeed() != 1.0) {
-        AddStatus(std::format("Speed {:.2g}x", Editor.RuntimePtr->GetPlaySpeed()));
+        AddStatus(Editor.Translate(
+            "editor.status.play_speed",
+            {{"speed", std::format("{:.2g}", Editor.RuntimePtr->GetPlaySpeed())}}
+        ));
     }
     if (Editor.RuntimePtr->IsSceneGameModuleMismatched()) {
-        AddStatus(
-            std::format(
-                "Scene needs game module '{}' (interactions inactive in this executable)",
-                Editor.RuntimePtr->GetWorld().GetRequiredGameModule()
-            )
-        );
+        AddStatus(Editor.Translate(
+            "editor.status.module_missing",
+            {{"module", Editor.RuntimePtr->GetWorld().GetRequiredGameModule()}}
+        ));
     }
 }
 
@@ -429,7 +428,7 @@ void EditorSession::ImplState::RunShellAction(const ui::UiRequestedAction& Actio
         Performance.RunAction(Action);
     }
     if (ChatPanel != nullptr) {
-        ChatPanel->RunAction(Action, MakeChatContext(), Editor.Shell);
+        ChatPanel->RunAction(Action, MakeChatContext());
     }
     EditOpenValue(Action);
     RunDialogAction(Action);

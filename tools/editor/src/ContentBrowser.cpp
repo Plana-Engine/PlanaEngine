@@ -134,10 +134,12 @@ std::optional<core::WorldPosition64> FindViewportPoint(runtime::Runtime& TargetR
 
 ContentBrowserPanel::ContentBrowserPanel(
     agent::EditorCommandRegistry& InCommands,
+    EditorShell& InShell,
     rhi::SamplerHandle InThumbnailSampler,
     std::string ExecutablePath
 )
     : Commands(InCommands)
+    , Shell(InShell)
     , RuntimePtr(&InCommands.GetRuntime())
     , Thumbnails(InCommands.GetRuntime(), InThumbnailSampler, std::move(ExecutablePath), PictureSize) {}
 
@@ -176,7 +178,7 @@ bool ContentBrowserPanel::HasChangedPrefab() const {
     });
 }
 
-void ContentBrowserPanel::Update(bool Shown, EditorShell& Shell, f64 FrameDeltaSec) {
+void ContentBrowserPanel::Update(bool Shown, f64 FrameDeltaSec) {
     NowSec += FrameDeltaSec;
     Windows.ShowLoadedFile(*RuntimePtr);
     if (!Listed || HasChangedPrefab()) {
@@ -231,7 +233,8 @@ void ContentBrowserPanel::ClickTile(usize Index) {
 
 void ContentBrowserPanel::OpenFileWindow(const std::string& Path) {
     const core::Result<void> Opened = Windows.Open(*RuntimePtr, Path, Thumbnails.GetExecutablePath(), NowSec);
-    StatusLine = Opened ? std::format("Opening {} in its own window", DescribeFileName(Path)) : Opened.error().Message;
+    StatusLine =
+        Opened ? Shell.Translate("editor.content.opening", {{"name", DescribeFileName(Path)}}) : Opened.error().Message;
 }
 
 bool ContentBrowserPanel::IsShowingContents() const noexcept {
@@ -254,11 +257,14 @@ void ContentBrowserPanel::SpawnAtViewportPoint(const std::string& Path, f32 NdcX
     if (const core::Result<core::Json> Spawned =
             Commands.Invoke(Effect ? "entity_spawn" : "prefab_spawn", Params, agent::EditSource::Human());
         !Spawned) {
-        StatusLine = std::format("Spawn failed: {}", Spawned.error().Message);
+        StatusLine = Shell.Translate("editor.content.spawn_failed", {{"reason", Spawned.error().Message}});
         return;
     }
-    StatusLine =
-        std::format("Spawned {} at ({:.2f}, {:.2f}, {:.2f})", DescribeFileName(Path), Point.X, Point.Y, Point.Z);
+    StatusLine = Shell.Translate(
+        "editor.content.spawned",
+        {{"name", DescribeFileName(Path)},
+         {"position", std::format("({:.2f}, {:.2f}, {:.2f})", Point.X, Point.Y, Point.Z)}}
+    );
 }
 
 }  // namespace plana::editor

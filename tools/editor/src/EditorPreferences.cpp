@@ -36,12 +36,16 @@ core::Result<EditorPreferences> ReadEditorPreferences(const std::filesystem::pat
     if (const core::Json* const Shortcuts = Parsed->Find("shortcuts"); Shortcuts != nullptr && Shortcuts->IsObject()) {
         Preferences.Keys.FromJson(*Shortcuts);
     }
+    Preferences.Language = Parsed->StringOr("language");
     return Preferences;
 }
 
 core::Result<void> WriteEditorPreferences(const std::filesystem::path& File, const EditorPreferences& Preferences) {
     core::Json Saved = core::Json::MakeObject();
     Saved["shortcuts"] = Preferences.Keys.ToJson();
+    if (!Preferences.Language.empty()) {
+        Saved["language"] = Preferences.Language;
+    }
     const std::string Text = core::ToCanonicalJsonText(Saved);
     std::error_code Error;
     std::filesystem::create_directories(File.parent_path(), Error);

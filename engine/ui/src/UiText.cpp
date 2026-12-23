@@ -666,23 +666,28 @@ std::string TypedText(TextResolveWorld& World, world::EntityId Entity) {
     return Typed;
 }
 
+}  // namespace
+
 std::string LocalizedText(
-    const TextComponent& Text,
+    core::StringId Key,
+    const UiTextArgs& Args,
     const UiStringTable& Table,
     const UiLocale& Locale,
     UiTextService& Service
 ) {
     std::string Resolved;
-    if (const std::string* Pattern = FindKeyString(Text.Key, Table, Locale, Service); Pattern != nullptr) {
-        SubstituteArgs(*Pattern, Text.Args, Resolved);
+    if (const std::string* Pattern = FindKeyString(Key, Table, Locale, Service); Pattern != nullptr) {
+        SubstituteArgs(*Pattern, Args, Resolved);
     } else {
-        Resolved = Text.Key.GetText();
+        Resolved = Key.GetText();
     }
     if (Locale.PseudoLocalized) {
         PseudoLocalize(Resolved);
     }
     return Resolved;
 }
+
+namespace {
 
 void TextResolveSystem(TextResolveWorld& World) {
     PLANA_PROFILE_SCOPE("ui.text_resolve");
@@ -693,7 +698,7 @@ void TextResolveSystem(TextResolveWorld& World) {
         [&](world::EntityId Entity, const TextComponent& Text, TextRuntimeComponent& Runtime) {
             Runtime.String = TypedText(World, Entity);
             if (Runtime.String.empty()) {
-                Runtime.String = LocalizedText(Text, Table, Locale, Service);
+                Runtime.String = LocalizedText(Text.Key, Text.Args, Table, Locale, Service);
             }
         }
     );
