@@ -5,6 +5,7 @@ add_library(plana_ui STATIC
     src/UiComponents.cpp
     src/UiFocus.cpp
     src/UiLayout.cpp
+    src/UiList.cpp
     src/UiStack.cpp
     src/UiStyle.cpp
     src/UiText.cpp

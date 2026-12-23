@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -15,7 +16,9 @@
 #include "plana/ui/UiComponents.h"
 #include "plana/ui/UiStyle.h"
 #include "plana/ui/UiWorld.h"
+#include "plana/world/Components.h"
 #include "plana/world/Entity.h"
+#include "plana/world/GameResource.h"
 #include "plana/world/World.h"
 
 using YGNodeRef = struct YGNode*;
@@ -29,27 +32,42 @@ struct UiListRow {
 };
 
 template <typename WorldType>
-[[nodiscard]] std::optional<UiListRow> FindListRow(WorldType& World, world::EntityId Entity) {
-    world::EntityId Child = Entity;
-    for (u32 Depth = 0; Depth < world::World::MaxTransformParentDepth && Child.IsValid(); ++Depth) {
-        const auto* Parent = World.template TryGet<world::ChildOfComponent>(Child);
-        const world::EntityId At = Parent != nullptr ? World.Resolve(Parent->Parent) : world::EntityId{};
-        if (const auto* List = At.IsValid() ? World.template TryGet<UiListRuntimeComponent>(At) : nullptr;
-            List != nullptr) {
-            for (usize Slot = 0; Slot < List->Items.size() && Slot < List->ItemIndexes.size(); ++Slot) {
-                if (World.Resolve(List->Items[Slot]) == Child) {
-                    const auto* Name = World.template TryGet<world::NameComponent>(At);
-                    return UiListRow{
-                        .List = Name != nullptr ? core::StringId::FromText(Name->Name) : core::StringId{},
-                        .Item = List->ItemIndexes[Slot],
-                    };
-                }
-            }
-            return std::nullopt;
-        }
-        Child = At;
+[[nodiscard]] world::EntityId ParentOf(WorldType& World, world::EntityId Entity) {
+    const auto* Parent = World.template TryGet<world::ChildOfComponent>(Entity);
+    return Parent != nullptr ? World.Resolve(Parent->Parent) : world::EntityId{};
+}
+
+// The entity itself or its nearest ancestor that matches.
+template <typename WorldType, typename MatchesFunction>
+[[nodiscard]] world::EntityId FindUp(WorldType& World, world::EntityId Entity, const MatchesFunction& Matches) {
+    while (Entity.IsValid() && !Matches(Entity)) {
+        Entity = ParentOf(World, Entity);
     }
-    return std::nullopt;
+    return Entity;
+}
+
+template <typename WorldType>
+[[nodiscard]] std::optional<UiListRow> FindListRow(WorldType& World, world::EntityId Entity) {
+    const world::EntityId Child = FindUp(World, Entity, [&World](world::EntityId At) {
+        const world::EntityId Parent = ParentOf(World, At);
+        return Parent.IsValid() && World.template Has<UiListRuntimeComponent>(Parent);
+    });
+    if (!Child.IsValid()) {
+        return std::nullopt;
+    }
+    const world::EntityId List = ParentOf(World, Child);
+    const auto& Rows = World.template Get<UiListRuntimeComponent>(List);
+    const auto Row = std::ranges::find(Rows.Items, Child, [&World](const world::EntityRef& Item) {
+        return World.Resolve(Item);
+    });
+    if (Row == Rows.Items.end()) {
+        return std::nullopt;
+    }
+    const auto* Name = World.template TryGet<world::NameComponent>(List);
+    return UiListRow{
+        .List = Name != nullptr ? core::StringId::FromText(Name->Name) : core::StringId{},
+        .Item = Rows.ItemIndexes[static_cast<usize>(Row - Rows.Items.begin())],
+    };
 }
 
 template <typename WorldType>
@@ -142,6 +160,15 @@ private:
     UiVideoPlayer Play;
 };
 
+struct UiGameField {
+    const world::GameResourceSlot* Slot = nullptr;
+    const core::FieldDescriptor* Field = nullptr;
+};
+
+[[nodiscard]] std::optional<UiGameField> FindGameField(const world::World& Game, const UiBindSource& Source);
+[[nodiscard]] std::string SourceText(const UiBindSource& Source);
+
+// What the bindings and lists of one frame read from the game world, each field once.
 struct UiBindingFrame {
     static constexpr std::string_view ResourceName = "UiBindingFrame";
 
@@ -158,6 +185,9 @@ struct UiBindingFrame {
         ArrayElements.clear();
         Game = InGame;
     }
+
+    // Null when the game has no such field, or no value of its resource.
+    [[nodiscard]] const core::Json* ReadGameValue(const UiBindSource& Source);
 
     const world::World* Game = nullptr;
     std::unordered_map<const core::FieldDescriptor*, core::Json> Fields;
