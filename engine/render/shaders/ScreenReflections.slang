@@ -259,35 +259,37 @@ ReflectionOutput NoReflection() {
     return Out;
 }
 
+// The finished colour of the visible point `HitView`, taken from the last frame. Its alpha is 0 where the last frame
+// does not show the side that a ray along `RayDirection` hits, and falls off towards the edges of the picture.
+float4 SampleLastFrame(GpuSceneGlobals Globals, float3 HitView, float2 HitUv, float3 RayDirection) {
+    const float3 HitNormal = ViewFromWorldDirection(Globals, normalize(SampleNormalRoughness(HitUv).xyz));
+    float2 PreviousUv;
+    if (dot(HitNormal, RayDirection) > 0.2 || !FindPreviousUv(Globals, HitView, PreviousUv)) {
+        return float4(0.0, 0.0, 0.0, 0.0);
+    }
+    const float3 Color =
+        BindlessTextures[NonUniformResourceIndex(Push.HistoryBindless)].SampleLevel(PreviousUv, 0.0).rgb;
+    if (any(isnan(Color)) || any(isinf(Color))) {
+        return float4(0.0, 0.0, 0.0, 0.0);
+    }
+    const float2 EdgeDistance = min(min(HitUv, 1.0 - HitUv), min(PreviousUv, 1.0 - PreviousUv));
+    const float EdgeFade = saturate(min(EdgeDistance.x, EdgeDistance.y) / Push.ScreenEdgeFade);
+    return float4(max(Color, float3(0.0, 0.0, 0.0)), EdgeFade);
+}
+
 ReflectionOutput SampleScreenHit(GpuSceneGlobals Globals, ReflectionRay Ray) {
-    const float3 Start = Ray.Start;
-    const float3 R = Ray.Direction;
-    RayHit Hit = TraceScreenRay(Start, R, Ray.Noise);
+    const RayHit Hit = TraceScreenRay(Ray.Start, Ray.Direction, Ray.Noise);
     if (!Hit.Hit) {
         return NoReflection();
     }
-
-    float3 HitNormal = ViewFromWorldDirection(Globals, normalize(SampleNormalRoughness(Hit.Uv).xyz));
-    if (dot(HitNormal, R) > 0.2) {
-        return NoReflection();
-    }
-
-    float3 HitView = ViewPositionFromUv(Hit.Uv, ViewDepthFromDevice(SampleDeviceDepth(Hit.Uv)));
-    float2 PreviousUv;
-    if (!FindPreviousUv(Globals, HitView, PreviousUv)) {
-        return NoReflection();
-    }
-    float3 Color = BindlessTextures[NonUniformResourceIndex(Push.HistoryBindless)].SampleLevel(PreviousUv, 0.0).rgb;
-    if (any(isnan(Color)) || any(isinf(Color))) {
-        return NoReflection();
-    }
-
-    float2 EdgeDistance = min(min(Hit.Uv, 1.0 - Hit.Uv), min(PreviousUv, 1.0 - PreviousUv));
-    float EdgeFade = saturate(min(EdgeDistance.x, EdgeDistance.y) / Push.ScreenEdgeFade);
+    const float3 HitView = ViewPositionFromUv(Hit.Uv, ViewDepthFromDevice(SampleDeviceDepth(Hit.Uv)));
     ReflectionOutput Out;
-    Out.HitDistance = length(HitView - Start);
-    float DistanceFade = 1.0 - smoothstep(0.7, 1.0, Out.HitDistance / Push.MaxDistanceM);
-    Out.Color = float4(max(Color, float3(0.0, 0.0, 0.0)), EdgeFade * DistanceFade);
+    Out.HitDistance = length(HitView - Ray.Start);
+    Out.Color = SampleLastFrame(Globals, HitView, Hit.Uv, Ray.Direction);
+    if (Out.Color.a <= 0.0) {
+        return NoReflection();
+    }
+    Out.Color.a *= 1.0 - smoothstep(0.7, 1.0, Out.HitDistance / Push.MaxDistanceM);
     return Out;
 }
 
