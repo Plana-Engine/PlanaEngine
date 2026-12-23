@@ -78,7 +78,7 @@ bool Renderer::ImplState::PrepareLocalShadows(const CameraData& Camera) {
             LocalShadowCandidate{
                 .LightIndex = Index,
                 .Priority = std::max(Light.RangeM, 0.01f) / Distance,
-                .IsPoint = Light.Type == RenderLocalLightType::Point,
+                .IsPoint = Light.Type != RenderLocalLightType::Spot,
             }
         );
     }
@@ -115,7 +115,13 @@ bool Renderer::ImplState::PrepareLocalShadows(const CameraData& Camera) {
             }
         );
         Shadows.LocalShadowViews.push_back(
-            LocalShadowView{.ViewProj = ViewProj, .X = Tile.X, .Y = Tile.Y, .Size = Tile.Size}
+            LocalShadowView{
+                .ViewProj = ViewProj,
+                .X = Tile.X,
+                .Y = Tile.Y,
+                .Size = Tile.Size,
+                .SkipLightSources = Lights[Tile.LightIndex].SourceAreaM2 > 0.0f,
+            }
         );
     }
     return true;
@@ -130,7 +136,7 @@ core::Mat4 Renderer::ImplState::BuildLocalShadowViewProj(
     const core::Vec3 Position = core::Vec3(Gpu.PositionAndRange);
     const f32 Range = Gpu.PositionAndRange.w;
     const f32 NearPlane = std::max(0.05f, Range * 0.002f);
-    if (Light.Type == RenderLocalLightType::Point) {
+    if (Light.Type != RenderLocalLightType::Spot) {
         static_assert(LocalShadowPointFaceCount == ReflectionProbeFaceCount, "both are the six cube map faces");
         const f32 TangentHalfFov = 1.0f + (2.0f * PointShadowGuardTexels / static_cast<f32>(std::max(Tile.Size, 8u)));
         return glm::perspectiveRH_ZO(2.0f * std::atan(TangentHalfFov), 1.0f, NearPlane, Range) *
@@ -689,6 +695,7 @@ void Renderer::ImplState::UploadReflectionProbeFaceGlobals(u32 RingSlot, const G
         FaceGlobals.FogParamsBindless = rhi::Device::InvalidBindlessIndex;
         FaceGlobals.FogIntegratedBindless = rhi::Device::InvalidBindlessIndex;
         FaceGlobals.ShadingEyePosition = core::Vec4{Capture.Center, 0.0f};
+        FaceGlobals.LightSourceShare = 0.0f;
         if (Probes.FaceGlobals[Face].Ensure(RhiDevice, sizeof(GpuSceneGlobals), "ReflectionProbeFaceGlobals")) {
             Probes.FaceGlobals[Face].Upload(RhiDevice, RingSlot, &FaceGlobals, sizeof(GpuSceneGlobals));
         }

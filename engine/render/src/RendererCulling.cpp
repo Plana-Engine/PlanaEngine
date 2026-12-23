@@ -193,7 +193,8 @@ void Renderer::ImplState::AddCullPasses(FrameState& F) {
                 Push.FrustumPlanes = ExtractFrustumPlanesZo(FrameLocalShadowViews[TileIndex].ViewProj);
                 Push.CountElementIndex = Slot;
                 Push.IndirectBaseOffset = Slot * IndirectSliceCapacity;
-                Push.FilterFlags = interop::CullFilterShadowCasters;
+                Push.FilterFlags = interop::CullFilterShadowCasters |
+                    (FrameLocalShadowViews[TileIndex].SkipLightSources ? interop::CullFilterWithoutLightSources : 0u);
                 PassCommand.PushComputeConstants(Pipelines.CullPipeline, &Push, sizeof(Push), 0);
                 PassCommand.Dispatch(GroupCountX, 1, 1);
             }

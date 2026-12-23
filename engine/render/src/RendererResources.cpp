@@ -206,6 +206,36 @@ void Renderer::ImplState::EnsureTonyLut() {
     );
 }
 
+bool Renderer::ImplState::EnsureAreaLightTable() {
+    if (LookTextures.AreaLightTableTexture.IsValid()) {
+        return true;
+    }
+    constexpr u32 TableSize = 64;
+    constexpr usize HeaderBytes = 148;
+    constexpr usize TexelBytes = static_cast<usize>(TableSize) * 3u * TableSize * sizeof(u16) * 4u;
+    const std::vector<u8> Bytes = ShaderFiles.ReadDataFile("AreaLightGgx.dds");
+    if (Bytes.size() != HeaderBytes + TexelBytes) {
+        PLANA_LOG_ERROR("AreaLightGgx.dds is missing or not the table fit_area_light_table.py writes");
+        return false;
+    }
+    const rhi::TextureHandle Texture = RhiDevice.CreateTexture(
+        rhi::TextureDescription{
+            .Width = TableSize * 3u,
+            .Height = TableSize,
+            .PixelFormat = rhi::Format::RGBA16Float,
+            .Usage = rhi::TextureUsage::Sampled | rhi::TextureUsage::TransferDestination,
+            .DebugName = "AreaLightTable",
+        }
+    );
+    if (!Texture.IsValid() ||
+        !RhiDevice.UploadTextureData(Texture, Bytes.data() + HeaderBytes, TexelBytes, rhi::ResourceState::ShaderRead)) {
+        return false;
+    }
+    LookTextures.AreaLightTableTexture = Texture;
+    LookTextures.AreaLightTableBindless = RhiDevice.RegisterBindlessTexture(Texture, LinearClampSampler);
+    return true;
+}
+
 void Renderer::ImplState::UpdateColorLut(const RenderColorGradingSettings& Grading) {
     const bool HasLut = Grading.Enabled && Grading.LutSize >= 2u && Grading.LutStripRgba8 != nullptr &&
         Grading.LutStripRgba8->size() == static_cast<usize>(Grading.LutSize) * Grading.LutSize * Grading.LutSize * 4ULL;

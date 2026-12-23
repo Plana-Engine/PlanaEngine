@@ -50,6 +50,12 @@ void DecomposeTrs(const core::Mat4& Matrix, core::Vec3& OutT, core::Quat& OutR, 
 
 struct MeshCookWork;
 
+// The emission of a mesh added up over its area, triangle by triangle.
+struct EmissionSum {
+    core::Vec3 NitsM2{0.0f, 0.0f, 0.0f};
+    f32 SquaredLuminanceM2 = 0.0f;
+};
+
 // One CookGltfFile call. The stages run in Run() order and share the state below; a stage's failure stops the cook.
 // CookGltfTexture and CookSidecarTexture leave a texture that does not cook out: they warn and write no output.
 class GltfCookJob {
@@ -120,6 +126,12 @@ private:
     void NameMorphTargets(usize MeshIndex, usize MorphTargetCount, RawMeshCookInput& Mesh) const;
     [[nodiscard]] core::Result<void> AppendPrimitive(const fastgltf::Primitive& Primitive, MeshCookWork& Work);
     [[nodiscard]] core::Result<u32> AddMaterialSlot(const fastgltf::Primitive& Primitive, MeshCookWork& Work);
+    void AddEmission(
+        const fastgltf::Primitive& Primitive,
+        std::span<const asset::PbrStaticVertex> Vertices,
+        std::span<const u32> Indices,
+        EmissionSum& Sum
+    );
 
     [[nodiscard]] core::Result<void> CookSkeletonAndAvatar();
     [[nodiscard]] core::Result<void> CookAnimations();

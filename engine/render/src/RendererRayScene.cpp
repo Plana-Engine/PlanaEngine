@@ -16,6 +16,13 @@ constexpr u64 UnusedFramesBeforeRelease = 60;
     return Result;
 }
 
+[[nodiscard]] u32 RayMaskOf(u32 InstanceFlags) {
+    if ((InstanceFlags & interop::InstanceFlagDeformed) != 0u) {
+        return RayMaskMoving;
+    }
+    return (InstanceFlags & interop::InstanceFlagLightSource) != 0u ? RayMaskLightSource : RayMaskStatic;
+}
+
 }  // namespace
 
 bool Renderer::ImplState::EnsureRaySceneTopLevel(u32 InstanceCount) {
@@ -180,9 +187,7 @@ bool Renderer::ImplState::PrepareRayScene(const FrameState& F) {
             rhi::AccelerationStructureInstance{
                 .Transform = ToRowMajor3x4(Instance.CameraRelativeModel),
                 .CustomIndex = static_cast<u32>(First),
-                .Mask = static_cast<u8>(
-                    (Deformed ? RayMaskMoving : RayMaskStatic) | (CastsShadow ? RayMaskShadowCaster : 0u)
-                ),
+                .Mask = static_cast<u8>(RayMaskOf(Instance.Flags) | (CastsShadow ? RayMaskShadowCaster : 0u)),
                 .BottomLevel = BottomLevel,
             }
         );

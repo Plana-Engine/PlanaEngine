@@ -120,6 +120,7 @@ struct LocalShadowView {
     u32 X = 0;
     u32 Y = 0;
     u32 Size = 0;
+    bool SkipLightSources = false;
 };
 
 struct ParticleSlotRange {
@@ -226,6 +227,8 @@ struct LookTextureState {
     rhi::TextureHandle TonyLutTexture{};
     u32 TonyLutBindless = rhi::Device::InvalidBindlessIndex;
     bool TonyLutAttempted = false;
+    rhi::TextureHandle AreaLightTableTexture{};
+    u32 AreaLightTableBindless = rhi::Device::InvalidBindlessIndex;
 };
 
 struct IblState {

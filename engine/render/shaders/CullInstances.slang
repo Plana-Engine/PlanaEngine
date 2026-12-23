@@ -8,6 +8,7 @@ static const uint CullFilterHairStencil = 16u;
 static const uint CullFilterStaticOnly = 32u;
 static const uint CullFilterToon = 64u;
 static const uint CullFilterWithoutToon = 128u;
+static const uint CullFilterWithoutLightSources = 256u;
 
 [[vk::binding(1, 0)]] StructuredBuffer<GpuInstanceData> InstanceBuffers[];
 [[vk::binding(1, 0)]] RWStructuredBuffer<GpuIndirectDrawCommand> OutIndirectBuffers[];
@@ -80,6 +81,10 @@ void ComputeMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
     }
 
     if ((Push.FilterFlags & CullFilterWithoutToon) != 0u && (Instance.Flags & InstanceFlagToon) != 0u) {
+        return;
+    }
+
+    if ((Push.FilterFlags & CullFilterWithoutLightSources) != 0u && (Instance.Flags & InstanceFlagLightSource) != 0u) {
         return;
     }
 

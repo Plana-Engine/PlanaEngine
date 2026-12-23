@@ -392,8 +392,8 @@ TEST_CASE("plana::editor every Create menu item spawns its entity", "[editor][sh
     world::World& World = Test.Engine.GetWorld();
 
     // Rows start under the popup's border and padding; a row that starts a group has a separator line above it.
-    constexpr std::array<std::string_view, 8> Names =
-        {"Entity", "Cube", "Sphere", "Plane", "Point Light", "Spot Light", "Directional Light", "Camera"};
+    constexpr std::array<std::string_view, 9> Names =
+        {"Entity", "Cube", "Sphere", "Plane", "Point Light", "Spot Light", "Rect Light", "Directional Light", "Camera"};
     for (usize Row = 0; Row < Names.size(); ++Row) {
         Test.Click(ShellTestEditor::Center(Test.Node("menu_create")));
         const ui::UiNodeRect Popup = Test.Node("menu_create_popup");

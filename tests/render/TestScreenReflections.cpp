@@ -22,6 +22,7 @@
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
+#include "plana/world/LightUnits.h"
 #include "plana/world/World.h"
 
 #if defined(PLANA_HAS_COOKER)
@@ -223,8 +224,8 @@ struct MirrorFloorResult {
     WriteText(
         "materials/glow.material.json",
         std::format(
-            R"({{"schema_version": 1, "base_color": [0.0, 0.0, 0.0, 1.0], "roughness": 1.0, "emissive": [{}, 0.0, 0.0]}})",
-            Options.WallGlow
+            R"({{"schema_version": 1, "base_color": [0.0, 0.0, 0.0, 1.0], "roughness": 1.0, "emissive_nits": [{}, 0.0, 0.0]}})",
+            Options.WallGlow / world::light_units::ExposureFromEv100(world::ExposureComponent{}.Ev100)
         )
     );
     WriteText(
