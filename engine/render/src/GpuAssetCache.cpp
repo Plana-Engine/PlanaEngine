@@ -203,7 +203,7 @@ bool GpuAssetCache::ImplState::UploadProceduralGeometry() {
         ProceduralSlice.Lods[0] = GpuLodDrawRange{
             .FirstIndex = ProceduralSlice.FirstIndex,
             .IndexCount = ProceduralSlice.IndexCount,
-            .ScreenError = 0.0f,
+            .SimplifyErrorRelative = 0.0f,
         };
         ProceduralSlices[KindIndex] = ProceduralSlice;
     }

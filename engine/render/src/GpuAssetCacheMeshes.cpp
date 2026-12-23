@@ -46,7 +46,7 @@ std::vector<GpuSubmeshDrawSlice> MakeSubmeshDrawSlices(
             Slice.Lods[LodIndex] = GpuLodDrawRange{
                 .FirstIndex = Entry.Indices.Offset + Sub.Lods[SourceLod].FirstIndex,
                 .IndexCount = Sub.Lods[SourceLod].IndexCount,
-                .ScreenError = Sub.Lods[SourceLod].ScreenError,
+                .SimplifyErrorRelative = Sub.Lods[SourceLod].SimplifyErrorRelative,
             };
         }
         if (CpuMesh.HasSkinning()) {

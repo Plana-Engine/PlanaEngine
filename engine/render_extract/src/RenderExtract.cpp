@@ -125,7 +125,7 @@ void ReportUnskinnedModel(RenderExtractContext& Context, world::EntityId Entity,
     if (MeshLogicalPath.empty()) {
         return {};
     }
-    if (const asset::CookedModelEntry* DirectModel = Assets.FindModelPrefab(MeshLogicalPath)) {
+    if (const asset::CookedModelEntry* DirectModel = Assets.FindCookedModel(MeshLogicalPath)) {
         if (!DirectModel->SkeletonLogicalPath.empty()) {
             return DirectModel->SkeletonLogicalPath;
         }
@@ -133,7 +133,7 @@ void ReportUnskinnedModel(RenderExtractContext& Context, world::EntityId Entity,
     const usize Slash = MeshLogicalPath.rfind('/');
     if (Slash != std::string_view::npos && Slash > 0u) {
         const std::string_view Prefix = MeshLogicalPath.substr(0u, Slash);
-        if (const asset::CookedModelEntry* ParentModel = Assets.FindModelPrefab(Prefix)) {
+        if (const asset::CookedModelEntry* ParentModel = Assets.FindCookedModel(Prefix)) {
             for (const asset::CookedModelNodeDescription& Node : ParentModel->Nodes) {
                 if (Node.MeshLogicalPath == MeshLogicalPath && !Node.SkeletonLogicalPath.empty()) {
                     return Node.SkeletonLogicalPath;
@@ -518,7 +518,7 @@ void ExtractRigidMeshes(RenderExtractContext& Context, render::MotionHistoryCach
             Object.LodBias = Context.RenderParams.MeshLodDistanceScale;
             Object.ForcedLodLevel = RenderParams.ForceMeshLod;
 
-            const asset::CookedModelEntry* Prefab = Context.Assets.FindModelPrefab(Mesh.MeshAssetPath.GetPath());
+            const asset::CookedModelEntry* Prefab = Context.Assets.FindCookedModel(Mesh.MeshAssetPath.GetPath());
             if (Prefab != nullptr && !Prefab->SkeletonLogicalPath.empty()) {
                 ReportUnskinnedModel(Context, Entity, Mesh.MeshAssetPath.GetPath());
                 return;
@@ -923,7 +923,7 @@ void AppendSkinnedMeshObjects(
     };
 
     {
-        const asset::CookedModelEntry* Prefab = Context.Assets.FindModelPrefab(Mesh.MeshAssetPath.GetPath());
+        const asset::CookedModelEntry* Prefab = Context.Assets.FindCookedModel(Mesh.MeshAssetPath.GetPath());
         if (Prefab != nullptr && !Prefab->Nodes.empty()) {
             std::vector<std::string_view> EmittedPaths;
             EmittedPaths.reserve(Prefab->Nodes.size());
@@ -999,7 +999,7 @@ void ExtractCameraPreviews(RenderExtractContext& Context, render::MotionHistoryC
     }
     constexpr std::string_view EditorCameraModelPath = "engine://models/editor_camera";
     constexpr std::string_view EditorCameraFallbackMeshPath = "engine://models/editor_camera/mesh_0";
-    const asset::CookedModelEntry* const Prefab = Context.Assets.FindModelPrefab(EditorCameraModelPath);
+    const asset::CookedModelEntry* const Prefab = Context.Assets.FindCookedModel(EditorCameraModelPath);
     Context.ActiveWorld.Each<world::GlobalTransformComponent, world::CameraComponent, world::GlobalVisibilityComponent>(
         [&](world::EntityId Entity,
             const world::GlobalTransformComponent& TickTransform,

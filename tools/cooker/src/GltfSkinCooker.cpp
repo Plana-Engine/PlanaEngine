@@ -309,7 +309,7 @@ core::Result<asset::SkeletonAssetData> GltfCookJob::CookSkeleton() {
         Assets[std::format("{}/skeleton_{}", Prefix, SkinIndex)] = SkeletonEntry;
     }
     CookedSkinPaths.assign(Gltf.skins.size(), PrimaryKey);
-    Summary.ModelPrefab.SkeletonLogicalPath = PrimaryKey;
+    Summary.Model.SkeletonLogicalPath = PrimaryKey;
     Skeleton.LogicalPath = PrimaryKey;
     return Skeleton;
 }
@@ -354,7 +354,7 @@ core::Result<void> GltfCookJob::CookAvatar(const asset::SkeletonAssetData& Skele
     }
     const std::string AvatarKey = Prefix + "/avatar";
     CookedEntries["assets"][AvatarKey] = "cooked/" + FileName;
-    Summary.ModelPrefab.AvatarLogicalPath = AvatarKey;
+    Summary.Model.AvatarLogicalPath = AvatarKey;
     return {};
 }
 

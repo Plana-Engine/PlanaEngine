@@ -162,7 +162,7 @@ private:
     void AppendMorphWeightChannel(const AnimationChannelSource& Source, asset::AnimationAssetData& AnimationData);
 
     void AppendModelNode(usize NodeIndex);
-    void BuildModelPrefab();
+    void BuildCookedModel();
     [[nodiscard]] core::Result<void> WriteModelEntryAndManifest();
 
     const fastgltf::Asset& Gltf;

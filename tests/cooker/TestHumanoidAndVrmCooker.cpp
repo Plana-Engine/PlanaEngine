@@ -435,7 +435,7 @@ TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
 
-    const asset::CookedModelEntry* VroidPrefab = Assets.FindModelPrefab("engine://models/vroid_sample_a");
+    const asset::CookedModelEntry* VroidPrefab = Assets.FindCookedModel("engine://models/vroid_sample_a");
     REQUIRE(VroidPrefab != nullptr);
     CHECK(VroidPrefab->SkeletonLogicalPath == "engine://models/vroid_sample_a/skeleton");
     CHECK(VroidPrefab->AvatarLogicalPath == "engine://models/vroid_sample_a/avatar");
@@ -515,7 +515,7 @@ TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A
     CHECK(SawToonMaterial);
     CHECK(SawAlphaBlendMaterial);
 
-    const asset::CookedModelEntry* CookedMpfbPrefab = Assets.FindModelPrefab("engine://models/mpfb2_human");
+    const asset::CookedModelEntry* CookedMpfbPrefab = Assets.FindCookedModel("engine://models/mpfb2_human");
     REQUIRE(CookedMpfbPrefab != nullptr);
     CHECK(CookedMpfbPrefab->SkeletonLogicalPath == "engine://models/mpfb2_human/skeleton");
     CHECK(CookedMpfbPrefab->AvatarLogicalPath == "engine://models/mpfb2_human/avatar");
@@ -773,7 +773,7 @@ TEST_CASE("Standard mannequin matches the standard humanoid spec", "[cooker][ass
     const asset::HumanoidAvatarPtr ClipAvatar = Assets.FindOrLoadAvatar("engine://models/mpfb2_human/avatar");
     REQUIRE(ClipAvatar != nullptr);
     CheckHumanoidBones(*ClipAvatar, "animation skeleton");
-    const asset::CookedModelEntry* ClipModel = Assets.FindModelPrefab("engine://models/mpfb2_human");
+    const asset::CookedModelEntry* ClipModel = Assets.FindCookedModel("engine://models/mpfb2_human");
     REQUIRE(ClipModel != nullptr);
     CHECK(ClipModel->Nodes.empty());
 

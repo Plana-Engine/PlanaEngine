@@ -134,7 +134,7 @@ core::Result<void> GltfCookJob::CookAnimation(usize AnimationIndex, std::unorder
     AnimationData.ClipName = SourceAnimation.name.empty() ? ClipId : SourceAnimation.name;
     AnimationData.LogicalPath = std::format("{}/anim_{}", Prefix, ClipId);
     if (HasCookedAvatar) {
-        AnimationData.SourceAvatarPath = Summary.ModelPrefab.AvatarLogicalPath;
+        AnimationData.SourceAvatarPath = Summary.Model.AvatarLogicalPath;
         AnimationData.SourceHipsHeightM = CookedAvatar.ReferenceHipsHeightM;
     }
 
@@ -161,7 +161,7 @@ core::Result<void> GltfCookJob::CookAnimation(usize AnimationIndex, std::unorder
         return Step;
     }
     ++Summary.AnimationsCooked;
-    Summary.ModelPrefab.AnimationLogicalPaths.push_back(AnimationData.LogicalPath);
+    Summary.Model.AnimationLogicalPaths.push_back(AnimationData.LogicalPath);
     return {};
 }
 

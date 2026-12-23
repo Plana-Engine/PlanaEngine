@@ -451,7 +451,7 @@ void AppendSimplifiedLods(
         SubDescription.Lods[SubDescription.LodCount] = asset::MeshLodSliceBinary{
             .FirstIndex = static_cast<u32>(MergedIndices.size()),
             .IndexCount = static_cast<u32>(SimplifiedCount),
-            .ScreenError = LodError,
+            .SimplifyErrorRelative = LodError,
         };
         ++SubDescription.LodCount;
         MergedIndices.insert(MergedIndices.end(), Simplified.begin(), Simplified.end());
@@ -509,7 +509,7 @@ void AppendSimplifiedLods(
     SubDescription.Lods[0] = asset::MeshLodSliceBinary{
         .FirstIndex = static_cast<u32>(Merged.Indices.size()),
         .IndexCount = static_cast<u32>(Lod0Indices.size()),
-        .ScreenError = 0.0f,
+        .SimplifyErrorRelative = 0.0f,
     };
     Merged.Indices.insert(Merged.Indices.end(), Lod0Indices.begin(), Lod0Indices.end());
     if (GenerateLods && Lod0Indices.size() >= 36u) {

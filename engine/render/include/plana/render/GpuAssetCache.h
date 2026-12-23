@@ -25,7 +25,7 @@ struct GpuMaterialData;
 struct GpuLodDrawRange {
     u32 FirstIndex = 0;
     u32 IndexCount = 0;
-    f32 ScreenError = 0.0f;
+    f32 SimplifyErrorRelative = 0.0f;
 };
 
 struct GpuSubmeshDrawSlice {

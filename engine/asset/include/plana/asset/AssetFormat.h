@@ -200,7 +200,7 @@ static_assert(sizeof(MorphDeltaVertexBinary) == 32, "MorphDeltaVertexBinary must
 struct MeshLodSliceBinary {
     u32 FirstIndex = 0;
     u32 IndexCount = 0;
-    f32 ScreenError = 0.0f;
+    f32 SimplifyErrorRelative = 0.0f;
     u32 Reserved = 0;
 };
 static_assert(sizeof(MeshLodSliceBinary) == 16, "MeshLodSliceBinary must be 16 bytes");

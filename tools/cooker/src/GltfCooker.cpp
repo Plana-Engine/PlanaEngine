@@ -70,7 +70,7 @@ core::Result<void> GltfCookJob::Run() {
     if (core::Result<void> Step = CookAnimations(); !Step) {
         return Step;
     }
-    BuildModelPrefab();
+    BuildCookedModel();
     return WriteModelEntryAndManifest();
 }
 
@@ -120,11 +120,11 @@ void GltfCookJob::AppendModelNode(usize NodeIndex) {
         const core::Mat4& Global = NodeGlobalBindMatrices[NodeIndex];
         Description.LocalToModel = TurnedToEngineForward ? CoordinateFix * Global * CoordinateFix : Global;
     }
-    Summary.ModelPrefab.Nodes.push_back(std::move(Description));
+    Summary.Model.Nodes.push_back(std::move(Description));
 }
 
-void GltfCookJob::BuildModelPrefab() {
-    Summary.ModelPrefab.SourceLogicalPath = Prefix;
+void GltfCookJob::BuildCookedModel() {
+    Summary.Model.SourceLogicalPath = Prefix;
     std::vector<usize> Remaining;
     if (!Gltf.scenes.empty()) {
         const usize SceneIndex = std::min<usize>(Gltf.defaultScene.value_or(0), Gltf.scenes.size() - 1u);
@@ -178,15 +178,15 @@ void EraseAssetsOfModel(core::Json& Manifest, const std::string& ModelKey) {
 }  // namespace
 
 core::Result<void> GltfCookJob::WriteModelEntryAndManifest() {
-    if (Summary.ModelPrefab.Nodes.size() == 1 && !Summary.ModelPrefab.Nodes[0].MeshLogicalPath.empty()) {
-        const std::string& PrimaryMeshKey = Summary.ModelPrefab.Nodes[0].MeshLogicalPath;
+    if (Summary.Model.Nodes.size() == 1 && !Summary.Model.Nodes[0].MeshLogicalPath.empty()) {
+        const std::string& PrimaryMeshKey = Summary.Model.Nodes[0].MeshLogicalPath;
         if (CookedEntries["assets"].Contains(PrimaryMeshKey)) {
             CookedEntries["assets"][Prefix] = CookedEntries["assets"][PrimaryMeshKey];
         }
     }
 
     core::Json NodesJson = core::Json::MakeArray();
-    for (const asset::CookedModelNodeDescription& Node : Summary.ModelPrefab.Nodes) {
+    for (const asset::CookedModelNodeDescription& Node : Summary.Model.Nodes) {
         core::Json MatrixJsonArray = core::Json::MakeArray();
         for (i32 Column = 0; Column < 4; ++Column) {
             for (i32 Row = 0; Row < 4; ++Row) {
@@ -206,14 +206,14 @@ core::Result<void> GltfCookJob::WriteModelEntryAndManifest() {
     core::Json ModelEntryJson{
         {"nodes", std::move(NodesJson)},
     };
-    if (!Summary.ModelPrefab.SkeletonLogicalPath.empty()) {
-        ModelEntryJson["skeleton"] = Summary.ModelPrefab.SkeletonLogicalPath;
+    if (!Summary.Model.SkeletonLogicalPath.empty()) {
+        ModelEntryJson["skeleton"] = Summary.Model.SkeletonLogicalPath;
     }
-    if (!Summary.ModelPrefab.AvatarLogicalPath.empty()) {
-        ModelEntryJson["avatar"] = Summary.ModelPrefab.AvatarLogicalPath;
+    if (!Summary.Model.AvatarLogicalPath.empty()) {
+        ModelEntryJson["avatar"] = Summary.Model.AvatarLogicalPath;
     }
-    if (!Summary.ModelPrefab.AnimationLogicalPaths.empty()) {
-        ModelEntryJson["animations"] = Summary.ModelPrefab.AnimationLogicalPaths;
+    if (!Summary.Model.AnimationLogicalPaths.empty()) {
+        ModelEntryJson["animations"] = Summary.Model.AnimationLogicalPaths;
     }
     CookedEntries["models"][Prefix] = std::move(ModelEntryJson);
 

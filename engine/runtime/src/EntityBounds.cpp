@@ -58,7 +58,7 @@ void AddCookedMesh(asset::AssetManager& Assets, const std::string& MeshPath, con
         }
         return Box;
     }
-    const asset::CookedModelEntry* const Model = Assets.FindModelPrefab(MeshPath);
+    const asset::CookedModelEntry* const Model = Assets.FindCookedModel(MeshPath);
     if (Model == nullptr || Model->Nodes.empty()) {
         AddCookedMesh(Assets, MeshPath, core::Mat4{1.0f}, Box);
         return Box;
