@@ -351,6 +351,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | Visual Studio 솔루션 만들고 열기 | `open_solution.bat` (`build/visual-studio`, 커밋하지 않음) |
 | 게임을 Editor로 열기 | `scripts/dev/launcher.ps1 -Action game:<이름>` |
 | 새 게임 | `scripts/dev/new_game.py <이름>` |
+| 게임 패키지 (셰이더 굽기까지, 출력은 체크아웃 밖) | `scripts/dev/package_game.py <이름> --output <폴더>` |
 | 성능 게이트 (`windows-release`) | `scripts/capture/benchmark.ps1` |
 | 시스템별 프레임 시간 (`windows-profile`) | Tracy 프로파일러를 실행 중인 `plana.exe`에 연결 |
 | 룩데브 전후 비교 | `scripts/capture/lookdev_capture.py`, `lookdev_compare.py` |
@@ -368,16 +369,6 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | UI 화면 미리보기 | `plana --window --ui-screen engine://ui/<화면>.ui.json` (바인딩이 있으면 그 게임 실행 파일) |
 
 인자가 하나라도 있으면 `--window`나 `--editor` 없이는 Headless로 돕니다.
-
-게임 패키지 (Windows는 `windows-shipping`과 `windows-release`):
-
-```bash
-cmake --preset headless-shipping && cmake --build --preset headless-shipping
-cmake --build --preset headless-release --target plana_cli   # 셰이더를 굽는 plana, 소스와 맞게 바로 전에 빌드
-build/headless-release/bin/plana --cook-shaders build/headless-shipping/bin/shaders/cooked
-# 출력은 체크아웃 밖에: 안에서 실행한 게임은 저장소의 content도 읽음
-build/headless-shipping/bin/plana_cooker --package horror_sample --input build/headless-shipping/bin --output ../package/horror_sample
-```
 
 골든은 안티에일리어싱을 끈 Lavapipe 프레임이고, 의도한 화면 변경일 때만 다시 만들어 커밋에 이유를 적습니다.
 PNG를 지우고 CI를 돌리면 실패하면서 새 이미지를 `test-images`와 `GOLDEN64` 로그 줄로 남깁니다.
