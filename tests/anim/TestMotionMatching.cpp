@@ -440,12 +440,11 @@ TEST_CASE("Motion database root path filters out the gait sway and labels runnin
 
     bool AnyWalkRunning = false;
     bool AnyHopRunning = false;
-    for (usize Frame = 0; Frame < Database.Frames.size(); ++Frame) {
-        const bool Running = Database.Frames[Frame].Running;
-        if (Database.Frames[Frame].ClipIndex == 0) {
-            AnyWalkRunning = AnyWalkRunning || Running;
+    for (const auto& Frame : Database.Frames) {
+        if (Frame.ClipIndex == 0) {
+            AnyWalkRunning = AnyWalkRunning || Frame.Running;
         } else {
-            AnyHopRunning = AnyHopRunning || Running;
+            AnyHopRunning = AnyHopRunning || Frame.Running;
         }
     }
     CHECK_FALSE(AnyWalkRunning);

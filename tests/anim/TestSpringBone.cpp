@@ -274,7 +274,9 @@ namespace {
     return Skeleton;
 }
 
-const std::unordered_map<usize, u32> HairNodeToJoint{{0u, 0u}, {1u, 1u}, {2u, 2u}, {3u, 3u}, {4u, 4u}, {5u, 5u}};
+[[nodiscard]] std::unordered_map<usize, u32> HairNodeToJoint() {
+    return {{0u, 0u}, {1u, 1u}, {2u, 2u}, {3u, 3u}, {4u, 4u}, {5u, 5u}};
+}
 
 constexpr std::string_view Vrm1HairSprings = R"({
             "nodes": [
@@ -326,7 +328,7 @@ TEST_CASE("VRM 1.0 spring bones cook to springs, joints and colliders", "[asset]
     CHECK(Raw.Springs[0].Joints.size() == 4u);
     CHECK(Raw.Springs[0].CenterNodeIndex == 1);
 
-    const asset::SpringBoneSetDescription Set = cooker::BuildCookedSpringBones(Raw, Skeleton, HairNodeToJoint, false);
+    const asset::SpringBoneSetDescription Set = cooker::BuildCookedSpringBones(Raw, Skeleton, HairNodeToJoint(), false);
     REQUIRE(Set.Colliders.size() == 2u);  // collider on unknown node 99 dropped
     CHECK(Set.Colliders[0].JointName == "Head");
     CHECK(Set.Colliders[0].Shape == asset::SpringBoneColliderShape::Sphere);
@@ -376,7 +378,7 @@ TEST_CASE("A model turned to face forward turns its spring gravity and colliders
     const asset::SkeletonAssetData Skeleton = MakeHairSkeleton();
     const cooker::VrmRawSpringBoneData Raw = ExtractSpringBones(Vrm1HairSprings);
     const asset::SpringBoneSetDescription Flipped =
-        cooker::BuildCookedSpringBones(Raw, Skeleton, HairNodeToJoint, true);
+        cooker::BuildCookedSpringBones(Raw, Skeleton, HairNodeToJoint(), true);
     REQUIRE(Flipped.Springs.size() == 1u);
     CHECK(Flipped.Springs[0].Joints[0].GravityDirection.x == Catch::Approx(-0.6f));
     CHECK(Flipped.Springs[0].Joints[0].GravityDirection.y == Catch::Approx(-0.8f));
@@ -386,7 +388,7 @@ TEST_CASE("A model turned to face forward turns its spring gravity and colliders
 TEST_CASE("Cooked spring bones survive a round trip through the avatar file", "[asset][cooker][springbone]") {
     const asset::SkeletonAssetData Skeleton = MakeHairSkeleton();
     const cooker::VrmRawSpringBoneData Raw = ExtractSpringBones(Vrm1HairSprings);
-    const asset::SpringBoneSetDescription Set = cooker::BuildCookedSpringBones(Raw, Skeleton, HairNodeToJoint, false);
+    const asset::SpringBoneSetDescription Set = cooker::BuildCookedSpringBones(Raw, Skeleton, HairNodeToJoint(), false);
     asset::HumanoidAvatarData Avatar{};
     Avatar.SkeletonLogicalPath = Skeleton.LogicalPath;
     Avatar.SpringBones = Set;
@@ -467,7 +469,7 @@ TEST_CASE("VRM 0.x secondaryAnimation cooks to one spring per branch", "[asset][
     CHECK(Raw.Springs[0].ExpandDescendants);
 
     // VRM 0.x models already face the engine's forward (-Z), so the cooker does not turn them.
-    const asset::SpringBoneSetDescription Set = cooker::BuildCookedSpringBones(Raw, Skeleton, HairNodeToJoint, false);
+    const asset::SpringBoneSetDescription Set = cooker::BuildCookedSpringBones(Raw, Skeleton, HairNodeToJoint(), false);
     REQUIRE(Set.Colliders.size() == 2u);
     CHECK(Set.Colliders[0].JointName == "Head");
     CHECK(Set.Colliders[0].Offset.z == Catch::Approx(-0.02f));
@@ -1854,6 +1856,7 @@ TEST_CASE(
         W.AddOrReplace<anim::SpringBoneComponent>(Hero);
 
         std::vector<world::EntityId> Dancers;
+        Dancers.reserve(static_cast<usize>(ExtraDancers));
         for (i32 Index = 0; Index < ExtraDancers; ++Index) {
             Dancers.push_back(SpawnSpringDancer(W, Index));
         }
