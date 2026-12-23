@@ -638,6 +638,7 @@ private:
     [[nodiscard]] core::Json BuildCpuStageTimingsJson() const;
     [[nodiscard]] core::Json BuildTickStatsJson() const;
     [[nodiscard]] core::Json BuildGpuTimingsJson() const;
+    [[nodiscard]] core::Json BuildMemoryJson() const;
     [[nodiscard]] core::Json BuildSystemTimingsJson(u32 TopSystems) const;
     [[nodiscard]] core::Json BuildSlowestRecentFrameJson() const;
     void RecordTickDuration(f64 TickMs, bool IsTimedFrame) noexcept;
@@ -699,6 +700,7 @@ private:
     std::unique_ptr<Impl> Self;
 };
 
+void AddUiTextInput(const platform::Platform& Platform, const platform::TextInputFrame& Text, ui::UiInput& Input);
 void TakeUiTextInput(platform::Platform& Platform, ui::UiInput& Input);
 // ToWindow scales the UI's pixels to the window's points.
 [[nodiscard]] platform::TextInputRequest MakeTextInputRequest(const ui::UiInputUse& Used, core::Vec2 ToWindow);

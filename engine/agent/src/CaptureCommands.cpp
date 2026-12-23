@@ -868,7 +868,8 @@ std::vector<EditorCommand> ListCaptureCommands(const world::World&) {
     return {
         MakeCommand<EditorCommandKind::Control, &HandleRenderCapture>(
             "render_capture",
-            "Render the current scene offscreen and save PNG; capture_compare shows what changed between two of them. "
+            "Save what the window shows as a PNG: the scene and the game's UI, and in the Editor the whole window with "
+            "its panels. capture_compare shows what changed between two of them. "
             "Paths are logical VFS paths only: write PNGs under "
             "'capture/<name>.png' (absolute and '..' paths are rejected). visualization_mode renders "
             "this one capture in a Visualization mode and then restores the current one: Lit, Unlit, "
@@ -889,9 +890,12 @@ std::vector<EditorCommand> ListCaptureCommands(const world::World&) {
         MakeCommand<EditorCommandKind::Control, &HandleRenderRecord>(
             "render_record",
             "Record a few seconds of the viewport: one PNG sheet of stills spread over the time, which shows how "
-            "something moves at a glance, and an .mp4 beside it when path ends in .mp4 (needs ffmpeg; no "
-            "sound). The game runs on at its exact speed however slowly the frames draw, and pauses again if it was "
-            "paused. An effect open by itself starts from its first frame, so two recordings compare"
+            "something moves at a glance, and an .mp4 beside it when path ends in .mp4 (needs ffmpeg), "
+            "with the game's sound. The answer's sound part says in numbers what a listener would hear: loudness and "
+            "peak in dB (0 is full scale, -60 and below silence), left/right balance (-1 to 1), clipped samples "
+            "(crackling), low/middle/high shares and the levels every quarter second. The game runs on at its exact "
+            "speed however slowly the frames draw, and pauses again if it was paused. An effect open by itself starts "
+            "from its first frame, so two recordings compare"
         ),
         MakeCommand<EditorCommandKind::Query, &HandleCaptureRead>(
             "capture_read",

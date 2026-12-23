@@ -481,6 +481,45 @@ TEST_CASE("plana::editor play options drop-down changes the play speed", "[edito
     CHECK(Test.Engine.GetPlaySpeed() > 1.0);
 }
 
+TEST_CASE("plana::editor panels are in the picture an agent takes", "[editor][shell][agent]") {
+    const test::ScopedTemporaryDirectory Captures("plana_editor_agent_capture");
+    ShellTestEditor Test({}, core::DefaultFixedTickHz, Captures.Path.string());
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping the agent's Editor capture test");
+    }
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    const auto Capture = [&](const std::string& Name) {
+        REQUIRE(Test.Commands.Invoke(
+            "render_capture",
+            core::Json{{"path", "capture/" + Name}},
+            agent::EditSource::Agent("test")
+        ));
+        return test::ValueOf(render::LoadPng(Captures.Path / Name));
+    };
+    const render::ImageRgba8 Before = Capture("before.png");
+    CHECK(Before.Width == Test.Engine.TryGetRenderer()->GetTargetWidth());
+    test::SaveTestImage("editor_agent_capture", Before);
+
+    // Another tab in the lower panel changes the picture there and leaves the toolbar as it was.
+    const ui::UiNodeRect Tab = Test.Node("tab_output_log");
+    Test.Click(ShellTestEditor::Center(Tab));
+    const render::ImageRgba8 After = Capture("after.png");
+    const auto DiffersIn = [&](core::Vec2 Min, core::Vec2 Max) {
+        for (u32 Y = static_cast<u32>(Min.y); Y < static_cast<u32>(Max.y); ++Y) {
+            for (u32 X = static_cast<u32>(Min.x); X < static_cast<u32>(Max.x); ++X) {
+                const usize Pixel = ((static_cast<usize>(Y) * Before.Width) + X) * 4u;
+                if (Before.Pixels[Pixel] != After.Pixels[Pixel]) {
+                    return true;
+                }
+            }
+        }
+        return false;
+    };
+    CHECK(DiffersIn(Tab.MinPixels, Tab.MinPixels + Tab.SizePixels));
+    CHECK_FALSE(DiffersIn({0.0f, 0.0f}, {600.0f, 24.0f}));
+}
+
 TEST_CASE("plana::editor toolbar captures the viewport and records it until the second click", "[editor][shell]") {
     const test::ScopedTemporaryDirectory Captures("plana_editor_captures");
     ShellTestEditor Test({}, core::DefaultFixedTickHz, Captures.Path.string());
