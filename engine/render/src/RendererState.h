@@ -324,7 +324,7 @@ struct Renderer::ImplState {
     void AddPanelVisibilityPasses(const FrameState& F);
     void AddGiLookupPass(const FrameState& F);
     [[nodiscard]] ScreenReflectionPushConstants MakeScreenReflectionSettings(const FrameState& F) const;
-    void AddGlassReflectorPasses(const FrameState& F, const ScreenReflectionPushConstants& Shared);
+    void AddGlassReflectorPasses(const FrameState& F);
     void AddScreenReflectionPasses(FrameState& F);
     [[nodiscard]] bool EnsureScreenReflectionTargets(core::UVec2 ViewSize);
     void DestroyScreenReflectionTargets();
@@ -352,6 +352,7 @@ struct Renderer::ImplState {
         const char* Name
     );
     void AddProbeGiPasses(FrameState& F);
+    void AddDepthCopyPass(const FrameState& F, std::string Name, GraphTexture& Source, GraphTexture& Target);
     void AddOpaquePass(FrameState& F);
     void DrawOpaqueViews(rhi::CommandList& PassCommand, const FrameState& F, const PbrPushConstants& Push);
     void DrawExplicitInstance(
