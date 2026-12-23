@@ -141,16 +141,8 @@ public:
             .AddOnEnter(RoundPause::Settings, {.Name = "round_game.enter_settings"}, NoteEnter<RoundPause::Settings>);
         Systems.AddOnExit(RoundPause::Paused, {.Name = "round_game.exit_paused"}, NoteExit<RoundPause::Paused>);
         Systems.AddOnExit(RoundPause::Settings, {.Name = "round_game.exit_settings"}, NoteExit<RoundPause::Settings>);
-        Systems.AddOnExit(
-            RoundState::Title,
-            {.Name = "round_game.exit_title"},
-            NoteExit<RoundState::Title>
-        );
-        Systems.AddOnExit(
-            RoundState::Playing,
-            {.Name = "round_game.exit_playing"},
-            NoteExit<RoundState::Playing>
-        );
+        Systems.AddOnExit(RoundState::Title, {.Name = "round_game.exit_title"}, NoteExit<RoundState::Title>);
+        Systems.AddOnExit(RoundState::Playing, {.Name = "round_game.exit_playing"}, NoteExit<RoundState::Playing>);
         Systems.Add({.Name = "round_game.note_slots", .Stage = world::SystemStage::PrePhysics}, NoteSlots);
     }
 };
