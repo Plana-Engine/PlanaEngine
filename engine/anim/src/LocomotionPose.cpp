@@ -1,3 +1,5 @@
+#include <numbers>
+
 #include "AnimationEvaluation.h"
 
 namespace plana::anim {
@@ -596,7 +598,8 @@ struct TurnClipRange {
     const TurnAroundDescription& Settings = Item.Graph->TurnAround;
     const usize RunEnd = Settings.Clips.size() + Settings.RunClips.size();
     const bool Running = !Settings.RunClips.empty() && Item.Input->LocomotionSpeedMps >= Settings.RunSpeedMps;
-    return Running ? TurnClipRange{Settings.Clips.size(), RunEnd} : TurnClipRange{0, Settings.Clips.size()};
+    return Running ? TurnClipRange{.First = Settings.Clips.size(), .End = RunEnd}
+                   : TurnClipRange{.First = 0, .End = Settings.Clips.size()};
 }
 
 // The standing clip whose own turn is the nearest to the asked one.
@@ -617,7 +620,7 @@ struct TurnClipRange {
         const f32 ErrorRad = std::abs(ContinuousTurnRad(EndYaw, StartYaw, Sign) - TurnRad);
         if (ErrorRad < BestErrorRad) {
             BestErrorRad = ErrorRad;
-            Best = TurnClipRange{Index, Index + 1};
+            Best = TurnClipRange{.First = Index, .End = Index + 1};
         }
     }
     return Best;
@@ -731,7 +734,7 @@ bool UpdateStandingTurn(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
     if (!Run.Stance.Held) {
         Run.Stance = StanceState{.Held = true, .YawRad = EntityYawRad};
     }
-    const f32 GoalYawRad = EntityYawRad + Item.Input->LocalFacingYawRad->Value;
+    const f32 GoalYawRad = EntityYawRad + Item.Input->LocalFacingYawRad.value_or(core::Radians{0.0f}).Value;
     if (Turn.Active) {
         const f32 StepRad = glm::radians(Settings.StandingFollowDegPerSec) * PlaybackDeltaSec;
         const f32 GoalErrorRad = core::WrapSignedRad(GoalYawRad - Turn.StartYawRad - Turn.TurnYawRad);

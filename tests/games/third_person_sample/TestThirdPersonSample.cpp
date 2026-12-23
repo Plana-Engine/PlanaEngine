@@ -63,6 +63,15 @@ namespace {
     return Config;
 }
 
+[[nodiscard]] plana::core::WorldPosition64 BonePosition(
+    const plana::test::ThirdPersonSampleSession& Session,
+    plana::asset::HumanoidBoneId Bone
+) {
+    const std::optional<plana::core::WorldPosition64> Position = Session.BoneWorldPosition(Bone);
+    REQUIRE(Position.has_value());
+    return Position.value_or(plana::core::WorldPosition64{});
+}
+
 }  // namespace
 
 TEST_CASE(
@@ -541,16 +550,16 @@ TEST_CASE(
         for (plana::i32 Tick = 0; Tick < 90; ++Tick) {
             Session.StepWithStick(1, Stick, false);
             for (const usize Side : {usize{0}, usize{1}}) {
-                const std::optional<core::WorldPosition64> Ball = Session.BoneWorldPosition(
+                const core::WorldPosition64 Ball = BonePosition(
+                    Session,
                     Side == 0 ? asset::HumanoidBoneId::LeftToes : asset::HumanoidBoneId::RightToes
                 );
-                REQUIRE(Ball.has_value());
-                const bool Planted = Ball->Y < PlantedBallM;
-                if (Planted && Previous[Side].has_value()) {
-                    SlideM += std::hypot(Ball->X - Previous[Side]->X, Ball->Z - Previous[Side]->Z);
+                const bool Planted = Ball.Y < PlantedBallM;
+                if (const auto& Last = Previous[Side]; Planted && Last.has_value()) {
+                    SlideM += std::hypot(Ball.X - Last->X, Ball.Z - Last->Z);
                     ++PlantedTicks;
                 }
-                Previous[Side] = Planted ? Ball : std::nullopt;
+                Previous[Side] = Planted ? std::optional{Ball} : std::nullopt;
             }
         }
         REQUIRE(PlantedTicks > 30);
@@ -573,8 +582,8 @@ TEST_CASE(
             core::Radians{glm::radians(YawDeg)};
     };
     const auto SideYawDeg = [&](asset::HumanoidBoneId Left, asset::HumanoidBoneId Right) {
-        const core::WorldPosition64 L = *Session.BoneWorldPosition(Left);
-        const core::WorldPosition64 R = *Session.BoneWorldPosition(Right);
+        const core::WorldPosition64 L = BonePosition(Session, Left);
+        const core::WorldPosition64 R = BonePosition(Session, Right);
         return static_cast<f32>(glm::degrees(std::atan2(-(R.Z - L.Z), R.X - L.X)));
     };
     const auto HipsYawDeg = [&] {
@@ -587,14 +596,14 @@ TEST_CASE(
     Session.Step(30);
     const f32 HipsBeforeDeg = HipsYawDeg();
     const f32 ShouldersBeforeDeg = ShouldersYawDeg();
-    const core::WorldPosition64 ToesBefore = *Session.BoneWorldPosition(asset::HumanoidBoneId::LeftToes);
+    const core::WorldPosition64 ToesBefore = BonePosition(Session, asset::HumanoidBoneId::LeftToes);
 
     Face(30.0f);
     for (plana::i32 Tick = 0; Tick < 60; ++Tick) {
         Session.Step(1);
         CHECK_FALSE(World.Get<anim::AnimatorRuntimeComponent>(Session.Player).TurnAround.Active);
     }
-    const core::WorldPosition64 ToesAfter = *Session.BoneWorldPosition(asset::HumanoidBoneId::LeftToes);
+    const core::WorldPosition64 ToesAfter = BonePosition(Session, asset::HumanoidBoneId::LeftToes);
     CHECK(std::hypot(ToesAfter.X - ToesBefore.X, ToesAfter.Z - ToesBefore.Z) < 0.02);
     CHECK(std::abs(HipsYawDeg() - HipsBeforeDeg) < 5.0f);
     CHECK(std::abs(ShouldersYawDeg() - ShouldersBeforeDeg - 30.0f) < 8.0f);
@@ -603,7 +612,10 @@ TEST_CASE(
         f32 YawDeg;
         plana::i32 MostSteps;
     };
-    for (const auto& [YawDeg, MostSteps] : {AskedTurn{90.0f, 2}, AskedTurn{-90.0f, 3}, AskedTurn{0.0f, 2}}) {
+    for (const auto& [YawDeg, MostSteps] :
+         {AskedTurn{.YawDeg = 90.0f, .MostSteps = 2},
+          AskedTurn{.YawDeg = -90.0f, .MostSteps = 3},
+          AskedTurn{.YawDeg = 0.0f, .MostSteps = 2}}) {
         CAPTURE(YawDeg);
         Face(YawDeg);
         std::array<f64, 2> HighestM{};
@@ -613,14 +625,14 @@ TEST_CASE(
         for (plana::i32 Tick = 0; Tick < 120; ++Tick) {
             Session.Step(1);
             Turned = Turned || World.Get<anim::AnimatorRuntimeComponent>(Session.Player).TurnAround.Active;
-            HighestM[0] = std::max(HighestM[0], Session.BoneWorldPosition(asset::HumanoidBoneId::LeftFoot)->Y);
-            HighestM[1] = std::max(HighestM[1], Session.BoneWorldPosition(asset::HumanoidBoneId::RightFoot)->Y);
+            HighestM[0] = std::max(HighestM[0], BonePosition(Session, asset::HumanoidBoneId::LeftFoot).Y);
+            HighestM[1] = std::max(HighestM[1], BonePosition(Session, asset::HumanoidBoneId::RightFoot).Y);
             for (const usize Side : {usize{0}, usize{1}}) {
-                const f64 ToesM = Session
-                                      .BoneWorldPosition(
-                                          Side == 0 ? asset::HumanoidBoneId::LeftToes : asset::HumanoidBoneId::RightToes
-                                      )
-                                      ->Y;
+                const f64 ToesM = BonePosition(
+                                      Session,
+                                      Side == 0 ? asset::HumanoidBoneId::LeftToes : asset::HumanoidBoneId::RightToes
+                )
+                                      .Y;
                 const bool Up = ToesM > (Raised[Side] ? 0.035 : 0.045);
                 Steps[Side] += Up && !Raised[Side] ? 1 : 0;
                 Raised[Side] = Up;
@@ -653,8 +665,8 @@ TEST_CASE(
         f64 SumDeg = 0.0;
         for (plana::i32 Tick = 0; Tick < Ticks; ++Tick) {
             Session.StepWithStick(1, Stick, true);
-            const core::WorldPosition64 L = *Session.BoneWorldPosition(Left);
-            const core::WorldPosition64 R = *Session.BoneWorldPosition(Right);
+            const core::WorldPosition64 L = BonePosition(Session, Left);
+            const core::WorldPosition64 R = BonePosition(Session, Right);
             SumDeg += glm::degrees(std::atan2(-(R.Z - L.Z), R.X - L.X));
         }
         return SumDeg / Ticks;
@@ -672,10 +684,10 @@ TEST_CASE(
         CHECK(std::abs(ShouldersDeg) < 30.0);
         for (plana::i32 Tick = 0; Tick < 84; ++Tick) {
             Session.StepWithStick(1, Stick, true);
-            const core::WorldPosition64 LeftHip = *Session.BoneWorldPosition(asset::HumanoidBoneId::LeftUpperLeg);
-            const core::WorldPosition64 RightHip = *Session.BoneWorldPosition(asset::HumanoidBoneId::RightUpperLeg);
-            const core::WorldPosition64 LeftAnkle = *Session.BoneWorldPosition(asset::HumanoidBoneId::LeftFoot);
-            const core::WorldPosition64 RightAnkle = *Session.BoneWorldPosition(asset::HumanoidBoneId::RightFoot);
+            const core::WorldPosition64 LeftHip = BonePosition(Session, asset::HumanoidBoneId::LeftUpperLeg);
+            const core::WorldPosition64 RightHip = BonePosition(Session, asset::HumanoidBoneId::RightUpperLeg);
+            const core::WorldPosition64 LeftAnkle = BonePosition(Session, asset::HumanoidBoneId::LeftFoot);
+            const core::WorldPosition64 RightAnkle = BonePosition(Session, asset::HumanoidBoneId::RightFoot);
             const core::DVec2 HipsRight = glm::normalize(core::DVec2{RightHip.X - LeftHip.X, RightHip.Z - LeftHip.Z});
             const f64 ApartM = glm::dot(core::DVec2{RightAnkle.X - LeftAnkle.X, RightAnkle.Z - LeftAnkle.Z}, HipsRight);
             CHECK(ApartM > -0.1);
@@ -684,7 +696,7 @@ TEST_CASE(
                  {std::tuple{LeftHip, asset::HumanoidBoneId::LeftLowerLeg, LeftAnkle},
                   std::tuple{RightHip, asset::HumanoidBoneId::RightLowerLeg, RightAnkle}}) {
                 const core::DVec3 Leg = glm::normalize(Ankle.OffsetFrom(Hip));
-                const core::DVec3 ToKnee = Session.BoneWorldPosition(Knee)->OffsetFrom(Hip);
+                const core::DVec3 ToKnee = BonePosition(Session, Knee).OffsetFrom(Hip);
                 const core::DVec3 Bend = ToKnee - Leg * glm::dot(ToKnee, Leg);
                 const core::DVec3 Expected = HipsForward - Leg * glm::dot(HipsForward, Leg);
                 if (glm::length(Bend) > 0.03) {
