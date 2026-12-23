@@ -435,7 +435,7 @@ namespace {
     };
     Out.MetallicFactor = Source.pbrData.metallicFactor;
     Out.RoughnessFactor = Source.pbrData.roughnessFactor;
-    Out.EmissiveFactor = {
+    Out.EmissiveNits = {
         Source.emissiveFactor[0] * Source.emissiveStrength,
         Source.emissiveFactor[1] * Source.emissiveStrength,
         Source.emissiveFactor[2] * Source.emissiveStrength,

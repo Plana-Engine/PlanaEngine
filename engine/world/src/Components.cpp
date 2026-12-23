@@ -414,6 +414,49 @@ const core::TypeDescriptor& PointLightComponent::DescribeType() {
             .Describe("Multiplier for volumetric scattering (0 = no beam)")
             .AtLeast(0.0)
             .Step(0.05)
+            .Field("SourceMesh", &PointLightComponent::SourceMesh)
+            .Describe(
+                "Entity whose glowing mesh this light comes out of (bulb, sign): its glow follows the lumens and the "
+                "color, and the light is counted once"
+            )
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& RectLightComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<RectLightComponent>("Glowing rectangle centered on the entity, facing local -Z")
+            .Requires<TransformComponent>()
+            .Field("Enabled", &RectLightComponent::Enabled)
+            .Describe("Light is on")
+            .Field("Color", &RectLightComponent::Color)
+            .Describe("RGB light color")
+            .AtLeast(0.0)
+            .Field("IntensityLm", &RectLightComponent::IntensityLm)
+            .Describe("Luminous power in lumens of all lit sides together; the size never changes it")
+            .AtLeast(0.0)
+            .Step(10.0)
+            .Field("SizeM", &RectLightComponent::SizeM)
+            .Describe("Width (local X) and height (local Y) in meters, times the entity's scale")
+            .AtLeast(0.0)
+            .Step(0.05)
+            .Field("TwoSided", &RectLightComponent::TwoSided)
+            .Describe("Also shine toward local +Z, with half of the lumens on each side")
+            .Field("RangeM", &RectLightComponent::RangeM)
+            .Describe("Distance in meters where the light fades to zero")
+            .AtLeast(0.0)
+            .Step(0.1)
+            .Field("CastShadows", &RectLightComponent::CastShadows)
+            .Describe("Render six cube face shadow map tiles from the center of the rectangle")
+            .Field("VolumetricScale", &RectLightComponent::VolumetricScale)
+            .Describe("Multiplier for volumetric scattering (0 = none)")
+            .AtLeast(0.0)
+            .Step(0.05)
+            .Field("SourceMesh", &RectLightComponent::SourceMesh)
+            .Describe(
+                "Entity whose glowing mesh this light comes out of (bulb, sign): its glow follows the lumens and the "
+                "color, and the light is counted once"
+            )
             .Build();
     return Description;
 }
@@ -558,6 +601,11 @@ const core::TypeDescriptor& SpotLightComponent::DescribeType() {
             .Describe(
                 "Cooked key of an IES light profile scaling the light's brightness per direction (its brightest "
                 "direction at full intensity), e.g. engine://lights/ies/downlight (empty = none)"
+            )
+            .Field("SourceMesh", &SpotLightComponent::SourceMesh)
+            .Describe(
+                "Entity whose glowing mesh this light comes out of (bulb, sign): its glow follows the lumens and the "
+                "color, and the light is counted once"
             )
             .Build();
     return Description;

@@ -48,6 +48,7 @@ World::World(u64 InDeterministicSeed)
     RegisterComponent<DirectionalLightRuntimeComponent>();
     RegisterComponent<PointLightComponent>();
     RegisterComponent<SpotLightComponent>();
+    RegisterComponent<RectLightComponent>();
     RegisterComponent<DecalComponent>();
     RegisterComponent<SequencePlayerComponent>();
     RegisterComponent<FootstepSoundComponent>();

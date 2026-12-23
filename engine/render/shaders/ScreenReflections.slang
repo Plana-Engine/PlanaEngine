@@ -23,7 +23,16 @@ float SampleDeviceDepth(float2 Uv) {
 }
 
 float4 SampleNormalRoughness(float2 Uv) {
-    return BindlessTextures[NonUniformResourceIndex(Push.NormalRoughnessBindless)].SampleLevel(Uv, 0.0);
+    float4 Stored = BindlessTextures[NonUniformResourceIndex(Push.NormalRoughnessBindless)].SampleLevel(Uv, 0.0);
+    if (Stored.a >= LightSourceRoughnessOffset) {
+        Stored.a -= LightSourceRoughnessOffset;
+    }
+    return Stored;
+}
+
+bool IsLightSourceAt(float2 Uv) {
+    return BindlessTextures[NonUniformResourceIndex(Push.NormalRoughnessBindless)].SampleLevel(Uv, 0.0).a >=
+           LightSourceRoughnessOffset;
 }
 
 float2 HalfExtentAt(float ViewZ) {
@@ -180,6 +189,7 @@ struct ReflectionRay {
     float RoughnessFade;
     float3 MirrorDirection;
     float Roughness;
+    float3 Normal;
 };
 
 ReflectionRay MakeReflectionRay(GpuSceneGlobals Globals, uint2 Pixel) {
@@ -191,6 +201,7 @@ ReflectionRay MakeReflectionRay(GpuSceneGlobals Globals, uint2 Pixel) {
     Ray.RoughnessFade = 0.0;
     Ray.MirrorDirection = float3(0.0, 0.0, 1.0);
     Ray.Roughness = 1.0;
+    Ray.Normal = float3(0.0, 0.0, -1.0);
     float2 Uv = (float2(Pixel) + 0.5) * Push.OutputInverseResolution;
     float DeviceDepth = SampleDeviceDepth(Uv);
     if (DeviceDepth >= 1.0) {
@@ -220,6 +231,7 @@ ReflectionRay MakeReflectionRay(GpuSceneGlobals Globals, uint2 Pixel) {
     Ray.Noise = frac(Noise.x + Noise.y);
     Ray.MirrorDirection = reflect(-V, N);
     Ray.Roughness = Roughness;
+    Ray.Normal = N;
     Ray.RoughnessFade = 1.0 - smoothstep(Push.MaxRoughness * 0.75, Push.MaxRoughness, Roughness);
     return Ray;
 }
@@ -252,7 +264,8 @@ ReflectionOutput SampleScreenHit(GpuSceneGlobals Globals, ReflectionRay Ray) {
     const float3 Start = Ray.Start;
     const float3 R = Ray.Direction;
     RayHit Hit = TraceScreenRay(Start, R, Ray.Noise);
-    if (!Hit.Hit) {
+    // The image shows the whole glow of a light's mesh; only a ray can tell how much of it the light leaves over.
+    if (!Hit.Hit || IsLightSourceAt(Hit.Uv)) {
         return NoReflection();
     }
 

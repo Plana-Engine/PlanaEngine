@@ -20,6 +20,8 @@
 #include "plana/render_extract/RenderLookTuning.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/world/Components.h"
+#include "plana/world/LightUnits.h"
 #include "plana/world/World.h"
 
 #if defined(PLANA_HAS_COOKER)
@@ -204,7 +206,10 @@ struct MirrorFloorResult {
     );
     WriteText(
         "materials/glow.material.json",
-        R"({"schema_version": 1, "base_color": [0.0, 0.0, 0.0, 1.0], "roughness": 1.0, "emissive": [0.5, 0.0, 0.0]})"
+        std::format(
+            R"({{"schema_version": 1, "base_color": [0.0, 0.0, 0.0, 1.0], "roughness": 1.0, "emissive_nits": [{}, 0.0, 0.0]}})",
+            0.5f / world::light_units::ExposureFromEv100(world::ExposureComponent{}.Ev100)
+        )
     );
     WriteText(
         "scenes/mirror.scene.json",

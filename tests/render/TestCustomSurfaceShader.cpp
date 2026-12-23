@@ -15,6 +15,7 @@
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
+#include "plana/world/LightUnits.h"
 #include "plana/world/World.h"
 
 #if defined(PLANA_HAS_COOKER)
@@ -75,7 +76,7 @@ public struct CustomSurface : ISurfaceMaterial {
 
     public SurfaceEvaluationOutput EvaluateSurface(SurfaceEvaluationInput Input) {
         SurfaceEvaluationOutput Out = DefaultSurfaceMaterial().EvaluateSurface(Input);
-        Out.Emissive += float3(Input.ShaderParams.x, Input.ShaderParams.y, Input.ShaderParams.z);
+        Out.EmissiveNits += float3(Input.ShaderParams.x, Input.ShaderParams.y, Input.ShaderParams.z);
         return Out;
     }
 };
@@ -136,7 +137,10 @@ public struct CustomSurface : ISurfaceMaterial {
     };
 
     const render::ImageRgba8 DarkImage = CaptureWithParams(core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
-    const render::ImageRgba8 BrightImage = CaptureWithParams(core::Vec4{6.0f, 6.0f, 6.0f, 0.0f});
+    const f32 DisplayWhiteNits =
+        1.0f / world::light_units::ExposureFromEv100(World.Get<world::ExposureComponent>(Camera).Ev100);
+    const core::Vec4 GlowNits{core::Vec3{6.0f * DisplayWhiteNits}, 0.0f};
+    const render::ImageRgba8 BrightImage = CaptureWithParams(GlowNits);
 
     const f64 DarkBrightness = CenterRegionBrightness(DarkImage);
     const f64 BrightBrightness = CenterRegionBrightness(BrightImage);
@@ -149,14 +153,19 @@ public struct CustomSurface : ISurfaceMaterial {
 
     // The debug views draw it with pipelines of their own, which a shader reload has to make again.
     REQUIRE(Engine.PatchTuning("render", core::Json{{"visualization_mode", "BaseColor"}}));
-    const render::ImageRgba8 BaseColorImage = CaptureWithParams(core::Vec4{6.0f, 6.0f, 6.0f, 0.0f});
+    const render::ImageRgba8 BaseColorImage = CaptureWithParams(GlowNits);
     CHECK(CenterRegionBrightness(BaseColorImage) < BrightBrightness - 0.25);
     REQUIRE(Engine.TryGetRenderer()->ReloadShaders().Success);
-    const render::ImageRgba8 ReloadedImage = CaptureWithParams(core::Vec4{6.0f, 6.0f, 6.0f, 0.0f});
+    const render::ImageRgba8 ReloadedImage = CaptureWithParams(GlowNits);
     CHECK(plana::test::MeanAbsoluteDifference(BaseColorImage, ReloadedImage) < 1.0 / 255.0);
     REQUIRE(Engine.PatchTuning("render", core::Json{{"visualization_mode", "Lit"}}));
-    const render::ImageRgba8 LitAgainImage = CaptureWithParams(core::Vec4{6.0f, 6.0f, 6.0f, 0.0f});
+    const render::ImageRgba8 LitAgainImage = CaptureWithParams(GlowNits);
     CHECK(plana::test::MeanAbsoluteDifference(BrightImage, LitAgainImage) < 1.0 / 255.0);
+
+    World.Get<world::ExposureComponent>(Camera).Ev100 += 12.0f;
+    const render::ImageRgba8 GlowAtHighEv = CaptureWithParams(GlowNits);
+    const render::ImageRgba8 DarkAtHighEv = CaptureWithParams(core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
+    CHECK(CenterRegionBrightness(GlowAtHighEv) < CenterRegionBrightness(DarkAtHighEv) + 0.05);
 
     const rhi::ValidationStats Validation = Engine.TryGetRenderer()->GetDevice().GetValidationStats();
     CHECK(Validation.ErrorCount == 0u);

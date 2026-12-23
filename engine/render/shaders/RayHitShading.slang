@@ -39,8 +39,8 @@ bool IsSolidAt(GpuSceneGlobals Globals, uint InstanceIndex, uint PrimitiveIndex,
     return Alpha >= Material.GetAlphaCutoff();
 }
 
-void TraceScene<let Flags : uint>(GpuSceneGlobals Globals, RayDesc Ray, inout RayQuery<Flags> Query) {
-    Query.TraceRayInline(SceneAccelerationStructure, RAY_FLAG_NONE, SceneRayMask, Ray);
+void TraceScene<let Flags : uint>(GpuSceneGlobals Globals, RayDesc Ray, uint Mask, inout RayQuery<Flags> Query) {
+    Query.TraceRayInline(SceneAccelerationStructure, RAY_FLAG_NONE, Mask, Ray);
     while (Query.Proceed()) {
         if (Query.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE &&
             IsSolidAt(Globals, Query.CandidateInstanceID() + Query.CandidateGeometryIndex(),
@@ -50,14 +50,14 @@ void TraceScene<let Flags : uint>(GpuSceneGlobals Globals, RayDesc Ray, inout Ra
     }
 }
 
-bool IsOccluded(GpuSceneGlobals Globals, float3 Origin, float3 Direction, float Distance) {
+bool IsOccluded(GpuSceneGlobals Globals, float3 Origin, float3 Direction, float Distance, uint Mask) {
     RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> Query;
     RayDesc Ray;
     Ray.Origin = Origin;
     Ray.Direction = Direction;
     Ray.TMin = 0.0;
     Ray.TMax = Distance;
-    TraceScene(Globals, Ray, Query);
+    TraceScene(Globals, Ray, Mask, Query);
     return Query.CommittedStatus() == COMMITTED_TRIANGLE_HIT;
 }
 
@@ -90,7 +90,7 @@ float3 EvaluateDirectIrradiance(GpuSceneGlobals Globals, float3 P, float3 N) {
     float3 SunL = normalize(Globals.SunDirectionAndIntensity.xyz);
     float SunNdotL = dot(N, SunL);
     if (Globals.SunDirectionAndIntensity.w > 0.0 && SunNdotL > 0.0 &&
-        !IsOccluded(Globals, Origin, SunL, GiMissDistance)) {
+        !IsOccluded(Globals, Origin, SunL, GiMissDistance, SceneRayMask)) {
         Sum += Globals.SunColorAndIblIntensity.rgb * (Globals.SunDirectionAndIntensity.w * SunNdotL);
     }
     for (uint LightIndex = 0u; LightIndex < Globals.LocalLightCount; ++LightIndex) {
@@ -105,15 +105,17 @@ float3 EvaluateDirectIrradiance(GpuSceneGlobals Globals, float3 P, float3 N) {
             continue;
         }
         float LightDistance = length(Light.PositionAndRange.xyz - Origin);
-        if (!IsOccluded(Globals, Origin, L, max(LightDistance - ShadowRayBias, 0.0))) {
+        uint Mask = HasSourceMesh(Light) ? SceneRayMask & ~RayMaskLightSource : SceneRayMask;
+        if (!IsOccluded(Globals, Origin, L, max(LightDistance - ShadowRayBias, 0.0), Mask)) {
             Sum += Radiance * NdotL;
         }
     }
     return Sum;
 }
 
+// LightSourceShare is how much of the glow of a mesh the ray brings when a light already shines from that mesh.
 float3 ShadeHit(GpuSceneGlobals Globals, float3 RayDirection, float TextureLod, uint InstanceIndex,
-                uint PrimitiveIndex, float2 Barycentrics, out bool OutBackFace) {
+                uint PrimitiveIndex, float2 Barycentrics, float LightSourceShare, out bool OutBackFace) {
     GpuInstanceData Instance = InstanceBuffers[NonUniformResourceIndex(Globals.InstanceBufferBindless)][InstanceIndex];
     GpuMaterialData Material =
         MaterialBuffers[NonUniformResourceIndex(Globals.MaterialBufferBindless)][Instance.MaterialIndex];
@@ -158,7 +160,10 @@ float3 ShadeHit(GpuSceneGlobals Globals, float3 RayDirection, float TextureLod, 
     float3 Emissive = BindlessTextures[NonUniformResourceIndex(Material.EmissiveBindlessIndex)]
                           .SampleLevel(Uv, TextureLod)
                           .rgb *
-                      Material.EmissiveAndNormalScale.xyz;
+                      Material.EmissiveNitsAndNormalScale.xyz * Instance.EmissionScale * Globals.CameraExposure;
+    if ((Instance.Flags & InstanceFlagLightSource) != 0u) {
+        Emissive *= LightSourceShare;
+    }
     if (Material.ShadingModel == ShadingModelUnlit) {
         return BaseColor + Emissive;
     }

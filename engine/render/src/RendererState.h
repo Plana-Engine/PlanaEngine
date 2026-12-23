@@ -132,6 +132,7 @@ struct Renderer::ImplState {
     void EnsureToonMatCap();
 
     void EnsureTonyLut();
+    [[nodiscard]] bool EnsureAreaLightTable();
 
     // The pipelines that draw surfaces in the visualization mode of the scene.
     [[nodiscard]] const RendererPipelines& SelectSurfacePipelines();
