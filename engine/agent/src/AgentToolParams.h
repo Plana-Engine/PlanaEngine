@@ -453,6 +453,13 @@ struct PrefabCreateParams {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+struct PrefabCreateVariantParams {
+    std::string Base;
+    std::string Path;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 struct AssetImportParams {
     std::string SourcePath;
     std::string Target;

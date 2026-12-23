@@ -23,6 +23,7 @@ public:
     [[nodiscard]] static core::Json ToJson(const World& SourceWorld);
     [[nodiscard]] static core::Json MakeSceneEntry(const World& SourceWorld, EntityId Entity);
     static void ClearRuntimeLinks(const World& SourceWorld, core::Json& Components);
+    static void DropDefaultFields(const World& ComponentSource, core::Json& Document);
     static void ToFileForm(const World& ComponentSource, core::Json& Document, std::string_view NamePrefix = {});
     [[nodiscard]] static core::Result<void> ResolveFileNames(
         const World& ComponentSource,

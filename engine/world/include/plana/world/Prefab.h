@@ -38,11 +38,14 @@ struct PrefabTemplate {
     core::PrefabPath Path;
     std::string RequiredGameModule;
     std::vector<PrefabEntity> Entities;
+    // The prefabs a variant is made from, the nearest first; empty for a prefab of its own.
+    std::vector<core::PrefabPath> Bases;
     u64 ContentHash = 0;
 };
 
 [[nodiscard]] core::Result<PrefabTemplate> ReadPrefabJson(
     const World& ComponentSource,
+    const platform::VirtualFileSystem& Files,
     const core::PrefabPath& Path,
     const core::Json& FileJson
 );
@@ -133,9 +136,8 @@ public:
     }
 
     [[nodiscard]] core::Result<void> Reload(World& Target, const core::PrefabPath& Path, const core::Json& RootJson);
-    [[nodiscard]] bool Contains(std::string_view Path) const {
-        return Templates.contains(Path);
-    }
+    // Also true for the base of a variant read before.
+    [[nodiscard]] bool Contains(std::string_view Path) const;
     [[nodiscard]] std::vector<std::pair<std::string, u64>> ListContentHashes() const {
         std::vector<std::pair<std::string, u64>> Out;
         Out.reserve(Templates.size());

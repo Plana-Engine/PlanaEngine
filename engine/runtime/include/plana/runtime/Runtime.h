@@ -483,6 +483,7 @@ private:
     [[nodiscard]] core::Result<void> PrepareWorld();
     [[nodiscard]] core::Result<core::Json> SaveFastRestart() const;
     [[nodiscard]] core::Result<core::Json> ReadLoadedSceneFile() const;
+    [[nodiscard]] core::Result<void> ReloadOpenScene(std::string FileText);
     [[nodiscard]] core::Result<void> ReapplyInstanceEdits(const core::Json& InstanceEdits);
     [[nodiscard]] core::Result<void> TryFastRestartInTrialWorld(gameplay::IGameModule* Module, core::Json Saved);
     [[nodiscard]] core::Result<std::vector<std::string>> RestoreFastRestart(core::Json Root, std::string_view Source);

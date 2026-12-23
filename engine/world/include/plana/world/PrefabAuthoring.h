@@ -35,7 +35,7 @@ struct PrefabInstanceInfo {
 
 struct PrefabPatchBack {
     core::PrefabPath Prefab;
-    core::Json NewFile;
+    core::Json NewFile;  // as it is written
     usize InstanceCount = 0;
 };
 
@@ -43,6 +43,39 @@ struct PrefabPatchBack {
     const World& Source,
     const platform::VirtualFileSystem& Vfs,
     SceneEditSet& Edits
+);
+
+[[nodiscard]] bool IsPrefabVariantFile(const core::Json& FileJson);
+[[nodiscard]] core::Json MakeEmptyPrefabVariant(const core::PrefabPath& Base);
+
+// The prefabs that the file at Path is a variant of, the nearest first, as far as their files can be read.
+[[nodiscard]] std::vector<core::PrefabPath> ListBasePrefabs(
+    const platform::VirtualFileSystem& Files,
+    const core::PrefabPath& Path
+);
+
+// The prefab file with its links as uuids and, for a variant, everything of its base prefab filled in.
+[[nodiscard]] core::Result<core::Json> ReadWholePrefabJson(
+    const World& ComponentSource,
+    const platform::VirtualFileSystem& Files,
+    const core::PrefabPath& Path,
+    const core::Json& FileJson
+);
+
+// The other way: Whole as a file. When the file at Original is a variant, only what differs from its base.
+[[nodiscard]] core::Result<core::Json> MakePrefabFileJson(
+    const World& ComponentSource,
+    const platform::VirtualFileSystem& Files,
+    const core::PrefabPath& Original,
+    core::Json Whole
+);
+
+// Fails when a variant of Base would no longer read with the new file of Base.
+[[nodiscard]] core::Result<void> CheckPrefabVariants(
+    const World& ComponentSource,
+    const platform::VirtualFileSystem& Files,
+    const core::PrefabPath& Base,
+    const core::Json& NewBaseFile
 );
 
 [[nodiscard]] core::Json TakeInstanceEdits(const World& Source, SceneEditSet& Edits);

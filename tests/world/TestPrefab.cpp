@@ -76,16 +76,18 @@ struct WatchListComponent {
 
 [[nodiscard]] std::string ReadError(const plana::core::Json& Prefab) {
     const ComponentWorld Components;
+    const plana::platform::VirtualFileSystem NoFiles;
     const plana::core::Result<PrefabTemplate> Read =
-        plana::world::ReadPrefabJson(Components.World, PrefabPath("game://prefabs/gun.prefab.json"), Prefab);
+        plana::world::ReadPrefabJson(Components.World, NoFiles, PrefabPath("game://prefabs/gun.prefab.json"), Prefab);
     REQUIRE_FALSE(Read);
     CHECK(Read.error().Code == plana::core::ErrorCode::InvalidData);
     return Read.error().Message;
 }
 
 [[nodiscard]] PrefabTemplate ReadGun(const plana::world::World& Components, const plana::core::Json& Prefab) {
+    const plana::platform::VirtualFileSystem NoFiles;
     plana::core::Result<PrefabTemplate> Read =
-        plana::world::ReadPrefabJson(Components, PrefabPath("game://prefabs/gun.prefab.json"), Prefab);
+        plana::world::ReadPrefabJson(Components, NoFiles, PrefabPath("game://prefabs/gun.prefab.json"), Prefab);
     REQUIRE(Read);
     return *std::move(Read);
 }
@@ -487,8 +489,9 @@ TEST_CASE("Prefab: each entity in a list of links follows its instance and must 
 
     plana::core::Json Outside = MakeWatchingGunPrefab();
     Outside["entities"][2]["components"]["WatchList"]["watched"][1] = OutsideUuid;
+    const plana::platform::VirtualFileSystem NoFiles;
     const plana::core::Result<PrefabTemplate> Refused =
-        plana::world::ReadPrefabJson(Components.World, PrefabPath("game://prefabs/gun.prefab.json"), Outside);
+        plana::world::ReadPrefabJson(Components.World, NoFiles, PrefabPath("game://prefabs/gun.prefab.json"), Outside);
     REQUIRE_FALSE(Refused);
     CHECK_THAT(Refused.error().Message, ContainsSubstring("WatchList.watched[1]"));
     CHECK_THAT(Refused.error().Message, ContainsSubstring("not an entity of this prefab"));

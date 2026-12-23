@@ -6,6 +6,7 @@
 #include "TestValueOf.h"
 #include "plana/core/Json.h"
 #include "plana/core/Uuid.h"
+#include "plana/platform/FileSystem.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/Prefab.h"
@@ -58,10 +59,12 @@ constexpr const char* OtherRootUuid = "8e3cad6f-4a5b-4c93-9d24-3f6a8b0c2e57";
 }
 
 struct LampWorld {
+    plana::platform::VirtualFileSystem NoFiles;
     World Target;
 
     LampWorld() {
         plana::runtime::Runtime::RegisterEngineComponents(Target);
+        Target.GetPrefabs().SetFileSystem(&NoFiles);
         REQUIRE(Target.GetPrefabs().Reload(Target, LampPrefab(), MakeLampV1()));
     }
 

@@ -610,21 +610,8 @@ core::Result<std::vector<core::Uuid>> WorldEditor::Discard(std::span<const core:
     return Discarded;
 }
 
-core::Result<world::EntityId> WorldEditor::SaveAsPrefab(world::EntityId Root, const core::PrefabPath& Path) {
-    if (TargetRuntime.FindOpenPrefabRoot().IsValid()) {
-        return core::Fail(
-            core::ErrorCode::Refused,
-            "a prefab cannot hold another prefab, and a prefab is open; scene_save with another path saves a copy of it"
-        );
-    }
-    world::World& TargetWorld = MutableWorld();
-    const std::vector<world::EntityId> Selection = TargetWorld.CollectWithDescendants(Root);
-    for (const world::EntityId Entity : Selection) {
-        if (core::Result<void> Free = CheckNotHeld(Entity); !Free) {
-            return core::Fail(std::move(Free).error());
-        }
-    }
-    const std::string Physical = TargetRuntime.GetVfs().ResolveMountedWritePath(Path.GetPath());
+core::Result<std::string> WorldEditor::FindNewPrefabFile(const core::PrefabPath& Path) const {
+    std::string Physical = TargetRuntime.GetVfs().ResolveMountedWritePath(Path.GetPath());
     if (Physical.empty()) {
         return core::Fail(
             core::ErrorCode::Refused,
@@ -640,6 +627,60 @@ core::Result<world::EntityId> WorldEditor::SaveAsPrefab(world::EntityId Root, co
                 Path.GetPath()
             )
         );
+    }
+    return Physical;
+}
+
+core::Result<void> WorldEditor::WriteNewPrefabFile(
+    UndoStep& Step,
+    const core::PrefabPath& Path,
+    const std::string& Physical,
+    const core::Json& File
+) {
+    world::World& TargetWorld = MutableWorld();
+    Step.BeforePrefabFileWrite(Physical);
+    if (core::Result<void> Written =
+            TargetRuntime.GetVfs().WriteTextAtomic(Path.GetPath(), core::ToCanonicalJsonText(File));
+        !Written) {
+        return core::Fail(std::move(Written).error().WithContext("prefab"));
+    }
+    if (const auto ReadBack = TargetWorld.GetPrefabs().GetOrLoad(TargetWorld, Path); !ReadBack) {
+        std::error_code FileError;
+        std::filesystem::remove(platform::Utf8ToPath(Physical), FileError);
+        return core::Fail(ReadBack.error().WithContext("the new prefab does not read back, so nothing changed"));
+    }
+    return {};
+}
+
+core::Result<void> WorldEditor::CreatePrefabVariant(const core::PrefabPath& Base, const core::PrefabPath& Path) {
+    world::World& TargetWorld = MutableWorld();
+    if (const auto Read = world::ReadPrefabFile(TargetWorld, TargetRuntime.GetVfs(), Base); !Read) {
+        return core::Fail(Read.error());
+    }
+    const core::Result<std::string> Physical = FindNewPrefabFile(Path);
+    if (!Physical) {
+        return core::Fail(Physical.error());
+    }
+    return WriteNewPrefabFile(RecordStep(), Path, *Physical, world::MakeEmptyPrefabVariant(Base));
+}
+
+core::Result<world::EntityId> WorldEditor::SaveAsPrefab(world::EntityId Root, const core::PrefabPath& Path) {
+    if (TargetRuntime.FindOpenPrefabRoot().IsValid()) {
+        return core::Fail(
+            core::ErrorCode::Refused,
+            "a prefab cannot hold another prefab, and a prefab is open; scene_save with another path saves a copy of it"
+        );
+    }
+    world::World& TargetWorld = MutableWorld();
+    const std::vector<world::EntityId> Selection = TargetWorld.CollectWithDescendants(Root);
+    for (const world::EntityId Entity : Selection) {
+        if (core::Result<void> Free = CheckNotHeld(Entity); !Free) {
+            return core::Fail(std::move(Free).error());
+        }
+    }
+    const core::Result<std::string> Physical = FindNewPrefabFile(Path);
+    if (!Physical) {
+        return core::Fail(Physical.error());
     }
     core::Result<core::Json> Prefab = world::BuildPrefabFromEntities(TargetWorld, Root);
     if (!Prefab) {
@@ -661,15 +702,8 @@ core::Result<world::EntityId> WorldEditor::SaveAsPrefab(world::EntityId Root, co
 
     world::SceneSerializer::ToFileForm(TargetWorld, *Prefab);
     UndoStep& Step = RecordStep();
-    Step.BeforePrefabFileWrite(Physical);
-    if (core::Result<void> Written =
-            TargetRuntime.GetVfs().WriteTextAtomic(Path.GetPath(), core::ToCanonicalJsonText(*Prefab));
-        !Written) {
-        return core::Fail(std::move(Written).error().WithContext("prefab"));
-    }
-    if (const auto ReadBack = TargetWorld.GetPrefabs().GetOrLoad(TargetWorld, Path); !ReadBack) {
-        std::filesystem::remove(platform::Utf8ToPath(Physical), FileError);
-        return core::Fail(ReadBack.error().WithContext("the new prefab does not read back, so nothing changed"));
+    if (core::Result<void> Written = WriteNewPrefabFile(Step, Path, *Physical, *Prefab); !Written) {
+        return core::Fail(std::move(Written).error());
     }
 
     for (const world::EntityId Entity : Selection) {

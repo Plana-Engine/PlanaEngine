@@ -25,6 +25,7 @@
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/Components.h"
 #include "plana/world/Prefab.h"
+#include "plana/world/PrefabAuthoring.h"
 #include "plana/world/World.h"
 
 namespace {
@@ -234,6 +235,117 @@ TEST_CASE("A file that is not a prefab does not open or reload as one", "[agent]
     CHECK(Game.Engine.PollHotReload() == 1u);
     CHECK(World.Get<world::TransformComponent>(Game.Find(CrateLidUuid)).Position.Y == Approx(4.0));
     CHECK(World.FindEntityByName("PreviewFloor").IsValid());
+}
+
+namespace {
+
+constexpr std::string_view TallCratePath = "game://prefabs/tall_crate.prefab.json";
+
+void StartWithTallCrate(CrateGame& Game) {
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-prefab-variant-document");
+    Config.EnableHotReload = true;
+    REQUIRE(Game.Start(Config));
+    const core::Json Created = Game.Run("prefab_create_variant", {{"base", CratePath}, {"path", TallCratePath}});
+    CHECK(Created.StringOr("prefab") == TallCratePath);
+}
+
+[[nodiscard]] core::Json ReadTallCrate(const CrateGame& Game) {
+    return test::ValueOf(Game.Engine.GetVfs().ReadJson(TallCratePath));
+}
+
+void RaiseLidOfBase(const CrateGame& Game, f64 HeightM) {
+    core::Json Raised = MakeCrate();
+    Raised["entities"][1]["components"]["Transform"]["position"] = {0.0, HeightM, 0.0};
+    Game.WriteCrate(Raised);
+}
+
+[[nodiscard]] const world::TransformComponent& LidPlace(const CrateGame& Game) {
+    return Game.Engine.GetWorld().Get<world::TransformComponent>(Game.Find(CrateLidUuid));
+}
+
+}  // namespace
+
+TEST_CASE("prefab_create_variant writes a file that only names its base, and undo removes it", "[agent][prefab]") {
+    CrateGame Game;
+    StartWithTallCrate(Game);
+    CHECK(ReadTallCrate(Game) == world::MakeEmptyPrefabVariant(core::PrefabPath(CratePath)));
+    CHECK(Game.Refusal("prefab_create_variant", {{"base", CratePath}, {"path", TallCratePath}}).contains("exists"));
+    CHECK(Game.Refusal(
+                  "prefab_create_variant",
+                  {{"base", "game://prefabs/none.prefab.json"}, {"path", "game://prefabs/other.prefab.json"}}
+    )
+              .contains("not found"));
+    CHECK_FALSE(
+        Game.Refusal("prefab_create_variant", {{"base", CratePath}, {"path", "game://scenes/a.scene.json"}}).empty()
+    );
+    CHECK(Game.Commands.GetUndoStack().Undo(Game.Engine).Problems.empty());
+    CHECK_FALSE(std::filesystem::exists(Game.GameRoot.Path / "prefabs" / "tall_crate.prefab.json"));
+}
+
+TEST_CASE("An open prefab variant shows its base's parts and saves only what differs", "[agent][prefab]") {
+    CrateGame Game;
+    StartWithTallCrate(Game);
+    CHECK(Game.Run("scene_load", {{"path", TallCratePath}}).StringOr("prefab_root_uuid") == CrateRootUuid);
+    Game.Run("entity_patch", {{"uuid", CrateLidUuid}, {"components", {{"Transform", {{"scale", {1.0, 2.0, 1.0}}}}}}});
+
+    SECTION("the file holds the changed field, the base stays as it was") {
+        Game.Run("scene_save", core::Json::MakeObject());
+        const core::Json Saved = ReadTallCrate(Game);
+        CHECK(Saved.StringOr("base_prefab") == CratePath);
+        REQUIRE(Saved["entities"].Size() == 1u);
+        CHECK(Saved["entities"][0].StringOr("name") == "Lid");
+        CHECK(Saved["entities"][0]["components"].Size() == 1u);
+        CHECK(Saved["entities"][0]["components"]["Transform"].Size() == 1u);
+        CHECK(Game.ReadCrate() == MakeCrate());
+        CHECK(Game.Engine.GetSceneEdits().IsEmpty());
+        CHECK(Game.Engine.PollHotReload() == 0u);
+    }
+    SECTION("a change of the base file reaches the open variant and keeps its unsaved edit") {
+        RaiseLidOfBase(Game, 4.0);
+        CHECK(Game.Engine.PollHotReload() == 1u);
+        CHECK(LidPlace(Game).Position.Y == Approx(4.0));
+        CHECK(LidPlace(Game).Scale.y == Approx(2.0f));
+        RaiseLidOfBase(Game, 5.0);
+        CHECK(Game.Engine.PollHotReload() == 1u);
+        CHECK(LidPlace(Game).Position.Y == Approx(5.0));
+    }
+    SECTION("Stop brings back the whole variant with its unsaved edit") {
+        Game.Run("sim_step", {{"frames", 5}});
+        Game.Run("sim_stop", core::Json::MakeObject());
+        CHECK(LidPlace(Game).Position.Y == Approx(1.0));
+        CHECK(LidPlace(Game).Scale.y == Approx(2.0f));
+    }
+}
+
+TEST_CASE("An edit of a placed variant is saved into the variant, not into its base", "[agent][prefab]") {
+    CrateGame Game;
+    StartWithTallCrate(Game);
+    Game.Engine.ClearWorldScene("yard");
+    Game.Run("prefab_spawn", {{"prefab", CratePath}});
+    const core::Json Placed = Game.Run("prefab_spawn", {{"prefab", TallCratePath}});
+    const core::Json TallLid = Placed["entity_uuids"][1];
+    Game.Run("entity_patch", {{"uuid", TallLid}, {"components", {{"Transform", {{"position", {0.0, 3.0, 0.0}}}}}}});
+    std::filesystem::create_directories(Game.GameRoot.Path / "scenes");
+    Game.Run("scene_save", {{"path", "game://scenes/yard.scene.json"}});
+    CHECK(Game.ReadCrate() == MakeCrate());
+    const core::Json Saved = ReadTallCrate(Game);
+    REQUIRE(Saved["entities"].Size() == 1u);
+    CHECK(Saved["entities"][0]["components"]["Transform"]["position"][1] == 3.0);
+}
+
+TEST_CASE("Saving a base that would break its variant is refused and writes nothing", "[agent][prefab]") {
+    CrateGame Game;
+    StartWithTallCrate(Game);
+    Game.Run("scene_load", {{"path", TallCratePath}});
+    Game.Run(
+        "entity_patch",
+        {{"uuid", CrateLidUuid}, {"components", {{"Transform", {{"position", {0.0, 3.0, 0.0}}}}}}}
+    );
+    Game.Run("scene_save", core::Json::MakeObject());
+    Game.Run("scene_load", {{"path", CratePath}});
+    Game.Run("entity_despawn", {{"uuid", CrateLidUuid}});
+    CHECK(Game.Refusal("scene_save", core::Json::MakeObject()).contains(TallCratePath));
+    CHECK(Game.ReadCrate() == MakeCrate());
 }
 
 TEST_CASE("render_turnaround needs rendering", "[agent][prefab]") {

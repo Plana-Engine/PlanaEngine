@@ -8,6 +8,7 @@ add_library(plana_world STATIC
     src/Prefab.cpp
     src/PrefabAuthoring.cpp
     src/PrefabHotReload.cpp
+    src/PrefabVariant.cpp
     src/SceneEditSet.cpp
     src/SceneSerializer.cpp
     src/SystemScheduler.cpp

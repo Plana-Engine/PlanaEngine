@@ -217,6 +217,21 @@ void EditorCommandRegistry::AddWorldEditCommands(std::vector<EditorCommand>& Tab
     );
 
     Table.push_back(
+        MakeCommand<
+            EditorCommandKind::Edit,
+            PrefabCreateVariantParams,
+            &EditorCommandRegistry::HandlePrefabCreateVariant>(
+            "prefab_create_variant",
+            "Create a prefab file that takes everything from a base prefab and holds only what differs, such as an "
+            "enemy with other health and color; later changes of the base reach it. An existing file is refused. "
+            "To change the variant, scene_load it, edit it as any prefab and scene_save: only the differences are "
+            "written. Spawn it with prefab_spawn. For something with other parts and behavior, make a prefab of its "
+            "own instead",
+            PrefabCreateVariantParams::DescribeType().BuildJsonSchema()
+        )
+    );
+
+    Table.push_back(
         MakeCommand<EditorCommandKind::Control, AssetImportParams, &EditorCommandRegistry::HandleAssetImport>(
             "asset_import",
             "Import a file from this computer into the open game's content: copies it to target (game://<folder>/"

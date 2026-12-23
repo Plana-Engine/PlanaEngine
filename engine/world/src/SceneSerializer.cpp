@@ -361,7 +361,7 @@ core::Json SceneSerializer::ToJson(const World& SourceWorld) {
 
 namespace {
 
-void DropDefaultFields(const World& SourceWorld, core::Json& Entities) {
+void DropDefaultFieldsOf(const World& SourceWorld, core::Json& Entities) {
     for (core::Json& Entry : Entities.Elements()) {
         core::Json* const Components = Entry.Find("components");
         if (Components == nullptr || !Components->IsObject()) {
@@ -420,12 +420,18 @@ core::Json SceneSerializer::MakeSceneEntry(const World& SourceWorld, EntityId En
     return Full;
 }
 
+void SceneSerializer::DropDefaultFields(const World& ComponentSource, core::Json& Document) {
+    if (core::Json* const Entities = Document.Find("entities")) {
+        DropDefaultFieldsOf(ComponentSource, *Entities);
+    }
+}
+
 void SceneSerializer::ToFileForm(const World& ComponentSource, core::Json& Document, std::string_view NamePrefix) {
     core::Json* const Entities = Document.Find("entities");
     if (Entities == nullptr || !Entities->IsArray()) {
         return;
     }
-    DropDefaultFields(ComponentSource, *Entities);
+    DropDefaultFieldsOf(ComponentSource, *Entities);
 
     const std::unordered_map<std::string, usize> NameCounts = CountNames(*Entities);
     std::unordered_map<std::string, std::string> NameOfUuid;
