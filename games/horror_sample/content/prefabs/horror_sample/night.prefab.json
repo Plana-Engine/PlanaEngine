@@ -20,7 +20,7 @@
           "sky_zenith_color": [0.02, 0.03, 0.08]
         },
         "Fog": {
-          "fog_ambient_radiance_nits": [0.002, 0.0025, 0.004],
+          "fog_ambient_radiance_nits": [0.0272, 0.0339, 0.0543],
           "fog_anisotropy": 0.5,
           "fog_beam_max_lights": 4,
           "fog_density_per_m": 0.015,

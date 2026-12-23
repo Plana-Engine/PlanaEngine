@@ -1246,6 +1246,7 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
     Extractor.LookLutCache
         .Resolve(From.Vfs, CameraPostProcess, From.HotReloadEventsApplied, Scene.PostProcess.ColorGrading);
     Scene.Volumetrics = Fog.ToRenderSettings();
+    Scene.Volumetrics.AmbientRadianceNits *= Exposure;
 
     render::MotionHistoryCache NoHistory;
     render::MotionHistoryCache& Motion = Options.HoldStill ? NoHistory : Extractor.MotionHistory;
