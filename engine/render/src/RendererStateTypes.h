@@ -193,6 +193,7 @@ struct RenderTargetState {
     bool TaaHistoryValid = false;
     GraphTexture PrepassDepth;
     GraphTexture PrepassNormalRoughness;
+    GraphTexture ReflectionDepth;
     GraphTexture ToonHairDepth;
     std::array<GraphTexture, 2> ScreenOcclusion{};
     std::array<GraphTexture, ScreenReflectionTargetCount> ScreenReflection{};
@@ -483,6 +484,7 @@ struct FrameState {
     GraphTexture* LocalShadowAtlas = nullptr;
     GraphTexture* ParticleReactive = nullptr;
     GraphTexture* PrepassDepth = nullptr;
+    GraphTexture* ReflectionDepth = nullptr;
     BloomChainFrame BloomFrame{};
     BloomChainFrame DiffusionFrame{};
     u32 IndirectSliceCapacity{0};

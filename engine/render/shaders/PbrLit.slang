@@ -256,14 +256,34 @@ float2 SampleScreenOcclusion(GpuSceneGlobals Globals, float2 FragmentCoordinate)
         .rg;
 }
 
-float4 SampleScreenReflection(GpuSceneGlobals Globals, float2 FragmentCoordinate) {
-    if (Globals.ScreenReflectionBindless == 0xFFFFFFFFu || (Push.PassFlags & PassFlagNoScreenSpaceTextures) != 0u) {
+static const float SameReflectorDepthShare = 0.002;
+
+// A pixel has one reflection, traced from the front pane of glass or, where there is none, from the opaque surface.
+float4 SampleScreenReflection(GpuSceneGlobals Globals, float4 FragmentPosition) {
+    const bool Transparent = (Push.PassFlags & PassFlagNoScreenSpaceTextures) != 0u;
+    const bool HasGlass = Globals.ReflectionDepthBindless != 0xFFFFFFFFu;
+    if (Globals.ScreenReflectionBindless == 0xFFFFFFFFu || (Transparent && !HasGlass)) {
         return float4(0.0, 0.0, 0.0, 0.0);
+    }
+    const float2 FragmentCoordinate = FragmentPosition.xy;
+    if (HasGlass) {
+        const float Traced = LinearizeSceneDepth(
+            Globals, BindlessTextures[NonUniformResourceIndex(Globals.ReflectionDepthBindless)]
+                         .SampleLevel(FragmentCoordinate * Globals.ViewportSizeAndInverse.zw, 0.0)
+                         .r);
+        const float Own = LinearizeSceneDepth(Globals, FragmentPosition.z);
+        if (abs(Traced - Own) > Own * SameReflectorDepthShare) {
+            return float4(0.0, 0.0, 0.0, 0.0);
+        }
     }
     float4 Reflection = BindlessTextures[NonUniformResourceIndex(Globals.ScreenReflectionBindless)]
                             .SampleLevel(FragmentCoordinate * Globals.ViewportSizeAndInverse.zw, 0.0);
     return float4(max(Reflection.rgb, float3(0.0, 0.0, 0.0)), saturate(Reflection.a));
 }
+
+// Glass: how much light the surface reflects. Opacity thins the body colour, not the reflection on the surface.
+static bool ShadesGlass = false;
+static float3 GlassSpecularWeight = float3(0.0, 0.0, 0.0);
 
 float ComputeSpecularOcclusion(float NdotV, float Ao, float Roughness) {
     return saturate(pow(NdotV + Ao, exp2(-16.0 * Roughness - 1.0)) - 1.0 + Ao);
@@ -612,7 +632,7 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
         Surface.N = N;
         Surface.V = V;
         Surface.NdotV = NdotV;
-        Surface.DiffuseAlbedo = BaseColor.rgb * (1.0 - Metallic);
+        Surface.DiffuseAlbedo = BaseColor.rgb * (1.0 - Metallic) * (ShadesGlass ? BaseColor.a : 1.0);
         Surface.F0 = F0;
         Surface.F90 = F90;
         Surface.Roughness = Roughness;
@@ -652,7 +672,11 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
             DiffuseIrradiance;
         float3 AmbientSpecular = PrefilteredSpecular * SpecularWeight * HorizonOcclusion;
         float ScreenAo = ScreenOcclusion.x;
-        ScreenReflection = SampleScreenReflection(Globals, Input.Position.xy);
+        ScreenReflection = SampleScreenReflection(Globals, Input.Position);
+        if (ShadesGlass) {
+            GlassSpecularWeight = SpecularWeight;
+            Emissive *= BaseColor.a;
+        }
         const bool HasClearcoat = Surface.ClearcoatFactor > 0.0;
         float BaseScreenReflection = HasClearcoat ? 0.0 : ScreenReflection.a;
         float3 Ambient = (AmbientDiffuse * ScreenAo + AmbientSpecular *
@@ -760,8 +784,14 @@ public float4 EvaluatePbrTransparentWithSurface<TSurface : ISurfaceMaterial>(
     bool IsFrontFace,
     TSurface SurfaceShader
 ) {
+    ShadesGlass = true;
     PbrFragmentOutput Output = EvaluatePbrFragmentWithSurface<TSurface, true>(Input, IsFrontFace, SurfaceShader);
     float Alpha = saturate(Output.HdrColor.a);
+    if (any(GlassSpecularWeight > 0.0)) {
+        const float Reflected = saturate(dot(GlassSpecularWeight, float3(0.2126, 0.7152, 0.0722)));
+        Alpha = max(1.0 - (1.0 - Alpha) * (1.0 - Reflected), 1e-3);
+        Output.HdrColor.rgb /= Alpha;
+    }
     if ((Push.PassFlags & PassFlagSeeThrough) != 0u) {
         GpuSceneGlobals SeeThroughGlobals =
             SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
@@ -818,6 +848,22 @@ void FragmentMainDepthOnly(PbrVertexOutput Input) {
 
 [shader("fragment")]
 float4 FragmentMainNormalRoughness(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace) : SV_Target0 {
+    return SampleNormalAndRoughness(Input, IsFrontFace);
+}
+
+// Glass too rough for traced reflections leaves the pixel to the surface behind it.
+static const float MaxGlassRoughness = 0.5;
+
+[shader("fragment")]
+float4 FragmentMainGlassNormalRoughness(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace) : SV_Target0 {
+    const float4 NormalRoughness = SampleNormalAndRoughness(Input, IsFrontFace);
+    if (NormalRoughness.a >= MaxGlassRoughness) {
+        discard;
+    }
+    return NormalRoughness;
+}
+
+float4 SampleNormalAndRoughness(PbrVertexOutput Input, bool IsFrontFace) {
     GpuSceneGlobals Globals =
         SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
     GpuInstanceData Instance =
