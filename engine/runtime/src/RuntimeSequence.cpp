@@ -32,46 +32,64 @@ namespace plana::runtime {
 
 namespace {
 
-[[nodiscard]] std::string CheckTrack(const SequenceTrack& Track) {
+[[nodiscard]] core::Result<void> CheckTrack(const SequenceTrack& Track) {
     const bool Clip = Track.Clip.IsSet();
     const bool Keys = !Track.Keys.empty();
     switch (Track.Type) {
         case SequenceTrackType::Camera:
             if (Clip == Keys) {
-                return "a Camera track has either clip or keys";
+                return core::Fail(core::ErrorCode::InvalidData, "a Camera track has either clip or keys");
             }
             break;
         case SequenceTrackType::Animation:
         case SequenceTrackType::Light:
             if (!Clip || Keys) {
-                return std::format("a {} track has a clip and no keys", core::EnumName(Track.Type));
+                return core::Fail(
+                    core::ErrorCode::InvalidData,
+                    std::format("a {} track has a clip and no keys", core::EnumName(Track.Type))
+                );
             }
             break;
         case SequenceTrackType::Audio:
             if (!Track.Sound.IsSet() || Clip || Keys) {
-                return "an Audio track has a sound and no clip or keys";
+                return core::Fail(core::ErrorCode::InvalidData, "an Audio track has a sound and no clip or keys");
             }
             break;
     }
     if (Track.Type != SequenceTrackType::Audio && Track.Name.IsEmpty()) {
-        return "name: names the entity it moves, as the player's Bindings link it";
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            "name: names the entity it moves, as the player's Bindings link it"
+        );
     }
     if (Track.Type != SequenceTrackType::Audio && Track.Sound.IsSet()) {
-        return "only an Audio track has a sound";
+        return core::Fail(core::ErrorCode::InvalidData, "only an Audio track has a sound");
     }
     for (usize Index = 0; Index < Track.Keys.size(); ++Index) {
         const SequenceKey& Key = Track.Keys[Index];
         if (!std::isfinite(Key.TimeSec) || Key.TimeSec < 0.0f) {
-            return std::format("keys[{}].time_sec: must be a time from 0", Index);
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format("keys[{}].time_sec: must be a time from 0", Index)
+            );
         }
         if (Index > 0 && Key.TimeSec < Track.Keys[Index - 1].TimeSec) {
-            return std::format("keys[{}].time_sec: keys go in time order", Index);
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format("keys[{}].time_sec: keys go in time order", Index)
+            );
         }
         if (Index > 1 && Key.TimeSec == Track.Keys[Index - 2].TimeSec) {
-            return std::format("keys[{}].time_sec: at most two keys (a cut) share a time", Index);
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format("keys[{}].time_sec: at most two keys (a cut) share a time", Index)
+            );
         }
         if (Key.FovYDeg.has_value() && (Track.Type != SequenceTrackType::Camera || !(*Key.FovYDeg > 0.0f))) {
-            return std::format("keys[{}].fov_y_deg: only a Camera key has one, above 0", Index);
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format("keys[{}].fov_y_deg: only a Camera key has one, above 0", Index)
+            );
         }
     }
     return {};
@@ -117,8 +135,8 @@ core::Result<SequenceDescription> SequenceFormat::Parse(const core::Json& Root, 
     u32 Cameras = 0;
     for (usize Index = 0; Index < Out.Tracks.size(); ++Index) {
         const SequenceTrack& Track = Out.Tracks[Index];
-        if (std::string Problem = CheckTrack(Track); !Problem.empty()) {
-            return core::Fail(core::ErrorCode::InvalidData, std::format("{}.tracks[{}]: {}", Path, Index, Problem));
+        if (core::Result<void> Checked = CheckTrack(Track); !Checked) {
+            return core::Fail(std::move(Checked).error().WithContext(std::format("{}.tracks[{}]", Path, Index)));
         }
         if (!Track.Name.IsEmpty() && !Names.insert(Track.Name).second) {
             return core::Fail(
@@ -183,25 +201,6 @@ u32 CountSequenceKeyCutsCrossed(const std::vector<SequenceKey>& Keys, f32 FromSe
 }
 
 namespace {
-
-using SequenceWorld = world::SystemWorld<
-    world::Reads<
-        world::AudioClock,
-        world::SequencePlayerComponent,
-        world::GlobalTransformComponent,
-        world::DirectionalLightComponent>,
-    world::Writes<
-        world::SequencePlayerRuntimeComponent,
-        world::DirectionalLightRuntimeComponent,
-        world::TransformComponent,
-        world::CameraComponent,
-        world::ProjectionComponent,
-        world::SequenceFinishedMessage,
-        SequenceService,
-        audio::AudioEngine,
-        asset::AssetManager>,
-    world::Sends<anim::AnimationExternalDriveRequest>,
-    world::Takes<world::SequencePlayRequest>>;
 
 struct SequenceTick {
     f32 TimeSec = 0.0f;
@@ -638,7 +637,7 @@ void StepPlayer(
     const auto& Player = World.Get<world::SequencePlayerComponent>(Entity);
     auto& Run = World.Get<world::SequencePlayerRuntimeComponent>(Entity);
     const std::shared_ptr<const SequenceDescription> Loaded =
-        Player.Sequence.IsSet() ? Sequences.GetSequences().Get(Player.Sequence.GetPath()) : nullptr;
+        Player.Sequence.IsSet() ? Sequences.GetSequences().GetOrLoad(Player.Sequence.GetPath()) : nullptr;
     SyncLoadedSequence(Player, Cache, Loaded, Audio);
     if (Loaded == nullptr) {
         GiveBackViewCamera(World, Cache);
@@ -672,7 +671,12 @@ void StepPlayer(
 }
 
 void StepSequences(SequenceWorld& World) {
-    SequenceService& Sequences = World.GetResource<SequenceService>();
+    World.GetResource<SequenceService>().Step(World);
+}
+
+}  // namespace
+
+void SequenceService::Step(SequenceWorld& World) {
     audio::AudioEngine& Audio = World.GetResource<audio::AudioEngine>();
 
     std::map<world::EntityId, world::SequencePlayRequest> Plays;
@@ -706,7 +710,7 @@ void StepSequences(SequenceWorld& World) {
             World,
             Entity,
             Play != Plays.end() ? std::optional<world::SequencePlayRequest>{Play->second} : std::nullopt,
-            Sequences.GetPlayers()[Entity]
+            Players[Entity]
         );
         if (Run.AtEnd && (!WasAtEnd || Play != Plays.end())) {
             World.WriteMessage(
@@ -718,7 +722,6 @@ void StepSequences(SequenceWorld& World) {
         }
     }
 
-    auto& Players = Sequences.GetPlayers();
     for (auto It = Players.begin(); It != Players.end();) {
         if (Alive.contains(It->first)) {
             ++It;
@@ -729,8 +732,6 @@ void StepSequences(SequenceWorld& World) {
         It = Players.erase(It);
     }
 }
-
-}  // namespace
 
 void SequenceService::Release(audio::AudioEngine& Audio) {
     for (auto& [Entity, Player] : Players) {
@@ -743,7 +744,13 @@ bool SequenceService::LoadsAssetsSync() const noexcept {
     return Config.DeterministicClock && (Config.Mode == RuntimeMode::Headless);
 }
 
-bool SequenceLocksPlayerInput(const world::World& SourceWorld, SequenceService& Sequences) {
+bool SequenceService::HoldsViewCamera() const noexcept {
+    return std::ranges::any_of(Players, [](const auto& Entry) {
+        return Entry.second.ViewCamera.IsValid();
+    });
+}
+
+bool SequenceService::LocksPlayerInput(const world::World& SourceWorld) const {
     bool Locked = false;
     SourceWorld.Each<world::SequencePlayerComponent, world::SequencePlayerRuntimeComponent>(
         [&](world::EntityId,
@@ -752,8 +759,7 @@ bool SequenceLocksPlayerInput(const world::World& SourceWorld, SequenceService& 
             if (Locked || !Run.IsRunning() || !Player.Sequence.IsSet()) {
                 return;
             }
-            const std::shared_ptr<const SequenceDescription> Loaded =
-                Sequences.GetSequences().Get(Player.Sequence.GetPath());
+            const std::shared_ptr<const SequenceDescription> Loaded = Sequences.Find(Player.Sequence.GetPath());
             Locked = Loaded != nullptr && Loaded->LockPlayerInput;
         }
     );

@@ -330,7 +330,7 @@ private:
     RebuildRestartSwitch RebuildRestart;
     AgentSessionClaim SessionClaim;
     std::vector<EditorCommand> CachedCommands;
-    std::vector<std::vector<const core::TypeDescriptor*>> CachedTypes;
+    std::string CachedTypeNames;
 };
 
 }  // namespace plana::agent

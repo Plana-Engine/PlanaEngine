@@ -294,8 +294,7 @@ void ApplyStrideWarpingStep(EvaluationWorkItem& Item, const core::Vec3& Velocity
         Run.Locomotion,
         Item.MeshRun->LocalPoses,
         Item.MeshRun->ModelSpaceMatrices,
-        Item.MeshRun->SkinningMatrices,
-        WorkerScratch().VisitState
+        Item.MeshRun->SkinningMatrices
     );
 }
 
@@ -326,8 +325,7 @@ void ApplyFootLockStep(EvaluationWorkItem& Item) {
         Run.Locomotion,
         Item.MeshRun->LocalPoses,
         Item.MeshRun->ModelSpaceMatrices,
-        Item.MeshRun->SkinningMatrices,
-        WorkerScratch().VisitState
+        Item.MeshRun->SkinningMatrices
     );
 }
 
@@ -442,8 +440,7 @@ f32 PelvisGroundOffsetM(EvaluationWorkItem& Item, const core::Vec3& VelocityMps)
             *Item.Skeleton,
             Item.MeshRun->LocalPoses,
             Item.MeshRun->ModelSpaceMatrices,
-            Item.MeshRun->SkinningMatrices,
-            WorkerScratch().VisitState
+            Item.MeshRun->SkinningMatrices
         );
         OffsetM = std::max(OffsetM, PelvisReachOffsetM(Item, VelocityMps));
     }
@@ -493,15 +490,13 @@ void PlaceFoot(EvaluationWorkItem& Item, const FootPlacementLeg& Leg, f32 Pelvis
             .Weight = Item.FootRun->Weight,
             .AlignEndNormal = true,
             .TargetEndModelNormal = Leg.NormalModel,
-        },
-        &WorkerScratch().VisitState
+        }
     );
 }
 
 }  // namespace
 
 void ApplyLocomotionAdjustments(EvaluationWorkItem& Item) {
-    AnimationWorkerScratch& Scratch = WorkerScratch();
     EntityAnimationCache& State = *Item.State;
     AnimatorRuntimeComponent& Run = *Item.Carried;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
@@ -526,8 +521,7 @@ void ApplyLocomotionAdjustments(EvaluationWorkItem& Item) {
         Skeleton,
         Item.MeshRun->LocalPoses,
         Item.MeshRun->ModelSpaceMatrices,
-        Item.MeshRun->SkinningMatrices,
-        Scratch.VisitState
+        Item.MeshRun->SkinningMatrices
     );
     if (Item.Crouch != nullptr && Item.Crouch->Enabled) {
         ApplyCrouchPose(
@@ -538,8 +532,7 @@ void ApplyLocomotionAdjustments(EvaluationWorkItem& Item) {
             Run.Locomotion,
             Item.MeshRun->LocalPoses,
             Item.MeshRun->ModelSpaceMatrices,
-            Item.MeshRun->SkinningMatrices,
-            Scratch.VisitState
+            Item.MeshRun->SkinningMatrices
         );
     }
     if (Item.Landing != nullptr && Item.Landing->Enabled) {
@@ -552,8 +545,7 @@ void ApplyLocomotionAdjustments(EvaluationWorkItem& Item) {
             Run.Locomotion,
             Item.MeshRun->LocalPoses,
             Item.MeshRun->ModelSpaceMatrices,
-            Item.MeshRun->SkinningMatrices,
-            Scratch.VisitState
+            Item.MeshRun->SkinningMatrices
         );
     }
     ApplyStrideWarpingStep(Item, VelocityMps);
@@ -567,7 +559,6 @@ void ApplyLocomotionAdjustments(EvaluationWorkItem& Item) {
 }
 
 void ApplyLookAtAndHandIk(EvaluationWorkItem& Item) {
-    AnimationWorkerScratch& Scratch = WorkerScratch();
     EntityAnimationCache& State = *Item.State;
     SkinnedMeshRuntimeComponent& Shown = *Item.MeshRun;
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
@@ -605,8 +596,7 @@ void ApplyLookAtAndHandIk(EvaluationWorkItem& Item) {
                 .MaxPitchRad = core::ToRadians(LookAt->MaxPitchDeg).Value,
                 .HasHeadTPoseModelRotation = State.Joints.HasHeadTPose,
                 .HeadTPoseModelRotation = State.Joints.HeadTPoseModelRotation,
-            },
-            &Scratch.VisitState
+            }
         );
     }
 
@@ -632,8 +622,7 @@ void ApplyLookAtAndHandIk(EvaluationWorkItem& Item) {
                     .TargetModelPosition = Hand->LeftTargetModelM,
                     .PoleVectorModelDirection = LPoleUnit,
                     .Weight = Hand->Weight,
-                },
-                &Scratch.VisitState
+                }
             );
         }
         if (State.Joints.RightUpperArm >= 0 && State.Joints.RightLowerArm >= 0 && State.Joints.RightHand >= 0) {
@@ -650,8 +639,7 @@ void ApplyLookAtAndHandIk(EvaluationWorkItem& Item) {
                     .TargetModelPosition = Hand->RightTargetModelM,
                     .PoleVectorModelDirection = RPoleUnit,
                     .Weight = Hand->Weight,
-                },
-                &Scratch.VisitState
+                }
             );
         }
     }

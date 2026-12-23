@@ -192,15 +192,8 @@ void Renderer::ImplState::AddLocalExposurePasses(FrameState& F) {
         return;
     }
 
-    const RenderGraphBufferHandle RenderGraphLuminanceGrid =
-        Graph.ImportBuffer("LuminanceGrid", AutoExposure.LuminanceGridBuffer, rhi::ResourceState::Undefined);
-    F.RenderGraphExposureOffsets =
-        Graph.ImportBuffer("ExposureOffsetGrid", AutoExposure.ExposureOffsetGridBuffer, rhi::ResourceState::Undefined);
-
+    F.RunLocalExposure = true;
     const LocalExposurePushConstants Shared{
-        .ExposureBufferBindless = AutoExposure.ExposureBindless,
-        .LuminanceGridBindless = AutoExposure.LuminanceGridBindless,
-        .OffsetGridBindless = AutoExposure.ExposureOffsetGridBindless,
         .HighlightContrastScale = Advanced.LocalExposureHighlightContrastScale,
         .ShadowContrastScale = Advanced.LocalExposureShadowContrastScale,
         .SurroundingsFraction = Advanced.LocalExposureSurroundingsFraction,
@@ -213,8 +206,8 @@ void Renderer::ImplState::AddLocalExposurePasses(FrameState& F) {
         [&](RenderGraph::PassBuilder& Builder) {
             LocalExposurePushConstants Push = Shared;
             Push.HdrTextureBindless = Builder.ReadTexture(*F.ResolvedHdr);
-            Builder.ReadBuffer(F.RenderGraphExposure, rhi::ResourceState::ShaderRead);
-            Builder.WriteBuffer(RenderGraphLuminanceGrid, rhi::ResourceState::StorageReadWrite);
+            Push.ExposureBufferBindless = Builder.ReadBuffer(AutoExposure.ExposureStateBuffer);
+            Push.LuminanceGridBindless = Builder.WriteBuffer(AutoExposure.LuminanceGridBuffer);
             return Push;
         },
         [this](rhi::CommandList& PassCommand, const LocalExposurePushConstants& Push) {
@@ -226,13 +219,15 @@ void Renderer::ImplState::AddLocalExposurePasses(FrameState& F) {
     Graph.AddPass(
         "LocalExposureResolvePass",
         [&](RenderGraph::PassBuilder& Builder) {
-            Builder.ReadBuffer(RenderGraphLuminanceGrid, rhi::ResourceState::ShaderRead);
-            Builder.ReadBuffer(F.RenderGraphExposure, rhi::ResourceState::ShaderRead);
-            Builder.WriteBuffer(F.RenderGraphExposureOffsets, rhi::ResourceState::StorageReadWrite);
+            LocalExposurePushConstants Push = Shared;
+            Push.LuminanceGridBindless = Builder.ReadBuffer(AutoExposure.LuminanceGridBuffer);
+            Push.ExposureBufferBindless = Builder.ReadBuffer(AutoExposure.ExposureStateBuffer);
+            Push.OffsetGridBindless = Builder.WriteBuffer(AutoExposure.ExposureOffsetGridBuffer);
+            return Push;
         },
-        [this, Shared](rhi::CommandList& PassCommand) {
+        [this](rhi::CommandList& PassCommand, const LocalExposurePushConstants& Push) {
             PassCommand.BindComputePipeline(Pipelines.LocalExposureResolvePipeline);
-            PassCommand.PushComputeConstants(Pipelines.LocalExposureResolvePipeline, &Shared, sizeof(Shared), 0);
+            PassCommand.PushComputeConstants(Pipelines.LocalExposureResolvePipeline, &Push, sizeof(Push), 0);
             PassCommand.Dispatch(
                 (LocalExposureGridSize[0] + 7u) / 8u,
                 (LocalExposureGridSize[1] + 7u) / 8u,
@@ -245,8 +240,6 @@ void Renderer::ImplState::AddLocalExposurePasses(FrameState& F) {
 void Renderer::ImplState::AddExposureAndBloomPasses(FrameState& F) {
     u32& ViewW = F.ViewW;
     u32& ViewH = F.ViewH;
-    RenderGraphBufferHandle& RenderGraphHistogram = F.RenderGraphHistogram;
-    RenderGraphBufferHandle& RenderGraphExposure = F.RenderGraphExposure;
     RenderPostProcessSettings& PostConfig = F.PostConfig;
 
     const bool ForceInstant = !AutoExposure.ExposureInitialized || PostConfig.ForceInstantExposure;
@@ -259,11 +252,9 @@ void Renderer::ImplState::AddExposureAndBloomPasses(FrameState& F) {
         [&](RenderGraph::PassBuilder& Builder) {
             ExposurePushConstants Push{};
             Push.HdrTextureBindless = Builder.ReadTexture(*F.ResolvedHdr);
-            Push.HistogramBufferBindless = AutoExposure.HistogramBindless;
-            Push.ExposureBufferBindless = AutoExposure.ExposureBindless;
+            Push.HistogramBufferBindless = Builder.WriteBuffer(AutoExposure.LuminanceHistogramBuffer);
             Push.Width = ViewW;
             Push.Height = ViewH;
-            Builder.WriteBuffer(RenderGraphHistogram, rhi::ResourceState::StorageReadWrite);
             return Push;
         },
         [this, ViewW, ViewH](rhi::CommandList& PassCommand, const ExposurePushConstants& Push) {
@@ -276,16 +267,9 @@ void Renderer::ImplState::AddExposureAndBloomPasses(FrameState& F) {
     Graph.AddPass(
         "ExposureAdaptationPass",
         [&](RenderGraph::PassBuilder& Builder) {
-            Builder.WriteBuffer(RenderGraphHistogram, rhi::ResourceState::StorageReadWrite);
-            Builder.WriteBuffer(RenderGraphExposure, rhi::ResourceState::StorageReadWrite);
-        },
-        [this, ViewW, ViewH, PostConfig, FrameDeltaSec, ForceInstant, ToneCurveBindless](
-            rhi::CommandList& PassCommand
-        ) {
-            PassCommand.BindComputePipeline(Pipelines.ExposureAdaptPipeline);
             ExposurePushConstants Push{};
-            Push.HistogramBufferBindless = AutoExposure.HistogramBindless;
-            Push.ExposureBufferBindless = AutoExposure.ExposureBindless;
+            Push.HistogramBufferBindless = Builder.WriteBuffer(AutoExposure.LuminanceHistogramBuffer);
+            Push.ExposureBufferBindless = Builder.WriteBuffer(AutoExposure.ExposureStateBuffer);
             Push.Width = ViewW;
             Push.Height = ViewH;
             Push.DeltaSec = FrameDeltaSec;
@@ -305,6 +289,10 @@ void Renderer::ImplState::AddExposureAndBloomPasses(FrameState& F) {
             Push.ToneMapOperator = static_cast<u32>(PostConfig.ToneMapper);
             Push.ToneCurveBufferBindless = ToneCurveBindless;
             Push.TonyLutBindless = LookTextures.TonyLutBindless;
+            return Push;
+        },
+        [this](rhi::CommandList& PassCommand, const ExposurePushConstants& Push) {
+            PassCommand.BindComputePipeline(Pipelines.ExposureAdaptPipeline);
             PassCommand.PushComputeConstants(Pipelines.ExposureAdaptPipeline, &Push, sizeof(Push), 0);
             PassCommand.Dispatch(1u, 1u, 1u);
         }
@@ -362,7 +350,6 @@ void Renderer::ImplState::AddBloomChainPasses(
 ) {
     const u32 ViewW = F.ViewW;
     const u32 ViewH = F.ViewH;
-    const RenderGraphBufferHandle RenderGraphExposure = F.RenderGraphExposure;
     const std::string Prefix(Run.PassPrefix);
     Frame.LevelsUsed = std::clamp(Run.MipCount, 1u, Chain.MipCount);
 
@@ -383,7 +370,7 @@ void Renderer::ImplState::AddBloomChainPasses(
                     Push.AddTextureBindless = Builder.ReadTexture(*AddSource);
                 }
                 if (Push.Mode == 0u) {
-                    Builder.ReadBuffer(RenderGraphExposure, rhi::ResourceState::ShaderRead);
+                    Push.ExposureBufferBindless = Builder.ReadBuffer(AutoExposure.ExposureStateBuffer);
                 }
                 Builder.WriteOverColor(Target);
                 return Push;
@@ -399,7 +386,6 @@ void Renderer::ImplState::AddBloomChainPasses(
     };
 
     BloomPushConstants Prefilter{};
-    Prefilter.ExposureBufferBindless = AutoExposure.ExposureBindless;
     Prefilter.Mode = 0u;
     Prefilter.SourceTexelSize = core::Vec2{
         1.0f / static_cast<f32>(std::max(1u, ViewW)),
@@ -452,13 +438,11 @@ void Renderer::ImplState::AddToneMapPasses(FrameState& F) {
     CameraData& Camera = F.Camera;
     core::Mat4& UnjitteredViewProj = F.UnjitteredViewProj;
     bool& HasSelectionOutline = F.HasSelectionOutline;
-    RenderGraphBufferHandle& RenderGraphExposure = F.RenderGraphExposure;
     AntiAliasingMode& AaMode = F.AaMode;
     RenderPostProcessSettings& PostConfig = F.PostConfig;
     bool& RawVisualizationMode = F.RawVisualizationMode;
     const BloomChainFrame& BloomFrame = F.BloomFrame;
     const BloomChainFrame& DiffusionFrame = F.DiffusionFrame;
-    const bool HasLocalExposure = F.RenderGraphExposureOffsets.IsValid();
 
     const bool RunFxaa = (AaMode == AntiAliasingMode::Fxaa);
     GraphTexture& ToneMapped = RunFxaa ? Targets.LdrPostTemporary : *F.ViewportColor;
@@ -472,13 +456,13 @@ void Renderer::ImplState::AddToneMapPasses(FrameState& F) {
         [&](RenderGraph::PassBuilder& Builder) {
             ToneMapPushConstants Push{};
             Push.HdrTextureBindless = Builder.ReadTexture(*F.ResolvedHdr);
-            Push.ExposureBufferBindless =
-                RawVisualizationMode ? rhi::Device::InvalidBindlessIndex : AutoExposure.ExposureBindless;
+            Push.ExposureBufferBindless = RawVisualizationMode ? rhi::Device::InvalidBindlessIndex
+                                                               : Builder.ReadBuffer(AutoExposure.ExposureStateBuffer);
             Push.ToneMapOperator = static_cast<u32>(PostConfig.ToneMapper);
             Push.TonyLutBindless = LookTextures.TonyLutBindless;
             Push.ToneCurveBufferBindless = ToneCurveBindless;
-            if (HasLocalExposure) {
-                Push.LocalExposureGridBindless = AutoExposure.ExposureOffsetGridBindless;
+            if (F.RunLocalExposure) {
+                Push.LocalExposureGridBindless = Builder.ReadBuffer(AutoExposure.ExposureOffsetGridBuffer);
             }
             Push.BloomTextureBindless = BloomFrame.Result != nullptr ? Builder.ReadTexture(*BloomFrame.Result)
                                                                      : rhi::Device::InvalidBindlessIndex;
@@ -512,10 +496,6 @@ void Renderer::ImplState::AddToneMapPasses(FrameState& F) {
                 Push.VignetteStartFraction = std::clamp(Effects.VignetteStartFraction, 0.0f, 0.99f);
                 Push.FilmGrainStrength = std::clamp(Effects.FilmGrainStrength, 0.0f, 1.0f);
                 Push.FrameIndex = static_cast<u32>(TemporalFrame());
-            }
-            Builder.ReadBuffer(RenderGraphExposure, rhi::ResourceState::ShaderRead);
-            if (HasLocalExposure) {
-                Builder.ReadBuffer(F.RenderGraphExposureOffsets, rhi::ResourceState::ShaderRead);
             }
             Builder.WriteOverColor(ToneMapped);
             if (FinalPassNeedsSideEffect) {

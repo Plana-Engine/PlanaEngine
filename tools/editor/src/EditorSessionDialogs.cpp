@@ -254,6 +254,13 @@ void EditorSession::ImplState::ListUnsaved(EditorShellResource& State) const {
     }
 }
 
+// Cleared before it runs, since it may open this dialog again with another step to run.
+void EditorSession::ImplState::RunAfterUnsaved() {
+    const std::function<void()> Next = std::move(AfterUnsaved);
+    AfterUnsaved = nullptr;
+    Next();
+}
+
 void EditorSession::ImplState::SaveUnsavedAndGoOn() {
     SaveSceneAndModifiedTuning();
     if (!RuntimePtr->GetSceneEdits().IsEmpty() || !DirtyTuningDomains.empty()) {
@@ -261,7 +268,7 @@ void EditorSession::ImplState::SaveUnsavedAndGoOn() {
         Dialog = EditorDialog::Unsaved;
         return;
     }
-    std::exchange(AfterUnsaved, nullptr)();
+    RunAfterUnsaved();
 }
 
 void EditorSession::ImplState::PickFilesToImport() {
@@ -516,15 +523,14 @@ void EditorSession::ImplState::RunDialogAction(const ui::UiRequestedAction& Acti
             DialogPicked = 0;
         }
         DialogText = Action.Text;
-        // Enter in the field confirms; leaving it (Input 2) or typing (Input 0) does not.
-        if (Action.Input == 1.0f) {
+        if (Action.Input == ui::TextInputSubmitted) {
             ConfirmIfAllowed();
         }
     } else if (Action.Action == "editor.dialog_choice"_id && Action.Item.has_value()) {
         RunDialogChoice(*Action.Item);
     } else if (Action.Action == "editor.dialog_discard"_id && Dialog == EditorDialog::Unsaved) {
         Dialog = EditorDialog::None;
-        std::exchange(AfterUnsaved, nullptr)();
+        RunAfterUnsaved();
     } else if (Action.Action == "editor.dialog_discard"_id && Dialog == EditorDialog::Recover) {
         Dialog = EditorDialog::None;
         RunAsPerson("scene_recover", {{"discard", true}});

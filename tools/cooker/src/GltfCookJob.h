@@ -141,6 +141,12 @@ private:
         asset::AnimationAssetData& AnimationData
     );
 
+    void AppendModelNodes(
+        usize NodeIndex,
+        const core::Mat4& ParentTransform,
+        u32 Depth,
+        std::vector<u8>& ActiveAncestors
+    );
     void BuildModelPrefab();
     [[nodiscard]] core::Result<void> WriteModelEntryAndManifest();
 

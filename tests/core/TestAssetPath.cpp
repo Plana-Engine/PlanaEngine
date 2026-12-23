@@ -20,36 +20,40 @@ using Catch::Matchers::ContainsSubstring;
 }  // namespace
 
 TEST_CASE("A content path names its content root", "[core][asset_path]") {
-    CHECK(core::CheckAssetPathForm(core::AssetPathKind::Mesh, "engine://models/box/mesh_0").empty());
-    CHECK(core::CheckAssetPathForm(core::AssetPathKind::Sound, "game://music/theme.ogg").empty());
-    CHECK(core::CheckAssetPathForm(core::AssetPathKind::SoundCue, "game://audio/door.soundcue.json").empty());
-    CHECK_FALSE(core::CheckAssetPathForm(core::AssetPathKind::SoundCue, "game://audio/door.wav").empty());
-    CHECK(core::CheckAssetPathForm(core::AssetPathKind::Behavior, "game://behaviors/chaser.behavior.json").empty());
-    CHECK_FALSE(core::CheckAssetPathForm(core::AssetPathKind::Behavior, "game://behaviors/chaser.json").empty());
-    CHECK(core::CheckAssetPathForm(core::AssetPathKind::UiScreen, "game://ui/pause_menu.ui.json").empty());
-    CHECK(core::CheckAssetPathForm(core::AssetPathKind::UiScreen, "engine://ui/pause_menu.ui.json").empty());
-    CHECK_FALSE(core::CheckAssetPathForm(core::AssetPathKind::UiScreen, "game://ui/pause_menu.json").empty());
+    CHECK(core::CheckAssetPathForm(core::AssetPathKind::Mesh, "engine://models/box/mesh_0"));
+    CHECK(core::CheckAssetPathForm(core::AssetPathKind::Sound, "game://music/theme.ogg"));
+    CHECK(core::CheckAssetPathForm(core::AssetPathKind::SoundCue, "game://audio/door.soundcue.json"));
+    CHECK_FALSE(core::CheckAssetPathForm(core::AssetPathKind::SoundCue, "game://audio/door.wav"));
+    CHECK(core::CheckAssetPathForm(core::AssetPathKind::Behavior, "game://behaviors/chaser.behavior.json"));
+    CHECK_FALSE(core::CheckAssetPathForm(core::AssetPathKind::Behavior, "game://behaviors/chaser.json"));
+    CHECK(core::CheckAssetPathForm(core::AssetPathKind::UiScreen, "game://ui/pause_menu.ui.json"));
+    CHECK(core::CheckAssetPathForm(core::AssetPathKind::UiScreen, "engine://ui/pause_menu.ui.json"));
+    CHECK_FALSE(core::CheckAssetPathForm(core::AssetPathKind::UiScreen, "game://ui/pause_menu.json"));
     CHECK_THAT(
-        core::CheckAssetPathForm(core::AssetPathKind::UiScreen, "engine://ui/editor/shell.ui.json"),
+        plana::test::FailureMessage(
+            core::CheckAssetPathForm(core::AssetPathKind::UiScreen, "engine://ui/editor/shell.ui.json")
+        ),
         ContainsSubstring("Editor UI")
     );
     CHECK_THAT(
-        core::CheckAssetPathForm(core::AssetPathKind::UiScreen, "game://ui/editor/tool.ui.json"),
+        plana::test::FailureMessage(
+            core::CheckAssetPathForm(core::AssetPathKind::UiScreen, "game://ui/editor/tool.ui.json")
+        ),
         ContainsSubstring("Editor UI")
     );
-    CHECK(core::CheckAssetPathForm(core::AssetPathKind::Sequence, "game://sequences/intro.sequence.json").empty());
-    CHECK_FALSE(core::CheckAssetPathForm(core::AssetPathKind::Sequence, "game://sequences/intro.json").empty());
-    CHECK(core::CheckAssetPathForm(core::AssetPathKind::AnimationGraph, "game://graphs/walk.animgraph.json").empty());
-    CHECK_FALSE(core::CheckAssetPathForm(core::AssetPathKind::AnimationGraph, "game://graphs/walk.json").empty());
+    CHECK(core::CheckAssetPathForm(core::AssetPathKind::Sequence, "game://sequences/intro.sequence.json"));
+    CHECK_FALSE(core::CheckAssetPathForm(core::AssetPathKind::Sequence, "game://sequences/intro.json"));
+    CHECK(core::CheckAssetPathForm(core::AssetPathKind::AnimationGraph, "game://graphs/walk.animgraph.json"));
+    CHECK_FALSE(core::CheckAssetPathForm(core::AssetPathKind::AnimationGraph, "game://graphs/walk.json"));
     CHECK_THAT(
-        core::CheckAssetPathForm(core::AssetPathKind::Texture, "textures/odd.png"),
+        plana::test::FailureMessage(core::CheckAssetPathForm(core::AssetPathKind::Texture, "textures/odd.png")),
         ContainsSubstring("is not a texture path")
     );
-    CHECK_FALSE(core::CheckAssetPathForm(core::AssetPathKind::Texture, "engine://").empty());
-    CHECK_FALSE(core::CheckAssetPathForm(core::AssetPathKind::Texture, "game://").empty());
-    CHECK_FALSE(core::CheckAssetPathForm(core::AssetPathKind::Texture, "engine://textures\\odd.png").empty());
-    CHECK(core::CheckAssetPathForm(core::AssetPathKind::Prefab, "game://prefabs/a/b.prefab.json").empty());
-    CHECK_FALSE(core::CheckAssetPathForm(core::AssetPathKind::Prefab, "game://prefabs/a\\b.prefab.json").empty());
+    CHECK_FALSE(core::CheckAssetPathForm(core::AssetPathKind::Texture, "engine://"));
+    CHECK_FALSE(core::CheckAssetPathForm(core::AssetPathKind::Texture, "game://"));
+    CHECK_FALSE(core::CheckAssetPathForm(core::AssetPathKind::Texture, "engine://textures\\odd.png"));
+    CHECK(core::CheckAssetPathForm(core::AssetPathKind::Prefab, "game://prefabs/a/b.prefab.json"));
+    CHECK_FALSE(core::CheckAssetPathForm(core::AssetPathKind::Prefab, "game://prefabs/a\\b.prefab.json"));
 }
 
 TEST_CASE("Every content path kind has its own words", "[core][asset_path]") {

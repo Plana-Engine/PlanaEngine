@@ -476,35 +476,15 @@ void ComputeSkeletonBindModelMatrices(
     const SkeletonAssetData& Skeleton,
     std::vector<core::Mat4>& OutBindModelMatrices
 ) {
-    const usize JointCount = Skeleton.Joints.size();
-    OutBindModelMatrices.assign(JointCount, core::Mat4{1.0f});
-    if (JointCount == 0) {
-        return;
-    }
-    std::vector<u8> Visited(JointCount, 0u);
-    auto EvaluateJoint = [&](auto&& Self, usize Index) -> void {
-        if (Visited[Index] == 2u) {
-            return;
-        }
-        if (Visited[Index] == 1u) {
-            Visited[Index] = 2u;
-            return;
-        }
-        Visited[Index] = 1u;
-        const SkeletonJointDescription& Joint = Skeleton.Joints[Index];
+    OutBindModelMatrices.clear();
+    OutBindModelMatrices.reserve(Skeleton.Joints.size());
+    for (const SkeletonJointDescription& Joint : Skeleton.Joints) {
         const core::Mat4 LocalMatrix = glm::translate(core::Mat4{1.0f}, Joint.BindTranslation) *
             glm::mat4_cast(Joint.BindRotation) * glm::scale(core::Mat4{1.0f}, Joint.BindScale);
-        if (Joint.ParentIndex >= 0 && std::cmp_less(Joint.ParentIndex, Skeleton.Joints.size())) {
-            const auto ParentU = static_cast<usize>(Joint.ParentIndex);
-            Self(Self, ParentU);
-            OutBindModelMatrices[Index] = OutBindModelMatrices[ParentU] * LocalMatrix;
-        } else {
-            OutBindModelMatrices[Index] = LocalMatrix;
-        }
-        Visited[Index] = 2u;
-    };
-    for (usize Index = 0; Index < JointCount; ++Index) {
-        EvaluateJoint(EvaluateJoint, Index);
+        OutBindModelMatrices.push_back(
+            Joint.ParentIndex >= 0 ? OutBindModelMatrices[static_cast<usize>(Joint.ParentIndex)] * LocalMatrix
+                                   : LocalMatrix
+        );
     }
 }
 

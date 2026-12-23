@@ -109,7 +109,7 @@ void ContentBrowserPanel::Refresh() {
     world::World& WorldRef = RuntimePtr->GetWorld();
     for (const core::PrefabPath& Prefab : Prefabs) {
         Thumbnail Entry;
-        if (const auto Template = WorldRef.GetPrefabs().Get(WorldRef, Prefab)) {
+        if (const auto Template = WorldRef.GetPrefabs().GetOrLoad(WorldRef, Prefab)) {
             Entry.ContentHash = (*Template)->ContentHash;
             const std::string Logical =
                 std::format("{}/{}{:016x}.png", ThumbnailFolder, ThumbnailPrefix(Prefab), Entry.ContentHash);

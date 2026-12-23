@@ -10,19 +10,11 @@ bool Renderer::ImplState::PlaceDeformedVertices(FrameState& F) {
     if (!OutputBase) {
         return false;
     }
-    if (F.DeformedVertexCount > Deform.DeformedVertexCapacity) {
-        const u32 Capacity = F.DeformedVertexCount + F.DeformedVertexCount / 2u;
-        Deform.DeformedVertexCapacity = 0;
-        if (!EnsureGpuStorageBuffer(
-                Deform.DeformedVertexBuffer,
-                Deform.DeformedVertexBindless,
-                static_cast<usize>(Capacity) * sizeof(GpuDeformedVertex),
-                "DeformedVertices"
-            )) {
-            PLANA_LOG_ERROR("No memory for {} deformed vertices", F.DeformedVertexCount);
-            return false;
-        }
-        Deform.DeformedVertexCapacity = Capacity;
+    const usize NeededBytes = F.DeformedVertexCount * sizeof(GpuDeformedVertex);
+    if (Deform.DeformedVertexBuffer.GetSizeBytes() < NeededBytes &&
+        !EnsureStorageBuffer(Deform.DeformedVertexBuffer, NeededBytes + NeededBytes / 2u, "DeformedVertices")) {
+        PLANA_LOG_ERROR("No memory for {} deformed vertices", F.DeformedVertexCount);
+        return false;
     }
     for (GpuInstanceData& Instance : F.CpuInstances) {
         if ((Instance.Flags & interop::InstanceFlagDeformed) != 0u) {
@@ -40,23 +32,23 @@ void Renderer::ImplState::AddDeformPass(FrameState& F) {
     if (F.DeformJobs.empty()) {
         return;
     }
-    // The buffer keeps nothing between frames; last frame's shaders may still be reading it.
-    F.RenderGraphDeformedVertices =
-        Graph.ImportBuffer("DeformedVertices", Deform.DeformedVertexBuffer, rhi::ResourceState::ShaderRead);
-    for (DeformPushConstants& Job : F.DeformJobs) {
-        Job.VertexBufferBindless = AssetCache.GetVertexBindlessIndex();
-        Job.DeformedVertexBufferBindless = Deform.DeformedVertexBindless;
-        Job.ExtraVertexBufferBindless = AssetCache.GetExtraVertexBindlessIndex();
-        Job.SkinVertexBufferBindless = AssetCache.GetSkinVertexBindlessIndex();
-        Job.BonePaletteBufferBindless = FrameBuffers.BonePaletteBindless[F.RingSlot];
-        Job.MorphDeltaBufferBindless = AssetCache.GetMorphDeltaBindlessIndex();
-        Job.ActiveMorphBufferBindless = FrameBuffers.ActiveMorphBindless[F.RingSlot];
-    }
     Graph.AddPass(
         "DeformMeshPass",
         [&](RenderGraph::PassBuilder& Builder) {
-            Builder.WriteBuffer(F.RenderGraphVertices, rhi::ResourceState::StorageReadWrite);
-            Builder.WriteBuffer(F.RenderGraphDeformedVertices, rhi::ResourceState::StorageReadWrite);
+            const u32 Vertices = Builder.WriteBuffer(AssetCache.GetVertexBuffer());
+            const u32 DeformedVertices = Builder.WriteBuffer(Deform.DeformedVertexBuffer);
+            const u32 ExtraVertices = Builder.ReadBuffer(AssetCache.GetExtraVertexBuffer());
+            const u32 SkinVertices = Builder.ReadBuffer(AssetCache.GetSkinVertexBuffer());
+            const u32 MorphDeltas = Builder.ReadBuffer(AssetCache.GetMorphDeltaBuffer());
+            for (DeformPushConstants& Job : F.DeformJobs) {
+                Job.VertexBufferBindless = Vertices;
+                Job.DeformedVertexBufferBindless = DeformedVertices;
+                Job.ExtraVertexBufferBindless = ExtraVertices;
+                Job.SkinVertexBufferBindless = SkinVertices;
+                Job.BonePaletteBufferBindless = FrameBuffers.BonePaletteBindless[F.RingSlot];
+                Job.MorphDeltaBufferBindless = MorphDeltas;
+                Job.ActiveMorphBufferBindless = FrameBuffers.ActiveMorphBindless[F.RingSlot];
+            }
         },
         [this, &F](rhi::CommandList& PassCommand) {
             constexpr u32 GroupSize = 64u;

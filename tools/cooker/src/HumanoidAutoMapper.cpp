@@ -289,6 +289,21 @@ void ReadVrm0BlendShapeGroup(core::JsonObjectReader& Reader, VrmRawExpressionHin
     }
 }
 
+// The light angle at which an MToon material turns from shade to lit, with the defaults of the VRM 0.x shader.
+struct Vrm0ShadeStep {
+    f32 ShadeShift = 0.0f;
+    f32 ShadeToony = 0.9f;
+};
+
+// VRM 0.x stores where the step begins, so a lower shift is lit more; the engine reads the VRM 1.0 meaning, where a
+// higher shift is lit more. Same formula as UniVRM's MToon10Migrator.
+void StoreAsVrm1ShadeStep(const Vrm0ShadeStep& Source, VrmMaterialHint& Hint) {
+    const f32 FullyShaded = Source.ShadeShift;
+    const f32 FullyLit = std::lerp(1.0f, Source.ShadeShift, Source.ShadeToony);
+    Hint.CustomParams[0] = std::clamp(-(FullyLit + FullyShaded) * 0.5f, -1.0f, 1.0f);
+    Hint.CustomParams[1] = std::clamp((2.0f - (FullyLit - FullyShaded)) * 0.5f, 0.0f, 1.0f);
+}
+
 // `extensions.VRM.materialProperties[]` (VRM 0.x MToon); only entries whose shader names MToon change the hint.
 void ReadVrm0MaterialProperty(core::JsonObjectReader& Reader, VrmMaterialHint& Hint) {
     std::string Shader;
@@ -297,11 +312,10 @@ void ReadVrm0MaterialProperty(core::JsonObjectReader& Reader, VrmMaterialHint& H
         return;
     }
     Hint.IsMToon = true;
-    Reader.ReadObject("floatProperties", [&Hint](core::JsonObjectReader& Float) {
-        Hint.CustomParams[0] = 0.0f;
-        Hint.CustomParams[1] = 0.9f;
-        Float.Read("_ShadeShift", Hint.CustomParams[0]);
-        Float.Read("_ShadeToony", Hint.CustomParams[1]);
+    Vrm0ShadeStep ShadeStep{};
+    Reader.ReadObject("floatProperties", [&Hint, &ShadeStep](core::JsonObjectReader& Float) {
+        Float.Read("_ShadeShift", ShadeStep.ShadeShift);
+        Float.Read("_ShadeToony", ShadeStep.ShadeToony);
         f32 BlendMode = -1.0f;
         Float.Read("_BlendMode", BlendMode);
         if (static_cast<i32>(BlendMode) == 1) {
@@ -320,6 +334,7 @@ void ReadVrm0MaterialProperty(core::JsonObjectReader& Reader, VrmMaterialHint& H
             Hint.DoubleSided = static_cast<i32>(CullMode) == 0;
         }
     });
+    StoreAsVrm1ShadeStep(ShadeStep, Hint);
     Reader.ReadObject("vectorProperties", [&Hint](core::JsonObjectReader& Vector) {
         std::vector<f32> Shade;
         Vector.Read("_ShadeColor", Shade);

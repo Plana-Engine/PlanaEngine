@@ -66,8 +66,6 @@ constexpr std::string_view InputField = "chat_input";
 constexpr std::size_t MaxUndoTurns = 20;
 // A permission row has this many answer buttons.
 constexpr std::size_t MaxChoices = 4;
-// The chat field's action Input when Enter sends it (TextInputComponent).
-constexpr f32 TextSubmitted = 1.0f;
 
 [[nodiscard]] std::filesystem::path GetExecutableDirectory() {
     return platform::Utf8ToPath(platform::VirtualFileSystem::GetExecutableDirectory());
@@ -1171,7 +1169,7 @@ void AiChatPanel::RunAction(const ui::UiRequestedAction& Action, const AiChatCon
         StartNewChat();
     } else if (Action.Action == "editor.chat_undo"_id) {
         UndoLastReply();
-    } else if (Action.Action == "editor.chat_input"_id && Action.Input == TextSubmitted) {
+    } else if (Action.Action == "editor.chat_input"_id && Action.Input == ui::TextInputSubmitted) {
         // Enter sends and keeps typing in an emptied field; a message that did not go out stays to edit.
         Shell.EditText(InputField, SendInput(Info, Action.Text) ? std::string() : Action.Text);
     } else if (Action.Item.has_value() && *Action.Item < ShownRows.size()) {

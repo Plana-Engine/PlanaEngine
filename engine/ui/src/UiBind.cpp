@@ -199,13 +199,21 @@ const core::Json* FindItem(BindWorld& World, const UiBindingFrame& Frame, world:
     return nullptr;
 }
 
+void SetNodeLength(BindWorld& World, world::EntityId Entity, UiLength NodeComponent::* Field, const core::Json& Value) {
+    auto* const Node = World.TryGet<NodeComponent>(Entity);
+    const core::Result<UiLength> Length = core::FieldCodec<UiLength>::FromJson(Value);
+    if (Node != nullptr && Length && Node->*Field != *Length) {
+        Node->*Field = *Length;
+    }
+}
+
 void ApplyBinding(BindWorld& World, world::EntityId Entity, const UiBinding& Binding, const core::Json& Value) {
     switch (Binding.To) {
         case UiBindTarget::TextArg:
             if (auto* Text = World.TryGet<TextComponent>(Entity);
                 Text != nullptr && (Value.IsString() || Value.IsNumber() || Value.IsBool())) {
                 if (const core::Json* Current = Text->Args.Find(Binding.ArgName);
-                    Current == nullptr || !(*Current == Value)) {
+                    Current == nullptr || *Current != Value) {
                     Text->Args.Set(Binding.ArgName, Value);
                 }
             }
@@ -273,20 +281,16 @@ void ApplyBinding(BindWorld& World, world::EntityId Entity, const UiBinding& Bin
             }
             return;
         case UiBindTarget::NodeLeft:
+            SetNodeLength(World, Entity, &NodeComponent::Left, Value);
+            return;
         case UiBindTarget::NodeTop:
+            SetNodeLength(World, Entity, &NodeComponent::Top, Value);
+            return;
         case UiBindTarget::NodeWidth:
+            SetNodeLength(World, Entity, &NodeComponent::Width, Value);
+            return;
         case UiBindTarget::NodeHeight:
-            if (auto* Node = World.TryGet<NodeComponent>(Entity); Node != nullptr) {
-                if (const core::Result<UiLength> Length = core::FieldCodec<UiLength>::FromJson(Value); Length) {
-                    UiLength& Field = Binding.To == UiBindTarget::NodeLeft ? Node->Left
-                        : Binding.To == UiBindTarget::NodeTop              ? Node->Top
-                        : Binding.To == UiBindTarget::NodeWidth            ? Node->Width
-                                                                           : Node->Height;
-                    if (!(Field == *Length)) {
-                        Field = *Length;
-                    }
-                }
-            }
+            SetNodeLength(World, Entity, &NodeComponent::Height, Value);
             return;
         case UiBindTarget::NodeDisplay:
             if (auto* Node = World.TryGet<NodeComponent>(Entity); Node != nullptr && Value.IsBool()) {
@@ -516,7 +520,7 @@ void PlaceVirtualRow(world::World& Ui, world::EntityId Row, usize Position, f32 
     Placed.Top = UiLength::Px(static_cast<f32>(Position) * RowHeight);
     Placed.Left = UiLength::Px(IndentPixels);
     Placed.Right = UiLength::Px(0.0f);
-    if (!(Placed == *Node)) {
+    if (Placed != *Node) {
         *Node = Placed;
     }
 }

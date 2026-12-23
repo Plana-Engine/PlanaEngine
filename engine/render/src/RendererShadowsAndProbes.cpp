@@ -206,17 +206,11 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
     u32& RingSlot = F.RingSlot;
     u32& ActiveCascadeCount = F.ActiveCascadeCount;
     std::array<core::Mat4, 4>& CascadeMatrices = F.CascadeMatrices;
-    RenderGraphBufferHandle& RenderGraphInstances = F.RenderGraphInstances;
-    RenderGraphBufferHandle& RenderGraphMaterials = F.RenderGraphMaterials;
-    RenderGraphBufferHandle& RenderGraphIndirect = F.RenderGraphIndirect;
-    RenderGraphBufferHandle& RenderGraphCounts = F.RenderGraphCounts;
-    RenderGraphBufferHandle& RenderGraphExtraVertex = F.RenderGraphExtraVertex;
     u32& IndirectSliceCapacity = F.IndirectSliceCapacity;
     std::vector<LocalShadowView>& FrameLocalShadowViews = F.FrameLocalShadowViews;
 
     const u32 ShadowResolution = Shadows.ShadowMapResolution;
     for (u32 CascadeIndex = 0; CascadeIndex < ActiveCascadeCount; ++CascadeIndex) {
-        const core::Mat4 CascadeMatrix = CascadeMatrices[CascadeIndex];
         GraphTexture& CasterMapTarget = Shadows.CascadeCasterMaps[CascadeIndex].Texture;
         const rhi::GraphicsPipelineHandle Pipeline =
             CasterMapTarget.IsValid() ? Pipelines.CsmShadowWithCasterPipeline : Pipelines.CsmShadowPipeline;
@@ -227,42 +221,31 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
                 if (CasterMapTarget.IsValid()) {
                     Builder.WriteClearedColor(CasterMapTarget, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
                 }
-                Builder.ReadBuffer(RenderGraphInstances, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(RenderGraphMaterials, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(RenderGraphExtraVertex, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(F.RenderGraphVertices, rhi::ResourceState::VertexAndIndexBuffer);
-                Builder.ReadBuffer(RenderGraphIndirect, rhi::ResourceState::IndirectArgument);
-                Builder.ReadBuffer(RenderGraphCounts, rhi::ResourceState::IndirectArgument);
+                ReadIndirectDraws(F, Builder);
+                ShadowPushConstants Push = ReadShadowGeometry(F, Builder);
+                Push.LightViewProj = CascadeMatrices[CascadeIndex];
+                return Push;
             },
-            [this,
-             Pipeline,
-             RingSlot,
-             CascadeIndex,
-             CascadeMatrix,
-             ShadowResolution,
-             PbrInstanceCount,
-             IndirectSliceCapacity](rhi::CommandList& PassCommand) {
+            [this, Pipeline, RingSlot, CascadeIndex, ShadowResolution, PbrInstanceCount, IndirectSliceCapacity](
+                rhi::CommandList& PassCommand,
+                const ShadowPushConstants& Push
+            ) {
                 if (PbrInstanceCount == 0u) {
                     return;
                 }
                 PassCommand.SetSceneViewport(ShadowResolution, ShadowResolution);
                 PassCommand.BindGraphicsPipeline(Pipeline);
-                PassCommand.BindVertexBuffer(AssetCache.GetVertexBuffer());
-                PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer());
+                PassCommand.BindVertexBuffer(AssetCache.GetVertexBuffer().GetHandle());
+                PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer().GetHandle());
 
-                ShadowPushConstants Push{};
-                Push.LightViewProj = CascadeMatrix;
-                Push.InstanceBufferBindless = FrameBuffers.InstanceBindless[RingSlot];
-                Push.MaterialBufferBindless = AssetCache.GetMaterialBindlessIndex();
-                Push.ExtraVertexBufferBindless = AssetCache.GetExtraVertexBindlessIndex();
                 PassCommand.PushConstants(Pipeline, &Push, sizeof(Push), 0);
 
                 const u64 CommandOffset =
                     static_cast<u64>(CascadeIndex) * IndirectSliceCapacity * sizeof(rhi::DrawIndexedIndirectCommand);
                 PassCommand.DrawIndexedIndirectCount(
-                    FrameBuffers.IndirectBuffers[RingSlot],
+                    FrameBuffers.IndirectBuffers[RingSlot].GetHandle(),
                     CommandOffset,
-                    FrameBuffers.DrawCountBuffers[RingSlot],
+                    FrameBuffers.DrawCountBuffers[RingSlot].GetHandle(),
                     CascadeIndex * sizeof(u32),
                     PbrInstanceCount
                 );
@@ -285,40 +268,33 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
                 if (Shadows.LocalCasterMap.Texture.IsValid()) {
                     Builder.WriteClearedColor(Shadows.LocalCasterMap.Texture, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
                 }
-                Builder.ReadBuffer(RenderGraphInstances, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(RenderGraphMaterials, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(RenderGraphExtraVertex, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(F.RenderGraphVertices, rhi::ResourceState::VertexAndIndexBuffer);
-                Builder.ReadBuffer(RenderGraphIndirect, rhi::ResourceState::IndirectArgument);
-                Builder.ReadBuffer(RenderGraphCounts, rhi::ResourceState::IndirectArgument);
+                ReadIndirectDraws(F, Builder);
+                return ReadShadowGeometry(F, Builder);
             },
             [this, Pipeline, RingSlot, PbrInstanceCount, IndirectSliceCapacity, FrameLocalShadowViews](
-                rhi::CommandList& PassCommand
+                rhi::CommandList& PassCommand,
+                ShadowPushConstants Push
             ) {
                 if (PbrInstanceCount == 0u) {
                     return;
                 }
                 PassCommand.BindGraphicsPipeline(Pipeline);
-                PassCommand.BindVertexBuffer(AssetCache.GetVertexBuffer());
-                PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer());
+                PassCommand.BindVertexBuffer(AssetCache.GetVertexBuffer().GetHandle());
+                PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer().GetHandle());
                 for (u32 TileIndex = 0; TileIndex < static_cast<u32>(FrameLocalShadowViews.size()); ++TileIndex) {
                     const LocalShadowView& View = FrameLocalShadowViews[TileIndex];
                     PassCommand
                         .SetSceneViewportRect(static_cast<i32>(View.X), static_cast<i32>(View.Y), View.Size, View.Size);
-                    ShadowPushConstants Push{};
                     Push.LightViewProj = View.ViewProj;
-                    Push.InstanceBufferBindless = FrameBuffers.InstanceBindless[RingSlot];
-                    Push.MaterialBufferBindless = AssetCache.GetMaterialBindlessIndex();
-                    Push.ExtraVertexBufferBindless = AssetCache.GetExtraVertexBindlessIndex();
                     PassCommand.PushConstants(Pipeline, &Push, sizeof(Push), 0);
 
                     const u32 Slot = interop::IndirectViewLocalShadow0 + TileIndex;
                     const u64 CommandOffset =
                         static_cast<u64>(Slot) * IndirectSliceCapacity * sizeof(rhi::DrawIndexedIndirectCommand);
                     PassCommand.DrawIndexedIndirectCount(
-                        FrameBuffers.IndirectBuffers[RingSlot],
+                        FrameBuffers.IndirectBuffers[RingSlot].GetHandle(),
                         CommandOffset,
-                        FrameBuffers.DrawCountBuffers[RingSlot],
+                        FrameBuffers.DrawCountBuffers[RingSlot].GetHandle(),
                         Slot * sizeof(u32),
                         PbrInstanceCount
                     );
@@ -742,29 +718,28 @@ void Renderer::ImplState::AddReflectionProbeCapturePasses(FrameState& F) {
                 if (F.LocalShadowAtlas != nullptr) {
                     Builder.ReadTexture(*F.LocalShadowAtlas);
                 }
-                DeclarePbrGeometryReads(F, Builder);
-                Builder.ReadBuffer(F.RenderGraphIndirect, rhi::ResourceState::IndirectArgument);
-                Builder.ReadBuffer(F.RenderGraphCounts, rhi::ResourceState::IndirectArgument);
+                ReadIndirectDraws(F, Builder);
+                PbrPushConstants Push = ReadPbrGeometry(F, Builder);
+                Push.GlobalsBufferBindless = FaceGlobalsBindless;
+                return Push;
             },
             [this, RingSlot, Face, FaceGlobalsBindless, PbrInstanceCount, IndirectSliceCapacity](
-                rhi::CommandList& PassCommand
+                rhi::CommandList& PassCommand,
+                const PbrPushConstants& PbrPush
             ) {
                 PassCommand.SetSceneViewport(Probes.Resolution, Probes.Resolution);
                 if (PbrInstanceCount > 0u) {
-                    PassCommand.BindVertexBuffer(AssetCache.GetVertexBuffer());
-                    PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer());
-                    PbrPushConstants PbrPush{};
-                    PbrPush.GlobalsBufferBindless = FaceGlobalsBindless;
-                    PbrPush.InstanceBufferBindless = FrameBuffers.InstanceBindless[RingSlot];
+                    PassCommand.BindVertexBuffer(AssetCache.GetVertexBuffer().GetHandle());
+                    PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer().GetHandle());
                     PassCommand.BindGraphicsPipeline(Pipelines.PbrDoubleSidedPipeline);
                     PassCommand.PushConstants(Pipelines.PbrDoubleSidedPipeline, &PbrPush, sizeof(PbrPush), 0);
                     const u32 Slot = interop::IndirectViewProbeFace0 + Face;
                     const u64 CommandOffset =
                         static_cast<u64>(Slot) * IndirectSliceCapacity * sizeof(rhi::DrawIndexedIndirectCommand);
                     PassCommand.DrawIndexedIndirectCount(
-                        FrameBuffers.IndirectBuffers[RingSlot],
+                        FrameBuffers.IndirectBuffers[RingSlot].GetHandle(),
                         CommandOffset,
-                        FrameBuffers.DrawCountBuffers[RingSlot],
+                        FrameBuffers.DrawCountBuffers[RingSlot].GetHandle(),
                         Slot * sizeof(u32),
                         PbrInstanceCount
                     );

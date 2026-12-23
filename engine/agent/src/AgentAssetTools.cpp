@@ -465,7 +465,7 @@ core::Result<void> WriteModelPrefab(
     }
     Written.Add(platform::Utf8ToPath(Job.PrefabPhysical));
     world::World& WorldRef = TargetRuntime.GetWorld();
-    if (const auto ReadBack = WorldRef.GetPrefabs().Get(WorldRef, core::PrefabPath(Job.PrefabPath)); !ReadBack) {
+    if (const auto ReadBack = WorldRef.GetPrefabs().GetOrLoad(WorldRef, core::PrefabPath(Job.PrefabPath)); !ReadBack) {
         return core::Fail(ReadBack.error().WithContext("the new prefab does not read back, so nothing was imported"));
     }
     return {};

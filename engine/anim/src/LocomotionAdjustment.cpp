@@ -46,11 +46,9 @@ core::Quat ParentModelRotation(
     core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
     const usize Count = std::min(Skeleton.Joints.size(), Pose.size());
     i32 Parent = Skeleton.Joints[static_cast<usize>(JointIndex)].ParentIndex;
-    usize Hops = 0;
-    while (IsValidJointIndex(Parent, Count) && Hops < Count) {
+    while (IsValidJointIndex(Parent, Count)) {
         Rotation = Pose[static_cast<usize>(Parent)].Rotation * Rotation;
         Parent = Skeleton.Joints[static_cast<usize>(Parent)].ParentIndex;
-        ++Hops;
     }
     return core::SafeNormalizeQuat(Rotation);
 }
@@ -113,8 +111,7 @@ void SolveLegTo(
     const core::Quat& FootModelRotation,
     std::vector<JointLocalTransform>& Pose,
     std::vector<core::Mat4>& ModelMatrices,
-    std::vector<core::Mat4>& SkinningMatrices,
-    std::vector<u8>& VisitState
+    std::vector<core::Mat4>& SkinningMatrices
 ) {
     SolveTwoBoneIk(
         Skeleton,
@@ -132,8 +129,7 @@ void SolveLegTo(
             .OverrideEndModelRotation = true,
             .TargetEndModelRotation = FootModelRotation,
             .EndRotationWeight = 1.0f,
-        },
-        &VisitState
+        }
     );
 }
 
@@ -143,11 +139,10 @@ void SolveLegTo(
     const core::Vec3& TargetModel,
     std::vector<JointLocalTransform>& Pose,
     std::vector<core::Mat4>& ModelMatrices,
-    std::vector<core::Mat4>& SkinningMatrices,
-    std::vector<u8>& VisitState
+    std::vector<core::Mat4>& SkinningMatrices
 ) {
     const core::Quat FootModelRotation = core::ExtractRotation(ModelMatrices[static_cast<usize>(Leg.Foot)]);
-    SolveLegTo(Skeleton, Leg, TargetModel, FootModelRotation, Pose, ModelMatrices, SkinningMatrices, VisitState);
+    SolveLegTo(Skeleton, Leg, TargetModel, FootModelRotation, Pose, ModelMatrices, SkinningMatrices);
 }
 
 core::Quat FlatFootRotation(
@@ -426,7 +421,6 @@ void UpdateFootLock(
     std::vector<JointLocalTransform>& Pose,
     std::vector<core::Mat4>& ModelMatrices,
     std::vector<core::Mat4>& SkinningMatrices,
-    std::vector<u8>& VisitState,
     f32& OutHipsDropM
 ) {
     if (Frame.DeltaSec > 0.0f) {
@@ -460,7 +454,7 @@ void UpdateFootLock(
     if (Foot.Locked && Animated.BodyStanding) {
         OutHipsDropM = FindHipsDrop(Settings, Leg, Animated.AnkleModel, AnkleTarget, ModelMatrices);
     }
-    SolveLegTo(Skeleton, Leg, AnkleTarget, FootRotation, Pose, ModelMatrices, SkinningMatrices, VisitState);
+    SolveLegTo(Skeleton, Leg, AnkleTarget, FootRotation, Pose, ModelMatrices, SkinningMatrices);
 }
 
 void StartSettlingStep(
@@ -506,8 +500,7 @@ void MoveHipsOverFeet(
     f32 ArmHangRatio,
     std::vector<JointLocalTransform>& InOutLocalPoses,
     std::vector<core::Mat4>& InOutModelMatrices,
-    std::vector<core::Mat4>& InOutSkinningMatrices,
-    std::vector<u8>& ScratchVisitState
+    std::vector<core::Mat4>& InOutSkinningMatrices
 ) {
     const usize Count = std::min({Skeleton.Joints.size(), InOutLocalPoses.size(), InOutModelMatrices.size()});
     const LegJoints Left{.Thigh = Joints.LeftThigh, .Calf = Joints.LeftCalf, .Foot = Joints.LeftFoot};
@@ -534,31 +527,9 @@ void MoveHipsOverFeet(
     if (IsValidJointIndex(Joints.Neck, Count)) {
         RotateJointInModelSpace(Skeleton, Joints.Neck, glm::angleAxis(-HeadUpRad, SideAxis), InOutLocalPoses);
     }
-    ComputeModelAndSkinningMatrices(
-        Skeleton,
-        InOutLocalPoses,
-        InOutModelMatrices,
-        InOutSkinningMatrices,
-        ScratchVisitState
-    );
-    SolveLegTo(
-        Skeleton,
-        Left,
-        LeftAnkle,
-        InOutLocalPoses,
-        InOutModelMatrices,
-        InOutSkinningMatrices,
-        ScratchVisitState
-    );
-    SolveLegTo(
-        Skeleton,
-        Right,
-        RightAnkle,
-        InOutLocalPoses,
-        InOutModelMatrices,
-        InOutSkinningMatrices,
-        ScratchVisitState
-    );
+    ComputeModelAndSkinningMatrices(Skeleton, InOutLocalPoses, InOutModelMatrices, InOutSkinningMatrices);
+    SolveLegTo(Skeleton, Left, LeftAnkle, InOutLocalPoses, InOutModelMatrices, InOutSkinningMatrices);
+    SolveLegTo(Skeleton, Right, RightAnkle, InOutLocalPoses, InOutModelMatrices, InOutSkinningMatrices);
 }
 
 }  // namespace
@@ -620,13 +591,11 @@ void TiltBodyAboutFloor(
     core::Vec3 HipsModel = Pose[static_cast<usize>(HipsIndex)].Translation;
     core::Quat ParentRotation{1.0f, 0.0f, 0.0f, 0.0f};
     i32 Parent = Skeleton.Joints[static_cast<usize>(HipsIndex)].ParentIndex;
-    usize Hops = 0;
-    while (IsValidJointIndex(Parent, Count) && Hops < Count) {
+    while (IsValidJointIndex(Parent, Count)) {
         const JointLocalTransform& Local = Pose[static_cast<usize>(Parent)];
         HipsModel = Local.Translation + (Local.Rotation * HipsModel);
         ParentRotation = Local.Rotation * ParentRotation;
         Parent = Skeleton.Joints[static_cast<usize>(Parent)].ParentIndex;
-        ++Hops;
     }
     const core::Vec3 Pivot{HipsModel.x, 0.0f, HipsModel.z};
     const core::Vec3 Moved = Pivot + (ModelTilt * (HipsModel - Pivot));
@@ -709,8 +678,7 @@ void ApplyLandingAbsorption(
     LocomotionAdjustmentState& State,
     std::vector<JointLocalTransform>& InOutLocalPoses,
     std::vector<core::Mat4>& InOutModelMatrices,
-    std::vector<core::Mat4>& InOutSkinningMatrices,
-    std::vector<u8>& ScratchVisitState
+    std::vector<core::Mat4>& InOutSkinningMatrices
 ) {
     if (Frame.DeltaSec > 0.0f) {
         if (!Frame.Grounded) {
@@ -746,8 +714,7 @@ void ApplyLandingAbsorption(
         0.0f,
         InOutLocalPoses,
         InOutModelMatrices,
-        InOutSkinningMatrices,
-        ScratchVisitState
+        InOutSkinningMatrices
     );
 }
 
@@ -759,8 +726,7 @@ void ApplyCrouchPose(
     LocomotionAdjustmentState& State,
     std::vector<JointLocalTransform>& InOutLocalPoses,
     std::vector<core::Mat4>& InOutModelMatrices,
-    std::vector<core::Mat4>& InOutSkinningMatrices,
-    std::vector<u8>& ScratchVisitState
+    std::vector<core::Mat4>& InOutSkinningMatrices
 ) {
     if (Frame.DeltaSec > 0.0f) {
         core::Vec3 Crouch{State.Crouch, 0.0f, 0.0f};
@@ -786,8 +752,7 @@ void ApplyCrouchPose(
         Settings.ArmHangRatio,
         InOutLocalPoses,
         InOutModelMatrices,
-        InOutSkinningMatrices,
-        ScratchVisitState
+        InOutSkinningMatrices
     );
 }
 
@@ -801,8 +766,7 @@ void ApplyStrideWarping(
     LocomotionAdjustmentState& State,
     std::vector<JointLocalTransform>& InOutLocalPoses,
     std::vector<core::Mat4>& InOutModelMatrices,
-    std::vector<core::Mat4>& InOutSkinningMatrices,
-    std::vector<u8>& ScratchVisitState
+    std::vector<core::Mat4>& InOutSkinningMatrices
 ) {
     const usize Count = std::min({Skeleton.Joints.size(), InOutLocalPoses.size(), InOutModelMatrices.size()});
     const f32 ClipSpeedMps = glm::length(ClipVelocityMps);
@@ -841,15 +805,7 @@ void ApplyStrideWarping(
         const core::Vec3 Foot = JointModelPosition(InOutModelMatrices, Leg.Foot);
         const f32 Along = glm::dot(Foot - Hips, ClipDirection);
         const core::Vec3 Target = Foot + (Direction * Ratio - ClipDirection) * Along;
-        SolveLegTo(
-            Skeleton,
-            Leg,
-            Target,
-            InOutLocalPoses,
-            InOutModelMatrices,
-            InOutSkinningMatrices,
-            ScratchVisitState
-        );
+        SolveLegTo(Skeleton, Leg, Target, InOutLocalPoses, InOutModelMatrices, InOutSkinningMatrices);
     }
 }
 
@@ -861,8 +817,7 @@ void ApplyFootLock(
     LocomotionAdjustmentState& State,
     std::vector<JointLocalTransform>& InOutLocalPoses,
     std::vector<core::Mat4>& InOutModelMatrices,
-    std::vector<core::Mat4>& InOutSkinningMatrices,
-    std::vector<u8>& ScratchVisitState
+    std::vector<core::Mat4>& InOutSkinningMatrices
 ) {
     const usize Count = std::min({Skeleton.Joints.size(), InOutLocalPoses.size(), InOutModelMatrices.size()});
     const LegJoints Left{
@@ -890,8 +845,7 @@ void ApplyFootLock(
             0.0f,
             InOutLocalPoses,
             InOutModelMatrices,
-            InOutSkinningMatrices,
-            ScratchVisitState
+            InOutSkinningMatrices
         );
     }
     std::array<f32, 2> HipsDropM{std::numeric_limits<f32>::lowest(), std::numeric_limits<f32>::lowest()};
@@ -912,7 +866,6 @@ void ApplyFootLock(
             InOutLocalPoses,
             InOutModelMatrices,
             InOutSkinningMatrices,
-            ScratchVisitState,
             HipsDropM[Side]
         );
     };

@@ -604,7 +604,7 @@ core::Result<void> SceneSerializer::FromJson(World& TargetWorld, const core::Jso
     TargetWorld.CloneRegisteredComponentsTo(Staging);
     Staging.SetSceneName(Header.SceneName);
     Staging.SetRequiredGameModule(Header.RequiredGameModule);
-    Staging.GetPrefabs() = TargetWorld.GetPrefabs();
+    Staging.SetPrefabs(TargetWorld.GetPrefabs());
     if (core::Result<void> Checked = CheckEntries(Staging, *Entries); !Checked) {
         return Checked;
     }
@@ -624,7 +624,7 @@ core::Result<void> SceneSerializer::FromJson(World& TargetWorld, const core::Jso
     TargetWorld.Clear();
     TargetWorld.SetSceneName(Header.SceneName);
     TargetWorld.SetRequiredGameModule(Header.RequiredGameModule);
-    TargetWorld.GetPrefabs() = std::move(Staging.GetPrefabs());
+    TargetWorld.SetPrefabs(std::move(Staging.GetPrefabs()));
     if (core::Result<void> Spawned = SpawnEntries(TargetWorld, *Entries); !Spawned) {
         return Spawned;
     }
@@ -790,7 +790,7 @@ core::Result<void> SceneSerializer::HotReloadFromJson(
 
     World ValidationWorld(TargetWorld.GetDeterministicSeed());
     TargetWorld.CloneRegisteredComponentsTo(ValidationWorld);
-    ValidationWorld.GetPrefabs() = TargetWorld.GetPrefabs();
+    ValidationWorld.SetPrefabs(TargetWorld.GetPrefabs());
     if (core::Result<void> Validated = FromJson(ValidationWorld, RootJson); !Validated) {
         return Validated;
     }

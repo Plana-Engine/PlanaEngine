@@ -190,9 +190,8 @@ core::Result<core::Json> EditorCommandRegistry::HandlePrefabCreate(
             "'uuid' must be the uuid of the entity to save as a prefab (with its children)"
         );
     }
-    if (const std::string Problem = core::CheckAssetPathForm(core::AssetPathKind::Prefab, Params.Path);
-        !Problem.empty()) {
-        return core::Fail(core::ErrorCode::InvalidData, Problem);
+    if (core::Result<void> Checked = core::CheckAssetPathForm(core::AssetPathKind::Prefab, Params.Path); !Checked) {
+        return core::Fail(std::move(Checked).error());
     }
     const world::EntityId Root = WorldRef.FindEntityByUuid(RootUuid);
     if (!WorldRef.IsAlive(Root)) {

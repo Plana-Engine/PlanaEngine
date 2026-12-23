@@ -198,40 +198,30 @@ TEST_CASE("Prefab: a broken prefab is refused as a whole with the reason", "[wor
 }
 
 TEST_CASE("Prefab: paths say where prefabs live and the codec refuses other strings", "[world][prefab]") {
-    CHECK(
-        plana::core::CheckAssetPathForm(plana::core::AssetPathKind::Prefab, "game://prefabs/ball.prefab.json").empty()
-    );
+    CHECK(plana::core::CheckAssetPathForm(plana::core::AssetPathKind::Prefab, "game://prefabs/ball.prefab.json"));
     CHECK(
         plana::core::CheckAssetPathForm(plana::core::AssetPathKind::Prefab, "engine://prefabs/props/crate.prefab.json")
-            .empty()
     );
     CHECK_THAT(
-        plana::core::CheckAssetPathForm(plana::core::AssetPathKind::Prefab, "game://scenes/ball.prefab.json"),
+        plana::test::FailureMessage(
+            plana::core::CheckAssetPathForm(plana::core::AssetPathKind::Prefab, "game://scenes/ball.prefab.json")
+        ),
         ContainsSubstring("engine://prefabs/, game://prefabs/ or engine://local/prefabs/")
     );
-    CHECK_FALSE(
-        plana::core::CheckAssetPathForm(plana::core::AssetPathKind::Prefab, "prefabs/ball.prefab.json").empty()
-    );
-    CHECK_FALSE(
-        plana::core::CheckAssetPathForm(plana::core::AssetPathKind::Prefab, "game://prefabs/ball.json").empty()
-    );
-    CHECK_FALSE(
-        plana::core::CheckAssetPathForm(plana::core::AssetPathKind::Prefab, "game://prefabs/.prefab.json").empty()
-    );
+    CHECK_FALSE(plana::core::CheckAssetPathForm(plana::core::AssetPathKind::Prefab, "prefabs/ball.prefab.json"));
+    CHECK_FALSE(plana::core::CheckAssetPathForm(plana::core::AssetPathKind::Prefab, "game://prefabs/ball.json"));
+    CHECK_FALSE(plana::core::CheckAssetPathForm(plana::core::AssetPathKind::Prefab, "game://prefabs/.prefab.json"));
     CHECK(
         plana::core::CheckAssetPathForm(
             plana::core::AssetPathKind::Prefab,
             "engine://local/prefabs/stage/lights.prefab.json"
         )
-            .empty()
     );
     CHECK_FALSE(
         plana::core::CheckAssetPathForm(plana::core::AssetPathKind::Prefab, "engine://local/scenes/lights.prefab.json")
-            .empty()
     );
     CHECK_FALSE(
         plana::core::CheckAssetPathForm(plana::core::AssetPathKind::Prefab, "engine://local/prefabs/.prefab.json")
-            .empty()
     );
 
     using Codec = plana::core::FieldCodec<PrefabPath>;

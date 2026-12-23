@@ -148,6 +148,11 @@ struct InputFocus {
     world::EntityRef Focused{};
 };
 
+// What UiRequestedAction::Input says when a text field asks.
+inline constexpr f32 TextInputTyped = 0.0f;
+inline constexpr f32 TextInputSubmitted = 1.0f;
+inline constexpr f32 TextInputLeft = 2.0f;
+
 struct UiRequestedAction {
     core::StringId Action;
     f32 Input = 0.0f;

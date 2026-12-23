@@ -339,6 +339,7 @@ struct EditorSession::ImplState {
     // tuning, which opening another scene keeps.
     void AskAboutUnsaved(bool LeavesEditor, std::function<void()> Then);
     void ListUnsaved(EditorShellResource& State) const;
+    void RunAfterUnsaved();
     // After a crash: asks whether to restore the edits it left unsaved, or restores them when the Editor started
     // again by itself.
     void AskAboutLeftoverEdits();

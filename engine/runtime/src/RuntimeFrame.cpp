@@ -314,7 +314,7 @@ std::optional<Runtime::FixedTicksResult> Runtime::RunFixedTicks(
     const FrameClock& Clock,
     StageTimes& Stages
 ) {
-    const bool Replaying = Self->Replay.Active;
+    const bool Replaying = Self->Replay.IsRunning();
     const TickPace Pace{
         .FastForward = Clock.Deterministic ? 1.0
             : Replaying                    ? Self->PlaySpeed
@@ -487,7 +487,7 @@ void Runtime::PublishTickResources(
     Self->ActiveWorld.ClearMessages();
     gameplay::PlayerInputs TickPlayerInputs = std::exchange(Self->SubmittedPlayerInputs, gameplay::PlayerInputs{});
     TickPlayerInputs.Slots[0] = std::move(TickInput);
-    if (SequenceLocksPlayerInput(Self->ActiveWorld, Self->Sequences)) {
+    if (Self->Sequences.LocksPlayerInput(Self->ActiveWorld)) {
         TickPlayerInputs = gameplay::PlayerInputs{};
     }
     Self->ActiveWorld.SetResource(std::move(TickPlayerInputs));
@@ -583,7 +583,7 @@ void Runtime::SetRenderInterpolation(FrameContext& Context, const FrameClock& Cl
 
 void Runtime::UpdateDrawnCameraInput(const platform::InputFrame& Input, f64 InterpolationAlpha) {
     gameplay::DrawnCameraInput Drawn{.FreeFlyMovesPerFrame = FreeFlyMovesPerFrame()};
-    if (InterpolationAlpha < 1.0 && !SequenceLocksPlayerInput(Self->ActiveWorld, Self->Sequences)) {
+    if (InterpolationAlpha < 1.0 && !Self->Sequences.LocksPlayerInput(Self->ActiveWorld)) {
         platform::InputFrame LookInput = Input;
         LookInput.LookDelta = Self->Latch.RigLookDelta;
         LookInput.DeltaSec = static_cast<f32>(Self->Config.GetFixedTimestepSec() * InterpolationAlpha);

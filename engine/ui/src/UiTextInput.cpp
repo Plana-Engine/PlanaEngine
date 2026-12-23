@@ -302,7 +302,7 @@ void KeepComposition(
     Edit.Insert(std::exchange(State.Composition, {}));
     Use.CompositionKept = true;
     if (Edit.Changed) {
-        AskAction(World, Entity, 0.0f, Use);
+        AskAction(World, Entity, TextInputTyped, Use);
     }
 }
 
@@ -322,7 +322,7 @@ void TextInputSystem(TextInputWorld& World) {
             if (Entity != Focused || Button == nullptr || Button->Disabled) {
                 KeepComposition(World, Entity, Field, State, Use);
                 if (State.Editing && Entity != Focused) {
-                    AskAction(World, Entity, 2.0f, Use);
+                    AskAction(World, Entity, TextInputLeft, Use);
                 }
                 StopEditing(State);
                 return;
@@ -342,11 +342,11 @@ void TextInputSystem(TextInputWorld& World) {
                     State.CaretMovedSec = Now;
                 }
                 if (Edit.Changed) {
-                    AskAction(World, Entity, 0.0f, Use);
+                    AskAction(World, Entity, TextInputTyped, Use);
                 }
                 if (End == EditEnd::Done) {
                     KeepComposition(World, Entity, Field, State, Use);
-                    AskAction(World, Entity, 1.0f, Use);
+                    AskAction(World, Entity, TextInputSubmitted, Use);
                 }
                 if (End != EditEnd::StillEditing) {
                     StopEditing(State);

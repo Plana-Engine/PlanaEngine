@@ -65,8 +65,8 @@ public:
                 Fail(Key, std::format("expected {} path", DescribeAssetPathKind(Kind)));
                 return;
             }
-            if (std::string Problem = CheckAssetPathForm(Kind, *Text); !Problem.empty()) {
-                Fail(Key, Problem);
+            if (const Result<void> Checked = CheckAssetPathForm(Kind, *Text); !Checked) {
+                Fail(Key, Checked.error().Message);
                 return;
             }
             InOutValue = AssetPath<Kind>(*Text);
@@ -80,8 +80,8 @@ public:
         std::vector<AssetPath<Kind>> Parsed;
         Parsed.reserve(Texts.size());
         for (const std::string& Text : Texts) {
-            if (std::string Problem = CheckAssetPathForm(Kind, Text); !Problem.empty()) {
-                Fail(Key, Problem);
+            if (const Result<void> Checked = CheckAssetPathForm(Kind, Text); !Checked) {
+                Fail(Key, Checked.error().Message);
                 return;
             }
             Parsed.emplace_back(Text);

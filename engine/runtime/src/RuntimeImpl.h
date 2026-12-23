@@ -64,6 +64,8 @@ struct PendingUiScreens {
     std::vector<gameplay::OpenScreenRequest> Opens;
 };
 
+enum class ReplayPhase : u8 { Idle, Playing, Rewinding, Finished, Stopped };
+
 struct Runtime::SceneFileForEdits {
     core::Json Root;
     std::string Text;
@@ -223,7 +225,7 @@ struct Runtime::Impl {
     InputRecordingState Recording;
 
     struct ReplayState {
-        bool Active = false;
+        ReplayPhase Phase = ReplayPhase::Idle;
         std::string Source;
         InputTickLog Ticks;
         u64 NextTick = 0;
@@ -231,10 +233,12 @@ struct Runtime::Impl {
         usize NextRepeatedChange = 0;
         u64 FastUntilTick = 0;
         u64 EndTick = 0;
-        bool Rewinding = false;
         std::string ExpectedStateHash;
-        std::string Phase = "idle";
         core::Json Result = core::Json::MakeObject();
+
+        [[nodiscard]] bool IsRunning() const noexcept {
+            return Phase == ReplayPhase::Playing || Phase == ReplayPhase::Rewinding;
+        }
     };
     ReplayState Replay;
 
