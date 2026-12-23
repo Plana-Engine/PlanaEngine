@@ -230,6 +230,55 @@ TEST_CASE("Look-dev materials scene shows the background PBR kit", "[render][loo
     CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
 }
 
+TEST_CASE("A light below a floor does not light the bumps of its normal map", "[render][lookdev][lights]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(MakeLookDevConfig("materials", 320, 180))) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping bump shadowing test");
+    }
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
+    world::World& World = Engine.GetWorld();
+    World.TryGet<world::CameraComponent>(World.FindEntityByName("Shot_Wide"))->IsActive = false;
+    World.TryGet<world::CameraComponent>(World.FindEntityByName("Shot_Floor"))->IsActive = true;
+
+    World.Each<world::DirectionalLightComponent>([](world::EntityId, world::DirectionalLightComponent& Sun) {
+        Sun.IlluminanceLux = 0.0f;
+    });
+
+    // The wet tiles are at height zero, and the light moves from below them to above them.
+    const world::EntityId Lamp = World.Spawn("Lamp");
+    const auto CaptureWithLampAt = [&](f64 Height, f32 IntensityLm) {
+        World.AddOrReplace<world::TransformComponent>(
+            Lamp,
+            world::TransformComponent{.Position = core::WorldPosition64{1.5, Height, -1.4}}
+        );
+        World.AddOrReplace<world::PointLightComponent>(
+            Lamp,
+            world::PointLightComponent{.IntensityLm = IntensityLm, .RangeM = 6.0f}
+        );
+        REQUIRE(Engine.StepFrames(4) == 4ULL);
+        render::ImageRgba8 Image{};
+        REQUIRE(Engine.RenderAndCaptureOffscreen(Image));
+        return Image;
+    };
+    constexpr f32 IntensityLm = 400000.0f;
+    const render::ImageRgba8 Off = CaptureWithLampAt(-0.08, 0.0f);
+    const render::ImageRgba8 Below = CaptureWithLampAt(-0.08, IntensityLm);
+    const render::ImageRgba8 Above = CaptureWithLampAt(0.08, IntensityLm);
+    test::SaveTestImage("bump_shadowing_off", Off);
+    test::SaveTestImage("bump_shadowing_below", Below);
+    test::SaveTestImage("bump_shadowing_above", Above);
+
+    // The bottom of the picture shows nothing but floor.
+    const f64 OffFloor = test::MeanLuma(Off, 0, 140, 320, 180);
+    const f64 BelowFloor = test::MeanLuma(Below, 0, 140, 320, 180);
+    const f64 AboveFloor = test::MeanLuma(Above, 0, 140, 320, 180);
+    INFO("floor without the lamp " << OffFloor << ", below " << BelowFloor << ", above " << AboveFloor);
+    CHECK(BelowFloor < OffFloor + 0.004);
+    CHECK(AboveFloor > OffFloor + 0.02);
+    CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
+}
+
 TEST_CASE("Anti-aliasing golden images (FXAA, TAA)", "[render][lookdev][golden][antialiasing]") {
     struct AntiAliasingShot {
         render::AntiAliasingMode Mode;
