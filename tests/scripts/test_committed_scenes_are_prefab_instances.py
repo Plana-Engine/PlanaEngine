@@ -2,8 +2,8 @@
 """Committed scenes hold only prefab instances (CTest `plana_committed_scenes_are_prefab_instances_test`).
 
 The scene loader still accepts entities written inline (a scratch scene, a scene a tool writes), but a committed scene
-places prefabs: each entry is an instance root with Prefab, Transform, ChildOf and reference fields only. Move inline
-entities into prefabs with scripts/content/migrate_scenes.py --into-prefabs.
+places prefabs: each entry is an instance root with Prefab, Transform, ChildOf and reference fields only. Turn an
+inline entity into a prefab file with the engine command prefab_create.
 """
 
 import json
@@ -39,8 +39,7 @@ class CommittedScenesTest(unittest.TestCase):
                 self.assertEqual(
                     inline,
                     [],
-                    "entities written inline; move them into prefabs with "
-                    "python scripts/content/migrate_scenes.py --into-prefabs <scene>",
+                    "entities written inline; the engine command prefab_create turns each into a prefab instance",
                 )
 
 

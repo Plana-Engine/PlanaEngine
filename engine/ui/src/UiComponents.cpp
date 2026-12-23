@@ -141,16 +141,11 @@ Result<ui::UiBinding> FieldCodec<ui::UiBinding>::FromJson(const Json& Value) {
     } else {
         const auto Named = std::ranges::find(NamedTargets, std::string_view(*To), &BindTargetName::Name);
         if (Named == NamedTargets.end()) {
-            return Fail(
-                ErrorCode::InvalidData,
-                std::format(
-                    "'{}' is not a target: Text.args.<name>, Text.key, Text.style, Panel.style, ImageNode.image, "
-                    "Visibility.value, Node.width, Node.height, Button.disabled, DragSource.payload, "
-                    "TextureNode.texture or a "
-                    "widget's value",
-                    *To
-                )
-            );
+            std::string Message = std::format("'{}' is not a target: {}<name>", *To, TextArgPrefix);
+            for (const BindTargetName& Target : NamedTargets) {
+                Message += std::format(", {}", Target.Name);
+            }
+            return Fail(ErrorCode::InvalidData, std::move(Message));
         }
         Parsed.To = Named->Target;
     }

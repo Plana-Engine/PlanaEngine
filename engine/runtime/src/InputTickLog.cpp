@@ -333,7 +333,6 @@ core::Result<void> InputTickLog::FromJson(const core::Json& Ticks, f64 DefaultSi
             return Fail("", "must be an object");
         }
         for (const auto& [Key, Value] : Entry.Members()) {
-            (void)Value;
             static constexpr std::array<std::string_view, 9> KnownKeys =
                 {"count", "sim_delta_sec", "context", "ui_overlay", "move", "look", "down", "pressed", "axes"};
             if (std::ranges::find(KnownKeys, Key) == KnownKeys.end()) {

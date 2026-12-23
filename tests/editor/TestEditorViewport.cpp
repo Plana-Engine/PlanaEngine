@@ -95,7 +95,6 @@ struct ViewportTestEditor {
         Pointer(At, false, true, Ctrl);
     }
 
-    // A box in front of the camera, nearer than the scene.
     world::EntityId SpawnBox(std::string_view Name, f64 RightM) {
         const editor::ViewportView Seen = View();
         const core::Vec3 Right = glm::normalize(glm::cross(Seen.Camera.Forward, Seen.Camera.Up));
@@ -148,7 +147,6 @@ TEST_CASE("plana::editor a gizmo drag is one undo step an agent cannot cut into"
     }
     world::World& World = Test.Engine.GetWorld();
     const world::EntityId Box = Test.SpawnBox("box", 0.0);
-    // A turned and stretched parent: the drag still moves the box along the world's axis.
     const world::EntityId Parent = World.Spawn("parent");
     World.AddOrReplace<world::TransformComponent>(
         Parent,
@@ -309,7 +307,6 @@ TEST_CASE("plana::editor turning several selected entities turns them around the
     test::PressKey(Test.Engine.GetPlatform(), platform::KeyCode::KeyE);
     REQUIRE(Test.Engine.StepFrames(1) == 1);
 
-    // The ring around the vertical axis, where it faces the camera.
     const editor::ViewportView Seen = Test.View();
     core::DVec3 ToCamera = Seen.Camera.WorldOrigin.OffsetFrom(RightStart.Position);
     ToCamera.y = 0.0;

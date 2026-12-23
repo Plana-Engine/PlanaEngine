@@ -22,8 +22,6 @@
 #include "plana/cooker/TextureCooker.h"
 #endif
 
-// glTF and image cooking limits: cooked keys, skins past 1024 joints, and the skeleton joint cap.
-
 #if defined(PLANA_HAS_COOKER)
 namespace {
 
@@ -468,6 +466,17 @@ TEST_CASE("Cooker reads an IES profile and folds its symmetry", "[cooker][render
     CHECK(plana::cooker::SampleIesProfile(*Profile, 0.0f, 270.0f) == 400.0f);
     CHECK(plana::cooker::SampleIesProfile(*Profile, 0.0f, 135.0f) == 300.0f);
     CHECK(plana::cooker::SampleIesProfile(*Profile, 0.0f, -90.0f) == 400.0f);
+
+    const std::string HalfCircle =
+        "IESNA:LM-63-2002\r\nTILT=NONE\r\n"
+        "1 -1 1 2 3 1 2 0 0 0\r\n1 1 100\r\n0 90\r\n90 180 270\r\n100 0\r\n200 0\r\n300 0\r\n";
+    const plana::core::Result<plana::cooker::IesProfile> Half = plana::cooker::ParseIesProfile(HalfCircle);
+    REQUIRE(Half);
+    CHECK(plana::cooker::SampleIesProfile(*Half, 0.0f, 90.0f) == 100.0f);
+    CHECK(plana::cooker::SampleIesProfile(*Half, 0.0f, 135.0f) == 150.0f);
+    CHECK(plana::cooker::SampleIesProfile(*Half, 0.0f, 0.0f) == 200.0f);
+    CHECK(plana::cooker::SampleIesProfile(*Half, 0.0f, 45.0f) == 150.0f);
+    CHECK(plana::cooker::SampleIesProfile(*Half, 0.0f, 315.0f) == 250.0f);
     CHECK(plana::cooker::SampleIesProfile(*Profile, 120.0f, 0.0f) == 0.0f);
 
     const plana::cooker::DecodedImageRgba Image = plana::cooker::BakeIesProfileImage(*Profile);

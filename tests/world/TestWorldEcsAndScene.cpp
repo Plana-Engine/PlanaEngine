@@ -55,7 +55,7 @@ TEST_CASE("An entity's component pools follow live membership in name order", "[
     CHECK(std::ranges::contains(Pools, Target.FindPool<world::GlobalTransformComponent>()));
     CHECK_FALSE(std::ranges::contains(Pools, Target.FindPool<world::CameraComponent>()));
 
-    REQUIRE(Target.Remove<world::TagComponent>(Entity));
+    Target.Remove<world::TagComponent>(Entity);
     CHECK_FALSE(std::ranges::contains(Target.GetEntityComponentPools(Entity), Target.FindPool<world::TagComponent>()));
     REQUIRE(Target.Despawn(Entity));
     const world::EntityId Replacement = Target.Spawn("replacement");
@@ -480,7 +480,7 @@ TEST_CASE("Child Transform is relative to the parent in position, rotation and s
         CHECK_FALSE(Entry["components"].Contains("GlobalTransform"));
     }
 
-    REQUIRE(TestWorld.Remove<world::TransformComponent>(Child));
+    TestWorld.Remove<world::TransformComponent>(Child);
     CHECK_FALSE(TestWorld.Has<world::GlobalTransformComponent>(Child));
 }
 
@@ -565,24 +565,24 @@ TEST_CASE("Destroying an entity also destroys its children and their descendants
     const auto OtherRoot = TestWorld.Spawn("OtherRoot");
     const auto OtherChild = TestWorld.Spawn("OtherChild");
 
-    (void)TestWorld.AddOrReplace<plana::world::TransformComponent>(Root);
-    (void)TestWorld.AddOrReplace<plana::world::TransformComponent>(Child);
+    TestWorld.AddOrReplace<plana::world::TransformComponent>(Root);
+    TestWorld.AddOrReplace<plana::world::TransformComponent>(Child);
     TestWorld.AddOrReplace<plana::world::ChildOfComponent>(
         Child,
         plana::world::ChildOfComponent{.Parent = TestWorld.MakeRef(Root)}
     );
-    (void)TestWorld.AddOrReplace<plana::world::TransformComponent>(Grandchild);
+    TestWorld.AddOrReplace<plana::world::TransformComponent>(Grandchild);
     TestWorld.AddOrReplace<plana::world::ChildOfComponent>(
         Grandchild,
         plana::world::ChildOfComponent{.Parent = TestWorld.MakeRef(Child)}
     );
-    (void)TestWorld.AddOrReplace<plana::world::TransformComponent>(Sibling);
+    TestWorld.AddOrReplace<plana::world::TransformComponent>(Sibling);
     TestWorld.AddOrReplace<plana::world::ChildOfComponent>(
         Sibling,
         plana::world::ChildOfComponent{.Parent = TestWorld.MakeRef(Root)}
     );
-    (void)TestWorld.AddOrReplace<plana::world::TransformComponent>(OtherRoot);
-    (void)TestWorld.AddOrReplace<plana::world::TransformComponent>(OtherChild);
+    TestWorld.AddOrReplace<plana::world::TransformComponent>(OtherRoot);
+    TestWorld.AddOrReplace<plana::world::TransformComponent>(OtherChild);
     TestWorld.AddOrReplace<plana::world::ChildOfComponent>(
         OtherChild,
         plana::world::ChildOfComponent{.Parent = TestWorld.MakeRef(OtherRoot)}
@@ -724,7 +724,7 @@ TEST_CASE("World generational Clear, transactional component patches, and custom
         WorldB.Set(LoadedHero, Edited);
     }
     plana::core::Json EditedScene = SavedScene;
-    REQUIRE(EditedScene["entities"][0]["components"]["QuestMarker"].Erase("trigger_radius"));
+    EditedScene["entities"][0]["components"]["QuestMarker"].Erase("trigger_radius");
     EditedScene["entities"][0]["components"]["QuestMarker"]["quest_stage"] = 7;
     REQUIRE(plana::world::SceneSerializer::HotReloadFromJson(WorldB, EditedScene, &SavedScene));
     REQUIRE(WorldB.Get<QuestMarkerComponent>(LoadedHero).QuestStage == 7);
@@ -1365,7 +1365,7 @@ TEST_CASE("Free slots and queries keep entity order after mixed reuse and clear"
         Order.push_back(Entity.Index);
     });
     CHECK(Order == std::vector<u32>{0, 1, 2, 3, 4, 5, 6});
-    REQUIRE(Target.Remove<world::TagComponent>(First));
+    Target.Remove<world::TagComponent>(First);
     CHECK(Target.Find<world::TagComponent>().Index == 1u);
     Target.AddOrReplace<world::TagComponent>(First);
     CHECK(Target.Find<world::TagComponent>() == First);
@@ -1392,7 +1392,7 @@ TEST_CASE("Component membership owns ordering through swaps, same-size changes a
     const u64 Before = Pool.GetMembershipRevision();
     World.AddOrReplace<world::TagComponent>(B).Tag = "updated";
     CHECK(Pool.GetMembershipRevision() == Before);
-    REQUIRE(World.Remove<world::TagComponent>(C));
+    World.Remove<world::TagComponent>(C);
     World.AddOrReplace<world::TagComponent>(D);
     CHECK(Pool.GetMembershipRevision() != Before);
     CHECK(std::ranges::equal(Pool.GetOrderedEntities(), std::array{A, B, D}));

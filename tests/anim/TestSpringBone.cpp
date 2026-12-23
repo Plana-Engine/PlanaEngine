@@ -412,7 +412,7 @@ TEST_CASE(
         CHECK(Reloaded.SpringBones.Springs[0].Joints[2].Rigid);
 
         core::Json LegacyJson = Parsed;
-        REQUIRE(LegacyJson.Erase("spring_bones"));
+        LegacyJson.Erase("spring_bones");
         core::Result<asset::HumanoidAvatarData> LegacyAvatar =
             asset::HumanoidAvatarFromJsonText(core::ToCompactJsonText(LegacyJson), &Skeleton);
         REQUIRE(LegacyAvatar.has_value());
@@ -1628,7 +1628,7 @@ TEST_CASE(
     CHECK(OnEntity["spring_bones"]["collider_count"] == 22u);
     CHECK(test::ValueOf(OnEntity["spring_bones"]["last_substeps"].AsU32()) >= 1u);
     CHECK(OnEntity["spring_bones"].Contains("tuning_revision"));
-    CHECK(OnHash != BaseHash);  // hair / cloth actually moved (default wind + gravity)
+    CHECK(OnHash != BaseHash);
 
     core::Json DisabledAnimation;
     core::Json DisabledEntity;

@@ -292,7 +292,7 @@ TEST_CASE(
         );
         const world::EntityId Crate = Session.Engine.GetWorld().FindEntityByName("Crate1");
         REQUIRE(Crate.IsValid());
-        (void)Invoke(
+        Invoke(
             Dispatcher,
             "entity_patch",
             {{"uuid", test::UuidOfNamed(Session.Engine.GetWorld(), "Crate1")},
@@ -357,13 +357,13 @@ TEST_CASE(
         REQUIRE(Session.Engine.StepFrame());
         CHECK(Invoke(Dispatcher, "replay_inspect", core::Json::MakeObject())["tick"] == Frames - 29u);
         Session.Engine.SetSimulationPaused(false);
-        (void)Session.Engine.StepFrames(40);
+        Session.Engine.StepFrames(40);
         const core::Json Finished = Invoke(Dispatcher, "replay_inspect", core::Json::MakeObject());
         CHECK(Finished["phase"] == "finished");
         CHECK(Finished["result"]["matches"] == true);
 
         Session.Engine.SetSimulationPaused(false);
-        (void)Invoke(Dispatcher, "replay_play", {{"path", File.Logical}});
+        Invoke(Dispatcher, "replay_play", {{"path", File.Logical}});
         CHECK(Invoke(Dispatcher, "replay_stop", core::Json::MakeObject())["stopped"] == true);
         CHECK_FALSE(Session.Engine.IsReplayActive());
         CHECK(Invoke(Dispatcher, "replay_inspect", core::Json::MakeObject())["phase"] == "stopped");
@@ -475,6 +475,10 @@ TEST_CASE("Replay makes the recorded tuning changes again at their ticks", "[run
     core::Json Broken = Recording;
     Broken["repeated_changes"] = "none";
     CHECK(plana::test::FailureMessage(Engine.StartReplay(Broken, -1.0)).find("repeated_changes") != std::string::npos);
+    Broken = Recording;
+    Broken["start_scene"] = core::Json{{"entities", "none"}};
+    CHECK_FALSE(Engine.StartReplay(Broken, -1.0));
+    CHECK(Distance() == StartDistance + 12.0f);
 }
 
 TEST_CASE("Replay sends the requests sent from outside again at their ticks", "[runtime][replay][slow]") {
@@ -549,7 +553,7 @@ TEST_CASE("Replay reports changes it does not repeat and refuses files it cannot
     };
     CHECK(RefusalFor(core::Json::MakeArray()).find("JSON object") != std::string::npos);
     core::Json Broken = Recording;
-    REQUIRE(Broken.Erase("start_scene"));
+    Broken.Erase("start_scene");
     CHECK(RefusalFor(Broken).find("start_scene") != std::string::npos);
     Broken = Recording;
     Broken["schema_version"] = 99;
@@ -564,7 +568,7 @@ TEST_CASE("Replay reports changes it does not repeat and refuses files it cannot
     Broken["ticks"] = plana::test::ParseJsonText(R"([{"count": 0}])");
     CHECK(RefusalFor(Broken).find("ticks[0].count") != std::string::npos);
     Broken = Recording;
-    REQUIRE(Broken.Erase("start_instance_edits"));
+    Broken.Erase("start_instance_edits");
     CHECK(RefusalFor(Broken).find("start_instance_edits") != std::string::npos);
     Broken = Recording;
     Broken["start_instance_edits"] = core::Json{{"00000000-0000-4000-8000-0000000000ff", core::Json::MakeObject()}};

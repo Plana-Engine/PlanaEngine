@@ -2,7 +2,7 @@
 
 // The Editor's frame drawn with plana::ui: the menu bar, the Main Toolbar (save, undo, play controls), the fixed panel
 // regions (tab rows and splitters) and the status bar from engine://ui/editor/shell.ui.json. The 3D view fills the
-// center over the bottom panel (AI Chat, Content Browser, Output Log, Activity, Timeline, Profiler), which
+// center over the bottom panel (AI Chat, Content Browser, Output Log, Changes, Timeline, Profiler), which
 // can be hidden (the status bar then shows the buttons that bring it back); the right column stacks Outliner and
 // Details / World Settings. It has its own UiWorld, which reads EditorShellResource from a small world of its own
 // (UiBind), and draws on the Tools layer. Every panel is one of its pages; the 3D view is a TextureNode, and the
@@ -210,6 +210,7 @@ struct EditorShellResource {
     std::string InspectorTitle;
     std::string InspectorNote;
     bool InspectorCanAdd = false;
+    bool InspectorCanOpenPrefab = false;
     std::vector<EditorFieldItem> InspectorRows;
     std::vector<EditorFieldItem> WorldSettingsRows;
     std::vector<EditorBarItem> FrameBars;
@@ -217,10 +218,6 @@ struct EditorShellResource {
     // Output Log: the newest log lines (Label the line, Style its level) and the note beside Clear.
     std::vector<EditorReportItem> OutputLogRows;
     std::string OutputLogNote;
-    // Activity: the AI's steps (Value the Diff button's string key), and under an open Diff one row per change: Label
-    // what, Value before, Third now.
-    std::vector<EditorReportItem> ActivityRows;
-    std::string ActivityNote;
     // Changes: the tab's label with the count, and one row per entity not saved yet (Label its name, Value what
     // changed, Third who did). None greys out Save All and Discard All.
     std::string ChangesTab = "Changes";

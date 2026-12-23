@@ -1,6 +1,3 @@
-// The player's graphics quality: the caps it puts on the developer's render tuning, its settings-file section, and
-// the runtime keeping it in save://settings.json across runs.
-
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
@@ -139,7 +136,7 @@ TEST_CASE(
             return core::Fail(core::ErrorCode::InvalidData, "graphics_quality: missing");
         }
         Root["graphics"] = core::Json{{"quality", *Quality}};
-        (void)Root.Erase("graphics_quality");
+        Root.Erase("graphics_quality");
         return {};
     };
     constexpr std::array<core::SchemaUpgradeStep, 1> Steps = {WrapFlatQualityV1ToV2};
@@ -198,5 +195,36 @@ TEST_CASE("GraphicsSettingsRequest changes the quality and the next run starts w
         runtime::Runtime Engine;
         REQUIRE(Engine.Initialize(Config));
         CHECK(QualityOf(Engine) == GraphicsQuality::High);
+    }
+}
+
+TEST_CASE("Rewinding keeps the graphics quality the player chose last", "[render_extract][runtime][rewind]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory Saves("plana_graphics_settings_rewind");
+    runtime::RuntimeConfig Config =
+        test::MakeHeadlessConfig("plana-graphics-rewind", "engine://scenes/default_sandbox.scene.json");
+    Config.SaveDirectory = Saves.Path.string();
+    Config.DeterministicClock = true;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    const auto Choose = [&Engine](const char* Quality) {
+        REQUIRE(Engine.SendRequestJson("GraphicsSettingsRequest", {{"quality", Quality}}));
+    };
+    const f64 TickSec = Config.GetFixedTimestepSec();
+    REQUIRE(Engine.StepFrames(140) == 140u);
+    Choose("Low");
+    REQUIRE(Engine.StepFrames(10) == 10u);
+    Choose("Medium");
+    REQUIRE(Engine.StepFrames(10) == 10u);
+
+    for (const u32 Tick : {145u, 130u, 60u}) {
+        INFO("rewind to tick " << Tick);
+        REQUIRE(Engine.RewindTo(Tick * TickSec));
+        for (u32 Frame = 0; Frame < 100 && Engine.GetRewindTimeline().Seeking; ++Frame) {
+            REQUIRE(Engine.StepFrame());
+        }
+        REQUIRE_FALSE(Engine.GetRewindTimeline().Seeking);
+        CHECK(QualityOf(Engine) == GraphicsQuality::Medium);
+        CHECK(ReadJsonFile(Saves.Path / "settings.json")["graphics"]["quality"] == "Medium");
     }
 }

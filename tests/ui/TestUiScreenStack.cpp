@@ -150,7 +150,7 @@ TEST_CASE("A menu opened over a HUD draws on top and takes the input from the HU
     CHECK(Test.StackIndexOf("pause_resume") > Test.StackIndexOf("hud_map"));
     CHECK(Test.Click(OnFirstButton) == std::vector<core::StringId>{"pause.resume"_id});
     CHECK_FALSE(Test.Focused().IsValid());
-    (void)Test.Ui.HandleInput(ui::UiInput{.DownPressed = true});
+    Test.Ui.HandleInput(ui::UiInput{.DownPressed = true});
     CHECK(Test.Focused() == Test.Find("pause_resume"));
     const ui::UiInputUse MenuKeys = Test.Ui.HandleInput(ui::UiInput{.DownPressed = true});
     CHECK(MenuKeys.NavigationUsed);
@@ -177,14 +177,14 @@ TEST_CASE("A menu opened over a HUD draws on top and takes the input from the HU
 TEST_CASE("Closing a menu gives the focus back to where it was on the menu under it", "[ui][screen][stack][focus]") {
     StackWorld Test;
     Test.Open(PausePath, Pause);
-    (void)Test.Ui.HandleInput(ui::UiInput{.DownPressed = true});
-    (void)Test.Ui.HandleInput(ui::UiInput{.DownPressed = true});
+    Test.Ui.HandleInput(ui::UiInput{.DownPressed = true});
+    Test.Ui.HandleInput(ui::UiInput{.DownPressed = true});
     const world::EntityId OptionsButton = Test.Find("pause_options");
     REQUIRE(Test.Focused() == OptionsButton);
 
     Test.Open(OptionsPath, Options);
     CHECK_FALSE(Test.Focused().IsValid());
-    (void)Test.Ui.HandleInput(ui::UiInput{.DownPressed = true});
+    Test.Ui.HandleInput(ui::UiInput{.DownPressed = true});
     CHECK(Test.Focused() == Test.Find("options_back"));
     CHECK(Test.Ui.HandleInput(ui::UiInput{.CancelPressed = true}).Actions.empty());
 
@@ -228,7 +228,7 @@ TEST_CASE("Inspect lists the open screens and the focused button", "[ui][screen]
     Test.Open(HudPath, Hud);
     Test.Open(PausePath, Pause);
     CHECK(Test.Ui.Inspect()["focus"].IsNull());
-    (void)Test.Ui.HandleInput(ui::UiInput{.DownPressed = true});
+    Test.Ui.HandleInput(ui::UiInput{.DownPressed = true});
     const core::Json State = Test.Ui.Inspect();
     REQUIRE(State["screens"].Size() == 2u);
     CHECK(State["screens"][0]["path"] == std::string(HudPath));

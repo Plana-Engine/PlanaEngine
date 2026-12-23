@@ -77,7 +77,7 @@ template <core::detail::StringIdLiteralText Text>
 constexpr core::StringId operator""_id() noexcept {
     constexpr core::StringId Id = core::StringId::HashOf(Text.View());
     if (!std::is_constant_evaluated()) {
-        static_cast<void>(core::detail::RecordedStringIdLiteral<Text>);
+        [[maybe_unused]] const core::StringId& Recorded = core::detail::RecordedStringIdLiteral<Text>;
     }
     return Id;
 }

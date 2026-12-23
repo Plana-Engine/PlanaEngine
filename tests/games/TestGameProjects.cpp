@@ -94,7 +94,7 @@ TEST_CASE("Scene required_game_module header round-trips and is validated", "[ga
     world::World Source;
     Source.SetSceneName("needs_module");
     Source.SetRequiredGameModule("third_person_sample");
-    (void)Source.Spawn("Probe");
+    REQUIRE(Source.Spawn("Probe").IsValid());
 
     const plana::core::Json Saved = world::SceneSerializer::ToJson(Source);
     REQUIRE(Saved.Contains("required_game_module"));
@@ -245,7 +245,6 @@ TEST_CASE(
     using plana::platform::QuoteWindowsCommandLineArgument;
     CHECK(QuoteWindowsCommandLineArgument("--editor") == "--editor");
     CHECK(QuoteWindowsCommandLineArgument("") == "\"\"");
-    // Raw strings keep the expected Windows command lines readable: R"(...)" text is taken literally.
     CHECK(QuoteWindowsCommandLineArgument(R"(C:\My Games\plana.exe)") == R"("C:\My Games\plana.exe")");
     CHECK(QuoteWindowsCommandLineArgument(R"(dir with space\)") == R"("dir with space\\")");
     CHECK(QuoteWindowsCommandLineArgument(R"(say "hi")") == R"("say \"hi\"")");

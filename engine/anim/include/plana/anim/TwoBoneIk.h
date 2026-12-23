@@ -23,7 +23,7 @@ void ComputeModelAndSkinningMatrices(
     std::vector<u8>& ScratchVisitState
 );
 
-[[nodiscard]] bool SolveTwoBoneIk(
+void SolveTwoBoneIk(
     const asset::SkeletonAssetData& Skeleton,
     std::vector<JointLocalTransform>& InOutLocalPoses,
     std::vector<core::Mat4>& InOutModelMatrices,
@@ -32,7 +32,7 @@ void ComputeModelAndSkinningMatrices(
     std::vector<u8>* OptionalVisitScratch = nullptr
 );
 
-[[nodiscard]] bool SolveLookAtIk(
+void SolveLookAtIk(
     const asset::SkeletonAssetData& Skeleton,
     std::vector<JointLocalTransform>& InOutLocalPoses,
     std::vector<core::Mat4>& InOutModelMatrices,

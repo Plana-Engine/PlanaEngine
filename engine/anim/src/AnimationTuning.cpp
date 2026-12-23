@@ -7,7 +7,7 @@ const core::TypeDescriptor& AnimationTuningParams::DescribeType() {
         using Self = AnimationTuningParams;
         core::TypeBuilder<Self> Builder("Animation LOD distances every character shares");
         Builder.Field("EnableLodThrottling", &Self::EnableLodThrottling)
-            .Describe("Throttle distant non-player character skeletal evaluation rates")
+            .Describe("Evaluate characters far from the viewer at a lower rate")
             .Field("LodHalfRateDistanceM", &Self::LodHalfRateDistanceM)
             .Describe("Viewer distance in meters where crowd animation steps at 1/2 rate")
             .AtLeast(1.0)

@@ -97,7 +97,7 @@ public:
     // A full copy (members, order, values) kept by a World snapshot, and putting such a copy back into this pool.
     [[nodiscard]] virtual std::unique_ptr<IComponentPool> CloneFull() const = 0;
     virtual void RestoreFrom(const IComponentPool& Saved) = 0;
-    [[nodiscard]] virtual bool Remove(EntityId Entity) = 0;
+    virtual void Remove(EntityId Entity) = 0;
     virtual void Clear() = 0;
 
     virtual void LockIteration() const noexcept = 0;
@@ -329,7 +329,7 @@ public:
         ++ValueRevision;
     }
 
-    [[nodiscard]] bool Remove(EntityId Entity) override {
+    void Remove(EntityId Entity) override {
         PLANA_ASSERT(
             ActiveIterationLocks == 0,
             "Cannot remove components from a ComponentPool while iterating it in "
@@ -337,7 +337,7 @@ public:
         );
         const u32 DenseIndex = FindDenseIndex(Entity);
         if (DenseIndex == InvalidDenseIndex) {
-            return false;
+            return;
         }
 
         const auto LastIndex = static_cast<u32>(DenseData.size() - 1);
@@ -348,7 +348,6 @@ public:
         Entities.RemoveAt(DenseIndex);
         DenseData.pop_back();
         SetDenseIndex(Entity.Index, InvalidDenseIndex);
-        return true;
     }
 
     void Clear() override {

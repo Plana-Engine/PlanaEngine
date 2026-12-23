@@ -1,11 +1,6 @@
-#include <algorithm>
-#include <cmath>
 #include <filesystem>
 #include <format>
-#include <limits>
-#include <memory>
 #include <optional>
-#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -13,14 +8,13 @@
 #include "AgentToolParams.h"
 #include "WorldEditor.h"
 #include "plana/agent/EditorCommandRegistry.h"
-#include "plana/asset/AssetManager.h"
-#include "plana/asset/BuiltinPrimitives.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Uuid.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/render/GoldenImage.h"
+#include "plana/runtime/EntityBounds.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/Components.h"
@@ -28,83 +22,6 @@
 #include "plana/world/World.h"
 
 namespace plana::agent {
-
-namespace {
-
-struct WorldBox {
-    core::DVec3 Min{std::numeric_limits<f64>::max()};
-    core::DVec3 Max{std::numeric_limits<f64>::lowest()};
-
-    void Add(const core::DVec3& Point) {
-        Min = glm::min(Min, Point);
-        Max = glm::max(Max, Point);
-    }
-    [[nodiscard]] bool IsEmpty() const {
-        return Min.x > Max.x;
-    }
-};
-
-void ReadLocalMeshBounds(
-    asset::AssetManager& Assets,
-    const std::string& MeshPath,
-    core::Vec3& OutMin,
-    core::Vec3& OutMax
-) {
-    if (asset::IsBuiltinPrimitiveMeshPath(MeshPath)) {
-        const asset::BuiltinPrimitiveMesh Mesh = asset::BuildBuiltinPrimitiveMesh(MeshPath);
-        OutMin = core::Vec3{std::numeric_limits<f32>::max()};
-        OutMax = core::Vec3{std::numeric_limits<f32>::lowest()};
-        for (const asset::BuiltinPrimitiveVertex& Vertex : Mesh.Vertices) {
-            OutMin = glm::min(OutMin, Vertex.Position);
-            OutMax = glm::max(OutMax, Vertex.Position);
-        }
-        return;
-    }
-    const asset::MeshLease Lease = Assets.LoadMeshSync(MeshPath);
-    const asset::MeshAssetPtr Mesh = Assets.GetMesh(Lease.Get());
-    if (Mesh == nullptr) {
-        return;
-    }
-    OutMin = core::Vec3{Mesh->Header.BoundsMin[0], Mesh->Header.BoundsMin[1], Mesh->Header.BoundsMin[2]};
-    OutMax = core::Vec3{Mesh->Header.BoundsMax[0], Mesh->Header.BoundsMax[1], Mesh->Header.BoundsMax[2]};
-}
-
-WorldBox ComputeVisibleBounds(
-    world::World& WorldRef,
-    asset::AssetManager& Assets,
-    std::span<const world::EntityId> Entities
-) {
-    WorldBox Box;
-    for (const world::EntityId Entity : Entities) {
-        const auto* const Global = WorldRef.TryGet<world::GlobalTransformComponent>(Entity);
-        const auto* const Mesh = WorldRef.TryGet<world::MeshComponent>(Entity);
-        if (Global == nullptr || Mesh == nullptr || !WorldRef.IsVisible(Entity)) {
-            continue;
-        }
-        const core::DVec3 Origin{Global->Position.X, Global->Position.Y, Global->Position.Z};
-        core::Vec3 LocalMin{-0.5f};
-        core::Vec3 LocalMax{0.5f};
-        ReadLocalMeshBounds(Assets, Mesh->MeshAssetPath.GetPath(), LocalMin, LocalMax);
-        for (u32 Corner = 0; Corner < 8u; ++Corner) {
-            const core::Vec3 Local{
-                (Corner & 1u) != 0u ? LocalMax.x : LocalMin.x,
-                (Corner & 2u) != 0u ? LocalMax.y : LocalMin.y,
-                (Corner & 4u) != 0u ? LocalMax.z : LocalMin.z,
-            };
-            Box.Add(Origin + core::DVec3(Global->Rotation * (Global->Scale * Local)));
-        }
-    }
-    if (Box.IsEmpty() && !Entities.empty()) {
-        if (const auto* const Global = WorldRef.TryGet<world::GlobalTransformComponent>(Entities.front())) {
-            const core::DVec3 Origin{Global->Position.X, Global->Position.Y, Global->Position.Z};
-            Box.Add(Origin - core::DVec3{0.5});
-            Box.Add(Origin + core::DVec3{0.5});
-        }
-    }
-    return Box;
-}
-
-}  // namespace
 
 const core::TypeDescriptor& PrefabSpawnParams::DescribeType() {
     static const core::TypeDescriptor Descriptor =
@@ -225,19 +142,17 @@ core::Result<core::Json> EditorCommandRegistry::HandlePrefabThumbnail(const Pref
     const world::EntityId Root = WorldRef.FindEntityByUuid(Spawn.RootUuid);
     WorldRef.SyncTransforms();
     const std::vector<world::EntityId> Instance = WorldRef.CollectWithDescendants(Root);
-    const WorldBox Box = ComputeVisibleBounds(WorldRef, TargetRuntime.GetAssetManager(), Instance);
+    const runtime::EntityBounds Bounds =
+        runtime::MeasureEntityBounds(WorldRef, TargetRuntime.GetAssetManager(), Instance)
+            .value_or(runtime::EntityBounds{});
 
-    const core::DVec3 Center = (Box.Min + Box.Max) * 0.5;
-    const f64 Radius = std::max(0.05, glm::length(Box.Max - Box.Min) * 0.5);
     const world::ProjectionComponent* const Projection = WorldRef.TryGet<world::ProjectionComponent>(Camera);
     const core::Degrees FovY = Projection != nullptr ? Projection->FovYDeg : world::ProjectionComponent{}.FovYDeg;
-    const f64 HalfFov = static_cast<f64>(core::ToRadians(FovY).Value) * 0.5;
-    const f64 Distance = (Radius / std::sin(HalfFov)) * 1.05;
-    const core::DVec3 ViewOffset = glm::normalize(core::DVec3{0.55, 0.45, -1.0}) * Distance;
+    const world::TransformComponent Framed = runtime::FrameBounds(Bounds, core::DVec3{0.55, 0.45, -1.0}, FovY);
     const auto SavedCamera = WorldRef.Get<world::TransformComponent>(Camera);
     auto CameraTransform = SavedCamera;
-    CameraTransform.Position = core::WorldPosition64(Center + ViewOffset);
-    CameraTransform.SetLookAt(core::WorldPosition64(Center));
+    CameraTransform.Position = Framed.Position;
+    CameraTransform.Rotation = Framed.Rotation;
     WorldRef.Set(Camera, CameraTransform);
     WorldRef.SyncTransforms();
 
@@ -259,8 +174,8 @@ core::Result<core::Json> EditorCommandRegistry::HandlePrefabThumbnail(const Pref
         {"output_path", *ResolvedOutput},
         {"width", Image.Width},
         {"height", Image.Height},
-        {"bounds_min", {Box.Min.x, Box.Min.y, Box.Min.z}},
-        {"bounds_max", {Box.Max.x, Box.Max.y, Box.Max.z}},
+        {"bounds_min", {Bounds.Min.x, Bounds.Min.y, Bounds.Min.z}},
+        {"bounds_max", {Bounds.Max.x, Bounds.Max.y, Bounds.Max.z}},
     };
 }
 

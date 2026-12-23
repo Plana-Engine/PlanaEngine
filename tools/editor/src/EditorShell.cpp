@@ -174,14 +174,13 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("InspectorTitle", &EditorShellResource::InspectorTitle)
             .Field("InspectorNote", &EditorShellResource::InspectorNote)
             .Field("InspectorCanAdd", &EditorShellResource::InspectorCanAdd)
+            .Field("InspectorCanOpenPrefab", &EditorShellResource::InspectorCanOpenPrefab)
             .Field("InspectorRows", &EditorShellResource::InspectorRows)
             .Field("WorldSettingsRows", &EditorShellResource::WorldSettingsRows)
             .Field("FrameBars", &EditorShellResource::FrameBars)
             .Field("PerformanceRows", &EditorShellResource::PerformanceRows)
             .Field("OutputLogRows", &EditorShellResource::OutputLogRows)
             .Field("OutputLogNote", &EditorShellResource::OutputLogNote)
-            .Field("ActivityRows", &EditorShellResource::ActivityRows)
-            .Field("ActivityNote", &EditorShellResource::ActivityNote)
             .Field("ChangesTab", &EditorShellResource::ChangesTab)
             .Field("ChangesRows", &EditorShellResource::ChangesRows)
             .Field("ChangesNote", &EditorShellResource::ChangesNote)
@@ -293,6 +292,8 @@ const std::vector<core::StringId>& ShellActions() {
         "editor.drop_prefab"_id,
         "editor.content_refresh"_id,
         "editor.content_engine"_id,
+        "editor.content_tile"_id,
+        "editor.open_prefab"_id,
         "editor.chat_agent"_id,
         "editor.chat_mode"_id,
         "editor.chat_button"_id,
@@ -324,14 +325,12 @@ const std::vector<core::StringId>& ShellActions() {
         "editor.bottom_panel_ai_chat"_id,
         "editor.bottom_panel_content_browser"_id,
         "editor.bottom_panel_output_log"_id,
-        "editor.bottom_panel_activity"_id,
+        "editor.bottom_panel_changes"_id,
         "editor.bottom_panel_timeline"_id,
         "editor.bottom_panel_profiler"_id,
         "editor.outliner_search"_id,
         "editor.details_search"_id,
         "editor.output_log_clear"_id,
-        "editor.activity_diff"_id,
-        "editor.activity_revert"_id,
         "editor.changes_pick"_id,
         "editor.changes_save"_id,
         "editor.changes_discard"_id,
@@ -627,7 +626,7 @@ bool EditorShell::RunLayoutAction(const ui::UiRequestedAction& Action) {
         {"editor.bottom_panel_ai_chat"_id, "page_ai_chat"},
         {"editor.bottom_panel_content_browser"_id, "page_content_browser"},
         {"editor.bottom_panel_output_log"_id, "page_output_log"},
-        {"editor.bottom_panel_activity"_id, "page_activity"},
+        {"editor.bottom_panel_changes"_id, "page_changes"},
         {"editor.bottom_panel_timeline"_id, "page_timeline"},
         {"editor.bottom_panel_profiler"_id, "page_profiler"},
     }};

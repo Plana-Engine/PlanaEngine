@@ -261,17 +261,19 @@ i32 RunVideoCook(const CookerCliOptions& Options, const std::filesystem::path& I
     }
     const VideoCookSummary& Video = *Cooked;
     if (Options.PrintJson) {
-        const core::Json Report{
+        core::Json Report{
             {"ok", true},
             {"video_key", Video.LogicalKey},
             {"cooked_path", Video.CookedRelativePath},
-            {"width", Video.Width},
-            {"height", Video.Height},
-            {"frame_count", Video.FrameCount},
-            {"duration_us", Video.DurationMicroseconds},
             {"skipped_up_to_date", Video.SkippedUpToDate},
             {"manifest_path", Video.ManifestPath},
         };
+        if (!Video.SkippedUpToDate) {
+            Report["width"] = Video.Width;
+            Report["height"] = Video.Height;
+            Report["frame_count"] = Video.FrameCount;
+            Report["duration_us"] = Video.DurationMicroseconds;
+        }
         std::cout << core::ToCanonicalJsonText(Report);
     } else if (Video.SkippedUpToDate) {
         PLANA_LOG_INFO("Video '{}' is already cooked from this source", Video.LogicalKey);
@@ -318,6 +320,133 @@ i32 RunMaterialCook(const CookerCliOptions& Options, const std::filesystem::path
     return 0;
 }
 
+i32 RunPackage(const CookerCliOptions& Options) {
+    const core::Result<GamePackageSummary> Packaged =
+        PackageGame(Options.InputPath, Options.PackageGame, Options.OutputCookedDirectory);
+    if (!Packaged) {
+        std::cerr << "Error packaging '" << Options.PackageGame << "': " << Packaged.error().Message << "\n";
+        return 1;
+    }
+    PLANA_LOG_INFO(
+        "Packaged '{}' into {} ({} files in {}, {} files copied)",
+        Options.PackageGame,
+        Options.OutputCookedDirectory,
+        Packaged->PackedFileCount,
+        Packaged->PakPath,
+        Packaged->CopiedFileCount
+    );
+    return 0;
+}
+
+struct GltfSource {
+    std::filesystem::path File;
+    std::string LogicalPrefix;
+};
+
+[[nodiscard]] core::Result<std::vector<GltfSource>> FindGltfSources(
+    const std::filesystem::path& Directory,
+    const std::string& LogicalPrefix
+) {
+    const std::string BasePrefix = LogicalPrefix.empty() ? std::string("engine://models") : LogicalPrefix;
+    std::vector<GltfSource> Sources;
+    std::error_code Ec;
+    for (std::filesystem::recursive_directory_iterator It(Directory, Ec), End; !Ec && It != End; It.increment(Ec)) {
+        const std::filesystem::directory_entry& Entry = *It;
+        const std::string Extension = ToLowerAscii(PathToUtf8(Entry.path().extension()));
+        std::error_code EntryEc;
+        if (!Entry.is_regular_file(EntryEc) || (Extension != ".gltf" && Extension != ".glb" && Extension != ".vrm")) {
+            continue;
+        }
+        const std::filesystem::path Name = Entry.path().lexically_relative(Directory).replace_extension();
+        Sources.push_back(
+            GltfSource{.File = Entry.path(), .LogicalPrefix = std::format("{}/{}", BasePrefix, PathToUtf8(Name))}
+        );
+    }
+    if (Ec) {
+        return core::Fail(
+            core::ErrorCode::IoFailed,
+            std::format("cannot list the files in {}: {}", PathToUtf8(Directory), Ec.message())
+        );
+    }
+    std::ranges::sort(Sources, {}, &GltfSource::File);
+    return Sources;
+}
+
+i32 RunGltfCook(const CookerCliOptions& Options, const std::vector<GltfSource>& Sources) {
+    if (Sources.empty()) {
+        std::cerr << "Error: No .gltf, .glb, or .vrm files found in " << Options.InputPath << "\n";
+        return 1;
+    }
+    GltfCookSummary Total{};
+    for (const GltfSource& Source : Sources) {
+        GltfCookOptions GltfOptions{};
+        GltfOptions.GenerateLods = Options.GenerateLods;
+        GltfOptions.GenerateMipmaps = Options.GenerateMipmaps;
+        GltfOptions.ForceRecook = Options.ForceRecook;
+        GltfOptions.CompressTextures = Options.CompressTextures;
+        GltfOptions.LogicalPrefix = Source.LogicalPrefix;
+        const core::Result<GltfCookSummary> Cooked =
+            CookGltfFile(PathToUtf8(Source.File), Options.OutputCookedDirectory, GltfOptions);
+        if (!Cooked) {
+            std::cerr << "Error cooking '" << PathToUtf8(Source.File) << "': " << Cooked.error().Message << "\n";
+            return 1;
+        }
+        Total.MeshesCooked += Cooked->MeshesCooked;
+        Total.TexturesCooked += Cooked->TexturesCooked;
+        Total.MaterialsCooked += Cooked->MaterialsCooked;
+        Total.SkeletonsCooked += Cooked->SkeletonsCooked;
+        Total.AnimationsCooked += Cooked->AnimationsCooked;
+        Total.SkippedUpToDateCount += Cooked->SkippedUpToDateCount;
+        Total.ManifestPath = Cooked->ManifestPath;
+    }
+    if (Options.PrintJson) {
+        const core::Json Report{
+            {"ok", true},
+            {"files_processed", Sources.size()},
+            {"meshes_cooked", Total.MeshesCooked},
+            {"textures_cooked", Total.TexturesCooked},
+            {"materials_cooked", Total.MaterialsCooked},
+            {"skeletons_cooked", Total.SkeletonsCooked},
+            {"animations_cooked", Total.AnimationsCooked},
+            {"skipped_up_to_date", Total.SkippedUpToDateCount},
+            {"manifest_path", Total.ManifestPath},
+        };
+        std::cout << core::ToCanonicalJsonText(Report);
+        return 0;
+    }
+    PLANA_LOG_INFO(
+        "Cooked {} glTF file(s): {} meshes, {} textures, {} materials, {} skeletons, {} animations ({} cached)",
+        Sources.size(),
+        Total.MeshesCooked,
+        Total.TexturesCooked,
+        Total.MaterialsCooked,
+        Total.SkeletonsCooked,
+        Total.AnimationsCooked,
+        Total.SkippedUpToDateCount
+    );
+    return 0;
+}
+
+i32 RunFileCook(const CookerCliOptions& Options, const std::filesystem::path& File) {
+    const std::string Extension = PathToUtf8(File.extension());
+    if (IsAudioSourceExtension(Extension)) {
+        return RunAudioCook(Options, File);
+    }
+    if (IsImageSourceExtension(Extension)) {
+        return RunImageCook(Options, File);
+    }
+    if (IsVideoSourceExtension(Extension)) {
+        return RunVideoCook(Options, File);
+    }
+    if (IsVmdExtension(Extension)) {
+        return RunVmdCook(Options, File);
+    }
+    if (IsMaterialInstanceFileName(PathToUtf8(File.filename()))) {
+        return RunMaterialCook(Options, File);
+    }
+    return RunGltfCook(Options, {GltfSource{.File = File, .LogicalPrefix = Options.LogicalPrefix}});
+}
+
 }  // namespace
 
 i32 RunCookerCli(std::span<const std::string_view> Args) {
@@ -331,150 +460,28 @@ i32 RunCookerCli(std::span<const std::string_view> Args) {
         std::cout << GetCookerUsageText();
         return 0;
     }
-
     if (Options.PrintJson) {
         core::Logger::SetConsoleEnabled(false);
     }
 
     std::error_code Ec;
-    const std::filesystem::path InPath = Utf8ToPath(Options.InputPath);
-    if (!std::filesystem::exists(InPath, Ec)) {
-        std::cerr << "Error: Input path not found: " << PathToUtf8(InPath) << "\n";
+    const std::filesystem::path Input = Utf8ToPath(Options.InputPath);
+    if (!std::filesystem::exists(Input, Ec)) {
+        std::cerr << "Error: Input path not found: " << PathToUtf8(Input) << "\n";
         return 1;
     }
-
-    const bool IsInputDirectory = std::filesystem::is_directory(InPath, Ec);
-
     if (!Options.PackageGame.empty()) {
-        const core::Result<GamePackageSummary> Packaged =
-            PackageGame(Options.InputPath, Options.PackageGame, Options.OutputCookedDirectory);
-        if (!Packaged) {
-            std::cerr << "Error packaging '" << Options.PackageGame << "': " << Packaged.error().Message << "\n";
+        return RunPackage(Options);
+    }
+    if (std::filesystem::is_directory(Input, Ec)) {
+        const core::Result<std::vector<GltfSource>> Sources = FindGltfSources(Input, Options.LogicalPrefix);
+        if (!Sources) {
+            std::cerr << "Error: " << Sources.error().Message << "\n";
             return 1;
         }
-        PLANA_LOG_INFO(
-            "Packaged '{}' into {} ({} files in {}, {} files copied)",
-            Options.PackageGame,
-            Options.OutputCookedDirectory,
-            Packaged->PackedFileCount,
-            Packaged->PakPath,
-            Packaged->CopiedFileCount
-        );
-        return 0;
+        return RunGltfCook(Options, *Sources);
     }
-
-    if (!IsInputDirectory && IsAudioSourceExtension(PathToUtf8(InPath.extension()))) {
-        return RunAudioCook(Options, InPath);
-    }
-    if (!IsInputDirectory && IsImageSourceExtension(PathToUtf8(InPath.extension()))) {
-        return RunImageCook(Options, InPath);
-    }
-    if (!IsInputDirectory && IsVideoSourceExtension(PathToUtf8(InPath.extension()))) {
-        return RunVideoCook(Options, InPath);
-    }
-    if (!IsInputDirectory && IsVmdExtension(PathToUtf8(InPath.extension()))) {
-        return RunVmdCook(Options, InPath);
-    }
-    if (!IsInputDirectory && IsMaterialInstanceFileName(PathToUtf8(InPath.filename()))) {
-        return RunMaterialCook(Options, InPath);
-    }
-    std::vector<std::filesystem::path> GltfFiles;
-    if (IsInputDirectory) {
-        for (const auto& Entry : std::filesystem::recursive_directory_iterator(InPath, Ec)) {
-            if (!Entry.is_regular_file(Ec)) {
-                continue;
-            }
-            const std::string Extension = ToLowerAscii(PathToUtf8(Entry.path().extension()));
-            if (Extension == ".gltf" || Extension == ".glb" || Extension == ".vrm") {
-                GltfFiles.push_back(Entry.path());
-            }
-        }
-        std::ranges::sort(GltfFiles);
-    } else {
-        GltfFiles.push_back(InPath);
-    }
-
-    if (GltfFiles.empty()) {
-        std::cerr << "Error: No .gltf, .glb, or .vrm files found in " << PathToUtf8(InPath) << "\n";
-        return 1;
-    }
-
-    u32 TotalMeshes = 0;
-    u32 TotalTextures = 0;
-    u32 TotalMaterials = 0;
-    u32 TotalSkeletons = 0;
-    u32 TotalAnimations = 0;
-    u32 TotalSkipped = 0;
-    std::string LastManifest;
-
-    for (const std::filesystem::path& File : GltfFiles) {
-        GltfCookOptions GltfOptions{};
-        GltfOptions.GenerateLods = Options.GenerateLods;
-        GltfOptions.GenerateMipmaps = Options.GenerateMipmaps;
-        GltfOptions.ForceRecook = Options.ForceRecook;
-        GltfOptions.CompressTextures = Options.CompressTextures;
-        if (!IsInputDirectory) {
-            GltfOptions.LogicalPrefix = Options.LogicalPrefix;
-        } else {
-            std::filesystem::path RelativePath = std::filesystem::relative(File, InPath, Ec);
-            if (Ec || RelativePath.empty()) {
-                RelativePath = File.filename();
-                Ec.clear();
-            }
-            RelativePath.replace_extension();
-            const std::string RelativeNoExtension = PathToUtf8(RelativePath);
-            const std::string BasePrefix =
-                Options.LogicalPrefix.empty() ? std::string("engine://models") : Options.LogicalPrefix;
-            GltfOptions.LogicalPrefix = BasePrefix;
-            GltfOptions.LogicalPrefix += '/';
-            GltfOptions.LogicalPrefix += RelativeNoExtension;
-        }
-
-        const core::Result<GltfCookSummary> Cooked =
-            CookGltfFile(PathToUtf8(File), Options.OutputCookedDirectory, GltfOptions);
-        if (!Cooked) {
-            std::cerr << "Error cooking '" << PathToUtf8(File) << "': " << Cooked.error().Message << "\n";
-            return 1;
-        }
-        const GltfCookSummary& Summary = *Cooked;
-
-        TotalMeshes += Summary.MeshesCooked;
-        TotalTextures += Summary.TexturesCooked;
-        TotalMaterials += Summary.MaterialsCooked;
-        TotalSkeletons += Summary.SkeletonsCooked;
-        TotalAnimations += Summary.AnimationsCooked;
-        TotalSkipped += Summary.SkippedUpToDateCount;
-        LastManifest = Summary.ManifestPath;
-    }
-
-    if (Options.PrintJson) {
-        const core::Json Report{
-            {"ok", true},
-            {"files_processed", GltfFiles.size()},
-            {"meshes_cooked", TotalMeshes},
-            {"textures_cooked", TotalTextures},
-            {"materials_cooked", TotalMaterials},
-            {"skeletons_cooked", TotalSkeletons},
-            {"animations_cooked", TotalAnimations},
-            {"skipped_up_to_date", TotalSkipped},
-            {"manifest_path", LastManifest},
-        };
-        std::cout << core::ToCanonicalJsonText(Report);
-    } else {
-        PLANA_LOG_INFO(
-            "Cooked {} glTF file(s): {} meshes, {} textures, {} materials, {} "
-            "skeletons, {} animations ({} cached)",
-            GltfFiles.size(),
-            TotalMeshes,
-            TotalTextures,
-            TotalMaterials,
-            TotalSkeletons,
-            TotalAnimations,
-            TotalSkipped
-        );
-    }
-
-    return 0;
+    return RunFileCook(Options, Input);
 }
 
 }  // namespace plana::cooker

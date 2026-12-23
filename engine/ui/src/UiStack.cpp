@@ -416,7 +416,78 @@ void DrawEditMarks(
     }
 }
 
-void DrawNode(
+struct ShownColors {
+    std::optional<core::Vec4> Background;
+    std::optional<core::Vec4> Border;
+    std::optional<core::Vec4> Text;
+};
+
+// A playing clip wins over a transition, which wins over the style.
+[[nodiscard]] ShownColors FindShownColors(StackWorld& World, world::EntityId Entity) {
+    const UiStyles& Styles = World.GetResource<UiStyles>();
+    ShownColors Colors;
+    const auto* Panel = World.TryGet<PanelComponent>(Entity);
+    if (const UiPanelStyle* Style = Panel != nullptr ? Styles.FindPanel(Panel->Style) : nullptr; Style != nullptr) {
+        Colors.Background = Style->BackgroundColor;
+        Colors.Border = Style->BorderColor;
+    }
+    const auto* Text = World.TryGet<TextComponent>(Entity);
+    if (const UiTextStyle* Style = Text != nullptr ? Styles.FindText(Text->Style) : nullptr; Style != nullptr) {
+        Colors.Text = Style->Color;
+    }
+    if (const UiTransitionValues* Shown = FindTransitionShown(World, Entity); Shown != nullptr) {
+        if (Panel != nullptr) {
+            Colors.Background = Shown->FillColor.a > 0.0f ? std::optional(Shown->FillColor) : std::nullopt;
+            Colors.Border = Shown->BorderColor.a > 0.0f ? std::optional(Shown->BorderColor) : std::nullopt;
+        }
+        if (Colors.Text.has_value()) {
+            Colors.Text = Shown->TextColor;
+        }
+    }
+    if (const auto* Clip = World.TryGet<UiClipRuntimeComponent>(Entity); Clip != nullptr && Clip->Started) {
+        Colors.Background = Clip->FillColor.has_value() ? Clip->FillColor : Colors.Background;
+        Colors.Border = Clip->BorderColor.has_value() ? Clip->BorderColor : Colors.Border;
+        if (Colors.Text.has_value() && Clip->TextColor.has_value()) {
+            Colors.Text = Clip->TextColor;
+        }
+    }
+    return Colors;
+}
+
+void DrawPanel(
+    StackWorld& World,
+    world::EntityId Entity,
+    const NodeRuntimeComponent& Placed,
+    const DrawPlace& Place,
+    const core::UiScissor& Scissor,
+    const ShownColors& Colors,
+    core::UiDrawList& Out
+) {
+    const core::Vec4 Fade{1.0f, 1.0f, 1.0f, Place.Opacity};
+    const f32 BorderWidth = Colors.Border.has_value()
+        ? std::max({Placed.BorderPixels.x, Placed.BorderPixels.y, Placed.BorderPixels.z, Placed.BorderPixels.w}) *
+            std::min(Place.Scale.x, Place.Scale.y)
+        : 0.0f;
+    if (Colors.Background.has_value() || BorderWidth > 0.0f) {
+        core::UiRect Rect = PlacedRect(Placed, Place);
+        Rect.BorderWidth = BorderWidth;
+        Rect.BorderColorRgba8 = Colors.Border.has_value() ? PackColor(*Colors.Border * Fade) : 0u;
+        Out.AddRect(
+            core::UiRectDrawOptions{
+                .Rect = Rect,
+                .FillColorRgba8 = Colors.Background.has_value() ? PackColor(*Colors.Background * Fade) : 0u,
+                .Scissor = Scissor,
+            }
+        );
+    }
+    const auto* Panel = World.TryGet<PanelComponent>(Entity);
+    const UiPanelStyle* Style = Panel != nullptr ? World.GetResource<UiStyles>().FindPanel(Panel->Style) : nullptr;
+    if (Style != nullptr && !Style->Image.empty()) {
+        DrawPanelImage(World, *Style, Placed, Place, Scissor, Out);
+    }
+}
+
+void DrawPictures(
     StackWorld& World,
     world::EntityId Entity,
     const NodeRuntimeComponent& Placed,
@@ -424,66 +495,23 @@ void DrawNode(
     const core::UiScissor& Scissor,
     core::UiDrawList& Out
 ) {
-    const UiStyles& Styles = World.GetResource<UiStyles>();
-    const UiTransitionValues* Shown = FindTransitionShown(World, Entity);
-    const core::Vec4 Fade{1.0f, 1.0f, 1.0f, Place.Opacity};
-    const auto* Panel = World.TryGet<PanelComponent>(Entity);
-    const UiPanelStyle* PanelStyle = Panel != nullptr ? Styles.FindPanel(Panel->Style) : nullptr;
-    std::optional<core::Vec4> Background = PanelStyle != nullptr ? PanelStyle->BackgroundColor : std::nullopt;
-    std::optional<core::Vec4> BorderColor = PanelStyle != nullptr ? PanelStyle->BorderColor : std::nullopt;
-    if (Shown != nullptr && Panel != nullptr) {
-        Background = Shown->FillColor.a > 0.0f ? std::optional(Shown->FillColor) : std::nullopt;
-        BorderColor = Shown->BorderColor.a > 0.0f ? std::optional(Shown->BorderColor) : std::nullopt;
-    }
-    const auto* Clip = World.TryGet<UiClipRuntimeComponent>(Entity);
-    if (Clip != nullptr && Clip->Started) {
-        Background = Clip->FillColor.has_value() ? Clip->FillColor : Background;
-        BorderColor = Clip->BorderColor.has_value() ? Clip->BorderColor : BorderColor;
-    }
-    const f32 BorderWidth = BorderColor.has_value()
-        ? std::max({Placed.BorderPixels.x, Placed.BorderPixels.y, Placed.BorderPixels.z, Placed.BorderPixels.w}) *
-            std::min(Place.Scale.x, Place.Scale.y)
-        : 0.0f;
-    if (Background.has_value() || BorderWidth > 0.0f) {
-        core::UiRect Rect = PlacedRect(Placed, Place);
-        Rect.BorderWidth = BorderWidth;
-        Rect.BorderColorRgba8 = BorderColor.has_value() ? PackColor(*BorderColor * Fade) : 0u;
-        Out.AddRect(
-            core::UiRectDrawOptions{
-                .Rect = Rect,
-                .FillColorRgba8 = Background.has_value() ? PackColor(*Background * Fade) : 0u,
-                .Scissor = Scissor,
-            }
-        );
-    }
-    if (PanelStyle != nullptr && !PanelStyle->Image.empty()) {
-        DrawPanelImage(World, *PanelStyle, Placed, Place, Scissor, Out);
-    }
-    DrawWidgetParts(World, Entity, Placed, Place, Scissor, Out);
+    core::UiRectDrawOptions Picture{
+        .Rect = PlacedRect(Placed, Place),
+        .FillColorRgba8 = PackColor(core::Vec4{1.0f, 1.0f, 1.0f, Place.Opacity}),
+        .Scissor = Scissor,
+    };
     if (const auto* Image = World.TryGet<ImageNodeComponent>(Entity); Image != nullptr && !Image->Image.empty()) {
         if (const UiImageInfo* Found = World.GetResource<UiImageService>().Find(Image->Image); Found != nullptr) {
-            Out.AddRect(
-                core::UiRectDrawOptions{
-                    .Rect = PlacedRect(Placed, Place),
-                    .FillColorRgba8 = PackColor(Fade),
-                    .BindlessTextureIndex = Found->BindlessTextureIndex,
-                    .Scissor = Scissor,
-                }
-            );
+            Picture.BindlessTextureIndex = Found->BindlessTextureIndex;
+            Out.AddRect(Picture);
         }
     }
     if (const auto* Texture = World.TryGet<TextureNodeComponent>(Entity); Texture != nullptr) {
         const auto& Named = World.GetResource<UiTextures>().Textures;
         if (const auto Found = Named.find(Texture->Texture);
             Found != Named.end() && Found->second.BindlessTextureIndex != core::UiNoTexture) {
-            Out.AddRect(
-                core::UiRectDrawOptions{
-                    .Rect = PlacedRect(Placed, Place),
-                    .FillColorRgba8 = PackColor(Fade),
-                    .BindlessTextureIndex = Found->second.BindlessTextureIndex,
-                    .Scissor = Scissor,
-                }
-            );
+            Picture.BindlessTextureIndex = Found->second.BindlessTextureIndex;
+            Out.AddRect(Picture);
         }
     }
     if (const auto* Video = World.TryGet<VideoNodeComponent>(Entity); Video != nullptr && !Video->Video.empty()) {
@@ -496,29 +524,30 @@ void DrawNode(
             }
         );
         if (Frame.has_value()) {
-            Out.AddVideoRect(
-                core::UiRectDrawOptions{
-                    .Rect = PlacedRect(Placed, Place),
-                    .FillColorRgba8 = PackColor(Fade),
-                    .BindlessTextureIndex = Frame->LumaTextureIndex,
-                    .Scissor = Scissor,
-                },
-                Frame->Chroma
-            );
+            Picture.BindlessTextureIndex = Frame->LumaTextureIndex;
+            Out.AddVideoRect(Picture, Frame->Chroma);
         }
     }
+}
+
+void DrawText(
+    StackWorld& World,
+    world::EntityId Entity,
+    const NodeRuntimeComponent& Placed,
+    const DrawPlace& Place,
+    const core::UiScissor& Scissor,
+    const std::optional<core::Vec4>& Color,
+    core::UiDrawList& Out
+) {
     const auto* Text = World.TryGet<TextRuntimeComponent>(Entity);
-    const auto* Source = World.TryGet<TextComponent>(Entity);
-    const UiTextStyle* TextStyle = Source != nullptr ? Styles.FindText(Source->Style) : nullptr;
-    const std::optional<EditMarks> Marks = Text != nullptr ? FindEditMarks(World, Entity, *Text) : std::nullopt;
+    if (Text == nullptr) {
+        return;
+    }
+    const std::optional<EditMarks> Marks = FindEditMarks(World, Entity, *Text);
     if (Marks.has_value()) {
         DrawEditMarks(World, *Marks, Placed, Place, Scissor, false, Out);
     }
-    if (Text != nullptr && !Text->Glyphs.empty() && TextStyle != nullptr) {
-        core::Vec4 TextColor = Shown != nullptr ? Shown->TextColor : TextStyle->Color;
-        if (Clip != nullptr && Clip->Started && Clip->TextColor.has_value()) {
-            TextColor = *Clip->TextColor;
-        }
+    if (!Text->Glyphs.empty() && Color.has_value()) {
         Out.AddSdfText(
             core::UiSdfTextDrawOptions{
                 .Quads = Text->Glyphs,
@@ -527,7 +556,7 @@ void DrawNode(
                         Placed.BorderPixels.x + Placed.PaddingPixels.x,
                         Placed.BorderPixels.y + Placed.PaddingPixels.y,
                     },
-                .ColorRgba8 = PackColor(TextColor * Fade),
+                .ColorRgba8 = PackColor(*Color * core::Vec4{1.0f, 1.0f, 1.0f, Place.Opacity}),
                 .BindlessTextureIndex = World.GetResource<UiTextService>().GetAtlasTexture(),
                 .Transform = Place.Transform(),
                 .Scissor = Scissor,
@@ -537,6 +566,21 @@ void DrawNode(
     if (Marks.has_value()) {
         DrawEditMarks(World, *Marks, Placed, Place, Scissor, true, Out);
     }
+}
+
+void DrawNode(
+    StackWorld& World,
+    world::EntityId Entity,
+    const NodeRuntimeComponent& Placed,
+    const DrawPlace& Place,
+    const core::UiScissor& Scissor,
+    core::UiDrawList& Out
+) {
+    const ShownColors Colors = FindShownColors(World, Entity);
+    DrawPanel(World, Entity, Placed, Place, Scissor, Colors, Out);
+    DrawWidgetParts(World, Entity, Placed, Place, Scissor, Out);
+    DrawPictures(World, Entity, Placed, Place, Scissor, Out);
+    DrawText(World, Entity, Placed, Place, Scissor, Colors.Text, Out);
 }
 
 void DrawScrollBar(

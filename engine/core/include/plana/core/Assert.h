@@ -80,6 +80,6 @@ inline AssertionAction ReportAssertionFailureFormatted(
 #else
 #define PLANA_ASSERT(Expression, ...) \
     do { \
-        (void)sizeof(Expression); \
+        static_assert(sizeof(Expression) != 0); \
     } while (false)
 #endif

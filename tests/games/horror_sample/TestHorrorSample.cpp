@@ -41,6 +41,7 @@
 #include "plana/games/horror_sample/Keys.h"
 #include "plana/games/horror_sample/Memos.h"
 #include "plana/games/horror_sample/Noises.h"
+#include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsRequests.h"
 #include "plana/render/Renderer.h"
 #include "plana/render/ShaderInterop.h"
@@ -98,7 +99,7 @@ public:
     SampleSession(const SampleSession&) = delete;
     SampleSession& operator=(const SampleSession&) = delete;
 
-    [[nodiscard]] plana::core::Json Call(const char* Method, const plana::core::Json& Params) {
+    plana::core::Json Call(const char* Method, const plana::core::Json& Params) {
         if (!Dispatcher.has_value()) {
             return plana::core::Json::MakeObject();
         }
@@ -116,7 +117,7 @@ public:
     void Step(plana::i32 Frames, const plana::core::Json& Input = plana::core::Json::MakeObject()) {
         plana::core::Json Repeated = Input;
         Repeated["repeat"] = Frames;
-        (void)Call("sim_step", {{"frames", Frames}, {"inputs", plana::core::Json::MakeArray({Repeated})}});
+        Call("sim_step", {{"frames", Frames}, {"inputs", plana::core::Json::MakeArray({Repeated})}});
     }
 
     void StartRound() {
@@ -715,6 +716,10 @@ TEST_CASE(
     );
     Session.Step(2);
     CHECK(Session.GameState()["state"] == "Caught");
+    CHECK(
+        World.Get<navigation::NavigationAgentRuntimeComponent>(Chaser).Status == navigation::NavigationAgentStatus::Idle
+    );
+    CHECK(World.Get<physics::CharacterMoveInputComponent>(Chaser).MoveInput == core::Vec2{0.0f, 0.0f});
     Session.Step(150);
     const core::Json Restarted = Session.GameState();
     INFO("game state after the restart: " << core::ToCompactJsonText(Restarted));
@@ -1031,7 +1036,7 @@ TEST_CASE(
     REQUIRE(RunTo(Session, -16.0, 0.0));
     REQUIRE(RunTo(Session, -16.0, 3.0));
     REQUIRE(UseAt(Session, Find("LoadingDockDoor"), -18.0, 1.2, 3.0));
-    (void)RunTo(Session, -20.0, 3.0);
+    CHECK_FALSE(RunTo(Session, -20.0, 3.0));  // Escaping ends play on the way.
 
     const core::Json End = Session.GameState();
     INFO("game state: " << core::ToCompactJsonText(End));
@@ -1149,8 +1154,8 @@ struct ChaserFrame {
     plana::core::WorldPosition64 Position{};
     plana::core::Quat Rotation{};
     plana::core::StringId State;
-    plana::u32 StateTicks = 0;
-    plana::u32 SinceSeenTicks = 0;
+    plana::f32 StateSec = 0.0f;
+    plana::f32 SinceSeenSec = 0.0f;
     plana::core::WorldPosition64 LastKnownPosition{};
 
     bool operator==(const ChaserFrame&) const = default;
@@ -1180,8 +1185,8 @@ struct ChaserFrame {
             .Position = Place.Position,
             .Rotation = Place.Rotation,
             .State = Behavior.State,
-            .StateTicks = Behavior.StateTicks,
-            .SinceSeenTicks = Behavior.SinceSeenTicks,
+            .StateSec = Behavior.StateSec,
+            .SinceSeenSec = Behavior.SinceSeenSec,
             .LastKnownPosition = World.Get<games::horror_sample::ChaserComponent>(Controller).LastKnownPosition,
         });
     }

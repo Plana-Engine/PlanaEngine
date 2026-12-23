@@ -22,6 +22,9 @@
         "Panel": {
           "style": "row"
         },
+        "UiAction": {
+          "name": "editor.content_tile"
+        },
         "UiBind": {
           "bindings": [
             {

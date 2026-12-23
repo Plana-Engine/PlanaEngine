@@ -58,6 +58,7 @@ class PhysicsWorld;
 namespace plana::gameplay {
 class IGameModule;
 struct SaveGameContents;
+struct UiActionRequest;
 }  // namespace plana::gameplay
 
 namespace plana::audio {
@@ -281,6 +282,9 @@ public:
     [[nodiscard]] u64 GetSceneGeneration() const noexcept;
     [[nodiscard]] core::Result<std::string> CookNavigation();
     [[nodiscard]] const std::string& GetLoadedScenePath() const noexcept;
+    // LoadScene also opens a prefab file by itself, on a preview stage no save keeps: its root entity, or an invalid id
+    // while a scene is loaded.
+    [[nodiscard]] world::EntityId FindOpenPrefabRoot() const;
     [[nodiscard]] core::Result<void> WriteFastRestart(std::string_view LogicalOrPhysicalPath) const;
     [[nodiscard]] core::Result<std::vector<std::string>> LoadFastRestart(std::string_view LogicalOrPhysicalPath);
     [[nodiscard]] core::Result<std::vector<std::string>> RebuildWorld();
@@ -409,6 +413,7 @@ private:
     [[nodiscard]] core::Result<void> ReapplyInstanceEdits(const core::Json& InstanceEdits);
     [[nodiscard]] core::Result<void> TryFastRestartInTrialWorld(gameplay::IGameModule* Module, core::Json Saved);
     [[nodiscard]] core::Result<std::vector<std::string>> RestoreFastRestart(core::Json Root, std::string_view Source);
+    void SendUiAction(const gameplay::UiActionRequest& Request);
     void HandleUiInput(platform::InputFrame& Input);
     void UpdateInputPrompts(const platform::InputFrame& Input);
     void SetUiTextInput(const platform::TextInputRequest& Request);
@@ -477,6 +482,7 @@ private:
     [[nodiscard]] core::Result<void> LoadSaveSlot(core::StringId Slot);
     void ApplyPendingSceneLoad();
     void ApplyPendingUiScreens();
+    [[nodiscard]] core::Result<void> RestoreUiScreens(const std::vector<std::string>& Paths);
     void ResetRuntimeSession();
     [[nodiscard]] core::Result<core::Json> ReadUiScreenFile(std::string_view Path);
     void SetRenderInterpolation(FrameContext& Context, const FrameClock& Clock, const FixedTicksResult& Ticks);

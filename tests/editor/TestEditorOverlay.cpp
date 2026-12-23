@@ -875,7 +875,7 @@ TEST_CASE("plana::editor Content Browser renders a prefab thumbnail and shows it
     Engine.ClearWorldScene("empty");
     {
         plana::editor::EditorConfig ToolsConfig{};
-        ToolsConfig.ThumbnailRendererPath = PLANA_TEST_CLI_PATH;
+        ToolsConfig.EditorExecutablePath = PLANA_TEST_CLI_PATH;
         plana::agent::EditorCommandRegistry Commands(Engine);
         plana::editor::EditorSession Session;
         REQUIRE(Session.Initialize(Commands, ToolsConfig));

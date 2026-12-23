@@ -41,8 +41,7 @@ HeaderFilterRegex: '[/\\](engine|tools|tests|games)[/\\]'
 ExcludeHeaderFilterRegex: '[/\\](vcpkg_installed|generated)[/\\]'
 FormatStyle: file
 CheckOptions:
-  # AGENTS.md rule `function-size`: long functions are where agents lose context and edit the wrong spot. Older
-  # functions over the limit carry a NOLINTNEXTLINE(readability-function-size) marker until they are split.
+  # AGENTS.md rule `function-size`: long functions are where agents lose context and edit the wrong spot.
   - key: readability-function-size.LineThreshold
     value: 200
   # A class with a custom destructor (RAII guard, owner) must say what copying and moving do; a class that deletes

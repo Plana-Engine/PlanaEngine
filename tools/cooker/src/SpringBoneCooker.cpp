@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -12,6 +13,7 @@
 #include "plana/cooker/SourceConventions.h"
 #include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
+#include "plana/core/Log.h"
 
 namespace plana::cooker {
 
@@ -251,6 +253,209 @@ asset::SpringBoneJointDescription MakeJointDescription(
     return Description;
 }
 
+class SpringBoneBuild {
+public:
+    SpringBoneBuild(
+        const VrmRawSpringBoneData& InRaw,
+        const asset::SkeletonAssetData& InSkeleton,
+        const std::unordered_map<usize, u32>& InNodeToJointIndex,
+        bool InTurnedToEngineForward
+    )
+        : Raw(InRaw)
+        , Skeleton(InSkeleton)
+        , NodeToJointIndex(InNodeToJointIndex)
+        , TurnedToEngineForward(InTurnedToEngineForward)
+        , ChildJoints(InSkeleton.Joints.size())
+        , JointIsInSpring(InSkeleton.Joints.size(), false) {
+        for (usize Index = 0; Index < Skeleton.Joints.size(); ++Index) {
+            const i32 Parent = Skeleton.Joints[Index].ParentIndex;
+            if (Parent >= 0 && std::cmp_less(Parent, Skeleton.Joints.size())) {
+                ChildJoints[static_cast<usize>(Parent)].push_back(static_cast<u32>(Index));
+            }
+        }
+    }
+
+    [[nodiscard]] asset::SpringBoneSetDescription Build() {
+        AddColliders();
+        for (const VrmRawSpring& Source : Raw.Springs) {
+            if (Source.ExpandDescendants) {
+                AddVrm0Springs(Source);
+            } else {
+                AddVrm1Spring(Source);
+            }
+        }
+        return Out.Springs.empty() ? asset::SpringBoneSetDescription{} : std::move(Out);
+    }
+
+private:
+    [[nodiscard]] std::optional<u32> FindJoint(i32 NodeIndex) const {
+        const auto Found =
+            NodeIndex >= 0 ? NodeToJointIndex.find(static_cast<usize>(NodeIndex)) : NodeToJointIndex.end();
+        if (Found == NodeToJointIndex.end() || Found->second >= Skeleton.Joints.size()) {
+            return std::nullopt;
+        }
+        return Found->second;
+    }
+
+    void AddColliders() {
+        std::vector<std::optional<u32>> CookedColliderIndices(Raw.Colliders.size());
+        for (usize Index = 0; Index < Raw.Colliders.size(); ++Index) {
+            const VrmRawSpringCollider& Source = Raw.Colliders[Index];
+            const std::optional<u32> Joint = FindJoint(Source.NodeIndex);
+            if (!Joint.has_value()) {
+                continue;
+            }
+            CookedColliderIndices[Index] = static_cast<u32>(Out.Colliders.size());
+            asset::SpringBoneColliderDescription& Collider = Out.Colliders.emplace_back();
+            Collider.JointIndex = static_cast<i32>(*Joint);
+            Collider.JointName = Skeleton.Joints[*Joint].Name;
+            Collider.Shape = Source.Shape;
+            Collider.Offset = Source.Offset;
+            Collider.Tail = (Source.Shape == asset::SpringBoneColliderShape::Capsule) ? Source.Tail : Source.Offset;
+            Collider.Radius = Source.Radius;
+        }
+        for (const VrmRawSpringColliderGroup& Source : Raw.ColliderGroups) {
+            asset::SpringBoneColliderGroupDescription& Group = Out.ColliderGroups.emplace_back();
+            Group.Name = Source.Name;
+            for (const u32 RawIndex : Source.ColliderIndices) {
+                const std::optional<u32> CookedIndex =
+                    RawIndex < CookedColliderIndices.size() ? CookedColliderIndices[RawIndex] : std::nullopt;
+                if (CookedIndex.has_value()) {
+                    Group.ColliderIndices.push_back(*CookedIndex);
+                }
+            }
+        }
+    }
+
+    [[nodiscard]] asset::SpringBoneSpringDescription MakeSpringWithoutJoints(
+        const VrmRawSpring& Source,
+        std::string Name
+    ) const {
+        asset::SpringBoneSpringDescription Spring{};
+        Spring.Name = std::move(Name);
+        for (const u32 GroupIndex : Source.ColliderGroupIndices) {
+            if (GroupIndex < Out.ColliderGroups.size()) {
+                Spring.ColliderGroupIndices.push_back(GroupIndex);
+            }
+        }
+        if (const std::optional<u32> Center = FindJoint(Source.CenterNodeIndex); Center.has_value()) {
+            Spring.CenterJointIndex = static_cast<i32>(*Center);
+            Spring.CenterJointName = Skeleton.Joints[*Center].Name;
+        }
+        return Spring;
+    }
+
+    void AddJoint(asset::SpringBoneSpringDescription& Spring, const VrmRawSpringJoint& RawJoint, u32 Joint) {
+        JointIsInSpring[Joint] = true;
+        Spring.Joints.push_back(
+            MakeJointDescription(RawJoint, Skeleton.Joints[Joint].Name, Joint, TurnedToEngineForward)
+        );
+    }
+
+    [[nodiscard]] std::string_view WhyJointEndsChain(
+        const asset::SpringBoneSpringDescription& Spring,
+        std::optional<u32> Joint
+    ) const {
+        if (!Joint.has_value()) {
+            return "is not in the cooked skeleton";
+        }
+        if (JointIsInSpring[*Joint]) {
+            return "is already in another spring";
+        }
+        if (!Spring.Joints.empty() && Skeleton.Joints[*Joint].ParentIndex != Spring.Joints.back().JointIndex) {
+            return "is not a child of the joint before it";
+        }
+        return {};
+    }
+
+    // VRM 1.0 lists the joints of the chain. A last node that the cooked skeleton leaves out is the chain's tail.
+    void AddVrm1Spring(const VrmRawSpring& Source) {
+        asset::SpringBoneSpringDescription Spring = MakeSpringWithoutJoints(Source, Source.Name);
+        for (usize Index = 0; Index < Source.Joints.size(); ++Index) {
+            const VrmRawSpringJoint& RawJoint = Source.Joints[Index];
+            const std::optional<u32> Joint = FindJoint(RawJoint.NodeIndex);
+            const bool IsLast = Index + 1u == Source.Joints.size();
+            if (!Joint.has_value() && IsLast && !Spring.Joints.empty()) {
+                Spring.EndTailLocalOffset = RawJoint.NodeLocalTranslation;
+                break;
+            }
+            if (const std::string_view Reason = WhyJointEndsChain(Spring, Joint);
+                !Joint.has_value() || !Reason.empty()) {
+                PLANA_LOG_WARN(
+                    "Spring '{}' ends before joint {}: node {} {}",
+                    Source.Name,
+                    Index,
+                    RawJoint.NodeIndex,
+                    Reason
+                );
+                break;
+            }
+            AddJoint(Spring, RawJoint, *Joint);
+            for (const i32 SideNode : RawJoint.SideNodeIndices) {
+                if (const std::optional<u32> SideJoint = FindJoint(SideNode); SideJoint.has_value()) {
+                    Spring.Joints.back().SideJointNames.push_back(Skeleton.Joints[*SideJoint].Name);
+                }
+            }
+        }
+        const bool HasVirtualTail = glm::dot(Spring.EndTailLocalOffset, Spring.EndTailLocalOffset) > 1e-12f;
+        if (Spring.Joints.size() >= 2u || (Spring.Joints.size() == 1u && HasVirtualTail)) {
+            Out.Springs.push_back(std::move(Spring));
+        }
+    }
+
+    // VRM 0.x lists root bones: every descendant swings toward its first child, and each further child starts a chain.
+    void AddVrm0Springs(const VrmRawSpring& Source) {
+        usize ChainCount = 0;
+        for (const VrmRawSpringJoint& RawRoot : Source.Joints) {
+            std::vector<u32> ChainStarts;
+            if (const std::optional<u32> Root = FindJoint(RawRoot.NodeIndex); Root.has_value()) {
+                ChainStarts.push_back(*Root);
+            }
+            for (usize Next = 0; Next < ChainStarts.size(); ++Next) {
+                asset::SpringBoneSpringDescription Spring =
+                    MakeSpringWithoutJoints(Source, std::format("{}#{}", Source.Name, ChainCount));
+                AddChainOfFirstChildren(Spring, RawRoot, ChainStarts[Next], ChainStarts);
+                if (!Spring.Joints.empty()) {
+                    ++ChainCount;
+                    Out.Springs.push_back(std::move(Spring));
+                }
+            }
+        }
+    }
+
+    void AddChainOfFirstChildren(
+        asset::SpringBoneSpringDescription& Spring,
+        const VrmRawSpringJoint& RawRoot,
+        u32 FirstJoint,
+        std::vector<u32>& InOutChainStarts
+    ) {
+        u32 Joint = FirstJoint;
+        while (!JointIsInSpring[Joint]) {
+            AddJoint(Spring, RawRoot, Joint);
+            const std::vector<u32>& Children = ChildJoints[Joint];
+            if (Children.empty()) {
+                Spring.EndTailLocalOffset = Vrm0LeafTailOffset(Skeleton.Joints[Joint]);
+                return;
+            }
+            InOutChainStarts.insert(InOutChainStarts.end(), Children.begin() + 1, Children.end());
+            Joint = Children.front();
+        }
+    }
+
+    [[nodiscard]] static core::Vec3 Vrm0LeafTailOffset(const asset::SkeletonJointDescription& Leaf) {
+        const core::Vec3 DirectionInParent = core::SafeNormalize(Leaf.BindTranslation, -core::Axis::Up);
+        return glm::inverse(Leaf.BindRotation) * DirectionInParent * Vrm0VirtualTailLengthM;
+    }
+
+    const VrmRawSpringBoneData& Raw;
+    const asset::SkeletonAssetData& Skeleton;
+    const std::unordered_map<usize, u32>& NodeToJointIndex;
+    const bool TurnedToEngineForward;
+    std::vector<std::vector<u32>> ChildJoints;
+    std::vector<bool> JointIsInSpring;
+    asset::SpringBoneSetDescription Out;
+};
+
 }  // namespace
 
 core::Result<VrmRawSpringBoneData> ExtractVrmSpringBones(const core::Json& RawGltfJson) {
@@ -284,174 +489,10 @@ asset::SpringBoneSetDescription BuildCookedSpringBones(
     const std::unordered_map<usize, u32>& NodeToUnifiedJointIndex,
     bool TurnedToEngineForward
 ) {
-    asset::SpringBoneSetDescription Out{};
     if (Raw.IsEmpty() || UnifiedSkeleton.Joints.empty()) {
-        return Out;
+        return {};
     }
-    const usize JointCount = UnifiedSkeleton.Joints.size();
-
-    const auto FindJoint = [&](i32 NodeIndex) -> i32 {
-        if (NodeIndex < 0) {
-            return -1;
-        }
-        const auto Found = NodeToUnifiedJointIndex.find(static_cast<usize>(NodeIndex));
-        if (Found == NodeToUnifiedJointIndex.end() || Found->second >= JointCount) {
-            return -1;
-        }
-        return static_cast<i32>(Found->second);
-    };
-
-    std::vector<i32> ColliderRemap(Raw.Colliders.size(), -1);
-    for (usize Index = 0; Index < Raw.Colliders.size(); ++Index) {
-        const VrmRawSpringCollider& Source = Raw.Colliders[Index];
-        const i32 JointIndex = FindJoint(Source.NodeIndex);
-        if (JointIndex < 0) {
-            continue;
-        }
-        asset::SpringBoneColliderDescription Destination{};
-        Destination.JointIndex = JointIndex;
-        Destination.JointName = UnifiedSkeleton.Joints[static_cast<usize>(JointIndex)].Name;
-        Destination.Shape = Source.Shape;
-        Destination.Offset = Source.Offset;
-        Destination.Tail = (Source.Shape == asset::SpringBoneColliderShape::Capsule) ? Source.Tail : Source.Offset;
-        Destination.Radius = Source.Radius;
-        ColliderRemap[Index] = static_cast<i32>(Out.Colliders.size());
-        Out.Colliders.push_back(std::move(Destination));
-    }
-
-    Out.ColliderGroups.reserve(Raw.ColliderGroups.size());
-    for (const VrmRawSpringColliderGroup& Source : Raw.ColliderGroups) {
-        asset::SpringBoneColliderGroupDescription Destination{};
-        Destination.Name = Source.Name;
-        for (const u32 RawIndex : Source.ColliderIndices) {
-            if (RawIndex < ColliderRemap.size() && ColliderRemap[RawIndex] >= 0) {
-                Destination.ColliderIndices.push_back(static_cast<u32>(ColliderRemap[RawIndex]));
-            }
-        }
-        Out.ColliderGroups.push_back(std::move(Destination));
-    }
-
-    std::vector<std::vector<u32>> Children(JointCount);
-    for (usize JIndex = 0; JIndex < JointCount; ++JIndex) {
-        const i32 Parent = UnifiedSkeleton.Joints[JIndex].ParentIndex;
-        if (Parent >= 0 && std::cmp_less(Parent, JointCount)) {
-            Children[static_cast<usize>(Parent)].push_back(static_cast<u32>(JIndex));
-        }
-    }
-
-    std::vector<u8> JointUsed(JointCount, 0u);
-
-    const auto FillSpringCommon = [&](const VrmRawSpring& Source, asset::SpringBoneSpringDescription& Destination) {
-        for (const u32 GroupIndex : Source.ColliderGroupIndices) {
-            if (GroupIndex < Out.ColliderGroups.size()) {
-                Destination.ColliderGroupIndices.push_back(GroupIndex);
-            }
-        }
-        if (const i32 CenterJoint = FindJoint(Source.CenterNodeIndex); CenterJoint >= 0) {
-            Destination.CenterJointIndex = CenterJoint;
-            Destination.CenterJointName = UnifiedSkeleton.Joints[static_cast<usize>(CenterJoint)].Name;
-        }
-    };
-
-    for (const VrmRawSpring& Source : Raw.Springs) {
-        if (!Source.ExpandDescendants) {
-            // VRM 1.0: explicit chain. Stop at the first joint missing from the cooked skeleton; a
-            // missing final tail node directly below the previous joint becomes a virtual tail.
-            asset::SpringBoneSpringDescription Destination{};
-            Destination.Name = Source.Name;
-            FillSpringCommon(Source, Destination);
-            for (usize Index = 0; Index < Source.Joints.size(); ++Index) {
-                const VrmRawSpringJoint& RawJoint = Source.Joints[Index];
-                const i32 JointIndex = FindJoint(RawJoint.NodeIndex);
-                if (JointIndex < 0) {
-                    if (Index + 1u == Source.Joints.size() && !Destination.Joints.empty()) {
-                        Destination.EndTailLocalOffset = RawJoint.NodeLocalTranslation;
-                    }
-                    break;
-                }
-                const auto JointU = static_cast<usize>(JointIndex);
-                if (JointUsed[JointU] != 0u) {
-                    break;
-                }
-                if (!Destination.Joints.empty() &&
-                    UnifiedSkeleton.Joints[JointU].ParentIndex != Destination.Joints.back().JointIndex) {
-                    break;
-                }
-                JointUsed[JointU] = 1u;
-                Destination.Joints.push_back(MakeJointDescription(
-                    RawJoint,
-                    UnifiedSkeleton.Joints[JointU].Name,
-                    static_cast<u32>(JointU),
-                    TurnedToEngineForward
-                ));
-                for (const i32 SideNode : RawJoint.SideNodeIndices) {
-                    if (const i32 SideJoint = FindJoint(SideNode); SideJoint >= 0) {
-                        Destination.Joints.back().SideJointNames.push_back(
-                            UnifiedSkeleton.Joints[static_cast<usize>(SideJoint)].Name
-                        );
-                    }
-                }
-            }
-            const bool HasVirtualTail =
-                glm::dot(Destination.EndTailLocalOffset, Destination.EndTailLocalOffset) > 1e-12f;
-            if (Destination.Joints.size() >= 2u || (Destination.Joints.size() == 1u && HasVirtualTail)) {
-                Out.Springs.push_back(std::move(Destination));
-            }
-            continue;
-        }
-
-        // VRM 0.x: every descendant of each root bone is a spring joint swinging toward its first child
-        // (leaf bones toward a virtual 7 cm tail). Branches are split into separate linear chains.
-        usize ChainOrdinal = 0;
-        for (const VrmRawSpringJoint& RawRoot : Source.Joints) {
-            const i32 RootJoint = FindJoint(RawRoot.NodeIndex);
-            if (RootJoint < 0) {
-                continue;
-            }
-            std::vector<u32> PendingChainStarts{static_cast<u32>(RootJoint)};
-            usize PendingCursor = 0;
-            while (PendingCursor < PendingChainStarts.size()) {
-                u32 Cursor = PendingChainStarts[PendingCursor++];
-                asset::SpringBoneSpringDescription Destination{};
-                Destination.Name = std::format("{}#{}", Source.Name, ChainOrdinal);
-                FillSpringCommon(Source, Destination);
-                while (JointUsed[Cursor] == 0u) {
-                    JointUsed[Cursor] = 1u;
-                    Destination.Joints.push_back(MakeJointDescription(
-                        RawRoot,
-                        UnifiedSkeleton.Joints[Cursor].Name,
-                        Cursor,
-                        TurnedToEngineForward
-                    ));
-                    const std::vector<u32>& Kids = Children[Cursor];
-                    if (Kids.empty()) {
-                        break;
-                    }
-                    for (usize KidIndex = 1; KidIndex < Kids.size(); ++KidIndex) {
-                        PendingChainStarts.push_back(Kids[KidIndex]);
-                    }
-                    Cursor = Kids[0];
-                }
-                if (Destination.Joints.empty()) {
-                    continue;
-                }
-                const auto LastU = static_cast<usize>(Destination.Joints.back().JointIndex);
-                if (Children[LastU].empty()) {
-                    const asset::SkeletonJointDescription& Leaf = UnifiedSkeleton.Joints[LastU];
-                    const core::Vec3 DirectionInParent = core::SafeNormalize(Leaf.BindTranslation, -core::Axis::Up);
-                    const core::Vec3 DirectionLocal = glm::inverse(Leaf.BindRotation) * DirectionInParent;
-                    Destination.EndTailLocalOffset = DirectionLocal * Vrm0VirtualTailLengthM;
-                }
-                ++ChainOrdinal;
-                Out.Springs.push_back(std::move(Destination));
-            }
-        }
-    }
-
-    if (Out.Springs.empty()) {
-        return asset::SpringBoneSetDescription{};
-    }
-    return Out;
+    return SpringBoneBuild(Raw, UnifiedSkeleton, NodeToUnifiedJointIndex, TurnedToEngineForward).Build();
 }
 
 }  // namespace plana::cooker

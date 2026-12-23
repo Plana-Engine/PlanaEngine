@@ -1,6 +1,3 @@
-// Per-frame GPU buffers that grow with the scene: growing them never stalls the GPU, because the old buffers and their
-// bindless slots are freed only once the frames that read them finish.
-
 #include <catch2/catch_test_macros.hpp>
 
 #include "TestConsoleSilence.h"

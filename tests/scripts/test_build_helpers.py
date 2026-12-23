@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Test for scripts/dev/build_helpers.ps1 (CTest `plana_build_helpers_test`): Remove-StaleCompilerCache removes a build
 folder's CMake cache only when the compiler it names no longer exists, as after a Visual Studio update replaces its
-MSVC folder. Windows only."""
+MSVC folder, and Test-ExeStale compares an executable with the sources it is built from. Windows only."""
 
 import os
 import subprocess
@@ -12,13 +12,17 @@ import unittest
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
 
 
-def remove_stale_compiler_cache(build_directory):
+def run_helper(command):
     helpers = os.path.join(ROOT, "scripts", "dev", "build_helpers.ps1")
-    script = f". '{helpers}'\nRemove-StaleCompilerCache -BuildDirectory '{build_directory}'"
+    script = f". '{helpers}'\n{command}"
     result = subprocess.run(
         ["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script], capture_output=True, check=True
     )
     return result.stdout.decode("utf-8").strip()
+
+
+def remove_stale_compiler_cache(build_directory):
+    return run_helper(f"Remove-StaleCompilerCache -BuildDirectory '{build_directory}'")
 
 
 def make_build_directory(root, compiler):
@@ -51,6 +55,20 @@ class RemoveStaleCompilerCacheTest(unittest.TestCase):
     def test_a_folder_without_a_cache_is_left_alone(self):
         with tempfile.TemporaryDirectory() as temporary:
             self.assertEqual(remove_stale_compiler_cache(temporary), "")
+
+
+@unittest.skipUnless(sys.platform == "win32", "the build helpers are Windows PowerShell")
+class ExeStaleTest(unittest.TestCase):
+    def test_a_newer_test_source_makes_only_the_tests_stale(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            for path, modified_sec in (("engine/Engine.cpp", 1000), ("built.exe", 2000), ("tests/Test.cpp", 3000)):
+                full = os.path.join(temporary, *path.split("/"))
+                os.makedirs(os.path.dirname(full), exist_ok=True)
+                open(full, "w").close()
+                os.utime(full, (modified_sec, modified_sec))
+            check = f"Test-ExeStale -Exe '{os.path.join(temporary, 'built.exe')}' -RepoRoot '{temporary}'"
+            self.assertEqual(run_helper(check), "False")
+            self.assertEqual(run_helper(check + " -SourceFolders ($EngineSourceFolders + 'tests')"), "True")
 
 
 if __name__ == "__main__":

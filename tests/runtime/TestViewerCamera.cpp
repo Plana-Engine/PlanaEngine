@@ -199,7 +199,6 @@ TEST_CASE("Scene cameras emit a non-shadowing Camera preview mesh while editing"
 
     const asset::MeshLease PreviewMesh = RegisterCameraPreviewMesh(Engine);
 
-    // Off by default so headless captures and gameplay stay unchanged.
     CHECK(CountCameraPreviews(Engine.BuildWorldRenderScene()) == 0u);
 
     REQUIRE(Engine.PatchTuning("debug_draw", core::Json{{"cameras", true}}));
@@ -213,13 +212,11 @@ TEST_CASE("Scene cameras emit a non-shadowing Camera preview mesh while editing"
     CHECK_FALSE(Preview.UseBindlessChecker);
     CHECK(Preview.WorldPosition.Y == Catch::Approx(2.0));
 
-    // Hide camera previews during live play when viewing through the game camera.
     Engine.SetViewerCameraEnabled(false);
     Engine.SetSimulationPaused(false);
     REQUIRE(Engine.StepFrame());
     CHECK(CountCameraPreviews(Engine.BuildWorldRenderScene()) == 0u);
 
-    // Entities that already own a MeshComponent keep their own mesh instead of adding a preview.
     Engine.SetViewerCameraEnabled(true);
     Engine.GetWorld().AddOrReplace<world::MeshComponent>(Camera).MeshAssetPath =
         core::MeshPath("engine://primitives/box");
@@ -246,14 +243,12 @@ TEST_CASE(
     REQUIRE(Engine.PatchTuning("debug_draw", core::Json{{"cameras", true}}));
     REQUIRE(Engine.StepFrame());
 
-    // The game camera never sees its own mesh.
     CHECK(CountCameraPreviews(Engine.BuildWorldRenderScene()) == 0u);
 
     // The viewer camera starts at the game camera's pose, so inside its mesh.
     Engine.SetViewerCameraEnabled(true);
     CHECK(CountCameraPreviews(Engine.BuildWorldRenderScene()) == 0u);
 
-    // Another camera is judged on its own distance.
     const world::EntityId Other = Engine.GetWorld().Spawn("Other Camera");
     Engine.GetWorld().AddOrReplace<world::TransformComponent>(
         Other,

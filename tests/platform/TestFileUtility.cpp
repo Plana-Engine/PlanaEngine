@@ -9,6 +9,7 @@
 #include "TestResult.h"
 #include "TestTemporaryPath.h"
 #include "plana/core/ByteIo.h"
+#include "plana/platform/FileSystem.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/platform/Platform.h"
 
@@ -31,6 +32,11 @@ TEST_CASE("Atomic file writes say which step failed", "[platform][file]") {
     CHECK(Message.starts_with("'" + plana::platform::PathToUtf8(Folder) + "' cannot be replaced: "));
     CHECK(std::filesystem::is_directory(Folder));
     CHECK(std::filesystem::exists(Folder / "inside.txt"));
+
+    const std::filesystem::path EmptyFolder = Temporary.Path / "empty_folder";
+    std::filesystem::create_directories(EmptyFolder);
+    CHECK_FALSE(plana::platform::WriteFileAtomic(EmptyFolder, plana::core::TextBytes(Text)));
+    CHECK(std::filesystem::is_directory(EmptyFolder));
 }
 
 TEST_CASE("Reading a file returns its exact bytes or says why it cannot", "[platform][file]") {
@@ -134,3 +140,19 @@ TEST_CASE("Files given to the window reach TakeOpenedFiles once, oldest first", 
     CHECK_FALSE(Headless.ShowOpenFileDialog("Models", "glb"));
     Headless.Shutdown();
 }
+
+#if !defined(_WIN32)
+TEST_CASE("A link to nothing does not hide the other files of a folder", "[platform][file]") {
+    plana::test::ScopedTemporaryDirectory Temporary("plana_list_files");
+    for (const char* const Name : {"a.json", "b.json", "c.json", "d.json"}) {
+        std::ofstream(Temporary.Path / Name) << "{}";
+        std::filesystem::create_symlink(Temporary.Path / "missing", Temporary.Path / (std::string("link_") + Name));
+    }
+    plana::platform::VirtualFileSystem Vfs;
+    plana::platform::VfsConfig Config{};
+    Config.GameContentRoot = Temporary.Path.string();
+    REQUIRE(Vfs.Initialize(Config));
+    CHECK(Vfs.ListFiles("game://", ".json", true).size() == 4u);
+    CHECK(Vfs.ListFiles("game://", ".json", false).size() == 4u);
+}
+#endif

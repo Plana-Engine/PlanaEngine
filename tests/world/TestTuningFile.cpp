@@ -82,7 +82,7 @@ TEST_CASE("Tuning stores load only their file format and patch only fields", "[w
         REQUIRE(plana::world::SaveTuningFile(Target, Name, Vfs, "engine://config/animation.json"));
         const std::string SavedText = plana::test::ValueOf(Vfs.ReadText("engine://config/animation.json"));
         CHECK(plana::test::ValueOf(Json::Parse(SavedText))["values"] == Json{{"lod_half_rate_distance_m", 55.0}});
-        (void)Target.ReplaceTuning(Name, Json::MakeObject());
+        REQUIRE(Target.ReplaceTuning(Name, Json::MakeObject()));
         REQUIRE(plana::world::LoadTuningFile(Target, Name, Vfs, "engine://config/animation.json"));
         CHECK(Distance() == Approx(55.0f));
         const plana::core::Result<void> Unmounted = plana::world::SaveTuningFile(Target, Name, Vfs, "animation.json");
@@ -108,7 +108,7 @@ TEST_CASE("Tuning stores load only their file format and patch only fields", "[w
                 return plana::core::Fail(plana::core::ErrorCode::InvalidData, "actions: missing");
             }
             Root["values"] = Json{{"contexts", {{"Default", {{"actions", *Actions}}}}}};
-            (void)Root.Erase("actions");
+            Root.Erase("actions");
             return {};
         };
         constexpr std::array<plana::core::SchemaUpgradeStep, 1> Steps = {WrapDefaultActionsV1ToV2};

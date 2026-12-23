@@ -1,6 +1,5 @@
 add_compile_definitions(PLANA_LOG_CATEGORY=Editor)
 add_library(plana_editor_lib STATIC
-    src/ActivityPanel.cpp
     src/AiChatPanel.cpp
     src/ChangesPanel.cpp
     src/EditorShell.cpp
@@ -21,6 +20,7 @@ add_library(plana_editor_lib STATIC
     src/FocusSelection.cpp
     src/HelpTopics.cpp
     src/PerformancePanel.cpp
+    src/PrefabWindow.cpp
     src/Shortcuts.cpp
     src/TimelinePanel.cpp
     src/TransformGizmo.cpp

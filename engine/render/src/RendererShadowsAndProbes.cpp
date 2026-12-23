@@ -346,7 +346,7 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(
         PLANA_LOG_ERROR("Failed to create the sky cubemaps");
         return;
     }
-    (void)RhiDevice.ImmediateSubmit([&](rhi::CommandList& BakeCommand) {
+    const bool Baked = RhiDevice.ImmediateSubmit([&](rhi::CommandList& BakeCommand) {
         BakeCommand
             .TextureTransition(Ibl.SkyCubeTexture, rhi::ResourceState::Undefined, rhi::ResourceState::ColorAttachment);
         BakeCommand.BindGraphicsPipeline(Pipelines.IblCubeBakePipeline);
@@ -504,10 +504,13 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(
                 rhi::ResourceState::ColorAttachment,
                 rhi::ResourceState::ShaderRead
             );
-            Ibl.BrdfLutBaked = true;
         }
     });
+    if (!Baked) {
+        return;
+    }
 
+    Ibl.BrdfLutBaked = true;
     Ibl.BakedSunDirection = SafeSunDirection;
     Ibl.BakedSunLit = SunLit;
     Ibl.BakedZenith = Environment.SkyZenithColor;

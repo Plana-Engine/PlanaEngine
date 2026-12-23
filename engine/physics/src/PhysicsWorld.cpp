@@ -319,7 +319,7 @@ void PhysicsWorld::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterRequest<RagdollRecoverRequest>();
     TargetWorld.RegisterRequest<BodyImpulseRequest>();
     TargetWorld.RegisterRequest<TeleportRequest>();
-    TargetWorld.RegisterRequest<SetVelocityRequest>();
+    TargetWorld.RegisterRequest<SetBodyVelocityRequest>();
     TargetWorld.RegisterComponent<SensorComponent>();
     TargetWorld.RegisterComponent<SensorRuntimeComponent>();
     TargetWorld.RegisterMessage<CollisionMessage>();
@@ -378,12 +378,7 @@ bool PhysicsWorld::Initialize(
 
     Impl->Config = InConfig;
     CreateSimulationState(InJobSystem, InAssetManager);
-    PLANA_LOG_INFO(
-        "Initialized Jolt PhysicsWorld (double_precision=true, deterministic={}, "
-        "max_bodies={})",
-        Impl->Config.Deterministic,
-        Impl->Config.MaxBodies
-    );
+    PLANA_LOG_INFO("Initialized Jolt PhysicsWorld (max_bodies={})", Impl->Config.MaxBodies);
     return true;
 }
 
@@ -545,7 +540,6 @@ core::Json PhysicsWorld::Inspect() const {
         {"subsystem", "plana::physics::PhysicsWorld"},
         {"initialized", true},
         {"double_precision", true},
-        {"deterministic", Impl->Config.Deterministic},
         {"gravity", {Impl->Config.Gravity.x, Impl->Config.Gravity.y, Impl->Config.Gravity.z}},
         {"max_bodies", Impl->Config.MaxBodies},
         {"max_contacts", Impl->Config.MaxContactConstraints},

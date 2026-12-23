@@ -117,7 +117,9 @@ core::Result<void> AddParticleSystems(
     TargetWorld.SetResource(particles::ParticleInstances{});
     if (core::Result<void> Added = Systems.AddSystem(
             world::MakeSystem(
-                {.Name = "render_extract.particles_step", .Stage = world::SystemStage::Animation},
+                {.Name = "render_extract.particles_step",
+                 .Stage = world::SystemStage::Animation,
+                 .InPause = world::WhilePaused::RunsInAnyPause},
                 &StepParticles,
                 RenderExtractWrite
             )

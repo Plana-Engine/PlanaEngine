@@ -182,7 +182,6 @@ TEST_CASE("Character scene physics debug draw renders without validation errors"
         "debug_draw",
         core::Json{
             {"physics_colliders", true},
-            {"physics_constraints", true},
         }
     ));
     render::ImageRgba8 DebugCaptured{};

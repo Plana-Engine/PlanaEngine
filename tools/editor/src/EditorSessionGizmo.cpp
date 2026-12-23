@@ -79,7 +79,8 @@ std::optional<GizmoPose> EditorSession::ImplState::FindGizmoPose() const {
         return std::nullopt;
     }
     const auto* const Pose = World.TryGet<world::GlobalTransformComponent>(Selection.GetActive());
-    if (Pose == nullptr) {
+    // The place of a prefab's root comes from each instance, so there is nothing to move.
+    if (Pose == nullptr || Selection.GetActive() == RuntimePtr->FindOpenPrefabRoot()) {
         return std::nullopt;
     }
     return GizmoPose{.Position = Pose->Position, .Rotation = Pose->Rotation, .Scale = Pose->Scale};

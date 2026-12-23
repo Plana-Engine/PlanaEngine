@@ -14,6 +14,7 @@
 #include "plana/core/Log.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/GameState.h"
+#include "plana/gameplay/SaveGame.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/Prefab.h"
@@ -69,6 +70,65 @@ void CheckRecordedPrefabs(world::World& Target, const core::Json& Recording, cor
     }
 }
 
+core::Result<void> CheckReplayFields(const core::Json& Recording) {
+    if (!Recording.IsObject()) {
+        return core::Fail(core::ErrorCode::InvalidData, "replay file: must be a JSON object");
+    }
+    std::string Problem;
+    const auto Require = [&](const char* Key, auto HasType, const char* What) {
+        if (!Recording.Contains(Key) || !HasType(Recording[Key])) {
+            Problem = std::format("replay file: '{}' must be {}", Key, What);
+            return false;
+        }
+        return true;
+    };
+    const auto IsWholeNumber = [](const core::Json& Value) {
+        return Value.AsU64().has_value();
+    };
+    const auto IsObject = [](const core::Json& Value) {
+        return Value.IsObject();
+    };
+    const auto IsString = [](const core::Json& Value) {
+        return Value.IsString();
+    };
+    if (!Require("schema_version", IsWholeNumber, "a whole number") ||
+        !Require("scene_path", IsString, "a string (empty when the scene had no file)") ||
+        !Require("start_scene", IsObject, "a scene object") ||
+        !Require("start_instance_edits", IsObject, "an object (uuid -> edits)") ||
+        !Require("tuning", IsObject, "an object") || !Require("world_seed", IsWholeNumber, "a whole number") ||
+        !Require(
+            "fixed_timestep_sec",
+            [](const core::Json& Value) {
+                return Value.IsNumber();
+            },
+            "a number"
+        ) ||
+        !Require("start_tick", IsWholeNumber, "a whole number") ||
+        !Require(
+            "ticks",
+            [](const core::Json& Value) {
+                return Value.IsArray();
+            },
+            "an array"
+        )) {
+        return core::Fail(core::ErrorCode::InvalidData, std::move(Problem));
+    }
+    if (Recording["schema_version"].AsU64().value_or(0) != ReplaySchemaVersion) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(
+                "replay file: schema_version {} is not supported (this build reads {})",
+                Recording["schema_version"].AsU64().value_or(0),
+                ReplaySchemaVersion
+            )
+        );
+    }
+    if (Recording.Contains("repeated_changes") && !Recording["repeated_changes"].IsArray()) {
+        return core::Fail(core::ErrorCode::InvalidData, "replay file: 'repeated_changes' must be an array");
+    }
+    return {};
+}
+
 }  // namespace
 
 std::string Runtime::ComputeSimulationStateHash() const {
@@ -84,7 +144,7 @@ std::string Runtime::ComputeSimulationStateHash() const {
         }
         core::Json EntityJson = SimWorld.SerializeEntity(Entity, core::FieldFilter::All);
         for (const std::string& Component : PerFrameComponents) {
-            (void)EntityJson["components"].Erase(Component);
+            EntityJson["components"].Erase(Component);
         }
         const std::string Text = core::ToCompactJsonText(EntityJson);
         Hash = HashBytes(Hash, Text.data(), Text.size());
@@ -123,11 +183,23 @@ void Runtime::BeginInputRecording() {
         Recording.StartInstanceEdits = world::TakeInstanceEdits(Self->ActiveWorld, Edits);
         Edits.ApplyTo(Recording.StartScene, Skipped);
     }
+    Recording.StartSave = Self->LoadedSave;
+    Recording.StartUiScreens = core::Json::MakeArray();
+    if (Self->Ui != nullptr) {
+        for (const std::string& Path : Self->Ui->GetOpenScreens()) {
+            Recording.StartUiScreens.PushBack(Path);
+        }
+    }
     Recording.Tuning = core::Json::MakeObject();
     for (const world::TuningSlot& Slot : Self->ActiveWorld.GetTunings()) {
         Recording.Tuning[std::string(Slot.Name)] = world::TuningFileJson(Self->ActiveWorld, Slot.Name);
     }
     Recording.RepeatedChanges = core::Json::MakeArray();
+    const core::Json WaitingRequests = Self->ActiveWorld.WaitingRequestsToJson();
+    for (core::Json Request : WaitingRequests.Elements()) {
+        Request["tick"] = 0u;
+        Recording.RepeatedChanges.PushBack(std::move(Request));
+    }
     const auto* const GameState = std::as_const(Self->ActiveWorld).TryGetResource<gameplay::GameStateResource>();
     Recording.StartGameState = GameState != nullptr ? GameState->Current : core::StringId{};
     Recording.WorldSeed = Self->ActiveWorld.GetDeterministicSeed();
@@ -206,6 +278,8 @@ core::Result<core::Json> Runtime::BuildInputRecording() {
         {"scene_path", Recording.ScenePath},
         {"start_scene", Recording.StartScene},
         {"start_instance_edits", Recording.StartInstanceEdits},
+        {"start_save", Recording.StartSave},
+        {"start_ui_screens", Recording.StartUiScreens},
         {"tuning", Recording.Tuning},
         {"world_seed", Recording.WorldSeed},
         {"start_game_state", Recording.StartGameState.GetText()},
@@ -242,47 +316,8 @@ core::Result<core::Json> Runtime::StartReplayOf(
     f64 WatchLastSec,
     std::optional<f64> RewindToSec
 ) {
-    if (!Recording.IsObject()) {
-        return core::Fail(core::ErrorCode::InvalidData, "replay file: must be a JSON object");
-    }
-    std::string Problem;
-    const auto Require = [&](const char* Key, auto HasType, const char* What) {
-        if (!Recording.Contains(Key) || !HasType(Recording[Key])) {
-            Problem = std::format("replay file: '{}' must be {}", Key, What);
-            return false;
-        }
-        return true;
-    };
-    const auto IsWholeNumber = [](const core::Json& Value) {
-        return Value.AsU64().has_value();
-    };
-    const auto IsObject = [](const core::Json& Value) {
-        return Value.IsObject();
-    };
-    const auto IsString = [](const core::Json& Value) {
-        return Value.IsString();
-    };
-    if (!Require("schema_version", IsWholeNumber, "a whole number") ||
-        !Require("scene_path", IsString, "a string (empty when the scene had no file)") ||
-        !Require("start_scene", IsObject, "a scene object") ||
-        !Require("start_instance_edits", IsObject, "an object (uuid -> edits)") ||
-        !Require("tuning", IsObject, "an object") || !Require("world_seed", IsWholeNumber, "a whole number") ||
-        !Require(
-            "fixed_timestep_sec",
-            [](const core::Json& Value) {
-                return Value.IsNumber();
-            },
-            "a number"
-        ) ||
-        !Require("start_tick", IsWholeNumber, "a whole number") ||
-        !Require(
-            "ticks",
-            [](const core::Json& Value) {
-                return Value.IsArray();
-            },
-            "an array"
-        )) {
-        return core::Fail(core::ErrorCode::InvalidData, std::move(Problem));
+    if (core::Result<void> Checked = CheckReplayFields(Recording); !Checked) {
+        return core::Fail(std::move(Checked).error());
     }
     const std::string ScenePath = *Recording["scene_path"].AsString();
     const std::string RecordedModule = (Recording.Contains("game_module") && Recording["game_module"].IsString())
@@ -291,16 +326,6 @@ core::Result<core::Json> Runtime::StartReplayOf(
     const std::string ExpectedHash = (Recording.Contains("end_state_hash") && Recording["end_state_hash"].IsString())
         ? *Recording["end_state_hash"].AsString()
         : std::string();
-    if (Recording["schema_version"].AsU64().value_or(0) != ReplaySchemaVersion) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            std::format(
-                "replay file: schema_version {} is not supported (this build reads {})",
-                Recording["schema_version"].AsU64().value_or(0),
-                ReplaySchemaVersion
-            )
-        );
-    }
     const f64 RecordedTimestepSec = Recording["fixed_timestep_sec"].AsF64().value_or(0.0);
     if (!SameBits(RecordedTimestepSec, Self->Config.GetFixedTimestepSec())) {
         return core::Fail(
@@ -331,27 +356,54 @@ core::Result<core::Json> Runtime::StartReplayOf(
             std::format("recorded with game module '{}', this engine runs '{}'", RecordedModule, ModuleName)
         );
     }
+    const core::Json* const RepeatedChanges = Recording.Find("repeated_changes");
+    std::optional<gameplay::SaveGameContents> Save;
+    const core::Json* const StartSave = Recording.Find("start_save");
+    if (StartSave != nullptr && !StartSave->IsNull()) {
+        const gameplay::SaveScope Scope =
+            StartSave->Contains("scope") ? gameplay::SaveScope::FastRestart : gameplay::SaveScope::Game;
+        core::Result<gameplay::SaveGameContents> Read =
+            gameplay::SaveGameFromJson(*StartSave, Self->ActiveWorld, Scope);
+        if (!Read) {
+            return core::Fail(core::ErrorCode::InvalidData, "replay file: start_save: " + Read.error().Message);
+        }
+        for (const std::string& Dropped : Read->Dropped) {
+            Warnings.PushBack(std::format("start_save: {}", Dropped));
+        }
+        Save = *std::move(Read);
+    }
+    CheckRecordedPrefabs(Self->ActiveWorld, Recording, Warnings);
+    const core::Json& StartScene = Recording["start_scene"];
+    world::SceneEditSet KeptEdits = Self->SceneEdits;
+    if (const core::Result<void> Loaded = LoadSceneJson(
+            ScenePath,
+            StartScene,
+            core::ToCanonicalJsonText(StartScene),
+            Save.has_value() ? &*Save : nullptr,
+            Recording["start_instance_edits"]
+        );
+        !Loaded) {
+        Self->SceneEdits = std::move(KeptEdits);
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            "replay file: start_scene with start_instance_edits: " + Loaded.error().Message
+        );
+    }
     for (const auto& [Domain, Snapshot] : Recording["tuning"].Members()) {
         if (const core::Result<void> Restored = ReplaceTuning(Domain, Snapshot); !Restored) {
             Warnings.PushBack(std::format("tuning '{}' was not restored: {}", Domain, Restored.error().Message));
         }
     }
-    const core::Json* const RepeatedChanges = Recording.Find("repeated_changes");
-    if (RepeatedChanges != nullptr && !RepeatedChanges->IsArray()) {
-        return core::Fail(core::ErrorCode::InvalidData, "replay file: 'repeated_changes' must be an array");
+    std::vector<std::string> StartUiScreens;
+    if (const core::Json* const Screens = Recording.Find("start_ui_screens"); Screens != nullptr) {
+        for (const core::Json& Path : Screens->Elements()) {
+            StartUiScreens.push_back(Path.AsString() != nullptr ? *Path.AsString() : std::string());
+        }
     }
-    CheckRecordedPrefabs(Self->ActiveWorld, Recording, Warnings);
-    const core::Json& StartScene = Recording["start_scene"];
-    world::SceneEditSet KeptEdits = Self->SceneEdits;
-    if (const core::Result<void> Loaded = LoadSceneJson(ScenePath, StartScene, core::ToCanonicalJsonText(StartScene));
-        !Loaded) {
-        return core::Fail(core::ErrorCode::InvalidData, "replay file: start_scene: " + Loaded.error().Message);
+    if (const core::Result<void> Restored = RestoreUiScreens(StartUiScreens); !Restored) {
+        Warnings.PushBack(std::format("the open UI screens were not restored: {}", Restored.error().Message));
     }
-    if (const core::Result<void> Edited =
-            world::ApplyInstanceEdits(Self->ActiveWorld, Recording["start_instance_edits"]);
-        !Edited) {
-        return core::Fail(core::ErrorCode::InvalidData, "replay file: start_instance_edits: " + Edited.error().Message);
-    }
+    Self->LoadedSave = StartSave != nullptr ? *StartSave : core::Json{};
     if (Rewinding) {
         Self->SceneEdits = std::move(KeptEdits);
         Self->Rewind.SceneGeneration = Self->SceneGeneration;

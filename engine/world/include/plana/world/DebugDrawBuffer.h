@@ -21,7 +21,6 @@ struct DebugDrawParams {
     bool PhysicsColliders = false;
     bool PhysicsContacts = false;
     bool PhysicsVelocities = false;
-    bool PhysicsConstraints = false;
     bool HumanoidSkeleton = false;
     bool Locomotion = false;
     bool PlayerStarts = false;

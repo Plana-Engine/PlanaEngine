@@ -126,8 +126,8 @@ TEST_CASE("Prefab hot reload patches only what the file changed in every instanc
     CHECK(Lamps.Target.GetAliveEntityCount() == 6u);
 
     plana::core::Json Version3 = Version2;
-    REQUIRE(Version3["entities"].EraseElement(2));
-    REQUIRE(Version3["entities"][0]["components"].Erase("Mesh"));
+    Version3["entities"].EraseElement(2);
+    Version3["entities"][0]["components"].Erase("Mesh");
     REQUIRE(Lamps.Target.GetPrefabs().Reload(Lamps.Target, LampPrefab(), Version3));
     CHECK(Lamps.Target.GetAliveEntityCount() == 4u);
     CHECK(Lamps.Target.TryGet<plana::world::MeshComponent>(First) == nullptr);

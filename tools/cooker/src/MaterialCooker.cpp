@@ -6,6 +6,7 @@
 #include <format>
 #include <fstream>
 #include <optional>
+#include <ranges>
 #include <set>
 #include <string>
 #include <string_view>
@@ -128,8 +129,7 @@ void ReadCustomShaderField(core::JsonObjectReader& Reader, std::string& OutPath)
     std::string_view ErrorPath,
     asset::MaterialAssetData& InOutMaterial
 ) {
-    for (const auto& [Key, Value] : Document.Members()) {
-        (void)Value;
+    for (const std::string& Key : Document.Members() | std::views::keys) {
         if (!IsKnownMaterialInstanceKey(Key)) {
             return core::Fail(core::ErrorCode::InvalidData, std::format("{}: unknown key '{}'", ErrorPath, Key));
         }
@@ -187,6 +187,11 @@ void ReadCustomShaderField(core::JsonObjectReader& Reader, std::string& OutPath)
     return {};
 }
 
+[[nodiscard]] std::filesystem::path EngineContentRootFor(const std::filesystem::path& ContentRoot) {
+    const std::filesystem::path Games = ContentRoot.parent_path().parent_path();
+    return Games.filename() == "games" ? Games.parent_path() / "content" : ContentRoot;
+}
+
 [[nodiscard]] core::Result<std::filesystem::path> ResolveParentMaterialPath(
     const std::filesystem::path& ChildPath,
     std::string_view ParentReference
@@ -218,7 +223,9 @@ void ReadCustomShaderField(core::JsonObjectReader& Reader, std::string& OutPath)
                 )
             );
         }
-        std::filesystem::path Candidate = ContentRoot / Utf8ToPath(Relative);
+        const std::filesystem::path NamedRoot =
+            ParentReference.starts_with(EnginePrefix) ? EngineContentRootFor(ContentRoot) : ContentRoot;
+        std::filesystem::path Candidate = NamedRoot / Utf8ToPath(Relative);
         if (!IsMaterialInstanceFileName(PathToUtf8(Candidate.filename()))) {
             Candidate += MaterialFileSuffix;
         }
@@ -227,7 +234,10 @@ void ReadCustomShaderField(core::JsonObjectReader& Reader, std::string& OutPath)
 
     const std::filesystem::path RelativePath = Utf8ToPath(ParentReference);
     if (RelativePath.is_absolute()) {
-        return core::Fail(core::ErrorCode::InvalidData, "parent must be a relative path or content:// path");
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            "parent must be a relative path or an engine:// or game:// path"
+        );
     }
     std::filesystem::path Candidate = ChildPath.parent_path() / RelativePath;
     if (!IsMaterialInstanceFileName(PathToUtf8(Candidate.filename()))) {

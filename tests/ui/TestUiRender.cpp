@@ -88,7 +88,7 @@ std::vector<ColoredNode> BuildHud(world::World& Entities) {
     ui::NodeComponent Bar{};
     Bar.Height = ui::UiLength::Px(160.0f);
     Bar.BorderRadiusPixels = core::Vec4{48.0f};
-    (void)Builder.Add(Bar, Screen, core::Vec4{0.15f, 0.2f, 0.75f, 1.0f});
+    Builder.Add(Bar, Screen, core::Vec4{0.15f, 0.2f, 0.75f, 1.0f});
 
     ui::NodeComponent Middle{};
     Middle.FlexGrowFactor = 1.0f;
@@ -97,12 +97,12 @@ std::vector<ColoredNode> BuildHud(world::World& Entities) {
     const world::EntityId Body = Builder.Add(Middle, Screen, std::nullopt);
     ui::NodeComponent Side{};
     Side.Width = ui::UiLength::Percent(25.0f);
-    (void)Builder.Add(Side, Body, core::Vec4{0.1f, 0.6f, 0.2f, 1.0f});
+    Builder.Add(Side, Body, core::Vec4{0.1f, 0.6f, 0.2f, 1.0f});
     ui::NodeComponent Main{};
     Main.FlexGrowFactor = 1.0f;
     Main.Border = {.LeftPixels = 16.0f, .RightPixels = 16.0f, .TopPixels = 16.0f, .BottomPixels = 16.0f};
     Main.BorderRadiusPixels = core::Vec4{32.0f};
-    (void)Builder.Add(Main, Body, core::Vec4{0.2f, 0.2f, 0.25f, 1.0f}, core::Vec4{0.9f, 0.9f, 0.9f, 1.0f});
+    Builder.Add(Main, Body, core::Vec4{0.2f, 0.2f, 0.25f, 1.0f}, core::Vec4{0.9f, 0.9f, 0.9f, 1.0f});
 
     ui::NodeComponent Buttons{};
     Buttons.Height = ui::UiLength::Px(160.0f);
@@ -113,9 +113,9 @@ std::vector<ColoredNode> BuildHud(world::World& Entities) {
     ui::NodeComponent Button{};
     Button.Width = ui::UiLength::Px(320.0f);
     Button.BorderRadiusPixels = core::Vec4{24.0f};
-    (void)Builder.Add(Button, Row, core::Vec4{0.8f, 0.3f, 0.1f, 1.0f});
+    Builder.Add(Button, Row, core::Vec4{0.8f, 0.3f, 0.1f, 1.0f});
     const world::EntityId Center = Builder.Add(Button, Row, core::Vec4{0.8f, 0.3f, 0.1f, 1.0f});
-    (void)Builder.Add(Button, Row, core::Vec4{0.8f, 0.3f, 0.1f, 1.0f});
+    Builder.Add(Button, Row, core::Vec4{0.8f, 0.3f, 0.1f, 1.0f});
     ui::NodeComponent Badge{};
     Badge.PositionType = ui::UiPositionType::Absolute;
     Badge.Right = ui::UiLength::Px(-32.0f);
@@ -123,7 +123,7 @@ std::vector<ColoredNode> BuildHud(world::World& Entities) {
     Badge.Width = ui::UiLength::Px(96.0f);
     Badge.Height = ui::UiLength::Px(96.0f);
     Badge.BorderRadiusPixels = core::Vec4{48.0f};
-    (void)Builder.Add(Badge, Center, core::Vec4{0.95f, 0.85f, 0.1f, 1.0f});
+    Builder.Add(Badge, Center, core::Vec4{0.95f, 0.85f, 0.1f, 1.0f});
     return Builder.Colored;
 }
 
@@ -246,7 +246,7 @@ TEST_CASE("UI text: Hangul, Latin and numbers, wrapped and aligned", "[ui][rende
         Entities.AddOrReplace<ui::TextLayoutComponent>(Entity, ui::TextLayoutComponent{.Justify = Justify});
         return Entity;
     };
-    (void)AddText("hud.title", 120.0f, ui::UiJustifyText::Center, {1.0f, 1.0f, 1.0f, 1.0f});
+    AddText("hud.title", 120.0f, ui::UiJustifyText::Center, {1.0f, 1.0f, 1.0f, 1.0f});
     const world::EntityId Health = AddText("hud.health", 72.0f, ui::UiJustifyText::Right, {0.4f, 0.95f, 0.5f, 1.0f});
     auto* HealthText = Entities.TryGet<ui::TextComponent>(Health);
     HealthText->Args.Set("hp", core::Json(87));
@@ -339,9 +339,9 @@ TEST_CASE("UI images: 9-slice frames at three sizes and a clipped scrolling list
         Entities.AddOrReplace<ui::PanelComponent>(Entity, ui::PanelComponent{.Style = "framed"_id});
         return Entity;
     };
-    (void)AddFramed(240.0f, 240.0f);
-    (void)AddFramed(520.0f, 240.0f);
-    (void)AddFramed(240.0f, 720.0f);
+    AddFramed(240.0f, 240.0f);
+    AddFramed(520.0f, 240.0f);
+    AddFramed(240.0f, 720.0f);
 
     ui::NodeComponent ListNode{};
     ListNode.Width = ui::UiLength::Px(480.0f);
@@ -386,7 +386,7 @@ TEST_CASE("UI images: 9-slice frames at three sizes and a clipped scrolling list
     CHECK(IsNearColor(PixelAt(Captured, ListX, ListTop - 3u), core::Vec4{0.05f, 0.06f, 0.08f, 1.0f}));
     CHECK(Entities.Get<ui::NodeRuntimeComponent>(FirstRow).PositionPixels.y < ListBox->PositionPixels.y);
     CHECK(Ui->Inspect()["images"] == core::Json(2u));
-    (void)test::SaveTestImage("ui_image_slices", Captured);
+    test::SaveTestImage("ui_image_slices", Captured);
     test::CheckGoldenImage(
         "ui_image_slices.png",
         Captured,
@@ -467,7 +467,7 @@ TEST_CASE(
     CHECK(IsNearColor(PixelAtCenter(Fades[0]), Background));
     CHECK(IsNearColor(PixelAtCenter(Fades[2]), Faded));
     CHECK(Entities.Get<ui::NodeRuntimeComponent>(Fades[1]).DrawOpacity == 0.5f);
-    (void)test::SaveTestImage("ui_transform_fade", Captured);
+    test::SaveTestImage("ui_transform_fade", Captured);
     test::CheckGoldenImage(
         "ui_transform_fade.png",
         Captured,

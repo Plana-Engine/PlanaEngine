@@ -6,7 +6,6 @@
 
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/SystemWorld.h"
-#include "plana/world/Time.h"
 #include "plana/world/World.h"
 
 namespace plana::gameplay {
@@ -75,16 +74,10 @@ core::Result<void> AddUiActionName(world::World& TargetWorld, std::string_view N
 
 namespace {
 
-using UiActionWorld = world::SystemWorld<
-    world::Reads<world::FixedTime>,
-    world::Writes<UiActionMessage>,
-    world::Sends<>,
-    world::Takes<UiActionRequest>>;
+using UiActionWorld =
+    world::SystemWorld<world::Reads<>, world::Writes<UiActionMessage>, world::Sends<>, world::Takes<UiActionRequest>>;
 
 void RelayUiActions(UiActionWorld& World) {
-    if (World.GetResource<world::FixedTime>().IsPausedByTools()) {
-        return;
-    }
     for (const UiActionRequest& Request : World.TakeRequests<UiActionRequest>()) {
         World.WriteMessage(
             UiActionMessage{
@@ -102,7 +95,12 @@ void RelayUiActions(UiActionWorld& World) {
 
 core::Result<void> AddUiActionSystems(world::SystemScheduler& Systems) {
     return Systems.AddSystem(
-        world::MakeSystem({.Name = "gameplay.ui_actions", .Stage = world::SystemStage::Input}, &RelayUiActions)
+        world::MakeSystem(
+            {.Name = "gameplay.ui_actions",
+             .Stage = world::SystemStage::Input,
+             .InPause = world::WhilePaused::RunsInGamePause},
+            &RelayUiActions
+        )
     );
 }
 

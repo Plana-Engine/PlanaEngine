@@ -36,7 +36,7 @@ struct PacingRun {
     const audio::AudioPacerConfig Pacer{};
     Engine.EnableOutputRing(9600);
     std::vector<f32> Silence(static_cast<usize>(Pacer.TargetBufferedFrames) * 2u, 0.0f);
-    (void)Engine.ReadFrames(Pacer.TargetBufferedFrames, Silence);
+    Engine.ReadFrames(Pacer.TargetBufferedFrames, Silence);
     std::vector<f32> Device(static_cast<usize>(DevicePeriodFrames) * 2u);
 
     core::FixedTimestepStepper Stepper(1.0 / 60.0);
@@ -53,12 +53,12 @@ struct PacingRun {
         const f64 Scale = Paced ? audio::ComputeAudioPaceScale(Engine.GetOutputBufferedFrames(), Pacer) : 1.0;
         const core::FixedStepResult Step = Stepper.Advance(FrameSec * Scale);
         for (u32 Tick = 0; Tick < Step.Ticks; ++Tick) {
-            (void)Engine.ReadFrames(TickFrames, {});
+            Engine.ReadFrames(TickFrames, {});
         }
         DeviceFramesOwed += FrameSec * 48000.0 * (1.0 + DeviceDrift);
         while (DeviceFramesOwed >= DevicePeriodFrames) {
             DeviceFramesOwed -= DevicePeriodFrames;
-            (void)Engine.PullOutputFrames(DevicePeriodFrames, Device);
+            Engine.PullOutputFrames(DevicePeriodFrames, Device);
             SecondSum += static_cast<f64>(Engine.GetOutputBufferedFrames());
             ++SecondSamples;
         }
@@ -95,7 +95,7 @@ TEST_CASE("Audio output ring hands mixed frames to the device in order", "[audio
     }
     const audio::AudioStreamHandle Stream = *StreamOpened;
     REQUIRE(Stream.IsValid());
-    REQUIRE(Engine.Play(Stream));
+    Engine.Play(Stream);
     Engine.EnableOutputRing(2000);
 
     std::vector<f32> Mixed(static_cast<usize>(TickFrames) * 2u);
@@ -135,25 +135,25 @@ TEST_CASE("Suspended output queues nothing and resumes at the target latency", "
     REQUIRE(Engine.Initialize({}));
     Engine.EnableOutputRing(9600);
     CHECK_FALSE(Engine.IsOutputSuspended());
-    (void)Engine.ReadFrames(TickFrames, {});
+    Engine.ReadFrames(TickFrames, {});
     CHECK(Engine.GetOutputBufferedFrames() == TickFrames);
 
     Engine.SetOutputSuspended(true, 2400);
     CHECK(Engine.IsOutputSuspended());
     for (u32 Tick = 0; Tick < 10u; ++Tick) {
-        (void)Engine.ReadFrames(TickFrames / 2u, {});
+        Engine.ReadFrames(TickFrames / 2u, {});
     }
     CHECK(Engine.GetClockFrames() == TickFrames + (5u * TickFrames));
     CHECK(Engine.GetOutputBufferedFrames() == TickFrames);
     CHECK(Engine.GetOutputOverflowFrames() == 0u);
     std::vector<f32> Device(static_cast<usize>(TickFrames) * 2u);
-    (void)Engine.PullOutputFrames(TickFrames, Device);
+    Engine.PullOutputFrames(TickFrames, Device);
     CHECK(Engine.GetOutputBufferedFrames() == 0u);
 
     Engine.SetOutputSuspended(false, 2400);
     CHECK(Engine.GetOutputBufferedFrames() == 2400u);
     CHECK(Engine.GetOutputRefillFrames() == 2400u);
-    (void)Engine.ReadFrames(TickFrames, {});
+    Engine.ReadFrames(TickFrames, {});
     CHECK(Engine.GetOutputBufferedFrames() == 2400u + TickFrames);
     Engine.SetOutputSuspended(true, 2400);
     Engine.SetOutputSuspended(false, 2400);

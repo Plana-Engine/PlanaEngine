@@ -7,7 +7,9 @@
 #include <string>
 #include <vector>
 
+#include "PrefabWindow.h"
 #include "plana/core/Math.h"
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/rhi/Device.h"
 #include "plana/ui/UiWorld.h"
@@ -44,7 +46,7 @@ public:
     ContentBrowserPanel(
         agent::EditorCommandRegistry& InCommands,
         rhi::SamplerHandle InThumbnailSampler,
-        std::string RendererPath
+        std::string ExecutablePath
     );
     ~ContentBrowserPanel();
 
@@ -52,9 +54,11 @@ public:
     ContentBrowserPanel& operator=(const ContentBrowserPanel&) = delete;
 
     // Renders missing thumbnails one at a time and writes the page's tiles into Shell; Shown: its tab is selected.
-    void Update(bool Shown, EditorShell& Shell);
-    // The page's Refresh button and "Show engine content" checkbox.
+    void Update(bool Shown, EditorShell& Shell, f64 FrameDeltaSec);
+    // The page's Refresh button, "Show engine content" checkbox and tiles (a double click opens the prefab).
     void RunAction(const ui::UiRequestedAction& Action);
+    // Opens Prefab in its own Editor window; the page's status line says when it cannot.
+    core::Result<void> OpenPrefabWindow(const core::PrefabPath& Prefab);
     // Lists the prefabs again (after an import adds one).
     void Refresh();
     [[nodiscard]] usize CountShownThumbnails() const noexcept;
@@ -67,10 +71,13 @@ private:
     struct Thumbnail {
         ThumbnailState State = ThumbnailState::Waiting;
         std::string ImagePath;
+        u64 ContentHash = 0;
         rhi::TextureHandle Texture{};
         u32 BindlessIndex = rhi::Device::InvalidBindlessIndex;
     };
 
+    void ClickTile(usize Index);
+    [[nodiscard]] bool HasChangedPrefab() const;
     void UpdateThumbnails();
     void StartThumbnailRender(const core::PrefabPath& Prefab, Thumbnail& Entry);
     [[nodiscard]] bool UploadThumbnail(Thumbnail& Entry);
@@ -79,7 +86,7 @@ private:
     agent::EditorCommandRegistry& Commands;
     runtime::Runtime* RuntimePtr = nullptr;
     rhi::SamplerHandle ThumbnailSampler{};
-    std::string ThumbnailRendererPath;
+    std::string EditorExecutablePath;
     std::vector<core::PrefabPath> Prefabs;
     std::map<std::string, Thumbnail, std::less<>> Thumbnails;
     std::unique_ptr<platform::ChildProcess> RenderProcess;
@@ -88,6 +95,10 @@ private:
     bool ShowEngineContent = false;
     bool ShowingContents = false;
     std::string StatusLine;
+    PrefabWindows Windows;
+    f64 NowSec = 0.0;
+    std::string ClickedPath;
+    f64 ClickedAtSec = 0.0;
 };
 
 }  // namespace plana::editor

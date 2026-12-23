@@ -1,6 +1,3 @@
-// Play and Stop (ARCHITECTURE 3.7, Edit/Play split): Stop puts back the world play began in, keeping every unsaved
-// scene edit, those made while playing included.
-
 #include <catch2/catch_test_macros.hpp>
 #include <string>
 
@@ -44,7 +41,7 @@ core::Json Invoke(agent::AgentDispatcher& Dispatcher, const std::string& Tool, c
 }
 
 void TintCrate(runtime::Runtime& Engine, agent::AgentDispatcher& Dispatcher, core::Vec4 Tint) {
-    (void)Invoke(
+    Invoke(
         Dispatcher,
         "entity_patch",
         {{"uuid", test::UuidOfNamed(Engine.GetWorld(), "Crate1")},
@@ -71,7 +68,6 @@ TEST_CASE(
 ) {
     const test::ScopedConsoleSilence ConsoleSilence;
     const core::Vec4 EditedTint{0.8f, 0.4f, 0.2f, 1.0f};
-    // Opens the scene, edits it while paused (no game time passes, so play has not started) and leaves it at Play.
     const auto EditBeforePlay = [&EditedTint](runtime::Runtime& Engine, agent::AgentDispatcher& Dispatcher) {
         Engine.SetSimulationPaused(true);
         REQUIRE(Engine.StepFrames(2) == 2u);
@@ -82,7 +78,6 @@ TEST_CASE(
         REQUIRE_FALSE(HasPlayer(Engine));
     };
 
-    // The same scene and edits that never played, a few paused ticks on.
     std::string NeverPlayedHash;
     {
         test::ThirdPersonSampleSession Reference(test::SampleSessionStart::BeforeFirstTick);
@@ -103,7 +98,6 @@ TEST_CASE(
     const core::Json EditsBeforePlay = Engine.GetSceneEdits().ToJson();
     REQUIRE_FALSE(Engine.GetSceneEdits().IsEmpty());
 
-    // Play spawns the player's character and moves it.
     Engine.SetSimulationPaused(false);
     PlayFrames(Engine, 90);
     CHECK(Engine.HasPlayStarted());
@@ -138,10 +132,10 @@ TEST_CASE("Stop keeps the edits made while playing and drops what the game chang
     REQUIRE(HasPlayer(Engine));
     const core::Vec4 PlayTint{0.1f, 0.7f, 0.3f, 1.0f};
     TintCrate(Engine, Dispatcher, PlayTint);
-    (void)Invoke(Dispatcher, "entity_spawn", {{"name", "PlacedWhilePlaying"}});
+    Invoke(Dispatcher, "entity_spawn", {{"name", "PlacedWhilePlaying"}});
     PlayFrames(Engine, 30);
     // A rewind inside the play changes nothing about where Stop goes back to.
-    (void)Invoke(Dispatcher, "sim_rewind", {{"time_sec", 0.1}});
+    Invoke(Dispatcher, "sim_rewind", {{"time_sec", 0.1}});
 
     CHECK(Invoke(Dispatcher, "sim_stop", core::Json::MakeObject())["stopped"] == true);
     REQUIRE(Engine.StepFrames(2) == 2u);
@@ -159,7 +153,7 @@ TEST_CASE("Rewind and Stop keep an unsaved move of an entity the scene file name
     agent::EditorCommandRegistry Commands(Engine);
     agent::AgentDispatcher Dispatcher(Commands, "test");
     const auto Move = [&](const std::string& Name, f64 Height) {
-        (void)Invoke(
+        Invoke(
             Dispatcher,
             "entity_patch",
             {{"uuid", test::UuidOfNamed(Engine.GetWorld(), Name)},
@@ -176,7 +170,7 @@ TEST_CASE("Rewind and Stop keep an unsaved move of an entity the scene file name
     Move("Riser1", 3.0);
     Engine.SetSimulationPaused(false);
     PlayFrames(Engine, 30);
-    (void)Invoke(Dispatcher, "sim_rewind", {{"time_sec", 0.1}});
+    Invoke(Dispatcher, "sim_rewind", {{"time_sec", 0.1}});
     CHECK(HeightOf("Riser1") == 3.0);
 
     Engine.SetSimulationPaused(false);

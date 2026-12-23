@@ -1,6 +1,3 @@
-// Perception in a running Runtime: ai.perceive finds what an observer sees in its sight cone past the colliders, and
-// the loudest noise it hears.
-
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 

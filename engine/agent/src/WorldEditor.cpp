@@ -109,6 +109,16 @@ void LookAt(world::World& TargetWorld, world::EntityId Entity, const core::World
     return {};
 }
 
+[[nodiscard]] bool SetsNoParent(const core::Json& Components) {
+    const core::Json* const ChildOf = Components.IsObject() ? Components.Find("ChildOf") : nullptr;
+    const core::Json* const Parent = ChildOf != nullptr && ChildOf->IsObject() ? ChildOf->Find("parent") : nullptr;
+    if (Parent == nullptr) {
+        return true;
+    }
+    const core::Result<core::Uuid> Id = core::FieldCodec<core::Uuid>::FromJson(*Parent);
+    return Id && !Id->IsValid();
+}
+
 }  // namespace
 
 const world::World& WorldEditor::GetWorld() const noexcept {
@@ -144,6 +154,63 @@ core::Result<void> WorldEditor::CheckNotHeld(world::EntityId Entity) const {
     );
 }
 
+core::Result<void> WorldEditor::CheckNotOpenPrefabRoot(world::EntityId Entity, std::string_view Verb) const {
+    const world::EntityId Root = TargetRuntime.FindOpenPrefabRoot();
+    if (!Root.IsValid() || Entity != Root) {
+        return {};
+    }
+    return core::Fail(
+        core::ErrorCode::Refused,
+        std::format("the root of the open prefab cannot be {}: a prefab has exactly one root", Verb)
+    );
+}
+
+// Every authored entity of an open prefab hangs under its root; what the preview stage holds is not part of it.
+core::Result<void> WorldEditor::CheckStaysInOpenPrefab(world::EntityId Entity, const EntityChanges& Changes) const {
+    const world::World& SourceWorld = GetWorld();
+    const world::EntityId Root = TargetRuntime.FindOpenPrefabRoot();
+    if (!Root.IsValid() || (Entity.IsValid() && SourceWorld.IsSpawnedAtRuntime(Entity))) {
+        return {};
+    }
+    const bool SetsParent = Changes.Components.IsObject() && Changes.Components.Contains("ChildOf");
+    if (Entity == Root) {
+        if (SetsParent) {
+            return CheckNotOpenPrefabRoot(Entity, "put under a parent");
+        }
+        if (Changes.LookAt.has_value() || (Changes.Components.IsObject() && Changes.Components.Contains("Transform"))) {
+            return core::Fail(
+                core::ErrorCode::Refused,
+                "the root's Transform is not part of a prefab: each placed instance has its own; move, turn or scale "
+                "the parts under the root instead"
+            );
+        }
+        return {};
+    }
+    const bool LosesParent =
+        std::ranges::contains(Changes.RemoveComponents, "ChildOf") || (SetsParent && SetsNoParent(Changes.Components));
+    if (LosesParent) {
+        return core::Fail(
+            core::ErrorCode::Refused,
+            std::format(
+                "a part of the open prefab needs a ChildOf parent inside it (its root is {})",
+                SourceWorld.GetUuid(Root).ToString()
+            )
+        );
+    }
+    if (!SetsParent) {
+        return {};
+    }
+    const core::Result<core::Uuid> ParentId =
+        core::FieldCodec<core::Uuid>::FromJson(Changes.Components["ChildOf"]["parent"]);
+    if (ParentId && SourceWorld.IsSpawnedAtRuntime(SourceWorld.FindEntityByUuid(*ParentId))) {
+        return core::Fail(
+            core::ErrorCode::Refused,
+            "that parent belongs to the preview stage, which is never saved; pick a parent inside the open prefab"
+        );
+    }
+    return {};
+}
+
 core::Result<void> WorldEditor::CheckChanges(world::EntityId Entity, const EntityChanges& Changes) const {
     const world::World& SourceWorld = GetWorld();
     if (!Changes.Components.IsNull()) {
@@ -155,6 +222,9 @@ core::Result<void> WorldEditor::CheckChanges(world::EntityId Entity, const Entit
     }
     if (core::Result<void> Removable = SourceWorld.CheckComponentsRemovable(Changes.RemoveComponents); !Removable) {
         return Removable;
+    }
+    if (core::Result<void> Inside = CheckStaysInOpenPrefab(Entity, Changes); !Inside) {
+        return Inside;
     }
     if (core::Result<void> Parenting =
             ValidateTransformParenting(SourceWorld, Entity, Changes.Components, Changes.LookAt.has_value());
@@ -188,10 +258,18 @@ void WorldEditor::RecordDestroyed(UndoStep& Step, world::EntityId Entity) {
 core::Result<world::EntityId> WorldEditor::Spawn(
     const core::Uuid& Id,
     const std::string& Name,
-    const core::Json& Components,
+    const core::Json& AskedComponents,
     const std::optional<core::WorldPosition64>& LookAtPoint
 ) {
     world::World& TargetWorld = MutableWorld();
+    core::Json Components = AskedComponents;
+    if (const world::EntityId PrefabRoot = TargetRuntime.FindOpenPrefabRoot();
+        PrefabRoot.IsValid() && SetsNoParent(Components)) {
+        if (Components.IsNull()) {
+            Components = core::Json::MakeObject();
+        }
+        Components["ChildOf"] = core::Json{{"parent", TargetWorld.GetUuid(PrefabRoot).ToString()}};
+    }
     if (core::Result<void> Checked =
             CheckChanges(world::EntityId{}, EntityChanges{.Components = Components, .LookAt = LookAtPoint});
         !Checked) {
@@ -225,6 +303,13 @@ core::Result<world::EntityId> WorldEditor::SpawnPrefab(
     const std::optional<core::WorldPosition64>& LookAtPoint
 ) {
     world::World& TargetWorld = MutableWorld();
+    if (TargetRuntime.FindOpenPrefabRoot().IsValid()) {
+        return core::Fail(
+            core::ErrorCode::Refused,
+            "a prefab cannot hold another prefab, and a prefab is open; add its parts with entity_spawn, or load a "
+            "scene to place instances"
+        );
+    }
     if (LookAtPoint.has_value() && Spawn.Options.Parent.IsSet()) {
         return core::Fail(
             core::ErrorCode::InvalidData,
@@ -244,6 +329,9 @@ core::Result<world::EntityId> WorldEditor::SpawnPrefab(
 }
 
 core::Result<std::vector<world::EntityId>> WorldEditor::Duplicate(world::EntityId Root) {
+    if (core::Result<void> Allowed = CheckNotOpenPrefabRoot(Root, "duplicated"); !Allowed) {
+        return core::Fail(std::move(Allowed).error());
+    }
     core::Result<std::vector<world::EntityId>> Copies = world::DuplicateEntity(MutableWorld(), Root);
     if (!Copies) {
         return Copies;
@@ -318,6 +406,9 @@ core::Result<void> WorldEditor::Change(world::EntityId Entity, const EntityChang
 }
 
 core::Result<std::vector<core::Uuid>> WorldEditor::Despawn(world::EntityId Root) {
+    if (core::Result<void> Allowed = CheckNotOpenPrefabRoot(Root, "removed"); !Allowed) {
+        return core::Fail(std::move(Allowed).error());
+    }
     world::World& TargetWorld = MutableWorld();
     const std::vector<world::EntityId> Members = TargetWorld.CollectWithDescendants(Root);
     for (const world::EntityId Member : Members) {
@@ -494,6 +585,12 @@ core::Result<std::vector<core::Uuid>> WorldEditor::Discard(std::span<const core:
 }
 
 core::Result<world::EntityId> WorldEditor::SaveAsPrefab(world::EntityId Root, const core::PrefabPath& Path) {
+    if (TargetRuntime.FindOpenPrefabRoot().IsValid()) {
+        return core::Fail(
+            core::ErrorCode::Refused,
+            "a prefab cannot hold another prefab, and a prefab is open; scene_save with another path saves a copy of it"
+        );
+    }
     world::World& TargetWorld = MutableWorld();
     const std::vector<world::EntityId> Selection = TargetWorld.CollectWithDescendants(Root);
     for (const world::EntityId Entity : Selection) {
@@ -513,7 +610,7 @@ core::Result<world::EntityId> WorldEditor::SaveAsPrefab(world::EntityId Root, co
         return core::Fail(
             core::ErrorCode::Refused,
             std::format(
-                "'{}' already exists; pick a new path (an existing prefab is edited through its instances)",
+                "'{}' already exists; pick a new path (scene_load opens an existing prefab to edit it)",
                 Path.GetPath()
             )
         );

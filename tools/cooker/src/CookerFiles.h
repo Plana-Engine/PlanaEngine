@@ -1,8 +1,5 @@
 #pragma once
 
-// Helpers shared by the cookers (glTF, audio, VMD motion): content-addressed .passet files and the
-// asset_manifest.json they are listed in, plus the small path / name rules every cooker uses.
-
 #include <filesystem>
 #include <span>
 #include <string>
@@ -32,7 +29,6 @@ using platform::WriteFileAtomic;
 // finds the model's meshes with it, so both must resolve it the same way.
 [[nodiscard]] std::string ResolveModelPrefix(std::string_view Requested, const std::filesystem::path& ModelPath);
 
-// Logical key of the cooked mesh made from glTF mesh MeshIndex: "<prefix>/mesh_<n>".
 [[nodiscard]] std::string CookedMeshKey(std::string_view ModelPrefix, usize MeshIndex);
 
 [[nodiscard]] std::string CookedFileName(const core::Uuid& ContentHash);
@@ -51,11 +47,10 @@ enum class CookedFileWrite : u8 {
 
 [[nodiscard]] std::filesystem::path ManifestPathIn(const std::filesystem::path& OutputDirectory);
 
-[[nodiscard]] core::Json LoadManifest(const std::filesystem::path& ManifestFile);
+[[nodiscard]] core::Result<core::Json> LoadManifest(const std::filesystem::path& ManifestFile);
 
 [[nodiscard]] core::Json ManifestAssetEntry(const core::Uuid& ContentHash, asset::AssetKind Kind);
 
-// Writes the manifest as canonical JSON (atomic).
 [[nodiscard]] core::Result<void> WriteManifest(const std::filesystem::path& ManifestFile, const core::Json& Manifest);
 
 struct CookedFile {

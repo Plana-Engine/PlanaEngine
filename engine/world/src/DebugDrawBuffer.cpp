@@ -21,7 +21,6 @@ const core::TypeDescriptor& DebugDrawParams::DescribeType() {
             .Describe("Jolt collision contact points and normals")
             .Field("PhysicsVelocities", &Self::PhysicsVelocities)
             .Describe("Linear velocity vectors of dynamic bodies and characters")
-            .Field("PhysicsConstraints", &Self::PhysicsConstraints)
             .Describe("Physics constraint wireframes")
             .Field("HumanoidSkeleton", &Self::HumanoidSkeleton)
             .Describe("Humanoid skeleton joints, bone sockets and foot IK probes")

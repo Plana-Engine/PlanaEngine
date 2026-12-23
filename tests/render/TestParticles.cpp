@@ -321,7 +321,7 @@ TEST_CASE(
     NoThickness["surface_thickness_m"] = 0.0;
     CHECK(ParseError(WithUpdateModule(NoThickness)).starts_with("emitters[0].update[0].surface_thickness_m"));
     core::Json Missing = Collision;
-    REQUIRE(Missing.Erase("friction"));
+    Missing.Erase("friction");
     CHECK(ParseError(WithUpdateModule(Missing)).find(".friction: is required") != std::string::npos);
 }
 
@@ -1177,8 +1177,8 @@ void SaveAndCompare(
 ) {
     OutLargestDifference = 0.0;
     for (usize Index = 0; Index < Script.size(); ++Index) {
-        (void)test::SaveTestImage(std::format("particles_{}_with", Script[Index].Name), Frames[Index].first);
-        (void)test::SaveTestImage(std::format("particles_{}_without", Script[Index].Name), Frames[Index].second);
+        test::SaveTestImage(std::format("particles_{}_with", Script[Index].Name), Frames[Index].first);
+        test::SaveTestImage(std::format("particles_{}_without", Script[Index].Name), Frames[Index].second);
         const double Difference = test::MeanAbsoluteDifference(Frames[Index].first, Frames[Index].second);
         UNSCOPED_INFO(Script[Index].Name << " mean difference " << Difference);
         OutLargestDifference = std::max(OutLargestDifference, Difference);
@@ -1307,8 +1307,8 @@ TEST_CASE(
     Red.Intensity = 20.0f;
     Red.RangeM = 4.0f;
     const render::ImageRgba8 RedLit = RenderSprites(TargetRenderer, {TestSprite(1u)}, {Red});
-    (void)test::SaveTestImage("particles_local_light_without", Unlit);
-    (void)test::SaveTestImage("particles_local_light_with", RedLit);
+    test::SaveTestImage("particles_local_light_without", Unlit);
+    test::SaveTestImage("particles_local_light_with", RedLit);
     UNSCOPED_INFO("red " << CenterChannelMean(Unlit, 0u) << " -> " << CenterChannelMean(RedLit, 0u));
     CHECK(CenterChannelMean(RedLit, 0u) > CenterChannelMean(Unlit, 0u) + 10.0);
     CHECK(CenterChannelMean(RedLit, 2u) < CenterChannelMean(RedLit, 0u));
@@ -1331,8 +1331,8 @@ TEST_CASE(
     Fast.Key = 4u;
     Fast.VelocityStretchSec = 0.4f;
     const render::ImageRgba8 Stretched = RenderSprites(TargetRenderer, {Fast}, {}, {}, Sideways);
-    (void)test::SaveTestImage("particles_stretch_without", Round2);
-    (void)test::SaveTestImage("particles_stretch_with", Stretched);
+    test::SaveTestImage("particles_stretch_without", Round2);
+    test::SaveTestImage("particles_stretch_with", Stretched);
     const render::ImageRgba8 Empty = RenderSprites(TargetRenderer, {});
     CHECK(test::MeanAbsoluteDifference(Stretched, Empty) > test::MeanAbsoluteDifference(Round2, Empty) * 1.5);
 
@@ -1407,10 +1407,10 @@ TEST_CASE("Particles: a ribbon joins a moving emitter's particles into one strip
     Emitter.TexturePath = "engine://particles/textures/spark_streak";
     const render::ImageRgba8 Textured = RenderMovingEmitter(TargetRenderer, Emitter, 8, From, To);
     const render::ImageRgba8 Empty = RenderSprites(TargetRenderer, {});
-    (void)test::SaveTestImage("particles_ribbon_without", Dots);
-    (void)test::SaveTestImage("particles_ribbon_with", Strip);
-    (void)test::SaveTestImage("particles_ribbon_spread", Spread);
-    (void)test::SaveTestImage("particles_ribbon_textured", Textured);
+    test::SaveTestImage("particles_ribbon_without", Dots);
+    test::SaveTestImage("particles_ribbon_with", Strip);
+    test::SaveTestImage("particles_ribbon_spread", Spread);
+    test::SaveTestImage("particles_ribbon_textured", Textured);
     const double DotsCover = test::MeanAbsoluteDifference(Dots, Empty);
     const double StripCover = test::MeanAbsoluteDifference(Strip, Empty);
     UNSCOPED_INFO("dots " << DotsCover << ", strip " << StripCover);
@@ -1508,8 +1508,8 @@ TEST_CASE("Particles: mesh particles draw as lit mesh instances and vanish when 
     Debris.Key = 41u;
     Debris.MeshPath = "engine://primitives/box";
     const render::ImageRgba8 Meshes = RenderDebris(TargetRenderer, Debris, 20);
-    (void)test::SaveTestImage("particles_mesh_without", Sprites);
-    (void)test::SaveTestImage("particles_mesh_with", Meshes);
+    test::SaveTestImage("particles_mesh_without", Sprites);
+    test::SaveTestImage("particles_mesh_with", Meshes);
     UNSCOPED_INFO("sprites vs meshes " << test::MeanAbsoluteDifference(Sprites, Meshes));
     CHECK(test::MeanAbsoluteDifference(Sprites, Meshes) > 1e-3);
 
@@ -1545,8 +1545,8 @@ TEST_CASE("Particles: sort priority orders emitters; fog in front dims them", "[
     Red.Key = 12u;
     Red.SortPriority = 1;
     const render::ImageRgba8 ByPriority = RenderSprites(TargetRenderer, {Red, Blue});
-    (void)test::SaveTestImage("particles_order_by_distance", ByDistance);
-    (void)test::SaveTestImage("particles_order_by_priority", ByPriority);
+    test::SaveTestImage("particles_order_by_distance", ByDistance);
+    test::SaveTestImage("particles_order_by_priority", ByPriority);
     UNSCOPED_INFO(
         "distance r " << CenterChannelMean(ByDistance, 0u) << " b " << CenterChannelMean(ByDistance, 2u)
                       << ", priority r " << CenterChannelMean(ByPriority, 0u) << " b "
@@ -1565,8 +1565,8 @@ TEST_CASE("Particles: sort priority orders emitters; fog in front dims them", "[
     Fog.TemporalBlend = 0.0f;
     Lamp.Key = 14u;
     const render::ImageRgba8 Fogged = RenderSprites(TargetRenderer, {Lamp}, {}, Fog);
-    (void)test::SaveTestImage("particles_fog_without", Clear);
-    (void)test::SaveTestImage("particles_fog_with", Fogged);
+    test::SaveTestImage("particles_fog_without", Clear);
+    test::SaveTestImage("particles_fog_with", Fogged);
     UNSCOPED_INFO("fog " << CenterChannelMean(Clear, 1u) << " -> " << CenterChannelMean(Fogged, 1u));
     CHECK(CenterChannelMean(Fogged, 1u) < CenterChannelMean(Clear, 1u) * 0.7);
 
@@ -1605,7 +1605,7 @@ TEST_CASE("Particles: the particle showcase scene draws every effect", "[render]
     }
     render::ImageRgba8 Image{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
-    (void)test::SaveTestImage("particle_showcase", Image);
+    test::SaveTestImage("particle_showcase", Image);
 
     const core::Json Particles = Engine.Inspect()["particles"];
     CHECK(Particles["instances"].Size() == 16u);
@@ -1831,8 +1831,8 @@ TEST_CASE("Particles: DepthCollision bounces sparks off the ground and a box", "
         CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
         Engine.Shutdown();
     }
-    (void)test::SaveTestImage("particles_depth_collision_without", Frames[0]);
-    (void)test::SaveTestImage("particles_depth_collision_with", Frames[1]);
+    test::SaveTestImage("particles_depth_collision_without", Frames[0]);
+    test::SaveTestImage("particles_depth_collision_with", Frames[1]);
 
     const u32 FirstRow = Frames[0].Height / 3u;
     const u32 Without = BrightPixelCount(Frames[0], 200u, FirstRow);
@@ -1890,7 +1890,7 @@ TEST_CASE(
     CHECK(ParseError(WithRender(Dissolve, {{"type", "Ribbon"}}))
               .starts_with("emitters[0].update[0].type: Dissolve applies to a Sprite only"));
     core::Json NoTexture = Dissolve;
-    (void)NoTexture.Erase("texture");
+    NoTexture.Erase("texture");
     CHECK(ParseError(WithRender(NoTexture, {{"type", "Sprite"}}))
               .starts_with("emitters[0].update[0].texture: is required"));
     CHECK(ParseError(
@@ -2041,8 +2041,8 @@ TEST_CASE(
     render::ImageRgba8 Gone{};
     REQUIRE(RenderMaterialEffect(GameRoot.Path, MaterialSprite(Dissolve(0.5), Soft), Half));
     REQUIRE(RenderMaterialEffect(GameRoot.Path, MaterialSprite(Dissolve(1.0), Soft), Gone));
-    (void)test::SaveTestImage("particles_dissolve_without", Whole);
-    (void)test::SaveTestImage("particles_dissolve_half", Half);
+    test::SaveTestImage("particles_dissolve_without", Whole);
+    test::SaveTestImage("particles_dissolve_half", Half);
     const u32 WholeBright = BrightPixelCount(Whole, 120u, 0u);
     const u32 HalfBright = BrightPixelCount(Half, 120u, 0u);
     const u32 GoneBright = BrightPixelCount(Gone, 120u, 0u);
@@ -2064,8 +2064,8 @@ TEST_CASE(
     render::ImageRgba8 Scrolled{};
     REQUIRE(RenderMaterialEffect(GameRoot.Path, MaterialSprite(core::Json::MakeArray(), Flowing(0.0)), Still));
     REQUIRE(RenderMaterialEffect(GameRoot.Path, MaterialSprite(core::Json::MakeArray(), Flowing(0.3)), Scrolled));
-    (void)test::SaveTestImage("particles_uv_scroll_without", Still);
-    (void)test::SaveTestImage("particles_uv_scroll_with", Scrolled);
+    test::SaveTestImage("particles_uv_scroll_without", Still);
+    test::SaveTestImage("particles_uv_scroll_with", Scrolled);
     UNSCOPED_INFO("scroll difference " << test::MeanAbsoluteDifference(Still, Scrolled));
     CHECK(test::MeanAbsoluteDifference(Still, Scrolled) > 1e-3);
     CHECK(BrightPixelCount(Still, 60u, 0u) < BrightPixelCount(Whole, 60u, 0u) * 2u);
@@ -2074,7 +2074,7 @@ TEST_CASE(
     Wobbly["uv_distortion"] = {{"texture", "engine://particles/textures/noise_perlin"}, {"strength", 0.2}};
     render::ImageRgba8 Distorted{};
     REQUIRE(RenderMaterialEffect(GameRoot.Path, MaterialSprite(core::Json::MakeArray(), Wobbly), Distorted));
-    (void)test::SaveTestImage("particles_uv_distortion_with", Distorted);
+    test::SaveTestImage("particles_uv_distortion_with", Distorted);
     UNSCOPED_INFO("distortion difference " << test::MeanAbsoluteDifference(Still, Distorted));
     CHECK(test::MeanAbsoluteDifference(Still, Distorted) > 1e-3);
 }
@@ -2141,8 +2141,8 @@ TEST_CASE("Particles: a Distortion sprite bends the view behind it and adds no l
     }
     render::ImageRgba8 Bent{};
     REQUIRE(RenderMaterialEffect(GameRoot.Path, MaterialSprite(core::Json::MakeArray(), Haze), Bent));
-    (void)test::SaveTestImage("particles_refraction_without", Plain);
-    (void)test::SaveTestImage("particles_refraction_with", Bent);
+    test::SaveTestImage("particles_refraction_without", Plain);
+    test::SaveTestImage("particles_refraction_with", Bent);
     UNSCOPED_INFO("refraction difference " << test::MeanAbsoluteDifference(Plain, Bent));
     CHECK(test::MeanAbsoluteDifference(Plain, Bent) > 1e-3);
 

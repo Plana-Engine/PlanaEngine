@@ -7,6 +7,7 @@
 #include "plana/gameplay/PlayerSpawn.h"
 #include "plana/games/third_person_sample/Prefabs.h"
 #include "plana/physics/CharacterComponents.h"
+#include "plana/physics/PhysicsComponents.h"
 #include "plana/physics/PhysicsTypes.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
@@ -97,6 +98,7 @@ const core::TypeDescriptor& CourseGoalComponent::DescribeType() {
         core::TypeBuilder<CourseGoalComponent>(
             "Third-person sample course goal: the entity's trigger Collider is the area a runner must enter."
         )
+            .Requires<physics::SensorComponent>()
             .Field("Enabled", &CourseGoalComponent::Enabled)
             .Build();
     return Descriptor;

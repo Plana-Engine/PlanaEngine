@@ -56,7 +56,7 @@ constexpr u32 FirstClick = 1000u;
     return Audio;
 }
 
-[[nodiscard]] std::vector<f32> ReadTicks(audio::AudioEngine& Engine, u32 Ticks) {
+std::vector<f32> ReadTicks(audio::AudioEngine& Engine, u32 Ticks) {
     std::vector<f32> All;
     std::vector<f32> Tick(static_cast<usize>(TickFrames) * 2u);
     for (u32 Index = 0; Index < Ticks; ++Index) {
@@ -125,11 +125,10 @@ TEST_CASE("Cooked .paudio plays back with clicks on the same frames", "[audio][c
     const audio::AudioStreamHandle Music = OpenTrack(Engine);
     CHECK(Engine.GetStreamLengthFrames(Music) == Track.Cooked->TotalFrames);
     CHECK(Engine.Inspect()["streams"].Elements()[0]["source"] == "paudio");
-    REQUIRE(Engine.Play(Music));
+    Engine.Play(Music);
     const std::vector<f32> Played = ReadTicks(Engine, static_cast<u32>(TwelveSec / TickFrames));
     CHECK(Engine.GetStreamCursorFrames(Music) == Track.Cooked->TotalFrames);
 
-    // Click onsets survive the Opus round trip on the exact frame.
     const u64 Clicks = (TwelveSec - FirstClick) / ClickSpacing;
     const std::vector<i64> Expected = FindClicks(Track.Source.Samples, Clicks);
     const std::vector<i64> Got = FindClicks(Played, Clicks);
@@ -164,10 +163,10 @@ TEST_CASE("A .paudio seek gives the same samples whatever the previous position"
     const auto ReadAfterSeek = [&](u64 StartFrame, u32 PlayTicks) {
         audio::AudioEngine Engine;
         const audio::AudioStreamHandle Music = OpenTrack(Engine);
-        REQUIRE(Engine.SeekToFrame(Music, StartFrame));
-        REQUIRE(Engine.Play(Music));
-        (void)ReadTicks(Engine, PlayTicks);
-        REQUIRE(Engine.SeekToFrame(Music, Target));
+        Engine.SeekToFrame(Music, StartFrame);
+        Engine.Play(Music);
+        ReadTicks(Engine, PlayTicks);
+        Engine.SeekToFrame(Music, Target);
         std::vector<f32> Out = ReadTicks(Engine, 30u);
         CHECK(Engine.GetStreamCursorFrames(Music) == Target + (30ULL * TickFrames));
         return Out;
@@ -180,7 +179,7 @@ TEST_CASE("A .paudio seek gives the same samples whatever the previous position"
 
     audio::AudioEngine Engine;
     const audio::AudioStreamHandle Music = OpenTrack(Engine);
-    REQUIRE(Engine.Play(Music));
+    Engine.Play(Music);
     const std::vector<f32> Continuous = ReadTicks(Engine, static_cast<u32>((Target / TickFrames) + 31u));
     const usize Base = static_cast<usize>(Target) * 2u;
     f32 MaxDiff = 0.0f;
@@ -192,7 +191,7 @@ TEST_CASE("A .paudio seek gives the same samples whatever the previous position"
 
     audio::AudioEngine Again;
     const audio::AudioStreamHandle MusicAgain = OpenTrack(Again);
-    REQUIRE(Again.Play(MusicAgain));
+    Again.Play(MusicAgain);
     CHECK(ReadTicks(Again, static_cast<u32>((Target / TickFrames) + 31u)) == Continuous);
 }
 
@@ -270,7 +269,7 @@ TEST_CASE("Audio cooker writes a content-addressed .paudio and a manifest entry"
     }
     const audio::AudioStreamHandle Music = *MusicOpened;
     REQUIRE(Music.IsValid());
-    REQUIRE(Engine.Play(Music));
+    Engine.Play(Music);
     const std::vector<f32> Out = ReadTicks(Engine, 20u);
     f32 Peak = 0.0f;
     for (usize Frame = 0; Frame < Out.size() / 2u; ++Frame) {

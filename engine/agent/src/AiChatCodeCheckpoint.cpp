@@ -8,6 +8,7 @@
 #include <fstream>
 #include <map>
 #include <optional>
+#include <ranges>
 #include <set>
 #include <sstream>
 #include <thread>
@@ -218,8 +219,7 @@ core::Result<AiChatCodeCheckpoint> BeginAiChatCodeCheckpoint(
             std::format("cannot create '{}': {}", OutCheckpoint.StorageDirectory, FileError.message())
         );
     }
-    for (const auto& [Path, Code] : *Status) {
-        (void)Code;
+    for (const std::string& Path : *Status | std::views::keys) {
         const std::filesystem::path Physical = PhysicalPath(RepositoryRoot, Path);
         AiChatCodeCheckpoint::DirtyFile File{.Path = Path};
         File.Exists = std::filesystem::is_regular_file(Physical, FileError);
@@ -259,8 +259,7 @@ core::Result<void> FinishAiChatCodeCheckpoint(AiChatCodeCheckpoint& Checkpoint) 
     for (const AiChatCodeCheckpoint::DirtyFile& File : Checkpoint.DirtyBefore) {
         Candidates.insert(File.Path);
     }
-    for (const auto& [Path, Code] : StatusAfter) {
-        (void)Code;
+    for (const std::string& Path : StatusAfter | std::views::keys) {
         Candidates.insert(Path);
     }
     for (const std::string& Path : Candidates) {

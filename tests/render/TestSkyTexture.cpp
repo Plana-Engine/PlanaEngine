@@ -94,7 +94,7 @@ TEST_CASE("A sky texture is the visible sky and the ambient light, turned by its
     SimWorld.Get<world::EnvironmentComponent>(Environment).SkyTexturePath =
         core::TexturePath{"engine://tests/four_color_sky"};
     const render::ImageRgba8 Facing = Capture();
-    (void)test::SaveTestImage("sky_texture_yaw_0", Facing);
+    test::SaveTestImage("sky_texture_yaw_0", Facing);
     const std::array<i32, 3> FacingSky = PixelAt(Facing, CenterX, SkyY);
     CHECK(FacingSky[0] > FacingSky[1] + 60);
     CHECK(FacingSky[0] > FacingSky[2] + 60);
@@ -117,7 +117,7 @@ TEST_CASE("A sky texture is the visible sky and the ambient light, turned by its
     // A left turn brings what was on the right (+X, green) to the front and leaves yellow behind the camera.
     SimWorld.Get<world::EnvironmentComponent>(Environment).SkyYawDeg = core::Degrees{90.0f};
     const render::ImageRgba8 Turned = Capture();
-    (void)test::SaveTestImage("sky_texture_yaw_90", Turned);
+    test::SaveTestImage("sky_texture_yaw_90", Turned);
     const std::array<i32, 3> TurnedSky = PixelAt(Turned, CenterX, SkyY);
     CHECK(TurnedSky[1] > TurnedSky[0] + 60);
     CHECK(TurnedSky[1] > TurnedSky[2] + 60);

@@ -1,8 +1,5 @@
 #pragma once
 
-// The engine's animation graphs of the standard skeleton (content/animation_graphs/) by name, and variants of them made
-// for one test.
-
 #include <format>
 #include <optional>
 #include <string>

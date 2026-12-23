@@ -71,14 +71,13 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
         EndPointerDrag();
         Timeline.EndDrag();
     }
-    UpdateShellState();
+    UpdateShellState(FrameContext.FrameDeltaSec);
     const bool BottomShown = Shell.GetResource().BottomPanelShown;
     const core::StringId BottomTab = Shell.GetSelectedTab("tools");
     if (BottomShown && BottomTab == "output_log"_id) {
         UpdateOutputLogRows();
     }
     UnsavedChanges.Update(*Commands, Shell.GetResource(), BottomShown && BottomTab == "changes"_id);
-    Activity.Update(*Commands, Shell.GetResource(), BottomShown && BottomTab == "activity"_id);
 
     const platform::InputFrame Keys = std::exchange(FrameKeys, {});
     const bool Typing = IsTyping();
@@ -140,6 +139,9 @@ AiChatContextInfo EditorSession::ImplState::MakeChatContext() const {
     AiChatContextInfo Info;
     Info.GameProject = std::string(GetActiveGameName());
     Info.ScenePath = RuntimePtr->GetLoadedScenePath();
+    if (const world::EntityId PrefabRoot = RuntimePtr->FindOpenPrefabRoot(); PrefabRoot.IsValid()) {
+        Info.PrefabRootUuid = RuntimePtr->GetWorld().GetUuid(PrefabRoot).ToString();
+    }
     Info.SimTick = RuntimePtr->GetStats().SimTicksExecuted;
     Info.SimulationPaused = RuntimePtr->IsSimulationPaused();
     Info.PlaySpeed = RuntimePtr->GetPlaySpeed();
@@ -200,8 +202,9 @@ void EditorSession::ImplState::OnInputStage(const runtime::FrameContext& Frame) 
     RuntimePtr->SetFreeCameraEnabled(!SuppressSimInput);
     RuntimePtr->SetViewerCameraEnabled(CurrentPlayState() == EditorPlayState::Editing);
     world::World& WorldRef = RuntimePtr->GetWorld();
+    const world::EntityId PrefabRoot = RuntimePtr->FindOpenPrefabRoot();
     for (const world::EntityId Entity : Selection.GetAll()) {
-        if (WorldRef.IsAlive(Entity)) {
+        if (WorldRef.IsAlive(Entity) && Entity != PrefabRoot) {
             MarkUndrawnEntity(WorldRef, Entity);
         }
     }
@@ -270,7 +273,7 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
         }
     );
     Impl->ContentBrowser =
-        std::make_unique<ContentBrowserPanel>(Commands, Impl->UiLinearSampler, Config.ThumbnailRendererPath);
+        std::make_unique<ContentBrowserPanel>(Commands, Impl->UiLinearSampler, Config.EditorExecutablePath);
 
     TargetRuntime.TryGetRenderer()->SetViewportCompositionMode(true);
     Impl->Immersive = false;

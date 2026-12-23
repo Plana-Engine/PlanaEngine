@@ -357,7 +357,7 @@ TEST_CASE("UI layout follows despawns and new parents", "[ui]") {
     Test.Update(1920, 1080);
     CheckBox(Test.Placed(Second), 500.0f, 500.0f, 300.0f, 100.0f);
 
-    REQUIRE(Entities.Remove<world::ChildOfComponent>(Second));
+    Entities.Remove<world::ChildOfComponent>(Second);
     Test.Update(1920, 1080);
     CHECK(Test.Placed(Second).PositionPixels == core::Vec2{0.0f, 0.0f});
 

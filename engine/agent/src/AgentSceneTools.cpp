@@ -51,11 +51,12 @@ namespace {
 }  // namespace
 
 const core::TypeDescriptor& SceneLoadParams::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<SceneLoadParams>()
-                                                       .Field("Path", &SceneLoadParams::Path)
-                                                       .Required()
-                                                       .Describe("Logical VFS path of the .scene.json file")
-                                                       .Build();
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<SceneLoadParams>()
+            .Field("Path", &SceneLoadParams::Path)
+            .Required()
+            .Describe("Logical VFS path of the .scene.json or .prefab.json file")
+            .Build();
     return Descriptor;
 }
 
@@ -121,12 +122,16 @@ core::Result<core::Json> EditorCommandRegistry::HandleSceneLoad(const SceneLoadP
         return core::Fail(core::ErrorCode::InvalidData, std::move(Loaded).error().Message);
     }
     PLANA_LOG_INFO("Loaded scene '{}' (alive={})", Path, TargetRuntime.GetWorld().GetAliveEntityCount());
-    return core::Json{
+    core::Json Response{
         {"loaded", true},
         {"path", Path},
         {"scene_name", TargetRuntime.GetWorld().GetSceneName()},
         {"alive_entities", TargetRuntime.GetWorld().GetAliveEntityCount()},
     };
+    if (const world::EntityId PrefabRoot = TargetRuntime.FindOpenPrefabRoot(); PrefabRoot.IsValid()) {
+        Response["prefab_root_uuid"] = TargetRuntime.GetWorld().GetUuid(PrefabRoot).ToString();
+    }
+    return Response;
 }
 
 core::Result<core::Json> EditorCommandRegistry::HandleSceneSave(const SceneSaveParams& Params) {

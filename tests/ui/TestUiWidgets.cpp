@@ -1,6 +1,3 @@
-// Checkbox and Slider: Buttons that hold a value. The game's value comes in through UiBind and a change goes out as
-// the Button's UiAction with the new value; their styles draw the box and check mark, and the track, fill and thumb.
-
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <optional>
@@ -147,7 +144,7 @@ TEST_CASE("A checkbox flips on a click or confirm and asks for its action with 1
     CHECK(Clicked.Actions == Actions{{.Action = "settings.vsync"_id, .Input = 1.0f}});
     CHECK(Test.Checked());
 
-    (void)Test.Ui.HandleInput(ui::UiInput{.DownPressed = true});
+    Test.Ui.HandleInput(ui::UiInput{.DownPressed = true});
     const ui::UiInputUse Confirmed = Test.Ui.HandleInput(ui::UiInput{.ConfirmPressed = true});
     CHECK(Confirmed.Actions == Actions{{.Action = "settings.vsync"_id, .Input = 0.0f}});
     CHECK_FALSE(Test.Checked());
@@ -176,7 +173,7 @@ TEST_CASE("Left and right step a focused slider; up and down still move the focu
 
     CHECK(Test.Ui.HandleInput(ui::UiInput{.DownPressed = true}).NavigationUsed);
     const world::EntityId Volume = Test.Ui.GetWorld().FindEntityByName("volume");
-    (void)Test.Ui.HandleInput(ui::UiInput{.DownPressed = true});
+    Test.Ui.HandleInput(ui::UiInput{.DownPressed = true});
     CHECK(Test.Ui.GetWorld().Resolve(Test.Ui.GetWorld().TryGetResource<ui::InputFocus>()->Focused) == Volume);
 
     const ui::UiInputUse Right = Test.Ui.HandleInput(ui::UiInput{.RightPressed = true});
@@ -185,7 +182,7 @@ TEST_CASE("Left and right step a focused slider; up and down still move the focu
     CHECK(Test.Ui.HandleInput(ui::UiInput{.LeftPressed = true}).Actions == Actions{{"settings.volume"_id, 50.0f}});
     CHECK(Test.Ui.HandleInput(ui::UiInput{.ConfirmPressed = true}).Actions.empty());
 
-    (void)Test.Ui.HandleInput(ui::UiInput{.UpPressed = true});
+    Test.Ui.HandleInput(ui::UiInput{.UpPressed = true});
     CHECK(
         Test.Ui.GetWorld().Resolve(Test.Ui.GetWorld().TryGetResource<ui::InputFocus>()->Focused) ==
         Test.Ui.GetWorld().FindEntityByName("vsync")
@@ -207,7 +204,7 @@ TEST_CASE("Bound checkboxes and sliders show the game's values, whatever the UI 
     Test.Update();
     CHECK(Test.Volume() == 100.0f);
 
-    (void)Test.Pointer({TravelStartX, SliderY}, true, true, false);
+    Test.Pointer({TravelStartX, SliderY}, true, true, false);
     CHECK(Test.Volume() == 0.0f);
     Test.Update();
     CHECK(Test.Volume() == 100.0f);
@@ -225,7 +222,7 @@ TEST_CASE("Checkbox and slider styles draw the box and check, and the track, fil
     CHECK(List.Commands[3].Rect.Min.x == Catch::Approx(288.0f));
     CHECK(List.Commands[3].Rect.Size == core::Vec2{24.0f, 24.0f});
 
-    (void)Test.Pointer({300.0f, 130.0f}, true, false, true);
+    Test.Pointer({300.0f, 130.0f}, true, false, true);
     Test.Update();
     REQUIRE(Test.Ui.GetDrawList().Commands.size() == 6u);
     CHECK(Test.Ui.GetDrawList().Commands[0].Rect.Size == core::Vec2{400.0f, 60.0f});
@@ -316,8 +313,8 @@ TEST_CASE("Widget parts follow the UI scale, the node's border, padding and UiTr
         }
     );
     CHECK(Pressed.Actions == Actions{{.Action = "settings.volume"_id, .Input = 35.0f}});
-    (void)Ui.HandleInput(ui::UiInput{.DownPressed = true});
-    (void)Ui.HandleInput(ui::UiInput{.DownPressed = true});
+    Ui.HandleInput(ui::UiInput{.DownPressed = true});
+    Ui.HandleInput(ui::UiInput{.DownPressed = true});
     CHECK(Ui.HandleInput(ui::UiInput{.RightPressed = true}).Actions == Actions{{"settings.volume"_id, 45.0f}});
 
     Ui.GetWorld().Get<ui::SliderComponent>(Ui.GetWorld().FindEntityByName("volume")).Value = 60.0f;

@@ -89,7 +89,6 @@ TEST_CASE("JobSystem multithreaded work-stealing and nested contention stress te
                             for (plana::u32 Step = 0; Step < 200; ++Step) {
                                 Spin = Spin + Step;
                             }
-                            (void)Spin;
                         }
                         LocalSum += 1;
                     }

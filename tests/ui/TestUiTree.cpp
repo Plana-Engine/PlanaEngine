@@ -1,6 +1,3 @@
-// UiTree: a virtual UiList of depth-first tree items shows a row for each item whose ancestors are expanded, indents it
-// by depth and expands or collapses an item from the TreeToggle in its row.
-
 #include <catch2/catch_test_macros.hpp>
 #include <optional>
 #include <string>
@@ -172,15 +169,14 @@ struct OutlineWorld {
         return ChildNamed(RowOf(Item), "toggle");
     }
 
-    // Clicks the toggle of Item's row and runs the frame after.
     void ClickToggle(u32 Item) {
         const auto& Placed = Ui.GetWorld().Get<ui::NodeRuntimeComponent>(ToggleOf(Item));
         const core::Vec2 Center = Placed.PositionPixels + (Placed.SizePixels * 0.5f);
-        (void)Ui.HandleInput(
+        Ui.HandleInput(
             ui::UiInput{.PointerPresent = true, .PointerPixels = Center, .PointerPressed = true, .PointerDown = true}
         );
         Update();
-        (void)Ui.HandleInput(ui::UiInput{.PointerPresent = true, .PointerPixels = Center, .PointerReleased = true});
+        Ui.HandleInput(ui::UiInput{.PointerPresent = true, .PointerPixels = Center, .PointerReleased = true});
         Update();
     }
 };
@@ -203,7 +199,6 @@ TEST_CASE("A tree toggle expands and collapses its item", "[ui][tree]") {
     CHECK(Test.Ui.GetWorld().Get<ui::CheckboxComponent>(Test.ToggleOf(0)).Checked);
     CHECK(Test.Ui.GetWorld().Get<ui::UiTreeRuntimeComponent>(Test.List()).Expanded == std::vector<u32>{0});
 
-    // Rows stack in shown order and step in by 20 px a level.
     const core::Vec2 ListAt = Test.Ui.GetWorld().Get<ui::NodeRuntimeComponent>(Test.List()).PositionPixels;
     const auto& Hall = Test.Ui.GetWorld().Get<ui::NodeRuntimeComponent>(Test.RowOf(4));
     const f32 Factor = 1.0f;

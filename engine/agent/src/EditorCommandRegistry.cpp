@@ -383,6 +383,18 @@ void EditorCommandRegistry::AddCaptureAndLogCommands(std::vector<EditorCommand>&
     );
 
     Table.push_back(
+        MakeCommand<EditorCommandKind::Control, RenderTurnaroundParams, &EditorCommandRegistry::HandleRenderTurnaround>(
+            "render_turnaround",
+            "See an entity (with its children) or the open prefab from every side in one PNG: a 3x2 sheet framed "
+            "to fit it, quarter / front / right on top, back / left / top below, always from the same places so "
+            "two sheets compare before and after an edit. Moves no camera. Uses the scene's own light; other "
+            "entities may stand in the way (a prefab open by itself has none). A closer look from one side is "
+            "render_capture with view: this result's position and look_at",
+            RenderTurnaroundParams::DescribeType().BuildJsonSchema()
+        )
+    );
+
+    Table.push_back(
         MakeCommand<EditorCommandKind::Query, CaptureReadParams, &EditorCommandRegistry::HandleCaptureRead>(
             "capture_read",
             "Read the reproduction info inside an engine capture PNG (render_capture or the PrtScr key "
@@ -488,9 +500,13 @@ void EditorCommandRegistry::AddSceneCommands(std::vector<EditorCommand>& Table) 
     Table.push_back(
         MakeCommand<EditorCommandKind::Control, SceneLoadParams, &EditorCommandRegistry::HandleSceneLoad>(
             "scene_load",
-            "Load a declarative .scene.json file via VFS and watch for hot-reload. 'path' is a "
+            "Load a declarative .scene.json file via VFS and watch for hot-reload; it replaces the loaded one and "
+            "drops its unsaved edits. 'path' is a "
             "logical VFS path such as 'engine://scenes/<name>.scene.json' or "
-            "'game://scenes/<name>.scene.json'",
+            "'game://scenes/<name>.scene.json'. A prefab ('game://prefabs/<name>.prefab.json') opens by itself "
+            "on a preview stage (light, floor, camera) that is never saved: its parts are edited with the same "
+            "entity commands, entity_spawn adds a part under its root, render_turnaround shows it from every "
+            "side, and scene_save writes the prefab for every place that uses it",
             SceneLoadParams::DescribeType().BuildJsonSchema()
         )
     );
@@ -498,7 +514,7 @@ void EditorCommandRegistry::AddSceneCommands(std::vector<EditorCommand>& Table) 
     Table.push_back(
         MakeCommand<EditorCommandKind::Control, SceneSaveParams, &EditorCommandRegistry::HandleSceneSave>(
             "scene_save",
-            "Save the loaded scene file with the changes made by entity_spawn / entity_patch since it "
+            "Save the loaded scene (or open prefab) file with the changes made by entity_spawn / entity_patch since it "
             "was loaded (values as they were set; positions the simulation moved are never saved). "
             "'path' is a logical VFS path inside a writable mount such as "
             "'game://scenes/<name>.scene.json'; without it the loaded file is saved, and another path "

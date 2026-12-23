@@ -79,6 +79,10 @@ core::Json LogMinLevelsJson() {
     return MinLevels;
 }
 
+core::Unexpected UnknownLogLevel(std::string_view Name) {
+    return core::Fail(core::ErrorCode::InvalidData, std::format("unknown log level '{}'", Name));
+}
+
 }  // namespace
 
 core::Result<core::Json> EditorCommandRegistry::HandleLogRead(const LogReadParams& Params) {
@@ -86,12 +90,14 @@ core::Result<core::Json> EditorCommandRegistry::HandleLogRead(const LogReadParam
     const u32 Limit = Params.Limit;
     const std::string& Contains = Params.Contains;
     const std::optional<core::LogCategory>& OnlyCategory = Params.Category;
-    core::LogLevel MinLevel = core::LogLevel::Warn;
-    (void)core::TryParseLogLevel(Params.MinLevel, MinLevel);
+    const std::optional<core::LogLevel> MinLevel = core::ParseLogLevel(Params.MinLevel);
+    if (!MinLevel) {
+        return UnknownLogLevel(Params.MinLevel);
+    }
 
     const core::LogHistory& History = TargetRuntime.GetLogHistory();
     const bool Filtered = !Contains.empty() || OnlyCategory.has_value();
-    core::LogHistoryReadResult Read = History.Read(AfterSequence, MinLevel, Filtered ? 100000u : Limit);
+    core::LogHistoryReadResult Read = History.Read(AfterSequence, *MinLevel, Filtered ? 100000u : Limit);
     if (Filtered) {
         std::erase_if(Read.Entries, [&Contains, &OnlyCategory](const core::LogHistoryEntry& Entry) {
             if (OnlyCategory.has_value() && Entry.Category != *OnlyCategory) {
@@ -146,13 +152,15 @@ core::Json EditorCommandRegistry::ReadNewProblems(u64 AfterSequence) {
 }
 
 core::Result<core::Json> EditorCommandRegistry::HandleLogSetLevel(const LogSetLevelParams& Params) {
-    core::LogLevel Level = core::LogLevel::Info;
-    (void)core::TryParseLogLevel(Params.Level, Level);
+    const std::optional<core::LogLevel> Level = core::ParseLogLevel(Params.Level);
+    if (!Level) {
+        return UnknownLogLevel(Params.Level);
+    }
     const std::optional<core::LogCategory>& OnlyCategory = Params.Category;
     if (OnlyCategory.has_value()) {
-        core::Logger::SetMinLevel(*OnlyCategory, Level);
+        core::Logger::SetMinLevel(*OnlyCategory, *Level);
     } else {
-        core::Logger::SetMinLevel(Level);
+        core::Logger::SetMinLevel(*Level);
     }
     return core::Json{{"min_levels", LogMinLevelsJson()}};
 }

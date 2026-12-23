@@ -3,6 +3,7 @@
 #include <cmath>
 #include <format>
 #include <limits>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -75,12 +76,14 @@ core::Result<void> ReadLogLevel(LaunchOptions& Options, std::string_view Value) 
             );
         }
     }
-    if (!core::TryParseLogLevel(LevelName, Override.Level)) {
+    const std::optional<core::LogLevel> Level = core::ParseLogLevel(LevelName);
+    if (!Level) {
         return core::Fail(
             core::ErrorCode::InvalidData,
             std::format("Unknown log level '{}' in --log-level (debug, info, warn, error, fatal)", LevelName)
         );
     }
+    Override.Level = *Level;
     Options.LogLevels.push_back(Override);
     return {};
 }
@@ -650,7 +653,7 @@ std::string GetUsageText(LaunchBuild Build) {
     std::string Text =
         "Usage: <executable> [options]\n"
         "\n"
-        "With no options at all (a double-click) the executable opens a maximized window:\n"
+        "With no options at all (a double-click) a build with a window opens it maximized:\n"
         "a game on its default scene, plana.exe on an empty world.\n";
     std::optional<LaunchFlagGroup> CurrentGroup;
     for (const LaunchFlag& Flag : GetLaunchFlags()) {

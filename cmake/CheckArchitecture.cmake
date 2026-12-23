@@ -3,7 +3,8 @@
 # `interface-only-inheritance`), no bare EntityId in components (rule `ecs-state-placement`), no
 # engine timer/job/file/process/platform headers or engine log macros in games/* (rule `multiplayer-ready`), no Vulkan outside engine/rhi/src
 # (rule `vulkan-in-rhi`), no nlohmann/json outside engine/core/src, log categories matching the module folder, plus
-# `OutError` parameters (rule `exception-boundary`), the function-size ratchet, reflected field names, milestone labels in code and fixed temp paths in tests, and the feature-module headers render_extract includes.
+# `OutError` parameters (rule `exception-boundary`), markers that turn off the function-size check, reflected field names, milestone labels in code and fixed temp paths in tests,
+# the feature-module headers render_extract includes, and the module table and diagram of docs/ARCHITECTURE.md.
 # Runs as CTest `plana_architecture_check`, independent of PLANA_ENFORCE_STYLE.
 # Usage: cmake -DSOURCE_ROOT=<repo> -P cmake/CheckArchitecture.cmake
 cmake_minimum_required(VERSION 3.25)
@@ -11,6 +12,24 @@ cmake_minimum_required(VERSION 3.25)
 if(NOT DEFINED SOURCE_ROOT)
     message(FATAL_ERROR "SOURCE_ROOT must be provided to CheckArchitecture.cmake")
 endif()
+include("${CMAKE_CURRENT_LIST_DIR}/ModuleDependencies.cmake")
+
+# Every line of a file as one list element. CMake keeps a list together inside an unclosed "[" and splits it at ";", so
+# those characters are swapped out; plana_restore_line(LINE) puts them back in the loop.
+function(plana_read_lines OUT_VAR FILE_PATH)
+    file(READ "${FILE_PATH}" TEXT)
+    string(REPLACE ";" "<semicolon>" TEXT "${TEXT}")
+    string(REPLACE "[" "<open>" TEXT "${TEXT}")
+    string(REPLACE "]" "<close>" TEXT "${TEXT}")
+    string(REPLACE "\n" ";" TEXT "${TEXT}")
+    set(${OUT_VAR} "${TEXT}" PARENT_SCOPE)
+endfunction()
+
+macro(plana_restore_line LINE_VAR)
+    string(REPLACE "<semicolon>" ";" ${LINE_VAR} "${${LINE_VAR}}")
+    string(REPLACE "<open>" "[" ${LINE_VAR} "${${LINE_VAR}}")
+    string(REPLACE "<close>" "]" ${LINE_VAR} "${${LINE_VAR}}")
+endmacro()
 
 file(GLOB_RECURSE ALL_CODE_FILES
     LIST_DIRECTORIES false
@@ -207,9 +226,10 @@ file(GLOB_RECURSE COMPONENT_HEADERS
 )
 set(ENTITY_ID_MEMBER_ERRORS "")
 foreach(HDR_PATH IN LISTS COMPONENT_HEADERS)
-    file(STRINGS "${HDR_PATH}" HDR_LINES)
+    plana_read_lines(HDR_LINES "${HDR_PATH}")
     set(CURRENT_COMPONENT "")
     foreach(HDR_LINE IN LISTS HDR_LINES)
+        plana_restore_line(HDR_LINE)
         if(HDR_LINE MATCHES "^struct ([A-Za-z0-9_]+Component)( final)?[ \t]*\\{")
             set(CURRENT_COMPONENT "${CMAKE_MATCH_1}")
         elseif(HDR_LINE MATCHES "^};")
@@ -252,14 +272,12 @@ foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
     if(NOT VULKAN_NAME_LINES)
         continue()
     endif()
-    file(READ "${FILE_PATH}" FILE_TEXT)
-    string(REPLACE ";" "<semicolon>" FILE_TEXT "${FILE_TEXT}")
-    string(REPLACE "\n" ";" FILE_LINES "${FILE_TEXT}")
+    plana_read_lines(FILE_LINES "${FILE_PATH}")
     foreach(CANDIDATE_LINE IN LISTS FILE_LINES)
+        plana_restore_line(CANDIDATE_LINE)
         string(REGEX REPLACE "\"([^\"\\\\]|\\\\.)*\"" "\"\"" CODE_ONLY "${CANDIDATE_LINE}")
         string(REGEX REPLACE "//.*$" "" CODE_ONLY "${CODE_ONLY}")
         if(CODE_ONLY MATCHES "${VULKAN_NAME_REGEX}")
-            string(REPLACE "<semicolon>" ";" CANDIDATE_LINE "${CANDIDATE_LINE}")
             list(APPEND VULKAN_CONTAINMENT_ERRORS "  - ${FILE_PATH}: ${CANDIDATE_LINE}")
         endif()
     endforeach()
@@ -356,28 +374,20 @@ if(OUT_ERROR_ERRORS)
         "${OUT_ERROR_TEXT}")
 endif()
 
-# AGENTS.md rule `function-size`: clang-tidy caps functions at 200 lines. Older functions carry a
-# NOLINTNEXTLINE(readability-function-size) marker. The marker count may not go up: a new marker means a new
-# long function, so split it instead. Removing a marker needs no edit here (pull requests run side by side, and
-# each lowering the same number broke the others); lower the number now and then to the current count.
-set(FUNCTION_SIZE_MARKER_MAX 1)
-set(FUNCTION_SIZE_MARKER_COUNT 0)
-set(FUNCTION_SIZE_MARKER_FILES "")
+# AGENTS.md rule `function-size`: clang-tidy caps functions at 200 lines, and no comment may turn that off.
+set(FUNCTION_SIZE_ERRORS "")
 foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
-    file(STRINGS "${FILE_PATH}" MARKER_LINES REGEX "NOLINTNEXTLINE\\(readability-function-size\\)")
-    list(LENGTH MARKER_LINES MARKER_LINE_COUNT)
-    if(MARKER_LINE_COUNT GREATER 0)
-        math(EXPR FUNCTION_SIZE_MARKER_COUNT "${FUNCTION_SIZE_MARKER_COUNT} + ${MARKER_LINE_COUNT}")
-        list(APPEND FUNCTION_SIZE_MARKER_FILES "  - ${FILE_PATH}: ${MARKER_LINE_COUNT}")
+    file(STRINGS "${FILE_PATH}" MARKER_LINES REGEX "NOLINT[A-Z]*\\([^)]*readability-function-size")
+    if(MARKER_LINES)
+        list(APPEND FUNCTION_SIZE_ERRORS "  - ${FILE_PATH}")
     endif()
 endforeach()
-if(FUNCTION_SIZE_MARKER_COUNT GREATER FUNCTION_SIZE_MARKER_MAX)
-    string(JOIN "\n" FUNCTION_SIZE_MARKER_TEXT ${FUNCTION_SIZE_MARKER_FILES})
+if(FUNCTION_SIZE_ERRORS)
+    string(JOIN "\n" FUNCTION_SIZE_TEXT ${FUNCTION_SIZE_ERRORS})
     message(FATAL_ERROR
-        "Found ${FUNCTION_SIZE_MARKER_COUNT} NOLINTNEXTLINE(readability-function-size) markers, the allowed maximum is "
-        "${FUNCTION_SIZE_MARKER_MAX} (AGENTS.md rule `function-size`). Split the long function into named steps "
-        "instead of adding a marker: move the code unchanged first, and put locals the steps share into a work struct "
-        "(GltfCookJob):\n${FUNCTION_SIZE_MARKER_TEXT}")
+        "NOLINT marker for readability-function-size (AGENTS.md rule `function-size`). Split the long function into "
+        "named steps instead: move the code unchanged first, and put locals the steps share into a work struct "
+        "(GltfCookJob):\n${FUNCTION_SIZE_TEXT}")
 endif()
 
 # A bool return reports success or a fact the caller asked for, so ignoring it is a bug: every bool function declared
@@ -496,13 +506,14 @@ file(GLOB_RECURSE COOKER_CODE_FILES
     "${SOURCE_ROOT}/tools/cooker/*.h"
     "${SOURCE_ROOT}/tools/cooker/*.cpp"
 )
-set(SIGN_FLIP_REGEX "(^|[^A-Za-z0-9_)\\]])-[A-Za-z_][A-Za-z0-9_>.-]*(\\.[xyz]|\\[[012]\\])([^A-Za-z0-9_]|$)")
+set(SIGN_FLIP_REGEX "(^|[^]A-Za-z0-9_)])-[A-Za-z_][A-Za-z0-9_>.-]*(\\.[xyz]|\\[[012]\\])([^A-Za-z0-9_]|$)")
 foreach(FILE_PATH IN LISTS COOKER_CODE_FILES)
     if(FILE_PATH STREQUAL "${SOURCE_ROOT}/tools/cooker/include/plana/cooker/SourceConventions.h")
         continue()
     endif()
-    file(STRINGS "${FILE_PATH}" COOKER_LINES)
+    plana_read_lines(COOKER_LINES "${FILE_PATH}")
     foreach(CANDIDATE_LINE IN LISTS COOKER_LINES)
+        plana_restore_line(CANDIDATE_LINE)
         string(REGEX REPLACE "\"([^\"\\\\]|\\\\.)*\"" "\"\"" CODE_ONLY "${CANDIDATE_LINE}")
         string(REGEX REPLACE "//.*$" "" CODE_ONLY "${CODE_ONLY}")
         string(REPLACE "conventions::MmdUnitToMeters" "" CODE_WITHOUT_QUALIFIED "${CODE_ONLY}")
@@ -608,13 +619,9 @@ if(WRITE_OWNER_ERRORS)
         "Engine state has one writer (AGENTS.md rule `write-owner`):\n${WRITE_OWNER_TEXT}")
 endif()
 
-file(STRINGS "${SOURCE_ROOT}/cmake/VerifyModuleDag.cmake" EXTRACT_DEPENDENCY_LINE REGEX "^ *\"plana::render_extract\\|")
-string(REGEX REPLACE "^ *\"plana::render_extract\\|([^\"]*)\".*$" "\\1" EXTRACT_FEATURE_MODULES "${EXTRACT_DEPENDENCY_LINE}")
-string(REPLACE " " ";" EXTRACT_FEATURE_MODULES "${EXTRACT_FEATURE_MODULES}")
+plana_module_dependencies(EXTRACT_FEATURE_MODULES plana::render_extract)
+list(TRANSFORM EXTRACT_FEATURE_MODULES REPLACE "^plana::" "")
 list(REMOVE_ITEM EXTRACT_FEATURE_MODULES core platform asset render particles world)
-if(NOT EXTRACT_FEATURE_MODULES)
-    message(FATAL_ERROR "cmake/VerifyModuleDag.cmake has no plana::render_extract entry with feature modules to check.")
-endif()
 string(JOIN "|" EXTRACT_FEATURE_REGEX ${EXTRACT_FEATURE_MODULES})
 set(EXTRACT_OWNER_ERRORS "")
 foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
@@ -656,4 +663,60 @@ if(TEMP_PATH_ERRORS)
         "Tests take temp paths only from plana::test::MakeUniqueTemporaryPath or ScopedTemporaryDirectory "
         "(tests/support/TestTemporaryPath.h), never std::filesystem::temp_directory_path() (AGENTS.md rule "
         "`tests-with-every-change`):\n${TEMP_PATH_TEXT}")
+endif()
+
+# docs/ARCHITECTURE.md shows the module graph twice: the 2.1 table lists each target's dependencies, and the section 2
+# Mermaid diagram has a node for every module in the table (core is left out there by design). The table's dependency
+# cells stay ASCII (CMake regex reads bytes).
+set(ARCHITECTURE_DOC "${SOURCE_ROOT}/docs/ARCHITECTURE.md")
+set(MODULE_DOC_ERRORS "")
+set(DOCUMENTED_TARGETS "")
+file(STRINGS "${ARCHITECTURE_DOC}" TABLE_ROWS REGEX "^\\| `plana::[a-z_]+` \\|")
+foreach(ROW IN LISTS TABLE_ROWS)
+    string(REGEX MATCH "^\\| `(plana::[a-z_]+)` \\|[^|]*\\|([^|]*)\\|" MATCHED_ROW "${ROW}")
+    set(TARGET_NAME "${CMAKE_MATCH_1}")
+    set(DEPENDENCY_CELL "${CMAKE_MATCH_2}")
+    list(APPEND DOCUMENTED_TARGETS "${TARGET_NAME}")
+    if(NOT TARGET_NAME IN_LIST PLANA_MODULE_TARGETS)
+        list(APPEND MODULE_DOC_ERRORS "  - table row '${TARGET_NAME}' is not in cmake/ModuleDependencies.cmake")
+        continue()
+    endif()
+    string(REGEX MATCHALL "`[a-z_]+`" DOCUMENTED "${DEPENDENCY_CELL}")
+    list(TRANSFORM DOCUMENTED REPLACE "`([a-z_]+)`" "plana::\\1")
+    plana_module_dependencies(LISTED "${TARGET_NAME}")
+    list(SORT DOCUMENTED)
+    list(SORT LISTED)
+    if(NOT "${DOCUMENTED}" STREQUAL "${LISTED}")
+        string(JOIN ", " DOCUMENTED ${DOCUMENTED})
+        string(JOIN ", " LISTED ${LISTED})
+        list(APPEND MODULE_DOC_ERRORS "  - table row '${TARGET_NAME}' has [${DOCUMENTED}], the list has [${LISTED}]")
+    endif()
+endforeach()
+file(STRINGS "${ARCHITECTURE_DOC}" MERMAID_NODES REGEX "^[ \t]+[A-Za-z0-9_]+\\[\"[a-z0-9_]+\"\\]$")
+list(TRANSFORM MERMAID_NODES REPLACE "^.*\\[\"([a-z0-9_]+)\"\\].*$" "\\1")
+set(DOCUMENTED_MODULES ${DOCUMENTED_TARGETS})
+list(TRANSFORM DOCUMENTED_MODULES REPLACE "^plana::|_lib$" "")
+list(REMOVE_ITEM DOCUMENTED_MODULES core)
+foreach(MODULE IN LISTS DOCUMENTED_MODULES)
+    if(NOT MODULE IN_LIST MERMAID_NODES)
+        list(APPEND MODULE_DOC_ERRORS "  - the diagram has no node [\"${MODULE}\"]")
+    endif()
+endforeach()
+foreach(MODULE IN LISTS MERMAID_NODES)
+    if(NOT MODULE IN_LIST DOCUMENTED_MODULES)
+        list(APPEND MODULE_DOC_ERRORS "  - diagram node [\"${MODULE}\"] has no table row")
+    endif()
+endforeach()
+foreach(TARGET_NAME IN LISTS PLANA_MODULE_TARGETS)
+    string(REGEX REPLACE "^plana::|_lib$" "" FOLDER_NAME "${TARGET_NAME}")
+    # A planned module (plana::net) has no folder and needs no row yet.
+    if(NOT TARGET_NAME IN_LIST DOCUMENTED_TARGETS AND (EXISTS "${SOURCE_ROOT}/engine/${FOLDER_NAME}"
+       OR EXISTS "${SOURCE_ROOT}/tools/${FOLDER_NAME}"))
+        list(APPEND MODULE_DOC_ERRORS "  - the table has no row for '${TARGET_NAME}'")
+    endif()
+endforeach()
+if(MODULE_DOC_ERRORS)
+    string(JOIN "\n" MODULE_DOC_TEXT ${MODULE_DOC_ERRORS})
+    message(FATAL_ERROR
+        "docs/ARCHITECTURE.md section 2 and cmake/ModuleDependencies.cmake differ:\n${MODULE_DOC_TEXT}")
 endif()

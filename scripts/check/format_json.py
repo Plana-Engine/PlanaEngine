@@ -12,8 +12,8 @@ Keep the two implementations in sync. Rules:
 - Object keys: the keys in LEAD_KEYS first (they say what the object is), in that order; then one-line
   values (scalars, empty containers, arrays of scalars), then multi-line values; each group sorted by key.
 - Arrays of scalars on one line: [1.0, 2.0, 3.0].
-- Floats: shortest text that reads back to the same 32-bit float when the value is exactly a float,
-  otherwise to the same double; always with '.' or an exponent; fixed notation for exponents -5..15.
+- Floats: shortest text that reads back to the same 64-bit float, always with '.' or an exponent; fixed
+  notation for exponents -5..15.
 
 Import it as a module (`from format_json import to_canonical_text`) from other Python tools that write
 JSON into the repository.
@@ -23,9 +23,9 @@ from __future__ import annotations
 
 import json
 import math
-import struct
 import subprocess
 import sys
+from decimal import Decimal
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -39,44 +39,17 @@ MAX_FIXED_EXPONENT = 15
 LEAD_KEYS = ("schema_version", "name", "type", "do", "tool")
 
 
-def _is_exact_f32(value: float) -> bool:
-    try:
-        return struct.unpack("<f", struct.pack("<f", value))[0] == value
-    except OverflowError:
-        return False
-
-
-def _to_f32(value: float) -> float:
-    return struct.unpack("<f", struct.pack("<f", value))[0]
-
-
-def _shortest_scientific(value: float, as_f32: bool) -> str:
-    max_precision = 8 if as_f32 else 16
-    text = ""
-    for precision in range(max_precision + 1):
-        text = f"{value:.{precision}e}"
-        parsed = float(text)
-        if as_f32:
-            try:
-                parsed = _to_f32(parsed)
-            except OverflowError:
-                continue
-        if parsed == value:
-            break
-    return text
-
-
 def format_float(value: float) -> str:
     if not math.isfinite(value):
         return "null"
     if value == 0.0:
         return "0.0"
     negative = value < 0.0
-    magnitude = abs(value)
-    scientific = _shortest_scientific(magnitude, _is_exact_f32(magnitude))
-    mantissa, exponent_text = scientific.split("e")
-    digits = mantissa.replace(".", "").rstrip("0") or "0"
-    exponent = int(exponent_text)
+    # repr() is the shortest text that reads back to the same 64-bit float.
+    parts = Decimal(repr(abs(value))).as_tuple()
+    all_digits = "".join(str(digit) for digit in parts.digits)
+    exponent = len(all_digits) - 1 + int(parts.exponent)
+    digits = all_digits.rstrip("0")
 
     out = "-" if negative else ""
     if MIN_FIXED_EXPONENT <= exponent <= MAX_FIXED_EXPONENT:
@@ -177,6 +150,11 @@ def write_canonical(path: Path | str, value) -> None:
     Path(path).write_text(to_canonical_text(value), encoding="utf-8", newline="\n")
 
 
+def is_formatted(name: str) -> bool:
+    """Whether the canonical form is asked of a file, by its repository path."""
+    return name.endswith(".json") and name.startswith(INCLUDE_PREFIXES) and not name.startswith(EXCLUDE_PREFIXES)
+
+
 def _default_files() -> list[str]:
     listed = subprocess.run(
         ["git", "ls-files", "-z", "--", "*.json"],
@@ -184,11 +162,7 @@ def _default_files() -> list[str]:
         check=True,
         capture_output=True,
     ).stdout.decode("utf-8")
-    return [
-        name
-        for name in listed.split("\0")
-        if name.startswith(INCLUDE_PREFIXES) and not name.startswith(EXCLUDE_PREFIXES)
-    ]
+    return [name for name in listed.split("\0") if is_formatted(name)]
 
 
 def main(argv: list[str]) -> int:

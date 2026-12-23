@@ -184,8 +184,6 @@ TEST_CASE("Look-dev day golden image with the content read from a .pak", "[rende
     Engine.Shutdown();
 }
 
-// The background PBR scene (lookdev_materials, no character): the cooked kit keeps its glTF material extensions and
-// the cook.json detail normal, every shot is exposed, and the wet floor's clear coat takes screen-space reflections.
 TEST_CASE("Look-dev materials scene shows the background PBR kit", "[render][lookdev]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     runtime::Runtime Engine;

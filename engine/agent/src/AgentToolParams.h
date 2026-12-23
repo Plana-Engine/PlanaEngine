@@ -223,6 +223,14 @@ struct RenderCaptureParams {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+struct RenderTurnaroundParams {
+    std::string OutputPath;
+    std::string Uuid;
+    std::optional<std::string> VisualizationMode;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 struct CaptureReadParams {
     std::string Path;
 

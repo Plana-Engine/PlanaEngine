@@ -1,6 +1,3 @@
-// Save files (plana/gameplay/SaveGame.h): the game's scene, flow state and game resources go into a save slot and
-// come back; a broken, newer or foreign save is refused before the running game is touched.
-
 #include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
@@ -269,6 +266,76 @@ TEST_CASE(
     CHECK(std::filesystem::exists(Saves.Path / "agent.save.json"));
 }
 
+TEST_CASE("A replay starts from the save the game loaded and the state it asked for", "[gameplay][runtime][replay]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory Saves("plana_save_game_replay");
+    SaveGameModule Module;
+    runtime::RuntimeConfig Config =
+        test::MakeHeadlessConfig("plana-save-game-replay", "engine://scenes/default_sandbox.scene.json");
+    Config.GameModule = &Module;
+    Config.SaveDirectory = Saves.Path.string();
+    Config.DeterministicClock = true;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    world::World& LiveWorld = Engine.GetWorld();
+    const auto CurrentState = [&LiveWorld] {
+        return std::as_const(LiveWorld).TryGetResource<gameplay::GameStateResource>()->Current;
+    };
+    const auto KeysFound = [&LiveWorld] {
+        return std::as_const(LiveWorld).TryGetResource<ProgressResource>()->KeysFound;
+    };
+    u32 ExpectedKeys = 0;
+
+    SECTION("a request sent before the first tick") {
+        REQUIRE(Engine.SendRequestJson("GameStateChangeRequest", {{"next", "Playing"}}));
+    }
+    SECTION("a scene the game loads with a next state") {
+        REQUIRE(Engine.StepFrame());
+        LiveWorld.SendRequest(gameplay::SceneLoadRequest{.NextState = "Playing"_id});
+        REQUIRE(Engine.StepFrame());
+    }
+    SECTION("a save the game loads") {
+        LiveWorld.SendRequest(gameplay::ChangeGameState(SaveFlowState::Playing));
+        REQUIRE(Engine.StepFrame());
+        LiveWorld.TryGetResource<ProgressResource>()->KeysFound = 2;
+        LiveWorld.SendRequest(gameplay::SaveGameRequest{.Slot = "checkpoint"_id});
+        REQUIRE(Engine.StepFrame());
+        LiveWorld.SendRequest(gameplay::ChangeGameState(SaveFlowState::Title));
+        REQUIRE(Engine.StepFrame());
+        LiveWorld.SendRequest(gameplay::LoadGameRequest{.Slot = "checkpoint"_id});
+        REQUIRE(Engine.StepFrame());
+        ExpectedKeys = 2;
+    }
+    SECTION("a world rebuilt while playing") {
+        LiveWorld.SendRequest(gameplay::ChangeGameState(SaveFlowState::Playing));
+        REQUIRE(Engine.StepFrame());
+        LiveWorld.TryGetResource<ProgressResource>()->KeysFound = 3;
+        REQUIRE(Engine.RebuildWorld());
+        ExpectedKeys = 3;
+    }
+
+    REQUIRE(Engine.StepFrames(3) == 3u);
+    REQUIRE(CurrentState() == "Playing"_id);
+    REQUIRE(KeysFound() == ExpectedKeys);
+    const core::Result<core::Json> Recording = Engine.BuildInputRecording();
+    REQUIRE(Recording);
+
+    LiveWorld.TryGetResource<ProgressResource>()->KeysFound = 9;
+    LiveWorld.SendRequest(gameplay::ChangeGameState(SaveFlowState::Title));
+    REQUIRE(Engine.StepFrame());
+    for (i32 Pass = 0; Pass < 2; ++Pass) {
+        const core::Result<core::Json> Again = Pass == 0 ? *Recording : Engine.BuildInputRecording();
+        REQUIRE(Again);
+        REQUIRE(Engine.StartReplay(*Again, -1.0));
+        for (u32 Frame = 0; Frame < 100 && Engine.IsReplayActive(); ++Frame) {
+            REQUIRE(Engine.StepFrame());
+        }
+        CHECK(Engine.InspectReplay()["result"]["matches"] == true);
+        CHECK(CurrentState() == "Playing"_id);
+        CHECK(KeysFound() == ExpectedKeys);
+    }
+}
+
 TEST_CASE("A save that cannot load leaves the running game as it is", "[gameplay][runtime]") {
     const test::ScopedConsoleSilence ConsoleSilence;
     const test::ScopedTemporaryDirectory Saves("plana_save_game_broken");
@@ -405,12 +472,12 @@ TEST_CASE("SaveGameFromJson upgrades an old save schema version before checking 
             return core::Fail(core::ErrorCode::InvalidData, "level: missing");
         }
         Root["scene"] = *Level;
-        (void)Root.Erase("level");
+        Root.Erase("level");
         if (core::Json* const Resources = Root.Find("game_resources"); Resources != nullptr && Resources->IsObject()) {
             if (core::Json* const Progress = Resources->Find("Progress"); Progress != nullptr && Progress->IsObject()) {
                 if (const core::Json* const OldKeys = Progress->Find("keys"); OldKeys != nullptr) {
                     (*Progress)["keys_found"] = *OldKeys;
-                    (void)Progress->Erase("keys");
+                    Progress->Erase("keys");
                 }
             }
         }

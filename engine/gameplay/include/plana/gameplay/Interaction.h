@@ -69,7 +69,7 @@ struct InteractionActionItem {
     i32 Priority = 0;
     f32 DurationSec = 0.0f;
     InteractionInputMode InputMode = InteractionInputMode::Hold;
-    bool SingleUse = false;
+    bool OneTakerPerTick = false;
     bool RequiresLineOfSight = true;
     core::StringId Slot{};
 
@@ -133,7 +133,7 @@ struct InteractableRuntimeComponent {
     using WriteKey = GameplayWriteKey;
     using RuntimeOf = InteractableComponent;
 
-    std::vector<core::StringId> ConsumedActions;
+    std::vector<core::StringId> ActionsTakenThisTick;
     std::vector<InteractionSlotStateItem> Slots;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();

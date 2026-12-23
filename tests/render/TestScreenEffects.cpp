@@ -105,9 +105,9 @@ TEST_CASE("Vignette darkens the corners, film grain changes every frame, both of
     );
     CHECK(test::MeanAbsoluteDifference(GrainImage, NextGrainImage) > 0.005);
 
-    (void)test::SaveTestImage("screen_effects_plain", PlainImage);
-    (void)test::SaveTestImage("screen_effects_vignette_0.6", VignetteImage);
-    (void)test::SaveTestImage("screen_effects_grain_0.1", GrainImage);
+    test::SaveTestImage("screen_effects_plain", PlainImage);
+    test::SaveTestImage("screen_effects_vignette_0.6", VignetteImage);
+    test::SaveTestImage("screen_effects_grain_0.1", GrainImage);
 
     const rhi::ValidationStats Validation = TargetRenderer.GetDevice().GetValidationStats();
     CHECK(Validation.ErrorCount == 0u);
@@ -153,8 +153,8 @@ TEST_CASE("Auto exposure with a max of 0 EV keeps a dark room dark", "[render][p
     CHECK(BrightenedLuma > ManualLuma * 1.5);
     CHECK(KeptLuma <= ManualLuma + 0.004);
 
-    (void)test::SaveTestImage("dark_exposure_auto_max_2ev", Brightened);
-    (void)test::SaveTestImage("dark_exposure_auto_max_0ev", Kept);
+    test::SaveTestImage("dark_exposure_auto_max_2ev", Brightened);
+    test::SaveTestImage("dark_exposure_auto_max_0ev", Kept);
 
     TargetRenderer.Shutdown();
 }

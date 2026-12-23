@@ -131,7 +131,6 @@ i32 RunBatchCommands(agent::EditorCommandRegistry& Commands, const std::vector<s
     return 0;
 }
 
-// --capture and --golden: renders one offscreen frame, saves it and compares it with the golden image.
 void CaptureAndCompare(
     runtime::Runtime& EngineRuntime,
     const launch::LaunchOptions& Options,
@@ -189,7 +188,7 @@ void CaptureAndCompare(
     }
 }
 
-// --validation: a Vulkan validation error or warning fails a run that succeeded otherwise.
+// Unless --no-validation, a Vulkan validation error or warning fails a run that succeeded otherwise.
 void CheckValidationMessages(runtime::Runtime& EngineRuntime, const launch::LaunchOptions& Options, i32& ExitCode) {
     if (!EngineRuntime.IsGraphicsActive() || !Options.EnableValidation) {
         return;
@@ -257,15 +256,8 @@ i32 RunCli(
         }
     }
 
-    const bool StructuredStdout = Parsed->PrintInspectJson || Parsed->RunMcpStdio || !BatchCommands.empty();
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    if (StructuredStdout) {
-        core::Logger::SetConsoleEnabled(false);
-    }
-
     runtime::Runtime EngineRuntime;
     if (!launch::StartRuntime(EngineRuntime, *Parsed, GameModule, Project)) {
-        core::Logger::SetConsoleEnabled(PreviousConsole);
         return 1;
     }
 
@@ -279,7 +271,6 @@ i32 RunCli(
             !Started) {
             PLANA_LOG_ERROR("The agent server did not start: {}", Started.error().Message);
             EngineRuntime.Shutdown();
-            core::Logger::SetConsoleEnabled(PreviousConsole);
             return 1;
         }
     }
@@ -300,7 +291,6 @@ i32 RunCli(
                 IpcServer->Stop();
             }
             EngineRuntime.Shutdown();
-            core::Logger::SetConsoleEnabled(PreviousConsole);
             return 1;
         }
     }
@@ -322,8 +312,8 @@ i32 RunCli(
     if (ExitCode == 0) {
         if (Parsed->RunMcpStdio) {
 #if defined(_WIN32)
-            (void)_setmode(_fileno(stdin), _O_BINARY);
-            (void)_setmode(_fileno(stdout), _O_BINARY);
+            _setmode(_fileno(stdin), _O_BINARY);
+            _setmode(_fileno(stdout), _O_BINARY);
 #endif
             agent::AgentDispatcher Dispatcher(Commands, "mcp_stdio");
             agent::McpServerBridge Bridge(Dispatcher);
@@ -376,7 +366,6 @@ i32 RunCli(
             ExitCode = 1;
         }
     }
-    core::Logger::SetConsoleEnabled(PreviousConsole);
     return ExitCode;
 }
 

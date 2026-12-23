@@ -88,12 +88,13 @@ void SceneEditSet::RecordFields(
     SceneSerializer::ClearRuntimeLinks(SourceWorld, Whole);
 
     EntityEdits& Edits = Entities[SourceWorld.GetUuid(Entity)];
-    if (Edits.RemovedComponents.erase(ComponentName) > 0) {
-        Edits.ChangedFields[ComponentName] = std::move(Whole);
-        return;
-    }
+    const bool AddedBack = Edits.RemovedComponents.erase(ComponentName) > 0;
     core::Json& Changed =
         Edits.Spawned ? Edits.Header["components"][ComponentName] : Edits.ChangedFields[ComponentName];
+    if (AddedBack) {
+        Changed = std::move(Whole);
+        return;
+    }
     if (!Changed.IsObject()) {
         Changed = core::Json::MakeObject();
     }
@@ -119,11 +120,13 @@ void SceneEditSet::RecordComponentRemoved(const core::Uuid& EntityUuid, std::str
     EntityEdits& Edits = Entities[EntityUuid];
     const std::string ComponentName(Component);
     Edits.ChangedFields.erase(ComponentName);
-    if (Edits.Spawned) {
-        if (Edits.Header.Contains("components")) {
-            (void)Edits.Header["components"].Erase(ComponentName);
+    if (Edits.Spawned && Edits.Header.Contains("components")) {
+        core::Json& Components = Edits.Header["components"];
+        (void)Components.Erase(ComponentName);
+        if (!Components.Contains("Prefab")) {
+            return;
         }
-        return;
+        // The entry of a prefab instance lists only what the scene owns, so the prefab file must hear of the removal.
     }
     Edits.RemovedComponents.insert(ComponentName);
 }

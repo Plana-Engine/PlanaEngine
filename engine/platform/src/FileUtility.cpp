@@ -5,12 +5,15 @@
 #include <ctime>
 #include <format>
 #include <fstream>
+#include <system_error>
 #include <utility>
 
 #include "plana/platform/Process.h"
 
 #if defined(_WIN32)
 #include <Windows.h>
+
+#include <thread>
 #else
 #include <fcntl.h>
 #include <sys/file.h>
@@ -25,6 +28,26 @@ namespace plana::platform {
 namespace {
 
 std::atomic<u64> TemporaryFileCounter{1};
+
+// The target is never removed first, so a failure leaves the old file as it was.
+[[nodiscard]] std::error_code MoveOverTarget(
+    const std::filesystem::path& NewFile,
+    const std::filesystem::path& Target
+) {
+    std::error_code Ec;
+    std::filesystem::rename(NewFile, Target, Ec);
+#if defined(_WIN32)
+    // A virus scanner or indexer can hold a file that was just written for a moment.
+    constexpr i32 MaxRetries = 10;
+    std::error_code Ignored;
+    const bool IsFolder = std::filesystem::is_directory(Target, Ignored);
+    for (i32 Retry = 0; Ec && Retry < MaxRetries && !IsFolder; ++Retry) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        std::filesystem::rename(NewFile, Target, Ec);
+    }
+#endif
+    return Ec;
+}
 
 }  // namespace
 
@@ -42,9 +65,9 @@ std::string LocalTimeStampForFileName() {
     const std::time_t Now = std::chrono::system_clock::to_time_t(std::chrono::system_clock::now());
     std::tm Local{};
 #if defined(_WIN32)
-    (void)localtime_s(&Local, &Now);
+    localtime_s(&Local, &Now);
 #else
-    (void)localtime_r(&Now, &Local);
+    localtime_r(&Now, &Local);
 #endif
     return std::format(
         "{:04}{:02}{:02}_{:02}{:02}{:02}",
@@ -107,19 +130,12 @@ core::Result<void> WriteFileAtomic(const std::filesystem::path& TargetPath, std:
         }
     }
 
-    std::filesystem::rename(TemporaryPath, TargetPath, Ec);
-    if (Ec) {
-        std::filesystem::remove(TargetPath, Ec);
-        Ec.clear();
-        std::filesystem::rename(TemporaryPath, TargetPath, Ec);
-        if (Ec) {
-            const std::string Reason = Ec.message();
-            std::filesystem::remove(TemporaryPath, Ec);
-            return core::Fail(
-                core::ErrorCode::IoFailed,
-                std::format("'{}' cannot be replaced: {}", PathToUtf8(TargetPath), Reason)
-            );
-        }
+    if (const std::error_code Failed = MoveOverTarget(TemporaryPath, TargetPath)) {
+        std::filesystem::remove(TemporaryPath, Ec);
+        return core::Fail(
+            core::ErrorCode::IoFailed,
+            std::format("'{}' cannot be replaced: {}", PathToUtf8(TargetPath), Failed.message())
+        );
     }
     return {};
 }

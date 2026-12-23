@@ -1,7 +1,3 @@
-// Behaviors in a running Runtime: ai.run_behaviors moves an AI controller between the states of its `.behavior.json`
-// on what the entity it steers perceives, on time and on the game's events; the file format refuses what it cannot
-// run.
-
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 #include <cmath>
@@ -127,6 +123,35 @@ TEST_CASE("A behavior moves between states on sight, lost sight and time", "[ai]
     CHECK(Scene.State() == "patrol"_id);
 }
 
+TEST_CASE(
+    "A behavior's time in a state is simulated time: a pause adds none and slow motion adds less",
+    "[ai][behavior][runtime]"
+) {
+    const test::ScopedConsoleSilence Quiet;
+    WatcherScene Scene;
+    Scene.MoveTarget(-5.0);
+    REQUIRE(Scene.Engine.StepFrames(1) == 1ULL);
+    Scene.MoveTarget(20.0);
+    REQUIRE(Scene.Engine.StepFrames(Scene.TicksIn(0.5)) == Scene.TicksIn(0.5));
+    REQUIRE(Scene.State() == "search"_id);
+    const u64 SearchTicks = Scene.TicksIn(1.0);
+
+    Scene.Engine.SetSimulationPaused(true);
+    REQUIRE(Scene.Engine.StepFrames(SearchTicks) == SearchTicks);
+    Scene.Engine.SetSimulationPaused(false);
+    REQUIRE(Scene.Engine.StepFrames(1) == 1ULL);
+    CHECK(Scene.State() == "search"_id);
+
+    Scene.Engine.SetPlaySpeed(0.25);
+    REQUIRE(Scene.Engine.StepFrames(SearchTicks) == SearchTicks);
+    Scene.Engine.SetPlaySpeed(1.0);
+    REQUIRE(Scene.Engine.StepFrames(1) == 1ULL);
+    CHECK(Scene.State() == "search"_id);
+
+    REQUIRE(Scene.Engine.StepFrames(SearchTicks) == SearchTicks);
+    CHECK(Scene.State() == "patrol"_id);
+}
+
 TEST_CASE("A behavior takes the game's events and the first transition that holds", "[ai][behavior][runtime]") {
     const test::ScopedConsoleSilence Quiet;
     WatcherScene Scene;
@@ -187,6 +212,11 @@ TEST_CASE("A behavior file is read, and refused when it cannot run", "[ai][behav
     CheckRefused(
         R"({"schema_version": 1, "initial_state": "a",
             "transitions": [{"from": "a", "to": "b", "when": "TimeInState", "after_sec": -1}]})",
+        "after_sec"
+    );
+    CheckRefused(
+        R"({"schema_version": 1, "initial_state": "a",
+            "transitions": [{"from": "a", "to": "b", "when": "Arrived", "after_sec": 2}]})",
         "after_sec"
     );
     CheckRefused(

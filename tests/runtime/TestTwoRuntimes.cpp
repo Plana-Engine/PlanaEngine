@@ -1,8 +1,4 @@
-// Two Runtimes in one process (AGENTS.md rule `no-singletons`): the multiplayer loopback tests run a server and its
-// clients as separate Runtimes in one test process, so nothing a Runtime owns may live in a global. Each case runs
-// two Runtimes side by side, stepping them in turn, and checks each one ends exactly where the same Runtime ends when
-// it runs alone. A failure means some state is shared between instances: the JSON Patch names the first value that
-// differs.
+// A failure means the two Runtimes share some state; the JSON Patch names the first value that differs.
 
 #include <catch2/catch_test_macros.hpp>
 #include <memory>

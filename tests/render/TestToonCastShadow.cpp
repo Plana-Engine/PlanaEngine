@@ -33,7 +33,6 @@ constexpr u32 ViewHeight = 240u;
     return Box;
 }
 
-// A toon box (left) and a PBR box (right) of the same color; the roof hides both from the sun.
 [[nodiscard]] render::RenderScene MakeTwoBoxScene(bool WithRoof) {
     render::RenderScene Scene{};
     Scene.Camera.WorldOrigin = core::WorldPosition64{0.0, 0.0, 0.0};

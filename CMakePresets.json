@@ -317,6 +317,13 @@
         { "type": "build", "name": "windows-release" },
         { "type": "test", "name": "windows-release" }
       ]
+    },
+    {
+      "name": "windows-profile",
+      "steps": [
+        { "type": "configure", "name": "windows-profile" },
+        { "type": "build", "name": "windows-profile" }
+      ]
     }
   ]
 }

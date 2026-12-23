@@ -330,7 +330,7 @@ void EditorSession::ImplState::UpdateMenus(EditorShellResource& State) {
     State.SnapMenu = Items(ShellMenu::Snap);
 }
 
-void EditorSession::ImplState::UpdateShellState() {
+void EditorSession::ImplState::UpdateShellState(f64 FrameDeltaSec) {
     EditorShellResource& State = Shell.GetResource();
     const bool WasOpen = MenuOpen;
     MenuOpen = Shell.IsMenuOpen();
@@ -363,7 +363,7 @@ void EditorSession::ImplState::UpdateShellState() {
     }
     UpdateViewportHint();
     if (ContentBrowser != nullptr) {
-        ContentBrowser->Update(Tool == "content_browser"_id, Shell);
+        ContentBrowser->Update(Tool == "content_browser"_id, Shell, FrameDeltaSec);
     }
     if (ChatPanel != nullptr) {
         ChatPanel->Update(Shell.FindNode("page_ai_chat").has_value(), MakeChatContext(), Shell);
@@ -456,7 +456,9 @@ void EditorSession::ImplState::RunShellAction(const ui::UiRequestedAction& Actio
     RunDialogAction(Action);
     RunPreferencesAction(Action);
     RunHelpAction(Action);
-    if (Action.Action == "editor.add_component"_id) {
+    if (Action.Action == "editor.open_prefab"_id) {
+        OpenSelectedPrefab();
+    } else if (Action.Action == "editor.add_component"_id) {
         OpenForSelected(EditorDialog::AddComponent);
     } else if (Action.Action == "editor.gizmo_axes"_id) {
         Handles.LocalAxes = !Handles.LocalAxes;

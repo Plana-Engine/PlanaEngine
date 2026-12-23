@@ -43,7 +43,7 @@ void UpdateAudio(AudioUpdateWorld& World) {
     u64 Frames = Clock.TakeTickFrames(Time.StepSec * Time.Speed);
     while (Frames > 0u) {
         const auto Chunk = static_cast<u32>(std::min<u64>(Frames, 1u << 16u));
-        (void)Audio.ReadFrames(Chunk, {});
+        Audio.ReadFrames(Chunk, {});
         Clock.Frames += Chunk;
         Frames -= Chunk;
     }
@@ -122,10 +122,10 @@ std::optional<audio::AudioStreamHandle> StartSound(
         return std::nullopt;
     }
     if (Request.Spatial) {
-        (void)Audio.SetStreamThroughEffects(*Opened);
+        Audio.SetStreamThroughEffects(*Opened);
     }
-    (void)Audio.SetStreamLooping(*Opened, Looping);
-    (void)Audio.Play(*Opened);
+    Audio.SetStreamLooping(*Opened, Looping);
+    Audio.Play(*Opened);
     Sounds.GetVoices().push_back(
         SoundVoice{
             .Stream = *Opened,
@@ -210,7 +210,7 @@ void UpdateAmbientSounds(PlaySoundsWorld& World, const world::GlobalTransformCom
         Emitter.WaitSec -= DeltaSec;
         if (Emitter.WaitSec <= 0.0f) {
             if (InRange) {
-                (void)StartSound(World, Request, false);
+                StartSound(World, Request, false);
             }
             Emitter.WaitSec += DrawAmbientWait(Sounds, Ambient);
         }
@@ -284,12 +284,12 @@ void UpdateRoomReverb(PlaySoundsWorld& World, const world::GlobalTransformCompon
 
 void PlaySounds(PlaySoundsWorld& World) {
     audio::AudioEngine& Audio = World.GetResource<audio::AudioEngine>();
+    const std::vector<world::SoundPlayRequest> Requests = World.TakeRequests<world::SoundPlayRequest>();
     if (!Audio.IsInitialized()) {
-        (void)World.TakeRequests<world::SoundPlayRequest>();
         return;
     }
-    for (const world::SoundPlayRequest& Request : World.TakeRequests<world::SoundPlayRequest>()) {
-        (void)StartSound(World, Request, false);
+    for (const world::SoundPlayRequest& Request : Requests) {
+        StartSound(World, Request, false);
     }
     const world::EntityId CameraEntity = world::ActiveCameraOf(World);
     const auto* Listener =
@@ -306,7 +306,7 @@ void PlaySounds(PlaySoundsWorld& World) {
             return true;
         }
         if (!Voice.Spatial) {
-            (void)Audio.SetStreamMix(Voice.Stream, Voice.VolumeGain, 0.0f);
+            Audio.SetStreamMix(Voice.Stream, Voice.VolumeGain, 0.0f);
             return false;
         }
         const world::EntityId EmitterEntity = World.Resolve(Voice.Emitter);
@@ -325,11 +325,11 @@ void PlaySounds(PlaySoundsWorld& World) {
                 Target > Before ? std::min(Target, Before + OcclusionStep) : std::max(Target, Before - OcclusionStep);
             if (Voice.Occlusion > 0.0f || Before > 0.0f) {
                 const f32 CutoffHz = OpenLowPassHz * std::pow(Voice.OccludedLowPassHz / OpenLowPassHz, Voice.Occlusion);
-                (void)Audio.SetStreamLowPass(Voice.Stream, CutoffHz);
+                Audio.SetStreamLowPass(Voice.Stream, CutoffHz);
             }
         }
         const f32 OcclusionGain = 1.0f + (Voice.Occlusion * (Voice.OccludedGain - 1.0f));
-        (void)Audio.SetStreamMix(Voice.Stream, Mix.Gain * Voice.VolumeGain * OcclusionGain, Mix.Pan);
+        Audio.SetStreamMix(Voice.Stream, Mix.Gain * Voice.VolumeGain * OcclusionGain, Mix.Pan);
         return false;
     });
 }
@@ -377,7 +377,12 @@ core::Result<void> AddAudioSystems(
     TargetWorld.SetService(Audio);
     TargetWorld.SetService(Sounds);
     if (core::Result<void> Added = Systems.AddSystem(
-            world::MakeSystem({.Name = "audio.update", .Stage = world::SystemStage::Input}, &UpdateAudio)
+            world::MakeSystem(
+                {.Name = "audio.update",
+                 .Stage = world::SystemStage::Input,
+                 .InPause = world::WhilePaused::RunsInAnyPause},
+                &UpdateAudio
+            )
         );
         !Added) {
         return Added;
@@ -389,7 +394,12 @@ core::Result<void> AddAudioSystems(
         return Added;
     }
     return Systems.AddSystem(
-        world::MakeSystem({.Name = "audio.play_sounds", .Stage = world::SystemStage::Animation}, &PlaySounds)
+        world::MakeSystem(
+            {.Name = "audio.play_sounds",
+             .Stage = world::SystemStage::Animation,
+             .InPause = world::WhilePaused::RunsInAnyPause},
+            &PlaySounds
+        )
     );
 }
 

@@ -73,6 +73,8 @@ private:
     [[nodiscard]] world::World& MutableWorld() const noexcept;
     [[nodiscard]] UndoStep& RecordStep();
     [[nodiscard]] core::Result<void> CheckNotHeld(world::EntityId Entity) const;
+    [[nodiscard]] core::Result<void> CheckStaysInOpenPrefab(world::EntityId Entity, const EntityChanges& Changes) const;
+    [[nodiscard]] core::Result<void> CheckNotOpenPrefabRoot(world::EntityId Entity, std::string_view Verb) const;
     [[nodiscard]] core::Result<void> CheckChanges(world::EntityId Entity, const EntityChanges& Changes) const;
     [[nodiscard]] core::Result<void> ApplyFields(world::EntityId Entity, const core::Json& Components);
     void RecordSpawned(UndoStep& Step, world::EntityId Entity);

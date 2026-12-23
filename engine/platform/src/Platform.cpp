@@ -418,27 +418,46 @@ struct Platform::ImplState {
         (void)SDL_CaptureMouse(IsHeld(KeyCode::MouseLeft) || IsHeld(KeyCode::MouseRight));
     }
 
+    struct GamepadButtonKey {
+        SDL_GamepadButton Button;
+        KeyCode Key;
+    };
+    static constexpr std::array GamepadButtonKeys{
+        GamepadButtonKey{.Button = SDL_GAMEPAD_BUTTON_SOUTH, .Key = KeyCode::GamepadSouth},
+        GamepadButtonKey{.Button = SDL_GAMEPAD_BUTTON_EAST, .Key = KeyCode::GamepadEast},
+        GamepadButtonKey{.Button = SDL_GAMEPAD_BUTTON_WEST, .Key = KeyCode::GamepadWest},
+        GamepadButtonKey{.Button = SDL_GAMEPAD_BUTTON_NORTH, .Key = KeyCode::GamepadNorth},
+        GamepadButtonKey{.Button = SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, .Key = KeyCode::GamepadLeftShoulder},
+        GamepadButtonKey{.Button = SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, .Key = KeyCode::GamepadRightShoulder},
+        GamepadButtonKey{.Button = SDL_GAMEPAD_BUTTON_LEFT_STICK, .Key = KeyCode::GamepadLeftStick},
+        GamepadButtonKey{.Button = SDL_GAMEPAD_BUTTON_RIGHT_STICK, .Key = KeyCode::GamepadRightStick},
+        GamepadButtonKey{.Button = SDL_GAMEPAD_BUTTON_START, .Key = KeyCode::GamepadStart},
+        GamepadButtonKey{.Button = SDL_GAMEPAD_BUTTON_BACK, .Key = KeyCode::GamepadBack},
+        GamepadButtonKey{.Button = SDL_GAMEPAD_BUTTON_DPAD_UP, .Key = KeyCode::GamepadDpadUp},
+        GamepadButtonKey{.Button = SDL_GAMEPAD_BUTTON_DPAD_DOWN, .Key = KeyCode::GamepadDpadDown},
+        GamepadButtonKey{.Button = SDL_GAMEPAD_BUTTON_DPAD_LEFT, .Key = KeyCode::GamepadDpadLeft},
+        GamepadButtonKey{.Button = SDL_GAMEPAD_BUTTON_DPAD_RIGHT, .Key = KeyCode::GamepadDpadRight},
+    };
+
+    // ReadGamepad sees only what is held at the end of the poll; a tap within one frame is seen only here.
+    void RecordGamepadButton(const SDL_GamepadButtonEvent& Event, bool Down, InputFrame& Frame) const {
+        if (ActiveGamepad == nullptr || Event.which != ActiveGamepadId) {
+            return;
+        }
+        for (const GamepadButtonKey& Mapping : GamepadButtonKeys) {
+            if (Mapping.Button == static_cast<SDL_GamepadButton>(Event.button)) {
+                Frame.RecordKeyEvent(Mapping.Key, Down);
+            }
+        }
+    }
+
     void ReadGamepad(InputFrame& Frame) {
         std::array<u64, KeyBitWordCount> GamepadKeysMask{};
-        const auto MapGamepadKey = [&](SDL_GamepadButton SdlButton, KeyCode Key) {
-            if (SDL_GetGamepadButton(ActiveGamepad, SdlButton)) {
-                SetKeyBit(GamepadKeysMask, Key, true);
+        for (const GamepadButtonKey& Mapping : GamepadButtonKeys) {
+            if (SDL_GetGamepadButton(ActiveGamepad, Mapping.Button)) {
+                SetKeyBit(GamepadKeysMask, Mapping.Key, true);
             }
-        };
-        MapGamepadKey(SDL_GAMEPAD_BUTTON_SOUTH, KeyCode::GamepadSouth);
-        MapGamepadKey(SDL_GAMEPAD_BUTTON_EAST, KeyCode::GamepadEast);
-        MapGamepadKey(SDL_GAMEPAD_BUTTON_WEST, KeyCode::GamepadWest);
-        MapGamepadKey(SDL_GAMEPAD_BUTTON_NORTH, KeyCode::GamepadNorth);
-        MapGamepadKey(SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, KeyCode::GamepadLeftShoulder);
-        MapGamepadKey(SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, KeyCode::GamepadRightShoulder);
-        MapGamepadKey(SDL_GAMEPAD_BUTTON_LEFT_STICK, KeyCode::GamepadLeftStick);
-        MapGamepadKey(SDL_GAMEPAD_BUTTON_RIGHT_STICK, KeyCode::GamepadRightStick);
-        MapGamepadKey(SDL_GAMEPAD_BUTTON_START, KeyCode::GamepadStart);
-        MapGamepadKey(SDL_GAMEPAD_BUTTON_BACK, KeyCode::GamepadBack);
-        MapGamepadKey(SDL_GAMEPAD_BUTTON_DPAD_UP, KeyCode::GamepadDpadUp);
-        MapGamepadKey(SDL_GAMEPAD_BUTTON_DPAD_DOWN, KeyCode::GamepadDpadDown);
-        MapGamepadKey(SDL_GAMEPAD_BUTTON_DPAD_LEFT, KeyCode::GamepadDpadLeft);
-        MapGamepadKey(SDL_GAMEPAD_BUTTON_DPAD_RIGHT, KeyCode::GamepadDpadRight);
+        }
         GamepadKeysDownMask = GamepadKeysMask;
 
         const auto NormalizeStick = [](Sint16 Value) noexcept -> f32 {
@@ -700,6 +719,11 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
                     Impl->RecordMouseButton(Event.button, Event.type == SDL_EVENT_MOUSE_BUTTON_DOWN, Frame);
                     break;
 
+                case SDL_EVENT_GAMEPAD_BUTTON_DOWN:
+                case SDL_EVENT_GAMEPAD_BUTTON_UP:
+                    Impl->RecordGamepadButton(Event.gbutton, Event.type == SDL_EVENT_GAMEPAD_BUTTON_DOWN, Frame);
+                    break;
+
                 case SDL_EVENT_DROP_FILE:
                     if (Event.drop.data != nullptr) {
                         Impl->AddOpenedFile(Event.drop.data);
@@ -901,6 +925,16 @@ bool Platform::HasWindowFocus() const noexcept {
     }
 #endif
     return true;
+}
+
+void Platform::SetWindowTitle(const std::string& Title) noexcept {
+#if !defined(PLANA_HEADLESS_ONLY)
+    if (Impl && Impl->SdlWindow != nullptr) {
+        (void)SDL_SetWindowTitle(Impl->SdlWindow, Title.c_str());
+    }
+#else
+    (void)Title;
+#endif
 }
 
 bool Platform::SetWindowFullScreen(bool FullScreen) noexcept {

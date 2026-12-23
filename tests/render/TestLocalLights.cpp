@@ -144,8 +144,8 @@ TEST_CASE("A spot light cookie tints the light it casts", "[render][lights]") {
     REQUIRE(Engine.StepFrames(4) == 4ULL);
     render::ImageRgba8 Blinds{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Blinds, true));
-    (void)test::SaveTestImage("spot_cookie_before", Plain);
-    (void)test::SaveTestImage("spot_cookie_after", Blinds);
+    test::SaveTestImage("spot_cookie_before", Plain);
+    test::SaveTestImage("spot_cookie_after", Blinds);
 
     u32 DarkBlocks = 0;
     u32 BrightBlocks = 0;
@@ -200,8 +200,8 @@ TEST_CASE("An IES profile shapes the brightness of a spot light", "[render][ligh
     REQUIRE(Engine.StepFrames(4) == 4ULL);
     render::ImageRgba8 Rings{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Rings, true));
-    (void)test::SaveTestImage("spot_ies_before", Plain);
-    (void)test::SaveTestImage("spot_ies_after", Rings);
+    test::SaveTestImage("spot_ies_before", Plain);
+    test::SaveTestImage("spot_ies_after", Rings);
 
     u32 DarkBlocks = 0;
     u32 BrightBlocks = 0;

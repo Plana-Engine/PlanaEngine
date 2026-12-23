@@ -27,7 +27,7 @@ struct PhysicsSnapshot::Data {
     std::string JoltState;
     std::vector<CollisionMessage> LastContacts;
     u64 StepsExecuted = 0;
-    f32 LastFixedDeltaSec = 0.0f;
+    f32 TickDeltaSec = 0.0f;
     u32 NextCharacterId = 1u;
     u32 NextRagdollGroupId = 1u;
 };
@@ -114,7 +114,7 @@ void PutCharacterBack(
 ) {
     JPH::CharacterVirtual& Character = *Live.Character;
     if (Character.GetShape() != Saved.Shape.GetPtr()) {
-        (void)Character.SetShape(
+        Character.SetShape(
             Saved.Shape.GetPtr(),
             FLT_MAX,
             JPH::BroadPhaseLayerFilter{},
@@ -179,7 +179,7 @@ core::Result<PhysicsSnapshot> PhysicsWorld::CaptureSnapshot() const {
     Saved.JoltState = Stream.GetData();
     Saved.LastContacts = Sim.LastContacts;
     Saved.StepsExecuted = Sim.StepsExecuted;
-    Saved.LastFixedDeltaSec = Sim.LastFixedDeltaSec;
+    Saved.TickDeltaSec = Sim.TickDeltaSec;
     Saved.NextCharacterId = Sim.NextCharacterId;
     Saved.NextRagdollGroupId = Sim.NextRagdollGroupId;
     return Snapshot;
@@ -215,7 +215,7 @@ core::Result<void> PhysicsWorld::RestoreSnapshot(const PhysicsSnapshot& Snapshot
     Sim.ContactCollector.ClearPending();
     Sim.LastContacts = Saved.LastContacts;
     Sim.StepsExecuted = Saved.StepsExecuted;
-    Sim.LastFixedDeltaSec = Saved.LastFixedDeltaSec;
+    Sim.TickDeltaSec = Saved.TickDeltaSec;
     Sim.NextCharacterId = Saved.NextCharacterId;
     Sim.NextRagdollGroupId = Saved.NextRagdollGroupId;
     return {};
