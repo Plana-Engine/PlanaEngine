@@ -268,33 +268,25 @@ std::vector<PipelineRecipe> PostProcessPipelineRecipes() {
             return Description;
         })
     );
-    Out.push_back(Graphics(
-        "SunVisibilityTracePipeline",
-        &Pipes::SunVisibilityTracePipeline,
-        [](const Shaders& S) {
-            return FullscreenDescription(
-                S.SunVisibilityVs,
-                S.SunVisibilityTraceFs,
-                rhi::Format::RG8Unorm,
-                sizeof(SunVisibilityPushConstants),
-                "SunVisibilityTracePipeline"
-            );
-        }
-    ));
+    Out.push_back(Graphics("SunVisibilityTracePipeline", &Pipes::SunVisibilityTracePipeline, [](const Shaders& S) {
+        return FullscreenDescription(
+            S.SunVisibilityVs,
+            S.SunVisibilityTraceFs,
+            rhi::Format::RG8Unorm,
+            sizeof(SunVisibilityPushConstants),
+            "SunVisibilityTracePipeline"
+        );
+    }));
     Out.back().Needs = DeviceNeed::RayQuery;
-    Out.push_back(Graphics(
-        "SunVisibilityFilterPipeline",
-        &Pipes::SunVisibilityFilterPipeline,
-        [](const Shaders& S) {
-            return FullscreenDescription(
-                S.SunVisibilityVs,
-                S.SunVisibilityFilterFs,
-                rhi::Format::R8Unorm,
-                sizeof(SunVisibilityPushConstants),
-                "SunVisibilityFilterPipeline"
-            );
-        }
-    ));
+    Out.push_back(Graphics("SunVisibilityFilterPipeline", &Pipes::SunVisibilityFilterPipeline, [](const Shaders& S) {
+        return FullscreenDescription(
+            S.SunVisibilityVs,
+            S.SunVisibilityFilterFs,
+            rhi::Format::R8Unorm,
+            sizeof(SunVisibilityPushConstants),
+            "SunVisibilityFilterPipeline"
+        );
+    }));
     Out.back().Needs = DeviceNeed::RayQuery;
     Out.push_back(Graphics("DualKawaseBloomPipeline", &Pipes::BloomPipeline, [](const Shaders& S) {
         return FullscreenDescription(

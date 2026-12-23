@@ -178,7 +178,8 @@ bool Renderer::ImplState::PrepareRayScene(const FrameState& F) {
 
 void Renderer::ImplState::AppendRaySceneInstance(std::span<const GpuInstanceData> Submeshes, u32 FirstInstance) {
     const GpuInstanceData& Instance = Submeshes.front();
-    const rhi::AccelerationStructureHandle BottomLevel = FindOrBuildRayMesh(MakeRaySlices(Submeshes), IsDeformed(Instance));
+    const rhi::AccelerationStructureHandle BottomLevel =
+        FindOrBuildRayMesh(MakeRaySlices(Submeshes), IsDeformed(Instance));
     if (BottomLevel.IsValid()) {
         RayScene.Instances.push_back(
             rhi::AccelerationStructureInstance{
