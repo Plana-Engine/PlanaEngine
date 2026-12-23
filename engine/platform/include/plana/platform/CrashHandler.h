@@ -1,10 +1,12 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 
 #include "plana/core/Result.h"
+#include "plana/platform/Process.h"
 
 namespace plana::platform {
 
@@ -23,6 +25,12 @@ void InstallCrashHandler(const CrashHandlerConfig& Config = {});
 );
 
 [[nodiscard]] std::string GetCrashReportDirectory();
+
+// What to start once a crash is reported; nullopt: nothing. Not started under a debugger.
+void SetCrashRelaunch(std::optional<ProcessLaunchRequest> Request);
+
+// The report a crashed process of this program left in the report directory; empty when it left none.
+[[nodiscard]] std::string FindCrashReport(std::uint32_t ProcessIdentifier);
 
 [[nodiscard]] std::string CaptureCallstack(std::uint32_t SkipFrames = 0);
 

@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -21,6 +22,9 @@ struct ProcessLaunchRequest {
 [[nodiscard]] std::string GetCurrentExecutablePath();
 [[nodiscard]] std::vector<std::string> GetCurrentProcessArguments();
 [[nodiscard]] std::string ReadEnvironmentVariable(std::string_view Name);
+
+// False when the process still runs after Timeout.
+[[nodiscard]] bool WaitForProcessExit(std::uint32_t ProcessIdentifier, std::chrono::milliseconds Timeout);
 
 [[nodiscard]] core::Result<void> LaunchDetachedProcess(const ProcessLaunchRequest& Request);
 

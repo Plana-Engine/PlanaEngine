@@ -815,6 +815,19 @@ TEST_CASE("The AI reads what a swap of game code kept and lost", "[agent][ai_cha
 }
 
 #if !defined(_WIN32)
+TEST_CASE("The AI reads the crash report of the run before", "[agent][ai_chat][crash]") {
+    const plana::test::ScopedTemporaryDirectory Directory("plana_ai_chat_crash");
+    const std::filesystem::path Report = Directory.Path / "plana_20260101_000000_7.txt";
+    std::ofstream(Report) << "[FATAL][Crash] access violation\n  #0 plana!Boom (Boom.cpp:12)\n"
+                          << std::string(20000, '.');
+    const std::string Message = plana::agent::BuildAiChatCrashMessage(Report.string());
+    CHECK(Message.find("#0 plana!Boom (Boom.cpp:12)") != std::string::npos);
+    CHECK(Message.find(Report.string()) != std::string::npos);
+    CHECK(Message.find("engine_rebuild_restart") != std::string::npos);
+    CHECK(Message.size() < 14000u);
+    CHECK(plana::agent::BuildAiChatCrashMessage({}).find("left no report") != std::string::npos);
+}
+
 TEST_CASE("Rebuild and restart script builds, records the result and starts the engine again", "[agent][ai_chat]") {
     const std::filesystem::path RepositoryRoot = std::filesystem::path(PLANA_TEST_CONTENT_DIR).parent_path();
     const std::filesystem::path Directory = plana::test::MakeUniqueTemporaryPath("ai_chat_restart_script");

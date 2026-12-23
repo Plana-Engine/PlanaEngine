@@ -182,7 +182,9 @@ void EditorSession::ImplState::OnInputStage(const runtime::FrameContext& Frame) 
         return;
     }
     // Before the ticks, so an edit that makes one crash is already kept.
-    Commands->KeepUnsavedEdits(std::chrono::steady_clock::now());
+    const auto Now = std::chrono::steady_clock::now();
+    Commands->KeepUnsavedEdits(Now);
+    (void)Relaunch.Update(RuntimePtr->GetLoadedScenePath(), Now);
     // Before the runtime takes the frame's input from an Editor that does not give it to the game; the buttons
     // and shortcuts run with the frame's UI (OnBeforeRender).
     if (Dialog != EditorDialog::None) {
@@ -280,12 +282,22 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
             GetUnsavedEditsPath(StateDirectory.Directory, Impl->GetActiveGameName(), Commands.GetRuntime())
         );
     }
+    if (Config.RelaunchAfterCrash) {
+        Impl->Relaunch.Start(
+            platform::PathToUtf8(StateDirectory.Directory),
+            Config.AgentPort,
+            Config.CrashedProcess.has_value(),
+            std::chrono::steady_clock::now()
+        );
+    }
+    Impl->ReturnsFromCrash = Config.CrashedProcess.has_value();
     Impl->ChatPanel = std::make_unique<AiChatPanel>(
         Commands,
         std::move(StateDirectory),
         Config.AgentPort,
         Config.ConnectAiChatAtStart,
-        Config.GameLibrary
+        Config.GameLibrary,
+        Config.CrashedProcess
     );
     TargetRuntime.SetViewerCameraEnabled(Impl->CurrentPlayState() == EditorPlayState::Editing);
     const std::string& LoadedPath = TargetRuntime.GetLoadedScenePath();
@@ -333,6 +345,7 @@ void EditorSession::Shutdown() {
         return;
     }
 
+    Impl->Relaunch.Stop();
     Impl->EndPointerDrag();
     Impl->Commands->GetUnsavedEditsFile().Close();
     if (Impl->ChatPanel != nullptr) {

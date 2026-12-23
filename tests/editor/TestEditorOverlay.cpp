@@ -21,7 +21,9 @@
 #include "TestPaths.h"
 #include "TestTemporaryPath.h"
 #include "TestValueOf.h"
+#include "plana/agent/EditSource.h"
 #include "plana/agent/EditorCommandRegistry.h"
+#include "plana/agent/UnsavedEditsFile.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Types.h"
 #include "plana/editor/EditorApp.h"
@@ -744,9 +746,9 @@ void WriteSavedAiChat(const std::filesystem::path& StateDirectory, std::string_v
 
 [[nodiscard]] std::string ConnectAiChatAndReadSessionId(
     plana::runtime::Runtime& Engine,
-    const std::filesystem::path& StateDirectory
+    const std::filesystem::path& StateDirectory,
+    plana::editor::EditorConfig ToolsConfig = {}
 ) {
-    plana::editor::EditorConfig ToolsConfig{};
     ToolsConfig.ConnectAiChatAtStart = true;
     ToolsConfig.AiChatStateDirectory = StateDirectory.string();
     plana::agent::EditorCommandRegistry Commands(Engine);
@@ -804,6 +806,30 @@ TEST_CASE("plana::editor AI chat continues the conversation after a rebuild and 
         << plana::core::ToCompactJsonText(plana::core::Json{{"build_exit_code", 0}, {"engine_stopped", false}});
 
     CHECK(ConnectAiChatAndReadSessionId(Engine, StateDirectory) == "earlier-session");
+    Engine.Shutdown();
+    std::filesystem::remove_all(StateDirectory);
+}
+
+TEST_CASE("plana::editor goes on after a crash: the conversation and the unsaved edits", "[editor][ai_chat][crash]") {
+    plana::runtime::Runtime Engine;
+    if (!Engine.Initialize(MakeAiChatRuntimeConfig("plana-editor-after-crash-test"))) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor AI chat test");
+    }
+    const std::filesystem::path StateDirectory =
+        MakeAiChatStateDirectory("plana_editor_after_crash", {PLANA_TEST_FAKE_ACP_AGENT_PATH});
+    WriteSavedAiChat(StateDirectory, "earlier-session");
+    {
+        plana::agent::EditorCommandRegistry Commands(Engine);
+        Commands.GetUnsavedEditsFile().Open(StateDirectory / "unsaved_edits_engine.json");
+        REQUIRE(Commands.Invoke("entity_spawn", {{"name", "Kept"}}, plana::agent::EditSource::Human()).has_value());
+        Commands.KeepUnsavedEdits({});
+    }
+    REQUIRE(Engine.LoadScene("engine://scenes/lookdev_day.scene.json"));
+    REQUIRE(Engine.GetSceneEdits().IsEmpty());
+
+    const plana::editor::EditorConfig AfterCrash{.KeepUnsavedEdits = true, .CrashedProcess = 4711};
+    CHECK(ConnectAiChatAndReadSessionId(Engine, StateDirectory, AfterCrash) == "earlier-session");
+    CHECK(Engine.GetSceneEdits().GetEntityCount() == 1u);
     Engine.Shutdown();
     std::filesystem::remove_all(StateDirectory);
 }

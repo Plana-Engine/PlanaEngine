@@ -21,6 +21,7 @@
 #include "plana/core/Log.h"
 #include "plana/core/LogHistory.h"
 #include "plana/platform/ChildProcess.h"
+#include "plana/platform/CrashHandler.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/platform/Process.h"
@@ -251,7 +252,8 @@ AiChatPanel::AiChatPanel(
     ClaimedAiChatDirectory ChatState,
     u16 RestartAgentPort,
     bool ConnectAtStart,
-    runtime::GameLibrary* GameLibrary
+    runtime::GameLibrary* GameLibrary,
+    std::optional<u32> CrashedProcess
 )
     : Commands(InCommands)
     , RuntimePtr(&InCommands.GetRuntime())
@@ -267,7 +269,10 @@ AiChatPanel::AiChatPanel(
     }
     LogSequenceSeen = RuntimePtr->GetLogHistory().GetLastSequence();
 
-    ContinueSavedChat = PendingRestartResult.has_value();
+    if (CrashedProcess.has_value()) {
+        EngineNotice = agent::BuildAiChatCrashMessage(platform::FindCrashReport(*CrashedProcess));
+    }
+    ContinueSavedChat = PendingRestartResult.has_value() || CrashedProcess.has_value();
     if (!ContinueSavedChat) {
         std::error_code Error;
         std::filesystem::remove_all(GetUndoDirectory(StateDirectory), Error);
@@ -726,7 +731,7 @@ void AiChatPanel::FinishRebuild(agent::AiChatRebuildResult Build) {
     const agent::RebuildRestartOptions Options =
         std::exchange(Rebuilding, std::nullopt).value_or(agent::RebuildRestartOptions{});
     if (Build.ExitCode != 0) {
-        RebuildNotice = agent::BuildAiChatBuildFailedMessage(Build);
+        EngineNotice = agent::BuildAiChatBuildFailedMessage(Build);
     } else if (
         Library != nullptr && !Build.EngineChanged && !Options.Fresh && !RuntimePtr->GetLoadedScenePath().empty()
     ) {
@@ -748,7 +753,7 @@ bool AiChatPanel::SwapGameCode(std::vector<std::string> Lost) {
     const auto Start = std::chrono::steady_clock::now();
     const core::Result<std::vector<std::string>> Dropped = Library->Reload(*RuntimePtr);
     if (!Dropped) {
-        RebuildNotice = agent::BuildAiChatSwapFailedMessage(Dropped.error().Message);
+        EngineNotice = agent::BuildAiChatSwapFailedMessage(Dropped.error().Message);
         return false;
     }
     const f64 SwapMs = std::chrono::duration<f64, std::milli>(std::chrono::steady_clock::now() - Start).count();
@@ -759,15 +764,15 @@ bool AiChatPanel::SwapGameCode(std::vector<std::string> Lost) {
         SwapMs,
         Lost.size()
     );
-    RebuildNotice = agent::BuildAiChatSwapMessage(Build, SwapMs, Lost);
+    EngineNotice = agent::BuildAiChatSwapMessage(Build, SwapMs, Lost);
     return true;
 }
 
-void AiChatPanel::SendRebuildNotice(const AiChatContextInfo& Info) {
-    if (RebuildNotice.empty()) {
+void AiChatPanel::SendEngineNotice(const AiChatContextInfo& Info) {
+    if (EngineNotice.empty()) {
         return;
     }
-    const std::string Notice = std::exchange(RebuildNotice, {});
+    const std::string Notice = std::exchange(EngineNotice, {});
     FocusInput = true;
     if (Chat.IsRunning() || StartChat()) {
         (void)Chat.SendEngineNotice(Notice, MakeContextHeader(Info), agent::AiChatNoticeOrder::BeforeWaitingMessages);
@@ -832,6 +837,7 @@ bool AiChatPanel::StartRebuildRestart(agent::RebuildRestartOptions Options) {
         "--ai-chat-dir",
         platform::PathToUtf8(StateDirectory)
     );
+    Plan.Arguments = agent::ReplaceFlagArgument(std::move(Plan.Arguments), "--after-crash", {});
     if (AgentPort != 0) {
         Plan.Arguments =
             agent::ReplaceFlagArgument(std::move(Plan.Arguments), "--agent-port", std::to_string(AgentPort));
@@ -1115,7 +1121,7 @@ void AiChatPanel::Update(bool Shown, const AiChatContextInfo& Info, EditorShell&
     (void)Chat.Poll();
     SaveSessionIdIfChanged();
     SendRestartResult(Info);
-    SendRebuildNotice(Info);
+    SendEngineNotice(Info);
     SendReloadNotice(Info);
     UpdateTurnRecording();
     UpdateRebuildRestart();

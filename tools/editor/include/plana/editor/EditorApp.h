@@ -31,6 +31,10 @@ struct EditorConfig {
     std::string AiChatStateDirectory;
     // Keep the edits not saved yet in a file beside the AI chat's state, for the next start after a crash.
     bool KeepUnsavedEdits = false;
+    // Start this program again when it crashes, once per crash: a restarted run that crashes soon stays closed.
+    bool RelaunchAfterCrash = false;
+    // The run this one was started for by RelaunchAfterCrash.
+    std::optional<u32> CrashedProcess;
     // Where this person's Editor Preferences are kept, outside any project; empty = they last for this session only.
     std::string PreferencesFile;
     // The agent server's port, which a rebuild-and-restart keeps; 0 = none.

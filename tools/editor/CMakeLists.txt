@@ -20,6 +20,7 @@ add_library(plana_editor_lib STATIC
     src/FocusSelection.cpp
     src/HelpTopics.cpp
     src/PerformancePanel.cpp
+    src/CrashRelaunch.cpp
     src/PrefabWindow.cpp
     src/Shortcuts.cpp
     src/TimelinePanel.cpp
