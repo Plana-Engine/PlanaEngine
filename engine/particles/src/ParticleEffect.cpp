@@ -34,8 +34,9 @@ bool Require(Reader& Object, std::string_view Key) {
                                      : std::format("expected <= {}", Field.Maximum.value_or(0.0));
 }
 
-void ReadFields(Reader& Object, const core::TypeDescriptor& Fields, ParticleEmitterDescription& Emitter) {
-    for (const core::FieldDescriptor& Field : Fields.Fields) {
+void ReadFields(Reader& Object, const ParticleSection& Section, ParticleEmitterDescription& Emitter) {
+    void* const Values = Section.GetValues(Emitter);
+    for (const core::FieldDescriptor& Field : Section.Fields.Fields) {
         const core::Json* const Value = Object.Find(Field.JsonKey);
         if (Value == nullptr) {
             if (core::HasFieldFlag(Field.Flags, core::FieldFlags::Required)) {
@@ -50,7 +51,7 @@ void ReadFields(Reader& Object, const core::TypeDescriptor& Fields, ParticleEmit
             !core::FieldDescriptor::CheckLimits(Field.Minimum, Field.Maximum, *Value)
         ) {
             Object.Fail(Field.JsonKey, DescribeLimits(Field));
-        } else if (const core::Result<void> Written = Field.WriteJson(&Emitter, *Value); !Written) {
+        } else if (const core::Result<void> Written = Field.WriteJson(Values, *Value); !Written) {
             Object.Fail(Field.JsonKey, Written.error().Message);
         }
     }
@@ -58,7 +59,7 @@ void ReadFields(Reader& Object, const core::TypeDescriptor& Fields, ParticleEmit
 
 void ReadSection(Reader& Object, ParticleSectionKind Kind, std::string_view Name, ParticleEmitterDescription& Emitter) {
     if (const ParticleSection* const Section = FindParticleSection(Kind, Name); Section != nullptr) {
-        ReadFields(Object, Section->Fields, Emitter);
+        ReadFields(Object, *Section, Emitter);
     }
 }
 
@@ -97,16 +98,16 @@ void ReadModules(
         if (Section == nullptr) {
             return;
         }
-        if (!Section->AppliesTo(Emitter.Renderer)) {
+        if (!Section->AppliesTo(Emitter.Render.Type)) {
             Module.Fail(
                 "type",
                 Section->Renderers.size() == 1u
                     ? std::format("{} applies to {} only", Name, DescribeRenderers(Section->Renderers))
-                    : std::format("{} does not apply to a {}", Name, core::EnumName(Emitter.Renderer))
+                    : std::format("{} does not apply to a {}", Name, core::EnumName(Emitter.Render.Type))
             );
             return;
         }
-        ReadFields(Module, Section->Fields, Emitter);
+        ReadFields(Module, *Section, Emitter);
     });
 }
 
@@ -164,11 +165,12 @@ void CheckDistortion(Reader& Render, ParticleRendererType Renderer) {
 }
 
 void CheckTextureUse(Reader& Render, const ParticleEmitterDescription& Emitter) {
-    const bool HasTexture = Emitter.TexturePath.IsSet();
+    const bool HasTexture = Emitter.Render.Texture.IsSet();
     if (Render.Has("flipbook") && !HasTexture) {
         Render.Fail("flipbook", R"(needs a "texture")");
     }
-    if (Render.Has("uv_scroll") && (!HasTexture || Emitter.FlipbookColumns * Emitter.FlipbookRows > 1u)) {
+    if (Render.Has("uv_scroll") &&
+        (!HasTexture || Emitter.Render.Flipbook.Columns * Emitter.Render.Flipbook.Rows > 1u)) {
         Render.Fail("uv_scroll", R"(needs a "texture" without a "flipbook")");
     }
     if (Render.Has("uv_distortion") && !HasTexture) {
@@ -180,20 +182,20 @@ void ReadRender(Reader& Render, ParticleEmitterDescription& Emitter) {
     if (!Require(Render, "type")) {
         return;
     }
-    Render.Read("type", Emitter.Renderer);
+    Render.Read("type", Emitter.Render.Type);
     if (Render.HasError()) {
         return;
     }
-    CheckDistortion(Render, Emitter.Renderer);
-    CheckKeysFitRenderer(Render, Emitter.Renderer);
+    CheckDistortion(Render, Emitter.Render.Type);
+    CheckKeysFitRenderer(Render, Emitter.Render.Type);
     if (Render.HasError()) {
         return;
     }
-    ReadSection(Render, ParticleSectionKind::Render, core::EnumName(Emitter.Renderer), Emitter);
+    ReadSection(Render, ParticleSectionKind::Render, core::EnumName(Emitter.Render.Type), Emitter);
     for (const ParticleSection& Option : ListParticleSections()) {
         if (Option.Kind == ParticleSectionKind::RenderOption) {
             Render.ReadObject(Option.Name, [&Emitter, &Option](Reader& Object) {
-                ReadFields(Object, Option.Fields, Emitter);
+                ReadFields(Object, Option, Emitter);
             });
         }
     }
@@ -213,7 +215,7 @@ void ReadEmitter(Reader& Object, ParticleEmitterDescription& Emitter) {
         });
     }
     ReadSection(Object, ParticleSectionKind::Emitter, {}, Emitter);
-    if (Emitter.Renderer == ParticleRendererType::Mesh && Emitter.MaxParticles > ParticleMeshEmitterMaxParticles) {
+    if (Emitter.Render.Type == ParticleRendererType::Mesh && Emitter.MaxParticles > ParticleMeshEmitterMaxParticles) {
         Object.Fail(
             "max_particles",
             std::format("a Mesh emitter draws at most {} particles", ParticleMeshEmitterMaxParticles)

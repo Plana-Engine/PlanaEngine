@@ -163,23 +163,23 @@ TEST_CASE("particle_patch changes a playing effect live, and undo, reset and sav
     const u64 SparksKey = Game.Playing().States[0].RenderKey;
 
     (void)Game.Patch({{"sparks", {{"spawn", {{"rate_per_sec", 120.0}}}, {"init", {{"Size", {{"m", 0.4}}}}}}}});
-    CHECK(Game.Playing().Emitters[0].SpawnRatePerSec == Approx(120.0f));
-    CHECK(Game.Playing().Emitters[0].SizeM.Max == Approx(0.4f));
-    CHECK(Game.Playing().Emitters[0].SpeedMps.Max == Approx(2.0f));
+    CHECK(Game.Playing().Emitters[0].Spawn.RatePerSec == Approx(120.0f));
+    CHECK(Game.Playing().Emitters[0].Size.M.Max == Approx(0.4f));
+    CHECK(Game.Playing().Emitters[0].ConeVelocity.SpeedMps.Max == Approx(2.0f));
     (void)Game.Engine.StepFrames(1);
     CHECK(Game.Playing().States[0].RenderKey == SparksKey);
     CHECK(Game.ReadSparks() == MakeSparks());
 
     SECTION("undo puts the values back and redo brings them again") {
         (void)Game.Run("edit_undo");
-        CHECK(Game.Playing().Emitters[0].SpawnRatePerSec == Approx(60.0f));
+        CHECK(Game.Playing().Emitters[0].Spawn.RatePerSec == Approx(60.0f));
         CHECK(test::ValueOf(Game.Run("particle_inspect")["unsaved"].AsBool()) == false);
         (void)Game.Run("edit_redo");
-        CHECK(Game.Playing().Emitters[0].SpawnRatePerSec == Approx(120.0f));
+        CHECK(Game.Playing().Emitters[0].Spawn.RatePerSec == Approx(120.0f));
     }
     SECTION("a Fast Restart keeps the unsaved values") {
-        const std::string Snapshot =
-            (std::filesystem::temp_directory_path() / "plana-particle-fast-restart.json").string();
+        const test::ScopedTemporaryDirectory Directory("plana_particle_fast_restart");
+        const std::string Snapshot = (Directory.Path / "fast_restart.json").string();
         REQUIRE(Game.Engine.WriteFastRestart(Snapshot));
         (void)Game.Run("particle_reset");
         const core::Result<std::vector<std::string>> Dropped = Game.Engine.LoadFastRestart(Snapshot);
@@ -187,17 +187,17 @@ TEST_CASE("particle_patch changes a playing effect live, and undo, reset and sav
         CHECK(Dropped->empty());
         CHECK(Game.Engine.FindOpenParticleEffect() == SparksPath);
         (void)Game.Engine.StepFrames(1);
-        CHECK(Game.Playing().Emitters[0].SpawnRatePerSec == Approx(120.0f));
+        CHECK(Game.Playing().Emitters[0].Spawn.RatePerSec == Approx(120.0f));
         CHECK(test::ValueOf(Game.Run("particle_inspect")["unsaved"].AsBool()) == true);
 
         REQUIRE(Game.Engine.RebuildWorld());
         (void)Game.Engine.StepFrames(1);
-        CHECK(Game.Playing().Emitters[0].SpawnRatePerSec == Approx(120.0f));
+        CHECK(Game.Playing().Emitters[0].Spawn.RatePerSec == Approx(120.0f));
     }
     SECTION("reset plays the file again") {
         (void)Game.Run("particle_reset");
         (void)Game.Engine.StepFrames(1);
-        CHECK(Game.Playing().Emitters[0].SpawnRatePerSec == Approx(60.0f));
+        CHECK(Game.Playing().Emitters[0].Spawn.RatePerSec == Approx(60.0f));
         (void)Game.Run("edit_undo");
         CHECK(
             test::ValueOf(
@@ -217,14 +217,14 @@ TEST_CASE("particle_patch changes a playing effect live, and undo, reset and sav
         Other["emitters"][0]["spawn"]["rate_per_sec"] = 7.0;
         Game.WriteSparks(Other);
         (void)Game.Engine.StepFrames(2);
-        CHECK(Game.Playing().Emitters[0].SpawnRatePerSec == Approx(120.0f));
+        CHECK(Game.Playing().Emitters[0].Spawn.RatePerSec == Approx(120.0f));
         CHECK(Game.Refusal("particle_save").contains("changed on disk"));
         CHECK(Game.ReadSparks() == Other);
         (void)Game.Run("particle_save", {{"target_path", "game://particles/copy.particle.json"}});
         CHECK(std::filesystem::exists(Game.GameRoot.Path / "particles" / "copy.particle.json"));
         (void)Game.Run("particle_reset");
         (void)Game.Engine.StepFrames(1);
-        CHECK(Game.Playing().Emitters[0].SpawnRatePerSec == Approx(7.0f));
+        CHECK(Game.Playing().Emitters[0].Spawn.RatePerSec == Approx(7.0f));
     }
     SECTION("a wrong value is refused and changes nothing") {
         CHECK(Game.Refusal("particle_patch", {{"patch", {{"emitters", {{"sparks", {{"max_particles", 0}}}}}}}})

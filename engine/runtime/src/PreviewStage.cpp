@@ -64,13 +64,13 @@ void SpawnPreviewCamera(
 void AddEmitterPath(const particles::ParticleEmitterDescription& Emitter, EntityBounds& Bounds) {
     constexpr u32 RimDirections = 8;
     constexpr u32 PathSteps = 32;
-    const f32 LifetimeSec = std::midpoint(Emitter.LifetimeSec.Min, Emitter.LifetimeSec.Max);
-    const f32 SpeedMps = std::midpoint(Emitter.SpeedMps.Min, Emitter.SpeedMps.Max);
+    const f32 LifetimeSec = std::midpoint(Emitter.Lifetime.Sec.Min, Emitter.Lifetime.Sec.Max);
+    const f32 SpeedMps = std::midpoint(Emitter.ConeVelocity.SpeedMps.Min, Emitter.ConeVelocity.SpeedMps.Max);
     const f32 HalfSizeM =
-        std::midpoint(Emitter.SizeM.Min, Emitter.SizeM.Max) * GetLargestScale(Emitter.SizeOverLife) * 0.5f;
-    const f32 MarginM = HalfSizeM + Emitter.SpawnSphereRadiusM;
-    const bool ThrownUp = SpeedMps > 0.0f && Emitter.ConeAngleDeg.Value <= 90.0f;
-    const f32 ConeRadians = core::ToRadians(Emitter.ConeAngleDeg).Value;
+        std::midpoint(Emitter.Size.M.Min, Emitter.Size.M.Max) * GetLargestScale(Emitter.SizeOverLife.Scale) * 0.5f;
+    const f32 MarginM = HalfSizeM + Emitter.SpawnSphere.RadiusM;
+    const bool ThrownUp = SpeedMps > 0.0f && Emitter.ConeVelocity.AngleDeg.Value <= 90.0f;
+    const f32 ConeRadians = core::ToRadians(Emitter.ConeVelocity.AngleDeg).Value;
     const f32 StepSec = LifetimeSec / static_cast<f32>(PathSteps);
     for (u32 Direction = 0; Direction <= RimDirections; ++Direction) {
         const f32 Around =
@@ -85,8 +85,8 @@ void AddEmitterPath(const particles::ParticleEmitterDescription& Emitter, Entity
         for (u32 Step = 0; Step <= PathSteps && !(ThrownUp && Position.y < 0.0f); ++Step) {
             Bounds.Min = glm::min(Bounds.Min, core::DVec3{Position - core::Vec3{MarginM}});
             Bounds.Max = glm::max(Bounds.Max, core::DVec3{Position + core::Vec3{MarginM}});
-            Velocity += Emitter.AccelerationMps2 * StepSec;
-            Velocity *= std::exp(-Emitter.DragPerSec * StepSec);
+            Velocity += Emitter.Acceleration.Mps2 * StepSec;
+            Velocity *= std::exp(-Emitter.Drag.PerSec * StepSec);
             Position += Velocity * StepSec;
         }
     }
@@ -94,14 +94,14 @@ void AddEmitterPath(const particles::ParticleEmitterDescription& Emitter, Entity
 
 [[nodiscard]] bool PlaysOnce(const particles::ParticleEffectDescription& Effect) {
     return std::ranges::none_of(Effect.Emitters, [](const particles::ParticleEmitterDescription& Emitter) {
-        const bool Keeps = Emitter.SpawnRatePerSec > 0.0f || Emitter.BurstIntervalSec > 0.0f;
-        return Keeps && Emitter.DurationSec <= 0.0f;
+        const bool Keeps = Emitter.Spawn.RatePerSec > 0.0f || Emitter.Spawn.BurstIntervalSec > 0.0f;
+        return Keeps && Emitter.Spawn.DurationSec <= 0.0f;
     });
 }
 
 [[nodiscard]] bool GivesLight(const particles::ParticleEffectDescription& Effect) {
     return std::ranges::any_of(Effect.Emitters, [](const particles::ParticleEmitterDescription& Emitter) {
-        return Emitter.EmissiveNits > 0.0f || Emitter.BlendMode == particles::ParticleBlendMode::Additive;
+        return Emitter.Render.EmissiveNits > 0.0f || Emitter.Render.BlendMode == particles::ParticleBlendMode::Additive;
     });
 }
 

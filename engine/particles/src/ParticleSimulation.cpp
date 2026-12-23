@@ -23,10 +23,10 @@ void AddSpawn(ParticleEmitterState& State, u32 Count) {
 void EmitRepeatedBursts(const ParticleEmitterDescription& Emitter, ParticleEmitterState& State, f32 FrameDeltaSec) {
     if (State.NextBurstInSec <= 0.0f) {
         const f64 OverdueSec = -static_cast<f64>(State.NextBurstInSec);
-        const f64 IntervalSec = static_cast<f64>(Emitter.BurstIntervalSec);
+        const f64 IntervalSec = static_cast<f64>(Emitter.Spawn.BurstIntervalSec);
         const f64 DueBursts = std::floor(OverdueSec / IntervalSec) + 1.0;
         const f64 DueParticles =
-            std::min(DueBursts * static_cast<f64>(Emitter.BurstCount), static_cast<f64>(Emitter.MaxParticles));
+            std::min(DueBursts * static_cast<f64>(Emitter.Spawn.BurstCount), static_cast<f64>(Emitter.MaxParticles));
         AddSpawn(State, static_cast<u32>(DueParticles));
         State.NextBurstInSec = static_cast<f32>(IntervalSec - std::fmod(OverdueSec, IntervalSec));
     }
@@ -38,20 +38,20 @@ void EmitContinuous(ParticleEffectInstance& Instance, f32 FrameDeltaSec) {
         const ParticleEmitterDescription& Emitter = Instance.Emitters[Index];
         ParticleEmitterState& State = Instance.States[Index];
         const bool Emitting = Instance.Enabled && !Instance.Detached &&
-            (Instance.Playback == core::ParticlePlayback::Continuous || (Instance.AgeSec < Emitter.DurationSec));
+            (Instance.Playback == core::ParticlePlayback::Continuous || (Instance.AgeSec < Emitter.Spawn.DurationSec));
         if (!Emitting) {
             State.SpawnCarry = 0.0f;
             State.NextBurstInSec = 0.0f;
             continue;
         }
-        if (Emitter.BurstIntervalSec > 0.0f) {
+        if (Emitter.Spawn.BurstIntervalSec > 0.0f) {
             EmitRepeatedBursts(Emitter, State, FrameDeltaSec);
         }
-        if (!(Emitter.SpawnRatePerSec > 0.0f)) {
+        if (!(Emitter.Spawn.RatePerSec > 0.0f)) {
             State.SpawnCarry = 0.0f;
             continue;
         }
-        State.SpawnCarry += Emitter.SpawnRatePerSec * FrameDeltaSec;
+        State.SpawnCarry += Emitter.Spawn.RatePerSec * FrameDeltaSec;
         const f32 Whole = std::floor(State.SpawnCarry);
         State.SpawnCarry -= Whole;
         AddSpawn(State, static_cast<u32>(std::min(Whole, static_cast<f32>(Emitter.MaxParticles))));
@@ -61,8 +61,8 @@ void EmitContinuous(ParticleEffectInstance& Instance, f32 FrameDeltaSec) {
 void EmitBursts(ParticleEffectInstance& Instance) {
     for (; Instance.PendingBursts > 0u; --Instance.PendingBursts) {
         for (usize Index = 0; Index < Instance.Emitters.size(); ++Index) {
-            AddSpawn(Instance.States[Index], Instance.Emitters[Index].BurstCount);
-            Instance.States[Index].NextBurstInSec = Instance.Emitters[Index].BurstIntervalSec;
+            AddSpawn(Instance.States[Index], Instance.Emitters[Index].Spawn.BurstCount);
+            Instance.States[Index].NextBurstInSec = Instance.Emitters[Index].Spawn.BurstIntervalSec;
         }
     }
 }
@@ -70,8 +70,8 @@ void EmitBursts(ParticleEffectInstance& Instance) {
 [[nodiscard]] f32 GetOnceEmissionEndSec(const ParticleEffectInstance& Instance) noexcept {
     f32 EndSec = 0.0f;
     for (const ParticleEmitterDescription& Emitter : Instance.Emitters) {
-        if ((Emitter.SpawnRatePerSec > 0.0f) || (Emitter.BurstIntervalSec > 0.0f)) {
-            EndSec = std::max(EndSec, Emitter.DurationSec);
+        if ((Emitter.Spawn.RatePerSec > 0.0f) || (Emitter.Spawn.BurstIntervalSec > 0.0f)) {
+            EndSec = std::max(EndSec, Emitter.Spawn.DurationSec);
         }
     }
     return EndSec;
@@ -149,7 +149,7 @@ void AppendSpawns(const ParticleEffectInstance& Instance, std::vector<ParticleSp
         Left,
         Right,
         [](const ParticleEmitterDescription& Old, const ParticleEmitterDescription& New) {
-            return Old.Name == New.Name && Old.MaxParticles == New.MaxParticles && Old.Renderer == New.Renderer;
+            return Old.Name == New.Name && Old.MaxParticles == New.MaxParticles && Old.Render.Type == New.Render.Type;
         }
     );
 }
@@ -159,7 +159,7 @@ void AppendSpawns(const ParticleEffectInstance& Instance, std::vector<ParticleSp
 f32 ParticleEffectInstance::GetLongestLifetimeSec() const noexcept {
     f32 Longest = 0.0f;
     for (const ParticleEmitterDescription& Emitter : Emitters) {
-        Longest = std::max({Longest, Emitter.LifetimeSec.Min, Emitter.LifetimeSec.Max});
+        Longest = std::max({Longest, Emitter.Lifetime.Sec.Min, Emitter.Lifetime.Sec.Max});
     }
     return Longest;
 }

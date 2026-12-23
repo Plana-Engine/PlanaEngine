@@ -37,9 +37,9 @@ constexpr std::array ModuleLists{
     }
     const ParticleEmitterDescription Defaults{};
     for (const core::FieldDescriptor& Field : Section->Fields.Fields) {
-        Json Example = Field.ReadJson(&Section->Example, core::FieldFilter::All);
+        Json Example = Section->ReadField(Field, Section->Example);
         if (core::HasFieldFlag(Field.Flags, core::FieldFlags::Required) ||
-            !(Example == Field.ReadJson(&Defaults, core::FieldFilter::All))) {
+            !(Example == Section->ReadField(Field, Defaults))) {
             Values[Field.JsonKey] = std::move(Example);
         }
     }
@@ -226,7 +226,7 @@ void SwitchRenderer(Json& Emitter, ParticleRendererType Renderer) {
     Json Described = Section.Fields.BuildJsonSchema();
     const ParticleEmitterDescription Defaults{};
     for (const core::FieldDescriptor& Field : Section.Fields.Fields) {
-        Described["properties"][Field.JsonKey]["default"] = Field.ReadJson(&Defaults, core::FieldFilter::All);
+        Described["properties"][Field.JsonKey]["default"] = Section.ReadField(Field, Defaults);
     }
     Json Renderers = Json::MakeArray();
     for (const ParticleRendererType Renderer : Section.Renderers) {
