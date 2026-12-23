@@ -749,13 +749,14 @@ EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bo
         Surface.EnergyCompensation = ComputeEnergyCompensation(F0, EnvironmentBrdf);
         Surface.ClearcoatFactor = Material.GetClearcoatFactor();
         Surface.ClearcoatRoughness = Material.GetClearcoatRoughness();
-        Surface.ClearcoatN = GeomN;
+        Surface.GeomN = GeomN;
+        Surface.BumpAlphaSquared = ComputeBumpAlphaSquared(GeomN, N);
         Surface.ClearcoatNdotV = max(dot(GeomN, V), 1e-4);
         Surface.HighlightShare = 1.0;
         Surface.ClearcoatHighlightShare = 1.0;
 
         float Shadow =
-            (dot(N, L) > 0.0)
+            (dot(N, L) > 0.0 && dot(GeomN, L) > 0.0)
                 ? EvaluateSunVisibility(Globals, Input.Position.xy, Input.CameraRelativePosition, GeomN, L) *
                       ScreenOcclusion.y
                 : 0.0;
@@ -802,7 +803,7 @@ EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bo
                          ScreenReflection.rgb * SpecularWeight * (BaseScreenReflection * Ao);
         if (HasClearcoat) {
             float CoatFresnel = ClearcoatFresnel(Surface.ClearcoatNdotV, Surface.ClearcoatFactor);
-            float3 CoatR = reflect(-V, Surface.ClearcoatN);
+            float3 CoatR = reflect(-V, Surface.GeomN);
             float3 CoatProbe =
                 SampleBlendedSpecular(Globals, Probes, Input.CameraRelativePosition, CoatR,
                                       Surface.ClearcoatRoughness * PrefilteredCubeMaxLod, Irradiance) *
