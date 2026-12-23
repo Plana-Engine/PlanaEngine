@@ -5682,13 +5682,72 @@
       }
     },
     {
-      "name": "details_tab_gap",
+      "name": "tab_project_settings",
       "components": {
+        "Button": {
+          "style": "editor_tab"
+        },
         "ChildOf": {
           "parent": "details_tab_row"
         },
         "Node": {
-          "flex_grow_factor": 1
+          "align_items": "Center",
+          "flex_direction": "Row",
+          "flex_shrink_factor": 0,
+          "justify_content": "Center",
+          "padding_left": "12px",
+          "padding_right": "12px"
+        },
+        "Panel": {
+          "style": "editor_tab_row"
+        },
+        "TabButton": {
+          "page": "project_settings"
+        }
+      }
+    },
+    {
+      "name": "tab_project_settings_icon_box",
+      "components": {
+        "ChildOf": {
+          "parent": "tab_project_settings"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "margin_right": "6px"
+        }
+      }
+    },
+    {
+      "name": "tab_project_settings_icon",
+      "components": {
+        "ChildOf": {
+          "parent": "tab_project_settings_icon_box"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.icon.project_settings",
+          "style": "editor_icon_muted"
+        }
+      }
+    },
+    {
+      "name": "tab_project_settings_label",
+      "components": {
+        "ChildOf": {
+          "parent": "tab_project_settings"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.panel.project_settings",
+          "style": "editor_body"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
         }
       }
     },
@@ -5700,7 +5759,7 @@
           "style": "editor_field"
         },
         "ChildOf": {
-          "parent": "details_tab_row"
+          "parent": "details"
         },
         "Node": {
           "align_items": "Center",
@@ -5710,12 +5769,12 @@
           "border_top_pixels": 1,
           "flex_shrink_factor": 0,
           "height": "20px",
-          "margin_right": "2px",
-          "margin_top": "2px",
+          "margin_left": "4px",
+          "margin_right": "4px",
+          "margin_top": "4px",
           "overflow_x": "Scroll",
           "padding_left": "4px",
-          "padding_right": "4px",
-          "width": "160px"
+          "padding_right": "4px"
         },
         "Panel": {
           "style": "editor_field"
@@ -5780,6 +5839,24 @@
         },
         "TabPage": {
           "name": "world_settings"
+        }
+      }
+    },
+    {
+      "name": "page_project_settings",
+      "components": {
+        "ChildOf": {
+          "parent": "details"
+        },
+        "Node": {
+          "flex_direction": "Column",
+          "flex_grow_factor": 1,
+          "padding_left": "4px",
+          "padding_right": "4px",
+          "padding_top": "4px"
+        },
+        "TabPage": {
+          "name": "project_settings"
         }
       }
     },
@@ -6149,6 +6226,30 @@
         },
         "UiList": {
           "from": "EditorShell.world_settings_rows",
+          "item_templates": ["engine://ui/editor/field_rows/header.ui.json", "engine://ui/editor/field_rows/group.ui.json", "engine://ui/editor/field_rows/bool.ui.json", "engine://ui/editor/field_rows/range.ui.json", "engine://ui/editor/field_rows/vector2.ui.json", "engine://ui/editor/field_rows/vector3.ui.json", "engine://ui/editor/field_rows/vector4.ui.json", "engine://ui/editor/field_rows/enum.ui.json", "engine://ui/editor/field_rows/button.ui.json"],
+          "template": "engine://ui/editor/field_rows/text.ui.json",
+          "virtual": true
+        }
+      }
+    },
+    {
+      "name": "project_settings_rows",
+      "components": {
+        "ChildOf": {
+          "parent": "page_project_settings"
+        },
+        "Node": {
+          "flex_direction": "Column",
+          "flex_grow_factor": 1,
+          "flex_shrink_factor": 1,
+          "overflow_x": "Clip",
+          "overflow_y": "Scroll"
+        },
+        "ScrollPosition": {
+          "bar": "editor_scroll_bar"
+        },
+        "UiList": {
+          "from": "EditorShell.project_settings_rows",
           "item_templates": ["engine://ui/editor/field_rows/header.ui.json", "engine://ui/editor/field_rows/group.ui.json", "engine://ui/editor/field_rows/bool.ui.json", "engine://ui/editor/field_rows/range.ui.json", "engine://ui/editor/field_rows/vector2.ui.json", "engine://ui/editor/field_rows/vector3.ui.json", "engine://ui/editor/field_rows/vector4.ui.json", "engine://ui/editor/field_rows/enum.ui.json", "engine://ui/editor/field_rows/button.ui.json"],
           "template": "engine://ui/editor/field_rows/text.ui.json",
           "virtual": true

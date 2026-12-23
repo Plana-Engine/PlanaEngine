@@ -82,12 +82,12 @@ struct EditorSession::ImplState {
     world::EntityId MaterialsShownFor{};
     bool MaterialsPending = false;
     std::vector<std::string> SelectedMaterials;
-    // World Settings: the tunings' rows, kept until a tuning changes, and all rows of the page as shown.
-    FieldRows TuningRows;
     FieldRows WorldSettingsRows;
+    // Kept until a tuning changes.
+    FieldRows ProjectSettingsRows;
     // Slots are append-only within a World. A closed section shows no fields and needs no revision.
     std::vector<std::optional<u64>> ShownTuningRevisions;
-    // Which sections of Details and World Settings a person opened or closed.
+    // Which sections of Details, World Settings and Project Settings a person opened or closed.
     FieldSections Sections;
     bool PointerDown = false;
     bool PointerDragging = false;
@@ -213,10 +213,11 @@ struct EditorSession::ImplState {
         const char* Label;
         const char* Page;
     };
-    static constexpr std::array<ShellPage, 9> ShellPages = {{
+    static constexpr std::array<ShellPage, 10> ShellPages = {{
         {.Label = "editor.panel.outliner", .Page = "page_outliner"},
         {.Label = "editor.panel.details", .Page = "page_details"},
         {.Label = "editor.panel.world_settings", .Page = "page_world_settings"},
+        {.Label = "editor.panel.project_settings", .Page = "page_project_settings"},
         {.Label = "editor.panel.ai_chat", .Page = "page_ai_chat"},
         {.Label = "editor.panel.content_browser", .Page = "page_content_browser"},
         {.Label = "editor.panel.output_log", .Page = "page_output_log"},
@@ -338,7 +339,7 @@ struct EditorSession::ImplState {
     // File > Import...: the OS dialog that picks files to import.
     void PickFilesToImport();
 
-    // Outliner, Details, World Settings and Output Log rows (EditorSessionPanels.cpp).
+    // Outliner, Details, World Settings, Project Settings and Output Log rows (EditorSessionPanels.cpp).
     // Sends the fields the person changed in a component's rows through entity_patch, the edit command agents use, so
     // the edit is checked, saved and followed by physics the same way (AGENTS.md rule `shared-editor-commands`).
     void EditComponent(const core::Uuid& Entity, const std::string& ComponentName, core::Json Changed);
@@ -355,9 +356,10 @@ struct EditorSession::ImplState {
     void MarkUnsavedFields(FieldRows& Rows, usize First) const;
     void AddMaterialRows();
     void RunFieldButton(const FieldRowSource& Row);
-    // World Settings: the Scene Look sections, then the tunings.
+    // World Settings: what the open scene saves, the Scene Look sections.
     void UpdateWorldSettingsRows();
-    void UpdateTuningRows();
+    // Project Settings: what every scene of the game shares, the tunings by category.
+    void UpdateProjectSettingsRows();
     // One section per look component of the scene: its environment, its sun and its active camera.
     void AddSceneLookRows();
     void SaveTuning(std::string_view Name);

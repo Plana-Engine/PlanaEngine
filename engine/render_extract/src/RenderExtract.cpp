@@ -1118,7 +1118,7 @@ void ExtractForRenderer(RenderExtractWorld& World) {
 }  // namespace
 
 void RenderExtractor::RegisterComponents(world::World& TargetWorld) {
-    TargetWorld.RegisterTuning<RenderTuningParams>();
+    TargetWorld.RegisterGameTuning<RenderTuningParams>();
     RegisterGraphicsSettingsTypes(TargetWorld);
     TargetWorld.RegisterComponent<PostProcessComponent>();
     TargetWorld.RegisterComponent<FogComponent>();
