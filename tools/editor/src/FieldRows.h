@@ -48,6 +48,7 @@ enum class FieldRowKind : u8 {
     Header,
     Group,
     Field,
+    KeysHeading,
     Keys,
     Button,
 };
@@ -120,8 +121,9 @@ struct FieldSection {
 };
 
 // What a row stands for: Owner is the component or tuning name or the material path, and the name in FieldSections on
-// Header and Group rows; Field and Current are set on Field rows (a Keys row, an input key list, has no Field), with
-// Entity when the field is a component's (also on the header of one that can be removed), and Button on Button rows.
+// Header and Group rows; Field and Current are set on Field rows (a Keys row, an input key list with a text field per
+// device, has no Field), with Entity when the field is a component's (also on the header of one that can be removed),
+// and Button on Button rows.
 struct FieldRowSource {
     FieldRowKind Kind = FieldRowKind::Field;
     FieldOwnerKind OwnerKind = FieldOwnerKind::Tuning;

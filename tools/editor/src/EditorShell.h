@@ -213,7 +213,6 @@ struct EditorShellResource {
     bool InspectorCanOpenPrefab = false;
     std::vector<EditorFieldItem> InspectorRows;
     std::vector<EditorFieldItem> WorldSettingsRows;
-    std::vector<EditorFieldItem> ProjectSettingsRows;
     // The value editor under the rows (ValueEditor): the field, which of its parts show, and their texts. ValueTop is
     // the number at the top of the graph.
     bool ValueShown = false;
@@ -299,6 +298,10 @@ struct EditorShellResource {
     bool PreferencesShown = false;
     std::vector<EditorKeyItem> KeyRows;
     std::string PreferencesNote;
+    // Project Settings: the categories (Label, Style the row's panel) and the picked one's fields.
+    bool ProjectSettingsShown = false;
+    std::vector<EditorReportItem> ProjectCategories;
+    std::vector<EditorFieldItem> ProjectSettingsRows;
     // The engine help: its topics (Label the title, Style the row's panel) and the open topic's lines (Label, Style).
     bool HelpShown = false;
     std::vector<EditorReportItem> HelpTopics;
@@ -337,6 +340,8 @@ public:
     void EditText(std::string_view Name, std::string Text);
     // True when the scrolling node named Name shows its end (or has nothing to scroll), as last laid out.
     [[nodiscard]] bool IsScrolledToEnd(std::string_view Name) const;
+    // Makes the node named Name a child of Parent; the order of children is that of the screen file.
+    void MoveNode(std::string_view Name, std::string_view Parent);
     // Scrolls the node named Name to its end as last laid out.
     void ScrollToEnd(std::string_view Name);
     // Scrolls the node named Name as little as needed to show Top to Bottom of its content, in display pixels.

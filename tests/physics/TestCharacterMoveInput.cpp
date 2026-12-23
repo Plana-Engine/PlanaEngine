@@ -1,4 +1,6 @@
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <string>
 
 #include "TestConsoleSilence.h"
@@ -65,6 +67,56 @@ TEST_CASE("A character moves only while a CharacterMoveInput asks it to", "[phys
     SimWorld.Remove<physics::CharacterMoveInputComponent>(Walker);
     StepTicks(60);
     CHECK(SpeedOf() < 0.01f);
+
+    Physics.Shutdown();
+    Jobs.Shutdown();
+}
+
+TEST_CASE("A jump rises along the same arc at every tick rate", "[physics][character]") {
+    using namespace plana;
+
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const i32 TicksPerSec = GENERATE(30, 60, 120);
+    CAPTURE(TicksPerSec);
+
+    core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    world::World SimWorld;
+    physics::PhysicsWorld::RegisterComponents(SimWorld);
+    physics::PhysicsWorld Physics;
+    REQUIRE(Physics.Initialize(Jobs));
+
+    const world::EntityId Floor = SimWorld.Spawn("Floor");
+    SimWorld.AddOrReplace<world::TransformComponent>(
+        Floor,
+        world::TransformComponent{.Position = core::WorldPosition64{0.0, -0.5, 0.0}}
+    );
+    SimWorld.AddOrReplace<physics::ColliderComponent>(Floor).HalfExtentsM = core::Vec3{5.0f, 0.5f, 5.0f};
+    const world::EntityId Jumper = SimWorld.Spawn("Jumper");
+    SimWorld.AddOrReplace<world::TransformComponent>(Jumper);
+    auto& Controller = SimWorld.AddOrReplace<physics::CharacterControllerComponent>(Jumper);
+    Controller.JumpVelocityMps = 5.0f;
+    Controller.JumpTakeoffDelaySec = 0.0f;
+    Controller.GravityScale = 1.0f;
+
+    const f64 DeltaSec = 1.0 / TicksPerSec;
+    const auto StepTicks = [&](i32 Ticks) {
+        for (i32 Tick = 0; Tick < Ticks; ++Tick) {
+            test::SyncPhysicsFromWorld(Physics, SimWorld, DeltaSec);
+            test::StepPhysics(Physics, SimWorld, DeltaSec);
+            test::SyncPhysicsToWorld(Physics, SimWorld);
+        }
+    };
+    const auto HeightM = [&] {
+        return SimWorld.Get<world::TransformComponent>(Jumper).Position.Y;
+    };
+    StepTicks(TicksPerSec);
+    const f64 GroundM = HeightM();
+
+    SimWorld.SendRequest(physics::CharacterJumpRequest{.Target = SimWorld.MakeRef(Jumper)});
+    StepTicks(TicksPerSec / 2);
+    const f64 GravityMps2 = physics::PhysicsWorldConfig{}.Gravity.y;
+    CHECK(HeightM() - GroundM == Catch::Approx(5.0 * 0.5 + 0.5 * GravityMps2 * 0.5 * 0.5).margin(0.005));
 
     Physics.Shutdown();
     Jobs.Shutdown();
