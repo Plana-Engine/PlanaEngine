@@ -158,6 +158,7 @@ struct RenderAdvancedSettings {
     f32 TaaCurrentWeight = 0.10f;
     f32 TaaMotionCurrentWeight = 0.25f;
     f32 TaaHistoryClampScale = 1.25f;
+    f32 TaaMotionSharpenStrength = 0.35f;
 
     u32 ScreenReflectionRefineSteps = 5;
     f32 ScreenReflectionEdgeFadeFraction = 0.08f;
