@@ -70,6 +70,8 @@ struct RendererShaders {
     rhi::ShaderHandle ToneMapFs{};
     rhi::ShaderHandle FxaaVs{};
     rhi::ShaderHandle FxaaFs{};
+    rhi::ShaderHandle MotionSharpenVs{};
+    rhi::ShaderHandle MotionSharpenFs{};
     rhi::ShaderHandle OverlayVs{};
     rhi::ShaderHandle OverlayFs{};
     rhi::ShaderHandle SelectionMaskVs{};
@@ -157,6 +159,7 @@ struct RendererPipelines {
     rhi::GraphicsPipelineHandle TaaPipeline{};
     rhi::GraphicsPipelineHandle ToneMapPipeline{};
     rhi::GraphicsPipelineHandle FxaaPipeline{};
+    rhi::GraphicsPipelineHandle MotionSharpenPipeline{};
     rhi::GraphicsPipelineHandle OverlayPipeline{};
     rhi::GraphicsPipelineHandle SelectionMaskPipeline{};
     rhi::GraphicsPipelineHandle SelectionOutlinePipeline{};
