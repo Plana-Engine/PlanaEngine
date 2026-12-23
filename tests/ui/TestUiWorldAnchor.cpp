@@ -1,6 +1,3 @@
-// UiWorldAnchor: a Node placed over a point of the game world (a prompt above a door), its position bound from a game
-// resource and projected through the camera the runtime gives the UI each frame.
-
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <optional>

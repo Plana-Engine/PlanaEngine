@@ -1,135 +1,139 @@
 #include <format>
+#include <optional>
+#include <span>
 
 #include "AnimationEvaluation.h"
 #include "plana/core/StringId.h"
 
 namespace plana::anim {
 
-void ExtractRootMotion(
-    EvaluationWorkItem& Item,
-    f32 SafeDeltaSec,
-    ResolvedClipRef& RootMotionClipRef,
-    f32& RootPreviousEvaluationTime,
-    f32& RootCurrentEvaluationTime,
-    bool& RootLooping
-) {
-    AnimationWorkerScratch& Scratch = WorkerScratch();
-    EntityAnimationCache& State = *Item.State;
-    AnimatorRuntimeComponent& Run = *Item.Carried;
-    const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
+namespace {
 
-    const f32 ClipDuration = std::max(0.0f, RootMotionClipRef.Clip->DurationSec);
-    const core::Quat HipsTPoseRotation =
-        State.Joints.HasHipsTPose ? State.Joints.HipsTPoseModelRotation : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
-    if (!State.RootYawBaseValid || !SameOwner(State.RootYawBaseClip, RootMotionClipRef.Clip) ||
-        !SameOwner(State.RootYawBaseRigPair, RootMotionClipRef.RigPair)) {
-        SampleResolvedClip(Skeleton, RootMotionClipRef, 0.0f, false, Scratch.PoseC, Scratch);
-        State.RootYawBaseRad = ExtractHipsYawFromPose(Skeleton, State.Joints.Hips, HipsTPoseRotation, Scratch.PoseC);
-        State.RootYawBaseClip = RootMotionClipRef.Clip;
-        State.RootYawBaseRigPair = RootMotionClipRef.RigPair;
-        State.RootYawBaseValid = true;
-    }
-    const f32 YBase = State.RootYawBaseRad;
-    const core::Vec3 UpAxis = core::Axis::Up;
-    const auto RebaseSegment = [&](const core::Vec3& ClipDelta, f32 SegmentStartYaw) -> core::Vec3 {
-        return glm::angleAxis(-core::WrapSignedRad(SegmentStartYaw - YBase), UpAxis) * ClipDelta;
-    };
+struct HipsPose {
+    core::Vec3 PositionM{0.0f};
+    f32 YawRad = 0.0f;
+};
 
-    core::Vec3 TotalDelta{0.0f, 0.0f, 0.0f};
-    f32 TotalYawDelta = 0.0f;
-    if (ClipDuration > 1e-4f && SafeDeltaSec > 0.0f) {
-        if (RootLooping) {
-            f32 T0 = std::fmod(RootPreviousEvaluationTime, ClipDuration);
-            if (T0 < 0.0f) {
-                T0 += ClipDuration;
-            }
-            f32 T1 = std::fmod(RootCurrentEvaluationTime, ClipDuration);
-            if (T1 < 0.0f) {
-                T1 += ClipDuration;
-            }
-            SampleResolvedClip(Skeleton, RootMotionClipRef, T0, false, Scratch.PoseA, Scratch);
-            const core::Vec3 P0 = ExtractHipsTranslationFromPose(Skeleton, State.Joints.Hips, Scratch.PoseA);
-            const f32 Y0 = ExtractHipsYawFromPose(Skeleton, State.Joints.Hips, HipsTPoseRotation, Scratch.PoseA);
-            if (T1 >= T0) {
-                const core::Vec3 P1 =
-                    ExtractHipsTranslationFromPose(Skeleton, State.Joints.Hips, Item.MeshRun->LocalPoses);
-                const f32 Y1 =
-                    ExtractHipsYawFromPose(Skeleton, State.Joints.Hips, HipsTPoseRotation, Item.MeshRun->LocalPoses);
-                TotalDelta = RebaseSegment(P1 - P0, Y0);
-                TotalYawDelta = core::WrapSignedRad(Y1 - Y0);
-            } else {
-                SampleResolvedClip(Skeleton, RootMotionClipRef, ClipDuration, false, Scratch.PoseB, Scratch);
-                SampleResolvedClip(Skeleton, RootMotionClipRef, 0.0f, false, Scratch.PoseC, Scratch);
-                const core::Vec3 PEnd = ExtractHipsTranslationFromPose(Skeleton, State.Joints.Hips, Scratch.PoseB);
-                const core::Vec3 PStart = ExtractHipsTranslationFromPose(Skeleton, State.Joints.Hips, Scratch.PoseC);
-                const core::Vec3 P1 =
-                    ExtractHipsTranslationFromPose(Skeleton, State.Joints.Hips, Item.MeshRun->LocalPoses);
-                const f32 YEnd = ExtractHipsYawFromPose(Skeleton, State.Joints.Hips, HipsTPoseRotation, Scratch.PoseB);
-                const f32 YStart =
-                    ExtractHipsYawFromPose(Skeleton, State.Joints.Hips, HipsTPoseRotation, Scratch.PoseC);
-                const f32 Y1 =
-                    ExtractHipsYawFromPose(Skeleton, State.Joints.Hips, HipsTPoseRotation, Item.MeshRun->LocalPoses);
-                const f32 TailYaw = core::WrapSignedRad(YEnd - Y0);
-                const core::Vec3 TailDelta = RebaseSegment(PEnd - P0, Y0);
-                const core::Vec3 HeadDelta = glm::angleAxis(TailYaw, UpAxis) * RebaseSegment(P1 - PStart, YStart);
-                TotalDelta = TailDelta + HeadDelta;
-                TotalYawDelta = TailYaw + core::WrapSignedRad(Y1 - YStart);
-            }
-        } else {
-            const f32 T0 = std::clamp(RootPreviousEvaluationTime, 0.0f, ClipDuration);
-            const f32 T1 = std::clamp(RootCurrentEvaluationTime, 0.0f, ClipDuration);
-            if (T1 > T0) {
-                SampleResolvedClip(Skeleton, RootMotionClipRef, T0, false, Scratch.PoseA, Scratch);
-                const core::Vec3 P0 = ExtractHipsTranslationFromPose(Skeleton, State.Joints.Hips, Scratch.PoseA);
-                const core::Vec3 P1 =
-                    ExtractHipsTranslationFromPose(Skeleton, State.Joints.Hips, Item.MeshRun->LocalPoses);
-                const f32 Y0 = ExtractHipsYawFromPose(Skeleton, State.Joints.Hips, HipsTPoseRotation, Scratch.PoseA);
-                const f32 Y1 =
-                    ExtractHipsYawFromPose(Skeleton, State.Joints.Hips, HipsTPoseRotation, Item.MeshRun->LocalPoses);
-                TotalDelta = RebaseSegment(P1 - P0, Y0);
-                TotalYawDelta = core::WrapSignedRad(Y1 - Y0);
-            }
-        }
-    }
-    Run.PendingRootMotion.Active = true;
-    Run.PendingRootMotion.LocalTranslationDelta += core::Vec3{TotalDelta.x, 0.0f, TotalDelta.z};
-    Run.PendingRootMotion.YawDeltaRad += TotalYawDelta;
-
-    const usize HipsU = (State.Joints.Hips >= 0 && std::cmp_less(State.Joints.Hips, Skeleton.Joints.size()))
-        ? static_cast<usize>(State.Joints.Hips)
-        : (Skeleton.RootJointIndex < Skeleton.Joints.size() ? Skeleton.RootJointIndex : 0u);
-    if (HipsU < Item.MeshRun->LocalPoses.size()) {
-        const core::Vec3 CurrentHipsModel =
-            ExtractHipsTranslationFromPose(Skeleton, static_cast<i32>(HipsU), Item.MeshRun->LocalPoses);
-        const core::Vec3 BindHipsModel = ExtractHipsBindModelPosition(Skeleton, HipsU);
-        const core::Vec3 LockModelDelta{
-            BindHipsModel.x - CurrentHipsModel.x,
-            0.0f,
-            BindHipsModel.z - CurrentHipsModel.z,
-        };
-        Item.MeshRun->LocalPoses[HipsU].Translation +=
-            ModelDeltaToJointLocalDelta(Skeleton, HipsU, Item.MeshRun->LocalPoses, LockModelDelta);
-
-        if (ClipDuration > 1e-4f) {
-            const f32 YCurrent =
-                ExtractHipsYawFromPose(Skeleton, State.Joints.Hips, HipsTPoseRotation, Item.MeshRun->LocalPoses);
-            const f32 RelativeYaw = core::WrapSignedRad(YCurrent - YBase);
-            if (std::abs(RelativeYaw) > 1e-4f) {
-                core::Quat ParentRotation{1.0f, 0.0f, 0.0f, 0.0f};
-                core::Vec3 UnusedScale{1.0f, 1.0f, 1.0f};
-                EvaluateJointParentChain(Skeleton, HipsU, Item.MeshRun->LocalPoses, ParentRotation, UnusedScale);
-                const core::Quat CurrentModelRotation =
-                    glm::normalize(ParentRotation * Item.MeshRun->LocalPoses[HipsU].Rotation);
-                const core::Quat LockedModelRotation =
-                    glm::normalize(glm::angleAxis(-RelativeYaw, core::Axis::Up) * CurrentModelRotation);
-                Item.MeshRun->LocalPoses[HipsU].Rotation =
-                    glm::normalize(glm::inverse(ParentRotation) * LockedModelRotation);
-            }
-        }
-    }
+[[nodiscard]] core::Quat HipsTPoseRotation(const EntityAnimationCache& State) {
+    return State.Joints.HasHipsTPose ? State.Joints.HipsTPoseModelRotation : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
 }
 
-void ApplyUpperBodyLayer(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
+[[nodiscard]] HipsPose ReadHips(const EvaluationWorkItem& Item, std::span<const JointLocalTransform> Pose) {
+    const EntityAnimationCache& State = *Item.State;
+    return HipsPose{
+        .PositionM = ExtractHipsTranslationFromPose(*Item.Skeleton, State.Joints.Hips, Pose),
+        .YawRad = ExtractHipsYawFromPose(*Item.Skeleton, State.Joints.Hips, HipsTPoseRotation(State), Pose),
+    };
+}
+
+[[nodiscard]] HipsPose SampleHips(const EvaluationWorkItem& Item, const ResolvedClipRef& Clip, f32 TimeSec) {
+    AnimationWorkerScratch& Scratch = WorkerScratch();
+    SampleResolvedClip(*Item.Skeleton, Clip, TimeSec, false, Scratch.PoseA, Scratch);
+    return ReadHips(Item, Scratch.PoseA);
+}
+
+[[nodiscard]] f32 FindClipStartYaw(EvaluationWorkItem& Item, const ResolvedClipRef& Clip) {
+    EntityAnimationCache& State = *Item.State;
+    if (!State.RootYawBaseValid || !SameOwner(State.RootYawBaseClip, Clip.Clip) ||
+        !SameOwner(State.RootYawBaseRigPair, Clip.RigPair)) {
+        State.RootYawBaseRad = SampleHips(Item, Clip, 0.0f).YawRad;
+        State.RootYawBaseClip = Clip.Clip;
+        State.RootYawBaseRigPair = Clip.RigPair;
+        State.RootYawBaseValid = true;
+    }
+    return State.RootYawBaseRad;
+}
+
+struct RootDelta {
+    core::Vec3 TranslationM{0.0f};
+    f32 YawRad = 0.0f;
+};
+
+[[nodiscard]] RootDelta DeltaBetween(const HipsPose& From, const HipsPose& To, f32 ClipStartYawRad) {
+    const core::Quat ToClipStart = glm::angleAxis(-core::WrapSignedRad(From.YawRad - ClipStartYawRad), core::Axis::Up);
+    return RootDelta{
+        .TranslationM = ToClipStart * (To.PositionM - From.PositionM),
+        .YawRad = core::WrapSignedRad(To.YawRad - From.YawRad),
+    };
+}
+
+[[nodiscard]] f32 WrapClipTime(f32 TimeSec, f32 DurationSec) {
+    const f32 Wrapped = std::fmod(TimeSec, DurationSec);
+    return Wrapped < 0.0f ? Wrapped + DurationSec : Wrapped;
+}
+
+[[nodiscard]] RootDelta MeasureRootDelta(
+    const EvaluationWorkItem& Item,
+    const RootMotionSpan& Span,
+    f32 DurationSec,
+    f32 ClipStartYawRad
+) {
+    const HipsPose Now = ReadHips(Item, Item.MeshRun->LocalPoses);
+    if (!Span.Looping) {
+        const f32 From = std::clamp(Span.PreviousTimeSec, 0.0f, DurationSec);
+        const f32 To = std::clamp(Span.CurrentTimeSec, 0.0f, DurationSec);
+        return To > From ? DeltaBetween(SampleHips(Item, Span.Clip, From), Now, ClipStartYawRad) : RootDelta{};
+    }
+    const f32 From = WrapClipTime(Span.PreviousTimeSec, DurationSec);
+    const f32 To = WrapClipTime(Span.CurrentTimeSec, DurationSec);
+    const HipsPose Before = SampleHips(Item, Span.Clip, From);
+    if (To >= From) {
+        return DeltaBetween(Before, Now, ClipStartYawRad);
+    }
+    const RootDelta ToClipEnd = DeltaBetween(Before, SampleHips(Item, Span.Clip, DurationSec), ClipStartYawRad);
+    const RootDelta FromClipStart = DeltaBetween(SampleHips(Item, Span.Clip, 0.0f), Now, ClipStartYawRad);
+    return RootDelta{
+        .TranslationM =
+            ToClipEnd.TranslationM + glm::angleAxis(ToClipEnd.YawRad, core::Axis::Up) * FromClipStart.TranslationM,
+        .YawRad = ToClipEnd.YawRad + FromClipStart.YawRad,
+    };
+}
+
+void HoldHipsOverRoot(EvaluationWorkItem& Item, std::optional<f32> ClipStartYawRad) {
+    const EntityAnimationCache& State = *Item.State;
+    const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
+    std::vector<JointLocalTransform>& Pose = Item.MeshRun->LocalPoses;
+    const usize RootJoint = Skeleton.RootJointIndex < Skeleton.Joints.size() ? Skeleton.RootJointIndex : 0u;
+    const usize Hips = IsValidJointIndex(State.Joints.Hips, Skeleton.Joints.size())
+        ? static_cast<usize>(State.Joints.Hips)
+        : RootJoint;
+    if (Hips >= Pose.size()) {
+        return;
+    }
+    const core::Vec3 Current = ExtractHipsTranslationFromPose(Skeleton, static_cast<i32>(Hips), Pose);
+    const core::Vec3 Bind = ExtractHipsBindModelPosition(Skeleton, Hips);
+    const core::Vec3 ToBind{Bind.x - Current.x, 0.0f, Bind.z - Current.z};
+    Pose[Hips].Translation += ModelDeltaToJointLocalDelta(Skeleton, Hips, Pose, ToBind);
+
+    const f32 YawRad = ExtractHipsYawFromPose(Skeleton, State.Joints.Hips, HipsTPoseRotation(State), Pose);
+    const f32 TurnedRad = core::WrapSignedRad(YawRad - ClipStartYawRad.value_or(YawRad));
+    if (std::abs(TurnedRad) <= 1e-4f) {
+        return;
+    }
+    core::Quat ParentRotation{1.0f, 0.0f, 0.0f, 0.0f};
+    core::Vec3 ParentScale{1.0f, 1.0f, 1.0f};
+    EvaluateJointParentChain(Skeleton, Hips, Pose, ParentRotation, ParentScale);
+    const core::Quat ModelRotation = glm::normalize(ParentRotation * Pose[Hips].Rotation);
+    const core::Quat HeldRotation = glm::normalize(glm::angleAxis(-TurnedRad, core::Axis::Up) * ModelRotation);
+    Pose[Hips].Rotation = glm::normalize(glm::inverse(ParentRotation) * HeldRotation);
+}
+
+}  // namespace
+
+void ExtractRootMotion(EvaluationWorkItem& Item, const RootMotionSpan& Span, f32 PlaybackDeltaSec) {
+    const f32 DurationSec = std::max(0.0f, Span.Clip.Clip->DurationSec);
+    const f32 ClipStartYawRad = FindClipStartYaw(Item, Span.Clip);
+    const bool HasLength = DurationSec > 1e-4f;
+    const RootDelta Delta =
+        HasLength && PlaybackDeltaSec > 0.0f ? MeasureRootDelta(Item, Span, DurationSec, ClipStartYawRad) : RootDelta{};
+    auto& Pending = Item.Carried->PendingRootMotion;
+    Pending.Active = true;
+    Pending.LocalTranslationDelta += core::Vec3{Delta.TranslationM.x, 0.0f, Delta.TranslationM.z};
+    Pending.YawDeltaRad += Delta.YawRad;
+    HoldHipsOverRoot(Item, HasLength ? std::optional<f32>(ClipStartYawRad) : std::nullopt);
+}
+
+void ApplyUpperBodyLayer(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
     AnimationWorkerScratch& Scratch = WorkerScratch();
     EntityAnimationCache& State = *Item.State;
     AnimatorRuntimeComponent& Run = *Item.Carried;
@@ -143,13 +147,13 @@ void ApplyUpperBodyLayer(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
     } else if (Item.UpperLayerClip.Clip) {
         const f32 LayerDuration = std::max(0.0f, Item.UpperLayerClip.Clip->DurationSec);
         if (Action != Run.ActiveUpperBodyAction) {
-            if (!Item.UpperLayerLooping && LayerDuration > 1e-4f && Run.UpperBodyTimeSec >= LayerDuration) {
+            if (!Item.UpperLayerLooping) {
                 Run.UpperBodyTimeSec = 0.0f;
             }
             Run.ActiveUpperBodyAction = Action;
         }
         const f32 PreviousLayerTimeSec = Run.UpperBodyTimeSec;
-        Run.UpperBodyTimeSec += SafeDeltaSec;
+        Run.UpperBodyTimeSec += PlaybackDeltaSec;
         if (Item.UpperLayerLooping && std::abs(Run.UpperBodyTimeSec) > 86400.0f) {
             Run.UpperBodyTimeSec = std::fmod(Run.UpperBodyTimeSec, 3600.0f);
         }
@@ -183,7 +187,7 @@ void ApplyUpperBodyLayer(EvaluationWorkItem& Item, f32 SafeDeltaSec) {
             Item.MeshRun->LocalPoses,
             AdditiveRef
         );
-        if (!Item.UpperLayerLooping && SafeDeltaSec > 0.0f && LayerDuration > 1e-4f &&
+        if (!Item.UpperLayerLooping && PlaybackDeltaSec > 0.0f && LayerDuration > 1e-4f &&
             Run.UpperBodyTimeSec >= LayerDuration && PreviousLayerTimeSec < LayerDuration) {
             State.LocalNotifies.push_back(
                 AnimationNotifyMessage{
@@ -473,7 +477,7 @@ void PlaceFoot(EvaluationWorkItem& Item, const FootPlacementLeg& Leg, f32 Pelvis
         TargetPosition = {AnimatedFoot.x, TargetPosition.y + ClipSwingLift, AnimatedFoot.z};
     }
     const f32 SwivelRad = core::ToRadians(Foot.KneeSwivelAngleDeg).Value;
-    (void)SolveTwoBoneIk(
+    SolveTwoBoneIk(
         *Item.Skeleton,
         Shown.LocalPoses,
         Shown.ModelSpaceMatrices,
@@ -583,7 +587,7 @@ void ApplyLookAtAndHandIk(EvaluationWorkItem& Item) {
         };
         const core::Vec3 TargetModel = (glm::inverse(Item.EntityWorldRotation) * RelativeWorld) * InverseScale;
 
-        (void)SolveLookAtIk(
+        SolveLookAtIk(
             Skeleton,
             Shown.LocalPoses,
             Shown.ModelSpaceMatrices,
@@ -615,7 +619,7 @@ void ApplyLookAtAndHandIk(EvaluationWorkItem& Item) {
                                                            : glm::normalize(HandIkComponent{}.RightPoleModelDirection);
 
         if (State.Joints.LeftUpperArm >= 0 && State.Joints.LeftLowerArm >= 0 && State.Joints.LeftHand >= 0) {
-            (void)SolveTwoBoneIk(
+            SolveTwoBoneIk(
                 Skeleton,
                 Shown.LocalPoses,
                 Shown.ModelSpaceMatrices,
@@ -633,7 +637,7 @@ void ApplyLookAtAndHandIk(EvaluationWorkItem& Item) {
             );
         }
         if (State.Joints.RightUpperArm >= 0 && State.Joints.RightLowerArm >= 0 && State.Joints.RightHand >= 0) {
-            (void)SolveTwoBoneIk(
+            SolveTwoBoneIk(
                 Skeleton,
                 Shown.LocalPoses,
                 Shown.ModelSpaceMatrices,

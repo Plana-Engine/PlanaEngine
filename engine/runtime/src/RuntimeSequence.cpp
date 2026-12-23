@@ -392,7 +392,7 @@ struct SequenceLength {
         Tick.Discontinuity = true;
         for (SequenceTrackCache& Track : Cache.Tracks) {
             if (Track.Stream.IsValid() && Track.StreamPlaying) {
-                (void)Audio.Pause(Track.Stream);
+                Audio.Pause(Track.Stream);
             }
             Track.StreamPlaying = false;
         }
@@ -435,11 +435,11 @@ void SyncTrackMusic(
         const f64 AudioTime = static_cast<f64>(Tick.TimeSec) + static_cast<f64>(Track.OffsetSec);
         const u64 Frame = (AudioTime > 0.0) ? static_cast<u64>(std::llround(AudioTime * SampleRate)) : 0u;
         const u64 Delay = (AudioTime < 0.0) ? static_cast<u64>(std::llround(-AudioTime * SampleRate)) : 0u;
-        (void)Audio.SeekToFrame(Cache.Stream, Frame);
-        (void)Audio.Play(Cache.Stream, Delay);
+        Audio.SeekToFrame(Cache.Stream, Frame);
+        Audio.Play(Cache.Stream, Delay);
         Cache.StreamPlaying = true;
     } else if (!Tick.Playing && Cache.StreamPlaying) {
-        (void)Audio.Pause(Cache.Stream);
+        Audio.Pause(Cache.Stream);
         Cache.StreamPlaying = false;
     }
 }
@@ -771,7 +771,8 @@ core::Result<void> AddSequenceSystems(
         world::MakeSystem(
             {.Name = "runtime.sequences",
              .Stage = world::SystemStage::Input,
-             .After = {"audio.update", "gameplay.end_player_joins", "runtime.record_tick_start_poses"}},
+             .After = {"audio.update", "gameplay.end_player_joins", "runtime.record_tick_start_poses"},
+             .InPause = world::WhilePaused::RunsInAnyPause},
             &StepSequences,
             RuntimeWrite
         )

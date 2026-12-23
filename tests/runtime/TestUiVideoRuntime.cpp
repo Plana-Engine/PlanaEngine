@@ -1,6 +1,3 @@
-// A rendering runtime plays a cooked video on a VideoNode: the sound and picture run, and at the end the node's
-// finished action reaches the game's systems once.
-
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
 #include <fstream>

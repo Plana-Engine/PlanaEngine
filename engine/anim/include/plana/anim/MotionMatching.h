@@ -315,4 +315,12 @@ void RemoveMotionRoot(
     std::vector<JointLocalTransform>& InOutLocalPoses
 );
 
+void ApplyMotionRoot(
+    const asset::SkeletonAssetData& Skeleton,
+    i32 HipsJoint,
+    const MotionRoot& Root,
+    std::span<const core::Mat4> ModelMatrices,
+    std::vector<JointLocalTransform>& InOutLocalPoses
+);
+
 }  // namespace plana::anim

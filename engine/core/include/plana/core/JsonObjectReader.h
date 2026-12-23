@@ -93,7 +93,9 @@ public:
 
     template <typename ValueType>
     void Read(std::string_view Key, std::optional<ValueType>& OutValue) {
-        if (Has(Key)) {
+        if (!Has(Key)) {
+            ReadKeys.emplace_back(Key);
+        } else {
             ValueType Parsed{};
             const bool HadError = HasError();
             Read(Key, Parsed);
@@ -145,6 +147,9 @@ public:
     }
 
     [[nodiscard]] const Json* Find(std::string_view Key);
+
+    // Accepts a key that is read somewhere else, so Finish does not report it as unknown.
+    void Skip(std::string_view Key);
 
     void Fail(std::string_view Key, std::string_view Message);
 

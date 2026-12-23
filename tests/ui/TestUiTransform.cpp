@@ -116,7 +116,7 @@ TEST_CASE("A UiTransform moves, scales and turns a Node and its children after l
     CHECK(Test.Placed(Child).DrawScale == core::Vec2{2.0f, 2.0f});
     CHECK(Near(Test.Placed(Child).DrawRotation.Value, core::ToRadians(core::Degrees{90.0f}).Value));
 
-    REQUIRE(Test.Entities().Remove<ui::UiTransformComponent>(Parent));
+    Test.Entities().Remove<ui::UiTransformComponent>(Parent);
     Test.Update();
     CHECK(Near(Test.Placed(Child).DrawCenterPixels, core::Vec2{125.0f, 125.0f}));
     CHECK(Test.Placed(Child).DrawRotation.Value == 0.0f);

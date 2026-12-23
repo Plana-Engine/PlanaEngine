@@ -560,7 +560,7 @@
           "path": "game://prefabs/first_person_sample/pillar.prefab.json"
         },
         "Transform": {
-          "position": [2.5, 1.5, -6.0],
+          "position": [-2.5, 1.5, -6.0],
           "scale": [0.8, 3.0, 0.8]
         }
       }
@@ -572,7 +572,7 @@
           "path": "game://prefabs/first_person_sample/pillar.prefab.json"
         },
         "Transform": {
-          "position": [-2.5, 1.5, -6.0],
+          "position": [2.5, 1.5, -6.0],
           "scale": [0.8, 3.0, 0.8]
         }
       }

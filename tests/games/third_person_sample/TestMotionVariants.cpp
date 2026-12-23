@@ -1,6 +1,3 @@
-// Locomotion variant files (tests/support/MotionVariant.h): every committed variant reads, a bad file names its
-// mistake, and a variant's profiles and tuning patches reach the running sample.
-
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
 #include <optional>

@@ -46,6 +46,7 @@ struct RendererShaders {
     rhi::ShaderHandle ScreenReflectionResolveFs{};
     rhi::ShaderHandle BloomVs{};
     rhi::ShaderHandle BloomFs{};
+    rhi::ShaderHandle DeformMeshCs{};
     rhi::ShaderHandle SkyboxVs{};
     rhi::ShaderHandle SkyboxFs{};
     rhi::ShaderHandle HistogramBuildCs{};
@@ -85,12 +86,16 @@ struct RendererShaders {
     rhi::ShaderHandle GiIrradianceBlendCs{};
     rhi::ShaderHandle GiDistanceBlendCs{};
     rhi::ShaderHandle GiRelocateCs{};
+    rhi::ShaderHandle GiAtlasVs{};
+    rhi::ShaderHandle GiIrradianceAtlasFs{};
+    rhi::ShaderHandle GiDistanceAtlasFs{};
 };
 
 struct RendererPipelines {
     rhi::GraphicsPipelineHandle DebugLineDepthPipeline{};
     rhi::GraphicsPipelineHandle DebugLineOverlayPipeline{};
     rhi::ComputePipelineHandle CullPipeline{};
+    rhi::ComputePipelineHandle DeformMeshPipeline{};
     rhi::ComputePipelineHandle OcclusionCullPipeline{};
     rhi::ComputePipelineHandle DepthPyramidBuildPipeline{};
     rhi::ComputePipelineHandle HistogramBuildPipeline{};
@@ -153,6 +158,8 @@ struct RendererPipelines {
     rhi::ComputePipelineHandle GiIrradianceBlendPipeline{};
     rhi::ComputePipelineHandle GiDistanceBlendPipeline{};
     rhi::ComputePipelineHandle GiRelocatePipeline{};
+    rhi::GraphicsPipelineHandle GiIrradianceAtlasPipeline{};
+    rhi::GraphicsPipelineHandle GiDistanceAtlasPipeline{};
 };
 
 struct ShaderRecipe {

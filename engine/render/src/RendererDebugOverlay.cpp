@@ -129,53 +129,27 @@ void Renderer::ImplState::AddSelectionOutlinePass(FrameState& F) {
     bool& HasDebugLines = F.HasDebugLines;
     bool& HasOverlay = F.HasOverlay;
     std::vector<SelectedOutlineDrawItem>& SelectedDraws = F.SelectedDraws;
-    u32& RingSlot = F.RingSlot;
     u32& ViewW = F.ViewW;
     u32& ViewH = F.ViewH;
     core::Mat4& UnjitteredViewProj = F.UnjitteredViewProj;
-    RenderGraphBufferHandle& RenderGraphGlobals = F.RenderGraphGlobals;
-    RenderGraphBufferHandle& RenderGraphInstances = F.RenderGraphInstances;
     RenderGraphBufferHandle& RenderGraphMaterials = F.RenderGraphMaterials;
-    RenderGraphBufferHandle& RenderGraphSkinVertex = F.RenderGraphSkinVertex;
-    RenderGraphBufferHandle& RenderGraphBones = F.RenderGraphBones;
-    RenderGraphBufferHandle& RenderGraphMorphDeltas = F.RenderGraphMorphDeltas;
-    RenderGraphBufferHandle& RenderGraphActiveMorphs = F.RenderGraphActiveMorphs;
 
     Graph.AddPass(
         "SelectionMaskPass",
         [&](RenderGraph::PassBuilder& Builder) {
             Builder.WriteClearedColor(Targets.SelectionMask, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
-            if (RenderGraphGlobals.IsValid()) {
-                Builder.ReadBuffer(RenderGraphGlobals, rhi::ResourceState::ShaderRead);
-            }
-            if (RenderGraphInstances.IsValid()) {
-                Builder.ReadBuffer(RenderGraphInstances, rhi::ResourceState::ShaderRead);
-            }
             if (RenderGraphMaterials.IsValid()) {
                 Builder.ReadBuffer(RenderGraphMaterials, rhi::ResourceState::ShaderRead);
             }
-            if (RenderGraphSkinVertex.IsValid()) {
-                Builder.ReadBuffer(RenderGraphSkinVertex, rhi::ResourceState::ShaderRead);
-            }
-            if (RenderGraphBones.IsValid()) {
-                Builder.ReadBuffer(RenderGraphBones, rhi::ResourceState::ShaderRead);
-            }
-            if (RenderGraphMorphDeltas.IsValid()) {
-                Builder.ReadBuffer(RenderGraphMorphDeltas, rhi::ResourceState::ShaderRead);
-            }
-            if (RenderGraphActiveMorphs.IsValid()) {
-                Builder.ReadBuffer(RenderGraphActiveMorphs, rhi::ResourceState::ShaderRead);
-            }
+            Builder.ReadBuffer(F.RenderGraphVertices, rhi::ResourceState::VertexAndIndexBuffer);
         },
-        [this, RingSlot, ViewW, ViewH, UnjitteredViewProj, SelectedDraws](rhi::CommandList& PassCommand) {
+        [this, &F, ViewW, ViewH, UnjitteredViewProj, SelectedDraws](rhi::CommandList& PassCommand) {
             PassCommand.SetSceneViewport(ViewW, ViewH);
             PassCommand.BindGraphicsPipeline(Pipelines.SelectionMaskPipeline);
             PassCommand.BindVertexBuffer(AssetCache.GetVertexBuffer());
             PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer());
 
             const u32 MaterialBufferBindless = AssetCache.GetMaterialBindlessIndex();
-            const u32 GlobalsBufferBindless = FrameBuffers.GlobalsBindless[RingSlot];
-            const u32 InstanceBufferBindless = FrameBuffers.InstanceBindless[RingSlot];
             for (const SelectedOutlineDrawItem& Item : SelectedDraws) {
                 SelectionOutlinePushConstants Push{};
                 Push.Mvp = UnjitteredViewProj * Item.CameraRelativeModel;
@@ -183,11 +157,8 @@ void Renderer::ImplState::AddSelectionOutlinePass(FrameState& F) {
                 Push.UvScale = Item.UvScale;
                 Push.MaterialBufferBindless = MaterialBufferBindless;
                 Push.MaterialIndex = Item.MaterialIndex;
-                Push.GlobalsBufferBindless = GlobalsBufferBindless;
-                Push.InstanceBufferBindless = InstanceBufferBindless;
-                Push.InstanceIndex = Item.InstanceIndex;
                 PassCommand.PushConstants(Pipelines.SelectionMaskPipeline, &Push, sizeof(Push), 0);
-                PassCommand.DrawIndexed(Item.IndexCount, 1, Item.FirstIndex, Item.BaseVertex, 0);
+                DrawInstance(PassCommand, F.CpuInstances[Item.InstanceIndex]);
                 ++LastStats.DrawCalls;
             }
         }

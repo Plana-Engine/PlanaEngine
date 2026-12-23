@@ -10,6 +10,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <string_view>
 #include <utility>
 
 #include "OutputRing.h"
@@ -18,6 +19,7 @@
 #include "plana/asset/AssetFormat.h"
 #include "plana/core/EngineRates.h"
 #include "plana/core/Json.h"
+#include "plana/core/Log.h"
 
 static_assert(
     MA_VERSION_MAJOR == 0 && MA_VERSION_MINOR == 11 && MA_VERSION_REVISION == 26,
@@ -27,6 +29,15 @@ static_assert(
 namespace plana::audio {
 
 namespace {
+
+// Returns true when the command failed.
+bool LogIfFailed(ma_result Result, std::string_view Command) {
+    if (Result == MA_SUCCESS) {
+        return false;
+    }
+    PLANA_LOG_ERROR("cannot {} an audio stream: {}", Command, ma_result_description(Result));
+    return true;
+}
 
 enum class StreamSource : u8 {
     Decoder,
@@ -66,7 +77,7 @@ struct StreamState {
         }
         if (SourceReady) {
             if (Source == StreamSource::Decoder) {
-                (void)ma_decoder_uninit(&Decoder);
+                ma_decoder_uninit(&Decoder);
             } else if (Source == StreamSource::Pcm) {
                 ma_audio_buffer_uninit(&Buffer);
             }
@@ -142,6 +153,14 @@ struct AudioEngine::Impl {
         return (Found != Streams.end()) ? Found->second.get() : nullptr;
     }
 
+    [[nodiscard]] StreamState* FindForCommand(AudioStreamHandle Handle, std::string_view Command) const {
+        StreamState* const Found = Find(Handle);
+        if (Found == nullptr) {
+            PLANA_LOG_WARN("cannot {} audio stream {}: it is not open", Command, Handle.Value);
+        }
+        return Found;
+    }
+
     [[nodiscard]] core::Result<AudioStreamHandle> Register(std::unique_ptr<StreamState> NewStream) {
         const ma_result Result = ma_sound_init_from_data_source(
             &Engine,
@@ -209,7 +228,7 @@ core::Result<void> AudioEngine::Initialize(const AudioEngineConfig& Config) {
         return core::Fail(core::ErrorCode::Internal, std::format("effects bus: {}", ResultText(NodeResult)));
     }
     Self->EffectsReady = true;
-    (void)ma_node_attach_output_bus(&Self->Effects, 0, ma_engine_get_endpoint(&Self->Engine), 0);
+    ma_node_attach_output_bus(&Self->Effects, 0, ma_engine_get_endpoint(&Self->Engine), 0);
     Self->Initialized = true;
     return {};
 }
@@ -335,31 +354,32 @@ core::Result<AudioStreamHandle> AudioEngine::OpenStreamFromPcm(
 }
 
 void AudioEngine::CloseStream(AudioStreamHandle Stream) {
-    (void)Self->Streams.erase(Stream.Value);
+    Self->Streams.erase(Stream.Value);
 }
 
-bool AudioEngine::Play(AudioStreamHandle Stream, u64 DelayFrames) {
-    StreamState* const Found = Self->Find(Stream);
-    if (Found == nullptr) {
-        return false;
+void AudioEngine::Play(AudioStreamHandle Stream, u64 DelayFrames) {
+    if (StreamState* const Found = Self->FindForCommand(Stream, "play")) {
+        ma_sound_set_start_time_in_pcm_frames(
+            &Found->Sound,
+            ma_engine_get_time_in_pcm_frames(&Self->Engine) + DelayFrames
+        );
+        LogIfFailed(ma_sound_start(&Found->Sound), "play");
     }
-    ma_sound_set_start_time_in_pcm_frames(&Found->Sound, ma_engine_get_time_in_pcm_frames(&Self->Engine) + DelayFrames);
-    return ma_sound_start(&Found->Sound) == MA_SUCCESS;
 }
 
-bool AudioEngine::Pause(AudioStreamHandle Stream) {
-    StreamState* const Found = Self->Find(Stream);
-    return Found != nullptr && ma_sound_stop(&Found->Sound) == MA_SUCCESS;
+void AudioEngine::Pause(AudioStreamHandle Stream) {
+    if (StreamState* const Found = Self->FindForCommand(Stream, "pause")) {
+        LogIfFailed(ma_sound_stop(&Found->Sound), "pause");
+    }
 }
 
-bool AudioEngine::SeekToFrame(AudioStreamHandle Stream, u64 Frame) {
-    StreamState* const Found = Self->Find(Stream);
-    if (Found == nullptr || ma_sound_seek_to_pcm_frame(&Found->Sound, Frame) != MA_SUCCESS) {
-        return false;
+void AudioEngine::SeekToFrame(AudioStreamHandle Stream, u64 Frame) {
+    StreamState* const Found = Self->FindForCommand(Stream, "seek");
+    if (Found == nullptr || LogIfFailed(ma_sound_seek_to_pcm_frame(&Found->Sound, Frame), "seek")) {
+        return;
     }
     Found->Sound.processingCacheFramesRemaining = 0;
     Found->PendingSeek = Frame;
-    return true;
 }
 
 bool AudioEngine::IsPlaying(AudioStreamHandle Stream) const {
@@ -372,55 +392,48 @@ bool AudioEngine::IsAtEnd(AudioStreamHandle Stream) const {
     return Found != nullptr && ma_sound_at_end(&Found->Sound) == MA_TRUE;
 }
 
-bool AudioEngine::SetStreamMix(AudioStreamHandle Stream, f32 Gain, f32 Pan) {
-    StreamState* const Found = Self->Find(Stream);
-    if (Found == nullptr) {
-        return false;
+void AudioEngine::SetStreamMix(AudioStreamHandle Stream, f32 Gain, f32 Pan) {
+    if (StreamState* const Found = Self->FindForCommand(Stream, "set the mix of")) {
+        ma_sound_set_volume(&Found->Sound, Gain);
+        ma_sound_set_pan(&Found->Sound, Pan);
     }
-    ma_sound_set_volume(&Found->Sound, Gain);
-    ma_sound_set_pan(&Found->Sound, Pan);
-    return true;
 }
 
-bool AudioEngine::SetStreamLowPass(AudioStreamHandle Stream, f32 CutoffHz) {
-    StreamState* const Found = Self->Find(Stream);
+void AudioEngine::SetStreamLowPass(AudioStreamHandle Stream, f32 CutoffHz) {
+    StreamState* const Found = Self->FindForCommand(Stream, "filter");
     if (Found == nullptr || !(CutoffHz > 0.0f)) {
-        return false;
+        return;
     }
     const f64 Cutoff = std::min<f64>(CutoffHz, 0.45 * static_cast<f64>(Self->Config.SampleRate));
     ma_lpf_node_config Config = ma_lpf_node_config_init(Self->Config.Channels, Self->Config.SampleRate, Cutoff, 2u);
-    if (!Found->LowPassReady) {
+    if (Found->LowPassReady) {
+        if (LogIfFailed(ma_lpf_node_reinit(&Config.lpf, &Found->LowPass), "filter")) {
+            return;
+        }
+    } else {
         ma_node_graph* const Graph = ma_engine_get_node_graph(&Self->Engine);
-        if (ma_lpf_node_init(Graph, &Config, nullptr, &Found->LowPass) != MA_SUCCESS) {
-            return false;
+        if (LogIfFailed(ma_lpf_node_init(Graph, &Config, nullptr, &Found->LowPass), "filter")) {
+            return;
         }
         Found->LowPassReady = true;
-        (void)ma_node_attach_output_bus(&Found->LowPass, 0, Self->OutputOf(*Found), 0);
-        (void)ma_node_attach_output_bus(&Found->Sound, 0, &Found->LowPass, 0);
-    } else if (ma_lpf_node_reinit(&Config.lpf, &Found->LowPass) != MA_SUCCESS) {
-        return false;
+        ma_node_attach_output_bus(&Found->LowPass, 0, Self->OutputOf(*Found), 0);
+        ma_node_attach_output_bus(&Found->Sound, 0, &Found->LowPass, 0);
     }
     Found->LowPassCutoffHz = static_cast<f32>(Cutoff);
-    return true;
 }
 
-bool AudioEngine::SetStreamThroughEffects(AudioStreamHandle Stream) {
-    StreamState* const Found = Self->Find(Stream);
-    if (Found == nullptr) {
-        return false;
+void AudioEngine::SetStreamThroughEffects(AudioStreamHandle Stream) {
+    if (StreamState* const Found = Self->FindForCommand(Stream, "add effects to")) {
+        Found->ToEffects = true;
+        ma_node* const Last = Found->LowPassReady ? static_cast<ma_node*>(&Found->LowPass) : &Found->Sound;
+        LogIfFailed(ma_node_attach_output_bus(Last, 0, Self->OutputOf(*Found), 0), "add effects to");
     }
-    Found->ToEffects = true;
-    ma_node* const Last = Found->LowPassReady ? static_cast<ma_node*>(&Found->LowPass) : &Found->Sound;
-    return ma_node_attach_output_bus(Last, 0, Self->OutputOf(*Found), 0) == MA_SUCCESS;
 }
 
-bool AudioEngine::SetStreamLooping(AudioStreamHandle Stream, bool Looping) {
-    StreamState* const Found = Self->Find(Stream);
-    if (Found == nullptr) {
-        return false;
+void AudioEngine::SetStreamLooping(AudioStreamHandle Stream, bool Looping) {
+    if (StreamState* const Found = Self->FindForCommand(Stream, "loop")) {
+        ma_sound_set_looping(&Found->Sound, Looping ? MA_TRUE : MA_FALSE);
     }
-    ma_sound_set_looping(&Found->Sound, Looping ? MA_TRUE : MA_FALSE);
-    return true;
 }
 
 void AudioEngine::SetEffectsReverb(f32 DecaySec, f32 WetGain) {
@@ -438,7 +451,7 @@ u64 AudioEngine::GetStreamCursorFrames(AudioStreamHandle Stream) const {
         return *Found->PendingSeek;
     }
     ma_uint64 Cursor = 0;
-    (void)ma_data_source_get_cursor_in_pcm_frames(Found->GetDataSource(), &Cursor);
+    ma_data_source_get_cursor_in_pcm_frames(Found->GetDataSource(), &Cursor);
     return Cursor - std::min<ma_uint64>(Cursor, Found->Sound.processingCacheFramesRemaining);
 }
 
@@ -448,7 +461,7 @@ u64 AudioEngine::GetStreamLengthFrames(AudioStreamHandle Stream) const {
         return 0;
     }
     ma_uint64 Length = 0;
-    (void)ma_data_source_get_length_in_pcm_frames(Found->GetDataSource(), &Length);
+    ma_data_source_get_length_in_pcm_frames(Found->GetDataSource(), &Length);
     return Length;
 }
 
@@ -467,10 +480,10 @@ u64 AudioEngine::ReadFrames(u32 FrameCount, std::span<f32> Out) {
         Target = Self->DiscardBuffer.data();
     }
     ma_uint64 FramesRead = 0;
-    (void)ma_engine_read_pcm_frames(&Self->Engine, Target, FrameCount, &FramesRead);
+    ma_engine_read_pcm_frames(&Self->Engine, Target, FrameCount, &FramesRead);
     if (FramesRead < FrameCount) {
         std::fill(Target + (FramesRead * Self->Config.Channels), Target + Samples, 0.0f);
-        (void)ma_engine_set_time_in_pcm_frames(
+        ma_engine_set_time_in_pcm_frames(
             &Self->Engine,
             ma_engine_get_time_in_pcm_frames(&Self->Engine) + (FrameCount - FramesRead)
         );
@@ -566,16 +579,14 @@ namespace {
 void DeviceDataCallback(ma_device* Device, void* Output, const void*, ma_uint32 FrameCount) {
     auto* const Engine = static_cast<AudioEngine*>(Device->pUserData);
     const usize Samples = static_cast<usize>(FrameCount) * Device->playback.channels;
-    (void)Engine->PullOutputFrames(FrameCount, std::span<f32>(static_cast<f32*>(Output), Samples));
+    Engine->PullOutputFrames(FrameCount, std::span<f32>(static_cast<f32*>(Output), Samples));
 }
 
 }  // namespace
 #endif
 
-core::Result<void> AudioEngine::StartDevice(u32 RingFrames, u32 PrefillFrames) {
+core::Result<void> AudioEngine::StartDevice([[maybe_unused]] u32 RingFrames, [[maybe_unused]] u32 PrefillFrames) {
 #if defined(MA_NO_DEVICE_IO)
-    (void)RingFrames;
-    (void)PrefillFrames;
     return core::Fail(
         core::ErrorCode::Unsupported,
         "audio device output is not compiled into PLANA_HEADLESS_ONLY builds"
@@ -592,7 +603,7 @@ core::Result<void> AudioEngine::StartDevice(u32 RingFrames, u32 PrefillFrames) {
         static_cast<usize>(std::min(PrefillFrames, RingFrames)) * Self->Config.Channels,
         0.0f
     );
-    (void)Self->Ring.Write(Silence, PrefillFrames);
+    Self->Ring.Write(Silence, PrefillFrames);
     ma_device_config DeviceConfig = ma_device_config_init(ma_device_type_playback);
     DeviceConfig.playback.format = ma_format_f32;
     DeviceConfig.playback.channels = Self->Config.Channels;

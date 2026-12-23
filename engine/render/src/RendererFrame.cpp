@@ -9,19 +9,18 @@ void Renderer::ImplState::ResizeSwapchainTargetsIfNeeded() {
     const u32 SwapW = RhiDevice.GetSwapchainWidth();
     const u32 SwapH = RhiDevice.GetSwapchainHeight();
     if (SwapW > 0 && SwapH > 0 && (SwapW != TargetWidth || SwapH != TargetHeight)) {
-        (void)RecreateRenderTargets(SwapW, SwapH);
+        if (!RecreateRenderTargets(SwapW, SwapH)) {
+            PLANA_LOG_ERROR("Render targets of {}x{} could not be created", SwapW, SwapH);
+        }
     }
 }
 
 void Renderer::ImplState::ResizeViewportTargetsIfNeeded() {
-    if (ViewportCompositionMode) {
-        const u32 DesiredW = (RequestedViewportWidth > 0) ? RequestedViewportWidth : TargetWidth;
-        const u32 DesiredH = (RequestedViewportHeight > 0) ? RequestedViewportHeight : TargetHeight;
-        if (DesiredW != ViewportWidth || DesiredH != ViewportHeight) {
-            (void)RecreateViewportTargets(DesiredW, DesiredH);
-        }
-    } else if (ViewportWidth != TargetWidth || ViewportHeight != TargetHeight) {
-        (void)RecreateViewportTargets(TargetWidth, TargetHeight);
+    const u32 DesiredW = (ViewportCompositionMode && RequestedViewportWidth > 0) ? RequestedViewportWidth : TargetWidth;
+    const u32 DesiredH =
+        (ViewportCompositionMode && RequestedViewportHeight > 0) ? RequestedViewportHeight : TargetHeight;
+    if ((DesiredW != ViewportWidth || DesiredH != ViewportHeight) && !RecreateViewportTargets(DesiredW, DesiredH)) {
+        PLANA_LOG_ERROR("Viewport targets of {}x{} could not be created", DesiredW, DesiredH);
     }
 }
 
@@ -55,6 +54,7 @@ void Renderer::ImplState::BeginFrameGraph(FrameState& F) {
 }
 
 void Renderer::ImplState::AddFramePasses(FrameState& F) {
+    AddDeformPass(F);
     AddParticleStepPasses(F);
     AddCullPasses(F);
     AddShadowPasses(F);

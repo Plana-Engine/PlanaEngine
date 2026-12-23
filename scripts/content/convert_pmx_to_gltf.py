@@ -740,6 +740,8 @@ def convert(input_path, output_directory, name, skip_materials, rigid_locked_joi
                 print(f"warning: texture {relative} could not be converted to PNG ({error})", file=sys.stderr)
                 continue
             texture_uris[index] = (uri, target)
+        else:
+            print(f"warning: texture {relative} is not PNG, JPEG, BMP or TGA; no texture for it", file=sys.stderr)
 
     joint_names = []
     used = set()

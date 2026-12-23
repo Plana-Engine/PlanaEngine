@@ -34,7 +34,7 @@ Everything else: [ARCHITECTURE 4.1](docs/ARCHITECTURE.md#41-명령어-모음).
 
 Hold every change against these; cite rules by slug.
 
-- **Module DAG**: Link modules `PRIVATE` unless a public header includes them; a new dependency also goes in [cmake/VerifyModuleDag.cmake](cmake/VerifyModuleDag.cmake) and the ARCHITECTURE 2.1 table.
+- **Module DAG**: Link modules `PRIVATE` unless a public header includes them; a new dependency also goes in [cmake/ModuleDependencies.cmake](cmake/ModuleDependencies.cmake) and the ARCHITECTURE 2.1 table.
 - **Docs** (`single-source-of-truth`): Update ARCHITECTURE (boundaries, reasons) and ROADMAP in the change that alters them.
   Rule details go in check messages; dropping a rule means fixing every citation of its slug.
   `docs/research/` never decides anything.

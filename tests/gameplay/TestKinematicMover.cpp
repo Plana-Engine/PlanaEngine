@@ -97,6 +97,25 @@ TEST_CASE("A kinematic mover moves to an offset from its rest pose and back, say
     CHECK(Run.ReachedCount == 2u);
 }
 
+TEST_CASE("A move asked for during a pause waits for the simulation to go on", "[gameplay]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    MoverRun Run;
+    world::World& WorldRef = Run.Engine.GetWorld();
+    Run.StepTicks(1);
+    WorldRef.Get<gameplay::KinematicMoverComponent>(Run.Door).MoveDurationSec = 0.0f;
+    Run.Engine.SetSimulationPaused(true);
+    WorldRef.SendRequest(
+        gameplay::MoverMoveRequest{.Mover = WorldRef.MakeRef(Run.Door), .OffsetM = core::Vec3{0.0f, 0.0f, -4.0f}}
+    );
+    REQUIRE(Run.Engine.StepFrames(3) == 3ULL);
+    CHECK(Run.GetTransform().Position.Z == Catch::Approx(0.0));
+
+    Run.Engine.SetSimulationPaused(false);
+    Run.StepTicks(1);
+    CHECK(Run.GetTransform().Position.Z == Catch::Approx(-4.0));
+    CHECK(Run.ReachedCount == 1u);
+}
+
 TEST_CASE("A request during a move starts from where the mover is; one for another entity is dropped", "[gameplay]") {
     const test::ScopedConsoleSilence ConsoleSilence;
     MoverRun Run;

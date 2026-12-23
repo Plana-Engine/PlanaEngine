@@ -1,6 +1,3 @@
-// Horror Sample settings screen (Settings.h): Escape on the title opens it, its dropdown sets the player's graphics
-// quality through the engine, and closing it goes back to the title.
-
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
 #include <optional>

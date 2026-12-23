@@ -1,6 +1,3 @@
-// VideoNode: a drawn Node asks the video player for its picture every frame and draws it as a VideoRect over its box,
-// and its FinishedAction must be a UI action the game handles.
-
 #include <catch2/catch_test_macros.hpp>
 #include <optional>
 #include <utility>

@@ -539,6 +539,33 @@ TEST_CASE("AI chat continues a saved conversation and logs in when the agent ask
     }));
 }
 
+TEST_CASE(
+    "AI chat keeps one copy of the conversation and names an unsent message when its agent exits",
+    "[agent][ai_chat]"
+) {
+    plana::agent::AiChatSession Session;
+    plana::agent::AiChatConfig Config = MakeFakeConfig();
+    REQUIRE(Session.Start(Config));
+    REQUIRE(Session.Send("please exit"));
+    REQUIRE(Session.Send("still waiting"));
+    REQUIRE(PollUntil(Session, [&] {
+        return !Session.IsRunning();
+    }));
+    const std::vector<AiChatEntry> Errors = EntriesOfKind(Session, AiChatEntryKind::Error);
+    CHECK(std::ranges::contains(Errors, "The message was not sent", &AiChatEntry::Text));
+
+    Config.ResumeSessionId = Session.GetSessionId();
+    REQUIRE(Session.Start(Config));
+    REQUIRE(Session.Send("hello again"));
+    REQUIRE(PollUntil(Session, [&] {
+        return !Session.IsBusy();
+    }));
+    const std::vector<AiChatEntry> Users = EntriesOfKind(Session, AiChatEntryKind::User);
+    CHECK_FALSE(std::ranges::contains(Users, "earlier question", &AiChatEntry::Text));
+    CHECK(Users.back().Text == "hello again");
+    CHECK(EntriesOfKind(Session, AiChatEntryKind::Assistant).back().Text.ends_with("hello again"));
+}
+
 TEST_CASE("AI chat explains how to set up an agent that is not installed", "[agent][ai_chat]") {
     plana::agent::AiChatConfig Config = MakeFakeConfig();
     Config.Agent.Commands = {{"plana_no_such_agent_command"}};

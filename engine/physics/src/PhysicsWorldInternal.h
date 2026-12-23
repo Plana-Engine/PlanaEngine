@@ -126,6 +126,11 @@ struct CompiledPhysicsLayers {
         return Found->second;
     }
 
+    // A character stands on the default layer whatever the project's table says.
+    [[nodiscard]] u32 CharacterCollisionMask() const noexcept {
+        return (1u << DefaultIndex) | CollisionMasks[CharacterIndex];
+    }
+
     [[nodiscard]] core::StringId NameOf(u8 Index) const noexcept {
         if (Index < Count) {
             return Names[Index];
@@ -301,7 +306,6 @@ struct TrackedBodyRecord {
     SurfaceType Surface = SurfaceType::Default;
     bool IsSensor = false;
     BodyOwnerKind Owner = BodyOwnerKind::StandaloneCollider;
-    bool ShapeReady = false;
     asset::MeshLease ShapeMesh{};
     ColliderComponent LastCollider{};
     AppliedBodySettings LastSettings{};
@@ -415,7 +419,7 @@ struct JoltSimulationState {
     std::vector<CollisionMessage> LastContacts;
 
     f64 LastStepDurationMs = 0.0;
-    f32 LastFixedDeltaSec = static_cast<f32>(core::DefaultFixedTickSec);
+    f32 TickDeltaSec = static_cast<f32>(core::DefaultFixedTickSec);
     u64 StepsExecuted = 0;
     bool WarnedBodyCapacity = false;
     u32 WarnedUpdateErrors = 0;
@@ -473,7 +477,6 @@ using CharacterStepWorld = world::SystemWorld<
     world::Sends<>,
     world::Takes<CharacterJumpRequest, CharacterRootMotionRequest, CharacterAnimationTurnRequest>>;
 void StepCharacters(
-    PhysicsWorld& Physics,
     PhysicsWorld::ImplState& State,
     JoltSimulationState& Sim,
     CharacterStepWorld TargetWorld,

@@ -7,6 +7,7 @@
 #include "plana/gameplay/Player.h"
 #include "plana/gameplay/UiAction.h"
 #include "plana/games/horror_sample/Messages.h"
+#include "plana/navigation/Navigation.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsTypes.h"
 #include "plana/world/Components.h"
@@ -23,7 +24,10 @@ using EndRoundWorld = gameplay::GameWorld<
     world::Reads<PlayerCaughtMessage, PlayerEscapedMessage>,
     world::Writes<>,
     world::Sends<gameplay::GameStateChangeRequest>>;
-using StopWorld = gameplay::GameWorld<world::Reads<>, world::Writes<physics::CharacterMoveInputComponent>>;
+using StopWorld = gameplay::GameWorld<
+    world::Reads<navigation::NavigationAgentComponent>,
+    world::Writes<physics::CharacterMoveInputComponent>,
+    world::Sends<navigation::NavigationStopRequest>>;
 using StartRoundWorld = gameplay::GameWorld<
     world::Reads<gameplay::PlayerComponent, gameplay::PlayerInputs>,
     world::Writes<>,
@@ -59,6 +63,11 @@ void StopCharacters(StopWorld& World) {
                                                         physics::CharacterMoveInputComponent& Move) {
         Move.MoveInput = core::Vec2{0.0f, 0.0f};
     });
+    World.Each<navigation::NavigationAgentComponent>(
+        [&World](world::EntityId Entity, const navigation::NavigationAgentComponent& /*Agent*/) {
+            World.SendRequest(navigation::NavigationStopRequest{.Agent = World.MakeRef(Entity)});
+        }
+    );
 }
 
 void StartRound(StartRoundWorld& World) {

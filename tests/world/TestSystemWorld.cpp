@@ -1,6 +1,3 @@
-// world::SystemWorld, the one view every system body gets (AGENTS.md rule `scheduled-systems`): what it lets a system
-// touch, how a view narrows for a helper, engine services, MakeSystem and the engine stage table.
-
 #include <catch2/catch_test_macros.hpp>
 #include <string>
 #include <string_view>
@@ -119,7 +116,7 @@ TEST_CASE("SystemWorld reaches declared components, services and requests", "[wo
     Target.SetService(Counter);
     Target.SetResource(world::FixedTime{.Tick = 7});
     const world::EntityId Entity = Target.Spawn("mover");
-    (void)Target.AddOrReplace<world::TransformComponent>(Entity);
+    Target.AddOrReplace<world::TransformComponent>(Entity);
 
     const WideWorld View(Target);
     {
@@ -160,7 +157,7 @@ TEST_CASE("SystemWorld reaches the runtime component of the key holder", "[world
     Target.RegisterComponent<world::DepthOfFieldRuntimeComponent>();
     const world::EntityId Camera = Target.Spawn("camera");
     const world::EntityId Bare = Target.Spawn("bare");
-    (void)Target.AddOrReplace<world::DepthOfFieldComponent>(Camera);
+    Target.AddOrReplace<world::DepthOfFieldComponent>(Camera);
 
     const LensWorld View(Target, render_extract::RenderExtractWrite);
     CHECK(View.RuntimeOf<world::DepthOfFieldRuntimeComponent>(Camera) != nullptr);
@@ -216,8 +213,8 @@ TEST_CASE("Commands insert and remove components at the sync point with their en
     world::World Target;
     Target.RegisterComponent<world::DepthOfFieldRuntimeComponent>();
     const world::EntityId Camera = Target.Spawn("camera");
-    (void)Target.AddOrReplace<world::TransformComponent>(Camera);
-    (void)Target.AddOrReplace<world::CameraComponent>(Camera);
+    Target.AddOrReplace<world::TransformComponent>(Camera);
+    Target.AddOrReplace<world::CameraComponent>(Camera);
 
     const LensEditWorld View(Target);
     world::DepthOfFieldComponent Lens{};
@@ -257,13 +254,13 @@ TEST_CASE("Component rule checks notice a transfer with unchanged pool sizes", "
     Target.AddOrReplace<world::ProjectionComponent>(Camera);
     REQUIRE(Target.RecheckComponentRules().empty());
 
-    REQUIRE(Target.Remove<world::ProjectionComponent>(Camera));
+    Target.Remove<world::ProjectionComponent>(Camera);
     Target.AddOrReplace<world::ProjectionComponent>(Other);
     CHECK(Target.RecheckComponentRules().find("Projection needs Camera") != std::string::npos);
     Target.Set(Camera, world::TransformComponent{.Position = {1.0, 0.0, 0.0}});
     CHECK(Target.RecheckComponentRules().empty());
 
-    REQUIRE(Target.Remove<world::ProjectionComponent>(Other));
+    Target.Remove<world::ProjectionComponent>(Other);
     Target.AddOrReplace<world::ProjectionComponent>(Camera);
     CHECK(Target.RecheckComponentRules().empty());
 }

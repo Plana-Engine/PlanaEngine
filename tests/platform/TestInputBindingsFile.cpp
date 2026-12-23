@@ -222,3 +222,19 @@ TEST_CASE("InputActionMap synthetic axis input refuses values it cannot produce"
     REQUIRE(platform::InputActionMap::ApplyAxisToFrame(Bindings, "turn"_id, -1.0f, Frame));
     CHECK(Frame.IsKeyDown(platform::KeyCode::KeyA));
 }
+
+TEST_CASE("On an axis with keys and a stick the largest magnitude wins", "[input]") {
+    using namespace plana;
+    platform::InputBindingsParams Bindings{};
+    REQUIRE(
+        PatchError(Bindings, R"({"active_context": "Walk", "contexts": {"Walk": {"axes": {
+        "turn": {"positive_keys": ["KeyD"], "use_move_axis_x": true, "min_value": -1.0, "max_value": 1.0}}}}})") ==
+        "<accepted>"
+    );
+    platform::InputActionMap Map;
+    platform::InputFrame Frame{};
+    Frame.MoveAxis.x = -0.2f;
+    CHECK(Map.Evaluate(Bindings, 1u, Frame).Axes.at("turn"_id) == -0.2f);
+    Frame.SetKeyDown(platform::KeyCode::KeyD, true);
+    CHECK(Map.Evaluate(Bindings, 1u, Frame).Axes.at("turn"_id) == 1.0f);
+}

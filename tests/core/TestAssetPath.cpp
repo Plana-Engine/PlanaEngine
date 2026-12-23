@@ -1,5 +1,3 @@
-// core::AssetPath: one path type per kind of content, read from data only in the form of its kind.
-
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 #include <set>

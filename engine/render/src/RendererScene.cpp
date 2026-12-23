@@ -243,6 +243,23 @@ std::vector<GpuActiveMorphChannel> MergeMorphChannels(
     return core::Vec3{Wrap(Position.X), Wrap(Position.Y), Wrap(Position.Z)};
 }
 
+// A mesh of many small submeshes is deformed in one dispatch when its vertices lie next to each other.
+[[nodiscard]] bool ContinuesDeformJob(const DeformPushConstants& Previous, const DeformPushConstants& Next) {
+    const u32 Count = Previous.VertexCount;
+    return Next.SourceVertexBase == Previous.SourceVertexBase + Count &&
+        Next.DeformedVertexBase == Previous.DeformedVertexBase + Count &&
+        Next.HasOutlineNormal == Previous.HasOutlineNormal &&
+        (Next.HasOutlineNormal == 0u || Next.ExtraVertexBase == Previous.ExtraVertexBase + Count) &&
+        Next.BoneCount == Previous.BoneCount && Next.BonePaletteOffset == Previous.BonePaletteOffset &&
+        Next.PreviousBonePaletteOffset == Previous.PreviousBonePaletteOffset &&
+        (Next.BoneCount == 0u || Next.SkinVertexBase == Previous.SkinVertexBase + Count) &&
+        Next.ActiveMorphCount == Previous.ActiveMorphCount &&
+        (Next.ActiveMorphCount == 0u ||
+         (Next.ActiveMorphOffset == Previous.ActiveMorphOffset &&
+          Next.MorphVertexStride == Previous.MorphVertexStride &&
+          Next.MorphDeltaBase == Previous.MorphDeltaBase + Count));
+}
+
 }  // namespace
 
 bool Renderer::ImplState::ResolveObjectSlices(
@@ -330,9 +347,6 @@ void Renderer::ImplState::AppendSliceDrawItems(
             F.TransparentDraws.push_back(
                 TransparentDrawItem{
                     .InstanceIndex = InstanceIndex,
-                    .FirstIndex = Instance.FirstIndex,
-                    .IndexCount = Instance.IndexCount,
-                    .BaseVertex = Slice.BaseVertex,
                     .DoubleSided = DoubleSided,
                     .CameraDepthSquared = glm::dot(WorldCenter, WorldCenter),
                     .TieKey = TieKey,
@@ -345,9 +359,6 @@ void Renderer::ImplState::AppendSliceDrawItems(
             F.CustomOpaqueDraws.push_back(
                 CustomOpaqueDrawItem{
                     .InstanceIndex = InstanceIndex,
-                    .FirstIndex = Instance.FirstIndex,
-                    .IndexCount = Instance.IndexCount,
-                    .BaseVertex = Slice.BaseVertex,
                     .DoubleSided = DoubleSided,
                     .CustomShaderPath = std::string(CustomShaderPath),
                 }
@@ -359,9 +370,6 @@ void Renderer::ImplState::AppendSliceDrawItems(
         F.SeeThroughDraws.push_back(
             TransparentDrawItem{
                 .InstanceIndex = InstanceIndex,
-                .FirstIndex = Instance.FirstIndex,
-                .IndexCount = Instance.IndexCount,
-                .BaseVertex = Slice.BaseVertex,
                 .DoubleSided = DoubleSided,
                 .CameraDepthSquared = glm::dot(WorldCenter, WorldCenter),
                 .TieKey = TieKey,
@@ -373,15 +381,49 @@ void Renderer::ImplState::AppendSliceDrawItems(
         F.SelectedDraws.push_back(
             SelectedOutlineDrawItem{
                 .CameraRelativeModel = Instance.CameraRelativeModel,
-                .FirstIndex = Instance.FirstIndex,
-                .IndexCount = Instance.IndexCount,
-                .BaseVertex = Slice.BaseVertex,
                 .MaterialIndex = Slice.MaterialIndex,
                 .UvScale = Object.UvScale,
                 .TintAlpha = Object.TintColor.w,
                 .InstanceIndex = InstanceIndex,
             }
         );
+    }
+}
+
+void Renderer::ImplState::AppendDeformJob(
+    FrameState& F,
+    const RenderObject& Object,
+    const GpuSubmeshDrawSlice& Slice,
+    bool HasBones,
+    const ActiveMorphRange& Morphs
+) const {
+    DeformPushConstants Job{};
+    Job.SourceVertexBase = static_cast<u32>(Slice.BaseVertex);
+    Job.DeformedVertexBase = F.DeformedVertexCount;
+    Job.VertexCount = Slice.VertexCount;
+    Job.ExtraVertexBase = Slice.ExtraVertexBase;
+    constexpr u32 OutlineNormalFlags =
+        asset::MeshVertexFlags::HasExtraStream | asset::MeshVertexFlags::HasOutlineNormal;
+    Job.HasOutlineNormal = (Slice.VertexFlags & OutlineNormalFlags) == OutlineNormalFlags ? 1u : 0u;
+    if (HasBones) {
+        const bool HasPreviousPalette = static_cast<usize>(Object.PreviousBonePaletteOffset) + Object.BoneCount <=
+            ActiveScene.PreviousBoneMatrices.size();
+        Job.SkinVertexBase = Slice.SkinVertexBase;
+        Job.BonePaletteOffset = Object.BonePaletteOffset;
+        Job.PreviousBonePaletteOffset = HasPreviousPalette
+            ? static_cast<u32>(ActiveScene.BoneMatrices.size()) + Object.PreviousBonePaletteOffset
+            : Object.BonePaletteOffset;
+        Job.BoneCount = Object.BoneCount;
+    }
+    Job.MorphDeltaBase = Slice.MorphDeltaBase;
+    Job.MorphVertexStride = Slice.MorphVertexStride;
+    Job.ActiveMorphOffset = Morphs.Offset;
+    Job.ActiveMorphCount = Morphs.Count;
+    F.DeformedVertexCount += Slice.VertexCount;
+    if (F.DeformJobs.empty() || !ContinuesDeformJob(F.DeformJobs.back(), Job)) {
+        F.DeformJobs.push_back(Job);
+    } else {
+        F.DeformJobs.back().VertexCount += Job.VertexCount;
     }
 }
 
@@ -437,16 +479,6 @@ void Renderer::ImplState::AppendObjectInstances(
             (static_cast<usize>(Object.BonePaletteOffset) + Object.BoneCount <= ActiveScene.BoneMatrices.size());
         const bool UseMeshSkinning =
             HasValidCurrentPalette && (Slice.VertexFlags & asset::MeshVertexFlags::HasSkinning) != 0u;
-        if (UseMeshSkinning) {
-            InstanceFlags |= interop::InstanceFlagHasSkinning;
-        }
-        const auto PreviousPaletteBase = static_cast<u32>(ActiveScene.BoneMatrices.size());
-        const bool HasValidPreviousPalette = UseMeshSkinning &&
-            (static_cast<usize>(Object.PreviousBonePaletteOffset) + Object.BoneCount <=
-             ActiveScene.PreviousBoneMatrices.size());
-        const u32 EffectivePreviousOffset = HasValidPreviousPalette
-            ? (PreviousPaletteBase + Object.PreviousBonePaletteOffset)
-            : Object.BonePaletteOffset;
 
         ActiveMorphRange SubMorphs{};
         if (Slice.MorphTargetCount > 0u && ChosenLod < 2u) {
@@ -454,9 +486,11 @@ void Renderer::ImplState::AppendObjectInstances(
                 ObjectMorphs = AppendObjectMorphChannels(F, Object, Slice.MorphTargetCount);
             }
             SubMorphs = *ObjectMorphs;
-            if (SubMorphs.Count > 0u) {
-                InstanceFlags |= interop::InstanceFlagHasMorph;
-            }
+        }
+        const u32 DeformedVertexBase = F.DeformedVertexCount;
+        if (UseMeshSkinning || SubMorphs.Count > 0u) {
+            InstanceFlags |= interop::InstanceFlagDeformed;
+            AppendDeformJob(F, Object, Slice, UseMeshSkinning, SubMorphs);
         }
 
         if (!Slice.AlphaBlend && !AssetCache.GetMaterialCustomShaderPath(Slice.MaterialIndex).empty()) {
@@ -481,14 +515,7 @@ void Renderer::ImplState::AppendObjectInstances(
         Instance.UvScale = Object.UvScale;
         Instance.Flags = InstanceFlags;
         Instance.ExtraVertexBase = Slice.ExtraVertexBase;
-        Instance.SkinVertexBase = Slice.SkinVertexBase;
-        Instance.BonePaletteOffset = Object.BonePaletteOffset;
-        Instance.PreviousBonePaletteOffset = EffectivePreviousOffset;
-        Instance.BoneCount = UseMeshSkinning ? Object.BoneCount : 0u;
-        Instance.MorphDeltaBase = Slice.MorphDeltaBase;
-        Instance.MorphVertexStride = Slice.MorphVertexStride;
-        Instance.ActiveMorphOffset = SubMorphs.Offset;
-        Instance.ActiveMorphCount = SubMorphs.Count;
+        Instance.DeformedVertexBase = DeformedVertexBase;
         Instance.FaceForward.w = static_cast<f32>(CharacterId.value_or(0u));
         if (Shading.IsToon) {
             SetToonFaceFrame(Instance, Object, Frame, Bounds.RestRadius, ActiveScene.Camera.WorldOrigin);
@@ -609,6 +636,9 @@ bool Renderer::ImplState::PreparePbrFrame(FrameState& F) {
         ActiveScene.PostProcess.OcclusionCullingEnabled && Pipelines.OcclusionCullPipeline.IsValid() &&
         Pipelines.DepthPyramidBuildPipeline.IsValid();
 
+    if (!PlaceDeformedVertices(F)) {
+        return false;
+    }
     AssetCache.SyncMaterialBuffer();
     PbrInstanceCount = static_cast<u32>(CpuInstances.size());
     const usize TotalBoneMatrices = ActiveScene.BoneMatrices.size() + ActiveScene.PreviousBoneMatrices.size();
@@ -849,10 +879,7 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
     Globals.VisualizationMode = ActiveScene.PostProcess.VisualizationMode;
     Globals.GiSurfaceBias = ActiveScene.PostProcess.Advanced.GiSurfaceBiasFraction;
     Globals.LocalShadowFilterScale = ActiveScene.PostProcess.Advanced.LocalShadowFilterScale;
-    Globals.SkinVertexBufferBindless = AssetCache.GetSkinVertexBindlessIndex();
-    Globals.BonePaletteBufferBindless = FrameBuffers.BonePaletteBindless[RingSlot];
-    Globals.MorphDeltaBufferBindless = AssetCache.GetMorphDeltaBindlessIndex();
-    Globals.ActiveMorphBufferBindless = FrameBuffers.ActiveMorphBindless[RingSlot];
+    Globals.DeformedVertexBufferBindless = Deform.DeformedVertexBindless;
 
     const f32 ViewWf = static_cast<f32>(std::max(1u, ViewW));
     const f32 ViewHf = static_cast<f32>(std::max(1u, ViewH));
@@ -910,10 +937,6 @@ void Renderer::ImplState::ImportPbrResources(FrameState& F) {
     RenderGraphBufferHandle& RenderGraphGlobals = F.RenderGraphGlobals;
     RenderGraphBufferHandle& RenderGraphInstances = F.RenderGraphInstances;
     RenderGraphBufferHandle& RenderGraphMaterials = F.RenderGraphMaterials;
-    RenderGraphBufferHandle& RenderGraphSkinVertex = F.RenderGraphSkinVertex;
-    RenderGraphBufferHandle& RenderGraphBones = F.RenderGraphBones;
-    RenderGraphBufferHandle& RenderGraphMorphDeltas = F.RenderGraphMorphDeltas;
-    RenderGraphBufferHandle& RenderGraphActiveMorphs = F.RenderGraphActiveMorphs;
     RenderGraphBufferHandle& RenderGraphIndirect = F.RenderGraphIndirect;
     RenderGraphBufferHandle& RenderGraphCounts = F.RenderGraphCounts;
     RenderGraphBufferHandle& RenderGraphExtraVertex = F.RenderGraphExtraVertex;
@@ -935,20 +958,8 @@ void Renderer::ImplState::ImportPbrResources(FrameState& F) {
         Graph.ImportBuffer("GlobalMaterialTable", AssetCache.GetMaterialBuffer(), rhi::ResourceState::ShaderRead);
     RenderGraphExtraVertex =
         Graph.ImportBuffer("GlobalExtraVertexArena", AssetCache.GetExtraVertexBuffer(), rhi::ResourceState::ShaderRead);
-    RenderGraphSkinVertex =
-        Graph.ImportBuffer("GlobalSkinVertexArena", AssetCache.GetSkinVertexBuffer(), rhi::ResourceState::ShaderRead);
-    RenderGraphBones = Graph.ImportBuffer(
-        "PbrBonePalettes",
-        FrameBuffers.BonePaletteBuffers[RingSlot],
-        rhi::ResourceState::ShaderRead
-    );
-    RenderGraphMorphDeltas =
-        Graph.ImportBuffer("GlobalMorphDeltaArena", AssetCache.GetMorphDeltaBuffer(), rhi::ResourceState::ShaderRead);
-    RenderGraphActiveMorphs = Graph.ImportBuffer(
-        "PbrActiveMorphs",
-        FrameBuffers.ActiveMorphBuffers[RingSlot],
-        rhi::ResourceState::ShaderRead
-    );
+    F.RenderGraphVertices =
+        Graph.ImportBuffer("GlobalVertexArena", AssetCache.GetVertexBuffer(), rhi::ResourceState::VertexAndIndexBuffer);
     RenderGraphHistogram = Graph.ImportBuffer(
         "LuminanceHistogram",
         AutoExposure.LuminanceHistogramBuffer,
@@ -970,10 +981,10 @@ void Renderer::ImplState::DeclarePbrGeometryReads(const FrameState& F, RenderGra
     Builder.ReadBuffer(F.RenderGraphInstances, rhi::ResourceState::ShaderRead);
     Builder.ReadBuffer(F.RenderGraphMaterials, rhi::ResourceState::ShaderRead);
     Builder.ReadBuffer(F.RenderGraphExtraVertex, rhi::ResourceState::ShaderRead);
-    Builder.ReadBuffer(F.RenderGraphSkinVertex, rhi::ResourceState::ShaderRead);
-    Builder.ReadBuffer(F.RenderGraphBones, rhi::ResourceState::ShaderRead);
-    Builder.ReadBuffer(F.RenderGraphMorphDeltas, rhi::ResourceState::ShaderRead);
-    Builder.ReadBuffer(F.RenderGraphActiveMorphs, rhi::ResourceState::ShaderRead);
+    Builder.ReadBuffer(F.RenderGraphVertices, rhi::ResourceState::VertexAndIndexBuffer);
+    if (F.RenderGraphDeformedVertices.IsValid()) {
+        Builder.ReadBuffer(F.RenderGraphDeformedVertices, rhi::ResourceState::ShaderRead);
+    }
     Builder.ReadBuffer(F.RenderGraphExposure, rhi::ResourceState::ShaderRead);
     for (CasterMap& Map : Shadows.CascadeCasterMaps) {
         if (Map.Texture.IsValid()) {
@@ -985,8 +996,8 @@ void Renderer::ImplState::DeclarePbrGeometryReads(const FrameState& F, RenderGra
     }
     if (F.RenderGraphGiIrradiance.IsValid()) {
         Builder.ReadBuffer(F.RenderGraphGiVolumes, rhi::ResourceState::ShaderRead);
-        Builder.ReadBuffer(F.RenderGraphGiIrradiance, rhi::ResourceState::ShaderRead);
-        Builder.ReadBuffer(F.RenderGraphGiDistance, rhi::ResourceState::ShaderRead);
+        Builder.ReadTexture(ProbeGi.IrradianceAtlas.Texture);
+        Builder.ReadTexture(ProbeGi.DistanceAtlas.Texture);
         Builder.ReadBuffer(F.RenderGraphGiProbeStates, rhi::ResourceState::ShaderRead);
     }
 }

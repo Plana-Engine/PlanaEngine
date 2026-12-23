@@ -103,7 +103,7 @@ const core::TypeDescriptor& FootPlacementComponent::DescribeType() {
             .Field("Enabled", &FootPlacementComponent::Enabled)
             .Describe("Probe the ground and apply foot placement / pelvis compensation")
             .Field("RayUpMarginM", &FootPlacementComponent::RayUpMarginM)
-            .Describe("Upward raycast start margin above animated ankle (meters)")
+            .Describe("Raycast start height above the character root (meters)")
             .AtLeast(0.1)
             .Field("RayDownMarginM", &FootPlacementComponent::RayDownMarginM)
             .Describe("Downward raycast reach below character root (meters)")
@@ -188,7 +188,7 @@ const core::TypeDescriptor& LocomotionInputRuntimeComponent::DescribeType() {
             .Field("LocomotionSpeedMps", &LocomotionInputRuntimeComponent::LocomotionSpeedMps)
             .Describe("Ground speed")
             .Field("LocalMoveVelocityMps", &LocomotionInputRuntimeComponent::LocalMoveVelocityMps)
-            .Describe("Local velocity (x right, y forward)")
+            .Describe("Local ground velocity: x right, y = local z (forward is -y)")
             .Field("LocalMoveInput", &LocomotionInputRuntimeComponent::LocalMoveInput)
             .Describe("Local move input")
             .Field("Crouching", &LocomotionInputRuntimeComponent::Crouching)
@@ -295,7 +295,7 @@ const core::TypeDescriptor& SpringBoneComponent::DescribeType() {
 const core::TypeDescriptor& AnimatorRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<AnimatorRuntimeComponent>(
-            "Carried animation state (runtime only, added by anim.prepare): state machine, transition pose, root "
+            "Carried animation state (runtime only): state machine, transition pose, root "
             "motion"
         )
             .Field("ActionStateName", &AnimatorRuntimeComponent::ActionStateName)
@@ -330,7 +330,7 @@ const core::TypeDescriptor& SpringBoneRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<SpringBoneRuntimeComponent>(
             "SpringBone swing carried from tick to tick (runtime only, "
-            "added by anim.prepare, stepped by anim.spring_bone)"
+            "stepped by anim.spring_bone)"
         )
             .Field(
                 "Simulation.SimInitialized",
@@ -345,7 +345,7 @@ const core::TypeDescriptor& SpringBoneRuntimeComponent::DescribeType() {
 const core::TypeDescriptor& SkinnedMeshRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<SkinnedMeshRuntimeComponent>(
-            "What the animation shows this tick (runtime only, added by anim.prepare): skinning matrices, morph "
+            "What the animation shows this tick (runtime only): skinning matrices, morph "
             "weights, avatar"
         )
             .Field("ShowsLeaderPose", &SkinnedMeshRuntimeComponent::ShowsLeaderPose)

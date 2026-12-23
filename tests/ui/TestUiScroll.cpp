@@ -1,6 +1,3 @@
-// Overflow, ScrollPosition, clipping and images: a scrolling list moves its children and draws only inside its box,
-// images come from the renderer's resolver, and panel style images draw as a 9-slice.
-
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <optional>
@@ -10,6 +7,7 @@
 
 #include "TestConsoleSilence.h"
 #include "TestUiFiles.h"
+#include "TestValueOf.h"
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
 #include "plana/ui/UiComponents.h"
@@ -153,6 +151,50 @@ TEST_CASE("A scrolling Node moves its children by its ScrollPosition, kept insid
     );
     Test.Update();
     CHECK(Test.Placed(List.List).ScrollOffsetPixels.y == 0.0f);
+}
+
+TEST_CASE("The wheel scrolls a list only when no button outside the list covers it", "[ui][scroll][focus]") {
+    ScrollTestWorld Test;
+    const std::optional<core::Json> Screen = core::Json::Parse(R"({
+      "schema_version": 5,
+      "screen": "covered",
+      "input_mode": "menu",
+      "entities": [
+        {"name": "list", "components": {
+          "Node": {"position_type": "Absolute", "left": "0px", "top": "0px", "width": "200px", "height": "100px",
+                   "flex_direction": "Column", "overflow_y": "Scroll"},
+          "ScrollPosition": {}}},
+        {"name": "row", "components": {
+          "Node": {"width": "200px", "height": "900px", "flex_shrink_factor": 0.0},
+          "Button": {"style": "row"},
+          "ChildOf": {"parent": "list"}}},
+        {"name": "dialog", "components": {
+          "Node": {"position_type": "Absolute", "left": "0px", "top": "0px", "width": "100%", "height": "100%",
+                   "display": "None"},
+          "Button": {"style": "row"},
+          "GlobalZIndex": {"value": 1}}}
+      ]
+    })");
+    REQUIRE(Test.Ui.LoadScreen("game://ui/covered.ui.json", test::ValueOf(Screen)));
+    const ui::UiInput WheelDown{
+        .PointerPresent = true,
+        .PointerPixels = core::Vec2{50.0f, 50.0f},
+        .WheelSteps = -1.0f,
+    };
+    const world::EntityId List = Test.Entities().FindEntityByName("list");
+    const auto Offset = [&] {
+        return Test.Entities().Get<ui::ScrollPositionComponent>(List).OffsetPixels.y;
+    };
+
+    Test.Update();
+    CHECK(Test.Ui.HandleInput(WheelDown).WheelUsed);
+    const f32 Scrolled = Offset();
+    CHECK(Scrolled > 0.0f);
+
+    Test.Entities().Get<ui::NodeComponent>(Test.Entities().FindEntityByName("dialog")).Display = ui::UiDisplay::Flex;
+    Test.Update();
+    CHECK_FALSE(Test.Ui.HandleInput(WheelDown).WheelUsed);
+    CHECK(Offset() == Scrolled);
 }
 
 TEST_CASE("Clipping cuts children to the padding box and skips those outside it", "[ui][scroll]") {

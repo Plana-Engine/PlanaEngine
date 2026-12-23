@@ -242,7 +242,7 @@ TEST_CASE("Editor Preferences changes a key by pressing it and keeps it for the 
     REQUIRE(Test.Session.IsPreferencesOpen());
     render::ImageRgba8 Shot{};
     REQUIRE(Test.Engine.RenderAndCaptureOffscreen(Shot, true));
-    (void)test::SaveTestImage("editor_preferences", Shot);
+    test::SaveTestImage("editor_preferences", Shot);
 
     Test.Search("Next visualization");
     Test.Click("change");
@@ -252,7 +252,7 @@ TEST_CASE("Editor Preferences changes a key by pressing it and keeps it for the 
     CHECK(Test.KeysOf("show_help").empty());
     CHECK(Test.Session.IsPreferencesOpen());
     REQUIRE(Test.Engine.RenderAndCaptureOffscreen(Shot, true));
-    (void)test::SaveTestImage("editor_preferences_changed", Shot);
+    test::SaveTestImage("editor_preferences_changed", Shot);
     // Now F1 is that shortcut's, and opens no help.
     Test.Press(KeyCode::F1);
     CHECK_FALSE(Test.Session.IsHelpOpen());
@@ -287,7 +287,7 @@ TEST_CASE("F1 shows and hides the engine help", "[editor][shell]") {
     CHECK(test::ValueOf(Test.Session.FindShellNode("help_lines")).SizePixels.y > 200.0f);
     render::ImageRgba8 Shot{};
     REQUIRE(Test.Engine.RenderAndCaptureOffscreen(Shot, true));
-    (void)test::SaveTestImage("editor_help", Shot);
+    test::SaveTestImage("editor_help", Shot);
     Test.Press(KeyCode::F1);
     CHECK_FALSE(Test.Session.IsHelpOpen());
     CHECK_FALSE(Test.Session.FindShellNode("help_window").has_value());

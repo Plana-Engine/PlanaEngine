@@ -110,7 +110,6 @@ TEST_CASE("A manifest reload swaps the assets in use whose cooked file changed",
     CHECK(Assets.GetMeshState(Rock.Get()) == asset::AssetLoadState::Unloaded);
     CHECK(Assets.GetMeshState(RockPart.Get()) == asset::AssetLoadState::Unloaded);
     CHECK(OldRock->Vertices.size() == 3u);
-    // Ready without a wait: the frame after the reload draws the new asset.
     CHECK(Fixture.CountCorners("engine://rock") == 6u);
     CHECK(Fixture.CountCorners("engine://rock/mesh_0") == 6u);
     const asset::MeshLease CopyAgain = Assets.LoadMeshSync("engine://rock_copy");

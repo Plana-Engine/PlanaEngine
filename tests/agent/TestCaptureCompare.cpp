@@ -186,7 +186,7 @@ TEST_CASE("capture_compare refuses captures that differ in more than the edit", 
         Expected = "- image size: 64x32 vs 64x40";
     }
     SECTION("a capture without its game time and camera") {
-        REQUIRE(Changed.Erase("time_sec"));
+        Changed.Erase("time_sec");
         Changed["drawn_camera"] = nullptr;
         Expected = "take it again with render_capture";
     }

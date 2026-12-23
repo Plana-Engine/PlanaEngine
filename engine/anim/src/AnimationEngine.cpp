@@ -417,7 +417,11 @@ struct AnimationEngine::ImplState {
              (!Animator->EnableRootMotion && !GraphExtractsRootMotion &&
               Run.TargetState != LocomotionAnimationState::CustomState &&
               Run.TargetState != LocomotionAnimationState::Ragdoll));
-        if (CanThrottle && DeltaSec > 0.0f) {
+        if (DeltaSec <= 0.0f) {
+            return false;
+        }
+        Run.AccumulatedThrottleSec += DeltaSec;
+        if (CanThrottle) {
             const core::DVec3 ViewDelta = TransformComponent->Position.OffsetFrom(ViewerWorldPosition);
             const f64 DistanceM = std::sqrt(glm::dot(ViewDelta, ViewDelta));
             u32 Stride = 1u;
@@ -426,15 +430,12 @@ struct AnimationEngine::ImplState {
             } else if (DistanceM >= static_cast<f64>(ThrottleConfig.HalfRateDistanceM)) {
                 Stride = 2u;
             }
-            Run.AccumulatedThrottleSec += DeltaSec;
             if (Stride > 1u && ((static_cast<u64>(Entity.Index) + StepsExecuted) % Stride) != 0ULL) {
                 return true;
             }
-            OutEffectiveDeltaSec = Run.AccumulatedThrottleSec;
-            Run.AccumulatedThrottleSec = 0.0f;
-        } else {
-            Run.AccumulatedThrottleSec = 0.0f;
         }
+        OutEffectiveDeltaSec = Run.AccumulatedThrottleSec;
+        Run.AccumulatedThrottleSec = 0.0f;
         return false;
     }
 
@@ -816,16 +817,19 @@ void AnimationEngine::RunStage(AnimationStage Stage, AnimationStageWorld TargetW
         "anim.prepare and anim.finish run through AnimationEngine::Prepare and Finish"
     );
     core::Timer StageTimer;
-    (void)RunItems(Stage, TargetWorld, Jobs);
+    if (CanRunItems(Stage)) {
+        RunItems(Stage, TargetWorld, Jobs);
+    }
     Impl->StepDurationMs += StageTimer.ElapsedMs();
 }
 
-bool AnimationEngine::RunItems(AnimationStage Stage, AnimationStageWorld TargetWorld, core::JobSystem& Jobs) {
+bool AnimationEngine::CanRunItems(AnimationStage Stage) const {
     const bool AfterPose = Stage == AnimationStage::SpringBone || Stage == AnimationStage::Finish;
     const AnimationStage Needed = AfterPose ? AnimationStage::Pose : PreviousStage(Stage);
-    if ((Impl->StagesRun & StageBit(Needed)) == 0u) {
-        return false;
-    }
+    return (Impl->StagesRun & StageBit(Needed)) != 0u;
+}
+
+void AnimationEngine::RunItems(AnimationStage Stage, AnimationStageWorld TargetWorld, core::JobSystem& Jobs) {
     PLANA_PROFILE_SCOPE("AnimationEngine::RunStage");
     for (EvaluationWorkItem& Item : Impl->WorkItems) {
         Impl->BindWorkItem(TargetWorld, Item);
@@ -833,7 +837,7 @@ bool AnimationEngine::RunItems(AnimationStage Stage, AnimationStageWorld TargetW
     void (*PerItem)(EvaluationWorkItem&) = nullptr;
     switch (Stage) {
         case AnimationStage::Prepare:
-            return false;
+            return;
         case AnimationStage::State:
             PerItem = &RunStateStage;
             break;
@@ -869,7 +873,6 @@ bool AnimationEngine::RunItems(AnimationStage Stage, AnimationStageWorld TargetW
         RunRange(0u, static_cast<u32>(Impl->WorkItems.size()));
     }
     Impl->StagesRun |= StageBit(Stage);
-    return true;
 }
 
 void AnimationEngine::Prepare(
@@ -1075,7 +1078,10 @@ void AnimationEngine::Prepare(
 
 void AnimationEngine::Finish(AnimationFinishWorld TargetWorld, asset::AssetManager& Assets, core::JobSystem& Jobs) {
     core::Timer StageTimer;
-    const bool Evaluated = RunItems(AnimationStage::Finish, TargetWorld, Jobs);
+    const bool Evaluated = CanRunItems(AnimationStage::Finish);
+    if (Evaluated) {
+        RunItems(AnimationStage::Finish, TargetWorld, Jobs);
+    }
     u32 TotalJoints = 0;
     for (const EvaluationWorkItem& Item : Impl->WorkItems) {
         if (Item.Gone || !Evaluated) {

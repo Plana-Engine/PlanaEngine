@@ -161,8 +161,8 @@ TEST_CASE("Prefab: a broken prefab is refused as a whole with the reason", "[wor
     }
     SECTION("uuids") {
         plana::core::Json Prefab = MakeGunPrefab();
-        REQUIRE(Prefab["entities"][2].Erase("uuid"));
-        REQUIRE(Prefab["entities"][2].Erase("name"));  // a named entity's uuid comes from its name
+        Prefab["entities"][2].Erase("uuid");
+        Prefab["entities"][2].Erase("name");  // a named entity's uuid comes from its name
         CHECK_THAT(ReadError(Prefab), ContainsSubstring("uuid"));
         Prefab = MakeGunPrefab();
         Prefab["entities"][2]["uuid"] = "not-a-uuid";
@@ -173,7 +173,7 @@ TEST_CASE("Prefab: a broken prefab is refused as a whole with the reason", "[wor
     }
     SECTION("hierarchy") {
         plana::core::Json Prefab = MakeGunPrefab();
-        REQUIRE(Prefab["entities"][1]["components"].Erase("ChildOf"));
+        Prefab["entities"][1]["components"].Erase("ChildOf");
         CHECK_THAT(ReadError(Prefab), ContainsSubstring("exactly one root"));
         Prefab = MakeGunPrefab();
         Prefab["entities"][1]["components"]["ChildOf"]["parent"] = OutsideUuid;
@@ -257,7 +257,7 @@ TEST_CASE("Prefab: reading a file names the path in every error", "[world][prefa
         std::ofstream(Content.Path / "prefabs" / "gun.prefab.json") << plana::core::ToCompactJsonText(MakeGunPrefab());
         std::ofstream(Content.Path / "prefabs" / "broken.prefab.json") << "{ not json";
         plana::core::Json Unparented = MakeGunPrefab();
-        REQUIRE(Unparented["entities"][1]["components"].Erase("ChildOf"));
+        Unparented["entities"][1]["components"].Erase("ChildOf");
         std::ofstream(Content.Path / "prefabs" / "two_roots.prefab.json") << plana::core::ToCompactJsonText(Unparented);
     }
     plana::platform::VirtualFileSystem Vfs;
@@ -428,7 +428,7 @@ TEST_CASE("Prefab: a spawn with a parent attaches the root, or spawns nothing", 
     };
     const plana::core::Uuid HolsterUuid = ParseUuid(OutsideUuid);
     REQUIRE(World.SpawnWithUuid("Holster", HolsterUuid).IsValid());
-    (void)World.GetOrAdd<plana::world::TransformComponent>(World.FindEntityByUuid(HolsterUuid));
+    World.GetOrAdd<plana::world::TransformComponent>(World.FindEntityByUuid(HolsterUuid));
 
     SECTION("an alive parent") {
         plana::world::PrefabSpawnOptions Options{.Position = plana::core::WorldPosition64{0.0, 0.1, 0.0}};
@@ -462,7 +462,7 @@ TEST_CASE("Prefab: a spawn with a parent attaches the root, or spawns nothing", 
         std::vector<plana::world::EntityId> Chain;
         for (plana::u32 Index = 0; Index + 1u < MaxDepth; ++Index) {
             const plana::world::EntityId Link = World.Spawn("Link" + std::to_string(Index));
-            (void)World.GetOrAdd<plana::world::TransformComponent>(Link);
+            World.GetOrAdd<plana::world::TransformComponent>(Link);
             if (!Chain.empty()) {
                 World.AddOrReplace<plana::world::ChildOfComponent>(
                     Link,

@@ -117,8 +117,8 @@ TEST_CASE("FindPlayerStart picks the first start no player's character stands on
     REQUIRE(Scene.World.Despawn(Scene.World.Resolve(Other.Controlled)));
     CHECK(gameplay::FindPlayerStart(View) == First);
 
-    (void)Scene.AddPlayerAt(2, {0.0, 0.0, 0.5});
-    (void)Scene.AddPlayerAt(3, {5.0, 0.0, 0.5});
+    Scene.AddPlayerAt(2, {0.0, 0.0, 0.5});
+    Scene.AddPlayerAt(3, {5.0, 0.0, 0.5});
     CHECK_FALSE(gameplay::FindPlayerStart(View).has_value());
 #if !defined(NDEBUG) || defined(PLANA_ENABLE_ASSERTS)
     REQUIRE(Asserts.Messages.size() == 1u);
@@ -135,7 +135,7 @@ TEST_CASE("SpawnAtPlayerStart spawns the prefab on the free start, facing its wa
     CHECK_FALSE(gameplay::SpawnAtPlayerStart(View, Hero).IsSet());
 
     const core::Quat Turned = glm::angleAxis(glm::radians(90.0f), core::Axis::Up);
-    (void)Scene.AddStart({4.0, 0.0, 2.0}, Turned);
+    Scene.AddStart({4.0, 0.0, 2.0}, Turned);
     const world::EntityRef Spawned = gameplay::SpawnAtPlayerStart(View, Hero);
     REQUIRE(Spawned.IsSet());
     Scene.World.ApplyCommands();

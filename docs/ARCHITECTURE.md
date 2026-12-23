@@ -79,7 +79,8 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 
 ### 2.1 모듈 의존성 표
 
-원본은 [cmake/VerifyModuleDag.cmake](../cmake/VerifyModuleDag.cmake)이고, 이 표와 실제 링크가 목록과 다르면 CMake 구성이 실패합니다.
+원본은 [cmake/ModuleDependencies.cmake](../cmake/ModuleDependencies.cmake)입니다.
+실제 링크가 목록과 다르면 CMake 구성이 실패하고, 이 표나 위 그림이 목록과 다르면 아키텍처 검사(CI의 Lint)가 실패합니다.
 소스는 `engine/<모듈>`, 쿠커·Editor·CLI는 `tools/`에 있습니다.
 표의 칸은 영어로 적습니다(CMake가 한글이 든 줄을 읽지 못함).
 
@@ -133,6 +134,8 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **조명 경로 하나**: Clustered Forward+이고 G-버퍼는 없습니다.
   PBR, Toon, 반투명이 라이팅 코드를 공유하므로 광원·그림자·IBL·SSR은 한 곳만 고칩니다.
   간접광은 굽지 않고 실시간 프로브 GI 하나로 하며, 레이 트레이싱이 없는 GPU는 IBL만 씁니다.
+- **캐릭터 변형은 프레임마다 한 번**: 컴퓨트 패스 하나가 모프와 스키닝을 계산해 정점 버퍼에 씁니다.
+  그림자, 깊이, 메인 패스는 캐릭터를 움직이지 않는 메시와 똑같이 읽으므로, 버텍스 셰이더에 스키닝 코드를 넣지 않습니다.
 - **렌더 설정의 자리**: 모든 씬이 함께 쓰는 값은 World 튜닝 `"render"`, 씬마다 다른 룩은 환경 엔티티의 `Toon`·`Fog`와 카메라 엔티티의 `PostProcess`·`Exposure`·`Projection`·`DepthOfField`, 재질 값은 쿠킹된 재질에 있습니다.
   무엇을 그려 볼지(디버그 보기)도 튜닝 `"render"`의 `visualization_mode` 하나입니다.
 - **파티클**: 저작 컴포넌트는 `world`에, 스폰과 수명은 `render_extract`에 있습니다.
@@ -232,6 +235,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **게임 흐름과 일시정지**: 게임 상태는 enum 하나이고 `StateTransition` 단계에서만 바뀝니다.
   멈춤은 시간이 0인 틱이고, 도구가 멈추는 것과 게임이 멈추는 것(일시정지 상태)은 따로 걸립니다.
   멈춘 틱에는 게임 로직이 돌지 않고, 게임이 멈춘 틱에는 그 상태에 딸린 시스템(메뉴)만 돕니다.
+  엔진 시스템도 멈추는 것이 기본이고, 멈춘 동안 돌아야 하는 시스템만 등록할 때 `InPause`로 밝힙니다.
 - **플레이어**: 씬은 플레이어가 아니라 `PlayerStart`만 담고, 게임이 `AddOnPlayerJoined` 시스템에서 프리팹으로 캐릭터를 만듭니다.
   혼자, 다시 하기, 나중 접속이 모두 이 길입니다.
   플레이어는 `Player` 엔티티(입력 슬롯 + 조종 대상), NPC는 `AiController` 엔티티가 몸을 조종합니다.

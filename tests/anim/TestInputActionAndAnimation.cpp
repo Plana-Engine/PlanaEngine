@@ -418,8 +418,9 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     for (plana::i32 StepIndex = 0; StepIndex < 15; ++StepIndex) {
         test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 1.0f / 60.0f);
     }
-    const auto OverridePalette = plana::anim::FindSkinningPalette(World, Player);
-    REQUIRE(OverridePalette.size() == JointCount);
+    CHECK(
+        AnimationEngine.InspectEntity(World, Player).StringOr("active_clip") == GraphPlayer.OverrideClipPath.GetPath()
+    );
 
     const auto IdleClip = Assets.GetAnimation(IdleH.Get());
     REQUIRE(IdleClip != nullptr);
@@ -441,7 +442,7 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     IkTarget.PoleVectorModelDirection = plana::core::Axis::Forward;
     IkTarget.Weight = 1.0f;
 
-    REQUIRE(anim::SolveTwoBoneIk(*SkeletonData, LocalPoses, ModelMatrices, SkinMatrices, IkTarget));
+    anim::SolveTwoBoneIk(*SkeletonData, LocalPoses, ModelMatrices, SkinMatrices, IkTarget);
     const plana::core::Vec3 SolvedFootPosition{ModelMatrices[static_cast<usize>(FootIndex)][3]};
     const f32 PositionError = glm::length(SolvedFootPosition - DesiredFootPosition);
     CHECK(PositionError < 2.0e-3f);
@@ -508,14 +509,14 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
         IkTarget.PoleVectorModelDirection = plana::core::Axis::Forward;
         IkTarget.Weight = 1.0f;
 
-        REQUIRE(anim::SolveTwoBoneIk(*SkeletonData, LocalPoses, ModelMatrices, SkinMatrices, IkTarget));
+        anim::SolveTwoBoneIk(*SkeletonData, LocalPoses, ModelMatrices, SkinMatrices, IkTarget);
         const plana::core::Vec3 SolvedKneeForward{ModelMatrices[Calf][3]};
         const plana::core::Vec3 SolvedFootForward{ModelMatrices[Foot][3]};
         CHECK(glm::length(SolvedFootForward - DesiredFootPosition) < 2.0e-3f);
         CHECK(SolvedKneeForward.z < HipPosition.z - 0.05f);  // Forward is -Z.
 
         IkTarget.PoleVectorModelDirection = plana::core::Vec3{1.0f, 0.0f, 0.0f};
-        REQUIRE(anim::SolveTwoBoneIk(*SkeletonData, LocalPoses, ModelMatrices, SkinMatrices, IkTarget));
+        anim::SolveTwoBoneIk(*SkeletonData, LocalPoses, ModelMatrices, SkinMatrices, IkTarget);
         const plana::core::Vec3 SolvedKneeRight{ModelMatrices[Calf][3]};
         const plana::core::Vec3 SolvedFootRight{ModelMatrices[Foot][3]};
         CHECK(glm::length(SolvedFootRight - DesiredFootPosition) < 2.0e-3f);
@@ -532,7 +533,7 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
             CHECK(std::isfinite(Joint.Rotation.w));
         }
 
-        (void)Assets.CollectUnreferenced();
+        Assets.CollectUnreferenced();
     }
 
     world::World World;

@@ -80,14 +80,14 @@ const core::TypeDescriptor& TeleportRequest::DescribeType() {
     return Descriptor;
 }
 
-const core::TypeDescriptor& SetVelocityRequest::DescribeType() {
+const core::TypeDescriptor& SetBodyVelocityRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<SetVelocityRequest>("Sets the velocity of a dynamic body")
-            .Field("Target", &SetVelocityRequest::Target)
+        core::TypeBuilder<SetBodyVelocityRequest>("Sets the velocity of a dynamic body")
+            .Field("Target", &SetBodyVelocityRequest::Target)
             .Describe("Body entity")
-            .Field("LinearVelocityMps", &SetVelocityRequest::LinearVelocityMps)
+            .Field("LinearVelocityMps", &SetBodyVelocityRequest::LinearVelocityMps)
             .Describe("World-space linear velocity")
-            .Field("AngularVelocityRadPerSec", &SetVelocityRequest::AngularVelocityRadPerSec)
+            .Field("AngularVelocityRadPerSec", &SetBodyVelocityRequest::AngularVelocityRadPerSec)
             .Describe("World-space angular velocity")
             .Build();
     return Descriptor;

@@ -778,9 +778,7 @@ bool EditorSession::ImplState::RunPanelAction(const ui::UiRequestedAction& Actio
         if (const std::optional<core::Uuid> Entity = UnsavedChanges.FindEntity(Action)) {
             Selection.Set(RuntimePtr->GetWorld().FindEntityByUuid(*Entity));
         }
-    } else if (
-        UnsavedChanges.RunAction(Action, *Commands, StatusBanner) || Activity.RunAction(Action, *Commands, StatusBanner)
-    ) {
+    } else if (UnsavedChanges.RunAction(Action, *Commands, StatusBanner)) {
         return true;
     } else if (const std::optional<TimelineRequest> Request = Timeline.RunAction(Action)) {
         RunTimelineRequest(*Request);

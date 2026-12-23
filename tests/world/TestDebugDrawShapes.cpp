@@ -1,5 +1,3 @@
-// The wire shapes of world::DebugDrawBuffer: the lines really outline the shape they name.
-
 #include <algorithm>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>

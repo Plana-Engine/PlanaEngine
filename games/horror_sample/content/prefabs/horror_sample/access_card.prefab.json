@@ -17,8 +17,8 @@
           "actions": [
             {
               "action": "take",
-              "prompt": "prompt.take_access_card",
-              "single_use": true
+              "one_taker_per_tick": true,
+              "prompt": "prompt.take_access_card"
             }
           ]
         },

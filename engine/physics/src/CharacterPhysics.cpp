@@ -321,11 +321,21 @@ void DestroyAllTrackedCharacters(JoltSimulationState& Sim) {
     Sim.NextCharacterId = 1u;
 }
 
-void SyncCharactersFromWorld(JoltSimulationState& Sim, CharacterSourceWorld TargetWorld) {
-    PLANA_PROFILE_SCOPE("PhysicsWorld::SyncCharactersFromWorld");
+namespace {
 
-    JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
+// A ragdoll or another system can move the entity instead; the character then has no collision of its own.
+template <typename WorldT>
+[[nodiscard]] bool ControllerMovesEntity(
+    const WorldT& TargetWorld,
+    world::EntityId Entity,
+    const CharacterControllerRuntimeComponent& CharacterRun
+) {
+    return CharacterRun.State != CharacterMovementState::ExternalControl &&
+        CharacterRun.State != CharacterMovementState::Ragdoll &&
+        !TargetWorld.template Has<CharacterExternalControlComponent>(Entity);
+}
 
+void DestroyStaleCharacters(JoltSimulationState& Sim, const CharacterSourceWorld& TargetWorld) {
     std::vector<world::EntityId> Stale;
     for (const auto& [Entity, _] : Sim.CharactersByEntity) {
         const auto* Transform = TargetWorld.TryGet<world::TransformComponent>(Entity);
@@ -337,10 +347,143 @@ void SyncCharactersFromWorld(JoltSimulationState& Sim, CharacterSourceWorld Targ
     for (const world::EntityId Entity : Stale) {
         DestroyTrackedCharacter(Sim, Entity);
     }
+}
 
-    const u32 CharacterCollideMask = (1u << CompiledPhysicsLayers::DefaultIndex);
-    const MaskedObjectLayerFilter ObjectFilter(CharacterCollideMask);
+void DestroyColliderBody(JoltSimulationState& Sim, world::EntityId Entity) {
+    const auto Found = Sim.BodiesByEntity.find(Entity);
+    if (Found == Sim.BodiesByEntity.end()) {
+        return;
+    }
+    if (Found->second.Owner == BodyOwnerKind::StandaloneCollider && !Found->second.BodyId.IsInvalid()) {
+        JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
+        BodyInterface.RemoveBody(Found->second.BodyId);
+        BodyInterface.DestroyBody(Found->second.BodyId);
+    }
+    Sim.BodiesByEntity.erase(Found);
+}
 
+void SetTuning(
+    JoltSimulationState& Sim,
+    TrackedCharacterRecord& Record,
+    const CharacterControllerComponent& Character
+) {
+    Record.ActiveTuning = Character;
+    Record.StandingShape =
+        BuildFootAnchoredCapsule(Sim, Character.CapsuleRadiusM, Character.StandingCapsuleHalfHeightM);
+    Record.CrouchingShape = BuildFootAnchoredCapsule(Sim, Character.CapsuleRadiusM, Character.CrouchCapsuleHalfHeightM);
+}
+
+[[nodiscard]] JPH::Ref<JPH::CharacterVirtual> MakeJoltCharacter(
+    JoltSimulationState& Sim,
+    const TrackedCharacterRecord& Record,
+    bool Collides
+) {
+    const CharacterControllerComponent& Character = Record.ActiveTuning;
+    const JPH::RefConst<JPH::Shape> Shape = Record.AppliedCrouchShape ? Record.CrouchingShape : Record.StandingShape;
+    JPH::CharacterVirtualSettings Settings;
+    Settings.mID = JPH::CharacterID(Sim.NextCharacterId++);
+    Settings.mShape = Shape;
+    Settings.mInnerBodyShape = Collides ? Shape : Sim.EmptyCharacterShape;
+    Settings.mInnerBodyLayer = EncodeObjectLayer(CompiledPhysicsLayers::CharacterIndex, BroadPhaseLayers::Moving);
+    Settings.mMass = Character.CharacterMassKg;
+    Settings.mMaxStrength = Character.MaxPushStrengthN;
+    Settings.mMaxSlopeAngle = MaxSlopeAngleRad(Character);
+    Settings.mSupportingVolume = JPH::Plane(JPH::Vec3::sAxisY(), -Character.CapsuleRadiusM);
+    Settings.mEnhancedInternalEdgeRemoval = true;
+    JPH::Ref<JPH::CharacterVirtual> Made = new JPH::CharacterVirtual(
+        &Settings,
+        ToJoltRVec3(Record.LastPosition),
+        ToJoltQuat(Record.LastRotation),
+        Record.Entity.Pack64(),
+        &Sim.JoltSystem
+    );
+    Made->SetListener(&Sim.CharacterContactCollector);
+    Made->SetCharacterVsCharacterCollision(&Sim.CharacterVsCharacter);
+    return Made;
+}
+
+void TrackInnerBody(JoltSimulationState& Sim, const TrackedCharacterRecord& Record) {
+    const JPH::BodyID InnerId = Record.Character->GetInnerBodyID();
+    if (InnerId.IsInvalid()) {
+        return;
+    }
+    Sim.JoltSystem.GetBodyInterface().SetUserData(InnerId, Record.Entity.Pack64());
+    {
+        JPH::BodyLockWrite Lock(Sim.JoltSystem.GetBodyLockInterface(), InnerId);
+        if (Lock.Succeeded()) {
+            Lock.GetBody().SetAllowSleeping(false);
+        }
+    }
+    Sim.BodiesByEntity[Record.Entity] = TrackedBodyRecord{
+        .Entity = Record.Entity,
+        .BodyId = InnerId,
+        .MotionKind = BodyMotionKind::Kinematic,
+        .Layer = CharacterPhysicsLayer,
+        .LayerIndex = CompiledPhysicsLayers::CharacterIndex,
+        .Surface = SurfaceType::Character,
+        .Owner = BodyOwnerKind::CharacterInner,
+        .LastPosition = Record.LastPosition,
+        .LastRotation = Record.LastRotation,
+    };
+}
+
+void StartTrackingCharacter(
+    JoltSimulationState& Sim,
+    world::EntityId Entity,
+    const world::TransformComponent& Transform,
+    const CharacterControllerComponent& Character,
+    const CharacterControllerRuntimeComponent& CharacterRun,
+    bool Collides
+) {
+    DestroyColliderBody(Sim, Entity);
+    auto Record = std::make_unique<TrackedCharacterRecord>();
+    Record->Entity = Entity;
+    SetTuning(Sim, *Record, Character);
+    Record->LastPosition = Transform.Position;
+    Record->LastRotation = SafeNormalizeQuat(Transform.Rotation);
+    Record->CachedState = CharacterRun.State;
+    Record->CachedGrounded = CharacterRun.IsGrounded;
+    Record->AppliedCrouchShape = CharacterRun.UsingCrouchShape;
+    Record->Character = MakeJoltCharacter(Sim, *Record, Collides);
+    if (Collides) {
+        Record->Character->SetLinearVelocity(ToJoltVec3(CharacterRun.VelocityMps));
+    }
+    TrackInnerBody(Sim, *Record);
+    SyncCharacterPresence(Sim, *Record, Collides);
+    Sim.CharactersByEntity.emplace(Entity, std::move(Record));
+}
+
+void ApplyChangedTuning(
+    JoltSimulationState& Sim,
+    TrackedCharacterRecord& Record,
+    const CharacterControllerComponent& Character,
+    bool Collides
+) {
+    SetTuning(Sim, Record, Character);
+    if (Record.Character == nullptr) {
+        return;
+    }
+    Record.Character->SetMass(Character.CharacterMassKg);
+    Record.Character->SetMaxStrength(Character.MaxPushStrengthN);
+    Record.Character->SetMaxSlopeAngle(MaxSlopeAngleRad(Character));
+    Record.Character->SetSupportingVolume(JPH::Plane(JPH::Vec3::sAxisY(), -Character.CapsuleRadiusM));
+    Record.Character->SetShape(
+        Record.AppliedCrouchShape ? Record.CrouchingShape.GetPtr() : Record.StandingShape.GetPtr(),
+        FLT_MAX,
+        JPH::BroadPhaseLayerFilter{},
+        MaskedObjectLayerFilter(1u << CompiledPhysicsLayers::DefaultIndex),
+        QueryBodyExclusionFilter(PhysicsQueryFilter{.IgnoreSensors = true}, Record.Character->GetInnerBodyID()),
+        JPH::ShapeFilter{},
+        *Sim.TempAllocator
+    );
+    SyncCharacterPresence(Sim, Record, Collides);
+}
+
+}  // namespace
+
+void SyncCharactersFromWorld(JoltSimulationState& Sim, CharacterSourceWorld TargetWorld) {
+    PLANA_PROFILE_SCOPE("PhysicsWorld::SyncCharactersFromWorld");
+    DestroyStaleCharacters(Sim, TargetWorld);
     TargetWorld.Each<world::TransformComponent, CharacterControllerComponent, CharacterControllerRuntimeComponent>(
         [&](world::EntityId Entity,
             const world::TransformComponent& Transform,
@@ -349,132 +492,17 @@ void SyncCharactersFromWorld(JoltSimulationState& Sim, CharacterSourceWorld Targ
             if (!Character.Enabled) {
                 return;
             }
-            const bool ExternallyControlled = TargetWorld.Has<CharacterExternalControlComponent>(Entity);
-            const core::Quat SafeRotation = SafeNormalizeQuat(Transform.Rotation);
-
-            auto ExistingIt = Sim.CharactersByEntity.find(Entity);
-            if (ExistingIt == Sim.CharactersByEntity.end()) {
-                if (const auto OldBodyIt = Sim.BodiesByEntity.find(Entity); OldBodyIt != Sim.BodiesByEntity.end()) {
-                    if (OldBodyIt->second.Owner == BodyOwnerKind::StandaloneCollider &&
-                        !OldBodyIt->second.BodyId.IsInvalid()) {
-                        BodyInterface.RemoveBody(OldBodyIt->second.BodyId);
-                        BodyInterface.DestroyBody(OldBodyIt->second.BodyId);
-                    }
-                    Sim.BodiesByEntity.erase(OldBodyIt);
-                }
-
-                auto Record = std::make_unique<TrackedCharacterRecord>();
-                Record->Entity = Entity;
-                Record->ActiveTuning = Character;
-                Record->StandingShape =
-                    BuildFootAnchoredCapsule(Sim, Character.CapsuleRadiusM, Character.StandingCapsuleHalfHeightM);
-                Record->CrouchingShape =
-                    BuildFootAnchoredCapsule(Sim, Character.CapsuleRadiusM, Character.CrouchCapsuleHalfHeightM);
-                Record->LastPosition = Transform.Position;
-                Record->LastRotation = SafeRotation;
-                Record->CachedState = CharacterRun.State;
-                Record->CachedGrounded = CharacterRun.IsGrounded;
-
-                Record->AppliedCrouchShape = CharacterRun.UsingCrouchShape;
-                const JPH::RefConst<JPH::Shape> InitialShape =
-                    Record->AppliedCrouchShape ? Record->CrouchingShape : Record->StandingShape;
-
-                JPH::CharacterVirtualSettings CharacterSettings;
-                CharacterSettings.mID = JPH::CharacterID(Sim.NextCharacterId++);
-                CharacterSettings.mShape = InitialShape;
-                const bool InitiallyActive = !ExternallyControlled &&
-                    (CharacterRun.State != CharacterMovementState::ExternalControl) &&
-                    (CharacterRun.State != CharacterMovementState::Ragdoll);
-                CharacterSettings.mInnerBodyShape = InitiallyActive ? InitialShape : Sim.EmptyCharacterShape;
-                CharacterSettings.mInnerBodyLayer =
-                    EncodeObjectLayer(CompiledPhysicsLayers::CharacterIndex, BroadPhaseLayers::Moving);
-                CharacterSettings.mMass = Character.CharacterMassKg;
-                CharacterSettings.mMaxStrength = Character.MaxPushStrengthN;
-                CharacterSettings.mMaxSlopeAngle = MaxSlopeAngleRad(Character);
-                CharacterSettings.mSupportingVolume = JPH::Plane(JPH::Vec3::sAxisY(), -Character.CapsuleRadiusM);
-                CharacterSettings.mEnhancedInternalEdgeRemoval = true;
-
-                Record->Character = new JPH::CharacterVirtual(
-                    &CharacterSettings,
-                    ToJoltRVec3(Transform.Position),
-                    ToJoltQuat(SafeRotation),
-                    Entity.Pack64(),
-                    &Sim.JoltSystem
-                );
-                if (InitiallyActive) {
-                    Record->Character->SetLinearVelocity(ToJoltVec3(CharacterRun.VelocityMps));
-                }
-                Record->Character->SetListener(&Sim.CharacterContactCollector);
-                Record->Character->SetCharacterVsCharacterCollision(&Sim.CharacterVsCharacter);
-
-                const JPH::BodyID InnerId = Record->Character->GetInnerBodyID();
-                if (!InnerId.IsInvalid()) {
-                    BodyInterface.SetUserData(InnerId, Entity.Pack64());
-                    {
-                        JPH::BodyLockWrite Lock(Sim.JoltSystem.GetBodyLockInterface(), InnerId);
-                        if (Lock.Succeeded()) {
-                            Lock.GetBody().SetAllowSleeping(false);
-                        }
-                    }
-                    Sim.BodiesByEntity[Entity] = TrackedBodyRecord{
-                        .Entity = Entity,
-                        .BodyId = InnerId,
-                        .MotionKind = BodyMotionKind::Kinematic,
-                        .Layer = CharacterPhysicsLayer,
-                        .LayerIndex = CompiledPhysicsLayers::CharacterIndex,
-                        .Surface = SurfaceType::Character,
-                        .Owner = BodyOwnerKind::CharacterInner,
-                        .LastPosition = Transform.Position,
-                        .LastRotation = SafeRotation,
-                    };
-                }
-
-                SyncCharacterPresence(
-                    Sim,
-                    *Record,
-                    !ExternallyControlled && (CharacterRun.State != CharacterMovementState::ExternalControl) &&
-                        (CharacterRun.State != CharacterMovementState::Ragdoll)
-                );
-                Sim.CharactersByEntity.emplace(Entity, std::move(Record));
+            const bool Collides = ControllerMovesEntity(TargetWorld, Entity, CharacterRun);
+            const auto Found = Sim.CharactersByEntity.find(Entity);
+            if (Found == Sim.CharactersByEntity.end()) {
+                StartTrackingCharacter(Sim, Entity, Transform, Character, CharacterRun, Collides);
                 return;
             }
-
-            TrackedCharacterRecord& Record = *ExistingIt->second;
+            TrackedCharacterRecord& Record = *Found->second;
             Record.CachedState = CharacterRun.State;
             Record.CachedGrounded = CharacterRun.IsGrounded;
-
-            const bool ActiveInPhysics = !ExternallyControlled &&
-                (CharacterRun.State != CharacterMovementState::ExternalControl) &&
-                (CharacterRun.State != CharacterMovementState::Ragdoll);
-
             if (Record.ActiveTuning != Character) {
-                Record.ActiveTuning = Character;
-                Record.StandingShape =
-                    BuildFootAnchoredCapsule(Sim, Character.CapsuleRadiusM, Character.StandingCapsuleHalfHeightM);
-                Record.CrouchingShape =
-                    BuildFootAnchoredCapsule(Sim, Character.CapsuleRadiusM, Character.CrouchCapsuleHalfHeightM);
-                if (Record.Character != nullptr) {
-                    Record.Character->SetMass(Character.CharacterMassKg);
-                    Record.Character->SetMaxStrength(Character.MaxPushStrengthN);
-                    Record.Character->SetMaxSlopeAngle(MaxSlopeAngleRad(Character));
-                    Record.Character->SetSupportingVolume(JPH::Plane(JPH::Vec3::sAxisY(), -Character.CapsuleRadiusM));
-                    const JPH::Shape* TargetShape =
-                        Record.AppliedCrouchShape ? Record.CrouchingShape.GetPtr() : Record.StandingShape.GetPtr();
-                    const QueryBodyExclusionFilter BodyFilter(
-                        PhysicsQueryFilter{.IgnoreSensors = true},
-                        Record.Character->GetInnerBodyID()
-                    );
-                    (void)Record.Character->SetShape(
-                        TargetShape,
-                        FLT_MAX,
-                        JPH::BroadPhaseLayerFilter{},
-                        ObjectFilter,
-                        BodyFilter,
-                        JPH::ShapeFilter{},
-                        *Sim.TempAllocator
-                    );
-                    SyncCharacterPresence(Sim, Record, ActiveInPhysics);
-                }
+                ApplyChangedTuning(Sim, Record, Character, Collides);
             }
         }
     );
@@ -528,6 +556,9 @@ void ParkCharacter(
     CharacterRun.HorizontalSpeedMps = 0.0f;
     CharacterRun.IsGrounded = false;
     CharacterRun.SteppingDown = false;
+    if (Velocity == SnapVelocity::Clear) {
+        CharacterRun.VelocityMps = core::Vec3{0.0f};
+    }
     SyncCharacterPresence(Sim, Record, false);
     SnapCharacterToTransform(TargetWorld, Record, Velocity);
     Record.CachedState = CharacterRun.State;
@@ -579,7 +610,7 @@ struct CharacterMoveDirection {
     return Move;
 }
 
-void UpdateJumpTimers(
+[[nodiscard]] bool UpdateJumpTimers(
     CharacterControllerRuntimeComponent& CharacterRun,
     const CharacterControllerComponent& Tuning,
     bool Pressed,
@@ -605,6 +636,7 @@ void UpdateJumpTimers(
     } else {
         CharacterRun.JumpBufferTimerSec = std::max(0.0f, CharacterRun.JumpBufferTimerSec - DeltaSec);
     }
+    return BufferJump || CharacterRun.JumpBufferTimerSec > 0.0f;
 }
 
 void UpdateCrouchShape(
@@ -697,6 +729,15 @@ void TurnTowardMove(
     Record.Character->SetRotation(ToJoltQuat(Record.LastRotation));
 }
 
+// Jolt keeps the velocity a character asked for even when a ceiling stopped it.
+void StopRiseAtCeiling(TrackedCharacterRecord& Record, const core::WorldPosition64& StartPosition, f32 DeltaSec) {
+    const JPH::Vec3 Velocity = Record.Character->GetLinearVelocity();
+    const f32 RiseMps = static_cast<f32>(Record.LastPosition.OffsetFrom(StartPosition).y) / DeltaSec;
+    if (Velocity.GetY() > 0.0f && RiseMps < Velocity.GetY()) {
+        Record.Character->SetLinearVelocity(JPH::Vec3(Velocity.GetX(), std::max(RiseMps, 0.0f), Velocity.GetZ()));
+    }
+}
+
 void StoreCharacterStepResults(
     TrackedCharacterRecord& Record,
     CharacterControllerRuntimeComponent& CharacterRun,
@@ -752,6 +793,91 @@ void StoreCharacterStepResults(
         .CastRay(Ray, Hit, JPH::BroadPhaseLayerFilter{}, ObjectFilter, BodyFilter);
 }
 
+// Returns the surface the character stands on, or nothing in the air and on the edge of a ledge.
+[[nodiscard]] std::optional<SurfaceType> UpdateGroundContact(
+    const JoltSimulationState& Sim,
+    TrackedCharacterRecord& Record,
+    CharacterControllerRuntimeComponent& CharacterRun,
+    const core::Vec3& MoveDirection,
+    const JPH::ObjectLayerFilter& ObjectFilter,
+    const JPH::BodyFilter& BodyFilter,
+    f32 DeltaSec
+) {
+    Record.Character->UpdateGroundVelocity();
+    if (!IsStandingOnGround(*Record.Character) ||
+        IsPerchedOnEdge(Sim, *Record.Character, Record.ActiveTuning, MoveDirection, ObjectFilter, BodyFilter)) {
+        CharacterRun.CoyoteTimerSec = std::max(0.0f, CharacterRun.CoyoteTimerSec - DeltaSec);
+        return std::nullopt;
+    }
+    CharacterRun.CoyoteTimerSec = Record.ActiveTuning.CoyoteTimeSec;
+    return ExtractMaterialSurface(Record.Character->GetGroundMaterial());
+}
+
+// Horizontal velocity relative to the ground the character stands on.
+[[nodiscard]] core::Vec3 FindHorizontalVelocity(
+    const PhysicsWorld::ImplState& State,
+    TrackedCharacterRecord& Record,
+    const CharacterMoveDirection& Move,
+    f32 TargetSpeedMps,
+    const CharacterRootMotionRequest* RootMotion,
+    std::optional<f32> AnimationTurnRad,
+    std::optional<SurfaceType> Ground,
+    const core::Vec3& CurrentVelocityMps,
+    f32 DeltaSec
+) {
+    if (RootMotion != nullptr && DeltaSec > 1e-5f) {
+        return ApplyRootMotion(Record, *RootMotion, DeltaSec);
+    }
+    const CharacterControllerComponent& Tuning = Record.ActiveTuning;
+    const core::Vec3 Direction = AnimationTurnRad.has_value()
+        ? MoveDirectionFollowingFacing(Move.Direction, Record.LastRotation, Tuning.TurnFollowsAnimationBlend)
+        : Move.Direction;
+    return AccelerateRelativeHorizontal(
+        State,
+        Tuning,
+        Record.LastRotation,
+        core::Vec3{CurrentVelocityMps.x, 0.0f, CurrentVelocityMps.z},
+        Direction * (TargetSpeedMps * Move.ClampedMagnitude),
+        Ground,
+        Move.ClampedMagnitude,
+        DeltaSec
+    );
+}
+
+void SlideThroughWorld(
+    JoltSimulationState& Sim,
+    TrackedCharacterRecord& Record,
+    const core::Vec3& VelocityMps,
+    const core::Vec3& GravityMps2,
+    bool DidJump,
+    const JPH::ObjectLayerFilter& ObjectFilter,
+    const JPH::BodyFilter& BodyFilter,
+    f32 DeltaSec
+) {
+    JPH::CharacterVirtual& Character = *Record.Character;
+    JPH::Vec3 Velocity = ToJoltVec3(VelocityMps);
+    if (Character.GetGroundState() == JPH::CharacterBase::EGroundState::OnSteepGround) {
+        Velocity = Character.CancelVelocityTowardsSteepSlopes(Velocity);
+    }
+    Character.SetLinearVelocity(Velocity);
+
+    const CharacterControllerComponent& Tuning = Record.ActiveTuning;
+    JPH::CharacterVirtual::ExtendedUpdateSettings Settings{};
+    Settings.mStickToFloorStepDown =
+        DidJump ? JPH::Vec3::sZero() : JPH::Vec3(0.0f, -Tuning.StickToFloorStepDownM, 0.0f);
+    Settings.mWalkStairsStepUp = JPH::Vec3(0.0f, Tuning.MaxStepHeightM, 0.0f);
+    Character.ExtendedUpdate(
+        DeltaSec,
+        ToJoltVec3(GravityMps2),
+        Settings,
+        JPH::BroadPhaseLayerFilter{},
+        ObjectFilter,
+        BodyFilter,
+        JPH::ShapeFilter{},
+        *Sim.TempAllocator
+    );
+}
+
 void MoveCharacter(
     PhysicsWorld::ImplState& State,
     JoltSimulationState& Sim,
@@ -775,109 +901,67 @@ void MoveCharacter(
     const auto* AskedMoveInput = TargetWorld.TryGet<CharacterMoveInputComponent>(Record.Entity);
     const CharacterMoveInputComponent& MoveIntent = AskedMoveInput != nullptr ? *AskedMoveInput : NoMoveInput;
     const CharacterMoveDirection Move = ResolveMoveDirection(MoveIntent, IsRecoveringRagdoll);
-    const core::Vec3& MoveDirection = Move.Direction;
 
-    Record.Character->UpdateGroundVelocity();
-    const bool OnSupportedGround = IsStandingOnGround(*Record.Character) &&
-        !IsPerchedOnEdge(Sim, *Record.Character, Tuning, MoveDirection, ObjectFilter, BodyFilter);
-    SurfaceType GroundSurf = SurfaceType::Default;
-    if (OnSupportedGround) {
-        GroundSurf = ExtractMaterialSurface(Record.Character->GetGroundMaterial());
-        CharacterRun.CoyoteTimerSec = Tuning.CoyoteTimeSec;
-    } else {
-        CharacterRun.CoyoteTimerSec = std::max(0.0f, CharacterRun.CoyoteTimerSec - DeltaSec);
-    }
-    UpdateJumpTimers(
+    const std::optional<SurfaceType> Ground =
+        UpdateGroundContact(Sim, Record, CharacterRun, Move.Direction, ObjectFilter, BodyFilter, DeltaSec);
+    const bool WantsJump = UpdateJumpTimers(
         CharacterRun,
         Tuning,
         Requests.Jumps.contains(Entity) && !IsRecoveringRagdoll,
-        OnSupportedGround,
+        Ground.has_value(),
         DeltaSec
     );
-    UpdateCrouchShape(Sim, Record, CharacterRun, MoveIntent.Crouch && OnSupportedGround, ObjectFilter, BodyFilter);
+    UpdateCrouchShape(Sim, Record, CharacterRun, MoveIntent.Crouch && Ground.has_value(), ObjectFilter, BodyFilter);
 
-    const f32 TargetSpeed = std::max(0.0f, MoveIntent.MoveSpeedMps);
     const auto Turn = Requests.Turns.find(Entity);
     const std::optional<f32> AnimationTurnRad =
         Turn != Requests.Turns.end() ? std::optional<f32>{Turn->second} : std::nullopt;
-    core::Vec3 DesiredHorizontalVelocity =
-        (AnimationTurnRad.has_value()
-             ? MoveDirectionFollowingFacing(MoveDirection, Record.LastRotation, Tuning.TurnFollowsAnimationBlend)
-             : MoveDirection) *
-        (TargetSpeed * Move.ClampedMagnitude);
-    bool UsedRootMotionStep = false;
-    if (const auto Motion = Requests.RootMotions.find(Entity);
-        Motion != Requests.RootMotions.end() && DeltaSec > 1e-5f) {
-        DesiredHorizontalVelocity = ApplyRootMotion(Record, Motion->second, DeltaSec);
-        UsedRootMotionStep = true;
-    }
-
+    const auto RootMotion = Requests.RootMotions.find(Entity);
     const core::Vec3 PreviousVelocity = FromJoltVec3(Record.Character->GetLinearVelocity());
     const core::Vec3 GroundVelocity =
-        OnSupportedGround ? FromJoltVec3(Record.Character->GetGroundVelocity()) : core::Vec3{0.0f, 0.0f, 0.0f};
-    core::Vec3 RelativeHorizontal{PreviousVelocity.x - GroundVelocity.x, 0.0f, PreviousVelocity.z - GroundVelocity.z};
-    if (UsedRootMotionStep) {
-        RelativeHorizontal = DesiredHorizontalVelocity;
-    } else {
-        RelativeHorizontal = AccelerateRelativeHorizontal(
-            State,
-            Tuning,
-            Record.LastRotation,
-            RelativeHorizontal,
-            DesiredHorizontalVelocity,
-            OnSupportedGround ? std::optional<SurfaceType>{GroundSurf} : std::nullopt,
-            Move.ClampedMagnitude,
-            DeltaSec
-        );
-    }
+        Ground.has_value() ? FromJoltVec3(Record.Character->GetGroundVelocity()) : core::Vec3{0.0f, 0.0f, 0.0f};
+    const core::Vec3 Horizontal = FindHorizontalVelocity(
+        State,
+        Record,
+        Move,
+        std::max(0.0f, MoveIntent.MoveSpeedMps),
+        RootMotion != Requests.RootMotions.end() ? &RootMotion->second : nullptr,
+        AnimationTurnRad,
+        Ground,
+        PreviousVelocity - GroundVelocity,
+        DeltaSec
+    );
 
-    const core::Vec3 EffectiveGravity = State.Config.Gravity * Tuning.GravityScale;
-    f32 NextVerticalVelocity = OnSupportedGround ? GroundVelocity.y : PreviousVelocity.y;
-    bool DidJump = false;
-    if (CharacterRun.JumpBufferTimerSec > 0.0f && CharacterRun.CoyoteTimerSec > 0.0f &&
-        !CharacterRun.UsingCrouchShape) {
-        NextVerticalVelocity = GroundVelocity.y + Tuning.JumpVelocityMps;
+    const core::Vec3 GravityMps2 = State.Config.Gravity * Tuning.GravityScale;
+    const bool DidJump =
+        WantsJump && (Ground.has_value() || CharacterRun.CoyoteTimerSec > 0.0f) && !CharacterRun.UsingCrouchShape;
+    f32 VerticalMps = Ground.has_value() ? GroundVelocity.y : PreviousVelocity.y;
+    if (DidJump) {
+        VerticalMps = GroundVelocity.y + Tuning.JumpVelocityMps;
         CharacterRun.JumpBufferTimerSec = 0.0f;
         CharacterRun.CoyoteTimerSec = 0.0f;
-        DidJump = true;
-    } else if (!OnSupportedGround || glm::length(RelativeHorizontal) > 1e-3f) {
-        NextVerticalVelocity += EffectiveGravity.y * DeltaSec;
+    } else if (!Ground.has_value() || glm::length(Horizontal) > 1e-3f) {
+        VerticalMps += GravityMps2.y * DeltaSec;
     }
 
-    JPH::Vec3 CombinedVelocity = ToJoltVec3(
-        core::Vec3{
-            GroundVelocity.x + RelativeHorizontal.x,
-            NextVerticalVelocity,
-            GroundVelocity.z + RelativeHorizontal.z
-        }
-    );
-    if (Record.Character->GetGroundState() == JPH::CharacterBase::EGroundState::OnSteepGround) {
-        CombinedVelocity = Record.Character->CancelVelocityTowardsSteepSlopes(CombinedVelocity);
-    }
-    Record.Character->SetLinearVelocity(CombinedVelocity);
-
-    JPH::CharacterVirtual::ExtendedUpdateSettings ExtendedSettings{};
-    ExtendedSettings.mStickToFloorStepDown =
-        DidJump ? JPH::Vec3::sZero() : JPH::Vec3(0.0f, -Tuning.StickToFloorStepDownM, 0.0f);
-    ExtendedSettings.mWalkStairsStepUp = JPH::Vec3(0.0f, Tuning.MaxStepHeightM, 0.0f);
     const core::WorldPosition64 StartPosition = FromJoltRVec3(Record.Character->GetPosition());
-    Record.Character->ExtendedUpdate(
-        DeltaSec,
-        ToJoltVec3(EffectiveGravity),
-        ExtendedSettings,
-        JPH::BroadPhaseLayerFilter{},
+    SlideThroughWorld(
+        Sim,
+        Record,
+        core::Vec3{GroundVelocity.x + Horizontal.x, VerticalMps, GroundVelocity.z + Horizontal.z},
+        GravityMps2,
+        DidJump,
         ObjectFilter,
         BodyFilter,
-        JPH::ShapeFilter{},
-        *Sim.TempAllocator
+        DeltaSec
     );
-
     if (Move.ClampedMagnitude > 0.05f) {
-        TurnTowardMove(Record, Tuning, MoveDirection, AnimationTurnRad, DeltaSec);
+        TurnTowardMove(Record, Tuning, Move.Direction, AnimationTurnRad, DeltaSec);
     }
     Record.LastPosition = FromJoltRVec3(Record.Character->GetPosition());
+    StopRiseAtCeiling(Record, StartPosition, DeltaSec);
     const bool PostGrounded = IsStandingOnGround(*Record.Character) &&
-        !IsPerchedOnEdge(Sim, *Record.Character, Tuning, MoveDirection, ObjectFilter, BodyFilter);
+        !IsPerchedOnEdge(Sim, *Record.Character, Tuning, Move.Direction, ObjectFilter, BodyFilter);
     StoreCharacterStepResults(Record, CharacterRun, PostGrounded, DidJump, StartPosition, DeltaSec);
     CharacterRun.SteppingDown = !PostGrounded && CharacterRun.CoyoteTimerSec > 0.0f &&
         HasGroundWithinStepDown(Sim, Record, Tuning, ObjectFilter, BodyFilter);
@@ -886,7 +970,6 @@ void MoveCharacter(
 }  // namespace
 
 void StepCharacters(
-    PhysicsWorld&,
     PhysicsWorld::ImplState& State,
     JoltSimulationState& Sim,
     CharacterStepWorld TargetWorld,
@@ -897,8 +980,7 @@ void StepCharacters(
         return;
     }
 
-    const u32 CharacterCollideMask = (1u << CompiledPhysicsLayers::DefaultIndex);
-    const MaskedObjectLayerFilter ObjectFilter(CharacterCollideMask);
+    const MaskedObjectLayerFilter ObjectFilter(State.CompiledLayers.CharacterCollisionMask());
 
     for (const auto& [Entity, RecordPtr] : Sim.CharactersByEntity) {
         TrackedCharacterRecord& Record = *RecordPtr;
@@ -953,12 +1035,9 @@ void SyncCharactersToWorld(JoltSimulationState& Sim, CharacterResultWorld Target
         }
         const auto* Character = TargetWorld.TryGet<CharacterControllerComponent>(Record.Entity);
         const auto* CharacterRun = TargetWorld.TryGet<CharacterControllerRuntimeComponent>(Record.Entity);
-        if (Character != nullptr && CharacterRun != nullptr) {
-            if (CharacterRun->State == CharacterMovementState::Ragdoll ||
-                CharacterRun->State == CharacterMovementState::ExternalControl ||
-                TargetWorld.Has<CharacterExternalControlComponent>(Record.Entity)) {
-                continue;
-            }
+        if (Character != nullptr && CharacterRun != nullptr &&
+            !ControllerMovesEntity(TargetWorld, Record.Entity, *CharacterRun)) {
+            continue;
         }
         if (const auto* CurrentTransform = TargetWorld.TryGet<world::TransformComponent>(Record.Entity)) {
             auto Transform = *CurrentTransform;
@@ -993,9 +1072,7 @@ void EmitCharacterDebugDraw(
         const auto* Character = TargetWorld.TryGet<CharacterControllerComponent>(Record.Entity);
         const auto* CharacterRun = TargetWorld.TryGet<CharacterControllerRuntimeComponent>(Record.Entity);
         if (Character == nullptr || CharacterRun == nullptr ||
-            TargetWorld.Has<CharacterExternalControlComponent>(Record.Entity) ||
-            CharacterRun->State == CharacterMovementState::ExternalControl ||
-            CharacterRun->State == CharacterMovementState::Ragdoll) {
+            !ControllerMovesEntity(TargetWorld, Record.Entity, *CharacterRun)) {
             continue;
         }
         const f32 Rad = Record.ActiveTuning.CapsuleRadiusM;

@@ -43,7 +43,7 @@ const core::TypeDescriptor& ReplaySaveParams::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<ReplaySaveParams>()
             .Field("Path", &ReplaySaveParams::Path)
-            .Describe("Ends in .replay.json; empty picks capture/replays/<scene>_<time>.replay.json")
+            .Describe("Ends in .replay.json; empty picks capture/replays/replay_<time>.replay.json")
             .Build();
     return Descriptor;
 }

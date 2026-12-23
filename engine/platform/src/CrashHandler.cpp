@@ -523,11 +523,10 @@ std::string CaptureCallstack(std::uint32_t SkipFrames) {
 #endif
 }
 
-core::Result<void> WriteMinidump(std::string_view Path) {
+core::Result<void> WriteMinidump([[maybe_unused]] std::string_view Path) {
 #if defined(_WIN32)
     return WriteMinidumpFile(Utf8ToPath(Path), nullptr);
 #else
-    (void)Path;
     return core::Fail(
         core::ErrorCode::Unsupported,
         "minidumps are Windows-only; Linux writes a core dump when `ulimit -c` allows it"

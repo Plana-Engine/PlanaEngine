@@ -92,8 +92,8 @@ std::optional<ui::UiVideoFrame> UiVideoPlayers::Show(const ui::UiVideoShow& Show
             return Fail(Sound.error());
         }
         Playing.Sound = *Sound;
-        (void)Audio.SetStreamLooping(Playing.Sound, Shown.Loop);
-        (void)Audio.Play(Playing.Sound);
+        Audio.SetStreamLooping(Playing.Sound, Shown.Loop);
+        Audio.Play(Playing.Sound);
         const u32 Width = Playing.Clip->GetHeader().Width;
         const u32 Height = Playing.Clip->GetHeader().Height;
         Playing.Planes = {

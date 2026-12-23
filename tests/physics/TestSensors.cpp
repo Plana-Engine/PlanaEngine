@@ -1,5 +1,3 @@
-// Sensors (physics::SensorComponent): a collider that blocks nothing and reports what comes in and goes out.
-
 #include <catch2/catch_test_macros.hpp>
 #include <vector>
 
@@ -134,7 +132,7 @@ TEST_CASE("A sensor reports each body once when it comes in and once when it lea
     CHECK(InsideOf(SimWorld, Sensor).empty());
 
     Events = {};
-    REQUIRE(SimWorld.Remove<physics::SensorComponent>(Sensor));
+    SimWorld.Remove<physics::SensorComponent>(Sensor);
     SimWorld.SendRequest(
         physics::TeleportRequest{
             .Target = SimWorld.MakeRef(Crates[1]),

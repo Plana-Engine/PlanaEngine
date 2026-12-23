@@ -227,7 +227,7 @@ TEST_CASE("Free camera ascends/descends with RMB + E/Q only", "[runtime][input]"
     CHECK(StepWithKeys(true, {platform::KeyCode::KeyE}) == Catch::Approx(0.0));
     CHECK(StepWithKeys(true, {platform::KeyCode::KeyQ}) < -1e-4);
 
-    REQUIRE(RuntimeWorld.Remove<world::FreeFlyCameraComponent>(Camera));
+    RuntimeWorld.Remove<world::FreeFlyCameraComponent>(Camera);
     CHECK(StepWithKeys(true, {platform::KeyCode::KeyQ, platform::KeyCode::KeyW}) == Catch::Approx(0.0));
 
     EngineRuntime.Shutdown();
@@ -475,7 +475,7 @@ TEST_CASE("Runtime::Initialize puts every tuning domain back to its code default
         plana::core::Json Values = plana::core::Json::MakeObject();
         for (const plana::world::TuningSlot& Slot : EngineRuntime.GetWorld().GetTunings()) {
             plana::core::Json Domain = plana::world::InspectTuning(EngineRuntime.GetWorld(), Slot.Name);
-            REQUIRE(Domain.Erase("revision"));
+            Domain.Erase("revision");
             Values[std::string(Slot.Name)] = std::move(Domain);
         }
         return Values;
@@ -635,7 +635,7 @@ TEST_CASE("Name-based writes refuse engine state one module owns", "[runtime][wo
     CHECK(Applied.error().Message.find("AnimatorRuntime") != std::string::npos);
     CHECK(World.TryGet<plana::anim::AnimatorRuntimeComponent>(Entity) == nullptr);
 
-    (void)World.AddOrReplace<plana::anim::AnimatorRuntimeComponent>(plana::anim::AnimationWrite, Entity);
+    World.AddOrReplace<plana::anim::AnimatorRuntimeComponent>(plana::anim::AnimationWrite, Entity);
     const plana::core::Result<void> Removed = World.RemoveEntityComponentsByName(Entity, {"AnimatorRuntime"});
     REQUIRE_FALSE(Removed);
     CHECK(Removed.error().Code == plana::core::ErrorCode::Refused);
@@ -776,7 +776,8 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
     CHECK(SystemsJson["stages"]["FrameUpdate"][1]["run_count"] == 1);
     CHECK(SystemsJson["stages"]["Extract"][0]["run_count"] == 1);
 
-    (void)EngineRuntime.BuildWorldRenderScene();
+    const plana::render::RenderScene Captured = EngineRuntime.BuildWorldRenderScene();
+    CHECK(Captured.Objects.empty());
     const plana::core::Json AfterCapture = EngineRuntime.Inspect()["systems"]["stages"];
     CHECK(AfterCapture["Extract"][0]["run_count"] == 2);
     CHECK(AfterCapture["FrameUpdate"][3]["name"] == "render_extract.particles_frame");
@@ -1106,7 +1107,7 @@ TEST_CASE("Runtime counts long frames and perf_inspect reports them", "[runtime]
     REQUIRE(EngineRuntime.Initialize(Config));
     REQUIRE(EngineRuntime.GetLongFrameThresholdMs() == Catch::Approx(25.0));
 
-    (void)EngineRuntime.RegisterFrameHook(
+    EngineRuntime.RegisterFrameHook(
         plana::runtime::FrameHookPoint::BeforeTicks,
         [](const plana::runtime::FrameContext& Context) {
             if (Context.FrameIndex == 1 || Context.FrameIndex == 3) {

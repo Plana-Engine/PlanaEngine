@@ -27,8 +27,8 @@ public:
     [[nodiscard]] bool WriteLine(std::string_view Line);
     void CloseInput();
 
-    [[nodiscard]] std::vector<std::string> TakeOutputLines();
-    [[nodiscard]] std::vector<std::string> TakeErrorLines();
+    std::vector<std::string> TakeOutputLines();
+    std::vector<std::string> TakeErrorLines();
 
     [[nodiscard]] bool IsRunning();
     [[nodiscard]] std::optional<i32> GetExitCode();

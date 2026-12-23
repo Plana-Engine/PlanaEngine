@@ -18,8 +18,8 @@ struct FootGround {
 };
 
 struct FootPositions {
-    core::Vec3 LeftXz{0.10f, 0.0f, 0.0f};
-    core::Vec3 RightXz{-0.10f, 0.0f, 0.0f};
+    core::Vec3 LeftXz{-0.10f, 0.0f, 0.0f};
+    core::Vec3 RightXz{0.10f, 0.0f, 0.0f};
 };
 
 [[nodiscard]] FootPositions FindAnimatedFeet(const FootPlacementPose& Pose) {

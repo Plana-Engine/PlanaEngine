@@ -879,7 +879,9 @@ void UiWorld::ClearScreens() {
     if (Self->Screens.empty() && Self->StackScene.IsNull()) {
         return;
     }
-    (void)Self->ShowScreens({});
+    if (core::Result<void> Closed = Self->ShowScreens({}); !Closed) {
+        PLANA_LOG_ERROR("UI screens did not close: {}", Closed.error().Message);
+    }
 }
 
 std::vector<std::string> UiWorld::GetOpenScreens() const {
@@ -972,7 +974,7 @@ core::Result<ScreenFile> UiWorld::Impl::ReadScreen(std::string_view Path, const 
     Read.Scene = Screen;
     Read.Scene["scene_name"] = Screen["screen"];
     for (const std::string_view ScreenOnly : {UiPreviewItemKey, UiInputModeKey, UiCancelActionKey}) {
-        (void)Read.Scene.Erase(ScreenOnly);
+        Read.Scene.Erase(ScreenOnly);
     }
     if (core::Result<void> Hierarchy = ResolveAndCheckScreenHierarchy(Entities, Read.Scene, Path); !Hierarchy) {
         return Failed(Hierarchy.error());
@@ -1020,9 +1022,8 @@ core::Result<void> UiWorld::Impl::ShowScreens(std::vector<ScreenFile> Next) {
             Layer.SavedFocus = Kept->SavedFocus;
         }
         for (const core::Json& Entity : Open.Scene["entities"].Elements()) {
-            if (!Entity["components"].Contains(world::ChildOfComponent::DescribeType().Name)) {
-                core::Uuid Id{};
-                (void)core::Uuid::TryParse(*Entity["uuid"].AsString(), Id);
+            if (core::Uuid Id{}; !Entity["components"].Contains(world::ChildOfComponent::DescribeType().Name) &&
+                core::Uuid::TryParse(*Entity["uuid"].AsString(), Id)) {
                 Layer.Roots.push_back(Entities.MakeRef(Entities.FindEntityByUuid(Id)));
             }
         }
@@ -1270,11 +1271,11 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     world::World& Entities = Ui.GetWorld();
     std::set<std::string, std::less<>>& ScreenComponents = Ui.Self->ScreenComponents;
     const auto RegisterScreenComponent = [&]<typename ComponentType>() {
-        (void)Entities.RegisterComponent<ComponentType>();
+        Entities.RegisterComponent<ComponentType>();
         ScreenComponents.insert(ComponentType::DescribeType().Name);
     };
     RegisterScreenComponent.operator()<NodeComponent>();
-    (void)Entities.RegisterComponent<NodeRuntimeComponent>();
+    Entities.RegisterComponent<NodeRuntimeComponent>();
     RegisterScreenComponent.operator()<PanelComponent>();
     RegisterScreenComponent.operator()<ZIndexComponent>();
     RegisterScreenComponent.operator()<ScrollPositionComponent>();
@@ -1285,61 +1286,61 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     RegisterScreenComponent.operator()<UiOpacityComponent>();
     RegisterScreenComponent.operator()<UiWorldAnchorComponent>();
     RegisterScreenComponent.operator()<UiTransitionComponent>();
-    (void)Entities.RegisterComponent<UiTransitionRuntimeComponent>();
+    Entities.RegisterComponent<UiTransitionRuntimeComponent>();
     RegisterScreenComponent.operator()<UiClipComponent>();
-    (void)Entities.RegisterComponent<UiClipRuntimeComponent>();
+    Entities.RegisterComponent<UiClipRuntimeComponent>();
     RegisterScreenComponent.operator()<TextComponent>();
     RegisterScreenComponent.operator()<TextLayoutComponent>();
     RegisterScreenComponent.operator()<UiBindComponent>();
     RegisterScreenComponent.operator()<UiListComponent>();
-    (void)Entities.RegisterComponent<UiListRuntimeComponent>();
+    Entities.RegisterComponent<UiListRuntimeComponent>();
     RegisterScreenComponent.operator()<UiTreeComponent>();
-    (void)Entities.RegisterComponent<UiTreeRuntimeComponent>();
+    Entities.RegisterComponent<UiTreeRuntimeComponent>();
     RegisterScreenComponent.operator()<TreeToggleComponent>();
     RegisterScreenComponent.operator()<ButtonComponent>();
-    (void)Entities.RegisterComponent<InteractionRuntimeComponent>();
+    Entities.RegisterComponent<InteractionRuntimeComponent>();
     RegisterScreenComponent.operator()<UiActionComponent>();
     RegisterScreenComponent.operator()<CheckboxComponent>();
     RegisterScreenComponent.operator()<SliderComponent>();
     RegisterScreenComponent.operator()<DropdownComponent>();
-    (void)Entities.RegisterComponent<DropdownRuntimeComponent>();
+    Entities.RegisterComponent<DropdownRuntimeComponent>();
     RegisterScreenComponent.operator()<PopupComponent>();
     RegisterScreenComponent.operator()<MenuComponent>();
-    (void)Entities.RegisterComponent<MenuRuntimeComponent>();
+    Entities.RegisterComponent<MenuRuntimeComponent>();
     RegisterScreenComponent.operator()<TooltipComponent>();
     RegisterScreenComponent.operator()<TabsComponent>();
     RegisterScreenComponent.operator()<TabPageComponent>();
     RegisterScreenComponent.operator()<TabButtonComponent>();
     RegisterScreenComponent.operator()<SplitterComponent>();
-    (void)Entities.RegisterComponent<SplitterRuntimeComponent>();
+    Entities.RegisterComponent<SplitterRuntimeComponent>();
     RegisterScreenComponent.operator()<TextureNodeComponent>();
     RegisterScreenComponent.operator()<DragSourceComponent>();
     RegisterScreenComponent.operator()<DropTargetComponent>();
     RegisterScreenComponent.operator()<TextInputComponent>();
-    (void)Entities.RegisterComponent<TextInputRuntimeComponent>();
+    Entities.RegisterComponent<TextInputRuntimeComponent>();
     RegisterScreenComponent.operator()<GlobalZIndexComponent>();
-    (void)Entities.RegisterComponent<TextRuntimeComponent>();
+    Entities.RegisterComponent<TextRuntimeComponent>();
     ScreenComponents.insert(world::ChildOfComponent::DescribeType().Name);
     ScreenComponents.insert(world::VisibilityComponent::DescribeType().Name);
-    (void)Entities.SetResource(UiTime{});
-    (void)Entities.SetResource(UiViewport{});
-    (void)Entities.SetResource(UiWorldView{});
-    (void)Entities.SetResource(UiScale{});
-    (void)Entities.SetResource(UiSafeArea{});
-    (void)Entities.SetResource(UiDrawOutput{});
-    (void)Entities.SetResource(UiInput{});
-    (void)Entities.SetResource(InputFocus{});
-    (void)Entities.SetResource(UiInputUse{});
-    (void)Entities.SetResource(UiStringTable{});
-    (void)Entities.SetResource(UiStyles{});
-    (void)Entities.SetResource(UiBindingFrame{});
-    (void)Entities.SetResource(UiPreviewItem{});
-    (void)Entities.SetResource(UiTextures{});
-    (void)Entities.SetResource(UiDrag{});
-    (void)Entities.SetResource(UiScrollBarDrag{});
-    (void)Entities.SetResource(UiPointer{});
-    (void)Entities.SetResource(UiScreens{});
-    (void)Entities.SetResource(
+    Entities.SetResource(UiTime{});
+    Entities.SetResource(UiViewport{});
+    Entities.SetResource(UiWorldView{});
+    Entities.SetResource(UiScale{});
+    Entities.SetResource(UiSafeArea{});
+    Entities.SetResource(UiDrawOutput{});
+    Entities.SetResource(UiInput{});
+    Entities.SetResource(InputFocus{});
+    Entities.SetResource(UiInputUse{});
+    Entities.SetResource(UiStringTable{});
+    Entities.SetResource(UiStyles{});
+    Entities.SetResource(UiBindingFrame{});
+    Entities.SetResource(UiPreviewItem{});
+    Entities.SetResource(UiTextures{});
+    Entities.SetResource(UiDrag{});
+    Entities.SetResource(UiScrollBarDrag{});
+    Entities.SetResource(UiPointer{});
+    Entities.SetResource(UiScreens{});
+    Entities.SetResource(
         UiLocale{.Language = {}, .DefaultLanguage = Ui.Self->DefaultLanguage, .PseudoLocalized = false}
     );
     Entities.SetService(Ui.Self->Layout);

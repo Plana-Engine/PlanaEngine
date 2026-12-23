@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "GpuAssetCacheState.h"
+#include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/core/ScopeExit.h"
 
@@ -111,11 +112,15 @@ bool GpuAssetCache::ImplState::GrowArenaBuffer(
 
     if (Handle.IsValid() && OldUsedCount > 0) {
         const u64 CopyBytes = static_cast<u64>(OldUsedCount) * ElementBytes;
-        (void)Device->ImmediateSubmit([&](rhi::CommandList& Command) {
+        const bool Copied = Device->ImmediateSubmit([&](rhi::CommandList& Command) {
             Command.BufferTransition(Handle, SteadyState, rhi::ResourceState::TransferSource);
             Command.CopyBuffer(Handle, NewBuffer, CopyBytes, 0, 0);
             Command.BufferTransition(NewBuffer, rhi::ResourceState::TransferDestination, SteadyState);
         });
+        if (!Copied) {
+            Device->DestroyBuffer(NewBuffer);
+            return false;
+        }
     }
 
     if (OptionalBindlessSlot != nullptr) {
@@ -217,6 +222,7 @@ std::vector<GpuSubmeshDrawSlice> MakeSubmeshDrawSlices(
         Slice.FirstIndex = Entry.IndexOffset + Sub.Lods[0].FirstIndex;
         Slice.IndexCount = Sub.Lods[0].IndexCount;
         Slice.BaseVertex = static_cast<i32>(Entry.VertexOffset + Sub.BaseVertex);
+        Slice.VertexCount = Sub.VertexCount;
         Slice.ExtraVertexBase = Entry.ExtraOffset + Sub.BaseVertex;
         Slice.SkinVertexBase = Entry.SkinOffset + Sub.BaseVertex;
         Slice.MorphDeltaBase = Entry.MorphOffset + Sub.BaseVertex;
@@ -282,6 +288,40 @@ bool GpuAssetCache::ImplState::AllocateGrowing(
     }
     Arena.GrowCapacity(NewCap);
     return Arena.Allocate(Count, OutOffset);
+}
+
+std::optional<u32> GpuAssetCache::ReserveDeformedVertices(u32 VertexCount) {
+    if (!IsInitialized()) {
+        return std::nullopt;
+    }
+    RangeBlock& Block = Impl->DeformedVertices;
+    if (VertexCount <= Block.Count) {
+        return Block.Offset;
+    }
+    const u32 Count = VertexCount + VertexCount / 2u;
+    u32 Offset = 0;
+    if (!Impl->AllocateGrowing(
+            Impl->VertexArena,
+            Impl->VertexBuffer,
+            &Impl->VertexBindlessIndex,
+            VertexArenaGrowth,
+            Count,
+            Offset
+        )) {
+        PLANA_LOG_ERROR("No room for {} deformed vertices in the vertex buffer", VertexCount);
+        return std::nullopt;
+    }
+    if (Block.Count > 0u) {
+        Impl->PendingArenaFrees.push_back(
+            DeferredArenaFreeEntry{
+                .RetireTimelineValue = Impl->Device->GetSafeRetireTimelineValue(),
+                .VertexOffset = Block.Offset,
+                .VertexCount = Block.Count,
+            }
+        );
+    }
+    Block = RangeBlock{.Offset = Offset, .Count = Count};
+    return Offset;
 }
 
 bool GpuAssetCache::ImplState::UploadCookedMesh(

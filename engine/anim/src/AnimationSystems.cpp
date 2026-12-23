@@ -171,6 +171,7 @@ void ApplyRagdollPoses(RagdollPoseSystemWorld& World) {
     world::SystemPlacement Placement{
         .Name = std::string(Found->SystemName),
         .Stage = world::SystemStage::Animation,
+        .InPause = world::WhilePaused::RunsInAnyPause,
     };
     if (Found != AnimationStageOrder.begin()) {
         Placement.After.emplace_back(std::prev(Found)->SystemName);

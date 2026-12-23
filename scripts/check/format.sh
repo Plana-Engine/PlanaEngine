@@ -83,7 +83,7 @@ if [ ${#PY_FILES[@]} -ne 0 ]; then
     if [ "${MODE}" = check ]; then
         "${RUFF}" format --no-cache --check "${PY_FILES[@]}" || PY_STATUS=1
         "${RUFF}" check --no-cache "${PY_FILES[@]}" || PY_STATUS=1
-        [ "${PY_STATUS}" -ne 0 ] && echo "error: Python is not ruff-clean (AGENTS.md rule `mechanical-formatting`). Run scripts/check/format.sh (or scripts/check/format.ps1); fix what ruff check still reports by hand." >&2
+        [ "${PY_STATUS}" -ne 0 ] && echo "error: Python is not ruff-clean (AGENTS.md rule \`mechanical-formatting\`). Run scripts/check/format.sh (or scripts/check/format.ps1); fix what ruff check still reports by hand." >&2
     else
         "${RUFF}" format --no-cache "${PY_FILES[@]}" || PY_STATUS=$?
         "${RUFF}" check --no-cache --fix "${PY_FILES[@]}" || PY_STATUS=$?
@@ -109,7 +109,7 @@ if [ "${MODE}" = check ]; then
     done
     if [ ${#BAD[@]} -ne 0 ]; then
         printf 'not formatted: %s\n' "${BAD[@]}" >&2
-        echo "error: ${#BAD[@]} file(s) not clang-formatted (AGENTS.md rule `mechanical-formatting`). Run scripts/check/format.sh (or scripts/check/format.ps1)." >&2
+        echo "error: ${#BAD[@]} file(s) not clang-formatted (AGENTS.md rule \`mechanical-formatting\`). Run scripts/check/format.sh (or scripts/check/format.ps1)." >&2
         exit 1
     fi
     echo "clang-format: ${#FILES[@]} files OK"

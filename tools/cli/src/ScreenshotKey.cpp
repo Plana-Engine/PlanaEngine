@@ -53,7 +53,7 @@ void SaveScreenshotOnKeyPress(runtime::Runtime& Engine) {
     const std::string PhysicalPath = MakeScreenshotPath(Engine, LogicalPath);
     bool Saved = false;
     if (PhysicalPath.empty()) {
-        PLANA_LOG_ERROR("No writable 'captures' folder for the screenshot");
+        PLANA_LOG_ERROR("The capture folder is not writable, or already holds 99 screenshots of this second");
     } else {
         std::error_code Ec;
         std::filesystem::create_directories(std::filesystem::path(PhysicalPath).parent_path(), Ec);

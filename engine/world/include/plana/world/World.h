@@ -64,7 +64,7 @@ public:
                     .Type = &ComponentType::DescribeType(),
                     .Adds = true,
                     .Apply = [Entity, Stored = std::move(Value)](auto& Target) {
-                        (void)Target.template AddOrReplaceComponent<ComponentType>(Entity, Stored);
+                        Target.template AddOrReplaceComponent<ComponentType>(Entity, Stored);
                     },
                 }
             );
@@ -80,7 +80,7 @@ public:
                     .Type = &ComponentType::DescribeType(),
                     .Adds = false,
                     .Apply = [Entity](auto& Target) {
-                        (void)Target.template RemoveComponent<ComponentType>(Entity);
+                        Target.template RemoveComponent<ComponentType>(Entity);
                     },
                 }
             );
@@ -296,17 +296,17 @@ public:
 
     template <ReflectableComponent ComponentType>
         requires(!OwnedComponent<ComponentType>)
-    [[nodiscard]] bool Remove(EntityId Entity) {
-        return RemoveComponent<ComponentType>(Entity);
+    void Remove(EntityId Entity) {
+        RemoveComponent<ComponentType>(Entity);
     }
     template <ReflectableComponent ComponentType>
         requires OwnedComponent<ComponentType>
-    [[nodiscard]] bool Remove(const typename ComponentType::WriteKey&, EntityId Entity) {
-        return RemoveComponent<ComponentType>(Entity);
+    void Remove(const typename ComponentType::WriteKey&, EntityId Entity) {
+        RemoveComponent<ComponentType>(Entity);
     }
     template <ReflectableComponent ComponentType>
         requires OwnedComponent<ComponentType>
-    [[nodiscard]] bool Remove(EntityId Entity) = delete;
+    void Remove(EntityId Entity) = delete;
 
     template <ReflectableComponent RuntimeType>
         requires RuntimeComponent<RuntimeType>
@@ -369,8 +369,8 @@ public:
     }
 
     template <typename ResourceType>
-    [[nodiscard]] bool RemoveResource() {
-        return Resources.erase(std::type_index(typeid(ResourceType))) > 0;
+    void RemoveResource() {
+        Resources.erase(std::type_index(typeid(ResourceType)));
     }
 
     template <GameResource ResourceType>
@@ -471,7 +471,7 @@ public:
 
     template <ReflectableRequest RequestType>
     void RegisterRequest() {
-        (void)GetEventQueue<RequestType>();
+        GetEventQueue<RequestType>();
     }
 
     template <ReflectableRequest RequestType>
@@ -500,7 +500,7 @@ public:
 
     template <ReflectableMessage MessageType>
     void RegisterMessage() {
-        (void)GetEventQueue<MessageType>();
+        GetEventQueue<MessageType>();
     }
 
     template <ReflectableMessage MessageType>
@@ -689,7 +689,7 @@ private:
         usize InputPool = 0;
         if constexpr (RuntimeComponent<ComponentType>) {
             using InputType = typename ComponentType::RuntimeOf;
-            (void)RegisterComponent<InputType>();
+            RegisterComponent<InputType>();
             InputPool = PoolsByName.at(ComponentNameId<InputType>());
         }
         auto PoolPtr = std::make_unique<ComponentPool<ComponentType>>(Descriptor);
@@ -754,7 +754,7 @@ private:
             Function(Entity, Components...);
             return false;
         };
-        (void)FindIn<ComponentTypes...>(Owner, Visit);
+        FindIn<ComponentTypes...>(Owner, Visit);
     }
 
     template <ReflectableComponent... ComponentTypes, typename WorldType, typename PredicateType>
@@ -830,16 +830,16 @@ private:
     }
 
     template <ReflectableComponent ComponentType>
-    [[nodiscard]] bool RemoveComponent(EntityId Entity) {
+    void RemoveComponent(EntityId Entity) {
         auto* Pool = FindStoragePool<ComponentType>();
-        const bool Removed = Pool != nullptr && Pool->Remove(Entity);
+        if (Pool == nullptr || !Pool->Contains(Entity)) {
+            return;
+        }
+        Pool->Remove(Entity);
         if constexpr (std::is_same_v<ComponentType, TransformComponent>) {
             MatchGlobalTransform(Entity);
         }
-        if (Removed) {
-            MatchRuntimeFollowers(PoolsByName.at(ComponentNameId<ComponentType>()), Entity);
-        }
-        return Removed;
+        MatchRuntimeFollowers(PoolsByName.at(ComponentNameId<ComponentType>()), Entity);
     }
 
     struct EntitySlot {

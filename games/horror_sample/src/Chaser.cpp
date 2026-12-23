@@ -164,8 +164,9 @@ void SteerChaser(SteerWorld& World) {
             if (const auto* Senses = World.TryGet<ai::PerceptionRuntimeComponent>(Body)) {
                 if (World.Resolve(Senses->Seen).IsValid()) {
                     Chaser.LastKnownPosition = Senses->SeenPosition;
-                } else if (Senses->HeardLevelFraction > 0.0f) {
+                } else if (Senses->HeardLevelFraction > 0.0f && Chaser.LastKnownPosition != Senses->HeardPosition) {
                     Chaser.LastKnownPosition = Senses->HeardPosition;
+                    Chaser.SearchSpot = 0;
                 }
             }
             Move->MoveSpeedMps = ChaserSpeedMps(Chaser, State);
@@ -329,7 +330,7 @@ const core::TypeDescriptor& ChaserComponent::DescribeType() {
             .Field("RetargetM", &ChaserComponent::RetargetM)
             .Describe(
                 "Patrolling or searching: how far the destination may move before a new walk starts, and how close "
-                "a stopped walk must have ended to its place to count as there."
+                "to a place an ended walk's destination must be to count as a walk there."
             )
             .AtLeast(0.0)
             .Field("DoorReachM", &ChaserComponent::DoorReachM)

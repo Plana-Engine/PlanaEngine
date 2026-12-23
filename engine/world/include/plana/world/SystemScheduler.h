@@ -161,6 +161,14 @@ struct SystemCase {
     }
 };
 
+// A fixed-tick system stops with the simulation unless it says how much further it runs. GamePause: a menu or another
+// paused game state. AnyPause: also a pause from the Editor or an agent, and a frame that shows edits without a tick.
+enum class WhilePaused : u8 {
+    Stops,
+    RunsInGamePause,
+    RunsInAnyPause,
+};
+
 template <SchedulerStage StageType>
 struct BasicSystemDescription {
     std::string Name{};
@@ -172,6 +180,7 @@ struct BasicSystemDescription {
     SystemAccess Sends{};
     SystemAccess Takes{};
     SystemCase OnlyIn{};
+    WhilePaused InPause = WhilePaused::Stops;
     std::function<void(BasicSystemContext<StageType>&)> Run{};
 };
 using SystemDescription = BasicSystemDescription<SystemStage>;

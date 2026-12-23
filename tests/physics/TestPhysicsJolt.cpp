@@ -701,6 +701,65 @@ TEST_CASE("A jump with a takeoff delay leaves the ground once the push-off is ov
     Jobs.Shutdown();
 }
 
+TEST_CASE("A jump under a low ceiling falls at once instead of hanging on it", "[physics][character]") {
+    using namespace plana;
+
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    constexpr f64 DeltaSec = 1.0 / 60.0;
+    plana::core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    world::World SimWorld;
+    physics::PhysicsWorld::RegisterComponents(SimWorld);
+    physics::PhysicsWorld Physics;
+    REQUIRE(Physics.Initialize(Jobs));
+
+    for (const f64 CenterY : {-0.5, 2.9}) {
+        const world::EntityId Slab = SimWorld.Spawn(CenterY < 0.0 ? "Floor" : "Ceiling");
+        SimWorld.AddOrReplace<world::TransformComponent>(
+            Slab,
+            world::TransformComponent{.Position = plana::core::WorldPosition64{0.0, CenterY, 0.0}}
+        );
+        SimWorld.AddOrReplace<physics::ColliderComponent>(Slab).HalfExtentsM = plana::core::Vec3{50.0f, 0.5f, 50.0f};
+    }
+    const world::EntityId Walker = SimWorld.Spawn("Walker");
+    SimWorld.AddOrReplace<world::TransformComponent>(
+        Walker,
+        world::TransformComponent{.Position = plana::core::WorldPosition64{0.0, 0.05, 0.0}}
+    );
+    // Without grace periods a jump asked for on the ground still jumps.
+    auto& Character = SimWorld.AddOrReplace<physics::CharacterControllerComponent>(Walker);
+    Character.CoyoteTimeSec = 0.0f;
+    Character.JumpBufferTimeSec = 0.0f;
+    const auto StepTick = [&]() -> const physics::CharacterControllerRuntimeComponent& {
+        plana::test::SyncPhysicsFromWorld(Physics, SimWorld, DeltaSec);
+        plana::test::StepPhysics(Physics, SimWorld, DeltaSec);
+        plana::test::SyncPhysicsToWorld(Physics, SimWorld);
+        return SimWorld.Get<physics::CharacterControllerRuntimeComponent>(Walker);
+    };
+    for (plana::i32 Tick = 0; Tick < 20; ++Tick) {
+        StepTick();
+    }
+    REQUIRE(StepTick().IsGrounded);
+
+    SimWorld.SendRequest(physics::CharacterJumpRequest{.Target = SimWorld.MakeRef(Walker)});
+    REQUIRE(StepTick().VelocityMps.y > 2.0f);
+    plana::i32 TicksAtCeiling = 0;
+    f64 PreviousY = SimWorld.Get<world::TransformComponent>(Walker).Position.Y;
+    plana::i32 AirTicks = 0;
+    while (!StepTick().IsGrounded && AirTicks < 120) {
+        const f64 PositionY = SimWorld.Get<world::TransformComponent>(Walker).Position.Y;
+        TicksAtCeiling += PositionY > 0.3 && std::abs(PositionY - PreviousY) < 1e-3 ? 1 : 0;
+        PreviousY = PositionY;
+        ++AirTicks;
+    }
+    INFO("in the air for " << AirTicks << " ticks, " << TicksAtCeiling << " of them at the ceiling");
+    CHECK(TicksAtCeiling <= 2);
+    CHECK(AirTicks < 40);
+
+    Physics.Shutdown();
+    Jobs.Shutdown();
+}
+
 TEST_CASE("A character's facing follows the animation's own turn as far as its tuning says", "[physics][character]") {
     using namespace plana;
 
@@ -816,7 +875,7 @@ TEST_CASE("Physics owns what it moves: teleport and velocity go through requests
     CHECK(physics::TransformMovedByPhysics(SimWorld, Walker));
     SimWorld.AddOrReplace<physics::CharacterExternalControlComponent>(Walker);
     CHECK_FALSE(physics::TransformMovedByPhysics(SimWorld, Walker));
-    REQUIRE(SimWorld.Remove<physics::CharacterExternalControlComponent>(Walker));
+    SimWorld.Remove<physics::CharacterExternalControlComponent>(Walker);
 
     constexpr f64 DeltaSec = 1.0 / 60.0;
     const auto StepTicks = [&](i32 Ticks) {
@@ -854,13 +913,13 @@ TEST_CASE("Physics owns what it moves: teleport and velocity go through requests
     CHECK(BallRun->LinearVelocityMps.z == Catch::Approx(0.0f).margin(1e-3));
 
     SimWorld.SendRequest(
-        physics::SetVelocityRequest{
+        physics::SetBodyVelocityRequest{
             .Target = SimWorld.MakeRef(Ball),
             .LinearVelocityMps = plana::core::Vec3{9.0f, 0.0f, 0.0f}
         }
     );
     SimWorld.SendRequest(
-        physics::SetVelocityRequest{
+        physics::SetBodyVelocityRequest{
             .Target = SimWorld.MakeRef(Ball),
             .LinearVelocityMps = plana::core::Vec3{0.0f, 4.0f, 0.0f}
         }
@@ -884,7 +943,7 @@ TEST_CASE("Physics owns what it moves: teleport and velocity go through requests
         }
     );
     SimWorld.SendRequest(
-        physics::SetVelocityRequest{
+        physics::SetBodyVelocityRequest{
             .Target = SimWorld.MakeRef(Platform),
             .LinearVelocityMps = plana::core::Vec3{0.0f, 7.0f, 0.0f}
         }
@@ -1038,7 +1097,7 @@ TEST_CASE("A body rebuilt for a new layer keeps its velocity and matches a body 
     CHECK(RuntimeOf(Rebuilt).LinearVelocityMps.z > 1.9f);
 
     SimWorld.SendRequest(
-        physics::SetVelocityRequest{
+        physics::SetBodyVelocityRequest{
             .Target = SimWorld.MakeRef(Rebuilt),
             .LinearVelocityMps = core::Vec3{1.0f, 0.0f, -3.0f},
             .AngularVelocityRadPerSec = core::Vec3{0.5f, 2.0f, 0.0f},
@@ -1114,7 +1173,7 @@ TEST_CASE("Repeated static body sync follows collider edits, scaling and removal
     CHECK_FALSE(SyncAndCast().Hit);
     Collider.Enabled = true;
     CHECK(SyncAndCast().Hit);
-    REQUIRE(World.Remove<physics::ColliderComponent>(Entity));
+    World.Remove<physics::ColliderComponent>(Entity);
     CHECK_FALSE(SyncAndCast().Hit);
     Physics.Shutdown();
     Jobs.Shutdown();

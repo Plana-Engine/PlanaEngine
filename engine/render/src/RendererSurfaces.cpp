@@ -1,3 +1,5 @@
+#include <ranges>
+
 #include "RendererState.h"
 
 namespace plana::render {
@@ -102,14 +104,13 @@ const CustomSurfacePipelineSet* Renderer::ImplState::ResolveCustomSurfacePipelin
         Set.Failed = true;
     }
 
-    auto [InsertedIt, Inserted] = CustomSurfacePipelines.emplace(std::string(CustomShaderPath), Set);
-    (void)Inserted;
-    return InsertedIt->second.Failed ? nullptr : &InsertedIt->second;
+    const CustomSurfacePipelineSet& Added =
+        CustomSurfacePipelines.emplace(std::string(CustomShaderPath), Set).first->second;
+    return Added.Failed ? nullptr : &Added;
 }
 
 void Renderer::ImplState::DestroyCustomSurfacePipelines() {
-    for (auto& [Path, Set] : CustomSurfacePipelines) {
-        (void)Path;
+    for (CustomSurfacePipelineSet& Set : CustomSurfacePipelines | std::views::values) {
         const auto DestroyPipe = [&](rhi::GraphicsPipelineHandle& Handle) {
             if (Handle.IsValid()) {
                 RhiDevice.DestroyGraphicsPipeline(Handle);
@@ -179,6 +180,7 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
             Builder.ReadBuffer(RenderGraphCounts, rhi::ResourceState::IndirectArgument);
         },
         [this,
+         &F,
          RingSlot,
          ViewW,
          ViewH,
@@ -261,7 +263,7 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
                         }
                         CustomPush.ExplicitInstanceIndex = Item.InstanceIndex;
                         PassCommand.PushConstants(DesiredPipe, &CustomPush, sizeof(CustomPush), 0);
-                        PassCommand.DrawIndexed(Item.IndexCount, 1, Item.FirstIndex, Item.BaseVertex, 0);
+                        DrawInstance(PassCommand, F.CpuInstances[Item.InstanceIndex]);
                         ++LastStats.DrawCalls;
                     }
                 }
@@ -348,7 +350,7 @@ void Renderer::ImplState::AddOutlineAndSeeThroughPasses(FrameState& F) {
                 }
                 DeclarePbrGeometryReads(F, Builder);
             },
-            [this, RingSlot, ViewW, ViewH, SeeThroughDraws, SeeThroughOpacity](rhi::CommandList& PassCommand) {
+            [this, &F, RingSlot, ViewW, ViewH, SeeThroughDraws, SeeThroughOpacity](rhi::CommandList& PassCommand) {
                 PassCommand.SetSceneViewport(ViewW, ViewH);
                 PassCommand.BindVertexBuffer(AssetCache.GetVertexBuffer());
                 PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer());
@@ -374,7 +376,7 @@ void Renderer::ImplState::AddOutlineAndSeeThroughPasses(FrameState& F) {
                     }
                     Push.ExplicitInstanceIndex = Item.InstanceIndex;
                     PassCommand.PushConstants(DesiredPipe, &Push, sizeof(Push), 0);
-                    PassCommand.DrawIndexed(Item.IndexCount, 1, Item.FirstIndex, Item.BaseVertex, 0);
+                    DrawInstance(PassCommand, F.CpuInstances[Item.InstanceIndex]);
                     ++LastStats.DrawCalls;
                 }
             }
@@ -483,7 +485,7 @@ void Renderer::ImplState::AddTransparentSurfacePass(FrameState& F, const std::ve
             }
             DeclarePbrGeometryReads(F, Builder);
         },
-        [this, RingSlot, ViewW, ViewH, Draws](rhi::CommandList& PassCommand) {
+        [this, &F, RingSlot, ViewW, ViewH, Draws](rhi::CommandList& PassCommand) {
             PassCommand.SetSceneViewport(ViewW, ViewH);
             PassCommand.BindVertexBuffer(AssetCache.GetVertexBuffer());
             PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer());
@@ -508,7 +510,7 @@ void Renderer::ImplState::AddTransparentSurfacePass(FrameState& F, const std::ve
                 }
                 PbrPush.ExplicitInstanceIndex = Item.InstanceIndex;
                 PassCommand.PushConstants(DesiredPipe, &PbrPush, sizeof(PbrPush), 0);
-                PassCommand.DrawIndexed(Item.IndexCount, 1, Item.FirstIndex, Item.BaseVertex, 0);
+                DrawInstance(PassCommand, F.CpuInstances[Item.InstanceIndex]);
                 ++LastStats.DrawCalls;
             }
         }

@@ -29,7 +29,6 @@ std::string ReadTextFile(const std::filesystem::path& Path) {
     return Buffer.str();
 }
 
-// Collects every `[public] static const uint Name = <decimal>u;` declaration of one Slang file.
 void CollectSlangUintConstants(const std::string& Source, std::map<std::string, plana::u32>& OutConstants) {
     static const std::regex Pattern(R"((?:public\s+)?static\s+const\s+uint\s+(\w+)\s*=\s*(\d+)u\s*;)");
     for (std::sregex_iterator It(Source.begin(), Source.end(), Pattern); It != std::sregex_iterator(); ++It) {
@@ -66,8 +65,7 @@ TEST_CASE("Slang shader flag constants mirror plana/render/ShaderInterop.h", "[r
         {"InstanceOverrideModelShift", interop::InstanceOverrideModelShift},
         {"InstanceOverrideModelMask", interop::InstanceOverrideModelMask},
         {"InstanceFlagDoubleSided", interop::InstanceFlagDoubleSided},
-        {"InstanceFlagHasSkinning", interop::InstanceFlagHasSkinning},
-        {"InstanceFlagHasMorph", interop::InstanceFlagHasMorph},
+        {"InstanceFlagDeformed", interop::InstanceFlagDeformed},
         {"InstanceFlagAlphaBlend", interop::InstanceFlagAlphaBlend},
         {"InstanceFlagHairStencil", interop::InstanceFlagHairStencil},
         {"InstanceFlagParticle", interop::InstanceFlagParticle},
@@ -136,6 +134,7 @@ TEST_CASE("Slang shader flag constants mirror plana/render/ShaderInterop.h", "[r
         {"GiMaxVolumes", interop::GiMaxVolumes},
         {"GiMaxProbes", interop::GiMaxProbes},
         {"GiMaxProbesPerAxis", interop::GiMaxProbesPerAxis},
+        {"GiAtlasProbesPerRow", interop::GiAtlasProbesPerRow},
         {"PartRoleNone", static_cast<plana::u32>(MaterialPartRole::None)},
         {"PartRoleFace", static_cast<plana::u32>(MaterialPartRole::Face)},
         {"PartRoleSkin", static_cast<plana::u32>(MaterialPartRole::Skin)},
