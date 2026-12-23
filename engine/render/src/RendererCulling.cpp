@@ -321,6 +321,7 @@ void Renderer::ImplState::AddDepthPrepass(FrameState& F) {
         },
         [this, &F](rhi::CommandList& PassCommand, const PbrPushConstants& Push) {
             DrawPrepassViews(PassCommand, F, Push, interop::IndirectViewMain0);
+            DrawPrepassCustomSurfaces(PassCommand, F, Push);
             // With occlusion culling, the late prepass still adds depth.
             if (!F.RunOcclusionCulling) {
                 DrawPrepassHairStencil(PassCommand, F, Push);
