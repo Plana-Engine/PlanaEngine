@@ -64,6 +64,28 @@ float3 SampleHistoryLanczos(float2 Uv) {
     return max(Sum / (WeightSum.x * WeightSum.y), float3(0.0, 0.0, 0.0));
 }
 
+// An edge pixel is part object and part background, so it follows the nearest surface around it. Following its own
+// surface instead leaves the object's outline behind on the background.
+float2 LoadNearestSurfaceVelocity(int2 Pixel) {
+    const int2 LastTexel = int2(round(1.0 / Push.InverseResolution)) - 1;
+    int2 NearestTexel = Pixel;
+    float NearestDepth = 1.0;
+    [unroll]
+    for (int Dy = -1; Dy <= 1; ++Dy) {
+        [unroll]
+        for (int Dx = -1; Dx <= 1; ++Dx) {
+            const int2 Texel = clamp(Pixel + int2(Dx, Dy), int2(0, 0), LastTexel);
+            const float Depth =
+                BindlessTextures[NonUniformResourceIndex(Push.DepthBindless)].Load(int3(Texel, 0)).r;
+            if (Depth < NearestDepth) {
+                NearestDepth = Depth;
+                NearestTexel = Texel;
+            }
+        }
+    }
+    return BindlessTextures[NonUniformResourceIndex(Push.VelocityBindless)].Load(int3(NearestTexel, 0)).xy;
+}
+
 [shader("fragment")]
 float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     float4 CurrentRaw =
@@ -77,8 +99,7 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
         return float4(CurrentRgb, 1.0);
     }
 
-    float2 Velocity =
-        BindlessTextures[NonUniformResourceIndex(Push.VelocityBindless)].SampleLevel(Input.Uv, 0.0).xy;
+    float2 Velocity = LoadNearestSurfaceVelocity(int2(Input.Position.xy));
     if (any(isnan(Velocity)) || any(isinf(Velocity))) {
         return float4(CurrentRgb, 1.0);
     }

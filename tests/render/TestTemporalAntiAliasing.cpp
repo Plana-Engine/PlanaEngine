@@ -1,8 +1,10 @@
+#include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
+#include "plana/core/Math.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/RenderScene.h"
 #include "plana/render/Renderer.h"
@@ -80,9 +82,72 @@ constexpr f32 VerticalFovRadians = 1.0f;
     return std::sqrt(SumOfSquares / Count - (Sum / Count) * (Sum / Count));
 }
 
+[[nodiscard]] render::RenderScene MakeMovingBox(f32 BoxOffsetPixels, f32 PreviousBoxOffsetPixels) {
+    render::RenderScene Scene = MakeStripedWall(0.0f);
+    Scene.Objects.resize(1);
+
+    render::RenderObject Box{};
+    Box.MeshKind = render::RenderMeshKind::Box;
+    Box.UseBindlessChecker = false;
+    Box.WorldPosition = core::WorldPosition64{BoxOffsetPixels * PixelSizeOnWallM(), 0.0, 0.0};
+    Box.Rotation = core::QuatFromPitchYawRollDeg(core::Vec3{0.0f, 0.0f, 8.0f});
+    Box.Scale = core::Vec3{0.8f, 1.6f, 0.001f};
+    Box.TintColor = core::Vec4{0.8f, 0.8f, 0.8f, 1.0f};
+    Box.HasPreviousTransform = true;
+    Box.PreviousWorldPosition = core::WorldPosition64{PreviousBoxOffsetPixels * PixelSizeOnWallM(), 0.0, 0.0};
+    Box.PreviousRotation = Box.Rotation;
+    Box.PreviousScale = Box.Scale;
+    Scene.Objects.push_back(Box);
+    return Scene;
+}
+
+// How far the trailing edge of the box strays from a straight line, in pixels (root mean square over the rows).
+[[nodiscard]] double TrailingEdgeRoughness(render::Renderer& TargetRenderer) {
+    constexpr f32 PixelsPerFrame = 2.6f;
+    constexpr u32 FrameCount = 40;
+    f32 Offset = -60.0f;
+    for (u32 Frame = 0; Frame < FrameCount; ++Frame) {
+        TargetRenderer.SetRenderScene(MakeMovingBox(Offset, Offset - PixelsPerFrame));
+        REQUIRE(TargetRenderer.RenderFrame(true));
+        Offset += PixelsPerFrame;
+    }
+    render::ImageRgba8 Image{};
+    REQUIRE(TargetRenderer.CaptureOffscreenImage(Image));
+
+    constexpr u32 RowCount = 60;
+    constexpr u32 SearchPixels = 50;
+    const u32 BoxCenterX = ImageWidth / 2u + static_cast<u32>(Offset - PixelsPerFrame);
+    std::array<double, RowCount> EdgeX{};
+    for (u32 Row = 0; Row < RowCount; ++Row) {
+        const usize RowStart = usize{(ImageHeight - RowCount) / 2u + Row} * ImageWidth + BoxCenterX - SearchPixels;
+        const double Wall = Image.Pixels[RowStart * 4u];
+        const double Box = Image.Pixels[(RowStart + SearchPixels) * 4u];
+        for (u32 X = 0; X < SearchPixels; ++X) {
+            EdgeX[Row] += (Box - Image.Pixels[(RowStart + X) * 4u]) / (Box - Wall);
+        }
+    }
+
+    constexpr double CenterRow = (RowCount - 1u) * 0.5;
+    double MeanX = 0.0;
+    double Slope = 0.0;
+    double RowVariance = 0.0;
+    for (u32 Row = 0; Row < RowCount; ++Row) {
+        MeanX += EdgeX[Row] / RowCount;
+        Slope += EdgeX[Row] * (Row - CenterRow);
+        RowVariance += (Row - CenterRow) * (Row - CenterRow);
+    }
+    Slope /= RowVariance;
+    double SumOfSquares = 0.0;
+    for (u32 Row = 0; Row < RowCount; ++Row) {
+        const double Error = EdgeX[Row] - MeanX - Slope * (Row - CenterRow);
+        SumOfSquares += Error * Error;
+    }
+    return std::sqrt(SumOfSquares / RowCount);
+}
+
 }  // namespace
 
-TEST_CASE("Temporal anti-aliasing keeps fine detail while the camera moves", "[render][antialiasing]") {
+TEST_CASE("Temporal anti-aliasing keeps fine detail and smooth edges in motion", "[render][antialiasing]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     render::Renderer TargetRenderer;
@@ -101,4 +166,8 @@ TEST_CASE("Temporal anti-aliasing keeps fine detail while the camera moves", "[r
     CAPTURE(Still, Moving);
     REQUIRE(Still > 20.0);
     CHECK(Moving > Still * 0.8);
+
+    const double EdgeRoughness = TrailingEdgeRoughness(TargetRenderer);
+    CAPTURE(EdgeRoughness);
+    CHECK(EdgeRoughness < 0.13);
 }

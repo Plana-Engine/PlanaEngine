@@ -600,6 +600,7 @@ struct TaaPushConstants {
     u32 CurrentHdrBindless = 0;
     u32 PreviousHistoryBindless = 0;
     u32 VelocityBindless = 0;
+    u32 DepthBindless = 0;
     u32 ResetHistory = 0;
     Vec2 InverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
     f32 BlendFactor = 0.10f;
