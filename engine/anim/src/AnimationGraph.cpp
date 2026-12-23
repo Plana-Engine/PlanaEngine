@@ -192,10 +192,10 @@ core::Result<AnimationGraph> ParseAnimationGraph(const core::Json& Root) {
     Reader.ReadObject("states", [&Parsed](core::JsonObjectReader& States) {
         for (const std::string& Name : States.Keys()) {
             AnimationStateClipDescription& State = Parsed.StateClips[core::StringId::FromText(Name)];
-            States.ReadObject(Name, [&State, &States](core::JsonObjectReader& Reader) {
-                ReadState(Reader, State);
+            States.ReadObject(Name, [&State, &States](core::JsonObjectReader& StateReader) {
+                ReadState(StateReader, State);
                 if (!State.OnFinishState.IsEmpty() && !States.Has(State.OnFinishState.GetText())) {
-                    Reader.Fail("on_finish", "must be a state of this graph (leave it out to end the action)");
+                    StateReader.Fail("on_finish", "must be a state of this graph (leave it out to end the action)");
                 }
             });
         }
@@ -204,8 +204,8 @@ core::Result<AnimationGraph> ParseAnimationGraph(const core::Json& Root) {
         for (const std::string& Name : Layers.Keys()) {
             AnimationUpperLayerDescription& Layer = Parsed.UpperBodyLayers[core::StringId::FromText(Name)];
             Layer.Name = core::StringId::FromText(Name);
-            Layers.ReadObject(Name, [&Layer](core::JsonObjectReader& Reader) {
-                ReadUpperBodyLayer(Reader, Layer);
+            Layers.ReadObject(Name, [&Layer](core::JsonObjectReader& LayerReader) {
+                ReadUpperBodyLayer(LayerReader, Layer);
             });
         }
     });
