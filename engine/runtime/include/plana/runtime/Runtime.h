@@ -614,6 +614,9 @@ private:
     [[nodiscard]] bool HasRewindTimeline() const noexcept;
     void RecordTickInput(const platform::ResolvedInputActions& Actions, f64 SimDeltaSec);
     void RecordRepeatedChange(RepeatedChange Change);
+    [[nodiscard]] core::Result<void> WriteTuning(const RepeatedChange& Change);
+    [[nodiscard]] core::Result<void> WriteLiveTuning(const RepeatedChange& Change);
+    void RestoreLiveTuning(const core::Json& LiveTuning);
     [[nodiscard]] u32 GetReplayTicksThisFrame(u32 SteppedTicks) const noexcept;
     [[nodiscard]] bool IsReplayCatchingUp() const noexcept;
     void RepeatChange(const RepeatedChange& Change);

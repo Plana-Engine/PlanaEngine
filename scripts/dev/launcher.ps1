@@ -686,12 +686,12 @@ function Stop-RunningEngine {
 
 function Invoke-BuildScript {
     param([string]$Preset, [switch]$SkipTests)
-    $BuildArgs = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$BuildScript`"", "-Preset", $Preset)
+    $BuildArgs = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", $BuildScript, "-Preset", $Preset)
     if ($SkipTests) { $BuildArgs += "-SkipTests" }
     # No -Wait: Windows PowerShell's -Wait also waits for every descendant, and build servers (mspdbsrv, sccache)
     # outlive the build. Reading Handle first keeps ExitCode available after the process ends.
-    $Proc = Start-Process -FilePath "powershell.exe" -ArgumentList $BuildArgs -WorkingDirectory $RepoRoot `
-        -NoNewWindow -PassThru
+    $Proc = Start-Process -FilePath "powershell.exe" `
+        -ArgumentList (ConvertTo-QuotedArguments $BuildArgs) -WorkingDirectory $RepoRoot -NoNewWindow -PassThru
     $null = $Proc.Handle
     $Proc.WaitForExit()
     return $Proc.ExitCode
@@ -803,7 +803,7 @@ function Start-EngineWindow {
 
     $ConsoleArgs = if ($Detached) { @{ WindowStyle = "Hidden" } } else { @{ NoNewWindow = $true } }
     $Proc = Start-Process -FilePath $Exe `
-        -ArgumentList $ArgList `
+        -ArgumentList (ConvertTo-QuotedArguments $ArgList) `
         -WorkingDirectory $RepoRoot `
         -RedirectStandardOutput $EngineOutLog `
         -RedirectStandardError $EngineErrLog `
@@ -1022,7 +1022,7 @@ function Start-BuildCleanupWarning {
     if ($null -eq $Command) { return }
     try {
         $Script:BuildCleanupOutput = [System.IO.Path]::GetTempFileName()
-        $QuotedArgs = @($Command.Args + @("--warn") | ForEach-Object { if ($_ -match ' ') { "`"$_`"" } else { $_ } })
+        $QuotedArgs = ConvertTo-QuotedArguments ($Command.Args + @("--warn"))
         $Script:BuildCleanupProcess = Start-Process -FilePath $Command.Exe -ArgumentList $QuotedArgs `
             -WorkingDirectory $RepoRoot -WindowStyle Hidden -RedirectStandardOutput $Script:BuildCleanupOutput -PassThru
     } catch {

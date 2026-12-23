@@ -245,6 +245,9 @@ struct Runtime::Impl {
         u64 FastUntilTick = 0;
         u64 EndTick = 0;
         core::Json Result = core::Json::MakeObject();
+        // While rewinding: the tuning as people set it, by domain. The replayed ticks run with the values of their
+        // time, and these come back after them.
+        core::Json LiveTuning = core::Json::MakeObject();
 
         [[nodiscard]] bool IsRunning() const noexcept {
             return Phase == ReplayPhase::Playing || Phase == ReplayPhase::Rewinding;

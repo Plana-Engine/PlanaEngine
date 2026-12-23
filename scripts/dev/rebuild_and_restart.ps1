@@ -12,7 +12,7 @@ param(
 $ErrorActionPreference = "Continue"
 try { $Host.UI.RawUI.WindowTitle = "PlanaEngine rebuild and restart" } catch {}
 
-$Plan = Get-Content -Raw -LiteralPath $PlanPath | ConvertFrom-Json
+$Plan = Get-Content -Raw -Encoding UTF8 -LiteralPath $PlanPath | ConvertFrom-Json
 
 $WaitLines = @()
 $EngineStopped = $false

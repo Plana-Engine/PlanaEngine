@@ -52,6 +52,13 @@ namespace {
     return Dofs;
 }
 
+// Half the size of the largest collider: Jolt's inertia of a shape about ten times larger overflows f32.
+constexpr f32 MaxHalfSizeM = 1.0e6f;
+
+[[nodiscard]] core::Vec3 LimitToMaxSize(const core::Vec3& Point) noexcept {
+    return glm::clamp(Point, core::Vec3{-MaxHalfSizeM}, core::Vec3{MaxHalfSizeM});
+}
+
 struct ColliderMeshGeometry {
     asset::MeshLease Lease;
     std::vector<core::Vec3> Positions;
@@ -138,7 +145,7 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
     JPH::Array<JPH::Vec3> HullPoints;
     HullPoints.reserve(Geometry.Positions.size());
     for (const core::Vec3& Position : Geometry.Positions) {
-        HullPoints.push_back(ToJoltVec3(Position * AbsoluteScale));
+        HullPoints.push_back(ToJoltVec3(LimitToMaxSize(Position * AbsoluteScale)));
     }
     return JPH::ConvexHullShapeSettings(HullPoints, ConvexRadiusM, MaterialPtr).Create();
 }
@@ -220,19 +227,19 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
 
     switch (Collider.Shape) {
         case ColliderShapeKind::Sphere: {
-            const f32 Radius = std::max(0.01f, Collider.RadiusM * MaxScale);
+            const f32 Radius = std::clamp(Collider.RadiusM * MaxScale, 0.01f, MaxHalfSizeM);
             Built.Shape = CreateShape(JPH::SphereShapeSettings(Radius, MaterialPtr));
             break;
         }
         case ColliderShapeKind::Capsule: {
-            const f32 Radius = std::max(0.01f, Collider.RadiusM * MaxXzScale);
-            const f32 HalfHeight = std::max(0.005f, Collider.HalfHeightM * AbsoluteScale.y);
+            const f32 Radius = std::clamp(Collider.RadiusM * MaxXzScale, 0.01f, MaxHalfSizeM);
+            const f32 HalfHeight = std::clamp(Collider.HalfHeightM * AbsoluteScale.y, 0.005f, MaxHalfSizeM);
             Built.Shape = CreateShape(JPH::CapsuleShapeSettings(HalfHeight, Radius, MaterialPtr));
             break;
         }
         case ColliderShapeKind::Cylinder: {
-            const f32 Radius = std::max(0.01f, Collider.RadiusM * MaxXzScale);
-            const f32 HalfHeight = std::max(0.01f, Collider.HalfHeightM * AbsoluteScale.y);
+            const f32 Radius = std::clamp(Collider.RadiusM * MaxXzScale, 0.01f, MaxHalfSizeM);
+            const f32 HalfHeight = std::clamp(Collider.HalfHeightM * AbsoluteScale.y, 0.01f, MaxHalfSizeM);
             const f32 ConvexRadius = std::min(0.05f, std::min(Radius, HalfHeight) * 0.45f);
             Built.Shape = CreateShape(JPH::CylinderShapeSettings(HalfHeight, Radius, ConvexRadius, MaterialPtr));
             break;
@@ -247,7 +254,8 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
     }
 
     if (Built.Shape == nullptr) {
-        const core::Vec3 ScaledHalf = glm::max(glm::abs(Collider.HalfExtentsM) * AbsoluteScale, core::Vec3{0.01f});
+        const core::Vec3 ScaledHalf =
+            glm::clamp(glm::abs(Collider.HalfExtentsM) * AbsoluteScale, core::Vec3{0.01f}, core::Vec3{MaxHalfSizeM});
         const f32 MinAxis = std::min({ScaledHalf.x, ScaledHalf.y, ScaledHalf.z});
         const f32 ConvexRadius = std::min(0.05f, MinAxis * 0.45f);
         Built.Shape = CreateShape(JPH::BoxShapeSettings(ToJoltVec3(ScaledHalf), ConvexRadius, MaterialPtr));
@@ -256,7 +264,7 @@ void WarnColliderOnce(JoltSimulationState& Sim, std::string_view MeshPath, std::
     if (Collider.LocalOffsetM != core::Vec3{0.0f} || Collider.LocalRotation != core::Quat{1.0f, 0.0f, 0.0f, 0.0f}) {
         Built.Shape = CreateShape(
             JPH::RotatedTranslatedShapeSettings(
-                ToJoltVec3(Collider.LocalOffsetM * AbsoluteScale),
+                ToJoltVec3(LimitToMaxSize(Collider.LocalOffsetM * AbsoluteScale)),
                 ToJoltQuat(Collider.LocalRotation),
                 Built.Shape
             )
@@ -297,7 +305,7 @@ JPH::BodyCreationSettings MakeStandaloneBodySettings(
     Settings.mMotionQuality =
         RigidBody.ContinuousCollisionDetection ? JPH::EMotionQuality::LinearCast : JPH::EMotionQuality::Discrete;
     Settings.mAllowedDOFs = BuildAllowedDofs(Applied.Locked);
-    if (RigidBody.MotionKind == BodyMotionKind::Dynamic) {
+    if (RigidBody.MotionKind != BodyMotionKind::Static) {
         Settings.mOverrideMassProperties = JPH::EOverrideMassProperties::CalculateInertia;
         Settings.mMassPropertiesOverride.mMass = RigidBody.MassKg;
     }
@@ -460,7 +468,7 @@ struct WantedBody {
 ) {
     const RigidBodyComponent& RigidBody = Wanted.Settings.Body;
     ColliderShape Built = BuildJoltShape(Sim, Collider, Transform.Scale, RigidBody.MotionKind);
-    JPH::BodyCreationSettings Settings = MakeStandaloneBodySettings(
+    const JPH::BodyCreationSettings Settings = MakeStandaloneBodySettings(
         Built.Shape,
         Entity,
         Transform.Position,
@@ -469,17 +477,10 @@ struct WantedBody {
         Wanted.LayerIndex,
         Wanted.IsSensor
     );
-    if (RigidBody.MotionKind == BodyMotionKind::Dynamic) {
-        const bool Resumes = BodyRun != nullptr && BodyRun->HasBody;
-        Settings.mLinearVelocity =
-            ToJoltVec3(Resumes ? BodyRun->LinearVelocityMps : RigidBody.InitialLinearVelocityMps);
-        Settings.mAngularVelocity =
-            ToJoltVec3(Resumes ? BodyRun->AngularVelocityRadPerSec : RigidBody.InitialAngularVelocityRadPerSec);
-    }
-
     const JPH::EActivation Activation =
         (RigidBody.MotionKind == BodyMotionKind::Static) ? JPH::EActivation::DontActivate : JPH::EActivation::Activate;
-    const JPH::BodyID CreatedId = Sim.JoltSystem.GetBodyInterface().CreateAndAddBody(Settings, Activation);
+    JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
+    const JPH::BodyID CreatedId = BodyInterface.CreateAndAddBody(Settings, Activation);
     if (CreatedId.IsInvalid()) {
         if (!Sim.WarnedOutOfBodies) {
             Sim.WarnedOutOfBodies = true;
@@ -490,6 +491,15 @@ struct WantedBody {
             );
         }
         return false;
+    }
+    if (RigidBody.MotionKind == BodyMotionKind::Dynamic) {
+        const bool Resumes = BodyRun != nullptr && BodyRun->HasBody;
+        // Limits the speeds to what Jolt accepts, which velocities in the creation settings must already meet.
+        BodyInterface.SetLinearAndAngularVelocity(
+            CreatedId,
+            ToJoltVec3(Resumes ? BodyRun->LinearVelocityMps : RigidBody.InitialLinearVelocityMps),
+            ToJoltVec3(Resumes ? BodyRun->AngularVelocityRadPerSec : RigidBody.InitialAngularVelocityRadPerSec)
+        );
     }
     if (BodyRun != nullptr) {
         BodyRun->HasBody = true;

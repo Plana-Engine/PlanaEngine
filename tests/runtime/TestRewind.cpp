@@ -1,5 +1,6 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <set>
 #include <string>
 #include <string_view>
@@ -12,6 +13,7 @@
 #include "ThirdPersonSampleSession.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/EditorCommandRegistry.h"
+#include "plana/anim/AnimationTuning.h"
 #include "plana/core/Json.h"
 #include "plana/platform/InputActionMap.h"
 #include "plana/platform/InputFrame.h"
@@ -306,4 +308,62 @@ TEST_CASE(
         RewindAfterPlay(runtime::InputRecordingMode::InputOnly) ==
         RewindAfterPlay(runtime::InputRecordingMode::InputAndKeyframes)
     );
+}
+
+TEST_CASE("A rewind replays with the tuning of that time and ends with the live tuning", "[runtime][rewind][tuning]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const auto Recording =
+        GENERATE(runtime::InputRecordingMode::InputOnly, runtime::InputRecordingMode::InputAndKeyframes);
+    test::ThirdPersonSampleSession Session(test::SampleSessionStart::BeforeFirstTick, Recording);
+    REQUIRE(Session.Initialized);
+    runtime::Runtime& Engine = Session.Engine;
+    const f64 TickSec = Engine.GetConfig().GetFixedTimestepSec();
+    const auto Tuning = [&Engine] {
+        return Engine.GetWorld().GetTuning<anim::AnimationTuningParams>();
+    };
+    const auto SetDistance = [&Engine](f32 Meters) {
+        REQUIRE(Engine.PatchTuning("animation", core::Json{{"lod_half_rate_distance_m", Meters}}));
+    };
+    const auto Seek = [&Engine] {
+        for (i32 Frame = 0; Frame < 1000 && Engine.GetRewindTimeline().Seeking; ++Frame) {
+            REQUIRE(Engine.StepFrames(1) == 1u);
+        }
+        REQUIRE_FALSE(Engine.GetRewindTimeline().Seeking);
+    };
+    const f32 StartDistance = Tuning().LodHalfRateDistanceM;
+    PlayFrames(Engine, 0, 240);
+    SetDistance(33.0f);
+    PlayFrames(Engine, 240, 60);
+
+    REQUIRE(Engine.RewindTo(200.0 * TickSec));
+    CHECK(Tuning().LodHalfRateDistanceM == StartDistance);
+    SECTION("after the last replayed tick") {
+        Seek();
+        CHECK(Tuning().LodHalfRateDistanceM == 33.0f);
+    }
+    SECTION("after a second rewind that starts before the first one ends") {
+        REQUIRE(Engine.RewindTo(100.0 * TickSec));
+        CHECK(Tuning().LodHalfRateDistanceM == StartDistance);
+        Seek();
+        CHECK(Tuning().LodHalfRateDistanceM == 33.0f);
+    }
+    SECTION("after a rewind that is stopped") {
+        Engine.StopReplay();
+        CHECK(Tuning().LodHalfRateDistanceM == 33.0f);
+    }
+    SECTION("with a change made while the rewind runs") {
+        const f32 Quarter = Tuning().LodQuarterRateDistanceM + 5.0f;
+        REQUIRE(Engine.PatchTuning("animation", core::Json{{"lod_quarter_rate_distance_m", Quarter}}));
+        Seek();
+        CHECK(Tuning().LodHalfRateDistanceM == 33.0f);
+        CHECK(Tuning().LodQuarterRateDistanceM == Quarter);
+    }
+    SECTION("in the recording that goes on from there") {
+        Seek();
+        const core::Result<core::Json> Built = Engine.BuildInputRecording();
+        REQUIRE(Built);
+        const core::Json& Changes = (*Built)["repeated_changes"];
+        REQUIRE(Changes.Size() == 1u);
+        CHECK(Changes[0]["tick"] == 200u);
+    }
 }

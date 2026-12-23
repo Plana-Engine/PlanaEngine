@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
 """Test for scripts/dev/build_helpers.ps1 (CTest `plana_build_helpers_test`): Remove-StaleCompilerCache removes a build
 folder's CMake cache only when the compiler it names no longer exists, as after a Visual Studio update replaces its
-MSVC folder, and Test-ExeStale compares an executable with the sources it is built from. Windows only."""
+MSVC folder, Test-ExeStale compares an executable with the sources it is built from, ConvertTo-QuotedArguments keeps
+arguments with spaces whole, and rebuild_and_restart.ps1 reads its plan as UTF-8. Windows only."""
 
+import json
 import os
 import subprocess
 import sys
@@ -69,6 +71,48 @@ class ExeStaleTest(unittest.TestCase):
             check = f"Test-ExeStale -Exe '{os.path.join(temporary, 'built.exe')}' -RepoRoot '{temporary}'"
             self.assertEqual(run_helper(check), "False")
             self.assertEqual(run_helper(check + " -SourceFolders ($EngineSourceFolders + 'tests')"), "True")
+
+
+@unittest.skipUnless(sys.platform == "win32", "the build helpers are Windows PowerShell")
+class StartedProcessTest(unittest.TestCase):
+    def test_an_argument_with_spaces_reaches_the_process_whole(self):
+        with tempfile.TemporaryDirectory(prefix="with space ") as temporary:
+            program = os.path.join(temporary, "print arguments.py")
+            with open(program, "w", encoding="utf-8") as handle:
+                handle.write("import json, sys\nprint(json.dumps(sys.argv[1:]))\n")
+            printed = run_helper(
+                f"$Arguments = ConvertTo-QuotedArguments @('{program}', '--content-root', '{temporary}', '--editor')\n"
+                f"Start-Process -FilePath '{sys.executable}' -ArgumentList $Arguments -NoNewWindow -Wait"
+            )
+            self.assertEqual(json.loads(printed), ["--content-root", temporary, "--editor"])
+
+
+@unittest.skipUnless(sys.platform == "win32", "the restart script is Windows PowerShell")
+class RestartPlanTest(unittest.TestCase):
+    def test_a_plan_with_korean_paths_is_read(self):
+        with tempfile.TemporaryDirectory(prefix="프라나 ") as temporary:
+            plan = {
+                "wait_process_id": 0,
+                "build_directory": os.path.join(temporary, "no build here"),
+                "targets": [],
+                "executable": sys.executable,
+                "argument_line": "--version",
+                "working_directory": temporary,
+                "log_path": os.path.join(temporary, "build.log"),
+                "result_path": os.path.join(temporary, "result.json"),
+            }
+            plan_path = os.path.join(temporary, "plan.json")
+            with open(plan_path, "w", encoding="utf-8") as handle:
+                json.dump(plan, handle, ensure_ascii=False)
+            script = os.path.join(ROOT, "scripts", "dev", "rebuild_and_restart.ps1")
+            subprocess.run(
+                ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", script]
+                + ["-PlanPath", plan_path],
+                capture_output=True,
+                check=True,
+            )
+            with open(plan["result_path"], encoding="ascii") as handle:
+                self.assertNotEqual(json.load(handle)["build_exit_code"], 0)
 
 
 if __name__ == "__main__":

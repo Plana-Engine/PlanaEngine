@@ -68,10 +68,10 @@ const core::TypeDescriptor& RigidBodyComponent::DescribeType() {
             .Field("InitialLinearVelocityMps", &RigidBodyComponent::InitialLinearVelocityMps)
             .Describe(
                 "World-space linear velocity [vx, vy, vz] in m/s a dynamic body starts with (its velocity after that "
-                "is RigidBodyRuntime; change it with SetBodyVelocityRequest)"
+                "is RigidBodyRuntime; change it with SetBodyVelocityRequest); at most 500 m/s"
             )
             .Field("InitialAngularVelocityRadPerSec", &RigidBodyComponent::InitialAngularVelocityRadPerSec)
-            .Describe("World-space angular velocity [wx, wy, wz] in rad/s a dynamic body starts with")
+            .Describe("World-space angular velocity [wx, wy, wz] in rad/s a dynamic body starts with; at most 47 rad/s")
             .Field("Enabled", &RigidBodyComponent::Enabled)
             .Describe("Whether this rigid body participates in physics simulation")
             .Build();

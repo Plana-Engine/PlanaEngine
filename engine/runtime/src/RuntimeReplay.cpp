@@ -110,6 +110,18 @@ std::string Runtime::ComputeSimulationStateHash() const {
     return std::format("fnv1a64:{:016x}", Hash);
 }
 
+namespace {
+
+[[nodiscard]] core::Json AllTuningToJson(const world::World& Source) {
+    core::Json Tuning = core::Json::MakeObject();
+    for (const world::TuningSlot& Slot : Source.GetTunings()) {
+        Tuning[std::string(Slot.Name)] = world::TuningFileJson(Source, Slot.Name);
+    }
+    return Tuning;
+}
+
+}  // namespace
+
 RecordedStart Runtime::CaptureRecordedStart() const {
     const world::World& StartWorld = Self->ActiveWorld;
     RecordedStart Start{
@@ -132,9 +144,7 @@ RecordedStart Runtime::CaptureRecordedStart() const {
     if (Self->Ui != nullptr) {
         Start.UiScreens = Self->Ui->GetOpenScreens();
     }
-    for (const world::TuningSlot& Slot : StartWorld.GetTunings()) {
-        Start.Tuning[std::string(Slot.Name)] = world::TuningFileJson(StartWorld, Slot.Name);
-    }
+    Start.Tuning = AllTuningToJson(StartWorld);
     if (const auto* const GameState = StartWorld.TryGetResource<gameplay::GameStateResource>()) {
         Start.GameState = GameState->Current;
     }
@@ -365,6 +375,18 @@ core::Result<core::Json> Runtime::RestoreRecordedStart(const PlayRecording& Reco
 void Runtime::StopReplay() noexcept {
     if (Self->Replay.IsRunning()) {
         Self->Replay.Phase = ReplayPhase::Stopped;
+        RestoreLiveTuning(std::exchange(Self->Replay.LiveTuning, core::Json::MakeObject()));
+    }
+}
+
+void Runtime::RestoreLiveTuning(const core::Json& LiveTuning) {
+    for (const auto& [Domain, Values] : LiveTuning.Members()) {
+        if (world::TuningFileJson(Self->ActiveWorld, Domain) == Values) {
+            continue;
+        }
+        if (const core::Result<void> Restored = ReplaceTuning(Domain, Values); !Restored) {
+            PLANA_LOG_WARN("Tuning '{}' keeps its rewound values: {}", Domain, Restored.error().Message);
+        }
     }
 }
 
@@ -421,12 +443,8 @@ void Runtime::RepeatChange(const RepeatedChange& Change) {
             case RepeatedChange::Kind::Request:
                 return SendRequestJson(Change.Name, Change.Value);
             case RepeatedChange::Kind::TuningReplace:
-                return ReplaceTuning(Change.Name, Change.Value);
             case RepeatedChange::Kind::TuningPatch:
-                if (core::Result<core::Json> Patched = PatchTuning(Change.Name, Change.Value); !Patched) {
-                    return core::Fail(std::move(Patched).error());
-                }
-                return {};
+                return WriteTuning(Change);
         }
         std::unreachable();
     };
@@ -470,6 +488,7 @@ void Runtime::FinishReplayIfDone() {
             }
         }
         Recording.KeyframeEverySec = Self->Rewind.KeyframeEverySec;
+        RestoreLiveTuning(std::exchange(Replay.LiveTuning, core::Json::MakeObject()));
         Replay.Result = core::Json{{"end_tick", Self->Stats.SimTicksExecuted}};
         PLANA_LOG_INFO("Rewound to {:.2f} s of game time", Replay.Recorded->Ticks.GetSimTimeSec(Replay.EndTick));
         return;
@@ -518,6 +537,8 @@ core::Result<core::Json> Runtime::RewindTo(f64 SimTimeSec) {
         .Recorded = Recorded,
         .FastUntilTick = EndTick,
         .EndTick = EndTick,
+        .LiveTuning =
+            Self->Replay.Phase == ReplayPhase::Rewinding ? Self->Replay.LiveTuning : AllTuningToJson(Self->ActiveWorld),
     };
     core::Json Warnings = core::Json::MakeArray();
     const std::optional<usize> KeyframeIndex = RestoreKeyframeBefore(EndTick);
@@ -531,6 +552,7 @@ core::Result<core::Json> Runtime::RewindTo(f64 SimTimeSec) {
         Self->SceneEdits = std::move(KeptEdits);
         if (!Restored) {
             Self->Rewind = {};
+            RestoreLiveTuning(Rewinding.LiveTuning);
             return Restored;
         }
         Warnings = *std::move(Restored);
