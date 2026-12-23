@@ -1,5 +1,23 @@
 {
   "button_styles": {
+    "editor_category": {
+      "disabled": {
+        "panel": "editor_category",
+        "text": "editor_disabled"
+      },
+      "hovered": {
+        "panel": "editor_row_hover",
+        "text": "editor_heading_small"
+      },
+      "normal": {
+        "panel": "editor_category",
+        "text": "editor_heading_small"
+      },
+      "pressed": {
+        "panel": "editor_row_hover",
+        "text": "editor_heading_small"
+      }
+    },
     "editor_dim": {
       "disabled": {
         "panel": "editor_dim",
@@ -327,6 +345,7 @@
     "editor_axis_z": [0.184, 0.498, 0.902, 1.0],
     "editor_bar": [0.082, 0.082, 0.082, 1.0],
     "editor_border": [0.22, 0.22, 0.22, 1.0],
+    "editor_category": [0.082, 0.082, 0.082, 1.0],
     "editor_chat_ai": [0.525, 0.859, 0.627, 1.0],
     "editor_chat_user": [0.424, 0.769, 1.0, 1.0],
     "editor_dim": [0.0, 0.0, 0.0, 0.55],
@@ -395,6 +414,9 @@
     },
     "editor_card": {
       "background_color": "editor_header"
+    },
+    "editor_category": {
+      "background_color": "editor_category"
     },
     "editor_check_box": {
       "background_color": "editor_field",

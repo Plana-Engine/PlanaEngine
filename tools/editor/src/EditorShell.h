@@ -4,7 +4,7 @@
 // regions (tab rows and splitters) and the status bar from engine://editor/ui/shell.ui.json. The 3D view fills the
 // center over the bottom panel (AI Chat, Content Browser, Output Log, Changes, Timeline, Profiler), which
 // can be hidden (the status bar then shows the buttons that bring it back); the right column stacks Outliner and
-// Details / World Settings / Project Settings. It has its own UiWorld, which reads EditorShellResource from a small
+// Details / Environment / Project Settings. It has its own UiWorld, which reads EditorShellResource from a small
 // world of its own (UiBind), and draws on the Tools layer. Every panel is one of its pages; the 3D view is a
 // TextureNode, and the dialogs, Editor Preferences and the engine help lie over the regions.
 
@@ -223,7 +223,7 @@ struct EditorShellResource {
     bool InspectorCanAdd = false;
     bool InspectorCanOpenPrefab = false;
     std::vector<EditorFieldItem> InspectorRows;
-    std::vector<EditorFieldItem> WorldSettingsRows;
+    std::vector<EditorFieldItem> EnvironmentRows;
     // The value editor under the rows (ValueEditor): the field, which of its parts show, and their texts. ValueTop is
     // the number at the top of the graph.
     bool ValueShown = false;

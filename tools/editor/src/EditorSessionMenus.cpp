@@ -355,7 +355,7 @@ void EditorSession::ImplState::UpdateShellState(f64 FrameDeltaSec) {
         UpdateHierarchyRows();
         UpdateInspectorRows();
     }
-    UpdateWorldSettingsRows();
+    UpdateEnvironmentRows();
     UpdateProjectSettingsWindow();
     UpdateOpenValue();
     // Runtime keeps the frame history independently of the graph's lifetime.

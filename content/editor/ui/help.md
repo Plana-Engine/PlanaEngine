@@ -21,7 +21,10 @@
 - Outliner: 씬에 있는 엔티티 목록입니다.
   눈 아이콘으로 숨기고 다시 보이게 합니다.
 - Details: 선택한 엔티티의 컴포넌트 값을 고칩니다.
-- World Settings: 하늘, 안개, 노출처럼 지금 연 씬의 모습을 정하는 값이고, 씬과 함께 저장됩니다.
+- Environment: 지금 연 씬의 모습을 정하는 값이고, 씬과 함께 저장됩니다.
+  Env. Light에는 태양, 하늘, 안개가, Post Process에는 노출, 화면 효과, 툰 셰이딩이 있습니다.
+  피사계 심도(Depth Of Field)는 카메라를 선택하고 Details에서 고칩니다.
+- 드물게 고치는 값은 접힌 Advanced 줄 안에 있습니다. 검색하면 접힌 값도 찾습니다.
 - Project Settings: 렌더링, 입력, 물리처럼 모든 씬이 함께 쓰는 값이고, `config` 폴더의 파일에 저장됩니다.
   Edit > Project Settings({keys:open_project_settings})로 열고, 왼쪽에서 종류를 고릅니다.
   검색은 모든 종류에서 찾고, 종류를 누르면 그 안으로 좁힙니다.
@@ -70,7 +73,7 @@
 - 컴포넌트는 Details의 + Add Component 버튼으로 더합니다.
 
 ## 색과 커브
-- Details, World Settings, Project Settings에서 색 칸을 누르면 아래에 색 고르기가 열립니다.
+- Details, Environment, Project Settings에서 색 칸을 누르면 아래에 색 고르기가 열립니다.
 - 파티클의 커브나 그라데이션 그림을 누르면 키를 끌어 옮길 수 있습니다.
   빈 곳을 누르면 키가 생기고, 고른 키는 Remove key 버튼으로 지웁니다.
 - 한 번 끈 것은 되돌리기 한 번으로 돌아갑니다.

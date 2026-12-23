@@ -507,63 +507,95 @@ std::vector<EditorSession::ImplState::DialogChoice> EditorSession::ImplState::Li
     return Choices;
 }
 
-void EditorSession::ImplState::UpdateWorldSettingsRows() {
-    if (Shell.GetSelectedTab("details") != "world_settings"_id) {
+void EditorSession::ImplState::UpdateEnvironmentRows() {
+    if (Shell.GetSelectedTab("details") != "environment"_id) {
         return;
     }
-    WorldSettingsRows = FieldRows{};
-    AddSceneLookRows();
-    WorldSettingsRows.KeepMatching(DetailsSearch);
-    DrawValuePreviews("world_settings", WorldSettingsRows, Shell);
-    Shell.GetResource().WorldSettingsRows = std::move(WorldSettingsRows.Items);
+    EnvironmentRows = FieldRows{};
+    AddLookRows();
+    EnvironmentRows.KeepMatching(DetailsSearch);
+    DrawValuePreviews("environment", EnvironmentRows, Shell);
+    Shell.GetResource().EnvironmentRows = std::move(EnvironmentRows.Items);
 }
 
-void EditorSession::ImplState::AddSceneLookRows() {
+void EditorSession::ImplState::AddLookRows() {
+    struct LookSection {
+        std::string_view Label;
+        world::EntityId Entity;
+        std::string_view Component;
+    };
     const world::World& WorldRef = RuntimePtr->GetWorld();
-    // The entities the renderer takes the scene's look from, each with the look components it can have.
-    const std::array<std::pair<world::EntityId, std::vector<std::string_view>>, 3> Looks{{
-        {WorldRef.Find<world::EnvironmentComponent>(),
-         {world::EnvironmentComponent::DescribeType().Name,
-          render_extract::FogComponent::DescribeType().Name,
-          render_extract::ToonComponent::DescribeType().Name}},
-        {FindSun(WorldRef), {world::DirectionalLightComponent::DescribeType().Name}},
-        {world::ActiveCameraOf(WorldRef),
-         {world::ExposureComponent::DescribeType().Name,
-          render_extract::PostProcessComponent::DescribeType().Name,
-          world::DepthOfFieldComponent::DescribeType().Name}},
+    // The entities the renderer takes the scene's look from.
+    const world::EntityId Sun = FindSun(WorldRef);
+    const world::EntityId Sky = WorldRef.Find<world::EnvironmentComponent>();
+    const world::EntityId Camera = world::ActiveCameraOf(WorldRef);
+    const std::array<LookSection, 3> Light{{
+        {"Sun", Sun, world::DirectionalLightComponent::DescribeType().Name},
+        {"Sky", Sky, world::EnvironmentComponent::DescribeType().Name},
+        {"Fog", Sky, render_extract::FogComponent::DescribeType().Name},
+    }};
+    const std::array<LookSection, 3> PostProcess{{
+        {"Exposure", Camera, world::ExposureComponent::DescribeType().Name},
+        {"Effects", Camera, render_extract::PostProcessComponent::DescribeType().Name},
+        {"Toon Shading", Sky, render_extract::ToonComponent::DescribeType().Name},
     }};
     const bool OnPreviewStage = RuntimePtr->IsPreviewStageShown();
-    for (const auto& [Entity, Components] : Looks) {
-        if (!WorldRef.IsAlive(Entity)) {
-            continue;
+    const auto FindPool = [&](const LookSection& Look) -> const world::IComponentPool* {
+        if (!WorldRef.IsAlive(Look.Entity)) {
+            return nullptr;
         }
-        const std::string_view Kept =
-            OnPreviewStage && WorldRef.IsSpawnedAtRuntime(Entity) ? "preview only, not saved" : "";
-        for (const world::IComponentPool* Pool : WorldRef.GetEntityComponentPools(Entity)) {
-            const core::TypeDescriptor& Component = Pool->GetTypeDescriptor();
-            if (!std::ranges::contains(Components, Component.Name)) {
+        for (const world::IComponentPool* Pool : WorldRef.GetEntityComponentPools(Look.Entity)) {
+            if (Pool->GetTypeDescriptor().Name == Look.Component) {
+                return Pool;
+            }
+        }
+        return nullptr;
+    };
+    const auto AddCategory = [&](std::string_view Category, std::span<const LookSection> Looks) {
+        const bool Empty = std::ranges::none_of(Looks, [&](const LookSection& Look) {
+            return FindPool(Look) != nullptr;
+        });
+        if (Empty || !EnvironmentRows.AddCategory(Category, Category, Sections)) {
+            return;
+        }
+        for (const LookSection& Look : Looks) {
+            if (!WorldRef.IsAlive(Look.Entity)) {
                 continue;
             }
-            const usize First = WorldSettingsRows.Items.size();
-            WorldSettingsRows.AddSection(
+            const bool OnlyPreview = OnPreviewStage && WorldRef.IsSpawnedAtRuntime(Look.Entity);
+            const world::IComponentPool* const Pool = FindPool(Look);
+            if (Pool == nullptr) {
+                if (!OnlyPreview) {
+                    EnvironmentRows.AddButton(
+                        FieldOwnerKind::Component,
+                        Look.Component,
+                        FieldButton::Add,
+                        std::format("+ Add {}", Look.Label)
+                    );
+                    EnvironmentRows.Sources.back().Entity = WorldRef.GetUuid(Look.Entity);
+                }
+                continue;
+            }
+            const usize First = EnvironmentRows.Items.size();
+            EnvironmentRows.AddSection(
                 FieldSection{
-                    .Section = std::format("Scene Look/{}", Component.Name),
-                    .Label = std::format(
-                        "Scene Look: {} ({})",
-                        SpaceWords(Component.Name),
-                        Kept.empty() ? EntityLabel(WorldRef, Entity) : std::string(Kept)
-                    ),
+                    .Section = std::format("{}/{}", Category, Look.Component),
+                    .Label = std::string(Look.Label),
                     .OwnerKind = FieldOwnerKind::Component,
-                    .Owner = Component.Name,
-                    .Entity = WorldRef.GetUuid(Entity),
+                    .Owner = std::string(Look.Component),
+                    .Entity = WorldRef.GetUuid(Look.Entity),
                 },
-                Component,
-                Pool->GetRaw(Entity),
+                Pool->GetTypeDescriptor(),
+                Pool->GetRaw(Look.Entity),
                 Sections
             );
-            MarkUnsavedFields(WorldSettingsRows, First);
+            EnvironmentRows.Items[First].Note =
+                OnlyPreview ? "preview only, not saved" : EntityLabel(WorldRef, Look.Entity);
+            MarkUnsavedFields(EnvironmentRows, First);
         }
-    }
+    };
+    AddCategory("Env. Light", Light);
+    AddCategory("Post Process", PostProcess);
 }
 
 void EditorSession::ImplState::UpdateProjectSettingsWindow() {
@@ -708,7 +740,7 @@ bool EditorSession::ImplState::TakeAddedKey(const platform::InputFrame& Keys) {
 
 void EditorSession::ImplState::RunFieldRowAction(const ui::UiRequestedAction& Action) {
     const FieldRows* const Rows = Action.List == "inspector_rows"_id ? &InspectorRows
-        : Action.List == "world_settings_rows"_id                    ? &WorldSettingsRows
+        : Action.List == "environment_rows"_id                       ? &EnvironmentRows
         : Action.List == "project_settings_rows"_id                  ? &ProjectSettingsRows
                                                                      : nullptr;
     const FieldRowSource* const Row = Rows != nullptr ? Rows->Find(Action) : nullptr;
@@ -726,7 +758,7 @@ void EditorSession::ImplState::RunFieldRowAction(const ui::UiRequestedAction& Ac
         }
         return;
     }
-    if (Row->Kind == FieldRowKind::Header || Row->Kind == FieldRowKind::Group) {
+    if (Row->OpensRows()) {
         // A search shows every section open, so there is nothing to close until it is cleared.
         FieldSections& Flipped = Rows == &ProjectSettingsRows ? ProjectSections : Sections;
         if (!Flipped.ShowAll) {
@@ -790,8 +822,8 @@ EditorSession::ImplState::ShownFieldRows EditorSession::ImplState::GetShownField
         return {.List = "project_settings_rows", .Sources = ProjectSettingsRows.Sources};
     }
     const core::StringId Page = Shell.GetSelectedTab("details");
-    if (Page == "world_settings"_id) {
-        return {.List = "world_settings_rows", .Sources = WorldSettingsRows.Sources};
+    if (Page == "environment"_id) {
+        return {.List = "environment_rows", .Sources = EnvironmentRows.Sources};
     }
     return {.List = "inspector_rows", .Sources = InspectorRows.Sources};
 }
@@ -867,6 +899,9 @@ void EditorSession::ImplState::RunFieldButton(const FieldRowSource& Row) {
             RunEffectButton(Row);
             return;
         case FieldOwnerKind::Component:
+            if (Row.Entity.has_value()) {
+                EditComponent(*Row.Entity, Row.Owner, core::Json::MakeObject());
+            }
             return;
     }
 }

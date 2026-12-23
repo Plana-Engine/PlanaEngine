@@ -185,7 +185,7 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("InspectorCanAdd", &EditorShellResource::InspectorCanAdd)
             .Field("InspectorCanOpenPrefab", &EditorShellResource::InspectorCanOpenPrefab)
             .Field("InspectorRows", &EditorShellResource::InspectorRows)
-            .Field("WorldSettingsRows", &EditorShellResource::WorldSettingsRows)
+            .Field("EnvironmentRows", &EditorShellResource::EnvironmentRows)
             .Field("ValueShown", &EditorShellResource::ValueShown)
             .Field("ValueTitle", &EditorShellResource::ValueTitle)
             .Field("ValueHasKeys", &EditorShellResource::ValueHasKeys)

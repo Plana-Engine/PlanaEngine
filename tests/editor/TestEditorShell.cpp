@@ -236,7 +236,7 @@ TEST_CASE("plana::editor shell lays out the menu bar and one page per region", "
     CHECK(View.SizePixels.y > 100.0f);
     CHECK_FALSE(Test.Session.FindShellNode("page_content_browser").has_value());
     CHECK_FALSE(Test.Session.FindShellNode("page_profiler").has_value());
-    CHECK_FALSE(Test.Session.FindShellNode("page_world_settings").has_value());
+    CHECK_FALSE(Test.Session.FindShellNode("page_environment").has_value());
     CHECK_FALSE(Test.Session.FindShellNode("project_settings_window").has_value());
     CHECK_FALSE(Test.Session.FindShellNode("menu_file_popup").has_value());
     // The status bar spans the bottom edge under the regions.
@@ -547,8 +547,8 @@ TEST_CASE("plana::editor shell tabs switch pages and splitters resize regions", 
     CHECK_FALSE(Test.Session.IsContentBrowserShown());
     CHECK(Test.Session.FindShellNode("output_log_rows").has_value());
 
-    Test.Click(ShellTestEditor::Center(Test.Node("tab_world_settings")));
-    CHECK(Test.Session.FindShellNode("page_world_settings").has_value());
+    Test.Click(ShellTestEditor::Center(Test.Node("tab_environment")));
+    CHECK(Test.Session.FindShellNode("page_environment").has_value());
     CHECK_FALSE(Test.Session.FindShellNode("page_details").has_value());
 
     const f32 Height = Test.Node("page_outliner").SizePixels.y;
@@ -866,6 +866,16 @@ TEST_CASE("plana::editor Details names read as words and are found with or witho
     CHECK(editor::SpaceWords("UIScale") == "UI Scale");
     CHECK(editor::SpaceWords("Ev100") == "Ev100");
     CHECK(editor::SpaceWords("") == "");
+    const auto Shown = [](std::string_view Name) {
+        const editor::NameAndUnit Split = editor::SplitUnit(Name);
+        return std::format("{}|{}", Split.Name, Split.Unit);
+    };
+    CHECK(Shown("BaseHeightM") == "Base Height|m");
+    CHECK(Shown("DensityPerM") == "Density|1/m");
+    CHECK(Shown("TurnSpeedDegPerSec") == "Turn Speed|°/s");
+    CHECK(Shown("ShutterFraction") == "Shutter Fraction|");
+    CHECK(Shown("Deg") == "Deg|");
+    CHECK(Shown("PerSec") == "Per|s");
 
     ShellTestEditor Test;
     if (!Test.Started) {
@@ -943,7 +953,7 @@ TEST_CASE("plana::editor a slider drag is one undo step and keeps agents off the
     CHECK(Test.Commands.Invoke("entity_patch", Rename, Agent).has_value());
 }
 
-TEST_CASE("plana::editor World Settings edits the scene look without a selection", "[editor][shell][undo]") {
+TEST_CASE("plana::editor Environment edits the scene look without a selection", "[editor][shell][undo]") {
     ShellTestEditor Test;
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
@@ -964,14 +974,14 @@ TEST_CASE("plana::editor World Settings edits the scene look without a selection
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     Test.Session.SelectEntity({});
-    Test.Click(ShellTestEditor::Center(Test.Node("tab_world_settings")));
+    Test.Click(ShellTestEditor::Center(Test.Node("tab_environment")));
     Test.Click(ShellTestEditor::Center(Test.Node("details_search")));
     Test.Engine.GetPlatform().InjectTextInput("active_camera");
     REQUIRE(Test.Engine.StepFrames(2) == 2);
 
-    // Only the active camera's Exposure section is left: its header, then Ev100. Rows are 24 px tall.
-    const ui::UiNodeRect List = Test.Node("world_settings_rows");
-    Test.Click(List.MinPixels + core::Vec2{List.SizePixels.x * 0.5f, 24.0f + 12.0f});
+    // Only the active camera's Exposure section is left: its category, its header, then Ev100. Rows are 24 px tall.
+    const ui::UiNodeRect List = Test.Node("environment_rows");
+    Test.Click(List.MinPixels + core::Vec2{List.SizePixels.x * 0.5f, (24.0f * 2.0f) + 12.0f});
     REQUIRE(Test.Engine.StepFrames(1) == 1);
     CHECK(World.Get<world::ExposureComponent>(ActiveCamera).Ev100 != Start);
     CHECK(World.Get<world::ExposureComponent>(OtherCamera).Ev100 == Start);
@@ -983,7 +993,30 @@ TEST_CASE("plana::editor World Settings edits the scene look without a selection
     CHECK(World.Get<world::ExposureComponent>(ActiveCamera).Ev100 == Start);
 }
 
-TEST_CASE("plana::editor World Settings opens a group of fields with its row", "[editor][shell]") {
+TEST_CASE("plana::editor Environment adds a missing look component to the entity it belongs to", "[editor][shell]") {
+    ShellTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    Test.Engine.ClearWorldScene("empty");
+    world::World& World = Test.Engine.GetWorld();
+    const world::EntityId Sky = World.Spawn("sky");
+    World.AddOrReplace<world::EnvironmentComponent>(Sky);
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    Test.Click(ShellTestEditor::Center(Test.Node("tab_environment")));
+    Test.Click(ShellTestEditor::Center(Test.Node("details_search")));
+    Test.Engine.GetPlatform().InjectTextInput("Add Fog");
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+
+    // The category, then the button. Rows are 24 px tall.
+    const ui::UiNodeRect List = Test.Node("environment_rows");
+    Test.Click(List.MinPixels + core::Vec2{60.0f, 24.0f + 12.0f});
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK(World.Has<render_extract::FogComponent>(Sky));
+}
+
+TEST_CASE("plana::editor Environment opens a group of fields with its row", "[editor][shell]") {
     ShellTestEditor Test;
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
@@ -997,16 +1030,17 @@ TEST_CASE("plana::editor World Settings opens a group of fields with its row", "
     const bool Start = World.AddOrReplace<render_extract::PostProcessComponent>(Camera).MotionBlur.Enabled;
     REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
     REQUIRE(Test.Engine.StepFrames(2) == 2);
-    Test.Click(ShellTestEditor::Center(Test.Node("tab_world_settings")));
+    Test.Click(ShellTestEditor::Center(Test.Node("tab_environment")));
     REQUIRE(Test.Engine.StepFrames(1) == 1);
 
-    // PostProcess is the only look component: its header, its plain fields, then one closed row per group, MotionBlur
-    // first. Rows are 24 px tall.
+    // PostProcess is the only look component: its category, its header, its usual plain fields, then one closed row per
+    // group, MotionBlur first. Rows are 24 px tall.
     const std::vector<core::FieldDescriptor>& Fields = render_extract::PostProcessComponent::DescribeType().Fields;
-    const auto GroupRow = static_cast<f32>(1 + std::ranges::count_if(Fields, [](const core::FieldDescriptor& Field) {
-                                               return !Field.CppName.contains('.');
+    const auto GroupRow = static_cast<f32>(2 + std::ranges::count_if(Fields, [](const core::FieldDescriptor& Field) {
+                                               return !Field.CppName.contains('.') &&
+                                                   !core::HasFieldFlag(Field.Flags, core::FieldFlags::Advanced);
                                            }));
-    const ui::UiNodeRect List = Test.Node("world_settings_rows");
+    const ui::UiNodeRect List = Test.Node("environment_rows");
     const core::Vec2 OnGroup = List.MinPixels + core::Vec2{60.0f, (24.0f * GroupRow) + 12.0f};
     // The check box of the row under it starts right after the label (44% of the row).
     const core::Vec2 OnEnabled =
@@ -1020,7 +1054,7 @@ TEST_CASE("plana::editor World Settings opens a group of fields with its row", "
     CHECK(MotionBlurEnabled() != Start);
     render::ImageRgba8 Image{};
     REQUIRE(Test.Engine.RenderAndCaptureOffscreen(Image, true));
-    test::SaveTestImage("editor_world_settings_group", Image);
+    test::SaveTestImage("editor_environment_group", Image);
 
     // Closed again, the same place holds the next group's row.
     Test.Click(OnGroup);
@@ -1029,7 +1063,7 @@ TEST_CASE("plana::editor World Settings opens a group of fields with its row", "
     CHECK(MotionBlurEnabled() != Start);
 }
 
-TEST_CASE("plana::editor Project Settings lists the tunings, World Settings does not", "[editor][shell]") {
+TEST_CASE("plana::editor Project Settings lists the tunings, Environment does not", "[editor][shell]") {
     ShellTestEditor Test;
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
@@ -1065,12 +1099,12 @@ TEST_CASE("plana::editor Project Settings lists the tunings, World Settings does
     Test.Click(ShellTestEditor::Center(Test.Node("project_settings_close")));
     CHECK_FALSE(Test.Session.IsProjectSettingsOpen());
 
-    Test.Click(ShellTestEditor::Center(Test.Node("tab_world_settings")));
+    Test.Click(ShellTestEditor::Center(Test.Node("tab_environment")));
     REQUIRE(Test.Engine.StepFrames(1) == 1);
     Test.Click(ShellTestEditor::Center(Test.Node("details_search")));
     Test.Engine.GetPlatform().InjectTextInput("AutoExposureEnabled");
     REQUIRE(Test.Engine.StepFrames(2) == 2);
-    ClickField("world_settings_rows");
+    ClickField("environment_rows");
     CHECK(Tuning.AutoExposureEnabled != Start);
 }
 

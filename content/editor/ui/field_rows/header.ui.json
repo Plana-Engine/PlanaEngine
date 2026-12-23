@@ -114,6 +114,44 @@
       }
     },
     {
+      "name": "note",
+      "components": {
+        "ChildOf": {
+          "parent": "row"
+        },
+        "Node": {
+          "flex_shrink_factor": 0,
+          "margin_right": "6px"
+        }
+      }
+    },
+    {
+      "name": "note_text",
+      "components": {
+        "ChildOf": {
+          "parent": "note"
+        },
+        "Node": {
+          "flex_shrink_factor": 0
+        },
+        "Text": {
+          "key": "editor.text",
+          "style": "editor_small"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.note",
+              "to": "Text.args.text"
+            }
+          ]
+        }
+      }
+    },
+    {
       "name": "remove",
       "components": {
         "Button": {
