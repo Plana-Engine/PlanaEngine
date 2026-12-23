@@ -45,6 +45,11 @@ struct GameStateResource {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+// Only a scene with one runs the game's flow (title, rounds) by itself: a new level stays empty.
+struct GameStartComponent {
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 struct GameStateChangeRequest {
     core::StringId Next;
 
