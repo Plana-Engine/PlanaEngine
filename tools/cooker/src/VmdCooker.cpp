@@ -313,8 +313,11 @@ constexpr usize VmdVisibilityKeyBytes = 9;
     return static_cast<f32>(Curve(Ay, By, 0.5 * (Low + High)));
 }
 
+// Each row of 16 bytes starts with its own curve (X, Y, Z, rotation) at every fourth byte. The first row repeats the
+// other curves in between, but there MMD stores its physics toggle over the first bytes of Z and rotation.
 [[nodiscard]] f32 BoneCurve(const std::array<u8, 64>& Interp, usize Curve, f32 T) noexcept {
-    return EvaluateBezier(Interp[Curve], Interp[Curve + 4u], Interp[Curve + 8u], Interp[Curve + 12u], T);
+    const usize Row = Curve * 16u;
+    return EvaluateBezier(Interp[Row], Interp[Row + 4u], Interp[Row + 8u], Interp[Row + 12u], T);
 }
 
 [[nodiscard]] f32 CameraCurve(const std::array<u8, 24>& Interp, usize Curve, f32 T) noexcept {
