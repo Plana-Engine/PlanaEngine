@@ -15,6 +15,7 @@
 #include "plana/asset/AssetManager.h"
 #include "plana/core/Json.h"
 #include "plana/gameplay/CameraRig.h"
+#include "plana/gameplay/CameraShake.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/gameplay/Interaction.h"
 #include "plana/gameplay/KinematicMover.h"
@@ -33,6 +34,7 @@ void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
     physics::PhysicsWorld::RegisterComponents(TargetWorld);
     anim::AnimationEngine::RegisterComponents(TargetWorld);
     gameplay::RegisterCameraRigComponents(TargetWorld);
+    gameplay::RegisterCameraShakeTypes(TargetWorld);
     gameplay::RegisterPlayerComponents(TargetWorld);
     gameplay::RegisterGameStateTypes(TargetWorld);
     gameplay::RegisterSaveGameTypes(TargetWorld);
@@ -109,7 +111,7 @@ bool Runtime::SubmitPlayerInput(u32 Slot, const platform::ResolvedInputActions& 
     if (Slot == 0u || Slot >= gameplay::MaxPlayerSlots) {
         return false;
     }
-    Self->SubmittedPlayerInputs.Slots[Slot] = Actions;
+    Self->SubmittedPlayerInputs[Slot] = Actions;
     Self->PlayerInputSubmitted = true;
     return true;
 }
@@ -235,7 +237,7 @@ bool Runtime::IsSceneGameModuleMismatched() const noexcept {
 }
 
 const platform::InputActionMap& Runtime::GetInputActionMap() const noexcept {
-    return Self->InputActions;
+    return Self->InputActions[0];
 }
 
 physics::PhysicsWorld& Runtime::GetPhysicsWorld() noexcept {
