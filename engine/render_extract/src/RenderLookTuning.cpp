@@ -2,9 +2,12 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <charconv>
 #include <cmath>
 #include <format>
+#include <optional>
+#include <ranges>
 
 #include "plana/core/Json.h"
 #include "plana/platform/FileSystem.h"
@@ -27,29 +30,106 @@ namespace {
     return Text;
 }
 
-[[nodiscard]] usize ParseFloats(std::string_view Line, f32* OutValues, usize MaxCount) noexcept {
-    usize Count = 0;
-    usize Cursor = 0;
-    while (Cursor < Line.size() && Count < MaxCount) {
-        while (Cursor < Line.size() && (Line[Cursor] == ' ' || Line[Cursor] == '\t')) {
-            ++Cursor;
+// The first Count numbers of Text, separated by spaces or tabs.
+template <usize Count>
+[[nodiscard]] std::optional<std::array<f32, Count>> ParseNumbers(std::string_view Text) {
+    std::array<f32, Count> Numbers{};
+    for (f32& Number : Numbers) {
+        Text = TrimAscii(Text);
+        const std::string_view Word = Text.substr(0, Text.find_first_of(" \t"));
+        const char* const WordEnd = Word.data() + Word.size();
+        const auto [ParsedEnd, Error] = std::from_chars(Word.data(), WordEnd, Number);
+        if (Error != std::errc{} || ParsedEnd != WordEnd || !std::isfinite(Number)) {
+            return std::nullopt;
         }
-        usize End = Cursor;
-        while (End < Line.size() && Line[End] != ' ' && Line[End] != '\t') {
-            ++End;
-        }
-        if (End == Cursor) {
-            break;
-        }
-        f32 Parsed = 0.0f;
-        const auto Result = std::from_chars(Line.data() + Cursor, Line.data() + End, Parsed);
-        if (Result.ec != std::errc{} || Result.ptr != Line.data() + End || !std::isfinite(Parsed)) {
-            return 0u;
-        }
-        OutValues[Count++] = Parsed;
-        Cursor = End;
+        Text.remove_prefix(Word.size());
     }
-    return Count;
+    return Numbers;
+}
+
+[[nodiscard]] core::Result<core::Vec3> ParseCubeRow(std::string_view Text, std::string_view What) {
+    const std::optional<std::array<f32, 3>> Numbers = ParseNumbers<3>(Text);
+    if (!Numbers) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(".cube LUT {} needs three numbers: '{}'", What, Text)
+        );
+    }
+    return core::Vec3{(*Numbers)[0], (*Numbers)[1], (*Numbers)[2]};
+}
+
+struct CubeLut {
+    u32 Size = 0;
+    core::Vec3 DomainMin{0.0f, 0.0f, 0.0f};
+    core::Vec3 DomainMax{1.0f, 1.0f, 1.0f};
+    // Red runs fastest, then green, then blue.
+    std::vector<core::Vec3> Colors;
+};
+
+[[nodiscard]] core::Result<void> ReadCubeSize(std::string_view Text, CubeLut& Out) {
+    const std::optional<std::array<f32, 1>> Parsed = ParseNumbers<1>(Text);
+    const f32 Size = Parsed ? Parsed->front() : 0.0f;
+    if (Size < 2.0f || Size > 64.0f || Size != std::floor(Size)) {
+        return core::Fail(core::ErrorCode::InvalidData, "LUT_3D_SIZE must be an integer within [2, 64]");
+    }
+    Out.Size = static_cast<u32>(Size);
+    return {};
+}
+
+[[nodiscard]] core::Result<void> ReadCubeLine(std::string_view Line, CubeLut& Out) {
+    const bool IsKeyword = std::isalpha(static_cast<unsigned char>(Line.front())) != 0;
+    if (!IsKeyword) {
+        const core::Result<core::Vec3> Color = ParseCubeRow(Line, "data row");
+        if (!Color) {
+            return core::Fail(Color.error());
+        }
+        Out.Colors.push_back(*Color);
+        return {};
+    }
+    const std::string_view Keyword = Line.substr(0, Line.find_first_of(" \t"));
+    const std::string_view Value = Line.substr(Keyword.size());
+    if (Keyword == "LUT_1D_SIZE") {
+        return core::Fail(core::ErrorCode::InvalidData, "1D .cube LUTs are not supported (LUT_3D_SIZE required)");
+    }
+    if (Keyword == "LUT_3D_SIZE") {
+        return ReadCubeSize(Value, Out);
+    }
+    if (Keyword == "DOMAIN_MIN" || Keyword == "DOMAIN_MAX") {
+        const core::Result<core::Vec3> Bound = ParseCubeRow(Value, Keyword);
+        if (!Bound) {
+            return core::Fail(Bound.error());
+        }
+        (Keyword == "DOMAIN_MIN" ? Out.DomainMin : Out.DomainMax) = *Bound;
+    }
+    return {};
+}
+
+[[nodiscard]] core::Result<CubeLut> ParseCubeLut(std::string_view CubeText) {
+    CubeLut Lut;
+    for (const auto TextLine : std::views::split(CubeText, '\n')) {
+        const std::string_view Line = TrimAscii(std::string_view(TextLine.begin(), TextLine.end()));
+        if (Line.empty() || Line.front() == '#') {
+            continue;
+        }
+        if (core::Result<void> Read = ReadCubeLine(Line, Lut); !Read) {
+            return core::Fail(std::move(Read).error());
+        }
+    }
+    if (Lut.Size == 0u) {
+        return core::Fail(core::ErrorCode::InvalidData, "missing LUT_3D_SIZE");
+    }
+    const usize Expected = static_cast<usize>(Lut.Size) * Lut.Size * Lut.Size;
+    if (Lut.Colors.size() != Expected) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(".cube LUT has {} rows, expected {}", Lut.Colors.size(), Expected)
+        );
+    }
+    const core::Vec3 Range = Lut.DomainMax - Lut.DomainMin;
+    if (!(Range.x > 1e-6f) || !(Range.y > 1e-6f) || !(Range.z > 1e-6f)) {
+        return core::Fail(core::ErrorCode::InvalidData, "DOMAIN_MAX must be greater than DOMAIN_MIN");
+    }
+    return Lut;
 }
 
 void RegisterAdvancedExposure(core::TypeBuilder<RenderTuningParams>& Builder) {
@@ -929,96 +1009,26 @@ render::RenderVolumetricSettings FogComponent::ToRenderSettings() const {
 }
 
 core::Result<CubeLutStrip> ParseCubeLutToStrip(std::string_view CubeText) {
-    u32 Size = 0;
-    core::Vec3 DomainMin{0.0f, 0.0f, 0.0f};
-    core::Vec3 DomainMax{1.0f, 1.0f, 1.0f};
-    std::vector<core::Vec3> Entries;
-
-    usize Cursor = 0;
-    while (Cursor <= CubeText.size()) {
-        usize LineEnd = CubeText.find('\n', Cursor);
-        if (LineEnd == std::string_view::npos) {
-            LineEnd = CubeText.size();
-        }
-        const std::string_view Line = TrimAscii(CubeText.substr(Cursor, LineEnd - Cursor));
-        Cursor = LineEnd + 1u;
-        if (Line.empty() || Line.front() == '#') {
-            continue;
-        }
-
-        const auto StartsWith = [&Line](std::string_view Prefix) {
-            return Line.size() > Prefix.size() && Line.starts_with(Prefix);
-        };
-        if (StartsWith("TITLE")) {
-            continue;
-        }
-        if (StartsWith("LUT_1D_SIZE")) {
-            return core::Fail(core::ErrorCode::InvalidData, "1D .cube LUTs are not supported (LUT_3D_SIZE required)");
-        }
-        if (StartsWith("LUT_3D_SIZE")) {
-            f32 Parsed = 0.0f;
-            if (ParseFloats(TrimAscii(Line.substr(11)), &Parsed, 1u) != 1u || Parsed < 2.0f || Parsed > 64.0f ||
-                Parsed != std::floor(Parsed)) {
-                return core::Fail(core::ErrorCode::InvalidData, "LUT_3D_SIZE must be an integer within [2, 64]");
-            }
-            Size = static_cast<u32>(Parsed);
-            Entries.reserve(static_cast<usize>(Size) * Size * Size);
-            continue;
-        }
-        if (StartsWith("DOMAIN_MIN") || StartsWith("DOMAIN_MAX")) {
-            std::array<f32, 3> Values{};
-            if (ParseFloats(TrimAscii(Line.substr(10)), Values.data(), 3u) != 3u) {
-                return core::Fail(core::ErrorCode::InvalidData, "DOMAIN_MIN / DOMAIN_MAX require three numbers");
-            }
-            (StartsWith("DOMAIN_MIN") ? DomainMin : DomainMax) = core::Vec3{Values[0], Values[1], Values[2]};
-            continue;
-        }
-        if ((Line.front() >= 'A' && Line.front() <= 'Z') || (Line.front() >= 'a' && Line.front() <= 'z')) {
-            continue;
-        }
-
-        std::array<f32, 3> Rgb{};
-        if (ParseFloats(Line, Rgb.data(), 3u) != 3u) {
-            return core::Fail(core::ErrorCode::InvalidData, "malformed .cube LUT data row (expected three numbers)");
-        }
-        Entries.emplace_back(Rgb[0], Rgb[1], Rgb[2]);
+    const core::Result<CubeLut> Lut = ParseCubeLut(CubeText);
+    if (!Lut) {
+        return core::Fail(Lut.error());
     }
-
-    if (Size < 2u) {
-        return core::Fail(core::ErrorCode::InvalidData, "missing LUT_3D_SIZE");
-    }
-    const usize Expected = static_cast<usize>(Size) * Size * Size;
-    if (Entries.size() != Expected) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            std::format(".cube LUT has {} rows, expected {}", Entries.size(), Expected)
-        );
-    }
-    const core::Vec3 Range = DomainMax - DomainMin;
-    if (!(Range.x > 1e-6f) || !(Range.y > 1e-6f) || !(Range.z > 1e-6f)) {
-        return core::Fail(core::ErrorCode::InvalidData, "DOMAIN_MAX must be greater than DOMAIN_MIN");
-    }
-
-    CubeLutStrip Lut{.Size = Size};
-    std::vector<u8>& OutStripRgba8 = Lut.StripRgba8;
-    OutStripRgba8.assign(Expected * 4ULL, 255u);
-    const auto ToByte = [](f32 Value) {
-        return static_cast<u8>(std::lround(std::clamp(Value, 0.0f, 1.0f) * 255.0f));
-    };
-    for (u32 B = 0; B < Size; ++B) {
-        for (u32 G = 0; G < Size; ++G) {
-            for (u32 Rr = 0; Rr < Size; ++Rr) {
-                const core::Vec3 Normalized =
-                    (Entries[(static_cast<usize>(B) * Size + G) * Size + Rr] - DomainMin) / Range;
-                const usize Px = static_cast<usize>(B) * Size + Rr;
-                const usize Base = (static_cast<usize>(G) * Size * Size + Px) * 4ULL;
-                OutStripRgba8[Base + 0] = ToByte(Normalized.x);
-                OutStripRgba8[Base + 1] = ToByte(Normalized.y);
-                OutStripRgba8[Base + 2] = ToByte(Normalized.z);
+    // The blue slices stand side by side: each is Size x Size pixels, red to the right and green down.
+    const usize Size = Lut->Size;
+    CubeLutStrip Strip{.Size = Lut->Size};
+    Strip.StripRgba8.reserve(Size * Size * Size * 4u);
+    for (usize Green = 0; Green < Size; ++Green) {
+        for (usize Blue = 0; Blue < Size; ++Blue) {
+            for (usize Red = 0; Red < Size; ++Red) {
+                const core::Vec3& Color = Lut->Colors[((Blue * Size) + Green) * Size + Red];
+                const core::Vec3 Normalized = (Color - Lut->DomainMin) / (Lut->DomainMax - Lut->DomainMin);
+                for (const f32 Channel : {Normalized.x, Normalized.y, Normalized.z, 1.0f}) {
+                    Strip.StripRgba8.push_back(static_cast<u8>(std::lround(std::clamp(Channel, 0.0f, 1.0f) * 255.0f)));
+                }
             }
         }
     }
-    return Lut;
+    return Strip;
 }
 
 void RenderLookLutCache::Resolve(

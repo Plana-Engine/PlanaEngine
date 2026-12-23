@@ -53,6 +53,21 @@ struct MeshCookWork;
 
 // One CookGltfFile call. The stages run in Run() order and share the state below; a stage's failure stops the cook.
 // CookGltfTexture and CookSidecarTexture leave a texture that does not cook out: they warn and write no output.
+struct AnimationChannelSource {
+    usize TargetNode = 0;
+    const fastgltf::Accessor& Times;
+    const fastgltf::Accessor& Values;
+    fastgltf::AnimationInterpolation Interpolation = fastgltf::AnimationInterpolation::Linear;
+
+    [[nodiscard]] bool IsCubic() const {
+        return Interpolation == fastgltf::AnimationInterpolation::CubicSpline;
+    }
+    // A cubic spline stores an in-tangent, the value and an out-tangent per key.
+    [[nodiscard]] usize ValuesPerKey() const {
+        return IsCubic() ? 3u : 1u;
+    }
+};
+
 class GltfCookJob {
 public:
     GltfCookJob(
@@ -139,14 +154,12 @@ private:
         const fastgltf::AnimationChannel& SourceChannel,
         asset::AnimationAssetData& AnimationData
     );
-    void AppendMorphWeightChannel(
-        usize TargetNode,
-        const fastgltf::AnimationSampler& SourceSampler,
-        const fastgltf::Accessor& TimeAccessor,
-        const fastgltf::Accessor& OutAccessor,
-        bool IsCubic,
+    void AppendJointChannel(
+        const AnimationChannelSource& Source,
+        fastgltf::AnimationPath Path,
         asset::AnimationAssetData& AnimationData
     );
+    void AppendMorphWeightChannel(const AnimationChannelSource& Source, asset::AnimationAssetData& AnimationData);
 
     void AppendModelNode(usize NodeIndex);
     void BuildModelPrefab();

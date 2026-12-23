@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
 #include <format>
 #include <optional>
 #include <span>
@@ -14,6 +15,7 @@
 #include "plana/core/ByteIo.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
+#include "plana/core/Log.h"
 #include "plana/core/Math.h"
 
 namespace plana::cooker {
@@ -248,6 +250,37 @@ void AppendVectorKeys(
     });
 }
 
+[[nodiscard]] std::optional<AnimationChannelSource> FindChannelSource(
+    const fastgltf::Asset& Gltf,
+    const fastgltf::Animation& Animation,
+    const fastgltf::AnimationChannel& Channel
+) {
+    if (!Channel.nodeIndex.has_value() || *Channel.nodeIndex >= Gltf.nodes.size() ||
+        Channel.samplerIndex >= Animation.samplers.size()) {
+        return std::nullopt;
+    }
+    const fastgltf::AnimationSampler& Sampler = Animation.samplers[Channel.samplerIndex];
+    if (Sampler.inputAccessor >= Gltf.accessors.size() || Sampler.outputAccessor >= Gltf.accessors.size()) {
+        return std::nullopt;
+    }
+    const fastgltf::Accessor& Times = Gltf.accessors[Sampler.inputAccessor];
+    if (Times.count == 0 || Times.type != fastgltf::AccessorType::Scalar) {
+        return std::nullopt;
+    }
+    return AnimationChannelSource{
+        .TargetNode = *Channel.nodeIndex,
+        .Times = Times,
+        .Values = Gltf.accessors[Sampler.outputAccessor],
+        .Interpolation = Sampler.interpolation,
+    };
+}
+
+// The cooked clip has no tangents, so a cubic spline is played as straight lines between its keys.
+[[nodiscard]] asset::AnimationInterpolation ToCookedInterpolation(fastgltf::AnimationInterpolation Interpolation) {
+    return Interpolation == fastgltf::AnimationInterpolation::Step ? asset::AnimationInterpolation::Step
+                                                                   : asset::AnimationInterpolation::Linear;
+}
+
 }  // namespace
 
 void GltfCookJob::AppendAnimationChannel(
@@ -255,54 +288,52 @@ void GltfCookJob::AppendAnimationChannel(
     const fastgltf::AnimationChannel& SourceChannel,
     asset::AnimationAssetData& AnimationData
 ) {
-    if (!SourceChannel.nodeIndex.has_value() || SourceChannel.samplerIndex >= SourceAnimation.samplers.size() ||
-        *SourceChannel.nodeIndex >= Gltf.nodes.size()) {
+    const std::optional<AnimationChannelSource> Source = FindChannelSource(Gltf, SourceAnimation, SourceChannel);
+    if (!Source) {
+        PLANA_LOG_WARN("A channel of '{}' is left out: no node, sampler or key times", AnimationData.LogicalPath);
         return;
     }
-    const usize TargetNode = *SourceChannel.nodeIndex;
-    const fastgltf::AnimationSampler& SourceSampler = SourceAnimation.samplers[SourceChannel.samplerIndex];
-    if (SourceSampler.inputAccessor >= Gltf.accessors.size() || SourceSampler.outputAccessor >= Gltf.accessors.size()) {
-        return;
-    }
-    const fastgltf::Accessor& TimeAccessor = Gltf.accessors[SourceSampler.inputAccessor];
-    const fastgltf::Accessor& OutAccessor = Gltf.accessors[SourceSampler.outputAccessor];
-    if (TimeAccessor.count == 0 || TimeAccessor.type != fastgltf::AccessorType::Scalar) {
-        return;
-    }
-
-    const bool IsCubic = (SourceSampler.interpolation == fastgltf::AnimationInterpolation::CubicSpline);
-
     if (SourceChannel.path == fastgltf::AnimationPath::Weights) {
-        AppendMorphWeightChannel(TargetNode, SourceSampler, TimeAccessor, OutAccessor, IsCubic, AnimationData);
+        AppendMorphWeightChannel(*Source, AnimationData);
+    } else {
+        AppendJointChannel(*Source, SourceChannel.path, AnimationData);
+    }
+}
+
+void GltfCookJob::AppendJointChannel(
+    const AnimationChannelSource& Source,
+    fastgltf::AnimationPath Path,
+    asset::AnimationAssetData& AnimationData
+) {
+    const auto JointIt = UnifiedNodeToJointIndex.find(Source.TargetNode);
+    const std::optional<asset::AnimationTargetProperty> Property = ToTargetProperty(Path);
+    if (JointIt == UnifiedNodeToJointIndex.end() || !Property.has_value()) {
         return;
     }
-
-    const auto JointIt = UnifiedNodeToJointIndex.find(TargetNode);
-    if (JointIt == UnifiedNodeToJointIndex.end()) {
-        return;
-    }
-
-    const std::optional<asset::AnimationTargetProperty> Property = ToTargetProperty(SourceChannel.path);
-    const fastgltf::AccessorType ValueType = Property == asset::AnimationTargetProperty::Rotation
-        ? fastgltf::AccessorType::Vec4
-        : fastgltf::AccessorType::Vec3;
-    if (!Property.has_value() || OutAccessor.count != TimeAccessor.count * (IsCubic ? 3u : 1u) ||
-        OutAccessor.type != ValueType) {
+    const bool IsRotation = *Property == asset::AnimationTargetProperty::Rotation;
+    if (Source.Values.count != Source.Times.count * Source.ValuesPerKey() ||
+        Source.Values.type != (IsRotation ? fastgltf::AccessorType::Vec4 : fastgltf::AccessorType::Vec3)) {
+        PLANA_LOG_WARN(
+            "A channel of '{}' for node '{}' is left out: its values do not fit its {} key times",
+            AnimationData.LogicalPath,
+            NodeNames[Source.TargetNode],
+            Source.Times.count
+        );
         return;
     }
 
     const auto FirstTime = static_cast<u32>(AnimationData.KeyframeTimes.size());
     const auto FirstValue = static_cast<u32>(AnimationData.KeyframeValues.size());
-    AppendKeyframeTimes(Gltf, TimeAccessor, AnimationData);
+    AppendKeyframeTimes(Gltf, Source.Times, AnimationData);
     std::optional<AncestorTransform> Ancestors;
-    if (const auto Found = RootJointAncestorPrefix.find(TargetNode); Found != RootJointAncestorPrefix.end()) {
+    if (const auto Found = RootJointAncestorPrefix.find(Source.TargetNode); Found != RootJointAncestorPrefix.end()) {
         Ancestors.emplace().Matrix = Found->second;
         DecomposeTrs(Ancestors->Matrix, Ancestors->Translation, Ancestors->Rotation, Ancestors->Scale);
     }
-    if (*Property == asset::AnimationTargetProperty::Rotation) {
-        AppendRotationKeys(Gltf, OutAccessor, IsCubic, Ancestors, AnimationData.KeyframeValues);
+    if (IsRotation) {
+        AppendRotationKeys(Gltf, Source.Values, Source.IsCubic(), Ancestors, AnimationData.KeyframeValues);
     } else {
-        AppendVectorKeys(Gltf, OutAccessor, IsCubic, *Property, Ancestors, AnimationData.KeyframeValues);
+        AppendVectorKeys(Gltf, Source.Values, Source.IsCubic(), *Property, Ancestors, AnimationData.KeyframeValues);
     }
 
     u8 ChannelFlags = asset::AnimationChannelFlags::None;
@@ -314,7 +345,7 @@ void GltfCookJob::AppendAnimationChannel(
             HumanoidBoneRaw = static_cast<u8>(BoneId);
         }
     }
-    const u16 NameIndex = RegisterTargetName(AnimationData, NodeNames[TargetNode]);
+    const u16 NameIndex = RegisterTargetName(AnimationData, NodeNames[Source.TargetNode]);
     if (NameIndex != 0xFFFFu) {
         ChannelFlags |= asset::AnimationChannelFlags::HasTargetName;
     }
@@ -323,57 +354,56 @@ void GltfCookJob::AppendAnimationChannel(
         asset::AnimationChannelBinaryDescription{
             .TargetJointIndex = JointIt->second,
             .TargetProperty = *Property,
-            .Interpolation = (SourceSampler.interpolation == fastgltf::AnimationInterpolation::Step)
-                ? asset::AnimationInterpolation::Step
-                : asset::AnimationInterpolation::Linear,
+            .Interpolation = ToCookedInterpolation(Source.Interpolation),
             .ChannelFlags = ChannelFlags,
             .HumanoidBone = HumanoidBoneRaw,
-            .SampleCount = static_cast<u32>(TimeAccessor.count),
+            .SampleCount = static_cast<u32>(Source.Times.count),
             .FirstTimeIndex = FirstTime,
             .FirstValueIndex = FirstValue,
-            .ValueArity = static_cast<u16>((*Property == asset::AnimationTargetProperty::Rotation) ? 4u : 3u),
+            .ValueArity = static_cast<u16>(IsRotation ? 4u : 3u),
             .TargetNameIndex = NameIndex,
         }
     );
 }
 
 void GltfCookJob::AppendMorphWeightChannel(
-    usize TargetNode,
-    const fastgltf::AnimationSampler& SourceSampler,
-    const fastgltf::Accessor& TimeAccessor,
-    const fastgltf::Accessor& OutAccessor,
-    bool IsCubic,
+    const AnimationChannelSource& Source,
     asset::AnimationAssetData& AnimationData
 ) {
-    const i32 MeshIndex = NodeToMeshIndex[TargetNode];
-    if (MeshIndex < 0 || std::cmp_greater_equal(MeshIndex, CookedMeshMorphNames.size()) ||
-        CookedMeshMorphNames[static_cast<usize>(MeshIndex)].empty()) {
+    const i32 NodeMesh = NodeToMeshIndex[Source.TargetNode];
+    if (NodeMesh < 0 || std::cmp_greater_equal(NodeMesh, CookedMeshMorphNames.size())) {
         return;
     }
-    const usize MorphArity = CookedMeshMorphNames[static_cast<usize>(MeshIndex)].size();
-    const usize ExpectedFloats = TimeAccessor.count * MorphArity * (IsCubic ? 3u : 1u);
-    if (OutAccessor.type != fastgltf::AccessorType::Scalar || OutAccessor.count != ExpectedFloats ||
-        MorphArity > 512u) {
+    const auto MeshIndex = static_cast<usize>(NodeMesh);
+    const usize MorphCount = CookedMeshMorphNames[MeshIndex].size();
+    const usize KeyCount = Source.Times.count;
+    if (MorphCount == 0u || MorphCount > 512u || Source.Values.type != fastgltf::AccessorType::Scalar ||
+        Source.Values.count != KeyCount * MorphCount * Source.ValuesPerKey()) {
+        PLANA_LOG_WARN(
+            "A morph channel of '{}' for '{}' is left out: its values do not fit {} morphs (1 to 512)",
+            AnimationData.LogicalPath,
+            CookedMeshPaths[MeshIndex],
+            MorphCount
+        );
         return;
     }
 
     const u32 FirstTime = static_cast<u32>(AnimationData.KeyframeTimes.size());
     const u32 FirstValue = static_cast<u32>(AnimationData.KeyframeValues.size());
 
-    AppendKeyframeTimes(Gltf, TimeAccessor, AnimationData);
-
-    std::vector<f32> RawWeights(OutAccessor.count, 0.0f);
-    fastgltf::iterateAccessorWithIndex<f32>(Gltf, OutAccessor, [&](f32 Value, std::size_t Index) {
-        RawWeights[Index] = std::isfinite(Value) ? Value : 0.0f;
+    AppendKeyframeTimes(Gltf, Source.Times, AnimationData);
+    std::vector<f32> Weights(Source.Values.count, 0.0f);
+    fastgltf::iterateAccessorWithIndex<f32>(Gltf, Source.Values, [&](f32 Value, std::size_t Index) {
+        Weights[Index] = std::isfinite(Value) ? Value : 0.0f;
     });
-    for (usize SampleIndex = 0; SampleIndex < TimeAccessor.count; ++SampleIndex) {
-        const usize BaseIndex = IsCubic ? (SampleIndex * 3u + 1u) * MorphArity : SampleIndex * MorphArity;
-        for (usize MIndex = 0; MIndex < MorphArity; ++MIndex) {
-            AnimationData.KeyframeValues.push_back(RawWeights[BaseIndex + MIndex]);
-        }
+    for (usize Key = 0; Key < KeyCount; ++Key) {
+        const usize Row = Source.IsCubic() ? (Key * 3u) + 1u : Key;
+        const auto First = Weights.begin() + static_cast<std::ptrdiff_t>(Row * MorphCount);
+        AnimationData.KeyframeValues
+            .insert(AnimationData.KeyframeValues.end(), First, First + static_cast<std::ptrdiff_t>(MorphCount));
     }
 
-    const u16 NameIndex = RegisterTargetName(AnimationData, CookedMeshPaths[static_cast<usize>(MeshIndex)]);
+    const u16 NameIndex = RegisterTargetName(AnimationData, CookedMeshPaths[MeshIndex]);
     u8 ChannelFlags = asset::AnimationChannelFlags::None;
     if (NameIndex != 0xFFFFu) {
         ChannelFlags |= asset::AnimationChannelFlags::HasTargetName;
@@ -382,15 +412,13 @@ void GltfCookJob::AppendMorphWeightChannel(
         asset::AnimationChannelBinaryDescription{
             .TargetJointIndex = static_cast<u32>(MeshIndex),
             .TargetProperty = asset::AnimationTargetProperty::MorphWeights,
-            .Interpolation = (SourceSampler.interpolation == fastgltf::AnimationInterpolation::Step)
-                ? asset::AnimationInterpolation::Step
-                : asset::AnimationInterpolation::Linear,
+            .Interpolation = ToCookedInterpolation(Source.Interpolation),
             .ChannelFlags = ChannelFlags,
             .HumanoidBone = 0xFFu,
-            .SampleCount = static_cast<u32>(TimeAccessor.count),
+            .SampleCount = static_cast<u32>(Source.Times.count),
             .FirstTimeIndex = FirstTime,
             .FirstValueIndex = FirstValue,
-            .ValueArity = static_cast<u16>(MorphArity),
+            .ValueArity = static_cast<u16>(MorphCount),
             .TargetNameIndex = NameIndex,
         }
     );
