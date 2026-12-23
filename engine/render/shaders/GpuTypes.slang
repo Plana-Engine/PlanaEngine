@@ -32,6 +32,9 @@ typealias Vec4 = float4;
 
 static const u32 InvalidBindlessIndex = 0xFFFFFFFFu;
 
+// Texels around the 90 degrees of a point light's shadow face: 2.5 of normal offset and 2.5 of filter.
+static const f32 PointShadowGuardTexels = 5.0f;
+
 static const u32 ParticleFlagLit = 1u;
 static const u32 ParticleFlagAdditive = 2u;
 static const u32 ParticleFlagRibbon = 4u;
