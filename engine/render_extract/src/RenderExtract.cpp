@@ -223,7 +223,7 @@ LightFlickerNow EvaluateLightFlicker(const RenderExtractContext& Context, world:
     const f32 Time = Context.Scene.ElapsedSec * std::max(Flicker->SpeedHz, 0.0f);
     const u32 Salt = Entity.Index * 4u;
     return LightFlickerNow{
-        .Scale = 1.0f + (std::clamp(Flicker->Amount, 0.0f, 1.0f) * FlickerNoise(Time, Salt)),
+        .Scale = 1.0f + (std::clamp(Flicker->SwingRatio, 0.0f, 1.0f) * FlickerNoise(Time, Salt)),
         .Offset =
             core::Vec3{
                 FlickerNoise(Time, Salt + 1u),
