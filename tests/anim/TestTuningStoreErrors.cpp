@@ -68,15 +68,15 @@ TEST_CASE("Animation graph files refuse bad content and name where it is", "[ani
 
     CHECK_THAT(
         GraphRefusal(R"({"locomotion_blend_space_2d": 3})"),
-        ContainsSubstring("locomotion_blend_space_2d must be an array")
+        ContainsSubstring("locomotion_blend_space_2d: must be an array")
     );
     CHECK_THAT(GraphRefusal(R"({"locomotion_blend_space_2d": [{"velocity": [0, 0]}]})"), ContainsSubstring("clip"));
     CHECK_THAT(
         GraphRefusal(R"({"locomotion_notifies": {}})"),
-        ContainsSubstring("locomotion_notifies must be an array")
+        ContainsSubstring("locomotion_notifies: must be an array")
     );
-    CHECK_THAT(GraphRefusal(R"({"states": []})"), ContainsSubstring("states must be an object"));
-    CHECK_THAT(GraphRefusal(R"({"upper_body_layers": []})"), ContainsSubstring("upper_body_layers must be an object"));
+    CHECK_THAT(GraphRefusal(R"({"states": []})"), ContainsSubstring("states: must be an object"));
+    CHECK_THAT(GraphRefusal(R"({"upper_body_layers": []})"), ContainsSubstring("upper_body_layers: must be an object"));
     CHECK_THAT(
         GraphRefusal(R"({"upper_body_layers": {"wave": {"clip": "engine://a/wave",
             "spine_feather": 2}}})"),

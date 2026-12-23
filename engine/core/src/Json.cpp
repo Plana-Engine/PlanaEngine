@@ -4,7 +4,6 @@
 #include <array>
 #include <charconv>
 #include <cmath>
-#include <format>
 #include <limits>
 #include <nlohmann/json.hpp>
 #include <system_error>
@@ -188,7 +187,7 @@ Json Json::MakeObject() {
 Result<Json> Json::Parse(std::string_view Text) {
     JsonSaxBuilder Builder;
     if (!nlohmann::json::sax_parse(Text, &Builder, nlohmann::json::input_format_t::json, true, true)) {
-        return Fail(ErrorCode::InvalidData, std::format("not valid JSON: {}", Builder.GetError()));
+        return Fail(ErrorCode::InvalidData, Builder.GetError());
     }
     return Builder.TakeResult();
 }

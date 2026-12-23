@@ -974,7 +974,8 @@ core::Result<ScreenFile> UiWorld::Impl::ReadScreen(std::string_view Path, const 
     Read.Templates = std::move(*ListTemplates);
     Read.Scene = Screen;
     Read.Scene["scene_name"] = Screen["screen"];
-    for (const std::string_view ScreenOnly : {UiPreviewItemKey, UiInputModeKey, UiCancelActionKey}) {
+    for (const std::string_view ScreenOnly :
+         {std::string_view("screen"), UiPreviewItemKey, UiInputModeKey, UiCancelActionKey}) {
         Read.Scene.Erase(ScreenOnly);
     }
     if (core::Result<void> Hierarchy = ResolveAndCheckScreenHierarchy(Entities, Read.Scene, Path); !Hierarchy) {
