@@ -142,10 +142,12 @@ public struct CustomSurface : ISurfaceMaterial {
 
         const float3 DirtColor = float3(0.085, 0.064, 0.042) * lerp(0.7, 1.3, Fine);
         const float Corner = saturate(1.0 - EdgeM / 0.03);
-        const float Grime = saturate(1.6 * (Amounts.y * 1.4 - 1.3 + Broad + 0.35 * Fine + 0.35 * Corner)) *
-                            step(1e-3, Amounts.y);
+        // Runs down the wall and stays longest beside the joints.
+        const float Smear = Fbm(PlaneM * float2(11.0, 1.7) + 5.0, 5, FootprintM * 11.0);
+        const float Grime = saturate(1.3 * (Amounts.y * 1.5 - 1.35 + 0.35 * Broad + 0.8 * Smear + 0.12 * Fine +
+                                            0.45 * Corner * Corner)) * step(1e-3, Amounts.y);
         const float InJoint = (1.0 - OnTile) * saturate(Amounts.y * 1.6 * (0.55 + Broad));
-        Color = lerp(Color, DirtColor, max(0.78 * Grime, 0.85 * InJoint));
+        Color = lerp(Color, DirtColor, max(0.7 * Grime, 0.85 * InJoint));
         Roughness = lerp(Roughness, 0.75, Grime);
 
         const float Dry = 1.0 - Amounts.x * (1.0 - OnTile);

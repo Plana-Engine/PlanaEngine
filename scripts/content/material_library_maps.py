@@ -7,13 +7,14 @@ NOISE_SIZE = 512
 NOISE_SEED = 20
 
 
-def tileable_noise(random_source, falloff, stretch=(1.0, 1.0)):
-    """Spectral noise that repeats seamlessly."""
+def tileable_noise(random_source, falloff, stretch=(1.0, 1.0), lowest_frequency=1.0):
+    """Spectral noise that repeats seamlessly; no wave is longer than 1 / lowest_frequency of the image."""
     frequency_v = np.fft.fftfreq(NOISE_SIZE)[:, None] * NOISE_SIZE * stretch[1]
     frequency_u = np.fft.rfftfreq(NOISE_SIZE)[None, :] * NOISE_SIZE * stretch[0]
     radius = np.hypot(frequency_u, frequency_v)
     radius[0, 0] = 1.0
     amplitude = radius**-falloff
+    amplitude[radius < lowest_frequency] = 0.0
     amplitude[0, 0] = 0.0
     phase = np.exp(2j * np.pi * random_source.random(amplitude.shape))
     return np.fft.irfft2(amplitude * phase, s=(NOISE_SIZE, NOISE_SIZE))
@@ -44,7 +45,7 @@ def write_layer_noise(path):
         evenly_spread(tileable_noise(random_source, 1.9)),
         evenly_spread(tileable_noise(random_source, 1.15)),
         evenly_spread(spot_field(random_source)),
-        evenly_spread(tileable_noise(random_source, 1.7, stretch=(1.0, 9.0))),
+        evenly_spread(tileable_noise(random_source, 1.35, stretch=(1.0, 7.0), lowest_frequency=5.0)),
     ]
     # A standalone image is cooked as an sRGB color, so its color channels are stored encoded; alpha is linear.
     for index in range(3):

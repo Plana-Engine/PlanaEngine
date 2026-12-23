@@ -93,7 +93,7 @@ LIBRARY_BASES = (
         Variant("clean"), Variant("wet", wet=0.7), Variant("dirty", dirt=0.45), Variant("worn", wear=0.5, dirt=0.2),
         Variant("painted_green", kind=PAINTED, wear=0.2, dirt=0.25, color=(0.12, 0.2, 0.15))), gain=(0.95, 1.0, 1.3)),
     Base("concrete_floor", "concrete_floor_worn_001", 3.0, MINERAL, (
-        Variant("clean"), Variant("puddles", wet=0.85), Variant("dirty", dirt=0.45),
+        Variant("clean"), Variant("puddles", wet=0.95), Variant("dirty", dirt=0.45),
         Variant("worn", wear=0.5, dirt=0.2),
         Variant("painted_red", kind=PAINTED, wear=0.3, dirt=0.3, color=(0.22, 0.05, 0.035))), gain=(2.6, 2.6, 2.6)),
     Base("plaster", "painted_plaster_wall", 2.0, MINERAL, (
@@ -112,7 +112,7 @@ LIBRARY_BASES = (
         Variant("dark", color=(0.36, 0.26, 0.2))), gain=(0.85, 1.1, 1.9)),
     Base("old_planks", "dark_wooden_planks", 2.0, WOOD, (
         Variant("clean"), Variant("wet", wet=0.8), Variant("dirty", dirt=0.45), Variant("worn", wear=0.8),
-        Variant("painted_white", kind=PAINTED, wear=0.4, dirt=0.35, color=(0.58, 0.55, 0.49)))),
+        Variant("painted_white", kind=PAINTED, wear=0.25, dirt=0.35, color=(0.58, 0.55, 0.49)))),
     Base("metal", "rust_coarse_01", 1.0, PAINTED, (
         Variant("painted_new", color=(0.42, 0.035, 0.025)),
         Variant("painted_chipped", wear=0.18, dirt=0.15, color=(0.05, 0.13, 0.1)),
