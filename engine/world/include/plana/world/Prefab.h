@@ -110,7 +110,7 @@ public:
         Files = InFiles;
     }
 
-    [[nodiscard]] core::Result<std::shared_ptr<const PrefabTemplate>> Get(
+    [[nodiscard]] core::Result<std::shared_ptr<const PrefabTemplate>> GetOrLoad(
         const World& ComponentSource,
         const core::PrefabPath& Path
     );

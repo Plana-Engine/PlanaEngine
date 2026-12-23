@@ -10,6 +10,7 @@
 
 #include "../shaders/GpuTypes.slang"
 #include "plana/render/GpuAssetCache.h"
+#include "plana/render/RenderGraph.h"
 
 namespace plana::render {
 
@@ -213,7 +214,6 @@ struct ArenaGrowth {
     usize ElementBytes = 0;
     bool IsStorageBuffer = false;
     rhi::BufferUsage Usage{};
-    rhi::ResourceState SteadyState{};
     const char* DebugName = "";
 };
 
@@ -233,20 +233,14 @@ struct GpuAssetCache::ImplState {
     u64 TotalUploadedBytes = 0;
     bool Initialized = false;
 
-    rhi::BufferHandle VertexBuffer{};
-    rhi::BufferHandle ExtraVertexBuffer{};
-    rhi::BufferHandle SkinVertexBuffer{};
-    rhi::BufferHandle MorphDeltaBuffer{};
-    rhi::BufferHandle IndexBuffer{};
-    rhi::BufferHandle MaterialBuffer{};
-    u32 VertexBindlessIndex = rhi::Device::InvalidBindlessIndex;
-    u32 IndexBindlessIndex = rhi::Device::InvalidBindlessIndex;
-    u32 ExtraVertexBindlessIndex = rhi::Device::InvalidBindlessIndex;
+    GraphBuffer VertexBuffer;
+    GraphBuffer ExtraVertexBuffer;
+    GraphBuffer SkinVertexBuffer;
+    GraphBuffer MorphDeltaBuffer;
+    GraphBuffer IndexBuffer;
+    GraphBuffer MaterialBuffer;
     u64 GeometryRevision = 0;
     RangeBlock DeformedVertices{};
-    u32 SkinVertexBindlessIndex = rhi::Device::InvalidBindlessIndex;
-    u32 MorphDeltaBindlessIndex = rhi::Device::InvalidBindlessIndex;
-    u32 MaterialBindlessIndex = rhi::Device::InvalidBindlessIndex;
 
     LinearWithFreeListAllocator VertexArena;
     LinearWithFreeListAllocator ExtraArena;
@@ -313,21 +307,9 @@ struct GpuAssetCache::ImplState {
         return (FrameUploadedBytes + Bytes) <= MaxUploadBytesPerFrame;
     }
 
-    [[nodiscard]] bool GrowArenaBuffer(
-        rhi::BufferHandle& Handle,
-        u32 OldUsedCount,
-        u32 NewCapacityCount,
-        usize ElementBytes,
-        rhi::BufferUsage Usage,
-        rhi::ResourceState SteadyState,
-        const char* DebugName,
-        u32* OptionalBindlessSlot
-    );
-
     [[nodiscard]] bool AllocateGrowing(
         LinearWithFreeListAllocator& Arena,
-        rhi::BufferHandle& Buffer,
-        u32* BindlessSlot,
+        GraphBuffer& Buffer,
         const ArenaGrowth& Growth,
         u32 Count,
         u32& OutOffset

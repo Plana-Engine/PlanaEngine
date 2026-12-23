@@ -13,11 +13,13 @@
 #include <vector>
 
 #include "EditorSessionState.h"
+#include "InputRows.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationTuning.h"
 #include "plana/anim/SpringBoneSolver.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/asset/MaterialRule.h"
+#include "plana/core/EnumNames.h"
 #include "plana/core/Log.h"
 #include "plana/core/LogHistory.h"
 #include "plana/gameplay/PlayerSpawn.h"
@@ -585,13 +587,21 @@ void EditorSession::ImplState::UpdateProjectSettingsRows() {
     ProjectSettingsRows = FieldRows{};
     const auto AddTuning = [&](std::string_view Category, const world::TuningSlot& Slot) {
         const std::string Name(Slot.Name);
-        const FieldSection Section{
-            .Section = Name,
-            .Label = std::format("{}: {}", Category, Name),
-            .Owner = Name,
-        };
-        ProjectSettingsRows.AddSection(Section, *Slot.Descriptor, Slot.Find(World), Sections);
-        if (Sections.IsSectionOpen(Slot.Name)) {
+        const std::string Label = std::format("{}: {}", Category, Name);
+        if (Name == platform::InputBindingsParams::TuningName) {
+            if (ProjectSettingsRows.AddHeader(Name, Label, Sections)) {
+                const auto& Bindings = World.GetTuning<platform::InputBindingsParams>();
+                AddInputBindingRows(ProjectSettingsRows, Bindings, Sections, AddingKeyTo);
+            }
+        } else if (Name == platform::InputPromptParams::TuningName) {
+            if (ProjectSettingsRows.AddHeader(Name, Label, Sections)) {
+                AddInputPromptRows(ProjectSettingsRows, World.GetTuning<platform::InputPromptParams>(), Sections);
+            }
+        } else {
+            const FieldSection Section{.Section = Name, .Label = Label, .Owner = Name};
+            ProjectSettingsRows.AddSection(Section, *Slot.Descriptor, Slot.Find(World), Sections);
+        }
+        if (Sections.IsSectionOpen(Name)) {
             ProjectSettingsRows.AddButton(
                 FieldOwnerKind::Tuning,
                 Slot.Name,
@@ -619,6 +629,48 @@ void EditorSession::ImplState::SaveTuning(std::string_view Name) {
         DirtyTuningDomains.erase(std::string(Name));
         StatusBanner = std::format("Saved {}", Saved->StringOr("path"));
     }
+}
+
+void EditorSession::ImplState::EditTuning(
+    const std::string& Name,
+    const std::vector<std::string>& Path,
+    core::Json Value
+) {
+    const core::Json Live = RuntimePtr->GetWorld().TuningToJson(Name, core::FieldFilter::Saved);
+    core::Json Patch = MakeTuningPatch(Live, Path, std::move(Value));
+    if (InvokeAsPerson("tuning_patch", {{"domain", Name}, {"patch", std::move(Patch)}})) {
+        DirtyTuningDomains.insert(Name);
+    }
+}
+
+bool EditorSession::ImplState::TakeAddedKey(const platform::InputFrame& Keys) {
+    if (!AddingKeyTo.has_value()) {
+        return false;
+    }
+    const bool Left = ViewportFocused || IsTyping() || Dialog != EditorDialog::None ||
+        OpenWindow != EditorWindow::None || Shell.GetSelectedTab("details") != "project_settings"_id;
+    const auto Pressed = std::ranges::find_if(core::EnumValues<platform::KeyCode>, [&Keys](platform::KeyCode Key) {
+        // The left button works the Editor itself, so it is typed as "Mouse Left".
+        return Key != platform::KeyCode::Count && Key != platform::KeyCode::MouseLeft && Keys.WasKeyPressed(Key);
+    });
+    if (!Left && Pressed == core::EnumValues<platform::KeyCode>.end()) {
+        return true;
+    }
+    const std::vector<std::string> Path = std::move(*AddingKeyTo);
+    AddingKeyTo.reset();
+    StatusBanner.clear();
+    ShownTuningRevisions.clear();
+    if (Left || *Pressed == platform::KeyCode::Escape) {
+        return !Left;
+    }
+    const auto Row = std::ranges::find(ProjectSettingsRows.Sources, Path, &FieldRowSource::Path);
+    const core::Json Name(std::string(core::EnumName(*Pressed)));
+    if (Row != ProjectSettingsRows.Sources.end() && !std::ranges::contains(Row->Current.Elements(), Name)) {
+        core::Json Names = Row->Current;
+        Names.PushBack(Name);
+        EditTuning(Row->Owner, Path, std::move(Names));
+    }
+    return true;
 }
 
 void EditorSession::ImplState::RunFieldRowAction(const ui::UiRequestedAction& Action) {
@@ -662,12 +714,25 @@ void EditorSession::ImplState::RunFieldRowAction(const ui::UiRequestedAction& Ac
         }
         return;
     }
+    if (Action.Action == "editor.field_key_add"_id) {
+        // A second click on the waiting row gives up.
+        AddingKeyTo = AddingKeyTo == Row->Path ? std::nullopt : std::optional(Row->Path);
+        StatusBanner = AddingKeyTo.has_value()
+            ? std::format("Press a key or gamepad button for '{}' (Esc cancels)", Row->Path.back())
+            : "";
+        ShownTuningRevisions.clear();
+        return;
+    }
     std::optional<core::Json> Value = ReadFieldEdit(*Row, Action);
     if (!Value.has_value() || *Value == Row->Current) {
         return;
     }
     if (Action.Action == "editor.field_slider"_id) {
         BeginPointerDrag(Row->Entity.has_value() ? std::vector{*Row->Entity} : std::vector<core::Uuid>{});
+    }
+    if (Row->OwnerKind == FieldOwnerKind::Tuning) {
+        EditTuning(Row->Owner, Row->Path, std::move(*Value));
+        return;
     }
     core::Json Changed = core::Json::MakeObject();
     Changed[Row->Field->JsonKey] = std::move(*Value);
@@ -678,9 +743,6 @@ void EditorSession::ImplState::RunFieldRowAction(const ui::UiRequestedAction& Ac
             }
             return;
         case FieldOwnerKind::Tuning:
-            if (InvokeAsPerson("tuning_patch", {{"domain", Row->Owner}, {"patch", std::move(Changed)}})) {
-                DirtyTuningDomains.insert(Row->Owner);
-            }
             return;
         case FieldOwnerKind::Material:
             RunAsPerson("material_patch", {{"path", Row->Owner}, {"fields", std::move(Changed)}});

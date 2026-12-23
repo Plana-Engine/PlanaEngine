@@ -287,9 +287,8 @@ core::Result<PrefabTemplate> ReadPrefabFile(
     const platform::VirtualFileSystem& Vfs,
     const core::PrefabPath& Path
 ) {
-    if (std::string FormError = core::CheckAssetPathForm(core::AssetPathKind::Prefab, Path.GetPath());
-        !FormError.empty()) {
-        return core::Fail(core::ErrorCode::InvalidData, std::move(FormError));
+    if (core::Result<void> Checked = core::CheckAssetPathForm(core::AssetPathKind::Prefab, Path.GetPath()); !Checked) {
+        return core::Fail(std::move(Checked).error());
     }
     const core::Result<std::string> Text = Vfs.ReadText(Path.GetPath());
     if (!Text && Text.error().Code == core::ErrorCode::NotFound) {
@@ -361,7 +360,7 @@ const core::TypeDescriptor& PrefabComponent::DescribeType() {
     return Description;
 }
 
-core::Result<std::shared_ptr<const PrefabTemplate>> PrefabLibrary::Get(
+core::Result<std::shared_ptr<const PrefabTemplate>> PrefabLibrary::GetOrLoad(
     const World& ComponentSource,
     const core::PrefabPath& Path
 ) {
@@ -457,7 +456,7 @@ void DespawnInReverse(World& Target, const std::vector<EntityId>& Created) {
 }  // namespace
 
 core::Result<void> SpawnPrefabNow(World& Target, const PendingPrefabSpawn& Spawn) {
-    core::Result<std::shared_ptr<const PrefabTemplate>> Found = Target.GetPrefabs().Get(Target, Spawn.Prefab);
+    core::Result<std::shared_ptr<const PrefabTemplate>> Found = Target.GetPrefabs().GetOrLoad(Target, Spawn.Prefab);
     if (!Found) {
         return core::Fail(std::move(Found).error());
     }
@@ -561,7 +560,7 @@ core::Result<void> ExpandPrefabInstance(World& Target, EntityId Root, const core
         return core::Fail(core::ErrorCode::InvalidData, "entity has no Prefab component");
     }
     const core::Uuid RootUuid = Target.GetUuid(Root);
-    core::Result<std::shared_ptr<const PrefabTemplate>> Found = Target.GetPrefabs().Get(Target, Marker->Path);
+    core::Result<std::shared_ptr<const PrefabTemplate>> Found = Target.GetPrefabs().GetOrLoad(Target, Marker->Path);
     if (!Found) {
         return core::Fail(std::move(Found).error());
     }

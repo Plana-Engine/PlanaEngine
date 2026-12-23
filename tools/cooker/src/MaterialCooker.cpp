@@ -91,8 +91,8 @@ void ReadTexturePathField(core::JsonObjectReader& Reader, std::string_view Key, 
         OutPath.clear();
         return;
     }
-    if (const std::string Problem = core::CheckAssetPathForm(core::AssetPathKind::Texture, *Path); !Problem.empty()) {
-        Reader.Fail(Key, Problem);
+    if (const core::Result<void> Checked = core::CheckAssetPathForm(core::AssetPathKind::Texture, *Path); !Checked) {
+        Reader.Fail(Key, Checked.error().Message);
         return;
     }
     OutPath = std::move(*Path);

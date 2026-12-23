@@ -516,6 +516,19 @@ TEST_CASE("AssetManager logs why a cooked container fails to load", "[asset]") {
         CHECK_FALSE(Assets.GetSkeleton(OwnParentLease.Get()));
         CHECK(Warnings.Logged(OwnParent, "joint 0 has parent 0"));
 
+        const SkeletonHeaderBinaryDescription TwoJoints{.JointCount = 2u};
+        std::array<SkeletonJointBinaryDescription, 2> ChildFirst{};
+        ChildFirst[0].ParentIndex = 1;
+        ChildFirst[1].ParentIndex = -1;
+        const std::array<AssetChunkWriteInput, 2> ChildFirstChunks = {{
+            {.ChunkId = ChunkSkeletonHeader, .Payload = BytesOf(TwoJoints)},
+            {.ChunkId = ChunkSkeletonJoints, .Payload = BytesOf(ChildFirst)},
+        }};
+        const std::string ChildFirstKey = Write("child_first", AssetKind::Skeleton, ChildFirstChunks);
+        const SkeletonLease ChildFirstLease = Assets.LoadSkeletonSync(ChildFirstKey);
+        CHECK_FALSE(Assets.GetSkeleton(ChildFirstLease.Get()));
+        CHECK(Warnings.Logged(ChildFirstKey, "joint 0 has parent 1"));
+
         Joint.ParentIndex = -1;
         Joint.BindScale[1] = std::numeric_limits<plana::f32>::quiet_NaN();
         const std::string BadPose = WriteSkeleton("bad_pose");

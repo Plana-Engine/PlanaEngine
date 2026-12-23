@@ -25,7 +25,13 @@ public:
         Files = InFiles;
     }
 
-    [[nodiscard]] std::shared_ptr<const Document> Get(std::string_view Path) {
+    [[nodiscard]] std::shared_ptr<const Document> Find(std::string_view Path) const {
+        const auto Found = Entries.find(Path);
+        return Found != Entries.end() ? Found->second.Loaded : nullptr;
+    }
+
+    // Reads and parses the file the first time a path is asked for.
+    [[nodiscard]] std::shared_ptr<const Document> GetOrLoad(std::string_view Path) {
         if (const auto Found = Entries.find(Path); Found != Entries.end()) {
             return Found->second.Loaded;
         }

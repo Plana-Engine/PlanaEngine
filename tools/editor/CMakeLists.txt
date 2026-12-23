@@ -21,6 +21,7 @@ add_library(plana_editor_lib STATIC
     src/FileWindow.cpp
     src/FocusSelection.cpp
     src/HelpTopics.cpp
+    src/InputRows.cpp
     src/ParticlePanel.cpp
     src/PerformancePanel.cpp
     src/CrashRelaunch.cpp

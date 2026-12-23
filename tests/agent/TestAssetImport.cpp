@@ -241,7 +241,7 @@ TEST_CASE(
     CHECK(plana::test::ValueOf((*Mannequin)["cooked"]["skeletons_cooked"].AsU64()) >= 1u);
     plana::world::World& WorldRef = Fixture.Engine.GetWorld();
     const auto Template =
-        WorldRef.GetPrefabs().Get(WorldRef, plana::core::PrefabPath("game://prefabs/dummy.prefab.json"));
+        WorldRef.GetPrefabs().GetOrLoad(WorldRef, plana::core::PrefabPath("game://prefabs/dummy.prefab.json"));
     REQUIRE(Template);
     const plana::core::Json& Components = (*Template)->Entities.front().Components;
     CHECK(Components["SkinnedMesh"]["skeleton_asset_path"] == "game://models/dummy/skeleton");

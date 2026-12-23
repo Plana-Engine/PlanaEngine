@@ -22,18 +22,6 @@ namespace {
 
 }  // namespace
 
-bool Renderer::ImplState::EnsureProbeGiBuffer(ProbeGiBuffer& Target, usize SizeBytes, const char* Name) {
-    if (Target.Buffer.IsValid() && Target.SizeBytes >= SizeBytes) {
-        return true;
-    }
-    if (!EnsureGpuStorageBuffer(Target.Buffer, Target.Bindless, SizeBytes, Name)) {
-        return false;
-    }
-    Target.State = rhi::ResourceState::Undefined;
-    Target.SizeBytes = SizeBytes;
-    return true;
-}
-
 bool Renderer::ImplState::EnsureProbeGiAtlas(
     ProbeGiAtlas& Atlas,
     u32 Rows,
@@ -116,10 +104,10 @@ bool Renderer::ImplState::PrepareProbeGi(FrameState& F, GpuSceneGlobals& Globals
         Volume.Origin.w = 1.0f / static_cast<f32>(AtlasRows);
     }
     const usize VolumeBytes = ProbeGi.CpuVolumes.size() * sizeof(GpuGiVolume);
-    if (!EnsureProbeGiBuffer(ProbeGi.Irradiance, ProbeCount * IrradianceTexels * sizeof(core::Vec4), "GiIrradiance") ||
-        !EnsureProbeGiBuffer(ProbeGi.Distance, ProbeCount * DistanceTexels * sizeof(core::Vec2), "GiDistance") ||
-        !EnsureProbeGiBuffer(ProbeGi.ProbeStates, ProbeCount * sizeof(core::Vec4), "GiProbeStates") ||
-        !EnsureProbeGiBuffer(ProbeGi.Rays, std::max<usize>(Rays, 1u) * sizeof(core::Vec4), "GiRays") ||
+    if (!EnsureStorageBuffer(ProbeGi.Irradiance, ProbeCount * IrradianceTexels * sizeof(core::Vec4), "GiIrradiance") ||
+        !EnsureStorageBuffer(ProbeGi.Distance, ProbeCount * DistanceTexels * sizeof(core::Vec2), "GiDistance") ||
+        !EnsureStorageBuffer(ProbeGi.ProbeStates, ProbeCount * sizeof(core::Vec4), "GiProbeStates") ||
+        !EnsureStorageBuffer(ProbeGi.Rays, std::max<usize>(Rays, 1u) * sizeof(core::Vec4), "GiRays") ||
         !EnsureProbeGiAtlas(
             ProbeGi.IrradianceAtlas,
             AtlasRows,
@@ -137,20 +125,20 @@ bool Renderer::ImplState::PrepareProbeGi(FrameState& F, GpuSceneGlobals& Globals
         !ProbeGi.VolumeRing.Ensure(RhiDevice, VolumeBytes, "GiVolumes")) {
         return false;
     }
-    ProbeGi.ResetProbes = ProbeGi.ResetProbes || ProbeGi.Irradiance.State == rhi::ResourceState::Undefined ||
-        ProbeGi.Distance.State == rhi::ResourceState::Undefined ||
-        ProbeGi.ProbeStates.State == rhi::ResourceState::Undefined ||
+    ProbeGi.ResetProbes = ProbeGi.ResetProbes || ProbeGi.Irradiance.GetState() == rhi::ResourceState::Undefined ||
+        ProbeGi.Distance.GetState() == rhi::ResourceState::Undefined ||
+        ProbeGi.ProbeStates.GetState() == rhi::ResourceState::Undefined ||
         ProbeGi.IrradianceAtlas.Texture.GetState() == rhi::ResourceState::Undefined ||
         ProbeGi.DistanceAtlas.Texture.GetState() == rhi::ResourceState::Undefined;
     ProbeGi.VolumeRing.Upload(RhiDevice, F.RingSlot, ProbeGi.CpuVolumes.data(), VolumeBytes);
 
     Globals.GiVolumeBufferBindless = ProbeGi.VolumeRing.Bindless[F.RingSlot];
     Globals.GiVolumeCount = static_cast<u32>(ProbeGi.CpuVolumes.size());
-    Globals.GiIrradianceBindless = ProbeGi.Irradiance.Bindless;
-    Globals.GiDistanceBindless = ProbeGi.Distance.Bindless;
+    Globals.GiIrradianceBindless = ProbeGi.Irradiance.GetIndexForGpuTable();
+    Globals.GiDistanceBindless = ProbeGi.Distance.GetIndexForGpuTable();
     Globals.GiIrradianceAtlasBindless = ProbeGi.IrradianceAtlas.Texture.GetIndexForGpuTable();
     Globals.GiDistanceAtlasBindless = ProbeGi.DistanceAtlas.Texture.GetIndexForGpuTable();
-    Globals.GiProbeStateBindless = ProbeGi.ProbeStates.Bindless;
+    Globals.GiProbeStateBindless = ProbeGi.ProbeStates.GetIndexForGpuTable();
     ProbeGi.Active = true;
     return true;
 }
@@ -159,38 +147,29 @@ void Renderer::ImplState::AddProbeGiPasses(FrameState& F) {
     if (!ProbeGi.Active) {
         return;
     }
-    F.RenderGraphGiIrradiance = Graph.ImportBuffer("GiIrradiance", ProbeGi.Irradiance.Buffer, ProbeGi.Irradiance.State);
-    F.RenderGraphGiDistance = Graph.ImportBuffer("GiDistance", ProbeGi.Distance.Buffer, ProbeGi.Distance.State);
-    F.RenderGraphGiProbeStates =
-        Graph.ImportBuffer("GiProbeStates", ProbeGi.ProbeStates.Buffer, ProbeGi.ProbeStates.State);
-    F.RenderGraphGiRays = Graph.ImportBuffer("GiRays", ProbeGi.Rays.Buffer, ProbeGi.Rays.State);
-    F.RenderGraphGiVolumes =
-        Graph.ImportBuffer("GiVolumes", ProbeGi.VolumeRing.Buffers[F.RingSlot], rhi::ResourceState::ShaderRead);
-
-    GiPushConstants Push{};
-    Push.GlobalsBufferBindless = FrameBuffers.GlobalsBindless[F.RingSlot];
-    Push.RayBufferBindless = ProbeGi.Rays.Bindless;
-    Push.TotalProbes = ProbeGi.TotalProbes;
-    Push.FirstProbe = ProbeGi.Update.FirstProbe;
-    Push.ProbeCount = ProbeGi.Update.ProbeCount;
-    Push.RayRotation = GiRayRotation(RenderedFrames);
-    Push.HistoryWeight = ActiveScene.PostProcess.Gi.HistoryWeight;
-    Push.FastHistoryWeight = ActiveScene.PostProcess.Advanced.GiFastHistoryWeight;
-    Push.RaysPerProbe = ProbeGi.RaysPerProbe;
+    GiPushConstants Shared{};
+    Shared.GlobalsBufferBindless = FrameBuffers.GlobalsBindless[F.RingSlot];
+    Shared.TotalProbes = ProbeGi.TotalProbes;
+    Shared.FirstProbe = ProbeGi.Update.FirstProbe;
+    Shared.ProbeCount = ProbeGi.Update.ProbeCount;
+    Shared.RayRotation = GiRayRotation(RenderedFrames);
+    Shared.HistoryWeight = ActiveScene.PostProcess.Gi.HistoryWeight;
+    Shared.FastHistoryWeight = ActiveScene.PostProcess.Advanced.GiFastHistoryWeight;
+    Shared.RaysPerProbe = ProbeGi.RaysPerProbe;
     const u32 ProbeCount = ProbeGi.Update.ProbeCount;
 
     if (ProbeGi.ResetProbes) {
         Graph.AddPass(
             "GiResetProbesPass",
             [&](RenderGraph::PassBuilder& Builder) {
-                Builder.WriteBuffer(F.RenderGraphGiIrradiance, rhi::ResourceState::TransferDestination);
-                Builder.WriteBuffer(F.RenderGraphGiDistance, rhi::ResourceState::TransferDestination);
-                Builder.WriteBuffer(F.RenderGraphGiProbeStates, rhi::ResourceState::TransferDestination);
+                Builder.WriteBuffer(ProbeGi.Irradiance, rhi::ResourceState::TransferDestination);
+                Builder.WriteBuffer(ProbeGi.Distance, rhi::ResourceState::TransferDestination);
+                Builder.WriteBuffer(ProbeGi.ProbeStates, rhi::ResourceState::TransferDestination);
             },
             [this](rhi::CommandList& PassCommand) {
-                PassCommand.FillBufferU32(ProbeGi.Irradiance.Buffer, 0u, ProbeGi.Irradiance.SizeBytes, 0u);
-                PassCommand.FillBufferU32(ProbeGi.Distance.Buffer, 0u, ProbeGi.Distance.SizeBytes, 0u);
-                PassCommand.FillBufferU32(ProbeGi.ProbeStates.Buffer, 0u, ProbeGi.ProbeStates.SizeBytes, 0u);
+                PassCommand.FillBufferU32(ProbeGi.Irradiance.GetHandle(), 0u, ProbeGi.Irradiance.GetSizeBytes(), 0u);
+                PassCommand.FillBufferU32(ProbeGi.Distance.GetHandle(), 0u, ProbeGi.Distance.GetSizeBytes(), 0u);
+                PassCommand.FillBufferU32(ProbeGi.ProbeStates.GetHandle(), 0u, ProbeGi.ProbeStates.GetSizeBytes(), 0u);
             }
         );
         for (GraphTexture* Atlas : {&ProbeGi.IrradianceAtlas.Texture, &ProbeGi.DistanceAtlas.Texture}) {
@@ -206,17 +185,12 @@ void Renderer::ImplState::AddProbeGiPasses(FrameState& F) {
     Graph.AddPass(
         "GiTracePass",
         [&](RenderGraph::PassBuilder& Builder) {
-            Builder.ReadBuffer(F.RenderGraphGlobals, rhi::ResourceState::ShaderRead);
-            Builder.ReadBuffer(F.RenderGraphInstances, rhi::ResourceState::ShaderRead);
-            Builder.ReadBuffer(F.RenderGraphMaterials, rhi::ResourceState::ShaderRead);
-            Builder.ReadBuffer(F.RenderGraphVertices, rhi::ResourceState::ShaderRead);
-            Builder.ReadBuffer(F.RenderGraphGiVolumes, rhi::ResourceState::ShaderRead);
-            Builder.ReadTexture(ProbeGi.IrradianceAtlas.Texture);
-            Builder.ReadTexture(ProbeGi.DistanceAtlas.Texture);
-            Builder.ReadBuffer(F.RenderGraphGiProbeStates, rhi::ResourceState::ShaderRead);
-            Builder.WriteBuffer(F.RenderGraphGiRays, rhi::ResourceState::StorageReadWrite);
+            GiPushConstants Push = Shared;
+            ReadRayHitGeometry(F, Builder);
+            Push.RayBufferBindless = Builder.WriteBuffer(ProbeGi.Rays);
+            return Push;
         },
-        [this, Push, ProbeCount](rhi::CommandList& PassCommand) {
+        [this, ProbeCount](rhi::CommandList& PassCommand, const GiPushConstants& Push) {
             PassCommand.BindComputePipeline(Pipelines.GiTracePipeline);
             PassCommand.PushComputeConstants(Pipelines.GiTracePipeline, &Push, sizeof(Push), 0);
             PassCommand.Dispatch(Push.RaysPerProbe / interop::GiRayGroupSize, ProbeCount);
@@ -225,12 +199,13 @@ void Renderer::ImplState::AddProbeGiPasses(FrameState& F) {
     Graph.AddPass(
         "GiIrradianceBlendPass",
         [&](RenderGraph::PassBuilder& Builder) {
-            Builder.ReadBuffer(F.RenderGraphGlobals, rhi::ResourceState::ShaderRead);
-            Builder.ReadBuffer(F.RenderGraphGiRays, rhi::ResourceState::ShaderRead);
-            Builder.ReadBuffer(F.RenderGraphGiProbeStates, rhi::ResourceState::ShaderRead);
-            Builder.WriteBuffer(F.RenderGraphGiIrradiance, rhi::ResourceState::StorageReadWrite);
+            GiPushConstants Push = Shared;
+            Push.RayBufferBindless = Builder.ReadBuffer(ProbeGi.Rays);
+            Builder.ReadBuffer(ProbeGi.ProbeStates);
+            Builder.WriteBuffer(ProbeGi.Irradiance);
+            return Push;
         },
-        [this, Push, ProbeCount](rhi::CommandList& PassCommand) {
+        [this, ProbeCount](rhi::CommandList& PassCommand, const GiPushConstants& Push) {
             PassCommand.BindComputePipeline(Pipelines.GiIrradianceBlendPipeline);
             PassCommand.PushComputeConstants(Pipelines.GiIrradianceBlendPipeline, &Push, sizeof(Push), 0);
             PassCommand.Dispatch(1u, ProbeCount);
@@ -239,13 +214,13 @@ void Renderer::ImplState::AddProbeGiPasses(FrameState& F) {
     Graph.AddPass(
         "GiDistanceBlendPass",
         [&](RenderGraph::PassBuilder& Builder) {
-            Builder.ReadBuffer(F.RenderGraphGlobals, rhi::ResourceState::ShaderRead);
-            Builder.ReadBuffer(F.RenderGraphGiVolumes, rhi::ResourceState::ShaderRead);
-            Builder.ReadBuffer(F.RenderGraphGiRays, rhi::ResourceState::ShaderRead);
-            Builder.ReadBuffer(F.RenderGraphGiProbeStates, rhi::ResourceState::ShaderRead);
-            Builder.WriteBuffer(F.RenderGraphGiDistance, rhi::ResourceState::StorageReadWrite);
+            GiPushConstants Push = Shared;
+            Push.RayBufferBindless = Builder.ReadBuffer(ProbeGi.Rays);
+            Builder.ReadBuffer(ProbeGi.ProbeStates);
+            Builder.WriteBuffer(ProbeGi.Distance);
+            return Push;
         },
-        [this, Push, ProbeCount](rhi::CommandList& PassCommand) {
+        [this, ProbeCount](rhi::CommandList& PassCommand, const GiPushConstants& Push) {
             PassCommand.BindComputePipeline(Pipelines.GiDistanceBlendPipeline);
             PassCommand.PushComputeConstants(Pipelines.GiDistanceBlendPipeline, &Push, sizeof(Push), 0);
             PassCommand.Dispatch(1u, ProbeCount);
@@ -254,19 +229,19 @@ void Renderer::ImplState::AddProbeGiPasses(FrameState& F) {
     Graph.AddPass(
         "GiRelocatePass",
         [&](RenderGraph::PassBuilder& Builder) {
-            Builder.ReadBuffer(F.RenderGraphGlobals, rhi::ResourceState::ShaderRead);
-            Builder.ReadBuffer(F.RenderGraphGiVolumes, rhi::ResourceState::ShaderRead);
-            Builder.ReadBuffer(F.RenderGraphGiRays, rhi::ResourceState::ShaderRead);
-            Builder.WriteBuffer(F.RenderGraphGiProbeStates, rhi::ResourceState::StorageReadWrite);
+            GiPushConstants Push = Shared;
+            Push.RayBufferBindless = Builder.ReadBuffer(ProbeGi.Rays);
+            Builder.WriteBuffer(ProbeGi.ProbeStates);
+            return Push;
         },
-        [this, Push, ProbeCount](rhi::CommandList& PassCommand) {
+        [this, ProbeCount](rhi::CommandList& PassCommand, const GiPushConstants& Push) {
             PassCommand.BindComputePipeline(Pipelines.GiRelocatePipeline);
             PassCommand.PushComputeConstants(Pipelines.GiRelocatePipeline, &Push, sizeof(Push), 0);
             PassCommand.Dispatch((ProbeCount + 31u) / 32u);
         }
     );
     const auto AddAtlasPass = [&](const char* Name,
-                                  RenderGraphBufferHandle Source,
+                                  GraphBuffer& Source,
                                   ProbeGiAtlas& Target,
                                   rhi::GraphicsPipelineHandle Pipeline,
                                   u32 TexelsPerProbe) {
@@ -276,14 +251,13 @@ void Renderer::ImplState::AddProbeGiPasses(FrameState& F) {
         Graph.AddPass(
             Name,
             [&](RenderGraph::PassBuilder& Builder) {
-                Builder.ReadBuffer(F.RenderGraphGlobals, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(Source, rhi::ResourceState::ShaderRead);
+                Builder.ReadBuffer(Source);
                 Builder.WriteClearedColor(Target.Texture, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
             },
-            [this, Push, Pipeline, Width, Height](rhi::CommandList& PassCommand) {
+            [this, Shared, Pipeline, Width, Height](rhi::CommandList& PassCommand) {
                 PassCommand.SetFullscreenViewport(Width, Height);
                 PassCommand.BindGraphicsPipeline(Pipeline);
-                PassCommand.PushConstants(Pipeline, &Push, sizeof(Push), 0);
+                PassCommand.PushConstants(Pipeline, &Shared, sizeof(Shared), 0);
                 PassCommand.Draw(3, 1, 0, 0);
                 ++LastStats.DrawCalls;
             }
@@ -291,22 +265,18 @@ void Renderer::ImplState::AddProbeGiPasses(FrameState& F) {
     };
     AddAtlasPass(
         "GiIrradianceAtlasPass",
-        F.RenderGraphGiIrradiance,
+        ProbeGi.Irradiance,
         ProbeGi.IrradianceAtlas,
         Pipelines.GiIrradianceAtlasPipeline,
         interop::GiIrradianceTexels
     );
     AddAtlasPass(
         "GiDistanceAtlasPass",
-        F.RenderGraphGiDistance,
+        ProbeGi.Distance,
         ProbeGi.DistanceAtlas,
         Pipelines.GiDistanceAtlasPipeline,
         interop::GiDistanceTexels
     );
-    ProbeGi.Irradiance.State = rhi::ResourceState::ShaderRead;
-    ProbeGi.Distance.State = rhi::ResourceState::ShaderRead;
-    ProbeGi.ProbeStates.State = rhi::ResourceState::ShaderRead;
-    ProbeGi.Rays.State = rhi::ResourceState::ShaderRead;
 }
 
 }  // namespace plana::render

@@ -132,30 +132,30 @@ void Renderer::ImplState::AddSelectionOutlinePass(FrameState& F) {
     u32& ViewW = F.ViewW;
     u32& ViewH = F.ViewH;
     core::Mat4& UnjitteredViewProj = F.UnjitteredViewProj;
-    RenderGraphBufferHandle& RenderGraphMaterials = F.RenderGraphMaterials;
 
     Graph.AddPass(
         "SelectionMaskPass",
         [&](RenderGraph::PassBuilder& Builder) {
             Builder.WriteClearedColor(Targets.SelectionMask, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
-            if (RenderGraphMaterials.IsValid()) {
-                Builder.ReadBuffer(RenderGraphMaterials, rhi::ResourceState::ShaderRead);
-            }
-            Builder.ReadBuffer(F.RenderGraphVertices, rhi::ResourceState::VertexAndIndexBuffer);
+            Builder.ReadBuffer(AssetCache.GetVertexBuffer(), rhi::ResourceState::VertexAndIndexBuffer);
+            Builder.ReadBuffer(AssetCache.GetIndexBuffer(), rhi::ResourceState::VertexAndIndexBuffer);
+            SelectionOutlinePushConstants Push{};
+            Push.MaterialBufferBindless = Builder.ReadBuffer(AssetCache.GetMaterialBuffer());
+            return Push;
         },
-        [this, &F, ViewW, ViewH, UnjitteredViewProj, SelectedDraws](rhi::CommandList& PassCommand) {
+        [this, &F, ViewW, ViewH, UnjitteredViewProj, SelectedDraws](
+            rhi::CommandList& PassCommand,
+            SelectionOutlinePushConstants Push
+        ) {
             PassCommand.SetSceneViewport(ViewW, ViewH);
             PassCommand.BindGraphicsPipeline(Pipelines.SelectionMaskPipeline);
-            PassCommand.BindVertexBuffer(AssetCache.GetVertexBuffer());
-            PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer());
+            PassCommand.BindVertexBuffer(AssetCache.GetVertexBuffer().GetHandle());
+            PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer().GetHandle());
 
-            const u32 MaterialBufferBindless = AssetCache.GetMaterialBindlessIndex();
             for (const SelectedOutlineDrawItem& Item : SelectedDraws) {
-                SelectionOutlinePushConstants Push{};
                 Push.Mvp = UnjitteredViewProj * Item.CameraRelativeModel;
                 Push.OutlineColor = core::Vec4{1.0f, 1.0f, 1.0f, Item.TintAlpha};
                 Push.UvScale = Item.UvScale;
-                Push.MaterialBufferBindless = MaterialBufferBindless;
                 Push.MaterialIndex = Item.MaterialIndex;
                 PassCommand.PushConstants(Pipelines.SelectionMaskPipeline, &Push, sizeof(Push), 0);
                 DrawInstance(PassCommand, F.CpuInstances[Item.InstanceIndex]);
@@ -201,15 +201,11 @@ void Renderer::ImplState::AddDebugLinePass(FrameState& F) {
     CameraData& Camera = F.Camera;
     rhi::BufferHandle& ActiveLineBuffer = F.ActiveLineBuffer;
 
-    const RenderGraphBufferHandle RenderGraphDebugVb =
-        Graph.ImportBuffer("DebugLineVB", ActiveLineBuffer, rhi::ResourceState::VertexAndIndexBuffer);
-
     Graph.AddPass(
         "DebugLinePass",
         [&](RenderGraph::PassBuilder& Builder) {
             Builder.WriteOverColor(*F.ViewportColor);
             Builder.WriteOverDepth(*F.ViewportDepth);
-            Builder.ReadBuffer(RenderGraphDebugVb, rhi::ResourceState::VertexAndIndexBuffer);
             if (!HasOverlay && !ViewportCompositionMode && !DoCapture && !RhiDevice.HasSwapchain()) {
                 Builder.MarkSideEffect();
             }
@@ -260,15 +256,6 @@ void Renderer::ImplState::AddOverlayCompositionPass(FrameState& F) {
     const core::Vec2 GameDisplay = Overlay.ActiveDisplaySizes[static_cast<usize>(UiDrawLayer::Game)];
     const core::Vec2 ToolsDisplay = Overlay.ActiveDisplaySizes[static_cast<usize>(UiDrawLayer::Tools)];
 
-    RenderGraphBufferHandle RenderGraphOverlayVb{};
-    RenderGraphBufferHandle RenderGraphOverlayIb{};
-    if (HasOverlay) {
-        RenderGraphOverlayVb =
-            Graph.ImportBuffer("OverlayVB", ActiveOverlayVb, rhi::ResourceState::VertexAndIndexBuffer);
-        RenderGraphOverlayIb =
-            Graph.ImportBuffer("OverlayIB", ActiveOverlayIb, rhi::ResourceState::VertexAndIndexBuffer);
-    }
-
     const bool GameOnViewport = ViewportCompositionMode && !GameCommands.empty();
     if (GameOnViewport) {
         const u32 ViewW = ViewportWidth;
@@ -276,8 +263,6 @@ void Renderer::ImplState::AddOverlayCompositionPass(FrameState& F) {
         Graph.AddPass(
             "GameUi2DPass",
             [&](RenderGraph::PassBuilder& Builder) {
-                Builder.ReadBuffer(RenderGraphOverlayVb, rhi::ResourceState::VertexAndIndexBuffer);
-                Builder.ReadBuffer(RenderGraphOverlayIb, rhi::ResourceState::VertexAndIndexBuffer);
                 Builder.WriteOverColor(*F.ViewportColor);
             },
             [this,
@@ -302,10 +287,6 @@ void Renderer::ImplState::AddOverlayCompositionPass(FrameState& F) {
         [&](RenderGraph::PassBuilder& Builder) {
             if (ViewportCompositionMode) {
                 Builder.ReadTexture(*F.ViewportColor);
-            }
-            if (HasOverlay) {
-                Builder.ReadBuffer(RenderGraphOverlayVb, rhi::ResourceState::VertexAndIndexBuffer);
-                Builder.ReadBuffer(RenderGraphOverlayIb, rhi::ResourceState::VertexAndIndexBuffer);
             }
             if (ClearBg) {
                 Builder.WriteClearedColor(Targets.SceneColor, core::Vec4{0.09f, 0.10f, 0.12f, 1.0f});

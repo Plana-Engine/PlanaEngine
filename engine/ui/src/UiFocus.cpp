@@ -1026,8 +1026,8 @@ void ButtonLookSystem(ButtonLookWorld& World) {
             if (const core::StringId Placeholder = PlaceholderStyle(World, ParentEntity); !Placeholder.IsEmpty()) {
                 Text.Style = Placeholder;
             }
-            if (const auto Chosen = ChosenText.find(ParentEntity.Pack64()); Chosen != ChosenText.end() &&
-                (Text.Key != Chosen->second->Key || !(Text.Args == Chosen->second->Args))) {
+            if (const auto Chosen = ChosenText.find(ParentEntity.Pack64());
+                Chosen != ChosenText.end() && (Text.Key != Chosen->second->Key || Text.Args != Chosen->second->Args)) {
                 Text.Key = Chosen->second->Key;
                 Text.Args = Chosen->second->Args;
             }

@@ -88,6 +88,8 @@ struct EditorSession::ImplState {
     FieldRows WorldSettingsRows;
     // Kept until a tuning changes.
     FieldRows ProjectSettingsRows;
+    // The input binding row (FieldRowSource::Path) that takes the next key pressed.
+    std::optional<std::vector<std::string>> AddingKeyTo;
     // Slots are append-only within a World. A closed section shows no fields and needs no revision.
     std::vector<std::optional<u64>> ShownTuningRevisions;
     // Which sections of Details, World Settings and Project Settings a person opened or closed.
@@ -349,6 +351,7 @@ struct EditorSession::ImplState {
     // tuning, which opening another scene keeps.
     void AskAboutUnsaved(bool LeavesEditor, std::function<void()> Then);
     void ListUnsaved(EditorShellResource& State) const;
+    void RunAfterUnsaved();
     // After a crash: asks whether to restore the edits it left unsaved, or restores them when the Editor started
     // again by itself.
     void AskAboutLeftoverEdits();
@@ -384,6 +387,9 @@ struct EditorSession::ImplState {
     void UpdateWorldSettingsRows();
     // Project Settings: what every scene of the game shares, the tunings by category.
     void UpdateProjectSettingsRows();
+    void EditTuning(const std::string& Name, const std::vector<std::string>& Path, core::Json Value);
+    // Gives the waiting input binding row the key pressed this frame; true while the keys are its own.
+    [[nodiscard]] bool TakeAddedKey(const platform::InputFrame& Keys);
     // One section per look component of the scene: its environment, its sun and its active camera.
     void AddSceneLookRows();
     void SaveTuning(std::string_view Name);

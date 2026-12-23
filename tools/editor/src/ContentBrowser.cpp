@@ -64,7 +64,7 @@ constexpr f64 DoubleClickSec = 0.5;
         return Text ? std::optional(core::HashString64(*Text)) : std::nullopt;
     }
     world::World& World = Engine.GetWorld();
-    const auto Template = World.GetPrefabs().Get(World, core::PrefabPath(Path));
+    const auto Template = World.GetPrefabs().GetOrLoad(World, core::PrefabPath(Path));
     return Template ? std::optional((*Template)->ContentHash) : std::nullopt;
 }
 

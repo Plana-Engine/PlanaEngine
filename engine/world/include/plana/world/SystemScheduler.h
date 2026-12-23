@@ -281,11 +281,11 @@ private:
         std::string Reason;
     };
 
-    [[nodiscard]] std::string AddDeclaredEdges(std::vector<OrderEdge>& OutEdges) const;
-    [[nodiscard]] std::string AddMessageEdges(std::vector<OrderEdge>& OutEdges) const;
-    [[nodiscard]] std::string AddRequestEdges(std::vector<OrderEdge>& OutEdges) const;
+    [[nodiscard]] core::Result<void> AddDeclaredEdges(std::vector<OrderEdge>& OutEdges) const;
+    [[nodiscard]] core::Result<void> AddMessageEdges(std::vector<OrderEdge>& OutEdges) const;
+    [[nodiscard]] core::Result<void> AddRequestEdges(std::vector<OrderEdge>& OutEdges) const;
     void AddAccessEdges(const std::vector<std::vector<usize>>& Order, std::vector<OrderEdge>& OutEdges) const;
-    [[nodiscard]] std::string SortStages(
+    [[nodiscard]] core::Result<void> SortStages(
         const std::vector<OrderEdge>& UsedEdges,
         std::vector<std::vector<usize>>& OutOrder
     ) const;
@@ -298,7 +298,7 @@ private:
         const std::vector<std::vector<usize>>& Order,
         const std::vector<OrderEdge>& UsedEdges
     ) const;
-    [[nodiscard]] std::string DescribeUnorderedSharers(
+    [[nodiscard]] core::Result<void> CheckSharersAreOrdered(
         const std::vector<std::vector<usize>>& Order,
         const std::vector<OrderEdge>& UsedEdges
     ) const;

@@ -139,8 +139,6 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
     u32& RingSlot = F.RingSlot;
     u32& ViewW = F.ViewW;
     u32& ViewH = F.ViewH;
-    RenderGraphBufferHandle& RenderGraphIndirect = F.RenderGraphIndirect;
-    RenderGraphBufferHandle& RenderGraphCounts = F.RenderGraphCounts;
     u32& IndirectSliceCapacity = F.IndirectSliceCapacity;
 
     const bool RunOcclusionCulling = F.RunOcclusionCulling;
@@ -175,9 +173,8 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
                 Builder.ReadTexture(Captured.Irradiance);
                 Builder.ReadTexture(Captured.Prefiltered);
             }
-            DeclarePbrGeometryReads(F, Builder);
-            Builder.ReadBuffer(RenderGraphIndirect, rhi::ResourceState::IndirectArgument);
-            Builder.ReadBuffer(RenderGraphCounts, rhi::ResourceState::IndirectArgument);
+            ReadIndirectDraws(F, Builder);
+            return ReadPbrGeometry(F, Builder);
         },
         [this,
          &F,
@@ -189,18 +186,12 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
          MainViewHasInstances,
          RunOcclusionCulling,
          DrawWireframe,
-         CustomOpaqueDraws](rhi::CommandList& PassCommand) {
+         CustomOpaqueDraws](rhi::CommandList& PassCommand, const PbrPushConstants& PbrPush) {
             PassCommand.SetSceneViewport(ViewW, ViewH);
 
             if (PbrInstanceCount > 0u) {
-                PassCommand.BindVertexBuffer(AssetCache.GetVertexBuffer());
-                PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer());
-
-                PbrPushConstants PbrPush{};
-                PbrPush.GlobalsBufferBindless = FrameBuffers.GlobalsBindless[RingSlot];
-                PbrPush.InstanceBufferBindless = FrameBuffers.InstanceBindless[RingSlot];
-                PbrPush.ExplicitInstanceIndex = 0;
-                PbrPush.UseExplicitInstance = 0;
+                PassCommand.BindVertexBuffer(AssetCache.GetVertexBuffer().GetHandle());
+                PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer().GetHandle());
 
                 const IndirectViewDraws Draws{
                     .RingSlot = RingSlot,
@@ -289,8 +280,6 @@ void Renderer::ImplState::AddOutlineAndSeeThroughPasses(FrameState& F) {
     u32& RingSlot = F.RingSlot;
     u32& ViewW = F.ViewW;
     u32& ViewH = F.ViewH;
-    RenderGraphBufferHandle& RenderGraphIndirect = F.RenderGraphIndirect;
-    RenderGraphBufferHandle& RenderGraphCounts = F.RenderGraphCounts;
     u32& IndirectSliceCapacity = F.IndirectSliceCapacity;
 
     if (OutlineInstanceCount > 0u) {
@@ -301,29 +290,29 @@ void Renderer::ImplState::AddOutlineAndSeeThroughPasses(FrameState& F) {
                 Builder.WriteOverColor(Targets.HdrSceneColor);
                 Builder.WriteOverColor(Targets.Velocity);
                 Builder.WriteOverDepth(*F.ViewportDepth);
-                DeclarePbrGeometryReads(F, Builder);
-                Builder.ReadBuffer(RenderGraphIndirect, rhi::ResourceState::IndirectArgument);
-                Builder.ReadBuffer(RenderGraphCounts, rhi::ResourceState::IndirectArgument);
+                ReadIndirectDraws(F, Builder);
+                PbrPushConstants Push = ReadPbrGeometry(F, Builder);
+                Push.PassFlags = interop::PassFlagNoSceneDepth;
+                return Push;
             },
-            [this, RingSlot, ViewW, ViewH, PbrInstanceCount, IndirectSliceCapacity](rhi::CommandList& PassCommand) {
+            [this, RingSlot, ViewW, ViewH, PbrInstanceCount, IndirectSliceCapacity](
+                rhi::CommandList& PassCommand,
+                const PbrPushConstants& Push
+            ) {
                 if (PbrInstanceCount == 0u) {
                     return;
                 }
                 PassCommand.SetSceneViewport(ViewW, ViewH);
-                PassCommand.BindVertexBuffer(AssetCache.GetVertexBuffer());
-                PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer());
+                PassCommand.BindVertexBuffer(AssetCache.GetVertexBuffer().GetHandle());
+                PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer().GetHandle());
 
-                PbrPushConstants Push{};
-                Push.GlobalsBufferBindless = FrameBuffers.GlobalsBindless[RingSlot];
-                Push.InstanceBufferBindless = FrameBuffers.InstanceBindless[RingSlot];
-                Push.PassFlags = interop::PassFlagNoSceneDepth;
                 PassCommand.BindGraphicsPipeline(Pipelines.CharacterOutlinePipeline);
                 PassCommand.PushConstants(Pipelines.CharacterOutlinePipeline, &Push, sizeof(Push), 0);
                 PassCommand.DrawIndexedIndirectCount(
-                    FrameBuffers.IndirectBuffers[RingSlot],
+                    FrameBuffers.IndirectBuffers[RingSlot].GetHandle(),
                     static_cast<u64>(interop::IndirectViewOutline) * IndirectSliceCapacity *
                         sizeof(rhi::DrawIndexedIndirectCommand),
-                    FrameBuffers.DrawCountBuffers[RingSlot],
+                    FrameBuffers.DrawCountBuffers[RingSlot].GetHandle(),
                     interop::IndirectViewOutline * sizeof(u32),
                     PbrInstanceCount
                 );
@@ -348,20 +337,17 @@ void Renderer::ImplState::AddOutlineAndSeeThroughPasses(FrameState& F) {
                 if (F.LocalShadowAtlas != nullptr) {
                     Builder.ReadTexture(*F.LocalShadowAtlas);
                 }
-                DeclarePbrGeometryReads(F, Builder);
-            },
-            [this, &F, RingSlot, ViewW, ViewH, SeeThroughDraws, SeeThroughOpacity](rhi::CommandList& PassCommand) {
-                PassCommand.SetSceneViewport(ViewW, ViewH);
-                PassCommand.BindVertexBuffer(AssetCache.GetVertexBuffer());
-                PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer());
-
-                PbrPushConstants Push{};
-                Push.GlobalsBufferBindless = FrameBuffers.GlobalsBindless[RingSlot];
-                Push.InstanceBufferBindless = FrameBuffers.InstanceBindless[RingSlot];
+                PbrPushConstants Push = ReadPbrGeometry(F, Builder);
                 Push.UseExplicitInstance = 1u;
                 Push.PassFlags = interop::PassFlagSeeThrough | interop::PassFlagNoSceneDepth |
                     interop::PassFlagNoScreenSpaceTextures;
                 Push.PassAlphaScale = SeeThroughOpacity;
+                return Push;
+            },
+            [this, &F, ViewW, ViewH, SeeThroughDraws](rhi::CommandList& PassCommand, PbrPushConstants Push) {
+                PassCommand.SetSceneViewport(ViewW, ViewH);
+                PassCommand.BindVertexBuffer(AssetCache.GetVertexBuffer().GetHandle());
+                PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer().GetHandle());
 
                 bool BoundDoubleSided = false;
                 bool HasBoundPipeline = false;
@@ -458,14 +444,9 @@ void Renderer::ImplState::AddTransparentAndParticlePasses(FrameState& F) {
     if (DrawParticles && State.FrameHasRefraction) {
         AddParticleRefractionPass(F);
     }
-    if (DrawParticles) {
-        State.DrawBufferState = rhi::ResourceState::ShaderRead;
-        State.SortKeyBufferState = rhi::ResourceState::ShaderRead;
-    }
 }
 
 void Renderer::ImplState::AddTransparentSurfacePass(FrameState& F, const std::vector<TransparentDrawItem>& Draws) {
-    const u32 RingSlot = F.RingSlot;
     const u32 ViewW = F.ViewW;
     const u32 ViewH = F.ViewH;
     Graph.AddPass(
@@ -483,20 +464,20 @@ void Renderer::ImplState::AddTransparentSurfacePass(FrameState& F, const std::ve
             if (F.LocalShadowAtlas != nullptr) {
                 Builder.ReadTexture(*F.LocalShadowAtlas);
             }
-            DeclarePbrGeometryReads(F, Builder);
-        },
-        [this, &F, RingSlot, ViewW, ViewH, Draws](rhi::CommandList& PassCommand) {
-            PassCommand.SetSceneViewport(ViewW, ViewH);
-            PassCommand.BindVertexBuffer(AssetCache.GetVertexBuffer());
-            PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer());
-
-            rhi::GraphicsPipelineHandle BoundPipe{};
-
-            PbrPushConstants PbrPush{};
-            PbrPush.GlobalsBufferBindless = FrameBuffers.GlobalsBindless[RingSlot];
-            PbrPush.InstanceBufferBindless = FrameBuffers.InstanceBindless[RingSlot];
+            if (VolumetricFog.FogActive) {
+                Builder.ReadBuffer(VolumetricFog.FogIntegrated);
+            }
+            PbrPushConstants PbrPush = ReadPbrGeometry(F, Builder);
             PbrPush.UseExplicitInstance = 1u;
             PbrPush.PassFlags = interop::PassFlagNoScreenSpaceTextures | interop::PassFlagApplyFog;
+            return PbrPush;
+        },
+        [this, &F, ViewW, ViewH, Draws](rhi::CommandList& PassCommand, PbrPushConstants PbrPush) {
+            PassCommand.SetSceneViewport(ViewW, ViewH);
+            PassCommand.BindVertexBuffer(AssetCache.GetVertexBuffer().GetHandle());
+            PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer().GetHandle());
+
+            rhi::GraphicsPipelineHandle BoundPipe{};
 
             for (const TransparentDrawItem& Item : Draws) {
                 const CustomSurfacePipelineSet* CustomSet = ResolveCustomSurfacePipelines(Item.CustomShaderPath);

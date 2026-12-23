@@ -99,15 +99,13 @@ SampledClip SampleClipTrack(
     const usize SampleCount = static_cast<usize>(std::floor(DurationSec * SampleRateHz)) + 1;
     std::vector<JointLocalTransform> Pose;
     std::vector<core::Mat4> Model;
-    std::vector<core::Mat4> Skinning;
-    std::vector<u8> Visit;
     for (usize Sample = 0; Sample < SampleCount; ++Sample) {
         const f32 TimeSec = std::min(DurationSec, static_cast<f32>(Sample) / SampleRateHz);
         Sampler(ClipIndex, TimeSec, Pose);
         if (Pose.size() != Skeleton.Joints.size()) {
             return SampledClip{};
         }
-        ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning, Visit);
+        ComputeModelMatrices(Skeleton, Pose, Model);
         Track.Hips.push_back(MatrixPosition(Model[static_cast<usize>(Joints.Hips)]));
         Track.LeftFoot.push_back(MatrixPosition(Model[static_cast<usize>(Joints.LeftFoot)]));
         Track.RightFoot.push_back(MatrixPosition(Model[static_cast<usize>(Joints.RightFoot)]));
@@ -334,11 +332,9 @@ core::Vec2 SpringPosition(const core::Vec2& V0, const core::Vec2& Goal, f32 Half
 
 core::Quat BindModelRotation(const asset::SkeletonAssetData& Skeleton, i32 Joint) noexcept {
     core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
-    usize Hops = 0;
-    while (IsValidJointIndex(Joint, Skeleton.Joints.size()) && Hops < Skeleton.Joints.size()) {
+    while (IsValidJointIndex(Joint, Skeleton.Joints.size())) {
         Rotation = Skeleton.Joints[static_cast<usize>(Joint)].BindRotation * Rotation;
         Joint = Skeleton.Joints[static_cast<usize>(Joint)].ParentIndex;
-        ++Hops;
     }
     return core::SafeNormalizeQuat(Rotation);
 }

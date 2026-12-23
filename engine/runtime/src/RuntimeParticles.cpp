@@ -64,7 +64,7 @@ core::Result<Runtime::Impl::ParticleEdit*> Runtime::Impl::OpenParticleEdit(std::
         return core::Fail(std::move(Root).error());
     }
     // The first read is what makes hot reload watch the file.
-    if (Particles.GetEffects().Get(Path) == nullptr) {
+    if (Particles.GetEffects().GetOrLoad(Path) == nullptr) {
         return core::Fail(core::ErrorCode::InvalidData, std::format("'{}' cannot be played", Path));
     }
     Opened.FileRoot = *Root;

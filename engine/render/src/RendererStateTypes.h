@@ -104,15 +104,10 @@ struct ReflectionProbeState {
 };
 
 struct OcclusionCullState {
-    rhi::BufferHandle Visibility{};
-    u32 VisibilityBindless = rhi::Device::InvalidBindlessIndex;
-    u32 VisibilityCapacity = 0;
-    bool VisibilityNeedsReset = true;
-    rhi::BufferHandle DepthPyramid{};
-    u32 DepthPyramidBindless = rhi::Device::InvalidBindlessIndex;
-    usize DepthPyramidCapacityFloats = 0;
+    GraphBuffer Visibility;
+    GraphBuffer DepthPyramid;
     RingStorageBuffer<FrameRingSlots> Params;
-    RingStorageBuffer<FrameRingSlots> Stats;
+    std::array<GraphBuffer, FrameRingSlots> Stats{};
     u32 LevelCount = 0;
     std::array<u32, MaxDepthPyramidLevels> LevelOffsets{};
     std::array<core::UVec2, MaxDepthPyramidLevels> LevelSizes{};
@@ -155,23 +150,13 @@ struct ParticleGpuState {
     std::map<u64, ParticleSlotRange> Ranges;
     ParticleSlotAllocator Slots;
     std::vector<std::array<u32, 2>> PendingClears;
-    rhi::BufferHandle StateBuffer{};
-    u32 StateBindless = rhi::Device::InvalidBindlessIndex;
-    rhi::ResourceState StateBufferState = rhi::ResourceState::Undefined;
-    rhi::BufferHandle DrawBuffer{};
-    u32 DrawBindless = rhi::Device::InvalidBindlessIndex;
-    rhi::ResourceState DrawBufferState = rhi::ResourceState::Undefined;
-    rhi::BufferHandle RibbonBuffer{};
-    u32 RibbonBindless = rhi::Device::InvalidBindlessIndex;
-    rhi::ResourceState RibbonBufferState = rhi::ResourceState::Undefined;
-    u32 RibbonCapacity = 0;
-    rhi::BufferHandle SortKeyBuffer{};
-    u32 SortKeyBindless = rhi::Device::InvalidBindlessIndex;
-    rhi::ResourceState SortKeyBufferState = rhi::ResourceState::Undefined;
-    u32 SortCapacity = 0;
+    GraphBuffer StateBuffer;
+    GraphBuffer DrawBuffer;
+    GraphBuffer RibbonBuffer;
+    GraphBuffer SortKeyBuffer;
     RingStorageBuffer<FrameRingSlots> Emitters;
     RingStorageBuffer<FrameRingSlots> Spawns;
-    RingStorageBuffer<FrameRingSlots> Stats;
+    std::array<GraphBuffer, FrameRingSlots> Stats{};
     std::array<std::vector<u64>, FrameRingSlots> StatsKeys{};
     std::vector<RenderParticleLiveCount> LiveCounts;
     std::vector<GpuParticleEmitter> CpuEmitters;
@@ -194,7 +179,7 @@ struct ParticleGpuState {
 struct RenderTargetState {
     GraphTexture SceneColor;
     GraphTexture SceneDepth;
-    rhi::BufferHandle ReadbackBuffer{};
+    GraphBuffer ReadbackBuffer;
     GraphTexture ViewportColor;
     GraphTexture ViewportDepth;
     GraphTexture HdrSceneColor;
@@ -286,21 +271,9 @@ struct FrameBufferState {
         rhi::Device::InvalidBindlessIndex,
         rhi::Device::InvalidBindlessIndex,
     };
-    std::array<rhi::BufferHandle, FrameRingSlots> InstanceBuffers{};
-    std::array<u32, FrameRingSlots> InstanceBindless{
-        rhi::Device::InvalidBindlessIndex,
-        rhi::Device::InvalidBindlessIndex,
-    };
-    std::array<rhi::BufferHandle, FrameRingSlots> IndirectBuffers{};
-    std::array<u32, FrameRingSlots> IndirectBindless{
-        rhi::Device::InvalidBindlessIndex,
-        rhi::Device::InvalidBindlessIndex,
-    };
-    std::array<rhi::BufferHandle, FrameRingSlots> DrawCountBuffers{};
-    std::array<u32, FrameRingSlots> DrawCountBindless{
-        rhi::Device::InvalidBindlessIndex,
-        rhi::Device::InvalidBindlessIndex,
-    };
+    std::array<GraphBuffer, FrameRingSlots> InstanceBuffers{};
+    std::array<GraphBuffer, FrameRingSlots> IndirectBuffers{};
+    std::array<GraphBuffer, FrameRingSlots> DrawCountBuffers{};
     std::array<rhi::BufferHandle, FrameRingSlots> BonePaletteBuffers{};
     std::array<u32, FrameRingSlots> BonePaletteBindless{
         rhi::Device::InvalidBindlessIndex,
@@ -339,16 +312,9 @@ struct DecalState {
 };
 
 struct VolumetricFogState {
-    std::array<rhi::BufferHandle, 2> FogScatter{};
-    std::array<u32, 2> FogScatterBindless{rhi::Device::InvalidBindlessIndex, rhi::Device::InvalidBindlessIndex};
-    std::array<rhi::ResourceState, 2> FogScatterStates{rhi::ResourceState::Undefined, rhi::ResourceState::Undefined};
-    rhi::BufferHandle FogIntegrated{};
-    u32 FogIntegratedBindless = rhi::Device::InvalidBindlessIndex;
-    rhi::ResourceState FogIntegratedState = rhi::ResourceState::Undefined;
-    rhi::BufferHandle FogRaw{};
-    u32 FogRawBindless = rhi::Device::InvalidBindlessIndex;
-    rhi::ResourceState FogRawState = rhi::ResourceState::Undefined;
-    usize FogVolumeCells = 0;
+    std::array<GraphBuffer, 2> FogScatter{};
+    GraphBuffer FogIntegrated;
+    GraphBuffer FogRaw;
     RingStorageBuffer<FrameRingSlots> FogParamsRing;
     GpuFogParams CpuFogParams{};
     std::vector<LocalShadowCandidate> BeamCandidates;
@@ -358,13 +324,6 @@ struct VolumetricFogState {
     std::vector<f32> FogLightSignature;
     core::Vec4 FogHistoryDepthParams{0.0f, 0.0f, 0.0f, 0.0f};
     std::array<u32, 3> FogHistoryGrid{0u, 0u, 0u};
-};
-
-struct ProbeGiBuffer {
-    rhi::BufferHandle Buffer{};
-    u32 Bindless = rhi::Device::InvalidBindlessIndex;
-    rhi::ResourceState State = rhi::ResourceState::Undefined;
-    usize SizeBytes = 0;
 };
 
 struct RayMeshSlice {
@@ -393,10 +352,10 @@ struct ProbeGiAtlas {
 struct ProbeGiState {
     ProbeGiAtlas IrradianceAtlas{};
     ProbeGiAtlas DistanceAtlas{};
-    ProbeGiBuffer Irradiance{};
-    ProbeGiBuffer Distance{};
-    ProbeGiBuffer ProbeStates{};
-    ProbeGiBuffer Rays{};
+    GraphBuffer Irradiance;
+    GraphBuffer Distance;
+    GraphBuffer ProbeStates;
+    GraphBuffer Rays;
     RingStorageBuffer<FrameRingSlots> VolumeRing;
     std::vector<GpuGiVolume> CpuVolumes;
     std::vector<GiVolumeKey> LayoutKeys;
@@ -425,20 +384,14 @@ struct RaySceneState {
 };
 
 struct DeformState {
-    rhi::BufferHandle DeformedVertexBuffer{};
-    u32 DeformedVertexBindless = rhi::Device::InvalidBindlessIndex;
-    u32 DeformedVertexCapacity = 0;
+    GraphBuffer DeformedVertexBuffer;
 };
 
 struct AutoExposureState {
-    rhi::BufferHandle LuminanceHistogramBuffer{};
-    rhi::BufferHandle ExposureStateBuffer{};
-    rhi::BufferHandle LuminanceGridBuffer{};
-    rhi::BufferHandle ExposureOffsetGridBuffer{};
-    u32 HistogramBindless = rhi::Device::InvalidBindlessIndex;
-    u32 ExposureBindless = rhi::Device::InvalidBindlessIndex;
-    u32 LuminanceGridBindless = rhi::Device::InvalidBindlessIndex;
-    u32 ExposureOffsetGridBindless = rhi::Device::InvalidBindlessIndex;
+    GraphBuffer LuminanceHistogramBuffer;
+    GraphBuffer ExposureStateBuffer;
+    GraphBuffer LuminanceGridBuffer;
+    GraphBuffer ExposureOffsetGridBuffer;
     bool ExposureInitialized = false;
 };
 
@@ -524,33 +477,14 @@ struct FrameState {
     u32 ActiveCascadeCount{0};
     std::array<core::Mat4, 4> CascadeMatrices{};
     core::Mat4 UnjitteredViewProj{1.0f};
-    RenderGraphBufferHandle RenderGraphReadback{};
     GraphTexture* ViewportColor = nullptr;
     GraphTexture* ViewportDepth = nullptr;
     bool HasSelectionOutline{false};
-    RenderGraphBufferHandle RenderGraphGlobals{};
-    RenderGraphBufferHandle RenderGraphParticleState{};
-    RenderGraphBufferHandle RenderGraphParticleEmitters{};
-    RenderGraphBufferHandle RenderGraphParticleSpawns{};
-    RenderGraphBufferHandle RenderGraphParticleSprites{};
-    RenderGraphBufferHandle RenderGraphParticleSortPairs{};
-    RenderGraphBufferHandle RenderGraphParticleRibbons{};
-    RenderGraphBufferHandle RenderGraphParticleStats{};
-    RenderGraphBufferHandle RenderGraphInstances{};
-    RenderGraphBufferHandle RenderGraphMaterials{};
-    RenderGraphBufferHandle RenderGraphVertices{};
-    RenderGraphBufferHandle RenderGraphDeformedVertices{};
     GraphTexture* LocalShadowAtlas = nullptr;
     GraphTexture* ParticleReactive = nullptr;
     GraphTexture* PrepassDepth = nullptr;
     BloomChainFrame BloomFrame{};
     BloomChainFrame DiffusionFrame{};
-    RenderGraphBufferHandle RenderGraphIndirect{};
-    RenderGraphBufferHandle RenderGraphCounts{};
-    RenderGraphBufferHandle RenderGraphExtraVertex{};
-    RenderGraphBufferHandle RenderGraphHistogram{};
-    RenderGraphBufferHandle RenderGraphExposure{};
-    RenderGraphBufferHandle RenderGraphExposureOffsets{};
     u32 IndirectSliceCapacity{0};
     std::vector<LocalShadowView> FrameLocalShadowViews{};
     bool GpuCullOn{false};
@@ -558,13 +492,7 @@ struct FrameState {
     AntiAliasingMode AaMode{};
     RenderPostProcessSettings PostConfig{};
     bool RawVisualizationMode{false};
-    RenderGraphBufferHandle RenderGraphOcclusionVisibility{};
-    RenderGraphBufferHandle RenderGraphDepthPyramid{};
-    RenderGraphBufferHandle RenderGraphGiIrradiance{};
-    RenderGraphBufferHandle RenderGraphGiDistance{};
-    RenderGraphBufferHandle RenderGraphGiProbeStates{};
-    RenderGraphBufferHandle RenderGraphGiRays{};
-    RenderGraphBufferHandle RenderGraphGiVolumes{};
+    bool RunLocalExposure{false};
 };
 
 struct ActiveMorphRange {

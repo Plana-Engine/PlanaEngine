@@ -317,6 +317,7 @@ const std::vector<core::StringId>& ShellActions() {
         "editor.dialog_choice"_id,
         "editor.add_component"_id,
         "editor.field_remove"_id,
+        "editor.field_key_add"_id,
         "editor.window_close"_id,
         "editor.preferences_open"_id,
         "editor.preferences_search"_id,

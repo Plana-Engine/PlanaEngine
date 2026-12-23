@@ -29,13 +29,7 @@ void LeadTorsoTowardFacing(EvaluationWorkItem& Item, f32 YawLagRad) {
     const f32 TotalRad = std::clamp(-YawLagRad * Settings->TorsoLeadRatio, -MaxRad, MaxRad);
     const core::Quat Twist = glm::angleAxis(TotalRad / static_cast<f32>(Valid), core::Axis::Up);
     AnimationWorkerScratch& Scratch = WorkerScratch();
-    ComputeModelAndSkinningMatrices(
-        Skeleton,
-        Poses,
-        Scratch.SourceModelMatrices,
-        Item.MeshRun->SkinningMatrices,
-        Scratch.VisitState
-    );
+    ComputeModelMatrices(Skeleton, Poses, Scratch.SourceModelMatrices);
     for (const i32 Joint : Chain) {
         if (Joint < 0 || std::cmp_greater_equal(Joint, Poses.size())) {
             continue;
@@ -206,13 +200,7 @@ void EvaluateAnimatedPose(EvaluationWorkItem& Item, f32 PlaybackDeltaSec, f32 Pr
     BlendStateTransition(Item, PlaybackDeltaSec);
     Run.BasePoses = Item.MeshRun->LocalPoses;
     if (Item.HasRootOffset && State.Joints.Hips >= 0) {
-        ComputeModelAndSkinningMatrices(
-            Skeleton,
-            Item.MeshRun->LocalPoses,
-            Scratch.SourceModelMatrices,
-            Item.MeshRun->SkinningMatrices,
-            Scratch.VisitState
-        );
+        ComputeModelMatrices(Skeleton, Item.MeshRun->LocalPoses, Scratch.SourceModelMatrices);
         const MotionRoot Offset{.PositionM = Item.RootOffsetModelM, .YawRad = Item.RootYawOffsetRad};
         ApplyMotionRoot(Skeleton, State.Joints.Hips, Offset, Scratch.SourceModelMatrices, Item.MeshRun->LocalPoses);
         LeadTorsoTowardFacing(Item, Item.RootYawOffsetRad);
@@ -324,8 +312,7 @@ void MakeMatricesCurrent(EvaluationWorkItem& Item) {
         *Item.Skeleton,
         Item.MeshRun->LocalPoses,
         Item.MeshRun->ModelSpaceMatrices,
-        Item.MeshRun->SkinningMatrices,
-        WorkerScratch().VisitState
+        Item.MeshRun->SkinningMatrices
     );
     Item.MatricesCurrent = true;
 }
@@ -490,13 +477,7 @@ void RunPoseStage(EvaluationWorkItem& Item) {
     if (Item.Animator == nullptr || Shown.LocalPoses.size() != Skeleton.Joints.size()) {
         InitializeBindPose(Skeleton, Shown.LocalPoses);
     }
-    ComputeModelAndSkinningMatrices(
-        Skeleton,
-        Shown.LocalPoses,
-        Shown.ModelSpaceMatrices,
-        Shown.SkinningMatrices,
-        WorkerScratch().VisitState
-    );
+    ComputeModelAndSkinningMatrices(Skeleton, Shown.LocalPoses, Shown.ModelSpaceMatrices, Shown.SkinningMatrices);
     Item.MatricesCurrent = true;
 }
 

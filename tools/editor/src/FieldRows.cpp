@@ -10,6 +10,7 @@
 #include <system_error>
 #include <utility>
 
+#include "InputRows.h"
 #include "plana/core/AsciiText.h"
 #include "plana/core/CanonicalJson.h"
 
@@ -339,8 +340,13 @@ void FieldRows::AddSection(
     }
 }
 
-bool FieldRows::AddGroup(std::string_view Group, std::string_view Label, const FieldSections& Sections) {
-    const bool Open = Sections.IsGroupOpen(Group);
+bool FieldRows::AddGroup(
+    std::string_view Group,
+    std::string_view Label,
+    const FieldSections& Sections,
+    bool StartsOpen
+) {
+    const bool Open = StartsOpen ? Sections.IsSectionOpen(Group) : Sections.IsGroupOpen(Group);
     Items.push_back(
         EditorFieldItem{
             .Template = FieldRowFile("group"),
@@ -361,6 +367,8 @@ void FieldRows::AddFields(const FieldSection& Section, const core::TypeDescripto
 }
 
 void FieldRows::AddField(const FieldSection& Section, const core::FieldDescriptor& Field, const void* Instance) {
+    std::vector<std::string> Path = Section.Path;
+    Path.push_back(Field.JsonKey);
     AddValue(
         FieldRowSource{
             .Kind = FieldRowKind::Field,
@@ -368,6 +376,7 @@ void FieldRows::AddField(const FieldSection& Section, const core::FieldDescripto
             .Owner = Section.Owner,
             .Entity = Section.Entity,
             .Field = &Field,
+            .Path = std::move(Path),
             .Current = Field.ReadJson(Instance, core::FieldFilter::Saved),
         }
     );
@@ -444,14 +453,31 @@ const FieldRowSource* FieldRows::Find(const ui::UiRequestedAction& Action) const
     return Action.Item.has_value() && *Action.Item < Sources.size() ? &Sources[*Action.Item] : nullptr;
 }
 
+core::Json MakeTuningPatch(const core::Json& Live, const std::vector<std::string>& Path, core::Json Value) {
+    core::Json Patch{{Path.front(), Live[Path.front()]}};
+    core::Json* Place = &Patch;
+    for (const std::string& Key : Path) {
+        usize Index = 0;
+        const bool InList = Place->IsArray() &&
+            std::from_chars(Key.data(), Key.data() + Key.size(), Index).ec == std::errc{} && Index < Place->Size();
+        Place = InList ? &(*Place)[Index] : &(*Place)[Key];
+    }
+    *Place = std::move(Value);
+    return Patch;
+}
+
 std::optional<core::Json> ReadFieldEdit(const FieldRowSource& Row, const ui::UiRequestedAction& Action) {
+    if (Row.Kind == FieldRowKind::Keys) {
+        return Action.Action == "editor.field_text"_id && Action.Input != 0.0f
+            ? std::optional(ReadKeyListText(Action.Text))
+            : std::nullopt;
+    }
     if (Row.Kind != FieldRowKind::Field || Row.Field == nullptr) {
         return std::nullopt;
     }
     const core::FieldDescriptor& Field = *Row.Field;
-    // Input 0 is a keystroke; Enter (1) and leaving the field (2) both apply the text.
     if (Action.Action == "editor.field_text"_id) {
-        return Action.Input != 0.0f ? ReadTextEdit(Field, Action.Text) : std::nullopt;
+        return Action.Input != ui::TextInputTyped ? ReadTextEdit(Field, Action.Text) : std::nullopt;
     }
     if (Action.Action == "editor.field_bool"_id) {
         return core::Json(Action.Input != 0.0f);
@@ -468,7 +494,7 @@ std::optional<core::Json> ReadFieldEdit(const FieldRowSource& Row, const ui::UiR
                                                 : std::nullopt;
     }
     const auto Axis = std::ranges::find(AxisActions, Action.Action);
-    if (Axis == AxisActions.end() || Action.Input == 0.0f) {
+    if (Axis == AxisActions.end() || Action.Input == ui::TextInputTyped) {
         return std::nullopt;
     }
     const auto Part = static_cast<usize>(Axis - AxisActions.begin());

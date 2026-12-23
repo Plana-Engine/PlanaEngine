@@ -153,7 +153,7 @@ TEST_CASE(
             REQUIRE_FALSE(Driver.Step(SpeedMps).TurnAround.Active);  // starting from rest is not a turn-around
         }
         const f32 DurationSec =
-            Driver.Animation.GetAnimationGraphs().Get(test::BlendSpaceGraph)->TurnAround.DurationSec;
+            Driver.Animation.GetAnimationGraphs().GetOrLoad(test::BlendSpaceGraph)->TurnAround.DurationSec;
         REQUIRE(Driver.Step(-SpeedMps).TurnAround.Active);
         for (i32 Tick = 0; Tick < 10; ++Tick) {
             Driver.Step(-SpeedMps);

@@ -26,22 +26,19 @@ void Runtime::CaptureKeyframeIfDue() {
     Impl::InputRecordingState& Recording = Self->Recording;
     // A keyframe after an unrepeated change would hold what replaying from the scene start can't reproduce.
     if (Self->Config.InputRecording != InputRecordingMode::InputAndKeyframes || Recording.StartPending ||
-        Self->Replay.Rewinding || !Recording.UnrepeatedChanges.IsEmpty()) {
+        Self->Replay.Phase == ReplayPhase::Rewinding || !Recording.UnrepeatedChanges.IsEmpty()) {
         return;
     }
     const f64 LastSec = Recording.Keyframes.empty() ? 0.0 : Recording.Keyframes.back()->SimTimeSec;
     if (Recording.SimTimeSec < LastSec + Recording.KeyframeEverySec) {
         return;
     }
-    bool SequenceRunning = false;
+    bool SequenceRunning = Self->Sequences.HoldsViewCamera();
     std::as_const(Self->ActiveWorld)
         .Each<world::SequencePlayerRuntimeComponent>([&](world::EntityId,
                                                          const world::SequencePlayerRuntimeComponent& Run) {
             SequenceRunning = SequenceRunning || Run.IsRunning();
         });
-    for (const auto& [Entity, Player] : Self->Sequences.GetPlayers()) {
-        SequenceRunning = SequenceRunning || Player.ViewCamera.IsValid();
-    }
     if (SequenceRunning) {
         return;
     }
@@ -96,7 +93,7 @@ core::Result<void> Runtime::RestoreKeyframe(usize Index) {
     Self->Animation.RestoreSnapshot(Saved.Animation);
     Self->Navigation.RestoreSnapshot(Saved.Navigation);
     Self->Sounds.ReleaseScene(Self->Audio);
-    Self->Sounds.GetDrawCount() = Saved.SoundDraws;
+    Self->Sounds.SetDrawCount(Saved.SoundDraws);
     Self->Sequences.Release(Self->Audio);
     if (core::Result<void> Restored = RestoreUiScreens(Saved.UiScreens); !Restored) {
         return Restored;
@@ -172,11 +169,9 @@ core::Result<core::Json> Runtime::RewindFromKeyframe(f64 TargetSec) {
     Replay.Ticks = Rewind.Ticks;
     Replay.RepeatedChanges = RepeatedChanges;
     Replay.NextRepeatedChange = From.RepeatedChanges;
-    Replay.Active = true;
-    Replay.Rewinding = true;
     Replay.EndTick = EndTick;
     Replay.FastUntilTick = EndTick;
-    Replay.Phase = "rewinding";
+    Replay.Phase = ReplayPhase::Rewinding;
     Replay.NextTick = From.Tick;
     Replay.Source = Recording.ScenePath;
     Replay.ExpectedStateHash.clear();

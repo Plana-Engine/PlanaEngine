@@ -129,15 +129,14 @@ anim::MotionShownPose ShownWalkerPose(
     std::vector<anim::JointLocalTransform> Pose;
     std::vector<core::Mat4> Model;
     std::vector<core::Mat4> Skinning;
-    std::vector<u8> Visit;
     SampleWalker(Skeleton, Clip, TimeSec - DeltaSec, Pose);
-    anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning, Visit);
+    anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning);
     anim::MotionShownPose Shown;
     Shown.PreviousHipsM = core::Vec3{Model[1][3]};
     Shown.PreviousLeftFootM = core::Vec3{Model[2][3]};
     Shown.PreviousRightFootM = core::Vec3{Model[3][3]};
     SampleWalker(Skeleton, Clip, TimeSec, Pose);
-    anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning, Visit);
+    anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning);
     Shown.HipsModel = Model[1];
     Shown.LeftFootM = core::Vec3{Model[2][3]};
     Shown.RightFootM = core::Vec3{Model[3][3]};

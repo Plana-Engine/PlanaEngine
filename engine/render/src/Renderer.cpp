@@ -122,29 +122,14 @@ void Renderer::Shutdown() {
     Impl->Ibl.IrradianceCubeBindless = rhi::Device::InvalidBindlessIndex;
     Impl->Ibl.PrefilteredCubeBindless = rhi::Device::InvalidBindlessIndex;
     Impl->Ibl.BrdfLutBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->FrameBuffers.GlobalsBuffers = {};
-    Impl->FrameBuffers.InstanceBuffers = {};
-    Impl->FrameBuffers.IndirectBuffers = {};
-    Impl->FrameBuffers.DrawCountBuffers = {};
-    Impl->FrameBuffers.BonePaletteBuffers = {};
-    Impl->FrameBuffers.BonePaletteBindless = {
-        rhi::Device::InvalidBindlessIndex,
-        rhi::Device::InvalidBindlessIndex,
-    };
-    Impl->FrameBuffers.ActiveMorphBuffers = {};
-    Impl->FrameBuffers.ActiveMorphBindless = {
-        rhi::Device::InvalidBindlessIndex,
-        rhi::Device::InvalidBindlessIndex,
-    };
+    Impl->FrameBuffers = FrameBufferState{};
+    Impl->AutoExposure = AutoExposureState{};
+    Impl->Deform = DeformState{};
     Impl->Overlay.OverlayVertexBuffers = {};
     Impl->Overlay.OverlayIndexBuffers = {};
     Impl->Overlay.DebugLineBuffers = {};
     Impl->Overlay.UiTextures.clear();
     Impl->Overlay.UiImages.clear();
-    Impl->FrameBuffers.InstanceCapacity = 0;
-    Impl->FrameBuffers.BonePaletteCapacity = 0;
-    Impl->FrameBuffers.ActiveMorphCapacity = 0;
-    Impl->FrameBuffers.ToneCurveRing.Reset();
     Impl->LightClusters.LocalLightRing.Reset();
     Impl->Shadows.LocalShadowRing.Reset();
     Impl->Shadows.LocalShadowAtlas = {};
@@ -155,16 +140,7 @@ void Renderer::Shutdown() {
     Impl->Decals.DecalRing.Reset();
     Impl->Decals.ClusterGridRing.Reset();
     Impl->Decals.ClusterIndexRing.Reset();
-    Impl->VolumetricFog.FogParamsRing.Reset();
-    Impl->VolumetricFog.FogScatter = {};
-    Impl->VolumetricFog.FogScatterBindless = {rhi::Device::InvalidBindlessIndex, rhi::Device::InvalidBindlessIndex};
-    Impl->VolumetricFog.FogIntegrated = {};
-    Impl->VolumetricFog.FogIntegratedBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->VolumetricFog.FogRaw = {};
-    Impl->VolumetricFog.FogRawBindless = rhi::Device::InvalidBindlessIndex;
-    Impl->VolumetricFog.FogVolumeCells = 0;
-    Impl->VolumetricFog.FogActive = false;
-    Impl->VolumetricFog.FogHistoryValid = false;
+    Impl->VolumetricFog = VolumetricFogState{};
     Impl->Probes = ReflectionProbeState{};
     Impl->Occlusion = OcclusionCullState{};
     Impl->Particles = ParticleGpuState{};
@@ -468,7 +444,8 @@ bool Renderer::CaptureOffscreenImage(ImageRgba8& OutImage) {
     OutImage.Height = Impl->CapturedHeight;
     OutImage.Pixels.resize(ByteCount);
 
-    if (!Impl->RhiDevice.ReadbackBufferData(Impl->Targets.ReadbackBuffer, OutImage.Pixels.data(), ByteCount)) {
+    if (!Impl->RhiDevice
+             .ReadbackBufferData(Impl->Targets.ReadbackBuffer.GetHandle(), OutImage.Pixels.data(), ByteCount)) {
         OutImage = ImageRgba8{};
         return false;
     }

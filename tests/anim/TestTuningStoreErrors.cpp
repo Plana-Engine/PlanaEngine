@@ -41,12 +41,12 @@ TEST_CASE("Animation graph files refuse bad content and name where it is", "[ani
     REQUIRE(Vfs.Initialize({.CustomContentRoot = Folder.Path.generic_string()}));
     plana::anim::AnimationGraphLibrary Graphs;
     Graphs.SetFileSystem(&Vfs);
-    CHECK(Graphs.Get("engine://missing.animgraph.json") == nullptr);
+    CHECK(Graphs.GetOrLoad("engine://missing.animgraph.json") == nullptr);
 
     REQUIRE(Vfs.WriteTextAtomic("engine://not_json.animgraph.json", "{ not json"));
-    CHECK(Graphs.Get("engine://not_json.animgraph.json") == nullptr);
+    CHECK(Graphs.GetOrLoad("engine://not_json.animgraph.json") == nullptr);
     REQUIRE(Vfs.WriteTextAtomic("engine://bad.animgraph.json", R"({"schema_version": 2})"));
-    CHECK(Graphs.Get("engine://bad.animgraph.json") == nullptr);
+    CHECK(Graphs.GetOrLoad("engine://bad.animgraph.json") == nullptr);
     CHECK(Graphs.TakeNewlyReadPaths().size() == 2u);  // the two files that exist, watched for the fix
     const plana::core::Json Inspected = Graphs.Inspect();
     REQUIRE(Inspected.Size() == 3u);
@@ -61,8 +61,8 @@ TEST_CASE("Animation graph files refuse bad content and name where it is", "[ani
         Graphs.FromJson("engine://bad.animgraph.json", plana::core::Json{{"profiles", 1}});
     REQUIRE_FALSE(Refused);
     CHECK_THAT(Refused.error().Message, ContainsSubstring("profiles"));
-    REQUIRE(Graphs.Get("engine://bad.animgraph.json") != nullptr);
-    CHECK(Graphs.Get("engine://bad.animgraph.json")->BlendWeightHalfLifeSec == Catch::Approx(0.1f));
+    REQUIRE(Graphs.GetOrLoad("engine://bad.animgraph.json") != nullptr);
+    CHECK(Graphs.GetOrLoad("engine://bad.animgraph.json")->BlendWeightHalfLifeSec == Catch::Approx(0.1f));
     Graphs.Clear();
     CHECK_FALSE(Graphs.Contains("engine://bad.animgraph.json"));
 

@@ -542,7 +542,7 @@ private:
             case CheckCompare::Equals:
                 return OutActual == Check.Value;
             case CheckCompare::NotEquals:
-                return !(OutActual == Check.Value);
+                return OutActual != Check.Value;
             case CheckCompare::AtLeast:
             case CheckCompare::AtMost: {
                 std::optional<f64> Number = OutActual.AsF64();

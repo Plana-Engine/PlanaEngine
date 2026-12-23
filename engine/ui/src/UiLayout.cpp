@@ -452,7 +452,7 @@ void CollectTree(LayoutWorld& World, UiLayoutService& Layout, u64 Frame, f32 Fac
             Style.Display = UiDisplay::None;
         }
         const f32 BarPixels = ScrollBarRoomPixels(World, Entity, Style, Factor);
-        if (Item.StyleFactor != Factor || Item.ScrollBarPixels != BarPixels || !(Item.Style == Style)) {
+        if (Item.StyleFactor != Factor || Item.ScrollBarPixels != BarPixels || Item.Style != Style) {
             ApplyStyle(Item.Node, Style, Factor);
             // A Yoga border, because it also holds absolute children (a virtual list's rows) back; padding does not.
             YGNodeStyleSetBorder(Item.Node, YGEdgeRight, (Style.Border.RightPixels * Factor) + BarPixels);

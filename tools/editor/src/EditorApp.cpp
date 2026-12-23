@@ -104,7 +104,7 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
     const bool GamePlaysWithInput = GameHasInput();
     // While the right mouse button flies the viewer camera, the keys that move it are not shortcuts.
     const bool Flying = !GamePlaysWithInput && Keys.IsKeyDown(platform::KeyCode::MouseRight);
-    const bool Capturing = TakeCapturedKey(Keys);
+    const bool Capturing = TakeCapturedKey(Keys) || TakeAddedKey(Keys);
     for (usize Row = 0; Row < EditorShortcuts.size(); ++Row) {
         const EditorShortcut& Shortcut = EditorShortcuts[Row];
         const KeyChord Chord = Preferences.Keys.GetChord(Row);

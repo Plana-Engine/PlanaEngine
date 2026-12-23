@@ -278,6 +278,10 @@ TEST_CASE(
     Engine.SetSimulationPaused(false);
     PlayFrames(Engine, 300, 300);
     CHECK(Engine.ComputeSimulationStateHash() == HashAt600);
+
+    const core::Json BackAgain = RewindTo(450.0 * TickSec);
+    CHECK(test::ValueOf(BackAgain["from_keyframe_sec"].AsF64()) > 300.0 * TickSec);
+    CHECK(Engine.ComputeSimulationStateHash() == HashAt450);
 }
 
 TEST_CASE(

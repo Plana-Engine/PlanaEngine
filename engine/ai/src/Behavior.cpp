@@ -224,7 +224,7 @@ void RunBehaviors(RunBehaviorsWorld& World) {
             const AiControllerComponent& Controller,
             const BehaviorComponent& Settings,
             BehaviorRuntimeComponent& Behavior) {
-            const std::shared_ptr<const BehaviorDescription> Machine = Behaviors.Get(Settings.Behavior.GetPath());
+            const std::shared_ptr<const BehaviorDescription> Machine = Behaviors.GetOrLoad(Settings.Behavior.GetPath());
             if (Machine == nullptr) {
                 return;
             }

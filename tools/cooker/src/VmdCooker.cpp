@@ -576,8 +576,8 @@ struct BindModelSource {
     const SkeletonJointOrder Order = BuildSkeletonJointOrder(
         {.NodeParents = NodeParents, .SkinJoints = SkinJoints, .ExtraJointNodes = VrmMeta->ExplicitBoneNodeIndices}
     );
-    if (std::string LimitError = SkeletonJointLimitError(Order); !LimitError.empty()) {
-        return core::Fail(core::ErrorCode::Unsupported, "model " + LimitError);
+    if (core::Result<void> Checked = CheckSkeletonJointLimit(Order); !Checked) {
+        return core::Fail(std::move(Checked).error().WithContext("model"));
     }
 
     for (const RigBone& Bone : Source.Bones) {

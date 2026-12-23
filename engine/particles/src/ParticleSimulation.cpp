@@ -184,7 +184,7 @@ bool ParticleSimulation::RefreshInstance(ParticleEffectInstance& Instance) {
     if (!Instance.EffectPath.IsSet()) {
         return false;
     }
-    std::shared_ptr<const ParticleEffectDescription> Current = Effects.Get(Instance.EffectPath.GetPath());
+    std::shared_ptr<const ParticleEffectDescription> Current = Effects.GetOrLoad(Instance.EffectPath.GetPath());
     if (Current == nullptr || Current == Instance.Source) {
         return false;
     }
@@ -285,7 +285,7 @@ core::Result<void> ParticleSimulation::EditEffect(
     if (core::Result<void> Edited = Effects.FromJson(Path, Root); !Edited) {
         return Edited;
     }
-    const std::shared_ptr<const ParticleEffectDescription> Current = Effects.Get(Path);
+    const std::shared_ptr<const ParticleEffectDescription> Current = Effects.Find(Path);
     for (auto& [Id, Instance] : Instances.EntityInstances) {
         if (Instance.EffectPath.GetPath() == Path && Instance.Source != nullptr &&
             HasSameEmitters(Instance.Emitters, Current->Emitters)) {

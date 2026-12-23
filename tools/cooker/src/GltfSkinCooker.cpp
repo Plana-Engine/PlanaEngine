@@ -169,29 +169,21 @@ core::Result<void> GltfCookJob::AnalyzeNodesAndSkins() {
     }
 
     NodeGlobalBindMatrices.assign(Gltf.nodes.size(), core::Mat4{1.0f});
-    {
-        std::vector<u8> EvaluationState(Gltf.nodes.size(), 0u);
-        auto EvaluateGlobal = [&](auto&& Self, usize Index) -> void {
-            if (EvaluationState[Index] == 2u) {
-                return;
+    std::vector<usize> NodesToPlace;
+    for (usize Index = 0; Index < Gltf.nodes.size(); ++Index) {
+        if (NodeParentIndices[Index] < 0) {
+            NodeGlobalBindMatrices[Index] = NodeLocalBindMatrices[Index];
+            NodesToPlace.push_back(Index);
+        }
+    }
+    while (!NodesToPlace.empty()) {
+        const usize Parent = NodesToPlace.back();
+        NodesToPlace.pop_back();
+        for (const usize Child : Gltf.nodes[Parent].children) {
+            if (Child < Gltf.nodes.size() && std::cmp_equal(NodeParentIndices[Child], Parent)) {
+                NodeGlobalBindMatrices[Child] = NodeGlobalBindMatrices[Parent] * NodeLocalBindMatrices[Child];
+                NodesToPlace.push_back(Child);
             }
-            if (EvaluationState[Index] == 1u) {
-                EvaluationState[Index] = 2u;
-                return;
-            }
-            EvaluationState[Index] = 1u;
-            const i32 PIndex = NodeParentIndices[Index];
-            if (PIndex >= 0 && std::cmp_less(PIndex, Gltf.nodes.size())) {
-                Self(Self, static_cast<usize>(PIndex));
-                NodeGlobalBindMatrices[Index] =
-                    NodeGlobalBindMatrices[static_cast<usize>(PIndex)] * NodeLocalBindMatrices[Index];
-            } else {
-                NodeGlobalBindMatrices[Index] = NodeLocalBindMatrices[Index];
-            }
-            EvaluationState[Index] = 2u;
-        };
-        for (usize Index = 0; Index < Gltf.nodes.size(); ++Index) {
-            EvaluateGlobal(EvaluateGlobal, Index);
         }
     }
 
@@ -238,10 +230,8 @@ core::Result<void> GltfCookJob::AnalyzeNodesAndSkins() {
              .SkinJoints = SkinJoints,
              .ExtraJointNodes = VrmMeta.ExplicitBoneNodeIndices}
         );
-        if (std::string LimitError = SkeletonJointLimitError(Order); !LimitError.empty()) {
-            return core::Fail(
-                core::Error{.Code = core::ErrorCode::Unsupported, .Message = PathToUtf8(GltfPath) + ": " + LimitError}
-            );
+        if (core::Result<void> Checked = CheckSkeletonJointLimit(Order); !Checked) {
+            return core::Fail(std::move(Checked).error().WithContext(PathToUtf8(GltfPath)));
         }
         // VRM humanoid bones and in-between nodes have no skin inverse bind; they invert their bind pose.
         for (usize NodeIndex = 0; NodeIndex < Order.IsJointNode.size(); ++NodeIndex) {
