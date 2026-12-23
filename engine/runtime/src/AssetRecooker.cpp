@@ -1,7 +1,6 @@
 #include "AssetRecooker.h"
 
 #include <algorithm>
-#include <array>
 #include <map>
 #include <string_view>
 #include <system_error>
@@ -18,8 +17,7 @@ namespace {
 
 constexpr f64 ScanIntervalMs = 500.0;
 constexpr std::string_view MaterialSuffix = ".material.json";
-// Files beside a model, named like it, that its cook reads.
-constexpr std::array<std::string_view, 2> ModelSidecarSuffixes = {".cook.json", ".avatar.json"};
+constexpr std::string_view ModelSidecarSuffix = ".cook.json";
 
 struct FileStamp {
     std::filesystem::file_time_type WriteTime{};
@@ -84,10 +82,8 @@ void AddSourcesReading(
     for (const auto& [File, Stamp] : Files) {
         if (IsModelSource(File)) {
             const std::string Stem = File.substr(0, File.rfind('.'));
-            const bool Sidecar = std::ranges::any_of(ModelSidecarSuffixes, [&](std::string_view Suffix) {
-                return Changed.size() == Stem.size() + Suffix.size() && Changed.starts_with(Stem) &&
-                    Changed.ends_with(Suffix);
-            });
+            const bool Sidecar = Changed.size() == Stem.size() + ModelSidecarSuffix.size() &&
+                Changed.starts_with(Stem) && Changed.ends_with(ModelSidecarSuffix);
             if (Sidecar || (File.ends_with(".gltf") && !Changed.ends_with(".json") && GltfNames(Root, File, Changed))) {
                 OutSources.insert(File);
             }

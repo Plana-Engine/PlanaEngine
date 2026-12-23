@@ -31,6 +31,19 @@ float3 SampleReflectedSky(GpuSceneGlobals Globals, ReflectionRay Reflection, flo
            Globals.SunColorAndIblIntensity.w;
 }
 
+// A hit counts as visible when the depth of the picture there differs from its own by less than this share of it.
+static const float VisibleHitDepthShare = 0.02;
+
+// The colour of a hit that the camera sees too, with an alpha of 0 for one it does not see.
+float4 SampleVisibleHit(GpuSceneGlobals Globals, float3 HitView, float3 RayDirection) {
+    const float2 Uv = UvFromViewPosition(HitView);
+    if (HitView.z <= Push.NearPlane || any(Uv <= float2(0.0, 0.0)) || any(Uv >= float2(1.0, 1.0)) ||
+        abs(DepthBehindScene(Uv, HitView.z)) > HitView.z * VisibleHitDepthShare) {
+        return float4(0.0, 0.0, 0.0, 0.0);
+    }
+    return SampleLastFrame(Globals, HitView, Uv, RayDirection);
+}
+
 ReflectionOutput TraceSceneReflection(GpuSceneGlobals Globals, ReflectionRay Reflection) {
     RayDesc Ray;
     Ray.Origin = CameraRelativeFromViewPosition(Globals, Reflection.Start);
@@ -45,13 +58,18 @@ ReflectionOutput TraceSceneReflection(GpuSceneGlobals Globals, ReflectionRay Ref
         Sky.HitDistance = GiMissDistance;
         return Sky;
     }
-    bool BackFace;
     ReflectionOutput Out;
     Out.HitDistance = Query.CommittedRayT();
-    Out.Color.a = 1.0;
-    Out.Color.rgb = ShadeHit(Globals, Ray.Direction, ReflectionTextureLod,
-                             Query.CommittedInstanceID() + Query.CommittedGeometryIndex(),
-                    Query.CommittedPrimitiveIndex(), Query.CommittedTriangleBarycentrics(), BackFace);
+    const float3 HitView = ViewFromWorldDirection(Globals, Ray.Origin + Ray.Direction * Out.HitDistance);
+    Out.Color = SampleVisibleHit(Globals, HitView, Reflection.Direction);
+    // Lighting a hit takes a shadow ray per light, so only hits that the camera does not see are lit.
+    if (Out.Color.a < 1.0) {
+        bool BackFace;
+        const float3 Lit = ShadeHit(Globals, Ray.Direction, ReflectionTextureLod,
+                                    Query.CommittedInstanceID() + Query.CommittedGeometryIndex(),
+                                    Query.CommittedPrimitiveIndex(), Query.CommittedTriangleBarycentrics(), BackFace);
+        Out.Color.rgb = lerp(Lit, Out.Color.rgb, Out.Color.a);
+    }
     return Out;
 }
 
@@ -62,13 +80,7 @@ ReflectionOutput TraceWithRaysMain(FullscreenOutput Input) {
     if (!Ray.Valid) {
         return NoReflection();
     }
-    const ReflectionOutput Screen = SampleScreenHit(Globals, Ray);
-    ReflectionOutput Out = Screen;
-    if (Screen.Color.a < 1.0) {
-        const ReflectionOutput Scene = TraceSceneReflection(Globals, Ray);
-        Out.Color.rgb = lerp(Scene.Color.rgb, Screen.Color.rgb, Screen.Color.a);
-        Out.HitDistance = lerp(Scene.HitDistance, Screen.HitDistance, Screen.Color.a);
-    }
+    ReflectionOutput Out = TraceSceneReflection(Globals, Ray);
     Out.Color.a = Ray.RoughnessFade;
     return Out;
 }
