@@ -545,11 +545,8 @@ struct BindModelSource {
 
 [[nodiscard]] core::Result<ModelBinding> BindModel(std::string_view GltfJson) {
     const core::Result<core::Json> Gltf = core::Json::Parse(GltfJson);
-    if (!Gltf) {
-        return core::Fail(Gltf.error().WithContext("model is not valid glTF JSON"));
-    }
-    if (!Gltf->IsObject()) {
-        return core::Fail(core::ErrorCode::InvalidData, "model is not valid glTF JSON: it is not an object");
+    if (!Gltf || !Gltf->IsObject()) {
+        return core::Fail(core::ErrorCode::InvalidData, "model is not valid glTF JSON");
     }
     core::Result<BindModelSource> ReadSource = ReadBindModelSource(*Gltf);
     if (!ReadSource) {

@@ -4,6 +4,7 @@
 #include <array>
 #include <charconv>
 #include <cmath>
+#include <format>
 #include <limits>
 #include <nlohmann/json.hpp>
 #include <system_error>
@@ -33,6 +34,9 @@ template <typename IntegerType>
 
 class JsonSaxBuilder final {
 public:
+    explicit JsonSaxBuilder(std::string_view ParsedText) noexcept
+        : Text(ParsedText) {}
+
     // NOLINTBEGIN(readability-identifier-naming)
     bool null() {
         return Add(Json{});
@@ -74,11 +78,16 @@ public:
     bool end_array() {
         return Close();
     }
-    bool parse_error(usize, const std::string&, const nlohmann::detail::exception& Failure) {
-        // "[json.exception.parse_error.101] parse error at line 3, column 7: syntax error ..."
-        const std::string_view What = Failure.what();
-        const usize TagEnd = What.find("] ");
-        Error = What.substr(TagEnd == std::string_view::npos ? 0 : TagEnd + 2);
+    // what() of the exception is already freed text on MSVC with _HAS_EXCEPTIONS=0.
+    bool parse_error(usize CharactersRead, const std::string& LastToken, const nlohmann::detail::exception&) {
+        const std::string_view Before = Text.substr(0, CharactersRead - 1);
+        const usize LineBegin = Before.rfind('\n') + 1;
+        Error = std::format(
+            "parse error at line {}, column {} near '{}'",
+            std::ranges::count(Before, '\n') + 1,
+            Before.size() - LineBegin + 1,
+            LastToken
+        );
         return false;
     }
 
@@ -114,6 +123,7 @@ private:
         return Add(std::move(Finished));
     }
 
+    std::string_view Text;
     std::vector<Frame> Stack;
     Json Result;
     std::string Error;
@@ -185,7 +195,7 @@ Json Json::MakeObject() {
 }
 
 Result<Json> Json::Parse(std::string_view Text) {
-    JsonSaxBuilder Builder;
+    JsonSaxBuilder Builder(Text);
     if (!nlohmann::json::sax_parse(Text, &Builder, nlohmann::json::input_format_t::json, true, true)) {
         return Fail(ErrorCode::InvalidData, Builder.GetError());
     }
