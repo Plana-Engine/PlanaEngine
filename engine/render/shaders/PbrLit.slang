@@ -501,6 +501,11 @@ uint ResolveShadingModel(GpuInstanceData Instance, GpuMaterialData Material) {
     return Material.ShadingModel;
 }
 
+float2 ComputeAlbedoUv(PbrVertexOutput Input, GpuSceneGlobals Globals, GpuMaterialData Material, SurfaceFrame Frame) {
+    return Input.Uv0 + ComputeEyeParallaxOffset(Globals, Material, normalize(-Input.CameraRelativePosition), Frame.T,
+                                                Frame.B, Frame.GeomN);
+}
+
 struct MaterialSurface {
     SurfaceFrame Frame;
     float2 AlbedoUv;
@@ -525,9 +530,7 @@ MaterialSurface EvaluateMaterialSurface<TSurface : ISurfaceMaterial>(
 ) {
     MaterialSurface Surface;
     Surface.Frame = ComputeSurfaceFrame(Input, Material, IsFrontFace);
-    Surface.AlbedoUv = Input.Uv0 + ComputeEyeParallaxOffset(Globals, Material,
-                                                            normalize(-Input.CameraRelativePosition), Surface.Frame.T,
-                                                            Surface.Frame.B, Surface.Frame.GeomN);
+    Surface.AlbedoUv = ComputeAlbedoUv(Input, Globals, Material, Surface.Frame);
     Surface.V = (Globals.CameraOrthographic != 0u)
         ? Globals.CameraRelativeView[2].xyz
         : normalize(Globals.ShadingEyePosition.xyz - Input.CameraRelativePosition);
@@ -937,8 +940,9 @@ float4 FragmentMainTransparent(PbrVertexOutput Input, bool IsFrontFace : SV_IsFr
     return EvaluatePbrTransparentWithSurface<DefaultSurfaceMaterial>(Input, IsFrontFace, DefaultSurfaceMaterial());
 }
 
+// A pixel this keeps and the lit pass discards stays black, because the lit pass starts from this depth.
 [shader("fragment")]
-void FragmentMainDepthOnly(PbrVertexOutput Input) {
+void FragmentMainDepthOnly(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace) {
     GpuSceneGlobals Globals =
         SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
     GpuInstanceData Instance =
@@ -946,8 +950,10 @@ void FragmentMainDepthOnly(PbrVertexOutput Input) {
     GpuMaterialData Material =
         MaterialBuffers[NonUniformResourceIndex(Globals.MaterialBufferBindless)][Instance.MaterialIndex];
     if ((Material.MaterialFlags & MaterialFlagAlphaMask) != 0u) {
+        const float2 AlbedoUv =
+            ComputeAlbedoUv(Input, Globals, Material, ComputeSurfaceFrame(Input, Material, IsFrontFace));
         float Alpha =
-            BindlessTextures[NonUniformResourceIndex(Material.AlbedoBindlessIndex)].Sample(Input.Uv0).a *
+            BindlessTextures[NonUniformResourceIndex(Material.AlbedoBindlessIndex)].Sample(AlbedoUv).a *
             Material.BaseColorFactor.a * Input.VertexColor.a;
         if (Alpha < Material.GetAlphaCutoff()) {
             discard;
