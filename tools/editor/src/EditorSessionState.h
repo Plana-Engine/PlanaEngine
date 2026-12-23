@@ -414,7 +414,7 @@ struct EditorSession::ImplState {
     void ShowOnlyEmitters(const std::vector<std::string>& Names);
     // The eye of an emitter's row.
     void ToggleEmitter(const std::string& Name);
-    // Records what the viewport shows, in a scene too, with the command agents use.
+    // Records what the viewport shows, in a scene too, through the recorder behind render_record.
     void RecordViewport();
     void UpdateRecording();
 

@@ -251,7 +251,6 @@ struct RenderRecordParams {
     u32 FramesPerSec = 30;
     u32 Stills = 8;
     std::optional<CaptureViewParams> View;
-    bool Queue = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

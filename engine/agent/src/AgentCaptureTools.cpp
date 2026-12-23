@@ -406,8 +406,6 @@ const core::TypeDescriptor& RenderRecordParams::DescribeType() {
             .Describe("Images on the sheet, spread evenly over the time, left to right and then down")
             .Field("View", &RenderRecordParams::View)
             .Describe("Look from here for the whole recording (default: what the viewport shows)")
-            .Field("Queue", &RenderRecordParams::Queue)
-            .Describe("Return at once and let the running engine's next frames record")
             .Build();
     return Descriptor;
 }
@@ -638,28 +636,36 @@ core::Result<core::Json> EditorCommandRegistry::HandleRenderTurnaround(const Ren
     };
 }
 
-core::Result<core::Json> EditorCommandRegistry::HandleRenderRecord(const RenderRecordParams& Params) {
-    const std::filesystem::path Asked(Params.OutputPath);
+core::Result<void> EditorCommandRegistry::StartRecording(const std::string& OutputPath, SceneRecording Wanted) {
+    const std::filesystem::path Asked(OutputPath);
     const bool Video = core::ToLowerAscii(Asked.extension().string()) == ".mp4";
     core::Result<std::string> SheetPath = ResolveAgentCapturePngPath(
         TargetRuntime,
-        Video ? std::filesystem::path(Asked).replace_extension(".png").generic_string() : Params.OutputPath
+        Video ? std::filesystem::path(Asked).replace_extension(".png").generic_string() : OutputPath
     );
     if (!SheetPath) {
         return core::Fail(std::move(SheetPath).error().WithContext("output_path (.png or .mp4)"));
     }
-    SceneRecording Wanted{
-        .SheetPath = *SheetPath,
-        .FramesPerSec = Params.FramesPerSec,
-        .StillCount = Params.Stills,
-    };
+    Wanted.SheetPath = *SheetPath;
     if (Video) {
         Wanted.VideoPath = platform::PathToUtf8(platform::Utf8ToPath(*SheetPath).replace_extension(".mp4"));
     }
-    Wanted.FrameCount = std::max(
-        Params.Stills,
-        static_cast<u32>(std::lround(Params.DurationSec * static_cast<f64>(Params.FramesPerSec)))
-    );
+    core::Result<void> Started = Recorder->Start(Wanted);
+    if (Started && !TargetRuntime.FindOpenParticleEffect().empty()) {
+        TargetRuntime.RestartParticleEffects();
+    }
+    return Started;
+}
+
+core::Result<core::Json> EditorCommandRegistry::HandleRenderRecord(const RenderRecordParams& Params) {
+    SceneRecording Wanted{
+        .FramesPerSec = Params.FramesPerSec,
+        .FrameCount = std::max(
+            Params.Stills,
+            static_cast<u32>(std::lround(Params.DurationSec * static_cast<f64>(Params.FramesPerSec)))
+        ),
+        .StillCount = Params.Stills,
+    };
     if (Params.View.has_value()) {
         const core::Result<world::TransformComponent> Pose = MakeViewPose(*Params.View);
         if (!Pose) {
@@ -667,14 +673,8 @@ core::Result<core::Json> EditorCommandRegistry::HandleRenderRecord(const RenderR
         }
         Wanted.View = *Pose;
     }
-    if (!TargetRuntime.FindOpenParticleEffect().empty()) {
-        TargetRuntime.RestartParticleEffects();
-    }
-    if (core::Result<void> Started = Recorder->Start(Wanted); !Started) {
+    if (core::Result<void> Started = StartRecording(Params.OutputPath, std::move(Wanted)); !Started) {
         return core::Fail(std::move(Started).error());
-    }
-    if (Params.Queue) {
-        return core::Json{{"queued_frames", Wanted.FrameCount}, {"sheet_path", *SheetPath}};
     }
     while (Recorder->GetPhase() == SceneRecorderPhase::Recording) {
         if (!TargetRuntime.StepFrame()) {

@@ -18,7 +18,7 @@ namespace plana::editor {
 
 namespace {
 
-constexpr f64 RecordedSec = 3.0;
+constexpr u32 RecordedSec = 3;
 
 // The cooked paths of the images in the particle texture folders.
 [[nodiscard]] std::vector<std::string> ListParticleTextures(const platform::VirtualFileSystem& Vfs) {
@@ -108,7 +108,7 @@ void EditorSession::ImplState::UpdateEffectRows() {
         {},
         FieldButton::Record,
         Recorder.GetPhase() == agent::SceneRecorderPhase::Idle
-            ? std::format("Record {:.0f} seconds", RecordedSec)
+            ? std::format("Record {} seconds", RecordedSec)
             : std::format("Recording... {:.0f}%", Recorder.GetProgress() * 100.0f)
     );
     InspectorRows.AddButton(FieldOwnerKind::Particle, {}, FieldButton::Add, "Add an emitter");
@@ -209,9 +209,11 @@ void EditorSession::ImplState::RecordViewport() {
         Now,
         platform::FindExecutableOnPath("ffmpeg").empty() ? "png" : "mp4"
     );
-    if (InvokeAsPerson("render_record", {{"output_path", Path}, {"duration_sec", RecordedSec}, {"queue", true}})) {
-        StatusBanner = std::format("Recording {:.0f} seconds of the viewport", RecordedSec);
-    }
+    agent::SceneRecording Wanted;
+    Wanted.FrameCount = RecordedSec * Wanted.FramesPerSec;
+    const core::Result<void> Started = Commands->StartRecording(Path, std::move(Wanted));
+    StatusBanner = Started ? std::format("Recording {} seconds of the viewport", RecordedSec)
+                           : std::format("Recording failed: {}", Started.error().Message);
 }
 
 void EditorSession::ImplState::UpdateRecording() {

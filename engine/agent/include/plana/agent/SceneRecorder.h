@@ -30,7 +30,7 @@ struct SceneRecording {
     std::string VideoPath;
     u32 FramesPerSec = 30;
     u32 FrameCount = 0;
-    u32 StillCount = 0;
+    u32 StillCount = 8;
     std::optional<world::TransformComponent> View;
 };
 

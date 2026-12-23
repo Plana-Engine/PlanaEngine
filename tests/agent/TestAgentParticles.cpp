@@ -13,6 +13,7 @@
 #include "TestValueOf.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/EditorCommandRegistry.h"
+#include "plana/agent/SceneRecorder.h"
 #include "plana/agent/UndoStack.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
@@ -343,11 +344,8 @@ TEST_CASE("render_record shows an effect over time on one sheet", "[agent][parti
             CHECK_FALSE(std::filesystem::exists(Game.GameRoot.Path / "captures" / "sparks.mp4.frames"));
         }
     }
-    SECTION("queued frames record while the engine runs") {
-        Game.Run(
-            "render_record",
-            {{"output_path", "capture/queued.png"}, {"duration_sec", 0.2}, {"stills", 2}, {"queue", true}}
-        );
+    SECTION("a recording the Editor starts takes the frames the engine draws anyway") {
+        REQUIRE(Game.Commands.StartRecording("capture/queued.png", {.FrameCount = 6, .StillCount = 2}));
         CHECK(Game.Refusal("render_record", {{"output_path", "capture/other.png"}}).contains("still running"));
         CHECK_FALSE(std::filesystem::exists(Game.GameRoot.Path / "captures" / "queued.png"));
         Game.Engine.StepFrames(6);

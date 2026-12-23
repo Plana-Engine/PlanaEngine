@@ -28,6 +28,7 @@ namespace plana::agent {
 
 class EditorCommandRegistry;
 class SceneRecorder;
+struct SceneRecording;
 class WorldEditor;
 struct SceneLoadParams;
 struct SceneSaveParams;
@@ -195,6 +196,9 @@ public:
     [[nodiscard]] SceneRecorder& GetRecorder() noexcept {
         return *Recorder;
     }
+    // Records over the running engine's next frames; GetRecorder tells when it ends. OutputPath as in render_record,
+    // which starts here too and waits; the paths of Wanted are filled in.
+    [[nodiscard]] core::Result<void> StartRecording(const std::string& OutputPath, SceneRecording Wanted);
 
     [[nodiscard]] AgentSessionClaim& GetAgentSessionClaim() noexcept {
         return SessionClaim;
