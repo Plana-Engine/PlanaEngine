@@ -571,6 +571,29 @@ const core::TypeDescriptor& SpotLightComponent::DescribeType() {
     return Description;
 }
 
+const core::TypeDescriptor& LightFlickerComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<LightFlickerComponent>(
+            "Makes this entity's point or spot light flicker like a flame; only what is drawn changes, not the light's "
+            "values"
+        )
+            .Requires<TransformComponent>()
+            .Field("Amount", &LightFlickerComponent::Amount)
+            .Describe("How far the brightness swings to either side, as a share of it")
+            .Range(0.0, 1.0)
+            .Step(0.05)
+            .Field("SpeedHz", &LightFlickerComponent::SpeedHz)
+            .Describe("Slowest swings per second; faster, weaker ones ride on top")
+            .AtLeast(0.0)
+            .Step(0.1)
+            .Field("SwayM", &LightFlickerComponent::SwayM)
+            .Describe("How far the light wanders from its place in meters, which makes shadows dance")
+            .AtLeast(0.0)
+            .Step(0.005)
+            .Build();
+    return Description;
+}
+
 const core::TypeDescriptor& SequencePlayRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<SequencePlayRequest>(
