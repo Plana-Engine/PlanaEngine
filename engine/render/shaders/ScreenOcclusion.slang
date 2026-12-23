@@ -187,9 +187,16 @@ float ComputeContactShadow(float3 P, float3 N, float Noise) {
     return 1.0 - Occlusion * smoothstep(0.0, 0.15, NdotL);
 }
 
+// Half of the pixels are computed each frame, in a checkerboard that swaps every frame, packed into the left half of the
+// target. The denoise reads the computed half of each pixel's neighbours.
+bool IsComputed(uint2 Pixel) {
+    return ((Pixel.x + Pixel.y + Push.NoiseFrame) & 1u) == 0u;
+}
+
 [shader("fragment")]
 float4 OcclusionMain(FullscreenOutput Input) : SV_Target0 {
     uint2 Pixel = uint2(Input.Position.xy);
+    Pixel.x = Pixel.x * 2u + ((Pixel.y + Push.NoiseFrame) & 1u);
     float2 Uv = (float2(Pixel) + 0.5) * Push.InverseResolution;
     float DeviceDepth = SampleDeviceDepth(Uv);
     if (DeviceDepth >= 1.0) {
@@ -215,10 +222,14 @@ float4 DenoiseMain(FullscreenOutput Input) : SV_Target0 {
     float WeightSum = 0.0;
     for (int Dy = -2; Dy <= 1; ++Dy) {
         for (int Dx = -2; Dx <= 1; ++Dx) {
-            float2 TapUv = (float2(Pixel + int2(Dx, Dy)) + 0.5) * Push.InverseResolution;
+            const int2 Tap = Pixel + int2(Dx, Dy);
+            if (!IsComputed(uint2(Tap))) {
+                continue;
+            }
+            float2 TapUv = (float2(Tap) + 0.5) * Push.InverseResolution;
             float TapZ = ViewDepthFromDevice(SampleDeviceDepth(TapUv));
             float Weight = saturate(1.0 - abs(TapZ - CenterZ) / DepthTolerance) + 1e-3;
-            Sum += BindlessTextures[NonUniformResourceIndex(Push.SourceBindless)].SampleLevel(TapUv, 0.0).rg * Weight;
+            Sum += BindlessTextures[NonUniformResourceIndex(Push.SourceBindless)].Load(int3(max(Tap.x, 0) / 2, max(Tap.y, 0), 0)).rg * Weight;
             WeightSum += Weight;
         }
     }
