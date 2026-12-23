@@ -42,12 +42,12 @@ SceneRecorder::~SceneRecorder() {
     Cancel();
 }
 
-std::string SceneRecorder::GetFrameFolder() const {
-    return Current.VideoPath + ".frames";
-}
-
 f32 SceneRecorder::GetProgress() const noexcept {
     return Current.FrameCount > 0u ? static_cast<f32>(FramesTaken) / static_cast<f32>(Current.FrameCount) : 0.0f;
+}
+
+f64 SceneRecorder::GetRecordedSec() const noexcept {
+    return static_cast<f64>(FramesTaken) / static_cast<f64>(Current.FramesPerSec);
 }
 
 core::Result<void> SceneRecorder::Start(const SceneRecording& Asked) {
@@ -70,24 +70,16 @@ core::Result<void> SceneRecorder::Start(const SceneRecording& Asked) {
         }
     }
     Current = Asked;
-    if (!Current.VideoPath.empty()) {
-        std::error_code Error;
-        const std::filesystem::path Folder = platform::Utf8ToPath(GetFrameFolder());
-        std::filesystem::remove_all(Folder, Error);
-        if (!std::filesystem::create_directories(Folder, Error)) {
-            return core::Fail(
-                core::ErrorCode::IoFailed,
-                std::format("'{}' cannot be created: {}", GetFrameFolder(), Error.message())
-            );
-        }
-    }
     Phase = SceneRecorderPhase::Recording;
     FramesTaken = 0;
     JustEnded = false;
     Sheet = {};
+    Columns = CountColumns(Current.StillCount);
     Stills = core::Json::MakeArray();
-    WasPaused = TargetRuntime.IsSimulationPaused();
-    TargetRuntime.SetSimulationPaused(false);
+    if (Current.PlaysSimulation) {
+        WasPaused = TargetRuntime.IsSimulationPaused();
+        TargetRuntime.SetSimulationPaused(false);
+    }
     ShowedCameras = std::exchange(CameraMarkers(TargetRuntime), false);
     TargetRuntime.StartFrameRecording(
         1.0 / static_cast<f64>(Current.FramesPerSec),
@@ -99,8 +91,15 @@ core::Result<void> SceneRecorder::Start(const SceneRecording& Asked) {
     return {};
 }
 
+void SceneRecorder::Finish() {
+    if (Phase == SceneRecorderPhase::Recording) {
+        // The next frame is the last, and the last still.
+        Current.FrameCount = FramesTaken + 1u;
+        Current.StillCount = std::min(Current.StillCount, static_cast<u32>(Stills.Size()) + 1u);
+    }
+}
+
 void SceneRecorder::DrawStill(const render::ImageRgba8& Image, u32 Still) {
-    const u32 Columns = CountColumns(Current.StillCount);
     if (Still == 0u) {
         CellWidth = std::min(MaxCellWidth, Image.Width);
         CellHeight = std::max(1u, CellWidth * Image.Height / Image.Width);
@@ -131,11 +130,17 @@ void SceneRecorder::TakeFrame(const render::ImageRgba8& Image) {
         DrawStill(Image, Still);
     }
     if (!Current.VideoPath.empty()) {
-        const std::filesystem::path Frame =
-            platform::Utf8ToPath(std::format("{}/{:05}.png", GetFrameFolder(), FramesTaken));
-        if (core::Result<void> Saved = render::SavePng(Frame, Image); !Saved) {
+        if (FramesTaken == 0u) {
+            if (core::Result<void> Started = StartEncoder(Image); !Started) {
+                StopFrames();
+                End(core::Fail(std::move(Started).error()));
+                return;
+            }
+        }
+        if (!SendFrame(Image)) {
+            // The video program is gone; UpdateEncoding tells why.
             StopFrames();
-            End(core::Fail(std::move(Saved).error()));
+            Phase = SceneRecorderPhase::Encoding;
             return;
         }
     }
@@ -147,12 +152,17 @@ void SceneRecorder::TakeFrame(const render::ImageRgba8& Image) {
 
 void SceneRecorder::StopFrames() {
     TargetRuntime.StopFrameRecording();
-    TargetRuntime.SetSimulationPaused(WasPaused);
+    if (Current.PlaysSimulation) {
+        TargetRuntime.SetSimulationPaused(WasPaused);
+    }
     CameraMarkers(TargetRuntime) = ShowedCameras;
 }
 
 void SceneRecorder::FinishFrames() {
     StopFrames();
+    // A recording finished early leaves rows empty.
+    Sheet.Height = CellHeight * ((Current.StillCount + Columns - 1u) / Columns);
+    Sheet.Pixels.resize(static_cast<usize>(Sheet.Width) * Sheet.Height * 4u);
     if (core::Result<void> Saved = render::SavePng(
             platform::Utf8ToPath(Current.SheetPath),
             Sheet,
@@ -166,13 +176,13 @@ void SceneRecorder::FinishFrames() {
         End(core::Json::MakeObject());
         return;
     }
-    if (core::Result<void> Started = StartEncoding(); !Started) {
-        End(core::Fail(std::move(Started).error()));
-    }
+    Phase = SceneRecorderPhase::Encoding;
+    Encoder->CloseInput();
 }
 
-core::Result<void> SceneRecorder::StartEncoding() {
-    Phase = SceneRecorderPhase::Encoding;
+core::Result<void> SceneRecorder::StartEncoder(const render::ImageRgba8& First) {
+    VideoWidth = First.Width;
+    VideoHeight = First.Height;
     EncoderErrors.clear();
     Encoder = std::make_unique<platform::ChildProcess>();
     // H.264 in 4:2:0 plays everywhere, but takes even sizes only.
@@ -183,14 +193,22 @@ core::Result<void> SceneRecorder::StartEncoding() {
             "-v",
             "error",
             "-y",
+            "-f",
+            "rawvideo",
+            "-pixel_format",
+            "rgba",
+            "-video_size",
+            std::format("{}x{}", VideoWidth, VideoHeight),
             "-framerate",
             std::to_string(Current.FramesPerSec),
             "-i",
-            GetFrameFolder() + "/%05d.png",
+            "pipe:0",
             "-vf",
             "crop=trunc(iw/2)*2:trunc(ih/2)*2",
             "-c:v",
             "libx264",
+            "-preset",
+            "veryfast",
             "-crf",
             "18",
             "-pix_fmt",
@@ -204,8 +222,25 @@ core::Result<void> SceneRecorder::StartEncoding() {
     if (!Started) {
         return core::Fail(std::move(Started).error().WithContext("ffmpeg did not start"));
     }
-    Encoder->CloseInput();
     return {};
+}
+
+bool SceneRecorder::SendFrame(const render::ImageRgba8& Image) {
+    const auto Send = [this](const render::ImageRgba8& Frame) {
+        return Encoder->Write({reinterpret_cast<const char*>(Frame.Pixels.data()), Frame.Pixels.size()});
+    };
+    if (Image.Width == VideoWidth && Image.Height == VideoHeight) {
+        return Send(Image);
+    }
+    // The viewport was resized; the video keeps its size.
+    render::ImageRgba8 Resized = MakeBlankSheet(VideoWidth, VideoHeight);
+    DrawSheetCell(
+        Image,
+        {.Width = Image.Width, .Height = Image.Height},
+        Resized,
+        {.Width = VideoWidth, .Height = VideoHeight}
+    );
+    return Send(Resized);
 }
 
 void SceneRecorder::UpdateEncoding() {
@@ -248,14 +283,14 @@ void SceneRecorder::End(core::Result<core::Json> Ended) {
         Encoder->Terminate();
         Encoder.reset();
     }
-    if (!Current.VideoPath.empty()) {
+    if (!Ended && !Current.VideoPath.empty()) {
         std::error_code Error;
-        std::filesystem::remove_all(platform::Utf8ToPath(GetFrameFolder()), Error);
+        std::filesystem::remove(platform::Utf8ToPath(Current.VideoPath), Error);
     }
     if (Ended) {
         core::Json& Report = *Ended;
         Report["sheet_path"] = Current.SheetPath;
-        Report["duration_sec"] = static_cast<f64>(FramesTaken) / static_cast<f64>(Current.FramesPerSec);
+        Report["duration_sec"] = GetRecordedSec();
         Report["frames"] = FramesTaken;
         Report["cell_width"] = CellWidth;
         Report["cell_height"] = CellHeight;

@@ -9,6 +9,7 @@
 
 #include "EditorSessionState.h"
 #include "ViewMenu.h"
+#include "plana/agent/SceneRecorder.h"
 #include "plana/platform/InputActionMap.h"
 
 namespace plana::editor {
@@ -237,12 +238,11 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListCreateRows() {
 std::vector<ShellMenuRow> EditorSession::ImplState::ListViewRows() {
     return {
         CommandRow("editor.item.immersive", ShortcutCommand::ToggleImmersive, true),
-        ShellMenuRow{
-            .Item = EditorMenuItem{.Label = "editor.item.record_viewport"},
-            .Run = [this] {
-                RecordViewport();
-            },
-        },
+        CommandRow("editor.item.capture_viewport", ShortcutCommand::CaptureViewport, true),
+        CommandRow(
+            IsRecording() ? "editor.item.stop_recording" : "editor.item.record_viewport",
+            ShortcutCommand::ToggleRecording
+        ),
     };
 }
 
@@ -396,6 +396,12 @@ void EditorSession::ImplState::UpdateShellState(f64 FrameDeltaSec) {
     State.SaveKeys = Preferences.Keys.DescribeFor(ShortcutCommand::SaveScene);
     State.UndoKeys = Preferences.Keys.DescribeFor(ShortcutCommand::Undo);
     State.RedoKeys = Preferences.Keys.DescribeFor(ShortcutCommand::Redo);
+    const bool Recording = IsRecording();
+    State.CaptureKeys = Preferences.Keys.DescribeFor(ShortcutCommand::CaptureViewport);
+    State.RecordKeys = Preferences.Keys.DescribeFor(ShortcutCommand::ToggleRecording);
+    State.RecordIcon = Recording ? "editor.icon.record_stop" : "editor.icon.record";
+    State.RecordIconStyle = Recording ? "editor_icon_recording" : "editor_icon";
+    State.RecordTip = Recording ? "editor.tip.record_stop" : "editor.tip.record";
     State.UndoDisabled = Commands->GetUndoStack().TryGetNextUndo() == nullptr;
     State.RedoDisabled = Commands->GetUndoStack().TryGetNextRedo() == nullptr;
     switch (Play) {
@@ -418,6 +424,15 @@ void EditorSession::ImplState::UpdateShellState(f64 FrameDeltaSec) {
         State.Status += State.Status.empty() ? "" : "  |  ";
         State.Status += Part;
     };
+    if (Recording) {
+        AddStatus(
+            std::format(
+                "Recording {:.0f} s of at most {}",
+                Commands->GetRecorder().GetRecordedSec(),
+                agent::MaxRecordingSec
+            )
+        );
+    }
     if (const char* ModeBadge = GetVisualizationModeBadge(*RuntimePtr); ModeBadge[0] != '\0') {
         AddStatus(std::format("View: {}", ModeBadge));
     }
@@ -488,7 +503,7 @@ void EditorSession::ImplState::RunShellAction(const ui::UiRequestedAction& Actio
             DropFileOnViewport(Action.Text);
         }
     }
-    static constexpr std::array<std::pair<core::StringId, ShortcutCommand>, 9> ToolbarActions = {{
+    static constexpr std::array<std::pair<core::StringId, ShortcutCommand>, 11> ToolbarActions = {{
         {"editor.save"_id, ShortcutCommand::SaveScene},
         {"editor.undo"_id, ShortcutCommand::Undo},
         {"editor.redo"_id, ShortcutCommand::Redo},
@@ -498,6 +513,8 @@ void EditorSession::ImplState::RunShellAction(const ui::UiRequestedAction& Actio
         {"editor.play_pause"_id, ShortcutCommand::TogglePause},
         {"editor.stop"_id, ShortcutCommand::StopPlay},
         {"editor.step"_id, ShortcutCommand::StepOneTick},
+        {"editor.capture"_id, ShortcutCommand::CaptureViewport},
+        {"editor.record"_id, ShortcutCommand::ToggleRecording},
     }};
     for (const auto& [Name, Command] : ToolbarActions) {
         if (Action.Action == Name) {

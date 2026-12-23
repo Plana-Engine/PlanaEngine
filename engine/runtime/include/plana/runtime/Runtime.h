@@ -359,14 +359,19 @@ public:
 
     [[nodiscard]] render::RenderScene BuildWorldRenderScene(const render_extract::RenderExtractOptions& Options = {});
 
-    [[nodiscard]] bool RenderAndCaptureOffscreen(render::ImageRgba8& OutImage, bool WaitForAssets = true);
+    [[nodiscard]] bool RenderAndCaptureOffscreen(
+        render::ImageRgba8& OutImage,
+        bool WaitForAssets = true,
+        render::CaptureSource Source = render::CaptureSource::Window
+    );
     // The same moment always gives the same image, whatever was drawn before. RenderAndCaptureOffscreen is the next
     // frame of the live view instead.
     [[nodiscard]] bool RenderAndCaptureSettled(render::ImageRgba8& OutImage);
     [[nodiscard]] bool RenderAndCaptureFromView(render::ImageRgba8& OutImage, const world::TransformComponent& View);
 
     // Until StopFrameRecording, every frame moves the game on by exactly FrameSec however long it takes to draw, looks
-    // from View when one is given, and hands what the viewport shows to OnImage.
+    // from View when one is given, and hands what the viewport shows to OnImage. In a window no frame takes less than
+    // FrameSec, so a person can play the game while it is recorded.
     void StartFrameRecording(
         f64 FrameSec,
         const std::optional<world::TransformComponent>& View,

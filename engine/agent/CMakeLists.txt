@@ -29,6 +29,7 @@ add_library(plana_agent STATIC
     src/MaterialOverrides.cpp
     src/McpServerBridge.cpp
     src/SceneRecorder.cpp
+    src/Screenshot.cpp
     src/SocketSubsystem.cpp
 )
 add_library(plana::agent ALIAS plana_agent)

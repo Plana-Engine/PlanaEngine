@@ -315,7 +315,6 @@ constexpr std::array<TurnaroundView, 6> TurnaroundViews{{
     {.Name = "top", .Side = {0.0f, 1.0f, -0.01f}},
 }};
 constexpr u32 MaxTurnaroundCellPixels = 512;
-constexpr f64 MaxRecordSec = 30.0;
 
 // The middle square of Source.
 void DrawTurnaroundCell(const render::ImageRgba8& Source, u32 CellPixels, u32 Index, render::ImageRgba8& Sheet) {
@@ -398,7 +397,7 @@ const core::TypeDescriptor& RenderRecordParams::DescribeType() {
                 "is <name>.png beside it)"
             )
             .Field("DurationSec", &RenderRecordParams::DurationSec)
-            .Range(0.01, MaxRecordSec)
+            .Range(0.01, static_cast<f64>(MaxRecordingSec))
             .Field("FramesPerSec", &RenderRecordParams::FramesPerSec)
             .Range(10.0, 60.0)
             .Field("Stills", &RenderRecordParams::Stills)
