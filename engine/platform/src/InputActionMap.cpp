@@ -252,10 +252,10 @@ InputNameMap<InputContextBindings> InputBindingsParams::MakeEngineInputContexts(
     UiContext.Actions[UiCancelAction] = {
         {KeyCode::Backspace, KeyCode::Escape, KeyCode::GamepadEast, KeyCode::GamepadStart}
     };
-    UiContext.Actions[UiUpAction] = {{KeyCode::Up, KeyCode::GamepadDpadUp}};
-    UiContext.Actions[UiDownAction] = {{KeyCode::Down, KeyCode::GamepadDpadDown}};
-    UiContext.Actions[UiLeftAction] = {{KeyCode::Left, KeyCode::GamepadDpadLeft}};
-    UiContext.Actions[UiRightAction] = {{KeyCode::Right, KeyCode::GamepadDpadRight}};
+    UiContext.Actions[UiUpAction] = {{KeyCode::Up, KeyCode::GamepadDpadUp, KeyCode::GamepadLeftStickUp}};
+    UiContext.Actions[UiDownAction] = {{KeyCode::Down, KeyCode::GamepadDpadDown, KeyCode::GamepadLeftStickDown}};
+    UiContext.Actions[UiLeftAction] = {{KeyCode::Left, KeyCode::GamepadDpadLeft, KeyCode::GamepadLeftStickLeft}};
+    UiContext.Actions[UiRightAction] = {{KeyCode::Right, KeyCode::GamepadDpadRight, KeyCode::GamepadLeftStickRight}};
     return Contexts;
 }
 
