@@ -1,33 +1,11 @@
 #include <algorithm>
-#include <chrono>
 #include <cmath>
-#include <cstdio>
-#include <format>
-#include <thread>
-#include <utility>
-#include <vector>
 
 #include "RuntimeImpl.h"
-#include "RuntimeWriteKey.h"
-#include "plana/anim/AnimationComponents.h"
-#include "plana/anim/AnimationEngine.h"
-#include "plana/anim/AnimatorRuntimeComponent.h"
-#include "plana/anim/SkinnedMeshRuntimeComponent.h"
-#include "plana/asset/AssetManager.h"
-#include "plana/core/Assert.h"
-#include "plana/core/Json.h"
-#include "plana/core/Log.h"
-#include "plana/core/Profiler.h"
-#include "plana/physics/CharacterComponents.h"
-#include "plana/physics/PhysicsWorld.h"
-#include "plana/rhi/Device.h"
+#include "plana/core/Math.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/Components.h"
-#include "plana/world/DebugDrawBuffer.h"
-#include "plana/world/SceneSerializer.h"
-#include "plana/world/SystemScheduler.h"
-#include "plana/world/SystemWorld.h"
 #include "plana/world/World.h"
 
 namespace plana::runtime {
@@ -35,6 +13,69 @@ namespace plana::runtime {
 namespace {
 
 constexpr f32 MinFocusRadiusM = 0.1f;
+
+struct FreeCameraInput {
+    core::Vec2 Move{0.0f, 0.0f};
+    f32 Climb = 0.0f;
+    core::Vec2 LookPixels{0.0f, 0.0f};
+    bool Fast = false;
+
+    [[nodiscard]] bool IsIdle() const noexcept {
+        return Move == core::Vec2{0.0f, 0.0f} && Climb == 0.0f && LookPixels == core::Vec2{0.0f, 0.0f};
+    }
+};
+
+[[nodiscard]] FreeCameraInput ReadFreeCameraInput(
+    const platform::InputBindingsParams& Bindings,
+    const platform::InputFrame& Input,
+    bool MovesOnlyWhileLooking
+) {
+    const auto IsDown = [&](core::StringId Action) {
+        return platform::InputActionMap::IsContextActionDown(Bindings, platform::FreeCameraInputContext, Action, Input);
+    };
+    FreeCameraInput Out{.Fast = IsDown("fly_fast"_id)};
+    const bool Looking = IsDown("fly_look"_id);
+    if (Looking) {
+        Out.LookPixels = Input.LookDelta;
+        Out.Climb = (IsDown("fly_up"_id) ? 1.0f : 0.0f) - (IsDown("fly_down"_id) ? 1.0f : 0.0f);
+    }
+    if (Looking || !MovesOnlyWhileLooking) {
+        Out.Move =
+            platform::InputActionMap::EvaluateContextMoveVector(Bindings, platform::FreeCameraInputContext, Input);
+    }
+    return Out;
+}
+
+[[nodiscard]] core::Quat TurnFreeCamera(const world::TransformComponent& Pose, core::Vec2 TurnRad) {
+    constexpr f32 MaxPitchRad = glm::radians(89.0f);
+    const core::Vec3 Forward = Pose.GetForward();
+    const core::Vec3 Right = Pose.GetRight();
+    const bool LooksStraightUpOrDown = glm::length(core::Vec2{Forward.x, Forward.z}) <= 1e-3f;
+    const f32 YawRad = LooksStraightUpOrDown ? std::atan2(-Right.z, Right.x) : core::YawOf(Forward);
+    const f32 PitchRad = std::asin(std::clamp(Forward.y, -1.0f, 1.0f));
+    return glm::normalize(
+        glm::angleAxis(YawRad - TurnRad.x, core::Axis::Up) *
+        glm::angleAxis(std::clamp(PitchRad - TurnRad.y, -MaxPitchRad, MaxPitchRad), core::Axis::Right)
+    );
+}
+
+void MoveFreeCamera(
+    world::TransformComponent& InOutPose,
+    const world::FreeFlyCameraComponent& Controls,
+    const FreeCameraInput& Input,
+    f64 DeltaSec
+) {
+    if (Input.LookPixels != core::Vec2{0.0f, 0.0f}) {
+        InOutPose.Rotation = TurnFreeCamera(InOutPose, Input.LookPixels * Controls.LookTurnPerPixelRad);
+    }
+    const core::Vec3 Direction =
+        InOutPose.GetRight() * Input.Move.x + InOutPose.GetForward() * Input.Move.y + core::Axis::Up * Input.Climb;
+    if (glm::dot(Direction, Direction) > 1e-6f) {
+        const f32 SpeedMps = Controls.MoveSpeedMps * (Input.Fast ? Controls.SprintMultiplier : 1.0f);
+        InOutPose.Position =
+            InOutPose.Position.Translated(glm::normalize(Direction) * (SpeedMps * static_cast<f32>(DeltaSec)));
+    }
+}
 
 }  // namespace
 
@@ -63,84 +104,30 @@ void Runtime::FocusViewerCamera(const core::WorldPosition64& Center, f32 RadiusM
 }
 
 void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaSec) {
-    const auto& Bindings = Self->ActiveWorld.GetTuning<platform::InputBindingsParams>();
-    const bool RightMouseHeld =
-        platform::InputActionMap::IsContextActionDown(Bindings, platform::FreeCameraInputContext, "fly_look"_id, Input);
+    render_extract::ViewerCameraState& Viewer = Self->ViewerCamera;
     // Without the right button the Editor's own keys use W, E and R.
-    const core::Vec2 MoveVector = Self->ViewerCamera.Enabled && !RightMouseHeld
-        ? core::Vec2{0.0f, 0.0f}
-        : platform::InputActionMap::EvaluateContextMoveVector(Bindings, platform::FreeCameraInputContext, Input);
-    const bool AscendHeld = RightMouseHeld &&
-        platform::InputActionMap::IsContextActionDown(Bindings, platform::FreeCameraInputContext, "fly_up"_id, Input);
-    const bool DescendHeld = RightMouseHeld &&
-        platform::InputActionMap::IsContextActionDown(Bindings, platform::FreeCameraInputContext, "fly_down"_id, Input);
-    const bool HasMove = glm::dot(MoveVector, MoveVector) > 1e-6f || AscendHeld || DescendHeld;
-    const bool HasLook = RightMouseHeld && glm::dot(Input.LookDelta, Input.LookDelta) > 1e-6f;
-    if (!HasMove && !HasLook) {
+    const FreeCameraInput Wanted = ReadFreeCameraInput(
+        Self->ActiveWorld.GetTuning<platform::InputBindingsParams>(),
+        Input,
+        /*MovesOnlyWhileLooking=*/Viewer.Enabled
+    );
+    if (Wanted.IsIdle()) {
         return;
     }
-
-    auto& Viewer = Self->ViewerCamera;
-    if (Viewer.Enabled && !Viewer.Placed) {
+    if (Viewer.Enabled) {
+        if (Viewer.Placed) {
+            MoveFreeCamera(Viewer.Pose, Viewer.Controls, Wanted, DeltaSec);
+        }
         return;
     }
     const world::World& World = Self->ActiveWorld;
-    const auto Camera = Viewer.Enabled ? world::EntityId{} : world::ActiveCameraOf(World);
-    const auto* Current = Viewer.Enabled ? &Viewer.Pose : World.TryGet<world::TransformComponent>(Camera);
-    const auto* InputControls = Viewer.Enabled ? &Viewer.Controls : World.TryGet<world::FreeFlyCameraComponent>(Camera);
-    if (Current == nullptr || InputControls == nullptr) {
-        return;
-    }
-    auto Transform = *Current;
-    const auto& Controls = *InputControls;
-    f32 Speed = Controls.MoveSpeedMps;
-    if (platform::InputActionMap::IsContextActionDown(
-            Bindings,
-            platform::FreeCameraInputContext,
-            "fly_fast"_id,
-            Input
-        )) {
-        Speed *= Controls.SprintMultiplier;
-    }
-
-    if (HasLook) {
-        const f32 YawDelta = Input.LookDelta.x * Controls.LookTurnPerPixelRad;
-        const f32 PitchDelta = -Input.LookDelta.y * Controls.LookTurnPerPixelRad;
-
-        const core::Vec3 CurrentForward = Transform.GetForward();
-        const core::Vec3 CurrentRight = Transform.GetRight();
-        const f32 CurrentPitch = std::asin(std::clamp(CurrentForward.y, -1.0f, 1.0f));
-        const f32 HorizontalLengthSquared = CurrentForward.x * CurrentForward.x + CurrentForward.z * CurrentForward.z;
-        const f32 CurrentYaw = (HorizontalLengthSquared > 1e-6f) ? core::YawOf(CurrentForward)
-                                                                 : std::atan2(-CurrentRight.z, CurrentRight.x);
-
-        constexpr f32 MaxPitch = glm::radians(89.0f);
-        const f32 NewPitch = std::clamp(CurrentPitch + PitchDelta, -MaxPitch, MaxPitch);
-        const f32 NewYaw = CurrentYaw - YawDelta;
-
-        const core::Quat YawQuat = glm::angleAxis(NewYaw, core::Axis::Up);
-        const core::Quat PitchQuat = glm::angleAxis(NewPitch, core::Axis::Right);
-        Transform.Rotation = glm::normalize(YawQuat * PitchQuat);
-    }
-
-    if (HasMove) {
-        core::Vec3 LocalDirection = Transform.GetRight() * MoveVector.x + Transform.GetForward() * MoveVector.y;
-        if (AscendHeld) {
-            LocalDirection += core::Axis::Up;
-        }
-        if (DescendHeld) {
-            LocalDirection -= core::Axis::Up;
-        }
-        if (glm::dot(LocalDirection, LocalDirection) > 1e-6f) {
-            LocalDirection = glm::normalize(LocalDirection);
-            const core::Vec3 StepDelta = LocalDirection * (Speed * static_cast<f32>(DeltaSec));
-            Transform.Position = Transform.Position.Translated(StepDelta);
-        }
-    }
-    if (Viewer.Enabled) {
-        Viewer.Pose = Transform;
-    } else {
-        Self->ActiveWorld.Set(Camera, Transform);
+    const world::EntityId Camera = world::ActiveCameraOf(World);
+    const auto* const Current = World.TryGet<world::TransformComponent>(Camera);
+    const auto* const Controls = World.TryGet<world::FreeFlyCameraComponent>(Camera);
+    if (Current != nullptr && Controls != nullptr) {
+        world::TransformComponent Pose = *Current;
+        MoveFreeCamera(Pose, *Controls, Wanted, DeltaSec);
+        Self->ActiveWorld.Set(Camera, Pose);
     }
 }
 

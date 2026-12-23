@@ -22,6 +22,13 @@ struct ClipKeySegment {
     asset::AnimationInterpolation Interpolation
 ) noexcept;
 
+// The key times of a channel, or none when the clip does not hold all of its keys.
+[[nodiscard]] std::optional<std::span<const f32>> FindChannelTimes(
+    const asset::AnimationAssetData& Clip,
+    const asset::AnimationChannelBinaryDescription& Channel,
+    u32 ValuesPerKey
+) noexcept;
+
 [[nodiscard]] f32 ResolveClipTime(const asset::AnimationAssetData& Clip, f32 TimeSec, bool Looping) noexcept;
 
 [[nodiscard]] std::optional<usize> FindClipChannel(

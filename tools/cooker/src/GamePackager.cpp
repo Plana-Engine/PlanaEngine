@@ -28,8 +28,8 @@ core::Result<std::string> FindGameExecutable(const fs::path& BinDirectory, std::
     const fs::path RegistryPath = BinDirectory / "projects.json";
     std::ifstream File(RegistryPath, std::ios::binary);
     const std::string Text{std::istreambuf_iterator<char>(File), std::istreambuf_iterator<char>()};
-    const std::optional<core::Json> Root = core::Json::Parse(Text);
-    if (!Root.has_value()) {
+    const core::Result<core::Json> Root = core::Json::Parse(Text);
+    if (!Root) {
         return core::Fail(
             core::ErrorCode::NotFound,
             std::format("{} is missing or not JSON: is this the bin folder of a build?", PathToUtf8(RegistryPath))

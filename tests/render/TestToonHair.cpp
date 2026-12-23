@@ -42,7 +42,7 @@ TEST_CASE("The highlight ring of toon hair takes half of the hair color", "[rend
     const plana::test::ScopedConsoleSilence ConsoleSilence;
     const plana::test::ScopedTemporaryDirectory Temporary("plana_toon_hair_test");
     platform::VirtualFileSystem Files;
-    REQUIRE(Files.Initialize(platform::VfsConfig{.CustomContentRoot = Temporary.Path.generic_string()}));
+    Files.Initialize(platform::VfsConfig{.CustomContentRoot = Temporary.Path.generic_string()});
     core::JobSystem Jobs;
     Jobs.Initialize(2);
     asset::AssetManager Assets;

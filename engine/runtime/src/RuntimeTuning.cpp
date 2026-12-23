@@ -14,7 +14,7 @@ core::Result<core::Json> Runtime::PatchTuning(std::string_view Domain, const cor
     if (core::Result<void> Patched = Self->ActiveWorld.PatchTuning(Domain, Patch); !Patched) {
         return core::Fail(std::move(Patched).error());
     }
-    RecordRepeatedChange(core::Json{{"domain", Domain}, {"patch", Patch}});
+    RecordRepeatedChange({.What = RepeatedChange::Kind::TuningPatch, .Name = std::string(Domain), .Value = Patch});
     return world::InspectTuning(Self->ActiveWorld, Domain);
 }
 
@@ -26,7 +26,7 @@ core::Result<void> Runtime::ReplaceTuning(std::string_view Domain, const core::J
         !Replaced) {
         return Replaced;
     }
-    RecordRepeatedChange(core::Json{{"domain", Domain}, {"replace", FileJson}});
+    RecordRepeatedChange({.What = RepeatedChange::Kind::TuningReplace, .Name = std::string(Domain), .Value = FileJson});
     return {};
 }
 

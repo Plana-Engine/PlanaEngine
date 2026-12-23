@@ -77,7 +77,7 @@ struct CrateGame {
     [[nodiscard]] core::Json ReadCrate() const {
         std::ifstream Stream(GameRoot.Path / "prefabs" / "crate.prefab.json");
         const std::string Text{std::istreambuf_iterator<char>(Stream), std::istreambuf_iterator<char>()};
-        const std::optional<core::Json> Parsed = core::Json::Parse(Text);
+        const core::Result<core::Json> Parsed = core::Json::Parse(Text);
         return test::ValueOf(Parsed);
     }
 

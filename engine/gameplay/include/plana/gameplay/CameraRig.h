@@ -1,6 +1,5 @@
 #pragma once
 
-#include <optional>
 #include <string_view>
 
 #include "plana/core/Angle.h"
@@ -12,12 +11,6 @@
 #include "plana/world/Components.h"
 #include "plana/world/Entity.h"
 #include "plana/world/EntityRef.h"
-#include "plana/world/SystemWorld.h"
-#include "plana/world/Time.h"
-
-namespace plana::physics {
-class PhysicsWorld;
-}
 
 namespace plana::runtime {
 struct RuntimeWriteKey;
@@ -131,11 +124,6 @@ struct CameraAimRequest {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-struct CameraRigView {
-    core::WorldPosition64 Position{};
-    core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
-};
-
 struct DrawnCameraInput {
     static constexpr std::string_view ResourceName = "DrawnCameraInput";
     using WriteKey = runtime::RuntimeWriteKey;
@@ -144,56 +132,7 @@ struct DrawnCameraInput {
     bool FreeFlyMovesPerFrame = false;
 };
 
-using CameraRigStepWorld = world::SystemWorld<
-    world::Reads<
-        world::CameraComponent,
-        ThirdPersonCameraComponent,
-        FirstPersonCameraComponent,
-        FixedAngleCameraComponent,
-        PlayerComponent,
-        PlayerInputs,
-        world::FixedTime,
-        physics::PhysicsWorld>,
-    world::Writes<
-        world::TransformComponent,
-        world::ProjectionComponent,
-        ThirdPersonCameraRuntimeComponent,
-        FirstPersonCameraRuntimeComponent>,
-    world::Sends<>,
-    world::Takes<CameraAimRequest>>;
-
-using CameraRigDrawWorld = world::SystemWorld<
-    world::Reads<
-        world::TransformComponent,
-        world::ChildOfComponent,
-        ThirdPersonCameraComponent,
-        ThirdPersonCameraRuntimeComponent,
-        FirstPersonCameraComponent,
-        FirstPersonCameraRuntimeComponent,
-        PlayerComponent>,
-    world::Writes<>>;
-
 void RegisterCameraRigComponents(world::World& TargetWorld);
-
-void StepCameraRigs(CameraRigStepWorld TargetWorld);
-
-[[nodiscard]] std::optional<core::Quat> ResolveFirstPersonLook(
-    CameraRigDrawWorld SourceWorld,
-    world::EntityId CameraEntity,
-    const core::Vec2& PendingLookDelta
-);
-
-[[nodiscard]] std::optional<CameraRigView> ResolveThirdPersonView(
-    CameraRigDrawWorld SourceWorld,
-    const physics::PhysicsWorld& Physics,
-    world::EntityId CameraEntity,
-    const core::Vec2& PendingLookDelta,
-    const core::DVec3& PivotDrawOffset
-);
-
-[[nodiscard]] world::EntityId FindThirdPersonPivot(CameraRigDrawWorld SourceWorld, world::EntityId CameraEntity);
-
-[[nodiscard]] core::Quat FixedAngleRotation(core::Degrees YawDeg, core::Degrees PitchDeg) noexcept;
 
 [[nodiscard]] bool WantsMouseLock(const world::World& SourceWorld);
 

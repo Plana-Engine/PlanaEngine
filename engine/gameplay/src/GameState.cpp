@@ -14,11 +14,11 @@
 namespace plana::gameplay {
 
 bool GameStateResource::Has(core::StringId State) const {
-    return std::ranges::find(States, State) != States.end();
+    return std::ranges::contains(States, State);
 }
 
 bool GameStateResource::IsPaused() const {
-    return std::ranges::find(PausedStates, Current) != PausedStates.end();
+    return std::ranges::contains(PausedStates, Current);
 }
 
 const core::TypeDescriptor& GameStateResource::DescribeType() {
@@ -104,14 +104,14 @@ core::Result<void> SetGameStates(
         Unique.size() != StateNames.size()) {
         return core::Fail(core::ErrorCode::InvalidData, "game state names repeat");
     }
-    if (std::ranges::find(StateNames, Initial) == StateNames.end()) {
+    if (!std::ranges::contains(StateNames, Initial)) {
         return core::Fail(
             core::ErrorCode::InvalidData,
             std::format("initial game state '{}' is not one of the states", Initial.GetText())
         );
     }
     for (const core::StringId Paused : PausedStates) {
-        if (std::ranges::find(StateNames, Paused) == StateNames.end()) {
+        if (!std::ranges::contains(StateNames, Paused)) {
             return core::Fail(
                 core::ErrorCode::InvalidData,
                 std::format("paused game state '{}' is not one of the states", Paused.GetText())
@@ -189,27 +189,22 @@ void DespawnOnExit(DespawnOnExitWorld& World) {
 }  // namespace
 
 core::Result<void> AddGameStateSystems(world::SystemScheduler& Systems) {
-    if (core::Result<void> Added = Systems.AddSystem(
-            world::MakeSystem(
-                {.Name = "gameplay.state_transition",
-                 .Stage = world::SystemStage::StateTransition,
-                 .InPause = world::WhilePaused::RunsInGamePause},
-                &TransitionGameState
-            )
-        );
-        !Added) {
-        return Added;
-    }
-    if (core::Result<void> Added = Systems.AddSystem(
-            world::MakeSystem(
-                {.Name = "gameplay.despawn_on_exit",
-                 .Stage = world::SystemStage::StateTransition,
-                 .Before = {"gameplay.apply_state_exit"},
-                 .InPause = world::WhilePaused::RunsInGamePause},
-                &DespawnOnExit
-            )
-        );
-        !Added) {
+    core::Result<void> Added = Systems.AddSystems({
+        world::MakeSystem(
+            {.Name = "gameplay.state_transition",
+             .Stage = world::SystemStage::StateTransition,
+             .InPause = world::WhilePaused::RunsInGamePause},
+            &TransitionGameState
+        ),
+        world::MakeSystem(
+            {.Name = "gameplay.despawn_on_exit",
+             .Stage = world::SystemStage::StateTransition,
+             .Before = {"gameplay.apply_state_exit"},
+             .InPause = world::WhilePaused::RunsInGamePause},
+            &DespawnOnExit
+        ),
+    });
+    if (!Added) {
         return Added;
     }
     return Systems.AddSyncPoint("gameplay.apply_state_exit", world::SystemStage::StateTransition);

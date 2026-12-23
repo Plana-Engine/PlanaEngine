@@ -116,7 +116,7 @@ struct BodyFrame {
 [[nodiscard]] glm::dvec3 RequireBone(const ThirdPersonSampleSession& Session, Bone Id) {
     const std::optional<core::WorldPosition64> Position = Session.BoneWorldPosition(Id);
     if (!Position.has_value()) {
-        FAIL_CHECK("the avatar maps no " << asset::HumanoidBoneIdToPascalName(Id) << " bone");
+        FAIL_CHECK("the avatar maps no " << core::EnumName(Id) << " bone");
         return glm::dvec3{0.0};
     }
     return ToVector(*Position);

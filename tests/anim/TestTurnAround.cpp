@@ -84,7 +84,7 @@ struct MannequinDriver {
 
     MannequinDriver() {
         Jobs.Initialize(2);
-        REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR}));
+        Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR});
         REQUIRE(Assets.Initialize(Vfs, Jobs));
         Animation.GetAnimationGraphs().SetFileSystem(&Vfs);
         anim::AnimationEngine::RegisterComponents(World);
