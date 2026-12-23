@@ -208,6 +208,7 @@ struct HumanoidAvatarData {
 
     [[nodiscard]] u32 MappedBoneCount() const noexcept;
     [[nodiscard]] bool HasRequiredHumanoidBones() const noexcept;
+    [[nodiscard]] std::vector<std::string> ListMissingRequiredBones() const;
     [[nodiscard]] i32 FindJointIndex(HumanoidBoneId Bone) const noexcept;
     [[nodiscard]] HumanoidBoneId FindBoneByJointIndex(u32 JointIndex) const noexcept;
     [[nodiscard]] const BoneSocketDescription* FindSocket(std::string_view SocketName) const noexcept;

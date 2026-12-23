@@ -143,17 +143,14 @@ constexpr std::array<std::string_view, 2> SoundFolders = {"audio", "music"};
     return *std::move(Report);
 }
 
-[[nodiscard]] core::Json MakeModelPrefab(std::string_view Name, std::string_view Key, bool Skinned, bool Vrm) {
+[[nodiscard]] core::Json MakeModelPrefab(std::string_view Name, std::string_view Key, bool Skinned) {
     core::Json Components{
         {"Transform", core::Json::MakeObject()},
         {"Mesh", {{"mesh_asset_path", Key}}},
     };
     if (Skinned) {
-        core::Json SkinnedMesh{{"skeleton_asset_path", std::format("{}/skeleton", Key)}};
-        if (Vrm) {
-            SkinnedMesh["avatar_asset_path"] = std::format("{}/avatar", Key);
-        }
-        Components["SkinnedMesh"] = std::move(SkinnedMesh);
+        // The skeleton leads to the humanoid avatar cooked with it.
+        Components["SkinnedMesh"] = core::Json{{"skeleton_asset_path", std::format("{}/skeleton", Key)}};
         Components["Animator"] = core::Json::MakeObject();
     }
     return core::Json{
@@ -449,6 +446,30 @@ core::Result<core::Json> CopyImportFiles(const AssetImportJob& Job, ImportedFile
     return Files;
 }
 
+void WarnOfMissingHumanoidBones(const AssetImportJob& Job, const core::Json& Cooked) {
+    const core::Json* const Humanoids = Cooked.Find("humanoids");
+    if (Humanoids == nullptr) {
+        return;
+    }
+    for (const core::Json& Humanoid : Humanoids->Elements()) {
+        std::string Names;
+        for (const core::Json& Bone : Humanoid["missing_required_bones"].Elements()) {
+            if (const std::string* const Name = Bone.AsString()) {
+                Names += std::format("{}{}", Names.empty() ? "" : ", ", *Name);
+            }
+        }
+        if (!Names.empty()) {
+            PLANA_LOG_WARN(
+                "'{}' has no bone found for {}, so humanoid clips do not play right on it. If it is a person, name "
+                "its bones in {}.cook.json: {{\"humanoid_bones\": {{\"leftHand\": \"<bone in the model>\"}}}}",
+                Job.Key,
+                Names,
+                Job.Key
+            );
+        }
+    }
+}
+
 core::Result<void> WriteModelPrefab(
     const AssetImportJob& Job,
     const core::Json& Cooked,
@@ -457,7 +478,7 @@ core::Result<void> WriteModelPrefab(
 ) {
     const core::Json* const Skeletons = Cooked.Find("skeletons_cooked");
     const bool Skinned = Skeletons != nullptr && Skeletons->AsU64().value_or(0) > 0;
-    const core::Json Prefab = MakeModelPrefab(Job.Name, Job.Key, Skinned, Job.Extension == ".vrm");
+    const core::Json Prefab = MakeModelPrefab(Job.Name, Job.Key, Skinned);
     if (core::Result<void> Saved =
             TargetRuntime.GetVfs().WriteTextAtomic(Job.PrefabPath, core::ToCanonicalJsonText(Prefab));
         !Saved) {
@@ -509,6 +530,7 @@ core::Result<core::Json> EditorCommandRegistry::HandleAssetImport(const AssetImp
             return core::Fail(std::move(Prefab).error());
         }
         Result["prefab"] = Job.PrefabPath;
+        WarnOfMissingHumanoidBones(Job, Result["cooked"]);
     }
     if (core::Result<void> Reloaded = TargetRuntime.LoadAssetManifest(runtime::GameAssetManifestPath); !Reloaded) {
         return core::Fail(std::move(Reloaded).error().WithContext("the cooked asset does not load"));

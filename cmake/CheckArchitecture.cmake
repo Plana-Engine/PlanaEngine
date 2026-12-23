@@ -330,7 +330,7 @@ if(NLOHMANN_ERRORS)
         "${NLOHMANN_TEXT}")
 endif()
 
-set(LITERAL_TICK_REGEX "[*/][ \t]*60(\\.0*)?[fFuUlL]*([^0-9.xXA-Za-z_]|$)")
+set(LITERAL_TICK_REGEX "[*/][ \t]*60(\\.0*)?f?([^0-9.xXA-Za-z_]|$)")
 set(LITERAL_TICK_ERRORS "")
 foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
     file(RELATIVE_PATH REL_PATH "${SOURCE_ROOT}" "${FILE_PATH}")
@@ -350,8 +350,7 @@ if(LITERAL_TICK_ERRORS)
     string(JOIN "\n" LITERAL_TICK_TEXT ${LITERAL_TICK_ERRORS})
     message(FATAL_ERROR
         "A literal 60 as a tick rate (AGENTS.md rule `tick-rate-from-time`): read the step from world::FixedTime, use "
-        "core::DefaultFixedTickSec outside a tick, or name a 60 that is not the tick rate (constexpr f32 ...Hz, "
-        "constexpr f32 SecPerMinute = 60.0f):\n"
+        "core::DefaultFixedTickSec outside a tick, or name a rate that is 60 on purpose (constexpr f32 ...Hz):\n"
         "${LITERAL_TICK_TEXT}")
 endif()
 

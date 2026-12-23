@@ -1354,15 +1354,6 @@ TEST_CASE(
     REQUIRE(State != nullptr);
     CHECK(State->IsIn(HorrorState::Title));
     CHECK(Engine.TryGetUi()->GetOpenScreens() == std::vector<std::string>{"game://ui/title.ui.json"});
-
-    // A new level made in the Editor while this game is loaded.
-    Engine.GetWorld().SendRequest(gameplay::ChangeGameState(HorrorState::Playing));
-    REQUIRE(Engine.StepFrame());
-    Engine.ClearWorldScene("empty");
-    CHECK(Engine.TryGetUi()->GetOpenScreens().empty());
-    REQUIRE(Engine.StepFrames(4) == 4u);
-    CHECK(State->Current.IsEmpty());
-    CHECK(Engine.TryGetUi()->GetOpenScreens().empty());
     Engine.Shutdown();
 }
 

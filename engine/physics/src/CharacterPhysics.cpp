@@ -937,8 +937,7 @@ void MoveCharacter(
         WantsJump && (Ground.has_value() || CharacterRun.CoyoteTimerSec > 0.0f) && !CharacterRun.UsingCrouchShape;
     f32 VerticalMps = Ground.has_value() ? GroundVelocity.y : PreviousVelocity.y;
     if (DidJump) {
-        // Half a tick of gravity: the jump then follows the same arc at every tick rate.
-        VerticalMps = GroundVelocity.y + Tuning.JumpVelocityMps + 0.5f * GravityMps2.y * DeltaSec;
+        VerticalMps = GroundVelocity.y + Tuning.JumpVelocityMps;
         CharacterRun.JumpBufferTimerSec = 0.0f;
         CharacterRun.CoyoteTimerSec = 0.0f;
     } else if (!Ground.has_value() || glm::length(Horizontal) > 1e-3f) {

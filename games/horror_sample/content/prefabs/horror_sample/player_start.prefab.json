@@ -6,7 +6,6 @@
     {
       "name": "PlayerStart",
       "components": {
-        "GameStart": {},
         "PlayerStart": {},
         "Transform": {}
       }
