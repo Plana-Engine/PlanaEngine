@@ -72,10 +72,10 @@ static_assert(sizeof(GpuFogParams) == 512, "GpuFogParams must be 512 bytes");
 static_assert(sizeof(GpuParticle) == 80, "GpuParticle must be 80 bytes");
 static_assert(sizeof(GpuParticleRibbonSegment) == 112, "GpuParticleRibbonSegment must be 112 bytes");
 
-static_assert(sizeof(GpuParticleEmitter) == 560, "GpuParticleEmitter must be 560 bytes");
+static_assert(sizeof(GpuParticleEmitter) == 576, "GpuParticleEmitter must be 576 bytes");
 static_assert(sizeof(GpuParticleSpawn) == 64, "GpuParticleSpawn must be 64 bytes");
 static_assert(sizeof(GpuParticleState) == 48, "GpuParticleState must be 48 bytes");
-static_assert(sizeof(ParticleSimulatePushConstants) == 92, "ParticleSimulatePushConstants must be 92 bytes");
+static_assert(sizeof(ParticleSimulatePushConstants) == 96, "ParticleSimulatePushConstants must be 96 bytes");
 static_assert(sizeof(ParticlePushConstants) == 88, "ParticlePushConstants must be 88 bytes");
 static_assert(sizeof(RenderToneCurveSettings) == 68, "ToneCurveSettings in ToneMap.slang must mirror this struct");
 static_assert(sizeof(LocalExposurePushConstants) == 36, "LocalExposurePushConstants must be 36 bytes");

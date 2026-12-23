@@ -42,7 +42,7 @@ static const u32 ParticleFlagStanding = 64u;
 static const u32 ParticleRibbonDrawBit = 0x80000000u;
 
 static const u32 RayMaskStatic = 1u;
-static const u32 RayMaskDeformed = 2u;
+static const u32 RayMaskMoving = 2u;
 static const u32 RayMaskShadowCaster = 4u;
 
 static const u32 ScreenOcclusionFlagAo = 1u;
@@ -526,6 +526,10 @@ struct GpuParticleEmitter {
     u32 InstancesPerParticle = 0u;
     f32 TurbulenceScaleM = 0.5f;
     f32 StandingHeightRatio = 0.0f;
+    u32 FirstRayInstance = 0u;
+    u32 Reserved0 = 0u;
+    u32 Reserved1 = 0u;
+    u32 Reserved2 = 0u;
     u32 DissolveMaskBindless = InvalidBindlessIndex;
     u32 DistortionMaskBindless = InvalidBindlessIndex;
     u32 DissolveKeyCount = 0u;
@@ -576,6 +580,7 @@ struct ParticleSimulatePushConstants {
     u32 FirstSpawn = 0;
     u32 LastStep = 1;
     f32 TimeSec = 0.0f;
+    u32 RayInstancesBindless = InvalidBindlessIndex;
 };
 
 struct ParticlePushConstants {

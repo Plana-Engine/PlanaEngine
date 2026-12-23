@@ -219,12 +219,12 @@ AccelerationStructureHandle Device::CreateTopLevelAccelerationStructure(u32 MaxI
             *Impl,
             BufferDescription{
                 .SizeBytes = static_cast<u64>(MaxInstances) * sizeof(VkAccelerationStructureInstanceKHR),
-                .Usage = BufferUsage::ShaderDeviceAddress,
+                .Usage = BufferUsage::Storage | BufferUsage::ShaderDeviceAddress,
                 .Memory = MemoryUsage::CpuToGpu,
                 .DebugName = Name + "Instances" + std::to_string(Index),
             },
             VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR |
-                VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT
+                VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT
         );
         Created = Created && Impl->Buffers.Find(Structure.InstanceBuffers[Index]) != nullptr;
     }
@@ -243,6 +243,9 @@ AccelerationStructureHandle Device::CreateTopLevelAccelerationStructure(u32 MaxI
         DestroyOwnedBuffers(*this, Structure);
         return {};
     }
+    std::ranges::transform(Structure.InstanceBuffers, Structure.BindlessInstances.begin(), [this](BufferHandle Buffer) {
+        return RegisterBindlessStorageBuffer(Buffer);
+    });
     return Impl->AccelerationStructures.Add(std::move(Structure));
 }
 
@@ -252,7 +255,19 @@ void Device::DestroyAccelerationStructure(AccelerationStructureHandle Handle) {
         return;
     }
     Retire(*Impl, *Structure);
+    for (const u32 Index : Structure->BindlessInstances) {
+        if (Index != InvalidBindlessIndex) {
+            UnregisterBindlessStorageBuffer(Index);
+        }
+    }
     DestroyOwnedBuffers(*this, *Structure);
+}
+
+u32 Device::GetBindlessInstances(AccelerationStructureHandle TopLevel) const {
+    const AccelerationStructureObject* Structure = Impl->AccelerationStructures.Find(TopLevel);
+    return Structure != nullptr
+        ? Structure->BindlessInstances[Impl->CurrentFrameSlot % Structure->BindlessInstances.size()]
+        : InvalidBindlessIndex;
 }
 
 void Device::SetSceneAccelerationStructure(AccelerationStructureHandle TopLevel) {
@@ -351,16 +366,14 @@ void CommandList::BuildTopLevelAccelerationStructure(
             break;
         }
         const AccelerationStructureObject* Bottom = State.AccelerationStructures.Find(Instance.BottomLevel);
-        if (Bottom == nullptr || Bottom->IsTopLevel) {
-            continue;
-        }
         VkAccelerationStructureInstanceKHR Record{};
         std::memcpy(&Record.transform.matrix[0][0], Instance.Transform.data(), sizeof(Record.transform.matrix));
         Record.instanceCustomIndex = Instance.CustomIndex & 0xFFFFFFu;
         Record.mask = Instance.Mask;
         Record.instanceShaderBindingTableRecordOffset = 0;
         Record.flags = VK_GEOMETRY_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT_KHR;
-        Record.accelerationStructureReference = Bottom->Address;
+        // Without a structure the instance stays in the list, so that every other one keeps its place in it.
+        Record.accelerationStructureReference = Bottom != nullptr && !Bottom->IsTopLevel ? Bottom->Address : 0u;
         std::memcpy(&Mapped[Count], &Record, sizeof(Record));
         ++Count;
     }
@@ -371,9 +384,10 @@ void CommandList::BuildTopLevelAccelerationStructure(
         Command,
         VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT |
             VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-        VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR,
+        VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
         VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR,
-        VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR | VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR
+        VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR |
+            VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR
     );
     const VkAccelerationStructureGeometryKHR Geometry = MakeInstanceGeometry(Records->DeviceAddress);
     VkAccelerationStructureBuildGeometryInfoKHR BuildInfo =

@@ -12,6 +12,7 @@ static const uint SortThreadCount = SortLocalSize / 2u;
 [[vk::binding(1, 0)]] RWStructuredBuffer<uint2> SortKeyBuffers[];
 [[vk::binding(1, 0)]] RWStructuredBuffer<uint> StatsBuffers[];
 [[vk::binding(1, 0)]] RWStructuredBuffer<GpuInstanceData> InstanceBuffers[];
+[[vk::binding(1, 0)]] RWStructuredBuffer<uint> RayInstanceBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuSceneGlobals> SceneGlobalsBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuLocalLight> LocalLightBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<uint> ClusterUintBuffers[];
@@ -398,6 +399,8 @@ void UpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         uint2(ParticleSortKey(Run, Position), DrawIndex);
 }
 
+static const uint RayInstanceWords = 16u;
+
 float3x3 AxisAngleRotation(float3 Axis, float Angle) {
     float Cos = cos(Angle);
     float Sin = sin(Angle);
@@ -481,6 +484,14 @@ void MeshUpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         Instance.BoundingSphere = float4(mul(Model, float4(LocalSphere.xyz, 1.0)).xyz, LocalSphere.w * Size);
         Instance.TintColor = float4(max(Color.rgb, float3(0.0, 0.0, 0.0)), 1.0);
         InstanceBuffers[NonUniformResourceIndex(Push.InstanceBufferBindless)][First + Part] = Instance;
+    }
+    if (PerParticle > 0u && Push.RayInstancesBindless != 0xFFFFFFFFu) {
+        // Rays do not meet the particle until its transform is written.
+        const uint FirstWord = (Emitter.FirstRayInstance + Local) * RayInstanceWords;
+        for (uint Word = 0u; Word < 12u; ++Word) {
+            RayInstanceBuffers[NonUniformResourceIndex(Push.RayInstancesBindless)][FirstWord + Word] =
+                asuint(Model[Word / 4u][Word % 4u]);
+        }
     }
 }
 

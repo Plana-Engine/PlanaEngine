@@ -103,6 +103,7 @@ struct AccelerationStructureObject {
     BottomLevelDescription BottomLevel{};
     u32 MaxInstances = 0;
     std::array<BufferHandle, 2> InstanceBuffers{};
+    std::array<u32, 2> BindlessInstances{Device::InvalidBindlessIndex, Device::InvalidBindlessIndex};
 };
 
 // One array of the descriptor set that every shader sees. An index into it is what shaders get in push constants.
