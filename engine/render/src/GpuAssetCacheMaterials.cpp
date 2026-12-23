@@ -30,16 +30,106 @@ core::Vec4 ComputeDielectricSpecular(const asset::MaterialBinaryDescription& Des
     };
 }
 
-void GpuAssetCache::ImplState::RetireMaterialSlot(const CachedGpuMaterial& Material) {
-    const u32 SlotIndex = Material.MaterialSlotIndex;
-    if (SlotIndex >= BuiltinMaterialCount && SlotIndex < MaterialCpuTable.size()) {
-        MaterialCpuTable[SlotIndex] = MaterialCpuTable[0];
-        if (SlotIndex < MaterialCustomShaderPaths.size()) {
-            MaterialCustomShaderPaths[SlotIndex].clear();
-        }
-        FreeMaterialSlots.push_back(SlotIndex);
-        MaterialsDirty = true;
+GpuMaterialData GpuAssetCache::ImplState::MakeGpuMaterial(
+    asset::AssetManager& Assets,
+    const asset::MaterialAssetData& CpuMaterial,
+    const asset::MaterialBinaryDescription& Description,
+    bool WaitIfLoading
+) {
+    const auto Resolve = [&](const std::string& Path, u32 Fallback) {
+        return ResolveTextureBindless(Assets, Path, Fallback, WaitIfLoading);
+    };
+    const auto ToVec4 = [](const std::array<f32, 4>& Source) {
+        return core::Vec4{Source[0], Source[1], Source[2], Source[3]};
+    };
+    constexpr u32 NoTexture = rhi::Device::InvalidBindlessIndex;
+    constexpr f32 MinRoughness = 0.045f;
+
+    GpuMaterialData Gpu{};
+    Gpu.AlbedoBindlessIndex = Resolve(CpuMaterial.AlbedoTexturePath, White.BindlessIndex);
+    Gpu.NormalBindlessIndex = Resolve(CpuMaterial.NormalTexturePath, FlatNormal.BindlessIndex);
+    Gpu.OrmBindlessIndex = Resolve(CpuMaterial.OrmTexturePath, NeutralOrm.BindlessIndex);
+    // Without a texture the emissive factor stands alone; while a texture loads the material does not glow.
+    Gpu.EmissiveBindlessIndex = Resolve(
+        CpuMaterial.EmissiveTexturePath,
+        CpuMaterial.EmissiveTexturePath.empty() ? White.BindlessIndex : Black.BindlessIndex
+    );
+    Gpu.CustomBindlessIndex = Resolve(CpuMaterial.CustomTexturePath, White.BindlessIndex);
+    Gpu.RampBindlessIndex = Resolve(CpuMaterial.RampTexturePath, NoTexture);
+    Gpu.FaceSdfBindlessIndex = Resolve(CpuMaterial.FaceSdfTexturePath, NoTexture);
+    Gpu.MatCapBindlessIndex = Resolve(CpuMaterial.MatCapTexturePath, NoTexture);
+    Gpu.DetailNormalBindlessIndex = Resolve(CpuMaterial.DetailNormalTexturePath, NoTexture);
+    Gpu.ToonControlBindlessIndex = Resolve(CpuMaterial.ToonControlTexturePath, NoTexture);
+
+    Gpu.BaseColorFactor = ToVec4(Description.BaseColorFactor);
+    Gpu.EmissiveAndNormalScale = core::Vec4{
+        Description.EmissiveFactor[0],
+        Description.EmissiveFactor[1],
+        Description.EmissiveFactor[2],
+        Description.NormalScale,
+    };
+    Gpu.PbrFactors = core::Vec4{
+        Description.MetallicFactor,
+        std::clamp(Description.RoughnessFactor, MinRoughness, 1.0f),
+        Description.OcclusionStrength,
+        Description.AlphaCutoff,
+    };
+    Gpu.DielectricSpecular = ComputeDielectricSpecular(Description);
+    Gpu.ClearcoatParams = core::Vec4{
+        std::clamp(Description.ClearcoatFactor, 0.0f, 1.0f),
+        std::clamp(Description.ClearcoatRoughnessFactor, MinRoughness, 1.0f),
+        0.0f,
+        0.0f,
+    };
+    Gpu.ShadingModel = static_cast<u32>(Description.ShadingModel);
+    Gpu.MaterialFlags =
+        (Description.AlphaMode == asset::MaterialAlphaMode::Mask ? interop::MaterialFlagAlphaMask : 0u) |
+        (Description.DoubleSided != 0 ? interop::MaterialFlagDoubleSided : 0u) |
+        (Description.AlphaMode == asset::MaterialAlphaMode::Blend ? interop::MaterialFlagAlphaBlend : 0u);
+    Gpu.PartRole = static_cast<u32>(Description.PartRole);
+    Gpu.CustomParams = ToVec4(Description.CustomParams);
+    Gpu.ToonParams = ToVec4(Description.ToonParams);
+    Gpu.ToonFlags = Description.ToonFlags;
+    Gpu.ShadeColorFactor = ToVec4(Description.ShadeColorFactor);
+    Gpu.OutlineColor = ToVec4(Description.OutlineColor);
+    Gpu.DetailUvScale = Description.DetailUvScale;
+    Gpu.DetailNormalScale = Description.DetailNormalScale;
+    return Gpu;
+}
+
+void GpuAssetCache::ImplState::RetireMaterial(const CachedGpuMaterial& Material) {
+    MaterialTable[Material.TableIndex] = MaterialTable[SolidMaterialIndex];
+    MaterialCustomShaderPaths[Material.TableIndex].clear();
+    FreeMaterialIndices.push_back(Material.TableIndex);
+    MaterialsDirty = true;
+}
+
+CachedGpuMaterial* GpuAssetCache::ImplState::FindOrAddMaterial(std::string_view MaterialPath) {
+    if (const auto Found = MaterialsByPath.find(MaterialPath); Found != MaterialsByPath.end()) {
+        return &Found->second;
     }
+
+    CachedGpuMaterial Added{};
+    if (!FreeMaterialIndices.empty()) {
+        Added.TableIndex = FreeMaterialIndices.back();
+        FreeMaterialIndices.pop_back();
+    } else if (MaterialTable.size() < MaxMaterials) {
+        Added.TableIndex = static_cast<u32>(MaterialTable.size());
+        MaterialTable.emplace_back();
+        MaterialCustomShaderPaths.emplace_back();
+    } else {
+        return nullptr;
+    }
+    // Looks like plain white until the asset is loaded.
+    GpuMaterialData& Placeholder = MaterialTable[Added.TableIndex];
+    Placeholder = GpuMaterialData{};
+    Placeholder.AlbedoBindlessIndex = White.BindlessIndex;
+    Placeholder.NormalBindlessIndex = FlatNormal.BindlessIndex;
+    Placeholder.OrmBindlessIndex = NeutralOrm.BindlessIndex;
+    Placeholder.EmissiveBindlessIndex = Black.BindlessIndex;
+    Placeholder.CustomBindlessIndex = White.BindlessIndex;
+    MaterialsDirty = true;
+    return &MaterialsByPath.emplace(MaterialPath, std::move(Added)).first->second;
 }
 
 u32 GpuAssetCache::ImplState::ResolveMaterialIndex(
@@ -48,215 +138,85 @@ u32 GpuAssetCache::ImplState::ResolveMaterialIndex(
     bool WaitIfLoading
 ) {
     if (MaterialPath.empty()) {
-        return DefaultSolidMaterialIndex;
+        return SolidMaterialIndex;
     }
     if (MaterialPath == BuiltinCheckerMaterialPath) {
-        return DefaultCheckerMaterialIndex;
+        return CheckerMaterialIndex;
     }
     if (MaterialPath == BuiltinGridMaterialPath) {
-        return DefaultGridMaterialIndex;
+        return GridMaterialIndex;
     }
 
-    const std::string Key(MaterialPath);
-    auto It = MaterialsByPath.find(Key);
-    if (It == MaterialsByPath.end()) {
-        if (FreeMaterialSlots.empty() && MaterialCpuTable.size() >= MaxMaterials) {
-            return DefaultSolidMaterialIndex;
-        }
-        CachedGpuMaterial NewMaterial{};
-        NewMaterial.CpuLease = WaitIfLoading ? Assets.LoadMaterialSync(Key) : Assets.LoadMaterialAsync(Key);
-
-        GpuMaterialData Placeholder{};
-        Placeholder.AlbedoBindlessIndex = DefaultWhiteBindless;
-        Placeholder.NormalBindlessIndex = DefaultFlatNormalBindless;
-        Placeholder.OrmBindlessIndex = DefaultOrmBindless;
-        Placeholder.EmissiveBindlessIndex = DefaultBlackBindless;
-        Placeholder.CustomBindlessIndex = DefaultWhiteBindless;
-
-        if (!FreeMaterialSlots.empty()) {
-            NewMaterial.MaterialSlotIndex = FreeMaterialSlots.back();
-            FreeMaterialSlots.pop_back();
-            MaterialCpuTable[NewMaterial.MaterialSlotIndex] = Placeholder;
-            if (NewMaterial.MaterialSlotIndex < MaterialCustomShaderPaths.size()) {
-                MaterialCustomShaderPaths[NewMaterial.MaterialSlotIndex].clear();
-            }
-        } else {
-            NewMaterial.MaterialSlotIndex = static_cast<u32>(MaterialCpuTable.size());
-            MaterialCpuTable.push_back(Placeholder);
-            MaterialCustomShaderPaths.emplace_back();
-        }
-        MaterialsDirty = true;
-
-        It = MaterialsByPath.emplace(Key, std::move(NewMaterial)).first;
-    } else {
-        const asset::AssetLoadState State = It->second.CpuLease.IsValid() ? Assets.GetState(It->second.CpuLease.Get())
-                                                                          : asset::AssetLoadState::Unloaded;
-        if (State == asset::AssetLoadState::Unloaded) {
-            It->second.CpuLease = WaitIfLoading ? Assets.LoadMaterialSync(Key) : Assets.LoadMaterialAsync(Key);
-        } else if (WaitIfLoading && State == asset::AssetLoadState::Loading) {
-            Assets.Wait(It->second.CpuLease.Get());
-        }
+    CachedGpuMaterial* Entry = FindOrAddMaterial(MaterialPath);
+    if (Entry == nullptr) {
+        return SolidMaterialIndex;
     }
-
-    CachedGpuMaterial& Entry = It->second;
-    Entry.LastUseMark = UseMark;
-    const asset::MaterialAssetPtr CpuMaterial = Assets.GetMaterial(Entry.CpuLease.Get());
+    Entry->LastUseMark = UseMark;
+    EnsureLoading(Assets, Entry->CpuLease, WaitIfLoading, [&] {
+        return WaitIfLoading ? Assets.LoadMaterialSync(MaterialPath) : Assets.LoadMaterialAsync(MaterialPath);
+    });
+    const asset::MaterialAssetPtr CpuMaterial = Assets.GetMaterial(Entry->CpuLease.Get());
     if (!CpuMaterial) {
-        return Entry.MaterialSlotIndex;
+        return Entry->TableIndex;
     }
+    Entry->Source = CpuMaterial;
+    MaterialCustomShaderPaths[Entry->TableIndex] = CpuMaterial->CustomShaderPath;
 
-    Entry.AlbedoPath = CpuMaterial->AlbedoTexturePath;
-    Entry.NormalPath = CpuMaterial->NormalTexturePath;
-    Entry.OrmPath = CpuMaterial->OrmTexturePath;
-    Entry.EmissivePath = CpuMaterial->EmissiveTexturePath;
-    Entry.CustomPath = CpuMaterial->CustomTexturePath;
-    Entry.RampPath = CpuMaterial->RampTexturePath;
-    Entry.FaceSdfPath = CpuMaterial->FaceSdfTexturePath;
-    Entry.MatCapPath = CpuMaterial->MatCapTexturePath;
-    Entry.DetailNormalPath = CpuMaterial->DetailNormalTexturePath;
-    Entry.ToonControlPath = CpuMaterial->ToonControlTexturePath;
-    Entry.CustomShaderPath = CpuMaterial->CustomShaderPath;
-    if (Entry.MaterialSlotIndex < MaterialCustomShaderPaths.size()) {
-        MaterialCustomShaderPaths[Entry.MaterialSlotIndex] = Entry.CustomShaderPath;
-    }
-
-    const u32 AlbedoIndex = ResolveTextureBindless(Assets, Entry.AlbedoPath, DefaultWhiteBindless, WaitIfLoading);
-    const u32 NormalIndex = ResolveTextureBindless(Assets, Entry.NormalPath, DefaultFlatNormalBindless, WaitIfLoading);
-    const u32 OrmIndex = ResolveTextureBindless(Assets, Entry.OrmPath, DefaultOrmBindless, WaitIfLoading);
-    const u32 EmissiveFallback = Entry.EmissivePath.empty() ? DefaultWhiteBindless : DefaultBlackBindless;
-    const u32 EmissiveIndex = ResolveTextureBindless(Assets, Entry.EmissivePath, EmissiveFallback, WaitIfLoading);
-    const u32 CustomIndex = ResolveTextureBindless(Assets, Entry.CustomPath, DefaultWhiteBindless, WaitIfLoading);
-    const auto ResolveOptional = [&](const std::string& Path) {
-        return Path.empty() ? rhi::Device::InvalidBindlessIndex
-                            : ResolveTextureBindless(Assets, Path, rhi::Device::InvalidBindlessIndex, WaitIfLoading);
-    };
-    const u32 RampIndex = ResolveOptional(Entry.RampPath);
-    const u32 FaceSdfIndex = ResolveOptional(Entry.FaceSdfPath);
-    const u32 MatCapIndex = ResolveOptional(Entry.MatCapPath);
-    const u32 DetailNormalIndex = ResolveOptional(Entry.DetailNormalPath);
-    const u32 ToonControlIndex = ResolveOptional(Entry.ToonControlPath);
-
-    const asset::MaterialBinaryDescription* Override = nullptr;
+    const asset::MaterialBinaryDescription* Description = &CpuMaterial->Description;
     if (MaterialOverrides) {
-        const auto Found = MaterialOverrides->find(MaterialPath);
-        Override = (Found != MaterialOverrides->end()) ? &Found->second : nullptr;
+        if (const auto Found = MaterialOverrides->find(MaterialPath); Found != MaterialOverrides->end()) {
+            Description = &Found->second;
+        }
     }
-    const asset::MaterialBinaryDescription& Description = (Override != nullptr) ? *Override : CpuMaterial->Description;
-
-    GpuMaterialData Updated{};
-    Updated.BaseColorFactor = core::Vec4{
-        Description.BaseColorFactor[0],
-        Description.BaseColorFactor[1],
-        Description.BaseColorFactor[2],
-        Description.BaseColorFactor[3],
-    };
-    Updated.EmissiveAndNormalScale = core::Vec4{
-        Description.EmissiveFactor[0],
-        Description.EmissiveFactor[1],
-        Description.EmissiveFactor[2],
-        Description.NormalScale,
-    };
-    Updated.PbrFactors = core::Vec4{
-        Description.MetallicFactor,
-        std::clamp(Description.RoughnessFactor, 0.045f, 1.0f),
-        Description.OcclusionStrength,
-        Description.AlphaCutoff,
-    };
-    Updated.AlbedoBindlessIndex = AlbedoIndex;
-    Updated.NormalBindlessIndex = NormalIndex;
-    Updated.OrmBindlessIndex = OrmIndex;
-    Updated.EmissiveBindlessIndex = EmissiveIndex;
-    Updated.CustomBindlessIndex = CustomIndex;
-    Updated.ShadingModel = static_cast<u32>(Description.ShadingModel);
-    Updated.MaterialFlags =
-        (Description.AlphaMode == asset::MaterialAlphaMode::Mask ? interop::MaterialFlagAlphaMask : 0u) |
-        (Description.DoubleSided != 0 ? interop::MaterialFlagDoubleSided : 0u) |
-        (Description.AlphaMode == asset::MaterialAlphaMode::Blend ? interop::MaterialFlagAlphaBlend : 0u);
-    Updated.PartRole = static_cast<u32>(Description.PartRole);
-    const auto ToVec4 = [](const std::array<f32, 4>& Source) {
-        return core::Vec4{Source[0], Source[1], Source[2], Source[3]};
-    };
-    Updated.CustomParams = ToVec4(Description.CustomParams);
-    Updated.ToonParams = ToVec4(Description.ToonParams);
-    Updated.ShadeColorFactor = ToVec4(Description.ShadeColorFactor);
-    Updated.OutlineColor = ToVec4(Description.OutlineColor);
-    Updated.RampBindlessIndex = RampIndex;
-    Updated.FaceSdfBindlessIndex = FaceSdfIndex;
-    Updated.MatCapBindlessIndex = MatCapIndex;
-    Updated.ToonFlags = Description.ToonFlags;
-    Updated.DielectricSpecular = ComputeDielectricSpecular(Description);
-    Updated.ClearcoatParams = core::Vec4{
-        std::clamp(Description.ClearcoatFactor, 0.0f, 1.0f),
-        std::clamp(Description.ClearcoatRoughnessFactor, 0.045f, 1.0f),
-        0.0f,
-        0.0f,
-    };
-    Updated.DetailNormalBindlessIndex = DetailNormalIndex;
-    Updated.DetailUvScale = Description.DetailUvScale;
-    Updated.DetailNormalScale = Description.DetailNormalScale;
-    Updated.ToonControlBindlessIndex = ToonControlIndex;
-
-    GpuMaterialData& Destination = MaterialCpuTable[Entry.MaterialSlotIndex];
-    if (!std::ranges::equal(std::as_bytes(std::span(&Destination, 1)), std::as_bytes(std::span(&Updated, 1)))) {
-        Destination = Updated;
+    const GpuMaterialData Updated = MakeGpuMaterial(Assets, *CpuMaterial, *Description, WaitIfLoading);
+    GpuMaterialData& Stored = MaterialTable[Entry->TableIndex];
+    if (!std::ranges::equal(std::as_bytes(std::span(&Stored, 1)), std::as_bytes(std::span(&Updated, 1)))) {
+        Stored = Updated;
         MaterialsDirty = true;
     }
-
-    return Entry.MaterialSlotIndex;
+    return Entry->TableIndex;
 }
 
 u32 GpuAssetCache::ResolveMaterial(asset::AssetManager& Assets, std::string_view MaterialPath, bool WaitIfLoading) {
     PLANA_PROFILE_SCOPE("GpuAssetCache::ResolveMaterial");
-    if (!IsInitialized()) {
-        return 0u;
-    }
-    return Impl->ResolveMaterialIndex(Assets, MaterialPath, WaitIfLoading);
+    return IsInitialized() ? Impl->ResolveMaterialIndex(Assets, MaterialPath, WaitIfLoading) : 0u;
+}
+
+const GpuMaterialData* GpuAssetCache::FindMaterialData(u32 MaterialIndex) const noexcept {
+    return MaterialIndex < Impl->MaterialTable.size() ? &Impl->MaterialTable[MaterialIndex] : nullptr;
+}
+
+bool GpuAssetCache::HasMaterialFlag(u32 MaterialIndex, u32 Flag) const noexcept {
+    const GpuMaterialData* Material = FindMaterialData(MaterialIndex);
+    return Material != nullptr && (Material->MaterialFlags & Flag) != 0u;
 }
 
 bool GpuAssetCache::IsMaterialDoubleSided(u32 MaterialIndex) const noexcept {
-    if (!IsInitialized() || MaterialIndex >= Impl->MaterialCpuTable.size()) {
-        return false;
-    }
-    return (Impl->MaterialCpuTable[MaterialIndex].MaterialFlags & interop::MaterialFlagDoubleSided) != 0u;
+    return HasMaterialFlag(MaterialIndex, interop::MaterialFlagDoubleSided);
 }
 
 bool GpuAssetCache::IsMaterialAlphaBlend(u32 MaterialIndex) const noexcept {
-    if (!IsInitialized() || MaterialIndex >= Impl->MaterialCpuTable.size()) {
-        return false;
-    }
-    return (Impl->MaterialCpuTable[MaterialIndex].MaterialFlags & interop::MaterialFlagAlphaBlend) != 0u;
+    return HasMaterialFlag(MaterialIndex, interop::MaterialFlagAlphaBlend);
 }
 
 bool GpuAssetCache::IsMaterialAlphaMask(u32 MaterialIndex) const noexcept {
-    if (!IsInitialized() || MaterialIndex >= Impl->MaterialCpuTable.size()) {
-        return false;
-    }
-    return (Impl->MaterialCpuTable[MaterialIndex].MaterialFlags & interop::MaterialFlagAlphaMask) != 0u;
+    return HasMaterialFlag(MaterialIndex, interop::MaterialFlagAlphaMask);
 }
 
 void GpuAssetCache::SetMaterialOverrides(std::shared_ptr<const MaterialOverrideMap> Overrides) noexcept {
     Impl->MaterialOverrides = std::move(Overrides);
 }
 
-const GpuMaterialData* GpuAssetCache::FindMaterialData(u32 MaterialIndex) const noexcept {
-    if (!IsInitialized() || MaterialIndex >= Impl->MaterialCpuTable.size()) {
-        return nullptr;
-    }
-    return &Impl->MaterialCpuTable[MaterialIndex];
-}
-
 void GpuAssetCache::SyncMaterialBuffer() {
-    if (!IsInitialized() || !Impl->MaterialsDirty || Impl->MaterialCpuTable.empty()) {
+    if (!IsInitialized() || !Impl->MaterialsDirty) {
         return;
     }
     PLANA_PROFILE_SCOPE("GpuAssetCache::SyncMaterialBuffer");
-    const bool Uploaded = Impl->Device->UploadBufferData(
+    Impl->MaterialsDirty = !Impl->Device->UploadBufferData(
         Impl->MaterialBuffer,
-        Impl->MaterialCpuTable.data(),
-        Impl->MaterialCpuTable.size() * sizeof(GpuMaterialData),
-        0
+        Impl->MaterialTable.data(),
+        Impl->MaterialTable.size() * sizeof(GpuMaterialData)
     );
-    Impl->MaterialsDirty = !Uploaded;
 }
 
 }  // namespace plana::render

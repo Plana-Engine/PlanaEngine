@@ -2,6 +2,7 @@
 
 #include <array>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -100,8 +101,6 @@ public:
     [[nodiscard]] std::optional<u32> ReserveDeformedVertices(u32 VertexCount);
 
     [[nodiscard]] rhi::BufferHandle GetExtraVertexBuffer() const noexcept;
-    [[nodiscard]] rhi::BufferHandle GetSkinVertexBuffer() const noexcept;
-    [[nodiscard]] rhi::BufferHandle GetMorphDeltaBuffer() const noexcept;
     [[nodiscard]] rhi::BufferHandle GetMaterialBuffer() const noexcept;
 
     [[nodiscard]] u32 GetVertexBindlessIndex() const noexcept;
@@ -119,6 +118,8 @@ public:
     [[nodiscard]] core::Json Inspect() const;
 
 private:
+    [[nodiscard]] bool HasMaterialFlag(u32 MaterialIndex, u32 Flag) const noexcept;
+
     struct ImplState;
     std::unique_ptr<ImplState> Impl;
 };

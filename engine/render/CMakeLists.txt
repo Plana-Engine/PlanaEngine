@@ -2,6 +2,7 @@ add_compile_definitions(PLANA_LOG_CATEGORY=Render)
 add_library(plana_render STATIC
     src/DecalPlan.cpp
     src/GoldenImage.cpp
+    src/GpuArena.cpp
     src/GpuAssetCache.cpp
     src/GpuAssetCacheMaterials.cpp
     src/GpuAssetCacheMeshes.cpp
