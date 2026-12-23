@@ -98,16 +98,8 @@ core::Result<void> Runtime::RestoreKeyframe(usize Index) {
     Self->Sounds.ReleaseScene(Self->Audio);
     Self->Sounds.GetDrawCount() = Saved.SoundDraws;
     Self->Sequences.Release(Self->Audio);
-    if (Self->Ui != nullptr && Self->Ui->GetOpenScreens() != Saved.UiScreens) {
-        Self->Ui->ClearScreens();
-        for (const std::string& Path : Saved.UiScreens) {
-            core::Result<core::Json> Screen = ReadUiScreenFile(Path);
-            if (core::Result<void> Opened =
-                    Screen ? Self->Ui->OpenScreen(Path, *Screen) : core::Fail(std::move(Screen).error());
-                !Opened) {
-                return Opened;
-            }
-        }
+    if (core::Result<void> Restored = RestoreUiScreens(Saved.UiScreens); !Restored) {
+        return Restored;
     }
     Self->UiScreenChanges = Saved.UiScreenChanges;
     Self->Extractor.MotionHistory.Clear();
@@ -153,6 +145,8 @@ core::Result<core::Json> Runtime::RewindFromKeyframe(f64 TargetSec) {
     Recording.ScenePath = Timeline.StringOr("scene_path");
     Recording.StartScene = Timeline["start_scene"];
     Recording.StartInstanceEdits = Timeline["start_instance_edits"];
+    Recording.StartSave = Timeline["start_save"];
+    Recording.StartUiScreens = Timeline["start_ui_screens"];
     Recording.StartGameState = core::StringId::FromText(Timeline.StringOr("start_game_state"));
     Recording.Tuning = Timeline["tuning"];
     Recording.WorldSeed = Timeline["world_seed"].AsU64().value_or(0);

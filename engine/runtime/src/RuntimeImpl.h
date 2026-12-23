@@ -97,6 +97,7 @@ struct Runtime::Impl {
     bool UiTextEditing = false;
     std::vector<std::string> WatchedManifestLogicalPaths;
     std::string LastLoadedSceneText;
+    core::Json LoadedSave;
     world::SceneEditSet SceneEdits;
     u64 SceneGeneration = 0;
 
@@ -199,6 +200,8 @@ struct Runtime::Impl {
         u64 StartTick = 0;
         std::string ScenePath;
         core::Json StartScene;
+        core::Json StartSave;
+        core::Json StartUiScreens = core::Json::MakeArray();
         core::StringId StartGameState;
         core::Json StartInstanceEdits;
         core::Json Tuning;

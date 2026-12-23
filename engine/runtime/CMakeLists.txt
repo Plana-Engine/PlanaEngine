@@ -3,12 +3,14 @@ add_library(plana_runtime STATIC
     src/AssetCooking.cpp
     src/AssetRecooker.cpp
     src/AudioSystems.cpp
+    src/EntityBounds.cpp
     src/FrameHistory.cpp
     src/GameLibrary.cpp
     src/JobPools.cpp
     src/InputTickLog.cpp
     src/InterpolationSystems.cpp
     src/PlayerJoin.cpp
+    src/PreviewStage.cpp
     src/Runtime.cpp
     src/RuntimeCamera.cpp
     src/RuntimeCapture.cpp

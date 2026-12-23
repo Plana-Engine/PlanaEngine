@@ -1,6 +1,8 @@
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <format>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -15,9 +17,11 @@
 #include "plana/core/Uuid.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render_extract/RenderLookTuning.h"
+#include "plana/runtime/EntityBounds.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/Components.h"
+#include "plana/world/DebugDrawBuffer.h"
 #include "plana/world/SequencePlayer.h"
 #include "plana/world/World.h"
 
@@ -262,7 +266,121 @@ constexpr u32 MaxClipWaitFrames = 120;
     return {};
 }
 
+class ScopedHiddenCameraMarkers final {
+public:
+    explicit ScopedHiddenCameraMarkers(world::World& Target)
+        : DebugDraw(*Target.TryGetResource<world::DebugDrawParams>())
+        , Previous(DebugDraw.Cameras) {
+        DebugDraw.Cameras = false;
+    }
+    ScopedHiddenCameraMarkers(const ScopedHiddenCameraMarkers&) = delete;
+    ScopedHiddenCameraMarkers& operator=(const ScopedHiddenCameraMarkers&) = delete;
+    ~ScopedHiddenCameraMarkers() {
+        DebugDraw.Cameras = Previous;
+    }
+
+private:
+    world::DebugDrawParams& DebugDraw;
+    bool Previous;
+};
+
+struct TurnaroundView {
+    std::string_view Name;
+    // From the subject toward the camera, in the subject's own axes (it faces -Z, its right is +X).
+    core::Vec3 Side;
+};
+
+constexpr u32 TurnaroundColumns = 3;
+constexpr std::array<TurnaroundView, 6> TurnaroundViews{{
+    {.Name = "quarter", .Side = {0.55f, 0.45f, -1.0f}},
+    {.Name = "front", .Side = {0.0f, 0.1f, -1.0f}},
+    {.Name = "right", .Side = {1.0f, 0.1f, 0.0f}},
+    {.Name = "back", .Side = {0.0f, 0.1f, 1.0f}},
+    {.Name = "left", .Side = {-1.0f, 0.1f, 0.0f}},
+    {.Name = "top", .Side = {0.0f, 1.0f, -0.01f}},
+}};
+constexpr u32 MaxTurnaroundCellPixels = 512;
+
+// The middle square of Source, averaged down to CellPixels.
+void DrawTurnaroundCell(const render::ImageRgba8& Source, u32 CellPixels, u32 Index, render::ImageRgba8& Sheet) {
+    const u32 Square = std::min(Source.Width, Source.Height);
+    const u32 Left = (Source.Width - Square) / 2u;
+    const u32 Top = (Source.Height - Square) / 2u;
+    const u32 SheetLeft = (Index % TurnaroundColumns) * CellPixels;
+    const u32 SheetTop = (Index / TurnaroundColumns) * CellPixels;
+    for (u32 Y = 0; Y < CellPixels; ++Y) {
+        const u32 FromY = Y * Square / CellPixels;
+        const u32 ToY = (Y + 1u) * Square / CellPixels;
+        for (u32 X = 0; X < CellPixels; ++X) {
+            const u32 FromX = X * Square / CellPixels;
+            const u32 ToX = (X + 1u) * Square / CellPixels;
+            std::array<u32, 4> Sum{};
+            for (u32 SourceY = FromY; SourceY < ToY; ++SourceY) {
+                for (u32 SourceX = FromX; SourceX < ToX; ++SourceX) {
+                    const usize Pixel = (static_cast<usize>(Top + SourceY) * Source.Width + Left + SourceX) * 4u;
+                    for (usize Channel = 0; Channel < 4u; ++Channel) {
+                        Sum[Channel] += Source.Pixels[Pixel + Channel];
+                    }
+                }
+            }
+            const u32 Count = std::max(1u, (ToY - FromY) * (ToX - FromX));
+            const usize Pixel = (static_cast<usize>(SheetTop + Y) * Sheet.Width + SheetLeft + X) * 4u;
+            for (usize Channel = 0; Channel < 4u; ++Channel) {
+                Sheet.Pixels[Pixel + Channel] = static_cast<u8>((Sum[Channel] + Count / 2u) / Count);
+            }
+        }
+    }
+}
+
+[[nodiscard]] core::Quat HeadingOf(const world::World& Source, world::EntityId Entity) {
+    const auto* const Global = Source.TryGet<world::GlobalTransformComponent>(Entity);
+    if (Global == nullptr) {
+        return core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+    }
+    const core::Vec3 Forward = Global->Rotation * core::Axis::Forward;
+    return glm::angleAxis(std::atan2(-Forward.x, -Forward.z), core::Axis::Up);
+}
+
+[[nodiscard]] core::Result<world::EntityId> FindTurnaroundSubject(
+    const runtime::Runtime& TargetRuntime,
+    const std::string& UuidText
+) {
+    if (UuidText.empty()) {
+        const world::EntityId Root = TargetRuntime.FindOpenPrefabRoot();
+        if (!Root.IsValid()) {
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                "'uuid' of the entity to look at is required while a scene, not a prefab, is loaded"
+            );
+        }
+        return Root;
+    }
+    core::Uuid Id{};
+    if (!core::Uuid::TryParse(UuidText, Id)) {
+        return core::Fail(core::ErrorCode::InvalidData, "invalid 'uuid' format (expected 8-4-4-4-12 hex)");
+    }
+    const world::EntityId Entity = TargetRuntime.GetWorld().FindEntityByUuid(Id);
+    if (!Entity.IsValid()) {
+        return core::Fail(core::ErrorCode::NotFound, std::format("no entity has uuid {}", UuidText));
+    }
+    return Entity;
+}
+
 }  // namespace
+
+const core::TypeDescriptor& RenderTurnaroundParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<RenderTurnaroundParams>()
+            .Field("OutputPath", &RenderTurnaroundParams::OutputPath)
+            .Required()
+            .Describe("PNG to write, e.g. 'capture/<name>.png'")
+            .Field("Uuid", &RenderTurnaroundParams::Uuid)
+            .Describe("The entity to look at, with its children; empty is the open prefab")
+            .Field("VisualizationMode", &RenderTurnaroundParams::VisualizationMode)
+            .Describe("As in render_capture, e.g. WorldNormal or Roughness")
+            .Build();
+    return Descriptor;
+}
 
 const core::TypeDescriptor& CaptureViewParams::DescribeType() {
     static const core::TypeDescriptor Descriptor = core::TypeBuilder<CaptureViewParams>()
@@ -408,6 +526,85 @@ core::Result<core::Json> EditorCommandRegistry::HandleRenderCapture(const Render
     }
 
     return Response;
+}
+
+core::Result<core::Json> EditorCommandRegistry::HandleRenderTurnaround(const RenderTurnaroundParams& Params) {
+    if (!TargetRuntime.IsGraphicsActive()) {
+        return core::Fail(
+            core::ErrorCode::Unsupported,
+            "GPU rendering is inactive on this Runtime instance (start with --render or --window)"
+        );
+    }
+    const core::Result<world::EntityId> Subject = FindTurnaroundSubject(TargetRuntime, Params.Uuid);
+    if (!Subject) {
+        return core::Fail(Subject.error());
+    }
+    const core::Result<std::string> OutputPath = ResolveAgentCapturePngPath(TargetRuntime, Params.OutputPath);
+    if (!OutputPath) {
+        return core::Fail(OutputPath.error());
+    }
+    world::World& WorldRef = TargetRuntime.GetWorld();
+    const std::vector<world::EntityId> Parts = WorldRef.CollectWithDescendants(*Subject);
+    const std::optional<runtime::EntityBounds> Bounds =
+        runtime::MeasureEntityBounds(WorldRef, TargetRuntime.GetAssetManager(), Parts);
+    if (!Bounds.has_value()) {
+        return core::Fail(core::ErrorCode::Refused, "the entity has no Transform, so there is nothing to look at");
+    }
+    const auto* const Projection =
+        WorldRef.TryGet<world::ProjectionComponent>(world::SelectActiveCamera(WorldRef).Entity);
+    if (Projection != nullptr && Projection->Kind != world::ProjectionKind::Perspective) {
+        return core::Fail(
+            core::ErrorCode::Unsupported,
+            "render_turnaround needs a perspective active camera; this scene's is orthographic"
+        );
+    }
+    const core::Degrees FovY = Projection != nullptr ? Projection->FovYDeg : world::ProjectionComponent{}.FovYDeg;
+    const core::Quat Heading = HeadingOf(WorldRef, *Subject);
+
+    ScopedVisualizationMode CaptureMode(TargetRuntime);
+    if (core::Result<void> Applied = CaptureMode.Apply(Params.VisualizationMode); !Applied) {
+        return core::Fail(std::move(Applied).error());
+    }
+    const ScopedHiddenCameraMarkers HiddenMarkers(WorldRef);
+    render::ImageRgba8 Sheet{};
+    u32 CellPixels = 0;
+    core::Json Views = core::Json::MakeArray();
+    for (u32 Index = 0; Index < TurnaroundViews.size(); ++Index) {
+        const TurnaroundView& View = TurnaroundViews[Index];
+        const world::TransformComponent Pose = runtime::FrameBounds(*Bounds, core::DVec3{Heading * View.Side}, FovY);
+        render::ImageRgba8 Image{};
+        if (!TargetRuntime.RenderAndCaptureFromView(Image, Pose) || !Image.IsValid()) {
+            return core::Fail(core::ErrorCode::DeviceLost, "Failed to render and read back a turnaround view");
+        }
+        if (Index == 0u) {
+            CellPixels = std::min({Image.Width, Image.Height, MaxTurnaroundCellPixels});
+            Sheet.Width = CellPixels * TurnaroundColumns;
+            Sheet.Height = CellPixels * static_cast<u32>(TurnaroundViews.size() / TurnaroundColumns);
+            Sheet.Pixels.resize(static_cast<usize>(Sheet.Width) * Sheet.Height * 4u);
+        }
+        DrawTurnaroundCell(Image, CellPixels, Index, Sheet);
+        Views.PushBack({
+            {"name", View.Name},
+            {"column", Index % TurnaroundColumns},
+            {"row", Index / TurnaroundColumns},
+            {"position", core::FieldCodec<core::WorldPosition64>::ToJson(Pose.Position)},
+        });
+    }
+    if (core::Result<void> Saved =
+            render::SavePng(*OutputPath, Sheet, core::ToCanonicalJsonText(TargetRuntime.BuildCaptureMetadata()));
+        !Saved) {
+        return core::Fail(std::move(Saved).error());
+    }
+    return core::Json{
+        {"output_path", *OutputPath},
+        {"width", Sheet.Width},
+        {"height", Sheet.Height},
+        {"cell_pixels", CellPixels},
+        {"views", std::move(Views)},
+        {"look_at", core::FieldCodec<core::WorldPosition64>::ToJson(core::WorldPosition64(Bounds->GetCenter()))},
+        {"bounds_min", {Bounds->Min.x, Bounds->Min.y, Bounds->Min.z}},
+        {"bounds_max", {Bounds->Max.x, Bounds->Max.y, Bounds->Max.z}},
+    };
 }
 
 core::Result<core::Json> EditorCommandRegistry::HandleCaptureRead(const CaptureReadParams& Params) {
