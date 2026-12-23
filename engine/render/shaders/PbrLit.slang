@@ -489,7 +489,8 @@ uint ResolveShadingModel(GpuInstanceData Instance, GpuMaterialData Material) {
     return Material.ShadingModel;
 }
 
-public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bool, let IsOpaque : bool>(
+public PbrFragmentOutput
+EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bool, let IsOpaque : bool>(
     PbrVertexOutput Input,
     bool IsFrontFace,
     TSurface SurfaceShader
@@ -855,12 +856,14 @@ public float4 EvaluatePbrTransparentWithSurface<TSurface : ISurfaceMaterial>(
 
 [shader("fragment")]
 PbrFragmentOutput FragmentMain(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace) {
-    return EvaluatePbrFragmentWithSurface<DefaultSurfaceMaterial, true, false>(Input, IsFrontFace, DefaultSurfaceMaterial());
+    return EvaluatePbrFragmentWithSurface<DefaultSurfaceMaterial, true, false>(Input, IsFrontFace,
+                                                                               DefaultSurfaceMaterial());
 }
 
 [shader("fragment")]
 PbrFragmentOutput FragmentMainWithoutToon(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace) {
-    return EvaluatePbrFragmentWithSurface<DefaultSurfaceMaterial, false, true>(Input, IsFrontFace, DefaultSurfaceMaterial());
+    return EvaluatePbrFragmentWithSurface<DefaultSurfaceMaterial, false, true>(Input, IsFrontFace,
+                                                                               DefaultSurfaceMaterial());
 }
 
 [shader("fragment")]

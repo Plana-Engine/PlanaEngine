@@ -436,6 +436,7 @@ const core::TypeDescriptor& RectLightComponent::DescribeType() {
             .Field("Enabled", &RectLightComponent::Enabled)
             .Describe("Light is on")
             .Field("Color", &RectLightComponent::Color)
+            .LinearColor()
             .Describe("RGB light color")
             .AtLeast(0.0)
             .Field("IntensityLm", &RectLightComponent::IntensityLm)

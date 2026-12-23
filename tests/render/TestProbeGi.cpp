@@ -79,11 +79,15 @@ namespace {
     return Scene;
 }
 
-[[nodiscard]] render::ImageRgba8 RenderSettled(render::Renderer& TargetRenderer, render::RenderScene Scene) {
+void Settle(render::Renderer& TargetRenderer, render::RenderScene Scene) {
     TargetRenderer.SetRenderScene(std::move(Scene));
     for (u32 Frame = 0; Frame < 90u; ++Frame) {
         REQUIRE(TargetRenderer.RenderFrame(true));
     }
+}
+
+[[nodiscard]] render::ImageRgba8 RenderSettled(render::Renderer& TargetRenderer, render::RenderScene Scene) {
+    Settle(TargetRenderer, std::move(Scene));
     render::ImageRgba8 Image{};
     REQUIRE(TargetRenderer.CaptureOffscreenImage(Image));
     return Image;
@@ -473,7 +477,10 @@ TEST_CASE("Probe GI does not flash when a rare ray hits a tiny bright mesh", "[r
         render::RenderObject Glow = MakeBox({0.4f, 0.5f, 0.3f}, {SizeM, SizeM, SizeM});
         Glow.MaterialOverridePath = MaterialPath;
         Scene.Objects.push_back(Glow);
-        static_cast<void>(Rooms.CeilingLuma(Scene));
+        for (render::RenderGiVolume& Volume : Scene.GiVolumes) {
+            Volume.EntityId = Rooms.NextVolumeId++;
+        }
+        Settle(Rooms.TargetRenderer, Scene);
         CeilingLight Light{};
         constexpr u32 PictureCount = 60u;
         for (u32 Picture = 0; Picture < PictureCount; ++Picture) {
@@ -558,7 +565,7 @@ TEST_CASE("Probe GI follows light that changes for good", "[render][gi]") {
         Moving.LocalLights.front().WorldPosition.X = X;
     };
     PlaceLight(-2.0);
-    static_cast<void>(RenderSettled(Rooms.TargetRenderer, Moving));
+    Settle(Rooms.TargetRenderer, Moving);
     constexpr u32 CrossingFrames = 60u;
     for (u32 Frame = 1; Frame <= CrossingFrames; ++Frame) {
         PlaceLight(-2.0 + (2.0 * Frame / CrossingFrames));
