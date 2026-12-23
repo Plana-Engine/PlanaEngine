@@ -352,6 +352,7 @@ struct Renderer::ImplState {
         ParticleSimulatePushConstants Push,
         rhi::ComputePipelineHandle UpdatePipeline
     ) const;
+    void AddSceneBehindCopyPass(FrameState& F);
     void AddTransparentSurfacePass(FrameState& F, const std::vector<TransparentDrawItem>& Draws);
     void AddParticleRefractionPass(FrameState& F);
     void AddParticleDrawPass(FrameState& F, u32 Run, bool FirstParticlePass);

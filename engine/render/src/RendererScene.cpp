@@ -800,6 +800,7 @@ void Renderer::ImplState::PopulateToonSceneGlobals(
     Globals.ToonMatCapBindless = LookTextures.ToonMatCapBindless;
     Globals.PrepassDepthBindless =
         F.RunDepthPrepass ? Targets.PrepassDepth.GetIndexForGpuTable() : rhi::Device::InvalidBindlessIndex;
+    Globals.SceneBehindColorBindless = Targets.RefractedHdrColor.GetIndexForGpuTable();
     Globals.ToonHairDepthBindless =
         F.RunHairDepth ? Targets.ToonHairDepth.GetIndexForGpuTable() : rhi::Device::InvalidBindlessIndex;
     Globals.ScreenOcclusionBindless =

@@ -219,7 +219,7 @@ struct GpuSceneGlobals {
     u32 VertexBufferBindless = InvalidBindlessIndex;
     u32 IndexBufferBindless = InvalidBindlessIndex;
     u32 InstanceBufferBindless = InvalidBindlessIndex;
-    u32 Reserved0 = 0;
+    u32 SceneBehindColorBindless = InvalidBindlessIndex;
 
     Vec4 PatternOriginAndTime = {0.0f, 0.0f, 0.0f, 0.0f};
 };

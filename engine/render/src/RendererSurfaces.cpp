@@ -102,7 +102,7 @@ const CustomSurfacePipelineSet* Renderer::ImplState::ResolveCustomSurfacePipelin
                 .FragmentConstants = FragmentConstants,
                 .VertexAttributes = Attributes,
                 .VertexStrideBytes = sizeof(asset::PbrStaticVertex),
-                .ColorAttachmentFormats = {rhi::Format::RGBA16Float},
+                .ColorAttachmentFormats = {rhi::Format::RGBA16Float, rhi::Format::R8Unorm},
                 .DepthAttachmentFormat = rhi::Format::D32Float,
                 .DepthTestEnable = true,
                 .DepthWriteEnable = false,
@@ -446,6 +446,12 @@ void Renderer::ImplState::AddTransparentAndParticlePasses(FrameState& F) {
         LastStats.ParticleEmitters = State.FrameEmitterCount;
     }
 
+    if (std::ranges::any_of(F.TransparentDraws, [](const TransparentDrawItem& Draw) {
+            return !Draw.CustomShaderPath.empty();
+        })) {
+        AddSceneBehindCopyPass(F);
+    }
+
     u32 ParticleRun = 0;
     for (const TransparentRun& Step : F.TransparentRuns) {
         if (Step.ParticleEmitters) {
@@ -467,6 +473,29 @@ void Renderer::ImplState::AddTransparentAndParticlePasses(FrameState& F) {
     }
 }
 
+void Renderer::ImplState::AddSceneBehindCopyPass(FrameState& F) {
+    const u32 ViewW = F.ViewW;
+    const u32 ViewH = F.ViewH;
+    Graph.AddPass(
+        "SceneBehindCopyPass",
+        [&](RenderGraph::PassBuilder& Builder) {
+            ParticleRefractionPushConstants Push{};
+            Push.HdrTextureBindless = Builder.ReadTexture(Targets.HdrSceneColor);
+            Push.ShiftTextureBindless = Push.HdrTextureBindless;
+            Push.AspectScale = core::Vec2{0.0f, 0.0f};
+            Builder.WriteOverColor(Targets.RefractedHdrColor);
+            return Push;
+        },
+        [this, ViewW, ViewH](rhi::CommandList& PassCommand, const ParticleRefractionPushConstants& Push) {
+            PassCommand.SetFullscreenViewport(ViewW, ViewH);
+            PassCommand.BindGraphicsPipeline(Pipelines.ParticleRefractionPipeline);
+            PassCommand.PushConstants(Pipelines.ParticleRefractionPipeline, &Push, sizeof(Push), 0);
+            PassCommand.Draw(3, 1, 0, 0);
+            ++LastStats.DrawCalls;
+        }
+    );
+}
+
 void Renderer::ImplState::AddTransparentSurfacePass(FrameState& F, const std::vector<TransparentDrawItem>& Draws) {
     const u32 ViewW = F.ViewW;
     const u32 ViewH = F.ViewH;
@@ -474,9 +503,20 @@ void Renderer::ImplState::AddTransparentSurfacePass(FrameState& F, const std::ve
         "HdrTransparentPbrPass",
         [&](RenderGraph::PassBuilder& Builder) {
             Builder.WriteOverColor(Targets.HdrSceneColor);
+            if (F.ParticleReactive == nullptr) {
+                F.ParticleReactive = &Targets.ParticleReactive;
+                Builder.WriteClearedColor(*F.ParticleReactive, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
+            } else {
+                Builder.WriteOverColor(*F.ParticleReactive);
+            }
             Builder.WriteOverDepth(*F.ViewportDepth);
             if (F.PrepassDepth != nullptr) {
                 Builder.ReadTexture(*F.PrepassDepth);
+            }
+            if (std::ranges::any_of(Draws, [](const TransparentDrawItem& Draw) {
+                    return !Draw.CustomShaderPath.empty();
+                })) {
+                Builder.ReadTexture(Targets.RefractedHdrColor);
             }
             if (F.RunHairDepth) {
                 Builder.ReadTexture(Targets.ToonHairDepth);
