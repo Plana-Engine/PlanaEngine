@@ -5,6 +5,7 @@
 
 #if defined(PLANA_BUILD_EDITOR)
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <initializer_list>
 #include <optional>
@@ -409,6 +410,23 @@ struct UnsavedYard {
         const core::Json Params{{"uuid", Uuid}, {"components", {{"Transform", {{"position", {1.0, 0.0, 0.0}}}}}}};
         REQUIRE(Test.Commands.Invoke("entity_patch", Params, Source).has_value());
     }
+    [[nodiscard]] std::string ReadSceneFile(std::string_view Name) const {
+        return test::ValueOf(Test.Engine.GetVfs().ReadText(std::format("game://scenes/{}", Name)));
+    }
+    void RunMenuRow(std::string_view Search) {
+        Test.Press(platform::KeyCode::KeyP, {platform::KeyCode::LeftControl});
+        REQUIRE(Test.Engine.StepFrames(1) == 1);
+        Test.Engine.GetPlatform().InjectTextInput(Search);
+        REQUIRE(Test.Engine.StepFrames(2) == 2);
+        ClickNode("dialog_confirm");
+    }
+    void TypePath(std::string_view Shown, std::string_view Path) {
+        test::EraseText(Test.Engine.GetPlatform(), Shown);
+        REQUIRE(Test.Engine.StepFrames(1) == 1);
+        Test.Engine.GetPlatform().InjectTextInput(Path);
+        REQUIRE(Test.Engine.StepFrames(1) == 1);
+        ClickNode("dialog_confirm");
+    }
     [[nodiscard]] f64 GetX(const char* Uuid) const {
         const core::Uuid Id = test::ValueOf(core::Uuid::Parse(Uuid));
         const world::World& World = Test.Engine.GetWorld();
@@ -505,6 +523,93 @@ TEST_CASE("plana::editor asks about unsaved changes before it closes or opens an
         Yard.ClickNode("dialog_discard");
         CHECK(Yard.Test.Engine.GetLoadedScenePath().empty());
         CHECK(Yard.CloseWindow() == false);
+    }
+}
+
+TEST_CASE("plana::editor Save writes the open scene whoever opened it", "[editor][shell]") {
+    UnsavedYard Yard;
+    if (!Yard.Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    Yard.Open();
+    Yard.Test.Press(platform::KeyCode::KeyS, {platform::KeyCode::LeftControl});
+    const std::string YardFile = Yard.ReadSceneFile("yard.scene.json");
+    std::filesystem::copy_file(
+        Yard.GameRoot.Path / "scenes" / "yard.scene.json",
+        Yard.GameRoot.Path / "scenes" / "park.scene.json"
+    );
+    const agent::EditSource Agent = agent::EditSource::Agent("chat");
+    REQUIRE(Yard.Test.Commands.Invoke("scene_load", {{"path", "game://scenes/park.scene.json"}}, Agent).has_value());
+    REQUIRE(Yard.Test.Commands.Invoke("entity_despawn", {{"uuid", YardLampUuid}}, Agent).has_value());
+    REQUIRE(Yard.Test.Engine.StepFrames(1) == 1);
+
+    Yard.Test.Press(platform::KeyCode::KeyS, {platform::KeyCode::LeftControl});
+    CHECK(Yard.ReadSceneFile("yard.scene.json") == YardFile);
+    CHECK_FALSE(Yard.ReadSceneFile("park.scene.json").contains(YardLampUuid));
+}
+
+TEST_CASE("plana::editor Save As goes on in the new file", "[editor][shell]") {
+    UnsavedYard Yard;
+    if (!Yard.Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    Yard.Open();
+    const std::string YardFile = Yard.ReadSceneFile("yard.scene.json");
+    const world::World& World = Yard.Test.Engine.GetWorld();
+    const core::Uuid Lamp = test::ValueOf(core::Uuid::Parse(YardLampUuid));
+    Yard.Test.Session.SelectEntity(World.FindEntityByUuid(Lamp));
+    Yard.Test.Press(platform::KeyCode::KeyF);
+    REQUIRE(Yard.Test.Engine.StepFrames(1) == 1);
+    const runtime::ViewerCameraInfo View = Yard.Test.Engine.GetViewerCameraInfo();
+    REQUIRE(View.Placed);
+
+    Yard.RunMenuRow("save scene as");
+    Yard.TypePath(YardPath, "nowhere://yard.scene.json");
+    CHECK(Yard.Test.Session.FindShellNode("dialog_field").has_value());
+    CHECK(Yard.Test.Engine.GetLoadedScenePath() == YardPath);
+    CHECK(Yard.IsUnsaved(YardLampUuid));
+
+    constexpr std::string_view ParkPath = "game://scenes/park.scene.json";
+    Yard.ClickNode("dialog_field");
+    Yard.TypePath("nowhere://yard.scene.json", ParkPath);
+    CHECK_FALSE(Yard.Test.Session.FindShellNode("dialog_box").has_value());
+    CHECK(Yard.Test.Engine.GetLoadedScenePath() == ParkPath);
+    CHECK(Yard.Test.Engine.GetSceneEdits().IsEmpty());
+    CHECK(Yard.GetX(YardLampUuid) == 1.0);
+    CHECK(Yard.ReadSceneFile("yard.scene.json") == YardFile);
+    CHECK(Yard.Test.Session.GetSelectedEntity() == World.FindEntityByUuid(Lamp));
+    const runtime::ViewerCameraInfo Kept = Yard.Test.Engine.GetViewerCameraInfo();
+    CHECK(Kept.Placed);
+    CHECK(Kept.Position == View.Position);
+    CHECK_FALSE(Yard.CloseWindow());
+}
+
+TEST_CASE("plana::editor closing with an unsaved new scene asks for its file", "[editor][shell]") {
+    UnsavedYard Yard;
+    if (!Yard.Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    Yard.Open();
+    Yard.Test.Press(platform::KeyCode::KeyS, {platform::KeyCode::LeftControl});
+    Yard.RunMenuRow("empty scene");
+    REQUIRE(Yard.Test.Engine.GetLoadedScenePath().empty());
+    REQUIRE(Yard.Test.Commands.Invoke("entity_spawn", {{"name", "Bench"}}, agent::EditSource::Human()).has_value());
+    REQUIRE(Yard.CloseWindow());
+    Yard.ClickNode("dialog_confirm");
+    REQUIRE(Yard.Test.Session.FindShellNode("dialog_field").has_value());
+
+    SECTION("Save writes it and closes") {
+        Yard.ClickNode("dialog_confirm");
+        CHECK(Yard.ReadSceneFile("untitled.scene.json").contains("Bench"));
+        CHECK(Yard.Test.Engine.GetPlatform().ShouldQuit());
+    }
+    SECTION("Cancel stays open, also after a later save") {
+        Yard.ClickNode("dialog_cancel");
+        Yard.Test.Press(platform::KeyCode::KeyS, {platform::KeyCode::LeftControl});
+        REQUIRE(Yard.Test.Engine.StepFrames(1) == 1);
+        Yard.ClickNode("dialog_confirm");
+        CHECK(Yard.Test.Engine.GetLoadedScenePath() == "game://scenes/untitled.scene.json");
+        CHECK_FALSE(Yard.Test.Engine.GetPlatform().ShouldQuit());
     }
 }
 

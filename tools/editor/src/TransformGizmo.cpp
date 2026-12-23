@@ -6,6 +6,8 @@
 #include <limits>
 #include <span>
 
+#include "ShapePainter.h"
+
 namespace plana::editor {
 
 namespace {
@@ -217,11 +219,6 @@ RingGrab FindNearestOnRing(std::span<const GizmoShape::RingPoint> Ring, core::Ve
     return Nearest;
 }
 
-core::Vec2 UnitOr(core::Vec2 Vector, core::Vec2 Fallback) noexcept {
-    const f32 Length = glm::length(Vector);
-    return Length > 0.001f ? Vector / Length : Fallback;
-}
-
 f32 SnapTo(f32 Value, f32 Step) noexcept {
     return Step > 0.0f ? std::round(Value / Step) * Step : Value;
 }
@@ -262,76 +259,12 @@ std::optional<core::DVec3> FindOnPlane(
 }
 
 // Triangles with edges that fade over a pixel.
-class ShapePainter {
-public:
-    explicit ShapePainter(core::UiDrawList& InOut)
-        : Out(InOut)
-        , FirstVertex(InOut.Vertices.size())
-        , FirstIndex(InOut.Indices.size()) {}
-
-    void AddLine(core::Vec2 From, core::Vec2 To, f32 Width, u32 Color) {
-        const core::Vec2 Along = UnitOr(To - From, {1.0f, 0.0f});
-        const core::Vec2 Side = core::Vec2{-Along.y, Along.x} * (Width * 0.5f);
-        AddConvex(std::array{From + Side, To + Side, To - Side, From - Side}, Color);
-    }
-
-    void AddConvex(std::span<const core::Vec2> Points, u32 Color) {
-        const auto Base = static_cast<u32>(Out.Vertices.size() - FirstVertex);
-        const auto Count = static_cast<u32>(Points.size());
-        core::Vec2 Middle{0.0f, 0.0f};
-        for (const core::Vec2 Point : Points) {
-            Middle += Point / static_cast<f32>(Count);
-        }
-        for (const core::Vec2 Point : Points) {
-            const core::Vec2 Outward = UnitOr(Point - Middle, {0.0f, 0.0f});
-            Out.Vertices.push_back({.Position = Point, .ColorRgba8 = Color});
-            Out.Vertices.push_back({.Position = Point + Outward, .ColorRgba8 = Color & 0x00FFFFFFu});
-        }
-        for (u32 Index = 0; Index < Count; ++Index) {
-            const u32 Inner = Base + (2 * Index);
-            const u32 NextInner = Base + (2 * ((Index + 1) % Count));
-            if (Index >= 2) {
-                Out.Indices.insert(Out.Indices.end(), {Base, Inner - 2, Inner});
-            }
-            Out.Indices.insert(Out.Indices.end(), {Inner, Inner + 1, NextInner, NextInner, Inner + 1, NextInner + 1});
-        }
-    }
-
-    void Finish(const core::UiScissor& Scissor) {
-        if (Out.Indices.size() == FirstIndex) {
-            return;
-        }
-        Out.Commands.push_back(
-            core::UiDrawCommand{
-                .FirstIndex = static_cast<u32>(FirstIndex),
-                .IndexCount = static_cast<u32>(Out.Indices.size() - FirstIndex),
-                .VertexOffset = static_cast<i32>(FirstVertex),
-                .Scissor = Scissor,
-            }
-        );
-    }
-
-private:
-    core::UiDrawList& Out;
-    usize FirstVertex;
-    usize FirstIndex;
-};
-
-std::array<core::Vec2, 4> MakeSquare(core::Vec2 Center, f32 HalfSize) noexcept {
-    return {
-        Center + core::Vec2{-HalfSize, -HalfSize},
-        Center + core::Vec2{HalfSize, -HalfSize},
-        Center + core::Vec2{HalfSize, HalfSize},
-        Center + core::Vec2{-HalfSize, HalfSize},
-    };
-}
-
 void DrawAxis(ShapePainter& Painter, core::Vec2 Center, core::Vec2 Tip, GizmoMode Mode, u32 Color) {
     const core::Vec2 Along = UnitOr(Tip - Center, {1.0f, 0.0f});
     const core::Vec2 Side{-Along.y, Along.x};
     Painter.AddLine(Center + (Along * CenterPixels), Tip, LinePixels, Color);
     if (Mode == GizmoMode::Scale) {
-        Painter.AddConvex(MakeSquare(Tip, TipPixels * 0.45f), Color);
+        Painter.AddSquare(Tip, TipPixels * 0.45f, Color);
     } else {
         const core::Vec2 Base = Tip - (Along * TipPixels * 0.5f);
         Painter.AddConvex(
@@ -393,7 +326,17 @@ void TransformGizmo::Draw(
     if (!Shape.has_value()) {
         return;
     }
-    ShapePainter Painter(Out);
+    core::UiDrawCommand Command{
+        .FirstIndex = static_cast<u32>(Out.Indices.size()),
+        .VertexOffset = static_cast<i32>(Out.Vertices.size()),
+        .Scissor = {
+            .X = static_cast<i32>(View.MinPixels.x),
+            .Y = static_cast<i32>(View.MinPixels.y),
+            .Width = static_cast<u32>(View.SizePixels.x),
+            .Height = static_cast<u32>(View.SizePixels.y),
+        },
+    };
+    ShapePainter Painter(Out.Vertices, Out.Indices);
     for (usize Axis = 0; Axis < 3; ++Axis) {
         if (const auto& Plane = Shape->Planes[Axis]; Plane.has_value()) {
             const u32 Color = Lit == PlaneHandles[Axis] ? LitColor : AxisColors[Axis];
@@ -414,16 +357,12 @@ void TransformGizmo::Draw(
     }
     if (Settings.Mode != GizmoMode::Rotate) {
         const u32 Color = Lit == GizmoHandle::Center ? LitColor : CenterColor;
-        Painter.AddConvex(MakeSquare(Shape->Center, CenterPixels * 0.5f), Color);
+        Painter.AddSquare(Shape->Center, CenterPixels * 0.5f, Color);
     }
-    Painter.Finish(
-        core::UiScissor{
-            .X = static_cast<i32>(View.MinPixels.x),
-            .Y = static_cast<i32>(View.MinPixels.y),
-            .Width = static_cast<u32>(View.SizePixels.x),
-            .Height = static_cast<u32>(View.SizePixels.y),
-        }
-    );
+    Command.IndexCount = static_cast<u32>(Out.Indices.size()) - Command.FirstIndex;
+    if (Command.IndexCount > 0u) {
+        Out.Commands.push_back(Command);
+    }
 }
 
 void TransformGizmo::BeginDrag(

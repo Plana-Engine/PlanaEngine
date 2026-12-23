@@ -61,25 +61,20 @@ constexpr std::array<EngineTuning, 8> EngineTunings = {{
     {.Category = "Debug", .Name = world::DebugDrawParams::TuningName},
 }};
 
-// Adds the material paths Mesh draws with: a cooked mesh's slots, or every mesh's slots of a cooked model. False while
-// a mesh is still loading.
-bool AddMeshMaterials(asset::AssetManager& Assets, std::string_view Mesh, std::vector<std::string>& Out) {
+// Adds the material paths Mesh draws with: a cooked mesh's slots, or every mesh's slots of a cooked model. None while a
+// mesh is still loading.
+void AddMeshMaterials(asset::AssetManager& Assets, std::string_view Mesh, std::vector<std::string>& Out) {
     if (const asset::CookedModelEntry* Model = Assets.FindCookedModel(Mesh); Model != nullptr) {
-        bool Loaded = true;
         for (const asset::CookedModelNodeDescription& Node : Model->Nodes) {
             if (!Node.MeshLogicalPath.empty()) {
-                Loaded = AddMeshMaterials(Assets, Node.MeshLogicalPath, Out) && Loaded;
+                AddMeshMaterials(Assets, Node.MeshLogicalPath, Out);
             }
         }
-        return Loaded;
+        return;
     }
     const asset::MeshLease Lease = Assets.LoadMeshAsync(Mesh);
-    if (!Lease.HoldsSlot()) {
-        return true;
-    }
-    const asset::AssetLoadState State = Assets.GetState(Lease.Get());
-    if (State != asset::AssetLoadState::Ready) {
-        return State == asset::AssetLoadState::Failed;
+    if (!Lease.HoldsSlot() || Assets.GetState(Lease.Get()) != asset::AssetLoadState::Ready) {
+        return;
     }
     if (const asset::MeshAssetPtr Data = Assets.GetMesh(Lease.Get()); Data != nullptr) {
         for (const std::string& Path : Data->MaterialSlotPaths) {
@@ -88,7 +83,6 @@ bool AddMeshMaterials(asset::AssetManager& Assets, std::string_view Mesh, std::v
             }
         }
     }
-    return true;
 }
 
 constexpr std::string_view UnsavedMark = " *";
@@ -110,20 +104,16 @@ bool IsEditedByPeople(const world::IComponentPool& Pool) {
     return !Pool.HasWriteOwner() && (Fields.empty() || std::ranges::any_of(Fields, IsShownField));
 }
 
-// The cooked materials the entity and the entities under it draw with, in the order found. False while a mesh is still
-// loading, so the list is asked again.
-bool ListEntityMaterials(
-    runtime::Runtime& Engine,
+// The cooked materials the entity and the entities under it draw with, in the order found.
+std::vector<std::string> ListEntityMaterials(
+    asset::AssetManager& Assets,
     const world::World& WorldRef,
-    world::EntityId Selected,
-    std::vector<std::string>& Out
+    world::EntityId Selected
 ) {
-    Out.clear();
+    std::vector<std::string> Out;
     if (!WorldRef.IsAlive(Selected)) {
-        return true;
+        return Out;
     }
-    asset::AssetManager& Assets = Engine.GetAssetManager();
-    bool Loaded = true;
     WorldRef.Each<world::MeshComponent>([&](world::EntityId Entity, const world::MeshComponent& Mesh) {
         if (!IsUnder(WorldRef, Entity, Selected)) {
             return;
@@ -137,10 +127,10 @@ bool ListEntityMaterials(
             return;
         }
         if (Mesh.MeshAssetPath.IsSet()) {
-            Loaded = AddMeshMaterials(Assets, Mesh.MeshAssetPath.GetPath(), Out) && Loaded;
+            AddMeshMaterials(Assets, Mesh.MeshAssetPath.GetPath(), Out);
         }
     });
-    return Loaded;
+    return Out;
 }
 
 // The light the scene's sun comes from: the first visible DirectionalLight, or the first one while all are hidden.
@@ -451,6 +441,7 @@ void EditorSession::ImplState::UpdateInspectorRows() {
     }
     AddMaterialRows();
     InspectorRows.KeepMatching(DetailsSearch);
+    DrawValuePreviews("details", InspectorRows, Shell);
     State.InspectorRows = std::move(InspectorRows.Items);
 }
 
@@ -523,6 +514,7 @@ void EditorSession::ImplState::UpdateWorldSettingsRows() {
     WorldSettingsRows = FieldRows{};
     AddSceneLookRows();
     WorldSettingsRows.KeepMatching(DetailsSearch);
+    DrawValuePreviews("world_settings", WorldSettingsRows, Shell);
     Shell.GetResource().WorldSettingsRows = std::move(WorldSettingsRows.Items);
 }
 
@@ -621,6 +613,7 @@ void EditorSession::ImplState::UpdateProjectSettingsRows() {
         }
     }
     ProjectSettingsRows.KeepMatching(DetailsSearch);
+    DrawValuePreviews("project_settings", ProjectSettingsRows, Shell);
     Shell.GetResource().ProjectSettingsRows = ProjectSettingsRows.Items;
 }
 
@@ -684,7 +677,7 @@ void EditorSession::ImplState::RunFieldRowAction(const ui::UiRequestedAction& Ac
     }
     if (Action.Action == "editor.field_remove"_id) {
         if (Row->Particle.has_value()) {
-            PatchEffect(ParticlePanel::MakeRemoval(*Row, *Row->Particle));
+            PatchEffect(ParticlePanel::MakeRemoval(*Row->Particle));
         } else if (Row->Entity.has_value()) {
             const core::Json Params{{"uuid", Row->Entity->ToString()}, {"remove_components", {Row->Owner}}};
             if (InvokeAsPerson("entity_patch", Params)) {
@@ -705,13 +698,9 @@ void EditorSession::ImplState::RunFieldRowAction(const ui::UiRequestedAction& Ac
         RunFieldButton(*Row);
         return;
     }
-    if (Row->OwnerKind == FieldOwnerKind::Particle) {
-        if (std::optional<core::Json> Patch = Particles.ReadEdit(*Row, Action)) {
-            if (Action.Action == "editor.field_slider"_id) {
-                BeginPointerDrag({});
-            }
-            PatchEffect(*std::move(Patch));
-        }
+    if (Action.Action == "editor.field_open"_id) {
+        OpenValue.Toggle(*Row);
+        RevealOpenValue = true;
         return;
     }
     if (Action.Action == "editor.field_key_add"_id) {
@@ -723,33 +712,97 @@ void EditorSession::ImplState::RunFieldRowAction(const ui::UiRequestedAction& Ac
         ShownTuningRevisions.clear();
         return;
     }
-    std::optional<core::Json> Value = ReadFieldEdit(*Row, Action);
-    if (!Value.has_value() || *Value == Row->Current) {
+    std::optional<core::Json> Value = Particles.ReadEdit(*Row, Action);
+    if (!Value.has_value() || *Value == ParticlePanel::ReadShown(*Row)) {
         return;
     }
     if (Action.Action == "editor.field_slider"_id) {
         BeginPointerDrag(Row->Entity.has_value() ? std::vector{*Row->Entity} : std::vector<core::Uuid>{});
     }
-    if (Row->OwnerKind == FieldOwnerKind::Tuning) {
-        EditTuning(Row->Owner, Row->Path, std::move(*Value));
-        return;
-    }
+    WriteFieldValue(*Row, *std::move(Value));
+}
+
+void EditorSession::ImplState::WriteFieldValue(const FieldRowSource& Row, core::Json Shown) {
     core::Json Changed = core::Json::MakeObject();
-    Changed[Row->Field->JsonKey] = std::move(*Value);
-    switch (Row->OwnerKind) {
+    switch (Row.OwnerKind) {
         case FieldOwnerKind::Component:
-            if (Row->Entity.has_value()) {
-                EditComponent(*Row->Entity, Row->Owner, std::move(Changed));
+            if (Row.Entity.has_value()) {
+                Changed[Row.Field->JsonKey] = std::move(Shown);
+                EditComponent(*Row.Entity, Row.Owner, std::move(Changed));
             }
             return;
         case FieldOwnerKind::Tuning:
+            EditTuning(Row.Owner, Row.Path, std::move(Shown));
             return;
         case FieldOwnerKind::Material:
-            RunAsPerson("material_patch", {{"path", Row->Owner}, {"fields", std::move(Changed)}});
+            Changed[Row.Field->JsonKey] = std::move(Shown);
+            RunAsPerson("material_patch", {{"path", Row.Owner}, {"fields", std::move(Changed)}});
             return;
         case FieldOwnerKind::Particle:
+            PatchEffect(ParticlePanel::MakeEdit(Row, std::move(Shown)));
             return;
     }
+}
+
+EditorSession::ImplState::ShownFieldRows EditorSession::ImplState::GetShownFieldRows() const {
+    const core::StringId Page = Shell.GetSelectedTab("details");
+    if (Page == "world_settings"_id) {
+        return {.List = "world_settings_rows", .Sources = WorldSettingsRows.Sources};
+    }
+    if (Page == "project_settings"_id) {
+        return {.List = "project_settings_rows", .Sources = ProjectSettingsRows.Sources};
+    }
+    return {.List = "inspector_rows", .Sources = InspectorRows.Sources};
+}
+
+const FieldRowSource* EditorSession::ImplState::FindOpenValueRow() const {
+    const std::optional<FieldRowSource>& Open = OpenValue.GetRow();
+    if (!Open.has_value()) {
+        return nullptr;
+    }
+    const std::span<const FieldRowSource> Rows = GetShownFieldRows().Sources;
+    const auto Found = std::ranges::find_if(Rows, [&Open](const FieldRowSource& Row) {
+        return Row.IsSameField(*Open);
+    });
+    return Found != Rows.end() ? &*Found : nullptr;
+}
+
+void EditorSession::ImplState::EditOpenValue(const ui::UiRequestedAction& Action) {
+    const FieldRowSource* const Row = FindOpenValueRow();
+    if (Row == nullptr) {
+        return;
+    }
+    std::optional<core::Json> Shown = OpenValue.ReadEdit(Action);
+    if (Shown.has_value() && *Shown != ParticlePanel::ReadShown(*Row)) {
+        WriteFieldValue(*Row, *std::move(Shown));
+    }
+}
+
+void EditorSession::ImplState::UpdateOpenValue() {
+    const FieldRowSource* const Row = FindOpenValueRow();
+    if (Row == nullptr) {
+        OpenValue.Close();
+    } else {
+        const core::Json Shown = ParticlePanel::ReadShown(*Row);
+        OpenValue.SetValue(Shown);
+        if (RevealOpenValue && Shell.FindNode("value_editor").has_value()) {
+            // The height of the row files (engine://ui/editor/field_rows/).
+            constexpr f32 RowPixels = 24.0f;
+            const ShownFieldRows Rows = GetShownFieldRows();
+            const f32 Top = static_cast<f32>(Row - Rows.Sources.data()) * RowPixels;
+            Shell.ScrollIntoView(Rows.List, Top, Top + RowPixels);
+            RevealOpenValue = false;
+        }
+        const bool Reachable = !MenuOpen && Dialog == EditorDialog::None && OpenWindow == EditorWindow::None;
+        std::optional<core::Json> Dragged = OpenValue.FollowPointer(Shell, PointerDown && Reachable);
+        if (Dragged.has_value() && *Dragged != Shown) {
+            BeginPointerDrag(Row->Entity.has_value() ? std::vector{*Row->Entity} : std::vector<core::Uuid>{});
+            WriteFieldValue(*Row, *std::move(Dragged));
+            // The first change can add rows above, such as the one that resets an effect.
+            RevealOpenValue = true;
+        }
+    }
+    OpenValue.Show(Shell);
 }
 
 void EditorSession::ImplState::RunFieldButton(const FieldRowSource& Row) {
@@ -773,17 +826,14 @@ void EditorSession::ImplState::RunFieldButton(const FieldRowSource& Row) {
 }
 
 void EditorSession::ImplState::AddMaterialRows() {
-    if (MaterialsShownFor != Selection.GetActive() || MaterialsPending) {
-        MaterialsShownFor = Selection.GetActive();
-        MaterialsPending =
-            !ListEntityMaterials(*RuntimePtr, RuntimePtr->GetWorld(), Selection.GetActive(), SelectedMaterials);
-    }
+    asset::AssetManager& Assets = RuntimePtr->GetAssetManager();
+    const std::vector<std::string> SelectedMaterials =
+        ListEntityMaterials(Assets, RuntimePtr->GetWorld(), Selection.GetActive());
     constexpr std::string_view Header = "Materials";
     if (SelectedMaterials.empty() ||
         !InspectorRows.AddHeader(Header, std::format("Materials ({})", SelectedMaterials.size()), Sections)) {
         return;
     }
-    asset::AssetManager& Assets = RuntimePtr->GetAssetManager();
     const std::shared_ptr<const render::MaterialOverrideMap> Overrides = RuntimePtr->GetMaterialOverrides();
     for (const std::string& Path : SelectedMaterials) {
         const asset::MaterialLease Lease = Assets.LoadMaterialAsync(Path);

@@ -69,7 +69,8 @@ using BindWorld = world::SystemWorld<
         NodeComponent,
         ButtonComponent,
         DragSourceComponent,
-        TextureNodeComponent>>;
+        TextureNodeComponent,
+        DrawingNodeComponent>>;
 
 bool IsText(core::FieldKind Kind) {
     return Kind == core::FieldKind::String || Kind == core::FieldKind::StringId;
@@ -238,6 +239,8 @@ TargetRule RuleOf(UiBindTarget Target) {
             return FieldRule<DragSourceComponent, &DragSourceComponent::Payload>(&IsText);
         case UiBindTarget::Texture:
             return FieldRule<TextureNodeComponent, &TextureNodeComponent::Texture>(&IsText);
+        case UiBindTarget::Drawing:
+            return FieldRule<DrawingNodeComponent, &DrawingNodeComponent::Drawing>(&IsText);
     }
     std::unreachable();
 }

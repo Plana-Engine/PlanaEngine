@@ -104,7 +104,7 @@ public:
     void UnlockMouse() noexcept;
     [[nodiscard]] bool IsMouseLocked() const noexcept;
     [[nodiscard]] bool HasWindowFocus() const noexcept;
-    // Family of the connected gamepad (Xbox when none is connected or SDL cannot tell).
+    // Family of the gamepad used last (Xbox when none is connected or SDL cannot tell).
     [[nodiscard]] GamepadFamily GetGamepadFamily() const noexcept;
 
     void SetWindowTitle(const std::string& Title) noexcept;

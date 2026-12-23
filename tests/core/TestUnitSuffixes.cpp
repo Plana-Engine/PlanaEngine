@@ -8,6 +8,7 @@
 #include <type_traits>
 #include <vector>
 
+#include "plana/asset/MaterialRule.h"
 #include "plana/core/Angle.h"
 #include "plana/core/Log.h"
 #include "plana/core/Math.h"
@@ -74,31 +75,51 @@ bool IsMeasuredKind(plana::core::FieldKind Kind) {
         Kind == FieldKind::Vector3 || Kind == FieldKind::Vector4;
 }
 
+// A headless engine with the first-person sample's types.
+struct SampleEngine {
+    bool PreviousConsole = plana::core::Logger::IsConsoleEnabled();
+    plana::games::first_person_sample::FirstPersonSampleModule GameModule;
+    plana::runtime::Runtime Engine;
+
+    SampleEngine() {
+        plana::core::Logger::SetConsoleEnabled(false);
+        plana::runtime::RuntimeConfig Config{};
+        Config.Mode = plana::runtime::RuntimeMode::Headless;
+        Config.Graphics = plana::runtime::GraphicsMode::Disabled;
+        Config.GameModule = &GameModule;
+#if defined(PLANA_TEST_CONTENT_DIR)
+        Config.ContentRootDirectory = PLANA_TEST_CONTENT_DIR;
+#endif
+        REQUIRE(Engine.Initialize(Config));
+    }
+
+    ~SampleEngine() {
+        Engine.Shutdown();
+        plana::core::Logger::SetConsoleEnabled(PreviousConsole);
+    }
+
+    SampleEngine(const SampleEngine&) = delete;
+    SampleEngine& operator=(const SampleEngine&) = delete;
+
+    [[nodiscard]] std::vector<const plana::core::TypeDescriptor*> ListComponentsAndTunings() const {
+        std::vector<const plana::core::TypeDescriptor*> Types = Engine.GetWorld().GetRegisteredComponents();
+        for (const plana::world::TuningSlot& Domain : Engine.GetWorld().GetTunings()) {
+            if (Domain.Descriptor != nullptr) {
+                Types.push_back(Domain.Descriptor);
+            }
+        }
+        return Types;
+    }
+};
+
 }  // namespace
 
 TEST_CASE("Every reflected measurement names its unit", "[core][reflection][guardrails]") {
     using namespace plana;
 
-    const bool PreviousConsole = core::Logger::IsConsoleEnabled();
-    core::Logger::SetConsoleEnabled(false);
-
-    games::first_person_sample::FirstPersonSampleModule GameModule;
-    runtime::RuntimeConfig Config{};
-    Config.Mode = runtime::RuntimeMode::Headless;
-    Config.Graphics = runtime::GraphicsMode::Disabled;
-    Config.GameModule = &GameModule;
-#if defined(PLANA_TEST_CONTENT_DIR)
-    Config.ContentRootDirectory = PLANA_TEST_CONTENT_DIR;
-#endif
-    runtime::Runtime Engine;
-    REQUIRE(Engine.Initialize(Config));
-
-    std::vector<const core::TypeDescriptor*> Types = Engine.GetWorld().GetRegisteredComponents();
-    for (const world::TuningSlot& Domain : Engine.GetWorld().GetTunings()) {
-        if (Domain.Descriptor != nullptr) {
-            Types.push_back(Domain.Descriptor);
-        }
-    }
+    const SampleEngine Sample;
+    const runtime::Runtime& Engine = Sample.Engine;
+    std::vector<const core::TypeDescriptor*> Types = Sample.ListComponentsAndTunings();
     const std::vector<const core::TypeDescriptor*> MessageTypes = Engine.GetWorld().GetMessageTypes();
     Types.insert(Types.end(), MessageTypes.begin(), MessageTypes.end());
     Types.push_back(&platform::GamepadCurveParams::DescribeType());
@@ -123,9 +144,31 @@ TEST_CASE("Every reflected measurement names its unit", "[core][reflection][guar
         << Missing.str()
     );
     CHECK(Missing.str().empty());
+}
 
-    Engine.Shutdown();
-    core::Logger::SetConsoleEnabled(PreviousConsole);
+TEST_CASE(
+    "Every saved color field is marked as one, so the Editor shows its color picker",
+    "[core][reflection][guardrails]"
+) {
+    using namespace plana;
+
+    const SampleEngine Sample;
+    std::vector<const core::TypeDescriptor*> Types = Sample.ListComponentsAndTunings();
+    Types.push_back(&asset::MaterialLook::DescribeType());
+    std::ostringstream Missing;
+    for (const core::TypeDescriptor* Type : Types) {
+        for (const core::FieldDescriptor& Field : Type->Fields) {
+            const std::string_view Name = Field.CppName;
+            const bool Vector = Field.Kind == core::FieldKind::Vector3 || Field.Kind == core::FieldKind::Vector4;
+            const bool Named = Name.ends_with("Color") || Name.ends_with("Tint") || Name.ends_with("Albedo");
+            const bool Marked = core::HasFieldFlag(Field.Flags, core::FieldFlags::LinearColor);
+            if (Vector && Named && !Marked && Field.PassesFilter(core::FieldFilter::Saved)) {
+                Missing << "\n  " << Type->Name << "." << Name;
+            }
+        }
+    }
+    INFO("Add .LinearColor() after the field:" << Missing.str());
+    CHECK(Missing.str().empty());
 }
 
 TEST_CASE("Angle types convert only through ToRadians / ToDegrees", "[core][units]") {

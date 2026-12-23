@@ -16,6 +16,7 @@
 #include <memory>
 #include <optional>
 #include <set>
+#include <span>
 #include <string>
 #include <string_view>
 #include <unordered_set>
@@ -35,6 +36,7 @@
 #include "Shortcuts.h"
 #include "TimelinePanel.h"
 #include "TransformGizmo.h"
+#include "ValueEditor.h"
 #include "ViewportView.h"
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/core/AssetPath.h"
@@ -80,11 +82,6 @@ struct EditorSession::ImplState {
     u64 OutputLogClearedAfter = 0;
     std::optional<u64> OutputLogShownSequence;
     FieldRows InspectorRows;
-    // The cooked materials Details shows for the selected entity, listed again when the selection changes or while a
-    // mesh was still loading.
-    world::EntityId MaterialsShownFor{};
-    bool MaterialsPending = false;
-    std::vector<std::string> SelectedMaterials;
     FieldRows WorldSettingsRows;
     // Kept until a tuning changes.
     FieldRows ProjectSettingsRows;
@@ -94,6 +91,10 @@ struct EditorSession::ImplState {
     std::vector<std::optional<u64>> ShownTuningRevisions;
     // Which sections of Details, World Settings and Project Settings a person opened or closed.
     FieldSections Sections;
+    // The color, curve or gradient that is open under the rows.
+    ValueEditor OpenValue;
+    // Its panel takes room from the rows, so its row is scrolled back into view once the panel is laid out.
+    bool RevealOpenValue = false;
     bool PointerDown = false;
     bool PointerDragging = false;
     // The gizmo over the selected entity, and what it moves in while snapping.
@@ -120,7 +121,6 @@ struct EditorSession::ImplState {
     GizmoDragStart GizmoStart;
     bool WasRunning = true;
     world::DebugDrawParams HiddenDebugDraw;
-    std::array<char, 256> ScenePathBuffer{};
     std::string StatusBanner;
     u64 BuiltFrames = 0;
     u64 SavedOperationsCount = 0;
@@ -258,16 +258,22 @@ struct EditorSession::ImplState {
     [[nodiscard]] core::Result<void> RequestSceneHandoff(std::string_view ScenePath);
     [[nodiscard]] core::Result<void> RequestSceneHandoff(std::string_view ScenePath, std::string_view Module);
     void PickSceneFromMenu(const std::string& ScenePath);
-    void SetScenePathText(std::string_view PathText) noexcept;
     [[nodiscard]] std::vector<std::string> ListLoadableScenes() const;
     // Between frames: the chat swaps in the game code it built.
     void SwapGameCodeIfBuilt();
     [[nodiscard]] core::Result<void> LoadSceneAndResetSelection(std::string_view Path);
     // Pauses and clears the selection for the scene just opened from this file.
     void ShowOpenedScene(const std::string& Path);
-    [[nodiscard]] core::Result<void> SaveSceneOrEdits(bool& OutSceneWritten, std::string& OutPrefabText);
+    // Entity ids change when the world is made again; uuids stay.
+    [[nodiscard]] std::vector<core::Uuid> ListSelectedIds();
+    void SelectIds(std::span<const core::Uuid> Ids);
+    // Returns what the status bar says about the scene.
+    [[nodiscard]] core::Result<std::string> SaveLoadedScene();
+    // Saves the scene to another file and goes on in that one.
+    [[nodiscard]] core::Result<void> SaveSceneAs(const std::string& Path);
     // The status bar says what was saved and what was not.
     void SaveSceneAndModifiedTuning();
+    void SaveEffectsAndTuning(std::string_view SceneText);
 
     // Play control and shortcut commands (EditorSessionCommands.cpp).
     // Runs a command of the registry as the person, the same one agents call; the status bar says why it failed.
@@ -352,6 +358,8 @@ struct EditorSession::ImplState {
     void AskAboutUnsaved(bool LeavesEditor, std::function<void()> Then);
     void ListUnsaved(EditorShellResource& State) const;
     void RunAfterUnsaved();
+    void GoOnIfAllSaved();
+    [[nodiscard]] std::string_view GetNewFileMount() const;
     // After a crash: asks whether to restore the edits it left unsaved, or restores them when the Editor started
     // again by itself.
     void AskAboutLeftoverEdits();
@@ -396,6 +404,19 @@ struct EditorSession::ImplState {
     // A row of the Inspector or Tuning list asked for its action: open or close a section, save a tuning, or edit a
     // field through the same command an agent uses.
     void RunFieldRowAction(const ui::UiRequestedAction& Action);
+    // Makes Row's field show Shown.
+    void WriteFieldValue(const FieldRowSource& Row, core::Json Shown);
+    // The value open under the rows of the shown page: follows the pointer on it, and closes once its row is gone.
+    void UpdateOpenValue();
+    // A field or button of the open value asked for its action.
+    void EditOpenValue(const ui::UiRequestedAction& Action);
+    [[nodiscard]] const FieldRowSource* FindOpenValueRow() const;
+    // The rows of the shown page beside the viewport, and the UI list that shows them.
+    struct ShownFieldRows {
+        std::string_view List;
+        std::span<const FieldRowSource> Sources;
+    };
+    [[nodiscard]] ShownFieldRows GetShownFieldRows() const;
     // A drag of a slider or the gizmo is one undo step, and agents cannot edit the entities until the pointer lets go.
     void BeginPointerDrag(std::vector<core::Uuid> Held);
     void EndPointerDrag();

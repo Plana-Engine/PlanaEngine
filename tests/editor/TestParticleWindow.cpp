@@ -8,10 +8,10 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "AiChatPanel.h"
-#include "EditorShell.h"
 #include "FieldRows.h"
 #include "ParticlePanel.h"
 #include "TestGpu.h"
@@ -73,7 +73,6 @@ constexpr std::string_view FirePath = "game://particles/fire.particle.json";
 
 // The rows a person sees with every section and group open.
 struct PanelRows {
-    editor::EditorShell Shell;
     editor::ParticlePanel Panel;
     core::Json Effect = runtime::Runtime::KeyParticleEffectByName(MakeFire());
     editor::FieldRows Rows;
@@ -83,7 +82,7 @@ struct PanelRows {
             runtime::Runtime::DescribeParticleEffectValues(),
             {"engine://particles/textures/leaf", "engine://particles/textures/soft_circle"}
         );
-        Panel.AddRows(Effect, "flames", editor::FieldSections{.ShowAll = true}, Rows, Shell);
+        Panel.AddRows(Effect, "flames", editor::FieldSections{.ShowAll = true}, Rows);
     }
 
     [[nodiscard]] usize Find(std::string_view Key, usize Part = 0) const {
@@ -98,8 +97,13 @@ struct PanelRows {
 
     // The value of Key in the patch that Action asks for.
     [[nodiscard]] core::Json Edit(usize Row, const ui::UiRequestedAction& Action) {
-        const std::optional<core::Json> Patch = Panel.ReadEdit(Rows.Sources[Row], Action);
-        core::Json At = test::ValueOf(Patch)["emitters"]["flames"];
+        return Write(Row, test::ValueOf(Panel.ReadEdit(Rows.Sources[Row], Action)));
+    }
+
+    // The value of Key in the patch that makes the row show Shown.
+    [[nodiscard]] core::Json Write(usize Row, const core::Json& Shown) const {
+        const core::Json Patch = editor::ParticlePanel::MakeEdit(Rows.Sources[Row], Shown);
+        core::Json At = Patch["emitters"]["flames"];
         for (const std::string& Name : test::ValueOf(Rows.Sources[Row].Particle).Section) {
             At = core::Json(At[Name]);
         }
@@ -157,6 +161,20 @@ struct FireEditor {
         Engine.StepFrames(1);
     }
 
+    void Drag(core::Vec2 From, core::Vec2 To) {
+        for (const auto& [At, Down] : {std::pair{From, true}, std::pair{To, true}, std::pair{To, false}}) {
+            platform::InputFrame Frame{};
+            Frame.PointerPosition = At;
+            Frame.SetKeyDown(platform::KeyCode::MouseLeft, Down);
+            if (At == From || !Down) {
+                Frame.RecordKeyEvent(platform::KeyCode::MouseLeft, Down);
+            }
+            Engine.GetPlatform().InjectInput(Frame);
+            REQUIRE(Engine.StepFrames(1) == 1);
+        }
+        REQUIRE(Engine.StepFrames(1) == 1);
+    }
+
     [[nodiscard]] core::Vec2 MiddleOf(std::string_view Name) const {
         const std::optional<ui::UiNodeRect> Found = Session.FindShellNode(Name);
         INFO(Name);
@@ -188,15 +206,17 @@ TEST_CASE("An open effect's rows cover every value of its emitters", "[editor][p
     const editor::EditorFieldItem& Life = Test.Rows.Items[Test.Find("sec")];
     CHECK(Life.X == "0.5");
     CHECK(Life.Y == "0.8");
-    const editor::EditorFieldItem& Middle = Test.Rows.Items[Test.Find("scale", 1)];
-    CHECK(Middle.X == "0.4");
-    CHECK(Middle.Y == "1");
+    const editor::FieldRowSource& Scale = Test.Rows.Sources[Test.Find("scale")];
+    CHECK(Scale.HasLifeKeys());
+    CHECK_FALSE(Scale.IsColor());
     const editor::EditorFieldItem& Texture = Test.Rows.Items[Test.Find("texture")];
     REQUIRE(Texture.Options.size() == 3u);
     CHECK(Texture.Options[Texture.Selected] == "engine://particles/textures/soft_circle");
     const editor::EditorFieldItem& Blend = Test.Rows.Items[Test.Find("blend_mode")];
     CHECK(Blend.Options[Blend.Selected] == "Additive");
-    CHECK_FALSE(Test.Rows.Items[Test.Find("color", 1)].Swatch.empty());
+    const editor::FieldRowSource& Gradient = Test.Rows.Sources[Test.Find("color")];
+    CHECK(Gradient.HasLifeKeys());
+    CHECK(Gradient.IsColor());
 }
 
 TEST_CASE("An effect's rows write what was typed or dragged in the file's shapes", "[editor][particles]") {
@@ -213,28 +233,18 @@ TEST_CASE("An effect's rows write what was typed or dragged in the file's shapes
         const auto Slide = [](f32 To) {
             return ui::UiRequestedAction{.Action = "editor.field_slider"_id, .Input = To};
         };
-        CHECK_FALSE(Test.Panel.ReadEdit(Test.Rows.Sources[Row], Slide(0.3f)).has_value());
+        CHECK(Test.Edit(Row, Slide(0.3f)) == core::Json(40.0));
         CHECK(Test.Edit(Row, Slide(0.8f)) == core::Json(160.0));
         CHECK(Test.Edit(Row, Slide(0.05f)) == core::Json(20.0));
         Test.Panel.EndDrag();
-        CHECK_FALSE(Test.Panel.ReadEdit(Test.Rows.Sources[Test.Find("sec")], Slide(0.5f)).has_value());
+        CHECK(Test.Edit(Test.Find("sec"), Slide(0.5f)) == core::Json{{"random", {0.5, 0.8}}});
         CHECK(Test.Edit(Test.Find("sec"), Slide(0.75f)) == core::Json{{"random", {1.0, 1.6}}});
     }
-    SECTION("keys keep the order of their lives, and the last one left is a plain value") {
-        CHECK(
-            Test.Edit(Test.Find("scale", 0), Type("editor.field_x"_id, "0.7")) ==
-            core::Json{{"over_life", core::Json::MakeArray({{0.4, 1.0}, {0.7, 0.5}, {1.0, 0.2}})}}
-        );
-        const editor::FieldRowSource& Color = Test.Rows.Sources[Test.Find("color", 1)];
-        const core::Json Removed = editor::ParticlePanel::MakeRemoval(Color, test::ValueOf(Color.Particle));
-        CHECK(
-            Removed["emitters"]["flames"]["update"]["ColorOverLife"]["color"] ==
-            core::Json::MakeArray({1.0, 0.5, 0.1, 1.0})
-        );
-        const core::Json Added = editor::ParticlePanel::MakeKeyAdded(Color, test::ValueOf(Color.Particle));
-        const core::Json& Keys = Added["emitters"]["flames"]["update"]["ColorOverLife"]["color"]["gradient"];
-        REQUIRE(Keys.Size() == 3u);
-        CHECK(Keys[1u] == core::Json::MakeArray({0.5, {1.0, 0.3, 0.05, 0.5}}));
+    SECTION("the last key left is a plain value") {
+        const usize Row = Test.Find("scale");
+        const core::Json Two = core::Json::MakeArray({{0.0, 0.5}, {1.0, 0.2}});
+        CHECK(Test.Write(Row, Two) == core::Json{{"over_life", Two}});
+        CHECK(Test.Write(Row, core::Json::MakeArray({core::Json::MakeArray({0.4, 0.5})})) == core::Json(0.5));
     }
     SECTION("no texture takes the value away") {
         const ui::UiRequestedAction None{.Action = "editor.field_enum"_id, .Input = 0.0f};
@@ -288,6 +298,37 @@ TEST_CASE("The Editor plays an open particle effect and edits its emitters", "[e
     Test.Click(Test.MiddleOf("label"));
     REQUIRE(Test.Engine.StepFrames(30) == 30);
     Test.SaveImage("editor_particle_window_emitter");
+
+    // A curve opens under the rows, and its middle key follows the pointer as one undo step.
+    Test.Click(Test.MiddleOf("details_search"));
+    Test.Engine.GetPlatform().InjectTextInput("scale");
+    REQUIRE(Test.Engine.StepFrames(3) == 3);
+    Test.Click(Test.MiddleOf("preview"));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    const auto Keys = [&Test] {
+        return core::Json(
+            Test.Inspect()["effect"]["emitters"]["flames"]["update"]["SizeOverLife"]["scale"]["over_life"]
+        );
+    };
+    const ui::UiNodeRect Graph = test::ValueOf(Test.Session.FindShellNode("value_keys"));
+    // The graph ends a little above the largest value: at 1.5 for 1, at 0.75 for 0.5.
+    const core::Vec2 Edge{8.0f, 8.0f};
+    const auto At = [&](f32 Life, f32 Value, f32 Top) {
+        return Graph.MinPixels + Edge + ((Graph.SizePixels - (Edge * 2.0f)) * core::Vec2{Life, 1.0f - (Value / Top)});
+    };
+    Test.Drag(At(0.4f, 1.0f, 1.5f), At(0.6f, 0.5f, 1.5f));
+    CHECK(test::ValueOf(Keys()[1u][0u].AsF64()) == Catch::Approx(0.6).margin(0.01));
+    CHECK(test::ValueOf(Keys()[1u][1u].AsF64()) == Catch::Approx(0.5).margin(0.02));
+    Test.SaveImage("editor_value_editor_curve");
+    Test.Click(At(0.3f, 0.6f, 0.75f));
+    REQUIRE(Keys().Size() == 4u);
+    CHECK(test::ValueOf(Keys()[1u][1u].AsF64()) == Catch::Approx(0.6).margin(0.02));
+    Test.Click(Test.MiddleOf("value_remove_key"));
+    CHECK(Keys().Size() == 3u);
+    for (u32 Step = 0; Step < 3u; ++Step) {
+        Test.Click(Test.MiddleOf("toolbar_undo"));
+    }
+    CHECK(Keys() == core::Json::MakeArray({{0.0, 0.5}, {0.4, 1.0}, {1.0, 0.2}}));
 
     // Saving writes the unsaved change and nothing else needs one.
     REQUIRE(Test.Commands.Invoke(

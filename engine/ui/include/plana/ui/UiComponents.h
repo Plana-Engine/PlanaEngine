@@ -456,6 +456,12 @@ struct TextureNodeComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+struct DrawingNodeComponent {
+    core::StringId Drawing;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 struct DragSourceComponent {
     std::string Payload;
 
@@ -577,6 +583,7 @@ enum class UiBindTarget : u8 {
     ButtonDisabled,
     DragPayload,
     Texture,
+    Drawing,
 };
 
 struct UiBinding {

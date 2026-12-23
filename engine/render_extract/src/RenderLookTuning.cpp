@@ -599,7 +599,9 @@ void RegisterToonRamps(core::TypeBuilder<ToonComponent>& Builder) {
         )
         .Range(0.0, 1.0)
         .Field("RampDefault.ShadowTint", &Self::RampDefault, &render::RenderToonRampRow::ShadowTint)
+        .LinearColor()
         .Field("RampDefault.DeepShadowTint", &Self::RampDefault, &render::RenderToonRampRow::DeepShadowTint)
+        .LinearColor()
         .Field("RampSkin.ShadowThresholdRatio", &Self::RampSkin, &render::RenderToonRampRow::ShadowThresholdRatio)
         .Range(0.0, 1.0)
         .Field("RampSkin.ShadowSoftnessRatio", &Self::RampSkin, &render::RenderToonRampRow::ShadowSoftnessRatio)
@@ -613,7 +615,9 @@ void RegisterToonRamps(core::TypeBuilder<ToonComponent>& Builder) {
         .Field("RampSkin.DeepShadowSoftnessRatio", &Self::RampSkin, &render::RenderToonRampRow::DeepShadowSoftnessRatio)
         .Range(0.0, 1.0)
         .Field("RampSkin.ShadowTint", &Self::RampSkin, &render::RenderToonRampRow::ShadowTint)
+        .LinearColor()
         .Field("RampSkin.DeepShadowTint", &Self::RampSkin, &render::RenderToonRampRow::DeepShadowTint)
+        .LinearColor()
         .Field("RampHair.ShadowThresholdRatio", &Self::RampHair, &render::RenderToonRampRow::ShadowThresholdRatio)
         .Range(0.0, 1.0)
         .Field("RampHair.ShadowSoftnessRatio", &Self::RampHair, &render::RenderToonRampRow::ShadowSoftnessRatio)
@@ -627,7 +631,9 @@ void RegisterToonRamps(core::TypeBuilder<ToonComponent>& Builder) {
         .Field("RampHair.DeepShadowSoftnessRatio", &Self::RampHair, &render::RenderToonRampRow::DeepShadowSoftnessRatio)
         .Range(0.0, 1.0)
         .Field("RampHair.ShadowTint", &Self::RampHair, &render::RenderToonRampRow::ShadowTint)
+        .LinearColor()
         .Field("RampHair.DeepShadowTint", &Self::RampHair, &render::RenderToonRampRow::DeepShadowTint)
+        .LinearColor()
         .Field("RampCloth.ShadowThresholdRatio", &Self::RampCloth, &render::RenderToonRampRow::ShadowThresholdRatio)
         .Range(0.0, 1.0)
         .Field("RampCloth.ShadowSoftnessRatio", &Self::RampCloth, &render::RenderToonRampRow::ShadowSoftnessRatio)
@@ -645,7 +651,9 @@ void RegisterToonRamps(core::TypeBuilder<ToonComponent>& Builder) {
         )
         .Range(0.0, 1.0)
         .Field("RampCloth.ShadowTint", &Self::RampCloth, &render::RenderToonRampRow::ShadowTint)
+        .LinearColor()
         .Field("RampCloth.DeepShadowTint", &Self::RampCloth, &render::RenderToonRampRow::DeepShadowTint)
+        .LinearColor()
         .Field("RampMetal.ShadowThresholdRatio", &Self::RampMetal, &render::RenderToonRampRow::ShadowThresholdRatio)
         .Range(0.0, 1.0)
         .Field("RampMetal.ShadowSoftnessRatio", &Self::RampMetal, &render::RenderToonRampRow::ShadowSoftnessRatio)
@@ -663,7 +671,9 @@ void RegisterToonRamps(core::TypeBuilder<ToonComponent>& Builder) {
         )
         .Range(0.0, 1.0)
         .Field("RampMetal.ShadowTint", &Self::RampMetal, &render::RenderToonRampRow::ShadowTint)
-        .Field("RampMetal.DeepShadowTint", &Self::RampMetal, &render::RenderToonRampRow::DeepShadowTint);
+        .LinearColor()
+        .Field("RampMetal.DeepShadowTint", &Self::RampMetal, &render::RenderToonRampRow::DeepShadowTint)
+        .LinearColor();
 }
 
 void RegisterToonLightingAndRim(core::TypeBuilder<ToonComponent>& Builder) {
@@ -697,13 +707,16 @@ void RegisterToonLightingAndRim(core::TypeBuilder<ToonComponent>& Builder) {
         .Field("Shading.IndirectMaxValueRatio", &Self::Shading, &render::ToonShadingParams::IndirectMaxValueRatio)
         .AtLeast(1.0)
         .Field("Shading.SssTint", &Self::Shading, &render::ToonShadingParams::SssTint)
+        .LinearColor()
         .Field("Shading.SssStrength", &Self::Shading, &render::ToonShadingParams::SssStrength)
         .AtLeast(0.0)
         .Field("Shading.ShadowCoolTint", &Self::Shading, &render::ToonShadingParams::ShadowCoolTint)
+        .LinearColor()
         .Field("Shading.ShadowCoolBlend", &Self::Shading, &render::ToonShadingParams::ShadowCoolBlend)
         .Range(0.0, 1.0)
         .Field("Shading.RimEnabled", &Self::Shading, &render::ToonShadingParams::RimEnabled)
         .Field("Shading.RimColor", &Self::Shading, &render::ToonShadingParams::RimColor)
+        .LinearColor()
         .Field("Shading.RimStrength", &Self::Shading, &render::ToonShadingParams::RimStrength)
         .AtLeast(0.0)
         .Field("Shading.RimWidthPixels", &Self::Shading, &render::ToonShadingParams::RimWidthPixels)
@@ -810,7 +823,8 @@ void RegisterToonPartsAndOutline(core::TypeBuilder<ToonComponent>& Builder) {
         .Range(0.0, 0.05)
         .Field("Shading.OutlineFlattenViewZBlend", &Self::Shading, &render::ToonShadingParams::OutlineFlattenViewZBlend)
         .Range(0.0, 1.0)
-        .Field("Shading.OutlineDarkTint", &Self::Shading, &render::ToonShadingParams::OutlineDarkTint);
+        .Field("Shading.OutlineDarkTint", &Self::Shading, &render::ToonShadingParams::OutlineDarkTint)
+        .LinearColor();
 }
 
 }  // namespace
@@ -888,12 +902,15 @@ const core::TypeDescriptor& PostProcessComponent::DescribeType() {
             .Range(0.0, 1.0)
             .Field("ColorGrading.Enabled", &Self::ColorGrading, &render::RenderColorGradingSettings::Enabled)
             .Field("ColorGrading.ShadowTint", &Self::ColorGrading, &render::RenderColorGradingSettings::ShadowTint)
+            .LinearColor()
             .Field("ColorGrading.MidtoneTint", &Self::ColorGrading, &render::RenderColorGradingSettings::MidtoneTint)
+            .LinearColor()
             .Field(
                 "ColorGrading.HighlightTint",
                 &Self::ColorGrading,
                 &render::RenderColorGradingSettings::HighlightTint
             )
+            .LinearColor()
             .Field(
                 "ColorGrading.ShadowMidPivot",
                 &Self::ColorGrading,
@@ -975,6 +992,7 @@ const core::TypeDescriptor& FogComponent::DescribeType() {
             .Field("Fog.HeightFalloffPerM", &Self::Fog, &render::RenderVolumetricSettings::HeightFalloffPerM)
             .Range(0.0, 100.0)
             .Field("Fog.Albedo", &Self::Fog, &render::RenderVolumetricSettings::Albedo)
+            .LinearColor()
             .Field("Fog.Anisotropy", &Self::Fog, &render::RenderVolumetricSettings::Anisotropy)
             .Range(-0.95, 0.95)
             .Field("Fog.SunScatterScale", &Self::Fog, &render::RenderVolumetricSettings::SunScatterScale)

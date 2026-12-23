@@ -89,7 +89,7 @@ struct BindTargetName {
     std::string_view Name;
 };
 
-constexpr std::array<BindTargetName, 18> NamedTargets = {{
+constexpr std::array<BindTargetName, 19> NamedTargets = {{
     {.Target = ui::UiBindTarget::TextKey, .Name = "Text.key"},
     {.Target = ui::UiBindTarget::TextStyle, .Name = "Text.style"},
     {.Target = ui::UiBindTarget::PanelStyle, .Name = "Panel.style"},
@@ -108,6 +108,7 @@ constexpr std::array<BindTargetName, 18> NamedTargets = {{
     {.Target = ui::UiBindTarget::ButtonDisabled, .Name = "Button.disabled"},
     {.Target = ui::UiBindTarget::DragPayload, .Name = "DragSource.payload"},
     {.Target = ui::UiBindTarget::Texture, .Name = "TextureNode.texture"},
+    {.Target = ui::UiBindTarget::Drawing, .Name = "DrawingNode.drawing"},
 }};
 constexpr std::string_view TextArgPrefix = "Text.args.";
 
@@ -793,6 +794,16 @@ const core::TypeDescriptor& TextureNodeComponent::DescribeType() {
             .Requires<NodeComponent>()
             .Field("Texture", &TextureNodeComponent::Texture)
             .Describe("Name the program sets with UiWorld::SetTexture")
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& DrawingNodeComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<DrawingNodeComponent>("A Node that shows shapes its program draws, such as a graph")
+            .Requires<NodeComponent>()
+            .Field("Drawing", &DrawingNodeComponent::Drawing)
+            .Describe("Name the program sets with UiWorld::SetDrawing")
             .Build();
     return Description;
 }

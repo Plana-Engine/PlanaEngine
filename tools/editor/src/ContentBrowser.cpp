@@ -195,7 +195,9 @@ void ContentBrowserPanel::UpdateThumbnails() {
         }
         const std::vector<std::string> ErrorLines = RenderProcess->TakeErrorLines();
         RenderProcess.reset();
-        if (const auto Found = Thumbnails.find(RenderingFile); Found != Thumbnails.end()) {
+        // A file that changed meanwhile has another image to render.
+        if (const auto Found = Thumbnails.find(RenderingFile);
+            Found != Thumbnails.end() && Found->second.ImagePath == RenderingImagePath) {
             Thumbnail& Entry = Found->second;
             std::error_code Error;
             if (*ExitCode == 0 && std::filesystem::exists(Entry.ImagePath, Error)) {
@@ -283,6 +285,7 @@ void ContentBrowserPanel::StartThumbnailRender(const std::string& Path, Thumbnai
     RenderProcess->CloseInput();
     Entry.State = ThumbnailState::Rendering;
     RenderingFile = Path;
+    RenderingImagePath = Entry.ImagePath;
 }
 
 bool ContentBrowserPanel::UploadThumbnail(Thumbnail& Entry) {

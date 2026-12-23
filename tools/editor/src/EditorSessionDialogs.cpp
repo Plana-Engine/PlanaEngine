@@ -44,7 +44,11 @@ namespace {
 void EditorSession::ImplState::OpenDialog(EditorDialog Kind) {
     Dialog = Kind;
     if (Kind == EditorDialog::LoadPath || Kind == EditorDialog::SavePath) {
-        DialogText = Kind == EditorDialog::SavePath ? std::string(ScenePathBuffer.data()) : std::string();
+        const std::string& LoadedPath = RuntimePtr->GetLoadedScenePath();
+        DialogText = Kind == EditorDialog::LoadPath ? std::string()
+            : LoadedPath.empty()                    ? std::format("{}://scenes/untitled.scene.json", GetNewFileMount())
+                                                    : LoadedPath;
+        DialogError.clear();
         Shell.EditText("dialog_field", DialogText);
     } else if (Kind == EditorDialog::Rename) {
         const auto* const Name =
@@ -63,7 +67,7 @@ void EditorSession::ImplState::OpenDialog(EditorDialog Kind) {
             std::as_const(RuntimePtr->GetWorld()).TryGet<world::NameComponent>(Selection.GetActive());
         DialogText = std::format(
             "{}://prefabs/{}{}",
-            RuntimePtr->GetVfs().ResolveMountedWritePath("game://prefabs/").empty() ? "engine" : "game",
+            GetNewFileMount(),
             MakeFileName(Name != nullptr ? Name->Name : std::string()),
             core::PrefabFileSuffix
         );
@@ -79,6 +83,10 @@ void EditorSession::ImplState::OpenDialog(EditorDialog Kind) {
     }
     // Shown this frame even when a shortcut opens it: a hidden field loses the typing.
     UpdateDialog();
+}
+
+std::string_view EditorSession::ImplState::GetNewFileMount() const {
+    return RuntimePtr->GetVfs().ResolveMountedWritePath("game://scenes/").empty() ? "engine" : "game";
 }
 
 void EditorSession::ImplState::OpenForSelected(EditorDialog Kind) {
@@ -245,7 +253,9 @@ void EditorSession::ImplState::ListUnsaved(EditorShellResource& State) const {
         State.DialogLines.push_back(EditorReportItem{.Label = std::move(Text), .Style = std::move(Style)});
     };
     if (!Edits.empty()) {
-        Line(std::format("{} has {} unsaved change(s):", ScenePathBuffer.data(), Edits.size()));
+        const std::string& Path = RuntimePtr->GetLoadedScenePath();
+        const std::string_view Scene = Path.empty() ? std::string_view("The new scene") : Path;
+        Line(std::format("{} has {} unsaved change(s):", Scene, Edits.size()));
     }
     for (const auto& [Id, Recorded] : Edits | std::views::take(ShownEntities)) {
         const auto* const Name = World.TryGet<world::NameComponent>(World.FindEntityByUuid(Id));
@@ -272,7 +282,15 @@ void EditorSession::ImplState::RunAfterUnsaved() {
 }
 
 void EditorSession::ImplState::SaveUnsavedAndGoOn() {
+    if (RuntimePtr->GetLoadedScenePath().empty() && !RuntimePtr->GetSceneEdits().IsEmpty()) {
+        OpenDialog(EditorDialog::SavePath);
+        return;
+    }
     SaveSceneAndModifiedTuning();
+    GoOnIfAllSaved();
+}
+
+void EditorSession::ImplState::GoOnIfAllSaved() {
     if (!RuntimePtr->GetSceneEdits().IsEmpty() || !RuntimePtr->ListUnsavedParticleEffects().empty() ||
         !DirtyTuningDomains.empty()) {
         DialogError = StatusBanner;
@@ -363,6 +381,9 @@ void EditorSession::ImplState::UpdateDialog() {
             State.DialogTitle = "Scene path";
             Line(Saving ? "Save the scene to:" : "Load the scene at:");
             State.DialogShowField = true;
+            if (!DialogError.empty()) {
+                Line(DialogError, "editor_error");
+            }
             State.DialogConfirm = Saving ? "Save" : "Load";
             State.DialogConfirmDisabled = DialogText.empty();
             break;
@@ -482,9 +503,11 @@ void EditorSession::ImplState::ConfirmDialog() {
             MakePrefabOfSelected();
             break;
         case EditorDialog::SavePath:
-            if (!DialogText.empty()) {
-                SetScenePathText(DialogText);
-                SaveSceneAndModifiedTuning();
+            if (const core::Result<void> Saved = SaveSceneAs(DialogText); !Saved) {
+                DialogError = Saved.error().Message;
+                Dialog = EditorDialog::SavePath;
+            } else if (AfterUnsaved != nullptr) {
+                GoOnIfAllSaved();
             }
             break;
         case EditorDialog::LoadPath:
@@ -531,6 +554,7 @@ void EditorSession::ImplState::RunDialogAction(const ui::UiRequestedAction& Acti
         // The kept changes need an answer: no edit is kept while they wait.
         if (!ImportConfirmed && Dialog != EditorDialog::Recover) {
             Dialog = EditorDialog::None;
+            AfterUnsaved = nullptr;
         }
     } else if (Action.Action == "editor.dialog_field"_id) {
         if (DialogText != Action.Text) {
