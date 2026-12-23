@@ -700,6 +700,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
         Names{
             "gameplay.camera_rig",
             "world.sync_camera_transforms",
+            "gameplay.camera_shake",
             "gameplay.interaction_candidates",
             "gameplay.interaction",
             "ai.perceive",
@@ -816,6 +817,7 @@ TEST_CASE("Runtime runs engine and game module systems through one SystemSchedul
         Names{
             "gameplay.camera_rig",
             "world.sync_camera_transforms",
+            "gameplay.camera_shake",
             "gameplay.interaction_candidates",
             "gameplay.interaction",
             "ai.perceive",

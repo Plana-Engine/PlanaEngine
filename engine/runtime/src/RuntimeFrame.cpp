@@ -116,6 +116,7 @@ bool Runtime::StepFrame() {
         return false;
     }
     RecordFrameStats(StepWallTimer.ElapsedMs(), Clock, Stages);
+    ApplyPendingGameQuit();
     PLANA_PROFILE_FRAME();
     return !Self->PlatformLayer.ShouldQuit();
 }
@@ -402,14 +403,14 @@ std::optional<f64> Runtime::RunFixedTick(
     Context.Input.DeltaSec = static_cast<f32>(Self->Config.GetFixedTimestepSec());
 
     Stages.Restart();
-    platform::ResolvedInputActions TickInput = ResolveTickInput(Context.Input, Clock, Pace, TickOffset, Time);
+    gameplay::PlayerInputs TickInputs = ResolveTickInput(Context.Input, Clock, Pace, TickOffset, Time);
 
 #if !defined(NDEBUG) || defined(PLANA_ENABLE_ASSERTS)
     if (const std::string RuleErrors = Self->ActiveWorld.RecheckComponentRules(); !RuleErrors.empty()) {
         PLANA_ASSERT(false, "entities break component rules:\n{}", RuleErrors);
     }
 #endif
-    PublishTickResources(Context.SimTick, Clock, Pace, Time, std::move(TickInput));
+    PublishTickResources(Context.SimTick, Clock, Pace, Time, std::move(TickInputs));
     if (!RunFixedTickStages(Stages)) {
         return std::nullopt;
     }
@@ -426,7 +427,20 @@ std::optional<f64> Runtime::RunFixedTick(
     return Time.DeltaSec;
 }
 
-platform::ResolvedInputActions Runtime::ResolveTickInput(
+gameplay::PlayerInputs Runtime::EvaluatePlayerInputs(const platform::InputFrame& Input, core::Vec2 RigLookDelta) {
+    const auto& Bindings = Self->ActiveWorld.GetTuning<platform::InputBindingsParams>();
+    const u64 Revision = Self->ActiveWorld.GetTuningRevision<platform::InputBindingsParams>();
+    gameplay::PlayerInputs Inputs;
+    for (u32 Slot = 0; Slot < Self->LocalPlayers; ++Slot) {
+        platform::InputFrame Own = Self->LocalPlayers > 1u ? Input.ForLocalPlayer(Slot) : Input;
+        Own.LookDelta = Slot == 0u ? RigLookDelta : core::Vec2{0.0f, 0.0f};
+        Inputs.Slots[Slot] = Self->InputActions[Slot].Evaluate(Bindings, Revision, Own);
+        InputTickLog::ClearNegativeZeros(Inputs.Slots[Slot]);
+    }
+    return Inputs;
+}
+
+gameplay::PlayerInputs Runtime::ResolveTickInput(
     platform::InputFrame& Input,
     const FrameClock& Clock,
     const TickPace& Pace,
@@ -456,27 +470,20 @@ platform::ResolvedInputActions Runtime::ResolveTickInput(
         Input.LookDelta = core::Vec2{0.0f, 0.0f};
     }
 
-    platform::InputFrame ActionInput = Input;
-    ActionInput.LookDelta = TickRigLookDelta;
-    platform::ResolvedInputActions TickInput = Self->InputActions.Evaluate(
-        Self->ActiveWorld.GetTuning<platform::InputBindingsParams>(),
-        Self->ActiveWorld.GetTuningRevision<platform::InputBindingsParams>(),
-        ActionInput
-    );
-    InputTickLog::ClearNegativeZeros(TickInput);
+    gameplay::PlayerInputs TickInputs = EvaluatePlayerInputs(Input, TickRigLookDelta);
     if (Pace.Replaying) {
         InOutTime.ReplayCatchingUp = IsReplayCatchingUp();
-        ReadReplayTick(TickInput, InOutTime.DeltaSec);
+        ReadReplayTick(TickInputs, InOutTime.DeltaSec);
         InOutTime.Speed = InOutTime.DeltaSec / Self->Config.GetFixedTimestepSec();
     }
-    RecordTickInput(TickInput, InOutTime.DeltaSec);
+    RecordTickInput(TickInputs, InOutTime.DeltaSec);
     if (IsGamePaused() && InOutTime.DeltaSec > 0.0) {
         InOutTime.DeltaSec = 0.0;
         InOutTime.Speed = 0.0;
         InOutTime.PausedByGame = true;
     }
     Self->SceneStarted = Self->SceneStarted || InOutTime.DeltaSec > 0.0 || InOutTime.PausedByGame;
-    return TickInput;
+    return TickInputs;
 }
 
 void Runtime::PublishTickResources(
@@ -484,15 +491,19 @@ void Runtime::PublishTickResources(
     const FrameClock& Clock,
     const TickPace& Pace,
     const TickTime& Time,
-    platform::ResolvedInputActions&& TickInput
+    gameplay::PlayerInputs&& TickInputs
 ) {
     Self->ActiveWorld.ClearMessages();
-    gameplay::PlayerInputs TickPlayerInputs = std::exchange(Self->SubmittedPlayerInputs, gameplay::PlayerInputs{});
-    TickPlayerInputs.Slots[0] = std::move(TickInput);
-    if (Self->Sequences.LocksPlayerInput(Self->ActiveWorld)) {
-        TickPlayerInputs = gameplay::PlayerInputs{};
+    for (u32 Slot = 0; Slot < gameplay::MaxPlayerSlots; ++Slot) {
+        if (std::optional<platform::ResolvedInputActions> Submitted =
+                std::exchange(Self->SubmittedPlayerInputs[Slot], std::nullopt)) {
+            TickInputs.Slots[Slot] = *std::move(Submitted);
+        }
     }
-    Self->ActiveWorld.SetResource(std::move(TickPlayerInputs));
+    if (Self->Sequences.LocksPlayerInput(Self->ActiveWorld)) {
+        TickInputs = gameplay::PlayerInputs{};
+    }
+    Self->ActiveWorld.SetResource(std::move(TickInputs));
     Self->ActiveWorld.SetResource(
         world::FixedTime{
             .Tick = Tick,
