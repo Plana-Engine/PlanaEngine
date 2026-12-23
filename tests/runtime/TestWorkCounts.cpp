@@ -192,6 +192,6 @@ TEST_CASE("Enemies that are only there allocate nothing in a tick or a render sc
     CHECK(Many.Tick.Allocations <= Few.Tick.Allocations + AllowedAllocations);
     CHECK(Many.RenderScene.Allocations <= Few.RenderScene.Allocations + AllowedAllocations);
 #else
-    SKIP("Sanitizer builds keep their own operator new, so allocations are not counted");
+    SKIP("Allocations are not counted in sanitizer and MSVC debug builds");
 #endif
 }
