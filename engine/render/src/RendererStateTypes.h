@@ -134,6 +134,8 @@ struct ParticleSlotRange {
 };
 
 struct ParticleMeshInstanceRange {
+    // The place of its first particle among the instances of the ray scene, which start with all mesh particles.
+    u32 FirstRayInstance = 0;
     u32 First = 0;
     u32 PerParticle = 0;
     u32 Particles = 0;

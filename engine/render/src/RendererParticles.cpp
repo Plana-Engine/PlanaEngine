@@ -262,6 +262,7 @@ void Renderer::ImplState::BuildParticleEmitters(const CameraData& Camera, u32 Ri
             if (Index < State.MeshInstances.size() && State.MeshInstances[Index].Particles == Range.Capacity) {
                 Gpu.FirstMeshInstance = State.MeshInstances[Index].First;
                 Gpu.InstancesPerParticle = State.MeshInstances[Index].PerParticle;
+                Gpu.FirstRayInstance = State.MeshInstances[Index].FirstRayInstance;
             }
         }
         Gpu.SlotOffset = Range.Offset;
@@ -368,6 +369,7 @@ void Renderer::ImplState::AppendParticleMeshInstances(FrameState& F) {
         CameraHistory.HasPreviousCamera ? CameraHistory.PreviousCameraOrigin : ActiveScene.Camera.WorldOrigin
     );
     std::vector<GpuSubmeshDrawSlice> Slices;
+    u32 RayInstanceCount = 0;
     for (usize Index = 0; Index < ActiveScene.ParticleEmitters.size(); ++Index) {
         const RenderParticleEmitter& Emitter = ActiveScene.ParticleEmitters[Index];
         if (Emitter.MeshPath.empty()) {
@@ -406,10 +408,12 @@ void Renderer::ImplState::AppendParticleMeshInstances(FrameState& F) {
             continue;
         }
         State.MeshInstances[Index] = ParticleMeshInstanceRange{
+            .FirstRayInstance = RayInstanceCount,
             .First = static_cast<u32>(F.CpuInstances.size()),
             .PerParticle = static_cast<u32>(Slices.size()),
             .Particles = Capacity,
         };
+        RayInstanceCount += Capacity;
         for (u32 Particle = 0; Particle < Capacity; ++Particle) {
             for (const GpuSubmeshDrawSlice& Slice : Slices) {
                 u32 Flags = interop::InstanceFlagCastShadow | interop::InstanceFlagParticle;
@@ -541,6 +545,8 @@ void Renderer::ImplState::AddParticleStepPasses(FrameState& F) {
             ParticleSimulatePushConstants Push = UseParticleStepBuffers(F, Builder);
             Push.InstanceBufferBindless = Builder.WriteBuffer(FrameBuffers.InstanceBuffers[F.RingSlot]);
             Push.MeshPass = 1u;
+            Push.RayInstancesBindless =
+                RayScene.Active ? RhiDevice.GetBindlessInstances(RayScene.TopLevel) : rhi::Device::InvalidBindlessIndex;
             return Push;
         },
         [this](rhi::CommandList& PassCommand, const ParticleSimulatePushConstants& Push) {

@@ -10,7 +10,7 @@
 [[vk::binding(3, 0)]] Sampler2DArrayShadow BindlessShadowArrays[];
 [[vk::binding(4, 0)]] RaytracingAccelerationStructure SceneAccelerationStructure;
 
-static const uint SceneRayMask = RayMaskStatic | RayMaskDeformed;
+static const uint SceneRayMask = RayMaskStatic | RayMaskMoving;
 
 #include "ProbeGi.slang"
 #include "LocalLighting.slang"

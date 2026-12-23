@@ -87,6 +87,49 @@ void Renderer::ImplState::ReleaseRayMeshes(u64 LastUsedBefore) {
     });
 }
 
+void Renderer::ImplState::GatherRaySlices(
+    const FrameState& F,
+    usize First,
+    usize Count,
+    std::vector<RayMeshSlice>& OutSlices
+) const {
+    OutSlices.clear();
+    for (const GpuInstanceData& Instance : std::span(F.CpuInstances).subspan(First, Count)) {
+        OutSlices.push_back(
+            RayMeshSlice{
+                .FirstIndex = Instance.FirstIndex,
+                .IndexCount = Instance.IndexCount,
+                .BaseVertex = Instance.BaseVertex,
+                .AlphaMask = AssetCache.IsMaterialAlphaMask(Instance.MaterialIndex),
+            }
+        );
+    }
+}
+
+// Only the GPU knows where the particles are: the pass that moves them writes the transform of each living one.
+void Renderer::ImplState::AppendRayParticles(const FrameState& F, std::vector<RayMeshSlice>& Slices) {
+    for (const ParticleMeshInstanceRange& Range : Particles.MeshInstances) {
+        if (Range.Particles == 0u) {
+            continue;
+        }
+        GatherRaySlices(F, Range.First, Range.PerParticle, Slices);
+        const bool Drawn = Slices.front().IndexCount > 0u;
+        const rhi::AccelerationStructureHandle BottomLevel =
+            Drawn ? FindOrBuildRayMesh(Slices, false) : rhi::AccelerationStructureHandle{};
+        for (u32 Particle = 0; Particle < Range.Particles; ++Particle) {
+            RayScene.Instances.push_back(
+                rhi::AccelerationStructureInstance{
+                    .Transform = rhi::InactiveInstanceTransform,
+                    .CustomIndex = Range.First + Particle * Range.PerParticle,
+                    // Particles move like characters do, so probe rays pass through them too.
+                    .Mask = static_cast<u8>(RayMaskMoving | RayMaskShadowCaster),
+                    .BottomLevel = BottomLevel,
+                }
+            );
+        }
+    }
+}
+
 bool Renderer::ImplState::PrepareRayScene(const FrameState& F) {
     RayScene.Active = false;
     if (!RhiDevice.GetProperties().SupportsRayQuery ||
@@ -112,6 +155,7 @@ bool Renderer::ImplState::PrepareRayScene(const FrameState& F) {
             (!Deformed || F.RunScreenReflections || F.RunSunVisibility);
     };
     std::vector<RayMeshSlice> Slices;
+    AppendRayParticles(F, Slices);
     for (usize First = 0, Next = 0; First < F.CpuInstances.size(); First = Next) {
         Next = First + 1u;
         if (!IsHit(First)) {
@@ -127,17 +171,7 @@ bool Renderer::ImplState::PrepareRayScene(const FrameState& F) {
                F.CpuInstances[Next].CameraRelativeModel == Instance.CameraRelativeModel) {
             ++Next;
         }
-        Slices.clear();
-        for (usize Index = First; Index < Next; ++Index) {
-            Slices.push_back(
-                RayMeshSlice{
-                    .FirstIndex = F.CpuInstances[Index].FirstIndex,
-                    .IndexCount = F.CpuInstances[Index].IndexCount,
-                    .BaseVertex = F.CpuInstances[Index].BaseVertex,
-                    .AlphaMask = AssetCache.IsMaterialAlphaMask(F.CpuInstances[Index].MaterialIndex),
-                }
-            );
-        }
+        GatherRaySlices(F, First, Next - First, Slices);
         const rhi::AccelerationStructureHandle BottomLevel = FindOrBuildRayMesh(Slices, Deformed);
         if (!BottomLevel.IsValid()) {
             continue;
@@ -147,7 +181,7 @@ bool Renderer::ImplState::PrepareRayScene(const FrameState& F) {
                 .Transform = ToRowMajor3x4(Instance.CameraRelativeModel),
                 .CustomIndex = static_cast<u32>(First),
                 .Mask = static_cast<u8>(
-                    (Deformed ? RayMaskDeformed : RayMaskStatic) | (CastsShadow ? RayMaskShadowCaster : 0u)
+                    (Deformed ? RayMaskMoving : RayMaskStatic) | (CastsShadow ? RayMaskShadowCaster : 0u)
                 ),
                 .BottomLevel = BottomLevel,
             }

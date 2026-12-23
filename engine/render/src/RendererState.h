@@ -305,6 +305,8 @@ struct Renderer::ImplState {
     void AddScreenReflectionPasses(FrameState& F);
     [[nodiscard]] bool EnsureScreenReflectionTargets(u32 Width, u32 Height);
     void DestroyScreenReflectionTargets();
+    void GatherRaySlices(const FrameState& F, usize First, usize Count, std::vector<RayMeshSlice>& OutSlices) const;
+    void AppendRayParticles(const FrameState& F, std::vector<RayMeshSlice>& Slices);
     [[nodiscard]] bool PrepareRayScene(const FrameState& F);
     [[nodiscard]] bool EnsureRaySceneTopLevel(u32 InstanceCount);
     [[nodiscard]] rhi::AccelerationStructureHandle FindOrBuildRayMesh(

@@ -234,12 +234,12 @@ AccelerationStructureHandle Device::CreateTopLevelAccelerationStructure(u32 MaxI
             *Impl,
             BufferDescription{
                 .SizeBytes = static_cast<u64>(MaxInstances) * sizeof(VkAccelerationStructureInstanceKHR),
-                .Usage = BufferUsage::ShaderDeviceAddress,
+                .Usage = BufferUsage::Storage | BufferUsage::ShaderDeviceAddress,
                 .Memory = MemoryUsage::CpuToGpu,
                 .DebugName = Name + "Instances" + std::to_string(Index),
             },
             VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR |
-                VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT
+                VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT
         );
         Created = Created && Impl->FindBuffer(Slot.InstanceBuffers[Index]) != nullptr;
     }
@@ -262,6 +262,9 @@ AccelerationStructureHandle Device::CreateTopLevelAccelerationStructure(u32 MaxI
         DestroyBuffer(Slot.ScratchBuffer);
         return {};
     }
+    std::ranges::transform(Slot.InstanceBuffers, Slot.BindlessInstances.begin(), [this](BufferHandle Buffer) {
+        return RegisterBindlessStorageBuffer(Buffer);
+    });
     return StoreAccelerationStructure(*Impl, std::move(Slot));
 }
 
@@ -282,14 +285,23 @@ void Device::DestroyAccelerationStructure(AccelerationStructureHandle Handle) {
     }
     DestroyBuffer(Slot.StorageBuffer);
     DestroyBuffer(Slot.ScratchBuffer);
-    for (BufferHandle Buffer : Slot.InstanceBuffers) {
-        DestroyBuffer(Buffer);
+    for (usize Index = 0; Index < Slot.InstanceBuffers.size(); ++Index) {
+        if (Slot.BindlessInstances[Index] != InvalidBindlessIndex) {
+            UnregisterBindlessStorageBuffer(Slot.BindlessInstances[Index]);
+        }
+        DestroyBuffer(Slot.InstanceBuffers[Index]);
     }
 
     const u32 NextGeneration = (Slot.Generation + 1u == 0u) ? 1u : Slot.Generation + 1u;
     Slot = AccelerationStructureSlot{};
     Slot.Generation = NextGeneration;
     Impl->FreeAccelerationStructureIndices.push_back(Handle.Index);
+}
+
+u32 Device::GetBindlessInstances(AccelerationStructureHandle TopLevel) const {
+    const AccelerationStructureSlot* Slot = IsInitialized() ? Impl->FindAccelerationStructure(TopLevel) : nullptr;
+    return Slot != nullptr ? Slot->BindlessInstances[Impl->CurrentFrameSlot % Slot->BindlessInstances.size()]
+                           : InvalidBindlessIndex;
 }
 
 void Device::SetSceneAccelerationStructure(AccelerationStructureHandle TopLevel) {
@@ -385,16 +397,14 @@ void CommandList::BuildTopLevelAccelerationStructure(
             break;
         }
         const AccelerationStructureSlot* Bottom = State.FindAccelerationStructure(Instance.BottomLevel);
-        if (Bottom == nullptr || Bottom->IsTopLevel) {
-            continue;
-        }
         VkAccelerationStructureInstanceKHR Record{};
         std::memcpy(&Record.transform.matrix[0][0], Instance.Transform.data(), sizeof(Record.transform.matrix));
         Record.instanceCustomIndex = Instance.CustomIndex & 0xFFFFFFu;
         Record.mask = Instance.Mask;
         Record.instanceShaderBindingTableRecordOffset = 0;
         Record.flags = VK_GEOMETRY_INSTANCE_TRIANGLE_FACING_CULL_DISABLE_BIT_KHR;
-        Record.accelerationStructureReference = Bottom->Address;
+        // Without a structure the instance stays in the list, so that every other one keeps its place in it.
+        Record.accelerationStructureReference = Bottom != nullptr && !Bottom->IsTopLevel ? Bottom->Address : 0u;
         std::memcpy(&Mapped[Count], &Record, sizeof(Record));
         ++Count;
     }
@@ -405,9 +415,10 @@ void CommandList::BuildTopLevelAccelerationStructure(
         Command,
         VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT |
             VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT,
-        VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR,
+        VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR | VK_ACCESS_2_SHADER_STORAGE_WRITE_BIT,
         VK_PIPELINE_STAGE_2_ACCELERATION_STRUCTURE_BUILD_BIT_KHR,
-        VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR | VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR
+        VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_ACCELERATION_STRUCTURE_READ_BIT_KHR |
+            VK_ACCESS_2_ACCELERATION_STRUCTURE_WRITE_BIT_KHR
     );
     const VkAccelerationStructureGeometryKHR Geometry = MakeInstanceGeometry(Records->DeviceAddress);
     VkAccelerationStructureBuildGeometryInfoKHR BuildInfo =
