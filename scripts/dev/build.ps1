@@ -85,7 +85,7 @@ try {
     }
     if (Test-Path (Join-Path $RepoRoot "content\local\scenes")) {
         Write-Host "로컬 씬 점검 중..."
-        powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "smoke_scenes.ps1") -Preset $Preset -AfterBuild
+        powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path $PSScriptRoot "smoke_scenes.ps1") -Preset $Preset
         $global:LASTEXITCODE = 0
     }
 } finally {

@@ -118,6 +118,7 @@ endif()
 # Localized MSVC (e.g. Korean VS): keep Ninja header deps independent of the console code page.
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/ShowIncludesLauncher.cmake")
 include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/VisualStudioSolution.cmake")
+include("${CMAKE_CURRENT_SOURCE_DIR}/cmake/BuildRecord.cmake")
 
 # ------------------------------------------------------------------------------
 # Automated Coding Style & Naming Enforcement (clang-tidy + clang-format)

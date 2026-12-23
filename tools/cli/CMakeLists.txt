@@ -44,3 +44,5 @@ target_link_libraries(plana_cli
         plana::compiler_options
         plana::cli_lib
 )
+
+plana_record_build(plana_cli plana_cli)

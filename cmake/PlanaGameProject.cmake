@@ -458,6 +458,9 @@ function(plana_add_game_project)
         endif()
         plana_add_game_library(
             ${_game_library} ${_executable} ${_module_target} "${_module_header}" "${_module_class}")
+        plana_record_build(${_executable} ${_game_library})
+    else()
+        plana_record_build(${_executable} ${_executable})
     endif()
 
     set(_content_dir "")

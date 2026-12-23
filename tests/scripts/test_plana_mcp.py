@@ -262,6 +262,7 @@ class SessionEngineTest(unittest.TestCase):
         os.makedirs(os.path.join(self.checkout, "engine"))
         self.write_source(1000)
         open(self.executable, "w", encoding="utf-8").close()
+        self.write_build_start(2000)
         self.engines = []
         self.relays = []
 
@@ -271,6 +272,10 @@ class SessionEngineTest(unittest.TestCase):
         for engine in self.engines:
             engine.close()
         self.temporary.cleanup()
+
+    def write_build_start(self, start_sec):
+        with open(self.executable + ".built", "w", encoding="utf-8") as handle:
+            handle.write(f"{start_sec}.25\n")
 
     def write_source(self, modified_sec):
         path = os.path.join(self.checkout, "engine", "Runtime.cpp")
@@ -342,7 +347,7 @@ class SessionEngineTest(unittest.TestCase):
     def test_an_out_of_date_build_is_not_started(self):
         self.start_engine("window", 1000)
         self.relay().handle(tool_call(1))
-        os.utime(self.executable, (500, 500))
+        self.write_build_start(500)
         called = json.loads(self.relay().handle(tool_call(2)))["result"]
         self.assertTrue(called["isError"])
         self.assertIn("is older than", called["structuredContent"]["error"])

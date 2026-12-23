@@ -20,6 +20,7 @@ plana_enable_exceptions(plana_tests_objects)
 add_executable(plana_tests)
 target_link_libraries(plana_tests PRIVATE plana_tests_objects)
 plana_add_windows_exe_resources(plana_tests)
+plana_record_build(plana_tests plana_tests)
 
 target_include_directories(plana_tests_objects PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}/support"

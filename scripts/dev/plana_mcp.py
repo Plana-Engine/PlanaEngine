@@ -164,6 +164,14 @@ def newest_source(repo_root):
     return newest
 
 
+def build_start_sec(executable):
+    """When the last build that finished this executable started (cmake/BuildRecord.cmake); 0 when none says so."""
+    try:
+        return float(read_text(executable + ".built"))
+    except ValueError:
+        return 0.0
+
+
 def find_own_executable(repo_root, running_executable):
     """This checkout's build of the executable another session's engine runs (plana when unknown): the one in the
     same preset folder, else the newest. (path, None) or (None, why not)."""
@@ -175,9 +183,9 @@ def find_own_executable(repo_root, running_executable):
         os.path.basename(os.path.dirname(os.path.dirname(running_executable))) if running_executable else ""
     )
     same_preset = [path for path in found if os.path.basename(os.path.dirname(os.path.dirname(path))) == running_preset]
-    executable = max(same_preset or found, key=os.path.getmtime)
+    executable = max(same_preset or found, key=build_start_sec)
     source_sec, source = newest_source(repo_root)
-    if source_sec > os.path.getmtime(executable):
+    if source_sec > build_start_sec(executable):
         preset = os.path.basename(os.path.dirname(os.path.dirname(executable)))
         return None, (
             f"{executable} is older than {os.path.relpath(source, repo_root)}; build it first "
