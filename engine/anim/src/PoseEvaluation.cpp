@@ -381,12 +381,50 @@ void StepItemSpringBones(EvaluationWorkItem& Item, bool HoldRagdollPose) {
     }
 }
 
-void EvaluateMorphsAndExpressions(EvaluationWorkItem& Item) {
-    EntityAnimationCache& State = *Item.State;
-    AnimatorRuntimeComponent& Run = *Item.Carried;
-    const f32 DeltaSec = Item.EffectiveDeltaSec;
+// The weight of the blink that runs by itself, 0 between blinks.
+f32 StepAutoBlink(const EvaluationWorkItem& Item, const ExpressionComponent& Expression) {
+    if (!Expression.AutoBlinkEnabled || Item.ExternalDrive) {
+        return 0.0f;
+    }
+    f32& TimerSec = Item.Carried->BlinkTimerSec;
+    const f32 IntervalSec = Expression.BlinkIntervalSec;
+    const f32 DurationSec = std::clamp(Expression.BlinkDurationSec, 0.04f, IntervalSec * 0.5f);
+    if ((Item.Animator == nullptr || Item.Animator->Playing) && Item.EffectiveDeltaSec > 0.0f) {
+        TimerSec = std::fmod(TimerSec + Item.EffectiveDeltaSec, IntervalSec);
+    }
+    return TimerSec < DurationSec ? std::sin(TimerSec / DurationSec * glm::pi<f32>()) : 0.0f;
+}
 
-    for (const ActiveMorphWeightEntry& ClipMorph : State.ClipMorphs) {
+// An avatar without this preset uses the morph target of the same name on every mesh.
+void AddExpressionPreset(
+    EvaluationWorkItem& Item,
+    asset::ExpressionPresetId Preset,
+    std::string_view Name,
+    f32 Wanted
+) {
+    if (!std::isfinite(Wanted) || Wanted <= 1e-4f) {
+        return;
+    }
+    const f32 Weight = std::min(Wanted, 1.0f);
+    std::vector<ActiveMorphWeightEntry>& Morphs = Item.MeshRun->MorphWeights;
+    const asset::HumanoidAvatarPtr& Avatar = Item.State->Avatar;
+    const asset::ExpressionBindingDescription* Binding = Avatar ? Avatar->FindExpressionPreset(Preset) : nullptr;
+    if (Binding == nullptr || Binding->MorphBinds.empty()) {
+        AccumulateMorphWeight(Morphs, {}, Name, -1, Weight);
+        return;
+    }
+    if (Binding->IsBinary && Weight < 0.5f) {
+        return;
+    }
+    const f32 BoundWeight = Binding->IsBinary ? 1.0f : Weight;
+    for (const asset::MorphTargetBindDescription& Bind : Binding->MorphBinds) {
+        const f32 BindWeight = BoundWeight * Bind.WeightScale;
+        AccumulateMorphWeight(Morphs, Bind.MeshLogicalPath, Bind.MorphTargetName, Bind.MorphTargetIndex, BindWeight);
+    }
+}
+
+void EvaluateMorphsAndExpressions(EvaluationWorkItem& Item) {
+    for (const ActiveMorphWeightEntry& ClipMorph : Item.State->ClipMorphs) {
         AccumulateMorphWeight(
             Item.MeshRun->MorphWeights,
             ClipMorph.MeshLogicalPath,
@@ -395,72 +433,23 @@ void EvaluateMorphsAndExpressions(EvaluationWorkItem& Item) {
             ClipMorph.Weight
         );
     }
-
-    if (Item.Expression != nullptr) {
-        const ExpressionComponent& Expression = *Item.Expression;
-        f32 AutoBlinkWeight = 0.0f;
-        if (Expression.AutoBlinkEnabled && !Item.ExternalDrive) {
-            const f32 Interval = Expression.BlinkIntervalSec;
-            const f32 Duration = std::clamp(Expression.BlinkDurationSec, 0.04f, Interval * 0.5f);
-            if ((Item.Animator == nullptr || Item.Animator->Playing) && DeltaSec > 0.0f) {
-                Run.BlinkTimerSec = std::fmod(Run.BlinkTimerSec + DeltaSec, Interval);
-            }
-            if (Run.BlinkTimerSec < Duration) {
-                const f32 BlinkPhase = Run.BlinkTimerSec / Duration;
-                AutoBlinkWeight = std::sin(BlinkPhase * glm::pi<f32>());
-            }
-        }
-
-        const f32 FinalBlink = std::clamp(std::max(Expression.BlinkWeight, AutoBlinkWeight), 0.0f, 1.0f);
-        struct PresetSample {
-            asset::ExpressionPresetId Id;
-            const char* FallbackMorphName;
-            f32 Weight;
-        };
-        const std::array<PresetSample, 11> PresetInputs = {{
-            {.Id = asset::ExpressionPresetId::Happy, .FallbackMorphName = "Happy", .Weight = Expression.HappyWeight},
-            {.Id = asset::ExpressionPresetId::Angry, .FallbackMorphName = "Angry", .Weight = Expression.AngryWeight},
-            {.Id = asset::ExpressionPresetId::Sad, .FallbackMorphName = "Sad", .Weight = Expression.SadWeight},
-            {.Id = asset::ExpressionPresetId::Relaxed,
-             .FallbackMorphName = "Relaxed",
-             .Weight = Expression.RelaxedWeight},
-            {.Id = asset::ExpressionPresetId::Surprised,
-             .FallbackMorphName = "Surprised",
-             .Weight = Expression.SurprisedWeight},
-            {.Id = asset::ExpressionPresetId::Blink, .FallbackMorphName = "Blink", .Weight = FinalBlink},
-            {.Id = asset::ExpressionPresetId::Aa, .FallbackMorphName = "Aa", .Weight = Expression.AaWeight},
-            {.Id = asset::ExpressionPresetId::Ih, .FallbackMorphName = "Ih", .Weight = Expression.IhWeight},
-            {.Id = asset::ExpressionPresetId::Ou, .FallbackMorphName = "Ou", .Weight = Expression.OuWeight},
-            {.Id = asset::ExpressionPresetId::Ee, .FallbackMorphName = "Ee", .Weight = Expression.EeWeight},
-            {.Id = asset::ExpressionPresetId::Oh, .FallbackMorphName = "Oh", .Weight = Expression.OhWeight},
-        }};
-
-        for (const PresetSample& Sample : PresetInputs) {
-            if (!std::isfinite(Sample.Weight) || Sample.Weight <= 1e-4f) {
-                continue;
-            }
-            const f32 ClampedValue = std::clamp(Sample.Weight, 0.0f, 1.0f);
-            const asset::ExpressionBindingDescription* Binding =
-                State.Avatar ? State.Avatar->FindExpressionPreset(Sample.Id) : nullptr;
-            if (Binding != nullptr && !Binding->MorphBinds.empty()) {
-                const f32 EffectiveW = Binding->IsBinary ? ((ClampedValue >= 0.5f) ? 1.0f : 0.0f) : ClampedValue;
-                if (EffectiveW <= 1e-4f) {
-                    continue;
-                }
-                for (const asset::MorphTargetBindDescription& Bind : Binding->MorphBinds) {
-                    AccumulateMorphWeight(
-                        Item.MeshRun->MorphWeights,
-                        Bind.MeshLogicalPath,
-                        Bind.MorphTargetName,
-                        Bind.MorphTargetIndex,
-                        EffectiveW * Bind.WeightScale
-                    );
-                }
-            } else {
-                AccumulateMorphWeight(Item.MeshRun->MorphWeights, {}, Sample.FallbackMorphName, -1, ClampedValue);
-            }
-        }
+    if (Item.Expression == nullptr) {
+        return;
     }
+    using enum asset::ExpressionPresetId;
+    const ExpressionComponent& Expression = *Item.Expression;
+    const f32 BlinkWeight = std::max(Expression.BlinkWeight, StepAutoBlink(Item, Expression));
+    AddExpressionPreset(Item, Happy, "Happy", Expression.HappyWeight);
+    AddExpressionPreset(Item, Angry, "Angry", Expression.AngryWeight);
+    AddExpressionPreset(Item, Sad, "Sad", Expression.SadWeight);
+    AddExpressionPreset(Item, Relaxed, "Relaxed", Expression.RelaxedWeight);
+    AddExpressionPreset(Item, Surprised, "Surprised", Expression.SurprisedWeight);
+    AddExpressionPreset(Item, Blink, "Blink", BlinkWeight);
+    AddExpressionPreset(Item, Aa, "Aa", Expression.AaWeight);
+    AddExpressionPreset(Item, Ih, "Ih", Expression.IhWeight);
+    AddExpressionPreset(Item, Ou, "Ou", Expression.OuWeight);
+    AddExpressionPreset(Item, Ee, "Ee", Expression.EeWeight);
+    AddExpressionPreset(Item, Oh, "Oh", Expression.OhWeight);
 }
 
 }  // namespace

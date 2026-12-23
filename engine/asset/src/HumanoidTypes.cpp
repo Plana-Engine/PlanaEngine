@@ -273,47 +273,43 @@ u32 SpringBoneSetDescription::TotalJointCount() const noexcept {
     return static_cast<u32>(Count);
 }
 
-void HumanoidAvatarData::ResolveJointIndices(const SkeletonAssetData& Skeleton) {
-    const auto ResolveSpringJoint = [&Skeleton](const std::string& Name, i32& InOutIndex) {
-        if (!Name.empty()) {
-            InOutIndex = Skeleton.FindJointIndexByName(Name);
-        }
-        if (InOutIndex >= 0 && std::cmp_greater_equal(InOutIndex, Skeleton.Joints.size())) {
-            InOutIndex = -1;
-        }
-    };
+namespace {
+
+[[nodiscard]] i32 IndexInside(const SkeletonAssetData& Skeleton, i32 JointIndex) noexcept {
+    return JointIndex >= 0 && std::cmp_less(JointIndex, Skeleton.Joints.size()) ? JointIndex : -1;
+}
+
+// The joint with that name, or the index it already had when it has no name.
+[[nodiscard]] i32 ResolveJoint(const SkeletonAssetData& Skeleton, const std::string& Name, i32 JointIndex) {
+    return IndexInside(Skeleton, Name.empty() ? JointIndex : Skeleton.FindJointIndexByName(Name));
+}
+
+void ResolveSpringBoneJoints(const SkeletonAssetData& Skeleton, SpringBoneSetDescription& SpringBones) {
     for (SpringBoneColliderDescription& Collider : SpringBones.Colliders) {
-        ResolveSpringJoint(Collider.JointName, Collider.JointIndex);
+        Collider.JointIndex = ResolveJoint(Skeleton, Collider.JointName, Collider.JointIndex);
     }
     for (SpringBoneSpringDescription& Spring : SpringBones.Springs) {
-        ResolveSpringJoint(Spring.CenterJointName, Spring.CenterJointIndex);
+        Spring.CenterJointIndex = ResolveJoint(Skeleton, Spring.CenterJointName, Spring.CenterJointIndex);
         for (SpringBoneJointDescription& Joint : Spring.Joints) {
-            ResolveSpringJoint(Joint.JointName, Joint.JointIndex);
+            Joint.JointIndex = ResolveJoint(Skeleton, Joint.JointName, Joint.JointIndex);
         }
     }
+}
 
-    for (HumanoidBoneMapping& Entry : Bones) {
-        if (!Entry.JointName.empty()) {
-            const i32 Resolved = Skeleton.FindJointIndexByName(Entry.JointName);
-            if (Resolved >= 0) {
-                Entry.JointIndex = Resolved;
-            }
-        }
-        if (Entry.JointIndex >= 0 && std::cmp_greater_equal(Entry.JointIndex, Skeleton.Joints.size())) {
-            Entry.JointIndex = -1;
-        }
-        if (Entry.JointIndex >= 0 && Entry.JointName.empty()) {
-            Entry.JointName = Skeleton.Joints[static_cast<usize>(Entry.JointIndex)].Name;
+}  // namespace
+
+void HumanoidAvatarData::ResolveJointIndices(const SkeletonAssetData& Skeleton) {
+    ResolveSpringBoneJoints(Skeleton, SpringBones);
+    for (HumanoidBoneMapping& Bone : Bones) {
+        // A name that the skeleton lacks keeps the index the file gave.
+        const i32 Named = Bone.JointName.empty() ? -1 : Skeleton.FindJointIndexByName(Bone.JointName);
+        Bone.JointIndex = IndexInside(Skeleton, Named >= 0 ? Named : Bone.JointIndex);
+        if (Bone.JointIndex >= 0 && Bone.JointName.empty()) {
+            Bone.JointName = Skeleton.Joints[static_cast<usize>(Bone.JointIndex)].Name;
         }
     }
-
     for (BoneSocketDescription& Socket : Sockets) {
-        if (!Socket.JointName.empty()) {
-            Socket.JointIndex = Skeleton.FindJointIndexByName(Socket.JointName);
-        }
-        if (Socket.JointIndex >= 0 && std::cmp_greater_equal(Socket.JointIndex, Skeleton.Joints.size())) {
-            Socket.JointIndex = -1;
-        }
+        Socket.JointIndex = ResolveJoint(Skeleton, Socket.JointName, Socket.JointIndex);
         if (Socket.JointIndex < 0 && Socket.ParentBone != HumanoidBoneId::Invalid) {
             Socket.JointIndex = FindJointIndex(Socket.ParentBone);
             if (Socket.JointIndex >= 0) {

@@ -1154,6 +1154,67 @@ void AnimationEngine::Finish(AnimationFinishWorld TargetWorld, asset::AssetManag
     Impl->LastStep = Impl->Step;
 }
 
+namespace {
+
+// Per joint, the model matrix of the limb that moves it.
+std::vector<std::optional<core::Mat4>> LimbModelMatrices(
+    const asset::SkeletonAssetData& Skeleton,
+    const world::TransformComponent& Transform,
+    std::span<const RagdollLimbWorldPose> LimbPoses
+) {
+    const auto InverseOf = [](f32 Scale) {
+        return std::abs(Scale) > 1e-4f ? 1.0f / Scale : 1.0f;
+    };
+    const core::Quat ToModelRotation = glm::inverse(Transform.Rotation);
+    const core::Vec3 ToModelScale{
+        InverseOf(Transform.Scale.x),
+        InverseOf(Transform.Scale.y),
+        InverseOf(Transform.Scale.z)
+    };
+    std::vector<std::optional<core::Mat4>> Matrices(Skeleton.Joints.size());
+    for (const RagdollLimbWorldPose& Limb : LimbPoses) {
+        if (Limb.JointIndex < 0 || std::cmp_greater_equal(Limb.JointIndex, Matrices.size())) {
+            continue;
+        }
+        const auto Joint = static_cast<usize>(Limb.JointIndex);
+        const core::Vec3 FromEntity{Limb.WorldPosition.OffsetFrom(Transform.Position)};
+        const core::Vec3 Position = (ToModelRotation * FromEntity) * ToModelScale;
+        const core::Quat Rotation = glm::normalize(ToModelRotation * Limb.WorldRotation);
+        Matrices[Joint] = glm::translate(core::Mat4{1.0f}, Position) * glm::mat4_cast(Rotation) *
+            glm::scale(core::Mat4{1.0f}, Skeleton.Joints[Joint].BindScale);
+    }
+    return Matrices;
+}
+
+// A joint without a limb keeps its local pose under its parent.
+void PoseFromLimbs(
+    const asset::SkeletonAssetData& Skeleton,
+    std::span<const std::optional<core::Mat4>> LimbModels,
+    SkinnedMeshRuntimeComponent& MeshRun
+) {
+    const usize JointCount = Skeleton.Joints.size();
+    MeshRun.ModelSpaceMatrices.resize(JointCount, core::Mat4{1.0f});
+    MeshRun.SkinningMatrices.resize(JointCount, core::Mat4{1.0f});
+    for (usize Joint = 0; Joint < JointCount; ++Joint) {
+        const i32 Parent = Skeleton.Joints[Joint].ParentIndex;
+        const core::Mat4 ParentModel =
+            Parent >= 0 ? MeshRun.ModelSpaceMatrices[static_cast<usize>(Parent)] : core::Mat4{1.0f};
+        JointLocalTransform& Local = MeshRun.LocalPoses[Joint];
+        core::Mat4& Model = MeshRun.ModelSpaceMatrices[Joint];
+        if (LimbModels[Joint].has_value()) {
+            Model = *LimbModels[Joint];
+            const core::Mat4 LocalMatrix = glm::inverse(ParentModel) * Model;
+            Local.Translation = core::Vec3{LocalMatrix[3]};
+            Local.Rotation = core::ExtractRotation(LocalMatrix);
+        } else {
+            Model = ParentModel * Local.ToMatrix();
+        }
+        MeshRun.SkinningMatrices[Joint] = Model * Skeleton.Joints[Joint].InverseBindMatrix;
+    }
+}
+
+}  // namespace
+
 void AnimationEngine::ApplyRagdollWorldPoses(
     AnimationRagdollPoseWorld TargetWorld,
     asset::AssetManager& Assets,
@@ -1189,50 +1250,11 @@ void AnimationEngine::ApplyRagdollWorldPoses(
         return;
     }
 
-    const usize JointCount = SkeletonPtr->Joints.size();
-    if (MeshRun.LocalPoses.size() != JointCount) {
+    if (MeshRun.LocalPoses.size() != SkeletonPtr->Joints.size()) {
         InitializeBindPose(*SkeletonPtr, MeshRun.LocalPoses);
     }
     Run.PreviousLocalPoses = MeshRun.LocalPoses;
-    MeshRun.ModelSpaceMatrices.resize(JointCount, core::Mat4{1.0f});
-    MeshRun.SkinningMatrices.resize(JointCount, core::Mat4{1.0f});
-
-    const core::Quat InverseEntityRotation = glm::inverse(Transform->Rotation);
-    const core::Vec3 InverseScale{
-        (std::abs(Transform->Scale.x) > 1e-4f) ? (1.0f / Transform->Scale.x) : 1.0f,
-        (std::abs(Transform->Scale.y) > 1e-4f) ? (1.0f / Transform->Scale.y) : 1.0f,
-        (std::abs(Transform->Scale.z) > 1e-4f) ? (1.0f / Transform->Scale.z) : 1.0f,
-    };
-
-    std::vector<std::optional<core::Mat4>> LimbModelMatrices(JointCount);
-    for (const RagdollLimbWorldPose& Limb : LimbPoses) {
-        if (Limb.JointIndex < 0 || std::cmp_greater_equal(Limb.JointIndex, JointCount)) {
-            continue;
-        }
-        const auto JIndex = static_cast<usize>(Limb.JointIndex);
-        const core::Vec3 RelativeWorldF{Limb.WorldPosition.OffsetFrom(Transform->Position)};
-        const core::Vec3 ModelPosition = (InverseEntityRotation * RelativeWorldF) * InverseScale;
-        const core::Quat ModelRotation = glm::normalize(InverseEntityRotation * Limb.WorldRotation);
-
-        LimbModelMatrices[JIndex] = glm::translate(core::Mat4{1.0f}, ModelPosition) * glm::mat4_cast(ModelRotation) *
-            glm::scale(core::Mat4{1.0f}, SkeletonPtr->Joints[JIndex].BindScale);
-    }
-
-    for (usize JIndex = 0; JIndex < JointCount; ++JIndex) {
-        const i32 PIndex = SkeletonPtr->Joints[JIndex].ParentIndex;
-        const core::Mat4 ParentModel =
-            PIndex >= 0 ? MeshRun.ModelSpaceMatrices[static_cast<usize>(PIndex)] : core::Mat4{1.0f};
-        if (const std::optional<core::Mat4>& LimbModel = LimbModelMatrices[JIndex]) {
-            MeshRun.ModelSpaceMatrices[JIndex] = *LimbModel;
-            const core::Mat4 LocalMatrix = glm::inverse(ParentModel) * *LimbModel;
-            MeshRun.LocalPoses[JIndex].Translation = core::Vec3{LocalMatrix[3]};
-            MeshRun.LocalPoses[JIndex].Rotation = core::ExtractRotation(LocalMatrix);
-        } else {
-            MeshRun.ModelSpaceMatrices[JIndex] = ParentModel * MeshRun.LocalPoses[JIndex].ToMatrix();
-        }
-        MeshRun.SkinningMatrices[JIndex] =
-            MeshRun.ModelSpaceMatrices[JIndex] * SkeletonPtr->Joints[JIndex].InverseBindMatrix;
-    }
+    PoseFromLimbs(*SkeletonPtr, LimbModelMatrices(*SkeletonPtr, *Transform, LimbPoses), MeshRun);
 
     Run.RagdollDriven = true;
     Run.BasePoses.clear();
