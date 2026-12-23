@@ -614,6 +614,33 @@ TEST_CASE("A character is stopped by a layer that lists characters and walks thr
     CHECK(Harness.World.Get<plana::world::TransformComponent>(PassedThrough).Position.Z < -3.0);
 }
 
+TEST_CASE("Sphere collider lines are three circles of 32 sides at its radius", "[physics][primitives]") {
+    PhysicsTestHarness Harness;
+    const plana::world::EntityId Entity = Harness.World.Spawn("Ball");
+    const plana::core::WorldPosition64 Center{4.0, 1.0, -2.0};
+    Harness.World.AddOrReplace<plana::world::TransformComponent>(
+        Entity,
+        plana::world::TransformComponent{.Position = Center, .Scale = {2.0f, 2.0f, 2.0f}}
+    );
+    auto& Collider = Harness.World.AddOrReplace<plana::physics::ColliderComponent>(Entity);
+    Collider.Shape = plana::physics::ColliderShapeKind::Sphere;
+    Collider.RadiusM = 0.5f;
+    Harness.StepTicks();
+    Harness.Physics.EmitDebugDraw(
+        plana::physics::PhysicsDebugDrawWorld(Harness.World),
+        Harness.World.GetDebugDraw(),
+        Center,
+        {.DrawColliders = true}
+    );
+
+    const auto Lines = Harness.World.GetDebugDraw().GetLines();
+    CHECK(Lines.size() == 3u * 32u);
+    CHECK(std::ranges::all_of(Lines, [&](const plana::world::DebugLineCommand& Line) {
+        return std::abs(Line.Start.DistanceSquaredTo(Center) - 1.0) < 1.0e-4 &&
+            std::abs(Line.End.DistanceSquaredTo(Center) - 1.0) < 1.0e-4;
+    }));
+}
+
 TEST_CASE("Collider lines run between the corners of the shape that collides", "[physics][primitives]") {
     struct DrawnCollider {
         std::string_view MeshAssetPath;

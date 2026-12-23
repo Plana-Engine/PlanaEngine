@@ -14,6 +14,9 @@ namespace plana::physics {
 
 namespace {
 
+// As many sides as the built-in round meshes have, so the lines lie on them.
+constexpr u32 RoundColliderSegments = 32;
+
 void DrawWireCircle(
     world::DebugDrawBuffer& OutDebug,
     const core::WorldPosition64& Center,
@@ -46,8 +49,8 @@ void DrawWireCylinder(
     const core::Vec3 Forward = Rotation * core::Axis::Forward;
     const core::WorldPosition64 Top = Center.Translated(Up * HalfHeight);
     const core::WorldPosition64 Bottom = Center.Translated(-Up * HalfHeight);
-    DrawWireCircle(OutDebug, Top, Right, Forward, Radius, Color, 32);
-    DrawWireCircle(OutDebug, Bottom, Right, Forward, Radius, Color, 32);
+    DrawWireCircle(OutDebug, Top, Right, Forward, Radius, Color, RoundColliderSegments);
+    DrawWireCircle(OutDebug, Bottom, Right, Forward, Radius, Color, RoundColliderSegments);
     constexpr u32 SideCount = 8;
     for (u32 Index = 0; Index < SideCount; ++Index) {
         const f32 AngleRad = glm::two_pi<f32>() * static_cast<f32>(Index) / static_cast<f32>(SideCount);
@@ -173,7 +176,7 @@ void DrawCollider(
                 Placed.Center,
                 Collider.RadiusM * std::max({Scale.x, Scale.y, Scale.z}),
                 Color,
-                16,
+                RoundColliderSegments,
                 true,
                 1
             );

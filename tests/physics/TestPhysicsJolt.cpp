@@ -1250,7 +1250,7 @@ TEST_CASE("A tilted cylinder collider is drawn around its own axis", "[physics][
     Physics.EmitDebugDraw(physics::PhysicsDebugDrawWorld(SimWorld), SimWorld.GetDebugDraw(), Center, DebugSettings);
 
     const std::span<const world::DebugLineCommand> Lines = SimWorld.GetDebugDraw().GetLines();
-    REQUIRE(Lines.size() == 2u * 14u + 4u);
+    REQUIRE(Lines.size() == 2u * 32u + 8u);
     i32 SideLines = 0;
     for (const world::DebugLineCommand& Line : Lines) {
         for (const core::WorldPosition64& End : {Line.Start, Line.End}) {
@@ -1265,7 +1265,7 @@ TEST_CASE("A tilted cylinder collider is drawn around its own axis", "[physics][
             CHECK(std::hypot(Along.x, Along.y) == Catch::Approx(0.0f).margin(1e-4));
         }
     }
-    CHECK(SideLines == 4);
+    CHECK(SideLines == 8);
 
     Physics.Shutdown();
     Jobs.Shutdown();
