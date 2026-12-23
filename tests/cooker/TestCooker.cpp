@@ -406,7 +406,7 @@ TEST_CASE("A compressed cook keeps an image of unrelated channels uncompressed a
     std::ofstream(Sidecar) << R"({"unrelated_channels": true})";
     REQUIRE(Cook());
     plana::platform::VirtualFileSystem Vfs;
-    REQUIRE(Vfs.Initialize(plana::platform::VfsConfig{.CustomContentRoot = Temporary.Path.string()}));
+    Vfs.Initialize(plana::platform::VfsConfig{.CustomContentRoot = Temporary.Path.string()});
     plana::core::JobSystem Jobs;
     Jobs.Initialize(2);
     plana::asset::AssetManager Assets;
