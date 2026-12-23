@@ -35,10 +35,11 @@ ShaderRecipe RayQueryStage(
     std::string_view ModuleName,
     std::string_view FileName,
     std::string_view EntryPoint,
+    ShaderStage StageKind,
     std::string_view DebugName,
     rhi::ShaderHandle Shaders::* Slot
 ) {
-    ShaderRecipe Recipe = Stage(ModuleName, FileName, EntryPoint, ShaderStage::Compute, DebugName, Slot);
+    ShaderRecipe Recipe = Stage(ModuleName, FileName, EntryPoint, StageKind, DebugName, Slot);
     Recipe.NeedsRayQuery = true;
     return Recipe;
 }

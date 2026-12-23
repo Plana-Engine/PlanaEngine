@@ -162,7 +162,7 @@ struct AccelerationStructureSlot {
     BufferHandle StorageBuffer{};
     BufferHandle ScratchBuffer{};
     bool IsTopLevel = false;
-    BottomLevelGeometryDescription Geometry{};
+    BottomLevelDescription BottomLevel{};
     u32 MaxInstances = 0;
     std::array<BufferHandle, 2> InstanceBuffers{};
     u32 Generation = 1;

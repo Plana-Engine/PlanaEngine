@@ -158,11 +158,19 @@ std::vector<ShaderRecipe> EffectsShaderRecipes() {
             "ParticleRefractionFS",
             &Shaders::ParticleRefractionFs
         ),
-        RayQueryStage("ProbeGiTrace", "ProbeGiTrace.slang", "TraceMain", "GiTraceCS", &Shaders::GiTraceCs),
+        RayQueryStage(
+            "ProbeGiTrace",
+            "ProbeGiTrace.slang",
+            "TraceMain",
+            ShaderStage::Compute,
+            "GiTraceCS",
+            &Shaders::GiTraceCs
+        ),
         RayQueryStage(
             "ProbeGiUpdate",
             "ProbeGiUpdate.slang",
             "BlendIrradianceMain",
+            ShaderStage::Compute,
             "GiIrradianceBlendCS",
             &Shaders::GiIrradianceBlendCs
         ),
@@ -170,10 +178,18 @@ std::vector<ShaderRecipe> EffectsShaderRecipes() {
             "ProbeGiUpdate",
             "ProbeGiUpdate.slang",
             "BlendDistanceMain",
+            ShaderStage::Compute,
             "GiDistanceBlendCS",
             &Shaders::GiDistanceBlendCs
         ),
-        RayQueryStage("ProbeGiUpdate", "ProbeGiUpdate.slang", "RelocateMain", "GiRelocateCS", &Shaders::GiRelocateCs),
+        RayQueryStage(
+            "ProbeGiUpdate",
+            "ProbeGiUpdate.slang",
+            "RelocateMain",
+            ShaderStage::Compute,
+            "GiRelocateCS",
+            &Shaders::GiRelocateCs
+        ),
         Stage(
             "ProbeGiAtlas",
             "ProbeGiAtlas.slang",

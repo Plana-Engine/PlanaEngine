@@ -308,6 +308,7 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
                     .Opacity = std::clamp(Decal.Opacity, 0.0f, 1.0f),
                     .Roughness = std::clamp(Decal.Roughness, 0.0f, 1.0f),
                     .RoughnessBlend = std::clamp(Decal.RoughnessBlend, 0.0f, 1.0f),
+                    .WetnessRatio = std::clamp(Decal.WetnessRatio, 0.0f, 1.0f),
                     .CosFadeStart = std::cos(core::ToRadians(FadeStart).Value),
                     .CosFadeEnd = std::cos(core::ToRadians(FadeEnd).Value),
                     .SortOrder = Decal.SortOrder,

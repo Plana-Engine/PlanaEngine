@@ -40,7 +40,7 @@ bool Renderer::ImplState::PrepareDecals(const CameraData& Camera, u32 RingSlot, 
                 .RightAndTexture = Right,
                 .Up = ScaledAxis(Decal.Up, Decal.HalfExtentsM.y),
                 .Forward = ScaledAxis(Decal.Forward, Decal.HalfExtentsM.z),
-                .Center = core::Vec4{Center, 0.0f},
+                .CenterAndWetness = core::Vec4{Center, Decal.WetnessRatio},
                 .ColorAndOpacity = core::Vec4{Decal.Color, Decal.Opacity},
                 .Params = core::Vec4{Decal.Roughness, Decal.RoughnessBlend, Decal.CosFadeStart, Decal.CosFadeEnd},
             }

@@ -72,6 +72,7 @@ public:
     [[nodiscard]] u32 ResolveTexture(asset::AssetManager& Assets, std::string_view LogicalPath, bool WaitIfLoading);
     [[nodiscard]] bool IsMaterialDoubleSided(u32 MaterialIndex) const noexcept;
     [[nodiscard]] bool IsMaterialAlphaBlend(u32 MaterialIndex) const noexcept;
+    [[nodiscard]] bool IsMaterialAlphaMask(u32 MaterialIndex) const noexcept;
     [[nodiscard]] const GpuMaterialData* FindMaterialData(u32 MaterialIndex) const noexcept;
     void SetMaterialOverrides(std::shared_ptr<const MaterialOverrideMap> Overrides) noexcept;
     [[nodiscard]] std::span<const std::string> FindMeshMorphTargetNames(
