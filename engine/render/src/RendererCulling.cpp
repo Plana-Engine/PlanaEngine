@@ -48,7 +48,7 @@ bool Renderer::ImplState::PrepareOcclusionCulling(const FrameState& F) {
     Params.FrustumPlanes = F.CameraPlanes;
     Params.ViewProj = F.UnjitteredViewProj;
     Params.InstanceCount = F.PbrInstanceCount;
-    Params.IndirectSliceCapacity = F.IndirectSliceCapacity;
+    Params.IndirectSliceCapacity = F.PbrInstanceCount;
     Params.DepthPyramidLevelCount = Occlusion.LevelCount;
     Params.DepthSize = F.ViewSize;
     Params.DepthPyramidBaseSize = Occlusion.LevelSizes[0];
@@ -128,7 +128,7 @@ void Renderer::ImplState::RecordViewCulling(
     const auto CullView = [&](u32 ViewSlot, const std::array<core::Vec4, 6>& FrustumPlanes, u32 FilterFlags) {
         Push.FrustumPlanes = FrustumPlanes;
         Push.CountElementIndex = ViewSlot;
-        Push.IndirectBaseOffset = ViewSlot * F.IndirectSliceCapacity;
+        Push.IndirectBaseOffset = ViewSlot * F.PbrInstanceCount;
         Push.FilterFlags = FilterFlags;
         PassCommand.PushComputeConstants(Pipelines.CullPipeline, &Push, sizeof(Push), 0);
         PassCommand.Dispatch(InstanceCullGroups(F.PbrInstanceCount), 1, 1);

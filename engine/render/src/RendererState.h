@@ -444,7 +444,7 @@ struct Renderer::ImplState {
         PassCommand.PushConstants(Pipeline, &Push, sizeof(Push), 0);
         PassCommand.DrawIndexedIndirectCount(
             FrameBuffers.IndirectBuffers[F.RingSlot].GetHandle(),
-            static_cast<u64>(ViewSlot) * F.IndirectSliceCapacity * sizeof(rhi::DrawIndexedIndirectCommand),
+            static_cast<u64>(ViewSlot) * F.PbrInstanceCount * sizeof(rhi::DrawIndexedIndirectCommand),
             FrameBuffers.DrawCountBuffers[F.RingSlot].GetHandle(),
             ViewSlot * sizeof(u32),
             F.PbrInstanceCount
