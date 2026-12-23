@@ -43,7 +43,7 @@ struct ParticleEffectInstance {
     f32 AgeSec = 0.0f;
     f32 DetachedAgeSec = 0.0f;
     u32 PendingBursts = 0;
-    bool Enabled = true;
+    bool Emitting = true;
     core::ParticlePlayback Playback = core::ParticlePlayback::Continuous;
     bool Detached = false;
 
@@ -88,7 +88,7 @@ struct ParticleSourceState {
     core::ParticleEffectPath EffectPath;
     core::WorldPosition64 Origin{0.0, 0.0, 0.0};
     core::Vec3 Axis = core::Axis::Forward;
-    bool Enabled = true;
+    bool Emitting = true;
     core::ParticlePlayback Playback = core::ParticlePlayback::Continuous;
     u32 RequestedBursts = 0;
     f32 PlayedSec = 0.0f;

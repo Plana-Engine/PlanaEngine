@@ -402,9 +402,8 @@ void EditorSession::ImplState::OpenSelectedPrefab() {
         !world::FindPrefabInstanceOf(RuntimePtr->GetWorld(), Selection.GetActive(), Instance)) {
         return;
     }
-    const core::Result<void> Opened = ContentBrowser->OpenFileWindow(Instance.Prefab.GetPath());
-    StatusBanner =
-        Opened ? std::format("Opening '{}' in its own window", Instance.Prefab.GetPath()) : Opened.error().Message;
+    ContentBrowser->OpenFileWindow(Instance.Prefab.GetPath());
+    StatusBanner = ContentBrowser->GetStatus();
 }
 
 void EditorSession::ImplState::SetImmersive(bool On) {

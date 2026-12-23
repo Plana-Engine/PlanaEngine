@@ -1,5 +1,6 @@
 #pragma once
 
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -73,6 +74,10 @@ public:
     [[nodiscard]] core::Result<std::string> ResetParticleEffect(std::string_view Path);
 
 private:
+    [[nodiscard]] core::Result<std::string> ChangeParticleEffect(
+        std::string_view AskedPath,
+        const std::function<core::Result<void>(const std::string&)>& Change
+    );
     [[nodiscard]] world::World& MutableWorld() const noexcept;
     [[nodiscard]] UndoStep& RecordStep();
     [[nodiscard]] core::Result<void> CheckHoldsEntities() const;

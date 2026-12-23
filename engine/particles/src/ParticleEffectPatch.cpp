@@ -64,7 +64,7 @@ constexpr std::array ModuleLists{
 void PatchValues(Json& Target, const Json& Patch) {
     for (const auto& [Key, Value] : Patch.Members()) {
         if (Value.IsNull()) {
-            (void)Target.Erase(Key);
+            Target.Erase(Key);
         } else {
             Target[Key] = Value;
         }
@@ -97,7 +97,7 @@ void PatchValues(Json& Target, const Json& Patch) {
         PatchValues(Modules[Index], Change);
     }
     if (Modules.IsEmpty()) {
-        (void)Emitter.Erase(List.Key);
+        Emitter.Erase(List.Key);
     } else {
         Emitter[List.Key] = std::move(Modules);
     }
@@ -144,7 +144,7 @@ void SwitchRenderer(Json& Emitter, ParticleRendererType Renderer) {
             }
             PatchValues(Render[Key], Value);
         } else if (Value.IsNull()) {
-            (void)Render.Erase(Key);
+            Render.Erase(Key);
         } else {
             Render[Key] = Value;
         }
@@ -188,7 +188,7 @@ void SwitchRenderer(Json& Emitter, ParticleRendererType Renderer) {
         if (Key == "spawn" && Value.IsObject()) {
             PatchValues(Emitter["spawn"], Value);
         } else if (Value.IsNull()) {
-            (void)Emitter.Erase(Key);
+            Emitter.Erase(Key);
         } else {
             Emitter[Key] = Value;
         }
@@ -224,6 +224,26 @@ void SwitchRenderer(Json& Emitter, ParticleRendererType Renderer) {
     return {};
 }
 
+// An emitter's name or a module's type; empty for anything else in a list, such as a curve's key.
+[[nodiscard]] std::string NameInList(const Json& Element) {
+    return Element.StringOr("name", Element.StringOr("type"));
+}
+
+[[nodiscard]] bool IsNamedList(const Json& List) {
+    return List.IsNull() || (List.IsArray() && std::ranges::none_of(List.Elements(), [](const Json& Element) {
+                                 return NameInList(Element).empty();
+                             }));
+}
+
+[[nodiscard]] Json FindInList(const Json& List, std::string_view Name) {
+    for (const Json& Element : List.Elements()) {
+        if (NameInList(Element) == Name) {
+            return Element;
+        }
+    }
+    return {};
+}
+
 [[nodiscard]] Json DescribeSection(const ParticleSection& Section) {
     Json Described = Section.Fields.BuildJsonSchema();
     const ParticleEmitterDescription Defaults{};
@@ -243,19 +263,19 @@ void SwitchRenderer(Json& Emitter, ParticleRendererType Renderer) {
 
 Json ToKeyedParticleEffect(const Json& Root) {
     Json Keyed = Root;
-    (void)Keyed.Erase("schema_version");
+    Keyed.Erase("schema_version");
     Json Emitters = Json::MakeObject();
     Json Names = Json::MakeArray();
     for (const Json& Emitter : Root["emitters"].Elements()) {
         const std::string Name = Emitter.StringOr("name");
         Json Entry = Emitter;
-        (void)Entry.Erase("name");
+        Entry.Erase("name");
         for (const ModuleList& List : ModuleLists) {
             Json Modules = Json::MakeObject();
             for (const Json& Module : Emitter[List.Key].Elements()) {
                 Json& Values = Modules[Module.StringOr("type")];
                 Values = Module;
-                (void)Values.Erase("type");
+                Values.Erase("type");
             }
             if (!Modules.IsEmpty()) {
                 Entry[List.Key] = std::move(Modules);
@@ -280,12 +300,51 @@ core::Result<Json> PatchParticleEffect(const Json& Root, const Json& Patch) {
                 return core::Fail(std::move(Applied).error());
             }
         } else if (Value.IsNull()) {
-            (void)Patched.Erase(Key);
+            Patched.Erase(Key);
         } else {
             Patched[Key] = Value;
         }
     }
     return Patched;
+}
+
+Json RevertParticleEffectEdit(const Json& Before, const Json& After, const Json& Now) {
+    if (After == Now) {
+        return Before;
+    }
+    if (Before == After) {
+        return Now;
+    }
+    if (Before.IsObject() && After.IsObject() && Now.IsObject()) {
+        Json Reverted = Json::MakeObject();
+        for (const Json* const Side : {&Before, &Now}) {
+            for (const auto& [Key, Value] : Side->Members()) {
+                Json Kept = RevertParticleEffectEdit(Before[Key], After[Key], Now[Key]);
+                if (!Kept.IsNull()) {
+                    Reverted[Key] = std::move(Kept);
+                }
+            }
+        }
+        return Reverted;
+    }
+    if (IsNamedList(Before) && IsNamedList(After) && IsNamedList(Now)) {
+        Json Reverted = Json::MakeArray();
+        for (const Json* const Side : {&Before, &Now}) {
+            for (const Json& Element : Side->Elements()) {
+                const std::string Name = NameInList(Element);
+                if (!FindInList(Reverted, Name).IsNull()) {
+                    continue;
+                }
+                Json Kept =
+                    RevertParticleEffectEdit(FindInList(Before, Name), FindInList(After, Name), FindInList(Now, Name));
+                if (!Kept.IsNull()) {
+                    Reverted.PushBack(std::move(Kept));
+                }
+            }
+        }
+        return Reverted.IsEmpty() ? Json() : Reverted;
+    }
+    return Before;
 }
 
 Json BuildParticleEffectSchema() {

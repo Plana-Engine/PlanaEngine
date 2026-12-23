@@ -11,6 +11,14 @@ namespace plana::render::pipeline_recipes {
 std::vector<ShaderRecipe> SceneShaderRecipes() {
     return {
         Stage(
+            "DeformMesh",
+            "DeformMesh.slang",
+            "ComputeMain",
+            ShaderStage::Compute,
+            "DeformMeshCS",
+            &Shaders::DeformMeshCs
+        ),
+        Stage(
             "CullInstances",
             "CullInstances.slang",
             "ComputeMain",
@@ -93,6 +101,13 @@ std::vector<PipelineRecipe> ScenePipelineRecipes() {
     using rhi::CullMode;
     std::vector<PipelineRecipe> Out;
 
+    Out.push_back(Compute("DeformMeshPipeline", &Pipes::DeformMeshPipeline, [](const Shaders& S) {
+        return rhi::ComputePipelineDescription{
+            .ComputeShader = S.DeformMeshCs,
+            .PushConstantBytes = sizeof(DeformPushConstants),
+            .DebugName = "DeformMeshPipeline",
+        };
+    }));
     Out.push_back(Compute("GpuCullInstancesPipeline", &Pipes::CullPipeline, [](const Shaders& S) {
         return rhi::ComputePipelineDescription{
             .ComputeShader = S.CullCs,

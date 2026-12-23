@@ -17,7 +17,11 @@ namespace plana::render_extract {
 namespace {
 
 using ParticlesStepView = world::SystemWorld<
-    world::Reads<world::FixedTime, world::GlobalTransformComponent, world::ParticleEffectComponent>,
+    world::Reads<
+        world::FixedTime,
+        world::GlobalTransformComponent,
+        world::GlobalVisibilityComponent,
+        world::ParticleEffectComponent>,
     world::Writes<particles::ParticleInstances, world::ParticleEffectRuntimeComponent>,
     world::Sends<>,
     world::Takes<world::ParticleBurstRequest>>;
@@ -32,9 +36,11 @@ void StepParticlesWithSimulation(ViewType& TargetWorld, particles::ParticleSimul
     std::vector<particles::ParticleSourceState> Sources;
     TargetWorld.template Each<
         world::GlobalTransformComponent,
+        world::GlobalVisibilityComponent,
         world::ParticleEffectComponent,
         world::ParticleEffectRuntimeComponent>([&](world::EntityId Entity,
                                                    const world::GlobalTransformComponent& Transform,
+                                                   const world::GlobalVisibilityComponent& Visibility,
                                                    const world::ParticleEffectComponent& Component,
                                                    const world::ParticleEffectRuntimeComponent& Runtime) {
         const core::Uuid Id = TargetWorld.GetUuid(Entity);
@@ -49,7 +55,7 @@ void StepParticlesWithSimulation(ViewType& TargetWorld, particles::ParticleSimul
                 .EffectPath = Component.EffectPath,
                 .Origin = Transform.Position,
                 .Axis = Transform.GetForward(),
-                .Enabled = Component.Enabled,
+                .Emitting = Visibility.Visible,
                 .Playback = Component.Playback,
                 .RequestedBursts = RequestedBursts,
                 .PlayedSec = Runtime.PlayedSec,
@@ -70,7 +76,11 @@ void StepParticlesWithSimulation(ViewType& TargetWorld, particles::ParticleSimul
 }
 
 using ParticlesSystemWorld = world::SystemWorld<
-    world::Reads<world::FixedTime, world::GlobalTransformComponent, world::ParticleEffectComponent>,
+    world::Reads<
+        world::FixedTime,
+        world::GlobalTransformComponent,
+        world::GlobalVisibilityComponent,
+        world::ParticleEffectComponent>,
     world::Writes<particles::ParticleSimulation, particles::ParticleInstances, world::ParticleEffectRuntimeComponent>,
     world::Sends<>,
     world::Takes<world::ParticleBurstRequest>>;

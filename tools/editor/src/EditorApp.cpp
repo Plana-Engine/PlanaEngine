@@ -1,5 +1,8 @@
 #include "plana/editor/EditorApp.h"
 
+#include <chrono>
+#include <filesystem>
+#include <format>
 #include <memory>
 #include <optional>
 #include <span>
@@ -13,6 +16,7 @@
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/core/UiDrawList.h"
+#include "plana/core/Uuid.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/platform/InputActionMap.h"
 #include "plana/render/Renderer.h"
@@ -43,6 +47,20 @@ void MarkUndrawnEntity(world::World& WorldRef, world::EntityId Entity) {
     }
 }
 
+// A prefab's or an effect's own window has a file of its own, so its edits wait until that file is opened again.
+[[nodiscard]] std::filesystem::path GetUnsavedEditsPath(
+    const std::filesystem::path& ChatDirectory,
+    std::string_view GameName,
+    const runtime::Runtime& Engine
+) {
+    const std::string_view Game = GameName.empty() ? std::string_view("engine") : GameName;
+    if (!Engine.IsPreviewStageShown()) {
+        return ChatDirectory / std::format("unsaved_edits_{}.json", Game);
+    }
+    return ChatDirectory.parent_path() / "unsaved_window_edits" /
+        std::format("{}_{:016x}.json", Game, core::HashString64(Engine.GetLoadedScenePath()));
+}
+
 }  // namespace
 
 void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& FrameContext) {
@@ -56,6 +74,7 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
     if (const bool HadFocus = std::exchange(HadWindowFocus, HasFocus); HasFocus && !HadFocus) {
         ReadPreferences();
     }
+    AskAboutLeftoverEdits();
     UpdateImports();
     if (RuntimePtr->GetPlatform().TakeCloseRequest()) {
         AskAboutUnsaved(true, [this] {
@@ -134,6 +153,7 @@ void EditorSession::ImplState::OnBeforeRender(const runtime::FrameContext& Frame
     DrawGizmo(DrawList);
     RuntimePtr->TryGetRenderer()->SetUiDrawList(render::UiDrawLayer::Tools, std::move(DrawList));
     ++BuiltFrames;
+    Commands->KeepUnsavedEdits(std::chrono::steady_clock::now());
 }
 
 AiChatContextInfo EditorSession::ImplState::MakeChatContext() const {
@@ -164,6 +184,8 @@ void EditorSession::ImplState::OnInputStage(const runtime::FrameContext& Frame) 
     if (!Initialized || RuntimePtr == nullptr) {
         return;
     }
+    // Before the ticks, so an edit that makes one crash is already kept.
+    Commands->KeepUnsavedEdits(std::chrono::steady_clock::now());
     // Before the runtime takes the frame's input from an Editor that does not give it to the game; the buttons
     // and shortcuts run with the frame's UI (OnBeforeRender).
     if (Dialog != EditorDialog::None) {
@@ -252,12 +274,18 @@ bool EditorSession::Initialize(agent::EditorCommandRegistry& Commands, const Edi
     Impl->ReadPreferences();
     Impl->DirtyTuningDomains.clear();
 
+    ClaimedAiChatDirectory StateDirectory = ClaimAiChatStateDirectory(
+        Config.AiChatStateDirectory.empty() ? GetDefaultAiChatStateDirectory()
+                                            : platform::Utf8ToPath(Config.AiChatStateDirectory)
+    );
+    if (Config.KeepUnsavedEdits) {
+        Commands.GetUnsavedEditsFile().Open(
+            GetUnsavedEditsPath(StateDirectory.Directory, Impl->GetActiveGameName(), Commands.GetRuntime())
+        );
+    }
     Impl->ChatPanel = std::make_unique<AiChatPanel>(
         Commands,
-        ClaimAiChatStateDirectory(
-            Config.AiChatStateDirectory.empty() ? GetDefaultAiChatStateDirectory()
-                                                : platform::Utf8ToPath(Config.AiChatStateDirectory)
-        ),
+        std::move(StateDirectory),
         Config.AgentPort,
         Config.ConnectAiChatAtStart,
         Config.GameLibrary
@@ -309,6 +337,7 @@ void EditorSession::Shutdown() {
     }
 
     Impl->EndPointerDrag();
+    Impl->Commands->GetUnsavedEditsFile().Close();
     if (Impl->ChatPanel != nullptr) {
         Impl->ChatPanel->Shutdown();
         Impl->ChatPanel.reset();

@@ -152,9 +152,9 @@ struct FireEditor {
             Frame.SetKeyDown(platform::KeyCode::MouseLeft, Down);
             Frame.RecordKeyEvent(platform::KeyCode::MouseLeft, Down);
             Engine.GetPlatform().InjectInput(Frame);
-            (void)Engine.StepFrames(1);
+            Engine.StepFrames(1);
         }
-        (void)Engine.StepFrames(1);
+        Engine.StepFrames(1);
     }
 
     [[nodiscard]] core::Vec2 MiddleOf(std::string_view Name) const {
@@ -173,7 +173,7 @@ struct FireEditor {
     void SaveImage(std::string_view Name) {
         render::ImageRgba8 Image{};
         REQUIRE(Engine.RenderAndCaptureOffscreen(Image));
-        (void)test::SaveTestImage(Name, Image);
+        test::SaveTestImage(Name, Image);
     }
 };
 

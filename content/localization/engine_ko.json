@@ -32,6 +32,7 @@
   "editor.details.search": "Search Details",
   "editor.dialog.cancel": "Cancel",
   "editor.dialog.discard": "Don't Save",
+  "editor.dialog.discard_kept": "Discard",
   "editor.dialog.path_hint": "engine://scenes/foo.scene.json",
   "editor.dialog.search_hint": "Type to search",
   "editor.field.empty": " ",

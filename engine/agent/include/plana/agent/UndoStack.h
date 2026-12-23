@@ -68,7 +68,7 @@ public:
     void BeforeEntitySpawned(const core::Uuid& Id);
     void AfterTuningPatch(std::string_view Domain, const core::Json& Before);
     void AfterMaterialChange(core::Json OverridesBefore);
-    void AfterParticleEffectEdit(std::string_view Path, const core::Json& Before);
+    void AfterParticleEffectEdit(std::string_view Path, const core::Json& Before, const core::Json& Now);
     void BeforePrefabFileWrite(const std::string& PhysicalPath);
 
     [[nodiscard]] const EditSource& GetSource() const noexcept {
@@ -83,6 +83,10 @@ public:
     [[nodiscard]] std::vector<UndoChange> ListChanges(const runtime::Runtime& TargetRuntime) const;
     void ForgetEntities() noexcept {
         Entities.clear();
+    }
+
+    [[nodiscard]] const std::map<std::string, core::Json, std::less<>>& GetTuningBefore() const noexcept {
+        return TuningBefore;
     }
 
     [[nodiscard]] bool Changed(const core::Uuid& Entity, std::string_view Component, std::string_view Field) const;
@@ -105,6 +109,11 @@ private:
         std::map<std::string, ComponentBefore, std::less<>> Components;
     };
 
+    struct ParticleEffectEdit {
+        core::Json Before;
+        core::Json After;
+    };
+
     [[nodiscard]] EntityBefore& Touch(const core::Uuid& Id);
     [[nodiscard]] UndoStep MakeInverse(const runtime::Runtime& TargetRuntime) const;
     void RestoreEntities(runtime::Runtime& TargetRuntime, UndoResult& Result) const;
@@ -115,6 +124,12 @@ private:
         const std::string& Component,
         const ComponentBefore& Before,
         UndoResult& Result
+    );
+    [[nodiscard]] static core::Result<void> RevertParticleEffect(
+        runtime::Runtime& TargetRuntime,
+        const std::string& Path,
+        const ParticleEffectEdit& Edit,
+        UndoStep& Inverse
     );
     void RecordRestoredAsSceneEdits(
         runtime::Runtime& TargetRuntime,
@@ -128,7 +143,7 @@ private:
     std::vector<EntityBefore> Entities;
     std::map<std::string, core::Json, std::less<>> TuningBefore;
     std::optional<core::Json> MaterialsBefore;
-    std::map<std::string, core::Json, std::less<>> ParticleEffectsBefore;
+    std::map<std::string, ParticleEffectEdit, std::less<>> ParticleEffectEdits;
     std::map<std::string, std::optional<std::vector<u8>>, std::less<>> PrefabFilesBefore;
 };
 

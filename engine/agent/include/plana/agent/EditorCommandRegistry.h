@@ -10,6 +10,7 @@
 
 #include "plana/agent/EditSource.h"
 #include "plana/agent/UndoStack.h"
+#include "plana/agent/UnsavedEditsFile.h"
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
@@ -32,6 +33,7 @@ struct SceneLoadParams;
 struct SceneSaveParams;
 struct SceneChangesParams;
 struct SceneDiscardParams;
+struct SceneRecoverParams;
 struct NavigationBakeParams;
 struct SceneReloadParams;
 struct SceneClearParams;
@@ -201,6 +203,14 @@ public:
         return RebuildRestart;
     }
 
+    [[nodiscard]] UnsavedEditsFile& GetUnsavedEditsFile() noexcept {
+        return UnsavedEdits;
+    }
+    // Called every frame by the Editor.
+    void KeepUnsavedEdits(UnsavedEditsFile::TimePoint Now) {
+        UnsavedEdits.Update(TargetRuntime, Undo, CommandsRun, Now);
+    }
+
 private:
     [[nodiscard]] static std::vector<EditorCommand> BuildCommands(const world::World& SourceWorld);
     static void AddWorldQueryCommands(std::vector<EditorCommand>& Table);
@@ -284,6 +294,7 @@ private:
         WorldEditor& Editor,
         const SceneDiscardParams& Params
     );
+    [[nodiscard]] core::Result<core::Json> HandleSceneRecover(const SceneRecoverParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleNavigationBake(const NavigationBakeParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleSceneReload(const SceneReloadParams& Params);
     [[nodiscard]] core::Result<core::Json> HandleSceneClear(const SceneClearParams& Params);
@@ -336,6 +347,7 @@ private:
     runtime::Runtime& TargetRuntime;
     const EditSource* RunningSource = nullptr;
     UndoStack Undo;
+    UnsavedEditsFile UnsavedEdits;
     u64 CommandsRun = 0;
     u64 CommandsFailed = 0;
     bool QuitRequested = false;

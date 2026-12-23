@@ -37,7 +37,7 @@ void EmitContinuous(ParticleEffectInstance& Instance, f32 FrameDeltaSec) {
     for (usize Index = 0; Index < Instance.Emitters.size(); ++Index) {
         const ParticleEmitterDescription& Emitter = Instance.Emitters[Index];
         ParticleEmitterState& State = Instance.States[Index];
-        const bool Emitting = Instance.Enabled && !Instance.Detached &&
+        const bool Emitting = Instance.Emitting && !Instance.Detached &&
             (Instance.Playback == core::ParticlePlayback::Continuous || (Instance.AgeSec < Emitter.Spawn.DurationSec));
         if (!Emitting) {
             State.SpawnCarry = 0.0f;
@@ -229,14 +229,14 @@ void ParticleSimulation::Step(
         }
         Instance.Detached = false;
         Instance.DetachedAgeSec = 0.0f;
-        Instance.Enabled = Source.Enabled;
+        Instance.Emitting = Source.Emitting;
         Instance.Playback = Source.Playback;
         Instance.Origin = Source.Origin;
         Instance.Axis = Source.Axis;
         if (RefreshInstance(Instance)) {
             Source.PlayedSec = 0.0f;
         }
-        if (Source.Enabled && Instance.Source != nullptr) {
+        if (Source.Emitting && Instance.Source != nullptr) {
             Instance.PendingBursts += Source.RequestedBursts;
         }
         if (Source.Playback == core::ParticlePlayback::Continuous || Paused) {

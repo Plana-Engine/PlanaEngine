@@ -93,9 +93,6 @@ inline constexpr f32 FogLightResetThreshold = 0.1f;
 
 struct SelectedOutlineDrawItem {
     core::Mat4 CameraRelativeModel{1.0f};
-    u32 FirstIndex = 0;
-    u32 IndexCount = 0;
-    i32 BaseVertex = 0;
     u32 MaterialIndex = 0;
     core::Vec2 UvScale{1.0f, 1.0f};
     f32 TintAlpha = 1.0f;
@@ -104,9 +101,6 @@ struct SelectedOutlineDrawItem {
 
 struct TransparentDrawItem {
     u32 InstanceIndex = 0;
-    u32 FirstIndex = 0;
-    u32 IndexCount = 0;
-    i32 BaseVertex = 0;
     bool DoubleSided = false;
     f32 CameraDepthSquared = 0.0f;
     u64 TieKey = 0;
@@ -115,12 +109,13 @@ struct TransparentDrawItem {
 
 struct CustomOpaqueDrawItem {
     u32 InstanceIndex = 0;
-    u32 FirstIndex = 0;
-    u32 IndexCount = 0;
-    i32 BaseVertex = 0;
     bool DoubleSided = false;
     std::string CustomShaderPath;
 };
+
+inline void DrawInstance(rhi::CommandList& Command, const GpuInstanceData& Instance) {
+    Command.DrawIndexed(Instance.IndexCount, 1, Instance.FirstIndex, Instance.BaseVertex, 0);
+}
 
 [[nodiscard]] constexpr u32 MainViewOf(u32 InstanceFlags) noexcept {
     return ((InstanceFlags & interop::InstanceFlagDoubleSided) != 0u ? interop::MainViewDoubleSidedBit : 0u) |

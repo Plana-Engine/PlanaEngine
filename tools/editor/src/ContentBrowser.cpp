@@ -398,14 +398,13 @@ void ContentBrowserPanel::ClickTile(usize Index) {
     ClickedPath = DoubleClick ? std::string{} : Path;
     ClickedAtSec = NowSec;
     if (DoubleClick) {
-        (void)OpenFileWindow(Path);
+        OpenFileWindow(Path);
     }
 }
 
-core::Result<void> ContentBrowserPanel::OpenFileWindow(const std::string& Path) {
+void ContentBrowserPanel::OpenFileWindow(const std::string& Path) {
     const core::Result<void> Opened = Windows.Open(*RuntimePtr, Path, EditorExecutablePath, NowSec);
     StatusLine = Opened ? std::format("Opening {} in its own window", TileLabel(Path)) : Opened.error().Message;
-    return Opened;
 }
 
 bool ContentBrowserPanel::IsShowingContents() const noexcept {

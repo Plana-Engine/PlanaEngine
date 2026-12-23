@@ -2,6 +2,39 @@
 
 namespace plana::render {
 
+namespace {
+
+[[nodiscard]] rhi::RenderAttachment CubeFaceAttachment(rhi::TextureHandle Cube, u32 Mip, u32 Face) {
+    return rhi::RenderAttachment{
+        .Texture = Cube,
+        .LoadClear = false,
+        .UseSubresource = true,
+        .MipLevel = Mip,
+        .ArrayLayer = Face,
+    };
+}
+
+void DrawIblBake(
+    rhi::CommandList& Command,
+    rhi::GraphicsPipelineHandle Pipeline,
+    const rhi::RenderAttachment& Target,
+    u32 Dimension,
+    const IblBakePushConstants& Push
+) {
+    rhi::RenderingInfo Info{};
+    Info.RenderAreaWidth = Dimension;
+    Info.RenderAreaHeight = Dimension;
+    Info.ColorAttachments.push_back(Target);
+    Command.BeginRendering(Info);
+    Command.SetFullscreenViewport(Dimension, Dimension);
+    Command.BindGraphicsPipeline(Pipeline);
+    Command.PushConstants(Pipeline, &Push, sizeof(Push), 0);
+    Command.Draw(3, 1, 0, 0);
+    Command.EndRendering();
+}
+
+}  // namespace
+
 bool Renderer::ImplState::EnsureLocalShadowAtlas(u32 Resolution) {
     if (Shadows.LocalShadowAtlas.IsValid() && Shadows.LocalShadowAtlasResolution == Resolution) {
         return true;
@@ -175,10 +208,6 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
     std::array<core::Mat4, 4>& CascadeMatrices = F.CascadeMatrices;
     RenderGraphBufferHandle& RenderGraphInstances = F.RenderGraphInstances;
     RenderGraphBufferHandle& RenderGraphMaterials = F.RenderGraphMaterials;
-    RenderGraphBufferHandle& RenderGraphSkinVertex = F.RenderGraphSkinVertex;
-    RenderGraphBufferHandle& RenderGraphBones = F.RenderGraphBones;
-    RenderGraphBufferHandle& RenderGraphMorphDeltas = F.RenderGraphMorphDeltas;
-    RenderGraphBufferHandle& RenderGraphActiveMorphs = F.RenderGraphActiveMorphs;
     RenderGraphBufferHandle& RenderGraphIndirect = F.RenderGraphIndirect;
     RenderGraphBufferHandle& RenderGraphCounts = F.RenderGraphCounts;
     RenderGraphBufferHandle& RenderGraphExtraVertex = F.RenderGraphExtraVertex;
@@ -201,10 +230,7 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
                 Builder.ReadBuffer(RenderGraphInstances, rhi::ResourceState::ShaderRead);
                 Builder.ReadBuffer(RenderGraphMaterials, rhi::ResourceState::ShaderRead);
                 Builder.ReadBuffer(RenderGraphExtraVertex, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(RenderGraphSkinVertex, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(RenderGraphBones, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(RenderGraphMorphDeltas, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(RenderGraphActiveMorphs, rhi::ResourceState::ShaderRead);
+                Builder.ReadBuffer(F.RenderGraphVertices, rhi::ResourceState::VertexAndIndexBuffer);
                 Builder.ReadBuffer(RenderGraphIndirect, rhi::ResourceState::IndirectArgument);
                 Builder.ReadBuffer(RenderGraphCounts, rhi::ResourceState::IndirectArgument);
             },
@@ -229,10 +255,6 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
                 Push.InstanceBufferBindless = FrameBuffers.InstanceBindless[RingSlot];
                 Push.MaterialBufferBindless = AssetCache.GetMaterialBindlessIndex();
                 Push.ExtraVertexBufferBindless = AssetCache.GetExtraVertexBindlessIndex();
-                Push.SkinVertexBufferBindless = AssetCache.GetSkinVertexBindlessIndex();
-                Push.BonePaletteBufferBindless = FrameBuffers.BonePaletteBindless[RingSlot];
-                Push.MorphDeltaBufferBindless = AssetCache.GetMorphDeltaBindlessIndex();
-                Push.ActiveMorphBufferBindless = FrameBuffers.ActiveMorphBindless[RingSlot];
                 PassCommand.PushConstants(Pipeline, &Push, sizeof(Push), 0);
 
                 const u64 CommandOffset =
@@ -266,10 +288,7 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
                 Builder.ReadBuffer(RenderGraphInstances, rhi::ResourceState::ShaderRead);
                 Builder.ReadBuffer(RenderGraphMaterials, rhi::ResourceState::ShaderRead);
                 Builder.ReadBuffer(RenderGraphExtraVertex, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(RenderGraphSkinVertex, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(RenderGraphBones, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(RenderGraphMorphDeltas, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(RenderGraphActiveMorphs, rhi::ResourceState::ShaderRead);
+                Builder.ReadBuffer(F.RenderGraphVertices, rhi::ResourceState::VertexAndIndexBuffer);
                 Builder.ReadBuffer(RenderGraphIndirect, rhi::ResourceState::IndirectArgument);
                 Builder.ReadBuffer(RenderGraphCounts, rhi::ResourceState::IndirectArgument);
             },
@@ -291,10 +310,6 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
                     Push.InstanceBufferBindless = FrameBuffers.InstanceBindless[RingSlot];
                     Push.MaterialBufferBindless = AssetCache.GetMaterialBindlessIndex();
                     Push.ExtraVertexBufferBindless = AssetCache.GetExtraVertexBindlessIndex();
-                    Push.SkinVertexBufferBindless = AssetCache.GetSkinVertexBindlessIndex();
-                    Push.BonePaletteBufferBindless = FrameBuffers.BonePaletteBindless[RingSlot];
-                    Push.MorphDeltaBufferBindless = AssetCache.GetMorphDeltaBindlessIndex();
-                    Push.ActiveMorphBufferBindless = FrameBuffers.ActiveMorphBindless[RingSlot];
                     PassCommand.PushConstants(Pipeline, &Push, sizeof(Push), 0);
 
                     const u32 Slot = interop::IndirectViewLocalShadow0 + TileIndex;
@@ -328,12 +343,13 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(
     const bool SameSkyTexture =
         SkyTexture == Ibl.BakedSkyTexture && Environment.SkyYawRadians == Ibl.BakedSkyYawRadians;
     const bool IsPanorama = SkyTexture != rhi::Device::InvalidBindlessIndex;
+    const bool SunLit = Environment.SunIntensity > 0.0f;
     const RenderAdvancedSettings& Advanced = ActiveScene.PostProcess.Advanced;
     const SkyCubeSizes Cubes = IsPanorama ? PanoramaSkyCubes(Advanced.SkyPanoramaCubeResolution)
                                           : GradientSkyCubes(Advanced.SkyGradientCubeResolution);
     if (!Ibl.IblDirty && Ibl.BrdfLutBaked && SameSkyTexture && Cubes == Ibl.CubeSizes &&
         Advanced.SkyLightSampleCount == Ibl.BakedSampleCount && !VectorDiff(SafeSunDirection, Ibl.BakedSunDirection) &&
-        !VectorDiff(Environment.SkyZenithColor, Ibl.BakedZenith) &&
+        SunLit == Ibl.BakedSunLit && !VectorDiff(Environment.SkyZenithColor, Ibl.BakedZenith) &&
         !VectorDiff(Environment.SkyHorizonColor, Ibl.BakedHorizon) &&
         !VectorDiff(Environment.GroundColor, Ibl.BakedGround)) {
         return;
@@ -348,28 +364,12 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(
     const bool Baked = RhiDevice.ImmediateSubmit([&](rhi::CommandList& BakeCommand) {
         BakeCommand
             .TextureTransition(Ibl.SkyCubeTexture, rhi::ResourceState::Undefined, rhi::ResourceState::ColorAttachment);
-        BakeCommand.BindGraphicsPipeline(Pipelines.IblCubeBakePipeline);
         for (u32 Mip = 0; Mip < Cubes.SkyMips; ++Mip) {
             const u32 MipDimension = std::max(1u, Cubes.SkyDimension >> Mip);
             for (u32 Face = 0; Face < 6u; ++Face) {
-                rhi::RenderingInfo Info{};
-                Info.RenderAreaWidth = MipDimension;
-                Info.RenderAreaHeight = MipDimension;
-                Info.ColorAttachments.push_back(
-                    rhi::RenderAttachment{
-                        .Texture = Ibl.SkyCubeTexture,
-                        .LoadClear = false,
-                        .Store = true,
-                        .UseSubresource = true,
-                        .MipLevel = Mip,
-                        .ArrayLayer = Face,
-                    }
-                );
-                BakeCommand.BeginRendering(Info);
-                BakeCommand.SetFullscreenViewport(MipDimension, MipDimension);
-
                 IblBakePushConstants Push{};
                 Push.SunDirectionAndRoughness = core::Vec4{SafeSunDirection, 0.0f};
+                Push.SunLit = SunLit ? 1u : 0u;
                 Push.ZenithColor = core::Vec4{Environment.SkyZenithColor, 1.0f};
                 Push.HorizonColor = core::Vec4{Environment.SkyHorizonColor, 1.0f};
                 Push.GroundColor = core::Vec4{Environment.GroundColor, 1.0f};
@@ -380,9 +380,13 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(
                 Push.SkyTextureBindless = SkyTexture;
                 Push.SkyYawRadians = Environment.SkyYawRadians;
                 Push.PanoramaCubeDimension = MipDimension;
-                BakeCommand.PushConstants(Pipelines.IblCubeBakePipeline, &Push, sizeof(Push), 0);
-                BakeCommand.Draw(3, 1, 0, 0);
-                BakeCommand.EndRendering();
+                DrawIblBake(
+                    BakeCommand,
+                    Pipelines.IblCubeBakePipeline,
+                    CubeFaceAttachment(Ibl.SkyCubeTexture, Mip, Face),
+                    MipDimension,
+                    Push
+                );
             }
         }
         BakeCommand
@@ -393,33 +397,20 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(
             rhi::ResourceState::Undefined,
             rhi::ResourceState::ColorAttachment
         );
-        BakeCommand.BindGraphicsPipeline(Pipelines.IblCubeBakePipeline);
         for (u32 Face = 0; Face < 6u; ++Face) {
-            rhi::RenderingInfo Info{};
-            Info.RenderAreaWidth = IrradianceCubeDimension;
-            Info.RenderAreaHeight = IrradianceCubeDimension;
-            Info.ColorAttachments.push_back(
-                rhi::RenderAttachment{
-                    .Texture = Ibl.IrradianceCubeTexture,
-                    .LoadClear = false,
-                    .Store = true,
-                    .UseSubresource = true,
-                    .MipLevel = 0,
-                    .ArrayLayer = Face,
-                }
-            );
-            BakeCommand.BeginRendering(Info);
-            BakeCommand.SetFullscreenViewport(IrradianceCubeDimension, IrradianceCubeDimension);
-
             IblBakePushConstants Push{};
             Push.Mode = 1;
             Push.FaceIndex = Face;
             Push.SourceCubeBindless = Ibl.SkyCubeBindless;
             Push.SampleCount = Advanced.SkyLightSampleCount;
             Push.PanoramaCubeDimension = PanoramaCubeDimension;
-            BakeCommand.PushConstants(Pipelines.IblCubeBakePipeline, &Push, sizeof(Push), 0);
-            BakeCommand.Draw(3, 1, 0, 0);
-            BakeCommand.EndRendering();
+            DrawIblBake(
+                BakeCommand,
+                Pipelines.IblCubeBakePipeline,
+                CubeFaceAttachment(Ibl.IrradianceCubeTexture, 0, Face),
+                IrradianceCubeDimension,
+                Push
+            );
         }
         BakeCommand.TextureTransition(
             Ibl.IrradianceCubeTexture,
@@ -432,27 +423,10 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(
             rhi::ResourceState::Undefined,
             rhi::ResourceState::ColorAttachment
         );
-        BakeCommand.BindGraphicsPipeline(Pipelines.IblCubeBakePipeline);
         for (u32 Mip = 0; Mip < PrefilterCubeMips; ++Mip) {
             const u32 MipDimension = std::max(1u, Cubes.PrefilterDimension >> Mip);
             const f32 Roughness = static_cast<f32>(Mip) / static_cast<f32>(PrefilterCubeMips - 1u);
             for (u32 Face = 0; Face < 6u; ++Face) {
-                rhi::RenderingInfo Info{};
-                Info.RenderAreaWidth = MipDimension;
-                Info.RenderAreaHeight = MipDimension;
-                Info.ColorAttachments.push_back(
-                    rhi::RenderAttachment{
-                        .Texture = Ibl.PrefilteredCubeTexture,
-                        .LoadClear = false,
-                        .Store = true,
-                        .UseSubresource = true,
-                        .MipLevel = Mip,
-                        .ArrayLayer = Face,
-                    }
-                );
-                BakeCommand.BeginRendering(Info);
-                BakeCommand.SetFullscreenViewport(MipDimension, MipDimension);
-
                 IblBakePushConstants Push{};
                 Push.SunDirectionAndRoughness = core::Vec4{SafeSunDirection, Roughness};
                 Push.Mode = 2;
@@ -460,9 +434,13 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(
                 Push.SourceCubeBindless = Ibl.SkyCubeBindless;
                 Push.SampleCount = Advanced.SkyLightSampleCount;
                 Push.PanoramaCubeDimension = PanoramaCubeDimension;
-                BakeCommand.PushConstants(Pipelines.IblCubeBakePipeline, &Push, sizeof(Push), 0);
-                BakeCommand.Draw(3, 1, 0, 0);
-                BakeCommand.EndRendering();
+                DrawIblBake(
+                    BakeCommand,
+                    Pipelines.IblCubeBakePipeline,
+                    CubeFaceAttachment(Ibl.PrefilteredCubeTexture, Mip, Face),
+                    MipDimension,
+                    Push
+                );
             }
         }
         BakeCommand.TextureTransition(
@@ -477,26 +455,16 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(
                 rhi::ResourceState::Undefined,
                 rhi::ResourceState::ColorAttachment
             );
-            rhi::RenderingInfo LutInfo{};
-            LutInfo.RenderAreaWidth = BrdfLutDimension;
-            LutInfo.RenderAreaHeight = BrdfLutDimension;
-            LutInfo.ColorAttachments.push_back(
-                rhi::RenderAttachment{
-                    .Texture = Ibl.BrdfLutTexture,
-                    .LoadClear = false,
-                    .Store = true,
-                }
-            );
-            BakeCommand.BeginRendering(LutInfo);
-            BakeCommand.SetFullscreenViewport(BrdfLutDimension, BrdfLutDimension);
-            BakeCommand.BindGraphicsPipeline(Pipelines.IblBrdfLutPipeline);
-
             IblBakePushConstants Push{};
             Push.Mode = 3;
             Push.SampleCount = 128;
-            BakeCommand.PushConstants(Pipelines.IblBrdfLutPipeline, &Push, sizeof(Push), 0);
-            BakeCommand.Draw(3, 1, 0, 0);
-            BakeCommand.EndRendering();
+            DrawIblBake(
+                BakeCommand,
+                Pipelines.IblBrdfLutPipeline,
+                rhi::RenderAttachment{.Texture = Ibl.BrdfLutTexture, .LoadClear = false},
+                BrdfLutDimension,
+                Push
+            );
             BakeCommand.TextureTransition(
                 Ibl.BrdfLutTexture,
                 rhi::ResourceState::ColorAttachment,
@@ -510,6 +478,7 @@ void Renderer::ImplState::BakeIblEnvironmentIfNeeded(
 
     Ibl.BrdfLutBaked = true;
     Ibl.BakedSunDirection = SafeSunDirection;
+    Ibl.BakedSunLit = SunLit;
     Ibl.BakedZenith = Environment.SkyZenithColor;
     Ibl.BakedHorizon = Environment.SkyHorizonColor;
     Ibl.BakedGround = Environment.GroundColor;

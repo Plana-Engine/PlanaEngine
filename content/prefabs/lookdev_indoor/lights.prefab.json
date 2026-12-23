@@ -14,13 +14,6 @@
         "ChildOf": {
           "parent": "Lights"
         },
-        "DirectionalLight": {
-          "color": [1.0, 1.0, 1.0],
-          "contact_shadow_length_m": 0.15,
-          "illuminance_lux": 0.0,
-          "shadow_max_distance_m": 40.0,
-          "shadow_normal_bias_m": 0.012
-        },
         "Environment": {
           "ground_color": [0.25, 0.2, 0.16],
           "sky_horizon_color": [0.62, 0.58, 0.52],

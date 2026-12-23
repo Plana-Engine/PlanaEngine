@@ -420,20 +420,13 @@ core::Result<std::vector<core::Uuid>> Runtime::LoadSceneWithUnsavedEdits(
         Edits = Self->PlayStart.SceneEdits;
     }
 
-    std::string Text;
-    if (!LogicalPath.empty()) {
-        core::Result<std::string> Read = Self->Vfs.ReadText(LogicalPath);
-        if (!Read) {
-            return core::Fail(std::move(Read).error().WithContext("scene"));
-        }
-        Text = *std::move(Read);
-    }
-    const core::Result<core::Json> FileRoot = Self->SceneRootForEdits(LogicalPath, Text);
-    if (!FileRoot) {
-        return core::Fail(FileRoot.error());
+    core::Result<SceneFileForEdits> File = Self->ReadSceneFileForEdits(LogicalPath);
+    if (!File) {
+        return core::Fail(std::move(File).error());
     }
     world::SceneEditSet LeftEdits = Self->SceneEdits;
-    if (core::Result<void> Loaded = LoadSceneJson(LogicalPath, *FileRoot, Text, Edits.IsEmpty() ? Save : nullptr);
+    if (core::Result<void> Loaded =
+            LoadSceneJson(LogicalPath, File->Root, File->Text, Edits.IsEmpty() ? Save : nullptr);
         !Loaded) {
         return core::Fail(std::move(Loaded).error());
     }
@@ -447,6 +440,31 @@ core::Result<std::vector<core::Uuid>> Runtime::LoadSceneWithUnsavedEdits(
     if (EntersPlayStartScene) {
         Self->PlayStart.SceneEdits.Clear();
     }
+    return PutEditsOnLoadedScene(LogicalPath, *std::move(File), std::move(Edits), Save);
+}
+
+core::Result<Runtime::SceneFileForEdits> Runtime::Impl::ReadSceneFileForEdits(std::string_view LogicalPath) const {
+    std::string Text;
+    if (!LogicalPath.empty()) {
+        core::Result<std::string> Read = Vfs.ReadText(LogicalPath);
+        if (!Read) {
+            return core::Fail(std::move(Read).error().WithContext("scene"));
+        }
+        Text = *std::move(Read);
+    }
+    core::Result<core::Json> Root = SceneRootForEdits(LogicalPath, Text);
+    if (!Root) {
+        return core::Fail(std::move(Root).error());
+    }
+    return SceneFileForEdits{.Root = *std::move(Root), .Text = std::move(Text)};
+}
+
+core::Result<std::vector<core::Uuid>> Runtime::PutEditsOnLoadedScene(
+    std::string_view LogicalPath,
+    SceneFileForEdits File,
+    world::SceneEditSet Edits,
+    const gameplay::SaveGameContents* Save
+) {
     std::vector<core::Uuid> Skipped;
     if (Edits.IsEmpty()) {
         return Skipped;
@@ -454,14 +472,42 @@ core::Result<std::vector<core::Uuid>> Runtime::LoadSceneWithUnsavedEdits(
     // Which edits belong to a prefab instance is known only once the scene is in the world.
     world::SceneEditSet SceneFileEdits = Edits;
     const core::Json InstanceEdits = world::TakeInstanceEdits(Self->ActiveWorld, SceneFileEdits);
-    core::Json EditedRoot = *FileRoot;
-    SceneFileEdits.ApplyTo(EditedRoot, Skipped);
-    core::Result<void> Loaded = LoadSceneJson(LogicalPath, EditedRoot, std::move(Text), Save, InstanceEdits);
+    SceneFileEdits.ApplyTo(File.Root, Skipped);
+    core::Result<void> Loaded = LoadSceneJson(LogicalPath, File.Root, std::move(File.Text), Save, InstanceEdits);
     Self->SceneEdits = std::move(Edits);
     if (!Loaded) {
         return core::Fail(std::move(Loaded).error().WithContext("scene with its unsaved edits"));
     }
     return Skipped;
+}
+
+core::Result<std::vector<core::Uuid>> Runtime::LoadSceneWithEdits(
+    std::string_view LogicalPath,
+    world::SceneEditSet Edits
+) {
+    if (LogicalPath.empty()) {
+        ClearWorldScene();
+    }
+    core::Result<SceneFileForEdits> File = Self->ReadSceneFileForEdits(LogicalPath);
+    if (!File) {
+        return core::Fail(std::move(File).error());
+    }
+    if (core::Result<void> Loaded = LoadSceneJson(LogicalPath, File->Root, File->Text); !Loaded) {
+        return core::Fail(std::move(Loaded).error());
+    }
+    core::Result<std::vector<core::Uuid>> Skipped =
+        PutEditsOnLoadedScene(LogicalPath, *std::move(File), std::move(Edits), nullptr);
+    ResetRuntimeSession();
+    Self->PlayStart = {};
+    return Skipped;
+}
+
+UnsavedScene Runtime::GetUnsavedScene() const {
+    const Impl::PlayStartState& Start = Self->PlayStart;
+    if (Start.Started && Start.ScenePath != Self->WatchedSceneLogicalPath && !Start.SceneEdits.IsEmpty()) {
+        return {.Path = Start.ScenePath, .Edits = Start.SceneEdits};
+    }
+    return {.Path = Self->WatchedSceneLogicalPath, .Edits = Self->SceneEdits};
 }
 
 void Runtime::TakeTickEndRequests() {
@@ -605,12 +651,6 @@ core::Result<core::Json> Runtime::SaveFastRestart() const {
     if (GetLoadedScenePath().empty()) {
         return core::Fail(core::ErrorCode::Refused, "no scene is loaded; a Fast Restart names the scene to load again");
     }
-    core::Json UnsavedEffects = core::Json::MakeObject();
-    for (const auto& [Path, Edit] : Self->ParticleEdits) {
-        if (Edit.IsUnsaved()) {
-            UnsavedEffects[Path] = Edit.Root;
-        }
-    }
     const gameplay::FastRestartRun Run{
         .Tick = Self->Stats.SimTicksExecuted,
         .Paused = Self->SimulationPaused,
@@ -619,7 +659,7 @@ core::Result<core::Json> Runtime::SaveFastRestart() const {
         .PlayStartScene = Self->PlayStart.ScenePath,
         .PlayStartTick = Self->PlayStart.Tick,
         .PlayStartSceneEdits = Self->PlayStart.SceneEdits.ToJson(),
-        .UnsavedParticleEffects = std::move(UnsavedEffects),
+        .UnsavedParticleEffects = DescribeUnsavedParticleEffects(),
     };
     return gameplay::SaveGameToJson(Self->ActiveWorld, GetLoadedScenePath(), Run);
 }
@@ -669,10 +709,8 @@ core::Result<std::vector<std::string>> Runtime::RestoreFastRestart(core::Json Ro
     }
     Self->LoadedSave = std::move(Root);
     Self->SceneEdits = std::move(Edits);
-    for (const auto& [Path, Effect] : std::as_const(Contents->Run.UnsavedParticleEffects).Members()) {
-        if (const core::Result<void> Edited = EditParticleEffect(Path, Effect); !Edited) {
-            Dropped.push_back(std::format("unsaved changes to '{}': {}", Path, Edited.error().Message));
-        }
+    for (std::string& Problem : RestoreUnsavedParticleEffects(Contents->Run.UnsavedParticleEffects)) {
+        Dropped.push_back(std::move(Problem));
     }
     Self->Stats.SimTicksExecuted = Contents->Run.Tick;
     SetSimulationPaused(Contents->Run.Paused);

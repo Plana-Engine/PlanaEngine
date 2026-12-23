@@ -716,22 +716,21 @@ u32 WorldEditor::ResetMaterials(std::string_view Path) {
 }
 
 core::Result<std::string> WorldEditor::PatchParticleEffect(std::string_view AskedPath, const core::Json& Patch) {
-    core::Result<std::string> Path = ResolveParticleEffectPath(TargetRuntime, AskedPath);
-    if (!Path) {
-        return Path;
-    }
-    const core::Result<runtime::ParticleEffectState> Before = TargetRuntime.ReadParticleEffect(*Path);
-    if (!Before) {
-        return core::Fail(Before.error());
-    }
-    if (core::Result<void> Patched = TargetRuntime.PatchParticleEffect(*Path, Patch); !Patched) {
-        return core::Fail(std::move(Patched).error());
-    }
-    RecordStep().AfterParticleEffectEdit(*Path, Before->Root);
-    return Path;
+    return ChangeParticleEffect(AskedPath, [&](const std::string& Path) {
+        return TargetRuntime.PatchParticleEffect(Path, Patch);
+    });
 }
 
 core::Result<std::string> WorldEditor::ResetParticleEffect(std::string_view AskedPath) {
+    return ChangeParticleEffect(AskedPath, [&](const std::string& Path) {
+        return TargetRuntime.ResetParticleEffect(Path);
+    });
+}
+
+core::Result<std::string> WorldEditor::ChangeParticleEffect(
+    std::string_view AskedPath,
+    const std::function<core::Result<void>(const std::string&)>& Change
+) {
     core::Result<std::string> Path = ResolveParticleEffectPath(TargetRuntime, AskedPath);
     if (!Path) {
         return Path;
@@ -740,12 +739,15 @@ core::Result<std::string> WorldEditor::ResetParticleEffect(std::string_view Aske
     if (!Before) {
         return core::Fail(Before.error());
     }
-    const core::Result<bool> Reset = TargetRuntime.ResetParticleEffect(*Path);
-    if (!Reset) {
-        return core::Fail(Reset.error());
+    if (core::Result<void> Changed = Change(*Path); !Changed) {
+        return core::Fail(std::move(Changed).error());
     }
-    if (*Reset) {
-        RecordStep().AfterParticleEffectEdit(*Path, Before->Root);
+    const core::Result<runtime::ParticleEffectState> Now = TargetRuntime.ReadParticleEffect(*Path);
+    if (!Now) {
+        return core::Fail(Now.error());
+    }
+    if (!(Now->Root == Before->Root)) {
+        RecordStep().AfterParticleEffectEdit(*Path, Before->Root, Now->Root);
     }
     return Path;
 }

@@ -29,8 +29,8 @@ constexpr u32 MaxColumns = 4;
     return std::min(MaxColumns, static_cast<u32>(std::ceil(std::sqrt(static_cast<f64>(StillCount)))));
 }
 
-[[nodiscard]] bool SwapCameraMarkers(runtime::Runtime& Engine, bool Shown) {
-    return std::exchange(Engine.GetWorld().TryGetResource<world::DebugDrawParams>()->Cameras, Shown);
+[[nodiscard]] bool& CameraMarkers(runtime::Runtime& Engine) {
+    return Engine.GetWorld().TryGetResource<world::DebugDrawParams>()->Cameras;
 }
 
 }  // namespace
@@ -88,7 +88,7 @@ core::Result<void> SceneRecorder::Start(const SceneRecording& Asked) {
     Stills = core::Json::MakeArray();
     WasPaused = TargetRuntime.IsSimulationPaused();
     TargetRuntime.SetSimulationPaused(false);
-    ShowedCameras = SwapCameraMarkers(TargetRuntime, false);
+    ShowedCameras = std::exchange(CameraMarkers(TargetRuntime), false);
     TargetRuntime.StartFrameRecording(
         1.0 / static_cast<f64>(Current.FramesPerSec),
         Current.View,
@@ -148,7 +148,7 @@ void SceneRecorder::TakeFrame(const render::ImageRgba8& Image) {
 void SceneRecorder::StopFrames() {
     TargetRuntime.StopFrameRecording();
     TargetRuntime.SetSimulationPaused(WasPaused);
-    (void)SwapCameraMarkers(TargetRuntime, ShowedCameras);
+    CameraMarkers(TargetRuntime) = ShowedCameras;
 }
 
 void SceneRecorder::FinishFrames() {
@@ -211,7 +211,7 @@ core::Result<void> SceneRecorder::StartEncoding() {
 void SceneRecorder::UpdateEncoding() {
     if (Phase == SceneRecorderPhase::Encoding && Encoder != nullptr) {
         std::ranges::move(Encoder->TakeErrorLines(), std::back_inserter(EncoderErrors));
-        (void)Encoder->TakeOutputLines();
+        Encoder->TakeOutputLines();
         if (const std::optional<i32> ExitCode = Encoder->GetExitCode(); ExitCode.has_value()) {
             std::ranges::move(Encoder->TakeErrorLines(), std::back_inserter(EncoderErrors));
             if (*ExitCode == 0) {

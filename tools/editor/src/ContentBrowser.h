@@ -57,8 +57,11 @@ public:
     void Update(bool Shown, EditorShell& Shell, f64 FrameDeltaSec);
     // The page's Refresh button, "Show engine content" checkbox and tiles (a double click opens the file).
     void RunAction(const ui::UiRequestedAction& Action);
-    // Opens a prefab or an effect in its own Editor window; the page's status line says when it cannot.
-    core::Result<void> OpenFileWindow(const std::string& Path);
+    // Opens a prefab or an effect in its own Editor window; the status says when it cannot.
+    void OpenFileWindow(const std::string& Path);
+    [[nodiscard]] const std::string& GetStatus() const noexcept {
+        return StatusLine;
+    }
     // Lists the files again (after an import adds one).
     void Refresh();
     [[nodiscard]] usize CountShownThumbnails() const noexcept;

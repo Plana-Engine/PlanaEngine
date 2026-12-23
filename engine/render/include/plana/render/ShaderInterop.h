@@ -14,8 +14,7 @@ inline constexpr u32 InstanceFlagOverrideShading = 16u;
 inline constexpr u32 InstanceOverrideModelShift = 5u;
 inline constexpr u32 InstanceOverrideModelMask = 3u;
 inline constexpr u32 InstanceFlagDoubleSided = 128u;
-inline constexpr u32 InstanceFlagHasSkinning = 256u;
-inline constexpr u32 InstanceFlagHasMorph = 512u;
+inline constexpr u32 InstanceFlagDeformed = 256u;
 inline constexpr u32 InstanceFlagAlphaBlend = 1024u;
 inline constexpr u32 InstanceFlagHairStencil = 2048u;
 inline constexpr u32 InstanceFlagParticle = 4096u;
@@ -95,5 +94,6 @@ inline constexpr u32 GiDistanceTexels = 16u;
 inline constexpr u32 GiMaxVolumes = 8u;
 inline constexpr u32 GiMaxProbes = 16384u;
 inline constexpr u32 GiMaxProbesPerAxis = 64u;
+inline constexpr u32 GiAtlasProbesPerRow = 128u;
 
 }  // namespace plana::render::interop

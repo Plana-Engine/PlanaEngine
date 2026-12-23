@@ -1,0 +1,299 @@
+// The copy of the unsaved edits a crashed Editor leaves and the next one restores (agent::UnsavedEditsFile).
+
+#include <catch2/catch_test_macros.hpp>
+#include <chrono>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
+#include <string>
+#include <string_view>
+#include <utility>
+
+#include "TestConsoleSilence.h"
+#include "TestRuntimeConfig.h"
+#include "TestTemporaryPath.h"
+#include "TestValueOf.h"
+#include "plana/agent/EditSource.h"
+#include "plana/agent/EditorCommandRegistry.h"
+#include "plana/agent/MaterialOverrides.h"
+#include "plana/agent/UnsavedEditsFile.h"
+#include "plana/core/AssetPath.h"
+#include "plana/core/CanonicalJson.h"
+#include "plana/core/Json.h"
+#include "plana/core/Types.h"
+#include "plana/core/Uuid.h"
+#include "plana/gameplay/GameState.h"
+#include "plana/runtime/Runtime.h"
+#include "plana/world/Components.h"
+#include "plana/world/SceneEditSet.h"
+#include "plana/world/World.h"
+
+using namespace plana;
+
+namespace {
+
+constexpr const char* PostUuid = "018f3a10-0000-4000-8000-0000000000e1";
+constexpr std::string_view YardPath = "game://scenes/yard.scene.json";
+constexpr std::string_view RoomPath = "game://scenes/room.scene.json";
+
+// A game folder with two scenes and the file the Editor keeps its unsaved edits in. It outlives the runs on it.
+struct CrashedYard {
+    test::ScopedConsoleSilence ConsoleSilence;
+    test::ScopedTemporaryDirectory Root{"plana_unsaved_edits"};
+    std::filesystem::path GameRoot = Root.Path / "game";
+    std::filesystem::path KeptFile = Root.Path / "unsaved_edits.json";
+
+    CrashedYard() {
+        std::filesystem::create_directories(GameRoot / "scenes");
+        WriteScene("yard");
+        WriteScene("room");
+    }
+    void WriteScene(const std::string& Name) const {
+        const core::Json Scene{
+            {"schema_version", 5},
+            {"scene_name", Name},
+            {"entities",
+             {{{"uuid", PostUuid}, {"name", "Post"}, {"components", {{"Transform", core::Json::MakeObject()}}}}}},
+        };
+        std::ofstream(GameRoot / "scenes" / (Name + ".scene.json")) << core::ToCanonicalJsonText(Scene);
+    }
+    [[nodiscard]] core::Json ReadKept() const {
+        std::ostringstream Text;
+        Text << std::ifstream(KeptFile).rdbuf();
+        return test::ValueOf(core::Json::Parse(Text.str()));
+    }
+};
+
+// One run on the yard. Destroying it without Close is the crash: nothing tidies the kept file.
+struct YardRun {
+    runtime::Runtime Engine;
+    agent::EditorCommandRegistry Commands{Engine};
+    agent::UnsavedEditsFile& Kept = Commands.GetUnsavedEditsFile();
+    agent::UnsavedEditsFile::TimePoint Now;
+
+    explicit YardRun(const CrashedYard& Yard) {
+        runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-unsaved-edits");
+        Config.GameContentRootDirectory = Yard.GameRoot.string();
+        REQUIRE(Engine.Initialize(Config));
+        REQUIRE(Engine.LoadScene(YardPath));
+        Kept.Open(Yard.KeptFile);
+    }
+    ~YardRun() {
+        Engine.Shutdown();
+    }
+    YardRun(const YardRun&) = delete;
+    YardRun& operator=(const YardRun&) = delete;
+
+    core::Json Run(std::string_view Name, const core::Json& Params) {
+        core::Result<core::Json> Done = Commands.Invoke(Name, Params, agent::EditSource::Human());
+        INFO(Name << ": " << (Done ? "" : Done.error().Message));
+        REQUIRE(Done.has_value());
+        return *std::move(Done);
+    }
+    void MovePost(f64 X) {
+        (void)Run("entity_patch", {{"uuid", PostUuid}, {"components", {{"Transform", {{"position", {X, 0.0, 0.0}}}}}}});
+    }
+    void SetLodDistance(f64 Meters) {
+        (void)Run("tuning_patch", {{"domain", "animation"}, {"patch", {{"lod_half_rate_distance_m", Meters}}}});
+    }
+    void Keep() {
+        Now += agent::UnsavedEditsFile::WriteInterval;
+        Commands.KeepUnsavedEdits(Now);
+    }
+    [[nodiscard]] f64 GetPostX() const {
+        core::Uuid Id;
+        REQUIRE(core::Uuid::TryParse(PostUuid, Id));
+        const world::World& World = Engine.GetWorld();
+        return World.Get<world::TransformComponent>(World.FindEntityByUuid(Id)).Position.X;
+    }
+    [[nodiscard]] core::Json GetLodDistance() const {
+        const core::Json Tuning = Engine.GetWorld().TuningToJson("animation", core::FieldFilter::Saved);
+        return Tuning["lod_half_rate_distance_m"];
+    }
+};
+
+}  // namespace
+
+TEST_CASE("Unsaved particle effect edits of a crashed run come back, still unsaved", "[agent][unsaved_edits]") {
+    constexpr std::string_view FirePath = "game://particles/fire.particle.json";
+    const CrashedYard Yard;
+    std::filesystem::create_directories(Yard.GameRoot / "particles");
+    std::ofstream(Yard.GameRoot / "particles" / "fire.particle.json") << core::ToCanonicalJsonText({
+        {"schema_version", 1},
+        {"emitters",
+         core::Json::MakeArray({
+             {{"name", "flames"},
+              {"spawn", {{"rate_per_sec", 60.0}}},
+              {"init", core::Json::MakeArray({{{"type", "Lifetime"}, {"sec", 0.5}}, {{"type", "Size"}, {"m", 0.2}}})},
+              {"render", {{"type", "Sprite"}}}},
+         })},
+    });
+    {
+        YardRun Crashed(Yard);
+        REQUIRE(Crashed.Engine.LoadScene(FirePath));
+        Crashed.Run("particle_patch", {{"patch", {{"emitters", {{"flames", {{"spawn", {{"rate_per_sec", 90.0}}}}}}}}}});
+        Crashed.Keep();
+    }
+    YardRun Next(Yard);
+    REQUIRE(Next.Kept.GetLeftover().has_value());
+    Next.Run("scene_recover", core::Json::MakeObject());
+    CHECK(Next.Engine.FindOpenParticleEffect() == FirePath);
+    const runtime::ParticleEffectState Effect = test::ValueOf(Next.Engine.ReadParticleEffect(FirePath));
+    CHECK(Effect.Unsaved);
+    CHECK(test::ValueOf(Effect.Root["emitters"][0u]["spawn"]["rate_per_sec"].AsF64()) == 90.0);
+}
+
+TEST_CASE("Unsaved scene and tuning edits of a crashed run come back, still unsaved", "[agent][unsaved_edits]") {
+    const CrashedYard Yard;
+    core::Json Edits;
+    {
+        YardRun Crashed(Yard);
+        Crashed.MovePost(3.0);
+        (void)Crashed.Run("entity_spawn", {{"name", "Fence"}});
+        Crashed.SetLodDistance(77.0);
+        Crashed.Keep();
+        Edits = Crashed.Engine.GetSceneEdits().ToJson();
+    }
+    YardRun Next(Yard);
+    REQUIRE(Next.Kept.GetLeftover().has_value());
+    CHECK(test::ValueOf(Next.Kept.GetLeftover()).CountEntities() == 2u);
+
+    // Edits of the new run never replace the ones that wait for an answer.
+    Next.MovePost(9.0);
+    Next.Keep();
+    CHECK(Yard.ReadKept()["scene_edits"] == Edits);
+
+    const core::Json Restored = Next.Run("scene_recover", core::Json::MakeObject());
+    CHECK(Restored["scene_path"] == YardPath);
+    CHECK(Restored["edited_entities"] == 2);
+    CHECK(Restored["skipped_edit_entities"].IsEmpty());
+    CHECK(Restored["tunings"] == core::Json::MakeArray({"animation"}));
+    CHECK(Restored["problems"].IsEmpty());
+    CHECK(Next.GetPostX() == 3.0);
+    CHECK(Next.GetLodDistance() == 77.0);
+    CHECK(Next.Engine.GetSceneEdits().ToJson() == Edits);
+
+    // A second crash loses nothing either.
+    Next.Keep();
+    CHECK(Yard.ReadKept()["scene_edits"] == Edits);
+    CHECK(Yard.ReadKept()["tunings"].Contains("animation"));
+    CHECK_FALSE(
+        Next.Commands.Invoke("scene_recover", core::Json::MakeObject(), agent::EditSource::Human()).has_value()
+    );
+}
+
+TEST_CASE("The kept file goes once nothing is unsaved and with a normal end", "[agent][unsaved_edits]") {
+    const CrashedYard Yard;
+    YardRun Run(Yard);
+    Run.MovePost(3.0);
+    Run.Keep();
+    REQUIRE(std::filesystem::exists(Yard.KeptFile));
+
+    SECTION("saving the scene") {
+        (void)Run.Run("scene_save", {{"path", YardPath}});
+        Run.Keep();
+    }
+    SECTION("undoing the edit") {
+        (void)Run.Run("edit_undo", core::Json::MakeObject());
+        Run.Keep();
+    }
+    SECTION("closing the Editor") {
+        Run.Kept.Close();
+    }
+    CHECK_FALSE(std::filesystem::exists(Yard.KeptFile));
+}
+
+TEST_CASE("Edits are kept at once, then at most once per interval", "[agent][unsaved_edits]") {
+    const CrashedYard Yard;
+    YardRun Run(Yard);
+    const auto KeptEdits = [&Yard] {
+        return Yard.ReadKept()["scene_edits"];
+    };
+    Run.Keep();
+    CHECK_FALSE(std::filesystem::exists(Yard.KeptFile));
+    Run.MovePost(1.0);
+    Run.Keep();
+    const core::Json First = KeptEdits();
+    Run.MovePost(2.0);
+    Run.Commands.KeepUnsavedEdits(Run.Now + std::chrono::milliseconds(1));
+    CHECK(KeptEdits() == First);
+    // The edit held back is written later without another one.
+    Run.Keep();
+    CHECK(KeptEdits() != First);
+}
+
+TEST_CASE("Leftover edits can be discarded, and wait when their scene cannot open", "[agent][unsaved_edits]") {
+    const CrashedYard Yard;
+    {
+        YardRun Crashed(Yard);
+        Crashed.MovePost(3.0);
+        Crashed.Keep();
+    }
+    SECTION("discard") {
+        YardRun Next(Yard);
+        (void)Next.Run("scene_recover", {{"discard", true}});
+        CHECK_FALSE(std::filesystem::exists(Yard.KeptFile));
+        CHECK(Next.GetPostX() == 0.0);
+    }
+    SECTION("nobody answers") {
+        {
+            YardRun Next(Yard);
+            Next.Kept.Close();
+        }
+        CHECK(YardRun(Yard).Kept.GetLeftover().has_value());
+    }
+    SECTION("the scene file is broken") {
+        YardRun Next(Yard);
+        std::ofstream(Yard.GameRoot / "scenes" / "yard.scene.json") << "{";
+        CHECK_FALSE(
+            Next.Commands.Invoke("scene_recover", core::Json::MakeObject(), agent::EditSource::Human()).has_value()
+        );
+        CHECK(Next.Kept.GetLeftover().has_value());
+        CHECK(std::filesystem::exists(Yard.KeptFile));
+    }
+    SECTION("the kept file is broken") {
+        std::ofstream(Yard.KeptFile) << "{";
+        YardRun Next(Yard);
+        CHECK_FALSE(Next.Kept.GetLeftover().has_value());
+        Next.MovePost(4.0);
+        Next.Keep();
+        CHECK(Yard.ReadKept()["scene_path"] == YardPath);
+    }
+}
+
+TEST_CASE("Edits of the scene Play began in are kept while the game is in another scene", "[agent][unsaved_edits]") {
+    const CrashedYard Yard;
+    {
+        YardRun Crashed(Yard);
+        Crashed.Engine.SetSimulationPaused(true);
+        Crashed.MovePost(3.0);
+        Crashed.Engine.SetSimulationPaused(false);
+        REQUIRE(Crashed.Engine.StepFrames(2) == 2u);
+        Crashed.Engine.GetWorld().SendRequest(gameplay::SceneLoadRequest{.Path = core::ScenePath(RoomPath)});
+        REQUIRE(Crashed.Engine.StepFrames(3) == 3u);
+        REQUIRE(Crashed.Engine.GetLoadedScenePath() == RoomPath);
+        Crashed.Keep();
+    }
+    YardRun Next(Yard);
+    REQUIRE(Next.Engine.LoadScene(RoomPath));
+    (void)Next.Run("scene_recover", core::Json::MakeObject());
+    CHECK(Next.Engine.GetLoadedScenePath() == YardPath);
+    CHECK(Next.GetPostX() == 3.0);
+}
+
+TEST_CASE("Unsaved material looks come back after a crash", "[agent][unsaved_edits][material]") {
+    const CrashedYard Yard;
+    const std::string Cloth = "engine://models/toon_test_kit/mat_5";
+    const std::string Scene = PLANA_TEST_SCENE_DIR "/character_closeup.scene.json";
+    {
+        YardRun Crashed(Yard);
+        REQUIRE(Crashed.Engine.LoadScene(Scene));
+        (void)Crashed.Run("material_patch", {{"path", Cloth}, {"fields", {{"role", "Hair"}}}});
+        Crashed.Keep();
+    }
+    YardRun Next(Yard);
+    const core::Json Restored = Next.Run("scene_recover", core::Json::MakeObject());
+    CHECK(Restored["materials"] == 1);
+    CHECK(Restored["problems"].IsEmpty());
+    CHECK(agent::CaptureMaterialOverrides(Next.Engine)[Cloth]["role"] == "Hair");
+}

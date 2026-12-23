@@ -27,6 +27,7 @@
 #include "plana/core/Math.h"
 #include "plana/core/Uuid.h"
 #include "plana/editor/EditorApp.h"
+#include "plana/platform/FileUtility.h"
 #include "plana/platform/InputFrame.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiWorld.h"
@@ -383,7 +384,7 @@ struct UnsavedYard {
     test::ScopedTemporaryDirectory GameRoot{"plana_editor_unsaved"};
     CommandTestEditor Test{GameRoot.Path};
 
-    void Open() {
+    void Open(const editor::EditorConfig& Config = {.StartPaused = true}) {
         const auto Entity = [](const char* Uuid, const char* Name) {
             return core::Json{
                 {"uuid", Uuid},
@@ -398,7 +399,7 @@ struct UnsavedYard {
         };
         std::filesystem::create_directories(GameRoot.Path / "scenes");
         std::ofstream(GameRoot.Path / "scenes" / "yard.scene.json") << core::ToCanonicalJsonText(Scene);
-        REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+        REQUIRE(Test.Session.Initialize(Test.Commands, Config));
         REQUIRE(Test.Session.LoadScene(YardPath).has_value());
         Move(YardPostUuid, agent::EditSource::Human());
         Move(YardLampUuid, agent::EditSource::Agent("chat"));
@@ -507,6 +508,71 @@ TEST_CASE("plana::editor asks about unsaved changes before it closes or opens an
         CHECK(Yard.Test.Engine.GetLoadedScenePath().empty());
         CHECK(Yard.CloseWindow() == false);
     }
+}
+
+TEST_CASE("plana::editor asks to restore the edits a crash left unsaved", "[editor][shell][unsaved_edits]") {
+    const test::ScopedTemporaryDirectory ChatRoot("plana_editor_recover");
+    const std::filesystem::path KeptFile = ChatRoot.Path / "ai_chat" / "unsaved_edits_engine.json";
+    const editor::EditorConfig Config{
+        .StartPaused = true,
+        .AiChatStateDirectory = platform::PathToUtf8(ChatRoot.Path / "ai_chat"),
+        .KeepUnsavedEdits = true,
+    };
+    UnsavedYard Yard;
+    if (!Yard.Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    Yard.Open(Config);
+    REQUIRE(std::filesystem::exists(KeptFile));
+    // What a crash leaves: the file as it was before the normal end deletes it.
+    const std::filesystem::path Copy = ChatRoot.Path / "copy.json";
+    std::filesystem::copy_file(KeptFile, Copy);
+    Yard.Test.Session.Shutdown();
+    CHECK_FALSE(std::filesystem::exists(KeptFile));
+    std::filesystem::copy_file(Copy, KeptFile);
+    REQUIRE(Yard.Test.Engine.LoadScene("engine://scenes/lookdev_day.scene.json"));
+
+    REQUIRE(Yard.Test.Session.Initialize(Yard.Test.Commands, Config));
+    REQUIRE(Yard.Test.Engine.StepFrames(3) == 3);
+    REQUIRE(Yard.Test.Session.FindShellNode("dialog_discard").has_value());
+    CHECK_FALSE(Yard.Test.Session.FindShellNode("dialog_cancel").has_value());
+
+    SECTION("Escape does not answer; Restore opens the scene with the edits") {
+        Yard.Test.Press(platform::KeyCode::Escape);
+        REQUIRE(Yard.Test.Engine.StepFrames(2) == 2);
+        Yard.ClickNode("dialog_confirm");
+        CHECK(Yard.Test.Engine.GetLoadedScenePath() == YardPath);
+        CHECK(Yard.GetX(YardPostUuid) == 1.0);
+        CHECK(Yard.IsUnsaved(YardPostUuid));
+        CHECK(Yard.IsUnsaved(YardLampUuid));
+    }
+    SECTION("Discard deletes them") {
+        Yard.ClickNode("dialog_discard");
+        CHECK(Yard.Test.Engine.GetLoadedScenePath() != YardPath);
+        CHECK_FALSE(std::filesystem::exists(KeptFile));
+    }
+    CHECK_FALSE(Yard.Test.Session.FindShellNode("dialog_box").has_value());
+}
+
+TEST_CASE("plana::editor keeps the edits of a prefab window apart from the scene's", "[editor][unsaved_edits]") {
+    const test::ScopedTemporaryDirectory ChatRoot("plana_editor_recover_prefab");
+    CommandTestEditor Test;
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
+    }
+    REQUIRE(Test.Engine.LoadScene("engine://prefabs/lookdev_night/lights.prefab.json"));
+    REQUIRE(Test.Session.Initialize(
+        Test.Commands,
+        editor::EditorConfig{
+            .StartPaused = true,
+            .AiChatStateDirectory = platform::PathToUtf8(ChatRoot.Path / "ai_chat_2"),
+            .KeepUnsavedEdits = true,
+        }
+    ));
+    REQUIRE(Test.Commands.Invoke("entity_spawn", {{"name", "Extra"}}, agent::EditSource::Human()).has_value());
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    CHECK_FALSE(std::filesystem::exists(ChatRoot.Path / "ai_chat_2" / "unsaved_edits_engine.json"));
+    CHECK_FALSE(std::filesystem::is_empty(ChatRoot.Path / "unsaved_window_edits"));
 }
 
 #endif

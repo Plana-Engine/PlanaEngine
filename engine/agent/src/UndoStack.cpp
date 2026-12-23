@@ -195,8 +195,8 @@ void UndoStep::AfterMaterialChange(core::Json OverridesBefore) {
     }
 }
 
-void UndoStep::AfterParticleEffectEdit(std::string_view Path, const core::Json& Before) {
-    ParticleEffectsBefore.try_emplace(std::string(Path), Before);
+void UndoStep::AfterParticleEffectEdit(std::string_view Path, const core::Json& Before, const core::Json& Now) {
+    ParticleEffectEdits.try_emplace(std::string(Path), ParticleEffectEdit{.Before = Before}).first->second.After = Now;
 }
 
 void UndoStep::BeforePrefabFileWrite(const std::string& PhysicalPath) {
@@ -207,7 +207,7 @@ void UndoStep::BeforePrefabFileWrite(const std::string& PhysicalPath) {
 }
 
 bool UndoStep::IsEmpty() const noexcept {
-    return Entities.empty() && TuningBefore.empty() && !MaterialsBefore.has_value() && ParticleEffectsBefore.empty() &&
+    return Entities.empty() && TuningBefore.empty() && !MaterialsBefore.has_value() && ParticleEffectEdits.empty() &&
         PrefabFilesBefore.empty();
 }
 
@@ -236,7 +236,7 @@ UndoSummary UndoStep::Summarize(const runtime::Runtime& TargetRuntime) const {
         .EntityCount = static_cast<u32>(Entities.size()),
         .TuningDomainCount = static_cast<u32>(TuningBefore.size()),
         .ChangedMaterials = MaterialsBefore.has_value(),
-        .ParticleEffectCount = static_cast<u32>(ParticleEffectsBefore.size()),
+        .ParticleEffectCount = static_cast<u32>(ParticleEffectEdits.size()),
         .PrefabFileCount = static_cast<u32>(PrefabFilesBefore.size()),
         .SceneReplaced = !Entities.empty() && !IsOfCurrentScene(TargetRuntime),
     };
@@ -302,7 +302,7 @@ std::vector<UndoChange> UndoStep::ListChanges(const runtime::Runtime& TargetRunt
     if (MaterialsBefore.has_value()) {
         Changes.push_back({.Target = "materials", .What = "looks", .Before = "before", .Now = "changed"});
     }
-    for (const auto& [Path, Before] : ParticleEffectsBefore) {
+    for (const auto& [Path, Edit] : ParticleEffectEdits) {
         Changes.push_back({.Target = "particle effect", .What = Path, .Before = "before", .Now = "changed"});
     }
     for (const auto& [Path, Before] : PrefabFilesBefore) {
@@ -350,11 +350,6 @@ UndoStep UndoStep::MakeInverse(const runtime::Runtime& TargetRuntime) const {
     }
     if (MaterialsBefore.has_value()) {
         Inverse.AfterMaterialChange(CaptureMaterialOverrides(TargetRuntime));
-    }
-    for (const auto& [Path, Before] : ParticleEffectsBefore) {
-        if (const auto Now = TargetRuntime.ReadParticleEffect(Path)) {
-            Inverse.AfterParticleEffectEdit(Path, Now->Root);
-        }
     }
     for (const auto& [Path, Before] : PrefabFilesBefore) {
         Inverse.BeforePrefabFileWrite(Path);
@@ -522,6 +517,28 @@ void UndoStep::RecordRestoredAsSceneEdits(
     }
 }
 
+core::Result<void> UndoStep::RevertParticleEffect(
+    runtime::Runtime& TargetRuntime,
+    const std::string& Path,
+    const ParticleEffectEdit& Edit,
+    UndoStep& Inverse
+) {
+    const core::Result<runtime::ParticleEffectState> Before = TargetRuntime.ReadParticleEffect(Path);
+    if (!Before) {
+        return core::Fail(Before.error());
+    }
+    if (core::Result<void> Reverted = TargetRuntime.RevertParticleEffectEdit(Path, Edit.Before, Edit.After);
+        !Reverted) {
+        return Reverted;
+    }
+    const core::Result<runtime::ParticleEffectState> Now = TargetRuntime.ReadParticleEffect(Path);
+    if (!Now) {
+        return core::Fail(Now.error());
+    }
+    Inverse.AfterParticleEffectEdit(Path, Before->Root, Now->Root);
+    return {};
+}
+
 UndoStep UndoStep::Restore(runtime::Runtime& TargetRuntime, UndoResult& Result) const {
     UndoStep Inverse = MakeInverse(TargetRuntime);
     if (!Entities.empty()) {
@@ -541,11 +558,11 @@ UndoStep UndoStep::Restore(runtime::Runtime& TargetRuntime, UndoResult& Result) 
             Result.Problems.push_back(std::format("Materials: {}", Restored.error().Message));
         }
     }
-    for (const auto& [Path, Before] : ParticleEffectsBefore) {
-        if (const core::Result<void> Restored = TargetRuntime.EditParticleEffect(Path, Before); Restored) {
+    for (const auto& [Path, Edit] : ParticleEffectEdits) {
+        if (const core::Result<void> Reverted = RevertParticleEffect(TargetRuntime, Path, Edit, Inverse); Reverted) {
             Result.ParticleEffectsRestored.push_back(Path);
         } else {
-            Result.Problems.push_back(std::format("Particle effect '{}': {}", Path, Restored.error().Message));
+            Result.Problems.push_back(std::format("Particle effect '{}': {}", Path, Reverted.error().Message));
         }
     }
     for (const auto& [Path, Before] : PrefabFilesBefore) {

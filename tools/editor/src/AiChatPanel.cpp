@@ -432,6 +432,11 @@ std::string AiChatPanel::MakeContextHeader(const AiChatContextInfo& Info) {
         );
     }
     LogSequenceSeen = History.GetLastSequence();
+    if (Commands.GetUnsavedEditsFile().GetLeftover().has_value()) {
+        Header +=
+            "\n[Plana Editor] unsaved edits from before a crash wait for the person's answer (Restore in the "
+            "dialog, or scene_recover); edits made before that are not kept";
+    }
     if (!PendingNotice.empty()) {
         Header += "\n" + PendingNotice;
         PendingNotice.clear();
