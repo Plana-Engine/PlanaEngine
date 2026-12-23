@@ -187,15 +187,31 @@ void Renderer::ImplState::AddCullPasses(FrameState& F) {
                 PassCommand.Dispatch(GroupCountX, 1, 1);
             }
 
-            for (u32 TileIndex = 0; TileIndex < static_cast<u32>(FrameLocalShadowViews.size()); ++TileIndex) {
-                const u32 Slot = interop::IndirectViewLocalShadow0 + TileIndex;
+            const auto CullLocalShadowTile = [&](const LocalShadowView& View, u32 Slot, u32 CasterFilter) {
                 CullPushConstants Push = Shared;
-                Push.FrustumPlanes = ExtractFrustumPlanesZo(FrameLocalShadowViews[TileIndex].ViewProj);
+                Push.FrustumPlanes = ExtractFrustumPlanesZo(View.ViewProj);
                 Push.CountElementIndex = Slot;
                 Push.IndirectBaseOffset = Slot * IndirectSliceCapacity;
-                Push.FilterFlags = interop::CullFilterShadowCasters;
+                Push.FilterFlags = interop::CullFilterShadowCasters | CasterFilter;
                 PassCommand.PushComputeConstants(Pipelines.CullPipeline, &Push, sizeof(Push), 0);
                 PassCommand.Dispatch(GroupCountX, 1, 1);
+            };
+            for (u32 TileIndex = 0; TileIndex < static_cast<u32>(FrameLocalShadowViews.size()); ++TileIndex) {
+                const LocalShadowView& View = FrameLocalShadowViews[TileIndex];
+                if (View.DrawsStillLayer) {
+                    CullLocalShadowTile(
+                        View,
+                        interop::IndirectViewLocalShadowStill0 + TileIndex,
+                        interop::CullFilterStillCasters
+                    );
+                }
+                if (View.DrawsAtlas) {
+                    CullLocalShadowTile(
+                        View,
+                        interop::IndirectViewLocalShadow0 + TileIndex,
+                        interop::CullFilterMovingCasters
+                    );
+                }
             }
 
             CullPushConstants MainPush = Shared;

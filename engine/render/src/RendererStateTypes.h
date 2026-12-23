@@ -115,11 +115,32 @@ struct OcclusionCullState {
     u32 LastLateDrawn = 0;
 };
 
+// What planning the local shadows needs of an instance, apart from the much larger instance itself.
+struct ShadowCaster {
+    core::Vec4 BoundingSphere{0.0f};
+    // Zero while it is not still.
+    u64 StillKey = 0;
+    // The GPU places mesh particles, so they can be anywhere.
+    bool IsParticle = false;
+};
+
 struct LocalShadowView {
     core::Mat4 ViewProj{1.0f};
+    // The same around the light instead of the camera, so it changes only with the light.
+    core::Mat4 LightRelativeViewProj{1.0f};
+    u32 LightIndex = 0;
     u32 X = 0;
     u32 Y = 0;
     u32 Size = 0;
+    // What this frame draws of the tile. Neither: the atlas still holds it from an earlier frame.
+    bool DrawsStillLayer = false;
+    bool DrawsAtlas = false;
+};
+
+// What the draws of a local shadow pass push.
+struct LocalShadowTilePush {
+    ShadowPushConstants Geometry{};
+    ShadowTileFillPushConstants Fill{};
 };
 
 struct ParticleSlotRange {
@@ -258,6 +279,11 @@ struct ShadowState {
     std::array<f32, 4> LastCascadeSplits{12.0f, 28.0f, 55.0f, 85.0f};
     GraphTexture LocalShadowAtlas;
     u32 LocalShadowAtlasResolution = 0;
+    // Only the still casters. The atlas starts from it and draws the moving casters over it.
+    GraphTexture LocalStillAtlas;
+    CasterMap LocalStillCasterMap{};
+    std::vector<KeptShadowTile> KeptLocalTiles;
+    StillCasterHistory StillCasters;
     RingStorageBuffer<FrameRingSlots> LocalShadowRing;
     std::vector<LocalShadowCandidate> ShadowCandidates;
     std::vector<LocalShadowTile> ShadowTiles;
@@ -435,6 +461,12 @@ struct CameraHistoryState {
 struct FrameState {
     bool DoCapture{false};
     const RendererPipelines* SurfacePipelines = nullptr;
+    bool HasLocalShadows{false};
+    // By instance; zero for an instance that is never still.
+    std::vector<u64> ShadowCasterKeys{};
+    // Only filled with HasLocalShadows.
+    std::vector<ShadowCaster> ShadowCasters{};
+    std::vector<KeptShadowTile> KeptLocalTiles{};
     u32 DepthLineVertexCount{0};
     u32 OverlayLineVertexCount{0};
     std::vector<DebugLineGpuVertex> DepthVertices{};

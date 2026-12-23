@@ -22,6 +22,7 @@ add_library(plana_render STATIC
     src/RendererDebugOverlay.cpp
     src/RendererFrame.cpp
     src/RendererInitialize.cpp
+    src/RendererLocalShadows.cpp
     src/RendererParticles.cpp
     src/RendererPipelines.cpp
     src/RendererPipelinesEffects.cpp
@@ -38,6 +39,7 @@ add_library(plana_render STATIC
     src/RendererShadowsAndProbes.cpp
     src/RendererSurfaces.cpp
     src/RendererVolumetrics.cpp
+    src/ShadowCache.cpp
     src/ToneMapLut.cpp
     src/TransparentOrder.cpp
 )

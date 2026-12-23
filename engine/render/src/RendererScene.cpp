@@ -427,6 +427,38 @@ void Renderer::ImplState::AppendDeformJob(
     }
 }
 
+namespace {
+
+// Everything ShadowDepth.slang reads of an instance, so that equal keys draw equal shadows.
+[[nodiscard]] u64 MakeShadowCasterKey(
+    const RenderObject& Object,
+    const GpuInstanceData& Instance,
+    const GpuMaterialData* Material
+) {
+    ShadowContentKey Key;
+    Key.Add(Object.WorldPosition.X).Add(Object.WorldPosition.Y).Add(Object.WorldPosition.Z);
+    Key.Add(core::Vec2{Object.Rotation.x, Object.Rotation.y});
+    Key.Add(core::Vec2{Object.Rotation.z, Object.Rotation.w});
+    Key.Add(Object.Scale);
+    if (Object.HasLocalMatrix) {
+        Key.Add(Object.LocalMatrix);
+    }
+    Key.Add((u64{Instance.FirstIndex} << 32u) | Instance.IndexCount);
+    Key.Add((u64{static_cast<u32>(Instance.BaseVertex)} << 32u) | Instance.ExtraVertexBase);
+    Key.Add(f64{Instance.FaceForward.w});
+    if (Material != nullptr && (Material->MaterialFlags & interop::MaterialFlagAlphaMask) != 0u) {
+        constexpr u32 VertexAlphaFlags = interop::InstanceFlagHasExtra | interop::InstanceFlagColor0;
+        Key.Add(static_cast<u64>(Instance.Flags & VertexAlphaFlags)).Add(f64{Instance.TintColor.a});
+        Key.Add(core::Vec2{Instance.UvScale.x, Instance.UvScale.y});
+        Key.Add(u64{Material->AlbedoBindlessIndex})
+            .Add(f64{Material->BaseColorFactor.a})
+            .Add(f64{Material->PbrFactors.w});
+    }
+    return Key.GetValue();
+}
+
+}  // namespace
+
 void Renderer::ImplState::AppendObjectInstances(
     FrameState& F,
     usize ObjectIndex,
@@ -521,6 +553,12 @@ void Renderer::ImplState::AppendObjectInstances(
             SetToonFaceFrame(Instance, Object, Frame, Bounds.RestRadius, ActiveScene.Camera.WorldOrigin);
         }
         F.CpuInstances.push_back(Instance);
+        if (F.HasLocalShadows && Object.CastShadows && !Slice.AlphaBlend &&
+            (InstanceFlags & interop::InstanceFlagDeformed) == 0u) {
+            F.ShadowCasterKeys.resize(F.CpuInstances.size());
+            F.ShadowCasterKeys.back() =
+                MakeShadowCasterKey(Object, Instance, AssetCache.FindMaterialData(Slice.MaterialIndex));
+        }
         F.TotalPbrTriangles += LodIndexCount / 3u;
 
         const bool DrawSeeThrough = Shading.IsToon && Shading.IsEyeOrBrow() && F.ToonConfig.Shading.SeeThroughEnabled &&
@@ -581,6 +619,8 @@ bool Renderer::ImplState::PreparePbrFrame(FrameState& F) {
     const std::array<core::Vec4, 6> PreparedFrustumPlanes =
         ExtractFrustumPlanesZo(PreparedCamera.ComputeCameraRelativeViewProj());
 
+    F.HasLocalShadows = ActiveScene.LocalLightSettings.MaxShadowedLights > 0u &&
+        std::ranges::any_of(ActiveScene.LocalLights, &RenderLocalLight::CastShadows);
     CpuInstances.reserve(ActiveScene.Objects.size() * 2u + 1u);
     std::vector<GpuSubmeshDrawSlice> SubmeshSlices;
 
@@ -588,6 +628,7 @@ bool Renderer::ImplState::PreparePbrFrame(FrameState& F) {
         AppendObjectInstances(F, ObjectIndex, EffectivePreviousCameraOrigin, PreparedFrustumPlanes, SubmeshSlices);
     }
     AppendParticleMeshInstances(F);
+    MarkStillCasters(F);
     for (CasterMap& Map : Shadows.CascadeCasterMaps) {
         if (!EnsureCasterMap(Map, F.ToonInstanceCount > 0u ? Shadows.ShadowMapResolution : 0u)) {
             return false;
@@ -912,6 +953,7 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
         !PrepareVolumetrics(Camera, RingSlot, ViewW, ViewH) || !PrepareParticles(Camera, RingSlot)) {
         return false;
     }
+    PlanLocalShadowDraws(F);
     HideIdleParticleMeshInstances(F);
     UploadInstanceBuffers(F);
     if (VolumetricFog.FogActive) {
@@ -1104,12 +1146,14 @@ bool Renderer::ImplState::PrepareLocalLights(const CameraData& Camera, u32 RingS
         core::Vec4{LightClusters.ClusterScratch.ZScale, LightClusters.ClusterScratch.ZBias, 0.0f, 0.0f};
     if (LightClusters.CpuLocalLights.empty()) {
         Shadows.LocalShadowViews.clear();
-        return EnsureCasterMap(Shadows.LocalCasterMap, 0u);
+        return EnsureCasterMap(Shadows.LocalCasterMap, 0u) && EnsureCasterMap(Shadows.LocalStillCasterMap, 0u);
     }
     if (!PrepareLocalShadows(Camera)) {
         return false;
     }
-    if (!EnsureCasterMap(Shadows.LocalCasterMap, NeedsLocalCasterMap() ? Shadows.LocalShadowAtlasResolution : 0u)) {
+    const u32 CasterMapResolution = NeedsLocalCasterMap() ? Shadows.LocalShadowAtlasResolution : 0u;
+    if (!EnsureCasterMap(Shadows.LocalCasterMap, CasterMapResolution) ||
+        !EnsureCasterMap(Shadows.LocalStillCasterMap, CasterMapResolution)) {
         return false;
     }
     if (!Shadows.LocalShadowViews.empty()) {
