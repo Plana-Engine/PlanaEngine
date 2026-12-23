@@ -12,6 +12,9 @@ namespace plana::core {
 
 inline constexpr u32 UiNoTexture = 0xFFFFFFFFu;
 
+// Red in the lowest byte; Color's channels are 0 to 1 on the screen's scale.
+[[nodiscard]] u32 PackUiColor(const Vec4& Color) noexcept;
+
 struct UiVertex {
     Vec2 Position{0.0f, 0.0f};
     Vec2 Uv{0.0f, 0.0f};

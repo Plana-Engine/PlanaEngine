@@ -18,8 +18,6 @@
 
 namespace plana::editor {
 
-class EditorShell;
-
 class ParticlePanel {
 public:
     // One thing that can be added to the effect.
@@ -37,20 +35,17 @@ public:
     void Close();
 
     // Adds the rows of the effect's emitters, or of Only alone when it names one.
-    void AddRows(
-        const core::Json& Effect,
-        std::string_view Only,
-        const FieldSections& Shown,
-        FieldRows& Rows,
-        EditorShell& Shell
-    ) const;
+    void AddRows(const core::Json& Effect, std::string_view Only, const FieldSections& Shown, FieldRows& Rows) const;
 
-    // The patch that Action asks for on Row, or nothing.
+    // What Row shows of the value it holds, which is all of it unless it is an effect's: a range as its two ends, a
+    // color range's row as its own end, and curves and gradients as a list of [life, value] keys.
+    [[nodiscard]] static core::Json ReadShown(const FieldRowSource& Row);
+    // The new shown value that Action asks for on Row, or nothing.
     [[nodiscard]] std::optional<core::Json> ReadEdit(const FieldRowSource& Row, const ui::UiRequestedAction& Action);
-    // The patch that takes Row's emitter, module or key away.
-    [[nodiscard]] static core::Json MakeRemoval(const FieldRowSource& Row, const ParticleValuePlace& Place);
-    // The patch that gives Row's value one more key.
-    [[nodiscard]] static core::Json MakeKeyAdded(const FieldRowSource& Row, const ParticleValuePlace& Place);
+    // The patch that makes Row show Shown, or Shown itself when Row is not an effect's.
+    [[nodiscard]] static core::Json MakeEdit(const FieldRowSource& Row, core::Json Shown);
+    // The patch that takes the emitter or module at Place away.
+    [[nodiscard]] static core::Json MakeRemoval(const ParticleValuePlace& Place);
     // A slider without limits starts over at the next press.
     void EndDrag() {
         Drag.reset();
@@ -80,16 +75,14 @@ private:
         const std::string& Name,
         const ParticleValuePlace& Place,
         const core::Json& Values,
-        FieldRows& Rows,
-        EditorShell& Shell
+        FieldRows& Rows
     ) const;
     void AddModuleRows(
         std::string_view List,
         const std::string& Emitter,
         const core::Json& Values,
         const FieldSections& Shown,
-        FieldRows& Rows,
-        EditorShell& Shell
+        FieldRows& Rows
     ) const;
 
     // By "<list>/<name>", such as "init/Size"; "emitter" and "spawn" alone.

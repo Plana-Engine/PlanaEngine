@@ -451,6 +451,7 @@ void EditorSession::ImplState::UpdateInspectorRows() {
     }
     AddMaterialRows();
     InspectorRows.KeepMatching(DetailsSearch);
+    DrawValuePreviews("details", InspectorRows, Shell);
     State.InspectorRows = std::move(InspectorRows.Items);
 }
 
@@ -523,6 +524,7 @@ void EditorSession::ImplState::UpdateWorldSettingsRows() {
     WorldSettingsRows = FieldRows{};
     AddSceneLookRows();
     WorldSettingsRows.KeepMatching(DetailsSearch);
+    DrawValuePreviews("world_settings", WorldSettingsRows, Shell);
     Shell.GetResource().WorldSettingsRows = std::move(WorldSettingsRows.Items);
 }
 
@@ -621,6 +623,7 @@ void EditorSession::ImplState::UpdateProjectSettingsRows() {
         }
     }
     ProjectSettingsRows.KeepMatching(DetailsSearch);
+    DrawValuePreviews("project_settings", ProjectSettingsRows, Shell);
     Shell.GetResource().ProjectSettingsRows = ProjectSettingsRows.Items;
 }
 
@@ -684,7 +687,7 @@ void EditorSession::ImplState::RunFieldRowAction(const ui::UiRequestedAction& Ac
     }
     if (Action.Action == "editor.field_remove"_id) {
         if (Row->Particle.has_value()) {
-            PatchEffect(ParticlePanel::MakeRemoval(*Row, *Row->Particle));
+            PatchEffect(ParticlePanel::MakeRemoval(*Row->Particle));
         } else if (Row->Entity.has_value()) {
             const core::Json Params{{"uuid", Row->Entity->ToString()}, {"remove_components", {Row->Owner}}};
             if (InvokeAsPerson("entity_patch", Params)) {
@@ -705,13 +708,9 @@ void EditorSession::ImplState::RunFieldRowAction(const ui::UiRequestedAction& Ac
         RunFieldButton(*Row);
         return;
     }
-    if (Row->OwnerKind == FieldOwnerKind::Particle) {
-        if (std::optional<core::Json> Patch = Particles.ReadEdit(*Row, Action)) {
-            if (Action.Action == "editor.field_slider"_id) {
-                BeginPointerDrag({});
-            }
-            PatchEffect(*std::move(Patch));
-        }
+    if (Action.Action == "editor.field_open"_id) {
+        OpenValue.Toggle(*Row);
+        RevealOpenValue = true;
         return;
     }
     if (Action.Action == "editor.field_key_add"_id) {
@@ -723,33 +722,97 @@ void EditorSession::ImplState::RunFieldRowAction(const ui::UiRequestedAction& Ac
         ShownTuningRevisions.clear();
         return;
     }
-    std::optional<core::Json> Value = ReadFieldEdit(*Row, Action);
-    if (!Value.has_value() || *Value == Row->Current) {
+    std::optional<core::Json> Value = Particles.ReadEdit(*Row, Action);
+    if (!Value.has_value() || *Value == ParticlePanel::ReadShown(*Row)) {
         return;
     }
     if (Action.Action == "editor.field_slider"_id) {
         BeginPointerDrag(Row->Entity.has_value() ? std::vector{*Row->Entity} : std::vector<core::Uuid>{});
     }
-    if (Row->OwnerKind == FieldOwnerKind::Tuning) {
-        EditTuning(Row->Owner, Row->Path, std::move(*Value));
-        return;
-    }
+    WriteFieldValue(*Row, *std::move(Value));
+}
+
+void EditorSession::ImplState::WriteFieldValue(const FieldRowSource& Row, core::Json Shown) {
     core::Json Changed = core::Json::MakeObject();
-    Changed[Row->Field->JsonKey] = std::move(*Value);
-    switch (Row->OwnerKind) {
+    switch (Row.OwnerKind) {
         case FieldOwnerKind::Component:
-            if (Row->Entity.has_value()) {
-                EditComponent(*Row->Entity, Row->Owner, std::move(Changed));
+            if (Row.Entity.has_value()) {
+                Changed[Row.Field->JsonKey] = std::move(Shown);
+                EditComponent(*Row.Entity, Row.Owner, std::move(Changed));
             }
             return;
         case FieldOwnerKind::Tuning:
+            EditTuning(Row.Owner, Row.Path, std::move(Shown));
             return;
         case FieldOwnerKind::Material:
-            RunAsPerson("material_patch", {{"path", Row->Owner}, {"fields", std::move(Changed)}});
+            Changed[Row.Field->JsonKey] = std::move(Shown);
+            RunAsPerson("material_patch", {{"path", Row.Owner}, {"fields", std::move(Changed)}});
             return;
         case FieldOwnerKind::Particle:
+            PatchEffect(ParticlePanel::MakeEdit(Row, std::move(Shown)));
             return;
     }
+}
+
+EditorSession::ImplState::ShownFieldRows EditorSession::ImplState::GetShownFieldRows() const {
+    const core::StringId Page = Shell.GetSelectedTab("details");
+    if (Page == "world_settings"_id) {
+        return {.List = "world_settings_rows", .Sources = WorldSettingsRows.Sources};
+    }
+    if (Page == "project_settings"_id) {
+        return {.List = "project_settings_rows", .Sources = ProjectSettingsRows.Sources};
+    }
+    return {.List = "inspector_rows", .Sources = InspectorRows.Sources};
+}
+
+const FieldRowSource* EditorSession::ImplState::FindOpenValueRow() const {
+    const std::optional<FieldRowSource>& Open = OpenValue.GetRow();
+    if (!Open.has_value()) {
+        return nullptr;
+    }
+    const std::span<const FieldRowSource> Rows = GetShownFieldRows().Sources;
+    const auto Found = std::ranges::find_if(Rows, [&Open](const FieldRowSource& Row) {
+        return Row.IsSameField(*Open);
+    });
+    return Found != Rows.end() ? &*Found : nullptr;
+}
+
+void EditorSession::ImplState::EditOpenValue(const ui::UiRequestedAction& Action) {
+    const FieldRowSource* const Row = FindOpenValueRow();
+    if (Row == nullptr) {
+        return;
+    }
+    std::optional<core::Json> Shown = OpenValue.ReadEdit(Action);
+    if (Shown.has_value() && *Shown != ParticlePanel::ReadShown(*Row)) {
+        WriteFieldValue(*Row, *std::move(Shown));
+    }
+}
+
+void EditorSession::ImplState::UpdateOpenValue() {
+    const FieldRowSource* const Row = FindOpenValueRow();
+    if (Row == nullptr) {
+        OpenValue.Close();
+    } else {
+        const core::Json Shown = ParticlePanel::ReadShown(*Row);
+        OpenValue.SetValue(Shown);
+        if (RevealOpenValue && Shell.FindNode("value_editor").has_value()) {
+            // The height of the row files (engine://ui/editor/field_rows/).
+            constexpr f32 RowPixels = 24.0f;
+            const ShownFieldRows Rows = GetShownFieldRows();
+            const f32 Top = static_cast<f32>(Row - Rows.Sources.data()) * RowPixels;
+            Shell.ScrollIntoView(Rows.List, Top, Top + RowPixels);
+            RevealOpenValue = false;
+        }
+        const bool Reachable = !MenuOpen && Dialog == EditorDialog::None && OpenWindow == EditorWindow::None;
+        std::optional<core::Json> Dragged = OpenValue.FollowPointer(Shell, PointerDown && Reachable);
+        if (Dragged.has_value() && *Dragged != Shown) {
+            BeginPointerDrag(Row->Entity.has_value() ? std::vector{*Row->Entity} : std::vector<core::Uuid>{});
+            WriteFieldValue(*Row, *std::move(Dragged));
+            // The first change can add rows above, such as the one that resets an effect.
+            RevealOpenValue = true;
+        }
+    }
+    OpenValue.Show(Shell);
 }
 
 void EditorSession::ImplState::RunFieldButton(const FieldRowSource& Row) {

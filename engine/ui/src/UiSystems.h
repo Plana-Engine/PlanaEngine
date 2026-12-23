@@ -201,6 +201,12 @@ struct UiTextures {
     std::unordered_map<core::StringId, UiImageInfo, core::StringIdHasher> Textures;
 };
 
+struct UiDrawings {
+    static constexpr std::string_view ResourceName = "UiDrawings";
+
+    std::unordered_map<core::StringId, UiDrawing, core::StringIdHasher> Drawings;
+};
+
 struct UiScrollBarDrag {
     static constexpr std::string_view ResourceName = "UiScrollBarDrag";
 

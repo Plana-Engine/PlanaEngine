@@ -29,7 +29,7 @@
           "height": "22px",
           "overflow_x": "Clip",
           "padding_left": "2px",
-          "width": "40%"
+          "width": "44%"
         },
         "Panel": {
           "style": "row"
@@ -115,23 +115,32 @@
     {
       "name": "swatch",
       "components": {
+        "Button": {
+          "style": "editor_item"
+        },
         "ChildOf": {
           "parent": "row"
+        },
+        "DrawingNode": {
+          "drawing": ""
         },
         "Node": {
           "flex_shrink_factor": 0,
           "height": "18px",
           "margin_left": "2px",
-          "width": "18px"
+          "width": "32px"
         },
-        "TextureNode": {
-          "texture": ""
+        "Panel": {
+          "style": "row"
+        },
+        "UiAction": {
+          "name": "editor.field_open"
         },
         "UiBind": {
           "bindings": [
             {
-              "from": "item.swatch",
-              "to": "TextureNode.texture"
+              "from": "item.drawing",
+              "to": "DrawingNode.drawing"
             }
           ]
         }
@@ -366,6 +375,10 @@
             {
               "from": "item.w",
               "to": "TextInput.text"
+            },
+            {
+              "from": "item.checked",
+              "to": "Node.display"
             }
           ]
         }
