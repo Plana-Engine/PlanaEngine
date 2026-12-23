@@ -168,6 +168,14 @@ std::vector<ShaderRecipe> SurfacesShaderRecipes() {
         Stage(
             "PbrLit",
             "PbrLit.slang",
+            "FragmentMainGlassNormalRoughness",
+            ShaderStage::Fragment,
+            "PbrGlassNormalRoughnessFS",
+            &Shaders::PbrGlassNormalRoughnessFs
+        ),
+        Stage(
+            "PbrLit",
+            "PbrLit.slang",
             "OutlineVertexMain",
             ShaderStage::Vertex,
             "CharacterOutlineVS",
@@ -264,6 +272,26 @@ std::vector<PipelineRecipe> SurfacesPipelineRecipes() {
             return PrepassDescription(S, Prepass.Cull, Prepass.WriteHairStencil, true, Prepass.Name);
         }));
     }
+    const auto GlassNormalRoughness = [](const Shaders& S, CullMode Cull, std::string_view Name) {
+        rhi::GraphicsPipelineDescription Description = PrepassDescription(S, Cull, false, true, Name);
+        Description.FragmentShader = S.PbrGlassNormalRoughnessFs;
+        Description.DepthAttachmentFormat = rhi::Format::D32Float;
+        return Description;
+    };
+    Out.push_back(Graphics(
+        "GlassNormalRoughnessSingleSidedPipeline",
+        &Pipes::GlassNormalRoughnessSingleSidedPipeline,
+        [GlassNormalRoughness](const Shaders& S) {
+            return GlassNormalRoughness(S, CullMode::Back, "GlassNormalRoughnessSingleSidedPipeline");
+        }
+    ));
+    Out.push_back(Graphics(
+        "GlassNormalRoughnessDoubleSidedPipeline",
+        &Pipes::GlassNormalRoughnessDoubleSidedPipeline,
+        [GlassNormalRoughness](const Shaders& S) {
+            return GlassNormalRoughness(S, CullMode::None, "GlassNormalRoughnessDoubleSidedPipeline");
+        }
+    ));
     Out.push_back(Graphics("CharacterOutlinePipeline", &Pipes::CharacterOutlinePipeline, [](const Shaders& S) {
         rhi::GraphicsPipelineDescription Description =
             PbrOpaqueDescription(S, CullMode::Front, "CharacterOutlinePipeline");
