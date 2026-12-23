@@ -100,14 +100,15 @@ public:
     [[nodiscard]] void* GetNativeWindowHandle() const noexcept;
     [[nodiscard]] std::vector<std::string> GetPreferredLanguages() const;
 
-    [[nodiscard]] bool SetMouseLocked(bool Locked) noexcept;
+    [[nodiscard]] bool LockMouse() noexcept;
+    void UnlockMouse() noexcept;
     [[nodiscard]] bool IsMouseLocked() const noexcept;
     [[nodiscard]] bool HasWindowFocus() const noexcept;
     // Family of the connected gamepad (Xbox when none is connected or SDL cannot tell).
     [[nodiscard]] GamepadFamily GetGamepadFamily() const noexcept;
 
     void SetWindowTitle(const std::string& Title) noexcept;
-    [[nodiscard]] bool SetWindowFullScreen(bool FullScreen) noexcept;
+    void SetWindowFullScreen(bool FullScreen) noexcept;
     [[nodiscard]] bool IsWindowFullScreen() const noexcept;
     void SetFullScreenKeyEnabled(bool Enabled) noexcept;
 

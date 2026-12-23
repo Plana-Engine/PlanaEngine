@@ -1,6 +1,7 @@
 #include "plana/core/Uuid.h"
 
 #include <array>
+#include <optional>
 #include <random>
 
 namespace plana::core {
@@ -79,9 +80,9 @@ Uuid Uuid::FromName(std::string_view LogicalName) noexcept {
     return Uuid{WordHigh, WordLow};
 }
 
-bool Uuid::TryParse(std::string_view Text, Uuid& OutUuid) noexcept {
+std::optional<Uuid> Uuid::Parse(std::string_view Text) noexcept {
     if (Text.size() != 36 && Text.size() != 32) {
-        return false;
+        return std::nullopt;
     }
 
     u64 WordHigh = 0;
@@ -93,13 +94,13 @@ bool Uuid::TryParse(std::string_view Text, Uuid& OutUuid) noexcept {
         if (Text.size() == 36 &&
             (CharacterIndex == 8 || CharacterIndex == 13 || CharacterIndex == 18 || CharacterIndex == 23)) {
             if (Ch != '-') {
-                return false;
+                return std::nullopt;
             }
             continue;
         }
         const i32 Value = HexValue(Ch);
         if (Value < 0) {
-            return false;
+            return std::nullopt;
         }
         if (NibbleIndex < 16) {
             WordHigh = (WordHigh << 4u) | static_cast<u64>(Value);
@@ -110,10 +111,9 @@ bool Uuid::TryParse(std::string_view Text, Uuid& OutUuid) noexcept {
     }
 
     if (NibbleIndex != 32) {
-        return false;
+        return std::nullopt;
     }
-    OutUuid = Uuid{WordHigh, WordLow};
-    return true;
+    return Uuid{WordHigh, WordLow};
 }
 
 std::string Uuid::ToString() const {

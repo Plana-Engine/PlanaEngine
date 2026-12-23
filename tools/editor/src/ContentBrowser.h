@@ -57,8 +57,11 @@ public:
     void Update(bool Shown, EditorShell& Shell, f64 FrameDeltaSec);
     // The page's Refresh button, "Show engine content" checkbox and tiles (a double click opens the prefab).
     void RunAction(const ui::UiRequestedAction& Action);
-    // Opens Prefab in its own Editor window; the page's status line says when it cannot.
-    core::Result<void> OpenPrefabWindow(const core::PrefabPath& Prefab);
+    // Opens Prefab in its own Editor window; the status says when it cannot.
+    void OpenPrefabWindow(const core::PrefabPath& Prefab);
+    [[nodiscard]] const std::string& GetStatus() const noexcept {
+        return StatusLine;
+    }
     // Lists the prefabs again (after an import adds one).
     void Refresh();
     [[nodiscard]] usize CountShownThumbnails() const noexcept;

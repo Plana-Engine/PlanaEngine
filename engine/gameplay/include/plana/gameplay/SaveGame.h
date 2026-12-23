@@ -54,6 +54,7 @@ struct FastRestartRun {
     std::string PlayStartScene;
     u64 PlayStartTick = 0;
     core::Json PlayStartSceneEdits;
+    core::Json UnsavedTuning;  // changed fields by domain
 };
 
 [[nodiscard]] core::Result<core::Json> SaveGameToJson(const world::World& Source, std::string_view Scene);

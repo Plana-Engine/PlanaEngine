@@ -6,6 +6,7 @@
 #include <string>
 
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Uuid.h"
@@ -28,9 +29,7 @@ constexpr const char* FirstRootUuid = "2c3d4e5f-6a7b-4c8d-8e9f-1a2b3c4d5e6f";
 constexpr const char* SecondRootUuid = "3d4e5f6a-7b8c-4d9e-9fa0-2b3c4d5e6f70";
 
 [[nodiscard]] plana::core::Uuid ParseUuid(const std::string& Text) {
-    plana::core::Uuid Parsed{};
-    REQUIRE(plana::core::Uuid::TryParse(Text, Parsed));
-    return Parsed;
+    return plana::test::ValueOf(plana::core::Uuid::Parse(Text));
 }
 
 [[nodiscard]] plana::core::Json MakeTurretPrefab() {

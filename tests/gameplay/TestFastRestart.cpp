@@ -1,6 +1,7 @@
 // Fast Restart (plana/gameplay/SaveGame.h, SaveScope::FastRestart): a build whose component changed since the file was
 // written takes what it still has and reports the rest.
 
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <string>
 #include <string_view>
@@ -11,6 +12,7 @@
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
 #include "plana/agent/EditorCommandRegistry.h"
+#include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/runtime/Runtime.h"
@@ -140,6 +142,7 @@ TEST_CASE(
         REQUIRE(Renamed.IsValid());
         LiveWorld.Get<world::NameComponent>(Renamed).Name = "Floor";
         Engine.GetSceneEdits().RecordName(LiveWorld, Renamed);
+        REQUIRE(Engine.PatchTuning("animation", {{"lod_half_rate_distance_m", 77.0}}));
         Engine.SetSimulationPaused(true);
         SavedTick = Engine.GetStats().SimTicksExecuted;
         REQUIRE(Engine.WriteFastRestart(Snapshot));
@@ -169,6 +172,8 @@ TEST_CASE(
     CHECK(Engine.IsSimulationPaused());
     CHECK(LiveWorld.FindEntityByName("Floor").IsValid());
     CHECK(Engine.GetSceneEdits().GetEntityCount() == 1u);
+    const core::Json Animation = LiveWorld.TuningToJson("animation", core::FieldFilter::Saved);
+    CHECK(Animation["lod_half_rate_distance_m"] == 77.0);
     Engine.Shutdown();
 }
 

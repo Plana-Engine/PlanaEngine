@@ -108,7 +108,8 @@ TEST_CASE("Ticks after a physics snapshot restore run as they did the first time
                 SpawnBox(SimWorld, core::WorldPosition64{0.0, 3.0, -2.0});
             }
             if (Index == 30) {
-                REQUIRE(SimWorld.Despawn(Boxes[1]));
+                REQUIRE(SimWorld.IsAlive(Boxes[1]));
+                SimWorld.Despawn(Boxes[1]);
             }
             if (Index == 50) {
                 SimWorld.Get<physics::ColliderComponent>(Boxes[3]).HalfExtentsM = core::Vec3{0.6f, 0.3f, 0.6f};

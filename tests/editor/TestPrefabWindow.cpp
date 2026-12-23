@@ -122,7 +122,7 @@ struct PrefabTestEditor {
     void SaveImage(std::string_view Name) {
         render::ImageRgba8 Image{};
         REQUIRE(Engine.RenderAndCaptureOffscreen(Image));
-        (void)test::SaveTestImage(Name, Image);
+        test::SaveTestImage(Name, Image);
     }
 };
 

@@ -107,8 +107,7 @@ core::Result<void> EditorSession::ImplState::RequestSceneHandoff(std::string_vie
     }
     core::Result<std::filesystem::path> Found = FindHandoffExecutable(Module);
     if (!Found) {
-        StatusBanner = std::format("Cannot reopen '{}': {}", ScenePath, Found.error().Message);
-        return core::Fail(std::move(Found).error());
+        return core::Fail(Found.error().Code, std::format("Cannot reopen '{}': {}", ScenePath, Found.error().Message));
     }
     const std::filesystem::path& ExePath = *Found;
     PendingHandoff = platform::ProcessLaunchRequest{
@@ -135,7 +134,7 @@ void EditorSession::ImplState::PickSceneFromMenu(const std::string& ScenePath) {
         return;
     }
     AskAboutUnsaved(false, [this, ScenePath] {
-        (void)LoadSceneAndResetSelection(ScenePath);
+        ShowFailure(LoadSceneAndResetSelection(ScenePath));
     });
 }
 
@@ -195,11 +194,9 @@ core::Result<void> EditorSession::ImplState::LoadSceneAndResetSelection(std::str
     }
     const std::string PathCopy(Path);
     if (PathCopy.empty()) {
-        StatusBanner = "Load failed: Scene path is empty";
         return core::Fail(core::ErrorCode::InvalidData, "Scene path is empty");
     }
     if (core::Result<core::Json> Loaded = InvokeAsPerson("scene_load", {{"path", PathCopy}}); !Loaded) {
-        StatusBanner = std::format("Load failed: {}", Loaded.error().Message);
         return core::Fail(core::ErrorCode::InvalidData, std::move(Loaded).error().Message);
     }
     ShowOpenedScene(PathCopy);
@@ -250,15 +247,15 @@ core::Result<void> EditorSession::ImplState::SaveSceneOrEdits(bool& OutSceneWrit
     return {};
 }
 
-bool EditorSession::ImplState::SaveSceneAndModifiedTuning() {
+void EditorSession::ImplState::SaveSceneAndModifiedTuning() {
     if (RuntimePtr == nullptr) {
-        return false;
+        return;
     }
     bool SceneWritten = false;
     std::string PrefabText;
     if (const core::Result<void> Saved = SaveSceneOrEdits(SceneWritten, PrefabText); !Saved) {
         StatusBanner = std::format("Save failed: {}", Saved.error().Message);
-        return false;
+        return;
     }
 
     std::string TuningWarning;
@@ -286,7 +283,6 @@ bool EditorSession::ImplState::SaveSceneAndModifiedTuning() {
     } else {
         StatusBanner = SceneText;
     }
-    return true;
 }
 
 }  // namespace plana::editor

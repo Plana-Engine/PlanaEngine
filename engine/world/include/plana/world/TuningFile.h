@@ -45,6 +45,13 @@ struct TuningSlot;
     std::string_view Path
 );
 
+// The fields whose value the tuning's file would not give back.
+[[nodiscard]] core::Json FindUnsavedTuningFields(
+    const World& Source,
+    const TuningSlot& Slot,
+    const platform::VirtualFileSystem& Vfs
+);
+
 [[nodiscard]] core::Json InspectTuning(const World& Source, std::string_view Name);
 
 }  // namespace plana::world

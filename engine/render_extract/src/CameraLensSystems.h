@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <string>
 #include <utility>
 
@@ -18,20 +19,19 @@ namespace plana::render_extract {
 [[nodiscard]] core::Result<void> AddCameraLensSystems(world::SystemScheduler& Systems);
 
 template <typename SourceType>
-[[nodiscard]] bool ComputeCameraFocusTargetDistance(
+[[nodiscard]] std::optional<f32> ComputeCameraFocusTargetDistance(
     const SourceType& Source,
     const world::GlobalTransformComponent& CameraTransform,
     const world::DepthOfFieldComponent& Lens,
-    f32 FaceCenterHeightM,
-    f32& OutDistanceM
+    f32 FaceCenterHeightM
 ) {
     const world::EntityId Target = Source.Resolve(Lens.FocusTarget);
     if (!Target.IsValid()) {
-        return false;
+        return std::nullopt;
     }
     const auto* TargetTransform = Source.template TryGet<world::GlobalTransformComponent>(Target);
     if (TargetTransform == nullptr) {
-        return false;
+        return std::nullopt;
     }
 
     core::WorldPosition64 FocusPoint = TargetTransform->Position;
@@ -54,10 +54,9 @@ template <typename SourceType>
     const core::Vec3 ToTarget = FocusPoint.ToCameraRelative(CameraTransform.Position);
     const f32 Distance = glm::dot(ToTarget, glm::normalize(CameraTransform.GetForward()));
     if (!std::isfinite(Distance)) {
-        return false;
+        return std::nullopt;
     }
-    OutDistanceM = std::max(0.05f, Distance);
-    return true;
+    return std::max(0.05f, Distance);
 }
 
 }  // namespace plana::render_extract
