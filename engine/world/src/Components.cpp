@@ -161,6 +161,7 @@ const core::TypeDescriptor& MaterialOverrideComponent::DescribeType() {
                 "material; solid for primitives)"
             )
             .Field("TintColor", &MaterialOverrideComponent::TintColor)
+            .LinearColor()
             .Describe("Linear RGBA albedo tint [r, g, b, a]")
             .Field("UvScale", &MaterialOverrideComponent::UvScale)
             .Describe("Texture UV tiling factor [u, v]; for engine://materials/grid, checker squares per meter")
@@ -202,10 +203,13 @@ const core::TypeDescriptor& EnvironmentComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<EnvironmentComponent>("Split-Sum IBL sky environment and look profiles")
             .Field("SkyZenithColor", &EnvironmentComponent::SkyZenithColor)
+            .LinearColor()
             .Describe("Linear HDR sky zenith color [r, g, b]")
             .Field("SkyHorizonColor", &EnvironmentComponent::SkyHorizonColor)
+            .LinearColor()
             .Describe("Linear HDR sky horizon color [r, g, b]")
             .Field("GroundColor", &EnvironmentComponent::GroundColor)
+            .LinearColor()
             .Describe("Lower hemisphere bounce albedo [r, g, b]")
             .Field("SkyLuminanceNits", &EnvironmentComponent::SkyLuminanceNits)
             .Describe(
@@ -351,6 +355,7 @@ const core::TypeDescriptor& DirectionalLightComponent::DescribeType() {
         )
             .Requires<TransformComponent>()
             .Field("Color", &DirectionalLightComponent::Color)
+            .LinearColor()
             .Describe("RGB light color")
             .AtLeast(0.0)
             .Field("IlluminanceLux", &DirectionalLightComponent::IlluminanceLux)
@@ -398,6 +403,7 @@ const core::TypeDescriptor& PointLightComponent::DescribeType() {
         core::TypeBuilder<PointLightComponent>("Omnidirectional local light at the entity position")
             .Requires<TransformComponent>()
             .Field("Color", &PointLightComponent::Color)
+            .LinearColor()
             .Describe("RGB light color")
             .AtLeast(0.0)
             .Field("IntensityLm", &PointLightComponent::IntensityLm)
@@ -469,6 +475,7 @@ const core::TypeDescriptor& DecalComponent::DescribeType() {
                 "toward local +Y, e.g. engine://decals/painted_arrow"
             )
             .Field("Color", &DecalComponent::Color)
+            .LinearColor()
             .Describe("RGB tint multiplying the texture")
             .AtLeast(0.0)
             .Field("Opacity", &DecalComponent::Opacity)
@@ -519,6 +526,7 @@ const core::TypeDescriptor& SpotLightComponent::DescribeType() {
         core::TypeBuilder<SpotLightComponent>("Cone light shining along the entity's forward (local -Z)")
             .Requires<TransformComponent>()
             .Field("Color", &SpotLightComponent::Color)
+            .LinearColor()
             .Describe("RGB light color")
             .AtLeast(0.0)
             .Field("IntensityLm", &SpotLightComponent::IntensityLm)

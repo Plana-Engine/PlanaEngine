@@ -96,6 +96,7 @@ private:
     std::map<std::string, Thumbnail, std::less<>> Thumbnails;
     std::unique_ptr<platform::ChildProcess> RenderProcess;
     std::string RenderingFile;
+    std::string RenderingImagePath;
     bool Listed = false;
     bool ShowEngineContent = false;
     bool ShowingContents = false;

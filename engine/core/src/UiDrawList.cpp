@@ -36,6 +36,13 @@ private:
 
 }  // namespace
 
+u32 PackUiColor(const Vec4& Color) noexcept {
+    const auto Channel = [](f32 Value, u32 Shift) {
+        return static_cast<u32>(std::lround(std::clamp(Value, 0.0f, 1.0f) * 255.0f)) << Shift;
+    };
+    return Channel(Color.r, 0u) | Channel(Color.g, 8u) | Channel(Color.b, 16u) | Channel(Color.a, 24u);
+}
+
 Vec2 UiDrawTransform::Apply(Vec2 Point) const noexcept {
     return VertexPlacer(*this).Apply(Point);
 }

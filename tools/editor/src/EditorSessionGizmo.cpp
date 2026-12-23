@@ -105,8 +105,8 @@ void EditorSession::ImplState::UpdateViewportPointer(const platform::InputFrame&
         }
         return;
     }
-    if (Immersive || Dialog != EditorDialog::None || CurrentPlayState() == EditorPlayState::Playing ||
-        !IsPointerOnViewport() || Input.IsKeyDown(platform::KeyCode::MouseRight)) {
+    if (Immersive || CurrentPlayState() == EditorPlayState::Playing || !IsPointerOnViewport() ||
+        Input.IsKeyDown(platform::KeyCode::MouseRight)) {
         return;
     }
     if (Pose.has_value()) {

@@ -51,7 +51,6 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListFileRows() {
                             return;
                         }
                         PauseIfEditorStart();
-                        SetScenePathText("engine://scenes/untitled.scene.json");
                         StatusBanner = "Created new empty scene";
                         Selection.Clear();
                         InitialSelectionDone = false;
@@ -79,7 +78,7 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListFileRows() {
 
 std::vector<ShellMenuRow> EditorSession::ImplState::ListLoadSceneRows() {
     std::vector<ShellMenuRow> Rows;
-    const std::string_view CurrentPath(ScenePathBuffer.data());
+    const std::string& CurrentPath = RuntimePtr->GetLoadedScenePath();
     bool LocalStarted = false;
     for (const std::string& ScenePath : LoadableScenes) {
         const bool Local = IsLocalScenePath(ScenePath);
@@ -357,6 +356,7 @@ void EditorSession::ImplState::UpdateShellState(f64 FrameDeltaSec) {
     }
     UpdateWorldSettingsRows();
     UpdateProjectSettingsRows();
+    UpdateOpenValue();
     // Runtime keeps the frame history independently of the graph's lifetime.
     const core::StringId Tool = Shell.GetSelectedTab("tools");
     if (Tool == "timeline"_id) {
@@ -469,6 +469,7 @@ void EditorSession::ImplState::RunShellAction(const ui::UiRequestedAction& Actio
     if (ChatPanel != nullptr) {
         ChatPanel->RunAction(Action, MakeChatContext(), Shell);
     }
+    EditOpenValue(Action);
     RunDialogAction(Action);
     RunPreferencesAction(Action);
     RunHelpAction(Action);

@@ -289,6 +289,21 @@ TEST_CASE("A click is a press and a release on the same button, and it asks for 
     CHECK(Test.PanelStyleOf("locked") == "button_disabled"_id);
 }
 
+TEST_CASE("An open menu always shows a focused button while a gamepad is in use", "[ui][button][focus]") {
+    MenuWorld Test;
+    const ui::UiInputUse Opened = Test.Ui.HandleInput(ui::UiInput{.GamepadInUse = true});
+    CHECK_FALSE(Opened.NavigationUsed);
+    CHECK(Test.Focused() == Test.Find("resume"));
+
+    Test.Ui.HandleInput(ui::UiInput{.DownPressed = true, .GamepadInUse = true});
+    CHECK(Test.Focused() == Test.Find("quit"));
+    Test.Ui.HandleInput(ui::UiInput{.GamepadInUse = true});
+    CHECK(Test.Focused() == Test.Find("quit"));
+
+    const ui::UiInputUse Confirm = Test.Ui.HandleInput(ui::UiInput{.ConfirmPressed = true, .GamepadInUse = true});
+    CHECK(Confirm.Actions == std::vector<ui::UiRequestedAction>{{"menu.quit"_id}});
+}
+
 TEST_CASE(
     "Navigation moves the input focus between buttons and confirm presses the focused one",
     "[ui][button][focus]"

@@ -531,6 +531,12 @@ void UiWorld::SetTexture(core::StringId Name, UiImageInfo Texture) {
     }
 }
 
+void UiWorld::SetDrawing(core::StringId Name, UiDrawing Drawing) {
+    if (auto* Drawings = Self->Entities.TryGetResource<UiDrawings>(); Drawings != nullptr) {
+        Drawings->Drawings.insert_or_assign(Name, std::move(Drawing));
+    }
+}
+
 bool UiWorld::EditText(std::string_view EntityName, std::string Text) {
     world::World& Ui = Self->Entities;
     const world::EntityId Field = Ui.FindEntityByName(EntityName);
@@ -686,6 +692,7 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     RegisterScreenComponent<SplitterComponent>(Entities, ScreenComponents);
     Entities.RegisterComponent<SplitterRuntimeComponent>();
     RegisterScreenComponent<TextureNodeComponent>(Entities, ScreenComponents);
+    RegisterScreenComponent<DrawingNodeComponent>(Entities, ScreenComponents);
     RegisterScreenComponent<DragSourceComponent>(Entities, ScreenComponents);
     RegisterScreenComponent<DropTargetComponent>(Entities, ScreenComponents);
     RegisterScreenComponent<TextInputComponent>(Entities, ScreenComponents);
@@ -709,6 +716,7 @@ core::Result<void> RegisterUi(UiWorld& Ui) {
     Entities.SetResource(UiPreviewItem{});
     Entities.SetResource(UiFileOrder{});
     Entities.SetResource(UiTextures{});
+    Entities.SetResource(UiDrawings{});
     Entities.SetResource(UiDrag{});
     Entities.SetResource(UiScrollBarDrag{});
     Entities.SetResource(UiPointer{});

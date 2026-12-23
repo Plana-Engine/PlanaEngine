@@ -118,6 +118,9 @@ Json FieldDescriptor::BuildJsonSchema() const {
     if (Step > 0.0) {
         Schema["x_step"] = Step;
     }
+    if (HasFieldFlag(Flags, FieldFlags::LinearColor)) {
+        Schema["x_linear_color"] = true;
+    }
     Schema["readOnly"] = HasFieldFlag(Flags, FieldFlags::ReadOnly);
     Schema["x_transient"] = HasFieldFlag(Flags, FieldFlags::Transient);
     return Schema;

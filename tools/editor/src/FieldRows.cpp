@@ -30,7 +30,7 @@ const core::TypeDescriptor& EditorFieldItem::DescribeType() {
             .Field("W", &EditorFieldItem::W)
             .Field("Checked", &EditorFieldItem::Checked)
             .Field("Fraction", &EditorFieldItem::Fraction)
-            .Field("Swatch", &EditorFieldItem::Swatch)
+            .Field("Drawing", &EditorFieldItem::Drawing)
             .Field("Options", &EditorFieldItem::Options)
             .Field("Selected", &EditorFieldItem::Selected)
             .Build();
@@ -47,30 +47,14 @@ constexpr std::array<core::StringId, 4> AxisActions = {
     "editor.field_w"_id,
 };
 
-// The shortest text that reads back as the same value; Single is true for an f32 field (0.05, not 0.0500000007).
-std::string ShowNumber(const core::Json& Value, bool Single) {
+std::string ShowJsonNumber(const core::Json& Value, bool Single) {
     if (Value.IsInteger()) {
         return std::format("{}", Value.AsI64().value_or(0));
     }
     if (Single) {
-        return std::format("{}", Value.AsF32().value_or(0.0f));
+        return ShowNumber(Value.AsF32().value_or(0.0f));
     }
     return std::format("{}", Value.AsF64().value_or(0.0));
-}
-
-std::optional<f64> ParseNumber(std::string_view Text) {
-    while (!Text.empty() && Text.front() == ' ') {
-        Text.remove_prefix(1);
-    }
-    while (!Text.empty() && Text.back() == ' ') {
-        Text.remove_suffix(1);
-    }
-    f64 Value = 0.0;
-    const auto [End, Error] = std::from_chars(Text.data(), Text.data() + Text.size(), Value);
-    if (Error != std::errc{} || End != Text.data() + Text.size() || Text.empty()) {
-        return std::nullopt;
-    }
-    return Value;
 }
 
 bool IsNumberKind(core::FieldKind Kind) {
@@ -182,10 +166,12 @@ EditorFieldItem MakeFieldItem(const core::FieldDescriptor& Field, const core::Js
         .Tip = Field.Description.empty() ? Field.JsonKey : std::format("{}: {}", NameInGroup(Field), Field.Description),
     };
     if (const usize Size = VectorSize(Field.Kind); Size > 0) {
-        Item.Template = FieldRowFile(std::format("vector{}", Size));
+        const bool Color = core::HasFieldFlag(Field.Flags, core::FieldFlags::LinearColor);
+        Item.Template = FieldRowFile(Color ? "color" : std::format("vector{}", Size));
+        Item.Checked = Color && Size == 4u;
         std::array<std::string*, 4> Parts = {&Item.X, &Item.Y, &Item.Z, &Item.W};
         for (usize Index = 0; Index < Size && Index < Current.Size(); ++Index) {
-            *Parts[Index] = ShowNumber(Current[Index], Field.Kind != core::FieldKind::WorldPosition64);
+            *Parts[Index] = ShowJsonNumber(Current[Index], Field.Kind != core::FieldKind::WorldPosition64);
         }
         return Item;
     }
@@ -219,7 +205,7 @@ EditorFieldItem MakeFieldItem(const core::FieldDescriptor& Field, const core::Js
         case core::FieldKind::UInt64:
         case core::FieldKind::Float32:
         case core::FieldKind::Float64:
-            Item.Value = ShowNumber(Current, Field.Kind == core::FieldKind::Float32);
+            Item.Value = ShowJsonNumber(Current, Field.Kind == core::FieldKind::Float32);
             if (const std::optional<Limits> Range = FindLimits(Field); Range.has_value()) {
                 Item.Template = FieldRowFile("range");
                 const f64 Span = Range->Maximum - Range->Minimum;
@@ -275,6 +261,49 @@ std::optional<core::Json> ReadTextEdit(const core::FieldDescriptor& Field, const
 }
 
 }  // namespace
+
+bool FieldRowSource::IsColor() const noexcept {
+    return Kind == FieldRowKind::Field && Field != nullptr &&
+        core::HasFieldFlag(Field->Flags, core::FieldFlags::LinearColor);
+}
+
+bool FieldRowSource::HasLifeKeys() const noexcept {
+    return Kind == FieldRowKind::Field && Particle.has_value() && Particle->Shape == ParticleValueShape::Keys;
+}
+
+bool FieldRowSource::IsSameField(const FieldRowSource& Other) const noexcept {
+    return Field != nullptr && Other.Field != nullptr && Field->JsonKey == Other.Field->JsonKey && Kind == Other.Kind &&
+        OwnerKind == Other.OwnerKind && Owner == Other.Owner && Entity == Other.Entity && Path == Other.Path &&
+        Particle == Other.Particle;
+}
+
+f64 KeepThreeDigits(f64 Value) {
+    if (Value == 0.0 || !std::isfinite(Value)) {
+        return 0.0;
+    }
+    const f64 Unit = std::pow(10.0, std::floor(std::log10(std::abs(Value))) - 2.0);
+    // Dividing by a whole number keeps 0.3 from becoming 0.30000000000000004.
+    return Unit < 1.0 ? std::round(Value / Unit) / std::round(1.0 / Unit) : std::round(Value / Unit) * Unit;
+}
+
+std::string ShowNumber(f32 Value) {
+    return std::format("{}", Value);
+}
+
+std::optional<f64> ParseNumber(std::string_view Text) {
+    while (!Text.empty() && Text.front() == ' ') {
+        Text.remove_prefix(1);
+    }
+    while (!Text.empty() && Text.back() == ' ') {
+        Text.remove_suffix(1);
+    }
+    f64 Value = 0.0;
+    const auto [End, Error] = std::from_chars(Text.data(), Text.data() + Text.size(), Value);
+    if (Error != std::errc{} || End != Text.data() + Text.size() || Text.empty()) {
+        return std::nullopt;
+    }
+    return Value;
+}
 
 std::string FieldRowFile(std::string_view Kind) {
     return std::format("{}{}.ui.json", RowFiles, Kind);

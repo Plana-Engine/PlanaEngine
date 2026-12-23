@@ -1193,25 +1193,33 @@ TEST_CASE("plana::editor Details edits a material of the selected entity live an
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     const ui::UiNodeRect Rows = Test.Node("inspector_rows");
     const core::Vec2 OnSlider = Rows.MinPixels + core::Vec2{Rows.SizePixels.x * 0.55f, (24.0f * 2.0f) + 12.0f};
-    const auto LiveRoughness = [&]() -> std::optional<f32> {
+    const auto LiveRoughness = [&](std::string_view Material) -> std::optional<f32> {
         const auto Overrides = Test.Engine.GetMaterialOverrides();
-        if (!Overrides || !Overrides->contains(Cloth)) {
+        if (!Overrides || !Overrides->contains(Material)) {
             return std::nullopt;
         }
-        return Overrides->find(Cloth)->second.RoughnessFactor;
+        return Overrides->find(Material)->second.RoughnessFactor;
     };
 
     Test.Click(OnSlider);
-    const std::optional<f32> Edited = LiveRoughness();
+    const std::optional<f32> Edited = LiveRoughness(Cloth);
     REQUIRE(Edited.has_value());
     CHECK(Test.Commands.GetUndoStack().GetSteps().size() == 1u);
 
     test::PressKey(Test.Engine.GetPlatform(), platform::KeyCode::KeyZ, {platform::KeyCode::LeftControl});
     REQUIRE(Test.Engine.StepFrames(1) == 1);
-    CHECK_FALSE(LiveRoughness().has_value());
+    CHECK_FALSE(LiveRoughness(Cloth).has_value());
     test::PressKey(Test.Engine.GetPlatform(), platform::KeyCode::KeyY, {platform::KeyCode::LeftControl});
     REQUIRE(Test.Engine.StepFrames(1) == 1);
-    CHECK(LiveRoughness() == Edited);
+    CHECK(LiveRoughness(Cloth) == Edited);
+
+    // The selected entity draws with another material now, so the same row edits that one.
+    constexpr std::string_view Skin = "engine://models/toon_test_kit/mat_2";
+    World.Get<world::MaterialOverrideComponent>(Piece).MaterialAssetPath = core::MaterialPath(Skin);
+    REQUIRE(Test.Engine.StepFrames(4) == 4);
+    Test.Click(OnSlider);
+    CHECK(LiveRoughness(Skin).has_value());
+    CHECK(LiveRoughness(Cloth) == Edited);
 }
 
 #endif

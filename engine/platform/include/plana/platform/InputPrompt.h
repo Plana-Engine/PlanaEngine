@@ -27,7 +27,8 @@ enum class GamepadFamily : u8 {
 [[nodiscard]] bool IsGamepadKey(KeyCode Key) noexcept;
 
 // The device the player used last: a gamepad button, stick or trigger push picks Gamepad; a key, mouse button, mouse
-// move or wheel picks KeyboardMouse; a frame with neither keeps Previous.
+// move or wheel picks KeyboardMouse, and so does unplugging the last gamepad; a frame with none of these keeps
+// Previous.
 [[nodiscard]] InputDeviceKind ResolveInputDevice(const InputFrame& Frame, InputDeviceKind Previous) noexcept;
 
 struct InputPromptImage {

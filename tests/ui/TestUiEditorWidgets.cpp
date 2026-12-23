@@ -1,5 +1,5 @@
-// Widgets an editor screen is built from: Menu (menu bar, submenus), Tooltip, Tabs, Splitter, TextureNode and drag and
-// drop (DragSource onto DropTarget).
+// Widgets an editor screen is built from: Menu (menu bar, submenus), Tooltip, Tabs, Splitter, TextureNode, DrawingNode
+// and drag and drop (DragSource onto DropTarget).
 
 #include <algorithm>
 #include <catch2/catch_test_macros.hpp>
@@ -116,6 +116,9 @@ constexpr const char* EditorScreen = R"({
     {"name": "view", "components": {
       "Node": {"position_type": "Absolute", "left": "1200px", "top": "600px", "width": "320px", "height": "180px"},
       "TextureNode": {"texture": "viewport"}, "DropTarget": {"action": "editor.drop"}}},
+    {"name": "graph", "components": {
+      "Node": {"position_type": "Absolute", "left": "1600px", "top": "600px", "width": "100px", "height": "40px"},
+      "DrawingNode": {"drawing": "graph"}}},
     {"name": "asset", "components": {
       "Node": {"position_type": "Absolute", "left": "1200px", "top": "100px", "width": "200px", "height": "40px"},
       "Panel": {"style": "button"}, "Button": {"style": "button"}, "UiAction": {"name": "editor.pick"},
@@ -390,22 +393,40 @@ TEST_CASE("A texture node draws the texture its program names", "[ui][texture]")
     Test.Update();
     CHECK(Draws(7u));
 
-    const auto DrawsRed = [&] {
-        return std::ranges::any_of(Test.Ui.GetDrawList().Vertices, [](const core::UiVertex& Vertex) {
-            return Vertex.ColorRgba8 == 0xFF0000FFu;
-        });
-    };
-    CHECK_FALSE(DrawsRed());
-    Test.Ui.SetTexture("viewport"_id, ui::UiImageInfo{.Color = core::Vec4{1.0f, 0.0f, 0.0f, 1.0f}});
-    Test.Update();
-    CHECK_FALSE(Draws(7u));
-    CHECK(DrawsRed());
-
     const ui::UiNodeRect View = Test.Ui.FindNodeRect("view").value_or(ui::UiNodeRect{});
     CHECK(View.MinPixels == core::Vec2{1200.0f, 600.0f});
     CHECK(View.SizePixels == core::Vec2{320.0f, 180.0f});
     CHECK_FALSE(Test.Ui.FindNodeRect("page_inspector").has_value());
     CHECK_FALSE(Test.Ui.FindNodeRect("no_such_node").has_value());
+}
+
+TEST_CASE("A drawing node stretches the shapes its program draws over itself", "[ui][drawing]") {
+    EditorScreenWorld Test;
+    constexpr u32 Red = 0xFF0000FFu;
+    const auto ListRed = [&] {
+        std::vector<core::Vec2> Points;
+        for (const core::UiVertex& Vertex : Test.Ui.GetDrawList().Vertices) {
+            if (Vertex.ColorRgba8 == Red) {
+                Points.push_back(Vertex.Position);
+            }
+        }
+        return Points;
+    };
+    CHECK(ListRed().empty());
+
+    Test.Ui.SetDrawing(
+        "graph"_id,
+        ui::UiDrawing{
+            .SizePixels = {2.0f, 1.0f},
+            .Vertices =
+                {{.Position = {0.0f, 0.0f}, .ColorRgba8 = Red},
+                 {.Position = {1.0f, 0.0f}, .ColorRgba8 = Red},
+                 {.Position = {2.0f, 1.0f}, .ColorRgba8 = Red}},
+            .Indices = {0u, 1u, 2u},
+        }
+    );
+    Test.Update();
+    CHECK(ListRed() == std::vector<core::Vec2>{{1600.0f, 600.0f}, {1650.0f, 600.0f}, {1700.0f, 640.0f}});
 }
 
 TEST_CASE("Dragging a drag source onto a drop target asks for the target's action with the payload", "[ui][drag]") {

@@ -29,6 +29,8 @@ using StackWorld = world::SystemWorld<
         ImageNodeComponent,
         TextureNodeComponent,
         UiTextures,
+        DrawingNodeComponent,
+        UiDrawings,
         VideoNodeComponent,
         UiTransformComponent,
         UiOpacityComponent,
@@ -116,13 +118,6 @@ DrawPlace PlaceNode(
     };
 }
 
-u32 PackColor(const core::Vec4& Color) {
-    const auto Channel = [](f32 Value, u32 Shift) {
-        return static_cast<u32>(std::lround(std::clamp(Value, 0.0f, 1.0f) * 255.0f)) << Shift;
-    };
-    return Channel(Color.r, 0u) | Channel(Color.g, 8u) | Channel(Color.b, 16u) | Channel(Color.a, 24u);
-}
-
 using LayoutEntry = UiLayoutService::Entry;
 
 std::vector<usize> OrderForDrawing(StackWorld& World, UiLayoutService& Layout) {
@@ -193,7 +188,7 @@ void DrawPanelImage(
             .SliceImagePixels = Style.SlicePixels,
             .ImageSizePixels = Image->SizePixels,
             .Scale = World.GetResource<UiScale>().Factor,
-            .ColorRgba8 = PackColor(Style.ImageColor * core::Vec4(1.0f, 1.0f, 1.0f, Place.Opacity)),
+            .ColorRgba8 = core::PackUiColor(Style.ImageColor * core::Vec4(1.0f, 1.0f, 1.0f, Place.Opacity)),
             .BindlessTextureIndex = Image->BindlessTextureIndex,
             .Transform = Place.Transform(),
             .Scissor = Scissor,
@@ -234,7 +229,7 @@ void DrawWidgetPart(
     const core::Vec4 Fade{1.0f, 1.0f, 1.0f, Place.Opacity};
     const f32 Shrink = std::min(Place.Scale.x, Place.Scale.y);
     const f32 BorderWidth = Style->BorderColor.has_value() ? Part.BorderWidth * Shrink : 0.0f;
-    const u32 BorderColor = Style->BorderColor.has_value() ? PackColor(*Style->BorderColor * Fade) : 0u;
+    const u32 BorderColor = Style->BorderColor.has_value() ? core::PackUiColor(*Style->BorderColor * Fade) : 0u;
     if (Style->BackgroundColor.has_value() || BorderWidth > 0.0f) {
         const core::Vec2 Center = Part.Min + (Part.Size * 0.5f);
         const core::Vec2 Size = Part.Size * Place.Scale;
@@ -249,7 +244,8 @@ void DrawWidgetPart(
                         .BorderColorRgba8 = BorderColor,
                         .Rotation = Place.Rotation,
                     },
-                .FillColorRgba8 = Style->BackgroundColor.has_value() ? PackColor(*Style->BackgroundColor * Fade) : 0u,
+                .FillColorRgba8 =
+                    Style->BackgroundColor.has_value() ? core::PackUiColor(*Style->BackgroundColor * Fade) : 0u,
                 .Scissor = Scissor,
             }
         );
@@ -263,7 +259,7 @@ void DrawWidgetPart(
                     .SliceImagePixels = Style->SlicePixels,
                     .ImageSizePixels = Image->SizePixels,
                     .Scale = World.GetResource<UiScale>().Factor,
-                    .ColorRgba8 = PackColor(Style->ImageColor * Fade),
+                    .ColorRgba8 = core::PackUiColor(Style->ImageColor * Fade),
                     .BindlessTextureIndex = Image->BindlessTextureIndex,
                     .Transform = Place.Transform(),
                     .Scissor = Scissor,
@@ -416,6 +412,37 @@ void DrawEditMarks(
     }
 }
 
+void AddDrawing(
+    const UiDrawing& Drawing,
+    const core::UiRect& Rect,
+    f32 Opacity,
+    const core::UiScissor& Scissor,
+    core::UiDrawList& Out
+) {
+    const core::UiDrawTransform Stretch{
+        .From = Drawing.SizePixels * 0.5f,
+        .To = Rect.Min + (Rect.Size * 0.5f),
+        .Scale = Rect.Size / Drawing.SizePixels,
+        .Rotation = Rect.Rotation,
+    };
+    core::UiDrawCommand Command{
+        .FirstIndex = static_cast<u32>(Out.Indices.size()),
+        .IndexCount = static_cast<u32>(Drawing.Indices.size()),
+        .VertexOffset = static_cast<i32>(Out.Vertices.size()),
+        .Scissor = Scissor,
+    };
+    for (core::UiVertex Vertex : Drawing.Vertices) {
+        const auto Alpha = static_cast<u32>(std::lround(static_cast<f32>(Vertex.ColorRgba8 >> 24u) * Opacity));
+        Vertex.Position = Stretch.Apply(Vertex.Position);
+        Vertex.ColorRgba8 = (Vertex.ColorRgba8 & 0x00FFFFFFu) | (Alpha << 24u);
+        Out.Vertices.push_back(Vertex);
+    }
+    Out.Indices.insert(Out.Indices.end(), Drawing.Indices.begin(), Drawing.Indices.end());
+    if (Command.IndexCount > 0u) {
+        Out.Commands.push_back(Command);
+    }
+}
+
 struct ShownColors {
     std::optional<core::Vec4> Background;
     std::optional<core::Vec4> Border;
@@ -471,11 +498,11 @@ void DrawPanel(
     if (Colors.Background.has_value() || BorderWidth > 0.0f) {
         core::UiRect Rect = PlacedRect(Placed, Place);
         Rect.BorderWidth = BorderWidth;
-        Rect.BorderColorRgba8 = Colors.Border.has_value() ? PackColor(*Colors.Border * Fade) : 0u;
+        Rect.BorderColorRgba8 = Colors.Border.has_value() ? core::PackUiColor(*Colors.Border * Fade) : 0u;
         Out.AddRect(
             core::UiRectDrawOptions{
                 .Rect = Rect,
-                .FillColorRgba8 = Colors.Background.has_value() ? PackColor(*Colors.Background * Fade) : 0u,
+                .FillColorRgba8 = Colors.Background.has_value() ? core::PackUiColor(*Colors.Background * Fade) : 0u,
                 .Scissor = Scissor,
             }
         );
@@ -497,7 +524,7 @@ void DrawPictures(
 ) {
     core::UiRectDrawOptions Picture{
         .Rect = PlacedRect(Placed, Place),
-        .FillColorRgba8 = PackColor(core::Vec4{1.0f, 1.0f, 1.0f, Place.Opacity}),
+        .FillColorRgba8 = core::PackUiColor(core::Vec4{1.0f, 1.0f, 1.0f, Place.Opacity}),
         .Scissor = Scissor,
     };
     if (const auto* Image = World.TryGet<ImageNodeComponent>(Entity); Image != nullptr && !Image->Image.empty()) {
@@ -508,12 +535,16 @@ void DrawPictures(
     }
     if (const auto* Texture = World.TryGet<TextureNodeComponent>(Entity); Texture != nullptr) {
         const auto& Named = World.GetResource<UiTextures>().Textures;
-        if (const auto Found = Named.find(Texture->Texture); Found != Named.end() &&
-            (Found->second.BindlessTextureIndex != core::UiNoTexture || Found->second.Color.has_value())) {
-            const core::Vec4 Color = Found->second.Color.value_or(core::Vec4{1.0f});
-            Picture.FillColorRgba8 = PackColor(core::Vec4{core::Vec3(Color), Color.a * Place.Opacity});
+        if (const auto Found = Named.find(Texture->Texture);
+            Found != Named.end() && Found->second.BindlessTextureIndex != core::UiNoTexture) {
             Picture.BindlessTextureIndex = Found->second.BindlessTextureIndex;
             Out.AddRect(Picture);
+        }
+    }
+    if (const auto* Shapes = World.TryGet<DrawingNodeComponent>(Entity); Shapes != nullptr) {
+        const auto& Named = World.GetResource<UiDrawings>().Drawings;
+        if (const auto Found = Named.find(Shapes->Drawing); Found != Named.end()) {
+            AddDrawing(Found->second, Picture.Rect, Place.Opacity, Scissor, Out);
         }
     }
     if (const auto* Video = World.TryGet<VideoNodeComponent>(Entity); Video != nullptr && !Video->Video.empty()) {
@@ -558,7 +589,7 @@ void DrawText(
                         Placed.BorderPixels.x + Placed.PaddingPixels.x,
                         Placed.BorderPixels.y + Placed.PaddingPixels.y,
                     },
-                .ColorRgba8 = PackColor(*Color * core::Vec4{1.0f, 1.0f, 1.0f, Place.Opacity}),
+                .ColorRgba8 = core::PackUiColor(*Color * core::Vec4{1.0f, 1.0f, 1.0f, Place.Opacity}),
                 .BindlessTextureIndex = World.GetResource<UiTextService>().GetAtlasTexture(),
                 .Transform = Place.Transform(),
                 .Scissor = Scissor,

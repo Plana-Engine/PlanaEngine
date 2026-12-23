@@ -136,6 +136,8 @@ struct UiInput {
     bool RightPressed = false;
     bool ConfirmPressed = false;
     bool CancelPressed = false;
+    // A gamepad has no pointer to show what it would press, so while one is in use an open menu always has a focus.
+    bool GamepadInUse = false;
     std::string TypedText;
     std::string ComposingText;
     std::vector<UiEditPress> EditPresses;
@@ -230,8 +232,13 @@ using UiFileReader = std::function<core::Result<std::vector<u8>>(std::string_vie
 struct UiImageInfo {
     u32 BindlessTextureIndex = core::UiNoTexture;
     core::Vec2 SizePixels{0.0f, 0.0f};
-    // Tints the texture, or fills the node by itself when there is no texture.
-    std::optional<core::Vec4> Color;
+};
+
+// Triangles laid out in a box of SizePixels, which a DrawingNode stretches over itself.
+struct UiDrawing {
+    core::Vec2 SizePixels{1.0f, 1.0f};
+    std::vector<core::UiVertex> Vertices;
+    std::vector<u32> Indices;
 };
 
 struct UiNodeRect {
@@ -344,6 +351,7 @@ public:
     [[nodiscard]] const core::UiDrawList& GetDrawList() const noexcept;
 
     void SetTexture(core::StringId Name, UiImageInfo Texture);
+    void SetDrawing(core::StringId Name, UiDrawing Drawing);
     [[nodiscard]] bool EditText(std::string_view EntityName, std::string Text);
     [[nodiscard]] std::optional<UiNodeRect> FindNodeRect(std::string_view EntityName) const;
 

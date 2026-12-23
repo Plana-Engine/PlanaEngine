@@ -153,7 +153,6 @@ TEST_CASE("plana::editor workspace composites the 3D PBR viewport cleanly", "[ed
         plana::agent::EditorCommandRegistry SaveCommands(SaveEngine);
         plana::editor::EditorSession SaveSession;
         REQUIRE(SaveSession.Initialize(SaveCommands));
-        SaveSession.SetScenePath("engine://scenes/saved_via_ctrl_s.scene.json");
         REQUIRE(SaveEngine.StepFrames(1) == 1);
         REQUIRE(SaveSession.GetSavedOperationsCount() == 0ULL);
 
@@ -163,8 +162,17 @@ TEST_CASE("plana::editor workspace composites the 3D PBR viewport cleanly", "[ed
             {plana::platform::KeyCode::LeftControl}
         );
         REQUIRE(SaveEngine.StepFrames(2) == 2);
+        // The scene has no file yet, so the first save asks for one.
+        REQUIRE(SaveSession.GetSavedOperationsCount() == 0ULL);
+        plana::test::EraseText(SaveEngine.GetPlatform(), "engine://scenes/untitled.scene.json");
+        REQUIRE(SaveEngine.StepFrames(1) == 1);
+        SaveEngine.GetPlatform().InjectTextInput("engine://scenes/saved_via_ctrl_s.scene.json");
+        REQUIRE(SaveEngine.StepFrames(1) == 1);
+        SaveEngine.GetPlatform().InjectTextEditKey(plana::platform::KeyCode::Enter);
+        REQUIRE(SaveEngine.StepFrames(2) == 2);
         REQUIRE(SaveSession.GetSavedOperationsCount() == 1ULL);
         REQUIRE(std::filesystem::exists(TemporaryDirectory / "scenes" / "saved_via_ctrl_s.scene.json"));
+        REQUIRE(SaveEngine.GetLoadedScenePath() == "engine://scenes/saved_via_ctrl_s.scene.json");
 
         SaveSession.Shutdown();
         SaveEngine.Shutdown();
@@ -319,7 +327,7 @@ TEST_CASE("plana::editor Load Scene menu lists scenes and loads the chosen one",
     plana::agent::EditorCommandRegistry Commands(Engine);
     plana::editor::EditorSession Session;
     REQUIRE(Session.Initialize(Commands));
-    REQUIRE(Session.GetScenePath() == "engine://scenes/untitled.scene.json");
+    REQUIRE(Engine.GetLoadedScenePath().empty());
     REQUIRE(Engine.StepFrames(1) == 1);
 
     const std::vector<std::string> Scenes = Session.ListLoadableScenes();
@@ -338,7 +346,7 @@ TEST_CASE("plana::editor Load Scene menu lists scenes and loads the chosen one",
     REQUIRE(std::ranges::find(Scenes, "engine://scenes/default_sandbox.scene.json") != Scenes.end());
 
     REQUIRE(Session.LoadScene(Chosen));
-    REQUIRE(Session.GetScenePath() == Chosen);
+    REQUIRE(Engine.GetLoadedScenePath() == Chosen);
     REQUIRE(!Session.GetSelectedEntity().IsValid());
     REQUIRE(Engine.StepFrames(1) == 1);
     plana::usize MeshCount = 0;
@@ -352,7 +360,7 @@ TEST_CASE("plana::editor Load Scene menu lists scenes and loads the chosen one",
     REQUIRE_FALSE(Missing);
     CHECK(Missing.error().Code == plana::core::ErrorCode::InvalidData);
     REQUIRE_FALSE(Missing.error().Message.empty());
-    REQUIRE(Session.GetScenePath() == Chosen);
+    REQUIRE(Engine.GetLoadedScenePath() == Chosen);
     const plana::core::Result<void> Empty = Session.LoadScene("");
     REQUIRE_FALSE(Empty);
     CHECK(Empty.error().Message == "Scene path is empty");

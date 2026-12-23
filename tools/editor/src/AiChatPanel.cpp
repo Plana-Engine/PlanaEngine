@@ -667,6 +667,7 @@ void AiChatPanel::StartNewChat() {
     Chat.Stop();
     Chat.ClearEntries();
     ForgetUndoTurns();
+    PendingNotice.clear();
     SavedSessionId.clear();
     if (!Agents.empty()) {
         WriteSavedChat(StateDirectory, {.AgentId = Agents[SelectedAgent].Id, .SessionId = {}});
