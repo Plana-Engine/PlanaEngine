@@ -123,6 +123,22 @@ std::vector<ShaderRecipe> PostProcessShaderRecipes() {
             "SunVisibilityFilterFS",
             &Shaders::SunVisibilityFilterFs
         ),
+        RayQueryStage(
+            "PanelVisibility",
+            "PanelVisibility.slang",
+            "TraceMain",
+            ShaderStage::Fragment,
+            "PanelVisibilityTraceFS",
+            &Shaders::PanelVisibilityTraceFs
+        ),
+        RayQueryStage(
+            "PanelVisibility",
+            "PanelVisibility.slang",
+            "FilterMain",
+            ShaderStage::Fragment,
+            "PanelVisibilityFilterFS",
+            &Shaders::PanelVisibilityFilterFs
+        ),
         Stage("Bloom", "Bloom.slang", "VertexMain", ShaderStage::Vertex, "BloomVS", &Shaders::BloomVs),
         Stage("Bloom", "Bloom.slang", "FragmentMain", ShaderStage::Fragment, "BloomFS", &Shaders::BloomFs),
         Stage(
@@ -333,7 +349,7 @@ std::vector<PipelineRecipe> PostProcessPipelineRecipes() {
             return FullscreenDescription(
                 S.SunVisibilityVs,
                 S.SunVisibilityTraceFs,
-                rhi::Format::RGBA8Unorm,
+                rhi::Format::RG8Unorm,
                 sizeof(SunVisibilityPushConstants),
                 "SunVisibilityTracePipeline"
             );
@@ -348,10 +364,44 @@ std::vector<PipelineRecipe> PostProcessPipelineRecipes() {
             return FullscreenDescription(
                 S.SunVisibilityVs,
                 S.SunVisibilityFilterFs,
-                rhi::Format::RG8Unorm,
+                rhi::Format::R8Unorm,
                 sizeof(SunVisibilityPushConstants),
                 "SunVisibilityFilterPipeline"
             );
+        },
+        false
+    ));
+    Out.back().NeedsRayQuery = true;
+    Out.push_back(Graphics(
+        "PanelVisibilityTracePipeline",
+        &Pipes::PanelVisibilityTracePipeline,
+        [](const Shaders& S) {
+            rhi::GraphicsPipelineDescription Description = FullscreenDescription(
+                S.SunVisibilityVs,
+                S.PanelVisibilityTraceFs,
+                rhi::Format::RGBA8Unorm,
+                sizeof(SunVisibilityPushConstants),
+                "PanelVisibilityTracePipeline"
+            );
+            Description.ColorAttachmentFormats.push_back(rhi::Format::RGBA8Unorm);
+            return Description;
+        },
+        false
+    ));
+    Out.back().NeedsRayQuery = true;
+    Out.push_back(Graphics(
+        "PanelVisibilityFilterPipeline",
+        &Pipes::PanelVisibilityFilterPipeline,
+        [](const Shaders& S) {
+            rhi::GraphicsPipelineDescription Description = FullscreenDescription(
+                S.SunVisibilityVs,
+                S.PanelVisibilityFilterFs,
+                rhi::Format::RGBA8Unorm,
+                sizeof(SunVisibilityPushConstants),
+                "PanelVisibilityFilterPipeline"
+            );
+            Description.ColorAttachmentFormats.push_back(rhi::Format::RGBA8Unorm);
+            return Description;
         },
         false
     ));

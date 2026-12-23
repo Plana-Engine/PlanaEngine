@@ -787,11 +787,13 @@ EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMaterial, let IncludeToon : bo
 
         FinalHdr = DirectLighting + Ambient + Emissive;
         if (Globals.LocalLightCount > 0u) {
-            Optional<float> RectShadow = none;
-            if (IsOpaque && Globals.SunVisibilityBindless != 0xFFFFFFFFu) {
-                RectShadow = BindlessTextures[NonUniformResourceIndex(Globals.SunVisibilityBindless)]
-                                 .Load(int3(int2(Input.Position.xy), 0))
-                                 .g;
+            Optional<TracedPanelShadow> RectShadow = none;
+            if (IsOpaque && Globals.PanelDiffuseBindless != 0xFFFFFFFFu) {
+                const int3 At = int3(int2(Input.Position.xy), 0);
+                TracedPanelShadow Traced;
+                Traced.Diffuse = BindlessTextures[NonUniformResourceIndex(Globals.PanelDiffuseBindless)].Load(At).rgb;
+                Traced.Specular = BindlessTextures[NonUniformResourceIndex(Globals.PanelSpecularBindless)].Load(At).rgb;
+                RectShadow = Traced;
             }
             FinalHdr +=
                 EvaluateLocalLightsPbr(Globals, Input.Position.xy, Input.CameraRelativePosition, GeomN, Surface,

@@ -304,6 +304,9 @@ struct Renderer::ImplState {
     void AddPrepassAndOcclusionPasses(FrameState& F);
     [[nodiscard]] PrepassPipelineSet SelectPrepassPipelines(const FrameState& F) const;
     [[nodiscard]] bool WantsSunVisibility(const FrameState& F) const;
+    [[nodiscard]] bool WantsPanelVisibility(const FrameState& F) const;
+    [[nodiscard]] SunVisibilityPushConstants MakeVisibilitySettings(const FrameState& F) const;
+    void AddPanelVisibilityPasses(const FrameState& F);
     void AddSunVisibilityPasses(const FrameState& F);
     void AddScreenReflectionPasses(FrameState& F);
     void AddCustomNormalRoughnessPass(FrameState& F);

@@ -140,7 +140,7 @@ void Renderer::ImplState::AppendRayParticles(const FrameState& F, std::vector<Ra
 bool Renderer::ImplState::PrepareRayScene(const FrameState& F) {
     RayScene.Active = false;
     if (!RhiDevice.GetProperties().SupportsRayQuery ||
-        (!F.RunScreenReflections && !F.RunSunVisibility && !WantsProbeGi(F))) {
+        (!F.RunScreenReflections && !F.RunSunVisibility && !F.RunPanelVisibility && !WantsProbeGi(F))) {
         return true;
     }
     PLANA_PROFILE_SCOPE("Renderer::PrepareRayScene");
@@ -159,7 +159,7 @@ bool Renderer::ImplState::PrepareRayScene(const FrameState& F) {
         const bool Deformed = (Instance.Flags & interop::InstanceFlagDeformed) != 0u;
         // Only reflection and sun rays hit characters, so probe rays alone need no structure for them.
         return (Instance.Flags & InstanceFlagsNotInRayScene) == 0u && Instance.IndexCount > 0u &&
-            (!Deformed || F.RunScreenReflections || F.RunSunVisibility);
+            (!Deformed || F.RunScreenReflections || F.RunSunVisibility || F.RunPanelVisibility);
     };
     std::vector<RayMeshSlice> Slices;
     AppendRayParticles(F, Slices);

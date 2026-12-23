@@ -245,7 +245,11 @@ struct GpuSceneGlobals {
     // How much of the glow of a mesh shows when a light already shines from that mesh.
     f32 LightSourceShare = 1.0f;
     u32 GiLookupBindless = InvalidBindlessIndex;
-    u32 ReservedB = 0;
+    u32 PanelDiffuseBindless = InvalidBindlessIndex;
+    u32 PanelSpecularBindless = InvalidBindlessIndex;
+    u32 ReservedC = 0;
+    u32 ReservedD = 0;
+    u32 ReservedE = 0;
 
     Vec4 PatternOriginAndTime = {0.0f, 0.0f, 0.0f, 0.0f};
 };
@@ -763,6 +767,8 @@ struct SunVisibilityPushConstants {
     f32 HalfOffsetX = 0.0f;
     f32 HalfOffsetY = 0.0f;
     u32 Orthographic = 0;
+    u32 SpecularBindless = InvalidBindlessIndex;
+    u32 NormalRoughnessBindless = InvalidBindlessIndex;
 };
 
 struct BloomPushConstants {

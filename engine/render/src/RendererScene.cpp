@@ -647,13 +647,15 @@ bool Renderer::ImplState::PreparePbrFrame(FrameState& F) {
         ((ToonInstanceCount > 0u &&
           (ToonConfig.Shading.RimEnabled || (ToonConfig.Shading.HairShadowEnabled && !WantsHairDepth) ||
            WantsSeeThrough)) ||
-         WantsScreenOcclusion || WantsScreenReflections || WantsSunVisibility(F) || WantsProbeGi(F));
+         WantsScreenOcclusion || WantsScreenReflections || WantsSunVisibility(F) || WantsPanelVisibility(F) || WantsProbeGi(F));
     RunScreenOcclusion = RunDepthPrepass && WantsScreenOcclusion;
     RunSeeThrough = RunDepthPrepass && WantsSeeThrough;
     F.RunScreenReflections = RunDepthPrepass && WantsScreenReflections;
     F.RunGiLookup = RunDepthPrepass && WantsProbeGi(F) &&
         Pipelines.PrepassNormalRoughnessSingleSidedPipeline.IsValid() && Pipelines.GiLookupPipeline.IsValid();
     F.RunSunVisibility = RunDepthPrepass && WantsSunVisibility(F);
+    F.RunPanelVisibility = RunDepthPrepass && WantsPanelVisibility(F);
+    F.NeedsNormalRoughness = F.RunScreenReflections || F.RunGiLookup || F.RunPanelVisibility;
     F.RunOcclusionCulling = PrepassAvailable && !CpuInstances.empty() && ActiveScene.PostProcess.GpuCullingEnabled &&
         ActiveScene.PostProcess.OcclusionCullingEnabled && Pipelines.OcclusionCullPipeline.IsValid() &&
         Pipelines.DepthPyramidBuildPipeline.IsValid();
@@ -824,6 +826,10 @@ void Renderer::ImplState::PopulateToonSceneGlobals(
         F.RunHairDepth ? Targets.ToonHairDepth.GetIndexForGpuTable() : rhi::Device::InvalidBindlessIndex;
     Globals.SunVisibilityBindless =
         F.RunSunVisibility ? Targets.SunVisibility.GetIndexForGpuTable() : rhi::Device::InvalidBindlessIndex;
+    if (F.RunPanelVisibility) {
+        Globals.PanelDiffuseBindless = Targets.PanelVisibility[0].GetIndexForGpuTable();
+        Globals.PanelSpecularBindless = Targets.PanelVisibility[1].GetIndexForGpuTable();
+    }
     Globals.ScreenOcclusionBindless =
         F.RunScreenOcclusion ? Targets.ScreenOcclusion[1].GetIndexForGpuTable() : rhi::Device::InvalidBindlessIndex;
     Globals.ToonScreenAoStrength = ToonConfig.Shading.ScreenAoStrength;

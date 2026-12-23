@@ -250,6 +250,10 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
             if (F.RunSunVisibility) {
                 Builder.ReadTexture(Targets.SunVisibility);
             }
+            if (F.RunPanelVisibility) {
+                Builder.ReadTexture(Targets.PanelVisibility[0]);
+                Builder.ReadTexture(Targets.PanelVisibility[1]);
+            }
             Builder.ReadTexture(Shadows.ShadowArray);
             if (F.LocalShadowAtlas != nullptr) {
                 Builder.ReadTexture(*F.LocalShadowAtlas);

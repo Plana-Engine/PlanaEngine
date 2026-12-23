@@ -16,7 +16,7 @@ constexpr std::array<const char*, ScreenReflectionTargetCount> ScreenReflectionT
 }  // namespace
 
 PrepassPipelineSet Renderer::ImplState::SelectPrepassPipelines(const FrameState& F) const {
-    if (F.RunScreenReflections || F.RunGiLookup) {
+    if (F.NeedsNormalRoughness) {
         return PrepassPipelineSet{
             .SingleSided = Pipelines.PrepassNormalRoughnessSingleSidedPipeline,
             .DoubleSided = Pipelines.PrepassNormalRoughnessDoubleSidedPipeline,
