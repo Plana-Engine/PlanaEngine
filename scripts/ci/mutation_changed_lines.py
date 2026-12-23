@@ -135,7 +135,7 @@ class Mutant:
 @dataclasses.dataclass(frozen=True)
 class CaseRun:
     passed: bool
-    seconds: float
+    duration_sec: float
     output: str
 
 
@@ -214,14 +214,14 @@ def merge_profiles(profiles: list[Path], output: Path) -> None:
 
 
 def is_noticed(
-    tests: TestProgram, mutant: Mutant, cases: list[str], case_seconds: dict[str, float], deadline: float
+    tests: TestProgram, mutant: Mutant, cases: list[str], case_sec: dict[str, float], deadline: float
 ) -> bool | None:
     """Whether a test case fails with the mutant on; None when the deadline came first."""
     for name in cases:
         remaining_sec = deadline - time.monotonic()
         if remaining_sec <= 0:
             return None
-        timeout_sec = max(MIN_CASE_TIMEOUT_SEC, CASE_TIMEOUT_FACTOR * case_seconds[name])
+        timeout_sec = max(MIN_CASE_TIMEOUT_SEC, CASE_TIMEOUT_FACTOR * case_sec[name])
         case_run = tests.run_case(name, {mutant.identifier: "1"}, min(timeout_sec, remaining_sec))
         if not case_run.passed:
             return True if time.monotonic() < deadline else None
@@ -303,7 +303,7 @@ def run(build_directory: Path, base: str) -> int:
             return tests.run_case(case[1], {"LLVM_PROFILE_FILE": str(profile)}, deadline - time.monotonic())
 
         coverage_runs = dict(zip(names, workers.map(run_for_coverage, names), strict=True))
-        case_seconds = {name: case_run.seconds for (_, name), case_run in coverage_runs.items()}
+        case_sec = {name: case_run.duration_sec for (_, name), case_run in coverage_runs.items()}
         failed_cases = [name for (_, name), case_run in coverage_runs.items() if not case_run.passed]
         for (_, name), case_run in coverage_runs.items():
             if not case_run.passed:
@@ -321,7 +321,7 @@ def run(build_directory: Path, base: str) -> int:
         def find_mutants_of_file(file: str) -> list[Mutant]:
             own_test_files = select_test_files([file])
             own_cases = {name for test_file in own_test_files for name in cases[test_file]} - set(failed_cases)
-            cases_of_file[file] = sorted(own_cases, key=lambda name: case_seconds[name])
+            cases_of_file[file] = sorted(own_cases, key=lambda name: case_sec[name])
             profiles = [path for own in own_test_files for path in (work_directory / own).glob("*.profraw")]
             if not profiles:
                 return []
@@ -335,9 +335,9 @@ def run(build_directory: Path, base: str) -> int:
         print(f"{time.monotonic() - started:.0f} s", flush=True)
 
         started = time.monotonic()
-        mutants.sort(key=lambda mutant: sum(case_seconds[name] for name in cases_of_file[mutant.file]))
+        mutants.sort(key=lambda mutant: sum(case_sec[name] for name in cases_of_file[mutant.file]))
         noticed = workers.map(
-            lambda mutant: is_noticed(tests, mutant, cases_of_file[mutant.file], case_seconds, deadline), mutants
+            lambda mutant: is_noticed(tests, mutant, cases_of_file[mutant.file], case_sec, deadline), mutants
         )
         results = dict(zip(mutants, noticed, strict=True))
         print(f"Ran the mutants for {time.monotonic() - started:.0f} s")

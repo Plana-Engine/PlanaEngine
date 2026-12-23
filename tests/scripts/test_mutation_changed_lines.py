@@ -47,7 +47,7 @@ class RunCase(unittest.TestCase):
 
 
 class IsNoticed(unittest.TestCase):
-    def check(self, passed: dict[str, bool], seconds_left: float = 60.0) -> tuple[bool | None, list[str]]:
+    def check(self, passed: dict[str, bool], left_sec: float = 60.0) -> tuple[bool | None, list[str]]:
         started: list[str] = []
 
         def run_case(name: str, *_: object) -> mutation.CaseRun:
@@ -55,7 +55,7 @@ class IsNoticed(unittest.TestCase):
             return mutation.CaseRun(passed[name], 0.0, "")
 
         tests = mock.Mock(run_case=run_case)
-        deadline = time.monotonic() + seconds_left
+        deadline = time.monotonic() + left_sec
         return mutation.is_noticed(tests, MUTANT, list(passed), dict.fromkeys(passed, 0.1), deadline), started
 
     def test_stops_at_the_first_failing_case(self) -> None:
@@ -65,7 +65,7 @@ class IsNoticed(unittest.TestCase):
         self.assertEqual(self.check({"a": True, "b": True}), (False, ["a", "b"]))
 
     def test_is_not_checked_after_the_deadline(self) -> None:
-        self.assertEqual(self.check({"a": False}, seconds_left=-1.0), (None, []))
+        self.assertEqual(self.check({"a": False}, left_sec=-1.0), (None, []))
 
 
 class Report(unittest.TestCase):
