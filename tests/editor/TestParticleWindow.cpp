@@ -87,15 +87,13 @@ struct PanelRows {
     }
 
     [[nodiscard]] usize Find(std::string_view Key, usize Part = 0) const {
-        for (usize Row = 0; Row < Rows.Sources.size(); ++Row) {
-            const editor::FieldRowSource& Source = Rows.Sources[Row];
-            if (Source.Kind == editor::FieldRowKind::Field && Source.Field->JsonKey == Key &&
-                test::ValueOf(Source.Particle).Part == Part) {
-                return Row;
-            }
-        }
-        FAIL("no row for " << Key);
-        return 0;
+        INFO("the row for " << Key);
+        const auto Found = std::ranges::find_if(Rows.Sources, [&](const editor::FieldRowSource& Source) {
+            return Source.Kind == editor::FieldRowKind::Field && Source.Field->JsonKey == Key &&
+                test::ValueOf(Source.Particle).Part == Part;
+        });
+        REQUIRE(Found != Rows.Sources.end());
+        return static_cast<usize>(Found - Rows.Sources.begin());
     }
 
     // The value of Key in the patch that Action asks for.
