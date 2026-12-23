@@ -21,6 +21,7 @@ struct FootLockComponent {
     f32 ReleaseHalfLifeSec = 0.06f;
     f32 SwingClearanceM = 0.06f;
     f32 SettleStepDistanceM = 0.05f;
+    f32 TurnedSettleStepDistanceM = 0.2f;
 
     f32 LockedSpeedRatio = 1.5f;
     f32 ClipContactReachRatio = 2.5f;
@@ -188,6 +189,7 @@ struct LocomotionFrameInfo {
     f32 DeltaSec = 0.0f;
     bool Grounded = true;
     bool Crouching = false;
+    bool SteppedToFacing = false;
     bool UsesClipContacts = false;
     std::array<bool, 2> ClipContacts{false, false};
     std::array<f32, 2> FootFloorM{0.0f, 0.0f};

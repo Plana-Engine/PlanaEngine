@@ -65,6 +65,7 @@ TEST_CASE("Turn-around settings are read and reject bad values", "[anim][turnaro
     CHECK(With({{"standing_clips", {"d"}}})->TurnAround.StandingClips.size() == 1);
     CHECK_FALSE(With({{"standing_playback_scale", 0.0}}));
     CHECK_FALSE(With({{"standing_min_angle_deg", 0.0}}));
+    CHECK_FALSE(With({{"running_hips_start_speed_mps", 3.0}, {"running_hips_full_speed_mps", 2.0}}));
     REQUIRE(With({{"cancel_angle_deg", 60.0}}));
     CHECK(With({{"cancel_angle_deg", 60.0}})->TurnAround.CancelAngleDeg.Value == Catch::Approx(60.0f));
 }

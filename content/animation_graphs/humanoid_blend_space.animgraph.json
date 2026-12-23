@@ -111,6 +111,7 @@
     "min_speed_mps": 0.8,
     "run_clips": ["engine://models/mpfb2_human/anim_TurnAroundRunA", "engine://models/mpfb2_human/anim_TurnAroundRunAMirror", "engine://models/mpfb2_human/anim_TurnAroundRunB", "engine://models/mpfb2_human/anim_TurnAroundRunBMirror"],
     "run_speed_mps": 2.6,
+    "running_hips_max_turn_deg": 60.0,
     "standing_clips": ["engine://models/mpfb2_human/anim_TurnOnSpot90", "engine://models/mpfb2_human/anim_TurnOnSpot90Mirror", "engine://models/mpfb2_human/anim_TurnOnSpot180", "engine://models/mpfb2_human/anim_TurnOnSpot180Mirror"]
   },
   "upper_body_layers": {

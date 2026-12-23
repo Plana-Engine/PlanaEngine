@@ -477,7 +477,8 @@ void StartSettlingStep(
     const core::Vec3 RightOffset = PlanarOffset(State.RightFoot.LockWorld, State.RightFoot.PreviousAnimatedWorld);
     const bool StepLeft = glm::length(LeftOffset) >= glm::length(RightOffset);
     const core::Vec3& Offset = StepLeft ? LeftOffset : RightOffset;
-    if (glm::length(Offset) <= Settings.SettleStepDistanceM) {
+    if (glm::length(Offset) <=
+        (Frame.SteppedToFacing ? Settings.TurnedSettleStepDistanceM : Settings.SettleStepDistanceM)) {
         return;
     }
     FootLockFootState& Foot = StepLeft ? State.LeftFoot : State.RightFoot;
@@ -895,6 +896,8 @@ const core::TypeDescriptor& FootLockComponent::DescribeType() {
             .Describe("A foot moving fast over the ground is raised to at least this height")
             .Field("SettleStepDistanceM", &FootLockComponent::SettleStepDistanceM)
             .Describe("After a stop, a foot farther than this from the standing pose steps back to it (0 = stays)")
+            .Field("TurnedSettleStepDistanceM", &FootLockComponent::TurnedSettleStepDistanceM)
+            .Describe("The same after a turn on the spot, whose steps already ended in a natural stance")
             .Field("LockedSpeedRatio", &FootLockComponent::LockedSpeedRatio)
             .Describe("A pinned foot stays pinned up to this many times ContactSpeedMps")
             .AtLeast(1.0)

@@ -598,21 +598,74 @@ TEST_CASE(
     CHECK(std::abs(HipsYawDeg() - HipsBeforeDeg) < 5.0f);
     CHECK(std::abs(ShouldersYawDeg() - ShouldersBeforeDeg - 30.0f) < 8.0f);
 
-    for (const f32 YawDeg : {90.0f, -90.0f}) {
+    struct AskedTurn {
+        f32 YawDeg;
+        plana::i32 MostSteps;
+    };
+    for (const auto& [YawDeg, MostSteps] : {AskedTurn{90.0f, 2}, AskedTurn{-90.0f, 3}, AskedTurn{0.0f, 2}}) {
         CAPTURE(YawDeg);
         Face(YawDeg);
         std::array<f64, 2> HighestM{};
+        std::array<plana::i32, 2> Steps{};
+        std::array<bool, 2> Raised{};
         bool Turned = false;
         for (plana::i32 Tick = 0; Tick < 120; ++Tick) {
             Session.Step(1);
             Turned = Turned || World.Get<anim::AnimatorRuntimeComponent>(Session.Player).TurnAround.Active;
             HighestM[0] = std::max(HighestM[0], Session.BoneWorldPosition(asset::HumanoidBoneId::LeftFoot)->Y);
             HighestM[1] = std::max(HighestM[1], Session.BoneWorldPosition(asset::HumanoidBoneId::RightFoot)->Y);
+            for (const usize Side : {usize{0}, usize{1}}) {
+                const f64 ToesM = Session
+                                      .BoneWorldPosition(
+                                          Side == 0 ? asset::HumanoidBoneId::LeftToes : asset::HumanoidBoneId::RightToes
+                                      )
+                                      ->Y;
+                const bool Up = ToesM > (Raised[Side] ? 0.035 : 0.045);
+                Steps[Side] += Up && !Raised[Side] ? 1 : 0;
+                Raised[Side] = Up;
+            }
         }
         CHECK(Turned);
         CHECK(std::min(HighestM[0], HighestM[1]) > 0.1);
+        CHECK(Steps[0] + Steps[1] <= MostSteps);  // No shuffling after the turn.
         CHECK_FALSE(World.Get<anim::AnimatorRuntimeComponent>(Session.Player).TurnAround.Active);
         CHECK(std::abs(HipsYawDeg() - HipsBeforeDeg - YawDeg) < 8.0f);
         CHECK(std::abs(ShouldersYawDeg() - ShouldersBeforeDeg - YawDeg) < 8.0f);
+    }
+}
+
+TEST_CASE(
+    "Third Person Sample: running sideways, the hips turn toward the run and the shoulders stay with the facing",
+    "[third_person_sample][game_project][anim]"
+) {
+    using namespace plana;
+    test::ThirdPersonSampleSession Session(false);
+    REQUIRE(Session.Player.IsValid());
+    Session.PlacePlayer(core::WorldPosition64{20.0, 0.05, 10.0}, 0.0f);
+    Session.SetCamera(0.0f, 15.0f);
+    Session.Step(60);
+    world::World& World = Session.Engine.GetWorld();
+    World.Get<physics::CharacterMoveInputComponent>(Session.Player).FacingYawRad = core::Radians{0.0f};
+    const auto MeanYawDeg = [&](asset::HumanoidBoneId Left, asset::HumanoidBoneId Right, core::Vec2 Stick) {
+        constexpr plana::i32 Ticks = 84;
+        f64 SumDeg = 0.0;
+        for (plana::i32 Tick = 0; Tick < Ticks; ++Tick) {
+            Session.StepWithStick(1, Stick, true);
+            const core::WorldPosition64 L = *Session.BoneWorldPosition(Left);
+            const core::WorldPosition64 R = *Session.BoneWorldPosition(Right);
+            SumDeg += glm::degrees(std::atan2(-(R.Z - L.Z), R.X - L.X));
+        }
+        return SumDeg / Ticks;
+    };
+    for (const f32 Side : {1.0f, -1.0f}) {
+        CAPTURE(Side);
+        const core::Vec2 Stick{Side, 0.0f};
+        Session.StepWithStick(60, Stick, true);
+        const f64 HipsDeg =
+            MeanYawDeg(asset::HumanoidBoneId::LeftUpperLeg, asset::HumanoidBoneId::RightUpperLeg, Stick);
+        const f64 ShouldersDeg =
+            MeanYawDeg(asset::HumanoidBoneId::LeftUpperArm, asset::HumanoidBoneId::RightUpperArm, Stick);
+        CHECK(HipsDeg * -Side > 45.0);  // Right is a negative yaw.
+        CHECK(std::abs(ShouldersDeg) < 15.0);
     }
 }

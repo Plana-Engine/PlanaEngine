@@ -239,6 +239,7 @@ LocomotionFrameInfo MakeLocomotionFrame(const EvaluationWorkItem& Item) noexcept
         .Grounded = Item.Carried->ActiveState == LocomotionAnimationState::Grounded &&
             Item.Carried->TargetState == LocomotionAnimationState::Grounded && !Item.ExternalDrive,
         .Crouching = Item.Input->Crouching,
+        .SteppedToFacing = Item.Carried->Stance.Stepped,
         .UsesClipContacts = Item.Carried->PoseOutput.UsesClipContacts,
         .ClipContacts = Item.Carried->PoseOutput.ClipContacts,
         .PoseJumpCount = Item.Carried->PoseOutput.PoseJumpCount,

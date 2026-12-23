@@ -940,8 +940,8 @@
       "name": "TurnOnSpot90",
       "cut_from_clip": "MM_O3DE_TurnOnSpot1",
       "window_sec": [
-        65.5,
-        66.75
+        30.8,
+        32.15
       ],
       "loop": false,
       "find_loop": false,

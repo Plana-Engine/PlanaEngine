@@ -677,10 +677,33 @@ void StartTurnAround(EvaluationWorkItem& Item, const TurnClipRange& Clips, f32 T
     return std::cmp_less(Turn.ClipIndex, FirstStanding);
 }
 
+[[nodiscard]] core::Vec2 RotatedByYaw(const core::Vec2& Direction, f32 YawRad) {
+    const core::Vec3 Turned = glm::angleAxis(YawRad, core::Axis::Up) * core::Vec3{Direction.x, 0.0f, Direction.y};
+    return core::Vec2{Turned.x, Turned.z};
+}
+
 [[nodiscard]] bool LooksAroundStanding(const EvaluationWorkItem& Item) {
     constexpr f32 StandingSpeedMps = 0.1f;
     return Item.Input->LocalFacingYawRad.has_value() && !Item.Input->Crouching &&
         glm::length(Item.Input->LocalMoveInput) <= 0.05f && Item.Input->LocomotionSpeedMps < StandingSpeedMps;
+}
+
+// People do not sidestep at a run: the hips turn toward the move (or away from it, backward), the torso stays.
+[[nodiscard]] f32 RunningHipsTurnRad(const EvaluationWorkItem& Item) {
+    constexpr f32 BackwardFromRad = 1.75f;
+    const TurnAroundDescription& Settings = Item.Graph->TurnAround;
+    const core::Vec2& VelocityMps = Item.Input->LocalMoveVelocityMps;
+    const f32 SpeedMps = glm::length(VelocityMps);
+    if (!Item.Input->LocalFacingYawRad.has_value() || SpeedMps <= Settings.RunningHipsStartSpeedMps) {
+        return 0.0f;
+    }
+    const f32 MoveYawRad = core::YawOfXz(VelocityMps);
+    const f32 HipsYawRad = std::abs(MoveYawRad) <= BackwardFromRad
+        ? MoveYawRad
+        : core::WrapSignedRad(MoveYawRad + std::numbers::pi_v<f32>);
+    const f32 MaxRad = core::ToRadians(Settings.RunningHipsMaxTurnDeg).Value;
+    return std::clamp(HipsYawRad, -MaxRad, MaxRad) *
+        glm::smoothstep(Settings.RunningHipsStartSpeedMps, Settings.RunningHipsFullSpeedMps, SpeedMps);
 }
 
 // Turns the hips after the asked facing in steps; between them the feet stand and only the torso follows.
@@ -691,8 +714,13 @@ bool UpdateStandingTurn(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
     TurnAroundState& Turn = Run.TurnAround;
     const f32 EntityYawRad = core::YawOf(Item.EntityWorldRotation * core::Axis::Forward);
     if (!LooksAroundStanding(Item)) {
-        Run.Stance.YawRad = EntityYawRad +
-            core::WrapSignedRad(Run.Stance.YawRad - EntityYawRad) *
+        const f32 GoalYawRad = EntityYawRad + RunningHipsTurnRad(Item);
+        if (!Run.Stance.Held) {
+            Run.Stance = StanceState{.Held = GoalYawRad != EntityYawRad, .YawRad = EntityYawRad};
+        }
+        Run.Stance.Stepped = false;
+        Run.Stance.YawRad = GoalYawRad +
+            core::WrapSignedRad(Run.Stance.YawRad - GoalYawRad) *
                 std::exp2(-PlaybackDeltaSec / Settings.StandingReturnHalfLifeSec);
         const bool WasTurning = Turn.Active && Turn.Standing;
         if (WasTurning) {
@@ -712,6 +740,7 @@ bool UpdateStandingTurn(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
             return false;
         }
         Run.Stance.YawRad = Turn.StartYawRad + Turn.TurnYawRad;
+        Run.Stance.Stepped = true;
         Turn = TurnAroundState{};
         return true;
     }
@@ -729,14 +758,20 @@ bool UpdateStandingTurn(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
     return Turn.Active;
 }
 
+[[nodiscard]] f32 StanceOffsetRad(const EvaluationWorkItem& Item) {
+    const StanceState& Stance = Item.Carried->Stance;
+    return Stance.Held
+        ? core::WrapSignedRad(Stance.YawRad - core::YawOf(Item.EntityWorldRotation * core::Axis::Forward))
+        : 0.0f;
+}
+
 void ApplyStanceYaw(EvaluationWorkItem& Item) {
     constexpr f32 OnCapsuleRad = 1e-3f;
     StanceState& Stance = Item.Carried->Stance;
     if (!Stance.Held) {
         return;
     }
-    const f32 OffsetRad =
-        core::WrapSignedRad(Stance.YawRad - core::YawOf(Item.EntityWorldRotation * core::Axis::Forward));
+    const f32 OffsetRad = StanceOffsetRad(Item);
     if (std::abs(OffsetRad) < OnCapsuleRad && !LooksAroundStanding(Item)) {
         Stance = StanceState{};
         return;
@@ -1251,7 +1286,8 @@ void SampleBlendSpacePose(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
     if (Run.MotionMatching.SteadyGaitBlend) {
         FadeMotionRootOffset(Item, PlaybackDeltaSec);
     }
-    const core::Vec2 QueryVelocity = BlendSpaceVelocity(*Item.Input);
+    const f32 HipsYawRad = StanceOffsetRad(Item);
+    const core::Vec2 QueryVelocity = RotatedByYaw(BlendSpaceVelocity(*Item.Input), -HipsYawRad);
     MatchFirstStep(Item, QueryVelocity, PlaybackDeltaSec);
     EvaluateBlendSpace2DWeights(Item.Graph->LocomotionSamples2D, QueryVelocity, Weights);
     const f32 Cadence = CadenceRatio(Item, glm::length(BlendedClipVelocity(Item, Weights)));
@@ -1265,7 +1301,7 @@ void SampleBlendSpacePose(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
     const core::Vec2 ClipVelocity = BlendedClipVelocity(Item, Weights);
     Run.PoseOutput.ClipSpeedMps = glm::length(ClipVelocity);
     if (Run.PoseOutput.ClipSpeedMps > 0.1f) {
-        Run.PoseOutput.ClipDirection = ClipVelocity / Run.PoseOutput.ClipSpeedMps;
+        Run.PoseOutput.ClipDirection = RotatedByYaw(ClipVelocity / Run.PoseOutput.ClipSpeedMps, HipsYawRad);
     }
 
     const f32 PreviousPhase = Run.NormalizedPhase;
