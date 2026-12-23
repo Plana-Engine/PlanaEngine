@@ -1,6 +1,9 @@
 add_compile_definitions(PLANA_LOG_CATEGORY=Particles)
 add_library(plana_particles STATIC
     src/ParticleEffect.cpp
+    src/ParticleEffectPatch.cpp
+    src/ParticleFieldCodecs.cpp
+    src/ParticleSections.cpp
     src/ParticleSimulation.cpp
 )
 add_library(plana::particles ALIAS plana_particles)

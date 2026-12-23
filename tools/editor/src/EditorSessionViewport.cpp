@@ -6,14 +6,14 @@
 
 namespace plana::editor {
 
-void EditorSession::ImplState::DropPrefabOnViewport(const core::PrefabPath& Prefab) {
+void EditorSession::ImplState::DropFileOnViewport(const std::string& Path) {
     const std::optional<core::Vec2> Pointer = Shell.GetPointer();
     if (!Pointer.has_value() || !ViewportRect.has_value() || ViewportRect->SizePixels.x <= 0.0f ||
         ViewportRect->SizePixels.y <= 0.0f) {
         return;
     }
     const core::Vec2 Uv = (*Pointer - ViewportRect->MinPixels) / ViewportRect->SizePixels;
-    ContentBrowser->SpawnAtViewportPoint(Prefab, (Uv.x * 2.0f) - 1.0f, 1.0f - (Uv.y * 2.0f));
+    ContentBrowser->SpawnAtViewportPoint(Path, (Uv.x * 2.0f) - 1.0f, 1.0f - (Uv.y * 2.0f));
 }
 
 void EditorSession::ImplState::PlaceViewport() {
@@ -40,7 +40,7 @@ void EditorSession::ImplState::PlaceViewport() {
 void EditorSession::ImplState::UpdateViewportHint() {
     EditorShellResource& State = Shell.GetResource();
     const EditorPlayState Play = CurrentPlayState();
-    if (Play == EditorPlayState::Playing) {
+    if (!IsViewerCameraUsed() && Play == EditorPlayState::Playing) {
         State.ViewportHint = ViewportFocused ? "editor.viewport.game_focused" : "editor.viewport.game";
     } else {
         State.ViewportHint = ViewportFocused ? "editor.viewport.viewer_focused" : "editor.viewport.viewer";
@@ -98,7 +98,12 @@ bool EditorSession::ImplState::IsTyping() const noexcept {
 }
 
 bool EditorSession::ImplState::GameHasInput() const {
-    return ViewportFocused && !IsTyping() && CurrentPlayState() == EditorPlayState::Playing;
+    return ViewportFocused && !IsTyping() && CurrentPlayState() == EditorPlayState::Playing &&
+        RuntimePtr->FindOpenParticleEffect().empty();
+}
+
+bool EditorSession::ImplState::IsViewerCameraUsed() const {
+    return CurrentPlayState() == EditorPlayState::Editing || !RuntimePtr->FindOpenParticleEffect().empty();
 }
 
 }  // namespace plana::editor

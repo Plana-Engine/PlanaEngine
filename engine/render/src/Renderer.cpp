@@ -165,7 +165,7 @@ std::optional<UiImageTextureInfo> Renderer::ResolveUiImage(std::string_view Cook
         Found = Impl->Overlay.UiImages.emplace(std::string(CookedTextureKey), UiImage{}).first;
     }
     UiImage& Image = Found->second;
-    if (Image.Lease.IsValid() && Impl->Assets->GetState(Image.Lease.Get()) == asset::AssetLoadState::Unloaded) {
+    if (Image.Lease.HoldsSlot() && Impl->Assets->GetState(Image.Lease.Get()) == asset::AssetLoadState::Unloaded) {
         if (Image.Info.has_value()) {
             DestroyUiTexture(Image.Info->BindlessTextureIndex);
         }
@@ -220,7 +220,7 @@ void Renderer::SetSelectedEntityIds(std::vector<u64> EntityIds) {
     Impl->SelectedEntityIds = std::move(EntityIds);
 }
 
-bool Renderer::RenderFrame(bool CaptureFrame) {
+bool Renderer::RenderFrame(bool CaptureFrame, CaptureSource Source) {
     PLANA_PROFILE_SCOPE("Renderer::RenderFrame");
     if (!IsInitialized()) {
         return false;
@@ -251,6 +251,9 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
     Impl->SetUpFrameView(F);
 
     PLANA_PROFILE_SCOPE("Renderer::RecordFrame");
+    // A viewport larger than the window does not fit the readback buffer.
+    F.CaptureViewport = Source == CaptureSource::Viewport && Impl->ViewportCompositionMode &&
+        Impl->ViewportWidth <= Impl->TargetWidth && Impl->ViewportHeight <= Impl->TargetHeight;
     F.RingSlot = Impl->RhiDevice.GetCurrentFrameSlot() % FrameRingSlots;
     if (!Impl->UploadDebugLines(F) || !Impl->UploadUiDrawLists(F) || !Impl->UploadPbrFrameData(F)) {
         Impl->RhiDevice.CancelFrame();
@@ -273,11 +276,13 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
         Impl->RhiDevice.WaitIdle();
     }
     Impl->LastFrameCaptured = F.DoCapture;
+    Impl->CapturedWidth = F.CaptureViewport ? Impl->ViewportWidth : Impl->TargetWidth;
+    Impl->CapturedHeight = F.CaptureViewport ? Impl->ViewportHeight : Impl->TargetHeight;
     ++Impl->RenderedFrames;
     return true;
 }
 
-bool Renderer::CaptureOffscreenImage(ImageRgba8& OutImage) {
+bool Renderer::ReadLastFrameImage(ImageRgba8& OutImage) {
     OutImage = ImageRgba8{};
     if (!IsInitialized()) {
         return false;
@@ -289,9 +294,9 @@ bool Renderer::CaptureOffscreenImage(ImageRgba8& OutImage) {
         }
     }
 
-    const usize ByteCount = static_cast<usize>(Impl->TargetWidth) * static_cast<usize>(Impl->TargetHeight) * 4ULL;
-    OutImage.Width = Impl->TargetWidth;
-    OutImage.Height = Impl->TargetHeight;
+    const usize ByteCount = static_cast<usize>(Impl->CapturedWidth) * static_cast<usize>(Impl->CapturedHeight) * 4ULL;
+    OutImage.Width = Impl->CapturedWidth;
+    OutImage.Height = Impl->CapturedHeight;
     OutImage.Pixels.resize(ByteCount);
 
     if (!Impl->RhiDevice
@@ -379,7 +384,7 @@ core::Json Renderer::Inspect() const {
         {"viewport_composition_mode", Impl->ViewportCompositionMode},
         {"rendered_frames", Impl->RenderedFrames},
         {"camera_cuts", Impl->CameraHistory.CameraCuts},
-        {"csm_splits_view_z", std::array{Splits.x, Splits.y, Splits.z, Splits.w}},
+        {"csm_split_distances_m", std::array{Splits.x, Splits.y, Splits.z, Splits.w}},
         {"shadow_map_resolution", Impl->Shadows.ShadowMapResolution},
         {"ibl_baked", Impl->Ibl.BakedFrom.has_value()},
         {"exposure",
@@ -471,7 +476,7 @@ core::Json Renderer::Inspect() const {
              {"local_shadow_tiles", Impl->LastStats.LocalShadowTiles},
              {"volumetric_froxels", Impl->LastStats.VolumetricFroxels},
              {"volumetric_beams", Impl->LastStats.VolumetricBeams},
-             {"particles", Impl->LastStats.Particles},
+             {"particle_slots", Impl->LastStats.ParticleSlots},
              {"particle_emitters", Impl->LastStats.ParticleEmitters},
              {"reflection_probes", Impl->LastStats.ReflectionProbes},
              {"reflection_probe_captured", Impl->LastStats.ReflectionProbeCaptured},
