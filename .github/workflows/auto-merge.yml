@@ -13,7 +13,12 @@ name: Auto-merge
 # Only PRs that target the default branch qualify: another PR's branch is unprotected, so auto-merge would land
 # a PR there at once, failing checks included. A stacked PR targets the default branch too, as a draft until the
 # PR below it merges (scripts/check/check_pr_stack.py); `ready_for_review` turns auto-merge on then. `edited` covers a
-# PR retargeted to the default branch.
+# PR retargeted to the default branch, so an edit that leaves the base branch alone (a title or description edit) is
+# skipped.
+#
+# Open pull requests only: GitHub sends `edited` for closed and merged pull requests too, and renaming old pull requests
+# in bulk on Dec 22, 2026 started about 900 runs of this job in two and a half hours, which held CI jobs waiting for a
+# runner. A skipped job takes no runner.
 on:
   pull_request:
     types: [opened, reopened, ready_for_review, edited]
@@ -28,7 +33,9 @@ jobs:
     if: >-
       ${{ github.event.pull_request.head.repo.full_name == github.repository
       && github.event.pull_request.base.ref == github.event.repository.default_branch
-      && !github.event.pull_request.draft }}
+      && github.event.pull_request.state == 'open'
+      && !github.event.pull_request.draft
+      && (github.event.action != 'edited' || github.event.changes.base != null) }}
     runs-on: ubuntu-24.04
     steps:
       # With the merge queue on, the queue's own merge method applies and gh ignores --squash; the flag keeps
