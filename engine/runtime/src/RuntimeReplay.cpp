@@ -110,28 +110,28 @@ std::string Runtime::ComputeSimulationStateHash() const {
     return std::format("fnv1a64:{:016x}", Hash);
 }
 
-RecordedStart Runtime::CaptureRecordedStart() const {
-    const world::World& StartWorld = Self->ActiveWorld;
+RecordedStart Runtime::Impl::CaptureRecordedStart() const {
+    const world::World& StartWorld = ActiveWorld;
     RecordedStart Start{
-        .SimTick = Self->Stats.SimTicksExecuted,
-        .ScenePath = Self->WatchedSceneLogicalPath,
-        .Save = Self->LoadedSave,
+        .SimTick = Stats.SimTicksExecuted,
+        .ScenePath = WatchedSceneLogicalPath,
+        .Save = LoadedSave,
         .WorldSeed = StartWorld.GetDeterministicSeed(),
-        .LocalPlayers = Self->LocalPlayers,
+        .LocalPlayers = LocalPlayers,
     };
-    core::Result<core::Json> Scene = Self->SceneRootForEdits(Start.ScenePath, Self->LastLoadedSceneText);
+    core::Result<core::Json> Scene = SceneRootForEdits(Start.ScenePath, LastLoadedSceneText);
     if (!Scene) {
         PLANA_LOG_ERROR("Input recording starts from an empty scene: {}", Scene.error().Message);
-        Scene = Self->SceneRootForEdits({}, {});
+        Scene = SceneRootForEdits({}, {});
     }
     Start.Scene = *std::move(Scene);
-    world::SceneEditSet Edits = Self->SceneEdits;
+    world::SceneEditSet Edits = SceneEdits;
     Start.InstanceEdits = world::TakeInstanceEdits(StartWorld, Edits);
     if (const std::vector<core::Uuid> Skipped = Edits.ApplyTo(Start.Scene); !Skipped.empty()) {
         PLANA_LOG_WARN("Input recording leaves out edits of {} entities the scene file does not have", Skipped.size());
     }
-    if (Self->Ui != nullptr) {
-        Start.UiScreens = Self->Ui->GetOpenScreens();
+    if (Ui != nullptr) {
+        Start.UiScreens = Ui->GetOpenScreens();
     }
     for (const world::TuningSlot& Slot : StartWorld.GetTunings()) {
         Start.Tuning[std::string(Slot.Name)] = world::TuningFileJson(StartWorld, Slot.Name);
@@ -142,25 +142,24 @@ RecordedStart Runtime::CaptureRecordedStart() const {
     return Start;
 }
 
-void Runtime::BeginInputRecording() {
-    const gameplay::IGameModule* const Module = Self->Config.GameModule;
-    const f64 TimestepSec = Self->Config.GetFixedTimestepSec();
-    Impl::InputRecordingState& Recording = Self->Recording;
-    Recording = Impl::InputRecordingState{
+void Runtime::Impl::BeginInputRecording() {
+    const gameplay::IGameModule* const Module = Config.GameModule;
+    const f64 TimestepSec = Config.GetFixedTimestepSec();
+    Recording = InputRecordingState{
         .StartPending = false,
         .Recorded =
             {
-                .Start = Self->Replay.IsRunning() ? Self->Replay.Recorded->Start : CaptureRecordedStart(),
+                .Start = Replay.IsRunning() ? Replay.Recorded->Start : CaptureRecordedStart(),
                 .FixedTimestepSec = TimestepSec,
                 .GameModule = Module != nullptr ? std::string(Module->GetName()) : std::string(),
             },
-        .SceneEditRecordCount = Self->SceneEdits.GetRecordCount(),
-        .HotReloadEvents = Self->Stats.HotReloadEventsApplied,
+        .SceneEditRecordCount = SceneEdits.GetRecordCount(),
+        .HotReloadEvents = Stats.HotReloadEventsApplied,
     };
     const u64 MaxTicks = static_cast<u64>(std::ceil(MaxRecordingSec / TimestepSec));
     Recording.Recorded.Ticks.Reset(MaxTicks);
     Recording.Recorded.OtherPlayerTicks.Reset(MaxTicks);
-    const core::Json WaitingRequests = Self->ActiveWorld.WaitingRequestsToJson();
+    const core::Json WaitingRequests = ActiveWorld.WaitingRequestsToJson();
     for (const core::Json& Request : WaitingRequests.Elements()) {
         Recording.Recorded.RepeatedChanges.push_back(
             {.What = RepeatedChange::Kind::Request, .Name = Request.StringOr("request"), .Value = Request["fields"]}
@@ -168,47 +167,46 @@ void Runtime::BeginInputRecording() {
     }
 }
 
-void Runtime::RecordTickInput(const gameplay::PlayerInputs& Inputs, f64 SimDeltaSec) {
-    Impl::InputRecordingState& Recording = Self->Recording;
-    const bool PlayerInputSubmitted = std::exchange(Self->PlayerInputSubmitted, false);
-    if (!Self->Replay.IsRunning() && SimDeltaSec > 0.0) {
-        Self->Rewind = {};
+void Runtime::Impl::RecordTickInput(const gameplay::PlayerInputs& Inputs, f64 SimDeltaSec) {
+    const bool SubmittedThisTick = std::exchange(PlayerInputSubmitted, false);
+    if (!Replay.IsRunning() && SimDeltaSec > 0.0) {
+        Rewind = {};
     }
-    if (SimDeltaSec > 0.0 && !Self->PlayStart.Started) {
-        Self->PlayStart = Impl::PlayStartState{
+    if (SimDeltaSec > 0.0 && !PlayStart.Started) {
+        PlayStart = PlayStartState{
             .Started = true,
-            .ScenePath = Self->WatchedSceneLogicalPath,
-            .Tick = Self->Stats.SimTicksExecuted,
+            .ScenePath = WatchedSceneLogicalPath,
+            .Tick = Stats.SimTicksExecuted,
         };
     }
     if (Recording.StartPending) {
         if (SimDeltaSec == 0.0) {
             return;
         }
-        Self->Physics.ResetSimulationState();
+        Physics.ResetSimulationState();
         Recording.StartPending = false;
-        if (Self->Config.InputRecording != InputRecordingMode::Off) {
+        if (Config.InputRecording != InputRecordingMode::Off) {
             BeginInputRecording();
         }
     }
-    if (Self->Config.InputRecording == InputRecordingMode::Off) {
+    if (Config.InputRecording == InputRecordingMode::Off) {
         return;
     }
     PlayRecording& Recorded = Recording.Recorded;
     const auto NoteUnrepeatedChange = [&](std::string_view What) {
         if (Recorded.UnrepeatedChanges.size() < MaxUnrepeatedChanges) {
-            Recorded.UnrepeatedChanges.push_back({.SimTick = Self->Stats.SimTicksExecuted, .What = std::string(What)});
+            Recorded.UnrepeatedChanges.push_back({.SimTick = Stats.SimTicksExecuted, .What = std::string(What)});
         }
     };
-    if (Recording.SceneEditRecordCount != Self->SceneEdits.GetRecordCount()) {
-        Recording.SceneEditRecordCount = Self->SceneEdits.GetRecordCount();
+    if (Recording.SceneEditRecordCount != SceneEdits.GetRecordCount()) {
+        Recording.SceneEditRecordCount = SceneEdits.GetRecordCount();
         NoteUnrepeatedChange("scene_edit");
     }
-    if (Recording.HotReloadEvents != Self->Stats.HotReloadEventsApplied) {
-        Recording.HotReloadEvents = Self->Stats.HotReloadEventsApplied;
+    if (Recording.HotReloadEvents != Stats.HotReloadEventsApplied) {
+        Recording.HotReloadEvents = Stats.HotReloadEventsApplied;
         NoteUnrepeatedChange("hot_reload");
     }
-    if (PlayerInputSubmitted) {
+    if (SubmittedThisTick) {
         NoteUnrepeatedChange("player_input");
     }
     if (Recorded.Ticks.Append(Inputs.Slots[0], SimDeltaSec)) {
@@ -217,32 +215,32 @@ void Runtime::RecordTickInput(const gameplay::PlayerInputs& Inputs, f64 SimDelta
     }
 }
 
-void Runtime::RecordRepeatedChange(RepeatedChange Change) {
-    if (Self->Config.InputRecording == InputRecordingMode::Off || Self->Recording.StartPending) {
+void Runtime::Impl::RecordRepeatedChange(RepeatedChange Change) {
+    if (Config.InputRecording == InputRecordingMode::Off || Recording.StartPending) {
         return;
     }
-    PlayRecording& Recorded = Self->Recording.Recorded;
+    PlayRecording& Recorded = Recording.Recorded;
     Change.RecordingTick = Recorded.Ticks.GetTickCount();
     Recorded.RepeatedChanges.push_back(std::move(Change));
 }
 
-core::Result<PlayRecording> Runtime::FinishRecording() const {
-    if (Self->Config.InputRecording == InputRecordingMode::Off) {
+core::Result<PlayRecording> Runtime::Impl::FinishRecording() const {
+    if (Config.InputRecording == InputRecordingMode::Off) {
         return core::Fail(core::ErrorCode::Refused, "this game does not record input (RuntimeConfig::InputRecording)");
     }
-    if (Self->Recording.StartPending || Self->Recording.Recorded.Ticks.GetTickCount() == 0) {
+    if (Recording.StartPending || Recording.Recorded.Ticks.GetTickCount() == 0) {
         return core::Fail(core::ErrorCode::Refused, "nothing recorded yet: no tick has run since the scene started");
     }
-    PlayRecording Finished = Self->Recording.Recorded;
-    Finished.EndStateHash = Finished.Ticks.IsFull() ? std::string() : ComputeSimulationStateHash();
-    for (const auto& [Path, Hash] : Self->ActiveWorld.GetPrefabs().ListContentHashes()) {
+    PlayRecording Finished = Recording.Recorded;
+    Finished.EndStateHash = Finished.Ticks.IsFull() ? std::string() : Owner.ComputeSimulationStateHash();
+    for (const auto& [Path, Hash] : ActiveWorld.GetPrefabs().ListContentHashes()) {
         Finished.PrefabHashes[Path] = std::format("{:016x}", Hash);
     }
     return Finished;
 }
 
 core::Result<core::Json> Runtime::BuildInputRecording() const {
-    const core::Result<PlayRecording> Finished = FinishRecording();
+    const core::Result<PlayRecording> Finished = Self->FinishRecording();
     if (!Finished) {
         return core::Fail(Finished.error());
     }
@@ -270,7 +268,7 @@ core::Result<core::Json> Runtime::StartReplay(const core::Json& Recording, f64 W
         );
     }
     const auto Recorded = std::make_shared<const PlayRecording>(*std::move(Read));
-    core::Result<core::Json> Warnings = RestoreRecordedStart(*Recorded);
+    core::Result<core::Json> Warnings = Self->RestoreRecordedStart(*Recorded);
     if (!Warnings) {
         return Warnings;
     }
@@ -299,22 +297,22 @@ core::Json Runtime::Impl::StartReplayTicks(ReplayState Started) {
     };
 }
 
-core::Result<core::Json> Runtime::RestoreRecordedStart(const PlayRecording& Recording) {
-    const RecordedStart& Start = Recording.Start;
+core::Result<core::Json> Runtime::Impl::RestoreRecordedStart(const PlayRecording& Recorded) {
+    const RecordedStart& Start = Recorded.Start;
     core::Json Warnings = core::Json::MakeArray();
-    const gameplay::IGameModule* const Module = Self->Config.GameModule;
+    const gameplay::IGameModule* const Module = Config.GameModule;
     const std::string ModuleName = Module != nullptr ? std::string(Module->GetName()) : std::string();
-    if (Recording.GameModule != ModuleName) {
+    if (Recorded.GameModule != ModuleName) {
         Warnings.PushBack(
-            std::format("recorded with game module '{}', this engine runs '{}'", Recording.GameModule, ModuleName)
+            std::format("recorded with game module '{}', this engine runs '{}'", Recorded.GameModule, ModuleName)
         );
     }
-    if (!Recording.UnrepeatedChanges.empty()) {
+    if (!Recorded.UnrepeatedChanges.empty()) {
         Warnings.PushBack(
             std::format(
                 "{} change(s) were made while recording (see unrepeated_changes); the replay does not repeat them and "
                 "may end differently",
-                Recording.UnrepeatedChanges.size()
+                Recorded.UnrepeatedChanges.size()
             )
         );
     }
@@ -322,8 +320,7 @@ core::Result<core::Json> Runtime::RestoreRecordedStart(const PlayRecording& Reco
     if (!Start.Save.IsNull()) {
         const gameplay::SaveScope Scope =
             Start.Save.Contains("scope") ? gameplay::SaveScope::FastRestart : gameplay::SaveScope::Game;
-        core::Result<gameplay::SaveGameContents> Read =
-            gameplay::SaveGameFromJson(Start.Save, Self->ActiveWorld, Scope);
+        core::Result<gameplay::SaveGameContents> Read = gameplay::SaveGameFromJson(Start.Save, ActiveWorld, Scope);
         if (!Read) {
             return core::Fail(std::move(Read).error().WithContext("replay file: start_save"));
         }
@@ -332,11 +329,11 @@ core::Result<core::Json> Runtime::RestoreRecordedStart(const PlayRecording& Reco
         }
         Save = *std::move(Read);
     }
-    WarnAboutChangedPrefabs(Self->ActiveWorld, Recording.PrefabHashes, Warnings);
+    WarnAboutChangedPrefabs(ActiveWorld, Recorded.PrefabHashes, Warnings);
 
-    world::SceneEditSet KeptEdits = Self->SceneEdits;
+    world::SceneEditSet KeptEdits = SceneEdits;
     // The scene load joins this many players, in the order the recorded play had them.
-    const u32 KeptLocalPlayers = std::exchange(Self->LocalPlayers, Start.LocalPlayers);
+    const u32 KeptLocalPlayers = std::exchange(LocalPlayers, Start.LocalPlayers);
     if (core::Result<void> Loaded = ReplaceWorldFromSceneJson(
             Start.ScenePath,
             Start.Scene,
@@ -345,27 +342,27 @@ core::Result<core::Json> Runtime::RestoreRecordedStart(const PlayRecording& Reco
             Start.InstanceEdits
         );
         !Loaded) {
-        Self->SceneEdits = std::move(KeptEdits);
-        Self->LocalPlayers = KeptLocalPlayers;
+        SceneEdits = std::move(KeptEdits);
+        LocalPlayers = KeptLocalPlayers;
         return core::Fail(std::move(Loaded).error().WithContext("replay file: start_scene with start_instance_edits"));
     }
     SetLocalPlayers(Start.LocalPlayers);
-    Self->LoadedSave = Start.Save;
+    LoadedSave = Start.Save;
     for (const auto& [Domain, Snapshot] : Start.Tuning.Members()) {
-        if (const core::Result<void> Restored = ReplaceTuning(Domain, Snapshot); !Restored) {
+        if (const core::Result<void> Restored = Owner.ReplaceTuning(Domain, Snapshot); !Restored) {
             Warnings.PushBack(std::format("tuning '{}' was not restored: {}", Domain, Restored.error().Message));
         }
     }
     if (const core::Result<void> Restored = RestoreUiScreens(Start.UiScreens); !Restored) {
         Warnings.PushBack(std::format("the open UI screens were not restored: {}", Restored.error().Message));
     }
-    if (auto* const GameState = Self->ActiveWorld.TryGetResource<gameplay::GameStateResource>()) {
+    if (auto* const GameState = ActiveWorld.TryGetResource<gameplay::GameStateResource>()) {
         GameState->Current = Start.GameState;
         GameState->Exited = {};
         GameState->Entered = {};
     }
-    Self->ActiveWorld.SetDeterministicSeed(Start.WorldSeed);
-    Self->Stats.SimTicksExecuted = Start.SimTick;
+    ActiveWorld.SetDeterministicSeed(Start.WorldSeed);
+    Stats.SimTicksExecuted = Start.SimTick;
     return Warnings;
 }
 
@@ -408,12 +405,11 @@ core::Json Runtime::InspectReplay() const {
     };
 }
 
-bool Runtime::IsReplayCatchingUp() const noexcept {
-    return Self->Replay.NextTick < Self->Replay.FastUntilTick;
+bool Runtime::Impl::IsReplayCatchingUp() const noexcept {
+    return Replay.NextTick < Replay.FastUntilTick;
 }
 
-u32 Runtime::GetReplayTicksThisFrame(u32 SteppedTicks) const noexcept {
-    const Impl::ReplayState& Replay = Self->Replay;
+u32 Runtime::Impl::GetReplayTicksThisFrame(u32 SteppedTicks) const noexcept {
     const u64 Remaining = Replay.EndTick - std::min(Replay.NextTick, Replay.EndTick);
     if (IsReplayCatchingUp()) {
         const u64 CatchUp = std::min<u64>(Replay.FastUntilTick - Replay.NextTick, ReplayCatchUpTicksPerFrame);
@@ -422,15 +418,15 @@ u32 Runtime::GetReplayTicksThisFrame(u32 SteppedTicks) const noexcept {
     return static_cast<u32>(std::min<u64>(SteppedTicks, Remaining));
 }
 
-void Runtime::RepeatChange(const RepeatedChange& Change) {
+void Runtime::Impl::RepeatChange(const RepeatedChange& Change) {
     const auto Repeat = [&]() -> core::Result<void> {
         switch (Change.What) {
             case RepeatedChange::Kind::Request:
-                return SendRecordedRequest(Change.Name, Change.Value);
+                return Owner.SendRecordedRequest(Change.Name, Change.Value);
             case RepeatedChange::Kind::TuningReplace:
-                return ReplaceTuning(Change.Name, Change.Value);
+                return Owner.ReplaceTuning(Change.Name, Change.Value);
             case RepeatedChange::Kind::TuningPatch:
-                if (core::Result<core::Json> Patched = PatchTuning(Change.Name, Change.Value); !Patched) {
+                if (core::Result<core::Json> Patched = Owner.PatchTuning(Change.Name, Change.Value); !Patched) {
                     return core::Fail(std::move(Patched).error());
                 }
                 return {};
@@ -447,8 +443,7 @@ void Runtime::RepeatChange(const RepeatedChange& Change) {
     }
 }
 
-void Runtime::ReadReplayTick(gameplay::PlayerInputs& InOutInputs, f64& OutSimDeltaSec) {
-    Impl::ReplayState& Replay = Self->Replay;
+void Runtime::Impl::ReadReplayTick(gameplay::PlayerInputs& InOutInputs, f64& OutSimDeltaSec) {
     const std::vector<RepeatedChange>& Changes = Replay.Recorded->RepeatedChanges;
     while (Replay.NextRepeatedChange < Changes.size() &&
            Changes[Replay.NextRepeatedChange].RecordingTick <= Replay.NextTick) {
@@ -460,33 +455,31 @@ void Runtime::ReadReplayTick(gameplay::PlayerInputs& InOutInputs, f64& OutSimDel
     ++Replay.NextTick;
 }
 
-void Runtime::FinishReplayIfDone() {
-    Impl::ReplayState& Replay = Self->Replay;
+void Runtime::Impl::FinishReplayIfDone() {
     if (!Replay.IsRunning() || Replay.NextTick < Replay.EndTick) {
         return;
     }
     const bool Rewound = Replay.Phase == ReplayPhase::Rewinding;
     Replay.Phase = ReplayPhase::Finished;
-    Self->SimulationPaused = true;
-    Self->PendingSimulationSteps = 0;
+    SimulationPaused = true;
+    PendingSimulationSteps = 0;
     if (Rewound) {
-        Impl::InputRecordingState& Recording = Self->Recording;
-        for (const std::shared_ptr<const Impl::Keyframe>& Kept : Self->Rewind.Keyframes) {
+        for (const std::shared_ptr<const Keyframe>& Kept : Rewind.Keyframes) {
             if (Kept->Tick <= Replay.EndTick &&
                 (Recording.Keyframes.empty() || Recording.Keyframes.back()->Tick < Kept->Tick)) {
                 Recording.Keyframes.push_back(Kept);
             }
         }
-        Recording.KeyframeEverySec = Self->Rewind.KeyframeEverySec;
-        Replay.Result = core::Json{{"end_tick", Self->Stats.SimTicksExecuted}};
+        Recording.KeyframeEverySec = Rewind.KeyframeEverySec;
+        Replay.Result = core::Json{{"end_tick", Stats.SimTicksExecuted}};
         PLANA_LOG_INFO("Rewound to {:.2f} s of game time", Replay.Recorded->Ticks.GetSimTimeSec(Replay.EndTick));
         return;
     }
     const std::string& ExpectedHash = Replay.Recorded->EndStateHash;
-    const std::string ActualHash = ComputeSimulationStateHash();
+    const std::string ActualHash = Owner.ComputeSimulationStateHash();
     const bool Matches = ActualHash == ExpectedHash;
     Replay.Result = core::Json{
-        {"end_tick", Self->Stats.SimTicksExecuted},
+        {"end_tick", Stats.SimTicksExecuted},
         {"expected_state_hash", ExpectedHash},
         {"actual_state_hash", ActualHash},
         {"matches", ExpectedHash.empty() ? core::Json{} : core::Json(Matches)},
@@ -495,16 +488,16 @@ void Runtime::FinishReplayIfDone() {
     if (ExpectedHash.empty()) {
         Outcome = "not compared";
     }
-    PLANA_LOG_INFO("Replay finished at tick {}: state {}", Self->Stats.SimTicksExecuted, Outcome);
+    PLANA_LOG_INFO("Replay finished at tick {}: state {}", Stats.SimTicksExecuted, Outcome);
 }
 
 core::Result<core::Json> Runtime::RewindTo(f64 SimTimeSec) {
     if (Self->Replay.Phase == ReplayPhase::Playing) {
         return core::Fail(core::ErrorCode::Refused, "a replay is playing; rewind after it ends or stops");
     }
-    if (!HasRewindTimeline()) {
+    if (!Self->HasRewindTimeline()) {
         const f64 PlayedSec = Self->Recording.GetPlayedSec();
-        core::Result<PlayRecording> Finished = FinishRecording();
+        core::Result<PlayRecording> Finished = Self->FinishRecording();
         if (!Finished || PlayedSec <= 0.0) {
             return core::Fail(
                 core::ErrorCode::Refused,
@@ -528,14 +521,14 @@ core::Result<core::Json> Runtime::RewindTo(f64 SimTimeSec) {
         .EndTick = EndTick,
     };
     core::Json Warnings = core::Json::MakeArray();
-    const std::optional<usize> KeyframeIndex = RestoreKeyframeBefore(EndTick);
+    const std::optional<usize> KeyframeIndex = Self->RestoreKeyframeBefore(EndTick);
     if (KeyframeIndex.has_value()) {
         const Impl::Keyframe& From = *Self->Rewind.Keyframes[*KeyframeIndex];
         Rewinding.NextTick = From.Tick;
         Rewinding.NextRepeatedChange = From.RepeatedChanges;
     } else {
         world::SceneEditSet KeptEdits = Self->SceneEdits;
-        core::Result<core::Json> Restored = RestoreRecordedStart(*Recorded);
+        core::Result<core::Json> Restored = Self->RestoreRecordedStart(*Recorded);
         Self->SceneEdits = std::move(KeptEdits);
         if (!Restored) {
             Self->Rewind = {};
@@ -562,14 +555,14 @@ RewindTimeline Runtime::GetRewindTimeline() const {
     const f64 PlayedSec = Self->Recording.GetPlayedSec();
     const bool Seeking = Replay.Phase == ReplayPhase::Rewinding;
     return RewindTimeline{
-        .LengthSec = HasRewindTimeline() ? std::max(Self->Rewind.LengthSec, PlayedSec) : PlayedSec,
+        .LengthSec = Self->HasRewindTimeline() ? std::max(Self->Rewind.LengthSec, PlayedSec) : PlayedSec,
         .CurrentSec = Seeking ? Replay.Recorded->Ticks.GetSimTimeSec(Replay.EndTick) : PlayedSec,
         .Seeking = Seeking,
     };
 }
 
 RecordedPlay Runtime::DescribeRecordedPlay() const {
-    const bool OnTimeline = HasRewindTimeline();
+    const bool OnTimeline = Self->HasRewindTimeline();
     if (!OnTimeline && Self->Recording.StartPending) {
         return {};
     }
@@ -595,8 +588,8 @@ RecordedPlay Runtime::DescribeRecordedPlay() const {
     return Play;
 }
 
-bool Runtime::HasRewindTimeline() const noexcept {
-    return Self->Rewind.Recorded != nullptr && Self->Rewind.SceneGeneration == Self->SceneGeneration;
+bool Runtime::Impl::HasRewindTimeline() const noexcept {
+    return Rewind.Recorded != nullptr && Rewind.SceneGeneration == SceneGeneration;
 }
 
 }  // namespace plana::runtime

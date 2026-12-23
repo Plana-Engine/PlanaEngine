@@ -79,8 +79,8 @@ void MoveFreeCamera(
 
 }  // namespace
 
-world::EntityId Runtime::UpdateActiveCamera() {
-    return world::UpdateActiveCamera(Self->ActiveWorld);
+world::EntityId Runtime::Impl::UpdateActiveCamera() {
+    return world::UpdateActiveCamera(ActiveWorld);
 }
 
 void Runtime::PlaceViewerCamera(const core::WorldPosition64& Position, const core::Quat& Rotation) noexcept {
@@ -103,11 +103,11 @@ void Runtime::FocusViewerCamera(const core::WorldPosition64& Center, f32 RadiusM
     ++Viewer.CutSerial;
 }
 
-void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaSec) {
-    render_extract::ViewerCameraState& Viewer = Self->ViewerCamera;
+void Runtime::Impl::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaSec) {
+    render_extract::ViewerCameraState& Viewer = ViewerCamera;
     // Without the right button the Editor's own keys use W, E and R.
     const FreeCameraInput Wanted = ReadFreeCameraInput(
-        Self->ActiveWorld.GetTuning<platform::InputBindingsParams>(),
+        ActiveWorld.GetTuning<platform::InputBindingsParams>(),
         Input,
         /*MovesOnlyWhileLooking=*/Viewer.Enabled
     );
@@ -120,14 +120,14 @@ void Runtime::ApplyFreeCameraInput(const platform::InputFrame& Input, f64 DeltaS
         }
         return;
     }
-    const world::World& World = Self->ActiveWorld;
+    const world::World& World = ActiveWorld;
     const world::EntityId Camera = world::ActiveCameraOf(World);
     const auto* const Current = World.TryGet<world::TransformComponent>(Camera);
     const auto* const Controls = World.TryGet<world::FreeFlyCameraComponent>(Camera);
     if (Current != nullptr && Controls != nullptr) {
         world::TransformComponent Pose = *Current;
         MoveFreeCamera(Pose, *Controls, Wanted, DeltaSec);
-        Self->ActiveWorld.Set(Camera, Pose);
+        ActiveWorld.Set(Camera, Pose);
     }
 }
 

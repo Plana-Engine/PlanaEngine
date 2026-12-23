@@ -13,6 +13,7 @@
 #include "plana/core/Uuid.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/FileUtility.h"
+#include "plana/runtime/ParticleEffectEdits.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/TuningFile.h"
@@ -160,7 +161,7 @@ core::Json UnsavedEditsFile::Describe(const runtime::Runtime& SourceRuntime) con
         {"scene_edits", Scene.Edits.ToJson()},
         {"tunings", DescribeTunings(SourceRuntime, ChangedTunings)},
         {"materials", CaptureMaterialOverrides(SourceRuntime)},
-        {"particle_effects", SourceRuntime.DescribeUnsavedParticleEffects()},
+        {"particle_effects", SourceRuntime.GetParticleEffectEdits().DescribeUnsaved()},
     };
 }
 
@@ -212,7 +213,7 @@ core::Result<core::Json> UnsavedEditsFile::RestoreLeftover(runtime::Runtime& Tar
             Problems.PushBack(Restored.error().Message);
         }
     }
-    for (std::string& Problem : TargetRuntime.RestoreUnsavedParticleEffects(Found->ParticleEffects)) {
+    for (std::string& Problem : TargetRuntime.GetParticleEffectEdits().RestoreUnsaved(Found->ParticleEffects)) {
         Problems.PushBack(std::move(Problem));
     }
     core::Json Result{
@@ -221,7 +222,7 @@ core::Result<core::Json> UnsavedEditsFile::RestoreLeftover(runtime::Runtime& Tar
         {"skipped_edit_entities", std::move(SkippedJson)},
         {"tunings", std::move(TuningNames)},
         {"materials", CaptureMaterialOverrides(TargetRuntime).Size()},
-        {"particle_effects", TargetRuntime.ListUnsavedParticleEffects()},
+        {"particle_effects", TargetRuntime.GetParticleEffectEdits().ListUnsaved()},
         {"problems", std::move(Problems)},
     };
     Found.reset();

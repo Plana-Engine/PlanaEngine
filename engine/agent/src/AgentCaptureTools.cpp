@@ -28,6 +28,7 @@
 #include "plana/render/GoldenImage.h"
 #include "plana/render_extract/RenderLookTuning.h"
 #include "plana/runtime/EntityBounds.h"
+#include "plana/runtime/ParticleEffectEdits.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/Components.h"
@@ -703,7 +704,7 @@ core::Result<void> EditorCommandRegistry::StartRecording(const std::string& Outp
     }
     core::Result<void> Started = Recorder->Start(Wanted);
     if (Started && !TargetRuntime.FindOpenParticleEffect().empty()) {
-        TargetRuntime.RestartParticleEffects();
+        TargetRuntime.GetParticleEffectEdits().RestartAll();
     }
     return Started;
 }

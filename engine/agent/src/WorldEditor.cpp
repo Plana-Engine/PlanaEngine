@@ -11,6 +11,7 @@
 #include "plana/agent/MaterialOverrides.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/platform/FileUtility.h"
+#include "plana/runtime/ParticleEffectEdits.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/PrefabAuthoring.h"
@@ -739,13 +740,13 @@ u32 WorldEditor::ResetMaterials(std::string_view Path) {
 
 core::Result<std::string> WorldEditor::PatchParticleEffect(std::string_view AskedPath, const core::Json& Patch) {
     return ChangeParticleEffect(AskedPath, [&](const std::string& Path) {
-        return TargetRuntime.PatchParticleEffect(Path, Patch);
+        return TargetRuntime.GetParticleEffectEdits().Patch(Path, Patch);
     });
 }
 
 core::Result<std::string> WorldEditor::ResetParticleEffect(std::string_view AskedPath) {
     return ChangeParticleEffect(AskedPath, [&](const std::string& Path) {
-        return TargetRuntime.ResetParticleEffect(Path);
+        return TargetRuntime.GetParticleEffectEdits().Reset(Path);
     });
 }
 
@@ -757,14 +758,14 @@ core::Result<std::string> WorldEditor::ChangeParticleEffect(
     if (!Path) {
         return Path;
     }
-    const core::Result<runtime::ParticleEffectState> Before = TargetRuntime.ReadParticleEffect(*Path);
+    const core::Result<runtime::ParticleEffectState> Before = TargetRuntime.GetParticleEffectEdits().Read(*Path);
     if (!Before) {
         return core::Fail(Before.error());
     }
     if (core::Result<void> Changed = Change(*Path); !Changed) {
         return core::Fail(std::move(Changed).error());
     }
-    const core::Result<runtime::ParticleEffectState> Now = TargetRuntime.ReadParticleEffect(*Path);
+    const core::Result<runtime::ParticleEffectState> Now = TargetRuntime.GetParticleEffectEdits().Read(*Path);
     if (!Now) {
         return core::Fail(Now.error());
     }

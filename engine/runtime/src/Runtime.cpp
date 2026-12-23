@@ -51,7 +51,7 @@ void Runtime::RegisterEngineComponents(world::World& TargetWorld) {
 }
 
 Runtime::Runtime()
-    : Self(std::make_unique<Impl>()) {
+    : Self(std::make_unique<Impl>(*this)) {
     RegisterEngineComponents(Self->ActiveWorld);
 }
 
@@ -66,7 +66,7 @@ bool Runtime::IsInitialized() const noexcept {
 void Runtime::SetFreeCameraEnabled(bool Enabled) noexcept {
     Self->FreeCameraEnabled = Enabled;
     if (auto* const Drawn = Self->ActiveWorld.TryGetResource<gameplay::DrawnCameraInput>()) {
-        Drawn->FreeFlyMovesPerFrame = FreeFlyMovesPerFrame();
+        Drawn->FreeFlyMovesPerFrame = Self->FreeFlyMovesPerFrame();
     }
 }
 
@@ -84,20 +84,20 @@ ViewerCameraInfo Runtime::GetViewerCameraInfo() const noexcept {
     };
 }
 
-void Runtime::UpdateMouseLock(platform::InputFrame& Input) {
-    platform::Platform& PlatformRef = Self->PlatformLayer;
-    if (Self->Config.Mode == RuntimeMode::Headless) {
+void Runtime::Impl::UpdateMouseLock(platform::InputFrame& Input) {
+    platform::Platform& PlatformRef = PlatformLayer;
+    if (Config.Mode == RuntimeMode::Headless) {
         return;
     }
-    const bool RigWantsLock = gameplay::WantsMouseLock(Self->ActiveWorld) && !Self->SimulationInputSuppressed &&
-        !Self->ViewerCamera.Enabled && !IsGamePaused() && !Self->UiTakesAllInput;
+    const bool RigWantsLock = gameplay::WantsMouseLock(ActiveWorld) && !SimulationInputSuppressed &&
+        !ViewerCamera.Enabled && !Owner.IsGamePaused() && !UiTakesAllInput;
     if (PlatformRef.IsMouseLocked()) {
         if (!RigWantsLock) {
             PlatformRef.UnlockMouse();
         }
         return;
     }
-    if (!RigWantsLock || !Self->FreeCameraEnabled || !Input.WasKeyPressed(platform::KeyCode::MouseLeft)) {
+    if (!RigWantsLock || !FreeCameraEnabled || !Input.WasKeyPressed(platform::KeyCode::MouseLeft)) {
         return;
     }
     if (!PlatformRef.LockMouse()) {
@@ -123,7 +123,7 @@ core::Result<void> Runtime::SendRecordedRequest(std::string_view TypeName, const
     if (core::Result<void> Sent = Self->ActiveWorld.SendRequestJson(TypeName, Fields); !Sent) {
         return Sent;
     }
-    RecordRepeatedChange({.What = RepeatedChange::Kind::Request, .Name = std::string(TypeName), .Value = Fields});
+    Self->RecordRepeatedChange({.What = RepeatedChange::Kind::Request, .Name = std::string(TypeName), .Value = Fields});
     return {};
 }
 
@@ -147,8 +147,8 @@ bool Runtime::IsGamePaused() const noexcept {
     return State != nullptr && State->IsPaused();
 }
 
-bool Runtime::IsTimeHeld() const noexcept {
-    return Self->SimulationPaused || IsGamePaused();
+bool Runtime::Impl::IsTimeHeld() const noexcept {
+    return SimulationPaused || Owner.IsGamePaused();
 }
 
 void Runtime::SetMaterialOverrides(std::shared_ptr<const render::MaterialOverrideMap> Overrides) noexcept {
@@ -221,6 +221,14 @@ asset::AssetManager& Runtime::GetAssetManager() noexcept {
 
 const asset::AssetManager& Runtime::GetAssetManager() const noexcept {
     return Self->Assets;
+}
+
+ParticleEffectEdits& Runtime::GetParticleEffectEdits() noexcept {
+    return Self->ParticleEdits;
+}
+
+const ParticleEffectEdits& Runtime::GetParticleEffectEdits() const noexcept {
+    return Self->ParticleEdits;
 }
 
 world::World& Runtime::GetWorld() noexcept {
@@ -352,7 +360,7 @@ void Runtime::UnregisterFrameBoundaryHook(u64 HookId) {
 
 render::RenderScene Runtime::BuildWorldRenderScene(const render_extract::RenderExtractOptions& Options) {
     Self->ActiveWorld.SyncTransforms();
-    UpdateActiveCamera();
+    Self->UpdateActiveCamera();
     const world::FrameTime FrameShown = *Self->ActiveWorld.TryGetResource<world::FrameTime>();
     world::FrameTime CaptureTime = FrameShown;
     CaptureTime.LatestTick = Self->Stats.SimTicksExecuted;
@@ -362,7 +370,7 @@ render::RenderScene Runtime::BuildWorldRenderScene(const render_extract::RenderE
     Self->ActiveWorld.SetResource(CaptureTime);
     Self->Extractor.BeginCapture(Options);
     world::SystemContext ExtractContext{.TargetWorld = &Self->ActiveWorld};
-    const bool Extracted = RunSystemStage(world::SystemStage::Extract, ExtractContext);
+    const bool Extracted = Self->RunSystemStage(world::SystemStage::Extract, ExtractContext);
     Self->ActiveWorld.SetResource(FrameShown);
     std::optional<render::RenderScene> Captured = Self->Extractor.EndCapture();
     return Extracted && Captured.has_value() ? *std::move(Captured) : render::RenderScene{};
@@ -373,7 +381,7 @@ bool Runtime::RenderAndCaptureOffscreen(
     bool WaitForAssets,
     render::CaptureSource Source
 ) {
-    if (!IsGraphicsActive() || !RerunAnimationStage(WaitForAssets)) {
+    if (!IsGraphicsActive() || !Self->RerunAnimationStage(WaitForAssets)) {
         return false;
     }
     render::RenderScene Scene = BuildWorldRenderScene({.WaitForAssets = WaitForAssets});
@@ -381,37 +389,37 @@ bool Runtime::RenderAndCaptureOffscreen(
         Scene.PostProcess.ForceInstantExposure = true;
     }
     Self->RendererLayer->SetRenderScene(std::move(Scene));
-    RunCaptureHooksAndUi();
+    Self->RunCaptureHooksAndUi();
     return Self->RendererLayer->RenderFrame(true, Source) && Self->RendererLayer->ReadLastFrameImage(OutImage);
 }
 
-void Runtime::RunCaptureHooksAndUi() {
-    if (Self->InRenderSync) {
+void Runtime::Impl::RunCaptureHooksAndUi() {
+    if (InRenderSync) {
         return;
     }
     const FrameContext CaptureContext{
-        .FrameIndex = Self->Stats.FramesExecuted,
-        .SimTick = Self->Stats.SimTicksExecuted,
-        .FixedDeltaSec = Self->Config.GetFixedTimestepSec(),
-        .FrameDeltaSec = Self->Config.GetFixedTimestepSec(),
+        .FrameIndex = Stats.FramesExecuted,
+        .SimTick = Stats.SimTicksExecuted,
+        .FixedDeltaSec = Config.GetFixedTimestepSec(),
+        .FrameDeltaSec = Config.GetFixedTimestepSec(),
         .InterpolationAlpha = 1.0,
-        .RandomSeed = Self->Config.RandomSeed,
+        .RandomSeed = Config.RandomSeed,
     };
     RunFrameHooks(FrameHookPoint::BeforeRender, CaptureContext);
     RunUiFrame(0.0);
 }
 
 bool Runtime::RenderAndCaptureSettled(render::ImageRgba8& OutImage) {
-    if (!IsGraphicsActive() || !RerunAnimationStage(true)) {
+    if (!IsGraphicsActive() || !Self->RerunAnimationStage(true)) {
         return false;
     }
     render::RenderScene Still = BuildWorldRenderScene({.WaitForAssets = true, .HoldStill = true});
     render::RenderScene Shown = BuildWorldRenderScene({.WaitForAssets = true});
-    return CaptureSettled(OutImage, std::move(Still), std::move(Shown), CaptureUi::Shown);
+    return Self->CaptureSettled(OutImage, std::move(Still), std::move(Shown), Impl::CaptureUi::Shown);
 }
 
 bool Runtime::RenderAndCaptureFromView(render::ImageRgba8& OutImage, const world::TransformComponent& View) {
-    if (!IsGraphicsActive() || !RerunAnimationStage(true)) {
+    if (!IsGraphicsActive() || !Self->RerunAnimationStage(true)) {
         return false;
     }
     render_extract::ViewerCameraState& Viewer = Self->ViewerCamera;
@@ -422,21 +430,21 @@ bool Runtime::RenderAndCaptureFromView(render::ImageRgba8& OutImage, const world
     render::RenderScene Scene = BuildWorldRenderScene({.WaitForAssets = true, .HoldStill = true});
     Viewer = Saved;
     render::RenderScene Shown = Scene;
-    return CaptureSettled(OutImage, std::move(Scene), std::move(Shown), CaptureUi::Hidden);
+    return Self->CaptureSettled(OutImage, std::move(Scene), std::move(Shown), Impl::CaptureUi::Hidden);
 }
 
 // The image depends on the scene alone, not on the frames drawn before: the capture is a cut, and one full cycle of
 // the anti-aliasing jitter gives it the image a settled frame has. The next live frame is a cut back.
-bool Runtime::CaptureSettled(
+bool Runtime::Impl::CaptureSettled(
     render::ImageRgba8& OutImage,
     render::RenderScene Still,
     render::RenderScene Shown,
-    CaptureUi Ui
+    CaptureUi UiInImage
 ) {
     constexpr u32 SettleFrames = 7;
     constexpr u64 CaptureCutSalt = 0x9E3779B97F4A7C15ULL;
-    const u64 CutKey = ++Self->CapturesTaken * CaptureCutSalt;
-    render::Renderer& Target = *Self->RendererLayer;
+    const u64 CutKey = ++CapturesTaken * CaptureCutSalt;
+    render::Renderer& Target = *RendererLayer;
     for (render::RenderScene* const Scene : {&Still, &Shown}) {
         Scene->CameraCutKey = CutKey;
         Scene->PostProcess.ForceInstantExposure = true;
@@ -449,7 +457,7 @@ bool Runtime::CaptureSettled(
     }
     Target.SetRenderScene(std::move(Shown));
     // Every frame uses up the UI it is given, so the UI is drawn for the captured frame, after the settling ones.
-    if (Ui == CaptureUi::Shown) {
+    if (UiInImage == CaptureUi::Shown) {
         RunCaptureHooksAndUi();
     } else {
         Target.SetUiDrawList(render::UiDrawLayer::Game, {});
@@ -517,18 +525,18 @@ RuntimeStats Runtime::Run() {
     return Self->Stats;
 }
 
-void Runtime::RunFrameHooks(FrameHookPoint Point, const FrameContext& Context) {
-    const bool WasInRenderSync = Self->InRenderSync;
+void Runtime::Impl::RunFrameHooks(FrameHookPoint Point, const FrameContext& Context) {
+    const bool WasInRenderSync = InRenderSync;
     if (Point == FrameHookPoint::BeforeRender) {
-        Self->InRenderSync = true;
+        InRenderSync = true;
     }
-    const std::vector<Impl::FrameHookEntry> Copy = Self->FrameHooks;
-    for (const Impl::FrameHookEntry& Entry : Copy) {
+    const std::vector<FrameHookEntry> Copy = FrameHooks;
+    for (const FrameHookEntry& Entry : Copy) {
         if (Entry.Point == Point && Entry.Hook) {
             Entry.Hook(Context);
         }
     }
-    Self->InRenderSync = WasInRenderSync;
+    InRenderSync = WasInRenderSync;
 }
 
 }  // namespace plana::runtime

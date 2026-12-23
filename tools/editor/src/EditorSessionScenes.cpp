@@ -17,6 +17,7 @@
 #include "plana/gameplay/GameModule.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/FileUtility.h"
+#include "plana/runtime/ParticleEffectEdits.h"
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/World.h"
 
@@ -240,7 +241,7 @@ core::Result<std::string> EditorSession::ImplState::SaveLoadedScene() {
         return "No scene file is open";
     }
     if (RuntimePtr->GetVfs().Exists(Path) && RuntimePtr->GetSceneEdits().IsEmpty() &&
-        !std::ranges::contains(RuntimePtr->ListUnsavedParticleEffects(), Path)) {
+        !std::ranges::contains(RuntimePtr->GetParticleEffectEdits().ListUnsaved(), Path)) {
         return std::format("Scene '{}' unchanged", Path);
     }
     const core::Result<core::Json> Saved = InvokeAsPerson("scene_save");
@@ -261,7 +262,7 @@ core::Result<void> EditorSession::ImplState::SaveSceneAs(const std::string& Path
         return core::Fail(Saved.error());
     }
     // The new file has the changes now; the one left behind keeps what it had.
-    if (std::ranges::contains(RuntimePtr->ListUnsavedParticleEffects(), LeftPath)) {
+    if (std::ranges::contains(RuntimePtr->GetParticleEffectEdits().ListUnsaved(), LeftPath)) {
         RunAsPerson("particle_reset", {{"path", LeftPath}});
     }
     const runtime::ViewerCameraInfo View = RuntimePtr->GetViewerCameraInfo();
@@ -288,7 +289,7 @@ void EditorSession::ImplState::SaveSceneAndModifiedTuning() {
 
 void EditorSession::ImplState::SaveEffectsAndTuning(std::string_view SceneText) {
     std::string EffectText;
-    for (const std::string& Path : RuntimePtr->ListUnsavedParticleEffects()) {
+    for (const std::string& Path : RuntimePtr->GetParticleEffectEdits().ListUnsaved()) {
         if (const core::Result<core::Json> Saved = InvokeAsPerson("particle_save", {{"path", Path}}); !Saved) {
             StatusBanner = std::format("Save failed: {}", Saved.error().Message);
             return;

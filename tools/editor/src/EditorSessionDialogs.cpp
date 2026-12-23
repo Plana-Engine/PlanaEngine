@@ -15,6 +15,7 @@
 #include "plana/core/AssetPath.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/platform/Platform.h"
+#include "plana/runtime/ParticleEffectEdits.h"
 #include "plana/world/Components.h"
 #include "plana/world/SceneEditSet.h"
 
@@ -168,7 +169,7 @@ void EditorSession::ImplState::MakePrefabOfSelected() {
 }
 
 void EditorSession::ImplState::AskAboutUnsaved(bool LeavesEditor, std::function<void()> Then) {
-    if (RuntimePtr->GetSceneEdits().IsEmpty() && RuntimePtr->ListUnsavedParticleEffects().empty() &&
+    if (RuntimePtr->GetSceneEdits().IsEmpty() && RuntimePtr->GetParticleEffectEdits().ListUnsaved().empty() &&
         (!LeavesEditor || DirtyTuningDomains.empty())) {
         Then();
         return;
@@ -266,7 +267,7 @@ void EditorSession::ImplState::ListUnsaved(EditorShellResource& State) const {
     if (Edits.size() > ShownEntities) {
         Line(std::format("  and {} more", Edits.size() - ShownEntities), "editor_muted");
     }
-    for (const std::string& Path : RuntimePtr->ListUnsavedParticleEffects()) {
+    for (const std::string& Path : RuntimePtr->GetParticleEffectEdits().ListUnsaved()) {
         Line(std::format("The particle effect {} has unsaved changes.", Path));
     }
     if (!DirtyTuningDomains.empty()) {
@@ -291,7 +292,7 @@ void EditorSession::ImplState::SaveUnsavedAndGoOn() {
 }
 
 void EditorSession::ImplState::GoOnIfAllSaved() {
-    if (!RuntimePtr->GetSceneEdits().IsEmpty() || !RuntimePtr->ListUnsavedParticleEffects().empty() ||
+    if (!RuntimePtr->GetSceneEdits().IsEmpty() || !RuntimePtr->GetParticleEffectEdits().ListUnsaved().empty() ||
         !DirtyTuningDomains.empty()) {
         DialogError = StatusBanner;
         Dialog = EditorDialog::Unsaved;
@@ -568,7 +569,7 @@ void EditorSession::ImplState::RunDialogAction(const ui::UiRequestedAction& Acti
         RunDialogChoice(*Action.Item);
     } else if (Action.Action == "editor.dialog_discard"_id && Dialog == EditorDialog::Unsaved) {
         Dialog = EditorDialog::None;
-        for (const std::string& Path : RuntimePtr->ListUnsavedParticleEffects()) {
+        for (const std::string& Path : RuntimePtr->GetParticleEffectEdits().ListUnsaved()) {
             RunAsPerson("particle_reset", {{"path", Path}});
         }
         RunAfterUnsaved();
