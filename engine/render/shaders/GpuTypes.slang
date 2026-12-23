@@ -243,7 +243,7 @@ struct GiPushConstants {
 
 struct GpuReflectionProbe {
     Vec4 CenterAndBlendDistance = {0.0f, 0.0f, 0.0f, 1.0f};
-    Vec4 HalfExtentsAndIntensity = {1.0f, 1.0f, 1.0f, 1.0f};
+    Vec4 HalfExtents = {1.0f, 1.0f, 1.0f, 0.0f};
     u32 PrefilteredCubeBindless = InvalidBindlessIndex;
     u32 IrradianceCubeBindless = InvalidBindlessIndex;
     u32 Reserved0 = 0;
