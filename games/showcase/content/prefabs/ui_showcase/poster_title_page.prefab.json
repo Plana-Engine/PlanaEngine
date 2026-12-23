@@ -8,7 +8,6 @@
       "components": {
         "Transform": {},
         "Camera": {
-          "blend_in_sec": 0.8,
           "is_active": true
         },
         "Exposure": {
