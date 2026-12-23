@@ -877,7 +877,6 @@
       ],
       "min_loop_sec": 0.55,
       "max_turn_deg": 25.0,
-      "ground_feet": true,
       "license": "Apache-2.0 OR MIT",
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take FreeRoaming2",
       "face_yaw_deg": -14.0
@@ -895,7 +894,6 @@
       ],
       "min_loop_sec": 0.55,
       "max_turn_deg": 25.0,
-      "ground_feet": true,
       "license": "Apache-2.0 OR MIT",
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take FreeRoaming2, mirrored left-right",
       "face_yaw_deg": 14.0
@@ -913,7 +911,6 @@
       ],
       "min_loop_sec": 0.63,
       "max_turn_deg": 25.0,
-      "ground_feet": true,
       "license": "Apache-2.0 OR MIT",
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take FreeRoaming2",
       "face_yaw_deg": 6.0
@@ -931,7 +928,6 @@
       ],
       "min_loop_sec": 0.55,
       "max_turn_deg": 25.0,
-      "ground_feet": true,
       "license": "Apache-2.0 OR MIT",
       "source_label": "O3DE MotionMatching Gem sample animations (Copyright Contributors to the Open 3D Engine), take FreeRoaming2",
       "face_yaw_deg": 0.0

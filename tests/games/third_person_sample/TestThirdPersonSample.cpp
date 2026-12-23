@@ -635,7 +635,7 @@ TEST_CASE(
 }
 
 TEST_CASE(
-    "Third Person Sample: running sideways, the hips turn toward the run and the shoulders stay with the facing",
+    "Third Person Sample: running sideways, the hips turn with the run, the shoulders do not, and the legs never cross",
     "[third_person_sample][game_project][anim]"
 ) {
     using namespace plana;
@@ -660,6 +660,7 @@ TEST_CASE(
     for (const f32 Side : {1.0f, -1.0f}) {
         CAPTURE(Side);
         const core::Vec2 Stick{Side, 0.0f};
+        Session.PlacePlayer(core::WorldPosition64{20.0, 0.05, 10.0}, 0.0f);
         Session.StepWithStick(60, Stick, true);
         const f64 HipsDeg =
             MeanYawDeg(asset::HumanoidBoneId::LeftUpperLeg, asset::HumanoidBoneId::RightUpperLeg, Stick);
@@ -667,5 +668,15 @@ TEST_CASE(
             MeanYawDeg(asset::HumanoidBoneId::LeftUpperArm, asset::HumanoidBoneId::RightUpperArm, Stick);
         CHECK(HipsDeg * -Side > 45.0);  // Right is a negative yaw.
         CHECK(std::abs(ShouldersDeg) < 15.0);
+        for (plana::i32 Tick = 0; Tick < 84; ++Tick) {
+            Session.StepWithStick(1, Stick, true);
+            const core::WorldPosition64 LeftHip = *Session.BoneWorldPosition(asset::HumanoidBoneId::LeftUpperLeg);
+            const core::WorldPosition64 RightHip = *Session.BoneWorldPosition(asset::HumanoidBoneId::RightUpperLeg);
+            const core::WorldPosition64 LeftAnkle = *Session.BoneWorldPosition(asset::HumanoidBoneId::LeftFoot);
+            const core::WorldPosition64 RightAnkle = *Session.BoneWorldPosition(asset::HumanoidBoneId::RightFoot);
+            const core::DVec2 HipsRight = glm::normalize(core::DVec2{RightHip.X - LeftHip.X, RightHip.Z - LeftHip.Z});
+            const f64 ApartM = glm::dot(core::DVec2{RightAnkle.X - LeftAnkle.X, RightAnkle.Z - LeftAnkle.Z}, HipsRight);
+            CHECK(ApartM > -0.1);
+        }
     }
 }
