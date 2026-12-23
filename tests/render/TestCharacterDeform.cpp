@@ -382,9 +382,9 @@ TEST_CASE("A mirror shows a character behind the camera in its present pose", "[
     const render::ImageRgba8 EmptyImage = Stage.Draw(MakeMirrorScene(), SettleFrames);
     const render::ImageRgba8 ExpectedBothImage = Stage.Draw(ExpectedBoth, SettleFrames);
     const render::ImageRgba8 ExpectedFallenImage = Stage.Draw(ExpectedFallen, SettleFrames);
-    (void)test::SaveTestImage("character_deform_mirror_both", BothImage);
-    (void)test::SaveTestImage("character_deform_mirror_fallen", FallenImage);
-    (void)test::SaveTestImage("character_deform_mirror_fallen_expected", ExpectedFallenImage);
+    test::SaveTestImage("character_deform_mirror_both", BothImage);
+    test::SaveTestImage("character_deform_mirror_fallen", FallenImage);
+    test::SaveTestImage("character_deform_mirror_fallen_expected", ExpectedFallenImage);
     CHECK(DifferentShare(BothImage, ExpectedBothImage) <= EdgePixelShare);
     CHECK(DifferentShare(FallenImage, ExpectedFallenImage) <= EdgePixelShare);
     CHECK(DifferentShare(FallenImage, EmptyImage) > VisibleShare);
