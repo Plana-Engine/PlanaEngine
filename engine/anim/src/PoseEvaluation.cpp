@@ -327,7 +327,8 @@ void AdvanceAnimatorState(EvaluationWorkItem& Item) {
         }
     }
     UseMovingStateClips(Item);
-    if (Run.ActiveState == LocomotionAnimationState::Ragdoll) {
+    // A body moved by physics or by a timeline shows that pose alone: nothing of the walk before it blends in.
+    if (Run.ActiveState == LocomotionAnimationState::Ragdoll || Item.ExternalDrive) {
         ResetGroundedMotion(Run);
     }
     UpdateGroundedSource(Item, PlaybackDeltaSec);
