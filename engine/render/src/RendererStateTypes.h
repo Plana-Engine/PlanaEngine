@@ -526,7 +526,8 @@ struct FrameState {
 
     // Whether the depth prepass also writes the normal and the roughness of each surface.
     [[nodiscard]] bool NeedsNormalRoughness() const noexcept {
-        return RunScreenReflections || RunPanelVisibility || RunGiLookup;
+        // Custom surfaces enter the prepass with the shader that writes it.
+        return RunScreenReflections || RunPanelVisibility || RunGiLookup || !CustomOpaqueDraws.empty();
     }
 };
 
