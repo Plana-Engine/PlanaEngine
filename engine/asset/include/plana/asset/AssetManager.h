@@ -105,7 +105,7 @@ public:
         std::string_view LogicalOrPhysicalPath,
         u64 OffsetBytes,
         usize SizeBytes,
-        std::function<void(ChunkReadResult&&)> CompletionCallback
+        const std::function<void(ChunkReadResult&&)>& CompletionCallback
     );
 
     [[nodiscard]] std::string ResolveCookedPath(std::string_view LogicalOrHashKey) const;
