@@ -7,7 +7,23 @@
       "components": {
         "CharacterController": {},
         "CharacterMoveInput": {},
-        "Transform": {}
+        "Transform": {},
+        "WeaponHolder": {
+          "equipped": "Gun"
+        }
+      }
+    },
+    {
+      "name": "Gun",
+      "components": {
+        "Transform": {},
+        "ChildOf": {
+          "parent": "FirstPersonCharacter"
+        },
+        "ProjectileLauncher": {
+          "first_person_model": "game://prefabs/first_person_gun.prefab.json",
+          "impact_effect": "game://prefabs/impact_debris.prefab.json"
+        }
       }
     }
   ]

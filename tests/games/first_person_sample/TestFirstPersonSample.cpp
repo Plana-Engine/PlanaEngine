@@ -218,58 +218,86 @@ TEST_CASE(
 }
 
 TEST_CASE(
-    "First Person Sample: the gun is a prefab under the camera that holds its parts, muzzle flash and launcher",
+    "First Person Sample: the character owns the gun and the camera only shows its first-person model",
     "[first_person_sample][game_project]"
 ) {
     using namespace plana;
+    namespace sample = games::first_person_sample;
     SampleSession Session;
     REQUIRE(Session.Initialized);
     world::World& World = Session.Engine.GetWorld();
 
     const world::EntityId Camera = World.FindEntityByName("PlayerCamera");
+    const world::EntityId Character = World.FindEntityByName("FirstPersonCharacter");
     const world::EntityId Gun = World.FindEntityByName("Gun");
     REQUIRE(Camera.IsValid());
+    REQUIRE(Character.IsValid());
     REQUIRE(Gun.IsValid());
-    CHECK(World.TryGet<games::first_person_sample::ProjectileLauncherComponent>(Camera) == nullptr);
-    const auto* GunPrefab = World.TryGet<world::PrefabComponent>(Gun);
-    REQUIRE(GunPrefab != nullptr);
-    CHECK(GunPrefab->Path == games::first_person_sample::prefabs::FirstPersonGun());
-    const auto* GunParent = World.TryGet<world::ChildOfComponent>(Gun);
-    REQUIRE(GunParent != nullptr);
-    CHECK(World.Resolve(GunParent->Parent) == Camera);
+    CHECK(World.Resolve(World.Get<sample::WeaponHolderComponent>(Character).Equipped) == Gun);
+    CHECK(World.Resolve(World.Get<world::ChildOfComponent>(Gun).Parent) == Character);
+    CHECK(World.Has<sample::ProjectileLauncherComponent>(Gun));
 
+    const world::EntityId Model = World.FindEntityByName("FirstPersonGun");
+    REQUIRE(Model.IsValid());
+    CHECK(World.Get<world::PrefabComponent>(Model).Path == sample::prefabs::FirstPersonGun());
+    CHECK(World.Resolve(World.Get<world::ChildOfComponent>(Model).Parent) == Camera);
+    CHECK(World.Resolve(World.Get<sample::FirstPersonModelComponent>(Model).Weapon) == Gun);
+    CHECK_FALSE(World.Has<sample::ProjectileLauncherComponent>(Model));
     for (const char* Part : {"GunSlide", "GunFrame", "GunGrip", "GunSight", "GunBarrel", "MuzzleFlash"}) {
         INFO("part " << Part);
         const world::EntityId PartEntity = World.FindEntityByName(Part);
         REQUIRE(PartEntity.IsValid());
-        const auto* PartParent = World.TryGet<world::ChildOfComponent>(PartEntity);
-        REQUIRE(PartParent != nullptr);
-        CHECK(World.Resolve(PartParent->Parent) == Gun);
+        CHECK(World.Resolve(World.Get<world::ChildOfComponent>(PartEntity).Parent) == Model);
     }
-    const auto* Launcher = World.TryGet<games::first_person_sample::ProjectileLauncherComponent>(Gun);
-    REQUIRE(Launcher != nullptr);
-    CHECK(World.Resolve(Launcher->MuzzleFlash) == World.FindEntityByName("MuzzleFlash"));
+    CHECK(
+        World.Resolve(World.Get<sample::FirstPersonModelComponent>(Model).MuzzleFlash) ==
+        World.FindEntityByName("MuzzleFlash")
+    );
+
+    REQUIRE(Session.Engine.StepFrames(3) == 3u);
+    usize ModelCount = 0;
+    World.Each<sample::FirstPersonModelComponent>([&](world::EntityId, const sample::FirstPersonModelComponent&) {
+        ++ModelCount;
+    });
+    CHECK(ModelCount == 1u);
 }
 
-TEST_CASE("First Person Sample: a gun off its camera does not fire", "[first_person_sample][game_project]") {
+TEST_CASE(
+    "First Person Sample: a character without an equipped weapon shows no gun and does not fire",
+    "[first_person_sample][game_project]"
+) {
+    using namespace plana;
+    namespace sample = games::first_person_sample;
+    SampleSession Session;
+    REQUIRE(Session.Initialized);
+    world::World& World = Session.Engine.GetWorld();
+    const world::EntityId Character = World.FindEntityByName("FirstPersonCharacter");
+    const world::EntityId Gun = World.FindEntityByName("Gun");
+
+    World.Get<sample::WeaponHolderComponent>(Character).Equipped = {};
+    REQUIRE(Session.Call("sim_step", {{"frames", 2}, {"inputs", BuildFireInputs(2)}}).Contains("result"));
+    const core::Json Unarmed = Session.GameState();
+    CHECK(Unarmed["launchers"][0]["shots_fired"] == 0);
+    CHECK(Unarmed["projectiles"].IsEmpty());
+    CHECK_FALSE(World.FindEntityByName("FirstPersonGun").IsValid());
+
+    World.Get<sample::WeaponHolderComponent>(Character).Equipped = World.MakeRef(Gun);
+    REQUIRE(Session.Call("sim_step", {{"frames", 1}, {"inputs", BuildFireInputs(1)}}).Contains("result"));
+    CHECK(Session.GameState()["launchers"][0]["shots_fired"] == 1);
+    CHECK(World.FindEntityByName("FirstPersonGun").IsValid());
+}
+
+TEST_CASE("First Person Sample: the gun goes away with its character", "[first_person_sample][game_project]") {
     using namespace plana;
     SampleSession Session;
     REQUIRE(Session.Initialized);
     world::World& World = Session.Engine.GetWorld();
 
-    const world::EntityId Gun = World.FindEntityByName("Gun");
-    REQUIRE(Gun.IsValid());
-    auto* GunParent = World.TryGet<world::ChildOfComponent>(Gun);
-    REQUIRE(GunParent != nullptr);
-    auto EditedGunParent = *GunParent;
-    EditedGunParent.Parent = World.MakeRef(World.FindEntityByName("FirstPersonCharacter"));
-    World.Set(Gun, EditedGunParent);
-
-    const core::Json Shot = Session.Call("sim_step", {{"frames", 2}, {"inputs", BuildFireInputs(2)}});
-    REQUIRE(Shot.Contains("result"));
-    const core::Json ShotState = Session.GameState();
-    CHECK(ShotState["launchers"][0]["shots_fired"] == 0);
-    CHECK(ShotState["projectiles"].IsEmpty());
+    World.GetCommands().Despawn(World.FindEntityByName("FirstPersonCharacter"));
+    REQUIRE(Session.Engine.StepFrames(2) == 2u);
+    CHECK_FALSE(World.FindEntityByName("Gun").IsValid());
+    CHECK_FALSE(World.FindEntityByName("FirstPersonGun").IsValid());
+    CHECK(World.FindEntityByName("PlayerCamera").IsValid());
 }
 
 TEST_CASE("First Person Sample: balls expire and the live count stays capped", "[first_person_sample][game_project]") {
