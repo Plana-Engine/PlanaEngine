@@ -768,11 +768,9 @@ core::Result<std::vector<std::string>> Runtime::SwapGameModule(gameplay::IGameMo
     if (core::Result<void> Prepared = PrepareWorld(); !Prepared) {
         return core::Fail(std::move(Prepared).error().WithContext("rebuild world"));
     }
-    if (Self->Ui != nullptr) {
-        if (const auto* Actions = std::as_const(Self->ActiveWorld).TryGetResource<gameplay::UiActionNames>();
-            Actions != nullptr) {
-            Self->Ui->SetActionNames(Actions->Names);
-        }
+    if (const auto* Actions = std::as_const(Self->ActiveWorld).TryGetResource<gameplay::UiActionNames>();
+        Actions != nullptr) {
+        Self->Ui->SetActionNames(Actions->Names);
     }
     return RestoreFastRestart(*std::move(Saved), "rebuilt world");
 }
@@ -1086,7 +1084,7 @@ void Runtime::ResetRuntimeSession() {
     Self->UiScreenChanges = {};
     Self->UiTakesAllInput = false;
     SetUiTextInput({});
-    if (Self->Ui != nullptr && Self->Config.InitialUiScreenPath.empty()) {
+    if (Self->Config.InitialUiScreenPath.empty()) {
         Self->Ui->ClearScreens();
         Self->UiVideos->EndFrame();
         if (Self->RendererLayer != nullptr) {
@@ -1374,11 +1372,9 @@ u32 Runtime::PollHotReload() {
                 Self->LastLoadedSceneText = Event.Content;
                 CheckSceneGameModuleRequirement();
             }
-        } else if (
-            Self->Ui != nullptr && std::ranges::find(ui::UiStyleFiles, Event.LogicalPath) != ui::UiStyleFiles.end()
-        ) {
+        } else if (std::ranges::contains(ui::UiStyleFiles, std::string_view(Event.LogicalPath))) {
             Report("UI styles", Event.LogicalPath, Self->Ui->LoadStyles());
-        } else if (Self->Ui != nullptr && Self->Ui->IsScreenOpen(Event.LogicalPath)) {
+        } else if (Self->Ui->IsScreenOpen(Event.LogicalPath)) {
             Report("UI screen", Event.LogicalPath, Self->Ui->ReloadScreen(Event.LogicalPath, Parsed));
         } else if (std::ranges::contains(Self->WatchedManifestLogicalPaths, Event.LogicalPath)) {
             Report("cooked asset manifest", Event.LogicalPath, Self->Assets.ReloadManifest(Event.LogicalPath));

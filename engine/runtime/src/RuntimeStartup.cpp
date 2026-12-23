@@ -314,28 +314,44 @@ constexpr u32 TextureWithoutGpu = 0;
     };
 }
 
+[[nodiscard]] UiVideoTextures VideoTexturesOf(render::Renderer& Target) {
+    return UiVideoTextures{
+        .Create =
+            [&Target](u32 Width, u32 Height) {
+                return Target.CreateUiTexture(Width, Height);
+            },
+        .Upload =
+            [&Target](u32 Texture, std::span<const u8> Pixels) {
+                return Target.UploadUiTexture(Texture, Pixels);
+            },
+        .Destroy =
+            [&Target](u32 Texture) {
+                Target.DestroyUiTexture(Texture);
+            },
+    };
+}
+
+[[nodiscard]] UiVideoTextures VideoTexturesWithoutGpu() {
+    return UiVideoTextures{
+        .Create =
+            [](u32, u32) {
+                return TextureWithoutGpu;
+            },
+        .Upload =
+            [](u32, std::span<const u8>) {
+                return true;
+            },
+        .Destroy = [](u32) {},
+    };
+}
+
 }  // namespace
 
 core::Result<void> Runtime::StartUi() {
     render::Renderer* const Target = Self->RendererLayer.get();
     Self->UiVideos = std::make_unique<UiVideoPlayers>(
         Self->Audio,
-        UiVideoTextures{
-            .Create =
-                [Target](u32 Width, u32 Height) {
-                    return Target != nullptr ? Target->CreateUiTexture(Width, Height) : TextureWithoutGpu;
-                },
-            .Upload =
-                [Target](u32 Texture, std::span<const u8> Pixels) {
-                    return Target == nullptr || Target->UploadUiTexture(Texture, Pixels);
-                },
-            .Destroy =
-                [Target](u32 Texture) {
-                    if (Target != nullptr) {
-                        Target->DestroyUiTexture(Texture);
-                    }
-                },
-        },
+        Target != nullptr ? VideoTexturesOf(*Target) : VideoTexturesWithoutGpu(),
         [this](std::string_view VideoKey) -> core::Result<std::vector<u8>> {
             const std::string Cooked = Self->Assets.ResolveCookedPath(VideoKey);
             if (Cooked.empty()) {
