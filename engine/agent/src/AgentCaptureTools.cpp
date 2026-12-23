@@ -399,11 +399,6 @@ const core::TypeDescriptor& RenderCaptureParams::DescribeType() {
         core::TypeBuilder<RenderCaptureParams>()
             .Field("OutputPath", &RenderCaptureParams::OutputPath)
             .Describe("PNG to write, e.g. 'capture/<name>.png'")
-            .Field("GoldenPath", &RenderCaptureParams::GoldenPath)
-            .Describe("Reference PNG to compare against")
-            .Field("DiffOutputPath", &RenderCaptureParams::DiffOutputPath)
-            .Field("MaxRmse", &RenderCaptureParams::MaxRmse)
-            .Field("MinSsim", &RenderCaptureParams::MinSsim)
             .Field("IncludeBase64", &RenderCaptureParams::IncludeBase64)
             .Field("VisualizationMode", &RenderCaptureParams::VisualizationMode)
             .Field("View", &RenderCaptureParams::View)
@@ -521,45 +516,6 @@ core::Result<core::Json> EditorCommandRegistry::HandleRenderCapture(const Render
              core::FieldFilter::Saved
          )["visualization_mode"]},
     };
-
-    if (!Params.GoldenPath.empty()) {
-        const core::Result<std::string> GoldenToLoad = ResolveAgentReadPath(TargetRuntime, Params.GoldenPath);
-        if (!GoldenToLoad) {
-            return core::Fail(GoldenToLoad.error());
-        }
-
-        core::Result<render::ImageRgba8> LoadedGolden = render::LoadPng(*GoldenToLoad);
-        if (!LoadedGolden) {
-            return core::Fail(std::move(LoadedGolden).error().WithContext("golden reference"));
-        }
-        const render::ImageRgba8& GoldenImage = *LoadedGolden;
-
-        render::GoldenDiffThresholds Thresholds{};
-        Thresholds.MaxRmse = Params.MaxRmse.value_or(Thresholds.MaxRmse);
-        Thresholds.MinSsim = Params.MinSsim.value_or(Thresholds.MinSsim);
-
-        render::ImageRgba8 Heatmap{};
-        const bool WantDiffImage = !Params.DiffOutputPath.empty();
-        std::string DiffPath;
-        if (WantDiffImage) {
-            core::Result<std::string> ResolvedDiffPath =
-                ResolveAgentCapturePngPath(TargetRuntime, Params.DiffOutputPath);
-            if (!ResolvedDiffPath) {
-                return core::Fail(std::move(ResolvedDiffPath).error());
-            }
-            DiffPath = std::move(ResolvedDiffPath).value();
-        }
-        const render::ImageDiffResult Diff =
-            render::CompareGoldenImage(Captured, GoldenImage, Thresholds, WantDiffImage ? &Heatmap : nullptr);
-
-        if (WantDiffImage && Heatmap.IsValid()) {
-            if (core::Result<void> Saved = render::SavePng(DiffPath, Heatmap); !Saved) {
-                return core::Fail(std::move(Saved).error().WithContext("golden diff image"));
-            }
-            Response["diff_output_path"] = DiffPath;
-        }
-        Response["golden_diff"] = Diff.ToJson();
-    }
 
     if (Params.IncludeBase64) {
         const core::Result<std::vector<u8>> PngBytes = render::EncodePng(Captured, CaptureMetadataText);

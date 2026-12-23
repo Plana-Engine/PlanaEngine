@@ -695,20 +695,12 @@ TEST_CASE(
     const bool SoftwareRasterizer = EngineRuntime.TryGetRenderer()->GetDevice().GetProperties().IsSoftwareRasterizer;
     plana::test::CheckGoldenImage("agent_scene_320x240.png", ImageAfter, SoftwareRasterizer);
 
-    const plana::render::GoldenDiffThresholds Thresholds = plana::test::GetGoldenThresholds(SoftwareRasterizer);
-    const auto GoldenVerify = CallMcpTool(
-        Mcp,
-        12,
-        "render_capture",
-        {
-            {"golden_path", "golden/agent_scene_320x240.png"},
-            {"max_rmse", Thresholds.MaxRmse},
-            {"min_ssim", Thresholds.MinSsim},
-        }
-    );
-    INFO("MCP Golden Result: " << plana::core::ToCompactJsonText(GoldenVerify));
-    REQUIRE(GoldenVerify["isError"] == false);
-    REQUIRE(GoldenVerify["structuredContent"]["golden_diff"]["passed"] == true);
+    const auto CapRepeated = CallMcpTool(Mcp, 12, "render_capture", {{"output_path", "capture/repeated.png"}});
+    REQUIRE(CapRepeated["isError"] == false);
+    const plana::core::Result<plana::render::ImageRgba8> LoadedRepeated =
+        plana::render::LoadPng(CaptureDirectory / "repeated.png");
+    REQUIRE(LoadedRepeated);
+    plana::test::CheckGoldenImage("agent_scene_320x240.png", *LoadedRepeated, SoftwareRasterizer);
 
     const auto QueryResult =
         CallMcpTool(Mcp, 13, "world_query", {{"with_components", {"Transform", "Mesh"}}, {"schemas", {"Mesh"}}});

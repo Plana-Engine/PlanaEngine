@@ -201,6 +201,25 @@ std::string BuildAiChatSwapMessage(
     );
 }
 
+std::string BuildAiChatCrashMessage(std::string_view ReportPath) {
+    constexpr usize MaxReportCharacters = 12000;
+    std::string Report;
+    if (!ReportPath.empty()) {
+        if (const auto Bytes = platform::ReadFileBytes(platform::Utf8ToPath(ReportPath)); Bytes) {
+            // The top of the callstack comes first.
+            Report.assign(Bytes->begin(), Bytes->end());
+            Report.resize(std::min(Report.size(), MaxReportCharacters));
+        }
+    }
+    return std::format(
+        "The Editor crashed and started again by itself; a reply of yours that was running was cut off. Find the "
+        "cause in the code, starting from the crash report, fix it, call engine_rebuild_restart and tell the person "
+        "what was wrong. When you cannot find the cause, say so and change nothing.\n{}",
+        Report.empty() ? std::string("The crash left no report.")
+                       : std::format("Crash report '{}':\n{}", ReportPath, Report)
+    );
+}
+
 std::vector<std::string> ReplaceFlagArgument(
     std::vector<std::string> Arguments,
     std::string_view Flag,

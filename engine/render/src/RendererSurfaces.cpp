@@ -164,7 +164,7 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
                 Builder.ReadTexture(Targets.ScreenOcclusion[1]);
             }
             if (F.RunScreenReflections) {
-                Builder.ReadTexture(Targets.ScreenReflection[1]);
+                Builder.ReadTexture(Targets.ScreenReflection[AccumulatedReflectionIndex(RenderedFrames)]);
             }
             Builder.ReadTexture(Shadows.ShadowArray);
             if (F.LocalShadowAtlas != nullptr) {

@@ -8,9 +8,11 @@
 #include <filesystem>
 #include <format>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <utility>
 
 #include "plana/core/Types.h"
 #include "plana/platform/FileSystem.h"
@@ -58,6 +60,7 @@ struct CrashHandlerGlobals {
     std::mutex Mutex;
     std::filesystem::path ReportDirectory;
     std::string ExecutableStem;
+    std::optional<ProcessLaunchRequest> Relaunch;
     bool Installed = false;
     std::atomic<bool> Handling{false};
 };
@@ -80,6 +83,17 @@ std::filesystem::path MakeReportBasePath() {
     std::filesystem::create_directories(Directory, Error);
     const auto Now = std::chrono::floor<std::chrono::seconds>(std::chrono::system_clock::now());
     return Directory / std::format("{}_{:%Y%m%d_%H%M%S}_{}", Stem, Now, GetCurrentProcessIdentifier());
+}
+
+void RelaunchAfterCrash() {
+    std::optional<ProcessLaunchRequest> Relaunch;
+    {
+        std::scoped_lock Lock(GetGlobals().Mutex);
+        Relaunch = GetGlobals().Relaunch;
+    }
+    if (Relaunch.has_value()) {
+        (void)LaunchProcess(*Relaunch);  // the process ends either way
+    }
 }
 
 std::string DescribeCurrentException() {
@@ -313,6 +327,9 @@ void ReportCrash(const std::string& Reason, const std::vector<DWORD64>& Frames, 
     Report += std::format("[FATAL][Crash] report: {}\n", PathToUtf8(TextPath));
     PrintToStandardError(Report);
     WriteTextFile(TextPath, Report);
+    if (IsDebuggerPresent() == FALSE) {
+        RelaunchAfterCrash();
+    }
 }
 
 LONG WINAPI OnUnhandledException(EXCEPTION_POINTERS* Exception) {
@@ -421,6 +438,11 @@ void OnFatalSignal(i32 Signal) {
                 close(FileDescriptor);
             }
         }
+        // A started process keeps the signal mask, and this handler blocks the signal it handles.
+        sigset_t NoSignals;
+        sigemptyset(&NoSignals);
+        pthread_sigmask(SIG_SETMASK, &NoSignals, nullptr);
+        RelaunchAfterCrash();
 #if defined(PLANA_COVERAGE)
         __gcov_dump();
 #endif
@@ -500,6 +522,30 @@ std::string GetCrashReportDirectory() {
     CrashHandlerGlobals& Globals = GetGlobals();
     std::scoped_lock Lock(Globals.Mutex);
     return Globals.Installed ? PathToUtf8(Globals.ReportDirectory) : std::string();
+}
+
+void SetCrashRelaunch(std::optional<ProcessLaunchRequest> Request) {
+    CrashHandlerGlobals& Globals = GetGlobals();
+    std::scoped_lock Lock(Globals.Mutex);
+    Globals.Relaunch = std::move(Request);
+}
+
+std::string FindCrashReport(std::uint32_t ProcessIdentifier) {
+    const std::string Directory = GetCrashReportDirectory();
+    if (Directory.empty()) {
+        return {};
+    }
+    const std::string Ending = std::format("_{}.txt", ProcessIdentifier);
+    std::filesystem::path Newest;
+    std::error_code Error;
+    for (const std::filesystem::directory_entry& Entry :
+         std::filesystem::directory_iterator(Utf8ToPath(Directory), Error)) {
+        // The name holds the time, so a later report of a reused process number sorts last.
+        if (PathToUtf8(Entry.path().filename()).ends_with(Ending) && Entry.path() > Newest) {
+            Newest = Entry.path();
+        }
+    }
+    return PathToUtf8(Newest);
 }
 
 std::string CaptureCallstack(std::uint32_t SkipFrames) {

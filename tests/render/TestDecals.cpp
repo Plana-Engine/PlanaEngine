@@ -1,13 +1,19 @@
 #include <catch2/catch_test_macros.hpp>
+#include <filesystem>
+#include <format>
+#include <fstream>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "TestPaths.h"
 #include "TestRuntimeConfig.h"
+#include "TestTemporaryPath.h"
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
+#include "plana/platform/FileUtility.h"
 #include "plana/render/DecalPlan.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
@@ -16,6 +22,10 @@
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
+
+#if defined(PLANA_HAS_COOKER)
+#include "plana/cooker/MaterialCooker.h"
+#endif
 
 namespace {
 
@@ -75,6 +85,7 @@ TEST_CASE("Decal fields have snake_case keys", "[render][decals][reflection]") {
     CHECK(Path->CppName == "BaseColorTexturePath");
     CHECK(Description.FindField("opacity") != nullptr);
     CHECK(Description.FindField("roughness_blend") != nullptr);
+    CHECK(Description.FindField("wetness_ratio") != nullptr);
     CHECK(Description.FindField("size_m") != nullptr);
     CHECK(Description.FindField("fade_start_angle_deg") != nullptr);
     CHECK(Description.FindField("fade_end_angle_deg") != nullptr);
@@ -158,3 +169,101 @@ TEST_CASE("A decal colors the surfaces in its box that face it", "[render][decal
     CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
     Engine.Shutdown();
 }
+
+#if defined(PLANA_HAS_COOKER)
+TEST_CASE("Wet ground darkens before it shines, and standing water mirrors the sun", "[render][decals][cooker]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    // The sun stands low in front of the camera, so the middle of the picture faces its mirror direction.
+    const plana::test::ScopedTemporaryDirectory Temporary("wet_ground");
+    const std::filesystem::path GameContentRoot = Temporary.Path / "content";
+    const auto WriteText = [&](std::string_view RelativePath, std::string_view Text) {
+        const std::filesystem::path FilePath = GameContentRoot / RelativePath;
+        std::error_code Ec;
+        std::filesystem::create_directories(FilePath.parent_path(), Ec);
+        std::ofstream Output(FilePath, std::ios::binary | std::ios::trunc);
+        REQUIRE(Output.is_open());
+        Output << Text;
+    };
+    WriteText(
+        "materials/asphalt.material.json",
+        R"({"schema_version": 1, "base_color": [0.3, 0.3, 0.3, 1.0], "metallic": 0.0, "roughness": 0.8})"
+    );
+    WriteText("scenes/wet.scene.json", R"({
+        "schema_version": 5,
+        "scene_name": "wet",
+        "entities": [
+            {"name": "Sky", "components": {"Environment": {"sky_luminance_nits": 0.0}}},
+            {"name": "Sun", "components": {
+                "DirectionalLight": {"illuminance_lux": 50000.0}, "Transform": {"rotation": [-30.0, 180.0, 0.0]}
+            }},
+            {"name": "Camera", "components": {
+                "Camera": {}, "Exposure": {"ev100": 14.0}, "Projection": {},
+                "Transform": {"position": [0.0, 1.5, 0.0], "rotation": [-30.0, 0.0, 0.0]}
+            }},
+            {"name": "Ground", "components": {
+                "Mesh": {"mesh_asset_path": "engine://primitives/box"},
+                "MaterialOverride": {"material_asset_path": "game://materials/asphalt"},
+                "Transform": {"position": [0.0, -0.05, 0.0], "scale": [40.0, 0.1, 40.0]}
+            }},
+            {"name": "Water", "components": {
+                "Decal": {"opacity": 0.0, "size_m": [40.0, 40.0, 1.0]}, "Transform": {"rotation": [-90.0, 0.0, 0.0]}
+            }}
+        ]
+    })");
+    REQUIRE(
+        cooker::CookMaterialFile(
+            platform::PathToUtf8(GameContentRoot / "materials" / "asphalt.material.json"),
+            platform::PathToUtf8(GameContentRoot / "cooked"),
+            cooker::MaterialCookOptions{.LogicalKey = "game://materials/asphalt"}
+        )
+    );
+    runtime::RuntimeConfig Config = plana::test::MakeGpuSceneConfig("plana-wet-ground", "game://scenes/wet.scene.json");
+    Config.GameContentRootDirectory = platform::PathToUtf8(GameContentRoot);
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(Config)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping wet ground test");
+    }
+    REQUIRE(Engine.PatchTuning("render", core::Json{{"anti_aliasing", "Fxaa"}, {"auto_exposure_enabled", false}}));
+
+    struct GroundLight {
+        i32 Glare = 0;
+        i32 Side = 0;
+    };
+    const auto LightAt = [&Engine](f32 WetnessRatio) {
+        Engine.GetWorld().Each<world::DecalComponent>([&](world::EntityId, world::DecalComponent& Decal) {
+            Decal.WetnessRatio = WetnessRatio;
+        });
+        REQUIRE(Engine.StepFrames(4) == 4ULL);
+        render::ImageRgba8 Image{};
+        REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
+        (void)test::SaveTestImage(std::format("wet_ground_{:.2f}", WetnessRatio), Image);
+        const auto Green = [&Image](u32 X, u32 Y) {
+            return static_cast<i32>(Image.Pixels[(static_cast<usize>(Y) * Image.Width + X) * 4u + 1u]);
+        };
+        return GroundLight{
+            .Glare = Green(Image.Width / 2u, Image.Height / 2u),
+            .Side = Green(Image.Width / 16u, Image.Height * 7u / 8u),
+        };
+    };
+
+    const GroundLight Dry = LightAt(0.0f);
+    REQUIRE(Dry.Side > 30);
+    REQUIRE(Dry.Glare < 250);
+    GroundLight Drier = Dry;
+    for (const f32 WetnessRatio : {0.2f, 0.4f, 0.7f}) {
+        const GroundLight Damp = LightAt(WetnessRatio);
+        INFO("wetness " << WetnessRatio << ": glare " << Drier.Glare << " -> " << Damp.Glare);
+        CHECK(Damp.Glare < Drier.Glare);
+        CHECK(Damp.Side < Drier.Side);
+        Drier = Damp;
+    }
+    const GroundLight Puddle = LightAt(1.0f);
+    INFO("puddle glare " << Puddle.Glare << ", side " << Puddle.Side << ", dry side " << Dry.Side);
+    CHECK(Puddle.Glare > Dry.Glare);
+    CHECK(Puddle.Side < Dry.Side);
+
+    CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
+    Engine.Shutdown();
+}
+#endif

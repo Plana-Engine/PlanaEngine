@@ -10,14 +10,14 @@ the scene for judging the renderer on a picture close to a real game.
         --scene engine://local/scenes/city_alley/lookdev_day.scene.json
 
 Its cameras are Shot_Wide (active in the scene), Shot_Behind, Shot_Medium, Shot_Wall and Shot_Ground. Puddles mirror the
-alley only with screen space reflections, which are off by default: add --patch render
+alley only with reflections, which are off by default: add --patch render
 '{"screen_reflection_quality":"High"}' to the capture command.
 
 Output, all of it gitignored (AGENTS.md rule `local-only-content`):
   downloads/city_alley/              the downloaded files, checked against their sha256 and reused
   content/local/models/<asset>/      README.md and glTF of one model, and city_alley_kit/ (city_alley_kit.py)
   content/local/skies/<name>/        README.md of the sky
-  content/local/textures/city_alley/ the damp stain decal
+  content/local/textures/city_alley/ how wet the road is, by day and by night
   content/cooked/                    keys engine://models/<asset>, engine://skies/<name> and engine://textures/city_alley/<name>
   content/local/scenes/city_alley/   lookdev_day.scene.json, lookdev_night.scene.json
 
@@ -53,7 +53,8 @@ from format_json import write_canonical  # noqa: E402
 DOWNLOADS = downloads_directory() / "city_alley"
 MODELS_DIRECTORY = LOCAL_CONTENT / "models"
 SCENES_DIRECTORY = LOCAL_CONTENT / "scenes" / "city_alley"
-STAIN_PATH = LOCAL_CONTENT / "textures" / "city_alley" / "damp_stain.png"
+TEXTURES_DIRECTORY = LOCAL_CONTENT / "textures" / "city_alley"
+ROAD_WETNESS = {False: "road_puddles", True: "road_after_rain"}  # by whether it is night
 
 MODELS = {
     asset: PolyHavenModel(asset, files)
@@ -136,19 +137,18 @@ def write_model(asset, directory):
     return path
 
 
-def draw_stain(path):
-    """A soft-edged blotch: white, with the coverage in alpha."""
+def draw_road_wetness(path, after_rain):
+    """The road seen from above, far end first: white, with the wetness in alpha."""
     from PIL import Image  # noqa: PLC0415
 
-    size = 256
-    image = Image.new("RGBA", (size, size))
+    width, height = 512, 3072
+    image = Image.new("RGBA", (width, height))
     pixels = image.load()
-    for y in range(size):
-        for x in range(size):
-            u, v = x / size * 2 - 1, y / size * 2 - 1
-            edge = 0.72 + 0.16 * kit.noise(u * 2.5 + 9, v * 2.5) + 0.07 * kit.noise(u * 9, v * 9)
-            coverage = min(1.0, max(0.0, (edge - math.hypot(u, v)) / 0.2))
-            pixels[x, y] = (255, 255, 255, round(255 * coverage))
+    for row in range(height):
+        z = kit.ALLEY_FAR_Z + (row + 0.5) / height * (kit.ALLEY_NEAR_Z - kit.ALLEY_FAR_Z)
+        for column in range(width):
+            x = ((column + 0.5) / width * 2 - 1) * kit.HALF_ROAD_M
+            pixels[column, row] = (255, 255, 255, round(255 * kit.road_wetness(x, z, after_rain)))
     path.parent.mkdir(parents=True, exist_ok=True)
     image.save(path)
 
@@ -258,7 +258,7 @@ class Level:
             },
         )
 
-    def decal(self, texture, position, rotation, size, color, opacity, roughness=0.5, roughness_blend=0.0):
+    def decal(self, texture, position, rotation, size, color, opacity):
         self.add(
             "Decal",
             {
@@ -266,8 +266,6 @@ class Level:
                     "base_color_texture_path": texture,
                     "color": color,
                     "opacity": opacity,
-                    "roughness": roughness,
-                    "roughness_blend": roughness_blend,
                     "size_m": size,
                 },
                 "Transform": {"position": position, "rotation": rotation},
@@ -335,7 +333,7 @@ FACTORY_WINDOWS = ("window_centered_large", "window_centered_medium", "window_ce
 
 def build_street(level):
     generator = random.Random(11)
-    for part in ("road", "cross_streets", "sidewalks", "water", "cables"):
+    for part in ("road", "cross_streets", "sidewalks", "cables"):
         level.kit(part)
 
     half = kit.HALF_ALLEY_M
@@ -527,27 +525,22 @@ def build_props(level):
 
 
 def build_decals(level):
-    stain = "engine://textures/city_alley/damp_stain"
     grime = "engine://decals/grime_stain"
-    generator = random.Random(31)
-    for x, z, width, length in (
-        (0.1, 7.2, 3.2, 4.2),
-        (-0.6, 2.6, 3.0, 3.4),
-        (0.5, -1.4, 3.6, 4.0),
-        (-0.2, -6.2, 3.4, 4.6),
-        (1.0, 10.6, 2.4, 2.4),
-        (0.3, -10.8, 3.2, 3.6),
-    ):  # Damp asphalt around the puddles.
-        level.decal(
-            stain,
-            [x, 0.0, z],
-            [-90.0, generator.uniform(0, 360), 0.0],
-            [width, length, 0.12],
-            [0.03, 0.03, 0.03],
-            0.45,
-            0.16,
-            0.85,
-        )
+    level.add(
+        "RoadWetness",
+        {
+            "Decal": {
+                "base_color_texture_path": f"engine://textures/city_alley/{ROAD_WETNESS[level.night]}",
+                "opacity": 0.0,
+                "size_m": [2 * kit.HALF_ROAD_M, kit.ALLEY_NEAR_Z - kit.ALLEY_FAR_Z, 0.12],
+                "wetness_ratio": 1.0,
+            },
+            "Transform": {
+                "position": [0.0, 0.0, (kit.ALLEY_NEAR_Z + kit.ALLEY_FAR_Z) / 2],
+                "rotation": [-90.0, 0.0, 0.0],
+            },
+        },
+    )
     left, right = -kit.HALF_ALLEY_M, kit.HALF_ALLEY_M
     for x, yaw, y, z, width, height, opacity in (
         (left, 90.0, 1.0, 4.0, 1.0, 2.2, 0.75),
@@ -734,8 +727,10 @@ def cook_content(cooker):
         orm_file = write_maps(source, DOWNLOADS, directory / name)
         texture_sets[name] = [f"{name}/{file}" for file in ("base_color.jpg", "normal.jpg", orm_file)]
     cook(cooker, kit.write_kit(directory, texture_sets), "engine://models/city_alley_kit", "--compress-textures")
-    draw_stain(STAIN_PATH)
-    cook(cooker, STAIN_PATH, "engine://textures/city_alley/damp_stain", "--compress-textures")
+    for night, name in ROAD_WETNESS.items():
+        path = TEXTURES_DIRECTORY / f"{name}.png"
+        draw_road_wetness(path, after_rain=night)
+        cook(cooker, path, f"engine://textures/city_alley/{name}", "--compress-textures")
 
     write_readme(OUTDOOR_SKY.asset, OUTDOOR_SKY, LOCAL_CONTENT / "skies" / OUTDOOR_SKY.asset)
     cook(cooker, DOWNLOADS / OUTDOOR_SKY.downloads()[0][0], f"engine://skies/{OUTDOOR_SKY.asset}")

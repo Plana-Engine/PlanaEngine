@@ -128,7 +128,7 @@ public:
     void UnregisterBindlessShadowArray(u32 BindlessIndex);
 
     [[nodiscard]] AccelerationStructureHandle CreateBottomLevelAccelerationStructure(
-        const BottomLevelGeometryDescription& Description
+        const BottomLevelDescription& Description
     );
     [[nodiscard]] AccelerationStructureHandle CreateTopLevelAccelerationStructure(
         u32 MaxInstances,

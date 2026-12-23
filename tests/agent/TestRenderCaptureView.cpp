@@ -193,3 +193,50 @@ TEST_CASE("A scene extracted to hold still has no object motion", "[render_extra
     CHECK(Still.Objects.size() == Moving.Objects.size());
     CHECK(std::ranges::none_of(Still.Objects, HasMotionHistory));
 }
+
+TEST_CASE("capture_compare takes two captures of one moment and refuses a later one", "[agent][render][capture]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    ViewCaptureFixture Fixture;
+    if (!Fixture.Start(runtime::GraphicsMode::Enabled)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping capture compare test");
+    }
+    agent::EditorCommandRegistry Commands(Fixture.Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
+    std::string Error;
+    const auto Invoke = [&](std::string_view Method, const core::Json& Params, core::Json& OutResult) {
+        i32 ErrorCode = 0;
+        return test::InvokeTool(Dispatcher, Method, Params, OutResult, ErrorCode, Error);
+    };
+    const auto Capture = [&](const std::string& Name) {
+        core::Json Result;
+        REQUIRE(Invoke("render_capture", {{"output_path", "capture/" + Name + ".png"}}, Result));
+    };
+    const auto Compare = [&](const std::string& After, core::Json& OutResult) {
+        return Invoke(
+            "capture_compare",
+            {{"before", "capture/before.png"},
+             {"after", "capture/" + After + ".png"},
+             {"output_path", "capture/sheet.png"}},
+            OutResult
+        );
+    };
+
+    REQUIRE(Fixture.Engine.StepFrames(3) == 3ULL);
+    Capture("before");
+    Capture("again");
+    REQUIRE(Fixture.Engine.PatchTuning("render", core::Json{{"visualization_mode", "BaseColor"}}));
+    Capture("mode");
+    REQUIRE(Fixture.Engine.PatchTuning("render", core::Json{{"visualization_mode", "Lit"}}));
+    REQUIRE(Fixture.Engine.StepFrames(5) == 5ULL);
+    Capture("later");
+
+    core::Json Result;
+    const bool Same = Compare("again", Result);
+    INFO(Error);
+    REQUIRE(Same);
+    CHECK(Result.StringOr("warning").starts_with("no visible change"));
+    CHECK_FALSE(Compare("mode", Result));
+    CHECK(Error.find("visualization_mode") != std::string::npos);
+    CHECK_FALSE(Compare("later", Result));
+    CHECK(Error.find("sim_step frames=3") != std::string::npos);
+}

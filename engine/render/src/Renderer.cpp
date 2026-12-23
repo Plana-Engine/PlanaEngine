@@ -169,6 +169,7 @@ void Renderer::Shutdown() {
     Impl->Occlusion = OcclusionCullState{};
     Impl->Particles = ParticleGpuState{};
     Impl->ProbeGi = ProbeGiState{};
+    Impl->RayScene = RaySceneState{};
     Impl->Overlay.OverlayVertexCapacity = 0;
     Impl->Overlay.OverlayIndexCapacity = 0;
     Impl->Initialized = false;

@@ -34,6 +34,7 @@ struct LaunchOptions {
     runtime::RuntimeMode Mode = runtime::RuntimeMode::Headless;
     bool LaunchEditor = false;
     std::string AiChatDirectory;
+    std::optional<u32> CrashedProcess;
     bool Render = false;
     bool EnableValidation = true;
     runtime::InputRecordingMode InputRecording = runtime::InputRecordingMode::InputAndKeyframes;

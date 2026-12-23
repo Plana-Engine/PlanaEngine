@@ -1,6 +1,7 @@
 #include "plana/platform/Process.h"
 
 #include <array>
+#include <chrono>
 #include <cstddef>
 #include <cstdlib>
 #include <format>
@@ -23,6 +24,7 @@
 #include <fstream>
 #include <iterator>
 #include <system_error>
+#include <thread>
 
 // NOLINTNEXTLINE(readability-identifier-naming)
 extern char** environ;
@@ -185,6 +187,16 @@ std::uint32_t GetCurrentProcessIdentifier() noexcept {
     return static_cast<std::uint32_t>(GetCurrentProcessId());
 }
 
+bool WaitForProcessExit(std::uint32_t ProcessIdentifier, std::chrono::milliseconds Timeout) {
+    HANDLE Process = OpenProcess(SYNCHRONIZE, FALSE, ProcessIdentifier);
+    if (Process == nullptr) {
+        return true;
+    }
+    const DWORD Waited = WaitForSingleObject(Process, static_cast<DWORD>(Timeout.count()));
+    CloseHandle(Process);
+    return Waited == WAIT_OBJECT_0;
+}
+
 std::string GetCurrentExecutablePath() {
     std::wstring Buffer(MAX_PATH, L'\0');
     for (;;) {
@@ -243,6 +255,30 @@ core::Result<void> LaunchProcess(const ProcessLaunchRequest& Request) {
 
 std::uint32_t GetCurrentProcessIdentifier() noexcept {
     return static_cast<std::uint32_t>(getpid());
+}
+
+namespace {
+
+// A zombie has exited: only its parent has not asked for the exit code yet.
+bool IsRunning(std::uint32_t ProcessIdentifier) {
+    std::ifstream Stream(std::format("/proc/{}/stat", ProcessIdentifier));
+    std::string Status;
+    std::getline(Stream, Status);
+    const std::size_t NameEnd = Status.rfind(')');
+    return NameEnd != std::string::npos && Status.compare(NameEnd, 3u, ") Z") != 0;
+}
+
+}  // namespace
+
+bool WaitForProcessExit(std::uint32_t ProcessIdentifier, std::chrono::milliseconds Timeout) {
+    const auto Deadline = std::chrono::steady_clock::now() + Timeout;
+    while (IsRunning(ProcessIdentifier)) {
+        if (std::chrono::steady_clock::now() >= Deadline) {
+            return false;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    return true;
 }
 
 std::string GetCurrentExecutablePath() {

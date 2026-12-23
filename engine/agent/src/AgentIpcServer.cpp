@@ -36,6 +36,7 @@ using NativeSocket = SOCKET;
 constexpr NativeSocket InvalidNativeSocket = INVALID_SOCKET;
 #else
 #include <arpa/inet.h>
+#include <fcntl.h>
 #include <netinet/in.h>
 #include <poll.h>
 #include <sys/socket.h>
@@ -48,6 +49,14 @@ constexpr NativeSocket InvalidNativeSocket = -1;
 namespace plana::agent {
 
 namespace {
+
+// A program this engine starts (another Editor, a rebuild) would otherwise hold the port and the connections after this
+// engine ends. Windows passes on only the handles a start names.
+void KeepFromStartedProcesses([[maybe_unused]] NativeSocket Socket) noexcept {
+#if !defined(_WIN32)
+    (void)fcntl(Socket, F_SETFD, FD_CLOEXEC);
+#endif
+}
 
 void ShutdownAndCloseSocket(NativeSocket& Socket) noexcept {
     if (Socket == InvalidNativeSocket) {
@@ -341,6 +350,7 @@ struct AgentIpcServer::ImplState {
                 }
                 continue;
             }
+            KeepFromStartedProcesses(Accepted);
 
             {
                 std::scoped_lock Lock(ClientsMutex);
@@ -411,6 +421,7 @@ core::Result<void> AgentIpcServer::Start(const AgentIpcServerConfig& Config) {
     if (Impl->ListenSocket == InvalidNativeSocket) {
         return FailStart(core::ErrorCode::IoFailed, "the listening socket could not be created");
     }
+    KeepFromStartedProcesses(Impl->ListenSocket);
 
 #if !defined(_WIN32)
     if (RequestedPort != 0) {

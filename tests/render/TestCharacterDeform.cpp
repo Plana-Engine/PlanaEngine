@@ -135,12 +135,17 @@ struct ColumnStage {
     asset::AssetManager Assets;
     render::Renderer TargetRenderer;
     std::vector<asset::MeshLease> Meshes;
+    asset::MaterialLease Mirror;
 
     [[nodiscard]] bool Initialize() {
         Files.Initialize(platform::VfsConfig{.CustomContentRoot = Temporary.Path.generic_string()});
         Jobs.Initialize(2);
         REQUIRE(Assets.Initialize(Files, Jobs));
         Meshes.push_back(Assets.RegisterMemoryMesh(DeformedColumn, MakeColumn()));
+        asset::MaterialAssetData MirrorData{};
+        MirrorData.Description.MetallicFactor = 1.0f;
+        MirrorData.Description.RoughnessFactor = 0.0f;
+        Mirror = Assets.RegisterMemoryMaterial("engine://test/mirror", std::move(MirrorData));
         render::RendererConfig Config{};
         Config.Width = 320;
         Config.Height = 240;
@@ -330,5 +335,59 @@ TEST_CASE("Characters keep their poses when many more appear", "[render][skinnin
     const render::ImageRgba8 ManyImage = Stage.Draw(Many);
     CHECK(DifferentShare(ManyImage, Stage.Draw(Expected)) <= EdgePixelShare);
     CHECK(DifferentShare(ManyImage, OneImage) > VisibleShare);
+    Stage.ShutdownCleanly();
+}
+
+TEST_CASE("A mirror shows a character behind the camera in its present pose", "[render][skinning][reflections]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    ColumnStage Stage;
+    if (!Stage.Initialize()) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping character reflection test");
+    }
+    if (!Stage.TargetRenderer.GetDevice().GetProperties().SupportsRayQuery) {
+        Stage.TargetRenderer.Shutdown();
+        SKIP("The device has no ray queries, so reflections show only what is on the screen");
+    }
+    const auto MakeMirrorScene = [] {
+        render::RenderScene Scene = ColumnStage::MakeScene();
+        Scene.PostProcess.AntiAliasing = render::AntiAliasingMode::Taa;
+        Scene.PostProcess.ScreenReflections.Quality = render::ScreenReflectionQuality::High;
+        render::RenderObject Wall{};
+        Wall.MeshKind = render::RenderMeshKind::Box;
+        Wall.UseBindlessChecker = false;
+        Wall.MaterialOverridePath = "engine://test/mirror";
+        Wall.WaitForAssetLoad = true;
+        Wall.Scale = core::Vec3{12.0f, 8.0f, 0.1f};
+        Scene.Objects.push_back(Wall);
+        return Scene;
+    };
+    const core::WorldPosition64 BehindCamera{0.0, 0.0, 5.0};
+    const Pose Standing = BentPose(0.0f, core::Vec3{-1.5f, 0.0f, 0.0f});
+    const Pose Fallen = BentPose(1.5f, core::Vec3{1.0f, 0.0f, 0.0f});
+    render::RenderScene Both = MakeMirrorScene();
+    ColumnStage::AddDeformed(Both, BehindCamera, Standing);
+    ColumnStage::AddDeformed(Both, BehindCamera, Fallen);
+    // The fallen one takes over the vertices, and so the ray structure, of the standing one.
+    render::RenderScene OnlyFallen = MakeMirrorScene();
+    ColumnStage::AddDeformed(OnlyFallen, BehindCamera, Fallen);
+    render::RenderScene ExpectedBoth = MakeMirrorScene();
+    Stage.AddExpected(ExpectedBoth, BehindCamera, Standing);
+    Stage.AddExpected(ExpectedBoth, BehindCamera, Fallen);
+    render::RenderScene ExpectedFallen = MakeMirrorScene();
+    Stage.AddExpected(ExpectedFallen, BehindCamera, Fallen);
+
+    constexpr u32 SettleFrames = 64;
+    const render::ImageRgba8 BothImage = Stage.Draw(Both, SettleFrames);
+    const render::ImageRgba8 FallenImage = Stage.Draw(OnlyFallen, SettleFrames);
+    const render::ImageRgba8 EmptyImage = Stage.Draw(MakeMirrorScene(), SettleFrames);
+    const render::ImageRgba8 ExpectedBothImage = Stage.Draw(ExpectedBoth, SettleFrames);
+    const render::ImageRgba8 ExpectedFallenImage = Stage.Draw(ExpectedFallen, SettleFrames);
+    (void)test::SaveTestImage("character_deform_mirror_both", BothImage);
+    (void)test::SaveTestImage("character_deform_mirror_fallen", FallenImage);
+    (void)test::SaveTestImage("character_deform_mirror_fallen_expected", ExpectedFallenImage);
+    CHECK(DifferentShare(BothImage, ExpectedBothImage) <= EdgePixelShare);
+    CHECK(DifferentShare(FallenImage, ExpectedFallenImage) <= EdgePixelShare);
+    CHECK(DifferentShare(FallenImage, EmptyImage) > VisibleShare);
+    CHECK(DifferentShare(BothImage, FallenImage) > VisibleShare);
     Stage.ShutdownCleanly();
 }

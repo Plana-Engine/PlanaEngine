@@ -88,6 +88,59 @@ namespace {
     return Image;
 }
 
+// Probe GI in the two rooms with materials a test registers.
+struct MaterialRooms {
+    plana::test::ScopedTemporaryDirectory Temporary{"plana_gi_material_test"};
+    platform::VirtualFileSystem Files;
+    core::JobSystem Jobs;
+    asset::AssetManager Assets;
+    render::Renderer TargetRenderer;
+    std::vector<asset::MaterialLease> Materials;
+    u64 NextVolumeId = 1;
+
+    [[nodiscard]] bool Initialize() {
+        Files.Initialize(platform::VfsConfig{.CustomContentRoot = Temporary.Path.generic_string()});
+        Jobs.Initialize(2);
+        REQUIRE(Assets.Initialize(Files, Jobs));
+        render::RendererConfig Config{};
+        Config.Width = 320;
+        Config.Height = 240;
+        Config.EnableValidation = true;
+        Config.EnableSwapchain = false;
+        Config.EnableReadback = true;
+        Config.Files = &Files;
+        Config.Assets = &Assets;
+        return TargetRenderer.Initialize(Config).has_value();
+    }
+
+    [[nodiscard]] bool SupportsRayQuery() const {
+        return TargetRenderer.GetDevice().GetProperties().SupportsRayQuery;
+    }
+
+    void RegisterMaterial(const char* Key, asset::MaterialAssetData Data) {
+        Materials.push_back(Assets.RegisterMemoryMaterial(Key, std::move(Data)));
+    }
+
+    // The camera looks at the ceiling, which only bounced light reaches.
+    [[nodiscard]] double CeilingLuma(render::RenderScene Scene) {
+        for (render::RenderObject& Object : Scene.Objects) {
+            Object.WaitForAssetLoad = true;
+        }
+        // New volumes start with dark probes, so no case begins with the light of the one before.
+        for (render::RenderGiVolume& Volume : Scene.GiVolumes) {
+            Volume.EntityId = NextVolumeId++;
+        }
+        return plana::test::MeanLuma(RenderSettled(TargetRenderer, Scene), 0, 0, 320, 240);
+    }
+
+    void ShutdownCleanly() {
+        const rhi::ValidationStats Validation = TargetRenderer.GetDevice().GetValidationStats();
+        CHECK(Validation.ErrorCount == 0u);
+        CHECK(Validation.WarningCount == 0u);
+        TargetRenderer.Shutdown();
+    }
+};
+
 }  // namespace
 
 TEST_CASE("GI volume layout puts a probe in the middle of each cell of about the spacing", "[render][gi]") {
@@ -267,27 +320,12 @@ TEST_CASE("Probe GI lights toon surfaces with the light of their own room", "[re
 
 TEST_CASE("Probe GI reads how metallic a surface is from its texture", "[render][gi]") {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
-    const plana::test::ScopedTemporaryDirectory Temporary("plana_gi_metallic_test");
-    platform::VirtualFileSystem Files;
-    Files.Initialize(platform::VfsConfig{.CustomContentRoot = Temporary.Path.generic_string()});
-    core::JobSystem Jobs;
-    Jobs.Initialize(2);
-    asset::AssetManager Assets;
-    REQUIRE(Assets.Initialize(Files, Jobs));
-    render::Renderer TargetRenderer;
-    render::RendererConfig Config{};
-    Config.Width = 320;
-    Config.Height = 240;
-    Config.EnableValidation = true;
-    Config.EnableSwapchain = false;
-    Config.EnableReadback = true;
-    Config.Files = &Files;
-    Config.Assets = &Assets;
-    if (!TargetRenderer.Initialize(Config)) {
+    MaterialRooms Rooms;
+    if (!Rooms.Initialize()) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping metallic probe GI test");
     }
-    if (!TargetRenderer.GetDevice().GetProperties().SupportsRayQuery) {
-        TargetRenderer.Shutdown();
+    if (!Rooms.SupportsRayQuery()) {
+        Rooms.TargetRenderer.Shutdown();
         SKIP("The device has no ray queries, so probe GI is off");
     }
 
@@ -297,31 +335,26 @@ TEST_CASE("Probe GI reads how metallic a surface is from its texture", "[render]
     NotMetal.Header.Height = 1;
     NotMetal.Header.PixelFormat = asset::CookedPixelFormat::RGBA8Unorm;
     NotMetal.Mips.push_back(asset::TextureMipPayload{.Width = 1, .Height = 1, .Pixels = {255, 255, 0, 255}});
-    const asset::TextureLease Texture = Assets.RegisterMemoryTexture("engine://test/not_metal", std::move(NotMetal));
+    const asset::TextureLease Texture =
+        Rooms.Assets.RegisterMemoryTexture("engine://test/not_metal", std::move(NotMetal));
     const auto RegisterMaterial = [&](const char* Key, f32 MetallicFactor, const char* OrmTexturePath) {
         asset::MaterialAssetData Data{};
         Data.Description.MetallicFactor = MetallicFactor;
         Data.OrmTexturePath = OrmTexturePath;
-        return Assets.RegisterMemoryMaterial(Key, std::move(Data));
+        Rooms.RegisterMaterial(Key, std::move(Data));
     };
-    const asset::MaterialLease Plain = RegisterMaterial("engine://test/plain", 0.0f, "");
-    const asset::MaterialLease Textured = RegisterMaterial("engine://test/textured", 1.0f, "engine://test/not_metal");
-    const asset::MaterialLease Metal = RegisterMaterial("engine://test/metal", 1.0f, "");
+    RegisterMaterial("engine://test/plain", 0.0f, "");
+    RegisterMaterial("engine://test/textured", 1.0f, "engine://test/not_metal");
+    RegisterMaterial("engine://test/metal", 1.0f, "");
 
-    // The ceiling the camera looks at stays plain, so only the light the other surfaces bounce at it can differ.
-    u64 NextVolumeId = 1;
+    // The ceiling stays plain, so only the light the other surfaces bounce at it can differ.
     const auto CeilingLuma = [&](const char* MaterialPath) {
         render::RenderScene Scene = MakeTwoRooms(0.0, true);
         for (usize Index = 0; Index < Scene.Objects.size(); ++Index) {
             constexpr usize CeilingIndex = 1;
             Scene.Objects[Index].MaterialOverridePath = Index == CeilingIndex ? "engine://test/plain" : MaterialPath;
-            Scene.Objects[Index].WaitForAssetLoad = true;
         }
-        // New volumes start with dark probes, so no case begins with the light of the one before.
-        for (render::RenderGiVolume& Volume : Scene.GiVolumes) {
-            Volume.EntityId = NextVolumeId++;
-        }
-        return plana::test::MeanLuma(RenderSettled(TargetRenderer, Scene), 0, 0, 320, 240);
+        return Rooms.CeilingLuma(std::move(Scene));
     };
     const double PlainLuma = CeilingLuma("engine://test/plain");
     const double TexturedLuma = CeilingLuma("engine://test/textured");
@@ -329,11 +362,45 @@ TEST_CASE("Probe GI reads how metallic a surface is from its texture", "[render]
     INFO("ceiling luma plain=" << PlainLuma << " textured=" << TexturedLuma << " metal=" << MetalLuma);
     CHECK(PlainLuma > MetalLuma + 0.05);
     CHECK(std::abs(TexturedLuma - PlainLuma) < 0.01);
+    Rooms.ShutdownCleanly();
+}
 
-    const rhi::ValidationStats Validation = TargetRenderer.GetDevice().GetValidationStats();
-    CHECK(Validation.ErrorCount == 0u);
-    CHECK(Validation.WarningCount == 0u);
-    TargetRenderer.Shutdown();
+TEST_CASE("Probe GI passes through the cut-out parts of a surface", "[render][gi]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    MaterialRooms Rooms;
+    if (!Rooms.Initialize()) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping cut-out probe GI test");
+    }
+    if (!Rooms.SupportsRayQuery()) {
+        Rooms.TargetRenderer.Shutdown();
+        SKIP("The device has no ray queries, so probe GI is off");
+    }
+
+    asset::MaterialAssetData Solid{};
+    Rooms.RegisterMaterial("engine://test/solid", std::move(Solid));
+    asset::MaterialAssetData CutAway{};
+    CutAway.Description.AlphaMode = asset::MaterialAlphaMode::Mask;
+    CutAway.Description.BaseColorFactor[3] = 0.0f;
+    Rooms.RegisterMaterial("engine://test/cut_away", std::move(CutAway));
+
+    // A sheet above the camera, between the lit floor and the ceiling.
+    const auto CeilingLuma = [&](const char* SheetMaterialPath) {
+        render::RenderScene Scene = MakeTwoRooms(0.0, true);
+        if (SheetMaterialPath != nullptr) {
+            render::RenderObject Sheet = MakeBox({0.0f, 2.0f, 0.0f}, {6.0f, 0.02f, 6.0f});
+            Sheet.MaterialOverridePath = SheetMaterialPath;
+            Scene.Objects.push_back(Sheet);
+        }
+        // Below the sheet, or a solid one would stop the light before it reaches the floor.
+        Scene.LocalLights[0].WorldPosition = core::WorldPosition64{0.0, 1.8, 0.0};
+        return Rooms.CeilingLuma(std::move(Scene));
+    };
+    const double NoSheet = CeilingLuma(nullptr);
+    const double CutAwaySheet = CeilingLuma("engine://test/cut_away");
+    INFO("ceiling luma without a sheet=" << NoSheet << ", behind a cut-away one=" << CutAwaySheet);
+    CHECK(NoSheet > 0.05);
+    CHECK(std::abs(CutAwaySheet - NoSheet) < 0.01);
+    Rooms.ShutdownCleanly();
 }
 
 TEST_CASE("Probe GI gives the same light with fewer or more rays per probe", "[render][gi]") {

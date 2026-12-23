@@ -483,6 +483,13 @@ const core::TypeDescriptor& DecalComponent::DescribeType() {
             .Describe("How far the covered surface's roughness moves toward Roughness (0 = keeps its own)")
             .Range(0.0, 1.0)
             .Step(0.05)
+            .Field("WetnessRatio", &DecalComponent::WetnessRatio)
+            .Describe(
+                "How wet the texture's coverage makes the surface: damp ground darkens first, then turns glossy, and "
+                "1 is standing water. Set Opacity to 0 for clear water"
+            )
+            .Range(0.0, 1.0)
+            .Step(0.05)
             .Field("SizeM", &DecalComponent::SizeM)
             .Describe(
                 "Box size in meters: width (local X), height (local Y) and projection depth (local Z), centered "
