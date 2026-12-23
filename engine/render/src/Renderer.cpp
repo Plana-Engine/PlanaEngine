@@ -133,6 +133,8 @@ void Renderer::Shutdown() {
     Impl->LightClusters.LocalLightRing.Reset();
     Impl->Shadows.LocalShadowRing.Reset();
     Impl->Shadows.LocalShadowAtlas = {};
+    Impl->Shadows.LocalStillAtlas = {};
+    Impl->Shadows.KeptLocalTiles.clear();
     Impl->Shadows.LocalShadowAtlasResolution = 0;
     Impl->Shadows.LocalShadowViews.clear();
     Impl->LightClusters.ClusterGridRing.Reset();
@@ -418,6 +420,7 @@ bool Renderer::RenderFrame(bool CaptureFrame) {
         Impl->RhiDevice.WaitIdle();
     }
     Impl->LastFrameCaptured = F.DoCapture;
+    Impl->Shadows.KeptLocalTiles = std::move(F.KeptLocalTiles);
     ++Impl->RenderedFrames;
     return true;
 }
@@ -503,6 +506,7 @@ ShaderReloadResult Renderer::ReloadShaders() {
     Impl->PipelineRecipes.DestroyPipelines(Impl->RhiDevice, Impl->Pipelines);
     Impl->PipelineRecipes.DestroyShaders(Impl->RhiDevice, Impl->Shaders);
     Impl->Shaders = FreshShaders;
+    Impl->Shadows.KeptLocalTiles.clear();
     Impl->Pipelines = FreshPipelines;
     ++Impl->ShaderReloadsApplied;
     Impl->LastShaderReloadOk = true;
@@ -613,6 +617,8 @@ core::Json Renderer::Inspect() const {
              {"color_grading_applied", Impl->LastStats.ColorGradingApplied},
              {"local_lights", Impl->LastStats.LocalLights},
              {"local_shadow_tiles", Impl->LastStats.LocalShadowTiles},
+             {"local_shadow_tiles_drawn", Impl->LastStats.LocalShadowTilesDrawn},
+             {"local_shadow_still_tiles_drawn", Impl->LastStats.LocalShadowStillTilesDrawn},
              {"volumetric_froxels", Impl->LastStats.VolumetricFroxels},
              {"volumetric_beams", Impl->LastStats.VolumetricBeams},
              {"particles", Impl->LastStats.Particles},

@@ -61,6 +61,8 @@ struct RenderFrameStats {
     u32 MaxLightsPerCluster = 0;
     f32 AverageLightsPerCluster = 0.0f;
     u32 LocalShadowTiles = 0;
+    u32 LocalShadowTilesDrawn = 0;
+    u32 LocalShadowStillTilesDrawn = 0;
     u32 VolumetricFroxels = 0;
     u32 VolumetricBeams = 0;
     u32 Particles = 0;

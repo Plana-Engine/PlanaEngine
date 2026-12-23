@@ -175,6 +175,17 @@ struct Renderer::ImplState {
     [[nodiscard]] bool PrepareVolumetrics(const CameraData& Camera, u32 RingSlot, u32 ViewW, u32 ViewH);
 
     [[nodiscard]] bool PrepareLocalShadows(const CameraData& Camera);
+    void MarkStillCasters(FrameState& F);
+    // Decides which tiles this frame draws and which are kept.
+    void PlanLocalShadowDraws(FrameState& F);
+    void AddLocalShadowPasses(FrameState& F);
+    void DrawLocalShadowTile(
+        rhi::CommandList& PassCommand,
+        const FrameState& F,
+        const LocalShadowView& View,
+        const LocalShadowTilePush& TilePush,
+        u32 Slot
+    );
 
     [[nodiscard]] static core::Mat4 BuildLocalShadowViewProj(
         const RenderLocalLight& Light,

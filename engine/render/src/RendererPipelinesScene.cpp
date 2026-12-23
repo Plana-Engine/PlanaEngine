@@ -74,6 +74,30 @@ std::vector<ShaderRecipe> SceneShaderRecipes() {
             "ShadowDepthWithCasterFS",
             &Shaders::ShadowWithCasterFs
         ),
+        Stage(
+            "ShadowTileFill",
+            "ShadowTileFill.slang",
+            "VertexMain",
+            ShaderStage::Vertex,
+            "ShadowTileFillVS",
+            &Shaders::ShadowTileFillVs
+        ),
+        Stage(
+            "ShadowTileFill",
+            "ShadowTileFill.slang",
+            "FragmentMain",
+            ShaderStage::Fragment,
+            "ShadowTileFillFS",
+            &Shaders::ShadowTileFillFs
+        ),
+        Stage(
+            "ShadowTileFill",
+            "ShadowTileFill.slang",
+            "FragmentMainWithCaster",
+            ShaderStage::Fragment,
+            "ShadowTileFillWithCasterFS",
+            &Shaders::ShadowTileFillWithCasterFs
+        ),
         Stage("IblBake", "IblBake.slang", "VertexMain", ShaderStage::Vertex, "IblBakeVS", &Shaders::IblBakeVs),
         Stage("IblBake", "IblBake.slang", "FragmentMain", ShaderStage::Fragment, "IblBakeFS", &Shaders::IblBakeFs),
         Stage(
@@ -167,6 +191,31 @@ std::vector<PipelineRecipe> ScenePipelineRecipes() {
     Out.push_back(
         Graphics("LocalShadowWithCasterPipeline", &Pipes::LocalShadowWithCasterPipeline, [=](const Shaders& S) {
             return WithCaster(S, ShadowDepthDescription(S, false, "LocalShadowWithCasterPipeline"));
+        })
+    );
+    const auto TileFillDescription = [](rhi::ShaderHandle Fs, const Shaders& S, const char* DebugName) {
+        return rhi::GraphicsPipelineDescription{
+            .VertexShader = S.ShadowTileFillVs,
+            .FragmentShader = Fs,
+            .ColorAttachmentFormats = {},
+            .DepthAttachmentFormat = rhi::Format::D32Float,
+            .DepthTestEnable = true,
+            .DepthWriteEnable = true,
+            .DepthCompare = rhi::CompareOp::Always,
+            .Cull = CullMode::None,
+            .PushConstantBytes = sizeof(ShadowTileFillPushConstants),
+            .DebugName = DebugName,
+        };
+    };
+    Out.push_back(Graphics("ShadowTileFillPipeline", &Pipes::ShadowTileFillPipeline, [=](const Shaders& S) {
+        return TileFillDescription(S.ShadowTileFillFs, S, "ShadowTileFillPipeline");
+    }));
+    Out.push_back(
+        Graphics("ShadowTileFillWithCasterPipeline", &Pipes::ShadowTileFillWithCasterPipeline, [=](const Shaders& S) {
+            rhi::GraphicsPipelineDescription Description =
+                TileFillDescription(S.ShadowTileFillWithCasterFs, S, "ShadowTileFillWithCasterPipeline");
+            Description.ColorAttachmentFormats = {CasterMapFormat};
+            return Description;
         })
     );
     Out.push_back(Graphics("IblCubeBakePipeline", &Pipes::IblCubeBakePipeline, [](const Shaders& S) {

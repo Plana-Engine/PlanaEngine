@@ -20,6 +20,7 @@
 #include "RendererGpuTypes.h"
 #include "RendererPipelines.h"
 #include "ShaderLoader.h"
+#include "ShadowCache.h"
 #include "plana/asset/AssetFormat.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/core/Json.h"

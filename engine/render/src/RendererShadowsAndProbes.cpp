@@ -40,20 +40,21 @@ bool Renderer::ImplState::EnsureLocalShadowAtlas(u32 Resolution) {
         return true;
     }
     PLANA_PROFILE_SCOPE("Renderer::EnsureLocalShadowAtlas");
-    const bool Created = Shadows.LocalShadowAtlas.Create(
-        RhiDevice,
-        rhi::TextureDescription{
-            .Width = Resolution,
-            .Height = Resolution,
-            .MipLevels = 1,
-            .ArrayLayers = 1,
-            .Dimension = rhi::TextureDimension::Texture2DArray,
-            .PixelFormat = rhi::Format::D32Float,
-            .Usage = rhi::TextureUsage::DepthStencilAttachment | rhi::TextureUsage::Sampled,
-            .DebugName = "LocalShadowAtlas",
-        },
-        ShadowCompareSampler
-    );
+    rhi::TextureDescription Description{
+        .Width = Resolution,
+        .Height = Resolution,
+        .MipLevels = 1,
+        .ArrayLayers = 1,
+        .Dimension = rhi::TextureDimension::Texture2DArray,
+        .PixelFormat = rhi::Format::D32Float,
+        .Usage = rhi::TextureUsage::DepthStencilAttachment | rhi::TextureUsage::Sampled,
+        .DebugName = "LocalShadowAtlas",
+    };
+    const bool AtlasCreated = Shadows.LocalShadowAtlas.Create(RhiDevice, Description, ShadowCompareSampler);
+    Description.Dimension = rhi::TextureDimension::Texture2D;
+    Description.DebugName = "LocalStillShadowAtlas";
+    const bool Created = Shadows.LocalStillAtlas.Create(RhiDevice, Description, NearestClampSampler) && AtlasCreated;
+    Shadows.KeptLocalTiles.clear();
     Shadows.LocalShadowAtlasResolution = Created ? Resolution : 0u;
     return Created;
 }
@@ -100,6 +101,8 @@ bool Renderer::ImplState::PrepareLocalShadows(const CameraData& Camera) {
     for (const LocalShadowTile& Tile : Shadows.ShadowTiles) {
         GpuLocalLight& Gpu = LightClusters.CpuLocalLights[Tile.LightIndex];
         const core::Mat4 ViewProj = BuildLocalShadowViewProj(Lights[Tile.LightIndex], Gpu, Tile);
+        GpuLocalLight LightAtOrigin = Gpu;
+        LightAtOrigin.PositionAndRange = core::Vec4{0.0f, 0.0f, 0.0f, Gpu.PositionAndRange.w};
         if (Tile.Face == 0u) {
             Gpu.SpotParams.w = static_cast<f32>(Shadows.LocalShadowViews.size());
         }
@@ -115,7 +118,14 @@ bool Renderer::ImplState::PrepareLocalShadows(const CameraData& Camera) {
             }
         );
         Shadows.LocalShadowViews.push_back(
-            LocalShadowView{.ViewProj = ViewProj, .X = Tile.X, .Y = Tile.Y, .Size = Tile.Size}
+            LocalShadowView{
+                .ViewProj = ViewProj,
+                .LightRelativeViewProj = BuildLocalShadowViewProj(Lights[Tile.LightIndex], LightAtOrigin, Tile),
+                .LightIndex = Tile.LightIndex,
+                .X = Tile.X,
+                .Y = Tile.Y,
+                .Size = Tile.Size
+            }
         );
     }
     return true;
@@ -207,7 +217,6 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
     u32& ActiveCascadeCount = F.ActiveCascadeCount;
     std::array<core::Mat4, 4>& CascadeMatrices = F.CascadeMatrices;
     u32& IndirectSliceCapacity = F.IndirectSliceCapacity;
-    std::vector<LocalShadowView>& FrameLocalShadowViews = F.FrameLocalShadowViews;
 
     const u32 ShadowResolution = Shadows.ShadowMapResolution;
     for (u32 CascadeIndex = 0; CascadeIndex < ActiveCascadeCount; ++CascadeIndex) {
@@ -255,55 +264,7 @@ void Renderer::ImplState::AddShadowPasses(FrameState& F) {
         );
     }
 
-    if (!FrameLocalShadowViews.empty()) {
-        F.LocalShadowAtlas = &Shadows.LocalShadowAtlas;
-        LastStats.LocalShadowTiles = static_cast<u32>(FrameLocalShadowViews.size());
-        const rhi::GraphicsPipelineHandle Pipeline = Shadows.LocalCasterMap.Texture.IsValid()
-            ? Pipelines.LocalShadowWithCasterPipeline
-            : Pipelines.LocalShadowPipeline;
-        Graph.AddPass(
-            "LocalShadowAtlasPass",
-            [&](RenderGraph::PassBuilder& Builder) {
-                Builder.WriteClearedDepthSubresource(Shadows.LocalShadowAtlas, 0, 0);
-                if (Shadows.LocalCasterMap.Texture.IsValid()) {
-                    Builder.WriteClearedColor(Shadows.LocalCasterMap.Texture, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
-                }
-                ReadIndirectDraws(F, Builder);
-                return ReadShadowGeometry(F, Builder);
-            },
-            [this, Pipeline, RingSlot, PbrInstanceCount, IndirectSliceCapacity, FrameLocalShadowViews](
-                rhi::CommandList& PassCommand,
-                ShadowPushConstants Push
-            ) {
-                if (PbrInstanceCount == 0u) {
-                    return;
-                }
-                PassCommand.BindGraphicsPipeline(Pipeline);
-                PassCommand.BindVertexBuffer(AssetCache.GetVertexBuffer().GetHandle());
-                PassCommand.BindIndexBufferU32(AssetCache.GetIndexBuffer().GetHandle());
-                for (u32 TileIndex = 0; TileIndex < static_cast<u32>(FrameLocalShadowViews.size()); ++TileIndex) {
-                    const LocalShadowView& View = FrameLocalShadowViews[TileIndex];
-                    PassCommand
-                        .SetSceneViewportRect(static_cast<i32>(View.X), static_cast<i32>(View.Y), View.Size, View.Size);
-                    Push.LightViewProj = View.ViewProj;
-                    PassCommand.PushConstants(Pipeline, &Push, sizeof(Push), 0);
-
-                    const u32 Slot = interop::IndirectViewLocalShadow0 + TileIndex;
-                    const u64 CommandOffset =
-                        static_cast<u64>(Slot) * IndirectSliceCapacity * sizeof(rhi::DrawIndexedIndirectCommand);
-                    PassCommand.DrawIndexedIndirectCount(
-                        FrameBuffers.IndirectBuffers[RingSlot].GetHandle(),
-                        CommandOffset,
-                        FrameBuffers.DrawCountBuffers[RingSlot].GetHandle(),
-                        Slot * sizeof(u32),
-                        PbrInstanceCount
-                    );
-                    ++LastStats.DrawCalls;
-                    LastStats.IndirectDrawMaxCount += PbrInstanceCount;
-                }
-            }
-        );
-    }
+    AddLocalShadowPasses(F);
 }
 
 void Renderer::ImplState::BakeIblEnvironmentIfNeeded(

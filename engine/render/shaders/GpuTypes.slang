@@ -332,6 +332,11 @@ struct DepthPyramidBuildPushConstants {
     u32 Reserved2 = 0;
 };
 
+struct ShadowTileFillPushConstants {
+    u32 LayerDepthBindless = InvalidBindlessIndex;
+    u32 LayerCasterBindless = InvalidBindlessIndex;
+};
+
 struct ShadowPushConstants {
     Mat4 LightViewProj = Mat4(1.0f);
     u32 InstanceBufferBindless = 0;
