@@ -478,7 +478,7 @@ core::JobHandle AssetManager::ReadChunkAsync(
     std::string_view LogicalOrPhysicalPath,
     u64 OffsetBytes,
     usize SizeBytes,
-    const std::function<void(ChunkReadResult&&)>& CompletionCallback
+    std::function<void(ChunkReadResult&&)> CompletionCallback
 ) {
     if (!IsInitialized() || !Impl->TryReservePendingLoad()) {
         if (CompletionCallback) {
