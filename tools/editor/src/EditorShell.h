@@ -34,6 +34,8 @@ namespace plana::editor {
 // One row of a shell menu: Label is a string-table key, Text its {text} argument (a scene path, a mode name), Keys
 // the shortcut shown on the right. GroupStart draws a line above the row.
 struct EditorMenuItem {
+    // String key of the icon before the label; only the Create menu's rows show one.
+    std::string Icon;
     std::string Label;
     std::string Text;
     std::string Keys;

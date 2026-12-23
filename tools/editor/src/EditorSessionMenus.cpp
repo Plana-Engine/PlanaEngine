@@ -174,6 +174,7 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListEditRows() {
 
 std::vector<ShellMenuRow> EditorSession::ImplState::ListCreateRows() {
     struct CreateKind {
+        const char* Icon;
         const char* Label;
         std::string_view Name;
         std::string_view Primitive{};
@@ -182,25 +183,61 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListCreateRows() {
     };
     // Primitives come with their mesh and collider; lights and the camera start with their defaults.
     static constexpr std::array<CreateKind, 12> Kinds = {{
-        {.Label = "editor.item.empty_entity", .Name = "Entity"},
-        {.Label = "editor.item.cube", .Name = "Cube", .Primitive = asset::BuiltinBoxMeshPath, .GroupStart = true},
-        {.Label = "editor.item.sphere", .Name = "Sphere", .Primitive = asset::BuiltinSphereMeshPath},
-        {.Label = "editor.item.cylinder", .Name = "Cylinder", .Primitive = asset::BuiltinCylinderMeshPath},
-        {.Label = "editor.item.cone", .Name = "Cone", .Primitive = asset::BuiltinConeMeshPath},
-        {.Label = "editor.item.capsule", .Name = "Capsule", .Primitive = asset::BuiltinCapsuleMeshPath},
-        {.Label = "editor.item.plane", .Name = "Plane", .Primitive = asset::BuiltinPlaneMeshPath},
-        {.Label = "editor.item.ramp", .Name = "Ramp", .Primitive = asset::BuiltinRampMeshPath},
-        {.Label = "editor.item.point_light", .Name = "Point Light", .Component = "PointLight", .GroupStart = true},
-        {.Label = "editor.item.spot_light", .Name = "Spot Light", .Component = "SpotLight"},
-        {.Label = "editor.item.directional_light", .Name = "Directional Light", .Component = "DirectionalLight"},
-        {.Label = "editor.item.camera", .Name = "Camera", .Component = "Camera", .GroupStart = true},
+        {.Icon = "editor.icon.entity", .Label = "editor.item.empty_entity", .Name = "Entity"},
+        {.Icon = "editor.icon.entity_mesh",
+         .Label = "editor.item.cube",
+         .Name = "Cube",
+         .Primitive = asset::BuiltinBoxMeshPath,
+         .GroupStart = true},
+        {.Icon = "editor.icon.sphere",
+         .Label = "editor.item.sphere",
+         .Name = "Sphere",
+         .Primitive = asset::BuiltinSphereMeshPath},
+        {.Icon = "editor.icon.cylinder",
+         .Label = "editor.item.cylinder",
+         .Name = "Cylinder",
+         .Primitive = asset::BuiltinCylinderMeshPath},
+        {.Icon = "editor.icon.cone",
+         .Label = "editor.item.cone",
+         .Name = "Cone",
+         .Primitive = asset::BuiltinConeMeshPath},
+        {.Icon = "editor.icon.capsule",
+         .Label = "editor.item.capsule",
+         .Name = "Capsule",
+         .Primitive = asset::BuiltinCapsuleMeshPath},
+        {.Icon = "editor.icon.plane",
+         .Label = "editor.item.plane",
+         .Name = "Plane",
+         .Primitive = asset::BuiltinPlaneMeshPath},
+        {.Icon = "editor.icon.ramp",
+         .Label = "editor.item.ramp",
+         .Name = "Ramp",
+         .Primitive = asset::BuiltinRampMeshPath},
+        {.Icon = "editor.icon.entity_light",
+         .Label = "editor.item.point_light",
+         .Name = "Point Light",
+         .Component = "PointLight",
+         .GroupStart = true},
+        {.Icon = "editor.icon.spot_light",
+         .Label = "editor.item.spot_light",
+         .Name = "Spot Light",
+         .Component = "SpotLight"},
+        {.Icon = "editor.icon.entity_sun",
+         .Label = "editor.item.directional_light",
+         .Name = "Directional Light",
+         .Component = "DirectionalLight"},
+        {.Icon = "editor.icon.entity_camera",
+         .Label = "editor.item.camera",
+         .Name = "Camera",
+         .Component = "Camera",
+         .GroupStart = true},
     }};
     std::vector<ShellMenuRow> Rows;
     Rows.reserve(Kinds.size());
     for (const CreateKind& Kind : Kinds) {
         Rows.push_back(
             ShellMenuRow{
-                .Item = EditorMenuItem{.Label = Kind.Label, .GroupStart = Kind.GroupStart},
+                .Item = EditorMenuItem{.Icon = Kind.Icon, .Label = Kind.Label, .GroupStart = Kind.GroupStart},
                 .Run = [this, Kind] {
                     core::Json Components = core::Json::MakeObject();
                     if (!Kind.Component.empty()) {

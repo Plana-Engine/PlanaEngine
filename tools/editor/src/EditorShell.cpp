@@ -23,6 +23,7 @@ namespace plana::editor {
 
 const core::TypeDescriptor& EditorMenuItem::DescribeType() {
     static const core::TypeDescriptor Descriptor = core::TypeBuilder<EditorMenuItem>("One row of an Editor shell menu")
+                                                       .Field("Icon", &EditorMenuItem::Icon)
                                                        .Field("Label", &EditorMenuItem::Label)
                                                        .Field("Text", &EditorMenuItem::Text)
                                                        .Field("Keys", &EditorMenuItem::Keys)

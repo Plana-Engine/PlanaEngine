@@ -63,28 +63,25 @@
       }
     },
     {
-      "name": "check",
+      "name": "icon",
       "components": {
         "ChildOf": {
           "parent": "row"
         },
         "Node": {
-          "width": "18px"
+          "width": "24px"
         },
         "Text": {
-          "key": "editor.check",
-          "style": "editor_body"
+          "key": "editor.icon.entity",
+          "style": "editor_icon_muted"
         },
         "UiBind": {
           "bindings": [
             {
-              "from": "item.checked",
-              "to": "Visibility.value"
+              "from": "item.icon",
+              "to": "Text.key"
             }
           ]
-        },
-        "Visibility": {
-          "value": "Hidden"
         }
       }
     },
