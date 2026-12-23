@@ -28,6 +28,7 @@
 #include "plana/games/first_person_sample/Prefabs.h"
 #include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsComponents.h"
+#include "plana/physics/PhysicsRequests.h"
 #include "plana/render/Renderer.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiComponents.h"
@@ -285,6 +286,50 @@ TEST_CASE(
     REQUIRE(Session.Call("sim_step", {{"frames", 1}, {"inputs", BuildFireInputs(1)}}).Contains("result"));
     CHECK(Session.GameState()["launchers"][0]["shots_fired"] == 1);
     CHECK(World.FindEntityByName("FirstPersonGun").IsValid());
+}
+
+TEST_CASE(
+    "First Person Sample: a ball fired against a wall stays on the player's side of it",
+    "[first_person_sample][game_project]"
+) {
+    using namespace plana;
+    SampleSession Session;
+    REQUIRE(Session.Initialized);
+    world::World& World = Session.Engine.GetWorld();
+    const world::EntityId Player = World.FindEntityByName("FirstPersonCharacter");
+    const world::EntityId Wall = World.Spawn("Wall");
+    constexpr f64 WallFaceZ = 19.0;
+    World.AddOrReplace<world::TransformComponent>(
+        Wall,
+        world::TransformComponent{.Position = core::WorldPosition64{60.0, 10.0, WallFaceZ - 0.1}}
+    );
+    World.AddOrReplace<physics::ColliderComponent>(Wall).HalfExtentsM = core::Vec3{3.0f, 3.0f, 0.1f};
+    const world::EntityId Floor = World.Spawn("Floor");
+    World.AddOrReplace<world::TransformComponent>(
+        Floor,
+        world::TransformComponent{.Position = core::WorldPosition64{60.0, 7.0, 20.0}}
+    );
+    World.AddOrReplace<physics::ColliderComponent>(Floor).HalfExtentsM = core::Vec3{3.0f, 0.5f, 3.0f};
+    World.SendRequest(
+        physics::TeleportRequest{
+            .Target = World.MakeRef(Player),
+            .Position = core::WorldPosition64{60.0, 7.55, 20.0},
+        }
+    );
+    // Walks up to the wall until it stops there.
+    const core::Json Walk = core::Json{{"keys", {"KeyW"}}, {"repeat", 60}};
+    REQUIRE(Session.Call("sim_step", {{"frames", 60}, {"inputs", core::Json::MakeArray({Walk})}}).Contains("result"));
+    REQUIRE(World.Get<world::TransformComponent>(Player).Position.Z < WallFaceZ + 0.6);
+
+    REQUIRE(Session.Call("sim_step", {{"frames", 1}, {"inputs", BuildFireInputs(1)}}).Contains("result"));
+    const world::EntityId Ball = World.FindEntityByName("Projectile1");
+    REQUIRE(Ball.IsValid());
+    f64 FarthestZ = WallFaceZ + 1.0;
+    for (i32 Tick = 0; Tick < 30 && World.IsAlive(Ball); ++Tick) {
+        FarthestZ = std::min(FarthestZ, World.Get<world::TransformComponent>(Ball).Position.Z);
+        REQUIRE(Session.Call("sim_step", {{"frames", 1}}).Contains("result"));
+    }
+    CHECK(FarthestZ > WallFaceZ);
 }
 
 TEST_CASE("First Person Sample: the gun goes away with its character", "[first_person_sample][game_project]") {
