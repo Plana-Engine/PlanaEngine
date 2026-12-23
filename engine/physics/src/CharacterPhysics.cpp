@@ -542,12 +542,15 @@ void ParkCharacter(
     CharacterControllerRuntimeComponent& CharacterRun,
     SnapVelocity Velocity
 ) {
-    CharacterRun.HorizontalSpeedMps = 0.0f;
-    CharacterRun.IsGrounded = false;
-    CharacterRun.SteppingDown = false;
-    if (Velocity == SnapVelocity::Clear) {
-        CharacterRun.VelocityMps = core::Vec3{0.0f};
-    }
+    // Only what is named here outlives the parking: timers, contacts and blocked velocity belong to the walk it left.
+    CharacterRun = CharacterControllerRuntimeComponent{
+        .State = CharacterRun.State,
+        .VelocityMps = Velocity == SnapVelocity::Clear ? core::Vec3{0.0f} : CharacterRun.VelocityMps,
+        .GroundTravelM = CharacterRun.GroundTravelM,
+        .StateTimerSec = CharacterRun.StateTimerSec,
+        .RecoveryDurationSec = CharacterRun.RecoveryDurationSec,
+        .UsingCrouchShape = CharacterRun.UsingCrouchShape,
+    };
     SyncCharacterPresence(Sim, Record, false);
     SnapCharacterToTransform(TargetWorld, Record, Velocity);
 }
