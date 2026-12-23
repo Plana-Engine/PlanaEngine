@@ -23,7 +23,7 @@ import numpy as np
 import scipy.fft
 from numba import njit, prange
 from PIL import Image
-from scipy.ndimage import gaussian_filter, zoom
+from scipy.ndimage import gaussian_filter, shift, zoom
 
 REPO_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 OUTPUT_DIRECTORY = os.path.join(REPO_ROOT, "content", "particles", "textures")
@@ -51,6 +51,8 @@ OPACITY_EXTINCTION_SHARE = 0.25
 SCATTER_FORWARD = 0.35
 # Light that has scattered many times reaches deeper: (share, extinction left, spread in 1/128 of the box).
 MANY_TIMES_SCATTERED = ((0.34, 0.45, 1.0), (0.14, 0.13, 3.0))
+# Light from the viewer's side comes from a wide cone. Baked as one straight ray it lights every fold alike.
+VIEWER_LIGHT_TILT = math.tan(math.radians(50.0))
 # FlipbookMotionRange in engine/render/shaders/Particles.slang.
 MOTION_RANGE = 0.1
 WORKERS = os.cpu_count() or 1
@@ -229,6 +231,16 @@ def bake_frame(density, velocity_right, velocity_up):
         depth = np.cumsum(along, axis) - 0.5 * along
         return np.flip(depth, axis) if high_side else depth
 
+    def depth_from_tilted_viewer(up, right):
+        depth = np.empty_like(extinction)
+        passed = np.zeros_like(extinction[0])
+        way = (up * VIEWER_LIGHT_TILT, right * VIEWER_LIGHT_TILT)
+        longer = math.hypot(1.0, VIEWER_LIGHT_TILT)
+        for layer in range(cells - 1, -1, -1):
+            depth[layer] = passed + 0.5 * longer * extinction[layer]
+            passed = shift(passed + longer * extinction[layer], way, order=1)
+        return depth
+
     seen = extinction * np.exp(-depth_from(0, True))
     seen_total = seen.sum(0) + 1e-6
     thick = 1.0 - np.exp(-gaussian_filter(extinction, 3.0 * cells / 128) * cells * 0.12)
@@ -242,10 +254,16 @@ def bake_frame(density, velocity_right, velocity_up):
         (1, False, 0),
         (0, False, 1),
     ):
-        depth = depth_from(axis, high_side)
-        light = 0.25 * forward_phase(cosine, SCATTER_FORWARD) * np.exp(-depth)
-        for share, left, spread in MANY_TIMES_SCATTERED:
-            light += share * thick * gaussian_filter(np.exp(-left * depth), spread * cells / 128)
+        if (axis, high_side) == (0, True):
+            depths = [depth_from_tilted_viewer(*way) for way in ((1, 0), (-1, 0), (0, 1), (0, -1))]
+        else:
+            depths = [depth_from(axis, high_side)]
+        light = 0.0
+        for depth in depths:
+            light += 0.25 * forward_phase(cosine, SCATTER_FORWARD) * np.exp(-depth)
+            for share, left, spread in MANY_TIMES_SCATTERED:
+                light += share * thick * gaussian_filter(np.exp(-left * depth), spread * cells / 128)
+        light /= len(depths)
         channels.append((seen * light).sum(0) / seen_total)
     channels.append(1.0 - np.exp(-OPACITY_EXTINCTION_SHARE * extinction.sum(0)))
     frame_sec = LENGTH_SEC / FRAMES
