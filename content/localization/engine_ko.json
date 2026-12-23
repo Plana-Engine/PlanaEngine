@@ -109,6 +109,7 @@
   "editor.item.point_light": "Point Light",
   "editor.item.preferences": "Editor Preferences...",
   "editor.item.record_viewport": "Record Viewport",
+  "editor.item.rect_light": "Rect Light",
   "editor.item.redo": "Redo",
   "editor.item.reload_all": "Reload All",
   "editor.item.rename": "Rename...",

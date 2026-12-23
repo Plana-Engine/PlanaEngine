@@ -120,6 +120,7 @@ struct LocalShadowView {
     u32 X = 0;
     u32 Y = 0;
     u32 Size = 0;
+    bool SkipLightSources = false;
 };
 
 struct ParticleSlotRange {
@@ -214,6 +215,7 @@ struct LookTextureState {
     SampledTexture ToonMatCap;
     SampledTexture ColorLut;
     SampledTexture TonyLut;
+    SampledTexture AreaLightTable;
     std::array<RenderToonRampRow, ToonRampRowCount> BakedToonRampRows{};
     core::Vec3 BakedToonCoolTint{0.78f, 0.84f, 1.0f};
     f32 BakedToonCoolBlend = 0.0f;

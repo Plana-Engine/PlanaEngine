@@ -181,7 +181,7 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListCreateRows() {
         bool GroupStart;
     };
     // Primitives draw with the engine's built-in meshes; lights and the camera start with their defaults.
-    static constexpr std::array<CreateKind, 8> Kinds = {{
+    static constexpr std::array<CreateKind, 9> Kinds = {{
         {.Label = "editor.item.empty_entity", .Name = "Entity", .Component = "", .Mesh = "", .GroupStart = false},
         {.Label = "editor.item.cube",
          .Name = "Cube",
@@ -206,6 +206,11 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListCreateRows() {
         {.Label = "editor.item.spot_light",
          .Name = "Spot Light",
          .Component = "SpotLight",
+         .Mesh = "",
+         .GroupStart = false},
+        {.Label = "editor.item.rect_light",
+         .Name = "Rect Light",
+         .Component = "RectLight",
          .Mesh = "",
          .GroupStart = false},
         {.Label = "editor.item.directional_light",

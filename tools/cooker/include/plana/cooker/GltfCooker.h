@@ -32,6 +32,7 @@ struct RawMeshCookInput {
     std::vector<u32> Indices;
     std::vector<RawSubmeshInput> Submeshes;
     std::vector<std::string> MaterialSlotPaths;
+    asset::MeshEmissionBinary Emission{};
 };
 
 struct CookedMesh {

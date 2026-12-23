@@ -73,6 +73,9 @@ public static const uint InstanceLodLevelShift = 15u;
 public static const uint InstanceLodLevelMask = 3u;
 public static const uint InstanceFlagCustomShader = 131072u;
 public static const uint InstanceFlagToon = 262144u;
+public static const uint InstanceFlagLightSource = 524288u;
+// The prepass adds this to the roughness of a mesh that a light shines from.
+public static const float LightSourceRoughnessOffset = 2.0;
 
 public static const uint MaterialFlagAlphaMask = 1u;
 public static const uint MaterialFlagDoubleSided = 2u;
@@ -127,8 +130,17 @@ public struct GpuIndirectDrawCommand {
     public uint FirstInstance;
 };
 
-public bool IsPointLocalLight(GpuLocalLight Light) {
-    return Light.RadianceAndType.w < 0.5;
+public bool IsSpotLocalLight(GpuLocalLight Light) {
+    return Light.RadianceAndType.w == LocalLightSpot || Light.RadianceAndType.w == LocalLightSpotBeam;
+}
+
+// The light comes out of a mesh in the scene, so the mesh neither blocks it nor lights surfaces a second time.
+public bool HasSourceMesh(GpuLocalLight Light) {
+    return Light.RectSizeAndSource.w > 0.0;
+}
+
+public bool IsRectLocalLight(GpuLocalLight Light) {
+    return Light.RadianceAndType.w == LocalLightRect;
 }
 
 public uint SelectLocalShadowTile(GpuLocalLight Light, float3 P, uint LocalShadowCount) {
@@ -137,7 +149,7 @@ public uint SelectLocalShadowTile(GpuLocalLight Light, float3 P, uint LocalShado
         return 0xFFFFFFFFu;
     }
     uint Tile = uint(FirstTile + 0.5);
-    if (IsPointLocalLight(Light)) {
+    if (!IsSpotLocalLight(Light)) {
         float3 D = P - Light.PositionAndRange.xyz;
         float3 A = abs(D);
         uint Face;
@@ -154,7 +166,7 @@ public uint SelectLocalShadowTile(GpuLocalLight Light, float3 P, uint LocalShado
 }
 
 public float LocalShadowTangentHalfFov(GpuLocalLight Light, float TileTexels) {
-    if (IsPointLocalLight(Light)) {
+    if (!IsSpotLocalLight(Light)) {
         return 1.0 + 6.0 / max(TileTexels, 8.0);
     }
     float CosOuter = clamp(Light.DirectionAndCosOuter.w, 0.05, 1.0);
@@ -296,6 +308,9 @@ public struct PbrSurface {
     public float ClearcoatRoughness;
     public float3 ClearcoatN;
     public float ClearcoatNdotV;
+    // The part of the base and the coat highlight that reflections do not already show.
+    public float HighlightShare;
+    public float ClearcoatHighlightShare;
 };
 
 public float3 ComputeEnergyCompensation(float3 F0, float2 EnvironmentBrdf) {
@@ -315,7 +330,8 @@ public float3 EvaluatePbrDirectLight(PbrSurface Surface, float3 L, float3 Radian
     float Visibility = VisibilitySmithGgxCorrelated(Surface.NdotV, NdotL, Surface.Roughness);
     float3 F = FresnelSchlick(VdotH, Surface.F0, Surface.F90);
     float3 Kd = 1.0 - F;
-    float3 Base = (Kd * (Surface.DiffuseAlbedo / Pi) + D * Visibility * F * Surface.EnergyCompensation) * NdotL;
+    float3 Highlight = D * Visibility * F * Surface.EnergyCompensation * Surface.HighlightShare;
+    float3 Base = (Kd * (Surface.DiffuseAlbedo / Pi) + Highlight) * NdotL;
     if (Surface.ClearcoatFactor <= 0.0) {
         return Base * Radiance;
     }
@@ -325,7 +341,7 @@ public float3 EvaluatePbrDirectLight(PbrSurface Surface, float3 L, float3 Radian
     float CoatD = DistributionGgx(CoatNdotH, Surface.ClearcoatRoughness);
     float CoatVisibility =
         VisibilitySmithGgxCorrelated(Surface.ClearcoatNdotV, CoatNdotL, Surface.ClearcoatRoughness);
-    return (Base * (1.0 - Fc) + CoatD * CoatVisibility * Fc * CoatNdotL) * Radiance;
+    return (Base * (1.0 - Fc) + CoatD * CoatVisibility * Fc * CoatNdotL * Surface.ClearcoatHighlightShare) * Radiance;
 }
 
 public float3 EvaluateAnalyticalSky(float3 Direction, float3 SunDirection, bool SunLit,

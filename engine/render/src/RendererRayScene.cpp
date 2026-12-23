@@ -21,6 +21,13 @@ constexpr u64 UnusedFramesBeforeRelease = 60;
     return (Instance.Flags & interop::InstanceFlagDeformed) != 0u;
 }
 
+[[nodiscard]] u32 RayMaskOf(const GpuInstanceData& Instance) noexcept {
+    if (IsDeformed(Instance)) {
+        return RayMaskMoving;
+    }
+    return (Instance.Flags & interop::InstanceFlagLightSource) != 0u ? RayMaskLightSource : RayMaskStatic;
+}
+
 [[nodiscard]] bool CastsShadow(const GpuInstanceData& Instance) noexcept {
     return (Instance.Flags & interop::InstanceFlagCastShadow) != 0u;
 }
@@ -183,10 +190,7 @@ void Renderer::ImplState::AppendRaySceneInstance(std::span<const GpuInstanceData
             rhi::AccelerationStructureInstance{
                 .Transform = ToRowMajor3x4(Instance.CameraRelativeModel),
                 .CustomIndex = FirstInstance,
-                .Mask = static_cast<u8>(
-                    (IsDeformed(Instance) ? RayMaskMoving : RayMaskStatic) |
-                    (CastsShadow(Instance) ? RayMaskShadowCaster : 0u)
-                ),
+                .Mask = static_cast<u8>(RayMaskOf(Instance) | (CastsShadow(Instance) ? RayMaskShadowCaster : 0u)),
                 .BottomLevel = BottomLevel,
             }
         );

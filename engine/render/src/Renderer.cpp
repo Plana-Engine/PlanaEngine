@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "RendererState.h"
+#include "plana/render/LocalLightOrder.h"
 
 namespace plana::render {
 
@@ -118,6 +119,7 @@ void Renderer::SetRenderScene(RenderScene Scene) {
     if (ViewH > 0 && Scene.Camera.AspectRatio <= 0.0f) {
         Scene.Camera.AspectRatio = static_cast<f32>(ViewW) / static_cast<f32>(ViewH);
     }
+    SortLocalLightsByKind(Scene);
     Impl->ActiveScene = std::move(Scene);
 }
 

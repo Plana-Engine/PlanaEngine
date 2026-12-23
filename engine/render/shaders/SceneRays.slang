@@ -38,8 +38,8 @@ bool IsSolidAt(GpuSceneGlobals Globals, uint InstanceIndex, uint PrimitiveIndex,
     return Alpha >= Material.GetAlphaCutoff();
 }
 
-void TraceScene<let Flags : uint>(GpuSceneGlobals Globals, RayDesc Ray, inout RayQuery<Flags> Query) {
-    Query.TraceRayInline(SceneAccelerationStructure, RAY_FLAG_NONE, SceneRayMask, Ray);
+void TraceScene<let Flags : uint>(GpuSceneGlobals Globals, RayDesc Ray, uint Mask, inout RayQuery<Flags> Query) {
+    Query.TraceRayInline(SceneAccelerationStructure, RAY_FLAG_NONE, Mask, Ray);
     while (Query.Proceed()) {
         if (Query.CandidateType() == CANDIDATE_NON_OPAQUE_TRIANGLE &&
             IsSolidAt(Globals, Query.CandidateInstanceID() + Query.CandidateGeometryIndex(),
@@ -50,14 +50,14 @@ void TraceScene<let Flags : uint>(GpuSceneGlobals Globals, RayDesc Ray, inout Ra
 }
 
 // How far away something blocks the ray, not always the nearest thing.
-Optional<float> TraceBlocker(GpuSceneGlobals Globals, float3 Origin, float3 Direction, float Distance) {
+Optional<float> TraceBlocker(GpuSceneGlobals Globals, float3 Origin, float3 Direction, float Distance, uint Mask) {
     RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> Query;
     RayDesc Ray;
     Ray.Origin = Origin;
     Ray.Direction = Direction;
     Ray.TMin = 0.0;
     Ray.TMax = Distance;
-    TraceScene(Globals, Ray, Query);
+    TraceScene(Globals, Ray, Mask, Query);
     if (Query.CommittedStatus() != COMMITTED_TRIANGLE_HIT) {
         return none;
     }

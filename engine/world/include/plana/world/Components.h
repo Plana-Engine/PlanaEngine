@@ -344,6 +344,20 @@ struct PointLightComponent {
     f32 RangeM = 8.0f;
     bool CastShadows = false;
     f32 VolumetricScale = 1.0f;
+    EntityRef SourceMesh{};
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct RectLightComponent {
+    core::Vec3 Color{1.0f, 1.0f, 1.0f};
+    f32 IntensityLm = 1000.0f;
+    core::Vec2 SizeM{1.0f, 1.0f};
+    bool TwoSided = false;
+    f32 RangeM = 8.0f;
+    bool CastShadows = false;
+    f32 VolumetricScale = 1.0f;
+    EntityRef SourceMesh{};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -359,6 +373,7 @@ struct SpotLightComponent {
     bool ToonKeyLight = false;
     core::TexturePath CookieTexturePath;
     core::LightProfilePath IesProfilePath;
+    EntityRef SourceMesh{};
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
