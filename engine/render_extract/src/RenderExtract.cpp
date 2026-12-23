@@ -189,6 +189,51 @@ void EachVisible(const RenderExtractContext& Context, Visitor&& Visit) {
     );
 }
 
+// Smooth noise in -1..1 made of three speeds, like a flame's.
+f32 FlickerNoise(f32 Time, u32 Salt) {
+    const auto LatticeValue = [Salt](f32 Cell) {
+        u32 Bits = (static_cast<u32>(static_cast<i64>(Cell)) * 747796405u) ^ (Salt * 2891336453u);
+        Bits = ((Bits >> 16u) ^ Bits) * 277803737u;
+        Bits = ((Bits >> 15u) ^ Bits) * 747796405u;
+        return (static_cast<f32>(Bits >> 8u) * (2.0f / 16777215.0f)) - 1.0f;
+    };
+    f32 Sum = 0.0f;
+    f32 Weight = 0.55f;
+    for (u32 Octave = 0; Octave < 3u; ++Octave) {
+        const f32 Cell = std::floor(Time);
+        const f32 Along = Time - Cell;
+        Sum +=
+            std::lerp(LatticeValue(Cell), LatticeValue(Cell + 1.0f), Along * Along * (3.0f - (2.0f * Along))) * Weight;
+        Time = (Time * 2.3f) + 17.0f;
+        Weight *= 0.55f;
+    }
+    return std::clamp(Sum, -1.0f, 1.0f);
+}
+
+struct LightFlickerNow {
+    f32 Scale = 1.0f;
+    core::Vec3 Offset{0.0f};
+};
+
+LightFlickerNow EvaluateLightFlicker(const RenderExtractContext& Context, world::EntityId Entity) {
+    const auto* const Flicker = Context.ActiveWorld.TryGet<world::LightFlickerComponent>(Entity);
+    if (Flicker == nullptr) {
+        return {};
+    }
+    const f32 Time = Context.Scene.ElapsedSec * std::max(Flicker->SpeedHz, 0.0f);
+    const u32 Salt = Entity.Index * 4u;
+    return LightFlickerNow{
+        .Scale = 1.0f + (std::clamp(Flicker->Amount, 0.0f, 1.0f) * FlickerNoise(Time, Salt)),
+        .Offset =
+            core::Vec3{
+                FlickerNoise(Time, Salt + 1u),
+                FlickerNoise(Time, Salt + 2u),
+                FlickerNoise(Time, Salt + 3u),
+            } *
+            Flicker->SwayM,
+    };
+}
+
 void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
     render::RenderScene& Scene = Context.Scene;
     const RenderTuningParams& RenderParams = Context.RenderParams;
@@ -232,13 +277,14 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
                 return;
             }
             const world::GlobalTransformComponent Transform = DrawTransformOf(Context, Entity, TickTransform);
+            const LightFlickerNow Flicker = EvaluateLightFlicker(Context, Entity);
             Scene.LocalLights.push_back(
                 render::RenderLocalLight{
                     .Type = render::RenderLocalLightType::Point,
-                    .WorldPosition = Transform.Position,
+                    .WorldPosition = Transform.Position.Translated(Flicker.Offset),
                     .Direction = Transform.GetForward(),
                     .Color = Light.Color,
-                    .Intensity = world::light_units::CandelaFromLumens(Light.IntensityLm) * Exposure,
+                    .Intensity = world::light_units::CandelaFromLumens(Light.IntensityLm) * Exposure * Flicker.Scale,
                     .RangeM = Light.RangeM,
                     .InnerConeRadians = 0.0f,
                     .OuterConeRadians = 0.0f,
@@ -259,17 +305,18 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
                 return;
             }
             const world::GlobalTransformComponent Transform = DrawTransformOf(Context, Entity, TickTransform);
+            const LightFlickerNow Flicker = EvaluateLightFlicker(Context, Entity);
             const f32 Outer =
                 core::ToRadians(std::clamp(Light.OuterConeDeg, core::Degrees{0.5f}, core::Degrees{89.0f})).Value;
             const f32 Inner = std::min(core::ToRadians(std::max(Light.InnerConeDeg, core::Degrees{0.0f})).Value, Outer);
             Scene.LocalLights.push_back(
                 render::RenderLocalLight{
                     .Type = render::RenderLocalLightType::Spot,
-                    .WorldPosition = Transform.Position,
+                    .WorldPosition = Transform.Position.Translated(Flicker.Offset),
                     .Direction = Transform.GetForward(),
                     .Right = Transform.GetRight(),
                     .Color = Light.Color,
-                    .Intensity = world::light_units::CandelaFromLumens(Light.IntensityLm) * Exposure,
+                    .Intensity = world::light_units::CandelaFromLumens(Light.IntensityLm) * Exposure * Flicker.Scale,
                     .RangeM = Light.RangeM,
                     .InnerConeRadians = Inner,
                     .OuterConeRadians = Outer,
@@ -378,6 +425,8 @@ void ExtractInstanceParticles(
             .ColorMax = Emitter.Color.Color.Max,
             .AccelerationMps2 = Emitter.Acceleration.Mps2,
             .DragPerSec = std::max(Emitter.Drag.PerSec, 0.0f),
+            .TurbulenceStrengthMps2 = std::max(Emitter.Turbulence.StrengthMps2, 0.0f),
+            .TurbulenceScaleM = Emitter.Turbulence.ScaleM,
             .DepthCollision = Emitter.DepthCollision.Enabled,
             .CollisionBounce = Emitter.DepthCollision.Bounce,
             .CollisionFriction = Emitter.DepthCollision.Friction,
@@ -402,6 +451,7 @@ void ExtractInstanceParticles(
             .FlipbookRows = Emitter.Render.Flipbook.Rows,
             .FlipbookFramesPerSec = Emitter.Render.Flipbook.FramesPerSec,
             .FlipbookRandomStartFrame = Emitter.Render.Flipbook.RandomStartFrame,
+            .StandingHeightRatio = std::max(Emitter.Render.Standing.HeightRatio, 0.0f),
             .VelocityStretchSec = std::max(Emitter.Render.VelocityStretchSec, 0.0f),
             .UvScrollPerSec = Emitter.Render.UvScroll,
             .AlphaMaskPath = Emitter.Render.AlphaMask.GetPath(),

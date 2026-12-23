@@ -363,6 +363,14 @@ struct SpotLightComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+struct LightFlickerComponent {
+    f32 Amount = 0.3f;
+    f32 SpeedHz = 4.0f;
+    f32 SwayM = 0.0f;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 struct DecalComponent {
     core::TexturePath BaseColorTexturePath;
     core::Vec3 Color{1.0f, 1.0f, 1.0f};
