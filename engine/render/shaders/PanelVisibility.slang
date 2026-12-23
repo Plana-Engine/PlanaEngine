@@ -72,8 +72,9 @@ Blocked TracePanel(GpuSceneGlobals Globals, GpuLocalLight Light, float3 Origin, 
     const float3 Way = Light.PositionAndRange.xyz + Right * ((Point.x * 2.0 - 1.0) * Size.x) +
                        Up * ((Point.y * 2.0 - 1.0) * Size.y) - Origin;
     const float Distance = length(Way);
-    const Optional<float> Blocker =
-        TraceBlocker(Globals, Origin, Way / Distance, Distance - 0.01, RayMaskLocalShadowCaster);
+    // The mesh a light shines from does not stand in its way.
+    const uint Mask = HasSourceMesh(Light) ? RayMaskShadowCasterNoLightSource : RayMaskShadowCaster;
+    const Optional<float> Blocker = TraceBlocker(Globals, Origin, Way / Distance, Distance - 0.01, Mask);
     Result.Any = Blocker.hasValue;
     Result.PenumbraM =
         Blocker.hasValue ? 2.0 * max(Size.x, Size.y) * Blocker.value / max(Distance - Blocker.value, 0.01) : 0.0;

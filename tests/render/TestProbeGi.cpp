@@ -229,11 +229,13 @@ TEST_CASE("Probe GI runs only on a device with ray queries", "[render][gi]") {
     TargetRenderer.SetRenderScene(MakeTwoRooms(0.0, true));
     REQUIRE(TargetRenderer.RenderFrame(true));
     CHECK(plana::test::GraphHasPass(TargetRenderer, "GiTracePass") == SupportsRayQuery);
+    CHECK(plana::test::GraphHasPass(TargetRenderer, "GiLookupPass") == SupportsRayQuery);
     CHECK(plana::test::GraphHasPass(TargetRenderer, "GiRelocatePass") == SupportsRayQuery);
 
     TargetRenderer.SetRenderScene(MakeTwoRooms(0.0, false));
     REQUIRE(TargetRenderer.RenderFrame(true));
     CHECK_FALSE(plana::test::GraphHasPass(TargetRenderer, "GiTracePass"));
+    CHECK_FALSE(plana::test::GraphHasPass(TargetRenderer, "GiLookupPass"));
 
     const rhi::ValidationStats Validation = TargetRenderer.GetDevice().GetValidationStats();
     CHECK(Validation.ErrorCount == 0u);
