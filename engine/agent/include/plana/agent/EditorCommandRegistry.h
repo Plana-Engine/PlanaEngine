@@ -96,7 +96,7 @@ public:
     }
     void Release(u64 ConnectionId) noexcept {
         u64 Held = ConnectionId;
-        (void)Holder.compare_exchange_strong(Held, 0, std::memory_order_acq_rel);
+        Holder.compare_exchange_strong(Held, 0, std::memory_order_acq_rel);
     }
 
 private:

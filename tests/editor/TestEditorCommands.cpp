@@ -18,6 +18,7 @@
 #include "TestKeys.h"
 #include "TestPaths.h"
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/agent/EditSource.h"
 #include "plana/agent/EditorCommandRegistry.h"
@@ -239,7 +240,7 @@ TEST_CASE("plana::editor keys duplicate, step and change the speed through comma
     CHECK(Test.Commands.GetUndoStack().GetSteps().size() == 2u);
 
     u32 AdvancedFrames = 0;  // frames whose tick moved time on: a paused simulation's ticks do not
-    (void)Test.Engine.RegisterFrameHook(runtime::FrameHookPoint::BeforeRender, [&](const runtime::FrameContext&) {
+    Test.Engine.RegisterFrameHook(runtime::FrameHookPoint::BeforeRender, [&](const runtime::FrameContext&) {
         AdvancedFrames += std::as_const(World).TryGetResource<world::FixedTime>()->IsPaused() ? 0u : 1u;
     });
     Test.Press(platform::KeyCode::F9);
@@ -410,14 +411,12 @@ struct UnsavedYard {
         REQUIRE(Test.Commands.Invoke("entity_patch", Params, Source).has_value());
     }
     [[nodiscard]] f64 GetX(const char* Uuid) const {
-        core::Uuid Id;
-        REQUIRE(core::Uuid::TryParse(Uuid, Id));
+        const core::Uuid Id = test::ValueOf(core::Uuid::Parse(Uuid));
         const world::World& World = Test.Engine.GetWorld();
         return World.Get<world::TransformComponent>(World.FindEntityByUuid(Id)).Position.X;
     }
     [[nodiscard]] bool IsUnsaved(const char* Uuid) const {
-        core::Uuid Id;
-        REQUIRE(core::Uuid::TryParse(Uuid, Id));
+        const core::Uuid Id = test::ValueOf(core::Uuid::Parse(Uuid));
         return Test.Engine.GetSceneEdits().FindEntityEdits(Id) != nullptr;
     }
     void ClickNode(std::string_view Name) {
@@ -429,9 +428,9 @@ struct UnsavedYard {
             Frame.SetKeyDown(platform::KeyCode::MouseLeft, Down);
             Frame.RecordKeyEvent(platform::KeyCode::MouseLeft, Down);
             Test.Engine.GetPlatform().InjectInput(Frame);
-            (void)Test.Engine.StepFrames(1);
+            Test.Engine.StepFrames(1);
         }
-        (void)Test.Engine.StepFrames(2);
+        Test.Engine.StepFrames(2);
     }
     // Closes the window as the person does; false when the engine quits.
     [[nodiscard]] bool CloseWindow() {

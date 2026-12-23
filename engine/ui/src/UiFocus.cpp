@@ -573,6 +573,7 @@ void Activate(
     }
     const bool InMenu = !Targets.OpenPopupChain.empty() && World.Has<MenuComponent>(Targets.OpenPopupChain.front()) &&
         FindPopupOwner(World, Button).IsValid();
+    const bool IsSubmenu = InMenu && World.Has<MenuComponent>(Button);
     if (const auto Option = std::ranges::find(Targets.Options, Button); Option != Targets.Options.end()) {
         const auto Index = static_cast<u32>(Option - Targets.Options.begin());
         const world::EntityId Dropdown = Targets.OpenDropdown;
@@ -583,7 +584,7 @@ void Activate(
             Focus.Focused = World.MakeRef(Dropdown);
         }
     } else if (World.Has<DropdownComponent>(Button) || World.Has<MenuComponent>(Button)) {
-        if (IsOpen(World, Button)) {
+        if (IsOpen(World, Button) && !IsSubmenu) {
             CloseOwner(World, Targets, Button);
         } else {
             OpenOwner(World, Targets, Button);
@@ -596,7 +597,7 @@ void Activate(
     } else {
         AskAction(World, Button, 0.0f, Use);
     }
-    if (InMenu) {
+    if (InMenu && !IsSubmenu && !World.Has<DropdownComponent>(Button)) {
         const world::EntityId Outer = Targets.OpenPopupChain.front();
         CloseFrom(World, Targets, 0u);
         if (KeepFocus) {

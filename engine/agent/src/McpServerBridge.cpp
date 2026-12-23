@@ -45,6 +45,10 @@ constexpr const char* AgentConventionText =
     "file; engine_quit closes the engine. replay_save keeps the input since the scene started (use it when the "
     "user says something just looked wrong) and replay_play shows it again.";
 
+[[nodiscard]] core::Json ReadParams(const core::Json& Message, std::string_view Key) {
+    return Message.Contains(Key) && !Message[Key].IsNull() ? Message[Key] : core::Json::MakeObject();
+}
+
 core::Json MakeMcpResult(const core::Json& Id, core::Json Result) {
     return core::Json{
         {"jsonrpc", "2.0"},
@@ -137,7 +141,7 @@ bool ReadNextMcpMessage(std::istream& Input, std::string& OutPayload, bool& OutU
         return {};
     }
     std::string Base64Png = *Png->AsString();
-    (void)Capture->Erase("png_base64");
+    Capture->Erase("png_base64");
     return Base64Png;
 }
 
@@ -162,8 +166,10 @@ core::Json McpServerBridge::HandleMessage(const core::Json& Message) {
     }
 
     const auto& Method = *Message["method"].AsString();
-    const core::Json Params =
-        (Message.Contains("params") && Message["params"].IsObject()) ? Message["params"] : core::Json::MakeObject();
+    const core::Json Params = ReadParams(Message, "params");
+    if (!Params.IsObject()) {
+        return HasId ? MakeMcpError(IdValue, RpcInvalidParams, "'params' must be a JSON object") : core::Json{};
+    }
 
     if (!HasId || Method.starts_with("notifications/")) {
         return core::Json{};
@@ -302,9 +308,10 @@ core::Json McpServerBridge::HandleToolsCall(const core::Json& Id, const core::Js
     }
 
     const auto& ToolName = *Params["name"].AsString();
-    const core::Json Arguments = (Params.Contains("arguments") && Params["arguments"].IsObject())
-        ? Params["arguments"]
-        : core::Json::MakeObject();
+    const core::Json Arguments = ReadParams(Params, "arguments");
+    if (!Arguments.IsObject()) {
+        return MakeMcpError(Id, RpcInvalidParams, "tools/call 'arguments' must be a JSON object");
+    }
 
     core::Json ToolResult;
     bool IsError = false;

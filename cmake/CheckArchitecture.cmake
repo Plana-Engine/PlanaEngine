@@ -390,8 +390,25 @@ if(FUNCTION_SIZE_ERRORS)
         "(GltfCookJob):\n${FUNCTION_SIZE_TEXT}")
 endif()
 
+# A cast to void or std::ignore hides an answer the caller must handle.
+set(DISCARD_ERRORS "")
+foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
+    file(STRINGS "${FILE_PATH}" DISCARD_LINES REGEX "\\([ \t]*void[ \t]*\\)|static_cast<void>|std::ignore")
+    foreach(DISCARD_LINE IN LISTS DISCARD_LINES)
+        file(RELATIVE_PATH REL_PATH "${SOURCE_ROOT}" "${FILE_PATH}")
+        string(STRIP "${DISCARD_LINE}" DISCARD_LINE)
+        list(APPEND DISCARD_ERRORS "  - ${REL_PATH}: ${DISCARD_LINE}")
+    endforeach()
+endforeach()
+if(DISCARD_ERRORS)
+    string(JOIN "\n" DISCARD_TEXT ${DISCARD_ERRORS})
+    message(FATAL_ERROR
+        "An answer is thrown away. Pass a failure up or log it; when no caller needs the answer, make the function "
+        "return void; mark a parameter only some builds use [[maybe_unused]]:\n${DISCARD_TEXT}")
+endif()
+
 # A bool return reports success or a fact the caller asked for, so ignoring it is a bug: every bool function declared
-# in a header is [[nodiscard]]. A caller that really does not care writes `(void)Call(...)` with a comment saying why.
+# in a header is [[nodiscard]].
 set(NODISCARD_ERRORS "")
 foreach(FILE_PATH IN LISTS ALL_CODE_FILES)
     if(NOT FILE_PATH MATCHES "\\.h$")

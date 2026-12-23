@@ -124,9 +124,11 @@ TEST_CASE("Humanoid Showcase Morph Targets, AlphaBlend, Zero-Copy Modular Parts,
     const render::RenderScene MismatchScene = Engine.BuildWorldRenderScene({.WaitForAssets = true});
     CHECK(CountModularPartObjects(MismatchScene, false) == 2u);
     for (const world::EntityId PartEntity : ModularParts) {
-        REQUIRE(WorldRef.Despawn(PartEntity));
+        REQUIRE(WorldRef.IsAlive(PartEntity));
+        WorldRef.Despawn(PartEntity);
     }
-    REQUIRE(WorldRef.Despawn(ModularBody));
+    REQUIRE(WorldRef.IsAlive(ModularBody));
+    WorldRef.Despawn(ModularBody);
 
     TargetRenderer->SetSelectedEntityIds({HeroEntity.Pack64()});
     REQUIRE(Engine.PatchTuning("debug_draw", core::Json{{"humanoid_skeleton", true}}));

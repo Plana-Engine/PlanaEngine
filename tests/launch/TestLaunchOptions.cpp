@@ -265,6 +265,21 @@ TEST_CASE("The tick-rate option replaces the game's fixed_tick_hz", "[launch][ti
     CHECK(Parse({"--tick-rate", "500"}).Code == plana::core::ErrorCode::InvalidData);
 }
 
+TEST_CASE("A shipped game neither validates the GPU, nor records input, nor watches files", "[launch]") {
+    const ParseOutcome Shipping = Parse({"--window"}, LaunchBuild::Shipping);
+    REQUIRE(Shipping.Ok);
+    const plana::runtime::RuntimeConfig Shipped = plana::launch::BuildRuntimeConfig(Shipping.Options, nullptr);
+    CHECK_FALSE(Shipped.EnableGpuValidation);
+    CHECK(Shipped.InputRecording == plana::runtime::InputRecordingMode::Off);
+    CHECK_FALSE(Shipped.EnableHotReload);
+    const ParseOutcome Development = Parse({"--window"});
+    REQUIRE(Development.Ok);
+    const plana::runtime::RuntimeConfig Developed = plana::launch::BuildRuntimeConfig(Development.Options, nullptr);
+    CHECK(Developed.EnableGpuValidation);
+    CHECK(Developed.InputRecording == plana::runtime::InputRecordingMode::InputAndKeyframes);
+    CHECK(Developed.EnableHotReload);
+}
+
 TEST_CASE("Shipping builds refuse development options", "[launch]") {
     CHECK(Parse({"--window", "--frames", "3"}, LaunchBuild::Shipping).Ok);
     for (const plana::launch::LaunchFlag& Flag : plana::launch::GetLaunchFlags()) {
@@ -322,7 +337,6 @@ TEST_CASE("RunGame runs a shipping game headless and refuses development options
         "first_person_sample",
         "--frames",
         "2",
-        "--no-hot-reload",
         "--content-root",
         ContentRoot,
         "--game-content-root",

@@ -138,14 +138,14 @@ EntityId World::SpawnUnchecked(std::string_view Name, core::Uuid AssignedUuid) {
     return Handle;
 }
 
-bool World::Despawn(EntityId Entity) {
+void World::Despawn(EntityId Entity) {
     PLANA_ASSERT(
         IterationLockDepth == 0,
         "Despawn cannot be called during World::Each; call "
         "GetCommands().Despawn() instead"
     );
     if (!IsAlive(Entity)) {
-        return false;
+        return;
     }
     std::vector<EntityId> Subtree{Entity};
     AppendDescendants(Subtree);
@@ -154,7 +154,6 @@ bool World::Despawn(EntityId Entity) {
             DespawnSingle(Member);
         }
     }
-    return true;
 }
 
 std::vector<EntityId> World::CollectWithDescendants(EntityId Entity) const {

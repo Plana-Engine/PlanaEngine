@@ -14,6 +14,7 @@
 #include <system_error>
 #include <utility>
 
+#include "plana/core/Result.h"
 #include "plana/core/Types.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/FileUtility.h"
@@ -85,6 +86,11 @@ std::filesystem::path MakeReportBasePath() {
     return Directory / std::format("{}_{:%Y%m%d_%H%M%S}_{}", Stem, Now, GetCurrentProcessIdentifier());
 }
 
+void PrintToStandardError(const std::string& Text) {
+    std::fwrite(Text.data(), 1, Text.size(), stderr);
+    std::fflush(stderr);
+}
+
 void RelaunchAfterCrash() {
     std::optional<ProcessLaunchRequest> Relaunch;
     {
@@ -92,7 +98,9 @@ void RelaunchAfterCrash() {
         Relaunch = GetGlobals().Relaunch;
     }
     if (Relaunch.has_value()) {
-        (void)LaunchDetachedProcess(*Relaunch);  // the process ends either way
+        if (const core::Result<void> Started = LaunchDetachedProcess(*Relaunch); !Started) {
+            PrintToStandardError(std::format("[FATAL][Crash] not started again: {}\n", Started.error().Message));
+        }
     }
 }
 
@@ -118,11 +126,6 @@ void WriteTextFile(const std::filesystem::path& Path, const std::string& Text) {
         std::fwrite(Text.data(), 1, Text.size(), File);
         std::fclose(File);
     }
-}
-
-void PrintToStandardError(const std::string& Text) {
-    std::fwrite(Text.data(), 1, Text.size(), stderr);
-    std::fflush(stderr);
 }
 
 std::mutex& GetSymbolMutex() {

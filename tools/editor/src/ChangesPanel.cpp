@@ -1,6 +1,7 @@
 #include "ChangesPanel.h"
 
 #include <format>
+#include <optional>
 #include <utility>
 
 #include "EditorShell.h"
@@ -65,8 +66,10 @@ void ChangesPanel::Update(agent::EditorCommandRegistry& Commands, EditorShellRes
         return;
     }
     for (const core::Json& Entity : (*Listed)["entities"].Elements()) {
-        Row Added{.Name = Entity.StringOr("name")};
-        (void)core::Uuid::TryParse(Entity.StringOr("uuid"), Added.Entity);
+        Row Added{
+            .Entity = core::Uuid::Parse(Entity.StringOr("uuid")).value_or(core::Uuid{}),
+            .Name = Entity.StringOr("name"),
+        };
         if (Added.Name.empty()) {
             Added.Name = Entity.StringOr("uuid");
         }

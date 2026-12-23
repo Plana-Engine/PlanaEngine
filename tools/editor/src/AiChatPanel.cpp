@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <optional>
 #include <sstream>
 #include <string_view>
 #include <system_error>
@@ -339,10 +340,10 @@ void AiChatPanel::LoadAgents() {
     SavedSessionId = (ContinueSavedChat && Found != Agents.end()) ? Saved.SessionId : std::string();
 }
 
-bool AiChatPanel::StartChat() {
+void AiChatPanel::StartChat() {
     LoadAgents();
     if (Agents.empty()) {
-        return false;
+        return;
     }
     if (IpcServer == nullptr) {
         IpcServer = std::make_unique<agent::AgentIpcServer>(Commands, std::string(AgentSessionId));
@@ -352,7 +353,7 @@ bool AiChatPanel::StartChat() {
                 agent::AiChatEntryKind::Error,
                 "Could not start the agent server the AI connects to: " + Started.error().Message
             );
-            return false;
+            return;
         }
     }
 
@@ -386,7 +387,7 @@ bool AiChatPanel::StartChat() {
     Config.Instructions = std::string(ChatInstructions);
     if (const core::Result<void> Started = Chat.Start(Config); !Started) {
         PLANA_LOG_ERROR("AI chat: {}", Started.error().Message);
-        return false;
+        return;
     }
     PLANA_LOG_INFO(
         "AI chat started with {} (agent port {}, repository '{}')",
@@ -394,7 +395,13 @@ bool AiChatPanel::StartChat() {
         IpcServer->GetBoundPort(),
         Config.WorkingDirectory
     );
-    return true;
+}
+
+bool AiChatPanel::EnsureChatRuns() {
+    if (!Chat.IsRunning()) {
+        StartChat();
+    }
+    return Chat.IsRunning();
 }
 
 bool AiChatPanel::SendInput(const AiChatContextInfo& Info, std::string_view Typed) {
@@ -402,13 +409,13 @@ bool AiChatPanel::SendInput(const AiChatContextInfo& Info, std::string_view Type
     if (Text.empty()) {
         return true;
     }
-    if (!Chat.IsRunning() && !StartChat()) {
+    if (!EnsureChatRuns()) {
         return false;
     }
-    const bool Sent = Chat.Send(Text, MakeContextHeader(Info));
+    Chat.Send(Text, MakeContextHeader(Info));
     ReloadNotice.OnPersonMessage();
     UpdateTurnRecording();
-    return Sent;
+    return true;
 }
 
 std::string AiChatPanel::MakeContextHeader(const AiChatContextInfo& Info) {
@@ -628,7 +635,7 @@ void AiChatPanel::UndoLastReply() {
         NoticeStream << PendingNotice;
         NoticeStream.close();
         Chat.AddNote(agent::AiChatEntryKind::Status, "C++ files were restored: rebuilding and restarting");
-        (void)StartRebuildRestart({});  // a failure is in the chat; the engine keeps running
+        RestartEngine({});
     }
 }
 
@@ -772,8 +779,8 @@ void AiChatPanel::SendEngineNotice(const AiChatContextInfo& Info) {
     }
     const std::string Notice = std::exchange(EngineNotice, {});
     FocusInput = true;
-    if (Chat.IsRunning() || StartChat()) {
-        (void)Chat.SendEngineNotice(Notice, MakeContextHeader(Info), agent::AiChatNoticeOrder::BeforeWaitingMessages);
+    if (EnsureChatRuns()) {
+        Chat.SendEngineNotice(Notice, MakeContextHeader(Info), agent::AiChatNoticeOrder::BeforeWaitingMessages);
     }
     Chat.SetHoldQueuedTurns(false);
     UpdateTurnRecording();
@@ -783,7 +790,7 @@ void AiChatPanel::SendReloadNotice(const AiChatContextInfo& Info) {
     const bool Idle = Chat.IsRunning() && !Chat.IsBusy();
     if (const std::optional<std::string> Notice =
             ReloadNotice.Update(RuntimePtr->GetReloadFailures(), Idle, std::chrono::steady_clock::now())) {
-        (void)Chat.SendEngineNotice(*Notice, MakeContextHeader(Info));
+        Chat.SendEngineNotice(*Notice, MakeContextHeader(Info));
     }
 }
 
@@ -902,13 +909,13 @@ void AiChatPanel::SendRestartResult(const AiChatContextInfo& Info) {
     const agent::AiChatRestartInfo Result = *PendingRestartResult;
     PendingRestartResult.reset();
     FocusInput = true;
-    if (!Chat.IsRunning() && !StartChat()) {
+    if (!EnsureChatRuns()) {
         return;
     }
     const std::string ContextHeader = MakeContextHeader(Info);
-    (void)Chat.SendEngineNotice(agent::BuildAiChatRestartMessage(Result), ContextHeader);
+    Chat.SendEngineNotice(agent::BuildAiChatRestartMessage(Result), ContextHeader);
     for (const std::string& Message : Result.PersonMessages) {
-        (void)Chat.Send(Message, ContextHeader);
+        Chat.Send(Message, ContextHeader);
     }
     UpdateTurnRecording();
 }
@@ -1111,12 +1118,12 @@ void AiChatPanel::ConnectIfWanted() {
     }
     AutoConnectDone = true;
     if (!Chat.IsRunning()) {
-        (void)StartChat();
+        StartChat();
     }
 }
 
 void AiChatPanel::Update(bool Shown, const AiChatContextInfo& Info, EditorShell& Shell) {
-    (void)Chat.Poll();
+    Chat.Poll();
     SaveSessionIdIfChanged();
     SendRestartResult(Info);
     SendEngineNotice(Info);
@@ -1156,7 +1163,7 @@ void AiChatPanel::RunAction(const ui::UiRequestedAction& Action, const AiChatCon
         if (Chat.IsBusy()) {
             Chat.Interrupt();
         } else if (!Chat.IsRunning()) {
-            (void)StartChat();
+            StartChat();
         }
     } else if (Action.Action == "editor.chat_new"_id) {
         StartNewChat();

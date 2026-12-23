@@ -94,7 +94,8 @@ ScaleTimes MeasureScale(runtime::Runtime& Engine, u32 Count, u32 Runs) {
 
         Best.DespawnMs = std::min(Best.DespawnMs, MeasureMs([&] {
                                       for (const world::EntityId Entity : Entities) {
-                                          REQUIRE(World.Despawn(Entity));
+                                          REQUIRE(World.IsAlive(Entity));
+                                          World.Despawn(Entity);
                                       }
                                   }));
         REQUIRE(Engine.StepFrames(1) == 1ULL);

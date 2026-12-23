@@ -70,7 +70,11 @@ public:
     ScopedVisualizationMode& operator=(const ScopedVisualizationMode&) = delete;
     ~ScopedVisualizationMode() {
         if (Active && CurrentMode() != Previous) {
-            (void)Target.PatchTuning(render_extract::RenderTuningParams::TuningName, core::Json{{ModeKey, Previous}});
+            if (const core::Result<core::Json> Restored =
+                    Target.PatchTuning(render_extract::RenderTuningParams::TuningName, core::Json{{ModeKey, Previous}});
+                !Restored) {
+                PLANA_LOG_ERROR("The view mode stays as the capture set it: {}", Restored.error().Message);
+            }
         }
     }
 
@@ -154,16 +158,14 @@ constexpr u32 MaxClipWaitFrames = 120;
     std::vector<world::EntityId> WaitForClips;
     if (Metadata.Contains("sequences") && Metadata["sequences"].IsArray()) {
         for (const core::Json& Entry : Metadata["sequences"].Elements()) {
-            core::Uuid Id{};
-            if (!Entry.IsObject() || !Entry.Contains("uuid") || !Entry["uuid"].IsString() ||
-                !core::Uuid::TryParse(*Entry["uuid"].AsString(), Id) || !Entry.Contains("time_sec") ||
-                !Entry["time_sec"].IsNumber()) {
+            const std::optional<core::Uuid> Id = core::Uuid::Parse(Entry.StringOr("uuid"));
+            if (!Id.has_value() || !Entry.Contains("time_sec") || !Entry["time_sec"].IsNumber()) {
                 Warnings.emplace_back("skipped a malformed sequences entry");
                 continue;
             }
-            const world::EntityId Entity = WorldRef.FindEntityByUuid(Id);
+            const world::EntityId Entity = WorldRef.FindEntityByUuid(*Id);
             if (WorldRef.TryGet<world::SequencePlayerComponent>(Entity) == nullptr) {
-                Warnings.push_back(std::format("sequence player {} is not in the loaded scene", Id.ToString()));
+                Warnings.push_back(std::format("sequence player {} is not in the loaded scene", Id->ToString()));
                 continue;
             }
             WorldRef.SendRequest(
@@ -197,10 +199,8 @@ constexpr u32 MaxClipWaitFrames = 120;
     if (Metadata.Contains("camera") && Metadata["camera"].IsObject()) {
         const core::Json& CameraJson = Metadata["camera"];
         world::EntityId Target{};
-        core::Uuid Id{};
-        if (CameraJson.Contains("uuid") && CameraJson["uuid"].IsString() &&
-            core::Uuid::TryParse(*CameraJson["uuid"].AsString(), Id)) {
-            Target = WorldRef.FindEntityByUuid(Id);
+        if (const std::optional<core::Uuid> Id = core::Uuid::Parse(CameraJson.StringOr("uuid"))) {
+            Target = WorldRef.FindEntityByUuid(*Id);
         }
         if (!WorldRef.IsAlive(Target) || WorldRef.TryGet<world::CameraComponent>(Target) == nullptr) {
             Target = world::ActiveCameraOf(WorldRef);
@@ -355,11 +355,11 @@ void DrawTurnaroundCell(const render::ImageRgba8& Source, u32 CellPixels, u32 In
         }
         return Root;
     }
-    core::Uuid Id{};
-    if (!core::Uuid::TryParse(UuidText, Id)) {
+    const std::optional<core::Uuid> Id = core::Uuid::Parse(UuidText);
+    if (!Id.has_value()) {
         return core::Fail(core::ErrorCode::InvalidData, "invalid 'uuid' format (expected 8-4-4-4-12 hex)");
     }
-    const world::EntityId Entity = TargetRuntime.GetWorld().FindEntityByUuid(Id);
+    const world::EntityId Entity = TargetRuntime.GetWorld().FindEntityByUuid(*Id);
     if (!Entity.IsValid()) {
         return core::Fail(core::ErrorCode::NotFound, std::format("no entity has uuid {}", UuidText));
     }

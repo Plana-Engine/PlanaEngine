@@ -151,7 +151,7 @@ public:
     [[nodiscard]] EntityId SpawnWithUuid(std::string_view Name, core::Uuid Id);
     [[nodiscard]] EntityId SpawnAtRuntime(const runtime::RuntimeWriteKey& Key, std::string_view Name, core::Uuid Id);
     [[nodiscard]] bool IsSpawnedAtRuntime(EntityId Entity) const noexcept;
-    [[nodiscard]] bool Despawn(EntityId Entity);
+    void Despawn(EntityId Entity);
     [[nodiscard]] std::vector<EntityId> CollectWithDescendants(EntityId Entity) const;
     void Clear();
 

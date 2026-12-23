@@ -388,7 +388,8 @@ TEST_CASE(
     InteractionScene Scene;
     world::World& WorldRef = Scene.Engine.GetWorld();
     WorldRef.Get<world::CameraComponent>(Scene.Camera).IsActive = false;
-    REQUIRE(WorldRef.Despawn(Scene.Door));
+    REQUIRE(WorldRef.IsAlive(Scene.Door));
+    WorldRef.Despawn(Scene.Door);
 
     const world::EntityId Sensor = WorldRef.Spawn("ProximitySensor");
     WorldRef.AddOrReplace<world::TransformComponent>(
@@ -823,7 +824,8 @@ TEST_CASE("A seat is claimed, refuses a rival, is occupied, and is free again on
     CHECK(Sat.front().Slot == "seat"_id);
     CHECK(ReadSeat().Phase == gameplay::InteractionSlotPhase::Occupied);
 
-    REQUIRE(WorldRef.Despawn(FirstNpc));
+    REQUIRE(WorldRef.IsAlive(FirstNpc));
+    WorldRef.Despawn(FirstNpc);
     CHECK(Scene.Step().empty());
     CHECK(ReadSeat().Phase == gameplay::InteractionSlotPhase::Free);
 

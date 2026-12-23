@@ -114,7 +114,8 @@ TEST_CASE(
     CHECK(CameraRigRun->WallOccluded);
     CHECK(CameraRigRun->CurrentArmLengthM < DesiredArm * 0.75f);
 
-    REQUIRE(WorldRef.Despawn(CameraWall));
+    REQUIRE(WorldRef.IsAlive(CameraWall));
+    WorldRef.Despawn(CameraWall);
     StepAndTrackDrift(30);
     CHECK_FALSE(CameraRigRun->WallOccluded);
     CHECK(CameraRigRun->CurrentArmLengthM > DesiredArm * 0.97f);

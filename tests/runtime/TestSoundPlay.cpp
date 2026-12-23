@@ -95,7 +95,8 @@ TEST_CASE("A sound keeps playing where its emitter was; one without an emitter o
 
     World.SendRequest(world::SoundPlayRequest{.Cue = core::SoundCuePath(Blip), .Emitter = World.MakeRef(Emitter)});
     REQUIRE(Engine.StepFrames(1) == 1ULL);
-    REQUIRE(World.Despawn(Emitter));
+    REQUIRE(World.IsAlive(Emitter));
+    World.Despawn(Emitter);
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     const core::Json Kept = OnlyStream(Engine);
     CHECK(Kept["pan"].AsF32() == -1.0f);
@@ -201,7 +202,8 @@ TEST_CASE("A sound behind a wall plays quieter and muffled, and clears when the 
     CHECK(test::ValueOf(Starting["gain"].AsF32()) < OpenGain);
     CHECK(test::ValueOf(Starting["gain"].AsF32()) > OpenGain * 0.251189f);
 
-    REQUIRE(World.Despawn(Wall));
+    REQUIRE(World.IsAlive(Wall));
+    World.Despawn(Wall);
     REQUIRE(Engine.StepFrames(12) == 12ULL);
     const core::Json Open = OnlyStream(Engine);
     CHECK(test::ValueOf(Open["gain"].AsF32()) == Catch::Approx(OpenGain));
@@ -299,7 +301,8 @@ TEST_CASE(
     }
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(Engine.GetAudioEngine().GetStreamCount() == 1u);
-    REQUIRE(World.Despawn(Camera));
+    REQUIRE(World.IsAlive(Camera));
+    World.Despawn(Camera);
     World.Remove<world::AmbientSoundComponent>(Fridge);
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(Engine.GetAudioEngine().GetStreamCount() == 0u);
