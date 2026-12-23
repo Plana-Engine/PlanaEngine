@@ -20,7 +20,7 @@ TEST_CASE(
     core::JobSystem Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
-    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR}));
+    Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR});
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
 
@@ -62,7 +62,8 @@ TEST_CASE(
 
     test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);
     CHECK(Animation.Inspect()["tracked_entities"] == 3ULL);
-    REQUIRE(World.Despawn(Extra));
+    REQUIRE(World.IsAlive(Extra));
+    World.Despawn(Extra);
     World.Remove<anim::LeaderPoseComponent>(Follower);
     World.Remove<anim::SkinnedMeshComponent>(Follower);
     test::RunAnimationTick(Animation, World, Assets, Jobs, 1.0f / 60.0f);

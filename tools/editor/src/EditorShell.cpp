@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <format>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -400,15 +401,11 @@ core::Result<void> EditorShell::Initialize(runtime::Runtime& Engine) {
     if (core::Result<void> Language = Ui.SetLanguage(ui::EngineContentLanguage); !Language) {
         return core::Fail(std::move(Language).error().WithContext("Editor shell strings"));
     }
-    core::Result<std::string> Screen = Engine.GetVfs().ReadText(EditorShellScreen);
+    const core::Result<core::Json> Screen = Engine.GetVfs().ReadJson(EditorShellScreen);
     if (!Screen) {
-        return core::Fail(std::move(Screen).error().WithContext(EditorShellScreen));
+        return core::Fail(Screen.error().WithContext("Editor shell"));
     }
-    std::optional<core::Json> Parsed = core::Json::Parse(*Screen);
-    if (!Parsed.has_value()) {
-        return core::Fail(core::ErrorCode::InvalidData, std::format("'{}' is not JSON", EditorShellScreen));
-    }
-    if (core::Result<void> Opened = Ui.OpenScreen(EditorShellScreen, *Parsed); !Opened) {
+    if (core::Result<void> Opened = Ui.OpenScreen(EditorShellScreen, *Screen); !Opened) {
         return core::Fail(std::move(Opened).error().WithContext(EditorShellScreen));
     }
     const ui::UiGlyphAtlasInfo Atlas = Ui.GetGlyphAtlas();
@@ -516,8 +513,8 @@ void EditorShell::SetTexture(core::StringId Name, ui::UiImageInfo Texture) {
 }
 
 void EditorShell::EditText(std::string_view Name, std::string Text) {
-    if (Self->Ui != nullptr) {
-        (void)Self->Ui->EditText(Name, std::move(Text));
+    if (Self->Ui != nullptr && !Self->Ui->EditText(Name, std::move(Text))) {
+        PLANA_LOG_WARN("The Editor has no text field named '{}'", Name);
     }
 }
 

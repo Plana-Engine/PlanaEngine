@@ -6,6 +6,7 @@
 #include <optional>
 #include <span>
 
+#include "SoundFile.h"
 #include "plana/anim/AnimationTypes.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/audio/AudioEngine.h"
@@ -13,7 +14,6 @@
 #include "plana/core/Log.h"
 #include "plana/physics/PhysicsTypes.h"
 #include "plana/physics/PhysicsWorld.h"
-#include "plana/platform/FileSystem.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/AudioClock.h"
 #include "plana/world/Components.h"
@@ -62,6 +62,10 @@ void PlayFootsteps(FootstepsWorld& World) {
             World.SendRequest(world::SoundPlayRequest{.Cue = Footsteps->Cue, .Emitter = Notify.Source});
         }
     }
+}
+
+[[nodiscard]] f32 StepToward(f32 Value, f32 Target, f32 Step) {
+    return Value + std::clamp(Target - Value, -Step, Step);
 }
 
 constexpr f32 OcclusionChangeSec = 0.15f;
@@ -141,20 +145,15 @@ void SoundPlayer::Step(PlaySoundsWorld& World) {
 }
 
 const std::vector<u8>& SoundPlayer::GetOrLoadFile(const asset::AssetManager& Assets, const core::SoundPath& Sound) {
-    const std::string& Path = Sound.GetPath();
-    const std::string Cooked = Assets.ResolveCookedPath(Path);
-    if (const auto Found = Files.find(Cooked); Found != Files.end()) {
-        return Found->second;
+    const auto [Found, IsNew] = Files.try_emplace(Sound.GetPath());
+    if (IsNew) {
+        if (core::Result<std::vector<u8>> Bytes = ReadSoundFile(Vfs, Assets, Sound)) {
+            Found->second = *std::move(Bytes);
+        } else {
+            PLANA_LOG_WARN("Sound did not load: {}", Bytes.error().Message);
+        }
     }
-    core::Result<std::vector<u8>> Bytes = Cooked.empty() ? Vfs.ReadBytes(Path) : Vfs.ReadBytes(Cooked);
-    if (!Bytes && !Cooked.empty()) {
-        Bytes = Vfs.ReadBytes(Path);
-    }
-    if (!Bytes) {
-        PLANA_LOG_WARN("Sound did not load: {}", Bytes.error().Message);
-        return Files.emplace(Cooked, std::vector<u8>{}).first->second;
-    }
-    return Files.emplace(Cooked, std::move(*Bytes)).first->second;
+    return Found->second;
 }
 
 std::optional<audio::AudioStreamHandle> SoundPlayer::StartSound(
@@ -303,10 +302,8 @@ void SoundPlayer::UpdateVoices(PlaySoundsWorld& World, const world::GlobalTransf
             Mix = audio::ComputeSpatialMix(glm::inverse(Listener->Rotation) * Offset, Voice.Attenuation);
             const bool Behind =
                 Physics != nullptr && IsBehindWall(*Physics, Listener->Position, Voice.Position, EmitterEntity);
-            const f32 Target = Behind ? 1.0f : 0.0f;
             const f32 Before = Voice.Occlusion;
-            Voice.Occlusion =
-                Target > Before ? std::min(Target, Before + OcclusionStep) : std::max(Target, Before - OcclusionStep);
+            Voice.Occlusion = StepToward(Before, Behind ? 1.0f : 0.0f, OcclusionStep);
             if (Voice.Occlusion > 0.0f || Before > 0.0f) {
                 const f32 CutoffHz = OpenLowPassHz * std::pow(Voice.OccludedLowPassHz / OpenLowPassHz, Voice.Occlusion);
                 Audio.SetStreamLowPass(Voice.Stream, CutoffHz);
@@ -334,9 +331,7 @@ void SoundPlayer::UpdateReverb(audio::AudioEngine& Audio, const world::ReverbZon
         TargetWetGain = audio::DecibelsToGain(Zone->WetDb);
         ReverbDecaySec = Zone->DecaySec;
     }
-    const f32 Step = DeltaSec / ReverbChangeSec;
-    ReverbWetGain = TargetWetGain > ReverbWetGain ? std::min(TargetWetGain, ReverbWetGain + Step)
-                                                  : std::max(TargetWetGain, ReverbWetGain - Step);
+    ReverbWetGain = StepToward(ReverbWetGain, TargetWetGain, DeltaSec / ReverbChangeSec);
     Audio.SetEffectsReverb(ReverbDecaySec, ReverbWetGain);
 }
 
@@ -370,31 +365,19 @@ core::Result<void> AddAudioSystems(
 ) {
     TargetWorld.SetService(Audio);
     TargetWorld.SetService(Sounds);
-    if (core::Result<void> Added = Systems.AddSystem(
-            world::MakeSystem(
-                {.Name = "audio.update",
-                 .Stage = world::SystemStage::Input,
-                 .InPause = world::WhilePaused::RunsInAnyPause},
-                &UpdateAudio
-            )
-        );
-        !Added) {
-        return Added;
-    }
-    if (core::Result<void> Added = Systems.AddSystem(
-            world::MakeSystem({.Name = "audio.footsteps", .Stage = world::SystemStage::Animation}, &PlayFootsteps)
-        );
-        !Added) {
-        return Added;
-    }
-    return Systems.AddSystem(
+    return Systems.AddSystems({
+        world::MakeSystem(
+            {.Name = "audio.update", .Stage = world::SystemStage::Input, .InPause = world::WhilePaused::RunsInAnyPause},
+            &UpdateAudio
+        ),
+        world::MakeSystem({.Name = "audio.footsteps", .Stage = world::SystemStage::Animation}, &PlayFootsteps),
         world::MakeSystem(
             {.Name = "audio.play_sounds",
              .Stage = world::SystemStage::Animation,
              .InPause = world::WhilePaused::RunsInAnyPause},
             &PlaySounds
-        )
-    );
+        ),
+    });
 }
 
 }  // namespace plana::runtime

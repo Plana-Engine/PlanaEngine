@@ -24,7 +24,7 @@ void ReadCookSidecarRule(core::JsonObjectReader& Reader, CookSidecarMaterialRule
     Reader.Read("toon_control", Rule.ToonControl);
     for (const std::string& Key : Reader.Keys()) {
         if (asset::IsMaterialRuleField(Key)) {
-            Reader.ReadRaw(Key, Rule.LookFields[Key]);
+            Reader.Read(Key, Rule.LookFields[Key]);
         }
     }
 }
@@ -32,9 +32,9 @@ void ReadCookSidecarRule(core::JsonObjectReader& Reader, CookSidecarMaterialRule
 }  // namespace
 
 core::Result<CookSidecar> ParseCookSidecar(std::string_view Text) {
-    const std::optional<core::Json> Root = core::Json::Parse(Text);
-    if (!Root.has_value()) {
-        return core::Fail(core::ErrorCode::InvalidData, "not valid JSON");
+    const core::Result<core::Json> Root = core::Json::Parse(Text);
+    if (!Root) {
+        return core::Fail(Root.error().WithContext("not valid JSON"));
     }
     core::JsonObjectReader Reader(*Root, "cook sidecar");
     CookSidecar Parsed;

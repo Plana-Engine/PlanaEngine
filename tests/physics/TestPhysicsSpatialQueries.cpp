@@ -37,12 +37,10 @@ struct PhysicsTestHarness {
 
     PhysicsTestHarness() {
         Jobs.Initialize(2);
-        REQUIRE(
-            Vfs.Initialize(plana::platform::VfsConfig{.CustomContentRoot = plana::test::GetContentDirectory().string()})
-        );
+        Vfs.Initialize(plana::platform::VfsConfig{.CustomContentRoot = plana::test::GetContentDirectory().string()});
         REQUIRE(Assets.Initialize(Vfs, Jobs));
         plana::physics::PhysicsWorld::RegisterComponents(World);
-        REQUIRE(Physics.Initialize(Jobs, &Assets));
+        Physics.Initialize(Jobs, &Assets);
     }
 
     PhysicsTestHarness(const PhysicsTestHarness&) = delete;
@@ -444,7 +442,8 @@ TEST_CASE("A sleeping body falls once what it rests on is removed or moved away"
     Harness.StepTicks(120);
     REQUIRE(Harness.Physics.GetActiveBodyCount() == 0u);
 
-    REQUIRE(Harness.World.Despawn(RemovedFloor));
+    REQUIRE(Harness.World.IsAlive(RemovedFloor));
+    Harness.World.Despawn(RemovedFloor);
     auto Moved = Harness.World.Get<plana::world::TransformComponent>(MovedFloor);
     Moved.Position.X = 20.0;
     Harness.World.Set(MovedFloor, Moved);

@@ -432,7 +432,7 @@ void SearchMotionMatching(EvaluationWorkItem& Item) {
                 Trajectory.PositionsM.back() - Trajectory.PositionsM[Trajectory.PositionsM.size() - 2];
             const f32 Span =
                 MotionTrajectoryTimesSec.back() - MotionTrajectoryTimesSec[MotionTrajectoryTimesSec.size() - 2];
-            Gait.Running = glm::length(Last) / Span > Settings.RunSpeedMps ? 1 : 0;
+            Gait.Running = glm::length(Last) / Span > Settings.RunSpeedMps;
             Gait.MismatchCost = Settings.GaitMismatchCost;
             Gait.RunSpeedMps = Settings.GaitFromSpeed ? Settings.RunSpeedMps : 0.0f;
             Gait.FlightAlsoRuns = Settings.GaitFlightAlsoRuns;
@@ -704,11 +704,11 @@ void BlendAirPose(EvaluationWorkItem& Item) {
         ? static_cast<f32>(Item.EntityWorldPosition.OffsetFrom(Motion.PreviousEntityWorld).y) / Item.EffectiveDeltaSec
         : Motion.PreviousVelocityMps.y;
     const AirPoseSample Air = SampleAirPose(
-        Run.StateLocalTimeSec - Item.AirStartSec,
-        Item.AirBlendSec,
+        Run.StateLocalTimeSec - Item.StateSettings->AirStartSec,
+        Item.StateSettings->AirBlendSec,
         VerticalSpeedMps,
-        Item.AirRiseSpeedMps,
-        Item.AirFallSpeedMps
+        Item.StateSettings->AirRiseSpeedMps,
+        Item.StateSettings->AirFallSpeedMps
     );
     AnimationWorkerScratch& Scratch = WorkerScratch();
     SampleResolvedClip(
@@ -731,7 +731,7 @@ void BlendLandPose(EvaluationWorkItem& Item) {
         ? Item.MovingLandClips[static_cast<usize>(Run.LandingMovingClip)]
         : Item.LandClip;
     const std::optional<f32> Weight = Clip.Clip && Run.ActiveState == LocomotionAnimationState::Grounded
-        ? LandPoseWeight(Run.LandingTimeSec, Clip.Clip->DurationSec, Item.LandBlendOutSec)
+        ? LandPoseWeight(Run.LandingTimeSec, Clip.Clip->DurationSec, Item.LandingSettings->LandBlendOutSec)
         : std::nullopt;
     if (!Weight) {
         Run.LandingTimeSec = -1.0f;
@@ -748,7 +748,7 @@ f32 StateStartSec(const EvaluationWorkItem& Item) {
     const LocomotionAdjustmentState& Motion = Item.Carried->Locomotion;
     const bool Falling =
         Motion.HasPreviousEntity && Item.EntityWorldPosition.OffsetFrom(Motion.PreviousEntityWorld).y < -1e-3f;
-    return Falling ? Item.FallStartSec : 0.0f;
+    return Falling ? Item.StateSettings->FallStartSec : 0.0f;
 }
 
 i32 ChooseMovingStateClip(const EvaluationWorkItem& Item, f32 StartSec, f32 PlaybackDeltaSec) {
@@ -756,7 +756,7 @@ i32 ChooseMovingStateClip(const EvaluationWorkItem& Item, f32 StartSec, f32 Play
     const AnimatorRuntimeComponent& Run = *Item.Carried;
     const auto& Joints = Item.State->Joints;
     const usize JointCount = Item.Skeleton->Joints.size();
-    if (Item.Input->LocomotionSpeedMps < Item.MovingStateSpeedMps || Joints.Hips < 0 || Joints.LeftFoot < 0 ||
+    if (Item.Input->LocomotionSpeedMps < Item.StateSettings->MovingSpeedMps || Joints.Hips < 0 || Joints.LeftFoot < 0 ||
         Joints.RightFoot < 0 || TransitionSourcePose(Run, *Item.MeshRun).size() != JointCount ||
         Run.PreviousLocalPoses.size() != JointCount) {
         return -1;
@@ -840,10 +840,10 @@ void MatchPhaseToShownPose(EvaluationWorkItem& Item, f32 PlaybackDeltaSec, bool 
         FootPoseFeature Candidate = MeasureFootPose(Item, Scratch.PoseA, Scratch.PoseB, PlaybackDeltaSec, Scratch);
         if (Standing) {
             const core::Vec2& Intent = Item.Input->LocalMoveInput;
-            const usize Outer = Intent.x < 0.0f ? 0u : 1u;
+            const usize FootOnTurnSide = Intent.x < 0.0f ? 0u : 1u;
             if (std::abs(RemainingTurnRad(Intent)) > core::ToRadians(Item.Graph->FirstStepTurnDeg).Value &&
-                glm::dot(Candidate.VelocitiesMps[Outer], core::Axis::Forward) <=
-                    glm::dot(Candidate.VelocitiesMps[1u - Outer], core::Axis::Forward)) {
+                glm::dot(Candidate.VelocitiesMps[FootOnTurnSide], core::Axis::Forward) <=
+                    glm::dot(Candidate.VelocitiesMps[1u - FootOnTurnSide], core::Axis::Forward)) {
                 continue;
             }
             Candidate.VelocitiesMps = Shown.VelocitiesMps;
@@ -901,7 +901,8 @@ void UpdateGroundedSource(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
         (glm::length(Motion.RootOffsetM) <= Settings.SteadyGaitRootOffsetM &&
          std::abs(Motion.RootYawOffsetRad) <= glm::radians(Settings.SteadyGaitTurnDeg) * 0.5f);
     const bool Steady =
-        IsSteadyGait(Run.Trajectory.Path, glm::radians(Settings.SteadyGaitTurnDeg), Settings.Phases) && RootOnCapsule;
+        HasNoGaitChangeAhead(Run.Trajectory.Path, glm::radians(Settings.SteadyGaitTurnDeg), Settings.Phases) &&
+        RootOnCapsule;
     Motion.SteadyGaitSec = Steady ? Motion.SteadyGaitSec + PlaybackDeltaSec : 0.0f;
     const bool WantBlend = Motion.SteadyGaitBlend ? Steady : Motion.SteadyGaitSec >= Settings.SteadyGaitHoldSec;
     if (WantBlend == Motion.SteadyGaitBlend) {
@@ -1149,7 +1150,7 @@ void SampleBlendSpacePose(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
         *Item.Skeleton,
         Item.ActiveStateClip,
         Run.StateLocalTimeSec,
-        Item.ActiveStateLooping,
+        Item.StateSettings->Looping,
         Item.MeshRun->LocalPoses,
         WorkerScratch(),
         &Item.State->ClipMorphs
@@ -1159,14 +1160,14 @@ void SampleBlendSpacePose(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
         return std::nullopt;
     }
     Item.State->LastActiveClipPath = Item.ActiveStateClip.Clip->LogicalPath;
-    if (!Item.Animator->EnableRootMotion && !Item.ActiveStateExtractsRootMotion) {
+    if (!Item.Animator->EnableRootMotion && !Item.StateSettings->ExtractRootMotion) {
         return std::nullopt;
     }
     return RootMotionSpan{
         .Clip = Item.ActiveStateClip,
         .PreviousTimeSec = std::max(0.0f, Run.StateLocalTimeSec - PlaybackDeltaSec),
         .CurrentTimeSec = Run.StateLocalTimeSec,
-        .Looping = Item.ActiveStateLooping,
+        .Looping = Item.StateSettings->Looping,
     };
 }
 

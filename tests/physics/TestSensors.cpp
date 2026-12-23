@@ -68,7 +68,7 @@ TEST_CASE("A sensor reports each body once when it comes in and once when it lea
     world::World SimWorld;
     physics::PhysicsWorld::RegisterComponents(SimWorld);
     physics::PhysicsWorld Physics;
-    REQUIRE(Physics.Initialize(Jobs));
+    Physics.Initialize(Jobs);
 
     const world::EntityId Floor = SimWorld.Spawn("Floor");
     SimWorld.AddOrReplace<world::TransformComponent>(
@@ -124,7 +124,8 @@ TEST_CASE("A sensor reports each body once when it comes in and once when it lea
     CHECK(InsideOf(SimWorld, Sensor) == std::vector<world::EntityId>{Crates[0]});
 
     Events = {};
-    REQUIRE(SimWorld.Despawn(Crates[0]));
+    REQUIRE(SimWorld.IsAlive(Crates[0]));
+    SimWorld.Despawn(Crates[0]);
     StepTicks(Physics, SimWorld, Sensor, 1, Events);
     REQUIRE(Events.Exited.size() == 1u);
     CHECK(Events.Exited[0].Other.Id == FirstCrateId);

@@ -46,9 +46,7 @@ TEST_CASE("Uuid deterministic seed generation, name hashing, and string round-tr
     REQUIRE(Formatted[18] == '-');
     REQUIRE(Formatted[23] == '-');
 
-    Uuid Parsed{};
-    REQUIRE(Uuid::TryParse(Formatted, Parsed));
-    REQUIRE(Parsed == SeedA1);
+    REQUIRE(Uuid::Parse(Formatted) == SeedA1);
 
     const Uuid Named1 = Uuid::FromName("scenes/default_sandbox.scene.json");
     const Uuid Named2 = Uuid::FromName("scenes/default_sandbox.scene.json");
@@ -56,8 +54,7 @@ TEST_CASE("Uuid deterministic seed generation, name hashing, and string round-tr
     REQUIRE(Named1 == Named2);
     REQUIRE(Named1 != NamedOther);
 
-    Uuid Bad{};
-    REQUIRE_FALSE(Uuid::TryParse("not-a-valid-uuid", Bad));
+    REQUIRE_FALSE(Uuid::Parse("not-a-valid-uuid").has_value());
 }
 
 TEST_CASE("Reflection TypeDescriptor serializes, partial-patches, and builds JSON Schema", "[core][reflection]") {
@@ -217,7 +214,7 @@ TEST_CASE("VirtualFileSystem ListFiles optionally recurses into subdirectories",
     plana::platform::VirtualFileSystem Vfs;
     plana::platform::VfsConfig Config{};
     Config.CustomContentRoot = TemporaryDirectory.generic_string();
-    REQUIRE(Vfs.Initialize(Config));
+    Vfs.Initialize(Config);
 
     REQUIRE(Vfs.WriteTextAtomic("engine://vfs_list_test/source_b/asset/b.scene.json", "{}"));
     REQUIRE(Vfs.WriteTextAtomic("engine://vfs_list_test/source_a/a.scene.json", "{}"));
@@ -244,11 +241,11 @@ TEST_CASE("VirtualFileSystem ListFiles optionally recurses into subdirectories",
     REQUIRE(Vfs.ListFiles("engine://missing_dir", ".scene.json", true).empty());
 
     REQUIRE(Vfs.ListFiles("vfs_list_test", ".scene.json").empty());
-    REQUIRE(Vfs.ResolveMountedReadPath("vfs_list_test/top.scene.json").empty());
-    REQUIRE(Vfs.ResolveMountedReadPath("engine/vfs_list_test/top.scene.json").empty());
-    REQUIRE(Vfs.ResolveMountedReadPath("/engine/vfs_list_test/top.scene.json").empty());
+    REQUIRE(Vfs.MountedLooseFilePath("vfs_list_test/top.scene.json").empty());
+    REQUIRE(Vfs.MountedLooseFilePath("engine/vfs_list_test/top.scene.json").empty());
+    REQUIRE(Vfs.MountedLooseFilePath("/engine/vfs_list_test/top.scene.json").empty());
     REQUIRE(Vfs.ResolveMountedWritePath("vfs_list_test/new.scene.json").empty());
-    REQUIRE_FALSE(Vfs.ResolveMountedReadPath("engine://vfs_list_test/top.scene.json").empty());
+    REQUIRE_FALSE(Vfs.MountedLooseFilePath("engine://vfs_list_test/top.scene.json").empty());
 
     std::filesystem::remove_all(TemporaryDirectory, Ec);
 }
@@ -265,7 +262,7 @@ TEST_CASE(
     plana::platform::VirtualFileSystem Vfs;
     plana::platform::VfsConfig Config{};
     Config.CustomContentRoot = TemporaryDirectory.generic_string();
-    REQUIRE(Vfs.Initialize(Config));
+    Vfs.Initialize(Config);
 
     REQUIRE(Vfs.WriteTextAtomic("engine://config/test_live.json", R"({"speed": 10})"));
     REQUIRE(Vfs.Exists("engine://config/test_live.json"));
@@ -275,7 +272,7 @@ TEST_CASE(
     const std::string& ReadBack = *LiveRead;
     REQUIRE(ReadBack == R"({"speed": 10})");
 
-    const std::string PhysicalPath = Vfs.ResolveReadPath("engine://config/test_live.json");
+    const std::string PhysicalPath = Vfs.LooseFilePath("engine://config/test_live.json");
     REQUIRE_FALSE(PhysicalPath.empty());
 
     plana::platform::FileWatcher Watcher;
@@ -293,15 +290,15 @@ TEST_CASE(
 
     const std::filesystem::path AltDirectory = TemporaryDirectory / "alt_override";
     std::filesystem::create_directories(AltDirectory / "config", Ec);
-    REQUIRE(Vfs.MountDirectory("engine", AltDirectory.generic_string(), 10, true));
+    Vfs.MountDirectory("engine", AltDirectory.generic_string(), 10, true);
     REQUIRE(Vfs.WriteTextAtomic((AltDirectory / "config/test_live.json").generic_string(), R"({"speed": 999})"));
     REQUIRE(plana::test::ValueOf(Vfs.ReadText("engine://config/test_live.json")) == R"({"speed": 25})");
-    REQUIRE(Vfs.MountDirectory("engine", AltDirectory.generic_string(), 200, true));
+    Vfs.MountDirectory("engine", AltDirectory.generic_string(), 200, true);
     REQUIRE(plana::test::ValueOf(Vfs.ReadText("engine://config/test_live.json")) == R"({"speed": 999})");
 
-    REQUIRE(Vfs.ResolveReadPath("engine://C:/Windows/win.ini").empty());
+    REQUIRE(Vfs.LooseFilePath("engine://C:/Windows/win.ini").empty());
     REQUIRE(Vfs.ResolveWritePath("engine://C:/Windows/win.ini").empty());
-    REQUIRE(Vfs.ResolveReadPath("engine://../outside.json").empty());
+    REQUIRE(Vfs.LooseFilePath("engine://../outside.json").empty());
     REQUIRE(Vfs.ResolveWritePath("engine://../outside.json").empty());
     // ':' never forms a logical path on any platform (Windows drives / NTFS alternate data streams).
     REQUIRE(Vfs.ResolveWritePath("engine://config/test_live.json:stream").empty());
@@ -325,7 +322,7 @@ TEST_CASE(
 ) {
     const plana::test::ScopedTemporaryDirectory Content("plana_vfs_bare_write");
     plana::platform::VirtualFileSystem Vfs;
-    REQUIRE(Vfs.Initialize({.CustomContentRoot = Content.Path.generic_string()}));
+    Vfs.Initialize({.CustomContentRoot = Content.Path.generic_string()});
 
     const auto RequireRefused = [&Vfs](std::string_view Path, std::string_view Reason) {
         const plana::core::Result<void> Written = Vfs.WriteTextAtomic(Path, "{}");

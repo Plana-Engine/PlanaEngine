@@ -77,7 +77,7 @@ struct CrateGame {
     [[nodiscard]] core::Json ReadCrate() const {
         std::ifstream Stream(GameRoot.Path / "prefabs" / "crate.prefab.json");
         const std::string Text{std::istreambuf_iterator<char>(Stream), std::istreambuf_iterator<char>()};
-        const std::optional<core::Json> Parsed = core::Json::Parse(Text);
+        const core::Result<core::Json> Parsed = core::Json::Parse(Text);
         return test::ValueOf(Parsed);
     }
 
@@ -96,8 +96,7 @@ struct CrateGame {
     }
 
     [[nodiscard]] world::EntityId Find(std::string_view UuidText) const {
-        core::Uuid Id{};
-        REQUIRE(core::Uuid::TryParse(UuidText, Id));
+        const core::Uuid Id = test::ValueOf(core::Uuid::Parse(UuidText));
         return Engine.GetWorld().FindEntityByUuid(Id);
     }
 };
@@ -129,7 +128,7 @@ TEST_CASE("scene_load opens a prefab by itself on a stage that scene_save leaves
     REQUIRE(Floor.IsValid());
     CHECK(World.Get<world::GlobalTransformComponent>(Floor).Position.Y == Approx(-0.5));
 
-    (void)Game.Run(
+    Game.Run(
         "entity_patch",
         {{"uuid", CrateLidUuid}, {"components", {{"Transform", {{"position", {0.0, 1.5, 0.0}}}}}}}
     );
@@ -144,7 +143,7 @@ TEST_CASE("scene_load opens a prefab by itself on a stage that scene_save leaves
     CHECK(HandleParent->Parent.Id.ToString() == CrateRootUuid);
 
     SECTION("saving writes the prefab's own parts only") {
-        (void)Game.Run("scene_save", core::Json::MakeObject());
+        Game.Run("scene_save", core::Json::MakeObject());
         const core::Json Saved = Game.ReadCrate();
         CHECK(Saved["entities"].Size() == 3u);
         const core::Json* const Lid = FindNamed(Saved, "Lid");
@@ -165,7 +164,7 @@ TEST_CASE("scene_load opens a prefab by itself on a stage that scene_save leaves
         CHECK(Game.Engine.FindOpenPrefabRoot() == Game.Find(CrateRootUuid));
     }
     SECTION("the next scene has no stage left") {
-        (void)Game.Run("scene_load", {{"path", "engine://scenes/default_sandbox.scene.json"}});
+        Game.Run("scene_load", {{"path", "engine://scenes/default_sandbox.scene.json"}});
         CHECK_FALSE(World.FindEntityByName("PreviewFloor").IsValid());
         CHECK_FALSE(Game.Engine.FindOpenPrefabRoot().IsValid());
     }
@@ -174,16 +173,16 @@ TEST_CASE("scene_load opens a prefab by itself on a stage that scene_save leaves
 TEST_CASE("A prefab saved by itself reaches the next instance placed in a scene", "[agent][prefab]") {
     CrateGame Game;
     REQUIRE(Game.Start(test::MakeHeadlessConfig("plana-prefab-document-library")));
-    (void)Game.Run("prefab_spawn", {{"prefab", CratePath}});
-    (void)Game.Run("scene_load", {{"path", CratePath}});
-    (void)Game.Run(
+    Game.Run("prefab_spawn", {{"prefab", CratePath}});
+    Game.Run("scene_load", {{"path", CratePath}});
+    Game.Run(
         "entity_patch",
         {{"uuid", CrateLidUuid}, {"components", {{"Transform", {{"position", {0.0, 3.0, 0.0}}}}}}}
     );
-    (void)Game.Run("scene_save", core::Json::MakeObject());
+    Game.Run("scene_save", core::Json::MakeObject());
 
     Game.Engine.ClearWorldScene("yard");
-    (void)Game.Run("prefab_spawn", {{"prefab", CratePath}});
+    Game.Run("prefab_spawn", {{"prefab", CratePath}});
     const world::World& World = Game.Engine.GetWorld();
     CHECK(World.Get<world::TransformComponent>(World.FindEntityByName("Lid")).Position.Y == Approx(3.0));
 }
@@ -191,7 +190,7 @@ TEST_CASE("A prefab saved by itself reaches the next instance placed in a scene"
 TEST_CASE("Edits that would break an open prefab are refused and change nothing", "[agent][prefab]") {
     CrateGame Game;
     REQUIRE(Game.Start(test::MakeHeadlessConfig("plana-prefab-document-refusals")));
-    (void)Game.Run("scene_load", {{"path", CratePath}});
+    Game.Run("scene_load", {{"path", CratePath}});
     const world::World& World = Game.Engine.GetWorld();
     const usize Alive = World.GetAliveEntityCount();
     const std::string FloorUuid = World.GetUuid(World.FindEntityByName("PreviewFloor")).ToString();
@@ -218,11 +217,11 @@ TEST_CASE("A file that is not a prefab does not open or reload as one", "[agent]
     runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-prefab-document-invalid");
     Config.EnableHotReload = true;
     REQUIRE(Game.Start(Config));
-    (void)Game.Run("scene_load", {{"path", CratePath}});
+    Game.Run("scene_load", {{"path", CratePath}});
     const world::World& World = Game.Engine.GetWorld();
 
     core::Json TwoRoots = MakeCrate();
-    (void)TwoRoots["entities"][1]["components"].Erase("ChildOf");
+    TwoRoots["entities"][1]["components"].Erase("ChildOf");
     Game.WriteCrate(TwoRoots);
     CHECK(Game.Engine.PollHotReload() == 0u);
     CHECK(World.TryGet<world::ChildOfComponent>(Game.Find(CrateLidUuid)) != nullptr);
@@ -261,7 +260,7 @@ TEST_CASE("render_turnaround draws the open prefab from six sides into one PNG",
     REQUIRE(Image);
     CHECK(Image->Width == 384u);
     CHECK(Image->Height == 256u);
-    (void)test::SaveTestImage("render_turnaround", *Image);
+    test::SaveTestImage("render_turnaround", *Image);
     CHECK(World.Get<world::TransformComponent>(Camera).Position.X == CameraBefore.X);
 
     CHECK_FALSE(Game.Refusal("render_turnaround", {{"output_path", "../crate.png"}}).empty());

@@ -107,15 +107,11 @@ struct MaterialSource {
     if (!Vfs.Exists(File)) {
         return core::Json::MakeObject();
     }
-    core::Result<std::string> Text = Vfs.ReadText(File);
-    if (!Text) {
-        return core::Fail(std::move(Text).error());
-    }
-    std::optional<core::Json> Parsed = core::Json::Parse(*Text);
-    if (!Parsed.has_value() || !Parsed->IsObject()) {
+    core::Result<core::Json> Parsed = Vfs.ReadJson(File);
+    if (Parsed && !Parsed->IsObject()) {
         return core::Fail(core::ErrorCode::InvalidData, std::format("'{}' is not a JSON object", File));
     }
-    return *std::move(Parsed);
+    return Parsed;
 }
 
 [[nodiscard]] core::Result<core::Json> PlaceMaterialRule(
@@ -328,24 +324,49 @@ core::Json CaptureMaterialOverrides(const runtime::Runtime& SourceRuntime) {
     return Overrides;
 }
 
-core::Result<void> RestoreMaterialOverrides(runtime::Runtime& TargetRuntime, const core::Json& Overrides) {
-    ResetMaterialOverrides(TargetRuntime, {});
-    if (!Overrides.IsObject()) {
-        return core::Fail(core::ErrorCode::InvalidData, "material overrides must be a JSON object");
+core::Json DescribeMaterialLook(runtime::Runtime& TargetRuntime, std::string_view MaterialPath) {
+    const std::shared_ptr<const render::MaterialOverrideMap> Current = TargetRuntime.GetMaterialOverrides();
+    if (Current && Current->contains(MaterialPath)) {
+        return asset::DescribeMaterialRuleFields(Current->find(MaterialPath)->second);
     }
-    std::string Failures;
-    core::ErrorCode FirstCode = core::ErrorCode::Internal;
-    for (const auto& [Path, Values] : Overrides.Members()) {
-        if (const core::Result<core::Json> Patched = PatchMaterial(TargetRuntime, Path, Values); !Patched) {
-            if (Failures.empty()) {
-                FirstCode = Patched.error().Code;
-            }
-            Failures += (Failures.empty() ? "" : "; ") + Patched.error().Message;
+    asset::MaterialBinaryDescription Cooked{};
+    std::string SourceName;
+    return LoadCookedMaterial(TargetRuntime.GetAssetManager(), MaterialPath, Cooked, SourceName)
+        ? asset::DescribeMaterialRuleFields(Cooked)
+        : core::Json{};
+}
+
+core::Result<void> RestoreMaterialLook(
+    runtime::Runtime& TargetRuntime,
+    std::string_view MaterialPath,
+    const core::Json& FieldsBefore
+) {
+    asset::MaterialBinaryDescription Cooked{};
+    std::string SourceName;
+    if (!LoadCookedMaterial(TargetRuntime.GetAssetManager(), MaterialPath, Cooked, SourceName)) {
+        return core::Fail(core::ErrorCode::NotFound, std::format("material '{}' not found", MaterialPath));
+    }
+    core::Json Look = DescribeMaterialLook(TargetRuntime, MaterialPath);
+    for (const auto& [Field, Value] : FieldsBefore.Members()) {
+        if (Value.IsNull()) {
+            Look.Erase(Field);
+        } else {
+            Look[Field] = Value;
         }
     }
-    if (!Failures.empty()) {
-        return core::Fail(FirstCode, std::move(Failures));
+    if (Look == asset::DescribeMaterialRuleFields(Cooked)) {
+        ResetMaterialOverrides(TargetRuntime, MaterialPath);
+        return {};
     }
+    core::Result<asset::MaterialBinaryDescription> Restored = asset::ApplyMaterialRuleFields(Look, Cooked);
+    if (!Restored) {
+        return core::Fail(std::move(Restored).error().WithContext(MaterialPath));
+    }
+    const std::shared_ptr<const render::MaterialOverrideMap> Current = TargetRuntime.GetMaterialOverrides();
+    auto Next = Current ? std::make_shared<render::MaterialOverrideMap>(*Current)
+                        : std::make_shared<render::MaterialOverrideMap>();
+    Next->insert_or_assign(std::string(MaterialPath), *std::move(Restored));
+    TargetRuntime.SetMaterialOverrides(std::move(Next));
     return {};
 }
 

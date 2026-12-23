@@ -431,7 +431,7 @@ TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A
     core::JobSystem Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
-    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = plana::test::GetContentDirectory().string()}));
+    Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = plana::test::GetContentDirectory().string()});
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
 
@@ -594,7 +594,7 @@ TEST_CASE("Humanoid 55-bone Avatar, VRM 1.0 MToon/Morphs/AlphaBlend, and MPFB2 A
     }
 
     platform::VirtualFileSystem TemporaryVfs;
-    REQUIRE(TemporaryVfs.Initialize(platform::VfsConfig{.CustomContentRoot = Temporary.Path.string()}));
+    TemporaryVfs.Initialize(platform::VfsConfig{.CustomContentRoot = Temporary.Path.string()});
     asset::AssetManager TemporaryAssets;
     REQUIRE(TemporaryAssets.Initialize(TemporaryVfs, Jobs));
 
@@ -734,7 +734,7 @@ TEST_CASE("Standard mannequin matches the standard humanoid spec", "[cooker][ass
     core::JobSystem Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
-    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = plana::test::GetContentDirectory().string()}));
+    Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = plana::test::GetContentDirectory().string()});
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
 

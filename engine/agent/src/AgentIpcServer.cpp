@@ -1,6 +1,7 @@
 #include "plana/agent/AgentIpcServer.h"
 
 #include <atomic>
+#include <cerrno>
 #include <chrono>
 #include <condition_variable>
 #include <cstdio>
@@ -54,7 +55,9 @@ namespace {
 // engine ends. Windows passes on only the handles a start names.
 void KeepFromStartedProcesses([[maybe_unused]] NativeSocket Socket) noexcept {
 #if !defined(_WIN32)
-    (void)fcntl(Socket, F_SETFD, FD_CLOEXEC);
+    if (fcntl(Socket, F_SETFD, FD_CLOEXEC) == -1) {
+        PLANA_LOG_WARN("Programs this engine starts may keep its agent port open after it ends (errno {})", errno);
+    }
 #endif
 }
 
@@ -153,7 +156,7 @@ AuthOutcome CheckAuthRequest(
     u64 ConnectionId,
     std::string& OutResponse
 ) {
-    std::optional<core::Json> ParsedRequest = core::Json::Parse(Payload);
+    const core::Result<core::Json> ParsedRequest = core::Json::Parse(Payload);
     if (!ParsedRequest.has_value() || !ParsedRequest->IsObject()) {
         OutResponse.clear();
         return AuthOutcome::Rejected;

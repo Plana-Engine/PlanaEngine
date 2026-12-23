@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <format>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -274,8 +275,8 @@ core::Result<core::Json> EditorCommandRegistry::HandleEngineState(const EngineSt
     if (Target == "agent") {
         return Inspect();
     }
-    if (core::Json Response; TargetRuntime.InspectEngineState(Target, Response)) {
-        return Response;
+    if (std::optional<core::Json> State = TargetRuntime.InspectEngineState(Target)) {
+        return *std::move(State);
     }
 
     return core::Fail(core::ErrorCode::InvalidData, std::format("unknown subsystem '{}'", Target));
@@ -342,8 +343,9 @@ core::Result<core::Json> EditorCommandRegistry::HandleEntitySpawn(
     WorldEditor& Editor,
     const EntitySpawnParams& Params
 ) {
-    core::Uuid Id = core::Uuid::NewRandom();
-    if (!Params.Uuid.empty() && (!core::Uuid::TryParse(Params.Uuid, Id) || !Id.IsValid())) {
+    const core::Uuid Id =
+        Params.Uuid.empty() ? core::Uuid::NewRandom() : core::Uuid::Parse(Params.Uuid).value_or(core::Uuid{});
+    if (!Id.IsValid()) {
         return core::Fail(core::ErrorCode::InvalidData, "invalid 'uuid' format (expected non-zero 8-4-4-4-12 hex)");
     }
     const core::Result<world::EntityId> Created = Editor.Spawn(Id, Params.Name, Params.Components, Params.LookAt);
@@ -423,11 +425,11 @@ core::Result<core::Json> EditorCommandRegistry::HandleEntityPatch(
         return core::Fail(std::move(Changed).error());
     }
     core::Json Response = WorldRef.SerializeEntity(*Resolved, core::FieldFilter::All);
-    if (world::PrefabInstanceInfo Instance; world::FindPrefabInstanceOf(WorldRef, *Resolved, Instance)) {
+    if (const auto Instance = world::FindPrefabInstanceOf(WorldRef, *Resolved)) {
         Response["prefab_instance"] = core::Json{
-            {"root_uuid", WorldRef.GetUuid(Instance.Root).ToString()},
-            {"prefab", Instance.Prefab.GetPath()},
-            {"live_instances", Instance.LiveInstanceCount},
+            {"root_uuid", WorldRef.GetUuid(Instance->Root).ToString()},
+            {"prefab", Instance->Prefab.GetPath()},
+            {"live_instances", Instance->LiveInstanceCount},
         };
     }
     return Response;

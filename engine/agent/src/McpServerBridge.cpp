@@ -40,6 +40,10 @@ constexpr const char* AgentConventionText =
     "file; engine_quit closes the engine. replay_save keeps the input since the scene started (use it when the "
     "user says something just looked wrong) and replay_play shows it again.";
 
+[[nodiscard]] core::Json ReadParams(const core::Json& Message, std::string_view Key) {
+    return Message.Contains(Key) && !Message[Key].IsNull() ? Message[Key] : core::Json::MakeObject();
+}
+
 core::Json MakeMcpResult(const core::Json& Id, core::Json Result) {
     return core::Json{
         {"jsonrpc", "2.0"},
@@ -132,7 +136,7 @@ bool ReadNextMcpMessage(std::istream& Input, std::string& OutPayload, bool& OutU
         return {};
     }
     std::string Base64Png = *Png->AsString();
-    (void)Capture->Erase("png_base64");
+    Capture->Erase("png_base64");
     return Base64Png;
 }
 
@@ -157,8 +161,10 @@ core::Json McpServerBridge::HandleMessage(const core::Json& Message) {
     }
 
     const auto& Method = *Message["method"].AsString();
-    const core::Json Params =
-        (Message.Contains("params") && Message["params"].IsObject()) ? Message["params"] : core::Json::MakeObject();
+    const core::Json Params = ReadParams(Message, "params");
+    if (!Params.IsObject()) {
+        return HasId ? MakeMcpError(IdValue, RpcInvalidParams, "'params' must be a JSON object") : core::Json{};
+    }
 
     if (!HasId || Method.starts_with("notifications/")) {
         return core::Json{};
@@ -181,7 +187,7 @@ core::Json McpServerBridge::HandleMessage(const core::Json& Message) {
 }
 
 std::string McpServerBridge::HandleMessageText(std::string_view MessageText) {
-    const std::optional<core::Json> Parsed = core::Json::Parse(MessageText);
+    const core::Result<core::Json> Parsed = core::Json::Parse(MessageText);
     if (!Parsed.has_value()) {
         return Dispatcher.ExecuteRequestText(MessageText);
     }
@@ -209,10 +215,10 @@ i32 McpServerBridge::RunStreamLoop(std::istream& Input, std::ostream& Output) {
     bool UseContentLength = false;
 
     while (ReadNextMcpMessage(Input, RawPayload, UseContentLength)) {
-        const std::optional<core::Json> Parsed = core::Json::Parse(RawPayload);
+        const core::Result<core::Json> Parsed = core::Json::Parse(RawPayload);
         core::Json Response;
         if (!Parsed) {
-            Response = MakeMcpError(nullptr, RpcParseError, "JSON parse error");
+            Response = MakeMcpError(nullptr, RpcParseError, "JSON parse error: " + Parsed.error().Message);
         } else {
             Response = HandleMessage(*Parsed);
         }
@@ -297,9 +303,10 @@ core::Json McpServerBridge::HandleToolsCall(const core::Json& Id, const core::Js
     }
 
     const auto& ToolName = *Params["name"].AsString();
-    const core::Json Arguments = (Params.Contains("arguments") && Params["arguments"].IsObject())
-        ? Params["arguments"]
-        : core::Json::MakeObject();
+    const core::Json Arguments = ReadParams(Params, "arguments");
+    if (!Arguments.IsObject()) {
+        return MakeMcpError(Id, RpcInvalidParams, "tools/call 'arguments' must be a JSON object");
+    }
 
     core::Json ToolResult;
     bool IsError = false;

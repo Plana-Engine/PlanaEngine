@@ -40,17 +40,13 @@ public:
             Added.Error = "no file system";
             return nullptr;
         }
-        const core::Result<std::string> Text = Files->ReadText(Path);
-        if (!Text) {
-            Added.Error = Text.error().Message;
-            PLANA_LOG_IN_CATEGORY(Warn, Platform, "{}: {}", FormatTraits::Name, Added.Error);
-            return nullptr;
+        const core::Result<core::Json> Root = Files->ReadJson(Path);
+        if (Root || Root.error().Code != core::ErrorCode::NotFound) {
+            NewlyReadPaths.emplace_back(Path);
         }
-        NewlyReadPaths.emplace_back(Path);
-        const std::optional<core::Json> Root = core::Json::Parse(*Text);
-        if (!Root.has_value()) {
-            Added.Error = "malformed JSON";
-            PLANA_LOG_IN_CATEGORY(Warn, Platform, "{} '{}' is not valid JSON", FormatTraits::Name, Path);
+        if (!Root) {
+            Added.Error = Root.error().Message;
+            PLANA_LOG_IN_CATEGORY(Warn, Platform, "{}: {}", FormatTraits::Name, Added.Error);
             return nullptr;
         }
         core::Result<Document> Parsed = FormatTraits::Parse(*Root, Path);

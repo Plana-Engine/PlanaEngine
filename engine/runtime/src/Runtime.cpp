@@ -4,6 +4,7 @@
 #include <cmath>
 #include <limits>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -87,14 +88,14 @@ void Runtime::UpdateMouseLock(platform::InputFrame& Input) {
         !Self->ViewerCamera.Enabled && !IsGamePaused() && !Self->UiTakesAllInput;
     if (PlatformRef.IsMouseLocked()) {
         if (!RigWantsLock) {
-            (void)PlatformRef.SetMouseLocked(false);
+            PlatformRef.UnlockMouse();
         }
         return;
     }
     if (!RigWantsLock || !Self->FreeCameraEnabled || !Input.WasKeyPressed(platform::KeyCode::MouseLeft)) {
         return;
     }
-    if (!PlatformRef.SetMouseLocked(true)) {
+    if (!PlatformRef.LockMouse()) {
         return;
     }
     Input.ConsumeKeyPress(platform::KeyCode::MouseLeft);
@@ -117,7 +118,7 @@ core::Result<void> Runtime::SendRequestJson(std::string_view TypeName, const cor
     if (core::Result<void> Sent = Self->ActiveWorld.SendRequestJson(TypeName, Fields); !Sent) {
         return Sent;
     }
-    RecordRepeatedChange(core::Json{{"request", TypeName}, {"fields", Fields}});
+    RecordRepeatedChange({.What = RepeatedChange::Kind::Request, .Name = std::string(TypeName), .Value = Fields});
     return {};
 }
 
@@ -346,7 +347,7 @@ void Runtime::UnregisterFrameBoundaryHook(u64 HookId) {
 
 render::RenderScene Runtime::BuildWorldRenderScene(const render_extract::RenderExtractOptions& Options) {
     Self->ActiveWorld.SyncTransforms();
-    (void)UpdateActiveCamera();
+    UpdateActiveCamera();
     const world::FrameTime FrameShown = *Self->ActiveWorld.TryGetResource<world::FrameTime>();
     world::FrameTime CaptureTime = FrameShown;
     CaptureTime.LatestTick = Self->Stats.SimTicksExecuted;
@@ -356,9 +357,10 @@ render::RenderScene Runtime::BuildWorldRenderScene(const render_extract::RenderE
     Self->ActiveWorld.SetResource(CaptureTime);
     Self->Extractor.BeginCapture(Options);
     world::SystemContext ExtractContext{.TargetWorld = &Self->ActiveWorld};
-    (void)RunSystemStage(world::SystemStage::Extract, ExtractContext);
+    const bool Extracted = RunSystemStage(world::SystemStage::Extract, ExtractContext);
     Self->ActiveWorld.SetResource(FrameShown);
-    return Self->Extractor.EndCapture().value_or(render::RenderScene{});
+    std::optional<render::RenderScene> Captured = Self->Extractor.EndCapture();
+    return Extracted && Captured.has_value() ? *std::move(Captured) : render::RenderScene{};
 }
 
 bool Runtime::RenderAndCaptureOffscreen(render::ImageRgba8& OutImage, bool WaitForAssets) {

@@ -82,6 +82,13 @@ enum class RuntimeMode : u8 {
     Window = 1,
 };
 
+// Replay and rewind need the recorded input; keyframes make a rewind start near its time, not at the scene start.
+enum class InputRecordingMode : u8 {
+    Off,
+    InputOnly,
+    InputAndKeyframes,
+};
+
 enum class GraphicsMode : u8 {
     Auto = 0,
     Enabled = 1,
@@ -137,7 +144,7 @@ struct RuntimeConfig {
     std::string SaveDirectory;
     bool AllowPhysicalPaths = true;
     bool EnableHotReload = true;
-    bool KeepRewindKeyframes = true;
+    InputRecordingMode InputRecording = InputRecordingMode::InputAndKeyframes;
     std::optional<u32> HotReloadPollIntervalMs;
     std::optional<bool> EnableShaderHotReload{};
     std::optional<bool> EnableAssetRecook{};
@@ -184,6 +191,10 @@ struct PerformanceSnapshotOptions {
     bool ResetPeaks = false;
     u32 TopSystems = 5;
 };
+
+struct PlayRecording;
+struct RecordedStart;
+struct RepeatedChange;
 
 struct RewindTimeline {
     f64 LengthSec = 0.0;
@@ -378,7 +389,7 @@ public:
     [[nodiscard]] std::vector<SystemTimingInfo> GetSystemsByTotalTime(u32 Count) const;
     [[nodiscard]] core::Json CapturePerformanceSnapshot(const PerformanceSnapshotOptions& Options = {});
     [[nodiscard]] core::Json BuildCaptureMetadata();
-    [[nodiscard]] core::Result<core::Json> BuildInputRecording();
+    [[nodiscard]] core::Result<core::Json> BuildInputRecording() const;
     [[nodiscard]] core::Result<core::Json> StartReplay(const core::Json& Recording, f64 WatchLastSec);
     void StopReplay() noexcept;
     [[nodiscard]] bool IsReplayActive() const noexcept;
@@ -393,7 +404,7 @@ public:
     [[nodiscard]] f64 GetLongFrameThresholdMs() const noexcept;
     [[nodiscard]] core::Json Inspect() const;
     [[nodiscard]] static std::span<const std::string_view> GetEngineStateNames() noexcept;
-    [[nodiscard]] bool InspectEngineState(std::string_view Name, core::Json& OutResult) const;
+    [[nodiscard]] std::optional<core::Json> InspectEngineState(std::string_view Name) const;
     [[nodiscard]] core::Json InspectEntityEngineState(world::EntityId Entity) const;
     [[nodiscard]] core::Result<void> EditEntityComponents(
         world::EntityId Entity,
@@ -544,21 +555,22 @@ private:
         const gameplay::SaveGameContents* Save
     );
     void BeginInputRecording();
-    [[nodiscard]] core::Result<core::Json> StartReplayOf(
-        const core::Json& Recording,
-        f64 WatchLastSec,
-        std::optional<f64> RewindToSec
-    );
+    [[nodiscard]] RecordedStart CaptureRecordedStart() const;
+    [[nodiscard]] core::Result<PlayRecording> FinishRecording() const;
+    // Gives warnings about what could not be put back.
+    [[nodiscard]] core::Result<core::Json> RestoreRecordedStart(const PlayRecording& Recording);
     [[nodiscard]] bool HasRewindTimeline() const noexcept;
     void RecordTickInput(const platform::ResolvedInputActions& Actions, f64 SimDeltaSec);
-    void RecordRepeatedChange(core::Json Change);
+    void RecordRepeatedChange(RepeatedChange Change);
     [[nodiscard]] u32 GetReplayTicksThisFrame(u32 SteppedTicks) const noexcept;
     [[nodiscard]] bool IsReplayCatchingUp() const noexcept;
+    void RepeatChange(const RepeatedChange& Change);
     void ReadReplayTick(platform::ResolvedInputActions& InOutActions, f64& OutSimDeltaSec);
     void FinishReplayIfDone();
     void CaptureKeyframeIfDue();
     [[nodiscard]] core::Result<void> RestoreKeyframe(usize Index);
-    [[nodiscard]] core::Result<core::Json> RewindFromKeyframe(f64 TargetSec);
+    // The index of the keyframe the world went back to, when one fits.
+    [[nodiscard]] std::optional<usize> RestoreKeyframeBefore(u64 EndTick);
 
     struct Impl;
     std::unique_ptr<Impl> Self;

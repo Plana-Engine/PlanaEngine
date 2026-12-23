@@ -4,7 +4,6 @@
 #include <array>
 #include <charconv>
 #include <cmath>
-#include <format>
 #include <limits>
 #include <nlohmann/json.hpp>
 #include <system_error>
@@ -75,8 +74,11 @@ public:
     bool end_array() {
         return Close();
     }
-    bool parse_error(usize Position, const std::string& LastToken, const nlohmann::detail::exception&) {
-        Error = std::format("parse error at byte {} near '{}'", Position, LastToken);
+    bool parse_error(usize, const std::string&, const nlohmann::detail::exception& Failure) {
+        // "[json.exception.parse_error.101] parse error at line 3, column 7: syntax error ..."
+        const std::string_view What = Failure.what();
+        const usize TagEnd = What.find("] ");
+        Error = What.substr(TagEnd == std::string_view::npos ? 0 : TagEnd + 2);
         return false;
     }
 
@@ -182,14 +184,10 @@ Json Json::MakeObject() {
     return Result;
 }
 
-std::optional<Json> Json::Parse(std::string_view Text, std::string* OutError) {
+Result<Json> Json::Parse(std::string_view Text) {
     JsonSaxBuilder Builder;
-    const bool Parsed = nlohmann::json::sax_parse(Text, &Builder, nlohmann::json::input_format_t::json, true, true);
-    if (!Parsed) {
-        if (OutError != nullptr) {
-            *OutError = Builder.GetError().empty() ? std::string("not valid JSON") : Builder.GetError();
-        }
-        return std::nullopt;
+    if (!nlohmann::json::sax_parse(Text, &Builder, nlohmann::json::input_format_t::json, true, true)) {
+        return Fail(ErrorCode::InvalidData, Builder.GetError());
     }
     return Builder.TakeResult();
 }

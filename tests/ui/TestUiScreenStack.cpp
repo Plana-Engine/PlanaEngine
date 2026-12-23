@@ -78,7 +78,7 @@ constexpr const char* Options = R"({
 constexpr core::Vec2 OnFirstButton{300.0f, 150.0f};
 
 core::Json Parse(std::string_view Text) {
-    std::optional<core::Json> Parsed = core::Json::Parse(Text);
+    core::Result<core::Json> Parsed = core::Json::Parse(Text);
     REQUIRE(Parsed.has_value());
     return std::move(Parsed).value_or(core::Json());
 }
@@ -195,6 +195,21 @@ TEST_CASE("Closing a menu gives the focus back to where it was on the menu under
     REQUIRE(Test.Ui.CloseScreen(OptionsPath));
     Test.Update();
     CHECK(Test.Focused() == OptionsButton);
+}
+
+TEST_CASE("Hot Reload can turn an open screen's text into a node with children", "[ui][screen][hotreload]") {
+    StackWorld Test;
+    constexpr std::string_view Path = "game://ui/label.ui.json";
+    Test.Open(Path, R"({"schema_version": 5, "screen": "label", "entities": [
+        {"name": "label", "components": {"Node": {}, "Text": {"key": "menu.resume", "style": "button"}}}]})");
+    const core::Json AsContainer = Parse(R"({"schema_version": 5, "screen": "label", "entities": [
+        {"name": "label", "components": {"Node": {}}},
+        {"name": "icon", "components": {
+            "Node": {"width": "20px", "height": "10px"}, "ChildOf": {"parent": "label"}}}]})");
+    REQUIRE(Test.Ui.ReloadScreen(Path, AsContainer));
+    Test.Update();
+    const auto& Placed = std::as_const(Test.Ui.GetWorld()).Get<ui::NodeRuntimeComponent>(Test.Find("icon"));
+    CHECK(Placed.SizePixels == core::Vec2{20.0f, 10.0f});
 }
 
 TEST_CASE("A screen's input mode and cancel action are checked when it opens", "[ui][screen][stack]") {

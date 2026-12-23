@@ -334,7 +334,7 @@ jobs:
               Write-Output "::error::$game package holds the Slang compiler or a Vulkan layer: $packaged"
               exit 1
             }
-            & "$package/$game.exe" --frames 2 --no-hot-reload
+            & "$package/$game.exe" --frames 2
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
 
@@ -716,7 +716,7 @@ jobs:
               echo "::error::$game (shipping) links the Slang shader compiler"
               exit 1
             fi
-            "build/headless-shipping/bin/$game" --frames 2 --no-hot-reload --render
+            "build/headless-shipping/bin/$game" --frames 2 --render
             if "build/headless-shipping/bin/$game" --rpc '{}' 2> /dev/null; then
               echo "::error::$game (shipping) accepted the development option --rpc"
               exit 1
@@ -725,7 +725,7 @@ jobs:
             package="$RUNNER_TEMP/package/$game"
             build/headless-shipping/bin/plana_cooker --package "${game#plana_}" --input build/headless-shipping/bin \
               --output "$package"
-            "$package/$game" --frames 2 --no-hot-reload --render
+            "$package/$game" --frames 2 --render
           done
 
       # Every sample game's AI playtests (games/<game>/content/playtests) from start to goal, unattended, soaked over

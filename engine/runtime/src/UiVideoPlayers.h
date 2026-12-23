@@ -43,6 +43,9 @@ public:
 private:
     struct Player;
 
+    [[nodiscard]] core::Result<void> Start(Player& Playing, bool Loop);
+    [[nodiscard]] u64 AdvanceClock(Player& Playing, const ui::UiVideoShow& Shown);
+    [[nodiscard]] core::Result<void> ShowPictureAt(Player& Playing, u64 TimeMicroseconds);
     void Stop(Player& Stopped);
 
     audio::AudioEngine& Audio;

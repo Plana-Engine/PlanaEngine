@@ -227,7 +227,11 @@ core::Result<std::vector<AiChatAgentConfig>> LoadAiChatAgents(std::string_view A
     }
     std::stringstream Text;
     Text << Stream.rdbuf();
-    const core::Json Root = core::Json::Parse(Text.str()).value_or(core::Json());
+    const core::Result<core::Json> ParsedText = core::Json::Parse(Text.str());
+    if (!ParsedText) {
+        return core::Fail(ParsedText.error().WithContext(std::format("'{}' is not valid JSON", AgentsFilePath)));
+    }
+    const core::Json& Root = *ParsedText;
     if (!Root.IsObject() || !Root.Contains("agents") || !Root["agents"].IsArray()) {
         return core::Fail(core::ErrorCode::InvalidData, std::format("'{}' needs an \"agents\" array", AgentsFilePath));
     }
@@ -847,9 +851,10 @@ void AiChatSession::Stop() {
     }
 }
 
-bool AiChatSession::Send(std::string_view UserText, std::string_view ContextHeader) {
+void AiChatSession::Send(std::string_view UserText, std::string_view ContextHeader) {
     if (!Impl->Running) {
-        return false;
+        AddNote(AiChatEntryKind::Error, "Not sent: the AI is not running");
+        return;
     }
     std::string Text = ContextHeader.empty() ? std::string(UserText) : std::format("{}\n\n{}", ContextHeader, UserText);
     Impl->PromptQueue.push_back({
@@ -859,16 +864,16 @@ bool AiChatSession::Send(std::string_view UserText, std::string_view ContextHead
     Impl->Push(AiChatEntryKind::User, std::string(UserText));
     Impl->ReplayUserEntry.reset();
     Impl->SendNextPrompt();
-    return true;
 }
 
-bool AiChatSession::SendEngineNotice(
+void AiChatSession::SendEngineNotice(
     std::string_view NoticeText,
     std::string_view ContextHeader,
     AiChatNoticeOrder Order
 ) {
     if (!Impl->Running) {
-        return false;
+        AddNote(AiChatEntryKind::Error, "Not sent: the AI is not running");
+        return;
     }
     std::string Text =
         ContextHeader.empty() ? std::string(NoticeText) : std::format("{}\n\n{}", ContextHeader, NoticeText);
@@ -879,7 +884,6 @@ bool AiChatSession::SendEngineNotice(
     const std::size_t LineEnd = NoticeText.find('\n');
     Impl->Push(AiChatEntryKind::Status, std::format("Engine: {}", NoticeText.substr(0, LineEnd)));
     Impl->SendNextPrompt();
-    return true;
 }
 
 void AiChatSession::AddNote(AiChatEntryKind Kind, std::string Text) {

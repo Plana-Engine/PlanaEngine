@@ -262,7 +262,8 @@ void EditorSession::ImplState::RunAfterUnsaved() {
 }
 
 void EditorSession::ImplState::SaveUnsavedAndGoOn() {
-    if (!SaveSceneAndModifiedTuning()) {
+    SaveSceneAndModifiedTuning();
+    if (!RuntimePtr->GetSceneEdits().IsEmpty() || !DirtyTuningDomains.empty()) {
         DialogError = StatusBanner;
         Dialog = EditorDialog::Unsaved;
         return;
@@ -450,7 +451,7 @@ void EditorSession::ImplState::ConfirmDialog() {
             break;
         case EditorDialog::Handoff:
             AskAboutUnsaved(true, [this] {
-                (void)RequestSceneHandoff(HandoffCandidateScene, HandoffCandidateModule);
+                ShowFailure(RequestSceneHandoff(HandoffCandidateScene, HandoffCandidateModule));
             });
             break;
         case EditorDialog::Unsaved:
@@ -469,7 +470,7 @@ void EditorSession::ImplState::ConfirmDialog() {
         case EditorDialog::SavePath:
             if (!DialogText.empty()) {
                 SetScenePathText(DialogText);
-                (void)SaveSceneAndModifiedTuning();
+                SaveSceneAndModifiedTuning();
             }
             break;
         case EditorDialog::LoadPath:
@@ -532,7 +533,7 @@ void EditorSession::ImplState::RunDialogAction(const ui::UiRequestedAction& Acti
         RunAfterUnsaved();
     } else if (Action.Action == "editor.dialog_discard"_id && Dialog == EditorDialog::Recover) {
         Dialog = EditorDialog::None;
-        (void)InvokeAsPerson("scene_recover", {{"discard", true}});
+        RunAsPerson("scene_recover", {{"discard", true}});
     } else if (Action.Action == "editor.dialog_confirm"_id) {
         ConfirmIfAllowed();
     }

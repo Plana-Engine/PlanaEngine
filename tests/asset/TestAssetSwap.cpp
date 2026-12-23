@@ -28,7 +28,7 @@ struct SwapFixture {
     asset::AssetManager Assets;
 
     SwapFixture() {
-        REQUIRE(Vfs.Initialize({.CustomContentRoot = Temporary.Path.generic_string()}));
+        Vfs.Initialize({.CustomContentRoot = Temporary.Path.generic_string()});
         Jobs.Initialize(2);
         REQUIRE(Assets.Initialize(Vfs, Jobs, {}));
     }
@@ -107,14 +107,14 @@ TEST_CASE("A manifest reload swaps the assets in use whose cooked file changed",
     });
 
     CHECK(Assets.GetManifestRevision() > Revision);
-    CHECK(Assets.GetMeshState(Rock.Get()) == asset::AssetLoadState::Unloaded);
-    CHECK(Assets.GetMeshState(RockPart.Get()) == asset::AssetLoadState::Unloaded);
+    CHECK(Assets.GetState(Rock.Get()) == asset::AssetLoadState::Unloaded);
+    CHECK(Assets.GetState(RockPart.Get()) == asset::AssetLoadState::Unloaded);
     CHECK(OldRock->Vertices.size() == 3u);
     CHECK(Fixture.CountCorners("engine://rock") == 6u);
     CHECK(Fixture.CountCorners("engine://rock/mesh_0") == 6u);
     const asset::MeshLease CopyAgain = Assets.LoadMeshSync("engine://rock_copy");
     CHECK(Assets.GetMesh(CopyAgain.Get())->Vertices.size() == 3u);
-    CHECK(Assets.GetMeshState(Tree.Get()) == asset::AssetLoadState::Ready);
+    CHECK(Assets.GetState(Tree.Get()) == asset::AssetLoadState::Ready);
 }
 
 TEST_CASE("A manifest reload leaves unused, unchanged and memory assets alone", "[asset]") {
@@ -132,12 +132,12 @@ TEST_CASE("A manifest reload leaves unused, unchanged and memory assets alone", 
     const asset::MeshLease MadeLease = Assets.RegisterMemoryMesh("engine://made", std::move(Made));
 
     Fixture.LoadRoutes({{"engine://rock", "cooked/one.passet"}, {"engine://made", "cooked/two.passet"}});
-    CHECK(Assets.GetMeshState(Unused) == asset::AssetLoadState::Ready);
-    CHECK(Assets.GetMeshState(MadeLease.Get()) == asset::AssetLoadState::Ready);
+    CHECK(Assets.GetState(Unused) == asset::AssetLoadState::Ready);
+    CHECK(Assets.GetState(MadeLease.Get()) == asset::AssetLoadState::Ready);
     CHECK(Fixture.CountCorners("engine://made") == 9u);
 
     const std::optional<u64> LoadsBefore = Assets.Inspect()["completed_async_loads"].AsU64();
     Fixture.LoadRoutes({{"engine://rock", "cooked/two.passet"}, {"engine://made", "cooked/two.passet"}});
-    CHECK(Assets.GetMeshState(Unused) == asset::AssetLoadState::Unloaded);
+    CHECK(Assets.GetState(Unused) == asset::AssetLoadState::Unloaded);
     CHECK(Assets.Inspect()["completed_async_loads"].AsU64() == LoadsBefore);
 }

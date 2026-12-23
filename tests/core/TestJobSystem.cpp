@@ -422,3 +422,26 @@ TEST_CASE("JobSystem Wait never runs a second pool's queued jobs", "[core][jobs]
     BackgroundJobs.Wait(Blocker);
     CHECK(QueuedRan.load(std::memory_order_acquire));
 }
+
+TEST_CASE("A job that runs during Shutdown can still dispatch the jobs it waits for", "[core][jobs]") {
+    plana::core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    std::atomic<bool> ReleaseOuter{false};
+    std::atomic<plana::u32> InnerRuns{0};
+    const plana::core::JobHandle Outer = Jobs.Dispatch([&]() {
+        while (!ReleaseOuter.load(std::memory_order_acquire)) {
+            std::this_thread::yield();
+        }
+        Jobs.Wait(Jobs.DispatchBatch(8, [&InnerRuns](plana::u32) {
+            InnerRuns.fetch_add(1u, std::memory_order_relaxed);
+        }));
+    });
+    std::thread ShutdownThread([&Jobs]() {
+        Jobs.Shutdown();
+    });
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    ReleaseOuter.store(true, std::memory_order_release);
+    ShutdownThread.join();
+    CHECK(Outer.IsComplete());
+    CHECK(InnerRuns.load() == 8u);
+}

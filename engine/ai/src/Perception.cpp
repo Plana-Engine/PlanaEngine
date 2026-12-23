@@ -161,7 +161,7 @@ u32 CountWalls(
     world::EntityId Listener,
     world::EntityId Source
 ) {
-    const core::DVec3 Offset = To.ToDVec3() - From.ToDVec3();
+    const core::DVec3 Offset = To.OffsetFrom(From);
     const f64 Distance = glm::length(Offset);
     if (Distance <= 0.0) {
         return 0;
@@ -174,7 +174,7 @@ u32 CountWalls(
              .MaxDistance = Distance,
              .Filter = {.IgnoreEntities = Ignore},
          })) {
-        if (std::ranges::find(Walls, Hit.Entity) == Walls.end()) {
+        if (!std::ranges::contains(Walls, Hit.Entity)) {
             Walls.push_back(Hit.Entity);
         }
     }
@@ -203,7 +203,7 @@ void See(
         if (Target.Entity == Observer) {
             continue;
         }
-        const core::DVec3 Offset = Target.Center.ToDVec3() - Eye.ToDVec3();
+        const core::DVec3 Offset = Target.Center.OffsetFrom(Eye);
         const f64 Distance = glm::length(Offset);
         if (Distance > NearestM || Distance <= 0.0 ||
             (Distance == NearestM && Nearest.IsValid() && Target.Entity < Nearest)) {
@@ -238,12 +238,15 @@ void Hear(
     Perception.HeardLevelFraction = 0.0f;
     Perception.HeardSource = {};
     for (const NoiseRequest& Noise : Noises) {
-        const f64 Distance = glm::length(Noise.Position.ToDVec3() - Ears.ToDVec3());
+        const auto IsLoudestSoFar = [&](f32 Level) {
+            return Level > Perception.HeardLevelFraction && Level >= Senses.HearingThresholdFraction;
+        };
+        const f64 Distance = glm::length(Noise.Position.OffsetFrom(Ears));
         if (Noise.RangeM <= 0.0f || Distance >= static_cast<f64>(Noise.RangeM)) {
             continue;
         }
-        f32 Level = 1.0f - static_cast<f32>(Distance / static_cast<f64>(Noise.RangeM));
-        if (Level <= Perception.HeardLevelFraction || Level < Senses.HearingThresholdFraction) {
+        const f32 LevelInTheOpen = 1.0f - static_cast<f32>(Distance / static_cast<f64>(Noise.RangeM));
+        if (!IsLoudestSoFar(LevelInTheOpen)) {
             continue;
         }
         const world::EntityId Source = World.Resolve(Noise.Source);
@@ -251,8 +254,8 @@ void Hear(
             continue;
         }
         const u32 Walls = CountWalls(Physics, Noise.Position, Ears, Listener, Source);
-        Level *= std::pow(Senses.WallPassFraction, static_cast<f32>(Walls));
-        if (Level <= Perception.HeardLevelFraction || Level < Senses.HearingThresholdFraction) {
+        const f32 Level = LevelInTheOpen * std::pow(Senses.WallPassFraction, static_cast<f32>(Walls));
+        if (!IsLoudestSoFar(Level)) {
             continue;
         }
         Perception.HeardLevelFraction = Level;

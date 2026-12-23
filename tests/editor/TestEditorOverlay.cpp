@@ -284,7 +284,7 @@ TEST_CASE(
     REQUIRE(TargetRenderer.GetViewportHeight() == Config.Window.Height);
     plana::render::ImageRgba8 Capture{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Capture, true));
-    (void)plana::test::SaveTestImage("editor_immersive", Capture);
+    plana::test::SaveTestImage("editor_immersive", Capture);
 
     plana::test::PressKey(Engine.GetPlatform(), plana::platform::KeyCode::Enter, {plana::platform::KeyCode::LeftAlt});
     REQUIRE(Engine.StepFrames(2) == 2);
@@ -603,7 +603,7 @@ TEST_CASE("plana::editor AI chat connects as soon as Editor opens", "[editor][ai
 
         plana::render::ImageRgba8 Capture{};
         REQUIRE(Engine.RenderAndCaptureOffscreen(Capture, true));
-        (void)plana::test::SaveTestImage("editor_ai_chat_connected", Capture);
+        plana::test::SaveTestImage("editor_ai_chat_connected", Capture);
         Session.Shutdown();
     }
     Engine.Shutdown();
@@ -687,7 +687,7 @@ TEST_CASE(
         const auto CaptureRows = [&](std::string_view Name) {
             plana::render::ImageRgba8 Capture{};
             REQUIRE(Engine.RenderAndCaptureOffscreen(Capture, true));
-            (void)plana::test::SaveTestImage(Name, Capture);
+            plana::test::SaveTestImage(Name, Capture);
             const plana::ui::UiNodeRect Rows = plana::test::ValueOf(Session.FindShellNode("chat_rows"));
             std::vector<plana::u8> Pixels;
             for (auto Y = static_cast<std::size_t>(Rows.MinPixels.y);
@@ -860,7 +860,7 @@ TEST_CASE(
 
         plana::render::ImageRgba8 Capture{};
         REQUIRE(Engine.RenderAndCaptureOffscreen(Capture, true));
-        (void)plana::test::SaveTestImage("editor_ai_chat_missing_agent", Capture);
+        plana::test::SaveTestImage("editor_ai_chat_missing_agent", Capture);
         Session.Shutdown();
     }
     Engine.Shutdown();
@@ -923,14 +923,14 @@ TEST_CASE("plana::editor Content Browser renders a prefab thumbnail and shows it
         const plana::render::ImageRgba8& Image = *ImageLoaded;
         CHECK(Image.Width == 128u);
         CHECK(plana::test::MeanLuma(Image, 48u, 48u, 80u, 80u) != plana::test::MeanLuma(Image, 0u, 0u, 8u, 8u));
-        (void)plana::test::SaveTestImage("editor_prefab_thumbnail", Image);
+        plana::test::SaveTestImage("editor_prefab_thumbnail", Image);
 
         Session.BringContentBrowserToFront();
         REQUIRE(Engine.StepFrames(2) == 2);
         REQUIRE(Session.IsContentBrowserShown());
         plana::render::ImageRgba8 Capture{};
         REQUIRE(Engine.RenderAndCaptureOffscreen(Capture, true));
-        (void)plana::test::SaveTestImage("editor_content_browser", Capture);
+        plana::test::SaveTestImage("editor_content_browser", Capture);
         Session.Shutdown();
     }
     Engine.Shutdown();

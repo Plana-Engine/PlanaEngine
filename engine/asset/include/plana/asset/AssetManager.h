@@ -117,43 +117,35 @@ public:
     [[nodiscard]] MeshLease LoadMeshAsync(std::string_view LogicalOrHashKey);
     [[nodiscard]] MeshLease LoadMeshSync(std::string_view LogicalOrHashKey);
     MeshLease RegisterMemoryMesh(std::string_view LogicalKey, MeshAssetData Data);
-    [[nodiscard]] AssetLoadState GetMeshState(MeshAssetHandle Handle) const;
     [[nodiscard]] MeshAssetPtr GetMesh(MeshAssetHandle Handle) const;
-    [[nodiscard]] u32 GetMeshRefCount(MeshAssetHandle Handle) const;
 
     [[nodiscard]] TextureLease LoadTextureAsync(std::string_view LogicalOrHashKey);
     [[nodiscard]] TextureLease LoadTextureSync(std::string_view LogicalOrHashKey);
     TextureLease RegisterMemoryTexture(std::string_view LogicalKey, TextureAssetData Data);
-    [[nodiscard]] AssetLoadState GetTextureState(TextureAssetHandle Handle) const;
     [[nodiscard]] TextureAssetPtr GetTexture(TextureAssetHandle Handle) const;
-    [[nodiscard]] u32 GetTextureRefCount(TextureAssetHandle Handle) const;
 
     [[nodiscard]] MaterialLease LoadMaterialAsync(std::string_view LogicalOrHashKey);
     [[nodiscard]] MaterialLease LoadMaterialSync(std::string_view LogicalOrHashKey);
     MaterialLease RegisterMemoryMaterial(std::string_view LogicalKey, MaterialAssetData Data);
-    [[nodiscard]] AssetLoadState GetMaterialState(MaterialAssetHandle Handle) const;
     [[nodiscard]] MaterialAssetPtr GetMaterial(MaterialAssetHandle Handle) const;
-    [[nodiscard]] u32 GetMaterialRefCount(MaterialAssetHandle Handle) const;
 
     [[nodiscard]] SkeletonLease LoadSkeletonAsync(std::string_view LogicalOrHashKey);
     [[nodiscard]] SkeletonLease LoadSkeletonSync(std::string_view LogicalOrHashKey);
     SkeletonLease RegisterMemorySkeleton(std::string_view LogicalKey, SkeletonAssetData Data);
-    [[nodiscard]] AssetLoadState GetSkeletonState(SkeletonAssetHandle Handle) const;
     [[nodiscard]] SkeletonAssetPtr GetSkeleton(SkeletonAssetHandle Handle) const;
-    [[nodiscard]] u32 GetSkeletonRefCount(SkeletonAssetHandle Handle) const;
 
     [[nodiscard]] AnimationLease LoadAnimationAsync(std::string_view LogicalOrHashKey);
     [[nodiscard]] AnimationLease LoadAnimationSync(std::string_view LogicalOrHashKey);
     AnimationLease RegisterMemoryAnimation(std::string_view LogicalKey, AnimationAssetData Data);
-    [[nodiscard]] AssetLoadState GetAnimationState(AnimationAssetHandle Handle) const;
     [[nodiscard]] AnimationAssetPtr GetAnimation(AnimationAssetHandle Handle) const;
-    [[nodiscard]] u32 GetAnimationRefCount(AnimationAssetHandle Handle) const;
 
-    void Wait(MeshAssetHandle Handle);
-    void Wait(TextureAssetHandle Handle);
-    void Wait(MaterialAssetHandle Handle);
-    void Wait(SkeletonAssetHandle Handle);
-    void Wait(AnimationAssetHandle Handle);
+    template <typename HandleType>
+    [[nodiscard]] AssetLoadState GetState(HandleType Handle) const;
+    template <typename HandleType>
+    [[nodiscard]] u32 GetRefCount(HandleType Handle) const;
+
+    template <typename HandleType>
+    void Wait(HandleType Handle);
     void WaitAllPending();
 
     u32 CollectUnreferenced();
@@ -165,16 +157,10 @@ private:
     template <typename HandleType>
     friend class AssetLease;
 
-    void Retain(MeshAssetHandle Handle);
-    void Retain(TextureAssetHandle Handle);
-    void Retain(MaterialAssetHandle Handle);
-    void Retain(SkeletonAssetHandle Handle);
-    void Retain(AnimationAssetHandle Handle);
-    void Release(MeshAssetHandle Handle);
-    void Release(TextureAssetHandle Handle);
-    void Release(MaterialAssetHandle Handle);
-    void Release(SkeletonAssetHandle Handle);
-    void Release(AnimationAssetHandle Handle);
+    template <typename HandleType>
+    void Retain(HandleType Handle);
+    template <typename HandleType>
+    void Release(HandleType Handle);
     template <typename HandleType>
     [[nodiscard]] AssetLease<HandleType> Adopt(HandleType Handle) const noexcept;
 

@@ -394,7 +394,8 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
     WorldRef.AddOrReplace<physics::ColliderComponent>(Table).HalfExtentsM = core::Vec3{1.0f, 0.02f, 1.0f};
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     CHECK(WorldRef.Get<world::TransformComponent>(Hero).Position.Y < FloorPosition.Y + 0.1);
-    REQUIRE(WorldRef.Despawn(Table));
+    REQUIRE(WorldRef.IsAlive(Table));
+    WorldRef.Despawn(Table);
 
     // 3. Verify a mid-ragdoll edit of the component's body values, Enabled=false recovery, and RemoveComponent
     // Jolt body cleanup (zero leaked ragdoll bodies)!

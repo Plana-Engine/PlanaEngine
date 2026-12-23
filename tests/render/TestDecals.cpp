@@ -150,7 +150,8 @@ TEST_CASE("A decal colors the surfaces in its box that face it", "[render][decal
     CHECK(test::MeanAbsoluteDifference(Capture(), Plain) < 0.002);
     REQUIRE(Engine.PatchTuning("render", core::Json{{"max_decals", 256}}));
     CHECK(MeanLitColor(Capture(), Plain).g > PlainColor.g);
-    CHECK(SimWorld.Despawn(Green));
+    CHECK(SimWorld.IsAlive(Green));
+    SimWorld.Despawn(Green);
 
     SimWorld.Get<world::DecalComponent>(Red).Opacity = 0.0f;
     CHECK(test::MeanAbsoluteDifference(Capture(), Plain) < 0.002);
@@ -161,7 +162,8 @@ TEST_CASE("A decal colors the surfaces in its box that face it", "[render][decal
         SimWorld.Set(Red, Edited);
     }
     CHECK(test::MeanAbsoluteDifference(Capture(), Plain) < 0.002);
-    CHECK(SimWorld.Despawn(Red));
+    CHECK(SimWorld.IsAlive(Red));
+    SimWorld.Despawn(Red);
     CHECK(test::MeanAbsoluteDifference(Capture(), Plain) < 0.002);
 
     CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
@@ -235,7 +237,7 @@ TEST_CASE("Wet ground darkens before it shines, and standing water mirrors the s
         REQUIRE(Engine.StepFrames(4) == 4ULL);
         render::ImageRgba8 Image{};
         REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
-        (void)test::SaveTestImage(std::format("wet_ground_{:.2f}", WetnessRatio), Image);
+        test::SaveTestImage(std::format("wet_ground_{:.2f}", WetnessRatio), Image);
         const auto Green = [&Image](u32 X, u32 Y) {
             return static_cast<i32>(Image.Pixels[(static_cast<usize>(Y) * Image.Width + X) * 4u + 1u]);
         };

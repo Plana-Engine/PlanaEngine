@@ -23,16 +23,19 @@ namespace plana::agent {
 namespace {
 
 [[nodiscard]] core::Result<UnsavedEditsFile::Leftover> ReadLeftover(const std::string& Text) {
-    const std::optional<core::Json> Root = core::Json::Parse(Text);
-    if (!Root.has_value() || !Root->IsObject()) {
+    const core::Result<core::Json> Root = core::Json::Parse(Text);
+    if (!Root) {
+        return core::Fail(Root.error());
+    }
+    if (!Root->IsObject()) {
         return core::Fail(core::ErrorCode::InvalidData, "not a JSON object");
     }
     UnsavedEditsFile::Leftover Read;
     core::JsonObjectReader Reader(*Root, "unsaved edits");
     Reader.ReadRequired("scene_path", Read.ScenePath);
-    Reader.ReadRaw("scene_edits", Read.SceneEdits);
-    Reader.ReadRaw("tunings", Read.Tunings);
-    Reader.ReadRaw("materials", Read.Materials);
+    Reader.Read("scene_edits", Read.SceneEdits);
+    Reader.Read("tunings", Read.Tunings);
+    Reader.Read("materials", Read.Materials);
     if (core::Result<void> Done = Reader.Finish(); !Done) {
         return core::Fail(std::move(Done).error());
     }
@@ -51,8 +54,8 @@ namespace {
     if (!SourceRuntime.GetVfs().Exists(Path)) {
         return FileJson["values"].IsEmpty();
     }
-    const core::Result<std::string> Text = SourceRuntime.GetVfs().ReadText(Path);
-    return Text && core::Json::Parse(*Text) == FileJson;
+    const core::Result<core::Json> InFile = SourceRuntime.GetVfs().ReadJson(Path);
+    return InFile && *InFile == FileJson;
 }
 
 [[nodiscard]] core::Json DescribeTunings(
@@ -132,7 +135,7 @@ void UnsavedEditsFile::Update(
     Changed = false;
     NextWrite = Now + WriteInterval;
     for (const UndoStep& Step : Undo.GetSteps()) {
-        for (const auto& [Name, Before] : Step.GetTuningBefore()) {
+        for (const auto& [Name, Fields] : Step.GetTuningFieldsBefore()) {
             ChangedTunings.insert(Name);
         }
     }
@@ -197,8 +200,11 @@ core::Result<core::Json> UnsavedEditsFile::RestoreLeftover(runtime::Runtime& Tar
             Problems.PushBack(Replaced.error().Message);
         }
     }
-    if (const core::Result<void> Restored = RestoreMaterialOverrides(TargetRuntime, Found->Materials); !Restored) {
-        Problems.PushBack(Restored.error().Message);
+    ResetMaterialOverrides(TargetRuntime, {});
+    for (const auto& [Path, Look] : std::as_const(Found->Materials).Members()) {
+        if (const core::Result<void> Restored = RestoreMaterialLook(TargetRuntime, Path, Look); !Restored) {
+            Problems.PushBack(Restored.error().Message);
+        }
     }
     core::Json Result{
         {"scene_path", Found->ScenePath},

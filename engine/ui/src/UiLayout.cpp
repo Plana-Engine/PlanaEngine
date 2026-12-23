@@ -1,12 +1,14 @@
 #include <yoga/Yoga.h>
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <limits>
 #include <optional>
 #include <ranges>
+#include <string>
+#include <type_traits>
 #include <unordered_map>
+#include <utility>
 #include <vector>
 
 #include "UiSystems.h"
@@ -87,22 +89,72 @@ using LayoutWorld = world::SystemWorld<
         InteractionRuntimeComponent,
         TabsComponent,
         TabPageComponent,
-        UiListRuntimeComponent>,
+        UiListRuntimeComponent,
+        UiFileOrder>,
     world::Writes<NodeRuntimeComponent, UiLayoutService, UiTextService>>;
 
-constexpr std::array<YGEdge, 4> Edges = {YGEdgeLeft, YGEdgeTop, YGEdgeRight, YGEdgeBottom};
+// How Yoga takes one length of a node. KeyTypes names which one, such as a YGEdge.
+template <typename... KeyTypes>
+struct LengthSetters {
+    void (*SetPixels)(YGNodeRef, KeyTypes..., float) = nullptr;
+    void (*SetPercent)(YGNodeRef, KeyTypes..., float) = nullptr;
+    void (*SetAuto)(YGNodeRef, KeyTypes...) = nullptr;
+    f32 AutoPixels = YGUndefined;  // Auto for a length Yoga has no auto of
+};
 
-template <typename PixelsSetter, typename PercentSetter, typename AutoSetter>
-void SetLength(const UiLength& Value, f32 Factor, PixelsSetter&& Pixels, PercentSetter&& Percent, AutoSetter&& Auto) {
+constexpr LengthSetters<> SetWidth{&YGNodeStyleSetWidth, &YGNodeStyleSetWidthPercent, &YGNodeStyleSetWidthAuto};
+constexpr LengthSetters<> SetHeight{&YGNodeStyleSetHeight, &YGNodeStyleSetHeightPercent, &YGNodeStyleSetHeightAuto};
+constexpr LengthSetters<> SetMinWidth{&YGNodeStyleSetMinWidth, &YGNodeStyleSetMinWidthPercent};
+constexpr LengthSetters<> SetMinHeight{&YGNodeStyleSetMinHeight, &YGNodeStyleSetMinHeightPercent};
+constexpr LengthSetters<> SetMaxWidth{&YGNodeStyleSetMaxWidth, &YGNodeStyleSetMaxWidthPercent};
+constexpr LengthSetters<> SetMaxHeight{&YGNodeStyleSetMaxHeight, &YGNodeStyleSetMaxHeightPercent};
+constexpr LengthSetters<> SetFlexBasis{
+    &YGNodeStyleSetFlexBasis,
+    &YGNodeStyleSetFlexBasisPercent,
+    &YGNodeStyleSetFlexBasisAuto,
+};
+constexpr LengthSetters<YGEdge> SetPosition{
+    &YGNodeStyleSetPosition,
+    &YGNodeStyleSetPositionPercent,
+    &YGNodeStyleSetPositionAuto,
+};
+constexpr LengthSetters<YGEdge> SetMargin{
+    &YGNodeStyleSetMargin,
+    &YGNodeStyleSetMarginPercent,
+    &YGNodeStyleSetMarginAuto,
+};
+constexpr LengthSetters<YGEdge> SetPadding{
+    .SetPixels = &YGNodeStyleSetPadding,
+    .SetPercent = &YGNodeStyleSetPaddingPercent,
+    .AutoPixels = 0.0f,
+};
+constexpr LengthSetters<YGGutter> SetGap{
+    .SetPixels = &YGNodeStyleSetGap,
+    .SetPercent = &YGNodeStyleSetGapPercent,
+    .AutoPixels = 0.0f,
+};
+
+template <typename... KeyTypes>
+void SetLength(
+    YGNodeRef Node,
+    const LengthSetters<KeyTypes...>& Set,
+    std::type_identity_t<KeyTypes>... Key,
+    const UiLength& Value,
+    f32 Factor
+) {
     switch (Value.Kind) {
         case UiLength::Unit::Auto:
-            Auto();
+            if (Set.SetAuto != nullptr) {
+                Set.SetAuto(Node, Key...);
+            } else {
+                Set.SetPixels(Node, Key..., Set.AutoPixels);
+            }
             return;
         case UiLength::Unit::Px:
-            Pixels(Value.Value * Factor);
+            Set.SetPixels(Node, Key..., Value.Value * Factor);
             return;
         case UiLength::Unit::Percent:
-            Percent(Value.Value);
+            Set.SetPercent(Node, Key..., Value.Value);
             return;
     }
 }
@@ -120,7 +172,7 @@ YGAlign ToYoga(UiAlignItems Value) {
         case UiAlignItems::Baseline:
             return YGAlignBaseline;
     }
-    return YGAlignStretch;
+    std::unreachable();
 }
 
 YGAlign ToYoga(UiAlignSelf Value) {
@@ -138,7 +190,7 @@ YGAlign ToYoga(UiAlignSelf Value) {
         case UiAlignSelf::Baseline:
             return YGAlignBaseline;
     }
-    return YGAlignAuto;
+    std::unreachable();
 }
 
 YGAlign ToYoga(UiAlignContent Value) {
@@ -158,7 +210,7 @@ YGAlign ToYoga(UiAlignContent Value) {
         case UiAlignContent::SpaceEvenly:
             return YGAlignSpaceEvenly;
     }
-    return YGAlignFlexStart;
+    std::unreachable();
 }
 
 YGJustify ToYoga(UiJustifyContent Value) {
@@ -176,7 +228,7 @@ YGJustify ToYoga(UiJustifyContent Value) {
         case UiJustifyContent::SpaceEvenly:
             return YGJustifySpaceEvenly;
     }
-    return YGJustifyFlexStart;
+    std::unreachable();
 }
 
 YGFlexDirection ToYoga(UiFlexDirection Value) {
@@ -190,7 +242,7 @@ YGFlexDirection ToYoga(UiFlexDirection Value) {
         case UiFlexDirection::ColumnReverse:
             return YGFlexDirectionColumnReverse;
     }
-    return YGFlexDirectionRow;
+    std::unreachable();
 }
 
 YGWrap ToYoga(UiFlexWrap Value) {
@@ -202,186 +254,34 @@ YGWrap ToYoga(UiFlexWrap Value) {
         case UiFlexWrap::WrapReverse:
             return YGWrapWrapReverse;
     }
-    return YGWrapNoWrap;
+    std::unreachable();
 }
 
-std::array<const UiLength*, 4> EdgeValues(const UiEdges& Value) {
-    return {&Value.Left, &Value.Top, &Value.Right, &Value.Bottom};
+void SetEdges(YGNodeRef Node, const LengthSetters<YGEdge>& Set, const UiEdges& Value, f32 Factor) {
+    SetLength(Node, Set, YGEdgeLeft, Value.Left, Factor);
+    SetLength(Node, Set, YGEdgeTop, Value.Top, Factor);
+    SetLength(Node, Set, YGEdgeRight, Value.Right, Factor);
+    SetLength(Node, Set, YGEdgeBottom, Value.Bottom, Factor);
 }
 
-void ApplyEdges(YGNodeRef Node, const NodeComponent& Style, f32 Factor) {
-    const std::array<const UiLength*, 4> Positions = {&Style.Left, &Style.Top, &Style.Right, &Style.Bottom};
-    const std::array<const UiLength*, 4> Margins = EdgeValues(Style.Margin);
-    const std::array<const UiLength*, 4> Paddings = EdgeValues(Style.Padding);
-    const std::array<f32, 4> Borders = {
-        Style.Border.LeftPixels,
-        Style.Border.TopPixels,
-        Style.Border.RightPixels,
-        Style.Border.BottomPixels,
-    };
-    for (usize Index = 0; Index < Edges.size(); ++Index) {
-        const YGEdge Edge = Edges[Index];
-        SetLength(
-            *Positions[Index],
-            Factor,
-            [&](f32 Pixels) {
-                YGNodeStyleSetPosition(Node, Edge, Pixels);
-            },
-            [&](f32 Percent) {
-                YGNodeStyleSetPositionPercent(Node, Edge, Percent);
-            },
-            [&] {
-                YGNodeStyleSetPositionAuto(Node, Edge);
-            }
-        );
-        SetLength(
-            *Margins[Index],
-            Factor,
-            [&](f32 Pixels) {
-                YGNodeStyleSetMargin(Node, Edge, Pixels);
-            },
-            [&](f32 Percent) {
-                YGNodeStyleSetMarginPercent(Node, Edge, Percent);
-            },
-            [&] {
-                YGNodeStyleSetMarginAuto(Node, Edge);
-            }
-        );
-        SetLength(
-            *Paddings[Index],
-            Factor,
-            [&](f32 Pixels) {
-                YGNodeStyleSetPadding(Node, Edge, Pixels);
-            },
-            [&](f32 Percent) {
-                YGNodeStyleSetPaddingPercent(Node, Edge, Percent);
-            },
-            [&] {
-                YGNodeStyleSetPadding(Node, Edge, 0.0f);
-            }
-        );
-        YGNodeStyleSetBorder(Node, Edge, Borders[Index] * Factor);
-    }
-}
-
-void ApplySizes(YGNodeRef Node, const NodeComponent& Style, f32 Factor) {
-    SetLength(
-        Style.Width,
-        Factor,
-        [&](f32 Pixels) {
-            YGNodeStyleSetWidth(Node, Pixels);
-        },
-        [&](f32 Percent) {
-            YGNodeStyleSetWidthPercent(Node, Percent);
-        },
-        [&] {
-            YGNodeStyleSetWidthAuto(Node);
-        }
-    );
-    SetLength(
-        Style.Height,
-        Factor,
-        [&](f32 Pixels) {
-            YGNodeStyleSetHeight(Node, Pixels);
-        },
-        [&](f32 Percent) {
-            YGNodeStyleSetHeightPercent(Node, Percent);
-        },
-        [&] {
-            YGNodeStyleSetHeightAuto(Node);
-        }
-    );
-    SetLength(
-        Style.MinWidth,
-        Factor,
-        [&](f32 Pixels) {
-            YGNodeStyleSetMinWidth(Node, Pixels);
-        },
-        [&](f32 Percent) {
-            YGNodeStyleSetMinWidthPercent(Node, Percent);
-        },
-        [&] {
-            YGNodeStyleSetMinWidth(Node, YGUndefined);
-        }
-    );
-    SetLength(
-        Style.MinHeight,
-        Factor,
-        [&](f32 Pixels) {
-            YGNodeStyleSetMinHeight(Node, Pixels);
-        },
-        [&](f32 Percent) {
-            YGNodeStyleSetMinHeightPercent(Node, Percent);
-        },
-        [&] {
-            YGNodeStyleSetMinHeight(Node, YGUndefined);
-        }
-    );
-    SetLength(
-        Style.MaxWidth,
-        Factor,
-        [&](f32 Pixels) {
-            YGNodeStyleSetMaxWidth(Node, Pixels);
-        },
-        [&](f32 Percent) {
-            YGNodeStyleSetMaxWidthPercent(Node, Percent);
-        },
-        [&] {
-            YGNodeStyleSetMaxWidth(Node, YGUndefined);
-        }
-    );
-    SetLength(
-        Style.MaxHeight,
-        Factor,
-        [&](f32 Pixels) {
-            YGNodeStyleSetMaxHeight(Node, Pixels);
-        },
-        [&](f32 Percent) {
-            YGNodeStyleSetMaxHeightPercent(Node, Percent);
-        },
-        [&] {
-            YGNodeStyleSetMaxHeight(Node, YGUndefined);
-        }
-    );
-    SetLength(
-        Style.FlexBasis,
-        Factor,
-        [&](f32 Pixels) {
-            YGNodeStyleSetFlexBasis(Node, Pixels);
-        },
-        [&](f32 Percent) {
-            YGNodeStyleSetFlexBasisPercent(Node, Percent);
-        },
-        [&] {
-            YGNodeStyleSetFlexBasisAuto(Node);
-        }
-    );
-    SetLength(
-        Style.RowGap,
-        Factor,
-        [&](f32 Pixels) {
-            YGNodeStyleSetGap(Node, YGGutterRow, Pixels);
-        },
-        [&](f32 Percent) {
-            YGNodeStyleSetGapPercent(Node, YGGutterRow, Percent);
-        },
-        [&] {
-            YGNodeStyleSetGap(Node, YGGutterRow, 0.0f);
-        }
-    );
-    SetLength(
-        Style.ColumnGap,
-        Factor,
-        [&](f32 Pixels) {
-            YGNodeStyleSetGap(Node, YGGutterColumn, Pixels);
-        },
-        [&](f32 Percent) {
-            YGNodeStyleSetGapPercent(Node, YGGutterColumn, Percent);
-        },
-        [&] {
-            YGNodeStyleSetGap(Node, YGGutterColumn, 0.0f);
-        }
-    );
+void ApplyLengths(YGNodeRef Node, const NodeComponent& Style, f32 Factor) {
+    const UiEdges Positions{.Left = Style.Left, .Right = Style.Right, .Top = Style.Top, .Bottom = Style.Bottom};
+    SetEdges(Node, SetPosition, Positions, Factor);
+    SetEdges(Node, SetMargin, Style.Margin, Factor);
+    SetEdges(Node, SetPadding, Style.Padding, Factor);
+    YGNodeStyleSetBorder(Node, YGEdgeLeft, Style.Border.LeftPixels * Factor);
+    YGNodeStyleSetBorder(Node, YGEdgeTop, Style.Border.TopPixels * Factor);
+    YGNodeStyleSetBorder(Node, YGEdgeRight, Style.Border.RightPixels * Factor);
+    YGNodeStyleSetBorder(Node, YGEdgeBottom, Style.Border.BottomPixels * Factor);
+    SetLength(Node, SetWidth, Style.Width, Factor);
+    SetLength(Node, SetHeight, Style.Height, Factor);
+    SetLength(Node, SetMinWidth, Style.MinWidth, Factor);
+    SetLength(Node, SetMinHeight, Style.MinHeight, Factor);
+    SetLength(Node, SetMaxWidth, Style.MaxWidth, Factor);
+    SetLength(Node, SetMaxHeight, Style.MaxHeight, Factor);
+    SetLength(Node, SetFlexBasis, Style.FlexBasis, Factor);
+    SetLength(Node, SetGap, YGGutterRow, Style.RowGap, Factor);
+    SetLength(Node, SetGap, YGGutterColumn, Style.ColumnGap, Factor);
 }
 
 void ApplyStyle(YGNodeRef Node, const NodeComponent& Style, f32 Factor) {
@@ -401,8 +301,7 @@ void ApplyStyle(YGNodeRef Node, const NodeComponent& Style, f32 Factor) {
     const bool Scrolls = Style.OverflowX == UiOverflow::Scroll || Style.OverflowY == UiOverflow::Scroll;
     const bool Clips = Style.OverflowX != UiOverflow::Visible || Style.OverflowY != UiOverflow::Visible;
     YGNodeStyleSetOverflow(Node, Scrolls ? YGOverflowScroll : (Clips ? YGOverflowHidden : YGOverflowVisible));
-    ApplyEdges(Node, Style, Factor);
-    ApplySizes(Node, Style, Factor);
+    ApplyLengths(Node, Style, Factor);
 }
 
 using LayoutEntry = UiLayoutService::Entry;
@@ -423,19 +322,21 @@ bool IsUnselectedPage(LayoutWorld& World, world::EntityId Entity) {
     return Tabs != nullptr && Tabs->Selected != Page->Name;
 }
 
-// Storage order changes as entities despawn, so a list's rows follow the list's own item order instead.
-void PutRowsInListOrder(LayoutWorld& World, const UiListRuntimeComponent& Rows, std::vector<LayoutEntry*>& Children) {
-    std::unordered_map<u64, usize> Places;
-    for (usize Place = 0; Place < Rows.Items.size(); ++Place) {
-        if (const world::EntityId Row = World.Resolve(Rows.Items[Place]); Row.IsValid()) {
-            Places.emplace(Row.Pack64(), Place);
+// Entities are visited in id order, and a new one takes the lowest free id. So children follow the order of their
+// list's items, or of their file.
+void SortChildren(LayoutWorld& World, const LayoutEntry& Parent, std::vector<LayoutEntry*>& Children) {
+    std::unordered_map<u64, usize> RowPlaces;
+    if (const auto* Rows = World.TryGet<UiListRuntimeComponent>(Parent.Entity); Rows != nullptr) {
+        for (const world::EntityRef& Row : Rows->Items) {
+            RowPlaces.emplace(World.Resolve(Row).Pack64(), RowPlaces.size());
         }
     }
-    const auto PlaceOf = [&Places](const LayoutEntry* Child) {
+    const std::unordered_map<u64, usize>& Places =
+        RowPlaces.empty() ? World.GetResource<UiFileOrder>().PlaceOf : RowPlaces;
+    std::ranges::stable_sort(Children, {}, [&Places](const LayoutEntry* Child) {
         const auto Found = Places.find(Child->Entity.Pack64());
-        return Found != Places.end() ? Found->second : Places.size();
-    };
-    std::ranges::stable_sort(Children, {}, PlaceOf);
+        return Found != Places.end() ? Found->second : std::numeric_limits<usize>::max();
+    });
 }
 
 void CollectTree(LayoutWorld& World, UiLayoutService& Layout, u64 Frame, f32 Factor) {
@@ -461,8 +362,7 @@ void CollectTree(LayoutWorld& World, UiLayoutService& Layout, u64 Frame, f32 Fac
             Item.StyleFactor = Factor;
         }
         Layout.Nodes.push_back(&Item);
-        const auto* Parent = World.TryGet<world::ChildOfComponent>(Entity);
-        const world::EntityId ParentEntity = Parent != nullptr ? World.Resolve(Parent->Parent) : world::EntityId{};
+        const world::EntityId ParentEntity = ParentOf(World, Entity);
         if (ParentEntity.IsValid() && World.Has<NodeComponent>(ParentEntity)) {
             if (!World.Has<TextComponent>(ParentEntity)) {
                 Layout.Acquire(ParentEntity).Children.push_back(&Item);
@@ -472,9 +372,7 @@ void CollectTree(LayoutWorld& World, UiLayoutService& Layout, u64 Frame, f32 Fac
         }
     });
     for (LayoutEntry* Parent : Layout.Nodes) {
-        if (const auto* Rows = World.TryGet<UiListRuntimeComponent>(Parent->Entity); Rows != nullptr) {
-            PutRowsInListOrder(World, *Rows, Parent->Children);
-        }
+        SortChildren(World, *Parent, Parent->Children);
     }
 }
 
@@ -492,6 +390,9 @@ void LinkChildren(const UiLayoutService& Layout) {
         }
     }
     for (const LayoutEntry* Parent : Changed) {
+        if (!Parent->Children.empty()) {
+            YGNodeSetMeasureFunc(Parent->Node, nullptr);  // a node that was a text; Yoga allows it no children
+        }
         for (usize Index = 0; Index < Parent->Children.size(); ++Index) {
             YGNodeInsertChild(Parent->Node, Parent->Children[Index]->Node, Index);
         }
@@ -500,7 +401,7 @@ void LinkChildren(const UiLayoutService& Layout) {
 
 YGSize MeasureText(YGNodeConstRef Node, float Width, YGMeasureMode WidthMode, float, YGMeasureMode) {
     const auto* Item = static_cast<const UiTextService::Entry*>(YGNodeGetContext(Node));
-    if (Item == nullptr || Item->EmPixels <= 0.0f) {
+    if (Item == nullptr || Item->Measured.EmPixels <= 0.0f) {
         return YGSize{.width = 0.0f, .height = 0.0f};
     }
     // Yoga measures an absolute node before it applies the node's max width, which would leave the height of one line.
@@ -513,60 +414,59 @@ YGSize MeasureText(YGNodeConstRef Node, float Width, YGMeasureMode WidthMode, fl
         WidthMode = YGMeasureModeAtMost;
     }
     const f32 MaxWidthEm =
-        WidthMode == YGMeasureModeUndefined ? std::numeric_limits<f32>::infinity() : Width / Item->EmPixels;
-    const std::vector<UiTextLine> Lines = BreakTextLines(Item->Shaped, MaxWidthEm, Item->LineBreak);
+        WidthMode == YGMeasureModeUndefined ? std::numeric_limits<f32>::infinity() : Width / Item->Measured.EmPixels;
+    const std::vector<UiTextLine> Lines = BreakTextLines(Item->Shaped, MaxWidthEm, Item->Measured.LineBreak);
     f32 WidestEm = 0.0f;
     for (const UiTextLine& Line : Lines) {
         WidestEm = std::max(WidestEm, Line.WidthEm);
     }
-    f32 TextWidth = std::ceil(WidestEm * Item->EmPixels);
+    f32 TextWidth = std::ceil(WidestEm * Item->Measured.EmPixels);
     if (WidthMode == YGMeasureModeExactly) {
         TextWidth = Width;
     } else if (WidthMode == YGMeasureModeAtMost) {
         TextWidth = std::min(TextWidth, Width);
     }
-    return YGSize{.width = TextWidth, .height = std::ceil(static_cast<f32>(Lines.size()) * Item->LineHeightPixels)};
+    return YGSize{
+        .width = TextWidth,
+        .height = std::ceil(static_cast<f32>(Lines.size()) * Item->Measured.LineHeightPixels)
+    };
+}
+
+const UiTextStyle* FindShownTextStyle(LayoutWorld& World, world::EntityId Entity, UiTextService& Text) {
+    const auto* Source = World.TryGet<TextComponent>(Entity);
+    if (Source == nullptr || !World.Has<TextRuntimeComponent>(Entity)) {
+        return nullptr;
+    }
+    const UiTextStyle* Style = World.GetResource<UiStyles>().FindText(Source->Style);
+    if (Style == nullptr && Text.ReportOnce("text style", Source->Style)) {
+        PLANA_LOG_ERROR("Text style '{}' does not exist; the text is not shown", Source->Style.GetText());
+    }
+    return Style;
 }
 
 void ApplyTextMeasures(LayoutWorld& World, UiLayoutService& Layout, UiTextService& Text, u64 Frame, f32 Factor) {
     for (const LayoutEntry* Entry : Layout.Nodes) {
-        const world::EntityId Entity = Entry->Entity;
         YGNodeRef Node = Entry->Node;
-        const auto* Resolved = World.TryGet<TextRuntimeComponent>(Entity);
-        if (Resolved == nullptr) {
-            if (YGNodeHasMeasureFunc(Node)) {
-                YGNodeSetMeasureFunc(Node, nullptr);
-                YGNodeSetContext(Node, nullptr);
-            }
-            continue;
-        }
-        const TextComponent* Source = World.TryGet<TextComponent>(Entity);
-        const UiTextStyle* Style = Source != nullptr ? World.GetResource<UiStyles>().FindText(Source->Style) : nullptr;
+        const UiTextStyle* Style = FindShownTextStyle(World, Entry->Entity, Text);
         if (Style == nullptr) {
-            if (Source != nullptr && Text.ReportOnce("text style", Source->Style)) {
-                PLANA_LOG_ERROR("Text style '{}' does not exist; the text is not shown", Source->Style.GetText());
-            }
             if (YGNodeHasMeasureFunc(Node)) {
                 YGNodeSetMeasureFunc(Node, nullptr);
                 YGNodeSetContext(Node, nullptr);
             }
             continue;
         }
-        const auto* TextLayout = World.TryGet<TextLayoutComponent>(Entity);
-        const UiTextStyle& UsedFont = *Style;
-        UiTextService::Entry& Item = Text.Shape(Entity, Resolved->String, UsedFont.Font, Frame);
-        const u64 Revision = Item.ShapeRevision;
-        const f32 EmPixels = UsedFont.SizePixels * Factor;
-        const f32 LineHeightPixels = EmPixels * UsedFont.LineHeightFactor;
-        const UiLineBreak LineBreak = TextLayout != nullptr ? TextLayout->LineBreak : UiLineBreak::WordOrCharacter;
-        const bool Changed = YGNodeGetContext(Node) != &Item || !YGNodeHasMeasureFunc(Node) ||
-            Item.MeasuredShapeRevision != Revision || Item.EmPixels != EmPixels ||
-            Item.LineHeightPixels != LineHeightPixels || Item.LineBreak != LineBreak;
-        Item.EmPixels = EmPixels;
-        Item.LineHeightPixels = LineHeightPixels;
-        Item.LineBreak = LineBreak;
-        Item.MeasuredShapeRevision = Revision;
-        if (Changed) {
+        const std::string& String = World.Get<TextRuntimeComponent>(Entry->Entity).String;
+        const auto* TextLayout = World.TryGet<TextLayoutComponent>(Entry->Entity);
+        UiTextService::Entry& Item = Text.Shape(Entry->Entity, String, Style->Font, Frame);
+        const f32 EmPixels = Style->SizePixels * Factor;
+        const UiTextService::Measure Wanted{
+            .ShapeRevision = Item.ShapeRevision,
+            .EmPixels = EmPixels,
+            .LineHeightPixels = EmPixels * Style->LineHeightFactor,
+            .LineBreak = TextLayout != nullptr ? TextLayout->LineBreak : UiLineBreak::WordOrCharacter,
+        };
+        if (YGNodeGetContext(Node) != &Item || !YGNodeHasMeasureFunc(Node) || Item.Measured != Wanted) {
+            Item.Measured = Wanted;
             YGNodeSetContext(Node, &Item);
             YGNodeSetMeasureFunc(Node, &MeasureText);
             YGNodeMarkDirty(Node);
@@ -587,7 +487,7 @@ bool IsShownBy(const world::VisibilityComponent* Visibility, bool ParentShown) {
         case world::Visibility::Hidden:
             return false;
     }
-    return ParentShown;
+    std::unreachable();
 }
 
 struct PlaceFrame {
@@ -678,22 +578,98 @@ std::optional<core::Vec2> ProjectAnchor(
 }
 
 bool IsOpened(LayoutWorld& World, world::EntityId Entity) {
-    const bool Popup = World.Has<PopupComponent>(Entity);
-    const bool Tooltip = World.Has<TooltipComponent>(Entity);
-    if (!Popup && !Tooltip) {
-        return true;
-    }
-    const auto* Parent = World.TryGet<world::ChildOfComponent>(Entity);
-    if (Parent == nullptr) {
-        return false;
-    }
-    if (Tooltip) {
-        const auto* Pointed = World.TryGet<InteractionRuntimeComponent>(Parent->Parent);
+    const world::EntityId Parent = ParentOf(World, Entity);
+    if (World.Has<TooltipComponent>(Entity)) {
+        const auto* Pointed = World.TryGet<InteractionRuntimeComponent>(Parent);
         return Pointed != nullptr && Pointed->Value == UiInteraction::Hovered;
     }
-    const auto* Dropdown = World.TryGet<DropdownRuntimeComponent>(Parent->Parent);
-    const auto* Menu = World.TryGet<MenuRuntimeComponent>(Parent->Parent);
-    return (Dropdown != nullptr && Dropdown->Open) || (Menu != nullptr && Menu->Open);
+    if (World.Has<PopupComponent>(Entity)) {
+        const auto* Dropdown = World.TryGet<DropdownRuntimeComponent>(Parent);
+        const auto* Menu = World.TryGet<MenuRuntimeComponent>(Parent);
+        return (Dropdown != nullptr && Dropdown->Open) || (Menu != nullptr && Menu->Open);
+    }
+    return true;
+}
+
+core::Vec2 ContentSize(LayoutWorld& World, const LayoutEntry& Item, const NodeRuntimeComponent& Placed, f32 Factor) {
+    core::Vec2 Size = MeasureContent(Item);
+    const auto* Rows = World.TryGet<UiListRuntimeComponent>(Item.Entity);
+    if (Rows != nullptr && Rows->RowHeightPixels > 0.0f) {
+        const f32 AllRows = static_cast<f32>(Rows->ItemCount) * Rows->RowHeightPixels * Factor;
+        Size.y = Placed.PaddingPixels.y + AllRows + Placed.PaddingPixels.w;
+    }
+    return Size;
+}
+
+// Where a node goes, or empty when it is anchored to a world position out of view.
+std::optional<core::Vec2> NodePosition(
+    LayoutWorld& World,
+    const LayoutEntry& Item,
+    core::Vec2 ParentPositionPixels,
+    core::Vec2 SizePixels,
+    core::Vec2 DisplayPixels
+) {
+    core::Vec2 Position =
+        ParentPositionPixels + core::Vec2{YGNodeLayoutGetLeft(Item.Node), YGNodeLayoutGetTop(Item.Node)};
+    if (const auto* Anchor = World.TryGet<UiWorldAnchorComponent>(Item.Entity); Anchor != nullptr) {
+        const std::optional<core::Vec2> Seen = ProjectAnchor(*Anchor, World.GetResource<UiWorldView>(), DisplayPixels);
+        if (!Seen.has_value()) {
+            return std::nullopt;
+        }
+        Position = *Seen - (SizePixels * 0.5f);
+    }
+    if (World.Has<TooltipComponent>(Item.Entity)) {
+        Position = glm::max(glm::min(Position, DisplayPixels - SizePixels), core::Vec2{0.0f, 0.0f});
+    }
+    return Position;
+}
+
+// Writes where the node goes and returns the frame of its children.
+PlaceFrame PlaceNode(
+    LayoutWorld& World,
+    const PlaceFrame& Frame,
+    NodeRuntimeComponent& Placed,
+    core::Vec2 DisplayPixels,
+    f32 Factor
+) {
+    const LayoutEntry& Item = *Frame.Item;
+    const NodeComponent& Style = Item.Style;
+    YGNodeRef Node = Item.Node;
+    const bool LeavesClip = World.Has<GlobalZIndexComponent>(Item.Entity);
+    const bool Displayed = Frame.ParentDisplayed && Style.Display == UiDisplay::Flex;
+    Placed.SizePixels = core::Vec2{YGNodeLayoutGetWidth(Node), YGNodeLayoutGetHeight(Node)};
+    const std::optional<core::Vec2> Position =
+        NodePosition(World, Item, Frame.ParentPositionPixels, Placed.SizePixels, DisplayPixels);
+    Placed.PositionPixels =
+        Position.value_or(Frame.ParentPositionPixels + core::Vec2{YGNodeLayoutGetLeft(Node), YGNodeLayoutGetTop(Node)});
+    Placed.BorderPixels = core::Vec4{
+        YGNodeLayoutGetBorder(Node, YGEdgeLeft),
+        YGNodeLayoutGetBorder(Node, YGEdgeTop),
+        YGNodeLayoutGetBorder(Node, YGEdgeRight) - Item.ScrollBarPixels,
+        YGNodeLayoutGetBorder(Node, YGEdgeBottom),
+    };
+    Placed.PaddingPixels = core::Vec4{
+        YGNodeLayoutGetPadding(Node, YGEdgeLeft),
+        YGNodeLayoutGetPadding(Node, YGEdgeTop),
+        YGNodeLayoutGetPadding(Node, YGEdgeRight),
+        YGNodeLayoutGetPadding(Node, YGEdgeBottom),
+    };
+    Placed.BorderRadiusPixels = Style.BorderRadiusPixels * Factor;
+    Placed.Shown = Displayed && Position.has_value() && IsOpened(World, Item.Entity) &&
+        IsShownBy(World.TryGet<world::VisibilityComponent>(Item.Entity), Frame.ParentShown);
+    Placed.ClipMinPixels = LeavesClip ? core::Vec2{0.0f, 0.0f} : Frame.ClipMinPixels;
+    Placed.ClipMaxPixels = LeavesClip ? DisplayPixels : Frame.ClipMaxPixels;
+    Placed.ContentSizePixels = ContentSize(World, Item, Placed, Factor);
+    Placed.ScrollOffsetPixels = ApplyScroll(Style, Placed, World.TryGet<ScrollPositionComponent>(Item.Entity), Factor);
+    PlaceFrame Children{
+        .ParentPositionPixels = Placed.PositionPixels - Placed.ScrollOffsetPixels,
+        .ClipMinPixels = Placed.ClipMinPixels,
+        .ClipMaxPixels = Placed.ClipMaxPixels,
+        .ParentShown = Placed.Shown,
+        .ParentDisplayed = Displayed,
+    };
+    ClipChildren(Style, Placed, Children);
+    return Children;
 }
 
 void PlaceTree(LayoutWorld& World, const LayoutEntry* Root, core::Vec2 Origin, core::Vec2 DisplayPixels, f32 Factor) {
@@ -701,70 +677,13 @@ void PlaceTree(LayoutWorld& World, const LayoutEntry* Root, core::Vec2 Origin, c
         PlaceFrame{.Item = Root, .ParentPositionPixels = Origin, .ClipMaxPixels = DisplayPixels},
     };
     while (!Stack.empty()) {
-        PlaceFrame Frame = Stack.back();
+        const PlaceFrame Frame = Stack.back();
         Stack.pop_back();
-        const world::EntityId Entity = Frame.Item->Entity;
-        if (World.Has<GlobalZIndexComponent>(Entity)) {
-            Frame.ClipMinPixels = core::Vec2{0.0f, 0.0f};
-            Frame.ClipMaxPixels = DisplayPixels;
-        }
-        YGNodeRef Node = Frame.Item->Node;
-        const NodeComponent* Style = &Frame.Item->Style;
-        auto* Placed = World.TryGet<NodeRuntimeComponent>(Entity);
+        auto* Placed = World.TryGet<NodeRuntimeComponent>(Frame.Item->Entity);
         if (Placed == nullptr) {
             continue;
         }
-        const bool Displayed = Frame.ParentDisplayed && Style->Display == UiDisplay::Flex;
-        Placed->SizePixels = core::Vec2{YGNodeLayoutGetWidth(Node), YGNodeLayoutGetHeight(Node)};
-        core::Vec2 Position =
-            Frame.ParentPositionPixels + core::Vec2{YGNodeLayoutGetLeft(Node), YGNodeLayoutGetTop(Node)};
-        bool InView = true;
-        if (const auto* Anchor = World.TryGet<UiWorldAnchorComponent>(Entity); Anchor != nullptr) {
-            const std::optional<core::Vec2> Seen =
-                ProjectAnchor(*Anchor, World.GetResource<UiWorldView>(), DisplayPixels);
-            InView = Seen.has_value();
-            if (Seen.has_value()) {
-                Position = *Seen - (Placed->SizePixels * 0.5f);
-            }
-        }
-        if (World.Has<TooltipComponent>(Entity)) {
-            Position = glm::max(glm::min(Position, DisplayPixels - Placed->SizePixels), core::Vec2{0.0f, 0.0f});
-        }
-        Placed->PositionPixels = Position;
-        Placed->BorderPixels = core::Vec4{
-            YGNodeLayoutGetBorder(Node, YGEdgeLeft),
-            YGNodeLayoutGetBorder(Node, YGEdgeTop),
-            YGNodeLayoutGetBorder(Node, YGEdgeRight) - Frame.Item->ScrollBarPixels,
-            YGNodeLayoutGetBorder(Node, YGEdgeBottom),
-        };
-        Placed->PaddingPixels = core::Vec4{
-            YGNodeLayoutGetPadding(Node, YGEdgeLeft),
-            YGNodeLayoutGetPadding(Node, YGEdgeTop),
-            YGNodeLayoutGetPadding(Node, YGEdgeRight),
-            YGNodeLayoutGetPadding(Node, YGEdgeBottom),
-        };
-        Placed->BorderRadiusPixels = Style->BorderRadiusPixels * Factor;
-        const bool Shown = Displayed && InView && IsOpened(World, Entity) &&
-            IsShownBy(World.TryGet<world::VisibilityComponent>(Entity), Frame.ParentShown);
-        Placed->Shown = Shown;
-        Placed->ClipMinPixels = Frame.ClipMinPixels;
-        Placed->ClipMaxPixels = Frame.ClipMaxPixels;
-        Placed->ContentSizePixels = MeasureContent(*Frame.Item);
-        if (const auto* Rows = World.TryGet<UiListRuntimeComponent>(Entity);
-            Rows != nullptr && Rows->RowHeightPixels > 0.0f) {
-            const f32 AllRows = static_cast<f32>(Rows->ItemCount) * Rows->RowHeightPixels * Factor;
-            Placed->ContentSizePixels.y = Placed->PaddingPixels.y + AllRows + Placed->PaddingPixels.w;
-        }
-        Placed->ScrollOffsetPixels =
-            ApplyScroll(*Style, *Placed, World.TryGet<ScrollPositionComponent>(Entity), Factor);
-        PlaceFrame ChildFrame{
-            .ParentPositionPixels = Position - Placed->ScrollOffsetPixels,
-            .ClipMinPixels = Frame.ClipMinPixels,
-            .ClipMaxPixels = Frame.ClipMaxPixels,
-            .ParentShown = Shown,
-            .ParentDisplayed = Displayed,
-        };
-        ClipChildren(*Style, *Placed, ChildFrame);
+        PlaceFrame ChildFrame = PlaceNode(World, Frame, *Placed, DisplayPixels, Factor);
         for (const LayoutEntry* Child : std::views::reverse(Frame.Item->Children)) {
             ChildFrame.Item = Child;
             Stack.push_back(ChildFrame);

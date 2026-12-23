@@ -64,8 +64,8 @@ bool CheckRpcResponseSucceeded(const std::string& RawResponse) {
     if (RawResponse.empty()) {
         return true;
     }
-    std::optional<core::Json> ParsedResponse = core::Json::Parse(RawResponse);
-    if (!ParsedResponse.has_value()) {
+    const core::Result<core::Json> ParsedResponse = core::Json::Parse(RawResponse);
+    if (!ParsedResponse) {
         return false;
     }
     const core::Json& Response = *ParsedResponse;
@@ -371,7 +371,7 @@ i32 RunCli(
 #endif
     EngineRuntime.Shutdown();
     if (Handoff.has_value()) {
-        if (const core::Result<void> Launched = platform::LaunchDetachedProcess(*Handoff); !Launched) {
+        if (const core::Result<void> Launched = platform::LaunchProcess(*Handoff); !Launched) {
             PLANA_LOG_ERROR("Scene handoff failed: {}", Launched.error().Message);
             ExitCode = 1;
         }

@@ -118,9 +118,6 @@ EntityId World::SpawnUnchecked(std::string_view Name, core::Uuid AssignedUuid) {
     }
 
     EntitySlot& Slot = Slots[SlotIndex];
-    if (Slot.Generation == 0) {
-        Slot.Generation = 1;
-    }
     Slot.Alive = true;
     Slot.Id = AssignedUuid;
     ++AliveCount;
@@ -137,23 +134,15 @@ EntityId World::SpawnUnchecked(std::string_view Name, core::Uuid AssignedUuid) {
     return Handle;
 }
 
-bool World::Despawn(EntityId Entity) {
+void World::Despawn(EntityId Entity) {
     PLANA_ASSERT(
         IterationLockDepth == 0,
         "Despawn cannot be called during World::Each; call "
         "GetCommands().Despawn() instead"
     );
-    if (!IsAlive(Entity)) {
-        return false;
+    for (const EntityId Member : CollectWithDescendants(Entity)) {
+        DespawnSingle(Member);
     }
-    std::vector<EntityId> Subtree{Entity};
-    AppendDescendants(Subtree);
-    for (const EntityId Member : Subtree) {
-        if (IsAlive(Member)) {
-            DespawnSingle(Member);
-        }
-    }
-    return true;
 }
 
 std::vector<EntityId> World::CollectWithDescendants(EntityId Entity) const {
@@ -199,21 +188,12 @@ void World::AppendDescendants(std::vector<EntityId>& Entities) const {
 }
 
 void World::DespawnSingle(EntityId Entity) {
-    EntitySlot& Slot = Slots[Entity.Index];
-    const core::Uuid OldUuid = Slot.Id;
-
     for (auto& Pool : Pools) {
         Pool->Remove(Entity);
     }
-
-    UuidToEntity.erase(OldUuid);
-    Slot.Alive = false;
-    Slot.Id = core::Uuid{};
-    ++Slot.Generation;
-    if (Slot.Generation == 0) {
-        Slot.Generation = 1;
-    }
-
+    EntitySlot& Slot = Slots[Entity.Index];
+    UuidToEntity.erase(Slot.Id);
+    Slot.Release();
     FreeIndices.push(Entity.Index);
     --AliveCount;
 }
@@ -229,21 +209,14 @@ void World::Clear() {
     for (u32 Index = 0; Index < static_cast<u32>(Slots.size()); ++Index) {
         EntitySlot& Slot = Slots[Index];
         if (Slot.Alive) {
-            Slot.Alive = false;
-            Slot.Id = core::Uuid{};
-            ++Slot.Generation;
-            if (Slot.Generation == 0) {
-                Slot.Generation = 1;
-            }
+            Slot.Release();
         }
         Indices.push_back(Index);
     }
     FreeIndices = decltype(FreeIndices)(std::greater<>{}, std::move(Indices));
 
     UuidToEntity.clear();
-    PendingCommands.PendingPrefabSpawns.clear();
-    PendingCommands.PendingComponentEdits.clear();
-    PendingCommands.PendingDespawns.clear();
+    PendingCommands.Clear();
     for (auto& [Type, Queue] : EventQueues) {
         Queue->Clear();
     }
@@ -257,8 +230,7 @@ void World::Clear() {
 
 core::Result<World::Snapshot> World::CaptureSnapshot() const {
     PLANA_ASSERT(IterationLockDepth == 0, "World::CaptureSnapshot() cannot be called during World::Each");
-    if (!PendingCommands.PendingPrefabSpawns.empty() || !PendingCommands.PendingComponentEdits.empty() ||
-        !PendingCommands.PendingDespawns.empty()) {
+    if (!PendingCommands.IsEmpty()) {
         return core::Fail(core::ErrorCode::Refused, "the World has commands waiting; capture between ticks");
     }
     Snapshot Saved;
@@ -349,9 +321,7 @@ core::Result<void> World::RestoreSnapshot(const Snapshot& Saved) {
             ++Slot.Revision;
         }
     }
-    PendingCommands.PendingPrefabSpawns.clear();
-    PendingCommands.PendingComponentEdits.clear();
-    PendingCommands.PendingDespawns.clear();
+    PendingCommands.Clear();
     DebugDraws.Clear();
     if (TransformCache != nullptr) {
         TransformCache->Invalidate();
@@ -371,7 +341,7 @@ core::Result<void> WriteTuning(
     std::vector<TuningSlot>& Tunings,
     std::string_view Name,
     const core::Json& Values,
-    bool OverDefaults
+    TuningWriteStart Start
 ) {
     const auto Found = std::ranges::find(Tunings, Name, &TuningSlot::Name);
     if (Found == Tunings.end()) {
@@ -380,7 +350,7 @@ core::Result<void> WriteTuning(
     if (!Values.IsObject()) {
         return core::Fail(core::ErrorCode::InvalidData, std::format("'{}' tuning values must be a JSON object", Name));
     }
-    if (core::Result<void> Written = Found->Write(Target, Values, OverDefaults); !Written) {
+    if (core::Result<void> Written = Found->Write(Target, Values, Start); !Written) {
         return Written;
     }
     ++Found->Revision;
@@ -390,11 +360,11 @@ core::Result<void> WriteTuning(
 }  // namespace
 
 core::Result<void> World::PatchTuning(std::string_view Name, const core::Json& Values) {
-    return WriteTuning(*this, Tunings, Name, Values, false);
+    return WriteTuning(*this, Tunings, Name, Values, TuningWriteStart::CurrentValues);
 }
 
 core::Result<void> World::ReplaceTuning(std::string_view Name, const core::Json& Values) {
-    return WriteTuning(*this, Tunings, Name, Values, true);
+    return WriteTuning(*this, Tunings, Name, Values, TuningWriteStart::Defaults);
 }
 
 core::Json World::TuningToJson(std::string_view Name, core::FieldFilter Filter) const {
@@ -461,11 +431,11 @@ void World::ClearMessages() noexcept {
 std::vector<World::UntakenRequests> World::EndRequestTick() {
     std::vector<UntakenRequests> Dropped;
     for (const auto& [Name, Queue] : RequestQueuesByName) {
-        if (Queue->CarriedCount > 0) {
-            Dropped.push_back(UntakenRequests{.TypeName = Queue->Descriptor->Name, .Count = Queue->CarriedCount});
-            Queue->DropOldest(Queue->CarriedCount);
+        if (const usize Count = Queue->WaitedOneTickCount; Count > 0) {
+            Dropped.push_back(UntakenRequests{.TypeName = Queue->Descriptor->Name, .Count = Count});
+            Queue->DropOldest(Count);
         }
-        Queue->CarriedCount = Queue->Size();
+        Queue->WaitedOneTickCount = Queue->Size();
     }
     std::ranges::sort(Dropped, {}, &UntakenRequests::TypeName);
     return Dropped;
@@ -555,16 +525,23 @@ std::vector<EntityId> World::GetAliveEntitiesSorted() const {
 
 void World::ApplyCommands() {
     PLANA_ASSERT(IterationLockDepth == 0, "World::ApplyCommands() cannot be called during World::Each");
-    if (PendingCommands.PendingDespawns.empty() && PendingCommands.PendingPrefabSpawns.empty() &&
-        PendingCommands.PendingComponentEdits.empty()) {
+    if (PendingCommands.IsEmpty()) {
         return;
     }
     PLANA_PROFILE_SCOPE("World::ApplyCommands");
     const bool SpawnsPrefabs = !PendingCommands.PendingPrefabSpawns.empty();
+    SpawnPendingPrefabs();
+    ApplyComponentEdits();
+    DespawnPending();
+    if (SpawnsPrefabs) {
+        SyncTransforms();
+    }
+}
+
+void World::SpawnPendingPrefabs() {
+    // A root setter may queue further spawns.
     while (!PendingCommands.PendingPrefabSpawns.empty()) {
-        std::vector<PendingPrefabSpawn> Spawns;
-        Spawns.swap(PendingCommands.PendingPrefabSpawns);
-        for (const PendingPrefabSpawn& Spawn : Spawns) {
+        for (const PendingPrefabSpawn& Spawn : std::exchange(PendingCommands.PendingPrefabSpawns, {})) {
             if (const core::Result<void> Spawned = SpawnPrefabNow(*this, Spawn); !Spawned) {
                 PLANA_LOG_ERROR("Prefab spawn refused, nothing spawned: {}", Spawned.error().Message);
                 continue;
@@ -578,33 +555,25 @@ void World::ApplyCommands() {
             }
         }
     }
-    ApplyComponentEdits();
-    while (!PendingCommands.PendingDespawns.empty()) {
-        std::vector<EntityId> Batch;
-        Batch.swap(PendingCommands.PendingDespawns);
+}
 
-        std::ranges::sort(Batch);
-        const auto UniqueSubrange = std::ranges::unique(Batch);
-        Batch.erase(UniqueSubrange.begin(), UniqueSubrange.end());
-        std::erase_if(Batch, [this](EntityId Entity) {
-            return !IsAlive(Entity);
-        });
-        AppendDescendants(Batch);
-        for (const EntityId Entity : Batch) {
-            if (IsAlive(Entity)) {
-                DespawnSingle(Entity);
-            }
-        }
-    }
-    if (SpawnsPrefabs) {
-        SyncTransforms();
+void World::DespawnPending() {
+    std::vector<EntityId> Doomed = std::exchange(PendingCommands.PendingDespawns, {});
+    std::erase_if(Doomed, [this](EntityId Entity) {
+        return !IsAlive(Entity);
+    });
+    std::ranges::sort(Doomed);
+    const auto Repeated = std::ranges::unique(Doomed);
+    Doomed.erase(Repeated.begin(), Repeated.end());
+    AppendDescendants(Doomed);
+    for (const EntityId Entity : Doomed) {
+        DespawnSingle(Entity);
     }
 }
 
 void World::ApplyComponentEdits() {
     using Edit = Commands::PendingComponentEdit;
-    std::vector<Edit> Edits;
-    Edits.swap(PendingCommands.PendingComponentEdits);
+    const std::vector<Edit> Edits = std::exchange(PendingCommands.PendingComponentEdits, {});
 
     std::unordered_map<u64, usize> GroupByEntity;
     std::vector<std::vector<const Edit*>> Groups;
@@ -706,37 +675,24 @@ void World::CloneRegisteredComponentsTo(World& Target) const {
     if (&Target == this) {
         return;
     }
-    const auto TargetPoolIndex = [this, &Target](usize SourcePool) {
-        const IComponentPool& Source = *Pools[SourcePool];
-        const auto Found = Target.PoolsByName.find(core::StringId::FromText(Source.GetTypeDescriptor().Name));
-        const bool SameType =
-            Found != Target.PoolsByName.end() && Target.Pools[Found->second]->GetCppType() == Source.GetCppType();
-        return SameType ? std::optional<usize>{Found->second} : std::nullopt;
-    };
+    const usize FirstNewPool = Target.Pools.size();
+    std::vector<usize> TargetPools;
+    TargetPools.reserve(Pools.size());
     for (const auto& Pool : Pools) {
         const std::string& Name = Pool->GetTypeDescriptor().Name;
-        if (Target.FindPoolByName(Name) != nullptr) {
+        if (const std::optional<usize> Existing = Target.FindPoolIndex(Name)) {
+            TargetPools.push_back(*Existing);
             continue;
         }
-        std::unique_ptr<IComponentPool> Cloned = Pool->CloneEmpty();
-        if (!Cloned) {
-            continue;
-        }
-        const usize PoolIndex = Target.Pools.size();
-        Target.Pools.push_back(std::move(Cloned));
-        Target.PoolsByName.emplace(core::StringId::FromText(Name), PoolIndex);
+        TargetPools.push_back(Target.Pools.size());
+        Target.PoolsByName.emplace(core::StringId::FromText(Name), Target.Pools.size());
+        Target.Pools.push_back(Pool->CloneEmpty());
         Target.RuntimeFollowers.emplace_back();
     }
     for (usize InputPool = 0; InputPool < RuntimeFollowers.size(); ++InputPool) {
-        const std::optional<usize> TargetInput = TargetPoolIndex(InputPool);
         for (const usize RuntimePool : RuntimeFollowers[InputPool]) {
-            const std::optional<usize> TargetRuntime = TargetPoolIndex(RuntimePool);
-            if (!TargetInput || !TargetRuntime) {
-                continue;
-            }
-            const std::vector<usize>& Followers = Target.RuntimeFollowers[*TargetInput];
-            if (std::ranges::find(Followers, *TargetRuntime) == Followers.end()) {
-                Target.AddRuntimeFollower(*TargetInput, *TargetRuntime);
+            if (TargetPools[RuntimePool] >= FirstNewPool) {
+                Target.AddRuntimeFollower(TargetPools[InputPool], TargetPools[RuntimePool]);
             }
         }
     }
@@ -753,9 +709,8 @@ core::Json World::SerializeEntity(EntityId Entity, core::FieldFilter Filter) con
         if (Description.Name == "Name" || (Description.RuntimeOnly && Filter == core::FieldFilter::Saved)) {
             continue;
         }
-        core::Json ComponentJson;
-        if (Pool->SerializeEntityJson(Entity, ComponentJson, Filter)) {
-            ComponentsObject[Description.Name] = std::move(ComponentJson);
+        if (std::optional<core::Json> Values = Pool->SerializeEntityJson(Entity, Filter)) {
+            ComponentsObject[Description.Name] = *std::move(Values);
         }
     }
 
@@ -848,32 +803,27 @@ core::Result<void> World::PatchComponents(
         );
     }
 
-    struct PendingPatch {
-        usize Index;
-        std::function<void()> Commit;
+    struct CheckedPatch {
+        usize Pool;
+        std::function<void()> Write;
     };
-    std::vector<PendingPatch> Pending;
-    const bool Batch = ComponentsJson.Size() > 1;
-    if (Batch) {
-        Pending.reserve(ComponentsJson.Size());
-    }
+    std::vector<CheckedPatch> Patches;
+    Patches.reserve(ComponentsJson.Size());
     for (const auto& [Name, Payload] : ComponentsJson.Members()) {
         const auto Index = ResolvePatchPool(Name, Target);
         if (!Index) {
             return core::Fail(Index.error());
         }
-        auto* Deferred = Batch ? &Pending.emplace_back(*Index).Commit : nullptr;
-        if (auto Patched = Pools[*Index]->PatchJson(Entity, Payload, Filter, Deferred); !Patched) {
-            return Patched;
+        core::Result<std::function<void()>> Write = Pools[*Index]->CheckPatchJson(Entity, Payload, Filter);
+        if (!Write) {
+            return core::Fail(std::move(Write).error());
         }
-        if (!Batch && !Restore) {
-            MatchRuntimeFollowers(*Index, Entity);
-        }
+        Patches.push_back(CheckedPatch{.Pool = *Index, .Write = *std::move(Write)});
     }
-    for (auto& Patch : Pending) {
-        Patch.Commit();
+    for (const CheckedPatch& Patch : Patches) {
+        Patch.Write();
         if (!Restore) {
-            MatchRuntimeFollowers(Patch.Index, Entity);
+            MatchRuntimeFollowers(Patch.Pool, Entity);
         }
     }
     if (Restore) {
@@ -908,7 +858,7 @@ void World::MatchRuntimeFollowers(usize InputPool, EntityId Entity) {
     const bool HasInput = Pools[InputPool]->Contains(Entity);
     for (const usize RuntimePool : RuntimeFollowers[InputPool]) {
         if (HasInput) {
-            Pools[RuntimePool]->EmplaceDefault(Entity);
+            Pools[RuntimePool]->AddDefaultIfMissing(Entity);
         } else {
             Pools[RuntimePool]->Remove(Entity);
         }
@@ -919,35 +869,33 @@ void World::AddRuntimeFollower(usize InputPool, usize RuntimePool) {
     RuntimeFollowers[InputPool].push_back(RuntimePool);
     const std::span<const EntityId> Holders = Pools[InputPool]->GetDenseEntities();
     for (const EntityId Entity : std::vector<EntityId>(Holders.begin(), Holders.end())) {
-        Pools[RuntimePool]->EmplaceDefault(Entity);
+        Pools[RuntimePool]->AddDefaultIfMissing(Entity);
     }
 }
 
 void World::MatchGlobalTransform(EntityId Entity) {
-    const TransformComponent* Transform = TryGet<TransformComponent>(Entity);
-    const bool HasGlobal = Has<GlobalTransformComponent>(Entity);
-    if (Transform != nullptr && !HasGlobal) {
-        EnsurePool<GlobalTransformComponent>().EmplaceOrReplace(
-            Entity,
-            GlobalTransformComponent{
-                .Position = Transform->Position,
-                .Rotation = Transform->Rotation,
-                .Scale = Transform->Scale,
-                .TeleportSerial = Transform->TeleportSerial,
-            }
-        );
-    } else if (Transform == nullptr && HasGlobal) {
-        FindStoragePool<GlobalTransformComponent>()->Remove(Entity);
-    }
-    const bool HasGlobalVisibility = Has<GlobalVisibilityComponent>(Entity);
-    if (Transform != nullptr && !HasGlobalVisibility) {
-        const auto* OwnVisibility = TryGet<VisibilityComponent>(Entity);
-        EnsurePool<GlobalVisibilityComponent>().EmplaceOrReplace(
-            Entity,
-            GlobalVisibilityComponent{.Visible = OwnVisibility == nullptr || OwnVisibility->Value != Visibility::Hidden}
-        );
-    } else if (Transform == nullptr && HasGlobalVisibility) {
-        FindStoragePool<GlobalVisibilityComponent>()->Remove(Entity);
+    if (const TransformComponent* Transform = TryGet<TransformComponent>(Entity); Transform == nullptr) {
+        EnsurePool<GlobalTransformComponent>().Remove(Entity);
+        EnsurePool<GlobalVisibilityComponent>().Remove(Entity);
+    } else {
+        if (!Has<GlobalTransformComponent>(Entity)) {
+            EnsurePool<GlobalTransformComponent>().EmplaceOrReplace(
+                Entity,
+                GlobalTransformComponent{
+                    .Position = Transform->Position,
+                    .Rotation = Transform->Rotation,
+                    .Scale = Transform->Scale,
+                    .TeleportSerial = Transform->TeleportSerial,
+                }
+            );
+        }
+        if (!Has<GlobalVisibilityComponent>(Entity)) {
+            const auto* Own = TryGet<VisibilityComponent>(Entity);
+            EnsurePool<GlobalVisibilityComponent>().EmplaceOrReplace(
+                Entity,
+                GlobalVisibilityComponent{.Visible = Own == nullptr || Own->Value != Visibility::Hidden}
+            );
+        }
     }
     MatchRuntimeFollowers(PoolsByName.at(ComponentNameId<GlobalTransformComponent>()), Entity);
 }
@@ -956,18 +904,33 @@ void World::SyncTransforms() {
     world::SyncTransforms(TransformSyncWorld(*this, WorldWrite));
 }
 
-bool World::IsVisible(EntityId Entity) const {
-    return IsShown(*this, Entity);
-}
-
 core::Result<void> World::ValidateParent(EntityId Entity, const core::Uuid& ParentUuid) const {
     if (!ParentUuid.IsValid()) {
         return {};
     }
+    const core::Result<u32> Ancestors = CountAncestors(Entity, ParentUuid);
+    if (!Ancestors) {
+        return core::Fail(Ancestors.error());
+    }
+    if (*Ancestors + MeasureSubtreeHeight(Entity) > MaxTransformParentDepth) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(
+                "ChildOf.parent puts the entity's deepest descendant more than {} levels deep "
+                "(World::SyncTransforms stops there)",
+                MaxTransformParentDepth
+            )
+        );
+    }
+    return {};
+}
+
+core::Result<u32> World::CountAncestors(EntityId Entity, const core::Uuid& ParentUuid) const {
     const core::Uuid SelfId = GetUuid(Entity);
     u32 Ancestors = 0;
-    for (core::Uuid Walk = ParentUuid; Walk.IsValid();) {
-        if (SelfId.IsValid() && Walk == SelfId) {
+    core::Uuid Current = ParentUuid;
+    while (Current.IsValid()) {
+        if (Current == SelfId) {
             return core::Fail(
                 core::ErrorCode::InvalidData,
                 "ChildOf.parent would make the entity its own ancestor (cycle)"
@@ -982,47 +945,42 @@ core::Result<void> World::ValidateParent(EntityId Entity, const core::Uuid& Pare
                 )
             );
         }
-        const EntityId WalkEntity = FindEntityByUuid(Walk);
-        if (!WalkEntity.IsValid()) {
+        const EntityId Ancestor = FindEntityByUuid(Current);
+        if (!Ancestor.IsValid()) {
             return core::Fail(
                 core::ErrorCode::InvalidData,
-                std::format("ChildOf.parent '{}' is not an alive entity", Walk.ToString())
+                std::format("ChildOf.parent '{}' is not an alive entity", Current.ToString())
             );
         }
-        const auto* WalkChildOf = TryGet<ChildOfComponent>(WalkEntity);
-        Walk = WalkChildOf != nullptr ? WalkChildOf->Parent.Id : core::Uuid{};
+        const auto* const Next = TryGet<ChildOfComponent>(Ancestor);
+        Current = Next != nullptr ? Next->Parent.Id : core::Uuid{};
     }
+    return Ancestors;
+}
 
-    u32 SubtreeHeight = 0;
-    if (const auto* ChildOfPool = FindPool<ChildOfComponent>(); ChildOfPool != nullptr && SelfId.IsValid()) {
-        const std::span<const EntityId> DenseEntities = ChildOfPool->GetDenseEntities();
-        const std::span<const ChildOfComponent> DenseParents = ChildOfPool->GetDenseComponents();
-        std::unordered_set<core::Uuid, core::UuidHasher> Level{SelfId};
-        while (Ancestors + SubtreeHeight <= MaxTransformParentDepth) {
-            std::unordered_set<core::Uuid, core::UuidHasher> Next;
-            for (usize Index = 0; Index < DenseEntities.size(); ++Index) {
-                if (Level.contains(DenseParents[Index].Parent.Id)) {
-                    Next.insert(GetUuid(DenseEntities[Index]));
-                }
+u32 World::MeasureSubtreeHeight(EntityId Entity) const {
+    const auto* const ChildOfPool = FindPool<ChildOfComponent>();
+    if (!IsAlive(Entity) || ChildOfPool == nullptr) {
+        return 0;
+    }
+    const std::span<const EntityId> Children = ChildOfPool->GetDenseEntities();
+    const std::span<const ChildOfComponent> Links = ChildOfPool->GetDenseComponents();
+    std::unordered_set<core::Uuid, core::UuidHasher> Level{GetUuid(Entity)};
+    u32 Height = 0;
+    while (Height <= MaxTransformParentDepth) {
+        std::unordered_set<core::Uuid, core::UuidHasher> NextLevel;
+        for (usize Index = 0; Index < Children.size(); ++Index) {
+            if (Level.contains(Links[Index].Parent.Id)) {
+                NextLevel.insert(GetUuid(Children[Index]));
             }
-            if (Next.empty()) {
-                break;
-            }
-            ++SubtreeHeight;
-            Level = std::move(Next);
         }
+        if (NextLevel.empty()) {
+            break;
+        }
+        ++Height;
+        Level = std::move(NextLevel);
     }
-    if (Ancestors + SubtreeHeight > MaxTransformParentDepth) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            std::format(
-                "ChildOf.parent puts the entity's deepest descendant more than {} levels deep "
-                "(World::SyncTransforms stops there)",
-                MaxTransformParentDepth
-            )
-        );
-    }
-    return {};
+    return Height;
 }
 
 std::string World::FindRootOnlyComponent(EntityId Entity) const {
@@ -1120,7 +1078,7 @@ std::string World::FindAllComponentRuleErrors() const {
     return Report;
 }
 
-std::string World::RecheckComponentRules() const {
+std::string World::RecheckComponentRules() {
     bool Changed = CheckedMembershipRevisions.size() != Pools.size();
     CheckedMembershipRevisions.resize(Pools.size());
     for (usize Index = 0; Index < Pools.size(); ++Index) {

@@ -153,7 +153,7 @@ TEST_CASE("Material rule fields share one vocabulary between cook.json and mater
 
 TEST_CASE("Material header chunks from older, shorter layouts still decode", "[asset]") {
     using plana::asset::MaterialBinaryDescription;
-    using plana::asset::MaterialBinaryDescriptionMinBytes;
+    using plana::asset::MaterialBinaryDescriptionFirstLayoutBytes;
 
     MaterialBinaryDescription Cooked{};
     Cooked.BaseColorFactor = {0.25f, 0.5f, 0.75f, 1.0f};
@@ -182,7 +182,7 @@ TEST_CASE("Material header chunks from older, shorter layouts still decode", "[a
         Decoded.BaseColorFactor = {9.0f, 9.0f, 9.0f, 9.0f};
         REQUIRE(
             plana::asset::DecodeMaterialBinaryDescription(
-                std::span<const plana::u8>(Bytes.data(), MaterialBinaryDescriptionMinBytes),
+                std::span<const plana::u8>(Bytes.data(), MaterialBinaryDescriptionFirstLayoutBytes),
                 Decoded
             )
         );
@@ -205,7 +205,7 @@ TEST_CASE("Material header chunks from older, shorter layouts still decode", "[a
         MaterialBinaryDescription Decoded{};
         CHECK_FALSE(
             plana::asset::DecodeMaterialBinaryDescription(
-                std::span<const plana::u8>(Bytes.data(), MaterialBinaryDescriptionMinBytes - 8u),
+                std::span<const plana::u8>(Bytes.data(), MaterialBinaryDescriptionFirstLayoutBytes - 8u),
                 Decoded
             )
         );
@@ -346,7 +346,7 @@ TEST_CASE("AssetManager logs why a cooked container fails to load", "[asset]") {
     plana::platform::VirtualFileSystem Vfs;
     plana::platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = Temporary.Path.generic_string();
-    REQUIRE(Vfs.Initialize(VfsConfig));
+    Vfs.Initialize(VfsConfig);
     plana::core::JobSystem Jobs;
     Jobs.Initialize(2);
     AssetManager Assets;
@@ -422,7 +422,7 @@ TEST_CASE("AssetManager logs why a cooked container fails to load", "[asset]") {
         };
         const auto Fails = [&](const std::string& Key, std::string_view Reason) {
             const MeshLease Lease = Assets.LoadMeshSync(Key);
-            CHECK(Assets.GetMeshState(Lease.Get()) == AssetLoadState::Failed);
+            CHECK(Assets.GetState(Lease.Get()) == AssetLoadState::Failed);
             CHECK(Warnings.Logged(Key, Reason));
         };
 
@@ -616,7 +616,7 @@ TEST_CASE("VFS ReadRange and AssetManager ReadChunkAsync stream cooked glTF 2.0 
     plana::platform::VirtualFileSystem Vfs;
     plana::platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = Temporary.Path.string();
-    REQUIRE(Vfs.Initialize(VfsConfig));
+    Vfs.Initialize(VfsConfig);
 
     plana::core::JobSystem Jobs;
     Jobs.Initialize(4);
@@ -656,9 +656,9 @@ TEST_CASE("VFS ReadRange and AssetManager ReadChunkAsync stream cooked glTF 2.0 
     REQUIRE(TextureHandle.IsValid());
 
     Assets.WaitAllPending();
-    REQUIRE(Assets.GetMeshState(MeshHandle.Get()) == plana::asset::AssetLoadState::Ready);
-    REQUIRE(Assets.GetMaterialState(MaterialHandle.Get()) == plana::asset::AssetLoadState::Ready);
-    REQUIRE(Assets.GetTextureState(TextureHandle.Get()) == plana::asset::AssetLoadState::Ready);
+    REQUIRE(Assets.GetState(MeshHandle.Get()) == plana::asset::AssetLoadState::Ready);
+    REQUIRE(Assets.GetState(MaterialHandle.Get()) == plana::asset::AssetLoadState::Ready);
+    REQUIRE(Assets.GetState(TextureHandle.Get()) == plana::asset::AssetLoadState::Ready);
 
     const auto LoadedMesh = Assets.GetMesh(MeshHandle.Get());
     REQUIRE(LoadedMesh != nullptr);
@@ -703,7 +703,7 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
     plana::platform::VirtualFileSystem Vfs;
     plana::platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = Temporary.Path.generic_string();
-    REQUIRE(Vfs.Initialize(VfsConfig));
+    Vfs.Initialize(VfsConfig);
 
     plana::core::JobSystem Jobs;
     Jobs.Initialize(4);
@@ -756,7 +756,7 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
 
     const auto BadTextureHandle = Assets.LoadTextureSync("engine://test/bad_mip");
     REQUIRE(BadTextureHandle.IsValid());
-    REQUIRE(Assets.GetTextureState(BadTextureHandle.Get()) == plana::asset::AssetLoadState::Failed);
+    REQUIRE(Assets.GetState(BadTextureHandle.Get()) == plana::asset::AssetLoadState::Failed);
     REQUIRE(Assets.GetTexture(BadTextureHandle.Get()) == nullptr);
 
     plana::asset::MeshHeaderBinaryDescription BadMeshHdr{};
@@ -798,7 +798,7 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
 
     const auto BadMeshHandle = Assets.LoadMeshSync("engine://test/bad_mesh");
     REQUIRE(BadMeshHandle.IsValid());
-    REQUIRE(Assets.GetMeshState(BadMeshHandle.Get()) == plana::asset::AssetLoadState::Failed);
+    REQUIRE(Assets.GetState(BadMeshHandle.Get()) == plana::asset::AssetLoadState::Failed);
 
     std::vector<plana::u8> ForgedGiantBytes = BadMeshBytes;
     plana::asset::AssetContainerHeader ForgedHdr{};
@@ -814,7 +814,7 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
 
     const auto ForgedHandle = Assets.LoadMeshSync("engine://test/forged_giant");
     REQUIRE(ForgedHandle.IsValid());
-    REQUIRE(Assets.GetMeshState(ForgedHandle.Get()) == plana::asset::AssetLoadState::Failed);
+    REQUIRE(Assets.GetState(ForgedHandle.Get()) == plana::asset::AssetLoadState::Failed);
 
     const plana::asset::SkeletonHeaderBinaryDescription RigSkeletonHdr{.JointCount = 1u};
     const plana::asset::SkeletonJointBinaryDescription RigRootJoint{};
@@ -844,7 +844,7 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
     RouteCookedFile("engine://test/broken_rig", "cooked/broken_rig.passet");
     const plana::asset::SkeletonLease BrokenRigSkeleton = Assets.LoadSkeletonSync("engine://test/broken_rig");
     REQUIRE(BrokenRigSkeleton.IsValid());
-    CHECK(Assets.GetSkeletonState(BrokenRigSkeleton.Get()) == plana::asset::AssetLoadState::Failed);
+    CHECK(Assets.GetState(BrokenRigSkeleton.Get()) == plana::asset::AssetLoadState::Failed);
 
 #if defined(PLANA_HAS_COOKER)
     plana::cooker::DecodedImageRgba OddImage{};
@@ -875,7 +875,7 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
     CHECK_FALSE(Assets.LoadTextureAsync(CookedOdd->ContentHash.ToString()).IsValid());
     CHECK_FALSE(Assets.LoadTextureAsync("textures/odd").IsValid());
     CHECK_FALSE(Assets.LoadTextureAsync("engine://textures\\odd").IsValid());
-    REQUIRE(Assets.GetTextureRefCount(H1.Get()) == 1u);
+    REQUIRE(Assets.GetRefCount(H1.Get()) == 1u);
     Assets.WaitAllPending();
 
     const auto LoadedOdd = Assets.GetTexture(H1.Get());
@@ -904,9 +904,6 @@ struct AssetKindApi {
     LeaseType (plana::asset::AssetManager::*RegisterMemory)(std::string_view, DataType);
     LeaseType (plana::asset::AssetManager::*LoadAsync)(std::string_view);
     LeaseType (plana::asset::AssetManager::*LoadSync)(std::string_view);
-    void (plana::asset::AssetManager::*Wait)(HandleType);
-    plana::asset::AssetLoadState (plana::asset::AssetManager::*GetState)(HandleType) const;
-    plana::u32 (plana::asset::AssetManager::*GetRefCount)(HandleType) const;
 };
 
 template <typename HandleType, typename DataType>
@@ -919,42 +916,42 @@ void CheckAssetKindCacheContract(plana::asset::AssetManager& Assets, const Asset
     LeaseType First = (Assets.*Api.RegisterMemory)(MemoryKey, DataType{});
     REQUIRE(First.IsValid());
     const HandleType FirstHandle = First.Get();
-    CHECK((Assets.*Api.GetState)(FirstHandle) == AssetLoadState::Ready);
-    CHECK((Assets.*Api.GetRefCount)(FirstHandle) == 1u);
+    CHECK(Assets.GetState(FirstHandle) == AssetLoadState::Ready);
+    CHECK(Assets.GetRefCount(FirstHandle) == 1u);
     {
         const LeaseType Again = (Assets.*Api.LoadAsync)(MemoryKey);
         CHECK(Again.Get() == FirstHandle);
         const std::vector<LeaseType> Copies{First};
         CHECK(Copies.front().Get() == FirstHandle);
-        CHECK((Assets.*Api.GetRefCount)(FirstHandle) == 3u);
+        CHECK(Assets.GetRefCount(FirstHandle) == 3u);
     }
-    CHECK((Assets.*Api.GetRefCount)(FirstHandle) == 1u);
+    CHECK(Assets.GetRefCount(FirstHandle) == 1u);
 
     LeaseType Second = (Assets.*Api.RegisterMemory)(MemoryKey, DataType{});
     REQUIRE(Second.IsValid());
     const HandleType SecondHandle = Second.Get();
     CHECK_FALSE(SecondHandle == FirstHandle);
-    CHECK((Assets.*Api.GetState)(FirstHandle) == AssetLoadState::Unloaded);
-    CHECK((Assets.*Api.GetRefCount)(FirstHandle) == 0u);
-    CHECK((Assets.*Api.GetRefCount)(SecondHandle) == 1u);
+    CHECK(Assets.GetState(FirstHandle) == AssetLoadState::Unloaded);
+    CHECK(Assets.GetRefCount(FirstHandle) == 0u);
+    CHECK(Assets.GetRefCount(SecondHandle) == 1u);
 
     First.Reset();
-    CHECK((Assets.*Api.GetRefCount)(SecondHandle) == 1u);
+    CHECK(Assets.GetRefCount(SecondHandle) == 1u);
     Second.Reset();
-    CHECK((Assets.*Api.GetRefCount)(SecondHandle) == 0u);
+    CHECK(Assets.GetRefCount(SecondHandle) == 0u);
     CHECK(Assets.CollectUnreferenced() == 1u);
-    CHECK((Assets.*Api.GetState)(SecondHandle) == AssetLoadState::Unloaded);
+    CHECK(Assets.GetState(SecondHandle) == AssetLoadState::Unloaded);
 
     const std::string MissingKey = std::string("engine://missing/") + Api.Name;
     {
-        (Assets.*Api.Wait)(HandleType{});
+        Assets.Wait(HandleType{});
         const LeaseType Missing = (Assets.*Api.LoadAsync)(MissingKey);
         REQUIRE(Missing.IsValid());
-        (Assets.*Api.Wait)(Missing.Get());
-        CHECK((Assets.*Api.GetState)(Missing.Get()) == AssetLoadState::Failed);
+        Assets.Wait(Missing.Get());
+        CHECK(Assets.GetState(Missing.Get()) == AssetLoadState::Failed);
         const LeaseType MissingAgain = (Assets.*Api.LoadSync)(MissingKey);
         CHECK(MissingAgain.Get() == Missing.Get());
-        CHECK((Assets.*Api.GetRefCount)(Missing.Get()) == 2u);
+        CHECK(Assets.GetRefCount(Missing.Get()) == 2u);
         CHECK(Assets.CollectUnreferenced() == 0u);
     }
     CHECK(Assets.CollectUnreferenced() == 1u);
@@ -970,7 +967,7 @@ TEST_CASE("AssetManager applies one cache contract to every asset kind", "[asset
     plana::platform::VirtualFileSystem Vfs;
     plana::platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = Temporary.Path.generic_string();
-    REQUIRE(Vfs.Initialize(VfsConfig));
+    Vfs.Initialize(VfsConfig);
     plana::core::JobSystem Jobs;
     Jobs.Initialize(2);
     AssetManager Assets;
@@ -983,9 +980,6 @@ TEST_CASE("AssetManager applies one cache contract to every asset kind", "[asset
             .RegisterMemory = &AssetManager::RegisterMemoryMesh,
             .LoadAsync = &AssetManager::LoadMeshAsync,
             .LoadSync = &AssetManager::LoadMeshSync,
-            .Wait = static_cast<void (AssetManager::*)(plana::asset::MeshAssetHandle)>(&AssetManager::Wait),
-            .GetState = &AssetManager::GetMeshState,
-            .GetRefCount = &AssetManager::GetMeshRefCount,
         }
     );
     CheckAssetKindCacheContract(
@@ -995,9 +989,6 @@ TEST_CASE("AssetManager applies one cache contract to every asset kind", "[asset
             .RegisterMemory = &AssetManager::RegisterMemoryTexture,
             .LoadAsync = &AssetManager::LoadTextureAsync,
             .LoadSync = &AssetManager::LoadTextureSync,
-            .Wait = static_cast<void (AssetManager::*)(plana::asset::TextureAssetHandle)>(&AssetManager::Wait),
-            .GetState = &AssetManager::GetTextureState,
-            .GetRefCount = &AssetManager::GetTextureRefCount,
         }
     );
     CheckAssetKindCacheContract(
@@ -1007,9 +998,6 @@ TEST_CASE("AssetManager applies one cache contract to every asset kind", "[asset
             .RegisterMemory = &AssetManager::RegisterMemoryMaterial,
             .LoadAsync = &AssetManager::LoadMaterialAsync,
             .LoadSync = &AssetManager::LoadMaterialSync,
-            .Wait = static_cast<void (AssetManager::*)(plana::asset::MaterialAssetHandle)>(&AssetManager::Wait),
-            .GetState = &AssetManager::GetMaterialState,
-            .GetRefCount = &AssetManager::GetMaterialRefCount,
         }
     );
     CheckAssetKindCacheContract(
@@ -1019,9 +1007,6 @@ TEST_CASE("AssetManager applies one cache contract to every asset kind", "[asset
             .RegisterMemory = &AssetManager::RegisterMemorySkeleton,
             .LoadAsync = &AssetManager::LoadSkeletonAsync,
             .LoadSync = &AssetManager::LoadSkeletonSync,
-            .Wait = static_cast<void (AssetManager::*)(plana::asset::SkeletonAssetHandle)>(&AssetManager::Wait),
-            .GetState = &AssetManager::GetSkeletonState,
-            .GetRefCount = &AssetManager::GetSkeletonRefCount,
         }
     );
     CheckAssetKindCacheContract(
@@ -1031,9 +1016,6 @@ TEST_CASE("AssetManager applies one cache contract to every asset kind", "[asset
             .RegisterMemory = &AssetManager::RegisterMemoryAnimation,
             .LoadAsync = &AssetManager::LoadAnimationAsync,
             .LoadSync = &AssetManager::LoadAnimationSync,
-            .Wait = static_cast<void (AssetManager::*)(plana::asset::AnimationAssetHandle)>(&AssetManager::Wait),
-            .GetState = &AssetManager::GetAnimationState,
-            .GetRefCount = &AssetManager::GetAnimationRefCount,
         }
     );
 
@@ -1060,26 +1042,26 @@ TEST_CASE("AssetManager fails the requests its job system refuses and still shut
     plana::platform::VirtualFileSystem Vfs;
     plana::platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = Temporary.Path.generic_string();
-    REQUIRE(Vfs.Initialize(VfsConfig));
+    Vfs.Initialize(VfsConfig);
     plana::core::JobSystem Jobs;
     Jobs.Initialize(2);
     plana::asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
     Jobs.Shutdown();
 
-    const auto CheckRefusedLoad = [&Assets](auto LoadAsync, auto GetState) {
+    const auto CheckRefusedLoad = [&Assets](auto LoadAsync) {
         CHECK_FALSE((Assets.*LoadAsync)("").IsValid());
         const auto Lease = (Assets.*LoadAsync)("engine://refused/asset");
         REQUIRE(Lease.IsValid());
-        CHECK((Assets.*GetState)(Lease.Get()) == plana::asset::AssetLoadState::Failed);
+        CHECK(Assets.GetState(Lease.Get()) == plana::asset::AssetLoadState::Failed);
         CHECK(Assets.GetPendingAsyncCount() == 0u);
     };
     using plana::asset::AssetManager;
-    CheckRefusedLoad(&AssetManager::LoadMeshAsync, &AssetManager::GetMeshState);
-    CheckRefusedLoad(&AssetManager::LoadTextureAsync, &AssetManager::GetTextureState);
-    CheckRefusedLoad(&AssetManager::LoadMaterialAsync, &AssetManager::GetMaterialState);
-    CheckRefusedLoad(&AssetManager::LoadSkeletonAsync, &AssetManager::GetSkeletonState);
-    CheckRefusedLoad(&AssetManager::LoadAnimationAsync, &AssetManager::GetAnimationState);
+    CheckRefusedLoad(&AssetManager::LoadMeshAsync);
+    CheckRefusedLoad(&AssetManager::LoadTextureAsync);
+    CheckRefusedLoad(&AssetManager::LoadMaterialAsync);
+    CheckRefusedLoad(&AssetManager::LoadSkeletonAsync);
+    CheckRefusedLoad(&AssetManager::LoadAnimationAsync);
 
     bool CallbackRan = false;
     plana::asset::ChunkReadResult Chunk{.Success = true};
@@ -1109,7 +1091,7 @@ TEST_CASE("AssetManager says why a manifest does not load", "[asset]") {
     plana::platform::VirtualFileSystem Vfs;
     plana::platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = Temporary.Path.generic_string();
-    REQUIRE(Vfs.Initialize(VfsConfig));
+    Vfs.Initialize(VfsConfig);
     plana::core::JobSystem Jobs;
     Jobs.Initialize(2);
     plana::asset::AssetManager Assets;
@@ -1139,7 +1121,7 @@ TEST_CASE("AssetManager reads the cooked manifest and rejects a malformed one", 
     plana::platform::VirtualFileSystem Vfs;
     plana::platform::VfsConfig VfsConfig{};
     VfsConfig.CustomContentRoot = Temporary.Path.generic_string();
-    REQUIRE(Vfs.Initialize(VfsConfig));
+    Vfs.Initialize(VfsConfig);
     plana::core::JobSystem Jobs;
     Jobs.Initialize(2);
     plana::asset::AssetManager Assets;
@@ -1233,7 +1215,7 @@ TEST_CASE("AssetManager Wait finishes one handle without waiting on unrelated jo
 
     plana::test::ScopedTemporaryDirectory Temporary("plana_asset_single_wait_test");
     plana::platform::VirtualFileSystem Vfs;
-    REQUIRE(Vfs.Initialize({.CustomContentRoot = Temporary.Path.generic_string()}));
+    Vfs.Initialize({.CustomContentRoot = Temporary.Path.generic_string()});
     plana::core::JobSystem Jobs;
     Jobs.Initialize(2);
     AssetManager Assets;
@@ -1293,7 +1275,7 @@ TEST_CASE("AssetManager Wait finishes one handle without waiting on unrelated jo
     REQUIRE(Mesh.IsValid());
     Assets.Wait(Mesh.Get());
 
-    CHECK(Assets.GetMeshState(Mesh.Get()) == AssetLoadState::Ready);
+    CHECK(Assets.GetState(Mesh.Get()) == AssetLoadState::Ready);
     CHECK(Assets.GetMesh(Mesh.Get()) != nullptr);
     CHECK_FALSE(UnrelatedChunkJob.IsComplete());
     CHECK(Vfs.Inspect()["read_count"].AsU64() == *ReadsBefore + 1u);

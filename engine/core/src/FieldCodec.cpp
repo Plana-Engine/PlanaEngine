@@ -1,8 +1,11 @@
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
+#include <type_traits>
 
 #include "plana/core/Reflection.h"
 
@@ -20,6 +23,32 @@ template <typename AngleType>
         return Fail(ErrorCode::InvalidData, "expected finite angle number");
     }
     return AngleType{*Candidate};
+}
+
+template <typename NumberType, usize Count>
+[[nodiscard]] Result<std::array<NumberType, Count>> NumbersFromJson(
+    const Json& Value,
+    std::string_view WrongShapeMessage,
+    std::string_view NotFiniteMessage
+) {
+    const std::span<const Json> Elements = Value.Elements();
+    if (!Value.IsArray() || Elements.size() != Count || !std::ranges::all_of(Elements, &Json::IsNumber)) {
+        return Fail(ErrorCode::InvalidData, std::string(WrongShapeMessage));
+    }
+    std::array<NumberType, Count> Parsed{};
+    for (usize Index = 0; Index < Count; ++Index) {
+        std::optional<NumberType> Number;
+        if constexpr (std::is_same_v<NumberType, f32>) {
+            Number = Elements[Index].AsF32();
+        } else {
+            Number = Elements[Index].AsF64();
+        }
+        if (!Number) {
+            return Fail(ErrorCode::InvalidData, std::string(NotFiniteMessage));
+        }
+        Parsed[Index] = *Number;
+    }
+    return Parsed;
 }
 
 }  // namespace
@@ -171,16 +200,12 @@ Json FieldCodec<Vec2>::ToJson(const Vec2& Value) {
 }
 
 Result<Vec2> FieldCodec<Vec2>::FromJson(const Json& Value) {
-    std::array<f32, 2> Parsed{};
-    switch (ReadNumberArray(Value, std::span<f32>(Parsed))) {
-        case NumberArrayRead::WrongShape:
-            return Fail(ErrorCode::InvalidData, "expected [x, y] numeric array");
-        case NumberArrayRead::NotFinite:
-            return Fail(ErrorCode::InvalidData, "expected finite [x, y] numeric array");
-        case NumberArrayRead::Ok:
-            break;
+    const Result<std::array<f32, 2>> Parsed =
+        NumbersFromJson<f32, 2>(Value, "expected [x, y] numeric array", "expected finite [x, y] numeric array");
+    if (!Parsed) {
+        return Fail(Parsed.error());
     }
-    return Vec2{Parsed[0], Parsed[1]};
+    return Vec2{(*Parsed)[0], (*Parsed)[1]};
 }
 
 Json FieldCodec<Vec3>::ToJson(const Vec3& Value) {
@@ -188,16 +213,12 @@ Json FieldCodec<Vec3>::ToJson(const Vec3& Value) {
 }
 
 Result<Vec3> FieldCodec<Vec3>::FromJson(const Json& Value) {
-    std::array<f32, 3> Parsed{};
-    switch (ReadNumberArray(Value, std::span<f32>(Parsed))) {
-        case NumberArrayRead::WrongShape:
-            return Fail(ErrorCode::InvalidData, "expected [x, y, z] numeric array");
-        case NumberArrayRead::NotFinite:
-            return Fail(ErrorCode::InvalidData, "expected finite [x, y, z] numeric array");
-        case NumberArrayRead::Ok:
-            break;
+    const Result<std::array<f32, 3>> Parsed =
+        NumbersFromJson<f32, 3>(Value, "expected [x, y, z] numeric array", "expected finite [x, y, z] numeric array");
+    if (!Parsed) {
+        return Fail(Parsed.error());
     }
-    return Vec3{Parsed[0], Parsed[1], Parsed[2]};
+    return Vec3{(*Parsed)[0], (*Parsed)[1], (*Parsed)[2]};
 }
 
 Json FieldCodec<Vec4>::ToJson(const Vec4& Value) {
@@ -205,16 +226,15 @@ Json FieldCodec<Vec4>::ToJson(const Vec4& Value) {
 }
 
 Result<Vec4> FieldCodec<Vec4>::FromJson(const Json& Value) {
-    std::array<f32, 4> Parsed{};
-    switch (ReadNumberArray(Value, std::span<f32>(Parsed))) {
-        case NumberArrayRead::WrongShape:
-            return Fail(ErrorCode::InvalidData, "expected [x, y, z, w] numeric array");
-        case NumberArrayRead::NotFinite:
-            return Fail(ErrorCode::InvalidData, "expected finite [x, y, z, w] numeric array");
-        case NumberArrayRead::Ok:
-            break;
+    const Result<std::array<f32, 4>> Parsed = NumbersFromJson<f32, 4>(
+        Value,
+        "expected [x, y, z, w] numeric array",
+        "expected finite [x, y, z, w] numeric array"
+    );
+    if (!Parsed) {
+        return Fail(Parsed.error());
     }
-    return Vec4{Parsed[0], Parsed[1], Parsed[2], Parsed[3]};
+    return Vec4{(*Parsed)[0], (*Parsed)[1], (*Parsed)[2], (*Parsed)[3]};
 }
 
 Json FieldCodec<Quat>::ToJson(const Quat& Value) {
@@ -230,21 +250,17 @@ Json FieldCodec<Quat>::ToJson(const Quat& Value) {
 }
 
 Result<Quat> FieldCodec<Quat>::FromJson(const Json& Value) {
-    std::array<f32, 3> Parsed{};
-    switch (ReadNumberArray(Value, std::span<f32>(Parsed))) {
-        case NumberArrayRead::WrongShape:
-            return Fail(
-                ErrorCode::InvalidData,
-                "expected [pitch, yaw, roll] in degrees (x, y, z axes, applied yaw, then pitch, then roll); "
-                "a 4-number quaternion is not accepted (convert old files with python "
-                "scripts/content/migrate_scenes.py)"
-            );
-        case NumberArrayRead::NotFinite:
-            return Fail(ErrorCode::InvalidData, "expected finite [pitch, yaw, roll] in degrees");
-        case NumberArrayRead::Ok:
-            break;
+    const Result<std::array<f32, 3>> Parsed = NumbersFromJson<f32, 3>(
+        Value,
+        "expected [pitch, yaw, roll] in degrees (x, y, z axes, applied yaw, then pitch, then roll); a 4-number "
+        "quaternion is not "
+        "accepted (convert old files with python scripts/content/migrate_scenes.py)",
+        "expected finite [pitch, yaw, roll] in degrees"
+    );
+    if (!Parsed) {
+        return Fail(Parsed.error());
     }
-    return QuatFromPitchYawRollDeg(Vec3{Parsed[0], Parsed[1], Parsed[2]});
+    return QuatFromPitchYawRollDeg(Vec3{(*Parsed)[0], (*Parsed)[1], (*Parsed)[2]});
 }
 
 Json FieldCodec<WorldPosition64>::ToJson(const WorldPosition64& Value) {
@@ -252,16 +268,15 @@ Json FieldCodec<WorldPosition64>::ToJson(const WorldPosition64& Value) {
 }
 
 Result<WorldPosition64> FieldCodec<WorldPosition64>::FromJson(const Json& Value) {
-    std::array<f64, 3> Parsed{};
-    switch (ReadNumberArray(Value, std::span<f64>(Parsed))) {
-        case NumberArrayRead::WrongShape:
-            return Fail(ErrorCode::InvalidData, "expected [x, y, z] float64 world position array");
-        case NumberArrayRead::NotFinite:
-            return Fail(ErrorCode::InvalidData, "expected finite float64 world coordinates");
-        case NumberArrayRead::Ok:
-            break;
+    const Result<std::array<f64, 3>> Parsed = NumbersFromJson<f64, 3>(
+        Value,
+        "expected [x, y, z] float64 world position array",
+        "expected finite float64 world coordinates"
+    );
+    if (!Parsed) {
+        return Fail(Parsed.error());
     }
-    return WorldPosition64{Parsed[0], Parsed[1], Parsed[2]};
+    return WorldPosition64{(*Parsed)[0], (*Parsed)[1], (*Parsed)[2]};
 }
 
 Json FieldCodec<Uuid>::ToJson(const Uuid& Value) {
@@ -273,11 +288,11 @@ Result<Uuid> FieldCodec<Uuid>::FromJson(const Json& Value) {
     if (Text == nullptr) {
         return Fail(ErrorCode::InvalidData, "expected UUID string");
     }
-    Uuid Parsed;
-    if (!Uuid::TryParse(*Text, Parsed)) {
+    const std::optional<Uuid> Parsed = Uuid::Parse(*Text);
+    if (!Parsed.has_value()) {
         return Fail(ErrorCode::InvalidData, "invalid UUID format (expected 8-4-4-4-12 hex)");
     }
-    return Parsed;
+    return *Parsed;
 }
 
 }  // namespace plana::core

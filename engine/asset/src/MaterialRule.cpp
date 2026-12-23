@@ -10,6 +10,8 @@
 #include <utility>
 #include <vector>
 
+#include "plana/core/AsciiText.h"
+#include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
 
@@ -17,43 +19,26 @@ namespace plana::asset {
 
 namespace {
 
-constexpr std::array<std::pair<std::string_view, MaterialPartRole>, 8> PartRoleNames = {{
-    {"None", MaterialPartRole::None},
-    {"Face", MaterialPartRole::Face},
-    {"Skin", MaterialPartRole::Skin},
-    {"Hair", MaterialPartRole::Hair},
-    {"Eye", MaterialPartRole::Eye},
-    {"Brow", MaterialPartRole::Brow},
-    {"Cloth", MaterialPartRole::Cloth},
-    {"Metal", MaterialPartRole::Metal},
-}};
-
-constexpr std::array<std::pair<std::string_view, ShadingModelId>, 3> ShadingModelNames = {{
-    {"LitPbr", ShadingModelId::LitPbr},
-    {"Unlit", ShadingModelId::Unlit},
-    {"Toon", ShadingModelId::Toon},
-}};
-
-[[nodiscard]] bool EqualsIgnoreCase(std::string_view A, std::string_view B) noexcept {
-    if (A.size() != B.size()) {
-        return false;
+template <typename EnumType>
+void ReadEnumIgnoringCase(core::JsonObjectReader& Reader, std::string_view Key, EnumType& Out) {
+    std::optional<std::string> Name;
+    Reader.Read(Key, Name);
+    if (!Name) {
+        return;
     }
-    for (usize Index = 0; Index < A.size(); ++Index) {
-        const auto Lower = [](char C) {
-            return (C >= 'A' && C <= 'Z') ? static_cast<char>(C - 'A' + 'a') : C;
-        };
-        if (Lower(A[Index]) != Lower(B[Index])) {
-            return false;
+    constexpr auto& Values = core::EnumValues<EnumType>;
+    std::string KnownNames;
+    for (usize Index = 0; Index < Values.size(); ++Index) {
+        const std::string_view KnownName = core::EnumName(Values[Index]);
+        if (core::ToLowerAscii(*Name) == core::ToLowerAscii(KnownName)) {
+            Out = Values[Index];
+            return;
         }
+        const std::string_view Separator = Index == 0u ? "" : Index + 1u < Values.size() ? ", " : " or ";
+        KnownNames += std::format("{}{}", Separator, KnownName);
     }
-    return true;
+    Reader.Fail(Key, "must be " + KnownNames);
 }
-
-constexpr std::array<std::pair<std::string_view, MaterialAlphaMode>, 3> AlphaModeNames = {{
-    {"Opaque", MaterialAlphaMode::Opaque},
-    {"Mask", MaterialAlphaMode::Mask},
-    {"Blend", MaterialAlphaMode::Blend},
-}};
 
 std::vector<std::string_view> CollectRuleFieldKeys() {
     std::vector<std::string_view> Keys;
@@ -95,18 +80,7 @@ void ReadPbrFields(core::JsonObjectReader& Reader, MaterialBinaryDescription& Ne
     if (DoubleSided) {
         Next.DoubleSided = *DoubleSided ? 1u : 0u;
     }
-    std::optional<std::string> AlphaModeName;
-    Reader.Read("alpha_mode", AlphaModeName);
-    if (AlphaModeName) {
-        const auto Mode = std::ranges::find_if(AlphaModeNames, [&AlphaModeName](const auto& Entry) {
-            return EqualsIgnoreCase(*AlphaModeName, Entry.first);
-        });
-        if (Mode == AlphaModeNames.end()) {
-            Reader.Fail("alpha_mode", "must be Opaque, Mask or Blend");
-        } else {
-            Next.AlphaMode = Mode->second;
-        }
-    }
+    ReadEnumIgnoringCase(Reader, "alpha_mode", Next.AlphaMode);
 }
 
 bool ReadNumbers(core::JsonObjectReader& Reader, std::string_view Key, std::span<f32> Out) {
@@ -128,8 +102,8 @@ bool ReadNumbers(core::JsonObjectReader& Reader, std::string_view Key, std::span
 const core::TypeDescriptor& MaterialLook::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<MaterialLook>("A material's look in the cook.json / .material.json rule vocabulary")
-            .EnumField("ShadingModel", &MaterialLook::ShadingModel)
-            .EnumField("Role", &MaterialLook::Role)
+            .Field("ShadingModel", &MaterialLook::ShadingModel)
+            .Field("Role", &MaterialLook::Role)
             .Field("BaseColor", &MaterialLook::BaseColor)
             .Describe("Base color rgb and alpha, multiplied with the albedo texture")
             .Field("Emissive", &MaterialLook::Emissive)
@@ -140,7 +114,7 @@ const core::TypeDescriptor& MaterialLook::DescribeType() {
             .Field("NormalScale", &MaterialLook::NormalScale)
             .Field("OcclusionStrength", &MaterialLook::OcclusionStrength)
             .Range(0.0, 1.0)
-            .EnumField("AlphaMode", &MaterialLook::AlphaMode)
+            .Field("AlphaMode", &MaterialLook::AlphaMode)
             .Field("AlphaCutoff", &MaterialLook::AlphaCutoff)
             .Range(0.0, 1.0)
             .Field("DoubleSided", &MaterialLook::DoubleSided)
@@ -220,25 +194,6 @@ bool IsMaterialRuleField(std::string_view Key) {
     return std::ranges::contains(MaterialRuleFieldKeys(), Key);
 }
 
-bool ParseMaterialPartRole(std::string_view Name, MaterialPartRole& OutRole) noexcept {
-    for (const auto& [RoleName, Role] : PartRoleNames) {
-        if (EqualsIgnoreCase(Name, RoleName)) {
-            OutRole = Role;
-            return true;
-        }
-    }
-    return false;
-}
-
-const char* MaterialPartRoleName(MaterialPartRole Role) noexcept {
-    for (const auto& [RoleName, Value] : PartRoleNames) {
-        if (Value == Role) {
-            return RoleName.data();
-        }
-    }
-    return "None";
-}
-
 core::Result<MaterialBinaryDescription> ApplyMaterialRuleFields(
     const core::Json& Rule,
     const MaterialBinaryDescription& Description,
@@ -248,25 +203,8 @@ core::Result<MaterialBinaryDescription> ApplyMaterialRuleFields(
     MaterialBinaryDescription Next = Description;
 
     ReadPbrFields(Reader, Next);
-    std::optional<std::string> ShadingModelName;
-    Reader.Read("shading_model", ShadingModelName);
-    if (ShadingModelName) {
-        const std::string_view Name = EqualsIgnoreCase(*ShadingModelName, "pbr") ? std::string_view{"LitPbr"}
-                                                                                 : std::string_view{*ShadingModelName};
-        const auto Model = std::ranges::find_if(ShadingModelNames, [Name](const auto& Entry) {
-            return EqualsIgnoreCase(Name, Entry.first);
-        });
-        if (Model == ShadingModelNames.end()) {
-            Reader.Fail("shading_model", "must be LitPbr, Unlit or Toon");
-        } else {
-            Next.ShadingModel = Model->second;
-        }
-    }
-    std::optional<std::string> RoleName;
-    Reader.Read("role", RoleName);
-    if (RoleName && !ParseMaterialPartRole(*RoleName, Next.PartRole)) {
-        Reader.Fail("role", "must be one of None, Face, Skin, Hair, Eye, Brow, Cloth, Metal");
-    }
+    ReadEnumIgnoringCase(Reader, "shading_model", Next.ShadingModel);
+    ReadEnumIgnoringCase(Reader, "role", Next.PartRole);
 
     const auto ReadFlag = [&Reader, &Next](std::string_view Key, u32 Flag, bool FlagWhenTrue) {
         std::optional<bool> Enabled;

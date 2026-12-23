@@ -1,6 +1,6 @@
 #include "plana/ai/Behavior.h"
 
-#include <cmath>
+#include <algorithm>
 #include <format>
 #include <memory>
 #include <string>
@@ -23,21 +23,14 @@ core::Result<BehaviorDescription> BehaviorFormat::Parse(const core::Json& Root, 
     core::JsonObjectReader Reader(Root, std::string(Path));
     i32 SchemaVersion = 0;
     Reader.ReadRequired("schema_version", SchemaVersion);
-    std::string InitialState;
-    Reader.ReadRequired("initial_state", InitialState);
-    std::vector<BehaviorTransition> Transitions;
-    Reader.ReadArray("transitions", Transitions, [](core::JsonObjectReader& Item, BehaviorTransition& Out) {
-        std::string From;
-        std::string To;
-        std::string Event;
-        Item.ReadRequired("from", From);
-        Item.ReadRequired("to", To);
+    BehaviorDescription Behavior;
+    Reader.ReadRequired("initial_state", Behavior.InitialState);
+    Reader.ReadArray("transitions", Behavior.Transitions, [](core::JsonObjectReader& Item, BehaviorTransition& Out) {
+        Item.ReadRequired("from", Out.From);
+        Item.ReadRequired("to", Out.To);
         Item.ReadRequired("when", Out.When);
         Item.Read("after_sec", Out.AfterSec);
-        Item.Read("event", Event);
-        Out.From = core::StringId::FromText(From);
-        Out.To = core::StringId::FromText(To);
-        Out.Event = core::StringId::FromText(Event);
+        Item.Read("event", Out.Event);
     });
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(std::move(Read).error());
@@ -48,15 +41,30 @@ core::Result<BehaviorDescription> BehaviorFormat::Parse(const core::Json& Root, 
             std::format("{}.schema_version: expected {}", Path, BehaviorSchemaVersion)
         );
     }
-    if (InitialState.empty()) {
+    if (Behavior.InitialState.IsEmpty()) {
         return core::Fail(core::ErrorCode::InvalidData, std::format("{}.initial_state: must name a state", Path));
     }
-    for (usize Index = 0; Index < Transitions.size(); ++Index) {
-        const BehaviorTransition& Transition = Transitions[Index];
+    const auto IsEntered = [&Behavior](core::StringId State) {
+        return State == Behavior.InitialState ||
+            std::ranges::contains(Behavior.Transitions, State, &BehaviorTransition::To);
+    };
+    for (usize Index = 0; Index < Behavior.Transitions.size(); ++Index) {
+        const BehaviorTransition& Transition = Behavior.Transitions[Index];
         if (Transition.From.IsEmpty() || Transition.To.IsEmpty()) {
             return core::Fail(
                 core::ErrorCode::InvalidData,
                 std::format("{}.transitions[{}]: from and to must name states", Path, Index)
+            );
+        }
+        if (!IsEntered(Transition.From)) {
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format(
+                    "{}.transitions[{}].from: no transition leads to state '{}', and it is not the initial state",
+                    Path,
+                    Index,
+                    Transition.From.GetText()
+                )
             );
         }
         if (Transition.AfterSec < 0.0f) {
@@ -85,10 +93,7 @@ core::Result<BehaviorDescription> BehaviorFormat::Parse(const core::Json& Root, 
             );
         }
     }
-    return BehaviorDescription{
-        .InitialState = core::StringId::FromText(InitialState),
-        .Transitions = std::move(Transitions)
-    };
+    return Behavior;
 }
 
 void BehaviorFormat::Inspect(const Document& Behavior, core::Json& Out) {
@@ -164,11 +169,22 @@ using RunBehaviorsWorld = world::SystemWorld<
 struct BehaviorEvent {
     world::EntityId Agent;
     core::StringId Event;
+    bool operator==(const BehaviorEvent&) const = default;
 };
 
 struct Senses {
     const PerceptionRuntimeComponent* Perception = nullptr;
     const navigation::NavigationAgentRuntimeComponent* Walk = nullptr;
+
+    [[nodiscard]] bool SeesTarget() const {
+        return Perception != nullptr && Perception->Seen.IsSet();
+    }
+    [[nodiscard]] bool HearsNoise() const {
+        return Perception != nullptr && Perception->HeardLevelFraction > 0.0f;
+    }
+    [[nodiscard]] bool WalkIs(navigation::NavigationAgentStatus Status) const {
+        return Walk != nullptr && Walk->Status == Status;
+    }
 };
 
 bool Lasted(f32 ElapsedSec, f32 AfterSec, f32 DeltaSec) {
@@ -185,24 +201,19 @@ bool Holds(
 ) {
     switch (Transition.When) {
         case BehaviorCondition::SeesTarget:
-            return Entity.Perception != nullptr && Entity.Perception->Seen.Id.IsValid();
+            return Entity.SeesTarget();
         case BehaviorCondition::LostTarget:
             return Behavior.SinceSeenSec > 0.0f && Lasted(Behavior.SinceSeenSec, Transition.AfterSec, DeltaSec);
         case BehaviorCondition::HearsNoise:
-            return Entity.Perception != nullptr && Entity.Perception->HeardLevelFraction > 0.0f;
+            return Entity.HearsNoise();
         case BehaviorCondition::Arrived:
-            return Entity.Walk != nullptr && Entity.Walk->Status == navigation::NavigationAgentStatus::Arrived;
+            return Entity.WalkIs(navigation::NavigationAgentStatus::Arrived);
         case BehaviorCondition::Unreachable:
-            return Entity.Walk != nullptr && Entity.Walk->Status == navigation::NavigationAgentStatus::Unreachable;
+            return Entity.WalkIs(navigation::NavigationAgentStatus::Unreachable);
         case BehaviorCondition::TimeInState:
             return Lasted(Behavior.StateSec, Transition.AfterSec, DeltaSec);
         case BehaviorCondition::Event:
-            for (const BehaviorEvent& Event : Events) {
-                if (Event.Agent == Agent && Event.Event == Transition.Event) {
-                    return true;
-                }
-            }
-            return false;
+            return std::ranges::contains(Events, BehaviorEvent{.Agent = Agent, .Event = Transition.Event});
     }
     return false;
 }
@@ -239,8 +250,7 @@ void RunBehaviors(RunBehaviorsWorld& World) {
             } else {
                 Behavior.StateSec += DeltaSec;
             }
-            const bool Sees = EntitySenses.Perception != nullptr && EntitySenses.Perception->Seen.Id.IsValid();
-            Behavior.SinceSeenSec = Sees ? 0.0f : Behavior.SinceSeenSec + DeltaSec;
+            Behavior.SinceSeenSec = EntitySenses.SeesTarget() ? 0.0f : Behavior.SinceSeenSec + DeltaSec;
             for (const BehaviorTransition& Transition : Machine->Transitions) {
                 if (Transition.From == Behavior.State &&
                     Holds(Transition, Behavior, EntitySenses, Entity, Events, DeltaSec)) {

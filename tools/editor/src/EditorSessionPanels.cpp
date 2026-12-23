@@ -75,7 +75,7 @@ bool AddMeshMaterials(asset::AssetManager& Assets, std::string_view Mesh, std::v
     if (!Lease.IsValid()) {
         return true;
     }
-    const asset::AssetLoadState State = Assets.GetMeshState(Lease.Get());
+    const asset::AssetLoadState State = Assets.GetState(Lease.Get());
     if (State != asset::AssetLoadState::Ready) {
         return State == asset::AssetLoadState::Failed;
     }
@@ -248,7 +248,7 @@ void EditorSession::ImplState::EditComponent(
     } else {
         Params["components"] = core::Json{{ComponentName, std::move(Changed)}};
     }
-    (void)InvokeAsPerson("entity_patch", Params);
+    RunAsPerson("entity_patch", Params);
 }
 
 void EditorSession::ImplState::UpdateHierarchyRows() {
@@ -419,11 +419,11 @@ void EditorSession::ImplState::UpdateInspectorRows() {
     if (SelectedEntity == RuntimePtr->FindOpenPrefabRoot()) {
         State.InspectorNote = "Prefab root  ·  its place comes from each instance";
     }
-    if (world::PrefabInstanceInfo Instance; world::FindPrefabInstanceOf(WorldRef, SelectedEntity, Instance)) {
+    if (const auto Instance = world::FindPrefabInstanceOf(WorldRef, SelectedEntity)) {
         State.InspectorCanOpenPrefab = true;
-        const std::string_view Prefab = FileName(Instance.Prefab.GetPath());
-        State.InspectorNote = Instance.LiveInstanceCount > 1u
-            ? std::format("{}  ·  edits change all {} instances", Prefab, Instance.LiveInstanceCount)
+        const std::string_view Prefab = FileName(Instance->Prefab.GetPath());
+        State.InspectorNote = Instance->LiveInstanceCount > 1u
+            ? std::format("{}  ·  edits change all {} instances", Prefab, Instance->LiveInstanceCount)
             : std::string(Prefab);
     }
     for (const world::IComponentPool* Pool : ListDetailsPools(WorldRef, SelectedEntity)) {
@@ -432,7 +432,7 @@ void EditorSession::ImplState::UpdateInspectorRows() {
             continue;
         }
         const usize First = InspectorRows.Items.size();
-        (void)InspectorRows.AddSection(
+        InspectorRows.AddSection(
             FieldSection{
                 .Section = Component.Name,
                 .Label = Component.Name,
@@ -551,7 +551,7 @@ void EditorSession::ImplState::AddSceneLookRows() {
                 continue;
             }
             const usize First = WorldSettingsRows.Items.size();
-            (void)WorldSettingsRows.AddSection(
+            WorldSettingsRows.AddSection(
                 FieldSection{
                     .Section = std::format("Scene Look/{}", Component.Name),
                     .Label = std::format(
@@ -590,7 +590,8 @@ void EditorSession::ImplState::UpdateProjectSettingsRows() {
             .Label = std::format("{}: {}", Category, Name),
             .Owner = Name,
         };
-        if (ProjectSettingsRows.AddSection(Section, *Slot.Descriptor, Slot.Find(World), Sections)) {
+        ProjectSettingsRows.AddSection(Section, *Slot.Descriptor, Slot.Find(World), Sections);
+        if (Sections.IsSectionOpen(Slot.Name)) {
             ProjectSettingsRows.AddButton(
                 FieldOwnerKind::Tuning,
                 Slot.Name,
@@ -671,7 +672,7 @@ void EditorSession::ImplState::RunFieldRowAction(const ui::UiRequestedAction& Ac
             }
             return;
         case FieldOwnerKind::Material:
-            (void)InvokeAsPerson("material_patch", {{"path", Row->Owner}, {"fields", std::move(Changed)}});
+            RunAsPerson("material_patch", {{"path", Row->Owner}, {"fields", std::move(Changed)}});
             return;
     }
 }
@@ -683,7 +684,7 @@ void EditorSession::ImplState::RunFieldButton(const FieldRowSource& Row) {
             return;
         case FieldOwnerKind::Material:
             if (Row.Button == FieldButton::Reset) {
-                (void)InvokeAsPerson("material_reset", {{"path", Row.Owner}});
+                RunAsPerson("material_reset", {{"path", Row.Owner}});
             } else if (const core::Result<core::Json> Saved = InvokeAsPerson("material_save", {{"path", Row.Owner}})) {
                 StatusBanner = std::format("Saved {}", Saved->StringOr("file"));
             }

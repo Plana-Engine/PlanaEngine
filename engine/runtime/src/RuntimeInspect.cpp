@@ -1,4 +1,5 @@
 #include <array>
+#include <optional>
 #include <span>
 #include <string_view>
 #include <utility>
@@ -45,9 +46,9 @@ std::span<const std::string_view> Runtime::GetEngineStateNames() noexcept {
     return EngineStateNames;
 }
 
-bool Runtime::InspectEngineState(std::string_view Name, core::Json& OutResult) const {
+std::optional<core::Json> Runtime::InspectEngineState(std::string_view Name) const {
     if (Name == "runtime") {
-        OutResult = core::Json{
+        return core::Json{
             {"subsystem", "plana::runtime::Runtime"},
             {"instance_name", Self->Config.InstanceName},
             {"initialized", Self->Initialized},
@@ -88,73 +89,89 @@ bool Runtime::InspectEngineState(std::string_view Name, core::Json& OutResult) c
                  {"shader_files_watched", Self->ShaderWatcher.GetWatchedCount()},
              }},
         };
-    } else if (Name == "world") {
-        OutResult = Self->ActiveWorld.Inspect();
-    } else if (Name == "render") {
-        OutResult = Self->RendererLayer != nullptr
+    }
+    if (Name == "world") {
+        return Self->ActiveWorld.Inspect();
+    }
+    if (Name == "render") {
+        return Self->RendererLayer != nullptr
             ? Self->RendererLayer->Inspect()
             : core::Json{{"subsystem", "plana::render::Renderer"}, {"initialized", false}};
-    } else if (Name == "rhi") {
-        OutResult = Self->RendererLayer != nullptr
-            ? Self->RendererLayer->GetDevice().Inspect()
-            : core::Json{{"subsystem", "plana::rhi::Device"}, {"initialized", false}};
-    } else if (Name == "platform") {
-        OutResult = Self->PlatformLayer.Inspect();
-    } else if (Name == "jobs") {
-        OutResult = core::Json{{"frame", Self->Jobs.Inspect()}, {"background", Self->BackgroundJobs.Inspect()}};
-    } else if (Name == "vfs") {
-        OutResult = Self->Vfs.Inspect();
-    } else if (Name == "watcher") {
-        OutResult = Self->Watcher.Inspect();
-    } else if (Name == "asset") {
-        OutResult = Self->Assets.Inspect();
-    } else if (Name == "hot_reload") {
+    }
+    if (Name == "rhi") {
+        return Self->RendererLayer != nullptr ? Self->RendererLayer->GetDevice().Inspect()
+                                              : core::Json{{"subsystem", "plana::rhi::Device"}, {"initialized", false}};
+    }
+    if (Name == "platform") {
+        return Self->PlatformLayer.Inspect();
+    }
+    if (Name == "jobs") {
+        return core::Json{{"frame", Self->Jobs.Inspect()}, {"background", Self->BackgroundJobs.Inspect()}};
+    }
+    if (Name == "vfs") {
+        return Self->Vfs.Inspect();
+    }
+    if (Name == "watcher") {
+        return Self->Watcher.Inspect();
+    }
+    if (Name == "asset") {
+        return Self->Assets.Inspect();
+    }
+    if (Name == "hot_reload") {
         core::Json Failed = core::Json::MakeArray();
         for (const auto& [Path, Message] : Self->ReloadFailures) {
             Failed.PushBack({{"path", Path}, {"error", Message}});
         }
-        OutResult = core::Json{
+        return core::Json{
             {"failed", std::move(Failed)},
             {"asset_cooking", Self->Recooker != nullptr ? Self->Recooker->Inspect() : core::Json()},
         };
-    } else if (Name == "physics") {
-        OutResult = Self->Physics.Inspect();
-    } else if (Name == "anim") {
-        OutResult = Self->Animation.Inspect();
-    } else if (Name == "input") {
-        OutResult = Self->InputActions.InspectLastResolved();
-    } else if (Name == "systems") {
-        OutResult = Self->Systems.Inspect();
-    } else if (Name == "camera_rig") {
-        OutResult = gameplay::InspectCameraRigs(Self->ActiveWorld);
-    } else if (Name == "game") {
+    }
+    if (Name == "physics") {
+        return Self->Physics.Inspect(Self->ActiveWorld);
+    }
+    if (Name == "anim") {
+        return Self->Animation.Inspect();
+    }
+    if (Name == "input") {
+        return Self->InputActions.InspectLastResolved();
+    }
+    if (Name == "systems") {
+        return Self->Systems.Inspect();
+    }
+    if (Name == "camera_rig") {
+        return gameplay::InspectCameraRigs(Self->ActiveWorld);
+    }
+    if (Name == "game") {
         gameplay::IGameModule* const Module = Self->Config.GameModule;
-        OutResult = core::Json{
+        core::Json Game{
             {"active", Module != nullptr ? std::string(Module->GetName()) : std::string{}},
             {"scene_required", Self->ActiveWorld.GetRequiredGameModule()},
             {"scene_mismatch", Self->SceneGameModuleMismatch},
             {"game_state", core::Json{}},
         };
         if (const auto* States = Self->ActiveWorld.TryGetResource<gameplay::GameStateResource>()) {
-            OutResult["game_state"] = std::string(States->Current.GetText());
-            OutResult["initial_game_state"] = std::string(States->Initial.GetText());
+            Game["game_state"] = std::string(States->Current.GetText());
+            Game["initial_game_state"] = std::string(States->Initial.GetText());
         }
-    } else if (Name == "ui") {
-        OutResult = Self->Ui != nullptr ? Self->Ui->Inspect()
-                                        : core::Json{{"subsystem", "plana::ui::UiWorld"}, {"initialized", false}};
-    } else if (Name == "audio") {
-        OutResult = Self->Audio.Inspect();
+        return Game;
+    }
+    if (Name == "ui") {
+        return Self->Ui != nullptr ? Self->Ui->Inspect()
+                                   : core::Json{{"subsystem", "plana::ui::UiWorld"}, {"initialized", false}};
+    }
+    if (Name == "audio") {
+        core::Json Audio = Self->Audio.Inspect();
         if (const auto* Clock = Self->ActiveWorld.TryGetResource<world::AudioClock>()) {
-            OutResult["clock"] = {
+            Audio["clock"] = {
                 {"frames", Clock->Frames},
                 {"sample_rate", Clock->SampleRate},
                 {"seconds", Clock->GetSec()},
             };
         }
-    } else {
-        return false;
+        return Audio;
     }
-    return true;
+    return std::nullopt;
 }
 
 core::Json Runtime::InspectEntityEngineState(world::EntityId Entity) const {
@@ -381,9 +398,7 @@ core::Json Runtime::CapturePerformanceSnapshot(const PerformanceSnapshotOptions&
 core::Json Runtime::Inspect() const {
     const auto* const ParticleState = Self->ActiveWorld.TryGetResource<particles::ParticleInstances>();
     const auto InspectOne = [this](std::string_view Name) {
-        core::Json Result;
-        (void)InspectEngineState(Name, Result);
-        return Result;
+        return InspectEngineState(Name).value_or(core::Json());
     };
     core::Json Json = InspectOne("runtime");
     Json["hot_reload"] = InspectOne("hot_reload");
@@ -393,7 +408,7 @@ core::Json Runtime::Inspect() const {
     Json["file_watcher"] = Self->Watcher.Inspect();
     Json["asset_manager"] = Self->Assets.Inspect();
     Json["input"] = Self->InputActions.InspectLastResolved();
-    Json["physics"] = Self->Physics.Inspect();
+    Json["physics"] = Self->Physics.Inspect(Self->ActiveWorld);
     Json["animation"] = Self->Animation.Inspect();
     Json["audio"] = InspectOne("audio");
     Json["camera_rig"] = gameplay::InspectCameraRigs(Self->ActiveWorld);

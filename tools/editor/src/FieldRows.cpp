@@ -5,6 +5,7 @@
 #include <charconv>
 #include <cmath>
 #include <format>
+#include <optional>
 #include <string>
 #include <system_error>
 #include <utility>
@@ -253,8 +254,10 @@ std::optional<core::Json> ReadTextEdit(const core::FieldDescriptor& Field, const
         case core::FieldKind::Uuid:
             return core::Json(Text);
         case core::FieldKind::Array:
-        case core::FieldKind::Object:
-            return core::Json::Parse(Text);
+        case core::FieldKind::Object: {
+            core::Result<core::Json> Parsed = core::Json::Parse(Text);
+            return Parsed ? std::optional(*std::move(Parsed)) : std::nullopt;
+        }
         case core::FieldKind::Bool:
         case core::FieldKind::Int32:
         case core::FieldKind::UInt32:
@@ -290,7 +293,7 @@ bool FieldRows::AddHeader(std::string_view Section, std::string_view Label, cons
     return Open;
 }
 
-bool FieldRows::AddSection(
+void FieldRows::AddSection(
     const FieldSection& Section,
     const core::TypeDescriptor& Type,
     const void* Instance,
@@ -303,7 +306,7 @@ bool FieldRows::AddSection(
         Sources.back().Entity = Section.Entity;
     }
     if (!Open) {
-        return false;
+        return;
     }
     const auto AddGroupFields = [&](std::string_view Group) {
         for (const core::FieldDescriptor& Field : Type.Fields) {
@@ -320,7 +323,7 @@ bool FieldRows::AddSection(
     }
     if (Groups.size() == 1u) {
         AddGroupFields(Groups.front());
-        return true;
+        return;
     }
     AddGroupFields({});
     for (const std::string_view Group : Groups) {
@@ -331,7 +334,6 @@ bool FieldRows::AddSection(
             AddGroupFields(Group);
         }
     }
-    return true;
 }
 
 bool FieldRows::AddGroup(std::string_view Group, std::string_view Label, const FieldSections& Sections) {

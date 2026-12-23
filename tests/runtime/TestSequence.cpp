@@ -204,7 +204,7 @@ struct Stage {
 }
 
 [[nodiscard]] core::Result<runtime::SequenceDescription> ParseSequence(std::string_view Text) {
-    const std::optional<core::Json> Root = core::Json::Parse(Text);
+    const core::Result<core::Json> Root = core::Json::Parse(Text);
     REQUIRE(Root.has_value());
     return runtime::SequenceFormat::Parse(Root.value_or(core::Json{}), "test.sequence.json");
 }

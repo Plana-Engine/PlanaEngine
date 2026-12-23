@@ -93,13 +93,9 @@ core::Result<void> LoadTuningFile(
     const platform::VirtualFileSystem& Vfs,
     std::string_view Path
 ) {
-    const core::Result<std::string> RawText = Vfs.ReadText(Path);
-    if (!RawText) {
-        return core::Fail(RawText.error().WithContext("tuning"));
-    }
-    const std::optional<core::Json> Parsed = core::Json::Parse(*RawText);
-    if (!Parsed.has_value()) {
-        return core::Fail(core::ErrorCode::InvalidData, std::format("invalid JSON in tuning file '{}'", Path));
+    const core::Result<core::Json> Parsed = Vfs.ReadJson(Path);
+    if (!Parsed) {
+        return core::Fail(Parsed.error().WithContext("tuning"));
     }
     return ReplaceTuningFromFileJson(Target, Name, *Parsed);
 }
@@ -111,6 +107,25 @@ core::Result<void> SaveTuningFile(
     std::string_view Path
 ) {
     return Vfs.WriteTextAtomic(Path, core::ToCanonicalJsonText(TuningFileJson(Source, Name)));
+}
+
+core::Json FindUnsavedTuningFields(
+    const World& Source,
+    const TuningSlot& Slot,
+    const platform::VirtualFileSystem& Vfs
+) {
+    const core::Json File = Vfs.ReadJson(TuningConfigPath(Slot)).value_or(core::Json{});
+    const core::Json* const Saved = File.Find("values");
+    core::Json Unsaved = core::Json::MakeObject();
+    const core::Json Live = Source.TuningToJson(Slot.Name, core::FieldFilter::Saved);
+    for (const auto& [Key, Value] : Live.Members()) {
+        const core::Json* const InFile = Saved != nullptr ? Saved->Find(Key) : nullptr;
+        const core::Json* const FromFile = InFile != nullptr ? InFile : Slot.Defaults.Find(Key);
+        if (FromFile == nullptr || *FromFile != Value) {
+            Unsaved[Key] = Value;
+        }
+    }
+    return Unsaved;
 }
 
 core::Json InspectTuning(const World& Source, std::string_view Name) {

@@ -138,7 +138,7 @@ struct ColumnStage {
     asset::MaterialLease Mirror;
 
     [[nodiscard]] bool Initialize() {
-        REQUIRE(Files.Initialize(platform::VfsConfig{.CustomContentRoot = Temporary.Path.generic_string()}));
+        Files.Initialize(platform::VfsConfig{.CustomContentRoot = Temporary.Path.generic_string()});
         Jobs.Initialize(2);
         REQUIRE(Assets.Initialize(Files, Jobs));
         Meshes.push_back(Assets.RegisterMemoryMesh(DeformedColumn, MakeColumn()));
@@ -275,8 +275,8 @@ TEST_CASE("Characters that share a mesh are each drawn in their own pose", "[ren
 
     const render::ImageRgba8 DeformedImage = Stage.Draw(Deformed);
     const render::ImageRgba8 ExpectedImage = Stage.Draw(Expected);
-    (void)test::SaveTestImage("character_deform", DeformedImage);
-    (void)test::SaveTestImage("character_deform_expected", ExpectedImage);
+    test::SaveTestImage("character_deform", DeformedImage);
+    test::SaveTestImage("character_deform_expected", ExpectedImage);
     CHECK(DifferentShare(DeformedImage, ExpectedImage) <= EdgePixelShare);
     CHECK(DifferentShare(DeformedImage, Stage.Draw(Straight)) > VisibleShare);
     Stage.ShutdownCleanly();
@@ -331,8 +331,10 @@ TEST_CASE("Characters keep their poses when many more appear", "[render][skinnin
         ColumnStage::AddDeformed(Many, PositionOf(Index), PoseOf(Index));
         Stage.AddExpected(Expected, PositionOf(Index), PoseOf(Index));
     }
-    (void)Stage.Draw(One);
-    CHECK(DifferentShare(Stage.Draw(Many), Stage.Draw(Expected)) <= EdgePixelShare);
+    const render::ImageRgba8 OneImage = Stage.Draw(One);
+    const render::ImageRgba8 ManyImage = Stage.Draw(Many);
+    CHECK(DifferentShare(ManyImage, Stage.Draw(Expected)) <= EdgePixelShare);
+    CHECK(DifferentShare(ManyImage, OneImage) > VisibleShare);
     Stage.ShutdownCleanly();
 }
 
@@ -380,9 +382,9 @@ TEST_CASE("A mirror shows a character behind the camera in its present pose", "[
     const render::ImageRgba8 EmptyImage = Stage.Draw(MakeMirrorScene(), SettleFrames);
     const render::ImageRgba8 ExpectedBothImage = Stage.Draw(ExpectedBoth, SettleFrames);
     const render::ImageRgba8 ExpectedFallenImage = Stage.Draw(ExpectedFallen, SettleFrames);
-    (void)test::SaveTestImage("character_deform_mirror_both", BothImage);
-    (void)test::SaveTestImage("character_deform_mirror_fallen", FallenImage);
-    (void)test::SaveTestImage("character_deform_mirror_fallen_expected", ExpectedFallenImage);
+    test::SaveTestImage("character_deform_mirror_both", BothImage);
+    test::SaveTestImage("character_deform_mirror_fallen", FallenImage);
+    test::SaveTestImage("character_deform_mirror_fallen_expected", ExpectedFallenImage);
     CHECK(DifferentShare(BothImage, ExpectedBothImage) <= EdgePixelShare);
     CHECK(DifferentShare(FallenImage, ExpectedFallenImage) <= EdgePixelShare);
     CHECK(DifferentShare(FallenImage, EmptyImage) > VisibleShare);

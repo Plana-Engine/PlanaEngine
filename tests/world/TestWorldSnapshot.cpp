@@ -60,7 +60,8 @@ TEST_CASE("A World snapshot puts back entities, components, resources and reques
     const world::EntityId Gone = World.Spawn("Gone");
     World.AddOrReplace<world::TransformComponent>(Gone);
     const world::EntityId Freed = World.Spawn("Freed");
-    REQUIRE(World.Despawn(Freed));
+    REQUIRE(World.IsAlive(Freed));
+    World.Despawn(Freed);
     World.TryGetResource<ScoreResource>()->Points = 7;
     World.TryGetResource<ScoreResource>()->Log = {"start"};
     World.SendRequest(world::ParticleBurstRequest{});
@@ -73,7 +74,8 @@ TEST_CASE("A World snapshot puts back entities, components, resources and reques
     const world::EntityId FirstSpawned = World.Spawn("Spawned");
     const core::Uuid FirstUuid = World.GetUuid(FirstSpawned);
     World.AddOrReplace<world::TransformComponent>(FirstSpawned);
-    REQUIRE(World.Despawn(Gone));
+    REQUIRE(World.IsAlive(Gone));
+    World.Despawn(Gone);
     World.AddOrReplace<world::TransformComponent>(Kept, world::TransformComponent{.Position = {9.0, 9.0, 9.0}});
     World.AddOrReplace<world::VisibilityComponent>(Kept);
     World.TryGetResource<ScoreResource>()->Points = 99;
@@ -122,14 +124,14 @@ TEST_CASE("A World snapshot tells a tuning's readers only when the restore chang
     REQUIRE(World.PatchTuning(world::DebugDrawParams::TuningName, core::Json{{"cameras", true}}));
     core::Result<world::World::Snapshot> Saved = World.CaptureSnapshot();
     REQUIRE(Saved.has_value());
-    const u64 Kept = World.GetResourceRevision<world::DebugDrawParams>();
+    const u64 Kept = World.GetTuningRevision<world::DebugDrawParams>();
 
     REQUIRE(World.RestoreSnapshot(*Saved));
-    CHECK(World.GetResourceRevision<world::DebugDrawParams>() == Kept);
+    CHECK(World.GetTuningRevision<world::DebugDrawParams>() == Kept);
 
     REQUIRE(World.PatchTuning(world::DebugDrawParams::TuningName, core::Json{{"cameras", false}}));
-    const u64 Edited = World.GetResourceRevision<world::DebugDrawParams>();
+    const u64 Edited = World.GetTuningRevision<world::DebugDrawParams>();
     REQUIRE(World.RestoreSnapshot(*Saved));
     CHECK(World.GetTuning<world::DebugDrawParams>().Cameras);
-    CHECK(World.GetResourceRevision<world::DebugDrawParams>() > Edited);
+    CHECK(World.GetTuningRevision<world::DebugDrawParams>() > Edited);
 }

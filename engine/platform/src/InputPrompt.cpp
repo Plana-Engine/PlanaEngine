@@ -66,14 +66,10 @@ constexpr f32 AnalogUsedThreshold = 0.5f;
     };
 }
 
-[[nodiscard]] bool AnyKeyBit(const std::array<u64, KeyBitWordCount>& Mask, bool Gamepad) noexcept {
-    for (const KeyCode Key : core::EnumValues<KeyCode>) {
-        const auto BitIndex = static_cast<usize>(Key);
-        if (IsGamepadKey(Key) == Gamepad && (Mask[BitIndex / 64u] & (1ULL << (BitIndex % 64u))) != 0) {
-            return true;
-        }
-    }
-    return false;
+[[nodiscard]] bool AnyPressedOn(InputDeviceKind Device, const KeySet& Pressed) noexcept {
+    return std::ranges::any_of(core::EnumValues<KeyCode>, [&](KeyCode Key) {
+        return Pressed.Contains(Key) && IsGamepadKey(Key) == (Device == InputDeviceKind::Gamepad);
+    });
 }
 
 }  // namespace
@@ -86,11 +82,11 @@ InputDeviceKind ResolveInputDevice(const InputFrame& Frame, InputDeviceKind Prev
     const bool StickPushed = glm::length(Frame.RawLeftStick) > AnalogUsedThreshold ||
         glm::length(Frame.RawRightStick) > AnalogUsedThreshold || Frame.RawLeftTrigger > AnalogUsedThreshold ||
         Frame.RawRightTrigger > AnalogUsedThreshold;
-    if (AnyKeyBit(Frame.KeysPressedMask, true) || StickPushed) {
+    if (AnyPressedOn(InputDeviceKind::Gamepad, Frame.KeysPressed) || StickPushed) {
         return InputDeviceKind::Gamepad;
     }
     const bool MouseMoved = Frame.LookDelta.x != 0.0f || Frame.LookDelta.y != 0.0f || Frame.ScrollDelta != 0.0f;
-    if (AnyKeyBit(Frame.KeysPressedMask, false) || MouseMoved) {
+    if (AnyPressedOn(InputDeviceKind::KeyboardMouse, Frame.KeysPressed) || MouseMoved) {
         return InputDeviceKind::KeyboardMouse;
     }
     return Previous;

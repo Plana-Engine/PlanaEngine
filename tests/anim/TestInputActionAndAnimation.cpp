@@ -335,7 +335,7 @@ TEST_CASE("Skeletal asset loading, locomotion blend space, state transition, and
     plana::core::JobSystem Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
-    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR}));
+    Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR});
 
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
@@ -454,7 +454,7 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
     plana::core::JobSystem Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
-    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR}));
+    Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR});
 
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
@@ -555,7 +555,8 @@ TEST_CASE("TwoBoneIk pre-bent limb convergence, pole twist, NaN clip safety, and
     CHECK(Assets.CollectUnreferenced() == 0u);
     REQUIRE_FALSE(plana::anim::FindSkinningPalette(World, Npc).empty());
 
-    REQUIRE(World.Despawn(Npc));
+    REQUIRE(World.IsAlive(Npc));
+    World.Despawn(Npc);
     test::RunAnimationTick(AnimationEngine, World, Assets, Jobs, 1.0f / 60.0f);
     CHECK(Assets.CollectUnreferenced() >= 2u);
 }
@@ -647,7 +648,7 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
     plana::core::JobSystem Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
-    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR}));
+    Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR});
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
 
@@ -690,6 +691,12 @@ TEST_CASE("Distant animators run at half and quarter rate; a stage waits for the
         test::RunAnimationTick(Animation, World, Assets, Jobs, 0.0f);
         CHECK(Animation.Inspect()["last_throttled_entities"] == 0u);
         CHECK(Animation.Inspect()["steps_executed"] == 5ULL);
+
+        const anim::AnimationSnapshot AfterFiveSteps = Animation.CaptureSnapshot();
+        Animation.ResetState();
+        CHECK(Animation.Inspect()["steps_executed"] == 0ULL);
+        Animation.RestoreSnapshot(AfterFiveSteps);
+        CHECK(Animation.Inspect()["steps_executed"] == 5ULL);
     }
 
     SECTION("stage order") {
@@ -725,7 +732,7 @@ TEST_CASE("Auto blink closes and opens the eyes over its duration, once per inte
     plana::core::JobSystem Jobs;
     Jobs.Initialize(2);
     platform::VirtualFileSystem Vfs;
-    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR}));
+    Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = PLANA_TEST_CONTENT_DIR});
     asset::AssetManager Assets;
     REQUIRE(Assets.Initialize(Vfs, Jobs));
     world::World World;

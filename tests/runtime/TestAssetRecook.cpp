@@ -201,8 +201,7 @@ TEST_CASE("A changed model and texture are cooked and swapped while the game run
     std::filesystem::last_write_time(Gltf, GltfTime);
     Session.WritePaint(4, 90);
     REQUIRE(Session.StepUntil([&] {
-        return Session.FloorHeightM() > 2.0 &&
-            Assets.GetTextureState(OldPaint.Get()) == asset::AssetLoadState::Unloaded;
+        return Session.FloorHeightM() > 2.0 && Assets.GetState(OldPaint.Get()) == asset::AssetLoadState::Unloaded;
     }));
     CHECK(Session.FloorHeightM() == Catch::Approx(3.0).margin(0.01));
     CHECK(TopRed() == 90);
@@ -210,9 +209,7 @@ TEST_CASE("A changed model and texture are cooked and swapped while the game run
     // A file the cooker refuses keeps the old asset, and a later good one is taken.
     RecookSession::WriteBytes(Session.Game.Path / "materials" / "paint.tga", std::vector<u8>{1, 2, 3});
     const auto Failed = [&] {
-        core::Json State;
-        CHECK(Session.Engine.InspectEngineState("hot_reload", State));
-        return core::Json(State["failed"]);
+        return core::Json(test::ValueOf(Session.Engine.InspectEngineState("hot_reload"))["failed"]);
     };
     REQUIRE(Session.StepUntil([&] {
         return !Failed().IsEmpty();

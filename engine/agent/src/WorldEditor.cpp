@@ -4,6 +4,7 @@
 #include <array>
 #include <filesystem>
 #include <format>
+#include <optional>
 #include <utility>
 
 #include "plana/agent/MaterialOverrides.h"
@@ -26,8 +27,7 @@ const std::array<std::string, 1> RotationField = {"rotation"};
 [[nodiscard]] std::vector<std::string> KeysOf(const core::Json& Payload) {
     std::vector<std::string> Keys;
     if (Payload.IsObject()) {
-        for (const auto& [Key, Value] : Payload.Members()) {
-            (void)Value;
+        for (const auto& [Key, _] : Payload.Members()) {
             Keys.push_back(Key);
         }
     }
@@ -257,11 +257,7 @@ void WorldEditor::RecordSpawned(UndoStep& Step, world::EntityId Entity) {
 
 void WorldEditor::RecordDestroyed(UndoStep& Step, world::EntityId Entity) {
     Step.BeforeEntityDestroyed(GetWorld(), Entity);
-    const auto* const Name = GetWorld().TryGet<world::NameComponent>(Entity);
-    TargetRuntime.GetSceneEdits().RecordDestroyed(
-        GetWorld().GetUuid(Entity),
-        Name != nullptr ? std::string_view(Name->Name) : std::string_view{}
-    );
+    TargetRuntime.GetSceneEdits().RecordDestroyed(GetWorld(), Entity);
 }
 
 core::Result<world::EntityId> WorldEditor::Spawn(
@@ -295,7 +291,7 @@ core::Result<world::EntityId> WorldEditor::Spawn(
         if (core::Result<void> Applied =
                 TargetWorld.ApplyEntityComponentsJson(Created, Components, core::FieldFilter::Editable);
             !Applied) {
-            (void)TargetWorld.Despawn(Created);
+            TargetWorld.Despawn(Created);
             return core::Fail(core::ErrorCode::InvalidData, std::move(Applied).error().Message);
         }
     }
@@ -404,7 +400,7 @@ core::Result<void> WorldEditor::Change(world::EntityId Entity, const EntityChang
             return core::Fail(core::ErrorCode::Refused, std::move(Removed).error().Message);
         }
         for (const std::string& Component : Changes.RemoveComponents) {
-            SceneEdits.RecordComponentRemoved(TargetWorld.GetUuid(Entity), Component);
+            SceneEdits.RecordComponentRemoved(TargetWorld, Entity, Component);
         }
         TargetWorld.SyncTransforms();
     }
@@ -431,7 +427,7 @@ core::Result<std::vector<core::Uuid>> WorldEditor::Despawn(world::EntityId Root)
         RecordDestroyed(Step, Member);
         Removed.push_back(TargetWorld.GetUuid(Member));
     }
-    (void)TargetWorld.Despawn(Root);
+    TargetWorld.Despawn(Root);
     return Removed;
 }
 
@@ -574,7 +570,7 @@ core::Result<std::vector<core::Uuid>> WorldEditor::Discard(std::span<const core:
         for (const world::EntityId Member : TargetWorld.CollectWithDescendants(Entity)) {
             Step.BeforeEntityDestroyed(TargetWorld, Member);
         }
-        (void)TargetWorld.Despawn(Entity);
+        TargetWorld.Despawn(Entity);
     }
     for (const core::Uuid& Id : FromFile) {
         const core::Json Whole = Saved.SerializeEntity(Saved.FindEntityByUuid(Id), core::FieldFilter::Saved);
@@ -658,7 +654,7 @@ core::Result<world::EntityId> WorldEditor::SaveAsPrefab(world::EntityId Root, co
     for (const world::EntityId Entity : Selection) {
         RecordDestroyed(Step, Entity);
     }
-    (void)TargetWorld.Despawn(Root);
+    TargetWorld.Despawn(Root);
     if (core::Result<void> Spawned = world::SpawnPrefabNow(TargetWorld, Spawn); !Spawned) {
         return core::Fail(
             Spawned.error().Code,
@@ -676,29 +672,31 @@ core::Result<world::EntityId> WorldEditor::SaveAsPrefab(world::EntityId Root, co
 }
 
 core::Result<core::Json> WorldEditor::PatchTuning(std::string_view Domain, const core::Json& Patch) {
-    const core::Json Before = world::TuningFileJson(GetWorld(), Domain);
+    const core::Json Before = GetWorld().TuningToJson(Domain, core::FieldFilter::Editable);
     core::Result<core::Json> Patched = TargetRuntime.PatchTuning(Domain, Patch);
     if (!Patched) {
         return core::Fail(core::ErrorCode::InvalidData, std::move(Patched).error().Message);
     }
-    RecordStep().AfterTuningPatch(Domain, Before);
+    RecordStep().AfterTuningPatch(Domain, Before, GetWorld().TuningToJson(Domain, core::FieldFilter::Editable));
     return Patched;
 }
 
 core::Result<core::Json> WorldEditor::PatchMaterial(std::string_view Path, const core::Json& Fields) {
-    core::Json Before = CaptureMaterialOverrides(TargetRuntime);
+    const core::Json Before = DescribeMaterialLook(TargetRuntime, Path);
     core::Result<core::Json> Patched = agent::PatchMaterial(TargetRuntime, Path, Fields);
     if (Patched) {
-        RecordStep().AfterMaterialChange(std::move(Before));
+        RecordStep().AfterMaterialChange(Path, Before, DescribeMaterialLook(TargetRuntime, Path));
     }
     return Patched;
 }
 
 u32 WorldEditor::ResetMaterials(std::string_view Path) {
-    core::Json Before = CaptureMaterialOverrides(TargetRuntime);
+    const core::Json Before = CaptureMaterialOverrides(TargetRuntime);
     const u32 ResetCount = ResetMaterialOverrides(TargetRuntime, Path);
-    if (ResetCount > 0u) {
-        RecordStep().AfterMaterialChange(std::move(Before));
+    for (const auto& [Overridden, Look] : Before.Members()) {
+        if (Path.empty() || Path == Overridden) {
+            RecordStep().AfterMaterialChange(Overridden, Look, DescribeMaterialLook(TargetRuntime, Overridden));
+        }
     }
     return ResetCount;
 }

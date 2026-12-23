@@ -26,7 +26,7 @@ TEST_CASE(
     world::World SimWorld;
     physics::PhysicsWorld::RegisterComponents(SimWorld);
     physics::PhysicsWorld Physics;
-    REQUIRE(Physics.Initialize(Jobs));
+    Physics.Initialize(Jobs);
 
     const auto SpawnBox = [&](const char* Name, core::WorldPosition64 Position, core::Vec3 HalfExtents) {
         const world::EntityId Entity = SimWorld.Spawn(Name);
@@ -79,7 +79,7 @@ TEST_CASE(
     world::World SimWorld;
     physics::PhysicsWorld::RegisterComponents(SimWorld);
     physics::PhysicsWorld Physics;
-    REQUIRE(Physics.Initialize(Jobs));
+    Physics.Initialize(Jobs);
     constexpr f64 TickSec = 1.0 / 60.0;
 
     const world::EntityId Floor = SimWorld.Spawn("Floor");
@@ -119,7 +119,7 @@ TEST_CASE(
     world::World SimWorld;
     physics::PhysicsWorld::RegisterComponents(SimWorld);
     physics::PhysicsWorld Physics;
-    REQUIRE(Physics.Initialize(Jobs));
+    Physics.Initialize(Jobs);
 
     // At 5000 km a float position steps by 0.5 m, so world-space float triangles could not hold a 0.37 m offset.
     const core::WorldPosition64 FloorCenter{5'000'000.37, -0.1, -3'000'000.37};

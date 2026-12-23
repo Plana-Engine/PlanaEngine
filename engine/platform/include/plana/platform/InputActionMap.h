@@ -112,6 +112,7 @@ struct InputBindingsParams {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 
     [[nodiscard]] const InputContextBindings* FindContext(core::StringId Name) const;
+    [[nodiscard]] const InputKeyList* FindActionKeys(core::StringId ContextName, core::StringId Action) const;
     [[nodiscard]] std::vector<core::StringId> ListContextNames() const;
     [[nodiscard]] std::vector<KeyCode> ListActionKeys(core::StringId Action) const;
 };
@@ -137,25 +138,26 @@ struct ResolvedInputActions {
     std::shared_ptr<const InputNameCatalog> KnownNames;
 
     [[nodiscard]] bool IsActionDown(core::StringId Name) const {
-        CheckKnownName(Name, false);
+        CheckKnownAction(Name);
         const auto It = ActionDown.find(Name);
         return It != ActionDown.end() && It->second;
     }
 
     [[nodiscard]] bool WasActionPressed(core::StringId Name) const {
-        CheckKnownName(Name, false);
+        CheckKnownAction(Name);
         const auto It = ActionPressed.find(Name);
         return It != ActionPressed.end() && It->second;
     }
 
     [[nodiscard]] f32 GetAxis(core::StringId Name, f32 DefaultValue = 0.0f) const {
-        CheckKnownName(Name, true);
+        CheckKnownAxis(Name);
         const auto It = Axes.find(Name);
         return (It != Axes.end()) ? It->second : DefaultValue;
     }
 
 private:
-    void CheckKnownName(core::StringId Name, bool IsAxis) const;
+    void CheckKnownAction(core::StringId Name) const;
+    void CheckKnownAxis(core::StringId Name) const;
 };
 
 class InputActionMap {

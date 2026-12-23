@@ -544,11 +544,14 @@ struct BindModelSource {
 }
 
 [[nodiscard]] core::Result<ModelBinding> BindModel(std::string_view GltfJson) {
-    const core::Json Gltf = core::Json::Parse(GltfJson).value_or(core::Json());
-    if (!Gltf.IsObject()) {
-        return core::Fail(core::ErrorCode::InvalidData, "model is not valid glTF JSON");
+    const core::Result<core::Json> Gltf = core::Json::Parse(GltfJson);
+    if (!Gltf) {
+        return core::Fail(Gltf.error().WithContext("model is not valid glTF JSON"));
     }
-    core::Result<BindModelSource> ReadSource = ReadBindModelSource(Gltf);
+    if (!Gltf->IsObject()) {
+        return core::Fail(core::ErrorCode::InvalidData, "model is not valid glTF JSON: it is not an object");
+    }
+    core::Result<BindModelSource> ReadSource = ReadBindModelSource(*Gltf);
     if (!ReadSource) {
         return core::Fail(std::move(ReadSource).error());
     }
@@ -569,7 +572,7 @@ struct BindModelSource {
     for (const std::vector<u32>& Joints : Source.SkinJoints) {
         SkinJoints.emplace_back(Joints.begin(), Joints.end());
     }
-    const core::Result<VrmExtractedMetadata> VrmMeta = ExtractVrmAndMorphMetadata(Gltf);
+    const core::Result<VrmExtractedMetadata> VrmMeta = ExtractVrmAndMorphMetadata(*Gltf);
     if (!VrmMeta) {
         return core::Fail(VrmMeta.error().Code, "model " + VrmMeta.error().Message);
     }

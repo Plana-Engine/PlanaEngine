@@ -1,6 +1,7 @@
 // Fast Restart (plana/gameplay/SaveGame.h, SaveScope::FastRestart): a build whose component changed since the file was
 // written takes what it still has and reports the rest.
 
+#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <string>
 #include <string_view>
@@ -11,6 +12,8 @@
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
 #include "plana/agent/EditorCommandRegistry.h"
+#include "plana/core/CanonicalJson.h"
+#include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
 #include "plana/gameplay/GameModule.h"
 #include "plana/runtime/Runtime.h"
@@ -64,14 +67,14 @@ struct FastRestartDoorComponent {
 
 }  // namespace second_build
 
-// The door under another name, so the number of component types stays the same.
-struct RenamedDoorComponent {
-    bool IsOpen = false;
+struct FastRestartLeverComponent {
+    bool IsPulled = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
-        static const core::TypeDescriptor Descriptor = core::TypeBuilder<RenamedDoorComponent>("Test door, renamed")
-                                                           .Field("IsOpen", &RenamedDoorComponent::IsOpen)
-                                                           .Build();
+        static const core::TypeDescriptor Descriptor =
+            core::TypeBuilder<FastRestartLeverComponent>("Test lever, in the door's place")
+                .Field("IsPulled", &FastRestartLeverComponent::IsPulled)
+                .Build();
         return Descriptor;
     }
 };
@@ -140,6 +143,7 @@ TEST_CASE(
         REQUIRE(Renamed.IsValid());
         LiveWorld.Get<world::NameComponent>(Renamed).Name = "Floor";
         Engine.GetSceneEdits().RecordName(LiveWorld, Renamed);
+        REQUIRE(Engine.PatchTuning("animation", {{"lod_half_rate_distance_m", 77.0}}));
         Engine.SetSimulationPaused(true);
         SavedTick = Engine.GetStats().SimTicksExecuted;
         REQUIRE(Engine.WriteFastRestart(Snapshot));
@@ -169,6 +173,8 @@ TEST_CASE(
     CHECK(Engine.IsSimulationPaused());
     CHECK(LiveWorld.FindEntityByName("Floor").IsValid());
     CHECK(Engine.GetSceneEdits().GetEntityCount() == 1u);
+    const core::Json Animation = LiveWorld.TuningToJson("animation", core::FieldFilter::Saved);
+    CHECK(Animation["lod_half_rate_distance_m"] == 77.0);
     Engine.Shutdown();
 }
 
@@ -207,27 +213,26 @@ TEST_CASE("Game code whose systems do not build leaves the running game untouche
     Engine.Shutdown();
 }
 
-TEST_CASE("Swapped game code that renames a component is in the command list at once", "[gameplay][runtime][agent]") {
+TEST_CASE("Tool schemas name the components of the swapped-in game code", "[gameplay][runtime][agent]") {
     const test::ScopedConsoleSilence ConsoleSilence;
-    DoorModule<DoorV1Component> Module;
-    DoorModule<RenamedDoorComponent> Renamed;
+    DoorModule<DoorV1Component> Doors;
+    DoorModule<FastRestartLeverComponent> Levers;
     runtime::RuntimeConfig Config =
-        test::MakeHeadlessConfig("plana-swap-renamed", "engine://scenes/default_sandbox.scene.json");
-    Config.GameModule = &Module;
+        test::MakeHeadlessConfig("plana-swap-schemas", "engine://scenes/default_sandbox.scene.json");
+    Config.GameModule = &Doors;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
-    REQUIRE(Engine.StepFrame());
     agent::EditorCommandRegistry Commands(Engine);
-    const auto SpawnTakes = [&Commands](std::string_view Component) {
-        const agent::EditorCommand* const Spawn = Commands.FindCommand("entity_spawn");
-        return Spawn != nullptr && Spawn->InputSchema["properties"]["components"]["properties"].Contains(Component);
+    const auto SpawnSchema = [&Commands] {
+        const std::vector<agent::EditorCommand>& Listed = Commands.ListCommands();
+        const auto Spawn = std::ranges::find(Listed, "entity_spawn", &agent::EditorCommand::Name);
+        REQUIRE(Spawn != Listed.end());
+        return core::ToCompactJsonText(Spawn->InputSchema);
     };
-    REQUIRE(SpawnTakes("FastRestartDoor"));
-    const usize TypeCount = Engine.GetWorld().GetRegisteredComponents().size();
+    CHECK(SpawnSchema().contains("FastRestartDoor"));
 
-    REQUIRE(Engine.SwapGameModule(&Renamed));
-    REQUIRE(Engine.GetWorld().GetRegisteredComponents().size() == TypeCount);
-    CHECK(SpawnTakes("RenamedDoor"));
-    CHECK_FALSE(SpawnTakes("FastRestartDoor"));
+    REQUIRE(Engine.SwapGameModule(&Levers));
+    CHECK(SpawnSchema().contains("FastRestartLever"));
+    CHECK_FALSE(SpawnSchema().contains("FastRestartDoor"));
     Engine.Shutdown();
 }
