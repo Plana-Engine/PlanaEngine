@@ -1,6 +1,3 @@
-// Third Person Sample slope station (game://scenes/third_person_sample.scene.json): the player
-// walks up each slope, and foot placement IK puts both feet on the sloped ground (ankle height and toe tilt).
-
 #include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
@@ -222,7 +219,7 @@ TEST_CASE("Third Person Sample: slope station frames for review", "[third_person
         render::ImageRgba8 Image;
         REQUIRE(Session.Engine.RenderAndCaptureOffscreen(Image, true));
         CHECK_FALSE(Image.Pixels.empty());
-        (void)test::SaveTestImage(std::format("third_person_slopes_{}", Shot.Name), Image);
+        test::SaveTestImage(std::format("third_person_slopes_{}", Shot.Name), Image);
     }
     CHECK(Session.Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
 }

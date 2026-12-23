@@ -71,9 +71,9 @@ TEST_CASE("Game prefabs: every committed prefab passes the prefab checks", "[gam
     plana::games::first_person_sample::FirstPersonSampleModule FirstPerson;
     const std::vector<std::string> FirstPersonPrefabs = CheckGamePrefabs(FirstPerson, "first_person_sample");
     plana::games::third_person_sample::ThirdPersonSampleModule ThirdPerson;
-    (void)CheckGamePrefabs(ThirdPerson, "third_person_sample");
+    CheckGamePrefabs(ThirdPerson, "third_person_sample");
     plana::games::template_3d::Template3dModule Template3d;
-    (void)CheckGamePrefabs(Template3d, "template_3d");
+    CheckGamePrefabs(Template3d, "template_3d");
 
     namespace prefabs = plana::games::first_person_sample::prefabs;
     CHECK(prefabs::ProjectileBall().GetPath() == "game://prefabs/projectile_ball.prefab.json");

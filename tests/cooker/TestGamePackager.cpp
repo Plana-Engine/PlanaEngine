@@ -17,9 +17,6 @@
 #include "plana/cooker/GamePackager.h"
 #endif
 
-// The game package: the executable alone beside one Data folder with a .pak of all content and cooked shaders and the
-// license notices, and never local-only content.
-
 #if defined(PLANA_HAS_COOKER)
 namespace {
 

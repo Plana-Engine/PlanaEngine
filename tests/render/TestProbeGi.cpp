@@ -208,9 +208,9 @@ TEST_CASE("Probe GI lights a room with bounced light and none leaks through its 
     const render::ImageRgba8 LitRoomWithoutGi = RenderSettled(TargetRenderer, MakeTwoRooms(0.0, false));
     const render::ImageRgba8 LitRoomWithGi = RenderSettled(TargetRenderer, MakeTwoRooms(0.0, true));
     const render::ImageRgba8 DarkRoomWithGi = RenderSettled(TargetRenderer, MakeTwoRooms(6.2, true));
-    (void)test::SaveTestImage("probe_gi_lit_room_off", LitRoomWithoutGi);
-    (void)test::SaveTestImage("probe_gi_lit_room_on", LitRoomWithGi);
-    (void)test::SaveTestImage("probe_gi_dark_room_on", DarkRoomWithGi);
+    test::SaveTestImage("probe_gi_lit_room_off", LitRoomWithoutGi);
+    test::SaveTestImage("probe_gi_lit_room_on", LitRoomWithGi);
+    test::SaveTestImage("probe_gi_dark_room_on", DarkRoomWithGi);
 
     const double CeilingOff = plana::test::MeanLuma(LitRoomWithoutGi, 0, 0, 320, 240);
     const double CeilingOn = plana::test::MeanLuma(LitRoomWithGi, 0, 0, 320, 240);

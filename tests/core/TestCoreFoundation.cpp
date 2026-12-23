@@ -161,10 +161,8 @@ TEST_CASE("Log history keeps the newest lines and reads only what is new", "[cor
     CHECK(Logged.Entries.front().Message == "log history marker 7");
     CHECK(Logged.Entries.front().Source.starts_with("TestCoreFoundation.cpp:"));
 
-    LogLevel Parsed = LogLevel::Info;
-    CHECK(plana::core::TryParseLogLevel("Warning", Parsed));
-    CHECK(Parsed == LogLevel::Warn);
-    CHECK_FALSE(plana::core::TryParseLogLevel("loud", Parsed));
+    CHECK(plana::core::ParseLogLevel("Warning") == LogLevel::Warn);
+    CHECK(plana::core::ParseLogLevel("loud") == std::nullopt);
 }
 
 TEST_CASE("Log levels are set per category and game code logs as Game", "[core][log]") {

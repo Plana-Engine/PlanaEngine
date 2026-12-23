@@ -29,7 +29,6 @@ std::string ReadTextFile(const std::filesystem::path& Path) {
     return Buffer.str();
 }
 
-// Collects every `[public] static const uint Name = <decimal>u;` declaration of one Slang file.
 void CollectSlangUintConstants(const std::string& Source, std::map<std::string, plana::u32>& OutConstants) {
     static const std::regex Pattern(R"((?:public\s+)?static\s+const\s+uint\s+(\w+)\s*=\s*(\d+)u\s*;)");
     for (std::sregex_iterator It(Source.begin(), Source.end(), Pattern); It != std::sregex_iterator(); ++It) {

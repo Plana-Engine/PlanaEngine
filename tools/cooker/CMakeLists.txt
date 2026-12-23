@@ -111,7 +111,7 @@ endif()
 set(_plana_cooked_manifest "${_plana_cooked_dir}/asset_manifest.json")
 
 if(EXISTS "${_plana_default_gltf}")
-    file(GLOB _plana_default_gltf_deps
+    file(GLOB _plana_default_gltf_deps CONFIGURE_DEPENDS
         "${CMAKE_SOURCE_DIR}/content/models/pbr_test_kit/*"
         "${CMAKE_SOURCE_DIR}/content/models/mpfb2_human/*"
         "${CMAKE_SOURCE_DIR}/content/models/ual_mannequin/*"
@@ -123,7 +123,7 @@ if(EXISTS "${_plana_default_gltf}")
         "${CMAKE_SOURCE_DIR}/content/models/editor_camera/*"
     )
     # Engine sample decal textures (content/decals/<name>.png -> cooked key engine://decals/<name>).
-    file(GLOB _plana_decal_textures "${CMAKE_SOURCE_DIR}/content/decals/*.png")
+    file(GLOB _plana_decal_textures CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/content/decals/*.png")
     set(_plana_decal_texture_commands "")
     foreach(_plana_decal_texture IN LISTS _plana_decal_textures)
         get_filename_component(_plana_decal_texture_name "${_plana_decal_texture}" NAME_WE)
@@ -136,7 +136,7 @@ if(EXISTS "${_plana_default_gltf}")
         )
     endforeach()
     # Engine particle textures (content/particles/textures/<name>.png -> cooked key engine://particles/textures/<name>).
-    file(GLOB _plana_particle_textures "${CMAKE_SOURCE_DIR}/content/particles/textures/*.png")
+    file(GLOB _plana_particle_textures CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/content/particles/textures/*.png")
     set(_plana_particle_texture_commands "")
     foreach(_plana_particle_texture IN LISTS _plana_particle_textures)
         get_filename_component(_plana_particle_texture_name "${_plana_particle_texture}" NAME_WE)
@@ -149,7 +149,7 @@ if(EXISTS "${_plana_default_gltf}")
         )
     endforeach()
     # Engine spot light cookies (content/lights/cookies/<name>.png -> cooked key engine://lights/cookies/<name>).
-    file(GLOB _plana_light_cookies "${CMAKE_SOURCE_DIR}/content/lights/cookies/*.png")
+    file(GLOB _plana_light_cookies CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/content/lights/cookies/*.png")
     set(_plana_light_cookie_commands "")
     foreach(_plana_light_cookie IN LISTS _plana_light_cookies)
         get_filename_component(_plana_light_cookie_name "${_plana_light_cookie}" NAME_WE)
@@ -163,7 +163,7 @@ if(EXISTS "${_plana_default_gltf}")
     endforeach()
     # Engine input prompt icons drawn by scripts/content/generate_input_prompt_icons.py
     # (content/ui/input_prompts/<device>/<name>.png -> cooked key engine://ui/input_prompts/<device>/<name>).
-    file(GLOB _plana_input_prompt_images "${CMAKE_SOURCE_DIR}/content/ui/input_prompts/*/*.png")
+    file(GLOB _plana_input_prompt_images CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/content/ui/input_prompts/*/*.png")
     set(_plana_input_prompt_commands "")
     foreach(_plana_input_prompt_image IN LISTS _plana_input_prompt_images)
         get_filename_component(_plana_input_prompt_name "${_plana_input_prompt_image}" NAME_WE)
@@ -178,7 +178,7 @@ if(EXISTS "${_plana_default_gltf}")
         )
     endforeach()
     # Engine IES light profiles (content/lights/ies/<name>.ies -> cooked key engine://lights/ies/<name>).
-    file(GLOB _plana_light_profiles "${CMAKE_SOURCE_DIR}/content/lights/ies/*.ies")
+    file(GLOB _plana_light_profiles CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/content/lights/ies/*.ies")
     set(_plana_light_profile_commands "")
     foreach(_plana_light_profile IN LISTS _plana_light_profiles)
         get_filename_component(_plana_light_profile_name "${_plana_light_profile}" NAME_WE)
@@ -190,7 +190,7 @@ if(EXISTS "${_plana_default_gltf}")
         )
     endforeach()
     # Engine HDR panoramas (content/skies/<name>/<name>.hdr -> cooked key engine://skies/<name>).
-    file(GLOB _plana_skies "${CMAKE_SOURCE_DIR}/content/skies/*/*.hdr")
+    file(GLOB _plana_skies CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/content/skies/*/*.hdr")
     set(_plana_sky_commands "")
     foreach(_plana_sky IN LISTS _plana_skies)
         get_filename_component(_plana_sky_name "${_plana_sky}" NAME_WE)

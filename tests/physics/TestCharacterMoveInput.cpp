@@ -62,7 +62,7 @@ TEST_CASE("A character moves only while a CharacterMoveInput asks it to", "[phys
     CHECK(SpeedOf() > 1.9f);
     CHECK(SimWorld.Get<world::TransformComponent>(Walker).Position.Z < -1.0);
 
-    REQUIRE(SimWorld.Remove<physics::CharacterMoveInputComponent>(Walker));
+    SimWorld.Remove<physics::CharacterMoveInputComponent>(Walker);
     StepTicks(60);
     CHECK(SpeedOf() < 0.01f);
 
@@ -107,6 +107,8 @@ TEST_CASE(
     SimWorld.AddOrReplace<physics::CharacterControllerComponent>(Walker);
     SimWorld.AddOrReplace<physics::CharacterExternalControlComponent>(Walker);
     SimWorld.AddOrReplace<physics::CharacterMoveInputComponent>(Walker).MoveInput = core::Vec2{0.0f, 1.0f};
+    SimWorld.GetOrAdd<physics::CharacterControllerRuntimeComponent>(physics::PhysicsWrite, Walker).VelocityMps =
+        core::Vec3{0.0f, 0.0f, -4.0f};
     CHECK_FALSE(physics::TransformMovedByPhysics(SimWorld, Walker));
 
     for (i32 Tick = 0; Tick < 10; ++Tick) {
@@ -123,11 +125,12 @@ TEST_CASE(
         SimWorld.Get<physics::CharacterControllerRuntimeComponent>(Walker).State ==
         physics::CharacterMovementState::ExternalControl
     );
+    CHECK(SimWorld.Get<physics::CharacterControllerRuntimeComponent>(Walker).VelocityMps == core::Vec3{0.0f});
     const core::WorldPosition64 Position = SimWorld.Get<world::TransformComponent>(Walker).Position;
     CHECK(Position.X == 3.0);
     CHECK(Position.Y == 2.0);
 
-    REQUIRE(SimWorld.Remove<physics::CharacterExternalControlComponent>(Walker));
+    SimWorld.Remove<physics::CharacterExternalControlComponent>(Walker);
     CHECK(physics::TransformMovedByPhysics(SimWorld, Walker));
 
     Physics.Shutdown();

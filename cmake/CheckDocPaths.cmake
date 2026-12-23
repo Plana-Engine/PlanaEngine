@@ -28,6 +28,7 @@ foreach(DOC_PATH IN LISTS ROOT_DOCS NESTED_DOCS)
     file(RELATIVE_PATH DOC_NAME "${SOURCE_ROOT}" "${DOC_PATH}")
     file(STRINGS "${DOC_PATH}" DOC_LINES REGEX "(engine|tools|scripts|content|tests|cmake|docs|games|\\.github)/")
     foreach(DOC_LINE IN LISTS DOC_LINES)
+        string(REGEX REPLACE "[][]" " " DOC_LINE "${DOC_LINE}")  # an unclosed [ would join the matches into one item
         string(REGEX MATCHALL "${PATH_REGEX}" LINE_MATCHES "${DOC_LINE}")
         foreach(LINE_MATCH IN LISTS LINE_MATCHES)
             string(REGEX MATCH "${PATH_REGEX}" UNUSED "${LINE_MATCH}")

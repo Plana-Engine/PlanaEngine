@@ -1,5 +1,3 @@
-// Input prompts: which device the player used last, the engine's own key images, and the image each action shows.
-
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
 #include <string>

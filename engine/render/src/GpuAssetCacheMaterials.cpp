@@ -244,13 +244,13 @@ void GpuAssetCache::SyncMaterialBuffer() {
         return;
     }
     PLANA_PROFILE_SCOPE("GpuAssetCache::SyncMaterialBuffer");
-    (void)Impl->Device->UploadBufferData(
+    const bool Uploaded = Impl->Device->UploadBufferData(
         Impl->MaterialBuffer,
         Impl->MaterialCpuTable.data(),
         Impl->MaterialCpuTable.size() * sizeof(GpuMaterialData),
         0
     );
-    Impl->MaterialsDirty = false;
+    Impl->MaterialsDirty = !Uploaded;
 }
 
 }  // namespace plana::render

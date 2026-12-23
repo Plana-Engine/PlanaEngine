@@ -51,7 +51,14 @@ file(GLOB_RECURSE CONTENT_DATA_FILES
 list(FILTER CONTENT_DATA_FILES EXCLUDE REGEX "^content/(local|cooked|external)/")
 list(FILTER CONTENT_DATA_FILES EXCLUDE REGEX "^games/[^/]+/content/(local|cooked)/")
 
-set(BARE_PATH_REGEX "\"(animation_graphs|config|models|motions|music|particles|prefabs|scenes|ui|local)/[^\"]*\\.[A-Za-z0-9]+\"")
+# Every folder content files live in; "local" is gitignored, so it may not be there.
+file(GLOB CONTENT_FOLDERS LIST_DIRECTORIES true RELATIVE "${SOURCE_ROOT}" "${SOURCE_ROOT}/content/*" "${SOURCE_ROOT}/games/*/content/*")
+list(TRANSFORM CONTENT_FOLDERS REPLACE "^.*/" "")
+list(FILTER CONTENT_FOLDERS EXCLUDE REGEX "\\.")
+list(APPEND CONTENT_FOLDERS local)
+list(REMOVE_DUPLICATES CONTENT_FOLDERS)
+list(JOIN CONTENT_FOLDERS "|" CONTENT_FOLDER_REGEX)
+set(BARE_PATH_REGEX "\"(${CONTENT_FOLDER_REGEX})/[^\"]*\\.[A-Za-z0-9]+\"")
 
 foreach(DATA_REL IN LISTS CONTENT_DATA_FILES)
     set(DATA_PATH "${SOURCE_ROOT}/${DATA_REL}")

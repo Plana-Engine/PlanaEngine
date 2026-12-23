@@ -56,7 +56,6 @@ struct VrmRawSpring {
     bool ExpandDescendants = false;
 };
 
-// Raw (glTF node-index based) SpringBone description shared by VRM 1.0 and VRM 0.x sources.
 struct VrmRawSpringBoneData {
     bool FromVrm0 = false;
     std::vector<VrmRawSpringCollider> Colliders;
@@ -71,7 +70,7 @@ struct VrmRawSpringBoneData {
 // Extracts VRM 1.0 `extensions.VRMC_springBone` or (fallback) VRM 0.x `extensions.VRM.secondaryAnimation`.
 // VRM 0.x Unity left-handed values (collider offsets, gravity directions) are converted to glTF
 // right-handed conventions here so both sources share VRM 1.0 semantics afterwards.
-// A glTF without either extension gives empty data. A wrong type in the parts read fails with OutError naming the
+// A glTF without either extension gives empty data. A wrong type in the parts read fails with an error naming the
 // JSON path.
 [[nodiscard]] core::Result<VrmRawSpringBoneData> ExtractVrmSpringBones(const core::Json& RawGltfJson);
 

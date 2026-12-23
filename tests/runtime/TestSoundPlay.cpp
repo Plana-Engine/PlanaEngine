@@ -1,7 +1,3 @@
-// One-shot sounds (plana/world/Sound.h): a SoundPlayRequest plays its cue at its emitter, placed around the active
-// camera every tick (or in 2D), and the stream closes when the sound ends; a FootstepSoundComponent plays
-// its cue on footstep notifies.
-
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
@@ -170,7 +166,7 @@ TEST_CASE(
     CHECK(Engine.GetAudioEngine().GetStreamCount() == 1u);
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(Engine.GetAudioEngine().GetStreamCount() == 2u);
-    REQUIRE(World.Remove<world::FootstepSoundComponent>(Walker));
+    World.Remove<world::FootstepSoundComponent>(Walker);
     REQUIRE(Engine.StepFrames(20) == 20ULL);
     CHECK(Engine.GetAudioEngine().GetStreamCount() == 0u);
     Engine.Shutdown();
@@ -304,7 +300,7 @@ TEST_CASE(
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(Engine.GetAudioEngine().GetStreamCount() == 1u);
     REQUIRE(World.Despawn(Camera));
-    REQUIRE(World.Remove<world::AmbientSoundComponent>(Fridge));
+    World.Remove<world::AmbientSoundComponent>(Fridge);
     REQUIRE(Engine.StepFrames(1) == 1ULL);
     CHECK(Engine.GetAudioEngine().GetStreamCount() == 0u);
 

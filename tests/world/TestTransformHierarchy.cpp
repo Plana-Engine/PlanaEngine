@@ -128,7 +128,7 @@ TEST_CASE("Transform sync observes replacements, reparenting and loss of a paren
     World.Set(Child, world::ChildOfComponent{.Parent = World.MakeRef(Root)});
     World.SyncTransforms();
     CHECK(Global.Position.X == 10.0);
-    REQUIRE(World.Remove<world::TransformComponent>(Root));
+    World.Remove<world::TransformComponent>(Root);
     World.SyncTransforms();
     CHECK(World.Get<world::GlobalTransformComponent>(Child).Position.X == 1.0);
     CHECK(World.IsVisible(Child));
@@ -169,7 +169,7 @@ TEST_CASE("Transform sync sees only committed edits when membership stays fixed"
     World.Set(anim::AnimationWrite, Child, Socket);
     World.SyncTransforms();
     CHECK(Global.Position.X == 7.0);
-    REQUIRE(World.Remove<world::BoneSocketComponent>(Child));
+    World.Remove<world::BoneSocketComponent>(Child);
     World.SyncTransforms();
     CHECK(Global.Position.X == 4.0);
 }
@@ -187,7 +187,7 @@ TEST_CASE("Moving an identical parent link between children invalidates both pos
     const auto Parent = World.MakeRef(Chain.front());
     World.SyncTransforms();
     CHECK(World.Get<world::GlobalTransformComponent>(Chain.back()).Position.X == 8.0);
-    REQUIRE(World.Remove<world::ChildOfComponent>(Chain.back()));
+    World.Remove<world::ChildOfComponent>(Chain.back());
     World.AddOrReplace<world::ChildOfComponent>(Other, world::ChildOfComponent{.Parent = Parent});
     World.SyncTransforms();
     CHECK(World.Get<world::GlobalTransformComponent>(Chain.back()).Position.X == 0.0);

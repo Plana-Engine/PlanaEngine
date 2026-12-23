@@ -1,7 +1,4 @@
-// Systems that After/Before leave unordered against each other must not depend on the order they happen to run in.
-// Each case plays the same scripted input with the registration-order schedule and with seeded shuffles of the
-// unordered systems (SystemScheduler::SetTieOrderSeed), and checks every run ends in the same simulation state. A
-// failure means a system needs an After/Before it does not declare; the JSON Patch names the first state that
+// A failure means a system needs an After/Before it does not declare; the JSON Patch names the first state that
 // differs.
 
 #include <array>

@@ -259,8 +259,10 @@ bool GpuAssetCache::ImplState::UploadProceduralGeometry() {
 
     u32 ProceduralVertexOffset = 0;
     u32 ProceduralIndexOffset = 0;
-    (void)VertexArena.Allocate(static_cast<u32>(ProceduralVertices.size()), ProceduralVertexOffset);
-    (void)IndexArena.Allocate(static_cast<u32>(Atlas.Indices.size()), ProceduralIndexOffset);
+    if (!VertexArena.Allocate(static_cast<u32>(ProceduralVertices.size()), ProceduralVertexOffset) ||
+        !IndexArena.Allocate(static_cast<u32>(Atlas.Indices.size()), ProceduralIndexOffset)) {
+        return false;
+    }
 
     if (!Device->UploadBufferData(
             VertexBuffer,

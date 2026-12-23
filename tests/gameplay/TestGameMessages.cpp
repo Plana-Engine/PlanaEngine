@@ -1,6 +1,3 @@
-// Game messages (plana/world/Message.h): a game registers its own message type, one of its systems writes it and any
-// number of later systems read it in the same tick; agents read it by name.
-
 #include <catch2/catch_test_macros.hpp>
 #include <string_view>
 #include <type_traits>

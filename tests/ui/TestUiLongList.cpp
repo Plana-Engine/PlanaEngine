@@ -224,9 +224,9 @@ TEST_CASE("The mouse wheel scrolls a virtual list and its rows follow", "[ui][li
     CHECK(Test.Placed(Test.RowOf(12)).PositionPixels.y == List.PositionPixels.y);
 
     SECTION("it stops at either end") {
-        (void)Test.Input(ui::UiInput{.PointerPresent = true, .PointerPixels = OverList, .WheelSteps = 100.0f});
+        Test.Input(ui::UiInput{.PointerPresent = true, .PointerPixels = OverList, .WheelSteps = 100.0f});
         CHECK(Test.ScrollOffset() == 0.0f);
-        (void)Test.Input(ui::UiInput{.PointerPresent = true, .PointerPixels = OverList, .WheelSteps = -1000.0f});
+        Test.Input(ui::UiInput{.PointerPresent = true, .PointerPixels = OverList, .WheelSteps = -1000.0f});
         CHECK(Test.ScrollOffset() == (1000.0f * 40.0f) - 400.0f);
         Test.Update();
         CHECK(Test.Rows().ItemIndexes.back() == 999u);
@@ -303,23 +303,23 @@ TEST_CASE("The scroll bar's thumb drags the list, and a press on its track jumps
     CHECK(Test.ScrollOffset() == (364.0f / 368.0f) * Reach);
     CHECK(Pressed.Actions.empty());
 
-    (void)Test.Input(PointerAt(core::Vec2{695.0f, 300.0f}, false, true, false));
+    Test.Input(PointerAt(core::Vec2{695.0f, 300.0f}, false, true, false));
     CHECK(Test.ScrollOffset() == (184.0f / 368.0f) * Reach);
-    (void)Test.Input(PointerAt(core::Vec2{695.0f, 20.0f}, false, true, false));
+    Test.Input(PointerAt(core::Vec2{695.0f, 20.0f}, false, true, false));
     CHECK(Test.ScrollOffset() == 0.0f);
     const ui::UiInputUse Released = Test.Input(PointerAt(core::Vec2{695.0f, 20.0f}, false, false, true));
     CHECK(Released.Actions.empty());
 
     SECTION("letting go ends the drag") {
-        (void)Test.Input(PointerAt(core::Vec2{695.0f, 300.0f}, false, false, false));
+        Test.Input(PointerAt(core::Vec2{695.0f, 300.0f}, false, false, false));
         CHECK(Test.ScrollOffset() == 0.0f);
     }
 
     SECTION("a press on the thumb keeps the point it took") {
         // The thumb is at the top (100-132); taken 10 px into it and moved 92 px down: its top at 92 of 368 px.
-        (void)Test.Input(PointerAt(core::Vec2{695.0f, 110.0f}, true, true, false));
+        Test.Input(PointerAt(core::Vec2{695.0f, 110.0f}, true, true, false));
         CHECK(Test.ScrollOffset() == 0.0f);
-        (void)Test.Input(PointerAt(core::Vec2{695.0f, 202.0f}, false, true, false));
+        Test.Input(PointerAt(core::Vec2{695.0f, 202.0f}, false, true, false));
         CHECK(Test.ScrollOffset() == (92.0f / 368.0f) * Reach);
     }
 }
@@ -342,12 +342,12 @@ TEST_CASE("The scroll bar sits inside the list's border and follows the display 
     const f32 ReachPixels = List.ContentSizePixels.y - 196.0f;
 
     // Pressed on the track 98 px below the bar's top: the thumb's middle goes there, its top 90 of 180 px down.
-    (void)Test.Input(PointerAt(core::Vec2{345.0f, 150.0f}, true, true, false));
+    Test.Input(PointerAt(core::Vec2{345.0f, 150.0f}, true, true, false));
     CHECK(Test.ScrollOffset() == (90.0f / 180.0f) * ReachPixels * 2.0f);
-    (void)Test.Input(PointerAt(core::Vec2{345.0f, 150.0f}, false, false, true));
+    Test.Input(PointerAt(core::Vec2{345.0f, 150.0f}, false, false, true));
 
     SECTION("a press left of the bar scrolls nothing") {
-        (void)Test.Input(PointerAt(core::Vec2{341.0f, 60.0f}, true, true, false));
+        Test.Input(PointerAt(core::Vec2{341.0f, 60.0f}, true, true, false));
         CHECK(Test.ScrollOffset() == (90.0f / 180.0f) * ReachPixels * 2.0f);
     }
 }
@@ -355,9 +355,9 @@ TEST_CASE("The scroll bar sits inside the list's border and follows the display 
 TEST_CASE("Moving the focus down a virtual list scrolls to the focused row", "[ui][list]") {
     BrowserWorld Test;
     Test.Open();
-    (void)Test.Input(ui::UiInput{.DownPressed = true});
+    Test.Input(ui::UiInput{.DownPressed = true});
     for (u32 Step = 0; Step < 12; ++Step) {
-        (void)Test.Input(ui::UiInput{.DownPressed = true});
+        Test.Input(ui::UiInput{.DownPressed = true});
     }
     const world::EntityId Focused =
         Test.Ui.GetWorld().Resolve(Test.Ui.GetWorld().TryGetResource<ui::InputFocus>()->Focused);
@@ -372,9 +372,7 @@ TEST_CASE("Moving the focus down a virtual list scrolls to the focused row", "[u
 TEST_CASE("Shrinking the array of a scrolled virtual list keeps rows in range", "[ui][list]") {
     BrowserWorld Test;
     Test.Open();
-    (void)Test.Input(
-        ui::UiInput{.PointerPresent = true, .PointerPixels = core::Vec2{200.0f, 150.0f}, .WheelSteps = -50.0f}
-    );
+    Test.Input(ui::UiInput{.PointerPresent = true, .PointerPixels = core::Vec2{200.0f, 150.0f}, .WheelSteps = -50.0f});
     Test.Files().resize(3);
     Test.Update();
     Test.Update();
@@ -494,7 +492,7 @@ TEST_CASE("A virtual list reads only the elements of the rows in view", "[ui][li
     }
     CHECK(Files[11].Reads == 0u);
 
-    (void)Ui.HandleInput(
+    Ui.HandleInput(
         ui::UiInput{.PointerPresent = true, .PointerPixels = core::Vec2{200.0f, 150.0f}, .WheelSteps = -5.0f}
     );
     Update();

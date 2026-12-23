@@ -1,7 +1,3 @@
-// The numbers behind the locomotion pose layers (AnimationEvaluation.h): the air pose sampled by vertical speed, the
-// landing clip's fade-out, the turn that lets motion matching search its turn clips, and a pose moved one tick back
-// by a clip's own step (the velocity a clip switch carries).
-
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>

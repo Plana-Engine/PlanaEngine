@@ -10,6 +10,7 @@
 #include "PlayerInputGameModule.h"
 #include "TestConsoleSilence.h"
 #include "TestPaths.h"
+#include "TestPhysicsSync.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
 #include "plana/asset/HumanoidTypes.h"
@@ -372,6 +373,29 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
     CHECK(ReturnedToGrounded);
     CHECK(Physics.FindRagdollLimbPoses(Hero).empty());
 
+    // A body lying under a table stays on the floor.
+    const core::WorldPosition64 FloorPosition = WorldRef.Get<world::TransformComponent>(Hero).Position;
+    WorldRef.SendRequest(physics::RagdollActivateRequest{.Target = WorldRef.MakeRef(Hero)});
+    REQUIRE(Engine.StepFrames(60) == 60ULL);
+    REQUIRE(RagdollRunOf(WorldRef, Hero).IsPhysicsActive());
+    const core::WorldPosition64 LyingPosition = Physics.FindRagdollLimbPoses(Hero).front().WorldPosition;
+    REQUIRE(LyingPosition.Y < FloorPosition.Y + 0.5);
+    const f32 SettledSec = RagdollRunOf(WorldRef, Hero).SettledTimerSec;
+    test::SyncPhysicsFromWorld(Physics, WorldRef, 0.0);
+    test::SyncPhysicsToWorld(Physics, WorldRef);
+    CHECK(RagdollRunOf(WorldRef, Hero).SettledTimerSec == SettledSec);
+    const world::EntityId Table = WorldRef.Spawn("Table");
+    WorldRef.AddOrReplace<world::TransformComponent>(
+        Table,
+        world::TransformComponent{
+            .Position = core::WorldPosition64{LyingPosition.X, FloorPosition.Y + 0.7, LyingPosition.Z}
+        }
+    );
+    WorldRef.AddOrReplace<physics::ColliderComponent>(Table).HalfExtentsM = core::Vec3{1.0f, 0.02f, 1.0f};
+    REQUIRE(Engine.StepFrames(2) == 2ULL);
+    CHECK(WorldRef.Get<world::TransformComponent>(Hero).Position.Y < FloorPosition.Y + 0.1);
+    REQUIRE(WorldRef.Despawn(Table));
+
     // 3. Verify a mid-ragdoll edit of the component's body values, Enabled=false recovery, and RemoveComponent
     // Jolt body cleanup (zero leaked ragdoll bodies)!
     *HeroRagdoll = physics::RagdollComponent{};
@@ -404,7 +428,7 @@ TEST_CASE("Hitbox query layer, impact-triggered Jolt Ragdoll, & settled Get-Up r
     WorldRef.SendRequest(physics::RagdollActivateRequest{.Target = WorldRef.MakeRef(Hero)});
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     REQUIRE(Physics.FindRagdollLimbPoses(Hero).size() == physics::RagdollLimbCount);
-    CHECK(WorldRef.Remove<physics::RagdollComponent>(Hero));
+    WorldRef.Remove<physics::RagdollComponent>(Hero);
     REQUIRE(Engine.StepFrames(2) == 2ULL);
     CHECK(Physics.FindRagdollLimbPoses(Hero).empty());
     CHECK(CharacterRunOf(WorldRef, Hero).State != physics::CharacterMovementState::Ragdoll);

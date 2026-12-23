@@ -178,7 +178,7 @@ void SetFogProfile(runtime::Runtime& Engine, std::string_view Profile) {
     });
     for (const world::EntityId Entity : Environments) {
         if (Profile.empty()) {
-            (void)World.Remove<render_extract::FogComponent>(Entity);
+            World.Remove<render_extract::FogComponent>(Entity);
             continue;
         }
         REQUIRE(FogPresets().Contains(Profile));

@@ -45,13 +45,13 @@ TEST_CASE("A runtime component comes and goes with its game component", "[world]
     world::World& World = Pair.World;
     const world::EntityId Camera = World.Spawn("Camera");
 
-    (void)World.AddOrReplace<world::DepthOfFieldComponent>(Camera);
+    World.AddOrReplace<world::DepthOfFieldComponent>(Camera);
     CHECK(HasFocus(World, Camera));
     World.Get<world::DepthOfFieldRuntimeComponent>(render_extract::RenderExtractWrite, Camera).FocusDistanceM = 7.0f;
-    (void)World.AddOrReplace<world::DepthOfFieldComponent>(Camera);
+    World.AddOrReplace<world::DepthOfFieldComponent>(Camera);
     CHECK(World.Get<world::DepthOfFieldRuntimeComponent>(Camera).FocusDistanceM == 7.0f);
 
-    REQUIRE(World.Remove<world::DepthOfFieldComponent>(Camera));
+    World.Remove<world::DepthOfFieldComponent>(Camera);
     CHECK_FALSE(HasFocus(World, Camera));
 }
 
@@ -61,7 +61,7 @@ TEST_CASE(
 ) {
     world::World World;
     const world::EntityId Platform = World.Spawn("Platform");
-    (void)World.AddOrReplace<gameplay::KinematicMoverComponent>(Platform);
+    World.AddOrReplace<gameplay::KinematicMoverComponent>(Platform);
     CHECK_FALSE(World.Has<gameplay::KinematicMoverRuntimeComponent>(Platform));
 
     World.RegisterComponent<gameplay::KinematicMoverRuntimeComponent>();
@@ -166,7 +166,7 @@ TEST_CASE("A system reaches the runtime component while it walks the game compon
     LensPairWorld Pair;
     world::World& World = Pair.World;
     const world::EntityId Camera = World.Spawn("Camera");
-    (void)World.AddOrReplace<world::DepthOfFieldComponent>(Camera);
+    World.AddOrReplace<world::DepthOfFieldComponent>(Camera);
 
     const LensWorld View(World, render_extract::RenderExtractWrite);
     u32 Reached = 0;
@@ -180,7 +180,7 @@ TEST_CASE("A system reaches the runtime component while it walks the game compon
     const world::EntityId Other = World.Spawn("Other");
     World.Each<world::NameComponent>([&](world::EntityId Entity, const world::NameComponent&) {
         if (Entity == Other) {
-            (void)World.AddOrReplace<world::DepthOfFieldComponent>(Other);
+            World.AddOrReplace<world::DepthOfFieldComponent>(Other);
         }
     });
     CHECK(HasFocus(World, Other));
@@ -192,17 +192,17 @@ TEST_CASE("A cloned world's runtime components follow the same game components",
     world::World Clone;
     Source.CloneRegisteredComponentsTo(Clone);
     const world::EntityId Platform = Clone.Spawn("Platform");
-    (void)Clone.AddOrReplace<gameplay::KinematicMoverComponent>(Platform);
+    Clone.AddOrReplace<gameplay::KinematicMoverComponent>(Platform);
     CHECK(Clone.Has<gameplay::KinematicMoverRuntimeComponent>(Platform));
 }
 
 TEST_CASE("The interpolation record comes and goes with the GlobalTransform", "[world][ecs][runtime_pairs]") {
     world::World World;
     const world::EntityId Box = World.Spawn("Box");
-    (void)World.AddOrReplace<world::TransformComponent>(Box);
+    World.AddOrReplace<world::TransformComponent>(Box);
     const auto* Record = World.TryGet<world::GlobalTransformRuntimeComponent>(Box);
     REQUIRE(Record != nullptr);
     CHECK(Record->Tick == std::numeric_limits<u64>::max());
-    REQUIRE(World.Remove<world::TransformComponent>(Box));
+    World.Remove<world::TransformComponent>(Box);
     CHECK_FALSE(World.Has<world::GlobalTransformRuntimeComponent>(Box));
 }

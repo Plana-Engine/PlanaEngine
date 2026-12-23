@@ -181,7 +181,7 @@ core::Result<core::Json> SaveMaterial(runtime::Runtime& TargetRuntime, std::stri
     }
     const core::Json Values = asset::DescribeMaterialRuleFields(Current->find(MaterialPath)->second);
     core::Json Changed = MakeCookJsonRule(SourceName, asset::DescribeMaterialRuleFields(Cooked), Values);
-    (void)Changed.Erase("name");
+    Changed.Erase("name");
 
     platform::VirtualFileSystem& Vfs = TargetRuntime.GetVfs();
     const std::string File =
@@ -329,7 +329,7 @@ core::Json CaptureMaterialOverrides(const runtime::Runtime& SourceRuntime) {
 }
 
 core::Result<void> RestoreMaterialOverrides(runtime::Runtime& TargetRuntime, const core::Json& Overrides) {
-    (void)ResetMaterialOverrides(TargetRuntime, {});
+    ResetMaterialOverrides(TargetRuntime, {});
     if (!Overrides.IsObject()) {
         return core::Fail(core::ErrorCode::InvalidData, "material overrides must be a JSON object");
     }

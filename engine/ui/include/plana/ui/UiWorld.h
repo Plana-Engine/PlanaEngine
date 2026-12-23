@@ -316,7 +316,7 @@ public:
     [[nodiscard]] const world::World& GetWorld() const noexcept;
     [[nodiscard]] UiScheduler& GetSystems() noexcept;
 
-    [[nodiscard]] UiInputUse HandleInput(const UiInput& Input);
+    UiInputUse HandleInput(const UiInput& Input);
 
     [[nodiscard]] bool Update(const UiFrameOptions& Options);
 

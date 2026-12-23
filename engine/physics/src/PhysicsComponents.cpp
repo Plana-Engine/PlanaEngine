@@ -34,6 +34,7 @@ const core::TypeDescriptor& PhysicsLayersTuningParams::DescribeType() {
             "Named physics collision layers (up to 32) and their symmetric collision matrix"
         )
             .Field("Layers", &PhysicsLayersTuningParams::Layers)
+            .KeepsUnnamedEntries()
             .Describe("Named collision layers and the layers each collides with")
             .Build();
     return Descriptor;
@@ -67,7 +68,7 @@ const core::TypeDescriptor& RigidBodyComponent::DescribeType() {
             .Field("InitialLinearVelocityMps", &RigidBodyComponent::InitialLinearVelocityMps)
             .Describe(
                 "World-space linear velocity [vx, vy, vz] in m/s a dynamic body starts with (its velocity after that "
-                "is RigidBodyRuntime; change it with SetVelocityRequest)"
+                "is RigidBodyRuntime; change it with SetBodyVelocityRequest)"
             )
             .Field("InitialAngularVelocityRadPerSec", &RigidBodyComponent::InitialAngularVelocityRadPerSec)
             .Describe("World-space angular velocity [wx, wy, wz] in rad/s a dynamic body starts with")
@@ -162,7 +163,9 @@ const core::TypeDescriptor& ColliderComponent::DescribeType() {
 
 const core::TypeDescriptor& CollisionMessage::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<CollisionMessage>("One contact or trigger overlap of a physics step")
+        core::TypeBuilder<CollisionMessage>(
+            "One contact of a physics step (a trigger overlap is a SensorEnteredMessage)"
+        )
             .Field("EntityA", &CollisionMessage::EntityA)
             .Describe("Entity with the lower id")
             .Field("EntityB", &CollisionMessage::EntityB)

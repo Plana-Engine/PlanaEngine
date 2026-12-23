@@ -51,7 +51,7 @@ TEST_CASE("A Hidden parent hides the children that inherit; Visible shows a chil
         Child,
         world::VisibilityComponent{.Value = world::Visibility::Inherited}
     );
-    REQUIRE(World.Remove<world::VisibilityComponent>(Root));
+    World.Remove<world::VisibilityComponent>(Root);
     World.SyncTransforms();
     CHECK(World.IsVisible(Child));
     CHECK(World.IsVisible(Grandchild));
@@ -63,7 +63,7 @@ TEST_CASE("A Hidden parent hides the children that inherit; Visible shows a chil
     );
     World.AddOrReplace<world::TransformComponent>(Late);
     CHECK_FALSE(World.IsVisible(Late));
-    REQUIRE(World.Remove<world::TransformComponent>(Late));
+    World.Remove<world::TransformComponent>(Late);
     CHECK_FALSE(World.Has<world::GlobalVisibilityComponent>(Late));
     CHECK(World.IsVisible(Late));
 }

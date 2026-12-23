@@ -80,6 +80,26 @@ world::EntityId FindTabs(auto& World, world::EntityId Entity) {
     return {};
 }
 
+usize ListRowIndex(auto& World, world::EntityId Entity) {
+    for (world::EntityId At = Entity; At.IsValid(); At = ParentOf(World, At)) {
+        const auto* List = World.template TryGet<UiListRuntimeComponent>(ParentOf(World, At));
+        if (List != nullptr) {
+            const auto Row = std::ranges::find(List->Items, At, [&World](const world::EntityRef& Item) {
+                return World.Resolve(Item);
+            });
+            return static_cast<usize>(Row - List->Items.begin());
+        }
+    }
+    return 0;
+}
+
+// Storage order changes as rows despawn, so options made by a UiList follow the list's own item order.
+void SortByListRow(auto& World, std::vector<world::EntityId>& Options) {
+    std::ranges::stable_sort(Options, {}, [&World](world::EntityId Option) {
+        return ListRowIndex(World, Option);
+    });
+}
+
 template <typename WorldType>
 std::vector<world::EntityId> FindPopupOptions(WorldType& World, world::EntityId Owner) {
     std::vector<world::EntityId> Options;
@@ -88,6 +108,7 @@ std::vector<world::EntityId> FindPopupOptions(WorldType& World, world::EntityId 
             Options.push_back(Entity);
         }
     });
+    SortByListRow(World, Options);
     return Options;
 }
 
@@ -266,7 +287,25 @@ void ScrollBy(FocusWorld& World, world::EntityId Entity, f32 Pixels) {
     Scroll->OffsetPixels.y = std::clamp(Scroll->OffsetPixels.y + Pixels, 0.0f, Reach);
 }
 
-bool ScrollByWheel(FocusWorld& World, const InputTargets& Targets, const UiInput& Input) {
+bool IsUnder(FocusWorld& World, world::EntityId Scroller, world::EntityId Pointed) {
+    if (!Pointed.IsValid() ||
+        World.Get<NodeRuntimeComponent>(Pointed).StackIndex < World.Get<NodeRuntimeComponent>(Scroller).StackIndex) {
+        return false;
+    }
+    for (world::EntityId At = Pointed; At.IsValid(); At = ParentOf(World, At)) {
+        if (At == Scroller) {
+            return false;
+        }
+    }
+    return true;
+}
+
+bool ScrollByWheel(
+    FocusWorld& World,
+    const InputTargets& Targets,
+    const UiInput& Input,
+    world::EntityId PointedButton
+) {
     constexpr f32 WheelStepPixels = 96.0f;
     if (!Input.PointerPresent || Input.WheelSteps == 0.0f) {
         return false;
@@ -284,7 +323,7 @@ bool ScrollByWheel(FocusWorld& World, const InputTargets& Targets, const UiInput
             TopIndex = Placed.StackIndex;
         }
     });
-    if (!Pointed.IsValid()) {
+    if (!Pointed.IsValid() || IsUnder(World, Pointed, PointedButton)) {
         return false;
     }
     ScrollBy(World, Pointed, -Input.WheelSteps * WheelStepPixels);
@@ -318,7 +357,12 @@ void ScrollIntoView(FocusWorld& World, world::EntityId Entity) {
     }
 }
 
-bool PressScrollBar(FocusWorld& World, const InputTargets& Targets, const UiInput& Input) {
+bool PressScrollBar(
+    FocusWorld& World,
+    const InputTargets& Targets,
+    const UiInput& Input,
+    world::EntityId PointedButton
+) {
     if (!Input.PointerPresent) {
         return false;
     }
@@ -346,7 +390,7 @@ bool PressScrollBar(FocusWorld& World, const InputTargets& Targets, const UiInpu
             TopIndex = Placed.StackIndex;
         }
     });
-    if (!Pressed.IsValid() || !PressedBar.has_value()) {
+    if (!Pressed.IsValid() || !PressedBar.has_value() || IsUnder(World, Pressed, PointedButton)) {
         return false;
     }
     const f32 OnThumb = Input.PointerPixels.y - PressedBar->ThumbMin.y;
@@ -538,9 +582,7 @@ void Activate(
         if (KeepFocus) {
             Focus.Focused = World.MakeRef(Dropdown);
         }
-    } else if (World.Has<DropdownComponent>(Button)) {
-        OpenOwner(World, Targets, Button);
-    } else if (World.Has<MenuComponent>(Button)) {
+    } else if (World.Has<DropdownComponent>(Button) || World.Has<MenuComponent>(Button)) {
         if (IsOpen(World, Button)) {
             CloseOwner(World, Targets, Button);
         } else {
@@ -797,10 +839,11 @@ void FocusSystem(FocusWorld& World) {
             Held = Entity;
         }
     });
-    if (ScrollByWheel(World, Targets, Input)) {
+    const world::EntityId Pointed = FindPointed(World, Targets, Input);
+    if (ScrollByWheel(World, Targets, Input, Pointed)) {
         Use.WheelUsed = true;
     }
-    if (Input.PointerPressed && !Held.IsValid() && PressScrollBar(World, Targets, Input)) {
+    if (Input.PointerPressed && !Held.IsValid() && PressScrollBar(World, Targets, Input, Pointed)) {
         Focus.Focused = {};
     }
     if (FollowScrollBar(World, Input)) {
@@ -813,7 +856,6 @@ void FocusSystem(FocusWorld& World) {
         );
         return;
     }
-    const world::EntityId Pointed = FindPointed(World, Targets, Input);
     if (!Input.PointerPressed) {
         FollowPointerThroughMenus(World, Targets, Pointed);
     }
@@ -878,7 +920,8 @@ using ButtonLookWorld = world::SystemWorld<
         TabsComponent,
         TabButtonComponent,
         TextInputComponent,
-        TextInputRuntimeComponent>,
+        TextInputRuntimeComponent,
+        UiListRuntimeComponent>,
     world::Writes<PanelComponent, TextComponent>>;
 
 bool LooksPressed(ButtonLookWorld& World, world::EntityId Entity) {
@@ -917,11 +960,14 @@ std::unordered_map<u64, world::EntityId> FindChosenDropdownOptions(ButtonLookWor
     struct DropdownSelection {
         world::EntityId Dropdown{};
         u32 Selected = 0;
-        u32 Seen = 0;
+        std::vector<world::EntityId> Options;
     };
     std::unordered_map<u64, DropdownSelection> Dropdowns;
     World.Each<DropdownComponent>([&](world::EntityId Entity, const DropdownComponent& Dropdown) {
-        Dropdowns.emplace(Entity.Pack64(), DropdownSelection{.Dropdown = Entity, .Selected = Dropdown.Selected});
+        Dropdowns.emplace(
+            Entity.Pack64(),
+            DropdownSelection{.Dropdown = Entity, .Selected = Dropdown.Selected, .Options = {}}
+        );
     });
     std::unordered_map<u64, world::EntityId> Chosen;
     if (Dropdowns.empty()) {
@@ -931,11 +977,15 @@ std::unordered_map<u64, world::EntityId> FindChosenDropdownOptions(ButtonLookWor
         const world::EntityId Owner = FindPopupOwner(World, Entity);
         if (const auto Found = Owner.IsValid() ? Dropdowns.find(Owner.Pack64()) : Dropdowns.end();
             Found != Dropdowns.end()) {
-            if (Found->second.Seen++ == Found->second.Selected) {
-                Chosen.insert_or_assign(Entity.Pack64(), Found->second.Dropdown);
-            }
+            Found->second.Options.push_back(Entity);
         }
     });
+    for (auto& [_, Selection] : Dropdowns) {
+        SortByListRow(World, Selection.Options);
+        if (Selection.Selected < Selection.Options.size()) {
+            Chosen.insert_or_assign(Selection.Options[Selection.Selected].Pack64(), Selection.Dropdown);
+        }
+    }
     return Chosen;
 }
 

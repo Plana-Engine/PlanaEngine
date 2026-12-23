@@ -31,7 +31,7 @@ using namespace plana;
     return Config;
 }
 
-[[nodiscard]] core::Json Invoke(agent::AgentDispatcher& Dispatcher, std::string_view Method, const core::Json& Params) {
+core::Json Invoke(agent::AgentDispatcher& Dispatcher, std::string_view Method, const core::Json& Params) {
     core::Json Result;
     i32 ErrorCode = 0;
     std::string Error;
@@ -192,7 +192,7 @@ TEST_CASE("material_reset is an undo step only when it took an override off", "[
     CHECK(Invoke(Dispatcher, "material_reset", {{"path", Cloth}})["reset"] == 0);
     CHECK(Undo.GetSteps().empty());
 
-    (void)Invoke(Dispatcher, "material_patch", {{"path", Cloth}, {"fields", {{"role", "Hair"}}}});
+    Invoke(Dispatcher, "material_patch", {{"path", Cloth}, {"fields", {{"role", "Hair"}}}});
     CHECK(Invoke(Dispatcher, "material_reset", {{"path", Cloth}})["reset"] == 1);
     REQUIRE(Undo.GetSteps().size() == 2u);
     CHECK(Invoke(Dispatcher, "edit_undo", core::Json::MakeObject())["summary"] == "material looks restored");
@@ -245,7 +245,6 @@ TEST_CASE(
         CHECK(Last["ramp"] == "ramp_cloth.png");
         CHECK(Last["fabric_sheen"] == true);
         CHECK(Sidecar["outline_normals"] == true);
-        // The live look stays, so nothing on screen changes.
         CHECK(Engine.GetMaterialOverrides()->contains(Cloth));
     }
     SECTION("a material instance takes the changed keys") {

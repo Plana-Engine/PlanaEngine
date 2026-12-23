@@ -21,8 +21,8 @@ public:
         }
     }
     ~ScopedTestSystem() {
-        if (Added) {
-            (void)Engine.GetSystemScheduler().RemoveSystem(Name);
+        if (Added && Engine.GetSystemScheduler().HasSystem(Name)) {
+            CHECK(Engine.GetSystemScheduler().RemoveSystem(Name));
         }
     }
 

@@ -1,6 +1,3 @@
-// Rewind (ARCHITECTURE 3.7): back to an earlier game time of this play by replaying its recorded input from the
-// scene start, then playing on from there.
-
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <set>
@@ -132,7 +129,6 @@ TEST_CASE("Input tick log lists when each action was held or pressed, in game ti
     CHECK(Spans[1].Action == "fire"_id);
     CHECK(Spans[1].StartSec == Catch::Approx(TickSec));
     CHECK(Spans[1].EndSec == Catch::Approx(3.0 * TickSec));
-    // Both actions pressed on one tick are moments at that tick.
     const std::set<core::StringId> Pressed = {Spans[2].Action, Spans[3].Action};
     CHECK(Pressed == std::set<core::StringId>{"jump"_id, "dodge"_id});
     for (const runtime::InputActionSpan& Span : {Spans[2], Spans[3]}) {
@@ -196,28 +192,28 @@ TEST_CASE(
 
     // Paused frames do not drop the later moments: forward again to where play stopped.
     REQUIRE(Engine.StepFrames(3) == 3u);
-    (void)Rewind(Dispatcher, 120.0 * TickSec);
+    Rewind(Dispatcher, 120.0 * TickSec);
     CHECK(Engine.ComputeSimulationStateHash() == HashAt120);
 
     // Back to the start: the scene as it opened, with the unsaved edit.
-    (void)Rewind(Dispatcher, 0.0);
+    Rewind(Dispatcher, 0.0);
     CHECK(Engine.GetRewindTimeline().CurrentSec == 0.0);
     CHECK(CrateTint(Engine) == Tint);
 
     // Playing the same input on from an earlier moment ends where the first play ended.
-    (void)Rewind(Dispatcher, 60.0 * TickSec);
+    Rewind(Dispatcher, 60.0 * TickSec);
     Engine.SetSimulationPaused(false);
     PlayFrames(Engine, 60, 60);
     CHECK(Engine.ComputeSimulationStateHash() == HashAt120);
 
     // That play replaced what came after the moment rewound to, and a second rewind goes back over it the same way.
-    (void)Rewind(Dispatcher, 30.0 * TickSec);
+    Rewind(Dispatcher, 30.0 * TickSec);
     Engine.SetSimulationPaused(false);
     PlayFrames(Engine, 200, 10);
     CHECK(Engine.GetRewindTimeline().LengthSec == Catch::Approx(40.0 * TickSec));
     const std::string BranchHash = Engine.ComputeSimulationStateHash();
-    (void)Rewind(Dispatcher, 35.0 * TickSec);
-    (void)Rewind(Dispatcher, 40.0 * TickSec);
+    Rewind(Dispatcher, 35.0 * TickSec);
+    Rewind(Dispatcher, 40.0 * TickSec);
     CHECK(Engine.ComputeSimulationStateHash() == BranchHash);
     CHECK(CrateTint(Engine) == Tint);
 }
@@ -272,13 +268,13 @@ TEST_CASE(
     CHECK(test::ValueOf(Back["tick_count"].AsU64()) < 150u);
     CHECK(Engine.ComputeSimulationStateHash() == HashAt450);
 
-    (void)RewindTo(300.0 * TickSec);
+    RewindTo(300.0 * TickSec);
     CHECK(Engine.ComputeSimulationStateHash() == HashAt300);
-    (void)RewindTo(600.0 * TickSec);
+    RewindTo(600.0 * TickSec);
     CHECK(Engine.ComputeSimulationStateHash() == HashAt600);
 
     // Playing on from a restored keyframe reads only what the keyframe put back.
-    (void)RewindTo(300.0 * TickSec);
+    RewindTo(300.0 * TickSec);
     Engine.SetSimulationPaused(false);
     PlayFrames(Engine, 300, 300);
     CHECK(Engine.ComputeSimulationStateHash() == HashAt600);

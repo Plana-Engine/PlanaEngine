@@ -40,7 +40,7 @@ core::Result<CookSidecar> ParseCookSidecar(std::string_view Text) {
     CookSidecar Parsed;
     Reader.Read("outline_normals", Parsed.OutlineNormals);
     // Table sizes convert_pmx_to_gltf.py writes for people; the cooker reads the rig from the glTF itself.
-    (void)Reader.Find("mmd");
+    Reader.Skip("mmd");
     Reader.ReadArray(
         "materials",
         Parsed.Materials,

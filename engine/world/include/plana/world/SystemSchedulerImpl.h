@@ -21,6 +21,18 @@ namespace plana::world {
 
 namespace detail {
 
+[[nodiscard]] inline bool StopsNow(WhilePaused InPause, const FixedTime& Time) noexcept {
+    switch (InPause) {
+        case WhilePaused::Stops:
+            return Time.IsPaused();
+        case WhilePaused::RunsInGamePause:
+            return Time.IsPausedByTools();
+        case WhilePaused::RunsInAnyPause:
+            return false;
+    }
+    return false;
+}
+
 [[nodiscard]] inline core::Json ToJsonArray(const std::vector<std::string>& Values) {
     core::Json Array = core::Json::MakeArray();
     for (const std::string& Value : Values) {
@@ -123,6 +135,7 @@ core::Result<void> BasicSystemScheduler<StageType>::AddSyncPoint(std::string Nam
     DescriptionType Description{
         .Name = std::move(Name),
         .Stage = Stage,
+        .InPause = WhilePaused::RunsInAnyPause,
         .Run = [](ContextType& Context) {
             Context.TargetWorld->ApplyCommands();
         },
@@ -579,7 +592,8 @@ core::Result<void> BasicSystemScheduler<StageType>::RunStage(StageType Stage, Co
     core::Timer SystemTimer;
     for (const usize Index : StageOrder[static_cast<usize>(Stage)]) {
         SystemEntry& Entry = Systems[Index];
-        if (!Entry.Enabled) {
+        if (!Entry.Enabled ||
+            (Time != nullptr && IsFixedTickStage(Stage) && detail::StopsNow(Entry.Description.InPause, *Time))) {
             continue;
         }
         SystemTimer.Reset();
@@ -656,21 +670,23 @@ core::Json BasicSystemScheduler<StageType>::Inspect() const {
         core::Json StageSystems = core::Json::MakeArray();
         for (const usize Index : Indices) {
             const SystemEntry& Entry = Systems[Index];
-            StageSystems.PushBack(
-                core::Json{
-                    {"name", Entry.Description.Name},
-                    {"sync_point", Entry.IsSyncPoint},
-                    {"enabled", Entry.Enabled},
-                    {"after", detail::ToJsonArray(Entry.Description.After)},
-                    {"before", detail::ToJsonArray(Entry.Description.Before)},
-                    {"runs_after", Dirty ? core::Json::MakeArray() : DescribeRunsAfter(Index, RunsBefore)},
-                    {"reads", detail::ToJsonArray(Entry.Description.Reads.Names())},
-                    {"writes", detail::ToJsonArray(Entry.Description.Writes.Names())},
-                    {"sends", detail::ToJsonArray(Entry.Description.Sends.Names())},
-                    {"takes", detail::ToJsonArray(Entry.Description.Takes.Names())},
-                    {"run_count", Entry.Timing.RunCount},
-                }
-            );
+            core::Json Described{
+                {"name", Entry.Description.Name},
+                {"sync_point", Entry.IsSyncPoint},
+                {"enabled", Entry.Enabled},
+                {"after", detail::ToJsonArray(Entry.Description.After)},
+                {"before", detail::ToJsonArray(Entry.Description.Before)},
+                {"runs_after", Dirty ? core::Json::MakeArray() : DescribeRunsAfter(Index, RunsBefore)},
+                {"reads", detail::ToJsonArray(Entry.Description.Reads.Names())},
+                {"writes", detail::ToJsonArray(Entry.Description.Writes.Names())},
+                {"sends", detail::ToJsonArray(Entry.Description.Sends.Names())},
+                {"takes", detail::ToJsonArray(Entry.Description.Takes.Names())},
+                {"run_count", Entry.Timing.RunCount},
+            };
+            if (IsFixedTickStage(Stage)) {
+                Described["while_paused"] = core::EnumName(Entry.Description.InPause);
+            }
+            StageSystems.PushBack(std::move(Described));
         }
         Stages[std::string(core::EnumName(Stage))] = std::move(StageSystems);
     }

@@ -2,9 +2,10 @@
 #include <array>
 #include <cmath>
 #include <format>
-#include <iterator>
+#include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -165,7 +166,246 @@ void GenerateMissingNormalsAndTangents(
     }
 }
 
+template <typename ElementType>
+void Append(std::vector<ElementType>& InOutAll, const std::vector<ElementType>& Added) {
+    InOutAll.insert(InOutAll.end(), Added.begin(), Added.end());
+}
+
+struct PrimitiveMorph {
+    usize VertexCount = 0;
+    std::vector<asset::MorphDeltaVertexBinary> TargetMajorDeltas;
+};
+
+struct PrimitiveAccessors {
+    const fastgltf::Accessor* Positions = nullptr;
+    const fastgltf::Accessor* Indices = nullptr;
+};
+
+[[nodiscard]] std::optional<PrimitiveAccessors> FindTriangleAccessors(
+    const fastgltf::Asset& Gltf,
+    const fastgltf::Primitive& Primitive
+) {
+    const auto Position = Primitive.findAttribute("POSITION");
+    if (Primitive.type != fastgltf::PrimitiveType::Triangles || Position == Primitive.attributes.cend() ||
+        !Primitive.indicesAccessor.has_value() || Position->accessorIndex >= Gltf.accessors.size() ||
+        *Primitive.indicesAccessor >= Gltf.accessors.size()) {
+        return std::nullopt;
+    }
+    const fastgltf::Accessor& Positions = Gltf.accessors[Position->accessorIndex];
+    const fastgltf::Accessor& Indices = Gltf.accessors[*Primitive.indicesAccessor];
+    if (Positions.count == 0 || Positions.type != fastgltf::AccessorType::Vec3 || Indices.count < 3 ||
+        (Indices.count % 3u) != 0u || Indices.type != fastgltf::AccessorType::Scalar) {
+        return std::nullopt;
+    }
+    return PrimitiveAccessors{.Positions = &Positions, .Indices = &Indices};
+}
+
+// Returns false, without a visit, when no attribute of that name holds one ValueType per vertex.
+template <typename ValueType, typename AttributesType, typename VisitType>
+bool VisitAttribute(
+    const fastgltf::Asset& Gltf,
+    const AttributesType& Attributes,
+    std::string_view Name,
+    usize VertexCount,
+    VisitType&& Visit
+) {
+    const auto Attribute = std::ranges::find(Attributes, Name, &fastgltf::Attribute::name);
+    if (Attribute == Attributes.end() || Attribute->accessorIndex >= Gltf.accessors.size()) {
+        return false;
+    }
+    const fastgltf::Accessor& Accessor = Gltf.accessors[Attribute->accessorIndex];
+    if (Accessor.count != VertexCount || Accessor.type != fastgltf::ElementTraits<ValueType>::type) {
+        return false;
+    }
+    fastgltf::iterateAccessorWithIndex<ValueType>(Gltf, Accessor, std::forward<VisitType>(Visit));
+    return true;
+}
+
+[[nodiscard]] std::vector<asset::PbrStaticVertex> ReadVertices(
+    const fastgltf::Asset& Gltf,
+    const fastgltf::Primitive& Primitive,
+    usize VertexCount,
+    const std::vector<u32>& Indices
+) {
+    std::vector<asset::PbrStaticVertex> Vertices(VertexCount);
+    const auto& Attributes = Primitive.attributes;
+    VisitAttribute<glm::vec3>(Gltf, Attributes, "POSITION", VertexCount, [&](glm::vec3 Value, std::size_t Vertex) {
+        Vertices[Vertex].Position = {Value.x, Value.y, Value.z};
+    });
+    const bool HasNormals =
+        VisitAttribute<glm::vec3>(Gltf, Attributes, "NORMAL", VertexCount, [&](glm::vec3 Value, std::size_t Vertex) {
+            Vertices[Vertex].Normal = {Value.x, Value.y, Value.z};
+        });
+    const bool HasTangents =
+        VisitAttribute<glm::vec4>(Gltf, Attributes, "TANGENT", VertexCount, [&](glm::vec4 Value, std::size_t Vertex) {
+            Vertices[Vertex].Tangent = {Value.x, Value.y, Value.z, Value.w};
+        });
+    VisitAttribute<glm::vec2>(Gltf, Attributes, "TEXCOORD_0", VertexCount, [&](glm::vec2 Value, std::size_t Vertex) {
+        Vertices[Vertex].Uv0 = {Value.x, Value.y};
+    });
+    GenerateMissingNormalsAndTangents(Vertices, Indices, !HasNormals, !HasTangents);
+    return Vertices;
+}
+
+[[nodiscard]] std::vector<asset::ExtraMeshVertex> ReadExtraVertices(
+    const fastgltf::Asset& Gltf,
+    const fastgltf::Primitive& Primitive,
+    usize VertexCount
+) {
+    std::vector<asset::ExtraMeshVertex> Vertices(VertexCount);
+    const auto& Attributes = Primitive.attributes;
+    VisitAttribute<glm::vec4>(Gltf, Attributes, "COLOR_0", VertexCount, [&](glm::vec4 Value, std::size_t Vertex) {
+        Vertices[Vertex].Color0Rgba8 = PackRgba8Color(Value);
+    });
+    VisitAttribute<glm::vec3>(Gltf, Attributes, "COLOR_0", VertexCount, [&](glm::vec3 Value, std::size_t Vertex) {
+        Vertices[Vertex].Color0Rgba8 = PackRgba8Color(core::Vec4{Value.x, Value.y, Value.z, 1.0f});
+    });
+    VisitAttribute<glm::vec2>(Gltf, Attributes, "TEXCOORD_1", VertexCount, [&](glm::vec2 Value, std::size_t Vertex) {
+        Vertices[Vertex].Uv1 = {Value.x, Value.y};
+    });
+    return Vertices;
+}
+
+[[nodiscard]] std::vector<asset::SkinnedVertexBinary> ReadSkinVertices(
+    const fastgltf::Asset& Gltf,
+    const fastgltf::Primitive& Primitive,
+    usize VertexCount,
+    const std::vector<u16>* JointRemap
+) {
+    std::vector<asset::SkinnedVertexBinary> Vertices(VertexCount);
+    std::vector<glm::uvec4> Joints(VertexCount);
+    std::vector<glm::vec4> Weights(VertexCount);
+    const auto& Attributes = Primitive.attributes;
+    const bool HasSkin = VisitAttribute<glm::uvec4>(
+                             Gltf,
+                             Attributes,
+                             "JOINTS_0",
+                             VertexCount,
+                             [&](glm::uvec4 Value, std::size_t Vertex) {
+                                 Joints[Vertex] = Value;
+                             }
+                         ) &&
+        VisitAttribute<glm::vec4>(Gltf, Attributes, "WEIGHTS_0", VertexCount, [&](glm::vec4 Value, std::size_t Vertex) {
+                             Weights[Vertex] = Value;
+                         });
+    if (!HasSkin) {
+        return Vertices;
+    }
+    for (usize Vertex = 0; Vertex < VertexCount; ++Vertex) {
+        glm::uvec4 VertexJoints = Joints[Vertex];
+        if (JointRemap != nullptr) {
+            for (i32 Component = 0; Component < 4; ++Component) {
+                const u32 SkinJoint = VertexJoints[Component];
+                VertexJoints[Component] = SkinJoint < JointRemap->size() ? (*JointRemap)[SkinJoint] : 0u;
+            }
+        }
+        Vertices[Vertex] = PackSkinWeights(VertexJoints, Weights[Vertex]);
+    }
+    return Vertices;
+}
+
+[[nodiscard]] PrimitiveMorph ReadMorph(
+    const fastgltf::Asset& Gltf,
+    const fastgltf::Primitive& Primitive,
+    usize VertexCount,
+    usize MorphTargetCount,
+    bool TurnedToEngineForward
+) {
+    PrimitiveMorph Morph{.VertexCount = VertexCount, .TargetMajorDeltas = {}};
+    Morph.TargetMajorDeltas.resize(MorphTargetCount * VertexCount);
+    const auto ToEngineDelta = [TurnedToEngineForward](glm::vec3 Value) noexcept -> std::array<f32, 3> {
+        if (!core::IsFiniteVec3(Value)) {
+            return {};
+        }
+        const core::Vec3 Engine = TurnedToEngineForward ? conventions::TurnToEngineForward(Value) : Value;
+        return {
+            conventions::CanonicalZero(Engine.x),
+            conventions::CanonicalZero(Engine.y),
+            conventions::CanonicalZero(Engine.z),
+        };
+    };
+    for (usize Target = 0; Target < std::min(MorphTargetCount, Primitive.targets.size()); ++Target) {
+        asset::MorphDeltaVertexBinary* const Deltas = Morph.TargetMajorDeltas.data() + Target * VertexCount;
+        const auto& Attributes = Primitive.targets[Target];
+        VisitAttribute<glm::vec3>(Gltf, Attributes, "POSITION", VertexCount, [&](glm::vec3 Value, std::size_t Vertex) {
+            Deltas[Vertex].DeltaPosition = ToEngineDelta(Value);
+        });
+        VisitAttribute<glm::vec3>(Gltf, Attributes, "NORMAL", VertexCount, [&](glm::vec3 Value, std::size_t Vertex) {
+            Deltas[Vertex].DeltaNormal = ToEngineDelta(Value);
+        });
+    }
+    return Morph;
+}
+
+[[nodiscard]] std::vector<asset::MorphDeltaVertexBinary> PackMorphDeltas(
+    const std::vector<PrimitiveMorph>& Morphs,
+    usize MorphTargetCount,
+    usize MeshVertexCount
+) {
+    std::vector<asset::MorphDeltaVertexBinary> Deltas(MorphTargetCount * MeshVertexCount);
+    usize FirstVertex = 0;
+    for (const PrimitiveMorph& Morph : Morphs) {
+        for (usize Target = 0; Target < MorphTargetCount; ++Target) {
+            std::copy_n(
+                Morph.TargetMajorDeltas.data() + Target * Morph.VertexCount,
+                Morph.VertexCount,
+                Deltas.data() + Target * MeshVertexCount + FirstVertex
+            );
+        }
+        FirstVertex += Morph.VertexCount;
+    }
+    return Deltas;
+}
+
+[[nodiscard]] u32 FindVertexFlags(const fastgltf::Mesh& Mesh) {
+    u32 Flags = asset::MeshVertexFlags::None;
+    for (const fastgltf::Primitive& Primitive : Mesh.primitives) {
+        if (Primitive.type != fastgltf::PrimitiveType::Triangles) {
+            continue;
+        }
+        const auto Has = [&Primitive](std::string_view Name) {
+            return Primitive.findAttribute(Name) != Primitive.attributes.cend();
+        };
+        if (Has("COLOR_0")) {
+            Flags |= asset::MeshVertexFlags::HasColor0 | asset::MeshVertexFlags::HasExtraStream;
+        }
+        if (Has("TEXCOORD_1")) {
+            Flags |= asset::MeshVertexFlags::HasTextureCoordinate1 | asset::MeshVertexFlags::HasExtraStream;
+        }
+        if (Has("JOINTS_0") && Has("WEIGHTS_0")) {
+            Flags |= asset::MeshVertexFlags::HasSkinning;
+        }
+        if (!Primitive.targets.empty()) {
+            Flags |= asset::MeshVertexFlags::HasMorphTargets;
+        }
+    }
+    return Flags;
+}
+
+[[nodiscard]] usize CountMorphTargets(const fastgltf::Mesh& Mesh) {
+    constexpr usize MaxMorphTargets = 512;
+    usize Count = 0;
+    for (const fastgltf::Primitive& Primitive : Mesh.primitives) {
+        if (Primitive.type == fastgltf::PrimitiveType::Triangles) {
+            Count = std::max(Count, Primitive.targets.size());
+        }
+    }
+    return std::min(Count, MaxMorphTargets);
+}
+
 }  // namespace
+
+struct MeshCookWork {
+    RawMeshCookInput Mesh;
+    usize MorphTargetCount = 0;
+    std::vector<PrimitiveMorph> PrimitiveMorphs;
+    const std::vector<u16>* JointRemap = nullptr;
+    bool UsesToonMaterial = false;
+
+    [[nodiscard]] bool Has(u32 VertexFlag) const noexcept {
+        return (Mesh.VertexFlags & VertexFlag) != 0u;
+    }
+};
 
 core::Result<void> GltfCookJob::CookMeshes() {
     CookedMeshPaths.assign(Gltf.meshes.size(), std::string{});
@@ -178,466 +418,143 @@ core::Result<void> GltfCookJob::CookMeshes() {
     return {};
 }
 
+void GltfCookJob::NameMorphTargets(usize MeshIndex, usize MorphTargetCount, RawMeshCookInput& Mesh) const {
+    Mesh.MorphTargetNames.resize(MorphTargetCount);
+    for (usize Target = 0; Target < MorphTargetCount; ++Target) {
+        Mesh.MorphTargetNames[Target] = std::format("morph_{}", Target);
+    }
+    if (MeshIndex < VrmMeta.MeshMorphTargetNames.size()) {
+        const std::vector<std::string>& Names = VrmMeta.MeshMorphTargetNames[MeshIndex];
+        for (usize Target = 0; Target < std::min(MorphTargetCount, Names.size()); ++Target) {
+            if (!Names[Target].empty()) {
+                Mesh.MorphTargetNames[Target] = Names[Target];
+            }
+        }
+    }
+    if (MeshIndex < VrmMeta.MeshDefaultMorphWeights.size()) {
+        Mesh.DefaultMorphWeights = VrmMeta.MeshDefaultMorphWeights[MeshIndex];
+    }
+    Mesh.DefaultMorphWeights.resize(MorphTargetCount, 0.0f);
+}
+
 core::Result<void> GltfCookJob::CookMesh(usize MeshIndex) {
     const fastgltf::Mesh& SourceMesh = Gltf.meshes[MeshIndex];
-    RawMeshCookInput MeshIn{};
-    bool AnyHasColor0 = false;
-    bool AnyHasUv1 = false;
-    bool AnyHasSkin = false;
-    bool MeshUsesToonMaterial = false;
-    usize MaxMorphTargets = 0;
-
-    // First scan whether any primitive in this mesh supplies COLOR_0, TEXCOORD_1, skinning, or
-    // morph targets.
-    for (const fastgltf::Primitive& Primitive : SourceMesh.primitives) {
-        if (Primitive.type != fastgltf::PrimitiveType::Triangles) {
-            continue;
-        }
-        if (Primitive.findAttribute("COLOR_0") != Primitive.attributes.cend()) {
-            AnyHasColor0 = true;
-        }
-        if (Primitive.findAttribute("TEXCOORD_1") != Primitive.attributes.cend()) {
-            AnyHasUv1 = true;
-        }
-        if (Primitive.findAttribute("JOINTS_0") != Primitive.attributes.cend() &&
-            Primitive.findAttribute("WEIGHTS_0") != Primitive.attributes.cend()) {
-            AnyHasSkin = true;
-        }
-        MaxMorphTargets = std::max(MaxMorphTargets, Primitive.targets.size());
+    MeshCookWork Work;
+    RawMeshCookInput& Mesh = Work.Mesh;
+    Mesh.VertexFlags = FindVertexFlags(SourceMesh);
+    Work.MorphTargetCount = CountMorphTargets(SourceMesh);
+    NameMorphTargets(MeshIndex, Work.MorphTargetCount, Mesh);
+    CookedMeshMorphNames[MeshIndex] = Mesh.MorphTargetNames;
+    const i32 SkinOfNode = MeshIndex < MeshToSkinIndex.size() ? MeshToSkinIndex[MeshIndex] : -1;
+    if (const auto Skin = static_cast<usize>(std::max(SkinOfNode, 0)); Skin < SkinJointRemap.size()) {
+        Work.JointRemap = &SkinJointRemap[Skin];
     }
-    if (MaxMorphTargets > 512u) {
-        MaxMorphTargets = 512u;
-    }
-    const bool UseExtraStream = AnyHasColor0 || AnyHasUv1;
-    if (UseExtraStream) {
-        MeshIn.VertexFlags |= asset::MeshVertexFlags::HasExtraStream;
-        if (AnyHasColor0) {
-            MeshIn.VertexFlags |= asset::MeshVertexFlags::HasColor0;
-        }
-        if (AnyHasUv1) {
-            MeshIn.VertexFlags |= asset::MeshVertexFlags::HasTextureCoordinate1;
-        }
-    }
-    if (AnyHasSkin) {
-        MeshIn.VertexFlags |= asset::MeshVertexFlags::HasSkinning;
-    }
-    if (MaxMorphTargets > 0u) {
-        MeshIn.VertexFlags |= asset::MeshVertexFlags::HasMorphTargets;
-        MeshIn.MorphTargetNames.resize(MaxMorphTargets);
-        MeshIn.DefaultMorphWeights.resize(MaxMorphTargets, 0.0f);
-        for (usize TIndex = 0; TIndex < MaxMorphTargets; ++TIndex) {
-            if (MeshIndex < VrmMeta.MeshMorphTargetNames.size() &&
-                TIndex < VrmMeta.MeshMorphTargetNames[MeshIndex].size() &&
-                !VrmMeta.MeshMorphTargetNames[MeshIndex][TIndex].empty()) {
-                MeshIn.MorphTargetNames[TIndex] = VrmMeta.MeshMorphTargetNames[MeshIndex][TIndex];
-            } else {
-                MeshIn.MorphTargetNames[TIndex] = std::format("morph_{}", TIndex);
-            }
-            if (MeshIndex < VrmMeta.MeshDefaultMorphWeights.size() &&
-                TIndex < VrmMeta.MeshDefaultMorphWeights[MeshIndex].size()) {
-                MeshIn.DefaultMorphWeights[TIndex] = VrmMeta.MeshDefaultMorphWeights[MeshIndex][TIndex];
-            }
-        }
-        CookedMeshMorphNames[MeshIndex] = MeshIn.MorphTargetNames;
-    }
-
-    const i32 EffectiveSkinIndex = (MeshIndex < MeshToSkinIndex.size() && MeshToSkinIndex[MeshIndex] >= 0)
-        ? MeshToSkinIndex[MeshIndex]
-        : ((AnyHasSkin && !SkinJointRemap.empty()) ? 0 : -1);
-
-    std::vector<PendingPrimitiveMorph> PrimitiveMorphChunks;
 
     for (const fastgltf::Primitive& Primitive : SourceMesh.primitives) {
-        if (core::Result<void> Step = AppendPrimitive(
-                Primitive,
-                UseExtraStream,
-                AnyHasSkin,
-                MaxMorphTargets,
-                EffectiveSkinIndex,
-                MeshIn,
-                PrimitiveMorphChunks,
-                MeshUsesToonMaterial
-            );
-            !Step) {
+        if (core::Result<void> Step = AppendPrimitive(Primitive, Work); !Step) {
             return Step;
         }
     }
-
-    if (MeshIn.Vertices.empty() || MeshIn.Indices.empty()) {
+    if (Mesh.Vertices.empty() || Mesh.Indices.empty()) {
         return {};
     }
 
-    // Toon meshes carry welded smoothed normals for the inverted-hull CharacterOutlinePass.
-    if (MeshUsesToonMaterial || Sidecar.OutlineNormals) {
-        ComputeSmoothedOutlineNormals(MeshIn);
+    if (Work.UsesToonMaterial || Sidecar.OutlineNormals) {
+        ComputeSmoothedOutlineNormals(Mesh);
     }
-
-    if (MaxMorphTargets > 0u && !PrimitiveMorphChunks.empty()) {
-        MeshIn.MorphDeltas.resize(MaxMorphTargets * MeshIn.Vertices.size());
-        usize RunningVertexBase = 0;
-        for (const PendingPrimitiveMorph& PMorph : PrimitiveMorphChunks) {
-            for (usize TIndex = 0; TIndex < MaxMorphTargets; ++TIndex) {
-                std::copy_n(
-                    PMorph.TargetMajorDeltas.begin() + static_cast<std::ptrdiff_t>(TIndex * PMorph.VertexCount),
-                    PMorph.VertexCount,
-                    MeshIn.MorphDeltas.begin() +
-                        static_cast<std::ptrdiff_t>(TIndex * MeshIn.Vertices.size() + RunningVertexBase)
-                );
-            }
-            RunningVertexBase += PMorph.VertexCount;
-        }
-    }
+    Mesh.MorphDeltas = PackMorphDeltas(Work.PrimitiveMorphs, Work.MorphTargetCount, Mesh.Vertices.size());
 
     const std::string LogicalMesh = CookedMeshKey(Prefix, MeshIndex);
-    const core::Result<CookedMesh> MeshResult =
-        CookMeshData(MeshIn, core::Uuid::FromName(LogicalMesh), Options.GenerateLods);
-    if (!MeshResult) {
-        return core::Fail(MeshResult.error());
+    const core::Result<CookedMesh> Cooked = CookMeshData(Mesh, core::Uuid::FromName(LogicalMesh), Options.GenerateLods);
+    if (!Cooked) {
+        return core::Fail(Cooked.error());
     }
-    if (core::Result<void> Step = SaveCookedContainer(
-            LogicalMesh,
-            asset::AssetKind::Mesh,
-            MeshResult->ContentHash,
-            MeshResult->ContainerBytes
-        );
-        !Step) {
-        return Step;
+    if (core::Result<void> Saved =
+            SaveCookedContainer(LogicalMesh, asset::AssetKind::Mesh, Cooked->ContentHash, Cooked->ContainerBytes);
+        !Saved) {
+        return Saved;
     }
     ++Summary.MeshesCooked;
     CookedMeshPaths[MeshIndex] = LogicalMesh;
     return {};
 }
 
-core::Result<void> GltfCookJob::AppendPrimitive(
-    const fastgltf::Primitive& Primitive,
-    bool UseExtraStream,
-    bool AnyHasSkin,
-    usize MaxMorphTargets,
-    i32 EffectiveSkinIndex,
-    RawMeshCookInput& MeshIn,
-    std::vector<PendingPrimitiveMorph>& PrimitiveMorphChunks,
-    bool& MeshUsesToonMaterial
-) {
-    if (Primitive.type != fastgltf::PrimitiveType::Triangles) {
-        return {};
-    }
-    const auto PositionAttribute = Primitive.findAttribute("POSITION");
-    if (PositionAttribute == Primitive.attributes.cend() || !Primitive.indicesAccessor.has_value() ||
-        PositionAttribute->accessorIndex >= Gltf.accessors.size() ||
-        *Primitive.indicesAccessor >= Gltf.accessors.size()) {
-        return {};
-    }
-
-    const fastgltf::Accessor& PositionAccessor = Gltf.accessors[PositionAttribute->accessorIndex];
-    const fastgltf::Accessor& IndexAccessor = Gltf.accessors[*Primitive.indicesAccessor];
-    if (PositionAccessor.count == 0 || PositionAccessor.type != fastgltf::AccessorType::Vec3 ||
-        IndexAccessor.count < 3 || (IndexAccessor.count % 3u) != 0u ||
-        IndexAccessor.type != fastgltf::AccessorType::Scalar) {
-        return {};
-    }
-
-    std::vector<asset::PbrStaticVertex> PrimitiveVertices(PositionAccessor.count);
-    std::vector<asset::ExtraMeshVertex> PrimitiveExtra;
-    std::vector<asset::SkinnedVertexBinary> PrimitiveSkin;
-    if (UseExtraStream) {
-        PrimitiveExtra.resize(PositionAccessor.count);
-    }
-    if (AnyHasSkin) {
-        PrimitiveSkin.resize(PositionAccessor.count);
-    }
-
-    fastgltf::iterateAccessorWithIndex<glm::vec3>(
-        Gltf,
-        PositionAccessor,
-        [&](glm::vec3 Value, std::size_t VertexIndex) {
-            PrimitiveVertices[VertexIndex].Position = {Value.x, Value.y, Value.z};
+core::Result<u32> GltfCookJob::AddMaterialSlot(const fastgltf::Primitive& Primitive, MeshCookWork& Work) {
+    std::string Path;
+    if (Primitive.materialIndex.has_value() && *Primitive.materialIndex < MaterialResultPaths.size()) {
+        const usize Material = *Primitive.materialIndex;
+        Path = MaterialResultPaths[Material];
+        if (Material < MaterialResultIsToon.size() && MaterialResultIsToon[Material]) {
+            Work.UsesToonMaterial = true;
         }
-    );
-
-    bool HasNormals = false;
-    bool HasTangents = false;
-    ReadPrimitiveAttributes(
-        Primitive,
-        PositionAccessor,
-        UseExtraStream,
-        PrimitiveVertices,
-        PrimitiveExtra,
-        HasNormals,
-        HasTangents
-    );
-    if (AnyHasSkin) {
-        ReadPrimitiveSkin(Primitive, PositionAccessor, EffectiveSkinIndex, PrimitiveSkin);
+    } else {
+        core::Result<std::string> Default = EnsureDefaultMaterialPath();
+        if (!Default) {
+            return core::Fail(std::move(Default).error());
+        }
+        Path = *std::move(Default);
     }
+    std::vector<std::string>& Slots = Work.Mesh.MaterialSlotPaths;
+    const auto Slot = static_cast<u32>(std::ranges::find(Slots, Path) - Slots.begin());
+    if (Slot == Slots.size()) {
+        Slots.push_back(std::move(Path));
+    }
+    return Slot;
+}
 
-    std::vector<u32> PrimitiveIndices(IndexAccessor.count);
-    fastgltf::iterateAccessorWithIndex<u32>(Gltf, IndexAccessor, [&](u32 Value, std::size_t IndexPosition) {
-        PrimitiveIndices[IndexPosition] = Value;
+core::Result<void> GltfCookJob::AppendPrimitive(const fastgltf::Primitive& Primitive, MeshCookWork& Work) {
+    const std::optional<PrimitiveAccessors> Accessors = FindTriangleAccessors(Gltf, Primitive);
+    if (!Accessors.has_value()) {
+        return {};
+    }
+    const usize VertexCount = Accessors->Positions->count;
+    std::vector<u32> Indices(Accessors->Indices->count);
+    fastgltf::iterateAccessorWithIndex<u32>(Gltf, *Accessors->Indices, [&](u32 Value, std::size_t Index) {
+        Indices[Index] = Value;
     });
-
-    GenerateMissingNormalsAndTangents(PrimitiveVertices, PrimitiveIndices, !HasNormals, !HasTangents);
-
+    std::vector<asset::PbrStaticVertex> Vertices = ReadVertices(Gltf, Primitive, VertexCount, Indices);
     if (TurnedToEngineForward) {
         const auto Turn = [](auto& Xyz) noexcept {
             const core::Vec3 Turned = conventions::TurnToEngineForward(core::Vec3{Xyz[0], Xyz[1], Xyz[2]});
             Xyz[0] = Turned.x;
             Xyz[2] = Turned.z;
         };
-        for (asset::PbrStaticVertex& Vertex : PrimitiveVertices) {
+        for (asset::PbrStaticVertex& Vertex : Vertices) {
             Turn(Vertex.Position);
             Turn(Vertex.Normal);
             Turn(Vertex.Tangent);
         }
     }
-
-    if (MaxMorphTargets > 0u) {
-        ReadPrimitiveMorphs(Primitive, PositionAccessor, MaxMorphTargets, PrimitiveMorphChunks);
+    const core::Result<u32> MaterialSlot = AddMaterialSlot(Primitive, Work);
+    if (!MaterialSlot) {
+        return core::Fail(MaterialSlot.error());
     }
 
-    std::string MaterialPath;
-    if (Primitive.materialIndex.has_value() && *Primitive.materialIndex < MaterialResultPaths.size()) {
-        MaterialPath = MaterialResultPaths[*Primitive.materialIndex];
-        if (*Primitive.materialIndex < MaterialResultIsToon.size() && MaterialResultIsToon[*Primitive.materialIndex]) {
-            MeshUsesToonMaterial = true;
-        }
-    } else {
-        core::Result<std::string> DefaultMaterial = EnsureDefaultMaterialPath();
-        if (!DefaultMaterial) {
-            return core::Fail(std::move(DefaultMaterial).error());
-        }
-        MaterialPath = *std::move(DefaultMaterial);
-    }
-
-    u32 LocalMaterialSlot = 0;
-    const auto ExistingSlot = std::ranges::find(MeshIn.MaterialSlotPaths, MaterialPath);
-    if (ExistingSlot != MeshIn.MaterialSlotPaths.end()) {
-        LocalMaterialSlot = static_cast<u32>(std::distance(MeshIn.MaterialSlotPaths.begin(), ExistingSlot));
-    } else {
-        LocalMaterialSlot = static_cast<u32>(MeshIn.MaterialSlotPaths.size());
-        MeshIn.MaterialSlotPaths.push_back(MaterialPath);
-    }
-
-    const auto BaseVertexOffset = static_cast<u32>(MeshIn.Vertices.size());
-    const auto FirstIndex = static_cast<u32>(MeshIn.Indices.size());
-    MeshIn.Vertices.insert(MeshIn.Vertices.end(), PrimitiveVertices.begin(), PrimitiveVertices.end());
-    if (UseExtraStream) {
-        MeshIn.ExtraVertices.insert(MeshIn.ExtraVertices.end(), PrimitiveExtra.begin(), PrimitiveExtra.end());
-    }
-    if (AnyHasSkin) {
-        MeshIn.SkinVertices.insert(MeshIn.SkinVertices.end(), PrimitiveSkin.begin(), PrimitiveSkin.end());
-    }
-    for (u32 LocalIndex : PrimitiveIndices) {
-        MeshIn.Indices.push_back(BaseVertexOffset + LocalIndex);
-    }
-
-    MeshIn.Submeshes.push_back(
+    RawMeshCookInput& Mesh = Work.Mesh;
+    const auto FirstVertex = static_cast<u32>(Mesh.Vertices.size());
+    Mesh.Submeshes.push_back(
         RawSubmeshInput{
-            .FirstIndex = FirstIndex,
-            .IndexCount = static_cast<u32>(PrimitiveIndices.size()),
-            .MaterialSlot = LocalMaterialSlot,
+            .FirstIndex = static_cast<u32>(Mesh.Indices.size()),
+            .IndexCount = static_cast<u32>(Indices.size()),
+            .MaterialSlot = *MaterialSlot,
         }
     );
+    for (const u32 Index : Indices) {
+        Mesh.Indices.push_back(FirstVertex + Index);
+    }
+    Append(Mesh.Vertices, Vertices);
+    if (Work.Has(asset::MeshVertexFlags::HasExtraStream)) {
+        Append(Mesh.ExtraVertices, ReadExtraVertices(Gltf, Primitive, VertexCount));
+    }
+    if (Work.Has(asset::MeshVertexFlags::HasSkinning)) {
+        Append(Mesh.SkinVertices, ReadSkinVertices(Gltf, Primitive, VertexCount, Work.JointRemap));
+    }
+    if (Work.MorphTargetCount > 0) {
+        Work.PrimitiveMorphs.push_back(
+            ReadMorph(Gltf, Primitive, VertexCount, Work.MorphTargetCount, TurnedToEngineForward)
+        );
+    }
     return {};
-}
-
-void GltfCookJob::ReadPrimitiveAttributes(
-    const fastgltf::Primitive& Primitive,
-    const fastgltf::Accessor& PositionAccessor,
-    bool UseExtraStream,
-    std::vector<asset::PbrStaticVertex>& PrimitiveVertices,
-    std::vector<asset::ExtraMeshVertex>& PrimitiveExtra,
-    bool& HasNormals,
-    bool& HasTangents
-) const {
-    if (const auto NormalAttribute = Primitive.findAttribute("NORMAL");
-        NormalAttribute != Primitive.attributes.cend() && NormalAttribute->accessorIndex < Gltf.accessors.size()) {
-        const fastgltf::Accessor& NormalAccessor = Gltf.accessors[NormalAttribute->accessorIndex];
-        if (NormalAccessor.count == PositionAccessor.count && NormalAccessor.type == fastgltf::AccessorType::Vec3) {
-            HasNormals = true;
-            fastgltf::iterateAccessorWithIndex<glm::vec3>(
-                Gltf,
-                NormalAccessor,
-                [&](glm::vec3 Value, std::size_t VertexIndex) {
-                    PrimitiveVertices[VertexIndex].Normal = {Value.x, Value.y, Value.z};
-                }
-            );
-        }
-    }
-
-    if (const auto TangentAttribute = Primitive.findAttribute("TANGENT");
-        TangentAttribute != Primitive.attributes.cend() && TangentAttribute->accessorIndex < Gltf.accessors.size()) {
-        const fastgltf::Accessor& TangentAccessor = Gltf.accessors[TangentAttribute->accessorIndex];
-        if (TangentAccessor.count == PositionAccessor.count && TangentAccessor.type == fastgltf::AccessorType::Vec4) {
-            HasTangents = true;
-            fastgltf::iterateAccessorWithIndex<glm::vec4>(
-                Gltf,
-                TangentAccessor,
-                [&](glm::vec4 Value, std::size_t VertexIndex) {
-                    PrimitiveVertices[VertexIndex].Tangent = {Value.x, Value.y, Value.z, Value.w};
-                }
-            );
-        }
-    }
-
-    if (const auto Uv0Attribute = Primitive.findAttribute("TEXCOORD_0");
-        Uv0Attribute != Primitive.attributes.cend() && Uv0Attribute->accessorIndex < Gltf.accessors.size()) {
-        const fastgltf::Accessor& Uv0Accessor = Gltf.accessors[Uv0Attribute->accessorIndex];
-        if (Uv0Accessor.count == PositionAccessor.count && Uv0Accessor.type == fastgltf::AccessorType::Vec2) {
-            fastgltf::iterateAccessorWithIndex<glm::vec2>(
-                Gltf,
-                Uv0Accessor,
-                [&](glm::vec2 Value, std::size_t VertexIndex) {
-                    PrimitiveVertices[VertexIndex].Uv0 = {Value.x, Value.y};
-                }
-            );
-        }
-    }
-
-    if (UseExtraStream) {
-        if (const auto ColorAttribute = Primitive.findAttribute("COLOR_0");
-            ColorAttribute != Primitive.attributes.cend() && ColorAttribute->accessorIndex < Gltf.accessors.size()) {
-            const fastgltf::Accessor& ColorAccessor = Gltf.accessors[ColorAttribute->accessorIndex];
-            if (ColorAccessor.count == PositionAccessor.count) {
-                if (ColorAccessor.type == fastgltf::AccessorType::Vec4) {
-                    fastgltf::iterateAccessorWithIndex<glm::vec4>(
-                        Gltf,
-                        ColorAccessor,
-                        [&](glm::vec4 Value, std::size_t VertexIndex) {
-                            PrimitiveExtra[VertexIndex].Color0Rgba8 = PackRgba8Color(Value);
-                        }
-                    );
-                } else if (ColorAccessor.type == fastgltf::AccessorType::Vec3) {
-                    fastgltf::iterateAccessorWithIndex<glm::vec3>(
-                        Gltf,
-                        ColorAccessor,
-                        [&](glm::vec3 Value, std::size_t VertexIndex) {
-                            PrimitiveExtra[VertexIndex].Color0Rgba8 =
-                                PackRgba8Color(core::Vec4{Value.x, Value.y, Value.z, 1.0f});
-                        }
-                    );
-                }
-            }
-        }
-
-        if (const auto Uv1Attribute = Primitive.findAttribute("TEXCOORD_1");
-            Uv1Attribute != Primitive.attributes.cend() && Uv1Attribute->accessorIndex < Gltf.accessors.size()) {
-            const fastgltf::Accessor& Uv1Accessor = Gltf.accessors[Uv1Attribute->accessorIndex];
-            if (Uv1Accessor.count == PositionAccessor.count && Uv1Accessor.type == fastgltf::AccessorType::Vec2) {
-                fastgltf::iterateAccessorWithIndex<glm::vec2>(
-                    Gltf,
-                    Uv1Accessor,
-                    [&](glm::vec2 Value, std::size_t VertexIndex) {
-                        PrimitiveExtra[VertexIndex].Uv1 = {Value.x, Value.y};
-                    }
-                );
-            }
-        }
-    }
-}
-
-void GltfCookJob::ReadPrimitiveSkin(
-    const fastgltf::Primitive& Primitive,
-    const fastgltf::Accessor& PositionAccessor,
-    i32 EffectiveSkinIndex,
-    std::vector<asset::SkinnedVertexBinary>& PrimitiveSkin
-) const {
-    const auto JointsAttribute = Primitive.findAttribute("JOINTS_0");
-    const auto WeightsAttribute = Primitive.findAttribute("WEIGHTS_0");
-    if (JointsAttribute != Primitive.attributes.cend() && WeightsAttribute != Primitive.attributes.cend() &&
-        JointsAttribute->accessorIndex < Gltf.accessors.size() &&
-        WeightsAttribute->accessorIndex < Gltf.accessors.size()) {
-        const fastgltf::Accessor& JAccessor = Gltf.accessors[JointsAttribute->accessorIndex];
-        const fastgltf::Accessor& WAccessor = Gltf.accessors[WeightsAttribute->accessorIndex];
-        if (JAccessor.count == PositionAccessor.count && WAccessor.count == PositionAccessor.count &&
-            JAccessor.type == fastgltf::AccessorType::Vec4 && WAccessor.type == fastgltf::AccessorType::Vec4) {
-            std::vector<glm::uvec4> RawJoints(PositionAccessor.count, glm::uvec4{0u});
-            std::vector<glm::vec4> RawWeights(PositionAccessor.count, glm::vec4{1.0f, 0.0f, 0.0f, 0.0f});
-            fastgltf::iterateAccessorWithIndex<glm::uvec4>(
-                Gltf,
-                JAccessor,
-                [&](glm::uvec4 Value, std::size_t VertexIndex) {
-                    RawJoints[VertexIndex] = Value;
-                }
-            );
-            fastgltf::iterateAccessorWithIndex<glm::vec4>(
-                Gltf,
-                WAccessor,
-                [&](glm::vec4 Value, std::size_t VertexIndex) {
-                    RawWeights[VertexIndex] = Value;
-                }
-            );
-            for (usize VertexIndex = 0; VertexIndex < PositionAccessor.count; ++VertexIndex) {
-                glm::uvec4 MappedJoints = RawJoints[VertexIndex];
-                if (EffectiveSkinIndex >= 0 && std::cmp_less(EffectiveSkinIndex, SkinJointRemap.size())) {
-                    const auto& RemapTable = SkinJointRemap[static_cast<usize>(EffectiveSkinIndex)];
-                    for (i32 Component = 0; Component < 4; ++Component) {
-                        const u32 SourceJ = MappedJoints[Component];
-                        MappedJoints[Component] = (SourceJ < RemapTable.size()) ? RemapTable[SourceJ] : 0u;
-                    }
-                }
-                PrimitiveSkin[VertexIndex] = PackSkinWeights(MappedJoints, RawWeights[VertexIndex]);
-            }
-        }
-    }
-}
-
-void GltfCookJob::ReadPrimitiveMorphs(
-    const fastgltf::Primitive& Primitive,
-    const fastgltf::Accessor& PositionAccessor,
-    usize MaxMorphTargets,
-    std::vector<PendingPrimitiveMorph>& PrimitiveMorphChunks
-) const {
-    PendingPrimitiveMorph PMorph{};
-    PMorph.VertexCount = PositionAccessor.count;
-    PMorph.TargetMajorDeltas.resize(MaxMorphTargets * PositionAccessor.count);
-    const usize PrimitiveTargetCount = std::min(MaxMorphTargets, Primitive.targets.size());
-    const auto ToEngineDelta = [this](glm::vec3 Value) noexcept -> std::array<f32, 3> {
-        const core::Vec3 Engine = TurnedToEngineForward ? conventions::TurnToEngineForward(Value) : Value;
-        return {
-            conventions::CanonicalZero(Engine.x),
-            conventions::CanonicalZero(Engine.y),
-            conventions::CanonicalZero(Engine.z),
-        };
-    };
-
-    for (usize TIndex = 0; TIndex < PrimitiveTargetCount; ++TIndex) {
-        asset::MorphDeltaVertexBinary* DestinationSlice =
-            PMorph.TargetMajorDeltas.data() + TIndex * PositionAccessor.count;
-        if (const auto MPositionAttribute = Primitive.findTargetAttribute(TIndex, "POSITION");
-            MPositionAttribute != Primitive.targets[TIndex].cend() &&
-            MPositionAttribute->accessorIndex < Gltf.accessors.size()) {
-            const fastgltf::Accessor& MPositionAccessor = Gltf.accessors[MPositionAttribute->accessorIndex];
-            if (MPositionAccessor.count == PositionAccessor.count &&
-                MPositionAccessor.type == fastgltf::AccessorType::Vec3) {
-                fastgltf::iterateAccessorWithIndex<glm::vec3>(
-                    Gltf,
-                    MPositionAccessor,
-                    [&](glm::vec3 Value, std::size_t VertexIndex) {
-                        if (std::isfinite(Value.x) && std::isfinite(Value.y) && std::isfinite(Value.z)) {
-                            DestinationSlice[VertexIndex].DeltaPosition = ToEngineDelta(Value);
-                        }
-                    }
-                );
-            }
-        }
-        if (const auto MNormalAttribute = Primitive.findTargetAttribute(TIndex, "NORMAL");
-            MNormalAttribute != Primitive.targets[TIndex].cend() &&
-            MNormalAttribute->accessorIndex < Gltf.accessors.size()) {
-            const fastgltf::Accessor& MNormalAccessor = Gltf.accessors[MNormalAttribute->accessorIndex];
-            if (MNormalAccessor.count == PositionAccessor.count &&
-                MNormalAccessor.type == fastgltf::AccessorType::Vec3) {
-                fastgltf::iterateAccessorWithIndex<glm::vec3>(
-                    Gltf,
-                    MNormalAccessor,
-                    [&](glm::vec3 Value, std::size_t VertexIndex) {
-                        if (std::isfinite(Value.x) && std::isfinite(Value.y) && std::isfinite(Value.z)) {
-                            DestinationSlice[VertexIndex].DeltaNormal = ToEngineDelta(Value);
-                        }
-                    }
-                );
-            }
-        }
-    }
-    PrimitiveMorphChunks.push_back(std::move(PMorph));
 }
 
 }  // namespace plana::cooker

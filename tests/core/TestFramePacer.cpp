@@ -83,7 +83,7 @@ TEST_CASE("Frame pacer keeps real time at other refresh rates", "[core][timer]")
 TEST_CASE("Frame pacer catches up at once after a hitch", "[core][timer]") {
     core::FramePacer Pacer(Tick);
     for (u32 Frame = 0; Frame < 60; ++Frame) {
-        (void)Pacer.Advance(Tick);
+        Pacer.Advance(Tick);
     }
     CHECK(Pacer.Advance(0.25) > 0.25 - Tick);
     CHECK(std::abs(Pacer.Advance(Tick) - Tick) < 1e-9);

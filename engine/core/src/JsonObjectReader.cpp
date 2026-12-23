@@ -65,6 +65,10 @@ const Json* JsonObjectReader::Find(std::string_view Key) {
     return Take(Key);
 }
 
+void JsonObjectReader::Skip(std::string_view Key) {
+    ReadKeys.emplace_back(Key);
+}
+
 bool JsonObjectReader::Has(std::string_view Key) const {
     return Object.Contains(Key);
 }

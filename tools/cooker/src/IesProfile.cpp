@@ -83,6 +83,12 @@ f32 FoldHorizontalAngle(const IesProfile& Profile, f32 HorizontalDeg) {
         Angle = std::fmod(Angle, 180.0f);
         return Angle > 90.0f ? 180.0f - Angle : Angle;
     }
+    if (Profile.HorizontalAnglesDeg.front() == 90.0f && Last == 270.0f) {
+        if (Angle < 90.0f) {
+            return 180.0f - Angle;
+        }
+        return Angle > 270.0f ? 540.0f - Angle : Angle;
+    }
     if (Last <= 180.0f) {
         return Angle > 180.0f ? 360.0f - Angle : Angle;
     }

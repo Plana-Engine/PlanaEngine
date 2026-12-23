@@ -31,9 +31,9 @@ constexpr const char* ValidationLayerName = "VK_LAYER_KHRONOS_validation";
 
 void SetEnvironmentVar(const char* Name, const std::string& Value) {
 #if defined(_WIN32)
-    (void)_putenv_s(Name, Value.c_str());
+    _putenv_s(Name, Value.c_str());
 #else
-    (void)setenv(Name, Value.c_str(), 1);
+    setenv(Name, Value.c_str(), 1);
 #endif
 }
 
@@ -206,13 +206,12 @@ namespace {
 
 [[nodiscard]] core::Result<void> AddSwapchainInstanceExtensions(
     const DeviceConfig& Config,
-    std::vector<const char*>& EnabledInstanceExtensions
+    [[maybe_unused]] std::vector<const char*>& EnabledInstanceExtensions
 ) {
     if (!Config.EnableSwapchain) {
         return {};
     }
 #if defined(PLANA_HEADLESS_ONLY)
-    (void)EnabledInstanceExtensions;
     return core::Fail(core::ErrorCode::Unsupported, "EnableSwapchain=true is unsupported when PLANA_HEADLESS_ONLY=ON");
 #else
     if (Config.TargetPlatform == nullptr || Config.TargetPlatform->GetNativeWindowHandle() == nullptr) {
@@ -295,7 +294,7 @@ namespace {
     volkLoadInstance(State.Instance);
 
     if (UseDebugMessenger && vkCreateDebugUtilsMessengerEXT != nullptr) {
-        (void)vkCreateDebugUtilsMessengerEXT(State.Instance, &DebugCreateInfo, nullptr, &State.DebugMessenger);
+        vkCreateDebugUtilsMessengerEXT(State.Instance, &DebugCreateInfo, nullptr, &State.DebugMessenger);
     }
     return {};
 }
@@ -795,11 +794,11 @@ void EnableOptionalCoreFeatures(
     return {};
 }
 
-[[nodiscard]] core::Result<void> CreateWindowSurface(DeviceImplState& State, const DeviceConfig& Config) {
-#if defined(PLANA_HEADLESS_ONLY)
-    (void)State;
-    (void)Config;
-#else
+[[nodiscard]] core::Result<void> CreateWindowSurface(
+    [[maybe_unused]] DeviceImplState& State,
+    [[maybe_unused]] const DeviceConfig& Config
+) {
+#if !defined(PLANA_HEADLESS_ONLY)
     auto* Window = static_cast<SDL_Window*>(Config.TargetPlatform->GetNativeWindowHandle());
     if (!SDL_Vulkan_CreateSurface(Window, State.Instance, nullptr, &State.Surface)) {
         return core::Fail(
@@ -895,8 +894,8 @@ void Device::Shutdown() {
     }
 
     if (Impl->LogicalDevice != VK_NULL_HANDLE) {
-        (void)vkDeviceWaitIdle(Impl->LogicalDevice);
-        (void)FlushDeferredGarbage(*Impl, UINT64_MAX, true);
+        vkDeviceWaitIdle(Impl->LogicalDevice);
+        FlushDeferredGarbage(*Impl, UINT64_MAX, true);
     }
 
     for (AccelerationStructureSlot& Slot : Impl->AccelerationStructures) {

@@ -32,11 +32,11 @@ void CloseClientSocket(NativeClientSocket& Socket) noexcept {
         return;
     }
 #if defined(_WIN32)
-    (void)shutdown(Socket, SD_BOTH);
-    (void)closesocket(Socket);
+    shutdown(Socket, SD_BOTH);
+    closesocket(Socket);
 #else
-    (void)shutdown(Socket, SHUT_RDWR);
-    (void)close(Socket);
+    shutdown(Socket, SHUT_RDWR);
+    close(Socket);
 #endif
     Socket = InvalidClientSocket;
 }
@@ -139,7 +139,7 @@ core::Result<void> AgentIpcClient::ConnectUnauthenticated(u16 Port, std::string_
 
 #if defined(_WIN32)
     const DWORD ReceiveTimeoutMs = 30000;
-    (void)setsockopt(
+    setsockopt(
         Impl->Socket,
         SOL_SOCKET,
         SO_RCVTIMEO,
@@ -150,7 +150,7 @@ core::Result<void> AgentIpcClient::ConnectUnauthenticated(u16 Port, std::string_
     timeval ReceiveTimeout{};
     ReceiveTimeout.tv_sec = 30;
     ReceiveTimeout.tv_usec = 0;
-    (void)setsockopt(Impl->Socket, SOL_SOCKET, SO_RCVTIMEO, &ReceiveTimeout, sizeof(ReceiveTimeout));
+    setsockopt(Impl->Socket, SOL_SOCKET, SO_RCVTIMEO, &ReceiveTimeout, sizeof(ReceiveTimeout));
 #endif
 
     Impl->ReceiveBuffer.clear();

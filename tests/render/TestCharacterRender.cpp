@@ -277,7 +277,7 @@ TEST_CASE(
         core::Json{{"PostProcess", {{"bloom_enabled", false}}}},
         core::FieldFilter::All
     ));
-    REQUIRE(Engine.GetWorld().Remove<world::DepthOfFieldComponent>(ShowcaseCamera));
+    Engine.GetWorld().Remove<world::DepthOfFieldComponent>(ShowcaseCamera);
     REQUIRE(Engine.StepFrames(2) == 2ULL);
 
     render::Renderer* TargetRenderer = Engine.TryGetRenderer();
@@ -753,7 +753,7 @@ TEST_CASE(
     const world::EntityId SkyEntity = WorldRef.FindEntityByName("SunAndIblSky");
     REQUIRE(CameraEntity.IsValid());
     REQUIRE(SkyEntity.IsValid());
-    REQUIRE(WorldRef.Remove<world::DepthOfFieldComponent>(CameraEntity));
+    WorldRef.Remove<world::DepthOfFieldComponent>(CameraEntity);
     REQUIRE(WorldRef.ApplyEntityComponentsJson(
         CameraEntity,
         core::Json{{"Transform", {{"position", {-0.42, 1.44, -0.38}}, {"rotation", {0.0, -180.0, 0.0}}}}},
@@ -855,7 +855,7 @@ TEST_CASE(
     REQUIRE(CameraEntity.IsValid());
     REQUIRE(SkyEntity.IsValid());
     REQUIRE(BustEntity.IsValid());
-    REQUIRE(WorldRef.Remove<world::DepthOfFieldComponent>(CameraEntity));
+    WorldRef.Remove<world::DepthOfFieldComponent>(CameraEntity);
     REQUIRE(WorldRef.ApplyEntityComponentsJson(
         CameraEntity,
         core::Json{{"Transform", {{"position", {-0.42, 1.434, -0.34}}, {"rotation", {0.0, -180.0, 0.0}}}}},

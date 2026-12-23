@@ -105,7 +105,7 @@ template <typename CheckType>
                     *StateName
                 )
             );
-            (void)Root.Erase("game_state");
+            Root.Erase("game_state");
         }
     }
     if (const core::Json* const Resources = Root.Find("game_resources");

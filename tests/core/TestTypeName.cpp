@@ -1,5 +1,3 @@
-// TypeName and ReflectedName (plana/core/TypeName.h): a reflected type's name comes from its C++ type.
-
 #include <catch2/catch_test_macros.hpp>
 #include <string_view>
 

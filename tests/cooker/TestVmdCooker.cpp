@@ -31,8 +31,6 @@
 #include "plana/cooker/VmdCooker.h"
 #endif
 
-// VMD motions baked at 60 Hz onto a converted PMX model (procedural VMD and model, no MMD assets).
-
 #if defined(PLANA_HAS_COOKER)
 
 namespace {
@@ -348,6 +346,24 @@ TEST_CASE("VMD motion bakes bones, morphs, camera cuts, light and IK keys onto a
         CHECK(Sample(Clip, *Ik, 1.99f)[0] == 1.0f);
         CHECK(Sample(Clip, *Ik, 2.0f)[0] == 0.0f);
     }
+}
+
+TEST_CASE("VMD bone held at a turned pose keeps one rotation key", "[cooker][anim]") {
+    VmdWriter W;
+    const std::array<f32, 4> Turned{0.18257418f, 0.36514837f, 0.5477226f, 0.73029673f};
+    W.Put(u32{2});
+    W.Bone(CenterSjis, 0, {0.0f, 0.0f, 0.0f}, Turned, {20, 20, 107, 107});
+    W.Bone(CenterSjis, 60, {0.0f, 0.0f, 0.0f}, Turned, {20, 20, 107, 107});
+    for (i32 EmptySection = 0; EmptySection < 5; ++EmptySection) {
+        W.Put(u32{0});
+    }
+    const core::Result<cooker::BakedVmdMotion> Baked =
+        cooker::BakeVmdMotion(W.Bytes, MakeModelGltf(), cooker::VmdCookOptions{});
+    REQUIRE(Baked);
+    const asset::AnimationChannelBinaryDescription* const Turn =
+        FindChannel(Baked->Clip, asset::AnimationTargetProperty::Rotation, "Center");
+    REQUIRE(Turn != nullptr);
+    CHECK(Turn->SampleCount == 1u);
 }
 
 TEST_CASE("VMD cook writes a loadable clip with its cut list", "[cooker][anim]") {

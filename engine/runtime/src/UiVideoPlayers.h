@@ -36,7 +36,7 @@ public:
 
     [[nodiscard]] std::optional<ui::UiVideoFrame> Show(const ui::UiVideoShow& Shown);
 
-    [[nodiscard]] std::vector<core::StringId> EndFrame();
+    std::vector<core::StringId> EndFrame();
 
     [[nodiscard]] usize GetPlayingCount() const noexcept;
 

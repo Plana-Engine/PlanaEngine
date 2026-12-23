@@ -1,6 +1,3 @@
-// The player's graphics quality: the caps it puts on the developer's render tuning, its settings-file section, and
-// the runtime keeping it in save://settings.json across runs.
-
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
@@ -139,7 +136,7 @@ TEST_CASE(
             return core::Fail(core::ErrorCode::InvalidData, "graphics_quality: missing");
         }
         Root["graphics"] = core::Json{{"quality", *Quality}};
-        (void)Root.Erase("graphics_quality");
+        Root.Erase("graphics_quality");
         return {};
     };
     constexpr std::array<core::SchemaUpgradeStep, 1> Steps = {WrapFlatQualityV1ToV2};

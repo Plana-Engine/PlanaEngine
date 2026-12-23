@@ -1,10 +1,13 @@
 #include "plana/core/Json.h"
 
 #include <algorithm>
+#include <array>
+#include <charconv>
 #include <cmath>
 #include <format>
 #include <limits>
 #include <nlohmann/json.hpp>
+#include <system_error>
 #include <utility>
 
 #include "plana/core/Assert.h"
@@ -134,6 +137,19 @@ private:
 }
 
 }  // namespace
+
+f64 Json::WidenByDecimal(f32 Number) noexcept {
+    std::array<char, 32> Buffer{};
+    const std::to_chars_result Written = std::to_chars(Buffer.data(), Buffer.data() + Buffer.size(), Number);
+    f64 Widened = 0.0;
+    const f64 Largest = static_cast<f64>(std::numeric_limits<f32>::max());
+    if (!std::isfinite(Number) || Written.ec != std::errc{} ||
+        std::from_chars(Buffer.data(), Written.ptr, Widened).ec != std::errc{} || std::abs(Widened) > Largest ||
+        static_cast<f32>(Widened) != Number) {
+        return static_cast<f64>(Number);
+    }
+    return Widened;
+}
 
 Json::Json(std::initializer_list<JsonListItem> Items) {
     const bool LooksLikeObject = std::ranges::all_of(Items, [](const JsonListItem& Item) {
@@ -268,13 +284,10 @@ Json* Json::Element(usize Index) noexcept {
     return (Array != nullptr && Index < Array->size()) ? &(*Array)[Index] : nullptr;
 }
 
-bool Json::EraseElement(usize Index) {
-    auto* Array = std::get_if<ArrayStorage>(&Storage);
-    if (Array == nullptr || Index >= Array->size()) {
-        return false;
+void Json::EraseElement(usize Index) {
+    if (auto* Array = std::get_if<ArrayStorage>(&Storage); Array != nullptr && Index < Array->size()) {
+        Array->erase(Array->begin() + static_cast<std::ptrdiff_t>(Index));
     }
-    Array->erase(Array->begin() + static_cast<std::ptrdiff_t>(Index));
-    return true;
 }
 
 std::span<const Json> Json::Elements() const& noexcept {
@@ -366,17 +379,12 @@ void Json::PushBack(Json Element) {
     EnsureArray().push_back(std::move(Element));
 }
 
-bool Json::Erase(std::string_view Key) {
-    auto* Object = std::get_if<ObjectStorage>(&Storage);
-    if (Object == nullptr) {
-        return false;
+void Json::Erase(std::string_view Key) {
+    if (auto* Object = std::get_if<ObjectStorage>(&Storage)) {
+        if (const auto Found = Object->find(Key); Found != Object->end()) {
+            Object->erase(Found);
+        }
     }
-    const auto Found = Object->find(Key);
-    if (Found == Object->end()) {
-        return false;
-    }
-    Object->erase(Found);
-    return true;
 }
 
 void Json::MergePatch(const Json& Patch) {
@@ -389,7 +397,7 @@ void Json::MergePatch(const Json& Patch) {
     }
     for (const auto& [Key, PatchValue] : Patch.Members()) {
         if (PatchValue.IsNull()) {
-            (void)Erase(Key);
+            Erase(Key);
         } else {
             (*this)[Key].MergePatch(PatchValue);
         }

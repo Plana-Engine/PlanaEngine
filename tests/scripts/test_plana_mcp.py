@@ -29,6 +29,7 @@ class FakeEngine:
         self.token = "token-" + name
         self.executable = executable
         self.holder = None  # the connection that claimed this engine
+        self.dies_during_calls = False
         self.listener = socket.create_server(("127.0.0.1", port))
         self.port = self.listener.getsockname()[1]
         self.token_path = os.path.join(directory, f"{self.port}.token")
@@ -78,6 +79,9 @@ class FakeEngine:
                         return
                     continue
                 self.received.append(message)
+                if self.dies_during_calls:
+                    self.close()
+                    return
                 if "id" in message:
                     reply = {"jsonrpc": "2.0", "id": message["id"], "result": {"engine": self.name}}
                     connection.sendall(json.dumps(reply).encode("utf-8") + b"\n")
@@ -355,6 +359,18 @@ class SessionEngineTest(unittest.TestCase):
         window.close()
         os.remove(window.token_path)
         self.assertEqual(json.loads(held.handle(tool_call(2)))["result"], {"engine": "other window"})
+
+    def test_a_call_that_ends_its_engine_is_not_sent_to_another(self):
+        window = self.start_engine("window", 1000)
+        other = self.start_engine("other window", 500)
+        window.dies_during_calls = True
+        session = self.relay()
+        called = json.loads(session.handle(tool_call(1)))["result"]
+        self.assertTrue(called["isError"])
+        self.assertIn("ended during this call", called["structuredContent"]["error"])
+        self.assertEqual(other.received, [])
+        os.remove(window.token_path)
+        self.assertEqual(json.loads(session.handle(tool_call(2)))["result"], {"engine": "other window"})
 
     def test_the_held_engine_is_found_again_on_its_port_after_a_restart(self):
         self.start_engine("someone else's", 2000)

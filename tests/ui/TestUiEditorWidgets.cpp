@@ -243,7 +243,7 @@ TEST_CASE("A menu bar opens a menu on click and another on pointing at it", "[ui
     CHECK(Test.Placed("save").PositionPixels == core::Vec2{0.0f, 40.0f});
     CHECK(Test.PanelStyle("scene_menu") == "button_pressed"_id);
 
-    (void)Test.Point(OnViewMenu);
+    Test.Point(OnViewMenu);
     CHECK_FALSE(Test.Open("scene_menu"));
     CHECK(Test.Open("view_menu"));
     CHECK(Test.Placed("view_popup").Shown);
@@ -251,7 +251,7 @@ TEST_CASE("A menu bar opens a menu on click and another on pointing at it", "[ui
     CHECK(Test.PanelStyle("scene_menu") == "button"_id);
     CHECK(Test.PanelStyle("view_menu") == "button_pressed"_id);
 
-    (void)Test.Point(OnSceneMenu);
+    Test.Point(OnSceneMenu);
     CHECK(Test.Open("scene_menu"));
     CHECK_FALSE(Test.Open("view_menu"));
     CHECK(Test.PanelStyle("scene_menu") == "button_pressed"_id);
@@ -259,20 +259,20 @@ TEST_CASE("A menu bar opens a menu on click and another on pointing at it", "[ui
 
     CHECK(Test.Click(OnSceneMenu).Actions.empty());
     CHECK_FALSE(Test.Open("scene_menu"));
-    (void)Test.Point(OnNothing);
+    Test.Point(OnNothing);
     CHECK(Test.PanelStyle("scene_menu") == "button"_id);
-    (void)Test.Point(OnViewMenu);
+    Test.Point(OnViewMenu);
     CHECK_FALSE(Test.Open("view_menu"));
 }
 
 TEST_CASE("A menu item asks for its action and closes every open menu", "[ui][menu]") {
     EditorScreenWorld Test;
-    (void)Test.Click(OnSceneMenu);
+    Test.Click(OnSceneMenu);
     CHECK(Test.Click(OnSave).Actions == Actions{{.Action = "editor.save"_id}});
     CHECK_FALSE(Test.Open("scene_menu"));
     CHECK_FALSE(Test.Placed("scene_popup").Shown);
 
-    (void)Test.Click(OnSceneMenu);
+    Test.Click(OnSceneMenu);
     const ui::UiInputUse Outside = Test.Click(OnNothing);
     CHECK(Outside.PointerUsed);
     CHECK(Outside.Actions.empty());
@@ -282,26 +282,26 @@ TEST_CASE("A menu item asks for its action and closes every open menu", "[ui][me
 
 TEST_CASE("A menu item wrapped in a row node (a list item) asks for its action too", "[ui][menu]") {
     EditorScreenWorld Test;
-    (void)Test.Click(OnViewMenu);
+    Test.Click(OnViewMenu);
     CHECK(Test.Click(core::Vec2{150.0f, 100.0f}).Actions == Actions{{.Action = "editor.snap"_id}});
     CHECK_FALSE(Test.Open("view_menu"));
 }
 
 TEST_CASE("A submenu opens when pointed at and closes when another item is", "[ui][menu]") {
     EditorScreenWorld Test;
-    (void)Test.Click(OnSceneMenu);
-    (void)Test.Point(OnRecent);
+    Test.Click(OnSceneMenu);
+    Test.Point(OnRecent);
     CHECK(Test.Open("scene_menu"));
     CHECK(Test.Open("recent"));
     CHECK(Test.Placed("open_a").PositionPixels == core::Vec2{200.0f, 80.0f});
     CHECK(Test.Placed("open_a").StackIndex > Test.Placed("save").StackIndex);
 
-    (void)Test.Point(OnSave);
+    Test.Point(OnSave);
     CHECK(Test.Open("scene_menu"));
     CHECK_FALSE(Test.Open("recent"));
 
-    (void)Test.Point(OnRecent);
-    (void)Test.Point(OnOpenA);
+    Test.Point(OnRecent);
+    Test.Point(OnOpenA);
     CHECK(Test.Open("recent"));
     CHECK(Test.Click(OnOpenA).Actions == Actions{{.Action = "editor.open_a"_id}});
     CHECK_FALSE(Test.Open("scene_menu"));
@@ -311,7 +311,7 @@ TEST_CASE("A submenu opens when pointed at and closes when another item is", "[u
 TEST_CASE("A tooltip shows only while the pointer is on its button", "[ui][tooltip]") {
     EditorScreenWorld Test;
     CHECK_FALSE(Test.Placed("play_tip").Shown);
-    (void)Test.Point({1550.0f, 20.0f});
+    Test.Point({1550.0f, 20.0f});
     CHECK(Test.Interaction("play") == ui::UiInteraction::Hovered);
     CHECK(Test.Placed("play_tip").Shown);
     CHECK(Test.Placed("play_tip").PositionPixels == core::Vec2{1500.0f, 40.0f});
@@ -319,11 +319,11 @@ TEST_CASE("A tooltip shows only while the pointer is on its button", "[ui][toolt
     // On a button at the display's right edge (1920 px) the 200 px tooltip moves left to stay readable.
     Test.Ui.GetWorld().Get<ui::NodeComponent>(Test.Find("play")).Left = ui::UiLength::Px(1820.0f);
     Test.Update();
-    (void)Test.Point({1870.0f, 20.0f});
+    Test.Point({1870.0f, 20.0f});
     CHECK(Test.Placed("play_tip").Shown);
     CHECK(Test.Placed("play_tip").PositionPixels == core::Vec2{1720.0f, 40.0f});
 
-    (void)Test.Point(OnNothing);
+    Test.Point(OnNothing);
     CHECK_FALSE(Test.Placed("play_tip").Shown);
 }
 
@@ -335,14 +335,14 @@ TEST_CASE("Tabs show the selected page, which takes the room of the others", "[u
     CHECK(Test.PanelStyle("tab_hierarchy") == "button_pressed"_id);
     CHECK(Test.PanelStyle("tab_inspector") == "button"_id);
 
-    (void)Test.Click({50.0f, 220.0f});
+    Test.Click({50.0f, 220.0f});
     const ui::UiInputUse Chosen = Test.Click({150.0f, 220.0f});
     CHECK(Chosen.Actions == Actions{{.Action = "editor.tab"_id, .Input = 0.0f, .Text = "inspector"}});
     CHECK(Test.Ui.GetWorld().Get<ui::TabsComponent>(Test.Find("tabs")).Selected == "inspector"_id);
     CHECK_FALSE(Test.Placed("page_hierarchy").Shown);
     CHECK(Test.Placed("page_inspector").Shown);
     CHECK(Test.Placed("page_inspector").PositionPixels == core::Vec2{0.0f, 240.0f});
-    (void)Test.Point(OnNothing);
+    Test.Point(OnNothing);
     CHECK(Test.PanelStyle("tab_hierarchy") == "button"_id);
     CHECK(Test.PanelStyle("tab_inspector") == "button_pressed"_id);
 
@@ -356,21 +356,21 @@ TEST_CASE("Dragging a splitter resizes its target, kept at least its smallest si
     EditorScreenWorld Test;
     REQUIRE(Test.Placed("left_pane").SizePixels.x == 300.0f);
 
-    (void)Test.Press({304.0f, 700.0f});
-    (void)Test.Point({404.0f, 700.0f}, true);
+    Test.Press({304.0f, 700.0f});
+    Test.Point({404.0f, 700.0f}, true);
     CHECK(Test.Placed("left_pane").SizePixels.x == 400.0f);
     CHECK(Test.Placed("left_splitter").PositionPixels.x == 400.0f);
-    (void)Test.Point({0.0f, 700.0f}, true);
+    Test.Point({0.0f, 700.0f}, true);
     CHECK(Test.Placed("left_pane").SizePixels.x == 64.0f);
     CHECK(Test.Release({0.0f, 700.0f}).Actions.empty());
-    (void)Test.Point({300.0f, 700.0f}, true);
+    Test.Point({300.0f, 700.0f}, true);
     CHECK(Test.Placed("left_pane").SizePixels.x == 64.0f);
 
     REQUIRE(Test.Placed("right_pane").SizePixels.x == 200.0f);
     const f32 Grip = Test.Placed("right_splitter").PositionPixels.x + 4.0f;
-    (void)Test.Press({Grip, 700.0f});
-    (void)Test.Point({Grip - 50.0f, 700.0f}, true);
-    (void)Test.Release({Grip - 50.0f, 700.0f});
+    Test.Press({Grip, 700.0f});
+    Test.Point({Grip - 50.0f, 700.0f}, true);
+    Test.Release({Grip - 50.0f, 700.0f});
     CHECK(Test.Placed("right_pane").SizePixels.x == 250.0f);
 }
 
@@ -407,19 +407,19 @@ TEST_CASE("A texture node draws the texture its program names", "[ui][texture]")
 
 TEST_CASE("Dragging a drag source onto a drop target asks for the target's action with the payload", "[ui][drag]") {
     EditorScreenWorld Test;
-    (void)Test.Press({1250.0f, 120.0f});
-    (void)Test.Point({1300.0f, 700.0f}, true);
+    Test.Press({1250.0f, 120.0f});
+    Test.Point({1300.0f, 700.0f}, true);
     CHECK(
         Test.Release({1300.0f, 700.0f}).Actions ==
         Actions{{.Action = "editor.drop"_id, .Input = 0.0f, .Text = "engine://prefabs/crate.prefab.json"}}
     );
 
-    (void)Test.Press({1250.0f, 120.0f});
-    (void)Test.Point({1300.0f, 300.0f}, true);
+    Test.Press({1250.0f, 120.0f});
+    Test.Point({1300.0f, 300.0f}, true);
     CHECK(Test.Release({1300.0f, 300.0f}).Actions.empty());
 
-    (void)Test.Press({1250.0f, 120.0f});
-    (void)Test.Point({1251.0f, 121.0f}, true);
+    Test.Press({1250.0f, 120.0f});
+    Test.Point({1251.0f, 121.0f}, true);
     CHECK(Test.Release({1251.0f, 121.0f}).Actions == Actions{{.Action = "editor.pick"_id}});
 }
 
@@ -594,7 +594,7 @@ TEST_CASE(
         ));
     };
     const auto Click = [&](core::Vec2 At) {
-        (void)Ui.HandleInput(
+        Ui.HandleInput(
             ui::UiInput{
                 .PointerPresent = true,
                 .PointerPixels = At,

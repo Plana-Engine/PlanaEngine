@@ -159,8 +159,8 @@ TEST_CASE("A reflection probe inside a closed room replaces the sky light", "[re
     CHECK_FALSE(TargetRenderer.GetLastFrameStats().ReflectionProbeCaptured);
     render::ImageRgba8 ProbeLit{};
     REQUIRE(TargetRenderer.CaptureOffscreenImage(ProbeLit));
-    (void)test::SaveTestImage("reflection_probe_before", SkyLit);
-    (void)test::SaveTestImage("reflection_probe_after", ProbeLit);
+    test::SaveTestImage("reflection_probe_before", SkyLit);
+    test::SaveTestImage("reflection_probe_after", ProbeLit);
 
     const f64 SkyLuminance = MeanLuminance(SkyLit);
     const f64 ProbeLuminance = MeanLuminance(ProbeLit);
@@ -206,7 +206,7 @@ TEST_CASE("Probe resolution, texture anisotropy and cascade split change between
 
     render::RenderScene Scene = MakeClosedRoom(true);
     Scene.Objects.front().UseBindlessChecker = true;
-    (void)RenderFrames(Scene);
+    RenderFrames(Scene);
     const std::vector<u8> Default = Capture();
 
     Scene.PostProcess.ReflectionProbeResolution = 256;
@@ -218,20 +218,20 @@ TEST_CASE("Probe resolution, texture anisotropy and cascade split change between
     CHECK(Capture() == Default);
 
     Scene.PostProcess.TextureMaxAnisotropy = 1;
-    (void)RenderFrames(Scene);
+    RenderFrames(Scene);
     CHECK(Capture() != Default);
     Scene.PostProcess.TextureMaxAnisotropy = 8;
-    (void)RenderFrames(Scene);
+    RenderFrames(Scene);
     CHECK(Capture() == Default);
 
     const auto FirstSplit = [&]() {
         return test::ValueOf(TargetRenderer.Inspect()["csm_splits_view_z"][0].AsF32());
     };
     Scene.Environment.ShadowCascadeSplitBlend = 0.0f;
-    (void)RenderFrames(Scene);
+    RenderFrames(Scene);
     const f32 EvenSplit = FirstSplit();
     Scene.Environment.ShadowCascadeSplitBlend = 1.0f;
-    (void)RenderFrames(Scene);
+    RenderFrames(Scene);
     CHECK(FirstSplit() < EvenSplit * 0.5f);
 
     const rhi::ValidationStats Validation = TargetRenderer.GetDevice().GetValidationStats();

@@ -3,22 +3,28 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
+#include "plana/core/Json.h"
+#include "plana/core/Log.h"
 #include "plana/core/Result.h"
 #include "plana/core/Types.h"
 
 #if defined(PLANA_HAS_COOKER)
+#include "plana/asset/AssetManager.h"
 #include "plana/asset/AssetTypes.h"
 #include "plana/cooker/AudioCooker.h"
 #include "plana/cooker/CookerApp.h"
 #include "plana/cooker/GltfCooker.h"
 #include "plana/cooker/TextureCooker.h"
 #include "plana/cooker/VmdCooker.h"
+#include "plana/platform/FileUtility.h"
 #endif
 
 #if defined(PLANA_HAS_COOKER)
@@ -67,7 +73,8 @@ void WriteTriangleGltf(
                                 {{"buffer": 0, "byteOffset": 36, "byteLength": 6}}],
                 "accessors": [{{"bufferView": 0, "componentType": 5126, "count": 3, "type": "VEC3",
                                "min": [0, 0, 0], "max": [1, 1, 0]}},
-                              {{"bufferView": 1, "componentType": 5123, "count": 3, "type": "SCALAR"}}]}})",
+                              {{"bufferView": 1, "componentType": 5123, "count": 3, "type": "SCALAR"}},
+                              {{"bufferView": 0, "componentType": 5126, "count": 3, "type": "SCALAR"}}]}})",
             Extra,
             Primitives
         )
@@ -294,6 +301,100 @@ TEST_CASE("A glTF cook names the cooked file or manifest it cannot write", "[coo
     );
 }
 
+TEST_CASE("Cooking into a folder whose manifest is damaged fails and leaves the manifest alone", "[cooker]") {
+    const test::ScopedTemporaryDirectory Temporary("plana_cooker_damaged_manifest");
+    WriteTriangleGltf(Temporary.Path);
+    const std::vector<u8> Wav = SilentWav(16u);
+    WriteFile(Temporary.Path / "tone.wav", std::string_view(reinterpret_cast<const char*>(Wav.data()), Wav.size()));
+    const std::filesystem::path Cooked = Temporary.Path / "cooked";
+    const std::filesystem::path Manifest = Cooked / "asset_manifest.json";
+    std::filesystem::create_directories(Cooked);
+    WriteFile(Manifest, R"({"assets": {"engine://models/other/mesh_0")");
+    const std::uintmax_t SizeBefore = std::filesystem::file_size(Manifest);
+
+    CheckFails(
+        cooker::CookGltfFile((Temporary.Path / "triangle.gltf").string(), Cooked.string(), {.GenerateLods = false}),
+        core::ErrorCode::InvalidData,
+        "is not valid JSON"
+    );
+    CheckFails(
+        cooker::CookAudioFile((Temporary.Path / "tone.wav").string(), Cooked.string()),
+        core::ErrorCode::InvalidData,
+        "is not valid JSON"
+    );
+    CHECK(std::filesystem::file_size(Manifest) == SizeBefore);
+}
+
+TEST_CASE("Cooking a model again drops the assets it no longer has and keeps other models", "[cooker]") {
+    const test::ScopedTemporaryDirectory Temporary("plana_cooker_recook_drops");
+    const std::string Source = (Temporary.Path / "triangle.gltf").string();
+    const std::string Out = (Temporary.Path / "cooked").string();
+    const auto Cook = [&](const char* Prefix, std::string_view ClipName) {
+        WriteTriangleGltf(
+            Temporary.Path,
+            R"([{"attributes": {"POSITION": 0}, "indices": 1}])",
+            std::format(
+                R"("skins": [{{"joints": [0]}}],
+                   "animations": [{{"name": "{}", "channels": [{{"sampler": 0, "target": {{"node": 0,
+                                   "path": "translation"}}}}], "samplers": [{{"input": 2, "output": 0}}]}}],)",
+                ClipName
+            )
+        );
+        const core::Result<cooker::GltfCookSummary> Cooked =
+            cooker::CookGltfFile(Source, Out, {.GenerateLods = false, .LogicalPrefix = Prefix});
+        REQUIRE(Cooked);
+        REQUIRE(Cooked->ModelPrefab.AnimationLogicalPaths.size() == 1u);
+        return Cooked->ModelPrefab.AnimationLogicalPaths.front();
+    };
+    const std::string OtherClip = Cook("engine://models/triangle/nested", "walk");
+    const std::string OldClip = Cook("engine://models/triangle", "walk");
+    const std::string NewClip = Cook("engine://models/triangle", "run");
+    REQUIRE(OldClip != NewClip);
+
+    const core::Result<std::vector<u8>> Bytes =
+        platform::ReadFileBytes(Temporary.Path / "cooked" / "asset_manifest.json");
+    REQUIRE(Bytes);
+    const core::Json Manifest =
+        test::ValueOf(core::Json::Parse({reinterpret_cast<const char*>(Bytes->data()), Bytes->size()}));
+    const core::Json& Assets = Manifest["assets"];
+    CHECK_FALSE(Assets.Contains(OldClip));
+    CHECK(Assets.Contains(NewClip));
+    CHECK(Assets.Contains(OtherClip));
+    CHECK(Assets.Contains("engine://models/triangle"));
+}
+
+TEST_CASE("The glTF cooker says which texture placement it does not apply", "[cooker]") {
+    const test::ScopedTemporaryDirectory Temporary("plana_cooker_uv_not_applied");
+    WriteTriangleGltf(
+        Temporary.Path,
+        R"([{"attributes": {"POSITION": 0}, "indices": 1, "material": 0}])",
+        R"("extensionsUsed": ["KHR_texture_transform"], "textures": [{"source": 0}],
+           "images": [{"uri": "missing.png"}],
+           "materials": [{"name": "Tiled", "emissiveTexture": {"index": 0, "texCoord": 1},
+                          "pbrMetallicRoughness": {"baseColorTexture": {"index": 0,
+                              "extensions": {"KHR_texture_transform": {"scale": [2, 2]}}}},
+                          "normalTexture": {"index": 0}}],)"
+    );
+    WriteFile(Temporary.Path / "missing.png", "not an image");
+    std::vector<std::string> Warnings;
+    const u64 Sink = core::Logger::AddSink([&](const core::LogRecord& Record) {
+        if (Record.Message.contains("UV set")) {
+            Warnings.emplace_back(Record.Message);
+        }
+    });
+    const bool Cooked = cooker::CookGltfFile(
+                            (Temporary.Path / "triangle.gltf").string(),
+                            (Temporary.Path / "cooked").string(),
+                            {.GenerateLods = false}
+    )
+                            .has_value();
+    core::Logger::RemoveSink(Sink);
+    REQUIRE(Cooked);
+    REQUIRE(Warnings.size() == 2u);
+    CHECK(Warnings[0].contains("'Tiled': the base color"));
+    CHECK(Warnings[1].contains("'Tiled': the emissive"));
+}
+
 TEST_CASE("A glTF cook names a bad sidecar or bad mesh and skips primitives it cannot use", "[cooker]") {
     test::ScopedTemporaryDirectory Temporary("plana_cooker_errors_gltf_data");
     const std::string Source = (Temporary.Path / "triangle.gltf").string();
@@ -326,6 +427,63 @@ TEST_CASE("A glTF cook names a bad sidecar or bad mesh and skips primitives it c
 
     WriteTriangleGltf(Temporary.Path, R"([{"attributes": {"POSITION": 0}, "indices": 1}])", "", 7u);
     CheckFails(cooker::CookGltfFile(Source, Out, Options), core::ErrorCode::InvalidData, "out of vertex bounds");
+}
+
+TEST_CASE("A mesh without UVs still gets unit tangents along its surface", "[cooker]") {
+    const test::ScopedTemporaryDirectory Temporary("plana_cooker_no_uv_tangents");
+    WriteTriangleGltf(Temporary.Path);
+    REQUIRE(
+        cooker::CookGltfFile(
+            (Temporary.Path / "triangle.gltf").string(),
+            (Temporary.Path / "cooked").string(),
+            cooker::GltfCookOptions{
+                .GenerateLods = false,
+                .GenerateMipmaps = false,
+                .LogicalPrefix = "engine://models/triangle"
+            }
+        )
+    );
+    platform::VirtualFileSystem Vfs;
+    REQUIRE(Vfs.Initialize(platform::VfsConfig{.CustomContentRoot = Temporary.Path.string()}));
+    core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    asset::AssetManager Assets;
+    REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
+    const asset::MeshLease Lease = Assets.LoadMeshSync("engine://models/triangle/mesh_0");
+    const asset::MeshAssetPtr Mesh = Assets.GetMesh(Lease.Get());
+    REQUIRE(Mesh != nullptr);
+    REQUIRE(Mesh->Vertices.size() == 3u);
+    for (const asset::PbrStaticVertex& Vertex : Mesh->Vertices) {
+        CHECK(Vertex.Normal == std::array<f32, 3>{0.0f, 0.0f, -1.0f});
+        CHECK(Vertex.Tangent == std::array<f32, 4>{-1.0f, 0.0f, 0.0f, 1.0f});
+    }
+    Assets.Shutdown();
+    Jobs.Shutdown();
+}
+
+TEST_CASE("Clips that share a name each keep their own cooked file", "[cooker][anim]") {
+    const test::ScopedTemporaryDirectory Temporary("plana_cooker_same_clip_names");
+    constexpr std::string_view Move =
+        R"("channels": [{"sampler": 0, "target": {"node": 0, "path": "translation"}}],
+           "samplers": [{"input": 2, "output": 0}])";
+    WriteTriangleGltf(
+        Temporary.Path,
+        R"([{"attributes": {"POSITION": 0}, "indices": 1}])",
+        std::format(
+            R"("skins": [{{"joints": [0]}}],
+               "animations": [{{"name": "walk", {0}}}, {{"name": "walk", {0}}}, {{"name": "walk_1", {0}}}],)",
+            Move
+        )
+    );
+    const core::Result<cooker::GltfCookSummary> Cooked = cooker::CookGltfFile(
+        (Temporary.Path / "triangle.gltf").string(),
+        (Temporary.Path / "cooked").string(),
+        cooker::GltfCookOptions{.GenerateLods = false, .GenerateMipmaps = false}
+    );
+    REQUIRE(Cooked);
+    REQUIRE(Cooked->AnimationsCooked == 3u);
+    const std::vector<std::string>& Paths = Cooked->ModelPrefab.AnimationLogicalPaths;
+    CHECK(std::set<std::string>(Paths.begin(), Paths.end()).size() == 3u);
 }
 
 TEST_CASE("Mesh, skeleton and animation cooking refuse empty data", "[cooker]") {

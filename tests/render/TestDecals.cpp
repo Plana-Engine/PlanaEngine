@@ -119,8 +119,8 @@ TEST_CASE("A decal colors the surfaces in its box that face it", "[render][decal
 
     const world::EntityId Red = SpawnDecal(core::Vec3{1.0f, 0.05f, 0.05f}, 1);
     const render::ImageRgba8 Painted = Capture();
-    (void)test::SaveTestImage("decal_before", Plain);
-    (void)test::SaveTestImage("decal_after", Painted);
+    test::SaveTestImage("decal_before", Plain);
+    test::SaveTestImage("decal_after", Painted);
     const core::Vec3 PaintedColor = MeanLitColor(Painted, Plain);
     INFO(
         "lit floor before " << PlainColor.r << " " << PlainColor.g << ", after " << PaintedColor.r << " "

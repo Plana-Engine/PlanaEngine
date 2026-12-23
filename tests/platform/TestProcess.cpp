@@ -1,6 +1,9 @@
 #include <catch2/catch_test_macros.hpp>
+#include <chrono>
 #include <filesystem>
+#include <optional>
 #include <string>
+#include <thread>
 
 #include "TestTemporaryPath.h"
 #include "plana/core/Result.h"
@@ -53,6 +56,31 @@ TEST_CASE("A child process that cannot start says why", "[platform][process]") {
     CHECK(NotThere.error().Code == core::ErrorCode::IoFailed);
     CHECK(NotThere.error().Message.find(Missing) != std::string::npos);
 }
+
+#if !defined(_WIN32)
+TEST_CASE("Terminate reaches a process the child started and left behind", "[platform][process]") {
+    platform::ChildProcess Child;
+    REQUIRE(Child.Start({.ExecutablePath = "/bin/sh", .Arguments = {"-c", "sleep 60 & exit 3"}}, {}));
+    const auto Start = std::chrono::steady_clock::now();
+    while (Child.IsRunning() && std::chrono::steady_clock::now() - Start < std::chrono::seconds(20)) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    REQUIRE_FALSE(Child.IsRunning());
+    Child.Terminate();
+    CHECK(std::chrono::steady_clock::now() - Start < std::chrono::seconds(30));
+}
+
+TEST_CASE("A child process reports how it ended", "[platform][process]") {
+    platform::ChildProcess Child;
+    REQUIRE(Child.Start({.ExecutablePath = "/bin/sh", .Arguments = {"-c", "exit 3"}}, {}));
+    std::optional<i32> Code;
+    for (i32 Try = 0; Try < 4000 && !Code; ++Try) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+        Code = Child.GetExitCode();
+    }
+    CHECK(Code == 3);
+}
+#endif
 
 #if defined(_WIN32)
 TEST_CASE("A detached process gets this process's standard handles and no other", "[platform][process]") {

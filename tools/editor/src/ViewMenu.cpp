@@ -16,6 +16,7 @@
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
+#include "plana/core/Log.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Types.h"
 #include "plana/render_extract/RenderLookTuning.h"
@@ -66,11 +67,14 @@ const render_extract::RenderTuningParams& RenderParams(const runtime::Runtime& E
 
 // Through the command agents call, so the change is an undo step like any other.
 void PatchTuning(agent::EditorCommandRegistry& Commands, std::string_view Domain, core::Json Patch) {
-    (void)Commands.Invoke(
+    const core::Result<core::Json> Patched = Commands.Invoke(
         "tuning_patch",
         {{"domain", std::string(Domain)}, {"patch", std::move(Patch)}},
         agent::EditSource::Human()
     );
+    if (!Patched) {
+        PLANA_LOG_ERROR("View setting not changed: {}", Patched.error().Message);
+    }
 }
 
 void EditRender(
@@ -206,7 +210,6 @@ std::vector<ShellMenuRow> ListShowRows(agent::EditorCommandRegistry& Commands) {
         ShowFlagRow(Commands, "Physics Colliders", &Params::PhysicsColliders),
         ShowFlagRow(Commands, "Physics Contacts", &Params::PhysicsContacts),
         ShowFlagRow(Commands, "Physics Velocities", &Params::PhysicsVelocities),
-        ShowFlagRow(Commands, "Physics Constraints", &Params::PhysicsConstraints),
         ShowFlagRow(Commands, "Humanoid Skeleton", &Params::HumanoidSkeleton),
         ShowFlagRow(Commands, "Locomotion Debug", &Params::Locomotion),
         ShowFlagRow(Commands, "Player Starts", &Params::PlayerStarts),
@@ -216,14 +219,18 @@ std::vector<ShellMenuRow> ListShowRows(agent::EditorCommandRegistry& Commands) {
 }
 
 void ShowDefaultEditorGuides(runtime::Runtime& Engine) {
-    (void)Engine.PatchTuning(world::DebugDrawParams::TuningName, {{"player_starts", true}, {"cameras", true}});
+    const core::Result<core::Json> Patched =
+        Engine.PatchTuning(world::DebugDrawParams::TuningName, {{"player_starts", true}, {"cameras", true}});
+    if (!Patched) {
+        PLANA_LOG_ERROR("Editor guides not shown: {}", Patched.error().Message);
+    }
 }
 
 void ToggleDebugDrawing(agent::EditorCommandRegistry& Commands, world::DebugDrawParams& Hidden) {
     const world::DebugDrawParams Shown = ShownDebugDraw(Commands.GetRuntime());
     const auto AnyOn = [](const world::DebugDrawParams& Flags) {
-        return Flags.PhysicsColliders || Flags.PhysicsContacts || Flags.PhysicsVelocities || Flags.PhysicsConstraints ||
-            Flags.HumanoidSkeleton || Flags.Locomotion || Flags.PlayerStarts || Flags.Cameras || Flags.WorldOriginAxes;
+        return Flags.PhysicsColliders || Flags.PhysicsContacts || Flags.PhysicsVelocities || Flags.HumanoidSkeleton ||
+            Flags.Locomotion || Flags.PlayerStarts || Flags.Cameras || Flags.WorldOriginAxes;
     };
     world::DebugDrawParams Next{};
     if (AnyOn(Shown)) {

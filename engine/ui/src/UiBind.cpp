@@ -13,6 +13,7 @@
 #include "UiSystems.h"
 #include "UiWriteKey.h"
 #include "plana/core/EnumNames.h"
+#include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
 #include "plana/world/Components.h"
 #include "plana/world/GameResource.h"
@@ -836,6 +837,13 @@ void SyncList(world::World& Ui, const UiListTemplates& Templates, UiBindingFrame
     Ui.AddOrReplace<UiListRuntimeComponent>(UiWrite, List, std::move(Items));
 }
 
+void ApplyTemplateComponents(world::World& Ui, world::EntityId Entity, const core::Json& Components) {
+    if (core::Result<void> Applied = Ui.ApplyEntityComponentsJson(Entity, Components, core::FieldFilter::All);
+        !Applied) {
+        PLANA_LOG_ERROR("UI list row: {}", Applied.error().Message);
+    }
+}
+
 }  // namespace
 
 void SyncListItems(world::World& Ui, const UiListTemplates& Templates, UiBindingFrame& Frame) {
@@ -872,15 +880,15 @@ world::EntityId SpawnTemplate(world::World& Ui, const core::Json& Template, worl
             const std::string* ParentUuid = Components[ChildOfName]["parent"].AsString();
             const auto Found = ParentUuid != nullptr ? Spawned.find(*ParentUuid) : Spawned.end();
             const world::EntityId ParentEntity = Found != Spawned.end() ? Found->second : Parent;
-            (void)Components.Erase(ChildOfName);
-            (void)Ui.ApplyEntityComponentsJson(Entity, Components, core::FieldFilter::All);
+            Components.Erase(ChildOfName);
+            ApplyTemplateComponents(Ui, Entity, Components);
             Ui.AddOrReplace<world::ChildOfComponent>(
                 Entity,
                 world::ChildOfComponent{.Parent = Ui.MakeRef(ParentEntity)}
             );
         } else {
             Root = Entity;
-            (void)Ui.ApplyEntityComponentsJson(Entity, RawComponents, core::FieldFilter::All);
+            ApplyTemplateComponents(Ui, Entity, RawComponents);
             Ui.AddOrReplace<world::ChildOfComponent>(Entity, world::ChildOfComponent{.Parent = Ui.MakeRef(Parent)});
         }
         if (auto* Splitter = Ui.TryGet<SplitterComponent>(Entity); Splitter != nullptr) {

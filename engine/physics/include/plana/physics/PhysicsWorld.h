@@ -37,7 +37,6 @@ struct PhysicsDebugDrawSettings {
     bool DrawColliders = false;
     bool DrawContacts = false;
     bool DrawVelocities = false;
-    bool DrawConstraints = false;
     f64 MaxDistance = 150.0;
 };
 
@@ -73,7 +72,7 @@ using PhysicsSourceWorld = world::SystemWorld<
         CharacterControllerRuntimeComponent,
         RagdollRuntimeComponent>,
     world::Sends<>,
-    world::Takes<TeleportRequest, SetVelocityRequest, RagdollRecoverRequest>>;
+    world::Takes<TeleportRequest, SetBodyVelocityRequest, RagdollRecoverRequest>>;
 using PhysicsStepWorld = world::SystemWorld<
     world::Reads<
         world::TransformComponent,
@@ -160,7 +159,6 @@ public:
         const core::Vec3& InheritedVelocity,
         const core::Vec3& InitialImpulseNs = core::Vec3{0.0f, 0.0f, 0.0f}
     );
-    [[nodiscard]] bool DeactivateRagdollToRecovery(RagdollRecoveryWorld TargetWorld, world::EntityId Entity);
     [[nodiscard]] std::span<const RagdollLimbPose> FindRagdollLimbPoses(world::EntityId Entity) const noexcept;
 
     void SyncFromWorld(PhysicsSourceWorld TargetWorld, f32 FixedDeltaSec);

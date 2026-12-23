@@ -4,8 +4,8 @@
 #   scripts/cloud/vcpkg.sh cmake --preset headless-debug
 # Claude cloud sessions run it with the default read-only cache. The vcpkg-cloud-cache workflow runs it with
 # PLANA_VCPKG_CACHE=readwrite on an ubuntu-24.04 runner and uploads what it builds. Both sides get the same vcpkg
-# checkout (the vcpkg.json baseline) and Ubuntu 24.04's default GCC, so the ports' ABI hashes match; a port that misses
-# the cache is built locally, its sources fetched by scripts/cloud/vcpkg_fetch_asset.sh.
+# checkout (the vcpkg.json baseline) and GCC 14 (Ubuntu 24.04's default GCC 13 lacks deducing this), so the ports' ABI
+# hashes match; a port that misses the cache is built locally, its sources fetched by scripts/cloud/vcpkg_fetch_asset.sh.
 # Needs network access to nuget.pkg.github.com and dist.nuget.org, and a token that can read the organization's
 # packages: PLANA_PACKAGES_TOKEN (a classic personal access token with read:packages, set in the cloud environment;
 # the session's own GitHub token cannot read GitHub Packages), else GITHUB_TOKEN (CI).
@@ -19,6 +19,7 @@ VCPKG_DIR="${HOME}/vcpkg"
 missing=()
 command -v mono > /dev/null || missing+=(mono-complete)
 command -v ninja > /dev/null || missing+=(ninja-build)
+command -v g++-14 > /dev/null || missing+=(g++-14)
 command -v nasm > /dev/null || missing+=(nasm)
 command -v ffmpeg > /dev/null || missing+=(ffmpeg)
 dpkg -s libxrandr-dev libwayland-dev libx11-xcb-dev > /dev/null 2>&1 || missing+=(libxcb1-dev libx11-dev libx11-xcb-dev libxrandr-dev libwayland-dev)
@@ -57,6 +58,6 @@ fi
 export VCPKG_ROOT="${VCPKG_DIR}"
 export VCPKG_NUGET_REPOSITORY="https://github.com/Plana-Engine/PlanaEngine"
 export X_VCPKG_ASSET_SOURCES="x-script,${REPO_ROOT}/scripts/cloud/vcpkg_fetch_asset.sh {url} {sha512} {dst}"
-unset CC CXX
+export CC=gcc-14 CXX=g++-14
 cd "${REPO_ROOT}"
 exec "$@"

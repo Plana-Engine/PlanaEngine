@@ -144,7 +144,7 @@ std::string Runtime::ComputeSimulationStateHash() const {
         }
         core::Json EntityJson = SimWorld.SerializeEntity(Entity, core::FieldFilter::All);
         for (const std::string& Component : PerFrameComponents) {
-            (void)EntityJson["components"].Erase(Component);
+            EntityJson["components"].Erase(Component);
         }
         const std::string Text = core::ToCompactJsonText(EntityJson);
         Hash = HashBytes(Hash, Text.data(), Text.size());

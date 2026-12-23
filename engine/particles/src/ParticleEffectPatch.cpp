@@ -80,9 +80,10 @@ void PatchValues(Json& Target, const Json& Patch) {
         const usize Index = FindNamed(Modules, "type", Type);
         const bool Exists = Index < Modules.Size();
         if (Change.IsNull()) {
-            if (!Exists || !Modules.EraseElement(Index)) {
+            if (!Exists) {
                 return core::Fail(core::ErrorCode::NotFound, std::format("no '{}' module in '{}'", Type, List.Key));
             }
+            Modules.EraseElement(Index);
             continue;
         }
         if (core::Result<void> Object = CheckObject(Change, std::format("module '{}'", Type)); !Object) {
@@ -120,7 +121,7 @@ void SwitchRenderer(Json& Emitter, ParticleRendererType Renderer) {
             const ParticleSection* const Section =
                 FindParticleSection(List.Kind, (*Modules)[Index - 1u].StringOr("type"));
             if (Section != nullptr && !Section->AppliesTo(Renderer)) {
-                (void)Modules->EraseElement(Index - 1u);
+                Modules->EraseElement(Index - 1u);
             }
         }
     }
@@ -204,9 +205,10 @@ void SwitchRenderer(Json& Emitter, ParticleRendererType Renderer) {
         const usize Index = FindNamed(Emitters, "name", Name);
         const bool Exists = Index < Emitters.Size();
         if (Change.IsNull()) {
-            if (!Exists || !Emitters.EraseElement(Index)) {
+            if (!Exists) {
                 return core::Fail(core::ErrorCode::NotFound, std::format("no emitter '{}'", Name));
             }
+            Emitters.EraseElement(Index);
             continue;
         }
         if (core::Result<void> Object = CheckObject(Change, std::format("emitter '{}'", Name)); !Object) {

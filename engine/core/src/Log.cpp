@@ -134,11 +134,10 @@ void Logger::Log(
     {
         std::scoped_lock Lock(State.Mutex);
         if (State.ConsoleEnabled.load(std::memory_order_relaxed)) {
-            FILE* Stream = (Level >= LogLevel::Warn) ? stderr : stdout;
             const std::string Line =
                 std::format("[{}][{}] {}\n", LevelToString(Level), CategoryToString(Category), Message);
-            std::fwrite(Line.data(), 1, Line.size(), Stream);
-            std::fflush(Stream);
+            std::fwrite(Line.data(), 1, Line.size(), stderr);
+            std::fflush(stderr);
         }
         SinksSnapshot.reserve(State.Sinks.size());
         for (const auto& Entry : State.Sinks) {

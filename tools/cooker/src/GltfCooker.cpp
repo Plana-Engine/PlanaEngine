@@ -189,8 +189,34 @@ void GltfCookJob::BuildModelPrefab() {
     }
 }
 
+namespace {
+
+void EraseAssetsOfModel(core::Json& Manifest, const std::string& ModelKey) {
+    const core::Json Model = std::as_const(Manifest)["models"][ModelKey];
+    if (Model.IsNull()) {
+        return;
+    }
+    core::Json& Assets = Manifest["assets"];
+    const auto EraseAsset = [&Assets](const core::Json& Key) {
+        if (const std::string* const Text = Key.AsString()) {
+            Assets.Erase(*Text);
+        }
+    };
+    Assets.Erase(ModelKey);
+    EraseAsset(Model["skeleton"]);
+    EraseAsset(Model["avatar"]);
+    for (const core::Json& Node : Model["nodes"].Elements()) {
+        EraseAsset(Node["mesh"]);
+        EraseAsset(Node["skeleton"]);
+    }
+    for (const core::Json& Animation : Model["animations"].Elements()) {
+        EraseAsset(Animation);
+    }
+}
+
+}  // namespace
+
 core::Result<void> GltfCookJob::WriteModelEntryAndManifest() {
-    // Alias primary mesh directly under Prefix if single-mesh model for convenient scene authoring.
     if (Summary.ModelPrefab.Nodes.size() == 1 && !Summary.ModelPrefab.Nodes[0].MeshLogicalPath.empty()) {
         const std::string& PrimaryMeshKey = Summary.ModelPrefab.Nodes[0].MeshLogicalPath;
         if (CookedEntries["assets"].Contains(PrimaryMeshKey)) {
@@ -230,7 +256,12 @@ core::Result<void> GltfCookJob::WriteModelEntryAndManifest() {
     }
     CookedEntries["models"][Prefix] = std::move(ModelEntryJson);
 
-    core::Json Manifest = LoadManifest(ManifestFile);
+    core::Result<core::Json> Loaded = LoadManifest(ManifestFile);
+    if (!Loaded) {
+        return core::Fail(Loaded.error().WithContext("Failed reading asset_manifest.json"));
+    }
+    core::Json& Manifest = *Loaded;
+    EraseAssetsOfModel(Manifest, Prefix);
     for (const std::string_view Section : {std::string_view("assets"), std::string_view("models")}) {
         for (const auto& [Key, Entry] : CookedEntries[Section].Members()) {
             Manifest[Section][Key] = Entry;

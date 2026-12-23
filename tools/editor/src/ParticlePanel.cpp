@@ -515,7 +515,7 @@ std::optional<Json> ParticlePanel::ReadEdit(const FieldRowSource& Row, const ui:
 Json ParticlePanel::MakeRemoval(const FieldRowSource& Row, const ParticleValuePlace& Place) {
     if (Row.Field != nullptr) {
         Json Keys = ReadKeys(*Row.Field, Row.Current);
-        (void)Keys.EraseElement(Place.Part);
+        Keys.EraseElement(Place.Part);
         return MakePatch(Place, Row.Field->JsonKey, WriteKeys(*Row.Field, Keys));
     }
     if (Place.Section.empty()) {

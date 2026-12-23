@@ -252,9 +252,6 @@ void SolveFootPlacement(
 }
 
 void HandOffRootMotionToPhysics(RootMotionHandoffWorld& ActiveWorld) {
-    if (ActiveWorld.GetResource<world::FixedTime>().IsPaused()) {
-        return;
-    }
     ActiveWorld.Each<world::TransformComponent, anim::AnimatorComponent>(
         [&](world::EntityId Entity, world::TransformComponent Transform, const anim::AnimatorComponent&) {
             const auto* Run = ActiveWorld.TryGet<anim::AnimatorRuntimeComponent>(Entity);
@@ -293,9 +290,6 @@ void HandOffRootMotionToPhysics(RootMotionHandoffWorld& ActiveWorld) {
 }
 
 void ActivateRequestedRagdolls(RagdollActivationSystemWorld& ActiveWorld) {
-    if (ActiveWorld.GetResource<world::FixedTime>().IsPaused()) {
-        return;
-    }
     physics::PhysicsWorld& Physics = ActiveWorld.GetResource<physics::PhysicsWorld>();
     std::map<world::EntityId, core::Vec3> Impulses;
     for (const physics::RagdollActivateRequest& Request : ActiveWorld.TakeRequests<physics::RagdollActivateRequest>()) {
@@ -319,14 +313,13 @@ void ActivateRequestedRagdolls(RagdollActivationSystemWorld& ActiveWorld) {
         }
         const asset::HumanoidAvatarData* Avatar = anim::FindEntityAvatar(ActiveWorld, Entity);
         const auto ModelMatrices = anim::FindModelSpaceMatrices(ActiveWorld, Entity);
-        (void)Physics.ActivateRagdoll(ActiveWorld, Entity, Avatar, ModelMatrices, InheritedVelocity, ImpulseNs);
+        if (!Physics.ActivateRagdoll(ActiveWorld, Entity, Avatar, ModelMatrices, InheritedVelocity, ImpulseNs)) {
+            PLANA_LOG_ERROR("'{}' could not start its ragdoll", ActiveWorld.GetUuid(Entity).ToString());
+        }
     }
 }
 
 void SyncPostPhysicsHumanoidState(HumanoidPostPhysicsWorld& ActiveWorld) {
-    if (ActiveWorld.GetResource<world::FixedTime>().IsPaused()) {
-        return;
-    }
     PLANA_PROFILE_SCOPE("Gameplay::SyncPostPhysicsHumanoidState");
     const physics::PhysicsWorld& Physics = ActiveWorld.GetResource<physics::PhysicsWorld>();
     WriteLocomotionInput(ActiveWorld);

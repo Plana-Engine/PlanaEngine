@@ -40,12 +40,12 @@ core::Result<void> FileWatcher::WatchFile(std::string_view LogicalPath, std::str
         return core::Fail(core::ErrorCode::NotFound, std::format("'{}' is not a file", PhysicalPath));
     }
 
+    const auto WriteTime = std::filesystem::last_write_time(Target, Ec);
     const core::Result<std::vector<u8>> InitialContent = ReadFileBytes(Target);
     if (!InitialContent) {
         return core::Fail(InitialContent.error());
     }
 
-    const auto WriteTime = std::filesystem::last_write_time(Target, Ec);
     const u64 SizeBytes = static_cast<u64>(InitialContent->size());
     const u64 Hash = core::HashString64(core::AsText(*InitialContent));
 
