@@ -84,6 +84,7 @@ static_assert(sizeof(DofPushConstants) == 48, "DofPushConstants must be 48 bytes
 static_assert(sizeof(MotionBlurPushConstants) == 64, "MotionBlurPushConstants must be 64 bytes");
 static_assert(sizeof(ScreenOcclusionPushConstants) == 112, "ScreenOcclusionPushConstants must be 112 bytes");
 static_assert(sizeof(ScreenReflectionPushConstants) == 128, "ScreenReflectionPushConstants must be 128 bytes");
+static_assert(sizeof(SunVisibilityPushConstants) == 60, "SunVisibilityPushConstants must be 60 bytes");
 static_assert(sizeof(BloomPushConstants) == 48, "BloomPushConstants must be 48 bytes");
 static_assert(sizeof(ParticleRefractionPushConstants) == 16, "ParticleRefractionPushConstants must be 16 bytes");
 static_assert(sizeof(OverlayPushConstants) == 88, "OverlayPushConstants must match Overlay2D.slang");

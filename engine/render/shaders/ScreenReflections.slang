@@ -5,60 +5,15 @@ import PbrCommon;
 
 [[vk::push_constant]] ConstantBuffer<ScreenReflectionPushConstants> Push;
 
-struct FullscreenOutput {
-    float4 Position : SV_Position;
-    [[vk::location(0)]] float2 Uv : TEXCOORD0;
-};
-
-[shader("vertex")]
-FullscreenOutput VertexMain(uint VertexId : SV_VertexID) {
-    FullscreenOutput Out;
-    Out.Uv = float2((VertexId << 1u) & 2u, VertexId & 2u);
-    Out.Position = float4(Out.Uv * 2.0 - 1.0, 0.0, 1.0);
-    return Out;
-}
-
-float SampleDeviceDepth(float2 Uv) {
-    return BindlessTextures[NonUniformResourceIndex(Push.DepthBindless)].SampleLevel(Uv, 0.0).r;
-}
+#include "ScreenSpace.slang"
 
 float4 SampleNormalRoughness(float2 Uv) {
     return BindlessTextures[NonUniformResourceIndex(Push.NormalRoughnessBindless)].SampleLevel(Uv, 0.0);
 }
 
-float2 HalfExtentAt(float ViewZ) {
-    return float2(Push.HalfSlopeX, Push.HalfSlopeY) * ViewZ + float2(Push.HalfOffsetX, Push.HalfOffsetY);
-}
-
-float3 TowardEye(float3 P) {
-    return (Push.Orthographic != 0u) ? float3(0.0, 0.0, -1.0) : normalize(-P);
-}
-
-float ViewDepthFromDevice(float DeviceDepth) {
-    return LinearizeViewDepth(DeviceDepth, Push.NearPlane, Push.FarPlane, Push.Orthographic != 0u);
-}
-
-float3 ViewPositionFromUv(float2 Uv, float ViewZ) {
-    float2 Ndc = float2(Uv.x * 2.0 - 1.0, 1.0 - Uv.y * 2.0) - Push.JitterNdc;
-    return float3(Ndc * HalfExtentAt(ViewZ), ViewZ);
-}
-
-float2 UvFromViewPosition(float3 P) {
-    float2 Ndc = P.xy / HalfExtentAt(P.z) + Push.JitterNdc;
-    return float2(Ndc.x * 0.5 + 0.5, 0.5 - Ndc.y * 0.5);
-}
-
 float3 ViewFromWorldDirection(GpuSceneGlobals Globals, float3 Direction) {
     float3 EngineView = mul(Globals.CameraRelativeView, float4(Direction, 0.0)).xyz;
     return float3(EngineView.x, EngineView.y, -EngineView.z);
-}
-
-float3 CameraRelativeFromViewPosition(GpuSceneGlobals Globals, float3 P) {
-    return mul(float4(P.x, P.y, -P.z, 0.0), Globals.CameraRelativeView).xyz;
-}
-
-float InterleavedGradientNoise(float2 Pixel) {
-    return frac(52.9829189 * frac(dot(Pixel, float2(0.06711056, 0.00583715))));
 }
 
 // Each pixel walks its own low-discrepancy sequence over the frames, so the accumulated result settles.

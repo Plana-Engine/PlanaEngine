@@ -89,7 +89,8 @@ void Renderer::ImplState::ReleaseRayMeshes(u64 LastUsedBefore) {
 
 bool Renderer::ImplState::PrepareRayScene(const FrameState& F) {
     RayScene.Active = false;
-    if (!RhiDevice.GetProperties().SupportsRayQuery || (!F.RunScreenReflections && !WantsProbeGi(F))) {
+    if (!RhiDevice.GetProperties().SupportsRayQuery ||
+        (!F.RunScreenReflections && !F.RunSunVisibility && !WantsProbeGi(F))) {
         return true;
     }
     PLANA_PROFILE_SCOPE("Renderer::PrepareRayScene");
@@ -106,9 +107,9 @@ bool Renderer::ImplState::PrepareRayScene(const FrameState& F) {
     const auto IsHit = [&](usize Index) {
         const GpuInstanceData& Instance = F.CpuInstances[Index];
         const bool Deformed = (Instance.Flags & interop::InstanceFlagDeformed) != 0u;
-        // Only reflection rays hit characters, so probe rays alone need no structure for them.
+        // Only reflection and sun rays hit characters, so probe rays alone need no structure for them.
         return (Instance.Flags & InstanceFlagsNotInRayScene) == 0u && Instance.IndexCount > 0u &&
-            (!Deformed || F.RunScreenReflections);
+            (!Deformed || F.RunScreenReflections || F.RunSunVisibility);
     };
     std::vector<RayMeshSlice> Slices;
     for (usize First = 0, Next = 0; First < F.CpuInstances.size(); First = Next) {
@@ -118,9 +119,11 @@ bool Renderer::ImplState::PrepareRayScene(const FrameState& F) {
         }
         const GpuInstanceData& Instance = F.CpuInstances[First];
         const bool Deformed = (Instance.Flags & interop::InstanceFlagDeformed) != 0u;
+        const bool CastsShadow = (Instance.Flags & interop::InstanceFlagCastShadow) != 0u;
         // The submeshes of a character move together, so they share one structure: hits add the geometry index.
         while (Deformed && Next < F.CpuInstances.size() && IsHit(Next) &&
                (F.CpuInstances[Next].Flags & interop::InstanceFlagDeformed) != 0u &&
+               ((F.CpuInstances[Next].Flags & interop::InstanceFlagCastShadow) != 0u) == CastsShadow &&
                F.CpuInstances[Next].CameraRelativeModel == Instance.CameraRelativeModel) {
             ++Next;
         }
@@ -143,7 +146,9 @@ bool Renderer::ImplState::PrepareRayScene(const FrameState& F) {
             rhi::AccelerationStructureInstance{
                 .Transform = ToRowMajor3x4(Instance.CameraRelativeModel),
                 .CustomIndex = static_cast<u32>(First),
-                .Mask = static_cast<u8>(Deformed ? RayMaskDeformed : RayMaskStatic),
+                .Mask = static_cast<u8>(
+                    (Deformed ? RayMaskDeformed : RayMaskStatic) | (CastsShadow ? RayMaskShadowCaster : 0u)
+                ),
                 .BottomLevel = BottomLevel,
             }
         );

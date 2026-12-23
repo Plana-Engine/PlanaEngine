@@ -90,6 +90,30 @@ std::vector<ShaderRecipe> PostProcessShaderRecipes() {
             "ScreenReflectionResolveFS",
             &Shaders::ScreenReflectionResolveFs
         ),
+        RayQueryStage(
+            "SunVisibility",
+            "SunVisibility.slang",
+            "VertexMain",
+            ShaderStage::Vertex,
+            "SunVisibilityVS",
+            &Shaders::SunVisibilityVs
+        ),
+        RayQueryStage(
+            "SunVisibility",
+            "SunVisibility.slang",
+            "TraceMain",
+            ShaderStage::Fragment,
+            "SunVisibilityTraceFS",
+            &Shaders::SunVisibilityTraceFs
+        ),
+        RayQueryStage(
+            "SunVisibility",
+            "SunVisibility.slang",
+            "FilterMain",
+            ShaderStage::Fragment,
+            "SunVisibilityFilterFS",
+            &Shaders::SunVisibilityFilterFs
+        ),
         Stage("Bloom", "Bloom.slang", "VertexMain", ShaderStage::Vertex, "BloomVS", &Shaders::BloomVs),
         Stage("Bloom", "Bloom.slang", "FragmentMain", ShaderStage::Fragment, "BloomFS", &Shaders::BloomFs),
         Stage(
@@ -259,6 +283,36 @@ std::vector<PipelineRecipe> PostProcessPipelineRecipes() {
         },
         false
     ));
+    Out.push_back(Graphics(
+        "SunVisibilityTracePipeline",
+        &Pipes::SunVisibilityTracePipeline,
+        [](const Shaders& S) {
+            return FullscreenDescription(
+                S.SunVisibilityVs,
+                S.SunVisibilityTraceFs,
+                rhi::Format::RG8Unorm,
+                sizeof(SunVisibilityPushConstants),
+                "SunVisibilityTracePipeline"
+            );
+        },
+        false
+    ));
+    Out.back().NeedsRayQuery = true;
+    Out.push_back(Graphics(
+        "SunVisibilityFilterPipeline",
+        &Pipes::SunVisibilityFilterPipeline,
+        [](const Shaders& S) {
+            return FullscreenDescription(
+                S.SunVisibilityVs,
+                S.SunVisibilityFilterFs,
+                rhi::Format::R8Unorm,
+                sizeof(SunVisibilityPushConstants),
+                "SunVisibilityFilterPipeline"
+            );
+        },
+        false
+    ));
+    Out.back().NeedsRayQuery = true;
     Out.push_back(Graphics("DualKawaseBloomPipeline", &Pipes::BloomPipeline, [](const Shaders& S) {
         return FullscreenDescription(
             S.BloomVs,

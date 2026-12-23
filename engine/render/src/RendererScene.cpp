@@ -630,10 +630,11 @@ bool Renderer::ImplState::PreparePbrFrame(FrameState& F) {
         ((ToonInstanceCount > 0u &&
           (ToonConfig.Shading.RimEnabled || (ToonConfig.Shading.HairShadowEnabled && !WantsHairDepth) ||
            WantsSeeThrough)) ||
-         WantsScreenOcclusion || WantsScreenReflections);
+         WantsScreenOcclusion || WantsScreenReflections || WantsSunVisibility(F));
     RunScreenOcclusion = RunDepthPrepass && WantsScreenOcclusion;
     RunSeeThrough = RunDepthPrepass && WantsSeeThrough;
     F.RunScreenReflections = RunDepthPrepass && WantsScreenReflections;
+    F.RunSunVisibility = RunDepthPrepass && WantsSunVisibility(F);
     F.RunOcclusionCulling = PrepassAvailable && !CpuInstances.empty() && ActiveScene.PostProcess.GpuCullingEnabled &&
         ActiveScene.PostProcess.OcclusionCullingEnabled && Pipelines.OcclusionCullPipeline.IsValid() &&
         Pipelines.DepthPyramidBuildPipeline.IsValid();
@@ -802,6 +803,8 @@ void Renderer::ImplState::PopulateToonSceneGlobals(
         F.RunDepthPrepass ? Targets.PrepassDepth.GetIndexForGpuTable() : rhi::Device::InvalidBindlessIndex;
     Globals.ToonHairDepthBindless =
         F.RunHairDepth ? Targets.ToonHairDepth.GetIndexForGpuTable() : rhi::Device::InvalidBindlessIndex;
+    Globals.SunVisibilityBindless =
+        F.RunSunVisibility ? Targets.SunVisibility.GetIndexForGpuTable() : rhi::Device::InvalidBindlessIndex;
     Globals.ScreenOcclusionBindless =
         F.RunScreenOcclusion ? Targets.ScreenOcclusion[1].GetIndexForGpuTable() : rhi::Device::InvalidBindlessIndex;
     Globals.ToonScreenAoStrength = ToonConfig.Shading.ScreenAoStrength;
