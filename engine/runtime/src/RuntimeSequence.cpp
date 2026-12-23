@@ -1,7 +1,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <format>
 #include <map>
 #include <memory>
 #include <numbers>
@@ -13,10 +12,9 @@
 
 #include "RuntimeWriteKey.h"
 #include "SequenceSystems.h"
+#include "SoundFile.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/ClipChannels.h"
-#include "plana/core/EngineRates.h"
-#include "plana/core/JsonObjectReader.h"
 #include "plana/core/Log.h"
 #include "plana/core/Math.h"
 #include "plana/platform/FileSystem.h"
@@ -29,176 +27,6 @@
 #include "plana/world/World.h"
 
 namespace plana::runtime {
-
-namespace {
-
-[[nodiscard]] core::Result<void> CheckTrack(const SequenceTrack& Track) {
-    const bool Clip = Track.Clip.IsSet();
-    const bool Keys = !Track.Keys.empty();
-    switch (Track.Type) {
-        case SequenceTrackType::Camera:
-            if (Clip == Keys) {
-                return core::Fail(core::ErrorCode::InvalidData, "a Camera track has either clip or keys");
-            }
-            break;
-        case SequenceTrackType::Animation:
-        case SequenceTrackType::Light:
-            if (!Clip || Keys) {
-                return core::Fail(
-                    core::ErrorCode::InvalidData,
-                    std::format("a {} track has a clip and no keys", core::EnumName(Track.Type))
-                );
-            }
-            break;
-        case SequenceTrackType::Audio:
-            if (!Track.Sound.IsSet() || Clip || Keys) {
-                return core::Fail(core::ErrorCode::InvalidData, "an Audio track has a sound and no clip or keys");
-            }
-            break;
-    }
-    if (Track.Type != SequenceTrackType::Audio && Track.Name.IsEmpty()) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            "name: names the entity it moves, as the player's Bindings link it"
-        );
-    }
-    if (Track.Type != SequenceTrackType::Audio && Track.Sound.IsSet()) {
-        return core::Fail(core::ErrorCode::InvalidData, "only an Audio track has a sound");
-    }
-    for (usize Index = 0; Index < Track.Keys.size(); ++Index) {
-        const SequenceKey& Key = Track.Keys[Index];
-        if (!std::isfinite(Key.TimeSec) || Key.TimeSec < 0.0f) {
-            return core::Fail(
-                core::ErrorCode::InvalidData,
-                std::format("keys[{}].time_sec: must be a time from 0", Index)
-            );
-        }
-        if (Index > 0 && Key.TimeSec < Track.Keys[Index - 1].TimeSec) {
-            return core::Fail(
-                core::ErrorCode::InvalidData,
-                std::format("keys[{}].time_sec: keys go in time order", Index)
-            );
-        }
-        if (Index > 1 && Key.TimeSec == Track.Keys[Index - 2].TimeSec) {
-            return core::Fail(
-                core::ErrorCode::InvalidData,
-                std::format("keys[{}].time_sec: at most two keys (a cut) share a time", Index)
-            );
-        }
-        if (Key.FovYDeg.has_value() && (Track.Type != SequenceTrackType::Camera || !(*Key.FovYDeg > 0.0f))) {
-            return core::Fail(
-                core::ErrorCode::InvalidData,
-                std::format("keys[{}].fov_y_deg: only a Camera key has one, above 0", Index)
-            );
-        }
-    }
-    return {};
-}
-
-}  // namespace
-
-core::Result<SequenceDescription> SequenceFormat::Parse(const core::Json& Root, std::string_view Path) {
-    core::JsonObjectReader Reader(Root, std::string(Path));
-    i32 SchemaVersion = 0;
-    SequenceDescription Out{};
-    Reader.ReadRequired("schema_version", SchemaVersion);
-    Reader.Read("lock_player_input", Out.LockPlayerInput);
-    Reader.Read("hold_at_end", Out.HoldAtEnd);
-    Reader.ReadArray("tracks", Out.Tracks, [](core::JsonObjectReader& Item, SequenceTrack& Track) {
-        Item.Read("name", Track.Name);
-        Item.ReadRequired("type", Track.Type);
-        Item.Read("clip", Track.Clip);
-        Item.Read("sound", Track.Sound);
-        Item.Read("offset_sec", Track.OffsetSec);
-        Item.ReadArray("keys", Track.Keys, [](core::JsonObjectReader& KeyItem, SequenceKey& Key) {
-            core::Vec3 PitchYawRollDeg{0.0f};
-            KeyItem.ReadRequired("time_sec", Key.TimeSec);
-            KeyItem.ReadRequired("position", Key.Position);
-            KeyItem.Read("rotation", PitchYawRollDeg);
-            KeyItem.Read("fov_y_deg", Key.FovYDeg);
-            Key.Rotation = core::QuatFromPitchYawRollDeg(PitchYawRollDeg);
-        });
-    });
-    if (!Reader.Has("tracks")) {
-        Reader.Fail("tracks", "is required (the camera, animation, light and audio tracks)");
-    }
-    if (core::Result<void> Read = Reader.Finish(); !Read) {
-        return core::Fail(std::move(Read).error());
-    }
-    if (SchemaVersion != SequenceSchemaVersion) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            std::format("{}.schema_version: expected {}", Path, SequenceSchemaVersion)
-        );
-    }
-    std::set<core::StringId> Names;
-    u32 Cameras = 0;
-    for (usize Index = 0; Index < Out.Tracks.size(); ++Index) {
-        const SequenceTrack& Track = Out.Tracks[Index];
-        if (core::Result<void> Checked = CheckTrack(Track); !Checked) {
-            return core::Fail(std::move(Checked).error().WithContext(std::format("{}.tracks[{}]", Path, Index)));
-        }
-        if (!Track.Name.IsEmpty() && !Names.insert(Track.Name).second) {
-            return core::Fail(
-                core::ErrorCode::InvalidData,
-                std::format("{}.tracks[{}].name: '{}' names another track too", Path, Index, Track.Name.GetText())
-            );
-        }
-        if (Track.Type == SequenceTrackType::Camera && ++Cameras > 1u) {
-            return core::Fail(
-                core::ErrorCode::InvalidData,
-                std::format("{}.tracks[{}]: one Camera track per sequence (cut with two keys at one time)", Path, Index)
-            );
-        }
-    }
-    return Out;
-}
-
-void SequenceFormat::Inspect(const Document& Sequence, core::Json& Out) {
-    core::Json Tracks = core::Json::MakeArray();
-    for (const SequenceTrack& Track : Sequence.Tracks) {
-        Tracks.PushBack({{"name", std::string(Track.Name.GetText())}, {"type", core::EnumName(Track.Type)}});
-    }
-    Out["tracks"] = std::move(Tracks);
-    Out["lock_player_input"] = Sequence.LockPlayerInput;
-    Out["hold_at_end"] = Sequence.HoldAtEnd;
-}
-
-SampledKey SampleSequenceKeys(const std::vector<SequenceKey>& Keys, f32 TimeSec) {
-    if (Keys.empty()) {
-        return {};
-    }
-    const auto After = std::ranges::upper_bound(Keys, TimeSec, {}, &SequenceKey::TimeSec);
-    if (After == Keys.begin()) {
-        return {.Position = Keys.front().Position, .Rotation = Keys.front().Rotation, .FovYDeg = Keys.front().FovYDeg};
-    }
-    const SequenceKey& From = *std::prev(After);
-    if (After == Keys.end()) {
-        return {.Position = From.Position, .Rotation = From.Rotation, .FovYDeg = From.FovYDeg};
-    }
-    const SequenceKey& To = *After;
-    const f32 Alpha = (TimeSec - From.TimeSec) / (To.TimeSec - From.TimeSec);
-    std::optional<f32> Fov = From.FovYDeg;
-    if (From.FovYDeg.has_value() && To.FovYDeg.has_value()) {
-        Fov = glm::mix(*From.FovYDeg, *To.FovYDeg, Alpha);
-    }
-    return {
-        .Position = glm::mix(From.Position, To.Position, Alpha),
-        .Rotation = glm::normalize(glm::slerp(From.Rotation, To.Rotation, Alpha)),
-        .FovYDeg = Fov,
-    };
-}
-
-u32 CountSequenceKeyCutsCrossed(const std::vector<SequenceKey>& Keys, f32 FromSec, f32 ToSec) {
-    u32 Cuts = 0;
-    for (usize Index = 1; Index < Keys.size(); ++Index) {
-        const f32 Time = Keys[Index].TimeSec;
-        if (Time == Keys[Index - 1].TimeSec && Time > FromSec && Time <= ToSec) {
-            ++Cuts;
-        }
-    }
-    return Cuts;
-}
 
 namespace {
 
@@ -219,10 +47,6 @@ struct PlayerTick {
     const SequenceDescription& Sequence;
     const SequenceTick& Tick;
 };
-
-[[nodiscard]] core::Quat CameraOrbitRotation(const core::Vec3& Euler) noexcept {
-    return core::QuatFromPitchYawRollDeg(glm::degrees(Euler));
-}
 
 [[nodiscard]] asset::AnimationAssetPtr LoadTrackClip(
     asset::AssetManager& Assets,
@@ -294,19 +118,11 @@ void OpenTrackMusic(
     if (TrackCache.Stream.IsValid() || TrackCache.AudioFailed || !Audio.IsInitialized()) {
         return;
     }
-    const std::string Cooked = Assets.ResolveCookedPath(Track.Sound.GetPath());
-    core::Result<std::vector<u8>> Bytes = Cooked.empty() ? Vfs.ReadBytes(Track.Sound.GetPath()) : Vfs.ReadBytes(Cooked);
-    if (!Bytes && !Cooked.empty()) {
-        Bytes = Vfs.ReadBytes(Track.Sound.GetPath());
-    }
-    if (!Bytes) {
-        TrackCache.AudioFailed = true;
-        PLANA_LOG_WARN("Sequence audio failed to open: {}", Bytes.error().Message);
-    } else if (
-        core::Result<audio::AudioStreamHandle> Opened =
-            Audio.OpenStreamFromMemory(std::move(*Bytes), Track.Sound.GetPath());
-        Opened
-    ) {
+    core::Result<std::vector<u8>> Bytes = ReadSoundFile(Vfs, Assets, Track.Sound);
+    core::Result<audio::AudioStreamHandle> Opened = Bytes
+        ? Audio.OpenStreamFromMemory(*std::move(Bytes), Track.Sound.GetPath())
+        : core::Result<audio::AudioStreamHandle>(core::Fail(std::move(Bytes).error()));
+    if (Opened) {
         TrackCache.Stream = *Opened;
     } else {
         TrackCache.AudioFailed = true;
@@ -332,8 +148,6 @@ struct SequenceLength {
     SequenceService& Sequences = World.GetResource<SequenceService>();
     audio::AudioEngine& Audio = World.GetResource<audio::AudioEngine>();
     asset::AssetManager& Assets = World.GetResource<asset::AssetManager>();
-    const world::AudioClock* const Clock = World.TryGetResource<world::AudioClock>();
-    const u32 SampleRate = (Clock != nullptr && Clock->SampleRate > 0u) ? Clock->SampleRate : core::AudioSampleRateHz;
     SequenceLength Length{};
     OutClips.assign(Sequence.Tracks.size(), nullptr);
     for (usize Index = 0; Index < Sequence.Tracks.size(); ++Index) {
@@ -353,9 +167,9 @@ struct SequenceLength {
             Length.Known =
                 Length.Known && (TrackCache.Stream.IsValid() || TrackCache.AudioFailed || !Audio.IsInitialized());
             if (TrackCache.Stream.IsValid()) {
-                const u64 LengthFrames = Audio.GetStreamLengthFrames(TrackCache.Stream);
-                const f64 EndSec =
-                    (static_cast<f64>(LengthFrames) / static_cast<f64>(SampleRate)) - static_cast<f64>(Track.OffsetSec);
+                const f64 LengthSec =
+                    static_cast<f64>(Audio.GetStreamLengthFrames(TrackCache.Stream)) / Audio.GetSampleRate();
+                const f64 EndSec = LengthSec - static_cast<f64>(Track.OffsetSec);
                 Length.DurationSec = std::max(Length.DurationSec, static_cast<f32>(std::max(0.0, EndSec)));
             }
         }
@@ -364,58 +178,56 @@ struct SequenceLength {
     return Length;
 }
 
+void PauseTracks(SequencePlayerCache& Cache, audio::AudioEngine& Audio) {
+    for (SequenceTrackCache& Track : Cache.Tracks) {
+        if (Track.Stream.IsValid() && Track.StreamPlaying) {
+            Audio.Pause(Track.Stream);
+        }
+        Track.StreamPlaying = false;
+    }
+}
+
+// The time of a playing sequence is the anchor's time plus what the audio clock moved since the anchor was set.
 [[nodiscard]] SequenceTick AdvanceSequenceClock(
     world::SequencePlayerRuntimeComponent& Run,
     SequencePlayerCache& Cache,
     audio::AudioEngine& Audio,
-    const world::AudioClock* Clock,
+    const world::AudioClock& Clock,
     const SequenceLength& Length,
     const std::optional<world::SequencePlayRequest>& Play
 ) {
-    const u64 ClockFrames = (Clock != nullptr) ? Clock->Frames : 0u;
-    const u32 SampleRate = (Clock != nullptr && Clock->SampleRate > 0u) ? Clock->SampleRate : core::AudioSampleRateHz;
-    Run.DurationSec = Length.DurationSec;
-    SequenceTick Tick{.PreviousTimeSec = Run.TimeSec};
-    if (Play.has_value() && !Play->TimeSec.has_value()) {
+    const auto AnchorAt = [&](f32 TimeSec) {
+        Run.AnchorTimeSec = static_cast<f64>(TimeSec);
+        Run.AnchorClockFrames = Clock.Frames;
+        Run.Anchored = true;
+    };
+    const bool Seeks = Play.has_value() && Play->TimeSec.has_value();
+    SequenceTick Tick{.PreviousTimeSec = Run.TimeSec, .Discontinuity = Seeks};
+    if (Play.has_value()) {
         Run.Started = true;
+        Run.AtEnd = Run.AtEnd && !Seeks;
         Run.Playing = !Play->Paused && !Run.AtEnd;
     }
-    if (Play.has_value() && Play->TimeSec.has_value()) {
-        Run.Started = true;
-        Run.AtEnd = false;
-        Run.Playing = !Play->Paused;
-        Run.AnchorTimeSec = static_cast<f64>(*Play->TimeSec);
-        Run.AnchorClockFrames = ClockFrames;
-        Run.Anchored = true;
+    if (Seeks) {
+        AnchorAt(*Play->TimeSec);
         ++Run.SeekCount;
-        Tick.Discontinuity = true;
-        for (SequenceTrackCache& Track : Cache.Tracks) {
-            if (Track.Stream.IsValid() && Track.StreamPlaying) {
-                Audio.Pause(Track.Stream);
-            }
-            Track.StreamPlaying = false;
-        }
+        PauseTracks(Cache, Audio);
     } else if (!Run.Anchored || !Run.Playing) {
-        Run.AnchorTimeSec = static_cast<f64>(Run.TimeSec);
-        Run.AnchorClockFrames = ClockFrames;
-        Run.Anchored = true;
+        AnchorAt(Run.TimeSec);
     }
-    Tick.Playing = Run.Playing;
-    if (Tick.Playing && ClockFrames >= Run.AnchorClockFrames) {
-        Run.TimeSec = static_cast<f32>(
-            Run.AnchorTimeSec + (static_cast<f64>(ClockFrames - Run.AnchorClockFrames) / static_cast<f64>(SampleRate))
-        );
-    } else {
-        Run.TimeSec = static_cast<f32>(Run.AnchorTimeSec);
+    f64 SinceAnchorSec = 0.0;
+    if (Run.Playing && Clock.Frames >= Run.AnchorClockFrames) {
+        SinceAnchorSec = static_cast<f64>(Clock.Frames - Run.AnchorClockFrames) / Clock.SampleRate;
     }
-    if (Tick.Playing && Length.Known && Run.TimeSec > Run.DurationSec) {
-        Tick.Playing = false;
+    Run.TimeSec = static_cast<f32>(Run.AnchorTimeSec + SinceAnchorSec);
+    Run.DurationSec = Length.DurationSec;
+    if (Run.Playing && Length.Known && Run.TimeSec > Run.DurationSec) {
         Run.Playing = false;
         Run.AtEnd = true;
         Run.TimeSec = Run.DurationSec;
-        Run.AnchorTimeSec = static_cast<f64>(Run.DurationSec);
-        Run.AnchorClockFrames = ClockFrames;
+        AnchorAt(Run.DurationSec);
     }
+    Tick.Playing = Run.Playing;
     Tick.TimeSec = Run.TimeSec;
     return Tick;
 }
@@ -510,7 +322,8 @@ void DriveCameraTrack(
         return;
     }
     const core::Vec3 Target{Values[0], Values[1], Values[2]};
-    const core::Quat Orientation = CameraOrbitRotation(core::Vec3{Values[3], Values[4], Values[5]});
+    const core::Quat Orientation =
+        core::QuatFromPitchYawRollDeg(glm::degrees(core::Vec3{Values[3], Values[4], Values[5]}));
     const core::Vec3 Position = Target + (Orientation * (core::Axis::Forward * Values[6]));
     const u32 Cuts = CutsSinceLastTick(At, [&Clip](f32 From, f32 To) {
         return anim::CountClipCutsCrossed(*Clip, From, To);
@@ -632,8 +445,7 @@ void StepPlayer(
 ) {
     SequenceService& Sequences = World.GetResource<SequenceService>();
     audio::AudioEngine& Audio = World.GetResource<audio::AudioEngine>();
-    const world::AudioClock* const Clock = World.TryGetResource<world::AudioClock>();
-    const u32 SampleRate = (Clock != nullptr && Clock->SampleRate > 0u) ? Clock->SampleRate : core::AudioSampleRateHz;
+    const world::AudioClock& Clock = World.GetResource<world::AudioClock>();
     const auto& Player = World.Get<world::SequencePlayerComponent>(Entity);
     auto& Run = World.Get<world::SequencePlayerRuntimeComponent>(Entity);
     const std::shared_ptr<const SequenceDescription> Loaded =
@@ -644,12 +456,12 @@ void StepPlayer(
         Run.ClipsReady = false;
         return;
     }
-    if (!Play.has_value() && Player.PlayOnStart && !Run.Started) {
+    const bool StartsByItself = !Play.has_value() && Player.PlayOnStart && !Run.Started;
+    if (StartsByItself) {
         Run.Started = true;
         Run.Playing = true;
-        WarnUnboundTracks(World, Player, *Loaded);
     }
-    if (Play.has_value() && (Play->TimeSec.has_value() || !Run.Started)) {
+    if (StartsByItself || (Play.has_value() && (Play->TimeSec.has_value() || !Run.Started))) {
         WarnUnboundTracks(World, Player, *Loaded);
     }
     std::vector<asset::AnimationAssetPtr> Clips;
@@ -667,7 +479,7 @@ void StepPlayer(
         .Sequence = *Loaded,
         .Tick = Tick,
     };
-    DriveTracks(At, Clips, SampleRate);
+    DriveTracks(At, Clips, Clock.SampleRate);
 }
 
 void StepSequences(SequenceWorld& World) {
@@ -706,12 +518,7 @@ void SequenceService::Step(SequenceWorld& World) {
         const auto Play = Plays.find(Entity);
         auto& Run = World.Get<world::SequencePlayerRuntimeComponent>(Entity);
         const bool WasAtEnd = Run.AtEnd;
-        StepPlayer(
-            World,
-            Entity,
-            Play != Plays.end() ? std::optional<world::SequencePlayRequest>{Play->second} : std::nullopt,
-            Players[Entity]
-        );
+        StepPlayer(World, Entity, Play != Plays.end() ? std::optional(Play->second) : std::nullopt, Players[Entity]);
         if (Run.AtEnd && (!WasAtEnd || Play != Plays.end())) {
             World.WriteMessage(
                 world::SequenceFinishedMessage{
