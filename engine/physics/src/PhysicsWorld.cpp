@@ -2,12 +2,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cmath>
-#include <cstdio>
-#include <cstring>
-#include <format>
-#include <limits>
-#include <map>
 #include <mutex>
 #include <string>
 #include <string_view>
@@ -15,15 +9,12 @@
 
 #include "PhysicsWorldInternal.h"
 #include "PhysicsWriteKey.h"
-#include "plana/asset/BuiltinPrimitives.h"
 #include "plana/core/Assert.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
-#include "plana/core/Profiler.h"
 #include "plana/physics/PhysicsRequests.h"
 #include "plana/world/Components.h"
-#include "plana/world/DebugDrawBuffer.h"
 
 namespace plana::physics {
 
@@ -57,6 +48,12 @@ void ReleaseJoltGlobalTypes() noexcept {
 
 }  // namespace
 
+void RemoveBody(JoltSimulationState& Sim, const TrackedBodyRecord& Record) {
+    JPH::BodyInterface& Bodies = Sim.JoltSystem.GetBodyInterface();
+    Bodies.RemoveBody(Record.BodyId);
+    Bodies.DestroyBody(Record.BodyId);
+}
+
 SurfaceType ExtractMaterialSurface(const JPH::PhysicsMaterial* Material) noexcept {
     if (Material == nullptr || Material == JPH::PhysicsMaterial::sDefault.GetPtr()) {
         return SurfaceType::Default;
@@ -77,33 +74,19 @@ std::vector<CollisionMessage> WorldContactListener::DrainSortedEvents() {
         Drained.swap(Pending);
     }
 
-    std::ranges::sort(Drained, [](const CollisionMessage& Lhs, const CollisionMessage& Rhs) {
-        if (Lhs.EntityA.Entity != Rhs.EntityA.Entity) {
-            return Lhs.EntityA.Entity < Rhs.EntityA.Entity;
-        }
-        if (Lhs.EntityB.Entity != Rhs.EntityB.Entity) {
-            return Lhs.EntityB.Entity < Rhs.EntityB.Entity;
-        }
-        if (Lhs.NormalImpulseNs != Rhs.NormalImpulseNs) {
-            return Lhs.NormalImpulseNs > Rhs.NormalImpulseNs;
-        }
-        if (Lhs.RelativeSpeedMps != Rhs.RelativeSpeedMps) {
-            return Lhs.RelativeSpeedMps > Rhs.RelativeSpeedMps;
-        }
-        if (Lhs.SurfaceA != Rhs.SurfaceA) {
-            return Lhs.SurfaceA < Rhs.SurfaceA;
-        }
-        if (Lhs.SurfaceB != Rhs.SurfaceB) {
-            return Lhs.SurfaceB < Rhs.SurfaceB;
-        }
-        if (Lhs.ContactPoint.X != Rhs.ContactPoint.X) {
-            return Lhs.ContactPoint.X < Rhs.ContactPoint.X;
-        }
-        if (Lhs.ContactPoint.Y != Rhs.ContactPoint.Y) {
-            return Lhs.ContactPoint.Y < Rhs.ContactPoint.Y;
-        }
-        return Lhs.ContactPoint.Z < Rhs.ContactPoint.Z;
-    });
+    const auto SortKey = [](const CollisionMessage& Contact) {
+        const core::WorldPosition64& Point = Contact.ContactPoint;
+        return std::tuple(
+            Contact.EntityA.Entity,
+            Contact.EntityB.Entity,
+            -Contact.NormalImpulseNs,
+            -Contact.RelativeSpeedMps,
+            Contact.SurfaceA,
+            Contact.SurfaceB,
+            std::tie(Point.X, Point.Y, Point.Z)
+        );
+    };
+    std::ranges::sort(Drained, std::ranges::less{}, SortKey);
     return Drained;
 }
 
@@ -178,20 +161,14 @@ SurfaceType JoltSimulationState::ResolveSubShapeSurface(
     }
     const auto Found = BodiesByEntity.find(world::EntityId::Unpack64(Body.GetUserData()));
     if (Found != BodiesByEntity.end()) {
-        return Found->second.Surface;
+        return Found->second.LastCollider.Surface;
     }
     return SurfaceType::Default;
 }
 
 JPH::BodyID JoltSimulationState::FindBodyId(world::EntityId Entity) const noexcept {
-    if (!Entity.IsValid()) {
-        return JPH::BodyID{};
-    }
     const auto Found = BodiesByEntity.find(Entity);
-    if (Found == BodiesByEntity.end()) {
-        return JPH::BodyID{};
-    }
-    return Found->second.BodyId;
+    return Found != BodiesByEntity.end() ? Found->second.BodyId : JPH::BodyID{};
 }
 
 CompiledPhysicsLayers CompiledPhysicsLayers::Compile(const PhysicsLayersTuningParams& Tuning) {
@@ -260,36 +237,25 @@ CompiledPhysicsLayers CompiledPhysicsLayers::Compile(const PhysicsLayersTuningPa
     return Out;
 }
 
-u8 PhysicsWorld::ImplState::ResolveLayerIndex(core::StringId Layer) const {
+std::optional<u8> PhysicsWorld::ImplState::FindLayerOrWarn(core::StringId Layer, std::string_view Consequence) const {
     const core::StringId Effective = Layer.IsEmpty() ? DefaultPhysicsLayer : Layer;
-    if (const std::optional<u8> Found = CompiledLayers.FindIndex(Effective); Found.has_value()) {
-        return *Found;
-    }
-    bool ShouldWarn = false;
-    {
+    const std::optional<u8> Found = CompiledLayers.FindIndex(Effective);
+    if (!Found) {
         std::scoped_lock Lock(WarnedLayersMutex);
-        ShouldWarn = WarnedUnknownLayers.insert(Effective).second;
+        if (WarnedUnknownLayers.insert(Effective).second) {
+            PLANA_LOG_WARN("Unknown physics layer '{}'{}", Effective.GetText(), Consequence);
+        }
     }
-    if (ShouldWarn) {
-        PLANA_LOG_WARN("Unknown physics layer '{}'; falling back to 'default'", Effective.GetText());
-    }
-    return CompiledPhysicsLayers::DefaultIndex;
+    return Found;
+}
+
+u8 PhysicsWorld::ImplState::ResolveLayerIndex(core::StringId Layer) const {
+    return FindLayerOrWarn(Layer, "; falling back to 'default'").value_or(CompiledPhysicsLayers::DefaultIndex);
 }
 
 u32 PhysicsWorld::ImplState::ResolveLayerBit(core::StringId Layer) const {
-    const core::StringId Effective = Layer.IsEmpty() ? DefaultPhysicsLayer : Layer;
-    if (const std::optional<u8> Found = CompiledLayers.FindIndex(Effective); Found.has_value()) {
-        return 1u << *Found;
-    }
-    bool ShouldWarn = false;
-    {
-        std::scoped_lock Lock(WarnedLayersMutex);
-        ShouldWarn = WarnedUnknownLayers.insert(Effective).second;
-    }
-    if (ShouldWarn) {
-        PLANA_LOG_WARN("Unknown physics layer '{}' in query mask; ignoring it", Effective.GetText());
-    }
-    return 0u;
+    const std::optional<u8> Index = FindLayerOrWarn(Layer, " in query mask; ignoring it");
+    return Index ? 1u << *Index : 0u;
 }
 
 PhysicsWorld::PhysicsWorld()
@@ -365,13 +331,13 @@ void PhysicsWorld::CreateSimulationState(core::JobSystem& InJobSystem, asset::As
     Impl->Sim = std::move(NewSim);
 }
 
-bool PhysicsWorld::Initialize(
+void PhysicsWorld::Initialize(
     core::JobSystem& InJobSystem,
     asset::AssetManager* InAssetManager,
     const PhysicsWorldConfig& InConfig
 ) {
     if (Impl->Sim != nullptr) {
-        return true;
+        return;
     }
 
     AcquireJoltGlobalTypes();
@@ -379,7 +345,6 @@ bool PhysicsWorld::Initialize(
     Impl->Config = InConfig;
     CreateSimulationState(InJobSystem, InAssetManager);
     PLANA_LOG_INFO("Initialized Jolt PhysicsWorld (max_bodies={})", Impl->Config.MaxBodies);
-    return true;
 }
 
 void PhysicsWorld::Shutdown() {
@@ -418,11 +383,9 @@ void PhysicsWorld::DestroyAllBodies() {
     DestroyAllTrackedRagdolls(Sim);
     DestroyAllTrackedCharacters(Sim);
 
-    JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
     for (const auto& [Entity, Record] : Sim.BodiesByEntity) {
-        if (Record.Owner == BodyOwnerKind::StandaloneCollider && !Record.BodyId.IsInvalid()) {
-            BodyInterface.RemoveBody(Record.BodyId);
-            BodyInterface.DestroyBody(Record.BodyId);
+        if (Record.Owner == BodyOwnerKind::StandaloneCollider) {
+            RemoveBody(Sim, Record);
         }
     }
     Sim.BodiesByEntity.clear();
@@ -435,82 +398,27 @@ void PhysicsWorld::AddImpulse(world::EntityId Entity, const core::Vec3& ImpulseN
         return;
     }
     JoltSimulationState& Sim = *Impl->Sim;
-    if (const auto RagdollIt = Sim.RagdollsByEntity.find(Entity);
-        RagdollIt != Sim.RagdollsByEntity.end() && RagdollIt->second->RagdollInstance != nullptr) {
-        JPH::Ragdoll& JoltRagdoll = *RagdollIt->second->RagdollInstance;
-        const usize LimbCount = std::max<usize>(1u, JoltRagdoll.GetBodyCount());
-        JoltRagdoll.AddImpulse(ToJoltVec3(ImpulseNs / static_cast<f32>(LimbCount)));
+    if (const auto Ragdoll = Sim.RagdollsByEntity.find(Entity); Ragdoll != Sim.RagdollsByEntity.end()) {
+        Ragdoll->second->RagdollInstance->AddImpulse(ToJoltVec3(ImpulseNs / static_cast<f32>(RagdollLimbCount)));
         return;
     }
     const JPH::BodyID BodyId = Sim.FindBodyId(Entity);
-    if (!BodyId.IsInvalid()) {
-        Sim.JoltSystem.GetBodyInterface().AddImpulse(BodyId, ToJoltVec3(ImpulseNs));
-    }
-}
-
-void PhysicsWorld::SetLinearVelocity(world::EntityId Entity, const core::Vec3& LinearVelocityMps) {
-    if (!IsInitialized() || !Entity.IsValid()) {
+    if (BodyId.IsInvalid()) {
+        PLANA_LOG_WARN("An impulse on entity {} does nothing: it has no physics body", Entity.Pack64());
         return;
     }
-    JoltSimulationState& Sim = *Impl->Sim;
-    const JPH::BodyID BodyId = Sim.FindBodyId(Entity);
-    if (!BodyId.IsInvalid()) {
-        Sim.JoltSystem.GetBodyInterface().SetLinearVelocity(BodyId, ToJoltVec3(LinearVelocityMps));
-    }
+    Sim.JoltSystem.GetBodyInterface().AddImpulse(BodyId, ToJoltVec3(ImpulseNs));
 }
 
 core::Vec3 PhysicsWorld::GetLinearVelocity(world::EntityId Entity) const {
-    if (!IsInitialized() || !Entity.IsValid()) {
-        return core::Vec3{0.0f, 0.0f, 0.0f};
-    }
-    const JoltSimulationState& Sim = *Impl->Sim;
-    const JPH::BodyID BodyId = Sim.FindBodyId(Entity);
-    if (!BodyId.IsInvalid()) {
-        return FromJoltVec3(Sim.JoltSystem.GetBodyInterface().GetLinearVelocity(BodyId));
-    }
-    return core::Vec3{0.0f, 0.0f, 0.0f};
-}
-
-core::Vec3 PhysicsWorld::GetAngularVelocity(world::EntityId Entity) const {
-    if (!IsInitialized() || !Entity.IsValid()) {
-        return core::Vec3{0.0f, 0.0f, 0.0f};
-    }
-    const JoltSimulationState& Sim = *Impl->Sim;
-    const JPH::BodyID BodyId = Sim.FindBodyId(Entity);
-    if (!BodyId.IsInvalid()) {
-        return FromJoltVec3(Sim.JoltSystem.GetBodyInterface().GetAngularVelocity(BodyId));
-    }
-    return core::Vec3{0.0f, 0.0f, 0.0f};
+    const JPH::BodyID BodyId = IsInitialized() ? Impl->Sim->FindBodyId(Entity) : JPH::BodyID{};
+    return BodyId.IsInvalid() ? core::Vec3{0.0f}
+                              : FromJoltVec3(Impl->Sim->JoltSystem.GetBodyInterface().GetLinearVelocity(BodyId));
 }
 
 bool PhysicsWorld::IsBodyActive(world::EntityId Entity) const {
-    if (!IsInitialized() || !Entity.IsValid()) {
-        return false;
-    }
-    const JoltSimulationState& Sim = *Impl->Sim;
-    const JPH::BodyID BodyId = Sim.FindBodyId(Entity);
-    if (!BodyId.IsInvalid()) {
-        return Sim.JoltSystem.GetBodyInterface().IsActive(BodyId);
-    }
-    return false;
-}
-
-void PhysicsWorld::ActivateBody(world::EntityId Entity) {
-    if (!IsInitialized() || !Entity.IsValid()) {
-        return;
-    }
-    JoltSimulationState& Sim = *Impl->Sim;
-    const JPH::BodyID BodyId = Sim.FindBodyId(Entity);
-    if (!BodyId.IsInvalid()) {
-        Sim.JoltSystem.GetBodyInterface().ActivateBody(BodyId);
-    }
-}
-
-usize PhysicsWorld::GetLastStepContactCount() const noexcept {
-    if (!IsInitialized()) {
-        return 0;
-    }
-    return Impl->Sim->LastContacts.size();
+    const JPH::BodyID BodyId = IsInitialized() ? Impl->Sim->FindBodyId(Entity) : JPH::BodyID{};
+    return !BodyId.IsInvalid() && Impl->Sim->JoltSystem.GetBodyInterface().IsActive(BodyId);
 }
 
 u32 PhysicsWorld::GetActiveBodyCount() const noexcept {
@@ -527,7 +435,7 @@ u32 PhysicsWorld::GetTotalBodyCount() const noexcept {
     return Impl->Sim->JoltSystem.GetNumBodies();
 }
 
-core::Json PhysicsWorld::Inspect() const {
+core::Json PhysicsWorld::Inspect(const world::World& TargetWorld) const {
     if (!IsInitialized()) {
         return core::Json{
             {"subsystem", "plana::physics::PhysicsWorld"},
@@ -550,8 +458,8 @@ core::Json PhysicsWorld::Inspect() const {
         {"tracked_entities", Sim.BodiesByEntity.size()},
         {"tracked_characters", Sim.CharactersByEntity.size()},
         {"tracked_ragdolls", Sim.RagdollsByEntity.size()},
-        {"characters", InspectCharacters(Sim)},
-        {"ragdolls", InspectRagdolls(Sim)},
+        {"characters", InspectCharacters(Sim, TargetWorld)},
+        {"ragdolls", InspectRagdolls(Sim, TargetWorld)},
         {"last_step_contacts", Sim.LastContacts.size()},
         {"surface_revision", Impl->SurfacesRevision},
     };
@@ -575,31 +483,30 @@ core::Json PhysicsWorld::InspectEntity(const world::World& TargetWorld, world::E
 
     if (const auto BodyIt = Sim.BodiesByEntity.find(Entity); BodyIt != Sim.BodiesByEntity.end()) {
         const TrackedBodyRecord& Record = BodyIt->second;
-        const bool Active = !Record.BodyId.IsInvalid() && Sim.JoltSystem.GetBodyInterface().IsActive(Record.BodyId);
+        const JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
+        const core::Vec3 LinearVelocity = FromJoltVec3(BodyInterface.GetLinearVelocity(Record.BodyId));
+        const core::Vec3 AngularVelocity = FromJoltVec3(BodyInterface.GetAngularVelocity(Record.BodyId));
         Out["rigid_body"] = {
             {"jolt_body_id", Record.BodyId.GetIndexAndSequenceNumber()},
-            {"active", Active},
+            {"active", BodyInterface.IsActive(Record.BodyId)},
             {"layer", std::string(Record.Layer.GetText())},
-            {"surface", std::string(core::EnumName(Record.Surface))},
-            {"linear_velocity",
-             {Record.LastLinearVelocity.x, Record.LastLinearVelocity.y, Record.LastLinearVelocity.z}},
-            {"angular_velocity",
-             {Record.LastAngularVelocity.x, Record.LastAngularVelocity.y, Record.LastAngularVelocity.z}},
+            {"surface", std::string(core::EnumName(Record.LastCollider.Surface))},
+            {"linear_velocity", {LinearVelocity.x, LinearVelocity.y, LinearVelocity.z}},
+            {"angular_velocity", {AngularVelocity.x, AngularVelocity.y, AngularVelocity.z}},
         };
     }
 
+    const auto* CharacterRun = TargetWorld.TryGet<CharacterControllerRuntimeComponent>(Entity);
     if (const auto CharacterIt = Sim.CharactersByEntity.find(Entity);
-        CharacterIt != Sim.CharactersByEntity.end() && CharacterIt->second != nullptr) {
-        const TrackedCharacterRecord& CharacterRecord = *CharacterIt->second;
+        CharacterIt != Sim.CharactersByEntity.end() && CharacterRun != nullptr) {
         Out["character"] = {
-            {"state", core::EnumName(CharacterRecord.CachedState)},
-            {"grounded", CharacterRecord.CachedGrounded},
-            {"applied_crouch_shape", CharacterRecord.AppliedCrouchShape},
+            {"state", core::EnumName(CharacterRun->State)},
+            {"grounded", CharacterRun->IsGrounded},
+            {"applied_crouch_shape", CharacterIt->second->AppliedCrouchShape},
         };
     }
 
-    if (const auto RagdollIt = Sim.RagdollsByEntity.find(Entity);
-        RagdollIt != Sim.RagdollsByEntity.end() && RagdollIt->second != nullptr) {
+    if (const auto RagdollIt = Sim.RagdollsByEntity.find(Entity); RagdollIt != Sim.RagdollsByEntity.end()) {
         const TrackedRagdollRecord& RagdollRecord = *RagdollIt->second;
         core::Json LimbsArray = core::Json::MakeArray();
         for (const RagdollLimbPose& Limb : RagdollRecord.LimbPoses) {
@@ -612,7 +519,7 @@ core::Json PhysicsWorld::InspectEntity(const world::World& TargetWorld, world::E
             });
         }
         Out["ragdoll"] = {
-            {"active_physics", RagdollRecord.RagdollInstance != nullptr},
+            {"active_physics", true},
             {"group_id", RagdollRecord.GroupId},
             {"limbs", std::move(LimbsArray)},
         };

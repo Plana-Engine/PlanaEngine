@@ -5,4 +5,6 @@ Input gameplay.end_player_joins
     <- first_person_sample.spawn_player (Before in first_person_sample.spawn_player)
 PrePhysics first_person_sample.fire_projectiles
     <- gameplay.kinematic_mover (reads Transform)
+PrePhysics first_person_sample.show_first_person_models
+    <- first_person_sample.fire_projectiles (reads ProjectileLauncher)
 PostPhysics first_person_sample.record_projectile_hits

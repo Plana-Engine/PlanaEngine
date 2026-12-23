@@ -20,7 +20,7 @@ const core::TypeDescriptor& GraphicsSettingsResource::DescribeType() {
         core::TypeBuilder<GraphicsSettingsResource>(
             "The player's graphics quality (save://settings.json); change it with GraphicsSettingsRequest"
         )
-            .EnumField("Quality", &GraphicsSettingsResource::Quality)
+            .Field("Quality", &GraphicsSettingsResource::Quality)
             .Describe("Low and Medium cap the costly render tuning values; High keeps them")
             .ReadOnly()
             .Build();
@@ -32,7 +32,7 @@ const core::TypeDescriptor& GraphicsSettingsRequest::DescribeType() {
         core::TypeBuilder<GraphicsSettingsRequest>(
             "Sets the player's graphics quality; the runtime keeps it in save://settings.json"
         )
-            .EnumField("Quality", &GraphicsSettingsRequest::Quality)
+            .Field("Quality", &GraphicsSettingsRequest::Quality)
             .Describe("Low, Medium or High")
             .Build();
     return Descriptor;
@@ -79,11 +79,7 @@ core::Result<PlayerSettings> PlayerSettingsFromJson(
     core::Json GraphicsSection;
     core::JsonObjectReader Reader(Root, "settings");
     Reader.Read("schema_version", Version);
-    if (!Reader.Has("graphics")) {
-        Reader.Fail("graphics", "is required");
-    } else {
-        Reader.ReadRaw("graphics", GraphicsSection);
-    }
+    Reader.ReadRequired("graphics", GraphicsSection);
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(std::move(Read).error());
     }

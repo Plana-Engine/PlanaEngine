@@ -17,6 +17,7 @@
 
 #include "plana/core/ByteIo.h"
 #include "plana/core/JobSystem.h"
+#include "plana/core/Log.h"
 #include "plana/core/Uuid.h"
 
 namespace plana::navigation {
@@ -137,18 +138,8 @@ core::Result<Tiles> Partition(std::span<const core::Vec3> Triangles, const Navig
     return Grid;
 }
 
-core::Result<CompactHeightfieldPointer> Rasterize(
-    std::span<const core::Vec3> Triangles,
-    const NavigationMeshConfig& Config,
-    TileKey Key,
-    rcConfig& Settings
-) {
-    const auto VertexCount = static_cast<i32>(Triangles.size());
-    const i32 TriangleCount = VertexCount / 3;
-    const f32* Vertices = &Triangles[0].x;
-    std::vector<i32> Indices(Triangles.size());
-    std::ranges::iota(Indices, 0);
-
+rcConfig MakeTileSettings(std::span<const core::Vec3> Triangles, const NavigationMeshConfig& Config, TileKey Key) {
+    rcConfig Settings{};
     Settings.cs = CellSizeOf(Config);
     Settings.ch = Config.CellHeightM;
     Settings.walkableSlopeAngle = Config.MaxSlope.Value;
@@ -162,7 +153,7 @@ core::Result<CompactHeightfieldPointer> Rasterize(
     Settings.maxVertsPerPoly = MaxVerticesPerPolygon;
     Settings.detailSampleDist = DetailSampleDistanceCells * Settings.cs;
     Settings.detailSampleMaxError = DetailSampleMaxErrorCells * Config.CellHeightM;
-    rcCalcBounds(Vertices, VertexCount, Settings.bmin, Settings.bmax);
+    rcCalcBounds(&Triangles[0].x, static_cast<i32>(Triangles.size()), Settings.bmin, Settings.bmax);
     Settings.tileSize = Config.TileSizeCells;
     Settings.borderSize = BorderCells;
     Settings.width = Settings.height = Settings.tileSize + 2 * BorderCells;
@@ -173,6 +164,15 @@ core::Result<CompactHeightfieldPointer> Rasterize(
     Settings.bmin[2] = static_cast<f32>(Key.second) * Size - Border;
     Settings.bmax[0] = static_cast<f32>(Key.first + 1) * Size + Border;
     Settings.bmax[2] = static_cast<f32>(Key.second + 1) * Size + Border;
+    return Settings;
+}
+
+core::Result<CompactHeightfieldPointer> Rasterize(std::span<const core::Vec3> Triangles, const rcConfig& Settings) {
+    const auto VertexCount = static_cast<i32>(Triangles.size());
+    const i32 TriangleCount = VertexCount / 3;
+    const f32* Vertices = &Triangles[0].x;
+    std::vector<i32> Indices(Triangles.size());
+    std::ranges::iota(Indices, 0);
 
     rcContext Context(false);
     const HeightfieldPointer Heightfield(rcAllocHeightfield());
@@ -325,8 +325,8 @@ core::Result<std::shared_ptr<const HeightLayers>> MakeLayers(
             "navigation obstacle layers require tiles of at most 255 cells"
         );
     }
-    rcConfig Settings{};
-    auto Compact = Rasterize(Source.Triangles, Config, Key, Settings);
+    const rcConfig Settings = MakeTileSettings(Source.Triangles, Config, Key);
+    auto Compact = Rasterize(Source.Triangles, Settings);
     if (!Compact) {
         return core::Fail(Compact.error());
     }
@@ -440,8 +440,8 @@ std::vector<NavigationObstacle> BoxesAt(
 }
 
 core::Result<void> BakeTile(TileKey Key, Tile& Target, const NavigationMeshConfig& Config) {
-    rcConfig Settings{};
-    auto Compact = Rasterize(Target.Triangles, Config, Key, Settings);
+    const rcConfig Settings = MakeTileSettings(Target.Triangles, Config, Key);
+    auto Compact = Rasterize(Target.Triangles, Settings);
     if (!Compact) {
         return core::Fail(Compact.error());
     }
@@ -547,14 +547,20 @@ bool ReadLayers(std::span<const u8>& Bytes, u64 Count, const NavigationMeshConfi
     return true;
 }
 
-Tiles Restore(std::span<const u8> Bytes, const NavigationMeshConfig& Config, const Tiles& Grid) {
+// Empty when the cooked bytes cannot be used: every tile is then baked again.
+Tiles RestoreCookedTiles(std::span<const u8> Bytes, const NavigationMeshConfig& Config, const Tiles& Grid) {
     const auto Checksum = core::ReadPod<u64>(Bytes);
     if (!Checksum) {
         return {};
     }
     Bytes = Bytes.subspan(sizeof(u64));
     const auto Header = core::ReadPod<BakeHeader>(Bytes);
-    if (!Header || *Header != BakeHeader{.Config = Config} || Fingerprint(Bytes) != *Checksum) {
+    if (!Header || *Header != BakeHeader{.Config = Config}) {
+        PLANA_LOG_WARN("The cooked navigation mesh is of another version or for other agent settings; baking it again");
+        return {};
+    }
+    if (Fingerprint(Bytes) != *Checksum) {
+        PLANA_LOG_WARN("The cooked navigation mesh is damaged; baking it again");
         return {};
     }
     Bytes = Bytes.subspan(sizeof(BakeHeader));
@@ -702,7 +708,7 @@ core::Result<NavigationMesh> NavigationMesh::Build(
     const Tiles* Cache = Previous != nullptr && Previous->Self->Config == Config ? &Previous->Self->Grid : nullptr;
     Tiles Saved;
     if (Cache == nullptr && !Cooked.empty()) {
-        Saved = Restore(Cooked, Config, *Grid);
+        Saved = RestoreCookedTiles(Cooked, Config, *Grid);
         for (auto& [Key, Entry] : Saved) {
             Entry->Triangles = std::move(Grid->at(Key)->Triangles);
             Grid->at(Key) = Entry;

@@ -131,7 +131,7 @@ public:
 
     static void RegisterComponents(world::World& TargetWorld);
 
-    [[nodiscard]] bool Initialize(
+    void Initialize(
         core::JobSystem& InJobSystem,
         asset::AssetManager* InAssetManager = nullptr,
         const PhysicsWorldConfig& InConfig = {}
@@ -183,13 +183,8 @@ public:
     [[nodiscard]] NavigationGeometry CollectNavigationGeometry() const;
 
     void AddImpulse(world::EntityId Entity, const core::Vec3& ImpulseNs);
-    void SetLinearVelocity(world::EntityId Entity, const core::Vec3& LinearVelocityMps);
     [[nodiscard]] core::Vec3 GetLinearVelocity(world::EntityId Entity) const;
-    [[nodiscard]] core::Vec3 GetAngularVelocity(world::EntityId Entity) const;
     [[nodiscard]] bool IsBodyActive(world::EntityId Entity) const;
-    void ActivateBody(world::EntityId Entity);
-
-    [[nodiscard]] usize GetLastStepContactCount() const noexcept;
 
     void EmitDebugDraw(
         PhysicsDebugDrawWorld TargetWorld,
@@ -201,7 +196,7 @@ public:
     [[nodiscard]] u32 GetActiveBodyCount() const noexcept;
     [[nodiscard]] u32 GetTotalBodyCount() const noexcept;
 
-    [[nodiscard]] core::Json Inspect() const;
+    [[nodiscard]] core::Json Inspect(const world::World& TargetWorld) const;
     [[nodiscard]] core::Json InspectEntity(const world::World& TargetWorld, world::EntityId Entity) const;
 
     struct ImplState;

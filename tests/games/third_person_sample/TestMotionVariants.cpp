@@ -18,7 +18,7 @@ namespace {
 using namespace plana;
 
 [[nodiscard]] core::Json ParseText(std::string_view Text) {
-    std::optional<core::Json> Root = core::Json::Parse(Text);
+    core::Result<core::Json> Root = core::Json::Parse(Text);
     REQUIRE(Root.has_value());
     return Root.value_or(core::Json{});
 }

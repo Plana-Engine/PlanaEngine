@@ -4,11 +4,10 @@
   "scene_name": "first_person_gun",
   "entities": [
     {
-      "name": "Gun",
+      "name": "FirstPersonGun",
       "components": {
         "Transform": {},
-        "ProjectileLauncher": {
-          "impact_effect": "game://prefabs/impact_debris.prefab.json",
+        "FirstPersonModel": {
           "muzzle_flash": "MuzzleFlash"
         },
         "Tag": {
@@ -20,7 +19,7 @@
       "name": "GunSlide",
       "components": {
         "ChildOf": {
-          "parent": "Gun"
+          "parent": "FirstPersonGun"
         },
         "MaterialOverride": {
           "tint_color": [0.3, 0.31, 0.33, 1.0]
@@ -42,7 +41,7 @@
       "name": "GunFrame",
       "components": {
         "ChildOf": {
-          "parent": "Gun"
+          "parent": "FirstPersonGun"
         },
         "MaterialOverride": {
           "tint_color": [0.1, 0.1, 0.11, 1.0]
@@ -64,7 +63,7 @@
       "name": "GunGrip",
       "components": {
         "ChildOf": {
-          "parent": "Gun"
+          "parent": "FirstPersonGun"
         },
         "MaterialOverride": {
           "tint_color": [0.1, 0.1, 0.11, 1.0]
@@ -87,7 +86,7 @@
       "name": "GunSight",
       "components": {
         "ChildOf": {
-          "parent": "Gun"
+          "parent": "FirstPersonGun"
         },
         "MaterialOverride": {
           "tint_color": [0.1, 0.1, 0.11, 1.0]
@@ -109,7 +108,7 @@
       "name": "GunBarrel",
       "components": {
         "ChildOf": {
-          "parent": "Gun"
+          "parent": "FirstPersonGun"
         },
         "MaterialOverride": {
           "tint_color": [0.95, 0.55, 0.18, 1.0]
@@ -132,7 +131,7 @@
       "name": "MuzzleFlash",
       "components": {
         "ChildOf": {
-          "parent": "Gun"
+          "parent": "FirstPersonGun"
         },
         "ParticleEffect": {
           "effect_path": "game://particles/muzzle_flash.particle.json"

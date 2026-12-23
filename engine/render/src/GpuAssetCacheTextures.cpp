@@ -74,7 +74,7 @@ u32 GpuAssetCache::ImplState::ResolveTextureBindless(
     auto& Entry = TexturesByPath[Key];
     Entry.LastUseMark = UseMark;
     const asset::AssetLoadState State =
-        Entry.CpuLease.IsValid() ? Assets.GetTextureState(Entry.CpuLease.Get()) : asset::AssetLoadState::Unloaded;
+        Entry.CpuLease.IsValid() ? Assets.GetState(Entry.CpuLease.Get()) : asset::AssetLoadState::Unloaded;
     if (State == asset::AssetLoadState::Unloaded) {
         Entry.CpuLease = WaitIfLoading ? Assets.LoadTextureSync(Key) : Assets.LoadTextureAsync(Key);
     } else if (WaitIfLoading && State == asset::AssetLoadState::Loading) {

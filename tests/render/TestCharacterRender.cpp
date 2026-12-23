@@ -670,7 +670,7 @@ TEST_CASE(
 ) {
     const test::ScopedTemporaryDirectory Folder("lut_cache");
     platform::VirtualFileSystem Vfs;
-    REQUIRE(Vfs.Initialize({.CustomContentRoot = Folder.Path.generic_string()}));
+    Vfs.Initialize({.CustomContentRoot = Folder.Path.generic_string()});
     REQUIRE(Vfs.WriteTextAtomic(
         "engine://looks/identity.cube",
         "LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n"

@@ -104,6 +104,10 @@ private:
     };
 
     [[nodiscard]] bool TryReserveInFlight(u32 JobCount, std::string_view Caller);
+    void LetWaitersSeeNewState();
+    [[nodiscard]] u32 CallingWorkerIndex() const noexcept;
+    [[nodiscard]] u32 QueueForNextJobs(u32 JobCount);
+    void Enqueue(u32 QueueNumber, JobItem Job);
     void WorkerLoop(u32 WorkerIndex);
     [[nodiscard]] bool TryExecuteOneJob(u32 CallerWorkerIndex);
     [[nodiscard]] bool TryPopOrSteal(u32 CallerWorkerIndex, JobItem& OutJob);

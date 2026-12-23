@@ -147,34 +147,34 @@ void ApplyUpperBodyLayer(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
     } else if (Item.UpperLayerClip.Clip) {
         const f32 LayerDuration = std::max(0.0f, Item.UpperLayerClip.Clip->DurationSec);
         if (Action != Run.ActiveUpperBodyAction) {
-            if (!Item.UpperLayerLooping) {
+            if (!Item.UpperLayerSettings->Looping) {
                 Run.UpperBodyTimeSec = 0.0f;
             }
             Run.ActiveUpperBodyAction = Action;
         }
         const f32 PreviousLayerTimeSec = Run.UpperBodyTimeSec;
         Run.UpperBodyTimeSec += PlaybackDeltaSec;
-        if (Item.UpperLayerLooping && std::abs(Run.UpperBodyTimeSec) > 86400.0f) {
-            Run.UpperBodyTimeSec = std::fmod(Run.UpperBodyTimeSec, 3600.0f);
+        if (Item.UpperLayerSettings->Looping) {
+            Run.UpperBodyTimeSec = KeepLoopTimePrecise(Run.UpperBodyTimeSec, LayerDuration);
         }
         BuildUpperBodyBoneMask(
             Skeleton,
             State.Avatar.get(),
-            Item.UpperSpineFeather,
-            Item.UpperChestFeather,
+            Item.UpperLayerSettings->SpineFeatherWeight,
+            Item.UpperLayerSettings->ChestFeatherWeight,
             Scratch.BoneMask
         );
         SampleResolvedClip(
             Skeleton,
             Item.UpperLayerClip,
             Run.UpperBodyTimeSec,
-            Item.UpperLayerLooping,
+            Item.UpperLayerSettings->Looping,
             Scratch.PoseC,
             Scratch,
             nullptr
         );
         std::span<const JointLocalTransform> AdditiveRef{};
-        if (Item.UpperLayerAdditive) {
+        if (Item.UpperLayerSettings->Additive) {
             SampleResolvedClip(Skeleton, Item.UpperLayerClip, 0.0f, false, Scratch.PoseD, Scratch, nullptr);
             AdditiveRef = Scratch.PoseD;
         }
@@ -183,11 +183,11 @@ void ApplyUpperBodyLayer(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
             Scratch.PoseC,
             Scratch.BoneMask,
             Weight,
-            Item.UpperLayerAdditive,
+            Item.UpperLayerSettings->Additive,
             Item.MeshRun->LocalPoses,
             AdditiveRef
         );
-        if (!Item.UpperLayerLooping && PlaybackDeltaSec > 0.0f && LayerDuration > 1e-4f &&
+        if (!Item.UpperLayerSettings->Looping && PlaybackDeltaSec > 0.0f && LayerDuration > 1e-4f &&
             Run.UpperBodyTimeSec >= LayerDuration && PreviousLayerTimeSec < LayerDuration) {
             State.LocalNotifies.push_back(
                 AnimationNotifyMessage{

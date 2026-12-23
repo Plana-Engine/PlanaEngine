@@ -425,11 +425,11 @@ core::Result<core::Json> EditorCommandRegistry::HandleEntityPatch(
         return core::Fail(std::move(Changed).error());
     }
     core::Json Response = WorldRef.SerializeEntity(*Resolved, core::FieldFilter::All);
-    if (world::PrefabInstanceInfo Instance; world::FindPrefabInstanceOf(WorldRef, *Resolved, Instance)) {
+    if (const auto Instance = world::FindPrefabInstanceOf(WorldRef, *Resolved)) {
         Response["prefab_instance"] = core::Json{
-            {"root_uuid", WorldRef.GetUuid(Instance.Root).ToString()},
-            {"prefab", Instance.Prefab.GetPath()},
-            {"live_instances", Instance.LiveInstanceCount},
+            {"root_uuid", WorldRef.GetUuid(Instance->Root).ToString()},
+            {"prefab", Instance->Prefab.GetPath()},
+            {"live_instances", Instance->LiveInstanceCount},
         };
     }
     return Response;

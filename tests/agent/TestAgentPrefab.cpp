@@ -505,17 +505,16 @@ TEST_CASE("scene_save writes edits made inside a prefab instance into the prefab
         CHECK_FALSE(WorldRef.FindEntityByUuid(SecondBulbUuid).IsValid());
     }
     SECTION("the instance an entity belongs to") {
-        world::PrefabInstanceInfo Info;
         const plana::core::Uuid RootUuid = plana::test::ValueOf(plana::core::Uuid::Parse(FirstRoot));
         const world::EntityId Root = WorldRef.FindEntityByUuid(RootUuid);
-        REQUIRE(world::FindPrefabInstanceOf(WorldRef, Root, Info));
+        const world::PrefabInstanceInfo Info = plana::test::ValueOf(world::FindPrefabInstanceOf(WorldRef, Root));
         CHECK(Info.Root == Root);
         CHECK(Info.LiveInstanceCount == 2u);
         const world::EntityId Sign = WorldRef.Spawn("Sign");
         WorldRef.AddOrReplace<world::ChildOfComponent>(Sign, world::ChildOfComponent{.Parent = WorldRef.MakeRef(Root)});
-        CHECK_FALSE(world::FindPrefabInstanceOf(WorldRef, Sign, Info));
-        CHECK_FALSE(world::FindPrefabInstanceOf(WorldRef, WorldRef.Spawn("Loose"), Info));
-        CHECK_FALSE(world::FindPrefabInstanceOf(WorldRef, world::EntityId{}, Info));
+        CHECK_FALSE(world::FindPrefabInstanceOf(WorldRef, Sign).has_value());
+        CHECK_FALSE(world::FindPrefabInstanceOf(WorldRef, WorldRef.Spawn("Loose")).has_value());
+        CHECK_FALSE(world::FindPrefabInstanceOf(WorldRef, world::EntityId{}).has_value());
         Undo.EndGroup(Session);
         REQUIRE(Undo.HasStepOf(Turn));
     }
