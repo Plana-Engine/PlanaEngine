@@ -156,7 +156,7 @@ core::Result<void> BasicSystemScheduler<StageType>::AddSyncPoint(std::string Nam
     DescriptionType Description{
         .Name = std::move(Name),
         .Stage = Stage,
-        .InPause = WhilePaused::RunsInAnyPause,
+        .InPause = IsFixedTickStage(Stage) ? WhilePaused::RunsInAnyPause : WhilePaused::Stops,
         .Run = [](ContextType& Context) {
             Context.TargetWorld->ApplyCommands();
         },
