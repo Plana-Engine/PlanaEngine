@@ -124,7 +124,7 @@ private:
     world::SceneEditSet SceneEditsBefore;
     std::vector<EntityBefore> Entities;
     std::map<std::string, core::Json, std::less<>> TuningFieldsBefore;  // by domain
-    std::map<std::string, core::Json, std::less<>> LookFieldsBefore;    // by material path; null = the field was absent
+    std::map<std::string, core::Json, std::less<>> LookFieldsBefore;  // by material path; null = the field was absent
     std::map<std::string, std::optional<std::vector<u8>>, std::less<>> PrefabFilesBefore;
 };
 

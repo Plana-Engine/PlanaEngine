@@ -1240,8 +1240,7 @@ TEST_CASE("A config that is invalid at start is loaded once it is corrected", "[
         R"({"schema_version":1,"values":{"lod_half_rate_distance_m":20.0}})"
     ));
     REQUIRE(Engine.StepFrame());
-    const plana::core::Json Values =
-        Engine.GetWorld().TuningToJson("animation", plana::core::FieldFilter::Saved);
+    const plana::core::Json Values = Engine.GetWorld().TuningToJson("animation", plana::core::FieldFilter::Saved);
     CHECK(Values["lod_half_rate_distance_m"] == 20.0);
     Engine.Shutdown();
 }

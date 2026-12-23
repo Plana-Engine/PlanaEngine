@@ -207,11 +207,7 @@ void UndoStep::AfterTuningPatch(std::string_view Domain, const core::Json& Befor
     KeepFirstValueOfChanged(Fields->second, Before, Now);
 }
 
-void UndoStep::AfterMaterialChange(
-    std::string_view Path,
-    const core::Json& LookBefore,
-    const core::Json& LookNow
-) {
+void UndoStep::AfterMaterialChange(std::string_view Path, const core::Json& LookBefore, const core::Json& LookNow) {
     const auto Fields = LookFieldsBefore.try_emplace(std::string(Path), core::Json::MakeObject()).first;
     KeepFirstValueOfChanged(Fields->second, LookBefore, LookNow);
 }

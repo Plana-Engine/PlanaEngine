@@ -8,6 +8,7 @@
 #include <string_view>
 
 #include "TestConsoleSilence.h"
+#include "TestJsonText.h"
 #include "TestPaths.h"
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
