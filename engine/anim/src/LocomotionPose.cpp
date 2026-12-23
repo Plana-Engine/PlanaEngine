@@ -1061,6 +1061,16 @@ void ApplyTurnAroundPose(EvaluationWorkItem& Item) {
     return (MovingWeight > 1e-3f) ? (WeightedDuration / MovingWeight) : 1.0f;
 }
 
+// How much quicker the steps must come once the stride is at its longest, or the planted feet slide.
+[[nodiscard]] f32 CadenceRatio(const EvaluationWorkItem& Item, f32 ClipSpeedMps) {
+    if (Item.StrideWarping == nullptr || !Item.StrideWarping->Enabled || ClipSpeedMps <= 0.1f) {
+        return 1.0f;
+    }
+    const f32 LongestStrideMps = ClipSpeedMps * std::max(1.0f, Item.StrideWarping->MaxStrideRatio);
+    const f32 SpeedMps = glm::length(Item.Input->LocalMoveVelocityMps);
+    return std::clamp(SpeedMps / LongestStrideMps, 1.0f, std::max(1.0f, Item.StrideWarping->MaxCadenceRatio));
+}
+
 void SendLocomotionNotifies(EvaluationWorkItem& Item, f32 PreviousPhase, f32 PlanarSpeedMps) {
     const f32 Phase = Item.Carried->NormalizedPhase;
     for (const AnimationNotifyTriggerDescription& Notify : Item.Graph->LocomotionNotifies) {
@@ -1117,6 +1127,7 @@ void SampleBlendSpacePose(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
     const core::Vec2 QueryVelocity = BlendSpaceVelocity(*Item.Input);
     MatchFirstStep(Item, QueryVelocity, PlaybackDeltaSec);
     EvaluateBlendSpace2DWeights(Item.Graph->LocomotionSamples2D, QueryVelocity, Weights);
+    const f32 Cadence = CadenceRatio(Item, glm::length(BlendedClipVelocity(Item, Weights)));
     SmoothBlendWeights(Item.Graph->BlendWeightHalfLifeSec, PlaybackDeltaSec, Run, Weights);
     State.LastBlendWeights2D = Weights;
     State.LastBlendClips2D.reserve(Item.Graph->LocomotionSamples2D.size());
@@ -1131,7 +1142,7 @@ void SampleBlendSpacePose(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
     }
 
     const f32 PreviousPhase = Run.NormalizedPhase;
-    const f32 CycleSec = BlendedCycleSec(Item, Weights);
+    const f32 CycleSec = BlendedCycleSec(Item, Weights) / Cadence;
     if (CycleSec > 1e-4f && std::abs(PlaybackDeltaSec) > 0.0f) {
         Run.NormalizedPhase = std::fmod(Run.NormalizedPhase + (PlaybackDeltaSec / CycleSec), 1.0f);
         if (Run.NormalizedPhase < 0.0f) {

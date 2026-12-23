@@ -68,6 +68,7 @@ struct StrideWarpingComponent {
     bool Enabled = true;
     f32 MinStrideRatio = 0.7f;
     f32 MaxStrideRatio = 1.5f;
+    f32 MaxCadenceRatio = 2.0f;
     f32 MinSpeedMps = 0.3f;
     f32 HalfLifeSec = 0.06f;
 

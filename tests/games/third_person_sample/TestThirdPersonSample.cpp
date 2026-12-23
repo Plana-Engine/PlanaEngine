@@ -1,8 +1,10 @@
 #include <algorithm>
+#include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -11,6 +13,7 @@
 #include "TestPlayerJoin.h"
 #include "TestValueOf.h"
 #include "ThirdPersonCourseState.h"
+#include "ThirdPersonSampleSession.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
@@ -513,4 +516,43 @@ TEST_CASE(
 
     Engine.Shutdown();
     plana::core::Logger::SetConsoleEnabled(PreviousConsole);
+}
+
+TEST_CASE(
+    "Third Person Sample: planted feet hold while the character walks sideways or backward at walking speed",
+    "[third_person_sample][game_project][anim]"
+) {
+    using namespace plana;
+    test::ThirdPersonSampleSession Session(false);
+    REQUIRE(Session.Player.IsValid());
+    Session.PlacePlayer(core::WorldPosition64{20.0, 0.05, 10.0}, 0.0f);
+    Session.SetCamera(0.0f, 15.0f);
+    Session.Step(60);
+    Session.Engine.GetWorld().Get<physics::CharacterMoveInputComponent>(Session.Player).FacingYawRad =
+        core::Radians{0.0f};
+    constexpr f64 PlantedBallM = 0.045;
+    for (const core::Vec2 Stick : {core::Vec2{1.0f, 0.0f}, core::Vec2{0.0f, -1.0f}, core::Vec2{-1.0f, 0.0f}}) {
+        CAPTURE(Stick.x, Stick.y);
+        Session.StepWithStick(30, Stick, false);
+        std::array<std::optional<core::WorldPosition64>, 2> Previous;
+        f64 SlideM = 0.0;
+        plana::i32 PlantedTicks = 0;
+        for (plana::i32 Tick = 0; Tick < 90; ++Tick) {
+            Session.StepWithStick(1, Stick, false);
+            for (const usize Side : {usize{0}, usize{1}}) {
+                const std::optional<core::WorldPosition64> Ball = Session.BoneWorldPosition(
+                    Side == 0 ? asset::HumanoidBoneId::LeftToes : asset::HumanoidBoneId::RightToes
+                );
+                REQUIRE(Ball.has_value());
+                const bool Planted = Ball->Y < PlantedBallM;
+                if (Planted && Previous[Side].has_value()) {
+                    SlideM += std::hypot(Ball->X - Previous[Side]->X, Ball->Z - Previous[Side]->Z);
+                    ++PlantedTicks;
+                }
+                Previous[Side] = Planted ? Ball : std::nullopt;
+            }
+        }
+        REQUIRE(PlantedTicks > 30);
+        CHECK(SlideM * 60.0 / PlantedTicks < 0.1);  // m/s
+    }
 }
