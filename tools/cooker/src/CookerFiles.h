@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -66,6 +67,14 @@ struct CookedFile {
     const core::Uuid& ContentHash,
     std::span<const u8> ContainerBytes,
     bool Force
+);
+
+// The cooked file already made from this source, for cooks too slow to repeat only to find the same bytes.
+[[nodiscard]] std::optional<std::string> FindCookedPathMadeFrom(
+    const std::filesystem::path& OutputDirectory,
+    std::string_view Key,
+    asset::AssetKind Kind,
+    const core::Uuid& SourceHash
 );
 
 }  // namespace plana::cooker
