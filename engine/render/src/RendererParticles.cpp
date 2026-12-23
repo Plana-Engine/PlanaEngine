@@ -32,14 +32,18 @@ constexpr u32 ParticleSortStepGroupSize = 256u;
     };
     Gpu.ColorMin = Emitter.ColorMin;
     Gpu.ColorMax = Emitter.ColorMax;
-    Gpu.Acceleration = core::Vec4{Emitter.AccelerationMps2, 0.0f};
+    Gpu.AccelerationAndTurbulence =
+        core::Vec4{Emitter.AccelerationMps2, std::max(Emitter.TurbulenceStrengthMps2, 0.0f)};
+    Gpu.TurbulenceScaleM = std::max(Emitter.TurbulenceScaleM, 0.01f);
+    Gpu.StandingHeightRatio = std::max(Emitter.StandingHeightRatio, 0.0f);
     const u32 SizeKeyCount = std::min<u32>(Emitter.SizeKeyCount, RenderParticleCurveMaxKeys);
     const u32 ColorKeyCount = std::min<u32>(Emitter.ColorKeyCount, RenderParticleCurveMaxKeys);
     Gpu.SizeKeyCount = SizeKeyCount;
     Gpu.ColorKeyCount = ColorKeyCount;
     Gpu.Flags = (Emitter.Lit ? ParticleFlagLit : 0u) | (Emitter.Additive ? ParticleFlagAdditive : 0u) |
         (Emitter.Ribbon ? ParticleFlagRibbon : 0u) | (Emitter.MeshPath.empty() ? 0u : ParticleFlagMesh) |
-        (Emitter.RefractionStrength > 0.0f ? ParticleFlagRefraction : 0u);
+        (Emitter.RefractionStrength > 0.0f ? ParticleFlagRefraction : 0u) |
+        (Emitter.StandingHeightRatio > 0.0f ? ParticleFlagStanding : 0u);
     for (u32 Key = 0; Key < SizeKeyCount; ++Key) {
         const u32 Lane = (Key % 2u) * 2u;
         Gpu.SizeKeys[Key / 2u][static_cast<i32>(Lane)] = Emitter.SizeKeys[Key].x;
@@ -477,9 +481,14 @@ void Renderer::ImplState::RecordParticleSteps(
 ) const {
     const ParticleGpuState& State = Particles;
     const rhi::BufferHandle StateBuffer = State.StateBuffer.GetHandle();
+    Push.TimeSec = ActiveScene.ElapsedSec;
+    for (const ParticleGpuStep& Step : State.FrameSteps) {
+        Push.TimeSec -= Step.DeltaSec;
+    }
     for (usize Index = 0; Index < State.FrameSteps.size(); ++Index) {
         const ParticleGpuStep& Step = State.FrameSteps[Index];
         Push.DeltaSec = Step.DeltaSec;
+        Push.TimeSec += Step.DeltaSec;
         Push.FirstSpawn = Step.FirstSpawn;
         Push.LastStep = Index + 1u == State.FrameSteps.size() ? 1u : 0u;
         if (Index > 0u) {

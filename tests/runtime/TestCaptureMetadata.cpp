@@ -5,6 +5,8 @@
 #include <string_view>
 #include <vector>
 
+#include "Mp4Metadata.h"
+#include "RecordingMetadata.h"
 #include "TestAgentTools.h"
 #include "TestConsoleSilence.h"
 #include "TestJsonText.h"
@@ -340,4 +342,80 @@ TEST_CASE("Clipboard BMP is a bottom-up 24-bit bitmap of the image", "[runtime][
     CHECK_FALSE(Headless.CopyImageToClipboard(2, 2, Rgba));
     CHECK_FALSE(Headless.ConsumeScreenshotKeyPress());
     Headless.Shutdown();
+}
+
+TEST_CASE("A recording tells any of its moments and plays again", "[runtime][agent][capture]") {
+    CaptureSceneFixture Fixture("plana_recording_metadata");
+    REQUIRE(Fixture.Start());
+    agent::EditorCommandRegistry Commands(Fixture.Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
+    world::World& WorldRef = Fixture.Engine.GetWorld();
+    const world::EntityId Crate = WorldRef.Spawn("Crate");
+    WorldRef.AddOrReplace<world::TransformComponent>(Crate, world::TransformComponent{.Position = {5.0, 0.0, 0.0}});
+    const world::EntityId Rock = WorldRef.Spawn("Rock");
+    WorldRef.AddOrReplace<world::TransformComponent>(Rock);
+    Fixture.Engine.StepFrames(2);
+
+    constexpr u32 FramesPerSec = 20;
+    agent::RecordingMetadata Recorded(Fixture.Engine, FramesPerSec);
+    for (u32 Frame = 0; Frame < 10u; ++Frame) {
+        Fixture.SetCameraPosition({static_cast<f64>(Frame), 1.5, -4.0});
+        if (Frame == 5u) {
+            WorldRef.Set(Crate, world::TransformComponent{.Position = {5.0, 3.0, 0.0}});
+            PLANA_LOG_WARN("the crate jumped");
+        }
+        Fixture.Engine.StepFrames(1);
+        Recorded.AddFrame(Frame, Frame == 9u);
+    }
+    const std::string Text = core::ToCanonicalJsonText(Recorded.Build());
+    const std::filesystem::path Video = Fixture.Engine.GetVfs().ResolveMountedWritePath("capture/recording_test.mp4");
+    std::filesystem::create_directories(Video.parent_path());
+    std::ofstream(Video, std::ios::binary) << std::string_view(
+        "\0\0\0\x0C"
+        "ftypisom",
+        12
+    );
+    CHECK_FALSE(agent::ReadMp4CaptureMetadata(Video));
+    REQUIRE(agent::AppendMp4CaptureMetadata(Video, Text));
+    CHECK(test::ValueOf(agent::ReadMp4CaptureMetadata(Video)) == Text);
+
+    const auto Read = [&](f64 AtSec) {
+        return Invoke(
+            Dispatcher,
+            "capture_read",
+            {{"path", "capture/recording_test.mp4"}, {"at_sec", AtSec}}
+        )["metadata"];
+    };
+    const core::Json Early = Read(0.11);
+    CHECK(Early["at_sec"] == 0.1);
+    CHECK(Early["camera"]["components"]["Transform"]["position"] == core::Json{2.0, 1.5, -4.0});
+    const auto CrateIn = [](const core::Json& Moment) {
+        for (const core::Json& Entity : Moment["entities"].Elements()) {
+            if (Entity.StringOr("name") == "Crate") {
+                return Entity["position"];
+            }
+        }
+        return core::Json();
+    };
+    CHECK(CrateIn(Early) == core::Json{5.0, 0.0, 0.0});
+    const core::Json Late = Read(99.0);
+    CHECK(CrateIn(Late) == core::Json{5.0, 3.0, 0.0});
+    CHECK(Late["entities"].Size() == 2u);
+    CHECK(Late["recording"]["moments"] == 6);
+    const core::Json& Log = Late["recording"]["log"];
+    REQUIRE(Log.Size() == 1u);
+    CHECK(Log[usize{0}]["message"] == "the crate jumped");
+    CHECK(Log[usize{0}]["at_sec"] == 0.25);
+
+    Invoke(
+        Dispatcher,
+        "capture_restore",
+        {{"path", "capture/recording_test.mp4"}, {"at_sec", 0.2}, {"load_scene", false}}
+    );
+    CHECK(Fixture.CameraTransform().Position.X == 4.0);
+
+    const core::Json Played =
+        Invoke(Dispatcher, "replay_play", {{"path", "capture/recording_test.mp4"}, {"run_to_end", true}});
+    CHECK(Played["tick_count"] == 12);
+    CHECK(Played["status"]["phase"] == "finished");
 }

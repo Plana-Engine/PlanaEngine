@@ -125,7 +125,7 @@ TEST_CASE("Slang GPU struct layouts match their C++ mirrors field by field", "[r
                     DecalBuffers[0][Tid.x].Params.x +
                     ReflectionProbeBuffers[0][Tid.x].CenterAndBlendDistance.x +
                     OcclusionCullParamsBuffers[0][Tid.x].DepthSize.x +
-                    GiVolumeLayoutBuffers[0][Tid.x].Origin.x + ParticleEmitterBuffers[0][Tid.x].Acceleration.x
+                    GiVolumeLayoutBuffers[0][Tid.x].Origin.x + ParticleEmitterBuffers[0][Tid.x].AccelerationAndTurbulence.x
             );
         }
     )";
@@ -393,7 +393,7 @@ TEST_CASE("Slang GPU struct layouts match their C++ mirrors field by field", "[r
             PLANA_CPP_FIELD(GpuParticleEmitter, SizeAndEmissive),
             PLANA_CPP_FIELD(GpuParticleEmitter, ColorMin),
             PLANA_CPP_FIELD(GpuParticleEmitter, ColorMax),
-            PLANA_CPP_FIELD(GpuParticleEmitter, Acceleration),
+            PLANA_CPP_FIELD(GpuParticleEmitter, AccelerationAndTurbulence),
             PLANA_CPP_FIELD(GpuParticleEmitter, SlotOffset),
             PLANA_CPP_FIELD(GpuParticleEmitter, Capacity),
             PLANA_CPP_FIELD(GpuParticleEmitter, NextParticle),
@@ -414,8 +414,8 @@ TEST_CASE("Slang GPU struct layouts match their C++ mirrors field by field", "[r
             PLANA_CPP_FIELD(GpuParticleEmitter, DepthCollision),
             PLANA_CPP_FIELD(GpuParticleEmitter, FirstMeshInstance),
             PLANA_CPP_FIELD(GpuParticleEmitter, InstancesPerParticle),
-            PLANA_CPP_FIELD(GpuParticleEmitter, Reserved0),
-            PLANA_CPP_FIELD(GpuParticleEmitter, Reserved1),
+            PLANA_CPP_FIELD(GpuParticleEmitter, TurbulenceScaleM),
+            PLANA_CPP_FIELD(GpuParticleEmitter, StandingHeightRatio),
             PLANA_CPP_FIELD(GpuParticleEmitter, DissolveMaskBindless),
             PLANA_CPP_FIELD(GpuParticleEmitter, DistortionMaskBindless),
             PLANA_CPP_FIELD(GpuParticleEmitter, DissolveKeyCount),

@@ -169,7 +169,7 @@ std::optional<core::Json> Runtime::InspectEngineState(std::string_view Name) con
         return Self->Animation.Inspect();
     }
     if (Name == "input") {
-        return Self->InputActions.InspectLastResolved();
+        return Self->InputActions[0].InspectLastResolved();
     }
     if (Name == "systems") {
         return Self->Systems.Inspect();
@@ -423,7 +423,7 @@ core::Json Runtime::Inspect() const {
     Json["vfs"] = Self->Vfs.Inspect();
     Json["file_watcher"] = Self->Watcher.Inspect();
     Json["asset_manager"] = Self->Assets.Inspect();
-    Json["input"] = Self->InputActions.InspectLastResolved();
+    Json["input"] = Self->InputActions[0].InspectLastResolved();
     Json["physics"] = Self->Physics.Inspect(Self->ActiveWorld);
     Json["animation"] = Self->Animation.Inspect();
     Json["audio"] = InspectOne("audio");

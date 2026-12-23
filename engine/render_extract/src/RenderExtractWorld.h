@@ -44,6 +44,7 @@ using RenderExtractWorld = world::SystemWorld<
         ToonComponent,
         world::PointLightComponent,
         world::SpotLightComponent,
+        world::LightFlickerComponent,
         world::DecalComponent,
         world::ReflectionProbeComponent,
         world::GiVolumeComponent,

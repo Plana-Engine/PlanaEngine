@@ -19,10 +19,10 @@ void DrawSheetCell(
 ) {
     for (u32 Y = 0; Y < To.Height; ++Y) {
         const u32 FromY = From.Top + Y * From.Height / To.Height;
-        const u32 ToY = From.Top + (Y + 1u) * From.Height / To.Height;
+        const u32 ToY = std::max(FromY + 1u, From.Top + (Y + 1u) * From.Height / To.Height);
         for (u32 X = 0; X < To.Width; ++X) {
             const u32 FromX = From.Left + X * From.Width / To.Width;
-            const u32 ToX = From.Left + (X + 1u) * From.Width / To.Width;
+            const u32 ToX = std::max(FromX + 1u, From.Left + (X + 1u) * From.Width / To.Width);
             std::array<u32, 4> Sum{};
             for (u32 SourceY = FromY; SourceY < ToY; ++SourceY) {
                 for (u32 SourceX = FromX; SourceX < ToX; ++SourceX) {
@@ -32,7 +32,7 @@ void DrawSheetCell(
                     }
                 }
             }
-            const u32 Count = std::max(1u, (ToY - FromY) * (ToX - FromX));
+            const u32 Count = (ToY - FromY) * (ToX - FromX);
             const usize Pixel = (static_cast<usize>(To.Top + Y) * Sheet.Width + To.Left + X) * 4u;
             for (usize Channel = 0; Channel < 4u; ++Channel) {
                 Sheet.Pixels[Pixel + Channel] = static_cast<u8>((Sum[Channel] + Count / 2u) / Count);
