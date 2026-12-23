@@ -653,12 +653,10 @@ void Renderer::ImplState::UploadInstanceBuffers(const FrameState& F) {
     const std::vector<GpuInstanceData>& CpuInstances = F.CpuInstances;
     const std::vector<GpuActiveMorphChannel>& CpuActiveMorphs = F.CpuActiveMorphs;
     const u32 RingSlot = F.RingSlot;
-    if (!CpuInstances.empty()) {
-        if (void* MappedInstance = RhiDevice.MapBuffer(FrameBuffers.InstanceBuffers[RingSlot]);
-            MappedInstance != nullptr) {
-            std::memcpy(MappedInstance, CpuInstances.data(), CpuInstances.size() * sizeof(GpuInstanceData));
-            RhiDevice.UnmapBuffer(FrameBuffers.InstanceBuffers[RingSlot]);
-        }
+    if (!CpuInstances.empty() &&
+        !FrameBuffers.InstanceBuffers[RingSlot]
+             .Upload(RhiDevice, CpuInstances.data(), CpuInstances.size() * sizeof(GpuInstanceData))) {
+        PLANA_LOG_ERROR("The {} instances of this frame could not be uploaded", CpuInstances.size());
     }
     const usize CurrentBoneCount = ActiveScene.BoneMatrices.size();
     const usize PreviousBoneCount = ActiveScene.PreviousBoneMatrices.size();
@@ -698,7 +696,7 @@ void Renderer::ImplState::PopulateToonSceneGlobals(
     GpuSceneGlobals& Globals
 ) const {
     const RenderToonSettings& ToonConfig = F.ToonConfig;
-    Globals.ExposureBufferBindless = AutoExposure.ExposureBindless;
+    Globals.ExposureBufferBindless = AutoExposure.ExposureStateBuffer.GetIndexForGpuTable();
     Globals.ToonLightParams = core::Vec4{
         ToonConfig.Shading.DirectLightScale,
         ToonConfig.Shading.AmbientScale,
@@ -871,18 +869,18 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
     for (u32 Index = 0; Index < MaxShadowCascades; ++Index) {
         Globals.CascadeCasterMapBindless[Index] = Shadows.CascadeCasterMaps[Index].Texture.GetIndexForGpuTable();
     }
-    Globals.VertexBufferBindless = AssetCache.GetVertexBindlessIndex();
-    Globals.InstanceBufferBindless = FrameBuffers.InstanceBindless[RingSlot];
-    Globals.IndexBufferBindless = AssetCache.GetIndexBindlessIndex();
-    Globals.ExtraVertexBufferBindless = AssetCache.GetExtraVertexBindlessIndex();
-    Globals.MaterialBufferBindless = AssetCache.GetMaterialBindlessIndex();
+    Globals.VertexBufferBindless = AssetCache.GetVertexBuffer().GetIndexForGpuTable();
+    Globals.InstanceBufferBindless = FrameBuffers.InstanceBuffers[RingSlot].GetIndexForGpuTable();
+    Globals.IndexBufferBindless = AssetCache.GetIndexBuffer().GetIndexForGpuTable();
+    Globals.ExtraVertexBufferBindless = AssetCache.GetExtraVertexBuffer().GetIndexForGpuTable();
+    Globals.MaterialBufferBindless = AssetCache.GetMaterialBuffer().GetIndexForGpuTable();
     Globals.ShadowNormalBias = ActiveScene.Environment.ShadowNormalBiasM;
     Globals.ShadowPcfRadius = ActiveScene.PostProcess.Advanced.SunShadowFilterScale /
         static_cast<f32>(std::max(1u, Shadows.ShadowMapResolution));
     Globals.VisualizationMode = ActiveScene.PostProcess.VisualizationMode;
     Globals.GiSurfaceBias = ActiveScene.PostProcess.Advanced.GiSurfaceBiasFraction;
     Globals.LocalShadowFilterScale = ActiveScene.PostProcess.Advanced.LocalShadowFilterScale;
-    Globals.DeformedVertexBufferBindless = Deform.DeformedVertexBindless;
+    Globals.DeformedVertexBufferBindless = Deform.DeformedVertexBuffer.GetIndexForGpuTable();
 
     const f32 ViewWf = static_cast<f32>(std::max(1u, ViewW));
     const f32 ViewHf = static_cast<f32>(std::max(1u, ViewH));
@@ -916,7 +914,7 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
     UploadInstanceBuffers(F);
     if (VolumetricFog.FogActive) {
         Globals.FogParamsBindless = VolumetricFog.FogParamsRing.Bindless[RingSlot];
-        Globals.FogIntegratedBindless = VolumetricFog.FogIntegratedBindless;
+        Globals.FogIntegratedBindless = VolumetricFog.FogIntegrated.GetIndexForGpuTable();
     }
     PrepareReflectionProbes(Camera, RingSlot, SafeSun, Globals);
     if (!PrepareRayScene(F) || !PrepareProbeGi(F, Globals)) {
@@ -931,65 +929,18 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
     return true;
 }
 
-void Renderer::ImplState::ImportPbrResources(FrameState& F) {
-    u32& PbrInstanceCount = F.PbrInstanceCount;
-    u32& TotalPbrTriangles = F.TotalPbrTriangles;
-    u32& ToonInstanceCount = F.ToonInstanceCount;
-    u32& HairStencilInstanceCount = F.HairStencilInstanceCount;
-    u32& RingSlot = F.RingSlot;
-    u32& ActiveCascadeCount = F.ActiveCascadeCount;
-    RenderGraphBufferHandle& RenderGraphGlobals = F.RenderGraphGlobals;
-    RenderGraphBufferHandle& RenderGraphInstances = F.RenderGraphInstances;
-    RenderGraphBufferHandle& RenderGraphMaterials = F.RenderGraphMaterials;
-    RenderGraphBufferHandle& RenderGraphIndirect = F.RenderGraphIndirect;
-    RenderGraphBufferHandle& RenderGraphCounts = F.RenderGraphCounts;
-    RenderGraphBufferHandle& RenderGraphExtraVertex = F.RenderGraphExtraVertex;
-    RenderGraphBufferHandle& RenderGraphHistogram = F.RenderGraphHistogram;
-    RenderGraphBufferHandle& RenderGraphExposure = F.RenderGraphExposure;
-
-    RenderGraphGlobals =
-        Graph.ImportBuffer("PbrGlobals", FrameBuffers.GlobalsBuffers[RingSlot], rhi::ResourceState::ShaderRead);
-    RenderGraphInstances =
-        Graph.ImportBuffer("PbrInstances", FrameBuffers.InstanceBuffers[RingSlot], rhi::ResourceState::ShaderRead);
-    RenderGraphIndirect = Graph.ImportBuffer(
-        "PbrIndirectCommands",
-        FrameBuffers.IndirectBuffers[RingSlot],
-        rhi::ResourceState::Undefined
-    );
-    RenderGraphCounts =
-        Graph.ImportBuffer("PbrDrawCounts", FrameBuffers.DrawCountBuffers[RingSlot], rhi::ResourceState::Undefined);
-    RenderGraphMaterials =
-        Graph.ImportBuffer("GlobalMaterialTable", AssetCache.GetMaterialBuffer(), rhi::ResourceState::ShaderRead);
-    RenderGraphExtraVertex =
-        Graph.ImportBuffer("GlobalExtraVertexArena", AssetCache.GetExtraVertexBuffer(), rhi::ResourceState::ShaderRead);
-    F.RenderGraphVertices =
-        Graph.ImportBuffer("GlobalVertexArena", AssetCache.GetVertexBuffer(), rhi::ResourceState::VertexAndIndexBuffer);
-    RenderGraphHistogram = Graph.ImportBuffer(
-        "LuminanceHistogram",
-        AutoExposure.LuminanceHistogramBuffer,
-        rhi::ResourceState::StorageReadWrite
-    );
-    RenderGraphExposure =
-        Graph.ImportBuffer("ExposureState", AutoExposure.ExposureStateBuffer, rhi::ResourceState::ShaderRead);
-
-    LastStats.InstancesSubmitted = PbrInstanceCount;
-    LastStats.TrianglesSubmitted = TotalPbrTriangles;
-    LastStats.ShadowCascadesRendered = ActiveCascadeCount;
-    LastStats.UploadedAssetBytes = AssetCache.GetLastFrameUploadedBytes();
-    LastStats.ToonInstances = ToonInstanceCount;
-    LastStats.HairStencilInstances = HairStencilInstanceCount;
-}
-
-void Renderer::ImplState::DeclarePbrGeometryReads(const FrameState& F, RenderGraph::PassBuilder& Builder) {
-    Builder.ReadBuffer(F.RenderGraphGlobals, rhi::ResourceState::ShaderRead);
-    Builder.ReadBuffer(F.RenderGraphInstances, rhi::ResourceState::ShaderRead);
-    Builder.ReadBuffer(F.RenderGraphMaterials, rhi::ResourceState::ShaderRead);
-    Builder.ReadBuffer(F.RenderGraphExtraVertex, rhi::ResourceState::ShaderRead);
-    Builder.ReadBuffer(F.RenderGraphVertices, rhi::ResourceState::VertexAndIndexBuffer);
-    if (F.RenderGraphDeformedVertices.IsValid()) {
-        Builder.ReadBuffer(F.RenderGraphDeformedVertices, rhi::ResourceState::ShaderRead);
+PbrPushConstants Renderer::ImplState::ReadPbrGeometry(const FrameState& F, RenderGraph::PassBuilder& Builder) {
+    PbrPushConstants Push{};
+    Push.GlobalsBufferBindless = FrameBuffers.GlobalsBindless[F.RingSlot];
+    Push.InstanceBufferBindless = Builder.ReadBuffer(FrameBuffers.InstanceBuffers[F.RingSlot]);
+    Builder.ReadBuffer(AssetCache.GetVertexBuffer(), rhi::ResourceState::VertexAndIndexBuffer);
+    Builder.ReadBuffer(AssetCache.GetIndexBuffer(), rhi::ResourceState::VertexAndIndexBuffer);
+    Builder.ReadBuffer(AssetCache.GetMaterialBuffer());
+    Builder.ReadBuffer(AssetCache.GetExtraVertexBuffer());
+    if (!F.DeformJobs.empty()) {
+        Builder.ReadBuffer(Deform.DeformedVertexBuffer);
     }
-    Builder.ReadBuffer(F.RenderGraphExposure, rhi::ResourceState::ShaderRead);
+    Builder.ReadBuffer(AutoExposure.ExposureStateBuffer);
     for (CasterMap& Map : Shadows.CascadeCasterMaps) {
         if (Map.Texture.IsValid()) {
             Builder.ReadTexture(Map.Texture);
@@ -998,15 +949,38 @@ void Renderer::ImplState::DeclarePbrGeometryReads(const FrameState& F, RenderGra
     if (Shadows.LocalCasterMap.Texture.IsValid()) {
         Builder.ReadTexture(Shadows.LocalCasterMap.Texture);
     }
-    ReadProbeGi(F, Builder);
+    ReadProbeGi(Builder);
+    return Push;
 }
 
-void Renderer::ImplState::ReadProbeGi(const FrameState& F, RenderGraph::PassBuilder& Builder) {
-    if (F.RenderGraphGiIrradiance.IsValid()) {
-        Builder.ReadBuffer(F.RenderGraphGiVolumes, rhi::ResourceState::ShaderRead);
+ShadowPushConstants Renderer::ImplState::ReadShadowGeometry(const FrameState& F, RenderGraph::PassBuilder& Builder) {
+    Builder.ReadBuffer(AssetCache.GetVertexBuffer(), rhi::ResourceState::VertexAndIndexBuffer);
+    Builder.ReadBuffer(AssetCache.GetIndexBuffer(), rhi::ResourceState::VertexAndIndexBuffer);
+    ShadowPushConstants Push{};
+    Push.InstanceBufferBindless = Builder.ReadBuffer(FrameBuffers.InstanceBuffers[F.RingSlot]);
+    Push.MaterialBufferBindless = Builder.ReadBuffer(AssetCache.GetMaterialBuffer());
+    Push.ExtraVertexBufferBindless = Builder.ReadBuffer(AssetCache.GetExtraVertexBuffer());
+    return Push;
+}
+
+void Renderer::ImplState::ReadRayHitGeometry(const FrameState& F, RenderGraph::PassBuilder& Builder) {
+    Builder.ReadBuffer(FrameBuffers.InstanceBuffers[F.RingSlot]);
+    Builder.ReadBuffer(AssetCache.GetVertexBuffer());
+    Builder.ReadBuffer(AssetCache.GetIndexBuffer());
+    Builder.ReadBuffer(AssetCache.GetMaterialBuffer());
+    ReadProbeGi(Builder);
+}
+
+void Renderer::ImplState::ReadIndirectDraws(const FrameState& F, RenderGraph::PassBuilder& Builder) {
+    Builder.ReadBuffer(FrameBuffers.IndirectBuffers[F.RingSlot], rhi::ResourceState::IndirectArgument);
+    Builder.ReadBuffer(FrameBuffers.DrawCountBuffers[F.RingSlot], rhi::ResourceState::IndirectArgument);
+}
+
+void Renderer::ImplState::ReadProbeGi(RenderGraph::PassBuilder& Builder) {
+    if (ProbeGi.Active) {
         Builder.ReadTexture(ProbeGi.IrradianceAtlas.Texture);
         Builder.ReadTexture(ProbeGi.DistanceAtlas.Texture);
-        Builder.ReadBuffer(F.RenderGraphGiProbeStates, rhi::ResourceState::ShaderRead);
+        Builder.ReadBuffer(ProbeGi.ProbeStates);
     }
 }
 

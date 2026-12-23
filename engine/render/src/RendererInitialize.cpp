@@ -140,7 +140,8 @@ bool Renderer::ImplState::CreateFrameRingBuffers() {
                 .DebugName = "PbrSceneGlobalsBuffer",
             }
         );
-        FrameBuffers.DrawCountBuffers[Slot] = RhiDevice.CreateBuffer(
+        const bool DrawCountsCreated = FrameBuffers.DrawCountBuffers[Slot].Create(
+            RhiDevice,
             rhi::BufferDescription{
                 .SizeBytes = interop::IndirectViewCount * sizeof(u32),
                 .Usage = rhi::BufferUsage::Storage | rhi::BufferUsage::Indirect | rhi::BufferUsage::StagingDestination |
@@ -149,66 +150,24 @@ bool Renderer::ImplState::CreateFrameRingBuffers() {
                 .DebugName = "PbrIndirectDrawCounts",
             }
         );
-        if (!FrameBuffers.GlobalsBuffers[Slot].IsValid() || !FrameBuffers.DrawCountBuffers[Slot].IsValid()) {
+        if (!FrameBuffers.GlobalsBuffers[Slot].IsValid() || !DrawCountsCreated) {
             return false;
         }
         FrameBuffers.GlobalsBindless[Slot] = RhiDevice.RegisterBindlessStorageBuffer(FrameBuffers.GlobalsBuffers[Slot]);
-        FrameBuffers.DrawCountBindless[Slot] =
-            RhiDevice.RegisterBindlessStorageBuffer(FrameBuffers.DrawCountBuffers[Slot]);
     }
     return true;
 }
 
 bool Renderer::ImplState::CreateAutoExposureBuffers() {
-    AutoExposure.LuminanceHistogramBuffer = RhiDevice.CreateBuffer(
-        rhi::BufferDescription{
-            .SizeBytes = 256 * sizeof(u32),
-            .Usage = rhi::BufferUsage::Storage | rhi::BufferUsage::StagingDestination |
-                rhi::BufferUsage::ShaderDeviceAddress,
-            .Memory = rhi::MemoryUsage::GpuOnly,
-            .DebugName = "LuminanceHistogramBuffer",
-        }
-    );
-    AutoExposure.ExposureStateBuffer = RhiDevice.CreateBuffer(
-        rhi::BufferDescription{
-            .SizeBytes = 4 * sizeof(f32),
-            .Usage = rhi::BufferUsage::Storage | rhi::BufferUsage::StagingDestination |
-                rhi::BufferUsage::ShaderDeviceAddress,
-            .Memory = rhi::MemoryUsage::GpuOnly,
-            .DebugName = "AutoExposureStateBuffer",
-        }
-    );
-    const auto CreateExposureGrid = [&](const char* DebugName) {
-        return RhiDevice.CreateBuffer(
-            rhi::BufferDescription{
-                .SizeBytes = LocalExposureGridCells * sizeof(core::Vec2),
-                .Usage = rhi::BufferUsage::Storage | rhi::BufferUsage::ShaderDeviceAddress,
-                .Memory = rhi::MemoryUsage::GpuOnly,
-                .DebugName = DebugName,
-            }
-        );
-    };
-    AutoExposure.LuminanceGridBuffer = CreateExposureGrid("LuminanceGridBuffer");
-    AutoExposure.ExposureOffsetGridBuffer = CreateExposureGrid("ExposureOffsetGridBuffer");
-    if (!AutoExposure.LuminanceHistogramBuffer.IsValid() || !AutoExposure.ExposureStateBuffer.IsValid() ||
-        !AutoExposure.LuminanceGridBuffer.IsValid() || !AutoExposure.ExposureOffsetGridBuffer.IsValid()) {
-        return false;
-    }
-
-    const std::vector<u32> ZeroBins(256, 0u);
+    const std::array<u32, 256> ZeroBins{};
     const std::array<f32, 4> InitialExposure = {1.0f, 1.0f, 0.0f, 0.0f};
-    if (!RhiDevice
-             .UploadBufferData(AutoExposure.LuminanceHistogramBuffer, ZeroBins.data(), ZeroBins.size() * sizeof(u32)) ||
-        !RhiDevice
-             .UploadBufferData(AutoExposure.ExposureStateBuffer, InitialExposure.data(), sizeof(InitialExposure))) {
-        return false;
-    }
-    AutoExposure.HistogramBindless = RhiDevice.RegisterBindlessStorageBuffer(AutoExposure.LuminanceHistogramBuffer);
-    AutoExposure.ExposureBindless = RhiDevice.RegisterBindlessStorageBuffer(AutoExposure.ExposureStateBuffer);
-    AutoExposure.LuminanceGridBindless = RhiDevice.RegisterBindlessStorageBuffer(AutoExposure.LuminanceGridBuffer);
-    AutoExposure.ExposureOffsetGridBindless =
-        RhiDevice.RegisterBindlessStorageBuffer(AutoExposure.ExposureOffsetGridBuffer);
-    return true;
+    constexpr usize GridBytes = LocalExposureGridCells * sizeof(core::Vec2);
+    return EnsureStorageBuffer(AutoExposure.LuminanceHistogramBuffer, sizeof(ZeroBins), "LuminanceHistogramBuffer") &&
+        EnsureStorageBuffer(AutoExposure.ExposureStateBuffer, sizeof(InitialExposure), "AutoExposureStateBuffer") &&
+        EnsureStorageBuffer(AutoExposure.LuminanceGridBuffer, GridBytes, "LuminanceGridBuffer") &&
+        EnsureStorageBuffer(AutoExposure.ExposureOffsetGridBuffer, GridBytes, "ExposureOffsetGridBuffer") &&
+        AutoExposure.LuminanceHistogramBuffer.Upload(RhiDevice, ZeroBins.data(), sizeof(ZeroBins)) &&
+        AutoExposure.ExposureStateBuffer.Upload(RhiDevice, InitialExposure.data(), sizeof(InitialExposure));
 }
 
 core::Result<void> Renderer::ImplState::LoadShadersAndPipelines() {

@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "plana/core/Types.h"
+#include "plana/render/RenderGraph.h"
 #include "plana/rhi/Device.h"
 
 namespace plana::render {
@@ -50,13 +51,12 @@ struct ArenaDescription {
     u32 MinSpareAfterGrowth = 0;
     usize ElementBytes = 0;
     rhi::BufferUsage Usage{};
-    rhi::ResourceState SteadyState{};
     // Shaders reach a storage buffer only up to the adapter's MaxStorageBufferRange.
     bool LimitToStorageRange = false;
     const char* DebugName = "";
 };
 
-// A GPU buffer that many meshes share. It moves to a larger buffer when it is full, so read the buffer and its bindless
+// A GPU buffer that many meshes share. It moves to a larger buffer when it is full, so read its handle and
 // index again in every frame.
 class GpuArena {
 public:
@@ -65,7 +65,9 @@ public:
         , Ranges(InDescription.InitialCapacity) {}
 
     [[nodiscard]] bool Create(rhi::Device& Device);
-    void Destroy(rhi::Device& Device);
+    void Destroy(rhi::Device& Device) {
+        Buffer.Destroy(Device);
+    }
 
     [[nodiscard]] std::optional<ArenaRange> Allocate(rhi::Device& Device, u32 Count);
     // The caller waits until the GPU no longer reads the range.
@@ -75,24 +77,20 @@ public:
     // Allocates a range for the elements in Bytes and fills it. Leaves OutRange empty when it fails.
     [[nodiscard]] bool Upload(rhi::Device& Device, std::span<const std::byte> Bytes, ArenaRange& OutRange);
 
-    [[nodiscard]] rhi::BufferHandle GetBuffer() const noexcept {
+    [[nodiscard]] GraphBuffer& GetBuffer() noexcept {
         return Buffer;
-    }
-    [[nodiscard]] u32 GetBindlessIndex() const noexcept {
-        return BindlessIndex;
     }
     [[nodiscard]] const RangeAllocator& GetRanges() const noexcept {
         return Ranges;
     }
 
 private:
-    [[nodiscard]] rhi::BufferHandle CreateBuffer(rhi::Device& Device, u32 Capacity) const;
+    [[nodiscard]] rhi::BufferDescription DescribeBuffer(u32 Capacity) const;
     [[nodiscard]] bool GrowFor(rhi::Device& Device, u32 Count);
 
     ArenaDescription Description;
     RangeAllocator Ranges;
-    rhi::BufferHandle Buffer{};
-    u32 BindlessIndex = rhi::Device::InvalidBindlessIndex;
+    GraphBuffer Buffer;
 };
 
 }  // namespace plana::render

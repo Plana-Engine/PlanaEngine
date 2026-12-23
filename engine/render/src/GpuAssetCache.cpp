@@ -79,7 +79,8 @@ GpuAssetCache::~GpuAssetCache() {
 }
 
 bool GpuAssetCache::ImplState::CreateMaterialBuffer() {
-    MaterialBuffer = Device->CreateBuffer(
+    return MaterialBuffer.Create(
+        *Device,
         rhi::BufferDescription{
             .SizeBytes = static_cast<u64>(MaxMaterials) * sizeof(GpuMaterialData),
             .Usage = rhi::BufferUsage::Storage | rhi::BufferUsage::ShaderDeviceAddress,
@@ -87,8 +88,6 @@ bool GpuAssetCache::ImplState::CreateMaterialBuffer() {
             .DebugName = "GlobalPbrMaterialTable",
         }
     );
-    MaterialBindlessIndex = Device->RegisterBindlessStorageBuffer(MaterialBuffer);
-    return MaterialBindlessIndex != rhi::Device::InvalidBindlessIndex;
 }
 
 core::Result<void> GpuAssetCache::ImplState::CreateBuiltinTextures() {
@@ -277,8 +276,7 @@ void GpuAssetCache::Shutdown() {
           &Impl->MorphDeltaArena}) {
         Arena->Destroy(Device);
     }
-    Device.UnregisterBindlessStorageBuffer(Impl->MaterialBindlessIndex);
-    Device.DestroyBuffer(Impl->MaterialBuffer);
+    Impl->MaterialBuffer.Destroy(Device);
     Impl = std::make_unique<ImplState>();
 }
 
@@ -371,28 +369,28 @@ u32 GpuAssetCache::ReleaseUnused(std::span<const std::string> ReferencedPaths) {
     return Released;
 }
 
-rhi::BufferHandle GpuAssetCache::GetVertexBuffer() const noexcept {
+GraphBuffer& GpuAssetCache::GetVertexBuffer() noexcept {
     return Impl->VertexArena.GetBuffer();
 }
 
-rhi::BufferHandle GpuAssetCache::GetIndexBuffer() const noexcept {
+GraphBuffer& GpuAssetCache::GetIndexBuffer() noexcept {
     return Impl->IndexArena.GetBuffer();
 }
 
-rhi::BufferHandle GpuAssetCache::GetExtraVertexBuffer() const noexcept {
+GraphBuffer& GpuAssetCache::GetExtraVertexBuffer() noexcept {
     return Impl->ExtraVertexArena.GetBuffer();
 }
 
-rhi::BufferHandle GpuAssetCache::GetMaterialBuffer() const noexcept {
+GraphBuffer& GpuAssetCache::GetSkinVertexBuffer() noexcept {
+    return Impl->SkinVertexArena.GetBuffer();
+}
+
+GraphBuffer& GpuAssetCache::GetMorphDeltaBuffer() noexcept {
+    return Impl->MorphDeltaArena.GetBuffer();
+}
+
+GraphBuffer& GpuAssetCache::GetMaterialBuffer() noexcept {
     return Impl->MaterialBuffer;
-}
-
-u32 GpuAssetCache::GetVertexBindlessIndex() const noexcept {
-    return Impl->VertexArena.GetBindlessIndex();
-}
-
-u32 GpuAssetCache::GetIndexBindlessIndex() const noexcept {
-    return Impl->IndexArena.GetBindlessIndex();
 }
 
 u32 GpuAssetCache::GetVertexCapacity() const noexcept {
@@ -401,22 +399,6 @@ u32 GpuAssetCache::GetVertexCapacity() const noexcept {
 
 u64 GpuAssetCache::GetGeometryRevision() const noexcept {
     return Impl->GeometryRevision;
-}
-
-u32 GpuAssetCache::GetExtraVertexBindlessIndex() const noexcept {
-    return Impl->ExtraVertexArena.GetBindlessIndex();
-}
-
-u32 GpuAssetCache::GetSkinVertexBindlessIndex() const noexcept {
-    return Impl->SkinVertexArena.GetBindlessIndex();
-}
-
-u32 GpuAssetCache::GetMorphDeltaBindlessIndex() const noexcept {
-    return Impl->MorphDeltaArena.GetBindlessIndex();
-}
-
-u32 GpuAssetCache::GetMaterialBindlessIndex() const noexcept {
-    return Impl->MaterialBindlessIndex;
 }
 
 u32 GpuAssetCache::GetDefaultWhiteBindlessIndex() const noexcept {

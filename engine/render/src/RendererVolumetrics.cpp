@@ -3,53 +3,14 @@
 namespace plana::render {
 
 bool Renderer::ImplState::EnsureFogVolume(usize Cells) {
-    if (Cells <= VolumetricFog.FogVolumeCells && VolumetricFog.FogIntegrated.IsValid()) {
-        return true;
+    const usize SizeBytes = Cells * sizeof(core::Vec4);
+    if (VolumetricFog.FogIntegrated.GetSizeBytes() < SizeBytes) {
+        VolumetricFog.FogHistoryValid = false;
     }
-    PLANA_PROFILE_SCOPE("Renderer::EnsureFogVolume");
-    const auto ReleaseBuffer = [this](rhi::BufferHandle& Buffer, u32& Bindless) {
-        if (Bindless != rhi::Device::InvalidBindlessIndex) {
-            RhiDevice.UnregisterBindlessStorageBuffer(Bindless);
-            Bindless = rhi::Device::InvalidBindlessIndex;
-        }
-        if (Buffer.IsValid()) {
-            RhiDevice.DestroyBuffer(Buffer);
-            Buffer = {};
-        }
-    };
-    const auto CreateBuffer = [this, Cells](rhi::BufferHandle& Buffer, u32& Bindless, const char* Name) {
-        Buffer = RhiDevice.CreateBuffer(
-            rhi::BufferDescription{
-                .SizeBytes = Cells * sizeof(core::Vec4),
-                .Usage = rhi::BufferUsage::Storage | rhi::BufferUsage::ShaderDeviceAddress,
-                .Memory = rhi::MemoryUsage::GpuOnly,
-                .DebugName = Name,
-            }
-        );
-        if (!Buffer.IsValid()) {
-            return false;
-        }
-        Bindless = RhiDevice.RegisterBindlessStorageBuffer(Buffer);
-        return Bindless != rhi::Device::InvalidBindlessIndex;
-    };
-    for (u32 Index = 0; Index < 2u; ++Index) {
-        ReleaseBuffer(VolumetricFog.FogScatter[Index], VolumetricFog.FogScatterBindless[Index]);
-    }
-    ReleaseBuffer(VolumetricFog.FogIntegrated, VolumetricFog.FogIntegratedBindless);
-    ReleaseBuffer(VolumetricFog.FogRaw, VolumetricFog.FogRawBindless);
-    VolumetricFog.FogVolumeCells = 0;
-    VolumetricFog.FogHistoryValid = false;
-    if (!CreateBuffer(VolumetricFog.FogScatter[0], VolumetricFog.FogScatterBindless[0], "FogScatter0") ||
-        !CreateBuffer(VolumetricFog.FogScatter[1], VolumetricFog.FogScatterBindless[1], "FogScatter1") ||
-        !CreateBuffer(VolumetricFog.FogIntegrated, VolumetricFog.FogIntegratedBindless, "FogIntegrated") ||
-        !CreateBuffer(VolumetricFog.FogRaw, VolumetricFog.FogRawBindless, "FogRaw")) {
-        return false;
-    }
-    VolumetricFog.FogScatterStates = {rhi::ResourceState::Undefined, rhi::ResourceState::Undefined};
-    VolumetricFog.FogIntegratedState = rhi::ResourceState::Undefined;
-    VolumetricFog.FogRawState = rhi::ResourceState::Undefined;
-    VolumetricFog.FogVolumeCells = Cells;
-    return true;
+    return EnsureStorageBuffer(VolumetricFog.FogScatter[0], SizeBytes, "FogScatter0") &&
+        EnsureStorageBuffer(VolumetricFog.FogScatter[1], SizeBytes, "FogScatter1") &&
+        EnsureStorageBuffer(VolumetricFog.FogRaw, SizeBytes, "FogRaw") &&
+        EnsureStorageBuffer(VolumetricFog.FogIntegrated, SizeBytes, "FogIntegrated");
 }
 
 f32 Renderer::ImplState::FogLightChange(const RenderVolumetricSettings& Fog) {
@@ -163,38 +124,14 @@ void Renderer::ImplState::AddVolumetricFogPasses(FrameState& F) {
     u32& RingSlot = F.RingSlot;
     u32& ViewW = F.ViewW;
     u32& ViewH = F.ViewH;
-    RenderGraphBufferHandle& RenderGraphGlobals = F.RenderGraphGlobals;
 
     if (VolumetricFog.FogActive) {
-        const u32 CurrentIndex = VolumetricFog.FogCurrentIndex;
-        const u32 PreviousIndex = 1u - CurrentIndex;
-        const RenderGraphBufferHandle RenderGraphFogCurrent = Graph.ImportBuffer(
-            "FogScatterCurrent",
-            VolumetricFog.FogScatter[CurrentIndex],
-            VolumetricFog.FogScatterStates[CurrentIndex]
-        );
-        const RenderGraphBufferHandle RenderGraphFogPrevious = Graph.ImportBuffer(
-            "FogScatterPrevious",
-            VolumetricFog.FogScatter[PreviousIndex],
-            VolumetricFog.FogScatterStates[PreviousIndex]
-        );
-        const RenderGraphBufferHandle RenderGraphFogIntegrated =
-            Graph.ImportBuffer("FogIntegrated", VolumetricFog.FogIntegrated, VolumetricFog.FogIntegratedState);
-        const RenderGraphBufferHandle RenderGraphFogParams = Graph.ImportBuffer(
-            "FogParams",
-            VolumetricFog.FogParamsRing.Buffers[RingSlot],
-            rhi::ResourceState::ShaderRead
-        );
+        GraphBuffer& ScatterCurrent = VolumetricFog.FogScatter[VolumetricFog.FogCurrentIndex];
+        GraphBuffer& ScatterPrevious = VolumetricFog.FogScatter[1u - VolumetricFog.FogCurrentIndex];
         const GpuFogParams& FogParams = VolumetricFog.CpuFogParams;
-        VolumetricPushConstants FogPush{};
-        FogPush.GlobalsBufferBindless = FrameBuffers.GlobalsBindless[RingSlot];
-        FogPush.FogParamsBindless = VolumetricFog.FogParamsRing.Bindless[RingSlot];
-        FogPush.ScatterCurrentBindless = VolumetricFog.FogScatterBindless[CurrentIndex];
-        FogPush.ScatterPreviousBindless = VolumetricFog.FogScatterBindless[PreviousIndex];
-        FogPush.IntegratedBindless = VolumetricFog.FogIntegratedBindless;
-        FogPush.RawBindless = VolumetricFog.FogRawBindless;
-        const RenderGraphBufferHandle RenderGraphFogRaw =
-            Graph.ImportBuffer("FogRaw", VolumetricFog.FogRaw, VolumetricFog.FogRawState);
+        VolumetricPushConstants Shared{};
+        Shared.GlobalsBufferBindless = FrameBuffers.GlobalsBindless[RingSlot];
+        Shared.FogParamsBindless = VolumetricFog.FogParamsRing.Bindless[RingSlot];
         const u32 GridX = FogParams.GridX;
         const u32 GridY = FogParams.GridY;
         const u32 GridZ = FogParams.GridZ;
@@ -202,62 +139,60 @@ void Renderer::ImplState::AddVolumetricFogPasses(FrameState& F) {
         Graph.AddPass(
             "FogInjectPass",
             [&](RenderGraph::PassBuilder& Builder) {
-                Builder.ReadBuffer(RenderGraphGlobals, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(RenderGraphFogParams, rhi::ResourceState::ShaderRead);
+                VolumetricPushConstants Push = Shared;
                 Builder.ReadTexture(Shadows.ShadowArray);
                 if (F.LocalShadowAtlas != nullptr) {
                     Builder.ReadTexture(*F.LocalShadowAtlas);
                 }
-                Builder.WriteBuffer(RenderGraphFogRaw, rhi::ResourceState::StorageReadWrite);
+                Push.RawBindless = Builder.WriteBuffer(VolumetricFog.FogRaw);
+                return Push;
             },
-            [this, FogPush, GridX, GridY, GridZ](rhi::CommandList& PassCommand) {
+            [this, GridX, GridY, GridZ](rhi::CommandList& PassCommand, const VolumetricPushConstants& Push) {
                 PassCommand.BindComputePipeline(Pipelines.FogInjectPipeline);
-                PassCommand.PushComputeConstants(Pipelines.FogInjectPipeline, &FogPush, sizeof(FogPush), 0);
+                PassCommand.PushComputeConstants(Pipelines.FogInjectPipeline, &Push, sizeof(Push), 0);
                 PassCommand.Dispatch((GridX + 7u) / 8u, (GridY + 7u) / 8u, GridZ);
             }
         );
         Graph.AddPass(
             "FogTemporalPass",
             [&](RenderGraph::PassBuilder& Builder) {
-                Builder.ReadBuffer(RenderGraphGlobals, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(RenderGraphFogParams, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(RenderGraphFogRaw, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(RenderGraphFogPrevious, rhi::ResourceState::ShaderRead);
-                Builder.WriteBuffer(RenderGraphFogCurrent, rhi::ResourceState::StorageReadWrite);
+                VolumetricPushConstants Push = Shared;
+                Push.RawBindless = Builder.ReadBuffer(VolumetricFog.FogRaw);
+                Push.ScatterPreviousBindless = Builder.ReadBuffer(ScatterPrevious);
+                Push.ScatterCurrentBindless = Builder.WriteBuffer(ScatterCurrent);
+                return Push;
             },
-            [this, FogPush, GridX, GridY, GridZ](rhi::CommandList& PassCommand) {
+            [this, GridX, GridY, GridZ](rhi::CommandList& PassCommand, const VolumetricPushConstants& Push) {
                 PassCommand.BindComputePipeline(Pipelines.FogTemporalPipeline);
-                PassCommand.PushComputeConstants(Pipelines.FogTemporalPipeline, &FogPush, sizeof(FogPush), 0);
+                PassCommand.PushComputeConstants(Pipelines.FogTemporalPipeline, &Push, sizeof(Push), 0);
                 PassCommand.Dispatch((GridX + 7u) / 8u, (GridY + 7u) / 8u, GridZ);
             }
         );
-        VolumetricFog.FogRawState = rhi::ResourceState::ShaderRead;
         Graph.AddPass(
             "FogIntegratePass",
             [&](RenderGraph::PassBuilder& Builder) {
-                Builder.ReadBuffer(RenderGraphFogParams, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(RenderGraphFogCurrent, rhi::ResourceState::ShaderRead);
-                Builder.WriteBuffer(RenderGraphFogIntegrated, rhi::ResourceState::StorageReadWrite);
+                VolumetricPushConstants Push = Shared;
+                Push.ScatterCurrentBindless = Builder.ReadBuffer(ScatterCurrent);
+                Push.IntegratedBindless = Builder.WriteBuffer(VolumetricFog.FogIntegrated);
+                return Push;
             },
-            [this, FogPush, GridX, GridY](rhi::CommandList& PassCommand) {
+            [this, GridX, GridY](rhi::CommandList& PassCommand, const VolumetricPushConstants& Push) {
                 PassCommand.BindComputePipeline(Pipelines.FogIntegratePipeline);
-                PassCommand.PushComputeConstants(Pipelines.FogIntegratePipeline, &FogPush, sizeof(FogPush), 0);
+                PassCommand.PushComputeConstants(Pipelines.FogIntegratePipeline, &Push, sizeof(Push), 0);
                 PassCommand.Dispatch((GridX + 7u) / 8u, (GridY + 7u) / 8u, 1u);
             }
         );
         Graph.AddPass(
             "FogApplyPass",
             [&](RenderGraph::PassBuilder& Builder) {
-                VolumetricPushConstants Push = FogPush;
+                VolumetricPushConstants Push = Shared;
                 Builder.WriteOverColor(Targets.HdrSceneColor);
                 Push.DepthTextureBindless = Builder.ReadTexture(*F.ViewportDepth);
                 Builder.ReadTexture(Shadows.ShadowArray);
                 if (F.LocalShadowAtlas != nullptr) {
                     Builder.ReadTexture(*F.LocalShadowAtlas);
                 }
-                Builder.ReadBuffer(RenderGraphGlobals, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(RenderGraphFogParams, rhi::ResourceState::ShaderRead);
-                Builder.ReadBuffer(RenderGraphFogIntegrated, rhi::ResourceState::ShaderRead);
+                Push.IntegratedBindless = Builder.ReadBuffer(VolumetricFog.FogIntegrated);
                 return Push;
             },
             [this, ViewW, ViewH](rhi::CommandList& PassCommand, const VolumetricPushConstants& Push) {
@@ -268,9 +203,6 @@ void Renderer::ImplState::AddVolumetricFogPasses(FrameState& F) {
                 ++LastStats.DrawCalls;
             }
         );
-        VolumetricFog.FogScatterStates[CurrentIndex] = rhi::ResourceState::ShaderRead;
-        VolumetricFog.FogScatterStates[PreviousIndex] = rhi::ResourceState::ShaderRead;
-        VolumetricFog.FogIntegratedState = rhi::ResourceState::ShaderRead;
         VolumetricFog.FogHistoryValid = true;
         LastStats.VolumetricFroxels = GridX * GridY * GridZ;
         LastStats.VolumetricBeams = FogParams.BeamCount;

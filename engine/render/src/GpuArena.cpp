@@ -52,14 +52,7 @@ void RangeAllocator::Free(ArenaRange Range) {
 }
 
 bool GpuArena::Create(rhi::Device& Device) {
-    Buffer = CreateBuffer(Device, Ranges.GetCapacity());
-    BindlessIndex = Device.RegisterBindlessStorageBuffer(Buffer);
-    return BindlessIndex != rhi::Device::InvalidBindlessIndex;
-}
-
-void GpuArena::Destroy(rhi::Device& Device) {
-    Device.UnregisterBindlessStorageBuffer(BindlessIndex);
-    Device.DestroyBuffer(Buffer);
+    return Buffer.Create(Device, DescribeBuffer(Ranges.GetCapacity()));
 }
 
 std::optional<ArenaRange> GpuArena::Allocate(rhi::Device& Device, u32 Count) {
@@ -77,7 +70,7 @@ bool GpuArena::Upload(rhi::Device& Device, std::span<const std::byte> Bytes, Are
     if (!Range.has_value()) {
         return false;
     }
-    if (!Device.UploadBufferData(Buffer, Bytes.data(), Bytes.size(), Range->Offset * Description.ElementBytes)) {
+    if (!Buffer.Upload(Device, Bytes.data(), Bytes.size(), Range->Offset * Description.ElementBytes)) {
         Free(*Range);
         return false;
     }
@@ -85,15 +78,13 @@ bool GpuArena::Upload(rhi::Device& Device, std::span<const std::byte> Bytes, Are
     return true;
 }
 
-rhi::BufferHandle GpuArena::CreateBuffer(rhi::Device& Device, u32 Capacity) const {
-    return Device.CreateBuffer(
-        rhi::BufferDescription{
-            .SizeBytes = Capacity * Description.ElementBytes,
-            .Usage = Description.Usage | rhi::BufferUsage::StagingSource,
-            .Memory = rhi::MemoryUsage::GpuOnly,
-            .DebugName = Description.DebugName,
-        }
-    );
+rhi::BufferDescription GpuArena::DescribeBuffer(u32 Capacity) const {
+    return rhi::BufferDescription{
+        .SizeBytes = Capacity * Description.ElementBytes,
+        .Usage = Description.Usage | rhi::BufferUsage::StagingSource,
+        .Memory = rhi::MemoryUsage::GpuOnly,
+        .DebugName = Description.DebugName,
+    };
 }
 
 bool GpuArena::GrowFor(rhi::Device& Device, u32 Count) {
@@ -109,25 +100,9 @@ bool GpuArena::GrowFor(rhi::Device& Device, u32 Count) {
         std::max(static_cast<u64>(Ranges.GetCapacity()) * 2u, Required + Description.MinSpareAfterGrowth);
     const u32 NewCapacity = static_cast<u32>(std::min(Wanted, MaxCapacity));
 
-    const rhi::BufferHandle NewBuffer = CreateBuffer(Device, NewCapacity);
-    if (!NewBuffer.IsValid()) {
+    if (!Buffer.Grow(Device, DescribeBuffer(NewCapacity), Ranges.GetUsedEnd() * Description.ElementBytes)) {
         return false;
     }
-    const u64 UsedBytes = Ranges.GetUsedEnd() * Description.ElementBytes;
-    const bool Copied = UsedBytes == 0 || Device.ImmediateSubmit([&](rhi::CommandList& Command) {
-        Command.BufferTransition(Buffer, Description.SteadyState, rhi::ResourceState::TransferSource);
-        Command.CopyBuffer(Buffer, NewBuffer, UsedBytes, 0, 0);
-        Command.BufferTransition(NewBuffer, rhi::ResourceState::TransferDestination, Description.SteadyState);
-    });
-    const u32 NewBindlessIndex =
-        Copied ? Device.RegisterBindlessStorageBuffer(NewBuffer) : rhi::Device::InvalidBindlessIndex;
-    if (NewBindlessIndex == rhi::Device::InvalidBindlessIndex) {
-        Device.DestroyBuffer(NewBuffer);
-        return false;
-    }
-    Destroy(Device);
-    Buffer = NewBuffer;
-    BindlessIndex = NewBindlessIndex;
     Ranges.GrowTo(NewCapacity);
     return true;
 }

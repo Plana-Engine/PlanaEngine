@@ -243,6 +243,12 @@ struct BufferDescription {
     std::string DebugName;
 };
 
+// The state Device::UploadBufferData leaves a buffer in.
+[[nodiscard]] constexpr ResourceState StateAfterUpload(BufferUsage Usage) noexcept {
+    return HasBufferUsage(Usage, BufferUsage::Vertex | BufferUsage::Index) ? ResourceState::VertexAndIndexBuffer
+                                                                           : ResourceState::ShaderRead;
+}
+
 struct TextureDescription {
     u32 Width = 1;
     u32 Height = 1;

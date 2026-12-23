@@ -49,9 +49,9 @@ rhi::AccelerationStructureHandle Renderer::ImplState::FindOrBuildRayMesh(
     }
     const u32 VertexCapacity = AssetCache.GetVertexCapacity();
     rhi::BottomLevelDescription Description{
-        .VertexBuffer = AssetCache.GetVertexBuffer(),
+        .VertexBuffer = AssetCache.GetVertexBuffer().GetHandle(),
         .VertexStrideBytes = sizeof(asset::PbrStaticVertex),
-        .IndexBuffer = AssetCache.GetIndexBuffer(),
+        .IndexBuffer = AssetCache.GetIndexBuffer().GetHandle(),
         .AllowRefit = Deformed,
         .DebugName = "RaySceneMesh",
     };
@@ -95,10 +95,10 @@ bool Renderer::ImplState::PrepareRayScene(const FrameState& F) {
     PLANA_PROFILE_SCOPE("Renderer::PrepareRayScene");
 
     if (AssetCache.GetGeometryRevision() != RayScene.GeometryRevision ||
-        AssetCache.GetVertexBuffer() != RayScene.VertexBuffer) {
+        AssetCache.GetVertexBuffer().GetHandle() != RayScene.VertexBuffer) {
         ReleaseRayMeshes(std::numeric_limits<u64>::max());
         RayScene.GeometryRevision = AssetCache.GetGeometryRevision();
-        RayScene.VertexBuffer = AssetCache.GetVertexBuffer();
+        RayScene.VertexBuffer = AssetCache.GetVertexBuffer().GetHandle();
     }
     ReleaseRayMeshes(RenderedFrames - std::min<u64>(RenderedFrames, UnusedFramesBeforeRelease));
     RayScene.Builds.clear();
@@ -155,14 +155,15 @@ bool Renderer::ImplState::PrepareRayScene(const FrameState& F) {
     return true;
 }
 
-void Renderer::ImplState::AddRayScenePass(const FrameState& F) {
+void Renderer::ImplState::AddRayScenePass() {
     if (!RayScene.Active) {
         return;
     }
     Graph.AddPass(
         "RayScenePass",
         [&](RenderGraph::PassBuilder& Builder) {
-            Builder.ReadBuffer(F.RenderGraphVertices, rhi::ResourceState::ShaderRead);
+            Builder.ReadBuffer(AssetCache.GetVertexBuffer());
+            Builder.ReadBuffer(AssetCache.GetIndexBuffer());
             Builder.MarkSideEffect();
         },
         [this](rhi::CommandList& PassCommand) {

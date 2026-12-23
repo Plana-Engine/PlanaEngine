@@ -17,6 +17,7 @@
 
 namespace plana::render {
 
+class GraphBuffer;
 struct GpuMaterialData;
 
 [[nodiscard]] core::Vec4 ComputeDielectricSpecular(const asset::MaterialBinaryDescription& Description) noexcept;
@@ -94,23 +95,18 @@ public:
     void MarkAllUnused();
     u32 ReleaseUnused(std::span<const std::string> ReferencedPaths);
 
-    [[nodiscard]] rhi::BufferHandle GetVertexBuffer() const noexcept;
-    [[nodiscard]] rhi::BufferHandle GetIndexBuffer() const noexcept;
+    [[nodiscard]] GraphBuffer& GetVertexBuffer() noexcept;
+    [[nodiscard]] GraphBuffer& GetIndexBuffer() noexcept;
+    [[nodiscard]] GraphBuffer& GetExtraVertexBuffer() noexcept;
+    [[nodiscard]] GraphBuffer& GetSkinVertexBuffer() noexcept;
+    [[nodiscard]] GraphBuffer& GetMorphDeltaBuffer() noexcept;
+    [[nodiscard]] GraphBuffer& GetMaterialBuffer() noexcept;
     // Reserves room in the vertex buffer for this frame's deformed vertices and returns its first vertex. The room is
     // shared by all callers and moves when it grows. Empty when the vertex buffer cannot grow.
     [[nodiscard]] std::optional<u32> ReserveDeformedVertices(u32 VertexCount);
 
-    [[nodiscard]] rhi::BufferHandle GetExtraVertexBuffer() const noexcept;
-    [[nodiscard]] rhi::BufferHandle GetMaterialBuffer() const noexcept;
-
-    [[nodiscard]] u32 GetVertexBindlessIndex() const noexcept;
-    [[nodiscard]] u32 GetIndexBindlessIndex() const noexcept;
     [[nodiscard]] u32 GetVertexCapacity() const noexcept;
     [[nodiscard]] u64 GetGeometryRevision() const noexcept;
-    [[nodiscard]] u32 GetExtraVertexBindlessIndex() const noexcept;
-    [[nodiscard]] u32 GetSkinVertexBindlessIndex() const noexcept;
-    [[nodiscard]] u32 GetMorphDeltaBindlessIndex() const noexcept;
-    [[nodiscard]] u32 GetMaterialBindlessIndex() const noexcept;
     [[nodiscard]] u32 GetDefaultWhiteBindlessIndex() const noexcept;
     [[nodiscard]] std::string_view GetMaterialCustomShaderPath(u32 MaterialIndex) const noexcept;
 

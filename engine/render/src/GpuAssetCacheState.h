@@ -112,7 +112,6 @@ struct GpuAssetCache::ImplState {
         .MinSpareAfterGrowth = 65536,
         .ElementBytes = sizeof(asset::PbrStaticVertex),
         .Usage = VertexArenaUsage,
-        .SteadyState = rhi::ResourceState::VertexAndIndexBuffer,
         .DebugName = "GlobalPbrVertexArena",
     }};
     GpuArena IndexArena{ArenaDescription{
@@ -120,7 +119,6 @@ struct GpuAssetCache::ImplState {
         .MinSpareAfterGrowth = 131072,
         .ElementBytes = sizeof(u32),
         .Usage = IndexArenaUsage,
-        .SteadyState = rhi::ResourceState::VertexAndIndexBuffer,
         .DebugName = "GlobalPbrIndexArena",
     }};
     GpuArena ExtraVertexArena{ArenaDescription{
@@ -128,7 +126,6 @@ struct GpuAssetCache::ImplState {
         .MinSpareAfterGrowth = 32768,
         .ElementBytes = sizeof(asset::ExtraMeshVertex),
         .Usage = StorageArenaUsage,
-        .SteadyState = rhi::ResourceState::ShaderRead,
         .LimitToStorageRange = true,
         .DebugName = "GlobalExtraVertexArena",
     }};
@@ -137,7 +134,6 @@ struct GpuAssetCache::ImplState {
         .MinSpareAfterGrowth = 32768,
         .ElementBytes = sizeof(asset::SkinnedVertexBinary),
         .Usage = StorageArenaUsage,
-        .SteadyState = rhi::ResourceState::ShaderRead,
         .LimitToStorageRange = true,
         .DebugName = "GlobalSkinVertexArena",
     }};
@@ -146,7 +142,6 @@ struct GpuAssetCache::ImplState {
         .MinSpareAfterGrowth = 32768,
         .ElementBytes = sizeof(asset::MorphDeltaVertexBinary),
         .Usage = StorageArenaUsage,
-        .SteadyState = rhi::ResourceState::ShaderRead,
         .LimitToStorageRange = true,
         .DebugName = "GlobalMorphDeltaArena",
     }};
@@ -155,8 +150,7 @@ struct GpuAssetCache::ImplState {
     // Changes when a vertex or index range is given back, because another mesh may get it next.
     u64 GeometryRevision = 0;
 
-    rhi::BufferHandle MaterialBuffer{};
-    u32 MaterialBindlessIndex = rhi::Device::InvalidBindlessIndex;
+    GraphBuffer MaterialBuffer;
 
     SampledTexture White;
     SampledTexture Black;
