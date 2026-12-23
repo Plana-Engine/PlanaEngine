@@ -1,3 +1,5 @@
+#include <ranges>
+
 #include "RendererState.h"
 
 namespace plana::render {
@@ -98,6 +100,45 @@ ScreenReflectionPushConstants Renderer::ImplState::MakeScreenReflectionSettings(
     return Shared;
 }
 
+// Puts the front panes of glass over the surfaces the reflections are traced from.
+void Renderer::ImplState::AddGlassReflectorPasses(const FrameState& F, const ScreenReflectionPushConstants& Shared) {
+    if (F.ReflectionDepth == nullptr) {
+        return;
+    }
+    AddFullscreenPass(
+        "ReflectionDepthCopyPass",
+        Pipelines.ReflectionDepthCopyPipeline,
+        F.ViewW,
+        F.ViewH,
+        [&](RenderGraph::PassBuilder& Builder) {
+            ScreenReflectionPushConstants Push = Shared;
+            Push.DepthBindless = Builder.ReadTexture(*F.PrepassDepth);
+            Builder.WriteClearedDepth(*F.ReflectionDepth);
+            return Push;
+        }
+    );
+    Graph.AddPass(
+        "GlassNormalRoughnessPass",
+        [&](RenderGraph::PassBuilder& Builder) {
+            Builder.WriteOverDepth(*F.ReflectionDepth);
+            Builder.WriteOverColor(Targets.PrepassNormalRoughness);
+            PbrPushConstants Push = ReadPbrGeometry(F, Builder);
+            Push.PassFlags = interop::PassFlagNoSceneDepth;
+            return Push;
+        },
+        [this, &F](rhi::CommandList& PassCommand, const PbrPushConstants& Push) {
+            PassCommand.SetSceneViewport(F.ViewW, F.ViewH);
+            BindMeshBuffers(PassCommand);
+            for (const ExplicitDraw& Draw : F.TransparentDraws | std::views::filter(IsTracedGlass)) {
+                const rhi::GraphicsPipelineHandle Pipeline = Draw.DoubleSided
+                    ? Pipelines.GlassNormalRoughnessDoubleSidedPipeline
+                    : Pipelines.GlassNormalRoughnessSingleSidedPipeline;
+                DrawExplicitInstance(PassCommand, F, Pipeline, Push, Draw.InstanceIndex);
+            }
+        }
+    );
+}
+
 void Renderer::ImplState::AddScreenReflectionPasses(FrameState& F) {
     if (!F.RunScreenReflections) {
         return;
@@ -112,6 +153,8 @@ void Renderer::ImplState::AddScreenReflectionPasses(FrameState& F) {
     LastStats.ScreenReflectionsRendered = true;
 
     const ScreenReflectionPushConstants Shared = MakeScreenReflectionSettings(F);
+    AddGlassReflectorPasses(F, Shared);
+    GraphTexture& SurfaceDepth = F.ReflectionDepth != nullptr ? *F.ReflectionDepth : *F.PrepassDepth;
     const rhi::GraphicsPipelineHandle TracePipeline =
         RayScene.Active ? Pipelines.ScreenReflectionTraceWithRaysPipeline : Pipelines.ScreenReflectionTracePipeline;
     AddFullscreenPass(
@@ -121,7 +164,7 @@ void Renderer::ImplState::AddScreenReflectionPasses(FrameState& F) {
         OutputH,
         [&](RenderGraph::PassBuilder& Builder) {
             ScreenReflectionPushConstants Push = Shared;
-            Push.DepthBindless = Builder.ReadTexture(*F.PrepassDepth);
+            Push.DepthBindless = Builder.ReadTexture(SurfaceDepth);
             Push.NormalRoughnessBindless = Builder.ReadTexture(Targets.PrepassNormalRoughness);
             Push.HistoryBindless = Builder.ReadTexture(Targets.TaaHistory[PreviousIndex]);
             if (RayScene.Active) {
@@ -139,7 +182,7 @@ void Renderer::ImplState::AddScreenReflectionPasses(FrameState& F) {
         OutputH,
         [&](RenderGraph::PassBuilder& Builder) {
             ScreenReflectionPushConstants Push = Shared;
-            Push.DepthBindless = Builder.ReadTexture(*F.PrepassDepth);
+            Push.DepthBindless = Builder.ReadTexture(SurfaceDepth);
             Push.NormalRoughnessBindless = Builder.ReadTexture(Targets.PrepassNormalRoughness);
             Push.SourceBindless = Builder.ReadTexture(Targets.ScreenReflection[TracedReflectionIndex]);
             Push.HitDistanceBindless = Builder.ReadTexture(Targets.ScreenReflection[ReflectionHitDistanceIndex]);

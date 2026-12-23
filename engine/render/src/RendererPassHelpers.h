@@ -111,6 +111,11 @@ struct ExplicitDraw {
     std::string CustomShaderPath;
 };
 
+// Glass with a shader of its own keeps its reflections from the probes.
+[[nodiscard]] inline bool IsTracedGlass(const ExplicitDraw& Draw) {
+    return Draw.CustomShaderPath.empty();
+}
+
 inline void DrawInstance(rhi::CommandList& Command, const GpuInstanceData& Instance) {
     Command.DrawIndexed(Instance.IndexCount, 1, Instance.FirstIndex, Instance.BaseVertex, 0);
 }

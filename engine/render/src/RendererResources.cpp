@@ -94,6 +94,7 @@ bool Renderer::ImplState::RecreateViewportTargets(u32 NewViewW, u32 NewViewH) {
         NearestClampSampler,
         "PrepassNormalRoughnessTarget"
     );
+    Create(Targets.ReflectionDepth, rhi::Format::D32Float, NearestClampSampler, "ReflectionDepthTarget");
     Create(Targets.ScreenOcclusion[0], rhi::Format::RG16Float, NearestClampSampler, "ScreenOcclusionRawTarget");
     Create(Targets.ScreenOcclusion[1], rhi::Format::RG16Float, NearestClampSampler, "ScreenOcclusionTarget");
     Create(Targets.TracedSunVisibility, rhi::Format::RG8Unorm, NearestClampSampler, "TracedSunVisibilityTarget");

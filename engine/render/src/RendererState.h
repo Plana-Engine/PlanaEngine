@@ -323,6 +323,7 @@ struct Renderer::ImplState {
     void AddPanelVisibilityPasses(const FrameState& F);
     void AddGiLookupPass(const FrameState& F);
     [[nodiscard]] ScreenReflectionPushConstants MakeScreenReflectionSettings(const FrameState& F) const;
+    void AddGlassReflectorPasses(const FrameState& F, const ScreenReflectionPushConstants& Shared);
     void AddScreenReflectionPasses(FrameState& F);
     [[nodiscard]] bool EnsureScreenReflectionTargets(core::UVec2 ViewSize);
     void DestroyScreenReflectionTargets();
