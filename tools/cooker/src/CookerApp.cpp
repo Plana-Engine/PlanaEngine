@@ -328,12 +328,11 @@ i32 RunPackage(const CookerCliOptions& Options) {
         return 1;
     }
     PLANA_LOG_INFO(
-        "Packaged '{}' into {} ({} files in {}, {} files copied)",
+        "Packaged '{}' into {} ({} files in {})",
         Options.PackageGame,
         Options.OutputCookedDirectory,
         Packaged->PackedFileCount,
-        Packaged->PakPath,
-        Packaged->CopiedFileCount
+        Packaged->PakPath
     );
     return 0;
 }
