@@ -182,32 +182,24 @@ void Renderer::ImplState::ReadShadowMaps(const FrameState& F, RenderGraph::PassB
     }
 }
 
-// The depth prepass draws every opaque surface with the default material; this puts what a custom shader makes of its
-// surface over that.
-void Renderer::ImplState::AddCustomNormalRoughnessPass(const FrameState& F) {
-    if (!F.NeedsNormalRoughness() || F.CustomOpaqueDraws.empty()) {
+// A custom shader decides its own mask, normal and roughness, so the prepass has to run it too.
+void Renderer::ImplState::DrawPrepassCustomSurfaces(
+    rhi::CommandList& PassCommand,
+    const FrameState& F,
+    const PbrPushConstants& Push
+) {
+    if (F.CustomOpaqueDraws.empty()) {
         return;
     }
-    Graph.AddPass(
-        "CustomNormalRoughnessPass",
-        [&](RenderGraph::PassBuilder& Builder) {
-            Builder.WriteOverDepth(*F.PrepassDepth);
-            Builder.WriteOverColor(Targets.PrepassNormalRoughness);
-            PbrPushConstants Push = ReadPbrGeometry(F, Builder);
-            Push.PassFlags = interop::PassFlagNoSceneDepth;
-            return Push;
-        },
-        [this, &F](rhi::CommandList& PassCommand, const PbrPushConstants& Push) {
-            PassCommand.SetSceneViewport(F.ViewW, F.ViewH);
-            BindMeshBuffers(PassCommand);
-            for (const ExplicitDraw& Draw : F.CustomOpaqueDraws) {
-                const CustomSurfacePipelineSet* Custom = ResolveCustomSurfacePipelines(Draw.CustomShaderPath);
-                if (Custom != nullptr) {
-                    DrawExplicitInstance(PassCommand, F, Custom->NormalRoughness.For(Draw), Push, Draw.InstanceIndex);
-                }
-            }
-        }
-    );
+    BindMeshBuffers(PassCommand);
+    const PrepassPipelineSet DefaultPipelines = SelectPrepassPipelines(F);
+    for (const ExplicitDraw& Draw : F.CustomOpaqueDraws) {
+        const CustomSurfacePipelineSet* Custom = ResolveCustomSurfacePipelines(Draw.CustomShaderPath);
+        const rhi::GraphicsPipelineHandle Default =
+            Draw.DoubleSided ? DefaultPipelines.DoubleSided : DefaultPipelines.SingleSided;
+        const rhi::GraphicsPipelineHandle Pipeline = Custom != nullptr ? Custom->NormalRoughness.For(Draw) : Default;
+        DrawExplicitInstance(PassCommand, F, Pipeline, Push, Draw.InstanceIndex);
+    }
 }
 
 void Renderer::ImplState::AddDepthCopyPass(

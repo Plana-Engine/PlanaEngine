@@ -131,7 +131,7 @@ void CullMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         return;
     }
     GpuInstanceData Instance = InstanceBuffers[NonUniformResourceIndex(Push.InstanceBufferBindless)][InstanceIndex];
-    if (Instance.IndexCount == 0u || (Instance.Flags & InstanceFlagAlphaBlend) != 0u) {
+    if (Instance.IndexCount == 0u || (Instance.Flags & (InstanceFlagAlphaBlend | InstanceFlagCustomShader)) != 0u) {
         return;
     }
     uint MainView = ((Instance.Flags & InstanceFlagDoubleSided) != 0u ? MainViewDoubleSidedBit : 0u) |
