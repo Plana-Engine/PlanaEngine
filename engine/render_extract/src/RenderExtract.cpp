@@ -175,40 +175,47 @@ world::GlobalTransformComponent DrawTransformOf(
     return world::ResolveDrawTransform(Context.ActiveWorld, Context.Time, &Context.Camera, Entity, Current);
 }
 
+template <typename ComponentType, typename Visitor>
+void EachVisible(const RenderExtractContext& Context, Visitor&& Visit) {
+    Context.ActiveWorld.Each<world::GlobalTransformComponent, world::GlobalVisibilityComponent, ComponentType>(
+        [&](world::EntityId Entity,
+            const world::GlobalTransformComponent& Transform,
+            const world::GlobalVisibilityComponent& Visibility,
+            const ComponentType& Component) {
+            if (Visibility.Visible) {
+                Visit(Entity, Transform, Component);
+            }
+        }
+    );
+}
+
 void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
     render::RenderScene& Scene = Context.Scene;
     const RenderTuningParams& RenderParams = Context.RenderParams;
 
     bool FoundSun = false;
-    bool FoundDisabledSun = false;
-    Context.ActiveWorld.Each<world::GlobalTransformComponent, world::DirectionalLightComponent>(
+    EachVisible<world::DirectionalLightComponent>(
+        Context,
         [&](world::EntityId Entity,
             const world::GlobalTransformComponent& LightTransform,
             const world::DirectionalLightComponent& Light) {
-            if (!Light.Enabled) {
-                FoundDisabledSun = true;
+            if (FoundSun) {
                 return;
             }
             const auto* const Keyed = Context.ActiveWorld.TryGet<world::DirectionalLightRuntimeComponent>(Entity);
             const core::Quat Rotation =
                 (Keyed != nullptr && Keyed->RotationKeyed) ? Keyed->Rotation : LightTransform.Rotation;
             const core::Vec3 SunColor = (Keyed != nullptr && Keyed->ColorKeyed) ? Keyed->Color : Light.Color;
-            if (!FoundSun) {
-                Scene.SunDirection = glm::normalize(core::SafeNormalizeQuat(Rotation) * -core::Axis::Forward);
-                Scene.Environment.SunColor = SunColor;
-                Scene.Environment.SunIntensity = std::max(Light.IlluminanceLux, 0.0f) * Exposure;
-                Scene.Environment.ShadowMaxDistanceM = Light.ShadowMaxDistanceM;
-                Scene.Environment.ShadowNormalBiasM = Light.ShadowNormalBiasM;
-                Scene.Environment.ShadowCascadeCount = Light.ShadowCascadeCount;
-                Scene.Environment.ContactShadowLengthM = std::max(Light.ContactShadowLengthM, 0.0f);
-                FoundSun = true;
-            }
+            Scene.SunDirection = glm::normalize(core::SafeNormalizeQuat(Rotation) * -core::Axis::Forward);
+            Scene.Environment.SunColor = SunColor;
+            Scene.Environment.SunIntensity = std::max(Light.IlluminanceLux, 0.0f) * Exposure;
+            Scene.Environment.ShadowMaxDistanceM = Light.ShadowMaxDistanceM;
+            Scene.Environment.ShadowNormalBiasM = Light.ShadowNormalBiasM;
+            Scene.Environment.ShadowCascadeCount = Light.ShadowCascadeCount;
+            Scene.Environment.ContactShadowLengthM = std::max(Light.ContactShadowLengthM, 0.0f);
+            FoundSun = true;
         }
     );
-    if (!FoundSun && FoundDisabledSun) {
-        Scene.Environment.SunIntensity = 0.0f;
-        Scene.Environment.ContactShadowLengthM = 0.0f;
-    }
 
     Scene.Environment.ShadowMapResolution =
         static_cast<u32>(std::clamp(RenderParams.SunShadowMapResolution, 512, 8192));
@@ -216,11 +223,12 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
     Scene.LocalLightSettings.MaxShadowedLights = static_cast<u32>(std::clamp(RenderParams.LocalShadowMaxLights, 0, 8));
     Scene.LocalLightSettings.ShadowAtlasResolution =
         static_cast<u32>(std::clamp(RenderParams.LocalShadowAtlasResolution, 512, 8192));
-    Context.ActiveWorld.Each<world::GlobalTransformComponent, world::PointLightComponent>(
+    EachVisible<world::PointLightComponent>(
+        Context,
         [&](world::EntityId Entity,
             const world::GlobalTransformComponent& TickTransform,
             const world::PointLightComponent& Light) {
-            if (!Light.Enabled || !(Light.RangeM > 0.0f) || !(Light.IntensityLm > 0.0f)) {
+            if (!(Light.RangeM > 0.0f) || !(Light.IntensityLm > 0.0f)) {
                 return;
             }
             const world::GlobalTransformComponent Transform = DrawTransformOf(Context, Entity, TickTransform);
@@ -242,11 +250,12 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
             );
         }
     );
-    Context.ActiveWorld.Each<world::GlobalTransformComponent, world::SpotLightComponent>(
+    EachVisible<world::SpotLightComponent>(
+        Context,
         [&](world::EntityId Entity,
             const world::GlobalTransformComponent& TickTransform,
             const world::SpotLightComponent& Light) {
-            if (!Light.Enabled || !(Light.RangeM > 0.0f) || !(Light.IntensityLm > 0.0f)) {
+            if (!(Light.RangeM > 0.0f) || !(Light.IntensityLm > 0.0f)) {
                 return;
             }
             const world::GlobalTransformComponent Transform = DrawTransformOf(Context, Entity, TickTransform);
@@ -275,12 +284,13 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
         }
     );
     Scene.DecalSettings.MaxDecals = static_cast<u32>(std::clamp(Context.RenderParams.MaxDecals, 0, 4096));
-    Context.ActiveWorld.Each<world::GlobalTransformComponent, world::DecalComponent>(
+    EachVisible<world::DecalComponent>(
+        Context,
         [&](world::EntityId Entity,
             const world::GlobalTransformComponent& TickTransform,
             const world::DecalComponent& Decal) {
             const core::Vec3 HalfExtents = glm::abs(Decal.SizeM * TickTransform.Scale) * 0.5f;
-            if (!Decal.Enabled || !(std::min({HalfExtents.x, HalfExtents.y, HalfExtents.z}) > 0.0f)) {
+            if (!(std::min({HalfExtents.x, HalfExtents.y, HalfExtents.z}) > 0.0f)) {
                 return;
             }
             const world::GlobalTransformComponent Transform = DrawTransformOf(Context, Entity, TickTransform);
@@ -306,12 +316,13 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
             );
         }
     );
-    Context.ActiveWorld.Each<world::GlobalTransformComponent, world::ReflectionProbeComponent>(
+    EachVisible<world::ReflectionProbeComponent>(
+        Context,
         [&](world::EntityId Entity,
             const world::GlobalTransformComponent& Transform,
             const world::ReflectionProbeComponent& Probe) {
             const core::Vec3 HalfExtents = glm::max(Probe.HalfExtentsM, core::Vec3{0.0f});
-            if (!Probe.Enabled || !(std::min({HalfExtents.x, HalfExtents.y, HalfExtents.z}) > 0.0f)) {
+            if (!(std::min({HalfExtents.x, HalfExtents.y, HalfExtents.z}) > 0.0f)) {
                 return;
             }
             Scene.ReflectionProbes.push_back(
@@ -325,13 +336,13 @@ void ExtractLights(RenderExtractContext& Context, f32 Exposure) {
             );
         }
     );
-    Context.ActiveWorld.Each<world::GlobalTransformComponent, world::GiVolumeComponent>(
+    EachVisible<world::GiVolumeComponent>(
+        Context,
         [&](world::EntityId Entity,
             const world::GlobalTransformComponent& Transform,
             const world::GiVolumeComponent& Volume) {
             const core::Vec3 HalfExtents = glm::max(Volume.HalfExtentsM, core::Vec3{0.0f});
-            if (!Volume.Enabled || !(std::min({HalfExtents.x, HalfExtents.y, HalfExtents.z}) > 0.0f) ||
-                !(Volume.ProbeSpacingM > 0.0f)) {
+            if (!(std::min({HalfExtents.x, HalfExtents.y, HalfExtents.z}) > 0.0f) || !(Volume.ProbeSpacingM > 0.0f)) {
                 return;
             }
             Scene.GiVolumes.push_back(
@@ -1211,13 +1222,14 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
                 if (Focus != nullptr && Focus->FocusDistanceM > 0.0f) {
                     FocusDistance = Focus->FocusDistanceM;
                 } else {
-                    (void)ComputeCameraFocusTargetDistance(
+                    const f32 FaceCenterHeightM = FindSceneToon(Context.ActiveWorld).Shading.FaceCenterHeightM;
+                    const std::optional<f32> TargetDistanceM = ComputeCameraFocusTargetDistance(
                         Context.ActiveWorld,
                         *CameraTransform,
                         *Lens,
-                        FindSceneToon(Context.ActiveWorld).Shading.FaceCenterHeightM,
-                        FocusDistance
+                        FaceCenterHeightM
                     );
+                    FocusDistance = TargetDistanceM.value_or(FocusDistance);
                 }
             }
             Scene.PostProcess.DepthOfField.FocusDistanceM = std::max(0.05f, FocusDistance);

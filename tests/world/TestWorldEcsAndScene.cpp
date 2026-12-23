@@ -57,7 +57,8 @@ TEST_CASE("An entity's component pools follow live membership in name order", "[
 
     Target.Remove<world::TagComponent>(Entity);
     CHECK_FALSE(std::ranges::contains(Target.GetEntityComponentPools(Entity), Target.FindPool<world::TagComponent>()));
-    REQUIRE(Target.Despawn(Entity));
+    REQUIRE(Target.IsAlive(Entity));
+    Target.Despawn(Entity);
     const world::EntityId Replacement = Target.Spawn("replacement");
     REQUIRE(Replacement.Index == Entity.Index);
     CHECK(Target.GetEntityComponentPools(Entity).empty());
@@ -87,7 +88,8 @@ TEST_CASE("Instance-owned World ECS lifecycle, generational safety, and determin
     REQUIRE(WorldB.GetAliveEntityCount() == 0);
 
     for (plana::usize Index = 1; Index < Handles.size(); Index += 2) {
-        REQUIRE(WorldA.Despawn(Handles[Index]));
+        REQUIRE(WorldA.IsAlive(Handles[Index]));
+        WorldA.Despawn(Handles[Index]);
         REQUIRE_FALSE(WorldA.IsAlive(Handles[Index]));
         REQUIRE(WorldA.TryGet<plana::world::TransformComponent>(Handles[Index]) == nullptr);
     }
@@ -592,15 +594,18 @@ TEST_CASE("Destroying an entity also destroys its children and their descendants
     REQUIRE(Subtree == std::vector<plana::world::EntityId>{Root, Child, Sibling, Grandchild});
 
     SECTION("Despawn") {
-        REQUIRE(TestWorld.Despawn(Child));
+        REQUIRE(TestWorld.IsAlive(Child));
+        TestWorld.Despawn(Child);
         REQUIRE_FALSE(TestWorld.IsAlive(Child));
         REQUIRE_FALSE(TestWorld.IsAlive(Grandchild));
         REQUIRE(TestWorld.IsAlive(Root));
         REQUIRE(TestWorld.IsAlive(Sibling));
 
-        REQUIRE(TestWorld.Despawn(Root));
+        REQUIRE(TestWorld.IsAlive(Root));
+        TestWorld.Despawn(Root);
         REQUIRE_FALSE(TestWorld.IsAlive(Sibling));
-        REQUIRE_FALSE(TestWorld.Despawn(Root));
+        TestWorld.Despawn(Root);
+        REQUIRE_FALSE(TestWorld.IsAlive(Root));
 
         CHECK(TestWorld.IsAlive(OtherRoot));
         CHECK(TestWorld.IsAlive(OtherChild));
@@ -1214,7 +1219,8 @@ TEST_CASE("A Uuid already in use is refused, never merged into the existing enti
     REQUIRE(TestWorld.TryGet<world::NameComponent>(Crate) != nullptr);
     CHECK(TestWorld.Get<world::NameComponent>(Crate).Name == "Crate");
 
-    REQUIRE(TestWorld.Despawn(Crate));
+    REQUIRE(TestWorld.IsAlive(Crate));
+    TestWorld.Despawn(Crate);
     CHECK(TestWorld.SpawnWithUuid("Crate", CrateId).IsValid());
 }
 
@@ -1265,7 +1271,8 @@ TEST_CASE("EntityRef saves only the Uuid and re-resolves a stale EntityId cache"
     CHECK(TestWorld.Resolve(Ref) == Player);
     CHECK_FALSE(TestWorld.Resolve(world::EntityRef{}).IsValid());
 
-    REQUIRE(TestWorld.Despawn(Player));
+    REQUIRE(TestWorld.IsAlive(Player));
+    TestWorld.Despawn(Player);
     CHECK_FALSE(TestWorld.Resolve(std::as_const(Ref)).IsValid());
 
     const world::EntityId Reloaded = TestWorld.SpawnWithUuid("Player", PlayerId);
@@ -1345,7 +1352,8 @@ TEST_CASE("Free slots and queries keep entity order after mixed reuse and clear"
         Target.AddOrReplace<world::TagComponent>(Original.back());
     }
     for (const u32 Index : {5u, 1u, 7u, 0u, 3u}) {
-        REQUIRE(Target.Despawn(Original[Index]));
+        REQUIRE(Target.IsAlive(Original[Index]));
+        Target.Despawn(Original[Index]);
     }
     for (const u32 Index : {0u, 1u, 3u, 5u}) {
         const auto Replacement = Target.Spawn();

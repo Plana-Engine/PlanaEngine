@@ -344,14 +344,13 @@ void ContentBrowserPanel::ClickTile(usize Index) {
     ClickedPath = DoubleClick ? std::string{} : Prefab.GetPath();
     ClickedAtSec = NowSec;
     if (DoubleClick) {
-        (void)OpenPrefabWindow(Prefab);
+        OpenPrefabWindow(Prefab);
     }
 }
 
-core::Result<void> ContentBrowserPanel::OpenPrefabWindow(const core::PrefabPath& Prefab) {
+void ContentBrowserPanel::OpenPrefabWindow(const core::PrefabPath& Prefab) {
     const core::Result<void> Opened = Windows.Open(*RuntimePtr, Prefab, EditorExecutablePath, NowSec);
     StatusLine = Opened ? std::format("Opening {} in its own window", TileLabel(Prefab)) : Opened.error().Message;
-    return Opened;
 }
 
 bool ContentBrowserPanel::IsShowingContents() const noexcept {

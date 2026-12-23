@@ -132,7 +132,7 @@ std::vector<ShellMenuRow> EditorSession::ImplState::ListPlayOptionsRows() {
         ShellMenuRow{
             .Item = EditorMenuItem{.Label = "editor.item.normal_speed", .Checked = RuntimePtr->GetPlaySpeed() == 1.0},
             .Run = [this] {
-                (void)InvokeAsPerson("sim_set_speed", {{"speed", 1.0}});
+                RunAsPerson("sim_set_speed", {{"speed", 1.0}});
             },
         },
     };

@@ -154,7 +154,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   쓰는 시스템이 먼저, 읽는 시스템이 나중이고, 엔진과 게임이 같은 규칙을 씁니다.
   둘 다 쓰거나 서로가 쓰는 것을 읽어 접근만으로 정할 수 없으면 `After`·`Before`를 적고, 없으면 스케줄이 만들어지지 않으며 오류가 두 시스템과 그 데이터를 말합니다.
   지난 틱의 값을 읽으려면 쓰는 시스템 앞이라고 `Before`를 적습니다.
-  실제 순서와 이유는 `subsystem_inspect`의 `systems`(`runs_after`)가 보여 주고, 바뀐 순서는 `tests/games/system_order/`의 파일 차이로 PR에 드러납니다.
+  실제 순서와 이유는 `engine_state`의 `systems`(`runs_after`)가 보여 주고, 바뀐 순서는 `tests/games/system_order/`의 파일 차이로 PR에 드러납니다.
   시스템 함수는 동사로 시작하고(`UseDoors`) 등록 이름은 `<모듈>.<snake_case>`(`horror_sample.use_doors`)입니다.
   `System`은 등록된 시스템에만 쓰고, 상태를 가진 서브시스템 객체는 `*Service`입니다(남은 `*Engine`은 그 파일을 고칠 때 바꿈).
   JSON 함수는 `ToJson`·`FromJson`·`PatchFromJson`이고 텍스트를 다루면 `Text`를 붙입니다.
@@ -306,7 +306,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   첫 메시지는 실행마다 만든 토큰이고, RPC의 파일 경로는 VFS 논리 경로만 받습니다(막는 대상은 웹 페이지와 다른 OS 계정).
 - **입력 포커스**: 사람의 입력은 뷰포트에 포커스가 있을 때만, 에이전트와 테스트의 입력은 언제나 게임에 갑니다.
 - **실행 옵션**: 모든 실행 파일의 옵션은 `plana::launch`의 표 하나입니다.
-  출시 게임(`PLANA_SHIPPING`)은 `launch`만 링크해 `agent`·`editor`·Slang이 없습니다.
+  출시 게임(`PLANA_SHIPPING`)은 `launch`만 링크해 `agent`·`editor`·Slang이 없고, 입력 기록과 Hot Reload도 하지 않습니다.
 - **쿠커와 콘텐츠**: 임포트·압축은 쿠커에만 있고 런타임은 쿠킹된 바이너리만 읽으며, Editor의 가져오기도 `plana_cooker`를 자식 프로세스로 돌립니다.
   `engine://`는 루트 `content/`, `game://`는 `games/<이름>/content/`이고 폴더든 `.pak`이든 같은 경로로 읽습니다.
   텍스처 압축은 배포 빌드만 하고, 노멀은 언제나 X·Y에서 Z를 다시 계산합니다.

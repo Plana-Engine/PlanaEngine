@@ -348,7 +348,8 @@ TEST_CASE("UI layout follows despawns and new parents", "[ui]") {
     CHECK(Test.Placed(Second).PositionPixels.y == Approx(100.0f));
     CHECK(Test.Ui.Inspect()["layout_nodes"] == 4u);
 
-    REQUIRE(Entities.Despawn(First));
+    REQUIRE(Entities.IsAlive(First));
+    Entities.Despawn(First);
     Test.Update(1920, 1080);
     CHECK(Test.Placed(Second).PositionPixels.y == Approx(0.0f));
     CHECK(Test.Ui.Inspect()["layout_nodes"] == 3u);
@@ -361,7 +362,8 @@ TEST_CASE("UI layout follows despawns and new parents", "[ui]") {
     Test.Update(1920, 1080);
     CHECK(Test.Placed(Second).PositionPixels == core::Vec2{0.0f, 0.0f});
 
-    REQUIRE(Entities.Despawn(Root));
+    REQUIRE(Entities.IsAlive(Root));
+    Entities.Despawn(Root);
     Test.Update(1920, 1080);
     CHECK(Test.Ui.Inspect()["layout_nodes"] == 1u);
 }

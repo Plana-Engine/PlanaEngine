@@ -1,4 +1,5 @@
 #include <format>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -28,14 +29,14 @@ namespace {
 ) {
     std::vector<core::Uuid> Ids;
     for (const std::string& Text : Texts) {
-        core::Uuid Id{};
-        if (!core::Uuid::TryParse(Text, Id) || SceneEdits.FindEntityEdits(Id) == nullptr) {
+        const std::optional<core::Uuid> Id = core::Uuid::Parse(Text);
+        if (!Id.has_value() || SceneEdits.FindEntityEdits(*Id) == nullptr) {
             return core::Fail(
                 core::ErrorCode::NotFound,
                 std::format("entity '{}' has no unsaved change; scene_changes lists those that do", Text)
             );
         }
-        Ids.push_back(Id);
+        Ids.push_back(*Id);
     }
     return Ids;
 }

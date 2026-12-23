@@ -139,7 +139,8 @@ TEST_CASE("A decal colors the surfaces in its box that face it", "[render][decal
     CHECK(test::MeanAbsoluteDifference(Capture(), Plain) < 0.002);
     REQUIRE(Engine.PatchTuning("render", core::Json{{"max_decals", 256}}));
     CHECK(MeanLitColor(Capture(), Plain).g > PlainColor.g);
-    CHECK(SimWorld.Despawn(Green));
+    CHECK(SimWorld.IsAlive(Green));
+    SimWorld.Despawn(Green);
 
     SimWorld.Get<world::DecalComponent>(Red).Opacity = 0.0f;
     CHECK(test::MeanAbsoluteDifference(Capture(), Plain) < 0.002);
@@ -150,7 +151,8 @@ TEST_CASE("A decal colors the surfaces in its box that face it", "[render][decal
         SimWorld.Set(Red, Edited);
     }
     CHECK(test::MeanAbsoluteDifference(Capture(), Plain) < 0.002);
-    CHECK(SimWorld.Despawn(Red));
+    CHECK(SimWorld.IsAlive(Red));
+    SimWorld.Despawn(Red);
     CHECK(test::MeanAbsoluteDifference(Capture(), Plain) < 0.002);
 
     CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);

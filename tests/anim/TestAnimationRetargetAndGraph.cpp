@@ -722,7 +722,8 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
         const core::Quat HipsRotation = core::ExtractRotation(TurnModelMatrices[1]);
         const core::Quat UnturnedHips = core::ExtractRotation(TurnModelMatrices[0]) * StartLocalRotation;
         CHECK(std::abs(glm::dot(HipsRotation, UnturnedHips)) == Catch::Approx(1.0f).margin(1e-3f));
-        REQUIRE(WorldRef.Despawn(TurnEntity));
+        REQUIRE(WorldRef.IsAlive(TurnEntity));
+        WorldRef.Despawn(TurnEntity);
     }
 
     {
@@ -833,7 +834,8 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
         const core::DVec3 SwapMoved = SwapTransform->Position.OffsetFrom(SwapStartPosition);
         CHECK(SwapMoved.z == Catch::Approx(1.0).margin(0.06));
         CHECK(std::abs(SwapMoved.x) < 0.06);
-        REQUIRE(WorldRef.Despawn(WalkEntity));
+        REQUIRE(WorldRef.IsAlive(WalkEntity));
+        WorldRef.Despawn(WalkEntity);
     }
     const core::Json AllResponse = Dispatcher.ExecuteRequest({
         {"jsonrpc", "2.0"},

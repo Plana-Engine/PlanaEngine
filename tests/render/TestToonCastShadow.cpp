@@ -41,6 +41,7 @@ constexpr u32 ViewHeight = 240u;
     Scene.PostProcess.AntiAliasing = render::AntiAliasingMode::None;
     Scene.PostProcess.AutoExposureEnabled = false;
     Scene.SunDirection = glm::normalize(core::Vec3{0.0f, 1.0f, 1.0f});
+    Scene.Environment.SunIntensity = 3.2f;
     const core::Vec3 SkyColor{0.3f, 0.3f, 0.3f};
     Scene.Environment.SkyZenithColor = SkyColor;
     Scene.Environment.SkyHorizonColor = SkyColor;

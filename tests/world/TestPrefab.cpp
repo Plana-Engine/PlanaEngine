@@ -7,6 +7,7 @@
 
 #include "TestResult.h"
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
@@ -90,9 +91,7 @@ struct WatchListComponent {
 }
 
 [[nodiscard]] plana::core::Uuid ParseUuid(const std::string& Text) {
-    plana::core::Uuid Parsed{};
-    REQUIRE(plana::core::Uuid::TryParse(Text, Parsed));
-    return Parsed;
+    return plana::test::ValueOf(plana::core::Uuid::Parse(Text));
 }
 
 }  // namespace
@@ -431,7 +430,8 @@ TEST_CASE("Prefab: a spawn with a parent attaches the root, or spawns nothing", 
         REQUIRE(ChildOf != nullptr);
         CHECK(ChildOf->Parent.Id == HolsterUuid);
         CHECK(World.Get<plana::world::TransformComponent>(RootEntity).Position.Y == 0.1);
-        REQUIRE(World.Despawn(World.FindEntityByUuid(HolsterUuid)));
+        REQUIRE(World.IsAlive(World.FindEntityByUuid(HolsterUuid)));
+        World.Despawn(World.FindEntityByUuid(HolsterUuid));
         CHECK(World.GetAliveEntityCount() == 0u);
     }
     SECTION("a parent that is not alive") {

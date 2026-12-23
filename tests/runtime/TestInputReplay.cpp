@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <bit>
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
 #include <format>
@@ -435,6 +436,59 @@ TEST_CASE("A scene opened paused plays like one opened running, and its replay m
     REQUIRE(Engine.StartReplay(*Recording, -1.0));
     REQUIRE(Engine.StepFrames(Frames) == Frames);
     CHECK(Engine.InspectReplay()["result"]["matches"] == true);
+}
+
+TEST_CASE(
+    "A game that records no input plays the same and has nothing to replay or rewind",
+    "[runtime][replay][slow]"
+) {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    constexpr u64 Frames = 100;
+    const auto Play = [](runtime::Runtime& Engine) {
+        PlayScript(Engine, 50);
+        REQUIRE(Engine.PatchTuning("animation", core::Json{{"lod_half_rate_distance_m", 12.0}}));
+        PlayScript(Engine, 50);
+        return Engine.ComputeSimulationStateHash();
+    };
+    test::ThirdPersonSampleSession Recorded(test::SampleSessionStart::BeforeFirstTick);
+    REQUIRE(Recorded.Initialized);
+    test::ThirdPersonSampleSession Unrecorded(
+        test::SampleSessionStart::BeforeFirstTick,
+        runtime::InputRecordingMode::Off
+    );
+    REQUIRE(Unrecorded.Initialized);
+    CHECK(Play(Unrecorded.Engine) == Play(Recorded.Engine));
+
+    CHECK(plana::test::ValueOf(Recorded.Engine.BuildInputRecording())["tick_count"] == Frames);
+    CHECK_FALSE(Unrecorded.Engine.BuildInputRecording().has_value());
+    CHECK_FALSE(Unrecorded.Engine.RewindTo(0.5).has_value());
+    CHECK(Unrecorded.Engine.GetRewindTimeline().LengthSec == 0.0);
+}
+
+TEST_CASE("Loading or clearing the scene stops a running replay", "[runtime][replay][slow]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    test::ThirdPersonSampleSession Session(test::SampleSessionStart::BeforeFirstTick);
+    REQUIRE(Session.Initialized);
+    runtime::Runtime& Engine = Session.Engine;
+    PlayScript(Engine, 20);
+    const core::Json Recording = plana::test::ValueOf(Engine.BuildInputRecording());
+
+    REQUIRE(Engine.StartReplay(Recording, -1.0));
+    REQUIRE(Engine.StepFrame());
+    Engine.SetPlaySpeed(0.5);
+    REQUIRE(Engine.StepFrame());
+    const world::World& World = Engine.GetWorld();
+    CHECK(
+        World.TryGetResource<world::FrameTime>()->GameDeltaSec ==
+        Catch::Approx(World.TryGetResource<world::FixedTime>()->DeltaSec)
+    );
+    REQUIRE(Engine.LoadScene("engine://scenes/default_sandbox.scene.json"));
+    CHECK_FALSE(Engine.IsReplayActive());
+
+    REQUIRE(Engine.StartReplay(Recording, -1.0));
+    REQUIRE(Engine.IsReplayActive());
+    Engine.ClearWorldScene("empty");
+    CHECK_FALSE(Engine.IsReplayActive());
 }
 
 TEST_CASE("Replay makes the recorded tuning changes again at their ticks", "[runtime][replay][tuning][slow]") {

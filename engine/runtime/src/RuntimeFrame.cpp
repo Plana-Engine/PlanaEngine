@@ -253,7 +253,7 @@ void Runtime::PollHotReloadIfDue() {
 
 void Runtime::LatchViewerFrameInput(platform::InputFrame& Input, const FrameClock& Clock) {
     UpdateMouseLock(Input);
-    (void)UpdateActiveCamera();
+    UpdateActiveCamera();
     if (!Clock.Deterministic && Self->FreeCameraEnabled) {
         ApplyFreeCameraInput(Input, std::clamp(Clock.FrameDeltaSec, 0.0, 0.1));
     }
@@ -357,9 +357,9 @@ std::optional<Runtime::FixedTicksResult> Runtime::RunFixedTicks(
     }
     return FixedTicksResult{
         .InterpolationAlpha = Replaying ? 1.0 : ComputeInterpolationAlpha(StepResult.Alpha, Clock.Deterministic),
-        .GameDeltaSec = CatchingUp ? LastTickSec
-            : IsTimeHeld()         ? TickGameTimeSec
-                                   : Clock.FrameDeltaSec * Pace.FastForward * Pace.SlowMotion,
+        .GameDeltaSec = CatchingUp      ? LastTickSec
+            : Replaying || IsTimeHeld() ? TickGameTimeSec
+                                        : Clock.FrameDeltaSec * Pace.FastForward * Pace.SlowMotion,
     };
 }
 
@@ -439,7 +439,7 @@ platform::ResolvedInputActions Runtime::ResolveTickInput(
         Input.ScrollDelta = 0.0f;
     }
 
-    (void)UpdateActiveCamera();
+    UpdateActiveCamera();
     if (Clock.Deterministic) {
         if (TickOffset == 0 && Self->RightMouseLooking) {
             Input.LookDelta = Self->AccumulatedLookDelta;
@@ -583,7 +583,7 @@ void Runtime::SetRenderInterpolation(FrameContext& Context, const FrameClock& Cl
 
 void Runtime::UpdateDrawnCameraInput(const platform::InputFrame& Input, f64 InterpolationAlpha) {
     gameplay::DrawnCameraInput Drawn{.FreeFlyMovesPerFrame = FreeFlyMovesPerFrame()};
-    if (InterpolationAlpha < 1.0) {
+    if (InterpolationAlpha < 1.0 && !SequenceLocksPlayerInput(Self->ActiveWorld, Self->Sequences)) {
         platform::InputFrame LookInput = Input;
         LookInput.LookDelta = Self->Latch.RigLookDelta;
         LookInput.DeltaSec = static_cast<f32>(Self->Config.GetFixedTimestepSec() * InterpolationAlpha);
@@ -641,11 +641,11 @@ bool Runtime::RunFrameStages(const FrameContext& Context, StageTimes& Stages) {
                 particles::ParticleSimulation::SetLiveParticleCounts(*Instances, Counts);
             }
             if (ReleaseUnusedAssets) {
-                (void)Cache.ReleaseUnused(CollectWorldAssetPaths(Self->ActiveWorld));
+                Cache.ReleaseUnused(CollectWorldAssetPaths(Self->ActiveWorld));
             }
         }
         if (ReleaseUnusedAssets) {
-            (void)Self->Assets.CollectUnreferenced();
+            Self->Assets.CollectUnreferenced();
         }
     }
     Stages.Lap(world::SystemStage::Render);

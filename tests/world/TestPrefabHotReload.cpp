@@ -3,6 +3,7 @@
 #include <string>
 #include <utility>
 
+#include "TestValueOf.h"
 #include "plana/core/Json.h"
 #include "plana/core/Uuid.h"
 #include "plana/runtime/Runtime.h"
@@ -27,9 +28,7 @@ constexpr const char* OtherRootUuid = "8e3cad6f-4a5b-4c93-9d24-3f6a8b0c2e57";
 }
 
 [[nodiscard]] plana::core::Uuid ParseUuid(const std::string& Text) {
-    plana::core::Uuid Parsed{};
-    REQUIRE(plana::core::Uuid::TryParse(Text, Parsed));
-    return Parsed;
+    return plana::test::ValueOf(plana::core::Uuid::Parse(Text));
 }
 
 [[nodiscard]] plana::core::Json MakeEntity(const char* Uuid, const char* Name, plana::core::Json Components) {
@@ -140,7 +139,8 @@ TEST_CASE("Prefab hot reload leaves removed parts removed and refuses a broken f
     const plana::core::Uuid ShadeInstance = Lamps.Target.GetUuid(Lamps.Part(Root, ShadeUuid));
 
     SECTION("a part gameplay removed is not brought back, nor are children under it") {
-        REQUIRE(Lamps.Target.Despawn(Lamps.Part(Root, ShadeUuid)));
+        REQUIRE(Lamps.Target.IsAlive(Lamps.Part(Root, ShadeUuid)));
+        Lamps.Target.Despawn(Lamps.Part(Root, ShadeUuid));
         plana::core::Json Version2 = MakeLampV1();
         Version2["entities"][1]["name"] = "Glass";
         Version2["entities"].PushBack(MakeEntity(

@@ -80,7 +80,7 @@ void LoadEffect(
     }
 }
 
-[[nodiscard]] world::EntityId AddEffectEntity(
+world::EntityId AddEffectEntity(
     world::World& SimWorld,
     const char* Path = TestEffectPath,
     core::ParticlePlayback Playback = core::ParticlePlayback::Continuous,
@@ -487,7 +487,10 @@ TEST_CASE("Particles: continuous emission follows the rate in game time", "[rend
     StepFrames(Simulation, SimWorld, 10, 0.0f);
     CHECK(Instances(SimWorld).EntityInstances.begin()->second.GetSpawnedTotal() == 45u);
 
-    SimWorld.Get<world::ParticleEffectComponent>(Entity).Enabled = false;
+    SimWorld.AddOrReplace<world::VisibilityComponent>(
+        Entity,
+        world::VisibilityComponent{.Value = world::Visibility::Hidden}
+    );
     StepFrames(Simulation, SimWorld, 30);
     CHECK(Instances(SimWorld).EntityInstances.begin()->second.GetSpawnedTotal() == 45u);
 
@@ -522,7 +525,10 @@ TEST_CASE("Particles: a burst interval repeats the burst while the effect emits"
     CHECK(Instances(SimWorld).EntityInstances.begin()->second.GetSpawnedTotal() == 5u);
     StepFrames(Simulation, SimWorld, 4, 0.25f);
     CHECK(Instances(SimWorld).EntityInstances.begin()->second.GetSpawnedTotal() == 15u);
-    SimWorld.Get<world::ParticleEffectComponent>(Entity).Enabled = false;
+    SimWorld.AddOrReplace<world::VisibilityComponent>(
+        Entity,
+        world::VisibilityComponent{.Value = world::Visibility::Hidden}
+    );
     StepFrames(Simulation, SimWorld, 4, 0.25f);
     CHECK(Instances(SimWorld).EntityInstances.begin()->second.GetSpawnedTotal() == 15u);
 
@@ -559,7 +565,7 @@ TEST_CASE(
             core::Json::MakeArray({{{"type", "Lifetime"}, {"sec", 0.25}}})
         )
     );
-    static_cast<void>(AddEffectEntity(SimWorld));
+    AddEffectEntity(SimWorld);
     StepFrames(Simulation, SimWorld, 1, 10.0f);
     REQUIRE(Instances(SimWorld).EntityInstances.size() == 1u);
     CHECK(Instances(SimWorld).EntityInstances.begin()->second.GetSpawnedTotal() == 5u);
@@ -576,7 +582,7 @@ TEST_CASE(
             core::Json::MakeArray({{{"type", "Lifetime"}, {"sec", 0.25}}})
         )
     );
-    static_cast<void>(AddEffectEntity(TinyWorld));
+    AddEffectEntity(TinyWorld);
     StepFrames(TinySimulation, TinyWorld, 1, 0.25f);
     REQUIRE(Instances(TinyWorld).EntityInstances.size() == 1u);
     CHECK(Instances(TinyWorld).EntityInstances.begin()->second.GetSpawnedTotal() == 1u);
@@ -706,7 +712,8 @@ TEST_CASE("Particles: pauses, reloads and destroyed effect entities", "[render][
     StepFrames(Simulation, SimWorld, 1);
     CHECK(Instances(SimWorld).EntityInstances.begin()->second.States[0].RenderKey != ReloadedKey);
 
-    REQUIRE(SimWorld.Despawn(Entity));
+    REQUIRE(SimWorld.IsAlive(Entity));
+    SimWorld.Despawn(Entity);
     StepFrames(Simulation, SimWorld, 1);
     REQUIRE(Instances(SimWorld).EntityInstances.size() == 1u);
     CHECK(Instances(SimWorld).EntityInstances.begin()->second.Detached);
@@ -725,7 +732,7 @@ TEST_CASE("Particles: a frame keeps every step taken for it", "[render][particle
             core::Json::MakeArray({core::Json{{"type", "Lifetime"}, {"sec", 0.5}}})
         )
     );
-    (void)AddEffectEntity(SimWorld);
+    AddEffectEntity(SimWorld);
     StepFrames(Simulation, SimWorld, 1);
     particles::ParticleInstances& Playing = Instances(SimWorld);
     const u64 Frame = Playing.Frame + 1u;
@@ -760,7 +767,7 @@ TEST_CASE(
             core::Json::MakeArray({core::Json{{"type", "Lifetime"}, {"sec", 0.5}}})
         )
     );
-    (void)AddEffectEntity(SimWorld);
+    AddEffectEntity(SimWorld);
     StepFrames(Simulation, SimWorld, 3);
     particles::ParticleInstances& Playing = Instances(SimWorld);
     CHECK(Playing.GetLongestLifetimeSec() == 0.5f);
@@ -780,7 +787,7 @@ TEST_CASE("Particles: an effect played again spawns the same particles", "[rende
     const core::Json Effect =
         OneEmitterEffect({{"rate_per_sec", 90.0}}, core::Json::MakeArray({{{"type", "Lifetime"}, {"sec", 0.5}}}));
     LoadEffect(Simulation, Effect);
-    (void)AddEffectEntity(SimWorld);
+    AddEffectEntity(SimWorld);
     const auto PlaySpawns = [&] {
         std::vector<std::pair<u32, u32>> Spawns;
         for (i32 Frame = 0; Frame < 6; ++Frame) {
@@ -1036,11 +1043,16 @@ public:
 
     void SetAllEffectsEnabled(bool Enabled) {
         world::World& SimWorld = Engine.GetWorld();
+        std::vector<world::EntityId> Effects;
         SimWorld.Each<world::ParticleEffectComponent>(
-            [Enabled](world::EntityId, world::ParticleEffectComponent& Effect) {
-                Effect.Enabled = Enabled;
+            [&Effects](world::EntityId Entity, const world::ParticleEffectComponent&) {
+                Effects.push_back(Entity);
             }
         );
+        const world::Visibility Shown = Enabled ? world::Visibility::Inherited : world::Visibility::Hidden;
+        for (const world::EntityId Effect : Effects) {
+            SimWorld.AddOrReplace<world::VisibilityComponent>(Effect, world::VisibilityComponent{.Value = Shown});
+        }
         if constexpr (std::is_same_v<ModuleType, games::first_person_sample::FirstPersonSampleModule>) {
             if (!Enabled) {
                 SimWorld.Each<games::first_person_sample::ProjectileLauncherComponent>(
@@ -1107,7 +1119,7 @@ TEST_CASE(
     for (const f64 AheadM : {140.0, 160.0}) {
         world::TransformComponent Placed{};
         Placed.Position = core::WorldPosition64{Camera.X + AheadM, Camera.Y, Camera.Z};
-        (void)AddEffectEntity(SimWorld, ImpactDebrisEffect, core::ParticlePlayback::Continuous, Placed);
+        AddEffectEntity(SimWorld, ImpactDebrisEffect, core::ParticlePlayback::Continuous, Placed);
     }
     REQUIRE(Session.Step(1).Contains("result"));
     const render::RenderScene Scene = Session.Engine.BuildWorldRenderScene();
@@ -1420,6 +1432,7 @@ namespace {
     i32 Frames
 ) {
     render::RenderScene Scene{};
+    Scene.Environment.SunIntensity = 3.2f;
     Scene.Camera.WorldOrigin = core::WorldPosition64{0.0, 0.6, 0.0};
     Scene.Camera.Forward = glm::normalize(core::Vec3{0.0f, -0.25f, -1.0f});
     Scene.Camera.AspectRatio = 320.0f / 240.0f;
@@ -1624,8 +1637,8 @@ TEST_CASE("Particles: a rewind shows the particles the first play showed", "[ren
     }
     render::ImageRgba8 Rewound{};
     REQUIRE(Engine.RenderAndCaptureSettled(Rewound));
-    (void)test::SaveTestImage("particle_rewind_first", First);
-    (void)test::SaveTestImage("particle_rewind_rewound", Rewound);
+    test::SaveTestImage("particle_rewind_first", First);
+    test::SaveTestImage("particle_rewind_rewound", Rewound);
     const f64 RewoundDifference = test::MeanAbsoluteDifference(First, Rewound);
     const f64 LaterDifference = test::MeanAbsoluteDifference(First, Later);
     INFO("first look vs after the rewind " << RewoundDifference << ", vs 30 ticks later " << LaterDifference);
@@ -1762,7 +1775,7 @@ namespace {
         {"name", "Sparks"},
         {"uuid", "6c1d3f0e-5a52-4f4f-9d0e-2b1d6f6b0a05"},
         {"components",
-         {{"ParticleEffect", {{"effect_path", "game://particles/falling_sparks.particle.json"}, {"enabled", true}}},
+         {{"ParticleEffect", {{"effect_path", "game://particles/falling_sparks.particle.json"}}},
           {"Transform", {{"position", {-0.3, 1.6, 0.0}}, {"rotation", {90.0, 0.0, 0.0}}, {"scale", {1.0, 1.0, 1.0}}}}}},
     });
     return {{"scene_name", "particle_depth_collision"}, {"schema_version", 5}, {"entities", std::move(Entities)}};

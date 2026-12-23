@@ -6,6 +6,7 @@
 #include "TestAgentTools.h"
 #include "TestConsoleSilence.h"
 #include "TestRuntimeConfig.h"
+#include "TestValueOf.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/Angle.h"
 #include "plana/core/CanonicalJson.h"
@@ -112,8 +113,7 @@ TEST_CASE("entity_local_to_world places points in an anchor's space", "[agent]")
         const std::string Placed = Spawn({{"position", Point["position"]}, {"rotation", Point["rotation"]}});
         Engine.GetWorld().SyncTransforms();
         const world::World& World = Engine.GetWorld();
-        core::Uuid PlacedUuid{};
-        REQUIRE(core::Uuid::TryParse(Placed, PlacedUuid));
+        const core::Uuid PlacedUuid = test::ValueOf(core::Uuid::Parse(Placed));
         const auto* Global = World.TryGet<world::GlobalTransformComponent>(World.FindEntityByUuid(PlacedUuid));
         REQUIRE(Global != nullptr);
         CheckNear(Global->Position.OffsetFrom(core::WorldPosition64{}), core::DVec3{-1.0, 0.0, 2.0});

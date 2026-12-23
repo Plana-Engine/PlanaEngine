@@ -274,7 +274,8 @@ TEST_CASE(
             (World.Resolve(Entered.Sensor) == ZoneTrigger && World.Resolve(Entered.Other) == Driver);
     }
     CHECK(SawCharacterTrigger);
-    REQUIRE(World.Despawn(ZoneTrigger));
+    REQUIRE(World.IsAlive(ZoneTrigger));
+    World.Despawn(ZoneTrigger);
 
     const core::Json PhysicsInspect = Physics.Inspect();
     REQUIRE(PhysicsInspect["tracked_characters"] == 1u);
@@ -289,7 +290,8 @@ TEST_CASE(
     CharacterRay.Origin = SeatedDriverPosition.Translated(core::Vec3{0.0f, 0.5f, -3.0f});
     CHECK_FALSE(Physics.RaycastClosest(CharacterRay).Hit);
 
-    REQUIRE(World.Despawn(Driver));
+    REQUIRE(World.IsAlive(Driver));
+    World.Despawn(Driver);
     plana::test::SyncPhysicsFromWorld(Physics, World, 1.0 / 60.0);
     plana::test::StepPhysics(Physics, World, 1.0 / 60.0);
     plana::test::SyncPhysicsToWorld(Physics, World);
