@@ -38,6 +38,7 @@ SkyboxFragmentOutput FragmentMain(SkyboxVertexOutput Input) {
             BindlessCubemaps[NonUniformResourceIndex(Globals.SkyCubeBindless)].SampleLevel(RayDirection, 0.0).rgb;
     } else {
         SkyColor = EvaluateAnalyticalSky(RayDirection, Globals.SunDirectionAndIntensity.xyz,
+                                         Globals.SunDirectionAndIntensity.w > 0.0,
                                          Globals.SkyZenithColor.rgb, Globals.SkyHorizonColor.rgb,
                                          Globals.GroundAlbedoColor.rgb);
     }

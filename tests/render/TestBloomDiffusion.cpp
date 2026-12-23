@@ -21,6 +21,7 @@ namespace {
 
 [[nodiscard]] render::RenderScene MakeBloomScene(f32 DiffusionStrength, f32 BloomIntensity) {
     render::RenderScene Scene{};
+    Scene.Environment.SunIntensity = 3.2f;
     Scene.Camera.WorldOrigin = core::WorldPosition64{0.0, 0.0, 0.0};
     Scene.Camera.Forward = core::Vec3{0.0f, 0.0f, -1.0f};
     Scene.Camera.AspectRatio = 320.0f / 240.0f;
