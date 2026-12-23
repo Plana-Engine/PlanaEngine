@@ -118,6 +118,8 @@ float2 QuadNoise(uint2 Pixel, float Salt) {
     return frac(Noise + float(Push.NoiseFrame) * float2(0.75487767, 0.56984029) + InQuad * float2(0.25, 0.38196601));
 }
 
+static const float PenumbraPixelsMax = 64.0;
+
 float ShareInQuad(float Open, float PenumbraM, float QuadM) {
     const float OpenAll = 0.25 * (Open + QuadReadAcrossX(Open) + QuadReadAcrossY(Open) + QuadReadAcrossDiagonal(Open));
     const float Widest = max(max(PenumbraM, QuadReadAcrossX(PenumbraM)),
@@ -129,6 +131,7 @@ float ShareInQuad(float Open, float PenumbraM, float QuadM) {
 float4 LightVisibilityMain(FullscreenOutput Input) : SV_Target0 {
     static const bool TRACESUN = true;
     static const bool TRACEPANELS = true;
+    static const int RAYS = 1;
     const GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBindless)][0];
     const uint2 Pixel = uint2(Input.Position.xy);
     const float2 Uv = (float2(Pixel) + 0.5) * Push.OutputInverseResolution;
@@ -146,17 +149,22 @@ float4 LightVisibilityMain(FullscreenOutput Input) : SV_Target0 {
         if (TRACESUN && Globals.SunDirectionAndIntensity.w > 0.0 && Globals.CascadeCount > 0u) {
             const float2 Point = QuadNoise(Pixel, 0.0);
             const float3 Side = normalize(cross(L, abs(L.y) < 0.99 ? float3(0, 1, 0) : float3(1, 0, 0)));
-            const float R = sqrt(Point.x) * Globals.SunHalfAngleTangent;
-            const float T = Point.y * 6.2831853;
+            SunOpen = 0.0;
+            for (int Ray = 0; Ray < RAYS; ++Ray) {
+            const float R = sqrt((float(Ray) + Point.x) / float(RAYS)) * Globals.SunHalfAngleTangent;
+            const float T = (Point.y + float(Ray) * 0.61803399) * 6.2831853;
             const float3 Way = normalize(L + (Side * cos(T) + cross(L, Side) * sin(T)) * R);
             const float Hit = dot(N, L) > 0.0 ? BlockerDistance(Globals, Origin, Way, 200.0, SceneRayMask) : 1e-6;
-            SunOpen = Hit > 0.0 ? 0.0 : 1.0;
-            SunPenumbraM = Hit * 2.0 * Globals.SunHalfAngleTangent;
+            SunOpen += (Hit > 0.0 ? 0.0 : 1.0) / float(RAYS);
+            SunPenumbraM = max(SunPenumbraM, Hit * 2.0 * Globals.SunHalfAngleTangent);
+            }
         }
         if (TRACEPANELS && Globals.FirstRectLight < Globals.LocalLightCount) {
             // One panel stands for all: it is picked by the share of the light it would bring without shadows.
-            const float2 Pick = QuadNoise(Pixel, 131.0);
-            const float2 Point = QuadNoise(Pixel, 57.0) * 2.0 - 1.0;
+            PanelsOpen = 0.0;
+            for (int Ray = 0; Ray < RAYS; ++Ray) {
+            const float2 Pick = frac(QuadNoise(Pixel, 131.0) + float(Ray) * 0.61803399);
+            const float2 Point = frac(QuadNoise(Pixel, 57.0) + float(Ray) * float2(0.75487767, 0.56984029)) * 2.0 - 1.0;
             float Sum = 0.0;
             float Rest = Pick.x;
             uint Picked = InvalidBindlessIndex;
@@ -190,11 +198,82 @@ float4 LightVisibilityMain(FullscreenOutput Input) : SV_Target0 {
                 const float Distance = length(Way);
                 const bool CastsShadows = SelectLocalShadowTile(Light, P, Globals.LocalShadowCount) != 0xFFFFFFFFu;
                 const float Hit = CastsShadows ? BlockerDistance(Globals, Origin, Way / Distance, Distance - 0.01, Mask) : 0.0;
-                PanelsOpen = Hit > 0.0 ? 0.0 : 1.0;
-                PanelPenumbraM = 2.0 * max(Size.x, Size.y) * Hit / max(Distance - Hit, 0.01);
+                PanelsOpen += (Hit > 0.0 ? 0.0 : 1.0) / float(RAYS);
+                PanelPenumbraM = max(PanelPenumbraM, 2.0 * max(Size.x, Size.y) * Hit / max(Distance - Hit, 0.01));
+            } else {
+                PanelsOpen += 1.0 / float(RAYS);
+            }
             }
         }
     }
     const float QuadM = 4.0 * Push.HalfSlopeY * ViewP.z * Push.OutputInverseResolution.y;
-    return float4(ShareInQuad(SunOpen, SunPenumbraM, QuadM), ShareInQuad(PanelsOpen, PanelPenumbraM, QuadM), 0.0, 1.0);
+    const float2 Penumbra = float2(SunPenumbraM, PanelPenumbraM) * (4.0 / (max(QuadM, 1e-6) * PenumbraPixelsMax));
+    return float4(ShareInQuad(SunOpen, SunPenumbraM, QuadM), ShareInQuad(PanelsOpen, PanelPenumbraM, QuadM), saturate(Penumbra));
+}
+
+// The samples lie on the surface, so that a slanted one is filtered as wide as its penumbra looks there.
+float FilterVisibility(float Center, float3 P, float3 N, float Turn, float RadiusM, int Taps, uint Channel) {
+    const float3 Side = normalize(cross(N, abs(N.y) < 0.9 ? float3(0, 1, 0) : float3(1, 0, 0)));
+    const float3 Up = cross(N, Side);
+    float Sum = Center;
+    float Weights = 1.0;
+    for (int I = 0; I < Taps; ++I) {
+        const float R = sqrt((float(I) + 0.5) / float(Taps)) * RadiusM;
+        const float T = Turn + float(I) * 2.39996323;
+        const float2 Uv = UvFromViewPosition(P + (Side * cos(T) + Up * sin(T)) * R);
+        const float2 At = (floor(Uv / Push.OutputInverseResolution) + 0.5) * Push.OutputInverseResolution;
+        const float Tap = BindlessTextures[NonUniformResourceIndex(Push.SourceBindless)].SampleLevel(At, 0.0)[Channel];
+        const float3 Q = ViewPositionFromUv(At, ViewDepthFromDevice(SampleDeviceDepth(At)));
+        const float Weight = saturate(1.0 - abs(dot(Q - P, N)) / (0.01 + 0.003 * P.z));
+        Sum += Tap * Weight;
+        Weights += Weight;
+    }
+    return Sum / Weights;
+}
+
+// Spreads the rays of the neighbours over the width of the penumbra.
+[shader("fragment")]
+float4 FilterLightVisibilityMain(FullscreenOutput Input) : SV_Target0 {
+    static const bool FILTER = true;
+    static const float SHARE = 0.3;
+    static const int TAPS = 8;
+    static const float MAXPX = 12.0;
+    const uint2 Pixel = uint2(Input.Position.xy);
+    const float2 Uv = (float2(Pixel) + 0.5) * Push.OutputInverseResolution;
+    const float4 Center = BindlessTextures[NonUniformResourceIndex(Push.SourceBindless)].SampleLevel(Uv, 0.0);
+    if (!FILTER) {
+        return Center;
+    }
+    const float Turn = QuadNoise(Pixel, 211.0).x * 6.2831853;
+    float4 Low = Center;
+    float4 High = Center;
+    float2 WidthSum = Center.zw;
+    float2 WidthCount = select(Center.zw > 0.0, float2(1.0), float2(0.0));
+    for (int I = 0; I < 6; ++I) {
+        const float T = Turn + float(I) * 1.04719755;
+        const float4 Tap = BindlessTextures[NonUniformResourceIndex(Push.SourceBindless)]
+                               .SampleLevel(Uv + float2(cos(T), sin(T)) * (((I & 1) != 0 ? 6.0 : 2.5) * Push.OutputInverseResolution), 0.0);
+        Low = min(Low, Tap);
+        High = max(High, Tap);
+        WidthSum += Tap.zw;
+        WidthCount += select(Tap.zw > 0.0, float2(1.0), float2(0.0));
+    }
+    float2 Open = Center.xy;
+    const bool2 Mixed = High.xy > Low.xy;
+    if (any(Mixed)) {
+        const float DeviceDepth = SampleDeviceDepth(Uv);
+        if (DeviceDepth < 1.0) {
+            const float3 P = ViewPositionFromUv(Uv, ViewDepthFromDevice(DeviceDepth));
+            const float3 N = FaceNormal(Uv, P);
+            const float PixelM = 2.0 * Push.HalfSlopeY * P.z * Push.OutputInverseResolution.y;
+            const float2 Radius = min(WidthSum / max(WidthCount, 1.0) * (PenumbraPixelsMax * SHARE), MAXPX);
+            if (Mixed.x && Radius.x > 0.5) {
+                Open.x = FilterVisibility(Center.x, P, N, Turn, Radius.x * PixelM, TAPS, 0u);
+            }
+            if (Mixed.y && Radius.y > 0.5) {
+                Open.y = FilterVisibility(Center.y, P, N, Turn, Radius.y * PixelM, TAPS, 1u);
+            }
+        }
+    }
+    return float4(Open, 0.0, 1.0);
 }

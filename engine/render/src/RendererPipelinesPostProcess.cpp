@@ -90,6 +90,14 @@ std::vector<ShaderRecipe> PostProcessShaderRecipes() {
             "LightVisibilityFS",
             &Shaders::LightVisibilityFs
         ),
+        RayQueryStage(
+            "ScreenReflectionRays",
+            "ScreenReflectionRays.slang",
+            "FilterLightVisibilityMain",
+            ShaderStage::Fragment,
+            "LightVisibilityFilterFS",
+            &Shaders::LightVisibilityFilterFs
+        ),
         Stage(
             "ScreenReflections",
             "ScreenReflections.slang",
@@ -261,6 +269,21 @@ std::vector<PipelineRecipe> PostProcessPipelineRecipes() {
                 rhi::Format::RGBA8Unorm,
                 sizeof(ScreenReflectionPushConstants),
                 "LightVisibilityPipeline"
+            );
+        },
+        false
+    ));
+    Out.back().NeedsRayQuery = true;
+    Out.push_back(Graphics(
+        "LightVisibilityFilterPipeline",
+        &Pipes::LightVisibilityFilterPipeline,
+        [](const Shaders& S) {
+            return FullscreenDescription(
+                S.ScreenReflectionVs,
+                S.LightVisibilityFilterFs,
+                rhi::Format::RGBA8Unorm,
+                sizeof(ScreenReflectionPushConstants),
+                "LightVisibilityFilterPipeline"
             );
         },
         false

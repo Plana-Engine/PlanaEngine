@@ -218,6 +218,7 @@ struct RenderTargetState {
     GraphTexture ToonHairDepth;
     std::array<GraphTexture, 2> ScreenOcclusion{};
     GraphTexture LightVisibility{};
+    GraphTexture TracedLightVisibility{};
     std::array<GraphTexture, ScreenReflectionTargetCount> ScreenReflection{};
     u32 ScreenReflectionWidth = 0;
     u32 ScreenReflectionHeight = 0;

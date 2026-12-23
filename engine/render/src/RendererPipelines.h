@@ -48,6 +48,7 @@ struct RendererShaders {
     rhi::ShaderHandle ScreenReflectionTraceFs{};
     rhi::ShaderHandle ScreenReflectionTraceWithRaysFs{};
     rhi::ShaderHandle LightVisibilityFs{};
+    rhi::ShaderHandle LightVisibilityFilterFs{};
     rhi::ShaderHandle ScreenReflectionResolveFs{};
     rhi::ShaderHandle BloomVs{};
     rhi::ShaderHandle BloomFs{};
@@ -140,6 +141,7 @@ struct RendererPipelines {
     rhi::GraphicsPipelineHandle ScreenReflectionTracePipeline{};
     rhi::GraphicsPipelineHandle ScreenReflectionTraceWithRaysPipeline{};
     rhi::GraphicsPipelineHandle LightVisibilityPipeline{};
+    rhi::GraphicsPipelineHandle LightVisibilityFilterPipeline{};
     rhi::GraphicsPipelineHandle ScreenReflectionResolvePipeline{};
     rhi::GraphicsPipelineHandle BloomPipeline{};
     rhi::GraphicsPipelineHandle SkyboxPipeline{};
