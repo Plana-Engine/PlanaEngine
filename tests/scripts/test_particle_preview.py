@@ -91,7 +91,9 @@ class SceneTest(unittest.TestCase):
     def test_stage_prefabs_exist(self):
         for stage in particle_preview.STAGES:
             for kind in ("camera", "stage"):
-                path = os.path.join(ROOT, "content", "prefabs", "particle_preview", f"{stage}_{kind}.prefab.json")
+                path = os.path.join(
+                    ROOT, "content", "editor", "prefabs", "particle_preview", f"{stage}_{kind}.prefab.json"
+                )
                 self.assertTrue(os.path.isfile(path), path)
 
     def test_looping_effect_leaves_once_out(self):
