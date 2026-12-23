@@ -496,7 +496,7 @@ void Runtime::WritePlayerSettingsIfChanged() {
         return;
     }
     // The quality is the player's choice, not part of the play a replay or rewind repeats.
-    if (Self->Replay.Active) {
+    if (Self->Replay.IsRunning()) {
         Self->ActiveWorld.TryGetResource<world::GraphicsSettingsResource>()->Quality = Self->SettingsFileQuality;
         return;
     }
@@ -897,7 +897,7 @@ bool Runtime::HasPlayStarted() const noexcept {
 }
 
 core::Result<core::Json> Runtime::StopPlay() {
-    if (Self->Replay.Active && !Self->Replay.Rewinding) {
+    if (Self->Replay.Phase == ReplayPhase::Playing) {
         return core::Fail(core::ErrorCode::Refused, "a replay is playing; stop it (replay_stop) before stopping play");
     }
     if (!Self->PlayStart.Started) {

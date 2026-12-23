@@ -25,7 +25,7 @@ constexpr usize MaxKeyframes = 32;
 void Runtime::CaptureKeyframeIfDue() {
     Impl::InputRecordingState& Recording = Self->Recording;
     // A keyframe after an unrepeated change would hold what replaying from the scene start can't reproduce.
-    if (!Self->Config.KeepRewindKeyframes || Recording.StartPending || Self->Replay.Rewinding ||
+    if (!Self->Config.KeepRewindKeyframes || Recording.StartPending || Self->Replay.Phase == ReplayPhase::Rewinding ||
         !Recording.UnrepeatedChanges.IsEmpty()) {
         return;
     }
@@ -172,11 +172,9 @@ core::Result<core::Json> Runtime::RewindFromKeyframe(f64 TargetSec) {
     Replay.Ticks = Rewind.Ticks;
     Replay.RepeatedChanges = RepeatedChanges;
     Replay.NextRepeatedChange = From.RepeatedChanges;
-    Replay.Active = true;
-    Replay.Rewinding = true;
     Replay.EndTick = EndTick;
     Replay.FastUntilTick = EndTick;
-    Replay.Phase = "rewinding";
+    Replay.Phase = ReplayPhase::Rewinding;
     Replay.NextTick = From.Tick;
     Replay.Source = Recording.ScenePath;
     Replay.ExpectedStateHash.clear();

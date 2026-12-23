@@ -314,7 +314,7 @@ std::optional<Runtime::FixedTicksResult> Runtime::RunFixedTicks(
     const FrameClock& Clock,
     StageTimes& Stages
 ) {
-    const bool Replaying = Self->Replay.Active;
+    const bool Replaying = Self->Replay.IsRunning();
     const TickPace Pace{
         .FastForward = Clock.Deterministic ? 1.0
             : Replaying                    ? Self->PlaySpeed
