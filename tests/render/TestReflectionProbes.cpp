@@ -206,7 +206,7 @@ TEST_CASE("A reflection probe lights a room with a lamp the same under a black s
             REQUIRE(TargetRenderer.RenderFrame(true));
         }
         render::ImageRgba8 Image{};
-        REQUIRE(TargetRenderer.CaptureOffscreenImage(Image));
+        REQUIRE(TargetRenderer.ReadLastFrameImage(Image));
         return MeanLuminance(Image);
     };
     const f64 LampOnly = RenderRoom(false, 0.0f);
