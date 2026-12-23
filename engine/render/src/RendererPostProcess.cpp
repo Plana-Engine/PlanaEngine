@@ -54,6 +54,7 @@ void Renderer::ImplState::AddTaaPass(FrameState& F) {
             Push.CurrentHdrBindless = Builder.ReadTexture(*F.ResolvedHdr);
             Push.PreviousHistoryBindless = Builder.ReadTexture(Targets.TaaHistory[PreviousIndex]);
             Push.VelocityBindless = Builder.ReadTexture(Targets.Velocity);
+            Push.DepthBindless = Builder.ReadTexture(*F.ViewportDepth);
             Push.ResetHistory = ResetHistory ? 1u : 0u;
             Push.InverseResolution = F.InverseViewSize;
             Push.BlendFactor = F.PostConfig.Advanced.TaaCurrentWeight;
