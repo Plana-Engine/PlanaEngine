@@ -432,7 +432,9 @@ AccumulatedReflection ResolveMain(FullscreenOutput Input) {
     // of staying a dot. Close to what it reflects a surface shows it sharp, so there the neighbours stay out.
     const float BlurShare = Spread * saturate(WantedRadius / RecentRadiusMinPixels);
     History.rgb = lerp(History.rgb, Mean, BlurShare);
-    Out.Color = lerp(Current, History, AccumulatedShare * HistoryShare);
+    // The new frame spreads the same way, or a bright ray would show as a dot in the frame it arrives.
+    const float3 SpreadCurrent = lerp(Current.rgb, Mean, BlurShare * HistoryShare);
+    Out.Color = lerp(float4(SpreadCurrent, Current.a), History, AccumulatedShare * HistoryShare);
     Out.Color.a = min(Out.Color.a, TracedShare(CenterNormalRoughness.a));
     Out.RecentAndDepth.rgb =
         lerp(Current.rgb, lerp(PreviousRecent.rgb, Mean, BlurShare), RecentShare * HistoryShare);
