@@ -133,7 +133,7 @@ void ListChangedValues(
 ) {
     if (Before.IsObject() && After.IsObject()) {
         for (const auto& [Name, Value] : Before.Members()) {
-            ListChangedValues(Path + "." + Name, Value, After[Name], OutChanged);
+            ListChangedValues(std::format("{}.{}", Path, Name), Value, After[Name], OutChanged);
         }
         return;
     }
@@ -211,7 +211,7 @@ struct VisibleChange {
         return PixelRect{.Width = Image.Width, .Height = Image.Height};
     }
     const auto Widen = [](u32 Start, u32 Length, u32 Limit) {
-        const u32 Shown = std::min(std::max(Length + Length / 4u, std::max(Limit / 4u, 1u)), Limit);
+        const u32 Shown = std::min(std::max({Length + Length / 4u, Limit / 4u, 1u}), Limit);
         const u32 Margin = (Shown - std::min(Length, Shown)) / 2u;
         const u32 First = std::min(Start - std::min(Start, Margin), Limit - Shown);
         return std::pair{First, Shown};
@@ -222,7 +222,7 @@ struct VisibleChange {
 }
 
 void CopyPart(const render::ImageRgba8& Source, const PixelRect& Part, u32 ToX, u32 ToY, render::ImageRgba8& OutSheet) {
-    const auto RowBytes = static_cast<std::ptrdiff_t>(Part.Width) * 4;
+    const std::ptrdiff_t RowBytes = static_cast<std::ptrdiff_t>(Part.Width) * 4;
     for (u32 Row = 0; Row < Part.Height; ++Row) {
         const usize From = (static_cast<usize>(Part.Y + Row) * Source.Width + Part.X) * 4u;
         const usize To = (static_cast<usize>(ToY + Row) * OutSheet.Width + ToX) * 4u;
