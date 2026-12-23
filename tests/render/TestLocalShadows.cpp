@@ -143,8 +143,8 @@ TEST_CASE("Point light shadows darken the floor behind an occluder", "[render][l
     CHECK(TargetRenderer->GetLastFrameStats().LocalShadowTiles == 0u);
     render::ImageRgba8 Unshadowed{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Unshadowed, true));
-    (void)test::SaveTestImage("point_shadow_before", Unshadowed);
-    (void)test::SaveTestImage("point_shadow_after", Shadowed);
+    test::SaveTestImage("point_shadow_before", Unshadowed);
+    test::SaveTestImage("point_shadow_after", Shadowed);
 
     const double InShadow = plana::test::MeanLuma(Shadowed, 174, 130, 214, 137);
     const double Lit = plana::test::MeanLuma(Unshadowed, 174, 130, 214, 137);
@@ -202,8 +202,8 @@ TEST_CASE("Point light shadows keep a wall that reaches past the light", "[rende
     REQUIRE(Engine.StepFrames(8) == 8ULL);
     render::ImageRgba8 Unshadowed{};
     REQUIRE(Engine.RenderAndCaptureOffscreen(Unshadowed, true));
-    (void)test::SaveTestImage("point_shadow_wall_before", Unshadowed);
-    (void)test::SaveTestImage("point_shadow_wall_after", Shadowed);
+    test::SaveTestImage("point_shadow_wall_before", Unshadowed);
+    test::SaveTestImage("point_shadow_wall_after", Shadowed);
 
     constexpr u32 BehindX0 = 120;
     constexpr u32 BehindY0 = 130;

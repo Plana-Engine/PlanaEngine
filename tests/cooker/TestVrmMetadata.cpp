@@ -18,9 +18,6 @@
 #include "plana/cooker/HumanoidAutoMapper.h"
 #endif
 
-// VRM 1.0 / VRM 0.x metadata the glTF cooker reads from the raw glTF JSON: morph names and weights, MToon hints,
-// humanoid bone nodes and expressions.
-
 #if defined(PLANA_HAS_COOKER)
 namespace {
 

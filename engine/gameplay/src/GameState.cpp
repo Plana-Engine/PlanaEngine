@@ -9,7 +9,6 @@
 #include "plana/core/Log.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/SystemWorld.h"
-#include "plana/world/Time.h"
 #include "plana/world/World.h"
 
 namespace plana::gameplay {
@@ -120,16 +119,10 @@ core::Result<void> SetGameStates(
 
 namespace {
 
-using StateTransitionWorld = world::SystemWorld<
-    world::Reads<world::FixedTime>,
-    world::Writes<GameStateResource>,
-    world::Sends<>,
-    world::Takes<GameStateChangeRequest>>;
+using StateTransitionWorld = world::
+    SystemWorld<world::Reads<>, world::Writes<GameStateResource>, world::Sends<>, world::Takes<GameStateChangeRequest>>;
 
 void TransitionGameState(StateTransitionWorld& World) {
-    if (World.GetResource<world::FixedTime>().IsPausedByTools()) {
-        return;
-    }
     std::vector<GameStateChangeRequest> Requests = World.TakeRequests<GameStateChangeRequest>();
     GameStateResource* const State = World.TryGetResource<GameStateResource>();
     if (State == nullptr) {
@@ -162,12 +155,11 @@ void TransitionGameState(StateTransitionWorld& World) {
     State->Entered = Next;
 }
 
-using DespawnOnExitWorld =
-    world::SystemWorld<world::Reads<world::FixedTime, GameStateResource, DespawnOnExitComponent>, world::Writes<>>;
+using DespawnOnExitWorld = world::SystemWorld<world::Reads<GameStateResource, DespawnOnExitComponent>, world::Writes<>>;
 
 void DespawnOnExit(DespawnOnExitWorld& World) {
     const GameStateResource* const State = World.TryGetResource<GameStateResource>();
-    if (World.GetResource<world::FixedTime>().IsPausedByTools() || State == nullptr || State->Exited.IsEmpty()) {
+    if (State == nullptr || State->Exited.IsEmpty()) {
         return;
     }
     World.Each<DespawnOnExitComponent>([&](world::EntityId Entity, const DespawnOnExitComponent& Despawn) {
@@ -182,7 +174,9 @@ void DespawnOnExit(DespawnOnExitWorld& World) {
 core::Result<void> AddGameStateSystems(world::SystemScheduler& Systems) {
     if (core::Result<void> Added = Systems.AddSystem(
             world::MakeSystem(
-                {.Name = "gameplay.state_transition", .Stage = world::SystemStage::StateTransition},
+                {.Name = "gameplay.state_transition",
+                 .Stage = world::SystemStage::StateTransition,
+                 .InPause = world::WhilePaused::RunsInGamePause},
                 &TransitionGameState
             )
         );
@@ -193,7 +187,8 @@ core::Result<void> AddGameStateSystems(world::SystemScheduler& Systems) {
             world::MakeSystem(
                 {.Name = "gameplay.despawn_on_exit",
                  .Stage = world::SystemStage::StateTransition,
-                 .Before = {"gameplay.apply_state_exit"}},
+                 .Before = {"gameplay.apply_state_exit"},
+                 .InPause = world::WhilePaused::RunsInGamePause},
                 &DespawnOnExit
             )
         );

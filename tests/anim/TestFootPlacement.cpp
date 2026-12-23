@@ -22,7 +22,7 @@ struct SteppedGround {
     [[nodiscard]] anim::FootGroundProbe Probe() {
         return [this](const core::WorldPosition64& Origin, f64 DistanceM) {
             Probes.push_back(Origin);
-            const f64 GroundY = Origin.X > 0.0 ? LowY : FloorY;
+            const f64 GroundY = Origin.X < 0.0 ? LowY : FloorY;
             if (Origin.Y - GroundY > DistanceM) {
                 return anim::FootGroundHit{};
             }
@@ -51,7 +51,6 @@ TEST_CASE("Foot Placement drops the pelvis and the lower foot onto ground the ca
     const anim::FootPlacementComponent Foot{};
     anim::FootPlacementRuntimeComponent FootRun{};
 
-    // The left foot (+X without an avatar) stands over a 0.1 m step down.
     SteppedGround Ground{.FloorY = 0.0, .LowY = -0.1};
     const anim::FootGroundProbe Probe = Ground.Probe();
     for (i32 Tick = 0; Tick < 120; ++Tick) {

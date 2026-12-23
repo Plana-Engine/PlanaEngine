@@ -1,5 +1,3 @@
-// Player files carry a schema_version and are brought up to date in C++ (plana/core/SchemaUpgrade.h).
-
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 
@@ -17,7 +15,7 @@ core::Result<void> RenameNameToTitle(core::Json& Root) {
         return core::Fail(core::ErrorCode::InvalidData, "name: missing");
     }
     Root["title"] = *Name;
-    (void)Root.Erase("name");
+    Root.Erase("name");
     return {};
 }
 

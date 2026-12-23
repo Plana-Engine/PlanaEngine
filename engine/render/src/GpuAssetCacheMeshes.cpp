@@ -111,11 +111,15 @@ bool GpuAssetCache::ImplState::GrowArenaBuffer(
 
     if (Handle.IsValid() && OldUsedCount > 0) {
         const u64 CopyBytes = static_cast<u64>(OldUsedCount) * ElementBytes;
-        (void)Device->ImmediateSubmit([&](rhi::CommandList& Command) {
+        const bool Copied = Device->ImmediateSubmit([&](rhi::CommandList& Command) {
             Command.BufferTransition(Handle, SteadyState, rhi::ResourceState::TransferSource);
             Command.CopyBuffer(Handle, NewBuffer, CopyBytes, 0, 0);
             Command.BufferTransition(NewBuffer, rhi::ResourceState::TransferDestination, SteadyState);
         });
+        if (!Copied) {
+            Device->DestroyBuffer(NewBuffer);
+            return false;
+        }
     }
 
     if (OptionalBindlessSlot != nullptr) {

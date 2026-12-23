@@ -42,7 +42,7 @@ namespace {
     }
     const u64 InFrames = Samples.size() / Channels;
     ma_uint64 OutFrames = 0;
-    (void)ma_data_converter_get_expected_output_frame_count(&Converter, InFrames, &OutFrames);
+    ma_data_converter_get_expected_output_frame_count(&Converter, InFrames, &OutFrames);
     DecodedAudio OutAudio{};
     OutAudio.Channels = OutChannels;
     OutAudio.Samples.assign(static_cast<usize>(OutFrames + 64u) * OutChannels, 0.0f);
@@ -73,7 +73,7 @@ namespace {
         );
     }
     const u32 SourceChannels = Probe.outputChannels;
-    (void)ma_decoder_uninit(&Probe);
+    ma_decoder_uninit(&Probe);
 
     const u32 OutChannels = TargetChannels(SourceChannels);
     const ma_decoder_config Config = ma_decoder_config_init(ma_format_f32, OutChannels, core::AudioSampleRateHz);
@@ -96,7 +96,7 @@ namespace {
             break;
         }
     }
-    (void)ma_decoder_uninit(&Decoder);
+    ma_decoder_uninit(&Decoder);
     if (OutAudio.Samples.empty()) {
         return core::Fail(core::ErrorCode::InvalidData, "audio file decoded to no samples");
     }
@@ -165,11 +165,11 @@ core::Result<CookedAudio> CookAudioData(
         );
     }
     const auto Bitrate = static_cast<opus_int32>(Options.BitrateKbps * 1000u / (Audio.Channels == 1u ? 2u : 1u));
-    (void)opus_encoder_ctl(Encoder.get(), OPUS_SET_BITRATE(Bitrate));
-    (void)opus_encoder_ctl(Encoder.get(), OPUS_SET_SIGNAL(OPUS_SIGNAL_MUSIC));
-    (void)opus_encoder_ctl(Encoder.get(), OPUS_SET_COMPLEXITY(10));
+    opus_encoder_ctl(Encoder.get(), OPUS_SET_BITRATE(Bitrate));
+    opus_encoder_ctl(Encoder.get(), OPUS_SET_SIGNAL(OPUS_SIGNAL_MUSIC));
+    opus_encoder_ctl(Encoder.get(), OPUS_SET_COMPLEXITY(10));
     opus_int32 Lookahead = 0;
-    (void)opus_encoder_ctl(Encoder.get(), OPUS_GET_LOOKAHEAD(&Lookahead));
+    opus_encoder_ctl(Encoder.get(), OPUS_GET_LOOKAHEAD(&Lookahead));
 
     const u64 TotalFrames = Audio.GetFrameCount();
     const u64 PreSkip = static_cast<u64>(std::max<opus_int32>(Lookahead, 0));

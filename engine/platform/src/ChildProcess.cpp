@@ -167,6 +167,12 @@ struct ChildProcess::ImplState {
         Target.MarkClosed();
     }
 
+    void CloseOwnEnds() noexcept {
+        CloseHandleIfValid(InputWrite);
+        CloseHandleIfValid(OutputRead);
+        CloseHandleIfValid(ErrorRead);
+    }
+
     [[nodiscard]] core::Result<void> Launch(const ProcessLaunchRequest& Request, std::string_view WorkingDirectory) {
         HANDLE ChildInputRead = nullptr;
         HANDLE ChildOutputWrite = nullptr;
@@ -180,6 +186,7 @@ struct ChildProcess::ImplState {
             !CreatePrivatePipe(ErrorRead, ChildErrorWrite)) {
             std::string Message = std::format("CreatePipe failed (error {})", GetLastError());
             CloseChildEnds();
+            CloseOwnEnds();
             return core::Fail(core::ErrorCode::IoFailed, std::move(Message));
         }
 
@@ -208,6 +215,7 @@ struct ChildProcess::ImplState {
         );
         CloseChildEnds();
         if (!Created) {
+            CloseOwnEnds();
             return core::Fail(Created.error());
         }
         const PROCESS_INFORMATION& Info = *Created;
@@ -216,10 +224,10 @@ struct ChildProcess::ImplState {
         if (Job != nullptr) {
             JOBOBJECT_EXTENDED_LIMIT_INFORMATION Limits{};
             Limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-            (void)SetInformationJobObject(Job, JobObjectExtendedLimitInformation, &Limits, sizeof(Limits));
-            (void)AssignProcessToJobObject(Job, Info.hProcess);
+            SetInformationJobObject(Job, JobObjectExtendedLimitInformation, &Limits, sizeof(Limits));
+            AssignProcessToJobObject(Job, Info.hProcess);
         }
-        (void)ResumeThread(Info.hThread);
+        ResumeThread(Info.hThread);
         CloseHandle(Info.hThread);
         Process = Info.hProcess;
 
@@ -280,9 +288,9 @@ struct ChildProcess::ImplState {
 
     void Kill() {
         if (Job != nullptr) {
-            (void)TerminateJobObject(Job, 1);
+            TerminateJobObject(Job, 1);
         } else if (IsRunning()) {
-            (void)TerminateProcess(Process, 1);
+            TerminateProcess(Process, 1);
         }
     }
 
@@ -308,7 +316,7 @@ namespace {
 
 void CloseFileIfOpen(i32& Descriptor) noexcept {
     if (Descriptor >= 0) {
-        (void)close(Descriptor);
+        close(Descriptor);
     }
     Descriptor = -1;
 }
@@ -361,18 +369,18 @@ struct ChildProcess::ImplState {
         }
 
         posix_spawn_file_actions_t Actions{};
-        (void)posix_spawn_file_actions_init(&Actions);
-        (void)posix_spawn_file_actions_adddup2(&Actions, InputPipe[0], STDIN_FILENO);
-        (void)posix_spawn_file_actions_adddup2(&Actions, OutputPipe[1], STDOUT_FILENO);
-        (void)posix_spawn_file_actions_adddup2(&Actions, ErrorPipe[1], STDERR_FILENO);
+        posix_spawn_file_actions_init(&Actions);
+        posix_spawn_file_actions_adddup2(&Actions, InputPipe[0], STDIN_FILENO);
+        posix_spawn_file_actions_adddup2(&Actions, OutputPipe[1], STDOUT_FILENO);
+        posix_spawn_file_actions_adddup2(&Actions, ErrorPipe[1], STDERR_FILENO);
         const std::string Directory(WorkingDirectory);
         if (!Directory.empty()) {
-            (void)posix_spawn_file_actions_addchdir_np(&Actions, Directory.c_str());
+            posix_spawn_file_actions_addchdir_np(&Actions, Directory.c_str());
         }
         posix_spawnattr_t Attributes{};
-        (void)posix_spawnattr_init(&Attributes);
-        (void)posix_spawnattr_setflags(&Attributes, POSIX_SPAWN_SETPGROUP);
-        (void)posix_spawnattr_setpgroup(&Attributes, 0);
+        posix_spawnattr_init(&Attributes);
+        posix_spawnattr_setflags(&Attributes, POSIX_SPAWN_SETPGROUP);
+        posix_spawnattr_setpgroup(&Attributes, 0);
 
         std::vector<std::string> Storage;
         const std::vector<char*> Argv = BuildSpawnArgv(Request, Storage);
@@ -381,8 +389,8 @@ struct ChildProcess::ImplState {
         const i32 SpawnError = SearchPath
             ? posix_spawnp(&ProcessId, Request.ExecutablePath.c_str(), &Actions, &Attributes, Argv.data(), environ)
             : posix_spawn(&ProcessId, Request.ExecutablePath.c_str(), &Actions, &Attributes, Argv.data(), environ);
-        (void)posix_spawn_file_actions_destroy(&Actions);
-        (void)posix_spawnattr_destroy(&Attributes);
+        posix_spawn_file_actions_destroy(&Actions);
+        posix_spawnattr_destroy(&Attributes);
         if (SpawnError != 0) {
             ProcessId = -1;
             CloseAll();
@@ -417,7 +425,7 @@ struct ChildProcess::ImplState {
         sigemptyset(&PipeSignal);
         sigaddset(&PipeSignal, SIGPIPE);
         sigset_t PreviousMask{};
-        (void)pthread_sigmask(SIG_BLOCK, &PipeSignal, &PreviousMask);
+        pthread_sigmask(SIG_BLOCK, &PipeSignal, &PreviousMask);
         bool Ok = true;
         std::size_t Offset = 0;
         while (Offset < Data.size()) {
@@ -429,13 +437,13 @@ struct ChildProcess::ImplState {
                 Ok = false;
                 if (errno == EPIPE) {
                     const timespec NoWait{};
-                    (void)sigtimedwait(&PipeSignal, nullptr, &NoWait);
+                    sigtimedwait(&PipeSignal, nullptr, &NoWait);
                 }
                 break;
             }
             Offset += static_cast<std::size_t>(Written);
         }
-        (void)pthread_sigmask(SIG_SETMASK, &PreviousMask, nullptr);
+        pthread_sigmask(SIG_SETMASK, &PreviousMask, nullptr);
         return Ok;
     }
 
@@ -444,39 +452,40 @@ struct ChildProcess::ImplState {
         CloseFileIfOpen(InputWrite);
     }
 
-    void Reap(bool Block) {
+    // Notes the exit but leaves the child unreaped until Release(): until then its process group id cannot be reused,
+    // so Kill() still reaches processes the child started and left behind.
+    void ObserveExit() {
         if (ProcessId <= 0 || ExitStatus.has_value()) {
             return;
         }
-        i32 Status = 0;
-        pid_t Result = 0;
+        siginfo_t Info{};
+        i32 Result = 0;
         do {
-            Result = waitpid(ProcessId, &Status, Block ? 0 : WNOHANG);
+            Result = waitid(P_PID, static_cast<id_t>(ProcessId), &Info, WEXITED | WNOHANG | WNOWAIT);
         } while (Result < 0 && errno == EINTR);
-        if (Result == ProcessId) {
-            ExitStatus = WIFEXITED(Status) ? WEXITSTATUS(Status) : 128 + WTERMSIG(Status);
-        } else if (Result < 0) {
+        if (Result < 0) {
             ExitStatus = -1;
+        } else if (Info.si_pid == ProcessId) {
+            ExitStatus = Info.si_code == CLD_EXITED ? Info.si_status : 128 + Info.si_status;
         }
     }
 
     [[nodiscard]] bool IsRunning() {
-        Reap(false);
+        ObserveExit();
         return ProcessId > 0 && !ExitStatus.has_value();
     }
 
     [[nodiscard]] std::optional<i32> ExitCode() {
-        Reap(false);
+        ObserveExit();
         if (!ExitStatus.has_value() || !Output.IsClosed() || !Error.IsClosed()) {
             return std::nullopt;
         }
         return ExitStatus;
     }
 
-    void Kill() {
-        if (ProcessId > 0 && !ExitStatus.has_value()) {
-            (void)kill(-ProcessId, SIGKILL);
-            Reap(true);
+    void Kill() const {
+        if (ProcessId > 0) {
+            kill(-ProcessId, SIGKILL);
         }
     }
 
@@ -490,7 +499,8 @@ struct ChildProcess::ImplState {
         }
         CloseFileIfOpen(OutputRead);
         CloseFileIfOpen(ErrorRead);
-        Reap(true);
+        while (waitpid(ProcessId, nullptr, 0) < 0 && errno == EINTR) {
+        }
         ProcessId = -1;
         Started = false;
     }

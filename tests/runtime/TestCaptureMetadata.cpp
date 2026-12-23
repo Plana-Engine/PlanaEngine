@@ -168,12 +168,12 @@ TEST_CASE("capture_restore puts the captured camera, Tuning and scene back", "[r
         agent::AgentDispatcher Dispatcher(Commands, "test");
 
         Fixture.SetCameraPosition(core::WorldPosition64{3.0, 2.0, 1.0});
-        (void)Invoke(
+        Invoke(
             Dispatcher,
             "tuning_patch",
             {{"domain", "render"}, {"patch", {{"tone_mapper", "Aces"}, {"visualization_mode", "WorldNormal"}}}}
         );
-        (void)Fixture.Engine.StepFrames(3);
+        Fixture.Engine.StepFrames(3);
 
         const core::Json Metadata = Fixture.Engine.BuildCaptureMetadata();
         CHECK(Metadata["version"] == runtime::CaptureMetadataVersion);
@@ -200,7 +200,7 @@ TEST_CASE("capture_restore puts the captured camera, Tuning and scene back", "[r
         CHECK(Read["metadata"] == plana::test::ParseJsonText(core::ToCanonicalJsonText(Metadata)));
 
         Fixture.SetCameraPosition(core::WorldPosition64{-9.0, 0.0, 9.0});
-        (void)Invoke(
+        Invoke(
             Dispatcher,
             "tuning_patch",
             {{"domain", "render"}, {"patch", {{"tone_mapper", "Neutral"}, {"visualization_mode", "Lit"}}}}
@@ -264,7 +264,7 @@ TEST_CASE(
     auto& Player = WorldRef.AddOrReplace<world::SequencePlayerComponent>(SequenceEntity);
     Player.Sequence = core::SequencePath(HeldShot);
     Player.PlayOnStart = true;
-    (void)Fixture.Engine.StepFrames(2);
+    Fixture.Engine.StepFrames(2);
 
     core::Json Metadata = Fixture.Engine.BuildCaptureMetadata();
     REQUIRE(Metadata["sequences"].Size() == 1u);

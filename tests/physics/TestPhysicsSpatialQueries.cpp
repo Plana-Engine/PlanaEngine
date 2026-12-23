@@ -1,6 +1,8 @@
 #include <array>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <cmath>
+#include <numbers>
 #include <vector>
 
 #include "TestConsoleSilence.h"
@@ -10,6 +12,7 @@
 #include "plana/core/JobSystem.h"
 #include "plana/core/StringId.h"
 #include "plana/gameplay/GameModule.h"
+#include "plana/physics/CharacterComponents.h"
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/world/Components.h"
@@ -87,7 +90,6 @@ TEST_CASE(
         }
     ));
 
-    // Static weakpoint on enemy_hitbox: does not block dynamic default props, but collides with projectile bodies.
     const plana::world::EntityId WeakPoint = Harness.World.Spawn("WeakPoint");
     Harness.World.AddOrReplace<plana::world::TransformComponent>(
         WeakPoint,
@@ -121,7 +123,6 @@ TEST_CASE(
     BulletCollider.RadiusM = 0.25f;
     BulletCollider.Layer = ProjectileLayer;
 
-    // Sensor keeps its own Collider.Layer ("interactable") instead of being overwritten, and can filter DetectLayers.
     const plana::world::EntityId ProjectileSensor = Harness.World.Spawn("ProjectileOnlySensor");
     Harness.World.AddOrReplace<plana::world::TransformComponent>(
         ProjectileSensor,
@@ -139,13 +140,11 @@ TEST_CASE(
     CHECK(Harness.World.Get<plana::world::TransformComponent>(Prop).Position.Y < 1.0);
     CHECK(Harness.World.Get<plana::world::TransformComponent>(Bullet).Position.Y > 2.5);
 
-    // Sensor only reported the projectile, ignoring the default prop and the static weakpoint.
     const auto* SensorRun = Harness.World.TryGet<plana::physics::SensorRuntimeComponent>(ProjectileSensor);
     REQUIRE(SensorRun != nullptr);
     REQUIRE(SensorRun->Inside.size() == 1u);
     CHECK(Harness.World.Resolve(SensorRun->Inside[0]) == Bullet);
 
-    // Querying "interactable" with IgnoreSensors = false finds the sensor with its preserved layer.
     const plana::gameplay::GamePhysics GamePhysicsView(Harness.Physics);
     const std::vector<plana::physics::OverlapHit> SensorHits = GamePhysicsView.OverlapSphere({
         .Center = {0.0, 2.0, 0.0},
@@ -223,7 +222,6 @@ TEST_CASE(
     const std::array IgnoredEntities{Ignored1, Ignored2, Ignored3};
     const u32 DefaultOnlyMask = GamePhysicsView.LayerBit(plana::physics::DefaultPhysicsLayer);
 
-    // OverlapSphere excludes all 3 ignored entities and HitboxOnly, deduplicates MeshWall, and sorts by EntityId.
     const std::vector<plana::physics::OverlapHit> SphereHits = GamePhysicsView.OverlapSphere({
         .Center = {0.0, 1.0, -5.0},
         .Radius = 4.0f,
@@ -238,8 +236,6 @@ TEST_CASE(
     CHECK(SphereHits[2].Entity == TargetB);
     CHECK(SphereHits[3].Entity == MeshWall);
 
-    // MotionMask filtering: StaticAndKinematicMotionMask excludes dynamic TargetB while keeping static/kinematic
-    // bodies.
     const std::vector<plana::physics::OverlapHit> NonDynamicBoxHits = GamePhysicsView.OverlapBox({
         .Center = {0.0, 1.0, -5.0},
         .HalfExtents = {2.0f, 2.0f, 4.0f},
@@ -254,7 +250,6 @@ TEST_CASE(
     CHECK(NonDynamicBoxHits[1].Entity == TargetA);
     CHECK(NonDynamicBoxHits[2].Entity == MeshWall);
 
-    // OverlapCapsule targeting only HitboxPhysicsLayer finds HitboxOnly alone.
     const std::vector<plana::physics::OverlapHit> CapsuleHitboxHits = GamePhysicsView.OverlapCapsule({
         .Center = {0.0, 1.0, -3.0},
         .HalfHeight = 1.0f,
@@ -265,7 +260,6 @@ TEST_CASE(
     CHECK(CapsuleHitboxHits[0].Entity == HitboxOnly);
     CHECK(CapsuleHitboxHits[0].Layer == plana::physics::HitboxPhysicsLayer);
 
-    // SweepSphereAll returns unique entities ordered by travel Fraction from z = 0 to z = -10.
     const std::vector<plana::physics::SweepHit> SweepHits = GamePhysicsView.SweepSphereAll({
         .Start = {0.0, 1.0, 0.0},
         .End = {0.0, 1.0, -10.0},
@@ -393,9 +387,19 @@ TEST_CASE("StaticTriangleMesh collider loads geometry from AssetManager mesh ass
     REQUIRE(Hit.Hit);
     CHECK(Hit.Entity == Wall);
     CHECK(Hit.Distance == Catch::Approx(4.0f).margin(0.05f));
+
+    const plana::physics::RaycastQuery FromBehind{
+        .Origin = {0.3, 1.0, -8.0},
+        .Direction = {0.0f, 0.0f, 1.0f},
+        .MaxDistance = 10.0f,
+    };
+    CHECK(Harness.Physics.RaycastClosest(FromBehind).Entity == Wall);
+    const std::vector<plana::physics::RaycastHit> AllFromBehind = Harness.Physics.RaycastAll(FromBehind);
+    REQUIRE(AllFromBehind.size() == 1u);
+    CHECK(AllFromBehind[0].Entity == Wall);
 }
 
-TEST_CASE("Only a shape change wakes a sleeping body when editing its collider", "[physics]") {
+TEST_CASE("A new shape or gravity wakes a sleeping body, a new friction does not", "[physics]") {
     PhysicsTestHarness Harness;
     const auto Entity = Harness.World.Spawn();
     Harness.World.AddOrReplace<plana::world::TransformComponent>(Entity);
@@ -412,4 +416,197 @@ TEST_CASE("Only a shape change wakes a sleeping body when editing its collider",
     Collider.HalfExtentsM.y = 1.0f;
     Harness.StepTicks();
     CHECK(Harness.Physics.IsBodyActive(Entity));
+
+    Harness.StepTicks(120);
+    REQUIRE_FALSE(Harness.Physics.IsBodyActive(Entity));
+    Harness.World.Get<plana::physics::RigidBodyComponent>(Entity).GravityFactor = 1.0f;
+    Harness.StepTicks(30);
+    CHECK(Harness.World.Get<plana::world::TransformComponent>(Entity).Position.Y < -0.5);
+}
+
+TEST_CASE("A sleeping body falls once what it rests on is removed or moved away", "[physics]") {
+    PhysicsTestHarness Harness;
+    const auto SpawnBox = [&](const char* Name, const plana::core::WorldPosition64& Position) {
+        const plana::world::EntityId Box = Harness.World.Spawn(Name);
+        Harness.World.AddOrReplace<plana::world::TransformComponent>(
+            Box,
+            plana::world::TransformComponent{.Position = Position}
+        );
+        Harness.World.AddOrReplace<plana::physics::ColliderComponent>(Box);
+        return Box;
+    };
+    const plana::world::EntityId RemovedFloor = SpawnBox("RemovedFloor", {0.0, 0.0, 0.0});
+    const plana::world::EntityId MovedFloor = SpawnBox("MovedFloor", {10.0, 0.0, 0.0});
+    const plana::world::EntityId OnRemoved = SpawnBox("OnRemoved", {0.0, 1.0, 0.0});
+    const plana::world::EntityId OnMoved = SpawnBox("OnMoved", {10.0, 1.0, 0.0});
+    Harness.World.AddOrReplace<plana::physics::RigidBodyComponent>(OnRemoved);
+    Harness.World.AddOrReplace<plana::physics::RigidBodyComponent>(OnMoved);
+    Harness.StepTicks(120);
+    REQUIRE(Harness.Physics.GetActiveBodyCount() == 0u);
+
+    REQUIRE(Harness.World.Despawn(RemovedFloor));
+    auto Moved = Harness.World.Get<plana::world::TransformComponent>(MovedFloor);
+    Moved.Position.X = 20.0;
+    Harness.World.Set(MovedFloor, Moved);
+    Harness.StepTicks(30);
+
+    CHECK(Harness.World.Get<plana::world::TransformComponent>(OnRemoved).Position.Y < 0.5);
+    CHECK(Harness.World.Get<plana::world::TransformComponent>(OnMoved).Position.Y < 0.5);
+}
+
+TEST_CASE("A static collider follows a turn of a third of a degree", "[physics]") {
+    PhysicsTestHarness Harness;
+    const plana::world::EntityId Floor = Harness.World.Spawn("Floor");
+    auto Transform = Harness.World.AddOrReplace<plana::world::TransformComponent>(Floor);
+    auto& Collider = Harness.World.AddOrReplace<plana::physics::ColliderComponent>(Floor);
+    Collider.HalfExtentsM = {20.0f, 0.5f, 20.0f};
+    const auto HeightNearEdge = [&] {
+        Harness.StepTicks();
+        const plana::physics::RaycastHit Hit = Harness.Physics.RaycastClosest({
+            .Origin = {19.0, 5.0, 0.0},
+            .Direction = -plana::core::Axis::Up,
+            .MaxDistance = 20.0,
+        });
+        REQUIRE(Hit.Hit);
+        return Hit.Position.Y;
+    };
+    REQUIRE(HeightNearEdge() == Catch::Approx(0.5).margin(1e-3));
+
+    constexpr plana::f32 TurnRad = 0.3f * std::numbers::pi_v<plana::f32> / 180.0f;
+    const plana::core::Quat SmallTurn = glm::angleAxis(TurnRad, plana::core::Vec3{0.0f, 0.0f, 1.0f});
+    const plana::f64 TurnedHeight = 0.5 + (19.0 * std::tan(static_cast<plana::f64>(TurnRad)));
+    Transform.Rotation = SmallTurn;
+    Harness.World.Set(Floor, Transform);
+    CHECK(HeightNearEdge() == Catch::Approx(TurnedHeight).margin(1e-3));
+
+    Transform.Rotation = plana::core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+    Harness.World.Set(Floor, Transform);
+    Collider.LocalRotation = SmallTurn;
+    CHECK(HeightNearEdge() == Catch::Approx(TurnedHeight).margin(1e-3));
+}
+
+TEST_CASE("A body with every axis locked stays put and moves again once one is free", "[physics]") {
+    PhysicsTestHarness Harness;
+    const plana::world::EntityId Box = Harness.World.Spawn("Box");
+    Harness.World.AddOrReplace<plana::world::TransformComponent>(Box);
+    Harness.World.AddOrReplace<plana::physics::ColliderComponent>(Box);
+    Harness.World.AddOrReplace<plana::physics::RigidBodyComponent>(Box);
+    auto& Axes = Harness.World.AddOrReplace<plana::physics::LockedAxesComponent>(Box);
+    Axes = {
+        .LockTranslationX = true,
+        .LockTranslationY = true,
+        .LockTranslationZ = true,
+        .LockRotationX = true,
+        .LockRotationY = true,
+        .LockRotationZ = true,
+    };
+    Harness.StepTicks(30);
+    CHECK(Harness.World.Get<plana::world::TransformComponent>(Box).Position.Y == 0.0);
+
+    Axes.LockTranslationY = false;
+    Harness.StepTicks(30);
+    CHECK(Harness.World.Get<plana::world::TransformComponent>(Box).Position.Y < -0.5);
+}
+
+TEST_CASE("A body whose collider mesh cannot load falls asleep on its substitute box", "[physics][asset]") {
+    PhysicsTestHarness Harness;
+    const plana::world::EntityId Box = Harness.World.Spawn("Box");
+    Harness.World.AddOrReplace<plana::world::TransformComponent>(Box);
+    auto& Collider = Harness.World.AddOrReplace<plana::physics::ColliderComponent>(Box);
+    Collider.Shape = plana::physics::ColliderShapeKind::ConvexHull;
+    Collider.MeshAssetPath = plana::core::MeshPath{"engine://test/no_such_mesh"};
+    Harness.World.AddOrReplace<plana::physics::RigidBodyComponent>(Box).GravityFactor = 0.0f;
+    Harness.StepTicks(120);
+    CHECK_FALSE(Harness.Physics.IsBodyActive(Box));
+
+    plana::asset::MeshAssetData Wide{};
+    for (const plana::f32 X : {-3.0f, 3.0f}) {
+        for (const plana::f32 Y : {-0.5f, 0.5f}) {
+            for (const plana::f32 Z : {-0.5f, 0.5f}) {
+                Wide.Vertices.push_back(plana::asset::PbrStaticVertex{.Position = {X, Y, Z}});
+            }
+        }
+    }
+    Wide.Indices = {0u, 1u, 2u};
+    const plana::asset::MeshLease WideLease =
+        Harness.Assets.RegisterMemoryMesh("engine://test/no_such_mesh", std::move(Wide));
+    Harness.StepTicks();
+    CHECK(Harness.Physics
+              .RaycastClosest({.Origin = {2.5, 5.0, 0.0}, .Direction = -plana::core::Axis::Up, .MaxDistance = 10.0})
+              .Hit);
+}
+
+TEST_CASE("A convex hull reaches every corner of a mesh with many vertices", "[physics][asset]") {
+    PhysicsTestHarness Harness;
+    plana::asset::MeshAssetData Dense{};
+    for (plana::i32 Index = 0; Index < 1000; ++Index) {
+        const plana::f32 AngleRad = static_cast<plana::f32>(Index) * 0.1f;
+        Dense.Vertices.push_back(
+            plana::asset::PbrStaticVertex{.Position = {0.5f * std::cos(AngleRad), 0.5f * std::sin(AngleRad), 0.5f}}
+        );
+    }
+    Dense.Vertices.push_back(plana::asset::PbrStaticVertex{.Position = {0.0f, 0.0f, -0.5f}});
+    Dense.Vertices.push_back(plana::asset::PbrStaticVertex{.Position = {0.0f, 4.0f, 0.0f}});
+    Dense.Indices = {0u, 1u, 2u};
+    const plana::asset::MeshLease DenseLease =
+        Harness.Assets.RegisterMemoryMesh("engine://test/dense_spike", std::move(Dense));
+    REQUIRE(DenseLease.IsValid());
+    const plana::world::EntityId Spike = Harness.World.Spawn("Spike");
+    Harness.World.AddOrReplace<plana::world::TransformComponent>(Spike);
+    auto& Collider = Harness.World.AddOrReplace<plana::physics::ColliderComponent>(Spike);
+    Collider.Shape = plana::physics::ColliderShapeKind::ConvexHull;
+    Collider.MeshAssetPath = plana::core::MeshPath{"engine://test/dense_spike"};
+    Harness.StepTicks();
+
+    const plana::physics::RaycastHit Tip = Harness.Physics.RaycastClosest({
+        .Origin = {0.0, 10.0, 0.0},
+        .Direction = -plana::core::Axis::Up,
+        .MaxDistance = 20.0,
+    });
+    REQUIRE(Tip.Hit);
+    CHECK(Tip.Position.Y == Catch::Approx(4.0).margin(0.1));
+}
+
+TEST_CASE("A character is stopped by a layer that lists characters and walks through one that does not", "[physics]") {
+    PhysicsTestHarness Harness;
+    REQUIRE(Harness.World.PatchTuning(
+        "physics_layers",
+        plana::core::Json{
+            {"layers",
+             {
+                 {"blocks_characters", {{"collides_with", {"character"}}}},
+                 {"ignores_characters", {{"collides_with", {"default"}}}},
+             }},
+        }
+    ));
+    const auto SpawnBox = [&](const plana::core::WorldPosition64& Position, const plana::core::Vec3& HalfExtentsM) {
+        const plana::world::EntityId Box = Harness.World.Spawn();
+        Harness.World.AddOrReplace<plana::world::TransformComponent>(
+            Box,
+            plana::world::TransformComponent{.Position = Position}
+        );
+        Harness.World.AddOrReplace<plana::physics::ColliderComponent>(Box).HalfExtentsM = HalfExtentsM;
+        return Box;
+    };
+    SpawnBox({0.0, -0.5, 0.0}, {20.0f, 0.5f, 20.0f});
+    const auto SpawnWalkerAndWall = [&](f64 X, plana::core::StringId WallLayer) {
+        const plana::world::EntityId Wall = SpawnBox({X, 1.0, -2.0}, {1.0f, 1.0f, 0.25f});
+        Harness.World.Get<plana::physics::ColliderComponent>(Wall).Layer = WallLayer;
+        const plana::world::EntityId Walker = Harness.World.Spawn();
+        Harness.World.AddOrReplace<plana::world::TransformComponent>(
+            Walker,
+            plana::world::TransformComponent{.Position = {X, 0.0, 0.0}}
+        );
+        Harness.World.AddOrReplace<plana::physics::CharacterControllerComponent>(Walker);
+        auto& Input = Harness.World.AddOrReplace<plana::physics::CharacterMoveInputComponent>(Walker);
+        Input.MoveInput = {0.0f, 1.0f};
+        Input.MoveSpeedMps = 4.0f;
+        return Walker;
+    };
+    const plana::world::EntityId Stopped = SpawnWalkerAndWall(-5.0, "blocks_characters"_id);
+    const plana::world::EntityId PassedThrough = SpawnWalkerAndWall(5.0, "ignores_characters"_id);
+    Harness.StepTicks(120);
+
+    CHECK(Harness.World.Get<plana::world::TransformComponent>(Stopped).Position.Z > -2.0);
+    CHECK(Harness.World.Get<plana::world::TransformComponent>(PassedThrough).Position.Z < -3.0);
 }

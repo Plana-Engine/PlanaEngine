@@ -51,7 +51,7 @@ core::Json TuningFileJson(const World& Source, std::string_view Name) {
             }
         }
         for (const std::string& Key : DefaultKeys) {
-            (void)Values.Erase(Key);
+            Values.Erase(Key);
         }
     }
     return core::Json{

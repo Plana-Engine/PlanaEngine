@@ -1,6 +1,3 @@
-// UI actions (plana/gameplay/UiAction.h): a game registers the actions it handles and reads a UiActionMessage for each
-// UiActionRequest the UI sent, on the next tick.
-
 #include <catch2/catch_test_macros.hpp>
 #include <string_view>
 #include <utility>

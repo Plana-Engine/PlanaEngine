@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -53,6 +54,6 @@ private:
     u64 SinkId = 0;
 };
 
-[[nodiscard]] bool TryParseLogLevel(std::string_view Name, LogLevel& OutLevel);
+[[nodiscard]] std::optional<LogLevel> ParseLogLevel(std::string_view Name);
 
 }  // namespace plana::core

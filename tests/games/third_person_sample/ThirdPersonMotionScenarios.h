@@ -1,9 +1,5 @@
 #pragma once
 
-// Where and how the Third Person Sample player is driven in the motion scenarios: the motion quality metrics
-// (TestMotionQuality.cpp) and the review movies of the same moves (TestMotionReviewMovies.cpp) share these, so a clip
-// shows exactly the motion the numbers measure.
-
 #include <algorithm>
 #include <format>
 #include <iterator>

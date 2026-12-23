@@ -1,4 +1,5 @@
 #include <array>
+#include <bit>
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <iterator>
@@ -8,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "TestJsonText.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Types.h"
@@ -54,10 +56,14 @@ TEST_CASE("Json builds objects and arrays and keeps members sorted", "[core]") {
     List.PushBack(1);
     List.PushBack("two");
     CHECK(List == Json{1, "two"});
-    CHECK(Built.Erase("a"));
-    CHECK_FALSE(Built.Erase("a"));
-    CHECK_FALSE(List.Erase("a"));
+    Built.Erase("other");
+    CHECK(Built.Contains("a"));
+    Built.Erase("a");
     CHECK(Built.IsEmpty());
+    Built.Erase("a");
+    CHECK(Built.IsEmpty());
+    List.Erase("a");
+    CHECK(List == Json{1, "two"});
 }
 
 TEST_CASE("Json readers check the type and never insert", "[core]") {
@@ -239,12 +245,13 @@ TEST_CASE("Json index operators, element erase and StringOr", "[core]") {
     *List.Element(1) = "b";
     CHECK(List == Json::MakeArray({"a", "b", "c"}));
     CHECK(List.Element(3) == nullptr);
-    CHECK(List.EraseElement(1));
-    CHECK_FALSE(List.EraseElement(5));
+    List.EraseElement(1);
+    List.EraseElement(5);
     CHECK(List == Json::MakeArray({"a", "c"}));
     Json Text("x");
     CHECK(Text.Element(0) == nullptr);
-    CHECK_FALSE(Text.EraseElement(0));
+    Text.EraseElement(0);
+    CHECK(Text == "x");
 }
 
 TEST_CASE("Json member references stay valid while other members are added", "[core]") {
@@ -278,4 +285,23 @@ TEST_CASE("Json views refuse temporaries, so a range-for never reads a destroyed
 
     const Json Named = Json::MakeArray({1, 2});
     CHECK(Named.Elements().size() == 2u);
+}
+
+TEST_CASE("Json holds an f32 as its shortest decimal and an f64 exactly", "[core]") {
+    using namespace plana;
+
+    CHECK(Json(0.01f) == Json(0.01));
+    CHECK(Json(std::numeric_limits<f32>::max()).AsF32() == std::numeric_limits<f32>::max());
+    CHECK(Json(std::numeric_limits<f32>::denorm_min()).AsF32() == std::numeric_limits<f32>::denorm_min());
+    for (u32 Bits = 1u; Bits < 0x7F800000u; Bits += 104'729u) {
+        const f32 Number = std::bit_cast<f32>(Bits);
+        if (Json(Number).AsF32() != Number) {
+            FAIL("f32 bits " << Bits << " changed");
+        }
+    }
+    // All of these are exact in an f32 too, whose shorter text would move them by up to 25 mm.
+    for (const f64 Position : {1234567.125, 131072.0625, 65536.03125}) {
+        const Json Read = test::ParseJsonText(core::ToCanonicalJsonText(Json{{"x", Position}}));
+        CHECK(Read["x"].AsF64() == Position);
+    }
 }

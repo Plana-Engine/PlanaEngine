@@ -35,6 +35,20 @@ class TidyCommand(unittest.TestCase):
         self.assertNotIn("--extra-arg=/Y-", command(msvc=False))
 
 
+class RunTidy(unittest.TestCase):
+    def run_python(self, code: str) -> tuple[str, list[str]]:
+        status, _, lines = check_changed_files.run_tidy("X.cpp", [sys.executable, "-c", code])
+        return status, lines
+
+    def test_a_clang_tidy_that_ends_badly_is_a_failure(self) -> None:
+        status, lines = self.run_python("import sys; print('Error while processing X.cpp.'); sys.exit(3)")
+        self.assertEqual((status, lines), ("fail", ["clang-tidy ended with 3", "Error while processing X.cpp."]))
+        self.assertEqual(self.run_python("print('fine')"), ("ok", []))
+
+    def test_a_missing_third_party_header_is_skipped(self) -> None:
+        self.assertEqual(self.run_python("import sys; sys.exit(\"'a.h' file not found\")")[0], "skip")
+
+
 BUILD = REPO_ROOT / "build" / "fake"
 DEPS = """games/demo/CMakeFiles/demo_lib.dir/src/Doors.cpp.obj: #deps 2, deps mtime 1 (VALID)
     ../../games/demo/include/Doors.h

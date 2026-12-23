@@ -60,16 +60,18 @@ function Remove-StaleCompilerCache {
     return $Compiler
 }
 
+$EngineSourceFolders = @("engine", "tools", "games", "cmake")
+
 # Newest file the executables are built from (C++/Slang sources, CMake files, vcpkg manifest, game
 # descriptors), or $null. A `git pull` stamps every changed file with the pull time, so an executable older
 # than this was built before the pulled changes; running it anyway runs old code against new content.
 function Get-NewestSourceFile {
-    param([Parameter(Mandatory = $true)][string]$RepoRoot)
+    param([Parameter(Mandatory = $true)][string]$RepoRoot, [string[]]$SourceFolders = $EngineSourceFolders)
     $Extensions = @(".cpp", ".h", ".hpp", ".inl", ".slang", ".cmake", ".txt", ".json")
     $Files = @(Get-ChildItem -File -Path $RepoRoot -Filter "*.json" |
         Where-Object { $_.Name -in @("CMakePresets.json", "vcpkg.json") })
     $Files += @(Get-ChildItem -File -Path $RepoRoot -Filter "CMakeLists.txt")
-    foreach ($Dir in @("engine", "tools", "games", "cmake")) {
+    foreach ($Dir in $SourceFolders) {
         $Path = Join-Path $RepoRoot $Dir
         if (-not (Test-Path $Path)) { continue }
         $Files += @(Get-ChildItem -File -Recurse -Path $Path |
@@ -84,9 +86,13 @@ function Get-NewestSourceFile {
 }
 
 function Test-ExeStale {
-    param([Parameter(Mandatory = $true)][string]$Exe, [Parameter(Mandatory = $true)][string]$RepoRoot)
+    param(
+        [Parameter(Mandatory = $true)][string]$Exe,
+        [Parameter(Mandatory = $true)][string]$RepoRoot,
+        [string[]]$SourceFolders = $EngineSourceFolders
+    )
     if (-not (Test-Path $Exe)) { return $true }
-    $Newest = Get-NewestSourceFile -RepoRoot $RepoRoot
+    $Newest = Get-NewestSourceFile -RepoRoot $RepoRoot -SourceFolders $SourceFolders
     return $null -ne $Newest -and (Get-Item $Exe).LastWriteTime -lt $Newest.LastWriteTime
 }
 

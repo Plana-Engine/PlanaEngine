@@ -20,7 +20,7 @@
   "prompt.take_office_key": "사무실 열쇠 줍기",
   "prompt.unlock_door": "잠금 해제하고 열기",
   "screen.caught": "잡혔습니다",
-  "screen.caught_hint": "잠시 뒤 처음부터 다시 합니다",
+  "screen.caught_hint": "잠시 뒤 마지막으로 열쇠를 주운 자리에서 다시 합니다",
   "screen.ending_skip": "건너뛰기",
   "screen.title": "불 꺼진 호텔",
   "screen.title_hint_settings": "그래픽 설정",

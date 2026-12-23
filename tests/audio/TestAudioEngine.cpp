@@ -76,7 +76,7 @@ constexpr u64 TickFrames64 = TickFrames;
     return Max;
 }
 
-[[nodiscard]] std::vector<f32> ReadTicks(audio::AudioEngine& Engine, u32 Ticks) {
+std::vector<f32> ReadTicks(audio::AudioEngine& Engine, u32 Ticks) {
     std::vector<f32> All;
     std::vector<f32> Tick(static_cast<usize>(TickFrames) * Channels);
     for (u32 Index = 0; Index < Ticks; ++Index) {
@@ -108,7 +108,7 @@ TEST_CASE("Audio engine plays a PCM stream sample-exact and keeps a frame clock"
     CHECK(Engine.GetClockFrames() == TickFrames64 * 2u);
     CHECK(Engine.GetStreamCursorFrames(Music) == 0u);
 
-    REQUIRE(Engine.Play(Music));
+    Engine.Play(Music);
     CHECK(Engine.IsPlaying(Music));
     const std::vector<f32> Played = ReadTicks(Engine, 5u);
     INFO("first samples " << Played[0] << ", " << Played[2] << " vs " << Signal[0] << ", " << Signal[2]);
@@ -116,8 +116,8 @@ TEST_CASE("Audio engine plays a PCM stream sample-exact and keeps a frame clock"
     CHECK(Engine.GetStreamCursorFrames(Music) == TickFrames64 * 5u);
     CHECK(Engine.GetClockFrames() == TickFrames64 * 7u);
 
-    REQUIRE(Engine.Pause(Music));
-    (void)ReadTicks(Engine, 1u);
+    Engine.Pause(Music);
+    ReadTicks(Engine, 1u);
     CHECK(Engine.GetStreamCursorFrames(Music) == TickFrames64 * 5u);
     CHECK(Engine.GetClockFrames() == TickFrames64 * 8u);
 
@@ -149,10 +149,10 @@ TEST_CASE("Audio seeks give the same samples whatever the previous position", "[
         }
         const audio::AudioStreamHandle Music = *MusicOpened;
         REQUIRE(Music.IsValid());
-        REQUIRE(Engine.SeekToFrame(Music, StartFrame));
-        REQUIRE(Engine.Play(Music));
-        (void)ReadTicks(Engine, PlayFirstTicks);
-        REQUIRE(Engine.SeekToFrame(Music, Target));
+        Engine.SeekToFrame(Music, StartFrame);
+        Engine.Play(Music);
+        ReadTicks(Engine, PlayFirstTicks);
+        Engine.SeekToFrame(Music, Target);
         CHECK(Engine.GetStreamCursorFrames(Music) == Target);
         return ReadTicks(Engine, 3u);
     };
@@ -177,10 +177,10 @@ TEST_CASE("Audio Play with a delay starts the stream on the exact engine frame",
     }
     const audio::AudioStreamHandle Music = *MusicOpened;
     REQUIRE(Music.IsValid());
-    (void)ReadTicks(Engine, 1u);
+    ReadTicks(Engine, 1u);
 
     constexpr u64 Delay = TickFrames64 + 123u;
-    REQUIRE(Engine.Play(Music, Delay));
+    Engine.Play(Music, Delay);
     const std::vector<f32> Out = ReadTicks(Engine, 3u);
     const usize DelayIndex = static_cast<usize>(Delay) * Channels;
     CHECK(std::all_of(Out.begin(), Out.begin() + static_cast<std::ptrdiff_t>(DelayIndex), [](f32 Sample) {
@@ -190,9 +190,9 @@ TEST_CASE("Audio Play with a delay starts the stream on the exact engine frame",
     CHECK(MaxAbsoluteDiff(std::span(Out).subspan(DelayIndex), Expected) <= 1.0e-6f);
     CHECK(Engine.GetStreamCursorFrames(Music) == (TickFrames64 * 3u) - Delay);
 
-    REQUIRE(Engine.Pause(Music));
-    REQUIRE(Engine.SeekToFrame(Music, 0u));
-    REQUIRE(Engine.Play(Music));
+    Engine.Pause(Music);
+    Engine.SeekToFrame(Music, 0u);
+    Engine.Play(Music);
     const std::vector<f32> Again = ReadTicks(Engine, 1u);
     CHECK(MaxAbsoluteDiff(Again, std::span(Signal).first(Again.size())) <= 1.0e-6f);
 }
@@ -211,7 +211,7 @@ TEST_CASE("Audio engine decodes an in-memory WAV stream deterministically", "[au
         const audio::AudioStreamHandle Music = *MusicOpened;
         REQUIRE(Music.IsValid());
         CHECK(Engine.GetStreamLengthFrames(Music) == TickFrames64 * 6u);
-        REQUIRE(Engine.Play(Music));
+        Engine.Play(Music);
         std::vector<f32> Out = ReadTicks(Engine, 6u);
         const std::vector<f32> After = ReadTicks(Engine, 2u);
         CHECK(MaxAbsoluteDiff(After, std::vector<f32>(After.size(), 0.0f)) == 0.0f);

@@ -26,8 +26,8 @@ const core::TypeDescriptor& InteractionActionItem::DescribeType() {
             .AtLeast(0.0)
             .EnumField("InputMode", &InteractionActionItem::InputMode)
             .Describe("Hold requires keeping the input down; Toggle runs after one press")
-            .Field("SingleUse", &InteractionActionItem::SingleUse)
-            .Describe("True allows this action to complete at most once on this entity")
+            .Field("OneTakerPerTick", &InteractionActionItem::OneTakerPerTick)
+            .Describe("When several interactors complete this action on the same tick, only the first gets it")
             .Field("RequiresLineOfSight", &InteractionActionItem::RequiresLineOfSight)
             .Describe("True rejects targets blocked by solid world geometry")
             .Field("Slot", &InteractionActionItem::Slot)
@@ -115,9 +115,9 @@ const core::TypeDescriptor& InteractableComponent::DescribeType() {
 const core::TypeDescriptor& InteractableRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<InteractableRuntimeComponent>(
-            "Consumed single-use actions and live slot reservations of an Interactable (runtime only)"
+            "Actions already taken this tick and live slot reservations of an Interactable (runtime only)"
         )
-            .Field("ConsumedActions", &InteractableRuntimeComponent::ConsumedActions)
+            .Field("ActionsTakenThisTick", &InteractableRuntimeComponent::ActionsTakenThisTick)
             .Field("Slots", &InteractableRuntimeComponent::Slots)
             .Build();
     return Descriptor;

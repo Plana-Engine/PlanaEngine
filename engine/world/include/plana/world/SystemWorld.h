@@ -311,6 +311,7 @@ struct BasicSystemPlacement {
     RequiredStage<StageType> Stage;
     std::vector<std::string> After{};
     std::vector<std::string> Before{};
+    WhilePaused InPause = WhilePaused::Stops;
 };
 using SystemPlacement = BasicSystemPlacement<SystemStage>;
 
@@ -329,6 +330,7 @@ template <SchedulerStage StageType = SystemStage, typename ViewType, typename...
         .Writes = ViewType::WriteAccess(),
         .Sends = ViewType::SendAccess(),
         .Takes = ViewType::TakeAccess(),
+        .InPause = Placement.InPause,
         .Run = [Run, Keys...](BasicSystemContext<StageType>& Context) {
             ViewType View(*Context.TargetWorld, Keys...);
             Run(View);

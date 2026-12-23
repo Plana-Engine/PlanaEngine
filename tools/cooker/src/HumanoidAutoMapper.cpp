@@ -479,6 +479,185 @@ void SynthesizeCombinedBlink(asset::HumanoidAvatarData& Avatar) {
     }
 }
 
+void MapExplicitVrmBones(
+    const asset::SkeletonAssetData& Skeleton,
+    const VrmExtractedMetadata& VrmMeta,
+    const std::unordered_map<usize, u32>& NodeToJointIndex,
+    std::span<const core::Mat4> BindModelMatrices,
+    asset::HumanoidAvatarData& Avatar
+) {
+    const bool HasExplicitBone = std::ranges::any_of(VrmMeta.ExplicitBoneNodeIndices, [](i32 Node) {
+        return Node >= 0;
+    });
+    if (!HasExplicitBone) {
+        return;
+    }
+    for (usize BoneIndex = 0; BoneIndex < asset::HumanoidBoneCount; ++BoneIndex) {
+        asset::HumanoidBoneMapping& Slot = Avatar.Bones[BoneIndex];
+        Slot = asset::HumanoidBoneMapping{};
+        const i32 Node = VrmMeta.ExplicitBoneNodeIndices[BoneIndex];
+        const auto Found = Node >= 0 ? NodeToJointIndex.find(static_cast<usize>(Node)) : NodeToJointIndex.end();
+        if (Found == NodeToJointIndex.end() || Found->second >= Skeleton.Joints.size()) {
+            continue;
+        }
+        Slot.JointIndex = static_cast<i32>(Found->second);
+        Slot.JointName = Skeleton.Joints[Found->second].Name;
+        Slot.BindModelRotation = core::ExtractRotation(BindModelMatrices[Found->second]);
+        Slot.TPoseModelRotation = Slot.BindModelRotation;
+    }
+}
+
+[[nodiscard]] std::optional<f32> FindBoneHeight(
+    const asset::HumanoidAvatarData& Avatar,
+    asset::HumanoidBoneId Bone,
+    std::span<const core::Mat4> BindModelMatrices
+) {
+    const i32 Joint = Avatar.FindJointIndex(Bone);
+    if (Joint < 0 || std::cmp_greater_equal(Joint, BindModelMatrices.size())) {
+        return std::nullopt;
+    }
+    return BindModelMatrices[static_cast<usize>(Joint)][3].y;
+}
+
+void MeasureBodyHeights(std::span<const core::Mat4> BindModelMatrices, asset::HumanoidAvatarData& Avatar) {
+    f32 FloorY = 0.0f;
+    for (const asset::HumanoidBoneId FootBone :
+         {asset::HumanoidBoneId::LeftToes,
+          asset::HumanoidBoneId::RightToes,
+          asset::HumanoidBoneId::LeftFoot,
+          asset::HumanoidBoneId::RightFoot}) {
+        FloorY = std::min(FloorY, FindBoneHeight(Avatar, FootBone, BindModelMatrices).value_or(FloorY));
+    }
+    if (const std::optional<f32> HipsY = FindBoneHeight(Avatar, asset::HumanoidBoneId::Hips, BindModelMatrices)) {
+        Avatar.ReferenceHipsHeightM = std::max(0.15f, *HipsY - FloorY);
+    }
+    if (const std::optional<f32> HeadY = FindBoneHeight(Avatar, asset::HumanoidBoneId::Head, BindModelMatrices)) {
+        Avatar.TotalHeightM = std::max(Avatar.ReferenceHipsHeightM + 0.30f, *HeadY + 0.18f - FloorY);
+    }
+}
+
+[[nodiscard]] std::optional<asset::MorphTargetBindDescription> CookMorphBind(
+    const VrmRawMorphBind& Raw,
+    std::span<const std::string> CookedMeshPaths,
+    std::span<const i32> NodeToMeshIndex,
+    std::span<const std::vector<std::string>> CookedMeshMorphNames
+) {
+    i32 RawMesh = Raw.MeshIndex;
+    if (RawMesh < 0 && Raw.NodeIndex >= 0 && std::cmp_less(Raw.NodeIndex, NodeToMeshIndex.size())) {
+        RawMesh = NodeToMeshIndex[static_cast<usize>(Raw.NodeIndex)];
+    }
+    if (RawMesh < 0 || std::cmp_greater_equal(RawMesh, CookedMeshPaths.size()) || Raw.MorphTargetIndex < 0) {
+        return std::nullopt;
+    }
+    const auto Mesh = static_cast<usize>(RawMesh);
+    if (CookedMeshPaths[Mesh].empty()) {
+        return std::nullopt;
+    }
+    asset::MorphTargetBindDescription Bind{};
+    Bind.MeshLogicalPath = CookedMeshPaths[Mesh];
+    Bind.MorphTargetIndex = Raw.MorphTargetIndex;
+    Bind.WeightScale = Raw.WeightScale;
+    if (Mesh < CookedMeshMorphNames.size() && !CookedMeshMorphNames[Mesh].empty()) {
+        const std::vector<std::string>& MorphNames = CookedMeshMorphNames[Mesh];
+        if (std::cmp_greater_equal(Raw.MorphTargetIndex, MorphNames.size())) {
+            return std::nullopt;
+        }
+        Bind.MorphTargetName = MorphNames[static_cast<usize>(Raw.MorphTargetIndex)];
+    }
+    return Bind;
+}
+
+void BindVrmExpressions(
+    const VrmExtractedMetadata& VrmMeta,
+    std::span<const std::string> CookedMeshPaths,
+    std::span<const i32> NodeToMeshIndex,
+    std::span<const std::vector<std::string>> CookedMeshMorphNames,
+    asset::HumanoidAvatarData& Avatar
+) {
+    for (const VrmRawExpressionHint& Raw : VrmMeta.Expressions) {
+        asset::ExpressionBindingDescription Expression{};
+        Expression.Preset = Raw.Preset;
+        Expression.CustomName = Raw.CustomName;
+        Expression.IsBinary = Raw.IsBinary;
+        for (const VrmRawMorphBind& RawBind : Raw.MorphBinds) {
+            if (std::optional<asset::MorphTargetBindDescription> Bind =
+                    CookMorphBind(RawBind, CookedMeshPaths, NodeToMeshIndex, CookedMeshMorphNames)) {
+                Expression.MorphBinds.push_back(std::move(*Bind));
+            }
+        }
+        if (!Expression.MorphBinds.empty() || Expression.Preset == asset::ExpressionPresetId::Neutral) {
+            Avatar.Expressions.push_back(std::move(Expression));
+        }
+    }
+}
+
+[[nodiscard]] asset::ExpressionBindingDescription& GetOrAddExpression(
+    asset::HumanoidAvatarData& Avatar,
+    asset::ExpressionPresetId Preset
+) {
+    const auto Found = std::ranges::find(Avatar.Expressions, Preset, &asset::ExpressionBindingDescription::Preset);
+    if (Found != Avatar.Expressions.end()) {
+        return *Found;
+    }
+    return Avatar.Expressions.emplace_back(
+        asset::ExpressionBindingDescription{
+            .Preset = Preset,
+            .CustomName = std::string(asset::ExpressionPresetIdToString(Preset)),
+        }
+    );
+}
+
+void BindExpressionsByMorphName(
+    std::span<const std::string> CookedMeshPaths,
+    std::span<const std::vector<std::string>> CookedMeshMorphNames,
+    asset::HumanoidAvatarData& Avatar
+) {
+    for (usize Mesh = 0; Mesh < std::min(CookedMeshPaths.size(), CookedMeshMorphNames.size()); ++Mesh) {
+        if (CookedMeshPaths[Mesh].empty()) {
+            continue;
+        }
+        const std::vector<std::string>& MorphNames = CookedMeshMorphNames[Mesh];
+        for (usize Morph = 0; Morph < MorphNames.size(); ++Morph) {
+            const asset::ExpressionPresetId Preset = MatchCommonMorphNameToPreset(MorphNames[Morph]);
+            if (Preset == asset::ExpressionPresetId::Invalid) {
+                continue;
+            }
+            GetOrAddExpression(Avatar, Preset)
+                .MorphBinds.push_back(
+                    asset::MorphTargetBindDescription{
+                        .MeshLogicalPath = CookedMeshPaths[Mesh],
+                        .MorphTargetName = MorphNames[Morph],
+                        .MorphTargetIndex = static_cast<i32>(Morph),
+                        .WeightScale = 1.0f,
+                    }
+                );
+        }
+    }
+    SynthesizeCombinedBlink(Avatar);
+}
+
+[[nodiscard]] std::optional<asset::HumanoidAvatarData> ReadSidecarAvatar(
+    const std::filesystem::path& SidecarFile,
+    const asset::SkeletonAssetData& Skeleton
+) {
+    std::error_code Ec;
+    if (SidecarFile.empty() || !std::filesystem::exists(SidecarFile, Ec)) {
+        return std::nullopt;
+    }
+    std::ifstream Input(SidecarFile);
+    if (!Input.is_open()) {
+        return std::nullopt;
+    }
+    const std::string Text((std::istreambuf_iterator<char>(Input)), std::istreambuf_iterator<char>());
+    core::Result<asset::HumanoidAvatarData> Avatar = asset::HumanoidAvatarFromJsonText(Text, &Skeleton);
+    if (!Avatar) {
+        PLANA_LOG_WARN("Sidecar avatar '{}' ignored: {}", SidecarFile.string(), Avatar.error().Message);
+        return std::nullopt;
+    }
+    Avatar->SkeletonLogicalPath = Skeleton.LogicalPath;
+    return std::move(Avatar).value();
+}
+
 }  // namespace
 
 asset::HumanoidAvatarData BuildCookedHumanoidAvatar(
@@ -491,186 +670,33 @@ asset::HumanoidAvatarData BuildCookedHumanoidAvatar(
     bool TurnedToEngineForward,
     const std::filesystem::path& OptionalSidecarAvatarJson
 ) {
-    // Start with heuristic skeleton mapping so unmapped optional bones or non-VRM rigs resolve.
+    if (std::optional<asset::HumanoidAvatarData> Sidecar =
+            ReadSidecarAvatar(OptionalSidecarAvatarJson, UnifiedSkeleton)) {
+        return std::move(*Sidecar);
+    }
+
     asset::HumanoidAvatarData Avatar = asset::BuildHeuristicAvatarFromSkeleton(UnifiedSkeleton);
     Avatar.SkeletonLogicalPath = UnifiedSkeleton.LogicalPath;
     Avatar.TurnedToEngineForward = TurnedToEngineForward;
 
     std::vector<core::Mat4> BindModelMatrices;
     asset::ComputeSkeletonBindModelMatrices(UnifiedSkeleton, BindModelMatrices);
+    MapExplicitVrmBones(UnifiedSkeleton, VrmMeta, NodeToUnifiedJointIndex, BindModelMatrices, Avatar);
+    MeasureBodyHeights(BindModelMatrices, Avatar);
 
-    // Override with explicit VRM 1.0 / 0.x humanoid bone mappings when present.
-    bool AnyExplicitVrmBone = false;
-    for (usize BoneIndex = 0; BoneIndex < asset::HumanoidBoneCount; ++BoneIndex) {
-        const i32 SourceNode = VrmMeta.ExplicitBoneNodeIndices[BoneIndex];
-        if (SourceNode < 0) {
-            continue;
-        }
-        if (!AnyExplicitVrmBone) {
-            // Clear heuristic guesses first so explicit VRM mapping is authoritative.
-            for (asset::HumanoidBoneMapping& Slot : Avatar.Bones) {
-                Slot = asset::HumanoidBoneMapping{};
-            }
-            AnyExplicitVrmBone = true;
-        }
-        if (const auto FoundJ = NodeToUnifiedJointIndex.find(static_cast<usize>(SourceNode));
-            FoundJ != NodeToUnifiedJointIndex.end() && FoundJ->second < UnifiedSkeleton.Joints.size()) {
-            const u32 JIndex = FoundJ->second;
-            asset::HumanoidBoneMapping& Slot = Avatar.Bones[BoneIndex];
-            Slot.JointIndex = static_cast<i32>(JIndex);
-            Slot.JointName = UnifiedSkeleton.Joints[JIndex].Name;
-            Slot.BindModelRotation = core::ExtractRotation(BindModelMatrices[JIndex]);
-            Slot.TPoseModelRotation = Slot.BindModelRotation;
-        }
-    }
-
-    f32 MinFootY = 0.0f;
-    bool HasFoot = false;
-    for (const asset::HumanoidBoneId FootId :
-         {asset::HumanoidBoneId::LeftToes,
-          asset::HumanoidBoneId::RightToes,
-          asset::HumanoidBoneId::LeftFoot,
-          asset::HumanoidBoneId::RightFoot}) {
-        const i32 JIndex = Avatar.FindJointIndex(FootId);
-        if (JIndex >= 0 && std::cmp_less(JIndex, BindModelMatrices.size())) {
-            const f32 Y = BindModelMatrices[static_cast<usize>(JIndex)][3].y;
-            MinFootY = HasFoot ? std::min(MinFootY, Y) : Y;
-            HasFoot = true;
-        }
-    }
-    const f32 FloorBaseY = std::min(0.0f, MinFootY);
-    if (const i32 HipsIndex = Avatar.FindJointIndex(asset::HumanoidBoneId::Hips);
-        HipsIndex >= 0 && std::cmp_less(HipsIndex, BindModelMatrices.size())) {
-        Avatar.ReferenceHipsHeightM =
-            std::max(0.15f, BindModelMatrices[static_cast<usize>(HipsIndex)][3].y - FloorBaseY);
-    }
-    if (const i32 HeadIndex = Avatar.FindJointIndex(asset::HumanoidBoneId::Head);
-        HeadIndex >= 0 && std::cmp_less(HeadIndex, BindModelMatrices.size())) {
-        Avatar.TotalHeightM = std::max(
-            Avatar.ReferenceHipsHeightM + 0.30f,
-            BindModelMatrices[static_cast<usize>(HeadIndex)][3].y + 0.18f - FloorBaseY
-        );
-    }
-
-    // Calibrate T-Pose reference rotations for non-VRM rigs whose bind pose is A-posed!
-    // (VRM 1.0 & 0.x specifications mandate T-pose as the glTF rest pose already.)
-    if (!VrmMeta.IsVrm0 && !VrmMeta.IsVrm1) {
+    const bool BindPoseIsTPose = VrmMeta.IsVrm0 || VrmMeta.IsVrm1;
+    if (!BindPoseIsTPose) {
         asset::CalibrateHumanoidTPoseRotations(BindModelMatrices, Avatar);
     }
 
     Avatar.Sockets.clear();
     asset::PopulateDefaultHumanoidSockets(Avatar);
 
-    // Populate Expression -> Morph Target bindings (explicit VRM first, else auto-match by name).
-    if (!VrmMeta.Expressions.empty()) {
-        for (const VrmRawExpressionHint& RawExpression : VrmMeta.Expressions) {
-            asset::ExpressionBindingDescription DestinationExpression{};
-            DestinationExpression.Preset = RawExpression.Preset;
-            DestinationExpression.CustomName = RawExpression.CustomName;
-            DestinationExpression.IsBinary = RawExpression.IsBinary;
-            for (const VrmRawMorphBind& RawBind : RawExpression.MorphBinds) {
-                i32 MeshIndex = RawBind.MeshIndex;
-                if (MeshIndex < 0 && RawBind.NodeIndex >= 0 &&
-                    std::cmp_less(RawBind.NodeIndex, NodeToMeshIndex.size())) {
-                    MeshIndex = NodeToMeshIndex[static_cast<usize>(RawBind.NodeIndex)];
-                }
-                if (MeshIndex < 0 || std::cmp_greater_equal(MeshIndex, CookedMeshPaths.size()) ||
-                    CookedMeshPaths[static_cast<usize>(MeshIndex)].empty() || RawBind.MorphTargetIndex < 0) {
-                    continue;
-                }
-                if (std::cmp_less(MeshIndex, CookedMeshMorphNames.size()) &&
-                    !CookedMeshMorphNames[static_cast<usize>(MeshIndex)].empty() &&
-                    std::cmp_greater_equal(
-                        RawBind.MorphTargetIndex,
-                        CookedMeshMorphNames[static_cast<usize>(MeshIndex)].size()
-                    )) {
-                    continue;
-                }
-                asset::MorphTargetBindDescription Bind{};
-                Bind.MeshLogicalPath = CookedMeshPaths[static_cast<usize>(MeshIndex)];
-                Bind.MorphTargetIndex = RawBind.MorphTargetIndex;
-                Bind.WeightScale = RawBind.WeightScale;
-                if (std::cmp_less(MeshIndex, CookedMeshMorphNames.size()) &&
-                    std::cmp_less(
-                        RawBind.MorphTargetIndex,
-                        CookedMeshMorphNames[static_cast<usize>(MeshIndex)].size()
-                    )) {
-                    Bind.MorphTargetName = CookedMeshMorphNames[static_cast<usize>(MeshIndex)]
-                                                               [static_cast<usize>(RawBind.MorphTargetIndex)];
-                }
-                DestinationExpression.MorphBinds.push_back(std::move(Bind));
-            }
-            if (!DestinationExpression.MorphBinds.empty() ||
-                DestinationExpression.Preset == asset::ExpressionPresetId::Neutral) {
-                Avatar.Expressions.push_back(std::move(DestinationExpression));
-            }
-        }
+    if (VrmMeta.Expressions.empty()) {
+        BindExpressionsByMorphName(CookedMeshPaths, CookedMeshMorphNames, Avatar);
     } else {
-        // Auto-bind standard morph target names on plain glTF/GLB humanoids (e.g.
-        // ARKit/RPM/custom).
-        for (usize MeshIndex = 0; MeshIndex < std::min(CookedMeshPaths.size(), CookedMeshMorphNames.size());
-             ++MeshIndex) {
-            if (CookedMeshPaths[MeshIndex].empty()) {
-                continue;
-            }
-            const auto& Names = CookedMeshMorphNames[MeshIndex];
-            for (usize MorphIndex = 0; MorphIndex < Names.size(); ++MorphIndex) {
-                const asset::ExpressionPresetId Preset = MatchCommonMorphNameToPreset(Names[MorphIndex]);
-                if (Preset == asset::ExpressionPresetId::Invalid) {
-                    continue;
-                }
-                asset::ExpressionBindingDescription* Found = nullptr;
-                for (asset::ExpressionBindingDescription& Existing : Avatar.Expressions) {
-                    if (Existing.Preset == Preset) {
-                        Found = &Existing;
-                        break;
-                    }
-                }
-                if (Found == nullptr) {
-                    Avatar.Expressions.push_back(
-                        asset::ExpressionBindingDescription{
-                            .Preset = Preset,
-                            .CustomName = std::string(asset::ExpressionPresetIdToString(Preset)),
-                        }
-                    );
-                    Found = &Avatar.Expressions.back();
-                }
-                Found->MorphBinds.push_back(
-                    asset::MorphTargetBindDescription{
-                        .MeshLogicalPath = CookedMeshPaths[MeshIndex],
-                        .MorphTargetName = Names[MorphIndex],
-                        .MorphTargetIndex = static_cast<i32>(MorphIndex),
-                        .WeightScale = 1.0f,
-                    }
-                );
-            }
-        }
-
-        SynthesizeCombinedBlink(Avatar);
+        BindVrmExpressions(VrmMeta, CookedMeshPaths, NodeToMeshIndex, CookedMeshMorphNames, Avatar);
     }
-
-    std::error_code Ec;
-    if (!OptionalSidecarAvatarJson.empty() && std::filesystem::exists(OptionalSidecarAvatarJson, Ec)) {
-        std::ifstream SidecarIn(OptionalSidecarAvatarJson);
-        if (SidecarIn.is_open()) {
-            const std::string SidecarText(
-                (std::istreambuf_iterator<char>(SidecarIn)),
-                std::istreambuf_iterator<char>()
-            );
-            core::Result<asset::HumanoidAvatarData> OverrideAvatar =
-                asset::HumanoidAvatarFromJsonText(SidecarText, &UnifiedSkeleton);
-            if (OverrideAvatar) {
-                OverrideAvatar->SkeletonLogicalPath = UnifiedSkeleton.LogicalPath;
-                return std::move(OverrideAvatar).value();
-            }
-            PLANA_LOG_WARN(
-                "Sidecar avatar '{}' ignored: {}",
-                OptionalSidecarAvatarJson.string(),
-                OverrideAvatar.error().Message
-            );
-        }
-    }
-
     return Avatar;
 }
 

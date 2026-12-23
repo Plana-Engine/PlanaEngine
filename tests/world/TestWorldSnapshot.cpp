@@ -1,5 +1,3 @@
-// World snapshots: everything a World holds between ticks, copied and put back, for rewinding play.
-
 #include <catch2/catch_test_macros.hpp>
 #include <string>
 #include <string_view>
@@ -72,7 +70,6 @@ TEST_CASE("A World snapshot puts back entities, components, resources and reques
     core::Result<world::World::Snapshot> Saved = World.CaptureSnapshot();
     REQUIRE(Saved.has_value());
 
-    // What a few ticks of play would do: spawn into the freed slot, despawn, change components and resources.
     const world::EntityId FirstSpawned = World.Spawn("Spawned");
     const core::Uuid FirstUuid = World.GetUuid(FirstSpawned);
     World.AddOrReplace<world::TransformComponent>(FirstSpawned);
@@ -82,8 +79,8 @@ TEST_CASE("A World snapshot puts back entities, components, resources and reques
     World.TryGetResource<ScoreResource>()->Points = 99;
     World.TryGetResource<ScoreResource>()->Log.emplace_back("hit");
     World.SetResource(LaterResource{.Value = 3});
-    REQUIRE(World.RemoveResource<EarlierResource>());
-    (void)World.TakeRequests<world::ParticleBurstRequest>();
+    World.RemoveResource<EarlierResource>();
+    CHECK(World.TakeRequests<world::ParticleBurstRequest>().size() == 1u);
 
     REQUIRE(World.RestoreSnapshot(*Saved));
     CHECK(DescribeWorld(World) == Before);
@@ -96,12 +93,10 @@ TEST_CASE("A World snapshot puts back entities, components, resources and reques
     CHECK(World.TryGetResource<EarlierResource>()->Value == 5u);
     CHECK(World.TakeRequests<world::ParticleBurstRequest>().size() == 1u);
 
-    // Play goes on from the restored moment exactly as it did the first time.
     const world::EntityId Again = World.Spawn("Spawned");
     CHECK(Again == FirstSpawned);
     CHECK(World.GetUuid(Again) == FirstUuid);
 
-    // The same snapshot can be restored again.
     REQUIRE(World.RestoreSnapshot(*Saved));
     CHECK(DescribeWorld(World) == Before);
 }

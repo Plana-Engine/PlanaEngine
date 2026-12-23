@@ -5,11 +5,13 @@
     python3 -I -B scripts/ci/prune_branches.py --dry-run   # only print what would be deleted
     python3 -I -B scripts/ci/prune_branches.py             # delete (CI: GH_TOKEN with contents: write, actions: write)
 
-Deleted: a branch whose pull requests (head = the branch) are all merged, or closed without merging over a day ago;
+Deleted: a branch whose pull requests (head = the branch) are all merged, or closed without merging over a day ago, and
+whose last commit is the head of one of them (a branch name is reused for the next pull request);
 a scratch/* branch with no pull request whose last commit is over a day old.
 Kept: main, gh-readonly-queue/* (merge queue), protected branches, any branch with an open pull request, a pull
-request closed without merging less than a day ago (it may be reopened), and any other branch with no pull request
-(listed as stale once its last commit is over 7 days old, never deleted).
+request closed without merging less than a day ago (it may be reopened), and any other branch whose last commit no
+pull request has (listed as stale once that commit is over 7 days old, never deleted). A branch whose pull requests
+cannot be listed is kept.
 A deleted pull request branch can be restored from its pull request page. Prints one `deleted:`, `failed:` or
 `stale:` line per branch, which the daily quality report reads.
 
@@ -36,26 +38,26 @@ def parse_time(text: str) -> datetime.datetime:
     return datetime.datetime.fromisoformat(text.replace("Z", "+00:00"))
 
 
-def decide(name: str, pull_requests: list[dict], last_commit: datetime.datetime, now: datetime.datetime) -> tuple:
-    """Returns ("delete" | "stale" | "keep", reason) for one branch."""
+def decide(
+    name: str, tip: str, pull_requests: list[dict], last_commit: datetime.datetime, now: datetime.datetime
+) -> tuple:
+    """Returns ("delete" | "stale" | "keep", reason) for one branch whose last commit is `tip`."""
     if name == "main" or name.startswith("gh-readonly-queue/"):
         return "keep", "protected name"
     if any(pull["state"] == "open" for pull in pull_requests):
         return "keep", "open pull request"
-    numbers = ", ".join(f"#{pull['number']}" for pull in pull_requests)
-    if any(pull.get("merged_at") for pull in pull_requests):
-        return "delete", f"pull request {numbers} merged"
-    if pull_requests:
-        last_closed = max(parse_time(pull["closed_at"]) for pull in pull_requests)
-        if now - last_closed < datetime.timedelta(days=1):
-            return "keep", "closed less than a day ago"
-        return "delete", f"pull request {numbers} closed"
+    refused = [parse_time(pull["closed_at"]) for pull in pull_requests if not pull.get("merged_at")]
+    if refused and now - max(refused) < datetime.timedelta(days=1):
+        return "keep", "closed less than a day ago"
+    if any(pull["head"]["sha"] == tip for pull in pull_requests):
+        numbers = ", ".join(f"#{pull['number']}" for pull in pull_requests)
+        return "delete", f"pull request {numbers} {'closed' if refused else 'merged'}"
     age_days = (now - last_commit).days
-    if name.startswith("scratch/") and age_days >= 1:
+    if name.startswith("scratch/") and not pull_requests and age_days >= 1:
         return "delete", f"scratch branch, no pull request, {age_days} days old"
     if age_days >= STALE_DAYS:
-        return "stale", f"no pull request, {age_days} days old"
-    return "keep", "recent branch without a pull request"
+        return "stale", f"commits in no pull request, {age_days} days old"
+    return "keep", "recent commits in no pull request"
 
 
 def decide_cache(ref: str, open_pull_numbers: set[int], branch_names: set[str]) -> tuple:
@@ -139,7 +141,7 @@ def main(arguments: list[str] | None = None) -> int:
     branches = get_pages(f"repos/{options.repository}/branches")
     if branches is None:
         print("failed: listing branches, nothing deleted")
-        return 0
+        return 1
     branch_names = {branch["name"] for branch in branches}
 
     for branch in branches:
@@ -147,11 +149,15 @@ def main(arguments: list[str] | None = None) -> int:
         if branch.get("protected"):
             continue
         head = urllib.parse.quote(f"{owner}:{name}", safe="")
-        pull_requests = get_json(f"repos/{options.repository}/pulls?state=all&head={head}&per_page=30") or []
-        commit = get_json(f"repos/{options.repository}/commits/{branch['commit']['sha']}") or {}
+        tip = branch["commit"]["sha"]
+        pull_requests = get_pages(f"repos/{options.repository}/pulls?state=all&head={head}")
+        if pull_requests is None:
+            print(f"failed: {name} (listing its pull requests), kept")
+            continue
+        commit = get_json(f"repos/{options.repository}/commits/{tip}") or {}
         committed = commit.get("commit", {}).get("committer", {}).get("date")
         last_commit = parse_time(committed) if committed else now
-        verdict, reason = decide(name, pull_requests, last_commit, now)
+        verdict, reason = decide(name, tip, pull_requests, last_commit, now)
         if verdict == "stale":
             print(f"stale: {name} ({reason})")
         if verdict != "delete":

@@ -56,15 +56,15 @@ public:
     );
     void CloseStream(AudioStreamHandle Stream);
 
-    [[nodiscard]] bool Play(AudioStreamHandle Stream, u64 DelayFrames = 0);
-    [[nodiscard]] bool Pause(AudioStreamHandle Stream);
-    [[nodiscard]] bool SeekToFrame(AudioStreamHandle Stream, u64 Frame);
+    void Play(AudioStreamHandle Stream, u64 DelayFrames = 0);
+    void Pause(AudioStreamHandle Stream);
+    void SeekToFrame(AudioStreamHandle Stream, u64 Frame);
     [[nodiscard]] bool IsPlaying(AudioStreamHandle Stream) const;
     [[nodiscard]] bool IsAtEnd(AudioStreamHandle Stream) const;
-    [[nodiscard]] bool SetStreamMix(AudioStreamHandle Stream, f32 Gain, f32 Pan);
-    [[nodiscard]] bool SetStreamLowPass(AudioStreamHandle Stream, f32 CutoffHz);
-    [[nodiscard]] bool SetStreamThroughEffects(AudioStreamHandle Stream);
-    [[nodiscard]] bool SetStreamLooping(AudioStreamHandle Stream, bool Looping);
+    void SetStreamMix(AudioStreamHandle Stream, f32 Gain, f32 Pan);
+    void SetStreamLowPass(AudioStreamHandle Stream, f32 CutoffHz);
+    void SetStreamThroughEffects(AudioStreamHandle Stream);
+    void SetStreamLooping(AudioStreamHandle Stream, bool Looping);
     void SetEffectsReverb(f32 DecaySec, f32 WetGain);
     [[nodiscard]] u64 GetStreamCursorFrames(AudioStreamHandle Stream) const;
     [[nodiscard]] u64 GetStreamLengthFrames(AudioStreamHandle Stream) const;

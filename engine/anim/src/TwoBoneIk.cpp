@@ -39,18 +39,175 @@ namespace {
     );
 }
 
-void RecomputeMatricesWithOptionalScratch(
-    const asset::SkeletonAssetData& Skeleton,
-    std::span<const JointLocalTransform> LocalPoses,
-    std::vector<core::Mat4>& OutModelMatrices,
-    std::vector<core::Mat4>& OutSkinningMatrices,
-    std::vector<u8>* OptionalScratch
-) {
-    if (OptionalScratch != nullptr) {
-        ComputeModelAndSkinningMatrices(Skeleton, LocalPoses, OutModelMatrices, OutSkinningMatrices, *OptionalScratch);
-    } else {
-        ComputeModelAndSkinningMatrices(Skeleton, LocalPoses, OutModelMatrices, OutSkinningMatrices);
+class SkeletonPoseEdit {
+public:
+    SkeletonPoseEdit(
+        const asset::SkeletonAssetData& InSkeleton,
+        std::vector<JointLocalTransform>& InOutLocalPoses,
+        std::vector<core::Mat4>& InOutModelMatrices,
+        std::vector<core::Mat4>& InOutSkinningMatrices,
+        std::vector<u8>& VisitScratch
+    )
+        : Skeleton(InSkeleton)
+        , LocalPoses(InOutLocalPoses)
+        , ModelMatrices(InOutModelMatrices)
+        , SkinningMatrices(InOutSkinningMatrices)
+        , VisitState(VisitScratch) {
+        if (ModelMatrices.size() < Skeleton.Joints.size()) {
+            RefreshMatrices();
+        }
     }
+
+    void RefreshMatrices() {
+        ComputeModelAndSkinningMatrices(Skeleton, LocalPoses, ModelMatrices, SkinningMatrices, VisitState);
+    }
+
+    [[nodiscard]] core::Vec3 ModelPosition(usize Joint) const {
+        return core::Vec3{ModelMatrices[Joint][3]};
+    }
+
+    [[nodiscard]] core::Quat ModelRotation(usize Joint) const {
+        return core::ExtractRotation(ModelMatrices[Joint]);
+    }
+
+    [[nodiscard]] core::Quat ToLocalRotation(usize Joint, const core::Quat& GoalModelRotation) const {
+        const i32 Parent = Skeleton.Joints[Joint].ParentIndex;
+        const core::Quat ParentRotation = IsValidJointIndex(Parent, Skeleton.Joints.size())
+            ? core::ExtractRotation(ModelMatrices[static_cast<usize>(Parent)])
+            : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+        return glm::normalize(glm::inverse(ParentRotation) * GoalModelRotation);
+    }
+
+    void BlendLocalRotation(usize Joint, const core::Quat& Goal, f32 Weight) {
+        LocalPoses[Joint].Rotation = core::SlerpShortest(LocalPoses[Joint].Rotation, Goal, Weight);
+        RefreshMatrices();
+    }
+
+    const asset::SkeletonAssetData& Skeleton;
+    std::vector<JointLocalTransform>& LocalPoses;
+
+private:
+    std::vector<core::Mat4>& ModelMatrices;
+    std::vector<core::Mat4>& SkinningMatrices;
+    std::vector<u8>& VisitState;
+};
+
+[[nodiscard]] f32 InteriorAngleRad(f32 LengthAb, f32 LengthBc, f32 LengthAc) {
+    return std::acos(
+        std::clamp(
+            (LengthAb * LengthAb + LengthBc * LengthBc - LengthAc * LengthAc) / (2.0f * LengthAb * LengthBc),
+            -1.0f,
+            1.0f
+        )
+    );
+}
+
+[[nodiscard]] core::Vec3 FindBendAxis(
+    const core::Vec3& UpperBone,
+    const core::Vec3& LowerBone,
+    const core::Vec3& Pole,
+    const core::Vec3& ToTarget
+) {
+    for (const core::Vec3& Axis : {glm::cross(UpperBone, LowerBone), glm::cross(Pole, ToTarget)}) {
+        if (glm::dot(Axis, Axis) >= 1e-6f) {
+            return glm::normalize(Axis);
+        }
+    }
+    return -core::Axis::Right;
+}
+
+// Turns the middle joint about the line to the target until it lies on the pole vector's side.
+[[nodiscard]] core::Quat FindPoleTwist(
+    const core::Vec3& UpperBone,
+    const core::Vec3& Pole,
+    const core::Vec3& UnitTarget
+) {
+    const core::Vec3 Knee = UpperBone - UnitTarget * glm::dot(UpperBone, UnitTarget);
+    const core::Vec3 PoleSide = Pole - UnitTarget * glm::dot(Pole, UnitTarget);
+    if (glm::dot(Knee, Knee) <= 1e-6f || glm::dot(PoleSide, PoleSide) <= 1e-6f) {
+        return core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
+    }
+    const core::Vec3 UnitKnee = glm::normalize(Knee);
+    const core::Vec3 UnitPole = glm::normalize(PoleSide);
+    const f32 TwistRad = std::atan2(
+        glm::dot(UnitTarget, glm::cross(UnitKnee, UnitPole)),
+        std::clamp(glm::dot(UnitKnee, UnitPole), -1.0f, 1.0f)
+    );
+    return glm::angleAxis(TwistRad, UnitTarget);
+}
+
+[[nodiscard]] core::Quat TiltTowardNormal(const core::Vec3& Normal, f32 MaxTiltRad) {
+    const core::Quat NoTilt{1.0f, 0.0f, 0.0f, 0.0f};
+    const f32 LengthSquared = glm::dot(Normal, Normal);
+    if (LengthSquared <= 1e-6f) {
+        return NoTilt;
+    }
+    const core::Vec3 UnitNormal = Normal / std::sqrt(LengthSquared);
+    const f32 TiltRad = std::acos(std::clamp(glm::dot(core::Axis::Up, UnitNormal), -1.0f, 1.0f));
+    const core::Vec3 TiltAxis = glm::cross(core::Axis::Up, UnitNormal);
+    if (TiltRad <= 1e-4f || glm::dot(TiltAxis, TiltAxis) <= 1e-8f) {
+        return NoTilt;
+    }
+    return glm::angleAxis(std::min(TiltRad, std::clamp(MaxTiltRad, 0.0f, 1.25f)), glm::normalize(TiltAxis));
+}
+
+void RotateEndJoint(
+    SkeletonPoseEdit& Pose,
+    const TwoBoneIkTarget& Target,
+    usize EndIndex,
+    const core::Quat& AnimatedRotation
+) {
+    if (Target.OverrideEndModelRotation && Target.EndRotationWeight > 1e-4f) {
+        Pose.BlendLocalRotation(
+            EndIndex,
+            Pose.ToLocalRotation(EndIndex, Target.TargetEndModelRotation),
+            std::clamp(Target.Weight * Target.EndRotationWeight, 0.0f, 1.0f)
+        );
+    } else if (Target.AlignEndNormal) {
+        const core::Quat Tilt = TiltTowardNormal(Target.TargetEndModelNormal, Target.MaxEndTiltRad);
+        Pose.BlendLocalRotation(
+            EndIndex,
+            Pose.ToLocalRotation(EndIndex, glm::normalize(Tilt * AnimatedRotation)),
+            Target.Weight
+        );
+    }
+}
+
+struct LookAtAim {
+    f32 YawRad = 0.0f;
+    f32 PitchRad = 0.0f;
+    f32 EyeYawRad = 0.0f;
+    f32 EyePitchRad = 0.0f;
+    f32 Weight = 0.0f;
+};
+
+[[nodiscard]] LookAtAim FindLookAtAim(const LookAtIkTarget& Target, const core::Vec3& Direction) {
+    const f32 YawRad = core::YawOf(Direction);
+    const f32 HorizontalLength = std::sqrt(Direction.x * Direction.x + Direction.z * Direction.z);
+    const f32 PitchRad = -std::atan2(Direction.y, std::max(1e-4f, HorizontalLength));
+    const f32 MaxYawRad =
+        std::clamp(std::isfinite(Target.MaxYawRad) ? Target.MaxYawRad : LookAtIkTarget{}.MaxYawRad, 0.05f, 2.4f);
+    const f32 MaxPitchRad =
+        std::clamp(std::isfinite(Target.MaxPitchRad) ? Target.MaxPitchRad : LookAtIkTarget{}.MaxPitchRad, 0.05f, 1.45f);
+    const f32 RearFade = std::clamp(1.0f - (std::abs(YawRad) - MaxYawRad) / 0.85f, 0.0f, 1.0f);
+    LookAtAim Aim;
+    Aim.YawRad = std::clamp(YawRad, -MaxYawRad, MaxYawRad);
+    Aim.PitchRad = std::clamp(PitchRad, -MaxPitchRad, MaxPitchRad);
+    Aim.EyeYawRad = std::clamp(YawRad - Aim.YawRad, -0.21f, 0.21f);
+    Aim.EyePitchRad = std::clamp(PitchRad - Aim.PitchRad, -0.18f, 0.18f);
+    Aim.Weight = std::clamp(Target.Weight * RearFade, 0.0f, 1.0f);
+    return Aim;
+}
+
+[[nodiscard]] core::Quat YawThenPitch(f32 YawRad, f32 PitchRad) {
+    return glm::normalize(glm::angleAxis(YawRad, core::Axis::Up) * glm::angleAxis(PitchRad, -core::Axis::Right));
+}
+
+void TurnInModelSpace(SkeletonPoseEdit& Pose, i32 Joint, const core::Quat& ModelTurn) {
+    const auto Index = static_cast<usize>(Joint);
+    Pose.LocalPoses[Index].Rotation =
+        Pose.ToLocalRotation(Index, glm::normalize(ModelTurn * Pose.ModelRotation(Index)));
+    Pose.RefreshMatrices();
 }
 
 }  // namespace
@@ -107,7 +264,7 @@ void ComputeModelAndSkinningMatrices(
     ComputeModelAndSkinningMatrices(Skeleton, LocalPoses, OutModelMatrices, OutSkinningMatrices, LocalScratch);
 }
 
-bool SolveTwoBoneIk(
+void SolveTwoBoneIk(
     const asset::SkeletonAssetData& Skeleton,
     std::vector<JointLocalTransform>& InOutLocalPoses,
     std::vector<core::Mat4>& InOutModelMatrices,
@@ -119,182 +276,60 @@ bool SolveTwoBoneIk(
     if (!Target.Enabled || !std::isfinite(Target.Weight) || Target.Weight <= 1e-4f ||
         !core::IsFiniteVec3(Target.TargetModelPosition) || !core::IsFiniteVec3(Target.PoleVectorModelDirection) ||
         JointCount == 0 || InOutLocalPoses.size() < JointCount) {
-        return false;
+        return;
     }
     if (Target.RootJointIndex < 0 || Target.MidJointIndex < 0 || Target.EndJointIndex < 0 ||
         std::cmp_greater_equal(Target.RootJointIndex, JointCount) ||
         std::cmp_greater_equal(Target.MidJointIndex, JointCount) ||
         std::cmp_greater_equal(Target.EndJointIndex, JointCount)) {
-        return false;
+        return;
     }
 
     const auto RootIndex = static_cast<usize>(Target.RootJointIndex);
     const auto MidIndex = static_cast<usize>(Target.MidJointIndex);
     const auto EndIndex = static_cast<usize>(Target.EndJointIndex);
-
-    if (InOutModelMatrices.size() < JointCount) {
-        RecomputeMatricesWithOptionalScratch(
-            Skeleton,
-            InOutLocalPoses,
-            InOutModelMatrices,
-            InOutSkinningMatrices,
-            OptionalVisitScratch
-        );
-    }
-
-    const core::Quat PreIkEndModelRotation = core::ExtractRotation(InOutModelMatrices[EndIndex]);
-
-    const core::Vec3 PositionA{InOutModelMatrices[RootIndex][3]};
-    const core::Vec3 PositionB{InOutModelMatrices[MidIndex][3]};
-    const core::Vec3 PositionC{InOutModelMatrices[EndIndex][3]};
-
-    const f32 LengthAb = glm::length(PositionB - PositionA);
-    const f32 LengthBc = glm::length(PositionC - PositionB);
-    if (LengthAb <= 1e-4f || LengthBc <= 1e-4f) {
-        return false;
-    }
-
-    const core::Vec3 ToTarget = Target.TargetModelPosition - PositionA;
-    const f32 RawTargetDistance = glm::length(ToTarget);
-    if (RawTargetDistance <= 1e-4f) {
-        return false;
+    std::vector<u8> OwnVisitScratch;
+    std::vector<u8>& VisitScratch = OptionalVisitScratch != nullptr ? *OptionalVisitScratch : OwnVisitScratch;
+    SkeletonPoseEdit Pose(Skeleton, InOutLocalPoses, InOutModelMatrices, InOutSkinningMatrices, VisitScratch);
+    const core::Quat AnimatedEndRotation = Pose.ModelRotation(EndIndex);
+    const core::Vec3 Root = Pose.ModelPosition(RootIndex);
+    const core::Vec3 Mid = Pose.ModelPosition(MidIndex);
+    const core::Vec3 End = Pose.ModelPosition(EndIndex);
+    const f32 LengthAb = glm::length(Mid - Root);
+    const f32 LengthBc = glm::length(End - Mid);
+    const f32 LengthAc = glm::length(End - Root);
+    const core::Vec3 ToTarget = Target.TargetModelPosition - Root;
+    const f32 TargetDistance = glm::length(ToTarget);
+    if (LengthAb <= 1e-4f || LengthBc <= 1e-4f || LengthAc <= 1e-4f || TargetDistance <= 1e-4f) {
+        return;
     }
 
     const f32 MinReach = std::abs(LengthAb - LengthBc) + 1e-3f;
-    const f32 MaxReach = (LengthAb + LengthBc) - 1e-3f;
-    const f32 ClampedDistance = std::clamp(RawTargetDistance, MinReach, std::max(MinReach, MaxReach));
-
-    const core::Vec3 CurrentAc = PositionC - PositionA;
-    const f32 CurrentAcLength = glm::length(CurrentAc);
-    if (CurrentAcLength <= 1e-4f) {
-        return false;
-    }
-
-    const f32 CosCurrentInterior = std::clamp(
-        (LengthAb * LengthAb + LengthBc * LengthBc - CurrentAcLength * CurrentAcLength) / (2.0f * LengthAb * LengthBc),
-        -1.0f,
-        1.0f
-    );
-    const f32 CosDesiredInterior = std::clamp(
-        (LengthAb * LengthAb + LengthBc * LengthBc - ClampedDistance * ClampedDistance) / (2.0f * LengthAb * LengthBc),
-        -1.0f,
-        1.0f
-    );
-    const f32 DeltaBendAngle = std::acos(CosCurrentInterior) - std::acos(CosDesiredInterior);
-
-    core::Vec3 BendAxisModel = glm::cross(PositionB - PositionA, PositionC - PositionB);
-    if (glm::dot(BendAxisModel, BendAxisModel) < 1e-6f) {
-        BendAxisModel = glm::cross(Target.PoleVectorModelDirection, ToTarget);
-        if (glm::dot(BendAxisModel, BendAxisModel) < 1e-6f) {
-            BendAxisModel = -core::Axis::Right;
-        }
-    }
-    BendAxisModel = glm::normalize(BendAxisModel);
-
-    const core::Quat MidModelRotation = core::ExtractRotation(InOutModelMatrices[MidIndex]);
-    const core::Vec3 BendAxisLocal = glm::inverse(MidModelRotation) * BendAxisModel;
-    const core::Quat MidDeltaLocal = glm::angleAxis(DeltaBendAngle, BendAxisLocal);
-    const core::Quat DesiredMidLocal = glm::normalize(InOutLocalPoses[MidIndex].Rotation * MidDeltaLocal);
-    InOutLocalPoses[MidIndex].Rotation =
-        core::SlerpShortest(InOutLocalPoses[MidIndex].Rotation, DesiredMidLocal, Target.Weight);
-
-    RecomputeMatricesWithOptionalScratch(
-        Skeleton,
-        InOutLocalPoses,
-        InOutModelMatrices,
-        InOutSkinningMatrices,
-        OptionalVisitScratch
+    const f32 MaxReach = std::max(MinReach, (LengthAb + LengthBc) - 1e-3f);
+    const f32 ReachedDistance = std::clamp(TargetDistance, MinReach, MaxReach);
+    const f32 BendRad =
+        InteriorAngleRad(LengthAb, LengthBc, LengthAc) - InteriorAngleRad(LengthAb, LengthBc, ReachedDistance);
+    const core::Vec3 BendAxis = FindBendAxis(Mid - Root, End - Mid, Target.PoleVectorModelDirection, ToTarget);
+    const core::Vec3 LocalBendAxis = glm::inverse(Pose.ModelRotation(MidIndex)) * BendAxis;
+    Pose.BlendLocalRotation(
+        MidIndex,
+        glm::normalize(InOutLocalPoses[MidIndex].Rotation * glm::angleAxis(BendRad, LocalBendAxis)),
+        Target.Weight
     );
 
-    const core::Vec3 PostBendB{InOutModelMatrices[MidIndex][3]};
-    const core::Vec3 PostBendC{InOutModelMatrices[EndIndex][3]};
-    const core::Quat SwingModel = SafeRotationBetweenVectors(PostBendC - PositionA, ToTarget);
-
-    core::Quat PoleTwistModel{1.0f, 0.0f, 0.0f, 0.0f};
-    const core::Vec3 UnitTarget = ToTarget / RawTargetDistance;
-    const core::Vec3 SwungAb = SwingModel * (PostBendB - PositionA);
-    const core::Vec3 ProjectedKnee = SwungAb - UnitTarget * glm::dot(SwungAb, UnitTarget);
-    const core::Vec3 ProjectedPole =
-        Target.PoleVectorModelDirection - UnitTarget * glm::dot(Target.PoleVectorModelDirection, UnitTarget);
-    if (glm::dot(ProjectedKnee, ProjectedKnee) > 1e-6f && glm::dot(ProjectedPole, ProjectedPole) > 1e-6f) {
-        const core::Vec3 NormalizedKnee = glm::normalize(ProjectedKnee);
-        const core::Vec3 NormalizedPole = glm::normalize(ProjectedPole);
-        const f32 TwistAngle = std::atan2(
-            glm::dot(UnitTarget, glm::cross(NormalizedKnee, NormalizedPole)),
-            std::clamp(glm::dot(NormalizedKnee, NormalizedPole), -1.0f, 1.0f)
-        );
-        PoleTwistModel = glm::angleAxis(TwistAngle, UnitTarget);
-    }
-
-    const i32 RootParent = Skeleton.Joints[RootIndex].ParentIndex;
-    const core::Quat ParentModelRotation = (IsValidJointIndex(RootParent, JointCount))
-        ? core::ExtractRotation(InOutModelMatrices[static_cast<usize>(RootParent)])
-        : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
-
-    const core::Quat CurrentRootModelRotation = core::ExtractRotation(InOutModelMatrices[RootIndex]);
-    const core::Quat TargetRootModelRotation = glm::normalize(PoleTwistModel * SwingModel * CurrentRootModelRotation);
-    const core::Quat DesiredRootLocal = glm::normalize(glm::inverse(ParentModelRotation) * TargetRootModelRotation);
-
-    InOutLocalPoses[RootIndex].Rotation =
-        core::SlerpShortest(InOutLocalPoses[RootIndex].Rotation, DesiredRootLocal, Target.Weight);
-
-    RecomputeMatricesWithOptionalScratch(
-        Skeleton,
-        InOutLocalPoses,
-        InOutModelMatrices,
-        InOutSkinningMatrices,
-        OptionalVisitScratch
+    const core::Quat Swing = SafeRotationBetweenVectors(Pose.ModelPosition(EndIndex) - Root, ToTarget);
+    const core::Quat PoleTwist = FindPoleTwist(
+        Swing * (Pose.ModelPosition(MidIndex) - Root),
+        Target.PoleVectorModelDirection,
+        ToTarget / TargetDistance
     );
+    const core::Quat RootRotation = glm::normalize(PoleTwist * Swing * Pose.ModelRotation(RootIndex));
+    Pose.BlendLocalRotation(RootIndex, Pose.ToLocalRotation(RootIndex, RootRotation), Target.Weight);
 
-    if (Target.AlignEndNormal || (Target.OverrideEndModelRotation && Target.EndRotationWeight > 1e-4f)) {
-        const i32 EndParent = Skeleton.Joints[EndIndex].ParentIndex;
-        const core::Quat EndParentModelRotation = (IsValidJointIndex(EndParent, JointCount))
-            ? core::ExtractRotation(InOutModelMatrices[static_cast<usize>(EndParent)])
-            : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
-
-        core::Quat DesiredEndModelRotation = PreIkEndModelRotation;
-        f32 AlignWeight = Target.Weight;
-
-        if (Target.OverrideEndModelRotation && Target.EndRotationWeight > 1e-4f) {
-            DesiredEndModelRotation = Target.TargetEndModelRotation;
-            AlignWeight = std::clamp(Target.Weight * Target.EndRotationWeight, 0.0f, 1.0f);
-        } else if (Target.AlignEndNormal) {
-            const core::Vec3 UpAxis = core::Axis::Up;
-            const f32 NLengthSquared = glm::dot(Target.TargetEndModelNormal, Target.TargetEndModelNormal);
-            if (NLengthSquared > 1e-6f) {
-                core::Vec3 ClampedN = Target.TargetEndModelNormal / std::sqrt(NLengthSquared);
-                const f32 CosTilt = std::clamp(glm::dot(UpAxis, ClampedN), -1.0f, 1.0f);
-                const f32 TiltAngle = std::acos(CosTilt);
-                const f32 MaxTilt = std::clamp(Target.MaxEndTiltRad, 0.0f, 1.25f);
-                core::Quat SlopeTilt{1.0f, 0.0f, 0.0f, 0.0f};
-                if (TiltAngle > 1e-4f) {
-                    const core::Vec3 TiltAxis = glm::cross(UpAxis, ClampedN);
-                    if (glm::dot(TiltAxis, TiltAxis) > 1e-8f) {
-                        SlopeTilt = glm::angleAxis(std::min(TiltAngle, MaxTilt), glm::normalize(TiltAxis));
-                    }
-                }
-                DesiredEndModelRotation = glm::normalize(SlopeTilt * PreIkEndModelRotation);
-            }
-        }
-
-        const core::Quat DesiredEndLocal =
-            glm::normalize(glm::inverse(EndParentModelRotation) * DesiredEndModelRotation);
-        InOutLocalPoses[EndIndex].Rotation =
-            core::SlerpShortest(InOutLocalPoses[EndIndex].Rotation, DesiredEndLocal, AlignWeight);
-
-        RecomputeMatricesWithOptionalScratch(
-            Skeleton,
-            InOutLocalPoses,
-            InOutModelMatrices,
-            InOutSkinningMatrices,
-            OptionalVisitScratch
-        );
-    }
-
-    return true;
+    RotateEndJoint(Pose, Target, EndIndex, AnimatedEndRotation);
 }
 
-bool SolveLookAtIk(
+void SolveLookAtIk(
     const asset::SkeletonAssetData& Skeleton,
     std::vector<JointLocalTransform>& InOutLocalPoses,
     std::vector<core::Mat4>& InOutModelMatrices,
@@ -306,127 +341,50 @@ bool SolveLookAtIk(
     if (!Target.Enabled || !std::isfinite(Target.Weight) || Target.Weight <= 1e-4f ||
         !core::IsFiniteVec3(Target.TargetModelPosition) || Target.HeadJointIndex < 0 ||
         std::cmp_greater_equal(Target.HeadJointIndex, JointCount) || InOutLocalPoses.size() < JointCount) {
-        return false;
+        return;
     }
 
-    if (InOutModelMatrices.size() < JointCount) {
-        RecomputeMatricesWithOptionalScratch(
-            Skeleton,
-            InOutLocalPoses,
-            InOutModelMatrices,
-            InOutSkinningMatrices,
-            OptionalVisitScratch
-        );
-    }
-
+    std::vector<u8> OwnVisitScratch;
+    std::vector<u8>& VisitScratch = OptionalVisitScratch != nullptr ? *OptionalVisitScratch : OwnVisitScratch;
+    SkeletonPoseEdit Pose(Skeleton, InOutLocalPoses, InOutModelMatrices, InOutSkinningMatrices, VisitScratch);
     const auto HeadIndex = static_cast<usize>(Target.HeadJointIndex);
-    const core::Vec3 HeadPosition{InOutModelMatrices[HeadIndex][3]};
-    const core::Vec3 ToTarget = Target.TargetModelPosition - HeadPosition;
+    const core::Vec3 ToTarget = Target.TargetModelPosition - Pose.ModelPosition(HeadIndex);
     const f32 Distance = glm::length(ToTarget);
     if (!std::isfinite(Distance) || Distance <= 0.05f) {
-        return false;
+        return;
+    }
+    const LookAtAim Aim = FindLookAtAim(Target, ToTarget / Distance);
+    if (Aim.Weight <= 1e-4f) {
+        return;
     }
 
-    const core::Vec3 LeftAxis = -core::Axis::Right;
-    const core::Vec3 Direction = ToTarget / Distance;
-    const f32 RawYaw = core::YawOf(Direction);
-    const f32 HorizontalLength = std::sqrt(Direction.x * Direction.x + Direction.z * Direction.z);
-    const f32 RawPitch = -std::atan2(Direction.y, std::max(1e-4f, HorizontalLength));
-
-    const f32 SafeMaxYaw = std::isfinite(Target.MaxYawRad) ? Target.MaxYawRad : LookAtIkTarget{}.MaxYawRad;
-    const f32 SafeMaxPitch = std::isfinite(Target.MaxPitchRad) ? Target.MaxPitchRad : LookAtIkTarget{}.MaxPitchRad;
-    const f32 MaxYaw = std::clamp(SafeMaxYaw, 0.05f, 2.4f);
-    const f32 MaxPitch = std::clamp(SafeMaxPitch, 0.05f, 1.45f);
-
-    f32 RearFade = 1.0f;
-    if (std::abs(RawYaw) > MaxYaw) {
-        RearFade = std::clamp(1.0f - (std::abs(RawYaw) - MaxYaw) / 0.85f, 0.0f, 1.0f);
-    }
-    const f32 EffectiveWeight = std::clamp(Target.Weight * RearFade, 0.0f, 1.0f);
-    if (EffectiveWeight <= 1e-4f) {
-        return false;
-    }
-
-    const f32 ClampedYaw = std::clamp(RawYaw, -MaxYaw, MaxYaw);
-    const f32 ClampedPitch = std::clamp(RawPitch, -MaxPitch, MaxPitch);
-
-    const core::Quat RefHeadModelRotation = Target.HasHeadTPoseModelRotation
-        ? glm::normalize(Target.HeadTPoseModelRotation)
-        : ComputeBindModelRotation(Skeleton, HeadIndex);
-    const core::Quat InitialHeadModel = core::ExtractRotation(InOutModelMatrices[HeadIndex]);
-    const core::Quat DesiredHeadSwing =
-        glm::normalize(glm::angleAxis(ClampedYaw, core::Axis::Up) * glm::angleAxis(ClampedPitch, LeftAxis));
-    const core::Quat TargetHeadModel = glm::normalize(DesiredHeadSwing * RefHeadModelRotation);
-    core::Quat TotalAimDelta = glm::normalize(TargetHeadModel * glm::inverse(InitialHeadModel));
-    if (TotalAimDelta.w < 0.0f) {
-        TotalAimDelta = -TotalAimDelta;
-    }
-    const core::Quat IdentityQ{1.0f, 0.0f, 0.0f, 0.0f};
-
-    auto ApplyModelAimDelta = [&](i32 JointIndex, f32 Share) {
-        if (JointIndex < 0 || std::cmp_greater_equal(JointIndex, JointCount) || Share <= 1e-4f) {
-            return;
-        }
-        const auto UIndex = static_cast<usize>(JointIndex);
-        const f32 ScaledW = EffectiveWeight * Share;
-        const core::Quat DeltaModel = core::SlerpShortest(IdentityQ, TotalAimDelta, ScaledW);
-
-        const core::Quat CurrentModel = core::ExtractRotation(InOutModelMatrices[UIndex]);
-        const i32 PIndex = Skeleton.Joints[UIndex].ParentIndex;
-        const core::Quat ParentModel = (IsValidJointIndex(PIndex, JointCount))
-            ? core::ExtractRotation(InOutModelMatrices[static_cast<usize>(PIndex)])
-            : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
-        const core::Quat DesiredModel = glm::normalize(DeltaModel * CurrentModel);
-        InOutLocalPoses[UIndex].Rotation = glm::normalize(glm::inverse(ParentModel) * DesiredModel);
-        RecomputeMatricesWithOptionalScratch(
-            Skeleton,
-            InOutLocalPoses,
-            InOutModelMatrices,
-            InOutSkinningMatrices,
-            OptionalVisitScratch
-        );
+    const core::Quat HeadTPose = Target.HasHeadTPoseModelRotation ? glm::normalize(Target.HeadTPoseModelRotation)
+                                                                  : ComputeBindModelRotation(Skeleton, HeadIndex);
+    const core::Quat AimedHead = glm::normalize(YawThenPitch(Aim.YawRad, Aim.PitchRad) * HeadTPose);
+    const core::Quat FullTurn = glm::normalize(AimedHead * glm::inverse(Pose.ModelRotation(HeadIndex)));
+    const auto TakeShareOfTurn = [&](i32 Joint, f32 Share) {
+        const core::Quat NoTurn{1.0f, 0.0f, 0.0f, 0.0f};
+        TurnInModelSpace(Pose, Joint, core::SlerpShortest(NoTurn, FullTurn, Aim.Weight * Share));
     };
+    f32 HeadShare = 1.0f;
+    if (IsValidJointIndex(Target.UpperChestJointIndex, JointCount)) {
+        TakeShareOfTurn(Target.UpperChestJointIndex, 0.15f);
+        HeadShare -= 0.15f;
+    }
+    if (IsValidJointIndex(Target.NeckJointIndex, JointCount)) {
+        TakeShareOfTurn(Target.NeckJointIndex, 0.35f);
+        HeadShare -= 0.35f;
+    }
+    TakeShareOfTurn(Target.HeadJointIndex, HeadShare);
 
-    const bool HasChest = IsValidJointIndex(Target.UpperChestJointIndex, JointCount);
-    const bool HasNeck = IsValidJointIndex(Target.NeckJointIndex, JointCount);
-
-    const f32 ChestShare = HasChest ? 0.15f : 0.0f;
-    const f32 NeckShare = HasNeck ? 0.35f : 0.0f;
-    const f32 HeadShare = 1.0f - (ChestShare + NeckShare);
-
-    ApplyModelAimDelta(Target.UpperChestJointIndex, ChestShare);
-    ApplyModelAimDelta(Target.NeckJointIndex, NeckShare);
-    ApplyModelAimDelta(Target.HeadJointIndex, HeadShare);
-
-    const f32 EyeYaw = std::clamp(RawYaw - ClampedYaw, -0.21f, 0.21f);
-    const f32 EyePitch = std::clamp(RawPitch - ClampedPitch, -0.18f, 0.18f);
-    if (std::abs(EyeYaw) > 1e-3f || std::abs(EyePitch) > 1e-3f) {
-        for (const i32 EyeIndex : {Target.LeftEyeJointIndex, Target.RightEyeJointIndex}) {
-            if (IsValidJointIndex(EyeIndex, JointCount)) {
-                const auto UEye = static_cast<usize>(EyeIndex);
-                const core::Quat EyeDelta = glm::normalize(
-                    glm::angleAxis(EyeYaw * EffectiveWeight, core::Axis::Up) *
-                    glm::angleAxis(EyePitch * EffectiveWeight, LeftAxis)
-                );
-                const core::Quat CurrentEyeModel = core::ExtractRotation(InOutModelMatrices[UEye]);
-                const i32 EPIndex = Skeleton.Joints[UEye].ParentIndex;
-                const core::Quat EParentModel = (IsValidJointIndex(EPIndex, JointCount))
-                    ? core::ExtractRotation(InOutModelMatrices[static_cast<usize>(EPIndex)])
-                    : core::Quat{1.0f, 0.0f, 0.0f, 0.0f};
-                InOutLocalPoses[UEye].Rotation =
-                    glm::normalize(glm::inverse(EParentModel) * EyeDelta * CurrentEyeModel);
+    if (std::abs(Aim.EyeYawRad) > 1e-3f || std::abs(Aim.EyePitchRad) > 1e-3f) {
+        const core::Quat EyeTurn = YawThenPitch(Aim.EyeYawRad * Aim.Weight, Aim.EyePitchRad * Aim.Weight);
+        for (const i32 Eye : {Target.LeftEyeJointIndex, Target.RightEyeJointIndex}) {
+            if (IsValidJointIndex(Eye, JointCount)) {
+                TurnInModelSpace(Pose, Eye, EyeTurn);
             }
         }
-        RecomputeMatricesWithOptionalScratch(
-            Skeleton,
-            InOutLocalPoses,
-            InOutModelMatrices,
-            InOutSkinningMatrices,
-            OptionalVisitScratch
-        );
     }
-
-    return true;
 }
 
 }  // namespace plana::anim

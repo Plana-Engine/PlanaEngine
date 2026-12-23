@@ -94,7 +94,7 @@ void Runtime::HandleUiInput(platform::InputFrame& Input) {
         return;
     }
     if (Self->ViewerCamera.Enabled || (Self->SimulationInputSuppressed && !Input.Injected)) {
-        (void)Self->Ui->HandleInput(ui::UiInput{});
+        Self->Ui->HandleInput(ui::UiInput{});
         Self->UiTakesAllInput = false;
         SetUiTextInput({});
         return;
@@ -167,7 +167,7 @@ void Runtime::RunUiFrame(f64 DeltaSec) {
     render::Renderer& Target = *Self->RendererLayer;
     if (Self->ViewerCamera.Enabled) {
         if (Self->UiVideos != nullptr) {
-            (void)Self->UiVideos->EndFrame();
+            Self->UiVideos->EndFrame();
         }
         Target.SetUiDrawList(render::UiDrawLayer::Game, {});
         return;

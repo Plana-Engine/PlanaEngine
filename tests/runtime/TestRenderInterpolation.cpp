@@ -570,7 +570,7 @@ namespace {
             .BindTranslation = core::Vec3{0.0f, 1.0f, 0.0f},
         }
     );
-    (void)Engine.GetAssetManager().RegisterMemorySkeleton("engine://test_walker/skeleton", Skeleton);
+    Engine.GetAssetManager().RegisterMemorySkeleton("engine://test_walker/skeleton", Skeleton);
     asset::HumanoidAvatarData Avatar{};
     Avatar.SkeletonLogicalPath = "engine://test_walker/skeleton";
     Avatar.ReferenceHipsHeightM = 1.0f;
@@ -592,7 +592,7 @@ namespace {
     Channel.Interpolation = asset::AnimationInterpolation::Linear;
     Channel.SampleCount = 2u;
     Walk.Channels.push_back(Channel);
-    (void)Engine.GetAssetManager().RegisterMemoryAnimation("engine://test_walker/anim_walk", Walk);
+    Engine.GetAssetManager().RegisterMemoryAnimation("engine://test_walker/anim_walk", Walk);
 
     world::World& World = Engine.GetWorld();
     const world::EntityId Walker = World.Spawn("Walker");

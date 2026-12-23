@@ -18,7 +18,7 @@ namespace plana::navigation {
 const core::TypeDescriptor& NavigationSurfaceComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<NavigationSurfaceComponent>(
-            "Gives the scene a navigation mesh, built once from its static colliders when the scene starts"
+            "Gives the scene a navigation mesh, built from its static colliders when the scene starts"
         )
             .Build();
     return Descriptor;
@@ -234,7 +234,8 @@ using BuildNavigationMeshWorld = world::SystemWorld<
     world::Takes<NavigationRebuildRequest>>;
 
 using FollowPathsWorld = world::SystemWorld<
-    world::Reads<NavigationAgentComponent, world::GlobalTransformComponent, NavigationService>,
+    world::
+        Reads<NavigationSurfaceComponent, NavigationAgentComponent, world::GlobalTransformComponent, NavigationService>,
     world::Writes<NavigationAgentRuntimeComponent, physics::CharacterMoveInputComponent>,
     world::Sends<>,
     world::Takes<NavigationMoveRequest, NavigationStopRequest>>;
@@ -348,6 +349,7 @@ void FollowPaths(FollowPathsWorld& World) {
         }
     }
     const NavigationService& Navigation = World.GetResource<NavigationService>();
+    const bool WaitsForFirstBuild = World.Find<NavigationSurfaceComponent>().IsValid() && !Navigation.IsBuilt();
     World.Each<NavigationAgentComponent, NavigationAgentRuntimeComponent, world::GlobalTransformComponent>(
         [&](world::EntityId Entity,
             const NavigationAgentComponent& Settings,
@@ -374,6 +376,9 @@ void FollowPaths(FollowPathsWorld& World) {
             }
             const NavigationMesh* Mesh = Navigation.TryGetMesh();
             if (Mesh == nullptr) {
+                if (!WaitsForFirstBuild) {
+                    Agent.Status = NavigationAgentStatus::Unreachable;
+                }
                 Halt(MoveInput);
                 return;
             }
@@ -394,7 +399,8 @@ core::Result<void> AddNavigationSystems(
             world::MakeSystem(
                 {.Name = "navigation.build_navmesh",
                  .Stage = world::SystemStage::Physics,
-                 .Before = {"physics.step", "world.sync_transforms"}},
+                 .Before = {"physics.step", "world.sync_transforms"},
+                 .InPause = world::WhilePaused::RunsInAnyPause},
                 &BuildNavigationMesh
             )
         );

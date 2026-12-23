@@ -18,8 +18,6 @@
 #include "plana/cooker/MmdRigCooker.h"
 #endif
 
-// MMD append bones and CCD IK on a procedural leg (no MMD assets).
-
 namespace {
 
 using namespace plana;

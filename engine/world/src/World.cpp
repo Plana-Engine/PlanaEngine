@@ -5,6 +5,7 @@
 #include <format>
 #include <functional>
 #include <optional>
+#include <ranges>
 #include <set>
 #include <span>
 #include <unordered_map>
@@ -81,7 +82,7 @@ EntityId World::SpawnAtRuntime(const runtime::RuntimeWriteKey&, std::string_view
     if (!Entity.IsValid()) {
         return Entity;
     }
-    (void)AddOrReplaceComponent<RuntimeSpawnedComponent>(Entity);
+    AddOrReplaceComponent<RuntimeSpawnedComponent>(Entity);
     return Entity;
 }
 
@@ -202,7 +203,7 @@ void World::DespawnSingle(EntityId Entity) {
     const core::Uuid OldUuid = Slot.Id;
 
     for (auto& Pool : Pools) {
-        (void)Pool->Remove(Entity);
+        Pool->Remove(Entity);
     }
 
     UuidToEntity.erase(OldUuid);
@@ -569,10 +570,10 @@ void World::ApplyCommands() {
                 continue;
             }
             const EntityId Root = FindEntityByUuid(Spawn.RootUuid);
-            (void)AddOrReplaceComponent<RuntimeSpawnedComponent>(Root);
+            AddOrReplaceComponent<RuntimeSpawnedComponent>(Root);
             for (const core::Uuid& Member : ListPrefabInstanceMembers(*this, Root)) {
                 if (const EntityId MemberEntity = FindEntityByUuid(Member); MemberEntity.IsValid()) {
-                    (void)AddOrReplaceComponent<RuntimeSpawnedComponent>(MemberEntity);
+                    AddOrReplaceComponent<RuntimeSpawnedComponent>(MemberEntity);
                 }
             }
         }
@@ -896,7 +897,7 @@ core::Result<void> World::RemoveEntityComponentsByName(
     }
     for (const std::string& ComponentName : ComponentNames) {
         const usize Pool = PoolsByName.at(core::StringId::FromText(ComponentName));
-        (void)Pools[Pool]->Remove(Entity);
+        Pools[Pool]->Remove(Entity);
         MatchRuntimeFollowers(Pool, Entity);
     }
     MatchGlobalTransform(Entity);
@@ -907,9 +908,9 @@ void World::MatchRuntimeFollowers(usize InputPool, EntityId Entity) {
     const bool HasInput = Pools[InputPool]->Contains(Entity);
     for (const usize RuntimePool : RuntimeFollowers[InputPool]) {
         if (HasInput) {
-            (void)Pools[RuntimePool]->EmplaceDefault(Entity);
+            Pools[RuntimePool]->EmplaceDefault(Entity);
         } else {
-            (void)Pools[RuntimePool]->Remove(Entity);
+            Pools[RuntimePool]->Remove(Entity);
         }
     }
 }
@@ -918,7 +919,7 @@ void World::AddRuntimeFollower(usize InputPool, usize RuntimePool) {
     RuntimeFollowers[InputPool].push_back(RuntimePool);
     const std::span<const EntityId> Holders = Pools[InputPool]->GetDenseEntities();
     for (const EntityId Entity : std::vector<EntityId>(Holders.begin(), Holders.end())) {
-        (void)Pools[RuntimePool]->EmplaceDefault(Entity);
+        Pools[RuntimePool]->EmplaceDefault(Entity);
     }
 }
 
@@ -936,7 +937,7 @@ void World::MatchGlobalTransform(EntityId Entity) {
             }
         );
     } else if (Transform == nullptr && HasGlobal) {
-        (void)FindStoragePool<GlobalTransformComponent>()->Remove(Entity);
+        FindStoragePool<GlobalTransformComponent>()->Remove(Entity);
     }
     const bool HasGlobalVisibility = Has<GlobalVisibilityComponent>(Entity);
     if (Transform != nullptr && !HasGlobalVisibility) {
@@ -946,7 +947,7 @@ void World::MatchGlobalTransform(EntityId Entity) {
             GlobalVisibilityComponent{.Visible = OwnVisibility == nullptr || OwnVisibility->Value != Visibility::Hidden}
         );
     } else if (Transform == nullptr && HasGlobalVisibility) {
-        (void)FindStoragePool<GlobalVisibilityComponent>()->Remove(Entity);
+        FindStoragePool<GlobalVisibilityComponent>()->Remove(Entity);
     }
     MatchRuntimeFollowers(PoolsByName.at(ComponentNameId<GlobalTransformComponent>()), Entity);
 }
@@ -1052,8 +1053,7 @@ std::string World::FindComponentRuleErrors(
 ) const {
     auto Held = GetComponentNames(Entity);
     if (AddedComponents.IsObject()) {
-        for (const auto& [ComponentName, Payload] : AddedComponents.Members()) {
-            (void)Payload;
+        for (const std::string& ComponentName : AddedComponents.Members() | std::views::keys) {
             Held.insert(ComponentName);
         }
     }

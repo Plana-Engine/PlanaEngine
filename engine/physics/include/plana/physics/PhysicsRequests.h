@@ -56,7 +56,7 @@ struct TeleportRequest {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-struct SetVelocityRequest {
+struct SetBodyVelocityRequest {
     world::EntityRef Target{};
     core::Vec3 LinearVelocityMps{0.0f, 0.0f, 0.0f};
     core::Vec3 AngularVelocityRadPerSec{0.0f, 0.0f, 0.0f};

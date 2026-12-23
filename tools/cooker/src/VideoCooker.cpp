@@ -106,7 +106,7 @@ struct FfmpegRun {
     while (!Run.ExitCode) {
         std::this_thread::sleep_for(std::chrono::milliseconds(20));
         std::ranges::move(Process.TakeErrorLines(), std::back_inserter(Run.ErrorLines));
-        (void)Process.TakeOutputLines();
+        Process.TakeOutputLines();
         Run.ExitCode = Process.GetExitCode();
     }
     std::ranges::move(Process.TakeErrorLines(), std::back_inserter(Run.ErrorLines));
@@ -187,6 +187,9 @@ const std::array<std::vector<std::string>, 2> EncoderArguments = {{
          "2",
          "-ar",
          std::to_string(core::AudioSampleRateHz),
+         // A WAV has no start time: silence fills the time before a sound that starts later than the file.
+         "-af",
+         "aresample=async=1:first_pts=0",
          "-c:a",
          "pcm_s16le",
          "-f",
@@ -215,26 +218,31 @@ const std::array<std::vector<std::string>, 2> EncoderArguments = {{
     return DecodeAudioSource(*Bytes, ".wav");
 }
 
-// A cooked file listed under Key that was made from the same source bytes, so the slow encode can be skipped.
-[[nodiscard]] bool IsCookedFromSource(
+[[nodiscard]] std::optional<std::string> FindCookedPathMadeFrom(
     const std::filesystem::path& OutputDirectory,
     std::string_view Key,
     const core::Uuid& SourceHash
 ) {
-    const core::Json Manifest = LoadManifest(ManifestPathIn(OutputDirectory));
-    const std::string* CookedPath = Manifest["assets"][std::string(Key)]["cooked_path"].AsString();
+    const core::Result<core::Json> Manifest = LoadManifest(ManifestPathIn(OutputDirectory));
+    if (!Manifest) {
+        return std::nullopt;
+    }
+    const std::string* CookedPath = (*Manifest)["assets"][std::string(Key)]["cooked_path"].AsString();
     if (CookedPath == nullptr) {
-        return false;
+        return std::nullopt;
     }
     std::ifstream In(OutputDirectory / Utf8ToPath(*CookedPath).filename(), std::ios::binary);
     std::array<char, sizeof(asset::AssetContainerHeader)> HeaderText{};
     if (!In.read(HeaderText.data(), HeaderText.size())) {
-        return false;
+        return std::nullopt;
     }
     const auto HeaderBytes = std::bit_cast<std::array<u8, sizeof(asset::AssetContainerHeader)>>(HeaderText);
     const std::optional<asset::AssetContainerHeader> Header = core::ReadPod<asset::AssetContainerHeader>(HeaderBytes);
-    return Header && Header->Kind == asset::AssetKind::Video && Header->SourceHashHigh == SourceHash.High &&
-        Header->SourceHashLow == SourceHash.Low;
+    if (!Header || Header->Kind != asset::AssetKind::Video || Header->SourceHashHigh != SourceHash.High ||
+        Header->SourceHashLow != SourceHash.Low) {
+        return std::nullopt;
+    }
+    return *CookedPath;
 }
 
 }  // namespace
@@ -339,10 +347,14 @@ core::Result<VideoCookSummary> CookVideoFile(
         return core::Fail(Source.error());
     }
     const core::Uuid SourceHash = asset::ComputeContentHash128(*Source);
-    if (!Options.ForceRecook && IsCookedFromSource(OutputDirectory, Summary.LogicalKey, SourceHash)) {
-        Summary.SkippedUpToDate = true;
-        Summary.ManifestPath = PathToUtf8(ManifestPathIn(OutputDirectory));
-        return Summary;
+    if (!Options.ForceRecook) {
+        if (std::optional<std::string> CookedPath =
+                FindCookedPathMadeFrom(OutputDirectory, Summary.LogicalKey, SourceHash)) {
+            Summary.SkippedUpToDate = true;
+            Summary.CookedRelativePath = std::move(*CookedPath);
+            Summary.ManifestPath = PathToUtf8(ManifestPathIn(OutputDirectory));
+            return Summary;
+        }
     }
 
     const std::string Ffmpeg = platform::FindExecutableOnPath("ffmpeg");

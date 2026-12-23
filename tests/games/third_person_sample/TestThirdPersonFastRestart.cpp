@@ -1,6 +1,3 @@
-// Fast Restart (Runtime::WriteFastRestart / LoadFastRestart, and Runtime::RebuildWorld inside one process) on the Third
-// Person Sample: the running game, written and loaded again, is the same game and goes on moving.
-
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <string>
@@ -12,7 +9,11 @@
 #include "TestTemporaryPath.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/core/Json.h"
+#include "plana/gameplay/CameraRig.h"
 #include "plana/games/third_person_sample/ThirdPersonSampleModule.h"
+#include "plana/physics/CharacterComponents.h"
+#include "plana/physics/PhysicsRequests.h"
+#include "plana/physics/RagdollComponents.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
@@ -35,10 +36,10 @@ using namespace plana;
     return Config;
 }
 
-void WalkForward(runtime::Runtime& Engine, i32 Ticks) {
+void WalkForward(runtime::Runtime& Engine, i32 Ticks, core::Vec2 LookDelta = {}) {
     core::Json Inputs = core::Json::MakeArray();
     for (i32 Tick = 0; Tick < Ticks; ++Tick) {
-        Inputs.PushBack(core::Json{{"move_axis", {0.0f, 1.0f}}});
+        Inputs.PushBack(core::Json{{"move_axis", {0.0f, 1.0f}}, {"look_delta", {LookDelta.x, LookDelta.y}}});
     }
     agent::EditorCommandRegistry Commands(Engine);
     agent::AgentDispatcher Dispatcher(Commands, "test");
@@ -49,6 +50,13 @@ void WalkForward(runtime::Runtime& Engine, i32 Ticks) {
         {"params", {{"frames", Ticks}, {"inputs", std::move(Inputs)}}},
     });
     REQUIRE(Response.Contains("result"));
+}
+
+[[nodiscard]] core::Degrees CameraYaw(const runtime::Runtime& Engine) {
+    const world::World& Source = Engine.GetWorld();
+    const world::EntityId Camera = Source.Find<gameplay::ThirdPersonCameraRuntimeComponent>();
+    REQUIRE(Camera.IsValid());
+    return Source.Get<gameplay::ThirdPersonCameraRuntimeComponent>(Camera).OrbitYawDeg;
 }
 
 [[nodiscard]] core::DVec3 PlayerPosition(const runtime::Runtime& Engine) {
@@ -81,7 +89,7 @@ TEST_CASE(
     REQUIRE(Original.Initialize(MakeSampleConfig(Module)));
     test::StepJoinTick(Original);
     WalkForward(Original, 30);
-    WalkForward(Original, 60);
+    WalkForward(Original, 60, core::Vec2{4.0f, 0.0f});
     const core::Json Written = ReadSnapshot(Original, Snapshot);
 
     games::third_person_sample::ThirdPersonSampleModule RestartedModule;
@@ -98,6 +106,8 @@ TEST_CASE(
     const core::DVec3 RestartedStart = PlayerPosition(Restarted);
     WalkForward(Original, 1);
     WalkForward(Restarted, 1);
+    CHECK(CameraYaw(Restarted).Value == CameraYaw(Original).Value);
+    CHECK(std::abs(CameraYaw(Original).Value) > 5.0f);
     const core::DVec3 OriginalStep = PlayerPosition(Original) - OriginalStart;
     const core::DVec3 RestartedStep = PlayerPosition(Restarted) - RestartedStart;
     const f64 OriginalLength = std::sqrt(glm::dot(OriginalStep, OriginalStep));
@@ -140,4 +150,33 @@ TEST_CASE(
     CHECK(Length > 0.01);
 
     Engine.Shutdown();
+}
+
+TEST_CASE(
+    "Third Person Sample: a player who was a ragdoll when the world was rebuilt gets back on its feet",
+    "[third_person_sample][physics][ragdoll][game_project]"
+) {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    games::third_person_sample::ThirdPersonSampleModule Module;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(MakeSampleConfig(Module)));
+    test::StepJoinTick(Engine);
+    world::World& World = Engine.GetWorld();
+    const auto FindPlayer = [&World] {
+        return World.FindEntityByName("PlayerMannequin");
+    };
+    World.AddOrReplace<physics::RagdollComponent>(FindPlayer());
+    REQUIRE(Engine.StepFrame());
+    World.SendRequest(physics::RagdollActivateRequest{.Target = World.MakeRef(FindPlayer())});
+    REQUIRE(Engine.StepFrames(3) == 3ULL);
+    REQUIRE(World.Get<physics::RagdollRuntimeComponent>(FindPlayer()).IsPhysicsActive());
+
+    REQUIRE(Engine.RebuildWorld());
+    REQUIRE(Engine.StepFrames(3) == 3ULL);
+
+    CHECK(World.Get<physics::RagdollRuntimeComponent>(FindPlayer()).State == physics::RagdollState::Inactive);
+    CHECK(
+        World.Get<physics::CharacterControllerRuntimeComponent>(FindPlayer()).State !=
+        physics::CharacterMovementState::Ragdoll
+    );
 }

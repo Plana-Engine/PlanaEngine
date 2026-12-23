@@ -51,14 +51,18 @@ def read_responses(stdout: str) -> dict[int, dict]:
     return responses
 
 
-def report_from(responses: dict[int, dict]) -> dict:
-    """Returns the playtest_run report, or a failed report that says why there is none."""
+def report_from(responses: dict[int, dict], exit_code: int) -> dict:
+    """Returns the playtest_run report, or a failed report that says why there is none or how the game failed later."""
     response = responses.get(1)
     if response is None:
         return {"passed": False, "failure": {"reason": "the game printed no playtest_run response (crash?)"}}
     if "error" in response:
         return {"passed": False, "failure": {"reason": response["error"].get("message", "playtest_run failed")}}
-    return response["result"]
+    report = response["result"]
+    if exit_code != 0 and report["passed"]:
+        reason = f"the game passed the playtest, then ended with exit code {exit_code} (log.txt)"
+        return {**report, "passed": False, "failure": {"reason": reason}}
+    return report
 
 
 def row(game: str, scenario: str, report: dict, video: str, requested_runs: int = 1) -> dict:
@@ -190,7 +194,7 @@ def play(binaries: Path, output: Path, game: str, scenario: str, runs: int, vide
         ],
     )
     (folder / "log.txt").write_text(completed.stderr, encoding="utf-8")
-    report = report_from(read_responses(completed.stdout))
+    report = report_from(read_responses(completed.stdout), completed.returncode)
     (folder / "report.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
     video = ""
     if video_sec > 0 and (folder / f"{scenario}.replay.json").exists():

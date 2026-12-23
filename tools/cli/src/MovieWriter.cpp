@@ -120,6 +120,7 @@ core::Result<void> WriteWavPcm16(
         const auto Quantized = static_cast<i16>(std::lround(Clamped * 32767.0f));
         WriteLittleEndian(Stream, static_cast<u32>(static_cast<u16>(Quantized)), 2);
     }
+    Stream.close();
     if (!Stream) {
         return core::Fail(core::ErrorCode::IoFailed, std::format("'{}': writing the audio failed", FilePath.string()));
     }
@@ -216,7 +217,7 @@ core::Result<void> MovieRecorder::CaptureNewFrames() {
         Take = Floor - AudioFramesTaken;
     }
     FrameAudio.assign(static_cast<usize>(Take) * Channels, 0.0f);
-    (void)Engine->GetAudioEngine().PullOutputFrames(static_cast<u32>(Take), FrameAudio);
+    Engine->GetAudioEngine().PullOutputFrames(static_cast<u32>(Take), FrameAudio);
     AudioFramesTaken += Take;
     if (Paused) {
         ++FramesDropped;
@@ -259,7 +260,7 @@ core::Result<MovieWriteSummary> MovieRecorder::Finish() {
         const usize Wanted = static_cast<usize>(WrittenAudioFrames) * Channels;
         if (AudioSamples.size() < Wanted) {
             FrameAudio.assign(Wanted - AudioSamples.size(), 0.0f);
-            (void)Engine->GetAudioEngine().PullOutputFrames(static_cast<u32>(FrameAudio.size() / Channels), FrameAudio);
+            Engine->GetAudioEngine().PullOutputFrames(static_cast<u32>(FrameAudio.size() / Channels), FrameAudio);
             AudioSamples.insert(AudioSamples.end(), FrameAudio.begin(), FrameAudio.end());
         }
         AudioSamples.resize(Wanted);
@@ -291,6 +292,7 @@ core::Result<MovieWriteSummary> MovieRecorder::Finish() {
     };
     std::ofstream DescriptionStream(Directory / "movie.json", std::ios::binary | std::ios::trunc);
     DescriptionStream << core::ToCanonicalJsonText(Description);
+    DescriptionStream.close();
     if (!DescriptionStream) {
         return core::Fail(core::ErrorCode::IoFailed, "Saving movie.json failed");
     }

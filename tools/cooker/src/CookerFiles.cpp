@@ -3,14 +3,16 @@
 #include <algorithm>
 #include <format>
 #include <fstream>
-#include <iterator>
+#include <optional>
 #include <string>
+#include <vector>
 
 #include "plana/core/ByteIo.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
+#include "plana/core/Log.h"
 
 namespace plana::cooker {
 
@@ -65,7 +67,7 @@ std::filesystem::path ManifestPathIn(const std::filesystem::path& OutputDirector
     return OutputDirectory / "asset_manifest.json";
 }
 
-core::Json LoadManifest(const std::filesystem::path& ManifestFile) {
+core::Result<core::Json> LoadManifest(const std::filesystem::path& ManifestFile) {
     core::Json Manifest{
         {"schema_version", asset::AssetManifestSchemaVersion},
         {"assets", core::Json::MakeObject()},
@@ -76,24 +78,42 @@ core::Json LoadManifest(const std::filesystem::path& ManifestFile) {
     if (!std::filesystem::is_regular_file(ManifestFile, Ec)) {
         return Manifest;
     }
-    std::ifstream Existing(ManifestFile);
-    if (!Existing.is_open()) {
-        return Manifest;
+    const core::Result<std::vector<u8>> Bytes = platform::ReadFileBytes(ManifestFile);
+    if (!Bytes) {
+        return core::Fail(Bytes.error());
     }
-    const std::string ExistingText{std::istreambuf_iterator<char>(Existing), std::istreambuf_iterator<char>()};
-    const core::Json Parsed = core::Json::Parse(ExistingText).value_or(core::Json());
-    core::JsonObjectReader Reader(Parsed, "asset manifest");
+    const std::optional<core::Json> Parsed =
+        core::Json::Parse({reinterpret_cast<const char*>(Bytes->data()), Bytes->size()});
+    if (!Parsed) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("'{}' is not valid JSON; delete its folder and cook again", PathToUtf8(ManifestFile))
+        );
+    }
+    core::JsonObjectReader Reader(*Parsed, "asset manifest");
     u32 SchemaVersion = 0;
     core::Json Assets = core::Json::MakeObject();
     core::Json Models = core::Json::MakeObject();
     Reader.Read("schema_version", SchemaVersion);
     Reader.ReadRaw("assets", Assets);
     Reader.ReadRaw("models", Models);
-    if (Reader.Finish() && SchemaVersion == asset::AssetManifestSchemaVersion && Assets.IsObject() &&
-        Models.IsObject()) {
-        Manifest["assets"] = std::move(Assets);
-        Manifest["models"] = std::move(Models);
+    if (const core::Result<void> Read = Reader.Finish(); !Read) {
+        return core::Fail(Read.error());
     }
+    if (!Assets.IsObject() || !Models.IsObject()) {
+        return core::Fail(core::ErrorCode::InvalidData, "asset manifest: 'assets' and 'models' must be objects");
+    }
+    if (SchemaVersion != asset::AssetManifestSchemaVersion) {
+        PLANA_LOG_WARN(
+            "'{}' has schema version {} instead of {}; it starts empty and every asset has to be cooked again",
+            PathToUtf8(ManifestFile),
+            SchemaVersion,
+            asset::AssetManifestSchemaVersion
+        );
+        return Manifest;
+    }
+    Manifest["assets"] = std::move(Assets);
+    Manifest["models"] = std::move(Models);
     return Manifest;
 }
 
@@ -128,9 +148,12 @@ core::Result<CookedFile> WriteCookedAsset(
 
     const std::filesystem::path ManifestFile = ManifestPathIn(OutputDirectory);
     Result.ManifestPath = PathToUtf8(ManifestFile);
-    core::Json Manifest = LoadManifest(ManifestFile);
-    Manifest["assets"][std::string(LogicalKey)] = ManifestAssetEntry(ContentHash, Kind);
-    if (core::Result<void> Written = WriteManifest(ManifestFile, Manifest); !Written) {
+    core::Result<core::Json> Manifest = LoadManifest(ManifestFile);
+    if (!Manifest) {
+        return core::Fail(Manifest.error().WithContext("failed reading manifest"));
+    }
+    (*Manifest)["assets"][std::string(LogicalKey)] = ManifestAssetEntry(ContentHash, Kind);
+    if (core::Result<void> Written = WriteManifest(ManifestFile, *Manifest); !Written) {
         return core::Fail(Written.error().WithContext("failed writing manifest"));
     }
     return Result;

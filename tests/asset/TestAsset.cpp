@@ -708,7 +708,7 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
         REQUIRE(Assets.ReloadManifest("cooked/asset_manifest.json"));
     };
 
-    // 1. Craft a malformed Texture .passet with MipLevel = 99 (>= 32 shift UB) -> must fail safely!
+    // 1u << MipLevel is undefined from 32 on.
     plana::asset::TextureHeaderBinaryDescription BadTextureHdr{};
     BadTextureHdr.Width = 4;
     BadTextureHdr.Height = 4;
@@ -803,7 +803,6 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
     REQUIRE(ForgedHandle.IsValid());
     REQUIRE(Assets.GetMeshState(ForgedHandle.Get()) == plana::asset::AssetLoadState::Failed);
 
-    // 2c. A skeleton whose MMD rig chunk is not rig JSON fails to load instead of dropping the rig.
     const plana::asset::SkeletonHeaderBinaryDescription RigSkeletonHdr{.JointCount = 1u};
     const plana::asset::SkeletonJointBinaryDescription RigRootJoint{};
     const std::string BrokenRigText = "not rig json";
@@ -870,6 +869,10 @@ TEST_CASE("AssetManager rejects corrupted .passet containers and deduplicates al
     REQUIRE(LoadedOdd != nullptr);
     REQUIRE(LoadedOdd->Mips.size() >= 3u);
     REQUIRE(LoadedOdd->Mips.back().Pixels[0] > 30u);
+
+    RouteCookedFile("engine://textures/odd_alias", CookedRelative);
+    const plana::asset::TextureLease Alias = Assets.LoadTextureSync("engine://textures/odd_alias");
+    CHECK(Alias.Get() == H1.Get());
 
     H1.Reset();
 #endif
@@ -1189,7 +1192,7 @@ TEST_CASE("AssetManager reads the cooked manifest and rejects a malformed one", 
     CHECK(RejectsManifest("/assets/engine:~1~1models~1kit~1mesh0/cooked_path", 7));
     CHECK(RejectsManifest("/assets/engine:~1~1models~1kit~1mesh2", plana::core::Json{{"kind", "Mesh"}}));
     plana::core::Json NoNodes = Manifest;
-    REQUIRE(NoNodes["models"]["engine://models/kit"].Erase("nodes"));
+    NoNodes["models"]["engine://models/kit"].Erase("nodes");
     REQUIRE(Vfs.WriteTextAtomic("cooked/broken_manifest.json", plana::core::ToCompactJsonText(NoNodes)));
     CHECK_FALSE(Assets.ReloadManifest("cooked/broken_manifest.json"));
     CHECK(Assets.ResolveCookedPath("engine://models/kit/mesh0") == "cooked/mesh0.passet");

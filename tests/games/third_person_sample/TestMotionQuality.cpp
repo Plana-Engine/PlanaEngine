@@ -1,15 +1,6 @@
-// Motion quality of the Third Person Sample player, measured on the CPU with no window: the player is driven with
-// stick input like a person plays it (idle, walk, sprint, start, stop, turns, stairs, slopes) and every tick its
-// bones are read after animation and IK. Every scenario starts its animation over; the flat ones run once per start
-// time in StartStandTicks and report the mean. The numbers (foot slide, feet in or above the ground, joint jerk,
-// response times, knee/foot/palm directions and left/right symmetry) of each committed locomotion variant
-// (tests/games/third_person_sample/motion_variants/<id>.variant.json: player component fields, tuning patches) are
-// printed as a table (and added to the GitHub job summary in CI); no number fails the test, since how natural motion
-// looks is judged by video. Every largest-value number also names its worst moment: the scenario time, the start time
-// it happened in and the animation playing then (the clip motion matching chose, or the heaviest blend space clip).
-// With PLANA_MOTION_RESULT_DIR set, each variant also writes its numbers and worst moments to
-// <dir>/<variant id>.metrics.json for scripts to compare runs; PLANA_MOTION_VARIANTS_DIR measures experimental
-// variants from another folder the same way.
+// No number here fails the test: how natural motion looks is judged by video.
+// PLANA_MOTION_RESULT_DIR also writes each variant's numbers to <dir>/<variant id>.metrics.json, and
+// PLANA_MOTION_VARIANTS_DIR measures the variants of another folder.
 
 #include <algorithm>
 #include <array>
@@ -847,7 +838,6 @@ void WriteResultFile(const test::MotionVariant& Variant, const MotionResults& Re
     );
 }
 
-// A Markdown table of the numbers: printed, and added to the GitHub job summary in CI.
 void PublishTable(const std::string& Table) {
     std::cout << Table << '\n';
     const std::string SummaryPath = platform::ReadEnvironmentVariable("GITHUB_STEP_SUMMARY");

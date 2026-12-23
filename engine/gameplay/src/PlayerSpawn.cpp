@@ -21,12 +21,9 @@ namespace {
     return Taken;
 }
 
-using EndPlayerJoinsWorld = world::SystemWorld<world::Reads<world::FixedTime>, world::Writes<JoinedPlayers>>;
+using EndPlayerJoinsWorld = world::SystemWorld<world::Reads<>, world::Writes<JoinedPlayers>>;
 
 void EndPlayerJoins(EndPlayerJoinsWorld& World) {
-    if (World.GetResource<world::FixedTime>().IsPaused()) {
-        return;
-    }
     if (auto* const Joined = World.TryGetResource<JoinedPlayers>()) {
         Joined->Players.clear();
     }

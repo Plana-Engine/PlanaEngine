@@ -869,10 +869,13 @@ i64 FindMotionFrame(const MotionDatabase& Database, u32 ClipIndex, f32 TimeSec) 
     return Best;
 }
 
-void RemoveMotionRoot(
+namespace {
+
+void MoveHipsInModel(
     const asset::SkeletonAssetData& Skeleton,
     i32 HipsJoint,
-    const MotionRoot& Root,
+    const core::Quat& Turn,
+    const core::Vec3& Move,
     std::span<const core::Mat4> ModelMatrices,
     std::vector<JointLocalTransform>& InOutLocalPoses
 ) {
@@ -880,10 +883,9 @@ void RemoveMotionRoot(
     if (!IsValidJointIndex(HipsJoint, JointCount)) {
         return;
     }
-    const core::Quat UndoYaw = glm::angleAxis(-Root.YawRad, core::Axis::Up);
     const core::Mat4& Hips = ModelMatrices[static_cast<usize>(HipsJoint)];
-    const core::Vec3 NewPosition = UndoYaw * (MatrixPosition(Hips) - Root.PositionM);
-    const core::Quat NewRotation = UndoYaw * core::ExtractRotation(Hips);
+    const core::Vec3 NewPosition = Turn * MatrixPosition(Hips) + Move;
+    const core::Quat NewRotation = Turn * core::ExtractRotation(Hips);
     const i32 Parent = Skeleton.Joints[static_cast<usize>(HipsJoint)].ParentIndex;
     core::Mat4 ParentModel{1.0f};
     if (IsValidJointIndex(Parent, JointCount)) {
@@ -893,6 +895,30 @@ void RemoveMotionRoot(
     JointLocalTransform& Local = InOutLocalPoses[static_cast<usize>(HipsJoint)];
     Local.Translation = core::Vec3{InverseParent * core::Vec4{NewPosition, 1.0f}};
     Local.Rotation = core::SafeNormalizeQuat(glm::inverse(core::ExtractRotation(ParentModel)) * NewRotation);
+}
+
+}  // namespace
+
+void RemoveMotionRoot(
+    const asset::SkeletonAssetData& Skeleton,
+    i32 HipsJoint,
+    const MotionRoot& Root,
+    std::span<const core::Mat4> ModelMatrices,
+    std::vector<JointLocalTransform>& InOutLocalPoses
+) {
+    const core::Quat UndoYaw = glm::angleAxis(-Root.YawRad, core::Axis::Up);
+    MoveHipsInModel(Skeleton, HipsJoint, UndoYaw, UndoYaw * -Root.PositionM, ModelMatrices, InOutLocalPoses);
+}
+
+void ApplyMotionRoot(
+    const asset::SkeletonAssetData& Skeleton,
+    i32 HipsJoint,
+    const MotionRoot& Root,
+    std::span<const core::Mat4> ModelMatrices,
+    std::vector<JointLocalTransform>& InOutLocalPoses
+) {
+    const core::Quat Yaw = glm::angleAxis(Root.YawRad, core::Axis::Up);
+    MoveHipsInModel(Skeleton, HipsJoint, Yaw, Root.PositionM, ModelMatrices, InOutLocalPoses);
 }
 
 }  // namespace plana::anim

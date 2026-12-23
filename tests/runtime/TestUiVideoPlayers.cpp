@@ -1,6 +1,3 @@
-// The runtime side of VideoNode: a shown Node plays its video with its sound, the picture follows the sound's cursor,
-// a Node not shown in a frame stops its video, and a video that ends asks once for its FinishedAction.
-
 #include <catch2/catch_test_macros.hpp>
 #include <map>
 #include <memory>
@@ -82,7 +79,7 @@ struct VideoTest {
     }
 
     void Mix(u32 Frames) {
-        (void)Audio.ReadFrames(Frames, {});
+        Audio.ReadFrames(Frames, {});
     }
 };
 
@@ -99,10 +96,10 @@ TEST_CASE("A shown VideoNode plays its picture and sound until no Node shows it"
     CHECK(Test.Players->EndFrame().empty());
 
     // The picture waits for the sound: no new upload until the mix reaches the next frame's time.
-    (void)Test.Show(1u);
+    Test.Show(1u);
     CHECK(Test.Textures.Uploads.at(Frame.LumaTextureIndex) == 1u);
     Test.Mix(HalfSecondFrames);
-    (void)Test.Show(1u);
+    Test.Show(1u);
     CHECK(Test.Textures.Uploads.at(Frame.LumaTextureIndex) == 2u);
     CHECK(Test.Players->EndFrame().empty());
 
@@ -128,10 +125,10 @@ TEST_CASE("A looping video starts its picture over with its sound and never fini
     const ui::UiVideoFrame Frame = Test.Show(1u, true).value_or(ui::UiVideoFrame{});
     REQUIRE(Frame.LumaTextureIndex != core::UiNoTexture);
     Test.Mix(HalfSecondFrames + (HalfSecondFrames / 2u));
-    (void)Test.Show(1u, true);
+    Test.Show(1u, true);
     const u32 BlueUploads = Test.Textures.Uploads.at(Frame.LumaTextureIndex);
     Test.Mix(HalfSecondFrames);
-    (void)Test.Show(1u, true);
+    Test.Show(1u, true);
     CHECK(Test.Textures.Uploads.at(Frame.LumaTextureIndex) == BlueUploads + 1u);
     CHECK(Test.Players->EndFrame().empty());
 }

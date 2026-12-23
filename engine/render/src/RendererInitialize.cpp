@@ -197,9 +197,12 @@ bool Renderer::ImplState::CreateAutoExposureBuffers() {
 
     const std::vector<u32> ZeroBins(256, 0u);
     const std::array<f32, 4> InitialExposure = {1.0f, 1.0f, 0.0f, 0.0f};
-    (void)RhiDevice
-        .UploadBufferData(AutoExposure.LuminanceHistogramBuffer, ZeroBins.data(), ZeroBins.size() * sizeof(u32));
-    (void)RhiDevice.UploadBufferData(AutoExposure.ExposureStateBuffer, InitialExposure.data(), sizeof(InitialExposure));
+    if (!RhiDevice
+             .UploadBufferData(AutoExposure.LuminanceHistogramBuffer, ZeroBins.data(), ZeroBins.size() * sizeof(u32)) ||
+        !RhiDevice
+             .UploadBufferData(AutoExposure.ExposureStateBuffer, InitialExposure.data(), sizeof(InitialExposure))) {
+        return false;
+    }
     AutoExposure.HistogramBindless = RhiDevice.RegisterBindlessStorageBuffer(AutoExposure.LuminanceHistogramBuffer);
     AutoExposure.ExposureBindless = RhiDevice.RegisterBindlessStorageBuffer(AutoExposure.ExposureStateBuffer);
     AutoExposure.LuminanceGridBindless = RhiDevice.RegisterBindlessStorageBuffer(AutoExposure.LuminanceGridBuffer);

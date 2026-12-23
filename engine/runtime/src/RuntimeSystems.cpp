@@ -55,7 +55,7 @@ core::Result<void> Runtime::RegisterGameAndSystems(
         gameplay::GameComponentRegistrar Components(TargetWorld);
         Module->OnRegisterComponents(Components);
     }
-    (void)Systems.RemoveSystemsWithPrefix("");
+    Systems.RemoveSystemsWithPrefix("");
     std::optional<core::Error> FirstFailure;
 
     const auto AddModule = [&](const core::Result<void>& Added) {
@@ -91,7 +91,7 @@ core::Result<void> Runtime::RegisterGameAndSystems(
     if (Module != nullptr) {
         TargetWorld.SetService(Self->GamePhysicsService);
     } else {
-        (void)TargetWorld.RemoveResource<gameplay::GamePhysics>();
+        TargetWorld.RemoveResource<gameplay::GamePhysics>();
     }
     if (!FirstFailure && Module != nullptr) {
         gameplay::GameSystemRegistrar Registrar(

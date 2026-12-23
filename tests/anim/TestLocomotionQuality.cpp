@@ -1054,6 +1054,40 @@ TEST_CASE("Crouching sinks the hips over planted feet and stands back up", "[ani
     CHECK(ModelPosition(Model, 0).y == Catch::Approx(Hips.y).margin(0.01));
 }
 
+TEST_CASE("Crouching keeps the arms hanging whether or not the head is held up", "[anim][crouch]") {
+    asset::SkeletonAssetData Skeleton = MakeLegSkeleton();
+    anim::LocomotionJointIndices Joints = LegJoints();
+    asset::SkeletonJointDescription Arm;
+    Arm.Name = "LeftUpperArm";
+    Arm.ParentIndex = Joints.Chest;
+    Joints.LeftUpperArm = static_cast<i32>(Skeleton.Joints.size());
+    Skeleton.Joints.push_back(Arm);
+
+    const auto CrouchedArmRotation = [&](f32 HeadUpFraction) {
+        anim::LocomotionAdjustmentState State;
+        std::vector<core::Mat4> Model;
+        std::vector<core::Mat4> Skinning;
+        std::vector<u8> Visit;
+        std::vector<anim::JointLocalTransform> Pose = BindPose(Skeleton);
+        anim::ComputeModelAndSkinningMatrices(Skeleton, Pose, Model, Skinning, Visit);
+        anim::ApplyCrouchPose(
+            Skeleton,
+            Joints,
+            anim::CrouchPoseComponent{.HeadUpFraction = HeadUpFraction},
+            anim::LocomotionFrameInfo{.DeltaSec = 1.0f, .Crouching = true},
+            State,
+            Pose,
+            Model,
+            Skinning,
+            Visit
+        );
+        return Pose[static_cast<usize>(Joints.LeftUpperArm)].Rotation;
+    };
+    const core::Quat HeadUp = CrouchedArmRotation(0.75f);
+    CHECK(HeadUp != BindPose(Skeleton).back().Rotation);
+    CHECK(CrouchedArmRotation(0.0f) == HeadUp);
+}
+
 TEST_CASE("Stride warping points forward steps along a sideways travel", "[anim][stride]") {
     const asset::SkeletonAssetData Skeleton = MakeLegSkeleton();
     anim::LocomotionAdjustmentState State;

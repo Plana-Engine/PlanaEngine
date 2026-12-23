@@ -91,7 +91,7 @@ TEST_CASE("UI frame timing with 1000 nodes", "[ui][perf]") {
     ui::UiWorld Ui;
     REQUIRE(ui::RegisterUi(Ui));
     REQUIRE(BuildThousandNodes(Ui.GetWorld()) == 1000u);
-    (void)MeasureUpdateMs(Ui);
+    MeasureUpdateMs(Ui);
     f64 UnchangedMs = 1.0e9;
     f64 ChangedMs = 1.0e9;
     for (u32 Run = 0; Run < 5; ++Run) {
@@ -142,7 +142,7 @@ TEST_CASE("UI frame timing with 500 text nodes", "[ui][perf][text]") {
         ui::UiWorld Fresh(ui::UiWorldConfig{.ReadFile = test::MakeContentFileReader()});
         REQUIRE(ui::RegisterUi(Fresh));
         BuildTextNodes(Fresh, 10);
-        (void)MeasureUpdateMs(Fresh);
+        MeasureUpdateMs(Fresh);
         BuildTextNodes(Fresh, 500);
         FirstMs = std::min(FirstMs, MeasureUpdateMs(Fresh));
         REQUIRE(Fresh.GetDrawList().Commands.size() == 510u);
@@ -151,7 +151,7 @@ TEST_CASE("UI frame timing with 500 text nodes", "[ui][perf][text]") {
     ui::UiWorld Ui(ui::UiWorldConfig{.ReadFile = test::MakeContentFileReader()});
     REQUIRE(ui::RegisterUi(Ui));
     BuildTextNodes(Ui, 500);
-    (void)MeasureUpdateMs(Ui);
+    MeasureUpdateMs(Ui);
     f64 UnchangedMs = 1.0e9;
     for (u32 Run = 0; Run < 5; ++Run) {
         UnchangedMs = std::min(UnchangedMs, MeasureUpdateMs(Ui));
@@ -201,7 +201,7 @@ TEST_CASE("UI frame timing with 1000 bindings changing every frame", "[ui][perf]
     });
     Ui.GetWorld().ApplyCommands();
     REQUIRE(Bound == 949u);
-    (void)MeasureUpdateMs(Ui);
+    MeasureUpdateMs(Ui);
 
     f64 BoundMs = 1.0e9;
     for (u32 Run = 0; Run < 5; ++Run) {
@@ -239,7 +239,7 @@ TEST_CASE("UI frame timing with a 1000-row list scrolling every frame", "[ui][pe
         );
         Entities.AddOrReplace<ui::PanelComponent>(RowEntity, ui::PanelComponent{.Style = "gray"_id});
     }
-    (void)MeasureUpdateMs(Ui);
+    MeasureUpdateMs(Ui);
 
     f64 ScrolledMs = 1.0e9;
     for (u32 Run = 0; Run < 5; ++Run) {

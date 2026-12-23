@@ -76,9 +76,11 @@ def main() -> int:
         elif in_hunk and plain_line.startswith("+") and gpu_failure_file:
             code = plain_line[1:].strip()
             if in_gpu_failure or code.startswith(GPU_FAILURE_START):
-                in_gpu_failure = not code.endswith(";")
+                in_gpu_failure = True
                 plain_line = " " + plain_line[1:]
                 gpu_failures += 1
+        if plain_line.endswith(";") and not plain_line.startswith("-"):
+            in_gpu_failure = False
         result.append(plain_line)
     with open(output_path, "w", encoding="utf-8", newline="\n") as output:
         output.write("\n".join(result))

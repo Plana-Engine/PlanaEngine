@@ -436,7 +436,7 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ~/.cache/vcpkg/archives
-          key: vcpkg-linux-clang19-${{ steps.runner-image.outputs.version }}-${{ hashFiles('vcpkg.json') }}
+          key: vcpkg-linux-clang19-${{ steps.runner-image.outputs.version }}-${{ hashFiles('vcpkg.json', 'cmake/vcpkg-overlays/**') }}
           restore-keys: |
             vcpkg-linux-clang19-${{ steps.runner-image.outputs.version }}-
 

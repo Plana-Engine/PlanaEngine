@@ -139,6 +139,40 @@ TEST_CASE("SystemScheduler orders systems by After/Before with registration-orde
     CHECK(Log == std::vector<std::string>{"engine.input", "game.a", "game.c", "game.d", "game.b", "engine.anim"});
 }
 
+TEST_CASE("SystemScheduler stops a tick system in a pause unless it says it runs on", "[world][ecs][scheduler]") {
+    using namespace plana;
+    using world::WhilePaused;
+    world::World World;
+    world::SystemScheduler Systems;
+    std::vector<std::string> Ran;
+    const auto Add = [&](const char* Name, world::SystemStage Stage, WhilePaused InPause) {
+        REQUIRE(Systems.AddSystem({
+            .Name = Name,
+            .Stage = Stage,
+            .InPause = InPause,
+            .Run = [&Ran, Name](world::SystemContext&) {
+                Ran.emplace_back(Name);
+            },
+        }));
+    };
+    Add("play", world::SystemStage::Gameplay, WhilePaused::Stops);
+    Add("menu", world::SystemStage::Gameplay, WhilePaused::RunsInGamePause);
+    Add("sync", world::SystemStage::Gameplay, WhilePaused::RunsInAnyPause);
+    Add("draw", world::SystemStage::Extract, WhilePaused::Stops);
+    const auto RunWith = [&](const world::FixedTime& Time) {
+        World.SetResource(Time);
+        Ran.clear();
+        world::SystemContext Context{.TargetWorld = &World};
+        REQUIRE(Systems.RunStage(world::SystemStage::Gameplay, Context));
+        REQUIRE(Systems.RunStage(world::SystemStage::Extract, Context));
+        return Ran;
+    };
+
+    CHECK(RunWith({}) == std::vector<std::string>{"play", "menu", "sync", "draw"});
+    CHECK(RunWith({.DeltaSec = 0.0f, .PausedByGame = true}) == std::vector<std::string>{"menu", "sync", "draw"});
+    CHECK(RunWith({.DeltaSec = 0.0f}) == std::vector<std::string>{"sync", "draw"});
+}
+
 TEST_CASE("SystemScheduler rejects invalid registrations and unbuildable schedules", "[world][ecs][scheduler]") {
     std::vector<std::string> Log;
     std::string Error;
@@ -300,7 +334,7 @@ TEST_CASE("SystemScheduler systems read and write World components and resources
     TargetWorld.Clear();
     CHECK(TargetWorld.HasResource<StepClock>());
     CHECK(TargetWorld.Inspect().Find("resource_count")->AsU64() == 3u);  // TransformSyncCache, StepClock and FixedTime
-    CHECK(TargetWorld.RemoveResource<StepClock>());
+    TargetWorld.RemoveResource<StepClock>();
     CHECK_FALSE(TargetWorld.HasResource<StepClock>());
     CHECK(TargetWorld.TryGetResource<StepClock>() == nullptr);
 }
@@ -778,7 +812,7 @@ TEST_CASE("SystemScheduler runs another World kind's stages by their own rules",
         .Before = {"panel.flush"},
         .Run = [Panel](PanelScheduler::ContextType& Context) {
             Context.TargetWorld->GetCommands().Despawn(Panel);
-            (void)Context.TargetWorld->Spawn("Popup");
+            CHECK(Context.TargetWorld->Spawn("Popup").IsValid());
         },
     };
     const bool AddedSpawner = Scheduler.AddSystem(std::move(Spawner)).has_value();

@@ -352,7 +352,7 @@ void CommandList::BuildTopLevelAccelerationStructure(
         std::memcpy(&Mapped[Count], &Record, sizeof(Record));
         ++Count;
     }
-    (void)vmaFlushAllocation(State.Allocator, Records->Allocation, 0, VK_WHOLE_SIZE);
+    vmaFlushAllocation(State.Allocator, Records->Allocation, 0, VK_WHOLE_SIZE);
 
     auto* Command = static_cast<VkCommandBuffer>(NativeCommand);
     RecordMemoryBarrier(

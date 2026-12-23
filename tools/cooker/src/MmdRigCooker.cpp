@@ -55,7 +55,7 @@ struct MmdSource {
 
 void SkipKeysReadElsewhere(core::JsonObjectReader& Reader, std::initializer_list<std::string_view> Keys) {
     for (const std::string_view Key : Keys) {
-        (void)Reader.Find(Key);
+        Reader.Skip(Key);
     }
 }
 

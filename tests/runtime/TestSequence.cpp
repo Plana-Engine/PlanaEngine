@@ -1,7 +1,3 @@
-// Sequences (plana/world/SequencePlayer.h, plana/runtime/SequenceFormat.h): runtime.sequences plays a .sequence.json's
-// tracks on the entities its player links them to, against the audio clock; a SequencePlayRequest starts, seeks and
-// pauses it; a running cutscene takes the view and the players' input and gives both back at its end.
-
 #include <array>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -140,7 +136,7 @@ struct Stage {
             Config.ContentRootDirectory = std::string(ContentRoot);
         }
         REQUIRE(Engine.Initialize(Config));
-        (void)Engine.GetAssetManager().RegisterMemoryAnimation(ClipPath, std::move(Clip));
+        Engine.GetAssetManager().RegisterMemoryAnimation(ClipPath, std::move(Clip));
         world::World& World = Engine.GetWorld();
         Camera = World.Spawn("TimelineCamera");
         World.AddOrReplace<world::TransformComponent>(Camera);
@@ -577,7 +573,7 @@ TEST_CASE("Sequence drives its performer without overwriting the authored settin
     CHECK(World.Get<anim::AnimationGraphPlayerComponent>(Dancer).Graph.GetPath() == test::BlendSpaceGraph);
     CHECK(World.Get<anim::ExpressionComponent>(Dancer).AutoBlinkEnabled);
 
-    REQUIRE(World.Remove<world::SequencePlayerComponent>(S.Player));
+    World.Remove<world::SequencePlayerComponent>(S.Player);
     REQUIRE(S.Engine.StepFrames(1) == 1ULL);
     CHECK_FALSE(World.Get<anim::AnimatorRuntimeComponent>(Dancer).ExternalDriveApplied);
     CHECK(World.Has<anim::AnimationGraphPlayerComponent>(Dancer));
@@ -598,7 +594,7 @@ TEST_CASE("Sequence pose holds through zero-dt refreshes between ticks", "[runti
             .BindTranslation = core::Vec3{0.0f, 1.0f, 0.0f}
         }
     );
-    (void)Assets.RegisterMemorySkeleton("engine://test_sequence/skeleton", Skeleton);
+    Assets.RegisterMemorySkeleton("engine://test_sequence/skeleton", Skeleton);
     asset::AnimationAssetData Dance{};
     Dance.LogicalPath = "engine://test_sequence/dance";
     Dance.ClipName = "dance";
@@ -611,7 +607,7 @@ TEST_CASE("Sequence pose holds through zero-dt refreshes between ticks", "[runti
     Slide.Interpolation = asset::AnimationInterpolation::Linear;
     Slide.SampleCount = 2u;
     Dance.Channels.push_back(Slide);
-    (void)Assets.RegisterMemoryAnimation("engine://test_sequence/dance", Dance);
+    Assets.RegisterMemoryAnimation("engine://test_sequence/dance", Dance);
 
     world::World& World = S.Engine.GetWorld();
     const world::EntityId Dancer = World.Spawn("Dancer");
@@ -637,7 +633,7 @@ TEST_CASE("Sequence pose holds through zero-dt refreshes between ticks", "[runti
     test::RunAnimationTick(S.Engine.GetAnimationEngine(), World, Assets, S.Engine.GetJobSystem(), 0.0f);
     CHECK(HipsX() == Catch::Approx(TickX).margin(1e-4f));
 
-    REQUIRE(World.Remove<world::SequencePlayerComponent>(S.Player));
+    World.Remove<world::SequencePlayerComponent>(S.Player);
     REQUIRE(S.Engine.StepFrames(1) == 1ULL);
     CHECK_FALSE(World.Get<anim::AnimatorRuntimeComponent>(Dancer).ExternalDriveApplied);
     CHECK(HipsX() == Catch::Approx(0.0f).margin(1e-4f));

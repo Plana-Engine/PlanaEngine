@@ -124,8 +124,14 @@ Json FieldDescriptor::BuildJsonSchema() const {
 
     if (HasRange()) {
         Json* Target = &Schema;
-        while ((*Target)["type"] == "array") {
-            Target = &(*Target)["items"];
+        for (;;) {
+            if (Target->Contains("anyOf")) {
+                Target = &(*Target)["anyOf"][usize{0}];
+            } else if (std::as_const(*Target)["type"] == "array") {
+                Target = &(*Target)["items"];
+            } else {
+                break;
+            }
         }
         if (Minimum.has_value()) {
             (*Target)["minimum"] = *Minimum;
@@ -334,9 +340,9 @@ Result<void> TypeDescriptor::PatchFromJson(void* Instance, const Json& PatchJson
     };
 
     if (RunTransactional) {
-        (void)RunTransactional(Instance, ApplyWrites);
+        RunTransactional(Instance, ApplyWrites);
     } else {
-        (void)ApplyWrites(Instance);
+        ApplyWrites(Instance);
     }
     return Written;
 }

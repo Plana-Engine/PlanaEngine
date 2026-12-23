@@ -1,6 +1,3 @@
-// Third Person Sample movement test stations (game://scenes/third_person_sample.scene.json): ledges around
-// the step-up height, drop platforms and a slope steeper than the walkable limit.
-
 #include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
@@ -208,7 +205,7 @@ TEST_CASE(
         render::ImageRgba8 Image;
         REQUIRE(Session.Engine.RenderAndCaptureOffscreen(Image, true));
         CHECK_FALSE(Image.Pixels.empty());
-        (void)test::SaveTestImage(std::format("third_person_stations_{}", Name), Image);
+        test::SaveTestImage(std::format("third_person_stations_{}", Name), Image);
     };
 
     Session.PlacePlayer(core::WorldPosition64{LedgeXM(1), LedgeHeightsM[1] + 0.05, LedgeStartZM - 1.0}, 0.0f);
@@ -227,7 +224,7 @@ TEST_CASE(
     for (i32 Frame = 0; Frame < 120 && Session.PlayerCharacter().IsGrounded; ++Frame) {
         Session.Step(1, true);
     }
-    (void)StepUntilGrounded(Session, 120, true);
+    CHECK(StepUntilGrounded(Session, 120, true) >= 0);
     Session.Step(3);
     Capture("drop_3m_landing");
 

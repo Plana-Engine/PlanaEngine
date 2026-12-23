@@ -84,8 +84,8 @@ struct BehaviorRuntimeComponent {
     using RuntimeOf = BehaviorComponent;
 
     core::StringId State;
-    u32 StateTicks = 0;
-    u32 SinceSeenTicks = 0;
+    f32 StateSec = 0.0f;
+    f32 SinceSeenSec = 0.0f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

@@ -225,10 +225,10 @@ if(PLANA_ENFORCE_STYLE AND PLANA_CLANG_TIDY_ON_COMPILE AND PLANA_CLANG_TIDY_EXE)
     unset(_plana_tidy_cache_dir)
 endif()
 if(PLANA_ENFORCE_STYLE AND PLANA_CLANG_TIDY_ON_COMPILE AND NOT PLANA_CLANG_TIDY_EXE)
-    message(WARNING
-        "clang-tidy not found; identifier naming (AGENTS.md rule `names`), C-style cast (google-readability-casting), and auto (rule `auto-when-obvious`) checks are "
-        "skipped in this build. Install clang-tidy 22 (Visual Studio \"C++ Clang tools\" or pip install clang-tidy) "
-        "and reconfigure.")
+    message(FATAL_ERROR
+        "clang-tidy not found, so this build cannot check naming, casts and `auto`. Install clang-tidy 22 (Visual Studio "
+        "\"C++ Clang tools\" component or pip install clang-tidy==22.1.8) and reconfigure, or configure with "
+        "-DPLANA_CLANG_TIDY_ON_COMPILE=OFF to build without it.")
 endif()
 
 # Unified output directories for fast binary & DLL co-location on Windows

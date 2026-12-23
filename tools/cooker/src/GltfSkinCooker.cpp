@@ -22,7 +22,6 @@ namespace plana::cooker {
 
 namespace {
 
-// glTF node transform (TRS or matrix) as one local bind matrix.
 core::Mat4 ExtractNodeLocalMatrix(const fastgltf::Node& Node) {
     if (const auto* Trs = std::get_if<fastgltf::TRS>(&Node.transform)) {
         const core::Vec3 T{Trs->translation[0], Trs->translation[1], Trs->translation[2]};
@@ -62,7 +61,7 @@ void DecomposeTrs(const core::Mat4& Matrix, core::Vec3& OutT, core::Quat& OutR, 
     core::Mat3 Rotation3{Column0 / Sx, Column1 / Sy, Column2 / Sz};
     if (glm::determinant(Rotation3) < 0.0f) {
         Sx = -Sx;
-        Rotation3[0] = -Rotation3[0];
+        Rotation3[0] = Column0 / Sx;
     }
     OutS = core::Vec3{Sx, Sy, Sz};
     OutR = glm::normalize(glm::quat_cast(Rotation3));
@@ -234,7 +233,6 @@ core::Result<void> GltfCookJob::AnalyzeNodesAndSkins() {
             }
         }
 
-        // Shared with the VMD cooker, which targets joints by index in this order.
         SkeletonJointOrder Order = BuildSkeletonJointOrder(
             {.NodeParents = NodeParentIndices,
              .SkinJoints = SkinJoints,
@@ -359,7 +357,6 @@ core::Result<void> GltfCookJob::CookSkeletonAndAvatar() {
             CookedSkinPaths[SkinIndex] = PrimarySkeletonKey;
         }
 
-        // Generate & write calibrated Humanoid Avatar (.avatar.json) when humanoid bones exist.
         const std::filesystem::path SidecarAvatar = BaseDirectory / (Stem + ".avatar.json");
         SkeletonData.LogicalPath = PrimarySkeletonKey;
         CookedAvatar = BuildCookedHumanoidAvatar(

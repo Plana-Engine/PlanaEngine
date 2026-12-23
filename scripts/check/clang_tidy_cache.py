@@ -17,8 +17,8 @@ Every path under the source tree (the build directory included) is stored with t
 placeholder, in the key, the listed includes and the stored output, so git worktrees of one repository share entries.
 
 Known gaps: a header that only clang-tidy's parser includes (e.g. under `#if defined(__clang__)` with GCC), or a
-new header that would now shadow a listed one earlier on the include path, is not seen. CI therefore runs main
-pushes with an empty cache, which checks every file with clang-tidy again.
+new header that would now shadow a listed one earlier on the include path, is not seen. CI's nightly
+run therefore starts with an empty cache, which checks every file with clang-tidy again.
 
 Optional CI diagnostics: PLANA_CLANG_TIDY_CACHE_STATS gets one 'h' (hit) or 'm' (miss) per call, and
 PLANA_CLANG_TIDY_CACHE_LOG one line per miss saying why.

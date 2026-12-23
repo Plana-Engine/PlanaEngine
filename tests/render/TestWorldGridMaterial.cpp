@@ -78,13 +78,10 @@ TEST_CASE("The grid material keeps its square size in meters whatever the floor'
     INFO("checker scaled: " << CheckerScaled);
     INFO("grid scaled up: " << GridScaledUp << ", down: " << GridScaledDown);
     INFO("grid vs checker: " << GridVsChecker << ", grid density: " << GridDensity);
-    // Scaling a checker floor stretches its squares; the grid stays put.
     CHECK(CheckerScaled > 0.02);
     CHECK(GridScaledUp < 0.002);
     CHECK(GridScaledDown < 0.002);
-    // A centered floor converted at its square density draws the checker it had before.
     CHECK(GridVsChecker < 0.002);
-    // The UV scale still sets the squares per meter.
     CHECK(GridDensity > 0.02);
 
     const rhi::ValidationStats Validation = Engine.TryGetRenderer()->GetDevice().GetValidationStats();
@@ -119,7 +116,6 @@ TEST_CASE("The grid material looks the same 30 km from the world origin", "[rend
         Edited.Scale = core::Vec3{400.0f, 1.0f, 400.0f};
         World.Set(Floor, Edited);
     }
-    // Standing on the floor and looking along it, so the squares run from under the camera to the horizon.
     auto CameraTransform = World.Get<world::TransformComponent>(Camera);
     CameraTransform.Position = core::WorldPosition64{0.37, 1.7, 0.61};
     CameraTransform.Rotation = core::QuatFromPitchYawRollDeg(core::Vec3{-12.0f, 30.0f, 0.0f});

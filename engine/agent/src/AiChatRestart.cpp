@@ -150,8 +150,8 @@ core::Result<void> AiChatRebuild::Start(
 }
 
 std::optional<AiChatRebuildResult> AiChatRebuild::TakeResult() {
-    (void)Build.TakeOutputLines();
-    (void)Build.TakeErrorLines();
+    Build.TakeOutputLines();
+    Build.TakeErrorLines();
     const std::optional<i32> ExitCode = Build.GetExitCode();
     if (!ExitCode.has_value()) {
         return std::nullopt;

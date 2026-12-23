@@ -74,7 +74,7 @@ std::wstring Utf8ToWide(std::string_view Text) {
     }
     const i32 Needed = MultiByteToWideChar(CP_UTF8, 0, Text.data(), static_cast<i32>(Text.size()), nullptr, 0);
     std::wstring Out(static_cast<std::size_t>(Needed), L'\0');
-    (void)MultiByteToWideChar(CP_UTF8, 0, Text.data(), static_cast<i32>(Text.size()), Out.data(), Needed);
+    MultiByteToWideChar(CP_UTF8, 0, Text.data(), static_cast<i32>(Text.size()), Out.data(), Needed);
     return Out;
 }
 
@@ -109,7 +109,7 @@ core::Result<PROCESS_INFORMATION> CreateProcessWithStandardHandles(
     };
 
     SIZE_T AttributeBytes = 0;
-    (void)InitializeProcThreadAttributeList(nullptr, 1, 0, &AttributeBytes);
+    InitializeProcThreadAttributeList(nullptr, 1, 0, &AttributeBytes);
     std::vector<std::byte> AttributeStorage(AttributeBytes);
     auto* AttributeList = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(AttributeStorage.data());
     if (InitializeProcThreadAttributeList(AttributeList, 1, 0, &AttributeBytes) == FALSE) {
@@ -175,16 +175,7 @@ namespace {
     const i32 Needed =
         WideCharToMultiByte(CP_UTF8, 0, Text.data(), static_cast<i32>(Text.size()), nullptr, 0, nullptr, nullptr);
     std::string Out(static_cast<std::size_t>(Needed), '\0');
-    (void)WideCharToMultiByte(
-        CP_UTF8,
-        0,
-        Text.data(),
-        static_cast<i32>(Text.size()),
-        Out.data(),
-        Needed,
-        nullptr,
-        nullptr
-    );
+    WideCharToMultiByte(CP_UTF8, 0, Text.data(), static_cast<i32>(Text.size()), Out.data(), Needed, nullptr, nullptr);
     return Out;
 }
 

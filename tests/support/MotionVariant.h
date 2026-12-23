@@ -1,23 +1,7 @@
 #pragma once
 
-// One locomotion variant of the Third Person Sample player for the motion quality test (TestMotionQuality.cpp): which
-// fields of the player's components it changes (graph file, turn speed, transition half-life), which fields of that
-// graph and which tuning fields, read from a <id>.variant.json file. The committed setups live in
-// tests/games/third_person_sample/motion_variants/; experiments live anywhere else (scratch/variants/<date>/) and run
-// with PLANA_MOTION_VARIANTS_DIR.
-//
-//   {
-//       "title": "Hybrid, softer capsule turn",
-//       "player_components": {                            // the agent's entity_patch on the player
-//           "AnimationGraphPlayer": {"graph": "engine://animation_graphs/humanoid_hybrid.animgraph.json"}, "Animator":
-//           {"transition_half_life_sec": 0.1}, "CharacterController": {"turn_speed_deg_per_sec": 450.0}
-//       },
-//       "flat_only": true,                                // skip stairs and slopes
-//       "tuning_patches": [                               // the agent's tuning_patch, applied in order
-//           {"domain": "animation", "fields": {"lod_enabled": false}}
-//       ],
-//       "graph_patch": {"blend_weight_half_life_sec": 0.1}  // merged over the player's graph file
-//   }
+// Committed variants live in tests/games/third_person_sample/motion_variants/; experiments live in
+// scratch/variants/<date>/ and run with PLANA_MOTION_VARIANTS_DIR.
 
 #include <algorithm>
 #include <filesystem>

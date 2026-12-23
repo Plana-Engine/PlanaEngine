@@ -1,5 +1,3 @@
-// Sound cue files (plana/audio/SoundCue.h): what they accept and refuse, and how a play picks its sound and volume.
-
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
