@@ -9,6 +9,7 @@
 #include "EntityLinkNames.h"
 #include "WorldEditor.h"
 #include "plana/agent/EditorCommandRegistry.h"
+#include "plana/asset/BuiltinPrimitives.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Math.h"
@@ -60,17 +61,25 @@ struct EntityLocalToWorldParams {
 struct EntitySpawnParams {
     std::string Name;
     std::string Uuid;
+    std::string Primitive;
     core::Json Components;
     std::optional<core::WorldPosition64> LookAt;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
-        static const core::TypeDescriptor Descriptor = core::TypeBuilder<EntitySpawnParams>()
-                                                           .Field("Name", &EntitySpawnParams::Name)
-                                                           .Field("Uuid", &EntitySpawnParams::Uuid)
-                                                           .Describe("Empty picks a new random uuid")
-                                                           .Field("Components", &EntitySpawnParams::Components)
-                                                           .Field("LookAt", &EntitySpawnParams::LookAt)
-                                                           .Build();
+        static const core::TypeDescriptor Descriptor =
+            core::TypeBuilder<EntitySpawnParams>()
+                .Field("Name", &EntitySpawnParams::Name)
+                .Field("Uuid", &EntitySpawnParams::Uuid)
+                .Describe("Empty picks a new random uuid")
+                .Field("Primitive", &EntitySpawnParams::Primitive)
+                .OneOf(asset::BuiltinPrimitiveMeshPaths)
+                .Describe(
+                    "Built-in shape to draw and collide with, 1 m wide: adds Transform, Mesh and a fitting Collider "
+                    "(none on an entity with a parent); components changes their fields"
+                )
+                .Field("Components", &EntitySpawnParams::Components)
+                .Field("LookAt", &EntitySpawnParams::LookAt)
+                .Build();
         return Descriptor;
     }
 };
@@ -388,7 +397,8 @@ core::Result<core::Json> HandleEntitySpawn(WorldEditor& Editor, const EntitySpaw
     if (!Components) {
         return core::Fail(std::move(Components).error());
     }
-    const core::Result<world::EntityId> Created = Editor.Spawn(Id, Params.Name, *Components, Params.LookAt);
+    const core::Result<world::EntityId> Created =
+        Editor.Spawn(Id, Params.Name, Params.Primitive, *Components, Params.LookAt);
     if (!Created) {
         return core::Fail(Created.error());
     }
