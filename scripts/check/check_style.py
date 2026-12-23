@@ -17,8 +17,12 @@ from __future__ import annotations
 import argparse
 import os
 import re
-import subprocess
 import sys
+from pathlib import Path
+
+sys.dont_write_bytecode = True  # importing a sibling script must leave no __pycache__
+
+import format_code  # noqa: E402
 
 CODE_ROOTS = ("engine", "tools", "games", "tests")
 CODE_EXTENSIONS = frozenset({".h", ".hpp", ".cpp", ".cc", ".cxx"})
@@ -420,38 +424,17 @@ def check_clang_format(source_root: str, code_files: list[str], executable: str,
     """Returns True when clang-format passes or is skipped due to a version mismatch."""
     if not executable or not os.path.exists(executable) or not code_files or not required_major:
         return True
-    version_completed = subprocess.run(
-        [executable, "--version"],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    version_text = version_completed.stdout.strip()
-    if f"version {required_major}." not in version_text:
+    major = format_code.clang_format_major(executable)
+    if major != required_major:
         print(
-            f"Warning: Skipping clang-format check: {executable} is not clang-format {required_major} "
-            f"({version_text}). Install clang-format 22.1.3 and reconfigure with -DPLANA_CLANG_FORMAT_EXE=<path>.",
+            f"Warning: Skipping clang-format check: {executable} is version {major}, not {required_major}. Install "
+            f"clang-format {format_code.CLANG_FORMAT_VERSION} and reconfigure with -DPLANA_CLANG_FORMAT_EXE=<path>.",
             file=sys.stderr,
         )
         return True
-    failed = False
-    batch_size = 100
-    for start in range(0, len(code_files), batch_size):
-        batch = code_files[start : start + batch_size]
-        completed = subprocess.run(
-            [executable, "--dry-run", "--Werror", *batch],
-            cwd=source_root,
-            check=False,
-        )
-        if completed.returncode != 0:
-            failed = True
-    if failed:
-        print(
-            "clang-format style violation(s) detected (AGENTS.md rule `mechanical-formatting`). Run "
-            "scripts/check/format.sh "
-            "(or scripts/check/format.ps1); never format C++ by hand.",
-            file=sys.stderr,
-        )
+    unformatted = format_code.unformatted_cpp(code_files, executable, Path(source_root))
+    if unformatted:
+        print(f"Not clang-formatted {format_code.HOW_TO_FIX}:\n" + "\n".join(unformatted), file=sys.stderr)
         return False
     return True
 

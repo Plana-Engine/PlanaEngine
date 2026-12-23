@@ -27,14 +27,19 @@ import sys
 import venv
 from pathlib import Path
 
-import format_json
+sys.dont_write_bytecode = True  # importing a sibling script must leave no __pycache__
+
+import format_code  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TOOLS_DIRECTORY = REPO_ROOT / "build" / "check_tools"
 VENV_DIRECTORY = TOOLS_DIRECTORY / "venv"
-PINNED_TOOLS = {"clang-format": "22.1.3", "clang-tidy": "22.1.8", "ruff": "0.16.9"}
+PINNED_TOOLS = {
+    "clang-format": format_code.CLANG_FORMAT_VERSION,
+    "clang-tidy": "22.1.8",
+    "ruff": format_code.RUFF_VERSION,
+}
 
-CPP_SUFFIXES = (".cpp", ".h", ".hpp", ".inl", ".cc")
 TIDY_ROOTS = ("engine/", "tools/", "tests/", "games/")
 # Same flags CMakeLists.txt gives clang-tidy: for an MSVC compile command the cl-only flags, for a
 # GCC one the GCC-only warning flags (-Wno-maybe-uninitialized), which clang-tidy would report as errors.
@@ -81,49 +86,15 @@ def changed_files(base: str) -> list[str]:
     return sorted(file for file in files if (REPO_ROOT / file).is_file())
 
 
-def run_status(command: list[str]) -> int:
-    return subprocess.run(command, cwd=REPO_ROOT, check=False).returncode
-
-
 def check_format(files: list[str]) -> bool:
-    cpp_files = [file for file in files if file.endswith(CPP_SUFFIXES)]
-    json_files = [file for file in files if format_json.is_formatted(file)]
-    python_files = [file for file in files if file.endswith(".py")]
-    markdown_files = [file for file in files if file.endswith(".md")]
-    passed = True
-    unformatted = []
-    for file in cpp_files:
-        if run_status([str(tool_path("clang-format")), "--dry-run", "--Werror", file]) != 0:
-            unformatted.append(file)
-    if unformatted:
-        print(f"  not clang-formatted: {', '.join(unformatted)}")
-        passed = False
-    if (
-        json_files
-        and run_status([sys.executable, "-B", "scripts/check/format_json.py", "--check", "--", *json_files]) != 0
-    ):
-        passed = False
-    if (
-        markdown_files
-        and run_status([sys.executable, "-B", "scripts/check/format_markdown.py", "--check", "--", *markdown_files])
-        != 0
-    ):
-        passed = False
-    if python_files:
-        ruff = str(tool_path("ruff"))
-        python_status = run_status([ruff, "format", "--no-cache", "--check", *python_files])
-        python_status |= run_status([ruff, "check", "--no-cache", *python_files])
-        python_status |= run_status([sys.executable, "-B", "scripts/check/check_python_names.py", "--", *python_files])
-        passed = passed and python_status == 0
-    checked = len(cpp_files) + len(json_files) + len(markdown_files) + len(python_files)
+    passed = format_code.format_files(files, True, str(tool_path("clang-format")), str(tool_path("ruff")))
     if not passed:
         print(
-            "check_changed_files: FAIL format (AGENTS.md rule `mechanical-formatting`): run "
-            "scripts/check/format.ps1 or "
-            f"scripts/check/format.sh with CLANG_FORMAT={tool_path('clang-format')} RUFF={tool_path('ruff')}"
+            "check_changed_files: FAIL format: run scripts/check/format.ps1 or scripts/check/format.sh with "
+            f"CLANG_FORMAT={tool_path('clang-format')} RUFF={tool_path('ruff')}"
         )
     else:
-        print(f"check_changed_files: PASS format ({checked} C++, JSON data, Markdown and Python files)")
+        print("check_changed_files: PASS format")
     return passed
 
 
@@ -213,7 +184,7 @@ def sources_reached(headers: list[str], deps: str, entries: list[dict], build_di
 
 
 def check_tidy(files: list[str], build_directory: Path, with_dependents: bool) -> bool:
-    tidy_files = [file for file in files if file.endswith(CPP_SUFFIXES) and file.startswith(TIDY_ROOTS)]
+    tidy_files = [file for file in files if file.endswith(format_code.CPP_SUFFIXES) and file.startswith(TIDY_ROOTS)]
     if not (build_directory / "compile_commands.json").is_file():
         missing = build_directory / "compile_commands.json"
         print(f"check_changed_files: FAIL clang-tidy: {missing} not found (configure first)")

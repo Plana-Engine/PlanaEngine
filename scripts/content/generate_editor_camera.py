@@ -11,23 +11,16 @@ faces local -Z (core::Axis::Forward) and the two film reels sit on +Y.
 Usage: python scripts/content/generate_editor_camera.py
 """
 
-import json
 import math
 import os
-import struct
+import sys
+
+sys.dont_write_bytecode = True  # Importing sibling scripts must not leave __pycache__ behind.
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from gltf_kit import MeshBuilder, pbr, write_gltf  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 MODEL_DIRECTORY = os.path.join(ROOT, "content", "models", "editor_camera")
-
-
-def pbr(base, metallic, roughness):
-    return {
-        "pbrMetallicRoughness": {
-            "baseColorFactor": [round(c, 6) for c in base] + [1.0],
-            "metallicFactor": metallic,
-            "roughnessFactor": roughness,
-        }
-    }
 
 
 def sub(a, b):
@@ -53,48 +46,34 @@ def normalize(v):
     return (v[0] / length, v[1] / length, v[2] / length)
 
 
-class MeshBuilder:
-    def __init__(self):
-        self.positions = []
-        self.normals = []
-        self.uvs = []
-        self.indices = []
+def add_polygon(mesh, corners, normal, uvs):
+    """Adds a convex flat polygon wound counter-clockwise when viewed from `normal`."""
+    n = normalize(normal)
+    base = len(mesh.positions)
+    for p, uv in zip(corners, uvs, strict=True):
+        mesh.vertex(p, n, uv)
+    face = cross(sub(corners[1], corners[0]), sub(corners[2], corners[0]))
+    reverse = dot(face, n) < 0.0
+    for i in range(1, len(corners) - 1):
+        if reverse:
+            mesh.indices.extend((base, base + i + 1, base + i))
+        else:
+            mesh.indices.extend((base, base + i, base + i + 1))
 
-    def vertex(self, position, normal, uv):
-        self.positions.append(tuple(float(c) for c in position))
-        self.normals.append(tuple(float(c) for c in normal))
-        self.uvs.append((float(uv[0]), float(uv[1])))
-        return len(self.positions) - 1
 
-    def polygon(self, corners, normal, uvs=None):
-        """Adds a convex flat polygon wound counter-clockwise when viewed from `normal`."""
-        n = normalize(normal)
-        if uvs is None:
-            uvs = [(0.0, 0.0)] * len(corners)
-        base = len(self.positions)
-        for p, uv in zip(corners, uvs, strict=True):
-            self.vertex(p, n, uv)
-        face = cross(sub(corners[1], corners[0]), sub(corners[2], corners[0]))
-        reverse = dot(face, n) < 0.0
-        for i in range(1, len(corners) - 1):
-            if reverse:
-                self.indices.extend((base, base + i + 1, base + i))
-            else:
-                self.indices.extend((base, base + i, base + i + 1))
-
-    def quad(self, corners, normal):
-        self.polygon(corners, normal, ((0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)))
+def add_quad(mesh, corners, normal):
+    add_polygon(mesh, corners, normal, ((0.0, 0.0), (1.0, 0.0), (1.0, 1.0), (0.0, 1.0)))
 
 
 def add_box(mesh, p_min, p_max):
     x0, y0, z0 = p_min
     x1, y1, z1 = p_max
-    mesh.quad(((x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)), (0.0, 0.0, 1.0))
-    mesh.quad(((x1, y0, z0), (x0, y0, z0), (x0, y1, z0), (x1, y1, z0)), (0.0, 0.0, -1.0))
-    mesh.quad(((x1, y0, z1), (x1, y0, z0), (x1, y1, z0), (x1, y1, z1)), (1.0, 0.0, 0.0))
-    mesh.quad(((x0, y0, z0), (x0, y0, z1), (x0, y1, z1), (x0, y1, z0)), (-1.0, 0.0, 0.0))
-    mesh.quad(((x0, y1, z1), (x1, y1, z1), (x1, y1, z0), (x0, y1, z0)), (0.0, 1.0, 0.0))
-    mesh.quad(((x0, y0, z0), (x1, y0, z0), (x1, y0, z1), (x0, y0, z1)), (0.0, -1.0, 0.0))
+    add_quad(mesh, ((x0, y0, z1), (x1, y0, z1), (x1, y1, z1), (x0, y1, z1)), (0.0, 0.0, 1.0))
+    add_quad(mesh, ((x1, y0, z0), (x0, y0, z0), (x0, y1, z0), (x1, y1, z0)), (0.0, 0.0, -1.0))
+    add_quad(mesh, ((x1, y0, z1), (x1, y0, z0), (x1, y1, z0), (x1, y1, z1)), (1.0, 0.0, 0.0))
+    add_quad(mesh, ((x0, y0, z0), (x0, y0, z1), (x0, y1, z1), (x0, y1, z0)), (-1.0, 0.0, 0.0))
+    add_quad(mesh, ((x0, y1, z1), (x1, y1, z1), (x1, y1, z0), (x0, y1, z0)), (0.0, 1.0, 0.0))
+    add_quad(mesh, ((x0, y0, z0), (x1, y0, z0), (x1, y0, z1), (x0, y0, z1)), (0.0, -1.0, 0.0))
 
 
 def add_frustum_z(mesh, back_z, front_z, back_min, back_max, front_min, front_max):
@@ -108,10 +87,10 @@ def add_frustum_z(mesh, back_z, front_z, back_min, back_max, front_min, front_ma
     f3 = (front_min[0], front_max[1], front_z)
 
     def side(a, b, c, d):
-        mesh.quad((a, b, c, d), cross(sub(b, a), sub(c, a)))
+        add_quad(mesh, (a, b, c, d), cross(sub(b, a), sub(c, a)))
 
-    mesh.quad((f0, f1, f2, f3), (0.0, 0.0, 1.0))
-    mesh.quad((b1, b0, b3, b2), (0.0, 0.0, -1.0))
+    add_quad(mesh, (f0, f1, f2, f3), (0.0, 0.0, 1.0))
+    add_quad(mesh, (b1, b0, b3, b2), (0.0, 0.0, -1.0))
     side(b1, f1, f2, b2)
     side(f0, b0, b3, f3)
     side(b3, b2, f2, f3)
@@ -138,8 +117,8 @@ def add_cylinder(mesh, center, axis, tangent_u, tangent_v, radius, half_length, 
         negative_ring.append((negative_end[0] + ox, negative_end[1] + oy, negative_end[2] + oz))
         cap_uvs.append((0.5 + 0.5 * ca, 0.5 + 0.5 * sa))
 
-    mesh.polygon(positive_ring, axis, cap_uvs)
-    mesh.polygon(negative_ring, (-ax, -ay, -az), cap_uvs)
+    add_polygon(mesh, positive_ring, axis, cap_uvs)
+    add_polygon(mesh, negative_ring, (-ax, -ay, -az), cap_uvs)
 
     for i in range(segments):
         nxt = (i + 1) % segments
@@ -160,7 +139,7 @@ def add_cylinder(mesh, center, axis, tangent_u, tangent_v, radius, half_length, 
             mesh.indices.extend((base, base + 1, base + 2, base, base + 2, base + 3))
 
 
-def build_parts():
+def build_primitives():
     """Returns (material_name, MeshBuilder) pairs sized directly in meters (facing +Z)."""
     body = MeshBuilder()
     # Main camera housing + rear eyepiece.
@@ -211,78 +190,9 @@ def build_materials():
     }
 
 
-def write_gltf(parts, materials):
-    binary = bytearray()
-    buffer_views = []
-    accessors = []
-    primitives = []
-    material_names = list(materials.keys())
-
-    def push_view(payload, target):
-        while len(binary) % 4 != 0:
-            binary.append(0)
-        buffer_views.append({"buffer": 0, "byteOffset": len(binary), "byteLength": len(payload), "target": target})
-        binary.extend(payload)
-        return len(buffer_views) - 1
-
-    def push_accessor(view, component_type, count, accessor_type, extra=None):
-        accessor = {"bufferView": view, "componentType": component_type, "count": count, "type": accessor_type}
-        if extra:
-            accessor.update(extra)
-        accessors.append(accessor)
-        return len(accessors) - 1
-
-    for material_name, mesh in parts:
-        count = len(mesh.positions)
-        mins = [round(min(p[i] for p in mesh.positions), 6) for i in range(3)]
-        maxs = [round(max(p[i] for p in mesh.positions), 6) for i in range(3)]
-        attributes = {
-            "POSITION": push_accessor(
-                push_view(b"".join(struct.pack("<3f", *p) for p in mesh.positions), 34962),
-                5126,
-                count,
-                "VEC3",
-                {"min": mins, "max": maxs},
-            ),
-            "NORMAL": push_accessor(
-                push_view(b"".join(struct.pack("<3f", *n) for n in mesh.normals), 34962), 5126, count, "VEC3"
-            ),
-            "TEXCOORD_0": push_accessor(
-                push_view(b"".join(struct.pack("<2f", *uv) for uv in mesh.uvs), 34962), 5126, count, "VEC2"
-            ),
-        }
-        indices = push_accessor(
-            push_view(b"".join(struct.pack("<I", i) for i in mesh.indices), 34963), 5125, len(mesh.indices), "SCALAR"
-        )
-        primitives.append(
-            {"attributes": attributes, "indices": indices, "material": material_names.index(material_name)}
-        )
-
-    gltf = {
-        "asset": {
-            "version": "2.0",
-            "generator": "PlanaEngine scripts/content/generate_editor_camera.py",
-            "copyright": "CC0-1.0",
-        },
-        "scene": 0,
-        "scenes": [{"name": "EditorCamera", "nodes": [0]}],
-        "nodes": [{"name": "EditorCamera", "mesh": 0}],
-        "meshes": [{"name": "EditorCamera", "primitives": primitives}],
-        "materials": [dict(name=name, **materials[name]) for name in material_names],
-        "buffers": [{"uri": "editor_camera.bin", "byteLength": len(binary)}],
-        "bufferViews": buffer_views,
-        "accessors": accessors,
-    }
-    os.makedirs(MODEL_DIRECTORY, exist_ok=True)
-    with open(os.path.join(MODEL_DIRECTORY, "editor_camera.bin"), "wb") as handle:
-        handle.write(bytes(binary))
-    with open(os.path.join(MODEL_DIRECTORY, "editor_camera.gltf"), "w", encoding="utf-8", newline="\n") as handle:
-        json.dump(gltf, handle, indent=1)
-        handle.write("\n")
-
-
 def main():
-    write_gltf(build_parts(), build_materials())
+    meshes = [("EditorCamera", build_primitives())]
+    write_gltf(MODEL_DIRECTORY, "editor_camera", "EditorCamera", meshes, build_materials())
     print(f"[generate_editor_camera] wrote {MODEL_DIRECTORY}")
 
 

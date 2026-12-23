@@ -30,12 +30,13 @@ cmake_version=$(cmake --version | head -n 1)
     echo "cmake: $cmake_version"
     # vcpkg hashes the PowerShell version into every port's ABI on Windows only.
     if [ "${1:-}" = "msvc" ]; then
-        pwsh_version=$(pwsh -NoProfile -Command '$PSVersionTable.PSVersion.ToString()' | tr -d '')
+        pwsh_version=$(pwsh -NoProfile -Command '$PSVersionTable.PSVersion.ToString()' | tr -d '\r')
         echo "pwsh: $pwsh_version"
     fi
     root="${VCPKG_INSTALLATION_ROOT:-}"
     if [ -n "$root" ] && [ -d "$root/scripts" ]; then
-        (cd "$root" && find scripts/ports.cmake scripts/toolchains triplets -maxdepth 1 -type f -name '*.cmake'             | LC_ALL=C sort | xargs sha256sum)
+        (cd "$root" && find scripts/ports.cmake scripts/toolchains triplets -maxdepth 1 -type f -name '*.cmake' |
+            LC_ALL=C sort | xargs sha256sum)
     else
         echo "vcpkg: none"
     fi
