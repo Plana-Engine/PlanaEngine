@@ -238,6 +238,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **주인 테스트** (AGENTS.md 규칙 `write-owner`): 그 값을 그리기 말고 다른 쪽(게임 규칙, 조회, 네트워크, 리플레이)도 알아야 하면 주인 모듈의 시스템이 계산해 컴포넌트에 둡니다.
   `render_extract`에는 그리기만을 위한 변환(보간, 거르기, GPU 형식)만 둡니다.
 - **게임 흐름과 일시정지**: 게임 상태는 enum 하나이고 `StateTransition` 단계에서만 바뀝니다.
+  게임 흐름은 `GameStart`가 있는 씬에서만 저절로 시작하므로, 새 레벨에 그 게임의 타이틀이 뜨지 않습니다.
   멈춤은 시간이 0인 틱이고, 도구가 멈추는 것과 게임이 멈추는 것(일시정지 상태)은 따로 걸립니다.
   멈춘 틱에는 게임 로직이 돌지 않고, 게임이 멈춘 틱에는 그 상태에 딸린 시스템(메뉴)만 돕니다.
   엔진 시스템도 멈추는 것이 기본이고, 멈춘 동안 돌아야 하는 시스템만 등록할 때 `InPause`로 밝힙니다.
@@ -348,6 +349,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | 하려는 일 | 명령 |
 | --- | --- |
 | 빌드 후 Editor / 실행기 메뉴 | `run_plana.bat` / `run_plana.bat menu` (에이전트는 `run_plana.bat -NonInteractive`) |
+| Visual Studio 솔루션 만들고 열기 | `open_solution.bat` (`build/visual-studio`, 커밋하지 않음) |
 | 게임을 Editor로 열기 | `scripts/dev/launcher.ps1 -Action game:<이름>` |
 | 새 게임 | `scripts/dev/new_game.py <이름>` |
 | 성능 게이트 (`windows-release`) | `scripts/capture/benchmark.ps1` |

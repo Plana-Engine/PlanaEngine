@@ -22,7 +22,12 @@ struct Renderer::ImplState {
     PipelineRegistry PipelineRecipes;
     RendererShaders Shaders;
     RendererPipelines Pipelines;
-    std::map<std::string, CustomSurfacePipelineSet, std::less<>> CustomSurfacePipelines;
+    // Only the surface pipelines, made when a debug view is first shown.
+    RendererPipelines DebugViewPipelines;
+    // Unset until then; false when they could not be made.
+    std::optional<bool> DebugViewPipelinesReady;
+    // By whether they have the debug views.
+    std::array<std::map<std::string, CustomSurfacePipelineSet, std::less<>>, 2> CustomSurfacePipelines;
     u64 ShaderReloadAttempts = 0;
     u64 ShaderReloadsApplied = 0;
     bool LastShaderReloadOk = true;
@@ -130,8 +135,10 @@ struct Renderer::ImplState {
 
     void EnsureTonyLut();
 
+    // The pipelines that draw surfaces in the visualization mode of the scene.
+    [[nodiscard]] const RendererPipelines& SelectSurfacePipelines();
     [[nodiscard]] const CustomSurfacePipelineSet* ResolveCustomSurfacePipelines(std::string_view CustomShaderPath);
-    void DestroyCustomSurfacePipelines();
+    void DestroySurfaceVariants();
 
     void UpdateColorLut(const RenderColorGradingSettings& Grading);
 
