@@ -185,7 +185,7 @@ void BuildMotionQuery(
 );
 
 struct MotionGaitQuery {
-    i32 Running = -1;
+    std::optional<bool> Running;
     f32 MismatchCost = 0.0f;
     f32 RunSpeedMps = 0.0f;
     bool FlightAlsoRuns = false;
@@ -200,7 +200,7 @@ struct MotionGaitQuery {
     const MotionPhaseRules& Rules
 ) noexcept;
 
-[[nodiscard]] bool IsSteadyGait(
+[[nodiscard]] bool HasNoGaitChangeAhead(
     const MotionTrajectoryQuery& Trajectory,
     f32 MaxTurnRad,
     const MotionPhaseRules& Rules

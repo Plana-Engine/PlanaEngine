@@ -85,19 +85,19 @@ void BlendStateTransition(EvaluationWorkItem& Item, f32 PlaybackDeltaSec) {
     f32 HalfLifeSec = Animation.TransitionHalfLifeSec;
     if (Run.TurnAround.OwnsTransition && Item.Graph != nullptr) {
         HalfLifeSec = Item.Graph->TurnAround.BlendHalfLifeSec;
-    } else if (Item.ActiveStateEnterHalfLifeSec > 0.0f) {
-        HalfLifeSec = Item.ActiveStateEnterHalfLifeSec;
+    } else if (Item.StateSettings->EnterHalfLifeSec > 0.0f) {
+        HalfLifeSec = Item.StateSettings->EnterHalfLifeSec;
     }
     HalfLifeSec = std::max(0.0f, HalfLifeSec);
-    std::vector<f32>& JointHalfLifeSec = WorkerScratch().BoneMask;
+    std::vector<f32>& JointHalfLifeSec = WorkerScratch().JointHalfLifeSec;
     JointHalfLifeSec.clear();
     if (Run.Inertialization.Active && !Run.TurnAround.OwnsTransition && Run.MotionMatching.OwnsTransition &&
         Item.MotionSettings != nullptr && Item.MotionSettings->UpperBodyJumpHalfLifeSec > 0.0f) {
         BuildUpperBodyBoneMask(
             *Item.Skeleton,
             Item.State->Avatar.get(),
-            Item.UpperSpineFeather,
-            Item.UpperChestFeather,
+            Item.UpperLayerSettings->SpineFeatherWeight,
+            Item.UpperLayerSettings->ChestFeatherWeight,
             JointHalfLifeSec
         );
         for (f32& Value : JointHalfLifeSec) {
@@ -146,7 +146,7 @@ void FinishActionState(EvaluationWorkItem& Item) {
     AnimatorRuntimeComponent& Run = *Item.Carried;
     const bool PlaysAction = Item.Graph != nullptr && !Run.ActionStateName.IsEmpty() &&
         Run.ActiveState == LocomotionAnimationState::CustomState && Run.ActiveCustomStateName == Run.ActionStateName;
-    if (!PlaysAction || Item.ActiveStateLooping || !Item.ActiveStateClip.Clip) {
+    if (!PlaysAction || Item.StateSettings->Looping || !Item.ActiveStateClip.Clip) {
         return;
     }
     const f32 DurationSec = Item.ActiveStateClip.Clip->DurationSec;
@@ -161,7 +161,7 @@ void FinishActionState(EvaluationWorkItem& Item) {
             .LocomotionSpeedMps = Item.Input->LocomotionSpeedMps,
         }
     );
-    Run.ActionStateName = Item.ActiveStateOnFinish;
+    Run.ActionStateName = Item.StateSettings->OnFinishState;
 }
 
 }  // namespace
@@ -238,10 +238,12 @@ void AdvanceAnimatorState(EvaluationWorkItem& Item) {
     const f32 SafeSpeed = std::isfinite(Animation.PlaybackSpeedScale) ? Animation.PlaybackSpeedScale : 1.0f;
     const f32 PlaybackDeltaSec =
         (Animation.Playing && std::isfinite(DeltaSec) && DeltaSec > 0.0f) ? (DeltaSec * SafeSpeed) : 0.0f;
-    const f32 PreviousGlobalTime = Run.CurrentTimeSec;
+    f32 PreviousGlobalTime = Run.CurrentTimeSec;
     Run.CurrentTimeSec += PlaybackDeltaSec;
-    if (std::abs(Run.CurrentTimeSec) > 86400.0f) {
-        Run.CurrentTimeSec = std::fmod(Run.CurrentTimeSec, 3600.0f);
+    if (Item.ClipPlayer != nullptr && Item.ClipPlayer->Looping && Item.PlayerClip.Clip) {
+        const f32 PreciseSec = KeepLoopTimePrecise(Run.CurrentTimeSec, Item.PlayerClip.Clip->DurationSec);
+        PreviousGlobalTime += PreciseSec - Run.CurrentTimeSec;
+        Run.CurrentTimeSec = PreciseSec;
     }
 
     Run.NormalizedPhase = std::fmod(Run.NormalizedPhase, 1.0f);
@@ -267,7 +269,7 @@ void AdvanceAnimatorState(EvaluationWorkItem& Item) {
         if (Landed && Run.StateMovingClip >= 0 && Run.PreviousLocalPoses.size() == Skeleton.Joints.size()) {
             MatchPhaseToShownPose(Item, PlaybackDeltaSec);
         }
-        Run.LandingTimeSec = Landed && Item.LandClip.Clip ? Item.LandContactSec : -1.0f;
+        Run.LandingTimeSec = Landed && Item.LandClip.Clip ? Item.LandingSettings->LandContactSec : -1.0f;
         Run.LandingMovingClip = Run.StateMovingClip;
         Run.LandingStateKey = GraphStateKey(Run.ActiveState, Run.ActiveCustomStateName);
         const f32 StartSec = StateStartSec(Item);
@@ -288,11 +290,7 @@ void AdvanceAnimatorState(EvaluationWorkItem& Item) {
         }
     }
     if (Run.ActiveState == LocomotionAnimationState::Ragdoll) {
-        Run.PendingInertialization = false;
-        Run.Inertialization.Active = false;
-        ResetLocomotionAdjustment(Run.Locomotion);
-        Run.Trajectory = LocomotionTrajectoryState{};
-        Run.MotionMatching = MotionMatchingState{};
+        ResetGroundedMotion(Run);
     }
     UpdateGroundedSource(Item, PlaybackDeltaSec);
     UpdateTurnAround(Item, PlaybackDeltaSec);
@@ -498,6 +496,19 @@ void RunSpringBoneStage(EvaluationWorkItem& Item) {
 void RunFinishStage(EvaluationWorkItem& Item) {
     MakeMatricesCurrent(Item);
     EvaluateMorphsAndExpressions(Item);
+}
+
+f32 KeepLoopTimePrecise(f32 TimeSec, f32 ClipDurationSec) noexcept {
+    constexpr f32 MaxPreciseSec = 3600.0f;
+    return std::abs(TimeSec) > MaxPreciseSec && ClipDurationSec > 0.0f ? std::fmod(TimeSec, ClipDurationSec) : TimeSec;
+}
+
+void ResetGroundedMotion(AnimatorRuntimeComponent& Run) {
+    Run.PendingInertialization = false;
+    Run.Inertialization.Active = false;
+    ResetLocomotionAdjustment(Run.Locomotion);
+    Run.Trajectory = LocomotionTrajectoryState{};
+    Run.MotionMatching = MotionMatchingState{};
 }
 
 core::StringId GraphStateKey(LocomotionAnimationState State, core::StringId CustomStateName) noexcept {

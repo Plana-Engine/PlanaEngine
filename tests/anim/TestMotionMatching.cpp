@@ -205,16 +205,16 @@ TEST_CASE("A steady gait is a path with no start, stop or turn ahead", "[anim][m
     const auto Predict = [](core::Vec2 VelocityMps, core::Vec2 GoalMps, f32 YawRateRadPerSec) {
         return anim::PredictMotionTrajectory(VelocityMps, GoalMps, 0.25f, YawRateRadPerSec, 0.3f);
     };
-    CHECK(anim::IsSteadyGait(Predict({0.0f, -1.6f}, {0.0f, -1.6f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{}));
-    CHECK(anim::IsSteadyGait(Predict({-1.0f, 0.0f}, {-1.0f, 0.0f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{}));
-    CHECK(anim::IsSteadyGait(Predict({0.0f, 0.0f}, {0.0f, 0.0f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{}));
-    CHECK_FALSE(anim::IsSteadyGait(Predict({0.0f, 0.0f}, {0.0f, -1.6f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{}));
-    CHECK_FALSE(anim::IsSteadyGait(Predict({0.0f, -1.6f}, {0.0f, 0.0f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{}));
-    CHECK_FALSE(anim::IsSteadyGait(Predict({0.0f, -1.6f}, {0.0f, -1.6f}, 3.0f), MaxTurnRad, anim::MotionPhaseRules{}));
-    CHECK_FALSE(anim::IsSteadyGait(Predict({0.0f, -1.6f}, {-1.6f, 0.0f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{}));
-    CHECK(anim::IsSteadyGait(Predict({0.0f, -1.6f}, {-0.2f, -1.6f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{}));
+    CHECK(anim::HasNoGaitChangeAhead(Predict({0.0f, -1.6f}, {0.0f, -1.6f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{}));
+    CHECK(anim::HasNoGaitChangeAhead(Predict({-1.0f, 0.0f}, {-1.0f, 0.0f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{}));
+    CHECK(anim::HasNoGaitChangeAhead(Predict({0.0f, 0.0f}, {0.0f, 0.0f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{}));
+    CHECK_FALSE(anim::HasNoGaitChangeAhead(Predict({0.0f, 0.0f}, {0.0f, -1.6f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{}));
+    CHECK_FALSE(anim::HasNoGaitChangeAhead(Predict({0.0f, -1.6f}, {0.0f, 0.0f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{}));
+    CHECK_FALSE(anim::HasNoGaitChangeAhead(Predict({0.0f, -1.6f}, {0.0f, -1.6f}, 3.0f), MaxTurnRad, anim::MotionPhaseRules{}));
+    CHECK_FALSE(anim::HasNoGaitChangeAhead(Predict({0.0f, -1.6f}, {-1.6f, 0.0f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{}));
+    CHECK(anim::HasNoGaitChangeAhead(Predict({0.0f, -1.6f}, {-0.2f, -1.6f}, 0.0f), MaxTurnRad, anim::MotionPhaseRules{}));
     CHECK(
-        anim::IsSteadyGait(Predict({0.0f, -1.6f}, {0.0f, -1.6f}, 0.3f), glm::radians(60.0f), anim::MotionPhaseRules{})
+        anim::HasNoGaitChangeAhead(Predict({0.0f, -1.6f}, {0.0f, -1.6f}, 0.3f), glm::radians(60.0f), anim::MotionPhaseRules{})
     );
 }
 
@@ -444,7 +444,7 @@ TEST_CASE("Motion database root path filters out the gait sway and labels runnin
         -1,
         0.0f,
         0.0f,
-        anim::MotionGaitQuery{.Running = 0, .MismatchCost = 100.0f}
+        anim::MotionGaitQuery{.Running = false, .MismatchCost = 100.0f}
     );
     const anim::MotionSearchResult Run = anim::SearchMotionDatabase(
         Database,
@@ -452,7 +452,7 @@ TEST_CASE("Motion database root path filters out the gait sway and labels runnin
         -1,
         0.0f,
         0.0f,
-        anim::MotionGaitQuery{.Running = 1, .MismatchCost = 100.0f}
+        anim::MotionGaitQuery{.Running = true, .MismatchCost = 100.0f}
     );
     REQUIRE(Walk.FrameIndex >= 0);
     REQUIRE(Run.FrameIndex >= 0);
@@ -465,12 +465,12 @@ TEST_CASE("Motion database root path filters out the gait sway and labels runnin
                 Database,
                 Query,
                 static_cast<usize>(Run.FrameIndex),
-                anim::MotionGaitQuery{.Running = 1, .MismatchCost = 100.0f}
+                anim::MotionGaitQuery{.Running = true, .MismatchCost = 100.0f}
             )
         )
     );
 
-    const anim::MotionGaitQuery WantRun{.Running = 1, .MismatchCost = 100.0f};
+    const anim::MotionGaitQuery WantRun{.Running = true, .MismatchCost = 100.0f};
     const anim::MotionCostBreakdown RunParts =
         anim::MotionFrameCostBreakdown(Database, Query, static_cast<usize>(Run.FrameIndex), WantRun);
     CHECK(RunParts.Total() == Approx(Run.Cost));
@@ -541,10 +541,10 @@ TEST_CASE("Motion database gait by future speed and the clip end margin", "[anim
     }
     FastFrame += 10;
 
-    const anim::MotionGaitQuery ByFeet{.Running = 1, .MismatchCost = 100.0f};
-    const anim::MotionGaitQuery BySpeed{.Running = 1, .MismatchCost = 100.0f, .RunSpeedMps = 2.0f};
+    const anim::MotionGaitQuery ByFeet{.Running = true, .MismatchCost = 100.0f};
+    const anim::MotionGaitQuery BySpeed{.Running = true, .MismatchCost = 100.0f, .RunSpeedMps = 2.0f};
     const anim::MotionGaitQuery BySpeedOrFlight{
-        .Running = 1,
+        .Running = true,
         .MismatchCost = 100.0f,
         .RunSpeedMps = 2.0f,
         .FlightAlsoRuns = true,

@@ -50,7 +50,7 @@ const core::TypeDescriptor& AnimatorComponent::DescribeType() {
             .Field("TransitionHalfLifeSec", &AnimatorComponent::TransitionHalfLifeSec)
             .Describe("State change: seconds for the offset to the old pose to halve (0 = cut)")
             .Field("UpperBodyAction", &AnimatorComponent::UpperBodyAction)
-            .Describe("Upper-body masked/additive layer: a clip path, or a layer of the graph player's profile")
+            .Describe("Upper-body masked/additive layer: a clip path, or an upper body layer of the graph player's graph")
             .Field("UpperBodyWeight", &AnimatorComponent::UpperBodyWeight)
             .Describe("Upper-body layer blend weight [0..1]")
             .Field("EnableRootMotion", &AnimatorComponent::EnableRootMotion)

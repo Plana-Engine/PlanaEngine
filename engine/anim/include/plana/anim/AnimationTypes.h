@@ -115,6 +115,7 @@ struct AnimationWorkerScratch {
     std::vector<core::Quat> TargetModelRotations;
     std::vector<core::Vec3> TargetModelScales;
     std::vector<f32> BoneMask;
+    std::vector<f32> JointHalfLifeSec;
     std::vector<f32> BlendWeights;
     std::vector<u8> ExcludedMotionSources;
     bool SampledRetargetedClip = false;

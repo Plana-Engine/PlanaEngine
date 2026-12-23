@@ -514,7 +514,7 @@ std::optional<MotionPhase> WantedMotionPhase(
     return std::nullopt;
 }
 
-bool IsSteadyGait(const MotionTrajectoryQuery& Trajectory, f32 MaxTurnRad, const MotionPhaseRules& Rules) noexcept {
+bool HasNoGaitChangeAhead(const MotionTrajectoryQuery& Trajectory, f32 MaxTurnRad, const MotionPhaseRules& Rules) noexcept {
     constexpr usize Last = MotionTrajectoryTimesSec.size() - 1;
     const std::optional<MotionPhase> Phase = WantedMotionPhase(Trajectory, Rules);
     if (Phase.has_value()) {
@@ -716,14 +716,12 @@ namespace {
 
 f32 GaitCost(const MotionDatabase& Database, usize FrameIndex, const MotionGaitQuery& Gait) noexcept {
     f32 Cost = 0.0f;
-    if (Gait.Running >= 0 && FrameIndex < Database.FrameRunning.size()) {
-        const i32 FrameRuns = Gait.RunSpeedMps > 0.0f
-            ? ((Database.FrameEndSpeedMps[FrameIndex] > Gait.RunSpeedMps ||
-                (Gait.FlightAlsoRuns && Database.FrameRunning[FrameIndex] != 0))
-                   ? 1
-                   : 0)
-            : static_cast<i32>(Database.FrameRunning[FrameIndex]);
-        if (FrameRuns != Gait.Running) {
+    if (Gait.Running.has_value() && FrameIndex < Database.FrameRunning.size()) {
+        const bool AirborneFrame = Database.FrameRunning[FrameIndex] != 0;
+        const bool FastFrame = Database.FrameEndSpeedMps[FrameIndex] > Gait.RunSpeedMps;
+        const bool FrameRuns =
+            Gait.RunSpeedMps > 0.0f ? FastFrame || (Gait.FlightAlsoRuns && AirborneFrame) : AirborneFrame;
+        if (FrameRuns != *Gait.Running) {
             Cost += Gait.MismatchCost;
         }
     }
