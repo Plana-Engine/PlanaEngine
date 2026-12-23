@@ -757,6 +757,87 @@ TEST_CASE(
     CHECK(World.Get<ui::ButtonComponent>(Tile).Disabled);
 }
 
+namespace {
+
+struct NeedleResource {
+    static constexpr std::string_view ResourceName = "Needle";
+    core::Vec2 Offset{12.0f, -4.0f};
+    core::Vec2 Scale{2.0f, 0.5f};
+    f32 AngleDeg = 30.0f;
+    f32 Opacity = 0.25f;
+    u32 Hits = 0;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        static const core::TypeDescriptor Descriptor = core::TypeBuilder<NeedleResource>("Test needle")
+                                                           .Field("Offset", &NeedleResource::Offset)
+                                                           .Field("Scale", &NeedleResource::Scale)
+                                                           .Field("AngleDeg", &NeedleResource::AngleDeg)
+                                                           .Field("Opacity", &NeedleResource::Opacity)
+                                                           .Field("Hits", &NeedleResource::Hits)
+                                                           .Build();
+        return Descriptor;
+    }
+};
+
+constexpr const char* NeedleScreen = R"({
+  "schema_version": 5,
+  "screen": "needle",
+  "entities": [
+    {"name": "needle", "components": {
+      "Node": {"width": "100px", "height": "100px"}, "UiTransform": {}, "UiOpacity": {},
+      "UiBind": {"bindings": [{"to": "UiTransform.translation_pixels", "from": "Needle.offset"},
+        {"to": "UiTransform.scale", "from": "Needle.scale"}, {"to": "UiTransform.rotation", "from": "Needle.angle_deg"},
+        {"to": "UiOpacity.value", "from": "Needle.opacity"}]}}},
+    {"name": "stamp", "components": {
+      "Node": {"width": "100px", "height": "100px"},
+      "UiClip": {"keys": [{"time_sec": 0, "opacity": 0}, {"time_sec": 1}]},
+      "UiBind": {"bindings": [{"to": "UiClip.play_count", "from": "Needle.hits"}]}}},
+    {"name": "bump", "components": {
+      "Node": {"width": "100px", "height": "100px"},
+      "UiClip": {"autoplay": false, "keys": [{"time_sec": 0, "opacity": 0}, {"time_sec": 1}]},
+      "UiBind": {"bindings": [{"to": "UiClip.play_count", "from": "Needle.hits"}]}}}
+  ]
+})";
+
+}  // namespace
+
+TEST_CASE("A binding moves, scales, turns and fades a Node and plays its clip again", "[ui][bind][clip]") {
+    world::World Game;
+    Game.RegisterGameResource<NeedleResource>();
+    ui::UiWorld Ui{ui::UiWorldConfig{.ReadFile = test::MakeContentFileReader()}};
+    REQUIRE(ui::RegisterUi(Ui));
+    REQUIRE(Ui.LoadStyles());
+    Ui.SetGameWorld(&Game);
+    REQUIRE(Ui.LoadScreen("game://ui/needle.ui.json", Parse(NeedleScreen)));
+    const auto Update = [&Ui](f64 DeltaSec) {
+        REQUIRE(
+            Ui.Update(ui::UiFrameOptions{.DeltaSec = DeltaSec, .DisplayWidthPixels = 1920, .DisplayHeightPixels = 1080})
+        );
+    };
+    Update(0.0);
+    const world::World& World = Ui.GetWorld();
+    const world::EntityId Needle = World.FindEntityByName("needle");
+    CHECK(World.Get<ui::UiTransformComponent>(Needle).TranslationPixels == core::Vec2{12.0f, -4.0f});
+    CHECK(World.Get<ui::UiTransformComponent>(Needle).Scale == core::Vec2{2.0f, 0.5f});
+    CHECK(World.Get<ui::UiTransformComponent>(Needle).Rotation.Value == 30.0f);
+    CHECK(World.Get<ui::UiOpacityComponent>(Needle).Value == 0.25f);
+
+    const auto OpacityOf = [&World](std::string_view Name) {
+        return World.Get<ui::UiClipRuntimeComponent>(World.FindEntityByName(Name)).Opacity;
+    };
+    CHECK(OpacityOf("stamp") == 0.0f);
+    CHECK(OpacityOf("bump") == 1.0f);
+    Update(2.0);
+    CHECK(OpacityOf("stamp") == 1.0f);
+    Game.TryGetResource<NeedleResource>()->Hits = 1;
+    Update(0.5);
+    CHECK(OpacityOf("stamp") == 0.0f);
+    CHECK(OpacityOf("bump") == 0.0f);
+    Update(0.5);
+    CHECK(OpacityOf("stamp") == 0.5f);
+    CHECK(OpacityOf("bump") == 0.5f);
+}
+
 TEST_CASE("A Splitter in a list row template points to that row's spawned sibling Node", "[ui][bind][splitter]") {
     BindTestWorld Test;
     Test.Template = R"({

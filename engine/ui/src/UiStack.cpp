@@ -1,5 +1,6 @@
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <optional>
 #include <ranges>
 #include <string>
@@ -40,6 +41,8 @@ using StackWorld = world::SystemWorld<
         SliderComponent,
         ScrollPositionComponent,
         UiScrollBarDrag,
+        UiDrag,
+        UiInput,
         TextInputComponent,
         TextInputRuntimeComponent,
         UiTime,
@@ -667,6 +670,9 @@ struct StackWalk {
 
     StackWorld& World;
     core::UiDrawList& Out;
+    // The node being dragged (invalid for none) follows the pointer over everything else.
+    world::EntityId Dragged{};
+    core::Vec2 DragPixels{0.0f, 0.0f};
     std::vector<DeferredNode> Deferred;
     u32 NextIndex = 0;
 
@@ -687,6 +693,14 @@ struct StackWalk {
             if (const auto* Global = World.TryGet<GlobalZIndexComponent>(Item.Node->Entity);
                 Global != nullptr && !(RootDeferred && Item.Node == Root)) {
                 Deferred.push_back(DeferredNode{.Node = Item.Node, .Parent = Item.Parent, .Value = Global->Value});
+                continue;
+            }
+            if (Dragged.IsValid() && Item.Node->Entity == Dragged && !(RootDeferred && Item.Node == Root)) {
+                DrawPlace Parent = Item.Parent;
+                Parent.DrawCenter += DragPixels;
+                Deferred.push_back(
+                    DeferredNode{.Node = Item.Node, .Parent = Parent, .Value = std::numeric_limits<i32>::max()}
+                );
                 continue;
             }
             const DrawPlace Place = DrawOne(Item.Node->Entity, Item.Parent);
@@ -741,6 +755,10 @@ void StackSystem(StackWorld& World) {
     auto& Layout = World.GetResource<UiLayoutService>();
     const auto RootLayers = OrderForDrawing(World, Layout);
     StackWalk Walk{.World = World, .Out = Out};
+    if (const UiDrag& Drag = World.GetResource<UiDrag>(); Drag.Dragging) {
+        Walk.Dragged = World.Resolve(Drag.Source);
+        Walk.DragPixels = World.GetResource<UiInput>().PointerPixels - Drag.StartPixels;
+    }
     for (usize First = 0; First < Layout.Roots.size();) {
         usize End = First;
         while (End < Layout.Roots.size() && RootLayers[End] == RootLayers[First]) {

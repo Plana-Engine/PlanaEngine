@@ -70,7 +70,11 @@ using BindWorld = world::SystemWorld<
         ButtonComponent,
         DragSourceComponent,
         TextureNodeComponent,
-        DrawingNodeComponent>>;
+        DrawingNodeComponent,
+        UiTransformComponent,
+        UiOpacityComponent,
+        UiClipComponent,
+        TextLayoutComponent>>;
 
 bool IsText(core::FieldKind Kind) {
     return Kind == core::FieldKind::String || Kind == core::FieldKind::StringId;
@@ -87,6 +91,10 @@ bool IsWholeNumber(core::FieldKind Kind) {
 
 bool IsNumber(core::FieldKind Kind) {
     return IsWholeNumber(Kind) || Kind == core::FieldKind::Float32 || Kind == core::FieldKind::Float64;
+}
+
+bool IsVector2(core::FieldKind Kind) {
+    return Kind == core::FieldKind::Vector2;
 }
 
 bool IsPosition(core::FieldKind Kind) {
@@ -241,6 +249,18 @@ TargetRule RuleOf(UiBindTarget Target) {
             return FieldRule<TextureNodeComponent, &TextureNodeComponent::Texture>(&IsText);
         case UiBindTarget::Drawing:
             return FieldRule<DrawingNodeComponent, &DrawingNodeComponent::Drawing>(&IsText);
+        case UiBindTarget::TransformTranslation:
+            return FieldRule<UiTransformComponent, &UiTransformComponent::TranslationPixels>(&IsVector2);
+        case UiBindTarget::TransformScale:
+            return FieldRule<UiTransformComponent, &UiTransformComponent::Scale>(&IsVector2);
+        case UiBindTarget::TransformRotation:
+            return FieldRule<UiTransformComponent, &UiTransformComponent::Rotation>(&IsNumber);
+        case UiBindTarget::Opacity:
+            return FieldRule<UiOpacityComponent, &UiOpacityComponent::Value>(&IsNumber);
+        case UiBindTarget::ClipPlayCount:
+            return FieldRule<UiClipComponent, &UiClipComponent::PlayCount>(&IsWholeNumber);
+        case UiBindTarget::TextVisibleRatio:
+            return FieldRule<TextLayoutComponent, &TextLayoutComponent::VisibleRatio>(&IsNumber);
     }
     std::unreachable();
 }

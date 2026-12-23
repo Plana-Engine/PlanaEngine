@@ -27,9 +27,16 @@ namespace plana::ui {
 
 namespace {
 
-constexpr u32 BakeEmPixels = 48;
+constexpr u32 SmallBakeEmPixels = 48;
+// Large letters show the corners a small distance field rounds off.
+constexpr u32 LargeBakeEmPixels = 192;
+constexpr f32 LargestSmallBakeEmPixels = 128.0f;
 constexpr i32 SdfSpreadPixels = 8;
 constexpr u32 AtlasPaddingPixels = 1;
+
+u32 BakeEmPixelsFor(f32 EmPixels) {
+    return EmPixels > LargestSmallBakeEmPixels ? LargeBakeEmPixels : SmallBakeEmPixels;
+}
 
 std::pair<u32, u32> DecodeUtf8(std::string_view Text, usize Offset) {
     const auto Lead = static_cast<u8>(Text[Offset]);
@@ -161,7 +168,6 @@ struct UiTextService::Impl {
             Font.Face = nullptr;
             return false;
         }
-        FT_Set_Pixel_Sizes(Font.Face, 0, BakeEmPixels);
         Font.Blob = hb_blob_create(
             reinterpret_cast<const char*>(Font.Bytes.data()),
             static_cast<u32>(Font.Bytes.size()),
@@ -349,9 +355,10 @@ struct UiTextService::Impl {
     }
 
     // Empty when the atlas has no room left.
-    [[nodiscard]] std::optional<UiAtlasGlyph> Rasterize(u32 FontIndex, u32 GlyphIndex) {
+    [[nodiscard]] std::optional<UiAtlasGlyph> Rasterize(u32 FontIndex, u32 GlyphIndex, u32 BakeEmPixels) {
         const LoadedFont& Font = Fonts[FontIndex];
-        if (Font.Failed || FT_Load_Glyph(Font.Face, GlyphIndex, FT_LOAD_NO_HINTING | FT_LOAD_NO_BITMAP) != 0) {
+        if (Font.Failed || FT_Set_Pixel_Sizes(Font.Face, 0, BakeEmPixels) != 0 ||
+            FT_Load_Glyph(Font.Face, GlyphIndex, FT_LOAD_NO_HINTING | FT_LOAD_NO_BITMAP) != 0) {
             return UiAtlasGlyph{};
         }
         FT_GlyphSlot Slot = Font.Face->glyph;
@@ -438,12 +445,13 @@ void UiTextService::Prune(u64 Frame) {
     });
 }
 
-const UiAtlasGlyph* UiTextService::FindOrAddGlyph(u32 FontIndex, u32 GlyphIndex) {
-    const u64 Key = (static_cast<u64>(FontIndex) << 32u) | GlyphIndex;
+const UiAtlasGlyph* UiTextService::FindOrAddGlyph(u32 FontIndex, u32 GlyphIndex, f32 EmPixels) {
+    const u32 BakeEmPixels = BakeEmPixelsFor(EmPixels);
+    const u64 Key = (static_cast<u64>(BakeEmPixels) << 48u) | (static_cast<u64>(FontIndex) << 32u) | GlyphIndex;
     if (const auto Found = Self->AtlasGlyphs.find(Key); Found != Self->AtlasGlyphs.end()) {
         return &Found->second;
     }
-    const std::optional<UiAtlasGlyph> Glyph = Self->Rasterize(FontIndex, GlyphIndex);
+    const std::optional<UiAtlasGlyph> Glyph = Self->Rasterize(FontIndex, GlyphIndex, BakeEmPixels);
     return Glyph.has_value() ? &Self->AtlasGlyphs.emplace(Key, *Glyph).first->second : nullptr;
 }
 
@@ -714,6 +722,9 @@ bool PlaceGlyphs(
     const std::vector<UiTextLine> Lines = BreakTextLines(Item.Shaped, MaxWidthEm, Placed.Measured.LineBreak);
     const f32 FirstBaseline =
         (LineHeight - (Item.Shaped.AscenderEm + Item.Shaped.DescenderEm) * Em) * 0.5f + Item.Shaped.AscenderEm * Em;
+    const auto VisibleGlyphs = static_cast<u32>(
+        std::ceil(std::clamp(Placed.VisibleRatio, 0.0f, 1.0f) * static_cast<f32>(Item.Shaped.Glyphs.size()))
+    );
     bool AllFit = true;
     f32 WidestPixels = 0.0f;
     f32 PenX = 0.0f;
@@ -730,9 +741,10 @@ bool PlaceGlyphs(
             if (Glyph.ClusterStart) {
                 Out.CaretStops.push_back(UiCaretStop{.Byte = Glyph.Byte, .XPixels = PenX, .Line = LineIndex});
             }
-            const UiAtlasGlyph* Atlas =
-                Glyph.Space ? nullptr : Service.FindOrAddGlyph(Glyph.FontIndex, Glyph.GlyphIndex);
-            if (!Glyph.Space && Atlas == nullptr) {
+            const UiAtlasGlyph* Atlas = Glyph.Space || Index >= VisibleGlyphs
+                ? nullptr
+                : Service.FindOrAddGlyph(Glyph.FontIndex, Glyph.GlyphIndex, Em);
+            if (!Glyph.Space && Index < VisibleGlyphs && Atlas == nullptr) {
                 AllFit = false;
                 if (Full == WhenAtlasFull::Stop) {
                     return false;
@@ -784,6 +796,7 @@ bool PlaceTexts(TextLayoutWorld& World, UiTextService& Service, WhenAtlasFull Fu
             .AtlasGeneration = Service.GetAtlasGeneration(),
             .WidthPixels = std::max(0.0f, Node.SizePixels.x - InsetPixels),
             .Justify = Layout != nullptr ? Layout->Justify : UiJustifyText::Left,
+            .VisibleRatio = Layout != nullptr ? Layout->VisibleRatio : 1.0f,
         };
         if (Item->Placed == Wanted) {
             return;
