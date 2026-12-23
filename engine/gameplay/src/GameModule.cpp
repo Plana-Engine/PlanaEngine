@@ -192,17 +192,28 @@ core::Result<void> GameSystemRegistrar::AddErased(
     EngineDescription.Run = [Body = std::move(Run), Condition, InGameState](world::SystemContext& RunContext) {
         if (InGameState) {
             const auto* const State = std::as_const(*RunContext.TargetWorld).TryGetResource<GameStateResource>();
-            const core::StringId* const Compared = (State == nullptr) ? nullptr
-                : (Condition.When == RunWhen::InState)                ? &State->Current
-                : (Condition.When == RunWhen::OnEnter)                ? &State->Entered
-                                                                      : &State->Exited;
-            if (Compared == nullptr || *Compared != Condition.State) {
+            if (State == nullptr || !Condition.Holds(*State)) {
                 return;
             }
         }
         Body(*RunContext.TargetWorld);
     };
     return Systems->AddSystem(std::move(EngineDescription));
+}
+
+bool GameSystemRegistrar::RunCondition::Holds(const GameStateResource& Current) const noexcept {
+    switch (When) {
+        case RunWhen::InState:
+            return Current.Current == State;
+        case RunWhen::OnEnter:
+            return Current.Entered == State;
+        case RunWhen::OnExit:
+            return Current.Exited == State;
+        case RunWhen::Always:
+        case RunWhen::OnPlayerJoined:
+            return true;
+    }
+    return true;
 }
 
 }  // namespace plana::gameplay

@@ -118,7 +118,8 @@ TEST_CASE(
     CHECK(World.Get<anim::AnimatorComponent>(Session.Player).TransitionHalfLifeSec == 0.125f);
     CHECK(World.Get<physics::CharacterControllerComponent>(Session.Player).TurnSpeedDegPerSec == 123.0f);
     CHECK(
-        Session.Engine.GetAnimationEngine().GetAnimationGraphs().Get(test::HybridGraph)->BlendWeightHalfLifeSec == 0.25f
+        Session.Engine.GetAnimationEngine().GetAnimationGraphs().GetOrLoad(test::HybridGraph)->BlendWeightHalfLifeSec ==
+        0.25f
     );
     CHECK(World.GetTuning<anim::AnimationTuningParams>().LodHalfRateDistanceM == 21.0f);
 

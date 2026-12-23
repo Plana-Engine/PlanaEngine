@@ -809,13 +809,29 @@ const char* EditorCommandKindToString(EditorCommandKind Kind) noexcept {
 EditorCommandRegistry::EditorCommandRegistry(runtime::Runtime& InRuntime) noexcept
     : TargetRuntime(InRuntime) {}
 
+namespace {
+
+// The input schemas list these names, and swapped game code can rename a type without changing how many there are.
+[[nodiscard]] std::string JoinTypeNames(const world::World& SourceWorld) {
+    std::string Names;
+    for (const auto& Types :
+         {SourceWorld.GetRegisteredComponents(), SourceWorld.GetRequestTypes(), SourceWorld.GetMessageTypes()}) {
+        for (const core::TypeDescriptor* const Type : Types) {
+            Names.append(Type->Name).push_back(' ');
+        }
+        Names.push_back('\n');
+    }
+    return Names;
+}
+
+}  // namespace
+
 const std::vector<EditorCommand>& EditorCommandRegistry::ListCommands() {
     const world::World& SourceWorld = TargetRuntime.GetWorld();
-    const usize TypeCount = SourceWorld.GetRegisteredComponents().size() + SourceWorld.GetRequestTypes().size() +
-        SourceWorld.GetMessageTypes().size();
-    if (CachedCommands.empty() || CachedTypeCount != TypeCount) {
+    std::string TypeNames = JoinTypeNames(SourceWorld);
+    if (CachedCommands.empty() || CachedTypeNames != TypeNames) {
         CachedCommands = BuildCommands(SourceWorld);
-        CachedTypeCount = TypeCount;
+        CachedTypeNames = std::move(TypeNames);
     }
     return CachedCommands;
 }

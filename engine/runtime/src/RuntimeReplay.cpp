@@ -5,6 +5,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -52,7 +53,7 @@ void CheckRecordedPrefabs(world::World& Target, const core::Json& Recording, cor
     }
     for (const auto& [Path, RecordedHash] : Prefabs->Members()) {
         const std::string* const Recorded = RecordedHash.AsString();
-        const auto Template = Target.GetPrefabs().Get(Target, core::PrefabPath(Path));
+        const auto Template = Target.GetPrefabs().GetOrLoad(Target, core::PrefabPath(Path));
         if (!Template) {
             OutWarnings.PushBack(std::format("prefab '{}' cannot be read now: {}", Path, Template.error().Message));
             continue;
@@ -129,6 +130,22 @@ core::Result<void> CheckReplayFields(const core::Json& Recording) {
     return {};
 }
 
+[[nodiscard]] std::string_view PhaseText(ReplayPhase Phase) noexcept {
+    switch (Phase) {
+        case ReplayPhase::Idle:
+            return "idle";
+        case ReplayPhase::Playing:
+            return "playing";
+        case ReplayPhase::Rewinding:
+            return "rewinding";
+        case ReplayPhase::Finished:
+            return "finished";
+        case ReplayPhase::Stopped:
+            return "stopped";
+    }
+    return "idle";
+}
+
 }  // namespace
 
 std::string Runtime::ComputeSimulationStateHash() const {
@@ -165,7 +182,7 @@ void Runtime::BeginInputRecording() {
     Impl::InputRecordingState& Recording = Self->Recording;
     Recording.StartPending = false;
     Recording.StartTick = Self->Stats.SimTicksExecuted;
-    if (Self->Replay.Active && Self->Replay.Rewinding) {
+    if (Self->Replay.Phase == ReplayPhase::Rewinding) {
         const core::Json& Timeline = Self->Rewind.Timeline;
         Recording.ScenePath = Timeline.StringOr("scene_path");
         Recording.StartScene = Timeline["start_scene"];
@@ -216,7 +233,7 @@ void Runtime::BeginInputRecording() {
 void Runtime::RecordTickInput(const platform::ResolvedInputActions& Actions, f64 SimDeltaSec) {
     Impl::InputRecordingState& Recording = Self->Recording;
     const bool PlayerInputSubmitted = std::exchange(Self->PlayerInputSubmitted, false);
-    if (!Self->Replay.Active && SimDeltaSec > 0.0) {
+    if (!Self->Replay.IsRunning() && SimDeltaSec > 0.0) {
         Self->Rewind = {};
     }
     if (SimDeltaSec > 0.0 && !Self->PlayStart.Started) {
@@ -305,7 +322,7 @@ core::Result<core::Json> Runtime::BuildInputRecording() {
 }
 
 core::Result<core::Json> Runtime::StartReplay(const core::Json& Recording, f64 WatchLastSec) {
-    if (Self->Replay.Active && Self->Replay.Rewinding) {
+    if (Self->Replay.Phase == ReplayPhase::Rewinding) {
         return core::Fail(core::ErrorCode::Refused, "a rewind is replaying its ticks; start the replay after it");
     }
     return StartReplayOf(Recording, WatchLastSec, std::nullopt);
@@ -437,10 +454,8 @@ core::Result<core::Json> Runtime::StartReplayOf(
     Replay.Ticks = std::move(Ticks);
     Replay.RepeatedChanges = RepeatedChanges != nullptr ? *RepeatedChanges : core::Json::MakeArray();
     Replay.NextRepeatedChange = 0;
-    Replay.Active = true;
-    Replay.Rewinding = Rewinding;
     Replay.EndTick = EndTick;
-    Replay.Phase = Rewinding ? "rewinding" : "playing";
+    Replay.Phase = Rewinding ? ReplayPhase::Rewinding : ReplayPhase::Playing;
     Replay.NextTick = 0;
     Replay.Source = ScenePath;
     Replay.ExpectedStateHash = ExpectedHash;
@@ -467,14 +482,13 @@ core::Result<core::Json> Runtime::StartReplayOf(
 }
 
 void Runtime::StopReplay() noexcept {
-    if (Self->Replay.Active) {
-        Self->Replay.Active = false;
-        Self->Replay.Phase = "stopped";
+    if (Self->Replay.IsRunning()) {
+        Self->Replay.Phase = ReplayPhase::Stopped;
     }
 }
 
 bool Runtime::IsReplayActive() const noexcept {
-    return Self->Replay.Active;
+    return Self->Replay.IsRunning();
 }
 
 core::Json Runtime::InspectReplay() const {
@@ -482,7 +496,7 @@ core::Json Runtime::InspectReplay() const {
     const Impl::InputRecordingState& Recording = Self->Recording;
     const u64 RecordedTicks = Recording.StartPending ? 0u : Recording.Ticks.GetTickCount();
     return core::Json{
-        {"phase", Replay.Phase},
+        {"phase", PhaseText(Replay.Phase)},
         {"tick", Replay.NextTick},
         {"tick_count", Replay.EndTick},
         {"result", Replay.Result},
@@ -544,14 +558,14 @@ void Runtime::ReadReplayTick(platform::ResolvedInputActions& InOutActions, f64& 
 
 void Runtime::FinishReplayIfDone() {
     Impl::ReplayState& Replay = Self->Replay;
-    if (!Replay.Active || Replay.NextTick < Replay.EndTick) {
+    if (!Replay.IsRunning() || Replay.NextTick < Replay.EndTick) {
         return;
     }
-    Replay.Active = false;
-    Replay.Phase = "finished";
+    const bool Rewound = Replay.Phase == ReplayPhase::Rewinding;
+    Replay.Phase = ReplayPhase::Finished;
     Self->SimulationPaused = true;
     Self->PendingSimulationSteps = 0;
-    if (Replay.Rewinding) {
+    if (Rewound) {
         Impl::InputRecordingState& Recording = Self->Recording;
         for (const std::shared_ptr<const Impl::Keyframe>& Kept : Self->Rewind.Keyframes) {
             if (Kept->Tick <= Replay.EndTick &&
@@ -585,7 +599,7 @@ void Runtime::FinishReplayIfDone() {
 }
 
 core::Result<core::Json> Runtime::RewindTo(f64 SimTimeSec) {
-    if (Self->Replay.Active && !Self->Replay.Rewinding) {
+    if (Self->Replay.Phase == ReplayPhase::Playing) {
         return core::Fail(core::ErrorCode::Refused, "a replay is playing; rewind after it ends or stops");
     }
     if (!HasRewindTimeline()) {
@@ -627,7 +641,7 @@ RewindTimeline Runtime::GetRewindTimeline() const {
     const Impl::InputRecordingState& Recording = Self->Recording;
     const Impl::ReplayState& Replay = Self->Replay;
     const f64 PlayedSec = Recording.StartPending ? 0.0 : Recording.Ticks.GetSimTimeSec(Recording.Ticks.GetTickCount());
-    const bool Seeking = Replay.Active && Replay.Rewinding;
+    const bool Seeking = Replay.Phase == ReplayPhase::Rewinding;
     return RewindTimeline{
         .LengthSec = HasRewindTimeline() ? std::max(Self->Rewind.LengthSec, PlayedSec) : PlayedSec,
         .CurrentSec = Seeking ? Replay.Ticks.GetSimTimeSec(Replay.EndTick) : PlayedSec,

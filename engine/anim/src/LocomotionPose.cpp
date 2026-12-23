@@ -18,13 +18,7 @@ void SampleMotionMatchingClip(
     if (Hips < 0 || std::cmp_greater_equal(Hips, OutPose.size())) {
         return;
     }
-    ComputeModelAndSkinningMatrices(
-        Skeleton,
-        OutPose,
-        Scratch.SourceModelMatrices,
-        Item.MeshRun->SkinningMatrices,
-        Scratch.VisitState
-    );
+    ComputeModelMatrices(Skeleton, OutPose, Scratch.SourceModelMatrices);
     const MotionRoot Root = SampleMotionRoot(*Item.MotionDatabasePtr, static_cast<u32>(Source), TimeSec);
     RemoveMotionRoot(Skeleton, Hips, Root, Scratch.SourceModelMatrices, OutPose);
 }
@@ -327,13 +321,7 @@ std::array<core::Mat4, 3> MeasureFeatureJoints(
     AnimationWorkerScratch& Scratch
 ) {
     const auto& Joints = Item.State->Joints;
-    ComputeModelAndSkinningMatrices(
-        *Item.Skeleton,
-        Pose,
-        Scratch.SourceModelMatrices,
-        Item.MeshRun->SkinningMatrices,
-        Scratch.VisitState
-    );
+    ComputeModelMatrices(*Item.Skeleton, Pose, Scratch.SourceModelMatrices);
     return {
         Scratch.SourceModelMatrices[static_cast<usize>(Joints.Hips)],
         Scratch.SourceModelMatrices[static_cast<usize>(Joints.LeftFoot)],
@@ -590,13 +578,7 @@ f32 SampleTurnAroundClip(
     const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
     const i32 Hips = Item.State->Joints.Hips;
     SampleResolvedClip(Skeleton, Item.TurnAroundClips[ClipIndex], TimeSec, false, OutPose, Scratch, nullptr);
-    ComputeModelAndSkinningMatrices(
-        Skeleton,
-        OutPose,
-        Scratch.SourceModelMatrices,
-        Item.MeshRun->SkinningMatrices,
-        Scratch.VisitState
-    );
+    ComputeModelMatrices(Skeleton, OutPose, Scratch.SourceModelMatrices);
     MotionRoot Root =
         ComputeMotionRoot(Scratch.SourceModelMatrices[static_cast<usize>(Hips)], BindModelRotation(Skeleton, Hips));
     const f32 ClipYawRad = Root.YawRad;
@@ -1004,13 +986,7 @@ std::array<bool, 2> FindClipContacts(
     };
     const auto Measure = [&](f32 AtSec) {
         SampleResolvedClip(*Item.Skeleton, Clip, AtSec, false, Scratch.PoseA, Scratch, nullptr);
-        ComputeModelAndSkinningMatrices(
-            *Item.Skeleton,
-            Scratch.PoseA,
-            Scratch.SourceModelMatrices,
-            Item.MeshRun->SkinningMatrices,
-            Scratch.VisitState
-        );
+        ComputeModelMatrices(*Item.Skeleton, Scratch.PoseA, Scratch.SourceModelMatrices);
         return std::array<core::Vec3, 2>{
             core::Vec3{Scratch.SourceModelMatrices[static_cast<usize>(Balls[0])][3]},
             core::Vec3{Scratch.SourceModelMatrices[static_cast<usize>(Balls[1])][3]},

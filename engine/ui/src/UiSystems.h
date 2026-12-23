@@ -134,7 +134,7 @@ public:
     explicit UiVideoService(UiVideoPlayer InPlay)
         : Play(std::move(InPlay)) {}
 
-    [[nodiscard]] std::optional<UiVideoFrame> Show(const UiVideoShow& Shown) const {
+    [[nodiscard]] std::optional<UiVideoFrame> Show(const UiVideoShow& Shown) {
         return Play ? Play(Shown) : std::nullopt;
     }
 

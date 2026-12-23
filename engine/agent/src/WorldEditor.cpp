@@ -650,7 +650,7 @@ core::Result<world::EntityId> WorldEditor::SaveAsPrefab(world::EntityId Root, co
         !Written) {
         return core::Fail(std::move(Written).error().WithContext("prefab"));
     }
-    if (const auto ReadBack = TargetWorld.GetPrefabs().Get(TargetWorld, Path); !ReadBack) {
+    if (const auto ReadBack = TargetWorld.GetPrefabs().GetOrLoad(TargetWorld, Path); !ReadBack) {
         std::filesystem::remove(platform::Utf8ToPath(Physical), FileError);
         return core::Fail(ReadBack.error().WithContext("the new prefab does not read back, so nothing changed"));
     }

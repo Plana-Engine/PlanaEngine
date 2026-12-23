@@ -79,7 +79,7 @@ void Runtime::SetUiTextInput(const platform::TextInputRequest& Request) {
 
 void Runtime::SendUiAction(const gameplay::UiActionRequest& Request) {
     // A replay sends the recorded actions itself.
-    if (Self->Replay.Active) {
+    if (Self->Replay.IsRunning()) {
         return;
     }
     const core::TypeDescriptor& Type = gameplay::UiActionRequest::DescribeType();

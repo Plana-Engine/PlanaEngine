@@ -485,12 +485,12 @@ core::Result<MaterialAssetData> ParseMaterialContainerFromVfs(
 core::Result<SkeletonJointDescription> ReadSkeletonJoint(
     const SkeletonJointBinaryDescription& Source,
     u32 Index,
-    u32 JointCount,
     std::span<const u8> NameBytes
 ) {
-    if (Source.ParentIndex < -1 || std::cmp_greater_equal(Source.ParentIndex, JointCount) ||
-        std::cmp_equal(Source.ParentIndex, Index)) {
-        return Malformed(std::format("joint {} has parent {}", Index, Source.ParentIndex));
+    if (Source.ParentIndex < -1 || std::cmp_greater_equal(Source.ParentIndex, Index)) {
+        return Malformed(
+            std::format("joint {} has parent {}, but a parent comes before its children", Index, Source.ParentIndex)
+        );
     }
     if (!AllFinite(Source.BindTranslation) || !AllFinite(Source.BindRotationXyzw) || !AllFinite(Source.BindScale) ||
         !AllFinite(Source.InverseBindColumnMajor)) {
@@ -553,8 +553,7 @@ core::Result<SkeletonAssetData> ParseSkeletonContainerFromVfs(
     Skeleton.RootJointIndex = std::min(SkeletonHdr.RootJointIndex, SkeletonHdr.JointCount - 1u);
     Skeleton.Joints.reserve(SkeletonHdr.JointCount);
     for (u32 Index = 0; Index < SkeletonHdr.JointCount; ++Index) {
-        core::Result<SkeletonJointDescription> Joint =
-            ReadSkeletonJoint(RawJoints[Index], Index, SkeletonHdr.JointCount, NameBytes);
+        core::Result<SkeletonJointDescription> Joint = ReadSkeletonJoint(RawJoints[Index], Index, NameBytes);
         if (!Joint) {
             return core::Fail(Joint.error());
         }
@@ -850,6 +849,94 @@ struct AssetManager::ImplState {
         }
         const std::string CookedKey = ResolveCookedUnlocked(Key);
         return CookedKey.empty() ? nullptr : Skeletons.FindReady(CookedKey);
+    }
+
+    struct AvatarSources {
+        std::vector<std::string> FilePaths;
+        std::string SkeletonKey;
+    };
+
+    // The key names the avatar itself, or a skeleton or mesh of the model that has it.
+    [[nodiscard]] AvatarSources ListAvatarSourcesUnlocked(const std::string& Key) const {
+        std::string ModelKey = Key;
+        if (const usize Slash = Key.rfind('/'); Slash != std::string::npos) {
+            const std::string_view Tail = std::string_view(Key).substr(Slash + 1u);
+            if (Tail == "skeleton" || Tail.starts_with("skeleton_") || Tail == "avatar" || Tail.starts_with("mesh_")) {
+                ModelKey.resize(Slash);
+            }
+        }
+
+        AvatarSources Sources{.SkeletonKey = Key};
+        const auto AddFilePath = [&Sources](std::string Path) {
+            if (Path.ends_with(".json") && !std::ranges::contains(Sources.FilePaths, Path)) {
+                Sources.FilePaths.push_back(std::move(Path));
+            }
+        };
+        if (Key.ends_with(".avatar.json")) {
+            AddFilePath(Key);
+        }
+        AddFilePath(ResolveCookedUnlocked(Key));
+        if (ModelKey.empty()) {
+            return Sources;
+        }
+        if (const auto Model = ModelPrefabs.find(ModelKey); Model != ModelPrefabs.end()) {
+            AddFilePath(ResolveCookedUnlocked(Model->second->AvatarLogicalPath));
+            AddFilePath(Model->second->AvatarLogicalPath);
+            if (!Model->second->SkeletonLogicalPath.empty()) {
+                Sources.SkeletonKey = Model->second->SkeletonLogicalPath;
+            }
+        }
+        AddFilePath(ResolveCookedUnlocked(ModelKey + "/avatar"));
+        if (Sources.SkeletonKey == Key && !Key.contains("/skeleton")) {
+            Sources.SkeletonKey = ModelKey + "/skeleton";
+        }
+        return Sources;
+    }
+
+    // An avatar read before its skeleton gets its joint indices once the skeleton is ready.
+    [[nodiscard]] HumanoidAvatarPtr ResolvePendingAvatarUnlocked(const std::string& Key, SkeletonAssetPtr Skeleton) {
+        const auto Found = UnresolvedAvatarsByKey.find(Key);
+        if (Found == UnresolvedAvatarsByKey.end()) {
+            return nullptr;
+        }
+        HumanoidAvatarPtr Unresolved = Found->second;
+        if (Skeleton == nullptr && !Unresolved->SkeletonLogicalPath.empty()) {
+            Skeleton = FindReadySkeletonUnlocked(Unresolved->SkeletonLogicalPath);
+        }
+        if (Skeleton == nullptr) {
+            return Unresolved;
+        }
+        HumanoidAvatarData Resolved = *Unresolved;
+        Resolved.ResolveJointIndices(*Skeleton);
+        auto Avatar = std::make_shared<const HumanoidAvatarData>(std::move(Resolved));
+        AvatarsByKey[Key] = Avatar;
+        UnresolvedAvatarsByKey.erase(Found);
+        return Avatar;
+    }
+
+    [[nodiscard]] std::optional<HumanoidAvatarData> ReadAvatarFile(
+        const std::string& Path,
+        const SkeletonAssetPtr& Skeleton
+    ) {
+        if (Vfs == nullptr || !Vfs->Exists(Path)) {
+            return std::nullopt;
+        }
+        const core::Result<std::string> JsonText = Vfs->ReadText(Path);
+        if (!JsonText) {
+            return std::nullopt;
+        }
+        core::Result<HumanoidAvatarData> Avatar = HumanoidAvatarFromJsonText(*JsonText, Skeleton.get());
+        if (!Avatar) {
+            PLANA_LOG_WARN("Humanoid avatar '{}': {}", Path, Avatar.error().Message);
+            return std::nullopt;
+        }
+        if (Skeleton == nullptr && !Avatar->SkeletonLogicalPath.empty()) {
+            std::shared_lock Lock(TableMutex);
+            if (const SkeletonAssetPtr Named = FindReadySkeletonUnlocked(Avatar->SkeletonLogicalPath)) {
+                Avatar->ResolveJointIndices(*Named);
+            }
+        }
+        return *std::move(Avatar);
     }
 
     template <typename DataType, typename HandleType, typename ParseFunction>
@@ -1236,138 +1323,56 @@ HumanoidAvatarPtr AssetManager::FindOrLoadAvatar(std::string_view AvatarOrSkelet
         return nullptr;
     }
 
-    std::vector<std::string> CandidateVfsPaths;
-    SkeletonAssetPtr ReadySkeleton;
-    std::string SkeletonKeyGuess = Clean;
-
+    std::vector<std::string> FilePaths;
+    SkeletonAssetPtr Skeleton;
     {
         std::unique_lock Lock(Impl->TableMutex);
-        if (const auto MemoryIt = Impl->MemoryAvatars.find(Clean); MemoryIt != Impl->MemoryAvatars.end()) {
-            return MemoryIt->second;
+        if (const auto Found = Impl->MemoryAvatars.find(Clean); Found != Impl->MemoryAvatars.end()) {
+            return Found->second;
         }
-        if (const auto CachedIt = Impl->AvatarsByKey.find(Clean); CachedIt != Impl->AvatarsByKey.end()) {
-            return CachedIt->second;
+        if (const auto Found = Impl->AvatarsByKey.find(Clean); Found != Impl->AvatarsByKey.end()) {
+            return Found->second;
         }
-
-        std::string Prefix = Clean;
-        if (const usize Slash = Prefix.rfind('/'); Slash != std::string::npos) {
-            const std::string_view Tail(Prefix.data() + Slash + 1u, Prefix.size() - Slash - 1u);
-            if (Tail == "skeleton" || Tail.starts_with("skeleton_") || Tail == "avatar" || Tail.starts_with("mesh_")) {
-                Prefix.resize(Slash);
-            }
+        ImplState::AvatarSources Sources = Impl->ListAvatarSourcesUnlocked(Clean);
+        FilePaths = std::move(Sources.FilePaths);
+        Skeleton = Impl->FindReadySkeletonUnlocked(Clean);
+        if (Skeleton == nullptr) {
+            Skeleton = Impl->FindReadySkeletonUnlocked(Sources.SkeletonKey);
         }
-
-        auto PushUniqueCandidate = [&](std::string Path) {
-            if (!Path.empty() && std::ranges::find(CandidateVfsPaths, Path) == CandidateVfsPaths.end()) {
-                CandidateVfsPaths.push_back(std::move(Path));
-            }
-        };
-
-        if (Clean.ends_with(".avatar.json")) {
-            PushUniqueCandidate(Clean);
-        }
-        PushUniqueCandidate(Impl->ResolveCookedUnlocked(Clean));
-        if (!Prefix.empty()) {
-            if (const auto ModelIt = Impl->ModelPrefabs.find(Prefix); ModelIt != Impl->ModelPrefabs.end()) {
-                if (!ModelIt->second->AvatarLogicalPath.empty()) {
-                    PushUniqueCandidate(Impl->ResolveCookedUnlocked(ModelIt->second->AvatarLogicalPath));
-                    PushUniqueCandidate(ModelIt->second->AvatarLogicalPath);
-                }
-                if (!ModelIt->second->SkeletonLogicalPath.empty()) {
-                    SkeletonKeyGuess = ModelIt->second->SkeletonLogicalPath;
-                }
-            }
-            PushUniqueCandidate(Impl->ResolveCookedUnlocked(Prefix + "/avatar"));
-            if (SkeletonKeyGuess == Clean && Clean.find("/skeleton") == std::string::npos) {
-                SkeletonKeyGuess = Prefix + "/skeleton";
-            }
-        }
-
-        auto LookupReadySkeleton = [&](const std::string& SkKey) -> SkeletonAssetPtr {
-            return Impl->FindReadySkeletonUnlocked(SkKey);
-        };
-
-        ReadySkeleton = LookupReadySkeleton(Clean);
-        if (!ReadySkeleton && SkeletonKeyGuess != Clean) {
-            ReadySkeleton = LookupReadySkeleton(SkeletonKeyGuess);
-        }
-
-        if (const auto UnresolvedIt = Impl->UnresolvedAvatarsByKey.find(Clean);
-            UnresolvedIt != Impl->UnresolvedAvatarsByKey.end()) {
-            const HumanoidAvatarPtr& CachedUnresolved = UnresolvedIt->second;
-            SkeletonAssetPtr ResolveSkeleton = ReadySkeleton;
-            if (!ResolveSkeleton && CachedUnresolved && !CachedUnresolved->SkeletonLogicalPath.empty()) {
-                ResolveSkeleton = LookupReadySkeleton(CachedUnresolved->SkeletonLogicalPath);
-            }
-            if (!ResolveSkeleton || !CachedUnresolved) {
-                return CachedUnresolved;
-            }
-            HumanoidAvatarData ResolvedCopy = *CachedUnresolved;
-            ResolvedCopy.ResolveJointIndices(*ResolveSkeleton);
-            auto PromotedPtr = std::make_shared<const HumanoidAvatarData>(std::move(ResolvedCopy));
-            Impl->AvatarsByKey[Clean] = PromotedPtr;
-            Impl->UnresolvedAvatarsByKey.erase(UnresolvedIt);
-            return PromotedPtr;
+        if (HumanoidAvatarPtr Avatar = Impl->ResolvePendingAvatarUnlocked(Clean, Skeleton)) {
+            return Avatar;
         }
     }
 
-    for (const std::string& VfsPath : CandidateVfsPaths) {
-        if (!VfsPath.ends_with(".json") || Impl->Vfs == nullptr || !Impl->Vfs->Exists(VfsPath)) {
+    for (const std::string& Path : FilePaths) {
+        std::optional<HumanoidAvatarData> Read = Impl->ReadAvatarFile(Path, Skeleton);
+        if (!Read) {
             continue;
         }
-        const core::Result<std::string> JsonText = Impl->Vfs->ReadText(VfsPath);
-        if (!JsonText) {
-            continue;
-        }
-        core::Result<HumanoidAvatarData> ParsedAvatar = HumanoidAvatarFromJsonText(*JsonText, ReadySkeleton.get());
-        if (!ParsedAvatar) {
-            PLANA_LOG_WARN("Humanoid avatar '{}': {}", VfsPath, ParsedAvatar.error().Message);
-            continue;
-        }
-        HumanoidAvatarData Parsed = std::move(ParsedAvatar).value();
-        {
-            if (!ReadySkeleton && !Parsed.SkeletonLogicalPath.empty()) {
-                SkeletonAssetPtr LateSkeleton;
-                {
-                    std::shared_lock Lock(Impl->TableMutex);
-                    LateSkeleton = Impl->FindReadySkeletonUnlocked(Parsed.SkeletonLogicalPath);
-                }
-                if (LateSkeleton) {
-                    Parsed.ResolveJointIndices(*LateSkeleton);
-                }
-            }
-            bool HasUnresolvedJoints = false;
-            for (const HumanoidBoneMapping& Bone : Parsed.Bones) {
-                if (!Bone.JointName.empty() && Bone.JointIndex < 0) {
-                    HasUnresolvedJoints = true;
-                    break;
-                }
-            }
-            Parsed.LogicalPath = Clean;
-            auto Ptr = std::make_shared<const HumanoidAvatarData>(std::move(Parsed));
-            {
-                std::unique_lock Lock(Impl->TableMutex);
-                if (!HasUnresolvedJoints) {
-                    Impl->AvatarsByKey[Clean] = Ptr;
-                    Impl->UnresolvedAvatarsByKey.erase(Clean);
-                } else {
-                    Impl->UnresolvedAvatarsByKey[Clean] = Ptr;
-                }
-            }
-            return Ptr;
-        }
-    }
-
-    if (ReadySkeleton) {
-        HumanoidAvatarData Heuristic = BuildHeuristicAvatarFromSkeleton(*ReadySkeleton);
-        Heuristic.LogicalPath = Clean;
-        auto Ptr = std::make_shared<const HumanoidAvatarData>(std::move(Heuristic));
+        Read->LogicalPath = Clean;
+        const bool HasUnresolvedJoints = std::ranges::any_of(Read->Bones, [](const HumanoidBoneMapping& Bone) {
+            return !Bone.JointName.empty() && Bone.JointIndex < 0;
+        });
+        auto Avatar = std::make_shared<const HumanoidAvatarData>(*std::move(Read));
         std::unique_lock Lock(Impl->TableMutex);
-        Impl->AvatarsByKey[Clean] = Ptr;
-        return Ptr;
+        if (HasUnresolvedJoints) {
+            Impl->UnresolvedAvatarsByKey[Clean] = Avatar;
+        } else {
+            Impl->AvatarsByKey[Clean] = Avatar;
+            Impl->UnresolvedAvatarsByKey.erase(Clean);
+        }
+        return Avatar;
     }
 
-    return nullptr;
+    if (Skeleton == nullptr) {
+        return nullptr;
+    }
+    HumanoidAvatarData Guessed = BuildHeuristicAvatarFromSkeleton(*Skeleton);
+    Guessed.LogicalPath = Clean;
+    auto Avatar = std::make_shared<const HumanoidAvatarData>(std::move(Guessed));
+    std::unique_lock Lock(Impl->TableMutex);
+    Impl->AvatarsByKey[Clean] = Avatar;
+    return Avatar;
 }
 
 void AssetManager::RegisterMemoryAvatar(std::string_view LogicalKey, HumanoidAvatarData Avatar) {

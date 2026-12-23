@@ -219,6 +219,7 @@ private:
         [[nodiscard]] bool InGameState() const noexcept {
             return When == RunWhen::InState || IsStateHook();
         }
+        [[nodiscard]] bool Holds(const GameStateResource& Current) const noexcept;
     };
 
     template <typename GameWorldType>

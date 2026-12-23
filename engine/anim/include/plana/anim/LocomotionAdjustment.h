@@ -219,8 +219,7 @@ void ApplyCrouchPose(
     LocomotionAdjustmentState& State,
     std::vector<JointLocalTransform>& InOutLocalPoses,
     std::vector<core::Mat4>& InOutModelMatrices,
-    std::vector<core::Mat4>& InOutSkinningMatrices,
-    std::vector<u8>& ScratchVisitState
+    std::vector<core::Mat4>& InOutSkinningMatrices
 );
 
 void ApplyLandingAbsorption(
@@ -232,8 +231,7 @@ void ApplyLandingAbsorption(
     LocomotionAdjustmentState& State,
     std::vector<JointLocalTransform>& InOutLocalPoses,
     std::vector<core::Mat4>& InOutModelMatrices,
-    std::vector<core::Mat4>& InOutSkinningMatrices,
-    std::vector<u8>& ScratchVisitState
+    std::vector<core::Mat4>& InOutSkinningMatrices
 );
 
 void ApplyStrideWarping(
@@ -246,8 +244,7 @@ void ApplyStrideWarping(
     LocomotionAdjustmentState& State,
     std::vector<JointLocalTransform>& InOutLocalPoses,
     std::vector<core::Mat4>& InOutModelMatrices,
-    std::vector<core::Mat4>& InOutSkinningMatrices,
-    std::vector<u8>& ScratchVisitState
+    std::vector<core::Mat4>& InOutSkinningMatrices
 );
 
 void ApplyFootLock(
@@ -258,8 +255,7 @@ void ApplyFootLock(
     LocomotionAdjustmentState& State,
     std::vector<JointLocalTransform>& InOutLocalPoses,
     std::vector<core::Mat4>& InOutModelMatrices,
-    std::vector<core::Mat4>& InOutSkinningMatrices,
-    std::vector<u8>& ScratchVisitState
+    std::vector<core::Mat4>& InOutSkinningMatrices
 );
 
 void ResetLocomotionAdjustment(LocomotionAdjustmentState& State);

@@ -442,24 +442,17 @@ void LinkSideJoints(
 ) {
     const usize JointCount = Skeleton.Joints.size();
     std::vector<u32> Depth(JointCount, 0u);
+    std::vector<u32> ShallowestFirst(JointCount);
     for (usize JIndex = 0; JIndex < JointCount; ++JIndex) {
-        u32 Hops = 0;
-        i32 Cursor = Skeleton.Joints[JIndex].ParentIndex;
-        while (IsValidJointIndex(Cursor, JointCount) && Hops < JointCount) {
-            ++Hops;
-            Cursor = Skeleton.Joints[static_cast<usize>(Cursor)].ParentIndex;
-        }
-        Depth[JIndex] = Hops;
+        const i32 Parent = Skeleton.Joints[JIndex].ParentIndex;
+        Depth[JIndex] = IsValidJointIndex(Parent, JointCount) ? Depth[static_cast<usize>(Parent)] + 1u : 0u;
+        ShallowestFirst[JIndex] = static_cast<u32>(JIndex);
     }
-    std::vector<u32> Order(JointCount);
-    for (usize JIndex = 0; JIndex < JointCount; ++JIndex) {
-        Order[JIndex] = static_cast<u32>(JIndex);
-    }
-    std::ranges::sort(Order, [&Depth](u32 Lhs, u32 Rhs) {
-        return (Depth[Lhs] != Depth[Rhs]) ? (Depth[Lhs] < Depth[Rhs]) : (Lhs < Rhs);
+    std::ranges::stable_sort(ShallowestFirst, {}, [&Depth](u32 JIndex) {
+        return Depth[JIndex];
     });
     std::vector<u8> Affected(JointCount, 0u);
-    for (const u32 JIndex : Order) {
+    for (const u32 JIndex : ShallowestFirst) {
         const i32 Parent = Skeleton.Joints[JIndex].ParentIndex;
         const bool ParentAffected = IsValidJointIndex(Parent, JointCount) && Affected[static_cast<usize>(Parent)] != 0u;
         if (SimIndexOfJoint[JIndex] >= 0 || ParentAffected) {
@@ -475,9 +468,7 @@ void AssignAnchors(const asset::SkeletonAssetData& Skeleton, const std::vector<u
     std::vector<i32> AnchorOfJoint(JointCount, -1);
     for (SpringBoneSimJoint& Joint : OutRig.SimJoints) {
         i32 Cursor = Skeleton.Joints[Joint.JointIndex].ParentIndex;
-        for (usize Hops = 0;
-             Hops < JointCount && IsValidJointIndex(Cursor, JointCount) && Affected[static_cast<usize>(Cursor)] != 0u;
-             ++Hops) {
+        while (IsValidJointIndex(Cursor, JointCount) && Affected[static_cast<usize>(Cursor)] != 0u) {
             Cursor = Skeleton.Joints[static_cast<usize>(Cursor)].ParentIndex;
         }
         if (Cursor < 0 || !std::cmp_less(Cursor, JointCount)) {
@@ -498,11 +489,10 @@ void AssignAnchors(const asset::SkeletonAssetData& Skeleton, const std::vector<u
     const std::vector<u8>& Affected,
     SpringBoneRig& OutRig
 ) {
-    const usize JointCount = Skeleton.Joints.size();
     std::vector<i32> DriverOfCollider(OutRig.Colliders.size(), -1);
     for (usize Index = 0; Index < OutRig.Colliders.size(); ++Index) {
         i32 Cursor = static_cast<i32>(OutRig.Colliders[Index].JointIndex);
-        for (usize Hops = 0; Hops < JointCount && Cursor >= 0 && Affected[static_cast<usize>(Cursor)] != 0u; ++Hops) {
+        while (Cursor >= 0 && Affected[static_cast<usize>(Cursor)] != 0u) {
             if (SimIndexOfJoint[static_cast<usize>(Cursor)] >= 0) {
                 DriverOfCollider[Index] = SimIndexOfJoint[static_cast<usize>(Cursor)];
                 break;

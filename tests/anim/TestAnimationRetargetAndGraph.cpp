@@ -49,7 +49,7 @@ TEST_CASE("2D BlendSpace weights, cross-rig A-pose retargeting, upper-body masks
     anim::AnimationEngine AnimationEngine;
     AnimationEngine.GetAnimationGraphs().SetFileSystem(&Vfs);
     const std::shared_ptr<const anim::AnimationGraph> Graph =
-        AnimationEngine.GetAnimationGraphs().Get(test::BlendSpaceGraph);
+        AnimationEngine.GetAnimationGraphs().GetOrLoad(test::BlendSpaceGraph);
     REQUIRE(Graph != nullptr);
     REQUIRE(Graph->LocomotionSamples2D.size() >= 6u);
 
@@ -872,7 +872,7 @@ TEST_CASE("Root Motion extraction handoff & AgentDispatcher ragdoll live tuning"
     CHECK(
         Engine.GetAnimationEngine()
             .GetAnimationGraphs()
-            .Get(test::BlendSpaceGraph)
+            .GetOrLoad(test::BlendSpaceGraph)
             ->UpperBodyLayers.at("Wave"_id)
             .ChestFeatherWeight == Catch::Approx(0.95f)
     );

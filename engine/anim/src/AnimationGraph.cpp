@@ -499,8 +499,7 @@ void BuildUpperBodyBoneMask(
         }
 
         i32 Cursor = static_cast<i32>(JIndex);
-        usize Hops = 0;
-        while (Cursor >= 0 && std::cmp_less(Cursor, JointCount) && Hops < JointCount) {
+        while (Cursor >= 0 && std::cmp_less(Cursor, JointCount)) {
             if (OptionalAvatar != nullptr) {
                 const asset::HumanoidBoneId AncestorBone =
                     OptionalAvatar->FindBoneByJointIndex(static_cast<u32>(Cursor));
@@ -530,7 +529,6 @@ void BuildUpperBodyBoneMask(
                 break;
             }
             Cursor = Skeleton.Joints[static_cast<usize>(Cursor)].ParentIndex;
-            ++Hops;
         }
     }
 }

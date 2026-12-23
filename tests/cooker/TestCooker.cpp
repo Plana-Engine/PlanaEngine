@@ -25,7 +25,12 @@
 #if defined(PLANA_HAS_COOKER)
 namespace {
 
-void WriteJointSkinGltf(const std::filesystem::path& Directory, plana::u32 JointCount, bool Chained) {
+void WriteJointSkinGltf(
+    const std::filesystem::path& Directory,
+    plana::u32 JointCount,
+    bool Chained,
+    bool SkinListsLastJointFirst = false
+) {
     const auto LastJoint = static_cast<plana::u16>(JointCount - 1u);
     std::vector<plana::u8> Bin;
     const auto Append = [&Bin](const void* Data, std::size_t Size) {
@@ -63,7 +68,7 @@ void WriteJointSkinGltf(const std::filesystem::path& Directory, plana::u32 Joint
             Node["children"] = Children;
         }
         Nodes.PushBack(Node);
-        SkinJoints.PushBack(J);
+        SkinJoints.PushBack(SkinListsLastJointFirst ? JointCount - 1u - J : J);
     }
     Nodes.PushBack({{"name", "Body"}, {"mesh", 0}, {"skin", 0}});
     plana::core::Json Scene{{"nodes", {0, JointCount}}};
@@ -628,6 +633,50 @@ TEST_CASE("Cooker keeps every joint of a skin with more than 1024 joints", "[coo
     for (const plana::asset::SkinnedVertexBinary& Skin : Mesh->SkinVertices) {
         CHECK(Skin.JointIndices[0] == JointCount - 1u);
     }
+
+    Assets.Shutdown();
+    Jobs.Shutdown();
+    Vfs.Shutdown();
+#endif
+}
+
+TEST_CASE("Cooker puts parents first when a skin lists a child before its parent", "[cooker][asset]") {
+#if defined(PLANA_HAS_COOKER)
+    plana::test::ScopedTemporaryDirectory Temporary("plana_child_first_skin_test");
+    WriteJointSkinGltf(Temporary.Path, 3u, true, true);
+    plana::cooker::GltfCookOptions Options{};
+    Options.GenerateLods = false;
+    Options.GenerateMipmaps = false;
+    Options.LogicalPrefix = "engine://models/child_first";
+    REQUIRE(
+        plana::cooker::CookGltfFile(
+            (Temporary.Path / "big.gltf").string(),
+            (Temporary.Path / "cooked").string(),
+            Options
+        )
+    );
+
+    plana::platform::VirtualFileSystem Vfs;
+    REQUIRE(Vfs.Initialize(plana::platform::VfsConfig{.CustomContentRoot = Temporary.Path.string()}));
+    plana::core::JobSystem Jobs;
+    Jobs.Initialize(2);
+    plana::asset::AssetManager Assets;
+    REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
+
+    const plana::asset::SkeletonLease SkeletonLease = Assets.LoadSkeletonSync("engine://models/child_first/skeleton");
+    const auto Skeleton = Assets.GetSkeleton(SkeletonLease.Get());
+    REQUIRE(Skeleton != nullptr);
+    REQUIRE(Skeleton->Joints.size() == 3u);
+    for (plana::usize Index = 0; Index < 3u; ++Index) {
+        CHECK(Skeleton->Joints[Index].Name == "Joint" + std::to_string(Index));
+        CHECK(Skeleton->Joints[Index].ParentIndex == static_cast<plana::i32>(Index) - 1);
+    }
+    // The vertices name the skin's last joint, which is the root here.
+    const plana::asset::MeshLease MeshLease = Assets.LoadMeshSync("engine://models/child_first/mesh_0");
+    const auto Mesh = Assets.GetMesh(MeshLease.Get());
+    REQUIRE(Mesh != nullptr);
+    REQUIRE(Mesh->HasSkinning());
+    CHECK(Mesh->SkinVertices.front().JointIndices[0] == 0u);
 
     Assets.Shutdown();
     Jobs.Shutdown();

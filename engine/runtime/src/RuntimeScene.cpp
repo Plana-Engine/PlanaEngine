@@ -542,7 +542,7 @@ void Runtime::WritePlayerSettingsIfChanged() {
         return;
     }
     // The quality is the player's choice, not part of the play a replay or rewind repeats.
-    if (Self->Replay.Active) {
+    if (Self->Replay.IsRunning()) {
         Self->ActiveWorld.TryGetResource<world::GraphicsSettingsResource>()->Quality = Self->SettingsFileQuality;
         return;
     }
@@ -812,7 +812,7 @@ core::Result<void> Runtime::ReadSavedScene(world::World& Out) const {
         return core::Fail(std::move(Root).error());
     }
     Self->ActiveWorld.CloneRegisteredComponentsTo(Out);
-    Out.GetPrefabs() = Self->ActiveWorld.GetPrefabs();
+    Out.SetPrefabs(Self->ActiveWorld.GetPrefabs());
     return world::SceneSerializer::FromJson(Out, *Root);
 }
 
@@ -943,7 +943,7 @@ bool Runtime::HasPlayStarted() const noexcept {
 }
 
 core::Result<core::Json> Runtime::StopPlay() {
-    if (Self->Replay.Active && !Self->Replay.Rewinding) {
+    if (Self->Replay.Phase == ReplayPhase::Playing) {
         return core::Fail(core::ErrorCode::Refused, "a replay is playing; stop it (replay_stop) before stopping play");
     }
     if (!Self->PlayStart.Started) {
@@ -978,6 +978,10 @@ core::Result<core::Json> Runtime::StopPlay() {
 
 world::SceneEditSet& Runtime::GetSceneEdits() noexcept {
     return Self->SceneEdits;
+}
+
+void Runtime::SetSceneEdits(world::SceneEditSet Edits) {
+    Self->SceneEdits = std::move(Edits);
 }
 
 const world::SceneEditSet& Runtime::GetSceneEdits() const noexcept {
@@ -1165,7 +1169,7 @@ void Runtime::ReportReload(std::string_view Kind, const std::string& Path, const
     }
 }
 
-core::Result<core::Json> Runtime::ReadUiScreenFile(std::string_view Path) {
+core::Result<core::Json> Runtime::ReadAndWatchUiScreenFile(std::string_view Path) {
     if (Self->Ui == nullptr) {
         return core::Fail(core::ErrorCode::Refused, "this runtime has no UI (no graphics)");
     }
@@ -1188,7 +1192,7 @@ core::Result<core::Json> Runtime::ReadUiScreenFile(std::string_view Path) {
 }
 
 core::Result<void> Runtime::LoadUiScreen(std::string_view Path) {
-    core::Result<core::Json> Screen = ReadUiScreenFile(Path);
+    core::Result<core::Json> Screen = ReadAndWatchUiScreenFile(Path);
     if (!Screen) {
         return core::Fail(std::move(Screen).error());
     }
@@ -1206,7 +1210,7 @@ void Runtime::ApplyPendingUiScreens() {
         }
     }
     for (const gameplay::OpenScreenRequest& Open : Changes.Opens) {
-        core::Result<core::Json> Screen = ReadUiScreenFile(Open.Path.GetPath());
+        core::Result<core::Json> Screen = ReadAndWatchUiScreenFile(Open.Path.GetPath());
         const core::Result<void> Opened =
             Screen ? Self->Ui->OpenScreen(Open.Path.GetPath(), *Screen) : core::Fail(std::move(Screen).error());
         if (!Opened) {
@@ -1221,7 +1225,7 @@ core::Result<void> Runtime::RestoreUiScreens(const std::vector<std::string>& Pat
     }
     Self->Ui->ClearScreens();
     for (const std::string& Path : Paths) {
-        core::Result<core::Json> Screen = ReadUiScreenFile(Path);
+        core::Result<core::Json> Screen = ReadAndWatchUiScreenFile(Path);
         if (core::Result<void> Opened =
                 Screen ? Self->Ui->OpenScreen(Path, *Screen) : core::Fail(std::move(Screen).error());
             !Opened) {

@@ -190,7 +190,7 @@ void SplitEngineState(SaveGameContents::Entity& Entry, const world::World& Targe
     const core::FieldFilter Filter = GetSaveFieldFilter(Contents.Scope);
     world::World Staging(Target.GetDeterministicSeed());
     Target.CloneRegisteredComponentsTo(Staging);
-    Staging.GetPrefabs() = Target.GetPrefabs();
+    Staging.SetPrefabs(Target.GetPrefabs());
     std::unordered_set<core::Uuid, core::UuidHasher> Saved;
     for (usize Index = 0; Index < EntitiesJson.Size(); ++Index) {
         const std::string Path = std::format("save.entities[{}]", Index);
@@ -266,8 +266,8 @@ void SplitEngineState(SaveGameContents::Entity& Entry, const world::World& Targe
 }
 
 [[nodiscard]] core::Result<core::Json> WriteSave(const world::World& Source, std::string_view Scene, SaveScope Scope) {
-    if (const std::string FormError = core::CheckAssetPathForm(core::AssetPathKind::Scene, Scene); !FormError.empty()) {
-        return core::Fail(core::ErrorCode::InvalidData, std::format("save: scene '{}': {}", Scene, FormError));
+    if (core::Result<void> Checked = core::CheckAssetPathForm(core::AssetPathKind::Scene, Scene); !Checked) {
+        return core::Fail(std::move(Checked).error().WithContext(std::format("save: scene '{}'", Scene)));
     }
     const core::FieldFilter Filter = GetSaveFieldFilter(Scope);
     core::Json Root{

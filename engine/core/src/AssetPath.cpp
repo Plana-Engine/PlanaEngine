@@ -46,7 +46,7 @@ std::string_view DescribeAssetPathKind(AssetPathKind Kind) {
     return "a content";
 }
 
-std::string CheckAssetPathForm(AssetPathKind Kind, std::string_view Path) {
+Result<void> CheckAssetPathForm(AssetPathKind Kind, std::string_view Path) {
     if (Kind == AssetPathKind::Prefab) {
         constexpr std::array<std::string_view, 3> Folders = {
             "engine://prefabs/",
@@ -58,11 +58,14 @@ std::string CheckAssetPathForm(AssetPathKind Kind, std::string_view Path) {
         });
         if (Folder == Folders.end() || !Path.ends_with(PrefabFileSuffix) ||
             Path.size() <= Folder->size() + PrefabFileSuffix.size() || Path.find('\\') != std::string_view::npos) {
-            return std::format(
-                "'{}' is not a prefab path: prefabs live in engine://prefabs/, game://prefabs/ or "
-                "engine://local/prefabs/, end in {} and use forward slashes",
-                Path,
-                PrefabFileSuffix
+            return Fail(
+                ErrorCode::InvalidData,
+                std::format(
+                    "'{}' is not a prefab path: prefabs live in engine://prefabs/, game://prefabs/ or "
+                    "engine://local/prefabs/, end in {} and use forward slashes",
+                    Path,
+                    PrefabFileSuffix
+                )
             );
         }
         return {};
@@ -70,36 +73,58 @@ std::string CheckAssetPathForm(AssetPathKind Kind, std::string_view Path) {
     const bool HasRoot =
         (Path.starts_with("engine://") && Path.size() > 9u) || (Path.starts_with("game://") && Path.size() > 7u);
     if (!HasRoot || Path.find('\\') != std::string_view::npos) {
-        return std::format(
-            "'{}' is not {} path: it does not name its content root; write it as 'engine://...' or 'game://...' with "
-            "forward slashes "
-            "(python scripts/content/migrate_scenes.py converts old scenes)",
-            Path,
-            DescribeAssetPathKind(Kind)
+        return Fail(
+            ErrorCode::InvalidData,
+            std::format(
+                "'{}' is not {} path: it does not name its content root; write it as 'engine://...' or 'game://...' "
+                "with "
+                "forward slashes "
+                "(python scripts/content/migrate_scenes.py converts old scenes)",
+                Path,
+                DescribeAssetPathKind(Kind)
+            )
         );
     }
     if (Kind == AssetPathKind::AnimationGraph && !Path.ends_with(AnimationGraphFileSuffix)) {
-        return std::format("'{}' is not an animation graph path: graphs end in {}", Path, AnimationGraphFileSuffix);
+        return Fail(
+            ErrorCode::InvalidData,
+            std::format("'{}' is not an animation graph path: graphs end in {}", Path, AnimationGraphFileSuffix)
+        );
     }
     if (Kind == AssetPathKind::SoundCue && !Path.ends_with(SoundCueFileSuffix)) {
-        return std::format("'{}' is not a sound cue path: sound cues end in {}", Path, SoundCueFileSuffix);
+        return Fail(
+            ErrorCode::InvalidData,
+            std::format("'{}' is not a sound cue path: sound cues end in {}", Path, SoundCueFileSuffix)
+        );
     }
     if (Kind == AssetPathKind::Behavior && !Path.ends_with(BehaviorFileSuffix)) {
-        return std::format("'{}' is not a behavior path: behaviors end in {}", Path, BehaviorFileSuffix);
+        return Fail(
+            ErrorCode::InvalidData,
+            std::format("'{}' is not a behavior path: behaviors end in {}", Path, BehaviorFileSuffix)
+        );
     }
     if (Kind == AssetPathKind::UiScreen) {
         if (!Path.ends_with(UiScreenFileSuffix)) {
-            return std::format("'{}' is not a UI screen path: screens end in {}", Path, UiScreenFileSuffix);
+            return Fail(
+                ErrorCode::InvalidData,
+                std::format("'{}' is not a UI screen path: screens end in {}", Path, UiScreenFileSuffix)
+            );
         }
         if (IsEditorUiPath(Path)) {
-            return std::format(
-                "'{}' is an Editor UI screen path (engine://ui/editor/...), not a runtime UI screen path",
-                Path
+            return Fail(
+                ErrorCode::InvalidData,
+                std::format(
+                    "'{}' is an Editor UI screen path (engine://ui/editor/...), not a runtime UI screen path",
+                    Path
+                )
             );
         }
     }
     if (Kind == AssetPathKind::Sequence && !Path.ends_with(SequenceFileSuffix)) {
-        return std::format("'{}' is not a sequence path: sequences end in {}", Path, SequenceFileSuffix);
+        return Fail(
+            ErrorCode::InvalidData,
+            std::format("'{}' is not a sequence path: sequences end in {}", Path, SequenceFileSuffix)
+        );
     }
     return {};
 }

@@ -186,9 +186,9 @@ core::Result<void> ReadButtonStyles(const core::Json& Section, UiStyles& Styles)
         std::string ClickSound;
         Reader.Read("click_sound", ClickSound);
         if (!ClickSound.empty()) {
-            if (const std::string Problem = core::CheckAssetPathForm(core::AssetPathKind::SoundCue, ClickSound);
-                !Problem.empty()) {
-                Reader.Fail("click_sound", Problem);
+            if (const core::Result<void> Checked = core::CheckAssetPathForm(core::AssetPathKind::SoundCue, ClickSound);
+                !Checked) {
+                Reader.Fail("click_sound", Checked.error().Message);
             }
             Style.ClickSound = core::SoundCuePath(ClickSound);
         }

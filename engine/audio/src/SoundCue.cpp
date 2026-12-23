@@ -75,8 +75,8 @@ core::Result<SoundCueDescription> SoundCueFormat::Parse(const core::Json& Root, 
         if (Text == nullptr) {
             return core::Fail(core::ErrorCode::InvalidData, "sounds: expected sound file paths");
         }
-        if (std::string Problem = core::CheckAssetPathForm(core::AssetPathKind::Sound, *Text); !Problem.empty()) {
-            return core::Fail(core::ErrorCode::InvalidData, std::format("sounds: {}", Problem));
+        if (core::Result<void> Checked = core::CheckAssetPathForm(core::AssetPathKind::Sound, *Text); !Checked) {
+            return core::Fail(std::move(Checked).error().WithContext("sounds"));
         }
         Cue.Sounds.emplace_back(*Text);
     }

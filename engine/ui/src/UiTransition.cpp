@@ -108,7 +108,7 @@ void TransitionSystem(TransitionWorld& World) {
             State->StartSec = Now;
             return;
         }
-        if (!(Target.Values == State->To)) {
+        if (Target.Values != State->To) {
             State->From = State->Shown;
             State->To = Target.Values;
             State->StartSec = Now;

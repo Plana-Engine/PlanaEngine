@@ -213,32 +213,32 @@ core::Result<void> BasicSystemScheduler<StageType>::Build() {
 
     std::vector<OrderEdge> NewEdges;
     std::vector<std::vector<usize>> NewOrder;
-    const auto BuildAll = [&]() -> std::string {
-        if (std::string Error = AddDeclaredEdges(NewEdges); !Error.empty()) {
-            return Error;
+    const auto BuildAll = [&]() -> core::Result<void> {
+        if (core::Result<void> Added = AddDeclaredEdges(NewEdges); !Added) {
+            return Added;
         }
-        if (std::string Error = AddMessageEdges(NewEdges); !Error.empty()) {
-            return Error;
+        if (core::Result<void> Added = AddMessageEdges(NewEdges); !Added) {
+            return Added;
         }
-        if (std::string Error = AddRequestEdges(NewEdges); !Error.empty()) {
-            return Error;
+        if (core::Result<void> Added = AddRequestEdges(NewEdges); !Added) {
+            return Added;
         }
-        if (std::string Error = SortStages(NewEdges, NewOrder); !Error.empty()) {
-            return Error;
+        if (core::Result<void> Sorted = SortStages(NewEdges, NewOrder); !Sorted) {
+            return Sorted;
         }
         AddAccessEdges(NewOrder, NewEdges);
-        if (std::string Error = SortStages(NewEdges, NewOrder); !Error.empty()) {
-            return Error;
+        if (core::Result<void> Sorted = SortStages(NewEdges, NewOrder); !Sorted) {
+            return Sorted;
         }
-        return DescribeUnorderedSharers(NewOrder, NewEdges);
+        return CheckSharersAreOrdered(NewOrder, NewEdges);
     };
-    if (std::string Error = BuildAll(); !Error.empty()) {
-        LastBuildError = Error;
+    if (core::Result<void> Built = BuildAll(); !Built) {
+        LastBuildError = Built.error().Message;
         StageOrder.clear();
         Edges.clear();
         Dirty = true;
         PLANA_LOG_IN_CATEGORY(Error, World, "System schedule build failed: {}", LastBuildError);
-        return core::Fail(core::ErrorCode::InvalidData, std::move(Error));
+        return Built;
     }
 
     StageOrder = std::move(NewOrder);
@@ -249,28 +249,37 @@ core::Result<void> BasicSystemScheduler<StageType>::Build() {
 }
 
 template <typename StageType>
-std::string BasicSystemScheduler<StageType>::AddDeclaredEdges(std::vector<OrderEdge>& OutEdges) const {
-    const auto AddDeclared = [&](usize Index, const std::string& Name, bool RunsAfter) -> std::string {
+core::Result<void> BasicSystemScheduler<StageType>::AddDeclaredEdges(std::vector<OrderEdge>& OutEdges) const {
+    const auto AddDeclared = [&](usize Index, const std::string& Name, bool RunsAfter) -> core::Result<void> {
         const DescriptionType& Description = Systems[Index].Description;
         const std::string_view Relation = RunsAfter ? "After" : "Before";
         const SystemEntry* const Found = FindEntry(Name);
         if (Found == nullptr) {
-            return std::format("system '{}' runs {} unknown system '{}'", Description.Name, Relation, Name);
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format("system '{}' runs {} unknown system '{}'", Description.Name, Relation, Name)
+            );
         }
         const auto Other = static_cast<usize>(Found - Systems.data());
         if (Other == Index) {
-            return std::format("system '{}' cannot run {} itself", Description.Name, Relation);
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format("system '{}' cannot run {} itself", Description.Name, Relation)
+            );
         }
         const StageType OtherStage = Found->Description.Stage;
         if (RunsAfter ? OtherStage > Description.Stage : OtherStage < Description.Stage) {
-            return std::format(
-                "system '{}' ({}) runs {} '{}', which is in the {} stage {}",
-                Description.Name,
-                core::EnumName(Description.Stage),
-                Relation,
-                Name,
-                RunsAfter ? "later" : "earlier",
-                core::EnumName(OtherStage)
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                std::format(
+                    "system '{}' ({}) runs {} '{}', which is in the {} stage {}",
+                    Description.Name,
+                    core::EnumName(Description.Stage),
+                    Relation,
+                    Name,
+                    RunsAfter ? "later" : "earlier",
+                    core::EnumName(OtherStage)
+                )
             );
         }
         if (OtherStage == Description.Stage) {
@@ -284,13 +293,13 @@ std::string BasicSystemScheduler<StageType>::AddDeclaredEdges(std::vector<OrderE
     };
     for (usize Index = 0; Index < Systems.size(); ++Index) {
         for (const std::string& Name : Systems[Index].Description.After) {
-            if (std::string Error = AddDeclared(Index, Name, true); !Error.empty()) {
-                return Error;
+            if (core::Result<void> Added = AddDeclared(Index, Name, true); !Added) {
+                return Added;
             }
         }
         for (const std::string& Name : Systems[Index].Description.Before) {
-            if (std::string Error = AddDeclared(Index, Name, false); !Error.empty()) {
-                return Error;
+            if (core::Result<void> Added = AddDeclared(Index, Name, false); !Added) {
+                return Added;
             }
         }
     }
@@ -298,7 +307,7 @@ std::string BasicSystemScheduler<StageType>::AddDeclaredEdges(std::vector<OrderE
 }
 
 template <typename StageType>
-std::string BasicSystemScheduler<StageType>::AddMessageEdges(std::vector<OrderEdge>& OutEdges) const {
+core::Result<void> BasicSystemScheduler<StageType>::AddMessageEdges(std::vector<OrderEdge>& OutEdges) const {
     for (usize Reader = 0; Reader < Systems.size(); ++Reader) {
         const DescriptionType& ReaderDescription = Systems[Reader].Description;
         for (const std::string& Message : ReaderDescription.Reads.MessageNames()) {
@@ -310,15 +319,18 @@ std::string BasicSystemScheduler<StageType>::AddMessageEdges(std::vector<OrderEd
                     continue;
                 }
                 if (WriterDescription.Stage > ReaderDescription.Stage) {
-                    return std::format(
-                        "system '{}' ({}) reads {}, which '{}' writes in the later stage {}: move the reader to "
-                        "{} or later",
-                        ReaderDescription.Name,
-                        core::EnumName(ReaderDescription.Stage),
-                        Message,
-                        WriterDescription.Name,
-                        core::EnumName(WriterDescription.Stage),
-                        core::EnumName(WriterDescription.Stage)
+                    return core::Fail(
+                        core::ErrorCode::InvalidData,
+                        std::format(
+                            "system '{}' ({}) reads {}, which '{}' writes in the later stage {}: move the reader to "
+                            "{} or later",
+                            ReaderDescription.Name,
+                            core::EnumName(ReaderDescription.Stage),
+                            Message,
+                            WriterDescription.Name,
+                            core::EnumName(WriterDescription.Stage),
+                            core::EnumName(WriterDescription.Stage)
+                        )
                     );
                 }
                 if (WriterDescription.Stage == ReaderDescription.Stage) {
@@ -331,18 +343,21 @@ std::string BasicSystemScheduler<StageType>::AddMessageEdges(std::vector<OrderEd
 }
 
 template <typename StageType>
-std::string BasicSystemScheduler<StageType>::AddRequestEdges(std::vector<OrderEdge>& OutEdges) const {
+core::Result<void> BasicSystemScheduler<StageType>::AddRequestEdges(std::vector<OrderEdge>& OutEdges) const {
     const usize Count = Systems.size();
     for (usize Taker = 0; Taker < Count; ++Taker) {
         const DescriptionType& TakerDescription = Systems[Taker].Description;
         for (const std::string& Request : TakerDescription.Takes.Names()) {
             for (usize Other = Taker + 1; Other < Count; ++Other) {
                 if (Systems[Other].Description.Takes.Contains(Request)) {
-                    return std::format(
-                        "request {} is taken by both '{}' and '{}'; one system takes each request type",
-                        Request,
-                        TakerDescription.Name,
-                        Systems[Other].Description.Name
+                    return core::Fail(
+                        core::ErrorCode::InvalidData,
+                        std::format(
+                            "request {} is taken by both '{}' and '{}'; one system takes each request type",
+                            Request,
+                            TakerDescription.Name,
+                            Systems[Other].Description.Name
+                        )
                     );
                 }
             }
@@ -393,7 +408,7 @@ void BasicSystemScheduler<StageType>::AddAccessEdges(
 }
 
 template <typename StageType>
-std::string BasicSystemScheduler<StageType>::SortStages(
+core::Result<void> BasicSystemScheduler<StageType>::SortStages(
     const std::vector<OrderEdge>& UsedEdges,
     std::vector<std::vector<usize>>& OutOrder
 ) const {
@@ -429,7 +444,7 @@ std::string BasicSystemScheduler<StageType>::SortStages(
             }
             if (Chosen == Count) {
                 if (Waiting != Count) {
-                    return DescribeCycle(Waiting, Placed, UsedEdges);
+                    return core::Fail(core::ErrorCode::InvalidData, DescribeCycle(Waiting, Placed, UsedEdges));
                 }
                 break;
             }
@@ -498,11 +513,11 @@ std::vector<std::vector<bool>> BasicSystemScheduler<StageType>::FindRunsBefore(
 }
 
 template <typename StageType>
-std::string BasicSystemScheduler<StageType>::DescribeUnorderedSharers(
+core::Result<void> BasicSystemScheduler<StageType>::CheckSharersAreOrdered(
     const std::vector<std::vector<usize>>& Order,
     const std::vector<OrderEdge>& UsedEdges
 ) const {
-    std::string Result;
+    std::string Unordered;
     const std::vector<std::vector<bool>> RunsBefore = FindRunsBefore(Order, UsedEdges);
     for (const std::vector<usize>& Stage : Order) {
         for (usize Position = 0; Position < Stage.size(); ++Position) {
@@ -523,9 +538,9 @@ std::string BasicSystemScheduler<StageType>::DescribeUnorderedSharers(
                           detail::JoinNames(Shared.SecondReadsFromFirst)
                       )
                     : std::format("both write {}", detail::JoinNames(Shared.WrittenByBoth));
-                Result += std::format(
+                Unordered += std::format(
                     "{}systems '{}' and '{}' ({}) have no order, but {}: add After or Before to one of them",
-                    Result.empty() ? "" : "; ",
+                    Unordered.empty() ? "" : "; ",
                     First.Name,
                     Second.Name,
                     core::EnumName(First.Stage),
@@ -534,7 +549,10 @@ std::string BasicSystemScheduler<StageType>::DescribeUnorderedSharers(
             }
         }
     }
-    return Result;
+    if (!Unordered.empty()) {
+        return core::Fail(core::ErrorCode::InvalidData, std::move(Unordered));
+    }
+    return {};
 }
 
 template <typename StageType>

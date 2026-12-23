@@ -461,7 +461,7 @@ void UndoStep::RestoreEntities(runtime::Runtime& TargetRuntime, UndoResult& Resu
     if (SceneEditsBefore.GetFileRevision() != TargetRuntime.GetSceneEdits().GetFileRevision()) {
         RecordRestoredAsSceneEdits(TargetRuntime, Names);
     } else {
-        TargetRuntime.GetSceneEdits() = SceneEditsBefore;
+        TargetRuntime.SetSceneEdits(SceneEditsBefore);
     }
 }
 

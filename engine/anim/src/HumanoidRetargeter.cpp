@@ -6,47 +6,11 @@
 
 #include "plana/anim/AnimationEngine.h"
 #include "plana/anim/ClipChannels.h"
+#include "plana/anim/TwoBoneIk.h"
 
 namespace plana::anim {
 
 namespace {
-
-void ComputeModelMatricesScratch(
-    const asset::SkeletonAssetData& Skeleton,
-    std::span<const JointLocalTransform> LocalPoses,
-    std::vector<core::Mat4>& OutModelMatrices,
-    std::vector<u8>& ScratchVisit
-) {
-    const usize JointCount = Skeleton.Joints.size();
-    OutModelMatrices.resize(JointCount, core::Mat4{1.0f});
-    if (JointCount == 0 || LocalPoses.size() < JointCount) {
-        return;
-    }
-    ScratchVisit.assign(JointCount, 0u);
-    auto EvaluateJoint = [&](auto&& Self, usize Index) -> void {
-        if (ScratchVisit[Index] == 2u) {
-            return;
-        }
-        if (ScratchVisit[Index] == 1u) {
-            OutModelMatrices[Index] = LocalPoses[Index].ToMatrix();
-            ScratchVisit[Index] = 2u;
-            return;
-        }
-        ScratchVisit[Index] = 1u;
-        const i32 ParentIndex = Skeleton.Joints[Index].ParentIndex;
-        const core::Mat4 LocalMatrix = LocalPoses[Index].ToMatrix();
-        if (IsValidJointIndex(ParentIndex, JointCount)) {
-            Self(Self, static_cast<usize>(ParentIndex));
-            OutModelMatrices[Index] = OutModelMatrices[static_cast<usize>(ParentIndex)] * LocalMatrix;
-        } else {
-            OutModelMatrices[Index] = LocalMatrix;
-        }
-        ScratchVisit[Index] = 2u;
-    };
-    for (usize Index = 0; Index < JointCount; ++Index) {
-        EvaluateJoint(EvaluateJoint, Index);
-    }
-}
 
 void SampleMorphWeightChannels(
     const asset::AnimationAssetData& Clip,
@@ -146,23 +110,6 @@ RetargetRigPair BuildRetargetRigPair(
         Pair.SourceHipsBindModelPosition = core::Vec3{0.0f, SafeSourceHips, 0.0f};
     }
 
-    Pair.TargetEvaluationOrder.reserve(TargetJointCount);
-    std::vector<u8> Emitted(TargetJointCount, 0u);
-    auto EmitTopological = [&](auto&& Self, usize JIndex) -> void {
-        if (JIndex >= TargetJointCount || Emitted[JIndex] != 0u) {
-            return;
-        }
-        Emitted[JIndex] = 1u;
-        const i32 PIndex = TargetSkeleton.Joints[JIndex].ParentIndex;
-        if (IsValidJointIndex(PIndex, TargetJointCount)) {
-            Self(Self, static_cast<usize>(PIndex));
-        }
-        Pair.TargetEvaluationOrder.push_back(static_cast<u32>(JIndex));
-    };
-    for (usize JIndex = 0; JIndex < TargetJointCount; ++JIndex) {
-        EmitTopological(EmitTopological, JIndex);
-    }
-
     for (usize BoneIndex = 0; BoneIndex < asset::HumanoidBoneCount; ++BoneIndex) {
         const asset::HumanoidBoneMapping& SourceMap = SourceAvatar.Bones[BoneIndex];
         const asset::HumanoidBoneMapping& TargetMap = TargetAvatar.Bones[BoneIndex];
@@ -208,12 +155,7 @@ void SampleClipRetargeted(
 
     Scratch.SampledRetargetedClip = true;
     SampleAnimationClip(*OptionalSourceSkeleton, Clip, TimeSec, Looping, Scratch.SourceLocalPose);
-    ComputeModelMatricesScratch(
-        *OptionalSourceSkeleton,
-        Scratch.SourceLocalPose,
-        Scratch.SourceModelMatrices,
-        Scratch.VisitState
-    );
+    ComputeModelMatrices(*OptionalSourceSkeleton, Scratch.SourceLocalPose, Scratch.SourceModelMatrices);
 
     const usize TargetJointCount = TargetSkeleton.Joints.size();
     OutLocalPoses.resize(TargetJointCount);
@@ -229,7 +171,7 @@ void SampleClipRetargeted(
     Scratch.TargetModelRotations.assign(TargetJointCount, core::Quat{1.0f, 0.0f, 0.0f, 0.0f});
     Scratch.TargetModelScales.assign(TargetJointCount, core::Vec3{1.0f, 1.0f, 1.0f});
 
-    for (const u32 JIndex : OptionalRigPair->TargetEvaluationOrder) {
+    for (usize JIndex = 0; JIndex < TargetJointCount; ++JIndex) {
         const asset::SkeletonJointDescription& TargetJoint = TargetSkeleton.Joints[JIndex];
         const bool HasParent = IsValidJointIndex(TargetJoint.ParentIndex, TargetJointCount);
         const core::Quat ParentModelRotation = HasParent
