@@ -32,6 +32,9 @@ struct WatchedFile {
 
 [[nodiscard]] std::optional<FileMetadata> ReadMetadata(const std::filesystem::path& Path) {
     std::error_code Ec;
+    if (!std::filesystem::is_regular_file(Path, Ec)) {
+        return std::nullopt;
+    }
     const auto WriteTime = std::filesystem::last_write_time(Path, Ec);
     if (Ec) {
         return std::nullopt;

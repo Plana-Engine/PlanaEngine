@@ -158,7 +158,7 @@ TEST_CASE("Json compares numbers by value and parses text without exceptions", "
     CHECK(Duplicates.Find("k")->AsI32() == 2);
 
     const std::string Error = plana::test::FailureMessage(Json::Parse("{\n  \"a\": }"));
-    CHECK(Error.starts_with("parse error at line 2, column 8: syntax error"));
+    CHECK(Error == R"(parse error at line 2, column 8 near '"a": }')");
     CHECK_FALSE(Json::Parse("[1] trailing").has_value());
     CHECK_FALSE(Json::Parse("").has_value());
     const Json Commented = Json::Parse("// header\n{\"a\": 1 /* inline */}").value_or(Json());
