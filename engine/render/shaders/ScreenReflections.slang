@@ -296,6 +296,8 @@ static const float AccumulatedShare = 0.93;
 static const float RecentShare = 0.8;
 static const float RecentClampSigma = 2.0;
 static const float SameSurfaceDepthShare = 0.1;
+static const float SamePlaneDistanceShare = 0.01;
+static const float RecentTapStepPixels = 1.5;
 
 float4 LoadReflection(uint Bindless, float2 Uv) {
     return BindlessTextures[NonUniformResourceIndex(Bindless)].SampleLevel(Uv, 0.0);
@@ -307,9 +309,29 @@ struct AccumulatedReflection {
     float4 RecentAndDepth : SV_Target1;
 };
 
-float4 FilterTrace(float2 Uv, float CenterZ, float4 CenterNormalRoughness, float Spread) {
-    const float DepthTolerance = max(CenterZ * 0.03, 0.01);
-    const float Radius = 1.0 + Spread;
+// How surely a tap lies on the plane of the pixel, which holds for a floor seen at a flat angle too.
+float SamePlaneShare(float3 TapPosition, float3 Position, float3 ViewNormal) {
+    const float Tolerance = max(Position.z * SamePlaneDistanceShare, 0.005);
+    return saturate(1.0 - abs(dot(TapPosition - Position, ViewNormal)) / Tolerance);
+}
+
+// How far two surfaces reflect the same directions, from the angle between them and how rough they are.
+float SameLobeShare(float4 TapNormalRoughness, float4 CenterNormalRoughness) {
+    return saturate(dot(TapNormalRoughness.xyz, CenterNormalRoughness.xyz) * 4.0 - 3.0) *
+           saturate(1.0 - abs(TapNormalRoughness.a - CenterNormalRoughness.a) * 4.0);
+}
+
+// How far around a pixel the surface reflects much the same spot of what lies `HitDistance` away. A ray that hit
+// nothing has a distance of 0 and looks into the far distance.
+float LobeRadiusPixels(float Roughness, float ViewZ, float HitDistance) {
+    const float PixelsPerRadian = 0.5 / (Push.OutputInverseResolution.y * Push.HalfSlopeY);
+    const float DistanceShare = (HitDistance > 0.0) ? HitDistance / (HitDistance + ViewZ) : 1.0;
+    return Roughness * Roughness * PixelsPerRadian * DistanceShare;
+}
+
+float4 FilterTrace(float2 Uv, float3 Position, float3 ViewNormal, float4 CenterNormalRoughness, float Spread) {
+    // Half a pixel off the grid the sampler blends two pixels, so the taps leave no gaps.
+    const float Radius = 1.0 + 0.5 * Spread;
     float4 Sum = LoadReflection(Push.SourceBindless, Uv);
     float WeightSum = 1.0;
     for (int Dy = -1; Dy <= 1; ++Dy) {
@@ -318,10 +340,9 @@ float4 FilterTrace(float2 Uv, float CenterZ, float4 CenterNormalRoughness, float
                 continue;
             }
             const float2 TapUv = Uv + float2(float(Dx), float(Dy)) * Radius * Push.OutputInverseResolution;
-            const float TapZ = ViewDepthFromDevice(SampleDeviceDepth(TapUv));
-            const float3 TapNormal = SampleNormalRoughness(TapUv).xyz;
-            const float Weight = Spread * saturate(1.0 - abs(TapZ - CenterZ) / DepthTolerance) *
-                                 saturate(dot(TapNormal, CenterNormalRoughness.xyz) * 4.0 - 3.0);
+            const float3 TapPosition = ViewPositionFromUv(TapUv, ViewDepthFromDevice(SampleDeviceDepth(TapUv)));
+            const float Weight = Spread * SamePlaneShare(TapPosition, Position, ViewNormal) *
+                                 SameLobeShare(SampleNormalRoughness(TapUv), CenterNormalRoughness);
             Sum += LoadReflection(Push.SourceBindless, TapUv) * Weight;
             WeightSum += Weight;
         }
@@ -339,7 +360,10 @@ AccumulatedReflection ResolveMain(FullscreenOutput Input) {
     // A mirror has no noise, so it takes neither neighbours nor history.
     const float Spread = saturate(CenterNormalRoughness.a * 4.0);
     const float HistoryShare = saturate(CenterNormalRoughness.a * 10.0);
-    const float4 Current = FilterTrace(Uv, CenterZ, CenterNormalRoughness, Spread);
+    const GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBindless)][0];
+    const float3 P = ViewPositionFromUv(Uv, CenterZ);
+    const float3 ViewNormal = ViewFromWorldDirection(Globals, CenterNormalRoughness.xyz);
+    const float4 Current = FilterTrace(Uv, P, ViewNormal, CenterNormalRoughness, Spread);
     AccumulatedReflection Out;
     Out.Color = Current;
     Out.RecentAndDepth = float4(Current.rgb, CenterZ);
@@ -347,40 +371,48 @@ AccumulatedReflection ResolveMain(FullscreenOutput Input) {
         return Out;
     }
 
-    const GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBindless)][0];
     const float HitDistance = LoadReflection(Push.HitDistanceBindless, Uv).r;
-    const float3 P = ViewPositionFromUv(Uv, CenterZ);
     float2 PreviousUv;
     if (!FindPreviousUv(Globals, P - TowardEye(P) * HitDistance, PreviousUv)) {
         return Out;
     }
     // Both ends of the motion leave the jitter out, so a still camera reads the same texel and nothing blurs.
     const float2 HistoryUv = PreviousUv + float2(Push.JitterNdc.x, -Push.JitterNdc.y) * 0.5;
-    const float DepthTolerance = CenterZ * SameSurfaceDepthShare;
     const float4 PreviousRecent = LoadReflection(Push.RecentBindless, HistoryUv);
-    if (abs(PreviousRecent.a - CenterZ) > DepthTolerance) {
+    if (abs(PreviousRecent.a - CenterZ) > CenterZ * SameSurfaceDepthShare) {
         return Out;
     }
 
+    // The taps are compared where they lay in the last frame, so a moving camera does not tell them apart.
+    const float3 RecentPosition = ViewPositionFromUv(Uv, PreviousRecent.a);
     float3 Sum = PreviousRecent.rgb;
     float3 SquareSum = PreviousRecent.rgb * PreviousRecent.rgb;
     float WeightSum = 1.0;
     for (int Dy = -2; Dy <= 2; ++Dy) {
         for (int Dx = -2; Dx <= 2; ++Dx) {
-            const float2 TapUv = HistoryUv + float2(float(Dx), float(Dy)) * 2.0 * Push.OutputInverseResolution;
-            const float4 Tap = LoadReflection(Push.RecentBindless, TapUv);
-            if ((Dx != 0 || Dy != 0) && abs(Tap.a - CenterZ) <= DepthTolerance) {
-                Sum += Tap.rgb;
-                SquareSum += Tap.rgb * Tap.rgb;
-                WeightSum += 1.0;
+            if (Dx == 0 && Dy == 0) {
+                continue;
             }
+            const float2 Offset = float2(float(Dx), float(Dy)) * RecentTapStepPixels * Push.OutputInverseResolution;
+            const float4 Tap = LoadReflection(Push.RecentBindless, HistoryUv + Offset);
+            const float Weight = SamePlaneShare(ViewPositionFromUv(Uv + Offset, Tap.a), RecentPosition, ViewNormal) *
+                                 SameLobeShare(SampleNormalRoughness(Uv + Offset), CenterNormalRoughness);
+            Sum += Tap.rgb * Weight;
+            SquareSum += Tap.rgb * Tap.rgb * Weight;
+            WeightSum += Weight;
         }
     }
     const float3 Mean = Sum / WeightSum;
     const float3 Range = sqrt(max(SquareSum / WeightSum - Mean * Mean, float3(0.0, 0.0, 0.0))) * RecentClampSigma;
     float4 History = LoadReflection(Push.HistoryBindless, HistoryUv);
     History.rgb = clamp(History.rgb, Mean - Range, Mean + Range);
+    // The history takes in the neighbours again each frame, so a rare bright ray spreads out over many pixels instead
+    // of staying a dot. Close to what it reflects a surface shows it sharp, so there the neighbours stay out.
+    const float BlurShare = Spread * saturate(LobeRadiusPixels(CenterNormalRoughness.a, CenterZ, HitDistance) /
+                                              (2.0 * RecentTapStepPixels));
+    History.rgb = lerp(History.rgb, Mean, BlurShare);
     Out.Color = lerp(Current, History, AccumulatedShare * HistoryShare);
-    Out.RecentAndDepth.rgb = lerp(Current.rgb, PreviousRecent.rgb, RecentShare * HistoryShare);
+    Out.RecentAndDepth.rgb =
+        lerp(Current.rgb, lerp(PreviousRecent.rgb, Mean, BlurShare), RecentShare * HistoryShare);
     return Out;
 }
