@@ -559,11 +559,10 @@ void ApplyStartedRagdolls(JoltSimulationState& Sim, PhysicsSourceWorld TargetWor
 void RefreshPhysicsLayers(PhysicsWorld::ImplState& State, PhysicsSourceWorld TargetWorld) {
     JoltSimulationState& Sim = *State.Sim;
     const u64 IncomingLayersRevision = TargetWorld.GetTuningRevision<PhysicsLayersTuningParams>();
-    if (State.LayersRevision != IncomingLayersRevision || Sim.AppliedLayersRevision != IncomingLayersRevision) {
+    if (State.LayersRevision != IncomingLayersRevision) {
         State.LayerTuning = TargetWorld.GetResource<PhysicsLayersTuningParams>();
         State.CompiledLayers = CompiledPhysicsLayers::Compile(State.LayerTuning);
         State.LayersRevision = IncomingLayersRevision;
-        Sim.AppliedLayersRevision = IncomingLayersRevision;
         std::scoped_lock Lock(State.WarnedLayersMutex);
         State.WarnedUnknownLayers.clear();
     }
