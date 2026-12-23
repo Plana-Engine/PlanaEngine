@@ -132,25 +132,35 @@ float3 CoveredSpecular(uint TableBindless, RectCorners Corners, float3x3 Frame, 
            F90 * (Lobes.Energy.y * CoveredCosine(Corners, mul(Lobes.F90ToCosine, Frame)));
 }
 
-float3 EvaluateRectLightPbr(uint TableBindless, GpuLocalLight Light, float3 P, PbrSurface Surface) {
+struct RectReflection {
+    float3 Diffuse;
+    float3 Specular;
+};
+
+RectReflection EvaluateRectLightPbr(uint TableBindless, GpuLocalLight Light, float3 P, PbrSurface Surface) {
+    RectReflection Result;
+    Result.Diffuse = 0.0;
+    Result.Specular = 0.0;
     const RectCorners Corners = CornersFrom(Light, P);
     float3 L = normalize(Light.PositionAndRange.xyz - P);
     float3x3 Frame = MakeViewFrame(Surface.N, Surface.V);
     const float Covered = CoveredCosine(Corners, Frame);
     if (Covered <= 0.0) {
-        return float3(0.0, 0.0, 0.0);
+        return Result;
     }
     float3 F = FresnelSchlick(saturate(dot(Surface.V, normalize(Surface.V + L))), Surface.F0, Surface.F90);
-    float3 Base = (1.0 - F) * Surface.DiffuseAlbedo * Covered +
-                  CoveredSpecular(TableBindless, Corners, Frame, Surface.NdotV, Surface.Roughness, Surface.F0,
-                                  Surface.F90) *
+    Result.Diffuse = (1.0 - F) * Surface.DiffuseAlbedo * Covered;
+    Result.Specular = CoveredSpecular(TableBindless, Corners, Frame, Surface.NdotV, Surface.Roughness, Surface.F0,
+                                      Surface.F90) *
                       (Surface.EnergyCompensation * Surface.HighlightShare);
     if (Surface.ClearcoatFactor > 0.0) {
         float3 Coat = CoveredSpecular(TableBindless, Corners, MakeViewFrame(Surface.ClearcoatN, Surface.V),
                                       Surface.ClearcoatNdotV, Surface.ClearcoatRoughness, float3(0.04, 0.04, 0.04),
                                       1.0);
-        Base = Base * (1.0 - ClearcoatFresnel(Surface.ClearcoatNdotV, Surface.ClearcoatFactor)) +
-               Coat * (Surface.ClearcoatFactor * Surface.ClearcoatHighlightShare);
+        const float Through = 1.0 - ClearcoatFresnel(Surface.ClearcoatNdotV, Surface.ClearcoatFactor);
+        Result.Diffuse *= Through;
+        Result.Specular =
+            Result.Specular * Through + Coat * (Surface.ClearcoatFactor * Surface.ClearcoatHighlightShare);
     }
-    return Base;
+    return Result;
 }

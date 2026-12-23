@@ -98,6 +98,13 @@ bool Renderer::ImplState::RecreateViewportTargets(u32 NewViewW, u32 NewViewH) {
     Create(Targets.ScreenOcclusion[1], rhi::Format::RG16Float, NearestClampSampler, "ScreenOcclusionTarget");
     Create(Targets.TracedSunVisibility, rhi::Format::RG8Unorm, NearestClampSampler, "TracedSunVisibilityTarget");
     Create(Targets.SunVisibility, rhi::Format::R8Unorm, NearestClampSampler, "SunVisibilityTarget");
+    for (GraphTexture& Traced : Targets.TracedPanelVisibility) {
+        Create(Traced, rhi::Format::RGBA8Unorm, NearestClampSampler, "TracedPanelVisibilityTarget");
+    }
+    for (GraphTexture& Filtered : Targets.PanelVisibility) {
+        Create(Filtered, rhi::Format::RGBA8Unorm, NearestClampSampler, "PanelVisibilityTarget");
+    }
+    Create(Targets.GiLookup, rhi::Format::RGBA16Float, NearestClampSampler, "GiLookupTarget");
     Create(Targets.DofColor, rhi::Format::RGBA16Float, LinearClampSampler, "BokehDofColorTarget");
     Create(Targets.MotionBlurColor, rhi::Format::RGBA16Float, LinearClampSampler, "MotionBlurColorTarget");
     Create(Targets.HdrSceneColor, rhi::Format::RGBA16Float, LinearClampSampler, "HdrSceneColorTarget");

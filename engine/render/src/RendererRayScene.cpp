@@ -21,15 +21,17 @@ constexpr u64 UnusedFramesBeforeRelease = 60;
     return (Instance.Flags & interop::InstanceFlagDeformed) != 0u;
 }
 
-[[nodiscard]] u32 RayMaskOf(const GpuInstanceData& Instance) noexcept {
+// The rays that hit the instance.
+[[nodiscard]] u8 RayMaskOf(const GpuInstanceData& Instance) noexcept {
+    const bool LightSource = (Instance.Flags & interop::InstanceFlagLightSource) != 0u;
+    u32 Mask = LightSource ? RayMaskLightSource : RayMaskStatic;
     if (IsDeformed(Instance)) {
-        return RayMaskMoving;
+        Mask = RayMaskMoving;
     }
-    return (Instance.Flags & interop::InstanceFlagLightSource) != 0u ? RayMaskLightSource : RayMaskStatic;
-}
-
-[[nodiscard]] bool CastsShadow(const GpuInstanceData& Instance) noexcept {
-    return (Instance.Flags & interop::InstanceFlagCastShadow) != 0u;
+    if ((Instance.Flags & interop::InstanceFlagCastShadow) != 0u) {
+        Mask |= RayMaskShadowCaster | (LightSource ? 0u : RayMaskLocalShadowCaster);
+    }
+    return static_cast<u8>(Mask);
 }
 
 }  // namespace
@@ -133,7 +135,7 @@ void Renderer::ImplState::AppendRayParticles(const FrameState& F) {
                     .Transform = rhi::InactiveInstanceTransform,
                     .CustomIndex = Range.First + Particle * Range.PerParticle,
                     // Particles move like characters do, so probe rays pass through them too.
-                    .Mask = static_cast<u8>(RayMaskMoving | RayMaskShadowCaster),
+                    .Mask = static_cast<u8>(RayMaskMoving | RayMaskShadowCaster | RayMaskLocalShadowCaster),
                     .BottomLevel = BottomLevel,
                 }
             );
@@ -144,7 +146,7 @@ void Renderer::ImplState::AppendRayParticles(const FrameState& F) {
 bool Renderer::ImplState::PrepareRayScene(const FrameState& F) {
     RayScene.Active = false;
     if (!RhiDevice.GetProperties().SupportsRayQuery ||
-        (!F.RunScreenReflections && !F.RunSunVisibility && !WantsProbeGi())) {
+        (!F.RunScreenReflections && !F.RunSunVisibility && !F.RunPanelVisibility && !WantsProbeGi())) {
         return true;
     }
     PLANA_PROFILE_SCOPE("Renderer::PrepareRayScene");
@@ -157,14 +159,14 @@ bool Renderer::ImplState::PrepareRayScene(const FrameState& F) {
     RayScene.Builds.clear();
     RayScene.Instances.clear();
     const auto IsHit = [&](const GpuInstanceData& Instance) {
-        // Only reflection and sun rays hit characters, so probe rays alone need no structure for them.
+        // Only reflection and shadow rays hit characters, so probe rays alone need no structure for them.
         return (Instance.Flags & InstanceFlagsNotInRayScene) == 0u && Instance.IndexCount > 0u &&
-            (!IsDeformed(Instance) || F.RunScreenReflections || F.RunSunVisibility);
+            (!IsDeformed(Instance) || F.RunScreenReflections || F.RunSunVisibility || F.RunPanelVisibility);
     };
     // The submeshes of a character move together, so they share one structure: hits add the geometry index.
     const auto SharesStructure = [&](const GpuInstanceData& Left, const GpuInstanceData& Right) {
         return IsHit(Left) && IsHit(Right) && IsDeformed(Left) && IsDeformed(Right) &&
-            CastsShadow(Left) == CastsShadow(Right) && Left.CameraRelativeModel == Right.CameraRelativeModel;
+            RayMaskOf(Left) == RayMaskOf(Right) && Left.CameraRelativeModel == Right.CameraRelativeModel;
     };
     AppendRayParticles(F);
     u32 FirstInstance = 0;
@@ -190,7 +192,7 @@ void Renderer::ImplState::AppendRaySceneInstance(std::span<const GpuInstanceData
             rhi::AccelerationStructureInstance{
                 .Transform = ToRowMajor3x4(Instance.CameraRelativeModel),
                 .CustomIndex = FirstInstance,
-                .Mask = static_cast<u8>(RayMaskOf(Instance) | (CastsShadow(Instance) ? RayMaskShadowCaster : 0u)),
+                .Mask = RayMaskOf(Instance),
                 .BottomLevel = BottomLevel,
             }
         );
