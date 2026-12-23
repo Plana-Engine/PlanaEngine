@@ -335,7 +335,6 @@ TEST_CASE("RunGame runs a shipping game headless and refuses development options
         "first_person_sample",
         "--frames",
         "2",
-        "--no-hot-reload",
         "--content-root",
         ContentRoot,
         "--game-content-root",
