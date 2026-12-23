@@ -181,6 +181,7 @@ TEST_CASE("particle_patch changes a playing effect live, and undo, reset and sav
         Game.Patch({{"sparks", {{"max_particles", 32}, {"init", {{"Rotation", core::Json::MakeObject()}}}}}});
         Game.Patch({{"embers", core::Json::MakeObject()}});
         Game.Run("edit_revert", {{"step", 0}});
+        Game.Engine.StepFrames(1);
         CHECK(Game.Playing().Emitters[0].Spawn.RatePerSec == Approx(60.0f));
         CHECK(Game.Playing().Emitters[0].Size.M.Max == Approx(0.2f));
         CHECK(Game.Playing().Emitters[0].MaxParticles == 32u);
@@ -188,6 +189,7 @@ TEST_CASE("particle_patch changes a playing effect live, and undo, reset and sav
         CHECK(Kept["emitters"]["sparks"]["init"].Contains("Rotation"));
         CHECK(Kept["emitter_order"] == core::Json::MakeArray({"sparks", "smoke", "embers"}));
         Game.Run("edit_undo");
+        Game.Engine.StepFrames(1);
         CHECK(Game.Playing().Emitters[0].Spawn.RatePerSec == Approx(120.0f));
         CHECK(Game.Playing().Emitters[0].MaxParticles == 32u);
     }
