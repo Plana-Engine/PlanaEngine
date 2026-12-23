@@ -136,6 +136,7 @@ namespace {
         Structure.Structure = VK_NULL_HANDLE;
         return false;
     }
+    SetDebugName(State, VK_OBJECT_TYPE_ACCELERATION_STRUCTURE_KHR, Structure.Structure, DebugName);
     VkAccelerationStructureDeviceAddressInfoKHR AddressInfo{};
     AddressInfo.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_DEVICE_ADDRESS_INFO_KHR;
     AddressInfo.accelerationStructure = Structure.Structure;

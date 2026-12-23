@@ -199,7 +199,8 @@ VKAPI_ATTR VkBool32 VKAPI_CALL DebugUtilitiesMessengerCallback(
     }
 
     const bool UseDebugMessenger = State.ValidationEnabled && HasDebugUtilities;
-    if (UseDebugMessenger) {
+    // RenderDoc offers it without the validation layer, and shows the names and labels given through it.
+    if (HasDebugUtilities) {
         EnabledInstanceExtensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
     }
     if (core::Result<void> Added = AddSwapchainInstanceExtensions(Config, EnabledInstanceExtensions); !Added) {

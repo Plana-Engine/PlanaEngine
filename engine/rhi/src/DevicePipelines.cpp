@@ -288,6 +288,7 @@ GraphicsPipelineHandle Device::CreateGraphicsPipeline(const GraphicsPipelineDesc
         DestroyObject(*Impl, Pipeline);
         return {};
     }
+    SetDebugName(*Impl, VK_OBJECT_TYPE_PIPELINE, Pipeline.Pipeline, Description.DebugName);
     return Impl->GraphicsPipelines.Add(Pipeline);
 }
 
@@ -327,6 +328,7 @@ ComputePipelineHandle Device::CreateComputePipeline(const ComputePipelineDescrip
         DestroyObject(*Impl, Pipeline);
         return {};
     }
+    SetDebugName(*Impl, VK_OBJECT_TYPE_PIPELINE, Pipeline.Pipeline, Description.DebugName);
     return Impl->ComputePipelines.Add(Pipeline);
 }
 

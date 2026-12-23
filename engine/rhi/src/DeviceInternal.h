@@ -31,6 +31,7 @@
 #endif
 
 #include <array>
+#include <bit>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -266,6 +267,21 @@ struct Device::ImplState : DeviceImplState {};
     const BufferDescription& Description,
     VkBufferUsageFlags Usage
 );
+
+// The name validation messages and RenderDoc show for the object.
+template <typename VulkanHandle>
+void SetDebugName(const DeviceImplState& State, VkObjectType Type, VulkanHandle Object, const std::string& Name) {
+    if (vkSetDebugUtilsObjectNameEXT == nullptr || Name.empty()) {
+        return;
+    }
+    const VkDebugUtilsObjectNameInfoEXT NameInfo{
+        .sType = VK_STRUCTURE_TYPE_DEBUG_UTILS_OBJECT_NAME_INFO_EXT,
+        .objectType = Type,
+        .objectHandle = std::bit_cast<u64>(Object),
+        .pObjectName = Name.c_str(),
+    };
+    vkSetDebugUtilsObjectNameEXT(State.LogicalDevice, &NameInfo);
+}
 
 // Null when Vulkan refuses it.
 [[nodiscard]] VkSemaphore CreateBinarySemaphore(const DeviceImplState& State);
