@@ -215,6 +215,7 @@ struct RenderTargetState {
     bool TaaHistoryValid = false;
     GraphTexture PrepassDepth;
     GraphTexture PrepassNormalRoughness;
+    GraphTexture ReflectionDepth;
     GraphTexture ToonHairDepth;
     GraphTexture ToonFaceDepth;
     std::array<GraphTexture, 2> ScreenOcclusion{};
@@ -537,6 +538,7 @@ struct FrameState {
     GraphTexture* LocalShadowAtlas = nullptr;
     GraphTexture* ParticleReactive = nullptr;
     GraphTexture* PrepassDepth = nullptr;
+    GraphTexture* ReflectionDepth = nullptr;
     BloomChainFrame BloomFrame{};
     BloomChainFrame DiffusionFrame{};
     GraphTexture* ResolvedHdr = nullptr;
