@@ -873,7 +873,7 @@ void WriteResultFile(const test::MotionVariant& Variant, const MotionResults& Re
 
     core::Json Bones = core::Json::MakeArray();
     for (const Bone Id : TracedBones) {
-        Bones.PushBack(std::string(asset::HumanoidBoneIdToPascalName(Id)));
+        Bones.PushBack(std::string(core::EnumName(Id)));
     }
     const std::filesystem::path TracePath = std::filesystem::path{Directory} / std::format("{}.trace.json", Variant.Id);
     std::ofstream TraceFile(TracePath, std::ios::binary | std::ios::trunc);
