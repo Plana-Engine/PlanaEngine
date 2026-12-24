@@ -31,7 +31,7 @@
       "entity": "GoalMarker",
       "label": "hop up the risers onto the goal platform",
       "max_sec": 20.0,
-      "press": ["jump"],
+      "press_repeatedly": ["jump"],
       "within_m": 0.6,
       "input": {
         "move_axis": [0.0, 1.0]

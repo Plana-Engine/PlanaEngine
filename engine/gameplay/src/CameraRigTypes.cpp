@@ -16,7 +16,7 @@ const core::TypeDescriptor& ThirdPersonCameraComponent::DescribeType() {
             .Field("Target", &ThirdPersonCameraComponent::Target)
             .Describe("Uuid of an entity to follow instead of the player's character (cutscene, spectating)")
             .Field("PivotOverride", &ThirdPersonCameraComponent::PivotOverride)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Describe(
                 "Entity game logic points the camera at instead of the target (e.g. a moving platform the player "
                 "rides); "

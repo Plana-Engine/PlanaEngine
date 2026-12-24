@@ -1,4 +1,4 @@
-// The Editor shell (engine://ui/editor/shell.ui.json, plana::ui): the menu bar with the play controls, the fixed
+// The Editor shell (engine://editor/ui/shell.ui.json, plana::ui): the menu bar with the play controls, the fixed
 // panel regions with their tabs and splitters, and the status bar, driven by clicks the way a person uses them.
 
 #include <array>
@@ -7,12 +7,14 @@
 
 #if defined(PLANA_BUILD_EDITOR)
 #include <algorithm>
+#include <chrono>
 #include <filesystem>
 #include <format>
 #include <fstream>
 #include <optional>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -23,8 +25,10 @@
 #include "TestKeys.h"
 #include "TestPaths.h"
 #include "TestTemporaryPath.h"
+#include "TestValueOf.h"
 #include "plana/agent/EditSource.h"
 #include "plana/agent/EditorCommandRegistry.h"
+#include "plana/agent/SceneRecorder.h"
 #include "plana/agent/UndoStack.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
@@ -37,6 +41,7 @@
 #include "plana/platform/Platform.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/RenderScene.h"
+#include "plana/render/Renderer.h"
 #include "plana/render_extract/RenderLookTuning.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiWorld.h"
@@ -87,9 +92,14 @@ struct ShellTestEditor {
     editor::EditorSession Session;
     bool Started = false;
 
-    explicit ShellTestEditor(const std::string& GameContentRoot = {}, u32 FixedTickHz = core::DefaultFixedTickHz) {
+    explicit ShellTestEditor(
+        const std::string& GameContentRoot = {},
+        u32 FixedTickHz = core::DefaultFixedTickHz,
+        const std::string& CaptureDirectory = {}
+    ) {
         runtime::RuntimeConfig Config{};
         Config.GameContentRootDirectory = GameContentRoot;
+        Config.CaptureDirectory = CaptureDirectory;
         Config.InstanceName = "plana-editor-shell-test";
         Config.Mode = runtime::RuntimeMode::Headless;
         Config.Graphics = runtime::GraphicsMode::Enabled;
@@ -470,6 +480,52 @@ TEST_CASE("plana::editor play options drop-down changes the play speed", "[edito
     Test.Click(Popup.MinPixels + core::Vec2{40.0f, 1.0f + 4.0f + 31.0f + 7.0f + 12.0f});
     REQUIRE(Test.Engine.StepFrames(1) == 1);
     CHECK(Test.Engine.GetPlaySpeed() > 1.0);
+}
+
+TEST_CASE("plana::editor toolbar captures the viewport and records it until the second click", "[editor][shell]") {
+    const test::ScopedTemporaryDirectory Captures("plana_editor_captures");
+    ShellTestEditor Test({}, core::DefaultFixedTickHz, Captures.Path.string());
+    if (!Test.Started) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor capture test");
+    }
+    REQUIRE(Test.Session.Initialize(Test.Commands, editor::EditorConfig{.StartPaused = true}));
+    REQUIRE(Test.Engine.StepFrames(2) == 2);
+    const auto FindCaptures = [&](std::string_view Prefix, std::string_view Extension) {
+        std::vector<std::filesystem::path> Found;
+        for (const auto& Entry : std::filesystem::directory_iterator(Captures.Path)) {
+            if (Entry.path().filename().string().starts_with(Prefix) && Entry.path().extension() == Extension) {
+                Found.push_back(Entry.path());
+            }
+        }
+        return Found;
+    };
+
+    Test.Click(ShellTestEditor::Center(Test.Node("toolbar_capture")));
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    const std::vector<std::filesystem::path> Pictures = FindCaptures("screenshot_", ".png");
+    REQUIRE(Pictures.size() == 1u);
+    const render::ImageRgba8 Picture = test::ValueOf(render::LoadPng(Pictures.front()));
+    const render::Renderer& Renderer = *Test.Engine.TryGetRenderer();
+    CHECK(Picture.Width == Renderer.GetViewportWidth());
+    CHECK(Picture.Height == Renderer.GetViewportHeight());
+    CHECK(Picture.Width < Renderer.GetTargetWidth());
+
+    agent::SceneRecorder& Recorder = Test.Commands.GetRecorder();
+    Test.Click(ShellTestEditor::Center(Test.Node("toolbar_record")));
+    CHECK(Recorder.GetPhase() == agent::SceneRecorderPhase::Recording);
+    CHECK(Test.Session.GetPlayState() == editor::EditorPlayState::Editing);
+    REQUIRE(Test.Engine.StepFrames(5) == 5);
+    Test.Click(ShellTestEditor::Center(Test.Node("toolbar_record")));
+    REQUIRE(Test.Engine.StepFrames(1) == 1);
+    CHECK(Recorder.GetPhase() != agent::SceneRecorderPhase::Recording);
+    for (u32 Try = 0; Try < 200u && Recorder.GetPhase() == agent::SceneRecorderPhase::Encoding; ++Try) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        REQUIRE(Test.Engine.StepFrames(1) == 1);
+    }
+    const core::Json Recorded = test::ValueOf(Recorder.GetResult());
+    CHECK(test::ValueOf(Recorded["frames"].AsU64()) >= 5u);
+    CHECK(FindCaptures("lookdev_day_", ".png").size() == 1u);
+    CHECK(FindCaptures("lookdev_day_", ".mp4").size() == (Recorded.Contains("video_path") ? 1u : 0u));
 }
 
 TEST_CASE("plana::editor shell tabs switch pages and splitters resize regions", "[editor][shell]") {
@@ -1187,8 +1243,8 @@ TEST_CASE("plana::editor files dropped on the window open the Import dialog one 
     const test::ScopedTemporaryDirectory Sources("plana_editor_import_sources");
     const std::filesystem::path Sound = Sources.Path / "Door Creak.wav";
     std::filesystem::copy_file(test::GetContentDirectory() / "audio" / "blip.wav", Sound);
-    const std::filesystem::path Fbx = Sources.Path / "tree.fbx";
-    std::ofstream(Fbx) << "Kaydara";
+    const std::filesystem::path Blend = Sources.Path / "tree.blend";
+    std::ofstream(Blend) << "Kaydara";
     ShellTestEditor Test(GameRoot.Path.string());
     if (!Test.Started) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor shell test");
@@ -1198,7 +1254,7 @@ TEST_CASE("plana::editor files dropped on the window open the Import dialog one 
     CHECK_FALSE(Test.Session.FindShellNode("dialog_box").has_value());
 
     Test.Engine.GetPlatform().InjectOpenedFile(Sound.string());
-    Test.Engine.GetPlatform().InjectOpenedFile(Fbx.string());
+    Test.Engine.GetPlatform().InjectOpenedFile(Blend.string());
     REQUIRE(Test.Engine.StepFrames(2) == 2);
     CHECK(Test.Session.FindShellNode("dialog_box").has_value());
     CHECK(Test.Session.FindShellNode("dialog_field").has_value());

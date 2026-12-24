@@ -9,6 +9,14 @@
 
 namespace plana::launch {
 
+i32 ReportContentCheck(const runtime::ContentCheck& Check) {
+    for (const runtime::ContentProblem& Problem : Check.Problems) {
+        std::cout << Problem.Path << ": " << Problem.Message << '\n';
+    }
+    std::cout << Check.CheckedFiles << " JSON files checked, " << Check.Problems.size() << " wrong\n";
+    return Check.Problems.empty() ? 0 : 1;
+}
+
 i32 RunGame(i32 Argc, char** Argv, gameplay::IGameModule& GameModule, const runtime::GameProjectConfig& Project) {
 #if defined(PLANA_HEADLESS_ONLY)
     constexpr bool BareRunOpensWindow = false;
@@ -32,6 +40,11 @@ i32 RunGame(i32 Argc, char** Argv, gameplay::IGameModule& GameModule, const runt
     runtime::Runtime EngineRuntime;
     if (!StartRuntime(EngineRuntime, *Parsed, &GameModule, Project)) {
         return 1;
+    }
+    if (Parsed->CheckContent) {
+        const i32 ExitCode = ReportContentCheck(EngineRuntime.CheckContent());
+        EngineRuntime.Shutdown();
+        return ExitCode;
     }
     EngineRuntime.Run();
     EngineRuntime.Shutdown();

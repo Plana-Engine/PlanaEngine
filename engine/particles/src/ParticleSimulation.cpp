@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <span>
 #include <unordered_map>
 #include <utility>
 
@@ -70,7 +71,7 @@ void EmitBursts(ParticleEffectInstance& Instance) {
 [[nodiscard]] f32 GetOnceEmissionEndSec(const ParticleEffectInstance& Instance) noexcept {
     f32 EndSec = 0.0f;
     for (const ParticleEmitterDescription& Emitter : Instance.Emitters) {
-        if ((Emitter.Spawn.RatePerSec > 0.0f) || (Emitter.Spawn.BurstIntervalSec > 0.0f)) {
+        if (Emitter.Spawn.SpawnsOverTime()) {
             EndSec = std::max(EndSec, Emitter.Spawn.DurationSec);
         }
     }
@@ -154,6 +155,12 @@ void AppendSpawns(const ParticleEffectInstance& Instance, std::vector<ParticleSp
     );
 }
 
+// A Once or Repeat effect that is still going.
+struct PlayingOnce {
+    ParticleSourceState* Source = nullptr;
+    f32 PlayedSec = 0.0f;
+};
+
 }  // namespace
 
 f32 ParticleEffectInstance::GetLongestLifetimeSec() const noexcept {
@@ -201,6 +208,29 @@ bool ParticleSimulation::RefreshInstance(ParticleEffectInstance& Instance) {
     return Restarted;
 }
 
+void ParticleSimulation::FollowSource(ParticleEffectInstance& Instance, ParticleSourceState& Source) {
+    if (Instance.EffectPath != Source.EffectPath) {
+        Instance = ParticleEffectInstance{
+            .Id = Source.Id,
+            .EffectPath = Source.EffectPath,
+            .PendingBursts = Source.Playback == core::ParticlePlayback::Continuous ? 0u : 1u,
+        };
+        Source.PlayedSec = 0.0f;
+    }
+    Instance.Detached = false;
+    Instance.DetachedAgeSec = 0.0f;
+    Instance.Emitting = Source.Emitting;
+    Instance.Playback = Source.Playback;
+    Instance.Origin = Source.Origin;
+    Instance.Axis = Source.Axis;
+    if (RefreshInstance(Instance)) {
+        Source.PlayedSec = 0.0f;
+    }
+    if (Source.Emitting && Instance.Source != nullptr) {
+        Instance.PendingBursts += Source.RequestedBursts;
+    }
+}
+
 void ParticleSimulation::Step(
     ParticleInstances& Instances,
     std::span<ParticleSourceState> Sources,
@@ -210,35 +240,10 @@ void ParticleSimulation::Step(
     for (auto& [Id, Instance] : Instances.EntityInstances) {
         Instance.Detached = true;
     }
-    struct PlayingOnce {
-        usize SourceIndex = 0;
-        core::Uuid Id;
-        f32 PlayedSec = 0.0f;
-    };
     std::map<const ParticleEffectDescription*, std::vector<PlayingOnce>> Playing;
-    for (usize SourceIndex = 0; SourceIndex < Sources.size(); ++SourceIndex) {
-        ParticleSourceState& Source = Sources[SourceIndex];
+    for (ParticleSourceState& Source : Sources) {
         ParticleEffectInstance& Instance = Instances.EntityInstances[Source.Id];
-        if (Instance.EffectPath != Source.EffectPath) {
-            Instance = ParticleEffectInstance{
-                .Id = Source.Id,
-                .EffectPath = Source.EffectPath,
-                .PendingBursts = Source.Playback == core::ParticlePlayback::Continuous ? 0u : 1u,
-            };
-            Source.PlayedSec = 0.0f;
-        }
-        Instance.Detached = false;
-        Instance.DetachedAgeSec = 0.0f;
-        Instance.Emitting = Source.Emitting;
-        Instance.Playback = Source.Playback;
-        Instance.Origin = Source.Origin;
-        Instance.Axis = Source.Axis;
-        if (RefreshInstance(Instance)) {
-            Source.PlayedSec = 0.0f;
-        }
-        if (Source.Emitting && Instance.Source != nullptr) {
-            Instance.PendingBursts += Source.RequestedBursts;
-        }
+        FollowSource(Instance, Source);
         if (Source.Playback == core::ParticlePlayback::Continuous || Paused) {
             continue;
         }
@@ -251,9 +256,7 @@ void ParticleSimulation::Step(
         if ((Instance.Source == nullptr) || (!Repeats && (Source.PlayedSec >= GetOnceEmissionEndSec(Instance)))) {
             Source.Despawn = true;
         } else {
-            Playing[Instance.Source.get()].push_back(
-                {.SourceIndex = SourceIndex, .Id = Source.Id, .PlayedSec = Source.PlayedSec}
-            );
+            Playing[Instance.Source.get()].push_back({.Source = &Source, .PlayedSec = Source.PlayedSec});
         }
         Source.PlayedSec += TickSec;
     }
@@ -262,10 +265,11 @@ void ParticleSimulation::Step(
             continue;
         }
         std::ranges::sort(Entries, [](const PlayingOnce& Left, const PlayingOnce& Right) {
-            return Left.PlayedSec != Right.PlayedSec ? Left.PlayedSec > Right.PlayedSec : Left.Id < Right.Id;
+            return Left.PlayedSec != Right.PlayedSec ? Left.PlayedSec > Right.PlayedSec
+                                                     : Left.Source->Id < Right.Source->Id;
         });
-        for (usize Index = 0; Index < Entries.size() - Effect->MaxInstances; ++Index) {
-            Sources[Entries[Index].SourceIndex].Despawn = true;
+        for (const PlayingOnce& Oldest : std::span(Entries).first(Entries.size() - Effect->MaxInstances)) {
+            Oldest.Source->Despawn = true;
         }
         if (OverfullEffects.insert(Effect->Path).second) {
             PLANA_LOG_WARN(

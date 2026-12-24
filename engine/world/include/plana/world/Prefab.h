@@ -3,6 +3,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -38,6 +39,8 @@ struct PrefabTemplate {
     core::PrefabPath Path;
     std::string RequiredGameModule;
     std::vector<PrefabEntity> Entities;
+    // Levels of descendants below the root.
+    u32 Height = 0;
     u64 ContentHash = 0;
 };
 
@@ -84,8 +87,9 @@ struct PrefabComponent {
 
 struct PrefabSpawnOptions {
     core::WorldPosition64 Position{0.0, 0.0, 0.0};
-    core::Quat Rotation{1.0f, 0.0f, 0.0f, 0.0f};
-    core::Vec3 Scale{1.0f, 1.0f, 1.0f};
+    // Empty keeps the prefab root's own.
+    std::optional<core::Quat> Rotation;
+    std::optional<core::Vec3> Scale;
     std::string Name;
     EntityRef Parent{};
 
@@ -126,6 +130,10 @@ public:
     [[nodiscard]] std::shared_ptr<const PrefabTemplate> Find(const core::PrefabPath& Path) const {
         const auto Found = Templates.find(Path.GetPath());
         return Found != Templates.end() ? Found->second : nullptr;
+    }
+    // The next GetOrLoad of it reads the file again.
+    void Forget(const core::PrefabPath& Path) {
+        Templates.erase(Path.GetPath());
     }
     void Clear() noexcept {
         Templates.clear();

@@ -135,6 +135,8 @@ private:
     usize Offset = 0;
 };
 
+// A section is its record count and that many records of RecordBytes. Older files end before the last sections, so a
+// section past the end of the file is empty.
 [[nodiscard]] core::Result<u32> ReadSectionCount(ByteReader& Reader, usize RecordBytes) {
     if (Reader.AtEnd()) {
         return 0u;
@@ -149,8 +151,93 @@ private:
     return Count;
 }
 
-[[nodiscard]] core::Result<VmdMotion> ParseVmd(std::span<const u8> Bytes) {
-    ByteReader Reader(Bytes);
+template <typename KeyType>
+[[nodiscard]] core::Result<void> ReadSection(
+    ByteReader& Reader,
+    usize RecordBytes,
+    std::vector<KeyType>& OutKeys,
+    void (*ReadKey)(ByteReader& Reader, KeyType& OutKey)
+) {
+    core::Result<u32> Count = ReadSectionCount(Reader, RecordBytes);
+    if (!Count) {
+        return core::Fail(std::move(Count).error());
+    }
+    OutKeys.resize(*Count);
+    for (KeyType& Key : OutKeys) {
+        ReadKey(Reader, Key);
+    }
+    return {};
+}
+
+void ReadBoneKey(ByteReader& Reader, VmdBoneKey& Key) {
+    Key.Name = Reader.ReadName(VmdBoneNameBytes);
+    Key.Frame = Reader.Read<u32>();
+    Reader.ReadInto(Key.Position);
+    Reader.ReadInto(Key.Rotation);
+    Reader.ReadBytes(Key.Interp);
+}
+
+void ReadMorphKey(ByteReader& Reader, VmdMorphKey& Key) {
+    Key.Name = Reader.ReadName(VmdBoneNameBytes);
+    Key.Frame = Reader.Read<u32>();
+    Key.Weight = Reader.Read<f32>();
+}
+
+void ReadCameraKey(ByteReader& Reader, VmdCameraKey& Key) {
+    Key.Frame = Reader.Read<u32>();
+    Key.Distance = Reader.Read<f32>();
+    Reader.ReadInto(Key.Target);
+    Reader.ReadInto(Key.Rotation);
+    Reader.ReadBytes(Key.Interp);
+    Key.FovDegrees = Reader.Read<u32>();
+    Reader.Skip(1);  // Perspective flag.
+}
+
+void ReadLightKey(ByteReader& Reader, VmdLightKey& Key) {
+    Key.Frame = Reader.Read<u32>();
+    Reader.ReadInto(Key.Color);
+    Reader.ReadInto(Key.Direction);
+}
+
+constexpr usize VmdShadowKeyBytes = 9;
+constexpr usize VmdVisibilityKeyBytes = 9;
+
+[[nodiscard]] core::Result<void> SkipSection(ByteReader& Reader, usize RecordBytes) {
+    core::Result<u32> Count = ReadSectionCount(Reader, RecordBytes);
+    if (!Count) {
+        return core::Fail(std::move(Count).error());
+    }
+    Reader.Skip(*Count * RecordBytes);
+    return {};
+}
+
+// Each record shows or hides the model and lists the IK chains it switches.
+[[nodiscard]] core::Result<void> ReadIkSection(ByteReader& Reader, std::vector<VmdIkKey>& OutKeys) {
+    core::Result<u32> Count = ReadSectionCount(Reader, VmdVisibilityKeyBytes);
+    if (!Count) {
+        return core::Fail(std::move(Count).error());
+    }
+    for (u32 Record = 0; Record < *Count; ++Record) {
+        if (!Reader.Has(VmdVisibilityKeyBytes)) {
+            return core::Fail(core::ErrorCode::InvalidData, "truncated IK key");
+        }
+        const u32 Frame = Reader.Read<u32>();
+        Reader.Skip(1);  // Model visibility.
+        const u32 States = Reader.Read<u32>();
+        if (static_cast<u64>(States) * (VmdIkNameBytes + 1u) > Reader.Remaining()) {
+            return core::Fail(core::ErrorCode::InvalidData, "truncated IK states");
+        }
+        for (u32 State = 0; State < States; ++State) {
+            VmdIkKey& Key = OutKeys.emplace_back();
+            Key.Name = Reader.ReadName(VmdIkNameBytes);
+            Key.Frame = Frame;
+            Key.Enabled = Reader.Read<u8>() != 0u;
+        }
+    }
+    return {};
+}
+
+[[nodiscard]] core::Result<void> SkipHeader(ByteReader& Reader) {
     if (!Reader.Has(30)) {
         return core::Fail(core::ErrorCode::InvalidData, "not a VMD file (too short)");
     }
@@ -167,82 +254,35 @@ private:
         return core::Fail(core::ErrorCode::InvalidData, "truncated VMD header");
     }
     Reader.Skip(ModelNameBytes);
+    return {};
+}
 
-    VmdMotion Out{};
-    core::Result<u32> Count = ReadSectionCount(Reader, 111);
-    if (!Count) {
-        return core::Fail(std::move(Count).error());
+[[nodiscard]] core::Result<VmdMotion> ParseVmd(std::span<const u8> Bytes) {
+    ByteReader Reader(Bytes);
+    VmdMotion Motion{};
+    core::Result<void> Read = SkipHeader(Reader);
+    if (Read) {
+        Read = ReadSection(Reader, 111, Motion.Bones, ReadBoneKey);
     }
-    Out.Bones.resize(*Count);
-    for (VmdBoneKey& Key : Out.Bones) {
-        Key.Name = Reader.ReadName(VmdBoneNameBytes);
-        Key.Frame = Reader.Read<u32>();
-        Reader.ReadInto(Key.Position);
-        Reader.ReadInto(Key.Rotation);
-        Reader.ReadBytes(Key.Interp);
+    if (Read) {
+        Read = ReadSection(Reader, 23, Motion.Morphs, ReadMorphKey);
     }
-    Count = ReadSectionCount(Reader, 23);
-    if (!Count) {
-        return core::Fail(std::move(Count).error());
+    if (Read) {
+        Read = ReadSection(Reader, 61, Motion.Cameras, ReadCameraKey);
     }
-    Out.Morphs.resize(*Count);
-    for (VmdMorphKey& Key : Out.Morphs) {
-        Key.Name = Reader.ReadName(VmdBoneNameBytes);
-        Key.Frame = Reader.Read<u32>();
-        Key.Weight = Reader.Read<f32>();
+    if (Read) {
+        Read = ReadSection(Reader, 28, Motion.Lights, ReadLightKey);
     }
-    Count = ReadSectionCount(Reader, 61);
-    if (!Count) {
-        return core::Fail(std::move(Count).error());
+    if (Read) {
+        Read = SkipSection(Reader, VmdShadowKeyBytes);
     }
-    Out.Cameras.resize(*Count);
-    for (VmdCameraKey& Key : Out.Cameras) {
-        Key.Frame = Reader.Read<u32>();
-        Key.Distance = Reader.Read<f32>();
-        Reader.ReadInto(Key.Target);
-        Reader.ReadInto(Key.Rotation);
-        Reader.ReadBytes(Key.Interp);
-        Key.FovDegrees = Reader.Read<u32>();
-        Reader.Skip(1);  // Perspective flag.
+    if (Read) {
+        Read = ReadIkSection(Reader, Motion.Iks);
     }
-    Count = ReadSectionCount(Reader, 28);
-    if (!Count) {
-        return core::Fail(std::move(Count).error());
+    if (!Read) {
+        return core::Fail(std::move(Read).error());
     }
-    Out.Lights.resize(*Count);
-    for (VmdLightKey& Key : Out.Lights) {
-        Key.Frame = Reader.Read<u32>();
-        Reader.ReadInto(Key.Color);
-        Reader.ReadInto(Key.Direction);
-    }
-    Count = ReadSectionCount(Reader, 9);
-    if (!Count) {
-        return core::Fail(std::move(Count).error());
-    }
-    Reader.Skip(static_cast<usize>(*Count) * 9u);  // Self shadow keys: not used.
-    Count = ReadSectionCount(Reader, 9);
-    if (!Count) {
-        return core::Fail(std::move(Count).error());
-    }
-    for (u32 Index = 0; Index < *Count; ++Index) {
-        if (!Reader.Has(9)) {
-            return core::Fail(core::ErrorCode::InvalidData, "truncated IK key");
-        }
-        const u32 Frame = Reader.Read<u32>();
-        Reader.Skip(1);  // Model visibility.
-        const u32 States = Reader.Read<u32>();
-        if (static_cast<u64>(States) * (VmdIkNameBytes + 1u) > Reader.Remaining()) {
-            return core::Fail(core::ErrorCode::InvalidData, "truncated IK states");
-        }
-        for (u32 State = 0; State < States; ++State) {
-            VmdIkKey Key{};
-            Key.Name = Reader.ReadName(VmdIkNameBytes);
-            Key.Frame = Frame;
-            Key.Enabled = Reader.Read<u8>() != 0u;
-            Out.Iks.push_back(std::move(Key));
-        }
-    }
-    return Out;
+    return Motion;
 }
 
 // MMD interpolation curve: cubic bezier from (0, 0) to (1, 1) with control points (X1, Y1), (X2, Y2) in 0..127.
@@ -543,75 +583,58 @@ struct BindModelSource {
     return Out;
 }
 
-[[nodiscard]] core::Result<ModelBinding> BindModel(std::string_view GltfJson) {
-    const core::Result<core::Json> Gltf = core::Json::Parse(GltfJson);
-    if (!Gltf || !Gltf->IsObject()) {
-        return core::Fail(core::ErrorCode::InvalidData, "model is not valid glTF JSON");
-    }
-    core::Result<BindModelSource> ReadSource = ReadBindModelSource(*Gltf);
-    if (!ReadSource) {
-        return core::Fail(std::move(ReadSource).error());
-    }
-    BindModelSource& Source = *ReadSource;
-    ModelBinding Out{};
-    const usize NodeCount = Source.Nodes.size();
-    // Joint indices must match the skeleton the glTF cooker writes for this model, so use its ordering rule.
-    std::vector<i32> NodeParents(NodeCount, -1);
-    for (usize NodeIndex = 0; NodeIndex < NodeCount; ++NodeIndex) {
-        for (const u32 Child : Source.Nodes[NodeIndex].Children) {
-            if (Child < NodeCount) {
-                NodeParents[Child] = static_cast<i32>(NodeIndex);
-            }
-        }
-    }
+// The joint indices of the skeleton that the glTF cooker writes for this model.
+[[nodiscard]] core::Result<SkeletonJointOrder> FindJointOrder(
+    const BindModelSource& Source,
+    const NodeTree& Nodes,
+    const core::Json& Gltf
+) {
     std::vector<std::vector<usize>> SkinJoints;
     SkinJoints.reserve(Source.SkinJoints.size());
     for (const std::vector<u32>& Joints : Source.SkinJoints) {
         SkinJoints.emplace_back(Joints.begin(), Joints.end());
     }
-    const core::Result<VrmExtractedMetadata> VrmMeta = ExtractVrmAndMorphMetadata(*Gltf);
+    const core::Result<VrmExtractedMetadata> VrmMeta = ExtractVrmAndMorphMetadata(Gltf);
     if (!VrmMeta) {
-        return core::Fail(VrmMeta.error().Code, "model " + VrmMeta.error().Message);
+        return core::Fail(VrmMeta.error());
     }
-    const SkeletonJointOrder Order = BuildSkeletonJointOrder(
-        {.NodeParents = NodeParents, .SkinJoints = SkinJoints, .ExtraJointNodes = VrmMeta->ExplicitBoneNodeIndices}
+    return BuildSkeletonJointOrder(
+        {.Nodes = Nodes, .SkinJoints = SkinJoints, .ExtraJointNodes = VrmMeta->ExplicitBoneNodeIndices}
     );
-    if (core::Result<void> Checked = CheckSkeletonJointLimit(Order); !Checked) {
-        return core::Fail(std::move(Checked).error().WithContext("model"));
-    }
+}
 
+void BindBones(
+    const BindModelSource& Source,
+    const NodeTree& Nodes,
+    const SkeletonJointOrder& Order,
+    ModelBinding& Binding
+) {
     for (const RigBone& Bone : Source.Bones) {
-        if (!Bone.Node || *Bone.Node < 0 || std::cmp_greater_equal(*Bone.Node, NodeCount)) {
+        const std::string Name = HexToBytes(Bone.NameSjis);
+        if (Name.empty() || !Bone.Node || *Bone.Node < 0) {
             continue;
         }
         const auto Node = static_cast<usize>(*Bone.Node);
-        const auto JointIt = Order.JointOfNode.find(Node);
-        if (JointIt == Order.JointOfNode.end()) {
+        const auto Joint = Order.JointOfNode.find(Node);
+        if (Joint == Order.JointOfNode.end()) {
             continue;
         }
-        const GltfNode& NodeEntry = Source.Nodes[Node];
-        BoundBone Bound{.JointIndex = JointIt->second, .JointName = NodeEntry.Name, .IsRootJoint = true};
-        usize Hops = 0;
-        for (i32 Ancestor = NodeParents[Node]; Ancestor >= 0 && Hops < NodeCount;
-             Ancestor = NodeParents[static_cast<usize>(Ancestor)], ++Hops) {
-            if (Order.IsJointNode[static_cast<usize>(Ancestor)] != 0u) {
-                Bound.IsRootJoint = false;
-                break;
-            }
-        }
-        if (NodeEntry.Translation) {
-            Bound.BindTranslation = *NodeEntry.Translation;
-        }
-        const std::string Name = HexToBytes(Bone.NameSjis);
-        if (Name.empty()) {
-            continue;
-        }
-        Out.BonesByName.try_emplace(Name.substr(0, VmdBoneNameBytes), Bound);
-        Out.IkBonesByName.try_emplace(Name.substr(0, VmdIkNameBytes), Bound);
+        const GltfNode& SourceNode = Source.Nodes[Node];
+        const i32 Parent = Nodes.Parents[Node];
+        const BoundBone Bound{
+            .JointIndex = Joint->second,
+            .JointName = SourceNode.Name,
+            .BindTranslation = SourceNode.Translation.value_or(core::Vec3{0.0f}),
+            .IsRootJoint = Parent < 0 || !Order.JointOfNode.contains(static_cast<usize>(Parent)),
+        };
+        Binding.BonesByName.try_emplace(Name.substr(0, VmdBoneNameBytes), Bound);
+        Binding.IkBonesByName.try_emplace(Name.substr(0, VmdIkNameBytes), Bound);
     }
+}
 
+void BindMorphs(BindModelSource& Source, ModelBinding& Binding) {
     if (!Source.MeshWeights.empty()) {
-        Out.MorphTargetCount = static_cast<u32>(Source.MeshWeights.front().size());
+        Binding.MorphTargetCount = static_cast<u32>(Source.MeshWeights.front().size());
     }
     for (RigMorph& Morph : Source.Morphs) {
         const std::string Name = HexToBytes(Morph.NameSjis);
@@ -625,13 +648,40 @@ struct BindModelSource {
             Bound.TargetWeights = std::move(Morph.TargetWeights);
         }
         std::erase_if(Bound.TargetWeights, [&](const std::pair<u32, f32>& Entry) {
-            return Entry.first >= Out.MorphTargetCount;
+            return Entry.first >= Binding.MorphTargetCount;
         });
         if (!Bound.TargetWeights.empty()) {
-            Out.MorphsByName.try_emplace(Name.substr(0, VmdBoneNameBytes), std::move(Bound));
+            Binding.MorphsByName.try_emplace(Name.substr(0, VmdBoneNameBytes), std::move(Bound));
         }
     }
-    return Out;
+}
+
+[[nodiscard]] core::Result<ModelBinding> BindModel(std::string_view GltfJson) {
+    const core::Result<core::Json> Gltf = core::Json::Parse(GltfJson);
+    if (!Gltf || !Gltf->IsObject()) {
+        return core::Fail(core::ErrorCode::InvalidData, "model is not valid glTF JSON");
+    }
+    core::Result<BindModelSource> Source = ReadBindModelSource(*Gltf);
+    if (!Source) {
+        return core::Fail(std::move(Source).error());
+    }
+    std::vector<std::vector<usize>> NodeChildren;
+    NodeChildren.reserve(Source->Nodes.size());
+    for (const GltfNode& Node : Source->Nodes) {
+        NodeChildren.emplace_back(Node.Children.begin(), Node.Children.end());
+    }
+    const core::Result<NodeTree> Nodes = BuildNodeTree(NodeChildren);
+    if (!Nodes) {
+        return core::Fail(core::Error(Nodes.error()).WithContext("model"));
+    }
+    const core::Result<SkeletonJointOrder> Order = FindJointOrder(*Source, *Nodes, *Gltf);
+    if (!Order) {
+        return core::Fail(Order.error().Code, "model " + Order.error().Message);
+    }
+    ModelBinding Binding{};
+    BindBones(*Source, *Nodes, *Order, Binding);
+    BindMorphs(*Source, Binding);
+    return Binding;
 }
 
 class ClipBuilder final {

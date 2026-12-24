@@ -49,7 +49,7 @@ template <typename SourceType>
     if (!(Time.InterpolationAlpha < 1.0) || Time.LatestTick == 0u) {
         return Current;
     }
-    const auto* Previous = Source.template TryGet<GlobalTransformRuntimeComponent>(Entity);
+    const auto* Previous = Source.template TryGet<PreviousGlobalTransformRuntimeComponent>(Entity);
     if (Previous == nullptr || Previous->Tick != Time.LatestTick - 1u ||
         Previous->TeleportSerial != Current.TeleportSerial) {
         return Current;

@@ -139,7 +139,7 @@ public:
 
     u32 CollectGarbage();
     [[nodiscard]] u32 GetPendingDeletionCount() const noexcept;
-    [[nodiscard]] u32 GetFreeBindlessTextureSlotCount() const noexcept;
+    [[nodiscard]] u32 GetRecycledBindlessTextureSlotCount() const noexcept;
 
     [[nodiscard]] bool ImmediateSubmit(const std::function<void(CommandList&)>& RecordFunction);
 

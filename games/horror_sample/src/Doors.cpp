@@ -100,9 +100,9 @@ const core::TypeDescriptor& DoorComponent::DescribeType() {
             .Field("NoiseRangeM", &DoorComponent::NoiseRangeM)
             .AtLeast(0.0)
             .Field("Unlocked", &DoorComponent::Unlocked)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("Open", &DoorComponent::Open)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Build();
     return Descriptor;
 }

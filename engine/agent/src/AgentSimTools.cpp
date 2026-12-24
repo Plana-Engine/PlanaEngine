@@ -94,18 +94,19 @@ const core::TypeDescriptor& SimSetSpeedParams::DescribeType() {
 
 namespace {
 
-struct StagedFrame {
-    platform::InputFrame Frame;
+struct StagedInputs {
+    std::vector<platform::InputFrame> Frames;
+    // The input context that answered each action and axis name.
     core::Json ActionContexts = core::Json::MakeObject();
     core::Json AxisContexts = core::Json::MakeObject();
 };
 
-[[nodiscard]] core::Result<StagedFrame> MakeInputFrame(
+[[nodiscard]] core::Result<platform::InputFrame> MakeInputFrame(
     const SimInputFrameParams& Input,
-    const platform::InputBindingsParams& Bindings
+    const platform::InputBindingsParams& Bindings,
+    StagedInputs& Staged
 ) {
-    StagedFrame Staged;
-    platform::InputFrame& Frame = Staged.Frame;
+    platform::InputFrame Frame;
     Frame.MoveAxis = Input.MoveAxis;
     Frame.LookDelta = Input.LookDelta;
     Frame.PointerPosition = Input.Pointer;
@@ -120,7 +121,7 @@ struct StagedFrame {
         Frame.SetKeyDown(*Key, true);
     }
     for (const std::string& ActionName : Input.Actions) {
-        core::Result<core::StringId> Context =
+        const core::Result<core::StringId> Context =
             platform::InputActionMap::ApplyActionToFrame(Bindings, core::StringId::FromText(ActionName), Frame);
         if (!Context) {
             return core::Fail(core::ErrorCode::NotFound, std::format("inputs.actions: {}", Context.error().Message));
@@ -128,63 +129,68 @@ struct StagedFrame {
         Staged.ActionContexts[ActionName] = Context->GetText();
     }
     for (const auto& [AxisName, AxisValue] : Input.Axes) {
-        core::Result<core::StringId> Context =
+        const core::Result<core::StringId> Context =
             platform::InputActionMap::ApplyAxisToFrame(Bindings, AxisName, AxisValue, Frame);
         if (!Context) {
             return core::Fail(core::ErrorCode::NotFound, std::format("inputs.axes: {}", Context.error().Message));
         }
         Staged.AxisContexts[AxisName.GetText()] = Context->GetText();
     }
+    return Frame;
+}
+
+[[nodiscard]] core::Result<StagedInputs> StageInputs(
+    const std::vector<SimInputFrameParams>& Inputs,
+    const platform::InputBindingsParams& Bindings
+) {
+    constexpr usize MaxFrames = 100000;
+    StagedInputs Staged;
+    for (const SimInputFrameParams& Input : Inputs) {
+        core::Result<platform::InputFrame> Frame = MakeInputFrame(Input, Bindings, Staged);
+        if (!Frame) {
+            return core::Fail(std::move(Frame).error());
+        }
+        if (Staged.Frames.size() + Input.Repeat > MaxFrames) {
+            return core::Fail(
+                core::ErrorCode::InvalidData,
+                "total expanded 'inputs' count exceeds safety cap (100000)"
+            );
+        }
+        Staged.Frames.insert(Staged.Frames.end(), Input.Repeat, *Frame);
+    }
     return Staged;
+}
+
+// While paused, a frame runs a requested tick only when its time has come, so more frames than ticks may be needed.
+[[nodiscard]] u64 StepPausedTicks(runtime::Runtime& Engine, u64 Ticks) {
+    const u64 MaxFrames = Ticks + (Ticks * 64u) + 64u;
+    Engine.RequestSimulationStep(static_cast<u32>(Ticks));
+    u64 Executed = Engine.StepFrames(Ticks);
+    while (Executed < MaxFrames && Engine.GetPendingSimulationSteps() > 0u && Engine.StepFrame()) {
+        ++Executed;
+    }
+    return Executed;
+}
+
+[[nodiscard]] core::Json ValueOrError(core::Result<core::Json> Result) {
+    return Result ? *std::move(Result) : core::Json{{"error", Result.error().Message}};
 }
 
 }  // namespace
 
 core::Result<core::Json> EditorCommandRegistry::HandleSimStep(const SimStepParams& Params) {
     const u64 Frames = Params.Frames;
-    const auto& Bindings = TargetRuntime.GetWorld().GetTuning<platform::InputBindingsParams>();
-    core::Json ActionContexts = core::Json::MakeObject();
-    core::Json AxisContexts = core::Json::MakeObject();
-
-    std::vector<platform::InputFrame> StagedInputs;
-    for (const SimInputFrameParams& Input : Params.Inputs) {
-        core::Result<StagedFrame> Staged = MakeInputFrame(Input, Bindings);
-        if (!Staged) {
-            return core::Fail(std::move(Staged).error());
-        }
-        for (const auto& [Name, Context] : Staged->ActionContexts.Members()) {
-            ActionContexts[Name] = Context;
-        }
-        for (const auto& [Name, Context] : Staged->AxisContexts.Members()) {
-            AxisContexts[Name] = Context;
-        }
-        if (StagedInputs.size() + Input.Repeat > 100000u) {
-            return core::Fail(
-                core::ErrorCode::InvalidData,
-                "total expanded 'inputs' count exceeds safety cap (100000)"
-            );
-        }
-        StagedInputs.insert(StagedInputs.end(), Input.Repeat, Staged->Frame);
+    core::Result<StagedInputs> Staged =
+        StageInputs(Params.Inputs, TargetRuntime.GetWorld().GetTuning<platform::InputBindingsParams>());
+    if (!Staged) {
+        return core::Fail(std::move(Staged).error());
     }
-
-    for (const platform::InputFrame& Frame : StagedInputs) {
+    for (const platform::InputFrame& Frame : Staged->Frames) {
         TargetRuntime.GetPlatform().InjectInput(Frame);
     }
 
     const bool Paused = TargetRuntime.IsSimulationPaused();
-    if (Paused) {
-        TargetRuntime.RequestSimulationStep(static_cast<u32>(Frames));
-    }
-    u64 Executed = TargetRuntime.StepFrames(Frames);
-    if (Paused) {
-        const u64 MaxExtraFrames = (Frames * 64ULL) + 64ULL;
-        for (u64 Extra = 0; Extra < MaxExtraFrames && TargetRuntime.GetPendingSimulationSteps() > 0u; ++Extra) {
-            if (!TargetRuntime.StepFrame()) {
-                break;
-            }
-            ++Executed;
-        }
-    }
+    const u64 Executed = Paused ? StepPausedTicks(TargetRuntime, Frames) : TargetRuntime.StepFrames(Frames);
     const runtime::RuntimeStats& RStats = TargetRuntime.GetStats();
     core::Json Response{
         {"frames_requested", Frames},
@@ -197,8 +203,11 @@ core::Result<core::Json> EditorCommandRegistry::HandleSimStep(const SimStepParam
     if (Paused) {
         Response["paused_ticks_stepped"] = Frames - TargetRuntime.GetPendingSimulationSteps();
     }
-    if (!ActionContexts.IsEmpty() || !AxisContexts.IsEmpty()) {
-        Response["resolved_inputs"] = {{"actions", std::move(ActionContexts)}, {"axes", std::move(AxisContexts)}};
+    if (!Staged->ActionContexts.IsEmpty() || !Staged->AxisContexts.IsEmpty()) {
+        Response["resolved_inputs"] = {
+            {"actions", std::move(Staged->ActionContexts)},
+            {"axes", std::move(Staged->AxisContexts)},
+        };
     }
     if (Params.Observe.has_value()) {
         Response["observe"] = BuildObservation(*Params.Observe);
@@ -223,26 +232,26 @@ core::Json EditorCommandRegistry::BuildObservation(const SimObserveParams& Speci
     if (!Specification.EngineState.empty()) {
         core::Json Parts = core::Json::MakeObject();
         for (const std::string& Name : Specification.EngineState) {
-            core::Result<core::Json> Inspected = HandleEngineState(EngineStateParams{.Subsystem = Name});
-            Parts[Name] = Inspected ? std::move(Inspected).value() : core::Json{{"error", Inspected.error().Message}};
+            Parts[Name] = ValueOrError(HandleEngineState(EngineStateParams{.Subsystem = Name}));
         }
         Out["engine_state"] = std::move(Parts);
     }
     if (!Specification.Query.IsNull()) {
         core::Result<core::Json> Queried = Invoke("world_query", Specification.Query, *RunningSource);
-        Out["query"] = Queried ? std::move(Queried).value()
-                               : core::Json{{"error", std::format("world_query: {}", Queried.error().Message)}};
+        if (!Queried) {
+            Queried = core::Fail(std::move(Queried).error().WithContext("world_query"));
+        }
+        Out["query"] = ValueOrError(std::move(Queried));
     }
     if (Specification.Input) {
         Out["input"] = TargetRuntime.GetInputActionMap().InspectLastResolved();
     }
     const core::Json& Capture = Specification.Capture;
     if (!Capture.IsNull() && !(Capture.IsBool() && !Capture.AsBool().value_or(false))) {
-        core::Result<RenderCaptureParams> CaptureParams =
+        const core::Result<RenderCaptureParams> CaptureParams =
             core::FieldCodec<RenderCaptureParams>::FromJson(Capture.IsObject() ? Capture : core::Json::MakeObject());
-        core::Result<core::Json> Captured = CaptureParams ? HandleRenderCapture(*CaptureParams)
-                                                          : core::Result<core::Json>(core::Fail(CaptureParams.error()));
-        Out["capture"] = Captured ? std::move(Captured).value() : core::Json{{"error", Captured.error().Message}};
+        Out["capture"] = CaptureParams ? ValueOrError(HandleRenderCapture(*CaptureParams))
+                                       : core::Json{{"error", CaptureParams.error().Message}};
     }
     return Out;
 }

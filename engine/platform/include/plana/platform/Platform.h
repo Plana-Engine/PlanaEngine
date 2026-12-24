@@ -86,6 +86,8 @@ public:
     InputFrame PollEvents(u64 Tick, f32 DeltaSec);
 
     void InjectInput(const InputFrame& Frame);
+    // With more than one, InputFrame::PlayerGamepads holds each player's own gamepad.
+    void SetLocalPlayers(u32 Count);
 
     void RequestQuit() noexcept;
     // While on, closing the window does not quit: TakeCloseRequest tells the Editor, which asks and then calls

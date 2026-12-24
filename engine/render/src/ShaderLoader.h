@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "RendererPipelines.h"
+#include "plana/core/AsciiText.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Json.h"
 #include "plana/core/Result.h"
@@ -30,8 +31,7 @@ namespace plana::render {
     std::string Sanitized;
     Sanitized.reserve(CustomShaderPath.size());
     for (const char Character : CustomShaderPath) {
-        if ((Character >= 'a' && Character <= 'z') || (Character >= 'A' && Character <= 'Z') ||
-            (Character >= '0' && Character <= '9') || Character == '_' || Character == '-') {
+        if (core::IsAsciiLetterOrDigit(Character) || Character == '_' || Character == '-') {
             Sanitized.push_back(Character);
         } else {
             Sanitized.push_back('_');

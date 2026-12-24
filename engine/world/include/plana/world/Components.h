@@ -171,7 +171,7 @@ struct GlobalTransformComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
-struct GlobalTransformRuntimeComponent {
+struct PreviousGlobalTransformRuntimeComponent {
     using WriteKey = runtime::RuntimeWriteKey;
     using RuntimeOf = GlobalTransformComponent;
 
@@ -359,6 +359,14 @@ struct SpotLightComponent {
     bool ToonKeyLight = false;
     core::TexturePath CookieTexturePath;
     core::LightProfilePath IesProfilePath;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct LightFlickerComponent {
+    f32 SwingRatio = 0.3f;
+    f32 SpeedHz = 4.0f;
+    f32 SwayM = 0.0f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

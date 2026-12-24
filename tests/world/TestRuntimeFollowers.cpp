@@ -200,9 +200,9 @@ TEST_CASE("The interpolation record comes and goes with the GlobalTransform", "[
     world::World World;
     const world::EntityId Box = World.Spawn("Box");
     World.AddOrReplace<world::TransformComponent>(Box);
-    const auto* Record = World.TryGet<world::GlobalTransformRuntimeComponent>(Box);
+    const auto* Record = World.TryGet<world::PreviousGlobalTransformRuntimeComponent>(Box);
     REQUIRE(Record != nullptr);
     CHECK(Record->Tick == std::numeric_limits<u64>::max());
     World.Remove<world::TransformComponent>(Box);
-    CHECK_FALSE(World.Has<world::GlobalTransformRuntimeComponent>(Box));
+    CHECK_FALSE(World.Has<world::PreviousGlobalTransformRuntimeComponent>(Box));
 }

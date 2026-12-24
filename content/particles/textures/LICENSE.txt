@@ -1,0 +1,9 @@
+Particle textures
+=================
+
+campfire_*.png are sprite sheets of Unity Labs' fire and smoke simulations SmallFlame01-temperature,
+SmallFlame01-smaller-temperature and WispySmoke03, built by scripts/content/generate_campfire_textures.py from
+https://unity.com/blog/engine-platform/free-vfx-image-sequences-flipbooks, which shares them under CC0.
+scripts/content/generate_particle_textures.py generates all other ones without any source.
+
+License: CC0 1.0 Universal, https://creativecommons.org/publicdomain/zero/1.0/

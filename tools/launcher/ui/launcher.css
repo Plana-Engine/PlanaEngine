@@ -1,0 +1,583 @@
+@font-face {
+  font-family: Pretendard;
+  font-weight: 400;
+  src: url("Pretendard-Regular.woff2");
+}
+
+@font-face {
+  font-family: Pretendard;
+  font-weight: 700;
+  src: url("Pretendard-Bold.woff2");
+}
+
+:root {
+  --panel: #17181c;
+  --line: #34363d;
+  --text: #f4f3f1;
+  --muted: #a9abb3;
+  --accent: #f5a3b5;
+  --accent-text: #2b1a20;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+html,
+body {
+  margin: 0;
+  overflow: hidden;
+  background: var(--panel);
+}
+
+body {
+  color: var(--text);
+  font: 400 14px/1.5 Pretendard, "Malgun Gothic", sans-serif;
+  word-break: keep-all;
+  cursor: default;
+  user-select: none;
+}
+
+h1,
+h2,
+p,
+ul,
+dl,
+dd {
+  margin: 0;
+  padding: 0;
+}
+
+button {
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+button:focus-visible {
+  outline: 2px solid #fff;
+  outline-offset: 2px;
+}
+
+svg {
+  display: block;
+}
+
+button svg {
+  width: 20px;
+  height: 20px;
+  margin: auto;
+  fill: none;
+  stroke: currentcolor;
+  stroke-width: 1.5;
+}
+
+/* The window always shows exactly this area (LauncherWindow.cpp FitPage). */
+#stage {
+  position: relative;
+  width: 1280px;
+  height: 720px;
+  overflow: hidden;
+}
+
+/* Pictures: screens of the engine itself, one for each program */
+
+#art,
+#art > *,
+.shade {
+  position: absolute;
+  inset: 0;
+  width: 1280px;
+  height: 720px;
+}
+
+#art > * {
+  object-fit: cover;
+  opacity: 0;
+  transition: opacity 0.5s;
+}
+
+#art > .shown {
+  opacity: 1;
+}
+
+/* Only as dark as the text on the picture needs. */
+.shade {
+  background:
+    linear-gradient(180deg, rgb(0 0 0 / 45%), transparent 90px),
+    radial-gradient(ellipse 560px 420px at 220px 600px, rgb(0 0 0 / 55%), transparent);
+}
+
+/* Window */
+
+header {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  height: 48px;
+  padding-left: 20px;
+  app-region: drag;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+  font-weight: 700;
+  font-size: 15px;
+}
+
+.brand svg {
+  width: 26px;
+  height: 26px;
+}
+
+.window-buttons {
+  display: flex;
+  align-self: stretch;
+  app-region: no-drag;
+}
+
+.window-buttons button {
+  width: 48px;
+}
+
+.window-buttons button:hover {
+  background: rgb(255 255 255 / 16%);
+}
+
+#close-button:hover {
+  background: #c42b1c;
+}
+
+/* Programs */
+
+#products {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 2;
+  flex-direction: column;
+  gap: 14px;
+  width: 80px;
+  padding-top: 72px;
+  background: var(--panel);
+}
+
+#products button {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  margin: 0 auto;
+}
+
+#products img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 10px;
+  opacity: 0.55;
+  transition: opacity 0.15s;
+}
+
+#products button:hover img,
+#products button[aria-pressed="true"] img {
+  opacity: 1;
+}
+
+#products button[aria-pressed="true"]::before {
+  position: absolute;
+  left: -14px;
+  top: 12px;
+  width: 3px;
+  height: 28px;
+  background: var(--accent);
+  content: "";
+}
+
+/* Chosen program and news */
+
+.product {
+  position: absolute;
+  left: 120px;
+  bottom: 40px;
+  width: 380px;
+}
+
+h1 {
+  font-size: 40px;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+}
+
+.panel {
+  margin-top: 14px;
+  padding: 16px 18px;
+  border-radius: 4px;
+  background: var(--panel);
+}
+
+h2 {
+  font-size: 14px;
+}
+
+#news {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+
+#news h2 {
+  display: flex;
+  justify-content: space-between;
+}
+
+#news time {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+#news ul {
+  max-height: 69px;
+  margin-top: 6px;
+  overflow-y: auto;
+  color: var(--muted);
+  line-height: 23px;
+  list-style: none;
+  scrollbar-color: rgb(255 255 255 / 40%) transparent;
+  scrollbar-width: thin;
+}
+
+/* Installing and removing: a panel beside the picture */
+
+.setup {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 440px;
+  padding: 118px 44px 0;
+  background: var(--panel);
+}
+
+.setup h1 {
+  font-size: 34px;
+}
+
+.setup p {
+  margin-top: 10px;
+  color: var(--muted);
+  font-size: 15px;
+}
+
+.setup h2 {
+  margin-top: 44px;
+}
+
+.folder {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+#install-folder {
+  flex: 1;
+  height: 40px;
+  padding: 0 12px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: #0f1013;
+  font-size: 13px;
+  line-height: 38px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+dl {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 4px;
+  margin-top: 16px;
+  color: var(--muted);
+}
+
+dd {
+  color: var(--text);
+}
+
+/* Main button, progress and messages */
+
+.action {
+  position: absolute;
+  right: 40px;
+  bottom: 40px;
+  width: 340px;
+}
+
+[data-mode="install"] .action,
+[data-mode="uninstall"] .action {
+  right: auto;
+  left: 44px;
+  width: 352px;
+}
+
+.buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.main {
+  flex: 1;
+  height: 60px;
+  padding: 0 24px;
+  border-radius: 4px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 700;
+  font-size: 20px;
+}
+
+.main:hover:not(:disabled) {
+  background: #ffbccb;
+}
+
+.main:active:not(:disabled) {
+  background: #e38fa2;
+}
+
+.main:disabled {
+  background: #4a4b52;
+  color: #b9bac0;
+  cursor: default;
+}
+
+#menu-button {
+  width: 60px;
+  height: 60px;
+  border-radius: 4px;
+  background: var(--panel);
+}
+
+#menu-button:hover,
+#menu-button[aria-expanded="true"] {
+  background: #2b2d34;
+}
+
+.plain {
+  flex: none;
+  height: 40px;
+  padding: 0 16px;
+  border-radius: 4px;
+  background: #2b2d34;
+}
+
+.plain:hover:not(:disabled) {
+  background: #3a3c45;
+}
+
+#message {
+  margin-bottom: 10px;
+  padding: 10px 14px;
+  border-radius: 4px;
+  background: var(--panel);
+}
+
+#graphics {
+  margin-bottom: 10px;
+  padding: 12px 14px 14px;
+  border-radius: 4px;
+  background: #8c2331;
+}
+
+#graphics .plain {
+  margin-top: 10px;
+  background: #5f1620;
+}
+
+#graphics .plain:hover {
+  background: #4b1019;
+}
+
+#message:empty {
+  display: none;
+}
+
+#message.failure {
+  background: #8c2331;
+}
+
+#progress {
+  margin-bottom: 10px;
+  padding: 14px 16px 12px;
+  border-radius: 4px;
+  background: var(--panel);
+}
+
+#progress p {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  font-variant-numeric: tabular-nums;
+}
+
+#progress strong {
+  font-size: 18px;
+}
+
+#progress .small {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.bar {
+  height: 4px;
+  margin: 8px 0;
+  overflow: hidden;
+  background: #3a3c45;
+}
+
+.bar i {
+  display: block;
+  width: 0;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.3s linear;
+}
+
+/* Without a known amount of work */
+.bar.unknown i {
+  width: 30%;
+  animation: run 1.4s linear infinite;
+  transition: none;
+}
+
+/* Menu and questions */
+
+#menu {
+  position: absolute;
+  right: 40px;
+  bottom: 108px;
+  z-index: 4;
+  width: 220px;
+  padding: 6px;
+  border-radius: 4px;
+  background: var(--panel);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 45%);
+}
+
+#menu button {
+  display: block;
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 3px;
+  text-align: left;
+}
+
+#menu button:hover:not(:disabled) {
+  background: #2b2d34;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+#menu button:disabled {
+  color: #6e7078;
+}
+
+#version {
+  margin-top: 6px;
+  padding: 9px 12px 6px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 13px;
+}
+
+dialog {
+  width: 420px;
+  padding: 28px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--panel);
+  color: var(--text);
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 60%);
+}
+
+dialog h2 {
+  font-size: 20px;
+}
+
+dialog p {
+  margin: 8px 0 24px;
+  color: var(--muted);
+}
+
+dialog .buttons {
+  justify-content: flex-end;
+}
+
+dialog .main {
+  flex: none;
+  height: 40px;
+  font-size: 14px;
+}
+
+/* Which mode shows what */
+
+.for-install,
+.for-launcher,
+.for-setup,
+.for-uninstall {
+  display: none;
+}
+
+[data-mode="install"] :is(.for-setup, .for-install),
+[data-mode="launcher"] .for-launcher,
+[data-mode="uninstall"] :is(.for-setup, .for-uninstall) {
+  display: block;
+}
+
+[data-mode="launcher"] #products {
+  display: flex;
+}
+
+[data-mode="launcher"] .brand {
+  padding-left: 100px;
+}
+
+[data-mode="launcher"] header {
+  padding-left: 0;
+}
+
+[data-mode="install"] .shade,
+[data-mode="uninstall"] .shade {
+  background: linear-gradient(180deg, rgb(0 0 0 / 35%), transparent 90px);
+}
+
+@keyframes run {
+  from {
+    transform: translateX(-100%);
+  }
+
+  to {
+    transform: translateX(333%);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    animation: none !important;
+    transition: none !important;
+  }
+}

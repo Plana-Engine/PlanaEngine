@@ -9,6 +9,7 @@
 
 #include "CookerFiles.h"
 #include "plana/asset/BuiltinPrimitives.h"
+#include "plana/core/AssetPath.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/EngineAssets.h"
 #include "plana/core/Json.h"
@@ -150,6 +151,9 @@ struct GameFile {
 }
 
 [[nodiscard]] bool IsAsset(const EngineContent& Engine, std::string_view Name) {
+    if (Name.starts_with(core::EditorContentPrefix)) {
+        return false;
+    }
     // Local-only content is on some computers only; packaging refuses it.
     return Engine.Assets().Contains(Name) || Engine.HasFile(Name) || asset::IsBuiltinPrimitiveMeshPath(Name) ||
         std::ranges::contains(asset::BuiltinMaterialPaths, Name) || Name.starts_with(EngineLocalRoot) ||
@@ -164,7 +168,7 @@ struct GameFile {
         }
         for (const EngineName& Found : FindQuotedNames(File.Text)) {
             if (!IsAsset(Engine, Found.Name)) {
-                Problems += std::format("\n  {}: '{}' does not exist", File.LogicalPath, Found.Name);
+                Problems += std::format("\n  {}: '{}' is no asset that games can use", File.LogicalPath, Found.Name);
             } else if (File.IsCode && !IsInPathType(Found)) {
                 Problems += std::format("\n  {}: '{}' is in a plain string", File.LogicalPath, Found.Name);
             }
@@ -174,7 +178,7 @@ struct GameFile {
         return {};
     }
     return core::Fail(
-        core::ErrorCode::NotFound,
+        core::ErrorCode::Refused,
         std::format(
             "packaging cannot find these engine assets. Write the whole name, in C++ straight into its path type "
             "(MeshPath(\"engine://...\")); only names of the game's own content can be put together "
@@ -322,6 +326,9 @@ core::Result<void> CheckEngineCode(const fs::path& EngineContentFolder, const fs
             return core::Fail(Text.error());
         }
         for (const EngineName& Found : FindQuotedNames(*Text)) {
+            if (Found.Name.starts_with(core::EditorContentPrefix)) {
+                continue;  // never packaged
+            }
             const bool NamesCookedAsset = std::ranges::any_of(Engine->Assets().Members(), [&Found](const auto& Asset) {
                 return Found.Name != EngineRoot && Asset.first.starts_with(Found.Name);
             });

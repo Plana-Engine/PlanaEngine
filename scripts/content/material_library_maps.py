@@ -49,12 +49,9 @@ def write_layer_noise(path):
         evenly_spread(spot_field(random_source)),
         evenly_spread(tileable_noise(random_source, 1.35, stretch=(1.0, 7.0), lowest_frequency=5.0)),
     ]
-    # A standalone image is cooked as an sRGB color, so its color channels are stored encoded; alpha is linear.
-    for index in range(3):
-        linear = channels[index]
-        channels[index] = np.where(linear <= 0.0031308, linear * 12.92, 1.055 * linear ** (1 / 2.4) - 0.055)
     path.parent.mkdir(parents=True, exist_ok=True)
     Image.fromarray((np.stack(channels, axis=-1) * 255.0 + 0.5).astype(np.uint8), "RGBA").save(path)
+    path.with_name(f"{path.stem}.cook.json").write_text('{"unrelated_channels": true}\n')
 
 
 def pack_maps(sources, gain, is_dyed):

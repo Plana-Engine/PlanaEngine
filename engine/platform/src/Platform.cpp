@@ -17,6 +17,7 @@
 
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
+#include "plana/platform/GamepadSeats.h"
 
 #if !defined(PLANA_HEADLESS_ONLY)
 #include <SDL3/SDL.h>
@@ -320,7 +321,9 @@ struct Platform::ImplState {
     KeySet KeyboardMouseKeysDown;
     KeySet GamepadKeysDown;
     KeySet PreviousKeysDown;
+    std::array<KeySet, MaxLocalPlayers> PreviousPlayerKeysDown;
     core::Vec2 PointerPosition{0.0f, 0.0f};
+    u32 LocalPlayers = 1;
 
     mutable std::mutex InjectedMutex;
     std::deque<InputFrame> InjectedFrames;
@@ -358,6 +361,11 @@ struct Platform::ImplState {
         Queued.Injected = true;
         Queued.AddKeyDownChanges(PreviousKeysDown);
         PreviousKeysDown = Queued.KeysDown;
+        for (u32 Player = 0; Player < MaxLocalPlayers; ++Player) {
+            GamepadFrame& Gamepad = Queued.PlayerGamepads[Player];
+            Gamepad.AddKeyDownChanges(PreviousPlayerKeysDown[Player]);
+            PreviousPlayerKeysDown[Player] = Gamepad.KeysDown;
+        }
         if (Queued.QuitRequested) {
             CloseWindow();
             Queued.QuitRequested = QuitRequested;
@@ -377,16 +385,24 @@ struct Platform::ImplState {
 #if !defined(PLANA_HEADLESS_ONLY)
     SDL_Window* SdlWindow = nullptr;
     SDL_DialogFileFilter OpenDialogFilter{};
-    // Every connected gamepad is open; the game reads the one the player used last.
-    std::vector<SDL_Gamepad*> Gamepads;
-    SDL_Gamepad* ActiveGamepad = nullptr;
-    KeyCode StickDirectionKey = KeyCode::Count;
+    struct OpenedGamepad {
+        SDL_Gamepad* Handle = nullptr;
+        GamepadFrame Frame{};
+        KeyCode StickDirectionKey = KeyCode::Count;
+    };
+    // Every connected gamepad is open and read. Menus and a single player take the one used last; with more local
+    // players each also has their own (Seats).
+    std::vector<std::unique_ptr<OpenedGamepad>> Gamepads;
+    OpenedGamepad* ActiveGamepad = nullptr;
+    GamepadSeats Seats;
     bool SdlInitialized = false;
     bool SdlGamepadInitialized = false;
 
-    [[nodiscard]] SDL_Gamepad* FindGamepad(SDL_JoystickID Id) const {
-        const auto Found = std::ranges::find(Gamepads, Id, SDL_GetGamepadID);
-        return Found != Gamepads.end() ? *Found : nullptr;
+    [[nodiscard]] OpenedGamepad* FindGamepad(SDL_JoystickID Id) const {
+        const auto Found = std::ranges::find(Gamepads, Id, [](const std::unique_ptr<OpenedGamepad>& Gamepad) {
+            return SDL_GetGamepadID(Gamepad->Handle);
+        });
+        return Found != Gamepads.end() ? Found->get() : nullptr;
     }
 
     void OpenGamepad(SDL_JoystickID Id) {
@@ -398,46 +414,41 @@ struct Platform::ImplState {
             PLANA_LOG_WARN("A gamepad was connected but could not be opened: {}", SDL_GetError());
             return;
         }
-        Gamepads.push_back(Opened);
+        Gamepads.push_back(std::make_unique<OpenedGamepad>(OpenedGamepad{.Handle = Opened}));
+        Seats.Connect(Id);
         if (ActiveGamepad == nullptr) {
-            UseGamepad(Opened);
+            ActiveGamepad = Gamepads.back().get();
         }
         const char* Name = SDL_GetGamepadName(Opened);
         PLANA_LOG_INFO("Connected gamepad '{}'", Name != nullptr ? Name : "Gamepad");
     }
 
     void CloseGamepad(SDL_JoystickID Id, InputFrame& Frame) {
-        SDL_Gamepad* Closed = FindGamepad(Id);
+        const OpenedGamepad* const Closed = FindGamepad(Id);
         if (Closed == nullptr) {
             return;
         }
-        std::erase(Gamepads, Closed);
-        if (Closed == ActiveGamepad) {
-            UseGamepad(Gamepads.empty() ? nullptr : Gamepads.back());
+        SDL_CloseGamepad(Closed->Handle);
+        const bool WasActive = Closed == ActiveGamepad;
+        std::erase_if(Gamepads, [Closed](const std::unique_ptr<OpenedGamepad>& Gamepad) {
+            return Gamepad.get() == Closed;
+        });
+        Seats.Disconnect(Id);
+        if (WasActive) {
+            ActiveGamepad = Gamepads.empty() ? nullptr : Gamepads.back().get();
         }
         Frame.LastGamepadUnplugged = Gamepads.empty();
-        SDL_CloseGamepad(Closed);
         PLANA_LOG_INFO("Disconnected a gamepad ({} left)", Gamepads.size());
     }
 
     void CloseAllGamepads() noexcept {
-        for (SDL_Gamepad* Gamepad : Gamepads) {
-            SDL_CloseGamepad(Gamepad);
+        for (const std::unique_ptr<OpenedGamepad>& Gamepad : Gamepads) {
+            SDL_CloseGamepad(Gamepad->Handle);
         }
         Gamepads.clear();
-        UseGamepad(nullptr);
-    }
-
-    void UseGamepad(SDL_Gamepad* Gamepad) noexcept {
-        if (Gamepad != ActiveGamepad) {
-            ActiveGamepad = Gamepad;
-            ReleaseGamepadKeys();
-        }
-    }
-
-    void ReleaseGamepadKeys() noexcept {
-        GamepadKeysDown = {};
-        StickDirectionKey = KeyCode::Count;
+        Seats = {};
+        Seats.SetPlayers(LocalPlayers);
+        ActiveGamepad = nullptr;
     }
 
     static void LogIfNotGamepad(SDL_JoystickID Id) {
@@ -519,54 +530,93 @@ struct Platform::ImplState {
 
     // ReadGamepad sees only what is held at the end of the poll; a tap within one frame is seen only here.
     void RecordGamepadButton(const SDL_GamepadButtonEvent& Event, bool Down, InputFrame& Frame) {
-        SDL_Gamepad* Gamepad = FindGamepad(Event.which);
-        if (Down && Gamepad != nullptr) {
-            UseGamepad(Gamepad);
-        }
-        if (Gamepad == nullptr || Gamepad != ActiveGamepad) {
+        OpenedGamepad* const Gamepad = FindGamepad(Event.which);
+        if (Gamepad == nullptr) {
             return;
         }
+        if (Down) {
+            ActiveGamepad = Gamepad;
+        }
         for (const GamepadButtonKey& Mapping : GamepadButtonKeys) {
-            if (Mapping.Button == static_cast<SDL_GamepadButton>(Event.button)) {
+            if (Mapping.Button != static_cast<SDL_GamepadButton>(Event.button)) {
+                continue;
+            }
+            (Down ? Gamepad->Frame.KeysPressed : Gamepad->Frame.KeysReleased).Add(Mapping.Key);
+            if (Gamepad == ActiveGamepad) {
                 Frame.RecordKeyEvent(Mapping.Key, Down);
             }
         }
     }
 
     void RecordGamepadAxis(const SDL_GamepadAxisEvent& Event) {
-        if (SDL_Gamepad* Gamepad = FindGamepad(Event.which);
+        if (OpenedGamepad* const Gamepad = FindGamepad(Event.which);
             Gamepad != nullptr && std::abs(NormalizeGamepadAxis(Event.value)) > StickKey.Press) {
-            UseGamepad(Gamepad);
+            ActiveGamepad = Gamepad;
         }
     }
 
-    void ReadGamepad(InputFrame& Frame) {
-        const auto ReadAxis = [this](SDL_GamepadAxis Axis) {
-            return NormalizeGamepadAxis(SDL_GetGamepadAxis(ActiveGamepad, Axis));
+    static void ReadGamepad(OpenedGamepad& Gamepad) {
+        GamepadFrame& Frame = Gamepad.Frame;
+        const auto ReadAxis = [&Gamepad](SDL_GamepadAxis Axis) {
+            return NormalizeGamepadAxis(SDL_GetGamepadAxis(Gamepad.Handle, Axis));
         };
+        Frame.Connected = true;
         // SDL's stick Y grows downwards. The move stick is up-positive; the look stick matches the mouse.
         Frame.RawLeftStick = {ReadAxis(SDL_GAMEPAD_AXIS_LEFTX), -ReadAxis(SDL_GAMEPAD_AXIS_LEFTY)};
         Frame.RawRightStick = {ReadAxis(SDL_GAMEPAD_AXIS_RIGHTX), ReadAxis(SDL_GAMEPAD_AXIS_RIGHTY)};
         Frame.RawLeftTrigger = std::max(0.0f, ReadAxis(SDL_GAMEPAD_AXIS_LEFT_TRIGGER));
         Frame.RawRightTrigger = std::max(0.0f, ReadAxis(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER));
-        Frame.HasGamepadAnalog = true;
 
         KeySet KeysDown;
         for (const GamepadButtonKey& Mapping : GamepadButtonKeys) {
-            if (SDL_GetGamepadButton(ActiveGamepad, Mapping.Button)) {
+            if (SDL_GetGamepadButton(Gamepad.Handle, Mapping.Button)) {
                 KeysDown.Add(Mapping.Key);
             }
         }
         const auto AddTrigger = [&](KeyCode Key, f32 Value) {
-            if (IsAnalogKeyHeld(TriggerKey, Value, GamepadKeysDown.Contains(Key))) {
+            if (IsAnalogKeyHeld(TriggerKey, Value, Frame.KeysDown.Contains(Key))) {
                 KeysDown.Add(Key);
             }
         };
         AddTrigger(KeyCode::GamepadLeftTrigger, Frame.RawLeftTrigger);
         AddTrigger(KeyCode::GamepadRightTrigger, Frame.RawRightTrigger);
-        StickDirectionKey = FindStickDirectionKey(Frame.RawLeftStick, StickDirectionKey);
-        KeysDown.Add(StickDirectionKey);
-        GamepadKeysDown = KeysDown;
+        Gamepad.StickDirectionKey = FindStickDirectionKey(Frame.RawLeftStick, Gamepad.StickDirectionKey);
+        KeysDown.Add(Gamepad.StickDirectionKey);
+        const KeySet PreviousKeysDown = std::exchange(Frame.KeysDown, KeysDown);
+        Frame.AddKeyDownChanges(PreviousKeysDown);
+    }
+
+    static void ReleaseGamepad(OpenedGamepad& Gamepad) noexcept {
+        GamepadFrame Released{.Connected = true};
+        Released.AddKeyTransitions(Gamepad.Frame);
+        Released.AddKeyDownChanges(Gamepad.Frame.KeysDown);
+        Gamepad.Frame = Released;
+        Gamepad.StickDirectionKey = KeyCode::Count;
+    }
+
+    void ReadGamepads(InputFrame& Frame, bool HasFocus) {
+        for (const std::unique_ptr<OpenedGamepad>& Gamepad : Gamepads) {
+            if (HasFocus) {
+                ReadGamepad(*Gamepad);
+            } else {
+                ReleaseGamepad(*Gamepad);
+            }
+            const std::optional<u32> Player = Seats.FindPlayer(SDL_GetGamepadID(Gamepad->Handle));
+            if (LocalPlayers > 1u && Player.has_value()) {
+                Frame.PlayerGamepads[*Player] = Gamepad->Frame;
+            }
+        }
+        GamepadKeysDown = {};
+        if (ActiveGamepad == nullptr) {
+            return;
+        }
+        const GamepadFrame& Active = ActiveGamepad->Frame;
+        GamepadKeysDown = Active.KeysDown;
+        Frame.HasGamepadAnalog = HasFocus;
+        Frame.RawLeftStick = Active.RawLeftStick;
+        Frame.RawRightStick = Active.RawRightStick;
+        Frame.RawLeftTrigger = Active.RawLeftTrigger;
+        Frame.RawRightTrigger = Active.RawRightTrigger;
     }
 #endif
 };
@@ -719,10 +769,15 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
     if (Impl->Config.Mode == PlatformMode::Window && Impl->SdlWindow != nullptr) {
         const auto ReleaseHeldInput = [this] {
             Impl->KeyboardMouseKeysDown = {};
-            Impl->ReleaseGamepadKeys();
+            for (const std::unique_ptr<ImplState::OpenedGamepad>& Gamepad : Impl->Gamepads) {
+                ImplState::ReleaseGamepad(*Gamepad);
+            }
             SDL_CaptureMouse(false);
             UnlockMouse();
         };
+        for (const std::unique_ptr<ImplState::OpenedGamepad>& Gamepad : Impl->Gamepads) {
+            Gamepad->Frame.ClearKeyTransitions();
+        }
         SDL_Event Event{};
         while (SDL_PollEvent(&Event)) {
             switch (Event.type) {
@@ -824,9 +879,7 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
                     break;
             }
         }
-        if (Impl->ActiveGamepad != nullptr && HasWindowFocus()) {
-            Impl->ReadGamepad(Frame);
-        }
+        Impl->ReadGamepads(Frame, HasWindowFocus());
     }
 #endif
 
@@ -837,6 +890,13 @@ InputFrame Platform::PollEvents(u64 Tick, f32 DeltaSec) {
 void Platform::InjectInput(const InputFrame& Frame) {
     std::scoped_lock Lock(Impl->InjectedMutex);
     Impl->InjectedFrames.push_back(Frame);
+}
+
+void Platform::SetLocalPlayers(u32 Count) {
+    Impl->LocalPlayers = Count;
+#if !defined(PLANA_HEADLESS_ONLY)
+    Impl->Seats.SetPlayers(Count);
+#endif
 }
 
 bool Platform::ConsumeScreenshotKeyPress() noexcept {
@@ -980,7 +1040,7 @@ bool Platform::IsMouseLocked() const noexcept {
 GamepadFamily Platform::GetGamepadFamily() const noexcept {
 #if !defined(PLANA_HEADLESS_ONLY)
     if (Impl->ActiveGamepad != nullptr) {
-        switch (SDL_GetGamepadType(Impl->ActiveGamepad)) {
+        switch (SDL_GetGamepadType(Impl->ActiveGamepad->Handle)) {
             case SDL_GAMEPAD_TYPE_PS3:
             case SDL_GAMEPAD_TYPE_PS4:
             case SDL_GAMEPAD_TYPE_PS5:

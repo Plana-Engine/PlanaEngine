@@ -21,7 +21,7 @@ namespace {
             .DebugName = std::string(Name),
         };
     });
-    Recipe.NeedsRayQuery = true;
+    Recipe.Needs = DeviceNeed::RayQuery;
     return Recipe;
 }
 

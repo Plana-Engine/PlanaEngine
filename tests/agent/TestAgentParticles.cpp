@@ -321,7 +321,7 @@ TEST_CASE("render_record shows an effect over time on one sheet", "[agent][parti
 
     const core::Json Recorded = Game.Run(
         "render_record",
-        {{"output_path", "capture/sparks.png"}, {"duration_sec", 1.0}, {"frames_per_sec", 20}, {"stills", 4}}
+        {{"path", "capture/sparks.png"}, {"duration_sec", 1.0}, {"frames_per_sec", 20}, {"stills", 4}}
     );
     CHECK(test::ValueOf(Recorded["frames"].AsU64()) == 20u);
     REQUIRE(Recorded["stills"].Size() == 4u);
@@ -335,20 +335,42 @@ TEST_CASE("render_record shows an effect over time on one sheet", "[agent][parti
     CHECK(Sheet->Height == 360u);
 
     SECTION("a video too when ffmpeg is there, and a clear refusal when it is not") {
-        const core::Json Params{{"output_path", "capture/sparks.mp4"}, {"duration_sec", 0.5}, {"stills", 2}};
+        const core::Json Params{{"path", "capture/sparks.mp4"}, {"duration_sec", 0.5}, {"stills", 2}};
         if (platform::FindExecutableOnPath("ffmpeg").empty()) {
             CHECK(Game.Refusal("render_record", Params).contains("ffmpeg"));
         } else {
             Game.Run("render_record", Params);
             CHECK(std::filesystem::file_size(Game.GameRoot.Path / "captures" / "sparks.mp4") > 1000u);
-            CHECK_FALSE(std::filesystem::exists(Game.GameRoot.Path / "captures" / "sparks.mp4.frames"));
+            const core::Json Read = Game.Run("capture_read", {{"path", "capture/sparks.mp4"}, {"at_sec", 0.2}});
+            CHECK(test::ValueOf(Read["metadata"]["at_sec"].AsF64()) == Approx(0.2));
+            CHECK(Read["metadata"]["drawn_camera"].IsObject());
         }
     }
     SECTION("a recording the Editor starts takes the frames the engine draws anyway") {
         REQUIRE(Game.Commands.StartRecording("capture/queued.png", {.FrameCount = 6, .StillCount = 2}));
-        CHECK(Game.Refusal("render_record", {{"output_path", "capture/other.png"}}).contains("still running"));
+        CHECK(Game.Refusal("render_record", {{"path", "capture/other.png"}}).contains("still running"));
         CHECK_FALSE(std::filesystem::exists(Game.GameRoot.Path / "captures" / "queued.png"));
         Game.Engine.StepFrames(6);
         CHECK(std::filesystem::exists(Game.GameRoot.Path / "captures" / "queued.png"));
+    }
+    SECTION("a recording finished early ends with the next frame and leaves out the stills it did not reach") {
+        REQUIRE(Game.Commands.StartRecording(
+            "capture/open_end.png",
+            {.FrameCount = 160, .StillCount = 16, .PlaysSimulation = false}
+        ));
+        CHECK(Game.Engine.IsSimulationPaused());
+        Game.Engine.StepFrames(12);
+        agent::SceneRecorder& Recorder = Game.Commands.GetRecorder();
+        Recorder.Finish();
+        CHECK_FALSE(Recorder.Poll());
+        Game.Engine.StepFrames(1);
+        REQUIRE(Recorder.Poll());
+        const core::Json Ended = test::ValueOf(Recorder.GetResult());
+        CHECK(test::ValueOf(Ended["frames"].AsU64()) == 13u);
+        CHECK(Ended["stills"].Size() == 2u);
+        const core::Result<render::ImageRgba8> Stills =
+            render::LoadPng(Game.GameRoot.Path / "captures" / "open_end.png");
+        REQUIRE(Stills);
+        CHECK(Stills->Height == 180u);
     }
 }

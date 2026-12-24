@@ -1,12 +1,14 @@
 #include <algorithm>
 #include <format>
 #include <optional>
+#include <ranges>
 #include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
 
 #include "AgentToolParams.h"
+#include "EntityLinkNames.h"
 #include "WorldEditor.h"
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/core/Log.h"
@@ -108,12 +110,37 @@ const core::TypeDescriptor& EntityPatchParams::DescribeType() {
 
 namespace {
 
+[[nodiscard]] std::string_view NameOf(const world::World& Source, world::EntityId Entity) {
+    const auto* const Name = Source.TryGet<world::NameComponent>(Entity);
+    return Name != nullptr ? std::string_view(Name->Name) : std::string_view{};
+}
+
+[[nodiscard]] std::string_view TagOf(const world::World& Source, world::EntityId Entity) {
+    const auto* const Tag = Source.TryGet<world::TagComponent>(Entity);
+    return Tag != nullptr ? std::string_view(Tag->Tag) : std::string_view{};
+}
+
+[[nodiscard]] const core::TypeDescriptor* FindType(
+    const std::vector<const core::TypeDescriptor*>& Types,
+    std::string_view Name
+) {
+    const auto Found = std::ranges::find(Types, Name, &core::TypeDescriptor::Name);
+    return Found != Types.end() ? *Found : nullptr;
+}
+
+[[nodiscard]] std::string ListTypeNames(const std::vector<const core::TypeDescriptor*>& Types) {
+    std::string Names;
+    for (const core::TypeDescriptor* const Type : Types) {
+        Names += Names.empty() ? Type->Name : ", " + Type->Name;
+    }
+    return Names;
+}
+
 [[nodiscard]] const core::TypeDescriptor* FindWorldType(const world::World& Source, std::string_view Name) {
     for (const std::vector<const core::TypeDescriptor*>& Types :
          {Source.GetRegisteredComponents(), Source.GetRequestTypes(), Source.GetMessageTypes()}) {
-        const auto Found = std::ranges::find(Types, Name, &core::TypeDescriptor::Name);
-        if (Found != Types.end()) {
-            return *Found;
+        if (const core::TypeDescriptor* const Found = FindType(Types, Name)) {
+            return Found;
         }
     }
     return nullptr;
@@ -149,38 +176,46 @@ namespace {
     return Entity;
 }
 
-}  // namespace
+struct EntityFilter {
+    const WorldQueryParams& Params;
+    std::vector<const world::IComponentPool*> Required;
+    std::vector<const world::IComponentPool*> Excluded;
 
-core::Result<core::Json> EditorCommandRegistry::HandleWorldQuery(const WorldQueryParams& Params) {
-    const bool UiWorld = Params.World == "ui";
-    const world::World* Target = UiWorld ? TargetRuntime.TryGetUiWorld() : &TargetRuntime.GetWorld();
-    if (Target == nullptr) {
-        return core::Fail(core::ErrorCode::Refused, "this runtime has no UI (no graphics)");
+    [[nodiscard]] bool Matches(const world::World& Source, world::EntityId Entity) const {
+        const auto HasEntity = [Entity](const world::IComponentPool* Pool) {
+            return Pool->Contains(Entity);
+        };
+        const std::string_view Name = NameOf(Source, Entity);
+        return (Params.Uuid.empty() || Source.GetUuid(Entity).ToString() == Params.Uuid) &&
+            (Params.Name.empty() || Name == Params.Name) && Name.contains(Params.NameContains) &&
+            (Params.Tag.empty() || TagOf(Source, Entity) == Params.Tag) && std::ranges::all_of(Required, HasEntity) &&
+            std::ranges::none_of(Excluded, HasEntity);
     }
-    const world::World& WorldRef = *Target;
+};
 
-    const std::string& ExactName = Params.Name;
-    const std::string& NameContains = Params.NameContains;
-    const std::string& ExactTag = Params.Tag;
-    const std::string& UuidFilter = Params.Uuid;
-    const bool IncludeResources = Params.IncludeResources;
-    const auto Limit = static_cast<usize>(Params.Limit);
-    const auto Offset = static_cast<usize>(Params.Offset);
-
-    const core::Result<std::vector<const world::IComponentPool*>> Required =
-        FindPools(WorldRef, "with_components", Params.WithComponents);
-    const core::Result<std::vector<const world::IComponentPool*>> Excluded =
-        FindPools(WorldRef, "without_components", Params.WithoutComponents);
-    const core::Result<std::vector<const world::IComponentPool*>> Shown =
-        FindPools(WorldRef, "components", Params.Components);
-    for (const auto* const Pools : {&Required, &Excluded, &Shown}) {
-        if (!*Pools) {
-            return core::Fail(Pools->error());
-        }
+[[nodiscard]] core::Json DescribeMatch(
+    const world::World& Source,
+    world::EntityId Entity,
+    const WorldQueryParams& Params
+) {
+    if (!Params.IncludeComponents) {
+        return core::Json{
+            {"uuid", Source.GetUuid(Entity).ToString()},
+            {"name", std::string(NameOf(Source, Entity))},
+            {"tag", std::string(TagOf(Source, Entity))},
+        };
     }
+    core::Json Values = DescribeEntity(Source, Entity);
+    return Params.Components.empty() ? Values : KeepComponents(std::move(Values), Params.Components);
+}
+
+[[nodiscard]] core::Result<core::Json> BuildSchemas(
+    const world::World& Source,
+    const std::vector<std::string>& TypeNames
+) {
     core::Json Schemas = core::Json::MakeObject();
-    for (const std::string& TypeName : Params.Schemas) {
-        const core::TypeDescriptor* const Description = FindWorldType(WorldRef, TypeName);
+    for (const std::string& TypeName : TypeNames) {
+        const core::TypeDescriptor* const Description = FindWorldType(Source, TypeName);
         if (Description == nullptr) {
             return core::Fail(
                 core::ErrorCode::NotFound,
@@ -189,78 +224,70 @@ core::Result<core::Json> EditorCommandRegistry::HandleWorldQuery(const WorldQuer
         }
         Schemas[TypeName] = Description->BuildJsonSchema();
     }
+    return Schemas;
+}
 
-    const std::vector<world::EntityId> AllAlive = WorldRef.GetAliveEntitiesSorted();
-    core::Json MatchedEntities = core::Json::MakeArray();
-    usize MatchIndex = 0;
+[[nodiscard]] core::Json DescribeResources(const world::World& Source) {
+    core::Json Resources = core::Json::MakeObject();
+    for (const world::TuningSlot& Slot : Source.GetTunings()) {
+        Resources[std::string(Slot.Name)] = Source.TuningToJson(Slot.Name, core::FieldFilter::Saved);
+    }
+    for (const world::GameResourceSlot& Slot : Source.GetGameResources()) {
+        core::Json Fields = Slot.Descriptor->ToJson(Slot.Find(Source), core::FieldFilter::All);
+        ShowEntityLinks(Source, *Slot.Descriptor, Fields);
+        Resources[Slot.Descriptor->Name] = std::move(Fields);
+    }
+    return Resources;
+}
 
-    for (const world::EntityId Entity : AllAlive) {
-        if (!UuidFilter.empty() && WorldRef.GetUuid(Entity).ToString() != UuidFilter) {
-            continue;
-        }
+}  // namespace
 
-        const auto* NameEntry = WorldRef.TryGet<world::NameComponent>(Entity);
-        const std::string EntityName = NameEntry != nullptr ? NameEntry->Name : std::string{};
-        const auto* TagEntry = WorldRef.TryGet<world::TagComponent>(Entity);
-        const std::string EntityTag = TagEntry != nullptr ? TagEntry->Tag : std::string{};
+core::Result<core::Json> EditorCommandRegistry::HandleWorldQuery(const WorldQueryParams& Params) {
+    const world::World* const Source = Params.World == "ui" ? TargetRuntime.TryGetUiWorld() : &TargetRuntime.GetWorld();
+    if (Source == nullptr) {
+        return core::Fail(core::ErrorCode::Refused, "this runtime has not started its UI");
+    }
+    core::Result<std::vector<const world::IComponentPool*>> Required =
+        FindPools(*Source, "with_components", Params.WithComponents);
+    if (!Required) {
+        return core::Fail(std::move(Required).error());
+    }
+    core::Result<std::vector<const world::IComponentPool*>> Excluded =
+        FindPools(*Source, "without_components", Params.WithoutComponents);
+    if (!Excluded) {
+        return core::Fail(std::move(Excluded).error());
+    }
+    if (auto Shown = FindPools(*Source, "components", Params.Components); !Shown) {
+        return core::Fail(std::move(Shown).error());
+    }
+    core::Result<core::Json> Schemas = BuildSchemas(*Source, Params.Schemas);
+    if (!Schemas) {
+        return core::Fail(std::move(Schemas).error());
+    }
 
-        if (!ExactName.empty() && EntityName != ExactName) {
-            continue;
-        }
-        if (!NameContains.empty() && EntityName.find(NameContains) == std::string::npos) {
-            continue;
-        }
-        if (!ExactTag.empty() && EntityTag != ExactTag) {
-            continue;
-        }
-
-        const auto HasEntity = [Entity](const world::IComponentPool* Pool) {
-            return Pool->Contains(Entity);
-        };
-        if (!std::ranges::all_of(*Required, HasEntity) || std::ranges::any_of(*Excluded, HasEntity)) {
-            continue;
-        }
-
-        if (MatchIndex >= Offset && MatchedEntities.Size() < Limit) {
-            if (Params.IncludeComponents) {
-                core::Json Values = WorldRef.SerializeEntity(Entity, core::FieldFilter::All);
-                MatchedEntities.PushBack(
-                    Params.Components.empty() ? std::move(Values) : KeepComponents(std::move(Values), Params.Components)
-                );
-            } else {
-                MatchedEntities.PushBack({
-                    {"uuid", WorldRef.GetUuid(Entity).ToString()},
-                    {"name", EntityName},
-                    {"tag", EntityTag},
-                });
-            }
-        }
-        ++MatchIndex;
+    const EntityFilter Filter{.Params = Params, .Required = *std::move(Required), .Excluded = *std::move(Excluded)};
+    std::vector<world::EntityId> Matched = Source->GetAliveEntitiesSorted();
+    const usize AliveCount = Matched.size();
+    std::erase_if(Matched, [&](world::EntityId Entity) {
+        return !Filter.Matches(*Source, Entity);
+    });
+    core::Json Entities = core::Json::MakeArray();
+    for (const world::EntityId Entity : Matched | std::views::drop(Params.Offset) | std::views::take(Params.Limit)) {
+        Entities.PushBack(DescribeMatch(*Source, Entity, Params));
     }
 
     core::Json Response{
-        {"scene_name", WorldRef.GetSceneName()},
-        {"total_alive", AllAlive.size()},
-        {"matched_count", MatchIndex},
-        {"entities", std::move(MatchedEntities)},
+        {"scene_name", Source->GetSceneName()},
+        {"total_alive", AliveCount},
+        {"matched_count", Matched.size()},
+        {"entities", std::move(Entities)},
     };
-
-    if (IncludeResources) {
-        core::Json Resources = core::Json::MakeObject();
-        for (const world::TuningSlot& Slot : WorldRef.GetTunings()) {
-            Resources[std::string(Slot.Name)] = WorldRef.TuningToJson(Slot.Name, core::FieldFilter::Saved);
-        }
-        const core::Json GameResources = WorldRef.SerializeGameResources(core::FieldFilter::All);
-        for (const auto& [Name, Fields] : GameResources.Members()) {
-            Resources[Name] = Fields;
-        }
-        Response["resources"] = std::move(Resources);
+    if (Params.IncludeResources) {
+        Response["resources"] = DescribeResources(*Source);
     }
-
     if (!Params.Schemas.empty()) {
-        Response["schemas"] = std::move(Schemas);
+        Response["schemas"] = *std::move(Schemas);
     }
-
     return Response;
 }
 
@@ -289,10 +316,9 @@ core::Result<core::Json> EditorCommandRegistry::HandleEntityInspect(const Entity
         return core::Fail(Resolved.error());
     }
     const world::EntityId TargetEntity = *Resolved;
-    const auto* NameEntry = WorldRef.TryGet<world::NameComponent>(TargetEntity);
     core::Json Response{
         {"uuid", WorldRef.GetUuid(TargetEntity).ToString()},
-        {"name", (NameEntry != nullptr) ? NameEntry->Name : std::string{}},
+        {"name", std::string(NameOf(WorldRef, TargetEntity))},
     };
     const core::Json EngineState = TargetRuntime.InspectEntityEngineState(TargetEntity);
     for (const auto& [Key, Value] : EngineState.Members()) {
@@ -348,7 +374,11 @@ core::Result<core::Json> EditorCommandRegistry::HandleEntitySpawn(
     if (!Id.IsValid()) {
         return core::Fail(core::ErrorCode::InvalidData, "invalid 'uuid' format (expected non-zero 8-4-4-4-12 hex)");
     }
-    const core::Result<world::EntityId> Created = Editor.Spawn(Id, Params.Name, Params.Components, Params.LookAt);
+    core::Result<core::Json> Components = ReadComponentLinks(Editor.GetWorld(), Params.Components);
+    if (!Components) {
+        return core::Fail(std::move(Components).error());
+    }
+    const core::Result<world::EntityId> Created = Editor.Spawn(Id, Params.Name, *Components, Params.LookAt);
     if (!Created) {
         return core::Fail(Created.error());
     }
@@ -358,7 +388,7 @@ core::Result<core::Json> EditorCommandRegistry::HandleEntitySpawn(
         Id.ToString(),
         Editor.GetWorld().GetAliveEntityCount()
     );
-    return Editor.GetWorld().SerializeEntity(*Created, core::FieldFilter::All);
+    return DescribeEntity(Editor.GetWorld(), *Created);
 }
 
 core::Result<core::Json> EditorCommandRegistry::HandleEntityDuplicate(
@@ -378,7 +408,7 @@ core::Result<core::Json> EditorCommandRegistry::HandleEntityDuplicate(
     for (const world::EntityId Copy : *Copies) {
         EntityUuids.PushBack(WorldRef.GetUuid(Copy).ToString());
     }
-    core::Json Response = WorldRef.SerializeEntity(Copies->front(), core::FieldFilter::All);
+    core::Json Response = DescribeEntity(WorldRef, Copies->front());
     Response["entity_uuids"] = std::move(EntityUuids);
     return Response;
 }
@@ -415,16 +445,20 @@ core::Result<core::Json> EditorCommandRegistry::HandleEntityPatch(
     if (!Resolved) {
         return core::Fail(Resolved.error());
     }
+    core::Result<core::Json> Components = ReadComponentLinks(WorldRef, Params.Components);
+    if (!Components) {
+        return core::Fail(std::move(Components).error());
+    }
     const EntityChanges Changes{
         .Name = Params.SetName,
-        .Components = Params.Components,
+        .Components = *std::move(Components),
         .RemoveComponents = Params.RemoveComponents,
         .LookAt = Params.LookAt,
     };
     if (core::Result<void> Changed = Editor.Change(*Resolved, Changes); !Changed) {
         return core::Fail(std::move(Changed).error());
     }
-    core::Json Response = WorldRef.SerializeEntity(*Resolved, core::FieldFilter::All);
+    core::Json Response = DescribeEntity(WorldRef, *Resolved);
     if (const auto Instance = world::FindPrefabInstanceOf(WorldRef, *Resolved)) {
         Response["prefab_instance"] = core::Json{
             {"root_uuid", WorldRef.GetUuid(Instance->Root).ToString()},
@@ -448,30 +482,26 @@ const core::TypeDescriptor& WorldSendRequestParams::DescribeType() {
 core::Result<core::Json> EditorCommandRegistry::HandleWorldSendRequest(const WorldSendRequestParams& Params) {
     world::World& WorldRef = TargetRuntime.GetWorld();
     const std::string& TypeName = Params.Type;
-    const core::Json& Fields = Params.Fields;
-    if (core::Result<void> Sent = TargetRuntime.SendRequestJson(TypeName, Fields); !Sent) {
-        const std::string& Error = Sent.error().Message;
-        std::string Known;
-        for (const core::TypeDescriptor* Description : WorldRef.GetRequestTypes()) {
-            Known += Known.empty() ? Description->Name : ", " + Description->Name;
-        }
-        return core::Fail(core::ErrorCode::InvalidData, std::format("{} (request types: {})", Error, Known));
+    const core::TypeDescriptor* const Type = FindType(WorldRef.GetRequestTypes(), TypeName);
+    if (Type == nullptr) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format(
+                "Unknown request type '{}' (request types: {})",
+                TypeName,
+                ListTypeNames(WorldRef.GetRequestTypes())
+            )
+        );
+    }
+    core::Result<core::Json> Fields = ReadEntityLinks(WorldRef, *Type, Params.Fields);
+    if (!Fields) {
+        return core::Fail(std::move(Fields).error());
+    }
+    if (core::Result<void> Sent = TargetRuntime.SendRecordedRequest(TypeName, *Fields); !Sent) {
+        return core::Fail(core::ErrorCode::InvalidData, std::move(Sent).error().Message);
     }
     return core::Json{{"sent", true}, {"type", TypeName}};
 }
-
-namespace {
-
-core::Error WithKnownMessageTypes(const world::World& WorldRef, core::Error Failure) {
-    std::string Known;
-    for (const core::TypeDescriptor* Description : WorldRef.GetMessageTypes()) {
-        Known += Known.empty() ? Description->Name : ", " + Description->Name;
-    }
-    Failure.Message = std::format("{} (message types: {})", Failure.Message, Known);
-    return Failure;
-}
-
-}  // namespace
 
 const core::TypeDescriptor& WorldReadMessagesParams::DescribeType() {
     static const core::TypeDescriptor Descriptor =
@@ -482,9 +512,23 @@ const core::TypeDescriptor& WorldReadMessagesParams::DescribeType() {
 core::Result<core::Json> EditorCommandRegistry::HandleWorldReadMessages(const WorldReadMessagesParams& Params) {
     const world::World& WorldRef = TargetRuntime.GetWorld();
     const std::string& TypeName = Params.Type;
+    const core::TypeDescriptor* const Type = FindType(WorldRef.GetMessageTypes(), TypeName);
+    if (Type == nullptr) {
+        return core::Fail(
+            core::ErrorCode::NotFound,
+            std::format(
+                "Unknown message type '{}' (message types: {})",
+                TypeName,
+                ListTypeNames(WorldRef.GetMessageTypes())
+            )
+        );
+    }
     core::Result<core::Json> Messages = WorldRef.ReadMessagesJson(TypeName);
     if (!Messages) {
-        return core::Fail(WithKnownMessageTypes(WorldRef, std::move(Messages).error()));
+        return core::Fail(std::move(Messages).error());
+    }
+    for (core::Json& Fields : Messages->Elements()) {
+        ShowEntityLinks(WorldRef, *Type, Fields);
     }
     return core::Json{{"type", TypeName}, {"messages", std::move(Messages).value()}};
 }

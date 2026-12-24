@@ -144,6 +144,47 @@ constexpr u32 SearchSpotsAround = 4;
     return Nearest;
 }
 
+// What the chaser sees counts more than what it hears; a new sound starts the search over around it.
+void UpdateLastKnownPosition(SteerWorld& World, world::EntityId Body, ChaserComponent& Chaser) {
+    const auto* Senses = World.TryGet<ai::PerceptionRuntimeComponent>(Body);
+    if (Senses == nullptr) {
+        return;
+    }
+    if (World.Resolve(Senses->Seen).IsValid()) {
+        Chaser.LastKnownPosition = Senses->SeenPosition;
+    } else if (Senses->HeardLevelFraction > 0.0f && Chaser.LastKnownPosition != Senses->HeardPosition) {
+        Chaser.LastKnownPosition = Senses->HeardPosition;
+        Chaser.SearchSpot = 0;
+    }
+}
+
+// Goes on to the next stop once the walk to this one has ended. Empty when the level has no patrol stop.
+[[nodiscard]] std::optional<core::WorldPosition64> UpdatePatrolStop(
+    SteerWorld& World,
+    const core::WorldPosition64& From,
+    const navigation::NavigationAgentRuntimeComponent* Walk,
+    ChaserComponent& Chaser
+) {
+    world::EntityId Stop = World.Resolve(Chaser.PatrolStop);
+    if (!Stop.IsValid()) {
+        Stop = NearestPatrolStop(World, From);
+    }
+    const auto* Place = World.TryGet<world::TransformComponent>(Stop);
+    if (Place != nullptr && HasWalkEndedAt(Chaser, Walk, Place->Position)) {
+        const auto* Point = World.TryGet<ChaserPatrolPointComponent>(Stop);
+        const world::EntityId Next = Point != nullptr ? World.Resolve(Point->Next) : world::EntityId{};
+        if (Next.IsValid()) {
+            Stop = Next;
+            Place = World.TryGet<world::TransformComponent>(Stop);
+        }
+    }
+    if (Place == nullptr) {
+        return std::nullopt;
+    }
+    Chaser.PatrolStop = World.MakeRef(Stop);
+    return Place->Position;
+}
+
 void SteerChaser(SteerWorld& World) {
     World.Each<ai::AiControllerComponent, ChaserComponent>(
         [&](world::EntityId Controller, const ai::AiControllerComponent& Steers, ChaserComponent& Chaser) {
@@ -153,58 +194,39 @@ void SteerChaser(SteerWorld& World) {
             if (Move == nullptr || Transform == nullptr) {
                 return;
             }
+            Chaser.WaitsForReveal = Chaser.WaitsForReveal && RevealPlaying(World);
             if (Chaser.WaitsForReveal) {
-                Chaser.WaitsForReveal = RevealPlaying(World);
-                if (Chaser.WaitsForReveal) {
-                    return;
-                }
+                return;
             }
             const auto* Behavior = World.TryGet<ai::BehaviorRuntimeComponent>(Controller);
             const ChaserState State = ChaserStateOf(Behavior != nullptr ? Behavior->State : core::StringId{});
-            if (const auto* Senses = World.TryGet<ai::PerceptionRuntimeComponent>(Body)) {
-                if (World.Resolve(Senses->Seen).IsValid()) {
-                    Chaser.LastKnownPosition = Senses->SeenPosition;
-                } else if (Senses->HeardLevelFraction > 0.0f && Chaser.LastKnownPosition != Senses->HeardPosition) {
-                    Chaser.LastKnownPosition = Senses->HeardPosition;
-                    Chaser.SearchSpot = 0;
-                }
-            }
-            Move->MoveSpeedMps = ChaserSpeedMps(Chaser, State);
-
             const auto* Walk = World.TryGet<navigation::NavigationAgentRuntimeComponent>(Body);
-            const bool Walking = Walk != nullptr && Walk->Status != navigation::NavigationAgentStatus::Idle;
-            core::WorldPosition64 Destination = Chaser.LastKnownPosition;
-            f64 ToleranceM = State == ChaserState::Chase ? Chaser.ChaseRetargetM : Chaser.RetargetM;
-            const bool AtSpot = HasArrivedAt(Chaser, Walk, SearchSpotPosition(Chaser, Chaser.SearchSpot));
+            Move->MoveSpeedMps = ChaserSpeedMps(Chaser, State);
+            UpdateLastKnownPosition(World, Body, Chaser);
+            const bool AtSpot = HasWalkEndedAt(Chaser, Walk, SearchSpotPosition(Chaser, Chaser.SearchSpot));
             Chaser.SearchSpot = NextSearchSpot(State, Chaser.SearchSpot, AtSpot);
-            if (State == ChaserState::Search) {
-                Destination = SearchSpotPosition(Chaser, Chaser.SearchSpot);
+
+            std::optional<core::WorldPosition64> Destination;
+            switch (State) {
+                case ChaserState::Chase:
+                    Destination = Chaser.LastKnownPosition;
+                    break;
+                case ChaserState::Search:
+                    Destination = SearchSpotPosition(Chaser, Chaser.SearchSpot);
+                    break;
+                case ChaserState::Patrol:
+                    Destination = UpdatePatrolStop(World, Transform->Position, Walk, Chaser);
+                    break;
             }
-            if (State == ChaserState::Patrol) {
-                world::EntityId Stop = World.Resolve(Chaser.PatrolStop);
-                if (!Stop.IsValid()) {
-                    Stop = NearestPatrolStop(World, Transform->Position);
-                }
-                const auto* StopPlace = World.TryGet<world::TransformComponent>(Stop);
-                if (StopPlace == nullptr) {
-                    return;
-                }
-                const bool AtStop = HasArrivedAt(Chaser, Walk, StopPlace->Position);
-                if (const auto* Point = World.TryGet<ChaserPatrolPointComponent>(Stop);
-                    AtStop && Point != nullptr && World.Resolve(Point->Next).IsValid()) {
-                    Stop = World.Resolve(Point->Next);
-                    StopPlace = World.TryGet<world::TransformComponent>(Stop);
-                    if (StopPlace == nullptr) {
-                        return;
-                    }
-                }
-                Chaser.PatrolStop = World.MakeRef(Stop);
-                Destination = StopPlace->Position;
-                ToleranceM = Chaser.RetargetM;
+            if (!Destination) {
+                return;
             }
-            if (!Walking || Walk->Destination.DistanceTo(Destination) > ToleranceM) {
+            const f64 ToleranceM = State == ChaserState::Chase ? Chaser.ChaseRetargetM : Chaser.RetargetM;
+            const bool WalksThere = Walk != nullptr && Walk->Status != navigation::NavigationAgentStatus::Idle &&
+                Walk->Destination.DistanceTo(*Destination) <= ToleranceM;
+            if (!WalksThere) {
                 World.SendRequest(
-                    navigation::NavigationMoveRequest{.Agent = World.MakeRef(Body), .Destination = Destination}
+                    navigation::NavigationMoveRequest{.Agent = World.MakeRef(Body), .Destination = *Destination}
                 );
             }
         }
@@ -340,13 +362,13 @@ const core::TypeDescriptor& ChaserComponent::DescribeType() {
             .Describe("Height above the body's origin of the ray that looks for a door.")
             .Field("RestartTimer", &ChaserComponent::RestartTimer)
             .Field("PatrolStop", &ChaserComponent::PatrolStop)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("LastKnownPosition", &ChaserComponent::LastKnownPosition)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("SearchSpot", &ChaserComponent::SearchSpot)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("WaitsForReveal", &ChaserComponent::WaitsForReveal)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Build();
     return Descriptor;
 }
@@ -393,7 +415,7 @@ u32 NextSearchSpot(ChaserState State, u32 Spot, bool ArrivedAtSpot) {
     return ArrivedAtSpot ? Spot % SearchSpotsAround + 1u : Spot;
 }
 
-bool HasArrivedAt(
+bool HasWalkEndedAt(
     const ChaserComponent& Chaser,
     const navigation::NavigationAgentRuntimeComponent* Walk,
     const core::WorldPosition64& Place

@@ -8,6 +8,7 @@
 #include <memory>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <shared_mutex>
 #include <unordered_set>
 #include <variant>
@@ -501,87 +502,114 @@ std::optional<u64> VirtualFileSystem::FindFileSizeBytes(std::string_view Logical
     return Location ? std::optional(Location->SizeBytes) : std::nullopt;
 }
 
+namespace {
+
+struct ListedFolder {
+    std::string Alias;
+    std::string BelowMount;  // Without slashes at either end; empty for the whole mount.
+    std::string LogicalPrefix;  // "alias://folder/"
+};
+
+std::optional<ListedFolder> ParseListedFolder(std::string_view LogicalDirectory) {
+    if (LogicalDirectory.empty()) {
+        return std::nullopt;
+    }
+    const std::string Clean = NormalizeSlashes(LogicalDirectory);
+    const usize Scheme = Clean.find("://");
+    if (Scheme == std::string::npos || Scheme == 0) {
+        PLANA_LOG_ERROR("ListFiles('{}') needs an 'alias://' prefix such as 'engine://' or 'game://'", Clean);
+        return std::nullopt;
+    }
+    std::string_view Below = std::string_view(Clean).substr(Scheme + 3);
+    Below.remove_prefix(std::min(Below.find_first_not_of('/'), Below.size()));
+    Below = Below.substr(0, Below.find_last_not_of('/') + 1);
+    if (!Below.empty() && !StaysBelowMount(Below)) {
+        return std::nullopt;
+    }
+    const std::string Alias = Clean.substr(0, Scheme);
+    return ListedFolder{
+        .Alias = Alias,
+        .BelowMount = std::string(Below),
+        .LogicalPrefix = std::format("{}://{}{}", Alias, Below, Below.empty() ? "" : "/"),
+    };
+}
+
+void ListPakFiles(
+    const PakIndex& Pak,
+    const std::string& LogicalPrefix,
+    bool Recursive,
+    std::set<std::string>& OutLogicalPaths
+) {
+    for (auto It = Pak.Files.lower_bound(LogicalPrefix); It != Pak.Files.end() && It->first.starts_with(LogicalPrefix);
+         ++It) {
+        if (Recursive || It->first.find('/', LogicalPrefix.size()) == std::string::npos) {
+            OutLogicalPaths.insert(It->first);
+        }
+    }
+}
+
+template <typename Iterator>
+void ListLooseFiles(
+    const std::filesystem::path& Folder,
+    const std::string& LogicalPrefix,
+    std::set<std::string>& OutLogicalPaths
+) {
+    std::error_code Ec;
+    for (Iterator Entries(Folder, std::filesystem::directory_options::skip_permission_denied, Ec);
+         !Ec && Entries != Iterator{};
+         Entries.increment(Ec)) {
+        // A link to nothing, or a file deleted meanwhile, is only left out; it must not end the listing.
+        std::error_code EntryError;
+        if (Entries->is_regular_file(EntryError)) {
+            OutLogicalPaths.insert(LogicalPrefix + PathToUtf8(Entries->path().lexically_relative(Folder)));
+        }
+    }
+    if (Ec) {
+        PLANA_LOG_WARN("ListFiles('{}') stopped early: {}", LogicalPrefix, Ec.message());
+    }
+}
+
+}  // namespace
+
 std::vector<std::string> VirtualFileSystem::ListFiles(
     std::string_view LogicalDirectory,
     std::string_view SuffixFilter,
     bool Recursive
 ) const {
-    std::vector<std::string> Results;
-    if (LogicalDirectory.empty()) {
-        return Results;
+    const std::optional<ListedFolder> Folder = ParseListedFolder(LogicalDirectory);
+    if (!Folder) {
+        return {};
     }
-
-    const std::string Clean = NormalizeSlashes(LogicalDirectory);
-    const usize Scheme = Clean.find("://");
-    if (Scheme == std::string::npos || Scheme == 0) {
-        PLANA_LOG_ERROR("ListFiles('{}') needs an 'alias://' prefix such as 'engine://' or 'game://'", Clean);
-        return Results;
-    }
-    const std::string Alias = Clean.substr(0, Scheme);
-    std::string_view SubDirectory = std::string_view(Clean).substr(Scheme + 3);
-    SubDirectory.remove_prefix(std::min(SubDirectory.find_first_not_of('/'), SubDirectory.size()));
-    SubDirectory = SubDirectory.substr(0, SubDirectory.find_last_not_of('/') + 1);
-    if (!SubDirectory.empty() && !StaysBelowMount(SubDirectory)) {
-        return Results;
-    }
-    const std::string Prefix = std::format("{}://{}{}", Alias, SubDirectory, SubDirectory.empty() ? "" : "/");
-
     std::shared_lock Lock(Impl->MountMutex);
-    std::unordered_set<std::string> Seen;
-    std::error_code Ec;
+    std::set<std::string> LogicalPaths;
     for (const MountEntry& Entry : Impl->Mounts) {
-        if (Entry.Alias != Alias) {
+        if (Entry.Alias != Folder->Alias) {
             continue;
         }
         if (Entry.Pak != nullptr) {
-            for (auto It = Entry.Pak->Files.lower_bound(Prefix);
-                 It != Entry.Pak->Files.end() && It->first.starts_with(Prefix);
-                 ++It) {
-                const std::string_view Below = std::string_view(It->first).substr(Prefix.size());
-                if ((Recursive || Below.find('/') == std::string_view::npos) && Below.ends_with(SuffixFilter) &&
-                    Seen.insert(It->first).second) {
-                    Results.push_back(It->first);
-                }
-            }
+            ListPakFiles(*Entry.Pak, Folder->LogicalPrefix, Recursive, LogicalPaths);
             continue;
         }
-        const std::filesystem::path DirectoryPath =
-            SubDirectory.empty() ? Entry.PhysicalRoot : Entry.PhysicalRoot / Utf8ToPath(SubDirectory);
-        if (!std::filesystem::is_directory(DirectoryPath, Ec)) {
+        const std::filesystem::path Physical =
+            Folder->BelowMount.empty() ? Entry.PhysicalRoot : Entry.PhysicalRoot / Utf8ToPath(Folder->BelowMount);
+        std::error_code Ec;
+        if (!std::filesystem::is_directory(Physical, Ec)) {
             continue;
         }
-        const auto AddEntry = [&](const std::filesystem::directory_entry& DirectoryEntry) {
-            // A link to nothing, or a file deleted meanwhile, is only left out; it must not end the listing.
-            std::error_code EntryError;
-            if (!DirectoryEntry.is_regular_file(EntryError)) {
-                return;
-            }
-            std::string LogicalPath = Prefix + PathToUtf8(DirectoryEntry.path().lexically_relative(DirectoryPath));
-            if (!LogicalPath.ends_with(SuffixFilter)) {
-                return;
-            }
-            if (Seen.insert(LogicalPath).second) {
-                Results.push_back(std::move(LogicalPath));
-            }
-        };
-        const auto AddAll = [&](auto Entries) {
-            for (; !Ec && Entries != decltype(Entries){}; Entries.increment(Ec)) {
-                AddEntry(*Entries);
-            }
-            if (Ec) {
-                PLANA_LOG_WARN("ListFiles('{}') stopped early: {}", Clean, Ec.message());
-            }
-        };
-        constexpr auto SkipDenied = std::filesystem::directory_options::skip_permission_denied;
         if (Recursive) {
-            AddAll(std::filesystem::recursive_directory_iterator(DirectoryPath, SkipDenied, Ec));
+            ListLooseFiles<std::filesystem::recursive_directory_iterator>(
+                Physical,
+                Folder->LogicalPrefix,
+                LogicalPaths
+            );
         } else {
-            AddAll(std::filesystem::directory_iterator(DirectoryPath, SkipDenied, Ec));
+            ListLooseFiles<std::filesystem::directory_iterator>(Physical, Folder->LogicalPrefix, LogicalPaths);
         }
     }
-
-    std::ranges::sort(Results);
-    return Results;
+    std::erase_if(LogicalPaths, [&](const std::string& Path) {
+        return !Path.ends_with(SuffixFilter);
+    });
+    return {LogicalPaths.begin(), LogicalPaths.end()};
 }
 
 core::Result<std::string> VirtualFileSystem::ReadText(std::string_view LogicalOrPhysicalPath) const {

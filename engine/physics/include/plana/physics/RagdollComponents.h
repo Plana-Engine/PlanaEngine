@@ -48,11 +48,11 @@ struct RagdollComponent {
     bool AutoRecoverWhenSettled = true;
 
     f32 TotalMassKg = 75.0f;
-    f32 LinearDampingPerSec = 0.28f;
-    f32 AngularDampingPerSec = 0.90f;
+    f32 LinearDampingPerSec = 0.10f;
+    f32 AngularDampingPerSec = 0.50f;
     f32 Friction = 0.68f;
     f32 Restitution = 0.06f;
-    f32 JointMaxFrictionTorqueNm = 9.0f;
+    f32 JointMaxFrictionTorqueNm = 1.5f;
 
     f32 PelvisRadiusM = 0.135f;
     f32 TorsoRadiusM = 0.145f;
@@ -62,20 +62,20 @@ struct RagdollComponent {
     f32 UpperLegRadiusM = 0.078f;
     f32 LowerLegRadiusM = 0.062f;
 
-    core::Degrees SpineConeDeg{28.0f};
+    core::Degrees SpineConeDeg{32.0f};
     core::Degrees SpineTwistDeg{22.0f};
     core::Degrees NeckConeDeg{36.0f};
     core::Degrees NeckTwistDeg{35.0f};
-    core::Degrees ShoulderConeDeg{75.0f};
+    core::Degrees ShoulderConeDeg{90.0f};
     core::Degrees ShoulderTwistDeg{42.0f};
     core::Degrees ElbowMaxBendDeg{132.0f};
-    core::Degrees HipConeDeg{55.0f};
-    core::Degrees HipTwistDeg{28.0f};
-    core::Degrees KneeMaxBendDeg{135.0f};
+    core::Degrees HipConeDeg{50.0f};
+    core::Degrees HipTwistDeg{35.0f};
+    core::Degrees KneeMaxBendDeg{110.0f};
     core::Degrees HingeMinAngleDeg{-3.0f};
     f32 HingeFrictionScale = 0.65f;
 
-    f32 TorsoImpulseFraction = 0.55f;
+    f32 TorsoImpulseFraction = 0.40f;
     f32 FallbackGroundOffsetM = 0.12f;
     f32 MinActiveDurationSec = 0.60f;
     f32 SettleLinearSpeedMps = 0.30f;

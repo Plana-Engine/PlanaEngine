@@ -158,9 +158,8 @@ public struct CustomSurface : ISurfaceMaterial {
         const float Film = Amounts.x * smoothstep(0.35, 0.6, Broad + 0.35 * Amounts.x);
         Roughness = lerp(Roughness, 0.05, Film);
 
-        SurfaceEvaluationOutput Out;
+        SurfaceEvaluationOutput Out = DefaultSurfaceMaterial().EvaluateSurface(Input);
         Out.BaseColor = float4(saturate(Color), 1.0);
-        Out.Emissive = Input.Emissive;
         Out.ShadingNormal = BumpNormal(Input.ShadingNormal, Input.WrappedWorldPosition,
                                        SurfaceM * Relief * lerp(1.0, 0.45, Film));
         Out.Metallic = 0.0;

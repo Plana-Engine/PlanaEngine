@@ -1,4 +1,5 @@
 #include <algorithm>
+#include <optional>
 #include <vector>
 
 #include "DeviceInternal.h"
@@ -6,26 +7,78 @@
 
 namespace plana::rhi {
 
-void DestroySwapchainResources(DeviceImplState& State) {
-    if (State.LogicalDevice == VK_NULL_HANDLE) {
-        return;
-    }
-    for (VkSemaphore Semaphore : State.SwapchainRenderFinishedSemaphores) {
-        if (Semaphore != VK_NULL_HANDLE) {
-            vkDestroySemaphore(State.LogicalDevice, Semaphore, nullptr);
-        }
-    }
-    State.SwapchainRenderFinishedSemaphores.clear();
+namespace {
 
-    for (VkImageView View : State.SwapchainViews) {
-        if (View != VK_NULL_HANDLE) {
-            vkDestroyImageView(State.LogicalDevice, View, nullptr);
-        }
+[[nodiscard]] VkExtent2D ChooseExtent(const VkSurfaceCapabilitiesKHR& Capabilities, u32 Width, u32 Height) {
+    // Vulkan's mark for a surface that takes the size of its swapchain.
+    constexpr u32 AnySize = 0xFFFFFFFFu;
+    if (Capabilities.currentExtent.width != AnySize && Capabilities.currentExtent.height != AnySize) {
+        return Capabilities.currentExtent;
     }
-    State.SwapchainViews.clear();
+    return VkExtent2D{
+        .width = std::clamp(Width, Capabilities.minImageExtent.width, Capabilities.maxImageExtent.width),
+        .height = std::clamp(Height, Capabilities.minImageExtent.height, Capabilities.maxImageExtent.height),
+    };
+}
+
+// An 8-bit format without sRGB conversion, since the last pass writes sRGB values itself. Otherwise the surface's
+// first.
+[[nodiscard]] std::optional<VkSurfaceFormatKHR> ChooseSurfaceFormat(const DeviceImplState& State) {
+    u32 Count = 0;
+    vkGetPhysicalDeviceSurfaceFormatsKHR(State.PhysicalDevice, State.Surface, &Count, nullptr);
+    std::vector<VkSurfaceFormatKHR> Formats(Count);
+    vkGetPhysicalDeviceSurfaceFormatsKHR(State.PhysicalDevice, State.Surface, &Count, Formats.data());
+    if (Formats.empty()) {
+        return std::nullopt;
+    }
+
+    const auto IsUnorm = [](const VkSurfaceFormatKHR& Candidate) {
+        return Candidate.format == VK_FORMAT_B8G8R8A8_UNORM || Candidate.format == VK_FORMAT_R8G8B8A8_UNORM;
+    };
+    auto Chosen = std::ranges::find_if(Formats, [&](const VkSurfaceFormatKHR& Candidate) {
+        return IsUnorm(Candidate) && Candidate.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
+    });
+    if (Chosen == Formats.end()) {
+        Chosen = std::ranges::find_if(Formats, IsUnorm);
+    }
+    return Chosen != Formats.end() ? *Chosen : Formats.front();
+}
+
+[[nodiscard]] VkPresentModeKHR ChoosePresentMode(const DeviceImplState& State) {
+    if (State.Config.EnableVSync) {
+        return VK_PRESENT_MODE_FIFO_KHR;
+    }
+    u32 Count = 0;
+    vkGetPhysicalDeviceSurfacePresentModesKHR(State.PhysicalDevice, State.Surface, &Count, nullptr);
+    std::vector<VkPresentModeKHR> Modes(Count);
+    vkGetPhysicalDeviceSurfacePresentModesKHR(State.PhysicalDevice, State.Surface, &Count, Modes.data());
+    const auto Unlocked = std::ranges::find_if(Modes, [](VkPresentModeKHR Mode) {
+        return Mode == VK_PRESENT_MODE_MAILBOX_KHR || Mode == VK_PRESENT_MODE_IMMEDIATE_KHR;
+    });
+    return Unlocked != Modes.end() ? *Unlocked : VK_PRESENT_MODE_FIFO_KHR;
+}
+
+[[nodiscard]] bool ReadSwapchainImages(DeviceImplState& State) {
+    u32 Count = 0;
+    vkGetSwapchainImagesKHR(State.LogicalDevice, State.Swapchain, &Count, nullptr);
+    std::vector<VkImage> Images(Count);
+    vkGetSwapchainImagesKHR(State.LogicalDevice, State.Swapchain, &Count, Images.data());
+
+    for (VkImage Image : Images) {
+        State.SwapchainImages.push_back(SwapchainImage{.Image = Image, .RenderFinished = CreateBinarySemaphore(State)});
+    }
+    return std::ranges::none_of(State.SwapchainImages, [](const SwapchainImage& Image) {
+        return Image.RenderFinished == VK_NULL_HANDLE;
+    });
+}
+
+}  // namespace
+
+void DestroySwapchain(DeviceImplState& State) {
+    for (const SwapchainImage& Image : State.SwapchainImages) {
+        vkDestroySemaphore(State.LogicalDevice, Image.RenderFinished, nullptr);
+    }
     State.SwapchainImages.clear();
-    State.SwapchainImageReadyToPresent.clear();
-
     if (State.Swapchain != VK_NULL_HANDLE) {
         vkDestroySwapchainKHR(State.LogicalDevice, State.Swapchain, nullptr);
         State.Swapchain = VK_NULL_HANDLE;
@@ -33,183 +86,70 @@ void DestroySwapchainResources(DeviceImplState& State) {
 }
 
 bool CreateOrRecreateSwapchain(DeviceImplState& State, u32 RequestedWidth, u32 RequestedHeight) {
-    if (State.Surface == VK_NULL_HANDLE || State.LogicalDevice == VK_NULL_HANDLE) {
-        return false;
-    }
-
-    VkSurfaceCapabilitiesKHR Caps{
+    VkSurfaceCapabilitiesKHR Capabilities{
         .currentTransform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR,
     };
-    if (vkGetPhysicalDeviceSurfaceCapabilitiesKHR(State.PhysicalDevice, State.Surface, &Caps) != VK_SUCCESS) {
+    if (vkGetPhysicalDeviceSurfaceCapabilitiesKHR(State.PhysicalDevice, State.Surface, &Capabilities) != VK_SUCCESS) {
         return false;
     }
-
-    VkExtent2D Extent = Caps.currentExtent;
-    if (Extent.width == 0xFFFFFFFFu || Extent.height == 0xFFFFFFFFu) {
-        Extent.width = std::clamp(RequestedWidth, Caps.minImageExtent.width, Caps.maxImageExtent.width);
-        Extent.height = std::clamp(RequestedHeight, Caps.minImageExtent.height, Caps.maxImageExtent.height);
-    }
-
+    const VkExtent2D Extent = ChooseExtent(Capabilities, RequestedWidth, RequestedHeight);
     if (Extent.width == 0 || Extent.height == 0) {
         State.SwapchainWidth = 0;
         State.SwapchainHeight = 0;
         return true;
     }
-
-    u32 FormatCount = 0;
-    vkGetPhysicalDeviceSurfaceFormatsKHR(State.PhysicalDevice, State.Surface, &FormatCount, nullptr);
-    if (FormatCount == 0) {
+    const std::optional<VkSurfaceFormatKHR> SurfaceFormat = ChooseSurfaceFormat(State);
+    if (!SurfaceFormat.has_value()) {
         return false;
     }
-    std::vector<VkSurfaceFormatKHR> SurfaceFormats(FormatCount);
-    vkGetPhysicalDeviceSurfaceFormatsKHR(State.PhysicalDevice, State.Surface, &FormatCount, SurfaceFormats.data());
+    const VkPresentModeKHR PresentMode = ChoosePresentMode(State);
 
-    VkSurfaceFormatKHR ChosenFormat = SurfaceFormats[0];
-    bool FoundPreferredUnorm = false;
-    for (const VkSurfaceFormatKHR& Candidate : SurfaceFormats) {
-        if ((Candidate.format == VK_FORMAT_B8G8R8A8_UNORM || Candidate.format == VK_FORMAT_R8G8B8A8_UNORM) &&
-            Candidate.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) {
-            ChosenFormat = Candidate;
-            FoundPreferredUnorm = true;
-            break;
-        }
-    }
-    if (!FoundPreferredUnorm) {
-        for (const VkSurfaceFormatKHR& Candidate : SurfaceFormats) {
-            if (Candidate.format == VK_FORMAT_B8G8R8A8_UNORM || Candidate.format == VK_FORMAT_R8G8B8A8_UNORM) {
-                ChosenFormat = Candidate;
-                break;
-            }
-        }
-    }
-
-    u32 PresentModeCount = 0;
-    vkGetPhysicalDeviceSurfacePresentModesKHR(State.PhysicalDevice, State.Surface, &PresentModeCount, nullptr);
-    std::vector<VkPresentModeKHR> PresentModes(PresentModeCount);
-    if (PresentModeCount > 0) {
-        vkGetPhysicalDeviceSurfacePresentModesKHR(
-            State.PhysicalDevice,
-            State.Surface,
-            &PresentModeCount,
-            PresentModes.data()
-        );
-    }
-
-    VkPresentModeKHR ChosenPresentMode = VK_PRESENT_MODE_FIFO_KHR;
-    if (!State.Config.EnableVSync) {
-        for (VkPresentModeKHR Mode : PresentModes) {
-            if (Mode == VK_PRESENT_MODE_MAILBOX_KHR || Mode == VK_PRESENT_MODE_IMMEDIATE_KHR) {
-                ChosenPresentMode = Mode;
-                break;
-            }
-        }
-    }
-
-    const u32 DesiredImageCount = GetSwapchainImageCount(
-        ChosenPresentMode == VK_PRESENT_MODE_FIFO_KHR,
-        Caps.minImageCount,
-        Caps.maxImageCount,
-        DeviceImplState::MaxFramesInFlight
-    );
-
-    VkSwapchainKHR OldSwapchain = State.Swapchain;
-
-    VkSwapchainCreateInfoKHR CreateInfo{
+    const VkSwapchainCreateInfoKHR CreateInfo{
         .sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR,
         .surface = State.Surface,
-        .minImageCount = DesiredImageCount,
-        .imageFormat = ChosenFormat.format,
-        .imageColorSpace = ChosenFormat.colorSpace,
+        .minImageCount = GetSwapchainImageCount(
+            PresentMode == VK_PRESENT_MODE_FIFO_KHR,
+            Capabilities.minImageCount,
+            Capabilities.maxImageCount,
+            DeviceImplState::MaxFramesInFlight
+        ),
+        .imageFormat = SurfaceFormat->format,
+        .imageColorSpace = SurfaceFormat->colorSpace,
         .imageExtent = Extent,
         .imageArrayLayers = 1,
         .imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT,
         .imageSharingMode = VK_SHARING_MODE_EXCLUSIVE,
-        .preTransform = Caps.currentTransform,
+        .preTransform = Capabilities.currentTransform,
         .compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR,
-        .presentMode = ChosenPresentMode,
+        .presentMode = PresentMode,
         .clipped = VK_TRUE,
-        .oldSwapchain = OldSwapchain,
+        .oldSwapchain = State.Swapchain,
     };
-
     VkSwapchainKHR NewSwapchain = VK_NULL_HANDLE;
     if (vkCreateSwapchainKHR(State.LogicalDevice, &CreateInfo, nullptr, &NewSwapchain) != VK_SUCCESS) {
         PLANA_LOG_ERROR("vkCreateSwapchainKHR failed");
         return false;
     }
 
-    State.Swapchain = VK_NULL_HANDLE;
-    if (OldSwapchain != VK_NULL_HANDLE) {
-        for (VkSemaphore Semaphore : State.SwapchainRenderFinishedSemaphores) {
-            if (Semaphore != VK_NULL_HANDLE) {
-                vkDestroySemaphore(State.LogicalDevice, Semaphore, nullptr);
-            }
-        }
-        State.SwapchainRenderFinishedSemaphores.clear();
-        for (VkImageView View : State.SwapchainViews) {
-            if (View != VK_NULL_HANDLE) {
-                vkDestroyImageView(State.LogicalDevice, View, nullptr);
-            }
-        }
-        State.SwapchainViews.clear();
-        vkDestroySwapchainKHR(State.LogicalDevice, OldSwapchain, nullptr);
-    }
-
+    DestroySwapchain(State);
     State.Swapchain = NewSwapchain;
-    State.SwapchainVkFormat = ChosenFormat.format;
-    State.SwapchainRhiFormat = FromVkFormat(ChosenFormat.format);
     State.SwapchainWidth = Extent.width;
     State.SwapchainHeight = Extent.height;
-
-    u32 ImageCount = 0;
-    vkGetSwapchainImagesKHR(State.LogicalDevice, State.Swapchain, &ImageCount, nullptr);
-    State.SwapchainImages.resize(ImageCount);
-    vkGetSwapchainImagesKHR(State.LogicalDevice, State.Swapchain, &ImageCount, State.SwapchainImages.data());
-
-    State.SwapchainViews.resize(ImageCount, VK_NULL_HANDLE);
-    State.SwapchainRenderFinishedSemaphores.resize(ImageCount, VK_NULL_HANDLE);
-    State.SwapchainImageReadyToPresent.assign(ImageCount, false);
-
-    for (u32 Index = 0; Index < ImageCount; ++Index) {
-        VkImageViewCreateInfo ViewInfo{};
-        ViewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-        ViewInfo.image = State.SwapchainImages[Index];
-        ViewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
-        ViewInfo.format = State.SwapchainVkFormat;
-        ViewInfo.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-        ViewInfo.subresourceRange.baseMipLevel = 0;
-        ViewInfo.subresourceRange.levelCount = 1;
-        ViewInfo.subresourceRange.baseArrayLayer = 0;
-        ViewInfo.subresourceRange.layerCount = 1;
-        if (vkCreateImageView(State.LogicalDevice, &ViewInfo, nullptr, &State.SwapchainViews[Index]) != VK_SUCCESS) {
-            return false;
-        }
-
-        VkSemaphoreCreateInfo SemaphoreInfo{};
-        SemaphoreInfo.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO;
-        if (vkCreateSemaphore(
-                State.LogicalDevice,
-                &SemaphoreInfo,
-                nullptr,
-                &State.SwapchainRenderFinishedSemaphores[Index]
-            ) != VK_SUCCESS) {
-            return false;
-        }
-    }
-
-    State.SwapchainNeedsRecreate = false;
-    return true;
+    State.SwapchainFormat = FromVkFormat(SurfaceFormat->format);
+    State.SwapchainNeedsRecreate = !ReadSwapchainImages(State);
+    return !State.SwapchainNeedsRecreate;
 }
 
 bool Device::HasSwapchain() const noexcept {
-    return Impl && Impl->Swapchain != VK_NULL_HANDLE;
+    return Impl->Swapchain != VK_NULL_HANDLE;
 }
 
 u32 Device::GetSwapchainWidth() const noexcept {
-    return Impl ? Impl->SwapchainWidth : 0u;
+    return Impl->SwapchainWidth;
 }
 
 u32 Device::GetSwapchainHeight() const noexcept {
-    return Impl ? Impl->SwapchainHeight : 0u;
+    return Impl->SwapchainHeight;
 }
 
 bool Device::ResizeSwapchain(u32 Width, u32 Height) {

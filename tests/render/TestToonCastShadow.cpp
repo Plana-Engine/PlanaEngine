@@ -75,7 +75,7 @@ struct BoxLumas {
         REQUIRE(TargetRenderer.RenderFrame(true));
     }
     render::ImageRgba8 Image{};
-    REQUIRE(TargetRenderer.CaptureOffscreenImage(Image));
+    REQUIRE(TargetRenderer.ReadLastFrameImage(Image));
     return BoxLumas{
         .Toon = test::MeanLuma(Image, 105u, 110u, 125u, 130u),
         .Pbr = test::MeanLuma(Image, 195u, 110u, 215u, 130u),

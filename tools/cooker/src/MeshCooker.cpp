@@ -114,95 +114,112 @@ core::Vec3 DecodeOctahedralNormal(u32 Packed) noexcept {
     return glm::normalize(N);
 }
 
-void ComputeSmoothedOutlineNormals(RawMeshCookInput& MeshIn) {
-    const usize VertexCount = MeshIn.Vertices.size();
-    if (VertexCount == 0u || MeshIn.Indices.size() < 3u) {
-        return;
-    }
+namespace {
 
-    // Weld vertices by quantized position so hard edges, UV seams, and split material borders
-    // share one averaged normal (inverted-hull outlines stay closed instead of cracking open).
-    struct QuantizedKey {
-        i64 X = 0;
-        i64 Y = 0;
-        i64 Z = 0;
-        constexpr bool operator==(const QuantizedKey&) const noexcept = default;
-    };
-    struct QuantizedKeyHash {
-        usize operator()(const QuantizedKey& Key) const noexcept {
-            // FNV-1a style mix over the three quantized coordinates (offset basis and prime of 64-bit FNV).
-            u64 Hash = 14695981039346656037ULL;
-            for (const i64 Part : {Key.X, Key.Y, Key.Z}) {
-                Hash ^= static_cast<u64>(Part);
-                Hash *= 1099511628211ULL;
-            }
-            return static_cast<usize>(Hash);
+// A position in hundredths of a millimeter.
+using WeldPosition = std::array<i64, 3>;
+
+struct WeldPositionHash {
+    [[nodiscard]] usize operator()(const WeldPosition& Position) const noexcept {
+        // FNV-1a style mix over the three quantized coordinates (offset basis and prime of 64-bit FNV).
+        u64 Hash = 14695981039346656037ULL;
+        for (const i64 Part : Position) {
+            Hash ^= static_cast<u64>(Part);
+            Hash *= 1099511628211ULL;
         }
+        return static_cast<usize>(Hash);
+    }
+};
+
+// The welded vertex of each vertex.
+struct WeldedVertices {
+    std::vector<u32> WeldOfVertex;
+    u32 WeldCount = 0;
+};
+
+[[nodiscard]] WeldedVertices WeldByPosition(std::span<const asset::PbrStaticVertex> Vertices) {
+    constexpr f64 StepsPerMeter = 1.0e5;
+    const auto Quantize = [](f32 Coordinate) {
+        return static_cast<i64>(std::llround(static_cast<f64>(Coordinate) * StepsPerMeter));
     };
-    constexpr f64 QuantScale = 1.0e5;
-    const auto MakeKey = [](const std::array<f32, 3>& Position) {
-        return QuantizedKey{
-            .X = static_cast<i64>(std::llround(static_cast<f64>(Position[0]) * QuantScale)),
-            .Y = static_cast<i64>(std::llround(static_cast<f64>(Position[1]) * QuantScale)),
-            .Z = static_cast<i64>(std::llround(static_cast<f64>(Position[2]) * QuantScale)),
+    WeldedVertices Welded;
+    Welded.WeldOfVertex.reserve(Vertices.size());
+    std::unordered_map<WeldPosition, u32, WeldPositionHash> WeldAt;
+    WeldAt.reserve(Vertices.size());
+    for (const asset::PbrStaticVertex& Vertex : Vertices) {
+        const WeldPosition Position = {
+            Quantize(Vertex.Position[0]),
+            Quantize(Vertex.Position[1]),
+            Quantize(Vertex.Position[2])
         };
-    };
-
-    std::unordered_map<QuantizedKey, u32, QuantizedKeyHash> WeldLookup;
-    WeldLookup.reserve(VertexCount);
-    std::vector<u32> WeldIndex(VertexCount, 0u);
-    u32 WeldCount = 0u;
-    for (usize VIndex = 0; VIndex < VertexCount; ++VIndex) {
-        const auto [It, Inserted] = WeldLookup.try_emplace(MakeKey(MeshIn.Vertices[VIndex].Position), WeldCount);
-        if (Inserted) {
-            ++WeldCount;
-        }
-        WeldIndex[VIndex] = It->second;
+        const auto [Weld, IsNew] = WeldAt.try_emplace(Position, Welded.WeldCount);
+        Welded.WeldCount += IsNew ? 1u : 0u;
+        Welded.WeldOfVertex.push_back(Weld->second);
     }
+    return Welded;
+}
 
-    std::vector<glm::dvec3> Accumulated(WeldCount, glm::dvec3{0.0});
-    const auto PositionOf = [&MeshIn](u32 Index) {
-        const auto& Position = MeshIn.Vertices[Index].Position;
+// The angle between two edges of a triangle; zero when an edge has no length.
+[[nodiscard]] f64 CornerAngle(const glm::dvec3& EdgeA, const glm::dvec3& EdgeB) {
+    const f64 LengthA = glm::length(EdgeA);
+    const f64 LengthB = glm::length(EdgeB);
+    if (!(LengthA > 1e-12) || !(LengthB > 1e-12)) {
+        return 0.0;
+    }
+    return std::acos(std::clamp(glm::dot(EdgeA, EdgeB) / (LengthA * LengthB), -1.0, 1.0));
+}
+
+// For each welded vertex, the sum of its triangles' unit normals, weighted by the angle of the triangle there.
+[[nodiscard]] std::vector<glm::dvec3> SumWeldedNormals(const RawMeshCookInput& Mesh, const WeldedVertices& Welded) {
+    const auto PositionOf = [&Mesh](u32 Vertex) {
+        const auto& Position = Mesh.Vertices[Vertex].Position;
         return glm::dvec3{Position[0], Position[1], Position[2]};
     };
-    for (usize Triangle = 0; Triangle + 2u < MeshIn.Indices.size(); Triangle += 3u) {
-        const std::array<u32, 3> Corner = {
-            MeshIn.Indices[Triangle],
-            MeshIn.Indices[Triangle + 1u],
-            MeshIn.Indices[Triangle + 2u]
-        };
-        if (Corner[0] >= VertexCount || Corner[1] >= VertexCount || Corner[2] >= VertexCount) {
+    std::vector<glm::dvec3> Sums(Welded.WeldCount, glm::dvec3{0.0});
+    for (usize First = 0; First + 2u < Mesh.Indices.size(); First += 3u) {
+        const std::array<u32, 3> Corners{Mesh.Indices[First], Mesh.Indices[First + 1u], Mesh.Indices[First + 2u]};
+        if (std::ranges::max(Corners) >= Mesh.Vertices.size()) {
             continue;
         }
-        const std::array<glm::dvec3, 3> Position = {
-            PositionOf(Corner[0]),
-            PositionOf(Corner[1]),
-            PositionOf(Corner[2])
+        const std::array<glm::dvec3, 3> Positions{
+            PositionOf(Corners[0]),
+            PositionOf(Corners[1]),
+            PositionOf(Corners[2])
         };
-        const glm::dvec3 FaceCross = glm::cross(Position[1] - Position[0], Position[2] - Position[0]);
+        const glm::dvec3 FaceCross = glm::cross(Positions[1] - Positions[0], Positions[2] - Positions[0]);
         const f64 FaceLength = glm::length(FaceCross);
         if (!(FaceLength > 1e-14)) {
             continue;
         }
         const glm::dvec3 FaceNormal = FaceCross / FaceLength;
-        for (usize CornerIndex = 0; CornerIndex < 3u; ++CornerIndex) {
-            const glm::dvec3 EdgeA = Position[(CornerIndex + 1u) % 3u] - Position[CornerIndex];
-            const glm::dvec3 EdgeB = Position[(CornerIndex + 2u) % 3u] - Position[CornerIndex];
-            const f64 LengthA = glm::length(EdgeA);
-            const f64 LengthB = glm::length(EdgeB);
-            if (!(LengthA > 1e-12) || !(LengthB > 1e-12)) {
-                continue;
-            }
-            const f64 CosAngle = std::clamp(glm::dot(EdgeA, EdgeB) / (LengthA * LengthB), -1.0, 1.0);
-            Accumulated[WeldIndex[Corner[CornerIndex]]] += FaceNormal * std::acos(CosAngle);
+        for (usize Corner = 0; Corner < 3u; ++Corner) {
+            const f64 Angle = CornerAngle(
+                Positions[(Corner + 1u) % 3u] - Positions[Corner],
+                Positions[(Corner + 2u) % 3u] - Positions[Corner]
+            );
+            Sums[Welded.WeldOfVertex[Corners[Corner]]] += FaceNormal * Angle;
         }
     }
+    return Sums;
+}
+
+}  // namespace
+
+void ComputeSmoothedOutlineNormals(RawMeshCookInput& MeshIn) {
+    const usize VertexCount = MeshIn.Vertices.size();
+    if (VertexCount == 0u || MeshIn.Indices.size() < 3u) {
+        return;
+    }
+    // Hard edges, UV seams and split material borders share one averaged normal, so inverted-hull outlines stay
+    // closed instead of cracking open.
+    const WeldedVertices Welded = WeldByPosition(MeshIn.Vertices);
+    const std::vector<glm::dvec3> NormalSums = SumWeldedNormals(MeshIn, Welded);
 
     if (MeshIn.ExtraVertices.size() != VertexCount) {
         MeshIn.ExtraVertices.assign(VertexCount, asset::ExtraMeshVertex{});
     }
     for (usize VIndex = 0; VIndex < VertexCount; ++VIndex) {
-        const glm::dvec3& Sum = Accumulated[WeldIndex[VIndex]];
+        const glm::dvec3& Sum = NormalSums[Welded.WeldOfVertex[VIndex]];
         const auto& Fallback = MeshIn.Vertices[VIndex].Normal;
         const core::Vec3 Smoothed = (glm::dot(Sum, Sum) > 1e-20) ? core::Vec3{glm::normalize(Sum)}
                                                                  : core::Vec3{Fallback[0], Fallback[1], Fallback[2]};
@@ -434,7 +451,7 @@ void AppendSimplifiedLods(
         SubDescription.Lods[SubDescription.LodCount] = asset::MeshLodSliceBinary{
             .FirstIndex = static_cast<u32>(MergedIndices.size()),
             .IndexCount = static_cast<u32>(SimplifiedCount),
-            .ScreenError = LodError,
+            .SimplifyErrorRelative = LodError,
         };
         ++SubDescription.LodCount;
         MergedIndices.insert(MergedIndices.end(), Simplified.begin(), Simplified.end());
@@ -492,7 +509,7 @@ void AppendSimplifiedLods(
     SubDescription.Lods[0] = asset::MeshLodSliceBinary{
         .FirstIndex = static_cast<u32>(Merged.Indices.size()),
         .IndexCount = static_cast<u32>(Lod0Indices.size()),
-        .ScreenError = 0.0f,
+        .SimplifyErrorRelative = 0.0f,
     };
     Merged.Indices.insert(Merged.Indices.end(), Lod0Indices.begin(), Lod0Indices.end());
     if (GenerateLods && Lod0Indices.size() >= 36u) {
@@ -627,6 +644,23 @@ void ComputeCookedBounds(
     return Chunks;
 }
 
+// The flags of the streams that the cooked mesh really has.
+[[nodiscard]] u32 FindCookedVertexFlags(const RawMeshCookInput& Input, const MeshStreamLayout& Layout) {
+    u32 Flags = asset::MeshVertexFlags::None;
+    if (Layout.HasExtra) {
+        Flags |= Input.VertexFlags &
+            (asset::MeshVertexFlags::HasExtraStream | asset::MeshVertexFlags::HasColor0 |
+             asset::MeshVertexFlags::HasTextureCoordinate1 | asset::MeshVertexFlags::HasOutlineNormal);
+    }
+    if (Layout.HasSkin) {
+        Flags |= asset::MeshVertexFlags::HasSkinning;
+    }
+    if (Layout.HasMorph) {
+        Flags |= asset::MeshVertexFlags::HasMorphTargets;
+    }
+    return Flags;
+}
+
 }  // namespace
 
 core::Result<CookedMesh> CookMeshData(const RawMeshCookInput& Input, const core::Uuid& SourceHash, bool GenerateLods) {
@@ -669,24 +703,11 @@ core::Result<CookedMesh> CookMeshData(const RawMeshCookInput& Input, const core:
     const CookedMorphTargets Morphs =
         Layout.HasMorph ? GatherMorphTargets(Input, Layout.MorphTargetCount, Merged.Vertices) : CookedMorphTargets{};
 
-    u32 FinalVertexFlags = asset::MeshVertexFlags::None;
-    if (Layout.HasExtra) {
-        FinalVertexFlags |= Input.VertexFlags &
-            (asset::MeshVertexFlags::HasExtraStream | asset::MeshVertexFlags::HasColor0 |
-             asset::MeshVertexFlags::HasTextureCoordinate1 | asset::MeshVertexFlags::HasOutlineNormal);
-    }
-    if (Layout.HasSkin) {
-        FinalVertexFlags |= asset::MeshVertexFlags::HasSkinning;
-    }
-    if (Layout.HasMorph) {
-        FinalVertexFlags |= asset::MeshVertexFlags::HasMorphTargets;
-    }
-
     Result.Header.TotalVertexCount = static_cast<u32>(Merged.Vertices.Base.size());
     Result.Header.TotalIndexCount = static_cast<u32>(Merged.Indices.size());
     Result.Header.SubmeshCount = static_cast<u32>(Merged.Submeshes.size());
     Result.Header.MaterialSlotCount = static_cast<u32>(Input.MaterialSlotPaths.size());
-    Result.Header.VertexFlags = FinalVertexFlags;
+    Result.Header.VertexFlags = FindCookedVertexFlags(Input, Layout);
     Result.Header.MorphTargetCount = Layout.HasMorph ? Layout.MorphTargetCount : 0u;
     std::vector<asset::SubmeshBinaryDescription> CookedSubmeshes = Merged.Submeshes;
     ComputeCookedBounds(Merged, Layout.HasSkin, Morphs.MaxRadiusPadding, Result.Header, CookedSubmeshes);

@@ -261,10 +261,8 @@ void SolveTwoBoneIk(
         JointCount == 0 || InOutLocalPoses.size() < JointCount) {
         return;
     }
-    if (Target.RootJointIndex < 0 || Target.MidJointIndex < 0 || Target.EndJointIndex < 0 ||
-        std::cmp_greater_equal(Target.RootJointIndex, JointCount) ||
-        std::cmp_greater_equal(Target.MidJointIndex, JointCount) ||
-        std::cmp_greater_equal(Target.EndJointIndex, JointCount)) {
+    if (!IsValidJointIndex(Target.RootJointIndex, JointCount) || !IsValidJointIndex(Target.MidJointIndex, JointCount) ||
+        !IsValidJointIndex(Target.EndJointIndex, JointCount)) {
         return;
     }
 
@@ -319,8 +317,8 @@ void SolveLookAtIk(
 ) {
     const usize JointCount = Skeleton.Joints.size();
     if (!Target.Enabled || !std::isfinite(Target.Weight) || Target.Weight <= 1e-4f ||
-        !core::IsFiniteVec3(Target.TargetModelPosition) || Target.HeadJointIndex < 0 ||
-        std::cmp_greater_equal(Target.HeadJointIndex, JointCount) || InOutLocalPoses.size() < JointCount) {
+        !core::IsFiniteVec3(Target.TargetModelPosition) || !IsValidJointIndex(Target.HeadJointIndex, JointCount) ||
+        InOutLocalPoses.size() < JointCount) {
         return;
     }
 

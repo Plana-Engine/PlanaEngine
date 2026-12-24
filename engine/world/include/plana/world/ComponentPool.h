@@ -308,11 +308,8 @@ public:
         Entities.RestoreFrom(Source.Entities);
         DenseData = Source.DenseData;
         SparsePages.clear();
-        SparsePages.resize(Source.SparsePages.size());
-        for (usize Page = 0; Page < Source.SparsePages.size(); ++Page) {
-            if (Source.SparsePages[Page] != nullptr) {
-                SparsePages[Page] = std::make_unique<SparsePage>(*Source.SparsePages[Page]);
-            }
+        for (const std::unique_ptr<SparsePage>& Page : Source.SparsePages) {
+            SparsePages.push_back(Page != nullptr ? std::make_unique<SparsePage>(*Page) : nullptr);
         }
         ++ValueRevision;
     }

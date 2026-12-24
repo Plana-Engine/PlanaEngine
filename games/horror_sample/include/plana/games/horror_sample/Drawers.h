@@ -37,7 +37,7 @@ struct DrawerComponent {
     core::SoundCuePath SlideSound;
 
     bool Open = false;
-    bool Emptied = false;
+    bool OpenedBefore = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

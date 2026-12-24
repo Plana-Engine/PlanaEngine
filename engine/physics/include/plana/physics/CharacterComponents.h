@@ -30,6 +30,7 @@ struct CharacterControllerComponent {
     f32 CrouchCapsuleHalfHeightM = 0.25f;
     f32 CharacterMassKg = 75.0f;
     f32 MaxPushStrengthN = 950.0f;
+    bool CollidesWithCharacters = true;
 
     f32 WalkSpeedMps = 1.6f;
     f32 SprintSpeedMps = 4.0f;

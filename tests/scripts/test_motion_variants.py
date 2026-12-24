@@ -149,6 +149,22 @@ class MotionVariantsTest(unittest.TestCase):
         self.assertIn("기준: a_base.metrics.json", page)
         self.assertEqual(page.count("나빠짐 1"), 1)
 
+    def test_a_verdict_names_the_winner_once(self):
+        os.makedirs(os.path.join(self.folder, "batch", "results"))
+        batch = os.path.join(self.folder, "batch")
+        write_json(os.path.join(batch, "results", "blind.json"), {"top": "new", "bottom": "old"})
+        self.assertIn("new", motion_variants.record_verdict(batch, "top", "the feet stay put"))
+        (record,) = motion_variants.read_history(batch)
+        self.assertEqual((record["winner"], record["pair"]), ("new", ["new", "old"]))
+        with self.assertRaises(ValueError):
+            motion_variants.record_verdict(batch, "top", "again")
+
+    def test_the_title_does_not_make_a_variant_new(self):
+        settings = {"title": "a", "player_components": {"Animator": {"transition_half_life_sec": 0.1}}}
+        key = motion_variants.variant_key(settings, "no_such_build")
+        self.assertEqual(key, motion_variants.variant_key(settings | {"title": "b"}, "no_such_build"))
+        self.assertNotEqual(key, motion_variants.variant_key({"title": "a"}, "no_such_build"))
+
 
 if __name__ == "__main__":
     unittest.main()

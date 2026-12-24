@@ -626,74 +626,72 @@ void RenderGraph::TransitionTexture(
     const GraphTexture& Texture = *Textures[Access.Texture];
     const u32 Mips = Texture.MipLevels;
     const u32 Layers = Texture.ArrayLayers;
-    const u32 SubCount = Mips * Layers;
-    const auto Barrier = [&](rhi::ResourceState Before, u32 BaseMip, u32 MipCount, u32 BaseLayer, u32 LayerCount) {
-        EmitOrMergeTextureBarrier(
-            Pass,
-            rhi::TextureBarrier{
-                .Texture = Texture.Handle,
-                .Before = Before,
-                .After = Access.State,
-                .BaseMipLevel = BaseMip,
-                .MipLevelCount = MipCount,
-                .BaseArrayLayer = BaseLayer,
-                .ArrayLayerCount = LayerCount,
-            }
-        );
+    const std::span<rhi::ResourceState> States =
+        std::span(CurrentTextureSubStates).subspan(BaseOffset, static_cast<usize>(Mips) * Layers);
+    // Moves the layers [FirstLayer, FirstLayer + LayerCount) of one mip, which all have the same state.
+    const auto TransitionLayers = [&](u32 Mip, u32 FirstLayer, u32 LayerCount) {
+        const std::span<rhi::ResourceState> Run =
+            States.subspan((static_cast<usize>(Mip) * Layers) + FirstLayer, LayerCount);
+        if (NeedsBarrier(Run.front(), Access.State, Access.IsWrite)) {
+            EmitOrMergeTextureBarrier(
+                Pass,
+                rhi::TextureBarrier{
+                    .Texture = Texture.Handle,
+                    .Before = Run.front(),
+                    .After = Access.State,
+                    .BaseMipLevel = Mip,
+                    .MipLevelCount = 1u,
+                    .BaseArrayLayer = FirstLayer,
+                    .ArrayLayerCount = LayerCount,
+                }
+            );
+            std::ranges::fill(Run, Access.State);
+        }
     };
 
-    if (Access.UseSubresource && SubCount > 1u) {
-        const u32 LocalIndex = Access.MipLevel * Layers + Access.ArrayLayer;
-        if (LocalIndex < SubCount) {
-            const rhi::ResourceState PreviousState = CurrentTextureSubStates[BaseOffset + LocalIndex];
-            if (NeedsBarrier(PreviousState, Access.State, Access.IsWrite)) {
-                Barrier(PreviousState, Access.MipLevel, 1u, Access.ArrayLayer, 1u);
-                CurrentTextureSubStates[BaseOffset + LocalIndex] = Access.State;
-            }
+    if (Access.UseSubresource && States.size() > 1u) {
+        if (Access.MipLevel < Mips && Access.ArrayLayer < Layers) {
+            TransitionLayers(Access.MipLevel, Access.ArrayLayer, 1u);
         }
         return;
     }
 
-    const bool HasPriorPassTextureBarrier =
-        std::ranges::any_of(Pass.SynthesizedTextureBarriers, [&](const rhi::TextureBarrier& B) {
-            return B.Texture == Texture.Handle;
+    // A barrier that this pass already has can only be merged with one for the same layers.
+    const bool PassAlreadyMovesTexture =
+        std::ranges::any_of(Pass.SynthesizedTextureBarriers, [&](const rhi::TextureBarrier& Barrier) {
+            return Barrier.Texture == Texture.Handle;
         });
-    bool UniformState = !HasPriorPassTextureBarrier;
-    const rhi::ResourceState FirstState = CurrentTextureSubStates[BaseOffset];
-    for (u32 SubIndex = 1u; SubIndex < SubCount && UniformState; ++SubIndex) {
-        if (CurrentTextureSubStates[BaseOffset + SubIndex] != FirstState) {
-            UniformState = false;
-        }
-    }
-
-    if (UniformState) {
-        if (NeedsBarrier(FirstState, Access.State, Access.IsWrite)) {
-            Barrier(FirstState, 0u, 0xFFFFFFFFu, 0u, 0xFFFFFFFFu);
-            for (u32 SubIndex = 0u; SubIndex < SubCount; ++SubIndex) {
-                CurrentTextureSubStates[BaseOffset + SubIndex] = Access.State;
-            }
+    const bool OneState = std::ranges::adjacent_find(States, std::ranges::not_equal_to{}) == States.end();
+    if (OneState && !PassAlreadyMovesTexture) {
+        if (NeedsBarrier(States.front(), Access.State, Access.IsWrite)) {
+            constexpr u32 All = 0xFFFFFFFFu;
+            EmitOrMergeTextureBarrier(
+                Pass,
+                rhi::TextureBarrier{
+                    .Texture = Texture.Handle,
+                    .Before = States.front(),
+                    .After = Access.State,
+                    .BaseMipLevel = 0u,
+                    .MipLevelCount = All,
+                    .BaseArrayLayer = 0u,
+                    .ArrayLayerCount = All,
+                }
+            );
+            std::ranges::fill(States, Access.State);
         }
         return;
     }
 
     for (u32 Mip = 0u; Mip < Mips; ++Mip) {
-        u32 Layer = 0u;
-        while (Layer < Layers) {
-            const rhi::ResourceState PreviousState = CurrentTextureSubStates[BaseOffset + Mip * Layers + Layer];
-            u32 RunLength = 1u;
-            if (!HasPriorPassTextureBarrier) {
-                while (Layer + RunLength < Layers &&
-                       CurrentTextureSubStates[BaseOffset + Mip * Layers + Layer + RunLength] == PreviousState) {
-                    ++RunLength;
-                }
-            }
-            if (NeedsBarrier(PreviousState, Access.State, Access.IsWrite)) {
-                Barrier(PreviousState, Mip, 1u, Layer, RunLength);
-            }
-            for (u32 Step = 0u; Step < RunLength; ++Step) {
-                CurrentTextureSubStates[BaseOffset + Mip * Layers + Layer + Step] = Access.State;
-            }
-            Layer += RunLength;
+        for (u32 Layer = 0u; Layer < Layers;) {
+            const std::span<const rhi::ResourceState> Rest =
+                States.subspan((static_cast<usize>(Mip) * Layers) + Layer, Layers - Layer);
+            const auto RunEnd = std::ranges::find_if(Rest, [&](rhi::ResourceState State) {
+                return State != Rest.front();
+            });
+            const u32 LayerCount = PassAlreadyMovesTexture ? 1u : static_cast<u32>(RunEnd - Rest.begin());
+            TransitionLayers(Mip, Layer, LayerCount);
+            Layer += LayerCount;
         }
     }
 }

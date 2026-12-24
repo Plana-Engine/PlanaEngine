@@ -29,7 +29,7 @@ const TypeDescriptor& GameTimer::DescribeType() {
             .AtLeast(0.0)
             .Field("Repeating", &GameTimer::Repeating)
             .Field("ElapsedSec", &GameTimer::ElapsedSec)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .AtLeast(0.0)
             .Build();
     return Descriptor;

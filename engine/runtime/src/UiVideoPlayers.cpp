@@ -71,8 +71,11 @@ core::Result<void> UiVideoPlayers::Start(Player& Playing, bool Loop) {
         return Opened;
     }
     const std::span<const u8> SoundBytes = Playing.Clip->GetSoundBytes();
-    const core::Result<audio::AudioStreamHandle> Sound =
-        Audio.OpenStreamFromMemory(std::vector<u8>(SoundBytes.begin(), SoundBytes.end()), Playing.Video);
+    const core::Result<audio::AudioStreamHandle> Sound = Audio.OpenStreamFromMemory(
+        std::vector<u8>(SoundBytes.begin(), SoundBytes.end()),
+        audio::SoundCategory::Effects,
+        Playing.Video
+    );
     if (!Sound) {
         return core::Fail(Sound.error());
     }

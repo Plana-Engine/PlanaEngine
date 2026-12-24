@@ -40,7 +40,7 @@ struct DoorComponent {
     core::SoundCuePath OpenSound;
     core::SoundCuePath CloseSound;
     core::SoundCuePath LockedSound;
-    f32 NoiseRangeM = 10.0f;
+    f32 NoiseRangeM = 4.5f;
 
     bool Unlocked = false;
     bool Open = false;

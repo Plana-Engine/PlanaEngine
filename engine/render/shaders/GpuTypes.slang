@@ -38,6 +38,7 @@ static const u32 ParticleFlagRibbon = 4u;
 static const u32 ParticleFlagMesh = 8u;
 static const u32 ParticleFlagMaterial = 16u;
 static const u32 ParticleFlagRefraction = 32u;
+static const u32 ParticleFlagStanding = 64u;
 static const u32 ParticleRibbonDrawBit = 0x80000000u;
 
 static const u32 RayMaskStatic = 1u;
@@ -119,7 +120,7 @@ struct GpuSceneGlobals {
         Mat4(1.0f),
         Mat4(1.0f),
     };
-    Vec4 CascadeSplitsViewZ = {12.0f, 28.0f, 55.0f, 85.0f};
+    Vec4 CascadeEndDistances = {12.0f, 28.0f, 55.0f, 85.0f};
     Vec4 SunDirectionAndIntensity = {0.55f, 0.80f, 0.65f, 3.2f};
     Vec4 SunColorAndIblIntensity = {1.0f, 0.96f, 0.90f, 1.0f};
     Vec4 SkyHorizonColor = {0.58f, 0.74f, 0.94f, 1.0f};
@@ -149,7 +150,7 @@ struct GpuSceneGlobals {
     Vec4 ToonHairShadowParams = {0.0f, 0.0f, 0.12f, 0.0f};
     Vec4 ToonHairSpecularParams = {0.20f, 220.0f, 0.12f, 0.0f};
     Vec4 ToonHairSpecularParams2 = {0.06f, 40.0f, -0.18f, 0.0f};
-    Vec4 ToonEyeParams = {0.035f, 1.4f, 180.0f, 0.55f};
+    Vec4 ToonEyeParams = {0.035f, 1.4f, 180.0f, 0.0f};
     Vec4 ToonSpecularParams = {0.85f, 0.65f, 0.0f, 0.0f};
     Vec4 ToonOutlineParams = {1.6f, 0.004f, 14.0f, 38.0f};
     Vec4 ToonOutlineColorAndBias = {0.28f, 0.22f, 0.26f, 0.0006f};
@@ -185,6 +186,7 @@ struct GpuSceneGlobals {
     u32 ReflectionProbeCount = 0;
     u32 ScreenReflectionBindless = InvalidBindlessIndex;
     u32 ToonHairDepthBindless = InvalidBindlessIndex;
+    u32 ToonFaceDepthBindless = InvalidBindlessIndex;
     Vec4 ShadingEyePosition = {0.0f, 0.0f, 0.0f, 0.0f};
 
     u32 FogParamsBindless = InvalidBindlessIndex;
@@ -236,7 +238,7 @@ struct GiPushConstants {
     u32 FirstProbe = 0;
     u32 ProbeCount = 0;
     u32 RaysPerProbe = 128;
-    f32 HistoryWeight = 0.95f;
+    f32 HistoryWeight = 0.98f;
     f32 FastHistoryWeight = 0.8f;
     Vec4 RayRotation = {0.0f, 0.0f, 0.0f, 1.0f};
 };
@@ -501,7 +503,7 @@ struct GpuParticleEmitter {
     Vec4 SizeAndEmissive = {0.1f, 0.1f, 0.0f, 0.0f};
     Vec4 ColorMin = {1.0f, 1.0f, 1.0f, 1.0f};
     Vec4 ColorMax = {1.0f, 1.0f, 1.0f, 1.0f};
-    Vec4 Acceleration = {0.0f, 0.0f, 0.0f, 0.0f};
+    Vec4 AccelerationAndTurbulence = {0.0f, 0.0f, 0.0f, 0.0f};
     u32 SlotOffset = 0u;
     u32 Capacity = 0u;
     u32 NextParticle = 0u;
@@ -522,8 +524,8 @@ struct GpuParticleEmitter {
     Vec4 DepthCollision = {0.0f, 0.0f, 0.0f, 0.0f};
     u32 FirstMeshInstance = 0u;
     u32 InstancesPerParticle = 0u;
-    u32 Reserved0 = 0u;
-    u32 Reserved1 = 0u;
+    f32 TurbulenceScaleM = 0.5f;
+    f32 StandingHeightRatio = 0.0f;
     u32 DissolveMaskBindless = InvalidBindlessIndex;
     u32 DistortionMaskBindless = InvalidBindlessIndex;
     u32 DissolveKeyCount = 0u;
@@ -573,6 +575,7 @@ struct ParticleSimulatePushConstants {
     u32 SpawnBufferBindless = InvalidBindlessIndex;
     u32 FirstSpawn = 0;
     u32 LastStep = 1;
+    f32 TimeSec = 0.0f;
 };
 
 struct ParticlePushConstants {

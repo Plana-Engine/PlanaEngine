@@ -87,38 +87,41 @@ def git(*args: str, cwd: str | None = None) -> str:
     return result.stdout if result.returncode == 0 else ""
 
 
+def is_ancestor(commit: str, of: str) -> bool:
+    command = ["git", "merge-base", "--is-ancestor", commit, of]
+    return subprocess.run(command, cwd=REPO_ROOT, capture_output=True, check=False).returncode == 0
+
+
+def leftover_reason(branch: str | None, main_ref: str) -> str | None:
+    """Why a worktree on this branch is a leftover, or None when it is in use."""
+    if branch is None:
+        return "detached"
+    if is_ancestor(branch, main_ref):
+        return f"merged into {main_ref}"
+    if "[gone]" in git("for-each-ref", "--format=%(upstream:track)", f"refs/heads/{branch}"):
+        return "upstream branch gone"
+    return None
+
+
 def worktrees() -> list[dict]:
     """Every linked worktree (not the main checkout, not this checkout), with branch and whether it is a leftover."""
-    listed: list[dict] = []
-    entry: dict = {}
-    for line in git("worktree", "list", "--porcelain").splitlines() + [""]:
-        if line.startswith("worktree "):
-            entry = {"path": os.path.normpath(line[len("worktree ") :]), "branch": None}
-        elif line.startswith("branch refs/heads/"):
-            entry["branch"] = line[len("branch refs/heads/") :]
-        elif not line and entry:
-            listed.append(entry)
-            entry = {}
-    found = [tree for tree in listed[1:] if path_key(tree["path"]) != path_key(REPO_ROOT)]
     main_ref = "origin/main" if git("rev-parse", "--verify", "--quiet", "origin/main") else "main"
-    for tree in found:
-        branch = tree["branch"]
-        tree["dirty"] = (
-            bool(git("status", "--porcelain", cwd=tree["path"]).strip()) if os.path.isdir(tree["path"]) else False
+    found: list[dict] = []
+    entries = git("worktree", "list", "--porcelain").strip().split("\n\n")
+    for entry in entries[1:]:
+        fields = dict(line.partition(" ")[::2] for line in entry.splitlines())
+        path = os.path.normpath(fields["worktree"])
+        if path_key(path) == path_key(REPO_ROOT):
+            continue
+        branch = fields["branch"].removeprefix("refs/heads/") if "branch" in fields else None
+        found.append(
+            {
+                "path": path,
+                "branch": branch,
+                "dirty": os.path.isdir(path) and bool(git("status", "--porcelain", cwd=path).strip()),
+                "reason": leftover_reason(branch, main_ref),
+            }
         )
-        if branch is None:
-            tree["reason"] = "detached"
-        elif (
-            subprocess.run(
-                ["git", "merge-base", "--is-ancestor", branch, main_ref], cwd=REPO_ROOT, capture_output=True
-            ).returncode
-            == 0
-        ):
-            tree["reason"] = f"merged into {main_ref}"
-        elif "[gone]" in git("for-each-ref", "--format=%(upstream:track)", f"refs/heads/{branch}"):
-            tree["reason"] = "upstream branch gone"
-        else:
-            tree["reason"] = None
     return found
 
 
@@ -304,6 +307,50 @@ def collect(
     return leftovers, kept
 
 
+def total_size(items: list[dict]) -> int:
+    return sum(item["size"] for item in items)
+
+
+def report_finished_worktrees(removed: list[dict], kept: list[dict]) -> None:
+    for tree in removed:
+        print(f"Removed worktree {tree['path']} and branch {tree['branch']} ({format_size(tree['size'])}).")
+    for tree in kept:
+        print(f"Kept worktree {tree['path']}: {tree['error']}")
+    if removed:
+        print(f"Freed {format_size(total_size(removed))}.")
+
+
+def report_removed_folders(removed: list[str]) -> None:
+    print(f"Removed {len(removed)} empty folders:" if removed else "No empty folders.")
+    for path in removed:
+        print(f"  {os.path.relpath(path, REPO_ROOT)}")
+
+
+def warn_about_leftovers(leftovers: list[dict]) -> None:
+    total = total_size(leftovers)
+    stale_trees = sum(1 for item in leftovers if item.get("worktree"))
+    if stale_trees or total >= WARN_BYTES:
+        print(
+            f"worktrees, build/ and scratch/ have {format_size(total)} of leftovers "
+            f"({stale_trees} finished worktrees); run: python scripts/dev/clean_build.py"
+        )
+
+
+def report_leftovers(leftovers: list[dict], kept: list[dict]) -> None:
+    def print_items(items: list[dict]) -> None:
+        for item in items:
+            path = os.path.relpath(item["path"], REPO_ROOT)
+            print(f"  {format_size(item['size']):>9}  {path}  ({item['reason']})")
+
+    print(f"Leftovers ({format_size(total_size(leftovers))}):" if leftovers else "No leftovers.")
+    print_items(leftovers)
+    if kept:
+        print("Kept:")
+        print_items(kept)
+    if leftovers:
+        print("Check the list and remove what you no longer need by hand (git worktree remove <path> for worktrees).")
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--warn", action="store_true", help="print one warning line when leftovers pile up")
@@ -322,47 +369,22 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     if args.remove_finished_worktrees:
-        removed, kept = remove_finished_worktrees()
-        for tree in removed:
-            print(f"Removed worktree {tree['path']} and branch {tree['branch']} ({format_size(tree['size'])}).")
-        for tree in kept:
-            print(f"Kept worktree {tree['path']}: {tree['error']}")
-        if removed:
-            print(f"Freed {format_size(sum(tree['size'] for tree in removed))}.")
+        report_finished_worktrees(*remove_finished_worktrees())
         return 0
-
     if args.remove_empty_dirs:
-        removed = remove_empty_dirs(REPO_ROOT)
-        print(f"Removed {len(removed)} empty folders:" if removed else "No empty folders.")
-        for path in removed:
-            print(f"  {os.path.relpath(path, REPO_ROOT)}")
+        report_removed_folders(remove_empty_dirs(REPO_ROOT))
         return 0
-
-    build_directory = os.path.abspath(args.build_dir)
     leftovers, kept = collect(
-        build_directory, os.path.abspath(args.scratch_dir), args.build_days, args.output_days, time.time()
+        os.path.abspath(args.build_dir),
+        os.path.abspath(args.scratch_dir),
+        args.build_days,
+        args.output_days,
+        time.time(),
     )
-    total = sum(item["size"] for item in leftovers)
-    stale_trees = sum(1 for item in leftovers if item.get("worktree"))
-
     if args.warn:
-        if stale_trees or total >= WARN_BYTES:
-            print(
-                f"worktrees, build/ and scratch/ have {format_size(total)} of leftovers "
-                f"({stale_trees} finished worktrees); run: python scripts/dev/clean_build.py"
-            )
-        return 0
-
-    relative = lambda path: os.path.relpath(path, REPO_ROOT)  # noqa: E731
-    print(f"Leftovers ({format_size(total)}):" if leftovers else "No leftovers.")
-    for item in leftovers:
-        print(f"  {format_size(item['size']):>9}  {relative(item['path'])}  ({item['reason']})")
-    if kept:
-        print("Kept:")
-        for item in kept:
-            print(f"  {format_size(item['size']):>9}  {relative(item['path'])}  ({item['reason']})")
-    if leftovers:
-        print("Check the list and remove what you no longer need by hand (git worktree remove <path> for worktrees).")
+        warn_about_leftovers(leftovers)
+    else:
+        report_leftovers(leftovers, kept)
     return 0
 
 

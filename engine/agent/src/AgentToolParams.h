@@ -50,6 +50,10 @@ struct SceneRecoverParams {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+struct ContentCheckParams {
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 struct ContentReloadParams {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -237,7 +241,7 @@ struct CaptureViewParams {
 };
 
 struct RenderCaptureParams {
-    std::string OutputPath;
+    std::string Path;
     bool IncludeBase64 = false;
     std::optional<std::string> VisualizationMode;
     std::optional<CaptureViewParams> View;
@@ -246,7 +250,7 @@ struct RenderCaptureParams {
 };
 
 struct RenderRecordParams {
-    std::string OutputPath;
+    std::string Path;
     f64 DurationSec = 3.0;
     u32 FramesPerSec = 30;
     u32 Stills = 8;
@@ -258,13 +262,13 @@ struct RenderRecordParams {
 struct CaptureCompareParams {
     std::string Before;
     std::string After;
-    std::string OutputPath;
+    std::string Path;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
 struct RenderTurnaroundParams {
-    std::string OutputPath;
+    std::string Path;
     std::string Uuid;
     std::optional<std::string> VisualizationMode;
 
@@ -273,12 +277,14 @@ struct RenderTurnaroundParams {
 
 struct CaptureReadParams {
     std::string Path;
+    std::optional<f64> AtSec;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
 struct CaptureRestoreParams {
     std::string Path;
+    std::optional<f64> AtSec;
     bool LoadScene = true;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
@@ -462,7 +468,7 @@ struct AssetImportParams {
 
 struct PrefabThumbnailParams {
     std::string Prefab;
-    std::string OutputPath;
+    std::string Path;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

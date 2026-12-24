@@ -13,6 +13,8 @@ namespace plana::platform {
 struct ProcessLaunchRequest {
     std::string ExecutablePath;
     std::vector<std::string> Arguments;
+    // Windows: a console program started by a window program opens no console window of its own.
+    bool HideConsole = false;
 };
 
 [[nodiscard]] std::string QuoteWindowsCommandLineArgument(std::string_view Argument);

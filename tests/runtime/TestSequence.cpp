@@ -21,7 +21,6 @@
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
 #include "TestValueOf.h"
-#include "TestWorldQuery.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
@@ -262,6 +261,7 @@ TEST_CASE("Sequence files read every track type and refuse what cannot play", "[
     CHECK(Parsed->Tracks[1].Clip.GetPath() == "game://animations/roar");
     CHECK(Parsed->Tracks[3].Sound.GetPath() == "engine://audio/test_tone.wav");
     CHECK(Parsed->Tracks[3].OffsetSec == 0.5f);
+    CHECK_FALSE(Parsed->Tracks[3].SoundCategory.has_value());
 
     CheckRefused(R"({"name": "C", "type": "Camera"})", "either clip or keys");
     CheckRefused(
@@ -272,6 +272,10 @@ TEST_CASE("Sequence files read every track type and refuse what cannot play", "[
     CheckRefused(R"({"name": "A", "type": "Animation"})", "has a clip and no keys");
     CheckRefused(R"({"type": "Audio"})", "has a sound");
     CheckRefused(R"({"name": "A", "type": "Animation", "clip": "engine://a", "sound": "engine://b"})", "only an Audio");
+    CheckRefused(
+        R"({"name": "A", "type": "Animation", "clip": "engine://a", "sound_category": "Ui"})",
+        "only an Audio"
+    );
     CheckRefused(
         R"({"name": "A", "type": "Animation", "clip": "engine://a"}, {"name": "A", "type": "Light", "clip": "engine://a"})",
         "names another track too"
@@ -772,7 +776,6 @@ TEST_CASE("Agents play, pause and seek a sequence with the shared edit tools", "
     const auto InspectSequences = [&Call] {
         const core::Json Query = Call("world_query", core::Json::MakeObject());
         REQUIRE(Query.Contains("result"));
-        const test::WorldQueryNames Names(Query["result"]["entities"]);
         core::Json Sequences = core::Json::MakeArray();
         for (const core::Json& Entity : Query["result"]["entities"].Elements()) {
             const core::Json& Player = Entity["components"]["SequencePlayer"];
@@ -786,8 +789,8 @@ TEST_CASE("Agents play, pause and seek a sequence with the shared edit tools", "
                 {"playing", Run["playing"]},
                 {"time_sec", Run["time_sec"]},
                 {"clips_ready", Run["clips_ready"]},
-                {"camera", Names.NameOf(Bindings["Camera"])},
-                {"sun_resolved", Names.Resolves(Bindings["Sun"])},
+                {"camera", Bindings["Camera"]["name"]},
+                {"sun_resolved", Bindings["Sun"].Contains("name")},
                 {"performer_bound", Bindings.Contains("Performer")},
             });
         }

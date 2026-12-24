@@ -135,7 +135,7 @@ TEST_CASE(
     REQUIRE(Assets.Initialize(Vfs, Jobs, "cooked/asset_manifest.json"));
 
     const asset::MaterialLease Lease = Assets.LoadMaterialSync("engine://materials/neon_cyan");
-    REQUIRE(Lease.IsValid());
+    REQUIRE(Lease.HoldsSlot());
     const asset::MaterialAssetPtr Loaded = Assets.GetMaterial(Lease.Get());
     REQUIRE(Loaded != nullptr);
 

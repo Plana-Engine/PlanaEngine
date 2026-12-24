@@ -57,10 +57,10 @@ constexpr std::string_view ChatInstructions =
 // Who the chat's agent is among the agent sessions (EditSource).
 constexpr std::string_view AgentSessionId = "ai_chat";
 
-constexpr std::string_view MessageRow = "engine://ui/editor/chat_rows/message.ui.json";
-constexpr std::string_view DetailRow = "engine://ui/editor/chat_rows/detail.ui.json";
-constexpr std::string_view DetailOpenRow = "engine://ui/editor/chat_rows/detail_open.ui.json";
-constexpr std::string_view PermissionRow = "engine://ui/editor/chat_rows/permission.ui.json";
+constexpr std::string_view MessageRow = "engine://editor/ui/chat_rows/message.ui.json";
+constexpr std::string_view DetailRow = "engine://editor/ui/chat_rows/detail.ui.json";
+constexpr std::string_view DetailOpenRow = "engine://editor/ui/chat_rows/detail_open.ui.json";
+constexpr std::string_view PermissionRow = "engine://editor/ui/chat_rows/permission.ui.json";
 constexpr std::string_view InputField = "chat_input";
 // The replies whose file changes are kept for the Undo button.
 constexpr std::size_t MaxUndoTurns = 20;
@@ -268,7 +268,8 @@ AiChatPanel::AiChatPanel(
     , StateDirectory(std::move(ChatState.Directory))
     , StateLock(std::move(ChatState.Lock))
     , AgentPort(RestartAgentPort)
-    , AutoConnect(ConnectAtStart)
+    // What the launcher installed is no checkout: there the agent starts only when the user asks for the chat.
+    , AutoConnect(ConnectAtStart && !FindRepositoryRoot(GetExecutableDirectory()).empty())
     , Library(GameLibrary) {
     Commands.GetRebuildRestartSwitch().SetAvailable(true);
     PendingRestartResult = agent::TakeAiChatRestartResult(GetRestartPlanPath(StateDirectory).string());
@@ -733,12 +734,7 @@ bool AiChatPanel::StartRebuild() {
         );
         return false;
     }
-    const core::Result<void> Started = Rebuild.Start(
-        RepositoryRoot,
-        BuildDirectory,
-        platform::Utf8ToPath(platform::GetCurrentExecutablePath()),
-        StateDirectory / "rebuild.log"
-    );
+    const core::Result<void> Started = Rebuild.Start(RepositoryRoot, BuildDirectory, StateDirectory / "rebuild.log");
     if (!Started) {
         Chat.AddNote(agent::AiChatEntryKind::Error, std::format("Rebuild did not start: {}", Started.error().Message));
         return false;

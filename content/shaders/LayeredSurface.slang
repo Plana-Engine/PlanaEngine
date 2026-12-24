@@ -42,15 +42,22 @@ float4 SampleNoise(SurfaceEvaluationInput Input, float2 PositionM, float PeriodM
     return SurfaceTextures[NonUniformResourceIndex(Input.Material.CustomBindlessIndex)].Sample(PositionM / PeriodM);
 }
 
+// A sum of evenly spread values bunches around the middle; this spreads it out again, so that amounts stay coverages.
+float Spread(float Sum) {
+    return smoothstep(0.12, 0.88, Sum);
+}
+
 // Periods divide the 1024 m after which the wrapped position repeats.
 LayerNoise ProjectNoise(SurfaceEvaluationInput Input, float2 PlaneM) {
+    const float4 Farthest = SampleNoise(Input, PlaneM + 11.3, 32.0);
     const float4 Far = SampleNoise(Input, PlaneM + 0.37, 4.0);
-    const float4 Near = SampleNoise(Input, PlaneM, 1.0);
+    // Turned, so that its repeat every 0.8 m does not line up with the walls and the scan.
+    const float4 Near = SampleNoise(Input, float2(3.0 * PlaneM.x - 4.0 * PlaneM.y, 4.0 * PlaneM.x + 3.0 * PlaneM.y), 4.0);
     LayerNoise Noise;
-    Noise.Broad = lerp(Far.r, Near.r, 0.3);
+    Noise.Broad = Spread(0.3 * Farthest.r + 0.5 * Far.r + 0.2 * Near.r);
     Noise.Fine = Near.g;
     Noise.Spots = Near.b;
-    Noise.Streaks = Far.a;
+    Noise.Streaks = Spread(0.75 * Far.a + 0.25 * Farthest.r);
     return Noise;
 }
 
@@ -72,14 +79,10 @@ LayerNoise EvaluateNoise(SurfaceEvaluationInput Input) {
     return Noise;
 }
 
-// Grows from nothing at Amount 0 to everything at 1, first where Order is high.
-float Reveal(float Order, float Amount, float Softness) {
+// Grows from nothing at Amount 0 to everything at 1, first where Order is high. An edge is at least a pixel wide.
+float Reveal(float Order, float Amount, float MinSoftness) {
+    const float Softness = max(MinSoftness, fwidth(Order));
     return saturate((Order - 1.0 + Amount * (1.0 + Softness)) / Softness);
-}
-
-// A sum of evenly spread values bunches around the middle; this spreads it out again, so that amounts stay coverages.
-float Spread(float Sum) {
-    return smoothstep(0.12, 0.88, Sum);
 }
 
 // M. Mikkelsen, "Bump mapping unparametrized surfaces on the GPU" (2010).
@@ -224,9 +227,8 @@ public struct CustomSurface : ISurfaceMaterial {
             Wet(Input, Noise, Amounts.x, Surface);
         }
 
-        SurfaceEvaluationOutput Out;
+        SurfaceEvaluationOutput Out = DefaultSurfaceMaterial().EvaluateSurface(Input);
         Out.BaseColor = float4(saturate(Surface.Color), 1.0);
-        Out.Emissive = Input.Emissive;
         Out.ShadingNormal = Surface.N;
         Out.Metallic = Surface.Metallic;
         Out.Roughness = Surface.Roughness;

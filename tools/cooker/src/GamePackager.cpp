@@ -13,6 +13,7 @@
 
 #include "CookerFiles.h"
 #include "UsedEngineAssets.h"
+#include "plana/core/AssetPath.h"
 #include "plana/core/JsonObjectReader.h"
 #include "plana/platform/PakFile.h"
 
@@ -95,10 +96,74 @@ bool IsLicenseFile(const fs::path& File) {
     return ToLowerAscii(PathToUtf8(File.filename())).starts_with("license");
 }
 
-core::Result<void> CopyInto(const fs::path& From, const fs::path& To) {
+struct ThirdPartyNotice {
+    std::string Title;
+    fs::path File;
+};
+
+core::Result<std::vector<ThirdPartyNotice>> ListLibraryNotices(const fs::path& Folder) {
+    const core::Result<platform::PakFileList> Files =
+        platform::ListPakFiles({.Alias = "licenses", .Directory = PathToUtf8(Folder)});
+    if (!Files || Files->empty()) {
+        return core::Fail(
+            core::ErrorCode::NotFound,
+            std::format(
+                "{} holds no library licenses: make packages with scripts/dev/package_game.py",
+                PathToUtf8(Folder)
+            )
+        );
+    }
+    std::vector<ThirdPartyNotice> Notices;
+    for (const auto& [LogicalPath, File] : *Files) {
+        Notices.push_back({.Title = PathToUtf8(File.stem()), .File = File});
+    }
+    return Notices;
+}
+
+core::Result<std::string> ReadNoticeText(const fs::path& File) {
+    constexpr std::string_view Utf8Bom = "\xEF\xBB\xBF";
+    std::ifstream Stream(File, std::ios::binary);
+    std::string Text{std::istreambuf_iterator<char>(Stream), std::istreambuf_iterator<char>()};
+    if (Text.starts_with(Utf8Bom)) {
+        Text.erase(0, Utf8Bom.size());
+    }
+    std::erase(Text, '\r');
+    Text.erase(Text.find_last_not_of(" \n") + 1);
+    if (Text.empty()) {
+        return core::Fail(core::ErrorCode::IoFailed, std::format("cannot read the license {}", PathToUtf8(File)));
+    }
+    return Text;
+}
+
+core::Result<void> WriteThirdPartyNotices(const fs::path& To, std::vector<ThirdPartyNotice> Notices) {
+    std::ranges::sort(Notices, {}, &ThirdPartyNotice::Title);
+    // The FreeType license asks for this sentence; every game draws its text with FreeType.
+    std::string Text =
+        "This software contains the third-party works listed here. Their licenses follow.\n"
+        "Portions of this software are based in part on the work of the FreeType Team (https://www.freetype.org).\n\n";
+    for (const ThirdPartyNotice& Notice : Notices) {
+        Text += std::format("- {}\n", Notice.Title);
+    }
+    const std::string Rule(80, '=');
+    for (const ThirdPartyNotice& Notice : Notices) {
+        const core::Result<std::string> License = ReadNoticeText(Notice.File);
+        if (!License) {
+            return core::Fail(License.error());
+        }
+        Text += std::format("\n{}\n{}\n{}\n\n{}\n", Rule, Notice.Title, Rule, *License);
+    }
+    std::ofstream Stream(To, std::ios::binary);
+    Stream << Text;
+    Stream.close();
+    if (!Stream) {
+        return core::Fail(core::ErrorCode::IoFailed, std::format("cannot write {}", PathToUtf8(To)));
+    }
+    return {};
+}
+
+core::Result<void> CopyExecutable(const fs::path& From, const fs::path& To) {
     std::error_code Ec;
-    fs::create_directories(To.parent_path(), Ec);
-    if (Ec || !fs::copy_file(From, To, fs::copy_options::overwrite_existing, Ec) || Ec) {
+    if (!fs::copy_file(From, To, Ec) || Ec) {
         return core::Fail(
             core::ErrorCode::IoFailed,
             std::format("cannot copy {} to {}", PathToUtf8(From), PathToUtf8(To))
@@ -175,13 +240,16 @@ core::Result<GamePackageSummary> PackageGame(const GamePackageRequest& Request) 
     }
     const std::vector<platform::PakSource> Sources{
         {.Alias = "shader", .Directory = PathToUtf8(Bin / "shaders")},
-        {.Alias = "engine", .Directory = PathToUtf8(EngineContent), .SkipFolders = {"local", "cooked"}},
+        {.Alias = "engine", .Directory = PathToUtf8(EngineContent), .SkipFolders = {"local", "cooked", "editor"}},
         std::move(CookedSource),
         std::move(GameSource),
     };
+    core::Result<std::vector<ThirdPartyNotice>> Notices = ListLibraryNotices(Bin / "licenses");
+    if (!Notices) {
+        return core::Fail(Notices.error());
+    }
     u32 PackedFileCount = 0;
-    std::vector<std::string> LocalReferences;
-    std::vector<std::pair<fs::path, fs::path>> LicenseFiles;
+    std::vector<std::string> UnpackedReferences;
     for (const platform::PakSource& Source : Sources) {
         const core::Result<platform::PakFileList> Files = platform::ListPakFiles(Source);
         if (!Files) {
@@ -190,29 +258,30 @@ core::Result<GamePackageSummary> PackageGame(const GamePackageRequest& Request) 
         for (const auto& [LogicalPath, File] : *Files) {
             ++PackedFileCount;
             if (IsLicenseFile(File)) {
-                const fs::path Relative = File.lexically_relative(Utf8ToPath(Source.Directory));
-                LicenseFiles.emplace_back(File, fs::path("content") / Source.Alias / Relative);
+                Notices->push_back({.Title = LogicalPath, .File = File});
             }
             if (File.extension() != ".json") {
                 continue;
             }
             std::ifstream Stream(File, std::ios::binary);
             const std::string Text{std::istreambuf_iterator<char>(Stream), std::istreambuf_iterator<char>()};
-            if (Text.contains("engine://local/") || Text.contains("game://local/")) {
-                LocalReferences.push_back(LogicalPath);
+            if (Text.contains("engine://local/") || Text.contains("game://local/") ||
+                Text.contains(core::EditorContentPrefix)) {
+                UnpackedReferences.push_back(LogicalPath);
             }
         }
     }
-    if (!LocalReferences.empty()) {
+    if (!UnpackedReferences.empty()) {
         std::string List;
-        for (const std::string& Reference : LocalReferences) {
+        for (const std::string& Reference : UnpackedReferences) {
             List += "\n  " + Reference;
         }
         return core::Fail(
             core::ErrorCode::Refused,
             std::format(
-                "these files name local-only content (engine://local/ or game://local/), which a package may not "
-                "hold:{}",
+                "these files name local-only content (engine://local/ or game://local/) or Editor content ({}), which "
+                "a package may not hold:{}",
+                core::EditorContentPrefix,
                 List
             )
         );
@@ -227,28 +296,13 @@ core::Result<GamePackageSummary> PackageGame(const GamePackageRequest& Request) 
         return core::Fail(Written.error());
     }
 
-    const fs::path Licenses = fs::path(platform::PackageDataFolderName) / "licenses";
-    std::vector<std::pair<fs::path, fs::path>> Copies{{Bin / *Executable, *Executable}};
-    // Third-party notices the build staged (CMakeLists.txt: shipping builds copy each library's copyright file).
-    if (const fs::path Notices = Bin / "licenses"; fs::is_directory(Notices, Ec)) {
-        const core::Result<platform::PakFileList> StagedNotices =
-            platform::ListPakFiles({.Alias = "licenses", .Directory = PathToUtf8(Notices)});
-        if (!StagedNotices) {
-            return core::Fail(StagedNotices.error());
-        }
-        for (const auto& [LogicalPath, Notice] : *StagedNotices) {
-            Copies.emplace_back(Notice, Licenses / Notice.lexically_relative(Notices));
-        }
+    if (core::Result<void> Written = WriteThirdPartyNotices(Data / "ThirdPartyNotices.txt", *std::move(Notices));
+        !Written) {
+        return core::Fail(Written.error());
     }
-    for (const auto& [From, To] : LicenseFiles) {
-        Copies.emplace_back(From, Licenses / To);
+    if (core::Result<void> Copied = CopyExecutable(Bin / *Executable, Out / *Executable); !Copied) {
+        return core::Fail(Copied.error());
     }
-    for (const auto& [From, To] : Copies) {
-        if (core::Result<void> Copied = CopyInto(From, Out / To); !Copied) {
-            return core::Fail(Copied.error());
-        }
-    }
-    Summary.CopiedFileCount = static_cast<u32>(Copies.size());
     return Summary;
 }
 

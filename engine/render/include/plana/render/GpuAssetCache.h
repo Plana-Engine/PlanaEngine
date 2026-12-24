@@ -2,6 +2,7 @@
 
 #include <array>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -24,7 +25,7 @@ struct GpuMaterialData;
 struct GpuLodDrawRange {
     u32 FirstIndex = 0;
     u32 IndexCount = 0;
-    f32 ScreenError = 0.0f;
+    f32 SimplifyErrorRelative = 0.0f;
 };
 
 struct GpuSubmeshDrawSlice {
@@ -105,6 +106,7 @@ public:
     [[nodiscard]] std::optional<u32> ReserveDeformedVertices(u32 VertexCount);
 
     [[nodiscard]] u32 GetVertexCapacity() const noexcept;
+    // Changes when an address inside the vertex or the index buffer may no longer hold what it held.
     [[nodiscard]] u64 GetGeometryRevision() const noexcept;
     [[nodiscard]] u32 GetDefaultWhiteBindlessIndex() const noexcept;
     [[nodiscard]] std::string_view GetMaterialCustomShaderPath(u32 MaterialIndex) const noexcept;
@@ -113,6 +115,8 @@ public:
     [[nodiscard]] core::Json Inspect() const;
 
 private:
+    [[nodiscard]] bool HasMaterialFlag(u32 MaterialIndex, u32 Flag) const noexcept;
+
     struct ImplState;
     std::unique_ptr<ImplState> Impl;
 };

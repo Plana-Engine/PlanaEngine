@@ -11,6 +11,8 @@
 *.ico binary
 *.jpg binary
 *.jpeg binary
+*.webp binary
+*.woff2 binary
 *.exr binary
 *.hdr binary
 *.ktx2 binary
@@ -24,3 +26,4 @@
 *.otf binary
 *.wav binary
 *.ogg binary
+*.filters binary

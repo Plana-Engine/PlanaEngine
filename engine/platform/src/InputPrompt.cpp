@@ -1,44 +1,21 @@
 #include "plana/platform/InputPrompt.h"
 
 #include <algorithm>
-#include <format>
 #include <string>
 #include <string_view>
 #include <vector>
 
-#include "plana/core/AsciiText.h"
 #include "plana/core/EngineAssets.h"
 #include "plana/core/EnumNames.h"
 #include "plana/core/Math.h"
 #include "plana/core/PathText.h"
+#include "plana/core/Reflection.h"
 
 namespace plana::platform {
 
 namespace {
 
 constexpr f32 AnalogUsedThreshold = 0.5f;
-
-[[nodiscard]] constexpr bool IsUpperAscii(char Character) noexcept {
-    return Character >= 'A' && Character <= 'Z';
-}
-
-[[nodiscard]] constexpr bool IsLowerAscii(char Character) noexcept {
-    return Character >= 'a' && Character <= 'z';
-}
-
-// "LeftShift" -> "left_shift", "Digit1" -> "digit1": the file stems scripts/content/generate_input_prompt_icons.py
-// writes.
-[[nodiscard]] std::string SnakeCase(std::string_view Name) {
-    std::string Snake;
-    for (usize Index = 0; Index < Name.size(); ++Index) {
-        const char Letter = Name[Index];
-        if (IsUpperAscii(Letter) && Index > 0 && IsLowerAscii(Name[Index - 1])) {
-            Snake += '_';
-        }
-        Snake += core::ToLowerAscii(Letter);
-    }
-    return Snake;
-}
 
 [[nodiscard]] std::string WithoutPrefix(const std::string& Text, std::string_view Prefix) {
     return Text.starts_with(Prefix) ? Text.substr(Prefix.size()) : Text;
@@ -61,8 +38,9 @@ constexpr f32 AnalogUsedThreshold = 0.5f;
 }
 
 [[nodiscard]] InputPromptImage EngineImage(KeyCode Key, std::string_view Folder, std::string_view Prefix) {
-    const std::string Stem = WithoutPrefix(SnakeCase(core::EnumName(Key)), Prefix);
-    const std::string Path = std::format("{}{}/{}", core::InputPromptImageFolder, Folder, Stem);
+    // The file stems that scripts/content/generate_input_prompt_icons.py writes.
+    const std::string Stem = WithoutPrefix(core::JsonKeyFromCppName(core::EnumName(Key)), Prefix);
+    const std::string Path = std::string(core::InputPromptImageFolder) + std::string(Folder) + "/" + Stem;
     return InputPromptImage{
         .Key = Key,
         .Image = core::TexturePath(core::PathText{Path}),
@@ -82,10 +60,10 @@ bool IsGamepadKey(KeyCode Key) noexcept {
 }
 
 InputDeviceKind ResolveInputDevice(const InputFrame& Frame, InputDeviceKind Previous) noexcept {
-    const bool StickPushed = glm::length(Frame.RawLeftStick) > AnalogUsedThreshold ||
-        glm::length(Frame.RawRightStick) > AnalogUsedThreshold || Frame.RawLeftTrigger > AnalogUsedThreshold ||
-        Frame.RawRightTrigger > AnalogUsedThreshold;
-    if (AnyPressedOn(InputDeviceKind::Gamepad, Frame.KeysPressed) || StickPushed) {
+    const f32 StrongestAnalog = std::max(
+        {glm::length(Frame.RawLeftStick), glm::length(Frame.RawRightStick), Frame.RawLeftTrigger, Frame.RawRightTrigger}
+    );
+    if (AnyPressedOn(InputDeviceKind::Gamepad, Frame.KeysPressed) || StrongestAnalog > AnalogUsedThreshold) {
         return InputDeviceKind::Gamepad;
     }
     const bool MouseMoved = Frame.LookDelta.x != 0.0f || Frame.LookDelta.y != 0.0f || Frame.ScrollDelta != 0.0f;

@@ -2,105 +2,86 @@
 
 namespace plana::rhi {
 
-void DestroyDeferredEntryNow(DeviceImplState& State, DeferredDeletionEntry& Entry) {
-    if (State.LogicalDevice == VK_NULL_HANDLE) {
-        return;
+namespace {
+
+void Destroy(DeviceImplState& State, const BufferObject& Buffer) {
+    vmaDestroyBuffer(State.Allocator, Buffer.Buffer, Buffer.Allocation);
+}
+
+void Destroy(DeviceImplState& State, const TextureObject& Texture) {
+    for (const SubresourceImageView& SubView : Texture.SubViews) {
+        vkDestroyImageView(State.LogicalDevice, SubView.View, nullptr);
     }
-    switch (Entry.Kind) {
-        case DeferredResourceKind::Buffer:
-            if (Entry.Buffer != VK_NULL_HANDLE && State.Allocator != VK_NULL_HANDLE) {
-                vmaDestroyBuffer(State.Allocator, Entry.Buffer, Entry.Allocation);
-            }
-            break;
-        case DeferredResourceKind::Texture:
-            for (VkImageView SubView : Entry.ExtraViews) {
-                if (SubView != VK_NULL_HANDLE) {
-                    vkDestroyImageView(State.LogicalDevice, SubView, nullptr);
-                }
-            }
-            if (Entry.MainView != VK_NULL_HANDLE) {
-                vkDestroyImageView(State.LogicalDevice, Entry.MainView, nullptr);
-            }
-            if (Entry.Image != VK_NULL_HANDLE && State.Allocator != VK_NULL_HANDLE) {
-                vmaDestroyImage(State.Allocator, Entry.Image, Entry.Allocation);
-            }
-            break;
-        case DeferredResourceKind::Sampler:
-            if (Entry.Sampler != VK_NULL_HANDLE) {
-                vkDestroySampler(State.LogicalDevice, Entry.Sampler, nullptr);
-            }
-            break;
-        case DeferredResourceKind::Shader:
-            if (Entry.ShaderModule != VK_NULL_HANDLE) {
-                vkDestroyShaderModule(State.LogicalDevice, Entry.ShaderModule, nullptr);
-            }
-            break;
-        case DeferredResourceKind::Pipeline:
-            if (Entry.Pipeline != VK_NULL_HANDLE) {
-                vkDestroyPipeline(State.LogicalDevice, Entry.Pipeline, nullptr);
-            }
-            if (Entry.PipelineLayout != VK_NULL_HANDLE) {
-                vkDestroyPipelineLayout(State.LogicalDevice, Entry.PipelineLayout, nullptr);
-            }
-            break;
-        case DeferredResourceKind::AccelerationStructure:
-            if (Entry.AccelerationStructure != VK_NULL_HANDLE) {
-                vkDestroyAccelerationStructureKHR(State.LogicalDevice, Entry.AccelerationStructure, nullptr);
-            }
-            break;
+    vkDestroyImageView(State.LogicalDevice, Texture.DepthOnlySampleView, nullptr);
+    vkDestroyImageView(State.LogicalDevice, Texture.View, nullptr);
+    vmaDestroyImage(State.Allocator, Texture.Image, Texture.Allocation);
+}
+
+void Destroy(DeviceImplState& State, const SamplerObject& Sampler) {
+    vkDestroySampler(State.LogicalDevice, Sampler.Sampler, nullptr);
+}
+
+void Destroy(DeviceImplState& State, const ShaderObject& Shader) {
+    vkDestroyShaderModule(State.LogicalDevice, Shader.Module, nullptr);
+}
+
+void Destroy(DeviceImplState& State, const PipelineObject& Pipeline) {
+    vkDestroyPipeline(State.LogicalDevice, Pipeline.Pipeline, nullptr);
+    vkDestroyPipelineLayout(State.LogicalDevice, Pipeline.Layout, nullptr);
+}
+
+void Destroy(DeviceImplState& State, const AccelerationStructureObject& Structure) {
+    vkDestroyAccelerationStructureKHR(State.LogicalDevice, Structure.Structure, nullptr);
+}
+
+void Destroy([[maybe_unused]] DeviceImplState& State, const BindlessSlot& Slot) {
+    Slot.Table->FreeIndices.push_back(Slot.Index);
+}
+
+}  // namespace
+
+void DestroyObject(DeviceImplState& State, const RetiredObject& Object) {
+    std::visit(
+        [&State](const auto& Each) {
+            Destroy(State, Each);
+        },
+        Object
+    );
+}
+
+void Retire(DeviceImplState& State, RetiredObject Object) {
+    const u64 RetireValue = State.GetSafeRetireTimelineValue();
+    if (State.GetCompletedTimelineValue() >= RetireValue) {
+        DestroyObject(State, Object);
+        ++State.TotalGarbageCollected;
+    } else {
+        State.PendingReleases.push_back(
+            PendingRelease{.RetireTimelineValue = RetireValue, .Object = std::move(Object)}
+        );
     }
 }
 
-u32 FlushDeferredGarbage(DeviceImplState& State, u64 CompletedTimelineValue, bool ForceAll) {
-    u32 Reclaimed = 0;
-
-    std::erase_if(State.PendingBindlessFrees, [&](const DeferredBindlessFreeEntry& Item) {
-        if (!ForceAll && Item.RetireTimelineValue > CompletedTimelineValue) {
+u32 DestroyRetiredUpTo(DeviceImplState& State, u64 CompletedTimelineValue) {
+    const usize Destroyed = std::erase_if(State.PendingReleases, [&](const PendingRelease& Pending) {
+        if (Pending.RetireTimelineValue > CompletedTimelineValue) {
             return false;
         }
-        switch (Item.Domain) {
-            case BindlessDomain::Texture2D:
-                State.FreeBindlessTextureSlots.push_back(Item.SlotIndex);
-                break;
-            case BindlessDomain::StorageBuffer:
-                State.FreeBindlessBufferSlots.push_back(Item.SlotIndex);
-                break;
-            case BindlessDomain::Cubemap:
-                State.FreeBindlessCubemapSlots.push_back(Item.SlotIndex);
-                break;
-            case BindlessDomain::ShadowArray:
-                State.FreeBindlessShadowArraySlots.push_back(Item.SlotIndex);
-                break;
-        }
-        ++Reclaimed;
+        DestroyObject(State, Pending.Object);
         return true;
     });
-
-    std::erase_if(State.PendingDeletions, [&](DeferredDeletionEntry& Entry) {
-        if (!ForceAll && Entry.RetireTimelineValue > CompletedTimelineValue) {
-            return false;
-        }
-        DestroyDeferredEntryNow(State, Entry);
-        ++Reclaimed;
-        return true;
-    });
-
-    State.TotalGarbageCollected += Reclaimed;
-    return Reclaimed;
+    State.TotalGarbageCollected += Destroyed;
+    return static_cast<u32>(Destroyed);
 }
 
 u32 Device::CollectGarbage() {
     if (!IsInitialized() || Impl->FrameActive) {
         return 0;
     }
-    return FlushDeferredGarbage(*Impl, GetCompletedTimelineValue(), false);
+    return DestroyRetiredUpTo(*Impl, Impl->GetCompletedTimelineValue());
 }
 
 u32 Device::GetPendingDeletionCount() const noexcept {
-    if (!Impl) {
-        return 0;
-    }
-    return static_cast<u32>(Impl->PendingDeletions.size() + Impl->PendingBindlessFrees.size());
+    return static_cast<u32>(Impl->PendingReleases.size());
 }
 
 }  // namespace plana::rhi

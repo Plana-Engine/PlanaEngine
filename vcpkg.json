@@ -45,7 +45,7 @@
   ],
   "features": {
     "cooker": {
-      "description": "Offline glTF 2.0, mesh optimization, and texture asset cooker",
+      "description": "Offline glTF 2.0 and FBX, mesh optimization, and texture asset cooker",
       "dependencies": [
         {
           "name": "directxtex",
@@ -53,7 +53,8 @@
         },
         "fastgltf",
         "meshoptimizer",
-        "stb"
+        "stb",
+        "ufbx"
       ]
     },
     "development": {
@@ -61,6 +62,12 @@
       "dependencies": [
         "shader-slang",
         "vulkan-validationlayers"
+      ]
+    },
+    "launcher": {
+      "description": "WebView2, the window of the launcher (tools/launcher)",
+      "dependencies": [
+        "webview2"
       ]
     },
     "tests": {

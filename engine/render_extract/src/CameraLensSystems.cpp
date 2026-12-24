@@ -43,8 +43,8 @@ void UpdateCameraFocus(CameraFocusWorld& World) {
             if (Snap) {
                 Focus.FocusDistanceM = Desired;
             } else {
-                const f32 Blend = 1.0f - std::exp(-Lens.FocusSmoothingPerSec * std::clamp(DeltaSec, 0.0f, 0.25f));
-                Focus.FocusDistanceM += (Desired - Focus.FocusDistanceM) * Blend;
+                const f32 Blend = core::SmoothingBlend(Lens.FocusSmoothingPerSec, std::clamp(DeltaSec, 0.0f, 0.25f));
+                Focus.FocusDistanceM = glm::mix(Focus.FocusDistanceM, Desired, Blend);
             }
             Focus.CutSerial = CutSerial;
         }

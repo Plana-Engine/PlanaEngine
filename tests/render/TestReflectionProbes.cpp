@@ -148,7 +148,7 @@ TEST_CASE("A reflection probe inside a closed room replaces the sky light", "[re
     }
     CHECK(TargetRenderer.GetLastFrameStats().ReflectionProbes == 0u);
     render::ImageRgba8 SkyLit{};
-    REQUIRE(TargetRenderer.CaptureOffscreenImage(SkyLit));
+    REQUIRE(TargetRenderer.ReadLastFrameImage(SkyLit));
 
     TargetRenderer.SetRenderScene(MakeClosedRoom(true));
     u32 CaptureFrames = 0;
@@ -160,7 +160,7 @@ TEST_CASE("A reflection probe inside a closed room replaces the sky light", "[re
     CHECK(TargetRenderer.GetLastFrameStats().ReflectionProbes == 1u);
     CHECK_FALSE(TargetRenderer.GetLastFrameStats().ReflectionProbeCaptured);
     render::ImageRgba8 ProbeLit{};
-    REQUIRE(TargetRenderer.CaptureOffscreenImage(ProbeLit));
+    REQUIRE(TargetRenderer.ReadLastFrameImage(ProbeLit));
     test::SaveTestImage("reflection_probe_before", SkyLit);
     test::SaveTestImage("reflection_probe_after", ProbeLit);
 
@@ -206,7 +206,7 @@ TEST_CASE("A reflection probe lights a room with a lamp the same under a black s
             REQUIRE(TargetRenderer.RenderFrame(true));
         }
         render::ImageRgba8 Image{};
-        REQUIRE(TargetRenderer.CaptureOffscreenImage(Image));
+        REQUIRE(TargetRenderer.ReadLastFrameImage(Image));
         return MeanLuminance(Image);
     };
     const f64 LampOnly = RenderRoom(false, 0.0f);
@@ -243,7 +243,7 @@ TEST_CASE("Probe resolution, texture anisotropy and cascade split change between
     };
     const auto Capture = [&]() {
         render::ImageRgba8 Image{};
-        REQUIRE(TargetRenderer.CaptureOffscreenImage(Image));
+        REQUIRE(TargetRenderer.ReadLastFrameImage(Image));
         return Image.Pixels;
     };
 
@@ -268,7 +268,7 @@ TEST_CASE("Probe resolution, texture anisotropy and cascade split change between
     CHECK(Capture() == Default);
 
     const auto FirstSplit = [&]() {
-        return test::ValueOf(TargetRenderer.Inspect()["csm_splits_view_z"][0].AsF32());
+        return test::ValueOf(TargetRenderer.Inspect()["csm_split_distances_m"][0].AsF32());
     };
     Scene.Environment.ShadowCascadeSplitBlend = 0.0f;
     RenderFrames(Scene);

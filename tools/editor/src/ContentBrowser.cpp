@@ -31,7 +31,7 @@ namespace {
 
 constexpr f64 MissDistanceM = 10.0;
 constexpr f64 DropRayLengthM = 500.0;
-constexpr std::string_view ThumbnailStageScene = "engine://scenes/prefab_thumbnail.scene.json";
+constexpr std::string_view ThumbnailStageScene = "engine://editor/scenes/prefab_thumbnail.scene.json";
 constexpr std::string_view ThumbnailFolder = "capture/thumbnails";
 constexpr u32 ThumbnailPixels = 128;
 constexpr f64 LongestThumbnailWaitSec = 2.0;
@@ -246,8 +246,8 @@ void ContentBrowserPanel::StartThumbnailRender(const std::string& Path, Thumbnai
         {"params",
          Effect
              ? core::
-                   Json{{"output_path", Output}, {"duration_sec", FindThumbnailTimeSec(RuntimePtr->GetVfs(), Path)}, {"stills", 1}}
-             : core::Json{{"prefab", Path}, {"output_path", Output}}},
+                   Json{{"path", Output}, {"duration_sec", FindThumbnailTimeSec(RuntimePtr->GetVfs(), Path)}, {"stills", 1}}
+             : core::Json{{"prefab", Path}, {"path", Output}}},
     };
     platform::ProcessLaunchRequest Launch{
         .ExecutablePath = EditorExecutablePath,

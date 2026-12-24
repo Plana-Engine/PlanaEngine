@@ -150,7 +150,7 @@ struct LocomotionInputRuntimeComponent {
     LocomotionAnimationState Posture = LocomotionAnimationState::Grounded;
     bool OnGround = true;
     f32 LocomotionSpeedMps = 0.0f;
-    core::Vec2 LocalMoveVelocityMps{0.0f, 0.0f};
+    core::Vec2 LocalMoveVelocityXzMps{0.0f, 0.0f};
     core::Vec2 LocalMoveInput{0.0f, 0.0f};
     core::GroundMoveLimits LocalMoveLimits{};
     bool Crouching = false;

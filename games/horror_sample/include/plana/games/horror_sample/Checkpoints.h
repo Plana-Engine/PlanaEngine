@@ -29,9 +29,9 @@ struct CheckpointResource {
     std::vector<world::EntityRef> UnlockedDoors;
     std::vector<world::EntityRef> OpenDoors;
     std::vector<world::EntityRef> OpenDrawers;
-    std::vector<world::EntityRef> EmptiedDrawers;
+    std::vector<world::EntityRef> DrawersOpenedBefore;
     // False on the first tick of a loaded scene, until the doors and drawers above are put back.
-    bool Restored = false;
+    bool RestoredSinceLoad = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

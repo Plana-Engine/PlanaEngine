@@ -207,7 +207,7 @@ core::Result<void> MovieRecorder::CaptureNewFrames() {
     LastFrameSeen = FramesExecuted;
 
     const f64 FrameDurationSec = Engine->GetConfig().GetDeterministicFrameSec();
-    const u64 FrameNumber = FramesWritten + FramesDropped;
+    const u64 FrameNumber = FramesWritten + FramesNotRecorded;
     const u64 Target = AudioFramesBefore(FrameNumber + 1u, FrameDurationSec, SampleRate);
     const u64 Floor = Target > AudioLagFrames ? Target - AudioLagFrames : 0u;
     const u64 Wanted = Target > AudioFramesTaken ? Target - AudioFramesTaken : 0u;
@@ -219,12 +219,12 @@ core::Result<void> MovieRecorder::CaptureNewFrames() {
     Engine->GetAudioEngine().PullOutputFrames(static_cast<u32>(Take), FrameAudio);
     AudioFramesTaken += Take;
     if (Paused) {
-        ++FramesDropped;
+        ++FramesNotRecorded;
         return {};
     }
 
     render::ImageRgba8 Image{};
-    if (!Engine->TryGetRenderer()->CaptureOffscreenImage(Image)) {
+    if (!Engine->TryGetRenderer()->ReadLastFrameImage(Image)) {
         return Stop(
             {.Code = core::ErrorCode::DeviceLost,
              .Message = std::format("Reading back frame {} failed", FramesExecuted)}
@@ -279,7 +279,7 @@ core::Result<MovieWriteSummary> MovieRecorder::Finish() {
     const core::Json Description = {
         {"frame_rate", 1.0 / FrameDurationSec},
         {"frame_count", FramesWritten},
-        {"dropped_frames", FramesDropped},
+        {"frames_not_recorded", FramesNotRecorded},
         {"width", Width},
         {"height", Height},
         {"frame_pattern", "frame_%06d.png"},

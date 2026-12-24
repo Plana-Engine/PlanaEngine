@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Starts a new game: copies games/template_3d (ground, sun and sky, first-person camera, a character spawned at the
-PlayerStart) to games/<name> and renames it.
+PlayerStart) to games/<name> and renames it, and writes the system order that tests/games/TestGameSystemOrder.cpp
+expects of it.
 
     python3 -B scripts/dev/new_game.py my_game                        # display name "my_game"
     python3 -B scripts/dev/new_game.py my_game --display-name "내 게임"
@@ -19,7 +20,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 TEMPLATE_NAME = "template_3d"
 TEMPLATE_CLASS_PREFIX = "Template3d"
-TEMPLATE_DISPLAY_NAME = "빈 3D 템플릿"
+TEMPLATE_DISPLAY_NAME = "빈 게임"
 NAME_PATTERN = re.compile(r"^[a-z][a-z0-9_]*$")
 
 
@@ -33,8 +34,27 @@ def renamed(text: str, name: str, display_name: str) -> str:
     return text.replace(TEMPLATE_DISPLAY_NAME, display_name)
 
 
-def create_game(games_root: Path, name: str, display_name: str) -> Path:
-    """Copies games_root/template_3d to games_root/<name>, renamed; returns the new folder."""
+def renamed_system_order(text: str, name: str) -> str:
+    """The template's order file for the new names, sorted again as the test writes it: stages keep their order, the
+    systems of a stage and the reasons of a system go by name."""
+    stages = {}
+    systems = []
+    for line in renamed(text, name, "").splitlines():
+        if line.startswith(" "):
+            systems[-1][1].append(line)
+        else:
+            systems = stages.setdefault(line.split(" ", 1)[0], [])
+            systems.append((line, []))
+    return "".join(
+        "\n".join([system, *sorted(reasons)]) + "\n"
+        for systems in stages.values()
+        for system, reasons in sorted(systems, key=lambda entry: "\n".join([entry[0], *sorted(entry[1])]))
+    )
+
+
+def create_game(games_root: Path, orders_root: Path, name: str, display_name: str) -> Path:
+    """Copies games_root/template_3d to games_root/<name> and its file in orders_root, renamed; returns the new
+    folder."""
     if not NAME_PATTERN.match(name) or name == TEMPLATE_NAME:
         raise ValueError(f"'{name}' must be a new snake_case name (it becomes a folder, a C++ namespace and an exe)")
     template = games_root / TEMPLATE_NAME
@@ -51,6 +71,8 @@ def create_game(games_root: Path, name: str, display_name: str) -> Path:
         if relative.as_posix() == "plana_project.json":
             text = re.sub(r'"description": ".*"', '"description": ""', text)
         destination.write_text(text, encoding="utf-8", newline="\n")
+    order = (orders_root / f"{TEMPLATE_NAME}.txt").read_text(encoding="utf-8")
+    (orders_root / f"{name}.txt").write_text(renamed_system_order(order, name), encoding="utf-8", newline="\n")
     return target
 
 
@@ -60,7 +82,12 @@ def main() -> int:
     parser.add_argument("--display-name", help="name shown in the launcher (default: the game name)")
     arguments = parser.parse_args()
     try:
-        target = create_game(REPO_ROOT / "games", arguments.name, arguments.display_name or arguments.name)
+        target = create_game(
+            REPO_ROOT / "games",
+            REPO_ROOT / "tests" / "games" / "system_order",
+            arguments.name,
+            arguments.display_name or arguments.name,
+        )
     except ValueError as error:
         print(f"new_game.py: {error}", file=sys.stderr)
         return 1

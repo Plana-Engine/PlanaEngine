@@ -10,6 +10,7 @@
 #include <fstream>
 #include <iterator>
 #include <memory>
+#include <span>
 
 #include "CookerFiles.h"
 #include "StbVorbisBackend.h"
@@ -137,24 +138,15 @@ core::Result<DecodedAudio> DecodeAudioSource(std::span<const u8> EncodedBytes, s
     return DecodeWithMiniaudio(EncodedBytes);
 }
 
-core::Result<CookedAudio> CookAudioData(
-    const DecodedAudio& Audio,
-    const core::Uuid& SourceHash,
-    const AudioCookOptions& Options
-) {
-    CookedAudio Result{};
-    if ((Audio.Channels != 1u && Audio.Channels != 2u) || Audio.Samples.empty() ||
-        (Audio.Samples.size() % Audio.Channels) != 0u) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            std::format("audio must be 1 or 2 channel PCM (got {} channels)", Audio.Channels)
-        );
-    }
-    const auto Channels = static_cast<i32>(Audio.Channels);
+namespace {
+
+using OpusEncoderOwner = std::unique_ptr<OpusEncoder, OpusEncoderDeleter>;
+
+[[nodiscard]] core::Result<OpusEncoderOwner> MakeOpusEncoder(u32 Channels, u32 BitrateKbps) {
     i32 OpusError = OPUS_OK;
-    const std::unique_ptr<OpusEncoder, OpusEncoderDeleter> Encoder(opus_encoder_create(
+    OpusEncoderOwner Encoder(opus_encoder_create(
         static_cast<opus_int32>(core::AudioSampleRateHz),
-        Channels,
+        static_cast<i32>(Channels),
         OPUS_APPLICATION_AUDIO,
         &OpusError
     ));
@@ -164,50 +156,49 @@ core::Result<CookedAudio> CookAudioData(
             std::format("opus_encoder_create failed: {}", opus_strerror(OpusError))
         );
     }
-    const auto Bitrate = static_cast<opus_int32>(Options.BitrateKbps * 1000u / (Audio.Channels == 1u ? 2u : 1u));
+    const auto Bitrate = static_cast<opus_int32>(BitrateKbps * 1000u / (Channels == 1u ? 2u : 1u));
     opus_encoder_ctl(Encoder.get(), OPUS_SET_BITRATE(Bitrate));
     opus_encoder_ctl(Encoder.get(), OPUS_SET_SIGNAL(OPUS_SIGNAL_MUSIC));
     opus_encoder_ctl(Encoder.get(), OPUS_SET_COMPLEXITY(10));
-    opus_int32 Lookahead = 0;
-    opus_encoder_ctl(Encoder.get(), OPUS_GET_LOOKAHEAD(&Lookahead));
+    return Encoder;
+}
 
-    const u64 TotalFrames = Audio.GetFrameCount();
-    const u64 PreSkip = static_cast<u64>(std::max<opus_int32>(Lookahead, 0));
-    constexpr u32 FramesPerPacket = asset::PaudioOpusFramesPerPacket;
-    const u64 PacketCount64 = (TotalFrames + PreSkip + FramesPerPacket - 1u) / FramesPerPacket;
-    if (PacketCount64 > 0xFFFFFFFFu) {
-        return core::Fail(core::ErrorCode::Unsupported, "audio is too long");
-    }
-    const auto PacketCount = static_cast<u32>(PacketCount64);
-
+// Each packet is stored as its 16-bit length and its bytes.
+struct OpusStream {
     std::vector<u8> Packets;
     std::vector<asset::AudioSeekEntryBinaryDescription> SeekTable;
-    std::vector<f32> Frame(static_cast<usize>(FramesPerPacket) * Audio.Channels, 0.0f);
-    std::array<u8, 4000> PacketBuffer{};
+    // The bytes before the second seek point, which is as much as a player loads ahead.
     u32 PreloadHeadBytes = 0;
+};
+
+// The samples of one packet, with silence past the end of the audio.
+void CopyPacketSamples(const DecodedAudio& Audio, u64 FirstFrame, std::span<f32> OutSamples) {
+    const usize First = std::min<usize>(FirstFrame * Audio.Channels, Audio.Samples.size());
+    const std::span<const f32> Rest = std::span(Audio.Samples).subspan(First);
+    const auto Copied = std::ranges::copy(Rest.first(std::min(Rest.size(), OutSamples.size())), OutSamples.begin());
+    std::fill(Copied.out, OutSamples.end(), 0.0f);
+}
+
+[[nodiscard]] core::Result<OpusStream> EncodePackets(OpusEncoder& Encoder, const DecodedAudio& Audio, u32 PacketCount) {
+    constexpr u32 FramesPerPacket = asset::PaudioOpusFramesPerPacket;
+    OpusStream Stream;
+    std::vector<f32> PacketSamples(static_cast<usize>(FramesPerPacket) * Audio.Channels);
+    std::array<u8, 4000> PacketBuffer{};
     for (u32 Packet = 0; Packet < PacketCount; ++Packet) {
         const u64 FirstFrame = static_cast<u64>(Packet) * FramesPerPacket;
-        std::ranges::fill(Frame, 0.0f);
-        if (FirstFrame < TotalFrames) {
-            const u64 Available = std::min<u64>(FramesPerPacket, TotalFrames - FirstFrame);
-            const auto Begin = Audio.Samples.begin() + static_cast<std::ptrdiff_t>(FirstFrame * Audio.Channels);
-            std::copy(Begin, Begin + static_cast<std::ptrdiff_t>(Available * Audio.Channels), Frame.begin());
-        }
         if ((Packet % asset::PaudioSeekIntervalPackets) == 0u) {
-            SeekTable.push_back(
+            Stream.SeekTable.push_back(
                 asset::AudioSeekEntryBinaryDescription{
                     .EncodedFrame = FirstFrame,
                     .PacketIndex = Packet,
-                    .ByteOffset = static_cast<u32>(Packets.size()),
+                    .ByteOffset = static_cast<u32>(Stream.Packets.size()),
                 }
             );
         }
-        if (Packet == asset::PaudioSeekIntervalPackets) {
-            PreloadHeadBytes = static_cast<u32>(Packets.size());
-        }
+        CopyPacketSamples(Audio, FirstFrame, PacketSamples);
         const opus_int32 Bytes = opus_encode_float(
-            Encoder.get(),
-            Frame.data(),
+            &Encoder,
+            PacketSamples.data(),
             static_cast<i32>(FramesPerPacket),
             PacketBuffer.data(),
             static_cast<opus_int32>(PacketBuffer.size())
@@ -219,14 +210,48 @@ core::Result<CookedAudio> CookAudioData(
             );
         }
         const auto Length = static_cast<u16>(Bytes);
-        AppendBytes(Packets, &Length, sizeof(Length));
-        AppendBytes(Packets, PacketBuffer.data(), static_cast<usize>(Bytes));
-        if (Packets.size() > 0xFFFFFFFFu) {
+        AppendBytes(Stream.Packets, &Length, sizeof(Length));
+        AppendBytes(Stream.Packets, PacketBuffer.data(), Length);
+        if (Stream.Packets.size() > 0xFFFFFFFFu) {
             return core::Fail(core::ErrorCode::Unsupported, "encoded audio is too large");
         }
     }
-    if (PreloadHeadBytes == 0u) {
-        PreloadHeadBytes = static_cast<u32>(Packets.size());
+    Stream.PreloadHeadBytes =
+        Stream.SeekTable.size() > 1u ? Stream.SeekTable[1].ByteOffset : static_cast<u32>(Stream.Packets.size());
+    return Stream;
+}
+
+}  // namespace
+
+core::Result<CookedAudio> CookAudioData(
+    const DecodedAudio& Audio,
+    const core::Uuid& SourceHash,
+    const AudioCookOptions& Options
+) {
+    if ((Audio.Channels != 1u && Audio.Channels != 2u) || Audio.Samples.empty() ||
+        (Audio.Samples.size() % Audio.Channels) != 0u) {
+        return core::Fail(
+            core::ErrorCode::InvalidData,
+            std::format("audio must be 1 or 2 channel PCM (got {} channels)", Audio.Channels)
+        );
+    }
+    const core::Result<OpusEncoderOwner> Encoder = MakeOpusEncoder(Audio.Channels, Options.BitrateKbps);
+    if (!Encoder) {
+        return core::Fail(Encoder.error());
+    }
+    opus_int32 Lookahead = 0;
+    opus_encoder_ctl(Encoder->get(), OPUS_GET_LOOKAHEAD(&Lookahead));
+    const auto PreSkip = static_cast<u32>(std::max<opus_int32>(Lookahead, 0));
+    constexpr u32 FramesPerPacket = asset::PaudioOpusFramesPerPacket;
+    const u64 TotalFrames = Audio.GetFrameCount();
+    const u64 WantedPackets = (TotalFrames + PreSkip + FramesPerPacket - 1u) / FramesPerPacket;
+    if (WantedPackets > 0xFFFFFFFFu) {
+        return core::Fail(core::ErrorCode::Unsupported, "audio is too long");
+    }
+    const auto PacketCount = static_cast<u32>(WantedPackets);
+    const core::Result<OpusStream> Stream = EncodePackets(**Encoder, Audio, PacketCount);
+    if (!Stream) {
+        return core::Fail(Stream.error());
     }
 
     const asset::AudioHeaderBinaryDescription Header{
@@ -235,27 +260,31 @@ core::Result<CookedAudio> CookAudioData(
         .EncodingKind = static_cast<u8>(asset::AudioEncodingKind::RawOpus),
         .IsStreaming = 1u,
         .TotalFrames = TotalFrames,
-        .PreSkipSamples = static_cast<u32>(PreSkip),
+        .PreSkipSamples = PreSkip,
         .PreRollMs = asset::PaudioPreRollMs,
-        .SeekTableEntryCount = static_cast<u32>(SeekTable.size()),
-        .PreloadHeadBytes = PreloadHeadBytes,
+        .SeekTableEntryCount = static_cast<u32>(Stream->SeekTable.size()),
+        .PreloadHeadBytes = Stream->PreloadHeadBytes,
     };
     const std::array<asset::AssetChunkWriteInput, 3> Chunks = {{
         {.ChunkId = asset::ChunkAudioHeader, .Payload = core::BytesOf(Header)},
-        {.ChunkId = asset::ChunkAudioSeekTable, .Payload = core::BytesOfArray(SeekTable)},
-        {.ChunkId = asset::ChunkAudioPackets, .Param0 = FramesPerPacket, .Param1 = PacketCount, .Payload = Packets},
+        {.ChunkId = asset::ChunkAudioSeekTable, .Payload = core::BytesOfArray(Stream->SeekTable)},
+        {.ChunkId = asset::ChunkAudioPackets,
+         .Param0 = FramesPerPacket,
+         .Param1 = PacketCount,
+         .Payload = Stream->Packets},
     }};
     core::Result<asset::SerializedAssetContainer> Container =
         asset::SerializeAssetContainer(asset::AssetKind::Audio, SourceHash, Chunks);
     if (!Container) {
         return core::Fail(Container.error().WithContext(".paudio container"));
     }
-    Result.ContainerBytes = std::move(Container->Bytes);
-    Result.ContentHash = Container->ContentHash;
-    Result.TotalFrames = TotalFrames;
-    Result.PacketCount = PacketCount;
-    Result.PreSkipSamples = static_cast<u32>(PreSkip);
-    return Result;
+    CookedAudio Cooked{};
+    Cooked.ContainerBytes = std::move(Container->Bytes);
+    Cooked.ContentHash = Container->ContentHash;
+    Cooked.TotalFrames = TotalFrames;
+    Cooked.PacketCount = PacketCount;
+    Cooked.PreSkipSamples = PreSkip;
+    return Cooked;
 }
 
 core::Result<AudioCookSummary> CookAudioFile(

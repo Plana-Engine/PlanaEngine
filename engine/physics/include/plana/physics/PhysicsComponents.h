@@ -50,7 +50,7 @@ struct RigidBodyRuntimeComponent {
 
     core::Vec3 LinearVelocityMps{0.0f, 0.0f, 0.0f};
     core::Vec3 AngularVelocityRadPerSec{0.0f, 0.0f, 0.0f};
-    bool HasBody = false;
+    bool HadBody = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

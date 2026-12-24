@@ -140,6 +140,11 @@ const core::TypeDescriptor& EditorShellResource::DescribeType() {
             .Field("SaveKeys", &EditorShellResource::SaveKeys)
             .Field("UndoKeys", &EditorShellResource::UndoKeys)
             .Field("RedoKeys", &EditorShellResource::RedoKeys)
+            .Field("CaptureKeys", &EditorShellResource::CaptureKeys)
+            .Field("RecordKeys", &EditorShellResource::RecordKeys)
+            .Field("RecordIcon", &EditorShellResource::RecordIcon)
+            .Field("RecordIconStyle", &EditorShellResource::RecordIconStyle)
+            .Field("RecordTip", &EditorShellResource::RecordTip)
             .Field("UndoDisabled", &EditorShellResource::UndoDisabled)
             .Field("RedoDisabled", &EditorShellResource::RedoDisabled)
             .Field("GizmoMoveOn", &EditorShellResource::GizmoMoveOn)
@@ -286,6 +291,8 @@ const std::vector<core::StringId>& ShellActions() {
         "editor.play_pause"_id,
         "editor.stop"_id,
         "editor.step"_id,
+        "editor.capture"_id,
+        "editor.record"_id,
         "editor.timeline_scrub"_id,
         "editor.timeline_scroll"_id,
         "editor.timeline_to_start"_id,
@@ -561,8 +568,7 @@ std::optional<std::pair<f32, f32>> FindScroll(const world::World& Shell, std::st
     if (Placed == nullptr || Scroll == nullptr) {
         return std::nullopt;
     }
-    const f32 Visible = Placed->SizePixels.y - Placed->BorderPixels.y - Placed->BorderPixels.w;
-    return std::pair{std::max(Placed->ContentSizePixels.y - Visible, 0.0f), Scroll->OffsetPixels.y};
+    return std::pair{Placed->ScrollReachPixels().y, Scroll->OffsetPixels.y};
 }
 
 }  // namespace

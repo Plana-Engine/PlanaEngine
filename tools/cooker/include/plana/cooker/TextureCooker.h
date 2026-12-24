@@ -18,6 +18,9 @@ enum class TextureSemantic : u8 {
     NormalMapLinear = 2,
     LinearData = 3,
     HdrEnvironment = 4,
+    // Linear data whose channels have nothing to do with each other. BC7 holds one line of colors per block part, which
+    // turns such channels into visible squares, so they stay uncompressed.
+    UnrelatedChannels = 5,
 };
 
 struct DecodedImageRgba {

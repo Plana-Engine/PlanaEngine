@@ -23,7 +23,7 @@ powershell -ExecutionPolicy Bypass -File scripts/check/pre_pr_check.ps1  # after
 
 ```bash
 # Claude cloud / Linux
-scripts/cloud/vcpkg.sh cmake --preset headless-debug  # cloud configure (needs PLANA_PACKAGES_TOKEN)
+scripts/cloud/vcpkg.sh cmake --preset headless-debug  # cloud configure (downloads the prebuilt ports and compiler cache)
 cmake --workflow --preset headless-debug
 scripts/check/format.sh  # before committing (clang-format 22)
 ```

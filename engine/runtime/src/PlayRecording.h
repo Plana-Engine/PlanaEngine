@@ -4,11 +4,13 @@
 #include <string>
 #include <vector>
 
+#include "OtherPlayersTickLog.h"
 #include "plana/core/Json.h"
 #include "plana/core/Result.h"
 #include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/runtime/InputTickLog.h"
+#include "plana/world/SceneEditSet.h"
 
 namespace plana::runtime {
 
@@ -17,11 +19,12 @@ struct RecordedStart {
     u64 SimTick = 0;
     std::string ScenePath;
     core::Json Scene = core::Json::MakeObject();
-    core::Json InstanceEdits = core::Json::MakeObject();
+    world::SceneEditSet InstanceEdits;
     core::Json Save;  // null when no save was loaded
     std::vector<std::string> UiScreens;
     core::Json Tuning = core::Json::MakeObject();
     u64 WorldSeed = 0;
+    u32 LocalPlayers = 1;
     core::StringId GameState;
 };
 
@@ -44,6 +47,7 @@ struct UnrepeatedChange {
 struct PlayRecording {
     RecordedStart Start;
     InputTickLog Ticks;
+    OtherPlayersTickLog OtherPlayerTicks;
     std::vector<RepeatedChange> RepeatedChanges;
     std::vector<UnrepeatedChange> UnrepeatedChanges;
     f64 FixedTimestepSec = 0.0;

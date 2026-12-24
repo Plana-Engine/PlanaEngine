@@ -47,7 +47,7 @@ inline constexpr std::array<u32, 3> LocalExposureGridSize{
 inline constexpr usize LocalExposureGridCells =
     static_cast<usize>(LocalExposureGridSize[0]) * LocalExposureGridSize[1] * (LocalExposureGridSize[2] + 1);
 
-static_assert(sizeof(GpuSceneGlobals) == 1280, "GpuSceneGlobals must be 1280 bytes");
+static_assert(sizeof(GpuSceneGlobals) == 1284, "GpuSceneGlobals must be 1284 bytes");
 static_assert(sizeof(GpuMaterialData) == 208, "GpuMaterialData must be 208 bytes");
 static_assert(sizeof(GpuDeformedVertex) == 16, "GpuDeformedVertex must be 16 bytes");
 static_assert(sizeof(DeformPushConstants) == 84, "DeformPushConstants must be 84 bytes");
@@ -75,7 +75,7 @@ static_assert(sizeof(GpuParticleRibbonSegment) == 112, "GpuParticleRibbonSegment
 static_assert(sizeof(GpuParticleEmitter) == 560, "GpuParticleEmitter must be 560 bytes");
 static_assert(sizeof(GpuParticleSpawn) == 64, "GpuParticleSpawn must be 64 bytes");
 static_assert(sizeof(GpuParticleState) == 48, "GpuParticleState must be 48 bytes");
-static_assert(sizeof(ParticleSimulatePushConstants) == 88, "ParticleSimulatePushConstants must be 88 bytes");
+static_assert(sizeof(ParticleSimulatePushConstants) == 92, "ParticleSimulatePushConstants must be 92 bytes");
 static_assert(sizeof(ParticlePushConstants) == 88, "ParticlePushConstants must be 88 bytes");
 static_assert(sizeof(RenderToneCurveSettings) == 68, "ToneCurveSettings in ToneMap.slang must mirror this struct");
 static_assert(sizeof(LocalExposurePushConstants) == 36, "LocalExposurePushConstants must be 36 bytes");

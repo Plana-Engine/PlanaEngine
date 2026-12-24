@@ -5,11 +5,13 @@ add_library(plana_world STATIC
     src/DebugDrawBuffer.cpp
     src/GameResource.cpp
     src/GraphicsSettings.cpp
+    src/PlayerSettings.cpp
     src/Prefab.cpp
     src/PrefabAuthoring.cpp
     src/PrefabHotReload.cpp
     src/SceneEditSet.cpp
     src/SceneSerializer.cpp
+    src/SoundSettings.cpp
     src/SystemScheduler.cpp
     src/TuningFile.cpp
     src/TransformSync.cpp

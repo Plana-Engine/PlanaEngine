@@ -75,7 +75,8 @@
     },
     {
       "type": "Audio",
-      "sound": "game://audio/chaser_sting.wav"
+      "sound": "game://audio/chaser_sting.wav",
+      "sound_category": "Effects"
     }
   ]
 }

@@ -139,8 +139,12 @@ TEST_CASE(
     audio::AudioEngine& Audio = EngineRuntime.GetAudioEngine();
     const u32 SampleRate = Audio.GetSampleRate();
     const auto FrameAudio = static_cast<u64>(std::llround(Config.GetFixedTimestepSec() * SampleRate));
-    const core::Result<audio::AudioStreamHandle> ToneOpened =
-        Audio.OpenStreamFromPcm(std::vector<f32>(static_cast<usize>(SampleRate) * 2u, 0.25f), 2, "movie_test_tone");
+    const core::Result<audio::AudioStreamHandle> ToneOpened = Audio.OpenStreamFromPcm(
+        std::vector<f32>(static_cast<usize>(SampleRate) * 2u, 0.25f),
+        2,
+        audio::SoundCategory::Effects,
+        "movie_test_tone"
+    );
     if (!ToneOpened) {
         FAIL(ToneOpened.error().Message);
     }
@@ -182,7 +186,7 @@ TEST_CASE(
 
     const core::Json Description = plana::test::ReadJsonFile(Directory / "movie.json");
     REQUIRE(Description["frame_count"] == Frames);
-    REQUIRE(Description["dropped_frames"] == WarmupFrames);
+    REQUIRE(Description["frames_not_recorded"] == WarmupFrames);
     REQUIRE(Description["frame_rate"].AsF64() == 60.0);
     REQUIRE(Description["audio_frame_count"] == Frames * FrameAudio);
     REQUIRE(Description["capture_metadata"].IsObject());

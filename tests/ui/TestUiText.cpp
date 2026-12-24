@@ -227,6 +227,22 @@ TEST_CASE("Text lines break at spaces, between Hangul syllables, at line breaks 
     CHECK(Test.Laid(Lines).LineCount == 3u);
 }
 
+TEST_CASE("Hangul words stay whole on one line, and a word wider than the line is cut", "[ui][text]") {
+    TextTestWorld Test;
+    Test.SetStrings(R"({"one": "공격력", "two": "공격력 증가", "long": "공격력증가속도"})");
+    const world::EntityId One = Test.SpawnText("one");
+    Test.Update();
+    const f32 WordWidth = Test.Laid(One).SizePixels.x;
+    const world::EntityId Two = Test.SpawnText("two", WordWidth * 1.5f);
+    const world::EntityId Long = Test.SpawnText("long", WordWidth * 1.5f);
+    Test.Update();
+
+    CHECK(Test.Laid(Two).LineCount == 2u);
+    CHECK(Test.Laid(Two).SizePixels.x == Approx(WordWidth));
+    CHECK(Test.Laid(Long).LineCount == 2u);
+    CHECK(Test.Laid(Long).SizePixels.x > WordWidth);
+}
+
 TEST_CASE("TextLayout aligns lines left, center and right", "[ui][text]") {
     TextTestWorld Test;
     Test.SetStrings(R"({"score": "점수 1,234"})");

@@ -60,7 +60,7 @@ private:
     std::filesystem::path Directory;
     u64 LastFrameSeen = 0;
     u64 FramesWritten = 0;
-    u64 FramesDropped = 0;
+    u64 FramesNotRecorded = 0;
     u64 AudioFramesTaken = 0;
     u64 WrittenAudioFrames = 0;
     u64 AudioLagFrames = 0;

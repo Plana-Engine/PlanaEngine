@@ -272,9 +272,9 @@ const core::TypeDescriptor& ProjectileLauncherComponent::DescribeType() {
             .Field("FirstPersonModel", &ProjectileLauncherComponent::FirstPersonModel)
             .Field("ImpactEffect", &ProjectileLauncherComponent::ImpactEffect)
             .Field("CooldownRemainingSec", &ProjectileLauncherComponent::CooldownRemainingSec)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("ShotsFired", &ProjectileLauncherComponent::ShotsFired)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Build();
     return Descriptor;
 }
@@ -300,7 +300,7 @@ const core::TypeDescriptor& ProjectileComponent::DescribeType() {
             .Field("RemainingLifetimeSec", &ProjectileComponent::RemainingLifetimeSec)
             .Field("ShotNumber", &ProjectileComponent::ShotNumber)
             .Field("FirstHit", &ProjectileComponent::FirstHit)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Build();
     return Descriptor;
 }

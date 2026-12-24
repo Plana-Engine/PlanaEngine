@@ -25,7 +25,7 @@ inline constexpr i32 BehaviorSchemaVersion = 1;
 
 enum class BehaviorCondition : u8 {
     SeesTarget,
-    LostTarget,
+    NotSeenFor,
     HearsNoise,
     Arrived,
     Unreachable,

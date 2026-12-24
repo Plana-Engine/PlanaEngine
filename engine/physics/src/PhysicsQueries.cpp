@@ -27,7 +27,7 @@ NavigationGeometry PhysicsWorld::CollectNavigationGeometry() const {
     core::DVec3 Lowest{std::numeric_limits<f64>::max()};
     core::DVec3 Highest{std::numeric_limits<f64>::lowest()};
     for (const auto& [Entity, Record] : Sim.BodiesByEntity) {
-        if (!IsNavigationGeometry(Record)) {
+        if (!IsNavigationGeometry(Record) || !IsBodyEntityAlive(Sim.Synced, Entity)) {
             continue;
         }
         const JPH::BodyLockRead Lock(Sim.JoltSystem.GetBodyLockInterface(), Record.BodyId);
@@ -147,7 +147,7 @@ RaycastHit PhysicsWorld::RaycastClosest(const RaycastQuery& Query) const {
     }
     const JoltSimulationState& Sim = *Impl->Sim;
     const MaskedObjectLayerFilter LayerFilter(Query.Filter.LayerMask);
-    const QueryBodyExclusionFilter BodyFilter(Query.Filter);
+    const QueryBodyExclusionFilter BodyFilter(Sim.Synced, Query.Filter);
     JPH::RayCastResult Result{};
     if (!Sim.JoltSystem.GetNarrowPhaseQuery()
              .CastRay(*Ray, Result, JPH::BroadPhaseLayerFilter{}, LayerFilter, BodyFilter)) {
@@ -163,7 +163,7 @@ std::vector<RaycastHit> PhysicsWorld::RaycastAll(const RaycastQuery& Query) cons
     }
     const JoltSimulationState& Sim = *Impl->Sim;
     const MaskedObjectLayerFilter LayerFilter(Query.Filter.LayerMask);
-    const QueryBodyExclusionFilter BodyFilter(Query.Filter);
+    const QueryBodyExclusionFilter BodyFilter(Sim.Synced, Query.Filter);
     JPH::RayCastSettings RaySettings{};
     RaySettings.mBackFaceModeTriangles = JPH::EBackFaceMode::CollideWithBackFaces;
     JPH::AllHitCollisionCollector<JPH::CastRayCollector> Collector;
@@ -211,7 +211,7 @@ void CastShape(
     CastSettings.mBackFaceModeConvex = JPH::EBackFaceMode::CollideWithBackFaces;
     CastSettings.mBackFaceModeTriangles = JPH::EBackFaceMode::CollideWithBackFaces;
     const MaskedObjectLayerFilter LayerFilter(Filter.LayerMask);
-    const QueryBodyExclusionFilter BodyFilter(Filter);
+    const QueryBodyExclusionFilter BodyFilter(Sim.Synced, Filter);
     Sim.JoltSystem.GetNarrowPhaseQuery()
         .CastShape(Cast, CastSettings, Start, Collector, JPH::BroadPhaseLayerFilter{}, LayerFilter, BodyFilter);
 }
@@ -298,7 +298,7 @@ void CastShape(
     const JoltSimulationState& Sim = *State.Sim;
     const JPH::RVec3 BaseOffset = ToJoltRVec3(BasePosition);
     const MaskedObjectLayerFilter LayerFilter(Filter.LayerMask);
-    const QueryBodyExclusionFilter BodyFilter(Filter);
+    const QueryBodyExclusionFilter BodyFilter(Sim.Synced, Filter);
     Sim.JoltSystem.GetNarrowPhaseQuery().CollideShape(
         &ProbeShape,
         JPH::Vec3::sReplicate(1.0f),

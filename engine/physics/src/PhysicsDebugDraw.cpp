@@ -22,13 +22,12 @@ void DrawWireCircle(
     const core::Vec4& Color,
     u32 Segments = 16
 ) {
-    constexpr f32 TwoPi = glm::two_pi<f32>();
+    const auto PointAt = [&](u32 Index) {
+        const f32 AngleRad = glm::two_pi<f32>() * static_cast<f32>(Index) / static_cast<f32>(Segments);
+        return Center.Translated((AxisA * std::cos(AngleRad) + AxisB * std::sin(AngleRad)) * Radius);
+    };
     for (u32 Index = 0; Index < Segments; ++Index) {
-        const f32 Angle0 = TwoPi * static_cast<f32>(Index) / static_cast<f32>(Segments);
-        const f32 Angle1 = TwoPi * static_cast<f32>(Index + 1u) / static_cast<f32>(Segments);
-        const core::Vec3 Offset0 = (AxisA * std::cos(Angle0) + AxisB * std::sin(Angle0)) * Radius;
-        const core::Vec3 Offset1 = (AxisA * std::cos(Angle1) + AxisB * std::sin(Angle1)) * Radius;
-        OutDebug.AddLine(Center.Translated(Offset0), Center.Translated(Offset1), Color, true, 1);
+        OutDebug.AddLine(PointAt(Index), PointAt(Index + 1u), Color, true, 1);
     }
 }
 

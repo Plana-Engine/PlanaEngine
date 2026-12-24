@@ -109,7 +109,7 @@ const core::TypeDescriptor& RigidBodyRuntimeComponent::DescribeType() {
             .Describe("World-space linear velocity [vx, vy, vz] in m/s")
             .Field("AngularVelocityRadPerSec", &RigidBodyRuntimeComponent::AngularVelocityRadPerSec)
             .Describe("World-space angular velocity [wx, wy, wz] in rad/s")
-            .Field("HasBody", &RigidBodyRuntimeComponent::HasBody)
+            .Field("HadBody", &RigidBodyRuntimeComponent::HadBody)
             .Describe("Physics has made the body: a body made again keeps these velocities")
             .Build();
     return Descriptor;

@@ -61,13 +61,14 @@ void Runtime::CaptureKeyframeIfDue() {
             .Tick = Recording.Recorded.Ticks.GetTickCount(),
             .SimTimeSec = Recording.SimTimeSec,
             .SimTicksExecuted = Self->Stats.SimTicksExecuted,
+            .LocalPlayers = Self->LocalPlayers,
             .RepeatedChanges = Recording.Recorded.RepeatedChanges.size(),
             .World = *std::move(World),
             .Physics = *std::move(Physics),
             .Animation = Self->Animation.CaptureSnapshot(),
             .Navigation = *std::move(Navigation),
             .SoundDraws = Self->Sounds.GetDrawCount(),
-            .UiScreens = Self->Ui != nullptr ? Self->Ui->GetOpenScreens() : std::vector<std::string>{},
+            .UiScreens = Self->Ui->GetOpenScreens(),
             .UiScreenChanges = Self->UiScreenChanges,
             .ParticlesGoneAtSec = Recording.SimTimeSec + ParticleLifetimeSec,
         })
@@ -104,6 +105,7 @@ core::Result<void> Runtime::RestoreKeyframe(usize Index) {
     Self->Stepper.Reset();
     Self->Pacer.Reset();
     Self->Stats.SimTicksExecuted = Saved.SimTicksExecuted;
+    SetLocalPlayers(Saved.LocalPlayers);
     if (auto* const Particles = Self->ActiveWorld.TryGetResource<particles::ParticleInstances>()) {
         Self->Particles.DropDrawnParticles(*Particles);
     }
@@ -134,6 +136,7 @@ std::optional<usize> Runtime::RestoreKeyframeBefore(u64 EndTick) {
     const Impl::Keyframe& From = *Rewind.Keyframes[*Found];
     PlayRecording UntilKeyframe = *Rewind.Recorded;
     UntilKeyframe.Ticks.KeepFirst(From.Tick);
+    UntilKeyframe.OtherPlayerTicks.KeepFirst(From.Tick);
     UntilKeyframe.RepeatedChanges.resize(From.RepeatedChanges);
     UntilKeyframe.UnrepeatedChanges.clear();
     Self->Recording = Impl::InputRecordingState{

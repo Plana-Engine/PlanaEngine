@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "AgentToolParams.h"
+#include "EntityLinkNames.h"
 #include "WorldEditor.h"
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/core/Json.h"
@@ -34,7 +35,7 @@ const core::TypeDescriptor& PrefabSpawnParams::DescribeType() {
             .Field("Uuid", &PrefabSpawnParams::Uuid)
             .Describe("The root's uuid; empty picks a new random one")
             .Field("Parent", &PrefabSpawnParams::Parent)
-            .Describe("The parent entity's uuid")
+            .Describe("The parent entity, by name or uuid")
             .Field("Position", &PrefabSpawnParams::Position)
             .Field("LookAt", &PrefabSpawnParams::LookAt)
             .Build();
@@ -56,7 +57,7 @@ const core::TypeDescriptor& PrefabThumbnailParams::DescribeType() {
     static const core::TypeDescriptor Descriptor = core::TypeBuilder<PrefabThumbnailParams>()
                                                        .Field("Prefab", &PrefabThumbnailParams::Prefab)
                                                        .Required()
-                                                       .Field("OutputPath", &PrefabThumbnailParams::OutputPath)
+                                                       .Field("Path", &PrefabThumbnailParams::Path)
                                                        .Required()
                                                        .Describe("Such as 'capture/thumbnails/<name>.png'")
                                                        .Build();
@@ -74,14 +75,13 @@ core::Result<core::Json> EditorCommandRegistry::HandlePrefabSpawn(
         return core::Fail(core::ErrorCode::InvalidData, "invalid 'uuid' format (expected non-zero 8-4-4-4-12 hex)");
     }
     Spawn.Options.Name = Params.Name;
-    Spawn.Options.Parent.Id = core::Uuid::Parse(Params.Parent).value_or(core::Uuid{});
-    if (!Params.Parent.empty() && !Spawn.Options.Parent.Id.IsValid()) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            "invalid 'parent' format (expected the parent entity's uuid, 8-4-4-4-12 hex)"
-        );
+    if (!Params.Parent.empty()) {
+        core::Result<core::Uuid> Parent = ReadEntityLink(Editor.GetWorld(), Params.Parent);
+        if (!Parent) {
+            return core::Fail(std::move(Parent).error().WithContext("parent"));
+        }
+        Spawn.Options.Parent.Id = *Parent;
     }
-
     if (Params.Position.has_value()) {
         Spawn.Options.Position = *Params.Position;
     }
@@ -101,7 +101,7 @@ core::Result<core::Json> EditorCommandRegistry::HandlePrefabSpawn(
         Spawn.RootUuid.ToString(),
         EntityUuids.Size()
     );
-    core::Json Response = WorldRef.SerializeEntity(*Root, core::FieldFilter::All);
+    core::Json Response = DescribeEntity(WorldRef, *Root);
     Response["prefab"] = Spawn.Prefab.GetPath();
     Response["entity_uuids"] = std::move(EntityUuids);
     return Response;
@@ -110,11 +110,11 @@ core::Result<core::Json> EditorCommandRegistry::HandlePrefabSpawn(
 core::Result<core::Json> EditorCommandRegistry::HandlePrefabThumbnail(const PrefabThumbnailParams& Params) {
     world::World& WorldRef = TargetRuntime.GetWorld();
     const std::string& PrefabText = Params.Prefab;
-    const std::string& OutputPath = Params.OutputPath;
+    const std::string& OutputPath = Params.Path;
     if (PrefabText.empty() || OutputPath.empty()) {
         return core::Fail(
             core::ErrorCode::InvalidData,
-            "'prefab' (a prefab path) and 'output_path' (such as 'capture/thumbnails/<name>.png') are required"
+            "'prefab' (a prefab path) and 'path' (such as 'capture/thumbnails/<name>.png') are required"
         );
     }
     if (!TargetRuntime.IsGraphicsActive()) {
@@ -127,7 +127,7 @@ core::Result<core::Json> EditorCommandRegistry::HandlePrefabThumbnail(const Pref
     if (!Camera.IsValid()) {
         return core::Fail(
             core::ErrorCode::Refused,
-            "the scene has no camera to frame the prefab; load engine://scenes/prefab_thumbnail.scene.json"
+            "the scene has no camera to frame the prefab; load engine://editor/scenes/prefab_thumbnail.scene.json"
         );
     }
     core::Result<std::string> ResolvedOutput = ResolveAgentCapturePngPath(TargetRuntime, OutputPath);
@@ -174,7 +174,7 @@ core::Result<core::Json> EditorCommandRegistry::HandlePrefabThumbnail(const Pref
     }
     return core::Json{
         {"prefab", Spawn.Prefab.GetPath()},
-        {"output_path", *ResolvedOutput},
+        {"path", *ResolvedOutput},
         {"width", Image.Width},
         {"height", Image.Height},
         {"bounds_min", {Bounds.Min.x, Bounds.Min.y, Bounds.Min.z}},

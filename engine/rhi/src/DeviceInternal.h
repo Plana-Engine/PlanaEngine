@@ -32,9 +32,12 @@
 
 #include <array>
 #include <mutex>
+#include <optional>
 #include <string>
+#include <variant>
 #include <vector>
 
+#include "HandleTable.h"
 #include "plana/rhi/Device.h"
 
 namespace plana::rhi {
@@ -45,9 +48,22 @@ struct SyncAccessInfo {
     VkImageLayout ImageLayout = VK_IMAGE_LAYOUT_UNDEFINED;
 };
 
+[[nodiscard]] bool HasExtension(const std::vector<VkExtensionProperties>& Extensions, const char* Name);
+[[nodiscard]] std::vector<VkExtensionProperties> EnumerateDeviceExtensions(VkPhysicalDevice PhysicalDevice);
+// The Vulkan version, features and extensions the engine cannot do without.
+[[nodiscard]] bool MeetsRequirements(VkPhysicalDevice Candidate, bool NeedsSwapchain);
+
 [[nodiscard]] VkFormat ToVkFormat(Format PixelFormat) noexcept;
 [[nodiscard]] Format FromVkFormat(VkFormat PixelFormat) noexcept;
 [[nodiscard]] SyncAccessInfo MapResourceState(ResourceState State, bool IsDepth, bool IsSourceBarrier) noexcept;
+
+struct BufferObject {
+    VkBuffer Buffer = VK_NULL_HANDLE;
+    VmaAllocation Allocation = VK_NULL_HANDLE;
+    void* MappedData = nullptr;
+    BufferDescription Description{};
+    VkDeviceAddress DeviceAddress = 0;
+};
 
 struct SubresourceImageView {
     u32 MipLevel = 0;
@@ -55,17 +71,7 @@ struct SubresourceImageView {
     VkImageView View = VK_NULL_HANDLE;
 };
 
-struct BufferSlot {
-    VkBuffer Buffer = VK_NULL_HANDLE;
-    VmaAllocation Allocation = VK_NULL_HANDLE;
-    VmaAllocationInfo AllocationInfo{};
-    BufferDescription Description{};
-    VkDeviceAddress DeviceAddress = 0;
-    u32 Generation = 1;
-    bool Alive = false;
-};
-
-struct TextureSlot {
+struct TextureObject {
     VkImage Image = VK_NULL_HANDLE;
     VkImageView View = VK_NULL_HANDLE;
     VkImageView DepthOnlySampleView = VK_NULL_HANDLE;
@@ -74,89 +80,26 @@ struct TextureSlot {
     TextureDescription Description{};
     VkFormat NativeFormat = VK_FORMAT_UNDEFINED;
     VkImageAspectFlags AspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
-    u32 Generation = 1;
-    bool Alive = false;
-
-    [[nodiscard]] VkImageView GetSampledView() const noexcept {
-        return DepthOnlySampleView != VK_NULL_HANDLE ? DepthOnlySampleView : View;
-    }
-
-    [[nodiscard]] VkImageLayout GetSampledLayout() const noexcept {
-        if (HasStencilAspect(Description.PixelFormat)) {
-            return VK_IMAGE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
-        }
-        return IsDepthFormat(Description.PixelFormat) ? VK_IMAGE_LAYOUT_DEPTH_READ_ONLY_OPTIMAL
-                                                      : VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
-    }
-
-    [[nodiscard]] VkImageView GetOrCreateSubView(VkDevice LogicalDevice, u32 MipLevel, u32 ArrayLayer) {
-        for (const SubresourceImageView& Entry : SubViews) {
-            if (Entry.MipLevel == MipLevel && Entry.ArrayLayer == ArrayLayer) {
-                return Entry.View;
-            }
-        }
-
-        VkImageViewCreateInfo ViewInfo{};
-        ViewInfo.sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO;
-        ViewInfo.image = Image;
-        ViewInfo.viewType = VK_IMAGE_VIEW_TYPE_2D;
-        ViewInfo.format = NativeFormat;
-        ViewInfo.subresourceRange.aspectMask = AspectMask;
-        ViewInfo.subresourceRange.baseMipLevel = MipLevel;
-        ViewInfo.subresourceRange.levelCount = 1;
-        ViewInfo.subresourceRange.baseArrayLayer = ArrayLayer;
-        ViewInfo.subresourceRange.layerCount = 1;
-
-        VkImageView CreatedView = VK_NULL_HANDLE;
-        if (vkCreateImageView(LogicalDevice, &ViewInfo, nullptr, &CreatedView) != VK_SUCCESS) {
-            return View;
-        }
-        SubViews.push_back(
-            SubresourceImageView{
-                .MipLevel = MipLevel,
-                .ArrayLayer = ArrayLayer,
-                .View = CreatedView,
-            }
-        );
-        return CreatedView;
-    }
 };
 
-struct SamplerSlot {
+struct SamplerObject {
     VkSampler Sampler = VK_NULL_HANDLE;
     SamplerDescription Description{};
-    u32 Generation = 1;
-    bool Alive = false;
 };
 
-struct ShaderSlot {
+struct ShaderObject {
     VkShaderModule Module = VK_NULL_HANDLE;
     ShaderStage Stage = ShaderStage::Vertex;
-    std::string EntryPoint = "main";
-    std::string DebugName;
-    u32 Generation = 1;
-    bool Alive = false;
+    std::string EntryPoint;
 };
 
-struct PipelineSlot {
+struct PipelineObject {
     VkPipeline Pipeline = VK_NULL_HANDLE;
     VkPipelineLayout Layout = VK_NULL_HANDLE;
     u32 PushConstantBytes = 0;
-    std::string DebugName;
-    u32 Generation = 1;
-    bool Alive = false;
 };
 
-struct ComputePipelineSlot {
-    VkPipeline Pipeline = VK_NULL_HANDLE;
-    VkPipelineLayout Layout = VK_NULL_HANDLE;
-    u32 PushConstantBytes = 0;
-    std::string DebugName;
-    u32 Generation = 1;
-    bool Alive = false;
-};
-
-struct AccelerationStructureSlot {
+struct AccelerationStructureObject {
     VkAccelerationStructureKHR Structure = VK_NULL_HANDLE;
     VkDeviceAddress Address = 0;
     BufferHandle StorageBuffer{};
@@ -165,45 +108,39 @@ struct AccelerationStructureSlot {
     BottomLevelDescription BottomLevel{};
     u32 MaxInstances = 0;
     std::array<BufferHandle, 2> InstanceBuffers{};
-    u32 Generation = 1;
-    bool Alive = false;
 };
 
-enum class DeferredResourceKind : u8 {
-    Buffer = 0,
-    Texture = 1,
-    Sampler = 2,
-    Shader = 3,
-    Pipeline = 4,
-    AccelerationStructure = 5,
+// One array of the descriptor set that every shader sees. An index into it is what shaders get in push constants.
+struct BindlessTable {
+    u32 Binding = 0;
+    VkDescriptorType Type = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    u32 Capacity = 0;
+    std::vector<bool> Registered;
+    std::vector<u32> FreeIndices;
+
+    [[nodiscard]] bool IsRegistered(u32 Index) const noexcept {
+        return Index < Registered.size() && Registered[Index];
+    }
 };
 
-struct DeferredDeletionEntry {
+struct BindlessSlot {
+    BindlessTable* Table = nullptr;
+    u32 Index = 0;
+};
+
+using RetiredObject = std::variant<
+    BufferObject,
+    TextureObject,
+    SamplerObject,
+    ShaderObject,
+    PipelineObject,
+    AccelerationStructureObject,
+    BindlessSlot>;
+
+// The GPU may still use the object until the timeline semaphore reaches the value.
+struct PendingRelease {
     u64 RetireTimelineValue = 0;
-    DeferredResourceKind Kind = DeferredResourceKind::Buffer;
-    VkBuffer Buffer = VK_NULL_HANDLE;
-    VkImage Image = VK_NULL_HANDLE;
-    VkImageView MainView = VK_NULL_HANDLE;
-    std::vector<VkImageView> ExtraViews;
-    VmaAllocation Allocation = VK_NULL_HANDLE;
-    VkSampler Sampler = VK_NULL_HANDLE;
-    VkShaderModule ShaderModule = VK_NULL_HANDLE;
-    VkPipeline Pipeline = VK_NULL_HANDLE;
-    VkPipelineLayout PipelineLayout = VK_NULL_HANDLE;
-    VkAccelerationStructureKHR AccelerationStructure = VK_NULL_HANDLE;
-};
-
-enum class BindlessDomain : u8 {
-    Texture2D = 0,
-    StorageBuffer = 1,
-    Cubemap = 2,
-    ShadowArray = 3,
-};
-
-struct DeferredBindlessFreeEntry {
-    u64 RetireTimelineValue = 0;
-    BindlessDomain Domain = BindlessDomain::Texture2D;
-    u32 SlotIndex = 0;
+    RetiredObject Object;
 };
 
 struct TimestampScopeRecord {
@@ -221,12 +158,14 @@ struct FrameSyncSlot {
     VkSemaphore ImageAvailableSemaphore = VK_NULL_HANDLE;
     VkQueryPool TimestampPool = VK_NULL_HANDLE;
     u32 NextTimestampQuery = 0;
-    u32 OpenScopeQuery = 0xFFFFFFFFu;
-    std::string OpenScopeName;
+    std::optional<TimestampScopeRecord> OpenTimestampScope;
     std::vector<TimestampScopeRecord> TimestampScopes;
-    bool TimestampsSubmitted = false;
-    bool TimestampsHarvested = true;
-    u64 TimelineTargetValue = 0;
+    bool HasUnreadTimestamps = false;
+};
+
+struct SwapchainImage {
+    VkImage Image = VK_NULL_HANDLE;
+    VkSemaphore RenderFinished = VK_NULL_HANDLE;
 };
 
 struct DeviceImplState {
@@ -258,46 +197,27 @@ struct DeviceImplState {
     VkDescriptorSetLayout BindlessLayout = VK_NULL_HANDLE;
     VkDescriptorSet BindlessSet = VK_NULL_HANDLE;
 
-    u32 MaxBindlessTextures = 0;
-    u32 NextBindlessTextureSlot = 0;
-    std::vector<u32> FreeBindlessTextureSlots;
-    std::vector<u8> BindlessTextureAlive;
+    BindlessTable BindlessTextures{.Binding = 0};
+    BindlessTable BindlessBuffers{.Binding = 1, .Type = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER};
+    BindlessTable BindlessCubemaps{.Binding = 2};
+    BindlessTable BindlessShadowArrays{.Binding = 3};
+    static constexpr u32 SceneAccelerationStructureBinding = 4;
 
-    u32 MaxBindlessBuffers = 0;
-    u32 NextBindlessBufferSlot = 0;
-    std::vector<u32> FreeBindlessBufferSlots;
-    std::vector<u8> BindlessBufferAlive;
-
-    u32 MaxBindlessCubemaps = 0;
-    u32 NextBindlessCubemapSlot = 0;
-    std::vector<u32> FreeBindlessCubemapSlots;
-    std::vector<u8> BindlessCubemapAlive;
-
-    u32 MaxBindlessShadowArrays = 0;
-    u32 NextBindlessShadowArraySlot = 0;
-    std::vector<u32> FreeBindlessShadowArraySlots;
-    std::vector<u8> BindlessShadowArrayAlive;
-
-    std::vector<DeferredDeletionEntry> PendingDeletions;
-    std::vector<DeferredBindlessFreeEntry> PendingBindlessFrees;
+    std::vector<PendingRelease> PendingReleases;
     u64 TotalGarbageCollected = 0;
     u64 WaitIdleCount = 0;
 
     VkSwapchainKHR Swapchain = VK_NULL_HANDLE;
-    VkFormat SwapchainVkFormat = VK_FORMAT_UNDEFINED;
-    Format SwapchainRhiFormat = Format::Undefined;
+    Format SwapchainFormat = Format::Undefined;
     u32 SwapchainWidth = 0;
     u32 SwapchainHeight = 0;
-    std::vector<VkImage> SwapchainImages;
-    std::vector<VkImageView> SwapchainViews;
-    std::vector<VkSemaphore> SwapchainRenderFinishedSemaphores;
-    std::vector<bool> SwapchainImageReadyToPresent;
+    std::vector<SwapchainImage> SwapchainImages;
 
     std::array<FrameSyncSlot, MaxFramesInFlight> Frames{};
     u32 CurrentFrameSlot = 0;
     u32 LastSubmittedFrameSlot = 0;
-    u32 AcquiredSwapchainImageIndex = 0;
-    bool SwapchainImageAcquired = false;
+    std::optional<u32> AcquiredSwapchainImage;
+    bool AcquiredImageReadyToPresent = false;
     bool FrameActive = false;
     bool SwapchainNeedsRecreate = false;
     bool DeviceLost = false;
@@ -305,99 +225,35 @@ struct DeviceImplState {
     f64 LastGpuFrameTimeMs = 0.0;
     std::vector<GpuPassTiming> LastGpuPassTimings;
 
-    std::vector<BufferSlot> Buffers;
-    std::vector<u32> FreeBufferIndices;
-
-    std::vector<TextureSlot> Textures;
-    std::vector<u32> FreeTextureIndices;
-
-    std::vector<SamplerSlot> Samplers;
-    std::vector<u32> FreeSamplerIndices;
-
-    std::vector<ShaderSlot> Shaders;
-    std::vector<u32> FreeShaderIndices;
-
-    std::vector<PipelineSlot> Pipelines;
-    std::vector<u32> FreePipelineIndices;
-
-    std::vector<ComputePipelineSlot> ComputePipelines;
-    std::vector<u32> FreeComputePipelineIndices;
-
-    std::vector<AccelerationStructureSlot> AccelerationStructures;
-    std::vector<u32> FreeAccelerationStructureIndices;
+    HandleTable<BufferHandle, BufferObject> Buffers;
+    HandleTable<TextureHandle, TextureObject> Textures;
+    HandleTable<SamplerHandle, SamplerObject> Samplers;
+    HandleTable<ShaderHandle, ShaderObject> Shaders;
+    HandleTable<GraphicsPipelineHandle, PipelineObject> GraphicsPipelines;
+    HandleTable<ComputePipelineHandle, PipelineObject> ComputePipelines;
+    HandleTable<AccelerationStructureHandle, AccelerationStructureObject> AccelerationStructures;
     u32 ScratchAlignmentBytes = 256;
 
     mutable std::mutex ValidationMutex;
     ValidationStats Validation{};
 
+    [[nodiscard]] FrameSyncSlot& CurrentFrame() noexcept {
+        return Frames[CurrentFrameSlot];
+    }
+
+    // The value the GPU has reached: everything that retired at it or before can go.
+    [[nodiscard]] u64 GetCompletedTimelineValue() const noexcept {
+        u64 Value = 0;
+        if (TimelineSemaphore == VK_NULL_HANDLE ||
+            vkGetSemaphoreCounterValue(LogicalDevice, TimelineSemaphore, &Value) != VK_SUCCESS) {
+            return 0;
+        }
+        return Value;
+    }
+
+    // The value the timeline reaches when the GPU has finished all work recorded so far.
     [[nodiscard]] u64 GetSafeRetireTimelineValue() const noexcept {
         return FrameActive ? (NextTimelineValue + 1ULL) : NextTimelineValue;
-    }
-
-    [[nodiscard]] const BufferSlot* FindBuffer(BufferHandle Handle) const noexcept {
-        if (!Handle.IsValid() || Handle.Index >= Buffers.size()) {
-            return nullptr;
-        }
-        const BufferSlot& Slot = Buffers[Handle.Index];
-        return (Slot.Alive && Slot.Generation == Handle.Generation) ? &Slot : nullptr;
-    }
-
-    [[nodiscard]] const TextureSlot* FindTexture(TextureHandle Handle) const noexcept {
-        if (!Handle.IsValid() || Handle.Index >= Textures.size()) {
-            return nullptr;
-        }
-        const TextureSlot& Slot = Textures[Handle.Index];
-        return (Slot.Alive && Slot.Generation == Handle.Generation) ? &Slot : nullptr;
-    }
-
-    [[nodiscard]] TextureSlot* FindTextureMutable(TextureHandle Handle) noexcept {
-        if (!Handle.IsValid() || Handle.Index >= Textures.size()) {
-            return nullptr;
-        }
-        TextureSlot& Slot = Textures[Handle.Index];
-        return (Slot.Alive && Slot.Generation == Handle.Generation) ? &Slot : nullptr;
-    }
-
-    [[nodiscard]] const SamplerSlot* FindSampler(SamplerHandle Handle) const noexcept {
-        if (!Handle.IsValid() || Handle.Index >= Samplers.size()) {
-            return nullptr;
-        }
-        const SamplerSlot& Slot = Samplers[Handle.Index];
-        return (Slot.Alive && Slot.Generation == Handle.Generation) ? &Slot : nullptr;
-    }
-
-    [[nodiscard]] const ShaderSlot* FindShader(ShaderHandle Handle) const noexcept {
-        if (!Handle.IsValid() || Handle.Index >= Shaders.size()) {
-            return nullptr;
-        }
-        const ShaderSlot& Slot = Shaders[Handle.Index];
-        return (Slot.Alive && Slot.Generation == Handle.Generation) ? &Slot : nullptr;
-    }
-
-    [[nodiscard]] const PipelineSlot* FindPipeline(GraphicsPipelineHandle Handle) const noexcept {
-        if (!Handle.IsValid() || Handle.Index >= Pipelines.size()) {
-            return nullptr;
-        }
-        const PipelineSlot& Slot = Pipelines[Handle.Index];
-        return (Slot.Alive && Slot.Generation == Handle.Generation) ? &Slot : nullptr;
-    }
-
-    [[nodiscard]] const AccelerationStructureSlot* FindAccelerationStructure(
-        AccelerationStructureHandle Handle
-    ) const noexcept {
-        if (!Handle.IsValid() || Handle.Index >= AccelerationStructures.size()) {
-            return nullptr;
-        }
-        const AccelerationStructureSlot& Slot = AccelerationStructures[Handle.Index];
-        return (Slot.Alive && Slot.Generation == Handle.Generation) ? &Slot : nullptr;
-    }
-
-    [[nodiscard]] const ComputePipelineSlot* FindComputePipeline(ComputePipelineHandle Handle) const noexcept {
-        if (!Handle.IsValid() || Handle.Index >= ComputePipelines.size()) {
-            return nullptr;
-        }
-        const ComputePipelineSlot& Slot = ComputePipelines[Handle.Index];
-        return (Slot.Alive && Slot.Generation == Handle.Generation) ? &Slot : nullptr;
     }
 };
 
@@ -416,10 +272,36 @@ struct Device::ImplState : DeviceImplState {};
     VkBufferUsageFlags Usage
 );
 
-void DestroySwapchainResources(DeviceImplState& State);
+// Null when Vulkan refuses it.
+[[nodiscard]] VkSemaphore CreateBinarySemaphore(const DeviceImplState& State);
+
+void DestroySwapchain(DeviceImplState& State);
 [[nodiscard]] bool CreateOrRecreateSwapchain(DeviceImplState& State, u32 RequestedWidth, u32 RequestedHeight);
 
-void DestroyDeferredEntryNow(DeviceImplState& State, DeferredDeletionEntry& Entry);
-u32 FlushDeferredGarbage(DeviceImplState& State, u64 CompletedTimelineValue, bool ForceAll);
+inline constexpr VkImageSubresourceRange FirstColorSubresource{
+    .aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
+    .baseMipLevel = 0,
+    .levelCount = 1,
+    .baseArrayLayer = 0,
+    .layerCount = 1,
+};
+
+void RecordImageBarrier(
+    VkCommandBuffer Command,
+    VkImage Image,
+    const VkImageSubresourceRange& Range,
+    const SyncAccessInfo& Source,
+    const SyncAccessInfo& Destination
+);
+
+[[nodiscard]] constexpr u64 AlignUp(u64 Value, u64 Alignment) noexcept {
+    return ((Value + Alignment - 1ULL) / Alignment) * Alignment;
+}
+[[nodiscard]] VkExtent3D GetMipExtent(const TextureDescription& Description, u32 MipLevel) noexcept;
+
+void DestroyObject(DeviceImplState& State, const RetiredObject& Object);
+// Destroys the object as soon as the GPU can no longer use it, which may be now.
+void Retire(DeviceImplState& State, RetiredObject Object);
+u32 DestroyRetiredUpTo(DeviceImplState& State, u64 CompletedTimelineValue);
 
 }  // namespace plana::rhi

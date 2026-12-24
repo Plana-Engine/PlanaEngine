@@ -39,6 +39,18 @@ class CaptureInfoTest(unittest.TestCase):
             )
             self.assertEqual(capture_info.main([path]), 0)
 
+    def test_reads_recording_metadata(self):
+        text = b'{"version": 2, "recording": {"frames": 3}}'
+        with tempfile.TemporaryDirectory() as folder:
+            path = os.path.join(folder, "play.mp4")
+            boxes = struct.pack(">I", 12) + b"ftypisom" + struct.pack(">IIQ", 1, 0x6D646174, 20) + b"data"
+            with open(path, "wb") as handle:
+                handle.write(boxes)
+            self.assertIsNone(capture_info.read_capture_metadata(path))
+            with open(path, "ab") as handle:
+                handle.write(struct.pack(">I", 24 + len(text)) + b"uuid" + capture_info.MP4_OWNER + text)
+            self.assertEqual(capture_info.read_capture_metadata(path)["recording"], {"frames": 3})
+
     def test_png_without_metadata(self):
         with tempfile.TemporaryDirectory() as folder:
             path = os.path.join(folder, "plain.png")

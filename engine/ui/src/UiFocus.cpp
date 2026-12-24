@@ -3,6 +3,7 @@
 #include <limits>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -285,8 +286,7 @@ void ScrollBy(FocusWorld& World, world::EntityId Entity, f32 Pixels) {
     if (Scroll == nullptr || Placed == nullptr) {
         return;
     }
-    const f32 Visible = Placed->SizePixels.y - Placed->BorderPixels.y - Placed->BorderPixels.w;
-    const f32 Reach = std::max(Placed->ContentSizePixels.y - Visible, 0.0f) / PixelsPerUnit(World);
+    const f32 Reach = Placed->ScrollReachPixels().y / PixelsPerUnit(World);
     Scroll->OffsetPixels.y = std::clamp(Scroll->OffsetPixels.y + Pixels, 0.0f, Reach);
 }
 
@@ -331,11 +331,12 @@ bool ScrollByWheel(
 }
 
 f32 PixelsToShow(const NodeRuntimeComponent& Item, const NodeRuntimeComponent& View) {
-    const f32 ViewTop = View.PositionPixels.y + View.BorderPixels.y;
-    const f32 ViewBottom = View.PositionPixels.y + View.SizePixels.y - View.BorderPixels.w;
+    const NodeArea Shown = View.InsideBorder();
+    const f32 ViewTop = Shown.MinPixels.y;
+    const f32 ViewBottom = Shown.MaxPixels().y;
     const f32 ItemTop = Item.PositionPixels.y;
     const f32 ItemBottom = ItemTop + Item.SizePixels.y;
-    if (ItemTop < ViewTop || ItemBottom - ItemTop > ViewBottom - ViewTop) {
+    if (ItemTop < ViewTop || Item.SizePixels.y > Shown.SizePixels.y) {
         return ItemTop - ViewTop;
     }
     return std::max(ItemBottom - ViewBottom, 0.0f);
@@ -476,8 +477,7 @@ world::EntityId FindFirst(FocusWorld& World, const InputTargets& Targets) {
     World.Each<ButtonComponent, NodeRuntimeComponent>(
         [&](world::EntityId Entity, const ButtonComponent&, const NodeRuntimeComponent& Placed) {
             const core::Vec2 Position = Placed.PositionPixels;
-            const bool Earlier =
-                Position.y < FirstPosition.y || (Position.y == FirstPosition.y && Position.x < FirstPosition.x);
+            const bool Earlier = std::tie(Position.y, Position.x) < std::tie(FirstPosition.y, FirstPosition.x);
             if (CanFocus(World, Targets, Entity) && (!First.IsValid() || Earlier)) {
                 First = Entity;
                 FirstPosition = Position;

@@ -296,71 +296,75 @@ def snapshot_metrics(commit: str, duplicates) -> tuple[dict, float | None]:
         shutil.rmtree(folder, ignore_errors=True)
 
 
-def collect(bucket: str, count: int, with_duplicates: bool) -> list[Period]:
-    repo = (
-        subprocess.run(
-            ["gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"],
-            capture_output=True,
-            encoding="utf-8",
-            check=False,
-        ).stdout.strip()
-        or git("remote", "get-url", "origin").strip().removesuffix(".git").split("github.com/")[-1]
-    )
-    today = period_start(datetime.datetime.now(datetime.timezone.utc), bucket)
-    starts = [today - period_length(bucket) * i for i in reversed(range(count))]
-    periods = {s: Period(s) for s in starts}
-    first_day = starts[0]
+def repository_name() -> str:
+    """owner/name on GitHub."""
+    viewed = subprocess.run(
+        ["gh", "repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"],
+        capture_output=True,
+        encoding="utf-8",
+        check=False,
+    ).stdout.strip()
+    return viewed or git("remote", "get-url", "origin").strip().removesuffix(".git").split("github.com/")[-1]
 
-    git(
-        "fetch",
-        "--quiet",
-        "origin",
-        "+refs/pull/*/head:refs/remotes/pull/*",
-        "+refs/heads/main:refs/remotes/origin/main",
-    )
-    pulls = gh_pages(f"repos/{repo}/pulls?state=all&sort=created&direction=desc")
-    by_number = {p["number"]: p for p in pulls}
+
+def read_runs(repo: str, first_day: datetime.date, last_day: datetime.date) -> list[dict]:
+    """The CI runs created on each day. One request a day: GitHub returns at most 1,000 runs for a request."""
     runs: list[dict] = []
-    day = first_day - datetime.timedelta(days=1)
-    while day <= today + period_length(bucket):
+    day = first_day
+    while day <= last_day:
         runs += gh_pages(f"repos/{repo}/actions/workflows/{CI_WORKFLOW}/runs?created={day.isoformat()}")
         day += datetime.timedelta(days=1)
+    return runs
 
-    def period_of(moment: str) -> Period | None:
-        return periods.get(period_start(parse_time(moment), bucket))
 
+class PeriodTable:
+    """The reported periods, oldest first."""
+
+    def __init__(self, bucket: str, count: int) -> None:
+        self.bucket = bucket
+        self.today = period_start(datetime.datetime.now(datetime.timezone.utc), bucket)
+        starts = [self.today - period_length(bucket) * i for i in reversed(range(count))]
+        self.by_start = {start: Period(start) for start in starts}
+
+    def at(self, moment: str) -> Period | None:
+        return self.by_start.get(period_start(parse_time(moment), self.bucket))
+
+
+def add_regressions(table: PeriodTable, pulls: list[dict]) -> None:
+    """Counts a later-found regression in the period of the pull request that caused it."""
+    by_number = {pull["number"]: pull for pull in pulls}
     for pull in pulls:
-        period = period_of(pull["created_at"])
         for source in regression_sources(pull.get("body")):
             origin = by_number.get(source)
-            origin_period = period_of(origin["created_at"]) if origin else None
-            if origin_period is not None:
-                origin_period.regressions.append((pull["number"], source))
-        if period is None:
-            continue
-        period.pull_numbers.append(pull["number"])
-        own_runs = runs_of_pull_request(pull, runs)
-        conclusion = first_finished_conclusion(own_runs)
-        if conclusion is not None:
-            period.first_finished += 1
-            period.first_pass += conclusion == "success"
-            period.with_failure += any(r["conclusion"] == "failure" for r in own_runs)
-        extra = extra_commit_count(pull)
-        if extra is not None:
-            period.extra_commits.append(extra)
-        lines = changed_line_count(pull)
-        if lines is not None:
-            period.changed_lines.append(lines)
+            period = table.at(origin["created_at"]) if origin else None
+            if period is not None:
+                period.regressions.append((pull["number"], source))
 
-    for run in runs:
-        period = period_of(run["created_at"])
-        if period is None:
-            continue
-        if run["event"] == "push" and run["head_branch"] == "main" and run["conclusion"] == "failure":
-            period.failed_main_runs += 1
-        if run["event"] == "pull_request" and run["conclusion"] == "success" and run.get("run_started_at"):
-            period.ci_minutes.append(run_minutes(run))
 
+def add_pull_request(period: Period, pull: dict, runs: list[dict]) -> None:
+    period.pull_numbers.append(pull["number"])
+    own_runs = runs_of_pull_request(pull, runs)
+    conclusion = first_finished_conclusion(own_runs)
+    if conclusion is not None:
+        period.first_finished += 1
+        period.first_pass += conclusion == "success"
+        period.with_failure += any(run["conclusion"] == "failure" for run in own_runs)
+    extra = extra_commit_count(pull)
+    if extra is not None:
+        period.extra_commits.append(extra)
+    lines = changed_line_count(pull)
+    if lines is not None:
+        period.changed_lines.append(lines)
+
+
+def add_run(period: Period, run: dict) -> None:
+    if run["event"] == "push" and run["head_branch"] == "main" and run["conclusion"] == "failure":
+        period.failed_main_runs += 1
+    if run["event"] == "pull_request" and run["conclusion"] == "success" and run.get("run_started_at"):
+        period.ci_minutes.append(run_minutes(run))
+
+
+def add_flaky_commits(table: PeriodTable, repo: str, runs: list[dict]) -> None:
     def earlier_attempt_failed(run: dict) -> bool:
         previous = json.loads(
             subprocess.run(
@@ -376,17 +380,42 @@ def collect(bucket: str, count: int, with_duplicates: bool) -> list[Period]:
     for run in sorted(runs, key=lambda r: r["created_at"]):
         first_run_of_commit.setdefault(run["head_sha"], run)
     for sha in flaky_commits(runs, earlier_attempt_failed):
-        period = period_of(first_run_of_commit[sha]["created_at"])
+        period = table.at(first_run_of_commit[sha]["created_at"])
         if period is not None:
             period.flaky_commits += 1
 
+
+def add_code_metrics(table: PeriodTable, with_duplicates: bool) -> None:
+    """Measures the code as main had it at the end of each period."""
     duplicates = load_duplicate_report() if with_duplicates else None
-    for start, period in periods.items():
-        end = datetime.datetime.combine(start + period_length(bucket), datetime.time(), KST)
+    for start, period in table.by_start.items():
+        end = datetime.datetime.combine(start + period_length(table.bucket), datetime.time(), KST)
         commit = git("rev-list", "-1", f"--before={end.isoformat()}", "refs/remotes/origin/main").strip()
         if commit:
             period.code, period.duplicated_percent = snapshot_metrics(commit, duplicates)
-    return list(periods.values())
+
+
+def collect(bucket: str, count: int, with_duplicates: bool) -> list[Period]:
+    repo = repository_name()
+    table = PeriodTable(bucket, count)
+    pull_heads = "+refs/pull/*/head:refs/remotes/pull/*"
+    git("fetch", "--quiet", "origin", pull_heads, "+refs/heads/main:refs/remotes/origin/main")
+    pulls = gh_pages(f"repos/{repo}/pulls?state=all&sort=created&direction=desc")
+    day_before = min(table.by_start) - datetime.timedelta(days=1)
+    runs = read_runs(repo, day_before, table.today + period_length(bucket))
+
+    add_regressions(table, pulls)
+    for pull in pulls:
+        period = table.at(pull["created_at"])
+        if period is not None:
+            add_pull_request(period, pull, runs)
+    for run in runs:
+        period = table.at(run["created_at"])
+        if period is not None:
+            add_run(period, run)
+    add_flaky_commits(table, repo, runs)
+    add_code_metrics(table, with_duplicates)
+    return list(table.by_start.values())
 
 
 COLUMNS = (
