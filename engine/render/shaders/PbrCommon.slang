@@ -104,6 +104,7 @@ public extension GpuInstanceData {
 }
 
 public extension GpuSceneGlobals {
+    public float GetFarSideShadowRatio() { return ToonIndirectRangeAndOutline.z; }
     public float GetFaceSdfSoftness() { return ToonFaceParams.x; }
     public float GetFaceSphericalNormalBlend() { return ToonFaceParams.y; }
     public float GetFaceNoseLineStrength() { return ToonFaceParams.z; }
