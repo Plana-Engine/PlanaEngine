@@ -422,6 +422,53 @@ TEST_CASE("A new shape or gravity wakes a sleeping body, a new friction does not
     CHECK(Harness.World.Get<plana::world::TransformComponent>(Entity).Position.Y < -0.5);
 }
 
+TEST_CASE("Queries pass through an entity from the moment it is despawned", "[physics][queries]") {
+    PhysicsTestHarness Harness;
+    const auto SpawnAt = [&](const char* Name, f64 X) {
+        const plana::world::EntityId Entity = Harness.World.Spawn(Name);
+        Harness.World.AddOrReplace<plana::world::TransformComponent>(
+            Entity,
+            plana::world::TransformComponent{.Position = {X, 0.0, 0.0}}
+        );
+        return Entity;
+    };
+    const plana::world::EntityId Front = SpawnAt("Front", 0.0);
+    SECTION("a collider") {
+        Harness.World.AddOrReplace<plana::physics::ColliderComponent>(Front);
+    }
+    SECTION("a character") {
+        Harness.World.AddOrReplace<plana::physics::CharacterControllerComponent>(Front);
+    }
+    const plana::world::EntityId Behind = SpawnAt("Behind", 5.0);
+    Harness.World.AddOrReplace<plana::physics::ColliderComponent>(Behind);
+    Harness.StepTicks();
+
+    constexpr plana::core::WorldPosition64 Start{-5.0, 0.3, 0.0};
+    constexpr plana::core::WorldPosition64 End{10.0, 0.3, 0.0};
+    const auto Ray = [&] {
+        return Harness.Physics.RaycastClosest(
+            {.Origin = Start, .Direction = plana::core::Axis::Right, .MaxDistance = 15.0}
+        );
+    };
+    REQUIRE(Ray().Entity == Front);
+
+    Harness.World.GetCommands().Despawn(Front);
+    Harness.World.ApplyCommands();
+
+    CHECK(Ray().Entity == Behind);
+    const auto RayHits =
+        Harness.Physics.RaycastAll({.Origin = Start, .Direction = plana::core::Axis::Right, .MaxDistance = 15.0});
+    REQUIRE(RayHits.size() == 1u);
+    CHECK(RayHits.front().Entity == Behind);
+    CHECK(Harness.Physics.SweepSphereClosest({.Start = Start, .End = End, .Radius = 0.1f}).Entity == Behind);
+    CHECK(Harness.Physics.SweepSphereAll({.Start = Start, .End = End, .Radius = 0.1f}).size() == 1u);
+    CHECK(Harness.Physics.OverlapSphere({.Center = {0.0, 0.3, 0.0}, .Radius = 1.0f}).empty());
+
+    const usize TrianglesBeforeSync = Harness.Physics.CollectNavigationGeometry().Triangles.size();
+    Harness.StepTicks();
+    CHECK(Harness.Physics.CollectNavigationGeometry().Triangles.size() == TrianglesBeforeSync);
+}
+
 TEST_CASE("A sleeping body falls once what it rests on is removed or moved away", "[physics]") {
     PhysicsTestHarness Harness;
     const auto SpawnBox = [&](const char* Name, const plana::core::WorldPosition64& Position) {

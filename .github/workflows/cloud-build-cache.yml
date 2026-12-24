@@ -1,0 +1,53 @@
+name: cloud build cache
+
+# Builds main the way a Claude cloud session does (scripts/cloud/vcpkg.sh, then headless-debug) and uploads the vcpkg
+# ports and compiler cache to the GitHub Release `cloud-build-cache`, so a session's first build downloads them. It runs
+# on every push to main because the compiler cache ages fast: one merge changes a header that a third of the files
+# include. Only the newest waiting push runs. Not a required check, and separate from the Actions cache.
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+  workflow_dispatch:
+
+permissions:
+  contents: write # create the release and upload its files
+
+concurrency:
+  group: cloud-build-cache
+  cancel-in-progress: false
+
+jobs:
+  upload:
+    name: Build and upload the cloud build cache
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    # Not the runner itself: its compiler package differs from the one a cloud session installs.
+    container: ubuntu:24.04
+    env:
+      HOME: /root
+    steps:
+      # actions/checkout only writes inside the runner's workspace; ccache needs the path that cloud sessions use.
+      - name: Check out at the cloud sessions' path
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update -qq
+          apt-get install -y -qq --no-install-recommends ca-certificates cmake curl g++ gh git make python3 python3-venv sudo tar xz-utils
+          git init -q /home/user/PlanaEngine
+          cd /home/user/PlanaEngine
+          git remote add origin "https://github.com/${GITHUB_REPOSITORY}"
+          git fetch -q --depth 1 origin "${GITHUB_SHA}"
+          git checkout -q FETCH_HEAD
+
+      - name: Build and upload
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        working-directory: /home/user/PlanaEngine
+        run: |
+          build_start=$(date +%s)
+          scripts/cloud/vcpkg.sh cmake --preset headless-debug
+          cmake --build --preset headless-debug
+          scripts/cloud/publish_build_cache.sh "${build_start}"

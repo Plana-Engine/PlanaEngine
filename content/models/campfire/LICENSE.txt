@@ -1,0 +1,8 @@
+Campfire model
+==============
+
+The stones are Poly Haven's scan "Stone Fire Pit" (https://polyhaven.com/a/stone_fire_pit), blackened by
+scripts/content/generate_campfire_model.py. The bark on the firewood is Poly Haven's texture "Bark Brown 02"
+(https://polyhaven.com/a/bark_brown_02). The script generates the firewood, the coals and the ash.
+
+License: CC0 1.0 Universal, https://creativecommons.org/publicdomain/zero/1.0/
