@@ -1,5 +1,3 @@
-#include "plana/water/WaterContacts.h"
-
 #include <algorithm>
 #include <optional>
 #include <utility>
@@ -10,6 +8,7 @@
 #include "plana/physics/PhysicsWorld.h"
 #include "plana/physics/RagdollComponents.h"
 #include "plana/water/Water.h"
+#include "plana/water/WaterContactComponents.h"
 #include "plana/world/Components.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/SystemWorld.h"

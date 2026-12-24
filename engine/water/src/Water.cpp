@@ -10,7 +10,7 @@
 #include "plana/physics/PhysicsRequests.h"
 #include "plana/physics/RagdollComponents.h"
 #include "plana/platform/FileSystem.h"
-#include "plana/water/WaterContacts.h"
+#include "plana/water/WaterContactComponents.h"
 #include "plana/world/Components.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/SystemWorld.h"

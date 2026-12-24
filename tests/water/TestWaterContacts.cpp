@@ -10,7 +10,7 @@
 #include "plana/physics/PhysicsRequests.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/water/Water.h"
-#include "plana/water/WaterContacts.h"
+#include "plana/water/WaterContactComponents.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
 

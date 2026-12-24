@@ -92,4 +92,6 @@ void RegisterWaterTypes(world::World& TargetWorld);
     WaterService& Water
 );
 
+[[nodiscard]] core::Result<void> AddWaterContactSystems(world::SystemScheduler& Systems, world::World& TargetWorld);
+
 }  // namespace plana::water
