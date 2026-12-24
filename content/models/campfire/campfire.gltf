@@ -115,7 +115,7 @@
       ],
       "extensions": {
         "KHR_materials_emissive_strength": {
-          "emissiveStrength": 2.0
+          "emissiveStrength": 116.0
         }
       }
     },
@@ -145,7 +145,7 @@
       ],
       "extensions": {
         "KHR_materials_emissive_strength": {
-          "emissiveStrength": 2.5
+          "emissiveStrength": 145.0
         }
       }
     }

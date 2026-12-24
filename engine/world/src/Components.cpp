@@ -624,7 +624,7 @@ const core::TypeDescriptor& SpotLightComponent::DescribeType() {
 const core::TypeDescriptor& LightFlickerComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<LightFlickerComponent>(
-            "Makes this entity's point or spot light flicker like a flame; only what is drawn changes, not the light's "
+            "Makes this entity's light flicker like a flame; only what is drawn changes, not the light's "
             "values"
         )
             .Requires<TransformComponent>()
