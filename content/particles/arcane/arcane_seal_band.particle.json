@@ -2,6 +2,139 @@
   "schema_version": 1,
   "emitters": [
     {
+      "name": "ink",
+      "max_particles": 1,
+      "spawn": {
+        "burst_count": 1
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 4.15
+        },
+        {
+          "type": "Size",
+          "m": 2.05
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": 0,
+          "speed_deg_per_sec": 11
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "AlphaBlend",
+        "sort_priority": -4,
+        "texture": "engine://particles/textures/arcane_seal_band_ink",
+        "facing": "Effect"
+      },
+      "update": [
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [
+                0,
+                0.94
+              ],
+              [
+                0.27,
+                1
+              ],
+              [
+                0.8074698795180721,
+                1
+              ],
+              [
+                0.8574698795180722,
+                0.965
+              ],
+              [
+                1,
+                1.09
+              ]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [
+                  0.01,
+                  0.015,
+                  0.03,
+                  0.62
+                ]
+              ],
+              [
+                0.86,
+                [
+                  0.01,
+                  0.015,
+                  0.03,
+                  0.62
+                ]
+              ],
+              [
+                0.95,
+                [
+                  0.01,
+                  0.015,
+                  0.03,
+                  0
+                ]
+              ],
+              [
+                1,
+                [
+                  0.01,
+                  0.015,
+                  0.03,
+                  0
+                ]
+              ]
+            ]
+          }
+        },
+        {
+          "type": "Dissolve",
+          "texture": "engine://particles/textures/arcane_seal_sweep",
+          "amount": {
+            "over_life": [
+              [
+                0,
+                0.97
+              ],
+              [
+                0.27,
+                0
+              ],
+              [
+                0.8674698795180722,
+                0
+              ],
+              [
+                1,
+                0.55
+              ]
+            ]
+          },
+          "edge_width": 0.025,
+          "edge_color": [
+            1.0,
+            0.78,
+            0.45
+          ],
+          "edge_nits": 0.0,
+          "aligned": true
+        }
+      ]
+    },
+    {
       "name": "band",
       "max_particles": 1,
       "spawn": {

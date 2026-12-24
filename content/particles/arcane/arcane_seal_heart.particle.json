@@ -2,6 +2,140 @@
   "schema_version": 1,
   "emitters": [
     {
+      "name": "ink",
+      "max_particles": 1,
+      "spawn": {
+        "burst_count": 1,
+        "delay_sec": 0.95
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 3.2
+        },
+        {
+          "type": "Size",
+          "m": 0.56
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": 0,
+          "speed_deg_per_sec": 42
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "AlphaBlend",
+        "sort_priority": -4,
+        "texture": "engine://particles/textures/arcane_seal_heart_ink",
+        "facing": "Effect"
+      },
+      "update": [
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [
+                0,
+                0.94
+              ],
+              [
+                0.25,
+                1
+              ],
+              [
+                0.7681250000000002,
+                1
+              ],
+              [
+                0.8181250000000001,
+                0.965
+              ],
+              [
+                1,
+                1.3
+              ]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [
+                  0.01,
+                  0.015,
+                  0.03,
+                  0.5
+                ]
+              ],
+              [
+                0.86,
+                [
+                  0.01,
+                  0.015,
+                  0.03,
+                  0.5
+                ]
+              ],
+              [
+                0.95,
+                [
+                  0.01,
+                  0.015,
+                  0.03,
+                  0
+                ]
+              ],
+              [
+                1,
+                [
+                  0.01,
+                  0.015,
+                  0.03,
+                  0
+                ]
+              ]
+            ]
+          }
+        },
+        {
+          "type": "Dissolve",
+          "texture": "engine://particles/textures/arcane_seal_sweep",
+          "amount": {
+            "over_life": [
+              [
+                0,
+                0.97
+              ],
+              [
+                0.25,
+                0
+              ],
+              [
+                0.8281250000000001,
+                0
+              ],
+              [
+                1,
+                0.55
+              ]
+            ]
+          },
+          "edge_width": 0.025,
+          "edge_color": [
+            1.0,
+            0.78,
+            0.45
+          ],
+          "edge_nits": 0.0,
+          "aligned": true
+        }
+      ]
+    },
+    {
       "name": "heart",
       "max_particles": 1,
       "spawn": {

@@ -2,6 +2,140 @@
   "schema_version": 1,
   "emitters": [
     {
+      "name": "ink",
+      "max_particles": 1,
+      "spawn": {
+        "burst_count": 1,
+        "delay_sec": 0.3
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 3.8500000000000005
+        },
+        {
+          "type": "Size",
+          "m": 2.75
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": 20,
+          "speed_deg_per_sec": -13
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "AlphaBlend",
+        "sort_priority": -4,
+        "texture": "engine://particles/textures/arcane_seal_orbit_ink",
+        "facing": "Effect"
+      },
+      "update": [
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [
+                0,
+                0.94
+              ],
+              [
+                0.28,
+                1
+              ],
+              [
+                0.7971428571428572,
+                1
+              ],
+              [
+                0.8471428571428571,
+                0.965
+              ],
+              [
+                1,
+                1.1500000000000001
+              ]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [
+                  0.01,
+                  0.015,
+                  0.03,
+                  0.62
+                ]
+              ],
+              [
+                0.86,
+                [
+                  0.01,
+                  0.015,
+                  0.03,
+                  0.62
+                ]
+              ],
+              [
+                0.95,
+                [
+                  0.01,
+                  0.015,
+                  0.03,
+                  0
+                ]
+              ],
+              [
+                1,
+                [
+                  0.01,
+                  0.015,
+                  0.03,
+                  0
+                ]
+              ]
+            ]
+          }
+        },
+        {
+          "type": "Dissolve",
+          "texture": "engine://particles/textures/arcane_seal_sweep",
+          "amount": {
+            "over_life": [
+              [
+                0,
+                0.97
+              ],
+              [
+                0.28,
+                0
+              ],
+              [
+                0.8571428571428571,
+                0
+              ],
+              [
+                1,
+                0.55
+              ]
+            ]
+          },
+          "edge_width": 0.025,
+          "edge_color": [
+            1.0,
+            0.78,
+            0.45
+          ],
+          "edge_nits": 0.0,
+          "aligned": true
+        }
+      ]
+    },
+    {
       "name": "orbit",
       "max_particles": 1,
       "spawn": {

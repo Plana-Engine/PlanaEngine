@@ -683,6 +683,181 @@
           }
         }
       ]
+    },
+    {
+      "name": "roll",
+      "max_particles": 80,
+      "spawn": {
+        "burst_count": 70,
+        "delay_sec": 0.37
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [
+              3.2,
+              5.4
+            ]
+          }
+        },
+        {
+          "type": "SpawnRing",
+          "radius_m": 2.6,
+          "width_m": 2.2
+        },
+        {
+          "type": "ConeVelocity",
+          "angle_deg": 80,
+          "speed_mps": {
+            "random": [
+              0.4,
+              1.8
+            ]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [
+              1.3,
+              2.4
+            ]
+          }
+        },
+        {
+          "type": "Color",
+          "color": {
+            "random": [
+              [
+                0.3,
+                0.32,
+                0.37,
+                0.22
+              ],
+              [
+                0.48,
+                0.49,
+                0.54,
+                0.4
+              ]
+            ]
+          }
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [
+              -24,
+              24
+            ]
+          },
+          "speed_deg_per_sec": {
+            "random": [
+              -6,
+              6
+            ]
+          }
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "AlphaBlend",
+        "sort_priority": 2,
+        "texture": "engine://particles/textures/arcane_dust_8x8",
+        "lighting": "Lit",
+        "flipbook": {
+          "columns": 8,
+          "rows": 8
+        }
+      },
+      "update": [
+        {
+          "type": "Acceleration",
+          "mps2": [
+            0,
+            -0.1,
+            0
+          ]
+        },
+        {
+          "type": "Drag",
+          "per_sec": 1.7
+        },
+        {
+          "type": "Turbulence",
+          "strength_mps2": 0.8,
+          "scale_m": 1.8
+        },
+        {
+          "type": "Vortex",
+          "pull_mps2": -20,
+          "swirl_mps2": 0,
+          "end_radius_m": 0.01
+        },
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [
+                0,
+                0.5
+              ],
+              [
+                0.35,
+                1.3
+              ],
+              [
+                1,
+                2.1
+              ]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [
+                  1,
+                  1,
+                  1,
+                  0
+                ]
+              ],
+              [
+                0.1,
+                [
+                  1,
+                  1,
+                  1,
+                  1
+                ]
+              ],
+              [
+                0.5,
+                [
+                  1,
+                  1,
+                  1,
+                  0.7
+                ]
+              ],
+              [
+                1,
+                [
+                  1,
+                  1,
+                  1,
+                  0
+                ]
+              ]
+            ]
+          }
+        }
+      ]
     }
   ]
 }
