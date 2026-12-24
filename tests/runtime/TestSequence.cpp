@@ -21,7 +21,6 @@
 #include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
 #include "TestValueOf.h"
-#include "TestWorldQuery.h"
 #include "plana/agent/AgentDispatcher.h"
 #include "plana/anim/AnimationComponents.h"
 #include "plana/anim/AnimationEngine.h"
@@ -777,7 +776,6 @@ TEST_CASE("Agents play, pause and seek a sequence with the shared edit tools", "
     const auto InspectSequences = [&Call] {
         const core::Json Query = Call("world_query", core::Json::MakeObject());
         REQUIRE(Query.Contains("result"));
-        const test::WorldQueryNames Names(Query["result"]["entities"]);
         core::Json Sequences = core::Json::MakeArray();
         for (const core::Json& Entity : Query["result"]["entities"].Elements()) {
             const core::Json& Player = Entity["components"]["SequencePlayer"];
@@ -791,8 +789,8 @@ TEST_CASE("Agents play, pause and seek a sequence with the shared edit tools", "
                 {"playing", Run["playing"]},
                 {"time_sec", Run["time_sec"]},
                 {"clips_ready", Run["clips_ready"]},
-                {"camera", Names.NameOf(Bindings["Camera"])},
-                {"sun_resolved", Names.Resolves(Bindings["Sun"])},
+                {"camera", Bindings["Camera"]["name"]},
+                {"sun_resolved", Bindings["Sun"].Contains("name")},
                 {"performer_bound", Bindings.Contains("Performer")},
             });
         }
