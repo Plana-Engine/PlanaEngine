@@ -33,7 +33,6 @@ namespace plana::agent {
 namespace {
 
 constexpr std::string_view GamePrefix = "game://";
-constexpr std::array<std::string_view, 3> ModelExtensions = {".gltf", ".glb", ".vrm"};
 constexpr std::array<std::string_view, 4> ImageExtensions = {".png", ".jpg", ".jpeg", ".tga"};
 constexpr std::array<std::string_view, 3> SoundExtensions = {".wav", ".mp3", ".flac"};
 constexpr std::array<std::string_view, 1> ModelFolders = {"models"};
@@ -41,8 +40,7 @@ constexpr std::array<std::string_view, 3> ImageFolders = {"materials", "ui", "pa
 constexpr std::array<std::string_view, 2> SoundFolders = {"audio", "music"};
 
 [[nodiscard]] bool IsNameCharacter(char Character) noexcept {
-    return (Character >= 'a' && Character <= 'z') || (Character >= '0' && Character <= '9') || Character == '_' ||
-        Character == '-';
+    return core::IsAsciiLower(Character) || core::IsAsciiDigit(Character) || Character == '_' || Character == '-';
 }
 
 [[nodiscard]] core::Result<void> CheckImportTarget(std::string_view Target, AssetImportKind Kind) {
@@ -126,12 +124,7 @@ constexpr std::array<std::string_view, 2> SoundFolders = {"audio", "music"};
     return Files;
 }
 
-[[nodiscard]] core::Result<core::Json> RunCooker(
-    const std::filesystem::path& Source,
-    const std::filesystem::path& CookedDirectory,
-    std::string_view Key
-) {
-    core::Result<runtime::CookProcess> Cook = runtime::CookProcess::Start(Source, CookedDirectory, Key);
+[[nodiscard]] core::Result<core::Json> WaitForReport(core::Result<runtime::CookProcess> Cook) {
     if (!Cook) {
         return core::Fail(std::move(Cook).error());
     }
@@ -141,6 +134,31 @@ constexpr std::array<std::string_view, 2> SoundFolders = {"audio", "music"};
         Report = Cook->TryGetReport();
     }
     return *std::move(Report);
+}
+
+// The image files an .fbx needs. Their paths are those of the computer that saved it, so all go into one folder.
+[[nodiscard]] core::Result<std::vector<std::filesystem::path>> ListFbxTextures(const std::filesystem::path& Source) {
+    const core::Result<core::Json> Report = WaitForReport(runtime::CookProcess::StartFbxTextureList(Source));
+    if (!Report) {
+        return core::Fail(Report.error());
+    }
+    std::vector<std::filesystem::path> Files;
+    for (const core::Json& File : (*Report)["found"].Elements()) {
+        if (const std::string* const Path = File.AsString()) {
+            Files.push_back(platform::Utf8ToPath(*Path));
+        }
+    }
+    for (const core::Json& File : (*Report)["missing"].Elements()) {
+        if (const std::string* const Name = File.AsString()) {
+            PLANA_LOG_WARN(
+                "'{}' names the image '{}', which is neither beside it nor in it: put the image beside the .fbx and "
+                "import again, or export the .fbx with its textures embedded",
+                platform::PathToUtf8(Source),
+                *Name
+            );
+        }
+    }
+    return Files;
 }
 
 [[nodiscard]] core::Json MakeModelPrefab(std::string_view Name, std::string_view Key, bool Skinned) {
@@ -214,7 +232,7 @@ private:
 
 std::optional<AssetImportKind> FindAssetImportKind(std::string_view Extension) {
     const std::string Lower = core::ToLowerAscii(Extension);
-    if (std::ranges::find(ModelExtensions, Lower) != ModelExtensions.end()) {
+    if (std::ranges::contains(runtime::ModelExtensions, Lower)) {
         return AssetImportKind::Model;
     }
     if (std::ranges::find(ImageExtensions, Lower) != ImageExtensions.end()) {
@@ -229,7 +247,7 @@ std::optional<AssetImportKind> FindAssetImportKind(std::string_view Extension) {
 std::string ExplainRefusedImport(std::string_view Extension) {
     const std::string Lower = core::ToLowerAscii(Extension);
     std::string Hint;
-    if (Lower == ".fbx" || Lower == ".obj" || Lower == ".blend" || Lower == ".dae") {
+    if (Lower == ".obj" || Lower == ".blend" || Lower == ".dae") {
         Hint = " Export it from Blender (or your DCC tool) as glTF Binary (.glb).";
     } else if (Lower == ".ogg") {
         Hint = " The runtime does not play OGG files; convert it to WAV, MP3 or FLAC.";
@@ -237,7 +255,7 @@ std::string ExplainRefusedImport(std::string_view Extension) {
         Hint = " Convert PMX models with scripts/content/convert_pmx_to_gltf.py first.";
     }
     return std::format(
-        "'{}' files are not imported: models are .gltf/.glb/.vrm, images .png/.jpg/.jpeg/.tga and sounds "
+        "'{}' files are not imported: models are .gltf/.glb/.vrm/.fbx, images .png/.jpg/.jpeg/.tga and sounds "
         ".wav/.mp3/.flac.{}",
         Extension.empty() ? std::string_view("(no extension)") : Extension,
         Hint
@@ -245,7 +263,7 @@ std::string ExplainRefusedImport(std::string_view Extension) {
 }
 
 std::string_view ListAssetImportExtensions() noexcept {
-    return "gltf;glb;vrm;png;jpg;jpeg;tga;wav;mp3;flac";
+    return "gltf;glb;vrm;fbx;png;jpg;jpeg;tga;wav;mp3;flac";
 }
 
 std::span<const std::string_view> ListAssetImportFolders(AssetImportKind Kind) noexcept {
@@ -296,7 +314,8 @@ const core::TypeDescriptor& AssetImportParams::DescribeType() {
             .Field("SourcePath", &AssetImportParams::SourcePath)
             .Required()
             .Describe(
-                "Absolute path of the file on this computer (.gltf/.glb/.vrm, .png/.jpg/.jpeg/.tga, .wav/.mp3/.flac)"
+                "Absolute path of the file on this computer (.gltf/.glb/.vrm/.fbx, .png/.jpg/.jpeg/.tga, "
+                ".wav/.mp3/.flac)"
             )
             .Field("Target", &AssetImportParams::Target)
             .Describe(
@@ -347,9 +366,9 @@ core::Result<AssetImportJob> PlanAssetImport(platform::VirtualFileSystem& Vfs, c
     }
     Job.Name = LastSegment(Target);
 
-    const bool SplitGltf = Job.Extension == ".gltf";
-    const std::string AssetFile = SplitGltf ? std::format("{}/{}{}", Target, Job.Name, Job.Extension)
-                                            : std::format("{}{}", Target, Job.Extension);
+    const bool HasCompanions = Job.Extension == ".gltf" || Job.Extension == ".fbx";
+    const std::string AssetFile = HasCompanions ? std::format("{}/{}{}", Target, Job.Name, Job.Extension)
+                                                : std::format("{}{}", Target, Job.Extension);
     Job.ContentPath = AssetFile.substr(GamePrefix.size());
     Job.Key = runtime::FindGameCookKey(Job.ContentPath).value_or(Target);
     Job.AssetPhysical = Vfs.ResolveMountedWritePath(AssetFile);
@@ -363,7 +382,17 @@ core::Result<AssetImportJob> PlanAssetImport(platform::VirtualFileSystem& Vfs, c
     }
 
     Job.Copies.emplace_back(Source, platform::Utf8ToPath(Job.AssetPhysical));
-    if (SplitGltf) {
+    if (Job.Extension == ".fbx") {
+        const core::Result<std::vector<std::filesystem::path>> Textures = ListFbxTextures(Source);
+        if (!Textures) {
+            return core::Fail(Textures.error());
+        }
+        const std::filesystem::path TextureFolder = platform::Utf8ToPath(Job.AssetPhysical).parent_path() / "textures";
+        for (const std::filesystem::path& Texture : *Textures) {
+            Job.Copies.emplace_back(Texture, TextureFolder / Texture.filename());
+        }
+    }
+    if (Job.Extension == ".gltf") {
         core::Result<std::vector<std::string>> Companions = ListGltfCompanions(Source);
         if (!Companions) {
             return core::Fail(std::move(Companions).error());
@@ -516,22 +545,25 @@ core::Result<core::Json> EditorCommandRegistry::HandleAssetImport(const AssetImp
     if (core::Result<void> Noted = Written.KeepContentOf(platform::Utf8ToPath(Job.CookedManifest)); !Noted) {
         return core::Fail(std::move(Noted).error());
     }
-    core::Result<core::Json> Report = RunCooker(
-        platform::Utf8ToPath(Job.AssetPhysical),
-        platform::Utf8ToPath(Job.CookedManifest).parent_path(),
-        Job.Key
+    core::Result<core::Json> Report = WaitForReport(
+        runtime::CookProcess::Start(
+            platform::Utf8ToPath(Job.AssetPhysical),
+            platform::Utf8ToPath(Job.CookedManifest).parent_path(),
+            Job.Key
+        )
     );
     if (!Report) {
         return core::Fail(std::move(Report).error());
     }
     Result["cooked"] = *std::move(Report);
-    if (Job.Kind == AssetImportKind::Model) {
+    // A file of motion alone has nothing to place in a scene.
+    if (Job.Kind == AssetImportKind::Model && Result["cooked"]["meshes_cooked"].AsU64().value_or(0) > 0) {
         if (core::Result<void> Prefab = WriteModelPrefab(Job, Result["cooked"], TargetRuntime, Written); !Prefab) {
             return core::Fail(std::move(Prefab).error());
         }
         Result["prefab"] = Job.PrefabPath;
-        WarnOfMissingHumanoidBones(Job, Result["cooked"]);
     }
+    WarnOfMissingHumanoidBones(Job, Result["cooked"]);
     if (core::Result<void> Reloaded = TargetRuntime.LoadAssetManifest(runtime::GameAssetManifestPath); !Reloaded) {
         return core::Fail(std::move(Reloaded).error().WithContext("the cooked asset does not load"));
     }

@@ -742,11 +742,11 @@ TEST_CASE("A skeleton with MPFB2 bone names gets a humanoid avatar and blink mor
     for (usize JIndex = 0; JIndex < MpfbSkeleton.Joints.size(); ++JIndex) {
         IdentityNodeMap[JIndex] = static_cast<u32>(JIndex);
     }
-    const std::array<std::string, 1> MpfbMeshes = {"mpfb_test/mesh_0"};
+    const std::array<cooker::CookedGltfMesh, 1> MpfbMeshes = {{
+        {.LogicalPath = "mpfb_test/mesh_0",
+         .MorphNames = {"eyeBlinkLeft", "eyeBlinkRight", "mouthSmileLeft", "jawOpen"}},
+    }};
     const std::array<i32, 1> MpfbNodeMesh = {0};
-    const std::array<std::vector<std::string>, 1> MpfbMorphs = {
-        std::vector<std::string>{"eyeBlinkLeft", "eyeBlinkRight", "mouthSmileLeft", "jawOpen"},
-    };
     const auto BuildMpfbAvatar = [&](std::span<const cooker::HumanoidBoneOverride> BoneOverrides) {
         return cooker::BuildCookedHumanoidAvatar(
             MpfbSkeleton,
@@ -754,7 +754,6 @@ TEST_CASE("A skeleton with MPFB2 bone names gets a humanoid avatar and blink mor
             IdentityNodeMap,
             MpfbMeshes,
             MpfbNodeMesh,
-            MpfbMorphs,
             false,
             BoneOverrides
         );

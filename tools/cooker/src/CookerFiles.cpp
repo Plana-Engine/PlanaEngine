@@ -1,10 +1,12 @@
 #include "CookerFiles.h"
 
 #include <algorithm>
+#include <chrono>
 #include <format>
 #include <fstream>
 #include <optional>
 #include <string>
+#include <thread>
 #include <vector>
 
 #include "plana/core/ByteIo.h"
@@ -13,8 +15,35 @@
 #include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
 #include "plana/core/Log.h"
+#include "plana/core/Uuid.h"
 
 namespace plana::cooker {
+
+namespace {
+
+// The build cooks files in parallel, one cooker process each, and all of them add to one manifest.
+[[nodiscard]] core::Result<platform::ExclusiveFileLock> WaitForManifestLock(
+    const std::filesystem::path& OutputDirectory
+) {
+    // In the temporary folder: everything inside a cooked directory ships with the game.
+    std::error_code Ec;
+    const std::string Directory = PathToUtf8(std::filesystem::weakly_canonical(OutputDirectory, Ec));
+    const std::filesystem::path LockFile = std::filesystem::temp_directory_path(Ec) /
+        std::format("plana_cook_{:016x}.lock", core::HashString64(Directory));
+    constexpr std::chrono::milliseconds RetryInterval{5};
+    constexpr std::chrono::seconds GiveUpAfter{60};
+    const std::chrono::steady_clock::time_point Deadline = std::chrono::steady_clock::now() + GiveUpAfter;
+    while (true) {
+        core::Result<platform::ExclusiveFileLock> Lock = platform::ExclusiveFileLock::TryAcquire(LockFile);
+        const bool HeldByAnother = !Lock && Lock.error().Code == core::ErrorCode::Refused;
+        if (!HeldByAnother || std::chrono::steady_clock::now() >= Deadline) {
+            return Lock;
+        }
+        std::this_thread::sleep_for(RetryInterval);
+    }
+}
+
+}  // namespace
 
 bool HasContentRoot(std::string_view Key) noexcept {
     return ((Key.starts_with("engine://") && Key.size() > 9u) || (Key.starts_with("game://") && Key.size() > 7u)) &&
@@ -124,9 +153,30 @@ core::Json ManifestAssetEntry(const core::Uuid& ContentHash, asset::AssetKind Ki
     };
 }
 
-core::Result<void> WriteManifest(const std::filesystem::path& ManifestFile, const core::Json& Manifest) {
-    const std::string Text = core::ToCanonicalJsonText(Manifest);
-    return WriteFileAtomic(ManifestFile, core::TextBytes(Text));
+core::Result<void> UpdateManifest(
+    const std::filesystem::path& OutputDirectory,
+    const std::function<void(core::Json& Manifest)>& Change
+) {
+    const core::Result<platform::ExclusiveFileLock> Lock = WaitForManifestLock(OutputDirectory);
+    if (!Lock) {
+        return core::Fail(Lock.error().WithContext("failed locking manifest"));
+    }
+    const std::filesystem::path ManifestFile = ManifestPathIn(OutputDirectory);
+    core::Result<core::Json> Manifest = LoadManifest(ManifestFile);
+    if (!Manifest) {
+        return core::Fail(Manifest.error().WithContext("failed reading manifest"));
+    }
+    Change(*Manifest);
+    const std::string Text = core::ToCanonicalJsonText(*Manifest);
+    // A running engine reads the manifest again whenever the file changes.
+    const core::Result<std::vector<u8>> Current = platform::ReadFileBytes(ManifestFile);
+    if (Current && std::ranges::equal(*Current, core::TextBytes(Text))) {
+        return {};
+    }
+    if (core::Result<void> Written = WriteFileAtomic(ManifestFile, core::TextBytes(Text)); !Written) {
+        return core::Fail(Written.error().WithContext("failed writing manifest"));
+    }
+    return {};
 }
 
 core::Result<CookedFile> WriteCookedAsset(
@@ -145,15 +195,12 @@ core::Result<CookedFile> WriteCookedAsset(
     Result.SkippedUpToDate = (*Write == CookedFileWrite::SkippedUpToDate);
     Result.CookedRelativePath = "cooked/" + CookedFileName(ContentHash);
 
-    const std::filesystem::path ManifestFile = ManifestPathIn(OutputDirectory);
-    Result.ManifestPath = PathToUtf8(ManifestFile);
-    core::Result<core::Json> Manifest = LoadManifest(ManifestFile);
-    if (!Manifest) {
-        return core::Fail(Manifest.error().WithContext("failed reading manifest"));
-    }
-    (*Manifest)["assets"][std::string(LogicalKey)] = ManifestAssetEntry(ContentHash, Kind);
-    if (core::Result<void> Written = WriteManifest(ManifestFile, *Manifest); !Written) {
-        return core::Fail(Written.error().WithContext("failed writing manifest"));
+    Result.ManifestPath = PathToUtf8(ManifestPathIn(OutputDirectory));
+    const core::Result<void> Updated = UpdateManifest(OutputDirectory, [&](core::Json& Manifest) {
+        Manifest["assets"][std::string(LogicalKey)] = ManifestAssetEntry(ContentHash, Kind);
+    });
+    if (!Updated) {
+        return core::Fail(Updated.error());
     }
     return Result;
 }

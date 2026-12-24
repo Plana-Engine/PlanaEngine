@@ -506,8 +506,7 @@ void ApplyLocomotionAdjustments(EvaluationWorkItem& Item) {
     TrackFootGround(Item, VelocityMps);
 
     const f32 PelvisOffsetM = PelvisGroundOffsetM(Item, VelocityMps);
-    if (std::abs(PelvisOffsetM) > 1e-4f && State.Joints.Hips >= 0 &&
-        std::cmp_less(State.Joints.Hips, Item.MeshRun->LocalPoses.size())) {
+    if (std::abs(PelvisOffsetM) > 1e-4f && IsValidJointIndex(State.Joints.Hips, Item.MeshRun->LocalPoses.size())) {
         const auto HipsU = static_cast<usize>(State.Joints.Hips);
         Item.MeshRun->LocalPoses[HipsU].Translation += ModelDeltaToJointLocalDelta(
             Skeleton,

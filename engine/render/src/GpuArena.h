@@ -73,6 +73,7 @@ public:
     // The caller waits until the GPU no longer reads the range.
     void Free(ArenaRange Range) {
         Ranges.Free(Range);
+        ++Revision;
     }
     // Allocates a range for the elements in Bytes and fills it. Leaves OutRange empty when it fails.
     [[nodiscard]] bool Upload(rhi::Device& Device, std::span<const std::byte> Bytes, ArenaRange& OutRange);
@@ -83,6 +84,10 @@ public:
     [[nodiscard]] const RangeAllocator& GetRanges() const noexcept {
         return Ranges;
     }
+    // Changes when an address inside the buffer may no longer hold what it held: the buffer moved or a range was freed.
+    [[nodiscard]] u64 GetRevision() const noexcept {
+        return Revision;
+    }
 
 private:
     [[nodiscard]] rhi::BufferDescription DescribeBuffer(u32 Capacity) const;
@@ -91,6 +96,7 @@ private:
     ArenaDescription Description;
     RangeAllocator Ranges;
     GraphBuffer Buffer;
+    u64 Revision = 0;
 };
 
 }  // namespace plana::render

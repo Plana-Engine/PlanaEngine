@@ -334,6 +334,7 @@ void Renderer::ImplState::AddPrepassAndOcclusionPasses(FrameState& F) {
         AddOcclusionCullLatePasses(F);
     }
     AddToonHairDepthPass(F);
+    AddToonFaceDepthPass(F);
 
     AddScreenOcclusionPasses(F);
 }
@@ -419,6 +420,27 @@ void Renderer::ImplState::AddToonHairDepthPass(FrameState& F) {
         [this, &F](rhi::CommandList& PassCommand, const PbrPushConstants& Push) {
             PassCommand.SetSceneViewport(F.ViewW, F.ViewH);
             DrawIndirectView(PassCommand, F, Pipelines.HairDepthOnlyPipeline, Push, interop::IndirectViewHairStencil);
+        }
+    );
+}
+
+// The face and eyes without the hair, so the see-through pass can tell what the face itself hides.
+void Renderer::ImplState::AddToonFaceDepthPass(FrameState& F) {
+    if (!F.RunFaceDepth) {
+        return;
+    }
+    Graph.AddPass(
+        "ToonFaceDepthPass",
+        [&](RenderGraph::PassBuilder& Builder) {
+            Builder.WriteClearedDepth(Targets.ToonFaceDepth);
+            return ReadDepthOnlyGeometry(F, Builder);
+        },
+        [this, &F](rhi::CommandList& PassCommand, const PbrPushConstants& Push) {
+            PassCommand.SetSceneViewport(F.ViewW, F.ViewH);
+            BindMeshBuffers(PassCommand);
+            for (const ExplicitDraw& Draw : F.FaceDepthDraws) {
+                DrawExplicitInstance(PassCommand, F, Pipelines.HairDepthOnlyPipeline, Push, Draw.InstanceIndex);
+            }
         }
     );
 }

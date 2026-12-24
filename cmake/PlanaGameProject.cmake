@@ -162,7 +162,7 @@ function(_plana_stage_game_content NAME EXECUTABLE CONTENT_DIR)
         COMMAND "${CMAKE_COMMAND}"
             "-DPLANA_SOURCE=${CONTENT_DIR}"
             "-DPLANA_DESTINATION=${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/games/${NAME}/content"
-            "-DPLANA_COOKED_EXTENSIONS=gltf,glb,vrm,bin,png,jpg,jpeg,tga,material.json,wav,mp3,flac,mp4,mov,webm,mkv"
+            "-DPLANA_COOKED_EXTENSIONS=gltf,glb,vrm,fbx,bin,png,jpg,jpeg,tga,material.json,wav,mp3,flac,mp4,mov,webm,mkv"
             -P "${CMAKE_SOURCE_DIR}/cmake/MirrorContent.cmake"
         COMMENT "Staging the content of game project '${NAME}'"
         VERBATIM
@@ -262,7 +262,7 @@ function(_plana_generate_prefab_names NAME MODULE_TARGET DESCRIPTOR_REL)
     target_include_directories(${MODULE_TARGET} PUBLIC "${_include_dir}")
 endfunction()
 
-# Cooks a game's images (.png/.jpg/.jpeg/.tga/.hdr), models (.gltf/.glb/.vrm), material instances (.material.json) and videos
+# Cooks a game's images (.png/.jpg/.jpeg/.tga/.hdr), models (.gltf/.glb/.vrm/.fbx), material instances (.material.json) and videos
 # (.mp4/.mov/.webm/.mkv; cooking them needs ffmpeg on PATH) under content/ (minus local/ and cooked/) to the keys
 # game://<path without extension>, and sounds (.wav/.mp3/.flac, to Opus .paudio) to game://<path with extension>, the
 # path sound cues and sequences name.
@@ -276,6 +276,7 @@ function(_plana_cook_game_content NAME MODULE_TARGET CONTENT_DIR)
         "${CONTENT_DIR}/*.gltf"
         "${CONTENT_DIR}/*.glb"
         "${CONTENT_DIR}/*.vrm"
+        "${CONTENT_DIR}/*.fbx"
         "${CONTENT_DIR}/*.material.json"
         "${CONTENT_DIR}/*.wav"
         "${CONTENT_DIR}/*.mp3"
@@ -305,43 +306,53 @@ function(_plana_cook_game_content NAME MODULE_TARGET CONTENT_DIR)
     endif()
     if(PLANA_SHIPPING)
         set(_cooked_dir "${CMAKE_CURRENT_BINARY_DIR}/cooked")
-        set(_compression --compress-textures)
+        set(_stamp_dir "${CMAKE_CURRENT_BINARY_DIR}/cooked_stamps")
     else()
         set(_cooked_dir "${CONTENT_DIR}/cooked")
-        set(_compression "")
+        set(_stamp_dir "${_cooked_dir}/stamps")
     endif()
-    set(_sources "")
-    set(_commands "")
+    # Only the files say which images, sidecars and buffers a model reads and which parents a material has, so each
+    # model and material depends on all of them.
+    file(GLOB_RECURSE _buffers CONFIGURE_DEPENDS "${CONTENT_DIR}/*.bin" "${CONTENT_DIR}/*.avatar.json")
+    list(FILTER _buffers EXCLUDE REGEX "/content/(local|cooked)/")
+    set(_referenced_rel "${_sources_rel}")
+    list(FILTER _referenced_rel INCLUDE REGEX "\\.(png|jpg|jpeg|tga|material\\.json)$")
+    list(TRANSFORM _referenced_rel PREPEND "${CONTENT_DIR}/" OUTPUT_VARIABLE _referenced)
+    set(_stamps "")
     foreach(_rel IN LISTS _sources_rel)
+        set(_reads "")
         if(_rel MATCHES "\\.material\\.json$")
             string(REGEX REPLACE "\\.material\\.json$" "" _key "${_rel}")
+            set(_reads ${_referenced})
         elseif(_rel MATCHES "\\.(wav|mp3|flac)$")
             set(_key "${_rel}")
         else()
             string(REGEX REPLACE "\\.[A-Za-z0-9]+$" "" _key "${_rel}")
+            if(_rel MATCHES "\\.(gltf|glb|vrm|fbx)$")
+                set(_reads ${_referenced} ${_sidecars} ${_buffers})
+            endif()
         endif()
-        list(APPEND _sources "${CONTENT_DIR}/${_rel}")
-        list(APPEND _commands
-            COMMAND $<TARGET_FILE:plana_cooker>
-                --input "${CONTENT_DIR}/${_rel}"
-                --output "${_cooked_dir}"
-                --prefix "game://${_key}"
-                ${_compression}
+        plana_cook_asset(_stamps
+            SOURCE "${CONTENT_DIR}/${_rel}"
+            KEY "game://${_key}"
+            COOKED_DIR "${_cooked_dir}"
+            STAMP_DIR "${_stamp_dir}"
+            DEPENDS ${_reads}
         )
     endforeach()
-    set(_manifest "${_cooked_dir}/asset_manifest.json")
+    set(_staged_stamp "${CMAKE_CURRENT_BINARY_DIR}/cooked_staged.stamp")
     add_custom_command(
-        OUTPUT "${_manifest}"
-        COMMAND "${CMAKE_COMMAND}" -E make_directory "${_cooked_dir}"
-        ${_commands}
+        OUTPUT "${_staged_stamp}"
         COMMAND "${CMAKE_COMMAND}" -E copy_directory
             "${_cooked_dir}"
             "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/games/${NAME}/content/cooked"
-        DEPENDS plana_cooker ${_sources} ${_sidecars}
-        COMMENT "Cooking the images, models, sounds and videos of game project '${NAME}' into ${_cooked_dir}"
+        COMMAND "${CMAKE_COMMAND}" -E touch "${_staged_stamp}"
+        DEPENDS ${_stamps}
+        COMMENT "Staging the cooked images, models, sounds and videos of game project '${NAME}'"
         VERBATIM
     )
-    add_custom_target(plana_cook_${NAME}_content DEPENDS "${_manifest}")
+    add_custom_target(plana_cook_${NAME}_content DEPENDS "${_staged_stamp}")
+    add_dependencies(plana_cook_${NAME}_content plana_cooker_stamp)
     add_dependencies(${MODULE_TARGET} plana_cook_${NAME}_content)
 endfunction()
 

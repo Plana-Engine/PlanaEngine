@@ -38,6 +38,7 @@
 #include "plana/render_extract/ParticleSystems.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/water/Water.h"
 #include "plana/world/ActiveCamera.h"
 #include "plana/world/AudioClock.h"
 #include "plana/world/Components.h"
@@ -82,6 +83,7 @@ core::Result<void> Runtime::RegisterGameAndSystems(
     AddModule(gameplay::AddUiActionSystems(Systems));
     AddModule(gameplay::AddKinematicMoverSystems(Systems));
     AddModule(navigation::AddNavigationSystems(Systems, TargetWorld, Self->Navigation));
+    AddModule(water::AddWaterSystems(Systems, TargetWorld, Self->Water));
     AddModule(ai::AddPerceptionSystems(Systems));
     AddModule(ai::AddBehaviorSystems(Systems, TargetWorld, Self->Behaviors));
     AddModule(anim::AddAnimationSystems(Systems, TargetWorld, Self->Animation));

@@ -168,7 +168,7 @@ std::string KeyText(platform::KeyCode Key) {
     }
     std::string Text;
     for (const char Letter : Name) {
-        if (!Text.empty() && Letter >= 'A' && Letter <= 'Z') {
+        if (!Text.empty() && core::IsAsciiUpper(Letter)) {
             Text += ' ';
         }
         Text += Letter;

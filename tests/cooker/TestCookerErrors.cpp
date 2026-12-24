@@ -1,12 +1,15 @@
+#include <algorithm>
 #include <array>
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <iterator>
 #include <set>
 #include <span>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 #include "TestTemporaryPath.h"
@@ -323,6 +326,40 @@ TEST_CASE("Cooking into a folder whose manifest is damaged fails and leaves the 
         "is not valid JSON"
     );
     CHECK(std::filesystem::file_size(Manifest) == SizeBefore);
+}
+
+TEST_CASE("Cooks running at the same time all end up in the manifest", "[cooker]") {
+    constexpr usize CookCount = 16;
+    const test::ScopedTemporaryDirectory Temporary("plana_cooker_parallel");
+    const std::filesystem::path Cooked = Temporary.Path / "cooked";
+    std::vector<std::string> Sources;
+    for (usize Index = 0; Index < CookCount; ++Index) {
+        const std::vector<u8> Wav = SilentWav(static_cast<u32>(480u + Index));
+        Sources.push_back((Temporary.Path / std::format("tone_{}.wav", Index)).string());
+        WriteFile(Sources.back(), std::string_view(reinterpret_cast<const char*>(Wav.data()), Wav.size()));
+    }
+
+    std::vector<u8> Succeeded(CookCount, 0u);
+    {
+        std::vector<std::jthread> Threads;
+        Threads.reserve(CookCount);
+        for (usize Index = 0; Index < CookCount; ++Index) {
+            Threads.emplace_back([&, Index] {
+                const cooker::AudioCookOptions Options{
+                    .LogicalKey = std::format("engine://music/tone_{}", Index),
+                };
+                Succeeded[Index] = cooker::CookAudioFile(Sources[Index], Cooked.string(), Options) ? 1u : 0u;
+            });
+        }
+    }
+    CHECK(std::ranges::count(Succeeded, u8{1u}) == static_cast<std::ptrdiff_t>(CookCount));
+
+    std::ifstream In(Cooked / "asset_manifest.json");
+    const std::string Text{std::istreambuf_iterator<char>(In), std::istreambuf_iterator<char>()};
+    for (usize Index = 0; Index < CookCount; ++Index) {
+        CAPTURE(Index);
+        CHECK(Text.contains(std::format("\"engine://music/tone_{}\"", Index)));
+    }
 }
 
 TEST_CASE("Cooking a model again drops the assets it no longer has and keeps other models", "[cooker]") {

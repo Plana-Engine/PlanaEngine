@@ -127,9 +127,15 @@ u32 ToonInstanceFlags(const SliceShading& Shading, const ToonShadingParams& Sett
     return Flags;
 }
 
-bool ShowsThroughHair(const SliceShading& Shading, const ToonShadingParams& Settings) {
-    return Shading.IsToon && Shading.IsEyeOrBrow() && Settings.SeeThroughEnabled &&
-        (Shading.ToonFlags & asset::MaterialToonFlags::DisableSeeThrough) == 0u;
+f32 OpacityThroughHair(const SliceShading& Shading, const ToonShadingParams& Settings) {
+    if (!Shading.IsToon || !Settings.SeeThroughEnabled ||
+        (Shading.ToonFlags & asset::MaterialToonFlags::DisableSeeThrough) != 0u) {
+        return 0.0f;
+    }
+    if (Shading.PartRole == asset::MaterialPartRole::Eye) {
+        return Settings.SeeThroughEyeOpacity;
+    }
+    return Shading.PartRole == asset::MaterialPartRole::Brow ? Settings.SeeThroughBrowOpacity : 0.0f;
 }
 
 // Every part of one character gets the same id, so a toon receiver can tell its own casters from the rest.
@@ -462,11 +468,13 @@ void Renderer::ImplState::AppendSliceInstance(
         ExplicitDraw{
             .InstanceIndex = InstanceIndex,
             .DoubleSided = Slice.DoubleSided,
+            .OpaqueFacePart = Shading.IsToon && !Slice.AlphaBlend &&
+                (Shading.PartRole == asset::MaterialPartRole::Face || Shading.IsEyeOrBrow()),
+            .SeeThroughOpacity = OpacityThroughHair(Shading, ToonShading),
             .CameraDistanceSquared = glm::dot(Bounds.Center, Bounds.Center),
             .TieKey = (static_cast<u64>(Prepared.ObjectIndex) << 16u) | (static_cast<u64>(SliceIndex) & 0xFFFFULL),
             .CustomShaderPath = std::string(CustomShaderPath),
-        },
-        ShowsThroughHair(Shading, ToonShading)
+        }
     );
     if (std::ranges::binary_search(SelectedEntityIds, Object.EntityId)) {
         F.SelectedDraws.push_back(
@@ -482,7 +490,7 @@ void Renderer::ImplState::AppendSliceInstance(
 }
 
 // The GPU culls and draws ordinary opaque instances. The rest is culled here and drawn one by one.
-void Renderer::ImplState::AppendCpuDraws(FrameState& F, const ExplicitDraw& Draw, bool ShowThroughHair) const {
+void Renderer::ImplState::AppendCpuDraws(FrameState& F, const ExplicitDraw& Draw) const {
     const GpuInstanceData& Instance = F.CpuInstances[Draw.InstanceIndex];
     if (ActiveScene.PostProcess.GpuCullingEnabled && !IsSphereInCpuFrustum(F.CameraPlanes, Instance.BoundingSphere)) {
         return;
@@ -492,7 +500,10 @@ void Renderer::ImplState::AppendCpuDraws(FrameState& F, const ExplicitDraw& Draw
     } else if (!Draw.CustomShaderPath.empty()) {
         F.CustomOpaqueDraws.push_back(Draw);
     }
-    if (ShowThroughHair) {
+    if (Draw.OpaqueFacePart) {
+        F.FaceDepthDraws.push_back(Draw);
+    }
+    if (Draw.SeeThroughOpacity > 0.0f) {
         F.SeeThroughDraws.push_back(Draw);
     }
 }

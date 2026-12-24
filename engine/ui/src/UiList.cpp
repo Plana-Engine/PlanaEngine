@@ -50,10 +50,9 @@ RowRange FindRowsInView(const world::World& Ui, world::EntityId List, f32 RowHei
     const auto* Placed = Ui.TryGet<NodeRuntimeComponent>(List);
     f32 ViewPixels = Display != nullptr ? static_cast<f32>(Display->HeightPixels) : 0.0f;
     if (Placed != nullptr && Placed->SizePixels.y > 0.0f) {
-        ViewPixels = Placed->SizePixels.y - Placed->BorderPixels.y - Placed->BorderPixels.w - Placed->PaddingPixels.y -
-            Placed->PaddingPixels.w;
+        ViewPixels = Placed->InsidePadding().SizePixels.y;
     }
-    const f32 View = std::max(ViewPixels, 0.0f) / Factor;
+    const f32 View = ViewPixels / Factor;
     const f32 Reach = std::max((static_cast<f32>(Count) * RowHeight) - View, 0.0f);
     const auto* Scroll = Ui.TryGet<ScrollPositionComponent>(List);
     const f32 Top = Scroll != nullptr ? std::clamp(Scroll->OffsetPixels.y, 0.0f, Reach) : 0.0f;
