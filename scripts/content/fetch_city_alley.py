@@ -58,7 +58,9 @@ TEXTURES_KEY = "engine://textures/city_alley"
 ROAD_WETNESS = {False: "road_puddles", True: "road_after_rain"}  # by whether it is night
 
 APARTMENTS = "modular_urban_apartments_facade"
-PLASTER_DIRT = 0.12  # The "dirt" of LayeredSurface.slang: hides that the scan repeats every three meters.
+FACTORY = "modular_factory_facade"
+# The "dirt" of LayeredSurface.slang on the walls: marks them, and hides that the scans repeat every three meters.
+WALL_DIRT = {(APARTMENTS, "plaster"): 0.12, (FACTORY, "brick"): 0.5}
 
 MODELS = {
     asset: PolyHavenModel(asset, files)
@@ -94,7 +96,7 @@ MATERIAL_EDITS = {
     "weed_plant_02": {"weed_plant_02": {"cutout": ("diff_2k.jpg", "alpha_2k.png")}},
     "nettle_plant": {"nettle_plant": {"cutout": ("diff_2k.jpg", "alpha_2k.png")}},
     "modular_urban_apartments_facade": {"modular_urban_apartments_facade_glass": {"glass": 0.35}},
-    "modular_factory_facade": {"modular_factory_facade_windows_glass": {"glass": 0.35}},
+    FACTORY: {"modular_factory_facade_windows_glass": {"glass": 0.35}},
     "security_camera_01": {"security_camera_01_glass": {"glass": 0.3}},
     "industrial_wall_lamp": {
         "industrial_wall_lamp": {"glow": 127.0},
@@ -359,7 +361,7 @@ def build_street(level):
         "window_centered_large_02",
     ]
     upper = [[f"{FACTORY_WINDOWS[(bay * 3 + floor) % 4]}_{floor:02}" for bay in range(9)] for floor in (1, 2)]
-    facade(level, "modular_factory_facade", [ground, *upper], (half, curb, far), 90.0, generator, 0.0)
+    facade(level, FACTORY, [ground, *upper], (half, curb, far), 90.0, generator, 0.0)
     # Both ends look across a street at another house.
     ends = [["window_centered_large_02", "door_centered_large_01", "window_centered_double_02",
              "door_centered_small_01", "window_centered_large_02", "standard_standard_01"]]  # fmt: skip
@@ -368,9 +370,9 @@ def build_street(level):
     ends = [["window_centered_large_02", "door_garage_centered_01", "door_recessed_small_01",
              "window_centered_double_02", "window_centered_large_02"]]  # fmt: skip
     ends += [[f"{FACTORY_WINDOWS[(bay + floor) % 4]}_{floor:02}" for bay in range(6)] for floor in (1, 2)]
-    facade(level, "modular_factory_facade", ends, (9.0, curb, 22.0), 0.0, generator, 0.0)
+    facade(level, FACTORY, ends, (9.0, curb, 22.0), 0.0, generator, 0.0)
     # The ends of the alley's houses on those streets have no windows: their rooms would lie across the alley's rooms.
-    for side, asset, floors in ((-1, "modular_urban_apartments_facade", 4), (1, "modular_factory_facade", 3)):
+    for side, asset, floors in ((-1, "modular_urban_apartments_facade", 4), (1, FACTORY, 3)):
         for z, yaw in ((far, 0.0), (near, 180.0)):
             plain = "standard_standard_01"
             rows = [[plain, "door_centered_small_01", plain]] + [[plain] * 3] * (floors - 1)
@@ -552,7 +554,12 @@ def build_decals(level):
     cover_road("RoadWetness", ROAD_WETNESS[level.night], opacity=0.0, wetness_ratio=1.0)
     import city_alley_stains  # noqa: PLC0415  (only building the level needs numpy)
 
-    city_alley_stains.place_stains(level, APARTMENTS, gltf_path, TEXTURES_KEY)
+    # Mud would hardly show on brick, which is as dark; what marks old brick is soot.
+    for houses, side, color in (
+        (APARTMENTS, -1, city_alley_stains.MUD),
+        (FACTORY, 1, city_alley_stains.SOOT),
+    ):
+        city_alley_stains.place_stains(level, houses, side, color, gltf_path, TEXTURES_KEY)
 
 
 def light(level, name, kind, position, components, target=None):
@@ -722,20 +729,20 @@ def build_scene(night):
     }
 
 
-def write_plaster(directory):
-    """The plaster of the houses with LayeredSurface.slang over the scan's textures. Returns the file and its key."""
-    gltf = json.loads(gltf_path(APARTMENTS).read_text(encoding="utf-8"))
-    model_key = f"engine://models/{APARTMENTS}"
-    index = next(i for i, material in enumerate(gltf["materials"]) if material["name"] == f"{APARTMENTS}_plaster")
+def write_wall(asset, name, dirt):
+    """A wall material of a model with LayeredSurface.slang over the scan's textures. Returns the file and its key."""
+    gltf = json.loads(gltf_path(asset).read_text(encoding="utf-8"))
+    model_key = f"engine://models/{asset}"
+    index = next(i for i, material in enumerate(gltf["materials"]) if material["name"] == f"{asset}_{name}")
     material = gltf["materials"][index]
-    path = directory / "plaster.material.json"
+    path = MODELS_DIRECTORY / asset / f"{name}.material.json"
     write_canonical(
         path,
         {
             "schema_version": 1,
             "albedo_texture": f"{model_key}/tex_{material['pbrMetallicRoughness']['baseColorTexture']['index']}_albedo",
             "base_color": [1.0, 1.0, 1.0, 1.0],
-            "custom_params": [0.0, PLASTER_DIRT, 0.0, 0.0],
+            "custom_params": [0.0, dirt, 0.0, 0.0],
             "custom_shader": "engine://shaders/LayeredSurface.slang",
             "custom_texture": f"{TEXTURES_KEY}/layer_noise",
             "double_sided": True,
@@ -774,7 +781,8 @@ def cook_content(cooker):
     noise = TEXTURES_DIRECTORY / "layer_noise.png"
     write_layer_noise(noise)
     cook(cooker, noise, f"{TEXTURES_KEY}/layer_noise")
-    cook(cooker, *write_plaster(MODELS_DIRECTORY / APARTMENTS))  # Takes the place of the model's own material.
+    for (asset, name), dirt in WALL_DIRT.items():
+        cook(cooker, *write_wall(asset, name, dirt))  # Takes the place of the model's own material.
 
     write_readme(OUTDOOR_SKY.asset, OUTDOOR_SKY, LOCAL_CONTENT / "skies" / OUTDOOR_SKY.asset)
     cook(cooker, DOWNLOADS / OUTDOOR_SKY.downloads()[0][0], f"engine://skies/{OUTDOOR_SKY.asset}")
