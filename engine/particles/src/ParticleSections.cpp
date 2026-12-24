@@ -291,7 +291,7 @@ template <typename ValuesType, typename GetValuesType>
                 Kind,
                 Name,
                 "Bounces particles off what the camera sees",
-                {ParticleRendererType::Sprite, ParticleRendererType::Ribbon},
+                AnyRenderer,
                 &Emitter::DepthCollision,
                 std::move(
                     core::TypeBuilder<ParticleDepthCollision>()

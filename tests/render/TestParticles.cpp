@@ -1,10 +1,12 @@
 #include <algorithm>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 #include <cmath>
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <functional>
 #include <limits>
 #include <optional>
 #include <set>
@@ -520,7 +522,7 @@ TEST_CASE("Particles: a mesh renderer names a mesh and leaves the look to its ma
         ),
         {{"type", "Mesh"}, {"mesh", "engine://m"}}
     );
-    CHECK(ParseError(Colliding).starts_with("emitters[0].update[0].type: DepthCollision does not apply to a Mesh"));
+    CHECK(ParseValid(Colliding).Emitters[0].DepthCollision.Enabled);
 }
 
 TEST_CASE("Particles: continuous emission follows the rate in game time", "[render][particles][world]") {
@@ -1886,7 +1888,7 @@ TEST_CASE("Particles: captures of one moment are the same image", "[render][part
 
 namespace {
 
-[[nodiscard]] core::Json FallingSparksEffect(bool WithCollision) {
+[[nodiscard]] core::Json FallingEffect(core::Json Render, bool WithCollision) {
     core::Json Update = core::Json::MakeArray({
         {{"type", "Acceleration"}, {"mps2", {0.0, -9.8, 0.0}}},
         {{"type", "ColorOverLife"},
@@ -1909,7 +1911,7 @@ namespace {
             {{"type", "Size"}, {"m", 0.07}},
         }),
         std::move(Update),
-        {{"type", "Sprite"}, {"blend_mode", "Additive"}, {"emissive_nits", 3000.0}, {"lighting", "Unlit"}}
+        std::move(Render)
     );
 }
 
@@ -1974,19 +1976,43 @@ namespace {
     return {{"scene_name", "particle_depth_collision"}, {"schema_version", 5}, {"entities", std::move(Entities)}};
 }
 
-[[nodiscard]] u32 BrightPixelCount(const render::ImageRgba8& Image, u8 Threshold, u32 FirstRow) {
+using PixelTest = std::function<bool(const u8* Rgba)>;
+
+[[nodiscard]] u32 PixelCount(const render::ImageRgba8& Image, const PixelTest& Counts, u32 FirstRow) {
     u32 Count = 0;
     for (usize Pixel = static_cast<usize>(FirstRow) * Image.Width;
          Pixel < static_cast<usize>(Image.Width) * Image.Height;
          ++Pixel) {
-        Count += Image.Pixels[Pixel * 4u] > Threshold ? 1u : 0u;
+        Count += Counts(&Image.Pixels[Pixel * 4u]) ? 1u : 0u;
     }
     return Count;
 }
 
+[[nodiscard]] u32 BrightPixelCount(const render::ImageRgba8& Image, u8 Threshold, u32 FirstRow) {
+    return PixelCount(
+        Image,
+        [Threshold](const u8* Rgba) {
+            return Rgba[0] > Threshold;
+        },
+        FirstRow
+    );
+}
+
 }  // namespace
 
-TEST_CASE("Particles: DepthCollision bounces sparks off the ground and a box", "[render][particles][gpu]") {
+TEST_CASE("Particles: DepthCollision bounces sparks and meshes off the ground and a box", "[render][particles][gpu]") {
+    const auto [Name, Render, IsParticle] = GENERATE(
+        table<std::string, core::Json, PixelTest>({
+            {"sparks",
+             {{"type", "Sprite"}, {"blend_mode", "Additive"}, {"emissive_nits", 3000.0}, {"lighting", "Unlit"}},
+             [](const u8* Rgba) {
+                 return Rgba[0] > 200u;
+             }},
+            {"meshes", {{"type", "Mesh"}, {"mesh", "engine://primitives/box"}}, [](const u8* Rgba) {
+                 return Rgba[0] > Rgba[2];
+             }},
+        })
+    );
     const test::ScopedConsoleSilence ConsoleSilence;
     const test::ScopedTemporaryDirectory GameRoot("plana_particle_depth_collision");
     std::filesystem::create_directories(GameRoot.Path / "particles");
@@ -1997,7 +2023,7 @@ TEST_CASE("Particles: DepthCollision bounces sparks off the ground and a box", "
     std::vector<render::ImageRgba8> Frames;
     for (const bool WithCollision : {false, true}) {
         std::ofstream(GameRoot.Path / "particles" / "falling_sparks.particle.json")
-            << plana::core::ToCanonicalJsonText(FallingSparksEffect(WithCollision));
+            << plana::core::ToCanonicalJsonText(FallingEffect(Render, WithCollision));
         runtime::RuntimeConfig Config{};
         Config.InstanceName = "plana-particle-depth-collision";
         Config.Mode = runtime::RuntimeMode::Headless;
@@ -2025,13 +2051,13 @@ TEST_CASE("Particles: DepthCollision bounces sparks off the ground and a box", "
         CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
         Engine.Shutdown();
     }
-    test::SaveTestImage("particles_depth_collision_without", Frames[0]);
-    test::SaveTestImage("particles_depth_collision_with", Frames[1]);
+    test::SaveTestImage("particles_depth_collision_" + Name + "_without", Frames[0]);
+    test::SaveTestImage("particles_depth_collision_" + Name + "_with", Frames[1]);
 
     const u32 FirstRow = Frames[0].Height / 3u;
-    const u32 Without = BrightPixelCount(Frames[0], 200u, FirstRow);
-    const u32 With = BrightPixelCount(Frames[1], 200u, FirstRow);
-    UNSCOPED_INFO("bright pixels in the lower two thirds without " << Without << ", with " << With);
+    const u32 Without = PixelCount(Frames[0], IsParticle, FirstRow);
+    const u32 With = PixelCount(Frames[1], IsParticle, FirstRow);
+    UNSCOPED_INFO("particle pixels in the lower two thirds without " << Without << ", with " << With);
     CHECK(With > 2u * Without + 100u);
 }
 

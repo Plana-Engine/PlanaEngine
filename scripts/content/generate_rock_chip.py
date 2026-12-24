@@ -63,7 +63,9 @@ def build_stone():
 
 def main():
     parts = [("RockChip", build_stone())]
-    write_gltf(MODEL_DIRECTORY, "RockChip", parts, {"RockChip": pbr((1.0, 1.0, 1.0), 0.0, 0.95)}, "generate_rock_chip.py")
+    write_gltf(
+        MODEL_DIRECTORY, "RockChip", parts, {"RockChip": pbr((1.0, 1.0, 1.0), 0.0, 0.95)}, "generate_rock_chip.py"
+    )
     print(f"[generate_rock_chip] wrote {MODEL_DIRECTORY}")
 
 

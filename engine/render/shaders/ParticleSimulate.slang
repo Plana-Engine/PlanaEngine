@@ -204,30 +204,24 @@ float3 SurfaceAtPixel(GpuSceneGlobals Globals, float2 Pixel, out float DeviceDep
     return World.xyz / World.w;
 }
 
-void CollideWithDepth(
-    float4 Collision,
-    float Radius,
-    float Lifetime,
-    inout float3 Position,
-    inout float3 Velocity,
-    inout float AgeSec
-) {
-    GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
-    float4 Clip = mul(Globals.UnjitteredViewProj, float4(Position, 1.0));
+bool FindVisibleSurface(GpuSceneGlobals Globals, float3 Point, out float3 Surface, out float3 Normal) {
+    Surface = float3(0.0, 0.0, 0.0);
+    Normal = float3(0.0, 0.0, 0.0);
+    float4 Clip = mul(Globals.UnjitteredViewProj, float4(Point, 1.0));
     bool BeforeNearPlane = (Globals.CameraOrthographic != 0u) ? (Clip.z < 0.0) : (Clip.w <= Globals.CameraParams.x);
     if (BeforeNearPlane) {
-        return;
+        return false;
     }
     float2 Ndc = Clip.xy / Clip.w;
     float2 Size = Globals.ViewportSizeAndInverse.xy;
     float2 Pixel = float2(Ndc.x * 0.5 + 0.5, 0.5 - Ndc.y * 0.5) * Size;
     if (any(Pixel < float2(1.0, 1.0)) || any(Pixel >= Size - float2(1.0, 1.0))) {
-        return;
+        return false;
     }
     float Depth;
-    float3 Surface = SurfaceAtPixel(Globals, Pixel, Depth);
+    Surface = SurfaceAtPixel(Globals, Pixel, Depth);
     if (Depth >= 1.0) {
-        return;
+        return false;
     }
     float Unused;
     float3 Right = SurfaceAtPixel(Globals, Pixel + float2(1.0, 0.0), Unused) - Surface;
@@ -236,18 +230,31 @@ void CollideWithDepth(
     float3 Up = Surface - SurfaceAtPixel(Globals, Pixel - float2(0.0, 1.0), Unused);
     float3 AlongX = dot(Right, Right) < dot(Left, Left) ? Right : Left;
     float3 AlongY = dot(Down, Down) < dot(Up, Up) ? Down : Up;
-    float3 Normal = cross(AlongY, AlongX);
+    Normal = cross(AlongY, AlongX);
     float NormalLength = length(Normal);
     if (!(NormalLength > 1e-8)) {
-        return;
+        return false;
     }
     Normal /= NormalLength;
     if (dot(Normal, -Surface) < 0.0) {
         Normal = -Normal;
     }
+    return true;
+}
+
+bool BounceOffSurface(
+    float4 Collision,
+    float Radius,
+    float Lifetime,
+    float3 Surface,
+    float3 Normal,
+    inout float3 Position,
+    inout float3 Velocity,
+    inout float AgeSec
+) {
     float Distance = dot(Position - Surface, Normal);
     if (Distance >= Radius || Distance < -Collision.w) {
-        return;
+        return false;
     }
     Position += Normal * (Radius - Distance);
     float IntoSurface = dot(Velocity, Normal);
@@ -255,6 +262,77 @@ void CollideWithDepth(
         float3 Along = Velocity - Normal * IntoSurface;
         Velocity = Along * (1.0 - Collision.y) - Normal * (IntoSurface * Collision.x);
         AgeSec += Collision.z * Lifetime;
+    }
+    return true;
+}
+
+static const uint MeshCollisionProbes = 8u;
+static const uint MeshCollisionAgreeingProbes = 3u;
+// Half the thickness a tumbling mesh rests on, as a share of its size.
+static const float MeshRestRadiusOfSize = 0.32;
+
+// A mesh hides the surface right behind it, so it looks for the ground just outside its own outline. Several probes must
+// see the same plane, else meshes lying side by side push each other away.
+void CollideMeshWithDepth(GpuParticleEmitter Emitter, inout GpuParticleState State) {
+    GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
+    float Lifetime = State.VelocityAndLifetime.w;
+    float Fraction = saturate(State.OffsetAndAge.w / max(Lifetime, 1e-4));
+    float Size = max(State.SizeBlendAndRotation.x * EvaluateSizeCurve(Emitter, Fraction), 0.0);
+    float OutlineRadius = 0.5 * Size;
+    float3 Position = Emitter.AnchorAndDrag.xyz + State.OffsetAndAge.xyz;
+    float3 Forward = normalize(Position);
+    float3 Right = normalize(cross(Forward, abs(Forward.y) < 0.99 ? float3(0.0, 1.0, 0.0) : float3(1.0, 0.0, 0.0)));
+    float3 Up = cross(Right, Forward);
+    float Reach = max(4.0 * OutlineRadius, Emitter.DepthCollision.w);
+
+    float3 Surfaces[MeshCollisionProbes];
+    float3 Normals[MeshCollisionProbes];
+    uint FoundCount = 0u;
+    for (uint Probe = 0u; Probe < MeshCollisionProbes; ++Probe) {
+        float Angle = float(Probe) * (2.0 * Pi / float(MeshCollisionProbes));
+        float3 Outside = Position + (Right * cos(Angle) + Up * sin(Angle)) * (1.3 * OutlineRadius);
+        float3 Surface;
+        float3 Normal;
+        if (!FindVisibleSurface(Globals, Outside, Surface, Normal)) {
+            continue;
+        }
+        float Away = length(Surface - Position);
+        if (Away > OutlineRadius && Away <= Reach) {
+            Surfaces[FoundCount] = Surface;
+            Normals[FoundCount] = Normal;
+            ++FoundCount;
+        }
+    }
+
+    uint Best = 0u;
+    uint BestAgreeing = 0u;
+    for (uint Index = 0u; Index < FoundCount; ++Index) {
+        uint Agreeing = 0u;
+        for (uint Other = 0u; Other < FoundCount; ++Other) {
+            float OffPlane = abs(dot(Surfaces[Other] - Surfaces[Index], Normals[Index]));
+            Agreeing += OffPlane < 0.2 * OutlineRadius ? 1u : 0u;
+        }
+        if (Agreeing > BestAgreeing) {
+            Best = Index;
+            BestAgreeing = Agreeing;
+        }
+    }
+    if (BestAgreeing < MeshCollisionAgreeingProbes) {
+        return;
+    }
+    float3 Velocity = State.VelocityAndLifetime.xyz;
+    if (BounceOffSurface(
+            Emitter.DepthCollision,
+            MeshRestRadiusOfSize * Size,
+            Lifetime,
+            Surfaces[Best],
+            Normals[Best],
+            Position,
+            Velocity,
+            State.OffsetAndAge.w)) {
+        State.OffsetAndAge.xyz = Position - Emitter.AnchorAndDrag.xyz;
+        State.VelocityAndLifetime.xyz = Velocity;
+        State.SizeBlendAndRotation.w *= 1.0 - Emitter.DepthCollision.y;
     }
 }
 
@@ -344,10 +422,19 @@ void UpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         return;
     }
     GpuParticleEmitter Emitter = EmitterBuffers[NonUniformResourceIndex(Push.EmitterBufferBindless)][EmitterIndex];
-    if (DispatchThreadId.x >= Emitter.Capacity || IsMeshEmitter(Emitter)) {
+    if (DispatchThreadId.x >= Emitter.Capacity) {
         return;
     }
     uint Slot = Emitter.SlotOffset + DispatchThreadId.x;
+    if (IsMeshEmitter(Emitter)) {
+        GpuParticleState Mesh = StateBuffers[NonUniformResourceIndex(Push.StateBufferBindless)][Slot];
+        bool Moving = Push.LastStep != 0u && Push.DeltaSec > 0.0 && Mesh.OffsetAndAge.w < Mesh.VelocityAndLifetime.w;
+        if (Moving && Emitter.DepthCollision.w > 0.0) {
+            CollideMeshWithDepth(Emitter, Mesh);
+            StateBuffers[NonUniformResourceIndex(Push.StateBufferBindless)][Slot] = Mesh;
+        }
+        return;
+    }
     bool SixWayLit = (Emitter.Flags & ParticleFlagSixWayLight) != 0u;
     if (SixWayLit) {
         PuffBuffers[NonUniformResourceIndex(Push.PuffBufferBindless)][Slot].DrawIndex = InvalidBindlessIndex;
@@ -368,7 +455,20 @@ void UpdateMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         float Fraction = saturate(State.OffsetAndAge.w / max(Lifetime, 1e-4));
         float Radius = 0.5 * max(State.SizeBlendAndRotation.x * EvaluateSizeCurve(Emitter, Fraction), 0.0);
         float3 Position = Emitter.AnchorAndDrag.xyz + State.OffsetAndAge.xyz;
-        CollideWithDepth(Emitter.DepthCollision, Radius, Lifetime, Position, Velocity, State.OffsetAndAge.w);
+        GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBufferBindless)][0];
+        float3 Surface;
+        float3 Normal;
+        if (FindVisibleSurface(Globals, Position, Surface, Normal)) {
+            BounceOffSurface(
+                Emitter.DepthCollision,
+                Radius,
+                Lifetime,
+                Surface,
+                Normal,
+                Position,
+                Velocity,
+                State.OffsetAndAge.w);
+        }
         State.OffsetAndAge.xyz = Position - Emitter.AnchorAndDrag.xyz;
     }
     State.VelocityAndLifetime.xyz = Velocity;
