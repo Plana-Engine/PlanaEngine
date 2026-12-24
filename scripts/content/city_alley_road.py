@@ -47,8 +47,8 @@ def road_grid():
 
 
 def wetness(after_rain):
-    """1 is standing water, less is a film. After rain the whole road is wet. By day only the shores are damp: soaked at
-    the water, where the pores draw it up, and dried unevenly further out."""
+    """0.95 is the edge of standing water (Decals.slang), less is a film. After rain the whole road is wet. By day only
+    the shores are damp: soaked at the water, where the pores draw it up, and dried unevenly further out."""
     x, z, height = road_grid()
     if after_rain:
         height = height - 0.006
@@ -60,7 +60,9 @@ def wetness(after_rain):
             height / 0.002, 0, 1
         )
         film = 0.7 * (1 - smoothstep(0.15, 1.0, drying))
-    return np.where(height <= 0, 1.0, film)
+    # No jump at the edge: between two pixels the shader then finds it where the water ends, not at a pixel's side.
+    film += (0.95 - film) * (1 - np.clip(height / 0.0003, 0, 1))
+    return np.where(height <= 0, 0.95 + 0.05 * np.clip(-height / 0.0003, 0, 1), film)
 
 
 def sand(random_source):
