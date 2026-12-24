@@ -1,15 +1,16 @@
 """CI only: the Windows and Linux jobs of one CI run (.github/workflows/ci.yml), by event.
 
-Prints `windows=<json>` and `linux=<json>` lines for $GITHUB_OUTPUT; the `windows` and `linux` jobs use them as their
-matrix. A job that a run does not need is not in its matrix at all, so no step has to skip itself.
+Prints `windows=<json>`, `linux=<json>`, `sanitizer_builds=<json>` and `sanitizer_tests=<json>` lines for
+$GITHUB_OUTPUT; each is the matrix of the job of that name. A job that a run does not need is not in its matrix at all,
+so no step has to skip itself; a matrix without any job is an empty value, which skips the whole job.
 
   pull_request   the fast jobs: windows-debug and headless-debug (build + tests, clang-tidy in three parts) and the
                  headless-release shipping games.
-  merge_group    everything: the pull request's jobs plus windows-release (build + tests) and the sanitizer test
-  dispatch       shards. main only takes changes through the merge queue, so nothing reaches main that this full
-  schedule       set has not built and tested.
+  merge_group    everything: the pull request's jobs plus windows-release (build + tests) and the sanitizers
+  dispatch       (one build each, tested in shards). main only takes changes through the merge queue, so nothing
+  schedule       reaches main that this full set has not built and tested.
   push           main: every job that saves a build cache entry, building without tests (the merge queue run already
-                 tested this commit). A sanitizer preset saves one entry, so only its first shard runs.
+                 tested this commit).
 
 usage: ci_matrix.py <event name>
 """
@@ -24,18 +25,20 @@ def tidy_parts(preset: str) -> list[dict]:
     ]
 
 
-def test_shards(preset: str, shards: int, first_only: bool) -> list[dict]:
-    count = 1 if first_only else shards
+def test_shards(preset: str, shards: int) -> list[dict]:
     return [
         {"preset": preset, "name": f"tests {shard}/{shards}", "test_shard": shard, "shards": shards}
-        for shard in range(1, count + 1)
+        for shard in range(1, shards + 1)
     ]
+
+
+def matrix(jobs: list[dict]) -> str:
+    return json.dumps({"include": jobs}) if jobs else ""
 
 
 def main() -> int:
     event = sys.argv[1]
     full = event != "pull_request"
-    push = event == "push"
 
     windows = [{"preset": "windows-debug", "name": "build"}, *tidy_parts("windows-debug")]
     linux = [
@@ -45,11 +48,23 @@ def main() -> int:
     ]
     if full:
         windows.append({"preset": "windows-release", "name": "build"})
-        linux += test_shards("headless-sanitize-address", 6, first_only=push)
-        linux += test_shards("headless-sanitize-thread", 3, first_only=push)
 
-    print(f"windows={json.dumps({'include': windows})}")
-    print(f"linux={json.dumps({'include': linux})}")
+    sanitizer_builds = []
+    sanitizer_tests = []
+    if full:
+        sanitizer_builds = [
+            {"preset": "headless-sanitize-address", "name": "build"},
+            {"preset": "headless-sanitize-thread", "name": "build"},
+        ]
+    if full and event != "push":
+        # The tests start when both builds are done, so ThreadSanitizer (the longer tests) gets enough shards to end
+        # with AddressSanitizer.
+        sanitizer_tests = test_shards("headless-sanitize-address", 6) + test_shards("headless-sanitize-thread", 5)
+
+    print(f"windows={matrix(windows)}")
+    print(f"linux={matrix(linux)}")
+    print(f"sanitizer_builds={matrix(sanitizer_builds)}")
+    print(f"sanitizer_tests={matrix(sanitizer_tests)}")
     return 0
 
 
