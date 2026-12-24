@@ -84,6 +84,7 @@ target_link_libraries(plana_launcher
         advapi32
         dwmapi
         dxgi
+        dxguid
         ole32
         shell32
         shlwapi
