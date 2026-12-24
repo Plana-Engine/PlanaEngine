@@ -4,9 +4,9 @@
   "emitters": [
     {
       "name": "dust",
-      "max_particles": 70,
+      "max_particles": 42,
       "spawn": {
-        "rate_per_sec": 46,
+        "rate_per_sec": 27.599999999999998,
         "duration_sec": 0.75
       },
       "init": [
@@ -37,8 +37,8 @@
           "type": "Size",
           "m": {
             "random": [
-              0.22,
-              0.48
+              0.198,
+              0.432
             ]
           }
         },
@@ -50,13 +50,13 @@
                 0.46,
                 0.47,
                 0.5,
-                0.2
+                0.16000000000000003
               ],
               [
                 0.62,
                 0.62,
                 0.64,
-                0.38
+                0.30400000000000005
               ]
             ]
           }
@@ -81,11 +81,13 @@
         "type": "Sprite",
         "blend_mode": "AlphaBlend",
         "sort_priority": 0,
-        "texture": "engine://particles/textures/arcane_smoke_8x8",
+        "texture": "engine://particles/textures/arcane_dust_8x8",
         "lighting": "Lit",
         "flipbook": {
           "columns": 8,
-          "rows": 8
+          "rows": 8,
+          "frames_per_sec": 16,
+          "random_start_frame": true
         }
       },
       "update": [

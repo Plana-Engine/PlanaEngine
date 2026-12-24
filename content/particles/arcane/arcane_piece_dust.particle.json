@@ -81,11 +81,13 @@
         "blend_mode": "AlphaBlend",
         "sort_priority": 0,
         "emissive_nits": 1.6,
-        "texture": "engine://particles/textures/arcane_smoke_8x8",
+        "texture": "engine://particles/textures/arcane_dust_8x8",
         "lighting": "Lit",
         "flipbook": {
           "columns": 8,
-          "rows": 8
+          "rows": 8,
+          "frames_per_sec": 16,
+          "random_start_frame": true
         }
       },
       "update": [

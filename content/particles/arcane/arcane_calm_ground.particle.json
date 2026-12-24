@@ -3,9 +3,9 @@
   "emitters": [
     {
       "name": "sweep",
-      "max_particles": 190,
+      "max_particles": 85,
       "spawn": {
-        "burst_count": 180,
+        "burst_count": 81,
         "delay_sec": 0.18
       },
       "init": [
@@ -37,8 +37,8 @@
           "type": "Size",
           "m": {
             "random": [
-              1.0,
-              2.2
+              1.15,
+              2.53
             ]
           }
         },
@@ -50,13 +50,13 @@
                 0.44,
                 0.45,
                 0.48,
-                0.16
+                0.08800000000000001
               ],
               [
                 0.64,
                 0.64,
                 0.66,
-                0.32
+                0.17600000000000002
               ]
             ]
           }
@@ -81,11 +81,13 @@
         "type": "Sprite",
         "blend_mode": "AlphaBlend",
         "sort_priority": 0,
-        "texture": "engine://particles/textures/arcane_smoke_8x8",
+        "texture": "engine://particles/textures/arcane_dust_8x8",
         "lighting": "Lit",
         "flipbook": {
           "columns": 8,
-          "rows": 8
+          "rows": 8,
+          "frames_per_sec": 16,
+          "random_start_frame": true
         }
       },
       "update": [
@@ -198,7 +200,7 @@
         "type": "Sprite",
         "blend_mode": "Additive",
         "sort_priority": 2,
-        "emissive_nits": 14,
+        "emissive_nits": 45,
         "texture": "engine://particles/textures/arcane_shockwave",
         "facing": "Effect"
       },
@@ -260,9 +262,9 @@
     },
     {
       "name": "dust_fall",
-      "max_particles": 90,
+      "max_particles": 45,
       "spawn": {
-        "rate_per_sec": 56,
+        "rate_per_sec": 28.0,
         "duration_sec": 1.2,
         "delay_sec": 0.5
       },
@@ -295,8 +297,8 @@
           "type": "Size",
           "m": {
             "random": [
-              1.2,
-              2.2
+              1.32,
+              2.4200000000000004
             ]
           }
         },
@@ -308,13 +310,13 @@
                 0.44,
                 0.45,
                 0.48,
-                0.07
+                0.049
               ],
               [
                 0.64,
                 0.64,
                 0.66,
-                0.14
+                0.098
               ]
             ]
           }
@@ -339,11 +341,13 @@
         "type": "Sprite",
         "blend_mode": "AlphaBlend",
         "sort_priority": 0,
-        "texture": "engine://particles/textures/arcane_smoke_8x8",
+        "texture": "engine://particles/textures/arcane_dust_8x8",
         "lighting": "Lit",
         "flipbook": {
           "columns": 8,
-          "rows": 8
+          "rows": 8,
+          "frames_per_sec": 16,
+          "random_start_frame": true
         }
       },
       "update": [
