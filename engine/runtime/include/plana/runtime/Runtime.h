@@ -106,7 +106,6 @@ struct FrameContext {
     f64 FixedDeltaSec = core::DefaultFixedTickSec;
     f64 FrameDeltaSec = 0.0;
     f64 InterpolationAlpha = 0.0;
-    u64 RandomSeed = 0;
     platform::InputFrame Input{};
 };
 
@@ -135,7 +134,8 @@ struct RuntimeConfig {
     platform::WindowDescription Window{};
     GameProjectConfig Project{};
     u32 MaxTicksPerFrame = 8;
-    u64 RandomSeed = DefaultRandomSeed;
+    // nullopt: a new one at the start and at every Stop, so each play differs.
+    std::optional<u64> RandomSeed = DefaultRandomSeed;
     u32 WorkerThreads = 0;
     u64 MaxFrames = 0;
     u64 TimingWarmupFrames = 0;
