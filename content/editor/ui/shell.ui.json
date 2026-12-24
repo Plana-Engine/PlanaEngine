@@ -60,8 +60,7 @@
           "parent": "menu_file"
         },
         "Text": {
-          "key": "editor.menu.file",
-          "style": "editor_body"
+          "key": "editor.menu.file"
         }
       }
     },
@@ -137,8 +136,7 @@
           "margin_right": "24px"
         },
         "Text": {
-          "key": "editor.menu.load_scene",
-          "style": "editor_body"
+          "key": "editor.menu.load_scene"
         }
       }
     },
@@ -248,8 +246,7 @@
           "parent": "menu_edit"
         },
         "Text": {
-          "key": "editor.menu.edit",
-          "style": "editor_body"
+          "key": "editor.menu.edit"
         }
       }
     },
@@ -325,8 +322,7 @@
           "parent": "menu_create"
         },
         "Text": {
-          "key": "editor.menu.create",
-          "style": "editor_body"
+          "key": "editor.menu.create"
         }
       }
     },
@@ -402,8 +398,7 @@
           "parent": "menu_view"
         },
         "Text": {
-          "key": "editor.menu.view",
-          "style": "editor_body"
+          "key": "editor.menu.view"
         }
       }
     },
@@ -479,8 +474,7 @@
           "margin_right": "24px"
         },
         "Text": {
-          "key": "editor.menu.visualization",
-          "style": "editor_body"
+          "key": "editor.menu.visualization"
         }
       }
     },
@@ -584,8 +578,7 @@
           "margin_right": "24px"
         },
         "Text": {
-          "key": "editor.menu.show",
-          "style": "editor_body"
+          "key": "editor.menu.show"
         }
       }
     },
@@ -689,8 +682,7 @@
           "parent": "menu_window"
         },
         "Text": {
-          "key": "editor.menu.window",
-          "style": "editor_body"
+          "key": "editor.menu.window"
         }
       }
     },
@@ -766,8 +758,7 @@
           "parent": "menu_help"
         },
         "Text": {
-          "key": "editor.menu.help",
-          "style": "editor_body"
+          "key": "editor.menu.help"
         }
       }
     },
@@ -868,8 +859,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.icon.save",
-          "style": "editor_icon"
+          "key": "editor.icon.save"
         }
       }
     },
@@ -967,8 +957,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.icon.undo",
-          "style": "editor_icon"
+          "key": "editor.icon.undo"
         }
       }
     },
@@ -1066,8 +1055,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.icon.redo",
-          "style": "editor_icon"
+          "key": "editor.icon.redo"
         }
       }
     },
@@ -1874,8 +1862,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.icon.play",
-          "style": "editor_icon"
+          "key": "editor.icon.play"
         },
         "UiBind": {
           "bindings": [
@@ -1977,8 +1964,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.icon.stop",
-          "style": "editor_icon"
+          "key": "editor.icon.stop"
         }
       }
     },
@@ -2068,8 +2054,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.icon.step",
-          "style": "editor_icon"
+          "key": "editor.icon.step"
         }
       }
     },
@@ -2259,8 +2244,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.icon.capture",
-          "style": "editor_icon"
+          "key": "editor.icon.capture"
         }
       }
     },
@@ -2630,8 +2614,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.panel.ai_chat",
-          "style": "editor_body"
+          "key": "editor.panel.ai_chat"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -2701,8 +2684,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.panel.content_browser",
-          "style": "editor_body"
+          "key": "editor.panel.content_browser"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -2772,8 +2754,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.panel.output_log",
-          "style": "editor_body"
+          "key": "editor.panel.output_log"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -2843,8 +2824,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.text",
-          "style": "editor_body"
+          "key": "editor.text"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -2922,8 +2902,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.panel.timeline",
-          "style": "editor_body"
+          "key": "editor.panel.timeline"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -2993,8 +2972,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.panel.profiler",
-          "style": "editor_body"
+          "key": "editor.panel.profiler"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -3046,8 +3024,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.bottom_panel.hide",
-          "style": "editor_body"
+          "key": "editor.bottom_panel.hide"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -3135,8 +3112,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.text",
-          "style": "editor_body"
+          "key": "editor.text"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -3179,8 +3155,7 @@
           "style": "editor_popup"
         },
         "Text": {
-          "key": "editor.chat.agent_tip",
-          "style": "editor_body"
+          "key": "editor.chat.agent_tip"
         }
       }
     },
@@ -3232,8 +3207,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.text",
-          "style": "editor_body"
+          "key": "editor.text"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -3276,8 +3250,7 @@
           "style": "editor_popup"
         },
         "Text": {
-          "key": "editor.chat.mode_tip",
-          "style": "editor_body"
+          "key": "editor.chat.mode_tip"
         }
       }
     },
@@ -3360,8 +3333,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.chat.connect",
-          "style": "editor_body"
+          "key": "editor.chat.connect"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -3404,8 +3376,7 @@
           "style": "editor_popup"
         },
         "Text": {
-          "key": "editor.chat.connect_tip",
-          "style": "editor_body"
+          "key": "editor.chat.connect_tip"
         },
         "UiBind": {
           "bindings": [
@@ -3454,8 +3425,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.chat.new",
-          "style": "editor_body"
+          "key": "editor.chat.new"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -3507,8 +3477,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.chat.undo",
-          "style": "editor_body"
+          "key": "editor.chat.undo"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -3543,8 +3512,7 @@
           "style": "editor_popup"
         },
         "Text": {
-          "key": "editor.text",
-          "style": "editor_body"
+          "key": "editor.text"
         },
         "UiBind": {
           "bindings": [
@@ -3601,8 +3569,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.chat.context",
-          "style": "editor_body"
+          "key": "editor.chat.context"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -3645,8 +3612,7 @@
           "style": "editor_popup"
         },
         "Text": {
-          "key": "editor.chat.context_tip",
-          "style": "editor_body"
+          "key": "editor.chat.context_tip"
         }
       }
     },
@@ -3750,8 +3716,7 @@
           "style": "editor_popup"
         },
         "Text": {
-          "key": "editor.chat.log_tip",
-          "style": "editor_body"
+          "key": "editor.chat.log_tip"
         }
       }
     },
@@ -3841,8 +3806,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.chat.input_hint",
-          "style": "editor_body"
+          "key": "editor.chat.input_hint"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -3951,8 +3915,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.output_log.clear",
-          "style": "editor_body"
+          "key": "editor.output_log.clear"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -4111,8 +4074,7 @@
           "parent": "changes_save_all"
         },
         "Text": {
-          "key": "editor.changes.save_all",
-          "style": "editor_body"
+          "key": "editor.changes.save_all"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -4161,8 +4123,7 @@
           "parent": "changes_discard_all"
         },
         "Text": {
-          "key": "editor.changes.discard_all",
-          "style": "editor_body"
+          "key": "editor.changes.discard_all"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -5114,8 +5075,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.panel.ai_chat",
-          "style": "editor_body"
+          "key": "editor.panel.ai_chat"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -5186,8 +5146,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.panel.content_browser",
-          "style": "editor_body"
+          "key": "editor.panel.content_browser"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -5258,8 +5217,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.panel.output_log",
-          "style": "editor_body"
+          "key": "editor.panel.output_log"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -5330,8 +5288,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.text",
-          "style": "editor_body"
+          "key": "editor.text"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -5410,8 +5367,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.panel.timeline",
-          "style": "editor_body"
+          "key": "editor.panel.timeline"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -5482,8 +5438,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.panel.profiler",
-          "style": "editor_body"
+          "key": "editor.panel.profiler"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -5668,8 +5623,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.panel.outliner",
-          "style": "editor_body"
+          "key": "editor.panel.outliner"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -5810,8 +5764,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.panel.details",
-          "style": "editor_body"
+          "key": "editor.panel.details"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -5880,8 +5833,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.panel.world_settings",
-          "style": "editor_body"
+          "key": "editor.panel.world_settings"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -5935,8 +5887,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.details.search",
-          "style": "editor_body"
+          "key": "editor.details.search"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -6038,8 +5989,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.outliner.search",
-          "style": "editor_body"
+          "key": "editor.outliner.search"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -6079,8 +6029,7 @@
           "parent": "deselect"
         },
         "Text": {
-          "key": "editor.deselect",
-          "style": "editor_body"
+          "key": "editor.deselect"
         }
       }
     },
@@ -6217,8 +6166,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.details.open_prefab",
-          "style": "editor_body"
+          "key": "editor.details.open_prefab"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -6271,8 +6219,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.details.add_component",
-          "style": "editor_body"
+          "key": "editor.details.add_component"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -6721,8 +6668,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.content.refresh",
-          "style": "editor_body"
+          "key": "editor.content.refresh"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -7020,8 +6966,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.dialog.path_hint",
-          "style": "editor_body"
+          "key": "editor.dialog.path_hint"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -7130,8 +7075,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.text",
-          "style": "editor_body"
+          "key": "editor.text"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -7189,8 +7133,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.dialog.discard",
-          "style": "editor_body"
+          "key": "editor.dialog.discard"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -7248,8 +7191,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.dialog.cancel",
-          "style": "editor_body"
+          "key": "editor.dialog.cancel"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -7378,8 +7320,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.icon.close",
-          "style": "editor_body"
+          "key": "editor.icon.close"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -7463,8 +7404,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.preferences.search",
-          "style": "editor_body"
+          "key": "editor.preferences.search"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -7507,8 +7447,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.preferences.reset_all",
-          "style": "editor_body"
+          "key": "editor.preferences.reset_all"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -7709,8 +7648,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.preferences.search",
-          "style": "editor_body"
+          "key": "editor.preferences.search"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -7751,8 +7689,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.icon.close",
-          "style": "editor_body"
+          "key": "editor.icon.close"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -7962,8 +7899,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.value.remove_key",
-          "style": "editor_body"
+          "key": "editor.value.remove_key"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -8177,8 +8113,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.field.empty",
-          "style": "editor_body"
+          "key": "editor.field.empty"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -8270,8 +8205,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.field.empty",
-          "style": "editor_body"
+          "key": "editor.field.empty"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -8535,8 +8469,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.field.empty",
-          "style": "editor_body"
+          "key": "editor.field.empty"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -8628,8 +8561,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.field.empty",
-          "style": "editor_body"
+          "key": "editor.field.empty"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -8758,8 +8690,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.icon.close",
-          "style": "editor_body"
+          "key": "editor.icon.close"
         },
         "TextLayout": {
           "line_break": "NoWrap"
@@ -8850,8 +8781,7 @@
           "flex_shrink_factor": 0
         },
         "Text": {
-          "key": "editor.help.keys",
-          "style": "editor_body"
+          "key": "editor.help.keys"
         },
         "TextLayout": {
           "line_break": "NoWrap"

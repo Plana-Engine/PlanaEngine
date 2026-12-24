@@ -44,8 +44,7 @@
           "parent": "report_button"
         },
         "Text": {
-          "key": "editor.text",
-          "style": "editor_body"
+          "key": "editor.text"
         },
         "TextLayout": {
           "line_break": "NoWrap"

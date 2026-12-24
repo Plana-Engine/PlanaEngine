@@ -86,7 +86,7 @@ static_assert(sizeof(ScreenOcclusionPushConstants) == 112, "ScreenOcclusionPushC
 static_assert(sizeof(ScreenReflectionPushConstants) == 128, "ScreenReflectionPushConstants must be 128 bytes");
 static_assert(sizeof(BloomPushConstants) == 48, "BloomPushConstants must be 48 bytes");
 static_assert(sizeof(ParticleRefractionPushConstants) == 16, "ParticleRefractionPushConstants must be 16 bytes");
-static_assert(sizeof(OverlayPushConstants) == 88, "OverlayPushConstants must match Overlay2D.slang");
+static_assert(sizeof(OverlayPushConstants) == 100, "OverlayPushConstants must match Overlay2D.slang");
 static_assert(
     sizeof(SelectionOutlinePushConstants) == 112,
     "SelectionOutlinePushConstants must fit within 128-byte push constant limit"

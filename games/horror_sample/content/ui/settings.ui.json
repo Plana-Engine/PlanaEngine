@@ -104,8 +104,7 @@
           "parent": "quality"
         },
         "Text": {
-          "key": "settings.quality_high",
-          "style": "button"
+          "key": "settings.quality_high"
         }
       }
     },
@@ -155,8 +154,7 @@
           "parent": "quality_high"
         },
         "Text": {
-          "key": "settings.quality_high",
-          "style": "body"
+          "key": "settings.quality_high"
         }
       }
     },
@@ -184,8 +182,7 @@
           "parent": "quality_medium"
         },
         "Text": {
-          "key": "settings.quality_medium",
-          "style": "body"
+          "key": "settings.quality_medium"
         }
       }
     },
@@ -213,8 +210,7 @@
           "parent": "quality_low"
         },
         "Text": {
-          "key": "settings.quality_low",
-          "style": "body"
+          "key": "settings.quality_low"
         }
       }
     },
@@ -249,8 +245,7 @@
           "parent": "close"
         },
         "Text": {
-          "key": "settings.close",
-          "style": "button"
+          "key": "settings.close"
         }
       }
     }

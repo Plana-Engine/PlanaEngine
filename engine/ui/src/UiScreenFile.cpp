@@ -666,6 +666,23 @@ core::Result<ScreenFile> ReadCheckedScreen(const ScreenRules& Rules, std::string
 
 }  // namespace
 
+namespace {
+
+// By name and by uuid: a parent is named either way.
+std::set<std::string> FindButtons(const core::Json& Screen) {
+    std::set<std::string> Buttons;
+    for (const core::Json& Entity : Screen["entities"].Elements()) {
+        if (Has<ButtonComponent>(Entity)) {
+            Buttons.insert(TextOf(Entity["name"]));
+            Buttons.insert(TextOf(Entity["uuid"]));
+        }
+    }
+    Buttons.erase("");
+    return Buttons;
+}
+
+}  // namespace
+
 core::Result<void> CheckScreenStyles(const core::Json& Screen, const UiStyles& Styles) {
     static const std::array StyledComponents{
         Styled<TextComponent, &UiStyles::FindText>("text"),
@@ -675,15 +692,25 @@ core::Result<void> CheckScreenStyles(const core::Json& Screen, const UiStyles& S
         Styled<SliderComponent, &UiStyles::FindSlider>("slider"),
         Styled<TextInputComponent, &UiStyles::FindTextInput>("text input"),
     };
+    const std::set<std::string> Buttons = FindButtons(Screen);
     for (const core::Json& Entity : Screen["entities"].Elements()) {
         for (const StyledComponent& Rule : StyledComponents) {
             const core::Json* Fields = Entity["components"].Find(Rule.Component);
             if (Fields == nullptr) {
                 continue;
             }
+            const bool InButton = Buttons.contains(TextOf(FieldsOf<world::ChildOfComponent>(Entity)["parent"]));
+            if (Rule.Component == TextComponent::DescribeType().Name && InButton && !Fields->Contains("style")) {
+                continue;
+            }
             if (core::Result<void> Checked = CheckStyleName(*Fields, Rule, Styles); !Checked) {
                 return Checked;
             }
+        }
+        if (const core::StringId Color =
+                core::StringId::FromText(TextOf(FieldsOf<ImageNodeComponent>(Entity)["color"]));
+            !Color.IsEmpty() && Styles.FindColor(Color) == nullptr) {
+            return Refuse(std::format("'ImageNode' color '{}' is not a palette color", Color.GetText()));
         }
         if (core::Result<void> Checked = CheckSliderRange(FieldsOf<SliderComponent>(Entity)); !Checked) {
             return Checked;

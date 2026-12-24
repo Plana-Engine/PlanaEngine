@@ -89,7 +89,7 @@ struct BindTargetName {
     std::string_view Name;
 };
 
-constexpr std::array<BindTargetName, 25> NamedTargets = {{
+constexpr std::array<BindTargetName, 26> NamedTargets = {{
     {.Target = ui::UiBindTarget::TextKey, .Name = "Text.key"},
     {.Target = ui::UiBindTarget::TextStyle, .Name = "Text.style"},
     {.Target = ui::UiBindTarget::PanelStyle, .Name = "Panel.style"},
@@ -115,6 +115,7 @@ constexpr std::array<BindTargetName, 25> NamedTargets = {{
     {.Target = ui::UiBindTarget::Opacity, .Name = "UiOpacity.value"},
     {.Target = ui::UiBindTarget::ClipPlayCount, .Name = "UiClip.play_count"},
     {.Target = ui::UiBindTarget::TextVisibleRatio, .Name = "TextLayout.visible_ratio"},
+    {.Target = ui::UiBindTarget::RadialFraction, .Name = "UiRadialFill.fraction"},
 }};
 constexpr std::string_view TextArgPrefix = "Text.args.";
 
@@ -279,7 +280,7 @@ const core::TypeDescriptor& NodeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<NodeComponent>("A UI box laid out by flexbox inside its parent or the safe area")
             .Field("Display", &NodeComponent::Display)
-            .Describe("None removes it and children")
+            .Describe("None removes it and children; Visibility Hidden keeps their space")
             .Field("PositionType", &NodeComponent::PositionType)
             .Describe("Relative or Absolute")
             .Field("Left", &NodeComponent::Left)
@@ -532,6 +533,8 @@ const core::TypeDescriptor& ImageNodeComponent::DescribeType() {
             .Requires<NodeComponent>()
             .Field("Image", &ImageNodeComponent::Image)
             .Describe("Cooked texture key")
+            .Field("Color", &ImageNodeComponent::Color)
+            .Describe("Palette color (ui style files) the image is multiplied with; empty = as it is")
             .Build();
     return Description;
 }
@@ -569,6 +572,21 @@ const core::TypeDescriptor& UiTransformComponent::DescribeType() {
             .Field("Scale", &UiTransformComponent::Scale)
             .Field("Rotation", &UiTransformComponent::Rotation)
             .Describe("Clockwise")
+            .Build();
+    return Description;
+}
+
+const core::TypeDescriptor& UiRadialFillComponent::DescribeType() {
+    static const core::TypeDescriptor Description =
+        core::TypeBuilder<UiRadialFillComponent>(
+            "Shows a clock-like slice of a Node's own panel color, border and image"
+        )
+            .Requires<NodeComponent>()
+            .Field("Fraction", &UiRadialFillComponent::Fraction)
+            .Describe("0 nothing, 1 the whole circle")
+            .Range(0.0, 1.0)
+            .Field("Start", &UiRadialFillComponent::Start)
+            .Describe("Where it begins, clockwise from the top")
             .Build();
     return Description;
 }
@@ -911,6 +929,7 @@ const core::TypeDescriptor& TextLayoutComponent::DescribeType() {
 const core::TypeDescriptor& TextRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
         core::TypeBuilder<TextRuntimeComponent>("A Text after the string table and layout")
+            .Field("Style", &TextRuntimeComponent::Style)
             .Field("String", &TextRuntimeComponent::String)
             .Describe("What the Text reads now")
             .Field("SizePixels", &TextRuntimeComponent::SizePixels)

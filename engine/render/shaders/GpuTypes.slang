@@ -762,6 +762,9 @@ struct OverlayPushConstants {
     f32 RectRotationRadians = 0.0f;
     u32 ChromaBlueTextureIndex = InvalidBindlessIndex;
     u32 ChromaRedTextureIndex = InvalidBindlessIndex;
+    f32 RadialFraction = 1.0f;
+    f32 RadialStartRadians = 0.0f;
+    f32 TextGrowPixels = 0.0f;
 };
 
 struct SelectionOutlinePushConstants {

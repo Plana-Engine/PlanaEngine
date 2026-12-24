@@ -44,7 +44,7 @@ constexpr const char* Menu = R"({
       "UiAction": {"name": "menu.resume"}}},
     {"name": "resume_label", "components": {
       "Node": {},
-      "Text": {"key": "menu.resume", "style": "button"},
+      "Text": {"key": "menu.resume"},
       "ChildOf": {"parent": "resume"}}},
     {"name": "quit", "components": {
       "Node": {"position_type": "Absolute", "left": "100px", "top": "300px", "width": "400px", "height": "100px"},
@@ -380,10 +380,21 @@ TEST_CASE("A button's text children show its look's text style", "[ui][button]")
 
     Test.Update();
     const world::EntityId Label = Test.Find("resume_label");
-    CHECK(Test.Ui.GetWorld().Get<ui::TextComponent>(Label).Style == "button"_id);
+    CHECK(Test.Ui.GetWorld().Get<ui::TextRuntimeComponent>(Label).Style == "button"_id);
     Test.Pointer(OnResume, false, false, false);
     Test.Update();
-    CHECK(Test.Ui.GetWorld().Get<ui::TextComponent>(Label).Style == "title"_id);
+    CHECK(Test.Ui.GetWorld().Get<ui::TextRuntimeComponent>(Label).Style == "title"_id);
+}
+
+TEST_CASE("A button's text that names a style of its own keeps it", "[ui][button]") {
+    MenuWorld Test;
+    const world::EntityId Label = Test.Find("resume_label");
+    Test.Ui.GetWorld().Get<ui::TextComponent>(Label).Style = "title"_id;
+    Test.Update();
+    CHECK(Test.Ui.GetWorld().Get<ui::TextRuntimeComponent>(Label).Style == "title"_id);
+    Test.Pointer(OnResume, false, false, false);
+    Test.Update();
+    CHECK(Test.Ui.GetWorld().Get<ui::TextRuntimeComponent>(Label).Style == "title"_id);
 }
 
 TEST_CASE("The runtime gives the UI the input first and the game the pressed buttons' actions", "[ui][button]") {
