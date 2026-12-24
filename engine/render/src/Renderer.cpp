@@ -78,7 +78,6 @@ void Renderer::Shutdown() {
     Impl->Shaders = {};
     Impl->Pipelines = {};
     Impl->MaterialSamplers = {};
-    Impl->TemporalMaterialSamplers = {};
     Impl->Targets = {};
     Impl->LookTextures = {};
     Impl->Ibl = {};

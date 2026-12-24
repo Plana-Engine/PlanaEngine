@@ -36,7 +36,6 @@ struct Renderer::ImplState {
     ReflectionProbeState Probes{};
 
     std::array<rhi::SamplerHandle, 16> MaterialSamplers{};
-    std::array<rhi::SamplerHandle, 16> TemporalMaterialSamplers{};
     rhi::SamplerHandle LinearClampSampler{};
     rhi::SamplerHandle NearestClampSampler{};
     rhi::SamplerHandle ShadowCompareSampler{};
@@ -263,7 +262,7 @@ struct Renderer::ImplState {
         u32 MeshMorphTargetCount
     );
     void CreateSharedSamplers();
-    [[nodiscard]] rhi::SamplerHandle EnsureMaterialSampler(u32 MaxAnisotropy, AntiAliasingMode AntiAliasing);
+    [[nodiscard]] rhi::SamplerHandle EnsureMaterialSampler(u32 MaxAnisotropy);
     [[nodiscard]] bool CreateIblTextures();
     [[nodiscard]] bool CreateInitialGpuResources(core::UVec2 TargetSize);
     [[nodiscard]] bool CreateDrawCountBuffers();

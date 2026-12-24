@@ -277,7 +277,6 @@ struct SamplerDescription {
     f32 MaxAnisotropy = 1.0f;
     f32 MinLod = 0.0f;
     f32 MaxLod = 16.0f;
-    f32 MipLodBias = 0.0f;
     bool CompareEnable = false;
     CompareOp Compare = CompareOp::LessOrEqual;
     std::string DebugName;

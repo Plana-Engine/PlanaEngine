@@ -396,7 +396,6 @@ SamplerHandle Device::CreateSampler(const SamplerDescription& Description) {
     SamplerInfo.addressModeW = AddressMode;
     SamplerInfo.minLod = Description.MinLod;
     SamplerInfo.maxLod = Description.MaxLod;
-    SamplerInfo.mipLodBias = Description.MipLodBias;
 
     if (Description.MaxAnisotropy > 1.0f && Impl->Properties.SupportsSamplerAnisotropy) {
         SamplerInfo.anisotropyEnable = VK_TRUE;

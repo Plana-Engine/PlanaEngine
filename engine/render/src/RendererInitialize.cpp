@@ -2,12 +2,9 @@
 
 namespace plana::render {
 
-rhi::SamplerHandle Renderer::ImplState::EnsureMaterialSampler(u32 MaxAnisotropy, AntiAliasingMode AntiAliasing) {
-    // Temporal anti-aliasing averages many jittered samples of a pixel, so it can take them from a mip a level finer.
-    const bool IsTemporal = AntiAliasing == AntiAliasingMode::Taa;
-    auto& Samplers = IsTemporal ? TemporalMaterialSamplers : MaterialSamplers;
-    const u32 Anisotropy = std::clamp(MaxAnisotropy, 1u, static_cast<u32>(Samplers.size()));
-    rhi::SamplerHandle& Sampler = Samplers[Anisotropy - 1u];
+rhi::SamplerHandle Renderer::ImplState::EnsureMaterialSampler(u32 MaxAnisotropy) {
+    const u32 Anisotropy = std::clamp(MaxAnisotropy, 1u, static_cast<u32>(MaterialSamplers.size()));
+    rhi::SamplerHandle& Sampler = MaterialSamplers[Anisotropy - 1u];
     if (!Sampler.IsValid()) {
         Sampler = RhiDevice.CreateSampler(
             rhi::SamplerDescription{
@@ -16,7 +13,6 @@ rhi::SamplerHandle Renderer::ImplState::EnsureMaterialSampler(u32 MaxAnisotropy,
                 .AddressClamp = false,
                 .MaxAnisotropy = static_cast<f32>(Anisotropy),
                 .MaxLod = 16.0f,
-                .MipLodBias = IsTemporal ? -1.0f : 0.0f,
                 .DebugName = "MaterialAnisotropySampler",
             }
         );
@@ -60,10 +56,7 @@ void Renderer::ImplState::CreateSharedSamplers() {
 }
 
 bool Renderer::ImplState::CreateInitialGpuResources(core::UVec2 TargetSize) {
-    const rhi::SamplerHandle MaterialSampler = EnsureMaterialSampler(
-        RenderPostProcessSettings{}.TextureMaxAnisotropy,
-        RenderPostProcessSettings{}.AntiAliasing
-    );
+    const rhi::SamplerHandle MaterialSampler = EnsureMaterialSampler(RenderPostProcessSettings{}.TextureMaxAnisotropy);
     return RecreateRenderTargets(TargetSize.x, TargetSize.y) && EnsureShadowMapArray(Shadows.ShadowMapResolution) &&
         AssetCache.Initialize(RhiDevice, MaterialSampler) && CreateIblTextures() && CreateDrawCountBuffers() &&
         CreateAutoExposureBuffers() && EnsureInstanceAndIndirectCapacity(InitialMaxInstances);
