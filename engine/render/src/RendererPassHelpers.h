@@ -103,6 +103,8 @@ struct SelectedOutlineDrawItem {
 struct ExplicitDraw {
     u32 InstanceIndex = 0;
     bool DoubleSided = false;
+    bool OpaqueFacePart = false;
+    f32 SeeThroughOpacity = 0.0f;  // How strongly it shows through the hair; 0 = not at all.
     f32 CameraDistanceSquared = 0.0f;
     u64 TieKey = 0;
     std::string CustomShaderPath;
