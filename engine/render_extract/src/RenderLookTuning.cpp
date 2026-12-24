@@ -507,7 +507,10 @@ const core::TypeDescriptor& RenderTuningParams::DescribeType() {
             .Describe("Decals drawn per frame, the nearest to the camera first (0..4096)")
             .Range(0.0, 4096.0)
             .Field("MeshLodDistanceScale", &Self::MeshLodDistanceScale)
-            .Describe("Distance multiplier for automatic mesh LOD0..LOD3 selection (> 1 keeps finer LODs further out)")
+            .Describe(
+                "A mesh is simplified while it strays less than a pixel divided by this (> 1 keeps finer LODs further "
+                "out)"
+            )
             .Range(0.1, 10.0)
             .Field("ForceMeshLod", &Self::ForceMeshLod)
             .Describe("Force mesh LOD level [0..3], or -1 for automatic distance selection")

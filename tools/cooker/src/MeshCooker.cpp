@@ -25,8 +25,10 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <format>
 #include <limits>
+#include <ranges>
 #include <span>
 #include <string>
 #include <unordered_map>
@@ -413,6 +415,17 @@ struct MergedMesh {
     std::vector<asset::SubmeshBinaryDescription> Submeshes;
 };
 
+[[nodiscard]] f32 LongestUvRange(const std::vector<asset::PbrStaticVertex>& Vertices) {
+    f32 Longest = 0.0f;
+    for (usize Axis = 0; Axis < 2u; ++Axis) {
+        const auto [Low, High] = std::ranges::minmax(Vertices | std::views::transform([Axis](const auto& Vertex) {
+                                                         return Vertex.Uv0[Axis];
+                                                     }));
+        Longest = std::max(Longest, High - Low);
+    }
+    return Longest;
+}
+
 void AppendSimplifiedLods(
     const std::vector<u32>& Lod0Indices,
     const std::vector<asset::PbrStaticVertex>& Vertices,
@@ -422,6 +435,17 @@ void AppendSimplifiedLods(
     constexpr std::array<f32, 3> LodRatios = {0.5f, 0.25f, 0.125f};
     constexpr std::array<f32, 3> MaxErrors = {0.02f, 0.05f, 0.10f};
     const usize VertexCount = Vertices.size();
+    // The error also counts normals that turn and texture coordinates that shift. It is relative to the longest side of
+    // the mesh, so a shift by the whole range of the coordinates counts as much as one by that side.
+    constexpr f32 NormalWeight = 0.5f;
+    const f32 UvWeight = 1.0f / std::max(LongestUvRange(Vertices), 1e-6f);
+    const std::array<f32, 9> AttributeWeights =
+        {NormalWeight, NormalWeight, NormalWeight, 0.0f, 0.0f, 0.0f, 0.0f, UvWeight, UvWeight};
+    static_assert(
+        offsetof(asset::PbrStaticVertex, Uv0) + sizeof(asset::PbrStaticVertex::Uv0) -
+            offsetof(asset::PbrStaticVertex, Normal) ==
+        sizeof(AttributeWeights)
+    );
     for (u32 LodStep = 0; LodStep < 3u; ++LodStep) {
         const usize TargetIndices = std::max<usize>(
             12u,
@@ -429,13 +453,18 @@ void AppendSimplifiedLods(
         );
         std::vector<u32> Simplified(Lod0Indices.size());
         f32 LodError = 0.0f;
-        const usize SimplifiedCount = meshopt_simplify(
+        const usize SimplifiedCount = meshopt_simplifyWithAttributes(
             Simplified.data(),
             Lod0Indices.data(),
             Lod0Indices.size(),
             Vertices[0].Position.data(),
             VertexCount,
             sizeof(asset::PbrStaticVertex),
+            Vertices[0].Normal.data(),
+            sizeof(asset::PbrStaticVertex),
+            AttributeWeights.data(),
+            AttributeWeights.size(),
+            nullptr,
             TargetIndices,
             MaxErrors[LodStep],
             0u,

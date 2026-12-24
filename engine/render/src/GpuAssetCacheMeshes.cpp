@@ -41,12 +41,17 @@ std::vector<GpuSubmeshDrawSlice> MakeSubmeshDrawSlices(
         Slice.MaterialIndex = Sub.MaterialSlot;
         Slice.VertexFlags = CpuMesh.Header.VertexFlags;
         Slice.LodCount = std::clamp(Sub.LodCount, 1u, 4u);
+        const f32 LongestSideM = std::max(
+            {Sub.BoundsMax[0] - Sub.BoundsMin[0],
+             Sub.BoundsMax[1] - Sub.BoundsMin[1],
+             Sub.BoundsMax[2] - Sub.BoundsMin[2]}
+        );
         for (u32 LodIndex = 0; LodIndex < 4u; ++LodIndex) {
             const u32 SourceLod = std::min(LodIndex, Slice.LodCount - 1u);
             Slice.Lods[LodIndex] = GpuLodDrawRange{
                 .FirstIndex = Entry.Indices.Offset + Sub.Lods[SourceLod].FirstIndex,
                 .IndexCount = Sub.Lods[SourceLod].IndexCount,
-                .SimplifyErrorRelative = Sub.Lods[SourceLod].SimplifyErrorRelative,
+                .SimplifyErrorM = Sub.Lods[SourceLod].SimplifyErrorRelative * LongestSideM,
             };
         }
         if (CpuMesh.HasSkinning()) {
