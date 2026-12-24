@@ -215,8 +215,8 @@ void RegisterAdvanced(core::TypeBuilder<RenderTuningParams>& Builder) {
     Builder
         .Field("Advanced.SunShadowFilterScale", &Self::Advanced, &render::RenderAdvancedSettings::SunShadowFilterScale)
         .Describe(
-            "Softness of sun shadow edges: spacing of the 3x3 shadow map taps in texels (higher = softer, and the "
-            "shadow starts a little further from its caster)"
+            "Softness of sun shadow edges where they come from the shadow map (1 = smooth over 5x5 texels, higher = "
+            "softer with visible texel steps, and the shadow starts a little further from its caster)"
         )
         .Range(1.0, 3.0)
         .Field(
