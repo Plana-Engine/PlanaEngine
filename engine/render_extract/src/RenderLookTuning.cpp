@@ -525,7 +525,10 @@ const core::TypeDescriptor& RenderTuningParams::DescribeType() {
                 &Self::ScreenReflection,
                 &render::RenderScreenReflectionSettings::MaxRoughness
             )
-            .Describe("Surfaces rougher than this keep only probe / IBL reflections (the last quarter fades out)")
+            .Describe(
+                "Surfaces rougher than this keep only probe / IBL reflections (the last quarter fades out). High "
+                "quality on a GPU that traces rays has no limit: rough surfaces trace at one pixel in four"
+            )
             .Range(0.0, 1.0)
             .Field(
                 "ScreenReflection.MaxDistanceM",
