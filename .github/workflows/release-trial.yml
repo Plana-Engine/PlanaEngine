@@ -152,10 +152,12 @@ jobs:
       fail-fast: false
       matrix:
         shell: [powershell, pwsh]
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
     steps:
       - uses: actions/checkout@v7
       - name: Sign in SHELL
-        shell: ${{ matrix.shell }}
         run: |
           $ErrorActionPreference = "Stop"
           function global:Read-Host([string]$Prompt, [switch]$AsSecureString) { ConvertTo-SecureString $global:Typed -AsPlainText -Force }
