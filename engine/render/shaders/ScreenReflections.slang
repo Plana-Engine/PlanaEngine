@@ -6,6 +6,7 @@ import PbrCommon;
 [[vk::push_constant]] ConstantBuffer<ScreenReflectionPushConstants> Push;
 
 #include "ScreenSpace.slang"
+#include "PreviousFrame.slang"
 
 // The centre of the depth pixel that a point of the picture stands for. The centre of a half resolution pixel lies
 // between two depth pixels, where rounding would pick either.
@@ -254,18 +255,6 @@ ReflectionRay MakeReflectionRay(GpuSceneGlobals Globals, uint2 Pixel, bool Spars
     return Ray;
 }
 
-bool FindPreviousUv(GpuSceneGlobals Globals, float3 P, out float2 PreviousUv) {
-    const float3 Previous = CameraRelativeFromViewPosition(Globals, P) + Push.CameraOriginDelta.xyz;
-    const float4 Clip = mul(Globals.PreviousUnjitteredViewProj, float4(Previous, 1.0));
-    PreviousUv = float2(0.0, 0.0);
-    if (Clip.w <= 1e-4) {
-        return false;
-    }
-    const float2 Ndc = Clip.xy / Clip.w;
-    PreviousUv = float2(Ndc.x * 0.5 + 0.5, 0.5 - Ndc.y * 0.5);
-    return all(PreviousUv >= float2(0.0, 0.0)) && all(PreviousUv <= float2(1.0, 1.0));
-}
-
 struct ReflectionOutput {
     float4 Color : SV_Target0;
     float HitDistance : SV_Target1;
@@ -329,7 +318,6 @@ ReflectionOutput TraceMain(FullscreenOutput Input) {
 static const float AccumulatedShare = 0.93;
 static const float RecentShare = 0.8;
 static const float RecentClampSigma = 2.0;
-static const float SameSurfaceDepthShare = 0.1;
 static const uint RecentTapCount = 8u;
 // The disc is narrower than the lobe because the blur of each frame adds to the blur of the frames before.
 static const float RecentRadiusLobeShare = 0.25;
@@ -376,10 +364,6 @@ float4 FilterTrace(float2 Uv, float3 Position, float3 ViewNormal, float4 CenterN
         }
     }
     return float4(Sum.rgb / max(Sum.a, 1e-4), Sum.a / WeightSum);
-}
-
-bool IsSameSurfaceDepth(float PreviousZ, float ViewZ) {
-    return abs(PreviousZ - ViewZ) <= ViewZ * SameSurfaceDepthShare;
 }
 
 // A pixel on a thin bar shows the bar in one frame and the wall behind it in the next, so the surface may have been

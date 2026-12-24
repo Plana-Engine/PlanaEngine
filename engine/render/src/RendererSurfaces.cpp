@@ -236,7 +236,7 @@ void Renderer::ImplState::AddOpaquePass(FrameState& F) {
                 Builder.ReadTexture(Targets.ToonHairDepth);
             }
             if (F.RunScreenOcclusion) {
-                Builder.ReadTexture(Targets.ScreenOcclusion[1]);
+                Builder.ReadTexture(Targets.ScreenOcclusion[RenderedFrames % 2ULL]);
             }
             if (F.RunScreenReflections) {
                 Builder.ReadTexture(Targets.ScreenReflection[AccumulatedReflectionIndex(RenderedFrames)]);

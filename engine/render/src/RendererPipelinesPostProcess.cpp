@@ -278,7 +278,7 @@ std::vector<PipelineRecipe> PostProcessPipelineRecipes() {
             return FullscreenDescription(
                 S.ScreenOcclusionVs,
                 S.ScreenOcclusionDenoiseFs,
-                rhi::Format::RG16Float,
+                rhi::Format::RGBA16Float,
                 sizeof(ScreenOcclusionPushConstants),
                 "ScreenOcclusionDenoisePipeline"
             );

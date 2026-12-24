@@ -353,8 +353,7 @@ ScreenOcclusionPushConstants Renderer::ImplState::MakeScreenOcclusionSettings(co
     const RenderAmbientOcclusionSettings& AoConfig = ActiveScene.PostProcess.AmbientOcclusion;
     const f32 ContactLengthM = ActiveScene.Environment.ContactShadowLengthM;
     ScreenOcclusionPushConstants Shared{};
-    Shared.Flags =
-        (AoConfig.Enabled ? ScreenOcclusionFlagAo : 0u) | (ContactLengthM > 0.0f ? ScreenOcclusionFlagContact : 0u);
+    Shared.GlobalsBindless = FrameBuffers.Globals.GetBindlessIndex(F.RingSlot);
     Shared.NoiseFrame = (ActiveScene.PostProcess.AntiAliasing == AntiAliasingMode::Taa)
         ? static_cast<u32>(TemporalFrame() % 64ULL)
         : 0u;
@@ -370,11 +369,12 @@ ScreenOcclusionPushConstants Renderer::ImplState::MakeScreenOcclusionSettings(co
     Shared.AoRadiusM = AoConfig.RadiusM;
     Shared.AoFalloffRange = AoConfig.FalloffRangeFraction;
     Shared.AoPower = AoConfig.PowerExponent;
-    Shared.AoSliceCount = std::clamp(AoConfig.SliceCount, 1u, 4u);
+    Shared.AoSliceCount = AoConfig.Enabled ? std::clamp(AoConfig.SliceCount, 1u, 4u) : 0u;
     Shared.AoStepsPerSlice = std::clamp(AoConfig.StepsPerSlice, 1u, 8u);
     Shared.ContactLengthM = ContactLengthM;
     const core::Vec3 SunView = core::Vec3{F.Camera.ComputeCameraRelativeView() * core::Vec4{F.SafeSun, 0.0f}};
-    Shared.SunDirectionView = core::Vec4{glm::normalize(core::Vec3{SunView.x, SunView.y, -SunView.z}), 0.0f};
+    Shared.SunDirectionView = glm::normalize(core::Vec3{SunView.x, SunView.y, -SunView.z});
+    Shared.CameraOriginDelta = F.Camera.WorldOrigin.ToCameraRelative(F.PreviousCameraOrigin);
     Shared.JitterNdc = F.ScreenJitterNdc;
     const RenderAdvancedSettings& Advanced = ActiveScene.PostProcess.Advanced;
     Shared.ContactThicknessM = Advanced.ContactShadowThicknessM;
@@ -388,6 +388,13 @@ void Renderer::ImplState::AddScreenOcclusionPasses(FrameState& F) {
         return;
     }
     LastStats.ScreenOcclusionRendered = true;
+    GraphTexture& Filtered = Targets.ScreenOcclusion[RenderedFrames % 2ULL];
+    GraphTexture& Previous = Targets.ScreenOcclusion[(RenderedFrames + 1u) % 2ULL];
+    // Without TAA every frame takes the same samples, so there is nothing to average.
+    const bool HasHistory = ActiveScene.PostProcess.AntiAliasing == AntiAliasingMode::Taa &&
+        CameraHistory.HasPreviousCamera && RenderedFrames > 0u &&
+        Targets.ScreenOcclusionFrame == std::optional{RenderedFrames - 1u};
+    Targets.ScreenOcclusionFrame = RenderedFrames;
     const ScreenOcclusionPushConstants Shared = MakeScreenOcclusionSettings(F);
     AddFullscreenPass(
         "ScreenOcclusionPass",
@@ -397,7 +404,7 @@ void Renderer::ImplState::AddScreenOcclusionPasses(FrameState& F) {
         [&](RenderGraph::PassBuilder& Builder) {
             ScreenOcclusionPushConstants Push = Shared;
             Push.DepthBindless = Builder.ReadTexture(Targets.PrepassDepth);
-            Builder.WriteOverColor(Targets.ScreenOcclusion[0]);
+            Builder.WriteOverColor(Targets.TracedScreenOcclusion);
             return Push;
         }
     );
@@ -409,8 +416,11 @@ void Renderer::ImplState::AddScreenOcclusionPasses(FrameState& F) {
         [&](RenderGraph::PassBuilder& Builder) {
             ScreenOcclusionPushConstants Push = Shared;
             Push.DepthBindless = Builder.ReadTexture(Targets.PrepassDepth);
-            Push.SourceBindless = Builder.ReadTexture(Targets.ScreenOcclusion[0]);
-            Builder.WriteOverColor(Targets.ScreenOcclusion[1]);
+            Push.SourceBindless = Builder.ReadTexture(Targets.TracedScreenOcclusion);
+            if (HasHistory) {
+                Push.HistoryBindless = Builder.ReadTexture(Previous);
+            }
+            Builder.WriteOverColor(Filtered);
             return Push;
         }
     );

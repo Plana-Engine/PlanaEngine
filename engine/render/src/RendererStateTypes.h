@@ -198,7 +198,10 @@ struct RenderTargetState {
     GraphTexture ReflectionDepth;
     GraphTexture ToonHairDepth;
     GraphTexture ToonFaceDepth;
+    GraphTexture TracedScreenOcclusion{};
+    // This frame's result and the last one's; the pair swaps every frame.
     std::array<GraphTexture, 2> ScreenOcclusion{};
+    std::optional<u64> ScreenOcclusionFrame;
     GraphTexture TracedSunVisibility;
     GraphTexture SunVisibility;
     // What surfaces scatter and what they reflect, in this order.

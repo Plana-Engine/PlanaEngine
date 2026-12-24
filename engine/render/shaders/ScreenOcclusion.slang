@@ -4,10 +4,14 @@
 import PbrCommon;
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
+[[vk::binding(1, 0)]] StructuredBuffer<GpuSceneGlobals> SceneGlobalsBuffers[];
 
 [[vk::push_constant]] ConstantBuffer<ScreenOcclusionPushConstants> Push;
 
 #include "ScreenSpace.slang"
+#include "PreviousFrame.slang"
+
+static const float AveragedFrames = 16.0;
 
 static const uint Bayer4x4[16] = { 0u, 8u, 2u, 10u, 12u, 4u, 14u, 6u, 3u, 11u, 1u, 9u, 15u, 7u, 13u, 5u };
 
@@ -35,7 +39,7 @@ float ComputeGtao(float2 Uv, float3 P, float3 N, float2 Noise) {
     float FalloffAdd = FalloffFrom / max(FalloffRange, 1e-4) + 1.0;
     float MinS = 1.3 / ScreenRadiusPx;
 
-    uint SliceCount = max(Push.AoSliceCount, 1u);
+    uint SliceCount = Push.AoSliceCount;
     uint StepCount = max(Push.AoStepsPerSlice, 1u);
     float Visibility = 0.0;
     for (uint Slice = 0u; Slice < SliceCount; ++Slice) {
@@ -89,7 +93,7 @@ float ComputeGtao(float2 Uv, float3 P, float3 N, float2 Noise) {
 }
 
 float ComputeContactShadow(float3 P, float3 N, float Noise) {
-    float3 L = Push.SunDirectionView.xyz;
+    float3 L = Push.SunDirectionView;
     float NdotL = dot(N, L);
     if (NdotL <= 0.0) {
         return 1.0;
@@ -149,9 +153,28 @@ float4 OcclusionMain(FullscreenOutput Input) : SV_Target0 {
     float3 N = ReconstructViewNormal(Uv, P, Push.InverseResolution);
     float2 Noise = SpatialNoise(Pixel);
 
-    float Ao = ((Push.Flags & ScreenOcclusionFlagAo) != 0u) ? ComputeGtao(Uv, P, N, Noise) : 1.0;
-    float Contact = ((Push.Flags & ScreenOcclusionFlagContact) != 0u) ? ComputeContactShadow(P, N, Noise.x) : 1.0;
+    float Ao = (Push.AoSliceCount > 0u) ? ComputeGtao(Uv, P, N, Noise) : 1.0;
+    float Contact = (Push.ContactLengthM > 0.0) ? ComputeContactShadow(P, N, Noise.x) : 1.0;
     return float4(Ao, Contact, 0.0, 0.0);
+}
+
+// The occlusion the last frames found on this surface and how many they were, or 0 frames if it was not seen.
+float2 LoadHistory(float2 Uv, float ViewZ) {
+    const float2 Texel = Uv / Push.InverseResolution - 0.5;
+    const int2 First = int2(floor(Texel));
+    const float2 Share = Texel - float2(First);
+    float2 Sum = float2(0.0, 0.0);
+    float WeightSum = 0.0;
+    for (int Corner = 0; Corner < 4; ++Corner) {
+        const int2 Step = int2(Corner & 1, Corner >> 1);
+        const float4 Tap =
+            BindlessTextures[NonUniformResourceIndex(Push.HistoryBindless)].Load(int3(First + Step, 0));
+        const float2 Near = lerp(1.0 - Share, Share, float2(Step));
+        const float Weight = abs(Tap.b - ViewZ) <= max(ViewZ * 0.02, 0.05) ? Near.x * Near.y : 0.0;
+        Sum += Tap.ra * Weight;
+        WeightSum += Weight;
+    }
+    return WeightSum > 0.05 ? Sum / WeightSum : float2(0.0, 0.0);
 }
 
 [shader("fragment")]
@@ -163,6 +186,8 @@ float4 DenoiseMain(FullscreenOutput Input) : SV_Target0 {
 
     float2 Sum = float2(0.0, 0.0);
     float WeightSum = 0.0;
+    float Low = 1.0;
+    float High = 0.0;
     for (int Dy = -2; Dy <= 1; ++Dy) {
         for (int Dx = -2; Dx <= 1; ++Dx) {
             const int2 Tap = Pixel + int2(Dx, Dy);
@@ -173,9 +198,26 @@ float4 DenoiseMain(FullscreenOutput Input) : SV_Target0 {
             float TapZ = ViewDepthFromDevice(SampleDeviceDepth(TapUv));
             float Weight = saturate(1.0 - abs(TapZ - CenterZ) / DepthTolerance) + 1e-3;
             const int3 Packed = int3(Tap.x / 2, Tap.y, 0);
-            Sum += BindlessTextures[NonUniformResourceIndex(Push.SourceBindless)].Load(Packed).rg * Weight;
+            const float2 Traced = BindlessTextures[NonUniformResourceIndex(Push.SourceBindless)].Load(Packed).rg;
+            Low = min(Low, Traced.r);
+            High = max(High, Traced.r);
+            Sum += Traced * Weight;
             WeightSum += Weight;
         }
     }
-    return float4(Sum / WeightSum, 0.0, 0.0);
+    float2 Filtered = Sum / WeightSum;
+    float Frames = 1.0;
+    // TAA holds its history to the colours around the pixel, so it cannot average noise that is even over a few pixels.
+    if (Push.HistoryBindless != 0xFFFFFFFFu && Push.AoSliceCount > 0u && SampleDeviceDepth(Uv) < 1.0) {
+        const GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBindless)][0];
+        float2 PreviousUv;
+        if (FindPreviousUv(Globals, ViewPositionFromUv(Uv, CenterZ), PreviousUv)) {
+            // Both ends of the motion leave the jitter out, so a still camera reads the same texel and nothing blurs.
+            const float2 HistoryUv = PreviousUv + float2(Push.JitterNdc.x, -Push.JitterNdc.y) * 0.5;
+            const float2 History = LoadHistory(HistoryUv, CenterZ);
+            Frames = min(History.g + 1.0, AveragedFrames);
+            Filtered.r = lerp(clamp(History.r, Low, High), Filtered.r, 1.0 / Frames);
+        }
+    }
+    return float4(Filtered, CenterZ, Frames);
 }

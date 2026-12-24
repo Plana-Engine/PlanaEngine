@@ -57,8 +57,6 @@ static const f32 LocalLightSpot = 1.0f;
 static const f32 LocalLightSpotBeam = 2.0f;
 static const f32 LocalLightRect = 3.0f;
 
-static const u32 ScreenOcclusionFlagAo = 1u;
-static const u32 ScreenOcclusionFlagContact = 2u;
 
 static const u32 LocalExposureTilesX = 32u;
 static const u32 LocalExposureTilesY = 18u;
@@ -710,9 +708,10 @@ struct MotionBlurPushConstants {
 };
 
 struct ScreenOcclusionPushConstants {
+    u32 GlobalsBindless = 0;
     u32 DepthBindless = 0;
     u32 SourceBindless = 0;
-    u32 Flags = 0;
+    u32 HistoryBindless = InvalidBindlessIndex;
     u32 NoiseFrame = 0;
     Vec2 InverseResolution = {1.0f / 1280.0f, 1.0f / 720.0f};
     f32 NearPlane = 0.1f;
@@ -724,15 +723,17 @@ struct ScreenOcclusionPushConstants {
     f32 AoPower = 1.6f;
     u32 AoSliceCount = 2;
     u32 AoStepsPerSlice = 4;
+    Vec3 SunDirectionView = {0.0f, 1.0f, 0.0f};
     f32 ContactLengthM = 0.0f;
-    Vec4 SunDirectionView = {0.0f, 1.0f, 0.0f, 0.0f};
-    Vec2 JitterNdc = {0.0f, 0.0f};
+    Vec3 CameraOriginDelta = {0.0f, 0.0f, 0.0f};
     f32 ContactThicknessM = 0.02f;
+    Vec2 JitterNdc = {0.0f, 0.0f};
     f32 ContactThicknessPerM = 0.008f;
     u32 ContactStepCount = 24;
     u32 Orthographic = 0;
     f32 HalfOffsetX = 0.0f;
     f32 HalfOffsetY = 0.0f;
+    u32 Reserved0 = 0;
 };
 
 struct ScreenReflectionPushConstants {
@@ -754,7 +755,8 @@ struct ScreenReflectionPushConstants {
     f32 MaxDistanceM = 30.0f;
     f32 ThicknessM = 0.15f;
     Vec2 JitterNdc = {0.0f, 0.0f};
-    Vec4 CameraOriginDelta = {0.0f, 0.0f, 0.0f, 0.0f};
+    Vec3 CameraOriginDelta = {0.0f, 0.0f, 0.0f};
+    u32 Reserved0 = 0;
     u32 RefineStepCount = 5;
     f32 ScreenEdgeFade = 0.08f;
     f32 ThicknessPerM = 0.02f;

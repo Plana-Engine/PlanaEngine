@@ -72,6 +72,7 @@ bool Renderer::ImplState::RecreateViewportTargets(u32 NewViewW, u32 NewViewH) {
     DestroyBloomChain(Targets.BloomChain);
     DestroyBloomChain(Targets.DiffusionChain);
     Targets.TaaHistoryValid = false;
+    Targets.ScreenOcclusionFrame.reset();
     CameraHistory.HasPreviousCamera = false;
 
     bool AllCreated = Targets.ViewportColor.Create(
@@ -95,8 +96,10 @@ bool Renderer::ImplState::RecreateViewportTargets(u32 NewViewW, u32 NewViewH) {
         "PrepassNormalRoughnessTarget"
     );
     Create(Targets.ReflectionDepth, rhi::Format::D32Float, NearestClampSampler, "ReflectionDepthTarget");
-    Create(Targets.ScreenOcclusion[0], rhi::Format::RG16Float, NearestClampSampler, "ScreenOcclusionRawTarget");
-    Create(Targets.ScreenOcclusion[1], rhi::Format::RG16Float, NearestClampSampler, "ScreenOcclusionTarget");
+    Create(Targets.TracedScreenOcclusion, rhi::Format::RG16Float, NearestClampSampler, "TracedScreenOcclusionTarget");
+    for (GraphTexture& Filtered : Targets.ScreenOcclusion) {
+        Create(Filtered, rhi::Format::RGBA16Float, NearestClampSampler, "ScreenOcclusionTarget");
+    }
     Create(Targets.TracedSunVisibility, rhi::Format::RG8Unorm, NearestClampSampler, "TracedSunVisibilityTarget");
     Create(Targets.SunVisibility, rhi::Format::R8Unorm, NearestClampSampler, "SunVisibilityTarget");
     for (GraphTexture& Traced : Targets.TracedPanelVisibility) {

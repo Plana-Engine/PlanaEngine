@@ -66,42 +66,61 @@ constexpr const char* DarkMaterial = "engine://test/dark";
     return Scene;
 }
 
+struct Stage {
+    test::ScopedTemporaryDirectory Temporary{"plana_ambient_occlusion_test"};
+    platform::VirtualFileSystem Files;
+    core::JobSystem Jobs;
+    asset::AssetManager Assets;
+    std::vector<asset::MaterialLease> Materials;
+    render::Renderer Renderer;
+
+    [[nodiscard]] bool Start() {
+        Files.Initialize(platform::VfsConfig{.CustomContentRoot = Temporary.Path.generic_string()});
+        Jobs.Initialize(2);
+        REQUIRE(Assets.Initialize(Files, Jobs));
+        Materials.push_back(Assets.RegisterMemoryMaterial(BrightMaterial, MakeMatte(0.9f)));
+        Materials.push_back(Assets.RegisterMemoryMaterial(DarkMaterial, MakeMatte(0.2f)));
+        render::RendererConfig Config{};
+        Config.Width = ViewWidth;
+        Config.Height = ViewHeight;
+        Config.EnableValidation = true;
+        Config.EnableSwapchain = false;
+        Config.EnableReadback = true;
+        Config.Files = &Files;
+        Config.Assets = &Assets;
+        return Renderer.Initialize(Config);
+    }
+
+    [[nodiscard]] render::ImageRgba8 Draw(const render::RenderScene& Scene, u32 Frames) {
+        Renderer.SetRenderScene(Scene);
+        for (u32 Frame = 0; Frame < Frames; ++Frame) {
+            REQUIRE(Renderer.RenderFrame(true));
+        }
+        render::ImageRgba8 Image{};
+        REQUIRE(Renderer.ReadLastFrameImage(Image));
+        return Image;
+    }
+
+    void Finish() {
+        const rhi::ValidationStats Validation = Renderer.GetDevice().GetValidationStats();
+        CHECK(Validation.ErrorCount == 0u);
+        CHECK(Validation.WarningCount == 0u);
+        Renderer.Shutdown();
+    }
+};
+
 }  // namespace
 
 TEST_CASE("Occlusion takes less light from a bright floor than from a dark one", "[render][ambient_occlusion]") {
     const test::ScopedConsoleSilence Silence;
-    test::ScopedTemporaryDirectory Temporary{"plana_ambient_occlusion_test"};
-    platform::VirtualFileSystem Files;
-    Files.Initialize(platform::VfsConfig{.CustomContentRoot = Temporary.Path.generic_string()});
-    core::JobSystem Jobs;
-    Jobs.Initialize(2);
-    asset::AssetManager Assets;
-    REQUIRE(Assets.Initialize(Files, Jobs));
-    std::vector<asset::MaterialLease> Materials;
-    Materials.push_back(Assets.RegisterMemoryMaterial(BrightMaterial, MakeMatte(0.9f)));
-    Materials.push_back(Assets.RegisterMemoryMaterial(DarkMaterial, MakeMatte(0.2f)));
-
-    render::RendererConfig Config{};
-    Config.Width = ViewWidth;
-    Config.Height = ViewHeight;
-    Config.EnableValidation = true;
-    Config.EnableSwapchain = false;
-    Config.EnableReadback = true;
-    Config.Files = &Files;
-    Config.Assets = &Assets;
-    render::Renderer TargetRenderer;
-    if (!TargetRenderer.Initialize(Config)) {
+    Stage Studio;
+    if (!Studio.Start()) {
         PLANA_TEST_GPU_UNAVAILABLE("Vulkan device unavailable.");
     }
 
     // The light of the floor right beside the block.
     const auto DrawFloor = [&](const char* Material, bool Occlusion) {
-        TargetRenderer.SetRenderScene(MakeScene(Material, Occlusion));
-        for (u32 Frame = 0; Frame < 32u; ++Frame) {
-            REQUIRE(TargetRenderer.RenderFrame(true));
-        }
-        render::ImageRgba8 Image{};
-        REQUIRE(TargetRenderer.ReadLastFrameImage(Image));
+        const render::ImageRgba8 Image = Studio.Draw(MakeScene(Material, Occlusion), 32u);
         const u32 Edge = ViewWidth / 2u;
         return std::pow(test::MeanLuma(Image, Edge + 4u, 0u, Edge + 16u, ViewHeight), 2.2);
     };
@@ -113,8 +132,42 @@ TEST_CASE("Occlusion takes less light from a bright floor than from a dark one",
     CHECK(BrightLeft < 1.0);
     CHECK(BrightLeft > DarkLeft + 0.05);
 
-    const rhi::ValidationStats Validation = TargetRenderer.GetDevice().GetValidationStats();
-    CHECK(Validation.ErrorCount == 0u);
-    CHECK(Validation.WarningCount == 0u);
-    TargetRenderer.Shutdown();
+    Studio.Finish();
+}
+
+TEST_CASE("Occlusion is even along a wall and leaves with it", "[render][ambient_occlusion]") {
+    const test::ScopedConsoleSilence Silence;
+    Stage Studio;
+    if (!Studio.Start()) {
+        PLANA_TEST_GPU_UNAVAILABLE("Vulkan device unavailable.");
+    }
+    render::RenderScene Walled = MakeScene(DarkMaterial, true);
+    Walled.PostProcess.AntiAliasing = render::AntiAliasingMode::Taa;
+    render::RenderScene Open = Walled;
+    Open.Objects.pop_back();
+
+    const render::ImageRgba8 Occluded = Studio.Draw(Walled, 16u);
+    // Every pixel of a column is as far from the wall, so all it can differ by is noise.
+    const u32 Edge = ViewWidth / 2u;
+    double Noise = 0.0;
+    for (u32 X = Edge + 4u; X < Edge + 68u; ++X) {
+        const double Mean = test::MeanLuma(Occluded, X, 40u, X + 1u, ViewHeight - 40u);
+        for (u32 Y = 40u; Y < ViewHeight - 40u; ++Y) {
+            const double Difference = test::MeanLuma(Occluded, X, Y, X + 1u, Y + 1u) - Mean;
+            Noise += Difference * Difference;
+        }
+    }
+    Noise = std::sqrt(Noise / (64.0 * static_cast<double>(ViewHeight - 80u))) * 255.0;
+
+    const auto FloorLuma = [&](const render::ImageRgba8& Image) {
+        return test::MeanLuma(Image, Edge + 4u, 0u, Edge + 16u, ViewHeight);
+    };
+    const double Before = FloorLuma(Occluded);
+    const double Soon = FloorLuma(Studio.Draw(Open, 8u));
+    const double After = FloorLuma(Studio.Draw(Open, 64u));
+    WARN("noise " << Noise << " of 255, floor " << Before << " -> " << Soon << " -> " << After);
+    CHECK(After > Before);
+    CHECK(Soon - Before > 0.8 * (After - Before));
+
+    Studio.Finish();
 }

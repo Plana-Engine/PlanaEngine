@@ -197,7 +197,7 @@ void Renderer::ImplState::FillScreenTextureGlobals(const FrameState& F, GpuScene
         Globals.ToonHairDepthBindless = Targets.ToonHairDepth.GetIndexForGpuTable();
     }
     if (F.RunScreenOcclusion) {
-        Globals.ScreenOcclusionBindless = Targets.ScreenOcclusion[1].GetIndexForGpuTable();
+        Globals.ScreenOcclusionBindless = Targets.ScreenOcclusion[RenderedFrames % 2ULL].GetIndexForGpuTable();
     }
     if (F.RunSunVisibility) {
         Globals.SunVisibilityBindless = Targets.SunVisibility.GetIndexForGpuTable();

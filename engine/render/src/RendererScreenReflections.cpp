@@ -86,12 +86,7 @@ ScreenReflectionPushConstants Renderer::ImplState::MakeScreenReflectionSettings(
         1.0f / core::Vec2{core::UVec2{Targets.ScreenReflectionWidth, Targets.ScreenReflectionHeight}};
     Shared.MaxDistanceM = std::max(ReflectionConfig.MaxDistanceM, 0.0f);
     Shared.ThicknessM = std::max(ReflectionConfig.ThicknessM, 0.0f);
-    Shared.CameraOriginDelta = core::Vec4{
-        static_cast<f32>(F.Camera.WorldOrigin.X - CameraHistory.PreviousCameraOrigin.X),
-        static_cast<f32>(F.Camera.WorldOrigin.Y - CameraHistory.PreviousCameraOrigin.Y),
-        static_cast<f32>(F.Camera.WorldOrigin.Z - CameraHistory.PreviousCameraOrigin.Z),
-        0.0f,
-    };
+    Shared.CameraOriginDelta = F.Camera.WorldOrigin.ToCameraRelative(F.PreviousCameraOrigin);
     const RenderAdvancedSettings& Advanced = ActiveScene.PostProcess.Advanced;
     Shared.RefineStepCount = std::min(Advanced.ScreenReflectionRefineSteps, 16u);
     Shared.ScreenEdgeFade = std::max(Advanced.ScreenReflectionEdgeFadeFraction, 0.001f);
