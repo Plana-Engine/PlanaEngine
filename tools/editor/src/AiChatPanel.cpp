@@ -644,6 +644,14 @@ std::string AiChatPanel::MakeContextHeader(const AiChatContextInfo& Info) {
 }
 
 void AiChatPanel::UpdateTurnRecording() {
+    for (const std::string& File : Commands.TakeFilesWrittenByPerson()) {
+        if (!OpenCodeCheckpoint.has_value()) {
+            continue;
+        }
+        if (const core::Result<void> Kept = agent::KeepPersonsFile(*OpenCodeCheckpoint, File); !Kept) {
+            PLANA_LOG_WARN("AI chat: {}", Kept.error().Message);
+        }
+    }
     const bool Busy = Chat.IsBusy();
     if (Busy && !TurnOpen) {
         BeginUndoTurn();
@@ -725,6 +733,22 @@ AiChatPanel::UndoTurn* AiChatPanel::TryGetTurnToUndo() {
         return HasWorldEdits(Turn) || Turn.Code.has_value();
     });
     return Found != UndoTurns.rend() ? &*Found : nullptr;
+}
+
+std::vector<std::string> AiChatPanel::ListFilesToUndo() {
+    const UndoTurn* const Turn = TryGetTurnToUndo();
+    std::vector<std::string> Files;
+    if (Turn == nullptr || !Turn->Code.has_value() || Turn->Code->HeadMoved || IsUnderNewerEdit(*Turn)) {
+        return Files;
+    }
+    for (const agent::AiChatChangedFile& File : Turn->Code->Changed) {
+        Files.push_back(
+            File.Origin == agent::AiChatFileOrigin::Missing
+                ? Shell.Translate("editor.dialog.undo_reply_deletes", {{"path", File.Path}})
+                : File.Path
+        );
+    }
+    return Files;
 }
 
 bool AiChatPanel::IsUnderNewerEdit(const UndoTurn& Turn) const {
@@ -1390,8 +1414,6 @@ void AiChatPanel::RunAction(const ui::UiRequestedAction& Action, const AiChatCon
         }
     } else if (Action.Action == "editor.chat_new"_id) {
         StartNewChat();
-    } else if (Action.Action == "editor.chat_undo"_id) {
-        UndoLastReply();
     } else if (Action.Action == "editor.chat_input"_id && Action.Input == ui::TextInputSubmitted) {
         // Enter sends and keeps typing in an emptied field; a message that did not go out stays to edit.
         Shell.EditText(InputField, SendInput(Info, Action.Text) ? std::string() : Action.Text);

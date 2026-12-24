@@ -12,6 +12,7 @@
 #include "EditorCommandGroups.h"
 #include "plana/agent/SceneRecorder.h"
 #include "plana/core/EnumNames.h"
+#include "plana/platform/FileSystem.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/World.h"
 
@@ -173,7 +174,14 @@ core::Result<core::Json> EditorCommandRegistry::Invoke(
     if (OwnGroup) {
         Undo.BeginGroup(Source);
     }
+    const platform::VirtualFileSystem& Vfs = TargetRuntime.GetVfs();
+    const u64 WritesBefore = Vfs.GetWriteCount();
     core::Result<core::Json> Result = Command->Run(*this, Params);
+    if (Source.GetKind() == EditSource::Kind::Human) {
+        for (std::string& File : Vfs.ListFilesWrittenSince(WritesBefore)) {
+            PersonsFiles.insert(std::move(File));
+        }
+    }
     if (OwnGroup) {
         Undo.EndGroup(Source);
     }

@@ -148,12 +148,14 @@ public:
     [[nodiscard]] bool IsSwapReady() const noexcept {
         return SwapBuild.has_value();
     }
-    // Lost: what the Editor knows the swap loses, reported with what the new code could not take over.
     [[nodiscard]] bool SwapGameCode();
     // True once after a row was opened or closed: the conversation keeps its place then.
     [[nodiscard]] bool TakeRowToggled() noexcept {
         return std::exchange(RowToggled, false);
     }
+    // The files the next undo changes; empty when it changes none.
+    [[nodiscard]] std::vector<std::string> ListFilesToUndo();
+    void UndoLastReply();
     void Shutdown();
     void StartNewChatAndFocus();
 
@@ -208,7 +210,6 @@ private:
     void UpdateTurnRecording();
     void BeginUndoTurn();
     void EndUndoTurn();
-    void UndoLastReply();
     void ForgetUndoTurns();
     void SaveCodeCheckpoints();
     // One reply that changed something: its world edits are the undo steps of Group, its files are in Code.

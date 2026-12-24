@@ -72,7 +72,8 @@ enum class EditorDialog : u8 {
     Recover,
     AddComponent,
     SearchCommands,
-    Unsaved
+    Unsaved,
+    UndoReply
 };
 
 // What a choice shows in the tile dialog; its label is the file's path.

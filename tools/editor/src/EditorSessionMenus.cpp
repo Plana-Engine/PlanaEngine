@@ -454,6 +454,13 @@ void EditorSession::ImplState::RunShellAction(const ui::UiRequestedAction& Actio
     }
     if (ChatPanel != nullptr) {
         ChatPanel->RunAction(Action, MakeChatContext());
+        if (Action.Action == "editor.chat_undo"_id) {
+            if (ChatPanel->ListFilesToUndo().empty()) {
+                ChatPanel->UndoLastReply();
+            } else {
+                OpenDialog(EditorDialog::UndoReply);
+            }
+        }
     }
     EditOpenValue(Action);
     RunDialogAction(Action);

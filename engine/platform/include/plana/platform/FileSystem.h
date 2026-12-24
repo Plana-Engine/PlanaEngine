@@ -81,6 +81,10 @@ public:
     // Only in a writable mount.
     core::Result<void> RemoveFile(std::string_view LogicalPath);
 
+    [[nodiscard]] u64 GetWriteCount() const;
+    // The files on disk written since GetWriteCount gave that number.
+    [[nodiscard]] std::vector<std::string> ListFilesWrittenSince(u64 WriteCount) const;
+
     [[nodiscard]] core::Json Inspect() const;
 
 private:

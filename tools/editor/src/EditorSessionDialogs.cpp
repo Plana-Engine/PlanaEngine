@@ -438,6 +438,23 @@ void EditorSession::ImplState::UpdateDialog() {
             }
             State.Confirm = Editor.Translate("editor.dialog.restore");
             break;
+        case EditorDialog::UndoReply: {
+            constexpr usize ShownFiles = 10;
+            const std::vector<std::string> Files = ChatPanel->ListFilesToUndo();
+            State.Title = Editor.Translate("editor.dialog.undo_reply");
+            Line(Editor.Translate("editor.dialog.undo_reply_files"));
+            for (const std::string& File : Files | std::views::take(ShownFiles)) {
+                Line("  " + File);
+            }
+            if (Files.size() > ShownFiles) {
+                Line(
+                    Editor.Translate("editor.dialog.unsaved_more", {{"count", Files.size() - ShownFiles}}),
+                    "editor_muted"
+                );
+            }
+            State.Confirm = Editor.Translate("editor.item.undo");
+            break;
+        }
         case EditorDialog::MakePrefab:
             State.Title = Editor.Translate("editor.dialog.make_prefab");
             Line(Editor.Translate("editor.dialog.make_prefab_as"));
@@ -560,6 +577,9 @@ void EditorSession::ImplState::ConfirmDialog() {
             } else {
                 PickScene(Dialog.Text);
             }
+            break;
+        case EditorDialog::UndoReply:
+            ChatPanel->UndoLastReply();
             break;
         case EditorDialog::Rename:
             if (!Dialog.Text.empty()) {

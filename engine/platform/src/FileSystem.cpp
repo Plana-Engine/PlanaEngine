@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -155,7 +156,10 @@ struct VirtualFileSystem::ImplState {
     mutable std::atomic<u64> ReadCount{0};
     mutable std::atomic<u64> RangeReadCount{0};
     mutable std::atomic<u64> RangeBytesRead{0};
-    std::atomic<u64> WriteCount{0};
+    mutable std::mutex WriteMutex;
+    u64 WriteCount = 0;
+    // Each file with the number of its newest write.
+    std::map<std::string, u64> Writes;
     bool Initialized = false;
     mutable std::mutex WarnMutex;
     mutable std::unordered_set<std::string> WarnedBarePaths;
@@ -438,7 +442,11 @@ void VirtualFileSystem::Initialize(const VfsConfig& Config) {
     Impl->ReadCount.store(0, std::memory_order_relaxed);
     Impl->RangeReadCount.store(0, std::memory_order_relaxed);
     Impl->RangeBytesRead.store(0, std::memory_order_relaxed);
-    Impl->WriteCount.store(0, std::memory_order_relaxed);
+    {
+        const std::scoped_lock WriteLock(Impl->WriteMutex);
+        Impl->WriteCount = 0;
+        Impl->Writes.clear();
+    }
 
     Impl->ExecutableDirectory = Utf8ToPath(GetExecutableDirectory());
 
@@ -762,7 +770,8 @@ core::Result<void> VirtualFileSystem::WriteBytesAtomic(
     if (core::Result<void> Written = WriteFileAtomic(Utf8ToPath(Physical), Bytes); !Written) {
         return core::Fail(Written.error().WithContext(std::format("atomic write failed for '{}'", Physical)));
     }
-    Impl->WriteCount.fetch_add(1, std::memory_order_relaxed);
+    const std::scoped_lock Lock(Impl->WriteMutex);
+    Impl->Writes[Physical] = ++Impl->WriteCount;
     return {};
 }
 
@@ -781,6 +790,22 @@ core::Result<void> VirtualFileSystem::RemoveFile(std::string_view LogicalPath) {
         return core::Fail(core::ErrorCode::IoFailed, std::format("'{}' was not deleted: {}", Physical, Ec.message()));
     }
     return {};
+}
+
+u64 VirtualFileSystem::GetWriteCount() const {
+    const std::scoped_lock Lock(Impl->WriteMutex);
+    return Impl->WriteCount;
+}
+
+std::vector<std::string> VirtualFileSystem::ListFilesWrittenSince(u64 WriteCount) const {
+    const std::scoped_lock Lock(Impl->WriteMutex);
+    std::vector<std::string> Files;
+    for (const auto& [File, Number] : Impl->Writes) {
+        if (Number > WriteCount) {
+            Files.push_back(File);
+        }
+    }
+    return Files;
 }
 
 core::Json VirtualFileSystem::Inspect() const {
@@ -804,7 +829,7 @@ core::Json VirtualFileSystem::Inspect() const {
         {"read_count", Impl->ReadCount.load(std::memory_order_relaxed)},
         {"range_read_count", Impl->RangeReadCount.load(std::memory_order_relaxed)},
         {"range_bytes_read", Impl->RangeBytesRead.load(std::memory_order_relaxed)},
-        {"write_count", Impl->WriteCount.load(std::memory_order_relaxed)},
+        {"write_count", GetWriteCount()},
         {"mounts", std::move(MountsJson)},
     };
 }

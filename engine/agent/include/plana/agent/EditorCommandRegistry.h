@@ -3,6 +3,7 @@
 #include <atomic>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -139,6 +140,10 @@ public:
         return *RunningSource;
     }
 
+    // The files on disk the person's commands wrote since the last call.
+    [[nodiscard]] std::set<std::string> TakeFilesWrittenByPerson() noexcept {
+        return std::exchange(PersonsFiles, {});
+    }
     // While a person works in the Editor, no agent takes unsaved work away.
     void SetPersonPresent(bool Present) noexcept {
         PersonPresent = Present;
@@ -189,6 +194,7 @@ private:
     u64 CommandsFailed = 0;
     bool QuitRequested = false;
     bool PersonPresent = false;
+    std::set<std::string> PersonsFiles;
     RebuildRestartSwitch RebuildRestart;
     AgentSessionClaim SessionClaim;
     std::unique_ptr<SceneRecorder> Recorder;
