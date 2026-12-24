@@ -267,6 +267,7 @@ class Level:
 BAY_M = 3.0
 FLOOR_M = 3.0
 ROOM_FRONT_M = 0.4  # From the street side of a wall to the room behind its window.
+ROOMS_END_M = ROOM_FRONT_M + kit.ROOM_DEPTH_M + 0.05  # From the facade to the building's body behind the rooms.
 
 
 def bay_width(piece):
@@ -370,18 +371,17 @@ def build_street(level):
     facade(level, "modular_factory_facade", ends, (9.0, curb, 22.0), 0.0, generator, 0.0)
     # The buildings' bodies behind the facades' rooms: they block light and carry the roofs.
     wall = (0.3, 0.28, 0.26)
-    inside = ROOM_FRONT_M + kit.ROOM_DEPTH_M + 0.05
-    level.box("BodyLeft", [-12.0, 0.0, far], [-half - inside, 12.1, near], wall)
-    level.box("BodyRight", [half + inside, 0.0, far], [12.0, 9.1, near], wall)
-    level.box("BodyFar", [-9.0, 0.0, -29.0], [9.0, 12.1, -23.0 - inside], wall)
-    level.box("BodyNear", [-9.0, 0.0, 22.0 + inside], [9.0, 9.1, 28.0], wall)
+    level.box("BodyLeft", [-12.0, 0.0, far], [-half - ROOMS_END_M, 12.1, near], wall)
+    level.box("BodyRight", [half + ROOMS_END_M, 0.0, far], [12.0, 9.1, near], wall)
+    level.box("BodyFar", [-9.0, 0.0, -29.0], [9.0, 12.1, -23.0 - ROOMS_END_M], wall)
+    level.box("BodyNear", [-9.0, 0.0, 22.0 + ROOMS_END_M], [9.0, 9.1, 28.0], wall)
     for side, top in ((-1, 12.1), (1, 9.1)):  # Gable ends, which also close the rooms off from the sky.
         for z0, z1 in ((far, far + 0.02), (near - 0.02, near)):
-            x0, x1 = sorted((side * (half + 0.02), side * (half + inside)))
+            x0, x1 = sorted((side * (half + 0.02), side * (half + ROOMS_END_M)))
             level.box("Gable", [x0, 0.0, z0], [x1, top, z1], wall)
-        x0, x1 = sorted((side * (half + 0.02), side * (half + inside)))
+        x0, x1 = sorted((side * (half + 0.02), side * (half + ROOMS_END_M)))
         level.box("Eaves", [x0, top - 0.05, far], [x1, top, near], wall)
-    for z0, z1, top in ((-23.0 - inside, -23.02, 12.1), (22.02, 22.0 + inside, 9.1)):
+    for z0, z1, top in ((-23.0 - ROOMS_END_M, -23.02, 12.1), (22.02, 22.0 + ROOMS_END_M, 9.1)):
         level.box("Eaves", [-9.0, top - 0.05, z0], [9.0, top, z1], wall)
 
 
@@ -650,8 +650,13 @@ def build_lighting(level):
             {"color": [1.0, 0.8, 0.55], "intensity_lm": 4000.0, "range_m": 14.0},
         )
 
+    # The volume holds the rooms too: a surface outside it gets the light of the open sky.
     level.add(
-        "AlleyGi", {"GiVolume": {"half_extents_m": [3.2, 6.6, 22.0]}, "Transform": {"position": [0.0, 6.3, -0.5]}}
+        "AlleyGi",
+        {
+            "GiVolume": {"half_extents_m": [round(kit.HALF_ALLEY_M + ROOMS_END_M, 4), 6.6, 22.5 + ROOMS_END_M]},
+            "Transform": {"position": [0.0, 6.3, -0.5]},
+        },
     )
     # The boxes reach 0.2 m past the walls and the ground, further than the blend, so that both use only the probes.
     for z in (8.5, -0.5, -9.5):
