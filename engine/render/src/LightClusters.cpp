@@ -32,10 +32,30 @@ void SpanRange(f32 Ndc0, f32 Ndc1, f32 HalfAtNear, f32 HalfAtFar, f32& OutMin, f
     OutMax = std::max({A, B, C, D});
 }
 
-[[nodiscard]] bool SphereTouchesBox(const LightClusterSphere& Sphere, const ClusterBounds& Box) noexcept {
+// How far the shape reaches from its center along each axis of the view.
+[[nodiscard]] core::Vec3 ReachOf(const LightClusterSphere& Sphere) noexcept {
+    return core::Vec3{Sphere.Radius};
+}
+
+[[nodiscard]] core::Vec3 ReachOf(const LightClusterBox& Box) noexcept {
+    return glm::abs(Box.ViewHalfAxes[0]) + glm::abs(Box.ViewHalfAxes[1]) + glm::abs(Box.ViewHalfAxes[2]);
+}
+
+[[nodiscard]] bool TouchesCluster(const LightClusterSphere& Sphere, const ClusterBounds& Box) noexcept {
     const core::Vec3 Closest = glm::clamp(Sphere.ViewCenter, Box.Min, Box.Max);
     const core::Vec3 Delta = Sphere.ViewCenter - Closest;
     return glm::dot(Delta, Delta) <= Sphere.Radius * Sphere.Radius;
+}
+
+// Looks for a gap along the axes of the box; the caller has looked along those of the view. What only a gap across two
+// edges tells apart counts as touching.
+[[nodiscard]] bool TouchesCluster(const LightClusterBox& Box, const ClusterBounds& Cluster) noexcept {
+    const core::Vec3 FromCenter = ((Cluster.Min + Cluster.Max) * 0.5f) - Box.ViewCenter;
+    const core::Vec3 ClusterReach = (Cluster.Max - Cluster.Min) * 0.5f;
+    return std::ranges::all_of(Box.ViewHalfAxes, [&](const core::Vec3& HalfAxis) {
+        const f32 Reach = glm::dot(HalfAxis, HalfAxis) + glm::dot(glm::abs(HalfAxis), ClusterReach);
+        return std::abs(glm::dot(FromCenter, HalfAxis)) <= Reach * 1.0001f;
+    });
 }
 
 }  // namespace
@@ -98,24 +118,25 @@ void AddLightToCluster(const LightClusterGrid& Grid, u32 Cluster, u32 LightIndex
     Scratch.PairLight.push_back(LightIndex);
 }
 
+template <typename TShape>
 void AddLightToSlice(
     const LightClusterGrid& Grid,
-    const LightClusterSphere& Sphere,
+    const TShape& Shape,
     u32 LightIndex,
     u32 Slice,
     LightClusterResult& Out
 ) {
     const LightClusterResult::ScratchBuffers& Scratch = Out.Scratch;
-    // A little wider than the sphere, so rounding never drops a cluster that SphereTouchesBox would accept.
-    const f32 Reach = (Sphere.Radius * 1.0001f) + 1.0e-5f;
-    const auto Overlaps = [Reach](f32 Center, f32 Low, f32 High) {
+    // A little wider than the shape, so rounding never drops a cluster that TouchesCluster would accept.
+    const core::Vec3 ShapeReach = (ReachOf(Shape) * 1.0001f) + 1.0e-5f;
+    const auto Overlaps = [](f32 Center, f32 Reach, f32 Low, f32 High) {
         return Center + Reach >= Low && Center - Reach <= High;
     };
     for (u32 TileY = 0; TileY < Grid.TilesY; ++TileY) {
         const usize Row = ((static_cast<usize>(Slice) * Grid.TilesY) + TileY) * 2u;
         const f32 MinY = Scratch.RowY[Row];
         const f32 MaxY = Scratch.RowY[Row + 1u];
-        if (!Overlaps(Sphere.ViewCenter.y, MinY, MaxY)) {
+        if (!Overlaps(Shape.ViewCenter.y, ShapeReach.y, MinY, MaxY)) {
             continue;
         }
         for (u32 TileX = 0; TileX < Grid.TilesX; ++TileX) {
@@ -124,7 +145,7 @@ void AddLightToSlice(
                 .Min = core::Vec3{Scratch.ColumnX[Column], MinY, -Scratch.SliceDepths[Slice + 1u]},
                 .Max = core::Vec3{Scratch.ColumnX[Column + 1u], MaxY, -Scratch.SliceDepths[Slice]},
             };
-            if (Overlaps(Sphere.ViewCenter.x, Box.Min.x, Box.Max.x) && SphereTouchesBox(Sphere, Box)) {
+            if (Overlaps(Shape.ViewCenter.x, ShapeReach.x, Box.Min.x, Box.Max.x) && TouchesCluster(Shape, Box)) {
                 const u32 Cluster = (((Slice * Grid.TilesY) + TileY) * Grid.TilesX) + TileX;
                 AddLightToCluster(Grid, Cluster, LightIndex, Out);
             }
@@ -157,12 +178,11 @@ void PackClusterLists(u32 ClusterCount, LightClusterResult& Out) {
     }
 }
 
-}  // namespace
-
-void BuildLightClusters(
+template <typename TShape>
+void BuildClusters(
     const LightClusterGrid& Grid,
     const LightClusterView& View,
-    std::span<const LightClusterSphere> Lights,
+    std::span<const TShape> Lights,
     LightClusterResult& Out
 ) {
     const u32 ClusterCount = Grid.GetClusterCount();
@@ -182,17 +202,38 @@ void BuildLightClusters(
     Out.Scratch.PairLight.clear();
     Out.Scratch.Counts.assign(ClusterCount, 0u);
     for (u32 LightIndex = 0; LightIndex < static_cast<u32>(Lights.size()); ++LightIndex) {
-        const LightClusterSphere& Sphere = Lights[LightIndex];
-        const f32 Depth = -Sphere.ViewCenter.z;
-        if (!(Sphere.Radius > 0.0f) || Depth + Sphere.Radius < Near || Depth - Sphere.Radius > Far) {
+        const TShape& Shape = Lights[LightIndex];
+        const f32 Depth = -Shape.ViewCenter.z;
+        const f32 DepthReach = ReachOf(Shape).z;
+        if (!(DepthReach > 0.0f) || Depth + DepthReach < Near || Depth - DepthReach > Far) {
             continue;
         }
-        const u32 LastSlice = DepthToSlice(Out, Grid.Slices, Depth + Sphere.Radius);
-        for (u32 Slice = DepthToSlice(Out, Grid.Slices, Depth - Sphere.Radius); Slice <= LastSlice; ++Slice) {
-            AddLightToSlice(Grid, Sphere, LightIndex, Slice, Out);
+        const u32 LastSlice = DepthToSlice(Out, Grid.Slices, Depth + DepthReach);
+        for (u32 Slice = DepthToSlice(Out, Grid.Slices, Depth - DepthReach); Slice <= LastSlice; ++Slice) {
+            AddLightToSlice(Grid, Shape, LightIndex, Slice, Out);
         }
     }
     PackClusterLists(ClusterCount, Out);
+}
+
+}  // namespace
+
+void BuildLightClusters(
+    const LightClusterGrid& Grid,
+    const LightClusterView& View,
+    std::span<const LightClusterSphere> Lights,
+    LightClusterResult& Out
+) {
+    BuildClusters(Grid, View, Lights, Out);
+}
+
+void BuildBoxClusters(
+    const LightClusterGrid& Grid,
+    const LightClusterView& View,
+    std::span<const LightClusterBox> Boxes,
+    LightClusterResult& Out
+) {
+    BuildClusters(Grid, View, Boxes, Out);
 }
 
 u32 ComputeLightClusterIndex(
