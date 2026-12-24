@@ -178,6 +178,12 @@ half top level (0.11); the top level is relative to the camera, so it cannot be 
    the air conditioner 7.8.
    Tried without a gain: shifting the history less for rough surfaces, reading the reflection by surface, no history clamp
    where no neighbour shares the surface.
+   The mesh of the air conditioner is put aside after two failed attempts.
+   Its noise comes from the reflection rays: none is left with one fixed ray, and without the line memory of TAA it is
+   still 6.7.
+   Never rejecting the history gives 7.8, and keeping the long history from being blurred or clamped where no neighbour
+   shares the surface makes it worse (8.9).
+   Not tried: more rays per frame on such pixels, which costs GPU time.
 6. Far reflections of rough maps would need a roughness mip bake and a recook.
 
 The polishing rounds cover the scene only (agreed 2026-12-24 04:27 UTC): lighting, shadows, reflections, materials, image
