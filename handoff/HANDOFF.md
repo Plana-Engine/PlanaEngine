@@ -366,3 +366,7 @@ No GPU time.
 Films need an engine built with `ScreenReflectionQuality::High` as the default in `RenderSettings.h`; never commit that.
 
 Lavapipe on `b2147da65`: the same 6 golden failures as F, nothing new.
+`lookdev_day_medium_taa` came out different in that run (965 pixels by 1, one by 4 of 255), but five more runs of the same
+engine equal the picture before the change to the last bit.
+So the test itself varies now and then under load; not
+looked into yet.
