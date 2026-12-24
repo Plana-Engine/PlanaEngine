@@ -93,9 +93,6 @@ void GpuAssetCache::ImplState::FreeRetiredArenaRanges() {
             return false;
         }
         Pending.Arena->Free(Pending.Range);
-        if (Pending.Arena == &VertexArena || Pending.Arena == &IndexArena) {
-            ++GeometryRevision;
-        }
         return true;
     });
 }
