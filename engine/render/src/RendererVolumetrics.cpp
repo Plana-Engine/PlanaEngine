@@ -2,14 +2,15 @@
 
 namespace plana::render {
 
-bool Renderer::ImplState::EnsureFogVolume(usize Cells) {
-    const usize SizeBytes = Cells * sizeof(core::Vec4);
+bool Renderer::ImplState::EnsureFogVolume(usize Tiles, usize Slices) {
+    const usize SizeBytes = Tiles * Slices * sizeof(core::Vec4);
     if (VolumetricFog.FogIntegrated.GetSizeBytes() < SizeBytes) {
         VolumetricFog.FogHistoryValid = false;
     }
     return EnsureStorageBuffer(VolumetricFog.FogScatter[0], SizeBytes, "FogScatter0") &&
         EnsureStorageBuffer(VolumetricFog.FogScatter[1], SizeBytes, "FogScatter1") &&
         EnsureStorageBuffer(VolumetricFog.FogRaw, SizeBytes, "FogRaw") &&
+        EnsureStorageBuffer(VolumetricFog.FogVisibleSlices, Tiles * sizeof(u32), "FogVisibleSlices") &&
         EnsureStorageBuffer(VolumetricFog.FogIntegrated, SizeBytes, "FogIntegrated");
 }
 
@@ -53,7 +54,7 @@ bool Renderer::ImplState::PrepareVolumetrics(const CameraData& Camera, u32 RingS
     const u32 GridX = (std::max(ViewW, 1u) + Tile - 1u) / Tile;
     const u32 GridY = (std::max(ViewH, 1u) + Tile - 1u) / Tile;
     const u32 GridZ = std::clamp(Fog.FroxelSlices, 8u, 256u);
-    if (!EnsureFogVolume(static_cast<usize>(GridX) * GridY * GridZ)) {
+    if (!EnsureFogVolume(static_cast<usize>(GridX) * GridY, GridZ)) {
         return false;
     }
     const f32 Near = std::max(Camera.NearPlane, 0.05f);
@@ -136,12 +137,24 @@ void Renderer::ImplState::AddVolumetricFogPasses(FrameState& F) {
     const u32 GridZ = FogParams.GridZ;
 
     AddComputePass(
+        "FogVisibleSlicesPass",
+        Pipelines.FogVisibleSlicesPipeline,
+        core::UVec3{(GridX + 7u) / 8u, (GridY + 7u) / 8u, 1u},
+        [&](RenderGraph::PassBuilder& Builder) {
+            VolumetricPushConstants Push = Shared;
+            Push.DepthTextureBindless = Builder.ReadTexture(*F.ViewportDepth);
+            Push.VisibleSlicesBindless = Builder.WriteBuffer(VolumetricFog.FogVisibleSlices);
+            return Push;
+        }
+    );
+    AddComputePass(
         "FogInjectPass",
         Pipelines.FogInjectPipeline,
         core::UVec3{(GridX + 7u) / 8u, (GridY + 7u) / 8u, GridZ},
         [&](RenderGraph::PassBuilder& Builder) {
             VolumetricPushConstants Push = Shared;
             ReadShadowMaps(F, Builder);
+            Push.VisibleSlicesBindless = Builder.ReadBuffer(VolumetricFog.FogVisibleSlices);
             Push.RawBindless = Builder.WriteBuffer(VolumetricFog.FogRaw);
             return Push;
         }

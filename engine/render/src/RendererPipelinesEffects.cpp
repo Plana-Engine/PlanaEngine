@@ -32,6 +32,14 @@ std::vector<ShaderRecipe> EffectsShaderRecipes() {
         Stage(
             "Volumetrics",
             "Volumetrics.slang",
+            "CountVisibleSlices",
+            ShaderStage::Compute,
+            "FogVisibleSlicesCS",
+            &Shaders::FogVisibleSlicesCs
+        ),
+        Stage(
+            "Volumetrics",
+            "Volumetrics.slang",
             "InjectFroxels",
             ShaderStage::Compute,
             "FogInjectCS",
@@ -274,6 +282,13 @@ std::vector<PipelineRecipe> EffectsPipelineRecipes() {
             .ComputeShader = S.ParticleRunRangesCs,
             .PushConstantBytes = sizeof(ParticleSimulatePushConstants),
             .DebugName = "ParticleRunRangesPipeline",
+        };
+    }));
+    Out.push_back(Compute("FogVisibleSlicesPipeline", &Pipes::FogVisibleSlicesPipeline, [](const Shaders& S) {
+        return rhi::ComputePipelineDescription{
+            .ComputeShader = S.FogVisibleSlicesCs,
+            .PushConstantBytes = sizeof(VolumetricPushConstants),
+            .DebugName = "FogVisibleSlicesPipeline",
         };
     }));
     Out.push_back(Compute("FogInjectPipeline", &Pipes::FogInjectPipeline, [](const Shaders& S) {

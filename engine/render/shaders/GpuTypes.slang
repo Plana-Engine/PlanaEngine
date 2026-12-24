@@ -516,6 +516,7 @@ struct VolumetricPushConstants {
     u32 IntegratedBindless = 0;
     u32 DepthTextureBindless = 0;
     u32 RawBindless = 0;
+    u32 VisibleSlicesBindless = 0;
 };
 
 struct GpuParticle {

@@ -342,6 +342,7 @@ struct VolumetricFogState {
     std::array<GraphBuffer, 2> FogScatter{};
     GraphBuffer FogIntegrated;
     GraphBuffer FogRaw;
+    GraphBuffer FogVisibleSlices;
     FrameRingBuffer FogParamsRing{"FogParams"};
     GpuFogParams CpuFogParams{};
     std::vector<LocalShadowCandidate> BeamCandidates;

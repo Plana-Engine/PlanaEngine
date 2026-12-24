@@ -3,6 +3,9 @@ import PbrCommon;
 static const uint BeamMethodRaymarch = 0u;
 static const uint BeamMethodAnalytic = 1u;
 static const uint FogFlagXyJitter = 1u << 2u;
+static const uint TileGroupSize = 8u;
+static const uint TileGroupSizeWithBorder = TileGroupSize + 2u;
+static const float4 HiddenFroxel = float4(0.0, 0.0, 0.0, -1.0);
 
 [[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuSceneGlobals> SceneGlobalsBuffers[];
@@ -10,6 +13,8 @@ static const uint FogFlagXyJitter = 1u << 2u;
 [[vk::binding(1, 0)]] StructuredBuffer<uint> ClusterUintBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<GpuLocalShadow> LocalShadowBuffers[];
 [[vk::binding(1, 0)]] StructuredBuffer<float4> FroxelReadBuffers[];
+[[vk::binding(1, 0)]] StructuredBuffer<uint> SliceCountBuffers[];
+[[vk::binding(1, 0)]] RWStructuredBuffer<uint> SliceCountWriteBuffers[];
 #include "FogVolume.slang"
 [[vk::binding(1, 0)]] StructuredBuffer<GpuFogParams> FogParamsBuffers[];
 [[vk::binding(1, 0)]] RWStructuredBuffer<float4> FroxelWriteBuffers[];
@@ -82,11 +87,56 @@ bool ReprojectFroxel(GpuSceneGlobals Globals, GpuFogParams Fog, float3 P, out fl
     return PreviousCoordinate.z <= float(Fog.GridZ);
 }
 
+float LinearViewDepth(GpuSceneGlobals Globals, GpuFogParams Fog, float DeviceDepth) {
+    float Near = Globals.CameraParams.x;
+    float Far = Globals.CameraParams.y;
+    return min((Near * Far) / max(Far - DeviceDepth * (Far - Near), 1e-6), Fog.DepthParams.y);
+}
+
+groupshared float FarthestDeviceDepth[TileGroupSizeWithBorder * TileGroupSizeWithBorder];
+
+// The slices of each tile that a pixel of the tile or of its neighbors can read; everything behind them is hidden.
+[shader("compute")]
+[numthreads(TileGroupSizeWithBorder, TileGroupSizeWithBorder, 1)]
+void CountVisibleSlices(uint3 Group : SV_GroupID, uint3 Local : SV_GroupThreadID) {
+    GpuFogParams Fog = LoadFogParams();
+    GpuSceneGlobals Globals = LoadGlobals();
+    const int2 Last = int2(int(Fog.GridX), int(Fog.GridY)) - 1;
+    const uint2 Tile = uint2(clamp(int2(Group.xy * TileGroupSize + Local.xy) - 1, int2(0, 0), Last));
+    float Farthest = 0.0;
+    for (uint Y = 1u; Y < Fog.TilePixels; Y += 2u) {
+        for (uint X = 1u; X < Fog.TilePixels; X += 2u) {
+            const float2 Uv = float2(Tile * Fog.TilePixels + uint2(X, Y)) * Globals.ViewportSizeAndInverse.zw;
+            const float4 Depths = BindlessTextures[NonUniformResourceIndex(Push.DepthTextureBindless)].GatherRed(Uv);
+            Farthest = max(Farthest, max(max(Depths.x, Depths.y), max(Depths.z, Depths.w)));
+        }
+    }
+    const uint Index = Local.y * TileGroupSizeWithBorder + Local.x;
+    FarthestDeviceDepth[Index] = Farthest;
+    GroupMemoryBarrierWithGroupSync();
+
+    const uint2 Output = Group.xy * TileGroupSize + Local.xy;
+    if (any(Local.xy >= TileGroupSize) || Output.x >= Fog.GridX || Output.y >= Fog.GridY) {
+        return;
+    }
+    for (uint Neighbor = 0u; Neighbor < 9u; ++Neighbor) {
+        Farthest = max(Farthest, FarthestDeviceDepth[Index + (Neighbor / 3u) * TileGroupSizeWithBorder + Neighbor % 3u]);
+    }
+    const uint Slices = uint(DepthToSlice(Fog, LinearViewDepth(Globals, Fog, Farthest))) + 1u;
+    SliceCountWriteBuffers[NonUniformResourceIndex(Push.VisibleSlicesBindless)][Output.y * Fog.GridX + Output.x] =
+        min(Slices, Fog.GridZ);
+}
+
 [shader("compute")]
 [numthreads(8, 8, 1)]
 void InjectFroxels(uint3 Id : SV_DispatchThreadID) {
     GpuFogParams Fog = LoadFogParams();
     if (Id.x >= Fog.GridX || Id.y >= Fog.GridY || Id.z >= Fog.GridZ) {
+        return;
+    }
+    const uint Index = FroxelIndex(Fog, Id.x, Id.y, Id.z);
+    if (Id.z >= SliceCountBuffers[NonUniformResourceIndex(Push.VisibleSlicesBindless)][Id.y * Fog.GridX + Id.x]) {
+        FroxelWriteBuffers[NonUniformResourceIndex(Push.RawBindless)][Index] = HiddenFroxel;
         return;
     }
     GpuSceneGlobals Globals = LoadGlobals();
@@ -135,7 +185,28 @@ void InjectFroxels(uint3 Id : SV_DispatchThreadID) {
         Current = float4(0.0, 0.0, 0.0, 0.0);
     }
 
-    FroxelWriteBuffers[NonUniformResourceIndex(Push.RawBindless)][FroxelIndex(Fog, Id.x, Id.y, Id.z)] = Current;
+    FroxelWriteBuffers[NonUniformResourceIndex(Push.RawBindless)][Index] = Current;
+}
+
+bool SampleHistory(GpuFogParams Fog, float3 Coordinate, out float4 History) {
+    const int3 Last = int3(int(Fog.GridX), int(Fog.GridY), int(Fog.GridZ)) - 1;
+    const float3 C = clamp(Coordinate - 0.5, float3(0.0, 0.0, 0.0), float3(Last));
+    const float3 F = frac(C);
+    float4 Sum = float4(0.0, 0.0, 0.0, 0.0);
+    float Weight = 0.0;
+    [unroll]
+    for (uint Corner = 0u; Corner < 8u; ++Corner) {
+        const int3 Bits = int3(int(Corner & 1u), int((Corner >> 1u) & 1u), int(Corner >> 2u));
+        const uint3 I = uint3(min(int3(C) + Bits, Last));
+        const float4 Value = FroxelReadBuffers[NonUniformResourceIndex(Push.ScatterPreviousBindless)]
+                                              [FroxelIndex(Fog, I.x, I.y, I.z)];
+        const float3 W = lerp(1.0 - F, F, float3(Bits));
+        const float CornerWeight = Value.a < 0.0 ? 0.0 : W.x * W.y * W.z;
+        Sum += Value * CornerWeight;
+        Weight += CornerWeight;
+    }
+    History = Sum / max(Weight, 1e-4);
+    return Weight > 1e-4 && all(isfinite(History));
 }
 
 [shader("compute")]
@@ -149,7 +220,7 @@ void TemporalFroxels(uint3 Id : SV_DispatchThreadID) {
     float4 Current = FroxelReadBuffers[NonUniformResourceIndex(Push.RawBindless)][Index];
 
     float Blend = Fog.LightScales.z;
-    if (Fog.LightScales.w > 0.5 && Blend > 0.0) {
+    if (Current.a >= 0.0 && Fog.LightScales.w > 0.5 && Blend > 0.0) {
         GpuSceneGlobals Globals = LoadGlobals();
         float2 PixelPosition =
             min((float2(Id.xy) + 0.5) * float(Fog.TilePixels), Globals.ViewportSizeAndInverse.xy - 0.5);
@@ -158,13 +229,14 @@ void TemporalFroxels(uint3 Id : SV_DispatchThreadID) {
         float3 P = mul(Fog.ViewToCameraRelative, float4(ViewPosition, 1.0)).xyz;
         float3 PreviousCoordinate;
         if (ReprojectFroxel(Globals, Fog, P, PreviousCoordinate)) {
-            float4 History = SampleFroxels(Fog, Push.ScatterPreviousBindless, PreviousCoordinate);
-            if (all(isfinite(History))) {
+            float4 History;
+            if (SampleHistory(Fog, PreviousCoordinate, History)) {
                 int3 Max = int3(int(Fog.GridX) - 1, int(Fog.GridY) - 1, int(Fog.GridZ) - 1);
                 float4 Sum = Current;
                 float4 SumSquared = Current * Current;
                 float4 Low = Current;
                 float4 High = Current;
+                float Count = 1.0;
                 [unroll]
                 for (uint Tap = 0u; Tap < 6u; ++Tap) {
                     int3 Offset = int3(0, 0, 0);
@@ -172,13 +244,17 @@ void TemporalFroxels(uint3 Id : SV_DispatchThreadID) {
                     int3 C = clamp(int3(Id) + Offset, int3(0, 0, 0), Max);
                     float4 V = FroxelReadBuffers[NonUniformResourceIndex(Push.RawBindless)]
                                                 [FroxelIndex(Fog, uint(C.x), uint(C.y), uint(C.z))];
+                    if (V.a < 0.0) {
+                        continue;
+                    }
+                    Count += 1.0;
                     Sum += V;
                     SumSquared += V * V;
                     Low = min(Low, V);
                     High = max(High, V);
                 }
-                float4 Mean = Sum / 7.0;
-                float4 Sigma = sqrt(max(SumSquared / 7.0 - Mean * Mean, float4(0.0, 0.0, 0.0, 0.0)));
+                float4 Mean = Sum / Count;
+                float4 Sigma = sqrt(max(SumSquared / Count - Mean * Mean, float4(0.0, 0.0, 0.0, 0.0)));
                 float4 BoxLow = max(Low, Mean - Sigma * Fog.HistoryClampScale);
                 float4 BoxHigh = min(High, Mean + Sigma * Fog.HistoryClampScale);
                 Current = lerp(Current, clamp(History, BoxLow, BoxHigh), Blend);
@@ -200,7 +276,7 @@ void IntegrateFroxels(uint3 Id : SV_DispatchThreadID) {
     float PreviousDepth = SliceToDepth(Fog, 0.0);
     for (uint Z = 0u; Z < Fog.GridZ; ++Z) {
         uint Index = FroxelIndex(Fog, Id.x, Id.y, Z);
-        float4 Value = FroxelReadBuffers[NonUniformResourceIndex(Push.ScatterCurrentBindless)][Index];
+        float4 Value = max(FroxelReadBuffers[NonUniformResourceIndex(Push.ScatterCurrentBindless)][Index], 0.0);
         float NextDepth = SliceToDepth(Fog, float(Z + 1u));
         float Thickness = NextDepth - PreviousDepth;
         PreviousDepth = NextDepth;
@@ -277,11 +353,8 @@ float3 MarchSpotBeam(GpuSceneGlobals Globals, GpuFogParams Fog, GpuLocalLight Li
 }
 
 float LoadViewDepth(GpuSceneGlobals Globals, GpuFogParams Fog, float2 Uv) {
-    float Near = Globals.CameraParams.x;
-    float Far = Globals.CameraParams.y;
-    float DeviceDepth = BindlessTextures[NonUniformResourceIndex(Push.DepthTextureBindless)].SampleLevel(Uv, 0.0).r;
-    float ViewDepth = (Near * Far) / max(Far - DeviceDepth * (Far - Near), 1e-6);
-    return min(ViewDepth, Fog.DepthParams.y);
+    return LinearViewDepth(
+        Globals, Fog, BindlessTextures[NonUniformResourceIndex(Push.DepthTextureBindless)].SampleLevel(Uv, 0.0).r);
 }
 
 void PixelRay(GpuSceneGlobals Globals, GpuFogParams Fog, float2 PixelPosition, float ViewDepth, out float3 RayDirection,

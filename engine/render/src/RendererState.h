@@ -159,7 +159,7 @@ struct Renderer::ImplState {
 
     void MarkBeamLights(const CameraData& Camera);
 
-    [[nodiscard]] bool EnsureFogVolume(usize Cells);
+    [[nodiscard]] bool EnsureFogVolume(usize Tiles, usize Slices);
 
     [[nodiscard]] f32 FogLightChange(const RenderVolumetricSettings& Fog);
 

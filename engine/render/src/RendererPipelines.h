@@ -79,6 +79,7 @@ struct RendererShaders {
     rhi::ShaderHandle SelectionMaskFs{};
     rhi::ShaderHandle SelectionOutlineVs{};
     rhi::ShaderHandle SelectionOutlineFs{};
+    rhi::ShaderHandle FogVisibleSlicesCs{};
     rhi::ShaderHandle FogInjectCs{};
     rhi::ShaderHandle FogIntegrateCs{};
     rhi::ShaderHandle FogTemporalCs{};
@@ -170,6 +171,7 @@ struct RendererPipelines {
     rhi::GraphicsPipelineHandle OverlayPipeline{};
     rhi::GraphicsPipelineHandle SelectionMaskPipeline{};
     rhi::GraphicsPipelineHandle SelectionOutlinePipeline{};
+    rhi::ComputePipelineHandle FogVisibleSlicesPipeline{};
     rhi::ComputePipelineHandle FogInjectPipeline{};
     rhi::ComputePipelineHandle FogIntegratePipeline{};
     rhi::ComputePipelineHandle FogTemporalPipeline{};
