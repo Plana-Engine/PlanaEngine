@@ -1,0 +1,121 @@
+{
+ "asset": {
+  "version": "2.0",
+  "generator": "PlanaEngine scripts/content/generate_broken_pieces.py",
+  "copyright": "CC0-1.0"
+ },
+ "scene": 0,
+ "scenes": [
+  {
+   "name": "MetalShard",
+   "nodes": [
+    0
+   ]
+  }
+ ],
+ "nodes": [
+  {
+   "name": "MetalShard",
+   "mesh": 0
+  }
+ ],
+ "meshes": [
+  {
+   "name": "MetalShard",
+   "primitives": [
+    {
+     "attributes": {
+      "POSITION": 0,
+      "NORMAL": 1,
+      "TEXCOORD_0": 2
+     },
+     "indices": 3,
+     "material": 0
+    }
+   ]
+  }
+ ],
+ "materials": [
+  {
+   "name": "MetalShard",
+   "pbrMetallicRoughness": {
+    "baseColorFactor": [
+     1.0,
+     1.0,
+     1.0,
+     1.0
+    ],
+    "metallicFactor": 1.0,
+    "roughnessFactor": 0.38
+   }
+  }
+ ],
+ "buffers": [
+  {
+   "uri": "metal_shard.bin",
+   "byteLength": 1632
+  }
+ ],
+ "bufferViews": [
+  {
+   "buffer": 0,
+   "byteOffset": 0,
+   "byteLength": 504,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 504,
+   "byteLength": 504,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 1008,
+   "byteLength": 336,
+   "target": 34962
+  },
+  {
+   "buffer": 0,
+   "byteOffset": 1344,
+   "byteLength": 288,
+   "target": 34963
+  }
+ ],
+ "accessors": [
+  {
+   "bufferView": 0,
+   "componentType": 5126,
+   "count": 42,
+   "type": "VEC3",
+   "min": [
+    -0.323812,
+    -0.5,
+    -0.095206
+   ],
+   "max": [
+    0.357314,
+    0.198499,
+    0.025271
+   ]
+  },
+  {
+   "bufferView": 1,
+   "componentType": 5126,
+   "count": 42,
+   "type": "VEC3"
+  },
+  {
+   "bufferView": 2,
+   "componentType": 5126,
+   "count": 42,
+   "type": "VEC2"
+  },
+  {
+   "bufferView": 3,
+   "componentType": 5125,
+   "count": 72,
+   "type": "SCALAR"
+  }
+ ]
+}

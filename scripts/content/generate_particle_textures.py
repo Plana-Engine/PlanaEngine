@@ -10,7 +10,6 @@ The build cooks every PNG there to the texture key engine://particles/textures/<
 - debris_chunk.png: an irregular rock chip with faceted shading.
 - sparkle_star.png: a four-point glint.
 - leaf.png: a leaf with a stem and a center vein, light green-white (the particle color tints it).
-- metal_shard.png: a sharp sliver of metal with a bright edge glint.
 - flame_4x4.png: 16-frame flipbook (4 x 4) of a flickering flame tongue, white-hot at the base (the particle color
   tints it).
 - soft_circle.png: a round dot fading to the edge (glows, dust, bokeh, any blob).
@@ -244,26 +243,6 @@ def leaf(size=64):
     return size, size, pixels
 
 
-def metal_shard(width=32, height=64, seed=11):
-    random_generator = random.Random(seed)
-    tip_offset = 0.2 * (random_generator.random() - 0.5)
-    pixels = new_image(width, height)
-    for y in range(height):
-        v = (y + 0.5) / height  # 0 = point (top), 1 = broken base
-        for x in range(width):
-            u = (x + 0.5) / width * 2.0 - 1.0
-            center = tip_offset * (1.0 - v)
-            half_width = 0.85 * v
-            base = 0.92 - 0.12 * u
-            edge_px = 2.0 / width
-            alpha = smoothstep(0.0, edge_px, half_width - abs(u - center)) * smoothstep(0.0, 2.0 / height, base - v)
-            facet = 0.75 if u < center else 0.45
-            glint = math.exp(-(((u - center) / 0.12) ** 2)) * (1.0 - v)
-            shade = min(1.0, facet + 0.6 * glint)
-            put(pixels, width, x, y, shade, shade, shade * 1.03, alpha)
-    return width, height, pixels
-
-
 def tiled_value_noise(seed, x, y, period):
     """value_noise that repeats every `period` lattice cells in x and y, so a texture made from it tiles."""
     x0 = math.floor(x)
@@ -438,7 +417,6 @@ TEXTURES = {
     "sparkle_star.png": sparkle_star,
     "flame_4x4.png": flame_flipbook,
     "leaf.png": leaf,
-    "metal_shard.png": metal_shard,
     "soft_circle.png": soft_circle,
     "ring.png": ring,
     "explosion_4x4.png": explosion_flipbook,
