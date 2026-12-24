@@ -18,6 +18,7 @@ The older `claude/next-bundle-a`, `-b` and `-c` hold the same commits on ed4af1a
 | `claude/next-main2-c` | Alley content only: rooms behind windows, stains on the plaster (`scripts/content/city_alley_stains.py`) |
 | `claude/next-main2-d` | Bundle D, on C: `20e404591` relief depth of a material (engine, off by default), `a8401a0de` relief on the alley's brick. The coordinator decided it (2026-12-24 15:14 UTC), not the owner: the PR says so. |
 | `claude/next-main2-e` | Bundle E, on D: `8ed99b376` the cross streets go on between houses and end at a house (alley content only) |
+| `claude/next-main2-f` | Bundle F, on E: `c4f7d6806` contrast and dithering, `4e2de8268` GPU time of every pass. Goes into pull request B. **Its goldens wait for the owner, see round 29.** |
 
 Four pull requests, not five (coordinator, 2026-12-24 17:05 UTC), on new branches made when the bundles are ported:
 
@@ -27,7 +28,9 @@ Four pull requests, not five (coordinator, 2026-12-24 17:05 UTC), on new branche
 4. The alley, scripts only: all of C, `a8401a0de` of D, and E (`handoff/pr/pr_alley_ko.md`, which joins the texts).
 
 The toon thread uses the free z and w of `ToonFabricParams` (branch `claude/project-thread-4yyyhl`, `174a5af3`): these
-bundles must not take them. It merged A and B locally without conflicts. Its fix for single fringe strands that turn dark
+bundles must not take them.
+It merged A and B locally without conflicts.
+Its fix for single fringe strands that turn dark
 under the far-side shade stays in its branch and goes in after these bundles.
 
 Rounds 13 to 16 are folded in: puddle shores in A, box clusters, wires in the anti-aliasing history and the depth
@@ -300,11 +303,39 @@ street +0.6 to +0.8 ms (night 3.9).
 In the alley the picture stays, but the house at the far end is a little darker by day: the new houses hide open sky.
 
 Parked in `claude/next-surface-groups-kept` (`228847125`): custom shader surfaces culled and drawn by the GPU in groups.
-Draw calls 709 to 381, but the GPU time differs by at most 0.04 ms, so it stays out. Its new test also still fails,
+Draw calls 709 to 381, but the GPU time differs by at most 0.04 ms, so it stays out.
+Its new test also still fails,
 because no instance counts as culled in the test scene.
 
-A trap: compare only with a scene built by the scripts of the commit before. The copies of the alley's scenes in
+A trap: compare only with a scene built by the scripts of the commit before.
+The copies of the alley's scenes in
 `content/local` were older than bundle D, which made the streets look 0.2 ms dearer than they are.
 
-Lavapipe on the final `8ed99b376`: 1656 of 1656, no golden file touched. `lookdev_day_medium_taa` differs by at most
+Lavapipe on the final `8ed99b376`: 1656 of 1656, no golden file touched.
+`lookdev_day_medium_taa` differs by at most
 1/255 in 20 pixels between two runs of the same engine code, so that much is noise between runs.
+
+## Round 29: indoors and outdoors together
+
+The horror sample's hotel next to the alley.
+At 16 times the exposure the hotel shows no light leaks, and GI works.
+
+1. DONE: contrast in `ColorGrading` was a straight line around middle gray and cut the dark to black.
+   It is a power now.
+   Pixels at exactly 0: bar 76 to 2 %, corridor 12 to 0 %.
+2. DONE: bands in dark gradients. 16 bits until the last pass, which dithers to 8 bits (`Dither.slang`).
+   `MotionSharpenPass` became `DisplayOutputPass` and always runs, so a check in `TestLookDevScenes.cpp` that it runs only
+   with sharpening is gone: name it under "느슨해진 검사".
+3. Left out: multi-bounce occlusion (Jimenez 2016) for creases.
+   At most 6 of 255 steps of difference indoors.
+
+Lavapipe on `4e2de8268`: 1652 of 1658.
+The 6 failures are goldens only.
+`horror_lobby_flashlight` gets visibly lighter in the dark (SSIM 0.587).
+`lookdev_day_medium`, `_fxaa`, `_taa`, `lookdev_night_face`, `cli_point_shadow` and `agent_scene` move by about one step of
+255 through the dithering (SSIM 0.9979 to 0.9987, limit 0.999).
+Not recorded again: the owner was asked on 2026-12-25.
+Without a yes, leave F out of pull request B.
+
+Night GPU times before this round are slightly too low: only 63 of 69 passes were timed (wide 5.57 measured, 5.60 real).
+Now, night wide, mid, back, low: 5.60, 5.54, 5.33, 5.61 ms. Day: 3.65, 3.59, 3.65, 3.61 ms. Tool: `frametime.py`.
