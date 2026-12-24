@@ -226,7 +226,7 @@ void AssignAnchors(const asset::SkeletonAssetData& Skeleton, const std::vector<u
         while (IsValidJointIndex(Cursor, JointCount) && Affected[static_cast<usize>(Cursor)] != 0u) {
             Cursor = Skeleton.Joints[static_cast<usize>(Cursor)].ParentIndex;
         }
-        if (Cursor < 0 || !std::cmp_less(Cursor, JointCount)) {
+        if (!IsValidJointIndex(Cursor, JointCount)) {
             continue;
         }
         i32& Anchor = AnchorOfJoint[static_cast<usize>(Cursor)];

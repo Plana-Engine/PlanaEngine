@@ -161,6 +161,15 @@ struct NodeComponent {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+struct NodeArea {
+    core::Vec2 MinPixels{0.0f, 0.0f};
+    core::Vec2 SizePixels{0.0f, 0.0f};
+
+    [[nodiscard]] core::Vec2 MaxPixels() const noexcept {
+        return MinPixels + SizePixels;
+    }
+};
+
 struct NodeRuntimeComponent {
     using RuntimeOf = NodeComponent;
     using WriteKey = UiWriteKey;
@@ -180,6 +189,13 @@ struct NodeRuntimeComponent {
     core::Radians DrawRotation{};
     f32 DrawOpacity = 1.0f;
     u32 StackIndex = 0;
+
+    // Where children show: the node without its border.
+    [[nodiscard]] NodeArea InsideBorder() const noexcept;
+    // Where the node's own content goes: without its border and padding.
+    [[nodiscard]] NodeArea InsidePadding() const noexcept;
+    // How far the content can scroll.
+    [[nodiscard]] core::Vec2 ScrollReachPixels() const noexcept;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

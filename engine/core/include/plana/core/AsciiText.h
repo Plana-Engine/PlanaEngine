@@ -5,13 +5,24 @@
 
 namespace plana::core {
 
+[[nodiscard]] constexpr bool IsAsciiDigit(char Character) noexcept {
+    return Character >= '0' && Character <= '9';
+}
+
+[[nodiscard]] constexpr bool IsAsciiLower(char Character) noexcept {
+    return Character >= 'a' && Character <= 'z';
+}
+
+[[nodiscard]] constexpr bool IsAsciiUpper(char Character) noexcept {
+    return Character >= 'A' && Character <= 'Z';
+}
+
 [[nodiscard]] constexpr char ToLowerAscii(char Character) noexcept {
-    return (Character >= 'A' && Character <= 'Z') ? static_cast<char>(Character - 'A' + 'a') : Character;
+    return IsAsciiUpper(Character) ? static_cast<char>(Character - 'A' + 'a') : Character;
 }
 
 [[nodiscard]] constexpr bool IsAsciiLetterOrDigit(char Character) noexcept {
-    return (Character >= 'a' && Character <= 'z') || (Character >= 'A' && Character <= 'Z') ||
-        (Character >= '0' && Character <= '9');
+    return IsAsciiLower(Character) || IsAsciiUpper(Character) || IsAsciiDigit(Character);
 }
 
 [[nodiscard]] inline std::string ToLowerAscii(std::string_view Text) {

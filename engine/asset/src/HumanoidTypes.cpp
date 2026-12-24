@@ -237,6 +237,12 @@ std::vector<std::string> HumanoidAvatarData::ListMissingRequiredBones() const {
     return Missing;
 }
 
+bool HumanoidAvatarData::HasUnresolvedJoint() const noexcept {
+    return std::ranges::any_of(Bones, [](const HumanoidBoneMapping& Bone) {
+        return !Bone.JointName.empty() && !Bone.IsMapped();
+    });
+}
+
 i32 HumanoidAvatarData::FindJointIndex(HumanoidBoneId Bone) const noexcept {
     const auto Index = static_cast<usize>(Bone);
     if (Index < Bones.size()) {
@@ -422,6 +428,26 @@ void CalibrateHumanoidTPoseRotations(std::span<const core::Mat4> BindModelMatric
     };
     CalibrateLeg(HumanoidBoneId::LeftUpperLeg, HumanoidBoneId::LeftLowerLeg, HumanoidBoneId::LeftFoot);
     CalibrateLeg(HumanoidBoneId::RightUpperLeg, HumanoidBoneId::RightLowerLeg, HumanoidBoneId::RightFoot);
+}
+
+void MeasureHumanoidHeights(std::span<const core::Mat4> BindModelMatrices, HumanoidAvatarData& InOutAvatar) {
+    const auto JointHeightM = [&](HumanoidBoneId Bone) -> std::optional<f32> {
+        const i32 JointIndex = InOutAvatar.FindJointIndex(Bone);
+        return JointIndex >= 0 ? std::optional(BindModelMatrices[static_cast<usize>(JointIndex)][3].y) : std::nullopt;
+    };
+    f32 GroundY = 0.0f;
+    for (const HumanoidBoneId Foot :
+         {HumanoidBoneId::LeftToes, HumanoidBoneId::RightToes, HumanoidBoneId::LeftFoot, HumanoidBoneId::RightFoot}) {
+        GroundY = std::min(GroundY, JointHeightM(Foot).value_or(0.0f));
+    }
+    if (const std::optional<f32> HipsY = JointHeightM(HumanoidBoneId::Hips)) {
+        InOutAvatar.ReferenceHipsHeightM = std::max(0.15f, *HipsY - GroundY);
+    }
+    if (const std::optional<f32> HeadY = JointHeightM(HumanoidBoneId::Head)) {
+        constexpr f32 HeadJointToCrownM = 0.18f;
+        InOutAvatar.TotalHeightM =
+            std::max(InOutAvatar.ReferenceHipsHeightM + 0.3f, *HeadY + HeadJointToCrownM - GroundY);
+    }
 }
 
 void PopulateDefaultHumanoidSockets(HumanoidAvatarData& Avatar) {

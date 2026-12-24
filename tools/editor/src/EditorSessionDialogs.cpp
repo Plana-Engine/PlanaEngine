@@ -32,7 +32,7 @@ namespace {
     std::ranges::replace_if(
         File,
         [](char Letter) {
-            return Letter >= 0 && (Letter < '0' || Letter > '9') && (Letter < 'a' || Letter > 'z');
+            return Letter >= 0 && !core::IsAsciiLetterOrDigit(Letter);
         },
         '_'
     );

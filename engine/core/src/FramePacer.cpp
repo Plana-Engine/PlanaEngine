@@ -43,14 +43,10 @@ f64 FramePacer::Advance(f64 MeasuredSec) noexcept {
     const bool Snapped = WholeTicks >= 1.0 && std::abs(AverageSec - SnappedSec) <= SnappedSec * SnapToleranceRatio;
     f64 Advanced = 0.0;
     if (Snapped) {
-        Advanced = SnappedSec;
-        if (SmoothedOwedSec > TickSec * CorrectionThresholdTicks) {
-            Advanced += TickSec;
-            SmoothedOwedSec -= TickSec;
-        } else if (SmoothedOwedSec < -TickSec * CorrectionThresholdTicks) {
-            Advanced -= TickSec;
-            SmoothedOwedSec += TickSec;
-        }
+        const bool Drifted = std::abs(SmoothedOwedSec) > TickSec * CorrectionThresholdTicks;
+        const f64 CorrectionSec = Drifted ? std::copysign(TickSec, SmoothedOwedSec) : 0.0;
+        Advanced = SnappedSec + CorrectionSec;
+        SmoothedOwedSec -= CorrectionSec;
     } else {
         Advanced = std::max(0.0, AverageSec + SmoothedOwedSec * OwedTimeWeight);
     }

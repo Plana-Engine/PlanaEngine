@@ -770,29 +770,28 @@ bool PlaceGlyphs(
 // Places every text that changed since it was last placed. Returns whether all glyphs had room in the atlas.
 bool PlaceTexts(TextLayoutWorld& World, UiTextService& Service, WhenAtlasFull Full) {
     bool AllFit = true;
-    World.Each<TextRuntimeComponent, NodeRuntimeComponent>([&](world::EntityId Entity,
-                                                               TextRuntimeComponent& Runtime,
-                                                               const NodeRuntimeComponent& Node) {
-        UiTextService::Entry* Item = Service.Find(Entity);
-        if (Item == nullptr || (!AllFit && Full == WhenAtlasFull::Stop)) {
-            return;
+    World.Each<TextRuntimeComponent, NodeRuntimeComponent>(
+        [&](world::EntityId Entity, TextRuntimeComponent& Runtime, const NodeRuntimeComponent& Node) {
+            UiTextService::Entry* Item = Service.Find(Entity);
+            if (Item == nullptr || (!AllFit && Full == WhenAtlasFull::Stop)) {
+                return;
+            }
+            const auto* Layout = World.TryGet<TextLayoutComponent>(Entity);
+            const UiTextService::Placement Wanted{
+                .Measured = Item->Measured,
+                .AtlasGeneration = Service.GetAtlasGeneration(),
+                .WidthPixels = Node.InsidePadding().SizePixels.x,
+                .Justify = Layout != nullptr ? Layout->Justify : UiJustifyText::Left,
+            };
+            if (Item->Placed == Wanted) {
+                return;
+            }
+            if (!PlaceGlyphs(Service, *Item, Wanted, Full, Runtime)) {
+                AllFit = false;
+            }
+            Item->Placed = Wanted;
         }
-        const auto* Layout = World.TryGet<TextLayoutComponent>(Entity);
-        const f32 InsetPixels = Node.BorderPixels.x + Node.BorderPixels.z + Node.PaddingPixels.x + Node.PaddingPixels.z;
-        const UiTextService::Placement Wanted{
-            .Measured = Item->Measured,
-            .AtlasGeneration = Service.GetAtlasGeneration(),
-            .WidthPixels = std::max(0.0f, Node.SizePixels.x - InsetPixels),
-            .Justify = Layout != nullptr ? Layout->Justify : UiJustifyText::Left,
-        };
-        if (Item->Placed == Wanted) {
-            return;
-        }
-        if (!PlaceGlyphs(Service, *Item, Wanted, Full, Runtime)) {
-            AllFit = false;
-        }
-        Item->Placed = Wanted;
-    });
+    );
     return AllFit;
 }
 

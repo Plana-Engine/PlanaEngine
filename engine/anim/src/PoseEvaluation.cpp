@@ -19,8 +19,7 @@ void LeadTorsoTowardFacing(EvaluationWorkItem& Item, f32 RootYawOffsetRad) {
     std::vector<JointLocalTransform>& Poses = Item.MeshRun->LocalPoses;
     std::array<i32, 3> Chain{State.Joints.Spine, State.Joints.Chest, State.Joints.UpperChest};
     const std::ptrdiff_t Valid = std::ranges::count_if(Chain, [&](i32 Joint) {
-        return Joint >= 0 && std::cmp_less(Joint, Poses.size()) &&
-            Skeleton.Joints[static_cast<usize>(Joint)].ParentIndex >= 0;
+        return IsValidJointIndex(Joint, Poses.size()) && Skeleton.Joints[static_cast<usize>(Joint)].ParentIndex >= 0;
     });
     if (Valid == 0) {
         return;
@@ -31,7 +30,7 @@ void LeadTorsoTowardFacing(EvaluationWorkItem& Item, f32 RootYawOffsetRad) {
     AnimationWorkerScratch& Scratch = WorkerScratch();
     ComputeModelMatrices(Skeleton, Poses, Scratch.SourceModelMatrices);
     for (const i32 Joint : Chain) {
-        if (Joint < 0 || std::cmp_greater_equal(Joint, Poses.size())) {
+        if (!IsValidJointIndex(Joint, Poses.size())) {
             continue;
         }
         const i32 Parent = Skeleton.Joints[static_cast<usize>(Joint)].ParentIndex;
