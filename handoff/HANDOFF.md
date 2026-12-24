@@ -18,8 +18,66 @@ Each becomes its own pull request; none may be opened, and none of these branche
 
 Rounds 13 to 16 are folded in: puddle shores in A, box clusters, wires in the anti-aliasing history and the depth
 prepass changes in B.
-C still sits on the B of before the last commit, 094074f00 "Always draw the depth prepass".
-It changes scripts only, so put its commits on the newest B before the pull requests.
+
+Leave the local branches as they are; nothing has to be rewritten (agreed with the coordinator, 2026-12-24).
+When a slot comes, start a new branch from the main of that moment and cherry-pick the commits of that bundle onto it, in
+this order.
+
+A, up to `ac8d8deff`:
+
+- `3af4dd4c2` Trace the sun's shadows so that their edges widen with distance
+- `7325b6047` Record the look-dev golden with the traced sun shadow
+- `bef4b1cac` Put mesh particles into the ray traced scene
+- `8944dfca4` Adapt the traced sun shadows to the split renderer
+- `fbde9ae24` Light scenes from rectangles and from glowing meshes, with emission in nits
+- `4173feaa9` Trace the shadows of panels and read the probes in passes of their own
+- `977cbdd73` Test the traced panel shadows and mark the panel's color field
+- `240e490ae` Trace the reflections of glass from its front pane
+- `16e8d0466` Show reflections and prepass light the surface a custom shader makes
+- `cc51b6cd4` Keep the direction of ambient light on toon clothes and skin
+- `3e8349775` Match rough probe reflections to the light of the place they are seen in
+- `bfe27cf7f` Trace the reflections of rough surfaces at one pixel in four
+- `e92eb2e35` Trace a ray for thin parts that no neighbour reflects for
+- `9db5c7845` Give the embers of the campfire their glow in nits
+- `ba1988d6b` List the entry points of custom surface shaders in one place
+- `ac8d8deff` Keep the light of a rough road out of the puddle beside it
+
+B, after A, up to `094074f00`.
+Never stop at `d0bc86324`: without the commit after it, the scene has no depth at low settings.
+
+- `9b6cbf11b` Let the bumps of a normal map shade each other from a light level with the surface
+- `5551a29ba` Light custom opaque surfaces with the same shader variant as the default ones
+- `3cef6b007` Start the scene depth from the prepass so that hidden surfaces are not lit
+- `01a11d26d` Cut masked surfaces the same way in the depth prepass and the lit pass
+- `d5b28f845` Keep more detail of a moving view in the anti-aliasing history
+- `dddd2735e` Sharpen the anti-aliased image where it moves
+- `d3f21b7f1` Average grazing reflections of curved surfaces over the pixel
+- `2d6dce462` Keep more anti-aliasing history on wires and bars
+- `8e9e72ac8` Let a model hold its arms away from its body in retargeted motion
+- `69b1749db` Keep the sample character's hands out of its shorts
+- `ca65a347e` Tint the toon rim light with the surface's hue
+- `155ca60ac` Double the default resolution of local light shadows
+- `56ab13aa9` Filter local light shadows with a smooth kernel
+- `75930b9a7` Match the renderer's own default shadow atlas to the tuning default
+- `99a043199` Prototype: keep the history of thin highlights a frame misses
+- `6d1252424` Prototype: forget thin highlights when the light on the surface goes down
+- `9c03397cc` Prototype: keep only lines, not noise, and forget them when the light changes either way
+- `0a8b69d34` Test that a line thinner than a pixel stays in motion and goes out with the light
+- `e169bb875` Read material textures a mip finer under temporal anti-aliasing
+- `dd6cfa122` Filter sun shadow maps with the smooth kernel of the local lights
+- `744ea5b41` Test that the edge of a sun shadow map is a straight line
+- `3b8fa28c3` Set the shadow tests to the approved defaults
+- `a7dd17751` Shade the side of toon characters away from the light
+- `c519d18a8` List a decal only in the clusters its box reaches
+- `66a69c4f4` Keep the wires of a mesh in the anti-aliasing history
+- `1304b45e7` Refit the ray structures of characters the fast way
+- `d0bc86324` Leave the depth of the prepass alone in the lit pass
+- `094074f00` Always draw the depth prepass
+
+C, after B, these commits only (its branch still sits on `d0bc86324`, which does not matter for cherry-picking):
+
+- `d67993378` Put furnished rooms behind the alley's windows
+- `15ec1a25e` Stain the plaster of the alley where water runs and splashes
 
 Golden images, measured on Lavapipe against those in main:
 
