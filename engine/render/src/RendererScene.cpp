@@ -145,6 +145,8 @@ void Renderer::ImplState::FillCameraGlobals(FrameState& F, GpuSceneGlobals& Glob
         std::tan(Camera.FovYRadians * 0.5f),
         Camera.AspectRatio,
     };
+    // Temporal anti-aliasing averages many jittered samples of a pixel, so it can take them from a mip a level finer.
+    Globals.MaterialMipBias = ActiveScene.PostProcess.AntiAliasing == AntiAliasingMode::Taa ? -1.0f : 0.0f;
     Globals.CameraOrthographic = Camera.Orthographic ? 1u : 0u;
     Globals.CameraOrthographicHalfHeight = Camera.Orthographic ? 0.5f * Camera.OrthographicHeight : 0.0f;
     Globals.PatternOriginAndTime = core::Vec4{WrapToWorldPatternPeriod(Camera.WorldOrigin), ActiveScene.ElapsedSec};
