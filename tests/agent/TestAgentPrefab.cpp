@@ -227,7 +227,7 @@ TEST_CASE("prefab_thumbnail frames a prefab, saves a PNG and leaves the world as
 
     runtime::RuntimeConfig Config = test::MakeGpuSceneConfig(
         "plana-agent-prefab-thumbnail",
-        "engine://scenes/prefab_thumbnail.scene.json",
+        "engine://editor/scenes/prefab_thumbnail.scene.json",
         128,
         128
     );

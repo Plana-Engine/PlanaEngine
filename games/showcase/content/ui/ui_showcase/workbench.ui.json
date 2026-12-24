@@ -1,0 +1,947 @@
+{
+  "schema_version": 5,
+  "screen": "workbench",
+  "entities": [
+    {
+      "name": "workbench",
+      "components": {
+        "Node": {
+          "height": "100%",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
+        }
+      }
+    },
+    {
+      "name": "shade",
+      "components": {
+        "ChildOf": {
+          "parent": "workbench"
+        },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/scrim_left"
+        },
+        "Node": {
+          "height": "100%",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
+        }
+      }
+    },
+    {
+      "name": "bar_top",
+      "components": {
+        "ChildOf": {
+          "parent": "workbench"
+        },
+        "Node": {
+          "height": "54px",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
+        },
+        "Panel": {
+          "style": "black"
+        },
+        "UiClip": {
+          "keys": [
+            {
+              "easing": "EaseOut",
+              "time_sec": 0,
+              "translation_pixels": [0, -54]
+            },
+            {
+              "time_sec": 0.5
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "bar_bottom",
+      "components": {
+        "ChildOf": {
+          "parent": "workbench"
+        },
+        "Node": {
+          "bottom": "0px",
+          "height": "54px",
+          "left": "0px",
+          "position_type": "Absolute",
+          "width": "100%"
+        },
+        "Panel": {
+          "style": "black"
+        },
+        "UiClip": {
+          "keys": [
+            {
+              "easing": "EaseOut",
+              "time_sec": 0,
+              "translation_pixels": [0, 54]
+            },
+            {
+              "time_sec": 0.5
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "side",
+      "components": {
+        "ChildOf": {
+          "parent": "workbench"
+        },
+        "Node": {
+          "flex_direction": "Column",
+          "left": "120px",
+          "position_type": "Absolute",
+          "top": "130px",
+          "width": "560px"
+        },
+        "UiClip": {
+          "keys": [
+            {
+              "opacity": 0.0,
+              "time_sec": 0,
+              "translation_pixels": [-40, 0]
+            },
+            {
+              "easing": "EaseOut",
+              "opacity": 0.0,
+              "time_sec": 0.1,
+              "translation_pixels": [-40, 0]
+            },
+            {
+              "time_sec": 0.44999999999999996
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "place",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "side"
+        },
+        "Text": {
+          "key": "workbench.place",
+          "style": "bench_place"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "title",
+      "components": {
+        "ChildOf": {
+          "parent": "side"
+        },
+        "Node": {
+          "margin_top": "2px"
+        },
+        "Text": {
+          "key": "workbench.title",
+          "style": "bench_title"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "stats",
+      "components": {
+        "ChildOf": {
+          "parent": "side"
+        },
+        "Node": {
+          "column_gap": "12px",
+          "flex_direction": "Column",
+          "margin_top": "26px",
+          "row_gap": "12px"
+        },
+        "UiList": {
+          "from": "Workbench.stats",
+          "template": "game://ui/ui_showcase/bench_stat.ui.json"
+        }
+      }
+    },
+    {
+      "name": "rule",
+      "components": {
+        "ChildOf": {
+          "parent": "side"
+        },
+        "Node": {
+          "height": "1px",
+          "margin_bottom": "18px",
+          "margin_top": "30px",
+          "width": "560px"
+        },
+        "Panel": {
+          "style": "bench_line"
+        }
+      }
+    },
+    {
+      "name": "parts",
+      "components": {
+        "ChildOf": {
+          "parent": "side"
+        },
+        "Node": {
+          "column_gap": "2px",
+          "flex_direction": "Column",
+          "row_gap": "2px"
+        },
+        "UiList": {
+          "from": "Workbench.parts",
+          "template": "game://ui/ui_showcase/bench_part.ui.json"
+        }
+      }
+    },
+    {
+      "name": "scrap",
+      "components": {
+        "ChildOf": {
+          "parent": "workbench"
+        },
+        "Node": {
+          "align_items": "Center",
+          "column_gap": "14px",
+          "position_type": "Absolute",
+          "right": "120px",
+          "row_gap": "14px",
+          "top": "130px"
+        },
+        "UiClip": {
+          "keys": [
+            {
+              "opacity": 0.0,
+              "time_sec": 0,
+              "translation_pixels": [40, 0]
+            },
+            {
+              "easing": "EaseOut",
+              "opacity": 0.0,
+              "time_sec": 0.1,
+              "translation_pixels": [40, 0]
+            },
+            {
+              "time_sec": 0.44999999999999996
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "scrap_icon",
+      "components": {
+        "ChildOf": {
+          "parent": "scrap"
+        },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/icons/scrap"
+        },
+        "Node": {
+          "height": "42px",
+          "width": "42px"
+        }
+      }
+    },
+    {
+      "name": "scrap_value",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "scrap"
+        },
+        "Text": {
+          "key": "workbench.scrap_value",
+          "style": "bench_scrap",
+          "args": {
+            "scrap": ""
+          }
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Workbench.builds",
+              "to": "UiClip.play_count"
+            },
+            {
+              "from": "Workbench.scrap",
+              "to": "Text.args.scrap"
+            }
+          ]
+        },
+        "UiClip": {
+          "autoplay": false,
+          "keys": [
+            {
+              "easing": "EaseOut",
+              "scale": [1.35, 1.35],
+              "time_sec": 0
+            },
+            {
+              "time_sec": 0.4
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "scrap_label",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "scrap"
+        },
+        "Text": {
+          "key": "workbench.scrap_label",
+          "style": "bench_small"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "detail",
+      "components": {
+        "ChildOf": {
+          "parent": "workbench"
+        },
+        "Node": {
+          "flex_direction": "Column",
+          "left": "1240px",
+          "position_type": "Absolute",
+          "top": "690px",
+          "width": "560px"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Workbench.selections",
+              "to": "UiClip.play_count"
+            }
+          ]
+        },
+        "UiClip": {
+          "keys": [
+            {
+              "easing": "EaseOut",
+              "opacity": 0.0,
+              "time_sec": 0,
+              "translation_pixels": [0, 18]
+            },
+            {
+              "time_sec": 0.35
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "name",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "detail"
+        },
+        "Text": {
+          "key": "bench.wick",
+          "style": "bench_name"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Workbench.name_key",
+              "to": "Text.key"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "note",
+      "components": {
+        "ChildOf": {
+          "parent": "detail"
+        },
+        "Node": {
+          "margin_top": "8px",
+          "min_height": "84px",
+          "width": "560px"
+        },
+        "Text": {
+          "key": "bench.wick.note",
+          "style": "bench_note"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Workbench.note_key",
+              "to": "Text.key"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "hold",
+      "components": {
+        "ChildOf": {
+          "parent": "detail"
+        },
+        "Node": {
+          "align_items": "Center",
+          "column_gap": "20px",
+          "margin_top": "18px",
+          "row_gap": "20px"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Workbench.can_build",
+              "to": "Node.display"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "ring",
+      "components": {
+        "ChildOf": {
+          "parent": "hold"
+        },
+        "Node": {
+          "height": "92px",
+          "width": "92px"
+        }
+      }
+    },
+    {
+      "name": "ring_disc",
+      "components": {
+        "ChildOf": {
+          "parent": "ring"
+        },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/disc_dark"
+        },
+        "Node": {
+          "height": "92px",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "92px"
+        }
+      }
+    },
+    {
+      "name": "ring_track",
+      "components": {
+        "ChildOf": {
+          "parent": "ring"
+        },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/ring"
+        },
+        "Node": {
+          "height": "84px",
+          "left": "4px",
+          "position_type": "Absolute",
+          "top": "4px",
+          "width": "84px"
+        },
+        "UiOpacity": {
+          "value": 0.22
+        }
+      }
+    },
+    {
+      "name": "half_right",
+      "components": {
+        "ChildOf": {
+          "parent": "ring"
+        },
+        "Node": {
+          "height": "84px",
+          "left": "46px",
+          "overflow_x": "Clip",
+          "overflow_y": "Clip",
+          "position_type": "Absolute",
+          "top": "4px",
+          "width": "42px"
+        }
+      }
+    },
+    {
+      "name": "half_right_turn",
+      "components": {
+        "UiTransform": {},
+        "ChildOf": {
+          "parent": "half_right"
+        },
+        "Node": {
+          "height": "84px",
+          "left": "-42px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "84px"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Workbench.ring_right",
+              "to": "UiTransform.rotation"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "half_right_image",
+      "components": {
+        "ChildOf": {
+          "parent": "half_right_turn"
+        },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/ring_half"
+        },
+        "Node": {
+          "height": "84px",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "84px"
+        }
+      }
+    },
+    {
+      "name": "half_left",
+      "components": {
+        "ChildOf": {
+          "parent": "ring"
+        },
+        "Node": {
+          "height": "84px",
+          "left": "4px",
+          "overflow_x": "Clip",
+          "overflow_y": "Clip",
+          "position_type": "Absolute",
+          "top": "4px",
+          "width": "42px"
+        }
+      }
+    },
+    {
+      "name": "half_left_turn",
+      "components": {
+        "UiTransform": {},
+        "ChildOf": {
+          "parent": "half_left"
+        },
+        "Node": {
+          "height": "84px",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "84px"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Workbench.ring_left",
+              "to": "UiTransform.rotation"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "half_left_image",
+      "components": {
+        "ChildOf": {
+          "parent": "half_left_turn"
+        },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/ring_half"
+        },
+        "Node": {
+          "height": "84px",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "84px"
+        },
+        "UiTransform": {
+          "rotation": 180.0
+        }
+      }
+    },
+    {
+      "name": "key",
+      "components": {
+        "ChildOf": {
+          "parent": "ring"
+        },
+        "ImageNode": {
+          "image": ""
+        },
+        "InputPrompt": {
+          "action": "build_part"
+        },
+        "Node": {
+          "height": "46px",
+          "left": "23px",
+          "position_type": "Absolute",
+          "top": "23px",
+          "width": "46px"
+        }
+      }
+    },
+    {
+      "name": "hold_button",
+      "components": {
+        "Button": {
+          "style": "bench_row"
+        },
+        "ChildOf": {
+          "parent": "ring"
+        },
+        "Node": {
+          "height": "92px",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "92px"
+        },
+        "UiAction": {
+          "name": "ui_showcase.build_part"
+        }
+      }
+    },
+    {
+      "name": "hold_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "hold"
+        },
+        "Text": {
+          "key": "workbench.hold_text",
+          "style": "bench_hold"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "hold_cost",
+      "components": {
+        "ChildOf": {
+          "parent": "hold"
+        },
+        "Node": {
+          "align_items": "Center",
+          "column_gap": "8px",
+          "margin_left": "10px",
+          "row_gap": "8px"
+        }
+      }
+    },
+    {
+      "name": "hold_icon",
+      "components": {
+        "ChildOf": {
+          "parent": "hold_cost"
+        },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/icons/scrap"
+        },
+        "Node": {
+          "height": "28px",
+          "width": "28px"
+        }
+      }
+    },
+    {
+      "name": "hold_price",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "hold_cost"
+        },
+        "Text": {
+          "key": "workbench.hold_price",
+          "style": "bench_cost",
+          "args": {
+            "cost": ""
+          }
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Workbench.cost",
+              "to": "Text.args.cost"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "done",
+      "components": {
+        "ChildOf": {
+          "parent": "detail"
+        },
+        "Node": {
+          "align_items": "Center",
+          "column_gap": "12px",
+          "margin_top": "30px",
+          "row_gap": "12px"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Workbench.built",
+              "to": "Node.display"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "done_icon",
+      "components": {
+        "ChildOf": {
+          "parent": "done"
+        },
+        "ImageNode": {
+          "image": "game://ui/ui_showcase/icons/check"
+        },
+        "Node": {
+          "height": "36px",
+          "width": "36px"
+        }
+      }
+    },
+    {
+      "name": "done_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "done"
+        },
+        "Text": {
+          "key": "workbench.done_text",
+          "style": "bench_done"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "short",
+      "components": {
+        "ChildOf": {
+          "parent": "detail"
+        },
+        "Node": {
+          "margin_top": "30px"
+        },
+        "Text": {
+          "key": "workbench.short",
+          "style": "bench_cost_short"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Workbench.short",
+              "to": "Node.display"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "hints",
+      "components": {
+        "ChildOf": {
+          "parent": "workbench"
+        },
+        "Node": {
+          "align_items": "Center",
+          "bottom": "78px",
+          "column_gap": "10px",
+          "left": "120px",
+          "position_type": "Absolute",
+          "row_gap": "10px"
+        }
+      }
+    },
+    {
+      "name": "hint_previous_item",
+      "components": {
+        "ChildOf": {
+          "parent": "hints"
+        },
+        "ImageNode": {
+          "image": ""
+        },
+        "InputPrompt": {
+          "action": "previous_item"
+        },
+        "Node": {
+          "height": "38px",
+          "width": "38px"
+        }
+      }
+    },
+    {
+      "name": "hint_next_item",
+      "components": {
+        "ChildOf": {
+          "parent": "hints"
+        },
+        "ImageNode": {
+          "image": ""
+        },
+        "InputPrompt": {
+          "action": "next_item"
+        },
+        "Node": {
+          "height": "38px",
+          "width": "38px"
+        }
+      }
+    },
+    {
+      "name": "hint_text",
+      "components": {
+        "ChildOf": {
+          "parent": "hints"
+        },
+        "Node": {
+          "margin_right": "26px"
+        },
+        "Text": {
+          "key": "workbench.hint_text",
+          "style": "bench_small"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "hint_r",
+      "components": {
+        "ChildOf": {
+          "parent": "hints"
+        },
+        "ImageNode": {
+          "image": ""
+        },
+        "InputPrompt": {
+          "action": "start_over"
+        },
+        "Node": {
+          "height": "38px",
+          "width": "38px"
+        }
+      }
+    },
+    {
+      "name": "hint_reset",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "hints"
+        },
+        "Text": {
+          "key": "workbench.hint_reset",
+          "style": "bench_small"
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        }
+      }
+    },
+    {
+      "name": "flash",
+      "components": {
+        "ChildOf": {
+          "parent": "workbench"
+        },
+        "Node": {
+          "height": "100%",
+          "left": "0px",
+          "position_type": "Absolute",
+          "top": "0px",
+          "width": "100%"
+        },
+        "Panel": {
+          "style": "bench_flash"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "Workbench.builds",
+              "to": "UiClip.play_count"
+            }
+          ]
+        },
+        "UiClip": {
+          "autoplay": false,
+          "keys": [
+            {
+              "opacity": 0.0,
+              "time_sec": 0
+            },
+            {
+              "easing": "EaseOut",
+              "opacity": 1.0,
+              "time_sec": 0.05
+            },
+            {
+              "opacity": 0.0,
+              "time_sec": 0.7
+            }
+          ]
+        },
+        "UiOpacity": {
+          "value": 0.0
+        }
+      }
+    }
+  ]
+}

@@ -31,13 +31,13 @@ TEST_CASE("A content path names its content root", "[core][asset_path]") {
     CHECK_FALSE(core::CheckAssetPathForm(core::AssetPathKind::UiScreen, "game://ui/pause_menu.json"));
     CHECK_THAT(
         plana::test::FailureMessage(
-            core::CheckAssetPathForm(core::AssetPathKind::UiScreen, "engine://ui/editor/shell.ui.json")
+            core::CheckAssetPathForm(core::AssetPathKind::UiScreen, "engine://editor/ui/shell.ui.json")
         ),
         ContainsSubstring("Editor UI")
     );
     CHECK_THAT(
         plana::test::FailureMessage(
-            core::CheckAssetPathForm(core::AssetPathKind::UiScreen, "game://ui/editor/tool.ui.json")
+            core::CheckAssetPathForm(core::AssetPathKind::UiScreen, "game://editor/ui/tool.ui.json")
         ),
         ContainsSubstring("Editor UI")
     );

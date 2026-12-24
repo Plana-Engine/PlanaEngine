@@ -38,6 +38,12 @@ function Test-ConfigureNeeded {
     return $false
 }
 
+# For Start-Process -ArgumentList, which joins the arguments with spaces and quotes none of them.
+function ConvertTo-QuotedArguments {
+    param([Parameter(Mandatory = $true)][string[]]$Arguments)
+    return @($Arguments | ForEach-Object { if ($_ -match '\s') { "`"$_`"" } else { $_ } })
+}
+
 # Builds $Targets in $BuildDirectory, appending the output to $LogPath, and returns the build's exit code.
 # The log is UTF-8 (Tee-Object would write UTF-16 on Windows PowerShell 5.1); the Editor AI chat shows its tail to the AI.
 function Invoke-LoggedBuild {

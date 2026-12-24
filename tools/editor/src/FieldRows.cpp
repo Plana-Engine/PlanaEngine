@@ -39,7 +39,7 @@ const core::TypeDescriptor& EditorFieldItem::DescribeType() {
 
 namespace {
 
-constexpr std::string_view RowFiles = "engine://ui/editor/field_rows/";
+constexpr std::string_view RowFiles = "engine://editor/ui/field_rows/";
 constexpr std::array<core::StringId, 4> AxisActions = {
     "editor.field_x"_id,
     "editor.field_y"_id,

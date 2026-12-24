@@ -1,0 +1,163 @@
+{
+  "schema_version": 5,
+  "screen": "storage_drawer",
+  "entities": [
+    {
+      "name": "storage_drawer",
+      "components": {
+        "DropTarget": {
+          "action": "ui_showcase.drop_in_drawer"
+        },
+        "Node": {
+          "align_items": "Center",
+          "height": "190px",
+          "justify_content": "Center",
+          "width": "190px"
+        }
+      }
+    },
+    {
+      "name": "pick",
+      "components": {
+        "Visibility": {},
+        "ChildOf": {
+          "parent": "storage_drawer"
+        },
+        "Node": {
+          "border_bottom_pixels": 3,
+          "border_left_pixels": 3,
+          "border_radius_pixels": [4, 4, 4, 4],
+          "border_right_pixels": 3,
+          "border_top_pixels": 3,
+          "height": "182px",
+          "left": "4px",
+          "position_type": "Absolute",
+          "top": "4px",
+          "width": "182px"
+        },
+        "Panel": {
+          "style": "wood_pick"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.selected",
+              "to": "Visibility.value"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "thing",
+      "components": {
+        "DragSource": {},
+        "Visibility": {},
+        "Button": {
+          "style": "wood_drawer"
+        },
+        "ChildOf": {
+          "parent": "storage_drawer"
+        },
+        "ImageNode": {
+          "image": ""
+        },
+        "Node": {
+          "border_radius_pixels": [4, 4, 4, 4],
+          "height": "172px",
+          "width": "172px"
+        },
+        "Panel": {
+          "style": "wood_none"
+        },
+        "UiAction": {
+          "name": "ui_showcase.pick_drawer"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.picture",
+              "to": "ImageNode.image"
+            },
+            {
+              "from": "item.payload",
+              "to": "DragSource.payload"
+            },
+            {
+              "from": "item.filled",
+              "to": "Visibility.value"
+            }
+          ]
+        },
+        "UiTransition": {
+          "duration_sec": 0.12
+        }
+      }
+    },
+    {
+      "name": "count_tag",
+      "components": {
+        "Visibility": {},
+        "ChildOf": {
+          "parent": "storage_drawer"
+        },
+        "Node": {
+          "border_radius_pixels": [4, 4, 4, 4],
+          "bottom": "8px",
+          "padding_bottom": "2px",
+          "padding_left": "10px",
+          "padding_right": "10px",
+          "padding_top": "2px",
+          "position_type": "Absolute",
+          "right": "8px"
+        },
+        "Panel": {
+          "style": "wood_tag"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.several",
+              "to": "Visibility.value"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "count_text",
+      "components": {
+        "Node": {},
+        "ChildOf": {
+          "parent": "count_tag"
+        },
+        "Text": {
+          "key": "storage_drawer.count_text",
+          "style": "wood_count",
+          "args": {
+            "count": ""
+          }
+        },
+        "TextLayout": {
+          "line_break": "NoWrap"
+        },
+        "UiBind": {
+          "bindings": [
+            {
+              "from": "item.count",
+              "to": "Text.args.count"
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "preview_item": {
+    "count": 3,
+    "filled": true,
+    "payload": "0",
+    "picture": "game://ui/ui_showcase/items/compass",
+    "selected": true,
+    "several": true
+  }
+}
