@@ -44,7 +44,7 @@
               "ev100": 11.4,
               "height": 16,
               "illuminance_lux": 9000,
-              "side": 62,
+              "side": 72,
               "sky_luminance_nits": 2200,
               "sky_texture_path": "game://materials/toon_showcase/sky_sunset/sky_sunset",
               "sky_yaw": 130
