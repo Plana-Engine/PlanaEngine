@@ -37,8 +37,8 @@
           "type": "Size",
           "m": {
             "random": [
-              0.6,
-              1.2
+              0.8,
+              1.5
             ]
           }
         },
@@ -47,16 +47,16 @@
           "color": {
             "random": [
               [
-                0.44,
-                0.45,
-                0.48,
-                0.1
+                0.4,
+                0.41,
+                0.46,
+                0.22
               ],
               [
-                0.64,
-                0.64,
-                0.66,
-                0.22
+                0.62,
+                0.63,
+                0.67,
+                0.42
               ]
             ]
           }
@@ -65,14 +65,14 @@
           "type": "Rotation",
           "angle_deg": {
             "random": [
-              0,
-              360
+              -24,
+              24
             ]
           },
           "speed_deg_per_sec": {
             "random": [
-              -18,
-              18
+              -7,
+              7
             ]
           }
         }
@@ -160,11 +160,11 @@
     },
     {
       "name": "crawl",
-      "max_particles": 24,
+      "max_particles": 34,
       "spawn": {
-        "rate_per_sec": 13,
-        "duration_sec": 3.4,
-        "delay_sec": 0.35
+        "rate_per_sec": 22,
+        "duration_sec": 2.6,
+        "delay_sec": 0.3
       },
       "init": [
         {
@@ -184,8 +184,8 @@
           "type": "Size",
           "m": {
             "random": [
-              0.5,
-              1.5
+              0.7,
+              1.7
             ]
           }
         },

@@ -64,14 +64,14 @@
           "type": "Rotation",
           "angle_deg": {
             "random": [
-              0,
-              360
+              -24,
+              24
             ]
           },
           "speed_deg_per_sec": {
             "random": [
-              -24,
-              24
+              -7,
+              7
             ]
           }
         }

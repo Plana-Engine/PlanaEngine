@@ -262,23 +262,23 @@
       "init": [
         {
           "type": "Lifetime",
-          "sec": 0.17
+          "sec": 0.2
         },
         {
           "type": "Size",
-          "m": 6.0
+          "m": 9.0
         }
       ],
       "render": {
         "type": "Sprite",
         "blend_mode": "Additive",
         "sort_priority": 6,
-        "emissive_nits": 260,
+        "emissive_nits": 330,
         "texture": "engine://particles/textures/arcane_burst_flash_4x4",
         "flipbook": {
           "columns": 4,
           "rows": 4,
-          "frames_per_sec": 75,
+          "frames_per_sec": 60,
           "random_start_frame": false
         }
       },

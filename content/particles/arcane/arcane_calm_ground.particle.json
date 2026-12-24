@@ -5,7 +5,7 @@
       "name": "sweep",
       "max_particles": 85,
       "spawn": {
-        "burst_count": 81,
+        "burst_count": 64,
         "delay_sec": 0.18
       },
       "init": [
@@ -28,8 +28,8 @@
           "angle_deg": 89,
           "speed_mps": {
             "random": [
-              4,
-              20
+              5,
+              19
             ]
           }
         },
@@ -37,8 +37,8 @@
           "type": "Size",
           "m": {
             "random": [
-              1.15,
-              2.53
+              1.5,
+              2.8
             ]
           }
         },
@@ -47,16 +47,16 @@
           "color": {
             "random": [
               [
-                0.34,
-                0.36,
+                0.4,
                 0.41,
-                0.14
+                0.46,
+                0.3
               ],
               [
-                0.56,
-                0.58,
-                0.62,
-                0.3
+                0.64,
+                0.65,
+                0.69,
+                0.55
               ]
             ]
           }
@@ -65,14 +65,14 @@
           "type": "Rotation",
           "angle_deg": {
             "random": [
-              0,
-              360
+              -24,
+              24
             ]
           },
           "speed_deg_per_sec": {
             "random": [
-              -40,
-              40
+              -7,
+              7
             ]
           }
         }
@@ -200,7 +200,7 @@
         "type": "Sprite",
         "blend_mode": "Additive",
         "sort_priority": 2,
-        "emissive_nits": 45,
+        "emissive_nits": 26,
         "texture": "engine://particles/textures/arcane_shockwave",
         "facing": "Effect"
       },
@@ -325,14 +325,14 @@
           "type": "Rotation",
           "angle_deg": {
             "random": [
-              0,
-              360
+              -24,
+              24
             ]
           },
           "speed_deg_per_sec": {
             "random": [
-              -16,
-              16
+              -7,
+              7
             ]
           }
         }
