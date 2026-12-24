@@ -328,6 +328,8 @@ jobs:
               Write-Output "::error::$game package holds the Slang compiler or a Vulkan layer: $packaged"
               exit 1
             }
+            & "$package/$game.exe" --check-content
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
             & "$package/$game.exe" --frames 2
             if ($LASTEXITCODE) { exit $LASTEXITCODE }
           }
@@ -715,6 +717,7 @@ jobs:
               exit 1
             fi
             # The game package runs from a folder outside the checkout, so its content comes only from its .pak.
+            "$RUNNER_TEMP/package/${game#plana_}/$game" --check-content
             "$RUNNER_TEMP/package/${game#plana_}/$game" --frames 2 --render
           done
 

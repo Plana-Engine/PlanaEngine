@@ -358,3 +358,23 @@ TEST_CASE("RunGame runs a shipping game headless and refuses development options
     CHECK(RunGame({"first_person_sample", "--rpc", "{}"}) == 2);
     CHECK(RunGame({"first_person_sample", "--help"}) == 0);
 }
+
+TEST_CASE("A window start draws a new random seed; a repeatable run keeps one", "[launch]") {
+    const auto SeedOf = [](std::vector<std::string_view> Args) {
+        const ParseOutcome Parsed = Parse(std::move(Args));
+        REQUIRE(Parsed.Ok);
+        return plana::launch::BuildRuntimeConfig(Parsed.Options, nullptr).RandomSeed;
+    };
+    CHECK(SeedOf({"--window"}) != SeedOf({"--window"}));
+    CHECK(SeedOf({}) == SeedOf({}));
+    CHECK(SeedOf({"--window", "--seed", "7"}) == 7u);
+}
+
+TEST_CASE("--check-content opens no window and no scene", "[launch]") {
+    const ParseOutcome Parsed =
+        Parse({"--window", "--check-content", "--scene", "game://scenes/broken.scene.json"}, LaunchBuild::Shipping);
+    REQUIRE(Parsed.Ok);
+    CHECK(Parsed.Options.CheckContent);
+    CHECK(Parsed.Options.Mode == plana::runtime::RuntimeMode::Headless);
+    CHECK(Parsed.Options.SceneFilePath.empty());
+}

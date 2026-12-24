@@ -344,6 +344,14 @@ TEST_CASE("The game learns which save slots there are and how each request went"
         CHECK(Session.TakeFlowEvents() == "-Playing+Playing(loaded)");
         CHECK(Session.Get<RoundScoreResource>().Points == 7u);
     }
+    SECTION("saved and loaded in one tick: the load wins and the save is answered as failed") {
+        Session.Get<RoundScoreResource>().Points = 0;
+        Session.Send("SaveGameRequest", {{"slot", "run"}});
+        Session.Send("LoadGameRequest", {{"slot", "run"}});
+        REQUIRE(Session.Engine.StepFrames(2) == 2u);
+        CHECK(Session.Get<RoundScoreResource>().Points == 7u);
+        CHECK(Session.Get<SlotEventsResource>().Text.contains("Save run failed;Load run ok;"));
+    }
     SECTION("saved in the pause menu: the save holds the game under the menu") {
         Session.Pause(RoundPause::Paused);
         Session.Send("SaveGameRequest", {{"slot", "run"}});

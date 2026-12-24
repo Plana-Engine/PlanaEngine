@@ -591,8 +591,8 @@ void CheckCaptureRefusesPathsOutsideItsFolder(plana::agent::McpServerBridge& Mcp
           std::string("capture/../../escape.png"),
           std::string("game://scenes/overwritten.png"),
           std::string("capture/not_an_image.scene.json")}) {
-        const auto Rejected = CallMcpTool(Mcp, 80, "render_capture", {{"output_path", BadPath}});
-        INFO("output_path " << BadPath);
+        const auto Rejected = CallMcpTool(Mcp, 80, "render_capture", {{"path", BadPath}});
+        INFO("path " << BadPath);
         REQUIRE(Rejected["isError"] == true);
     }
     REQUIRE_FALSE(std::filesystem::exists(OutsidePng));
@@ -646,7 +646,7 @@ TEST_CASE(
     REQUIRE(StepResult["structuredContent"]["sim_ticks"] == 10);
 
     const std::filesystem::path BeforeCameraPng = CaptureDirectory / "before_cam_move.png";
-    const auto CapBefore = CallMcpTool(Mcp, 8, "render_capture", {{"output_path", "capture/before_cam_move.png"}});
+    const auto CapBefore = CallMcpTool(Mcp, 8, "render_capture", {{"path", "capture/before_cam_move.png"}});
     REQUIRE(CapBefore["isError"] == false);
     REQUIRE(std::filesystem::exists(BeforeCameraPng));
 
@@ -681,12 +681,8 @@ TEST_CASE(
 
     const std::filesystem::path MovedCameraPng = CaptureDirectory / "after_cam_move.png";
 
-    const auto CapAfterFirst = CallMcpTool(
-        Mcp,
-        11,
-        "render_capture",
-        {{"output_path", "capture/after_cam_move.png"}, {"include_base64", true}}
-    );
+    const auto CapAfterFirst =
+        CallMcpTool(Mcp, 11, "render_capture", {{"path", "capture/after_cam_move.png"}, {"include_base64", true}});
     REQUIRE(CapAfterFirst["isError"] == false);
     // The picture is sent once, as the image block; the text beside it does not repeat it.
     REQUIRE_FALSE(CapAfterFirst["structuredContent"].Contains("png_base64"));
@@ -707,7 +703,7 @@ TEST_CASE(
     const bool SoftwareRasterizer = EngineRuntime.TryGetRenderer()->GetDevice().GetProperties().IsSoftwareRasterizer;
     plana::test::CheckGoldenImage("agent_scene_320x240.png", ImageAfter, SoftwareRasterizer);
 
-    const auto CapRepeated = CallMcpTool(Mcp, 12, "render_capture", {{"output_path", "capture/repeated.png"}});
+    const auto CapRepeated = CallMcpTool(Mcp, 12, "render_capture", {{"path", "capture/repeated.png"}});
     REQUIRE(CapRepeated["isError"] == false);
     const plana::core::Result<plana::render::ImageRgba8> LoadedRepeated =
         plana::render::LoadPng(CaptureDirectory / "repeated.png");

@@ -19,14 +19,17 @@ REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 class NewGameTest(unittest.TestCase):
     def setUp(self):
         self.folder = tempfile.TemporaryDirectory()
-        self.games = Path(self.folder.name)
+        self.games = Path(self.folder.name) / "games"
+        self.orders = Path(self.folder.name) / "system_order"
+        self.orders.mkdir()
+        shutil.copy(REPO_ROOT / "tests" / "games" / "system_order" / f"{new_game.TEMPLATE_NAME}.txt", self.orders)
         shutil.copytree(REPO_ROOT / "games" / new_game.TEMPLATE_NAME, self.games / new_game.TEMPLATE_NAME)
 
     def tearDown(self):
         self.folder.cleanup()
 
     def test_the_copy_names_only_the_new_game(self):
-        target = new_game.create_game(self.games, "space_race", "우주 경주")
+        target = new_game.create_game(self.games, self.orders, "space_race", "우주 경주")
         files = sorted(path for path in target.rglob("*") if path.is_file())
         self.assertIn(target / "include" / "plana" / "games" / "space_race" / "SpaceRaceModule.h", files)
         self.assertIn(target / "src" / "SpaceRaceModule.cpp", files)
@@ -42,13 +45,21 @@ class NewGameTest(unittest.TestCase):
         self.assertEqual(project["module_class"], "plana::games::space_race::SpaceRaceModule")
         self.assertEqual(project["description"], "")
 
+    def test_writes_the_system_order_of_the_new_game(self):
+        new_game.create_game(self.games, self.orders, "a_race", "a_race")
+        lines = (self.orders / "a_race.txt").read_text(encoding="utf-8").splitlines()
+        systems = [line for line in lines if line.startswith("Input ")]
+        self.assertEqual(systems, sorted(systems))
+        self.assertIn("Input a_race.spawn_player", systems)
+        self.assertFalse([line for line in lines if "template_3d" in line])
+
     def test_refuses_a_bad_or_taken_name(self):
         for name in ("SpaceRace", "space-race", "2d_game", "template_3d"):
             with self.assertRaises(ValueError):
-                new_game.create_game(self.games, name, name)
-        new_game.create_game(self.games, "space_race", "space_race")
+                new_game.create_game(self.games, self.orders, name, name)
+        new_game.create_game(self.games, self.orders, "space_race", "space_race")
         with self.assertRaises(ValueError):
-            new_game.create_game(self.games, "space_race", "space_race")
+            new_game.create_game(self.games, self.orders, "space_race", "space_race")
 
 
 if __name__ == "__main__":
