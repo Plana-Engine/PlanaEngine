@@ -98,7 +98,7 @@ ContentCheck Runtime::CheckContent() const {
             .Suffix = ".scene.json",
             .Check =
                 [this, &Active](std::string_view, const core::Json& Root) {
-                    world::World Trial(Self->Config.RandomSeed);
+                    world::World Trial(Active.GetDeterministicSeed());
                     Active.CloneRegisteredComponentsTo(Trial);
                     Trial.SetPrefabs(Active.GetPrefabs());
                     return world::SceneSerializer::FromJson(Trial, Root);
