@@ -140,6 +140,30 @@ bool IsThinHighlight(int2 Pixel) {
     return false;
 }
 
+float DarkestAround(uint TextureIndex, int2 Pixel) {
+    const int2 LastTexel = int2(round(1.0 / Push.InverseResolution)) - 1;
+    float Darkest = 1.0;
+    for (int Dy = -1; Dy <= 1; ++Dy) {
+        for (int Dx = -1; Dx <= 1; ++Dx) {
+            const int2 Texel = clamp(Pixel + int2(Dx, Dy), int2(0, 0), LastTexel);
+            Darkest = min(Darkest, ToneLuminance(BindlessTextures[NonUniformResourceIndex(TextureIndex)]
+                                                     .Load(int3(Texel, 0))
+                                                     .rgb));
+        }
+    }
+    return Darkest;
+}
+
+// Whether the light on the surface went down. A line that this frame missed leaves the darker surface beside it as it
+// was, so only that surface is compared.
+bool HasDarkened(int2 Pixel, float2 PreviousUv) {
+    static const float LargestRatio = 1.5;
+    static const float DarkestVisible = 0.002;
+    const float Now = DarkestAround(Push.CurrentHdrBindless, Pixel);
+    const float Before = DarkestAround(Push.PreviousHistoryBindless, int2(PreviousUv / Push.InverseResolution));
+    return Before > Now * LargestRatio + DarkestVisible;
+}
+
 // Whether everything around the pixel moves with it, so its history belongs to the same surface.
 bool MovesTogether(int2 Pixel, float2 Velocity) {
     static const float LargestDifferencePixels = 0.5;
@@ -219,7 +243,7 @@ float4 FragmentMain(FullscreenOutput Input) : SV_Target0 {
     // jitter needs to hit it again.
     static const float LineMemoryFrames = 16.0;
     float LineMemory = 0.0;
-    if (MovesTogether(int2(Input.Position.xy), Velocity)) {
+    if (MovesTogether(int2(Input.Position.xy), Velocity) && !HasDarkened(int2(Input.Position.xy), PreviousUv)) {
         const float Remembered = BindlessTextures[NonUniformResourceIndex(Push.PreviousHistoryBindless)]
                                      .SampleLevel(PreviousUv, 0.0)
                                      .a;
