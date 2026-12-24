@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Test for scripts/check/format_code.py (CTest `plana_format_code_test`): each kind of file goes to its own formatter,
 a file that needs formatting fails --check unchanged, and formatting it makes the check pass. Kinds whose formatter
-(clang-format, ruff) is not installed are skipped."""
+(the pinned clang-format, ruff) is not installed are skipped."""
 
 import contextlib
 import io
@@ -25,8 +25,10 @@ UNFORMATTED = {
 
 
 def installed_clang_format() -> str | None:
+    """The clang-format .clang-format is written for; an older one does not know all of its options."""
     clang_format = format_code.find_clang_format()
-    return clang_format if format_code.clang_format_major(clang_format) else None
+    pinned_major = format_code.CLANG_FORMAT_VERSION.split(".")[0]
+    return clang_format if format_code.clang_format_major(clang_format) == pinned_major else None
 
 
 class FormatCodeTest(unittest.TestCase):
@@ -56,7 +58,7 @@ class FormatCodeTest(unittest.TestCase):
         self.assertNotEqual((self.root / file).read_text(encoding="utf-8"), UNFORMATTED[file])
         self.assertTrue(self.format(file, check=True))
 
-    @unittest.skipUnless(installed_clang_format(), "clang-format is not installed")
+    @unittest.skipUnless(installed_clang_format(), "the pinned clang-format is not installed")
     def test_cpp(self):
         self.assert_check_fails_until_formatted("engine/wide.cpp")
 
