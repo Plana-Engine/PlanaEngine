@@ -350,6 +350,7 @@ void Renderer::ImplState::AddOutlineAndSeeThroughPasses(FrameState& F) {
             "ToonSeeThroughPass",
             [&](RenderGraph::PassBuilder& Builder) {
                 Builder.WriteOverColor(Targets.HdrSceneColor);
+                WriteReactive(F, Builder);
                 Builder.WriteOverDepth(*F.PrepassDepth);
                 if (F.RunHairDepth) {
                     Builder.ReadTexture(Targets.ToonHairDepth);
@@ -446,9 +447,7 @@ void Renderer::ImplState::AddTransparentAndParticlePasses(FrameState& F) {
         LastStats.ParticleEmitters = State.FrameEmitterCount;
     }
 
-    if (std::ranges::any_of(F.TransparentDraws, [](const TransparentDrawItem& Draw) {
-            return !Draw.CustomShaderPath.empty();
-        })) {
+    if (F.RunSceneBehindCopy) {
         AddSceneBehindCopyPass(F);
     }
 
@@ -471,6 +470,15 @@ void Renderer::ImplState::AddTransparentAndParticlePasses(FrameState& F) {
     if (DrawParticles && State.FrameHasRefraction) {
         AddParticleRefractionPass(F);
     }
+}
+
+void Renderer::ImplState::WriteReactive(FrameState& F, RenderGraph::PassBuilder& Builder) {
+    if (F.ParticleReactive != nullptr) {
+        Builder.WriteOverColor(*F.ParticleReactive);
+        return;
+    }
+    F.ParticleReactive = &Targets.ParticleReactive;
+    Builder.WriteClearedColor(*F.ParticleReactive, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
 }
 
 void Renderer::ImplState::AddSceneBehindCopyPass(FrameState& F) {
@@ -503,19 +511,12 @@ void Renderer::ImplState::AddTransparentSurfacePass(FrameState& F, const std::ve
         "HdrTransparentPbrPass",
         [&](RenderGraph::PassBuilder& Builder) {
             Builder.WriteOverColor(Targets.HdrSceneColor);
-            if (F.ParticleReactive == nullptr) {
-                F.ParticleReactive = &Targets.ParticleReactive;
-                Builder.WriteClearedColor(*F.ParticleReactive, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
-            } else {
-                Builder.WriteOverColor(*F.ParticleReactive);
-            }
+            WriteReactive(F, Builder);
             Builder.WriteOverDepth(*F.ViewportDepth);
             if (F.PrepassDepth != nullptr) {
                 Builder.ReadTexture(*F.PrepassDepth);
             }
-            if (std::ranges::any_of(Draws, [](const TransparentDrawItem& Draw) {
-                    return !Draw.CustomShaderPath.empty();
-                })) {
+            if (F.RunSceneBehindCopy) {
                 Builder.ReadTexture(Targets.RefractedHdrColor);
             }
             if (F.RunHairDepth) {

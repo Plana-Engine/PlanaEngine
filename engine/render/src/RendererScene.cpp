@@ -626,8 +626,13 @@ bool Renderer::ImplState::PreparePbrFrame(FrameState& F) {
     const bool WantsHairDepth = ToonInstanceCount > 0u && HairStencilInstanceCount > 0u &&
         (ToonConfig.Shading.HairShadowEnabled || WantsSeeThrough) && Pipelines.HairDepthOnlyPipeline.IsValid();
     F.RunHairDepth = WantsHairDepth;
+    F.RunSceneBehindCopy =
+        PrepassAvailable && std::ranges::any_of(TransparentDraws, [](const TransparentDrawItem& Draw) {
+            return !Draw.CustomShaderPath.empty();
+        });
     RunDepthPrepass = PrepassAvailable &&
-        ((ToonInstanceCount > 0u &&
+        (F.RunSceneBehindCopy ||
+         (ToonInstanceCount > 0u &&
           (ToonConfig.Shading.RimEnabled || (ToonConfig.Shading.HairShadowEnabled && !WantsHairDepth) ||
            WantsSeeThrough)) ||
          WantsScreenOcclusion || WantsScreenReflections);
@@ -800,7 +805,8 @@ void Renderer::ImplState::PopulateToonSceneGlobals(
     Globals.ToonMatCapBindless = LookTextures.ToonMatCapBindless;
     Globals.PrepassDepthBindless =
         F.RunDepthPrepass ? Targets.PrepassDepth.GetIndexForGpuTable() : rhi::Device::InvalidBindlessIndex;
-    Globals.SceneBehindColorBindless = Targets.RefractedHdrColor.GetIndexForGpuTable();
+    Globals.SceneBehindColorBindless =
+        F.RunSceneBehindCopy ? Targets.RefractedHdrColor.GetIndexForGpuTable() : rhi::Device::InvalidBindlessIndex;
     Globals.ToonHairDepthBindless =
         F.RunHairDepth ? Targets.ToonHairDepth.GetIndexForGpuTable() : rhi::Device::InvalidBindlessIndex;
     Globals.ScreenOcclusionBindless =

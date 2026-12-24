@@ -115,7 +115,6 @@ namespace {
     std::string_view Name
 ) {
     rhi::GraphicsPipelineDescription Description = PbrTransparentDescription(S, Cull, Name);
-    Description.ColorAttachmentFormats = {rhi::Format::RGBA16Float};
     Description.DepthAttachmentFormat = rhi::Format::D32FloatS8Uint;
     Description.DepthTestEnable = false;
     Description.DepthWriteEnable = false;
