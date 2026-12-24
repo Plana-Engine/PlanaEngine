@@ -18,11 +18,18 @@ copy of #1095 (merge base of the copy: e1a6f7328), so take the changes over with
 The sun shadow kernel (3c876d16e) builds on the lamp kernel (7d087d4eb), and rough reflections on the probe relight.
 Put a commit's own test and docs with it. Expect conflicts where #1095 split the renderer files.
 
+Waiting for the owner's choice, in no bundle yet: `next-self-shade`, one commit on top of 549d402dc, "Shade the side of
+toon characters away from the light". It moves goldens. The choice is the default of `ToonShadingParams::FarSideShadowRatio`:
+1.0 is option 1 (weak), 0.35 is option 2 (strong, recommended, and what the commit has). Cost about 0.01 ms.
+Tried and dropped: no key light at all on the far side (black at night where nothing else lights it), the shade color of
+the file as MToon uses it (white in this sample, so no change), half strength before the light cap (the cap undoes it).
+`tools/sunset.py` makes the scenes with the sun in front, beside and behind; `tools/roundcap4.py` captures them.
+
 Other tips:
 
 | Branch | What it is |
 |---|---|
-| `next-round11`, `next-handoff` | the main line; this folder on top |
+| `next-round11`, `next-handoff` | the main line; next-self-shade and this folder on top |
 | `next-shadow-cache-kept` | Parked: cached layer for still casters in local lights. |
 | `parked-relief-prototype` | Parked: relief (parallax) on bricks. A prototype, put off for its cost. |
 | `parked-alpha-coverage` | Parked: minified alpha masks as coverage. No visible gain. |
@@ -57,7 +64,7 @@ for rough reflections (0.73 against 0.73, `tools/captured_shaders/`). The light 
 
 ## Gaps still open, roughly by how much a player notices
 
-1. The character looks flat by day (white clothes and face with little shading). Any change moves goldens.
+1. The character looks flat by day: `next-self-shade` above, waiting for the owner.
 2. Lamp shadows have the same soft edge near and far from the object, and a faint ripple at 4x zoom.
 3. A thin bright line at the shore of puddles; it is there with every pixel traced, so look at the material.
 4. The mesh of air conditioners sparkles in motion.
