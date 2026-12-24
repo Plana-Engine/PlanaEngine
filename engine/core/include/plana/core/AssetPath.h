@@ -28,6 +28,7 @@ enum class AssetPathKind : u8 {
     Behavior,
     UiScreen,
     Sequence,
+    WaterFlow,
 };
 
 template <AssetPathKind Kind>
@@ -67,6 +68,7 @@ using ScenePath = AssetPath<AssetPathKind::Scene>;
 using BehaviorPath = AssetPath<AssetPathKind::Behavior>;
 using UiScreenPath = AssetPath<AssetPathKind::UiScreen>;
 using SequencePath = AssetPath<AssetPathKind::Sequence>;
+using WaterFlowPath = AssetPath<AssetPathKind::WaterFlow>;
 
 inline constexpr std::string_view PrefabFileSuffix = ".prefab.json";
 inline constexpr std::string_view AnimationGraphFileSuffix = ".animgraph.json";

@@ -96,8 +96,7 @@ void AddEmitterPath(const particles::ParticleEmitterDescription& Emitter, Entity
 
 [[nodiscard]] bool PlaysOnce(const particles::ParticleEffectDescription& Effect) {
     return std::ranges::none_of(Effect.Emitters, [](const particles::ParticleEmitterDescription& Emitter) {
-        const bool Keeps = Emitter.Spawn.RatePerSec > 0.0f || Emitter.Spawn.BurstIntervalSec > 0.0f;
-        return Keeps && Emitter.Spawn.DurationSec <= 0.0f;
+        return Emitter.Spawn.SpawnsOverTime() && Emitter.Spawn.DurationSec <= 0.0f;
     });
 }
 

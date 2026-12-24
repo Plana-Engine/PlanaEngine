@@ -734,12 +734,7 @@ bool AiChatPanel::StartRebuild() {
         );
         return false;
     }
-    const core::Result<void> Started = Rebuild.Start(
-        RepositoryRoot,
-        BuildDirectory,
-        platform::Utf8ToPath(platform::GetCurrentExecutablePath()),
-        StateDirectory / "rebuild.log"
-    );
+    const core::Result<void> Started = Rebuild.Start(RepositoryRoot, BuildDirectory, StateDirectory / "rebuild.log");
     if (!Started) {
         Chat.AddNote(agent::AiChatEntryKind::Error, std::format("Rebuild did not start: {}", Started.error().Message));
         return false;

@@ -23,6 +23,7 @@
 #include "plana/world/World.h"
 
 #if defined(PLANA_HAS_COOKER)
+#include "TestFbxFile.h"
 #include "plana/cooker/GltfCooker.h"
 #endif
 
@@ -79,12 +80,13 @@ TEST_CASE("asset import kinds, refusals and default targets", "[agent]") {
     using namespace plana::agent;
     CHECK(FindAssetImportKind(".GLB") == AssetImportKind::Model);
     CHECK(FindAssetImportKind(".vrm") == AssetImportKind::Model);
+    CHECK(FindAssetImportKind(".FBX") == AssetImportKind::Model);
     CHECK(FindAssetImportKind(".Jpeg") == AssetImportKind::Image);
     CHECK(FindAssetImportKind(".flac") == AssetImportKind::Sound);
-    CHECK_FALSE(FindAssetImportKind(".fbx").has_value());
+    CHECK_FALSE(FindAssetImportKind(".blend").has_value());
     CHECK_FALSE(FindAssetImportKind(".ogg").has_value());
     CHECK_FALSE(FindAssetImportKind("").has_value());
-    CHECK(ExplainRefusedImport(".fbx").find(".glb") != std::string::npos);
+    CHECK(ExplainRefusedImport(".blend").find(".glb") != std::string::npos);
     CHECK(ExplainRefusedImport(".ogg").find("WAV") != std::string::npos);
     CHECK(MakeDefaultImportTarget("/home/me/My Rock (v2).GLB", AssetImportKind::Model) == "game://models/my_rock_v2");
     CHECK(MakeDefaultImportTarget("C:/art/Grass.png", AssetImportKind::Image) == "game://materials/grass");
@@ -98,9 +100,9 @@ TEST_CASE("asset_import refuses what it cannot take", "[agent]") {
 
     SECTION("unsupported files, bad targets and relative sources are refused without writing") {
         const std::filesystem::path Ogg = Fixture.Write("music.ogg", "OggS");
-        const std::filesystem::path Fbx = Fixture.Write("tree.fbx", "Kaydara");
+        const std::filesystem::path Blend = Fixture.Write("tree.blend", "Kaydara");
         CHECK(Import(Commands, Ogg).error().Message.find("WAV") != std::string::npos);
-        CHECK(Import(Commands, Fbx).error().Message.find(".glb") != std::string::npos);
+        CHECK(Import(Commands, Blend).error().Message.find(".glb") != std::string::npos);
         for (const std::string Target : {
                  "engine://audio/blip",
                  "game://models/blip",
@@ -266,6 +268,38 @@ TEST_CASE(
     );
     CHECK(Import(Commands, Escaping).error().Message.find(".glb") != std::string::npos);
     CHECK_FALSE(std::filesystem::exists(Fixture.GameRoot.Path / "models" / "escape"));
+}
+
+TEST_CASE("asset_import takes an .fbx with the image it names", "[agent][cooker]") {
+    ImportFixture Fixture;
+    plana::agent::EditorCommandRegistry Commands(Fixture.Engine);
+    const std::filesystem::path Fbx = Fixture.Write("Walk.fbx", std::string(plana::test::CharacterFbx));
+    REQUIRE(std::filesystem::exists(Fixture.Copy("particles/textures/leaf.png", "cloth.png")));
+
+    const auto Imported = Import(Commands, Fbx);
+    INFO((Imported ? std::string() : Imported.error().Message));
+    REQUIRE(Imported);
+    CHECK((*Imported)["asset"] == "game://models/walk/walk");
+    CHECK((*Imported)["prefab"] == "game://prefabs/walk.prefab.json");
+    CHECK(plana::test::ValueOf((*Imported)["cooked"]["textures_cooked"].AsU64()) == 1u);
+    const std::filesystem::path Folder = Fixture.GameRoot.Path / "models" / "walk";
+    CHECK(std::filesystem::is_regular_file(Folder / "walk.fbx"));
+    CHECK(std::filesystem::is_regular_file(Folder / "textures" / "cloth.png"));
+}
+
+TEST_CASE("asset_import makes no prefab of an .fbx of motion alone", "[agent][cooker]") {
+    ImportFixture Fixture;
+    plana::agent::EditorCommandRegistry Commands(Fixture.Engine);
+    std::string Motion(plana::test::CharacterFbx);
+    const std::string MeshLink = "C: \"OO\", 6, 3";
+    Motion.replace(Motion.find(MeshLink), MeshLink.size(), "");
+
+    const auto Imported = Import(Commands, Fixture.Write("bend.fbx", Motion));
+    INFO((Imported ? std::string() : Imported.error().Message));
+    REQUIRE(Imported);
+    CHECK_FALSE(Imported->Contains("prefab"));
+    CHECK(plana::test::ValueOf((*Imported)["cooked"]["animations_cooked"].AsU64()) == 1u);
+    CHECK_FALSE(std::filesystem::exists(Fixture.GameRoot.Path / "prefabs"));
 }
 
 TEST_CASE("A model exported again changes its shape but not the scene's placement and tuning", "[agent][cooker]") {

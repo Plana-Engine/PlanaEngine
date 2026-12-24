@@ -13,6 +13,8 @@
 #include <string_view>
 #include <vector>
 
+#include "TestConsoleSilence.h"
+#include "TestRuntimeConfig.h"
 #include "TestTemporaryPath.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/asset/WaterFlowMap.h"
@@ -20,8 +22,14 @@
 #include "plana/cooker/WaterFlowCooker.h"
 #include "plana/core/JobSystem.h"
 #include "plana/core/Json.h"
+#include "plana/physics/PhysicsComponents.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/FileUtility.h"
+#include "plana/runtime/Runtime.h"
+#include "plana/water/Water.h"
+#include "plana/world/Components.h"
+#include "plana/world/SystemWorld.h"
+#include "plana/world/World.h"
 
 using namespace plana;
 
@@ -64,6 +72,12 @@ std::vector<core::Vec3> MakeChannel() {
     return Triangles;
 }
 
+water::WaterInfo FindWet(world::World& World, const core::WorldPosition64& Position) {
+    const std::optional<water::WaterInfo> Water = water::FindWater(water::WaterWorld(World), Position);
+    REQUIRE(Water.has_value());
+    return Water.value_or(water::WaterInfo{});
+}
+
 asset::WaterFlowSample SampleWet(const asset::WaterFlowMap& Map, const core::Vec2& PositionXzM) {
     const std::optional<asset::WaterFlowSample> Sample = asset::SampleWaterFlow(Map, PositionXzM);
     CAPTURE(PositionXzM.x, PositionXzM.y);
@@ -96,6 +110,10 @@ void WriteChannelModel(const std::filesystem::path& Directory) {
         )
     );
 }
+
+// A cooked model faces the other way than its glTF, so the head of the channel is at -Z.
+constexpr std::string_view ChannelWater = R"({"terrain": "game://models/channel", "cell_size_m": 0.25,
+    "sources": [{"position_xz_m": [-2.0, -1.5], "radius_m": 0.8, "flow_cubic_m_per_sec": 0.6}]})";
 
 i32 RunCooker(const std::filesystem::path& Input, const std::filesystem::path& Output, std::string_view Key) {
     const std::string InputText = Input.string();
@@ -146,9 +164,7 @@ TEST_CASE("The cooker bakes a .water.json over a cooked terrain model", "[cooker
     const test::ScopedTemporaryDirectory Temporary("plana_water_flow");
     const std::filesystem::path Cooked = Temporary.Path / "cooked";
     const std::filesystem::path Water = Temporary.Path / "channel.water.json";
-    // A cooked model faces the other way than its glTF, so the head of the channel is at -Z.
-    WriteFile(Water, R"({"terrain": "game://models/channel", "cell_size_m": 0.25,
-        "sources": [{"position_xz_m": [-2.0, -1.5], "radius_m": 0.8, "flow_cubic_m_per_sec": 0.6}]})");
+    WriteFile(Water, ChannelWater);
 
     CHECK(RunCooker(Water, Cooked, "game://water/channel") == 1);  // the terrain is not cooked yet
     WriteChannelModel(Temporary.Path);
@@ -205,6 +221,55 @@ TEST_CASE("The cooker bakes a .water.json over a cooked terrain model", "[cooker
         cooker::CookWaterFlowFile(Water.string(), Cooked.string(), Options);
     REQUIRE(WithoutSurface);
     CHECK_FALSE(WithoutSurface->SkippedUpToDate);
+}
+
+TEST_CASE("A river carries a floating body down the channel it was baked in", "[cooker][water][physics][runtime]") {
+    const test::ScopedConsoleSilence Quiet;
+    const test::ScopedTemporaryDirectory Game("plana_water_drift");
+    const std::filesystem::path Cooked = Game.Path / "cooked";
+    WriteChannelModel(Game.Path);
+    WriteFile(Game.Path / "channel.water.json", ChannelWater);
+    REQUIRE(RunCooker(Game.Path / "channel.gltf", Cooked, "game://models/channel") == 0);
+    REQUIRE(RunCooker(Game.Path / "channel.water.json", Cooked, "game://water/channel") == 0);
+
+    runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-water-drift");
+    Config.GameContentRootDirectory = Game.Path.string();
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    world::World& World = Engine.GetWorld();
+
+    // Turned to run down +X, high above the origin.
+    const world::EntityId River = World.Spawn("River");
+    const core::Quat Turn = glm::angleAxis(-glm::half_pi<f32>(), core::Axis::Up);
+    World.AddOrReplace<world::TransformComponent>(
+        River,
+        world::TransformComponent{.Position = {100.0, 50.0, 0.0}, .Rotation = Turn}
+    );
+    World.AddOrReplace<water::RiverComponent>(River).Flow = core::WaterFlowPath("game://water/channel");
+    Engine.StepFrames(1);
+
+    const water::WaterInfo Upstream = FindWet(World, core::WorldPosition64{106.0, 50.5, -2.0});
+    CHECK(Upstream.Water == River);
+    CHECK(Upstream.VelocityMps.x > 0.3f);
+    CHECK(Upstream.Surface.Y > 50.0);
+
+    const world::EntityId Box = World.Spawn("Box");
+    World.AddOrReplace<world::TransformComponent>(Box, world::TransformComponent{.Position = {106.0, 50.5, -2.0}});
+    World.AddOrReplace<physics::ColliderComponent>(Box).HalfExtentsM = {0.1f, 0.1f, 0.1f};
+    World.AddOrReplace<physics::RigidBodyComponent>(Box).MassKg = 1.0f;
+    const auto Position = [&] {
+        const auto* const Transform = World.TryGet<world::TransformComponent>(Box);
+        REQUIRE(Transform != nullptr);
+        return Transform->Position;
+    };
+    u32 Ticks = 0;
+    while (Position().X < 109.0 && Ticks < 60u * 20u) {
+        Engine.StepFrames(1);
+        ++Ticks;
+    }
+    CHECK(Position().X >= 109.0);
+    const water::WaterInfo Under = FindWet(World, Position());
+    CHECK(Position().Y == Catch::Approx(Under.Surface.Y + 0.075).margin(0.06));
 }
 
 TEST_CASE("A water flow file with a mistake is refused", "[cooker][water]") {

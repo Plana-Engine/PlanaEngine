@@ -12,6 +12,7 @@
 #include "UiSystems.h"
 #include "UiText.h"
 #include "UiWriteKey.h"
+#include "plana/core/AsciiText.h"
 #include "plana/core/ByteIo.h"
 #include "plana/core/Profiler.h"
 #include "plana/core/Uuid.h"
@@ -31,7 +32,7 @@ namespace {
 
 bool IsLanguageCode(std::string_view Code) {
     return !Code.empty() && Code.size() <= 16 && std::ranges::all_of(Code, [](char Character) {
-        return (Character >= 'a' && Character <= 'z') || (Character >= '0' && Character <= '9') || Character == '-';
+        return core::IsAsciiLower(Character) || core::IsAsciiDigit(Character) || Character == '-';
     });
 }
 

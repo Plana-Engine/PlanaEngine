@@ -1,0 +1,4 @@
+ufbx reads FBX files:
+
+    find_package(ufbx CONFIG REQUIRED)
+    target_link_libraries(main PRIVATE ufbx::ufbx)
