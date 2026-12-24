@@ -17,7 +17,7 @@
         },
         "MaterialOverride": {
           "material_asset_path": "game://materials/material_showcase/brick_whitewashed",
-          "shader_params": [0, 0.12, 0.2, 148.0]
+          "shader_params": [0, 0, 0, 148.0]
         },
         "Mesh": {
           "mesh_asset_path": "game://models/material_showcase/unit_brick_end/unit_brick_end"
@@ -35,7 +35,7 @@
         },
         "MaterialOverride": {
           "material_asset_path": "game://materials/material_showcase/concrete_red",
-          "shader_params": [0, 0.12, 0.2, 0],
+          "shader_params": [0, 0, 0, 0],
           "uv_scale": [0.3, 0.3]
         },
         "Mesh": {
@@ -55,7 +55,7 @@
         },
         "MaterialOverride": {
           "material_asset_path": "game://materials/material_showcase/concrete_red",
-          "shader_params": [0, 0.12, 0.2, 0],
+          "shader_params": [0, 0, 0, 0],
           "uv_scale": [0.3, 0.3]
         },
         "Mesh": {

@@ -103,6 +103,13 @@ float Luminance(float3 Color) {
     return dot(Color, float3(0.2126, 0.7152, 0.0722));
 }
 
+// The ridges a brush leaves: thin lines, down a wall and across a floor.
+float BrushStrokes(SurfaceEvaluationInput Input, float3 P) {
+    const float3 N = abs(Input.GeomNormal);
+    const float2 Across = N.y > max(N.x, N.z) ? P.zx : float2(N.x > N.z ? P.z : P.x, P.y);
+    return SampleNoise(Input, float2(Across.x, Across.y / 32.0), 1.0).g;
+}
+
 void WearDown(SurfaceEvaluationInput Input, LayerNoise Noise, float Wear, inout Layers Surface) {
     const float Kind = Input.Material.CustomParams.w;
     const float3 P = Input.WrappedWorldPosition;
@@ -119,13 +126,19 @@ void WearDown(SurfaceEvaluationInput Input, LayerNoise Noise, float Wear, inout 
         const float Stained = saturate(max(Bleeding, 0.8 * Running)) * (1.0 - Peeled);
         const bool Steel = Kind == KindBareMetal;
         const float Scuff = abs(Noise.Fine - 0.5) * 2.0;
-        float3 CoatColor = Coat * lerp(0.92, 1.06, Noise.Broad);
+        // New paint is smooth and glossy; sun and rain turn old paint pale, dull and thin.
+        const float Weathered = Steel ? 0.0 : smoothstep(0.05, 0.5, Wear) * lerp(0.6, 1.0, Noise.Broad);
+        const float Strokes = Steel ? 0.5 : BrushStrokes(Input, P);
+        const float CoatGrey = Luminance(Coat);
+        const float3 Chalk = lerp(Coat, float3(CoatGrey, CoatGrey, CoatGrey), 0.45) * 1.25 + 0.03;
+        float3 CoatColor = lerp(Coat * lerp(0.95, 1.04, Strokes), Chalk * lerp(0.85, 1.15, Noise.Fine), 0.75 * Weathered);
         CoatColor = lerp(CoatColor, CoatColor * Under / max(max(Under.r, Under.g), 1e-3), 0.7 * Stained);
-        const float CoatRoughness =
-            (Steel ? lerp(0.24, 0.42, Noise.Broad) : lerp(0.3, 0.46, Noise.Broad)) + 0.06 * Scuff + 0.25 * Stained;
-        // Paint levels out the scan's relief.
-        const float3 CoatN = normalize(lerp(Input.GeomNormal, Surface.N, Steel ? 0.06 : 0.14));
-        const float3 EdgeN = BumpNormal(normalize(lerp(CoatN, Surface.N, Peeled)), P, -0.0009 * Peeled);
+        const float FreshRoughness = Steel ? lerp(0.24, 0.42, Noise.Broad) : lerp(0.17, 0.26, Noise.Broad);
+        const float CoatRoughness = lerp(FreshRoughness + 0.06 * Scuff, 0.74, Weathered) + 0.2 * Stained;
+        // Paint levels out the scan's relief, until it wears thin.
+        const float3 CoatN = normalize(lerp(Input.GeomNormal, Surface.N, Steel ? 0.06 : lerp(0.12, 0.55, Weathered)));
+        const float3 EdgeN = BumpNormal(normalize(lerp(CoatN, Surface.N, Peeled)), P,
+                                         lerp(0.00012 * Strokes * (1.0 - Weathered), -0.0009, Peeled));
         Surface.Color = lerp(CoatColor, Under * (1.0 - 0.55 * BesideRim), Peeled);
         Surface.N = EdgeN;
         Surface.Roughness = lerp(CoatRoughness, max(Surface.Roughness, 0.7), Peeled);
