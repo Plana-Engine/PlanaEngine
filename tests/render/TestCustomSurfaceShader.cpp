@@ -326,7 +326,7 @@ public struct CustomSurface : ISurfaceMaterial {
     for (u32 Look = 0; Look < 6; ++Look) {
         Brightest = std::max(Brightest, CaptureBrightness(20));
     }
-    const f64 DiedOut = CaptureBrightness(60 * 14);
+    const f64 DiedOut = CaptureBrightness(840);
     CAPTURE(Still, BeforeWavesArrive, Brightest, DiedOut);
     CHECK(BeforeWavesArrive < Still + 0.01);
     CHECK(Brightest > Still + 0.2);
@@ -359,7 +359,7 @@ public struct CustomSurface : ISurfaceMaterial {
         return CenterRegionBrightness(Image);
     };
     CHECK(BrightnessInRiver(1.5f) > Still + 0.1);
-    REQUIRE(Engine.StepFrames(60 * 14) == 60 * 14);
+    REQUIRE(Engine.StepFrames(840) == 840);
     CHECK(BrightnessInRiver(-1.5f) < Still + 0.01);
 
     CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);

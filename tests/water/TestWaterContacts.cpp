@@ -86,7 +86,7 @@ TEST_CASE("A body pushes water only while it moves through the surface", "[water
     CHECK(Contact.HalfHeightM == Approx(0.25f).margin(0.01));
     CHECK(Contact.MovedM.y < -0.03f);
 
-    Game.Engine.StepFrames(60 * 30);
+    Game.Engine.StepFrames(1800);
     CHECK(Game.LatestStep().Contacts.empty());
     CHECK(Game.GetWorld().TryGetResource<water::WaterContacts>()->RecentSteps.size() == water::WaterContacts::MaxSteps);
 }
@@ -111,12 +111,12 @@ TEST_CASE("A body that drops into water splashes once", "[water][physics][runtim
 
     SECTION("a fast one") {
         Game.SpawnBall({0.0, 1.5, 0.0}, FloatingBallKg);
-        Game.Engine.StepFrames(60 * 5);
+        Game.Engine.StepFrames(300);
         CHECK(CountSplashes() == 1);
     }
     SECTION("not one that is lowered in") {
         Game.SpawnBall({0.0, 0.3, 0.0}, FloatingBallKg);
-        Game.Engine.StepFrames(60 * 5);
+        Game.Engine.StepFrames(300);
         CHECK(CountSplashes() == 0);
     }
 }
