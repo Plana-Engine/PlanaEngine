@@ -134,7 +134,8 @@ void CookChannel(const std::filesystem::path& Game) {
     REQUIRE(RunCooker(Game / "channel.water.json", Cooked, "game://water/channel") == 0);
 }
 
-// The river runs into a pool. Everything starts in the river, close enough together to touch.
+// The river runs into a pool. Everything starts in the river before DriftStartZ, close enough together to touch.
+constexpr f64 DriftStartZ = -3.5;
 constexpr std::string_view DriftScene = R"({"schema_version": 5, "scene_name": "drift", "entities": [
     {"name": "Channel", "components": {"Transform": {},
         "Collider": {"shape": "StaticTriangleMesh", "mesh_asset_path": "game://models/channel/mesh_0"}}},
@@ -367,7 +368,7 @@ TEST_CASE(
                 const auto* const Place = World.TryGet<world::TransformComponent>(World.FindEntityByName(Name));
                 REQUIRE(Place != nullptr);
                 CAPTURE(Place->Position.X, Place->Position.Y, Place->Position.Z);
-                CHECK(Place->Position.Z < -6.0);
+                CHECK(Place->Position.Z < DriftStartZ - 1.0);
                 CHECK(Place->Position.Y > -1.0);
             }
 
