@@ -95,7 +95,7 @@
       "max_particles": 110,
       "spawn": {
         "burst_count": 100,
-        "delay_sec": 0.15
+        "delay_sec": 0.2
       },
       "init": [
         {
@@ -193,7 +193,7 @@
       "max_particles": 90,
       "spawn": {
         "burst_count": 80,
-        "delay_sec": 0.15
+        "delay_sec": 0.2
       },
       "init": [
         {
@@ -294,7 +294,7 @@
       "max_particles": 12,
       "spawn": {
         "burst_count": 10,
-        "delay_sec": 0.15
+        "delay_sec": 0.2
       },
       "init": [
         {
@@ -347,7 +347,7 @@
       ],
       "render": {
         "type": "Mesh",
-        "mesh": "game://models/statue_broken/statue_broken/mesh_48"
+        "mesh": "game://models/statue_broken/statue_broken/mesh_46"
       },
       "update": [
         {
@@ -388,7 +388,7 @@
       "max_particles": 12,
       "spawn": {
         "burst_count": 10,
-        "delay_sec": 0.15
+        "delay_sec": 0.2
       },
       "init": [
         {
@@ -482,7 +482,7 @@
       "max_particles": 12,
       "spawn": {
         "burst_count": 10,
-        "delay_sec": 0.15
+        "delay_sec": 0.2
       },
       "init": [
         {
@@ -576,7 +576,7 @@
       "max_particles": 100,
       "spawn": {
         "burst_count": 90,
-        "delay_sec": 0.15
+        "delay_sec": 0.2
       },
       "init": [
         {
@@ -629,7 +629,7 @@
       ],
       "render": {
         "type": "Mesh",
-        "mesh": "game://models/statue_broken/statue_broken/mesh_23"
+        "mesh": "game://models/statue_broken/statue_broken/mesh_67"
       },
       "update": [
         {
@@ -670,7 +670,7 @@
       "max_particles": 100,
       "spawn": {
         "burst_count": 90,
-        "delay_sec": 0.15
+        "delay_sec": 0.2
       },
       "init": [
         {
@@ -764,7 +764,7 @@
       "max_particles": 52,
       "spawn": {
         "burst_count": 28,
-        "delay_sec": 0.26
+        "delay_sec": 0.31
       },
       "init": [
         {
@@ -925,7 +925,7 @@
       "max_particles": 96,
       "spawn": {
         "burst_count": 57,
-        "delay_sec": 0.15
+        "delay_sec": 0.2
       },
       "init": [
         {
@@ -1095,7 +1095,7 @@
       "max_particles": 54,
       "spawn": {
         "burst_count": 29,
-        "delay_sec": 0.2
+        "delay_sec": 0.25
       },
       "init": [
         {
@@ -1267,7 +1267,7 @@
         "burst_count": 5,
         "rate_per_sec": 22,
         "duration_sec": 0.32,
-        "delay_sec": 0.19
+        "delay_sec": 0.24000000000000002
       },
       "init": [
         {
@@ -1368,7 +1368,7 @@
       "max_particles": 160,
       "spawn": {
         "burst_count": 150,
-        "delay_sec": 0.15
+        "delay_sec": 0.2
       },
       "init": [
         {
@@ -1476,11 +1476,11 @@
       ]
     },
     {
-      "name": "mid_29",
+      "name": "mid_51",
       "max_particles": 34,
       "spawn": {
         "burst_count": 18,
-        "delay_sec": 0.15
+        "delay_sec": 0.2
       },
       "init": [
         {
@@ -1533,7 +1533,7 @@
       ],
       "render": {
         "type": "Mesh",
-        "mesh": "game://models/statue_broken/statue_broken/mesh_29"
+        "mesh": "game://models/statue_broken/statue_broken/mesh_51"
       },
       "update": [
         {
@@ -1574,7 +1574,7 @@
       "max_particles": 34,
       "spawn": {
         "burst_count": 18,
-        "delay_sec": 0.15
+        "delay_sec": 0.2
       },
       "init": [
         {
@@ -1664,11 +1664,11 @@
       ]
     },
     {
-      "name": "mid_40",
+      "name": "mid_30",
       "max_particles": 34,
       "spawn": {
         "burst_count": 18,
-        "delay_sec": 0.15
+        "delay_sec": 0.2
       },
       "init": [
         {
@@ -1721,7 +1721,7 @@
       ],
       "render": {
         "type": "Mesh",
-        "mesh": "game://models/statue_broken/statue_broken/mesh_40"
+        "mesh": "game://models/statue_broken/statue_broken/mesh_30"
       },
       "update": [
         {
@@ -1759,11 +1759,11 @@
     },
     {
       "name": "late_arcs",
-      "max_particles": 16,
+      "max_particles": 30,
       "spawn": {
-        "rate_per_sec": 12,
-        "duration_sec": 0.35,
-        "delay_sec": 0.51
+        "rate_per_sec": 22,
+        "duration_sec": 0.6,
+        "delay_sec": 0.56
       },
       "init": [
         {
@@ -1854,7 +1854,7 @@
       "max_particles": 150,
       "spawn": {
         "burst_count": 140,
-        "delay_sec": 0.15
+        "delay_sec": 0.2
       },
       "init": [
         {
@@ -1907,7 +1907,7 @@
       ],
       "render": {
         "type": "Mesh",
-        "mesh": "game://models/statue_broken/statue_broken/mesh_23"
+        "mesh": "game://models/statue_broken/statue_broken/mesh_67"
       },
       "update": [
         {
@@ -1948,7 +1948,7 @@
       "max_particles": 150,
       "spawn": {
         "burst_count": 140,
-        "delay_sec": 0.15
+        "delay_sec": 0.2
       },
       "init": [
         {
@@ -2038,12 +2038,12 @@
       ]
     },
     {
-      "name": "late_29",
+      "name": "late_51",
       "max_particles": 30,
       "spawn": {
         "rate_per_sec": 20,
         "duration_sec": 1.15,
-        "delay_sec": 0.5
+        "delay_sec": 0.55
       },
       "init": [
         {
@@ -2096,7 +2096,7 @@
       ],
       "render": {
         "type": "Mesh",
-        "mesh": "game://models/statue_broken/statue_broken/mesh_29"
+        "mesh": "game://models/statue_broken/statue_broken/mesh_51"
       },
       "update": [
         {
@@ -2134,7 +2134,7 @@
       "spawn": {
         "rate_per_sec": 20,
         "duration_sec": 1.15,
-        "delay_sec": 0.5
+        "delay_sec": 0.55
       },
       "init": [
         {
@@ -2220,12 +2220,12 @@
       ]
     },
     {
-      "name": "late_40",
+      "name": "late_30",
       "max_particles": 30,
       "spawn": {
         "rate_per_sec": 20,
         "duration_sec": 1.15,
-        "delay_sec": 0.5
+        "delay_sec": 0.55
       },
       "init": [
         {
@@ -2278,7 +2278,7 @@
       ],
       "render": {
         "type": "Mesh",
-        "mesh": "game://models/statue_broken/statue_broken/mesh_40"
+        "mesh": "game://models/statue_broken/statue_broken/mesh_30"
       },
       "update": [
         {
@@ -2316,7 +2316,7 @@
       "spawn": {
         "rate_per_sec": 80,
         "duration_sec": 1.4,
-        "delay_sec": 0.44999999999999996
+        "delay_sec": 0.5
       },
       "init": [
         {
@@ -2369,7 +2369,7 @@
       ],
       "render": {
         "type": "Mesh",
-        "mesh": "game://models/statue_broken/statue_broken/mesh_23"
+        "mesh": "game://models/statue_broken/statue_broken/mesh_67"
       },
       "update": [
         {
@@ -2406,7 +2406,7 @@
       "max_particles": 52,
       "spawn": {
         "burst_count": 46,
-        "delay_sec": 0.47
+        "delay_sec": 0.52
       },
       "init": [
         {

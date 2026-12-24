@@ -161,7 +161,7 @@
         "type": "Sprite",
         "blend_mode": "Additive",
         "sort_priority": 1,
-        "emissive_nits": 34,
+        "emissive_nits": 46,
         "texture": "engine://particles/textures/arcane_seal_heart",
         "facing": "Effect"
       },

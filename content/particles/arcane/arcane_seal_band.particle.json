@@ -159,7 +159,7 @@
         "type": "Sprite",
         "blend_mode": "Additive",
         "sort_priority": 1,
-        "emissive_nits": 46,
+        "emissive_nits": 62,
         "texture": "engine://particles/textures/arcane_seal_band",
         "facing": "Effect"
       },

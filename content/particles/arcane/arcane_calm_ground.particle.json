@@ -6,7 +6,7 @@
       "max_particles": 85,
       "spawn": {
         "burst_count": 64,
-        "delay_sec": 0.18
+        "delay_sec": 0.23
       },
       "init": [
         {
@@ -184,7 +184,7 @@
       "max_particles": 1,
       "spawn": {
         "burst_count": 1,
-        "delay_sec": 0.18
+        "delay_sec": 0.23
       },
       "init": [
         {
@@ -422,7 +422,7 @@
       "max_particles": 90,
       "spawn": {
         "burst_count": 80,
-        "delay_sec": 0.19
+        "delay_sec": 0.24000000000000002
       },
       "init": [
         {
@@ -584,7 +584,7 @@
       "max_particles": 160,
       "spawn": {
         "burst_count": 150,
-        "delay_sec": 0.19
+        "delay_sec": 0.24000000000000002
       },
       "init": [
         {
@@ -689,7 +689,7 @@
       "max_particles": 80,
       "spawn": {
         "burst_count": 70,
-        "delay_sec": 0.37
+        "delay_sec": 0.42000000000000004
       },
       "init": [
         {
@@ -843,6 +843,178 @@
                   1,
                   1,
                   0.7
+                ]
+              ],
+              [
+                1,
+                [
+                  1,
+                  1,
+                  1,
+                  0
+                ]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "mist",
+      "max_particles": 130,
+      "spawn": {
+        "rate_per_sec": 21,
+        "duration_sec": 5.2,
+        "delay_sec": 0.9
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [
+              3.4,
+              5.6
+            ]
+          }
+        },
+        {
+          "type": "SpawnRing",
+          "radius_m": 3.6,
+          "width_m": 2.6
+        },
+        {
+          "type": "ConeVelocity",
+          "angle_deg": 82,
+          "speed_mps": {
+            "random": [
+              0.25,
+              0.9
+            ]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [
+              1.5,
+              2.8
+            ]
+          }
+        },
+        {
+          "type": "Color",
+          "color": {
+            "random": [
+              [
+                0.34,
+                0.36,
+                0.41,
+                0.12
+              ],
+              [
+                0.54,
+                0.55,
+                0.6,
+                0.26
+              ]
+            ]
+          }
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [
+              -24,
+              24
+            ]
+          },
+          "speed_deg_per_sec": {
+            "random": [
+              -4,
+              4
+            ]
+          }
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "AlphaBlend",
+        "sort_priority": 1,
+        "texture": "engine://particles/textures/arcane_dust_8x8",
+        "lighting": "Lit",
+        "flipbook": {
+          "columns": 8,
+          "rows": 8
+        }
+      },
+      "update": [
+        {
+          "type": "Acceleration",
+          "mps2": [
+            0,
+            -0.05,
+            0
+          ]
+        },
+        {
+          "type": "Drag",
+          "per_sec": 0.5
+        },
+        {
+          "type": "Turbulence",
+          "strength_mps2": 0.4,
+          "scale_m": 2.2
+        },
+        {
+          "type": "Vortex",
+          "pull_mps2": 10,
+          "swirl_mps2": 0,
+          "end_radius_m": 0.01
+        },
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [
+                0,
+                0.6
+              ],
+              [
+                1,
+                1.9
+              ]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [
+                  1,
+                  1,
+                  1,
+                  0
+                ]
+              ],
+              [
+                0.2,
+                [
+                  1,
+                  1,
+                  1,
+                  1
+                ]
+              ],
+              [
+                0.6,
+                [
+                  1,
+                  1,
+                  1,
+                  0.75
                 ]
               ],
               [

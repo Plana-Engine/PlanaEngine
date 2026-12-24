@@ -161,7 +161,7 @@
         "type": "Sprite",
         "blend_mode": "Additive",
         "sort_priority": 1,
-        "emissive_nits": 23,
+        "emissive_nits": 31,
         "texture": "engine://particles/textures/arcane_seal_lattice",
         "facing": "Effect"
       },

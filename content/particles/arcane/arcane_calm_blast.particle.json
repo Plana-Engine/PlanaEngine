@@ -11,7 +11,7 @@
       "init": [
         {
           "type": "Lifetime",
-          "sec": 0.1
+          "sec": 0.09
         },
         {
           "type": "Size",
