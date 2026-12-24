@@ -452,7 +452,7 @@ core::Result<void> UiWorld::CheckStyles() const {
     if (!Self->ReadFile) {
         return core::Fail(core::ErrorCode::Refused, "the UI has no file reader (UiWorldConfig::ReadFile)");
     }
-    if (core::Result<UiStyles> Read = ReadStyleFiles(Self->ReadFile); !Read) {
+    if (core::Result<UiStyles> Read = ReadStyleFiles(Self->ReadFile, Self->Purpose); !Read) {
         return core::Fail(std::move(Read).error());
     }
     return {};
