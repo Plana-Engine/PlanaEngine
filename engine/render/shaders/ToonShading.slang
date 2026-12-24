@@ -240,6 +240,11 @@ float InsideTriangle(float2 P, float2 A, float2 B, float2 C, float Soft) {
     return smoothstep(-Soft, Soft, min(Sides.x, min(Sides.y, Sides.z)));
 }
 
+float Bump(float Value, float Center, float Width) {
+    const float Away = (Value - Center) / Width;
+    return exp(-Away * Away);
+}
+
 // What a face shadow map would hold here for an average anime face: how far round the light can go before this point
 // falls into shade. The far cheek keeps a triangle of light under the eye.
 float AverageFaceSdf(float3 HeadOffset, float LightSide, float3 FaceForward, float3 FaceRight, float3 FaceUp,
@@ -247,8 +252,11 @@ float AverageFaceSdf(float3 HeadOffset, float LightSide, float3 FaceForward, flo
     const float3 P = float3(dot(HeadOffset, FaceRight) * LightSide, dot(HeadOffset, FaceUp),
                             dot(HeadOffset, FaceForward)) / ModelScale;
     float LimitDegrees = 90.0 + degrees(atan2(P.x, max(P.z - 0.012, 1e-4))) * 0.78;
-    const float Triangle = InsideTriangle(P.xy, float2(-0.013, -0.045), float2(-0.052, -0.041),
-                                          float2(-0.031, -0.088), 0.006);
+    // Brow, nose side and lips bend the edge, which a round head would draw as a straight line down the face.
+    LimitDegrees += 7.0 * smoothstep(-0.02, 0.02, P.y) - 9.0 * Bump(P.y, -0.032, 0.014) +
+                    10.0 * Bump(P.y, -0.080, 0.013) - 8.0 * Bump(P.x, -0.006, 0.0055) * Bump(P.y, -0.062, 0.010);
+    const float Triangle = InsideTriangle(P.xy, float2(-0.013, -0.039), float2(-0.052, -0.035),
+                                          float2(-0.031, -0.079), 0.006);
     LimitDegrees = lerp(LimitDegrees, max(LimitDegrees, 82.0), Triangle);
     return 0.5 - 0.5 * cos(radians(clamp(LimitDegrees, 3.0, 177.0)));
 }
