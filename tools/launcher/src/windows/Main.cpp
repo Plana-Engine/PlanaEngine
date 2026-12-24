@@ -98,10 +98,6 @@ public:
             return 1;
         }
         if (Mode != PageMode::Uninstall) {
-            // Loading the graphics driver can take a second.
-            GraphicsCheck = std::jthread([this] {
-                IsGraphicsUnsupported = !rhi::CanRunEngine();
-            });
             Session->CheckForUpdate();
         }
         Window.RunUntilClosed();
@@ -142,8 +138,9 @@ private:
         Page["install_folder"] = ToUtf8(GetInstallFolder().wstring());
         Page["free_bytes"] = GetFreeBytes(GetInstallFolder());
         Page["start_error"] = StartError;
-        Page["is_graphics_unsupported"] = IsGraphicsUnsupported.load();
-        Page["graphics_adapter"] = Adapter.Name;
+        const bool IsUnsupported = IsGraphicsUnsupported;
+        Page["is_graphics_unsupported"] = IsUnsupported;
+        Page["graphics_adapter"] = IsUnsupported ? Adapter.Name : std::string{};
         std::string Text = core::ToCompactJsonText(Page);
         if (Text != LastPageText) {
             Window.SendToPage(Page);
@@ -155,6 +152,9 @@ private:
         const std::string Action = Message.StringOr("action");
         if (Action == "loaded") {
             LastPageText.clear();
+        } else if (Action == "drawn") {
+            Window.ConfirmPageDrawn();
+            CheckGraphics();
         } else if (Action == "minimize") {
             Window.Minimize();
         } else if (Action == "close") {
@@ -183,6 +183,18 @@ private:
             OpenInShell(GetInstallFolder());
         } else if (Action == "open_kept_changes") {
             OpenInShell(Session->GetInstallation().GetKeptChangesFolder());
+        }
+    }
+
+    // Loads the graphics driver, which can take seconds and holds up other loading: only once the page is on screen.
+    void CheckGraphics() {
+        if (Mode != PageMode::Uninstall) {
+            GraphicsCheck = std::jthread([this] {
+                if (!rhi::CanRunEngine()) {
+                    Adapter = FindGraphicsAdapter();
+                    IsGraphicsUnsupported = true;
+                }
+            });
         }
     }
 
@@ -244,7 +256,8 @@ private:
     std::string LastPageText;
     std::string StartError;
     bool IsUninstalled = false;
-    GraphicsAdapter Adapter = FindGraphicsAdapter();
+    // Written before IsGraphicsUnsupported turns true, and read only after.
+    GraphicsAdapter Adapter;
     std::atomic<bool> IsGraphicsUnsupported{false};
     std::jthread GraphicsCheck;
 };
