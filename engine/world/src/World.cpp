@@ -14,6 +14,7 @@
 
 #include "TransformSync.h"
 #include "WorldWriteKey.h"
+#include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/core/Profiler.h"
@@ -399,6 +400,18 @@ template <typename QueueMap>
 
 std::vector<const core::TypeDescriptor*> World::GetRequestTypes() const {
     return SortedDescriptors(RequestQueuesByName);
+}
+
+void World::WarnAboutOverruledRequests(const IEventQueue& Requests) {
+    if (Requests.Size() > 1u) {
+        const core::Json Entries = Requests.EntriesJson();
+        PLANA_LOG_WARN(
+            "{} {}s in one tick; the last one wins: {}",
+            Requests.Size(),
+            Requests.Descriptor->Name,
+            core::ToCompactJsonText(Entries[Entries.Size() - 1u])
+        );
+    }
 }
 
 core::Json World::WaitingRequestsToJson() const {
