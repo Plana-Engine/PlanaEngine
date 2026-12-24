@@ -59,6 +59,12 @@ struct VrmExtractedMetadata {
     }
 };
 
+// A mesh without triangles has no path.
+struct CookedGltfMesh {
+    std::string LogicalPath;
+    std::vector<std::string> MorphNames;
+};
+
 // The model's own joint for a standard bone; an empty JointName leaves the bone out.
 struct HumanoidBoneOverride {
     asset::HumanoidBoneId Bone = asset::HumanoidBoneId::Invalid;
@@ -87,9 +93,8 @@ struct HumanoidBoneOverride {
     const asset::SkeletonAssetData& UnifiedSkeleton,
     const VrmExtractedMetadata& VrmMeta,
     const std::unordered_map<usize, u32>& NodeToUnifiedJointIndex,
-    std::span<const std::string> CookedMeshPaths,
+    std::span<const CookedGltfMesh> Meshes,
     std::span<const i32> NodeToMeshIndex,
-    std::span<const std::vector<std::string>> CookedMeshMorphNames,
     bool TurnedToEngineForward,
     std::span<const HumanoidBoneOverride> BoneOverrides
 );

@@ -283,7 +283,7 @@ void DrawWidgetParts(
         if (const UiCheckboxStyle* Style = Styles.FindCheckbox(Checkbox->Style); Style != nullptr) {
             const f32 BoxSize = Style->BoxSizePixels * Scale;
             const core::Vec2 BoxMin{
-                Placed.PositionPixels.x + Placed.BorderPixels.x,
+                Placed.InsideBorder().MinPixels.x,
                 Placed.PositionPixels.y + ((Placed.SizePixels.y - BoxSize) * 0.5f),
             };
             const f32 Radius = Style->CornerRadiusPixels * Scale;
@@ -384,8 +384,7 @@ void DrawEditMarks(
     core::UiDrawList& Out
 ) {
     const f32 Scale = World.GetResource<UiScale>().Factor;
-    const core::Vec2 Origin = Placed.PositionPixels +
-        core::Vec2{Placed.BorderPixels.x + Placed.PaddingPixels.x, Placed.BorderPixels.y + Placed.PaddingPixels.y};
+    const core::Vec2 Origin = Placed.InsidePadding().MinPixels;
     const f32 Thickness = Marks.Style->CaretWidthPixels * Scale;
     if (!OverText) {
         const WidgetPart Selection{
@@ -584,11 +583,7 @@ void DrawText(
         Out.AddSdfText(
             core::UiSdfTextDrawOptions{
                 .Quads = Text->Glyphs,
-                .Offset = Placed.PositionPixels +
-                    core::Vec2{
-                        Placed.BorderPixels.x + Placed.PaddingPixels.x,
-                        Placed.BorderPixels.y + Placed.PaddingPixels.y,
-                    },
+                .Offset = Placed.InsidePadding().MinPixels,
                 .ColorRgba8 = core::PackUiColor(*Color * core::Vec4{1.0f, 1.0f, 1.0f, Place.Opacity}),
                 .BindlessTextureIndex = World.GetResource<UiTextService>().GetAtlasTexture(),
                 .Transform = Place.Transform(),
@@ -760,16 +755,7 @@ void StackSystem(StackWorld& World) {
 }  // namespace
 
 SliderTrack PlaceSliderTrack(const NodeRuntimeComponent& Placed, const UiSliderStyle& Style, f32 Scale) {
-    const core::Vec2 ContentMin = Placed.PositionPixels +
-        core::Vec2{Placed.BorderPixels.x + Placed.PaddingPixels.x, Placed.BorderPixels.y + Placed.PaddingPixels.y};
-    const core::Vec2 ContentSize = glm::max(
-        Placed.SizePixels -
-            core::Vec2{
-                Placed.BorderPixels.x + Placed.BorderPixels.z + Placed.PaddingPixels.x + Placed.PaddingPixels.z,
-                Placed.BorderPixels.y + Placed.BorderPixels.w + Placed.PaddingPixels.y + Placed.PaddingPixels.w,
-            },
-        core::Vec2(0.0f)
-    );
+    const auto [ContentMin, ContentSize] = Placed.InsidePadding();
     const f32 MiddleY = ContentMin.y + (ContentSize.y * 0.5f);
     const f32 Thickness = Style.TrackThicknessPixels * Scale;
     const core::Vec2 ThumbSize = Style.ThumbSizePixels * Scale;
@@ -787,8 +773,9 @@ std::optional<ScrollBarPlace> PlaceScrollBar(
     const UiScrollBarStyle& Style,
     f32 Scale
 ) {
-    const f32 Visible = Placed.SizePixels.y - Placed.BorderPixels.y - Placed.BorderPixels.w;
-    const f32 Reach = Placed.ContentSizePixels.y - Visible;
+    const NodeArea View = Placed.InsideBorder();
+    const f32 Visible = View.SizePixels.y;
+    const f32 Reach = Placed.ScrollReachPixels().y;
     if (!(Visible > 0.0f) || Reach <= 0.5f) {
         return std::nullopt;
     }
@@ -797,10 +784,7 @@ std::optional<ScrollBarPlace> PlaceScrollBar(
         std::min(std::max(Visible * Visible / Placed.ContentSizePixels.y, Style.MinThumbPixels * Scale), Visible);
     const f32 Travel = Visible - Thumb;
     const f32 Fraction = std::clamp(Placed.ScrollOffsetPixels.y / Reach, 0.0f, 1.0f);
-    const core::Vec2 TrackMin{
-        Placed.PositionPixels.x + Placed.SizePixels.x - Placed.BorderPixels.z - Width,
-        Placed.PositionPixels.y + Placed.BorderPixels.y,
-    };
+    const core::Vec2 TrackMin{View.MaxPixels().x - Width, View.MinPixels.y};
     return ScrollBarPlace{
         .TrackMin = TrackMin,
         .TrackSize = core::Vec2{Width, Visible},

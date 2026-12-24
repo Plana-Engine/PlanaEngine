@@ -41,8 +41,7 @@ constexpr std::array<std::string_view, 3> ImageFolders = {"materials", "ui", "pa
 constexpr std::array<std::string_view, 2> SoundFolders = {"audio", "music"};
 
 [[nodiscard]] bool IsNameCharacter(char Character) noexcept {
-    return (Character >= 'a' && Character <= 'z') || (Character >= '0' && Character <= '9') || Character == '_' ||
-        Character == '-';
+    return core::IsAsciiLower(Character) || core::IsAsciiDigit(Character) || Character == '_' || Character == '-';
 }
 
 [[nodiscard]] core::Result<void> CheckImportTarget(std::string_view Target, AssetImportKind Kind) {
