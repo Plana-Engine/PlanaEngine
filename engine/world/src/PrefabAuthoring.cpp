@@ -15,6 +15,7 @@
 #include "plana/core/Uuid.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/world/Components.h"
+#include "plana/world/EntityLinks.h"
 #include "plana/world/Prefab.h"
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/SceneSerializer.h"

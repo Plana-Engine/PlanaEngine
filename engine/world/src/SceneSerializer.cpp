@@ -12,12 +12,12 @@
 #include <vector>
 
 #include "ChangedFields.h"
-#include "EntityLinks.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/core/JsonObjectReader.h"
 #include "plana/core/Log.h"
 #include "plana/platform/FileSystem.h"
+#include "plana/world/EntityLinks.h"
 #include "plana/world/Prefab.h"
 #include "plana/world/World.h"
 
@@ -559,8 +559,9 @@ core::Json SceneSerializer::SceneComponentsOf(
         const core::Json* const PrefabValue = FromPrefab.Find(ComponentName);
         for (const auto& [FieldKey, FieldValue] : Value.Members()) {
             const core::Json* const PrefabField = PrefabValue != nullptr ? PrefabValue->Find(FieldKey) : nullptr;
-            const bool SameAsPrefab =
-                PrefabField != nullptr ? *PrefabField == FieldValue : FieldValue == core::Uuid{}.ToString();
+            const bool Unset = FieldValue == core::Uuid{}.ToString() ||
+                ((FieldValue.IsArray() || FieldValue.IsObject()) && FieldValue.IsEmpty());
+            const bool SameAsPrefab = PrefabField != nullptr ? *PrefabField == FieldValue : Unset;
             if (IsReferenceField(SourceWorld, ComponentName, FieldKey) && !SameAsPrefab) {
                 Kept[ComponentName][FieldKey] = FieldValue;
             }

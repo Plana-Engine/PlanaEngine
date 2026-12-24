@@ -109,7 +109,10 @@ void EditorCommandRegistry::AddWorldQueryCommands(std::vector<EditorCommand>& Ta
             "limit/offset; limit 0 lists none), include_resources for every World resource (tunings "
             "by tuning_patch domain, game resources by type name), schemas [\"PointLight\"] for the "
             "fields of component, request and message types. Pass components when you need only some: every "
-            "component of every entity is a very long answer. Engine internals outside the World are engine_state, one "
+            "component of every entity is a very long answer. A field that links to an entity shows {uuid, name}, "
+            "{uuid, missing: true} when that entity is gone, or null; every tool that sets one takes the "
+            "entity's name, its uuid when several share the name, or null. Engine internals outside the World are "
+            "engine_state, one "
             "entity's engine internals entity_inspect, timings perf_inspect. world \"ui\" reads the UI "
             "world instead: the open screens' entities, NodeRuntime their boxes in display pixels, "
             "InteractionRuntime their button states (screens and focus: engine_state ui)",
@@ -196,7 +199,7 @@ void EditorCommandRegistry::AddWorldEditCommands(std::vector<EditorCommand>& Tab
             "Spawn a whole prefab instance (engine:// or game://prefabs/<name>.prefab.json) in "
             "WorldPosition64 coordinates. The file and every instance uuid are checked first; on any "
             "error nothing is spawned. Returns the root entity and entity_uuids of the instance. "
-            "look_at turns the root's local -Z toward the point. parent (an entity uuid) attaches the root "
+            "look_at turns the root's local -Z toward the point. parent (an entity's name or uuid) attaches the root "
             "to that entity; position is then relative to it and look_at is refused. To place it relative to "
             "an entity without attaching it, get the world position from entity_local_to_world",
             PrefabSpawnParams::DescribeType().BuildJsonSchema()
@@ -309,7 +312,7 @@ void EditorCommandRegistry::AddSimulationCommands(std::vector<EditorCommand>& Ta
         MakeCommand<EditorCommandKind::Control, WorldSendRequestParams, &EditorCommandRegistry::HandleWorldSendRequest>(
             "world_send_request",
             "Send a one-shot command to an engine system, the same request game code sends with "
-            "World::SendRequest (start a roll: type AnimationActionRequest, fields {target: <uuid>, "
+            "World::SendRequest (start a roll: type AnimationActionRequest, fields {target: \"Hero\", "
             "state_name: \"Rolling\"}). The next tick's consumer takes it; nothing is saved to the scene. "
             "world_query schemas [<type>] describes a request's fields",
             WithPropertySchema(

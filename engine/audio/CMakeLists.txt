@@ -26,12 +26,15 @@ endif()
 
 add_library(plana_audio STATIC
     src/AudioEngine.cpp
+    src/HeadphoneFilters.cpp
     src/PaudioSource.cpp
     src/Reverb.cpp
     src/SoundCue.cpp
     src/SpatialMix.cpp
+    src/SpatialPanner.cpp
 )
 add_library(plana::audio ALIAS plana_audio)
+plana_optimize_in_debug(plana_audio)
 
 target_include_directories(plana_audio
     PUBLIC

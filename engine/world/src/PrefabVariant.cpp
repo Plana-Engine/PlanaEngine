@@ -8,9 +8,9 @@
 #include <utility>
 
 #include "ChangedFields.h"
-#include "EntityLinks.h"
 #include "plana/core/JsonObjectReader.h"
 #include "plana/platform/FileSystem.h"
+#include "plana/world/EntityLinks.h"
 #include "plana/world/Prefab.h"
 #include "plana/world/PrefabAuthoring.h"
 #include "plana/world/SceneSerializer.h"

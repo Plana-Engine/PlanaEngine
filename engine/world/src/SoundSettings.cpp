@@ -28,7 +28,7 @@ constexpr std::array VolumeKeys{
 const core::TypeDescriptor& SoundSettingsResource::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<SoundSettingsResource>(
-            "The player's volumes, 0 silent to 1 as authored (save://settings.json); change them with "
+            "The player's sound settings, volumes 0 silent to 1 as authored (save://settings.json); change them with "
             "SoundSettingsRequest"
         )
             .Field("MasterVolume", &SoundSettingsResource::MasterVolume)
@@ -51,6 +51,9 @@ const core::TypeDescriptor& SoundSettingsResource::DescribeType() {
             .Describe("Menu sounds")
             .Range(0.0, 1.0)
             .ReadOnlyNotSaved()
+            .Field("Headphones", &SoundSettingsResource::Headphones)
+            .Describe("Places sounds all around the head, for headphones; off, between the left and right speaker")
+            .ReadOnlyNotSaved()
             .Build();
     return Descriptor;
 }
@@ -58,8 +61,8 @@ const core::TypeDescriptor& SoundSettingsResource::DescribeType() {
 const core::TypeDescriptor& SoundSettingsRequest::DescribeType() {
     static const core::TypeDescriptor Descriptor =
         core::TypeBuilder<SoundSettingsRequest>(
-            "Sets the player's volumes it names, 0 silent to 1 as authored, and keeps the others; the runtime keeps "
-            "them in save://settings.json"
+            "Sets the player's sound settings it names, volumes 0 silent to 1 as authored, and keeps the others; the "
+            "runtime keeps them in save://settings.json"
         )
             .Field("MasterVolume", &SoundSettingsRequest::MasterVolume)
             .Describe("Everything")
@@ -76,6 +79,8 @@ const core::TypeDescriptor& SoundSettingsRequest::DescribeType() {
             .Field("UiVolume", &SoundSettingsRequest::UiVolume)
             .Describe("Menu sounds")
             .Range(0.0, 1.0)
+            .Field("Headphones", &SoundSettingsRequest::Headphones)
+            .Describe("Places sounds all around the head, for headphones; off, between the left and right speaker")
             .Build();
     return Descriptor;
 }
@@ -87,6 +92,9 @@ core::Json SoundSettingsToJson(const SoundSettingsResource& Settings) {
         if (Settings.*Key.Volume != Defaults.*Key.Volume) {
             Section[Key.Name] = Settings.*Key.Volume;
         }
+    }
+    if (Settings.Headphones != Defaults.Headphones) {
+        Section["headphones"] = Settings.Headphones;
     }
     return Section;
 }
@@ -101,6 +109,7 @@ core::Result<SoundSettingsResource> SoundSettingsFromJson(const core::Json& Sect
             Reader.Fail(Key.Name, "expected a number from 0 to 1");
         }
     }
+    Reader.Read("headphones", Settings.Headphones);
     if (core::Result<void> Read = Reader.Finish(); !Read) {
         return core::Fail(std::move(Read).error());
     }

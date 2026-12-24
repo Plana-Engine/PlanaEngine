@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "AgentToolParams.h"
+#include "EntityLinkNames.h"
 #include "WorldEditor.h"
 #include "plana/agent/EditorCommandRegistry.h"
 #include "plana/core/Json.h"
@@ -33,7 +34,7 @@ const core::TypeDescriptor& PrefabSpawnParams::DescribeType() {
             .Field("Uuid", &PrefabSpawnParams::Uuid)
             .Describe("The root's uuid; empty picks a new random one")
             .Field("Parent", &PrefabSpawnParams::Parent)
-            .Describe("The parent entity's uuid")
+            .Describe("The parent entity, by name or uuid")
             .Field("Position", &PrefabSpawnParams::Position)
             .Field("LookAt", &PrefabSpawnParams::LookAt)
             .Build();
@@ -85,14 +86,13 @@ core::Result<core::Json> EditorCommandRegistry::HandlePrefabSpawn(
         return core::Fail(core::ErrorCode::InvalidData, "invalid 'uuid' format (expected non-zero 8-4-4-4-12 hex)");
     }
     Spawn.Options.Name = Params.Name;
-    Spawn.Options.Parent.Id = core::Uuid::Parse(Params.Parent).value_or(core::Uuid{});
-    if (!Params.Parent.empty() && !Spawn.Options.Parent.Id.IsValid()) {
-        return core::Fail(
-            core::ErrorCode::InvalidData,
-            "invalid 'parent' format (expected the parent entity's uuid, 8-4-4-4-12 hex)"
-        );
+    if (!Params.Parent.empty()) {
+        core::Result<core::Uuid> Parent = ReadEntityLink(Editor.GetWorld(), Params.Parent);
+        if (!Parent) {
+            return core::Fail(std::move(Parent).error().WithContext("parent"));
+        }
+        Spawn.Options.Parent.Id = *Parent;
     }
-
     if (Params.Position.has_value()) {
         Spawn.Options.Position = *Params.Position;
     }
@@ -112,7 +112,7 @@ core::Result<core::Json> EditorCommandRegistry::HandlePrefabSpawn(
         Spawn.RootUuid.ToString(),
         EntityUuids.Size()
     );
-    core::Json Response = WorldRef.SerializeEntity(*Root, core::FieldFilter::All);
+    core::Json Response = DescribeEntity(WorldRef, *Root);
     Response["prefab"] = Spawn.Prefab.GetPath();
     Response["entity_uuids"] = std::move(EntityUuids);
     return Response;
