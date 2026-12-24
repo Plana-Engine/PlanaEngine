@@ -61,8 +61,8 @@ def wetness(after_rain):
         )
         film = 0.7 * (1 - smoothstep(0.15, 1.0, drying))
     # No jump at the edge: between two pixels the shader then finds it where the water ends, not at a pixel's side.
-    film += (0.95 - film) * (1 - np.clip(height / 0.0003, 0, 1))
-    return np.where(height <= 0, 0.95 + 0.05 * np.clip(-height / 0.0003, 0, 1), film)
+    film += (0.95 - film) * (1 - np.clip(height / 0.00015, 0, 1))
+    return np.where(height <= 0, 0.95 + 0.05 * np.clip(-height / 0.00015, 0, 1), film)
 
 
 def sand(random_source):
