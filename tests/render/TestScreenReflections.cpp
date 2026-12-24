@@ -185,6 +185,8 @@ struct MirrorFloorOptions {
     f32 RoughLeftOfM = -20.0f;
     // How far the camera walks to the right in each of the frames before the picture.
     f32 CameraStepM = 0.0f;
+    // Bars of the material of the floor, this wide and four times as far apart, over the floor that is too rough.
+    f32 BarWidthM = 0.0f;
 };
 
 struct MirrorFloorResult {
@@ -228,13 +230,26 @@ struct MirrorFloorResult {
             Options.WallGlow / world::light_units::ExposureFromEv100(world::ExposureComponent{}.Ev100)
         )
     );
+    std::string Bars;
+    for (i32 Bar = -40; Options.BarWidthM > 0.0f && Bar <= 40; ++Bar) {
+        Bars += std::format(
+            R"({{"name": "Bar{}", "components": {{
+                "Mesh": {{"mesh_asset_path": "engine://primitives/box"}},
+                "MaterialOverride": {{"material_asset_path": "game://materials/mirror"}},
+                "Transform": {{"position": [{}, 0.3, 0.0], "scale": [{}, 0.01, 8.0]}}
+            }}}},)",
+            Bar,
+            static_cast<f32>(Bar) * Options.BarWidthM * 4.0f,
+            Options.BarWidthM
+        );
+    }
     WriteText(
         "scenes/mirror.scene.json",
         std::format(
             R"({{
         "schema_version": 5,
         "scene_name": "mirror",
-        "entities": [
+        "entities": [{}
             {{"name": "Sky", "components": {{"Environment": {{"sky_luminance_nits": 0.0}}}}}},
             {{"name": "Camera", "components": {{
                 "Camera": {{}}, "Exposure": {{}}, "Projection": {{}},
@@ -257,6 +272,7 @@ struct MirrorFloorResult {
             }}}}
         ]
     }})",
+            Bars,
             Options.CameraPitchDegrees,
             Options.RoughLeftOfM + 20.0f,
             Options.RoughLeftOfM - 20.0f,
@@ -326,6 +342,18 @@ struct RedRange {
         }
     }
     return Range;
+}
+
+[[nodiscard]] double MeanFloorRed(const render::ImageRgba8& Image) {
+    double Sum = 0.0;
+    u32 Count = 0;
+    for (u32 Y = Image.Height * 5u / 8u; Y < Image.Height * 7u / 8u; ++Y) {
+        for (u32 X = Image.Width / 4u; X < Image.Width * 3u / 4u; ++X) {
+            Sum += RedAt(Image, X, Y);
+            ++Count;
+        }
+    }
+    return Sum / Count;
 }
 
 // The lit floor pixel of the first picture that lost most light in the second, two pixels away from any dark one.
@@ -492,6 +520,37 @@ TEST_CASE("A rough floor reflects a wall outside the picture without grain", "[r
     INFO("grain " << Grain << ", darkest floor red " << FloorRed(Result->Image).Darkest);
     CHECK(FloorRed(Result->Image).Darkest > 60);
     CHECK(Grain < 0.05);
+}
+
+TEST_CASE("Thin rough bars reflect as much light as a rough floor", "[render][reflections][cooker]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    MirrorFloorOptions Options{
+        .FloorRoughness = 0.7f,
+        .CameraPitchDegrees = -45.0f,
+        .WallHeightM = 80.0f,
+        .Quality = "High",
+        .CameraStepM = 0.01f
+    };
+    const std::optional<MirrorFloorResult> Floor = RenderMirrorFloor(Options);
+    if (!Floor) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping thin bar reflection test");
+    }
+    if (!Floor->SupportsRayQuery) {
+        SKIP("The device has no ray queries, so rough surfaces show only the reflection probes");
+    }
+    // A bar is about a pixel wide, so the other pixels of its two by two block show the floor below.
+    Options.BarWidthM = 0.006f;
+    Options.RoughLeftOfM = 20.0f;
+    const std::optional<MirrorFloorResult> Bars = RenderMirrorFloor(Options);
+    REQUIRE(Bars.has_value());
+    test::SaveTestImage("screen_reflections_thin_bars", Bars->Image);
+    CHECK(Bars->ValidationErrorCount == 0u);
+
+    // The bars cover a quarter of the picture.
+    const double BarLight = MeanFloorRed(Bars->Image) / MeanFloorRed(Floor->Image);
+    INFO("bars show " << BarLight << " of the light of the floor");
+    CHECK(BarLight > 0.22);
 }
 #endif
 

@@ -170,16 +170,41 @@ float TracedShare(float Roughness, bool Glass) {
     return Glass ? 1.0 : 1.0 - smoothstep(Push.MaxRoughness * 0.75, Push.MaxRoughness, Roughness);
 }
 
-// Where the GPU traces rays, one pixel of each two by two traces for a surface rougher than this, another one each
-// frame. So rough a reflection changes little from pixel to pixel.
-static const float SparseTraceRoughness = 0.4;
+static const float SamePlaneDistanceShare = 0.01;
 
-uint2 SparselyTracedPixel(uint2 Pixel) {
-    const uint2 Order[4] = { uint2(0u, 0u), uint2(1u, 1u), uint2(1u, 0u), uint2(0u, 1u) };
-    return (Pixel & ~1u) + Order[Push.NoiseFrame & 3u];
+// How surely a tap lies on the plane of the pixel, which holds for a floor seen at a flat angle too.
+float SamePlaneShare(float3 TapPosition, float3 Position, float3 ViewNormal) {
+    const float Tolerance = max(Position.z * SamePlaneDistanceShare, 0.005);
+    return saturate(1.0 - abs(dot(TapPosition - Position, ViewNormal)) / Tolerance);
 }
 
-// `Sparse` leaves out the pixels of a rough surface whose neighbour traces for them.
+// How far two surfaces reflect the same directions, from the angle between them and how rough they are.
+float SameLobeShare(float4 TapNormalRoughness, float4 CenterNormalRoughness) {
+    return saturate(dot(TapNormalRoughness.xyz, CenterNormalRoughness.xyz) * 4.0 - 3.0) *
+           saturate(1.0 - abs(TapNormalRoughness.a - CenterNormalRoughness.a) * 4.0);
+}
+
+// Where the GPU traces rays, the pixels of a two by two block take turns on a surface rougher than this, one each
+// frame. So rough a reflection changes little from pixel to pixel.
+static const float SharedRayRoughness = 0.4;
+
+// The pixel whose ray this frame serves `Pixel`. A pixel whose neighbour shows another surface, as on a thin bar or at
+// an edge, traces for itself.
+uint2 FindRayPixel(uint2 Pixel, float3 Position, float3 ViewNormal, float4 NormalRoughness) {
+    const uint2 Order[4] = { uint2(0u, 0u), uint2(1u, 1u), uint2(1u, 0u), uint2(0u, 1u) };
+    const uint2 Candidate = (Pixel & ~1u) + Order[Push.NoiseFrame & 3u];
+    if (NormalRoughness.a <= SharedRayRoughness || all(Candidate == Pixel)) {
+        return Pixel;
+    }
+    const float2 Uv = DepthPixelUv((float2(Candidate) + 0.5) * Push.OutputInverseResolution);
+    const float3 CandidatePosition = ViewPositionFromUv(Uv, ViewDepthFromDevice(SampleDeviceDepth(Uv)));
+    const float4 CandidateNormalRoughness = SampleNormalRoughness(Uv);
+    const float Share = SamePlaneShare(CandidatePosition, Position, ViewNormal) *
+                        SameLobeShare(CandidateNormalRoughness, NormalRoughness);
+    return (Share > 0.5 && CandidateNormalRoughness.a < Push.MaxRoughness) ? Candidate : Pixel;
+}
+
+// `Sparse` leaves out the pixels whose neighbour traces for them.
 ReflectionRay MakeReflectionRay(GpuSceneGlobals Globals, uint2 Pixel, bool Sparse) {
     ReflectionRay Ray;
     Ray.Valid = false;
@@ -198,15 +223,13 @@ ReflectionRay MakeReflectionRay(GpuSceneGlobals Globals, uint2 Pixel, bool Spars
     float4 NormalRoughness = SampleNormalRoughness(Uv);
     float Roughness = NormalRoughness.a;
     const float Share = TracedShare(Roughness, IsGlassAt(Uv));
-    const bool NeighbourTraces =
-        Sparse && Roughness > SparseTraceRoughness && any(SparselyTracedPixel(Pixel) != Pixel);
-    if (Share <= 0.0 || NeighbourTraces) {
+    if (Share <= 0.0) {
         return Ray;
     }
     float3 P = ViewPositionFromUv(Uv, ViewDepthFromDevice(DeviceDepth));
     float3 N = ViewFromWorldDirection(Globals, normalize(NormalRoughness.xyz));
     float3 V = TowardEye(P);
-    if (dot(N, V) <= 0.0) {
+    if (dot(N, V) <= 0.0 || (Sparse && any(FindRayPixel(Pixel, P, N, NormalRoughness) != Pixel))) {
         return Ray;
     }
 
@@ -303,7 +326,6 @@ static const float AccumulatedShare = 0.93;
 static const float RecentShare = 0.8;
 static const float RecentClampSigma = 2.0;
 static const float SameSurfaceDepthShare = 0.1;
-static const float SamePlaneDistanceShare = 0.01;
 static const uint RecentTapCount = 8u;
 // The disc is narrower than the lobe because the blur of each frame adds to the blur of the frames before.
 static const float RecentRadiusLobeShare = 0.25;
@@ -319,18 +341,6 @@ struct AccumulatedReflection {
     // The colour of the last few frames, and the view depth of the surface it belongs to.
     float4 RecentAndDepth : SV_Target1;
 };
-
-// How surely a tap lies on the plane of the pixel, which holds for a floor seen at a flat angle too.
-float SamePlaneShare(float3 TapPosition, float3 Position, float3 ViewNormal) {
-    const float Tolerance = max(Position.z * SamePlaneDistanceShare, 0.005);
-    return saturate(1.0 - abs(dot(TapPosition - Position, ViewNormal)) / Tolerance);
-}
-
-// How far two surfaces reflect the same directions, from the angle between them and how rough they are.
-float SameLobeShare(float4 TapNormalRoughness, float4 CenterNormalRoughness) {
-    return saturate(dot(TapNormalRoughness.xyz, CenterNormalRoughness.xyz) * 4.0 - 3.0) *
-           saturate(1.0 - abs(TapNormalRoughness.a - CenterNormalRoughness.a) * 4.0);
-}
 
 // How far around a pixel the surface reflects much the same spot of what lies `HitDistance` away. A ray that hit
 // nothing has a distance of 0 and looks into the far distance.
@@ -366,7 +376,7 @@ float4 FilterTrace(float2 Uv, float3 Position, float3 ViewNormal, float4 CenterN
 
 // Filters the noisy trace over its neighbours and over the frames. The long history is held to the range of the last
 // few frames around the pixel, so light that is gone fades fast and light that few rays reach is kept.
-// `Sparse` tells that rays traced the reflection, see SparseTraceRoughness.
+// `Sparse` tells that rays traced the reflection, see SharedRayRoughness.
 AccumulatedReflection ResolveReflection(FullscreenOutput Input, bool Sparse) {
     const float2 Uv = (float2(int2(Input.Position.xy)) + 0.5) * Push.OutputInverseResolution;
     const float2 CenterUv = DepthPixelUv(Uv);
@@ -393,8 +403,7 @@ AccumulatedReflection ResolveReflection(FullscreenOutput Input, bool Sparse) {
     }
 
     const uint2 Pixel = uint2(Input.Position.xy);
-    const uint2 RayPixel =
-        (Sparse && CenterNormalRoughness.a > SparseTraceRoughness) ? SparselyTracedPixel(Pixel) : Pixel;
+    const uint2 RayPixel = Sparse ? FindRayPixel(Pixel, P, ViewNormal, CenterNormalRoughness) : Pixel;
     const float HitDistance =
         LoadReflection(Push.HitDistanceBindless, (float2(RayPixel) + 0.5) * Push.OutputInverseResolution).r;
     float2 PreviousUv;
