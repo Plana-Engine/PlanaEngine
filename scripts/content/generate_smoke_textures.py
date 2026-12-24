@@ -58,6 +58,8 @@ FRESH_SMOKE_BLUR_PIXELS = 0.6
 OLD_SMOKE_BLUR_PIXELS = 2.0
 
 STRAY_SMOKE_FADE = (2.1, 2.9)
+# Smoke below about this optical depth is thinned, or the rim of a puff shows as a film with a sharp outline.
+THIN_SMOKE_DEPTH = 0.4
 # FlipbookMotionRange in engine/render/shaders/Particles.slang.
 MOTION_RANGE = 0.1
 WORKERS = os.cpu_count() or 1
@@ -317,6 +319,13 @@ def soften_with_age(image, age):
     return np.concatenate([blur(image[..., :6] * opacity) / blur(opacity), blur(opacity) - 1e-4, image[..., 7:]], -1)
 
 
+def thin_the_rim(image):
+    depth = -np.log(1 - np.clip(image[..., 6], 0.0, 0.996))
+    thinned = image.copy()
+    thinned[..., 6] = 1 - np.exp(-depth * depth / (depth + THIN_SMOKE_DEPTH))
+    return thinned
+
+
 def to_srgb(linear):
     linear = np.clip(linear, 0.0, 1.0)
     return np.where(linear <= 0.0031308, 12.92 * linear, 1.055 * np.maximum(linear, 1e-9) ** (1 / 2.4) - 0.055)
@@ -341,7 +350,7 @@ def main():
     frames = []
     for state in simulate(args.cells, args.seed):
         puff = fade_stray_smoke(bake_frame(*state))
-        frames.append(soften_with_age(puff, len(frames) / (FRAMES - 1)))
+        frames.append(thin_the_rim(soften_with_age(puff, len(frames) / (FRAMES - 1))))
         print(f"frame {len(frames)} of {FRAMES}", flush=True)
     frames = np.stack(frames)
     start = os.path.join(args.output, args.name)
