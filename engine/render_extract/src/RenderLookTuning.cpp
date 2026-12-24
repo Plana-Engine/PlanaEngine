@@ -743,6 +743,8 @@ void RegisterToonPartsAndOutline(core::TypeBuilder<ToonComponent>& Builder) {
         .Range(0.0, 1.0)
         .Field("Shading.FaceSphericalNormalBlend", &Self::Shading, &render::ToonShadingParams::FaceSphericalNormalBlend)
         .Range(0.0, 1.0)
+        .Field("Shading.HairSphericalNormalBlend", &Self::Shading, &render::ToonShadingParams::HairSphericalNormalBlend)
+        .Range(0.0, 1.0)
         .Field("Shading.FaceCenterHeightM", &Self::Shading, &render::ToonShadingParams::FaceCenterHeightM)
         .Field("Shading.FaceRadiusM", &Self::Shading, &render::ToonShadingParams::FaceRadiusM)
         .AtLeast(0.001)

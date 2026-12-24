@@ -247,7 +247,7 @@ void Renderer::ImplState::FillToonGlobals(const FrameState& F, GpuSceneGlobals& 
     Globals.ToonFabricParams = core::Vec4{
         Toon.FabricSheenStrength,
         Toon.FabricRimDarkeningStrength,
-        0.0f,
+        Toon.HairSphericalNormalBlend,
         0.0f,
     };
     Globals.ToonSssTintAndStrength = core::Vec4{Toon.SssTint, Toon.SssStrength};

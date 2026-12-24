@@ -234,11 +234,14 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
     if (HasFaceFrame) {
         FaceForward = normalize(Instance.FaceForward.xyz);
         FaceRight = normalize(Instance.FaceRight.xyz);
-        if (IsFaceLike) {
+        if (IsFaceLike || Role == PartRoleHair) {
             float3 SphereOffset = S.CameraRelativePosition - Instance.FaceCenterAndRadius.xyz;
             float SphereOffsetLength = length(SphereOffset);
             if (SphereOffsetLength > 1e-4) {
-                float Blend = saturate(Globals.GetFaceSphericalNormalBlend());
+                const float Radius = Instance.FaceCenterAndRadius.w;
+                const float OnHead = 1.0 - smoothstep(Radius * 1.3, Radius * 2.6, SphereOffsetLength);
+                const float Blend = IsFaceLike ? saturate(Globals.GetFaceSphericalNormalBlend())
+                                               : Globals.GetHairSphericalNormalBlend() * OnHead;
                 N = normalize(lerp(N, SphereOffset / SphereOffsetLength, Blend));
             }
         }
@@ -386,7 +389,9 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
         float CenterSheen = pow(NdotV, 3.0) * Globals.GetFabricSheenStrength() * SheenMask;
         float EdgeDarken =
             1.0 - saturate(pow(1.0 - NdotV, 2.2) * Globals.GetFabricRimDarkening() * Control.SubResponseMask);
-        Diffuse = (Diffuse + SurfaceColor * (CenterSheen * lerp(0.40, 1.0, RampLit))) * EdgeDarken;
+        const float3 FiberColor = max(SurfaceColor, float3(0.05, 0.05, 0.05));
+        const float FacingLight = lerp(0.40, 1.0, RampLit) * smoothstep(-0.4, 1.0, NdotL);
+        Diffuse = (Diffuse + FiberColor * (CenterSheen * FacingLight)) * EdgeDarken;
     }
 
     float3 H = normalize(S.V + S.L);

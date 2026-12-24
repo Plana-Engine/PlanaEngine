@@ -298,6 +298,8 @@ struct ToonShadingParams {
     f32 HairSecondaryExponent = 40.0f;
     f32 HairSecondaryShiftRatio = -0.18f;
     f32 HairViewLockBlend = 0.30f;
+    // How far the shade of hair near the head follows the round of the head instead of each strand.
+    f32 HairSphericalNormalBlend = 0.0f;
 
     f32 EyeParallaxDepthUv = 0.012f;
     f32 EyeHighlightStrength = 1.4f;
