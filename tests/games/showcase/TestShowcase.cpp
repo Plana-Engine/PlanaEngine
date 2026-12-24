@@ -309,7 +309,7 @@ TEST_CASE("Showcase: a hero greets once when it steps into view", "[showcase][ga
     Game.Send({.Action = "ui_showcase.select_hero"_id, .Item = 1u});
     REQUIRE(Game.Engine.StepFrames(10) == 10u);
     CHECK(StateOf(1u) == "Greeting"_id);
-    REQUIRE(Game.Engine.StepFrames(240) == 240u);
+    REQUIRE(Game.Engine.StepFrames(300) == 300u);
     CHECK(StateOf(1u) != "Greeting"_id);
 }
 

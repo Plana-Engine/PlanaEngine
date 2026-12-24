@@ -705,22 +705,22 @@
   "text_styles": {
     "bar_muted": {
       "color": "ivory",
-      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "font": "game://ui/fonts/ShowcaseSansKR-Bold.ttf",
       "size_pixels": 18
     },
     "bar_number": {
       "color": "ivory",
-      "font": "game://ui/fonts/IBMPlexSansKR-Light.ttf",
+      "font": "game://ui/fonts/ShowcaseSansKR-Light.ttf",
       "size_pixels": 18
     },
     "bar_text": {
       "color": "ivory",
-      "font": "game://ui/fonts/IBMPlexSansKR-Light.ttf",
+      "font": "game://ui/fonts/ShowcaseSansKR-Light.ttf",
       "size_pixels": 18
     },
     "bar_text_on": {
       "color": "black",
-      "font": "game://ui/fonts/IBMPlexSansKR-Light.ttf",
+      "font": "game://ui/fonts/ShowcaseSansKR-Light.ttf",
       "size_pixels": 18
     },
     "bench_cost": {
@@ -730,43 +730,43 @@
     },
     "bench_cost_short": {
       "color": "bench_red",
-      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "font": "game://ui/fonts/ShowcaseSansKR-Bold.ttf",
       "size_pixels": 28
     },
     "bench_done": {
       "color": "bench_gold",
-      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "font": "game://ui/fonts/ShowcaseSansKR-Bold.ttf",
       "size_pixels": 28
     },
     "bench_hold": {
       "color": "bench_white",
-      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "font": "game://ui/fonts/ShowcaseSansKR-Bold.ttf",
       "size_pixels": 28
     },
     "bench_label": {
       "color": "bench_soft",
-      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "font": "game://ui/fonts/ShowcaseSansKR-Bold.ttf",
       "size_pixels": 26
     },
     "bench_label_on": {
       "color": "bench_white",
-      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "font": "game://ui/fonts/ShowcaseSansKR-Bold.ttf",
       "size_pixels": 26
     },
     "bench_name": {
       "color": "bench_white",
-      "font": "game://ui/fonts/IBMPlexSansKR-Light.ttf",
+      "font": "game://ui/fonts/ShowcaseSansKR-Light.ttf",
       "size_pixels": 46
     },
     "bench_note": {
       "color": "bench_soft",
-      "font": "game://ui/fonts/IBMPlexSansKR-Light.ttf",
+      "font": "game://ui/fonts/ShowcaseSansKR-Light.ttf",
       "line_height_factor": 1.55,
       "size_pixels": 25
     },
     "bench_place": {
       "color": "bench_gold",
-      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "font": "game://ui/fonts/ShowcaseSansKR-Bold.ttf",
       "size_pixels": 21
     },
     "bench_scrap": {
@@ -776,22 +776,22 @@
     },
     "bench_small": {
       "color": "bench_soft",
-      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "font": "game://ui/fonts/ShowcaseSansKR-Bold.ttf",
       "size_pixels": 22
     },
     "bench_stat": {
       "color": "bench_soft",
-      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "font": "game://ui/fonts/ShowcaseSansKR-Bold.ttf",
       "size_pixels": 23
     },
     "bench_title": {
       "color": "bench_white",
-      "font": "game://ui/fonts/IBMPlexSansKR-Light.ttf",
+      "font": "game://ui/fonts/ShowcaseSansKR-Light.ttf",
       "size_pixels": 60
     },
     "doc_field": {
       "color": "doc_pen",
-      "font": "game://ui/fonts/NanumPenScript-Regular.ttf",
+      "font": "game://ui/fonts/ShowcasePen-Regular.ttf",
       "size_pixels": 58
     },
     "doc_fine": {
@@ -811,18 +811,18 @@
     },
     "doc_pen": {
       "color": "doc_pen",
-      "font": "game://ui/fonts/NanumPenScript-Regular.ttf",
+      "font": "game://ui/fonts/ShowcasePen-Regular.ttf",
       "size_pixels": 46
     },
     "doc_pen_body": {
       "color": "doc_pen",
-      "font": "game://ui/fonts/NanumPenScript-Regular.ttf",
+      "font": "game://ui/fonts/ShowcasePen-Regular.ttf",
       "line_height_factor": 1.24,
       "size_pixels": 42
     },
     "doc_placeholder": {
       "color": "doc_pen_soft",
-      "font": "game://ui/fonts/NanumPenScript-Regular.ttf",
+      "font": "game://ui/fonts/ShowcasePen-Regular.ttf",
       "size_pixels": 46
     },
     "doc_print": {
@@ -877,7 +877,7 @@
     },
     "hero_label": {
       "color": "hero_soft",
-      "font": "game://ui/fonts/IBMPlexSansKR-Light.ttf",
+      "font": "game://ui/fonts/ShowcaseSansKR-Light.ttf",
       "size_pixels": 25
     },
     "hero_latin": {
@@ -919,12 +919,12 @@
     },
     "hero_small": {
       "color": "hero_soft",
-      "font": "game://ui/fonts/IBMPlexSansKR-Light.ttf",
+      "font": "game://ui/fonts/ShowcaseSansKR-Light.ttf",
       "size_pixels": 20
     },
     "hero_tab": {
       "color": "hero_soft",
-      "font": "game://ui/fonts/IBMPlexSansKR-Light.ttf",
+      "font": "game://ui/fonts/ShowcaseSansKR-Light.ttf",
       "size_pixels": 25
     },
     "hero_tab_on": {
@@ -934,13 +934,13 @@
     },
     "hero_text": {
       "color": "hero_white",
-      "font": "game://ui/fonts/IBMPlexSansKR-Light.ttf",
+      "font": "game://ui/fonts/ShowcaseSansKR-Light.ttf",
       "line_height_factor": 1.7,
       "size_pixels": 24
     },
     "hero_title": {
       "color": "hero_soft",
-      "font": "game://ui/fonts/IBMPlexSansKR-Light.ttf",
+      "font": "game://ui/fonts/ShowcaseSansKR-Light.ttf",
       "size_pixels": 24
     },
     "hero_value": {
@@ -950,43 +950,43 @@
     },
     "min_body": {
       "color": "min_text",
-      "font": "game://ui/fonts/IBMPlexSansKR-Light.ttf",
+      "font": "game://ui/fonts/ShowcaseSansKR-Light.ttf",
       "line_height_factor": 1.65,
       "size_pixels": 27
     },
     "min_label": {
       "color": "min_text",
-      "font": "game://ui/fonts/IBMPlexSansKR-Light.ttf",
+      "font": "game://ui/fonts/ShowcaseSansKR-Light.ttf",
       "size_pixels": 25
     },
     "min_label_on": {
       "color": "min_text",
-      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "font": "game://ui/fonts/ShowcaseSansKR-Bold.ttf",
       "size_pixels": 25
     },
     "min_menu": {
       "color": "min_text",
-      "font": "game://ui/fonts/IBMPlexSansKR-Light.ttf",
+      "font": "game://ui/fonts/ShowcaseSansKR-Light.ttf",
       "size_pixels": 40
     },
     "min_menu_on": {
       "color": "min_text",
-      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "font": "game://ui/fonts/ShowcaseSansKR-Bold.ttf",
       "size_pixels": 40
     },
     "min_name": {
       "color": "min_text",
-      "font": "game://ui/fonts/IBMPlexSansKR-Light.ttf",
+      "font": "game://ui/fonts/ShowcaseSansKR-Light.ttf",
       "size_pixels": 84
     },
     "min_small": {
       "color": "min_muted",
-      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "font": "game://ui/fonts/ShowcaseSansKR-Bold.ttf",
       "size_pixels": 20
     },
     "min_title": {
       "color": "min_text",
-      "font": "game://ui/fonts/IBMPlexSansKR-Light.ttf",
+      "font": "game://ui/fonts/ShowcaseSansKR-Light.ttf",
       "size_pixels": 132
     },
     "poster_amount": {
@@ -1006,7 +1006,7 @@
     },
     "poster_body": {
       "color": "yellow",
-      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "font": "game://ui/fonts/ShowcaseSansKR-Bold.ttf",
       "line_height_factor": 1.5,
       "size_pixels": 29
     },
@@ -1087,7 +1087,7 @@
     },
     "poster_level_note": {
       "color": "ivory",
-      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "font": "game://ui/fonts/ShowcaseSansKR-Bold.ttf",
       "size_pixels": 34
     },
     "poster_level_on": {
@@ -1152,17 +1152,17 @@
     },
     "poster_style": {
       "color": "black",
-      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "font": "game://ui/fonts/ShowcaseSansKR-Bold.ttf",
       "size_pixels": 22
     },
     "poster_style_on": {
       "color": "ivory",
-      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "font": "game://ui/fonts/ShowcaseSansKR-Bold.ttf",
       "size_pixels": 22
     },
     "poster_tag": {
       "color": "ivory",
-      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "font": "game://ui/fonts/ShowcaseSansKR-Bold.ttf",
       "size_pixels": 22
     },
     "poster_title": {
@@ -1208,7 +1208,7 @@
     },
     "scan_warn": {
       "color": "scan_ink",
-      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "font": "game://ui/fonts/ShowcaseSansKR-Bold.ttf",
       "size_pixels": 28
     },
     "wood_body": {
@@ -1224,7 +1224,7 @@
     },
     "wood_count": {
       "color": "wood_cream",
-      "font": "game://ui/fonts/IBMPlexSansKR-Bold.ttf",
+      "font": "game://ui/fonts/ShowcaseSansKR-Bold.ttf",
       "size_pixels": 24
     },
     "wood_small": {

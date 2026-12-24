@@ -1,12 +1,13 @@
-The fonts in this folder are unchanged copies, except that Gowun Batang only keeps the glyphs of KS X 1001 and ASCII, each under the SIL Open Font License 1.1 below.
+The fonts in this folder are copies, each under the SIL Open Font License 1.1 below.
+Gowun Batang, Showcase Sans KR and Showcase Pen only keep the Hangul syllables of KS X 1001, Latin letters and signs.
 
 GasoekOne-Regular.ttf
   Copyright 2022 The Gasoek Project Authors (https://github.com/JAMO-TYPEFACE/Gasoek)
 
-IBMPlexSansKR-Light.ttf, IBMPlexSansKR-Bold.ttf
+ShowcaseSansKR-Light.ttf, ShowcaseSansKR-Bold.ttf (a renamed cut of IBM Plex Sans KR)
   Copyright © 2017 IBM Corp. with Reserved Font Name "Plex"
 
-NanumPenScript-Regular.ttf
+ShowcasePen-Regular.ttf (a renamed cut of Nanum Pen Script)
   Copyright (c) 2010, NHN Corporation (http://www.nhncorp.com),
   with Reserved Font Name Nanum, Naver Nanum, NanumGothic, Naver 
   NanumGothic, NanumMyeongjo, Naver NanumMyeongjo, NanumBrush, Naver
