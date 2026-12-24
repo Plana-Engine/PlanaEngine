@@ -163,7 +163,7 @@ void Renderer::ImplState::AddGiLookupPass(const FrameState& F) {
             GiLookupPushConstants Push{};
             Push.GlobalsBindless = FrameBuffers.Globals.GetBindlessIndex(F.RingSlot);
             SetViewShape(Push, F);
-            Push.DepthBindless = Builder.ReadTexture(*F.PrepassDepth);
+            Push.DepthBindless = Builder.ReadTexture(Targets.PrepassDepth);
             Push.NormalRoughnessBindless = Builder.ReadTexture(Targets.PrepassNormalRoughness);
             ReadProbeGi(Builder);
             Builder.WriteOverColor(Targets.GiLookup);

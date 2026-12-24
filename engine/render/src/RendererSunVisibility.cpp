@@ -25,7 +25,7 @@ void Renderer::ImplState::AddSunVisibilityPasses(const FrameState& F) {
         F.ViewH,
         [&](RenderGraph::PassBuilder& Builder) {
             SunVisibilityPushConstants Push = Shared;
-            Push.DepthBindless = Builder.ReadTexture(*F.PrepassDepth);
+            Push.DepthBindless = Builder.ReadTexture(Targets.PrepassDepth);
             ReadRayHitGeometry(F, Builder);
             Builder.WriteOverColor(Targets.TracedSunVisibility);
             return Push;
@@ -38,7 +38,7 @@ void Renderer::ImplState::AddSunVisibilityPasses(const FrameState& F) {
         F.ViewH,
         [&](RenderGraph::PassBuilder& Builder) {
             SunVisibilityPushConstants Push = Shared;
-            Push.DepthBindless = Builder.ReadTexture(*F.PrepassDepth);
+            Push.DepthBindless = Builder.ReadTexture(Targets.PrepassDepth);
             Push.SourceBindless = Builder.ReadTexture(Targets.TracedSunVisibility);
             Builder.WriteOverColor(Targets.SunVisibility);
             return Push;

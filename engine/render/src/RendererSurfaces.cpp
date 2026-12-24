@@ -22,7 +22,7 @@ rhi::GraphicsPipelineDescription CustomLitDescription(bool Transparent, bool Has
         .FragmentConstants = PbrFragmentConstants(HasDebugViews),
         .ColorAttachmentFormats = {rhi::Format::RGBA16Float},
         .DepthAttachmentFormat = rhi::Format::D32Float,
-        .DepthWriteEnable = !Transparent,
+        .DepthWriteEnable = false,
         .AlphaBlendEnable = Transparent,
     };
     if (!Transparent) {
@@ -223,21 +223,15 @@ void Renderer::ImplState::AddDepthCopyPass(
 }
 
 void Renderer::ImplState::AddOpaquePass(FrameState& F) {
-    if (F.PrepassDepth != nullptr) {
-        // With the depth known, only the surface seen in a pixel is lit, whatever the draw order.
-        AddDepthCopyPass(F, "SceneDepthCopyPass", *F.PrepassDepth, *F.ViewportDepth);
-    }
+    // With the depth known, only the surface seen in a pixel is lit, whatever the draw order.
+    AddDepthCopyPass(F, "SceneDepthCopyPass", Targets.PrepassDepth, *F.ViewportDepth);
     Graph.AddPass(
         "HdrPbrAndSkyboxPass",
         [&](RenderGraph::PassBuilder& Builder) {
             Builder.WriteClearedColor(Targets.HdrSceneColor, core::Vec4{0.0f, 0.0f, 0.0f, 1.0f});
             Builder.WriteClearedColor(Targets.Velocity, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
-            if (F.PrepassDepth != nullptr) {
-                Builder.WriteOverDepth(*F.ViewportDepth);
-                Builder.ReadTexture(*F.PrepassDepth);
-            } else {
-                Builder.WriteClearedDepth(*F.ViewportDepth);
-            }
+            Builder.WriteOverDepth(*F.ViewportDepth);
+            Builder.ReadTexture(Targets.PrepassDepth);
             if (F.RunHairDepth) {
                 Builder.ReadTexture(Targets.ToonHairDepth);
             }
@@ -348,7 +342,7 @@ void Renderer::ImplState::AddToonSeeThroughPass(FrameState& F) {
         "ToonSeeThroughPass",
         [&](RenderGraph::PassBuilder& Builder) {
             Builder.WriteOverColor(Targets.HdrSceneColor);
-            Builder.WriteOverDepth(*F.PrepassDepth);
+            Builder.WriteOverDepth(Targets.PrepassDepth);
             if (F.RunFaceDepth) {
                 Builder.ReadTexture(Targets.ToonFaceDepth);
             }
@@ -462,9 +456,7 @@ void Renderer::ImplState::AddTransparentSurfacePass(FrameState& F, std::vector<E
                 Builder.ReadTexture(Targets.ScreenReflection[AccumulatedReflectionIndex(RenderedFrames)]);
                 Builder.ReadTexture(*F.ReflectionDepth);
             }
-            if (F.PrepassDepth != nullptr) {
-                Builder.ReadTexture(*F.PrepassDepth);
-            }
+            Builder.ReadTexture(Targets.PrepassDepth);
             if (F.RunHairDepth) {
                 Builder.ReadTexture(Targets.ToonHairDepth);
             }
