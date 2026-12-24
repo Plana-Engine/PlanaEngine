@@ -125,13 +125,31 @@ Other tips:
 | Branch | What it is |
 |---|---|
 | `next-round11`, `next-handoff` | older tip of the main line; the main line with this folder on top |
-| `next-lamp-penumbra-kept` | Parked: lamp shadows that widen with distance (PCSS, from the size of the source mesh). 0.06 to 0.18 ms at night for under 0.5% of the pixels; advised against, the owner has not decided. |
+| `next-lamp-penumbra-kept` | Parked: lamp shadows that widen with distance (PCSS, from the size of the source mesh). 0.06 to 0.18 ms at night for under 0.5% of the pixels; advised against and left out. |
 | `next-shadow-cache-kept` | Parked: cached layer for still casters in local lights. |
-| `parked-relief-prototype` | Parked: relief (parallax) on bricks. A prototype, put off for its cost. |
+| `next-relief-kept` | Prototype of round 26 on `next-main2-b`: relief (parallax occlusion) on bricks. At most 0.06 ms, no more flicker while walking. Recommended; the owner has not decided. Real change: a material field for the depth in meters (not `custom_params`), height in the base color's alpha made by the content script, dirt 0.5 to 0.35 so that brightness stays. |
+| `parked-relief-prototype` | The first try of the same, replaced by `next-relief-kept`. |
 | `parked-alpha-coverage` | Parked: minified alpha masks as coverage. No visible gain. |
 | `next-normal-variance-port`, `normal-variance` | Parked: wider cooked roughness from normal map mips. Needs a recook; not approved. |
 | `next-area-graph`, `next-glass-layer`, `tmp-everything`, `tmp-panel-color` | Earlier states of A before the port to the split renderer. For lookup only. |
 | `city-alley` | The first alley scene. Most of it is in main. |
+
+## Port to main at the pull request slot
+
+From the coordinator, 2026-12-24 15:07 UTC.
+Port once, when #1131 (water ripples), #1123 (GPU upload) and #1137 are all in
+main; the coordinator says when.
+
+- #1137 against B: text conflicts only in `engine/render/src/Renderer.cpp` and `tools/cooker/src/GltfCookJob.h`.
+- It changes `content/prefabs/lookdev_night/lights.prefab.json` (deep navy sky, approved by the owner).
+  Of the five goldens
+  only `lookdev_night_face` should change: record that one again and check the other four by rendering them.
+- Scene colour is limited to the 16-bit float range (`LimitToSceneColorRange`): use it where glass, panels and rough
+  reflections write HDR.
+- `DistributionGgx` no longer clamps its denominator, so very smooth surfaces get brighter highlights: check puddles, glass
+  and chrome for sparkle and reflection noise.
+- The skybox has no brightness floor of 0.1 any more: compare the alley's night sky and, if it is darker, set the scene's own
+  sky brightness (deep navy).
 
 ## Before the pull requests
 
@@ -194,7 +212,8 @@ New ranking (round 22, by eye, seven cameras by day and night and the ends of th
 3. Lamp shadows are equally sharp near and far from what casts them.
    Tried in round 25, see `next-lamp-penumbra-kept`: advised against.
 4. The cross streets end after one house on each side.
-5. Surfaces look flat up close (postponed relief).
+5. Surfaces look flat up close.
+   Prototype in round 26, see `next-relief-kept`: recommended.
 
 End walls cost about 0.07 ms at night (shadows and geometry).
 
