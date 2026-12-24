@@ -227,6 +227,10 @@ def sidewalks():
         while z < ALLEY_NEAR_Z - 0.01:
             part.box("concrete", (kerb0, -0.08, z + 0.006), (kerb1, KERB_HEIGHT_M + 0.006, z + 0.894), 0.6)
             z += 0.9
+        # Across the ends, where the pavement meets the streets.
+        end0, end1 = sorted((side * (HALF_ROAD_M + 0.146), side * HALF_ALLEY_M))
+        for z in (ALLEY_FAR_Z, ALLEY_NEAR_Z - 0.14):
+            part.box("concrete", (end0, -0.08, z), (end1, KERB_HEIGHT_M + 0.006, z + 0.14), 0.6)
     return part
 
 
