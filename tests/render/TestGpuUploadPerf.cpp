@@ -177,6 +177,8 @@ void MeasureUploads(u32 Width, u32 Height, bool Paced) {
         test::MakeGpuSceneConfig("plana-upload-perf", "engine://scenes/lookdev_day.scene.json", Width, Height);
     Config.EnableGpuValidation = false;
     Config.EnableHotReload = false;
+    // As in a window: a frame uploads only what its budget allows, where the deterministic clock uploads everything.
+    Config.DeterministicClock = false;
     runtime::Runtime Engine;
     if (!Engine.Initialize(Config)) {
         PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping GPU upload timing");
