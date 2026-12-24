@@ -26,8 +26,8 @@
           "angle_deg": 30,
           "speed_mps": {
             "random": [
-              25,
-              62
+              10,
+              60
             ]
           }
         },
@@ -35,8 +35,8 @@
           "type": "Size",
           "m": {
             "random": [
-              0.05,
-              0.13
+              0.03,
+              0.2
             ]
           }
         }
@@ -819,7 +819,7 @@
         "type": "Sprite",
         "blend_mode": "Additive",
         "sort_priority": 0,
-        "emissive_nits": 15,
+        "emissive_nits": 9,
         "texture": "engine://particles/textures/arcane_dust_8x8",
         "flipbook": {
           "columns": 8,
@@ -947,16 +947,16 @@
           "color": {
             "random": [
               [
-                0.44,
-                0.45,
-                0.48,
-                0.085
+                0.4,
+                0.42,
+                0.46,
+                0.16
               ],
               [
-                0.64,
-                0.64,
+                0.6,
+                0.62,
                 0.66,
-                0.17
+                0.34
               ]
             ]
           }

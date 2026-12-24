@@ -252,6 +252,78 @@
           }
         }
       ]
+    },
+    {
+      "name": "contact",
+      "max_particles": 1,
+      "spawn": {
+        "burst_count": 1
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 0.17
+        },
+        {
+          "type": "Size",
+          "m": 6.0
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "sort_priority": 6,
+        "emissive_nits": 260,
+        "texture": "engine://particles/textures/arcane_burst_flash_4x4",
+        "flipbook": {
+          "columns": 4,
+          "rows": 4,
+          "frames_per_sec": 75,
+          "random_start_frame": false
+        }
+      },
+      "update": [
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [
+                0,
+                0.8
+              ],
+              [
+                1,
+                1.2
+              ]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [
+                  1,
+                  1,
+                  1,
+                  1
+                ]
+              ],
+              [
+                1,
+                [
+                  1,
+                  1,
+                  1,
+                  1
+                ]
+              ]
+            ]
+          }
+        }
+      ]
     }
   ]
 }
