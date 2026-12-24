@@ -196,10 +196,10 @@ struct LauncherWindow::ImplState {
     // What the window shows until the page covers it.
     static void PaintOpeningText(HWND Window) {
         PAINTSTRUCT Paint{};
-        const HDC Canvas = BeginPaint(Window, &Paint);
+        HDC Canvas = BeginPaint(Window, &Paint);
         RECT Area{};
         GetClientRect(Window, &Area);
-        const HFONT Font = CreateFontW(
+        HFONT Font = CreateFontW(
             -Area.bottom / 36,
             0,
             0,
@@ -215,7 +215,7 @@ struct LauncherWindow::ImplState {
             DEFAULT_PITCH,
             L"Malgun Gothic"
         );
-        const HGDIOBJ Previous = SelectObject(Canvas, Font);
+        HGDIOBJ Previous = SelectObject(Canvas, Font);
         SetBkMode(Canvas, TRANSPARENT);
         SetTextColor(Canvas, OpeningTextColor);
         DrawTextW(Canvas, L"프라나 엔진을 여는 중입니다", -1, &Area, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
@@ -266,6 +266,7 @@ struct LauncherWindow::ImplState {
         DwmSetWindowAttribute(Window, DWMWA_WINDOW_CORNER_PREFERENCE, &Corners, sizeof(Corners));
         const MARGINS Shadow{.cxLeftWidth = 0, .cxRightWidth = 0, .cyTopHeight = 0, .cyBottomHeight = 1};
         DwmExtendFrameIntoClientArea(Window, &Shadow);
+        // Before WebView2 starts: in a window that is hidden then, its page stays invisible for good.
         ShowWindow(Window, SW_SHOW);
         SetForegroundWindow(Window);
         UpdateWindow(Window);
