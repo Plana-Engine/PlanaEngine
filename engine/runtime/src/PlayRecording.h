@@ -4,6 +4,7 @@
 #include <string>
 #include <vector>
 
+#include "OtherPlayersTickLog.h"
 #include "plana/core/Json.h"
 #include "plana/core/Result.h"
 #include "plana/core/StringId.h"
@@ -22,6 +23,7 @@ struct RecordedStart {
     std::vector<std::string> UiScreens;
     core::Json Tuning = core::Json::MakeObject();
     u64 WorldSeed = 0;
+    u32 LocalPlayers = 1;
     core::StringId GameState;
 };
 
@@ -44,6 +46,7 @@ struct UnrepeatedChange {
 struct PlayRecording {
     RecordedStart Start;
     InputTickLog Ticks;
+    OtherPlayersTickLog OtherPlayerTicks;
     std::vector<RepeatedChange> RepeatedChanges;
     std::vector<UnrepeatedChange> UnrepeatedChanges;
     f64 FixedTimestepSec = 0.0;
