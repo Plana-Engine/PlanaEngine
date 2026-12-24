@@ -31,7 +31,7 @@ Full suite with option 2: the same 4 of 1533 fail as before.
 Of the images only lookdev_day_medium, its fxaa and taa
 versions and lookdev_night_face move, all in the approved five; the pick covers these new pictures.
 Known limit: with the sun at the side the shade on chest and face can look like patches.
-A fix is prepared as pictures only.
+It is left to the toon thread.
 Tried and dropped: no key light at all on the far side (black at night where nothing else lights it), the shade color of
 the file as MToon uses it (white in this sample, so no change), half strength before the light cap (the cap undoes it).
 `tools/sunset.py` makes the scenes with the sun in front, beside and behind; `tools/roundcap4.py` captures them.
@@ -90,11 +90,19 @@ half top level (0.11); the top level is relative to the camera, so it cannot be 
 
 1. Rough reflections (High only) leave faint dots on plaster and broken thin edges, against every pixel traced.
    In work on `next-rough-ray-noise`.
-   Also: patches in the far side shade, see 15cd593ed.
+   
 2. Lamp shadows have the same soft edge near and far from the object, and a faint ripple at 4x zoom.
 3. A thin bright line at the shore of puddles; it is there with every pixel traced, so look at the material.
 4. The mesh of air conditioners sparkles in motion.
 5. Far reflections of rough maps would need a roughness mip bake and a recook.
+
+The polishing rounds cover the scene only (agreed 2026-12-24 04:27 UTC): lighting, shadows, reflections, materials, image
+quality, GPU time.
+Of toon characters only the approved commits go into the bundles.
+Gaps for the later toon thread:
+
+- With the sun at the side, the far side shade on chest and face can look like patches (15cd593ed).
+- The sample character has no face SDF texture, so its face shade follows the mesh normals.
 
 ## Rebuilding the alley captures
 
