@@ -1,6 +1,6 @@
 #include <algorithm>
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
-#include <catch2/matchers/catch_matchers_floating_point.hpp>
 #include <optional>
 #include <string>
 #include <utility>
@@ -295,8 +295,8 @@ TEST_CASE("Showcase: a voice line is read out and moves the face", "[showcase][g
     LookAtHero([](const HeroComponent& Hero, const anim::ExpressionComponent& Face) {
         const HeroLine& Line = Hero.Lines[2];
         REQUIRE(Line.Relaxed > 0.0f);
-        CHECK_THAT(Face.RelaxedWeight, Catch::Matchers::WithinAbs(Line.Relaxed, 0.02));
-        CHECK_THAT(Face.HappyWeight, Catch::Matchers::WithinAbs(Line.Happy, 0.02));
+        CHECK(Face.RelaxedWeight == Catch::Approx(Line.Relaxed).margin(0.02));
+        CHECK(Face.HappyWeight == Catch::Approx(Line.Happy).margin(0.02));
         CHECK(Face.AaWeight == 0.0f);
     });
 }
