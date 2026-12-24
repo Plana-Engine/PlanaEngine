@@ -329,3 +329,96 @@ TEST_CASE("Commands edits that break the component rules change nothing and fail
     CHECK(Messages[0].find("DepthOfField needs Camera") != std::string::npos);
 #endif
 }
+
+namespace {
+
+template <typename SelfType>
+[[nodiscard]] const core::TypeDescriptor& DescribeEmptyType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<SelfType>("Test type").Build();
+    return Descriptor;
+}
+
+namespace engine_side {
+
+struct NameClashComponent {
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        return DescribeEmptyType<NameClashComponent>();
+    }
+};
+struct NameClashResource {
+    static constexpr std::string_view ResourceName = "NameClash";
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        return DescribeEmptyType<NameClashResource>();
+    }
+};
+struct NameClashParams {
+    static constexpr std::string_view TuningName = "name_clash";
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        return DescribeEmptyType<NameClashParams>();
+    }
+};
+struct NameClashRequest {
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        return DescribeEmptyType<NameClashRequest>();
+    }
+};
+
+}  // namespace engine_side
+
+namespace game_side {
+
+struct NameClashComponent {
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        return DescribeEmptyType<NameClashComponent>();
+    }
+};
+struct NameClashResource {
+    static constexpr std::string_view ResourceName = "NameClash";
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        return DescribeEmptyType<NameClashResource>();
+    }
+};
+struct NameClashParams {
+    static constexpr std::string_view TuningName = "name_clash";
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        return DescribeEmptyType<NameClashParams>();
+    }
+};
+struct NameClashRequest {
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType() {
+        return DescribeEmptyType<NameClashRequest>();
+    }
+};
+
+}  // namespace game_side
+
+}  // namespace
+
+TEST_CASE("A game type with the name of an engine type is refused in every build", "[world][ecs][guardrails]") {
+    std::vector<std::string> Messages;
+    core::SetAssertionHandler([&Messages](const core::AssertionInfo& Info) {
+        Messages.emplace_back(Info.Message);
+        return core::AssertionAction::Ignore;
+    });
+    const core::ScopeExit RestoreHandler([] {
+        core::ResetAssertionHandler();
+    });
+    const test::ScopedConsoleSilence Silence;
+
+    world::World Target;
+    Target.RegisterComponent<engine_side::NameClashComponent>();
+    Target.RegisterGameResource<engine_side::NameClashResource>();
+    Target.RegisterTuning<engine_side::NameClashParams>();
+    Target.RegisterRequest<engine_side::NameClashRequest>();
+    REQUIRE(Messages.empty());
+
+    Target.RegisterComponent<game_side::NameClashComponent>();
+    Target.RegisterGameResource<game_side::NameClashResource>();
+    Target.RegisterTuning<game_side::NameClashParams>();
+    Target.RegisterRequest<game_side::NameClashRequest>();
+    REQUIRE(Messages.size() == 4u);
+    CHECK(Messages[0].starts_with("component name 'NameClash' "));
+    CHECK(Messages[1].starts_with("game resource name 'NameClash' "));
+    CHECK(Messages[2].starts_with("tuning name 'name_clash' "));
+    CHECK(Messages[3].starts_with("request or message name 'NameClashRequest' "));
+}

@@ -417,6 +417,7 @@ namespace {
 
 [[nodiscard]] std::shared_ptr<const InputNameCatalog> MakeNameCatalog(const InputBindingsParams& Bindings) {
     auto Catalog = std::make_shared<InputNameCatalog>();
+    Catalog->Actions.insert(OptionalCharacterActions.begin(), OptionalCharacterActions.end());
     for (const InputContextBindings& Context : Bindings.Contexts | std::views::values) {
         for (const core::StringId ActionName : Context.Actions | std::views::keys) {
             Catalog->Actions.insert(ActionName);

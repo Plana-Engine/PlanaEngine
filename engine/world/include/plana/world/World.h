@@ -409,9 +409,10 @@ public:
         SetResource(ResourceType{});
         const std::type_index Key(typeid(ResourceType));
         for (const GameResourceSlot& Slot : GameResources) {
-            PLANA_ASSERT(
+            PLANA_VERIFY(
                 Slot.Type == Key || Slot.Descriptor->Name != Descriptor.Name,
-                "two game resources share one name"
+                "game resource name '{}' is registered under two C++ types: rename one",
+                Descriptor.Name
             );
             if (Slot.Type == Key) {
                 return;
@@ -644,9 +645,10 @@ private:
         static_assert(core::TypeName<TuningType>().ends_with("Params"), "a tuning type is named <Name>Params");
         const std::type_index Key(typeid(TuningType));
         for (const TuningSlot& Slot : Tunings) {
-            PLANA_ASSERT(
+            PLANA_VERIFY(
                 Slot.Type == Key || Slot.Name != std::string_view(TuningType::TuningName),
-                "two tuning resources share one TuningName"
+                "tuning name '{}' is registered under two C++ types: rename one",
+                TuningType::TuningName
             );
             if (Slot.Type == Key) {
                 return;
@@ -701,9 +703,9 @@ private:
         const core::StringId NameId = ComponentNameId<ComponentType>();
         if (const auto Found = PoolsByName.find(NameId); Found != PoolsByName.end()) {
             IComponentPool& Existing = *Pools[Found->second];
-            PLANA_ASSERT(
+            PLANA_VERIFY(
                 Existing.GetCppType() == std::type_index(typeid(ComponentType)),
-                "component name '{}' is registered under two C++ types",
+                "component name '{}' is registered under two C++ types: rename one",
                 Existing.GetTypeDescriptor().Name
             );
             return static_cast<ComponentPool<ComponentType>&>(Existing);
@@ -1002,9 +1004,10 @@ private:
             Queue = std::make_unique<EventQueue<EventType>>();
             auto& ByName = Queue->IsMessage ? MessageQueuesByName : RequestQueuesByName;
             const core::StringId NameId = core::StringId::FromText(Queue->Descriptor->Name);
-            PLANA_ASSERT(
+            PLANA_VERIFY(
                 !ByName.contains(NameId),
-                "Duplicate request or message descriptor name registered under a different C++ type"
+                "request or message name '{}' is registered under two C++ types: rename one",
+                Queue->Descriptor->Name
             );
             ByName.emplace(NameId, Queue.get());
         }
