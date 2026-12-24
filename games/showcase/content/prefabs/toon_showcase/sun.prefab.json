@@ -26,12 +26,12 @@
           "ramp_skin_deep_shadow_tint": [0.72, 0.56, 0.7],
           "ramp_skin_shadow_tint": [0.86, 0.7, 0.77],
           "shading_ambient_scale": 0.7,
-          "shading_face_shaped_shade_blend": 1.0,
           "shading_fabric_fiber_ratio": 0.06,
           "shading_fabric_rim_darkening_strength": 0.15,
           "shading_fabric_sheen_strength": 0.6,
-          "shading_hair_specular_strength": 0.34,
+          "shading_face_shaped_shade_blend": 1.0,
           "shading_hair_specular_strand_split": 0.8,
+          "shading_hair_specular_strength": 0.34,
           "shading_hair_spherical_blend": 0.85,
           "shading_hair_spherical_normal_blend": 0.65,
           "shading_hair_view_lock_blend": 0.45,
@@ -45,6 +45,7 @@
           "shading_rim_shadow_side_scale": 0.9,
           "shading_rim_strength": 1.5,
           "shading_rim_width_pixels": 3.2,
+          "shading_skin_cool_light_warming": 1.0,
           "shading_sss_strength": 0.12
         }
       }

@@ -54,7 +54,7 @@
               "color": [0.8, 0.86, 1],
               "ev100": 4.7,
               "height": 38,
-              "illuminance_lux": 40,
+              "illuminance_lux": 60,
               "side": -48,
               "sky_luminance_nits": 9,
               "sky_texture_path": "game://materials/toon_showcase/sky_night/sky_night",

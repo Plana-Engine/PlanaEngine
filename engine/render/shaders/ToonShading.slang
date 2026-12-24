@@ -177,6 +177,7 @@ float3 EvaluateToonHairSpecular(GpuSceneGlobals Globals, GpuInstanceData Instanc
     float3 Strand = LocalStrand;
     float StrandShift = 0.0;
     float StrandShine = 1.0;
+    float EdgeSoftness = 0.35;
 
     if (HasFaceFrame) {
         HeadUp = normalize(cross(FaceRight, FaceForward));
@@ -192,10 +193,11 @@ float3 EvaluateToonHairSpecular(GpuSceneGlobals Globals, GpuInstanceData Instanc
 
         const float Split = Globals.GetHairSpecularStrandSplit();
         const float Around = atan2(dot(HeadOffset, FaceRight), dot(HeadOffset, FaceForward));
-        const float Lock = StrandNoise(Around * 14.0 + 64.0);
-        const float Fiber = StrandNoise(Around * 38.0 + 256.0);
-        StrandShift = (Lock - 0.5 + (Fiber - 0.5) * 0.3) * 0.26 * Split;
-        StrandShine = lerp(1.0, smoothstep(0.15, 0.75, Lock * 0.7 + Fiber * 0.3) * 1.35, Split);
+        const float Lock = StrandNoise(Around * 9.0 + 64.0);
+        const float Tooth = 1.0 - abs(frac(Around * 12.0 + Lock * 2.6) * 2.0 - 1.0);
+        StrandShift = (Lock - 0.5) * 0.20 * Split;
+        StrandShine = lerp(1.0, (0.50 + 0.75 * Tooth) * lerp(0.65, 1.2, Lock), Split);
+        EdgeSoftness = lerp(EdgeSoftness, 0.08, Split);
     }
 
     float ControlShift = Control.HasControlMap ? ((Control.SpecularThreshold - 0.5) * 0.16) : 0.0;
@@ -207,7 +209,7 @@ float3 EvaluateToonHairSpecular(GpuSceneGlobals Globals, GpuInstanceData Instanc
     float Lobe1 = pow(sqrt(saturate(1.0 - TdotH1 * TdotH1)), max(Globals.ToonHairSpecularParams.y, 1.0)) *
                   smoothstep(-1.0, 0.0, TdotH1) * StrandShine;
     float Lobe2 = pow(sqrt(saturate(1.0 - TdotH2 * TdotH2)), max(Globals.ToonHairSpecularParams2.y, 1.0));
-    float AngelRing = smoothstep(0.20, 0.90, Lobe1);
+    float AngelRing = smoothstep(0.55 - EdgeSoftness, 0.55 + EdgeSoftness, Lobe1);
     float HairPeak = max(S.BaseColor.r, max(S.BaseColor.g, S.BaseColor.b));
     float3 RingColor = lerp(float3(1.0, 1.0, 1.0), S.BaseColor / max(HairPeak, 1e-3), 0.5);
     float PolarityGate = lerp(0.30, 1.0, RampLit) * smoothstep(-0.25, 0.35, NdotL);
@@ -231,6 +233,11 @@ float ToonLightMax(GpuSceneGlobals Globals) {
     return Globals.ToonLightLimitParams.x * DisplayWhiteLight / SceneExposure(Globals);
 }
 
+// Blue light turns skin gray, so skin gets back a share of the red and green that a cool light lacks.
+float3 WarmCoolLight(float3 Light, float Share) {
+    return Light + max(Light.b - Light.rgb, 0.0) * float3(1.0, 0.6, 0.0) * Share;
+}
+
 float InsideTriangle(float2 P, float2 A, float2 B, float2 C, float Soft) {
     const float2 Ab = normalize(B - A);
     const float2 Bc = normalize(C - B);
@@ -252,9 +259,9 @@ float AverageFaceSdf(float3 HeadOffset, float LightSide, float3 FaceForward, flo
     const float3 P = float3(dot(HeadOffset, FaceRight) * LightSide, dot(HeadOffset, FaceUp),
                             dot(HeadOffset, FaceForward)) / ModelScale;
     float LimitDegrees = 90.0 + degrees(atan2(P.x, max(P.z - 0.012, 1e-4))) * 0.78;
-    // Brow, nose side and lips bend the edge, which a round head would draw as a straight line down the face.
+    // Brow, eye and lips bend the edge, which a round head would draw as a straight line down the face.
     LimitDegrees += 7.0 * smoothstep(-0.02, 0.02, P.y) - 9.0 * Bump(P.y, -0.032, 0.014) +
-                    10.0 * Bump(P.y, -0.080, 0.013) - 8.0 * Bump(P.x, -0.006, 0.0055) * Bump(P.y, -0.062, 0.010);
+                    10.0 * Bump(P.y, -0.073, 0.013);
     const float Triangle = InsideTriangle(P.xy, float2(-0.013, -0.039), float2(-0.052, -0.035),
                                           float2(-0.031, -0.079), 0.006);
     LimitDegrees = lerp(LimitDegrees, max(LimitDegrees, 82.0), Triangle);
@@ -557,6 +564,11 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
 
     float3 AmbientLight = Irradiance * Globals.ToonLightParams.y;
     float3 DirectLight = SunRadiance * (KeyVisibility * Globals.ToonLightParams.x / Pi);
+
+    if (Role == PartRoleFace || Role == PartRoleSkin) {
+        DirectLight = WarmCoolLight(DirectLight, Globals.GetSkinCoolLightWarming());
+        AmbientLight = WarmCoolLight(AmbientLight, Globals.GetSkinCoolLightWarming());
+    }
 
     float3 TotalLight = DirectLight + AmbientLight;
     float TotalPeak = max(TotalLight.r, max(TotalLight.g, TotalLight.b));
