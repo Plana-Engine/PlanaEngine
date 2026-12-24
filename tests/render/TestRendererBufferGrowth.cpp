@@ -53,14 +53,16 @@ namespace {
 // A flat square of Side x Side vertices, 1 m wide, facing +Z.
 [[nodiscard]] asset::MeshAssetData MakeSquare(u32 Side) {
     asset::MeshAssetData Mesh;
-    const auto Step = 1.0f / static_cast<f32>(Side - 1u);
+    const f32 Step = 1.0f / static_cast<f32>(Side - 1u);
     for (u32 Vertex = 0; Vertex < Side * Side; ++Vertex) {
-        const f32 U = static_cast<f32>(Vertex % Side) * Step;
-        const f32 V = static_cast<f32>(Vertex / Side) * Step;
+        const u32 Column = Vertex % Side;
+        const u32 Row = Vertex / Side;
+        const f32 U = static_cast<f32>(Column) * Step;
+        const f32 V = static_cast<f32>(Row) * Step;
         Mesh.Vertices.push_back(
             asset::PbrStaticVertex{.Position = {U - 0.5f, V - 0.5f, 0.0f}, .Normal = {0.0f, 0.0f, 1.0f}, .Uv0 = {U, V}}
         );
-        if (Vertex % Side + 1u < Side && Vertex / Side + 1u < Side) {
+        if (Column + 1u < Side && Row + 1u < Side) {
             for (const u32 Offset : {0u, 1u, Side, 1u, Side + 1u, Side}) {
                 Mesh.Indices.push_back(Vertex + Offset);
             }

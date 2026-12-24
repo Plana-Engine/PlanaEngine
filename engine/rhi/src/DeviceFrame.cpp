@@ -107,9 +107,10 @@ void RecordFullBarrier(VkCommandBuffer Command) {
     vkCmdPipelineBarrier2(Command, &Dependency);
 }
 
-[[nodiscard]] bool OpenPreFrameBatch(DeviceImplState& State) {
+// Null when Vulkan refuses it.
+[[nodiscard]] VkCommandBuffer GetOpenPreFrameCommands(DeviceImplState& State) {
     if (State.OpenPreFrameBatch.has_value()) {
-        return true;
+        return State.PreFrameBatches[*State.OpenPreFrameBatch].Command;
     }
     const u64 CompletedTimelineValue = State.GetCompletedTimelineValue();
     auto Free = std::ranges::find_if(State.PreFrameBatches, [&](const PreFrameBatch& Batch) {
@@ -119,15 +120,15 @@ void RecordFullBarrier(VkCommandBuffer Command) {
         PreFrameBatch Batch{};
         if (!CreateCommands(State, Batch.Pool, Batch.Command)) {
             vkDestroyCommandPool(State.LogicalDevice, Batch.Pool, nullptr);
-            return false;
+            return VK_NULL_HANDLE;
         }
         Free = State.PreFrameBatches.insert(State.PreFrameBatches.end(), Batch);
     }
     if (vkResetCommandPool(State.LogicalDevice, Free->Pool, 0) != VK_SUCCESS || !BeginOneTimeCommands(Free->Command)) {
-        return false;
+        return VK_NULL_HANDLE;
     }
     State.OpenPreFrameBatch = static_cast<usize>(std::distance(State.PreFrameBatches.begin(), Free));
-    return true;
+    return Free->Command;
 }
 
 // Ends the open batch, which then goes out with the next submit. Null when nothing was recorded.
@@ -171,7 +172,7 @@ void RecordFullBarrier(VkCommandBuffer Command) {
     }
 
     std::vector<VkCommandBufferSubmitInfo> Commands;
-    for (const VkCommandBuffer Command : {ClosePreFrameBatch(State), FrameCommand}) {
+    for (VkCommandBuffer Command : {ClosePreFrameBatch(State), FrameCommand}) {
         if (Command != VK_NULL_HANDLE) {
             Commands.push_back({.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_SUBMIT_INFO, .commandBuffer = Command});
         }
@@ -268,10 +269,13 @@ VkSemaphore CreateBinarySemaphore(const DeviceImplState& State) {
 
 bool Device::RecordBeforeFrame(const std::function<void(CommandList&)>& RecordFunction) {
     PLANA_PROFILE_SCOPE("Rhi::RecordBeforeFrame");
-    if (!IsInitialized() || Impl->DeviceLost || !RecordFunction || !OpenPreFrameBatch(*Impl)) {
+    if (!IsInitialized() || Impl->DeviceLost || !RecordFunction) {
         return false;
     }
-    const VkCommandBuffer Native = Impl->PreFrameBatches[*Impl->OpenPreFrameBatch].Command;
+    VkCommandBuffer Native = GetOpenPreFrameCommands(*Impl);
+    if (Native == VK_NULL_HANDLE) {
+        return false;
+    }
     CommandList Command(*this, Native);
     RecordFunction(Command);
     RecordFullBarrier(Native);

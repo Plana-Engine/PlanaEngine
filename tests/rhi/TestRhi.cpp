@@ -421,7 +421,7 @@ TEST_CASE("RHI uploads go out with the next frame without a wait, in the order t
     REQUIRE(Output.back() == 7u);
 
     // Loading far more than a frame's worth hands the copies to the GPU before staging memory piles up.
-    const std::vector<plana::u8> Large(48u * 1024u * 1024u, 0u);
+    const std::vector<plana::u8> Large(48ULL * 1024ULL * 1024ULL, 0u);
     const plana::rhi::BufferHandle LargeDestination = Device.CreateBuffer(
         plana::rhi::BufferDescription{
             .SizeBytes = Large.size(),
