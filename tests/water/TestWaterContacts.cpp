@@ -96,7 +96,7 @@ TEST_CASE("A body that drops into water splashes once", "[water][physics][runtim
     Game.GetWorld().AddOrReplace<water::WaterSplashComponent>(
         Game.Pool,
         water::WaterSplashComponent{
-            .Prefab = core::PrefabPath("engine://prefabs/preview_stage/floor.prefab.json"),
+            .Prefab = core::PrefabPath("engine://editor/prefabs/preview_stage/floor.prefab.json"),
             .MinDropSpeedMps = 2.0f,
         }
     );
@@ -141,7 +141,7 @@ TEST_CASE("The limbs of a ragdoll make waves, and it splashes once", "[water][ph
     World.AddOrReplace<water::WaterSplashComponent>(
         Pool,
         water::WaterSplashComponent{
-            .Prefab = core::PrefabPath("engine://prefabs/preview_stage/floor.prefab.json"),
+            .Prefab = core::PrefabPath("engine://editor/prefabs/preview_stage/floor.prefab.json"),
             .MinDropSpeedMps = 0.5f,
         }
     );
