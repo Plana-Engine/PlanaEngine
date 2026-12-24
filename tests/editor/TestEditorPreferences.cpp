@@ -209,7 +209,7 @@ TEST_CASE("Help text splits into topics and names the keys a person uses", "[edi
 
 TEST_CASE("The engine help names only keys the Editor has", "[editor][preferences]") {
     const std::vector<u8> Bytes =
-        test::ValueOf(platform::ReadFileBytes(test::GetContentDirectory() / "ui" / "editor" / "help.md"));
+        test::ValueOf(platform::ReadFileBytes(test::GetContentDirectory() / "editor" / "ui" / "help.md"));
     const std::string Text(Bytes.begin(), Bytes.end());
     const std::vector<editor::HelpTopic> Topics = editor::ParseHelpTopics(Text);
     CHECK(Topics.size() >= 5u);

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""Checks the UI string tables of the engine content (content/localization/engine_<language>.json) and of every game
-(localization/<language>.json). Run by CTest `plana_localization_check`; standard library only.
+"""Checks the UI string tables of the engine content (content/localization/engine_<language>.json), of the Editor
+(content/editor/localization/<language>.json) and of every game (localization/<language>.json).
+Run by CTest `plana_localization_check`; standard library only.
 
     python3 -B scripts/check/check_localization.py            # the engine content and every games/<name>/
     python3 -B scripts/check/check_localization.py --quiet    # errors only
@@ -68,10 +69,14 @@ def merge_tables(engine_tables, game_tables):
     return merged
 
 
-def walk_files(directories):
+def walk_files(directories, skipped=""):
     for directory in directories:
         for folder, folder_names, file_names in os.walk(directory):
-            folder_names[:] = [name for name in folder_names if name not in ("localization", "local", "cooked")]
+            folder_names[:] = [
+                name
+                for name in folder_names
+                if name not in ("localization", "local", "cooked") and os.path.join(folder, name) != skipped
+            ]
             for file_name in file_names:
                 if file_name.endswith(SOURCE_EXTENSIONS):
                     yield os.path.join(folder, file_name)
@@ -92,8 +97,8 @@ def screen_text_keys(path):
     return found
 
 
-def check_project(name, tables, default_language, searched_directories, root, own_keys=None, prefix=""):
-    """(errors, notes) of one project: the engine or a game, paths named relative to root, its tables named
+def check_project(name, tables, default_language, searched_directories, root, own_keys=None, prefix="", skipped=""):
+    """(errors, notes) of one project: the engine, the Editor or a game, paths named relative to root, its tables named
     localization/<prefix><language>.json. Only own_keys (default: every key) can be unused: a game does not report the
     engine's keys."""
     errors = []
@@ -116,7 +121,7 @@ def check_project(name, tables, default_language, searched_directories, root, ow
             notes.append(f"{name}: {len(missing)} key(s) not translated to '{language}' yet: {', '.join(missing)}")
 
     named = set()
-    for path in walk_files(searched_directories):
+    for path in walk_files(searched_directories, skipped):
         if path.endswith(".ui.json"):
             for key, entity in screen_text_keys(path):
                 named.add(key)
@@ -147,10 +152,23 @@ def check_repository(root=ROOT):
     engine_language = read_engine_language(os.path.join(root, os.path.relpath(UI_WORLD_HEADER, ROOT)))
     engine_content = os.path.join(root, "content")
     engine_tables, errors = load_tables(engine_content, "engine_")
+    editor_content = os.path.join(engine_content, "editor")
     engine_errors, notes = check_project(
-        "engine", engine_tables, engine_language, [engine_content, os.path.join(root, "engine")], root, prefix="engine_"
+        "engine",
+        engine_tables,
+        engine_language,
+        [engine_content, os.path.join(root, "engine")],
+        root,
+        prefix="engine_",
+        skipped=editor_content,
     )
     errors += engine_errors
+    editor_tables, table_errors = load_tables(editor_content)
+    editor_errors, editor_notes = check_project(
+        "editor", editor_tables, engine_language, [editor_content, os.path.join(root, "tools", "editor")], root
+    )
+    errors += table_errors + editor_errors
+    notes += editor_notes
     games_directory = os.path.join(root, "games")
     for game in sorted(os.listdir(games_directory)) if os.path.isdir(games_directory) else []:
         project_directory = os.path.join(games_directory, game)

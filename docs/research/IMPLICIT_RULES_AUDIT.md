@@ -406,7 +406,7 @@ Windows Debug 빌드 392단계가 끝난 뒤 CTest가 1,042건을 실행하는 �
 | `content/scenes/lookdev_materials.scene.json` | 12 |
 | `content/scenes/lookdev_night.scene.json` | 12 |
 | `content/scenes/particle_showcase.scene.json` | 44 |
-| `content/scenes/prefab_thumbnail.scene.json` | 2 |
+| `content/editor/scenes/prefab_thumbnail.scene.json` | 2 |
 | `games/first_person_sample/content/scenes/first_person_sample.scene.json` | 56 |
 | `games/horror_sample/content/scenes/horror_sample.scene.json` | 144 |
 | `games/third_person_sample/content/scenes/third_person_sample.scene.json` | 40 |

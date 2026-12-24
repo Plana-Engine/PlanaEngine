@@ -1004,8 +1004,8 @@ void ExtractCameraPreviews(RenderExtractContext& Context, render::MotionHistoryC
         (Context.Time.SceneStarted && !ViewerCameraActive)) {
         return;
     }
-    constexpr std::string_view EditorCameraModelPath = "engine://models/editor_camera";
-    constexpr std::string_view EditorCameraFallbackMeshPath = "engine://models/editor_camera/mesh_0";
+    constexpr std::string_view EditorCameraModelPath = "engine://editor/models/editor_camera";
+    constexpr std::string_view EditorCameraFallbackMeshPath = "engine://editor/models/editor_camera/mesh_0";
     const asset::CookedModelEntry* const Prefab = Context.Assets.FindModelPrefab(EditorCameraModelPath);
     Context.ActiveWorld.Each<world::GlobalTransformComponent, world::CameraComponent, world::GlobalVisibilityComponent>(
         [&](world::EntityId Entity,

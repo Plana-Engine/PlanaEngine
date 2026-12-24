@@ -200,7 +200,7 @@
         },
         "UiList": {
           "from": "EditorShell.load_scene_menu",
-          "template": "engine://ui/editor/menu_rows/load_scene.ui.json"
+          "template": "engine://editor/ui/menu_rows/load_scene.ui.json"
         }
       }
     },
@@ -215,7 +215,7 @@
         },
         "UiList": {
           "from": "EditorShell.file_menu",
-          "template": "engine://ui/editor/menu_rows/file.ui.json"
+          "template": "engine://editor/ui/menu_rows/file.ui.json"
         }
       }
     },
@@ -292,7 +292,7 @@
         },
         "UiList": {
           "from": "EditorShell.edit_menu",
-          "template": "engine://ui/editor/menu_rows/edit.ui.json"
+          "template": "engine://editor/ui/menu_rows/edit.ui.json"
         }
       }
     },
@@ -369,7 +369,7 @@
         },
         "UiList": {
           "from": "EditorShell.create_menu",
-          "template": "engine://ui/editor/menu_rows/create.ui.json"
+          "template": "engine://editor/ui/menu_rows/create.ui.json"
         }
       }
     },
@@ -536,7 +536,7 @@
         },
         "UiList": {
           "from": "EditorShell.visualization_menu",
-          "template": "engine://ui/editor/menu_rows/visualization.ui.json"
+          "template": "engine://editor/ui/menu_rows/visualization.ui.json"
         }
       }
     },
@@ -641,7 +641,7 @@
         },
         "UiList": {
           "from": "EditorShell.show_menu",
-          "template": "engine://ui/editor/menu_rows/show.ui.json"
+          "template": "engine://editor/ui/menu_rows/show.ui.json"
         }
       }
     },
@@ -656,7 +656,7 @@
         },
         "UiList": {
           "from": "EditorShell.view_menu",
-          "template": "engine://ui/editor/menu_rows/view.ui.json"
+          "template": "engine://editor/ui/menu_rows/view.ui.json"
         }
       }
     },
@@ -733,7 +733,7 @@
         },
         "UiList": {
           "from": "EditorShell.window_menu",
-          "template": "engine://ui/editor/menu_rows/window.ui.json"
+          "template": "engine://editor/ui/menu_rows/window.ui.json"
         }
       }
     },
@@ -810,7 +810,7 @@
         },
         "UiList": {
           "from": "EditorShell.help_menu",
-          "template": "engine://ui/editor/menu_rows/help.ui.json"
+          "template": "engine://editor/ui/menu_rows/help.ui.json"
         }
       }
     },
@@ -1825,7 +1825,7 @@
         },
         "UiList": {
           "from": "EditorShell.snap_menu",
-          "template": "engine://ui/editor/menu_rows/snap.ui.json"
+          "template": "engine://editor/ui/menu_rows/snap.ui.json"
         }
       }
     },
@@ -2210,7 +2210,7 @@
         },
         "UiList": {
           "from": "EditorShell.play_options_menu",
-          "template": "engine://ui/editor/menu_rows/play_options.ui.json"
+          "template": "engine://editor/ui/menu_rows/play_options.ui.json"
         }
       }
     },
@@ -3791,8 +3791,8 @@
         },
         "UiList": {
           "from": "EditorShell.chat_rows",
-          "item_templates": ["engine://ui/editor/chat_rows/message.ui.json", "engine://ui/editor/chat_rows/detail.ui.json", "engine://ui/editor/chat_rows/detail_open.ui.json", "engine://ui/editor/chat_rows/permission.ui.json"],
-          "template": "engine://ui/editor/chat_rows/line.ui.json"
+          "item_templates": ["engine://editor/ui/chat_rows/message.ui.json", "engine://editor/ui/chat_rows/detail.ui.json", "engine://editor/ui/chat_rows/detail_open.ui.json", "engine://editor/ui/chat_rows/permission.ui.json"],
+          "template": "engine://editor/ui/chat_rows/line.ui.json"
         }
       }
     },
@@ -4004,7 +4004,7 @@
         },
         "UiList": {
           "from": "EditorShell.output_log_rows",
-          "template": "engine://ui/editor/log_line.ui.json",
+          "template": "engine://editor/ui/log_line.ui.json",
           "virtual": true
         }
       }
@@ -4187,7 +4187,7 @@
         },
         "UiList": {
           "from": "EditorShell.changes_rows",
-          "template": "engine://ui/editor/changes_row.ui.json"
+          "template": "engine://editor/ui/changes_row.ui.json"
         }
       }
     },
@@ -4847,7 +4847,7 @@
         },
         "UiList": {
           "from": "EditorShell.timeline_tracks",
-          "template": "engine://ui/editor/timeline_rows/track.ui.json"
+          "template": "engine://editor/ui/timeline_rows/track.ui.json"
         }
       }
     },
@@ -4866,7 +4866,7 @@
         },
         "UiList": {
           "from": "EditorShell.timeline_marks",
-          "template": "engine://ui/editor/timeline_rows/mark.ui.json"
+          "template": "engine://editor/ui/timeline_rows/mark.ui.json"
         }
       }
     },
@@ -4886,8 +4886,8 @@
         },
         "UiList": {
           "from": "EditorShell.timeline_items",
-          "item_templates": ["engine://ui/editor/timeline_rows/moment.ui.json"],
-          "template": "engine://ui/editor/timeline_rows/span.ui.json"
+          "item_templates": ["engine://editor/ui/timeline_rows/moment.ui.json"],
+          "template": "engine://editor/ui/timeline_rows/span.ui.json"
         }
       }
     },
@@ -6129,7 +6129,7 @@
         },
         "UiList": {
           "from": "EditorShell.entities",
-          "template": "engine://ui/editor/entity_row.ui.json",
+          "template": "engine://editor/ui/entity_row.ui.json",
           "virtual": true
         }
       }
@@ -6321,8 +6321,8 @@
         },
         "UiList": {
           "from": "EditorShell.inspector_rows",
-          "item_templates": ["engine://ui/editor/field_rows/header.ui.json", "engine://ui/editor/field_rows/group.ui.json", "engine://ui/editor/field_rows/bool.ui.json", "engine://ui/editor/field_rows/range.ui.json", "engine://ui/editor/field_rows/vector2.ui.json", "engine://ui/editor/field_rows/vector3.ui.json", "engine://ui/editor/field_rows/vector4.ui.json", "engine://ui/editor/field_rows/enum.ui.json", "engine://ui/editor/field_rows/button.ui.json", "engine://ui/editor/field_rows/spread.ui.json", "engine://ui/editor/field_rows/color.ui.json", "engine://ui/editor/field_rows/life_keys.ui.json"],
-          "template": "engine://ui/editor/field_rows/text.ui.json",
+          "item_templates": ["engine://editor/ui/field_rows/header.ui.json", "engine://editor/ui/field_rows/group.ui.json", "engine://editor/ui/field_rows/bool.ui.json", "engine://editor/ui/field_rows/range.ui.json", "engine://editor/ui/field_rows/vector2.ui.json", "engine://editor/ui/field_rows/vector3.ui.json", "engine://editor/ui/field_rows/vector4.ui.json", "engine://editor/ui/field_rows/enum.ui.json", "engine://editor/ui/field_rows/button.ui.json", "engine://editor/ui/field_rows/spread.ui.json", "engine://editor/ui/field_rows/color.ui.json", "engine://editor/ui/field_rows/life_keys.ui.json"],
+          "template": "engine://editor/ui/field_rows/text.ui.json",
           "virtual": true
         }
       }
@@ -6345,8 +6345,8 @@
         },
         "UiList": {
           "from": "EditorShell.world_settings_rows",
-          "item_templates": ["engine://ui/editor/field_rows/header.ui.json", "engine://ui/editor/field_rows/group.ui.json", "engine://ui/editor/field_rows/bool.ui.json", "engine://ui/editor/field_rows/range.ui.json", "engine://ui/editor/field_rows/vector2.ui.json", "engine://ui/editor/field_rows/vector3.ui.json", "engine://ui/editor/field_rows/vector4.ui.json", "engine://ui/editor/field_rows/enum.ui.json", "engine://ui/editor/field_rows/button.ui.json", "engine://ui/editor/field_rows/color.ui.json"],
-          "template": "engine://ui/editor/field_rows/text.ui.json",
+          "item_templates": ["engine://editor/ui/field_rows/header.ui.json", "engine://editor/ui/field_rows/group.ui.json", "engine://editor/ui/field_rows/bool.ui.json", "engine://editor/ui/field_rows/range.ui.json", "engine://editor/ui/field_rows/vector2.ui.json", "engine://editor/ui/field_rows/vector3.ui.json", "engine://editor/ui/field_rows/vector4.ui.json", "engine://editor/ui/field_rows/enum.ui.json", "engine://editor/ui/field_rows/button.ui.json", "engine://editor/ui/field_rows/color.ui.json"],
+          "template": "engine://editor/ui/field_rows/text.ui.json",
           "virtual": true
         }
       }
@@ -6370,7 +6370,7 @@
         },
         "UiList": {
           "from": "EditorShell.frame_bars",
-          "template": "engine://ui/editor/frame_bar.ui.json"
+          "template": "engine://editor/ui/frame_bar.ui.json"
         }
       }
     },
@@ -6392,8 +6392,8 @@
         },
         "UiList": {
           "from": "EditorShell.performance_rows",
-          "item_templates": ["engine://ui/editor/report_rows/meter.ui.json", "engine://ui/editor/report_rows/columns.ui.json", "engine://ui/editor/report_rows/button.ui.json"],
-          "template": "engine://ui/editor/report_rows/line.ui.json",
+          "item_templates": ["engine://editor/ui/report_rows/meter.ui.json", "engine://editor/ui/report_rows/columns.ui.json", "engine://editor/ui/report_rows/button.ui.json"],
+          "template": "engine://editor/ui/report_rows/line.ui.json",
           "virtual": true
         }
       }
@@ -6841,7 +6841,7 @@
         },
         "UiList": {
           "from": "EditorShell.content_tiles",
-          "template": "engine://ui/editor/content_tile.ui.json"
+          "template": "engine://editor/ui/content_tile.ui.json"
         }
       }
     },
@@ -6963,7 +6963,7 @@
         },
         "UiList": {
           "from": "EditorShell.dialog_lines",
-          "template": "engine://ui/editor/dialog_line.ui.json"
+          "template": "engine://editor/ui/dialog_line.ui.json"
         }
       }
     },
@@ -7064,7 +7064,7 @@
         },
         "UiList": {
           "from": "EditorShell.dialog_choices",
-          "template": "engine://ui/editor/dialog_choice.ui.json",
+          "template": "engine://editor/ui/dialog_choice.ui.json",
           "virtual": true
         }
       }
@@ -7534,8 +7534,8 @@
         },
         "UiList": {
           "from": "EditorShell.key_rows",
-          "item_templates": ["engine://ui/editor/key_rows/heading.ui.json"],
-          "template": "engine://ui/editor/key_rows/key.ui.json",
+          "item_templates": ["engine://editor/ui/key_rows/heading.ui.json"],
+          "template": "engine://editor/ui/key_rows/key.ui.json",
           "virtual": true
         }
       }
@@ -7793,7 +7793,7 @@
         },
         "UiList": {
           "from": "EditorShell.project_categories",
-          "template": "engine://ui/editor/category_row.ui.json"
+          "template": "engine://editor/ui/category_row.ui.json"
         }
       }
     },
@@ -7830,8 +7830,8 @@
         },
         "UiList": {
           "from": "EditorShell.project_settings_rows",
-          "item_templates": ["engine://ui/editor/field_rows/header.ui.json", "engine://ui/editor/field_rows/group.ui.json", "engine://ui/editor/field_rows/bool.ui.json", "engine://ui/editor/field_rows/range.ui.json", "engine://ui/editor/field_rows/vector2.ui.json", "engine://ui/editor/field_rows/vector3.ui.json", "engine://ui/editor/field_rows/vector4.ui.json", "engine://ui/editor/field_rows/enum.ui.json", "engine://ui/editor/field_rows/button.ui.json", "engine://ui/editor/field_rows/keys.ui.json", "engine://ui/editor/field_rows/keys_heading.ui.json", "engine://ui/editor/field_rows/image.ui.json", "engine://ui/editor/field_rows/color.ui.json"],
-          "template": "engine://ui/editor/field_rows/text.ui.json",
+          "item_templates": ["engine://editor/ui/field_rows/header.ui.json", "engine://editor/ui/field_rows/group.ui.json", "engine://editor/ui/field_rows/bool.ui.json", "engine://editor/ui/field_rows/range.ui.json", "engine://editor/ui/field_rows/vector2.ui.json", "engine://editor/ui/field_rows/vector3.ui.json", "engine://editor/ui/field_rows/vector4.ui.json", "engine://editor/ui/field_rows/enum.ui.json", "engine://editor/ui/field_rows/button.ui.json", "engine://editor/ui/field_rows/keys.ui.json", "engine://editor/ui/field_rows/keys_heading.ui.json", "engine://editor/ui/field_rows/image.ui.json", "engine://editor/ui/field_rows/color.ui.json"],
+          "template": "engine://editor/ui/field_rows/text.ui.json",
           "virtual": true
         }
       }
@@ -8813,7 +8813,7 @@
         },
         "UiList": {
           "from": "EditorShell.help_topics",
-          "template": "engine://ui/editor/help_rows/topic.ui.json"
+          "template": "engine://editor/ui/help_rows/topic.ui.json"
         }
       }
     },
@@ -8877,7 +8877,7 @@
         },
         "UiList": {
           "from": "EditorShell.help_lines",
-          "template": "engine://ui/editor/help_rows/line.ui.json"
+          "template": "engine://editor/ui/help_rows/line.ui.json"
         }
       }
     }

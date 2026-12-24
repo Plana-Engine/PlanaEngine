@@ -1,4 +1,4 @@
-// The Editor shell (engine://ui/editor/shell.ui.json, plana::ui): the menu bar with the play controls, the fixed
+// The Editor shell (engine://editor/ui/shell.ui.json, plana::ui): the menu bar with the play controls, the fixed
 // panel regions with their tabs and splitters, and the status bar, driven by clicks the way a person uses them.
 
 #include <array>

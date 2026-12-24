@@ -237,7 +237,7 @@ void EditorCommandRegistry::AddWorldEditCommands(std::vector<EditorCommand>& Tab
             "prefab_thumbnail",
             "Render a thumbnail PNG of a prefab: spawns it at its own position, frames it with the "
             "active camera from the front, captures, then removes the instance and puts the camera "
-            "back. Meant for engine://scenes/prefab_thumbnail.scene.json (a camera and a light only). "
+            "back. Meant for engine://editor/scenes/prefab_thumbnail.scene.json (a camera and a light only). "
             "path is a logical VFS path such as 'capture/thumbnails/<name>.png'",
             PrefabThumbnailParams::DescribeType().BuildJsonSchema()
         )
