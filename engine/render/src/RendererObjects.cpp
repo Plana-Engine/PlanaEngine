@@ -60,17 +60,19 @@ u32 ChooseSliceLod(
     const RenderObject& Object,
     const GpuSubmeshDrawSlice& Slice,
     const ObjectFrame& Frame,
-    const SliceBounds& Bounds
+    const SliceBounds& Bounds,
+    const CameraData& Camera,
+    f32 ViewHeightPixels
 ) {
     if (Object.ForcedLodLevel >= 0) {
         return std::min(static_cast<u32>(Object.ForcedLodLevel), std::max(1u, Slice.LodCount) - 1u);
     }
-    if (Slice.LodCount > 1u) {
-        const f32 LodDistance =
-            Object.HasSkinning ? glm::length(Frame.RootCameraRelative) : MeshLodDistance(Bounds.Center, Bounds.Radius);
-        return SelectMeshLod(LodDistance, Object.LodBias, Slice.LodCount);
-    }
-    return 0u;
+    const f32 PixelM =
+        PixelSizeM(Camera.ComputeViewShape(), ViewHeightPixels, MeshLodDistance(Bounds.Center, Bounds.Radius));
+    return SelectMeshLod(
+        std::span(Slice.Lods).first(Slice.LodCount),
+        PixelM / (std::max(0.1f, Object.LodBias) * Frame.MaxScale)
+    );
 }
 
 u32 SliceInstanceFlags(const RenderObject& Object, const GpuSubmeshDrawSlice& Slice, u32 ChosenLod) {
@@ -425,7 +427,7 @@ void Renderer::ImplState::AppendSliceInstance(
     const ObjectFrame& Frame = Prepared.Frame;
     const ToonShadingParams& ToonShading = F.ToonConfig.Shading;
     const SliceBounds Bounds = ComputeSliceBounds(Object, Slice, Frame);
-    const u32 Lod = ChooseSliceLod(Object, Slice, Frame, Bounds);
+    const u32 Lod = ChooseSliceLod(Object, Slice, Frame, Bounds, F.Camera, F.ViewSize.y);
     const u32 IndexCount = Slice.Lods[Lod].IndexCount;
     if (IndexCount == 0u) {
         return;
@@ -448,7 +450,7 @@ void Renderer::ImplState::AppendSliceInstance(
         static_cast<usize>(Object.BonePaletteOffset) + Object.BoneCount <= ActiveScene.BoneMatrices.size();
     const bool UseSkinning = HasPalette && (Slice.VertexFlags & asset::MeshVertexFlags::HasSkinning) != 0u;
     ActiveMorphRange Morphs{};
-    if (Slice.MorphTargetCount > 0u && Lod < 2u) {
+    if (Slice.MorphTargetCount > 0u) {
         if (!Prepared.Morphs) {
             Prepared.Morphs = AppendObjectMorphChannels(F, Object, Slice.MorphTargetCount);
         }
