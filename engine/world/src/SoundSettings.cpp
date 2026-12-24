@@ -34,7 +34,7 @@ const core::TypeDescriptor& SoundSettingsResource::DescribeType() {
             .Field("MasterVolume", &SoundSettingsResource::MasterVolume)
             .Describe("Everything")
             .Range(0.0, 1.0)
-            .ReadOnly()
+            .ReadOnlyNotSaved()
             .Field("MusicVolume", &SoundSettingsResource::MusicVolume)
             .Describe("Music")
             .Range(0.0, 1.0)
