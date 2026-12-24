@@ -88,214 +88,104 @@ target_link_libraries(plana_cooker
         plana::cooker_lib
 )
 
-set(_plana_default_gltf "${CMAKE_SOURCE_DIR}/content/models/pbr_test_kit/pbr_test_kit.gltf")
-set(_plana_mpfb2_human_glb "${CMAKE_SOURCE_DIR}/content/models/mpfb2_human/mpfb2_human.glb")
-set(_plana_ual_mannequin_glb "${CMAKE_SOURCE_DIR}/content/models/ual_mannequin/ual_mannequin.glb")
-set(_plana_vroid_sample_vrm "${CMAKE_SOURCE_DIR}/content/models/vroid_sample_a/vroid_sample_a.vrm")
-set(_plana_toon_kit_gltf "${CMAKE_SOURCE_DIR}/content/models/toon_test_kit/toon_test_kit.gltf")
-set(_plana_lookdev_kit_gltf "${CMAKE_SOURCE_DIR}/content/models/lookdev_kit/lookdev_kit.gltf")
-set(_plana_pbr_material_kit_gltf "${CMAKE_SOURCE_DIR}/content/models/pbr_material_kit/pbr_material_kit.gltf")
-set(_plana_showcase_glass_gltf
-    "${CMAKE_SOURCE_DIR}/content/models/particle_showcase_glass/particle_showcase_glass.gltf"
+# Cooks depend on this stamp instead of the program: an engine change that leaves the cooker's code alone links the same
+# bytes again (/Brepro; GNU linkers always do) and must not cook every asset again.
+if(MSVC)
+    target_link_options(plana_cooker PRIVATE /INCREMENTAL:NO /OPT:REF /Brepro)
+    # Linking over an existing PDB counts up the PDB age stored in the program.
+    add_custom_command(TARGET plana_cooker PRE_LINK
+        COMMAND "${CMAKE_COMMAND}" -E rm -f "$<TARGET_PDB_FILE:plana_cooker>"
+        VERBATIM
+    )
+endif()
+set(PLANA_COOKER_STAMP "${CMAKE_CURRENT_BINARY_DIR}/plana_cooker.stamp")
+set(PLANA_COOKER_STAMP "${PLANA_COOKER_STAMP}" PARENT_SCOPE)
+add_custom_command(
+    OUTPUT "${PLANA_COOKER_STAMP}"
+    COMMAND "${CMAKE_COMMAND}"
+        "-DPLANA_PROGRAM_FILES=$<TARGET_FILE:plana_cooker>;$<TARGET_RUNTIME_DLLS:plana_cooker>"
+        "-DPLANA_OUTPUT_FILE=${PLANA_COOKER_STAMP}"
+        -P "${PROJECT_SOURCE_DIR}/cmake/WriteProgramHash.cmake"
+    DEPENDS plana_cooker "${PROJECT_SOURCE_DIR}/cmake/WriteProgramHash.cmake"
+    COMMENT "Checking whether the cooker changed"
+    VERBATIM
 )
-set(_plana_editor_camera_gltf "${CMAKE_SOURCE_DIR}/content/models/editor_camera/editor_camera.gltf")
-set(_plana_campfire_gltf "${CMAKE_SOURCE_DIR}/content/models/campfire/campfire.gltf")
-# Shipping games load block-compressed textures (BC7 color, BC5 normal maps: a quarter of the GPU memory). Encoding
-# takes minutes, so development builds cook RGBA8 into the shared content/cooked and shipping builds cook their own.
+add_custom_target(plana_cooker_stamp DEPENDS "${PLANA_COOKER_STAMP}")
+
+# Shipping textures differ (cmake/PlanaCook.cmake), so shipping builds cook into a folder of their own.
 if(PLANA_SHIPPING)
     set(_plana_cooked_dir "${CMAKE_BINARY_DIR}/cooked")
-    set(_plana_texture_compression --compress-textures)
+    set(_plana_stamp_dir "${CMAKE_BINARY_DIR}/cooked_stamps")
+else()
+    # Development runs read the source content/cooked (the VFS mounts the checkout above <bin>/content).
+    set(_plana_cooked_dir "${CMAKE_SOURCE_DIR}/content/cooked")
+    set(_plana_stamp_dir "${_plana_cooked_dir}/stamps")
+endif()
+
+set(_plana_stamps "")
+# Cooks SOURCE (a path in content/) to engine://KEY.
+macro(_plana_cook_engine_asset SOURCE KEY)
+    plana_cook_asset(_plana_stamps
+        SOURCE "${CMAKE_SOURCE_DIR}/content/${SOURCE}"
+        KEY "engine://${KEY}"
+        COOKED_DIR "${_plana_cooked_dir}"
+        STAMP_DIR "${_plana_stamp_dir}"
+        DEPENDS ${ARGN}
+    )
+endmacro()
+
+foreach(_plana_model IN ITEMS
+    pbr_test_kit/pbr_test_kit.gltf
+    mpfb2_human/mpfb2_human.glb
+    ual_mannequin/ual_mannequin.glb
+    vroid_sample_a/vroid_sample_a.vrm
+    toon_test_kit/toon_test_kit.gltf
+    lookdev_kit/lookdev_kit.gltf
+    pbr_material_kit/pbr_material_kit.gltf
+    particle_showcase_glass/particle_showcase_glass.gltf
+    editor_camera/editor_camera.gltf
+    campfire/campfire.gltf
+)
+    get_filename_component(_plana_model_name "${_plana_model}" NAME_WE)
+    file(GLOB_RECURSE _plana_model_files CONFIGURE_DEPENDS LIST_DIRECTORIES FALSE
+        "${CMAKE_SOURCE_DIR}/content/models/${_plana_model_name}/*")
+    _plana_cook_engine_asset("models/${_plana_model}" "models/${_plana_model_name}" ${_plana_model_files})
+endforeach()
+
+# Decals, particle textures, light cookies, input prompt icons (scripts/content/generate_input_prompt_icons.py) and IES
+# light profiles: the key is the path in content/ without the extension.
+file(GLOB _plana_single_files CONFIGURE_DEPENDS RELATIVE "${CMAKE_SOURCE_DIR}/content"
+    "${CMAKE_SOURCE_DIR}/content/decals/*.png"
+    "${CMAKE_SOURCE_DIR}/content/particles/textures/*.png"
+    "${CMAKE_SOURCE_DIR}/content/lights/cookies/*.png"
+    "${CMAKE_SOURCE_DIR}/content/ui/input_prompts/*/*.png"
+    "${CMAKE_SOURCE_DIR}/content/lights/ies/*.ies"
+)
+foreach(_plana_file IN LISTS _plana_single_files)
+    string(REGEX REPLACE "\\.[A-Za-z0-9]+$" "" _plana_key "${_plana_file}")
+    _plana_cook_engine_asset("${_plana_file}" "${_plana_key}")
+endforeach()
+
+# HDR panoramas (content/skies/<name>/<name>.hdr -> engine://skies/<name>).
+file(GLOB _plana_skies CONFIGURE_DEPENDS RELATIVE "${CMAKE_SOURCE_DIR}/content" "${CMAKE_SOURCE_DIR}/content/skies/*/*.hdr")
+foreach(_plana_sky IN LISTS _plana_skies)
+    get_filename_component(_plana_sky_name "${_plana_sky}" NAME_WE)
+    _plana_cook_engine_asset("${_plana_sky}" "skies/${_plana_sky_name}")
+endforeach()
+
+if(PLANA_SHIPPING)
     # plana_cooker --package reads <bin>/content/cooked.
-    set(_plana_stage_cooked_commands
-        COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/content/cooked"
+    set(_plana_staged_stamp "${_plana_stamp_dir}/staged.stamp")
+    add_custom_command(
+        OUTPUT "${_plana_staged_stamp}"
         COMMAND "${CMAKE_COMMAND}" -E copy_directory
             "${_plana_cooked_dir}"
             "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/content/cooked"
-    )
-else()
-    set(_plana_cooked_dir "${CMAKE_SOURCE_DIR}/content/cooked")
-    set(_plana_texture_compression "")
-    # Development runs read the source content/cooked (the VFS mounts the checkout above <bin>/content).
-    set(_plana_stage_cooked_commands "")
-endif()
-set(_plana_cooked_manifest "${_plana_cooked_dir}/asset_manifest.json")
-
-if(EXISTS "${_plana_default_gltf}")
-    file(GLOB _plana_default_gltf_deps CONFIGURE_DEPENDS
-        "${CMAKE_SOURCE_DIR}/content/models/pbr_test_kit/*"
-        "${CMAKE_SOURCE_DIR}/content/models/mpfb2_human/*"
-        "${CMAKE_SOURCE_DIR}/content/models/ual_mannequin/*"
-        "${CMAKE_SOURCE_DIR}/content/models/vroid_sample_a/*"
-        "${CMAKE_SOURCE_DIR}/content/models/toon_test_kit/*"
-        "${CMAKE_SOURCE_DIR}/content/models/lookdev_kit/*"
-        "${CMAKE_SOURCE_DIR}/content/models/pbr_material_kit/*"
-        "${CMAKE_SOURCE_DIR}/content/models/particle_showcase_glass/*"
-        "${CMAKE_SOURCE_DIR}/content/models/editor_camera/*"
-        "${CMAKE_SOURCE_DIR}/content/models/campfire/*"
-        "${CMAKE_SOURCE_DIR}/content/models/campfire/textures/*"
-    )
-    # Engine sample decal textures (content/decals/<name>.png -> cooked key engine://decals/<name>).
-    file(GLOB _plana_decal_textures CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/content/decals/*.png")
-    set(_plana_decal_texture_commands "")
-    foreach(_plana_decal_texture IN LISTS _plana_decal_textures)
-        get_filename_component(_plana_decal_texture_name "${_plana_decal_texture}" NAME_WE)
-        list(APPEND _plana_decal_texture_commands
-            COMMAND $<TARGET_FILE:plana_cooker>
-                --input "${_plana_decal_texture}"
-                --output "${_plana_cooked_dir}"
-                --prefix "engine://decals/${_plana_decal_texture_name}"
-                ${_plana_texture_compression}
-        )
-    endforeach()
-    # Engine particle textures (content/particles/textures/<name>.png -> cooked key engine://particles/textures/<name>).
-    file(GLOB _plana_particle_textures CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/content/particles/textures/*.png")
-    set(_plana_particle_texture_commands "")
-    foreach(_plana_particle_texture IN LISTS _plana_particle_textures)
-        get_filename_component(_plana_particle_texture_name "${_plana_particle_texture}" NAME_WE)
-        list(APPEND _plana_particle_texture_commands
-            COMMAND $<TARGET_FILE:plana_cooker>
-                --input "${_plana_particle_texture}"
-                --output "${_plana_cooked_dir}"
-                --prefix "engine://particles/textures/${_plana_particle_texture_name}"
-                ${_plana_texture_compression}
-        )
-    endforeach()
-    # Engine spot light cookies (content/lights/cookies/<name>.png -> cooked key engine://lights/cookies/<name>).
-    file(GLOB _plana_light_cookies CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/content/lights/cookies/*.png")
-    set(_plana_light_cookie_commands "")
-    foreach(_plana_light_cookie IN LISTS _plana_light_cookies)
-        get_filename_component(_plana_light_cookie_name "${_plana_light_cookie}" NAME_WE)
-        list(APPEND _plana_light_cookie_commands
-            COMMAND $<TARGET_FILE:plana_cooker>
-                --input "${_plana_light_cookie}"
-                --output "${_plana_cooked_dir}"
-                --prefix "engine://lights/cookies/${_plana_light_cookie_name}"
-                ${_plana_texture_compression}
-        )
-    endforeach()
-    # Engine input prompt icons drawn by scripts/content/generate_input_prompt_icons.py
-    # (content/ui/input_prompts/<device>/<name>.png -> cooked key engine://ui/input_prompts/<device>/<name>).
-    file(GLOB _plana_input_prompt_images CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/content/ui/input_prompts/*/*.png")
-    set(_plana_input_prompt_commands "")
-    foreach(_plana_input_prompt_image IN LISTS _plana_input_prompt_images)
-        get_filename_component(_plana_input_prompt_name "${_plana_input_prompt_image}" NAME_WE)
-        get_filename_component(_plana_input_prompt_folder "${_plana_input_prompt_image}" DIRECTORY)
-        get_filename_component(_plana_input_prompt_device "${_plana_input_prompt_folder}" NAME)
-        list(APPEND _plana_input_prompt_commands
-            COMMAND $<TARGET_FILE:plana_cooker>
-                --input "${_plana_input_prompt_image}"
-                --output "${_plana_cooked_dir}"
-                --prefix "engine://ui/input_prompts/${_plana_input_prompt_device}/${_plana_input_prompt_name}"
-                ${_plana_texture_compression}
-        )
-    endforeach()
-    # Engine IES light profiles (content/lights/ies/<name>.ies -> cooked key engine://lights/ies/<name>).
-    file(GLOB _plana_light_profiles CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/content/lights/ies/*.ies")
-    set(_plana_light_profile_commands "")
-    foreach(_plana_light_profile IN LISTS _plana_light_profiles)
-        get_filename_component(_plana_light_profile_name "${_plana_light_profile}" NAME_WE)
-        list(APPEND _plana_light_profile_commands
-            COMMAND $<TARGET_FILE:plana_cooker>
-                --input "${_plana_light_profile}"
-                --output "${_plana_cooked_dir}"
-                --prefix "engine://lights/ies/${_plana_light_profile_name}"
-        )
-    endforeach()
-    # Engine HDR panoramas (content/skies/<name>/<name>.hdr -> cooked key engine://skies/<name>).
-    file(GLOB _plana_skies CONFIGURE_DEPENDS "${CMAKE_SOURCE_DIR}/content/skies/*/*.hdr")
-    set(_plana_sky_commands "")
-    foreach(_plana_sky IN LISTS _plana_skies)
-        get_filename_component(_plana_sky_name "${_plana_sky}" NAME_WE)
-        list(APPEND _plana_sky_commands
-            COMMAND $<TARGET_FILE:plana_cooker>
-                --input "${_plana_sky}"
-                --output "${_plana_cooked_dir}"
-                --prefix "engine://skies/${_plana_sky_name}"
-        )
-    endforeach()
-    add_custom_command(
-        OUTPUT "${_plana_cooked_manifest}"
-        COMMAND "${CMAKE_COMMAND}" -E make_directory "${_plana_cooked_dir}"
-        COMMAND $<TARGET_FILE:plana_cooker>
-            --input "${_plana_default_gltf}"
-            --output "${_plana_cooked_dir}"
-            --prefix engine://models/pbr_test_kit
-            ${_plana_texture_compression}
-        COMMAND $<TARGET_FILE:plana_cooker>
-            --input "${_plana_mpfb2_human_glb}"
-            --output "${_plana_cooked_dir}"
-            --prefix engine://models/mpfb2_human
-            ${_plana_texture_compression}
-        COMMAND $<TARGET_FILE:plana_cooker>
-            --input "${_plana_ual_mannequin_glb}"
-            --output "${_plana_cooked_dir}"
-            --prefix engine://models/ual_mannequin
-            ${_plana_texture_compression}
-        COMMAND $<TARGET_FILE:plana_cooker>
-            --input "${_plana_vroid_sample_vrm}"
-            --output "${_plana_cooked_dir}"
-            --prefix engine://models/vroid_sample_a
-            ${_plana_texture_compression}
-        COMMAND $<TARGET_FILE:plana_cooker>
-            --input "${_plana_toon_kit_gltf}"
-            --output "${_plana_cooked_dir}"
-            --prefix engine://models/toon_test_kit
-            ${_plana_texture_compression}
-        COMMAND $<TARGET_FILE:plana_cooker>
-            --input "${_plana_lookdev_kit_gltf}"
-            --output "${_plana_cooked_dir}"
-            --prefix engine://models/lookdev_kit
-            ${_plana_texture_compression}
-        COMMAND $<TARGET_FILE:plana_cooker>
-            --input "${_plana_pbr_material_kit_gltf}"
-            --output "${_plana_cooked_dir}"
-            --prefix engine://models/pbr_material_kit
-            ${_plana_texture_compression}
-        COMMAND $<TARGET_FILE:plana_cooker>
-            --input "${_plana_showcase_glass_gltf}"
-            --output "${_plana_cooked_dir}"
-            --prefix engine://models/particle_showcase_glass
-            ${_plana_texture_compression}
-        COMMAND $<TARGET_FILE:plana_cooker>
-            --input "${_plana_editor_camera_gltf}"
-            --output "${_plana_cooked_dir}"
-            --prefix engine://models/editor_camera
-            ${_plana_texture_compression}
-        COMMAND $<TARGET_FILE:plana_cooker>
-            --input "${_plana_campfire_gltf}"
-            --output "${_plana_cooked_dir}"
-            --prefix engine://models/campfire
-            ${_plana_texture_compression}
-        ${_plana_decal_texture_commands}
-        ${_plana_particle_texture_commands}
-        ${_plana_light_cookie_commands}
-        ${_plana_input_prompt_commands}
-        ${_plana_light_profile_commands}
-        ${_plana_sky_commands}
-        ${_plana_stage_cooked_commands}
-        DEPENDS
-            plana_cooker
-            "${_plana_default_gltf}"
-            "${_plana_mpfb2_human_glb}"
-            "${_plana_ual_mannequin_glb}"
-            "${_plana_vroid_sample_vrm}"
-            "${_plana_toon_kit_gltf}"
-            "${_plana_lookdev_kit_gltf}"
-            "${_plana_pbr_material_kit_gltf}"
-            "${_plana_showcase_glass_gltf}"
-            "${_plana_editor_camera_gltf}"
-            "${_plana_campfire_gltf}"
-            ${_plana_default_gltf_deps}
-            ${_plana_decal_textures}
-            ${_plana_particle_textures}
-            ${_plana_light_cookies}
-            ${_plana_input_prompt_images}
-            ${_plana_light_profiles}
-            ${_plana_skies}
-        COMMENT "Cooking default glTF/VRM assets (pbr_test_kit, mpfb2_human, ual_mannequin, vroid_sample_a, toon_test_kit, lookdev_kit, pbr_material_kit, particle_showcase_glass, editor_camera, campfire), particle textures, light cookies, input prompt icons, IES light profiles and HDR skies into ${_plana_cooked_dir}"
+        COMMAND "${CMAKE_COMMAND}" -E touch "${_plana_staged_stamp}"
+        DEPENDS ${_plana_stamps}
+        COMMENT "Staging the engine's cooked assets"
         VERBATIM
     )
-    add_custom_target(plana_cook_default_assets ALL
-        DEPENDS "${_plana_cooked_manifest}"
-    )
+    list(APPEND _plana_stamps "${_plana_staged_stamp}")
 endif()
+add_custom_target(plana_cook_default_assets ALL DEPENDS ${_plana_stamps})

@@ -2,7 +2,8 @@
 .SYNOPSIS
     Makes the key that signs releases, once. Every launcher accepts only releases signed with it.
     Writes one password-protected file and prints the public half, which goes into tools/launcher/release_public_key.txt.
-    Neither the file nor its password ever leaves this PC on its own: not into the repository, GitHub or a chat.
+    Only the owner of the key passes the file and its password on, and only to the environment `release` of this
+    repository, where scripts/release/sign_release.ps1 uses them: never into the repository or a chat.
 #>
 param([string]$KeyFile = (Join-Path ([Environment]::GetFolderPath("MyDocuments")) "PlanaEngineReleaseKey\plana_release_key.pfx"))
 

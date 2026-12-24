@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Fails unless a folder holds exactly the files a signed release says. .github/workflows/publish_release.yml runs it
+    Fails unless a folder holds exactly the files a signed release says. .github/workflows/release.yml runs it
     before anything becomes public.
 #>
 param(

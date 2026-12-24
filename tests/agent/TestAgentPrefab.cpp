@@ -201,12 +201,12 @@ TEST_CASE("prefab_thumbnail needs rendering", "[agent]") {
     agent::AgentDispatcher Dispatcher(Commands, "test");
     const plana::core::Json Response = CallThumbnail(
         Dispatcher,
-        {{"prefab", "game://prefabs/lamp.prefab.json"}, {"output_path", "capture/thumbnails/lamp.png"}}
+        {{"prefab", "game://prefabs/lamp.prefab.json"}, {"path", "capture/thumbnails/lamp.png"}}
     );
     REQUIRE(Response.Contains("error"));
     CHECK(Response["error"]["message"].AsString()->find("--render") != std::string::npos);
     const plana::core::Json NoOutput =
-        CallThumbnail(Dispatcher, {{"prefab", "game://prefabs/lamp.prefab.json"}, {"output_path", ""}});
+        CallThumbnail(Dispatcher, {{"prefab", "game://prefabs/lamp.prefab.json"}, {"path", ""}});
     REQUIRE(NoOutput.Contains("error"));
     CHECK(NoOutput["error"]["message"].AsString()->find("'capture/thumbnails/") != std::string::npos);
     Engine.Shutdown();
@@ -247,7 +247,7 @@ TEST_CASE("prefab_thumbnail frames a prefab, saves a PNG and leaves the world as
 
     const plana::core::Json Response = CallThumbnail(
         Dispatcher,
-        {{"prefab", "game://prefabs/lamp.prefab.json"}, {"output_path", "capture/thumbnails/lamp.png"}}
+        {{"prefab", "game://prefabs/lamp.prefab.json"}, {"path", "capture/thumbnails/lamp.png"}}
     );
     REQUIRE(Response.Contains("result"));
     const plana::core::Json& Result = Response["result"];
@@ -255,7 +255,7 @@ TEST_CASE("prefab_thumbnail frames a prefab, saves a PNG and leaves the world as
     CHECK(test::ValueOf(Result["bounds_max"][1].AsF64()) == Catch::Approx(1.5));
 
     const plana::core::Result<plana::render::ImageRgba8> ImageLoaded =
-        plana::render::LoadPng(*Result["output_path"].AsString());
+        plana::render::LoadPng(*Result["path"].AsString());
     REQUIRE(ImageLoaded);
     const plana::render::ImageRgba8& Image = *ImageLoaded;
     CHECK(Image.Width == 128u);
@@ -274,7 +274,7 @@ TEST_CASE("prefab_thumbnail frames a prefab, saves a PNG and leaves the world as
     SECTION("a prefab without a mesh gets a 1 m box around its root") {
         const plana::core::Json Bare = CallThumbnail(
             Dispatcher,
-            {{"prefab", "game://prefabs/bare.prefab.json"}, {"output_path", "capture/thumbnails/bare.png"}}
+            {{"prefab", "game://prefabs/bare.prefab.json"}, {"path", "capture/thumbnails/bare.png"}}
         );
         REQUIRE(Bare.Contains("result"));
         CHECK(test::ValueOf(Bare["result"]["bounds_max"][1].AsF64()) == Catch::Approx(0.5));
@@ -282,7 +282,7 @@ TEST_CASE("prefab_thumbnail frames a prefab, saves a PNG and leaves the world as
     SECTION("a mesh that cannot be read counts as a 1 m box") {
         const plana::core::Json Unread = CallThumbnail(
             Dispatcher,
-            {{"prefab", "game://prefabs/unreadable.prefab.json"}, {"output_path", "capture/thumbnails/unread.png"}}
+            {{"prefab", "game://prefabs/unreadable.prefab.json"}, {"path", "capture/thumbnails/unread.png"}}
         );
         REQUIRE(Unread.Contains("result"));
         CHECK(test::ValueOf(Unread["result"]["bounds_min"][1].AsF64()) == Catch::Approx(-0.5));
@@ -291,11 +291,11 @@ TEST_CASE("prefab_thumbnail frames a prefab, saves a PNG and leaves the world as
         std::filesystem::create_directories(GameRoot.Path / "captures" / "taken.png");
         for (const plana::core::Json& Params : {
                  plana::core::Json{{"prefab", "game://prefabs/lamp.prefab.json"}},
-                 plana::core::Json{{"prefab", "game://prefabs/lamp.prefab.json"}, {"output_path", "../lamp.png"}},
-                 plana::core::Json{{"prefab", "game://prefabs/none.prefab.json"}, {"output_path", "capture/none.png"}},
-                 plana::core::Json{{"prefab", "game://prefabs/lamp.prefab.json"}, {"output_path", "capture/taken.png"}},
-                 plana::core::Json{{"prefab", "game://prefabs/lamp.prefab.json"}, {"output_path", "game://lamp.png"}},
-                 plana::core::Json{{"prefab", "game://prefabs/lamp.prefab.json"}, {"output_path", "capture/lamp.json"}},
+                 plana::core::Json{{"prefab", "game://prefabs/lamp.prefab.json"}, {"path", "../lamp.png"}},
+                 plana::core::Json{{"prefab", "game://prefabs/none.prefab.json"}, {"path", "capture/none.png"}},
+                 plana::core::Json{{"prefab", "game://prefabs/lamp.prefab.json"}, {"path", "capture/taken.png"}},
+                 plana::core::Json{{"prefab", "game://prefabs/lamp.prefab.json"}, {"path", "game://lamp.png"}},
+                 plana::core::Json{{"prefab", "game://prefabs/lamp.prefab.json"}, {"path", "capture/lamp.json"}},
              }) {
             INFO(plana::core::ToCompactJsonText(Params));
             CHECK(CallThumbnail(Dispatcher, Params).Contains("error"));
@@ -307,7 +307,7 @@ TEST_CASE("prefab_thumbnail frames a prefab, saves a PNG and leaves the world as
         WorldRef.Despawn(Camera);
         const plana::core::Json NoCamera = CallThumbnail(
             Dispatcher,
-            {{"prefab", "game://prefabs/lamp.prefab.json"}, {"output_path", "capture/thumbnails/lamp.png"}}
+            {{"prefab", "game://prefabs/lamp.prefab.json"}, {"path", "capture/thumbnails/lamp.png"}}
         );
         REQUIRE(NoCamera.Contains("error"));
         CHECK(NoCamera["error"]["message"].AsString()->find("camera") != std::string::npos);

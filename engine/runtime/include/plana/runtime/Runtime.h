@@ -20,6 +20,7 @@
 #include "plana/platform/Platform.h"
 #include "plana/render/Renderer.h"
 #include "plana/render_extract/RenderExtract.h"
+#include "plana/runtime/ContentCheck.h"
 #include "plana/runtime/FrameHistory.h"
 #include "plana/runtime/GameProjectConfig.h"
 #include "plana/runtime/InputTickLog.h"
@@ -440,6 +441,8 @@ public:
     [[nodiscard]] ui::UiWorld* TryGetUi() noexcept;
     [[nodiscard]] const world::World* TryGetUiWorld() const noexcept;
     [[nodiscard]] core::Result<void> LoadUiScreen(std::string_view Path);
+    // Reads every JSON file below engine:// and game:// and changes nothing.
+    [[nodiscard]] ContentCheck CheckContent() const;
 
     [[nodiscard]] const RuntimeConfig& GetConfig() const noexcept;
     [[nodiscard]] const RuntimeStats& GetStats() const noexcept;
@@ -483,7 +486,7 @@ private:
     void TearDown(const StartedServices& Started);
     [[nodiscard]] core::Result<void> StartFileServices(StartedServices& Started);
     [[nodiscard]] core::Result<void> StartSimulationServices(StartedServices& Started);
-    void LoadTuningConfigs();
+    void WatchTuningConfigs();
     [[nodiscard]] core::Result<void> StartGraphics();
     [[nodiscard]] core::Result<void> StartUi();
     [[nodiscard]] core::Result<void> LoadInitialContent();

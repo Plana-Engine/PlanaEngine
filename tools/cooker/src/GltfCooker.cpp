@@ -56,8 +56,7 @@ core::Result<void> GltfCookJob::Run() {
     if (core::Result<void> Step = AnalyzeNodesAndSkins(); !Step) {
         return Step;
     }
-    ManifestFile = ManifestPathIn(OutputDirectory);
-    Summary.ManifestPath = PathToUtf8(ManifestFile);
+    Summary.ManifestPath = PathToUtf8(ManifestPathIn(OutputDirectory));
     if (core::Result<void> Step = CookMaterials(); !Step) {
         return Step;
     }
@@ -217,19 +216,16 @@ core::Result<void> GltfCookJob::WriteModelEntryAndManifest() {
     }
     CookedEntries["models"][Prefix] = std::move(ModelEntryJson);
 
-    core::Result<core::Json> Loaded = LoadManifest(ManifestFile);
-    if (!Loaded) {
-        return core::Fail(Loaded.error().WithContext("Failed reading asset_manifest.json"));
-    }
-    core::Json& Manifest = *Loaded;
-    EraseAssetsOfModel(Manifest, Prefix);
-    for (const std::string_view Section : {std::string_view("assets"), std::string_view("models")}) {
-        for (const auto& [Key, Entry] : CookedEntries[Section].Members()) {
-            Manifest[Section][Key] = Entry;
+    const core::Result<void> Updated = UpdateManifest(OutputDirectory, [&](core::Json& Manifest) {
+        EraseAssetsOfModel(Manifest, Prefix);
+        for (const std::string_view Section : {std::string_view("assets"), std::string_view("models")}) {
+            for (const auto& [Key, Entry] : CookedEntries[Section].Members()) {
+                Manifest[Section][Key] = Entry;
+            }
         }
-    }
-    if (core::Result<void> Written = WriteManifest(ManifestFile, Manifest); !Written) {
-        return core::Fail(Written.error().WithContext("Failed writing asset_manifest.json"));
+    });
+    if (!Updated) {
+        return core::Fail(Updated.error().WithContext("Failed writing asset_manifest.json"));
     }
     return {};
 }
