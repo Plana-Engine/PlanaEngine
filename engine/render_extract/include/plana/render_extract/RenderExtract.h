@@ -12,6 +12,7 @@
 #include "plana/core/Types.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/platform/Platform.h"
+#include "plana/render/CameraData.h"
 #include "plana/render/MotionHistory.h"
 #include "plana/render/RenderScene.h"
 #include "plana/render/Renderer.h"
@@ -21,6 +22,7 @@
 
 namespace plana::world {
 class World;
+struct DrawnCamera;
 }  // namespace plana::world
 
 namespace plana::render_extract {
@@ -106,6 +108,8 @@ private:
     std::optional<RenderExtractOptions> CaptureOptions;
     std::optional<render::RenderScene> CapturedScene;
 };
+
+[[nodiscard]] render::CameraData MakeCameraData(const world::DrawnCamera& Drawn, f32 AspectRatio);
 
 [[nodiscard]] core::Result<void> AddRenderExtractSystems(world::SystemScheduler& Systems);
 

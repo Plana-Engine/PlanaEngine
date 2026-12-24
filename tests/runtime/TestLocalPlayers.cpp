@@ -1,6 +1,9 @@
 #include <catch2/catch_test_macros.hpp>
 
+#include "TestAgentTools.h"
 #include "TestRuntimeConfig.h"
+#include "plana/agent/AgentDispatcher.h"
+#include "plana/agent/EditorCommandRegistry.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
 #include "plana/gameplay/Player.h"
@@ -8,6 +11,8 @@
 #include "plana/platform/Platform.h"
 #include "plana/runtime/Runtime.h"
 #include "plana/world/World.h"
+
+using plana::operator""_id;
 
 namespace {
 
@@ -78,6 +83,64 @@ TEST_CASE("Each local player moves with their own gamepad", "[runtime][player][g
     AskForPlayers(Engine, 1);
     REQUIRE(Engine.StepFrames(2) == 2u);
     CHECK(CountPlayers(Engine) == 1u);
+    Engine.Shutdown();
+}
+
+TEST_CASE("sim_step holds each local player's gamepad", "[runtime][player][gamepad][agent]") {
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(MakeConfig("plana-local-players-sim-step")));
+    REQUIRE(Engine.PatchTuning(
+        "input_bindings",
+        core::Json{
+            {"contexts",
+             {{"Default",
+               {{"move", core::Json::MakeObject()},
+                {"actions", {{"start", {"GamepadStart"}}, {"jump", {"GamepadSouth"}}}}}}}}
+        }
+    ));
+    agent::EditorCommandRegistry Commands(Engine);
+    agent::AgentDispatcher Dispatcher(Commands, "test");
+    const auto Step = [&](const core::Json& Input) {
+        core::Json Result;
+        i32 ErrorCode = 0;
+        std::string Error;
+        const bool Ok = test::InvokeTool(
+            Dispatcher,
+            "sim_step",
+            {{"frames", 1}, {"inputs", core::Json::MakeArray({Input})}},
+            Result,
+            ErrorCode,
+            Error
+        );
+        INFO(Error);
+        REQUIRE(Ok);
+    };
+    const auto Down = [&Engine](u32 Slot, core::StringId Action) {
+        return Engine.GetWorld().TryGetResource<gameplay::PlayerInputs>()->Slots[Slot].IsActionDown(Action);
+    };
+    const core::Json Both{
+        {"keys", {"GamepadStart"}},
+        {"gamepads",
+         core::Json::MakeArray({
+             core::Json{{"left_stick", {0.0f, 1.0f}}},
+             core::Json{{"keys", {"GamepadSouth"}}, {"left_stick", {1.0f, 0.0f}}},
+         })},
+    };
+    Step(Both);
+    CHECK(Down(0, "start"_id));
+    CHECK(MoveOf(Engine, 0).y > 0.9f);
+
+    AskForPlayers(Engine, 2);
+    REQUIRE(Engine.StepFrame());
+    Step(Both);
+    CHECK(Down(0, "start"_id));
+    CHECK_FALSE(Down(0, "jump"_id));
+    CHECK(MoveOf(Engine, 0).y > 0.9f);
+    CHECK_FALSE(Down(1, "start"_id));
+    CHECK(Down(1, "jump"_id));
+    CHECK(MoveOf(Engine, 1).x > 0.9f);
+    Step({{"actions", {"start"}}});
+    CHECK(Down(0, "start"_id));
     Engine.Shutdown();
 }
 

@@ -225,7 +225,8 @@ struct InputFrame {
 
     core::Vec2 MoveAxis{0.0f, 0.0f};
     core::Vec2 LookDelta{0.0f, 0.0f};
-    core::Vec2 PointerPosition{0.0f, 0.0f};
+    // In window points; empty while the pointer is outside the window.
+    std::optional<core::Vec2> PointerPosition;
     f32 ScrollDelta = 0.0f;
 
     f32 LeftTrigger = 0.0f;
@@ -282,6 +283,15 @@ struct InputFrame {
         KeysPressed.Remove(Key);
         for (GamepadFrame& Gamepad : PlayerGamepads) {
             Gamepad.KeysPressed.Remove(Key);
+        }
+    }
+
+    constexpr void HideHeldKeys(const KeySet& Keys) noexcept {
+        KeysDown = KeysDown.Without(Keys);
+        KeysReleased = KeysReleased.Without(Keys);
+        for (GamepadFrame& Gamepad : PlayerGamepads) {
+            Gamepad.KeysDown = Gamepad.KeysDown.Without(Keys);
+            Gamepad.KeysReleased = Gamepad.KeysReleased.Without(Keys);
         }
     }
 

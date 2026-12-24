@@ -30,6 +30,19 @@ class MigrateScenesTest(unittest.TestCase):
             saved = list(backups.rglob("old.scene.json"))
             self.assertEqual([json.loads(path.read_text(encoding="utf-8")) for path in saved], [old])
 
+    def test_turns_axis_switches_into_a_source_list(self):
+        def bindings(axis: dict) -> dict:
+            return {"contexts": {"Default": {"axes": {"steer": axis}}}}
+
+        old = bindings({"use_left_stick_x": True, "use_right_trigger": False, "max_value": 1.0})
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "input_bindings.json"
+            path.write_text(json.dumps({"active_context": "Default"} | old), encoding="utf-8")
+            self.assertTrue(migrate_scenes.migrate(path, Path(directory) / "backups"))
+            self.assertFalse(migrate_scenes.migrate(path, Path(directory) / "backups"))
+            migrated = json.loads(path.read_text(encoding="utf-8"))
+        self.assertEqual(migrated, bindings({"sources": ["LeftStickX"], "max_value": 1.0}))
+
     def test_refuses_old_schema_versions(self):
         crate = {"components": {"Transform": {}}}
         migrate_scenes.check_schema_version({"entities": [crate]})

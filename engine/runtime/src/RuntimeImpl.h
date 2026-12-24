@@ -132,6 +132,8 @@ struct Runtime::Impl {
     std::vector<std::string> WatchedUiScreenPaths;
     bool UiTakesAllInput = false;
     bool UiTextEditing = false;
+    bool PointerOverUi = false;
+    std::optional<GameViewArea> ViewArea = GameViewArea{};
     std::vector<std::string> WatchedManifestLogicalPaths;
     std::string LastLoadedSceneText;
     core::Json LoadedSave;
@@ -172,8 +174,12 @@ struct Runtime::Impl {
     core::Vec2 AccumulatedLookDelta{0.0f, 0.0f};
     std::array<std::optional<platform::ResolvedInputActions>, gameplay::MaxPlayerSlots> SubmittedPlayerInputs;
     bool PlayerInputSubmitted = false;
+    std::optional<platform::PointerState> Pointer;
+    // Keys whose press the UI or the mouse lock used: the game does not see them held or let go either.
+    platform::KeySet TakenKeys;
     InputLatch Latch;
     platform::InputDeviceKind LastInputDevice = platform::InputDeviceKind::KeyboardMouse;
+    core::StringId InputPromptContext;
     u64 InputPromptBindingsRevision = 0;
     u64 InputPromptImagesRevision = 0;
     bool RightMouseLooking = false;

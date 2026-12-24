@@ -78,13 +78,24 @@ struct SceneClearParams {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+struct SimGamepadParams {
+    std::vector<std::string> Keys;
+    core::Vec2 LeftStick{0.0f, 0.0f};
+    core::Vec2 RightStick{0.0f, 0.0f};
+    f32 LeftTrigger = 0.0f;
+    f32 RightTrigger = 0.0f;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 struct SimInputFrameParams {
     core::Vec2 MoveAxis{0.0f, 0.0f};
     core::Vec2 LookDelta{0.0f, 0.0f};
-    core::Vec2 Pointer{0.0f, 0.0f};
+    std::optional<core::Vec2> Pointer;
     std::vector<std::string> Keys;
     std::vector<std::string> Actions;
     std::unordered_map<core::StringId, f32, core::StringIdHasher> Axes;
+    std::vector<SimGamepadParams> Gamepads;
     u32 Repeat = 1;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();

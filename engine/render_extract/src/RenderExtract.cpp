@@ -1197,6 +1197,25 @@ namespace {
         .value_or(Lens.FocusDistanceM);
 }
 
+}  // namespace
+
+render::CameraData MakeCameraData(const world::DrawnCamera& Drawn, f32 AspectRatio) {
+    const world::ProjectionComponent& Projection = Drawn.Projection;
+    return render::CameraData{
+        .WorldOrigin = Drawn.Pose.Position,
+        .Forward = Drawn.Pose.GetForward(),
+        .Up = Drawn.Pose.GetUp(),
+        .Orthographic = Projection.Kind == world::ProjectionKind::Orthographic,
+        .FovYRadians = core::ToRadians(Projection.FovYDeg).Value,
+        .OrthographicHeight = Projection.OrthographicHeightM,
+        .AspectRatio = AspectRatio,
+        .NearPlane = Projection.NearPlaneM,
+        .FarPlane = std::max(Projection.NearPlaneM + 1.0f, Projection.FarPlaneM),
+    };
+}
+
+namespace {
+
 // Returns the camera's own post-process settings; defaults when there is no camera or it has none.
 [[nodiscard]] PostProcessComponent SetUpCamera(RenderExtractContext& Context) {
     render::RenderScene& Scene = Context.Scene;
@@ -1205,17 +1224,8 @@ namespace {
     if (Context.ActiveWorld.TryGet<world::CameraComponent>(Entity) == nullptr) {
         return {};
     }
-    const world::GlobalTransformComponent& Pose = Context.Camera.Pose;
-    const world::ProjectionComponent& Projection = Context.Camera.Projection;
     Scene.CameraCutKey = MakeGameCameraCutKey(Context.Camera.ViewCutSerial);
-    Scene.Camera.WorldOrigin = Pose.Position;
-    Scene.Camera.Forward = Pose.GetForward();
-    Scene.Camera.Up = Pose.GetUp();
-    Scene.Camera.Orthographic = Projection.Kind == world::ProjectionKind::Orthographic;
-    Scene.Camera.FovYRadians = core::ToRadians(Projection.FovYDeg).Value;
-    Scene.Camera.OrthographicHeight = Projection.OrthographicHeightM;
-    Scene.Camera.NearPlane = Projection.NearPlaneM;
-    Scene.Camera.FarPlane = std::max(Scene.Camera.NearPlane + 1.0f, Projection.FarPlaneM);
+    Scene.Camera = MakeCameraData(Context.Camera, Scene.Camera.AspectRatio);
     if (const auto* const Lens = Context.ActiveWorld.TryGet<world::DepthOfFieldComponent>(Entity)) {
         Scene.PostProcess.DepthOfField.Enabled = true;
         Scene.PostProcess.DepthOfField.FocusDistanceM = std::max(0.05f, FindFocusDistanceM(Context, *Lens));

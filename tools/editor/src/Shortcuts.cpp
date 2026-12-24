@@ -173,11 +173,15 @@ std::string ExplainRefusedChord(const EditorShortcut& Shortcut, KeyChord Chord) 
     return {};
 }
 
-std::string DescribeActionKeys(const platform::InputBindingsParams& Inputs, core::StringId Action) {
+std::string DescribeActionKeys(
+    const platform::InputBindingsParams& Inputs,
+    core::StringId ContextName,
+    core::StringId Action
+) {
     // The first key of each binding, the one a keyboard player presses; the recording calls the move vector "move",
-    // whose keys are the active context's move binding.
+    // whose keys are the context's move binding.
     if (Action == "move"_id) {
-        const platform::InputContextBindings* Active = Inputs.FindContext(Inputs.ActiveContext);
+        const platform::InputContextBindings* Active = Inputs.FindContext(ContextName);
         if (Active == nullptr || !Active->Move.has_value()) {
             return {};
         }
@@ -191,7 +195,7 @@ std::string DescribeActionKeys(const platform::InputBindingsParams& Inputs, core
         }
         return Text;
     }
-    const std::vector<platform::KeyCode> Keys = Inputs.ListActionKeys(Action);
+    const std::vector<platform::KeyCode> Keys = Inputs.ListActionKeys(ContextName, Action);
     return Keys.empty() ? std::string() : std::string(core::EnumName(Keys.front()));
 }
 

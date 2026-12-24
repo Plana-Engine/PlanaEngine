@@ -108,8 +108,12 @@ TEST_CASE(
     REQUIRE(Engine.Initialize(Config));
     core::Json Contexts = Engine.GetWorld().TuningToJson("input_bindings", core::FieldFilter::Saved)["contexts"];
     Contexts["Dialogue"] = core::Json{{"actions", {{"inventory", {"KeyI"}}, {"choice_1", {"Digit1"}}}}};
-    const core::Json DialoguePatch{{"active_context", "Dialogue"}, {"contexts", std::move(Contexts)}};
+    const core::Json DialoguePatch{{"contexts", std::move(Contexts)}};
     REQUIRE(Engine.PatchTuning("input_bindings", DialoguePatch));
+    auto* const Speaker =
+        Engine.GetWorld().TryGet<gameplay::PlayerComponent>(Engine.GetWorld().FindEntityByName("PlayerSlot0"));
+    REQUIRE(Speaker != nullptr);
+    Speaker->InputContext = "Dialogue"_id;
 
     const std::vector<std::string> Scenes = Engine.GetVfs().ListFiles("engine://scenes", ".scene.json");
     CHECK(Scenes.size() >= 4u);

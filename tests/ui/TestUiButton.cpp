@@ -65,6 +65,14 @@ core::Json Parse(const char* Text) {
     return std::move(Parsed).value_or(core::Json());
 }
 
+// The same buttons over a running game, where input beside them stays the game's.
+core::Json ButtonsOverGame() {
+    core::Json Screen = Parse(Menu);
+    Screen.Erase("input_mode");
+    Screen.Erase("cancel_action");
+    return Screen;
+}
+
 struct MenuWorld {
     ui::UiWorld Ui{ui::UiWorldConfig{.ReadFile = test::MakeContentFileReader()}};
 
@@ -243,6 +251,7 @@ TEST_CASE("A click is a press and a release on the same button, and it asks for 
 
     const ui::UiInputUse Hover = Test.Pointer(OnResume, false, false, false);
     CHECK_FALSE(Hover.PointerUsed);
+    CHECK(Hover.PointerOverUi);
     CHECK(Test.InteractionOf("resume") == ui::UiInteraction::Hovered);
     Test.Update();
     CHECK(Test.PanelStyleOf("resume") == "button_hovered"_id);
@@ -287,6 +296,16 @@ TEST_CASE("A click is a press and a release on the same button, and it asks for 
     CHECK(Test.Pointer(OnLocked, false, false, true).Actions.empty());
     Test.Update();
     CHECK(Test.PanelStyleOf("locked") == "button_disabled"_id);
+}
+
+TEST_CASE("The pointer is over the UI on a button and anywhere under a menu", "[ui][button]") {
+    MenuWorld Test;
+    CHECK(Test.Pointer(OnNothing, false, false, false).PointerOverUi);
+    Test.Ui.ClearScreens();
+    REQUIRE(Test.Ui.LoadScreen("game://ui/hud.ui.json", ButtonsOverGame()));
+    Test.Update();
+    CHECK(Test.Pointer(OnResume, false, false, false).PointerOverUi);
+    CHECK_FALSE(Test.Pointer(OnNothing, false, false, false).PointerOverUi);
 }
 
 TEST_CASE("An open menu always shows a focused button while a gamepad is in use", "[ui][button][focus]") {
@@ -430,6 +449,31 @@ TEST_CASE("The runtime gives the UI the input first and the game the pressed but
     REQUIRE(Engine.StepFrames(2) == 2);
     CHECK(Log().Resumed == 2u);
     CHECK(Log().Quit == 1u);
+
+    // A press the UI used is not the game's while held or let go either; one beside the UI is.
+    Engine.TryGetUi()->ClearScreens();
+    REQUIRE(Engine.GetVfs().WriteTextAtomic("engine://ui/hud.ui.json", core::ToCanonicalJsonText(ButtonsOverGame())));
+    REQUIRE(Engine.LoadUiScreen("engine://ui/hud.ui.json"));
+    REQUIRE(Engine.StepFrame());
+    REQUIRE(Engine.PatchTuning(
+        "input_bindings",
+        core::Json{{"contexts", {{"Default", {{"actions", {{"fire", {"MouseLeft"}}}}}}}}}
+    ));
+    const auto Fire = [&Engine](core::Vec2 At, bool Down) {
+        platform::InputFrame Frame{};
+        Frame.PointerPosition = At;
+        Frame.SetKeyDown(platform::KeyCode::MouseLeft, Down);
+        Engine.GetPlatform().InjectInput(Frame);
+        REQUIRE(Engine.StepFrame());
+        const platform::ResolvedInputActions& Seen =
+            std::as_const(Engine.GetWorld()).TryGetResource<gameplay::PlayerInputs>()->Slots[0];
+        return std::pair{Seen.IsActionDown("fire"_id), Seen.WasActionReleased("fire"_id)};
+    };
+    CHECK(Fire(OnQuit, true) == std::pair{false, false});
+    CHECK(Fire(OnNothing, true) == std::pair{false, false});
+    CHECK(Fire(OnNothing, false) == std::pair{false, false});
+    CHECK(Fire(OnNothing, true) == std::pair{true, false});
+    CHECK(Fire(OnNothing, false) == std::pair{false, true});
     Engine.Shutdown();
 }
 

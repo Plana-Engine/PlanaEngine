@@ -6,6 +6,7 @@
 
 #include "plana/core/Assert.h"
 #include "plana/core/Reflection.h"
+#include "plana/core/StringId.h"
 #include "plana/core/Types.h"
 #include "plana/platform/InputActionMap.h"
 #include "plana/world/Entity.h"
@@ -22,6 +23,7 @@ inline constexpr u32 MaxPlayerSlots = 4;
 struct PlayerComponent {
     u32 Slot = 0;
     world::EntityRef Controlled{};
+    core::StringId InputContext = platform::DefaultInputContext;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
@@ -47,6 +49,17 @@ struct PlayerInputs {
 };
 
 void RegisterPlayerComponents(world::World& TargetWorld);
+
+template <typename SourceType>
+[[nodiscard]] core::StringId InputContextOf(const SourceType& SourceWorld, u32 Slot) {
+    core::StringId Context = platform::DefaultInputContext;
+    SourceWorld.template Each<PlayerComponent>([&](world::EntityId, const PlayerComponent& Player) {
+        if (Player.Slot == Slot) {
+            Context = Player.InputContext;
+        }
+    });
+    return Context;
+}
 
 template <typename SourceType>
 [[nodiscard]] world::EntityId FindControllingPlayer(const SourceType& SourceWorld, world::EntityId Entity) {
