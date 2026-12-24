@@ -234,9 +234,9 @@ TEST_CASE("The render quality tier sets the shadow map sizes and budget", "[rend
         return TargetRenderer->Inspect()["shadow_map_resolution"].AsU32().value_or(0);
     };
 
-    // The render tuning defaults to a 2048 atlas and 2048 sun cascades; the atlas and sun sizes follow it.
+    // The render tuning defaults to a 4096 atlas and 2048 sun cascades; the atlas and sun sizes follow it.
     REQUIRE(Engine.StepFrames(2) == 2ULL);
-    CHECK(AtlasResolution() == 2048u);
+    CHECK(AtlasResolution() == 4096u);
     CHECK(SunResolution() == 2048u);
     CHECK(TargetRenderer->GetLastFrameStats().LocalShadowTiles == 1u);
     REQUIRE(Engine.PatchTuning(
@@ -278,7 +278,7 @@ TEST_CASE("Spot shadows: a shadowed spot darkens the floor behind an occluder", 
     CHECK(TargetRenderer->GetLastFrameStats().LocalShadowTiles == 1u);
     const core::Json LightJson = TargetRenderer->Inspect()["local_lights"];
     CHECK(LightJson["shadow_atlas_tiles"] == 1u);
-    CHECK(LightJson["shadow_atlas_resolution"] == 2048u);
+    CHECK(LightJson["shadow_atlas_resolution"] == 4096u);
     REQUIRE(LightJson["shadow_tile_sizes"].Size() == 1u);
 
     render::ImageRgba8 Shadowed{};
