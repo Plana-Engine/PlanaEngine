@@ -116,6 +116,18 @@ def road_height(x, z):
     return max(fade, 0.0) * worn_height(x, z, noise)
 
 
+def around_manhole(x, z):
+    """The plate of the manhole cover lies lower than the road, so the road has a round hole there, whose edge is under
+    the frame. Returns where to move a point of the road's grid, and how far down."""
+    from_x, from_z = x - MANHOLE[0], z - MANHOLE[1]
+    distance = math.hypot(from_x, from_z)
+    if distance < 0.28:
+        return x, z, 0.05
+    if distance < 0.38:
+        return MANHOLE[0] + from_x * 0.33 / distance, MANHOLE[1] + from_z * 0.33 / distance, 0.0
+    return x, z, 0.0
+
+
 def road():
     part = Part()
     step = 0.1
@@ -123,11 +135,9 @@ def road():
     rows = round((ALLEY_NEAR_Z - ALLEY_FAR_Z) / step)
     positions, normals, uvs, indices = [], [], [], []
     for row in range(rows + 1):
-        z = ALLEY_FAR_Z + row * step
         for column in range(columns + 1):
-            x = -HALF_ROAD_M + column * step
-            # A hole under the manhole cover, whose plate lies lower than the road; its rim hides the slope.
-            hole = 0.03 if math.hypot(x - MANHOLE[0], z - MANHOLE[1]) < 0.25 else 0.0
+            x, z = -HALF_ROAD_M + column * step, ALLEY_FAR_Z + row * step
+            x, z, hole = around_manhole(x, z)
             positions.append((x, road_height(x, z) - hole, z))
             slope_x = (road_height(x + 0.05, z) - road_height(x - 0.05, z)) / 0.1
             slope_z = (road_height(x, z + 0.05) - road_height(x, z - 0.05)) / 0.1
