@@ -19,6 +19,13 @@ The older `claude/next-bundle-a`, `-b` and `-c` hold the same commits on ed4af1a
 | `claude/next-main2-d` | Bundle D, on C: `20e404591` relief depth of a material (engine, off by default), `a8401a0de` relief on the alley's brick. The coordinator decided it (2026-12-24 15:14 UTC), not the owner: the PR says so. |
 | `claude/next-main2-e` | Bundle E, on D: `8ed99b376` the cross streets go on between houses and end at a house (alley content only) |
 
+Four pull requests, not five (coordinator, 2026-12-24 17:05 UTC), on new branches made when the bundles are ported:
+
+1. A, lighting (`handoff/pr/pr_bundle_a_ko.md`).
+2. B, image quality and speed (`handoff/pr/pr_bundle_b_ko.md`).
+3. Only `20e404591` of D, the engine's relief depth with its tests (`handoff/pr/pr_bundle_d_ko.md`).
+4. The alley, scripts only: all of C, `a8401a0de` of D, and E (`handoff/pr/pr_alley_ko.md`, which joins the texts).
+
 The toon thread uses the free z and w of `ToonFabricParams` (branch `claude/project-thread-4yyyhl`, `174a5af3`): these
 bundles must not take them. It merged A and B locally without conflicts. Its fix for single fringe strands that turn dark
 under the far-side shade stays in its branch and goes in after these bundles.
