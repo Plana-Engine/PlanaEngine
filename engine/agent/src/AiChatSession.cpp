@@ -299,6 +299,8 @@ struct AiChatSession::ImplState {
     std::vector<AiChatEntry> Entries;
     u64 EntriesRevision = 0;
     std::string SessionId;
+    // Nothing was said in the open conversation yet, so the agent keeps nothing of it to continue.
+    bool ConversationIsEmpty = false;
     std::string AgentTitle;
     std::vector<AiChatMode> Modes;
     std::string CurrentModeId;
@@ -433,7 +435,6 @@ struct AiChatSession::ImplState {
         if (!Resume.empty() && (CanLoadSession || CanResumeSession)) {
             core::Json Params = SessionParams();
             Params["sessionId"] = Resume;
-            SessionId = Resume;
             if (CanLoadSession) {
                 SendRequest("session/load", std::move(Params), {.Kind = PendingKind::LoadSession, .ModeId = {}});
             } else {
@@ -451,7 +452,9 @@ struct AiChatSession::ImplState {
     }
 
     void StartNewSession() {
+        Config.ResumeSessionId.clear();
         SessionId.clear();
+        Ready = false;
         InstructionsPending = !TakesSystemPrompt && !Config.Instructions.empty();
         ContextUse.reset();
         SendRequest("session/new", SessionParams(), {.Kind = PendingKind::NewSession, .ModeId = {}});
@@ -510,6 +513,7 @@ struct AiChatSession::ImplState {
             Prompt[0]["text"] = Text + *Prompt[0]["text"].AsString();
         }
         PromptInFlight = true;
+        ConversationIsEmpty = false;
         SendRequest(
             "session/prompt",
             {{"sessionId", SessionId}, {"prompt", std::move(Prompt)}},
@@ -605,7 +609,7 @@ struct AiChatSession::ImplState {
                     AskAgainToSignIn(ErrorText);
                 } else {
                     SignedOut = false;
-                    StartNewSession();
+                    OpenSession();
                 }
                 break;
             case PendingKind::NewSession:
@@ -613,7 +617,9 @@ struct AiChatSession::ImplState {
                 break;
             case PendingKind::LoadSession:
             case PendingKind::ResumeSession:
-                if (Failed) {
+                if (Failed && ErrorCode == AuthRequiredErrorCode) {
+                    AskToSignIn();
+                } else if (Failed) {
                     Push(
                         AiChatEntryKind::Status,
                         std::format("Could not continue the conversation ({}); starting a new one", ErrorText)
@@ -726,10 +732,18 @@ struct AiChatSession::ImplState {
     void ApplySignInStatus(const core::Json& Params) {
         const std::string Status = StringField(Params, "state");
         if (Status == "unauthenticated") {
+            if (ConversationIsEmpty) {
+                SessionId.clear();
+                Ready = false;
+            }
             AskToSignIn();
         } else if (Status == "authenticated" && std::exchange(SignedOut, false)) {
             CloseSignInQuestion("Signed in");
-            SendNextPrompt();
+            if (SessionId.empty()) {
+                StartNewSession();
+            } else {
+                SendNextPrompt();
+            }
         }
     }
 
@@ -772,7 +786,8 @@ struct AiChatSession::ImplState {
         StderrTail.clear();
         StreamingEntry.reset();
         ReplayUserEntry.reset();
-        SessionId.clear();
+        SessionId = Config.ResumeSessionId;
+        ConversationIsEmpty = false;
         AgentTitle.clear();
         Modes.clear();
         CurrentModeId.clear();
@@ -799,6 +814,7 @@ struct AiChatSession::ImplState {
             return;
         }
         SessionId = StringField(Result, "sessionId");
+        ConversationIsEmpty = true;
         ApplyModes(Result);
         BecomeReady(true);
     }
@@ -1192,6 +1208,10 @@ void AiChatSession::ApplyOutputLine(std::string_view Line) {
 
 bool AiChatSession::IsRunning() const noexcept {
     return Impl->Running;
+}
+
+bool AiChatSession::IsReady() const noexcept {
+    return Impl->Running && Impl->Ready && !Impl->SignedOut;
 }
 
 bool AiChatSession::IsBusy() const noexcept {

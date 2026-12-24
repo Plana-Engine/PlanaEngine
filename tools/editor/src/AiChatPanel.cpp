@@ -311,7 +311,7 @@ AiChatPanel::~AiChatPanel() {
 }
 
 bool AiChatPanel::IsConnected() const noexcept {
-    return Chat.IsRunning() && !Chat.GetSessionId().empty();
+    return Chat.IsReady();
 }
 
 void AiChatPanel::Shutdown() {
@@ -808,7 +808,8 @@ void AiChatPanel::SelectAgent(std::size_t Index) {
 
 void AiChatPanel::SaveSessionIdIfChanged() {
     const std::string& Current = Chat.GetSessionId();
-    if (!Current.empty() && Current != SavedSessionId && !Agents.empty()) {
+    // A chat that ended may have been another agent's.
+    if (Chat.IsRunning() && Current != SavedSessionId && !Agents.empty()) {
         SavedSessionId = Current;
         WriteSavedChat(StateDirectory, {.AgentId = Agents[SelectedAgent].Id, .SessionId = SavedSessionId});
     }

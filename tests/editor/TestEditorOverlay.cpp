@@ -880,6 +880,61 @@ TEST_CASE(
     std::filesystem::remove_all(StateDirectory);
 }
 
+TEST_CASE("plana::editor AI chat does not hand one agent's conversation to another", "[editor][ai_chat]") {
+    plana::runtime::Runtime Engine;
+    if (!Engine.Initialize(MakeAiChatRuntimeConfig("plana-editor-ai-chat-switch-test"))) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping Editor AI chat test");
+    }
+    const std::filesystem::path StateDirectory =
+        MakeAiChatStateDirectory("plana_editor_ai_chat_switch", {PLANA_TEST_FAKE_ACP_AGENT_PATH});
+    const auto MakeAgent = [](std::string_view Id, const std::vector<std::string>& Command) {
+        return plana::core::Json{{"id", Id}, {"commands", plana::core::Json::MakeArray({Command})}};
+    };
+    // The second agent opens no conversation of its own, so what is saved stays what the switch left.
+    std::ofstream(StateDirectory / "agents.json") << plana::core::ToCompactJsonText(
+        plana::core::Json{
+            {"agents",
+             plana::core::Json::MakeArray(
+                 {MakeAgent("claude", {PLANA_TEST_FAKE_ACP_AGENT_PATH}),
+                  MakeAgent("codex", {PLANA_TEST_FAKE_ACP_AGENT_PATH, "--require-login"})}
+             )}
+        }
+    );
+    {
+        plana::editor::EditorConfig ToolsConfig{};
+        ToolsConfig.ConnectAiChatAtStart = true;
+        ToolsConfig.AiChatStateDirectory = StateDirectory.string();
+        plana::agent::EditorCommandRegistry Commands(Engine);
+        plana::editor::EditorSession Session;
+        REQUIRE(Session.Initialize(Commands, ToolsConfig));
+        for (plana::i32 Attempt = 0; Attempt < 300 && !Session.IsAiChatConnected(); ++Attempt) {
+            REQUIRE(Engine.StepFrames(1) == 1);
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        }
+        REQUIRE(Session.IsAiChatConnected());
+        REQUIRE(ReadSavedAiChatSessionId(StateDirectory) == "fake-session-1");
+
+        const plana::ui::UiNodeRect Button = plana::test::ValueOf(Session.FindShellNode("chat_agent"));
+        for (const bool Down : {true, false}) {
+            plana::platform::InputFrame Frame{};
+            Frame.PointerPosition = Button.MinPixels + (Button.SizePixels * 0.5f);
+            Frame.SetKeyDown(plana::platform::KeyCode::MouseLeft, Down);
+            Frame.RecordKeyEvent(plana::platform::KeyCode::MouseLeft, Down);
+            Engine.GetPlatform().InjectInput(Frame);
+            REQUIRE(Engine.StepFrames(1) == 1);
+        }
+        for (plana::i32 Attempt = 0; Attempt < 300 && !Session.FindShellNode("choice_0").has_value(); ++Attempt) {
+            REQUIRE(Engine.StepFrames(1) == 1);
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+        }
+        REQUIRE(Session.FindShellNode("choice_0").has_value());
+        CHECK(ReadSavedAiChatSessionId(StateDirectory).empty());
+        Session.Shutdown();
+    }
+    Engine.Shutdown();
+    std::filesystem::remove_all(StateDirectory);
+}
+
 TEST_CASE("plana::editor AI chat asks which AI to use and how to sign in", "[editor][ai_chat]") {
     plana::runtime::Runtime Engine;
     if (!Engine.Initialize(MakeAiChatRuntimeConfig("plana-editor-ai-chat-choose-test"))) {

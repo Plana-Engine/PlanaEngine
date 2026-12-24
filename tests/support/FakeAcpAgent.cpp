@@ -1,6 +1,7 @@
 // Stand-in for an Agent Client Protocol agent (JSON-RPC 2.0, one message per line on stdin/stdout), used by
 // tests/agent/TestAiChat.cpp so CI checks the Editor AI chat without any AI login. Arguments:
-//   --require-login  session/new fails with auth_required until `authenticate` (method "fake-login") succeeds
+//   --require-login  session/new and session/load fail with auth_required until `authenticate` (method "fake-login")
+//   succeeds
 //   --account-file <path>  opens a session without an account, but says "unauthenticated" until the file exists; its
 //                    sign-in is this same command with --sign-in added, which writes the file
 //   --no-load        does not offer session/load
@@ -177,13 +178,9 @@ void HandleRequest(
     } else if (Method == "authenticate") {
         State.LoggedIn = Params.StringOr("methodId") == "fake-login";
         Respond(Id, plana::core::Json::MakeObject());
+    } else if (Method.starts_with("session/") && State.RequireLogin && !State.LoggedIn) {
+        Emit({{"jsonrpc", "2.0"}, {"id", Id}, {"error", {{"code", -32000}, {"message", "Authentication required"}}}});
     } else if (Method == "session/new") {
-        if (State.RequireLogin && !State.LoggedIn) {
-            Emit(
-                {{"jsonrpc", "2.0"}, {"id", Id}, {"error", {{"code", -32000}, {"message", "Authentication required"}}}}
-            );
-            return;
-        }
         State.SessionSetup = Params;
         Respond(Id, {{"sessionId", "fake-session-1"}, {"modes", ModeState()}});
         if (!State.AccountFile.empty()) {

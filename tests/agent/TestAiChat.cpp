@@ -604,6 +604,22 @@ TEST_CASE("AI chat asks how to sign in and then sends what waited", "[agent][ai_
     CHECK(EntriesOfKind(Session, AiChatEntryKind::Error).empty());
 }
 
+TEST_CASE("AI chat continues a saved conversation after the sign-in it needed", "[agent][ai_chat]") {
+    plana::agent::AiChatSession Session;
+    plana::agent::AiChatConfig Config = MakeFakeConfig({"--require-login"});
+    Config.ResumeSessionId = "fake-session-1";
+    REQUIRE(Session.Start(Config));
+    REQUIRE(WaitForQuestion(Session));
+    CHECK_FALSE(Session.IsReady());
+    CHECK(Session.GetSessionId() == "fake-session-1");
+    CHECK(Session.Answer(IndexOfLastEntry(Session, AiChatEntryKind::Question), "fake-login"));
+    REQUIRE(PollUntil(Session, [&] {
+        return Session.IsReady();
+    }));
+    CHECK(Session.GetEntries().back().Text == "Continuing the conversation");
+    CHECK(Session.GetSessionId() == "fake-session-1");
+}
+
 TEST_CASE("AI chat signs in with the agent's own program and starts the agent again", "[agent][ai_chat]") {
     const std::filesystem::path Folder = plana::test::MakeUniqueTemporaryPath("ai_chat_account");
     plana::agent::AiChatSession Session;
@@ -611,6 +627,7 @@ TEST_CASE("AI chat signs in with the agent's own program and starts the agent ag
         std::filesystem::create_directories(Folder);
         REQUIRE(Session.Start(MakeFakeConfig({"--account-file", (Folder / "account").string()})));
         REQUIRE(WaitForQuestion(Session));
+        CHECK(Session.GetSessionId().empty());  // the agent opened one, but keeps none without an account
         Session.Send("hello");  // waits for the account
         CHECK(Session.Answer(IndexOfLastEntry(Session, AiChatEntryKind::Question), "fake-program"));
         REQUIRE(PollUntil(Session, [&] {

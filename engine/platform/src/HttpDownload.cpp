@@ -200,7 +200,7 @@ core::Result<u64> FetchUrlSize(std::string_view Url) {
         return core::Fail(Answer.error());
     }
     std::wstring Range(128, L'\0');
-    DWORD RangeBytes = static_cast<DWORD>(Range.size() * sizeof(wchar_t));
+    auto RangeBytes = static_cast<DWORD>(Range.size() * sizeof(wchar_t));
     if (WinHttpQueryHeaders(
             Answer->Request.get(),
             WINHTTP_QUERY_CONTENT_RANGE,

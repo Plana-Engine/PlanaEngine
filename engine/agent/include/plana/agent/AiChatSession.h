@@ -135,6 +135,8 @@ public:
     void ApplyOutputLine(std::string_view Line);
 
     [[nodiscard]] bool IsRunning() const noexcept;
+    // A conversation is open and takes messages.
+    [[nodiscard]] bool IsReady() const noexcept;
     [[nodiscard]] bool IsBusy() const noexcept;
     [[nodiscard]] bool IsAnswering() const noexcept;
     // The agent waits for the person to finish signing in outside the chat, in the browser.
@@ -143,6 +145,7 @@ public:
     [[nodiscard]] std::vector<std::string> GetQueuedPersonMessages() const;
     [[nodiscard]] const std::vector<AiChatEntry>& GetEntries() const noexcept;
     [[nodiscard]] u64 GetEntriesRevision() const noexcept;
+    // The conversation that a later Start can continue; empty when there is none.
     [[nodiscard]] const std::string& GetSessionId() const noexcept;
     [[nodiscard]] const std::string& GetAgentTitle() const noexcept;
     [[nodiscard]] const std::vector<AiChatMode>& GetModes() const noexcept;
