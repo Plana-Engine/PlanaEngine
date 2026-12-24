@@ -29,7 +29,9 @@ namespace {
 using namespace plana;
 
 [[nodiscard]] runtime::RuntimeConfig MakeConfig() {
-    return plana::test::MakeGpuSceneConfig("plana-volumetrics", PLANA_TEST_SCENE_DIR "/volumetric_beams.scene.json");
+    return plana::test::InTestGame(
+        plana::test::MakeGpuSceneConfig("plana-volumetrics", "game://scenes/volumetric_beams.scene.json")
+    );
 }
 
 [[nodiscard]] const core::Json& FogPresets() {

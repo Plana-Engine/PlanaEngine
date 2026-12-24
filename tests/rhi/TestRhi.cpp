@@ -8,6 +8,7 @@
 
 #include "TestConsoleSilence.h"
 #include "TestGpu.h"
+#include "TestPaths.h"
 #include "TestTemporaryPath.h"
 #include "plana/cli/CliApp.h"
 #include "plana/core/Json.h"
@@ -241,11 +242,14 @@ TEST_CASE(
     const std::filesystem::path CliOutPng = plana::test::MakeUniqueTemporaryPath("plana_cli_capture", ".png");
     const std::string GoldenArg = (plana::test::GetGoldenDirectory() / "cli_point_shadow_320x240.png").string();
     const std::string CaptureArg = CliOutPng.string();
+    const std::string GameContentArg = plana::test::GetTestGameContentDirectory().string();
     const std::string_view AntiAliasingOff =
         R"({"jsonrpc":"2.0","id":1,"method":"tuning_patch","params":{"domain":"render","patch":{"anti_aliasing":"None"}}})";
-    const std::array<std::string_view, 14> CliArgs = {
+    const std::array<std::string_view, 16> CliArgs = {
+        "--game-content-root",
+        GameContentArg,
         "--scene",
-        PLANA_TEST_SCENE_DIR "/point_shadow.scene.json",
+        "game://scenes/point_shadow.scene.json",
         "--frames",
         "10",
         "--width",

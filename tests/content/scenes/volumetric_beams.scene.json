@@ -6,7 +6,7 @@
       "name": "MainCamera",
       "components": {
         "Prefab": {
-          "path": "engine://prefabs/tests/volumetric_beams/main_camera.prefab.json"
+          "path": "game://prefabs/volumetric_beams/main_camera.prefab.json"
         },
         "Transform": {
           "position": [0.0, 2.6, -7.2],
@@ -18,7 +18,7 @@
       "name": "NightSky",
       "components": {
         "Prefab": {
-          "path": "engine://prefabs/tests/volumetric_beams/night_sky.prefab.json"
+          "path": "game://prefabs/volumetric_beams/night_sky.prefab.json"
         },
         "Transform": {
           "rotation": [-59.5345, -143.1301, 0.0]
@@ -29,7 +29,7 @@
       "name": "StageFloor",
       "components": {
         "Prefab": {
-          "path": "engine://prefabs/tests/volumetric_beams/stage_floor.prefab.json"
+          "path": "game://prefabs/volumetric_beams/stage_floor.prefab.json"
         },
         "Transform": {
           "scale": [20.0, 1.0, 20.0]
@@ -40,7 +40,7 @@
       "name": "BeamSpot",
       "components": {
         "Prefab": {
-          "path": "engine://prefabs/tests/volumetric_beams/beam_spot.prefab.json"
+          "path": "game://prefabs/volumetric_beams/beam_spot.prefab.json"
         },
         "Transform": {
           "position": [0.0, 4.5, 0.0],

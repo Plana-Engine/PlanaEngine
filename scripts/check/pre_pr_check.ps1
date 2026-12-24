@@ -81,7 +81,7 @@ function Get-ChangedModules {
             return @()
         }
         $Module = $Matches[2]
-        if ($Module -in @("support", "games", "scenes", "golden", "scripts")) {
+        if ($Module -in @("support", "games", "content", "golden", "scripts")) {
             return @()
         }
         $null = $Tags.Add($Module)

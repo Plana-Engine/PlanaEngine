@@ -410,12 +410,12 @@ Windows Debug 빌드 392단계가 끝난 뒤 CTest가 1,042건을 실행하는 �
 | `games/first_person_sample/content/scenes/first_person_sample.scene.json` | 56 |
 | `games/horror_sample/content/scenes/horror_sample.scene.json` | 144 |
 | `games/third_person_sample/content/scenes/third_person_sample.scene.json` | 40 |
-| `tests/scenes/character_closeup.scene.json` | 8 |
-| `tests/scenes/humanoid_showcase.scene.json` | 8 |
-| `tests/scenes/local_lights.scene.json` | 12 |
-| `tests/scenes/point_shadow.scene.json` | 7 |
-| `tests/scenes/spot_shadow.scene.json` | 7 |
-| `tests/scenes/volumetric_beams.scene.json` | 4 |
+| `tests/content/scenes/character_closeup.scene.json` | 8 |
+| `tests/content/scenes/humanoid_showcase.scene.json` | 8 |
+| `tests/content/scenes/local_lights.scene.json` | 12 |
+| `tests/content/scenes/point_shadow.scene.json` | 7 |
+| `tests/content/scenes/spot_shadow.scene.json` | 7 |
+| `tests/content/scenes/volumetric_beams.scene.json` | 4 |
 
 ## 부록 A. 한 출력에 대응하는 입력 64개
 

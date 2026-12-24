@@ -6,7 +6,7 @@
       "name": "ShowcaseCamera",
       "components": {
         "Prefab": {
-          "path": "engine://prefabs/tests/humanoid_showcase/showcase_camera.prefab.json"
+          "path": "game://prefabs/humanoid_showcase/showcase_camera.prefab.json"
         },
         "Transform": {
           "position": [0.0, 1.48, -3.35],
@@ -18,7 +18,7 @@
       "name": "SunAndIblSky",
       "components": {
         "Prefab": {
-          "path": "engine://prefabs/tests/humanoid_showcase/sun_and_ibl_sky.prefab.json"
+          "path": "game://prefabs/humanoid_showcase/sun_and_ibl_sky.prefab.json"
         },
         "Transform": {
           "rotation": [-46.0426, -138.5035, 0.0]
@@ -29,7 +29,7 @@
       "name": "PlazaFloor",
       "components": {
         "Prefab": {
-          "path": "engine://prefabs/tests/humanoid_showcase/plaza_floor.prefab.json"
+          "path": "game://prefabs/humanoid_showcase/plaza_floor.prefab.json"
         },
         "Transform": {
           "scale": [120.0, 1.0, 120.0]
@@ -40,7 +40,7 @@
       "name": "IkFootStepBlock",
       "components": {
         "Prefab": {
-          "path": "engine://prefabs/tests/humanoid_showcase/ik_foot_step_block.prefab.json"
+          "path": "game://prefabs/humanoid_showcase/ik_foot_step_block.prefab.json"
         },
         "Transform": {
           "position": [-1.08, 0.1, 0.05],
@@ -52,7 +52,7 @@
       "name": "IkSlopeRamp",
       "components": {
         "Prefab": {
-          "path": "engine://prefabs/tests/humanoid_showcase/ik_slope_ramp.prefab.json"
+          "path": "game://prefabs/humanoid_showcase/ik_slope_ramp.prefab.json"
         },
         "Transform": {
           "position": [3.2, 0.22, 1.0],
@@ -65,7 +65,7 @@
       "name": "LookAtBeacon",
       "components": {
         "Prefab": {
-          "path": "engine://prefabs/tests/humanoid_showcase/look_at_beacon.prefab.json"
+          "path": "game://prefabs/humanoid_showcase/look_at_beacon.prefab.json"
         },
         "Transform": {
           "position": [0.0, 1.48, -1.55],
@@ -77,7 +77,7 @@
       "name": "VrmHeroine",
       "components": {
         "Prefab": {
-          "path": "engine://prefabs/tests/humanoid_showcase/vrm_heroine.prefab.json"
+          "path": "game://prefabs/humanoid_showcase/vrm_heroine.prefab.json"
         },
         "Transform": {
           "position": [0.82, 0.0, 0.0]
@@ -88,7 +88,7 @@
       "name": "Mannequin",
       "components": {
         "Prefab": {
-          "path": "engine://prefabs/tests/humanoid_showcase/mannequin.prefab.json"
+          "path": "game://prefabs/humanoid_showcase/mannequin.prefab.json"
         },
         "Transform": {
           "position": [-0.8, 0.2, 0.05]

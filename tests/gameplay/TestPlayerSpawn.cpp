@@ -178,7 +178,7 @@ TEST_CASE(
     ControlledOnJoin.clear();
     JoinCountingModule Module;
     runtime::RuntimeConfig Config =
-        test::MakeHeadlessConfig("plana-player-join", PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json");
+        test::InTestGame(test::MakeHeadlessConfig("plana-player-join", "game://scenes/humanoid_showcase.scene.json"));
     Config.GameModule = &Module;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
@@ -191,7 +191,7 @@ TEST_CASE(
 
     Engine.SetSimulationPaused(true);
     REQUIRE(Engine.StepFrames(3) == 3u);
-    REQUIRE(Engine.LoadScene(PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json"));
+    REQUIRE(Engine.LoadScene("game://scenes/humanoid_showcase.scene.json"));
     REQUIRE(Engine.StepFrame());
     CHECK(ControlledOnJoin.empty());
     Engine.SetSimulationPaused(false);

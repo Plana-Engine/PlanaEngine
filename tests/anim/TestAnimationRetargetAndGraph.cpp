@@ -499,7 +499,8 @@ TEST_CASE("A one-shot action goes on to its on_finish state, and ends with a cli
     Config.Mode = runtime::RuntimeMode::Headless;
     Config.Graphics = runtime::GraphicsMode::Disabled;
     Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
-    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
+    Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
+    Config.GameContentRootDirectory = test::GetTestGameContentDirectory().string();
     Config.DeterministicClock = true;
     Config.WorkerThreads = 2;
 
@@ -538,7 +539,8 @@ TEST_CASE("A state plays clips that were loaded before it; an action the graph d
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-action-requests");
-    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
+    Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
+    Config.GameContentRootDirectory = test::GetTestGameContentDirectory().string();
     Config.DeterministicClock = true;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
@@ -578,7 +580,8 @@ struct HumanoidShowcase {
         Config.Mode = runtime::RuntimeMode::Headless;
         Config.Graphics = runtime::GraphicsMode::Disabled;
         Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
-        Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
+        Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
+        Config.GameContentRootDirectory = test::GetTestGameContentDirectory().string();
         Config.DeterministicClock = true;
         Config.WorkerThreads = 2;
         REQUIRE(Engine.Initialize(Config));
@@ -1029,7 +1032,8 @@ TEST_CASE(
         Config.Mode = runtime::RuntimeMode::Headless;
         Config.Graphics = runtime::GraphicsMode::Disabled;
         Config.ContentRootDirectory = plana::test::GetContentDirectory().string();
-        Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
+        Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
+        Config.GameContentRootDirectory = test::GetTestGameContentDirectory().string();
         Config.DeterministicClock = true;
         Config.WorkerThreads = 1;
         return Config;
@@ -1245,7 +1249,8 @@ TEST_CASE("An action asked for in the air plays there; one begun on the ground e
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-air-action");
-    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
+    Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
+    Config.GameContentRootDirectory = test::GetTestGameContentDirectory().string();
     Config.DeterministicClock = true;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
@@ -1282,7 +1287,8 @@ TEST_CASE("A BoneSocket whose name the parent's skeleton lacks says so once", "[
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
     runtime::RuntimeConfig Config = test::MakeHeadlessConfig("plana-bone-socket-name");
-    Config.InitialScenePath = PLANA_TEST_SCENE_DIR "/humanoid_showcase.scene.json";
+    Config.InitialScenePath = "game://scenes/humanoid_showcase.scene.json";
+    Config.GameContentRootDirectory = test::GetTestGameContentDirectory().string();
     Config.DeterministicClock = true;
     runtime::Runtime Engine;
     REQUIRE(Engine.Initialize(Config));
