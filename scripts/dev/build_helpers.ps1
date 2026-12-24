@@ -18,6 +18,26 @@ function Enter-VsDevShellIfNeeded {
     & (Join-Path $VsPath "Common7\Tools\Launch-VsDevShell.ps1") -Arch amd64 -HostArch amd64 -SkipAutomaticLocation | Out-Null
 }
 
+# Whether $BuildDirectory must be configured before a build. Ninja runs CMake again by itself when a CMake file changed, but
+# it knows neither the preset nor the cache entries a script passes ("NAME=VALUE", as in -DNAME=VALUE).
+function Test-ConfigureNeeded {
+    param(
+        [Parameter(Mandatory = $true)][string]$BuildDirectory,
+        [Parameter(Mandatory = $true)][string]$PresetsFile,
+        [string[]]$CacheEntries = @()
+    )
+    $BuildFile = Join-Path $BuildDirectory "build.ninja"
+    $Cache = Join-Path $BuildDirectory "CMakeCache.txt"
+    if (-not (Test-Path -LiteralPath $BuildFile) -or -not (Test-Path -LiteralPath $Cache)) { return $true }
+    if ((Get-Item -LiteralPath $BuildFile).LastWriteTime -lt (Get-Item -LiteralPath $PresetsFile).LastWriteTime) { return $true }
+    foreach ($Entry in $CacheEntries) {
+        $Name, $Value = $Entry.Split("=", 2)
+        $Pattern = "^{0}:[A-Z]+={1}$" -f [regex]::Escape($Name), [regex]::Escape($Value)
+        if (-not (Select-String -LiteralPath $Cache -Pattern $Pattern -Quiet)) { return $true }
+    }
+    return $false
+}
+
 # Builds $Targets in $BuildDirectory, appending the output to $LogPath, and returns the build's exit code.
 # The log is UTF-8 (Tee-Object would write UTF-16 on Windows PowerShell 5.1); the Editor AI chat shows its tail to the AI.
 function Invoke-LoggedBuild {

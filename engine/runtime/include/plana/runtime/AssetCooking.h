@@ -2,6 +2,7 @@
 
 #include <chrono>
 #include <filesystem>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -17,10 +18,16 @@ class ChildProcess;
 
 namespace plana::runtime {
 
+inline constexpr std::string_view EngineAssetManifestPath = "engine://cooked/asset_manifest.json";
 inline constexpr std::string_view GameAssetManifestPath = "game://cooked/asset_manifest.json";
 
 // The key a file of a game's content folder cooks to, the same one the build gives it (cmake/PlanaGameProject.cmake).
 [[nodiscard]] std::optional<std::string> FindGameCookKey(std::string_view ContentPath);
+
+// The files of the engine's content folder that the build cooks, and the key of each. The build writes the list beside
+// its programs (tools/cooker/CMakeLists.txt).
+using EngineCookKeys = std::map<std::string, std::string, std::less<>>;
+[[nodiscard]] core::Result<EngineCookKeys> ReadEngineCookKeys();
 
 // The files a .gltf names, relative to it as written.
 [[nodiscard]] core::Result<std::vector<std::string>> ListGltfFiles(const std::filesystem::path& Gltf);

@@ -11,9 +11,11 @@
 # When the detected prefix is not plain ASCII, this module builds a tiny compiler launcher
 # (cmake/showincludes/ShowIncludesLauncher.cpp) that rewrites the localized prefix, in whatever code page cl
 # used, to the ASCII "Note: including file: ", and tells Ninja to match that ASCII prefix instead. English
-# toolchains (CI) are untouched.
+# toolchains (CI) are untouched. PLANA_SHOWINCLUDES_LAUNCHER is that launcher, or empty when none is needed.
 #
 # Include after project().
+
+set(PLANA_SHOWINCLUDES_LAUNCHER "")
 
 if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "MSVC" OR NOT CMAKE_GENERATOR MATCHES "Ninja")
     return()
@@ -59,6 +61,7 @@ endif()
 
 file(CONFIGURE OUTPUT "${_plana_showincludes_dir}/ShowIncludesPrefix.txt" CONTENT "${_plana_showincludes_prefix}")
 
+set(PLANA_SHOWINCLUDES_LAUNCHER "${_plana_showincludes_exe}")
 list(PREPEND CMAKE_CXX_COMPILER_LAUNCHER "${_plana_showincludes_exe}")
 set(CMAKE_CXX_CL_SHOWINCLUDES_PREFIX "Note: including file: ")
 set(CMAKE_CL_SHOWINCLUDES_PREFIX "Note: including file: ")

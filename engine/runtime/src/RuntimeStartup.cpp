@@ -477,7 +477,8 @@ void Runtime::TearDown(const StartedServices& Started) {
     if (Started.PhysicsUp) {
         Self->Physics.Shutdown();
     }
-    Self->Recooker.reset();
+    Self->GameRecooker.reset();
+    Self->EngineRecooker.reset();
     if (Started.JobsUp) {
         Self->BackgroundJobs.Shutdown();
         Self->Jobs.Shutdown();

@@ -685,9 +685,10 @@ function Stop-RunningEngine {
 }
 
 function Invoke-BuildScript {
-    param([string]$Preset, [switch]$SkipTests)
+    # Without targets it builds everything and runs the tests.
+    param([string]$Preset, [string[]]$Targets = @())
     $BuildArgs = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$BuildScript`"", "-Preset", $Preset)
-    if ($SkipTests) { $BuildArgs += "-SkipTests" }
+    if ($Targets.Count -gt 0) { $BuildArgs += @("-Targets", ($Targets -join ",")) }
     # No -Wait: Windows PowerShell's -Wait also waits for every descendant, and build servers (mspdbsrv, sccache)
     # outlive the build. Reading Handle first keeps ExitCode available after the process ends.
     $Proc = Start-Process -FilePath "powershell.exe" -ArgumentList $BuildArgs -WorkingDirectory $RepoRoot `
@@ -720,8 +721,14 @@ function Stop-BuiltEngineProcesses {
     }
 }
 
+# The CMake targets of the window to open: the engine, and the game when one is given.
+function Get-WindowTargets {
+    param($Project = $null)
+    return @("plana_cli") + @(if ($null -ne $Project) { $Project.Executable })
+}
+
 function Invoke-BuildIfStale {
-    param([string]$Exe, [string]$Preset, [string]$What)
+    param([string]$Exe, [string]$Preset, [string]$What, [string[]]$Targets)
     if (-not (Test-ExeStale -Exe $Exe -RepoRoot $RepoRoot)) { return $true }
     if (Test-Path $Exe) {
         Write-Host "`n[빌드] '$What' 실행 파일이 소스보다 오래되어 증분 빌드를 시작합니다..." -ForegroundColor Yellow
@@ -729,7 +736,7 @@ function Invoke-BuildIfStale {
     } else {
         Write-Host "`n[빌드] '$What' 실행 파일이 없어 자동 빌드를 시작합니다..." -ForegroundColor Yellow
     }
-    $Code = Invoke-BuildScript -Preset $Preset -SkipTests
+    $Code = Invoke-BuildScript -Preset $Preset -Targets $Targets
     if ($Code -ne 0 -or -not (Test-Path $Exe)) {
         Write-Host "[오류] 빌드에 실패했습니다." -ForegroundColor Red
         return $false
@@ -742,12 +749,14 @@ function Invoke-BuildIfStale {
 
 function Ensure-EngineBuilt {
     param([string]$Preset = "windows-debug")
-    return Invoke-BuildIfStale -Exe (Get-PlanaExe -Preset $Preset) -Preset $Preset -What "$Preset plana"
+    return Invoke-BuildIfStale -Exe (Get-PlanaExe -Preset $Preset) -Preset $Preset -What "$Preset plana" `
+        -Targets (Get-WindowTargets)
 }
 
 function Ensure-ProjectBuilt {
     param($Project, [string]$Preset = "windows-debug")
-    return Invoke-BuildIfStale -Exe (Get-ProjectExe -Project $Project -Preset $Preset) -Preset $Preset -What $Project.Executable
+    return Invoke-BuildIfStale -Exe (Get-ProjectExe -Project $Project -Preset $Preset) -Preset $Preset -What $Project.Executable `
+        -Targets (Get-WindowTargets -Project $Project)
 }
 
 function Start-EngineWindow {
@@ -762,17 +771,14 @@ function Start-EngineWindow {
     if ($RebuildFirst) {
         Stop-RunningEngine
         Write-Host "`n[빌드] windows-debug 증분 빌드 중..." -ForegroundColor Cyan
-        if ((Invoke-BuildScript -Preset "windows-debug" -SkipTests) -ne 0) {
+        if ((Invoke-BuildScript -Preset "windows-debug" -Targets (Get-WindowTargets -Project $Project)) -ne 0) {
             Write-Host "[오류] 빌드 실패로 실행을 중단합니다." -ForegroundColor Red
             Wait-ForContinue
             return
         }
     } else {
-        if (-not (Ensure-EngineBuilt -Preset "windows-debug")) {
-            Wait-ForContinue
-            return
-        }
-        if ($null -ne $Project -and -not (Ensure-ProjectBuilt -Project $Project -Preset "windows-debug")) {
+        $Built = if ($null -ne $Project) { Ensure-ProjectBuilt -Project $Project } else { Ensure-EngineBuilt }
+        if (-not $Built) {
             Wait-ForContinue
             return
         }

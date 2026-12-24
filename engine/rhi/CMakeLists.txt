@@ -11,6 +11,7 @@ add_library(plana_rhi STATIC
     src/DeviceResources.cpp
     src/DeviceSwapchain.cpp
     src/GraphicsSupport.cpp
+    src/ValidationLayerDirectory.cpp
     src/VmaUsage.cpp
 )
 add_library(plana::rhi ALIAS plana_rhi)
@@ -42,8 +43,7 @@ if(NOT PLANA_HEADLESS_ONLY)
 endif()
 
 if(DEFINED PLANA_VCPKG_VALIDATION_LAYER_DIR AND NOT "${PLANA_VCPKG_VALIDATION_LAYER_DIR}" STREQUAL "")
-    target_compile_definitions(plana_rhi
-        PRIVATE
-            PLANA_VCPKG_VALIDATION_LAYER_DIR="${PLANA_VCPKG_VALIDATION_LAYER_DIR}"
+    set_source_files_properties(src/ValidationLayerDirectory.cpp PROPERTIES
+        COMPILE_DEFINITIONS "PLANA_VCPKG_VALIDATION_LAYER_DIR=\"${PLANA_VCPKG_VALIDATION_LAYER_DIR}\""
     )
 endif()

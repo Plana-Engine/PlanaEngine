@@ -2,12 +2,17 @@
 .SYNOPSIS
     Single-command Configure -> Build -> Test runner for PlanaEngine on Windows.
     Automatically enters the Visual Studio x64 Developer Shell if cl.exe/cmake.exe are not in PATH.
+.PARAMETER Targets
+    Builds only these CMake targets (comma-separated) and runs no tests. The launcher names what it is about to start, so
+    opening the Editor does not wait for the test programs.
 #>
 param(
     [ValidateSet("windows-debug", "windows-release", "windows-profile", "headless-debug", "headless-release")]
     [string]$Preset = "windows-debug",
 
-    [switch]$SkipTests
+    [switch]$SkipTests,
+
+    [string]$Targets = ""
 )
 
 $ErrorActionPreference = "Stop"
@@ -70,10 +75,19 @@ try {
     }
     # PC builds leave clang-tidy to scripts/check/pre_pr_check.ps1 (its tidy step) and precompile World.h for game code, so
     # an edit rebuilds in seconds; CI builds with neither (CMakeLists.txt).
-    cmake --preset $Preset -DPLANA_PRECOMPILED_HEADERS=ON
-    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-    if ($SkipTests) {
-        cmake --build --preset $Preset | Write-BuildLine
+    $CompilerCache = if (Get-Command ccache.exe -ErrorAction SilentlyContinue) { "ON" } else { "OFF" }
+    if ($CompilerCache -eq "OFF") {
+        Write-Host "ccache가 없어 다른 worktree가 컴파일한 결과를 쓰지 못합니다. 설치: winget install Ccache.Ccache" -ForegroundColor Yellow
+    }
+    $CacheEntries = @("PLANA_PRECOMPILED_HEADERS=ON", "PLANA_COMPILER_CACHE=$CompilerCache")
+    if (Test-ConfigureNeeded -BuildDirectory (Join-Path $RepoRoot "build\$Preset") -CacheEntries $CacheEntries `
+            -PresetsFile (Join-Path $RepoRoot "CMakePresets.json")) {
+        cmake --preset $Preset ($CacheEntries | ForEach-Object { "-D$_" })
+        if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+    }
+    if ($SkipTests -or $Targets) {
+        $TargetArguments = @(if ($Targets) { "--target"; $Targets.Split(",") })
+        cmake --build --preset $Preset @TargetArguments | Write-BuildLine
         $Code = $LASTEXITCODE
         Complete-ProgressLine
         if ($Code -ne 0) { exit $Code }

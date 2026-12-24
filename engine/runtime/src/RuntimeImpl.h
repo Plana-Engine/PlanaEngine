@@ -102,7 +102,8 @@ struct Runtime::Impl {
     platform::VirtualFileSystem Vfs;
     platform::FileWatcher Watcher;
     platform::FileWatcher ShaderWatcher;
-    std::unique_ptr<AssetRecooker> Recooker;
+    std::unique_ptr<AssetRecooker> GameRecooker;
+    std::unique_ptr<AssetRecooker> EngineRecooker;
     std::map<std::string, std::string> ReloadFailures;
     asset::AssetManager Assets;
     world::World ActiveWorld;

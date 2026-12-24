@@ -20,9 +20,10 @@ Leftovers are:
     presets that no longer exist
   - outputs in scratch/ (captures, lookdev, video, logs, ...; one level down in each folder) older than --output-days
     days (default 7)
-Never touched: build/check_tools/ (pinned check tools) and anything else under build/, which is listed as
-"not managed" so it stays visible. build/ holds builds only (preset folders, check_tools); worktrees go next to the
-repository; outputs go to the gitignored scratch/ at the repository root, which may be emptied at any time.
+Never touched: build/check_tools/ (pinned check tools), build/compiler_cache/ (cmake/CompilerCache.cmake; ccache keeps
+it under its own size limit) and anything else under build/, which is listed as "not managed" so it stays visible.
+build/ holds builds only (preset folders, check_tools, compiler_cache); worktrees go next to the repository; outputs go
+to the gitignored scratch/ at the repository root, which may be emptied at any time.
 
   python scripts/dev/clean_build.py               # list leftovers and kept items, with sizes
   python scripts/dev/clean_build.py --warn        # one warning line when leftovers pile up (launcher, pre_pr_check)
@@ -41,7 +42,7 @@ import sys
 import time
 
 REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))
-KEEP_FOLDERS = ("check_tools",)
+KEEP_FOLDERS = ("check_tools", "compiler_cache")
 WARN_BYTES = 5 * 1024**3
 DAY_SEC = 24 * 3600
 

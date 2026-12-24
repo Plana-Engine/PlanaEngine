@@ -1,10 +1,12 @@
 #pragma once
 
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 
 #include "plana/core/JobSystem.h"
 #include "plana/core/Timer.h"
@@ -13,12 +15,15 @@
 
 namespace plana::runtime {
 
-// Cooks the source files of a game's content folder that change while the game runs. The cooked asset manifest then
-// changes, and its reload swaps the assets.
+// Cooks the source files of one content folder, the game's or the engine's, that change while the engine runs. The
+// cooked asset manifest then changes, and its reload swaps the assets.
 class AssetRecooker {
 public:
+    // The key a file of the folder cooks to; empty for a file that is no source. The scan job calls it too.
+    using FindCookKeyFunction = std::function<std::optional<std::string>(std::string_view ContentPath)>;
+
     // Files as they are now count as cooked: the build cooked them.
-    AssetRecooker(std::filesystem::path InContentDirectory, core::JobSystem& InJobs);
+    AssetRecooker(std::filesystem::path InContentDirectory, FindCookKeyFunction InFindCookKey, core::JobSystem& InJobs);
 
     struct Outcome {
         std::string Source;
@@ -37,6 +42,7 @@ private:
     [[nodiscard]] std::optional<Outcome> StartNextCook();
 
     std::filesystem::path ContentDirectory;
+    FindCookKeyFunction FindCookKey;
     core::JobSystem& Jobs;
     // The scan job alone touches this until ScanJob is complete.
     std::shared_ptr<SourceScan> Scan;

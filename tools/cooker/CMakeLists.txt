@@ -45,6 +45,7 @@ add_library(plana_cooker_lib STATIC
     src/WaterSurface.cpp
 )
 add_library(plana::cooker_lib ALIAS plana_cooker_lib)
+plana_optimize_in_debug(plana_cooker_lib)
 
 target_include_directories(plana_cooker_lib
     PUBLIC
@@ -117,6 +118,7 @@ else()
 endif()
 
 set(_plana_stamps "")
+set(_plana_cook_keys "")
 # Cooks SOURCE (a path in content/) to engine://KEY.
 macro(_plana_cook_engine_asset SOURCE KEY)
     plana_cook_asset(_plana_stamps
@@ -126,6 +128,7 @@ macro(_plana_cook_engine_asset SOURCE KEY)
         STAMP_DIR "${_plana_stamp_dir}"
         DEPENDS ${ARGN}
     )
+    list(APPEND _plana_cook_keys "  \"${SOURCE}\": \"engine://${KEY}\"")
 endmacro()
 
 foreach(_plana_model IN ITEMS
@@ -167,6 +170,13 @@ foreach(_plana_sky IN LISTS _plana_skies)
     _plana_cook_engine_asset("${_plana_sky}" "skies/${_plana_sky_name}")
 endforeach()
 
+# A running engine cooks a changed one of these by itself (runtime::ReadEngineCookKeys).
+list(JOIN _plana_cook_keys ",\n" _plana_cook_keys)
+file(CONFIGURE
+    OUTPUT "${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/engine_cook_keys.json"
+    CONTENT "{\n${_plana_cook_keys}\n}\n"
+    @ONLY)
+
 if(PLANA_SHIPPING)
     # plana_cooker --package reads <bin>/content/cooked.
     set(_plana_staged_stamp "${_plana_stamp_dir}/staged.stamp")
@@ -183,3 +193,7 @@ if(PLANA_SHIPPING)
     list(APPEND _plana_stamps "${_plana_staged_stamp}")
 endif()
 add_custom_target(plana_cook_default_assets ALL DEPENDS ${_plana_stamps})
+# The engine opens these assets, so building it alone (scripts/dev/launcher.ps1) cooks the changed ones too.
+if(TARGET plana_cli)
+    add_dependencies(plana_cli plana_cook_default_assets)
+endif()

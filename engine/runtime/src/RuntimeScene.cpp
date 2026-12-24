@@ -1271,24 +1271,50 @@ core::Result<void> Runtime::LoadAssetManifest(std::string_view LogicalPath) {
 }
 
 void Runtime::WatchAssetSources() {
-    Self->Recooker.reset();
-    const std::string Manifest = Self->Vfs.ResolveMountedWritePath(GameAssetManifestPath);
+    Self->GameRecooker.reset();
+    Self->EngineRecooker.reset();
     std::error_code Error;
     if (!Self->Config.EnableHotReload ||
-        !Self->Config.EnableAssetRecook.value_or(Self->Config.Mode != RuntimeMode::Headless) || Manifest.empty() ||
+        !Self->Config.EnableAssetRecook.value_or(Self->Config.Mode != RuntimeMode::Headless) ||
         !std::filesystem::is_regular_file(FindCooker(), Error)) {
         return;
     }
-    const std::filesystem::path Content = platform::Utf8ToPath(Manifest).parent_path().parent_path();
-    Self->Recooker = std::make_unique<AssetRecooker>(Content, Self->BackgroundJobs);
-    PLANA_LOG_INFO("Changed models, textures and sounds in '{}' are cooked and swapped", platform::PathToUtf8(Content));
+    const auto Watch = [this](const std::string& Manifest, AssetRecooker::FindCookKeyFunction FindCookKey) {
+        const std::filesystem::path Content = platform::Utf8ToPath(Manifest).parent_path().parent_path();
+        PLANA_LOG_INFO(
+            "Changed models, textures and sounds in '{}' are cooked and swapped",
+            platform::PathToUtf8(Content)
+        );
+        return std::make_unique<AssetRecooker>(Content, std::move(FindCookKey), Self->BackgroundJobs);
+    };
+    if (const std::string Manifest = Self->Vfs.ResolveMountedWritePath(GameAssetManifestPath); !Manifest.empty()) {
+        Self->GameRecooker = Watch(Manifest, FindGameCookKey);
+    }
+    const std::string EngineManifest = Self->Vfs.LooseFilePath(EngineAssetManifestPath);
+    if (EngineManifest.empty()) {
+        return;
+    }
+    core::Result<EngineCookKeys> Keys = ReadEngineCookKeys();
+    if (!Keys) {
+        PLANA_LOG_WARN("Changed engine assets are cooked by the next build only: {}", Keys.error().Message);
+        return;
+    }
+    Self->EngineRecooker = Watch(EngineManifest, [Keys = std::move(*Keys)](std::string_view ContentPath) {
+        const auto Found = Keys.find(ContentPath);
+        return Found != Keys.end() ? std::optional(Found->second) : std::nullopt;
+    });
 }
 
 void Runtime::UpdateAssetRecook() {
-    if (Self->Recooker == nullptr) {
+    if (Self->EngineRecooker != nullptr) {
+        if (const std::optional<AssetRecooker::Outcome> Done = Self->EngineRecooker->Update()) {
+            ReportReload("asset", "engine://" + Done->Source, Done->Cooked);
+        }
+    }
+    if (Self->GameRecooker == nullptr) {
         return;
     }
-    const std::optional<AssetRecooker::Outcome> Done = Self->Recooker->Update();
+    const std::optional<AssetRecooker::Outcome> Done = Self->GameRecooker->Update();
     if (!Done.has_value()) {
         return;
     }

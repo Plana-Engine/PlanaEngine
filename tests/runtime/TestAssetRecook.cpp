@@ -261,6 +261,50 @@ TEST_CASE("A changed model and texture are cooked and swapped while the game run
     }));
 }
 
+TEST_CASE("A changed engine texture is cooked and swapped while the engine runs", "[runtime][asset][cooker]") {
+    const runtime::EngineCookKeys Keys = test::ValueOf(runtime::ReadEngineCookKeys());
+    CHECK(Keys.at("models/campfire/campfire.gltf") == "engine://models/campfire");
+    const std::string Source = "decals/painted_arrow.png";
+    const std::string& Key = Keys.at(Source);
+    REQUIRE(Key == "engine://decals/painted_arrow");
+
+    // An engine content folder of its own, so the checkout's stays as it is.
+    const test::ScopedTemporaryDirectory Content("plana_engine_recook");
+    std::filesystem::create_directories(Content.Path / "decals");
+    std::filesystem::create_directories(Content.Path / "cooked");
+    std::filesystem::copy_file(test::GetContentDirectory() / Source, Content.Path / Source);
+    std::ofstream(Content.Path / "cooked" / "asset_manifest.json") << core::ToCompactJsonText(
+        core::Json{
+            {"schema_version", asset::AssetManifestSchemaVersion},
+            {"assets", core::Json::MakeObject()},
+            {"models", core::Json::MakeObject()},
+        }
+    );
+    const test::ScopedConsoleSilence ConsoleSilence;
+    runtime::RuntimeConfig Config{};
+    Config.InstanceName = "plana-engine-asset-recook";
+    Config.Graphics = runtime::GraphicsMode::Disabled;
+    Config.ContentRootDirectory = Content.Path.string();
+    Config.EnableAssetRecook = true;
+    runtime::Runtime Engine;
+    REQUIRE(Engine.Initialize(Config));
+    // A key without a cooked file resolves to itself.
+    CHECK(Engine.GetAssetManager().ResolveCookedPath(Key) == Key);
+
+    std::filesystem::copy_file(
+        test::GetContentDirectory() / "decals/grime_stain.png",
+        Content.Path / Source,
+        std::filesystem::copy_options::overwrite_existing
+    );
+    const auto Deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+    while (Engine.GetAssetManager().ResolveCookedPath(Key) == Key && std::chrono::steady_clock::now() < Deadline) {
+        REQUIRE(Engine.StepFrame());
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    CHECK(Engine.GetAssetManager().ResolveCookedPath(Key) != Key);
+    Engine.Shutdown();
+}
+
 TEST_CASE("A sound changed while the game runs plays its new version", "[runtime][asset][audio][cooker]") {
     RecookSession Session(runtime::GraphicsMode::Disabled);
     REQUIRE(Session.Started);
