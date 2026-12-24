@@ -224,6 +224,22 @@ struct RenderParticleStep {
     std::vector<RenderParticleSpawn> Spawns;
 };
 
+// A body in the surface of water, taken as an ellipsoid.
+struct RenderWaterContact {
+    core::WorldPosition64 Center{0.0, 0.0, 0.0};
+    core::Vec3 MovedM{0.0f, 0.0f, 0.0f};  // through the water, since the step before
+    core::Vec3 WaterVelocityMps{0.0f, 0.0f, 0.0f};
+    f64 SurfaceY = 0.0;
+    f32 HalfWidthM = 0.0f;
+    f32 HalfHeightM = 0.0f;
+};
+
+struct RenderWaterStep {
+    u64 Tick = 0;
+    f32 DeltaSec = 0.0f;
+    std::vector<RenderWaterContact> Contacts;
+};
+
 struct RenderReflectionProbe {
     u64 EntityId = 0;
     core::WorldPosition64 WorldPosition{0.0, 0.0, 0.0};
@@ -267,6 +283,7 @@ struct RenderScene {
     std::vector<RenderParticleEmitter> ParticleEmitters;
     std::vector<RenderParticleStep> ParticleSteps;
     u64 ParticleFrame = 0;
+    std::vector<RenderWaterStep> WaterSteps;  // of the last ticks, oldest first, drawn before or not
     std::shared_ptr<const MaterialOverrideMap> MaterialOverrides;
 };
 

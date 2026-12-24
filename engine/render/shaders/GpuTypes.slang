@@ -11,6 +11,7 @@
 namespace plana::render {
 
 using core::Mat4;
+using core::IVec2;
 using core::UVec2;
 using core::UVec4;
 using core::Vec2;
@@ -23,6 +24,7 @@ typealias u32 = uint;
 typealias i32 = int;
 typealias f32 = float;
 typealias Mat4 = float4x4;
+typealias IVec2 = int2;
 typealias UVec2 = uint2;
 typealias UVec4 = uint4;
 typealias Vec2 = float2;
@@ -46,6 +48,13 @@ static const u32 RayMaskDeformed = 2u;
 
 static const u32 ScreenOcclusionFlagAo = 1u;
 static const u32 ScreenOcclusionFlagContact = 2u;
+
+// The square of water around the camera that takes ripples.
+static const u32 WaterRippleCells = 512u;
+static const f32 WaterRippleCellM = 0.04f;
+static const f32 WaterRippleSpeedMps = 0.75f;
+static const f32 WaterRippleSmoothing = 0.03f; // calms waves too short for the cells
+static const f32 WaterContactStrength = 0.35f;
 
 static const u32 LocalExposureTilesX = 32u;
 static const u32 LocalExposureTilesY = 18u;
@@ -219,7 +228,9 @@ struct GpuSceneGlobals {
     u32 VertexBufferBindless = InvalidBindlessIndex;
     u32 IndexBufferBindless = InvalidBindlessIndex;
     u32 InstanceBufferBindless = InvalidBindlessIndex;
-    u32 SceneBehindColorBindless = InvalidBindlessIndex;
+    u32 WaterRippleBindless = InvalidBindlessIndex;
+    Vec2 WaterRippleCorner = {0.0f, 0.0f}; // camera-relative x and z
+    UVec2 Reserved0 = {0u, 0u};
 
     Vec4 PatternOriginAndTime = {0.0f, 0.0f, 0.0f, 0.0f};
 };
@@ -732,6 +743,24 @@ struct BloomPushConstants {
     f32 Reserved0 = 0.0f;
     f32 Reserved1 = 0.0f;
     f32 Reserved2 = 0.0f;
+};
+
+// One body that touches water in one simulation step.
+struct GpuWaterContact {
+    Vec4 CenterAndHalfWidth = {0.0f, 0.0f, 0.0f, 0.0f}; // x and z from the window's corner, y from the surface
+    Vec4 MovedAndHalfHeight = {0.0f, 0.0f, 0.0f, 0.0f}; // how far it came in this step, measured from the water
+    Vec2 FlowMps = {0.0f, 0.0f}; // of the water around it, along x and z
+    Vec2 Reserved0 = {0.0f, 0.0f};
+};
+
+struct WaterRipplesPushConstants {
+    u32 SourceBindless = InvalidBindlessIndex;
+    u32 ContactBufferBindless = InvalidBindlessIndex;
+    u32 FirstContact = 0;
+    u32 ContactCount = 0;
+    IVec2 WindowMoveCells = {0, 0};
+    f32 DeltaSec = 1.0f / 60.0f;
+    f32 Reserved0 = 0.0f;
 };
 
 struct ParticleRefractionPushConstants {

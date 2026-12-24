@@ -235,7 +235,7 @@ void EditorCommandRegistry::AddWorldEditCommands(std::vector<EditorCommand>& Tab
             "Render a thumbnail PNG of a prefab: spawns it at its own position, frames it with the "
             "active camera from the front, captures, then removes the instance and puts the camera "
             "back. Meant for engine://scenes/prefab_thumbnail.scene.json (a camera and a light only). "
-            "output_path is a logical VFS path such as 'capture/thumbnails/<name>.png'",
+            "path is a logical VFS path such as 'capture/thumbnails/<name>.png'",
             PrefabThumbnailParams::DescribeType().BuildJsonSchema()
         )
     );
@@ -409,7 +409,7 @@ void EditorCommandRegistry::AddCaptureAndLogCommands(std::vector<EditorCommand>&
         MakeCommand<EditorCommandKind::Control, RenderRecordParams, &EditorCommandRegistry::HandleRenderRecord>(
             "render_record",
             "Record a few seconds of the viewport: one PNG sheet of stills spread over the time, which shows how "
-            "something moves at a glance, and an .mp4 beside it when output_path ends in .mp4 (needs ffmpeg; no "
+            "something moves at a glance, and an .mp4 beside it when path ends in .mp4 (needs ffmpeg; no "
             "sound). The game runs on at its exact speed however slowly the frames draw, and pauses again if it was "
             "paused. An effect open by itself starts from its first frame, so two recordings compare",
             RenderRecordParams::DescribeType().BuildJsonSchema()
@@ -609,6 +609,17 @@ void EditorCommandRegistry::AddSceneCommands(std::vector<EditorCommand>& Table) 
             "scene_clear",
             "Clear all entities and switch to an empty scene",
             SceneClearParams::DescribeType().BuildJsonSchema()
+        )
+    );
+
+    Table.push_back(
+        MakeCommand<EditorCommandKind::Query, ContentCheckParams, &EditorCommandRegistry::HandleContentCheck>(
+            "content_check",
+            "Read every JSON file of engine:// and game:// (scenes, prefabs, UI screens and styles, animation graphs, "
+            "behaviors, particles, sequences, sound cues, tunings, string tables, playtests) as the game would, and "
+            "return the wrong ones: the file, the field and the names it may have. Run it after writing such files; "
+            "the running scene does not change",
+            ContentCheckParams::DescribeType().BuildJsonSchema()
         )
     );
 

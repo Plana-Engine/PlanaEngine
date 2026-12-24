@@ -75,14 +75,10 @@ void Renderer::ImplState::ChooseDepthPasses(FrameState& F) const {
         Post.ScreenReflections.MaxRoughness > 0.0f && Post.AntiAliasing == AntiAliasingMode::Taa;
     F.RunOcclusionCulling = HasInstances && Post.GpuCullingEnabled && Post.OcclusionCullingEnabled;
 
-    F.RunSceneBehindCopy = std::ranges::any_of(F.TransparentDraws, [](const ExplicitDraw& Draw) {
-        return !Draw.CustomShaderPath.empty();
-    });
-
     const bool ToonRimReadsDepth = F.ToonInstanceCount > 0u && Toon.RimEnabled;
     const bool ToonHairShadowReadsDepth = F.ToonInstanceCount > 0u && Toon.HairShadowEnabled && !F.RunHairDepth;
     F.RunDepthPrepass = ToonRimReadsDepth || ToonHairShadowReadsDepth || F.RunSeeThrough || F.RunScreenOcclusion ||
-        F.RunScreenReflections || F.RunSceneBehindCopy;
+        F.RunScreenReflections;
 }
 
 bool Renderer::ImplState::UploadInstances(const FrameState& F) {
@@ -190,9 +186,6 @@ void Renderer::ImplState::FillScreenTextureGlobals(const FrameState& F, GpuScene
     Globals.ExposureBufferBindless = AutoExposure.ExposureStateBuffer.GetIndexForGpuTable();
     if (F.RunDepthPrepass) {
         Globals.PrepassDepthBindless = Targets.PrepassDepth.GetIndexForGpuTable();
-    }
-    if (F.RunSceneBehindCopy) {
-        Globals.SceneBehindColorBindless = Targets.RefractedHdrColor.GetIndexForGpuTable();
     }
     if (F.RunHairDepth) {
         Globals.ToonHairDepthBindless = Targets.ToonHairDepth.GetIndexForGpuTable();
@@ -331,7 +324,8 @@ bool Renderer::ImplState::UploadPbrFrameData(FrameState& F) {
     FillToonGlobals(F, Globals);
     OrderTransparentRuns(F);
     if (!PrepareLocalLights(F.Camera, F.RingSlot, Globals) || !PrepareDecals(F.Camera, F.RingSlot, Globals) ||
-        !PrepareVolumetrics(F.Camera, F.RingSlot, F.ViewW, F.ViewH) || !PrepareParticles(F.Camera, F.RingSlot)) {
+        !PrepareVolumetrics(F.Camera, F.RingSlot, F.ViewW, F.ViewH) || !PrepareParticles(F.Camera, F.RingSlot) ||
+        !PrepareWaterRipples(F, Globals)) {
         return false;
     }
     HideIdleParticleMeshInstances(F);
@@ -370,6 +364,9 @@ PbrPushConstants Renderer::ImplState::ReadPbrGeometry(const FrameState& F, Rende
         Builder.ReadTexture(Shadows.LocalCasterMap.Texture);
     }
     ReadProbeGi(Builder);
+    if (Ripples.LifeLeftSec > 0.0f) {
+        Builder.ReadTexture(Ripples.Heights[Ripples.Newest]);
+    }
     return Push;
 }
 

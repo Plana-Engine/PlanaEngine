@@ -284,6 +284,7 @@ void PhysicsWorld::RegisterComponents(world::World& TargetWorld) {
     TargetWorld.RegisterRequest<RagdollActivateRequest>();
     TargetWorld.RegisterRequest<RagdollRecoverRequest>();
     TargetWorld.RegisterRequest<BodyImpulseRequest>();
+    TargetWorld.RegisterRequest<BodyBuoyancyRequest>();
     TargetWorld.RegisterRequest<TeleportRequest>();
     TargetWorld.RegisterRequest<SetBodyVelocityRequest>();
     TargetWorld.RegisterComponent<SensorComponent>();
@@ -418,6 +419,31 @@ core::Vec3 PhysicsWorld::GetLinearVelocity(world::EntityId Entity) const {
 bool PhysicsWorld::IsBodyActive(world::EntityId Entity) const {
     const JPH::BodyID BodyId = IsInitialized() ? Impl->Sim->FindBodyId(Entity) : JPH::BodyID{};
     return !BodyId.IsInvalid() && Impl->Sim->JoltSystem.GetBodyInterface().IsActive(BodyId);
+}
+
+void PhysicsWorld::FindBodyBounds(world::EntityId Entity, std::vector<BodyBounds>& Out) const {
+    Out.clear();
+    if (!IsInitialized()) {
+        return;
+    }
+    const JoltSimulationState& Sim = *Impl->Sim;
+    const auto Add = [&](JPH::BodyID BodyId) {
+        const JPH::BodyLockRead Lock(Sim.JoltSystem.GetBodyLockInterface(), BodyId);
+        if (!Lock.Succeeded()) {
+            return;
+        }
+        const JPH::AABox& Bounds = Lock.GetBody().GetWorldSpaceBounds();
+        Out.push_back({
+            .Center = FromJoltRVec3(JPH::RVec3(Bounds.GetCenter())),
+            .HalfExtentsM = FromJoltVec3(Bounds.GetExtent()),
+            .LinearVelocityMps = FromJoltVec3(Lock.GetBody().GetLinearVelocity()),
+        });
+    };
+    if (const auto Ragdoll = Sim.RagdollsByEntity.find(Entity); Ragdoll != Sim.RagdollsByEntity.end()) {
+        std::ranges::for_each(Ragdoll->second->RagdollInstance->GetBodyIDs(), Add);
+    } else {
+        Add(Sim.FindBodyId(Entity));
+    }
 }
 
 u32 PhysicsWorld::GetActiveBodyCount() const noexcept {

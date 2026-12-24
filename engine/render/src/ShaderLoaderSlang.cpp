@@ -116,7 +116,7 @@ namespace {
     if (EntryPoint == "FragmentMainTransparent") {
         Combined.append(
             "[shader(\"fragment\")]\n"
-            "PbrTransparentOutput FragmentMainTransparent(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace) {\n"
+            "float4 FragmentMainTransparent(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace) : SV_Target0 {\n"
             "    return EvaluatePbrTransparentWithSurface<CustomSurface>(Input, IsFrontFace, CustomSurface());\n"
             "}\n"
         );

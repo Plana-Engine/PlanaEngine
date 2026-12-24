@@ -31,6 +31,7 @@ static_assert(InvalidBindlessIndex == rhi::Device::InvalidBindlessIndex);
 constexpr u8 StencilRefHair = 1u;
 
 inline constexpr rhi::Format PrepassNormalRoughnessFormat = rhi::Format::RGBA16Float;
+inline constexpr rhi::Format WaterRippleFormat = rhi::Format::RGBA16Float;
 // Caster maps hold a character id in one 8-bit channel; zero means no character.
 inline constexpr rhi::Format CasterMapFormat = rhi::Format::R8Unorm;
 inline constexpr u32 MaxShadowCharacterId = 255u;
@@ -47,7 +48,7 @@ inline constexpr std::array<u32, 3> LocalExposureGridSize{
 inline constexpr usize LocalExposureGridCells =
     static_cast<usize>(LocalExposureGridSize[0]) * LocalExposureGridSize[1] * (LocalExposureGridSize[2] + 1);
 
-static_assert(sizeof(GpuSceneGlobals) == 1280, "GpuSceneGlobals must be 1280 bytes");
+static_assert(sizeof(GpuSceneGlobals) == 1296, "GpuSceneGlobals must be 1296 bytes");
 static_assert(sizeof(GpuMaterialData) == 208, "GpuMaterialData must be 208 bytes");
 static_assert(sizeof(GpuDeformedVertex) == 16, "GpuDeformedVertex must be 16 bytes");
 static_assert(sizeof(DeformPushConstants) == 84, "DeformPushConstants must be 84 bytes");
@@ -85,6 +86,8 @@ static_assert(sizeof(MotionBlurPushConstants) == 64, "MotionBlurPushConstants mu
 static_assert(sizeof(ScreenOcclusionPushConstants) == 112, "ScreenOcclusionPushConstants must be 112 bytes");
 static_assert(sizeof(ScreenReflectionPushConstants) == 128, "ScreenReflectionPushConstants must be 128 bytes");
 static_assert(sizeof(BloomPushConstants) == 48, "BloomPushConstants must be 48 bytes");
+static_assert(sizeof(GpuWaterContact) == 48, "GpuWaterContact must be 48 bytes");
+static_assert(sizeof(WaterRipplesPushConstants) == 32, "WaterRipplesPushConstants must be 32 bytes");
 static_assert(sizeof(ParticleRefractionPushConstants) == 16, "ParticleRefractionPushConstants must be 16 bytes");
 static_assert(sizeof(OverlayPushConstants) == 88, "OverlayPushConstants must match Overlay2D.slang");
 static_assert(

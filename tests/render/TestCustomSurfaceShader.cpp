@@ -1,7 +1,5 @@
-#include <algorithm>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
-#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -12,11 +10,13 @@
 #include "TestTemporaryPath.h"
 #include "plana/core/Json.h"
 #include "plana/core/Math.h"
+#include "plana/physics/PhysicsComponents.h"
 #include "plana/platform/FileUtility.h"
 #include "plana/render/GoldenImage.h"
 #include "plana/render/Renderer.h"
 #include "plana/rhi/Device.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/water/Water.h"
 #include "plana/world/Components.h"
 #include "plana/world/World.h"
 
@@ -230,16 +230,17 @@ TEST_CASE("The material library shaders get wet, dirty and worn", "[render][shad
     Engine.Shutdown();
 }
 
-TEST_CASE("A transparent custom surface sees the scene behind it", "[render][shader][cooker]") {
+TEST_CASE(
+    "Waves of a body that drops into water run to a water surface nearby and die out",
+    "[render][shader][water]"
+) {
     const plana::test::ScopedConsoleSilence ConsoleSilence;
 
-    plana::test::ScopedTemporaryDirectory Temporary("scene_behind_shader");
+    plana::test::ScopedTemporaryDirectory Temporary("water_ripples_shader");
     const std::filesystem::path GameContentRoot = Temporary.Path / "content";
-    const std::filesystem::path MaterialFile = GameContentRoot / "materials" / "pane.material.json";
-    // ShaderParams: x what to show (0 color behind, 1 white where the scene behind is at height y, 2 running stripes),
-    // z reactive.
+    const std::filesystem::path MaterialFile = GameContentRoot / "materials" / "water.material.json";
     WriteTextFile(
-        GameContentRoot / "shaders" / "Pane.slang",
+        GameContentRoot / "shaders" / "Water.slang",
         R"(import SurfaceMaterial;
 
 public struct CustomSurface : ISurfaceMaterial {
@@ -247,24 +248,11 @@ public struct CustomSurface : ISurfaceMaterial {
 
     public SurfaceEvaluationOutput EvaluateSurface(SurfaceEvaluationInput Input) {
         SurfaceEvaluationOutput Out = DefaultSurfaceMaterial().EvaluateSurface(Input);
+        const float2 Slope = Input.Ripples.Slope(Input.CameraRelativePosition.xz);
         Out.BaseColor = float4(0.0, 0.0, 0.0, 1.0);
         Out.Roughness = 1.0;
         Out.Ao = 0.0;
-        Out.Reactive = Input.ShaderParams.z;
-        Out.Emissive = float3(20.0, 0.0, 0.0);
-        if (!Input.Behind.Exists()) {
-            return Out;
-        }
-        if (Input.ShaderParams.x == 0.0) {
-            Out.Emissive = Input.Behind.Color(Input.FragmentUv);
-        } else if (Input.ShaderParams.x == 1.0) {
-            const float3 CameraPosition = Input.WrappedWorldPosition - Input.CameraRelativePosition;
-            const float Height = Input.Behind.Position(Input.FragmentUv).y + CameraPosition.y;
-            Out.Emissive = abs(Height - Input.ShaderParams.y) < 0.05 ? float3(20.0, 20.0, 20.0) : float3(0.0, 0.0, 0.0);
-        } else {
-            const float Stripe = step(0.5, frac(Input.WrappedWorldPosition.x * 20.0 + Input.TimeSec * 7.0));
-            Out.Emissive = Stripe * float3(4.0, 4.0, 4.0);
-        }
+        Out.Emissive = length(Slope) > 0.004 ? float3(20.0, 20.0, 20.0) : float3(0.0, 0.0, 0.0);
         return Out;
     }
 };
@@ -272,80 +260,107 @@ public struct CustomSurface : ISurfaceMaterial {
     );
     WriteTextFile(
         MaterialFile,
-        R"({"schema_version": 1, "alpha_mode": "Blend", "custom_shader": "game://shaders/Pane.slang"})"
+        R"({"schema_version": 1, "alpha_mode": "Opaque", "custom_shader": "game://shaders/Water.slang"})"
     );
     REQUIRE(
         cooker::CookMaterialFile(
             platform::PathToUtf8(MaterialFile),
             platform::PathToUtf8(GameContentRoot / "cooked"),
-            cooker::MaterialCookOptions{.LogicalKey = "game://materials/pane"}
+            cooker::MaterialCookOptions{.LogicalKey = "game://materials/water"}
         )
     );
 
     runtime::RuntimeConfig Config =
-        plana::test::MakeGpuSceneConfig("plana-scene-behind", "engine://scenes/default_sandbox.scene.json");
+        plana::test::MakeGpuSceneConfig("plana-water-ripples", "engine://scenes/default_sandbox.scene.json");
     Config.GameContentRootDirectory = platform::PathToUtf8(GameContentRoot);
     runtime::Runtime Engine;
     if (!Engine.Initialize(Config)) {
-        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping scene behind test");
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping water ripples test");
     }
     REQUIRE(Engine.PatchTuning("render", core::Json{{"auto_exposure_enabled", false}}));
+    plana::test::TurnOffAntiAliasingForGolden(Engine);
 
+    // The box shows the waves at its place; the ball drops into the water beside it, outside the picture's center.
     world::World& World = Engine.GetWorld();
     const world::EntityId Box = World.FindEntityByName("CenterBox");
     const world::EntityId Camera = World.FindEntityByName("MainCamera");
     REQUIRE(Box.IsValid());
     REQUIRE(Camera.IsValid());
     auto BoxTransform = World.Get<world::TransformComponent>(Box);
-    BoxTransform.Position = core::WorldPosition64{0.0, 1.0, 0.0};
+    BoxTransform.Position = core::WorldPosition64{0.0, 20.0, 0.0};
     BoxTransform.Scale = core::Vec3{2.0f, 1.0f, 2.0f};
     World.Set(Box, BoxTransform);
+    World.Get<world::MaterialOverrideComponent>(Box).MaterialAssetPath = core::MaterialPath("game://materials/water");
     auto CameraTransform = World.Get<world::TransformComponent>(Camera);
-    CameraTransform.Position = core::WorldPosition64{0.0, 4.0, 3.0};
+    CameraTransform.Position = core::WorldPosition64{0.0, 23.0, 3.0};
     CameraTransform.Rotation = core::QuatFromPitchYawRollDeg(core::Vec3{-45.0f, 0.0f, 0.0f});
     World.Set(Camera, CameraTransform);
-    World.Get<world::MaterialOverrideComponent>(Box).MaterialAssetPath = core::MaterialPath("game://materials/pane");
 
-    const auto CaptureWithParams = [&](const core::Vec4& Params) {
-        World.Get<world::MaterialOverrideComponent>(Box).ShaderParams = Params;
-        REQUIRE(Engine.StepFrames(12) == 12ULL);
+    const world::EntityId Pool = World.Spawn("Pool");
+    World.AddOrReplace<world::TransformComponent>(
+        Pool,
+        world::TransformComponent{.Position = core::WorldPosition64{0.0, 20.0, 0.0}}
+    );
+    World.AddOrReplace<water::StillWaterComponent>(Pool, water::StillWaterComponent{.DepthM = 10.0f});
+
+    const auto CaptureBrightness = [&](u64 Frames) {
+        REQUIRE(Engine.StepFrames(Frames) == Frames);
         render::ImageRgba8 Image{};
         REQUIRE(Engine.RenderAndCaptureOffscreen(Image, true));
-        return Image;
+        return CenterRegionBrightness(Image);
     };
+    const f64 Still = CaptureBrightness(8);
 
-    // How strongly the running stripes stand out: they wash out where old frames are blended in.
-    const auto StripeContrast = [&](f32 Reactive) {
-        const render::ImageRgba8 Image = CaptureWithParams(core::Vec4{2.0f, 0.0f, Reactive, 0.0f});
-        const u32 Row = Image.Height / 2u;
-        u32 Darkest = 255u;
-        u32 Brightest = 0u;
-        for (u32 X = Image.Width * 7u / 16u; X < Image.Width * 9u / 16u; ++X) {
-            const u32 Green = Image.Pixels[(static_cast<usize>(Row) * Image.Width + X) * 4u + 1u];
-            Darkest = std::min(Darkest, Green);
-            Brightest = std::max(Brightest, Green);
+    const world::EntityId Ball = World.Spawn("Ball");
+    World.AddOrReplace<world::TransformComponent>(
+        Ball,
+        world::TransformComponent{.Position = core::WorldPosition64{2.0, 21.0, 0.0}}
+    );
+    auto& Collider = World.AddOrReplace<physics::ColliderComponent>(Ball);
+    Collider.Shape = physics::ColliderShapeKind::Sphere;
+    Collider.RadiusM = 0.4f;
+    World.AddOrReplace<physics::RigidBodyComponent>(Ball).MassKg = 1000.0f;
+
+    const f64 BeforeWavesArrive = CaptureBrightness(30);
+    f64 Brightest = 0.0;
+    for (u32 Look = 0; Look < 6; ++Look) {
+        Brightest = std::max(Brightest, CaptureBrightness(20));
+    }
+    const f64 DiedOut = CaptureBrightness(60 * 14);
+    CAPTURE(Still, BeforeWavesArrive, Brightest, DiedOut);
+    CHECK(BeforeWavesArrive < Still + 0.01);
+    CHECK(Brightest > Still + 0.2);
+    CHECK(DiedOut < Still + 0.01);
+
+    // Now something stands in a river beside the box. The water runs faster than waves do.
+    render::Renderer& Renderer = *Engine.TryGetRenderer();
+    const auto BrightnessInRiver = [&](f32 FlowTowardBoxMps) {
+        constexpr f32 DeltaSec = 1.0f / 60.0f;
+        render::RenderScene Scene = Engine.BuildWorldRenderScene();
+        const u64 LastTick = Scene.WaterSteps.back().Tick;
+        for (u64 Step = 1; Step <= 150; ++Step) {
+            Scene.WaterSteps = {render::RenderWaterStep{
+                .Tick = LastTick + Step,
+                .DeltaSec = DeltaSec,
+                .Contacts = {render::RenderWaterContact{
+                    .Center = {2.0, 20.2, 0.0},
+                    .MovedM = {FlowTowardBoxMps * DeltaSec, 0.0f, 0.0f},
+                    .WaterVelocityMps = {-FlowTowardBoxMps, 0.0f, 0.0f},
+                    .SurfaceY = 20.0,
+                    .HalfWidthM = 0.4f,
+                    .HalfHeightM = 1.0f,
+                }},
+            }};
+            Renderer.SetRenderScene(Scene);
+            REQUIRE(Renderer.RenderFrame(Step == 150));
         }
-        return Brightest - Darkest;
+        render::ImageRgba8 Image{};
+        REQUIRE(Renderer.ReadLastFrameImage(Image));
+        return CenterRegionBrightness(Image);
     };
-    const u32 BlendedContrast = StripeContrast(0.0f);
-    const u32 ReactiveContrast = StripeContrast(1.0f);
-    CAPTURE(BlendedContrast, ReactiveContrast);
-    CHECK(ReactiveContrast > BlendedContrast + 20u);
-
-    plana::test::TurnOffAntiAliasingForGolden(Engine);
-    const f64 AtFloorHeight = CenterRegionBrightness(CaptureWithParams(core::Vec4{1.0f, 0.0f, 0.0f, 0.0f}));
-    const f64 AboveFloorHeight = CenterRegionBrightness(CaptureWithParams(core::Vec4{1.0f, 1.0f, 0.0f, 0.0f}));
-    CAPTURE(AtFloorHeight, AboveFloorHeight);
-    CHECK(AtFloorHeight > AboveFloorHeight + 0.5);
-
-    // A pane that shows what is behind it looks as if it were not there.
-    const render::ImageRgba8 Through = CaptureWithParams(core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
-    World.AddOrReplace<world::VisibilityComponent>(Box, world::VisibilityComponent{.Value = world::Visibility::Hidden});
-    const render::ImageRgba8 Without = CaptureWithParams(core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
-    const f64 ThroughBrightness = CenterRegionBrightness(Through);
-    const f64 WithoutBrightness = CenterRegionBrightness(Without);
-    CAPTURE(ThroughBrightness, WithoutBrightness);
-    CHECK(std::abs(ThroughBrightness - WithoutBrightness) < 0.02);
+    CHECK(BrightnessInRiver(1.5f) > Still + 0.1);
+    REQUIRE(Engine.StepFrames(60 * 14) == 60 * 14);
+    CHECK(BrightnessInRiver(-1.5f) < Still + 0.01);
 
     CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
     Engine.Shutdown();

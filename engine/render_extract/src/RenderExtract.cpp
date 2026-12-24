@@ -517,6 +517,27 @@ void ExtractParticles(render::RenderScene& Scene, const particles::ParticleInsta
     }
 }
 
+void ExtractWaterContacts(render::RenderScene& Scene, const water::WaterContacts& Contacts) {
+    Scene.WaterSteps.reserve(Contacts.RecentSteps.size());
+    for (const water::WaterStep& Step : Contacts.RecentSteps) {
+        render::RenderWaterStep& Out =
+            Scene.WaterSteps.emplace_back(render::RenderWaterStep{.Tick = Step.Tick, .DeltaSec = Step.DeltaSec});
+        Out.Contacts.reserve(Step.Contacts.size());
+        for (const water::WaterContact& Contact : Step.Contacts) {
+            Out.Contacts.push_back(
+                render::RenderWaterContact{
+                    .Center = Contact.Center,
+                    .MovedM = Contact.MovedM,
+                    .WaterVelocityMps = Contact.WaterVelocityMps,
+                    .SurfaceY = Contact.SurfaceY,
+                    .HalfWidthM = Contact.HalfWidthM,
+                    .HalfHeightM = Contact.HalfHeightM,
+                }
+            );
+        }
+    }
+}
+
 void ExtractRigidMeshes(RenderExtractContext& Context, render::MotionHistoryCache& Motion) {
     render::RenderScene& Scene = Context.Scene;
     const RenderTuningParams& RenderParams = Context.RenderParams;
@@ -1288,6 +1309,7 @@ render::RenderScene ExtractWorldRenderScene(RenderExtractWorld World, const Rend
 
     ExtractLights(Context, Exposure);
     ExtractParticles(Scene, World.GetResource<particles::ParticleInstances>(), Exposure);
+    ExtractWaterContacts(Scene, World.GetResource<water::WaterContacts>());
 
     const FogComponent Fog = SetUpEnvironment(Context, Exposure);
     const ToonComponent SceneToon = FindSceneToon(Context.ActiveWorld);

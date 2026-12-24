@@ -569,6 +569,11 @@ void Runtime::TakeTickEndRequests() {
 }
 
 void Runtime::ApplyPendingSaveGame() {
+    // The save would replace the very file the game asked to continue from.
+    if (Self->SaveGame.SaveSlot.has_value() && Self->SaveGame.SaveSlot == Self->SaveGame.LoadSlot) {
+        PLANA_LOG_WARN("SaveGameRequest dropped: this tick also loads slot '{}'", Self->SaveGame.SaveSlot->GetText());
+        Self->SaveGame.SaveSlot.reset();
+    }
     if (const std::optional<core::StringId> Slot = std::exchange(Self->SaveGame.SaveSlot, std::nullopt)) {
         if (const core::Result<void> Saved = WriteSaveSlot(*Slot); !Saved) {
             PLANA_LOG_ERROR("SaveGameRequest for slot '{}' failed: {}", Slot->GetText(), Saved.error().Message);
@@ -771,6 +776,9 @@ core::Result<void> Runtime::TryFastRestartInTrialWorld(gameplay::IGameModule* Mo
     if (core::Result<void> Registered = RegisterGameAndSystems(Trial, TrialSystems, Module); !Registered) {
         return Registered;
     }
+    if (core::Result<void> Tunings = LoadTuningConfigs(Trial, Self->Vfs); !Tunings) {
+        return Tunings;
+    }
     core::Result<gameplay::SaveGameContents> Contents =
         gameplay::SaveGameFromJson(std::move(Saved), Trial, gameplay::SaveScope::FastRestart);
     if (!Contents) {
@@ -802,11 +810,9 @@ core::Result<std::vector<std::string>> Runtime::SwapGameModule(gameplay::IGameMo
     if (core::Result<void> Prepared = PrepareWorld(); !Prepared) {
         return core::Fail(std::move(Prepared).error().WithContext("rebuild world"));
     }
-    if (Self->Ui != nullptr) {
-        if (const auto* Actions = std::as_const(Self->ActiveWorld).TryGetResource<gameplay::UiActionNames>();
-            Actions != nullptr) {
-            Self->Ui->SetActionNames(Actions->Names);
-        }
+    if (const auto* Actions = std::as_const(Self->ActiveWorld).TryGetResource<gameplay::UiActionNames>();
+        Actions != nullptr) {
+        Self->Ui->SetActionNames(Actions->Names);
     }
     return RestoreFastRestart(*std::move(Saved), "rebuilt world");
 }
@@ -1163,11 +1169,9 @@ void Runtime::ResetRuntimeSession() {
     Self->UiScreenChanges = {};
     Self->UiTakesAllInput = false;
     SetUiTextInput({});
-    if (Self->Ui != nullptr && Self->Config.InitialUiScreenPath.empty()) {
+    if (Self->Config.InitialUiScreenPath.empty()) {
         Self->Ui->ClearScreens();
-        if (Self->UiVideos != nullptr) {
-            Self->UiVideos->EndFrame();
-        }
+        Self->UiVideos->EndFrame();
         if (Self->RendererLayer != nullptr) {
             Self->RendererLayer->SetUiDrawList(render::UiDrawLayer::Game, {});
         }
@@ -1307,9 +1311,6 @@ void Runtime::ReportReload(std::string_view Kind, const std::string& Path, const
 }
 
 core::Result<core::Json> Runtime::ReadAndWatchUiScreenFile(std::string_view Path) {
-    if (Self->Ui == nullptr) {
-        return core::Fail(core::ErrorCode::Refused, "this runtime has no UI (no graphics)");
-    }
     core::Result<core::Json> Parsed = Self->Vfs.ReadJson(Path);
     if (!Parsed) {
         return core::Fail(std::move(Parsed).error().WithContext("UI screen"));
@@ -1334,9 +1335,6 @@ core::Result<void> Runtime::LoadUiScreen(std::string_view Path) {
 
 void Runtime::ApplyPendingUiScreens() {
     PendingUiScreens Changes = std::exchange(Self->UiScreenChanges, PendingUiScreens{});
-    if (Self->Ui == nullptr) {
-        return;
-    }
     for (const gameplay::CloseScreenRequest& Close : Changes.Closes) {
         if (const core::Result<void> Closed = Self->Ui->CloseScreen(Close.Path.GetPath()); !Closed) {
             PLANA_LOG_ERROR("CloseScreenRequest failed: {}", Closed.error().Message);
@@ -1353,7 +1351,7 @@ void Runtime::ApplyPendingUiScreens() {
 }
 
 core::Result<void> Runtime::RestoreUiScreens(const std::vector<std::string>& Paths) {
-    if (Self->Ui == nullptr || Self->Ui->GetOpenScreens() == Paths) {
+    if (Self->Ui->GetOpenScreens() == Paths) {
         return {};
     }
     Self->Ui->ClearScreens();
@@ -1415,10 +1413,10 @@ bool Runtime::ReloadChangedFile(const std::string& Path, const std::string& Text
     if (Path == Self->WatchedSceneLogicalPath && !IsParticleEffectFile(Path)) {
         return Report("scene", ReloadLoadedScene(Text, *Root));
     }
-    if (Self->Ui != nullptr && std::ranges::contains(ui::UiStyleFiles, Path)) {
+    if (std::ranges::contains(ui::UiStyleFiles, Path)) {
         return Report("UI styles", Self->Ui->LoadStyles());
     }
-    if (Self->Ui != nullptr && Self->Ui->IsScreenOpen(Path)) {
+    if (Self->Ui->IsScreenOpen(Path)) {
         return Report("UI screen", Self->Ui->ReloadScreen(Path, *Root));
     }
     if (std::ranges::contains(Self->WatchedManifestLogicalPaths, Path)) {

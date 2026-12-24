@@ -612,6 +612,9 @@ void Renderer::ImplState::AddParticleDrawPass(FrameState& F, u32 Run, bool First
     const core::Vec3 Right = glm::normalize(glm::cross(Forward, F.Camera.Up));
     const core::Vec3 Up = glm::cross(Right, Forward);
     const u32 RunCount = static_cast<u32>(State.RunSlotCounts.size());
+    if (FirstParticlePass) {
+        F.ParticleReactive = &Targets.ParticleReactive;
+    }
     Graph.AddPass(
         "ParticlePass",
         [&](RenderGraph::PassBuilder& Builder) {
@@ -631,10 +634,11 @@ void Renderer::ImplState::AddParticleDrawPass(FrameState& F, u32 Run, bool First
             }
             Push.EmitterBufferBindless = State.Emitters.GetBindlessIndex(F.RingSlot);
             Builder.WriteOverColor(Targets.HdrSceneColor);
-            WriteReactive(F, Builder);
             if (FirstParticlePass) {
+                Builder.WriteClearedColor(*F.ParticleReactive, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
                 Builder.WriteClearedColor(Targets.ParticleRefractionShift, core::Vec4{0.0f, 0.0f, 0.0f, 0.0f});
             } else {
+                Builder.WriteOverColor(*F.ParticleReactive);
                 Builder.WriteOverColor(Targets.ParticleRefractionShift);
             }
             Push.DepthTextureBindless = Builder.ReadTexture(*F.ViewportDepth);

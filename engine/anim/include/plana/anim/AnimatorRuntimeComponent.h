@@ -25,6 +25,8 @@ struct AnimatorRuntimeComponent {
 
     core::StringId ActionStateName;
     bool ActionRestart = false;
+    // Asked for in the air (an air kick, a hit in a jump); the jump pose does not end it.
+    bool ActionInAir = false;
     LocomotionAnimationState TargetState = LocomotionAnimationState::Grounded;
     core::StringId TargetCustomStateName;
     core::StringId UpperBodyActionName;

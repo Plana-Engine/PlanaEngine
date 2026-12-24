@@ -175,6 +175,26 @@ struct ParticleGpuState {
     std::vector<u32> RunSlotCounts;
 };
 
+inline constexpr f32 WaterRippleLifeSec = 12.0f;
+
+struct WaterRippleStep {
+    f32 DeltaSec = 0.0f;
+    u32 FirstContact = 0;
+    u32 ContactCount = 0;
+};
+
+struct WaterRippleState {
+    std::array<GraphTexture, 2> Heights{};
+    u32 Newest = 0;
+    f32 LifeLeftSec = 0.0f;  // the surface is still once it runs out
+    bool StartsStill = true;
+    core::WorldPosition64 Corner{};
+    core::IVec2 WindowMoveCells{0, 0};
+    FrameRingBuffer Contacts{"WaterContactBuffer"};
+    std::vector<WaterRippleStep> FrameSteps;
+    u64 LastTick = 0;
+};
+
 struct RenderTargetState {
     GraphTexture SceneColor;
     GraphTexture SceneDepth;
@@ -477,7 +497,6 @@ struct FrameState {
     u32 OutlineInstanceCount{0};
     u32 HairStencilInstanceCount{0};
     bool RunDepthPrepass{false};
-    bool RunSceneBehindCopy{false};
     bool RunHairDepth{false};
     bool RunOcclusionCulling{false};
     bool RunSeeThrough{false};

@@ -89,7 +89,12 @@ using PhysicsStepWorld = world::SystemWorld<
         SensorEnteredMessage,
         SensorExitedMessage>,
     world::Sends<>,
-    world::Takes<BodyImpulseRequest, CharacterJumpRequest, CharacterRootMotionRequest, CharacterAnimationTurnRequest>>;
+    world::Takes<
+        BodyImpulseRequest,
+        BodyBuoyancyRequest,
+        CharacterJumpRequest,
+        CharacterRootMotionRequest,
+        CharacterAnimationTurnRequest>>;
 using PhysicsResultWorld = world::SystemWorld<
     world::Reads<CharacterControllerComponent, CharacterExternalControlComponent, RagdollComponent>,
     world::Writes<
@@ -117,6 +122,12 @@ public:
 private:
     friend class PhysicsWorld;
     std::unique_ptr<Data> Saved;
+};
+
+struct BodyBounds {
+    core::WorldPosition64 Center{};
+    core::Vec3 HalfExtentsM{0.0f, 0.0f, 0.0f};
+    core::Vec3 LinearVelocityMps{0.0f, 0.0f, 0.0f};
 };
 
 class PhysicsWorld {
@@ -185,6 +196,8 @@ public:
     void AddImpulse(world::EntityId Entity, const core::Vec3& ImpulseNs);
     [[nodiscard]] core::Vec3 GetLinearVelocity(world::EntityId Entity) const;
     [[nodiscard]] bool IsBodyActive(world::EntityId Entity) const;
+    // Replaces what Out holds: one for each limb of an active ragdoll, hips first, none for an entity without a body.
+    void FindBodyBounds(world::EntityId Entity, std::vector<BodyBounds>& Out) const;
 
     void EmitDebugDraw(
         PhysicsDebugDrawWorld TargetWorld,

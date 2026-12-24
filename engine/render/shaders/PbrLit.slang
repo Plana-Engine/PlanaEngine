@@ -63,13 +63,6 @@ public struct PbrVertexOutput {
     [[vk::location(8)]] public nointerpolation uint InstanceIndex : TEXCOORD5;
 };
 
-static float TransparentReactive = 0.0;
-
-public struct PbrTransparentOutput {
-    public float4 HdrColor : SV_Target0;
-    public float4 Reactive : SV_Target1;
-};
-
 public struct PbrFragmentOutput {
     public float4 HdrColor : SV_Target0;
     public float2 Velocity : SV_Target1;
@@ -498,12 +491,8 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
         : normalize(Globals.ShadingEyePosition.xyz - Input.CameraRelativePosition);
 
     SurfaceEvaluationInput EvaluationInput;
-    const bool SeesSceneBehind = (Push.PassFlags & PassFlagNoScreenSpaceTextures) != 0u;
-    EvaluationInput.Behind.ColorBindless = SeesSceneBehind ? Globals.SceneBehindColorBindless : 0xFFFFFFFFu;
-    EvaluationInput.Behind.DepthBindless = SeesSceneBehind ? Globals.PrepassDepthBindless : 0xFFFFFFFFu;
-    EvaluationInput.Behind.ViewProj = Globals.UnjitteredViewProj;
-    EvaluationInput.Behind.InverseViewProj = Globals.InverseViewProj;
-    EvaluationInput.FragmentUv = Input.Position.xy * Globals.ViewportSizeAndInverse.zw;
+    EvaluationInput.Ripples.HeightBindless = Globals.WaterRippleBindless;
+    EvaluationInput.Ripples.Corner = Globals.WaterRippleCorner;
     EvaluationInput.CameraRelativePosition = Input.CameraRelativePosition;
     EvaluationInput.WrappedWorldPosition = Input.CameraRelativePosition + Globals.PatternOriginAndTime.xyz;
     EvaluationInput.GeomNormal = GeomN;
@@ -528,7 +517,6 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
     Metallic = saturate(EvaluationOutput.Metallic);
     Roughness = clamp(EvaluationOutput.Roughness, 0.045, 1.0);
     Ao = saturate(EvaluationOutput.Ao);
-    TransparentReactive = saturate(EvaluationOutput.Reactive);
 
     if ((Material.MaterialFlags & MaterialFlagAlphaMask) != 0u && BaseColor.a < Material.GetAlphaCutoff()) {
         discard;
@@ -776,7 +764,7 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
     return Out;
 }
 
-public PbrTransparentOutput EvaluatePbrTransparentWithSurface<TSurface : ISurfaceMaterial>(
+public float4 EvaluatePbrTransparentWithSurface<TSurface : ISurfaceMaterial>(
     PbrVertexOutput Input,
     bool IsFrontFace,
     TSurface SurfaceShader
@@ -800,10 +788,7 @@ public PbrTransparentOutput EvaluatePbrTransparentWithSurface<TSurface : ISurfac
         float4 Volume = FogInFrontOf(Fog, Globals.FogIntegratedBindless, Input.Position.xy, ViewDepth);
         Color = Color * saturate(Volume.a) + max(Volume.rgb, float3(0.0, 0.0, 0.0));
     }
-    PbrTransparentOutput Result;
-    Result.HdrColor = float4(Color, Alpha);
-    Result.Reactive = float4(TransparentReactive, 0.0, 0.0, Alpha);
-    return Result;
+    return float4(Color, Alpha);
 }
 
 [shader("fragment")]
@@ -817,7 +802,8 @@ PbrFragmentOutput FragmentMainWithoutToon(PbrVertexOutput Input, bool IsFrontFac
 }
 
 [shader("fragment")]
-PbrTransparentOutput FragmentMainTransparent(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace) {
+float4 FragmentMainTransparent(PbrVertexOutput Input, bool IsFrontFace : SV_IsFrontFace)
+    : SV_Target0 {
     return EvaluatePbrTransparentWithSurface<DefaultSurfaceMaterial>(Input, IsFrontFace, DefaultSurfaceMaterial());
 }
 
