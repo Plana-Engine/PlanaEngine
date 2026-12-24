@@ -21,6 +21,8 @@ Put a commit's own test and docs with it. Expect conflicts where #1095 split the
 Waiting for the owner's choice, in no bundle yet: `next-self-shade`, one commit on top of 549d402dc, "Shade the side of
 toon characters away from the light". It moves goldens. The choice is the default of `ToonShadingParams::FarSideShadowRatio`:
 1.0 is option 1 (weak), 0.35 is option 2 (strong, recommended, and what the commit has). Cost about 0.01 ms.
+Full suite with option 2: the same 4 of 1533 fail as before. Of the images only lookdev_day_medium, its fxaa and taa
+versions and lookdev_night_face move, all in the approved five, but the approval was for other pictures.
 Tried and dropped: no key light at all on the far side (black at night where nothing else lights it), the shade color of
 the file as MToon uses it (white in this sample, so no change), half strength before the light cap (the cap undoes it).
 `tools/sunset.py` makes the scenes with the sun in front, beside and behind; `tools/roundcap4.py` captures them.
@@ -60,7 +62,8 @@ Largest night passes: main surface pass 1.6 (0.95 of it local lights, 0.33 of th
 
 Tried in the saving rounds without a gain: skipping lights whose shadow is 0 (5.21 against 5.21); tracing whole 2x2 quads
 for rough reflections (0.73 against 0.73, `tools/captured_shaders/`). The light lists are tight: 4.6 listed per pixel,
-3.5 in range, 2.9 facing. Not tried yet: splitting the ray scene update into character refits and the top level.
+3.5 in range, 2.9 facing. The ray scene update is half character refit (0.11) and
+half top level (0.11); the top level is relative to the camera, so it cannot be kept between frames.
 
 ## Gaps still open, roughly by how much a player notices
 
