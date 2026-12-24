@@ -12,6 +12,7 @@
 
 #include "CookerFiles.h"
 #include "TextureBlockEncoder.h"
+#include "plana/cooker/CookSidecar.h"
 #include "plana/cooker/IesProfile.h"
 #include "plana/core/ByteIo.h"
 #include "plana/core/Math.h"
@@ -375,7 +376,7 @@ struct EncodedMip {
     Header.IsSrgb = IsSrgb ? 1u : 0u;
     if (IsHdr) {
         Header.PixelFormat = asset::CookedPixelFormat::RGBA16Float;
-    } else if (!CompressBlocks) {
+    } else if (!CompressBlocks || Semantic == TextureSemantic::UnrelatedChannels) {
         Header.PixelFormat = IsSrgb ? asset::CookedPixelFormat::RGBA8Srgb : asset::CookedPixelFormat::RGBA8Unorm;
     } else if (IsNormal) {
         Header.PixelFormat = asset::CookedPixelFormat::BC5Unorm;
@@ -504,9 +505,25 @@ core::Result<CookedTexture> CookTextureFromBytes(
 
 namespace {
 
+[[nodiscard]] core::Result<TextureSemantic> ReadImageSemantic(std::filesystem::path ImagePath) {
+    const std::filesystem::path SidecarPath = ImagePath.replace_extension(".cook.json");
+    std::error_code Ec;
+    if (!std::filesystem::exists(SidecarPath, Ec)) {
+        return TextureSemantic::BaseColorSrgb;
+    }
+    std::ifstream File(SidecarPath, std::ios::binary);
+    const std::string Text{std::istreambuf_iterator<char>(File), std::istreambuf_iterator<char>()};
+    const core::Result<ImageCookSidecar> Sidecar = ParseImageCookSidecar(Text);
+    if (!Sidecar) {
+        return core::Fail(Sidecar.error().WithContext(PathToUtf8(SidecarPath)));
+    }
+    return Sidecar->UnrelatedChannels ? TextureSemantic::UnrelatedChannels : TextureSemantic::BaseColorSrgb;
+}
+
 core::Result<CookedTexture> CookImageSource(
     std::span<const u8> Source,
     std::string_view Extension,
+    TextureSemantic Semantic,
     bool GenerateMipmaps,
     bool CompressBlocks
 ) {
@@ -516,13 +533,7 @@ core::Result<CookedTexture> CookImageSource(
         if (!Decoded) {
             return core::Fail(Decoded.error());
         }
-        return CookDecodedTexture(
-            *Decoded,
-            TextureSemantic::BaseColorSrgb,
-            SourceHash,
-            GenerateMipmaps,
-            CompressBlocks
-        );
+        return CookDecodedTexture(*Decoded, Semantic, SourceHash, GenerateMipmaps, CompressBlocks);
     }
     const std::string_view Text{reinterpret_cast<const char*>(Source.data()), Source.size()};
     const core::Result<IesProfile> Profile = ParseIesProfile(Text);
@@ -561,8 +572,12 @@ core::Result<ImageCookSummary> CookImageFile(
         }
         Source.assign(std::istreambuf_iterator<char>(In), std::istreambuf_iterator<char>());
     }
+    const core::Result<TextureSemantic> Semantic = ReadImageSemantic(InPath);
+    if (!Semantic) {
+        return core::Fail(Semantic.error());
+    }
     const core::Result<CookedTexture> Cooked =
-        CookImageSource(Source, PathToUtf8(InPath.extension()), GenerateMipmaps, CompressBlocks);
+        CookImageSource(Source, PathToUtf8(InPath.extension()), *Semantic, GenerateMipmaps, CompressBlocks);
     if (!Cooked) {
         return core::Fail(Cooked.error().WithContext(PathToUtf8(InPath)));
     }

@@ -178,6 +178,7 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   `Tag`는 찾기용 라벨이고 게임 규칙은 읽을 수 없습니다.
 - **값 변경 감지**: `WriteByValue` 컴포넌트는 `Set`으로만 바뀌고, 입력이 그대로면 동기화 시스템이 순회를 건너뜁니다.
 - **생명주기**: 시스템의 구조 변경은 `world::Commands`에 쌓여 동기화 지점에서 반영되고, `World::Spawn`/`Despawn`을 바로 부르는 것은 틱 밖의 저작 변경뿐입니다.
+  명령의 대상은 반영할 때 찾으므로 같은 틱에 스폰한 프리팹도 `EntityRef`로 가리킬 수 있고, 디스폰이 반영된 엔티티는 물리 쿼리에도 바로 걸리지 않습니다.
   게임은 엔티티를 프리팹으로만 만들고, 디스폰은 `ChildOf` 자손을 함께 지웁니다.
   엔진 상태 컴포넌트(`*RuntimeComponent`)는 따르는 컴포넌트와 함께 저절로 붙고 떨어지며, 주인 모듈은 값만 씁니다.
   훅과 옵저버는 없습니다: 새로 생기거나 사라진 것은 쿼리와 값 비교로 알아채야 호출 순서가 숨지 않고 리플레이가 맞습니다.
@@ -229,6 +230,8 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
   Editor UI도 같은 구조이고 `UiPurpose`로만 구분하며, 게임이 Editor 모습을 바꾸지 못하게 `engine://` 파일만 읽습니다.
 - **오디오**: 장치 없이 믹싱하고 장치는 듣기만 하며, 게임은 `world::SoundPlayRequest`로만 소리를 냅니다.
   시뮬레이션은 소리의 상태를 읽지 않습니다.
+  동시에 나는 소리는 큐의 `max_voices`와 전체 상한으로 막고, 넘치면 `priority`가 높은 것, 그다음 크게 들리는 것이 남습니다.
+  스트림을 여는 코드는 모두 `SoundCategory`를 정해야 하고, 플레이어의 종류별 볼륨(`world::SoundSettingsRequest`)은 `AudioEngine` 한 곳에서 곱합니다.
 - **영상** (`VideoNode`): UI 노드가 보이는 동안 재생되고 그림이 소리의 커서를 따라갑니다.
   게임에는 AV1 디코더만 들어가고 변환은 쿠커가 ffmpeg으로 합니다.
 
@@ -339,6 +342,9 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 - **쿠커와 콘텐츠**: 임포트·압축은 쿠커에만 있고 런타임은 쿠킹된 바이너리만 읽으며, Editor의 가져오기도 `plana_cooker`를 자식 프로세스로 돌립니다.
   `engine://`는 루트 `content/`, `game://`는 `games/<이름>/content/`이고 폴더든 `.pak`이든 같은 경로로 읽습니다.
   텍스처 압축은 배포 빌드만 하고, 노멀은 언제나 X·Y에서 Z를 다시 계산합니다.
+- **흐르는 물**: 강과 개울의 흐름은 실행 중에 계산하지 않고, 쿠커가 지형 모델 위에서 얕은 물 시뮬레이션을 안정될 때까지 돌려 칸마다 수면 높이·깊이·속도를 저장합니다.
+  화면과 게임 규칙이 같은 흐름 맵을 읽으므로 부력과 떠내려감이 매번 같습니다.
+  안정되지 않는 물길은 저장하지 않고 실패하며, 맨 위 표면만 바닥으로 보므로 다리와 지붕은 지형 모델에 넣지 않습니다.
 - **검증 도구**: 테스트·골든·벤치마크만 쓰는 씬은 [tests/scenes/](../tests/scenes)에 둡니다.
   - Capture Metadata: 엔진이 저장하는 PNG에는 그 화면을 다시 띄우는 정보가 있어, 사람이 보낸 스크린숏을 `capture_restore`로 봅니다.
   - `playtest_run`: 시나리오는 에이전트와 같은 도구로만 플레이하고, 실행기는 게임 규칙을 모릅니다.
@@ -377,12 +383,13 @@ Simulation 모듈은 게임 `World`를 읽고 고정 틱에서 돌며, Presentat
 | 오프라인 영상 → MP4 | `plana --scene <씬> --write-movie <폴더> --frames <N>`, `scripts/capture/encode_movie.py <폴더>` |
 | 실시간 창 녹화 (소리 포함) | `scripts/capture/record_realtime.ps1` |
 | 캡처 PNG의 재현 정보 | `scripts/capture/capture_info.py` |
-| 모션 품질 / 변형 비교 | `plana_tests "[motion_quality]"` / `scripts/capture/motion_variants.py` |
+| 모션 품질 / 변형을 실제 모캡과 비교하며 다듬기 | `plana_tests "[motion_quality]"` / `scripts/capture/motion_variants.py measure <폴더>` |
 | 모든 샘플 플레이테스트 | `scripts/ci/playtests.py` |
 | 도구 한 번 호출 | `<게임 실행 파일> --rpc '{"jsonrpc":"2.0","id":1,"method":"playtest_run","params":{"path":"game://playtests/<이름>.playtest.json"}}'` (통과하지 못하면 종료 코드 5) |
 | 내비게이션 굽기 | `--rpc`로 `sim_step`(1프레임) 다음 `navigation_bake` |
 | 로컬 전용 씬 점검 | `scripts/dev/smoke_scenes.ps1` |
 | 에셋 쿠킹 | `plana_cooker --input <파일> --output content/cooked --prefix engine://<경로>` |
+| 물길 굽기 | 지형 모델을 먼저 쿠킹한 뒤 `plana_cooker --input <이름>.water.json --output <같은 폴더> --prefix game://water/<이름>` |
 | 화면을 골든과 비교 | `plana --render --scene <씬> --frames 8 --width 320 --height 240 --golden <png> --golden-diff <png>` |
 | UI 화면 미리보기 | `plana --window --ui-screen engine://ui/<화면>.ui.json` (바인딩이 있으면 그 게임 실행 파일) |
 

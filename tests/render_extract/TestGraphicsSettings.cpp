@@ -12,6 +12,7 @@
 #include "plana/core/Json.h"
 #include "plana/render_extract/GraphicsSettings.h"
 #include "plana/runtime/Runtime.h"
+#include "plana/world/PlayerSettings.h"
 #include "plana/world/World.h"
 
 using namespace plana;
