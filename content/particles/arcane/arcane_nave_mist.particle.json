@@ -3,9 +3,9 @@
   "emitters": [
     {
       "name": "mist",
-      "max_particles": 46,
+      "max_particles": 130,
       "spawn": {
-        "rate_per_sec": 3.4
+        "rate_per_sec": 11
       },
       "init": [
         {
@@ -49,13 +49,13 @@
                 0.3,
                 0.34,
                 0.44,
-                0.05
+                0.012
               ],
               [
                 0.4,
                 0.44,
                 0.54,
-                0.11
+                0.034
               ]
             ]
           }
