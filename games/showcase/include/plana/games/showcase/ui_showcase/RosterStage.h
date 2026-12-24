@@ -41,8 +41,6 @@ struct RosterCameraComponent {
 struct HeroFaceComponent {
     core::Degrees Yaw{};
     f32 FollowPerSec = 6.0f;
-    f32 MouthPerSec = 5.0f;
-    f32 MouthOpen = 0.55f;
     f32 Smile = 0.0f;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();

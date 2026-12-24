@@ -222,7 +222,6 @@ struct RosterResource {
     std::vector<RosterLineItem> Lines;
     std::string LineKey;
     f32 LineRatio = 0.0f;
-    bool Speaking = false;
 
     u32 HeroChanges = 0;
     u32 TabChanges = 0;

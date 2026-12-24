@@ -353,7 +353,6 @@ void DescribeLines(const HeroComponent& Hero, RosterResource& Shown) {
     const HeroLine& Chosen = Hero.Lines[Shown.Line];
     Shown.LineKey = std::format("line.{}.{}", Hero.Name.GetText(), Chosen.Name.GetText());
     Shown.LineRatio = std::min(Shown.LineSec / std::max(Chosen.ReadSec, 0.01f), 1.0f);
-    Shown.Speaking = Shown.ShowsRecord && Shown.LineRatio < 1.0f;
 }
 
 [[nodiscard]] bool IsComplete(const Carried& Found, const RosterComponent& Roster) {
@@ -684,8 +683,6 @@ const core::TypeDescriptor& RosterResource::DescribeType() {
             .ReadOnly()
             .Field("LineRatio", &RosterResource::LineRatio)
             .Describe("How much of the text is shown")
-            .ReadOnly()
-            .Field("Speaking", &RosterResource::Speaking)
             .ReadOnly()
             .Field("HeroChanges", &RosterResource::HeroChanges)
             .ReadOnly()

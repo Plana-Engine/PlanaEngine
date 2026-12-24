@@ -264,13 +264,12 @@ TEST_CASE("Showcase: a skill opens after the one before it is learned", "[showca
     CHECK(Roster.Skills[6].Open);
 }
 
-TEST_CASE("Showcase: a voice line is read out and moves the face", "[showcase][game_project]") {
+TEST_CASE("Showcase: a voice line is read out and changes the face", "[showcase][game_project]") {
     ShowcaseGame Game(UiLevel);
     Game.OpenPage("character"_id);
     const RosterResource& Roster = Game.Shown<RosterResource>();
     Game.Send({.Action = "ui_showcase.select_hero_tab"_id, .Item = 3u});
     Game.Send({.Action = "ui_showcase.play_hero_line"_id, .Item = 2u});
-    CHECK(Roster.Speaking);
     CHECK(Roster.LineRatio < 0.5f);
     const auto LookAtHero = [&Game, &Roster](const auto& Look) {
         Game.Engine.GetWorld().Each<HeroComponent, anim::ExpressionComponent>(
@@ -281,24 +280,13 @@ TEST_CASE("Showcase: a voice line is read out and moves the face", "[showcase][g
             }
         );
     };
-    f32 WidestMouth = 0.0f;
-    f32 NarrowestMouth = 1.0f;
-    for (u32 Frame = 0; Frame < 60u; ++Frame) {
-        REQUIRE(Game.Engine.StepFrames(1) == 1u);
-        LookAtHero([&](const HeroComponent& /*Hero*/, const anim::ExpressionComponent& Face) {
-            WidestMouth = std::max(WidestMouth, Face.AaWeight);
-            NarrowestMouth = std::min(NarrowestMouth, Face.AaWeight);
-        });
-    }
-    CHECK(WidestMouth - NarrowestMouth > 0.4f);
-    REQUIRE(Game.Engine.StepFrames(180) == 180u);
-    CHECK_FALSE(Roster.Speaking);
+    REQUIRE(Game.Engine.StepFrames(240) == 240u);
+    CHECK(Roster.LineRatio == 1.0f);
     LookAtHero([](const HeroComponent& Hero, const anim::ExpressionComponent& Face) {
         const HeroLine& Line = Hero.Lines[2];
         REQUIRE(Line.Relaxed > 0.0f);
         CHECK(Face.RelaxedWeight == Catch::Approx(Line.Relaxed).margin(0.02));
         CHECK(Face.HappyWeight == Catch::Approx(Line.Happy).margin(0.02));
-        CHECK(Face.AaWeight == 0.0f);
     });
 }
 

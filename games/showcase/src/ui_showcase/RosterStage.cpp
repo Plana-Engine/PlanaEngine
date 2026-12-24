@@ -2,7 +2,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <numbers>
 
 #include "plana/anim/AnimationComponents.h"
 #include "plana/gameplay/GameModule.h"
@@ -76,7 +75,6 @@ struct Face {
     f32 Relaxed = 0.0f;
     f32 Sad = 0.0f;
     f32 Surprised = 0.0f;
-    f32 Mouth = 0.0f;
 };
 
 [[nodiscard]] Face FaceFor(const HeroComponent& Hero, const HeroFaceComponent& Acting, const RosterResource& Shown) {
@@ -84,13 +82,11 @@ struct Face {
         return Face{.Relaxed = Acting.Smile};
     }
     const HeroLine& Line = Hero.Lines[Shown.Line];
-    const f32 Wave = std::abs(std::sin(std::numbers::pi_v<f32> * Acting.MouthPerSec * Shown.LineSec));
     return Face{
         .Happy = Line.Happy,
         .Relaxed = Line.Relaxed,
         .Sad = Line.Sad,
         .Surprised = Line.Surprised,
-        .Mouth = Shown.Speaking ? Acting.MouthOpen * Wave : 0.0f,
     };
 }
 
@@ -115,7 +111,6 @@ void ActHero(ActHeroWorld& World) {
             Expression.RelaxedWeight += (Goal.Relaxed - Expression.RelaxedWeight) * Ratio;
             Expression.SadWeight += (Goal.Sad - Expression.SadWeight) * Ratio;
             Expression.SurprisedWeight += (Goal.Surprised - Expression.SurprisedWeight) * Ratio;
-            Expression.AaWeight = Goal.Mouth;
             const core::Degrees Turn = Hero.Order == Shown.Hero ? Shown.Turn : core::Degrees{};
             const core::Quat Facing = glm::angleAxis(core::ToRadians(Acting.Yaw + Turn).Value, core::Axis::Up);
             Turned.push_back(TurnedHero{.Entity = Entity, .Place = Place});
@@ -177,15 +172,11 @@ const core::TypeDescriptor& RosterCameraComponent::DescribeType() {
 
 const core::TypeDescriptor& HeroFaceComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<HeroFaceComponent>("UI showcase: the hero on the stage acts the voice line")
+        core::TypeBuilder<HeroFaceComponent>("UI showcase: the hero on the stage shows the mood of the voice line")
             .Requires<anim::ExpressionComponent>()
             .Field("Yaw", &HeroFaceComponent::Yaw)
             .Describe("Where the hero looks before it is turned")
             .Field("FollowPerSec", &HeroFaceComponent::FollowPerSec)
-            .Field("MouthPerSec", &HeroFaceComponent::MouthPerSec)
-            .Describe("How often the mouth opens while the text runs")
-            .Field("MouthOpen", &HeroFaceComponent::MouthOpen)
-            .Describe("How wide, 0 to 1")
             .Field("Smile", &HeroFaceComponent::Smile)
             .Describe("Relaxed weight while no line is read")
             .Build();
