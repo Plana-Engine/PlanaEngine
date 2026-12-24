@@ -19,7 +19,6 @@ namespace {
 
 constexpr std::chrono::minutes CookTimeLimit{10};
 constexpr std::string_view MaterialSuffix = ".material.json";
-constexpr std::array<std::string_view, 3> ModelExtensions = {".gltf", ".glb", ".vrm"};
 constexpr std::array<std::string_view, 8> ImageAndVideoExtensions =
     {".png", ".jpg", ".jpeg", ".tga", ".mp4", ".mov", ".webm", ".mkv"};
 constexpr std::array<std::string_view, 3> SoundExtensions = {".wav", ".mp3", ".flac"};
@@ -122,6 +121,22 @@ core::Result<CookProcess> CookProcess::Start(
     const std::filesystem::path& CookedDirectory,
     std::string_view Key
 ) {
+    return StartCooker({
+        "--input",
+        platform::PathToUtf8(Source),
+        "--output",
+        platform::PathToUtf8(CookedDirectory),
+        "--prefix",
+        std::string(Key),
+        "--json",
+    });
+}
+
+core::Result<CookProcess> CookProcess::StartFbxTextureList(const std::filesystem::path& Fbx) {
+    return StartCooker({"--input", platform::PathToUtf8(Fbx), "--list-textures"});
+}
+
+core::Result<CookProcess> CookProcess::StartCooker(std::vector<std::string> Arguments) {
     const std::filesystem::path Cooker = FindCooker();
     std::error_code Error;
     if (!std::filesystem::is_regular_file(Cooker, Error)) {
@@ -136,15 +151,7 @@ core::Result<CookProcess> CookProcess::Start(
     auto Process = std::make_unique<platform::ChildProcess>();
     const platform::ProcessLaunchRequest Launch{
         .ExecutablePath = platform::PathToUtf8(Cooker),
-        .Arguments = {
-            "--input",
-            platform::PathToUtf8(Source),
-            "--output",
-            platform::PathToUtf8(CookedDirectory),
-            "--prefix",
-            std::string(Key),
-            "--json",
-        },
+        .Arguments = std::move(Arguments),
     };
     if (core::Result<void> Started = Process->Start(Launch, {}); !Started) {
         return core::Fail(std::move(Started).error().WithContext("plana_cooker did not start"));

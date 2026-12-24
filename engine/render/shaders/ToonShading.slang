@@ -149,6 +149,16 @@ float EvaluateToonSeeThroughFade(GpuSceneGlobals Globals, GpuInstanceData Instan
             DepthGate = 0.0;
         }
     }
+    if (Globals.ToonFaceDepthBindless != 0xFFFFFFFFu) {
+        float2 FaceUv = FragmentCoordinate * Globals.ViewportSizeAndInverse.zw;
+        float FaceDeviceDepth =
+            BindlessTextures[NonUniformResourceIndex(Globals.ToonFaceDepthBindless)].SampleLevel(FaceUv, 0.0).r;
+        if (FaceDeviceDepth < 0.99999) {
+            float FaceViewDepth = LinearizeSceneDepth(Globals, FaceDeviceDepth);
+            float ViewDepth = -mul(Globals.CameraRelativeView, float4(CameraRelativePosition, 1.0)).z;
+            DepthGate *= (ViewDepth <= FaceViewDepth + 0.0008 * ModelScale) ? 1.0 : 0.0;
+        }
+    }
     return FacingFade * DepthGate;
 }
 

@@ -159,7 +159,7 @@ struct GpuSceneGlobals {
     Vec4 ToonHairShadowParams = {0.0f, 0.0f, 0.12f, 0.0f};
     Vec4 ToonHairSpecularParams = {0.20f, 220.0f, 0.12f, 0.0f};
     Vec4 ToonHairSpecularParams2 = {0.06f, 40.0f, -0.18f, 0.0f};
-    Vec4 ToonEyeParams = {0.035f, 1.4f, 180.0f, 0.55f};
+    Vec4 ToonEyeParams = {0.035f, 1.4f, 180.0f, 0.0f};
     Vec4 ToonSpecularParams = {0.85f, 0.65f, 0.0f, 0.0f};
     Vec4 ToonOutlineParams = {1.6f, 0.004f, 14.0f, 38.0f};
     Vec4 ToonOutlineColorAndBias = {0.28f, 0.22f, 0.26f, 0.0006f};
@@ -195,6 +195,7 @@ struct GpuSceneGlobals {
     u32 ReflectionProbeCount = 0;
     u32 ScreenReflectionBindless = InvalidBindlessIndex;
     u32 ToonHairDepthBindless = InvalidBindlessIndex;
+    u32 ToonFaceDepthBindless = InvalidBindlessIndex;
     Vec4 ShadingEyePosition = {0.0f, 0.0f, 0.0f, 0.0f};
 
     u32 FogParamsBindless = InvalidBindlessIndex;
@@ -230,7 +231,6 @@ struct GpuSceneGlobals {
     u32 InstanceBufferBindless = InvalidBindlessIndex;
     u32 WaterRippleBindless = InvalidBindlessIndex;
     Vec2 WaterRippleCorner = {0.0f, 0.0f}; // camera-relative x and z
-    UVec2 Reserved0 = {0u, 0u};
 
     Vec4 PatternOriginAndTime = {0.0f, 0.0f, 0.0f, 0.0f};
 };

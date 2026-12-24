@@ -60,6 +60,7 @@ TEST_CASE("Close-up character schedules every Toon / post pass with VVL=0", "[re
 
     CHECK(plana::test::GraphHasPass(*TargetRenderer, "DepthStencilPrepass"));
     CHECK(plana::test::GraphHasPass(*TargetRenderer, "ToonHairDepthPass"));
+    CHECK(plana::test::GraphHasPass(*TargetRenderer, "ToonFaceDepthPass"));
     CHECK(plana::test::GraphHasPass(*TargetRenderer, "CharacterOutlinePass"));
     CHECK(plana::test::GraphHasPass(*TargetRenderer, "ToonSeeThroughPass"));
     CHECK(plana::test::GraphHasPass(*TargetRenderer, "BloomPrefilterPass"));
@@ -881,7 +882,8 @@ TEST_CASE(
                  {"shading_see_through_enabled", true},
                  {"shading_see_through_horizontal_angle_deg", 70.0},
                  {"shading_see_through_max_depth_m", 0.18},
-                 {"shading_see_through_opacity", 0.85},
+                 {"shading_see_through_brow_opacity", 0.85},
+                 {"shading_see_through_eye_opacity", 0.85},
                  {"shading_see_through_vertical_angle_deg", 40.0},
              }},
         },
@@ -913,6 +915,26 @@ TEST_CASE(
     const double HairOnlyExcess = CaptureEyeRegionBlue();
     INFO("front see-through blue-red excess " << FrontExcess << " vs hair-only " << HairOnlyExcess);
     CHECK(FrontExcess > HairOnlyExcess + 18.0);
+
+    // Face skin between the hair and the eyes hides them, as it hides the sides of an eyeball inside the head.
+    REQUIRE(WorldRef.ApplyEntityComponentsJson(
+        SkyEntity,
+        core::Json{{"Toon", {{"shading_see_through_enabled", true}}}},
+        core::FieldFilter::All
+    ));
+    const world::EntityId FaceSheet = WorldRef.Spawn("FaceSkinCover");
+    REQUIRE(WorldRef.ApplyEntityComponentsJson(
+        FaceSheet,
+        core::Json{
+            {"MaterialOverride", {{"material_asset_path", "engine://models/toon_test_kit/mat_0"}}},
+            {"Mesh", {{"cast_shadows", false}, {"mesh_asset_path", "engine://primitives/box"}}},
+            {"Transform", {{"position", {-0.42, 1.434, -0.120}}, {"scale", {0.14, 0.05, 0.004}}}},
+        },
+        core::FieldFilter::All
+    ));
+    const double SkinCoveredExcess = CaptureEyeRegionBlue();
+    CHECK(SkinCoveredExcess == Catch::Approx(HairOnlyExcess).margin(2.5));
+    WorldRef.Despawn(FaceSheet);
 
     // Distant hair (0.20 m ahead of the eyes > 0.08 m max depth) must not bleed the eyes through.
     REQUIRE(WorldRef.ApplyEntityComponentsJson(

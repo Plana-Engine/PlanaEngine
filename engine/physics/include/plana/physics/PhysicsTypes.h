@@ -232,7 +232,6 @@ struct PhysicsWorldConfig {
     core::Vec3 Gravity{0.0f, -9.81f, 0.0f};
     u32 MaxBodies = 16384;
     u32 MaxContactConstraints = 16384;
-    u32 TemporaryAllocatorBytes = 16u * 1024u * 1024u;
     u32 VelocitySteps = 10;
     u32 PositionSteps = 2;
 };

@@ -59,6 +59,10 @@ struct RagdollPart {
 
 constexpr f32 ShoulderNeutralCos = 0.76604444f;
 constexpr f32 ShoulderNeutralSin = -0.64278761f;
+constexpr f32 HipNeutralCos = 0.90630779f;
+constexpr f32 HipNeutralSin = 0.42261826f;
+constexpr f32 SpineNeutralCos = 0.99026807f;
+constexpr f32 SpineNeutralSin = 0.13917310f;
 
 // In the order of Limb: a parent stands before its children.
 constexpr std::array<RagdollPart, RagdollLimbCount> RagdollParts = {{
@@ -85,7 +89,7 @@ constexpr std::array<RagdollPart, RagdollLimbCount> RagdollParts = {{
             .Parent = Limb::Hips,
             .ConeDeg = &RagdollComponent::SpineConeDeg,
             .TwistDeg = &RagdollComponent::SpineTwistDeg,
-            .ParentAxis = core::Axis::Up,
+            .ParentAxis = core::Vec3{0.0f, SpineNeutralCos, -SpineNeutralSin},
             .ChildAxis = core::Axis::Up,
             .SecondaryAxis = core::Axis::Forward,
         },
@@ -191,7 +195,7 @@ constexpr std::array<RagdollPart, RagdollLimbCount> RagdollParts = {{
             .Parent = Limb::Hips,
             .ConeDeg = &RagdollComponent::HipConeDeg,
             .TwistDeg = &RagdollComponent::HipTwistDeg,
-            .ParentAxis = -core::Axis::Up,
+            .ParentAxis = core::Vec3{0.0f, -HipNeutralCos, -HipNeutralSin},
             .ChildAxis = -core::Axis::Up,
             .SecondaryAxis = core::Axis::Forward,
         },
@@ -226,7 +230,7 @@ constexpr std::array<RagdollPart, RagdollLimbCount> RagdollParts = {{
             .Parent = Limb::Hips,
             .ConeDeg = &RagdollComponent::HipConeDeg,
             .TwistDeg = &RagdollComponent::HipTwistDeg,
-            .ParentAxis = -core::Axis::Up,
+            .ParentAxis = core::Vec3{0.0f, -HipNeutralCos, -HipNeutralSin},
             .ChildAxis = -core::Axis::Up,
             .SecondaryAxis = core::Axis::Forward,
         },
@@ -510,7 +514,6 @@ struct PosedBone {
 }
 
 [[nodiscard]] JPH::Ref<JPH::TwoBodyConstraintSettings> MakeLimbConstraint(
-    const RagdollComponent& Tuning,
     const RagdollJoint& Joint,
     const ResolvedLimbFrame& Frame,
     const ResolvedLimbFrame& ParentFrame
@@ -532,13 +535,6 @@ struct PosedBone {
         St->mTwistAxis2 = ToJoltVec3(Axis2);
         St->mPlaneAxis1 = ToJoltVec3(Sec1);
         St->mPlaneAxis2 = ToJoltVec3(Sec2);
-        const f32 ConeRad = core::ToRadians(Tuning.*Joint.ConeDeg).Value;
-        const f32 TwistRad = core::ToRadians(Tuning.*Joint.TwistDeg).Value;
-        St->mNormalHalfConeAngle = ConeRad;
-        St->mPlaneHalfConeAngle = ConeRad;
-        St->mTwistMinAngle = -TwistRad;
-        St->mTwistMaxAngle = TwistRad;
-        St->mMaxFrictionTorque = Tuning.JointMaxFrictionTorqueNm;
         return St.GetPtr();
     }
 
@@ -551,11 +547,36 @@ struct PosedBone {
     Hinge->mHingeAxis2 = ToJoltVec3(Axis2);
     Hinge->mNormalAxis1 = ToJoltVec3(Sec1);
     Hinge->mNormalAxis2 = ToJoltVec3(Sec2);
-    Hinge->mLimitsMin = core::ToRadians(Tuning.HingeMinAngleDeg).Value;
-    Hinge->mLimitsMax = core::ToRadians(Tuning.*Joint.MaxBendDeg).Value;
-    Hinge->mMaxFrictionTorque = Tuning.JointMaxFrictionTorqueNm * Tuning.HingeFrictionScale;
     Hinge->mNumPositionStepsOverride = 16;
     return Hinge.GetPtr();
+}
+
+void ApplyJointTuning(JPH::Ragdoll& Instance, const RagdollComponent& Tuning) {
+    i32 ConstraintIndex = 0;
+    for (const RagdollPart& Part : RagdollParts) {
+        if (!Part.Joint) {
+            continue;
+        }
+        const RagdollJoint& Joint = *Part.Joint;
+        JPH::TwoBodyConstraint* Constraint = Instance.GetConstraint(ConstraintIndex++);
+        if (Joint.MaxBendDeg != nullptr) {
+            auto& Hinge = static_cast<JPH::HingeConstraint&>(*Constraint);
+            Hinge.SetLimits(
+                core::ToRadians(Tuning.HingeMinAngleDeg).Value,
+                core::ToRadians(Tuning.*Joint.MaxBendDeg).Value
+            );
+            Hinge.SetMaxFrictionTorque(Tuning.JointMaxFrictionTorqueNm * Tuning.HingeFrictionScale);
+            continue;
+        }
+        auto& SwingTwist = static_cast<JPH::SwingTwistConstraint&>(*Constraint);
+        const f32 ConeRad = core::ToRadians(Tuning.*Joint.ConeDeg).Value;
+        const f32 TwistRad = core::ToRadians(Tuning.*Joint.TwistDeg).Value;
+        SwingTwist.SetNormalHalfConeAngle(ConeRad);
+        SwingTwist.SetPlaneHalfConeAngle(ConeRad);
+        SwingTwist.SetTwistMinAngle(-TwistRad);
+        SwingTwist.SetTwistMaxAngle(TwistRad);
+        SwingTwist.SetMaxFrictionTorque(Tuning.JointMaxFrictionTorqueNm);
+    }
 }
 
 void SetUpRagdollPart(
@@ -594,15 +615,27 @@ void ApplyActivationImpulse(
     const RagdollComponent& Tuning,
     const core::Vec3& InitialImpulseNs
 ) {
-    const f32 TorsoFraction = Tuning.TorsoImpulseFraction;
-    const f32 LimbTotalFraction = 1.0f - TorsoFraction;
+    // Shares by mass start every limb at one speed, so a push does not spin the body or fling the arms.
+    const auto IsTorso = [](usize Index) {
+        return Index == static_cast<usize>(Limb::Hips) || Index == static_cast<usize>(Limb::Chest);
+    };
+    f32 BodyMassKg = 0.0f;
+    f32 TorsoMassKg = 0.0f;
+    for (usize Index = 0; Index < RagdollLimbCount; ++Index) {
+        const f32 MassKg = LimbMassKg(Tuning, RagdollParts[Index]);
+        BodyMassKg += MassKg;
+        TorsoMassKg += IsTorso(Index) ? MassKg : 0.0f;
+    }
+    const core::Vec3 BodySpeedMps = InitialImpulseNs * ((1.0f - Tuning.TorsoImpulseFraction) / BodyMassKg);
+    const core::Vec3 TorsoSpeedMps = InitialImpulseNs * (Tuning.TorsoImpulseFraction / TorsoMassKg);
     JPH::BodyInterface& BodyInterface = Sim.JoltSystem.GetBodyInterface();
-    const JPH::Vec3 TorsoImpulse = ToJoltVec3(InitialImpulseNs * (0.5f * TorsoFraction));
-    BodyInterface.AddImpulse(Instance.GetBodyID(static_cast<i32>(Limb::Hips)), TorsoImpulse);
-    BodyInterface.AddImpulse(Instance.GetBodyID(static_cast<i32>(Limb::Chest)), TorsoImpulse);
-    const JPH::Vec3 PerLimbImpulse =
-        ToJoltVec3(InitialImpulseNs * (LimbTotalFraction / static_cast<f32>(RagdollLimbCount)));
-    Instance.AddImpulse(PerLimbImpulse);
+    for (usize Index = 0; Index < RagdollLimbCount; ++Index) {
+        const core::Vec3 AddedSpeedMps = IsTorso(Index) ? BodySpeedMps + TorsoSpeedMps : BodySpeedMps;
+        BodyInterface.AddImpulse(
+            Instance.GetBodyID(static_cast<i32>(Index)),
+            ToJoltVec3(AddedSpeedMps * LimbMassKg(Tuning, RagdollParts[Index]))
+        );
+    }
 }
 
 [[nodiscard]] core::Vec3 PelvisForward(const TrackedRagdollRecord& Record) {
@@ -707,12 +740,10 @@ bool PhysicsWorld::ActivateRagdoll(
             Part
         );
         if (const std::optional<RagdollJoint>& Joint = RagdollParts[Index].Joint) {
-            Part.mToParent =
-                MakeLimbConstraint(Tuning, *Joint, Frames[Index], Frames[static_cast<usize>(Joint->Parent)]);
+            Part.mToParent = MakeLimbConstraint(*Joint, Frames[Index], Frames[static_cast<usize>(Joint->Parent)]);
         }
     }
 
-    Settings->Stabilize();
     Settings->CalculateBodyIndexToConstraintIndex();
     Settings->CalculateConstraintIndexToBodyIdxPair();
 
@@ -721,6 +752,8 @@ bool PhysicsWorld::ActivateRagdoll(
         PLANA_LOG_ERROR("Ragdoll of entity {}: Jolt has no free bodies for its limbs", Entity.Pack64());
         return false;
     }
+
+    ApplyJointTuning(*Instance, Tuning);
 
     SetTrackedCharacterPresence(Sim, Entity, false);
     Sim.StartedRagdolls.insert_or_assign(Entity, InheritedVelocity);
@@ -832,6 +865,7 @@ void DestroyStaleRagdolls(JoltSimulationState& Sim, RagdollSourceWorld& TargetWo
 }
 
 void ApplyChangedTuning(JoltSimulationState& Sim, TrackedRagdollRecord& Record, const RagdollComponent& Tuning) {
+    const f32 MassScale = Tuning.TotalMassKg / Record.ActiveTuning.TotalMassKg;
     Record.ActiveTuning = Tuning;
     JPH::Ragdoll& Instance = *Record.RagdollInstance;
     for (usize Index = 0; Index < RagdollLimbCount; ++Index) {
@@ -848,12 +882,9 @@ void ApplyChangedTuning(JoltSimulationState& Sim, TrackedRagdollRecord& Record, 
         }
         Motion->SetLinearDamping(Tuning.LinearDampingPerSec);
         Motion->SetAngularDamping(Tuning.AngularDampingPerSec);
-        if (Body.GetShape() != nullptr) {
-            JPH::MassProperties Mass = Body.GetShape()->GetMassProperties();
-            Mass.ScaleToMass(LimbMassKg(Tuning, RagdollParts[Index]));
-            Motion->SetMassProperties(JPH::EAllowedDOFs::All, Mass);
-        }
+        Motion->ScaleToMass(MassScale / Motion->GetInverseMass());
     }
+    ApplyJointTuning(Instance, Tuning);
     Instance.Activate();
 }
 
