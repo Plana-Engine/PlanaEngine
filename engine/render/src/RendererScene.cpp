@@ -23,7 +23,9 @@ bool DrawsBefore(const ExplicitDraw& Left, const ExplicitDraw& Right) {
 bool Renderer::ImplState::PreparePbrFrame(FrameState& F) {
     PLANA_PROFILE_SCOPE("Renderer::PreparePbrFrame");
     AssetCache.BeginFrameUploads();
-    AssetCache.SetMaterialSampler(EnsureMaterialSampler(ActiveScene.PostProcess.TextureMaxAnisotropy));
+    AssetCache.SetMaterialSampler(
+        EnsureMaterialSampler(ActiveScene.PostProcess.TextureMaxAnisotropy, ActiveScene.PostProcess.AntiAliasing)
+    );
     AssetCache.SetMaterialOverrides(ActiveScene.MaterialOverrides);
 
     if (!EnsureShadowMapArray(ActiveScene.Environment.ShadowMapResolution)) {
