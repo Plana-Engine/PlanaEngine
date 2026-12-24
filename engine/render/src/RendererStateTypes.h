@@ -364,7 +364,7 @@ struct LightClusterState {
 struct DecalState {
     LightClusterResult ClusterScratch{};
     std::vector<GpuDecal> CpuDecals;
-    std::vector<LightClusterSphere> CpuSpheres;
+    std::vector<LightClusterBox> CpuBoxes;
     FrameRingBuffer DecalRing{"Decals"};
     ClusterRings Clusters{"DecalClusterGrid", "DecalClusterIndices"};
 };
