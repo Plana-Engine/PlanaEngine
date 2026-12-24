@@ -577,18 +577,22 @@ float3 PuffCorner(float3 P, float Size, SpriteSides Sides, uint Corner) {
     return P + (Sides.Axis[0] * Side.x + Sides.Axis[1] * Side.y) * (Size * 0.5 * PuffCornerReach);
 }
 
-float3 LocalLightAtPuffCorner(GpuSceneGlobals Globals, GpuLocalLight LocalLight, float3 Corner, float PuffRadius) {
+// Smoke around a light scatters it far past one puff, so the glow is wide instead of burning one spot, and close to the
+// light it comes from all sides. ScatteredShare is that part.
+float3 LocalLightAtPuffCorner(GpuSceneGlobals Globals, GpuLocalLight LocalLight, float3 Corner, float PuffRadius,
+                              out float ScatteredShare) {
+    ScatteredShare = 0.0;
     float3 L;
     float3 Irradiance;
     if (!EvaluateLocalLight(LocalLight, Corner, L, Irradiance)) {
         return float3(0.0, 0.0, 0.0);
     }
-    // Smoke around a light scatters it far past one puff, so the glow is wide instead of burning one spot.
     static const float GlowRadiusOfPuffRadius = 2.0;
     float GlowRadius = PuffRadius * GlowRadiusOfPuffRadius;
     float3 ToLight = LocalLight.PositionAndRange.xyz - Corner;
     float DistanceSquared = dot(ToLight, ToLight);
     float Spread = DistanceSquared / (DistanceSquared + GlowRadius * GlowRadius);
+    ScatteredShare = 1.0 - Spread;
     return Irradiance * (Spread * SampleLocalShadowAtPoint(Globals, LocalLight, Corner));
 }
 
@@ -651,14 +655,22 @@ void SixWayLightMain(uint3 DispatchThreadId : SV_DispatchThreadID) {
         float Distance = max(length(ToLight), 1e-4);
         float3 L = ToLight / Distance;
         float Open = PuffTransmittance(Emitter, Local, P, L, Distance);
-        float3 Sum = float3(0.0, 0.0, 0.0);
+        float3 Direct = float3(0.0, 0.0, 0.0);
+        float3 Scattered = float3(0.0, 0.0, 0.0);
         for (uint Corner = 0u; Corner < 4u; ++Corner) {
-            float3 Radiance = LocalLightAtPuffCorner(Globals, LocalLight, Corners[Corner], Puff.PositionAndRadius.w) *
-                (Open / Pi);
-            Sum += Radiance;
+            float ScatteredShare;
+            float3 Radiance = LocalLightAtPuffCorner(Globals, LocalLight, Corners[Corner], Puff.PositionAndRadius.w,
+                                                     ScatteredShare) * (Open / Pi);
+            Direct += Radiance * (1.0 - ScatteredShare);
+            Scattered += Radiance * ScatteredShare;
             CornerLuminance[Corner] += Luminance(Radiance);
         }
-        AddLight(Light, Sides, L, Sum * 0.25);
+        AddLight(Light, Sides, L, Direct * 0.25);
+        // Light from everywhere puts a quarter of itself on each side; the 4 corners are averaged too.
+        for (uint Side = 0u; Side < 3u; ++Side) {
+            Light.FromPositive[Side] += Scattered * (0.25 * 0.25);
+            Light.FromNegative[Side] += Scattered * (0.25 * 0.25);
+        }
     }
     float3 Color = Puff.ColorAndOpticalDepth.rgb;
     for (uint Side = 0u; Side < 3u; ++Side) {

@@ -183,10 +183,32 @@ struct SpriteSurface {
     float Opacity;
 };
 
+float2 DissolveMaskUv(ParticleVertexOutput Input, float2 Uv) {
+    return Uv + Input.Material.z * float2(0.37, 0.71);
+}
+
+// Dissolve on smoke: the noise takes thin smoke first, so round puffs get torn edges.
+float EatThinSmoke(ParticleVertexOutput Input, float2 Uv, float Opacity) {
+    GpuParticleEmitter Emitter = SpriteEmitter(Input);
+    if (Emitter.DissolveMaskBindless == InvalidBindlessIndex) {
+        return Opacity;
+    }
+    static const float LargeTears = 2.0;
+    static const float FineTears = 5.0;
+    Sampler2D Mask = BindlessTextures[NonUniformResourceIndex(Emitter.DissolveMaskBindless)];
+    float2 MaskUv = DissolveMaskUv(Input, Uv);
+    float Noise = lerp(Mask.Sample(MaskUv * LargeTears).r, Mask.Sample(MaskUv * FineTears).r, 0.4);
+    float Amount = saturate(Input.Material.x);
+    float Spared = Noise * (1.0 - pow(Amount, 4.0));
+    float Left = max(pow(1.0 - min(Amount, 0.9999), 1.0 - Spared), 1e-4);
+    return saturate((Opacity - (1.0 - Left)) / Left);
+}
+
 SpriteSurface ShadeSixWaySprite(ParticleVertexOutput Input, float2 Uv) {
     FlipbookSample At = LocateFlipbook(Input, Uv);
     float4 Positive = SampleFlipbook(Input.Sprite.x, At);
     float3 Negative = SampleFlipbook(SpriteEmitter(Input).SixWayNegativeBindless, At).rgb;
+    Positive.a = EatThinSmoke(Input, Uv, Positive.a);
     SpriteSurface Out;
     // The particle's alpha thins the smoke itself, so a fading puff loses its edges before its middle.
     Out.Opacity = 1.0 - pow(1.0 - min(Positive.a, 0.996), Input.RadianceAndOpacity.a);
@@ -227,7 +249,7 @@ SpriteMaterial ApplySpriteMaterial(ParticleVertexOutput Input, float2 Uv) {
     }
     GpuParticleEmitter Emitter = SpriteEmitter(Input);
     float Age = Input.Material.y;
-    float2 MaskUv = Uv + Input.Material.z * float2(0.37, 0.71);
+    float2 MaskUv = DissolveMaskUv(Input, Uv);
     if (Emitter.DistortionMaskBindless != InvalidBindlessIndex) {
         Sampler2D Mask = BindlessTextures[NonUniformResourceIndex(Emitter.DistortionMaskBindless)];
         float2 Shift = Mask.Sample(MaskUv + Emitter.UvMotion.zw * Age).rg;
@@ -237,7 +259,8 @@ SpriteMaterial ApplySpriteMaterial(ParticleVertexOutput Input, float2 Uv) {
     if (Emitter.AlphaMaskBindless != InvalidBindlessIndex) {
         Out.Visible = BindlessTextures[NonUniformResourceIndex(Emitter.AlphaMaskBindless)].Sample(Uv).a;
     }
-    if (Emitter.DissolveMaskBindless != InvalidBindlessIndex) {
+    bool Smoke = (Input.Sprite.w & ParticleFlagSixWayLight) != 0u;
+    if (Emitter.DissolveMaskBindless != InvalidBindlessIndex && !Smoke) {
         float Mask = BindlessTextures[NonUniformResourceIndex(Emitter.DissolveMaskBindless)].Sample(MaskUv).r;
         float Above = Mask - Input.Material.x;
         Out.Visible *= Input.Material.x <= 0.0 ? 1.0 : saturate(Above / 0.02);

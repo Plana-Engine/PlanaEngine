@@ -315,7 +315,7 @@ template <typename ValuesType, typename GetValuesType>
             return MakeSection(
                 Kind,
                 Name,
-                "Eats the sprite away along a noise texture",
+                "Eats the sprite away along a noise texture; with six_way_light it tears the thin edges first",
                 {ParticleRendererType::Sprite},
                 &Emitter::Dissolve,
                 std::move(
@@ -327,6 +327,7 @@ template <typename ValuesType, typename GetValuesType>
                         .Describe("0 is whole, 1 is gone")
                         .Field("EdgeWidth", &ParticleDissolve::EdgeWidth)
                         .Range(0.0, 1.0)
+                        .Describe("Glowing edge; not drawn with six_way_light")
                         .Field("EdgeColor", &ParticleDissolve::EdgeColor)
                         .LinearColor()
                         .Field("EdgeNits", &ParticleDissolve::EdgeNits)

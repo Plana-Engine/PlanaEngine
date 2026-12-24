@@ -2233,6 +2233,50 @@ namespace {
 
 }  // namespace
 
+TEST_CASE("Particles: dissolve tears smoke with six-way light and takes all of it at 1", "[render][particles][gpu]") {
+    const test::ScopedConsoleSilence ConsoleSilence;
+    const test::ScopedTemporaryDirectory GameRoot("plana_particle_smoke_dissolve");
+    std::filesystem::create_directories(GameRoot.Path / "particles");
+    std::filesystem::create_directories(GameRoot.Path / "scenes");
+    std::ofstream(GameRoot.Path / "scenes" / "particle_material.scene.json")
+        << plana::core::ToCanonicalJsonText(PreviewStageSceneWithBackdrop());
+
+    const auto Smoke = [](f64 Dissolved, f64 Opacity) {
+        core::Json Update = core::Json::MakeArray({
+            {{"type", "Dissolve"}, {"texture", "engine://particles/textures/noise_perlin"}, {"amount", Dissolved}},
+            {{"type", "ColorOverLife"},
+             {"color", {{"gradient", {{0.0, {1.0, 1.0, 1.0, Opacity}}, {1.0, {1.0, 1.0, 1.0, Opacity}}}}}}},
+        });
+        return MaterialSprite(
+            std::move(Update),
+            {{"blend_mode", "AlphaBlend"},
+             {"flipbook", {{"columns", 8}, {"rows", 8}}},
+             {"six_way_light",
+              {{"positive_texture", "engine://particles/textures/smoke_billow_8x8_positive"},
+               {"negative_texture", "engine://particles/textures/smoke_billow_8x8_negative"}}}}
+        );
+    };
+    render::ImageRgba8 Empty{};
+    if (!RenderMaterialEffect(GameRoot.Path, Smoke(0.0, 0.0), Empty)) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping smoke dissolve test");
+    }
+    render::ImageRgba8 Whole{};
+    render::ImageRgba8 Torn{};
+    render::ImageRgba8 Gone{};
+    REQUIRE(RenderMaterialEffect(GameRoot.Path, Smoke(0.0, 1.0), Whole));
+    REQUIRE(RenderMaterialEffect(GameRoot.Path, Smoke(0.5, 1.0), Torn));
+    REQUIRE(RenderMaterialEffect(GameRoot.Path, Smoke(1.0, 1.0), Gone));
+    test::SaveTestImage("particles_smoke_dissolve_without", Whole);
+    test::SaveTestImage("particles_smoke_dissolve_half", Torn);
+    const f64 WholeSmoke = test::MeanAbsoluteDifference(Whole, Empty);
+    const f64 TornSmoke = test::MeanAbsoluteDifference(Torn, Empty);
+    const f64 GoneSmoke = test::MeanAbsoluteDifference(Gone, Empty);
+    UNSCOPED_INFO("smoke seen whole " << WholeSmoke << ", torn " << TornSmoke << ", gone " << GoneSmoke);
+    CHECK(TornSmoke < WholeSmoke * 0.9);
+    CHECK(TornSmoke > WholeSmoke * 0.1);
+    CHECK(GoneSmoke < WholeSmoke * 0.02);
+}
+
 TEST_CASE(
     "Particles: dissolve eats a sprite with a glowing edge; UV scroll moves its texture",
     "[render][particles][gpu]"

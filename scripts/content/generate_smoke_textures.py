@@ -56,6 +56,8 @@ VIEWER_LIGHT_TILT = math.tan(math.radians(50.0))
 # Without this blur the fine curls of many puffs add up to grain, and old smoke, which has mixed with air, to wool.
 FRESH_SMOKE_BLUR_PIXELS = 0.6
 OLD_SMOKE_BLUR_PIXELS = 2.0
+
+STRAY_SMOKE_FADE = (2.1, 2.9)
 # FlipbookMotionRange in engine/render/shaders/Particles.slang.
 MOTION_RANGE = 0.1
 WORKERS = os.cpu_count() or 1
@@ -288,6 +290,22 @@ def spread_past_edges(image):
     return np.concatenate([light / weight, opacity, motion], -1)
 
 
+def fade_stray_smoke(image):
+    """Fades arms that reach far out of the puff; distance counts in the puff's own spread along x and y."""
+    opacity = image[..., 6]
+    y, x = np.mgrid[0 : opacity.shape[0], 0 : opacity.shape[1]].astype(np.float32)
+
+    def distance_along(axis):
+        middle = np.average(axis, weights=opacity)
+        return (axis - middle) / np.sqrt(np.average((axis - middle) ** 2, weights=opacity))
+
+    start, end = STRAY_SMOKE_FADE
+    kept = np.clip((end - np.hypot(distance_along(x), distance_along(y))) / (end - start), 0.0, 1.0)
+    faded = image.copy()
+    faded[..., 6] = opacity * kept * kept * (3 - 2 * kept)
+    return faded
+
+
 def soften_with_age(image, age):
     """Blurs light and opacity, age 0 to 1."""
     opacity = image[..., 6:7] + 1e-4
@@ -322,7 +340,8 @@ def main():
 
     frames = []
     for state in simulate(args.cells, args.seed):
-        frames.append(soften_with_age(bake_frame(*state), len(frames) / (FRAMES - 1)))
+        puff = fade_stray_smoke(bake_frame(*state))
+        frames.append(soften_with_age(puff, len(frames) / (FRAMES - 1)))
         print(f"frame {len(frames)} of {FRAMES}", flush=True)
     frames = np.stack(frames)
     start = os.path.join(args.output, args.name)
