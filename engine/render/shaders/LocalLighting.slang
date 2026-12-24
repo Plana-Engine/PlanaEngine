@@ -47,7 +47,9 @@ float EvaluateSpotIesProfile(GpuLocalLight Light, float3 P) {
     return BindlessTextures[NonUniformResourceIndex(Texture)].SampleLevel(Uv, 0.0).r;
 }
 
-bool EvaluateLocalLight(GpuLocalLight Light, float3 P, out float3 OutL, out float3 OutRadiance) {
+// ConeSpread, in radians, softens the edge of a spot cone that far to both sides.
+bool EvaluateLocalLight(GpuLocalLight Light, float3 P, out float3 OutL, out float3 OutRadiance,
+                        float ConeSpread = 0.0) {
     OutL = float3(0.0, 1.0, 0.0);
     OutRadiance = float3(0.0, 0.0, 0.0);
     float3 ToLight = Light.PositionAndRange.xyz - P;
@@ -63,7 +65,13 @@ bool EvaluateLocalLight(GpuLocalLight Light, float3 P, out float3 OutL, out floa
     float Attenuation = (Window * Window) / max(DistanceSquared, 0.01);
     if (Light.RadianceAndType.w > 0.5) {
         float CosAngle = dot(-OutL, Light.DirectionAndCosOuter.xyz);
-        float Cone = saturate((CosAngle - Light.DirectionAndCosOuter.w) * Light.SpotParams.y);
+        float CosOuter = Light.DirectionAndCosOuter.w;
+        float ConeScale = Light.SpotParams.y;
+        if (ConeSpread > 0.0) {
+            CosOuter = cos(min(acos(CosOuter) + ConeSpread, Pi));
+            ConeScale = 1.0 / max(cos(max(acos(Light.SpotParams.x) - ConeSpread, 0.0)) - CosOuter, 1e-4);
+        }
+        float Cone = saturate((CosAngle - CosOuter) * ConeScale);
         Attenuation *= Cone * Cone;
     }
     OutRadiance = Light.RadianceAndType.rgb * Attenuation;
