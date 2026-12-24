@@ -80,6 +80,33 @@ TEST_CASE("Water at rest around an island stays at rest", "[cooker][water]") {
     CHECK(Simulation->MeasureVolumeCubicM() == Catch::Approx(VolumeBefore).epsilon(1e-6));
 }
 
+TEST_CASE("A finer grid takes over the water of a coarser one", "[cooker][water]") {
+    core::JobSystem Jobs;
+    Jobs.Initialize();
+    const auto Basin = [](u32 X, u32 Z) {
+        return X == 0 || Z == 0 || X == 15 || Z == 11 ? 5.0f : 0.1f * static_cast<f32>((X * 7 + Z * 13) % 9);
+    };
+    const cooker::WaterTerrain CoarseTerrain = MakeTerrain(16, 12, 0.5f, Basin);
+    const cooker::WaterTerrain FineTerrain = MakeTerrain(32, 24, 0.25f, [&](u32 X, u32 Z) {
+        return Basin(X / 2u, Z / 2u);
+    });
+    core::Result<cooker::WaterFlowSimulation> Coarse =
+        cooker::WaterFlowSimulation::Create(CoarseTerrain, {}, 0.03f, Jobs);
+    core::Result<cooker::WaterFlowSimulation> Fine = cooker::WaterFlowSimulation::Create(FineTerrain, {}, 0.03f, Jobs);
+    REQUIRE(Coarse);
+    REQUIRE(Fine);
+    Coarse->FillTo(1.5f);
+    const std::vector<cooker::WaterAverageCell> Lake = Coarse->Advance(1.0);
+    Fine->StartFrom(CoarseTerrain, Lake);
+    CHECK(Fine->MeasureVolumeCubicM() == Catch::Approx(Coarse->MeasureVolumeCubicM()).epsilon(1e-4));
+
+    f32 LargestDischarge = 0.0f;
+    for (const cooker::WaterAverageCell& Cell : Fine->Advance(5.0)) {
+        LargestDischarge = std::max(LargestDischarge, glm::length(Cell.DischargeXzSquareMPerSec));
+    }
+    CHECK(LargestDischarge < 1e-3f);
+}
+
 TEST_CASE("Water on an even slope settles at the depth Manning's formula gives", "[cooker][water]") {
     core::JobSystem Jobs;
     Jobs.Initialize();

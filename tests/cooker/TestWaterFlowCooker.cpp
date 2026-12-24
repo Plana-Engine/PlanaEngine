@@ -1,5 +1,6 @@
 #if defined(PLANA_HAS_COOKER)
 
+#include <algorithm>
 #include <array>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -13,10 +14,13 @@
 #include <vector>
 
 #include "TestTemporaryPath.h"
+#include "plana/asset/AssetManager.h"
 #include "plana/asset/WaterFlowMap.h"
 #include "plana/cooker/CookerApp.h"
 #include "plana/cooker/WaterFlowCooker.h"
 #include "plana/core/JobSystem.h"
+#include "plana/core/Json.h"
+#include "plana/platform/FileSystem.h"
 #include "plana/platform/FileUtility.h"
 
 using namespace plana;
@@ -124,6 +128,14 @@ TEST_CASE("A baked river runs down its channel and around a rock", "[cooker][wat
     const asset::WaterFlowSample BehindRock = SampleWet(Map, {2.0f, 5.3f});
     CHECK(BesideRock.VelocityXzMps.y > 2.0f * std::abs(BehindRock.VelocityXzMps.y));
 
+    f32 LargestFoam = 0.0f;
+    for (const asset::WaterFlowCell& Cell : Map.Cells) {
+        CHECK((Cell.Foam >= 0.0f && Cell.Foam <= 1.0f));
+        CHECK((Cell.DepthM > 0.0f || Cell.Foam == 0.0f));
+        LargestFoam = std::max(LargestFoam, Cell.Foam);
+    }
+    CHECK(LargestFoam > 0.1f);  // around the rock
+
     CHECK_FALSE(asset::SampleWaterFlow(Map, {2.0f, 4.5f}));  // on the rock
     CHECK_FALSE(asset::SampleWaterFlow(Map, {0.25f, 8.0f}));  // on the bank
     CHECK_FALSE(asset::SampleWaterFlow(Map, {2.0f, 11.0f}));
@@ -148,6 +160,22 @@ TEST_CASE("The cooker bakes a .water.json over a cooked terrain model", "[cooker
     REQUIRE(First);
     CHECK_FALSE(First->SkippedUpToDate);
 
+    core::JobSystem Jobs;
+    Jobs.Initialize();
+    platform::VirtualFileSystem Files;
+    Files.Initialize();
+    Files.MountDirectory("cooked", Cooked.string(), 1000);
+    asset::AssetManager Assets;
+    REQUIRE(Assets.Initialize(Files, Jobs));
+    const asset::MeshLease SurfaceLease = Assets.LoadMeshSync("game://water/channel/surface");
+    const asset::MeshAssetPtr Surface = Assets.GetMesh(SurfaceLease.Get());
+    REQUIRE(Surface != nullptr);
+    REQUIRE(Surface->ExtraVertices.size() == Surface->Vertices.size());
+    for (usize Index = 0; Index < Surface->Vertices.size(); ++Index) {
+        CHECK(Surface->Vertices[Index].Normal[1] > 0.0f);
+        CHECK(Surface->ExtraVertices[Index].Uv1[1] < 0.5f);  // no corner runs up the channel faster than an eddy
+    }
+
     const core::Result<std::vector<u8>> Bytes = platform::ReadFileBytes(Temporary.Path / First->CookedRelativePath);
     REQUIRE(Bytes);
     const core::Result<asset::WaterFlowMap> Map = asset::ReadWaterFlowMap(*Bytes);
@@ -164,6 +192,19 @@ TEST_CASE("The cooker bakes a .water.json over a cooked terrain model", "[cooker
     REQUIRE(Again);
     CHECK(Again->SkippedUpToDate);
     CHECK(Again->CookedRelativePath == First->CookedRelativePath);
+
+    const core::Result<std::vector<u8>> ManifestBytes = platform::ReadFileBytes(First->ManifestPath);
+    REQUIRE(ManifestBytes);
+    const core::Result<core::Json> Manifest =
+        core::Json::Parse(std::string(ManifestBytes->begin(), ManifestBytes->end()));
+    REQUIRE(Manifest);
+    const std::string* const SurfacePath = (*Manifest)["assets"][First->SurfaceMeshKey]["cooked_path"].AsString();
+    REQUIRE(SurfacePath != nullptr);
+    REQUIRE(std::filesystem::remove(Temporary.Path / *SurfacePath));
+    const core::Result<cooker::WaterFlowCookSummary> WithoutSurface =
+        cooker::CookWaterFlowFile(Water.string(), Cooked.string(), Options);
+    REQUIRE(WithoutSurface);
+    CHECK_FALSE(WithoutSurface->SkippedUpToDate);
 }
 
 TEST_CASE("A water flow file with a mistake is refused", "[cooker][water]") {
