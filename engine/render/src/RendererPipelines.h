@@ -124,6 +124,7 @@ struct RendererPipelines {
     rhi::GraphicsPipelineHandle IblBrdfLutPipeline{};
     rhi::GraphicsPipelineHandle PbrSingleSidedPipeline{};
     rhi::GraphicsPipelineHandle PbrDoubleSidedPipeline{};
+    rhi::GraphicsPipelineHandle ReflectionProbeFacePipeline{};
     rhi::GraphicsPipelineHandle PbrWithoutToonSingleSidedPipeline{};
     rhi::GraphicsPipelineHandle PbrWithoutToonDoubleSidedPipeline{};
     rhi::GraphicsPipelineHandle PbrWireframePipeline{};
