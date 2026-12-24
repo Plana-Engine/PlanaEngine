@@ -136,6 +136,7 @@ namespace {
 
 core::Result<UiStyles> ReadStyleFiles(const UiFileReader& ReadFile, UiPurpose Purpose) {
     std::vector<core::Json> Files;
+    core::Result<UiStyles> Styles = UiStyles{};
     for (const std::string_view Path : Purpose == UiPurpose::Editor ? EditorUiStyleFiles : UiStyleFiles) {
         const core::Result<std::vector<u8>> Bytes = ReadFile(Path);
         if (!Bytes) {
@@ -149,10 +150,11 @@ core::Result<UiStyles> ReadStyleFiles(const UiFileReader& ReadFile, UiPurpose Pu
             return core::Fail(Parsed.error().WithContext(std::format("style file '{}' is not valid JSON", Path)));
         }
         Files.push_back(std::move(*Parsed));
-    }
-    core::Result<UiStyles> Styles = UiStyles::FromJson(Files);
-    if (!Styles) {
-        return core::Fail(Styles.error().Code, std::format("style files: {}", Styles.error().Message));
+        // Read again with each file, so that an error names the file that brought it.
+        Styles = UiStyles::FromJson(Files);
+        if (!Styles) {
+            return core::Fail(Styles.error().Code, std::format("style file '{}': {}", Path, Styles.error().Message));
+        }
     }
     return Styles;
 }
@@ -287,6 +289,13 @@ core::Result<void> UiWorld::ReloadScreen(std::string_view Path, const core::Json
     }
     *Open = std::move(*Read);
     return Self->ShowScreens(std::move(Next));
+}
+
+core::Result<void> UiWorld::CheckScreen(std::string_view Path, const core::Json& Screen) const {
+    if (core::Result<ScreenFile> Read = Self->ReadScreen(Path, Screen); !Read) {
+        return core::Fail(std::move(Read).error());
+    }
+    return {};
 }
 
 void UiWorld::ClearScreens() {
@@ -437,6 +446,16 @@ void UiWorld::SetActionNames(std::vector<core::StringId> Names) {
 
 void UiWorld::SetGameWorld(const world::World* Game) noexcept {
     Self->Game = Game;
+}
+
+core::Result<void> UiWorld::CheckStyles() const {
+    if (!Self->ReadFile) {
+        return core::Fail(core::ErrorCode::Refused, "the UI has no file reader (UiWorldConfig::ReadFile)");
+    }
+    if (core::Result<UiStyles> Read = ReadStyleFiles(Self->ReadFile); !Read) {
+        return core::Fail(std::move(Read).error());
+    }
+    return {};
 }
 
 core::Result<void> UiWorld::LoadStyles() {

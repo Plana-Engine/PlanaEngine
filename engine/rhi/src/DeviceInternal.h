@@ -48,6 +48,11 @@ struct SyncAccessInfo {
     VkImageLayout ImageLayout = VK_IMAGE_LAYOUT_UNDEFINED;
 };
 
+[[nodiscard]] bool HasExtension(const std::vector<VkExtensionProperties>& Extensions, const char* Name);
+[[nodiscard]] std::vector<VkExtensionProperties> EnumerateDeviceExtensions(VkPhysicalDevice PhysicalDevice);
+// The Vulkan version, features and extensions the engine cannot do without.
+[[nodiscard]] bool MeetsRequirements(VkPhysicalDevice Candidate, bool NeedsSwapchain);
+
 [[nodiscard]] VkFormat ToVkFormat(Format PixelFormat) noexcept;
 [[nodiscard]] Format FromVkFormat(VkFormat PixelFormat) noexcept;
 [[nodiscard]] SyncAccessInfo MapResourceState(ResourceState State, bool IsDepth, bool IsSourceBarrier) noexcept;

@@ -7,10 +7,12 @@
 #include <vector>
 
 #include "PlayerInputGameModule.h"
+#include "TestConsoleSilence.h"
 #include "TestGpu.h"
 #include "TestPaths.h"
 #include "TestPhysicsSync.h"
 #include "TestRuntimeConfig.h"
+#include "plana/core/JobSystem.h"
 #include "plana/core/Json.h"
 #include "plana/core/Log.h"
 #include "plana/physics/CharacterComponents.h"
@@ -301,4 +303,48 @@ TEST_CASE(
     Assets.Shutdown();
     Jobs.Shutdown();
     core::Logger::SetConsoleEnabled(PreviousConsole);
+}
+
+TEST_CASE("A character pushes another one ahead of it and walks through one that collides with none", "[physics]") {
+    using namespace plana;
+    const test::ScopedConsoleSilence Silence;
+    const auto StandingAheadM = [](bool Blocks) {
+        core::JobSystem Jobs;
+        Jobs.Initialize(2);
+        physics::PhysicsWorld Physics;
+        Physics.Initialize(Jobs, nullptr);
+        world::World World;
+        physics::PhysicsWorld::RegisterComponents(World);
+        const world::EntityId Floor = World.Spawn("Floor");
+        World.AddOrReplace<world::TransformComponent>(
+            Floor,
+            world::TransformComponent{.Position = core::WorldPosition64{0.0, -0.5, 0.0}}
+        );
+        World.AddOrReplace<physics::ColliderComponent>(Floor).HalfExtentsM = core::Vec3{50.0f, 0.5f, 50.0f};
+        const auto SpawnCharacter = [&World](const char* Name, f64 Z) {
+            const world::EntityId Character = World.Spawn(Name);
+            World.AddOrReplace<world::TransformComponent>(
+                Character,
+                world::TransformComponent{.Position = core::WorldPosition64{0.0, 0.0, Z}}
+            );
+            World.AddOrReplace<physics::CharacterControllerComponent>(Character);
+            return Character;
+        };
+        const world::EntityId Walker = SpawnCharacter("Walker", 0.0);
+        const world::EntityId Standing = SpawnCharacter("Standing", -1.5);
+        World.Get<physics::CharacterControllerComponent>(Standing).CollidesWithCharacters = Blocks;
+        World.AddOrReplace<physics::CharacterMoveInputComponent>(Walker).MoveInput = core::Vec2{0.0f, 1.0f};
+        for (i32 Tick = 0; Tick < 150; ++Tick) {
+            test::SyncPhysicsFromWorld(Physics, World, 1.0 / 60.0);
+            test::StepPhysics(Physics, World, 1.0 / 60.0);
+            test::SyncPhysicsToWorld(Physics, World);
+        }
+        const f64 AheadM = World.Get<world::TransformComponent>(Walker).Position.Z -
+            World.Get<world::TransformComponent>(Standing).Position.Z;
+        Physics.Shutdown();
+        Jobs.Shutdown();
+        return AheadM;
+    };
+    CHECK(StandingAheadM(true) > 0.5);
+    CHECK(StandingAheadM(false) < -1.0);
 }

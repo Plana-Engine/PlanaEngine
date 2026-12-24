@@ -1,5 +1,6 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <string>
@@ -363,6 +364,32 @@ TEST_CASE("Prefab: Commands.SpawnPrefab brings the whole instance in at the sync
     World.GetCommands().Despawn(RootEntity);
     World.ApplyCommands();
     CHECK(World.GetAliveEntityCount() == 0u);
+}
+
+TEST_CASE("Prefab: a spawn keeps the root's own rotation and scale unless it gives others", "[world][prefab]") {
+    PrefabContent Content;
+    plana::core::Json Turned = MakeGunPrefab();
+    Turned["entities"][2]["components"]["Transform"] = {{"rotation", {0.0, 90.0, 0.0}}, {"scale", {3.0, 3.0, 3.0}}};
+    REQUIRE(Content.Vfs.WriteTextAtomic("game://prefabs/turned.prefab.json", plana::core::ToCanonicalJsonText(Turned)));
+    ComponentWorld Components;
+    plana::world::World& World = Components.World;
+    World.GetPrefabs().SetFileSystem(&Content.Vfs);
+    const PrefabPath Path("game://prefabs/turned.prefab.json");
+    const plana::world::EntityRef Own =
+        World.GetCommands().SpawnPrefab(Path, {.Position = plana::core::WorldPosition64{1.0, 0.0, 0.0}});
+    const plana::world::EntityRef Given = World.GetCommands().SpawnPrefab(
+        Path,
+        {.Rotation = plana::core::Quat{1.0f, 0.0f, 0.0f, 0.0f}, .Scale = plana::core::Vec3{1.0f, 1.0f, 1.0f}}
+    );
+    World.ApplyCommands();
+
+    const auto& OwnTransform = World.Get<plana::world::TransformComponent>(World.Resolve(Own));
+    CHECK(OwnTransform.Position.X == 1.0);
+    CHECK(OwnTransform.Scale.x == 3.0f);
+    CHECK(std::abs(OwnTransform.Rotation.y) > 0.7f);
+    const auto& GivenTransform = World.Get<plana::world::TransformComponent>(World.Resolve(Given));
+    CHECK(GivenTransform.Scale.x == 1.0f);
+    CHECK(GivenTransform.Rotation.y == 0.0f);
 }
 
 TEST_CASE("Prefab: commands take the EntityRef of a prefab spawned in the same tick", "[world][prefab][commands]") {

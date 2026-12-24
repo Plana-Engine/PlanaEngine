@@ -78,6 +78,7 @@ inline constexpr std::string_view EditorContentPrefix = "engine://editor/";
 inline constexpr std::string_view EditorUiPathPrefix = "engine://editor/ui/";
 inline constexpr std::string_view ParticleEffectFileSuffix = ".particle.json";
 inline constexpr std::string_view SequenceFileSuffix = ".sequence.json";
+inline constexpr std::string_view PlaytestFileSuffix = ".playtest.json";
 
 [[nodiscard]] constexpr bool IsEditorUiPath(std::string_view Path) noexcept {
     return Path.starts_with(EditorUiPathPrefix) || Path.starts_with("game://editor/ui/");

@@ -473,10 +473,10 @@ function(plana_add_game_project)
     set_property(GLOBAL PROPERTY PLANA_GAME_PROJECT_${_name}_descriptor "${_descriptor_rel}")
 endfunction()
 
-# Links every discovered game module library to TARGET and generates plana/games/AllGameModules.h so tests
-# (e.g. the static content audit) reach every game without a hand-kept list.
-function(plana_link_all_game_modules TARGET)
-    get_property(_projects GLOBAL PROPERTY PLANA_GAME_PROJECTS)
+# Links the module libraries of the games named after TARGET and generates plana/games/AllGameModules.h of them, so tests
+# (e.g. the static content audit) reach every linked game without a hand-kept list.
+function(plana_link_game_modules TARGET)
+    set(_projects ${ARGN})
     list(LENGTH _projects _count)
     set(_module_targets "")
     set(_includes "")
@@ -490,7 +490,7 @@ function(plana_link_all_game_modules TARGET)
         string(APPEND _entries "    Modules.push_back(std::make_unique<${_module_class}>());\n")
     endforeach()
 
-    set(_include_dir "${CMAKE_CURRENT_BINARY_DIR}/generated/include")
+    set(_include_dir "${CMAKE_CURRENT_BINARY_DIR}/generated/${TARGET}/include")
     set(_header "${_include_dir}/plana/games/AllGameModules.h")
     string(CONCAT _text
         "#pragma once\n\n"

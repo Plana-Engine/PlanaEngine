@@ -245,8 +245,8 @@ void ContentBrowserPanel::StartThumbnailRender(const std::string& Path, Thumbnai
         {"params",
          Effect
              ? core::
-                   Json{{"output_path", Output}, {"duration_sec", FindThumbnailTimeSec(RuntimePtr->GetVfs(), Path)}, {"stills", 1}}
-             : core::Json{{"prefab", Path}, {"output_path", Output}}},
+                   Json{{"path", Output}, {"duration_sec", FindThumbnailTimeSec(RuntimePtr->GetVfs(), Path)}, {"stills", 1}}
+             : core::Json{{"prefab", Path}, {"path", Output}}},
     };
     platform::ProcessLaunchRequest Launch{
         .ExecutablePath = EditorExecutablePath,
