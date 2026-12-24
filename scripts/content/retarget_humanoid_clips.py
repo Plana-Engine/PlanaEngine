@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Retargets motion capture (BVH) and glTF/GLB humanoid clips onto the standard mannequin's humanoid bones.
 
-The result is one gzip-compressed JSON file per clip in content/models/mpfb2_human/clips/, which
+The result is one gzip-compressed JSON file per clip in scripts/content/mpfb2_human_clips/, which
 scripts/content/generate_mpfb2_human.py bakes into mpfb2_human.glb in place of its procedural clips. Each frame holds
 the hips position (in the builder's normalized space: standing hips at 0.94) and, per VRM humanoid bone, the rotation
 relative to the T-pose, local to the humanoid parent bone (the builder's pose function format).
@@ -1508,7 +1508,7 @@ def main() -> None:
         "--spec", type=pathlib.Path, default=repo_root / "scripts" / "content" / "humanoid_clip_sources.json"
     )
     parser.add_argument("--downloads", type=pathlib.Path, default=downloads_directory())
-    parser.add_argument("--out", type=pathlib.Path, default=repo_root / "content" / "models" / "mpfb2_human" / "clips")
+    parser.add_argument("--out", type=pathlib.Path, default=pathlib.Path(__file__).with_name("mpfb2_human_clips"))
     parser.add_argument("--only", nargs="*", default=None, help="clip names to convert (default: all)")
     parser.add_argument("--list", action="store_true", help="print the source skeleton mapping and animations")
     args = parser.parse_args()

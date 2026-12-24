@@ -21,7 +21,7 @@ file(GLOB_RECURSE LOCAL_REF_DATA_FILES
     "${SOURCE_ROOT}/games/*.gltf"
     "${SOURCE_ROOT}/tests/*.json"
 )
-list(FILTER LOCAL_REF_DATA_FILES EXCLUDE REGEX "^content/(local|cooked|external)/")
+list(FILTER LOCAL_REF_DATA_FILES EXCLUDE REGEX "^content/(local|cooked)/")
 list(FILTER LOCAL_REF_DATA_FILES EXCLUDE REGEX "^games/[^/]+/content/(local|cooked)/")
 set(LOCAL_REF_REGEX "(^|[\"/\\\\])local[/\\\\]")
 set(LOCAL_REF_ERRORS "")

@@ -522,7 +522,7 @@ if(PLANA_SHIPPING)
         COMMAND "${CMAKE_COMMAND}"
             "-DPLANA_SOURCE=${CMAKE_SOURCE_DIR}/content"
             "-DPLANA_DESTINATION=${CMAKE_RUNTIME_OUTPUT_DIRECTORY}/content"
-            "-DPLANA_COOKED_EXTENSIONS=gltf,glb,vrm,bin,json.gz,png,hdr,ies"
+            "-DPLANA_COOKED_EXTENSIONS=gltf,glb,vrm,bin,png,hdr,ies"
             -P "${CMAKE_SOURCE_DIR}/cmake/MirrorContent.cmake"
         COMMENT "Staging the engine content"
         VERBATIM
