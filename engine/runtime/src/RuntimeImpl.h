@@ -45,6 +45,7 @@
 #include "plana/runtime/Runtime.h"
 #include "plana/ui/UiWorld.h"
 #include "plana/world/AudioClock.h"
+#include "plana/world/PlayerSettings.h"
 #include "plana/world/SceneEditSet.h"
 #include "plana/world/SystemScheduler.h"
 #include "plana/world/World.h"
@@ -77,6 +78,14 @@ enum class ReplayPhase : u8 { Idle, Playing, Rewinding, Finished, Stopped };
 struct Runtime::SceneFileForEdits {
     core::Json Root;
     std::string Text;
+};
+
+// Files of one kind that are read on first use and again when they change on disk.
+struct HotReloadLibrary {
+    std::string_view Kind;
+    std::function<std::vector<std::string>()> TakeNewlyReadPaths;
+    std::function<bool(std::string_view)> Contains;
+    std::function<core::Result<void>(std::string_view, const core::Json&)> Reload;
 };
 
 struct Runtime::Impl {
@@ -202,7 +211,7 @@ struct Runtime::Impl {
     PendingSceneLoad SceneLoad;
     PendingSaveGame SaveGame;
     bool GameQuitPending = false;
-    world::GraphicsQuality SettingsFileQuality = world::GraphicsQuality::High;
+    world::PlayerSettings SettingsInFile;
     PendingUiScreens UiScreenChanges;
 
     std::optional<FrameRecordingState> FrameRecording;
@@ -286,6 +295,10 @@ struct Runtime::Impl {
     [[nodiscard]] core::Result<core::Json> SceneRootForEdits(std::string_view ScenePath, std::string_view Text) const;
     [[nodiscard]] core::Result<SceneFileForEdits> ReadSceneFileForEdits(std::string_view LogicalPath) const;
     void StopWatchingScene();
+    [[nodiscard]] std::vector<HotReloadLibrary> ListHotReloadLibraries();
+    [[nodiscard]] core::Json InspectHotReload() const;
+    [[nodiscard]] core::Json InspectGame() const;
+    [[nodiscard]] core::Json InspectAudio() const;
     [[nodiscard]] core::Result<core::Json> ReadParticleFile(std::string_view Path, std::string& OutText) const;
     [[nodiscard]] core::Result<ParticleEdit*> OpenParticleEdit(std::string_view Path);
     [[nodiscard]] core::Result<void> ShowParticleEdit(std::string_view Path, const ParticleEdit& Edit);

@@ -1,12 +1,10 @@
 #pragma once
 
-#include <span>
 #include <string_view>
 
 #include "plana/core/Json.h"
 #include "plana/core/Reflection.h"
 #include "plana/core/Result.h"
-#include "plana/core/SchemaUpgrade.h"
 #include "plana/core/Types.h"
 
 namespace plana::render_extract {
@@ -28,6 +26,7 @@ struct GraphicsSettingsResource {
     GraphicsQuality Quality = GraphicsQuality::High;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+    friend bool operator==(const GraphicsSettingsResource&, const GraphicsSettingsResource&) = default;
 };
 
 struct GraphicsSettingsRequest {
@@ -38,18 +37,5 @@ struct GraphicsSettingsRequest {
 
 [[nodiscard]] core::Json GraphicsSettingsToJson(const GraphicsSettingsResource& Settings);
 [[nodiscard]] core::Result<GraphicsSettingsResource> GraphicsSettingsFromJson(const core::Json& Section);
-
-struct PlayerSettings {
-    GraphicsSettingsResource Graphics{};
-};
-
-[[nodiscard]] std::span<const core::SchemaUpgradeStep> GetPlayerSettingsUpgradeSteps() noexcept;
-[[nodiscard]] i32 GetPlayerSettingsSchemaVersion() noexcept;
-[[nodiscard]] core::Json PlayerSettingsToJson(const PlayerSettings& Settings);
-[[nodiscard]] core::Result<PlayerSettings> PlayerSettingsFromJson(
-    core::Json Root,
-    std::span<const core::SchemaUpgradeStep> UpgradeSteps
-);
-[[nodiscard]] core::Result<PlayerSettings> PlayerSettingsFromJson(core::Json Root);
 
 }  // namespace plana::world

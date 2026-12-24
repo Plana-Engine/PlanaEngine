@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <filesystem>
@@ -230,5 +231,53 @@ TEST_CASE("An IES profile shapes the brightness of a spot light", "[render][ligh
     );
 
     CHECK(Engine.TryGetRenderer()->GetDevice().GetValidationStats().ErrorCount == 0u);
+    Engine.Shutdown();
+}
+
+TEST_CASE("Local lights: LightFlicker moves what is drawn, not the light's values", "[render][lights]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    runtime::Runtime Engine;
+    if (!Engine.Initialize(MakeConfig())) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping light flicker test");
+    }
+    world::World& SimWorld = Engine.GetWorld();
+    const world::EntityId Fire = SimWorld.Spawn("Fire");
+    SimWorld.AddOrReplace<world::TransformComponent>(Fire);
+    SimWorld.AddOrReplace<world::PointLightComponent>(Fire, world::PointLightComponent{.IntensityLm = 500.0f});
+    const auto DrawnFire = [&]() {
+        const render::RenderScene Scene = Engine.BuildWorldRenderScene({});
+        const auto Found = std::ranges::find(Scene.LocalLights, Fire.Pack64(), &render::RenderLocalLight::EntityId);
+        REQUIRE(Found != Scene.LocalLights.end());
+        return *Found;
+    };
+    REQUIRE(Engine.StepFrames(1) == 1ULL);
+    const f32 Steady = DrawnFire().Intensity;
+
+    constexpr f32 SwingRatio = 0.4f;
+    constexpr f32 SwayM = 0.05f;
+    SimWorld.AddOrReplace<world::LightFlickerComponent>(
+        Fire,
+        world::LightFlickerComponent{.SwingRatio = SwingRatio, .SpeedHz = 5.0f, .SwayM = SwayM}
+    );
+    f32 Dimmest = Steady;
+    f32 Brightest = Steady;
+    f64 Farthest = 0.0;
+    for (u32 Tick = 0; Tick < 60u; ++Tick) {
+        REQUIRE(Engine.StepFrames(1) == 1ULL);
+        const render::RenderLocalLight Light = DrawnFire();
+        Dimmest = std::min(Dimmest, Light.Intensity);
+        Brightest = std::max(Brightest, Light.Intensity);
+        Farthest = std::max(Farthest, glm::length(Light.WorldPosition.ToDVec3()));
+    }
+    CHECK(Dimmest < Steady * 0.95f);
+    CHECK(Dimmest >= Steady * (1.0f - SwingRatio) * 0.999f);
+    CHECK(Brightest > Steady * 1.05f);
+    CHECK(Brightest <= Steady * (1.0f + SwingRatio) * 1.001f);
+    CHECK(Farthest > 0.001);
+    CHECK(Farthest <= static_cast<f64>(SwayM) * 1.8);
+    CHECK(SimWorld.Get<world::PointLightComponent>(Fire).IntensityLm == 500.0f);
+    CHECK(DrawnFire().Intensity == DrawnFire().Intensity);
+
     Engine.Shutdown();
 }

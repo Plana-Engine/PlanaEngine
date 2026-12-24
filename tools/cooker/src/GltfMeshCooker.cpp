@@ -70,99 +70,82 @@ asset::SkinnedVertexBinary PackSkinWeights(const glm::uvec4& Joints, const glm::
     return Out;
 }
 
-void GenerateMissingNormalsAndTangents(
-    std::vector<asset::PbrStaticVertex>& Vertices,
-    std::span<const u32> Indices,
-    bool MissingNormals,
-    bool MissingTangents
+[[nodiscard]] core::Vec3 ToVec3(const auto& Xyz) noexcept {
+    return core::Vec3{Xyz[0], Xyz[1], Xyz[2]};
+}
+
+// Calls Visit with the three vertex indices of each triangle; a triangle with an index past the vertices is left out.
+template <typename VisitType>
+void VisitTriangles(std::span<const u32> Indices, usize VertexCount, VisitType&& Visit) {
+    for (usize First = 0; First + 2 < Indices.size(); First += 3) {
+        const std::array<u32, 3> Corners{Indices[First], Indices[First + 1], Indices[First + 2]};
+        if (std::ranges::max(Corners) < VertexCount) {
+            Visit(Corners);
+        }
+    }
+}
+
+// Each vertex gets the sum of its triangles' normals, so larger triangles count more.
+void GenerateNormals(std::vector<asset::PbrStaticVertex>& Vertices, std::span<const u32> Indices) {
+    std::vector<core::Vec3> NormalSums(Vertices.size(), core::Vec3{0.0f});
+    VisitTriangles(Indices, Vertices.size(), [&](const std::array<u32, 3>& Corners) {
+        const core::Vec3 Origin = ToVec3(Vertices[Corners[0]].Position);
+        const core::Vec3 FaceNormal =
+            glm::cross(ToVec3(Vertices[Corners[1]].Position) - Origin, ToVec3(Vertices[Corners[2]].Position) - Origin);
+        for (const u32 Corner : Corners) {
+            NormalSums[Corner] += FaceNormal;
+        }
+    });
+    for (usize Index = 0; Index < Vertices.size(); ++Index) {
+        const core::Vec3 Normal = core::SafeNormalize(NormalSums[Index], core::Axis::Up);
+        Vertices[Index].Normal = {Normal.x, Normal.y, Normal.z};
+    }
+}
+
+[[nodiscard]] std::array<f32, 4> MakeTangent(
+    const core::Vec3& Normal,
+    const core::Vec3& AlongU,
+    const core::Vec3& AlongV
 ) {
-    if (Vertices.empty() || Indices.size() < 3) {
-        return;
+    core::Vec3 Tangent = AlongU - Normal * glm::dot(Normal, AlongU);
+    const f32 LengthSquared = glm::dot(Tangent, Tangent);
+    if (LengthSquared <= 1e-8f) {
+        const core::Vec3 Axis = (std::abs(Normal.y) < 0.99f) ? core::Axis::Up : core::Axis::Right;
+        const core::Vec3 AnyTangent = glm::normalize(glm::cross(Axis, Normal));
+        return {AnyTangent.x, AnyTangent.y, AnyTangent.z, 1.0f};
     }
+    Tangent /= std::sqrt(LengthSquared);
+    // glTF 2.0 UV (0,0) is top-left (+V points down), whereas OpenGL normal map +Y
+    // bitangent points up (-dP/dv).
+    const f32 Handedness = (glm::dot(glm::cross(Normal, Tangent), AlongV) > 0.0f) ? -1.0f : 1.0f;
+    return {Tangent.x, Tangent.y, Tangent.z, Handedness};
+}
 
-    if (MissingNormals) {
-        std::vector<core::Vec3> AccumulatedNormals(Vertices.size(), core::Vec3{0.0f});
-        for (usize Triangle = 0; Triangle + 2 < Indices.size(); Triangle += 3) {
-            const u32 I0 = Indices[Triangle + 0];
-            const u32 I1 = Indices[Triangle + 1];
-            const u32 I2 = Indices[Triangle + 2];
-            if (I0 >= Vertices.size() || I1 >= Vertices.size() || I2 >= Vertices.size()) {
-                continue;
-            }
-            const core::Vec3 P0{Vertices[I0].Position[0], Vertices[I0].Position[1], Vertices[I0].Position[2]};
-            const core::Vec3 P1{Vertices[I1].Position[0], Vertices[I1].Position[1], Vertices[I1].Position[2]};
-            const core::Vec3 P2{Vertices[I2].Position[0], Vertices[I2].Position[1], Vertices[I2].Position[2]};
-            const core::Vec3 FaceN = glm::cross(P1 - P0, P2 - P0);
-            AccumulatedNormals[I0] += FaceN;
-            AccumulatedNormals[I1] += FaceN;
-            AccumulatedNormals[I2] += FaceN;
+void GenerateTangents(std::vector<asset::PbrStaticVertex>& Vertices, std::span<const u32> Indices) {
+    std::vector<core::Vec3> SumsAlongU(Vertices.size(), core::Vec3{0.0f});
+    std::vector<core::Vec3> SumsAlongV(Vertices.size(), core::Vec3{0.0f});
+    VisitTriangles(Indices, Vertices.size(), [&](const std::array<u32, 3>& Corners) {
+        const asset::PbrStaticVertex& Origin = Vertices[Corners[0]];
+        const asset::PbrStaticVertex& Second = Vertices[Corners[1]];
+        const asset::PbrStaticVertex& Third = Vertices[Corners[2]];
+        const core::Vec3 Edge1 = ToVec3(Second.Position) - ToVec3(Origin.Position);
+        const core::Vec3 Edge2 = ToVec3(Third.Position) - ToVec3(Origin.Position);
+        const core::Vec2 Uv1{Second.Uv0[0] - Origin.Uv0[0], Second.Uv0[1] - Origin.Uv0[1]};
+        const core::Vec2 Uv2{Third.Uv0[0] - Origin.Uv0[0], Third.Uv0[1] - Origin.Uv0[1]};
+        const f32 Determinant = Uv1.x * Uv2.y - Uv2.x * Uv1.y;
+        if (std::abs(Determinant) < 1e-8f) {
+            return;
         }
-        for (usize Index = 0; Index < Vertices.size(); ++Index) {
-            const core::Vec3 Normal = core::SafeNormalize(AccumulatedNormals[Index], core::Axis::Up);
-            Vertices[Index].Normal = {Normal.x, Normal.y, Normal.z};
+        const f32 InverseDeterminant = 1.0f / Determinant;
+        const core::Vec3 AlongU = (Edge1 * Uv2.y - Edge2 * Uv1.y) * InverseDeterminant;
+        const core::Vec3 AlongV = (Edge2 * Uv1.x - Edge1 * Uv2.x) * InverseDeterminant;
+        for (const u32 Corner : Corners) {
+            SumsAlongU[Corner] += AlongU;
+            SumsAlongV[Corner] += AlongV;
         }
-    }
-
-    if (MissingTangents) {
-        std::vector<core::Vec3> Tangent1(Vertices.size(), core::Vec3{0.0f});
-        std::vector<core::Vec3> Tangent2(Vertices.size(), core::Vec3{0.0f});
-
-        for (usize Triangle = 0; Triangle + 2 < Indices.size(); Triangle += 3) {
-            const u32 I0 = Indices[Triangle + 0];
-            const u32 I1 = Indices[Triangle + 1];
-            const u32 I2 = Indices[Triangle + 2];
-            if (I0 >= Vertices.size() || I1 >= Vertices.size() || I2 >= Vertices.size()) {
-                continue;
-            }
-
-            const core::Vec3 P0{Vertices[I0].Position[0], Vertices[I0].Position[1], Vertices[I0].Position[2]};
-            const core::Vec3 P1{Vertices[I1].Position[0], Vertices[I1].Position[1], Vertices[I1].Position[2]};
-            const core::Vec3 P2{Vertices[I2].Position[0], Vertices[I2].Position[1], Vertices[I2].Position[2]};
-
-            const core::Vec2 W0{Vertices[I0].Uv0[0], Vertices[I0].Uv0[1]};
-            const core::Vec2 W1{Vertices[I1].Uv0[0], Vertices[I1].Uv0[1]};
-            const core::Vec2 W2{Vertices[I2].Uv0[0], Vertices[I2].Uv0[1]};
-
-            const core::Vec3 Edge1 = P1 - P0;
-            const core::Vec3 Edge2 = P2 - P0;
-            const core::Vec2 DeltaUv1 = W1 - W0;
-            const core::Vec2 DeltaUv2 = W2 - W0;
-
-            const f32 Determinant = DeltaUv1.x * DeltaUv2.y - DeltaUv2.x * DeltaUv1.y;
-            if (std::abs(Determinant) < 1e-8f) {
-                continue;
-            }
-            const f32 InverseDeterminant = 1.0f / Determinant;
-            const core::Vec3 SDir = (Edge1 * DeltaUv2.y - Edge2 * DeltaUv1.y) * InverseDeterminant;
-            const core::Vec3 TDir = (Edge2 * DeltaUv1.x - Edge1 * DeltaUv2.x) * InverseDeterminant;
-
-            Tangent1[I0] += SDir;
-            Tangent1[I1] += SDir;
-            Tangent1[I2] += SDir;
-
-            Tangent2[I0] += TDir;
-            Tangent2[I1] += TDir;
-            Tangent2[I2] += TDir;
-        }
-
-        for (usize Index = 0; Index < Vertices.size(); ++Index) {
-            const core::Vec3 Normal{Vertices[Index].Normal[0], Vertices[Index].Normal[1], Vertices[Index].Normal[2]};
-            const core::Vec3 RawT = Tangent1[Index];
-            core::Vec3 OrthogonalTangent = RawT - Normal * glm::dot(Normal, RawT);
-            const f32 LengthSquared = glm::dot(OrthogonalTangent, OrthogonalTangent);
-            if (LengthSquared > 1e-8f) {
-                OrthogonalTangent /= std::sqrt(LengthSquared);
-                // glTF 2.0 UV (0,0) is top-left (+V points down), whereas OpenGL normal map +Y
-                // bitangent points up (-dP/dv).
-                const f32 Handedness =
-                    (glm::dot(glm::cross(Normal, OrthogonalTangent), Tangent2[Index]) > 0.0f) ? -1.0f : 1.0f;
-                Vertices[Index].Tangent = {OrthogonalTangent.x, OrthogonalTangent.y, OrthogonalTangent.z, Handedness};
-            } else {
-                const core::Vec3 Axis = (std::abs(Normal.y) < 0.99f) ? core::Axis::Up : core::Axis::Right;
-                const core::Vec3 FallbackT = glm::normalize(glm::cross(Axis, Normal));
-                Vertices[Index].Tangent = {FallbackT.x, FallbackT.y, FallbackT.z, 1.0f};
-            }
-        }
+    });
+    for (usize Index = 0; Index < Vertices.size(); ++Index) {
+        Vertices[Index].Tangent = MakeTangent(ToVec3(Vertices[Index].Normal), SumsAlongU[Index], SumsAlongV[Index]);
     }
 }
 
@@ -243,7 +226,12 @@ bool VisitAttribute(
     VisitAttribute<glm::vec2>(Gltf, Attributes, "TEXCOORD_0", VertexCount, [&](glm::vec2 Value, std::size_t Vertex) {
         Vertices[Vertex].Uv0 = {Value.x, Value.y};
     });
-    GenerateMissingNormalsAndTangents(Vertices, Indices, !HasNormals, !HasTangents);
+    if (!HasNormals) {
+        GenerateNormals(Vertices, Indices);
+    }
+    if (!HasTangents) {
+        GenerateTangents(Vertices, Indices);
+    }
     return Vertices;
 }
 
@@ -515,7 +503,7 @@ core::Result<void> GltfCookJob::AppendPrimitive(const fastgltf::Primitive& Primi
     std::vector<asset::PbrStaticVertex> Vertices = ReadVertices(Gltf, Primitive, VertexCount, Indices);
     if (TurnedToEngineForward) {
         const auto Turn = [](auto& Xyz) noexcept {
-            const core::Vec3 Turned = conventions::TurnToEngineForward(core::Vec3{Xyz[0], Xyz[1], Xyz[2]});
+            const core::Vec3 Turned = conventions::TurnToEngineForward(ToVec3(Xyz));
             Xyz[0] = Turned.x;
             Xyz[2] = Turned.z;
         };

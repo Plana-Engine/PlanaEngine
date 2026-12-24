@@ -78,9 +78,9 @@ TEST_CASE("A flat mesh collider can move as a kinematic or dynamic body", "[phys
     Collider.Shape = Shape;
     Collider.MeshAssetPath = core::MeshPath{"engine://primitives/plane"};
     Scene.World.Get<physics::RigidBodyComponent>(Scene.Entity).MotionKind = MotionKind;
-    CHECK(Scene.Step().HasBody);
+    CHECK(Scene.Step().HadBody);
     Scene.World.Get<physics::RigidBodyComponent>(Scene.Entity).MassKg = 3.0f;
-    CHECK(Scene.Step().HasBody);
+    CHECK(Scene.Step().HadBody);
 }
 
 TEST_CASE("An enormous body is still made and pushed", "[physics][limits]") {
@@ -109,10 +109,10 @@ TEST_CASE("An enormous body is still made and pushed", "[physics][limits]") {
         GrowTo(Scale);
     }
     SECTION("while it exists") {
-        REQUIRE(Scene.Step().HasBody);
+        REQUIRE(Scene.Step().HadBody);
         GrowTo(Scale);
     }
-    REQUIRE(Scene.Step().HasBody);
+    REQUIRE(Scene.Step().HadBody);
     Scene.World.SendRequest(
         physics::SetBodyVelocityRequest{
             .Target = Scene.World.MakeRef(Scene.Entity),

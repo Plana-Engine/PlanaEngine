@@ -17,8 +17,18 @@ namespace plana::cooker {
 
 inline constexpr usize MaxSkeletonJoints = asset::MaxSkeletonJoints;
 
+struct NodeTree {
+    // -1 for a root.
+    std::vector<i32> Parents;
+    // Every node, each after its parent.
+    std::vector<usize> ParentsFirst;
+};
+
+// Fails when the children do not form trees: a child that does not exist, two parents, or a loop.
+[[nodiscard]] core::Result<NodeTree> BuildNodeTree(std::span<const std::vector<usize>> NodeChildren);
+
 struct SkeletonJointOrderInput {
-    std::span<const i32> NodeParents;
+    const NodeTree& Nodes;
     // Each glTF skin's joints list, in file order.
     std::span<const std::vector<usize>> SkinJoints;
     // Further nodes that must be joints (VRM humanoid bones); negative entries are ignored.
@@ -28,11 +38,8 @@ struct SkeletonJointOrderInput {
 struct SkeletonJointOrder {
     std::vector<usize> JointNodes;
     std::unordered_map<usize, u32> JointOfNode;
-    std::vector<u8> IsJointNode;
 };
 
-[[nodiscard]] SkeletonJointOrder BuildSkeletonJointOrder(const SkeletonJointOrderInput& Input);
-
-[[nodiscard]] core::Result<void> CheckSkeletonJointLimit(const SkeletonJointOrder& Order);
+[[nodiscard]] core::Result<SkeletonJointOrder> BuildSkeletonJointOrder(const SkeletonJointOrderInput& Input);
 
 }  // namespace plana::cooker

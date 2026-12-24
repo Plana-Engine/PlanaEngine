@@ -58,6 +58,8 @@ jobs:
       review_movies: ${{ steps.filter.outputs.review_movies }}
       windows: ${{ steps.jobs.outputs.windows }}
       linux: ${{ steps.jobs.outputs.linux }}
+      sanitizer_builds: ${{ steps.jobs.outputs.sanitizer_builds }}
+      sanitizer_tests: ${{ steps.jobs.outputs.sanitizer_tests }}
     steps:
       # A draft is still being pushed to, so its runs would mostly be cancelled by the next push. Cancel the whole
       # run instead of skipping jobs: a skipped job reports success, and that success on the same commit could
@@ -128,6 +130,9 @@ jobs:
   lint:
     name: Lint
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: write # Stop the merge queue run
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
@@ -154,6 +159,21 @@ jobs:
         timeout-minutes: 10
         run: python3 -I scripts/ci/duplicate_report.py --summary "$GITHUB_STEP_SUMMARY"
 
+      # The last step of every required job. One failure already decides a merge queue run, but the queue drops the pull
+      # request only when the run ends, and until then the run holds its runners and every entry behind it waits. So the
+      # first failure cancels the other jobs, and the `CI` job reports the failure at once. A pull request run goes on
+      # to the end, to show everything that is wrong with it.
+      - &stop-queue-run
+        name: Stop the merge queue run
+        if: ${{ failure() && github.event_name == 'merge_group' }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          echo "::error::This job failed, so the merge queue run stops here; its other jobs end as cancelled."
+          gh run cancel "$GITHUB_RUN_ID"
+
   # `build` compiles without clang-tidy and runs the tests; `clang-tidy 1/3` to `clang-tidy 3/3` each build a third of
   # the windows-debug objects with clang-tidy on (scripts/ci/clang_tidy_shard.py), in parallel. clang-tidy took about
   # half of a Windows build.
@@ -168,7 +188,7 @@ jobs:
     timeout-minutes: 180
     permissions:
       contents: read
-      actions: write # main pushes delete the build cache entries they replace
+      actions: write # main pushes delete the build cache entries they replace; Stop the merge queue run
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.changes.outputs.windows) }}
@@ -382,6 +402,8 @@ jobs:
           path: ~\AppData\Local\vcpkg\archives
           key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
 
+      - *stop-queue-run
+
   # Mutation testing (scripts/ci/mutation_changed_lines.py): Mull plants small faults in the engine/tools/games lines
   # changed since the previous nightly run (rendering and Editor left out) and reports how many of them the tests of
   # their own file notice (fewer than 60% shows as a failed job). The script stops by itself before the timeout below
@@ -477,8 +499,7 @@ jobs:
 
   # headless-debug runs like windows-debug: `build` (no clang-tidy, tests, coverage) and three clang-tidy jobs.
   # headless-release only builds the shipping games (`shipping games`): its tests and clang-tidy jobs found nothing in
-  # Dec 14-22, 2026 that the headless-debug ones did not, apart from one navigation mesh test. The sanitizer presets
-  # (no clang-tidy) split their tests over several runners, each building the preset.
+  # Dec 14-22, 2026 that the headless-debug ones did not, apart from one navigation mesh test.
   linux-headless:
     name: Linux (${{ matrix.preset }}) ${{ matrix.name }}
     needs: changes
@@ -488,25 +509,19 @@ jobs:
     timeout-minutes: 180
     permissions:
       contents: read
-      actions: write # main pushes delete the build cache entries they replace
+      actions: write # main pushes delete the build cache entries they replace; Stop the merge queue run
     strategy:
       fail-fast: false
-      # headless-sanitize-address: AddressSanitizer + UndefinedBehaviorSanitizer; headless-sanitize-thread:
-      # ThreadSanitizer (CMakePresets.json, PLANA_SANITIZER).
       matrix: ${{ fromJSON(needs.changes.outputs.linux) }}
-    env:
+    env: &linux-build-env
       # The clang-tidy shard (1 to SHARDS) of a clang-tidy job, empty otherwise.
       TIDY_SHARD: ${{ matrix.tidy_shard }}
-      # Tests run under the sanitizers 3 to 10 times slower, so those presets split them by CTest number: `tests 1/3`
-      # runs tests 1, 4, 7, ..., `tests 2/3` runs 2, 5, 8, .... ASan, the slowest, splits them 6 ways so that its shards
-      # are not the last jobs of the merge queue run. Tests tagged [slow] (5 to 15 minutes each under ASan) are dealt
-      # to the shards in turn instead, so that no shard gets several of them.
-      TEST_SHARD: ${{ matrix.test_shard }}
       SHARDS: ${{ matrix.shards }}
-      # Build cache entry of this job (see the Windows job); the test shards of a sanitizer preset share one.
+      # Build cache entry of this job (see the Windows job).
       CACHE_PREFIX: ${{ matrix.tidy_shard && format('tidy-cache-linux-{0}-{1}', matrix.preset, matrix.tidy_shard) || format('build-cache-linux-{0}', matrix.preset) }}
-      # A main push builds and saves the caches without testing (see the Windows job); `shipping games` runs no CTest.
-      RUN_TESTS: ${{ github.event_name != 'push' && matrix.name != 'shipping games' }}
+      # A main push builds and saves the caches without testing (see the Windows job); `shipping games` runs no CTest,
+      # and the sanitizer builds are tested by the `linux-sanitizer-tests` job.
+      RUN_TESTS: ${{ github.event_name != 'push' && matrix.preset == 'headless-debug' }}
       # Lavapipe (mesa-vulkan-drivers) provides a software Vulkan 1.3 ICD, so GPU tests must run here: a GPU
       # test that cannot initialize fails instead of being skipped (tests/support/TestGpu.h).
       PLANA_REQUIRE_GPU: '1'
@@ -525,15 +540,17 @@ jobs:
       CTEST_PARALLEL_LEVEL: '4'
       # headless-debug is built with gcov instrumentation for the changed-line coverage check below.
       PLANA_ENABLE_COVERAGE: ${{ matrix.preset == 'headless-debug' && 'ON' || 'OFF' }}
-    steps:
-      - name: Checkout repository
+    steps: &linux-build-steps
+      - &linux-checkout
+        name: Checkout repository
         uses: actions/checkout@v7
         with:
           # A pull request checks out its merge commit; its first parent (HEAD^1) is the base the coverage
           # check compares against.
           fetch-depth: 2
 
-      - name: Read runner image version
+      - &linux-runner-image
+        name: Read runner image version
         id: runner-image
         shell: bash
         run: echo "version=${ImageOS:-unknown}-${ImageVersion:-unknown}" >> "$GITHUB_OUTPUT"
@@ -541,7 +558,8 @@ jobs:
       # The Azure Ubuntu mirror sometimes serves the ~40 MB of packages below at ~60 kB/s, which stretched this
       # step from ~15 s to ~10 min in about a third of Linux jobs (2026-12-03). The .deb files are cached, keyed on
       # the exact package versions apt would download, so a cache hit skips the mirror entirely.
-      - name: Update apt package lists
+      - &linux-apt-list
+        name: Update apt package lists
         id: apt-list
         run: |
           # Skip rebuilding the man page index after each install (tens of seconds on some runs).
@@ -550,9 +568,9 @@ jobs:
           # vcpkg builds vulkan-validationlayers from source on Linux; its CMakeLists enables all WSI
           # backends by default and pkg_check_modules() requires xcb, x11, xrandr, and wayland-client.
           # dav1d's port needs the system nasm on Linux (vcpkg downloads it only on Windows); the video cooker tests
-          # need ffmpeg.
+          # need ffmpeg. The motion judge's script test needs numpy and Pillow.
           packages="ninja-build pkg-config curl zip unzip tar nasm ffmpeg libvulkan1 mesa-vulkan-drivers libxcb1-dev libx11-dev \
-            libx11-xcb-dev libxrandr-dev libwayland-dev"
+            libx11-xcb-dev libxrandr-dev libwayland-dev python3-numpy python3-pil"
           echo "packages=$(echo $packages)" >> "$GITHUB_OUTPUT"
           # The .deb file names carry the versions, so the hash changes exactly when apt would fetch new files.
           debs=$(sudo apt-get install -y --no-install-recommends --print-uris -qq $packages | awk '{print $2}' | sort)
@@ -562,7 +580,8 @@ jobs:
           mkdir -p "$HOME/apt-archives/partial"
 
       # Restore only on PRs and dispatched runs; main pushes and the nightly run save (see the Windows job).
-      - name: Restore apt package downloads
+      - &linux-apt-cache
+        name: Restore apt package downloads
         id: apt-cache
         uses: actions/cache/restore@v6
         with:
@@ -571,7 +590,8 @@ jobs:
           restore-keys: |
             apt-${{ steps.runner-image.outputs.version }}-
 
-      - name: Install Ninja, Vulkan Lavapipe, and build essentials
+      - &linux-apt-install
+        name: Install Ninja, Vulkan Lavapipe, and build essentials
         env:
           PACKAGES: ${{ steps.apt-list.outputs.packages }}
         run: |
@@ -594,7 +614,8 @@ jobs:
           path: ~/apt-archives
           key: ${{ steps.apt-cache.outputs.cache-primary-key }}
 
-      - name: Set up Python
+      - &linux-python
+        name: Set up Python
         uses: actions/setup-python@v7
         with:
           python-version: '3.12'
@@ -666,12 +687,12 @@ jobs:
 
       # ThreadSanitizer's runtime cannot map its shadow memory under Ubuntu 24.04's default 32 bits of mmap
       # randomization and aborts with "unexpected memory mapping"; 28 bits is the value it supports.
-      - name: Lower mmap randomization for ThreadSanitizer
+      - &linux-tsan-mmap
+        name: Lower mmap randomization for ThreadSanitizer
         if: matrix.preset == 'headless-sanitize-thread'
         run: sudo sysctl vm.mmap_rnd_bits=28
 
-      # The steps of `cmake --workflow --preset <preset>`, without clang-tidy (the clang-tidy jobs run it) and with this
-      # job's shard of the tests on a sanitizer preset.
+      # The steps of `cmake --workflow --preset <preset>`, without clang-tidy (the clang-tidy jobs run it).
       - name: Configure, Build, and Test
         if: env.TIDY_SHARD == ''
         env:
@@ -679,18 +700,32 @@ jobs:
         run: |
           cmake --preset "$PRESET"
           cmake --build --preset "$PRESET"
-          if [ "$RUN_TESTS" != true ]; then
-            echo "A main push (the merge queue run tested this commit) or the shipping games job: no tests here."
-          elif [ -z "$TEST_SHARD" ]; then
+          if [ "$RUN_TESTS" = true ]; then
             ctest --preset "$PRESET"
           else
-            numbers() { ctest --preset "$PRESET" -N "$@" | sed -n 's/^ *Test *#\([0-9]*\):.*/\1/p'; }
-            mine=$({
-              numbers -LE '^slow$' | awk -v s="$TEST_SHARD" -v n="$SHARDS" '$1 % n == s % n'
-              numbers -L '^slow$' | awk -v s="$TEST_SHARD" -v n="$SHARDS" '(NR - 1) % n == s - 1'
-            } | paste -sd, -)
-            ctest --preset "$PRESET" -I "0,0,0,$mine"
+            echo "No tests in this job (see RUN_TESTS)."
           fi
+
+      # What the test shards need to run this build: everything but the objects and libraries that went into it.
+      - name: Pack the sanitizer build
+        if: ${{ startsWith(matrix.preset, 'headless-sanitize') && github.event_name != 'push' }}
+        env:
+          PRESET: ${{ matrix.preset }}
+        run: |
+          mapfile -t cooked < <(find content games tests -type d -name cooked)
+          tar --exclude='*.o' --exclude='*.a' --use-compress-program='zstd -T0 -3' \
+            -cf "$RUNNER_TEMP/$PRESET.tar.zst" "build/$PRESET" "${cooked[@]}"
+          ls -lh "$RUNNER_TEMP/$PRESET.tar.zst"
+
+      - name: Upload the sanitizer build
+        if: ${{ startsWith(matrix.preset, 'headless-sanitize') && github.event_name != 'push' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.preset }}
+          path: ${{ runner.temp }}/${{ matrix.preset }}.tar.zst
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
 
       # The sample games built as shipping games (PLANA_SHIPPING: plana::launch only, no agent, Editor, CLI, tests
       # or shader compiler), so game code that reaches for a development tool fails to link here. The engine objects
@@ -831,9 +866,8 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-      # The test shards of a sanitizer preset build the same objects; the first saves them.
       - name: Save build cache
-        if: ${{ success() && (matrix.test_shard || 1) == 1 && (github.event_name == 'push' || github.event_name == 'schedule') }}
+        if: ${{ success() && (github.event_name == 'push' || github.event_name == 'schedule') }}
         uses: actions/cache/save@v6
         with:
           path: |
@@ -842,7 +876,7 @@ jobs:
           key: ${{ env.CACHE_PREFIX }}-${{ steps.runner-image.outputs.version }}-${{ github.sha }}
 
       - name: Delete replaced build caches
-        if: ${{ success() && (matrix.test_shard || 1) == 1 && (github.event_name == 'push' || github.event_name == 'schedule') }}
+        if: ${{ success() && (github.event_name == 'push' || github.event_name == 'schedule') }}
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
@@ -862,23 +896,104 @@ jobs:
           path: ~/.cache/vcpkg/archives
           key: ${{ steps.vcpkg-cache.outputs.cache-primary-key }}
 
+      - *stop-queue-run
+
+  # headless-sanitize-address: AddressSanitizer + UndefinedBehaviorSanitizer; headless-sanitize-thread: ThreadSanitizer
+  # (CMakePresets.json, PLANA_SANITIZER). Each preset is built once here; the shards of `linux-sanitizer-tests` run it.
+  linux-sanitizer-builds:
+    name: Linux (${{ matrix.preset }}) ${{ matrix.name }}
+    needs: changes
+    if: needs.changes.outputs.code != 'false' && needs.changes.outputs.sanitizer_builds != ''
+    runs-on: ubuntu-latest
+    # See the Windows job.
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      actions: write # main pushes delete the build cache entries they replace; Stop the merge queue run
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.changes.outputs.sanitizer_builds) }}
+    env: *linux-build-env
+    steps: *linux-build-steps
+
+  # Tests run under the sanitizers 3 to 10 times slower, so each preset splits them by CTest number: `tests 1/6` runs
+  # tests 1, 7, 13, ..., `tests 2/6` runs 2, 8, 14, .... Tests tagged [slow] (5 to 15 minutes each under ASan) are dealt
+  # to the shards in turn instead, so that no shard gets several of them.
+  linux-sanitizer-tests:
+    name: Linux (${{ matrix.preset }}) ${{ matrix.name }}
+    needs: [changes, linux-sanitizer-builds]
+    if: needs.changes.outputs.sanitizer_tests != ''
+    runs-on: ubuntu-latest
+    # See the Windows job.
+    timeout-minutes: 180
+    permissions:
+      contents: read
+      actions: write # Stop the merge queue run
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.changes.outputs.sanitizer_tests) }}
+    env:
+      PLANA_REQUIRE_GPU: '1' # See the linux-headless job.
+      CTEST_PARALLEL_LEVEL: '4'
+    steps:
+      - *linux-checkout
+      - *linux-runner-image
+      - *linux-apt-list
+      - *linux-apt-cache
+      - *linux-apt-install
+      - *linux-python
+      - *linux-tsan-mmap
+
+      - name: Download the sanitizer build
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ matrix.preset }}
+          path: ${{ runner.temp }}
+
+      - name: Test
+        env:
+          PRESET: ${{ matrix.preset }}
+          TEST_SHARD: ${{ matrix.test_shard }}
+          SHARDS: ${{ matrix.shards }}
+        run: |
+          tar -xf "$RUNNER_TEMP/$PRESET.tar.zst"
+          numbers() { ctest --preset "$PRESET" -N "$@" | sed -n 's/^ *Test *#\([0-9]*\):.*/\1/p'; }
+          mine=$({
+            numbers -LE '^slow$' | awk -v s="$TEST_SHARD" -v n="$SHARDS" '$1 % n == s % n'
+            numbers -L '^slow$' | awk -v s="$TEST_SHARD" -v n="$SHARDS" '(NR - 1) % n == s - 1'
+          } | paste -sd, -)
+          if [ -z "$mine" ]; then
+            echo "::error::The downloaded build lists no tests for this shard."
+            exit 1
+          fi
+          ctest --preset "$PRESET" --no-tests=error -I "0,0,0,$mine"
+
+      - *stop-queue-run
+
   # The one required check of main (branch protection): passes when every job it needs succeeded or was skipped (a
   # docs-only change skips the Windows and Linux jobs), and fails when any failed or was cancelled. Mutation is a
-  # nightly report and is not listed.
+  # nightly report and is not listed. In the merge queue it also runs when a failed job stopped the run, so that the
+  # queue always gets a failure to act on.
   ci-result:
     name: CI
-    needs: [changes, lint, windows, linux-headless]
-    if: ${{ !cancelled() }}
+    needs: [changes, lint, windows, linux-headless, linux-sanitizer-builds, linux-sanitizer-tests]
+    if: ${{ !cancelled() || github.event_name == 'merge_group' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      actions: read # names the failed steps
     steps:
+      # Names every step that failed: the job that stopped a merge queue run ends as cancelled like the others.
       - name: Result of the required jobs
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           echo "Results: $RESULTS"
           for result in $RESULTS; do
             if [ "$result" != success ] && [ "$result" != skipped ]; then
+              gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?per_page=100" \
+                --jq '.jobs[] | .name as $job | .steps[]? | select(.conclusion == "failure") | "::error::\($job): \(.name)"' || true
               echo "::error::A required job ended as '$result'."
               exit 1
             fi

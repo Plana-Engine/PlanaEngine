@@ -9,7 +9,7 @@ namespace plana::anim {
 
 namespace {
 
-void LeadTorsoTowardFacing(EvaluationWorkItem& Item, f32 YawLagRad) {
+void LeadTorsoTowardFacing(EvaluationWorkItem& Item, f32 RootYawOffsetRad) {
     const MotionMatchingDescription* Settings = Item.MotionSettings;
     if (Settings == nullptr || Settings->TorsoLeadRatio <= 0.0f) {
         return;
@@ -26,7 +26,7 @@ void LeadTorsoTowardFacing(EvaluationWorkItem& Item, f32 YawLagRad) {
         return;
     }
     const f32 MaxRad = glm::radians(Settings->MaxTorsoLeadDeg);
-    const f32 TotalRad = std::clamp(-YawLagRad * Settings->TorsoLeadRatio, -MaxRad, MaxRad);
+    const f32 TotalRad = std::clamp(-RootYawOffsetRad * Settings->TorsoLeadRatio, -MaxRad, MaxRad);
     const core::Quat Twist = glm::angleAxis(TotalRad / static_cast<f32>(Valid), core::Axis::Up);
     AnimationWorkerScratch& Scratch = WorkerScratch();
     ComputeModelMatrices(Skeleton, Poses, Scratch.SourceModelMatrices);
@@ -219,6 +219,21 @@ void EvaluateAnimatedPose(EvaluationWorkItem& Item, f32 PlaybackDeltaSec, f32 Pr
     Run.PoseOutput.CapturedTurnLean = Run.MotionMatching.Active;
 }
 
+namespace {
+
+void ResetIfNotFinite(f32& Value) noexcept {
+    if (!std::isfinite(Value)) {
+        Value = 0.0f;
+    }
+}
+
+f32 PlaybackDelta(const AnimatorComponent& Animation, f32 DeltaSec) noexcept {
+    if (!Animation.Playing || !std::isfinite(DeltaSec) || DeltaSec <= 0.0f) {
+        return 0.0f;
+    }
+    return std::isfinite(Animation.PlaybackSpeedScale) ? DeltaSec * Animation.PlaybackSpeedScale : DeltaSec;
+}
+
 // A graph plays the clip of a standing character at the animator's own time; its other clips follow other clocks.
 const asset::AnimationAssetData* FindLoopOfCurrentTime(const EvaluationWorkItem& Item) {
     if (Item.ClipPlayer != nullptr) {
@@ -228,30 +243,17 @@ const asset::AnimationAssetData* FindLoopOfCurrentTime(const EvaluationWorkItem&
     return Standing != Item.GraphSamples2D.end() ? Standing->Ref.Clip.get() : nullptr;
 }
 
-void AdvanceAnimatorState(EvaluationWorkItem& Item) {
+void AdvanceClocks(EvaluationWorkItem& Item) {
     AnimatorRuntimeComponent& Run = *Item.Carried;
-    const asset::SkeletonAssetData& Skeleton = *Item.Skeleton;
-    const AnimatorComponent& Animation = *Item.Animator;
-    const f32 DeltaSec = Item.EffectiveDeltaSec;
+    ResetIfNotFinite(Run.CurrentTimeSec);
+    ResetIfNotFinite(Run.NormalizedPhase);
+    ResetIfNotFinite(Run.UpperBodyTimeSec);
 
-    if (!std::isfinite(Run.CurrentTimeSec)) {
-        Run.CurrentTimeSec = 0.0f;
-    }
-    if (!std::isfinite(Run.NormalizedPhase)) {
-        Run.NormalizedPhase = 0.0f;
-    }
-    if (!std::isfinite(Run.UpperBodyTimeSec)) {
-        Run.UpperBodyTimeSec = 0.0f;
-    }
-
-    const f32 SafeSpeed = std::isfinite(Animation.PlaybackSpeedScale) ? Animation.PlaybackSpeedScale : 1.0f;
-    const f32 PlaybackDeltaSec =
-        (Animation.Playing && std::isfinite(DeltaSec) && DeltaSec > 0.0f) ? (DeltaSec * SafeSpeed) : 0.0f;
-    f32 PreviousGlobalTime = Run.CurrentTimeSec;
-    Run.CurrentTimeSec += PlaybackDeltaSec;
+    Item.PreviousGlobalTime = Run.CurrentTimeSec;
+    Run.CurrentTimeSec += Item.PlaybackDeltaSec;
     if (const asset::AnimationAssetData* const Loop = FindLoopOfCurrentTime(Item)) {
         const f32 PreciseSec = KeepLoopTimePrecise(Run.CurrentTimeSec, Loop->DurationSec);
-        PreviousGlobalTime += PreciseSec - Run.CurrentTimeSec;
+        Item.PreviousGlobalTime += PreciseSec - Run.CurrentTimeSec;
         Run.CurrentTimeSec = PreciseSec;
     }
 
@@ -259,34 +261,63 @@ void AdvanceAnimatorState(EvaluationWorkItem& Item) {
     if (Run.NormalizedPhase < 0.0f) {
         Run.NormalizedPhase += 1.0f;
     }
+}
+
+void StartInTargetState(AnimatorRuntimeComponent& Run) {
+    Run.ActiveState = Run.TargetState;
+    Run.ActiveCustomStateName = Run.TargetCustomStateName;
+    Run.StateLocalTimeSec = 0.0f;
+    Run.StateInitialized = true;
+    Run.ActionRestart = false;
+}
+
+void SwitchToTargetState(EvaluationWorkItem& Item) {
+    AnimatorRuntimeComponent& Run = *Item.Carried;
+    Run.ActionRestart = false;
+    Run.FrozenTransitionPose = TransitionSourcePose(Run, *Item.MeshRun);
+    Run.PendingInertialization = !Item.MeshRun->LocalPoses.empty();
+    const bool Landed =
+        Run.ActiveState != LocomotionAnimationState::Grounded && Run.TargetState == LocomotionAnimationState::Grounded;
+    if (Landed && Run.StateMovingClip >= 0 && Run.PreviousLocalPoses.size() == Item.Skeleton->Joints.size()) {
+        MatchPhaseToShownPose(Item, Item.PlaybackDeltaSec);
+    }
+    Run.LandingTimeSec = Landed && Item.LandClip.Clip ? Item.LandingSettings->LandContactSec : -1.0f;
+    Run.LandingMovingClip = Run.StateMovingClip;
+    Run.LandingStateKey = GraphStateKey(Run.ActiveState, Run.ActiveCustomStateName);
+    const f32 StartSec = StateStartSec(Item);
+    Run.StateMovingClip = ChooseMovingStateClip(Item, StartSec, Item.PlaybackDeltaSec);
+    Run.ActiveState = Run.TargetState;
+    Run.ActiveCustomStateName = Run.TargetCustomStateName;
+    Run.StateLocalTimeSec = StartSec;
+}
+
+void UseMovingStateClips(EvaluationWorkItem& Item) {
+    const i32 MovingClip = Item.Carried->StateMovingClip;
+    if (MovingClip < 0 || !std::cmp_less(MovingClip, Item.MovingStateClips.size())) {
+        return;
+    }
+    Item.ActiveStateClip = Item.MovingStateClips[static_cast<usize>(MovingClip)];
+    if (std::cmp_less(MovingClip, Item.MovingAirClips.size())) {
+        Item.AirStateClip = Item.MovingAirClips[static_cast<usize>(MovingClip)];
+    }
+}
+
+}  // namespace
+
+void AdvanceAnimatorState(EvaluationWorkItem& Item) {
+    AnimatorRuntimeComponent& Run = *Item.Carried;
+    const f32 PlaybackDeltaSec = PlaybackDelta(*Item.Animator, Item.EffectiveDeltaSec);
+    Item.PlaybackDeltaSec = PlaybackDeltaSec;
+    AdvanceClocks(Item);
 
     if (!Run.StateInitialized) {
-        Run.ActiveState = Run.TargetState;
-        Run.ActiveCustomStateName = Run.TargetCustomStateName;
-        Run.StateLocalTimeSec = 0.0f;
-        Run.StateInitialized = true;
-        Run.ActionRestart = false;
+        StartInTargetState(Run);
     } else if (
         Run.TargetState != Run.ActiveState || Run.TargetCustomStateName != Run.ActiveCustomStateName ||
         Run.ActionRestart
     ) {
-        Run.ActionRestart = false;
-        Run.FrozenTransitionPose = TransitionSourcePose(Run, *Item.MeshRun);
-        Run.PendingInertialization = !Item.MeshRun->LocalPoses.empty();
-        const bool Landed = Run.ActiveState != LocomotionAnimationState::Grounded &&
-            Run.TargetState == LocomotionAnimationState::Grounded;
-        if (Landed && Run.StateMovingClip >= 0 && Run.PreviousLocalPoses.size() == Skeleton.Joints.size()) {
-            MatchPhaseToShownPose(Item, PlaybackDeltaSec);
-        }
-        Run.LandingTimeSec = Landed && Item.LandClip.Clip ? Item.LandingSettings->LandContactSec : -1.0f;
-        Run.LandingMovingClip = Run.StateMovingClip;
-        Run.LandingStateKey = GraphStateKey(Run.ActiveState, Run.ActiveCustomStateName);
-        const f32 StartSec = StateStartSec(Item);
-        Run.StateMovingClip = ChooseMovingStateClip(Item, StartSec, PlaybackDeltaSec);
-        Run.ActiveState = Run.TargetState;
-        Run.ActiveCustomStateName = Run.TargetCustomStateName;
-        Run.StateLocalTimeSec = StartSec;
-    } else if (Animation.Playing && DeltaSec > 0.0f) {
+        SwitchToTargetState(Item);
+    } else {
         Run.StateLocalTimeSec += PlaybackDeltaSec;
         if (Item.StateSettings->Looping && Item.ActiveStateClip.Clip) {
             Run.StateLocalTimeSec = KeepLoopTimePrecise(Run.StateLocalTimeSec, Item.ActiveStateClip.Clip->DurationSec);
@@ -295,12 +326,7 @@ void AdvanceAnimatorState(EvaluationWorkItem& Item) {
             Run.LandingTimeSec += PlaybackDeltaSec;
         }
     }
-    if (Run.StateMovingClip >= 0 && std::cmp_less(Run.StateMovingClip, Item.MovingStateClips.size())) {
-        Item.ActiveStateClip = Item.MovingStateClips[static_cast<usize>(Run.StateMovingClip)];
-        if (std::cmp_less(Run.StateMovingClip, Item.MovingAirClips.size())) {
-            Item.AirStateClip = Item.MovingAirClips[static_cast<usize>(Run.StateMovingClip)];
-        }
-    }
+    UseMovingStateClips(Item);
     if (Run.ActiveState == LocomotionAnimationState::Ragdoll) {
         ResetGroundedMotion(Run);
     }
@@ -309,8 +335,6 @@ void AdvanceAnimatorState(EvaluationWorkItem& Item) {
     if (PlaybackDeltaSec > 0.0f && !Run.PendingInertialization) {
         Run.PreviousLocalPoses = TransitionSourcePose(Run, *Item.MeshRun);
     }
-    Item.PlaybackDeltaSec = PlaybackDeltaSec;
-    Item.PreviousGlobalTime = PreviousGlobalTime;
     Item.AnimatedPose = Run.ActiveState != LocomotionAnimationState::Ragdoll;
 }
 
@@ -369,12 +393,50 @@ void StepItemSpringBones(EvaluationWorkItem& Item, bool HoldRagdollPose) {
     }
 }
 
-void EvaluateMorphsAndExpressions(EvaluationWorkItem& Item) {
-    EntityAnimationCache& State = *Item.State;
-    AnimatorRuntimeComponent& Run = *Item.Carried;
-    const f32 DeltaSec = Item.EffectiveDeltaSec;
+// The weight of the blink that runs by itself, 0 between blinks.
+f32 StepAutoBlink(const EvaluationWorkItem& Item, const ExpressionComponent& Expression) {
+    if (!Expression.AutoBlinkEnabled || Item.ExternalDrive) {
+        return 0.0f;
+    }
+    f32& TimerSec = Item.Carried->BlinkTimerSec;
+    const f32 IntervalSec = Expression.BlinkIntervalSec;
+    const f32 DurationSec = std::clamp(Expression.BlinkDurationSec, 0.04f, IntervalSec * 0.5f);
+    if ((Item.Animator == nullptr || Item.Animator->Playing) && Item.EffectiveDeltaSec > 0.0f) {
+        TimerSec = std::fmod(TimerSec + Item.EffectiveDeltaSec, IntervalSec);
+    }
+    return TimerSec < DurationSec ? std::sin(TimerSec / DurationSec * glm::pi<f32>()) : 0.0f;
+}
 
-    for (const ActiveMorphWeightEntry& ClipMorph : State.ClipMorphs) {
+// An avatar without this preset uses the morph target of the same name on every mesh.
+void AddExpressionPreset(
+    EvaluationWorkItem& Item,
+    asset::ExpressionPresetId Preset,
+    std::string_view Name,
+    f32 Wanted
+) {
+    if (!std::isfinite(Wanted) || Wanted <= 1e-4f) {
+        return;
+    }
+    const f32 Weight = std::min(Wanted, 1.0f);
+    std::vector<ActiveMorphWeightEntry>& Morphs = Item.MeshRun->MorphWeights;
+    const asset::HumanoidAvatarPtr& Avatar = Item.State->Avatar;
+    const asset::ExpressionBindingDescription* Binding = Avatar ? Avatar->FindExpressionPreset(Preset) : nullptr;
+    if (Binding == nullptr || Binding->MorphBinds.empty()) {
+        AccumulateMorphWeight(Morphs, {}, Name, -1, Weight);
+        return;
+    }
+    if (Binding->IsBinary && Weight < 0.5f) {
+        return;
+    }
+    const f32 BoundWeight = Binding->IsBinary ? 1.0f : Weight;
+    for (const asset::MorphTargetBindDescription& Bind : Binding->MorphBinds) {
+        const f32 BindWeight = BoundWeight * Bind.WeightScale;
+        AccumulateMorphWeight(Morphs, Bind.MeshLogicalPath, Bind.MorphTargetName, Bind.MorphTargetIndex, BindWeight);
+    }
+}
+
+void EvaluateMorphsAndExpressions(EvaluationWorkItem& Item) {
+    for (const ActiveMorphWeightEntry& ClipMorph : Item.State->ClipMorphs) {
         AccumulateMorphWeight(
             Item.MeshRun->MorphWeights,
             ClipMorph.MeshLogicalPath,
@@ -383,72 +445,23 @@ void EvaluateMorphsAndExpressions(EvaluationWorkItem& Item) {
             ClipMorph.Weight
         );
     }
-
-    if (Item.Expression != nullptr) {
-        const ExpressionComponent& Expression = *Item.Expression;
-        f32 AutoBlinkWeight = 0.0f;
-        if (Expression.AutoBlinkEnabled && !Item.ExternalDrive) {
-            const f32 Interval = Expression.BlinkIntervalSec;
-            const f32 Duration = std::clamp(Expression.BlinkDurationSec, 0.04f, Interval * 0.5f);
-            if ((Item.Animator == nullptr || Item.Animator->Playing) && DeltaSec > 0.0f) {
-                Run.BlinkTimerSec = std::fmod(Run.BlinkTimerSec + DeltaSec, Interval);
-            }
-            if (Run.BlinkTimerSec < Duration) {
-                const f32 BlinkPhase = Run.BlinkTimerSec / Duration;
-                AutoBlinkWeight = std::sin(BlinkPhase * glm::pi<f32>());
-            }
-        }
-
-        const f32 FinalBlink = std::clamp(std::max(Expression.BlinkWeight, AutoBlinkWeight), 0.0f, 1.0f);
-        struct PresetSample {
-            asset::ExpressionPresetId Id;
-            const char* FallbackMorphName;
-            f32 Weight;
-        };
-        const std::array<PresetSample, 11> PresetInputs = {{
-            {.Id = asset::ExpressionPresetId::Happy, .FallbackMorphName = "Happy", .Weight = Expression.HappyWeight},
-            {.Id = asset::ExpressionPresetId::Angry, .FallbackMorphName = "Angry", .Weight = Expression.AngryWeight},
-            {.Id = asset::ExpressionPresetId::Sad, .FallbackMorphName = "Sad", .Weight = Expression.SadWeight},
-            {.Id = asset::ExpressionPresetId::Relaxed,
-             .FallbackMorphName = "Relaxed",
-             .Weight = Expression.RelaxedWeight},
-            {.Id = asset::ExpressionPresetId::Surprised,
-             .FallbackMorphName = "Surprised",
-             .Weight = Expression.SurprisedWeight},
-            {.Id = asset::ExpressionPresetId::Blink, .FallbackMorphName = "Blink", .Weight = FinalBlink},
-            {.Id = asset::ExpressionPresetId::Aa, .FallbackMorphName = "Aa", .Weight = Expression.AaWeight},
-            {.Id = asset::ExpressionPresetId::Ih, .FallbackMorphName = "Ih", .Weight = Expression.IhWeight},
-            {.Id = asset::ExpressionPresetId::Ou, .FallbackMorphName = "Ou", .Weight = Expression.OuWeight},
-            {.Id = asset::ExpressionPresetId::Ee, .FallbackMorphName = "Ee", .Weight = Expression.EeWeight},
-            {.Id = asset::ExpressionPresetId::Oh, .FallbackMorphName = "Oh", .Weight = Expression.OhWeight},
-        }};
-
-        for (const PresetSample& Sample : PresetInputs) {
-            if (!std::isfinite(Sample.Weight) || Sample.Weight <= 1e-4f) {
-                continue;
-            }
-            const f32 ClampedValue = std::clamp(Sample.Weight, 0.0f, 1.0f);
-            const asset::ExpressionBindingDescription* Binding =
-                State.Avatar ? State.Avatar->FindExpressionPreset(Sample.Id) : nullptr;
-            if (Binding != nullptr && !Binding->MorphBinds.empty()) {
-                const f32 EffectiveW = Binding->IsBinary ? ((ClampedValue >= 0.5f) ? 1.0f : 0.0f) : ClampedValue;
-                if (EffectiveW <= 1e-4f) {
-                    continue;
-                }
-                for (const asset::MorphTargetBindDescription& Bind : Binding->MorphBinds) {
-                    AccumulateMorphWeight(
-                        Item.MeshRun->MorphWeights,
-                        Bind.MeshLogicalPath,
-                        Bind.MorphTargetName,
-                        Bind.MorphTargetIndex,
-                        EffectiveW * Bind.WeightScale
-                    );
-                }
-            } else {
-                AccumulateMorphWeight(Item.MeshRun->MorphWeights, {}, Sample.FallbackMorphName, -1, ClampedValue);
-            }
-        }
+    if (Item.Expression == nullptr) {
+        return;
     }
+    using enum asset::ExpressionPresetId;
+    const ExpressionComponent& Expression = *Item.Expression;
+    const f32 BlinkWeight = std::max(Expression.BlinkWeight, StepAutoBlink(Item, Expression));
+    AddExpressionPreset(Item, Happy, "Happy", Expression.HappyWeight);
+    AddExpressionPreset(Item, Angry, "Angry", Expression.AngryWeight);
+    AddExpressionPreset(Item, Sad, "Sad", Expression.SadWeight);
+    AddExpressionPreset(Item, Relaxed, "Relaxed", Expression.RelaxedWeight);
+    AddExpressionPreset(Item, Surprised, "Surprised", Expression.SurprisedWeight);
+    AddExpressionPreset(Item, Blink, "Blink", BlinkWeight);
+    AddExpressionPreset(Item, Aa, "Aa", Expression.AaWeight);
+    AddExpressionPreset(Item, Ih, "Ih", Expression.IhWeight);
+    AddExpressionPreset(Item, Ou, "Ou", Expression.OuWeight);
+    AddExpressionPreset(Item, Ee, "Ee", Expression.EeWeight);
+    AddExpressionPreset(Item, Oh, "Oh", Expression.OhWeight);
 }
 
 }  // namespace

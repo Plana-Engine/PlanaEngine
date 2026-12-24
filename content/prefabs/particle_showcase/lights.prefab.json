@@ -9,25 +9,6 @@
       }
     },
     {
-      "name": "FireLight",
-      "components": {
-        "ChildOf": {
-          "parent": "Lights"
-        },
-        "PointLight": {
-          "cast_shadows": true,
-          "color": [1.0, 0.55, 0.25],
-          "intensity_lm": 3000.0
-        },
-        "Tag": {
-          "tag": "Lighting"
-        },
-        "Transform": {
-          "position": [5.0, 0.7, 0.0]
-        }
-      }
-    },
-    {
       "name": "AuraLight",
       "components": {
         "ChildOf": {

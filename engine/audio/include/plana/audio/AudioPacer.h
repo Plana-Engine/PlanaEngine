@@ -9,10 +9,13 @@
 namespace plana::audio {
 
 inline constexpr u32 MinTargetBufferedFrames = core::AudioSampleRateHz / 20u;
+inline constexpr f64 TargetBufferedTicks = 3.0;
 
 [[nodiscard]] inline u32 ComputeTargetBufferedFrames(f64 TickSec) noexcept {
     const f64 TickFrames = std::max(0.0, TickSec) * static_cast<f64>(core::AudioSampleRateHz);
-    return std::max(MinTargetBufferedFrames, static_cast<u32>(std::ceil((3.0 * TickFrames) - 1.0e-6)));
+    constexpr f64 RoundingErrorFrames = 1.0e-6;
+    const f64 WantedFrames = std::ceil((TargetBufferedTicks * TickFrames) - RoundingErrorFrames);
+    return std::max(MinTargetBufferedFrames, static_cast<u32>(WantedFrames));
 }
 
 struct AudioPacerConfig {

@@ -89,7 +89,7 @@ void Settle(render::Renderer& TargetRenderer, render::RenderScene Scene) {
 [[nodiscard]] render::ImageRgba8 RenderSettled(render::Renderer& TargetRenderer, render::RenderScene Scene) {
     Settle(TargetRenderer, std::move(Scene));
     render::ImageRgba8 Image{};
-    REQUIRE(TargetRenderer.CaptureOffscreenImage(Image));
+    REQUIRE(TargetRenderer.ReadLastFrameImage(Image));
     return Image;
 }
 
@@ -488,7 +488,7 @@ TEST_CASE("Probe GI does not flash when a rare ray hits a tiny bright mesh", "[r
                 REQUIRE(Rooms.TargetRenderer.RenderFrame(true));
             }
             render::ImageRgba8 Image{};
-            REQUIRE(Rooms.TargetRenderer.CaptureOffscreenImage(Image));
+            REQUIRE(Rooms.TargetRenderer.ReadLastFrameImage(Image));
             const double Luma = plana::test::MeanLuma(Image, 0, 0, 320, 240);
             Light.Mean += Luma / PictureCount;
             Light.Brightest = std::max(Light.Brightest, Luma);
@@ -517,7 +517,7 @@ TEST_CASE("Probe GI follows light that changes for good", "[render][gi]") {
     }
     const auto CeilingLuma = [&] {
         render::ImageRgba8 Image{};
-        REQUIRE(Rooms.TargetRenderer.CaptureOffscreenImage(Image));
+        REQUIRE(Rooms.TargetRenderer.ReadLastFrameImage(Image));
         return plana::test::MeanLuma(Image, 0, 0, 320, 240);
     };
     // Frames until the ceiling has made nine tenths of the change to its new brightness.
