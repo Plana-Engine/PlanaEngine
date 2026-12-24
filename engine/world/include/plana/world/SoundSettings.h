@@ -24,6 +24,8 @@ struct SoundSettingsResource {
     f32 EffectsVolume = 1.0f;
     f32 AmbienceVolume = 1.0f;
     f32 UiVolume = 1.0f;
+    // The player listens with headphones: placed sounds are heard from in front, behind, above and below too.
+    bool Headphones = false;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
     friend bool operator==(const SoundSettingsResource&, const SoundSettingsResource&) = default;
@@ -35,6 +37,7 @@ struct SoundSettingsRequest {
     std::optional<f32> EffectsVolume;
     std::optional<f32> AmbienceVolume;
     std::optional<f32> UiVolume;
+    std::optional<bool> Headphones;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

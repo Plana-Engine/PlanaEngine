@@ -405,7 +405,10 @@ core::Result<void> AddNavigationSystems(
             &BuildNavigationMesh
         ),
         world::MakeSystem(
-            {.Name = "navigation.follow_paths", .Stage = world::SystemStage::PrePhysics},
+            {.Name = "navigation.follow_paths",
+             .Stage = world::SystemStage::PrePhysics,
+             .WritesOnly =
+                 {.OnlyWith = world::Access<NavigationAgentComponent>(), .Order = world::ScopeOrder::BeforeOthers}},
             &FollowPaths,
             NavigationWrite
         ),

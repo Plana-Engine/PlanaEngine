@@ -1,0 +1,228 @@
+#!/usr/bin/env python3
+"""Builds the files of one engine release, which the launcher (tools/launcher) installs on other people's PCs.
+
+    python -B scripts/release/build_release.py --version 0.1.12 --title "새 소식 제목" --notes "첫째; 둘째" \
+        --bin build/windows-release/bin --launcher build/windows-launcher/bin/plana_launcher.exe \
+        --libraries build/windows-release/vcpkg_installed/x64-windows --runtime <Visual C++ CRT folder> \
+        --previous manifest.json --output ../release
+
+Writes to --output: PlanaEngineSetup.exe (the one file to hand out), one .tar.gz per pack that changed since
+--previous, manifest.json and contents.txt, the list of everything a user receives.
+Only files that git tracks, cooker output and build output go in, and the script stops when local-only content could
+have been cooked. .github/workflows/release.yml runs it and uploads the result.
+"""
+
+import argparse
+import datetime
+import gzip
+import hashlib
+import json
+import re
+import shutil
+import subprocess
+import sys
+import tarfile
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[2]
+SCHEMA_VERSION = 1
+MAX_NEWS_LINES = 8
+LAUNCHER_FILE_NAME = "PlanaEngineSetup.exe"
+UNRELEASED_GAMES = {"horror_sample"}  # They stay in the repository only.
+EDITOR_PRODUCT = {
+    "name": "editor",
+    "display_name": "프라나 엔진 에디터",
+    "description": "씬을 배치하고 재질과 조명을 고치며 바로 실행해 보는 제작 도구입니다.",
+    "executable": "plana.exe",
+    "default_scene": "engine://scenes/default_sandbox.scene.json",
+    "is_game": False,
+}
+
+
+def hash_of(path: Path) -> str:
+    with path.open("rb") as file:
+        return hashlib.file_digest(file, "sha256").hexdigest()
+
+
+def find_local_only_content(root: Path) -> list[Path]:
+    return [path for path in [root / "content" / "local", *root.glob("games/*/content/local")] if path.exists()]
+
+
+def is_source_only(path: str) -> bool:
+    """Files that only scripts/content reads, to make the models again."""
+    return path.startswith("content/models/mpfb2_human/clips/")
+
+
+def tracked_files(root: Path, folder: str) -> list[Path]:
+    listing = subprocess.run(
+        ["git", "ls-files", "-z", "--", folder], cwd=root, check=True, capture_output=True, encoding="utf-8"
+    )
+    return [root / name for name in listing.stdout.split("\0") if name]
+
+
+def files_below(folder: Path) -> list[Path]:
+    return [path for path in folder.rglob("*") if path.is_file()]
+
+
+def read_released_games(root: Path) -> list[dict]:
+    projects = sorted(root.glob("games/*/plana_project.json"))
+    games = [json.loads(path.read_text(encoding="utf-8")) for path in projects]
+    return [game for game in games if game["name"] not in UNRELEASED_GAMES]
+
+
+def game_product(game: dict) -> dict:
+    return {
+        "name": game["name"],
+        "display_name": game["display_name"],
+        "description": game["description"],
+        "executable": f"{game['executable']}.exe",
+        "default_scene": game["default_scene"],
+        "is_game": True,
+    }
+
+
+def collect_packs(root: Path, bin_folder: Path, libraries: Path, runtime: Path) -> dict[str, dict[str, Path]]:
+    """Pack name -> path in the engine folder -> source file. Files that change together share a pack."""
+    games = read_released_games(root)
+
+    program = ["plana.exe", "plana_cooker.exe", *(f"{game['executable']}.exe" for game in games)]
+    packs = {"program": {name: bin_folder / name for name in program}}
+    packs["program"] |= {path.relative_to(bin_folder).as_posix(): path for path in files_below(bin_folder / "shaders")}
+
+    packs["libraries"] = {path.name: path for folder in (bin_folder, runtime) for path in folder.glob("*.dll")}
+    for notice in libraries.glob("share/*/copyright"):
+        port = notice.parent.name
+        if not port.startswith("vcpkg-"):
+            packs["libraries"][f"licenses/third_party/{port}.txt"] = notice
+
+    packs["content"] = {path.relative_to(root).as_posix(): path for path in tracked_files(root, "content")}
+    packs["content"] = {name: path for name, path in packs["content"].items() if not is_source_only(name)}
+    packs["cooked"] = {path.relative_to(root).as_posix(): path for path in files_below(root / "content" / "cooked")}
+    for game in games:
+        folder = f"games/{game['name']}/content"
+        files = tracked_files(root, folder) + files_below(root / folder / "cooked")
+        packs[game["name"]] = {path.relative_to(root).as_posix(): path for path in files}
+    return packs
+
+
+def write_archive(files: dict[str, Path], archive: Path) -> None:
+    """The same files always give the same bytes: no times, no owners, sorted names."""
+    with (
+        archive.open("wb") as raw,
+        gzip.GzipFile(filename="", mode="wb", fileobj=raw, mtime=0) as compressed,
+        tarfile.open(fileobj=compressed, mode="w", format=tarfile.PAX_FORMAT) as tar,
+    ):
+        for name in sorted(files):
+            entry = tarfile.TarInfo(name)
+            entry.size = files[name].stat().st_size
+            entry.mode = 0o644
+            with files[name].open("rb") as source:
+                tar.addfile(entry, source)
+
+
+def build_pack(name: str, files: dict[str, Path], previous: dict | None, tag: str, output: Path) -> dict:
+    """The previous release's entry when no file changed, so nobody downloads the pack again; else a new archive."""
+    entries = [
+        {"path": path, "size": files[path].stat().st_size, "sha256": hash_of(files[path])} for path in sorted(files)
+    ]
+    if previous is not None and previous["files"] == entries:
+        return previous
+    archive = output / f"{name}.tar.gz"
+    write_archive(files, archive)
+    return {"name": name, "archive": describe_asset(archive, tag), "files": entries}
+
+
+def describe_asset(path: Path, tag: str) -> dict:
+    return {"release_tag": tag, "file_name": path.name, "size": path.stat().st_size, "sha256": hash_of(path)}
+
+
+def describe_contents(manifest: dict) -> str:
+    lines = []
+    for pack in manifest["packs"]:
+        archive = pack["archive"]
+        lines.append(
+            f"[{pack['name']}] {len(pack['files'])} files, {archive['size'] / 1e6:.1f} MB to download, "
+            f"uploaded in {archive['release_tag']}"
+        )
+        lines += [f"  {file['path']} ({file['size']:,} bytes)" for file in pack["files"]]
+    return "\n".join(lines) + "\n"
+
+
+def list_changes(root: Path, previous_version: str) -> list[str]:
+    """The newest merged changes since a release, without the numbers of their pull requests."""
+    log = subprocess.run(
+        ["git", "log", f"--max-count={MAX_NEWS_LINES}", "--format=%s", f"v{previous_version}..HEAD"],
+        cwd=root,
+        check=True,
+        capture_output=True,
+        encoding="utf-8",
+    )
+    return [re.sub(r" \(#\d+\)$", "", subject) for subject in log.stdout.splitlines()]
+
+
+def build_release(arguments: argparse.Namespace, root: Path = REPO_ROOT) -> dict:
+    local_only = find_local_only_content(root)
+    if local_only:
+        raise ValueError(
+            f"{local_only[0]} exists: its files may not be redistributed, and the cooker may have used "
+            "them. Build the release from a clean checkout"
+        )
+    arguments.output.mkdir(parents=True, exist_ok=True)
+    tag = f"v{arguments.version}"
+    previous = json.loads(arguments.previous.read_text(encoding="utf-8")) if arguments.previous else {"packs": []}
+    previous_packs = {pack["name"]: pack for pack in previous["packs"]}
+
+    packs = collect_packs(root, arguments.bin, arguments.libraries, arguments.runtime)
+    empty = [name for name, files in packs.items() if not files]
+    if empty:
+        raise ValueError(f"nothing to put in: {', '.join(empty)}. Build the engine first")
+    notes = [note.strip() for note in arguments.notes.split(";") if note.strip()]
+    if not notes and arguments.previous:
+        notes = list_changes(root, previous["version"])
+    launcher = arguments.output / LAUNCHER_FILE_NAME
+    shutil.copyfile(arguments.launcher, launcher)
+    manifest = {
+        "schema_version": SCHEMA_VERSION,
+        "version": arguments.version,
+        "release_date": datetime.date.today().isoformat(),
+        "title": arguments.title or f"새 버전 {arguments.version}",
+        "notes": notes,
+        "launcher": describe_asset(launcher, tag),
+        "products": [EDITOR_PRODUCT, *(game_product(game) for game in read_released_games(root))],
+        "packs": [
+            build_pack(name, files, previous_packs.get(name), tag, arguments.output) for name, files in packs.items()
+        ],
+    }
+    (arguments.output / "manifest.json").write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n"
+    )
+    (arguments.output / "contents.txt").write_text(describe_contents(manifest), encoding="utf-8", newline="\n")
+    return manifest
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--version", required=True, help="such as 0.1.12; the release's tag is v0.1.12")
+    parser.add_argument("--title", default="", help="headline of the launcher's news, the version when empty")
+    parser.add_argument(
+        "--notes", default="", help="lines of the news, separated by ';'; the changes since --previous when empty"
+    )
+    parser.add_argument("--bin", type=Path, required=True, help="bin folder of the windows-release build")
+    parser.add_argument("--launcher", type=Path, required=True, help="plana_launcher.exe of the windows-launcher build")
+    parser.add_argument("--libraries", type=Path, required=True, help="x64-windows folder of that build")
+    parser.add_argument("--runtime", type=Path, required=True, help="folder of the redistributable Visual C++ DLLs")
+    parser.add_argument("--previous", type=Path, help="manifest.json of the release before this one")
+    parser.add_argument("--output", type=Path, required=True)
+    try:
+        manifest = build_release(parser.parse_args())
+    except (OSError, ValueError, subprocess.CalledProcessError) as error:
+        print(f"build_release: {error}", file=sys.stderr)
+        return 1
+    for pack in manifest["packs"]:
+        is_new = pack["archive"]["release_tag"] == f"v{manifest['version']}"
+        print(f"{'new      ' if is_new else 'unchanged'} {pack['name']}: {pack['archive']['size'] / 1e6:.1f} MB")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

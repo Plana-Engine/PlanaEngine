@@ -130,9 +130,7 @@ RecordedStart Runtime::CaptureRecordedStart() const {
     if (const std::vector<core::Uuid> Skipped = Edits.ApplyTo(Start.Scene); !Skipped.empty()) {
         PLANA_LOG_WARN("Input recording leaves out edits of {} entities the scene file does not have", Skipped.size());
     }
-    if (Self->Ui != nullptr) {
-        Start.UiScreens = Self->Ui->GetOpenScreens();
-    }
+    Start.UiScreens = Self->Ui->GetOpenScreens();
     for (const world::TuningSlot& Slot : StartWorld.GetTunings()) {
         Start.Tuning[std::string(Slot.Name)] = world::TuningFileJson(StartWorld, Slot.Name);
     }

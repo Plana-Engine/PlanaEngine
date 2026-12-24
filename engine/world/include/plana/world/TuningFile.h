@@ -38,6 +38,7 @@ struct TuningSlot;
     const platform::VirtualFileSystem& Vfs,
     std::string_view Path
 );
+[[nodiscard]] core::Result<void> CheckTuningFileJson(const TuningSlot& Slot, core::Json FileJson);
 [[nodiscard]] core::Result<void> SaveTuningFile(
     const World& Source,
     std::string_view Name,
