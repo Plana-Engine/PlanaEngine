@@ -16,6 +16,7 @@
 #include "plana/render/RenderScene.h"
 #include "plana/render/Renderer.h"
 #include "plana/rhi/Device.h"
+#include "plana/rhi/GraphicsSupport.h"
 #include "plana/rhi/ShaderCompiler.h"
 #include "plana/runtime/Runtime.h"
 
@@ -139,6 +140,15 @@ TEST_CASE("Slang ShaderCompiler compiles SPIR-V and extracts reflection metadata
     REQUIRE_FALSE(Invalid.Diagnostics.empty());
 
     Compiler.Shutdown();
+}
+
+TEST_CASE("CanRunEngine says yes only where a Device starts", "[rhi]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+    if (!plana::rhi::CanRunEngine()) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 driver on this machine");
+    }
+    plana::rhi::Device Started;
+    CHECK(Started.Initialize(plana::rhi::DeviceConfig{.EnableValidation = false}).has_value());
 }
 
 TEST_CASE(
