@@ -189,18 +189,18 @@
       "init": [
         {
           "type": "Lifetime",
-          "sec": 0.55
+          "sec": 0.62
         },
         {
           "type": "Size",
-          "m": 26
+          "m": 30.0
         }
       ],
       "render": {
         "type": "Sprite",
         "blend_mode": "Additive",
-        "sort_priority": 2,
-        "emissive_nits": 26,
+        "sort_priority": 4,
+        "emissive_nits": 75,
         "texture": "engine://particles/textures/arcane_shockwave",
         "facing": "Effect"
       },

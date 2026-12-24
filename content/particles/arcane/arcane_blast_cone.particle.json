@@ -347,7 +347,7 @@
       ],
       "render": {
         "type": "Mesh",
-        "mesh": "game://models/statue_broken/statue_broken/mesh_6"
+        "mesh": "game://models/statue_broken/statue_broken/mesh_51"
       },
       "update": [
         {
@@ -441,7 +441,7 @@
       ],
       "render": {
         "type": "Mesh",
-        "mesh": "game://models/statue_broken/statue_broken/mesh_21"
+        "mesh": "game://models/statue_broken/statue_broken/mesh_15"
       },
       "update": [
         {
@@ -535,7 +535,7 @@
       ],
       "render": {
         "type": "Mesh",
-        "mesh": "game://models/statue_broken/statue_broken/mesh_45"
+        "mesh": "game://models/statue_broken/statue_broken/mesh_16"
       },
       "update": [
         {
@@ -629,7 +629,7 @@
       ],
       "render": {
         "type": "Mesh",
-        "mesh": "game://models/statue_broken/statue_broken/mesh_33"
+        "mesh": "game://models/statue_broken/statue_broken/mesh_23"
       },
       "update": [
         {
@@ -723,7 +723,7 @@
       ],
       "render": {
         "type": "Mesh",
-        "mesh": "game://models/statue_broken/statue_broken/mesh_47"
+        "mesh": "game://models/statue_broken/statue_broken/mesh_26"
       },
       "update": [
         {
@@ -1451,6 +1451,288 @@
                   1,
                   0
                 ]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "mid_29",
+      "max_particles": 34,
+      "spawn": {
+        "burst_count": 18,
+        "delay_sec": 0.15
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [
+              2.0,
+              3.2
+            ]
+          }
+        },
+        {
+          "type": "SpawnSphere",
+          "radius_m": 1.1
+        },
+        {
+          "type": "ConeVelocity",
+          "angle_deg": 58,
+          "speed_mps": {
+            "random": [
+              5,
+              19
+            ]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [
+              0.35,
+              1.1
+            ]
+          }
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [
+              0,
+              360
+            ]
+          },
+          "speed_deg_per_sec": {
+            "random": [
+              -240,
+              240
+            ]
+          }
+        }
+      ],
+      "render": {
+        "type": "Mesh",
+        "mesh": "game://models/statue_broken/statue_broken/mesh_29"
+      },
+      "update": [
+        {
+          "type": "Acceleration",
+          "mps2": [
+            0,
+            -9.81,
+            0
+          ]
+        },
+        {
+          "type": "Drag",
+          "per_sec": 0.2
+        },
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [
+                0,
+                1
+              ],
+              [
+                0.92,
+                1
+              ],
+              [
+                1,
+                0
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "mid_40",
+      "max_particles": 34,
+      "spawn": {
+        "burst_count": 18,
+        "delay_sec": 0.15
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [
+              2.0,
+              3.2
+            ]
+          }
+        },
+        {
+          "type": "SpawnSphere",
+          "radius_m": 1.1
+        },
+        {
+          "type": "ConeVelocity",
+          "angle_deg": 58,
+          "speed_mps": {
+            "random": [
+              5,
+              19
+            ]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [
+              0.35,
+              1.1
+            ]
+          }
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [
+              0,
+              360
+            ]
+          },
+          "speed_deg_per_sec": {
+            "random": [
+              -240,
+              240
+            ]
+          }
+        }
+      ],
+      "render": {
+        "type": "Mesh",
+        "mesh": "game://models/statue_broken/statue_broken/mesh_40"
+      },
+      "update": [
+        {
+          "type": "Acceleration",
+          "mps2": [
+            0,
+            -9.81,
+            0
+          ]
+        },
+        {
+          "type": "Drag",
+          "per_sec": 0.2
+        },
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [
+                0,
+                1
+              ],
+              [
+                0.92,
+                1
+              ],
+              [
+                1,
+                0
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "mid_46",
+      "max_particles": 34,
+      "spawn": {
+        "burst_count": 18,
+        "delay_sec": 0.15
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [
+              2.0,
+              3.2
+            ]
+          }
+        },
+        {
+          "type": "SpawnSphere",
+          "radius_m": 1.1
+        },
+        {
+          "type": "ConeVelocity",
+          "angle_deg": 58,
+          "speed_mps": {
+            "random": [
+              5,
+              19
+            ]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [
+              0.35,
+              1.1
+            ]
+          }
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [
+              0,
+              360
+            ]
+          },
+          "speed_deg_per_sec": {
+            "random": [
+              -240,
+              240
+            ]
+          }
+        }
+      ],
+      "render": {
+        "type": "Mesh",
+        "mesh": "game://models/statue_broken/statue_broken/mesh_46"
+      },
+      "update": [
+        {
+          "type": "Acceleration",
+          "mps2": [
+            0,
+            -9.81,
+            0
+          ]
+        },
+        {
+          "type": "Drag",
+          "per_sec": 0.2
+        },
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [
+                0,
+                1
+              ],
+              [
+                0.92,
+                1
+              ],
+              [
+                1,
+                0
               ]
             ]
           }

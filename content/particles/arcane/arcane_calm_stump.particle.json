@@ -354,6 +354,167 @@
           }
         }
       ]
+    },
+    {
+      "name": "creep",
+      "max_particles": 90,
+      "spawn": {
+        "rate_per_sec": 15,
+        "duration_sec": 4.6,
+        "delay_sec": 0.9
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [
+              3.2,
+              5.4
+            ]
+          }
+        },
+        {
+          "type": "SpawnRing",
+          "radius_m": 2.4,
+          "width_m": 1.8
+        },
+        {
+          "type": "ConeVelocity",
+          "angle_deg": 85,
+          "speed_mps": {
+            "random": [
+              0.3,
+              1.1
+            ]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [
+              1.4,
+              2.6
+            ]
+          }
+        },
+        {
+          "type": "Color",
+          "color": {
+            "random": [
+              [
+                0.44,
+                0.45,
+                0.48,
+                0.06
+              ],
+              [
+                0.64,
+                0.64,
+                0.66,
+                0.14
+              ]
+            ]
+          }
+        },
+        {
+          "type": "Rotation",
+          "angle_deg": {
+            "random": [
+              -24,
+              24
+            ]
+          },
+          "speed_deg_per_sec": {
+            "random": [
+              -5,
+              5
+            ]
+          }
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "AlphaBlend",
+        "sort_priority": 1,
+        "texture": "engine://particles/textures/arcane_dust_8x8",
+        "lighting": "Lit",
+        "flipbook": {
+          "columns": 8,
+          "rows": 8
+        }
+      },
+      "update": [
+        {
+          "type": "Acceleration",
+          "mps2": [
+            0,
+            -0.05,
+            0
+          ]
+        },
+        {
+          "type": "Drag",
+          "per_sec": 0.4
+        },
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [
+                0,
+                0.6
+              ],
+              [
+                1,
+                2.2
+              ]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [
+                  1,
+                  1,
+                  1,
+                  0
+                ]
+              ],
+              [
+                0.25,
+                [
+                  1,
+                  1,
+                  1,
+                  1
+                ]
+              ],
+              [
+                0.6,
+                [
+                  1,
+                  1,
+                  1,
+                  0.7
+                ]
+              ],
+              [
+                1,
+                [
+                  1,
+                  1,
+                  1,
+                  0
+                ]
+              ]
+            ]
+          }
+        }
+      ]
     }
   ]
 }

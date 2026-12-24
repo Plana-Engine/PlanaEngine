@@ -270,7 +270,7 @@
         "type": "Sprite",
         "blend_mode": "Additive",
         "sort_priority": 1,
-        "emissive_nits": 120,
+        "emissive_nits": 105,
         "texture": "engine://particles/textures/arcane_cracks",
         "facing": "Effect"
       },
@@ -326,6 +326,34 @@
               ]
             ]
           }
+        },
+        {
+          "type": "Dissolve",
+          "texture": "engine://particles/textures/arcane_crack_sweep",
+          "aligned": true,
+          "amount": {
+            "over_life": [
+              [
+                0,
+                0.98
+              ],
+              [
+                0.03243243243243243,
+                0.0
+              ],
+              [
+                1,
+                0.2
+              ]
+            ]
+          },
+          "edge_width": 0.04,
+          "edge_color": [
+            0.4,
+            0.6,
+            1.0
+          ],
+          "edge_nits": 60
         }
       ]
     },
@@ -402,6 +430,34 @@
               ]
             ]
           }
+        },
+        {
+          "type": "Dissolve",
+          "texture": "engine://particles/textures/arcane_crack_sweep",
+          "aligned": true,
+          "amount": {
+            "over_life": [
+              [
+                0,
+                0.98
+              ],
+              [
+                0.030434782608695657,
+                0.0
+              ],
+              [
+                1,
+                0.2
+              ]
+            ]
+          },
+          "edge_width": 0.04,
+          "edge_color": [
+            0.4,
+            0.6,
+            1.0
+          ],
+          "edge_nits": 60
         }
       ]
     }
