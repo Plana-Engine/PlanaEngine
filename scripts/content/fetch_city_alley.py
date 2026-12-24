@@ -49,6 +49,7 @@ from cc0_assets import (  # noqa: E402
 from downloads_directory import downloads_directory  # noqa: E402
 from fetch_material_samples import MATERIALS, OUTDOOR_SKY  # noqa: E402
 from format_json import write_canonical  # noqa: E402
+from material_library import PINS, Scan  # noqa: E402
 
 DOWNLOADS = downloads_directory() / "city_alley"
 MODELS_DIRECTORY = LOCAL_CONTENT / "models"
@@ -81,6 +82,7 @@ GROUND_MATERIALS = {
     "concrete": next(material.source for material in MATERIALS if material.name == "concrete"),
 }
 # fmt: on
+ASPHALT_SCAN = Scan("asphalt_02")  # The same files with the height map, which GROUND_MATERIALS has no place for.
 
 # glTF cannot say what these materials need: Poly Haven ships cut-out masks as separate files, and its previews show
 # glass opaque and lamps unlit. "cutout" is (base color, mask), "glass" an opacity, "glow" a lamp's nits. The
@@ -774,7 +776,8 @@ def cook_content(cooker):
         orm_file = write_maps(source, DOWNLOADS, directory / name)
         texture_sets[name] = [f"{name}/{file}" for file in ("base_color.jpg", "normal.jpg", orm_file)]
     cook(cooker, kit.write_kit(directory, texture_sets), "engine://models/city_alley_kit", "--compress-textures")
-    for name, path in city_alley_road.write_images(TEXTURES_DIRECTORY).items():
+    asphalt_height = DOWNLOADS / PINS[ASPHALT_SCAN.asset]["height"][0]
+    for name, path in city_alley_road.write_images(TEXTURES_DIRECTORY, asphalt_height).items():
         cook(cooker, path, f"{TEXTURES_KEY}/{name}", "--compress-textures")
     for name, path in city_alley_stains.write_images(TEXTURES_DIRECTORY).items():
         cook(cooker, path, f"{TEXTURES_KEY}/{name}")
@@ -796,7 +799,7 @@ def main():
     parser.add_argument("--scenes-only", action="store_true", help="write the scenes, keep the cooked models")
     args = parser.parse_args()
 
-    download_all([*MODELS.values(), *GROUND_MATERIALS.values(), OUTDOOR_SKY], DOWNLOADS)
+    download_all([*MODELS.values(), *GROUND_MATERIALS.values(), ASPHALT_SCAN, OUTDOOR_SKY], DOWNLOADS)
     if not args.scenes_only:
         cook_content(args.cooker or default_cooker())
     SCENES_DIRECTORY.mkdir(parents=True, exist_ok=True)
