@@ -129,7 +129,7 @@
           "parent": "node"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/icons/beam"
+          "image": "game://ui/ui_showcase/icons/moonlight"
         },
         "Node": {
           "height": "48px",
@@ -192,7 +192,7 @@
   ],
   "preview_item": {
     "current": true,
-    "icon": "game://ui/ui_showcase/icons/beam",
+    "icon": "game://ui/ui_showcase/icons/moonlight",
     "known": true,
     "left": "0px",
     "level": "1/3",

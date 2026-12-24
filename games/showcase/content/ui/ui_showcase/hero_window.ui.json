@@ -390,7 +390,7 @@
           "parent": "seal"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/seals/night"
+          "image": "game://ui/ui_showcase/seals/moon"
         },
         "Node": {
           "height": "176px",
@@ -585,7 +585,7 @@
           "margin_left": "12px"
         },
         "Text": {
-          "key": "element.night",
+          "key": "element.moon",
           "style": "hero_small"
         },
         "TextLayout": {
@@ -627,7 +627,7 @@
           "parent": "kind"
         },
         "Text": {
-          "key": "path.keeper",
+          "key": "path.guard",
           "style": "hero_small"
         },
         "TextLayout": {
@@ -1083,7 +1083,7 @@
           "margin_top": "6px"
         },
         "Text": {
-          "key": "hero_gear.keeper_lantern",
+          "key": "hero_gear.ember_lantern",
           "style": "hero_big"
         },
         "TextLayout": {
@@ -1213,7 +1213,7 @@
           "width": "520px"
         },
         "Text": {
-          "key": "hero_gear.keeper_lantern.note",
+          "key": "hero_gear.ember_lantern.note",
           "style": "hero_text"
         },
         "UiBind": {
@@ -1398,7 +1398,7 @@
           "parent": "skill_icon"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/icons/beam"
+          "image": "game://ui/ui_showcase/icons/moonlight"
         },
         "Node": {
           "height": "56px",
@@ -1424,7 +1424,7 @@
           "margin_top": "20px"
         },
         "Text": {
-          "key": "skill.mora_beam",
+          "key": "skill.mora_moonlight",
           "style": "hero_big"
         },
         "TextLayout": {
@@ -1500,7 +1500,7 @@
           "width": "520px"
         },
         "Text": {
-          "key": "skill.mora_beam.note",
+          "key": "skill.mora_moonlight.note",
           "style": "hero_text"
         },
         "UiBind": {
@@ -1805,7 +1805,7 @@
           "parent": "card"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/cards/keeper_lantern"
+          "image": "game://ui/ui_showcase/cards/ember_lantern"
         },
         "Node": {
           "height": "552px",

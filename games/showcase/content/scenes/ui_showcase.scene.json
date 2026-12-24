@@ -226,10 +226,10 @@
       }
     },
     {
-      "name": "PosterDeparturesPage",
+      "name": "PosterSchedulePage",
       "components": {
         "Prefab": {
-          "path": "game://prefabs/ui_showcase/poster_departures_page.prefab.json"
+          "path": "game://prefabs/ui_showcase/poster_schedule_page.prefab.json"
         },
         "Transform": {
           "position": [0.1, 2.12, 0.8],

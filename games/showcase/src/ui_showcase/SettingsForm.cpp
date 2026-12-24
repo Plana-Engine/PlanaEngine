@@ -37,7 +37,7 @@ void Reset(SettingsFormResource& Form, const SettingsFormComponent& Start) {
     Form.Effects = Start.Effects;
     Form.Subtitles = Start.Subtitles;
     Form.InvertLook = Start.InvertLook;
-    Form.CarrierName = Start.CarrierName.GetText();
+    Form.PlayerName = Start.PlayerName.GetText();
 }
 
 // Returns whether the message changed a value of the form.
@@ -52,7 +52,7 @@ bool ApplyChange(UpdateSettingsWorld& World, SettingsFormResource& Form, const g
     } else if (Message.Action == InvertAction) {
         Form.InvertLook = On;
     } else if (Message.Action == NameAction) {
-        Form.CarrierName = Message.Text;
+        Form.PlayerName = Message.Text;
     } else if (
         Message.Action == QualityAction && Message.Input >= 0.0f && static_cast<usize>(Message.Input) < Qualities.size()
     ) {
@@ -111,7 +111,7 @@ const core::TypeDescriptor& SettingsFormResource::DescribeType() {
             .Field("GraphicsQuality", &SettingsFormResource::GraphicsQuality)
             .Describe("Row of the dropdown: high, medium, low")
             .ReadOnly()
-            .Field("CarrierName", &SettingsFormResource::CarrierName)
+            .Field("PlayerName", &SettingsFormResource::PlayerName)
             .ReadOnly()
             .Field("Stamped", &SettingsFormResource::Stamped)
             .ReadOnly()
@@ -128,7 +128,7 @@ const core::TypeDescriptor& SettingsFormComponent::DescribeType() {
             .Field("Effects", &SettingsFormComponent::Effects)
             .Field("Subtitles", &SettingsFormComponent::Subtitles)
             .Field("InvertLook", &SettingsFormComponent::InvertLook)
-            .Field("CarrierName", &SettingsFormComponent::CarrierName)
+            .Field("PlayerName", &SettingsFormComponent::PlayerName)
             .Build();
     return Descriptor;
 }

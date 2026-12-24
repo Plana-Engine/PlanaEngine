@@ -2,10 +2,10 @@
   "schema_version": 5,
   "cancel_action": "ui_showcase.open_menu",
   "input_mode": "menu",
-  "screen": "poster_departures",
+  "screen": "poster_schedule",
   "entities": [
     {
-      "name": "poster_departures",
+      "name": "poster_schedule",
       "components": {
         "Node": {
           "height": "100%",
@@ -23,7 +23,7 @@
       "name": "back_word",
       "components": {
         "ChildOf": {
-          "parent": "poster_departures"
+          "parent": "poster_schedule"
         },
         "Node": {
           "left": "760px",
@@ -31,7 +31,7 @@
           "top": "-190px"
         },
         "Text": {
-          "key": "poster_departures.back_word",
+          "key": "poster_schedule.back_word",
           "style": "poster_back"
         },
         "TextLayout": {
@@ -49,7 +49,7 @@
       "name": "slab",
       "components": {
         "ChildOf": {
-          "parent": "poster_departures"
+          "parent": "poster_schedule"
         },
         "Node": {
           "height": "490px",
@@ -70,7 +70,7 @@
       "name": "title",
       "components": {
         "ChildOf": {
-          "parent": "poster_departures"
+          "parent": "poster_schedule"
         },
         "Node": {
           "left": "70px",
@@ -78,7 +78,7 @@
           "top": "16px"
         },
         "Text": {
-          "key": "poster_departures.title",
+          "key": "poster_schedule.title",
           "style": "poster_board_title"
         },
         "TextLayout": {
@@ -103,10 +103,10 @@
       }
     },
     {
-      "name": "boat",
+      "name": "emblem",
       "components": {
         "ChildOf": {
-          "parent": "poster_departures"
+          "parent": "poster_schedule"
         },
         "ImageNode": {
           "image": "game://ui/ui_showcase/items/lantern"
@@ -151,7 +151,7 @@
       "name": "board",
       "components": {
         "ChildOf": {
-          "parent": "poster_departures"
+          "parent": "poster_schedule"
         },
         "Node": {
           "border_radius_pixels": [10, 10, 10, 10],
@@ -205,7 +205,7 @@
           "width": "370px"
         },
         "Text": {
-          "key": "poster_departures.head_time",
+          "key": "poster_schedule.head_time",
           "style": "poster_head"
         },
         "TextLayout": {
@@ -223,7 +223,7 @@
           "width": "620px"
         },
         "Text": {
-          "key": "poster_departures.head_place",
+          "key": "poster_schedule.head_place",
           "style": "poster_head"
         },
         "TextLayout": {
@@ -232,7 +232,7 @@
       }
     },
     {
-      "name": "head_pier",
+      "name": "head_channel",
       "components": {
         "ChildOf": {
           "parent": "heads"
@@ -241,7 +241,7 @@
           "width": "160px"
         },
         "Text": {
-          "key": "poster_departures.head_pier",
+          "key": "poster_schedule.head_channel",
           "style": "poster_head"
         },
         "TextLayout": {
@@ -259,7 +259,7 @@
           "width": "370px"
         },
         "Text": {
-          "key": "poster_departures.head_remark",
+          "key": "poster_schedule.head_remark",
           "style": "poster_head"
         },
         "TextLayout": {
@@ -279,8 +279,8 @@
           "row_gap": "10px"
         },
         "UiList": {
-          "from": "Departures.rows",
-          "template": "game://ui/ui_showcase/poster_departures_row.ui.json"
+          "from": "Schedule.rows",
+          "template": "game://ui/ui_showcase/poster_schedule_row.ui.json"
         }
       }
     }

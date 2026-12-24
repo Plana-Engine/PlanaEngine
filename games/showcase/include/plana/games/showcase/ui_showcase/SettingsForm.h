@@ -30,7 +30,7 @@ struct SettingsFormResource {
     bool Subtitles = false;
     bool InvertLook = false;
     u32 GraphicsQuality = 0;
-    std::string CarrierName;
+    std::string PlayerName;
     bool Stamped = false;
     u32 StampPlays = 0;
 
@@ -42,7 +42,7 @@ struct SettingsFormComponent {
     f32 Effects = 0.0f;
     bool Subtitles = false;
     bool InvertLook = false;
-    core::StringId CarrierName;
+    core::StringId PlayerName;
 
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };

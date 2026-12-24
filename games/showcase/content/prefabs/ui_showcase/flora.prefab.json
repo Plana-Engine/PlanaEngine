@@ -14,13 +14,13 @@
         },
         "Hero": {
           "name": "flora",
-          "element": "bloom",
+          "element": "flower",
           "experience": 0.18,
-          "gear": "early_watch",
+          "gear": "still_watch",
           "level": 60,
           "max_level": 80,
           "order": 2,
-          "path": "courier",
+          "path": "heal",
           "skill_points": 4,
           "stars": 5,
           "lines": [
@@ -31,7 +31,7 @@
               "relaxed": 0.6
             },
             {
-              "name": "sea",
+              "name": "stars",
               "read_sec": 4.2,
               "relaxed": 0.3,
               "sad": 0.6
@@ -43,22 +43,22 @@
               "relaxed": 0.75
             },
             {
-              "name": "storm",
+              "name": "battle",
               "read_sec": 3.8,
               "sad": 0.7
             }
           ],
           "skills": [
             {
-              "name": "flora_letter",
-              "icon": "letter",
+              "name": "flora_breath",
+              "icon": "leaf",
               "level": 3,
               "max_level": 3,
               "place": [280.0, 690.0]
             },
             {
               "name": "flora_tailwind",
-              "after": "flora_letter",
+              "after": "flora_breath",
               "icon": "feather",
               "level": 1,
               "max_level": 3,
@@ -66,23 +66,23 @@
             },
             {
               "name": "flora_petals",
-              "after": "flora_letter",
+              "after": "flora_breath",
               "icon": "petal",
               "level": 2,
               "max_level": 3,
               "place": [410.0, 560.0]
             },
             {
-              "name": "flora_shortcut",
+              "name": "flora_scent",
               "after": "flora_tailwind",
-              "icon": "navigator",
+              "icon": "sparkle",
               "max_level": 1,
               "place": [80.0, 400.0]
             },
             {
-              "name": "flora_greeting",
-              "after": "flora_letter",
-              "icon": "bloom",
+              "name": "flora_cleanse",
+              "after": "flora_breath",
+              "icon": "drop",
               "level": 1,
               "max_level": 3,
               "place": [280.0, 430.0]
@@ -96,15 +96,15 @@
               "place": [480.0, 400.0]
             },
             {
-              "name": "flora_express",
-              "after": "flora_greeting",
-              "icon": "courier",
+              "name": "flora_cheer",
+              "after": "flora_cleanse",
+              "icon": "heart",
               "max_level": 3,
               "place": [280.0, 240.0]
             },
             {
               "name": "flora_fullbloom",
-              "after": "flora_express",
+              "after": "flora_cheer",
               "icon": "bloom",
               "max_level": 1,
               "place": [280.0, 80.0]
@@ -117,12 +117,12 @@
               "per_level": 29.0
             },
             {
-              "name": "strength",
+              "name": "mastery",
               "base": 74.0,
               "per_level": 2.1
             },
             {
-              "name": "guard",
+              "name": "defense",
               "base": 84.0,
               "per_level": 1.8
             },
@@ -131,7 +131,7 @@
               "base": 109.0
             },
             {
-              "name": "light",
+              "name": "attack",
               "base": 460.0,
               "per_level": 8.0
             }

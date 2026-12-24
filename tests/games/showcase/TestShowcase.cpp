@@ -16,10 +16,10 @@
 #include "plana/games/showcase/LevelMenu.h"
 #include "plana/games/showcase/ShowcaseModule.h"
 #include "plana/games/showcase/ui_showcase/Bag.h"
-#include "plana/games/showcase/ui_showcase/Departures.h"
 #include "plana/games/showcase/ui_showcase/Report.h"
 #include "plana/games/showcase/ui_showcase/Roster.h"
 #include "plana/games/showcase/ui_showcase/Scan.h"
+#include "plana/games/showcase/ui_showcase/Schedule.h"
 #include "plana/games/showcase/ui_showcase/SettingsForm.h"
 #include "plana/games/showcase/ui_showcase/Storage.h"
 #include "plana/games/showcase/ui_showcase/UiPages.h"
@@ -160,16 +160,16 @@ TEST_CASE("Showcase: the results count up line by line and end in one grade", "[
     CHECK_FALSE(Game.Shown<ReportResource>().GradeShown);
 }
 
-TEST_CASE("Showcase: the departure board flips to the boat that moved up", "[showcase][game_project]") {
+TEST_CASE("Showcase: the schedule board flips to the event that moved up", "[showcase][game_project]") {
     ShowcaseGame Game(UiLevel);
-    Game.OpenPage("departures"_id);
+    Game.OpenPage("schedule"_id);
     REQUIRE(Game.Engine.StepFrames(200) == 200u);
-    const std::string First = Game.Shown<DeparturesResource>().Rows.at(0).Place.at(0).Key;
-    const std::string Second = Game.Shown<DeparturesResource>().Rows.at(1).Place.at(0).Key;
-    CHECK(First == "place.harbour");
+    const std::string First = Game.Shown<ScheduleResource>().Rows.at(0).Event.at(0).Key;
+    const std::string Second = Game.Shown<ScheduleResource>().Rows.at(1).Event.at(0).Key;
+    CHECK(First == "event.world_boss");
     REQUIRE(Game.Engine.StepFrames(420) == 420u);
-    CHECK(Game.Shown<DeparturesResource>().Rows.at(0).Place.at(0).Key == Second);
-    CHECK(Game.Shown<DeparturesResource>().Rows.at(0).Place.at(0).FlapScale == core::Vec2{1.0f, 1.0f});
+    CHECK(Game.Shown<ScheduleResource>().Rows.at(0).Event.at(0).Key == Second);
+    CHECK(Game.Shown<ScheduleResource>().Rows.at(0).Event.at(0).FlapScale == core::Vec2{1.0f, 1.0f});
 }
 
 TEST_CASE("Showcase: the settings form stamps a saved form until a value changes", "[showcase][game_project]") {
@@ -183,7 +183,7 @@ TEST_CASE("Showcase: the settings form stamps a saved form until a value changes
     CHECK_FALSE(Game.Shown<SettingsFormResource>().Stamped);
     Game.Send({.Action = "ui_showcase.reset_settings"_id});
     CHECK(Game.Shown<SettingsFormResource>().MusicText == "60");
-    CHECK(Game.Shown<SettingsFormResource>().CarrierName == "하루");
+    CHECK(Game.Shown<SettingsFormResource>().PlayerName == "하루");
 }
 
 TEST_CASE("Showcase: dropping a thing on a drawer swaps the two drawers", "[showcase][game_project]") {

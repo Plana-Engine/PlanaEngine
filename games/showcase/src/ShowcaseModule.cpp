@@ -3,11 +3,11 @@
 #include "plana/gameplay/GameModule.h"
 #include "plana/games/showcase/LevelMenu.h"
 #include "plana/games/showcase/ui_showcase/Bag.h"
-#include "plana/games/showcase/ui_showcase/Departures.h"
 #include "plana/games/showcase/ui_showcase/Report.h"
 #include "plana/games/showcase/ui_showcase/Roster.h"
 #include "plana/games/showcase/ui_showcase/RosterStage.h"
 #include "plana/games/showcase/ui_showcase/Scan.h"
+#include "plana/games/showcase/ui_showcase/Schedule.h"
 #include "plana/games/showcase/ui_showcase/SettingsForm.h"
 #include "plana/games/showcase/ui_showcase/Storage.h"
 #include "plana/games/showcase/ui_showcase/UiPages.h"
@@ -18,7 +18,7 @@ namespace plana::games::showcase {
 void ShowcaseModule::OnRegisterComponents(gameplay::GameComponentRegistrar& Components) {
     RegisterLevelMenuComponents(Components);
     RegisterBagComponents(Components);
-    RegisterDeparturesComponents(Components);
+    RegisterScheduleComponents(Components);
     RegisterReportComponents(Components);
     RegisterRosterComponents(Components);
     RegisterRosterStageComponents(Components);
@@ -32,7 +32,7 @@ void ShowcaseModule::OnRegisterComponents(gameplay::GameComponentRegistrar& Comp
 void ShowcaseModule::OnRegisterSystems(gameplay::GameSystemRegistrar& Systems) {
     RegisterLevelMenuSystems(Systems);
     RegisterBagSystems(Systems);
-    RegisterDeparturesSystems(Systems);
+    RegisterScheduleSystems(Systems);
     RegisterReportSystems(Systems);
     RegisterRosterSystems(Systems);
     RegisterRosterStageSystems(Systems);

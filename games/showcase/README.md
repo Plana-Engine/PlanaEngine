@@ -15,14 +15,14 @@
 
 ## UI Showcase
 
-섬에 편지를 나르는 배달부의 마지막 배편이라는 한 가지 상황을 일곱 가지 스타일, 열두 화면으로 보여 줍니다.
+게임에 흔히 쓰는 화면을 일곱 가지 스타일, 열두 장으로 보여 줍니다.
 
 | 화면 (`content/ui/ui_showcase/`) | 스타일 | 볼 것 |
 | --- | --- | --- |
 | `poster_title` | 포스터 | 순서대로 들어오는 큰 글자, 반복 동작 |
 | `poster_gear` | 포스터 | 고를 때마다 다시 재생되는 이름과 그림 |
 | `poster_results` | 포스터 | 숫자 세기, 한 줄씩 나오는 목록, 도장처럼 찍히는 등급 |
-| `poster_departures` | 포스터 | 목록 안의 목록, 크기 바인딩으로 넘기는 플랩 |
+| `poster_schedule` | 포스터 | 목록 안의 목록, 크기 바인딩으로 넘기는 플랩 |
 | `minimal_title` | 미니멀 | 3D 장면 위의 타이틀, 화면마다 다른 카메라 |
 | `minimal_bag` | 미니멀 | 월드 위치에 붙은 이름표(Spatial UI) |
 | `document_bag` | 문서와 소품 | 게임 속 물건처럼 보이는 화면(Diegetic UI) |
@@ -55,7 +55,7 @@
   스타일을 바꾸는 일은 화면 파일만 바꾸는 일입니다.
 - 게임 값이 바뀔 때마다 동작을 다시 보여 주려면 횟수를 세는 필드(`Workbench.builds`, `Scan.hits`)를 `UiClip.play_count`에 바인딩합니다.
   화면을 열 때 재생하지 않으려면 `autoplay`를 끕니다.
-- 캐릭터의 능력치와 기술, 물건, 부품값, 배 시간표는 모두 프리팹의 컴포넌트 값입니다.
+- 캐릭터의 능력치와 기술, 물건, 부품값, 일정는 모두 프리팹의 컴포넌트 값입니다.
 - 캐릭터를 더하려면 `Hero` 프리팹과 무대 프리팹을 하나씩 만들고 문자열, 초상화, 애니메이션 그래프를 넣습니다.
 - 그래프에는 서 있는 상태와 `HeroGreeting.state_name`에 적은 인사 상태가 있어야 합니다.
 - 단추 그림은 `InputPrompt`가 고르므로 키보드와 패드 가운데 마지막에 쓴 쪽으로 바뀝니다.
@@ -65,5 +65,5 @@
 - `LevelMenu`가 첫 화면과 레벨 이동을 맡습니다.
 - `ui_showcase/UiPages`가 카메라 엔티티의 `UiPage`를 순서대로 세워 화면과 카메라를 함께 바꿉니다.
 - 화면 하나가 프리팹 하나(`content/prefabs/ui_showcase/<화면>_page.prefab.json`)이며, 그 화면의 카메라와 값(시간표, 물건 등)을 담습니다.
-- 나머지 `ui_showcase/` 파일은 화면 기능 하나씩입니다: `Bag`, `Report`, `Departures`, `SettingsForm`, `Storage`, `Scan`, `Roster`(캐릭터창), `RosterStage`(그 카메라와 표정과 인사), `Workbench`.
+- 나머지 `ui_showcase/` 파일은 화면 기능 하나씩입니다: `Bag`, `Report`, `Schedule`, `SettingsForm`, `Storage`, `Scan`, `Roster`(캐릭터창), `RosterStage`(그 카메라와 표정과 인사), `Workbench`.
 - 폰트(`content/ui/fonts/`)는 모두 SIL OFL 1.1, 아이콘은 Phosphor(MIT), 모델은 Poly Haven과 VRoid의 CC0이며 각 폴더의 `LICENSE.txt`에 적혀 있습니다.

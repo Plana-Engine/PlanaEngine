@@ -1,4 +1,4 @@
-#include "plana/games/showcase/ui_showcase/Departures.h"
+#include "plana/games/showcase/ui_showcase/Schedule.h"
 
 #include <algorithm>
 #include <cmath>
@@ -13,12 +13,12 @@ namespace plana::games::showcase {
 
 namespace {
 
-constexpr core::StringId DeparturesPage = "departures"_id;
+constexpr core::StringId SchedulePage = "schedule"_id;
 constexpr u32 DigitFlaps = 10;
 
-using UpdateDeparturesWorld = gameplay::GameWorld<
-    world::Reads<UiPagesResource, DepartureComponent, DepartureBoardComponent>,
-    world::Writes<DeparturesResource>>;
+using UpdateScheduleWorld = gameplay::GameWorld<
+    world::Reads<UiPagesResource, ScheduledEventComponent, ScheduleBoardComponent>,
+    world::Writes<ScheduleResource>>;
 
 struct TurningFlap {
     u32 Shown = 0;
@@ -46,9 +46,9 @@ struct TurningFlap {
 }
 
 struct RowTurn {
-    const DepartureBoardComponent& Board;
-    const DepartureComponent& Before;
-    const DepartureComponent& Now;
+    const ScheduleBoardComponent& Board;
+    const ScheduledEventComponent& Before;
+    const ScheduledEventComponent& Now;
     f32 Sec = 0.0f;
 
     [[nodiscard]] FlapItem Digit(u32 From, u32 To) const {
@@ -67,35 +67,35 @@ struct RowTurn {
         return FlapItem{.Key = std::format("{}.{}", Prefix, Words[Flap.Shown].GetText()), .FlapScale = Flap.Scale};
     }
 
-    [[nodiscard]] DepartureItem Row() const {
-        DepartureItem Item;
+    [[nodiscard]] ScheduleItem Row() const {
+        ScheduleItem Item;
         for (usize Place = 0; Place < std::min(Before.Time.size(), Now.Time.size()); ++Place) {
             Item.Digits.push_back(
                 Digit(static_cast<u32>(Before.Time[Place] - '0'), static_cast<u32>(Now.Time[Place] - '0'))
             );
         }
-        Item.Place.push_back(Word("place", Board.Places, Before.Place, Now.Place));
-        Item.Pier.push_back(Digit(Before.Pier, Now.Pier));
+        Item.Event.push_back(Word("event", Board.Events, Before.Event, Now.Event));
+        Item.Channel.push_back(Digit(Before.Channel, Now.Channel));
         Item.Remark.push_back(Word("remark", Board.Remarks, Before.Remark, Now.Remark));
         return Item;
     }
 };
 
-void UpdateDepartures(UpdateDeparturesWorld& World) {
-    DeparturesResource& Shown = World.GetResource<DeparturesResource>();
+void UpdateSchedule(UpdateScheduleWorld& World) {
+    ScheduleResource& Shown = World.GetResource<ScheduleResource>();
     const UiPagesResource& UiPages = World.GetResource<UiPagesResource>();
-    const world::EntityId Entity = World.Find<DepartureBoardComponent>();
-    if (UiPages.Title != DeparturesPage || !Entity.IsValid()) {
+    const world::EntityId Entity = World.Find<ScheduleBoardComponent>();
+    if (UiPages.Title != SchedulePage || !Entity.IsValid()) {
         return;
     }
-    const DepartureBoardComponent& Board = World.Get<DepartureBoardComponent>(Entity);
-    std::vector<DepartureComponent> Boats;
-    World.Each<DepartureComponent>([&](world::EntityId /*Entity*/, const DepartureComponent& Boat) {
-        Boats.push_back(Boat);
+    const ScheduleBoardComponent& Board = World.Get<ScheduleBoardComponent>(Entity);
+    std::vector<ScheduledEventComponent> Events;
+    World.Each<ScheduledEventComponent>([&](world::EntityId /*Entity*/, const ScheduledEventComponent& Event) {
+        Events.push_back(Event);
     });
-    std::ranges::sort(Boats, {}, &DepartureComponent::Order);
+    std::ranges::sort(Events, {}, &ScheduledEventComponent::Order);
     Shown.Rows.clear();
-    if (Boats.empty() || Board.Places.empty() || Board.Remarks.empty() || Board.StaySec <= 0.0f) {
+    if (Events.empty() || Board.Events.empty() || Board.Remarks.empty() || Board.StaySec <= 0.0f) {
         return;
     }
     const f32 Turns = std::floor(UiPages.OpenSec / Board.StaySec);
@@ -104,8 +104,8 @@ void UpdateDepartures(UpdateDeparturesWorld& World) {
     for (u32 Row = 0; Row < Board.Rows; ++Row) {
         const RowTurn Turn{
             .Board = Board,
-            .Before = Boats[(Row + Gone + Boats.size() - 1) % Boats.size()],
-            .Now = Boats[(Row + Gone) % Boats.size()],
+            .Before = Events[(Row + Gone + Events.size() - 1) % Events.size()],
+            .Now = Events[(Row + Gone) % Events.size()],
             .Sec = TurnSec - (static_cast<f32>(Row) * Board.RowDelaySec),
         };
         Shown.Rows.push_back(Turn.Row());
@@ -114,34 +114,34 @@ void UpdateDepartures(UpdateDeparturesWorld& World) {
 
 }  // namespace
 
-const core::TypeDescriptor& DepartureComponent::DescribeType() {
+const core::TypeDescriptor& ScheduledEventComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<DepartureComponent>("UI showcase: a boat on the board")
-            .Field("Order", &DepartureComponent::Order)
-            .Field("Time", &DepartureComponent::Time)
+        core::TypeBuilder<ScheduledEventComponent>("UI showcase: an event on the board")
+            .Field("Order", &ScheduledEventComponent::Order)
+            .Field("Time", &ScheduledEventComponent::Time)
             .Describe("Four digits")
-            .Field("Place", &DepartureComponent::Place)
-            .Describe("Its text is the key place.<Place>")
-            .Field("Pier", &DepartureComponent::Pier)
-            .Field("Remark", &DepartureComponent::Remark)
+            .Field("Event", &ScheduledEventComponent::Event)
+            .Describe("Its text is the key event.<Event>")
+            .Field("Channel", &ScheduledEventComponent::Channel)
+            .Field("Remark", &ScheduledEventComponent::Remark)
             .Describe("Its text is the key remark.<Remark>")
             .Build();
     return Descriptor;
 }
 
-const core::TypeDescriptor& DepartureBoardComponent::DescribeType() {
+const core::TypeDescriptor& ScheduleBoardComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<DepartureBoardComponent>("UI showcase: how the split-flap board turns")
-            .Field("Rows", &DepartureBoardComponent::Rows)
-            .Field("FlapSec", &DepartureBoardComponent::FlapSec)
+        core::TypeBuilder<ScheduleBoardComponent>("UI showcase: how the split-flap board turns")
+            .Field("Rows", &ScheduleBoardComponent::Rows)
+            .Field("FlapSec", &ScheduleBoardComponent::FlapSec)
             .Describe("One flap")
-            .Field("RowDelaySec", &DepartureBoardComponent::RowDelaySec)
+            .Field("RowDelaySec", &ScheduleBoardComponent::RowDelaySec)
             .Describe("How much later each row starts")
-            .Field("StaySec", &DepartureBoardComponent::StaySec)
-            .Describe("Until the first boat leaves and the others move up")
-            .Field("Places", &DepartureBoardComponent::Places)
+            .Field("StaySec", &ScheduleBoardComponent::StaySec)
+            .Describe("Until the first event leaves and the others move up")
+            .Field("Events", &ScheduleBoardComponent::Events)
             .Describe("In the order their flaps hang")
-            .Field("Remarks", &DepartureBoardComponent::Remarks)
+            .Field("Remarks", &ScheduleBoardComponent::Remarks)
             .Build();
     return Descriptor;
 }
@@ -157,35 +157,35 @@ const core::TypeDescriptor& FlapItem::DescribeType() {
     return Descriptor;
 }
 
-const core::TypeDescriptor& DepartureItem::DescribeType() {
-    static const core::TypeDescriptor Descriptor = core::TypeBuilder<DepartureItem>("UI showcase: a row of the board")
-                                                       .Field("Digits", &DepartureItem::Digits)
-                                                       .Field("Place", &DepartureItem::Place)
-                                                       .Field("Pier", &DepartureItem::Pier)
-                                                       .Field("Remark", &DepartureItem::Remark)
+const core::TypeDescriptor& ScheduleItem::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<ScheduleItem>("UI showcase: a row of the board")
+                                                       .Field("Digits", &ScheduleItem::Digits)
+                                                       .Field("Event", &ScheduleItem::Event)
+                                                       .Field("Channel", &ScheduleItem::Channel)
+                                                       .Field("Remark", &ScheduleItem::Remark)
                                                        .Build();
     return Descriptor;
 }
 
-const core::TypeDescriptor& DeparturesResource::DescribeType() {
+const core::TypeDescriptor& ScheduleResource::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<DeparturesResource>("UI showcase: the board as it hangs now")
-            .Field("Rows", &DeparturesResource::Rows)
+        core::TypeBuilder<ScheduleResource>("UI showcase: the board as it hangs now")
+            .Field("Rows", &ScheduleResource::Rows)
             .ReadOnly()
             .Build();
     return Descriptor;
 }
 
-void RegisterDeparturesComponents(gameplay::GameComponentRegistrar& Components) {
-    Components.RegisterComponent<DepartureComponent>();
-    Components.RegisterComponent<DepartureBoardComponent>();
-    Components.RegisterGameResource<DeparturesResource>();
+void RegisterScheduleComponents(gameplay::GameComponentRegistrar& Components) {
+    Components.RegisterComponent<ScheduledEventComponent>();
+    Components.RegisterComponent<ScheduleBoardComponent>();
+    Components.RegisterGameResource<ScheduleResource>();
 }
 
-void RegisterDeparturesSystems(gameplay::GameSystemRegistrar& Systems) {
+void RegisterScheduleSystems(gameplay::GameSystemRegistrar& Systems) {
     Systems.Add(
-        {.Name = "showcase.update_departures", .Stage = world::SystemStage::Gameplay, .After = {"showcase.turn_page"}},
-        UpdateDepartures
+        {.Name = "showcase.update_schedule", .Stage = world::SystemStage::Gameplay, .After = {"showcase.turn_page"}},
+        UpdateSchedule
     );
 }
 

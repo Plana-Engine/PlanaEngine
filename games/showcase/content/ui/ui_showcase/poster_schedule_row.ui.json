@@ -1,9 +1,9 @@
 {
   "schema_version": 5,
-  "screen": "poster_departures_row",
+  "screen": "poster_schedule_row",
   "entities": [
     {
-      "name": "poster_departures_row",
+      "name": "poster_schedule_row",
       "components": {
         "Node": {}
       }
@@ -12,7 +12,7 @@
       "name": "digits",
       "components": {
         "ChildOf": {
-          "parent": "poster_departures_row"
+          "parent": "poster_schedule_row"
         },
         "Node": {
           "column_gap": "8px",
@@ -26,31 +26,31 @@
       }
     },
     {
-      "name": "place",
+      "name": "event",
       "components": {
         "ChildOf": {
-          "parent": "poster_departures_row"
+          "parent": "poster_schedule_row"
         },
         "Node": {
           "width": "620px"
         },
         "UiList": {
-          "from": "item.place",
-          "template": "game://ui/ui_showcase/flap_place.ui.json"
+          "from": "item.event",
+          "template": "game://ui/ui_showcase/flap_event.ui.json"
         }
       }
     },
     {
-      "name": "pier",
+      "name": "channel",
       "components": {
         "ChildOf": {
-          "parent": "poster_departures_row"
+          "parent": "poster_schedule_row"
         },
         "Node": {
           "width": "160px"
         },
         "UiList": {
-          "from": "item.pier",
+          "from": "item.channel",
           "template": "game://ui/ui_showcase/flap_digit.ui.json"
         }
       }
@@ -59,7 +59,7 @@
       "name": "remark",
       "components": {
         "ChildOf": {
-          "parent": "poster_departures_row"
+          "parent": "poster_schedule_row"
         },
         "Node": {
           "width": "370px"
@@ -72,6 +72,13 @@
     }
   ],
   "preview_item": {
+    "channel": [
+      {
+        "digit": "7",
+        "flap_scale": [1, 1],
+        "key": "board.digit"
+      }
+    ],
     "digits": [
       {
         "digit": "7",
@@ -94,25 +101,18 @@
         "key": "board.digit"
       }
     ],
-    "pier": [
-      {
-        "digit": "7",
-        "flap_scale": [1, 1],
-        "key": "board.digit"
-      }
-    ],
-    "place": [
+    "event": [
       {
         "digit": "",
         "flap_scale": [1, 1],
-        "key": "place.gull"
+        "key": "event.dragon_hunt"
       }
     ],
     "remark": [
       {
         "digit": "",
         "flap_scale": [1, 1],
-        "key": "remark.on_time"
+        "key": "remark.planned"
       }
     ]
   }

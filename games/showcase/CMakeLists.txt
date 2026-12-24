@@ -2,7 +2,7 @@ add_library(plana_showcase_lib STATIC
     src/ShowcaseModule.cpp
     src/LevelMenu.cpp
     src/ui_showcase/Bag.cpp
-    src/ui_showcase/Departures.cpp
+    src/ui_showcase/Schedule.cpp
     src/ui_showcase/Numbers.cpp
     src/ui_showcase/Report.cpp
     src/ui_showcase/Roster.cpp

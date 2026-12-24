@@ -1,10 +1,10 @@
 {
   "schema_version": 5,
   "required_game_module": "showcase",
-  "scene_name": "poster_departures_page",
+  "scene_name": "poster_schedule_page",
   "entities": [
     {
-      "name": "PosterDeparturesPage",
+      "name": "PosterSchedulePage",
       "components": {
         "Transform": {},
         "Camera": {
@@ -28,23 +28,23 @@
         },
         "UiPage": {
           "order": 3,
-          "screen": "game://ui/ui_showcase/poster_departures.ui.json",
+          "screen": "game://ui/ui_showcase/poster_schedule.ui.json",
           "style": "poster",
-          "title": "departures"
+          "title": "schedule"
         }
       }
     },
     {
-      "name": "DepartureBoard",
+      "name": "ScheduleBoard",
       "components": {
         "Transform": {},
         "ChildOf": {
-          "parent": "PosterDeparturesPage"
+          "parent": "PosterSchedulePage"
         },
-        "DepartureBoard": {
+        "ScheduleBoard": {
+          "events": ["dragon_hunt", "arena", "supply_drop", "guild_war", "meteor_shower", "bounty", "world_boss"],
           "flap_sec": 0.09,
-          "places": ["gull", "lighthouse", "salt", "camellia", "whale", "pine", "harbour"],
-          "remarks": ["on_time", "boarding", "last_call", "delayed", "fog"],
+          "remarks": ["planned", "open", "soon", "delayed", "full"],
           "row_delay_sec": 0.22,
           "rows": 6,
           "stay_sec": 7.0
@@ -52,145 +52,145 @@
       }
     },
     {
-      "name": "Boat0640",
+      "name": "Event0640",
       "components": {
         "Transform": {},
         "ChildOf": {
-          "parent": "PosterDeparturesPage"
+          "parent": "PosterSchedulePage"
         },
-        "Departure": {
+        "ScheduledEvent": {
+          "channel": 1,
+          "event": "world_boss",
           "order": 0,
-          "pier": 1,
-          "place": "harbour",
-          "remark": "last_call",
+          "remark": "soon",
           "time": "0640"
         }
       }
     },
     {
-      "name": "Boat0715",
+      "name": "Event0715",
       "components": {
         "Transform": {},
         "ChildOf": {
-          "parent": "PosterDeparturesPage"
+          "parent": "PosterSchedulePage"
         },
-        "Departure": {
+        "ScheduledEvent": {
+          "channel": 3,
+          "event": "dragon_hunt",
           "order": 1,
-          "pier": 3,
-          "place": "gull",
-          "remark": "boarding",
+          "remark": "open",
           "time": "0715"
         }
       }
     },
     {
-      "name": "Boat0750",
+      "name": "Event0750",
       "components": {
         "Transform": {},
         "ChildOf": {
-          "parent": "PosterDeparturesPage"
+          "parent": "PosterSchedulePage"
         },
-        "Departure": {
+        "ScheduledEvent": {
+          "channel": 2,
+          "event": "arena",
           "order": 2,
-          "pier": 2,
-          "place": "lighthouse",
-          "remark": "on_time",
+          "remark": "planned",
           "time": "0750"
         }
       }
     },
     {
-      "name": "Boat0830",
+      "name": "Event0830",
       "components": {
         "Transform": {},
         "ChildOf": {
-          "parent": "PosterDeparturesPage"
+          "parent": "PosterSchedulePage"
         },
-        "Departure": {
+        "ScheduledEvent": {
+          "channel": 5,
+          "event": "supply_drop",
           "order": 3,
-          "pier": 5,
-          "place": "salt",
-          "remark": "on_time",
+          "remark": "planned",
           "time": "0830"
         }
       }
     },
     {
-      "name": "Boat0905",
+      "name": "Event0905",
       "components": {
         "Transform": {},
         "ChildOf": {
-          "parent": "PosterDeparturesPage"
+          "parent": "PosterSchedulePage"
         },
-        "Departure": {
+        "ScheduledEvent": {
+          "channel": 1,
+          "event": "guild_war",
           "order": 4,
-          "pier": 1,
-          "place": "camellia",
           "remark": "delayed",
           "time": "0905"
         }
       }
     },
     {
-      "name": "Boat0940",
+      "name": "Event0940",
       "components": {
         "Transform": {},
         "ChildOf": {
-          "parent": "PosterDeparturesPage"
+          "parent": "PosterSchedulePage"
         },
-        "Departure": {
+        "ScheduledEvent": {
+          "channel": 4,
+          "event": "meteor_shower",
           "order": 5,
-          "pier": 4,
-          "place": "whale",
-          "remark": "on_time",
+          "remark": "planned",
           "time": "0940"
         }
       }
     },
     {
-      "name": "Boat1020",
+      "name": "Event1020",
       "components": {
         "Transform": {},
         "ChildOf": {
-          "parent": "PosterDeparturesPage"
+          "parent": "PosterSchedulePage"
         },
-        "Departure": {
+        "ScheduledEvent": {
+          "channel": 2,
+          "event": "bounty",
           "order": 6,
-          "pier": 2,
-          "place": "pine",
-          "remark": "fog",
+          "remark": "full",
           "time": "1020"
         }
       }
     },
     {
-      "name": "Boat1115",
+      "name": "Event1115",
       "components": {
         "Transform": {},
         "ChildOf": {
-          "parent": "PosterDeparturesPage"
+          "parent": "PosterSchedulePage"
         },
-        "Departure": {
+        "ScheduledEvent": {
+          "channel": 3,
+          "event": "dragon_hunt",
           "order": 7,
-          "pier": 3,
-          "place": "gull",
-          "remark": "on_time",
+          "remark": "planned",
           "time": "1115"
         }
       }
     },
     {
-      "name": "Boat1240",
+      "name": "Event1240",
       "components": {
         "Transform": {},
         "ChildOf": {
-          "parent": "PosterDeparturesPage"
+          "parent": "PosterSchedulePage"
         },
-        "Departure": {
+        "ScheduledEvent": {
+          "channel": 5,
+          "event": "supply_drop",
           "order": 8,
-          "pier": 5,
-          "place": "salt",
-          "remark": "on_time",
+          "remark": "planned",
           "time": "1240"
         }
       }

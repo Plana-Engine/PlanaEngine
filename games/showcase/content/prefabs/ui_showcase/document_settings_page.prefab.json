@@ -42,10 +42,10 @@
           "parent": "DocumentSettingsPage"
         },
         "SettingsForm": {
-          "carrier_name": "하루",
           "effects": 80.0,
           "invert_look": false,
           "music": 60.0,
+          "player_name": "하루",
           "subtitles": true
         }
       }

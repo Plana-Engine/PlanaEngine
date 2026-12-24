@@ -904,7 +904,7 @@
         "UiBind": {
           "bindings": [
             {
-              "from": "SettingsForm.carrier_name",
+              "from": "SettingsForm.player_name",
               "to": "TextInput.text"
             }
           ]

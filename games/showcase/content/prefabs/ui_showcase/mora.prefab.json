@@ -14,13 +14,13 @@
         },
         "Hero": {
           "name": "mora",
-          "element": "night",
+          "element": "moon",
           "experience": 0.42,
-          "gear": "keeper_lantern",
+          "gear": "ember_lantern",
           "level": 63,
           "max_level": 80,
           "order": 0,
-          "path": "keeper",
+          "path": "guard",
           "skill_points": 3,
           "stars": 5,
           "lines": [
@@ -30,7 +30,7 @@
               "relaxed": 0.5
             },
             {
-              "name": "sea",
+              "name": "stars",
               "read_sec": 4.6,
               "relaxed": 0.7,
               "sad": 0.25
@@ -42,7 +42,7 @@
               "relaxed": 0.75
             },
             {
-              "name": "storm",
+              "name": "battle",
               "read_sec": 4.0,
               "sad": 0.1,
               "surprised": 0.45
@@ -50,60 +50,60 @@
           ],
           "skills": [
             {
-              "name": "mora_beam",
-              "icon": "beam",
+              "name": "mora_moonlight",
+              "icon": "moonlight",
               "level": 3,
               "max_level": 3,
               "place": [280.0, 690.0]
             },
             {
               "name": "mora_longnight",
-              "after": "mora_beam",
-              "icon": "night",
+              "after": "mora_moonlight",
+              "icon": "shield",
               "level": 2,
               "max_level": 3,
               "place": [150.0, 560.0]
             },
             {
-              "name": "mora_fogwall",
-              "after": "mora_beam",
+              "name": "mora_veil",
+              "after": "mora_moonlight",
               "icon": "fog",
               "level": 1,
               "max_level": 3,
               "place": [410.0, 560.0]
             },
             {
-              "name": "mora_watch",
+              "name": "mora_vigil",
               "after": "mora_longnight",
-              "icon": "watcher",
+              "icon": "eye",
               "level": 1,
               "max_level": 1,
               "place": [80.0, 400.0]
             },
             {
-              "name": "mora_signal",
-              "after": "mora_beam",
-              "icon": "signal",
+              "name": "mora_triple",
+              "after": "mora_moonlight",
+              "icon": "star4",
               "max_level": 3,
               "place": [280.0, 430.0]
             },
             {
-              "name": "mora_anchorage",
-              "after": "mora_fogwall",
-              "icon": "anchor",
+              "name": "mora_stance",
+              "after": "mora_veil",
+              "icon": "stance",
               "max_level": 1,
               "place": [480.0, 400.0]
             },
             {
-              "name": "mora_lighthouse",
-              "after": "mora_signal",
-              "icon": "lamp",
+              "name": "mora_undying",
+              "after": "mora_triple",
+              "icon": "flame",
               "max_level": 3,
               "place": [280.0, 240.0]
             },
             {
               "name": "mora_dawn",
-              "after": "mora_lighthouse",
+              "after": "mora_undying",
               "icon": "sunrise",
               "max_level": 1,
               "place": [280.0, 80.0]
@@ -116,12 +116,12 @@
               "per_level": 32.0
             },
             {
-              "name": "strength",
+              "name": "mastery",
               "base": 82.0,
               "per_level": 2.4
             },
             {
-              "name": "guard",
+              "name": "defense",
               "base": 96.0,
               "per_level": 2.1
             },
@@ -130,7 +130,7 @@
               "base": 101.0
             },
             {
-              "name": "light",
+              "name": "attack",
               "base": 540.0,
               "per_level": 9.0
             }

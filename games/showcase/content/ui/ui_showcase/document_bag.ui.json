@@ -81,7 +81,7 @@
       }
     },
     {
-      "name": "tab_mail",
+      "name": "tab_gear",
       "components": {
         "ChildOf": {
           "parent": "stack"
@@ -92,7 +92,7 @@
           "top": "102px"
         },
         "Text": {
-          "key": "document_bag.tab_mail",
+          "key": "document_bag.tab_gear",
           "style": "doc_tab"
         },
         "TextLayout": {

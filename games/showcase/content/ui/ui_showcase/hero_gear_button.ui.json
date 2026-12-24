@@ -34,7 +34,7 @@
           "parent": "hero_gear_button"
         },
         "ImageNode": {
-          "image": "game://ui/ui_showcase/cards/keeper_lantern"
+          "image": "game://ui/ui_showcase/cards/ember_lantern"
         },
         "Node": {
           "height": "158px",
@@ -129,7 +129,7 @@
     "current": true,
     "held": true,
     "holder": "game://ui/ui_showcase/heroes/mora",
-    "name_key": "hero_gear.keeper_lantern",
-    "picture": "game://ui/ui_showcase/cards/keeper_lantern"
+    "name_key": "hero_gear.ember_lantern",
+    "picture": "game://ui/ui_showcase/cards/ember_lantern"
   }
 }

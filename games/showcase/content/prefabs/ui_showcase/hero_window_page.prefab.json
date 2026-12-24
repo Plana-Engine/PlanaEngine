@@ -80,7 +80,7 @@
       }
     },
     {
-      "name": "GearKeeperLantern",
+      "name": "GearEmberLantern",
       "components": {
         "Transform": {},
         "ChildOf": {
@@ -88,15 +88,15 @@
         },
         "HeroGear": {
           "amount": 148.0,
-          "kind": "keeper_lantern",
+          "kind": "ember_lantern",
           "order": 0,
           "stars": 5,
-          "stat": "light"
+          "stat": "attack"
         }
       }
     },
     {
-      "name": "GearFogCompass",
+      "name": "GearStarCompass",
       "components": {
         "Transform": {},
         "ChildOf": {
@@ -104,7 +104,7 @@
         },
         "HeroGear": {
           "amount": 12.0,
-          "kind": "fog_compass",
+          "kind": "star_compass",
           "order": 1,
           "stars": 5,
           "stat": "speed"
@@ -112,7 +112,7 @@
       }
     },
     {
-      "name": "GearEarlyWatch",
+      "name": "GearStillWatch",
       "components": {
         "Transform": {},
         "ChildOf": {
@@ -120,10 +120,10 @@
         },
         "HeroGear": {
           "amount": 36.0,
-          "kind": "early_watch",
+          "kind": "still_watch",
           "order": 2,
           "stars": 4,
-          "stat": "strength"
+          "stat": "mastery"
         }
       }
     },
@@ -139,7 +139,7 @@
           "kind": "far_glass",
           "order": 3,
           "stars": 4,
-          "stat": "light"
+          "stat": "attack"
         }
       }
     }

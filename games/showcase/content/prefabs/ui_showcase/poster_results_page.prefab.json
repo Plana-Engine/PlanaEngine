@@ -49,15 +49,15 @@
           "score": 128400,
           "lines": [
             {
-              "name": "letters",
+              "name": "enemies",
               "amount": 62
             },
             {
-              "name": "parcels",
+              "name": "chests",
               "amount": 9
             },
             {
-              "name": "islands",
+              "name": "regions",
               "amount": 7
             },
             {
@@ -66,7 +66,7 @@
               "record": true
             },
             {
-              "name": "thanks",
+              "name": "combo",
               "amount": 31
             }
           ]

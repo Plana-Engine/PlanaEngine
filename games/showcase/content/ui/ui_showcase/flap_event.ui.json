@@ -1,9 +1,9 @@
 {
   "schema_version": 5,
-  "screen": "flap_place",
+  "screen": "flap_event",
   "entities": [
     {
-      "name": "flap_place",
+      "name": "flap_event",
       "components": {
         "Node": {
           "align_items": "Center",
@@ -22,7 +22,7 @@
       "components": {
         "UiTransform": {},
         "ChildOf": {
-          "parent": "flap_place"
+          "parent": "flap_event"
         },
         "Node": {
           "align_items": "Center",
@@ -55,7 +55,7 @@
           "parent": "leaf"
         },
         "Text": {
-          "key": "place.gull",
+          "key": "event.dragon_hunt",
           "style": "poster_flap_yellow",
           "args": {
             "digit": ""
@@ -82,7 +82,7 @@
       "name": "hinge",
       "components": {
         "ChildOf": {
-          "parent": "flap_place"
+          "parent": "flap_event"
         },
         "Node": {
           "height": "2px",
@@ -100,6 +100,6 @@
   "preview_item": {
     "digit": "",
     "flap_scale": [1, 1],
-    "key": "place.gull"
+    "key": "event.dragon_hunt"
   }
 }

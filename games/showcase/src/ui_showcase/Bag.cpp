@@ -92,7 +92,7 @@ void UpdateBag(UpdateBagWorld& World) {
 
 const core::TypeDescriptor& BagItemComponent::DescribeType() {
     static const core::TypeDescriptor Descriptor =
-        core::TypeBuilder<BagItemComponent>("UI showcase: a thing the carrier has with them")
+        core::TypeBuilder<BagItemComponent>("UI showcase: a thing the player carries")
             .Requires<world::TransformComponent>()
             .Field("Order", &BagItemComponent::Order)
             .Describe("Place in the list, from 0")

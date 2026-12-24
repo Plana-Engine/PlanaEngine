@@ -16,14 +16,14 @@ Gameplay showcase.light_bench
 Gameplay showcase.turn_page
 Gameplay showcase.update_bag
     <- showcase.film_hero (reads Transform)
-Gameplay showcase.update_departures
-    <- showcase.turn_page (After in showcase.update_departures)
 Gameplay showcase.update_report
     <- showcase.turn_page (After in showcase.update_report)
 Gameplay showcase.update_roster
     <- showcase.turn_page (After in showcase.update_roster)
 Gameplay showcase.update_scan
     <- gameplay.camera_rig (After in showcase.update_scan)
+Gameplay showcase.update_schedule
+    <- showcase.turn_page (After in showcase.update_schedule)
 Gameplay showcase.update_settings
 Gameplay showcase.update_storage
 Gameplay showcase.update_workbench
