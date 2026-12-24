@@ -20,6 +20,7 @@ The older `claude/next-bundle-a`, `-b` and `-c` hold the same commits on ed4af1a
 | `claude/next-main2-e` | Bundle E, on D: `8ed99b376` the cross streets go on between houses and end at a house (alley content only) |
 | `claude/next-main2-f` | Bundle F, on E: `c4f7d6806` contrast and dithering, `4e2de8268` GPU time of every pass. Goes into pull request B. **Its goldens wait for the owner, see round 29.** |
 | `claude/next-main2-g` | Bundle G, on F: `78129d211` solid shadow casters without a fragment shader. Pull request B. Needs nothing from F, so it can go in without it. |
+| `claude/next-main2-h` | Bundle H, on G: `b2147da65` rough reflections without the outermost tenth of the lobe. Pull request B. Needs nothing from F or G. |
 
 Four pull requests, not five (coordinator, 2026-12-24 17:05 UTC), on new branches made when the bundles are ported:
 
@@ -351,3 +352,17 @@ Left out: sun maps of 1024 while the sun is traced.
 It saves 0.16 ms, but glass highlights and toon characters read the
 maps, and both get coarser.
 Casters smaller than 2 or 4 texels: no time saved.
+
+## Round 31: dots in rough reflections
+
+`SampledLobeShare` 0.9 in `ScreenReflections.slang`.
+Noise of the night walk (`r17noise.py`, rms of 255), before and after:
+road 1.66 and 1.44, puddle 1.94 and 1.53, wet spot 2.69 and 2.05.
+Brightness at most 1 % lower.
+Day walk: noise equal or a little lower, the road 3 % brighter.
+No GPU time.
+0.7 gets 1.11, 1.26 and 1.76, but shortens the reflections visibly, so it stays out.
+`r31films.sh` films the variants all at once: 5 minutes for six films instead of 6 each.
+Films need an engine built with `ScreenReflectionQuality::High` as the default in `RenderSettings.h`; never commit that.
+
+Lavapipe on `b2147da65`: the same 6 golden failures as F, nothing new.

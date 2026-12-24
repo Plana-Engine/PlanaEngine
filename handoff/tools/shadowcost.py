@@ -16,5 +16,5 @@ try:
     for _ in range(12): call("sim_step",{"frames":8}); S.append(c.passes(call("perf_inspect",{}),{}))
     m={q:st.median(x.get(q,0) for x in S) for q in S[-1]}
     call("render_capture",{"path":f"capture/s.png"}); f=max(glob.glob("**/captures/s.png",recursive=True),key=os.path.getmtime); Image.open(f).convert("RGB").save(f"scratch/rounds/rank/sh_{d}_{k}.png")
-    print(d,k,"all %.2f csm %.3f local %.3f prepass %.3f lit %.3f"%(sum(m.values()),sum(x for q,x in m.items() if q.startswith("Csm")),m.get("LocalShadowAtlasPass",0),m["DepthStencilPrepass"],m["HdrPbrAndSkyboxPass"]),flush=True)
+    print(d,k,"all %.2f csm %.3f local %.3f prepass %.3f lit %.3f trace %.3f resolve %.3f"%(sum(m.values()),sum(x for q,x in m.items() if q.startswith("Csm")),m.get("LocalShadowAtlasPass",0),m["DepthStencilPrepass"],m["HdrPbrAndSkyboxPass"],m["ScreenReflectionTracePass"],m["ScreenReflectionResolvePass"]),flush=True)
 finally: P.kill()
