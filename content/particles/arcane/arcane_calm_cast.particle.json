@@ -223,24 +223,32 @@
                 0.06
               ],
               [
-                0.35,
+                0.15,
                 0.3
               ],
               [
-                0.6,
-                0.55
+                0.41,
+                0.27
               ],
               [
-                0.9,
-                1.05
+                0.43,
+                0.62
               ],
               [
-                0.965,
-                0.42
+                0.71,
+                0.54
+              ],
+              [
+                0.74,
+                1.12
+              ],
+              [
+                0.962,
+                0.26
               ],
               [
                 1,
-                1.5
+                1.6
               ]
             ]
           }
@@ -604,7 +612,7 @@
       "name": "inflow",
       "max_particles": 260,
       "spawn": {
-        "rate_per_sec": 161.5,
+        "rate_per_sec": 200,
         "duration_sec": 2.35,
         "delay_sec": 0.6
       },
@@ -710,7 +718,7 @@
       "name": "gold_inflow",
       "max_particles": 90,
       "spawn": {
-        "rate_per_sec": 49.4,
+        "rate_per_sec": 62,
         "duration_sec": 2.2,
         "delay_sec": 0.8
       },
@@ -1194,6 +1202,777 @@
                   0.72,
                   1,
                   0.6
+                ]
+              ],
+              [
+                1,
+                [
+                  0.13,
+                  0.28,
+                  1,
+                  0
+                ]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "beat_ring_0",
+      "max_particles": 1,
+      "spawn": {
+        "burst_count": 1,
+        "delay_sec": 0.25000000000000006
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 0.42
+        },
+        {
+          "type": "Size",
+          "m": 1.5
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "sort_priority": 4,
+        "emissive_nits": 8,
+        "texture": "engine://particles/textures/arcane_shockwave",
+        "facing": "Effect"
+      },
+      "update": [
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [
+                0,
+                1
+              ],
+              [
+                1,
+                0.08
+              ]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [
+                  0.13,
+                  0.28,
+                  1,
+                  0
+                ]
+              ],
+              [
+                0.35,
+                [
+                  0.38,
+                  0.72,
+                  1,
+                  0.7
+                ]
+              ],
+              [
+                0.9,
+                [
+                  0.85,
+                  0.93,
+                  1,
+                  1
+                ]
+              ],
+              [
+                1,
+                [
+                  0.85,
+                  0.93,
+                  1,
+                  0
+                ]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "beat_flash_0",
+      "max_particles": 1,
+      "spawn": {
+        "burst_count": 1,
+        "delay_sec": 0.65
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 0.26
+        },
+        {
+          "type": "Size",
+          "m": 1.1
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "sort_priority": 3,
+        "emissive_nits": 60,
+        "texture": "engine://particles/textures/arcane_glow"
+      },
+      "update": [
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [
+                0,
+                0.5
+              ],
+              [
+                0.2,
+                1
+              ],
+              [
+                1,
+                0.8
+              ]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [
+                  0.85,
+                  0.93,
+                  1,
+                  1
+                ]
+              ],
+              [
+                0.3,
+                [
+                  0.38,
+                  0.72,
+                  1,
+                  0.7
+                ]
+              ],
+              [
+                1,
+                [
+                  0.13,
+                  0.28,
+                  1,
+                  0
+                ]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "beat_sparks_0",
+      "max_particles": 40,
+      "spawn": {
+        "burst_count": 10,
+        "delay_sec": 0.65
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [
+              0.25,
+              0.7
+            ]
+          }
+        },
+        {
+          "type": "ConeVelocity",
+          "angle_deg": 180,
+          "speed_mps": {
+            "random": [
+              1.2,
+              4.5
+            ]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [
+              0.005,
+              0.013
+            ]
+          }
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "sort_priority": 3,
+        "emissive_nits": 320,
+        "texture": "engine://particles/textures/arcane_glow",
+        "velocity_stretch_sec": 0.03
+      },
+      "update": [
+        {
+          "type": "Drag",
+          "per_sec": 4
+        },
+        {
+          "type": "Turbulence",
+          "strength_mps2": 6,
+          "scale_m": 0.5
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [
+                  0.85,
+                  0.93,
+                  1,
+                  1
+                ]
+              ],
+              [
+                0.4,
+                [
+                  0.38,
+                  0.72,
+                  1,
+                  1
+                ]
+              ],
+              [
+                1,
+                [
+                  0.13,
+                  0.28,
+                  1,
+                  0
+                ]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "beat_ring_1",
+      "max_particles": 1,
+      "spawn": {
+        "burst_count": 1,
+        "delay_sec": 1.25
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 0.42
+        },
+        {
+          "type": "Size",
+          "m": 2.0
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "sort_priority": 4,
+        "emissive_nits": 12,
+        "texture": "engine://particles/textures/arcane_shockwave",
+        "facing": "Effect"
+      },
+      "update": [
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [
+                0,
+                1
+              ],
+              [
+                1,
+                0.08
+              ]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [
+                  0.13,
+                  0.28,
+                  1,
+                  0
+                ]
+              ],
+              [
+                0.35,
+                [
+                  0.38,
+                  0.72,
+                  1,
+                  0.7
+                ]
+              ],
+              [
+                0.9,
+                [
+                  0.85,
+                  0.93,
+                  1,
+                  1
+                ]
+              ],
+              [
+                1,
+                [
+                  0.85,
+                  0.93,
+                  1,
+                  0
+                ]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "beat_flash_1",
+      "max_particles": 1,
+      "spawn": {
+        "burst_count": 1,
+        "delay_sec": 1.6500000000000001
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 0.26
+        },
+        {
+          "type": "Size",
+          "m": 1.7
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "sort_priority": 3,
+        "emissive_nits": 85,
+        "texture": "engine://particles/textures/arcane_glow"
+      },
+      "update": [
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [
+                0,
+                0.5
+              ],
+              [
+                0.2,
+                1
+              ],
+              [
+                1,
+                0.8
+              ]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [
+                  0.85,
+                  0.93,
+                  1,
+                  1
+                ]
+              ],
+              [
+                0.3,
+                [
+                  0.38,
+                  0.72,
+                  1,
+                  0.7
+                ]
+              ],
+              [
+                1,
+                [
+                  0.13,
+                  0.28,
+                  1,
+                  0
+                ]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "beat_sparks_1",
+      "max_particles": 40,
+      "spawn": {
+        "burst_count": 20,
+        "delay_sec": 1.6500000000000001
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [
+              0.25,
+              0.7
+            ]
+          }
+        },
+        {
+          "type": "ConeVelocity",
+          "angle_deg": 180,
+          "speed_mps": {
+            "random": [
+              1.2,
+              4.5
+            ]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [
+              0.005,
+              0.013
+            ]
+          }
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "sort_priority": 3,
+        "emissive_nits": 320,
+        "texture": "engine://particles/textures/arcane_glow",
+        "velocity_stretch_sec": 0.03
+      },
+      "update": [
+        {
+          "type": "Drag",
+          "per_sec": 4
+        },
+        {
+          "type": "Turbulence",
+          "strength_mps2": 6,
+          "scale_m": 0.5
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [
+                  0.85,
+                  0.93,
+                  1,
+                  1
+                ]
+              ],
+              [
+                0.4,
+                [
+                  0.38,
+                  0.72,
+                  1,
+                  1
+                ]
+              ],
+              [
+                1,
+                [
+                  0.13,
+                  0.28,
+                  1,
+                  0
+                ]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "beat_ring_2",
+      "max_particles": 1,
+      "spawn": {
+        "burst_count": 1,
+        "delay_sec": 2.35
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 0.42
+        },
+        {
+          "type": "Size",
+          "m": 2.7
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "sort_priority": 4,
+        "emissive_nits": 17,
+        "texture": "engine://particles/textures/arcane_shockwave",
+        "facing": "Effect"
+      },
+      "update": [
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [
+                0,
+                1
+              ],
+              [
+                1,
+                0.08
+              ]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [
+                  0.13,
+                  0.28,
+                  1,
+                  0
+                ]
+              ],
+              [
+                0.35,
+                [
+                  0.38,
+                  0.72,
+                  1,
+                  0.7
+                ]
+              ],
+              [
+                0.9,
+                [
+                  0.85,
+                  0.93,
+                  1,
+                  1
+                ]
+              ],
+              [
+                1,
+                [
+                  0.85,
+                  0.93,
+                  1,
+                  0
+                ]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "beat_flash_2",
+      "max_particles": 1,
+      "spawn": {
+        "burst_count": 1,
+        "delay_sec": 2.75
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": 0.26
+        },
+        {
+          "type": "Size",
+          "m": 2.6
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "sort_priority": 3,
+        "emissive_nits": 110,
+        "texture": "engine://particles/textures/arcane_glow"
+      },
+      "update": [
+        {
+          "type": "SizeOverLife",
+          "scale": {
+            "over_life": [
+              [
+                0,
+                0.5
+              ],
+              [
+                0.2,
+                1
+              ],
+              [
+                1,
+                0.8
+              ]
+            ]
+          }
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [
+                  0.85,
+                  0.93,
+                  1,
+                  1
+                ]
+              ],
+              [
+                0.3,
+                [
+                  0.38,
+                  0.72,
+                  1,
+                  0.7
+                ]
+              ],
+              [
+                1,
+                [
+                  0.13,
+                  0.28,
+                  1,
+                  0
+                ]
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "beat_sparks_2",
+      "max_particles": 40,
+      "spawn": {
+        "burst_count": 34,
+        "delay_sec": 2.75
+      },
+      "init": [
+        {
+          "type": "Lifetime",
+          "sec": {
+            "random": [
+              0.25,
+              0.7
+            ]
+          }
+        },
+        {
+          "type": "ConeVelocity",
+          "angle_deg": 180,
+          "speed_mps": {
+            "random": [
+              1.2,
+              4.5
+            ]
+          }
+        },
+        {
+          "type": "Size",
+          "m": {
+            "random": [
+              0.005,
+              0.013
+            ]
+          }
+        }
+      ],
+      "render": {
+        "type": "Sprite",
+        "blend_mode": "Additive",
+        "sort_priority": 3,
+        "emissive_nits": 320,
+        "texture": "engine://particles/textures/arcane_glow",
+        "velocity_stretch_sec": 0.03
+      },
+      "update": [
+        {
+          "type": "Drag",
+          "per_sec": 4
+        },
+        {
+          "type": "Turbulence",
+          "strength_mps2": 6,
+          "scale_m": 0.5
+        },
+        {
+          "type": "ColorOverLife",
+          "color": {
+            "gradient": [
+              [
+                0,
+                [
+                  0.85,
+                  0.93,
+                  1,
+                  1
+                ]
+              ],
+              [
+                0.4,
+                [
+                  0.38,
+                  0.72,
+                  1,
+                  1
                 ]
               ],
               [
