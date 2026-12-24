@@ -19,6 +19,7 @@
 #include "plana/platform/FileSystem.h"
 #include "plana/world/EntityLinks.h"
 #include "plana/world/Prefab.h"
+#include "plana/world/PrefabAuthoring.h"
 #include "plana/world/World.h"
 
 namespace plana::world {
@@ -239,14 +240,21 @@ struct PlacedPrefab {
     return {};
 }
 
-[[nodiscard]] core::Result<void> SpawnEntries(World& Target, const std::vector<SceneEntry>& Entries) {
+[[nodiscard]] core::Result<void> SpawnEntries(
+    World& Target,
+    const std::vector<SceneEntry>& Entries,
+    const SceneEditSet& InstanceEdits
+) {
     std::vector<PlacedPrefab> PlacedPrefabs;
     for (const SceneEntry& Entry : Entries) {
         if (core::Result<void> Spawned = SpawnEntry(Target, Entry, PlacedPrefabs); !Spawned) {
             return Spawned;
         }
     }
-    return ExpandPlacedPrefabs(Target, PlacedPrefabs);
+    if (core::Result<void> Expanded = ExpandPlacedPrefabs(Target, PlacedPrefabs); !Expanded) {
+        return Expanded;
+    }
+    return ApplyInstanceEdits(Target, InstanceEdits);
 }
 
 [[nodiscard]] core::Result<void> CheckHierarchy(const World& Loaded) {
@@ -564,7 +572,11 @@ core::Json SceneSerializer::SceneComponentsOf(
     return Kept;
 }
 
-core::Result<void> SceneSerializer::FromJson(World& TargetWorld, const core::Json& FileJson) {
+core::Result<void> SceneSerializer::FromJson(
+    World& TargetWorld,
+    const core::Json& FileJson,
+    const SceneEditSet& InstanceEdits
+) {
     core::Json RootJson = FileJson;
     if (core::Result<void> Resolved = ResolveFileNames(TargetWorld, RootJson); !Resolved) {
         return Resolved;
@@ -580,7 +592,7 @@ core::Result<void> SceneSerializer::FromJson(World& TargetWorld, const core::Jso
     if (core::Result<void> Checked = CheckEntries(Staging, File->Entities); !Checked) {
         return Checked;
     }
-    if (core::Result<void> Spawned = SpawnEntries(Staging, File->Entities); !Spawned) {
+    if (core::Result<void> Spawned = SpawnEntries(Staging, File->Entities, InstanceEdits); !Spawned) {
         return Spawned;
     }
     if (core::Result<void> Checked = CheckHierarchy(Staging); !Checked) {
@@ -597,7 +609,7 @@ core::Result<void> SceneSerializer::FromJson(World& TargetWorld, const core::Jso
     TargetWorld.SetSceneName(File->SceneName);
     TargetWorld.SetRequiredGameModule(File->RequiredGameModule);
     TargetWorld.SetPrefabs(std::move(Staging.GetPrefabs()));
-    if (core::Result<void> Spawned = SpawnEntries(TargetWorld, File->Entities); !Spawned) {
+    if (core::Result<void> Spawned = SpawnEntries(TargetWorld, File->Entities, InstanceEdits); !Spawned) {
         return Spawned;
     }
     WarnAboutMissingParents(TargetWorld);
