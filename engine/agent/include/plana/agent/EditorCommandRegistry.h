@@ -67,6 +67,8 @@ struct MaterialInspectParams;
 struct MaterialPatchParams;
 struct MaterialResetParams;
 struct MaterialSaveParams;
+struct HumanoidInspectParams;
+struct HumanoidSaveParams;
 struct ParticleInspectParams;
 struct ParticlePatchParams;
 struct ParticleResetParams;
@@ -338,6 +340,8 @@ private:
         const MaterialResetParams& Params
     );
     [[nodiscard]] core::Result<core::Json> HandleMaterialSave(const MaterialSaveParams& Params);
+    [[nodiscard]] core::Result<core::Json> HandleHumanoidInspect(const HumanoidInspectParams& Params);
+    [[nodiscard]] core::Result<core::Json> HandleHumanoidSave(const HumanoidSaveParams& Params);
 
     [[nodiscard]] core::Result<core::Json> HandleParticleInspect(const ParticleInspectParams& Params);
     [[nodiscard]] static core::Result<core::Json> HandleParticlePatch(

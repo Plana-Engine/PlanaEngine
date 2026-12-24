@@ -741,6 +741,25 @@ void EditorCommandRegistry::AddEngineAndMaterialCommands(std::vector<EditorComma
             MaterialSaveParams::DescribeType().BuildJsonSchema()
         )
     );
+
+    Table.push_back(
+        MakeCommand<EditorCommandKind::Query, HumanoidInspectParams, &EditorCommandRegistry::HandleHumanoidInspect>(
+            "humanoid_inspect",
+            "Which bone of a cooked character model is which humanoid bone: bones (VRM 1.0 name -> joint), "
+            "missing_required_bones (humanoid clips do not play right without them) and set_in_file (the bones its "
+            ".cook.json names; the cooker found the rest by their names)",
+            HumanoidInspectParams::DescribeType().BuildJsonSchema()
+        )
+    );
+    Table.push_back(
+        MakeCommand<EditorCommandKind::Control, HumanoidSaveParams, &EditorCommandRegistry::HandleHumanoidSave>(
+            "humanoid_save",
+            "Correct which bone of a character model is which humanoid bone: writes bones into the "
+            "\"humanoid_bones\" of the model's .cook.json and keeps the others there. A game's model is cooked again "
+            "right away (engine_state 'hot_reload' shows a failure), an engine model by the next build",
+            HumanoidSaveParams::DescribeType().BuildJsonSchema()
+        )
+    );
 }
 
 void EditorCommandRegistry::AddParticleCommands(std::vector<EditorCommand>& Table) {

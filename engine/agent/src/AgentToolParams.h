@@ -333,6 +333,20 @@ struct MaterialSaveParams {
     [[nodiscard]] static const core::TypeDescriptor& DescribeType();
 };
 
+struct HumanoidInspectParams {
+    std::string Model;
+    bool IncludeJoints = false;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
+struct HumanoidSaveParams {
+    std::string Model;
+    core::Json Bones;
+
+    [[nodiscard]] static const core::TypeDescriptor& DescribeType();
+};
+
 struct ParticleInspectParams {
     std::string Path;
     bool IncludeSchema = false;

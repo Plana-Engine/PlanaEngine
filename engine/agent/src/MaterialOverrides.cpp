@@ -8,13 +8,13 @@
 #include <string_view>
 #include <vector>
 
+#include "ModelSourceFiles.h"
 #include "plana/asset/AssetManager.h"
 #include "plana/asset/MaterialRule.h"
 #include "plana/core/CanonicalJson.h"
 #include "plana/core/Json.h"
 #include "plana/platform/FileSystem.h"
 #include "plana/render/RenderScene.h"
-#include "plana/runtime/AssetCooking.h"
 #include "plana/runtime/Runtime.h"
 
 namespace plana::agent {
@@ -91,27 +91,10 @@ struct MaterialSource {
     if (TargetRuntime.GetAssetManager().FindModelPrefab(Model) == nullptr) {
         return std::nullopt;
     }
-    const std::string_view Name = Model.substr(Model.find_last_of('/') + 1u);
-    for (const std::string_view Extension : runtime::ModelExtensions) {
-        for (std::string File :
-             {std::format("{}{}", Model, Extension), std::format("{}/{}{}", Model, Name, Extension)}) {
-            if (Vfs.Exists(File)) {
-                return MaterialSource{.File = std::move(File)};
-            }
-        }
+    if (std::optional<std::string> File = FindModelSourceFile(Vfs, Model)) {
+        return MaterialSource{.File = *std::move(File)};
     }
     return std::nullopt;
-}
-
-[[nodiscard]] core::Result<core::Json> ReadJsonObjectFile(platform::VirtualFileSystem& Vfs, const std::string& File) {
-    if (!Vfs.Exists(File)) {
-        return core::Json::MakeObject();
-    }
-    core::Result<core::Json> Parsed = Vfs.ReadJson(File);
-    if (Parsed && !Parsed->IsObject()) {
-        return core::Fail(core::ErrorCode::InvalidData, std::format("'{}' is not a JSON object", File));
-    }
-    return Parsed;
 }
 
 [[nodiscard]] core::Result<core::Json> PlaceMaterialRule(
@@ -180,8 +163,7 @@ core::Result<core::Json> SaveMaterial(runtime::Runtime& TargetRuntime, std::stri
     Changed.Erase("name");
 
     platform::VirtualFileSystem& Vfs = TargetRuntime.GetVfs();
-    const std::string File =
-        Source->Instance ? Source->File : Source->File.substr(0, Source->File.find_last_of('.')) + ".cook.json";
+    const std::string File = Source->Instance ? Source->File : CookSidecarPath(Source->File);
     core::Result<core::Json> Document = ReadJsonObjectFile(Vfs, File);
     if (!Document) {
         return core::Fail(std::move(Document).error());

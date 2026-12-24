@@ -9,6 +9,7 @@
 #include "AgentToolParams.h"
 #include "WorldEditor.h"
 #include "plana/agent/EditorCommandRegistry.h"
+#include "plana/agent/HumanoidBones.h"
 #include "plana/agent/MaterialOverrides.h"
 #include "plana/core/Log.h"
 #include "plana/core/Types.h"
@@ -461,6 +462,33 @@ const core::TypeDescriptor& MaterialSaveParams::DescribeType() {
     return Descriptor;
 }
 
+const core::TypeDescriptor& HumanoidInspectParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor = core::TypeBuilder<HumanoidInspectParams>()
+                                                       .Field("Model", &HumanoidInspectParams::Model)
+                                                       .Required()
+                                                       .Describe("A cooked model name, such as game://models/hero")
+                                                       .Field("IncludeJoints", &HumanoidInspectParams::IncludeJoints)
+                                                       .Describe("Also list every joint of the model")
+                                                       .Build();
+    return Descriptor;
+}
+
+const core::TypeDescriptor& HumanoidSaveParams::DescribeType() {
+    static const core::TypeDescriptor Descriptor =
+        core::TypeBuilder<HumanoidSaveParams>()
+            .Field("Model", &HumanoidSaveParams::Model)
+            .Required()
+            .Describe("A cooked model name, such as game://models/hero")
+            .Field("Bones", &HumanoidSaveParams::Bones)
+            .Required()
+            .Describe(
+                "Humanoid bone -> joint of the model, such as {\"leftHand\": \"Paw_L\"}. \"\" says the model has no "
+                "such bone, null lets the cooker find it by name again"
+            )
+            .Build();
+    return Descriptor;
+}
+
 core::Result<core::Json> EditorCommandRegistry::HandleMaterialInspect(const MaterialInspectParams& Params) {
     return InspectMaterials(TargetRuntime, Params.Target);
 }
@@ -481,6 +509,14 @@ core::Result<core::Json> EditorCommandRegistry::HandleMaterialReset(
 
 core::Result<core::Json> EditorCommandRegistry::HandleMaterialSave(const MaterialSaveParams& Params) {
     return SaveMaterial(TargetRuntime, Params.Path);
+}
+
+core::Result<core::Json> EditorCommandRegistry::HandleHumanoidInspect(const HumanoidInspectParams& Params) {
+    return InspectHumanoidBones(TargetRuntime, Params.Model, Params.IncludeJoints);
+}
+
+core::Result<core::Json> EditorCommandRegistry::HandleHumanoidSave(const HumanoidSaveParams& Params) {
+    return SaveHumanoidBones(TargetRuntime, Params.Model, Params.Bones);
 }
 
 }  // namespace plana::agent

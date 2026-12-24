@@ -23,11 +23,13 @@ add_library(plana_agent STATIC
     src/UndoStack.cpp
     src/UnsavedEditsFile.cpp
     src/WorldEditor.cpp
+    src/HumanoidBones.cpp
     src/ImageSheet.cpp
     src/JsonRpcFraming.cpp
     src/AgentIpcClient.cpp
     src/AgentIpcServer.cpp
     src/MaterialOverrides.cpp
+    src/ModelSourceFiles.cpp
     src/McpServerBridge.cpp
     src/Mp4Metadata.cpp
     src/RecordingMetadata.cpp
