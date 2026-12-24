@@ -79,6 +79,7 @@ C, after B, these commits only (its branch still sits on `d0bc86324`, which does
 
 - `d67993378` Put furnished rooms behind the alley's windows
 - `15ec1a25e` Stain the plaster of the alley where water runs and splashes
+- `4855c7987` Light the alley's rooms with probes instead of the open sky
 
 Golden images, measured on Lavapipe against those in main:
 
@@ -156,6 +157,7 @@ Round 16: the lit pass wrote the depth of the prepass again, which cost a third 
 The prepass now always runs, so nothing else has to write depth; only reflection probe faces do.
 Structures that are refitted are built with FAST_BUILD: ray scene 0.226 to 0.148, trace cost unchanged.
 The stains of bundle C cost 0.12 and its window rooms 0.1.
+The wider GI volume (12 x 13 x 51 probes) costs about 0.03, the mean of five views, as large as the noise.
 Next options: shadow maps without a fragment shader for opaque casters (about 0.07), the parked shadow cache.
 
 Tried in the saving rounds without a gain: skipping lights whose shadow is 0 (5.21 against 5.21); tracing whole 2x2 quads
@@ -166,6 +168,19 @@ The ray scene update is half character refit (0.11) and
 half top level (0.11); the top level is relative to the camera, so it cannot be kept between frames.
 
 ## Gaps still open, roughly by how much a player notices
+
+Ranking of round 19, by eye, from 7 cameras by day and night with everything merged:
+
+1. (Done, `4855c7987`: windows were gray panels by day, because the rooms lay outside the GI volume and got the open sky.)
+2. The road is empty and even: no patches, oil, grit or dead leaves.
+   Next.
+3. In day shade, dark doors and window frames sink to nearly black.
+   Cause unknown.
+4. The night fog is even, and the two `CrossStreetLamp` point lights glow in it without a lamp model.
+5. The edge of a puddle looks cut out.
+
+Lamp shadows are not in the first five; the owner put distance dependent ones off, so pictures and an OK come first.
+The older list, by subject:
 
 1. (Done: the bright line at the shore of puddles.)
 2. Lamp shadows have the same soft edge near and far from the object, and a faint ripple at 4x zoom.
