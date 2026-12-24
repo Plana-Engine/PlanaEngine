@@ -16,12 +16,12 @@ float3 SampleSkyRadiance(GpuSceneGlobals Globals, float3 Direction) {
     return Globals.SkyHorizonColor.rgb * (0.5 * IblIntensity);
 }
 
-float3 SampleIndirectIrradiance(GpuSceneGlobals Globals, float3 P, float3 N, float3 V) {
+float3 SampleIndirectIrradiance(GpuSceneGlobals Globals, float3 P, float3 N, float3 V, float SeenDistance) {
     float3 Ibl = Globals.SkyHorizonColor.rgb * 0.5;
     if (Globals.IrradianceCubeBindless != 0xFFFFFFFFu) {
         Ibl = BindlessCubemaps[NonUniformResourceIndex(Globals.IrradianceCubeBindless)].SampleLevel(N, 0.0).rgb;
     }
-    return BlendGiIrradiance(Globals, P, N, V, Ibl * Globals.SunColorAndIblIntensity.w);
+    return BlendGiIrradiance(Globals, P, N, V, SeenDistance, Ibl * Globals.SunColorAndIblIntensity.w);
 }
 
 float3 EvaluateDirectIrradiance(GpuSceneGlobals Globals, float3 P, float3 N) {
@@ -59,8 +59,9 @@ float3 EvaluateDirectIrradiance(GpuSceneGlobals Globals, float3 P, float3 N) {
 static const float RoughSpecularShare = 0.45;
 
 // LightSourceShare is how much of the glow of a mesh the ray brings when a light already shines from that mesh.
-float3 ShadeHit(GpuSceneGlobals Globals, float3 RayDirection, float TextureLod, uint InstanceIndex,
-                uint PrimitiveIndex, float2 Barycentrics, float LightSourceShare, out bool OutBackFace) {
+float3 ShadeHit(GpuSceneGlobals Globals, float3 RayDirection, float HitDistance, float TextureLod,
+                uint InstanceIndex, uint PrimitiveIndex, float2 Barycentrics, float LightSourceShare,
+                out bool OutBackFace) {
     GpuInstanceData Instance = InstanceBuffers[NonUniformResourceIndex(Globals.InstanceBufferBindless)][InstanceIndex];
     GpuMaterialData Material =
         MaterialBuffers[NonUniformResourceIndex(Globals.MaterialBufferBindless)][Instance.MaterialIndex];
@@ -115,6 +116,6 @@ float3 ShadeHit(GpuSceneGlobals Globals, float3 RayDirection, float TextureLod, 
 
     float3 V = -RayDirection;
     float3 Direct = EvaluateDirectIrradiance(Globals, HitP, GeomN);
-    float3 Indirect = SampleIndirectIrradiance(Globals, HitP, GeomN, V);
+    float3 Indirect = SampleIndirectIrradiance(Globals, HitP, GeomN, V, HitDistance);
     return Albedo * (Direct * (1.0 / Pi) + Indirect) + Emissive;
 }

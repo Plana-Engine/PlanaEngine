@@ -23,7 +23,7 @@ float4 LookupMain(FullscreenOutput Input) : SV_Target0 {
     const float3 V = CameraRelativeFromViewPosition(Globals, TowardEye(PView));
     const float3 N =
         normalize(BindlessTextures[NonUniformResourceIndex(Push.NormalRoughnessBindless)].SampleLevel(Uv, 0.0).xyz);
-    float Coverage;
-    const float3 Irradiance = SampleGiIrradiance(Globals, P, N, V, Coverage);
-    return float4(Irradiance, Coverage);
+    bool InVolume;
+    const float3 Irradiance = SampleGiIrradiance(Globals, P, N, V, length(P), InVolume);
+    return float4(Irradiance, InVolume ? 1.0 : 0.0);
 }
