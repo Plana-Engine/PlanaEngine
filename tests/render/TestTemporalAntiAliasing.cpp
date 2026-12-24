@@ -74,7 +74,7 @@ struct StripeView {
         REQUIRE(TargetRenderer.RenderFrame(true));
     }
     render::ImageRgba8 Image{};
-    REQUIRE(TargetRenderer.CaptureOffscreenImage(Image));
+    REQUIRE(TargetRenderer.ReadLastFrameImage(Image));
 
     constexpr u32 MarginPixels = 80;
     StripeView View{};
@@ -122,7 +122,7 @@ struct StripeView {
         Offset += PixelsPerFrame;
     }
     render::ImageRgba8 Image{};
-    REQUIRE(TargetRenderer.CaptureOffscreenImage(Image));
+    REQUIRE(TargetRenderer.ReadLastFrameImage(Image));
 
     constexpr u32 RowCount = 60;
     constexpr u32 SearchPixels = 50;

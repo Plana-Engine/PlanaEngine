@@ -468,7 +468,7 @@ TEST_CASE(
     usize MovedJoints = 0;
     World.Each<anim::SkinnedMeshRuntimeComponent>([&](world::EntityId Entity,
                                                       const anim::SkinnedMeshRuntimeComponent& Pose) {
-        const auto* Previous = World.TryGet<world::GlobalTransformRuntimeComponent>(Entity);
+        const auto* Previous = World.TryGet<world::PreviousGlobalTransformRuntimeComponent>(Entity);
         const render::RenderObject* DrawnObject = FindObject(Drawn, Entity);
         const render::RenderObject* LatestObject = FindObject(Latest, Entity);
         if (Pose.ShowsLeaderPose || Previous == nullptr || DrawnObject == nullptr || LatestObject == nullptr ||

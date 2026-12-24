@@ -364,7 +364,7 @@ TEST_CASE("StaticTriangleMesh collider loads geometry from AssetManager mesh ass
     Quad.Indices = {0u, 1u, 2u, 0u, 2u, 3u};
     const plana::asset::MeshLease QuadLease =
         Harness.Assets.RegisterMemoryMesh("engine://test/physics_collider_quad", std::move(Quad));
-    REQUIRE(QuadLease.IsValid());
+    REQUIRE(QuadLease.HoldsSlot());
 
     const plana::world::EntityId Wall = Harness.World.Spawn("AssetMeshWall");
     Harness.World.AddOrReplace<plana::world::TransformComponent>(
@@ -596,7 +596,7 @@ TEST_CASE("A convex hull reaches every corner of a mesh with many vertices", "[p
     Dense.Indices = {0u, 1u, 2u};
     const plana::asset::MeshLease DenseLease =
         Harness.Assets.RegisterMemoryMesh("engine://test/dense_spike", std::move(Dense));
-    REQUIRE(DenseLease.IsValid());
+    REQUIRE(DenseLease.HoldsSlot());
     const plana::world::EntityId Spike = Harness.World.Spawn("Spike");
     Harness.World.AddOrReplace<plana::world::TransformComponent>(Spike);
     auto& Collider = Harness.World.AddOrReplace<plana::physics::ColliderComponent>(Spike);

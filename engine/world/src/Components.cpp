@@ -114,17 +114,17 @@ const core::TypeDescriptor& GlobalTransformComponent::DescribeType() {
     return Description;
 }
 
-const core::TypeDescriptor& GlobalTransformRuntimeComponent::DescribeType() {
+const core::TypeDescriptor& PreviousGlobalTransformRuntimeComponent::DescribeType() {
     static const core::TypeDescriptor Description =
-        core::TypeBuilder<GlobalTransformRuntimeComponent>(
+        core::TypeBuilder<PreviousGlobalTransformRuntimeComponent>(
             "GlobalTransform when the latest tick started; frames between ticks blend from it (runtime only)"
         )
-            .Field("Position", &GlobalTransformRuntimeComponent::Position)
-            .Field("Rotation", &GlobalTransformRuntimeComponent::Rotation)
-            .Field("Scale", &GlobalTransformRuntimeComponent::Scale)
-            .Field("TeleportSerial", &GlobalTransformRuntimeComponent::TeleportSerial)
-            .Field("CameraCutSerial", &GlobalTransformRuntimeComponent::CameraCutSerial)
-            .Field("Tick", &GlobalTransformRuntimeComponent::Tick)
+            .Field("Position", &PreviousGlobalTransformRuntimeComponent::Position)
+            .Field("Rotation", &PreviousGlobalTransformRuntimeComponent::Rotation)
+            .Field("Scale", &PreviousGlobalTransformRuntimeComponent::Scale)
+            .Field("TeleportSerial", &PreviousGlobalTransformRuntimeComponent::TeleportSerial)
+            .Field("CameraCutSerial", &PreviousGlobalTransformRuntimeComponent::CameraCutSerial)
+            .Field("Tick", &PreviousGlobalTransformRuntimeComponent::Tick)
             .Build();
     return Description;
 }

@@ -266,7 +266,7 @@ TEST_CASE("Crowd skinning picks distance mesh/animation LOD (56 simultaneous hum
             );
             auto& Motion =
                 WorldRef.AddOrReplace<anim::LocomotionInputRuntimeComponent>(gameplay::GameplayWrite, Entity);
-            Motion.LocalMoveVelocityMps = core::Vec2{0.0f, -2.5f};  // [x, z]: forward is -Z.
+            Motion.LocalMoveVelocityXzMps = core::Vec2{0.0f, -2.5f};  // [x, z]: forward is -Z.
             Motion.LocomotionSpeedMps = 2.5f;
 
             auto& Expression = WorldRef.AddOrReplace<anim::ExpressionComponent>(Entity);

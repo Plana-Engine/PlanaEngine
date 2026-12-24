@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <format>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -133,122 +134,143 @@ private:
 
 constexpr u32 MaxClipWaitFrames = 120;
 
+void RestoreTunings(runtime::Runtime& TargetRuntime, const core::Json& Tunings, std::vector<std::string>& Warnings) {
+    for (const world::TuningSlot& Slot : TargetRuntime.GetWorld().GetTunings()) {
+        const core::Json* const Captured = Tunings.Find(Slot.Name);
+        if (Captured == nullptr) {
+            continue;
+        }
+        if (const core::Result<core::Json> Patched = TargetRuntime.PatchTuning(Slot.Name, *Captured); !Patched) {
+            Warnings.push_back(std::format("{} tuning not restored: {}", Slot.Name, Patched.error().Message));
+        }
+    }
+}
+
+// Returns the players that were asked to show their captured time.
+[[nodiscard]] std::vector<world::EntityId> SeekSequences(
+    world::World& TargetWorld,
+    const core::Json& Sequences,
+    std::vector<std::string>& Warnings
+) {
+    std::vector<world::EntityId> Players;
+    for (const core::Json& Entry : Sequences.Elements()) {
+        const std::optional<core::Uuid> Id = core::Uuid::Parse(Entry.StringOr("uuid"));
+        const std::optional<f32> TimeSec = Entry["time_sec"].AsF32();
+        if (!Id || !TimeSec) {
+            Warnings.emplace_back("skipped a malformed sequences entry");
+            continue;
+        }
+        const world::EntityId Player = TargetWorld.FindEntityByUuid(*Id);
+        if (TargetWorld.TryGet<world::SequencePlayerComponent>(Player) == nullptr) {
+            Warnings.push_back(std::format("sequence player {} is not in the loaded scene", Id->ToString()));
+            continue;
+        }
+        TargetWorld.SendRequest(
+            world::SequencePlayRequest{
+                .Target = TargetWorld.MakeRef(Player),
+                .TimeSec = std::max(0.0f, *TimeSec),
+                .Paused = true,
+            }
+        );
+        Players.push_back(Player);
+    }
+    return Players;
+}
+
+// Returns how many frames it took.
+[[nodiscard]] u32 StepUntilClipsReady(runtime::Runtime& TargetRuntime, std::span<const world::EntityId> Players) {
+    const auto IsReady = [&TargetRuntime](world::EntityId Player) {
+        const auto* const Run = TargetRuntime.GetWorld().TryGet<world::SequencePlayerRuntimeComponent>(Player);
+        return Run == nullptr || Run->ClipsReady;
+    };
+    u32 Frames = 0;
+    while (!Players.empty() && Frames < MaxClipWaitFrames && TargetRuntime.StepFrame()) {
+        ++Frames;
+        if (std::ranges::all_of(Players, IsReady)) {
+            break;
+        }
+    }
+    return Frames;
+}
+
+// Returns the camera that now looks as the captured one did, or an entity that is not valid.
+[[nodiscard]] core::Result<world::EntityId> RestoreCamera(
+    runtime::Runtime& TargetRuntime,
+    const core::Json& Captured,
+    std::vector<std::string>& Warnings
+) {
+    const world::World& TargetWorld = TargetRuntime.GetWorld();
+    const std::optional<core::Uuid> Id = core::Uuid::Parse(Captured.StringOr("uuid"));
+    world::EntityId Camera = Id ? TargetWorld.FindEntityByUuid(*Id) : world::EntityId{};
+    if (TargetWorld.TryGet<world::CameraComponent>(Camera) == nullptr) {
+        Camera = world::ActiveCameraOf(TargetWorld);
+        Warnings.emplace_back("captured camera is not in the loaded scene; moved the active camera instead");
+    }
+    if (!TargetWorld.IsAlive(Camera)) {
+        Warnings.emplace_back("the loaded scene has no camera; camera not restored");
+        return world::EntityId{};
+    }
+    const core::Json& Components = Captured["components"];
+    if (!Components.IsObject()) {
+        return world::EntityId{};
+    }
+    if (core::Result<void> Applied = TargetRuntime.EditEntityComponents(Camera, Components, core::FieldFilter::All);
+        !Applied) {
+        return core::Fail(core::ErrorCode::InvalidData, "camera: " + Applied.error().Message);
+    }
+    return Camera;
+}
+
+void WarnOfWhatIsNotRestored(const core::Json& Metadata, std::vector<std::string>& Warnings) {
+    if (const core::Json* const View = Metadata.Find("view")) {
+        Warnings.push_back(
+            "captured from a chosen view, not the camera; pass this view to render_capture: " +
+            core::ToCompactJsonText(*View)
+        );
+    }
+    if (Metadata["unsaved_scene_edit_entities"].AsU64().value_or(0) > 0) {
+        Warnings.emplace_back("the capture had unsaved scene edits that the scene file does not hold");
+    }
+    if (Metadata["material_overrides"].AsU64().value_or(0) > 0) {
+        Warnings.emplace_back("the capture had live material overrides (material_patch) that are not restored");
+    }
+}
+
 [[nodiscard]] core::Result<core::Json> ApplyCaptureView(runtime::Runtime& TargetRuntime, const core::Json& Metadata) {
-    if (!Metadata.IsObject() || !Metadata.Contains("version") || !Metadata["version"].IsInteger()) {
+    const std::optional<i64> Version = Metadata["version"].AsI64();
+    if (!Version) {
         return core::Fail(core::ErrorCode::InvalidData, "capture metadata must be an object with an integer 'version'");
     }
-    if (Metadata["version"].AsI64().value_or(0) != runtime::CaptureMetadataVersion) {
+    if (*Version != runtime::CaptureMetadataVersion) {
         return core::Fail(
             core::ErrorCode::InvalidData,
             std::format(
                 "capture metadata version {} is not supported (this build reads {})",
-                Metadata["version"].AsI64().value_or(0),
+                *Version,
                 runtime::CaptureMetadataVersion
             )
         );
     }
-    world::World& WorldRef = TargetRuntime.GetWorld();
     std::vector<std::string> Warnings;
-
-    if (Metadata.Contains("tuning") && Metadata["tuning"].IsObject()) {
-        for (const world::TuningSlot& Slot : WorldRef.GetTunings()) {
-            const std::string Domain(Slot.Name);
-            if (!Metadata["tuning"].Contains(Domain)) {
-                continue;
-            }
-            if (const core::Result<core::Json> Patched = TargetRuntime.PatchTuning(Domain, Metadata["tuning"][Domain]);
-                !Patched) {
-                Warnings.push_back(std::format("{} tuning not restored: {}", Domain, Patched.error().Message));
-            }
+    RestoreTunings(TargetRuntime, Metadata["tuning"], Warnings);
+    const std::vector<world::EntityId> Players =
+        SeekSequences(TargetRuntime.GetWorld(), Metadata["sequences"], Warnings);
+    const u32 FramesStepped = StepUntilClipsReady(TargetRuntime, Players);
+    world::EntityId Camera{};
+    if (const core::Json& Captured = Metadata["camera"]; Captured.IsObject()) {
+        const core::Result<world::EntityId> Restored = RestoreCamera(TargetRuntime, Captured, Warnings);
+        if (!Restored) {
+            return core::Fail(Restored.error());
         }
+        Camera = *Restored;
     }
-
-    u32 SequencesSeeked = 0;
-    std::vector<world::EntityId> WaitForClips;
-    if (Metadata.Contains("sequences") && Metadata["sequences"].IsArray()) {
-        for (const core::Json& Entry : Metadata["sequences"].Elements()) {
-            const std::optional<core::Uuid> Id = core::Uuid::Parse(Entry.StringOr("uuid"));
-            if (!Id.has_value() || !Entry.Contains("time_sec") || !Entry["time_sec"].IsNumber()) {
-                Warnings.emplace_back("skipped a malformed sequences entry");
-                continue;
-            }
-            const world::EntityId Entity = WorldRef.FindEntityByUuid(*Id);
-            if (WorldRef.TryGet<world::SequencePlayerComponent>(Entity) == nullptr) {
-                Warnings.push_back(std::format("sequence player {} is not in the loaded scene", Id->ToString()));
-                continue;
-            }
-            WorldRef.SendRequest(
-                world::SequencePlayRequest{
-                    .Target = WorldRef.MakeRef(Entity),
-                    .TimeSec = std::max(0.0f, Entry["time_sec"].AsF32().value_or(0.0f)),
-                    .Paused = true,
-                }
-            );
-            ++SequencesSeeked;
-            WaitForClips.push_back(Entity);
-        }
-    }
-    u32 FramesStepped = 0;
-    if (SequencesSeeked > 0) {
-        while (FramesStepped < MaxClipWaitFrames && TargetRuntime.StepFrame()) {
-            ++FramesStepped;
-            bool AllReady = true;
-            for (const world::EntityId Entity : WaitForClips) {
-                const auto* Run = WorldRef.TryGet<world::SequencePlayerRuntimeComponent>(Entity);
-                AllReady = AllReady && (Run == nullptr || Run->ClipsReady);
-            }
-            if (AllReady) {
-                break;
-            }
-        }
-    }
-
-    bool CameraRestored = false;
-    std::string CameraUuid;
-    if (Metadata.Contains("camera") && Metadata["camera"].IsObject()) {
-        const core::Json& CameraJson = Metadata["camera"];
-        world::EntityId Target{};
-        if (const std::optional<core::Uuid> Id = core::Uuid::Parse(CameraJson.StringOr("uuid"))) {
-            Target = WorldRef.FindEntityByUuid(*Id);
-        }
-        if (!WorldRef.IsAlive(Target) || WorldRef.TryGet<world::CameraComponent>(Target) == nullptr) {
-            Target = world::ActiveCameraOf(WorldRef);
-            Warnings.emplace_back("captured camera is not in the loaded scene; moved the active camera instead");
-        }
-        if (!WorldRef.IsAlive(Target)) {
-            Warnings.emplace_back("the loaded scene has no camera; camera not restored");
-        } else if (CameraJson.Contains("components") && CameraJson["components"].IsObject()) {
-            if (core::Result<void> Applied =
-                    TargetRuntime.EditEntityComponents(Target, CameraJson["components"], core::FieldFilter::All);
-                !Applied) {
-                return core::Fail(core::ErrorCode::InvalidData, "camera: " + Applied.error().Message);
-            }
-            CameraRestored = true;
-            CameraUuid = WorldRef.GetUuid(Target).ToString();
-        }
-    }
-
-    if (Metadata.Contains("view")) {
-        Warnings.push_back(
-            "captured from a chosen view, not the camera; pass this view to render_capture: " +
-            core::ToCompactJsonText(Metadata["view"])
-        );
-    }
-    if (Metadata.Contains("unsaved_scene_edit_entities") && Metadata["unsaved_scene_edit_entities"].IsNumber() &&
-        Metadata["unsaved_scene_edit_entities"].AsU64().value_or(0) > 0) {
-        Warnings.emplace_back("the capture had unsaved scene edits that the scene file does not hold");
-    }
-    if (Metadata.Contains("material_overrides") && Metadata["material_overrides"].IsNumber() &&
-        Metadata["material_overrides"].AsU64().value_or(0) > 0) {
-        Warnings.emplace_back("the capture had live material overrides (material_patch) that are not restored");
-    }
-
+    WarnOfWhatIsNotRestored(Metadata, Warnings);
     core::Json Restored{
-        {"camera_restored", CameraRestored},
-        {"camera_uuid", CameraUuid},
-        {"sequences_seeked", SequencesSeeked},
+        {"camera_restored", Camera.IsValid()},
+        {"camera_uuid", Camera.IsValid() ? TargetRuntime.GetWorld().GetUuid(Camera).ToString() : std::string{}},
+        {"sequences_seeked", Players.size()},
         {"frames_stepped", FramesStepped},
-        {"warnings", Warnings},
+        {"warnings", std::move(Warnings)},
     };
     if (const core::Json& Drawn = Metadata["drawn_camera"]; Drawn.IsObject()) {
         const core::Result<core::WorldPosition64> From =
@@ -293,6 +315,39 @@ constexpr u32 MaxClipWaitFrames = 120;
         return core::Fail(core::ErrorCode::DeviceLost, "Failed to render and read back offscreen RGBA8 frame");
     }
     return {};
+}
+
+struct PixelSummary {
+    u64 NonBackground = 0;
+    f64 MeanLuminance = 0.0;
+};
+
+[[nodiscard]] PixelSummary SummarizePixels(const render::ImageRgba8& Image) {
+    constexpr std::array<i32, 3> BackgroundRgb{13, 18, 28};
+    constexpr i32 BackgroundTolerance = 4;
+    PixelSummary Summary;
+    f64 LuminanceSum = 0.0;
+    const usize PixelCount = static_cast<usize>(Image.Width) * Image.Height;
+    for (usize Pixel = 0; Pixel < PixelCount; ++Pixel) {
+        const std::span<const u8> Rgb = std::span(Image.Pixels).subspan(Pixel * 4u, 3u);
+        bool IsBackground = true;
+        for (usize Channel = 0; Channel < Rgb.size(); ++Channel) {
+            IsBackground = IsBackground &&
+                std::abs(static_cast<i32>(Rgb[Channel]) - BackgroundRgb[Channel]) <= BackgroundTolerance;
+        }
+        Summary.NonBackground += IsBackground ? 0u : 1u;
+        LuminanceSum += (0.2126 * static_cast<f64>(Rgb[0]) + 0.7152 * static_cast<f64>(Rgb[1]) +
+                         0.0722 * static_cast<f64>(Rgb[2])) /
+            255.0;
+    }
+    Summary.MeanLuminance = PixelCount > 0 ? LuminanceSum / static_cast<f64>(PixelCount) : 0.0;
+    return Summary;
+}
+
+[[nodiscard]] core::Json ReadCenterPixel(const render::ImageRgba8& Image) {
+    const usize Center = static_cast<usize>(Image.Height / 2u) * Image.Width + Image.Width / 2u;
+    const std::span<const u8> Rgba = std::span(Image.Pixels).subspan(Center * 4u, 4u);
+    return core::Json::MakeArray({Rgba[0], Rgba[1], Rgba[2], Rgba[3]});
 }
 
 class ScopedHiddenCameraMarkers final {
@@ -505,32 +560,6 @@ core::Result<core::Json> EditorCommandRegistry::HandleRenderCapture(const Render
         return core::Fail(std::move(Rendered).error());
     }
 
-    u64 NonBackgroundPixels = 0;
-    f64 LumaSum = 0.0;
-    const usize PixelCount = static_cast<usize>(Captured.Width) * Captured.Height;
-    for (usize Px = 0; Px < PixelCount; ++Px) {
-        const u8 R = Captured.Pixels[Px * 4 + 0];
-        const u8 G = Captured.Pixels[Px * 4 + 1];
-        const u8 B = Captured.Pixels[Px * 4 + 2];
-        if (std::abs(static_cast<i32>(R) - 13) > 4 || std::abs(static_cast<i32>(G) - 18) > 4 ||
-            std::abs(static_cast<i32>(B) - 28) > 4) {
-            ++NonBackgroundPixels;
-        }
-        const f64 Luma =
-            (0.2126 * static_cast<f64>(R) + 0.7152 * static_cast<f64>(G) + 0.0722 * static_cast<f64>(B)) / 255.0;
-        LumaSum += Luma;
-    }
-
-    const u32 CenterX = Captured.Width / 2u;
-    const u32 CenterY = Captured.Height / 2u;
-    const usize CenterOffset = (static_cast<usize>(CenterY) * Captured.Width + CenterX) * 4ULL;
-    const core::Json CenterRgba = core::Json::MakeArray({
-        Captured.Pixels[CenterOffset + 0],
-        Captured.Pixels[CenterOffset + 1],
-        Captured.Pixels[CenterOffset + 2],
-        Captured.Pixels[CenterOffset + 3],
-    });
-
     core::Json Metadata = TargetRuntime.BuildCaptureMetadata();
     if (Params.View.has_value()) {
         Metadata["view"] = {
@@ -552,13 +581,14 @@ core::Result<core::Json> EditorCommandRegistry::HandleRenderCapture(const Render
         }
     }
 
+    const PixelSummary Pixels = SummarizePixels(Captured);
     core::Json Response{
         {"width", Captured.Width},
         {"height", Captured.Height},
         {"output_path", ResolvedOutputPath},
-        {"non_background_pixels", NonBackgroundPixels},
-        {"mean_luminance", PixelCount > 0 ? (LumaSum / static_cast<f64>(PixelCount)) : 0.0},
-        {"center_pixel_rgba", CenterRgba},
+        {"non_background_pixels", Pixels.NonBackground},
+        {"mean_luminance", Pixels.MeanLuminance},
+        {"center_pixel_rgba", ReadCenterPixel(Captured)},
         {"visualization_mode",
          TargetRuntime.GetWorld().TuningToJson(
              render_extract::RenderTuningParams::TuningName,
@@ -723,14 +753,9 @@ core::Result<core::Json> EditorCommandRegistry::HandleCaptureRestore(const Captu
         return core::Fail(std::move(ReadMetadata).error());
     }
     const core::Json Metadata = std::move(ReadMetadata).value();
-    const bool LoadScene = Params.LoadScene;
-
-    std::string ScenePath;
-    if (Metadata.Contains("scene") && Metadata["scene"].IsString()) {
-        ScenePath = *Metadata["scene"].AsString();
-    }
-    bool SceneLoaded = false;
-    if (LoadScene && !ScenePath.empty()) {
+    const std::string ScenePath = Metadata.StringOr("scene");
+    const bool LoadScene = Params.LoadScene && !ScenePath.empty();
+    if (LoadScene) {
         if (const core::Result<std::string> Physical = ResolveAgentReadPath(TargetRuntime, ScenePath); !Physical) {
             return core::Fail(
                 Physical.error().Code,
@@ -740,7 +765,6 @@ core::Result<core::Json> EditorCommandRegistry::HandleCaptureRestore(const Captu
         if (core::Result<void> Loaded = TargetRuntime.LoadScene(ScenePath); !Loaded) {
             return core::Fail(core::ErrorCode::InvalidData, std::move(Loaded).error().Message);
         }
-        SceneLoaded = true;
     }
 
     core::Result<core::Json> Applied = ApplyCaptureView(TargetRuntime, Metadata);
@@ -749,28 +773,18 @@ core::Result<core::Json> EditorCommandRegistry::HandleCaptureRestore(const Captu
     }
 
     const core::BuildInfo Build = core::GetBuildInfo();
-    std::string CapturedCommit;
-    std::string CapturedConfig;
-    if (Metadata.Contains("build") && Metadata["build"].IsObject()) {
-        const core::Json& BuildJson = Metadata["build"];
-        if (BuildJson.Contains("commit") && BuildJson["commit"].IsString()) {
-            CapturedCommit = *BuildJson["commit"].AsString();
-        }
-        if (BuildJson.Contains("config") && BuildJson["config"].IsString()) {
-            CapturedConfig = *BuildJson["config"].AsString();
-        }
-    }
+    const core::Json& CapturedBuild = Metadata["build"];
     core::Json Response = std::move(Applied).value();
     Response["scene"] = ScenePath;
-    Response["scene_loaded"] = SceneLoaded;
-    Response["captured_build"] = Metadata.Contains("build") ? Metadata["build"] : core::Json(nullptr);
+    Response["scene_loaded"] = LoadScene;
+    Response["captured_build"] = CapturedBuild;
     Response["current_build"] = {
         {"commit", Build.Commit},
         {"dirty", Build.Dirty},
         {"config", Build.Config},
     };
-    Response["same_commit"] = !CapturedCommit.empty() && CapturedCommit == Build.Commit;
-    Response["same_config"] = !CapturedConfig.empty() && CapturedConfig == Build.Config;
+    Response["same_commit"] = !Build.Commit.empty() && CapturedBuild.StringOr("commit") == Build.Commit;
+    Response["same_config"] = !Build.Config.empty() && CapturedBuild.StringOr("config") == Build.Config;
     Response["same_tick_rate"] = Metadata["fixed_tick_hz"].AsU64() == TargetRuntime.GetConfig().Project.FixedTickHz;
     return Response;
 }
