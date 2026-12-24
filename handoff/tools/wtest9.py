@@ -1,0 +1,8 @@
+src=open("scratch/wtest2.py",encoding="utf8").read(); exec(src[:src.index('go("noambient"')])
+go("r_em","PbrLit.slang",I,"FinalHdr = Emissive * 1000.0; Surface.DiffuseAlbedo = float3(0.0); Surface.F0 = float3(0.0); Surface.F90 = 0.0;")
+go("r_scale","PbrLit.slang",I,"FinalHdr = Instance.EmissionScale * 0.05; Surface.DiffuseAlbedo = float3(0.0); Surface.F0 = float3(0.0); Surface.F90 = 0.0;")
+go("r_nits","PbrLit.slang",I,"FinalHdr = Material.EmissiveNitsAndNormalScale.xyz; Surface.DiffuseAlbedo = float3(0.0); Surface.F0 = float3(0.0); Surface.F90 = 0.0;")
+go("r_max","PbrLit.slang",I,"FinalHdr = DirectLighting + Ambient + (any(Material.EmissiveNitsAndNormalScale.xyz > 0.0) ? Emissive : float3(0.0));")
+L=("em","scale","nits","max"); c=Image.new("RGB",(1920,1080))
+for i,k in enumerate(L): c.paste(Image.open(f"scratch/lookdev/worm_u_r_{k}/night_plaster.png").convert("RGB").crop((800,250,1120,430)).resize((960,540),0),((i%2)*960,i//2*540))
+c.save("scratch/worm12.png")

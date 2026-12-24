@@ -1,0 +1,132 @@
+diff --git a/engine/render/shaders/PbrLit.slang b/engine/render/shaders/PbrLit.slang
+index 6fe13aa91..899373f11 100644
+--- a/engine/render/shaders/PbrLit.slang
++++ b/engine/render/shaders/PbrLit.slang
+@@ -708,12 +708,8 @@ public PbrFragmentOutput EvaluatePbrFragmentWithSurface<TSurface : ISurfaceMater
+         float Ems = 1.0 - (EnvironmentBrdf.x + EnvironmentBrdf.y);
+         float3 FresnelAverage = F0 + (1.0 - F0) / 21.0;
+         float3 MultiScatter = SpecularWeight * FresnelAverage * Ems / (1.0 - Ems * FresnelAverage);
+-        float GiCoverage = 0.0;
+-        float3 DiffuseIrradiance = Irradiance * IblIntensity;
+-        if (Globals.GiVolumeCount > 0u) {
+-            float3 GiIrradiance = SampleGiIrradiance(Globals, Input.CameraRelativePosition, N, V, GiCoverage);
+-            DiffuseIrradiance = GiIrradiance + DiffuseIrradiance * (1.0 - GiCoverage);
+-        }
++        float3 DiffuseIrradiance =
++            BlendGiIrradiance(Globals, Input.CameraRelativePosition, N, V, Irradiance * IblIntensity);
+         float3 AmbientDiffuse =
+             (max(1.0 - SpecularWeight - MultiScatter, 0.0) * Surface.DiffuseAlbedo + MultiScatter) *
+             DiffuseIrradiance;
+@@ -944,15 +940,14 @@ PbrFragmentOutput OutlineFragmentMain(PbrVertexOutput Input) {
+     float3 Tint = lerp(Globals.ToonOutlineColorAndBias.rgb, Material.OutlineColor.rgb,
+                        saturate(Material.OutlineColor.a));
+     float3 SunRadiance = Globals.SunColorAndIblIntensity.rgb * Globals.SunDirectionAndIntensity.w;
+-    float3 Irradiance = Globals.SkyHorizonColor.rgb * 0.5;
+-    if (Globals.IrradianceCubeBindless != 0xFFFFFFFFu) {
+-        Irradiance =
+-            BindlessCubemaps[NonUniformResourceIndex(Globals.IrradianceCubeBindless)]
+-                .SampleLevel(float3(0.0, 1.0, 0.0), 0.0)
+-                .rgb;
+-    }
+-    float3 Light = SunRadiance * (Globals.ToonLightParams.x / Pi) * 0.6 +
+-                   Irradiance * (Globals.SunColorAndIblIntensity.w * Globals.ToonLightParams.y);
++    float3 V = (Globals.CameraOrthographic != 0u)
++        ? Globals.CameraRelativeView[2].xyz
++        : normalize(Globals.ShadingEyePosition.xyz - Input.CameraRelativePosition);
++    ProbeBlend Probes = ComputeProbeBlend(Globals, Input.CameraRelativePosition);
++    float3 Irradiance =
++        SampleToonIrradiance(Globals, Probes, Input.CameraRelativePosition, V, float3(0.0, 1.0, 0.0));
++    float3 Light =
++        SunRadiance * (Globals.ToonLightParams.x / Pi) * 0.6 + Irradiance * Globals.ToonLightParams.y;
+ 
+     float2 Velocity = float2(2.0, 2.0);
+     if (Input.CurrentUnjitteredClip.w > 1e-3 && Input.PreviousUnjitteredClip.w > 1e-3) {
+diff --git a/engine/render/shaders/ProbeGi.slang b/engine/render/shaders/ProbeGi.slang
+index 6fb86cfc6..7b9ad98c0 100644
+--- a/engine/render/shaders/ProbeGi.slang
++++ b/engine/render/shaders/ProbeGi.slang
+@@ -212,6 +212,12 @@ float3 SampleGiIrradiance(GpuSceneGlobals Globals, float3 P, float3 N, float3 V,
+     return Sum;
+ }
+ 
++float3 BlendGiIrradiance(GpuSceneGlobals Globals, float3 P, float3 N, float3 V, float3 IrradianceOutsideVolumes) {
++    float Coverage;
++    float3 Irradiance = SampleGiIrradiance(Globals, P, N, V, Coverage);
++    return Irradiance + IrradianceOutsideVolumes * (1.0 - Coverage);
++}
++
+ struct GiPushConstants {
+     uint GlobalsBufferBindless;
+     uint RayBufferBindless;
+diff --git a/engine/render/shaders/ProbeGiTrace.slang b/engine/render/shaders/ProbeGiTrace.slang
+index e399118c8..0f7745e1f 100644
+--- a/engine/render/shaders/ProbeGiTrace.slang
++++ b/engine/render/shaders/ProbeGiTrace.slang
+@@ -67,16 +67,11 @@ float3 SampleSkyRadiance(GpuSceneGlobals Globals, float3 Direction) {
+ }
+ 
+ float3 SampleIndirectIrradiance(GpuSceneGlobals Globals, float3 P, float3 N, float3 V) {
+-    float Coverage;
+-    float3 Irradiance = SampleGiIrradiance(Globals, P, N, V, Coverage);
+-    if (Coverage < 1.0) {
+-        float3 Ibl = Globals.SkyHorizonColor.rgb * 0.5;
+-        if (Globals.IrradianceCubeBindless != 0xFFFFFFFFu) {
+-            Ibl = BindlessCubemaps[NonUniformResourceIndex(Globals.IrradianceCubeBindless)].SampleLevel(N, 0.0).rgb;
+-        }
+-        Irradiance += Ibl * (Globals.SunColorAndIblIntensity.w * (1.0 - Coverage));
++    float3 Ibl = Globals.SkyHorizonColor.rgb * 0.5;
++    if (Globals.IrradianceCubeBindless != 0xFFFFFFFFu) {
++        Ibl = BindlessCubemaps[NonUniformResourceIndex(Globals.IrradianceCubeBindless)].SampleLevel(N, 0.0).rgb;
+     }
+-    return Irradiance;
++    return BlendGiIrradiance(Globals, P, N, V, Ibl * Globals.SunColorAndIblIntensity.w);
+ }
+ 
+ float3 EvaluateDirectIrradiance(GpuSceneGlobals Globals, float3 P, float3 N) {
+diff --git a/engine/render/shaders/ToonShading.slang b/engine/render/shaders/ToonShading.slang
+index 581de858c..793a69005 100644
+--- a/engine/render/shaders/ToonShading.slang
++++ b/engine/render/shaders/ToonShading.slang
+@@ -189,6 +189,11 @@ float3 EvaluateToonHairSpecular(GpuSceneGlobals Globals, GpuInstanceData Instanc
+            (PolarityGate * Control.SpecularAndRimMask);
+ }
+ 
++float3 SampleToonIrradiance(GpuSceneGlobals Globals, ProbeBlend Probes, float3 P, float3 V, float3 Direction) {
++    float3 OutsideVolumes = SampleBlendedIrradiance(Globals, Probes, Direction) * Globals.SunColorAndIblIntensity.w;
++    return BlendGiIrradiance(Globals, P, Direction, V, OutsideVolumes);
++}
++
+ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, GpuMaterialData Material,
+                            ToonSurface S, float CsmShadow, out float3 DebugColor) {
+     DebugColor = float3(0.0, 0.0, 0.0);
+@@ -200,7 +205,6 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
+     ToonControlSample Control = SampleToonControl(Material, S.Uv0);
+ 
+     float3 SunRadiance = S.KeyRadiance;
+-    float IblIntensity = Globals.SunColorAndIblIntensity.w;
+ 
+     float3 N = S.N;
+     float3 FaceForward = float3(0.0, 0.0, -1.0);
+@@ -457,9 +461,10 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
+     IndirectN = dot(PulledN, PulledN) > 1e-6 ? normalize(PulledN) : S.V;
+     float3 FlatN = normalize(lerp(IndirectN, float3(0.0, 1.0, 0.0), saturate(Globals.ToonLightParams.z)));
+     ProbeBlend Probes = ComputeProbeBlend(Globals, S.CameraRelativePosition);
+-    float3 Irradiance = SampleBlendedIrradiance(Globals, Probes, FlatN);
+-    float3 IrradianceRef = 0.5 * (SampleBlendedIrradiance(Globals, Probes, float3(0.0, 1.0, 0.0)) +
+-                                  SampleBlendedIrradiance(Globals, Probes, float3(0.0, -1.0, 0.0)));
++    float3 Irradiance = SampleToonIrradiance(Globals, Probes, S.CameraRelativePosition, S.V, FlatN);
++    float3 IrradianceUp = SampleToonIrradiance(Globals, Probes, S.CameraRelativePosition, S.V, float3(0.0, 1.0, 0.0));
++    float3 IrradianceDown = SampleToonIrradiance(Globals, Probes, S.CameraRelativePosition, S.V, float3(0.0, -1.0, 0.0));
++    float3 IrradianceRef = 0.5 * (IrradianceUp + IrradianceDown);
+     float3 IrradianceHsv = ToonRgbToHsv(Irradiance);
+     float RefValue = max(IrradianceRef.r, max(IrradianceRef.g, IrradianceRef.b));
+     IrradianceHsv.y = min(IrradianceHsv.y, Globals.ToonIndirectParams.z);
+@@ -470,7 +475,7 @@ float3 EvaluateToonShading(GpuSceneGlobals Globals, GpuInstanceData Instance, Gp
+                             RefValue * Globals.ToonIndirectRangeAndSelfShadow.y);
+     Irradiance = ToonHsvToRgb(IrradianceHsv);
+ 
+-    float3 AmbientLight = Irradiance * (IblIntensity * Globals.ToonLightParams.y);
++    float3 AmbientLight = Irradiance * Globals.ToonLightParams.y;
+     float3 DirectLight = SunRadiance * (Globals.ToonLightParams.x / Pi);
+ 
+     float3 TotalLight = DirectLight + AmbientLight;

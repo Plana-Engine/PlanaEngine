@@ -1,0 +1,3 @@
+cmd //c "start /belownormal /b /wait powershell -ExecutionPolicy Bypass -File scripts/dev/build.ps1 -Preset windows-release -SkipTests" > scratch/b.log 2>&1; grep "error C\|error LNK\|build stopped" scratch/b.log | sort -u | cut -c1-250 | head
+T(){ PLANA_TEST_IMAGE_DIR=$PWD/scratch/shots/t_$1 build/windows-release/bin/plana_tests.exe "A light below a floor*" -s 2>&1 | grep "floor without\|passed\|failed\|FAILED" | sort -u; }
+echo NEW; T new; F="PbrCommon PbrLit LocalLighting AreaLights"; for f in $F; do git show claude/next-toon-port:engine/render/shaders/$f.slang > engine/render/shaders/$f.slang; done; echo OLD; T old; for f in $F; do git show claude/next-bump-shadowing:engine/render/shaders/$f.slang > engine/render/shaders/$f.slang; done; git status --short

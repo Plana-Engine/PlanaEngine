@@ -1,0 +1,461 @@
+import PbrCommon;
+
+[[vk::binding(0, 0)]] Sampler2D BindlessTextures[];
+[[vk::binding(1, 0)]] StructuredBuffer<GpuSceneGlobals> SceneGlobalsBuffers[];
+
+[[vk::push_constant]] ConstantBuffer<ScreenReflectionPushConstants> Push;
+
+#include "ScreenSpace.slang"
+
+// The centre of the depth pixel that a point of the picture stands for. The centre of a half resolution pixel lies
+// between two depth pixels, where rounding would pick either.
+float2 DepthPixelUv(float2 Uv) {
+    return (floor(Uv / Push.DepthInverseResolution - 0.25) + 0.5) * Push.DepthInverseResolution;
+}
+
+// The glass pass stores the roughness of glass with a minus sign.
+bool IsGlassAt(float2 Uv) {
+    return BindlessTextures[NonUniformResourceIndex(Push.NormalRoughnessBindless)].SampleLevel(Uv, 0.0).a < 0.0;
+}
+
+float4 SampleNormalRoughness(float2 Uv) {
+    float4 Stored = BindlessTextures[NonUniformResourceIndex(Push.NormalRoughnessBindless)].SampleLevel(Uv, 0.0);
+    Stored.a = abs(Stored.a);
+    if (Stored.a >= LightSourceRoughnessOffset) {
+        Stored.a -= LightSourceRoughnessOffset;
+    }
+    return Stored;
+}
+
+bool IsLightSourceAt(float2 Uv) {
+    return BindlessTextures[NonUniformResourceIndex(Push.NormalRoughnessBindless)].SampleLevel(Uv, 0.0).a >=
+           LightSourceRoughnessOffset;
+}
+
+float3 ViewFromWorldDirection(GpuSceneGlobals Globals, float3 Direction) {
+    float3 EngineView = mul(Globals.CameraRelativeView, float4(Direction, 0.0)).xyz;
+    return float3(EngineView.x, EngineView.y, -EngineView.z);
+}
+
+// Each pixel walks its own low-discrepancy sequence over the frames, so the accumulated result settles.
+float2 ReflectionNoise(uint2 Pixel) {
+    const float2 Offset = float2(InterleavedGradientNoise(float2(Pixel)),
+                                 InterleavedGradientNoise(float2(Pixel.yx) + float2(47.0, 17.0)));
+    return frac(Offset + float(Push.NoiseFrame) * float2(0.7548776662, 0.5698402910));
+}
+
+float3 SampleGgxVisibleNormal(float3 N, float3 V, float Roughness, float2 Xi) {
+    float Alpha = Roughness * Roughness;
+    float3 Up = (abs(N.y) < 0.999) ? float3(0.0, 1.0, 0.0) : float3(1.0, 0.0, 0.0);
+    float3 T1 = normalize(cross(Up, N));
+    float3 T2 = cross(N, T1);
+    float3 Vt = float3(dot(V, T1), dot(V, T2), dot(V, N));
+
+    float3 Vh = normalize(float3(Alpha * Vt.x, Alpha * Vt.y, Vt.z));
+    float LengthSquared = Vh.x * Vh.x + Vh.y * Vh.y;
+    float3 B1 = (LengthSquared > 0.0) ? float3(-Vh.y, Vh.x, 0.0) * rsqrt(LengthSquared) : float3(1.0, 0.0, 0.0);
+    float3 B2 = cross(Vh, B1);
+    float R = sqrt(Xi.x);
+    float Phi = 2.0 * Pi * Xi.y;
+    float P1 = R * cos(Phi);
+    float P2 = R * sin(Phi);
+    float S = 0.5 * (1.0 + Vh.z);
+    P2 = (1.0 - S) * sqrt(max(1.0 - P1 * P1, 0.0)) + S * P2;
+    float3 Nh = P1 * B1 + P2 * B2 + sqrt(max(1.0 - P1 * P1 - P2 * P2, 0.0)) * Vh;
+    float3 Ht = normalize(float3(Alpha * Nh.x, Alpha * Nh.y, max(Nh.z, 0.0)));
+    return Ht.x * T1 + Ht.y * T2 + Ht.z * N;
+}
+
+float ThicknessAt(float ViewZ) {
+    return Push.ThicknessM + ViewZ * Push.ThicknessPerM;
+}
+
+float DepthBehindScene(float2 Uv, float RayZ) {
+    return RayZ - ViewDepthFromDevice(SampleDeviceDepth(Uv));
+}
+
+[shader("fragment")]
+float CopyDepthMain(FullscreenOutput Input) : SV_Depth {
+    return SampleDeviceDepth(Input.Uv);
+}
+
+struct RayHit {
+    bool Hit;
+    float2 Uv;
+    float T;
+};
+
+RayHit TraceScreenRay(float3 P, float3 R, float Noise) {
+    RayHit Result;
+    Result.Hit = false;
+    Result.Uv = float2(0.0, 0.0);
+    Result.T = 1.0;
+
+    float3 End = P + R * Push.MaxDistanceM;
+    if (End.z <= Push.NearPlane) {
+        float T = (P.z - Push.NearPlane * 1.01) / max(P.z - End.z, 1e-6);
+        End = P + (End - P) * saturate(T);
+    }
+    float2 StartUv = UvFromViewPosition(P);
+    float2 EndUv = UvFromViewPosition(End);
+    float RayPixels = length((EndUv - StartUv) / Push.DepthInverseResolution);
+    if (RayPixels < 1.0) {
+        return Result;
+    }
+    float StartInverseZ = 1.0 / P.z;
+    float EndInverseZ = 1.0 / End.z;
+
+    uint StepCount = max(Push.StepCount, 1u);
+    float PreviousT = 0.0;
+    for (uint Step = 0u; Step <= StepCount; ++Step) {
+        float Linear = min((float(Step) + Noise) / float(StepCount), 1.0);
+        float T = Linear * Linear;
+        if (T * RayPixels < 1.5) {
+            PreviousT = T;
+            continue;
+        }
+        float2 Uv = lerp(StartUv, EndUv, T);
+        if (any(Uv < float2(0.0, 0.0)) || any(Uv > float2(1.0, 1.0))) {
+            return Result;
+        }
+        float RayZ = 1.0 / lerp(StartInverseZ, EndInverseZ, T);
+        float Behind = DepthBehindScene(Uv, RayZ);
+        if (Behind > 0.0) {
+            float PreviousZ = 1.0 / lerp(StartInverseZ, EndInverseZ, PreviousT);
+            if (Behind > ThicknessAt(RayZ) + max(RayZ - PreviousZ, 0.0)) {
+                PreviousT = T;
+                continue;
+            }
+            float Low = PreviousT;
+            float High = T;
+            for (uint Refine = 0u; Refine < Push.RefineStepCount; ++Refine) {
+                float Mid = 0.5 * (Low + High);
+                float2 MidUv = lerp(StartUv, EndUv, Mid);
+                float MidZ = 1.0 / lerp(StartInverseZ, EndInverseZ, Mid);
+                if (DepthBehindScene(MidUv, MidZ) > 0.0) {
+                    High = Mid;
+                } else {
+                    Low = Mid;
+                }
+            }
+            float HitZ = 1.0 / lerp(StartInverseZ, EndInverseZ, High);
+            if (DepthBehindScene(lerp(StartUv, EndUv, High), HitZ) > ThicknessAt(HitZ)) {
+                PreviousT = T;
+                continue;
+            }
+            Result.Hit = true;
+            Result.T = High;
+            Result.Uv = lerp(StartUv, EndUv, High);
+            return Result;
+        }
+        PreviousT = T;
+    }
+    return Result;
+}
+
+struct ReflectionRay {
+    bool Valid;
+    float3 Start;
+    float3 Direction;
+    float Noise;
+    float RoughnessFade;
+    float3 MirrorDirection;
+    float Roughness;
+    float3 Normal;
+};
+
+// Rougher surfaces hand over to the reflection probes. Glass does not: a pane covers few pixels, and the probe would
+// show as a bright rim where dirt makes the pane rougher.
+float TracedShare(float Roughness, bool Glass) {
+    return Glass ? 1.0 : 1.0 - smoothstep(Push.MaxRoughness * 0.75, Push.MaxRoughness, Roughness);
+}
+
+// Where the GPU traces rays, one pixel of each two by two traces for a surface rougher than this, another one each
+// frame. So rough a reflection changes little from pixel to pixel.
+static const float SparseTraceRoughness = 0.4;
+
+uint2 SparselyTracedPixel(uint2 Pixel) {
+    const uint2 Order[4] = { uint2(0u, 0u), uint2(1u, 1u), uint2(1u, 0u), uint2(0u, 1u) };
+    return (Pixel & ~3u) + Order[Push.NoiseFrame & 3u] * 2u + (Pixel & 1u);
+}
+
+// `Sparse` leaves out the pixels of a rough surface whose neighbour traces for them.
+ReflectionRay MakeReflectionRay(GpuSceneGlobals Globals, uint2 Pixel, bool Sparse) {
+    ReflectionRay Ray;
+    Ray.Valid = false;
+    Ray.Start = float3(0.0, 0.0, 0.0);
+    Ray.Direction = float3(0.0, 0.0, 1.0);
+    Ray.Noise = 0.0;
+    Ray.RoughnessFade = 0.0;
+    Ray.MirrorDirection = float3(0.0, 0.0, 1.0);
+    Ray.Roughness = 1.0;
+    Ray.Normal = float3(0.0, 0.0, -1.0);
+    float2 Uv = DepthPixelUv((float2(Pixel) + 0.5) * Push.OutputInverseResolution);
+    float DeviceDepth = SampleDeviceDepth(Uv);
+    if (DeviceDepth >= 1.0) {
+        return Ray;
+    }
+    float4 NormalRoughness = SampleNormalRoughness(Uv);
+    float Roughness = NormalRoughness.a;
+    const float Share = TracedShare(Roughness, IsGlassAt(Uv));
+    const bool NeighbourTraces =
+        Sparse && Roughness > SparseTraceRoughness && any(SparselyTracedPixel(Pixel) != Pixel);
+    if (Share <= 0.0 || NeighbourTraces) {
+        return Ray;
+    }
+    float3 P = ViewPositionFromUv(Uv, ViewDepthFromDevice(DeviceDepth));
+    float3 N = ViewFromWorldDirection(Globals, normalize(NormalRoughness.xyz));
+    float3 V = TowardEye(P);
+    if (dot(N, V) <= 0.0) {
+        return Ray;
+    }
+
+    float2 Noise = ReflectionNoise(Pixel);
+    float3 H = SampleGgxVisibleNormal(N, V, Roughness, Noise);
+    float3 R = reflect(-V, H);
+    if (dot(R, N) <= 0.0) {
+        R = reflect(-V, N);
+    }
+    Ray.Valid = true;
+    Ray.Start = P + N * (0.002 * P.z);
+    Ray.Direction = R;
+    Ray.Noise = frac(Noise.x + Noise.y);
+    Ray.MirrorDirection = reflect(-V, N);
+    Ray.Roughness = Roughness;
+    Ray.Normal = N;
+    Ray.RoughnessFade = Share;
+    return Ray;
+}
+
+bool FindPreviousUv(GpuSceneGlobals Globals, float3 P, out float2 PreviousUv) {
+    const float3 Previous = CameraRelativeFromViewPosition(Globals, P) + Push.CameraOriginDelta.xyz;
+    const float4 Clip = mul(Globals.PreviousUnjitteredViewProj, float4(Previous, 1.0));
+    PreviousUv = float2(0.0, 0.0);
+    if (Clip.w <= 1e-4) {
+        return false;
+    }
+    const float2 Ndc = Clip.xy / Clip.w;
+    PreviousUv = float2(Ndc.x * 0.5 + 0.5, 0.5 - Ndc.y * 0.5);
+    return all(PreviousUv >= float2(0.0, 0.0)) && all(PreviousUv <= float2(1.0, 1.0));
+}
+
+struct ReflectionOutput {
+    float4 Color : SV_Target0;
+    float HitDistance : SV_Target1;
+};
+
+ReflectionOutput NoReflection() {
+    ReflectionOutput Out;
+    Out.Color = float4(0.0, 0.0, 0.0, 0.0);
+    Out.HitDistance = 0.0;
+    return Out;
+}
+
+// The finished colour of the visible point `HitView`, taken from the last frame. Its alpha is 0 where the last frame
+// does not show the side that a ray along `RayDirection` hits, and falls off towards the edges of the picture.
+float4 SampleLastFrame(GpuSceneGlobals Globals, float3 HitView, float2 HitUv, float3 RayDirection) {
+    const float3 HitNormal = ViewFromWorldDirection(Globals, normalize(SampleNormalRoughness(HitUv).xyz));
+    float2 PreviousUv;
+    if (dot(HitNormal, RayDirection) > 0.2 || !FindPreviousUv(Globals, HitView, PreviousUv)) {
+        return float4(0.0, 0.0, 0.0, 0.0);
+    }
+    const float3 Color =
+        BindlessTextures[NonUniformResourceIndex(Push.HistoryBindless)].SampleLevel(PreviousUv, 0.0).rgb;
+    if (any(isnan(Color)) || any(isinf(Color))) {
+        return float4(0.0, 0.0, 0.0, 0.0);
+    }
+    const float2 EdgeDistance = min(min(HitUv, 1.0 - HitUv), min(PreviousUv, 1.0 - PreviousUv));
+    const float EdgeFade = saturate(min(EdgeDistance.x, EdgeDistance.y) / Push.ScreenEdgeFade);
+    return float4(max(Color, float3(0.0, 0.0, 0.0)), EdgeFade);
+}
+
+ReflectionOutput SampleScreenHit(GpuSceneGlobals Globals, ReflectionRay Ray) {
+    const RayHit Hit = TraceScreenRay(Ray.Start, Ray.Direction, Ray.Noise);
+    // The image shows the whole glow of a light's mesh; only a ray can tell how much of it the light leaves over.
+    if (!Hit.Hit || IsLightSourceAt(Hit.Uv)) {
+        return NoReflection();
+    }
+    const float3 HitView = ViewPositionFromUv(Hit.Uv, ViewDepthFromDevice(SampleDeviceDepth(Hit.Uv)));
+    ReflectionOutput Out;
+    Out.HitDistance = length(HitView - Ray.Start);
+    Out.Color = SampleLastFrame(Globals, HitView, Hit.Uv, Ray.Direction);
+    if (Out.Color.a <= 0.0) {
+        return NoReflection();
+    }
+    Out.Color.a *= 1.0 - smoothstep(0.7, 1.0, Out.HitDistance / Push.MaxDistanceM);
+    return Out;
+}
+
+[shader("fragment")]
+ReflectionOutput TraceMain(FullscreenOutput Input) {
+    GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBindless)][0];
+    const ReflectionRay Ray = MakeReflectionRay(Globals, uint2(Input.Position.xy), false);
+    if (!Ray.Valid) {
+        return NoReflection();
+    }
+    ReflectionOutput Reflection = SampleScreenHit(Globals, Ray);
+    Reflection.Color.a *= Ray.RoughnessFade;
+    Reflection.Color.rgb *= Reflection.Color.a;
+    return Reflection;
+}
+
+static const float AccumulatedShare = 0.93;
+static const float RecentShare = 0.8;
+static const float RecentClampSigma = 2.0;
+static const float SameSurfaceDepthShare = 0.1;
+static const float SamePlaneDistanceShare = 0.01;
+static const uint RecentTapCount = 8u;
+// The disc is narrower than the lobe because the blur of each frame adds to the blur of the frames before.
+static const float RecentRadiusLobeShare = 0.25;
+static const float RecentRadiusMinPixels = 1.5;
+static const float RecentRadiusMaxPixels = 16.0;
+
+float4 LoadReflection(uint Bindless, float2 Uv) {
+    return BindlessTextures[NonUniformResourceIndex(Bindless)].SampleLevel(Uv, 0.0);
+}
+
+struct AccumulatedReflection {
+    float4 Color : SV_Target0;
+    // The colour of the last few frames, and the view depth of the surface it belongs to.
+    float4 RecentAndDepth : SV_Target1;
+};
+
+// How surely a tap lies on the plane of the pixel, which holds for a floor seen at a flat angle too.
+float SamePlaneShare(float3 TapPosition, float3 Position, float3 ViewNormal) {
+    const float Tolerance = max(Position.z * SamePlaneDistanceShare, 0.005);
+    return saturate(1.0 - abs(dot(TapPosition - Position, ViewNormal)) / Tolerance);
+}
+
+// How far two surfaces reflect the same directions, from the angle between them and how rough they are.
+float SameLobeShare(float4 TapNormalRoughness, float4 CenterNormalRoughness) {
+    return saturate(dot(TapNormalRoughness.xyz, CenterNormalRoughness.xyz) * 4.0 - 3.0) *
+           saturate(1.0 - abs(TapNormalRoughness.a - CenterNormalRoughness.a) * 4.0);
+}
+
+// How far around a pixel the surface reflects much the same spot of what lies `HitDistance` away. A ray that hit
+// nothing has a distance of 0 and looks into the far distance.
+float LobeRadiusPixels(float Roughness, float ViewZ, float HitDistance) {
+    const float PixelsPerRadian = 0.5 / (Push.OutputInverseResolution.y * Push.HalfSlopeY);
+    const float DistanceShare = (HitDistance > 0.0) ? HitDistance / (HitDistance + ViewZ) : 1.0;
+    return Roughness * Roughness * PixelsPerRadian * DistanceShare;
+}
+
+// The colour is the mean of the pixels with an alpha, so a pixel without a ray takes no part in it.
+float4 FilterTrace(float2 Uv, float3 Position, float3 ViewNormal, float4 CenterNormalRoughness, float Spread) {
+    // Half a pixel off the grid the sampler blends two pixels, so the taps leave no gaps.
+    const float Radius = CenterNormalRoughness.a > SparseTraceRoughness ? 2.5 : 1.0 + 0.5 * Spread;
+    float4 Sum = LoadReflection(Push.SourceBindless, Uv);
+    float WeightSum = 1.0;
+    for (int Dy = -1; Dy <= 1; ++Dy) {
+        for (int Dx = -1; Dx <= 1; ++Dx) {
+            if (Dx == 0 && Dy == 0) {
+                continue;
+            }
+            const float2 TapUv = Uv + float2(float(Dx), float(Dy)) * Radius * Push.OutputInverseResolution;
+            const float2 TapDepthUv = DepthPixelUv(TapUv);
+            const float TapZ = ViewDepthFromDevice(SampleDeviceDepth(TapDepthUv));
+            const float3 TapPosition = ViewPositionFromUv(TapDepthUv, TapZ);
+            const float Weight = Spread * SamePlaneShare(TapPosition, Position, ViewNormal) *
+                                 SameLobeShare(SampleNormalRoughness(TapDepthUv), CenterNormalRoughness);
+            Sum += LoadReflection(Push.SourceBindless, TapUv) * Weight;
+            WeightSum += Weight;
+        }
+    }
+    return float4(Sum.rgb / max(Sum.a, 1e-4), Sum.a / WeightSum);
+}
+
+// Filters the noisy trace over its neighbours and over the frames. The long history is held to the range of the last
+// few frames around the pixel, so light that is gone fades fast and light that few rays reach is kept.
+// `Sparse` tells that rays traced the reflection, see SparseTraceRoughness.
+AccumulatedReflection ResolveReflection(FullscreenOutput Input, bool Sparse) {
+    const float2 Uv = (float2(int2(Input.Position.xy)) + 0.5) * Push.OutputInverseResolution;
+    const float2 CenterUv = DepthPixelUv(Uv);
+    const float CenterZ = ViewDepthFromDevice(SampleDeviceDepth(CenterUv));
+    const float4 CenterNormalRoughness = SampleNormalRoughness(CenterUv);
+    // A mirror has no noise, so it takes neither neighbours nor history.
+    const float Spread = saturate(CenterNormalRoughness.a * 4.0);
+    float HistoryShare = saturate(CenterNormalRoughness.a * 10.0);
+    const GpuSceneGlobals Globals = SceneGlobalsBuffers[NonUniformResourceIndex(Push.GlobalsBindless)][0];
+    const float3 P = ViewPositionFromUv(CenterUv, CenterZ);
+    const float3 ViewNormal = ViewFromWorldDirection(Globals, CenterNormalRoughness.xyz);
+    const float ReflectedShare = TracedShare(CenterNormalRoughness.a, IsGlassAt(CenterUv));
+    float4 Current = FilterTrace(Uv, P, ViewNormal, CenterNormalRoughness, Spread);
+    const bool HasRay = Current.a > 0.0;
+    // Every ray finds a colour, so the alpha of the trace only tells which pixels have a ray.
+    if (Sparse) {
+        Current.a = HasRay ? ReflectedShare : 0.0;
+    }
+    AccumulatedReflection Out;
+    Out.Color = Current;
+    Out.RecentAndDepth = float4(Current.rgb, CenterZ);
+    if (Push.HistoryBindless == 0xFFFFFFFFu) {
+        return Out;
+    }
+
+    const uint2 Pixel = uint2(Input.Position.xy);
+    const uint2 RayPixel =
+        (Sparse && CenterNormalRoughness.a > SparseTraceRoughness) ? SparselyTracedPixel(Pixel) : Pixel;
+    const float HitDistance =
+        LoadReflection(Push.HitDistanceBindless, (float2(RayPixel) + 0.5) * Push.OutputInverseResolution).r;
+    float2 PreviousUv;
+    if (!FindPreviousUv(Globals, P - TowardEye(P) * HitDistance, PreviousUv)) {
+        return Out;
+    }
+    // Both ends of the motion leave the jitter out, so a still camera reads the same texel and nothing blurs.
+    const float2 HistoryUv = PreviousUv + Uv - CenterUv + float2(Push.JitterNdc.x, -Push.JitterNdc.y) * 0.5;
+    const float4 PreviousRecent = LoadReflection(Push.RecentBindless, HistoryUv);
+    if (abs(PreviousRecent.a - CenterZ) > CenterZ * SameSurfaceDepthShare) {
+        return Out;
+    }
+
+    // The taps are compared where they lay in the last frame, so a moving camera does not tell them apart.
+    const float3 RecentPosition = ViewPositionFromUv(CenterUv, PreviousRecent.a);
+    float3 Sum = PreviousRecent.rgb;
+    float3 SquareSum = PreviousRecent.rgb * PreviousRecent.rgb;
+    float WeightSum = 1.0;
+    // A disc that turns from frame to frame, and the same way for every pixel, so the texture cache serves its taps.
+    // Over the frames it leaves no gaps.
+    const float WantedRadius = LobeRadiusPixels(CenterNormalRoughness.a, CenterZ, HitDistance) * RecentRadiusLobeShare;
+    const float DiscRadius = clamp(WantedRadius, RecentRadiusMinPixels, RecentRadiusMaxPixels);
+    const float FirstAngle = 2.0 * Pi * frac(float(Push.NoiseFrame) * 0.61803399);
+    for (uint Item = 0u; Item < RecentTapCount; ++Item) {
+        const float Angle = FirstAngle + float(Item) * 2.39996323;
+        const float Distance = sqrt((float(Item) + 0.5) / float(RecentTapCount)) * DiscRadius;
+        const float2 Offset = float2(cos(Angle), sin(Angle)) * Distance * Push.OutputInverseResolution;
+        const float4 Tap = LoadReflection(Push.RecentBindless, HistoryUv + Offset);
+        const float Weight = SamePlaneShare(ViewPositionFromUv(CenterUv + Offset, Tap.a), RecentPosition, ViewNormal) *
+                             SameLobeShare(SampleNormalRoughness(DepthPixelUv(Uv + Offset)), CenterNormalRoughness);
+        Sum += Tap.rgb * Weight;
+        SquareSum += Tap.rgb * Tap.rgb * Weight;
+        WeightSum += Weight;
+    }
+    const float3 Mean = Sum / WeightSum;
+    const float3 Range = sqrt(max(SquareSum / WeightSum - Mean * Mean, float3(0.0, 0.0, 0.0))) * RecentClampSigma;
+    float4 History = LoadReflection(Push.HistoryBindless, HistoryUv);
+    // The place the reflection was seen at before can belong to a neighbour too rough to trace, which holds no light.
+    HistoryShare *= saturate(History.a / max(Current.a, 1e-4));
+    History.rgb = clamp(History.rgb, Mean - Range, Mean + Range);
+    // The history takes in the neighbours again each frame, so a rare bright ray spreads out over many pixels instead
+    // of staying a dot. Close to what it reflects a surface shows it sharp, so there the neighbours stay out.
+    const float BlurShare = Spread * saturate(WantedRadius / RecentRadiusMinPixels);
+    History.rgb = lerp(History.rgb, Mean, BlurShare);
+    // The new frame spreads the same way, or a bright ray would show as a dot in the frame it arrives.
+    const float3 SpreadCurrent = lerp(Current.rgb, Mean, BlurShare * HistoryShare);
+    // A thin rough part has no ray of its own in some frames and keeps what it had.
+    const bool KeepsHistory = Sparse && !HasRay;
+    Out.Color = lerp(float4(SpreadCurrent, Current.a), History, KeepsHistory ? 1.0 : AccumulatedShare * HistoryShare);
+    Out.Color.a = min(Out.Color.a, ReflectedShare);
+    Out.RecentAndDepth.rgb =
+        lerp(Current.rgb, lerp(PreviousRecent.rgb, Mean, BlurShare), KeepsHistory ? 1.0 : RecentShare * HistoryShare);
+    return Out;
+}
+
+[shader("fragment")]
+AccumulatedReflection ResolveMain(FullscreenOutput Input) {
+    return ResolveReflection(Input, false);
+}
+
+[shader("fragment")]
+AccumulatedReflection ResolveRaysMain(FullscreenOutput Input) {
+    return ResolveReflection(Input, true);
+}

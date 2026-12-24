@@ -1,0 +1,2 @@
+# kit.sh name exe : 40 frames of the look-dev day kit, last one kept
+rm -rf scratch/kit_$1; build/windows-release/bin/$2.exe --render --no-validation --no-hot-reload --content-root $PWD/content --scene engine://scenes/lookdev_day.scene.json --width ${3} --height ${4} --frames 40 --write-movie scratch/kit_$1 >/dev/null 2>&1; cp $(ls scratch/kit_$1/*.png | tail -1) scratch/shots/kit_$1.png; rm -rf scratch/kit_$1

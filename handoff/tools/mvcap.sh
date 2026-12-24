@@ -1,0 +1,3 @@
+# mvcap.sh name exe [scene] [frames]: keeps the last frames of a walk drawn as the game draws it
+rm -rf scratch/mv_$1; build/windows-release/bin/$2.exe --render --no-validation --no-hot-reload --content-root $PWD/content --scene engine://local/scenes/tmp_gap/${3:-walk_day}.scene.json --width 1920 --height 1080 --frames ${4:-242} --write-movie scratch/mv_$1 >/dev/null 2>&1
+mkdir -p scratch/rounds/mv scratch/rounds/mv_$1; L=($(ls scratch/mv_$1/*.png | tail -25 | head -24)); for i in ${!L[@]}; do cp ${L[$i]} scratch/rounds/mv_$1/${3:-walk_day}_$(printf %02d $i).png; done; cp ${L[23]} scratch/rounds/mv/$1.png; rm -rf scratch/mv_$1

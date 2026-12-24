@@ -1,0 +1,8 @@
+src=open("scratch/wtest2.py",encoding="utf8").read(); exec(src[:src.index('go("noambient"')])
+go("noleave","LocalLighting.slang","        if (HasSource) {\n            LeaveOutTracedHighlight(Light, P, ReflectedShare, Surface);\n        }\n","")
+go("share0","PbrLit.slang","                                       ScreenReflection.a);","                                       0.0);")
+go("ambonly","PbrLit.slang",I,"FinalHdr = Ambient; Surface.DiffuseAlbedo = float3(0.0); Surface.F0 = float3(0.0); Surface.F90 = 0.0;")
+go("nossr","PbrLit.slang",I,"FinalHdr = DirectLighting + Emissive + (AmbientDiffuse * ScreenAo + AmbientSpecular * ComputeSpecularOcclusion(NdotV, ScreenAo, Roughness) * IblIntensity) * Ao;")
+L=("noleave","share0","ambonly","nossr"); c=Image.new("RGB",(1920,1080))
+for i,k in enumerate(L): c.paste(Image.open(f"scratch/lookdev/worm_u_{k}/night_plaster.png").convert("RGB").crop((800,250,1120,430)).resize((960,540),0),((i%2)*960,i//2*540))
+c.save("scratch/worm7.png")

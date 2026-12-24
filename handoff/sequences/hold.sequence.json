@@ -1,0 +1,1 @@
+{"schema_version": 1, "tracks": [{"name": "Camera", "type": "Camera", "keys": [{"time_sec": 0.0, "position": [-0.55, 1.65, 5.9], "rotation": [-1.0, -3.0, 0.0], "fov_y_deg": 55.0}, {"time_sec": 10.0, "position": [-0.55, 1.65, 5.9], "rotation": [-1.0, -3.0, 0.0], "fov_y_deg": 55.0}]}]}

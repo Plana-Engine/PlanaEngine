@@ -1,0 +1,13 @@
+# When main is merged (after #1095)
+- #1108 campfire: content/models/campfire wood/coal have unitless emissive strengths 2 and 2.5 (scripts/content/generate_campfire_model.py).
+  Convert to nits in model and script so the picture stays the same at the scene's own exposure; compare before/after, still and moving.
+  Keep its two shadow-casting point lights. Check every other emissive value new in main the same way, effects included.
+- #1105: drop local copies of CeramicTile/LayeredSurface, rerun scripts/content/material_library.py, compare alley walls with the page picture.
+- APPROVED 2026-12-24 02:53 UTC ("네 가지 모두 넣기"): hair rim, arms 8 degrees, 4096 lamp atlas + smooth filter, sun shadow filter 1.0.
+  Re-record exactly lookdev_day_medium, _fxaa, _taa, lookdev_night_face, cli_point_shadow, once, on the bundle's final commit after
+  main is merged; compare with the page; stop and tell the coordinator if they differ visibly or any other golden moves. Tolerances stay.
+  The 3 test values are done (49c0171a2).
+- next-rough-rays 549d402dc (rough reflections, High only) belongs to bundle A with the probe relight.
+- The auto-exposure worktree and the push branch were cleaned up after #1092; make both anew from origin/main.
+- Coordinator 02:29Z: once #1095 is in main and bundle A is rebased and tested, push bundle A to claude/project-thread-jz0gra WITHOUT a PR
+  (first check that a push alone starts no CI run) and send the coordinator the commit id (another job needs the custom surface prepass fix).

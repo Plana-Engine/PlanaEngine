@@ -1,0 +1,1 @@
+for d in day night; do rm -rf scratch/walk_$d; build/windows-release/bin/plana.exe --no-validation --no-hot-reload --content-root content --scene engine://local/scenes/tmp_gap/walk_$d.scene.json --width 1920 --height 1080 --write-movie scratch/walk_$d --frames 600 > scratch/walk_$d.log 2>&1; echo "$d $?"; tail -2 scratch/walk_$d.log; done
