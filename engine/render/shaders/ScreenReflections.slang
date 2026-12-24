@@ -443,6 +443,20 @@ AccumulatedReflection ResolveReflection(FullscreenOutput Input, bool Sparse) {
     float4 History = LoadReflection(Push.HistoryBindless, HistoryUv);
     // The place the reflection was seen at before can belong to a neighbour too rough to trace, which holds no light.
     HistoryShare *= saturate(History.a / max(Current.a, 1e-4));
+    // A reflection moves across its surface as the camera moves, so at the shore of a puddle the history can come from
+    // the rougher road beside it, whose blurred light would draw a line along the shore.
+    float2 SurfaceUv;
+    if (Spread < 1.0 && FindPreviousUv(Globals, P, SurfaceUv)) {
+        // The history blends four pixels, and one rough pixel among them is enough.
+        float Roughest = 0.0;
+        for (uint Corner = 0u; Corner < 4u; ++Corner) {
+            const float2 Side = float2(float(Corner & 1u), float(Corner >> 1u)) - 0.5;
+            const float2 CornerUv = Uv + PreviousUv - SurfaceUv + Side * Push.OutputInverseResolution;
+            Roughest = max(Roughest, SampleNormalRoughness(DepthPixelUv(CornerUv)).a);
+        }
+        // The rougher the pixel itself, the more it needs the history against noise.
+        HistoryShare *= 1.0 - saturate((Roughest - CenterNormalRoughness.a) * 4.0) * (1.0 - Spread);
+    }
     History.rgb = clamp(History.rgb, Mean - Range, Mean + Range);
     // The history takes in the neighbours again each frame, so a rare bright ray spreads out over many pixels instead
     // of staying a dot. Close to what it reflects a surface shows it sharp, so there the neighbours stay out.

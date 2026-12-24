@@ -181,8 +181,9 @@ struct MirrorFloorOptions {
     f32 WallWidthM = 40.0f;
     f32 WallGlow = 0.5f;
     std::string_view Quality = "Medium";
-    // The floor left of this X is too rough to trace.
+    // The floor left of this X has another roughness: black and too rough to trace at 1, a dull metal below.
     f32 RoughLeftOfM = -20.0f;
+    f32 LeftRoughness = 1.0f;
     // How far the camera walks to the right in each of the frames before the picture.
     f32 CameraStepM = 0.0f;
     // Bars of the material of the floor, this wide and four times as far apart, over the floor that is too rough.
@@ -221,7 +222,11 @@ struct MirrorFloorResult {
     );
     WriteText(
         "materials/rough.material.json",
-        R"({"schema_version": 1, "base_color": [0.0, 0.0, 0.0, 1.0], "roughness": 1.0})"
+        std::format(
+            R"({{"schema_version": 1, "base_color": [{0}, {0}, {0}, 1.0], "metallic": {0}, "roughness": {1}}})",
+            Options.LeftRoughness < 1.0f ? 1.0f : 0.0f,
+            Options.LeftRoughness
+        )
     );
     WriteText(
         "materials/glow.material.json",
@@ -370,6 +375,23 @@ struct RedRange {
     return Darkest;
 }
 
+// How much red the first dark pixels right of a bright area gain in the second picture, on average.
+[[nodiscard]] double LightGainedInTheDark(const render::ImageRgba8& Held, const render::ImageRgba8& Walking) {
+    constexpr i32 DarkRed = 12;
+    double Gained = 0.0;
+    u32 Count = 0;
+    for (u32 Y = Held.Height * 5u / 8u; Y < Held.Height * 7u / 8u; ++Y) {
+        for (u32 X = 4u; X < Held.Width - 4u; ++X) {
+            if (RedAt(Held, X, Y) < DarkRed && RedAt(Held, X - 4u, Y) >= DarkRed) {
+                Gained += RedAt(Walking, X, Y) - RedAt(Held, X, Y);
+                ++Count;
+            }
+        }
+    }
+    REQUIRE(Count > 0u);
+    return Gained / Count;
+}
+
 // How much a floor pixel differs from the mean of its neighbours, as a share of the light on the floor.
 [[nodiscard]] double FloorGrain(const render::ImageRgba8& Image) {
     constexpr u32 Reach = 3u;
@@ -452,6 +474,31 @@ TEST_CASE(
     INFO("the darkest place keeps " << KeptLight << " of its light");
     CHECK(FloorRed(Result->HeldImage).Brightest > 100);
     CHECK(KeptLight > 0.85);
+}
+
+TEST_CASE("A dark puddle beside a bright rough road has no line at its shore", "[render][reflections][cooker]") {
+    const plana::test::ScopedConsoleSilence ConsoleSilence;
+
+    // The water at the shore mirrors the black sky beside the wall, and the road blurs the light of the wall.
+    const std::optional<MirrorFloorResult> Result = RenderMirrorFloor({
+        .FloorRoughness = 0.045f,
+        .WallWidthM = 2.0f,
+        .WallGlow = 20.0f,
+        .Quality = "High",
+        .RoughLeftOfM = -1.2f,
+        .LeftRoughness = 0.5f,
+        .CameraStepM = 0.02f,
+    });
+    if (!Result) {
+        PLANA_TEST_GPU_UNAVAILABLE("No Vulkan 1.3 GPU/ICD available; skipping puddle shore test");
+    }
+    test::SaveTestImage("screen_reflections_shore", Result->Image);
+    test::SaveTestImage("screen_reflections_shore_held", Result->HeldImage);
+    CHECK(Result->ValidationErrorCount == 0u);
+
+    const double Gained = LightGainedInTheDark(Result->HeldImage, Result->Image);
+    INFO("the shore gains " << Gained << " while the camera walks");
+    CHECK(Gained < 3.0);
 }
 
 TEST_CASE("Glass reflects as much light as an opaque surface", "[render][reflections][cooker]") {
